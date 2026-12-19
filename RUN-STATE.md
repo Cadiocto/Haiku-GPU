@@ -45,3 +45,14 @@
 - **TEST RESULTS / BUILD STATUS:** Linux UBSan PASS (PPGTT, ring, повтор/тайм-аут, mock kernel allocation and unwind); RenkuOS x86_64 cross-compile PASS для PinnedCopyMemory.o (ELF relocatable, импорты create_area, delete_area, get_memory_map). Это отдельный объект, не драйвер для установки. CI, QEMU, физический N150 не запускались.
 - **NEXT STEPS:** продолжить независимый путь поворота app_server и его квалификацию.
 - **RECOVERY:** RC2, схемы загрузки и системные файлы не менялись. Восстановление не требуется.
+
+## Checkpoint 04 · поворот, подготовка заливки и ACPI snapshot
+- **DONE:** кандидат для закреплённого app_server `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d` ускоряет программную подготовку тайлов 90°/270° через SSE2 transpose, с переносимым хвостом. Не меняет геометрию, поворот, формат, буфер вывода или частоту. Отдельный патч в `experiments/run002/app_server`; не применяется к рабочей ОС.
+- **DONE:** BCS uses replicated-pixel source staging for a future fill (one 4 KiB copy to the poisoned destination, not a separate hardware fill opcode). Baseline copy with different input bytes retained. No GPU submission.
+- **DONE:** kernel-only experiment adds a bounded ACPI DMAR snapshot, distinct module ABI. Copies a unique firmware descriptor under ACPICA table mutex, limits by trusted descriptor extent, balances get/put, checks header length/checksum and supports strict DRHD/RMRR decoding. Native physical IOMMU state and topology are **not** established by reading DMAR.
+- **IN PROGRESS:** full app_server cross-build from pinned source with the staged patch in local cloud Linux; baseline dependency downloads first failed under the OCI trust store and are being retried with the host CA bundle and TLS verification enabled. No paid CI.
+- **DEFECTS / BLOCKED:** GPU publication still requires a genuine DMA owner, live VT-d/DRHD coverage, known scanout/GGTT isolation, and N150 BCS0 context/forcewake/MOCS validation before register writes. Iris and hardware media need a validated render/memory/context/sync ABI; CPU-only app_server patch does not change this.
+- **HYPOTHESES:** Linux normal RAM benchmark does not represent flush/write-combined framebuffer or perceptual smoothness; no panel FPS inferred.
+- **TEST RESULTS / BUILD STATUS:** 8192 tile cases each for SSE2 and scalar; app_server patch applies byte-for-byte to pinned source. Local RAM-only median 1.826→0.935 ms/frame for 1920×1200 at 90° (9 batches ×16); QEMU and physical N150 not tested. Host tests for DMAR parsing/provider, BCS staging and failure cleanup passed; kernel pinned-memory object cross-compiles. Native-provider driver build pending.
+- **NEXT STEPS:** record final app_server and ACPI build and ABI status; treat accelerator packages separately from tentative CPU patch.
+- **RECOVERY:** roll back only via the untouched RC2. Neither candidate is installed; no running system modified.

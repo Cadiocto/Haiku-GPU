@@ -13,6 +13,8 @@ int32_t releaseUnpublishedCopy(PinnedCopyMemory& memory)
 	}
 	memory.mapped = 0;
 	memory.root = 0;
+	memory.stagedNonce = 0;
+	memory.stagedPattern = {};
 	if (memory.area >= 0) {
 		const status_t result = delete_area(memory.area);
 		if (result != B_OK)
@@ -65,5 +67,28 @@ int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
 	}
 	memory.root = pages[0].dma;
 	return B_OK;
+}
+bool stagePinnedCopy(PinnedCopyMemory& memory, uint32_t nonce, Pattern pattern)
+{
+	if (!memory.cpu || !memory.root || memory.mapped != kPageCount
+		|| memory.stagedNonce)
+		return false;
+	auto* bytes = static_cast<uint8_t*>(memory.cpu);
+	if (!prepare(bytes + kSourcePage * kGpuPage,
+		bytes + kDestinationPage * kGpuPage, kStorage, nonce, pattern))
+		return false;
+	memory.stagedNonce = nonce;
+	memory.stagedPattern = pattern;
+	return true;
+}
+
+Check checkPinnedCopy(const PinnedCopyMemory& memory, const Completion& c)
+{
+	if (!memory.cpu || !memory.root || memory.mapped != kPageCount || !memory.stagedNonce)
+		return {Result::BadInput, 0, kStorage};
+	const auto* bytes = static_cast<const uint8_t*>(memory.cpu);
+	return inspect(bytes + kSourcePage * kGpuPage,
+		bytes + kDestinationPage * kGpuPage, kStorage,
+		memory.stagedNonce, c, memory.stagedPattern);
 }
 } // namespace n150_copy

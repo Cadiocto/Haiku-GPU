@@ -1,0 +1,67 @@
+--- a/src/servers/app/drawing/HWInterface.cpp
++++ b/src/servers/app/drawing/HWInterface.cpp
+@@ -25,6 +25,7 @@
+ #include "ParallelRows.h"
+ #include "RenderingBuffer.h"
+ #include "ScreenRotation.h"
++#include "Run002StageTile.h"
+ #include "SystemPalette.h"
+ 
+ 
+@@ -1052,34 +1053,34 @@
+ 			int32 count = min_c(tileLeft + kTileColumns - 1, dstRight)
+ 				- tileLeft + 1;
+ 
+-			for (int32 row = tileTop; row <= tileBottom; row++) {
+-				// the source of the row's first pixel, and the way to the
+-				// next one
++			if (fRotation == 90 || fRotation == 270) {
+ 				int32 sourceX = tileLeft;
+-				int32 sourceY = row;
++				int32 sourceY = tileTop;
+ 				unrotate_point(fRotation, width, height, sourceX, sourceY);
+-				ssize_t step;
+-				switch (fRotation) {
+-					case 90:
+-						step = -(ssize_t)srcBPR;
+-						break;
+-					case 180:
+-						step = -4;
+-						break;
+-					default:
+-						step = srcBPR;
+-						break;
+-				}
+-
+ 				const uint8* source = src + (sourceY - y) * (ssize_t)srcBPR
+ 					+ (sourceX - x) * 4;
+-				uint32* target = tile + (row - tileTop) * kTileColumns;
+-				for (int32 i = 0; i < count; i++) {
+-					*target++ = *(const uint32*)source;
+-					source += step;
++				const ssize_t inputStride = srcBPR;
++				Run002StageQuarterTurn(source, fRotation == 90 ? -inputStride : inputStride,
++					fRotation == 90 ? 4 : -4, count, tileBottom - tileTop + 1,
++					tile, kTileColumns);
++			} else {
++				for (int32 row = tileTop; row <= tileBottom; row++) {
++					// the source of the row's first pixel, and the way to the
++					// next one
++					int32 sourceX = tileLeft;
++					int32 sourceY = row;
++					unrotate_point(fRotation, width, height, sourceX, sourceY);
++
++					const uint8* source = src + (sourceY - y) * (ssize_t)srcBPR
++						+ (sourceX - x) * 4;
++					uint32* target = tile + (row - tileTop) * kTileColumns;
++					for (int32 i = 0; i < count; i++) {
++						*target++ = *(const uint32*)source;
++						if (i + 1 < count)
++							source -= 4;
++					}
+ 				}
+ 			}
+-
+ 			for (int32 row = tileTop; row <= tileBottom; row++) {
+ 				memcpy((uint32*)(dst + row * dstBPR) + tileLeft,
+ 					tile + (row - tileTop) * kTileColumns, count * 4);

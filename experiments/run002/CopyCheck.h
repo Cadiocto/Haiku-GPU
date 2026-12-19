@@ -22,6 +22,11 @@ struct Completion {
 	bool cpuVisible;
 };
 
+struct Pattern {
+	bool solid = false;
+	uint32_t pixel = 0;
+};
+
 struct Check {
 	Result result;
 	size_t mismatches;
@@ -43,6 +48,12 @@ inline uint8_t guard(uint32_t nonce, size_t i, bool source)
 	return sample(nonce ^ (source ? UINT32_C(0x61abcd90) : UINT32_C(0x8e9b802f)), i);
 }
 
+inline uint8_t expectedByte(uint32_t nonce, size_t i, Pattern pattern)
+{
+	return pattern.solid ? uint8_t(pattern.pixel >> (8 * (i & 3)))
+		: sample(nonce, i);
+}
+
 inline bool disjoint(const uint8_t* src, const uint8_t* dst, size_t size)
 {
 	if (!src || !dst || size != kStorage)
@@ -52,14 +63,15 @@ inline bool disjoint(const uint8_t* src, const uint8_t* dst, size_t size)
 	return a < b ? b - a >= size : a - b >= size;
 }
 
-inline bool prepare(uint8_t* src, uint8_t* dst, size_t size, uint32_t nonce)
+inline bool prepare(uint8_t* src, uint8_t* dst, size_t size, uint32_t nonce,
+	Pattern pattern = {})
 {
 	if (!nonce || !disjoint(src, dst, size))
 		return false;
 	for (size_t i = 0; i < size; ++i) {
 		const bool payload = i >= kGuard && i < kGuard + kPayload;
 		if (payload) {
-			src[i] = sample(nonce, i - kGuard);
+			src[i] = expectedByte(nonce, i - kGuard, pattern);
 			dst[i] = src[i] ^ UINT8_C(0xff);
 		} else {
 			src[i] = guard(nonce, i, true);
@@ -72,7 +84,7 @@ inline bool prepare(uint8_t* src, uint8_t* dst, size_t size, uint32_t nonce)
 // The caller must separately prove hardware retirement, DMA/cache visibility
 // and buffer ownership; this routine neither submits nor simulates GPU work.
 inline Check inspect(const uint8_t* src, const uint8_t* dst, size_t size,
-	uint32_t nonce, const Completion& c)
+	uint32_t nonce, const Completion& c, Pattern pattern = {})
 {
 	if (!nonce || !disjoint(src, dst, size))
 		return {Result::BadInput, 0, size};
@@ -88,7 +100,7 @@ inline Check inspect(const uint8_t* src, const uint8_t* dst, size_t size,
 				return {Result::GuardChanged, 0, i};
 			continue;
 		}
-		const uint8_t want = sample(nonce, i - kGuard);
+		const uint8_t want = expectedByte(nonce, i - kGuard, pattern);
 		if (src[i] != want)
 			return {Result::SourceChanged, 0, i};
 		if (dst[i] != want) {

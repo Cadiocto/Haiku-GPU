@@ -22,11 +22,19 @@ struct PinnedCopyMemory {
 	DmaOwner owner{};
 	unsigned mapped = 0;
 	uint64_t root = 0;
+	uint32_t stagedNonce = 0;
+	Pattern stagedPattern{};
 };
 // Calls must be serialized. On a partial cleanup error the area remains
 // recorded in memory so the owner can retry; do not destroy that record.
 int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
 	unsigned pat, const DmaRange* excluded, size_t count);
+// Stage a fixed copy or replicated-pixel BLT. CPU writes only the source and
+// poisons the destination; the same BCS packet performs either operation.
+// These functions require CPU ownership/visibility; they cannot establish it.
+bool stagePinnedCopy(PinnedCopyMemory& memory, uint32_t nonce,
+	Pattern pattern = {});
+Check checkPinnedCopy(const PinnedCopyMemory& memory, const Completion& c);
 // ONLY valid prior to hardware publication. No caller can publish these
 // pages through this component. Future scheduler needs explicit lifetime API.
 int32_t releaseUnpublishedCopy(PinnedCopyMemory& memory);

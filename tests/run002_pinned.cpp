@@ -3,6 +3,7 @@
 #include "../experiments/run002/PinnedCopyMemory.h"
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 using namespace n150_copy;
 
 alignas(4096) static uint8_t bytes[kGpuPage * kPageCount];
@@ -50,6 +51,17 @@ int main()
 	assert(allocatePinnedCopy(mem, owner, 3, &forbidden, 1) == B_OK);
 	assert(mem.root == 0x700000 && mem.mapped == kPageCount);
 	assert(allocatePinnedCopy(mem, owner, 3, &forbidden, 1) == B_BUSY);
+	const uint32_t nonce = 0x86afa0;
+	assert(stagePinnedCopy(mem, nonce, {true, 0xd81234ab}));
+	assert(!stagePinnedCopy(mem, nonce + 1));
+	const auto* src = bytes + kSourcePage * kGpuPage + kGuard;
+	auto* dst = bytes + kDestinationPage * kGpuPage + kGuard;
+	assert(src[0] == 0xab && src[1] == 0x34 && src[2] == 0x12 && src[3] == 0xd8);
+	const Completion done{4, 4, nonce, ~nonce, true, true};
+	assert(checkPinnedCopy(mem, done).mismatches == kPayload);
+	// Simulation of readback only, not a production fallback.
+	memcpy(dst, src, kPayload);
+	assert(checkPinnedCopy(mem, done).result == Result::Passed);
 	assert(releaseUnpublishedCopy(mem) == B_OK && mem.area < 0 && !areaLive);
 	for (int i = 0; i < int(kPageCount); i++) {
 		pageFailure = i;
