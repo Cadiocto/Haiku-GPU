@@ -1,0 +1,30 @@
+# RUN002 qualification boundary
+
+Scope: RenkuOS x86_64, Intel 8086:46D4 / subsystem 1E50:8039 / revision 0.
+The hardware observations in v3 apply only to that boot. No saved BIOS or
+VT-d value grants a lease. An absent provider means no hardware command can
+be published. A software pass is not an engine pass.
+
+| Direction | Source implementation | Native RenkuOS compilation | Integrated runtime | Enabled on hardware | Confirmed on Chuwi |
+|---|---|---|---|---|---|
+| RC2 fixed scanout and manual 90° | Unchanged | The three release binaries are unchanged | Original kernel driver and accelerants in Live | As in stock RC2 | Initial display and manual rotation passed earlier; no new install |
+| Display/render owner | Alternative exact-SKU display publisher, cooperative PCI reservation, resident serial/lease gate | Yes, separate candidate | Observer loaded in Lab; alternative publisher deliberately not loaded or installed with stock RC2 | No verified common PM/VT-d/scanout tenure | No |
+| Native staging / DMA | Root-only bounded RAM staging + independent domain-checked pinned DMA path | Yes | QEMU exercised pinned RAM and cross-open rejection. No IOMMU mappings from the Lab node | DMA submission disabled | No |
+| BCS0 copy / fill | Guarded UC GGTT transaction, pinned context image, PC/PM and forcewake guards, ELSQ, CSB + data validation; fill uses constant staging and BLT copy | Yes | The sources share one kernel controller; no live qualified engine authority is registered | No | No |
+| 3D RCS / PPGTT | Pinned RCS workload, private PPGTT, post-sync and exact pixels; general multi-PD/PT builder linked separately | Yes | Fixed workload is staged code only; no physical RCS execution. General builder is not in the boot-tested version | No | No |
+| Mesa Iris / OpenGL | Existing Mesa/BGLView integration; no native Iris memory/exec/fence ABI yet | Mesa software + GL test compiled | llvmpipe exercised in QEMU; no Iris driver | No | No |
+| Desktop GPU composition / present | CPU compositor, rotation & pacing patches; no native GPU compositor or flip pipeline | CPU path compiled | CPU fallback verified in the prior Lab, packaged in v5 | No | No |
+| H.264 hardware decode | Media Kit VAAPI opt-in + frame transfer; no Renku VA/Intel driver backend | Yes, adapter only | QEMU software synthetic smoke | No | No |
+| HEVC hardware decode | Same boundary as H.264 | Yes, adapter only | QEMU software synthetic smoke | No | No |
+| VP9 hardware decode | Same boundary as H.264 | Yes, adapter only | QEMU software synthetic smoke | No | No |
+| AV1 hardware decode | Same boundary as H.264 | Yes, adapter only | QEMU software synthetic smoke | No | No |
+| MediaPlayer / Falkon / 1080p60 | Media Kit packet/format/transfer groundwork; Falkon's QtWebEngine decode backend unchanged | Native Media Kit and MediaPlayer | Only small synthetic Media Kit streams verified; no playback throughput or panel FPS claim | No | No |
+| Recovery | No submission without ownership, pin retention on uncertain HWSP/CSB, and candidate boot excluded from standard image | Yes | Lab rejects foreign hardware and preserves RC2; CPU stage uses true native kernel memory | No physical reset/timeout qualified | No |
+
+Remaining hardware-specific boundary: establish a single publisher and real
+device/PM ownership in the mutually exclusive Chuwi boot, revalidate VT-d
+and protected scanout backing under that owner, qualify cold BCS setup and
+safe restoration, then run one guarded 4096-byte copy and one fill with
+independent retirement. RCS, Iris and decode additionally need their own
+native engines, a real renderer ABI and a functioning native VA backend.
+Software tests and read-only reports do not remove these requirements.

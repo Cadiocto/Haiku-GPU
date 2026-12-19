@@ -22,11 +22,11 @@ for patch in quarter-turn pacing frame-metrics timer-phase; do
 done
 cp "$d/app_server/Run002StageTile.h" "$app/drawing/"
 cp "$d/app_server/Run002FrameClock.h" "$app/"
-for patch in cpu-transfer frame-publication vaapi-opt-in; do
+for patch in cpu-transfer frame-publication vaapi-opt-in video-pump; do
 	git -C "$os" apply --check "$d/media/$patch.patch"
 	git -C "$os" apply "$d/media/$patch.patch"
 done
-cp "$d/media/Run002CpuFrame.h" "$d/media/Run002Vaapi.h" "$ff/"
+cp "$d/media/Run002CpuFrame.h" "$d/media/Run002Vaapi.h" "$d/media/Run002VideoPump.h" "$ff/"
 sed -i 's/N150ProbeV5/N150LabLive/;s/N150RUN002ProbeV5/N150RUN002LabLive/' "$cfg"
 cat >>"$cfg" <<'JAM'
 # RUN002 full live development image

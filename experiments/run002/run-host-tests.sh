@@ -43,3 +43,7 @@ done
 "$work/bcs-context"
 "$cxx" "${flags[@]}" -Itests/run002-mmio-mock -Iexperiments/run002 	tests/run002_native_mmio.cpp experiments/run002/{GgttReservation,kernel/NativeGpuMmio,kernel/NativeForcewake}.cpp 	-o "$work/native-mmio"
 "$work/native-mmio"
+"$cxx" "${flags[@]}" tests/run002_ppgtt_space.cpp experiments/run002/PpgttAddressSpace.cpp -o "$work/ppgtt-space"
+"$work/ppgtt-space"
+"$cxx" "${flags[@]}" tests/run002_bcs_binding.cpp experiments/run002/BcsPollingBinding.cpp -o "$work/bcs-binding"
+"$work/bcs-binding"

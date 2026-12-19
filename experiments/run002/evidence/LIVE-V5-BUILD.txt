@@ -1,0 +1,26 @@
+RenkuOS/Source 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d, hrev60072+3340.
+Native Jam @minimum-anyboot, incremental local rebuild of the clean RUN002 tree.
+Pinned OCI toolchain sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767.
+No paid workflows, GitHub Actions run IDs, or external agents used.
+The following native binaries were extracted from BFS packages inside the disposable ISO:
+388c0580536b973e454e17eeda3da3c824541cdeacb89d85f13cf22672f52729  bin/n150-report
+84a9483fab789359b4d4378ff5f2e84f6ee9c63debcad719b3a2fd3ef87bc537  bin/n150-codecs
+6c011f163b03246d054a2ce6c23b4e0ac42665edf816b91f25ea47aa09e7dfbd  bin/n150-gl-probe
+40efd9891cdce14d976dc1a560dde1fd470236b2611daa2096e6fec437332e94  bin/n150-media-smoke
+4575ae3813bf358bcf9124aa48db4ddd95b40dcc666825a642a7822032bbef1f  bin/n150-buffer-lab-smoke
+f51fdedfee996bb372d8f48c389c2ede1fbdd6055e099f035a674c742f220c72  servers/app_server
+2f4611a8de06fee137888c3bf5ed721dbe6fca7549e184a08f0a1b609e6d671a  add-ons/kernel/generic/n150_offscreen_review
+a211630bba662a96991977c05cb0eff3cf32f5d75524694c3ba41a42ce03057d  add-ons/kernel/generic/n150_display_owner
+173e92d20a620e45b78f74532023fb980cfd2ecf70e40a6f0c3198ee06aa95d5  add-ons/kernel/drivers/bin/n150_run002
+dc7c7ed09bf75eacaac98a2f4f1a9e2276efa5908278cb19ebe8fb4e935e000f  add-ons/kernel/drivers/bin/n150_buffer_lab
+4fbeb22eb915e263711c11ac7942e1b7b370df7025e0827453f6738fcae4aa61  add-ons/kernel/drivers/bin/intel_extreme
+6ba2e02dde047ccac5dee55b73acf85a7b796a5b412feba6409b74a4f2d095f7  add-ons/accelerants/intel_extreme.accelerant
+6f279a1acce635da39331988c823aee0a705e9792f02d3ee63207db784820ef4  add-ons/accelerants/intel_extreme_n150.accelerant
+9dd57ff7b4e36b89d0614fc162e50ea787c8b92c19267835d2a8e5589210ac31  add-ons/media/plugins/ffmpeg
+
+Alternative display kernel add-on compiled separately, SHA-256:
+956ac060cd11af2ede4b24332a6ec89e37c3e5e301e0c8ffb59ec858bb4428f3
+It is not installed inside this ISO. The further multi-PD/PT PPGTT and
+HWSP polling binding objects linked natively but were not staged in
+this exact ISO. No physical commands or experimental install were run.
+QEMU 10.0.13 / OVMF / q35+TCG / no host disks / no network.

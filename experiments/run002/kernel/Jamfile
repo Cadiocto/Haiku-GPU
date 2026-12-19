@@ -13,6 +13,8 @@ KernelAddon n150_offscreen_review :
 	CopyJob.cpp
 	BcsDispatch.cpp
 	BcsContext.cpp
+	BcsPollingBinding.cpp
+	PpgttAddressSpace.cpp
 	PinnedCopyMemory.cpp
 	IdentityDmaOwner.cpp
 	GgttReservation.cpp

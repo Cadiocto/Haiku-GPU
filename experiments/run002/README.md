@@ -221,3 +221,13 @@ presence/state of the resident display gate. The temporary root-only
 per-open generation handles. On Lab boot its smoke tests validate write,
 read, close/free, zero-init, bounds and cross-open rejection. No MMIO or
 GPU mapping is exposed from this node; it is not a DRI/Iris render node.
+
+The separate follow-on qualification objects also include a reversible
+idle-execlists HWSP/CSB binding helper (no reset, IRQ or mode writes) and
+a multi-PD/PT Gen12 PPGTT builder. Neither is included in the already
+boot-tested v5 hotfix artifact or reachable through the Lab device.
+The FFmpeg follow-on pump preserves the packet when the decoder reports
+EAGAIN, drains once per end-of-stream, and bounds a no-progress decoder.
+For FFmpeg-header-matched mock replay use `media/test-video-pump.sh`.
+See [per-direction qualification](QUALIFICATION.md) for what is built,
+what runs in Lab, and what remains unavailable on physical Chuwi.

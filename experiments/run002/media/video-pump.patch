@@ -1,0 +1,167 @@
+--- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
++++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
+@@ -433,6 +433,7 @@
+ void
+ AVCodecDecoder::_ResetTempPacket()
+ {
++	fRun002VideoPump.draining = false;
+ 	if (fTempPacket == NULL)
+ 		fTempPacket = av_packet_alloc();
+ 	fTempPacket->size = 0;
+@@ -1387,60 +1388,31 @@
+ status_t
+ AVCodecDecoder::_DecodeNextVideoFrame()
+ {
+-	int error;
+-	int send_error;
+-
+ #if DO_PROFILING
+ 	bigtime_t startTime = system_time();
+ #endif
+-
+-	error = avcodec_receive_frame(fCodecContext, fRawDecodedPicture);
+-
+-	if (error == AVERROR_EOF)
+-		return B_LAST_BUFFER_ERROR;
+-
+-	if (error == AVERROR(EAGAIN)) {
+-		do {
+-			status_t loadingChunkStatus
+-				= _LoadNextChunkIfNeededAndAssignStartTime();
+-			if (loadingChunkStatus == B_LAST_BUFFER_ERROR)
+-				return _FlushOneVideoFrameFromDecoderBuffer();
+-			if (loadingChunkStatus != B_OK) {
+-				TRACE("[v] AVCodecDecoder::_DecodeNextVideoFrame(): error from "
+-					"GetNextChunk(): %s\n", strerror(loadingChunkStatus));
+-				return loadingChunkStatus;
+-			}
+-
+-			char timestamp[AV_TS_MAX_STRING_SIZE];
+-			av_ts_make_time_string(timestamp,
+-				fTempPacket->dts, &fCodecContext->time_base);
+-			TRACE("[v] Feed %d more bytes (dts %s)\n", fTempPacket->size,
+-				timestamp);
+-
+-			send_error = avcodec_send_packet(fCodecContext, fTempPacket);
+-			if (send_error < 0 && send_error != AVERROR(EAGAIN)) {
+-				TRACE("[v] AVCodecDecoder: ignoring error in decoding frame %" B_PRId64 ": %d\n",
+-					fFrame, error);
+-			}
+-
+-			// Packet is consumed, clear it
++	status_t chunkStatus = B_OK;
++	const auto result = fRun002VideoPump.Pull(
++		[&] { return avcodec_receive_frame(fCodecContext,fRawDecodedPicture); },
++		[&] {
++			chunkStatus = _LoadNextChunkIfNeededAndAssignStartTime();
++			return chunkStatus == B_OK ? Run002Chunk::Packet
++				: chunkStatus == B_LAST_BUFFER_ERROR ? Run002Chunk::End : Run002Chunk::Error;
++		},
++		[&](bool end) { return avcodec_send_packet(fCodecContext,end ? NULL : fTempPacket); },
++		[&] {
+ 			fTempPacket->data = NULL;
+ 			fTempPacket->size = 0;
+-
+-			error = avcodec_receive_frame(fCodecContext, fRawDecodedPicture);
+-			if (error == AVERROR_EOF)
+-				return B_LAST_BUFFER_ERROR;
+-			if (error != 0 && error != AVERROR(EAGAIN)) {
+-				TRACE("[v] frame %" B_PRId64 " decoding error: error code: %d, chunk size: %ld\n",
+-					fFrame, error, fChunkBufferSize);
+-			}
+-
+-		} while (error != 0);
++		});
++	switch (result) {
++		case Run002PumpResult::Frame: break;
++		case Run002PumpResult::End: return B_LAST_BUFFER_ERROR;
++		case Run002PumpResult::SourceError: return chunkStatus;
++		case Run002PumpResult::OutOfMemory: return B_NO_MEMORY;
++		case Run002PumpResult::NoProgress: return B_WOULD_BLOCK;
++		default: return B_ERROR;
+ 	}
+ 
+-	if (error != 0)
+-		return B_ERROR;
+-
+ #if DO_PROFILING
+ 	bigtime_t formatConversionStart = system_time();
+ #endif
+@@ -1463,7 +1435,7 @@
+ 		profileCounter = 0;
+ 	}
+ #endif
+-	return error;
++	return B_OK;
+ }
+ 
+ 
+@@ -1683,42 +1655,6 @@
+ }
+ 
+ 
+-/*! \brief Flushes one video frame - if any - still buffered by the decoder.
+-
+-	Some FFMPEG decoder are buffering video frames. To retrieve those buffered
+-	frames the decoder needs to be told so.
+-
+-	The intended use of this method is to call it, once there are no more data
+-	chunks for decoding left. Reframed in other words: Once GetNextChunk()
+-	returns with status B_LAST_BUFFER_ERROR it is time to start flushing.
+-
+-	\returns B_OK Retrieved one video frame, handled it accordingly and updated
+-		the system state accordingly.
+-		There maybe more video frames left. So it is valid for the client of
+-		AVCodecDecoder to call it one more time.
+-
+-	\returns B_LAST_BUFFER_ERROR No video frame left.
+-		The client of the AVCodecDecoder should stop calling it now.
+-
+-	\returns B_NO_MEMORY No memory left for correct operation.
+-*/
+-status_t
+-AVCodecDecoder::_FlushOneVideoFrameFromDecoderBuffer()
+-{
+-	// Do not consume fRawDecodedPicture without a successful receive.
+-	const int sent = avcodec_send_packet(fCodecContext, NULL);
+-	if (sent < 0 && sent != AVERROR_EOF && sent != AVERROR(EAGAIN))
+-		return sent == AVERROR(ENOMEM) ? B_NO_MEMORY : B_ERROR;
+-	const int received = avcodec_receive_frame(fCodecContext, fRawDecodedPicture);
+-	if (received == AVERROR_EOF)
+-		return B_LAST_BUFFER_ERROR;
+-	if (received < 0)
+-		return received == AVERROR(ENOMEM) ? B_NO_MEMORY : B_ERROR;
+-
+-	return _HandleNewVideoFrameAndUpdateSystemState();
+-}
+-
+-
+ /*! \brief Updates relevant fields of the class member fHeader with the
+ 		properties of the most recently decoded video frame.
+ 
+--- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.h
++++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.h
+@@ -29,6 +29,7 @@
+ }
+ 
+ 
++#include "Run002VideoPump.h"
+ #include "DecoderPlugin.h"
+ #include "ReaderPlugin.h"
+ 
+@@ -100,7 +101,6 @@
+ 			status_t	_CopyChunkToChunkBufferAndAddPadding(const void* chunk,
+ 							size_t chunkSize);
+ 			status_t	_HandleNewVideoFrameAndUpdateSystemState();
+-			status_t	_FlushOneVideoFrameFromDecoderBuffer();
+ 			void		_UpdateMediaHeaderForVideoFrame();
+ 			status_t	_DeinterlaceAndColorConvertVideoFrame();
+ #if USE_SWS_FOR_COLOR_SPACE_CONVERSION
+@@ -157,6 +157,7 @@
+ 			int32				fOutputWidth;
+ 			int32				fOutputHeight;
+ 			AVPixelFormat		fRun002InputPixelFormat;
++			Run002VideoPump			fRun002VideoPump;
+ 									// video only: set on first frame
+ 
+ 			int32				fOutputFrameCount;
