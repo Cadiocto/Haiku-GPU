@@ -20,7 +20,8 @@ BcsDispatchResult dispatchBcs(BcsLifetime& state, BcsLifetime::Ticket ticket,
 		|| (profile.descriptorBits & (descriptorAddressMask | descriptorTagMask))
 		|| !ggttSpan(plan.context) || plan.context.bytes != 16384
 		|| !plan.context.offset || (plan.context.offset & 4095)
-		|| !ticket.sequence || ticket.sequence > 2046 || state.state() != BcsLifetime::Prepared)
+		|| !ticket.sequence || !ticket.tag || ticket.tag > kBcsMaxTag
+		|| state.state() != BcsLifetime::Prepared)
 		return result;
 
 	const uint64_t start = broker.nowUs(broker.cookie);
@@ -44,7 +45,7 @@ BcsDispatchResult dispatchBcs(BcsLifetime& state, BcsLifetime::Ticket ticket,
 
 	// Nonzero hardware tag, never reused in this bounded owner epoch.
 	// The platform broker must reject stale active / completion state.
-	const uint64_t tag = ticket.sequence;
+	const uint64_t tag = ticket.tag;
 	const uint64_t descriptor = plan.context.offset | profile.descriptorBits | (tag << 37);
 	const uint32_t registers[] = {
 		profile.port1Low, profile.port1High, profile.port0Low, profile.port0High, profile.load

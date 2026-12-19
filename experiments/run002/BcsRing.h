@@ -19,6 +19,7 @@ struct RingTails {
 };
 constexpr size_t kRingWords = 40;
 constexpr size_t kNormalWords = 38;
+constexpr uint32_t kBcsMaxTag = 2046;
 constexpr uint32_t kPoison = 0x5a5a5a5a;
 
 // Emit the copy plus an ordered polling breadcrumb. No executable context is
@@ -72,19 +73,34 @@ public:
 	BcsLifetime(const BcsLifetime&) = delete;
 	BcsLifetime& operator=(const BcsLifetime&) = delete;
 	enum State { Idle, Prepared, Published, Quarantined };
-	struct Ticket { uint64_t generation; uint32_t sequence; };
+	struct Ticket { uint64_t generation; uint32_t sequence; uint32_t tag; };
+	enum class PrepareStatus { Ready, Busy, Exhausted };
 	State state() const { return fState; }
-	bool prepare(Ticket& ticket)
+	PrepareStatus prepareChecked(Ticket& ticket)
 	{
-		if (fState != Idle || fGeneration >= UINT32_MAX)
-			return false;
+		if (fState != Idle)
+			return PrepareStatus::Busy;
+		if (fTag >= kBcsMaxTag || fGeneration >= UINT32_MAX)
+			return PrepareStatus::Exhausted;
 		++fGeneration;
-		// Isolate hardware breadcrumb size from kernel's monotonic generation;
-		// never reuse a breadcrumb in the same live epoch.
 		if (fGeneration == kPoison)
 			++fGeneration;
+		++fTag;
 		fState = Prepared;
-		ticket = {fGeneration, uint32_t(fGeneration)};
+		ticket = {fGeneration, uint32_t(fGeneration), fTag};
+		return PrepareStatus::Ready;
+	}
+	bool prepare(Ticket& ticket) { return prepareChecked(ticket) == PrepareStatus::Ready; }
+
+	// The serialized device owner must prove no old references, descriptors
+	// or queued completion records remain while rechecking its live lease.
+	// The breadcrumb and generation never wrap or reset with the tag.
+	bool renewTags(void* owner, bool (*proveDrained)(void*, uint64_t))
+	{
+		if (fState != Idle || fTag != kBcsMaxTag || fGeneration >= UINT32_MAX
+			|| !proveDrained || !proveDrained(owner, fGeneration))
+			return false;
+		fTag = 0;
 		return true;
 	}
 	bool cancelBeforePublish(Ticket t) { return transition(t, Prepared, Idle); }
@@ -101,13 +117,14 @@ private:
 	bool transition(Ticket t, State before, State after)
 	{
 		if (fState != before || t.generation != fGeneration
-			|| t.sequence != uint32_t(fGeneration))
+			|| t.sequence != uint32_t(fGeneration) || t.tag != fTag)
 			return false;
 		fState = after;
 		return true;
 	}
 	State fState = Idle;
 	uint64_t fGeneration = 0;
+	uint32_t fTag = 0;
 };
 } // namespace n150_copy
 #endif

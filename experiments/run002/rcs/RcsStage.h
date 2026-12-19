@@ -13,6 +13,9 @@ bool buildRcsPpgtt(const DmaPage (&p)[kRcsVmPages], unsigned pat,
 	const DmaRange* excluded, size_t count);
 bool stageRcs(const RcsPage (&pages)[kRcsPages], uint64_t base,
 	unsigned variant, const DmaRange* excluded, size_t count);
+// Use one page set for both the executable resource image and PTEs.
+bool stageMappedRcs(const DmaPage (&pages)[kRcsVmPages], unsigned pat,
+	unsigned variant, const DmaRange* excluded, size_t count);
 // Reads only the optional proof test target, not a framebuffer.
 RcsCheck checkRcsPixels(const uint32_t* target, size_t words,
 	unsigned variant, uint32_t nonce, const Completion& completion);

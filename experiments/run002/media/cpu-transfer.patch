@@ -24,11 +24,12 @@
  
  	free(fChunkBuffer);
  	fChunkBuffer = NULL;
-@@ -1630,6 +1633,17 @@
+@@ -1630,6 +1633,18 @@
  status_t
  AVCodecDecoder::_HandleNewVideoFrameAndUpdateSystemState()
  {
-+	const int transfer = Run002EnsureCpuFrame(fRawDecodedPicture);
++	const int transfer = Run002EnsureCpuFrame(fRawDecodedPicture,
++		fRun002InputPixelFormat);
 +	if (transfer < 0)
 +		return transfer == AVERROR(ENOMEM) ? B_NO_MEMORY : B_ERROR;
 +	const auto inputPixelFormat = AVPixelFormat(fRawDecodedPicture->format);
@@ -42,7 +43,7 @@
  	// TODO: we should support size changes
  	if (fOutputWidth == 0 || fOutputHeight == 0) {
  		fOutputWidth = fRawDecodedPicture->width;
-@@ -1791,12 +1805,12 @@
+@@ -1791,12 +1806,12 @@
  
  		if (av_image_alloc(deinterlacedPicture.data,
  				deinterlacedPicture.linesize, displayWidth, displayHeight,
@@ -57,7 +58,7 @@
  		useDeinterlacedPicture = true;
  	}
  
-@@ -1804,12 +1818,12 @@
+@@ -1804,12 +1819,12 @@
  #if USE_SWS_FOR_COLOR_SPACE_CONVERSION
  	if (fSwsContext == NULL) {
  		fSwsContext = _CreateSwsContext(displayWidth, displayHeight,

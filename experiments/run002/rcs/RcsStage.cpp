@@ -66,6 +66,16 @@ bool stageRcs(const RcsPage (&pages)[kRcsPages], uint64_t base,
 	return true;
 }
 
+bool stageMappedRcs(const DmaPage (&pages)[kRcsVmPages], unsigned pat,
+	unsigned variant, const DmaRange* excluded, size_t count)
+{
+	if (variant > 3 || !buildRcsPpgtt(pages,pat,excluded,count)) return false;
+	RcsPage resource[kRcsPages];
+	for (unsigned i = 0; i < kRcsPages; ++i)
+		resource[i] = {reinterpret_cast<uint32_t*>(pages[8+i].cpu),pages[8+i].dma};
+	return stageRcs(resource,kRcsBase,variant,excluded,count);
+}
+
 RcsCheck checkRcsPixels(const uint32_t* target, size_t words, unsigned variant,
 	uint32_t nonce, const Completion& c)
 {
@@ -74,10 +84,24 @@ RcsCheck checkRcsPixels(const uint32_t* target, size_t words, unsigned variant,
 	if (!c.retired || !c.cpuVisible || !c.expectedSequence
 		|| c.expectedSequence != c.sequence || nonce != c.nonce || ~nonce != c.complement)
 		return RcsCheck::Pending;
-	const unsigned x = variant < 2 ? 20 : 10;
-	const unsigned y = (variant == 0 || variant == 3) ? 10 : 20;
-	return target[y * 32 + x] == kRcsColor
-		&& target[(31 - y) * 32 + 31 - x] == kRcsPoison
-		&& target[0] == kRcsPoison ? RcsCheck::PixelMatch : RcsCheck::PixelMismatch;
+	// The emitted viewport scales X and Y by +16 and biases both by 16;
+	// linear surface rows increase with window Y. The vertices at +/-0.75
+	// land at 4 and 28. Single-sample evaluation is at (x+.5, y+.5).
+	// Exactly 24 centers lie on the diagonal; no center lies on the outer
+	// edges. Do not prescribe tie-breaking there, but reject other colors.
+	for (int y = 0; y < 32; ++y) {
+		for (int x = 0; x < 32; ++x) {
+			const auto pixel = target[32 * y + x];
+			const bool square = x >= 4 && x < 28 && y >= 4 && y < 28;
+			const int distances[] = {x - y, x + y - 31, y - x, 31 - x - y};
+			const int side = distances[variant];
+			if (square && !side) {
+				if (pixel != kRcsColor && pixel != kRcsPoison)
+					return RcsCheck::PixelMismatch;
+			} else if (pixel != (square && side > 0 ? kRcsColor : kRcsPoison))
+				return RcsCheck::PixelMismatch;
+		}
+	}
+	return RcsCheck::PixelMatch;
 }
 }

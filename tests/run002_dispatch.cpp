@@ -49,5 +49,47 @@ int main()
 		if (fail == 6) assert(result.state == BcsDispatchState::Published);
 		else assert(life.state() == BcsLifetime::Quarantined);
 	}
+	BcsLifetime life;
+	Mock m;
+	BcsBroker b{&m, now, owned, visible, write};
+	BcsLifetime::Ticket first{}, t{};
+	struct Drain { bool owner, noReferences; uint64_t generation; } drain{true, false, 0};
+	const auto proof = [](void* p, uint64_t g) {
+		const auto& d = *static_cast<Drain*>(p);
+		return d.owner && d.noReferences && g == d.generation;
+	};
+	for (unsigned series = 0; series < 2; ++series) {
+		for (unsigned i = 1; i <= 2049; ++i) {
+			auto next = life.prepareChecked(t);
+			if (i > kBcsMaxTag) {
+				assert(next == BcsLifetime::PrepareStatus::Exhausted);
+				continue;
+			}
+			assert(next == BcsLifetime::PrepareStatus::Ready && t.tag == i);
+			if (!series && i == 1) first = t;
+			if (i == 2045) {
+				assert(life.cancelBeforePublish(t));
+				continue;
+			}
+			m.n = 0;
+			if (series && i == 1) {
+				assert(first.tag == t.tag && first.sequence != t.sequence);
+				assert(dispatchBcs(life,first,lease,profile,plan,b,m.time+100).attemptedWrites == 0);
+				assert(!life.cancelBeforePublish(first));
+			}
+			assert(dispatchBcs(life,t,lease,profile,plan,b,m.time+100).state
+				== BcsDispatchState::Published);
+			assert(!life.retire(first,true,true,true,true) || t.generation == first.generation);
+			if (t.generation != first.generation) assert(life.retire(t,true,true,true,true));
+		}
+		drain.generation = t.generation;
+		drain.noReferences = false;
+		assert(!life.renewTags(&drain,proof));
+		drain.noReferences = true;
+		drain.owner = false;
+		assert(!life.renewTags(&drain,proof));
+		drain.owner = true;
+		assert(life.renewTags(&drain,proof));
+	}
 	puts("PASS: fixed BCS dispatch register order, negative admission and ambiguous LOAD quarantine");
 }
