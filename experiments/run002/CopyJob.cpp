@@ -18,6 +18,8 @@ private:
 
 Preflight CopyJob::preflight(JobProof& out) const
 {
+	// Every inspection starts with no authorizations or borrowed pointers.
+	out = {};
 	if (!fPlatform.inspect)
 		return Preflight::NoOwner;
 	const auto result = fPlatform.inspect(fPlatform.cookie, out);
@@ -95,8 +97,10 @@ JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs)
 	fDeadline = deadlineUs;
 	fMemory.fMayBePublished = true;
 	const auto r = dispatchBcs(fLifetime,fTicket,fProof.lease,fProof.profile,
-		fPlan,fPlatform.broker,deadlineUs);
+		fPlan,fPlatform.broker,deadlineUs,fLastClock);
 	if (r.state == BcsDispatchState::Published) {
+		// Include the final dispatch ownership check in the polling timeline.
+		fLastClock = r.lastClockUs;
 		fEverPublished = true;
 		return JobStatus::Submitted;
 	}

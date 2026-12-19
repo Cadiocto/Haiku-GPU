@@ -8,3 +8,9 @@ KernelAddon n150_offscreen_review :
 	BcsDispatch.cpp
 	PinnedCopyMemory.cpp
 	;
+
+KernelAddon <driver>n150_run002 :
+	Run002ReportDriver.cpp
+	;
+
+Application n150-report : n150-report.cpp : libbe.so ;

@@ -1,0 +1,68 @@
+--- a/src/servers/app/Compositor.cpp
++++ b/src/servers/app/Compositor.cpp
+@@ -270,6 +270,27 @@
+ void
+ Compositor::_Run()
+ {
++	// This samples actual compositor service time, not scanout FPS.
++	bigtime_t workTime = 0, waitTime = 0, maxWork = 0;
++	uint32 batches = 0, overBudget = 0, retraceBatches = 0;
++	const auto record = [&](bigtime_t work, bigtime_t wait) {
++		if (work < 0 || wait < 0) return;
++		workTime += work;
++		waitTime += wait;
++		maxWork = max_c(maxWork, work);
++		overBudget += work > kFrameInterval;
++		retraceBatches += fUsesRetrace;
++		if (++batches == 120) {
++			debug_printf("app_server: RUN002 batches=%u delivered_retrace=%u "
++				"timer_or_timeout=%u work_us_mean=%" B_PRIdBIGTIME
++				" work_us_max=%" B_PRIdBIGTIME " wait_us_mean=%" B_PRIdBIGTIME
++				" cpu_budget_overruns=%u (not display drops)\n", batches,
++				retraceBatches, batches - retraceBatches, workTime / batches,
++				maxWork, waitTime / batches, overBudget);
++			batches = overBudget = retraceBatches = 0;
++			workTime = waitTime = maxWork = 0;
++		}
++	};
+ 	while (!fQuit) {
+ 		status_t status = acquire_sem(fWakeSem);
+ 		if (status == B_INTERRUPTED)
+@@ -278,7 +299,9 @@
+ 			break;
+ 
+ 		if (!fUsesRetrace) {
++			const auto beforeWait = system_time();
+ 			_WaitForFrame();
++			const auto afterWait = system_time();
+ 
+ 			bool wobbling = false;
+ 			if (fDesktop->LockSingleWindow()) {
+@@ -287,6 +310,7 @@
+ 				fDesktop->UnlockSingleWindow();
+ 			}
+ 
++			record(system_time() - afterWait, afterWait - beforeWait);
+ 			// The springs move on in the next frame.
+ 			if (wobbling)
+ 				_ScheduleFrame();
+@@ -297,6 +321,7 @@
+ 		// screen in the vertical blank. Building it takes longer than the
+ 		// blank lasts, so building it after the retrace left the top of the
+ 		// screen to tear; the copy alone runs ahead of the scanout.
++		const auto beforeDraw = system_time();
+ 		BRegion present;
+ 		bool wobbling = false;
+ 		if (fDesktop->LockSingleWindow()) {
+@@ -304,8 +329,11 @@
+ 			_CompositeDamage(&present);
+ 			fDesktop->UnlockSingleWindow();
+ 		}
++		const auto beforeWait = system_time();
+ 		_WaitForFrame();
++		const auto afterWait = system_time();
+ 		_Present(present);
++		record(beforeWait - beforeDraw + system_time() - afterWait, afterWait - beforeWait);
+ 
+ 		if (wobbling)
+ 			_ScheduleFrame();

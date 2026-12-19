@@ -4,9 +4,9 @@
 namespace n150_copy {
 BcsDispatchResult dispatchBcs(BcsLifetime& state, BcsLifetime::Ticket ticket,
 	const BcsLease& lease, const BcsProfile& profile, const GgttPlan& plan,
-	const BcsBroker& broker, uint64_t deadlineUs)
+	const BcsBroker& broker, uint64_t deadlineUs, uint64_t clockFloorUs)
 {
-	BcsDispatchResult result{BcsDispatchState::NotPublished, 0, false};
+	BcsDispatchResult result{BcsDispatchState::NotPublished, 0, false, 0};
 	constexpr uint64_t descriptorAddressMask = UINT64_C(0xfffff000);
 	constexpr uint64_t descriptorTagMask = UINT64_C(0x7ff) << 37;
 	if (!broker.nowUs || !broker.stillOwned || !broker.makeVisible || !broker.write32
@@ -25,7 +25,7 @@ BcsDispatchResult dispatchBcs(BcsLifetime& state, BcsLifetime::Ticket ticket,
 		return result;
 
 	const uint64_t start = broker.nowUs(broker.cookie);
-	if (deadlineUs <= start || deadlineUs - start > 100000)
+	if (start < clockFloorUs || deadlineUs <= start || deadlineUs - start > 100000)
 		return result;
 	uint64_t previous = start;
 	const auto allowed = [&]() {
@@ -61,6 +61,7 @@ BcsDispatchResult dispatchBcs(BcsLifetime& state, BcsLifetime::Ticket ticket,
 			break;
 		if (i == 4) {
 			result.state = BcsDispatchState::Published;
+			result.lastClockUs = previous;
 			return result;
 		}
 	}

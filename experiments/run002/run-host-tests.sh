@@ -7,11 +7,11 @@ trap 'rm -rf "$work"' EXIT
 cxx=${CXX:-g++}
 flags=(-std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all)
 for test in layout run002_copy run002_packet run002_ppgtt run002_ring run002_dmar \
-	run002_dmar_provider run002_dma_admit run002_ggtt run002_media run002_rotation; do
-	"$cxx" "${flags[@]}" -Itests/run002-mock tests/"$test".cpp -o "$work/test"
+	run002_dmar_provider run002_probe run002_dma_admit run002_ggtt run002_media run002_rotation; do
+	"$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/"$test".cpp -o "$work/test"
 	"$work/test"
 done
-"$cxx" "${flags[@]}" -Itests/run002-mock tests/run002_pinned.cpp \
+"$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/run002_pinned.cpp \
 	experiments/run002/PinnedCopyMemory.cpp -o "$work/pinned"
 "$work/pinned"
 "$cxx" "${flags[@]}" tests/run002_dispatch.cpp experiments/run002/BcsDispatch.cpp -o "$work/dispatch"
@@ -21,9 +21,12 @@ done
 "$cxx" "${flags[@]}" tests/run002_rcs.cpp experiments/run002/rcs/RcsStage.cpp -o "$work/rcs"
 "$work/rcs"
 python3 tests/hooks.py
-"$cxx" "${flags[@]}" -Itests/run002-mock tests/run002_review.cpp \
+"$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/run002_review.cpp \
 	experiments/run002/BcsDispatch.cpp experiments/run002/rcs/RcsStage.cpp -o "$work/review"
 "$work/review"
-"$cxx" "${flags[@]}" -pthread -Itests/run002-mock tests/run002_job.cpp \
+"$cxx" "${flags[@]}" -pthread -Itests/run002-mock -Iexperiments/run002 tests/run002_job.cpp \
 	experiments/run002/{CopyJob,PinnedCopyMemory,BcsDispatch}.cpp -o "$work/job"
 "$work/job"
+"$cxx" "${flags[@]}" -pthread -Itests/run002-mock -Iexperiments/run002 tests/run002_job-extra.cpp \
+	experiments/run002/{CopyJob,PinnedCopyMemory,BcsDispatch,rcs/RcsStage}.cpp -o "$work/job-extra"
+"$work/job-extra"

@@ -33,10 +33,11 @@ struct BcsDispatchResult {
 	BcsDispatchState state;
 	unsigned attemptedWrites;
 	bool loadAttempted;
+	uint64_t lastClockUs; // Valid on Published only.
 };
 
 BcsDispatchResult dispatchBcs(BcsLifetime& state, BcsLifetime::Ticket ticket,
 	const BcsLease& lease, const BcsProfile& profile, const GgttPlan& plan,
-	const BcsBroker& broker, uint64_t deadlineUs);
+	const BcsBroker& broker, uint64_t deadlineUs, uint64_t clockFloorUs = 0);
 } // namespace n150_copy
 #endif

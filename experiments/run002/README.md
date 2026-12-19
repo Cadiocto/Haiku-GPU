@@ -74,3 +74,27 @@ build the separate Jam target `n150_offscreen_review`. For FFmpeg use the
 `ffmpeg` target against the pinned RenkuOS packages. The probe optionally
 consumes the previously documented ACPI module. It must not be added to the
 working RC2 image or interpreted as a driver installer.
+
+## Read-only report image
+
+The probe module ABI is now v2: the old v1 layout is not loaded by the
+new reader. Build the kernel targets together (`n150_offscreen_review`,
+`<driver>n150_run002`) and `n150-report`. Preserve the source revision
+and use the previous ACPI snapshot patch and provider headers. The
+root-only device has read/open/close hooks; neither ioctl nor write can
+submit anything. The user reader rejects incompatible reports.
+
+The probe validates the exact PCI board, DMAR scope, DRHD pages and stable
+VT-d version/status observations with **read-only, uncached mappings**. The
+active display check uses the RC2 plane predicate and boot mapping; it
+does not claim full GGTT protection. There is no live DMA/engine owner,
+BCS register access, IOMMU setting change or context submission.
+
+To stage the separate image in a disposable RenkuOS checkout, use
+`kernel/stage-source.sh`, apply the ACPI snapshot patch and copy its two
+headers, and then use `kernel/stage-image.sh`. With the pinned local
+toolchain, invoke `jam -q -j4 @minimum-anyboot` as a separate command.
+The image includes unchanged RC2 sources and boots independently. Its
+UserBootscript produces `~/Desktop/RENKU-N150-RUN002.txt`; the equivalent
+manual command is `n150-report > ~/Desktop/RENKU-N150-RUN002.txt` in the
+test image only. No installation or writes to installed RenkuOS.

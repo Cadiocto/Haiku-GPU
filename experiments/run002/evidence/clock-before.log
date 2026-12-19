@@ -1,0 +1,10 @@
+Host-only mock device. No GPU or physical clock used.
+PASS 4092 simulated jobs across two series, full owner cleanup
+PASS RCS 8192 mutations, 4000 strict + 96 diagonal positions across four triangles
+start clock=100, next=1, simulated writes=5
+FAIL clock rollback on entry to dispatch prevents all publication
+last dispatch clock=26, poll=5, Verified=1, deletes=1
+FAIL clock rollback at first poll preserves quarantine
+second inspection omitted exclusions, total allocations=2
+FAIL a partial owner report cannot borrow an earlier exclusion list
+Unmet checks=3

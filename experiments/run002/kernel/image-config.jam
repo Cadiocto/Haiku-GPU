@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+# Use only in a disposable RenkuOS build tree and with @minimum-anyboot.
+HAIKU_IMAGE_LABEL = "N150Probe" ;
+AddDriversToHaikuImage misc : <driver>n150_run002 ;
+AddDriversToHaikuImage graphics : <driver>intel_extreme ;
+AddFilesToHaikuImage system add-ons accelerants : intel_extreme.accelerant intel_extreme_n150.accelerant ;
+AddFilesToHaikuImage system add-ons kernel generic : n150_offscreen_review ;
+AddFilesToHaikuImage system bin : n150-report ;
