@@ -13,7 +13,7 @@ rev=$(git -C "$os" describe --tags --match='hrev*' --abbrev=1 | sed 's/-g[0-9a-f
 ! grep -q '^# Appended only to the separate RUN002' "$os/data/config/boot/UserBootscript"
 cp -r "$repo/src" "$repo/headers" "$os/"
 cp "$self/image-config.jam" "$os/build/jam/UserBuildConfig"
-printf 'HAIKU_REVISION = "%s" ;\nRENKUOS_BUILD = "N150RUN002Probe" ;\n' "$rev" >>"$os/build/jam/UserBuildConfig"
+printf 'HAIKU_REVISION = "%s" ;\nRENKUOS_BUILD = "N150RUN002ProbeV3" ;\n' "$rev" >>"$os/build/jam/UserBuildConfig"
 cat "$self/capture-boot.sh" >>"$os/data/config/boot/UserBootscript"
 # These must live in haiku.hpkg, not loose in system/ where packagefs hides
 # them. Do not change packaging of the working RC2 image.

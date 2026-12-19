@@ -52,7 +52,7 @@ static Preflight inspect(void*, JobProof& p)
 	static const DmaRange denied{0x100000, 0x200000};
 	p = {{0x8086,0x46d4,0x1e50,0x8039,0,9},
 		{0,UINT64_C(0x600000000000011d),0x22510,0x22514,0x22518,0x2251c,0x22550},
-		{0x800000,0x8000},{0x807000,4096},nullptr,0,clear,8,&denied,1,3};
+		{0x800000,0x8000},{0x807000,4096},nullptr,0,clear,8,{{&denied,1,UINT64_C(1)<<39},{&denied,1,UINT64_C(1)<<39}},3};
 	return Preflight::Ready;
 }
 static uint64_t now(void*) { return ++g->ticks; }

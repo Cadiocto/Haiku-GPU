@@ -10,10 +10,39 @@ namespace n150_copy {
 struct DmaOwner {
 	void* cookie;
 	bool (*hold)(void*);
+	// Only map under the retained domain; never install/replace an IOVA
+	// belonging to another device, firmware, or the display.
 	bool (*mapPinnedPage)(void*, uint64_t physical, uint64_t& deviceAddress);
 	// False retains the lease and all not-yet-revoked mappings for retry.
 	bool (*drop)(void*);
 };
+// Host and bus addresses are not interchangeable under translation.
+struct AddressRestrictions {
+	const DmaRange* ranges;
+	size_t count;
+	uint64_t limit; // exclusive, power of two, proved by the native owner
+};
+struct CopyMemoryPolicy {
+	AddressRestrictions host;
+	AddressRestrictions device;
+};
+inline bool validRestrictions(AddressRestrictions r, uint64_t maximum)
+{
+	if (!r.ranges || !r.count || r.count > 64 || r.limit < (UINT64_C(1) << 32)
+		|| r.limit > maximum || (r.limit & (r.limit - 1)))
+		return false;
+	for (size_t j = 0; j < r.count; ++j) {
+		const auto& x = r.ranges[j];
+		if (!x.bytes || x.start >= r.limit || x.bytes > r.limit - x.start)
+			return false;
+	}
+	return true;
+}
+inline bool validCopyMemoryPolicy(const CopyMemoryPolicy& p)
+{
+	return validRestrictions(p.host,UINT64_C(1) << 52)
+		&& validRestrictions(p.device,kVaLimit);
+}
 constexpr unsigned kGlobalPages = 7; // ring, HWSP, evidence, four context pages
 struct PinnedCopyMemory {
 	PinnedCopyMemory() = default;
@@ -37,7 +66,7 @@ private:
 // Calls must be serialized. On a partial cleanup error the area remains
 // recorded in memory so the owner can retry; do not destroy that record.
 int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
-	unsigned pat, const DmaRange* excluded, size_t count, bool includeGlobal = false);
+	unsigned pat, const CopyMemoryPolicy&, bool includeGlobal = false);
 // Stage a fixed copy or replicated-pixel BLT. CPU writes only the source and
 // poisons the destination; the same BCS packet performs either operation.
 // These functions require CPU ownership/visibility; they cannot establish it.

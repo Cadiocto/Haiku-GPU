@@ -89,10 +89,9 @@ static unsigned inspections;
 static Preflight partial(void* who,JobProof& p) {
     if(inspections++==0)return inspect(who,p);
     // Misbehaving provider fills everything except the protected DMA range.
-    const auto previous=p.excluded;
-    const auto count=p.excludedCount;
+    const auto previous=p.memoryPolicy.device;
     auto r=inspect(who,p);
-    p.excluded=previous;p.excludedCount=count;
+    p.memoryPolicy.device=previous;
     return r;
 }
 static void stale(){

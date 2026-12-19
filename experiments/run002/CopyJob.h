@@ -22,8 +22,7 @@ struct JobProof {
 	size_t occupiedCount;
 	const bool* clear;
 	size_t clearCount;
-	const DmaRange* excluded;
-	size_t excludedCount;
+	CopyMemoryPolicy memoryPolicy;
 	unsigned pat;
 };
 struct Retirement {

@@ -10,6 +10,7 @@
 #include "ProbePolicy.h"
 #include "Run002DmarSnapshot.h"
 #include "Run002Probe.h"
+#include "ProbeDmar.h"
 
 using namespace n150_copy;
 
@@ -137,18 +138,34 @@ Preflight probePlatform(n150_probe_report& report)
 		pciCommand != UINT32_MAX && pciCommand != 0xffff && (pciCommand & PCI_command_memory),report);
 
 	n150_dmar_snapshot_module_info* acpi = nullptr;
-	if (get_module(RENKU_N150_DMAR_MODULE,reinterpret_cast<module_info**>(&acpi)) != B_OK)
+	report.dmarStage = N150_DMAR_MODULE;
+	report.dmarStatus = get_module(RENKU_N150_DMAR_MODULE,
+		reinterpret_cast<module_info**>(&acpi));
+	if (report.dmarStatus != B_OK)
 		return Preflight::DmarUnavailable;
 	auto* bytes = static_cast<uint8_t*>(malloc(RENKU_N150_DMAR_CAPACITY));
 	size_t actual = 0;
 	const status_t status = bytes ? acpi->snapshot(bytes,RENKU_N150_DMAR_CAPACITY,&actual)
 		: B_NO_MEMORY;
 	put_module(RENKU_N150_DMAR_MODULE);
+	report.dmarStatus = status;
+	if (status != B_OK) {
+		report.dmarStage = N150_DMAR_SNAPSHOT;
+		if (!bytes || status == B_NO_MEMORY) report.dmarStage = N150_DMAR_ALLOCATION;
+		else if (status == B_ENTRY_NOT_FOUND) report.dmarStage = N150_DMAR_MISSING;
+		else if (status == B_NAME_IN_USE) report.dmarStage = N150_DMAR_DUPLICATE;
+		else if (status == B_BUFFER_OVERFLOW) report.dmarStage = N150_DMAR_EXTENT;
+		else if (status == B_NOT_SUPPORTED) report.dmarStage = N150_DMAR_ORIGIN_OR_COUNT;
+		else if (status == B_BAD_DATA) report.dmarStage = N150_DMAR_INVALID;
+		free(bytes);
+		return Preflight::DmarUnavailable;
+	}
 	DmarLayout layout{};
-	const bool valid = status == B_OK && decodeDmar(bytes,actual,layout);
+	report.dmarStage = decodeProbeDmar(bytes,actual,RENKU_N150_DMAR_CAPACITY,
+		report,layout);
 	free(bytes);
-	report.dmar = valid ? N150_CONFIRMED : N150_REJECTED;
-	if (!valid) return Preflight::DmarUnavailable;
+	report.dmar = report.dmarStage == N150_DMAR_OK ? N150_CONFIRMED : N150_REJECTED;
+	if (report.dmarStage != N150_DMAR_OK) return Preflight::DmarUnavailable;
 	report.drhdCount = layout.unitCount;
 	report.rmrrCount = layout.rangeCount;
 	report.hostAddressBits = layout.addressBits;

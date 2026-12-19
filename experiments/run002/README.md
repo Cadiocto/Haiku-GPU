@@ -77,8 +77,13 @@ working RC2 image or interpreted as a driver installer.
 
 ## Read-only report image
 
-The probe module ABI is now v2: the old v1 layout is not loaded by the
-new reader. Build the kernel targets together (`n150_offscreen_review`,
+The candidate probe module ABI is v3 (504 bytes). Rebuild the module,
+report device and n150-report together in a fresh disposable tree. Older
+readers cannot interpret v3. Archived ABI v2 reports remain historical.
+The generic DMAR decoder still requires revision 1. Only the read-only
+probe can also inspect the restricted revision 2 layout in ProbeDmar.h.
+Snapshot status, table format and decode failure stage are reported
+separately. No fallback DMA mapping or submission is available. Build the kernel targets together (`n150_offscreen_review`,
 `<driver>n150_run002`) and `n150-report`. Preserve the source revision
 and use the previous ACPI snapshot patch and provider headers. The
 root-only device has read/open/close hooks; neither ioctl nor write can
@@ -94,7 +99,10 @@ To stage the separate image in a disposable RenkuOS checkout, use
 `kernel/stage-source.sh`, apply the ACPI snapshot patch and copy its two
 headers, and then use `kernel/stage-image.sh`. With the pinned local
 toolchain, invoke `jam -q -j4 @minimum-anyboot` as a separate command.
-The image includes unchanged RC2 sources and boots independently. Its
+The image includes unchanged RC2 sources and boots independently. Use
+`kernel/extract-anyboot-test.sh` with the native host bfs_shell to compare
+the packaged files and retrieve the actual Desktop report from a stopped VM,
+then run `kernel/verify-qemu-report.py` on that disposable disk (v2 is rejected). Its
 UserBootscript produces `~/Desktop/RENKU-N150-RUN002.txt`; the equivalent
 manual command is `n150-report > ~/Desktop/RENKU-N150-RUN002.txt` in the
 test image only. No installation or writes to installed RenkuOS.
@@ -113,3 +121,17 @@ opens no devices. The pinned **stock** libavutil.so.58 returns
 AV_HWDEVICE_TYPE_NONE directly from av_hwdevice_iterate_types; the
 existing copyback path does not create an Intel decode backend. These are
 static facts about that package, not acceleration measurements.
+
+
+The experimental DMA allocator requires separate host physical and
+device-I/O exclusion lists and bounds. It enumerates and checks all
+pinned host pages before calling the native owner mapper, then checks
+every returned device address before writing PTE images. The platform
+still has to provide those complete exclusions and hold the domain;
+identity observations from Probe v3 are not authorization.
+
+For the separate Media Kit candidate, apply `media/frame-publication.patch`
+after `media/cpu-transfer.patch`. On Linux,
+`bash media/test-frame-publication.sh /path/to/pinned/RenkuOS-Source`
+replays mocked codec/filter failures through the actual patched methods.
+Neither patch enables a hardware decoder, and neither is in Probe v3.

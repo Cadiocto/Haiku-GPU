@@ -14,6 +14,29 @@ static const char* evidence(uint32_t state)
 	}
 }
 
+static const char* dmarStage(uint32_t stage)
+{
+	switch (stage) {
+		case N150_DMAR_NOT_RUN: return "not_run";
+		case N150_DMAR_MODULE: return "module";
+		case N150_DMAR_ALLOCATION: return "allocation";
+		case N150_DMAR_SNAPSHOT: return "snapshot";
+		case N150_DMAR_MISSING: return "table_not_found";
+		case N150_DMAR_DUPLICATE: return "duplicate";
+		case N150_DMAR_EXTENT: return "provider_length";
+		case N150_DMAR_ORIGIN_OR_COUNT: return "origin_or_reference_limit";
+		case N150_DMAR_INVALID: return "provider_invalid_data";
+		case N150_DMAR_LENGTH: return "length";
+		case N150_DMAR_SIGNATURE: return "signature";
+		case N150_DMAR_CHECKSUM: return "checksum";
+		case N150_DMAR_REVISION: return "revision";
+		case N150_DMAR_PROFILE: return "unsupported_rev2_layout";
+		case N150_DMAR_LAYOUT: return "layout";
+		case N150_DMAR_OK: return "parsed";
+		default: return "invalid_stage";
+	}
+}
+
 int main()
 {
 	const int fd = open(RENKU_N150_REPORT_FILE,O_RDONLY);
@@ -32,6 +55,8 @@ int main()
 	close(fd);
 	if (have != sizeof(r) || !eof || r.magic != N150_REPORT_MAGIC
 		|| r.version != N150_REPORT_VERSION || r.bytes != sizeof(r) || r.drhdCount > 16
+		|| r.rmrrCount > 16 || r.dmarStage > N150_DMAR_OK
+		|| (r.dmarStage == N150_DMAR_OK) != (r.dmar == N150_CONFIRMED)
 		|| r.submissionEnabled) {
 		fputs("invalid or incompatible no-submit report\n",stderr);
 		return 2;
@@ -39,8 +64,16 @@ int main()
 	printf("RENKU-N150 RUN002 read-only report v%u\n",r.version);
 	printf("pci_8086_46d4_1e50_8039=%s source=pci.bus_manager matches=%u revision=%u\n",
 		evidence(r.device),r.deviceMatches,r.revision);
-	printf("dmar=%s source=ACPICA DRHD=%u RMRR=%u address_bits=%u\n",
-		evidence(r.dmar),r.drhdCount,r.rmrrCount,r.hostAddressBits);
+	printf("dmar=%s source=ACPICA stage=%s status=%d\n",
+		evidence(r.dmar),dmarStage(r.dmarStage),int(r.dmarStatus));
+	if (r.dmarLength >= 48)
+		printf("table_bytes=%u revision=%u flags=%02x header_checksum=%02x\n",
+			r.dmarLength,r.dmarRevision,r.dmarFlags,r.dmarHeaderChecksum);
+	if (r.dmarStage == N150_DMAR_OK)
+		printf("DRHD=%u RMRR=%u address_bits=%u\n",
+			r.drhdCount,r.rmrrCount,r.hostAddressBits);
+	else
+		puts("DRHD=unknown RMRR=unknown address_bits=unknown");
 	printf("firmware_scope_0000_00_02_0=%s source=DMAR (not an OS attachment)\n",evidence(r.firmwareCoverage));
 	for (unsigned i = 0; i < r.drhdCount; ++i) {
 		const auto& u = r.units[i];

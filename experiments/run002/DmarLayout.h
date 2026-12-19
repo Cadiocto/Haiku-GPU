@@ -30,10 +30,13 @@ inline uint64_t readLE(const uint8_t* src, unsigned bytes)
 
 // Only the inspected DRHD and RMRR forms are accepted. This is a conservative
 // inventory, not PCI topology resolution or a claim that translation is off.
-inline bool decodeDmar(const uint8_t* b, size_t n, DmarLayout& out)
+namespace dmar_detail {
+inline bool decodeLayout(const uint8_t* b, size_t n, DmarLayout& out,
+	uint8_t expectedRevision)
 {
 	if (!b || n < 48 || n > 4096 || readLE(b, 4) != 0x52414d44
-		|| readLE(b + 4, 4) != n || b[8] != 1 || b[36] < 31 || b[36] > 51
+		|| readLE(b + 4, 4) != n || b[8] != expectedRevision
+		|| b[36] < 31 || b[36] > 51
 		|| (b[37] & ~7))
 		return false;
 	for (unsigned i = 38; i < 48; i++)
@@ -93,6 +96,13 @@ inline bool decodeDmar(const uint8_t* b, size_t n, DmarLayout& out)
 	if (!d.unitCount) return false;
 	out = d;
 	return true;
+}
+} // namespace dmar_detail
+
+// Preserve the original policy for all non-probe callers.
+inline bool decodeDmar(const uint8_t* b, size_t n, DmarLayout& out)
+{
+	return dmar_detail::decodeLayout(b, n, out, 1);
 }
 } // namespace n150_copy
 #endif

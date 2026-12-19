@@ -1,0 +1,178 @@
+--- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
++++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
+@@ -1424,6 +1424,8 @@
+ 			fTempPacket->size = 0;
+ 
+ 			error = avcodec_receive_frame(fCodecContext, fRawDecodedPicture);
++			if (error == AVERROR_EOF)
++				return B_LAST_BUFFER_ERROR;
+ 			if (error != 0 && error != AVERROR(EAGAIN)) {
+ 				TRACE("[v] frame %" B_PRId64 " decoding error: error code: %d, chunk size: %ld\n",
+ 					fFrame, error, fChunkBufferSize);
+@@ -1432,6 +1434,9 @@
+ 		} while (error != 0);
+ 	}
+ 
++	if (error != 0)
++		return B_ERROR;
++
+ #if DO_PROFILING
+ 	bigtime_t formatConversionStart = system_time();
+ #endif
+@@ -1696,17 +1701,15 @@
+ status_t
+ AVCodecDecoder::_FlushOneVideoFrameFromDecoderBuffer()
+ {
+-	// Tell the decoder there is nothing to send anymore
+-	avcodec_send_packet(fCodecContext, NULL);
+-
+-	// Get any remaining frame
+-	int error = avcodec_receive_frame(fCodecContext, fRawDecodedPicture);
+-
+-	if (error != 0 && error != AVERROR(EAGAIN)) {
+-		// video buffer is flushed successfully
+-		// (or there is an error, not much we can do about it)
++	// Do not consume fRawDecodedPicture without a successful receive.
++	const int sent = avcodec_send_packet(fCodecContext, NULL);
++	if (sent < 0 && sent != AVERROR_EOF && sent != AVERROR(EAGAIN))
++		return sent == AVERROR(ENOMEM) ? B_NO_MEMORY : B_ERROR;
++	const int received = avcodec_receive_frame(fCodecContext, fRawDecodedPicture);
++	if (received == AVERROR_EOF)
+ 		return B_LAST_BUFFER_ERROR;
+-	}
++	if (received < 0)
++		return received == AVERROR(ENOMEM) ? B_NO_MEMORY : B_ERROR;
+ 
+ 	return _HandleNewVideoFrameAndUpdateSystemState();
+ }
+@@ -1790,11 +1793,17 @@
+ {
+ 	int displayWidth = fRawDecodedPicture->width;
+ 	int displayHeight = fRawDecodedPicture->height;
+-	AVFrame deinterlacedPicture;
++	fDecodedDataSizeInBytes = 0;
++	fConvertedToTarget = false;
++	const int outputBytes = av_image_get_buffer_size(
++		colorspace_to_pixfmt(fOutputColorSpace), displayWidth, displayHeight, 1);
++	if (outputBytes <= 0 || fHeader.size_used != uint32(outputBytes))
++		return B_BAD_DATA;
++	AVFrame deinterlacedPicture{};
+ 	bool useDeinterlacedPicture = false;
+ 
+ 	if (fRawDecodedPicture->flags & AV_FRAME_FLAG_INTERLACED) {
+-		AVFrame rawPicture;
++		AVFrame rawPicture{};
+ 		rawPicture.data[0] = fRawDecodedPicture->data[0];
+ 		rawPicture.data[1] = fRawDecodedPicture->data[1];
+ 		rawPicture.data[2] = fRawDecodedPicture->data[2];
+@@ -1810,9 +1819,17 @@
+ 			return B_NO_MEMORY;
+ 
+ 		// deinterlace implemented using avfilter
+-		_ProcessFilterGraph(&deinterlacedPicture, &rawPicture,
+-			fRun002InputPixelFormat, displayWidth, displayHeight);
+-		useDeinterlacedPicture = true;
++		const status_t filtered = _ProcessFilterGraph(&deinterlacedPicture,
++			&rawPicture, fRun002InputPixelFormat, displayWidth, displayHeight);
++		if (filtered == B_OK)
++			useDeinterlacedPicture = true;
++		else {
++			av_freep(&deinterlacedPicture.data[0]);
++			// A look-ahead filter may buffer the first decoded frame. Use
++			// its actual CPU planes rather than a frame the filter did not write.
++			if (filtered != B_WOULD_BLOCK)
++				return filtered;
++		}
+ 	}
+ 
+ 	// Some decoders do not set pix_fmt until they have decoded 1 frame
+@@ -1828,12 +1845,12 @@
+ 	}
+ #endif
+ 
+-	fDecodedDataSizeInBytes = fHeader.size_used;
++	int convertedRows = 0;
+ 
+ 	if (fDecodedData == NULL) {
+ 		const size_t kOptimalAlignmentForColorConversion = 64;
+ 		posix_memalign(reinterpret_cast<void**>(&fDecodedData),
+-			kOptimalAlignmentForColorConversion, fDecodedDataSizeInBytes + 63);
++			kOptimalAlignmentForColorConversion, size_t(outputBytes) + 63);
+ 	}
+ 	if (fDecodedData == NULL) {
+ 		if (useDeinterlacedPicture)
+@@ -1867,7 +1884,7 @@
+ 	if (fFormatConversionFunc != NULL) {
+ #endif
+ 		if (useDeinterlacedPicture) {
+-			AVFrame deinterlacedFrame;
++			AVFrame deinterlacedFrame{};
+ 			deinterlacedFrame.data[0] = deinterlacedPicture.data[0];
+ 			deinterlacedFrame.data[1] = deinterlacedPicture.data[1];
+ 			deinterlacedFrame.data[2] = deinterlacedPicture.data[2];
+@@ -1882,33 +1899,41 @@
+ 				= deinterlacedPicture.linesize[3];
+ 
+ #if USE_SWS_FOR_COLOR_SPACE_CONVERSION
+-			sws_scale(fSwsContext, deinterlacedFrame.data,
++			convertedRows = sws_scale(fSwsContext, deinterlacedFrame.data,
+ 				deinterlacedFrame.linesize, 0, displayHeight,
+ 				fPostProcessedDecodedPicture->data,
+ 				fPostProcessedDecodedPicture->linesize);
+ #else
+ 			(*fFormatConversionFunc)(&deinterlacedFrame,
+ 				fPostProcessedDecodedPicture, displayWidth, displayHeight);
++			convertedRows = displayHeight;
+ #endif
+ 		} else {
+ #if USE_SWS_FOR_COLOR_SPACE_CONVERSION
+ 			if (!wholeBlockRows
+ 				|| _ScaleFrameThreaded(displayWidth, displayHeight) != B_OK) {
+-				sws_scale(fSwsContext, fRawDecodedPicture->data,
++				convertedRows = sws_scale(fSwsContext, fRawDecodedPicture->data,
+ 					fRawDecodedPicture->linesize, 0, displayHeight,
+ 					fPostProcessedDecodedPicture->data,
+ 					fPostProcessedDecodedPicture->linesize);
+-			}
++			} else
++				convertedRows = displayHeight;
+ #else
+ 			(*fFormatConversionFunc)(fRawDecodedPicture,
+ 				fPostProcessedDecodedPicture, displayWidth, displayHeight);
++			convertedRows = displayHeight;
+ #endif
+ 		}
+ 	}
+ 
+-	if (fRawDecodedPicture->flags & AV_FRAME_FLAG_INTERLACED)
++	if (useDeinterlacedPicture)
+ 		av_freep(&deinterlacedPicture.data[0]);
++	if (convertedRows != displayHeight)
++		return B_ERROR;
+ 
++	// Publish only a complete output. On error the next call must decode,
++	// not return a cached or partially written frame.
++	fDecodedDataSizeInBytes = outputBytes;
+ 	fConvertedToTarget = target != fDecodedData;
+ 	return B_OK;
+ }
+@@ -2045,6 +2070,10 @@
+ 		return B_BAD_VALUE;
+ 	}
+ 	fFilterFrame = av_frame_alloc();
++	if (fFilterFrame == NULL) {
++		avfilter_graph_free(&fFilterGraph);
++		return B_NO_MEMORY;
++	}
+ 	fLastWidth = width;
+ 	fLastHeight = height;
+ 	fLastPixfmt = pixfmt;
+@@ -2085,6 +2114,8 @@
+ 		return B_NO_MEMORY;
+ 
+ 	ret = av_buffersink_get_frame(fBufferSinkContext, fFilterFrame);
++	if (ret == AVERROR(EAGAIN))
++		return B_WOULD_BLOCK;
+ 	if (ret < 0)
+ 		return B_BAD_DATA;
+ 

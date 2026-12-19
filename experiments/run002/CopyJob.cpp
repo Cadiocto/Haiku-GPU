@@ -33,7 +33,7 @@ Preflight CopyJob::preflight(JobProof& out) const
 	if (!lease.cookie || !fPlatform.broker.stillOwned)
 		return Preflight::NoOwner;
 	if (!fPlatform.dma.hold || !fPlatform.dma.drop || !fPlatform.dma.mapPinnedPage
-		|| !out.excluded || !out.excludedCount || out.excludedCount > 64)
+		|| !validCopyMemoryPolicy(out.memoryPolicy))
 		return Preflight::DmaOwnershipUnverified;
 	if (!ggttSpan(out.scanout)) return Preflight::ScanoutUnverified;
 	if (!fPlatform.reserveAndStage || !fPlatform.releaseGgtt) return Preflight::GgttUnverified;
@@ -68,7 +68,7 @@ JobStatus CopyJob::prepare(uint64_t client, Pattern pattern)
 		return cleanup() == JobStatus::Ready ? JobStatus::StageFailed : JobStatus::CleanupPending;
 	};
 	if (fNonce == kPoison || ~fNonce == kPoison
-		|| allocatePinnedCopy(fMemory,fPlatform.dma,p.pat,p.excluded,p.excludedCount,true) != B_OK
+		|| allocatePinnedCopy(fMemory,fPlatform.dma,p.pat,p.memoryPolicy,true) != B_OK
 		|| !stagePinnedCopy(fMemory,fNonce,pattern)) return fail();
 
 	auto* ring = reinterpret_cast<uint32_t*>(fMemory.global[0].cpu);
