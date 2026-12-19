@@ -1,0 +1,30 @@
+--- a/src/servers/app/Compositor.cpp
++++ b/src/servers/app/Compositor.cpp
+@@ -16,6 +16,7 @@
+ #include "Desktop.h"
+ #include "HWInterface.h"
+ #include "RenderingBuffer.h"
++#include "Run002FrameClock.h"
+ #include "ServerWindow.h"
+ #include "Window.h"
+ #include "WindowBuffer.h"
+@@ -365,12 +366,13 @@
+ 	if (fUsesRetrace) {
+ 		fNextFrame = 0;
+ 	} else {
+-		bigtime_t deadline = fNextFrame;
+-		if (wasUsingRetrace || status == B_TIMED_OUT)
+-			deadline = max_c(deadline, beforeWait + kFrameInterval);
+-		if (system_time() < deadline)
+-			snooze_until(deadline, B_SYSTEM_TIMEBASE);
+-		fNextFrame = system_time() + kFrameInterval;
++		const bigtime_t due = Run002TimerDue(beforeWait, fNextFrame,
++			kFrameInterval, wasUsingRetrace, status == B_TIMED_OUT);
++		while (system_time() < due) {
++			if (snooze_until(due, B_SYSTEM_TIMEBASE) != B_INTERRUPTED)
++				break;
++		}
++		fNextFrame = Run002NextTimerFrame(due, system_time(), kFrameInterval);
+ 	}
+ }
+ 

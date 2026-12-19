@@ -1,0 +1,27 @@
+RenkuOS source: 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d, hrev60072+3340.
+Build: clean disposable source checkout, only declared RUN002 staging;
+OCI toolchain sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767.
+jam -q -j5 @minimum-anyboot, 10712 updated targets, exit 0.
+ISO size: 323813376 bytes. No GitHub Actions run or job IDs.
+The BFS partition's haiku.hpkg contains all three unchanged RC2 ELF64
+files (see RC2-image.sha256), both v3 ABI components, the reader and the
+existing, compatible ACPICA provider v1. The revision-2 DMAR acceptance
+probe is not an IOMMU policy. No archived owner evidence is packaged.
+
+ELF64/x86_64 SHA-256, extracted from the package:
+98a2e629b5320b58cf3da4dd1f78707193bbb95fb1c33d3871af4cff44860b65  n150-report
+abae5499ff1485f75aacab8a1414fc406c5963f10b0950fe7f8207fa568b1942  n150_run002
+d4dfeb31682347642e8fa8c1ab4aaa5c7647bc41eccae079e85eb4ecaea59574  n150_offscreen_review
+676f0e26bf3f536057cb2da2e1dab71004a4fc5e91042b3e3b2dd2817b4f52f5  acpi
+
+Separate development only; neither component below is installed in Probe v3:
+f51fdedfee996bb372d8f48c389c2ede1fbdd6055e099f035a674c742f220c72  app_server (quarter turn + pacing + metrics + timer phase)
+da167736f7756e8d675e4f5c74240fc892b2fe43542a33c756d1d08354114577  ffmpeg (Media Kit copyback + complete-frame guard)
+
+QEMU 10.0.13 / OVMF / q35+TCG / standard VGA, network disabled,
+only a disposable copy of the exact ISO. Mounted N150ProbeV3, framebuffer
+initialized, and n150_run002 legacy driver loaded. Boot script created
+the 598-byte Desktop report. After VM exit, extracted it by absolute
+filename using host BFS shell and compared it with the v3 verifier
+output. Both confirmed capture=complete and no GPU submission. The
+prior booted v2 guest disk was rejected. See PROBE-V3-QEMU.txt.

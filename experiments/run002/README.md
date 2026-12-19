@@ -102,17 +102,21 @@ toolchain, invoke `jam -q -j4 @minimum-anyboot` as a separate command.
 The image includes unchanged RC2 sources and boots independently. Use
 `kernel/extract-anyboot-test.sh` with the native host bfs_shell to compare
 the packaged files and retrieve the actual Desktop report from a stopped VM,
-then run `kernel/verify-qemu-report.py` on that disposable disk (v2 is rejected). Its
-UserBootscript produces `~/Desktop/RENKU-N150-RUN002.txt`; the equivalent
-manual command is `n150-report > ~/Desktop/RENKU-N150-RUN002.txt` in the
-test image only. No installation or writes to installed RenkuOS.
+then run `kernel/verify-qemu-report.py` on that disposable disk (v2 is rejected).
+The UserBootscript produces `~/Desktop/RENKU-N150-RUN002.txt`. If needed
+in the test image, run `n150-report > ~/Desktop/RENKU-N150-RUN002.txt`
+and append `capture=complete` only if the command succeeded. Use
+`kernel/classify-report.py` to summarize a physical v3 report. No installation,
+writes to installed RenkuOS, or permission to submit GPU commands.
 
 ## Media and desktop follow-up
 
 Rebuild the compositor with `quarter-turn.patch`, `Run002StageTile.h`,
-`pacing.patch`, then `frame-metrics.patch` in that order. The new
+`pacing.patch`, `frame-metrics.patch`, then `timer-phase.patch` and `Run002FrameClock.h`. The new
 RUN002 line in app_server's log measures compositor work vs wait aggregated
 over 120 wake batches. A CPU budget overrun is not a measured dropped frame.
+The timer keeps its nominal phase on ordinary wake jitter and re-anchors
+after a substantial delay. This is a separate app_server build; not v3.
 
 `media/build-capabilities.sh SDK FFmpegPackages OUTPUT` builds a decoder
 catalogue reader against RenkuOS FFmpeg 6.1.5-2. It enumerates the available
