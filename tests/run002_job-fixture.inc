@@ -9,6 +9,7 @@ using namespace n150_copy;
 
 alignas(4096) static uint8_t bytes[kGpuPage * (kPageCount + kGlobalPages)];
 struct Fake {
+	bool paired = false;
 	bool area = false, lease = false, ggtt = false, liveOwner = true, done = false,
 		visible = true, dmaLive = true, safeScanout = true, failReserve = false, failGgtt = false,
 		failDrop = false, failDelete = false, reenter = false;
@@ -54,7 +55,7 @@ static Preflight inspect(void*, JobProof& p)
 	static const DmaRange denied{0x100000, 0x200000};
 	p = {{0x8086,0x46d4,0x1e50,0x8039,0,9},
 		{0,UINT64_C(0x600000000000011d),0x22510,0x22514,0x22518,0x2251c,0x22550},
-		{0x800000,0x8000},{0x807000,4096},nullptr,0,clear,8,{{&denied,1,UINT64_C(1)<<39},{&denied,1,UINT64_C(1)<<39}},3};
+		{0x800000,0x8000},{0x807000,4096},nullptr,0,clear,8,{{&denied,1,UINT64_C(1)<<39},{&denied,1,UINT64_C(1)<<39}},3,g->paired};
 	return Preflight::Ready;
 }
 static uint64_t now(void*) { return ++g->ticks; }
@@ -70,7 +71,7 @@ static bool reserve(void*, const JobProof& p, const GgttPlan& m,
 	const DmaPage (&global)[kGlobalPages], uint64_t root, RingTails tails)
 {
 	assert(!g->ggtt && g->area && g->lease && root == 0xc00000);
-	assert(tails.normal == 152 && tails.workaround == 160);
+	assert(tails.normal == (g->paired ? 208 : 152) && tails.workaround == (g->paired ? 216 : 160));
 	assert(!overlaps(p.scanout,m.context) && !overlaps(p.scanout,m.ring)
 		&& !overlaps(p.scanout,m.hwsp) && !overlaps(p.scanout,m.evidence));
 	auto& f = *g;
@@ -102,12 +103,15 @@ static JobPlatform platform()
 	return {nullptr,inspect,{nullptr,hold,map,drop,dmaUsable},{nullptr,now,owned,visible,write},
 		reserve,release,observe,nullptr};
 }
-static void mockCompletion(bool stale)
+static void mockCompletion(bool stale, bool copy=true, bool fill=true)
 {
 	// Model only: never used by native code.
-	memcpy(bytes + kDestinationPage * kGpuPage + kGuard,
-		bytes + kSourcePage * kGpuPage + kGuard, kPayload);
-	g->hwsp[0x100/4] = g->ring[29] - stale;
+	if (copy) memcpy(bytes + kDestinationPage * kGpuPage + kGuard,
+		bytes + kSourcePage * kGpuPage + kGuard, g->paired ? kPairedBytes : kPayload);
+	if (g->paired && fill)
+		for (size_t i=0;i<kPairedBytes;++i)
+			bytes[kDestinationPage*kGpuPage+kFillOffset+i]=expectedByte(0,i,{true,g->ring[31]});
+	g->hwsp[0x100/4] = g->ring[g->paired ? 43 : 29] - stale;
 	g->evidence[0] = g->ring[3]; g->evidence[1] = g->ring[7];
 	auto* words=reinterpret_cast<uint64_t*>(g->hwsp);
 	words[kCsbRingOffset/8]=(3ULL<<3)|(uint64_t(g->hwTag)<<15)|(0x7ffULL<<47);

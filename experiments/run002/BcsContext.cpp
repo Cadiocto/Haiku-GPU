@@ -11,8 +11,10 @@ bool buildBcs0Context(const KernelBcsContextProfile& p,const BcsLease& lease,
 		|| p.device!=0x46d4 || p.revision!=0 || lease.vendor!=0x8086
 		|| lease.device!=p.device || lease.revision!=p.revision
 		|| lease.subsystemVendor!=0x1e50 || lease.subsystemDevice!=0x8039
-		|| !lease.cookie || !validDmaPage(root) || tails.normal!=kNormalWords*4
-		|| tails.workaround!=kRingWords*4
+		|| !lease.cookie || !validDmaPage(root)
+		|| !((tails.normal==kNormalWords*4 && tails.workaround==kRingWords*4)
+			|| (p.colorBltVerified && tails.normal==(kNormalWords+kPairExtraWords)*4
+				&& tails.workaround==(kRingWords+kPairExtraWords)*4))
 		|| !ggttSpan(plan.ring) || plan.ring.bytes!=4096 || !plan.ring.offset
 		|| !ggttSpan(plan.context) || plan.context.bytes!=16384 || !plan.context.offset
 		|| ((plan.ring.offset|plan.context.offset)&4095) || overlaps(plan.ring,plan.context))

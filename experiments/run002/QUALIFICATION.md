@@ -28,3 +28,10 @@ safe restoration, then run one guarded 4096-byte copy and one fill with
 independent retirement. RCS, Iris and decode additionally need their own
 native engines, a real renderer ABI and a functioning native VA backend.
 Software tests and read-only reports do not remove these requirements.
+
+### Checkpoint 24
+Native candidate BCS0 builds two guarded BLTs in one cold submission. Each
+result is reported only after proven retirement and teardown. Live firmware
+custody and physical execution remain BLOCKED. Detached VT-d SLPT construction,
+OI geometry/media replay and the report clock correction are host verification,
+not evidence of translation or physical GPU success. No new ISO was made.

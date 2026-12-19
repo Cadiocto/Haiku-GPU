@@ -32,9 +32,10 @@ def classify(report):
             verified & 1 and (copy, copy_result) != (8, 0) or
             verified & 2 and (fill, fill_result) != (8, 0)):
         raise ValueError("inconsistent submitted or verified mask")
-    complete = startup == teardown == 0 and submitted == verified == 3
+    # Match n150_finish_outcome when a stopped or regressing clock yields zero.
+    complete = startup == teardown == 0 and submitted == verified == 3 and duration > 0
     if state == "HARDWARE_PASSED":
-        if not complete or duration == 0 or lines.count(EXACT) != 1:
+        if not complete or lines.count(EXACT) != 1:
             raise ValueError("missing exact board, two completed jobs or clean teardown")
     if state == "BLOCKED" and (submitted or verified or teardown):
         raise ValueError("blocked ledger must be unpublished and clean")

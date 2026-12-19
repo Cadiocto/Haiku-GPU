@@ -7,7 +7,7 @@ trap 'rm -rf "$work"' EXIT
 cxx=${CXX:-g++}
 flags=(-std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all)
 for test in layout run002_copy run002_packet run002_ppgtt run002_ring run002_dmar \
-	run002_dmar_provider run002_probe run002_probe_dmar run002_dma_admit run002_csb run002_display_fence run002_ggtt run002_scanout_ggtt run002_media run002_rotation run002_timer; do
+	run002_dmar_provider run002_vtd_slt run002_probe run002_probe_dmar run002_dma_admit run002_csb run002_display_fence run002_ggtt run002_scanout_ggtt run002_media run002_rotation run002_timer; do
 	"$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/"$test".cpp -o "$work/test"
 	"$work/test"
 done

@@ -32,3 +32,5 @@ Sources: [Intel VT-d architecture](https://cdrdv2-public.intel.com/831418/vt-dir
 [i915 ADL-N IDs](https://github.com/torvalds/linux/blob/v6.16/include/drm/intel/pciids.h),
 [i915 execlists](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_execlists_submission.c),
 and the pinned RenkuOS PCI, ACPICA and VM sources used by the local build.
+
+See [the scoped takeover audit and implementation boundary](VTD-TAKEOVER.md).

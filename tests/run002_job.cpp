@@ -78,5 +78,40 @@ int main()
 		f.liveOwner = true;
 		assert(job.retryCleanup() == JobStatus::Ready && !f.area);
 	}
+	constexpr Pattern paired{false,0x71a4d639,true,true};
+	{
+		Fake f; g=&f; CopyJob job(platform());
+		assert(job.prepare(47,paired)==JobStatus::Blocked && !f.allocations);
+	}
+	for (unsigned faults=0;faults<7;++faults) {
+		Fake f; g=&f; f.paired=true; CopyJob job(platform());
+		assert(job.prepare(47,paired)==JobStatus::Ready);
+		assert(f.ring[15]==kCopyDestination.va+kGuard && f.ring[21]==0x13000002
+			&& f.ring[29]==kCopyDestination.va+kFillOffset && f.ring[31]==paired.pixel);
+		assert(job.submit(47,200)==JobStatus::Submitted && f.writes==5);
+		assert(job.close(47)==JobStatus::Pending);
+		assert(job.prepare(90,paired)==JobStatus::Busy);
+		mockCompletion(false,faults!=1,faults!=2);
+		if (faults==3) bytes[kDestinationPage*kGpuPage+kFillOffset-1]^=1;
+		if (faults==4) bytes[kSourcePage*kGpuPage+kGuard]^=1;
+		if (faults==5) f.ticks=200;
+		if (faults==6) f.failGgtt=true;
+		const auto r=job.poll(c);
+		if (faults==5) {
+			assert(r==JobStatus::Quarantine && f.area && f.ggtt && f.lease && !f.deletes);
+			continue;
+		}
+		if (faults==6) {
+			assert(r==JobStatus::CleanupPending && f.area && f.ggtt && f.lease && !f.deletes);
+			f.failGgtt=false;
+			assert(job.retryCleanup()==JobStatus::Ready);
+		} else {
+			assert(r==(faults ? JobStatus::Mismatch : JobStatus::Verified));
+			assert((c.result==Result::Passed)==(faults==0 || faults==2));
+			assert((c.fillResult==Result::Passed)==(faults==0 || faults==1));
+		}
+		assert(f.writes==5 && f.deletes==1 && f.drops==1);
+		assert(job.prepare(90,paired)==JobStatus::Ready && job.close(90)==JobStatus::Cancelled);
+	}
 	puts("PASS: fixed BCS job, concurrency, closure, quarantine and cleanup counters (mock device)");
 }

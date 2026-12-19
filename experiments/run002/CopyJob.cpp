@@ -53,8 +53,10 @@ JobStatus CopyJob::prepare(uint64_t client, Pattern pattern)
 		|| fLifetime.state() != BcsLifetime::Idle) return JobStatus::Busy;
 	if (preflight(fProof) != Preflight::Ready) return JobStatus::Blocked;
 	const auto& p = fProof;
-	if (pattern.nativeSolid && (!pattern.solid || !p.nativeColorFill)) return JobStatus::Blocked;
-	pattern.nativeSolid=pattern.solid && p.nativeColorFill;
+	if ((pattern.paired && (pattern.solid || !pattern.nativeSolid))
+		|| (pattern.nativeSolid && (!p.nativeColorFill || (!pattern.solid && !pattern.paired))))
+		return JobStatus::Blocked;
+	pattern.nativeSolid=(pattern.solid || pattern.paired) && p.nativeColorFill;
 	if (!planGgtt(p.allowed,p.scanout,p.occupied,p.occupiedCount,p.clear,p.clearCount,fPlan)
 		|| !fPlatform.broker.stillOwned(fPlatform.broker.cookie,p.lease,p.profile,fPlan))
 		return JobStatus::Blocked;
@@ -176,6 +178,7 @@ JobStatus CopyJob::poll(Check& out)
 	const Completion c{fTicket.sequence,hwsp[0x100/4],evidence[0],evidence[1],true,true};
 	if (c.sequence != fTicket.sequence || c.nonce != fNonce || c.complement != ~fNonce)
 		return JobStatus::Pending;
+	const bool paired=fMemory.stagedPattern.paired;
 	const Check verify = checkPinnedCopy(fMemory,c);
 	if (!fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return quarantine();
 	const auto ended=fPlatform.broker.nowUs(fPlatform.broker.cookie);
@@ -189,7 +192,9 @@ JobStatus CopyJob::poll(Check& out)
 	fSafeRetired = fMemory.fRetired = true;
 	fClient = 0;
 	if (cleanup() != JobStatus::Ready) return JobStatus::CleanupPending;
-	return out.result == Result::Passed ? JobStatus::Verified : JobStatus::Mismatch;
+	return out.result == Result::Passed
+		&& (!paired || out.fillResult==Result::Passed)
+		? JobStatus::Verified : JobStatus::Mismatch;
 }
 
 JobStatus CopyJob::cleanup()

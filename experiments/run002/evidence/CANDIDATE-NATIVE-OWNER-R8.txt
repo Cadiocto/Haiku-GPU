@@ -1,0 +1,11 @@
+Checkpoint 24; base a298521dfdafb7cffd9ccf8402d9be40a636c011.
+Archive RENKU-N150-RUN002-OI-DSI-REVIEW(1).zip SHA-256 04ce80f8ac4ebcffc9fe40f1658e422cc055196b60faf62f8ad85539736c53e6; SHA manifests 16/16.
+Archive timing regression before 31/32, after 32/32; prior negative outcome 48/48 rejected.
+OpenIndiana a40a4ea9d5807eb0521639d48c67463cc0d875b2 read-only replay: 5 pinned files, 29 ioctl and 21 GETPARAM identifiers, 1542 simulated caps, 2304000 pixels each scalar/SSE2, frame SHA-256 edad30680f279a67f4f28b7fbdc4afac69d54ee0e16ca938f71edbe4b1c033b4. No device access.
+Local native Jam x86_64, RenkuOS 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d, ELF SHA-256:
+dfdbed65a2db78b2b9ade962be7b6d2e77206d2a20116dbeed0ce1708b62ad25  intel_extreme_n150_candidate
+b3eebad950daddbb0577350ad83833ca6456a3c2c8c8a6aa5ed4840246dfcf0f  n150_offscreen_review
+624e04cae4feee1b00f479b708e87cbbabb13eefdaa859a29c39cc9d1da34970  n150-candidate-report
+998729746820ab5741e5f904905168c90801472968a4b5e5f816b0f5c054003a  n150_display_owner
+Linux UBSan: native-model BCS release/reuse, copy and fill independent mismatches, inter-rectangle guard, source corruption, timeout quarantine and deferred cleanup; detached VT-d table generation and permission walk. No actual remapper or GPU was programmed.
+QEMU/physical/Live ISO: not run, no image produced. Existing V5 stays b91f7639d2397879bce345de25c8c2f0f542266d88ffe74ba50402cceccb7461. Installed RC2 not accessed. CI Run ID / Job ID: none (no build dispatched).

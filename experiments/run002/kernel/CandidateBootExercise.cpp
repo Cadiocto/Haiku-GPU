@@ -67,23 +67,19 @@ status_t launch()
 	if (result.startup==B_OK) {
 		Check evidence{Result::BadInput,0,0};
 		bool submitted=false;
-		const auto copy=verifyOperation(*sOwner,1,{},evidence,submitted);
-		result.copy=uint32_t(copy);
+		const auto pair=verifyOperation(*sOwner,1,{false,0x71a4d639,true,true},evidence,submitted);
+		blocked=pair==JobStatus::Blocked;
+		retained=pair==JobStatus::Quarantine;
+		if (submitted) result.submitted|=N150_EXEC_COPY|N150_EXEC_FILL;
+		result.copy=result.fill=uint32_t(pair);
 		result.copyResult=uint32_t(evidence.result);
-		if (submitted) result.submitted|=N150_EXEC_COPY;
-		blocked=copy==JobStatus::Blocked;
-		retained=copy==JobStatus::Quarantine;
-		if (submitted && copy==JobStatus::Verified && evidence.result==Result::Passed) {
-			result.verified|=N150_EXEC_COPY;
-			submitted=false;
-			evidence={Result::BadInput,0,0};
-			const auto fill=verifyOperation(*sOwner,2,{true,0x71a4d639,true},evidence,submitted);
-			result.fill=uint32_t(fill);
-			result.fillResult=uint32_t(evidence.result);
-			if (submitted) result.submitted|=N150_EXEC_FILL;
-			if (submitted && fill==JobStatus::Verified && evidence.result==Result::Passed)
-				result.verified|=N150_EXEC_FILL;
-			retained=fill==JobStatus::Quarantine;
+		result.fillResult=uint32_t(evidence.fillResult);
+		// Only interpret component checks after proven retirement and cleanup.
+		if (submitted && (pair==JobStatus::Verified || pair==JobStatus::Mismatch)) {
+			result.copy=uint32_t(evidence.result==Result::Passed ? JobStatus::Verified : JobStatus::Mismatch);
+			result.fill=uint32_t(evidence.fillResult==Result::Passed ? JobStatus::Verified : JobStatus::Mismatch);
+			if (evidence.result==Result::Passed) result.verified|=N150_EXEC_COPY;
+			if (evidence.fillResult==Result::Passed) result.verified|=N150_EXEC_FILL;
 		}
 	}
 	result.teardown=retained ? B_BUSY : sOwner ? sOwner->close() : B_OK;

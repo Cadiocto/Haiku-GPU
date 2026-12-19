@@ -19,6 +19,7 @@ struct RingTails {
 };
 constexpr size_t kRingWords = 40;
 constexpr size_t kNormalWords = 38;
+constexpr size_t kPairExtraWords = 14;
 constexpr uint32_t kBcsMaxTag = 2046;
 constexpr uint32_t kPoison = 0x5a5a5a5a;
 
@@ -29,7 +30,8 @@ constexpr uint32_t kPoison = 0x5a5a5a5a;
 inline bool packBcsRing(RingInput in, uint32_t* words, size_t capacity,
 	RingTails& tails,Pattern pattern={})
 {
-	if (!words || capacity < kRingWords || !in.sequence || !in.nonce
+	const size_t count=kRingWords+(pattern.paired ? kPairExtraWords : 0);
+	if (!words || capacity < count || !in.sequence || !in.nonce
 		|| in.sequence == kPoison || in.nonce == kPoison || ~in.nonce == kPoison)
 		return false;
 	const uint64_t address[] = {in.ring, in.hwsp, in.evidence, in.context};
@@ -43,15 +45,27 @@ inline bool packBcsRing(RingInput in, uint32_t* words, size_t capacity,
 				&& address[j] < address[i] + bytes[i])
 				return false;
 	}
-	uint32_t image[kRingWords] = {
+	uint32_t image[kRingWords+kPairExtraWords] = {
 		0x10400002, uint32_t(in.evidence), 0, in.nonce,
 		0x10400002, uint32_t(in.evidence + 4), 0, ~in.nonce,
 		0x11000001, 0x22204, 0x606,
 	};
-	const bool blt=pattern.solid && pattern.nativeSolid
+	const bool blt=pattern.paired
+		? pattern.nativeSolid && !pattern.solid
+			&& packLinearCopy({kCopySource,kGuard,kPairedBytes,kPairedBytes/4,1},
+				{kCopyDestination,kGuard,kPairedBytes,kPairedBytes/4,1},image+11,10)
+		: pattern.solid && pattern.nativeSolid
 		? packColor(kCopyDestination,pattern.pixel,image+11,10)
 		: packCopy(kCopySource,kCopyDestination,image+11,10);
 	if (!blt) return false;
+	if (pattern.paired) {
+		// MI_FLUSH_DW separates BLT packets, then the ordinary ordered
+		// completion certificate follows both operations. No ring reload.
+		image[21]=0x13000002;
+		if (!packLinearColor({kCopyDestination,kFillOffset,kPairedBytes,kPairedBytes/4,1},
+			pattern.pixel,image+25,10)) return false;
+	}
+	const size_t finishAt=22+(pattern.paired ? kPairExtraWords : 0);
 	const uint32_t finish[] = {
 		0x13000002, 0, 0, 0,
 		0x13004002, uint32_t(in.hwsp + 0x100) | 4, 0, in.sequence,
@@ -60,10 +74,10 @@ inline bool packBcsRing(RingInput in, uint32_t* words, size_t capacity,
 	};
 	static_assert(sizeof(finish) / sizeof(finish[0]) + 22 == kRingWords);
 	for (unsigned i = 0; i < sizeof(finish) / sizeof(finish[0]); i++)
-		image[22 + i] = finish[i];
-	for (unsigned i = 0; i < kRingWords; i++)
+		image[finishAt + i] = finish[i];
+	for (unsigned i = 0; i < count; i++)
 		words[i] = image[i];
-	tails = {uint32_t(kNormalWords * 4), uint32_t(kRingWords * 4)};
+	tails = {uint32_t((count-2) * 4), uint32_t(count * 4)};
 	return true;
 }
 

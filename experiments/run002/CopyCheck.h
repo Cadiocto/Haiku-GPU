@@ -10,6 +10,13 @@ constexpr size_t kPayload = 4096;
 constexpr size_t kGuard = 32;
 constexpr size_t kStorage = kPayload + 2 * kGuard;
 
+// The first native request can issue two non-overlapping operations in a
+// single cold context. Leave an aligned canary between them.
+constexpr size_t kPairedBytes = 1984;
+constexpr size_t kFillOffset = 2112;
+static_assert(kGuard+kPairedBytes < kFillOffset
+	&& kFillOffset+kPairedBytes < kGuard+kPayload);
+
 enum class Result { Passed, BadInput, NoCompletion, NotVisible, GuardChanged,
 	SourceChanged, WrongDestination };
 
@@ -26,12 +33,14 @@ struct Pattern {
 	bool solid = false;
 	uint32_t pixel = 0;
 	bool nativeSolid = false; // set by a qualified kernel job, not the caller
+	bool paired = false;       // fixed copy and color; a single native context
 };
 
 struct Check {
 	Result result;
 	size_t mismatches;
 	size_t firstMismatch;
+	Result fillResult = Result::BadInput; // independent paired rectangle result
 };
 
 // All samples are byte-defined; no host endianness or alignment dependency.
@@ -55,6 +64,15 @@ inline uint8_t expectedByte(uint32_t nonce, size_t i, Pattern pattern)
 		: sample(nonce, i);
 }
 
+inline bool copyByte(size_t i)
+{
+	return i >= kGuard && i < kGuard+kPairedBytes;
+}
+
+inline bool fillByte(size_t i)
+{
+	return i >= kFillOffset && i < kFillOffset+kPairedBytes;
+}
 inline bool disjoint(const uint8_t* src, const uint8_t* dst, size_t size)
 {
 	if (!src || !dst || size != kStorage)
@@ -71,7 +89,15 @@ inline bool prepare(uint8_t* src, uint8_t* dst, size_t size, uint32_t nonce,
 		return false;
 	for (size_t i = 0; i < size; ++i) {
 		const bool payload = i >= kGuard && i < kGuard + kPayload;
-		if (payload) {
+		if (pattern.paired) {
+			src[i] = copyByte(i) ? sample(nonce,i-kGuard) : guard(nonce,i,true);
+			if (copyByte(i))
+				dst[i] = src[i] ^ UINT8_C(0xff);
+			else if (fillByte(i))
+				dst[i] = expectedByte(nonce,i-kFillOffset,{true,pattern.pixel}) ^ UINT8_C(0xff);
+			else
+				dst[i] = guard(nonce,i,false);
+		} else if (payload) {
 			const auto want=expectedByte(nonce, i-kGuard, pattern);
 			dst[i]=want ^ UINT8_C(0xff);
 			src[i]=pattern.solid && pattern.nativeSolid ? dst[i] : want;
@@ -95,6 +121,27 @@ inline Check inspect(const uint8_t* src, const uint8_t* dst, size_t size,
 		return {Result::NoCompletion, 0, size};
 	if (!c.cpuVisible)
 		return {Result::NotVisible, 0, size};
+	if (pattern.paired) {
+		Check result{Result::Passed,0,size,Result::Passed};
+		for (size_t i=0;i<size;++i) {
+			const auto expectSrc=copyByte(i) ? sample(nonce,i-kGuard) : guard(nonce,i,true);
+			if (src[i]!=expectSrc)
+				return {copyByte(i) ? Result::SourceChanged : Result::GuardChanged,0,i,
+					copyByte(i) ? Result::SourceChanged : Result::GuardChanged};
+			if (!copyByte(i) && !fillByte(i)) {
+				if (dst[i]!=guard(nonce,i,false))
+					return {Result::GuardChanged,0,i,Result::GuardChanged};
+				continue;
+			}
+			const auto wanted=copyByte(i) ? expectSrc
+				: expectedByte(nonce,i-kFillOffset,{true,pattern.pixel});
+			if (dst[i]!=wanted) {
+				if (result.mismatches++==0) result.firstMismatch=i;
+				(copyByte(i) ? result.result : result.fillResult)=Result::WrongDestination;
+			}
+		}
+		return result;
+	}
 	size_t mismatch = 0, first = size;
 	for (size_t i = 0; i < size; ++i) {
 		if (i < kGuard || i >= kGuard + kPayload) {

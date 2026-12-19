@@ -14,8 +14,11 @@ blocked = ("candidate_execution=BLOCKED startup=-1 teardown=0 copy_status=1 copy
 def report(*rows): return "\n".join((m.EXACT,*rows,"capture=complete",""))
 assert m.classify(report()) == "NOT_RUN"
 assert m.classify(report(blocked)) == "BLOCKED"
+bad_clock = pass_row.replace("HARDWARE_PASSED", "FAILED").replace("elapsed_us=3900", "elapsed_us=0")
+assert m.classify(report(bad_clock)) == "FAILED"
 assert m.classify(report(pass_row)) == "HARDWARE_PASSED"  # synthetic consistency only
-for bad in (report(pass_row, blocked), report(pass_row).replace(m.EXACT,"foreign"),
+for bad in (report(pass_row.replace("HARDWARE_PASSED", "FAILED")),
+            report(pass_row, blocked), report(pass_row).replace(m.EXACT,"foreign"),
             report(pass_row).replace("verified_mask=3","verified_mask=1"),
             report(pass_row).replace("elapsed_us=3900","elapsed_us=0"),
             report(pass_row).replace("color_fill_result=0","color_fill_result=5"),
