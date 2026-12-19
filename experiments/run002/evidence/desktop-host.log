@@ -1,0 +1,6 @@
+-msse2
+PASS 96 rotated buffer comparisons, full/clipped/edges/padded, 90/180/270
+PASS 8 mock timing transitions, no actual VBlank, no panel FPS
+-U__SSE2__
+PASS 96 rotated buffer comparisons, full/clipped/edges/padded, 90/180/270
+PASS 8 mock timing transitions, no actual VBlank, no panel FPS

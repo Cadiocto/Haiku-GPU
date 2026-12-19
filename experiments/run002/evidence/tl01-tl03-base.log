@@ -1,0 +1,17 @@
+Offline regression targets. Expected failures refer to review criteria; no real GPU, DMA or FFmpeg decoder.
+RCS simulated 4 variants. PixelMatch counts: reference=4 empty=0 stale=0 one_pixel=4 wrong_half=4 out_of_bounds_of_triangle=4
+PASS RCS reference interior and exterior accepted
+PASS RCS empty and stale result rejected
+FAIL TL01 reject one coloured pixel
+FAIL TL01 reject two identical wrong half-screen variants
+FAIL TL01 reject an extra coloured pixel at (30,30)
+BCS mock: prepared=2049 published=2046 rejected_after_prepare=3
+PASS BCS initial 2046 tickets work in mock
+PASS BCS no out-of-range tags published
+FAIL TL02 prepare respects bounded dispatch tag space
+PASS BCS lifetime stays quarantined at five simulated interruptions
+FFmpeg mock 4x4 NV12 missingUV=0 return=0 unrefs=1
+PASS NV12 control retains both planes and PTS
+FFmpeg mock 4x4 NV12 missingUV=1 return=0 unrefs=1
+FAIL TL03 incomplete NV12 rejected and original kept
+Unmet checks=5

@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: MIT
+#include <KernelExport.h>
+#include "CopyJob.h"
+
+namespace n150_copy {
+namespace {
+class TryLock {
+public:
+	explicit TryLock(bool& flag)
+		: fFlag(flag), fHeld(!__atomic_test_and_set(&flag, __ATOMIC_ACQUIRE)) {}
+	~TryLock() { if (fHeld) __atomic_clear(&fFlag, __ATOMIC_RELEASE); }
+	explicit operator bool() const { return fHeld; }
+private:
+	bool& fFlag;
+	bool fHeld;
+};
+}
+
+Preflight CopyJob::preflight(JobProof& out) const
+{
+	if (!fPlatform.inspect)
+		return Preflight::NoOwner;
+	const auto result = fPlatform.inspect(fPlatform.cookie, out);
+	if (result != Preflight::Ready)
+		return result;
+	const auto& lease = out.lease;
+	if (lease.vendor != 0x8086 || lease.device != 0x46d4
+		|| lease.subsystemVendor != 0x1e50 || lease.subsystemDevice != 0x8039
+		|| lease.revision != out.profile.qualifiedRevision)
+		return Preflight::UnsupportedDevice;
+	if (!lease.cookie || !fPlatform.broker.stillOwned)
+		return Preflight::NoOwner;
+	if (!fPlatform.dma.hold || !fPlatform.dma.drop || !fPlatform.dma.mapPinnedPage
+		|| !out.excluded || !out.excludedCount || out.excludedCount > 64)
+		return Preflight::DmaOwnershipUnverified;
+	if (!ggttSpan(out.scanout)) return Preflight::ScanoutUnverified;
+	if (!fPlatform.reserveAndStage || !fPlatform.releaseGgtt) return Preflight::GgttUnverified;
+	if (!fPlatform.broker.makeVisible) return Preflight::PowerCacheUnverified;
+	if (!fPlatform.broker.write32) return Preflight::BcsContextUnverified;
+	if (!fPlatform.observe || !fPlatform.broker.nowUs) return Preflight::RetirementUnverified;
+	return Preflight::Ready;
+}
+
+JobStatus CopyJob::prepare(uint64_t client, Pattern pattern)
+{
+	TryLock lock(fLock);
+	if (!lock) return JobStatus::Busy;
+	if (fLifetime.state() == BcsLifetime::Quarantined) return JobStatus::Quarantine;
+	if (!client || fClient || fMemory.area >= 0 || fMemory.owner.drop || fGgtt
+		|| fLifetime.state() != BcsLifetime::Idle) return JobStatus::Busy;
+	if (preflight(fProof) != Preflight::Ready) return JobStatus::Blocked;
+	const auto& p = fProof;
+	if (!planGgtt(p.allowed,p.scanout,p.occupied,p.occupiedCount,p.clear,p.clearCount,fPlan)
+		|| !fPlatform.broker.stillOwned(fPlatform.broker.cookie,p.lease,p.profile,fPlan))
+		return JobStatus::Blocked;
+	if (fLifetime.prepareChecked(fTicket) != BcsLifetime::PrepareStatus::Ready)
+		return JobStatus::Exhausted;
+	fClient = client;
+	fEverPublished = fSafeRetired = false;
+	// Multiplication by an odd number permutes the 32-bit sequence space.
+	// Skip sentinel collisions by consuming and cancelling those tickets.
+	fNonce = fTicket.sequence * UINT32_C(0x9e3779b9);
+	const auto fail = [&]() {
+		fLifetime.cancelBeforePublish(fTicket);
+		fClient = 0;
+		return cleanup() == JobStatus::Ready ? JobStatus::StageFailed : JobStatus::CleanupPending;
+	};
+	if (fNonce == kPoison || ~fNonce == kPoison
+		|| allocatePinnedCopy(fMemory,fPlatform.dma,p.pat,p.excluded,p.excludedCount,true) != B_OK
+		|| !stagePinnedCopy(fMemory,fNonce,pattern)) return fail();
+
+	auto* ring = reinterpret_cast<uint32_t*>(fMemory.global[0].cpu);
+	auto* hwsp = reinterpret_cast<uint32_t*>(fMemory.global[1].cpu);
+	auto* evidence = reinterpret_cast<uint32_t*>(fMemory.global[2].cpu);
+	hwsp[0x100/4] = kPoison;
+	evidence[0] = evidence[1] = kPoison;
+	const RingInput in{fPlan.ring.offset,fPlan.hwsp.offset,fPlan.evidence.offset,
+		fPlan.context.offset,fTicket.sequence,fNonce};
+	RingTails tails{};
+	if (!packBcsRing(in,ring,kGpuPage/4,tails)) return fail();
+	fGgtt = true;
+	if (!fPlatform.reserveAndStage(fPlatform.cookie,p,fPlan,fMemory.global,fMemory.root,tails))
+		return fail();
+	return JobStatus::Ready;
+}
+
+JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs)
+{
+	TryLock lock(fLock);
+	if (!lock) return JobStatus::Busy;
+	if (fLifetime.state() == BcsLifetime::Quarantined) return JobStatus::Quarantine;
+	if (!client || client != fClient || fLifetime.state() != BcsLifetime::Prepared)
+		return JobStatus::Blocked;
+	fLastClock = fPlatform.broker.nowUs(fPlatform.broker.cookie);
+	fDeadline = deadlineUs;
+	fMemory.fMayBePublished = true;
+	const auto r = dispatchBcs(fLifetime,fTicket,fProof.lease,fProof.profile,
+		fPlan,fPlatform.broker,deadlineUs);
+	if (r.state == BcsDispatchState::Published) {
+		fEverPublished = true;
+		return JobStatus::Submitted;
+	}
+	if (r.state == BcsDispatchState::Quarantined) {
+		fEverPublished = true;
+		return JobStatus::Quarantine;
+	}
+	fMemory.fMayBePublished = false; // no register write was attempted
+	fLifetime.cancelBeforePublish(fTicket);
+	fClient = 0;
+	return cleanup() == JobStatus::Ready ? JobStatus::Cancelled : JobStatus::CleanupPending;
+}
+
+JobStatus CopyJob::quarantine()
+{
+	fLifetime.timeout(fTicket);
+	return JobStatus::Quarantine;
+}
+
+JobStatus CopyJob::poll(Check& out)
+{
+	TryLock lock(fLock);
+	if (!lock) return JobStatus::Busy;
+	if (fLifetime.state() == BcsLifetime::Quarantined) return JobStatus::Quarantine;
+	if (fLifetime.state() != BcsLifetime::Published) return JobStatus::Blocked;
+	const auto now = fPlatform.broker.nowUs(fPlatform.broker.cookie);
+	if (now < fLastClock || now >= fDeadline) return quarantine();
+	const auto r = fPlatform.observe(fPlatform.cookie,fProof,fPlan,fTicket);
+	const auto after = fPlatform.broker.nowUs(fPlatform.broker.cookie);
+	if (after < now || after >= fDeadline || !r.ownerStillHeld
+		|| !r.noFault || !r.scanoutUnchanged)
+		return quarantine();
+	fLastClock = after;
+	if (!r.engineIdle || !r.switchedAway || !r.completedContext || !r.cpuVisible)
+		return JobStatus::Pending;
+	const auto* hwsp = reinterpret_cast<const volatile uint32_t*>(fMemory.global[1].cpu);
+	const auto* evidence = reinterpret_cast<const volatile uint32_t*>(fMemory.global[2].cpu);
+	const Completion c{fTicket.sequence,hwsp[0x100/4],evidence[0],evidence[1],true,true};
+	if (c.sequence != fTicket.sequence || c.nonce != fNonce || c.complement != ~fNonce)
+		return JobStatus::Pending;
+	out = checkPinnedCopy(fMemory,c);
+	if (!fLifetime.retire(fTicket,true,true,true,true)) return quarantine();
+	fSafeRetired = fMemory.fRetired = true;
+	fClient = 0;
+	if (cleanup() != JobStatus::Ready) return JobStatus::CleanupPending;
+	return out.result == Result::Passed ? JobStatus::Verified : JobStatus::Mismatch;
+}
+
+JobStatus CopyJob::cleanup()
+{
+	if (fLifetime.state() == BcsLifetime::Quarantined || (fEverPublished && !fSafeRetired))
+		return JobStatus::Quarantine;
+	if (fGgtt) {
+		if (!fPlatform.releaseGgtt(fPlatform.cookie)) return JobStatus::CleanupPending;
+		fGgtt = false;
+	}
+	const auto result = fEverPublished ? releaseRetiredCopy(fMemory)
+		: releaseUnpublishedCopy(fMemory);
+	if (result != B_OK) return JobStatus::CleanupPending;
+	fEverPublished = fSafeRetired = false;
+	return JobStatus::Ready;
+}
+
+JobStatus CopyJob::close(uint64_t client)
+{
+	TryLock lock(fLock);
+	if (!lock) return JobStatus::Busy;
+	if (!client || client != fClient) return JobStatus::Blocked;
+	fClient = 0;
+	if (fLifetime.state() == BcsLifetime::Quarantined) return JobStatus::Quarantine;
+	if (fLifetime.state() == BcsLifetime::Published) return JobStatus::Pending;
+	if (!fLifetime.cancelBeforePublish(fTicket)) return JobStatus::Blocked;
+	return cleanup() == JobStatus::Ready ? JobStatus::Cancelled : JobStatus::CleanupPending;
+}
+
+JobStatus CopyJob::retryCleanup()
+{
+	TryLock lock(fLock);
+	if (!lock) return JobStatus::Busy;
+	if (fLifetime.state() != BcsLifetime::Idle)
+		return fLifetime.state() == BcsLifetime::Quarantined ? JobStatus::Quarantine : JobStatus::Busy;
+	return cleanup();
+}
+
+JobStatus CopyJob::renew()
+{
+	TryLock lock(fLock);
+	if (!lock || fGgtt || fMemory.area >= 0 || fMemory.owner.drop || fClient)
+		return JobStatus::Busy;
+	return fLifetime.renewTags(fPlatform.cookie,fPlatform.proveDrained)
+		? JobStatus::Ready : JobStatus::Exhausted;
+}
+}

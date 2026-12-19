@@ -15,9 +15,9 @@ for area in drivers kernel storage support; do
 done
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
-for source in PinnedCopyMemory BcsDispatch rcs/RcsStage; do
+for source in PinnedCopyMemory BcsDispatch CopyJob rcs/RcsStage; do
 	"$cxx" -std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti \
 		-D_KERNEL_MODE "${flags[@]}" -c "$source_dir/$source.cpp" -o "$temp/${source##*/}.o"
 done
 "$root/tools/cross-tools-x86_64/bin/x86_64-unknown-haiku-ld" -r \
-	"$temp/PinnedCopyMemory.o" "$temp/BcsDispatch.o" "$temp/RcsStage.o" -o "$2"
+	"$temp/PinnedCopyMemory.o" "$temp/BcsDispatch.o" "$temp/CopyJob.o" "$temp/RcsStage.o" -o "$2"

@@ -11,8 +11,10 @@ struct DmaOwner {
 	void* cookie;
 	bool (*hold)(void*);
 	bool (*mapPinnedPage)(void*, uint64_t physical, uint64_t& deviceAddress);
-	void (*drop)(void*);
+	// False retains the lease and all not-yet-revoked mappings for retry.
+	bool (*drop)(void*);
 };
+constexpr unsigned kGlobalPages = 7; // ring, HWSP, evidence, four context pages
 struct PinnedCopyMemory {
 	PinnedCopyMemory() = default;
 	PinnedCopyMemory(const PinnedCopyMemory&) = delete;
@@ -22,13 +24,20 @@ struct PinnedCopyMemory {
 	DmaOwner owner{};
 	unsigned mapped = 0;
 	uint64_t root = 0;
+	DmaPage global[kGlobalPages]{};
 	uint32_t stagedNonce = 0;
 	Pattern stagedPattern{};
+private:
+	friend class CopyJob;
+	friend int32_t releaseUnpublishedCopy(PinnedCopyMemory&);
+	friend int32_t releaseRetiredCopy(PinnedCopyMemory&);
+	bool fMayBePublished = false;
+	bool fRetired = false;
 };
 // Calls must be serialized. On a partial cleanup error the area remains
 // recorded in memory so the owner can retry; do not destroy that record.
 int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
-	unsigned pat, const DmaRange* excluded, size_t count);
+	unsigned pat, const DmaRange* excluded, size_t count, bool includeGlobal = false);
 // Stage a fixed copy or replicated-pixel BLT. CPU writes only the source and
 // poisons the destination; the same BCS packet performs either operation.
 // These functions require CPU ownership/visibility; they cannot establish it.
@@ -38,5 +47,6 @@ Check checkPinnedCopy(const PinnedCopyMemory& memory, const Completion& c);
 // ONLY valid prior to hardware publication. No caller can publish these
 // pages through this component. Future scheduler needs explicit lifetime API.
 int32_t releaseUnpublishedCopy(PinnedCopyMemory& memory);
+int32_t releaseRetiredCopy(PinnedCopyMemory& memory); // requires trusted retirement and GGTT revocation
 } // namespace n150_copy
 #endif

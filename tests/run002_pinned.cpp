@@ -40,7 +40,7 @@ static bool mapPage(void*, uint64_t physical, uint64_t& dma)
 	dma = physical + 0x400000;
 	return pageFailure != int((physical - 0x300000) / kGpuPage);
 }
-static void drop(void*) { assert(held); ++dropCount; held = false; }
+static bool drop(void*) { assert(held); ++dropCount; held = false; return true; }
 
 int main()
 {

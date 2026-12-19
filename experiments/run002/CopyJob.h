@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_N150_COPY_JOB_H
+#define RENKU_N150_COPY_JOB_H
+#include "BcsDispatch.h"
+#include "PinnedCopyMemory.h"
+
+namespace n150_copy {
+enum class Preflight {
+	Ready, NoOwner, UnsupportedDevice, DmarUnavailable, DrhdUnresolved,
+	TranslationUnverified, DmaOwnershipUnverified, ScanoutUnverified,
+	GgttUnverified, BcsContextUnverified, PowerCacheUnverified, RetirementUnverified,
+};
+enum class JobStatus {
+	Ready, Blocked, Busy, Exhausted, StageFailed, Cancelled, Submitted,
+	Pending, Verified, Mismatch, Quarantine, CleanupPending,
+};
+struct JobProof {
+	BcsLease lease;
+	BcsProfile profile;
+	GgttSpan allowed, scanout;
+	const GgttSpan* occupied;
+	size_t occupiedCount;
+	const bool* clear;
+	size_t clearCount;
+	const DmaRange* excluded;
+	size_t excludedCount;
+	unsigned pat;
+};
+struct Retirement {
+	bool ownerStillHeld, switchedAway, engineIdle, noFault, scanoutUnchanged;
+	bool completedContext, cpuVisible; // independent owner/CSB and DMA visibility proofs
+};
+struct JobPlatform {
+	void* cookie;
+	// Snapshot and referenced arrays must remain valid while held.
+	Preflight (*inspect)(void*, JobProof&);
+	DmaOwner dma;
+	BcsBroker broker;
+	// The attempted reservation is recorded even on failure. releaseGgtt
+	// must be safe and retryable after a partial reservation or staging failure.
+	// No command publication is allowed inside either callback.
+	bool (*reserveAndStage)(void*, const JobProof&, const GgttPlan&,
+		const DmaPage (&)[kGlobalPages], uint64_t root, RingTails);
+	bool (*releaseGgtt)(void*);
+	Retirement (*observe)(void*, const JobProof&, const GgttPlan&,
+		const BcsLifetime::Ticket&);
+	bool (*proveDrained)(void*, uint64_t);
+};
+
+// One device-owned object, not one object per client. Closing the client
+// detaches the handle, never drops published/quarantined pages. A device
+// module that has a live or quarantined job may not be unloaded.
+class CopyJob {
+public:
+	// The privileged platform serializes other GGTT users and validates the
+	// plan under the same retained device epoch before granting a reservation.
+	explicit CopyJob(const JobPlatform& platform) : fPlatform(platform) {}
+	JobStatus prepare(uint64_t client, Pattern = {});
+	JobStatus submit(uint64_t client, uint64_t deadlineUs);
+	JobStatus poll(Check&);
+	JobStatus close(uint64_t client);
+	JobStatus retryCleanup();
+	CopyJob(const CopyJob&) = delete;
+	CopyJob& operator=(const CopyJob&) = delete;
+	JobStatus renew();
+	Preflight preflight(JobProof& out) const;
+private:
+	JobStatus cleanup();
+	JobStatus quarantine();
+	const JobPlatform fPlatform;
+	bool fLock = false;
+	bool fGgtt = false, fEverPublished = false, fSafeRetired = false;
+	uint64_t fDeadline = 0, fClient = 0, fLastClock = 0;
+	uint32_t fNonce = 0;
+	JobProof fProof{};
+	GgttPlan fPlan{};
+	BcsLifetime fLifetime;
+	BcsLifetime::Ticket fTicket{};
+	PinnedCopyMemory fMemory;
+};
+}
+#endif

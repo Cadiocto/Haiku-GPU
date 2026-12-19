@@ -1,0 +1,33 @@
+PASS: copy verifier with simulated readback; no GPU or DMA exercised
+PASS: fixed BCS packet layout and boundary checks; no submission
+PASS: PPGTT image, scratch hierarchy, DMA deny ranges and no write on rejection
+PASS: BCS ring layout, ordered breadcrumb, ownership and timeout quarantine
+PASS: bounded DRHD/RMRR decoding and fail-closed malformed input
+PASS: mock ACPICA snapshot uniqueness, extent, reference, checksum and error paths
+PASS: fail-closed VT-d inventory, scope, coverage, duplicate and status admission
+PASS: fenced GGTT slot planning and staged-ring integration
+PASS: copyback format, odd-size plane extents, padded stride, timing and ownership
+PASS: 8192 quarter-turn tiles, both angles, pitches, ragged edges and untouched padding
+PASS: mock kernel pinned allocator, partial failure and cleanup retry
+PASS: fixed BCS dispatch register order, negative admission and ambiguous LOAD quarantine
+PASS: 8192 quarter-turn tiles, both angles, pitches, ragged edges and untouched padding
+PASS: RCS all four independent triangles, same mapped backing and completion gates
+PASS: fixed mode, bounds, 1000 repeats, failures, clone and cleanup (mock OS)
+Offline regression targets. Expected failures refer to review criteria; no real GPU, DMA or FFmpeg decoder.
+RCS simulated 4 variants. PixelMatch counts: reference=4 empty=0 stale=0 one_pixel=0 wrong_half=0 out_of_bounds_of_triangle=0
+PASS RCS reference interior and exterior accepted
+PASS RCS empty and stale result rejected
+PASS TL01 reject one coloured pixel
+PASS TL01 reject two identical wrong half-screen variants
+PASS TL01 reject an extra coloured pixel at (30,30)
+BCS mock: prepared=2046 published=2046 rejected_after_prepare=0
+PASS BCS initial 2046 tickets work in mock
+PASS BCS no out-of-range tags published
+PASS TL02 prepare respects bounded dispatch tag space
+PASS BCS lifetime stays quarantined at five simulated interruptions
+FFmpeg mock 4x4 NV12 missingUV=0 return=0 unrefs=1
+PASS NV12 control retains both planes and PTS
+FFmpeg mock 4x4 NV12 missingUV=1 return=-22 unrefs=0
+PASS TL03 incomplete NV12 rejected and original kept
+Unmet checks=0
+PASS: fixed BCS job, concurrency, closure, quarantine and cleanup counters (mock device)

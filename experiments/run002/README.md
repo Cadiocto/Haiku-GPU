@@ -41,3 +41,36 @@ python3 rcs/check_image.py BUILD/mesa-26.3.0 --header DRAW/RcsDrawGenerated.h \
 ```
 The image is *offline only*. Device-info topology values in the compiler are
 not measurements of the Chuwi; do not install or submit the generated words.
+
+## TL01–TL04 review checkpoint
+
+- TL01 checks all 1000 unambiguous pixel centers and allows only the two
+  scene colors at the remaining 24 exact diagonal centers. The generated
+  viewport has positive X/Y scale and bias of 16; the linear target never
+  involves the panel's manual rotation. `stageMappedRcs` constructs both
+  the resource image and its PPGTT from one DMA page array. None of these
+  tests execute shaders.
+- TL02 reserves tags 1–2046 before preparing a job. Resetting that bounded
+  tag counter requires the retained owner's drain proof; the ticket and
+  GPU breadcrumb remain monotonic. Uncertain publication has no reset path.
+- TL03 validates referenced CPU plane extents before keeping a converted
+  frame. Negative strides and unsupported download formats fail closed;
+  ordinary software frames remain on the existing path.
+- TL04: `CopyJob` is the kernel-side, single-job resource owner, with
+  retryable teardown and permanent quarantine for unknown completion.
+  It stages ring, HWSP, evidence and context storage alongside PPGTT,
+  independently reads sequence/nonce after the platform retirement/visibility
+  proof and verifies the entire copy. The native inspection-only target
+  exposes a versioned probe, not an ioctl or a submit interface. It can obtain
+  PCI identity and the ACPI snapshot but cannot prove live VT-d GSTS, DMA
+  retention, or reserve scanout-disjoint GGTT slots. No N100 context is
+  installed or claimed as valid. The fixture `tests/run002_job.cpp` uses CPU
+  copying solely to model a completion in Linux; device failure paths
+  assert zero releases and zero re-allocation after quarantine.
+
+For a reproducible RenkuOS build, pin the checkout and toolchain as above,
+run `bash kernel/stage-source.sh /path/to/disposable/RenkuOS-Source`, and
+build the separate Jam target `n150_offscreen_review`. For FFmpeg use the
+`ffmpeg` target against the pinned RenkuOS packages. The probe optionally
+consumes the previously documented ACPI module. It must not be added to the
+working RC2 image or interpreted as a driver installer.
