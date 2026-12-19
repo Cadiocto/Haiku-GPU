@@ -1,0 +1,30 @@
+RenkuOS/Source 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d, hrev60072+3340.
+Native Jam @minimum-anyboot, incremental local rebuild of the previously clean v3 tree.
+Final build compiled RCS proof, v4 reader and Media Kit smoke; 696 updated targets.
+Pinned OCI toolchain sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767.
+No external agents and no GitHub Actions run/job IDs.
+Exact ISO: 323813376 bytes, sha256 a299deeaec73551aff7d23f519129979b319f1a398898acd8068a25e7321e5dc.
+The following files were extracted from BFS /system/packages/haiku*.hpkg inside the ISO:
+916e17bce96b04e59d04cde2cd249a46ce1f6cc28f2d9a95e00d9dae4c53b2f7  bin/n150-report
+84a9483fab789359b4d4378ff5f2e84f6ee9c63debcad719b3a2fd3ef87bc537  bin/n150-codecs
+6c011f163b03246d054a2ce6c23b4e0ac42665edf816b91f25ea47aa09e7dfbd  bin/n150-gl-probe
+40efd9891cdce14d976dc1a560dde1fd470236b2611daa2096e6fec437332e94  bin/n150-media-smoke
+f51fdedfee996bb372d8f48c389c2ede1fbdd6055e099f035a674c742f220c72  servers/app_server
+82748fdc1584afdd98e14f35df6e87be814a86f564f5172bde31bfb49ec0564a  apps/MediaPlayer
+bac99fcce42d23183686dac90755d5d6331ef634525840b1e925d3a0c63c3286  add-ons/kernel/generic/n150_offscreen_review
+676f0e26bf3f536057cb2da2e1dab71004a4fc5e91042b3e3b2dd2817b4f52f5  add-ons/kernel/bus_managers/acpi
+403485c2ec436e2efaa108c68bc6408914b8329097c498626caba21bdc420e37  add-ons/kernel/drivers/bin/n150_run002
+4fbeb22eb915e263711c11ac7942e1b7b370df7025e0827453f6738fcae4aa61  add-ons/kernel/drivers/bin/intel_extreme
+6ba2e02dde047ccac5dee55b73acf85a7b796a5b412feba6409b74a4f2d095f7  add-ons/accelerants/intel_extreme.accelerant
+6f279a1acce635da39331988c823aee0a705e9792f02d3ee63207db784820ef4  add-ons/accelerants/intel_extreme_n150.accelerant
+The following file was extracted from haiku_datatranslators.hpkg inside the ISO (byte-identical to the build output):
+0bc8c1abe05cbb0070c52442c92e7c85c466252b916a087f3f792c8e7f37db8b  add-ons/media/plugins/ffmpeg
+
+Default QEMU boot: Desktop report v4 compared against bytes read from the
+stopped guest BFS volume. No 46D4, no GGTT read, no submission.
+BGLView llvmpipe rendered expected pixels. Media Kit software output
+verified three synthetic frames for each H.264, HEVC, VP9 and AV1. The
+VA-API backend enumeration returned absent. The exact v3 guest disk did
+not pass the v4 verifier. An independent disposable copy with native
+appearance settings enabling desktop composition started the CPU
+compositor and reported timer pacing. No physical hardware result here.
