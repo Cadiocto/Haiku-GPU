@@ -80,7 +80,8 @@ JobStatus CopyJob::prepare(uint64_t client, Pattern pattern)
 	const RingInput in{fPlan.ring.offset,fPlan.hwsp.offset,fPlan.evidence.offset,
 		fPlan.context.offset,fTicket.sequence,fNonce};
 	RingTails tails{};
-	if (!packBcsRing(in,ring,kGpuPage/4,tails)
+	if (!fCsb.arm(fMemory.global[1].cpu,fTicket)
+		|| !packBcsRing(in,ring,kGpuPage/4,tails)
 		|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return fail();
 	fGgtt = true;
 	if (!fPlatform.reserveAndStage(fPlatform.cookie,p,fPlan,fMemory.global,fMemory.root,tails)
@@ -158,14 +159,23 @@ JobStatus CopyJob::poll(Check& out)
 		|| !r.noFault || !r.scanoutUnchanged || !dmaStillUsable)
 		return quarantine();
 	fLastClock = after;
-	if (!r.engineIdle || !r.switchedAway || !r.completedContext || !r.cpuVisible)
-		return JobStatus::Pending;
+	if (!r.cpuVisible) return JobStatus::Pending;
+	const auto csb=fCsb.observe(fMemory.global[1].cpu,fTicket);
+	if (csb==BcsCsb::Result::Unsafe) return quarantine();
+	if (csb!=BcsCsb::Result::SwitchedAway || !r.engineIdle
+		|| !r.switchedAway || !r.completedContext) return JobStatus::Pending;
 	const auto* hwsp = reinterpret_cast<const volatile uint32_t*>(fMemory.global[1].cpu);
 	const auto* evidence = reinterpret_cast<const volatile uint32_t*>(fMemory.global[2].cpu);
 	const Completion c{fTicket.sequence,hwsp[0x100/4],evidence[0],evidence[1],true,true};
 	if (c.sequence != fTicket.sequence || c.nonce != fNonce || c.complement != ~fNonce)
 		return JobStatus::Pending;
-	out = checkPinnedCopy(fMemory,c);
+	const Check verify = checkPinnedCopy(fMemory,c);
+	if (!fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return quarantine();
+	const auto ended=fPlatform.broker.nowUs(fPlatform.broker.cookie);
+	if (ended < fLastClock || ended >= fDeadline
+		|| fCsb.observe(fMemory.global[1].cpu,fTicket)!=BcsCsb::Result::SwitchedAway)
+		return quarantine();
+	out = verify;
 	if (!fLifetime.retire(fTicket,true,true,true,true)) return quarantine();
 	fSafeRetired = fMemory.fRetired = true;
 	fClient = 0;

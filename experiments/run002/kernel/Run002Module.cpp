@@ -12,6 +12,8 @@
 #include "Run002Probe.h"
 #include "ProbeDmar.h"
 #include "ScanoutGgtt.h"
+#include "NativeDisplayOwner.h"
+#include "NativePinProof.h"
 
 using namespace n150_copy;
 
@@ -296,6 +298,14 @@ status_t probe(n150_probe_report* result, size_t size)
 	const CopyJob job(platform);
 	JobProof proof{};
 	report.blocker = static_cast<uint32>(job.preflight(proof));
+	report.nativePinProof=static_cast<uint32_t>(nativePinProof());
+	n150_display_owner_info* owner=nullptr;
+	if (get_module(RENKU_N150_DISPLAY_OWNER,reinterpret_cast<module_info**>(&owner))==B_OK) {
+		report.nativeDisplayModule=1;
+		owner->observe(&report.nativeDisplayState);
+		put_module(RENKU_N150_DISPLAY_OWNER);
+	}
+
 	*result = report;
 	return B_OK;
 }

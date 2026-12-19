@@ -1,4 +1,4 @@
 # SPDX-License-Identifier: MIT
 # Use only in a disposable RenkuOS build tree and with @minimum-anyboot.
-HAIKU_IMAGE_LABEL = "N150ProbeV4" ;
+HAIKU_IMAGE_LABEL = "N150ProbeV5" ;
 AddHaikuImageSystemPackages harfbuzz ;

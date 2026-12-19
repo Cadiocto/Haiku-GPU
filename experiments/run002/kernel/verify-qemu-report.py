@@ -3,7 +3,7 @@
 import mmap
 import sys
 version = sys.argv[2] if len(sys.argv) > 2 else "3"
-if version not in ("3","4"): raise SystemExit("expected version 3 or 4")
+if version not in ("3","4","5"): raise SystemExit("expected report version 3, 4 or 5")
 sig = ("RENKU-N150 RUN002 read-only report v" + version + "\n").encode()
 done = b"capture=complete\n"
 with open(sys.argv[1], "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as disk:
@@ -23,7 +23,9 @@ with open(sys.argv[1], "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_R
                                  b"DRHD=unknown RMRR=unknown address_bits=unknown"):
                     if required not in report:
                         raise SystemExit("unexpected foreign-device result")
-                if version == "4" and b"ggtt_scanout_sample=not_run table_kib=0 pages=0 runs=0" not in report:
+                if version in ("4","5") and b"ggtt_scanout_sample=not_run table_kib=0 pages=0 runs=0" not in report:
                     raise SystemExit("unexpected foreign-device GGTT result")
+                if version == "5" and b"native_pin_selftest=1 display_owner_module=1 display_owner_state=0" not in report:
+                    raise SystemExit("native VM test failed or foreign GPU incorrectly registered an owner")
                 print(report.decode("ascii"), end="")
                 break

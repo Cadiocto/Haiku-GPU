@@ -11,9 +11,10 @@ FIELD = STATES
 def classify(data):
     lines = data.splitlines()
     if not lines or lines[0] not in (
-        'RENKU-N150 RUN002 read-only report v3', 'RENKU-N150 RUN002 read-only report v4'
+        'RENKU-N150 RUN002 read-only report v3', 'RENKU-N150 RUN002 read-only report v4',
+        'RENKU-N150 RUN002 read-only report v5'
     ):
-        raise ValueError('not a v3/v4 report')
+        raise ValueError('not a v3/v4/v5 report')
     version = int(lines[0][-1])
     if lines[-1] != 'capture=complete':
         raise ValueError('capture not complete')
@@ -37,7 +38,7 @@ def classify(data):
         rf'bcs_owner=({FIELD}) bcs_context_46d4=({FIELD})')
     (blocker,) = match(r'submission_enabled=0 hardware_acceleration_tested=0 blocker_code=(\d+)')
     physical_stamp = ''
-    if version == 4:
+    if version >= 4:
         stage_ggtt, kib, pages, runs = match(
             r'ggtt_scanout_sample=([a-z0-9_]+) table_kib=(\d+) pages=(\d+) runs=(\d+) \(not ownership\)')
         kib, pages, runs = int(kib), int(pages), int(runs)
@@ -51,6 +52,14 @@ def classify(data):
         if pci != 'confirmed' and (stage_ggtt != 'not_run' or kib):
             raise ValueError('foreign or missing device cannot have GGTT observations')
         physical_stamp = f'; GGTT sample={stage_ggtt}, pages={pages}, runs={runs}'
+    if version == 5:
+        pin, mod, display = map(int, match(
+            r'native_pin_selftest=(\d+) display_owner_module=(\d+) display_owner_state=(\d+) \(no GPU DMA\)'))
+        if pin > 6 or mod > 1 or display > 3 or (not mod and display):
+            raise ValueError('inconsistent native owner status')
+        if pci != 'confirmed' and display:
+            raise ValueError('foreign or missing device cannot have an attached display owner')
+        physical_stamp += f'; native VM proof={pin}, display fence={display}'
     if proof != (UNKNOWN,) * 5:
         raise ValueError('unexpected ownership claim in v3')
     if pci != 'confirmed':

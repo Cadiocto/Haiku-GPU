@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "Run002Report.h"
 #include "ScanoutGgtt.h"
+#include "NativePinProof.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -77,7 +78,9 @@ int main()
 		|| (r.dmarStage == N150_DMAR_OK) != (r.dmar == N150_CONFIRMED)
 		|| r.ggttSample > static_cast<uint32_t>(n150_copy::ScanoutRead::Observed)
 		|| r.ggttScanoutPages > n150_copy::kScanoutPages || r.ggttScanoutRuns > n150_copy::kScanoutRuns
-		|| r.submissionEnabled) {
+		|| r.nativePinProof>static_cast<uint32_t>(n150_copy::PinProof::Busy)
+		|| r.nativeDisplayModule>1 || r.nativeDisplayState>3
+		|| (!r.nativeDisplayModule && r.nativeDisplayState) || r.submissionEnabled) {
 		fputs("invalid or incompatible no-submit report\n",stderr);
 		return 2;
 	}
@@ -108,6 +111,8 @@ int main()
 		evidence(r.bcsOwner),evidence(r.bcsContext));
 	printf("ggtt_scanout_sample=%s table_kib=%u pages=%u runs=%u (not ownership)\n",
 		ggttSample(r.ggttSample),r.ggttTableKiB,r.ggttScanoutPages,r.ggttScanoutRuns);
+	printf("native_pin_selftest=%u display_owner_module=%u display_owner_state=%u (no GPU DMA)\n",
+		r.nativePinProof,r.nativeDisplayModule,r.nativeDisplayState);
 	printf("submission_enabled=0 hardware_acceleration_tested=0 blocker_code=%u\n",r.blocker);
 	return ferror(stdout) ? 3 : 0;
 }

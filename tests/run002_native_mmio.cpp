@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: MIT
+// Native MMIO boundary code replayed with emulated kernel mappings.
+#include <KernelExport.h>
+#include <PCI.h>
+#include <vm/vm_page.h>
+#include "../experiments/run002/kernel/NativeGpuMmio.h"
+#include "../experiments/run002/kernel/NativeForcewake.h"
+#include "../experiments/run002/ScanoutGgtt.h"
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+using namespace n150_copy;
+
+constexpr uint64_t kBar=0x40000000;
+alignas(4096) static uint8_t regs[5][4096], table[8192];
+static bool qualified=true, cut=false, retirement=false, suppressAck=false;
+static bool foreign=false;
+bool gKernelShutdown=false;
+static unsigned pciRefs,maps,deletes,liveMaps;
+static uint64_t timeNow;
+int64_t system_time() { return ++timeNow; }
+status_t snooze(int64_t us) { timeNow+=us; return B_OK; }
+const vm_page* vm_lookup_page(uint64_t) { return nullptr; }
+static uint32_t cfg(int bus,int slot,int func,unsigned off,unsigned)
+{
+	assert(bus==0 && slot==2 && !func);
+	if (off==0) return foreign ? 0x12340000 : 0x46d48086;
+	if (off==0x2c) return 0x80391e50;
+	if (off==8) return 0;
+	if (off==4) return 6;
+	if (off==0x50) return 1u<<6;
+	if (off==0x10) return kBar|4;
+	if (off==0x14) return 0;
+	return UINT32_MAX;
+}
+static status_t nth(unsigned i,pci_info* p)
+{
+	if (i) return B_BAD_DATA;
+	*p={};
+	p->device=2;
+	p->u.h0.base_registers[0]=kBar;
+	p->u.h0.base_register_sizes[0]=kGen12BarBytes;
+	return B_OK;
+}
+static pci_module_info sPci{{0},cfg,nth};
+status_t get_module(const char*,module_info** o) { ++pciRefs; *o=&sPci.info; return B_OK; }
+status_t put_module(const char*) { assert(pciRefs); --pciRefs; return B_OK; }
+area_id map_physical_memory(const char*,uint64_t start,size_t n,unsigned flags,unsigned perm,void** out)
+{
+	assert(flags==(B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY) && perm&B_KERNEL_READ_AREA);
+	const auto off=start-kBar;
+	switch (off) {
+		case 0x22000: *out=regs[0]; break;
+		case 0x101000: *out=regs[1]; break;
+		case 0xa000: *out=regs[2]; break;
+		case 0x130000: *out=regs[3]; break;
+		case 0: *out=regs[4]; break;
+		case kGen12GttOffset: *out=table; break;
+		default: assert(false);
+	}
+	assert(n<=sizeof(table));
+	++liveMaps;
+	return ++maps;
+}
+status_t delete_area(area_id a)
+{
+	assert(a>0 && liveMaps);
+	--liveMaps; ++deletes; return B_OK;
+}
+static bool awake(void*,uint64_t e) { return e==17 && qualified && !cut; }
+static bool retired(void*,uint64_t e) { return awake(nullptr,e)&&retirement; }
+static bool power(void*,uint64_t e,DmaRange span)
+{
+	if (!awake(nullptr,e) || span.start!=kBar || span.bytes!=kGen12BarBytes) return false;
+	auto* requests=reinterpret_cast<const uint32_t*>(regs[2]);
+	if (!suppressAck) {
+		reinterpret_cast<uint32_t*>(regs[3])[0x44/4]=requests[0x188/4]&1;
+		reinterpret_cast<uint32_t*>(regs[4])[0xd84/4]=requests[0x278/4]&1;
+	}
+	return true;
+}
+int main()
+{
+	NativeGpuMmio mmio({nullptr,awake,awake,retired});
+	const GgttSpan allowed{0x10000,0x10000}, scanout{0x140000,0x8ca000};
+	const GgttPlan plan{{0x10000,4096},{0x11000,4096},{0x12000,4096},{0x13000,16384}};
+	const uint64_t ptes[]{0x100001,0x102001,0x104001,0x106001,0x108001,0x10a001,0x10c001};
+	foreign=true;
+	assert(mmio.open(17,allowed)==B_BAD_DATA && !maps && !pciRefs);
+	foreign=false;
+	qualified=false;
+	assert(mmio.open(17,allowed)==B_NOT_ALLOWED && !maps);
+	qualified=true;
+	assert(mmio.open(17,allowed)==B_OK && maps==3 && pciRefs==1);
+	const auto b=mmio.broker();
+	assert(!b.write32(b.cookie,0x22518,0));
+	assert(mmio.reserve(plan,scanout,nullptr,0,ptes)==GgttInstall::Installed);
+	assert(!b.write32(b.cookie,0x22550,1));
+	assert(b.write32(b.cookie,0x22518,0) && b.write32(b.cookie,0x2251c,0));
+	assert(!b.write32(b.cookie,0x22510,0x11d));
+	assert(b.write32(b.cookie,0x22510,0x1311d));
+	assert(b.write32(b.cookie,0x22514,0x60000020) && b.write32(b.cookie,0x22550,1));
+	assert(!b.write32(b.cookie,0x22550,1));
+	assert(!mmio.restore() && mmio.close()==B_BUSY);
+	retirement=true;
+	assert(mmio.restore() && mmio.close()==B_OK && deletes==3 && !liveMaps && !pciRefs);
+	for (auto b:table) assert(b==0);
+	NativeForcewake wake({nullptr,power});
+	assert(wake.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,false})==B_NOT_ALLOWED);
+	assert(wake.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,true})==B_OK && wake.held(17));
+	assert(wake.release(17,false)==B_BUSY && wake.held(17));
+	assert(wake.release(17,true)==B_OK && !liveMaps && !wake.held(17));
+	suppressAck=true;
+	assert(wake.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,true})==B_TIMED_OUT);
+	assert(wake.quarantined() && wake.release(17,true)==B_BUSY && liveMaps==3);
+	puts("PASS: native MMIO callbacks with emulated BAR, no foreign MMIO, exact ELSQ order, retained stale/unretired domains");
+}

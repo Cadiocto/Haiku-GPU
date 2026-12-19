@@ -7,7 +7,7 @@ trap 'rm -rf "$work"' EXIT
 cxx=${CXX:-g++}
 flags=(-std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all)
 for test in layout run002_copy run002_packet run002_ppgtt run002_ring run002_dmar \
-	run002_dmar_provider run002_probe run002_probe_dmar run002_dma_admit run002_ggtt run002_scanout_ggtt run002_media run002_rotation run002_timer; do
+	run002_dmar_provider run002_probe run002_probe_dmar run002_dma_admit run002_csb run002_display_fence run002_ggtt run002_scanout_ggtt run002_media run002_rotation run002_timer; do
 	"$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/"$test".cpp -o "$work/test"
 	"$work/test"
 done
@@ -39,3 +39,7 @@ done
 "$cxx" "${flags[@]}" -Itests/run002-mock tests/run002_pinned_rcs.cpp \
 	experiments/run002/{PinnedRcsMemory,rcs/RcsStage}.cpp -o "$work/pinned-rcs"
 "$work/pinned-rcs"
+"$cxx" "${flags[@]}" tests/run002_bcs_context.cpp experiments/run002/BcsContext.cpp -o "$work/bcs-context"
+"$work/bcs-context"
+"$cxx" "${flags[@]}" -Itests/run002-mmio-mock -Iexperiments/run002 	tests/run002_native_mmio.cpp experiments/run002/{GgttReservation,kernel/NativeGpuMmio,kernel/NativeForcewake}.cpp 	-o "$work/native-mmio"
+"$work/native-mmio"

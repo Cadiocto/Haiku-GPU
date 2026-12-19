@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_NATIVE_DISPLAY_OWNER_H
+#define RENKU_RUN002_NATIVE_DISPLAY_OWNER_H
+#include <module.h>
+#include <PCI.h>
+#include <stdint.h>
+#define RENKU_N150_DISPLAY_OWNER "generic/n150_display_owner/v1"
+
+// Kernel-only coexistence protocol. No user pointer or GPU commands.
+struct n150_display_owner_info {
+	module_info info;
+	status_t (*attach)(const pci_info*, int32_t panelArea, uint64_t*);
+	// B_BUSY revokes the publisher, but its PCI reservation and this
+	// module must be retained for quarantined execution until reboot.
+	status_t (*detach)(uint64_t publisher);
+	status_t (*observe)(uint32_t* displayState);
+	// A retained software fence, NOT identity-DMA or GT authorization.
+	status_t (*hold_display)(uint64_t* lease);
+	bool (*check_display)(uint64_t lease);
+	status_t (*release_display)(uint64_t lease, bool knownUnpublishedOrRetired);
+};
+#endif

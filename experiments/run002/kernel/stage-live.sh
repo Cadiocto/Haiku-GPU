@@ -27,7 +27,7 @@ for patch in cpu-transfer frame-publication vaapi-opt-in; do
 	git -C "$os" apply "$d/media/$patch.patch"
 done
 cp "$d/media/Run002CpuFrame.h" "$d/media/Run002Vaapi.h" "$ff/"
-sed -i 's/N150ProbeV4/N150LabLive/;s/N150RUN002ProbeV4/N150RUN002LabLive/' "$cfg"
+sed -i 's/N150ProbeV5/N150LabLive/;s/N150RUN002ProbeV5/N150RUN002LabLive/' "$cfg"
 cat >>"$cfg" <<'JAM'
 # RUN002 full live development image
 AddHaikuImageSystemPackages bzip2 mesa mesa_swpipe ffmpeg6 ;

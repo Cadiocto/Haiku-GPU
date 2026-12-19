@@ -4,8 +4,15 @@ UsePrivateKernelHeaders ;
 
 KernelAddon n150_offscreen_review :
 	Run002Module.cpp
+	NativePinProof.cpp
+	NativeGpuMmio.cpp
+	NativeCopyStage.cpp
+	NativeCopyController.cpp
+	NativeForcewake.cpp
+	NativeCache.cpp
 	CopyJob.cpp
 	BcsDispatch.cpp
+	BcsContext.cpp
 	PinnedCopyMemory.cpp
 	IdentityDmaOwner.cpp
 	GgttReservation.cpp
@@ -18,3 +25,7 @@ KernelAddon <driver>n150_run002 :
 	;
 
 Application n150-report : n150-report.cpp : libbe.so ;
+KernelAddon n150_display_owner : NativeDisplayOwner.cpp ;
+
+KernelAddon <driver>n150_buffer_lab : BufferLabDriver.cpp ;
+Application n150-buffer-lab-smoke : buffer-lab-smoke.cpp : libbe.so ;

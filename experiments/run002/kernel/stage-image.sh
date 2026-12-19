@@ -13,14 +13,14 @@ rev=$(git -C "$os" describe --tags --match='hrev*' --abbrev=1 | sed 's/-g[0-9a-f
 ! grep -q '^# Appended only to the separate RUN002' "$os/data/config/boot/UserBootscript"
 cp -r "$repo/src" "$repo/headers" "$os/"
 cp "$self/image-config.jam" "$os/build/jam/UserBuildConfig"
-printf 'HAIKU_REVISION = "%s" ;\nRENKUOS_BUILD = "N150RUN002ProbeV4" ;\n' "$rev" >>"$os/build/jam/UserBuildConfig"
+printf 'HAIKU_REVISION = "%s" ;\nRENKUOS_BUILD = "N150RUN002ProbeV5" ;\n' "$rev" >>"$os/build/jam/UserBuildConfig"
 cat "$self/capture-boot.sh" >>"$os/data/config/boot/UserBootscript"
 # These must live in haiku.hpkg, not loose in system/ where packagefs hides
 # them. Do not change packaging of the working RC2 image.
-sed -i '/^SYSTEM_BIN = /a\	n150-report' "$os/build/jam/images/definitions/minimum"
+sed -i '/^SYSTEM_BIN = /a\	n150-report\n\tn150-buffer-lab-smoke' "$os/build/jam/images/definitions/minimum"
 sed -i '/^[[:space:]]*libbe\.so$/a\			libgame.so\n			libmedia.so\n			libscreensaver.so' "$os/build/jam/images/definitions/minimum"
 sed -i '/^[[:space:]]*vesa\.accelerant$/a\		intel_extreme.accelerant\n		intel_extreme_n150.accelerant' "$os/build/jam/images/definitions/minimum"
 sed -i '/^[[:space:]]*vesa$/a\		intel_extreme' "$os/build/jam/images/definitions/minimum"
-sed -i '/^AddFilesToPackage add-ons kernel generic :/a\	n150_offscreen_review' "$os/build/jam/packages/Haiku"
-sed -i '/^AddDriversToPackage misc :/a\	<driver>n150_run002' "$os/build/jam/packages/Haiku"
+sed -i '/^AddFilesToPackage add-ons kernel generic :/a\	n150_offscreen_review\n\tn150_display_owner' "$os/build/jam/packages/Haiku"
+sed -i '/^AddDriversToPackage misc :/a\	<driver>n150_run002\n\t<driver>n150_buffer_lab' "$os/build/jam/packages/Haiku"
 sed -i '/launch \/bin\/sh ~\/config\/settings\/boot\/UserBootscript/a\	\ton initial_volumes_mounted' "$os/data/launch/user"

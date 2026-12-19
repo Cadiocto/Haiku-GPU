@@ -2,6 +2,7 @@
 #ifndef RENKU_N150_COPY_JOB_H
 #define RENKU_N150_COPY_JOB_H
 #include "BcsDispatch.h"
+#include "BcsCsb.h"
 #include "PinnedCopyMemory.h"
 
 namespace n150_copy {
@@ -38,6 +39,8 @@ struct JobPlatform {
 	// The attempted reservation is recorded even on failure. releaseGgtt
 	// must be safe and retryable after a partial reservation or staging failure.
 	// No command publication is allowed inside either callback.
+	// The provider must program an exclusive cold CSB cursor (11),
+	// matching the already initialized private HWSP.
 	bool (*reserveAndStage)(void*, const JobProof&, const GgttPlan&,
 		const DmaPage (&)[kGlobalPages], uint64_t root, RingTails);
 	bool (*releaseGgtt)(void*);
@@ -74,6 +77,7 @@ private:
 	JobProof fProof{};
 	GgttPlan fPlan{};
 	BcsLifetime fLifetime;
+	BcsCsb fCsb;
 	BcsLifetime::Ticket fTicket{};
 	PinnedCopyMemory fMemory;
 };

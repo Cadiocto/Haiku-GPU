@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: MIT
+// Gen12LP aperture and invalidate format: Linux v6.6 i915 intel_ggtt.c,
+// MIT. Posting-read retirement ordering cross-checked against the native
+// N100 GART invalidation implementation at 9fc9d65, not a board qualification.
+#include <KernelExport.h>
+#include <PCI.h>
+#include <kernel.h>
+#include <vm/vm_page.h>
+#include "NativeGpuMmio.h"
+#include "ScanoutGgtt.h"
+
+namespace n150_copy {
+namespace {
+constexpr unsigned kEngine=0x22000,kTlb=0x101008;
+uint32_t cfg(void* v,unsigned off,unsigned size)
+{
+	return static_cast<pci_module_info*>(v)->read_pci_config(0,2,0,off,size);
+}
+
+bool exact(void* v)
+{
+	const uint32_t cmd=cfg(v,PCI_command,2);
+	return cfg(v,0,4)==UINT32_C(0x46d48086) && cfg(v,0x2c,4)==UINT32_C(0x80391e50)
+		&& cfg(v,8,1)==0 && cmd<0xffff
+		&& (cmd&(PCI_command_memory|PCI_command_master))==(PCI_command_memory|PCI_command_master);
+}
+
+uint64_t bar(void* v)
+{
+	const uint32_t low=cfg(v,PCI_base_registers,4);
+	if ((low & 7)!=4) return 0; // 64-bit memory BAR
+	return uint64_t(low & ~15U)|(uint64_t(cfg(v,PCI_base_registers+4,4))<<32);
+}
+
+bool mmioWindow(uint64_t base,uint64_t bytes)
+{
+	if (!base || !bytes || ((base|bytes)&4095) || base>=kVaLimit
+		|| bytes>kVaLimit-base) return false;
+	for (uint64_t i=0;i<bytes;i+=4096) {
+		const auto* p=vm_lookup_page((base+i)/4096);
+		if (p && p->State()!=PAGE_STATE_UNUSED) return false;
+	}
+	return true;
+}
+
+bool same(GgttSpan a,GgttSpan b) { return a.bytes==b.bytes && a.offset==b.offset; }
+}
+
+int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed)
+{
+	if (fPci || fRegArea>=0 || fFlushArea>=0 || fPteArea>=0) return B_BUSY;
+	if (!epoch || !fFence.heldAndPowered || !fFence.visible || !fFence.provenRetired
+		|| !ggttSpan(allowed) || !allowed.offset || ((allowed.offset|allowed.bytes)&4095)
+		|| allowed.bytes>4096*kGpuPage || gKernelShutdown
+		|| !fFence.heldAndPowered(fFence.cookie,epoch)) return B_NOT_ALLOWED;
+	pci_module_info* pci=nullptr;
+	const auto opened=get_module(B_PCI_MODULE_NAME,reinterpret_cast<module_info**>(&pci));
+	if (opened!=B_OK) return opened;
+	fPci=pci;
+	fEpoch=epoch;
+	fAllowed=allowed;
+	const auto fail=[&](status_t r) {
+		const auto e=close();
+		return e==B_OK ? r : e;
+	};
+	fBar=bar(fPci);
+	fGgc=cfg(fPci,0x50,2);
+	if (!fBar || (fBar&(kGen12BarBytes-1)) || fBar>kVaLimit-kGen12BarBytes
+		|| fGgc>=0xffff || !live()) return fail(B_BAD_DATA);
+	bool found=false,complete=false;
+	for (unsigned i=0;i<4096;++i) {
+		pci_info p{};
+		if (pci->get_nth_pci_info(i,&p)!=B_OK) { complete=true; break; }
+		if (p.bus!=0 || p.device!=2 || p.function!=0) continue;
+		if (found || (p.header_type & 0x7f) || p.u.h0.base_register_sizes[0]!=kGen12BarBytes
+			|| p.u.h0.base_register_sizes[1]!=0
+			|| p.u.h0.base_registers[0]!=(fBar&0xffffffffU)
+			|| p.u.h0.base_registers[1]!=(fBar>>32)) return fail(B_BAD_DATA);
+		found=true;
+	}
+	const unsigned ggms=(fGgc>>6)&3;
+	const uint64_t end=(allowed.offset+allowed.bytes)/4096*8;
+	const uint64_t begin=(allowed.offset/4096*8)&~UINT64_C(4095);
+	const uint64_t bytes=((end+4095)&~UINT64_C(4095))-begin;
+	fFirstPte=begin/8;
+	if (!found || !complete || !ggms || end>(UINT64_C(1)<<(20+ggms)) || !bytes
+		|| !mmioWindow(fBar+kGen12GttOffset+begin,bytes)
+		|| !mmioWindow(fBar+kEngine,4096) || !mmioWindow(fBar+(kTlb&~4095U),4096))
+		return fail(B_BAD_DATA);
+	const auto map=[&](const char* n,uint64_t at,size_t size,void** cpu) {
+		if (!live()) return area_id(B_NOT_ALLOWED);
+		return map_physical_memory(n,at,size,B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,
+			B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA,cpu);
+	};
+	fPteArea=map("n150 leased GGTT UC",fBar+kGen12GttOffset+begin,bytes,&fPtes);
+	if (fPteArea<0) return fail(fPteArea);
+	fRegArea=map("n150 leased BCS0 UC",fBar+kEngine,4096,&fRegs);
+	if (fRegArea<0) return fail(fRegArea);
+	fFlushArea=map("n150 leased GGTT flush UC",fBar+(kTlb&~4095U),4096,&fFlush);
+	if (fFlushArea<0) return fail(fFlushArea);
+	return live() ? B_OK : fail(B_NOT_ALLOWED);
+}
+
+bool NativeGpuMmio::live() const
+{
+	return fPci && fEpoch && (!gKernelShutdown || fRetiring)
+		&& fFence.heldAndPowered(fFence.cookie,fEpoch)
+		&& exact(fPci) && bar(fPci)==fBar && cfg(fPci,0x50,2)==fGgc;
+}
+
+bool NativeGpuMmio::ioHeld(void* c) { return static_cast<NativeGpuMmio*>(c)->live(); }
+bool NativeGpuMmio::ioRead(void* c,uint64_t at,uint64_t& value)
+{
+	auto& d=*static_cast<NativeGpuMmio*>(c);
+	if (!d.fPtes || !d.live() || (at&4095) || at<d.fAllowed.offset
+		|| at-d.fAllowed.offset>=d.fAllowed.bytes) return false;
+	value=static_cast<const volatile uint64_t*>(d.fPtes)[at/4096-d.fFirstPte];
+	return value!=UINT64_MAX && d.live();
+}
+bool NativeGpuMmio::ioWrite(void* c,uint64_t at,uint64_t value)
+{
+	auto& d=*static_cast<NativeGpuMmio*>(c);
+	uint64_t old;
+	if (!ioRead(c,at,old)) return false;
+	static_cast<volatile uint64_t*>(d.fPtes)[at/4096-d.fFirstPte]=value;
+	uint64_t check;
+	return ioRead(c,at,check) && check==value;
+}
+bool NativeGpuMmio::ioInvalidate(void* c)
+{
+	auto& d=*static_cast<NativeGpuMmio*>(c);
+	if (!d.fFlush || !d.live()) return false;
+	auto* p=static_cast<volatile uint32_t*>(d.fFlush)+(kTlb&4095U)/4;
+	*p=1;
+	return *p!=UINT32_MAX && d.live();
+}
+
+GgttInstall NativeGpuMmio::reserve(const GgttPlan& plan,GgttSpan scanout,
+	const GgttSpan* forbidden,size_t count,const uint64_t (&entries)[7])
+{
+	if (!fPtes || !fRegs || !fFlush || !live()) return GgttInstall::Refused;
+	if (fReserved) return GgttInstall::CleanupRequired;
+	const auto r=fReservation.install(plan,scanout,forbidden,count,entries);
+	fReserved=r!=GgttInstall::Refused;
+	fInstalled=r==GgttInstall::Installed;
+	fWriteStep=0;
+	fPlan=plan;
+	return r;
+}
+
+bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
+{
+	constexpr unsigned order[]{0x22518,0x2251c,0x22510,0x22514,0x22550};
+	if (!fRegs || !fInstalled || fRetiring || !live() || fWriteStep>=5
+		|| offset!=order[fWriteStep]) return false;
+	switch (offset) {
+		case 0x22518: case 0x2251c:
+			if (value) return false;
+			break;
+		case 0x22510:
+			if (value != uint32_t(fPlan.context.offset | 0x11d)) return false;
+			break;
+		case 0x22514:
+			if ((value&~UINT32_C(0x0000ffe0))!=UINT32_C(0x60000000)
+				|| !((value>>5)&0x7ff) || ((value>>5)&0x7ff)>kBcsMaxTag) return false;
+			break;
+		case 0x22550:
+			if (value!=1) return false;
+			break;
+		default: return false;
+	}
+	fAttemptedExec=true;
+	static_cast<volatile uint32_t*>(fRegs)[(offset-kEngine)/4]=value;
+	++fWriteStep;
+	return live();
+}
+BcsBroker NativeGpuMmio::broker()
+{
+	return {this,[](void*) { return uint64_t(system_time()); },
+		[](void* c,const BcsLease& lease,const BcsProfile&,const GgttPlan& plan) {
+			auto& d=*static_cast<NativeGpuMmio*>(c);
+			return lease.cookie==d.fEpoch && d.live() && !d.fRetiring
+				&& (!d.fReserved || (same(plan.ring,d.fPlan.ring)
+					&& same(plan.hwsp,d.fPlan.hwsp) && same(plan.evidence,d.fPlan.evidence)
+					&& same(plan.context,d.fPlan.context)));
+		},
+		[](void* c) {
+			auto& d=*static_cast<NativeGpuMmio*>(c);
+			return d.live() && d.fFence.visible(d.fFence.cookie,d.fEpoch) && d.live();
+		},
+		[](void* c,uint32_t reg,uint32_t value) { return static_cast<NativeGpuMmio*>(c)->reg(reg,value); }};
+}
+
+bool NativeGpuMmio::restore()
+{
+	if (!fReserved) return true;
+	if (fAttemptedExec && !fFence.provenRetired(fFence.cookie,fEpoch)) return false;
+	fRetiring=true;
+	if (!fReservation.restore()) return false;
+	fRetiring=fReserved=fInstalled=fAttemptedExec=false;
+	fWriteStep=0;
+	return true;
+}
+int32_t NativeGpuMmio::close()
+{
+	if (fReserved || fAttemptedExec) return B_BUSY;
+	int32_t* const all[]={&fFlushArea,&fRegArea,&fPteArea};
+	void** const views[]={&fFlush,&fRegs,&fPtes};
+	for (unsigned i=0;i<3;++i) {
+		if (*all[i]>=0) {
+			const auto r=delete_area(*all[i]);
+			if (r!=B_OK) return r;
+		}
+		*all[i]=-1; *views[i]=nullptr;
+	}
+	if (fPci) put_module(B_PCI_MODULE_NAME);
+	fPci=nullptr;
+	fEpoch=0;
+	return B_OK;
+}
+} // namespace n150_copy

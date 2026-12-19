@@ -190,3 +190,34 @@ Programming references: [Intel Xe-LP Copy Engine PRM](https://cdrdv2-public.inte
 [Linux v6.6 i915 GGTT](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_ggtt.c)
 and [Gen12 command definitions](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_gpu_commands.h).
 These establish format constraints, not evidence that the hardware ran.
+
+## Native v5 development profile
+
+The alternative display add-on is built with `owner/stage-display-candidate.sh`
+in the disposable pinned Source tree and the separate Jam target
+`intel_extreme_n150_candidate`. It is not packed into the normal Live and
+must not be installed alongside Intel Extreme RC2. It uses the same fixed
+panel path, takes a cooperating PCI reservation when binding the resident
+kernel owner, and revokes its display token before the last panel clone
+goes away. A lost display during render retains the reference/reservation.
+This is software co-ownership only, **not** an ACPI/SMM power or IOMMU lease.
+
+The native core now has bounded UC GGTT/BCS0 mappings, a posting-read TLB
+invalidate, ordered exact ELSQ writes, and a distinct GT/render forcewake
+lease with no speculative clears on uncertainty. These require an actual
+qualified native owner before even mapping writable registers. The BCS
+stage connects the seven pinned pages, context and GGTT transaction under
+that owner. The controller also requires a real engine startup/detach
+provider; HWSP detachment precedes GGTT revocation. A fresh CPU-visible
+CSB activation and matching switch-away on the pinned HWSP are necessary
+alongside current lease, full output, breadcrumb and external retirement
+checks. CPU cache maintenance is per-owned WB page, separate from device
+coherency/flush. There is no warm reset/GuC bypass or armed public submission.
+
+The v5 report adds a native VM pin exercise (two independent kernel areas,
+four pages; map and re-read addresses without revealing them) and the
+presence/state of the resident display gate. The temporary root-only
+`/dev/misc/n150_buffer_lab` actually uses native B_FULL_LOCK pages and
+per-open generation handles. On Lab boot its smoke tests validate write,
+read, close/free, zero-init, bounds and cross-open rejection. No MMIO or
+GPU mapping is exposed from this node; it is not a DRI/Iris render node.

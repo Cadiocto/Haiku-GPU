@@ -4,7 +4,7 @@
 #include <stdint.h>
 #define RENKU_N150_REPORT_FILE "/dev/misc/n150_run002"
 enum n150_evidence : uint32_t { N150_UNKNOWN, N150_CONFIRMED, N150_REJECTED };
-enum : uint32_t { N150_REPORT_VERSION = 4, N150_REPORT_MAGIC = 0x3035314e };
+enum : uint32_t { N150_REPORT_VERSION = 5, N150_REPORT_MAGIC = 0x3035314e };
 enum n150_dmar_stage : uint32_t {
 	N150_DMAR_NOT_RUN, N150_DMAR_MODULE, N150_DMAR_ALLOCATION,
 	N150_DMAR_SNAPSHOT, N150_DMAR_MISSING, N150_DMAR_DUPLICATE,
@@ -24,6 +24,7 @@ struct n150_probe_report {
 	uint32_t dmarStage, dmarLength, dmarRevision, dmarFlags, dmarHeaderChecksum;
 	int32_t dmarStatus;
 	uint32_t ggttSample, ggttTableKiB, ggttScanoutPages, ggttScanoutRuns;
+	uint32_t nativePinProof,nativeDisplayModule,nativeDisplayState;
 };
-static_assert(sizeof(n150_probe_report) == 520);
+static_assert(sizeof(n150_probe_report) == 532);
 #endif

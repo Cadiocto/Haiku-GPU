@@ -16,6 +16,14 @@ GgttInstall GgttReservation::install(const GgttPlan& plan, GgttSpan scanout,
 	if (!fIo.held || !fIo.read || !fIo.write || !fIo.invalidate
 		|| !ggttSpan(scanout) || (!forbidden && count) || count > 64)
 		return GgttInstall::Refused;
+	// Only the qualified ADL-N ordinary system-memory encoding. A call
+	// cannot deliberately install duplicate backing or hidden local/PAT bits.
+	for (unsigned i=0;i<7;++i) {
+		if ((entries[i] & (kGpuPage-1))!=1 || !validDmaPage(entries[i] & ~(kGpuPage-1)))
+			return GgttInstall::Refused;
+		for (unsigned j=0;j<i;++j)
+			if (entries[i]==entries[j]) return GgttInstall::Refused;
+	}
 	for (size_t i = 0; i < count; ++i)
 		if (!ggttSpan(forbidden[i])) return GgttInstall::Refused;
 	const GgttSpan spans[] = {plan.ring,plan.hwsp,plan.evidence,plan.context};

@@ -14,6 +14,13 @@
 					else
 						printf 'codec_catalogue=unavailable\n'
 					fi
+					printf "\n[Native buffer lifetime and access test]\n"
+					if [ -x /bin/timeout ] && [ -x /bin/n150-buffer-lab-smoke ]; then
+						/bin/timeout 8 /bin/n150-buffer-lab-smoke
+						printf "buffer_lab_exit=%d\n" "$?"
+					else
+						printf "buffer_lab=unavailable\n"
+					fi
 					printf "\n[Media Kit synthetic software smoke]\n"
 					if [ -x /bin/timeout ] && [ -x /bin/n150-media-smoke ]; then
 						/bin/timeout 24 /bin/n150-media-smoke

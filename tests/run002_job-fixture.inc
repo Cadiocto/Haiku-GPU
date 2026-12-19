@@ -14,6 +14,7 @@ struct Fake {
 		failDrop = false, failDelete = false, reenter = false;
 	unsigned allocations = 0, drops = 0, deletes = 0, releases = 0, writes = 0, stop = 0;
 	uint64_t ticks = 0;
+	uint32_t hwTag = 0;
 	uint32_t* ring = nullptr;
 	uint32_t* hwsp = nullptr;
 	uint32_t* evidence = nullptr;
@@ -59,9 +60,10 @@ static Preflight inspect(void*, JobProof& p)
 static uint64_t now(void*) { return ++g->ticks; }
 static bool owned(void*, const BcsLease&, const BcsProfile&, const GgttPlan&) {return g->liveOwner;}
 static bool visible(void*) { return g->visible; }
-static bool write(void*, uint32_t, uint32_t)
+static bool write(void*, uint32_t offset, uint32_t value)
 {
 	assert(g->ggtt && g->lease);
+	if (offset==0x22514) g->hwTag=(value>>5)&0x7ff;
 	return ++g->writes != g->stop;
 }
 static bool reserve(void*, const JobProof& p, const GgttPlan& m,
@@ -107,5 +109,9 @@ static void mockCompletion(bool stale)
 		bytes + kSourcePage * kGpuPage + kGuard, kPayload);
 	g->hwsp[0x100/4] = g->ring[29] - stale;
 	g->evidence[0] = g->ring[3]; g->evidence[1] = g->ring[7];
+	auto* words=reinterpret_cast<uint64_t*>(g->hwsp);
+	words[kCsbRingOffset/8]=(3ULL<<3)|(uint64_t(g->hwTag)<<15)|(0x7ffULL<<47);
+	words[kCsbRingOffset/8+1]=(3ULL<<3)|(0x7ffULL<<15)|(uint64_t(g->hwTag)<<47);
+	g->hwsp[kCsbTailOffset/4]=1;
 	g->done = true;
 }

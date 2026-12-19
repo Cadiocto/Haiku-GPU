@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_NATIVE_GPU_MMIO_H
+#define RENKU_RUN002_NATIVE_GPU_MMIO_H
+#include "BcsDispatch.h"
+#include "GgttReservation.h"
+
+namespace n150_copy {
+// Must be backed by the common owner, not a sysfs/probe/UI flag. Guard checks
+// the pinned domain, protected plane, retained power and chosen execlists mode.
+// An asserted record is not by itself a firmware proof.
+struct NativeHardwareFence {
+	void* cookie;
+	bool (*heldAndPowered)(void*,uint64_t);
+	bool (*visible)(void*,uint64_t);
+	bool (*provenRetired)(void*,uint64_t);
+};
+class NativeGpuMmio {
+public:
+	explicit NativeGpuMmio(NativeHardwareFence f) : fFence(f),
+		fReservation({this,ioHeld,ioRead,ioWrite,ioInvalidate}) {}
+	NativeGpuMmio(const NativeGpuMmio&) = delete;
+	NativeGpuMmio& operator=(const NativeGpuMmio&) = delete;
+	int32_t open(uint64_t epoch,GgttSpan allowed);
+	GgttInstall reserve(const GgttPlan&,GgttSpan scanout,const GgttSpan* forbidden,
+		size_t count,const uint64_t (&entries)[7]);
+	BcsBroker broker();
+	// Idempotent only after the owner has proved retirement/visibility.
+	// An uncertain restore keeps all MMIO and parent resources resident.
+	bool restore();
+	int32_t close();
+private:
+	static bool ioHeld(void*);
+	static bool ioRead(void*,uint64_t,uint64_t&);
+	static bool ioWrite(void*,uint64_t,uint64_t);
+	static bool ioInvalidate(void*);
+	bool live() const;
+	bool reg(unsigned offset,uint32_t value);
+	const NativeHardwareFence fFence;
+	GgttReservation fReservation;
+	void* fPci=nullptr;
+	void* fRegs=nullptr;
+	void* fFlush=nullptr;
+	void* fPtes=nullptr;
+	int32_t fRegArea=-1,fFlushArea=-1,fPteArea=-1;
+	uint64_t fEpoch=0,fBar=0,fFirstPte=0;
+	uint32_t fGgc=0;
+	GgttSpan fAllowed{};
+	GgttPlan fPlan{};
+	unsigned fWriteStep=0;
+	bool fReserved=false,fInstalled=false,fAttemptedExec=false,fRetiring=false;
+};
+}
+#endif
