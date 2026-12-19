@@ -17,4 +17,14 @@ struct n150_buffer_lab {
 	uint8_t bytes[N150_LAB_CHUNK];
 };
 static_assert(sizeof(n150_buffer_lab)==4128);
+// Separate fixed-layout ABI so existing version-1 command clients remain
+// compatible. This maps CPU staging only, not a DRM GEM mmap or DMA buffer.
+enum : uint32_t { N150_LAB_CPU_MAP=0x4e150002, N150_LAB_MAP_VERSION=1 };
+struct n150_buffer_cpu_map {
+	uint32_t version,flags;
+	uint64_t handle,address;
+	int32_t area;
+	uint32_t length,reserved,padding;
+};
+static_assert(sizeof(n150_buffer_cpu_map)==40);
 #endif

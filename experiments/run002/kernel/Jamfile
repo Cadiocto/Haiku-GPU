@@ -16,6 +16,7 @@ KernelAddon n150_offscreen_review :
 	CandidateBootExercise.cpp
 	NativeForcewake.cpp
 	NativeCache.cpp
+	NativeCachePolicy.cpp
 	CopyJob.cpp
 	BcsDispatch.cpp
 	BcsContext.cpp

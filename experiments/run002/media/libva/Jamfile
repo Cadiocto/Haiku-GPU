@@ -1,0 +1,12 @@
+SubDir HAIKU_TOP src libs n150_va ;
+
+SubDirSysHdrs $(SUBDIR) ;
+SubDirHdrs [ FDirName $(SUBDIR) va ] ;
+SubDirCcFlags -DHAVE_CONFIG_H
+	-Wno-error=missing-prototypes -Wno-error=format-truncation ;
+
+SharedLibrary libva.so.2 : va.c va_compat.c va_str.c va_trace.c va_renku.c : libroot.so ;
+Application n150-va-core-smoke : n150-va-core-smoke.cpp : libva.so.2 libroot.so ;
+local vaSymbols = [ FDirName $(SUBDIR) va libva.syms ] ;
+LINKFLAGS on libva.so.2 += -Wl,--version-script=$(vaSymbols) ;
+Depends libva.so.2 : $(vaSymbols) ;

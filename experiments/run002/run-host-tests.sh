@@ -41,7 +41,7 @@ done
 "$work/pinned-rcs"
 "$cxx" "${flags[@]}" tests/run002_bcs_context.cpp experiments/run002/BcsContext.cpp -o "$work/bcs-context"
 "$work/bcs-context"
-"$cxx" "${flags[@]}" -Itests/run002-mmio-mock -Iexperiments/run002 	tests/run002_native_mmio.cpp experiments/run002/{GgttReservation,BcsPollingBinding,kernel/NativeGpuMmio,kernel/NativeForcewake}.cpp 	-o "$work/native-mmio"
+"$cxx" "${flags[@]}" -Itests/run002-mmio-mock -Iexperiments/run002 	tests/run002_native_mmio.cpp experiments/run002/{GgttReservation,BcsPollingBinding,kernel/NativeGpuMmio,kernel/NativeForcewake,kernel/NativeCachePolicy}.cpp 	-o "$work/native-mmio"
 "$work/native-mmio"
 "$cxx" "${flags[@]}" tests/run002_ppgtt_space.cpp experiments/run002/PpgttAddressSpace.cpp -o "$work/ppgtt-space"
 "$work/ppgtt-space"

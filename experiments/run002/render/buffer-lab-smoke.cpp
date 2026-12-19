@@ -25,6 +25,14 @@ static int run(int a,int b)
 	if (!request(a,c)) return 6;
 	c={N150_LAB_VERSION,N150_LAB_READ,1,4096,handle,0,0,{}};
 	if (!request(a,c) || c.bytes[0]!=213 || c.bytes[1]!=0) return 7;
+	n150_buffer_cpu_map mapping{N150_LAB_MAP_VERSION,0,handle,0,0,0,0,0};
+	if (ioctl(b,N150_LAB_CPU_MAP,&mapping,sizeof(mapping))==0
+		|| ioctl(a,N150_LAB_CPU_MAP,&mapping,sizeof(mapping))!=0 || !mapping.address
+		|| mapping.length!=4097) return 10;
+	const auto* view=reinterpret_cast<const volatile uint8_t*>(uintptr_t(mapping.address));
+	if (view[4096]!=213 || view[4097]!=0) return 11; // rounded-off bytes stay zero
+	c={N150_LAB_VERSION,N150_LAB_WRITE,1,4096,handle,0,0,{42}};
+	if (!request(a,c) || view[4096]!=42) return 12;
 	c={N150_LAB_VERSION,N150_LAB_FREE,0,0,handle,0,0,{}};
 	if (!request(a,c) || request(a,c)) return 8;
 	printf("buffer_lab=PASS native_pinned_cpu_storage=1 cross_open=denied gpu_dma=0 submission=0\n");

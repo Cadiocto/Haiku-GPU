@@ -5,7 +5,9 @@
 namespace n150_copy {
 NativeCopySession::NativeCopySession(IdentityBackend identity,NativePowerOwner power,
 	NativeHardwareFence platform,KernelBcsContextProfile profile,NativeCopyAuthority authority)
-	: fPlatform(platform), fColdMode(profile.coldModeTransitionVerified), fDma(identity), fWake(power), fMmio(makeFence(this)),
+	: fPlatform(platform), fColdMode(profile.coldModeTransitionVerified), fDma(identity), fWake(power),
+	  fCache({this,[](void* c,uint64_t epoch) { return static_cast<NativeCopySession*>(c)->powered(epoch); }}),
+	  fMmio(makeFence(this)),
 	  fController(fDma,fMmio,profile,authority)
 {
 }
@@ -26,10 +28,14 @@ NativeHardwareFence NativeCopySession::makeFence(NativeCopySession* self)
 			return s.live(e) && s.fPlatform.exclusiveBcs0(s.fPlatform.cookie,e) && s.live(e);
 		}};
 }
-bool NativeCopySession::live(uint64_t epoch)
+bool NativeCopySession::powered(uint64_t epoch)
 {
 	return epoch && fEpoch==epoch && fPlatform.heldAndPowered(fPlatform.cookie,epoch)
 		&& fDma.verify(epoch) && fWake.held(epoch);
+}
+bool NativeCopySession::live(uint64_t epoch)
+{
+	return fCache.live(epoch);
 }
 int32_t NativeCopySession::start(DmaRange regs,GgttSpan allowed,NativeWakeProfile wake)
 {
@@ -45,8 +51,10 @@ int32_t NativeCopySession::start(DmaRange regs,GgttSpan allowed,NativeWakeProfil
 
 	const auto parked=fWake.acquire(regs,epoch,wake);
 	if (parked!=B_OK) return fail(parked);
-	if (!live(epoch) || !fPlatform.exclusiveBcs0(fPlatform.cookie,epoch))
+	if (!powered(epoch) || !fPlatform.exclusiveBcs0(fPlatform.cookie,epoch))
 		return fail(B_NOT_ALLOWED);
+	const auto cache=fCache.open(epoch,regs);
+	if (cache!=B_OK) return fail(cache);
 	const auto open=fMmio.open(epoch,allowed,fColdMode);
 	if (open!=B_OK) return fail(open);
 	fReady=true;
@@ -73,7 +81,7 @@ int32_t NativeCopySession::stop()
 {
 	if (!fActive) return B_OK;
 	fReady=false;
-	if (fController.queue().retryCleanup()!=JobStatus::Ready || fMmio.close()!=B_OK)
+	if (fController.queue().retryCleanup()!=JobStatus::Ready || fMmio.close()!=B_OK || fCache.close()!=B_OK)
 		return B_BUSY;
 	// Unchanged MMIO with no published command or fully retired work is
 	// proven by queue cleanup; do not clear forcewake after owner revocation.

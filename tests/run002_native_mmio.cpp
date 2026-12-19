@@ -5,6 +5,7 @@
 #include <vm/vm_page.h>
 #include "../experiments/run002/kernel/NativeGpuMmio.h"
 #include "../experiments/run002/kernel/NativeForcewake.h"
+#include "../experiments/run002/kernel/NativeCachePolicy.h"
 #include "../experiments/run002/ScanoutGgtt.h"
 #include <cassert>
 #include <cstdio>
@@ -12,7 +13,7 @@
 using namespace n150_copy;
 
 constexpr uint64_t kBar=0x40000000;
-alignas(4096) static uint8_t regs[5][4096], table[8192];
+alignas(4096) static uint8_t regs[7][4096], table[8192];
 static bool qualified=true, cut=false, retirement=false, suppressAck=false;
 static bool foreign=false, emulateModeMasks=false;
 bool gKernelShutdown=false;
@@ -53,6 +54,8 @@ area_id map_physical_memory(const char*,uint64_t start,size_t n,unsigned flags,u
 		case 0x22000: *out=regs[0]; break;
 		case 0x101000: *out=regs[1]; break;
 		case 0xa000: *out=regs[2]; break;
+		case 0x4000: *out=regs[5]; break;
+		case 0xb000: *out=regs[6]; break;
 		case 0x130000: *out=regs[3]; break;
 		case 0: *out=regs[4]; break;
 		case kGen12GttOffset: *out=table; break;
@@ -148,6 +151,14 @@ int main()
 	assert(mmio.close()==B_OK && !liveMaps
 		&& engine[0x29c/4]==0 && engine[0x09c/4]==0x300);
 	emulateModeMasks=false;
+	auto* cacheRegs=reinterpret_cast<uint32_t*>(regs[5]);
+	auto* l3Regs=reinterpret_cast<uint32_t*>(regs[6]);
+	NativeCachePolicy cache({nullptr,awake});
+	assert(cache.open(17,{kBar,kGen12BarBytes})==B_NOT_ALLOWED && !liveMaps);
+	cacheRegs[3]=5; cacheRegs[0x800/4]=3;
+	l3Regs[0x24/4]=0x100030;
+	assert(cache.open(17,{kBar,kGen12BarBytes})==B_OK && cache.live(17));
+	assert(cache.close()==B_OK && !liveMaps);
 	NativeForcewake wake({nullptr,power});
 	assert(wake.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,false})==B_NOT_ALLOWED);
 	assert(wake.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,true})==B_OK && wake.held(17));
@@ -156,5 +167,11 @@ int main()
 	suppressAck=true;
 	assert(wake.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,true})==B_TIMED_OUT);
 	assert(wake.quarantined() && wake.release(17,true)==B_BUSY && liveMaps==3);
+	NativeCachePolicy drift({nullptr,awake});
+	assert(drift.open(17,{kBar,kGen12BarBytes})==B_OK);
+	cacheRegs[0x80c/4]=3;
+	assert(!drift.live(17) && drift.close()==B_BUSY);
+	cacheRegs[0x80c/4]=0;
+	assert(!drift.live(17) && drift.close()==B_BUSY);
 	puts("PASS: native MMIO callbacks with emulated BAR, no foreign MMIO, exact ELSQ order, retained stale/unretired domains");
 }

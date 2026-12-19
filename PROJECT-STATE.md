@@ -71,3 +71,8 @@ RenkuOS-N150-RC2-x86_64-anyboot.iso • 690814976 bytes • SHA256 fa85b05ba7d77
 - **DONE / BUILD STATUS / TEST RESULTS:** локально слинкованы реальный RenkuOS AML/PM fence, слой VT-d, cold BCS и автоматический copy/fill запуск в отдельном Intel Extreme при наличии квалифицированного kernel profile. Linux UBSan прошёл; контрольные суммы `experiments/run002/evidence/CANDIDATE-NATIVE-OWNER-R4.txt`.
 - **IN PROGRESS / DEFECTS / HYPOTHESES:** никакой допустимый профиль firmware и состояния 46D4 не включён, следовательно ускорение ещё не включено. Аппаратные 2D/3D, композиция и video не подтверждены.
 - **NEXT STEPS / RECOVERY:** проверить настоящего владельца firmware/GT, затем единый содержательный Live с аппаратной проверкой. Не изменять RC2 и не требовать повтор v3.
+
+## RUN002 · native VA/FFmpeg и живой PAT/MOCS допуск
+- **DONE / BUILD STATUS / TEST RESULTS:** локально слинкованы проверяемый BCS cache guard, CPU BO mapping, libva 2.22.0 и экспериментальные libavutil/libavcodec с native VA веткой четырёх кодеков. Хеши `experiments/run002/evidence/CANDIDATE-NATIVE-OWNER-R5.txt`. Это отдельные сборки, не физический запуск или новый ISO.
+- **IN PROGRESS / DEFECTS / HYPOTHESES:** запуск BCS остаётся закрыт без профиля физического 46D4. Media и Iris ждут реальный render/exec/fence KMD и перенос iHD; наличие ELF/VAAPI не является аппаратным pass.
+- **NEXT STEPS / RECOVERY:** встроить проверяемый аппаратный provider в отдельный Live, только после этого давать владельцу носитель. Оригинальный RC2 без изменений.

@@ -273,3 +273,16 @@ not part of the already verified v5 Live ISO.
 Primary register references: [Intel Alder Lake datasheet, VT-d](https://cdrdv2-public.intel.com/655258/655258-011.pdf#page=33),
 [Linux v6.6 i915 engine registers](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_engine_regs.h)
 and [execlists initialization and CSB](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_execlists_submission.c).
+
+ADL-N upstream classification is not inferred from the N100 reference:
+[Linux v6.16 PCI IDs](https://github.com/torvalds/linux/blob/v6.16/include/drm/intel/pciids.h)
+lists 46D4 under ADL-N and [its i915 table](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/i915_pci.c)
+uses the ADL-P Gen12 engine policy for that group. The candidate independently
+samples the actual N150 cache tables rather than programming Linux defaults:
+[i915 PAT](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_gtt.c)
+and [i915 MOCS](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_mocs.c).
+
+For the separately linked media components see
+`media/ffmpeg-native/README.md`. These libraries must not replace the stock
+Media Kit stack, and they cannot decode in hardware without the native
+context/VM/fence/media KMD and a port of the iHD backend.

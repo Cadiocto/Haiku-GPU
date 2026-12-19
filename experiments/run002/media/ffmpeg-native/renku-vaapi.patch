@@ -1,0 +1,77 @@
+diff --git a/configure b/configure
+index 49f59a1..d88b9b9 100755
+--- a/configure
++++ b/configure
+@@ -2357,6 +2357,7 @@ SYSTEM_FUNCS="
+ SYSTEM_LIBRARIES="
+     bcrypt
+     vaapi_drm
++    vaapi_renku
+     vaapi_x11
+     vaapi_win32
+     vdpau_x11
+@@ -3903,7 +3904,7 @@ swscale_suggest="libm stdatomic"
+ 
+ avcodec_extralibs="pthreads_extralibs iconv_extralibs dxva2_extralibs lcms2_extralibs"
+ avfilter_extralibs="pthreads_extralibs"
+-avutil_extralibs="d3d11va_extralibs mediacodec_extralibs nanosleep_extralibs pthreads_extralibs vaapi_drm_extralibs vaapi_x11_extralibs vaapi_win32_extralibs vdpau_x11_extralibs"
++avutil_extralibs="d3d11va_extralibs mediacodec_extralibs nanosleep_extralibs pthreads_extralibs vaapi_drm_extralibs vaapi_renku_extralibs vaapi_x11_extralibs vaapi_win32_extralibs vdpau_x11_extralibs"
+ 
+ # programs
+ ffmpeg_deps="avcodec avfilter avformat threads"
+@@ -7121,6 +7122,9 @@ if enabled vaapi; then
+             ;;
+     esac
+ 
++    # Only the native libva port ships this header and exported symbol.
++    check_pkg_config vaapi_renku "libva >= 1.22.0" "va/va_renku.h" vaGetDisplayRenkuN150
++
+     if enabled xlib_x11; then
+         check_pkg_config vaapi_x11 "libva-x11" "va/va_x11.h" vaGetDisplay
+     fi
+diff --git a/libavutil/hwcontext_vaapi.c b/libavutil/hwcontext_vaapi.c
+index 12bc951..b9c95e9 100644
+--- a/libavutil/hwcontext_vaapi.c
++++ b/libavutil/hwcontext_vaapi.c
+@@ -33,6 +33,9 @@ typedef HRESULT (WINAPI *PFN_CREATE_DXGI_FACTORY)(REFIID riid, void **ppFactory)
+ #if HAVE_VAAPI_DRM
+ #   include <va/va_drm.h>
+ #endif
++#if HAVE_VAAPI_RENKU
++#   include <va/va_renku.h>
++#endif
+ 
+ #if CONFIG_LIBDRM
+ #   include <va/va_drmcommon.h>
+@@ -52,6 +55,7 @@ typedef HRESULT (WINAPI *PFN_CREATE_DXGI_FACTORY)(REFIID riid, void **ppFactory)
+ #include "avassert.h"
+ #include "buffer.h"
+ #include "common.h"
++#include "file_open.h"
+ #include "hwcontext.h"
+ #include "hwcontext_drm.h"
+ #include "hwcontext_internal.h"
+@@ -1687,6 +1691,23 @@ static int vaapi_device_create(AVHWDeviceContext *ctx, const char *device,
+     ctx->free        = vaapi_device_free;
+ 
+     ent = av_dict_get(opts, "connection_type", NULL, 0);
++#if HAVE_VAAPI_RENKU
++    // Do not probe a Linux DRM or the CPU buffer_lab node on RenkuOS.
++    // The opt-in Media Kit path passes the native render path explicitly.
++    if ((ent && !strcmp(ent->value, "renku")) ||
++        (!ent && device && !strncmp(device, "/dev/gpu/intel_extreme/", sizeof("/dev/gpu/intel_extreme/") - 1))) {
++        if (!device || strncmp(device, "/dev/gpu/intel_extreme/", sizeof("/dev/gpu/intel_extreme/") - 1)
++            || av_dict_get(opts, "driver", NULL, 0))
++            return AVERROR(EINVAL);
++        priv->drm_fd = avpriv_open(device, O_RDWR);
++        if (priv->drm_fd < 0)
++            return AVERROR(errno);
++        display = vaGetDisplayRenkuN150(priv->drm_fd);
++        if (!display)
++            return AVERROR(ENODEV);
++        return vaapi_device_connect(ctx, display);
++    }
++#endif
+     if (ent) {
+         try_all = try_drm = try_x11 = try_win32 = 0;
+         if (!strcmp(ent->value, "drm")) {

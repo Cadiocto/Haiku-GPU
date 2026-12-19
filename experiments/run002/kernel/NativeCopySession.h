@@ -3,6 +3,7 @@
 #define RENKU_RUN002_NATIVE_COPY_SESSION_H
 #include "NativeCopyController.h"
 #include "NativeForcewake.h"
+#include "NativeCachePolicy.h"
 
 namespace n150_copy {
 // One resident object per GPU. Inspect/observe and platform ownership
@@ -25,10 +26,12 @@ public:
 private:
 	static NativeHardwareFence makeFence(NativeCopySession*);
 	bool live(uint64_t);
+	bool powered(uint64_t);
 	const NativeHardwareFence fPlatform;
 	const bool fColdMode;
 	IdentityDmaOwner fDma;
 	NativeForcewake fWake;
+	NativeCachePolicy fCache;
 	NativeGpuMmio fMmio;
 	NativeCopyController fController;
 	uint64_t fEpoch=0;

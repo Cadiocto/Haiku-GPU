@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "NativeCopyController.h"
 #include "NativeCache.h"
+#include "NativeCachePolicy.h"
 
 namespace n150_copy {
 NativeCopyController::NativeCopyController(IdentityDmaOwner& dma,NativeGpuMmio& mmio,
@@ -37,6 +38,7 @@ Preflight NativeCopyController::inspect(void* c,JobProof& p)
 	// transaction. Use only the independently retained DMA epoch.
 	p.memoryPolicy=d.fDma.policy(p.lease.cookie);
 	if (!validCopyMemoryPolicy(p.memoryPolicy)) return Preflight::DmaOwnershipUnverified;
+	if (p.pat!=kBcsPpgttPat) return Preflight::PowerCacheUnverified;
 	p.nativeColorFill=p.nativeColorFill && d.fStage.colorBltVerified();
 	p.clear=nullptr;
 	p.clearCount=0;

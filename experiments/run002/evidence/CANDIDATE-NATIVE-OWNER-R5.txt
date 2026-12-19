@@ -1,0 +1,12 @@
+RUN002 checkpoint 21: local native RenkuOS x86_64 PAT/MOCS, render staging, libva and FFmpeg decode-side link.
+Native decode objects: CONFIG_H264/HEVC/VP9/AV1_VAAPI_HWACCEL=1, HAVE_VAAPI_RENKU=1.
+Host libva invalid-fd and real core load PASS. FFmpeg device/codec objects built on Linux and RenkuOS; native minimal libs linked.
+No iHD plugin, current render endpoint does not advertise media capability; no pixel output from a hardware decoder.
+No candidate ISO, QEMU or physical Chuwi runs and no GitHub Actions.
+a0c51763314cec33907f6c32b1678c8be5ef091fc44084c0f752be64457da9de  libva.so.2
+6f7e75af343a8f565a6ac0692ba7607a2595a328443e77d290e0b5dc9f8df496  n150-va-core-smoke
+6a97b84f620c94a0e08e1e9c7bf6069b594de7aba92e126ce436f8e7f5c4f65f  libavutil.so.58
+d007964e245be7c3611a2d51c3f16d68bfa0de6565e5201964797d19dbe6b4d0  libavcodec.so.60
+548558d990a4c28e493b673312786a979464d6bed26ff5c3f87514b1aaf96d1b  n150_offscreen_review
+d412efe820554f4568dfad1fa12a03fde164343f35748906ca08ab95832b9d83  n150_buffer_lab
+3d7bb1c9dd13b26d9840b4346cbfcbf2e7576b7606aa3eaa5115cdb367bf2432  n150-buffer-lab-smoke
