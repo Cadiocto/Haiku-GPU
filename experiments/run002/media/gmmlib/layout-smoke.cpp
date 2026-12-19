@@ -3,6 +3,7 @@
 #include <GmmLib.h>
 #include "External/Common/GmmLibDll.h"
 #include <cstdio>
+#include "LinearSurface.h"
 
 int main()
 {
@@ -24,22 +25,40 @@ int main()
 	auto* ctx=out.pGmmClientContext;
 	const GMM_RESOURCE_FORMAT formats[]{GMM_FORMAT_NV12,GMM_FORMAT_P010};
 	bool passed=true;
+	const unsigned sizes[][2]={{64,64},{1918,1078},{1920,1080},{3840,2160}};
 	for (unsigned i=0;i<2;++i) {
-		GMM_RESCREATE_PARAMS p{};
-		p.Type=RESOURCE_2D;
-		p.NoGfxMemory=1;
-		p.BaseWidth64=1920;
-		p.BaseHeight=1080;
-		p.Depth=1;
-		p.ArraySize=1;
-		p.Flags.Gpu.Texture=1;
-		p.Flags.Info.Linear=1;
-		p.Format=formats[i];
-		auto* r=ctx->CreateResInfoObject(&p);
-		const uint64_t pitch=r ? r->GetRenderPitch() : 0;
-		const uint64_t bytes=r ? r->GetSizeAllocation() : 0;
-		if (r) ctx->DestroyResInfoObject(r);
-		passed=passed && pitch>=1920u*(i+1) && bytes>=pitch*1620;
+		for (const auto& size:sizes) {
+			GMM_RESCREATE_PARAMS p{};
+			p.Type=RESOURCE_2D;
+			p.NoGfxMemory=1;
+			p.BaseWidth64=size[0];
+			p.BaseHeight=size[1];
+			p.Depth=1;
+			p.ArraySize=1;
+			p.Flags.Gpu.Texture=1;
+			p.Flags.Info.Linear=1;
+			p.Format=formats[i];
+			auto* r=ctx->CreateResInfoObject(&p);
+			GMM_REQ_OFFSET_INFO y{},uv{};
+			y.ReqLock=uv.ReqLock=1;
+			y.Plane=GMM_PLANE_Y;
+			uv.Plane=GMM_PLANE_U; // interleaved CbCr in these two formats
+			const bool queried=r && r->GetResFlags().Info.Linear
+				&& r->GetResourceFormat()==formats[i]
+				&& r->GetBaseWidth()==size[0] && r->GetBaseHeight()==size[1]
+				&& r->GetOffset(y)==GMM_SUCCESS && r->GetOffset(uv)==GMM_SUCCESS;
+			if (queried) {
+				const n150_media::LinearSurface layout{r->GetSizeAllocation(),y.Lock.Offset64,
+					uv.Lock.Offset64,size[0],size[1],y.Lock.Pitch,uv.Lock.Pitch,bool(i)};
+				passed=passed && n150_media::validLinearSurface(layout);
+				std::printf("gmm_linear format=%s %ux%u y=%llu/%u uv=%llu/%u bytes=%llu\n",
+					i?"P010":"NV12",size[0],size[1],
+					(unsigned long long)layout.yOffset,layout.yPitch,
+					(unsigned long long)layout.uvOffset,layout.uvPitch,
+					(unsigned long long)layout.bytes);
+			} else passed=false;
+			if (r) ctx->DestroyResInfoObject(r);
+		}
 	}
 	GmmAdapterDestroy(&out);
 	if (passed) puts("gmm_layout=PASS ADL-N NV12/P010 CPU metadata; GPU_NOT_TESTED");

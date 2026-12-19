@@ -7,7 +7,7 @@ trap 'rm -rf "$work"' EXIT
 cxx=${CXX:-g++}
 flags=(-std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all)
 for test in layout run002_copy run002_packet run002_ppgtt run002_ring run002_dmar \
-	run002_dmar_provider run002_vtd_slt run002_probe run002_probe_dmar run002_dma_admit run002_csb run002_display_fence run002_ggtt run002_scanout_ggtt run002_media run002_rotation run002_timer; do
+	run002_dmar_provider run002_vtd_slt run002_linear_surface run002_present_window run002_probe run002_probe_dmar run002_dma_admit run002_csb run002_display_fence run002_ggtt run002_scanout_ggtt run002_media run002_rotation run002_timer; do
 	"$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/"$test".cpp -o "$work/test"
 	"$work/test"
 done
@@ -67,3 +67,5 @@ done
 "$cxx" "${flags[@]}" tests/run002_blt_rect.cpp -o "$work/blt-rect"
 "$work/blt-rect"
 PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_candidate_ledger.py
+"$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/run002_vtd_image.cpp 	experiments/run002/kernel/NativeVtdImage.cpp -o "$work/vtd-image"
+"$work/vtd-image"

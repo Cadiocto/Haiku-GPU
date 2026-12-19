@@ -27,3 +27,9 @@ existing CPU lab map, command packers and GmmLib are not those permissions.
 Do not pass a CPU staging fd as a DRM device or expose Linux raw batch
 submission to simulate support. First bring up independently owned video
 engines and backing, then qualify actual decoder output and fence ordering.
+
+Checkpoint 25 reads the Y and interleaved UV *lock* offsets and pitches for
+linear NV12/P010, not an estimated pitch-times-height total. It checks row
+extents, padding and non-overlap against the actual allocation size for 64×64,
+1918×1078, 1920×1080 and 3840×2160. This contract does not describe tiled/CCS
+surfaces, their GPU lifetime or iHD execution.

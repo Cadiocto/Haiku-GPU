@@ -1,0 +1,187 @@
+diff --git a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
+index 7ad7505b..f420599a 100644
+--- a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
++++ b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
+@@ -6,6 +6,7 @@
+  *	All Rights Reserved. Distributed under the terms of the MIT license.
+  */
+ #include "VideoConsumer.h"
++#include "Run002PresentWindow.h"
+ 
+ #include <fcntl.h>
+ #include <stdio.h>
+@@ -145,7 +146,7 @@ VideoConsumer::BufferReceived(BBuffer* buffer)
+ {
+ 	LOOP("VideoConsumer::Buffer #%" B_PRId32 " received\n", buffer->ID());
+ 
+-	if (RunState() == B_STOPPED) {
++	if (RunState() == B_STOPPED || !fConnectionActive) {
+ 		buffer->Recycle();
+ 		return;
+ 	}
+@@ -153,7 +154,8 @@ VideoConsumer::BufferReceived(BBuffer* buffer)
+ 	media_timed_event event(buffer->Header()->start_time,
+ 		BTimedEventQueue::B_HANDLE_BUFFER, buffer,
+ 		BTimedEventQueue::B_RECYCLE_BUFFER);
+-	EventQueue()->AddEvent(event);
++	if (EventQueue()->AddEvent(event) != B_OK)
++		buffer->Recycle();
+ }
+ 
+ 
+@@ -266,13 +268,7 @@ VideoConsumer::DeleteBuffers()
+ {
+ 	FUNCTION("VideoConsumer::DeleteBuffers\n");
+ 	if (fBuffers) {
+-		fTargetLock.Lock();
+-		if (fLastBufferIndex >= 0) {
+-			if (fTarget)
+-				fTarget->SetBitmap(NULL);
+-			fLastBufferIndex = -1;
+-		}
+-		fTargetLock.Unlock();
++		_UnsetTargetBuffer();
+ 
+ 		delete fBuffers;
+ 		fBuffers = NULL;
+@@ -358,25 +354,23 @@ VideoConsumer::Disconnected(const media_source& producer,
+ 	if (where != fIn.destination || producer != fIn.source)
+ 		return;
+ 
+-	// reclaim our buffers
++	// Recycle queued and displayed buffers before ReclaimAllBuffers waits
++	// for them. Do not retain a frame across a disconnect/reconnect.
++	const bool reclaim=fOurBuffers;
++	fConnectionActive = false;
++	EventQueue()->FlushEvents(0, BTimedEventQueue::B_ALWAYS, true, BTimedEventQueue::B_HANDLE_BUFFER);
++	_UnsetTargetBuffer();
+ 	int32 changeTag = 0;
+ 	SetOutputBuffersFor(producer, fIn.destination, NULL, NULL, &changeTag,
+ 		false);
+-	if (fOurBuffers) {
++	if (reclaim && fBuffers) {
+ 		status_t reclaimError = fBuffers->ReclaimAllBuffers();
+ 		if (reclaimError != B_OK) {
+ 			fprintf(stderr, "VideoConsumer::Disconnected() - Failed to "
+ 				"reclaim our buffers: %s\n", strerror(reclaimError));
+ 		}
+ 	}
+-	// disconnect the connection
+ 	fIn.source = media_source::null;
+-	fConnectionActive = false;
+-
+-	// Unset the target's bitmap. Just to be safe -- since it is usually
+-	// done when the stop event arrives, but someone may disonnect
+-	// without stopping us before.
+-	_UnsetTargetBuffer();
+ }
+ 
+ 
+@@ -556,60 +550,53 @@ VideoConsumer::_HandleBuffer(BBuffer* buffer)
+ 		return;
+ 	}
+ 
+-	// See if this is one of our BBitmap buffers
+-	uint32 index = 0;
+-	fOurBuffers = true;
+-	while (index < kBufferCount) {
+-		if (buffer->ID() == fBufferMap[index]->ID())
+-			break;
+-		else
+-			index++;
+-	}
+-	if (index == kBufferCount) {
+-		// Buffers belong to consumer
+-		// NOTE: We maintain this in a member variable, since we still need
+-		// to recycle this buffer later on, in case it was the last buffer
+-		// received before shutting down.
+-		fOurBuffers = false;
+-		index = (fLastBufferIndex + 1) % kBufferCount;
++	const auto at=buffer->Header()->start_time;
++	const bool offline=RunMode()==B_OFFLINE;
++	int64_t wait=0;
++	auto timing=Run002PresentWindow(at,TimeSource()->Now(),kMaxBufferLateness,offline,wait);
++	if (timing==Run002PresentDecision::Wait) {
++		snooze(wait);
++		// Resample media time after the wait; early/late clocks are not
++		// interpolated from wall time or mistaken for actual display time.
++		timing=Run002PresentWindow(at,TimeSource()->Now(),kMaxBufferLateness,offline,wait);
+ 	}
+ 
+-	bool recycle = true;
+-	bigtime_t now = TimeSource()->Now();
+-	if (RunMode() == B_OFFLINE
+-		|| now < buffer->Header()->start_time + kMaxBufferLateness) {
+-		// Only display the buffer if it's not too late, or if we are
+-		// in B_OFFLINE run-mode.
+-		if (!fOurBuffers) {
+-			memcpy(fBitmap[index]->Bits(), buffer->Data(),
+-				fBitmap[index]->BitsLength());
+-		}
+-		bigtime_t tooEarly = buffer->Header()->start_time - now;
+-		if (tooEarly > 3000)
+-			snooze(tooEarly);
+-
+-		fTargetLock.Lock();
+-		if (fTarget) {
+-			fTarget->SetBitmap(fBitmap[index]);
+-			if (fOurBuffers) {
+-				// recycle the previous but not the current buffer
+-				if (fLastBufferIndex >= 0)
++	bool recycle=true;
++	fTargetLock.Lock();
++	if (fTarget && fConnectionActive && RunState()==B_STARTED
++		&& timing==Run002PresentDecision::OnTime) {
++		uint32 index=0;
++		while (index<kBufferCount && (!fBufferMap[index] || buffer->ID()!=fBufferMap[index]->ID()))
++			++index;
++		const bool ourBuffer=index<kBufferCount;
++		if (!ourBuffer)
++			index=(fLastBufferIndex+1)%kBufferCount;
++		if (fBitmap[index] && (ourBuffer
++			|| (fBitmap[index]->BitsLength()>0
++				&& size_t(fBitmap[index]->BitsLength())<=buffer->SizeUsed()
++				&& size_t(fBitmap[index]->BitsLength())<=buffer->SizeAvailable()))) {
++			if (!ourBuffer)
++				memcpy(fBitmap[index]->Bits(),buffer->Data(),fBitmap[index]->BitsLength());
++			// A copy from a foreign buffer may itself make the frame late.
++			timing=Run002PresentWindow(at,TimeSource()->Now(),kMaxBufferLateness,offline,wait);
++			if (timing==Run002PresentDecision::OnTime) {
++				fTarget->SetBitmap(fBitmap[index]);
++				if (fOurBuffers && fLastBufferIndex>=0 && fLastBufferIndex!=int32(index))
+ 					fBufferMap[fLastBufferIndex]->Recycle();
+-				recycle = false;
++				fOurBuffers=ourBuffer; // ownership of the displayed frame only
++				fLastBufferIndex=index;
++				recycle=!ourBuffer;
+ 			}
+-			fLastBufferIndex = index;
+ 		}
+-		fTargetLock.Unlock();
+-	} else {
+-		// Drop the buffer if it's too late.
+-		if (fManager->LockWithTimeout(10000) == B_OK) {
++	}
++	fTargetLock.Unlock();
++	if (timing!=Run002PresentDecision::OnTime) {
++		if (fManager->LockWithTimeout(10000)==B_OK) {
+ 			fManager->FrameDropped();
+ 			fManager->Unlock();
+ 		}
+-		PROGRESS("VideoConsumer::HandleEvent - DROPPED FRAME\n"
+-			"   start_time: %" B_PRIdBIGTIME ", current: %" B_PRIdBIGTIME ", "
+-			"latency: %" B_PRIdBIGTIME "\n",  buffer->Header()->start_time,
+-			TimeSource()->Now(), SchedulingLatency());
++		PROGRESS("VideoConsumer RUN002 dropped %s frame, start_time=%" B_PRIdBIGTIME "\n",
++			timing==Run002PresentDecision::Late ? "late" : "early/invalid", at);
+ 	}
+ 	if (recycle)
+ 		buffer->Recycle();
+@@ -626,6 +613,7 @@ VideoConsumer::_UnsetTargetBuffer()
+ 		if (fOurBuffers)
+ 			fBufferMap[fLastBufferIndex]->Recycle();
+ 		fLastBufferIndex = -1;
++		fOurBuffers = false;
+ 	}
+ 	fTargetLock.Unlock();
+ }

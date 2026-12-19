@@ -49,3 +49,12 @@ that owner and verify effective preserved mappings, remapper state and
 firmware/GT cooperation without any writes to the other DRHD. QEMU can then
 check an emulated VT-d invalidation/rollback path, but only real Chuwi can
 qualify takeover with scanout preserved. Another v2–v5 snapshot cannot.
+
+Checkpoint 25 packages the second-level image in real native pinned pages,
+and emits a detached legacy root with exactly one context entry for requester
+00:02.0. It has no operation to publish the root. Reject host-page aliases,
+including root/context backing accidentally selected as DMA payload. A
+failed pre-installation discard retains the area. Native compilation and
+a mock VM checked allocation, image bytes, all five partial map failures
+and deferred discard; no remapper walked these tables. The boot-owner gap
+and qualification criteria above remain unchanged.

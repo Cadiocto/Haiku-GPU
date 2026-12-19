@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_NATIVE_VTD_IMAGE_H
+#define RENKU_RUN002_NATIVE_VTD_IMAGE_H
+#include <KernelExport.h>
+#include "VtdSecondLevel.h"
+
+namespace n150_copy {
+// This staging owner does not export a physical root or any programming
+// operation. A future boot owner must supply the live transfer/revoke proof
+// before adding a method to publish an image or use it for DMA.
+class NativeVtdImage {
+public:
+	NativeVtdImage()=default;
+	NativeVtdImage(const NativeVtdImage&)=delete;
+	NativeVtdImage& operator=(const NativeVtdImage&)=delete;
+	status_t prepare(const VtdSlMap*,size_t,unsigned hostBits,uint16_t domain);
+	status_t discard();
+private:
+	area_id fArea=-1;
+};
+}
+#endif

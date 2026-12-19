@@ -1,0 +1,14 @@
+Checkpoint 25, parent 3dcfbfdda058906fbbd6686e828a9c72d5795d72.
+RenkuOS build base 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d, local Jam x86_64.
+Linux UBSan full suite PASS: native detached VT-d table VM-adapter and partial map/release failures; MediaPlayer window boundaries incl. 36000 60000/1001 timestamps; linear surface negative checks. No physical DMA.
+Host patched GmmLib 22.5.5 PASS: actual Y/UV lock offset and pitch at 64x64, 1918x1078, 1920x1080 and 3840x2160 in NV12 and P010.
+Native ELF SHA-256:
+b6d87de493943fa642387d081c7fbc35eaa4ba8a9fe8fc2fd178215b82257281  n150_offscreen_review
+45f77b65d822b05d6697eb186e0946b749d6d38d629edcb2e0df07f73eed9fd1  MediaPlayer
+559159f3141161b9fbb56d5004551e3e44632fe90d371bc8e9879a4e9d488a96  n150-gmm-layout-smoke
+f92a19f441f0509cfbab48881edca8acab1ba7f8eb3867e2eafeffa6ebdcdbab  libigdgmm.so.12
+RC2 retained (extracted from old v5):
+4fbeb22eb915e263711c11ac7942e1b7b370df7025e0827453f6738fcae4aa61 intel_extreme
+6ba2e02dde047ccac5dee55b73acf85a7b796a5b412feba6409b74a4f2d095f7 intel_extreme.accelerant
+6f279a1acce635da39331988c823aee0a705e9792f02d3ee63207db784820ef4 intel_extreme_n150.accelerant
+No new ISO, QEMU or physical tests. CI: not dispatched; no Run ID/Job ID.

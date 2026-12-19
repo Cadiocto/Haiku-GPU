@@ -74,5 +74,27 @@ inline bool buildVtdSecondLevel(const VtdSlPage* pages,size_t n,
 	out={pages[0].physical,need};
 	return true;
 }
+// A detached legacy root/context pair for a *dedicated* remapping unit.
+// Neither table can be used to replace a shared or scalable-mode root.
+inline bool buildVtdDedicatedRoot(VtdSlPage root,VtdSlPage context,VtdSlImage sl,
+	unsigned hostBits,uint16_t domain)
+{
+	if (hostBits<39 || hostBits>52 || domain<2 || !sl.used) return false;
+	const uint64_t limit=UINT64_C(1)<<hostBits;
+	const auto page=[&](uint64_t pa) { return pa && pa<limit && !(pa&4095); };
+	const uintptr_t rootCpu=reinterpret_cast<uintptr_t>(root.cpu);
+	const uintptr_t contextCpu=reinterpret_cast<uintptr_t>(context.cpu);
+	if (!rootCpu || !contextCpu || ((rootCpu|contextCpu)&4095) || rootCpu==contextCpu
+		|| !page(root.physical) || !page(context.physical) || !page(sl.rootPhysical)
+		|| root.physical==context.physical || root.physical==sl.rootPhysical
+		|| context.physical==sl.rootPhysical) return false;
+	fillPage(root.cpu,0);
+	fillPage(context.cpu,0);
+	constexpr unsigned igdDevFn=2u<<3;
+	context.cpu[2*igdDevFn+1]=(uint64_t(domain)<<8)|1; // AW=1: 39 bits
+	context.cpu[2*igdDevFn]=sl.rootPhysical|1; // present, TT=0 second level, faults enabled
+	root.cpu[0]=context.physical|1; // bus 0 only
+	return true;
+}
 }
 #endif

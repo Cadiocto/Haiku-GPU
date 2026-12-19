@@ -35,3 +35,10 @@ result is reported only after proven retirement and teardown. Live firmware
 custody and physical execution remain BLOCKED. Detached VT-d SLPT construction,
 OI geometry/media replay and the report clock correction are host verification,
 not evidence of translation or physical GPU success. No new ISO was made.
+
+### Checkpoint 25
+Native x86_64 builds include detached VT-d table ownership and MediaPlayer
+presentation-deadline/recycle changes. The host GmmLib test checked actual
+linear semiplanar offsets and pitches; the native smoke was linked, not run.
+No live root installation, GPU submission, native MediaPlayer runtime or
+hardware codecs were qualified. RC2 and V5 remain unchanged.
