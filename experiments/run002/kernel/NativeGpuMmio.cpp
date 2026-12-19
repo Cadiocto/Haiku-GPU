@@ -135,11 +135,36 @@ bool NativeGpuMmio::ioInvalidate(void* c)
 	return *p!=UINT32_MAX && d.live();
 }
 
+bool NativeGpuMmio::discover(uint64_t epoch,GgttSpan allowed,bool* clear,size_t count)
+{
+	if (!fPtes || !clear || !epoch || epoch!=fEpoch || fReserved || fHwsp.retained()
+		|| !same(fAllowed,allowed) || count!=allowed.bytes/4096 || count<7 || count>4096
+		|| !bcsIdle(this)) return false;
+	// Compatibility policy for the very first local job: only an entirely
+	// zero slot is eligible. A PTE with present=0 can still carry firmware
+	// or allocator metadata. The parent still has to own the full window.
+	const auto* first=static_cast<const volatile uint64_t*>(fPtes)
+		+ allowed.offset/4096-fFirstPte;
+	for (size_t i=0;i<count;) {
+		if (!live()) return false;
+		uint64_t block[32]{};
+		const size_t n=count-i<32 ? count-i : 32;
+		for (size_t j=0;j<n;++j) block[j]=first[i+j];
+		for (size_t j=0;j<n;++j) {
+			if (block[j]==UINT64_MAX || block[j]!=first[i+j]) return false;
+			clear[i+j]=block[j]==0;
+		}
+		i+=n;
+	}
+	return bcsIdle(this);
+}
+
 GgttInstall NativeGpuMmio::reserve(const GgttPlan& plan,GgttSpan scanout,
 	const GgttSpan* forbidden,size_t count,const uint64_t (&entries)[7])
 {
 	if (!fPtes || !fRegs || !fFlush || !live()) return GgttInstall::Refused;
 	if (fReserved) return GgttInstall::CleanupRequired;
+	if (!bcsIdle(this)) return GgttInstall::Refused;
 	const auto r=fReservation.install(plan,scanout,forbidden,count,entries);
 	fReserved=r!=GgttInstall::Refused;
 	fInstalled=r==GgttInstall::Installed;

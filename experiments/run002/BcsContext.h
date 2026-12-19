@@ -11,6 +11,7 @@ struct KernelBcsContextProfile {
 	uint16_t device;
 	uint8_t revision;
 	bool mainGtGen12Lp, indirectBcs0Verified, auxPolicyVerified;
+	bool colorBltVerified=false;
 };
 bool buildBcs0Context(const KernelBcsContextProfile&,const BcsLease&,
 	const GgttPlan&,uint64_t root,RingTails,const DmaPage (&global)[7]);

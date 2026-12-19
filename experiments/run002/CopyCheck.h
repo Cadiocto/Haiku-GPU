@@ -25,6 +25,7 @@ struct Completion {
 struct Pattern {
 	bool solid = false;
 	uint32_t pixel = 0;
+	bool nativeSolid = false; // set by a qualified kernel job, not the caller
 };
 
 struct Check {
@@ -71,8 +72,9 @@ inline bool prepare(uint8_t* src, uint8_t* dst, size_t size, uint32_t nonce,
 	for (size_t i = 0; i < size; ++i) {
 		const bool payload = i >= kGuard && i < kGuard + kPayload;
 		if (payload) {
-			src[i] = expectedByte(nonce, i - kGuard, pattern);
-			dst[i] = src[i] ^ UINT8_C(0xff);
+			const auto want=expectedByte(nonce, i-kGuard, pattern);
+			dst[i]=want ^ UINT8_C(0xff);
+			src[i]=pattern.solid && pattern.nativeSolid ? dst[i] : want;
 		} else {
 			src[i] = guard(nonce, i, true);
 			dst[i] = guard(nonce, i, false);
@@ -101,7 +103,8 @@ inline Check inspect(const uint8_t* src, const uint8_t* dst, size_t size,
 			continue;
 		}
 		const uint8_t want = expectedByte(nonce, i - kGuard, pattern);
-		if (src[i] != want)
+		const auto wantSource=pattern.solid && pattern.nativeSolid ? want ^ UINT8_C(0xff) : want;
+		if (src[i] != wantSource)
 			return {Result::SourceChanged, 0, i};
 		if (dst[i] != want) {
 			if (mismatch++ == 0)

@@ -25,6 +25,7 @@ struct JobProof {
 	size_t clearCount;
 	CopyMemoryPolicy memoryPolicy;
 	unsigned pat;
+	bool nativeColorFill=false; // independently qualified Gen12.0 XY_COLOR_BLT
 };
 struct Retirement {
 	bool ownerStillHeld, switchedAway, engineIdle, noFault, scanoutUnchanged;

@@ -55,3 +55,6 @@ done
 "$work/native-scanout"
 "$cxx" "${flags[@]}" tests/run002_rcs_context.cpp experiments/run002/rcs/RcsContext.cpp -o "$work/rcs-context"
 "$work/rcs-context"
+"$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/run002_pinned_vm.cpp \
+	experiments/run002/{PpgttAddressSpace,kernel/NativeCache,kernel/PinnedAddressSpace}.cpp -o "$work/pinned-vm"
+"$work/pinned-vm"

@@ -53,6 +53,7 @@ JobStatus CopyJob::prepare(uint64_t client, Pattern pattern)
 		|| fLifetime.state() != BcsLifetime::Idle) return JobStatus::Busy;
 	if (preflight(fProof) != Preflight::Ready) return JobStatus::Blocked;
 	const auto& p = fProof;
+	pattern.nativeSolid=pattern.solid && p.nativeColorFill;
 	if (!planGgtt(p.allowed,p.scanout,p.occupied,p.occupiedCount,p.clear,p.clearCount,fPlan)
 		|| !fPlatform.broker.stillOwned(fPlatform.broker.cookie,p.lease,p.profile,fPlan))
 		return JobStatus::Blocked;
@@ -81,7 +82,7 @@ JobStatus CopyJob::prepare(uint64_t client, Pattern pattern)
 		fPlan.context.offset,fTicket.sequence,fNonce};
 	RingTails tails{};
 	if (!fCsb.arm(fMemory.global[1].cpu,fTicket)
-		|| !packBcsRing(in,ring,kGpuPage/4,tails)
+		|| !packBcsRing(in,ring,kGpuPage/4,tails,pattern)
 		|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)
 		|| (fPlatform.syncCpu && !fPlatform.syncCpu(fPlatform.cookie,fMemory,true))) return fail();
 	fGgtt = true;

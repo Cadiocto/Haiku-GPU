@@ -36,6 +36,7 @@ private:
 	NativeGpuMmio& fMmio;
 	NativeCopyStage fStage;
 	const NativeCopyAuthority fAuthority;
+	bool fClear[4096]{};
 	CopyJob fQueue;
 };
 }

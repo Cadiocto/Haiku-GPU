@@ -54,4 +54,39 @@ Run002StageQuarterTurn(const uint8_t* source, ptrdiff_t columnStep,
 		}
 	}
 }
+// Stream only whole aligned cache lines from the already rotated tile.
+// Partial dirty edges stay on memcpy; adjacent pixels must not be touched.
+inline bool
+Run002StoreFrontRow(uint8_t* dst,const uint32_t* src,unsigned columns)
+{
+	const size_t bytes=size_t(columns)*4;
+#if defined(__SSE2__)
+	if (bytes>=512) {
+		const size_t prefix=(64-(reinterpret_cast<uintptr_t>(dst)&63))&63;
+		const size_t complete=(bytes-prefix)&~size_t(63);
+		const auto* pixels=reinterpret_cast<const uint8_t*>(src);
+		memcpy(dst,pixels,prefix);
+		for (size_t i=prefix;i<prefix+complete;i+=64) {
+			auto* out=reinterpret_cast<__m128i*>(dst+i);
+			const auto* in=reinterpret_cast<const __m128i*>(pixels+i);
+			for (unsigned j=0;j<4;++j)
+				_mm_stream_si128(out+j,_mm_loadu_si128(in+j));
+		}
+		memcpy(dst+prefix+complete,pixels+prefix+complete,bytes-prefix-complete);
+		return true;
+	}
+#endif
+	memcpy(dst,src,bytes);
+	return false;
+}
+
+inline void
+Run002FinishFrontTile(bool streamed)
+{
+#if defined(__SSE2__)
+	if (streamed) _mm_sfence();
+#else
+	(void)streamed;
+#endif
+}
 #endif

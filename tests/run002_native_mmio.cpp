@@ -94,7 +94,15 @@ int main()
 	assert(mmio.open(17,allowed)==B_OK && maps==3 && pciRefs==1);
 	const auto b=mmio.broker();
 	assert(!b.write32(b.cookie,0x22518,0));
+	bool clear[16]{};
+	auto* pte=reinterpret_cast<uint64_t*>(table)+0x10;
+	pte[1]=0x1000; // invalid but not an unowned/zero PTE
+	assert(mmio.discover(17,allowed,clear,16) && clear[0] && !clear[1]);
+	assert(!mmio.discover(18,allowed,clear,16) && !mmio.discover(17,allowed,clear,15));
+	assert(mmio.reserve(plan,scanout,nullptr,0,ptes)==GgttInstall::Refused && pte[1]==0x1000);
+	pte[1]=0;
 	assert(mmio.reserve(plan,scanout,nullptr,0,ptes)==GgttInstall::Installed);
+	assert(!mmio.discover(17,allowed,clear,16));
 	assert(!b.write32(b.cookie,0x22550,1));
 	assert(!b.write32(b.cookie,0x22518,0)); // no private HWSP yet
 	auto* engine=reinterpret_cast<uint32_t*>(regs[0]);

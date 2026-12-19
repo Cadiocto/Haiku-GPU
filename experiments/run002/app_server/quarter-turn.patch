@@ -8,7 +8,7 @@
  #include "SystemPalette.h"
  
  
-@@ -1052,34 +1053,34 @@
+@@ -1052,38 +1053,40 @@
  			int32 count = min_c(tileLeft + kTileColumns - 1, dstRight)
  				- tileLeft + 1;
  
@@ -62,6 +62,18 @@
  				}
  			}
 -
- 			for (int32 row = tileTop; row <= tileBottom; row++) {
- 				memcpy((uint32*)(dst + row * dstBPR) + tileLeft,
- 					tile + (row - tileTop) * kTileColumns, count * 4);
+-			for (int32 row = tileTop; row <= tileBottom; row++) {
+-				memcpy((uint32*)(dst + row * dstBPR) + tileLeft,
+-					tile + (row - tileTop) * kTileColumns, count * 4);
++			bool streamed = false;
++			for (int32 row = tileTop; row <= tileBottom; row++) {
++				streamed |= Run002StoreFrontRow(dst + row * dstBPR + tileLeft * 4,
++					tile + (row - tileTop) * kTileColumns, count);
+-			}
++			}
++			Run002FinishFrontTile(streamed);
+-		}
++		}
+-	}
++	}
+ }

@@ -55,5 +55,19 @@ inline bool packCopy(Allocation src, Allocation dst, uint32_t* words, size_t cou
 		words[i] = packet[i];
 	return true;
 }
+// Gen12.0 Xe-LP: XY_COLOR_BLT, not the >=12.50 XY_FAST_COLOR_BLT.
+// See Linux v6.6 intel_migrate.c emit_clear, Intel MIT command references.
+// The destination is only the private PPGTT payload, never GGTT/scanout.
+inline bool packColor(Allocation dst,uint32_t color,uint32_t* words,size_t count)
+{
+	if (!words || count<kPacketDwords || !validAllocation(dst)) return false;
+	const uint64_t address=dst.va+kGuard;
+	const uint32_t packet[kPacketDwords]{
+		(2u<<29)|(0x50u<<22)|(3u<<20)|5u,
+		(3u<<24)|(0xf0u<<16)|uint32_t(kPayload),
+		0,(1u<<16)|uint32_t(kPayload/4),uint32_t(address),uint32_t(address>>32),color,0,0,0};
+	for (unsigned i=0;i<kPacketDwords;++i) words[i]=packet[i];
+	return true;
+}
 } // namespace n150_copy
 #endif

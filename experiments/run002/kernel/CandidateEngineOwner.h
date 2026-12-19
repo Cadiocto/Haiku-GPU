@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_CANDIDATE_ENGINE_OWNER_H
+#define RENKU_RUN002_CANDIDATE_ENGINE_OWNER_H
+#include "NativeCopySession.h"
+#include "NativeIdentityBackend.h"
+namespace n150_copy {
+// The separately booted candidate may construct one resident instance
+// after platform qualification, never one owner per file descriptor.
+// Local callers serialize operations. No report, ioctl, fail-open defaults
+// or positive platform profile exists in this build.
+class CandidateEngineOwner {
+public:
+	CandidateEngineOwner(NativeVtdRetention,NativePowerOwner,NativeHardwareFence,
+		KernelBcsContextProfile,NativeCopyAuthority);
+	CandidateEngineOwner(const CandidateEngineOwner&)=delete;
+	CandidateEngineOwner& operator=(const CandidateEngineOwner&)=delete;
+	int32_t start(DmaRange regs,GgttSpan allowed,NativeWakeProfile wake);
+	JobStatus prepare(uint64_t client,Pattern);
+	JobStatus submit(uint64_t client,uint64_t deadlineUs);
+	JobStatus poll(Check&);
+	JobStatus cancel(uint64_t client);
+	int32_t close(); // failed close keeps the whole owner resident
+private:
+	static NativeCopyAuthority gatedAuthority(CandidateEngineOwner*);
+	const NativeCopyAuthority fPlatform;
+	NativeIdentityBackend fIdentity;
+	NativeCopySession fSession;
+};
+}
+#endif

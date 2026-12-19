@@ -23,7 +23,7 @@ enum class GgttInstall { Installed, Refused, CleanupRequired };
 // There is no GPU command submission in this component.
 class GgttReservation {
 public:
-	explicit GgttReservation(GgttIo io) : fIo(io) {}
+	explicit GgttReservation(GgttIo io,bool requireZero=false) : fIo(io), fRequireZero(requireZero) {}
 	GgttReservation(const GgttReservation&) = delete;
 	GgttReservation& operator=(const GgttReservation&) = delete;
 	GgttInstall install(const GgttPlan&, GgttSpan scanout,
@@ -33,6 +33,7 @@ private:
 	struct Slot { uint64_t offset, original, staged; };
 	bool current(const Slot&, uint64_t expected);
 	const GgttIo fIo;
+	const bool fRequireZero;
 	Slot fSlots[7]{};
 	unsigned fAttempted = 0;
 };

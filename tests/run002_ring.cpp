@@ -25,6 +25,18 @@ int main()
 	assert(!packBcsRing(invalid, buffer, kRingWords, tails));
 	assert(!packBcsRing(in, buffer, kRingWords - 1, tails));
 	assert(tails.normal == 152);
+	const Pattern solid{true,0xfedcba46,true};
+	assert(packBcsRing(in,buffer,kRingWords+1,tails,solid));
+	assert(buffer[11]==0x54300005 && buffer[12]==0x03f01000
+		&& buffer[15]==kCopyDestination.va+kGuard && buffer[16]==0
+		&& buffer[17]==solid.pixel && buffer[18]==0 && buffer[20]==0);
+	uint8_t src[kStorage],dst[kStorage];
+	assert(prepare(src,dst,kStorage,in.nonce,solid));
+	for (size_t i=kGuard;i<kGuard+kPayload;++i) dst[i]=src[i];
+	const Completion completed{in.sequence,in.sequence,in.nonce,~in.nonce,true,true};
+	assert(inspect(src,dst,kStorage,in.nonce,completed,solid).result==Result::WrongDestination);
+	for (size_t i=kGuard;i<kGuard+kPayload;++i) dst[i]=src[i]^0xff;
+	assert(inspect(src,dst,kStorage,in.nonce,completed,solid).result==Result::Passed);
 	BcsLifetime life;
 	BcsLifetime::Ticket t{}, old{};
 	assert(life.prepare(t) && life.cancelBeforePublish(t));

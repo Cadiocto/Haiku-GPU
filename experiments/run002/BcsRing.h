@@ -27,7 +27,7 @@ constexpr uint32_t kPoison = 0x5a5a5a5a;
 // Only usable with the proven MOCS3 profile and exact BCS0/CCTL register base.
 // A command completion breadcrumb alone never implies idle or safe reuse.
 inline bool packBcsRing(RingInput in, uint32_t* words, size_t capacity,
-	RingTails& tails)
+	RingTails& tails,Pattern pattern={})
 {
 	if (!words || capacity < kRingWords || !in.sequence || !in.nonce
 		|| in.sequence == kPoison || in.nonce == kPoison || ~in.nonce == kPoison)
@@ -48,8 +48,10 @@ inline bool packBcsRing(RingInput in, uint32_t* words, size_t capacity,
 		0x10400002, uint32_t(in.evidence + 4), 0, ~in.nonce,
 		0x11000001, 0x22204, 0x606,
 	};
-	if (!packCopy(kCopySource, kCopyDestination, image + 11, 10))
-		return false;
+	const bool blt=pattern.solid && pattern.nativeSolid
+		? packColor(kCopyDestination,pattern.pixel,image+11,10)
+		: packCopy(kCopySource,kCopyDestination,image+11,10);
+	if (!blt) return false;
 	const uint32_t finish[] = {
 		0x13000002, 0, 0, 0,
 		0x13004002, uint32_t(in.hwsp + 0x100) | 4, 0, in.sequence,

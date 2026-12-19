@@ -61,3 +61,8 @@ RenkuOS-N150-RC2-x86_64-anyboot.iso • 690814976 bytes • SHA256 fa85b05ba7d77
 - **DONE / BUILD STATUS / TEST RESULTS:** локально слинкованы кандидатные ACPI MCFG/DMAR, PCI ECAM/D0, native scanout lease, BCS session и отдельный RCS context. Host UBSan и нативная сборка не считаются аппаратным приёмочным тестом; хеши `experiments/run002/evidence/CANDIDATE-NATIVE-OWNER-R2.txt`.
 - **IN PROGRESS / DEFECTS / HYPOTHESES:** расхождение PCI/ECAM, stolen, PTE или VT-d должно блокировать использование DMA. Независимая аппаратная аренда VT-d/ACPI и квалификация движков 46D4 ещё отсутствуют. Нет нового аппаратного запуска, Mesa Iris, GPU-композиции или VAAPI decode.
 - **NEXT STEPS / RECOVERY:** завершить native firmware/engine ownership под отдельной загрузкой, затем один содержательный Live для проверки ускорения. Оригинальный RC2 и сохранённый ISO не тронуты.
+
+## RUN002 · kernel owner, GGTT, solid BLT и многотабличная VM
+- **DONE / BUILD STATUS / TEST RESULTS:** общая кандидатная связка владельца, проверка GGTT из реального MMIO интерфейса, отдельный 32-bit BCS color packet, native pinned render VM и ускоренный CPU staging поворота. Локальный Jam/UBSan PASS, SHA в `experiments/run002/evidence/CANDIDATE-NATIVE-OWNER-R3.txt`. Это отдельные нативные компиляции; не новый ISO или физический запуск.
+- **IN PROGRESS / DEFECTS / HYPOTHESES:** без подтверждённых в первой квалификации VT-d/GT/engine полномочий работа с железом остаётся закрытой; нет рабочего Iris, GPU композиции или аппаратного video backend.
+- **NEXT STEPS / RECOVERY:** продолжить реальный VT-d/ACPI и cold/retire owner до допуска BCS; собрать только содержательный Live с защищённым запуском. Рабочий RC2 и последний верифицированный Live v5 неизменны.

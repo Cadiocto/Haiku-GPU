@@ -1,0 +1,6 @@
+RUN002 checkpoint 19, RenkuOS x86_64 hrev60072+3340, local builds only.
+Native offscreen driver and app_server linked; host UBSan, frame publication, VAAPI negotiation and codec pump tests passed.
+No physical engine, candidate QEMU, new ISO or GitHub Actions.
+ff5251578c5e380e849b336ff5802f015eef1e2181ab3bac408ceeaab3f5d304  add-ons/kernel/generic/n150_offscreen_review/n150_offscreen_review
+99cc06b237ae05bc61866ed18fcab4eb559c173b0346c3dd5f11cdbc12eaa5da  servers/app/app_server
+Unmodified existing Live v5: b91f7639d2397879bce345de25c8c2f0f542266d88ffe74ba50402cceccb7461

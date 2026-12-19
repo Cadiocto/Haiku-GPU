@@ -20,8 +20,8 @@ JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 				? syncPinnedCpuPages(mem.global,kGlobalPages)
 					&& syncPinnedCpuPages(mem.privatePages,kPageCount)
 				: syncPinnedCpuPages(mem.global+1,2)
-					&& syncPinnedCpuPages(mem.privatePages+kSourcePage,1)
-					&& syncPinnedCpuPages(mem.privatePages+kDestinationPage,1);
+					&& syncPinnedCpuPages(mem.privatePages+kSourcePage,kBacking/kGpuPage)
+					&& syncPinnedCpuPages(mem.privatePages+kDestinationPage,kBacking/kGpuPage);
 			return ok && dma.stillUsable(dma.cookie);
 		}};
 }
@@ -37,6 +37,14 @@ Preflight NativeCopyController::inspect(void* c,JobProof& p)
 	// transaction. Use only the independently retained DMA epoch.
 	p.memoryPolicy=d.fDma.policy(p.lease.cookie);
 	if (!validCopyMemoryPolicy(p.memoryPolicy)) return Preflight::DmaOwnershipUnverified;
+	p.nativeColorFill=p.nativeColorFill && d.fStage.colorBltVerified();
+	p.clear=nullptr;
+	p.clearCount=0;
+	const size_t count=p.allowed.bytes/4096;
+	if (!d.fMmio.discover(p.lease.cookie,p.allowed,d.fClear,count))
+		return Preflight::GgttUnverified;
+	p.clear=d.fClear;
+	p.clearCount=count;
 	return Preflight::Ready;
 }
 bool NativeCopyController::stage(void* c,const JobProof& p,const GgttPlan& x,

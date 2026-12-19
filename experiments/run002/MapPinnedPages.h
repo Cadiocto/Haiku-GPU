@@ -10,7 +10,7 @@ template<unsigned Capacity>
 bool mapPinnedPages(void* cpu,unsigned total,DmaOwner owner,
 	const CopyMemoryPolicy& policy,uint64_t (&addresses)[Capacity])
 {
-	static_assert(Capacity <= 32);
+	static_assert(Capacity <= 160);
 	if (!total || total > Capacity || !owner.mapPinnedPage
 		|| !validCopyMemoryPolicy(policy)) return false;
 	uint64_t physical[Capacity]{}, device[Capacity]{};

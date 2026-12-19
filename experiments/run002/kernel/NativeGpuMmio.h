@@ -19,11 +19,12 @@ struct NativeHardwareFence {
 class NativeGpuMmio {
 public:
 	explicit NativeGpuMmio(NativeHardwareFence f) : fFence(f),
-		fReservation({this,ioHeld,ioRead,ioWrite,ioInvalidate}),
+		fReservation({this,ioHeld,ioRead,ioWrite,ioInvalidate},true),
 		fHwsp({this,bcsIdle,bcsRead,bcsWrite}) {}
 	NativeGpuMmio(const NativeGpuMmio&) = delete;
 	NativeGpuMmio& operator=(const NativeGpuMmio&) = delete;
 	int32_t open(uint64_t epoch,GgttSpan allowed);
+	bool discover(uint64_t epoch,GgttSpan allowed,bool* clear,size_t count);
 	GgttInstall reserve(const GgttPlan&,GgttSpan scanout,const GgttSpan* forbidden,
 		size_t count,const uint64_t (&entries)[7]);
 	bool bindEngine(); // private mapped HWSP, no reset or mode change

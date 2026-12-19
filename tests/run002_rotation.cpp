@@ -38,5 +38,16 @@ int main()
 					4 * direction, cols, rows, got.data(), stride);
 				assert(want == got);
 			}
+	alignas(64) std::array<uint8_t,1216> dst{},want{};
+	alignas(64) uint32_t data[256];
+	for (unsigned j=0;j<256;++j) data[j]=0x12345600U^j;
+	for (unsigned offset=0;offset<64;++offset) for (unsigned n=1;n<=256;++n) {
+		dst.fill(0x43); want=dst;
+		memcpy(want.data()+offset,data,n*4);
+		const bool streamed=Run002StoreFrontRow(dst.data()+offset,data,n);
+		Run002FinishFrontTile(streamed);
+		assert(dst==want);
+	}
+	puts("PASS: rotated row publication (16384 aligned/unaligned windows, guard bytes unchanged)");
 	puts("PASS: 8192 quarter-turn tiles, both angles, pitches, ragged edges and untouched padding");
 }

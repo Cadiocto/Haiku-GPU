@@ -15,6 +15,7 @@ public:
 	bool stage(const JobProof&,const GgttPlan&,
 		const DmaPage (&global)[kGlobalPages],uint64_t root,RingTails);
 	bool restore();
+	bool colorBltVerified() const { return fProfile.colorBltVerified; }
 private:
 	NativeGpuMmio& fMmio;
 	const KernelBcsContextProfile fProfile;

@@ -20,7 +20,8 @@ public:
 	NativeIdentityBackend(const NativeIdentityBackend&)=delete;
 	NativeIdentityBackend& operator=(const NativeIdentityBackend&)=delete;
 	IdentityBackend callbacks();
-	bool scanoutStillHeld(uint64_t);
+	uint64_t token() const { return fEpoch; }
+	bool scanoutStillHeld(uint64_t,GgttSpan* active=nullptr);
 private:
 	bool retain(IdentityInventory&);
 	bool sample(uint64_t,const DmarLayout&,DrhdObservation*,size_t);

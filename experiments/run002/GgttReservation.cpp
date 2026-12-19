@@ -41,7 +41,7 @@ GgttInstall GgttReservation::install(const GgttPlan& plan, GgttSpan scanout,
 			uint64_t old = 0;
 			const uint64_t offset = s.offset + j*kGpuPage;
 			if (!(entries[n] & 1) || !fIo.held(fIo.cookie)
-				|| !fIo.read(fIo.cookie,offset,old) || (old & 1) || old == UINT64_MAX)
+				|| !fIo.read(fIo.cookie,offset,old) || (old & 1) || (fRequireZero && old))
 				return GgttInstall::Refused;
 			fSlots[n] = {offset,old,entries[n]};
 		}

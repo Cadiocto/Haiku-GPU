@@ -76,12 +76,14 @@ bool NativeIdentityBackend::sample(uint64_t epoch,const DmarLayout& d,DrhdObserv
 	}
 	return fOwner.live(fOwner.cookie,epoch) && fDisplay->check_display(epoch);
 }
-bool NativeIdentityBackend::scanoutStillHeld(uint64_t epoch)
+bool NativeIdentityBackend::scanoutStillHeld(uint64_t epoch,GgttSpan* active)
 {
 	NativeScanoutInfo live{};
-	return epoch && epoch==fEpoch && fDisplay && fVtdHeld && fOwner.live(fOwner.cookie,epoch)
-		&& fDisplay->scanout(epoch,&live)==B_OK && sameNativeScanout(live,fScanout)
-		&& fOwner.live(fOwner.cookie,epoch);
+	if (!epoch || epoch!=fEpoch || !fDisplay || !fVtdHeld || !fOwner.live(fOwner.cookie,epoch)
+		|| fDisplay->scanout(epoch,&live)!=B_OK || !sameNativeScanout(live,fScanout)
+		|| !fOwner.live(fOwner.cookie,epoch)) return false;
+	if (active) *active=live.active;
+	return true;
 }
 bool NativeIdentityBackend::release(uint64_t epoch)
 {
