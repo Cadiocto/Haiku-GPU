@@ -51,6 +51,17 @@ int main()
 		assert(verify(c) == RcsCheck::PixelMismatch);
 		reference((v+1)%4,pixels); assert(verify(c) == RcsCheck::PixelMismatch);
 		reference(v,pixels); assert(verify(c) == RcsCheck::PixelMatch);
+		unsigned diagonal = 0;
+		for (unsigned j = 4; j < 28; ++j) {
+			const auto i = (v & 1) ? 31 - j : j;
+			pixels[32*j+i] = kRcsColor;
+			assert(verify(c) == RcsCheck::PixelMatch);
+			pixels[32*j+i] = 0xffffffff;
+			assert(verify(c) == RcsCheck::PixelMismatch);
+			pixels[32*j+i] = kRcsPoison;
+			++diagonal;
+		}
+		assert(diagonal == 24);
 		pixels[y*32+x] = kRcsPoison; assert(verify(c) == RcsCheck::PixelMismatch);
 		reference(v,pixels); pixels[990] = kRcsColor; assert(verify(c) == RcsCheck::PixelMismatch);
 		reference(v,pixels);

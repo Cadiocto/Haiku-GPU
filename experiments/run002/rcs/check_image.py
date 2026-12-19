@@ -55,6 +55,18 @@ for stage in ['VS','PS']:
 check('STATE_BASE_ADDRESS','Dynamic State Base Address',0x401000)
 check('STATE_BASE_ADDRESS','Surface State Base Address',0x402000)
 check('STATE_BASE_ADDRESS','Instruction Base Address',0x400000)
+# Make the coverage test's sample-location assumptions executable.
+check('3DSTATE_MULTISAMPLE','Number of Multisamples',0)
+check('3DSTATE_MULTISAMPLE','Pixel Location',0)  # Mesa XML CENTER
+check('3DSTATE_MULTISAMPLE','Pixel Position Offset Enable',0)
+check('3DSTATE_SAMPLE_MASK','Sample Mask',1)
+check('3DSTATE_RASTER','Cull Mode',1)  # Mesa XML CULLMODE_NONE
+check('3DSTATE_RASTER','Conservative Rasterization Enable',0)
+check('3DSTATE_RASTER','Scissor Rectangle Enable',0)
+for axis in ('X','Y'):
+ check('3DSTATE_DRAWING_RECTANGLE',f'Clipped Drawing Rectangle {axis} Min',0)
+ check('3DSTATE_DRAWING_RECTANGLE',f'Clipped Drawing Rectangle {axis} Max',31)
+ check('3DSTATE_DRAWING_RECTANGLE',f'Drawing Rectangle Origin {axis}',0)
 check('3DSTATE_SF','Viewport Transform Enable',1)
 check('3DSTATE_CLIP','Clip Enable',1)
 check('3DSTATE_SBE','Number of SF Output Attributes',0)

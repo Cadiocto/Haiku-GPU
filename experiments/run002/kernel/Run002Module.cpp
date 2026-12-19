@@ -2,6 +2,9 @@
 #include <KernelExport.h>
 #include <PCI.h>
 #include <stdlib.h>
+#include <boot_item.h>
+#include <frame_buffer_console.h>
+#include "N150Layout.h"
 #include "CopyJob.h"
 #include "DmaAdmission.h"
 #include "Run002DmarSnapshot.h"
@@ -10,12 +13,39 @@
 using namespace n150_copy;
 
 namespace {
+void probeBootFramebuffer(const pci_info& gpu, n150_probe_report& report)
+{
+	size_t length = 0;
+	const auto* fb = static_cast<const frame_buffer_boot_info*>(
+		get_boot_item(FRAME_BUFFER_BOOT_INFO,&length));
+	if (!fb || length < sizeof(*fb) || fb->area < 0) return;
+	const auto& h = gpu.u.h0;
+	const uint8 type = h.base_register_flags[2];
+	if (type & PCI_address_space) return;
+	uint64 aperture = h.base_registers[2], size = h.base_register_sizes[2];
+	if ((type & PCI_address_type) == PCI_address_type_64) {
+		aperture |= uint64(h.base_registers[3]) << 32;
+		size |= uint64(h.base_register_sizes[3]) << 32;
+	}
+	if (!n150_layout(fb->width,fb->height,fb->depth,fb->bytes_per_row,
+			aperture,size,fb->physical_frame_buffer)) return;
+	report.bootLayoutMatch = 1;
+	area_info area{};
+	if (get_area_info(fb->area,&area) != B_OK
+		|| reinterpret_cast<uintptr_t>(area.address) != fb->frame_buffer
+		|| area.size < size_t(fb->bytes_per_row) * fb->height) return;
+	report.bootAreaMatch = 1;
+	report.bootStride = fb->bytes_per_row;
+	// Never infer that the running primary plane, BAR aperture or any PTE
+	// remains unchanged from a boot descriptor and area.
+}
+
 Preflight probePlatform(n150_probe_report& report)
 {
 	pci_module_info* pci = nullptr;
 	if (get_module(B_PCI_MODULE_NAME, reinterpret_cast<module_info**>(&pci)) != B_OK)
 		return Preflight::NoOwner;
-	pci_info info{};
+	pci_info info{}, gpu{};
 	unsigned at = 0;
 	for (; at < 4096 && pci->get_nth_pci_info(at,&info) == B_OK; ++at) {
 		if (info.bus != 0 || info.device != 2 || info.function != 0) continue;
@@ -23,6 +53,7 @@ Preflight probePlatform(n150_probe_report& report)
 			|| (info.header_type & 0x7f) || info.class_base != 3
 			|| info.u.h0.subsystem_vendor_id != 0x1e50 || info.u.h0.subsystem_id != 0x8039)
 			continue;
+		gpu = info;
 		report.revision = info.revision;
 		++report.deviceMatches;
 	}
@@ -30,6 +61,7 @@ Preflight probePlatform(n150_probe_report& report)
 	// The enumerated PCI tuple does not identify a DMA-remapping segment
 	// or pin a device owner. This step only filters the intended SKU.
 	if (at == 4096 || report.deviceMatches != 1) return Preflight::UnsupportedDevice;
+	probeBootFramebuffer(gpu,report);
 
 	n150_dmar_snapshot_module_info* acpi = nullptr;
 	if (get_module(RENKU_N150_DMAR_MODULE,reinterpret_cast<module_info**>(&acpi)) != B_OK)

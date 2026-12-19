@@ -6,6 +6,7 @@
 struct n150_probe_report {
 	uint32 version, deviceMatches, revision, drhdCount, rmrrCount, hostAddressBits;
 	uint32 dmarState, blocker, submissionEnabled;
+	uint32 bootLayoutMatch, bootAreaMatch, bootStride;
 };
 struct n150_probe_module_info {
 	module_info info;

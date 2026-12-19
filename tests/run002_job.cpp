@@ -38,7 +38,7 @@ int32_t get_memory_map(const void* p, size_t n, physical_entry* entry, int32_t c
 	*entry = {0x400000 + uint64_t(static_cast<const uint8_t*>(p) - bytes), n};
 	return B_OK;
 }
-static bool hold(void*) { assert(!g->lease); return g->lease = true; }
+static bool hold(void*) { if (g->lease) return false; return g->lease = true; }
 static bool map(void*, uint64_t pa, uint64_t& dma) { dma = pa + 0x800000; return true; }
 static bool drop(void*)
 {
@@ -145,6 +145,22 @@ int main()
 		assert(f.area && f.lease && f.ggtt && f.allocations == 1);
 		assert(!(f.releases || f.drops || f.deletes));
 	}
+	{
+		Fake f; g = &f; f.stop = 5;
+		{
+			CopyJob job(platform());
+			assert(job.prepare(47) == JobStatus::Ready);
+			assert(job.submit(47,200) == JobStatus::Quarantine);
+			assert(job.close(47) == JobStatus::Quarantine);
+		}
+		// Even a mistaken reconstruction cannot get the mapping lease from
+		// the device owner, which outlives the per-request view.
+		CopyJob replacement(platform());
+		assert(replacement.prepare(99) == JobStatus::StageFailed);
+		assert(f.lease && f.ggtt && f.area && f.allocations == 1
+			&& f.writes == 5 && !f.deletes && !f.drops && !f.releases);
+	}
+
 	{
 		Fake f; g = &f; CopyJob job(platform()); f.failReserve = f.failGgtt = true;
 		assert(job.prepare(47) == JobStatus::CleanupPending);
