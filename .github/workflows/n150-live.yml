@@ -58,19 +58,19 @@ jobs:
         run: |
           set -euo pipefail
           g=os/generated.x86_64
+          iso=RenkuOS-N150-RC2-x86_64-anyboot.iso
+          sudo install -m 0644 -o "$(id -u)" -g "$(id -g)" "$g/haiku-nightly-anyboot.iso" "out/$iso"
+          (cd out && sha256sum "$iso" | tee "$iso.sha256")
           content="$g/objects/haiku/x86_64/packaging/packages_build/regular/hpkg_-haiku.hpkg/contents/add-ons"
           ls -l "$content"/kernel/drivers/{bin,dev/graphics}/intel_extreme "$content"/accelerants/intel_extreme*.accelerant > evidence/paths.txt
           sha256sum "$content"/kernel/drivers/bin/intel_extreme "$content"/accelerants/intel_extreme*.accelerant > evidence/drivers.sha256
           cat evidence/paths.txt | tail -50
           grep -q 'preserved Intel scanout' "$g"/objects/haiku/x86_64/release/add-ons/kernel/drivers/graphics/intel_extreme/intel_extreme
           grep -q 'intel_extreme_n150.accelerant' evidence/jam.log
-          iso=RenkuOS-N150-RC2-x86_64-anyboot.iso
-          cp "$g"/*anyboot*.iso out/"$iso"
           file out/"$iso"
           if command -v fdisk >/dev/null; then fdisk -l out/"$iso" | tee evidence/partitions.txt || true; fi
-          cd out
-          sha256sum "$iso" | tee "$iso.sha256"
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: RenkuOS-N150-RC2-Live
           path: out/
