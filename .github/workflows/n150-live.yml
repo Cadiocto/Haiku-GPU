@@ -1,0 +1,86 @@
+name: RenkuOS N150 Live
+on:
+  push:
+    branches: [fix/intel-extreme-n150]
+permissions:
+  contents: read
+concurrency: n150-live
+jobs:
+  driver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: RenkuOS/Source
+          ref: 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+          path: os
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Integrate N150 panel in the regular system package
+        run: |
+          set -euo pipefail
+          mkdir out evidence
+          python3 tests/hooks.py
+          g++ -Wall -Wextra -Werror -std=c++17 tests/layout.cpp -o /tmp/layout && /tmp/layout
+          cp -r src headers os/
+          cd os
+          test "$(git rev-parse HEAD)" = "1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d"
+          rev=$(git describe --tags --match='hrev*' --abbrev=1 | sed 's/-g[0-9a-z]\+//;s/-/+/g')
+          echo "HAIKU_REVISION=$rev" >> "$GITHUB_ENV"
+          printf 'HAIKU_IMAGE_LABEL = "RenkuOS" ;\nHAIKU_REVISION = "%s" ;\nRENKUOS_BUILD = "N150RC2" ;\n' "$rev" > build/jam/UserBuildConfig
+          sed -i '/^[[:space:]]*intel_extreme\.accelerant$/a\        intel_extreme_n150.accelerant' build/jam/images/definitions/regular
+          grep -w intel_extreme_n150.accelerant build/jam/images/definitions/regular
+          git diff --stat
+          echo "$GITHUB_SHA $rev" > ../evidence/build.txt
+          df -h .
+      - name: Build nightly-anyboot x86_64
+        env:
+          RENKUOS_BUILD: N150RC2
+          HAIKU_IMAGE_LABEL: RenkuOS
+        run: |
+          set -euo pipefail
+          cd os
+          image=ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767
+          docker run --rm -v "$PWD:/src" -w /src -e HOME=/tmp -e TERM=dumb -e HAIKU_REVISION -e RENKUOS_BUILD -e HAIKU_IMAGE_LABEL "$image" bash -euo pipefail -c '
+            git config --global --add safe.directory /src
+            printf "tries = 8\nwaitretry = 5\ntimeout = 60\nretry_connrefused = on\n" > /tmp/.wgetrc
+            mkdir generated.x86_64 && cd generated.x86_64
+            ../configure --cross-tools-prefix /tools/cross-tools-x86_64/bin/x86_64-unknown-haiku- --distro-compatibility default
+            jam -q -j"$(nproc)" @nightly-anyboot
+          ' > ../evidence/jam.log 2>&1 || { tail -100 ../evidence/jam.log; exit 1; }
+          tail -10 ../evidence/jam.log
+      - name: Check boot image and driver packaging
+        run: |
+          set -euo pipefail
+          g=os/generated.x86_64
+          find "$g" -name 'intel_extreme*' -o -name 'haiku-*.hpkg' > evidence/paths.txt
+          cat evidence/paths.txt | tail -50
+          grep -q 'preserved Intel scanout' "$g"/objects/haiku/x86_64/release/add-ons/kernel/drivers/graphics/intel_extreme/intel_extreme
+          grep -q 'intel_extreme_n150.accelerant' evidence/jam.log
+          iso=RenkuOS-N150-RC2-x86_64-anyboot.iso
+          cp "$g"/*anyboot*.iso out/"$iso"
+          file out/"$iso"
+          fdisk -l out/"$iso" | tee evidence/partitions.txt
+          cd out
+          sha256sum "$iso" | tee "$iso.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RenkuOS-N150-RC2-Live
+          path: out/
+          compression-level: 0
+          if-no-files-found: error
+      - name: QEMU boot check
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86
+          BANNER_TIMEOUT=150 SETTLE_SECONDS=60 bash os/.github/scripts/boot-check.sh evidence/serial.log qemu-system-x86_64 -machine pc -accel tcg,thread=multi -smp 4 -m 2048 -cdrom out/*.iso -boot d -display none -no-reboot
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: N150-Live-evidence
+          path: evidence/

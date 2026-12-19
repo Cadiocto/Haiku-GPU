@@ -2,6 +2,7 @@ name: RenkuOS N150
 on:
   push:
     branches: [fix/intel-extreme-n150]
+    paths-ignore: ['.github/workflows/n150-live.yml', 'live/**']
 permissions:
   contents: read
 concurrency: n150-build
