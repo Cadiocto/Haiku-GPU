@@ -7,7 +7,13 @@
 
 namespace n150_copy {
 struct DmarLayout {
-	struct Unit { uint64_t mmio; uint16_t segment; bool includeAll; };
+	struct Unit {
+		uint64_t mmio;
+		uint16_t segment;
+		bool includeAll;
+		bool endpointN150;
+		bool ambiguousScope;
+	};
 	Unit units[16];
 	DmaRange reserved[16];
 	unsigned unitCount, rangeCount;
@@ -43,6 +49,7 @@ inline bool decodeDmar(const uint8_t* b, size_t n, DmarLayout& out)
 		if (length > n - at || (type == 0 ? length < 16 :
 			type == 1 ? length < 32 : true)) return false;
 		const unsigned prefix = type ? 24 : 16;
+		bool targetEndpoint = false, complexScope = false;
 		for (unsigned s = prefix; s < length;) {
 			if (length - s < 8) return false;
 			const uint8_t* p = b + at + s;
@@ -52,6 +59,13 @@ inline bool decodeDmar(const uint8_t* b, size_t n, DmarLayout& out)
 				return false;
 			for (unsigned i = 6; i < bytes; i += 2)
 				if (p[i] > 31 || p[i + 1] > 7) return false;
+			if (type == 0) {
+				if (p[0] == 1 && bytes == 8 && p[5] == 0
+					&& p[6] == 2 && p[7] == 0)
+					targetEndpoint = true;
+				if (p[0] == 2 || (p[0] == 1 && bytes != 8))
+					complexScope = true;
+			}
 			s += bytes;
 		}
 		if (type == 0) {
@@ -64,7 +78,8 @@ inline bool decodeDmar(const uint8_t* b, size_t n, DmarLayout& out)
 			for (unsigned i = 0; i < d.unitCount; i++)
 				if (d.units[i].mmio == address || (flags && d.units[i].includeAll
 					&& d.units[i].segment == segment)) return false;
-			d.units[d.unitCount++] = {address, segment, bool(flags)};
+			d.units[d.unitCount++] = {address, segment, bool(flags),
+				targetEndpoint, complexScope};
 		} else {
 			const auto first = readLE(b + at + 8, 8);
 			const auto last = readLE(b + at + 16, 8);

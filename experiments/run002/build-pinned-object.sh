@@ -13,5 +13,11 @@ flags=(-isystem "$sdk/headers" -isystem "$sdk/headers/posix" -isystem "$sdk/head
 for area in drivers kernel storage support; do
 	flags+=(-isystem "$sdk/headers/os/$area")
 done
-"$cxx" -std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti \
-	-D_KERNEL_MODE "${flags[@]}" -c "$source_dir/PinnedCopyMemory.cpp" -o "$2"
+temp=$(mktemp -d)
+trap 'rm -rf "$temp"' EXIT
+for source in PinnedCopyMemory BcsDispatch; do
+	"$cxx" -std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti \
+		-D_KERNEL_MODE "${flags[@]}" -c "$source_dir/$source.cpp" -o "$temp/$source.o"
+done
+"$root/tools/cross-tools-x86_64/bin/x86_64-unknown-haiku-ld" -r \
+	"$temp/PinnedCopyMemory.o" "$temp/BcsDispatch.o" -o "$2"

@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+#include "BcsDispatch.h"
+
+namespace n150_copy {
+BcsDispatchResult dispatchBcs(BcsLifetime& state, BcsLifetime::Ticket ticket,
+	const BcsLease& lease, const BcsProfile& profile, const GgttPlan& plan,
+	const BcsBroker& broker, uint64_t deadlineUs)
+{
+	BcsDispatchResult result{BcsDispatchState::NotPublished, 0, false};
+	constexpr uint64_t descriptorAddressMask = UINT64_C(0xfffff000);
+	constexpr uint64_t descriptorTagMask = UINT64_C(0x7ff) << 37;
+	if (!broker.nowUs || !broker.stillOwned || !broker.makeVisible || !broker.write32
+		|| !lease.cookie || lease.vendor != 0x8086 || lease.device != 0x46d4
+		|| lease.subsystemVendor != 0x1e50 || lease.subsystemDevice != 0x8039
+		|| profile.qualifiedRevision != lease.revision
+		|| profile.port0Low != 0x22510 || profile.port0High != 0x22514
+		|| profile.port1Low != 0x22518 || profile.port1High != 0x2251c
+		|| profile.load != 0x22550
+		|| profile.descriptorBits != UINT64_C(0x600000000000011d)
+		|| (profile.descriptorBits & (descriptorAddressMask | descriptorTagMask))
+		|| !ggttSpan(plan.context) || plan.context.bytes != 16384
+		|| !plan.context.offset || (plan.context.offset & 4095)
+		|| !ticket.sequence || ticket.sequence > 2046 || state.state() != BcsLifetime::Prepared)
+		return result;
+
+	const uint64_t start = broker.nowUs(broker.cookie);
+	if (deadlineUs <= start || deadlineUs - start > 100000)
+		return result;
+	uint64_t previous = start;
+	const auto allowed = [&]() {
+		const uint64_t before = broker.nowUs(broker.cookie);
+		if (before < previous || before >= deadlineUs
+			|| !broker.stillOwned(broker.cookie, lease, profile, plan))
+			return false;
+		const uint64_t after = broker.nowUs(broker.cookie);
+		if (after < before || after >= deadlineUs)
+			return false;
+		previous = after;
+		return true;
+	};
+	if (!allowed() || !broker.makeVisible(broker.cookie) || !allowed()
+		|| !state.publish(ticket))
+		return result;
+
+	// Nonzero hardware tag, never reused in this bounded owner epoch.
+	// The platform broker must reject stale active / completion state.
+	const uint64_t tag = ticket.sequence;
+	const uint64_t descriptor = plan.context.offset | profile.descriptorBits | (tag << 37);
+	const uint32_t registers[] = {
+		profile.port1Low, profile.port1High, profile.port0Low, profile.port0High, profile.load
+	};
+	const uint32_t values[] = {0, 0, uint32_t(descriptor), uint32_t(descriptor >> 32), 1};
+	for (unsigned i = 0; i < 5; i++) {
+		if (!allowed())
+			break;
+		result.attemptedWrites++;
+		if (i == 4)
+			result.loadAttempted = true;
+		if (!broker.write32(broker.cookie, registers[i], values[i]) || !allowed())
+			break;
+		if (i == 4) {
+			result.state = BcsDispatchState::Published;
+			return result;
+		}
+	}
+	// Once publication state has begun, failure is never interpreted as an
+	// idle engine. No speculative reuse or reconfiguration on this path.
+	state.timeout(ticket);
+	result.state = BcsDispatchState::Quarantined;
+	return result;
+}
+} // namespace n150_copy

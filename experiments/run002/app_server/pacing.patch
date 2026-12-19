@@ -1,0 +1,39 @@
+--- a/src/servers/app/Compositor.cpp
++++ b/src/servers/app/Compositor.cpp
+@@ -321,18 +321,27 @@
+ void
+ Compositor::_WaitForFrame()
+ {
+-	status_t status = fDesktop->HWInterface()->WaitForRetrace(kFrameInterval);
+-	fUsesRetrace = status == B_OK || status == B_TIMED_OUT;
+-
+-	if (!fReportedPacing) {
+-		debug_printf("app_server: compositor paced by %s\n",
+-			fUsesRetrace ? "the vertical retrace" : "a timer");
++	const bigtime_t beforeWait = system_time();
++	const status_t status = fDesktop->HWInterface()->WaitForRetrace(kFrameInterval);
++	const bool wasUsingRetrace = fUsesRetrace;
++	// A timeout is not a delivered retrace. For software pacing, time
++	// already spent waiting is credited rather than sleeping a second frame.
++	fUsesRetrace = status == B_OK;
++
++	if (!fReportedPacing || wasUsingRetrace != fUsesRetrace) {
++		debug_printf("app_server: compositor paced by %s, retrace status=%"
++			B_PRId32 "\n", fUsesRetrace ? "the vertical retrace" : "a timer", status);
+ 		fReportedPacing = true;
+ 	}
+ 
+-	if (!fUsesRetrace) {
+-		if (system_time() < fNextFrame)
+-			snooze_until(fNextFrame, B_SYSTEM_TIMEBASE);
++	if (fUsesRetrace) {
++		fNextFrame = 0;
++	} else {
++		bigtime_t deadline = fNextFrame;
++		if (wasUsingRetrace || status == B_TIMED_OUT)
++			deadline = max_c(deadline, beforeWait + kFrameInterval);
++		if (system_time() < deadline)
++			snooze_until(deadline, B_SYSTEM_TIMEBASE);
+ 		fNextFrame = system_time() + kFrameInterval;
+ 	}
+ }
