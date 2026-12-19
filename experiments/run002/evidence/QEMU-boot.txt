@@ -1,0 +1,5 @@
+QEMU 10.0.13 / OVMF / q35 / TCG, standard VGA, network disabled. Only a disposable copy of the test ISO was attached.
+bfs: mounted "N150Probe" (root node at 131072, device = /dev/disk/scsi/0/0/0/0)
+Mounted boot partition: /dev/disk/scsi/0/0/0/0
+framebuffer: framebuffer_init() completed successfully!
+loaded driver /boot/system/add-ons/kernel/drivers/dev/misc/n150_run002

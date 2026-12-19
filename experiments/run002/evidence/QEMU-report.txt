@@ -1,0 +1,9 @@
+RENKU-N150 RUN002 read-only report v2
+pci_8086_46d4_1e50_8039=rejected source=pci.bus_manager matches=0 revision=0
+dmar=unknown source=ACPICA DRHD=0 RMRR=0 address_bits=0
+firmware_scope_0000_00_02_0=unknown source=DMAR (not an OS attachment)
+vtd_snapshot=unknown identity_dma_candidate=unknown
+boot_layout=unknown boot_area=unknown stride=0 active_scanout=unknown
+protected_dma_ranges=unknown dma_owner=unknown ggtt_owner=unknown bcs_owner=unknown bcs_context_46d4=unknown
+submission_enabled=0 hardware_acceleration_tested=0 blocker_code=2
+capture=complete
