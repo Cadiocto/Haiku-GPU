@@ -98,3 +98,18 @@ The image includes unchanged RC2 sources and boots independently. Its
 UserBootscript produces `~/Desktop/RENKU-N150-RUN002.txt`; the equivalent
 manual command is `n150-report > ~/Desktop/RENKU-N150-RUN002.txt` in the
 test image only. No installation or writes to installed RenkuOS.
+
+## Media and desktop follow-up
+
+Rebuild the compositor with `quarter-turn.patch`, `Run002StageTile.h`,
+`pacing.patch`, then `frame-metrics.patch` in that order. The new
+RUN002 line in app_server's log measures compositor work vs wait aggregated
+over 120 wake batches. A CPU budget overrun is not a measured dropped frame.
+
+`media/build-capabilities.sh SDK FFmpegPackages OUTPUT` builds a decoder
+catalogue reader against RenkuOS FFmpeg 6.1.5-2. It enumerates the available
+device types and VA-API surface methods for H.264, HEVC, VP9 and AV1, and
+opens no devices. The pinned **stock** libavutil.so.58 returns
+AV_HWDEVICE_TYPE_NONE directly from av_hwdevice_iterate_types; the
+existing copyback path does not create an Intel decode backend. These are
+static facts about that package, not acceleration measurements.

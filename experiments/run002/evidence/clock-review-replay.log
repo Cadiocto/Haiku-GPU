@@ -1,0 +1,14 @@
+PASS TL01-TL03 11/11
+PASS submitted regression suite
+PASS reproduced three additional negative scenarios
+Host-only mock device. No GPU or physical clock used.
+PASS 4092 simulated jobs across two series, full owner cleanup
+PASS RCS 8192 mutations, 4000 strict + 96 diagonal positions across four triangles
+start clock=100, next=1, simulated writes=0
+PASS clock rollback on entry to dispatch prevents all publication
+last dispatch clock=26, poll=5, Verified=0, deletes=0
+PASS clock rollback at first poll preserves quarantine
+second inspection omitted exclusions, total allocations=1
+PASS a partial owner report cannot borrow an earlier exclusion list
+Unmet checks=0
+PASS patched temporary tree. All additional checks passed and previous results preserved.

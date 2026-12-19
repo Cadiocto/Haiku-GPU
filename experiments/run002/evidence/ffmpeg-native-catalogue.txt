@@ -1,0 +1,22 @@
+f3b6120125bcfa58ba03df6054c8eef9f939865bdcb7cf16259d5759b73d5e14  ffmpeg6.hpkg
+f174bebf8e8025c498e4241099e388485ceb126622b51c030c615bce1d74440f  ffmpeg6_devel.hpkg
+
+libavutil.so.58:     file format elf64-x86-64
+
+
+Disassembly of section .init:
+
+Disassembly of section .plt:
+
+Disassembly of section .plt.got:
+
+Disassembly of section .text:
+
+0000000000032ff0 <av_hwdevice_iterate_types>:
+   32ff0:	31 c0                	xor    %eax,%eax
+   32ff2:	c3                   	ret
+
+Disassembly of section .fini:
+The returned zero is AV_HWDEVICE_TYPE_NONE in the matching FFmpeg headers.
+n150-codecs:   ELF 64-bit LSB shared object, x86-64, version 1 (SYSV), dynamically linked, not stripped
+n150-gl-probe: ELF 64-bit LSB shared object, x86-64, version 1 (SYSV), dynamically linked, not stripped
