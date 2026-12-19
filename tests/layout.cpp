@@ -19,7 +19,7 @@ int main()
 		assert(!n150_layout(1200,1920,32,pitch,bar,2*bytes,bar));
 	unsigned dim = 1919*65536 + 1199, ctl = 0x84000000;
 	assert(n150_plane(ctl,75,0,dim,0,0,0,4800));
-	for (unsigned bit : {31u, 24u, 20u, 12u, 10u, 4u, 0u})
+	for (unsigned bit : {31u, 24u, 20u, 15u, 12u, 10u, 8u, 4u, 0u})
 		assert(!n150_plane(ctl^(1u<<bit),75,0,dim,0,0,0,4800));
 	assert(!n150_plane(ctl,64,0,dim,0,0,0,4800));
 	assert(!n150_plane(ctl,75,0,dim,4096,0,0,4800));

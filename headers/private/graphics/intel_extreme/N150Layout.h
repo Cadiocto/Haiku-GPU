@@ -31,7 +31,7 @@ n150_plane(unsigned control, unsigned pitch, unsigned position,
 {
 	// Enabled, XRGB8888, BGR byte order, linear, no reflection/rotation,
 	// no decompression. No sub-page offset or panning.
-	return (control & 0x8f101c1fU) == 0x84000000U
+	return (control & 0x8f109d13U) == 0x84000000U
 		&& pitch == stride / 64 && position == 0
 		&& dimensions == ((1919U << 16) | 1199U)
 		&& surface == expected && offset == 0;

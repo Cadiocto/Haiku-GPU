@@ -46,6 +46,14 @@ n150_open(intel_info* info)
 		return B_UNSUPPORTED;
 	}
 
+	area_info original;
+	if (get_area_info(fb->area, &original) != B_OK
+		|| (addr_t)original.address != fb->frame_buffer
+		|| original.size < (size_t)fb->bytes_per_row * fb->height) {
+		ERROR("N150: boot mapping missing or too small\n");
+		return B_BAD_DATA;
+	}
+
 	void* regs = NULL;
 	area_id temp = map_physical_memory("N150 plane check", mmio + 0x70000,
 		0x4000, B_ANY_KERNEL_ADDRESS, B_KERNEL_READ_AREA, &regs);
@@ -56,7 +64,7 @@ n150_open(intel_info* info)
 		volatile const uint32* p = (volatile const uint32*)((uint8*)regs
 			+ i * INTEL_DISPLAY_OFFSET + 0x180);
 		const uint32 ctl = p[0];
-		if ((ctl & 0x80000000U) == 0)
+		if (ctl == 0xffffffffU || (ctl & 0x80000000U) == 0)
 			continue;
 		enabled++;
 		const uint32 pitch = p[2], pos = p[3], dim = p[4], surf = p[7], off = p[9];
@@ -65,7 +73,8 @@ n150_open(intel_info* info)
 			(unsigned)off, surf == fb->physical_frame_buffer - bar);
 		if (n150_plane(ctl, pitch, pos, dim, surf, off,
 				fb->physical_frame_buffer - bar, fb->bytes_per_row)
-			&& p[0] == ctl && p[7] == surf)
+			&& p[0] == ctl && p[2] == pitch && p[3] == pos && p[4] == dim
+			&& p[7] == surf && p[9] == off)
 			match = i;
 	}
 	delete_area(temp);

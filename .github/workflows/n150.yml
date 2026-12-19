@@ -31,7 +31,7 @@ jobs:
           if test -d headers; then cp -r headers os/; fi
           cd os
           git diff --stat
-          image=ghcr.io/renkuos/cross-compiler:x86_64-33d46bf5c300bd34cd07c596431e4545c754ac03
+          image=ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767
           docker run --rm -v "$PWD:/src" -w /src -e HOME=/tmp -e TERM=dumb "$image" bash -euc '
             git config --global --add safe.directory /src
             mkdir generated && cd generated
@@ -46,7 +46,17 @@ jobs:
             readelf -Ws "$f" > ../out/"$name".symbols
           done
           cd ../out
-          sha256sum intel_extreme* | tee SHA256SUMS
+          grep -q 'get_accelerant_hook' intel_extreme_n150.accelerant.symbols
+          grep -q 'preserved Intel scanout' intel_extreme
+          cp ../kit/* .
+          echo "$GITHUB_SHA" > BUILD.txt
+          sha256sum intel_extreme* *.sh *.txt | tee SHA256SUMS
+          mkdir -p /tmp/RenkuTest/system/{packages,non-packaged}
+          bash test-usb.sh install /tmp/RenkuTest
+          test -f /tmp/RenkuTest/system/non-packaged/add-ons/kernel/drivers/dev/graphics/intel_extreme
+          if bash test-usb.sh install /tmp/RenkuTest; then exit 1; fi
+          bash test-usb.sh rollback /tmp/RenkuTest
+          test -z "$(find /tmp/RenkuTest ! -type d)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
