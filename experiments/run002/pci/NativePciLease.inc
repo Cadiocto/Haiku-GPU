@@ -12,6 +12,7 @@ spinlock sN150ConfigLock=B_SPINLOCK_INITIALIZER;
 n150_copy::PciLeaseState sN150Config;
 mutex sN150ViewLock;
 area_id sN150View=-1;
+uint64_t sN150EcamPhysical=0;
 const volatile uint32_t* sN150Ecam=nullptr;
 
 status_t n150MapEcam()
@@ -35,6 +36,7 @@ status_t n150MapEcam()
 	{
 		InterruptsSpinLocker _(sN150ConfigLock);
 		sN150View=a;
+		sN150EcamPhysical=ecam.config;
 		sN150Ecam=static_cast<const volatile uint32_t*>(map);
 	}
 	return B_OK;
@@ -96,9 +98,9 @@ status_t n150ReleaseConfig(uint64_t serial)
 	if (!n150SampleConfig(a) || !n150SampleConfig(b)) a={};
 	return sN150Config.check(serial,a,b) && sN150Config.release(serial) ? B_OK : B_BUSY;
 }
-status_t n150ReadStolen(uint64_t serial,uint64_t* base,uint64_t* bytes,uint32_t* ggc)
+status_t n150ReadStolen(uint64_t serial,uint64_t* base,uint64_t* bytes,uint32_t* ggc,uint64_t* ecamPage)
 {
-	if (!base || !bytes || !ggc) return B_BAD_VALUE;
+	if (!base || !bytes || !ggc || !ecamPage) return B_BAD_VALUE;
 	InterruptsSpinLocker _(sN150ConfigLock);
 	n150_copy::PciConfig a{},b{};
 	if (!sN150Config.writeBlocked()) return B_NOT_ALLOWED;
@@ -106,6 +108,7 @@ status_t n150ReadStolen(uint64_t serial,uint64_t* base,uint64_t* bytes,uint32_t*
 	if (!sN150Config.check(serial,a,b)) return B_BUSY;
 	if (!n150_copy::stolenAllocation(a.ggc,a.bdsmLo,a.bdsmHi,*base,*bytes)) return B_BAD_DATA;
 	*ggc=a.ggc;
+	*ecamPage=sN150EcamPhysical;
 	return B_OK;
 }
 status_t n150LeaseOps(int32 op,...)

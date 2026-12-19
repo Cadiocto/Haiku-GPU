@@ -53,6 +53,7 @@ JobStatus CopyJob::prepare(uint64_t client, Pattern pattern)
 		|| fLifetime.state() != BcsLifetime::Idle) return JobStatus::Busy;
 	if (preflight(fProof) != Preflight::Ready) return JobStatus::Blocked;
 	const auto& p = fProof;
+	if (pattern.nativeSolid && (!pattern.solid || !p.nativeColorFill)) return JobStatus::Blocked;
 	pattern.nativeSolid=pattern.solid && p.nativeColorFill;
 	if (!planGgtt(p.allowed,p.scanout,p.occupied,p.occupiedCount,p.clear,p.clearCount,fPlan)
 		|| !fPlatform.broker.stillOwned(fPlatform.broker.cookie,p.lease,p.profile,fPlan))
@@ -180,6 +181,8 @@ JobStatus CopyJob::poll(Check& out)
 	const auto ended=fPlatform.broker.nowUs(fPlatform.broker.cookie);
 	if (ended < fLastClock || ended >= fDeadline
 		|| fCsb.observe(fMemory.global[1].cpu,fTicket)!=BcsCsb::Result::SwitchedAway)
+		return quarantine();
+	if (fPlatform.noteRetirement && !fPlatform.noteRetirement(fPlatform.cookie))
 		return quarantine();
 	out = verify;
 	if (!fLifetime.retire(fTicket,true,true,true,true)) return quarantine();

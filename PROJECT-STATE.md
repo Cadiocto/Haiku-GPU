@@ -66,3 +66,8 @@ RenkuOS-N150-RC2-x86_64-anyboot.iso • 690814976 bytes • SHA256 fa85b05ba7d77
 - **DONE / BUILD STATUS / TEST RESULTS:** общая кандидатная связка владельца, проверка GGTT из реального MMIO интерфейса, отдельный 32-bit BCS color packet, native pinned render VM и ускоренный CPU staging поворота. Локальный Jam/UBSan PASS, SHA в `experiments/run002/evidence/CANDIDATE-NATIVE-OWNER-R3.txt`. Это отдельные нативные компиляции; не новый ISO или физический запуск.
 - **IN PROGRESS / DEFECTS / HYPOTHESES:** без подтверждённых в первой квалификации VT-d/GT/engine полномочий работа с железом остаётся закрытой; нет рабочего Iris, GPU композиции или аппаратного video backend.
 - **NEXT STEPS / RECOVERY:** продолжить реальный VT-d/ACPI и cold/retire owner до допуска BCS; собрать только содержательный Live с защищённым запуском. Рабочий RC2 и последний верифицированный Live v5 неизменны.
+
+## RUN002 · ACPICA fence и жизненный цикл кандидатной проверки
+- **DONE / BUILD STATUS / TEST RESULTS:** локально слинкованы реальный RenkuOS AML/PM fence, слой VT-d, cold BCS и автоматический copy/fill запуск в отдельном Intel Extreme при наличии квалифицированного kernel profile. Linux UBSan прошёл; контрольные суммы `experiments/run002/evidence/CANDIDATE-NATIVE-OWNER-R4.txt`.
+- **IN PROGRESS / DEFECTS / HYPOTHESES:** никакой допустимый профиль firmware и состояния 46D4 не включён, следовательно ускорение ещё не включено. Аппаратные 2D/3D, композиция и video не подтверждены.
+- **NEXT STEPS / RECOVERY:** проверить настоящего владельца firmware/GT, затем единый содержательный Live с аппаратной проверкой. Не изменять RC2 и не требовать повтор v3.

@@ -1,0 +1,10 @@
+RUN002 candidate checkpoint 20: RenkuOS/Source 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d, local Jam x86_64.
+Native ACPI, PCI, candidate Intel Extreme, exercise/report add-ons and CLI linked. Linux UBSan and emulated MMIO pass.
+No positive platform profile exists in this build. No new ISO, QEMU or physical Chuwi run; no GitHub Actions.
+ba1f8dbe6ef7bbc1270247a09562b18ac78d1fc1cb08420963d736232285f514  kernel/bus_managers/acpi/acpi
+47359e84117fad2ad2ce8fe4b74badafdc9dc69ee4c88edf4d623dd06ded5148  kernel/bus_managers/pci/pci
+dfdbed65a2db78b2b9ade962be7b6d2e77206d2a20116dbeed0ce1708b62ad25  kernel/drivers/graphics/intel_extreme_n150_candidate/intel_extreme_n150_candidate
+998729746820ab5741e5f904905168c90801472968a4b5e5f816b0f5c054003a  kernel/generic/n150_offscreen_review/n150_display_owner
+8b7b616daddb5b448b5377355224d0573989cd4c71211cf0e60b3908a2589f6a  kernel/generic/n150_offscreen_review/n150_offscreen_review
+f7371c209e64defee2b2ddc1d7919f4eecd3bc6c87b663b0bfc5850d00f362c6  kernel/generic/n150_offscreen_review/n150_run002
+40fd0e54c519fbb2950a987c8edd55ac22d6f66630e393532d5e2e22afa4ec27  kernel/generic/n150_offscreen_review/n150-candidate-report

@@ -26,6 +26,7 @@ private:
 	static NativeHardwareFence makeFence(NativeCopySession*);
 	bool live(uint64_t);
 	const NativeHardwareFence fPlatform;
+	const bool fColdMode;
 	IdentityDmaOwner fDma;
 	NativeForcewake fWake;
 	NativeGpuMmio fMmio;

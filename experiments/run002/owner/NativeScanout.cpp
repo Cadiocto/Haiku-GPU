@@ -117,7 +117,7 @@ bool sameNativeScanout(const NativeScanoutInfo& a,const NativeScanoutInfo& b)
 	if (!a.backing.pages || a.backing.pages!=b.backing.pages || !a.backing.runs
 		|| a.backing.runs>kScanoutRuns || a.backing.runs!=b.backing.runs
 		|| a.active.offset!=b.active.offset || a.active.bytes!=b.active.bytes
-		|| !equal(a.bar0,b.bar0) || !equal(a.bar2,b.bar2) || !equal(a.stolen,b.stolen))
+		|| !equal(a.bar0,b.bar0) || !equal(a.bar2,b.bar2) || !equal(a.stolen,b.stolen) || !equal(a.ecam,b.ecam))
 		return false;
 	for (unsigned i=0;i<a.backing.runs;++i)
 		if (!equal(a.backing.physical[i],b.backing.physical[i])) return false;

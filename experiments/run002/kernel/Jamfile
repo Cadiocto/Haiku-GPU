@@ -9,9 +9,11 @@ KernelAddon n150_offscreen_review :
 	NativeCopyStage.cpp
 	NativeCopyController.cpp
 	NativeIdentityBackend.cpp
+	NativeVtdOwner.cpp
 	NativeScanout.cpp
 	NativeCopySession.cpp
 	CandidateEngineOwner.cpp
+	CandidateBootExercise.cpp
 	NativeForcewake.cpp
 	NativeCache.cpp
 	CopyJob.cpp
@@ -32,6 +34,7 @@ KernelAddon <driver>n150_run002 :
 	;
 
 Application n150-report : n150-report.cpp : libbe.so ;
+Application n150-candidate-report : n150-candidate-report.cpp : libroot.so ;
 KernelAddon n150_display_owner : NativeDisplayOwner.cpp NativeScanout.cpp ;
 
 KernelAddon <driver>n150_buffer_lab : BufferLabDriver.cpp ;

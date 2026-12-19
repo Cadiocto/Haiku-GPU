@@ -6,7 +6,7 @@
 #include <PCI.h>
 namespace n150_copy {
 struct NativeScanoutInfo {
-	DmaRange bar0,bar2,stolen;
+	DmaRange bar0,bar2,stolen,ecam;
 	GgttSpan active;
 	ScanoutInventory backing;
 };

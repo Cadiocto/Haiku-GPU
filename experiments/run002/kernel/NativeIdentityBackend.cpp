@@ -41,7 +41,7 @@ bool NativeIdentityBackend::retain(IdentityInventory& out)
 	out={};
 	out.epoch=fEpoch;
 	if (fDisplay->scanout(fEpoch,&fScanout)!=B_OK
-		|| !fOwner.hold(fOwner.cookie,fEpoch,fDmar)) return true;
+		|| !fOwner.hold(fOwner.cookie,fEpoch,fDmar,fScanout)) return true;
 	fVtdHeld=true;
 	const DmaRange protectedRanges[]{fScanout.bar0,fScanout.bar2,fScanout.stolen};
 	for (unsigned i=0;i<2;++i) {

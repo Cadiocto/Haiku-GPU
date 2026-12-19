@@ -14,6 +14,8 @@
 #include "ScanoutGgtt.h"
 #include "NativeDisplayOwner.h"
 #include "NativePinProof.h"
+#include "CandidateBootExercise.h"
+extern n150_candidate_boot_exercise gN150BootExercise;
 
 using namespace n150_copy;
 
@@ -318,5 +320,5 @@ status_t ops(int32 op, ...)
 n150_probe_module_info sInfo = {{RENKU_N150_NO_SUBMIT_MODULE,0,ops},probe};
 }
 extern "C" {
-module_info* modules[] = {&sInfo.info, nullptr};
+module_info* modules[] = {&gN150BootExercise.info,&sInfo.info, nullptr};
 }

@@ -1,5 +1,16 @@
 				# Separate runtime evidence; neither test asserts GPU execution.
 				{
+					if [ -x /bin/n150-candidate-report ]; then
+						printf '\n[Experimental BCS execution ledger]\n'
+						for trial in 1 2 3 4 5; do
+							line=$(/bin/n150-candidate-report)
+							case "$line" in
+								candidate_execution=not_run|candidate_execution=running) sleep 1 ;;
+								*) break ;;
+							esac
+						done
+						printf '%s\n' "$line"
+					fi
 					printf '\n[OpenGL pixel check]\n'
 					if [ -x /bin/timeout ] && [ -x /bin/n150-gl-probe ]; then
 						/bin/timeout 12 /bin/n150-gl-probe

@@ -6,6 +6,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "Run002Probe.h"
+#include "CandidateBootExercise.h"
 
 namespace {
 constexpr char kName[] = "misc/n150_run002";
@@ -26,7 +27,18 @@ status_t openProbe(const char*, uint32 flags, void** cookie)
 }
 status_t closeProbe(void*) { return B_OK; }
 status_t freeProbe(void* cookie) { free(cookie); return B_OK; }
-status_t noControl(void*, uint32, void*, size_t) { return B_NOT_SUPPORTED; }
+status_t reportControl(void*,uint32 op,void* out,size_t bytes)
+{
+	if (op!=RENKU_N150_READ_BOOT_RESULT) return B_NOT_SUPPORTED;
+	if (geteuid()!=0 || !out || bytes!=sizeof(n150_candidate_result)) return B_BAD_VALUE;
+	n150_candidate_boot_exercise* exercise=nullptr;
+	auto status=get_module(RENKU_N150_BOOT_EXERCISE,reinterpret_cast<module_info**>(&exercise));
+	if (status!=B_OK) return status;
+	n150_candidate_result result{};
+	status=exercise->report(&result); // never starts a test or submits a command
+	put_module(RENKU_N150_BOOT_EXERCISE);
+	return status==B_OK ? user_memcpy(out,&result,bytes) : status;
+}
 status_t readProbe(void* cookie, off_t position, void* user, size_t* length)
 {
 	const size_t maxBytes = sizeof(n150_probe_report);
@@ -44,7 +56,7 @@ status_t noWrite(void*, off_t, const void*, size_t* length)
 {
 	*length = 0; return B_NOT_ALLOWED;
 }
-device_hooks sHooks = {openProbe,closeProbe,freeProbe,noControl,readProbe,noWrite,
+device_hooks sHooks = {openProbe,closeProbe,freeProbe,reportControl,readProbe,noWrite,
 	nullptr,nullptr,nullptr,nullptr};
 }
 extern "C" {

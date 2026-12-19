@@ -46,11 +46,11 @@ bool mmioWindow(uint64_t base,uint64_t bytes)
 bool same(GgttSpan a,GgttSpan b) { return a.bytes==b.bytes && a.offset==b.offset; }
 }
 
-int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed)
+int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed,bool allowColdMode)
 {
 	if (fPci || fRegArea>=0 || fFlushArea>=0 || fPteArea>=0) return B_BUSY;
 	if (!epoch || !fFence.heldAndPowered || !fFence.visible || !fFence.provenRetired
-		|| !fFence.exclusiveIdleExeclists || !ggttSpan(allowed) || !allowed.offset || ((allowed.offset|allowed.bytes)&4095)
+		|| !fFence.exclusiveBcs0 || !ggttSpan(allowed) || !allowed.offset || ((allowed.offset|allowed.bytes)&4095)
 		|| allowed.bytes>4096*kGpuPage || gKernelShutdown
 		|| !fFence.heldAndPowered(fFence.cookie,epoch)) return B_NOT_ALLOWED;
 	pci_module_info* pci=nullptr;
@@ -98,7 +98,13 @@ int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed)
 	if (fRegArea<0) return fail(fRegArea);
 	fFlushArea=map("n150 leased GGTT flush UC",fBar+(kTlb&~4095U),4096,&fFlush);
 	if (fFlushArea<0) return fail(fFlushArea);
-	return live() ? B_OK : fail(B_NOT_ALLOWED);
+	if (!live() || !fFence.exclusiveBcs0(fFence.cookie,epoch)) return fail(B_NOT_ALLOWED);
+	BcsDeviceState state{};
+	if (!engineState(state) || !state.inactive() || (state.ringCtl&1))
+		return fail(B_NOT_ALLOWED);
+	if (!state.execlistsIdle() && (!allowColdMode || !prepareColdMode()))
+		return fail(B_NOT_ALLOWED);
+	return B_OK;
 }
 
 bool NativeGpuMmio::live() const
@@ -173,12 +179,76 @@ GgttInstall NativeGpuMmio::reserve(const GgttPlan& plan,GgttSpan scanout,
 	return r;
 }
 
+bool NativeGpuMmio::engineState(BcsDeviceState& out) const
+{
+	if (!fRegs || !live()) return false;
+	const auto* bcs=static_cast<const volatile uint32_t*>(fRegs);
+	const auto read=[&]() -> BcsDeviceState {
+		return {bcs[0x234/4],bcs[0x29c/4],bcs[0x09c/4],bcs[0x03c/4],
+			bcs[0x0b0/4],bcs[0x0b8/4]};
+	};
+	const auto a=read(),b=read();
+	if (!a.same(b) || !b.accessible() || !live()) return false;
+	out=b;
+	return true;
+}
+bool NativeGpuMmio::modeWrite(unsigned offset,uint32_t value)
+{
+	BcsDeviceState state{};
+	if (!fFence.exclusiveBcs0(fFence.cookie,fEpoch)
+		|| !engineState(state) || !state.inactive()) return false;
+	const uint32_t mask=offset==0x29c ? 8 : offset==0x09c ? 0x100 : 0;
+	if (!mask || (value&~mask)) return false;
+	auto* regs=static_cast<volatile uint32_t*>(fRegs);
+	regs[offset/4]=(mask<<16)|value;
+	const uint32_t after=regs[offset/4]; // post and confirm exact masked bit
+	return after!=UINT32_MAX && (after&mask)==value && live()
+		&& fFence.exclusiveBcs0(fFence.cookie,fEpoch);
+}
+bool NativeGpuMmio::prepareColdMode()
+{
+	BcsDeviceState state{};
+	if (!engineState(state) || !state.inactive() || (state.ringCtl&1)) return false;
+	fOldGraphics=state.graphicsMode;
+	fOldMi=state.miMode;
+	if (!(fOldGraphics&8)) {
+		fGfxAttempted=true;
+		if (!modeWrite(0x29c,8)) return false;
+	}
+	if (fOldMi&0x100) {
+		fStopAttempted=true;
+		if (!modeWrite(0x09c,0)) return false;
+	}
+	return engineState(state) && state.execlistsIdle();
+}
+bool NativeGpuMmio::restoreColdMode()
+{
+	if (fStopAttempted) {
+		if (!modeWrite(0x09c,fOldMi&0x100)) return false;
+		fStopAttempted=false;
+	}
+	if (fGfxAttempted) {
+		if (!modeWrite(0x29c,fOldGraphics&8)) return false;
+		fGfxAttempted=false;
+	}
+	return true;
+}
+bool NativeGpuMmio::markRetired()
+{
+	BcsDeviceState state{};
+	if (!fAttemptedExec || fWriteStep!=5 || !fHwsp.installed()
+		|| !engineState(state) || !state.execlistsIdle()) return false;
+	fObservedRetired=true;
+	return true;
+}
 bool NativeGpuMmio::bcsIdle(void* c)
 {
 	auto& d=*static_cast<NativeGpuMmio*>(c);
-	return d.fRegs && d.live() && d.fFence.exclusiveIdleExeclists(d.fFence.cookie,d.fEpoch)
-		&& (!d.fAttemptedExec || d.fFence.provenRetired(d.fFence.cookie,d.fEpoch))
-		&& d.live();
+	BcsDeviceState state{};
+	return d.fFence.exclusiveBcs0(d.fFence.cookie,d.fEpoch)
+		&& (!d.fAttemptedExec || (d.fObservedRetired
+			&& d.fFence.provenRetired(d.fFence.cookie,d.fEpoch)))
+		&& d.engineState(state) && state.execlistsIdle();
 }
 bool NativeGpuMmio::bcsRead(void* c,uint32_t reg,uint32_t& out)
 {
@@ -212,7 +282,7 @@ bool NativeGpuMmio::bindEngine()
 }
 bool NativeGpuMmio::detachEngine()
 {
-	return !fHwsp.retained() || fHwsp.restore();
+	return !fHwsp.retained() || (bcsIdle(this) && fHwsp.restore());
 }
 
 bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
@@ -262,16 +332,16 @@ bool NativeGpuMmio::restore()
 {
 	if (!fReserved) return true;
 	if (fHwsp.retained()) return false;
-	if (fAttemptedExec && !fFence.provenRetired(fFence.cookie,fEpoch)) return false;
+	if (fAttemptedExec && (!fObservedRetired || !fFence.provenRetired(fFence.cookie,fEpoch))) return false;
 	fRetiring=true;
 	if (!fReservation.restore()) return false;
-	fRetiring=fReserved=fInstalled=fAttemptedExec=false;
+	fRetiring=fReserved=fInstalled=fAttemptedExec=fObservedRetired=false;
 	fWriteStep=0;
 	return true;
 }
 int32_t NativeGpuMmio::close()
 {
-	if (fReserved || fAttemptedExec) return B_BUSY;
+	if (fReserved || fAttemptedExec || fHwsp.retained() || !restoreColdMode()) return B_BUSY;
 	int32_t* const all[]={&fFlushArea,&fRegArea,&fPteArea};
 	void** const views[]={&fFlush,&fRegs,&fPtes};
 	for (unsigned i=0;i<3;++i) {

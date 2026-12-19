@@ -3,9 +3,9 @@
 #include "CandidateEngineOwner.h"
 
 namespace n150_copy {
-CandidateEngineOwner::CandidateEngineOwner(NativeVtdRetention vtd,NativePowerOwner power,
+CandidateEngineOwner::CandidateEngineOwner(NativeVtdPlatform vtd,NativePowerOwner power,
 	NativeHardwareFence fence,KernelBcsContextProfile profile,NativeCopyAuthority platform)
-	: fPlatform(platform), fIdentity(vtd),
+	: fPlatform(platform), fVtd(vtd), fIdentity(fVtd.callbacks()),
 	  fSession(fIdentity.callbacks(),power,fence,profile,gatedAuthority(this))
 {
 }

@@ -4,7 +4,7 @@
 #include <module.h>
 #include <PCI.h>
 #include <stdint.h>
-#define RENKU_N150_DISPLAY_OWNER "generic/n150_display_owner/v2"
+#define RENKU_N150_DISPLAY_OWNER "generic/n150_display_owner/v3"
 namespace n150_copy { struct NativeScanoutInfo; }
 
 // Kernel-only coexistence protocol. No user pointer or GPU commands.

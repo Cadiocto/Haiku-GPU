@@ -58,3 +58,5 @@ done
 "$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/run002_pinned_vm.cpp \
 	experiments/run002/{PpgttAddressSpace,kernel/NativeCache,kernel/PinnedAddressSpace}.cpp -o "$work/pinned-vm"
 "$work/pinned-vm"
+"$cxx" "${flags[@]}" tests/run002_aml_vtd.cpp -o "$work/aml-vtd"
+"$work/aml-vtd"

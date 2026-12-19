@@ -14,7 +14,7 @@ using namespace n150_copy;
 constexpr uint64_t kBar=0x40000000;
 alignas(4096) static uint8_t regs[5][4096], table[8192];
 static bool qualified=true, cut=false, retirement=false, suppressAck=false;
-static bool foreign=false;
+static bool foreign=false, emulateModeMasks=false;
 bool gKernelShutdown=false;
 static unsigned pciRefs,maps,deletes,liveMaps;
 static uint64_t timeNow;
@@ -67,7 +67,15 @@ status_t delete_area(area_id a)
 	assert(a>0 && liveMaps);
 	--liveMaps; ++deletes; return B_OK;
 }
-static bool awake(void*,uint64_t e) { return e==17 && qualified && !cut; }
+static bool awake(void*,uint64_t e)
+{
+	if (emulateModeMasks) {
+		auto* r=reinterpret_cast<uint32_t*>(regs[0]);
+		if (r[0x09c/4]>>16) r[0x09c/4]=(r[0x09c/4]&0x100)|0x200;
+		if (r[0x29c/4]>>16) r[0x29c/4]&=8;
+	}
+	return e==17 && qualified && !cut;
+}
 static bool retired(void*,uint64_t e) { return awake(nullptr,e)&&retirement; }
 static bool power(void*,uint64_t e,DmaRange span)
 {
@@ -85,6 +93,11 @@ int main()
 	const GgttSpan allowed{0x10000,0x10000}, scanout{0x140000,0x8ca000};
 	const GgttPlan plan{{0x10000,4096},{0x11000,4096},{0x12000,4096},{0x13000,16384}};
 	const uint64_t ptes[]{0x100001,0x102001,0x104001,0x106001,0x108001,0x10a001,0x10c001};
+	auto* engine=reinterpret_cast<uint32_t*>(regs[0]);
+	engine[0x09c/4]=0x200;
+	engine[0x29c/4]=8;
+	engine[0x080/4]=0x24000;
+	engine[0x3a0/4]=0x303;
 	foreign=true;
 	assert(mmio.open(17,allowed)==B_BAD_DATA && !maps && !pciRefs);
 	foreign=false;
@@ -105,10 +118,6 @@ int main()
 	assert(!mmio.discover(17,allowed,clear,16));
 	assert(!b.write32(b.cookie,0x22550,1));
 	assert(!b.write32(b.cookie,0x22518,0)); // no private HWSP yet
-	auto* engine=reinterpret_cast<uint32_t*>(regs[0]);
-	engine[0x09c/4]=0x200;
-	engine[0x080/4]=0x24000;
-	engine[0x3a0/4]=0x303;
 	assert(mmio.bindEngine() && engine[0x080/4]==plan.hwsp.offset);
 	assert(!mmio.bindEngine() && !mmio.restore());
 	assert(b.write32(b.cookie,0x22518,0) && b.write32(b.cookie,0x2251c,0));
@@ -118,9 +127,27 @@ int main()
 	assert(!b.write32(b.cookie,0x22550,1));
 	assert(!mmio.detachEngine() && !mmio.restore() && mmio.close()==B_BUSY);
 	retirement=true;
+	assert(!mmio.detachEngine() && !mmio.restore()); // no accepted receipt
+	engine[0x234/4]=8;
+	assert(!mmio.markRetired());
+	engine[0x234/4]=0;
+	engine[0x0b0/4]=1;
+	assert(!mmio.markRetired() && !mmio.detachEngine());
+	engine[0x0b0/4]=0;
+	assert(mmio.markRetired());
 	assert(mmio.detachEngine() && engine[0x080/4]==0x24000 && (engine[0x3a0/4]&65535)==0x303);
 	assert(mmio.restore() && mmio.close()==B_OK && deletes==3 && !liveMaps && !pciRefs);
 	for (auto b:table) assert(b==0);
+	emulateModeMasks=true;
+	engine[0x29c/4]=0;      // legacy mode
+	engine[0x09c/4]=0x300;  // stopped and idle
+	assert(mmio.open(17,allowed,false)==B_NOT_ALLOWED && !liveMaps);
+	assert(engine[0x29c/4]==0 && engine[0x09c/4]==0x300);
+	assert(mmio.open(17,allowed,true)==B_OK
+		&& engine[0x29c/4]==8 && engine[0x09c/4]==0x200);
+	assert(mmio.close()==B_OK && !liveMaps
+		&& engine[0x29c/4]==0 && engine[0x09c/4]==0x300);
+	emulateModeMasks=false;
 	NativeForcewake wake({nullptr,power});
 	assert(wake.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,false})==B_NOT_ALLOWED);
 	assert(wake.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,true})==B_OK && wake.held(17));

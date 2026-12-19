@@ -23,7 +23,7 @@ JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 					&& syncPinnedCpuPages(mem.privatePages+kSourcePage,kBacking/kGpuPage)
 					&& syncPinnedCpuPages(mem.privatePages+kDestinationPage,kBacking/kGpuPage);
 			return ok && dma.stillUsable(dma.cookie);
-		}};
+		},[](void* c) { return static_cast<NativeCopyController*>(c)->fMmio.markRetired(); }};
 }
 Preflight NativeCopyController::inspect(void* c,JobProof& p)
 {
@@ -65,7 +65,17 @@ Retirement NativeCopyController::observe(void* c,const JobProof& proof,const Ggt
 	const BcsLifetime::Ticket& ticket)
 {
 	auto& d=*static_cast<NativeCopyController*>(c);
-	return d.fAuthority.observe(d.fAuthority.cookie,proof,plan,ticket);
+	auto evidence=d.fAuthority.observe(d.fAuthority.cookie,proof,plan,ticket);
+	BcsDeviceState hw{};
+	if (!d.fMmio.engineState(hw)) {
+		// During a genuine execution the queue may change between samples.
+		// Recheck ownership in CopyJob; do not make a positive idle claim.
+		evidence.engineIdle=false;
+		return evidence;
+	}
+	evidence.noFault=evidence.noFault && hw.noFault();
+	evidence.engineIdle=evidence.engineIdle && hw.execlistsIdle();
+	return evidence;
 }
 bool NativeCopyController::drained(void* c,uint64_t epoch)
 {

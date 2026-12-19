@@ -64,9 +64,12 @@ bool sample(n150_copy::NativeScanoutInfo& out)
 {
 	n150_copy::DmaRange stolen{};
 	uint32_t ggc=0;
-	return sPciLease && sPciLease->stolen(sConfigEpoch,&stolen.start,&stolen.bytes,&ggc)==B_OK
-		&& n150_copy::sampleNativeScanout(sPci,sArea,stolen,ggc,out)
-		&& sPciLease->check(sConfigEpoch);
+	uint64_t ecam=0;
+	if (!sPciLease || sPciLease->stolen(sConfigEpoch,&stolen.start,&stolen.bytes,&ggc,&ecam)!=B_OK
+		|| !ecam || !n150_copy::sampleNativeScanout(sPci,sArea,stolen,ggc,out)
+		|| !sPciLease->check(sConfigEpoch)) return false;
+	out.ecam={ecam,4096};
+	return true;
 }
 
 status_t scanout(uint64_t serial,n150_copy::NativeScanoutInfo* out)

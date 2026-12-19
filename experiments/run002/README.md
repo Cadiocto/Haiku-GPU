@@ -250,3 +250,26 @@ RCS now builds a fixed, private Gen12 render context/ring after an explicit
 46D4 topology/RPCS/restore qualification, not by accepting a different PCI
 ID in the N100 implementation. Neither RCS nor BCS can be enabled by a
 user setting or by the presence of these compiled objects.
+
+### Candidate kernel exercise and VT-d boundaries
+Before the candidate-only Live selector, apply `acpi/stage-vtd-aml.sh`
+after staging the baseline DMAR/MCFG provider. This interlocks the two ACPICA
+memory-write paths, ACPI config paths and managed sleep, in the experimental
+ACPI build only. A fence covers ACPI writes to the actual DRHD, BAR and ECAM
+ranges; a separate trusted firmware/platform hold is still mandatory. No
+VT-d command registers, IOMMU enable/disable, PAT, display or GT reset are
+written by this fence. Authority ordering: display/PCI → firmware → AML →
+readonly DRHD → forcewake → BCS/GGTT; on teardown unwind after retirement.
+Do not declare firmware safe because firmware measurements showed TES=0.
+
+The exact candidate's successful display open calls the resident kernel
+exercise once. With a trusted kernel profile, it submits bounded fixed copy
+and direct fill operations, verifies the entire pixel ranges and certificates,
+and distinguishes cleanup/quarantine from a passing hardware operation. With
+no positive module profile installed (the current build), it does not start
+DMA. The report ioctl snapshots a ledger; it never begins a job. New bits are
+not part of the already verified v5 Live ISO.
+
+Primary register references: [Intel Alder Lake datasheet, VT-d](https://cdrdv2-public.intel.com/655258/655258-011.pdf#page=33),
+[Linux v6.6 i915 engine registers](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_engine_regs.h)
+and [execlists initialization and CSB](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_execlists_submission.c).

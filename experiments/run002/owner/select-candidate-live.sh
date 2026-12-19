@@ -23,6 +23,10 @@ for acc in ('intel_extreme.accelerant','intel_extreme_n150.accelerant'):
     if len(re.findall(r'(?m)^\s*'+re.escape(acc)+r'\s*$',s))!=1:
         raise SystemExit('refused: missing or duplicate RC2 accelerant')
 result=needle.sub(r'\1intel_extreme_n150_candidate',s)
+app=re.compile(r'(?m)^([ 	]+)n150-report[ 	]*$')
+if len(app.findall(result))!=1 or re.search(r'(?m)^\s*n150-candidate-report\s*$',result):
+    raise SystemExit('refused: expected the standard report and zero candidate reporters')
+result=app.sub(r'\1n150-report\n\1n150-candidate-report',result)
 p.write_text(result)
 PY
 # Scope the selector to the disposable checkout and keep the original RC2

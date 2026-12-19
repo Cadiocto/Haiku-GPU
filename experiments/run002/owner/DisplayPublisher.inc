@@ -2,6 +2,7 @@
 // Included only in the alternative display driver. Stock RC2 is unchanged.
 // Calls are serialized by the legacy driver's gLock.
 #include "NativeDisplayOwner.h"
+#include "CandidateBootExercise.h"
 namespace {
 n150_display_owner_info* sBoundOwner=nullptr;
 uint64_t sPublisher=0;
@@ -56,6 +57,13 @@ status_t openOwnedPanel(intel_info* p)
 		}
 	}
 	if (res!=B_OK) unbindPanelOwner(*p->pci);
+	else {
+		n150_candidate_boot_exercise* exercise=nullptr;
+		if (get_module(RENKU_N150_BOOT_EXERCISE,reinterpret_cast<module_info**>(&exercise))==B_OK) {
+			exercise->start_once(); // no profile, no DMA, no writes
+			put_module(RENKU_N150_BOOT_EXERCISE);
+		}
+	}
 	return res;
 }
 }

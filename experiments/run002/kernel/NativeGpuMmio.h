@@ -2,6 +2,7 @@
 #ifndef RENKU_RUN002_NATIVE_GPU_MMIO_H
 #define RENKU_RUN002_NATIVE_GPU_MMIO_H
 #include "BcsDispatch.h"
+#include "BcsDeviceState.h"
 #include "BcsPollingBinding.h"
 #include "GgttReservation.h"
 
@@ -14,7 +15,7 @@ struct NativeHardwareFence {
 	bool (*heldAndPowered)(void*,uint64_t);
 	bool (*visible)(void*,uint64_t);
 	bool (*provenRetired)(void*,uint64_t);
-	bool (*exclusiveIdleExeclists)(void*,uint64_t);
+	bool (*exclusiveBcs0)(void*,uint64_t); // kernel/firmware excludes every other BCS0 writer
 };
 class NativeGpuMmio {
 public:
@@ -23,12 +24,14 @@ public:
 		fHwsp({this,bcsIdle,bcsRead,bcsWrite}) {}
 	NativeGpuMmio(const NativeGpuMmio&) = delete;
 	NativeGpuMmio& operator=(const NativeGpuMmio&) = delete;
-	int32_t open(uint64_t epoch,GgttSpan allowed);
+	int32_t open(uint64_t epoch,GgttSpan allowed,bool allowColdMode=false);
 	bool discover(uint64_t epoch,GgttSpan allowed,bool* clear,size_t count);
 	GgttInstall reserve(const GgttPlan&,GgttSpan scanout,const GgttSpan* forbidden,
 		size_t count,const uint64_t (&entries)[7]);
 	bool bindEngine(); // private mapped HWSP, no reset or mode change
 	bool detachEngine();
+	bool engineState(BcsDeviceState&) const;
+	bool markRetired();
 	BcsBroker broker();
 	// Idempotent only after the owner has proved retirement/visibility.
 	// An uncertain restore keeps all MMIO and parent resources resident.
@@ -43,6 +46,9 @@ private:
 	static bool bcsRead(void*,uint32_t,uint32_t&);
 	static bool bcsWrite(void*,uint32_t,uint32_t);
 	bool live() const;
+	bool prepareColdMode();
+	bool restoreColdMode();
+	bool modeWrite(unsigned,uint32_t);
 	bool reg(unsigned offset,uint32_t value);
 	const NativeHardwareFence fFence;
 	GgttReservation fReservation;
@@ -57,7 +63,9 @@ private:
 	GgttSpan fAllowed{};
 	GgttPlan fPlan{};
 	unsigned fWriteStep=0;
-	bool fReserved=false,fInstalled=false,fAttemptedExec=false,fRetiring=false;
+	bool fGfxAttempted=false,fStopAttempted=false;
+	uint32_t fOldGraphics=0,fOldMi=0;
+	bool fReserved=false,fInstalled=false,fAttemptedExec=false,fRetiring=false,fObservedRetired=false;
 };
 }
 #endif

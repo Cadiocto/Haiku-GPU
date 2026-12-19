@@ -10,7 +10,7 @@ namespace n150_copy {
 // across the epoch. This candidate does not assume SMM is synchronized.
 struct NativeVtdRetention {
 	void* cookie;
-	bool (*hold)(void*,uint64_t,const DmarLayout&);
+	bool (*hold)(void*,uint64_t,const DmarLayout&,const NativeScanoutInfo&);
 	bool (*live)(void*,uint64_t);
 	bool (*drop)(void*,uint64_t);
 };

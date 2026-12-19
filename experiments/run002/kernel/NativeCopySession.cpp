@@ -5,7 +5,7 @@
 namespace n150_copy {
 NativeCopySession::NativeCopySession(IdentityBackend identity,NativePowerOwner power,
 	NativeHardwareFence platform,KernelBcsContextProfile profile,NativeCopyAuthority authority)
-	: fPlatform(platform), fDma(identity), fWake(power), fMmio(makeFence(this)),
+	: fPlatform(platform), fColdMode(profile.coldModeTransitionVerified), fDma(identity), fWake(power), fMmio(makeFence(this)),
 	  fController(fDma,fMmio,profile,authority)
 {
 }
@@ -23,7 +23,7 @@ NativeHardwareFence NativeCopySession::makeFence(NativeCopySession* self)
 		},
 		[](void* c,uint64_t e) {
 			auto& s=*static_cast<NativeCopySession*>(c);
-			return s.live(e) && s.fPlatform.exclusiveIdleExeclists(s.fPlatform.cookie,e) && s.live(e);
+			return s.live(e) && s.fPlatform.exclusiveBcs0(s.fPlatform.cookie,e) && s.live(e);
 		}};
 }
 bool NativeCopySession::live(uint64_t epoch)
@@ -35,7 +35,7 @@ int32_t NativeCopySession::start(DmaRange regs,GgttSpan allowed,NativeWakeProfil
 {
 	if (fActive) return B_BUSY;
 	if (!fPlatform.heldAndPowered || !fPlatform.visible || !fPlatform.provenRetired
-		|| !fPlatform.exclusiveIdleExeclists) return B_NOT_ALLOWED;
+		|| !fPlatform.exclusiveBcs0) return B_NOT_ALLOWED;
 	fActive=true; // remember partial acquisition, including failed release
 	const auto fail=[&](status_t err) { return stop()==B_OK ? err : B_BUSY; };
 	if (fDma.acquire()!=IdentityLeaseResult::Ready) return fail(B_NOT_ALLOWED);
@@ -45,9 +45,9 @@ int32_t NativeCopySession::start(DmaRange regs,GgttSpan allowed,NativeWakeProfil
 
 	const auto parked=fWake.acquire(regs,epoch,wake);
 	if (parked!=B_OK) return fail(parked);
-	if (!live(epoch) || !fPlatform.exclusiveIdleExeclists(fPlatform.cookie,epoch))
+	if (!live(epoch) || !fPlatform.exclusiveBcs0(fPlatform.cookie,epoch))
 		return fail(B_NOT_ALLOWED);
-	const auto open=fMmio.open(epoch,allowed);
+	const auto open=fMmio.open(epoch,allowed,fColdMode);
 	if (open!=B_OK) return fail(open);
 	fReady=true;
 	return B_OK;
