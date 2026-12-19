@@ -1,12 +1,13 @@
 --- a/src/add-ons/kernel/bus_managers/acpi/ACPIPrivate.h
 +++ b/src/add-ons/kernel/bus_managers/acpi/ACPIPrivate.h
-@@ -28,6 +28,9 @@
+@@ -28,6 +28,10 @@
  
  
  __BEGIN_DECLS
 +
 +#include "Run002DmarSnapshot.h"
 +status_t n150_snapshot_dmar(void*, size_t, size_t*);
++status_t n150_snapshot_mcfg(void*, size_t, size_t*);
  
  extern device_manager_info* gDeviceManager;
  extern pci_module_info* gPCIManager;
@@ -28,7 +29,7 @@
 +#include "Run002DmarProvider.inc"
 --- a/src/add-ons/kernel/bus_managers/acpi/Module.cpp
 +++ b/src/add-ons/kernel/bus_managers/acpi/Module.cpp
-@@ -436,7 +436,13 @@
+@@ -436,7 +436,18 @@
  };
  
  
@@ -37,8 +38,13 @@
 +	n150_snapshot_dmar
 +};
 +
++static n150_dmar_snapshot_module_info sN150McfgSnapshotModule = {
++	{RENKU_N150_MCFG_MODULE, 0, acpi_module_std_ops}, n150_snapshot_mcfg
++};
++
  module_info* modules[] = {
 +	(module_info*)&sN150DmarSnapshotModule,
++	(module_info*)&sN150McfgSnapshotModule,
  	(module_info*)&gACPIModule,
  	(module_info*)&sACPIRootModule,
  	(module_info*)&acpi_ns_dump_module,

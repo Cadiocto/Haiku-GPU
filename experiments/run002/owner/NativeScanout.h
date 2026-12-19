@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_NATIVE_SCANOUT_H
+#define RENKU_RUN002_NATIVE_SCANOUT_H
+#include "ScanoutGgtt.h"
+#include "GgttPlan.h"
+#include <PCI.h>
+namespace n150_copy {
+struct NativeScanoutInfo {
+	DmaRange bar0,bar2,stolen;
+	GgttSpan active;
+	ScanoutInventory backing;
+};
+bool sampleNativeScanout(const pci_info&,int32_t panel,DmaRange stolen,uint32_t ggc,
+	NativeScanoutInfo&);
+bool sameNativeScanout(const NativeScanoutInfo&,const NativeScanoutInfo&);
+}
+#endif

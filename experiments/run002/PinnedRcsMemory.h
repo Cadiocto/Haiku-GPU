@@ -2,7 +2,7 @@
 #ifndef RENKU_RUN002_PINNED_RCS_MEMORY_H
 #define RENKU_RUN002_PINNED_RCS_MEMORY_H
 #include "PinnedCopyMemory.h"
-#include "rcs/RcsStage.h"
+#include "rcs/RcsContext.h"
 namespace n150_copy {
 
 // Real native pinned staging of the RCS datapath's disjoint private PPGTT.
@@ -25,6 +25,8 @@ public:
 	// Call only immediately before a potentially publishing register store;
 	// false takes no new reference and exposes no address. A lost result
 	// after arm() is quarantined, not treated as an unsubmitted job.
+	bool stageContext(const RcsContextProfile&,GgttSpan ring,GgttSpan context,
+		const DmaPage (&global)[kRcsGlobalPages],RcsPageSync);
 	bool arm(RcsNativeView&,RcsPageSync);
 	RcsCheck retire(bool switchedAwayAndIdle,bool orderedGpuWriteback,RcsPageSync);
 	int32_t clear(); // only pre-publication or after verified retirement

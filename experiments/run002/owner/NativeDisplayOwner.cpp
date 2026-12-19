@@ -4,6 +4,7 @@
 #include "NativeDisplayOwner.h"
 #include "DisplayOwnerState.h"
 #include "NativePciLease.h"
+#include "NativeScanout.h"
 
 namespace {
 mutex sLock;
@@ -11,6 +12,8 @@ n150_copy::DisplayOwnerState sState;
 area_id sArea=-1;
 n150_pci_lease_info* sPciLease=nullptr;
 uint64_t sConfigEpoch=0;
+pci_info sPci{};
+n150_copy::NativeScanoutInfo sBacking{};
 
 bool exact(const pci_info& p)
 {
@@ -33,7 +36,7 @@ status_t attach(const pci_info* pci, int32_t area, uint64_t* serial)
 	mutex_lock(&sLock);
 	const status_t r = !surface(area) ? B_BAD_DATA
 		: sState.attach(UINT64_C(0x80391e5046d48086),*serial) ? B_OK : B_BUSY;
-	if (r==B_OK) sArea=area;
+	if (r==B_OK) { sArea=area; sPci=*pci; }
 	mutex_unlock(&sLock);
 	return r;
 }
@@ -42,7 +45,7 @@ status_t detach(uint64_t serial)
 {
 	mutex_lock(&sLock);
 	const bool ok=sState.detach(serial);
-	if (ok) sArea=-1;
+	if (ok) { sArea=-1; sPci={}; }
 	const bool retain=sState.renderBound() || sState.lost() || sPciLease;
 	mutex_unlock(&sLock);
 	return !ok ? B_BAD_VALUE : retain ? B_BUSY : B_OK;
@@ -55,6 +58,30 @@ status_t observe(uint32_t* state)
 	*state=sState.lost() ? 3 : sState.renderBound() ? 2 : sState.display() ? 1 : 0;
 	mutex_unlock(&sLock);
 	return B_OK;
+}
+
+bool sample(n150_copy::NativeScanoutInfo& out)
+{
+	n150_copy::DmaRange stolen{};
+	uint32_t ggc=0;
+	return sPciLease && sPciLease->stolen(sConfigEpoch,&stolen.start,&stolen.bytes,&ggc)==B_OK
+		&& n150_copy::sampleNativeScanout(sPci,sArea,stolen,ggc,out)
+		&& sPciLease->check(sConfigEpoch);
+}
+
+status_t scanout(uint64_t serial,n150_copy::NativeScanoutInfo* out)
+{
+	if (!out) return B_BAD_VALUE;
+	mutex_lock(&sLock);
+	bool ok=sState.held(serial) && sPciLease;
+	if (ok) {
+		n150_copy::NativeScanoutInfo now{};
+		ok=sample(now) && n150_copy::sameNativeScanout(sBacking,now);
+		if (ok) *out=now;
+		else sState.drop(serial,false);
+	}
+	mutex_unlock(&sLock);
+	return ok ? B_OK : B_NOT_ALLOWED;
 }
 
 status_t hold(uint64_t* lease)
@@ -73,10 +100,10 @@ status_t hold(uint64_t* lease)
 			sPciLease=nullptr;
 			return status;
 		}
-		if (sState.take(sState.display(),*lease)) return B_OK;
+		if (sample(sBacking) && sState.take(sState.display(),*lease)) return B_OK;
 		if (sPciLease->release(sConfigEpoch)!=B_OK) return B_BUSY;
 		put_module(RENKU_N150_PCI_LEASE);
-		sPciLease=nullptr; sConfigEpoch=0;
+		sPciLease=nullptr; sConfigEpoch=0; sBacking={};
 		return B_BUSY;
 	}();
 	mutex_unlock(&sLock);
@@ -102,7 +129,7 @@ status_t release(uint64_t lease,bool knownUnpublishedOrRetired)
 	if (sState.held(lease) && sPciLease) {
 		if (knownUnpublishedOrRetired && sPciLease->release(sConfigEpoch)==B_OK) {
 			put_module(RENKU_N150_PCI_LEASE);
-			sPciLease=nullptr; sConfigEpoch=0;
+			sPciLease=nullptr; sConfigEpoch=0; sBacking={};
 			ok=sState.drop(lease,true);
 		} else sState.drop(lease,false);
 	}
@@ -123,7 +150,7 @@ status_t ops(int32 op,...)
 	return B_BAD_VALUE;
 }
 n150_display_owner_info sOwner={{RENKU_N150_DISPLAY_OWNER,0,ops},
-	attach,detach,observe,hold,check,release};
+	attach,detach,observe,hold,check,release,scanout};
 }
 extern "C" {
 module_info* modules[]={&sOwner.info,nullptr};

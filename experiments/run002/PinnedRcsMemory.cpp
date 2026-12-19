@@ -34,6 +34,14 @@ int32_t PinnedRcsMemory::stage(DmaOwner owner,const CopyMemoryPolicy& policy,
 	return B_OK;
 }
 
+bool PinnedRcsMemory::stageContext(const RcsContextProfile& profile,GgttSpan ring,
+	GgttSpan context,const DmaPage (&global)[kRcsGlobalPages],RcsPageSync sync)
+{
+	return fStaged && !fPublished && !fLost && sync && fOwner.stillUsable(fOwner.cookie)
+		&& buildRcsContext(profile,ring,context,kRcsBase,global,fPages)
+		&& sync(global,kRcsGlobalPages) && fOwner.stillUsable(fOwner.cookie);
+}
+
 bool PinnedRcsMemory::arm(RcsNativeView& out,RcsPageSync sync)
 {
 	if (!fStaged || fPublished || fLost || !sync || !fOwner.stillUsable(fOwner.cookie)

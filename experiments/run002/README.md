@@ -231,3 +231,22 @@ EAGAIN, drains once per end-of-stream, and bounds a no-progress decoder.
 For FFmpeg-header-matched mock replay use `media/test-video-pump.sh`.
 See [per-direction qualification](QUALIFICATION.md) for what is built,
 what runs in Lab, and what remains unavailable on physical Chuwi.
+
+### Exclusive experimental candidate, not an installed upgrade
+The default Live manifest is still stock RC2. Build the disposable candidate
+separately using the ACPI snapshot patch and staging files above, then
+`owner/stage-display-candidate.sh`, `pci/stage-pci-lease.sh`, and
+`owner/select-candidate-live.sh` (invoke with bash and the pinned disposable
+checkout). The last step replaces exactly one Intel kernel driver in the
+minimum manifest and preserves both release accelerants. Recheck that the
+actual package contains no stock Intel kernel driver plus candidate together
+before any distribution. The validated RC2 release ISO remains outside this
+flow. No candidate ISO from checkpoints 17–18 has been booted or delivered.
+
+Native render admission requires a single matching MCFG segment-0 ECAM
+and PCI configuration view, live D0/PCI exclusion, stolen scanout backing,
+and a separate platform VT-d lease. A VT-d status snapshot is not the latter.
+RCS now builds a fixed, private Gen12 render context/ring after an explicit
+46D4 topology/RPCS/restore qualification, not by accepting a different PCI
+ID in the N100 implementation. Neither RCS nor BCS can be enabled by a
+user setting or by the presence of these compiled objects.

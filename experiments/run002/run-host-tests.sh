@@ -37,7 +37,7 @@ for suite in 'identity_owner IdentityDmaOwner' 'ggtt_reservation GgttReservation
 	"$work/reservation"
 done
 "$cxx" "${flags[@]}" -Itests/run002-mock tests/run002_pinned_rcs.cpp \
-	experiments/run002/{PinnedRcsMemory,rcs/RcsStage}.cpp -o "$work/pinned-rcs"
+	experiments/run002/{PinnedRcsMemory,rcs/RcsStage,rcs/RcsContext}.cpp -o "$work/pinned-rcs"
 "$work/pinned-rcs"
 "$cxx" "${flags[@]}" tests/run002_bcs_context.cpp experiments/run002/BcsContext.cpp -o "$work/bcs-context"
 "$work/bcs-context"
@@ -49,3 +49,9 @@ done
 "$work/bcs-binding"
 "$cxx" "${flags[@]}" tests/run002_pci_lease.cpp -o "$work/pci-lease"
 "$work/pci-lease"
+"$cxx" "${flags[@]}" -Itests/run002-mmio-mock -Iexperiments/run002 \
+	-Iheaders/private/graphics/intel_extreme tests/run002_native_scanout.cpp \
+	experiments/run002/owner/NativeScanout.cpp -o "$work/native-scanout"
+"$work/native-scanout"
+"$cxx" "${flags[@]}" tests/run002_rcs_context.cpp experiments/run002/rcs/RcsContext.cpp -o "$work/rcs-context"
+"$work/rcs-context"

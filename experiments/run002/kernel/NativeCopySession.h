@@ -15,13 +15,13 @@ public:
 		KernelBcsContextProfile,NativeCopyAuthority);
 	NativeCopySession(const NativeCopySession&)=delete;
 	NativeCopySession& operator=(const NativeCopySession&)=delete;
-	int32_t start(uint64_t epoch,DmaRange registers,GgttSpan allowed,NativeWakeProfile);
+	int32_t start(DmaRange registers,GgttSpan allowed,NativeWakeProfile);
 	JobStatus prepare(uint64_t client,Pattern);
 	JobStatus submit(uint64_t client,uint64_t deadlineUs);
 	JobStatus poll(Check&);
 	JobStatus cancel(uint64_t client);
 	int32_t stop();
-	bool resident() const { return fEpoch!=0; }
+	bool resident() const { return fActive; }
 private:
 	static NativeHardwareFence makeFence(NativeCopySession*);
 	bool live(uint64_t);
@@ -31,7 +31,7 @@ private:
 	NativeGpuMmio fMmio;
 	NativeCopyController fController;
 	uint64_t fEpoch=0;
-	bool fReady=false;
+	bool fActive=false,fReady=false;
 };
 }
 #endif

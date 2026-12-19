@@ -31,16 +31,18 @@ bool NativeCopySession::live(uint64_t epoch)
 	return epoch && fEpoch==epoch && fPlatform.heldAndPowered(fPlatform.cookie,epoch)
 		&& fDma.verify(epoch) && fWake.held(epoch);
 }
-int32_t NativeCopySession::start(uint64_t epoch,DmaRange regs,GgttSpan allowed,NativeWakeProfile wake)
+int32_t NativeCopySession::start(DmaRange regs,GgttSpan allowed,NativeWakeProfile wake)
 {
-	if (fEpoch) return B_BUSY;
-	if (!epoch || !fPlatform.heldAndPowered || !fPlatform.visible
-		|| !fPlatform.provenRetired || !fPlatform.exclusiveIdleExeclists
-		|| !fPlatform.heldAndPowered(fPlatform.cookie,epoch)) return B_NOT_ALLOWED;
-	fEpoch=epoch; // remember partial acquisition, including failed release
+	if (fActive) return B_BUSY;
+	if (!fPlatform.heldAndPowered || !fPlatform.visible || !fPlatform.provenRetired
+		|| !fPlatform.exclusiveIdleExeclists) return B_NOT_ALLOWED;
+	fActive=true; // remember partial acquisition, including failed release
 	const auto fail=[&](status_t err) { return stop()==B_OK ? err : B_BUSY; };
-	if (fDma.acquire()!=IdentityLeaseResult::Ready || !fDma.verify(epoch))
+	if (fDma.acquire()!=IdentityLeaseResult::Ready) return fail(B_NOT_ALLOWED);
+	const auto epoch=fEpoch=fDma.epoch();
+	if (!epoch || !fPlatform.heldAndPowered(fPlatform.cookie,epoch))
 		return fail(B_NOT_ALLOWED);
+
 	const auto parked=fWake.acquire(regs,epoch,wake);
 	if (parked!=B_OK) return fail(parked);
 	if (!live(epoch) || !fPlatform.exclusiveIdleExeclists(fPlatform.cookie,epoch))
@@ -69,14 +71,14 @@ JobStatus NativeCopySession::cancel(uint64_t client)
 }
 int32_t NativeCopySession::stop()
 {
-	if (!fEpoch) return B_OK;
+	if (!fActive) return B_OK;
 	fReady=false;
 	if (fController.queue().retryCleanup()!=JobStatus::Ready || fMmio.close()!=B_OK)
 		return B_BUSY;
 	// Unchanged MMIO with no published command or fully retired work is
 	// proven by queue cleanup; do not clear forcewake after owner revocation.
 	if (fWake.release(fEpoch,true)!=B_OK || !fDma.release()) return B_BUSY;
-	fEpoch=0;
+	fEpoch=0; fActive=false;
 	return B_OK;
 }
 }

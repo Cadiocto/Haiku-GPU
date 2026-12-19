@@ -4,7 +4,7 @@
 #include <stdint.h>
 namespace n150_copy {
 struct PciConfig {
-	uint32_t identity, subsystem, classRev, command, pmcsr, bar0, bar1, bar2, bar3, ggc;
+	uint32_t identity, subsystem, classRev, command, pmcsr, bar0, bar1, bar2, bar3, ggc, bdsmLo, bdsmHi;
 	bool admitted() const
 	{
 		return identity==0x46d48086 && subsystem==0x80391e50 && (classRev>>24)==3
@@ -18,7 +18,8 @@ struct PciConfig {
 	{
 		return identity==a.identity && subsystem==a.subsystem && classRev==a.classRev
 			&& command==a.command && pmcsr==a.pmcsr && bar0==a.bar0 && bar1==a.bar1
-			&& bar2==a.bar2 && bar3==a.bar3 && ggc==a.ggc;
+			&& bar2==a.bar2 && bar3==a.bar3 && ggc==a.ggc
+			&& bdsmLo==a.bdsmLo && bdsmHi==a.bdsmHi;
 	}
 };
 // Caller holds the config gate lock across validation AND hardware access.

@@ -45,6 +45,7 @@ public:
 	CopyMemoryPolicy policy(uint64_t epoch);
 	DmaOwner callbacks();
 	bool verify(uint64_t epoch);
+	uint64_t epoch();
 	bool release(); // called only after CopyJob cleanup, impossible while attached
 private:
 	static bool attach(void*);

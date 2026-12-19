@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_KERNEL_IDENTITY_BACKEND_H
+#define RENKU_RUN002_KERNEL_IDENTITY_BACKEND_H
+#include "IdentityDmaOwner.h"
+#include "NativeDisplayOwner.h"
+#include "NativeScanout.h"
+namespace n150_copy {
+// Contract for a trusted platform owner, NOT a report or fresh read. It
+// must forbid changes to relevant VT-d and platform sleep/power writers
+// across the epoch. This candidate does not assume SMM is synchronized.
+struct NativeVtdRetention {
+	void* cookie;
+	bool (*hold)(void*,uint64_t,const DmarLayout&);
+	bool (*live)(void*,uint64_t);
+	bool (*drop)(void*,uint64_t);
+};
+class NativeIdentityBackend {
+public:
+	explicit NativeIdentityBackend(NativeVtdRetention owner) : fOwner(owner) {}
+	NativeIdentityBackend(const NativeIdentityBackend&)=delete;
+	NativeIdentityBackend& operator=(const NativeIdentityBackend&)=delete;
+	IdentityBackend callbacks();
+	bool scanoutStillHeld(uint64_t);
+private:
+	bool retain(IdentityInventory&);
+	bool sample(uint64_t,const DmarLayout&,DrhdObservation*,size_t);
+	bool release(uint64_t);
+	const NativeVtdRetention fOwner;
+	n150_display_owner_info* fDisplay=nullptr;
+	NativeScanoutInfo fScanout{};
+	DmarLayout fDmar{};
+	uint64_t fEpoch=0;
+	int32_t fAreas[2]{-1,-1};
+	void* fRegisters[2]{};
+	bool fVtdHeld=false;
+};
+}
+#endif

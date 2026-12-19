@@ -18,7 +18,7 @@ enum { ACPI_MTX_TABLES, ACPI_TABLE_ORIGIN_MASK = 3,
 #define RENKU_N150_DMAR_CAPACITY 4096
 #define ACPI_SUCCESS(x) ((x) == 0)
 #define ACPI_FAILURE(x) ((x) != 0)
-struct ACPI_TABLE_HEADER { uint8 bytes[48]; };
+struct ACPI_TABLE_HEADER { uint8 bytes[60]; };
 struct ACPI_TABLE_DESC {
 	uint64_t Address;
 	struct { char Ascii[4]; } Signature;
@@ -53,8 +53,8 @@ int main()
 {
 	entries[0] = {0x1000, {{'D','M','A','R'}}, 48, 1, 0};
 	memcpy(raw.bytes, "DMAR", 4);
-	raw.bytes[4] = sizeof(raw);
-	for (unsigned i = 0; i < sizeof(raw); i++)
+	raw.bytes[4] = 48;
+	for (unsigned i = 0; i < 48; i++)
 		if (i != 9) raw.bytes[9] -= raw.bytes[i];
 	uint8 output[4096];
 	memset(output, 0xff, sizeof(output));
@@ -78,8 +78,24 @@ int main()
 	assert(actual == SIZE_MAX && putsCount == 1 && output[0] == 0xff);
 	raw.bytes[9]--;
 	assert(n150_snapshot_dmar(output, sizeof(output), &actual) == B_OK);
-	assert(actual == sizeof(raw) && putsCount == 2 && !locked
+	assert(actual == 48 && putsCount == 2 && !locked
 		&& entries[0].ValidationCount == 0 && memcmp(output, &raw, actual) == 0
 		&& output[48] == 0xff);
-	puts("PASS: mock ACPICA snapshot uniqueness, extent, reference, checksum and error paths");
+	assert(n150_snapshot_mcfg(output,sizeof(output),&actual)==B_ENTRY_NOT_FOUND);
+	memcpy(entries[0].Signature.Ascii,"MCFG",4);
+	memcpy(raw.bytes,"MCFG",4);
+	raw.bytes[4]=60;
+	raw.bytes[9]=0;
+	uint8 sum=0;
+	for (auto b:raw.bytes) sum+=b;
+	raw.bytes[9]=uint8(-sum);
+	assert(n150_snapshot_mcfg(output,sizeof(output),&actual)==B_BUFFER_OVERFLOW);
+	entries[0].Length=60;
+	assert(n150_snapshot_mcfg(output,59,&actual)==B_BAD_VALUE);
+	assert(n150_snapshot_mcfg(output,sizeof(output),&actual)==B_OK
+		&& actual==60 && putsCount==3 && !locked && entries[0].ValidationCount==0);
+	entries[1]=entries[0];
+	AcpiGbl_RootTableList.CurrentTableCount=2;
+	assert(n150_snapshot_mcfg(output,sizeof(output),&actual)==B_NAME_IN_USE && putsCount==3);
+	puts("PASS: mock ACPICA DMAR and MCFG snapshots, extent, uniqueness, balanced references and errors");
 }

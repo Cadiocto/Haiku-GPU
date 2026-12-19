@@ -92,6 +92,12 @@ bool IdentityDmaOwner::verifyLocked(uint64_t epoch)
 	return false;
 }
 
+uint64_t IdentityDmaOwner::epoch()
+{
+	TryLock lock(fLock);
+	return lock && fRetained && fReady ? fData.epoch : 0;
+}
+
 bool IdentityDmaOwner::verify(uint64_t epoch)
 {
 	TryLock lock(fLock);

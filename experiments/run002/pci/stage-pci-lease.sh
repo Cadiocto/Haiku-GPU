@@ -7,7 +7,8 @@ os=$(cd "${1:?pass disposable staged RenkuOS checkout}" && pwd)
 test "$(git -C "$os" rev-parse HEAD)" = 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
 dst="$os/src/add-ons/kernel/bus_managers/pci"
 test ! -e "$dst/NativePciLease.inc"
-cp "$self"/{NativePciLease.h,NativePciLease.inc,PciLeaseState.h} "$dst/"
+cp "$self"/{NativePciLease.h,NativePciLease.inc,PciLeaseState.h,Segment0.h} "$dst/"
+cp "$self/../acpi/Run002DmarSnapshot.h" "$dst/"
 python3 - "$dst" <<'PY'
 from pathlib import Path
 import sys

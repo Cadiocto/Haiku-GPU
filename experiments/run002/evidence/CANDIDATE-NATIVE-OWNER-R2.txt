@@ -1,0 +1,10 @@
+RUN002 candidate owner + separate BCS/RCS sources. Local native RenkuOS x86_64 Jam; no ISO or CI.
+Pinned RenkuOS/Source 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d, hrev60072+3340.
+PASS native links. Linux UBSan and emulated MMIO checks are separate. No QEMU or physical Chuwi for this checkpoint.
+Verified standard Live v5 and installed RC2 are unchanged.
+f4bc1b445e14f770b47795ba65c0655136fd27277d6f9c8b2235b8622a9a21f7  kernel/bus_managers/acpi/acpi
+6392f50c2e546998c71e4525d6ce969e4955bceaa22d2c8aaade227803d6106d  kernel/bus_managers/pci/pci
+24b888cba69fdb2279998e0de41837285ed1b1269f41f93f12777d26f402539c  kernel/drivers/graphics/intel_extreme_n150_candidate/intel_extreme_n150_candidate
+7c2f9c5a3196c50a3a21d55fca9714a8fdff1e2d3785011a93d091649e9cff57  kernel/generic/n150_offscreen_review/n150_display_owner
+4da8391e05643488fe28de799d580353de19bc0ca662bd681aa66c44766e29ea  kernel/generic/n150_offscreen_review/n150_offscreen_review
+87b05b71a42b5ac5469f9bebb0a0319b8579b5f5a176850021fbfe47698d90c0  media/plugins/ffmpeg/ffmpeg

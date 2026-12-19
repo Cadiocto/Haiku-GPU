@@ -8,6 +8,8 @@ KernelAddon n150_offscreen_review :
 	NativeGpuMmio.cpp
 	NativeCopyStage.cpp
 	NativeCopyController.cpp
+	NativeIdentityBackend.cpp
+	NativeScanout.cpp
 	NativeCopySession.cpp
 	NativeForcewake.cpp
 	NativeCache.cpp
@@ -28,7 +30,7 @@ KernelAddon <driver>n150_run002 :
 	;
 
 Application n150-report : n150-report.cpp : libbe.so ;
-KernelAddon n150_display_owner : NativeDisplayOwner.cpp ;
+KernelAddon n150_display_owner : NativeDisplayOwner.cpp NativeScanout.cpp ;
 
 KernelAddon <driver>n150_buffer_lab : BufferLabDriver.cpp ;
 Application n150-buffer-lab-smoke : buffer-lab-smoke.cpp : libbe.so ;

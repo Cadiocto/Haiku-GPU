@@ -56,3 +56,8 @@ RenkuOS-N150-RC2-x86_64-anyboot.iso • 690814976 bytes • SHA256 fa85b05ba7d77
 - **TEST RESULTS:** локальный Linux UBSan, media negotiation и переключение манифеста PASS. На физическом N150 ускорение ещё не проверено. Более ранний QEMU v5 относится только к сохранённому v5.
 - **IN PROGRESS / DEFECTS / HYPOTHESES:** общий PCI fence не гарантирует неизменность VT-d или ACPI; физическая защита scanout и контекст 46D4 требуют квалификации. RCS/Iris, desktop GPU и аппаратное декодирование не готовы.
 - **NEXT STEPS / RECOVERY:** связать реальный MCFG/ECAM, GPU/DMA и ACPI с защищённой плоскостью и завершением BCS0; не ставить кандидат в рабочую RenkuOS. При дальнейших Live испытаниях обычный RC2 остаётся путём отката.
+
+## RUN002 · сегмент PCI, защищённый scanout и контекст RCS
+- **DONE / BUILD STATUS / TEST RESULTS:** локально слинкованы кандидатные ACPI MCFG/DMAR, PCI ECAM/D0, native scanout lease, BCS session и отдельный RCS context. Host UBSan и нативная сборка не считаются аппаратным приёмочным тестом; хеши `experiments/run002/evidence/CANDIDATE-NATIVE-OWNER-R2.txt`.
+- **IN PROGRESS / DEFECTS / HYPOTHESES:** расхождение PCI/ECAM, stolen, PTE или VT-d должно блокировать использование DMA. Независимая аппаратная аренда VT-d/ACPI и квалификация движков 46D4 ещё отсутствуют. Нет нового аппаратного запуска, Mesa Iris, GPU-композиции или VAAPI decode.
+- **NEXT STEPS / RECOVERY:** завершить native firmware/engine ownership под отдельной загрузкой, затем один содержательный Live для проверки ускорения. Оригинальный RC2 и сохранённый ISO не тронуты.

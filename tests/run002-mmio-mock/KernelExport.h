@@ -13,3 +13,7 @@ area_id map_physical_memory(const char*,uint64_t,size_t,unsigned,unsigned,void**
 status_t delete_area(area_id);
 int64_t system_time();
 status_t snooze(int64_t);
+struct area_info { void* address; size_t size; };
+struct physical_entry { uint64_t address; size_t size; };
+status_t get_area_info(area_id,area_info*);
+status_t get_memory_map(const void*,size_t,physical_entry*,int32_t);
