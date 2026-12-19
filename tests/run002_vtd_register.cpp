@@ -106,6 +106,13 @@ int main()
 		}
 		assert(!l.restore() && l.state()==VtdRegisterLease::Quarantine);
 	}
+	DmaRange protectedSpans[2]{};
+	size_t tracked=0;
+	assert(protectVtdRange(protectedSpans,tracked,{0x10000,0x5000},kVaLimit));
+	assert(protectVtdRange(protectedSpans,tracked,{0x11000,0x1000},kVaLimit));
+	assert(tracked==1 && protectedSpans[0].start==0x10000 && protectedSpans[0].bytes==0x5000);
+	assert(protectVtdRange(protectedSpans,tracked,{0x90000,0x2000},kVaLimit));
+	assert(!protectVtdRange(protectedSpans,tracked,{0xa0000,0x1000},kVaLimit) && tracked==2);
 	VtdMapPlan p{};
 	assert(preserveIdentity(p,{0x400000,68u<<20}));
 	assert(preserveIdentity(p,{0x410000,4096}) && p.count==1);

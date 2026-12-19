@@ -3,7 +3,7 @@
 
 namespace n150_copy {
 status_t NativeVtdImage::prepare(const VtdSlMap* maps,size_t count,
-	unsigned hostBits,uint16_t domain)
+	unsigned hostBits,uint16_t domain,uint64_t keepPage)
 {
 	static_assert(B_PAGE_SIZE==4096);
 	if (fArea>=0) return B_BUSY;
@@ -24,7 +24,7 @@ status_t NativeVtdImage::prepare(const VtdSlMap* maps,size_t count,
 		auto* at=words+i*(B_PAGE_SIZE/sizeof(uint64_t));
 		physical_entry entry{};
 		if (get_memory_map(at,B_PAGE_SIZE,&entry,1)!=B_OK || entry.size!=B_PAGE_SIZE
-			|| !entry.address || (entry.address&4095)
+			|| !entry.address || entry.address==keepPage || (entry.address&4095)
 			|| entry.address>=(UINT64_C(1)<<hostBits)) return fail();
 		for (size_t j=0;j<i;++j)
 			if (tables[j].physical==entry.address) return fail();

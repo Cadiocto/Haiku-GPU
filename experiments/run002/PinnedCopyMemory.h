@@ -20,6 +20,10 @@ struct DmaOwner {
 	bool (*stillUsable)(void*) = nullptr;
 	// Optional transactional seal after every page is staged, before any GGTT write.
 	bool (*seal)(void*) = nullptr;
+	// Optional second-level access; older identity backends keep existing
+	// command/PPGTT validation and bytewise source verification.
+	bool (*mapPinnedPageAccess)(void*,uint64_t physical,uint64_t& deviceAddress,
+		bool writable) = nullptr;
 };
 // Host and bus addresses are not interchangeable under translation.
 struct AddressRestrictions {

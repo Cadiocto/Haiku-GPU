@@ -50,6 +50,7 @@ int main()
 	assert(image.prepare(maps,1,39,2)==B_BUSY);
 	cannotDelete=false; assert(image.discard()==B_OK);
 	alias=false;
+	assert(image.prepare(maps,1,39,2,pa+4096*2)==B_BAD_DATA);
 	const VtdSlMap exposed[]={{0x1000,pa+4096*3,VtdAccess::Read}};
 	assert(image.prepare(exposed,1,39,2)==B_BAD_DATA);
 	puts("PASS: native VM adapter for detached legacy VT-d root/context/SLPT; map failures retain on failed discard");

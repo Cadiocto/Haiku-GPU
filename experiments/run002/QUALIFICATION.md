@@ -49,3 +49,13 @@ non-identity DMA, restore and read-only fault/quarantine on its Intel IOMMU
 model. It did not boot or use the Chuwi GPU. Production remains fail-closed
 on the missing Chuwi v2 platform handoff; hardware acceleration and a new
 Live ISO are not qualified.
+
+### Checkpoint 27
+BCS input pages are read-only in the translated path, the predecessor VT-d
+root is independently excluded, and the exact ADL-N candidate can read
+geometry/media fuse topology under native GT wake. [Linux Gen12 forcewake
+range and use](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/intel_uncore.c),
+[media fuse semantics](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/gt/intel_engine_cs.c)
+and [PCI inventory ceiling](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/i915_pci.c)
+are architectural checks. No RCS/VCS submission or application capability is
+granted by fuse bits or by the native compile.

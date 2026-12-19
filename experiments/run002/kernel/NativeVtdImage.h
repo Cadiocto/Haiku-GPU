@@ -13,7 +13,7 @@ public:
 	NativeVtdImage()=default;
 	NativeVtdImage(const NativeVtdImage&)=delete;
 	NativeVtdImage& operator=(const NativeVtdImage&)=delete;
-	status_t prepare(const VtdSlMap*,size_t,unsigned hostBits,uint16_t domain);
+	status_t prepare(const VtdSlMap*,size_t,unsigned hostBits,uint16_t domain, uint64_t keepPage=0);
 	status_t discard();
 private:
 	friend class NativeTranslatedDma;

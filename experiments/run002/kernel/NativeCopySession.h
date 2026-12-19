@@ -4,6 +4,7 @@
 #include "NativeCopyController.h"
 #include "NativeForcewake.h"
 #include "NativeCachePolicy.h"
+#include "NativeEngineTopology.h"
 
 namespace n150_copy {
 // One resident object per GPU. Inspect/observe and platform ownership
@@ -22,16 +23,19 @@ public:
 	JobStatus poll(Check&);
 	JobStatus cancel(uint64_t client);
 	int32_t stop();
+	bool topology(Topology46d4& out) { return fTopology.read(out); }
 	bool resident() const { return fActive; }
 private:
 	static NativeHardwareFence makeFence(NativeCopySession*);
 	bool live(uint64_t);
 	bool powered(uint64_t);
 	const NativeHardwareFence fPlatform;
+	const NativeCopyAuthority fAuthority;
 	const bool fColdMode;
 	const DmaSession fDma;
 	NativeForcewake fWake;
 	NativeCachePolicy fCache;
+	NativeEngineTopology fTopology;
 	NativeGpuMmio fMmio;
 	NativeCopyController fController;
 	uint64_t fEpoch=0;

@@ -35,7 +35,7 @@ public:
 private:
 	static VtdRegisterIo io(NativeTranslatedDma*);
 	bool hold();
-	bool map(uint64_t,uint64_t&);
+	bool map(uint64_t,uint64_t&,bool writable);
 	bool seal();
 	bool drop();
 	bool buildPolicy(const NativeScanoutInfo&);

@@ -12,6 +12,7 @@ KernelAddon n150_offscreen_review :
 	NativeVtdOwner.cpp
 	NativeVtdImage.cpp
 	NativeTranslatedDma.cpp
+	NativeEngineTopology.cpp
 	VtdRegisterLease.cpp
 	NativeScanout.cpp
 	NativeCopySession.cpp

@@ -116,7 +116,7 @@ int main()
 	}
 	for (bool sealFail: {false,true}) {
 		Fake f; g=&f; f.translated=true; f.paired=true; f.sealBlocked=sealFail;
-		auto p=platform(); p.dma.seal=sealTestMapping; CopyJob job(p);
+		auto p=platform(); p.dma.seal=sealTestMapping; p.dma.mapPinnedPageAccess=mapTestAccess; CopyJob job(p);
 		const auto result=job.prepare(47,paired);
 		if (sealFail) {
 			assert(result==JobStatus::StageFailed && f.seals==1 && !f.ggtt && !f.writes

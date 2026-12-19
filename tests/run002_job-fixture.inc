@@ -13,7 +13,7 @@ struct Fake {
 	bool area = false, lease = false, ggtt = false, liveOwner = true, done = false,
 		visible = true, dmaLive = true, safeScanout = true, failReserve = false, failGgtt = false,
 		failDrop = false, failDelete = false, reenter = false;
-	unsigned stagedPages=0, seals=0;
+	unsigned stagedPages=0, seals=0, roPages=0;
 	unsigned allocations = 0, drops = 0, deletes = 0, releases = 0, writes = 0, stop = 0;
 	uint64_t ticks = 0;
 	uint32_t hwTag = 0;
@@ -105,10 +105,18 @@ static JobPlatform platform()
 	return {nullptr,inspect,{nullptr,hold,map,drop,dmaUsable},{nullptr,now,owned,visible,write},
 		reserve,release,observe,nullptr};
 }
+[[maybe_unused]] static bool mapTestAccess(void* cookie,uint64_t pa,uint64_t& dma,bool writable)
+{
+	const unsigned index=g->stagedPages;
+	const bool expected=index<kSourcePage || index>=kSourcePage+kBacking/kGpuPage;
+	assert(writable==expected);
+	g->roPages+=!writable;
+	return map(cookie,pa,dma);
+}
 [[maybe_unused]] static bool sealTestMapping(void*)
 {
 	assert(g->translated && g->lease && g->area && !g->ggtt && !g->sealed);
-	assert(g->stagedPages==kPageCount+kGlobalPages);
+	assert(g->stagedPages==kPageCount+kGlobalPages && g->roPages==kBacking/kGpuPage);
 	++g->seals;
 	if (g->sealBlocked) return false;
 	return g->sealed=true;

@@ -1,0 +1,7 @@
+Checkpoint 27 after 9d18c0655267bd6689703d7ae18d6abee6dd1da5.
+RenkuOS build base 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d, local Jam x86_64.
+Linux UBSan: prior VT-d root excluded from new table arena; overlapping host exclusions; two RO source pages on translated BCS; exact physical media masks (ADL-N); previous regressions.
+Owner-review RMRR replay after this change: PASS 17408/17408 leaves, both holes, 39 native fixture pages.
+Native ELF SHA-256:
+7f4bfe7910583376584115b43e500859bb2fbc99381ea65674ec323d1220b361  n150_offscreen_review
+No new Live ISO, guest RenkuOS or N150 test. QEMU Q35/EDU DMA belongs to checkpoint 26. CI not dispatched.

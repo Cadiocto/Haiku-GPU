@@ -5,8 +5,9 @@
 namespace n150_copy {
 NativeCopySession::NativeCopySession(DmaSession dma,NativePowerOwner power,
 	NativeHardwareFence platform,KernelBcsContextProfile profile,NativeCopyAuthority authority)
-	: fPlatform(platform), fColdMode(profile.coldModeTransitionVerified), fDma(dma), fWake(power),
+	: fPlatform(platform), fAuthority(authority), fColdMode(profile.coldModeTransitionVerified), fDma(dma), fWake(power),
 	  fCache({this,[](void* c,uint64_t epoch) { return static_cast<NativeCopySession*>(c)->powered(epoch); }}),
+	  fTopology({this,[](void* c,uint64_t epoch) { return static_cast<NativeCopySession*>(c)->powered(epoch); }}),
 	  fMmio(makeFence(this)),
 	  fController(fDma,fMmio,profile,authority)
 {
@@ -49,6 +50,11 @@ int32_t NativeCopySession::start(DmaRange regs,GgttSpan allowed,NativeWakeProfil
 	if (cache!=B_OK) return fail(cache);
 	const auto open=fMmio.open(epoch,allowed,fColdMode);
 	if (open!=B_OK) return fail(open);
+	// Topology consumers are separate from BCS. Unavailable fuse reads
+	// must never create a media capability, nor prevent a qualified BCS test.
+	JobProof qualified{};
+	if (fAuthority.inspect && fAuthority.inspect(fAuthority.cookie,qualified)==Preflight::Ready)
+		fTopology.open(regs,qualified.lease);
 	fReady=true;
 	return B_OK;
 }
@@ -73,7 +79,8 @@ int32_t NativeCopySession::stop()
 {
 	if (!fActive) return B_OK;
 	fReady=false;
-	if (fController.queue().retryCleanup()!=JobStatus::Ready || fMmio.close()!=B_OK || fCache.close()!=B_OK)
+	if (fController.queue().retryCleanup()!=JobStatus::Ready || fMmio.close()!=B_OK
+		|| fTopology.close()!=B_OK || fCache.close()!=B_OK)
 		return B_BUSY;
 	// Unchanged MMIO with no published command or fully retired work is
 	// proven by queue cleanup; do not clear forcewake after owner revocation.

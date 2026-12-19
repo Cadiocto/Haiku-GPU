@@ -17,6 +17,25 @@ inline bool vtdOverlap(DmaRange a,DmaRange b)
 {
 	return a.start<b.start+b.bytes && b.start<a.start+a.bytes;
 }
+// Host exclusions (not PTEs) can union overlaps to keep the independent
+// BARs, stolen and fragmented scanout reservation within the native limit.
+template<size_t Capacity>
+inline bool protectVtdRange(DmaRange (&list)[Capacity],size_t& count,DmaRange in,uint64_t limit)
+{
+	if (!vtdRange(in,limit) || count>Capacity) return false;
+	for (size_t j=0;j<count;) {
+		const auto r=list[j];
+		if (!vtdOverlap(r,in)) { ++j; continue; }
+		const auto start=r.start<in.start?r.start:in.start;
+		const auto end=r.start+r.bytes>in.start+in.bytes?r.start+r.bytes:in.start+in.bytes;
+		in={start,end-start};
+		list[j]=list[--count];
+		j=0;
+	}
+	if (count==Capacity) return false;
+	list[count++]=in;
+	return true;
+}
 // Previously identity-routed display/RMRR keep the same exact locations.
 // Overlap is permitted only for preserved identity mappings and collapsed
 // into the union; private job pages are always disjoint, page by page.
@@ -52,9 +71,10 @@ inline bool preserveIdentity(VtdMapPlan& p,DmaRange in)
 	p.maps[pos]={in.start,in.start,VtdAccess::ReadWrite,uint32_t((end-in.start)/kGpuPage)};
 	return true;
 }
-inline bool appendVtdPrivate(VtdMapPlan& p,uint64_t iova,uint64_t pa)
+inline bool appendVtdPrivate(VtdMapPlan& p,uint64_t iova,uint64_t pa,VtdAccess access=VtdAccess::ReadWrite)
 {
-	if (p.count>=VtdMapPlan::kCapacity || !vtdRange({iova,kGpuPage},kVaLimit)
+	if ((access!=VtdAccess::Read && access!=VtdAccess::ReadWrite)
+		|| p.count>=VtdMapPlan::kCapacity || !vtdRange({iova,kGpuPage},kVaLimit)
 		|| !vtdRange({pa,kGpuPage},UINT64_C(1)<<52) || iova==pa) return false;
 	size_t pos=0;
 	for (size_t i=0;i<p.count;++i) {
@@ -65,7 +85,7 @@ inline bool appendVtdPrivate(VtdMapPlan& p,uint64_t iova,uint64_t pa)
 		pos+=m.iova<iova;
 	}
 	for (size_t i=p.count;i>pos;--i) p.maps[i]=p.maps[i-1];
-	p.maps[pos]={iova,pa,VtdAccess::ReadWrite};
+	p.maps[pos]={iova,pa,access};
 	++p.count;
 	return true;
 }

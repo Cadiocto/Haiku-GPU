@@ -108,3 +108,15 @@ requester quiescence through both switch and rollback. It must not
 derive any of this from TES, the historical OI fixture, lack of an ACPI
 writer, or the successful EDU test. Until that platform-specific provider
 and proof exist, the candidate cannot publish commands on Chuwi.
+
+Checkpoint 27 further separates the platform host-width limit from the
+translated address selected for a BO. The grant's host width cannot exceed
+the live DMAR host width. The observed legacy root page must be confirmed as
+reserved, is rejected if it conflicts with preserved identity mappings or the
+private IOVA window, and is forbidden both as payload and in the new native
+table arena. Both guarded source pages of the BCS pair are read-only to the
+translated requester; destination, control pages and page tables keep the
+rights needed for execution. The identity lane keeps its bytewise proof and
+does not claim page-level VT-d enforcement. QEMU's separate RO test exercises
+the underlying enforcement; the BCS job's mapping roles are covered by the
+mock native job, not QEMU graphics.

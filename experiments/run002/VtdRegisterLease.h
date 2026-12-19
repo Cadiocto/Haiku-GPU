@@ -27,6 +27,7 @@ public:
 	VtdRegisterLease(const VtdRegisterLease&)=delete;
 	VtdRegisterLease& operator=(const VtdRegisterLease&)=delete;
 	State state() const { return fState; }
+	uint64_t priorRoot() const { return fState==Armed ? fOldRoot : 0; }
 	bool arm(uint64_t,unsigned hostBits,uint16_t domain);
 	bool check(uint64_t);
 	bool activate(uint64_t root);

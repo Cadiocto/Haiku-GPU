@@ -70,7 +70,11 @@ int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
 		const auto result = releaseUnpublishedCopy(memory);
 		return result != B_OK ? result : B_BAD_DATA;
 	};
-	if (!mapPinnedPages(cpu,total,owner,policy,addresses)) return fail();
+	if (!mapPinnedPages(cpu,total,owner,policy,addresses,[](unsigned index){
+		// In the guarded BCS copy+color job both pages of the input
+		// surface are read-only to a translated requester.
+		return index<kSourcePage || index>=kSourcePage+kBacking/kGpuPage;
+	})) return fail();
 	for (unsigned i = 0; i < total; ++i) {
 		void* p = static_cast<uint8_t*>(cpu) + i * kGpuPage;
 		auto& page = i < kPageCount ? pages[i] : memory.global[i-kPageCount];

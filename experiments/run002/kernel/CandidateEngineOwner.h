@@ -20,6 +20,7 @@ public:
 	JobStatus submit(uint64_t client,uint64_t deadlineUs);
 	JobStatus poll(Check&);
 	JobStatus cancel(uint64_t client);
+	bool topology(Topology46d4& out) { return fSession.topology(out); }
 	int32_t close(); // failed close keeps the whole owner resident
 private:
 	static NativeCopyAuthority gatedAuthority(CandidateEngineOwner*);
