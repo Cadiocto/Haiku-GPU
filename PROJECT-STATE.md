@@ -37,4 +37,16 @@ Build SHA 7f37a995857d97157937f076dc76c5148ee702ea
 [Actions](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50500405889)
 [RC2](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50500405889/artifacts/17314902419)
 ZIP sha256:e0d90a8efe94fbb769a9ee8c7dbd7a082deaa0e7898f89cd84cc72b86ac0bc05. Проверены SHA-256 архива и 10/10 записей.
-В комплекте три ELF64 и тестовые скрипты. ISO не собирался.
+В комплекте три ELF64 и тестовые скрипты. Драйвер собран отдельно. Статус Live ISO ниже.
+
+## Live ISO • RC2 • 19.12.2026
+Первые две попытки 50501085238 и 50502572668 остановились после сборки на правах доступа при проверке и копировании. Исправлен экспорт одного файла ISO.
+[Run 50503716690](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50503716690) SUCCESS, job 155832462842, commit f268c82c25471c4937182ab6b0f7e83127d5db3f.
+[RenkuOS-N150-RC2-Live.zip](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50503716690/artifacts/17315839270) • sha256:27fc7370a591e6cc065b316c6aea9e92de59da6b632bccc0988ffca8553faf84
+RenkuOS-N150-RC2-x86_64-anyboot.iso • 690814976 bytes • SHA256 fa85b05ba7d77ccfc98af3b15b7234766115f0c69654e346a1d6c597192a850b
+Контрольные суммы ZIP и ISO сверены после скачивания. Из BFS и HPKG прочитаны файлы внутри образа, проверена ссылка dev/graphics/intel_extreme.
+- intel_extreme SHA256 4fbeb22eb915e263711c11ac7942e1b7b370df7025e0827453f6738fcae4aa61
+- intel_extreme_n150.accelerant SHA256 6f279a1acce635da39331988c823aee0a705e9792f02d3ee63207db784820ef4
+
+Совпадение RC2 подтверждено. QEMU pc TCG с CD, баннер ядра через 5 секунд, 60 секунд без наблюдаемых маркеров сбоя. UEFI USB и панель N150 не проверены.
+Для Live достаточно записать ISO как образ на отдельную флешку. Скрипт установки не нужен. При проблемах извлечь USB и загрузиться в прежнюю ОС.
