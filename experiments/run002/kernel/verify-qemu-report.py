@@ -2,7 +2,9 @@
 """Verify the unsupported-GPU report was produced inside a throwaway guest disk."""
 import mmap
 import sys
-sig = b"RENKU-N150 RUN002 read-only report v3\n"
+version = sys.argv[2] if len(sys.argv) > 2 else "3"
+if version not in ("3","4"): raise SystemExit("expected version 3 or 4")
+sig = ("RENKU-N150 RUN002 read-only report v" + version + "\n").encode()
 done = b"capture=complete\n"
 with open(sys.argv[1], "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as disk:
     pos = -1
@@ -10,7 +12,7 @@ with open(sys.argv[1], "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_R
         pos = disk.find(sig, pos + 1)
         if pos < 0:
             raise SystemExit("complete guest report not found")
-        found = disk[pos:pos + 2048]
+        found = disk[pos:pos + 16384]
         end = found.find(done)
         if end >= 0:
             report = found[:end + len(done)]
@@ -21,5 +23,7 @@ with open(sys.argv[1], "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_R
                                  b"DRHD=unknown RMRR=unknown address_bits=unknown"):
                     if required not in report:
                         raise SystemExit("unexpected foreign-device result")
+                if version == "4" and b"ggtt_scanout_sample=not_run table_kib=0 pages=0 runs=0" not in report:
+                    raise SystemExit("unexpected foreign-device GGTT result")
                 print(report.decode("ascii"), end="")
                 break

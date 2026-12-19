@@ -10,7 +10,7 @@ using namespace n150_copy;
 alignas(4096) static uint8_t bytes[kGpuPage * (kPageCount + kGlobalPages)];
 struct Fake {
 	bool area = false, lease = false, ggtt = false, liveOwner = true, done = false,
-		visible = true, safeScanout = true, failReserve = false, failGgtt = false,
+		visible = true, dmaLive = true, safeScanout = true, failReserve = false, failGgtt = false,
 		failDrop = false, failDelete = false, reenter = false;
 	unsigned allocations = 0, drops = 0, deletes = 0, releases = 0, writes = 0, stop = 0;
 	uint64_t ticks = 0;
@@ -38,6 +38,7 @@ int32_t get_memory_map(const void* p, size_t n, physical_entry* entry, int32_t c
 	*entry = {0x400000 + uint64_t(static_cast<const uint8_t*>(p) - bytes), n};
 	return B_OK;
 }
+static bool dmaUsable(void*) { return g->dmaLive && g->lease; }
 static bool hold(void*) { if (g->lease) return false; return g->lease = true; }
 static bool map(void*, uint64_t pa, uint64_t& dma) { dma = pa + 0x800000; return true; }
 static bool drop(void*)
@@ -96,7 +97,7 @@ static Retirement observe(void*, const JobProof&, const GgttPlan&, const BcsLife
 }
 static JobPlatform platform()
 {
-	return {nullptr,inspect,{nullptr,hold,map,drop},{nullptr,now,owned,visible,write},
+	return {nullptr,inspect,{nullptr,hold,map,drop,dmaUsable},{nullptr,now,owned,visible,write},
 		reserve,release,observe,nullptr};
 }
 static void mockCompletion(bool stale)

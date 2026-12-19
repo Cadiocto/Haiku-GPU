@@ -1,0 +1,29 @@
+--- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
++++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
+@@ -15,6 +15,7 @@
+ 
+ #include "AVCodecDecoder.h"
+ #include "Run002CpuFrame.h"
++#include "Run002Vaapi.h"
+ 
+ #include <new>
+ 
+@@ -403,6 +404,9 @@
+ status_t
+ AVCodecDecoder::_OpenVideoCodec()
+ {
++	// Leave platform-specific decoders and the normal stock path alone.
++	const bool attemptedVaapi = fContextCodec == fCodec
++		&& Run002ConfigureVaapi(fCodecContext,fCodec,getenv("RENKU_N150_VAAPI_DEVICE"));
+ 	if (avcodec_open2(fCodecContext, fContextCodec, NULL) >= 0) {
+ 		if (fContextCodec != fCodec) {
+ 			TRACE("AVCodecDecoder: %s instead of %s\n", fContextCodec->name,
+@@ -410,7 +414,7 @@
+ 		}
+ 		return B_OK;
+ 	}
+-	if (fContextCodec == fCodec)
++	if (fContextCodec == fCodec && !attemptedVaapi)
+ 		return B_ERROR;
+ 
+ 	fCodecContext->extradata = NULL;

@@ -7,6 +7,10 @@ KernelAddon n150_offscreen_review :
 	CopyJob.cpp
 	BcsDispatch.cpp
 	PinnedCopyMemory.cpp
+	IdentityDmaOwner.cpp
+	GgttReservation.cpp
+	PinnedRcsMemory.cpp
+	Run002Rcs.cpp
 	;
 
 KernelAddon <driver>n150_run002 :

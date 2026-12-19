@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+if [ FIsBuildFeatureEnabled mesa ] {
+	UseBuildFeatureHeaders mesa ;
+	Includes [ FGristFiles gl_probe.cpp ] : [ BuildFeatureAttribute mesa : headers ] ;
+	Application n150-gl-probe : gl_probe.cpp : be [ BuildFeatureAttribute mesa : library ] ;
+}
+if [ FIsBuildFeatureEnabled ffmpeg ] {
+	UseBuildFeatureHeaders ffmpeg ;
+	Includes [ FGristFiles codec-capabilities.cpp ] : [ BuildFeatureAttribute ffmpeg : headers ] ;
+	Application n150-codecs : codec-capabilities.cpp : [ BuildFeatureAttribute ffmpeg : libraries ] ;
+	Application n150-media-smoke : media-smoke.cpp : be media ;
+}

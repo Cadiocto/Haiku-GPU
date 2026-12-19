@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "Run002Report.h"
+#include "ScanoutGgtt.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -37,6 +38,23 @@ static const char* dmarStage(uint32_t stage)
 	}
 }
 
+static const char* ggttSample(uint32_t value)
+{
+	switch (static_cast<n150_copy::ScanoutRead>(value)) {
+		case n150_copy::ScanoutRead::NotRun: return "not_run";
+		case n150_copy::ScanoutRead::NeedsIdentitySnapshot: return "no_identity_snapshot_or_scanout";
+		case n150_copy::ScanoutRead::UnqualifiedPci: return "unqualified_pci";
+		case n150_copy::ScanoutRead::UnsupportedWindow: return "unsupported_window";
+		case n150_copy::ScanoutRead::MapFailed: return "map_failed";
+		case n150_copy::ScanoutRead::Unstable: return "unstable";
+		case n150_copy::ScanoutRead::UnsupportedPte: return "unsupported_pte";
+		case n150_copy::ScanoutRead::Alias: return "alias";
+		case n150_copy::ScanoutRead::Fragmented: return "too_many_runs";
+		case n150_copy::ScanoutRead::Observed: return "observed";
+	}
+	return "invalid";
+}
+
 int main()
 {
 	const int fd = open(RENKU_N150_REPORT_FILE,O_RDONLY);
@@ -57,6 +75,8 @@ int main()
 		|| r.version != N150_REPORT_VERSION || r.bytes != sizeof(r) || r.drhdCount > 16
 		|| r.rmrrCount > 16 || r.dmarStage > N150_DMAR_OK
 		|| (r.dmarStage == N150_DMAR_OK) != (r.dmar == N150_CONFIRMED)
+		|| r.ggttSample > static_cast<uint32_t>(n150_copy::ScanoutRead::Observed)
+		|| r.ggttScanoutPages > n150_copy::kScanoutPages || r.ggttScanoutRuns > n150_copy::kScanoutRuns
 		|| r.submissionEnabled) {
 		fputs("invalid or incompatible no-submit report\n",stderr);
 		return 2;
@@ -86,6 +106,8 @@ int main()
 	printf("protected_dma_ranges=%s dma_owner=%s ggtt_owner=%s bcs_owner=%s bcs_context_46d4=%s\n",
 		evidence(r.protectedRanges),evidence(r.dmaOwner),evidence(r.ggttOwner),
 		evidence(r.bcsOwner),evidence(r.bcsContext));
+	printf("ggtt_scanout_sample=%s table_kib=%u pages=%u runs=%u (not ownership)\n",
+		ggttSample(r.ggttSample),r.ggttTableKiB,r.ggttScanoutPages,r.ggttScanoutRuns);
 	printf("submission_enabled=0 hardware_acceleration_tested=0 blocker_code=%u\n",r.blocker);
 	return ferror(stdout) ? 3 : 0;
 }

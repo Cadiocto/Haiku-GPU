@@ -16,6 +16,12 @@ bool stageRcs(const RcsPage (&pages)[kRcsPages], uint64_t base,
 // Use one page set for both the executable resource image and PTEs.
 bool stageMappedRcs(const DmaPage (&pages)[kRcsVmPages], unsigned pat,
 	unsigned variant, const DmaRange* excluded, size_t count);
+// A separate variant for a future qualified native RCS job. Insert two
+// ordered 64-bit post-sync writes to the private proof page, never GGTT.
+bool stageRcsProof(const DmaPage (&pages)[kRcsVmPages],unsigned pat,unsigned variant,
+	const DmaRange* excluded,size_t count,uint32_t sequence,uint32_t nonce);
+RcsCheck checkRcsProof(const uint32_t* target,const volatile uint32_t* receipt,
+	unsigned variant,uint32_t sequence,uint32_t nonce,bool retired,bool cpuVisible);
 // Reads only the optional proof test target, not a framebuffer.
 RcsCheck checkRcsPixels(const uint32_t* target, size_t words,
 	unsigned variant, uint32_t nonce, const Completion& completion);

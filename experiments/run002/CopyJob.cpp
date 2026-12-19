@@ -33,6 +33,7 @@ Preflight CopyJob::preflight(JobProof& out) const
 	if (!lease.cookie || !fPlatform.broker.stillOwned)
 		return Preflight::NoOwner;
 	if (!fPlatform.dma.hold || !fPlatform.dma.drop || !fPlatform.dma.mapPinnedPage
+		|| !fPlatform.dma.stillUsable
 		|| !validCopyMemoryPolicy(out.memoryPolicy))
 		return Preflight::DmaOwnershipUnverified;
 	if (!ggttSpan(out.scanout)) return Preflight::ScanoutUnverified;
@@ -79,10 +80,11 @@ JobStatus CopyJob::prepare(uint64_t client, Pattern pattern)
 	const RingInput in{fPlan.ring.offset,fPlan.hwsp.offset,fPlan.evidence.offset,
 		fPlan.context.offset,fTicket.sequence,fNonce};
 	RingTails tails{};
-	if (!packBcsRing(in,ring,kGpuPage/4,tails)) return fail();
+	if (!packBcsRing(in,ring,kGpuPage/4,tails)
+		|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return fail();
 	fGgtt = true;
-	if (!fPlatform.reserveAndStage(fPlatform.cookie,p,fPlan,fMemory.global,fMemory.root,tails))
-		return fail();
+	if (!fPlatform.reserveAndStage(fPlatform.cookie,p,fPlan,fMemory.global,fMemory.root,tails)
+		|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return fail();
 	return JobStatus::Ready;
 }
 
@@ -96,8 +98,28 @@ JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs)
 	fLastClock = fPlatform.broker.nowUs(fPlatform.broker.cookie);
 	fDeadline = deadlineUs;
 	fMemory.fMayBePublished = true;
+	// Couple the held memory epoch to each ownership check in dispatch,
+	// including the checks before and after the LOAD write.
+	const BcsBroker guarded{this,
+		[](void* opaque) {
+			const auto& p = static_cast<CopyJob*>(opaque)->fPlatform;
+			return p.broker.nowUs(p.broker.cookie);
+		},
+		[](void* opaque,const BcsLease& lease,const BcsProfile& profile,const GgttPlan& plan) {
+			const auto& p = static_cast<CopyJob*>(opaque)->fPlatform;
+			return p.dma.stillUsable(p.dma.cookie)
+				&& p.broker.stillOwned(p.broker.cookie,lease,profile,plan);
+		},
+		[](void* opaque) {
+			const auto& p = static_cast<CopyJob*>(opaque)->fPlatform;
+			return p.broker.makeVisible(p.broker.cookie);
+		},
+		[](void* opaque,uint32_t reg,uint32_t data) {
+			const auto& p = static_cast<CopyJob*>(opaque)->fPlatform;
+			return p.broker.write32(p.broker.cookie,reg,data);
+		}};
 	const auto r = dispatchBcs(fLifetime,fTicket,fProof.lease,fProof.profile,
-		fPlan,fPlatform.broker,deadlineUs,fLastClock);
+		fPlan,guarded,deadlineUs,fLastClock);
 	if (r.state == BcsDispatchState::Published) {
 		// Include the final dispatch ownership check in the polling timeline.
 		fLastClock = r.lastClockUs;
@@ -127,11 +149,13 @@ JobStatus CopyJob::poll(Check& out)
 	if (fLifetime.state() == BcsLifetime::Quarantined) return JobStatus::Quarantine;
 	if (fLifetime.state() != BcsLifetime::Published) return JobStatus::Blocked;
 	const auto now = fPlatform.broker.nowUs(fPlatform.broker.cookie);
-	if (now < fLastClock || now >= fDeadline) return quarantine();
+	if (now < fLastClock || now >= fDeadline
+		|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return quarantine();
 	const auto r = fPlatform.observe(fPlatform.cookie,fProof,fPlan,fTicket);
+	const bool dmaStillUsable = fPlatform.dma.stillUsable(fPlatform.dma.cookie);
 	const auto after = fPlatform.broker.nowUs(fPlatform.broker.cookie);
 	if (after < now || after >= fDeadline || !r.ownerStillHeld
-		|| !r.noFault || !r.scanoutUnchanged)
+		|| !r.noFault || !r.scanoutUnchanged || !dmaStillUsable)
 		return quarantine();
 	fLastClock = after;
 	if (!r.engineIdle || !r.switchedAway || !r.completedContext || !r.cpuVisible)

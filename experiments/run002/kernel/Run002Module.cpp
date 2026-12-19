@@ -11,6 +11,7 @@
 #include "Run002DmarSnapshot.h"
 #include "Run002Probe.h"
 #include "ProbeDmar.h"
+#include "ScanoutGgtt.h"
 
 using namespace n150_copy;
 
@@ -106,6 +107,76 @@ bool sampleVtd(uint64_t mmio, VtdSnapshot& out)
 	return true;
 }
 
+// Read only after the independent platform checks. This is diagnostic,
+// not a held owner or permission to write an invalid-looking slot.
+ScanoutRead snapshotScanout(DmaRange regs,DmaRange aperture,
+	const DmarLayout& layout,const DrhdObservation* before,n150_probe_report& report)
+{
+	if (report.identityDma != N150_CONFIRMED || report.activeScanout != N150_CONFIRMED)
+		return ScanoutRead::NeedsIdentitySnapshot;
+	if (report.revision != 0) return ScanoutRead::UnqualifiedPci;
+	size_t length = 0;
+	const auto* boot = static_cast<const frame_buffer_boot_info*>(
+		get_boot_item(FRAME_BUFFER_BOOT_INFO,&length));
+	if (!boot || length < sizeof(*boot)) return ScanoutRead::UnsupportedWindow;
+	const auto fb = boot->physical_frame_buffer;
+	pci_module_info* pci = nullptr;
+	if (get_module(B_PCI_MODULE_NAME,reinterpret_cast<module_info**>(&pci)) != B_OK)
+		return ScanoutRead::UnqualifiedPci;
+	const auto cfg = [&](unsigned off,unsigned bytes) {
+		return pci->read_pci_config(0,2,0,off,bytes);
+	};
+	const uint32_t ggc = cfg(0x50,2), cmd = cfg(PCI_command,2);
+	const auto target = [&]() {
+		return cfg(0,4) == UINT32_C(0x46d48086)
+			&& cfg(0x2c,4) == UINT32_C(0x80391e50) && cmd < 0xffff
+			&& (cmd & PCI_command_memory) && cfg(PCI_command,2) == cmd && cfg(0x50,2) == ggc;
+	};
+	const auto take = [&]() {
+		if (!target()) return ScanoutRead::UnqualifiedPci;
+		ScanoutWindow w{};
+		if (!scanoutWindow(regs,aperture,fb,ggc,w) || !nonRam(w.mmio,w.bytes))
+			return ScanoutRead::UnsupportedWindow;
+		report.ggttTableKiB = w.tableKiB;
+		auto* words = static_cast<uint64_t*>(malloc(kScanoutPages*sizeof(uint64_t)));
+		if (!words) return ScanoutRead::MapFailed;
+		void* mapped = nullptr;
+		const area_id id = map_physical_memory("n150 review scanout GGTT RO",w.mmio,w.bytes,
+			B_ANY_KERNEL_ADDRESS | B_UNCACHED_MEMORY,B_KERNEL_READ_AREA,&mapped);
+		if (id < 0) { free(words); return ScanoutRead::MapFailed; }
+		const auto* ptes = static_cast<const volatile uint64_t*>(mapped) + w.firstEntry;
+		for (unsigned i = 0; i < kScanoutPages; ++i) words[i] = ptes[i];
+		bool stable = true;
+		for (unsigned i = 0; i < kScanoutPages; ++i)
+			if (words[i] != ptes[i]) { stable = false; break; }
+		const auto unmapped = delete_area(id);
+		ScanoutInventory d{};
+		const auto result = stable && unmapped == B_OK
+			? collectScanout(words,kScanoutPages,d) : ScanoutRead::Unstable;
+		free(words);
+		if (result != ScanoutRead::Observed) return result;
+		n150_probe_report updated{};
+		probeBootFramebuffer(regs,aperture,(cmd & PCI_command_memory) != 0,updated);
+		if (!target() || updated.activeScanout != N150_CONFIRMED
+			|| boot->physical_frame_buffer != fb)
+			return ScanoutRead::Unstable;
+		// Check both remappers again; status after the mapping isn't a lock.
+		for (unsigned i = 0; i < layout.unitCount; ++i) {
+			VtdSnapshot raw{};
+			if (!sampleVtd(layout.units[i].mmio,raw)
+				|| raw.status != before[i].globalStatus)
+				return ScanoutRead::Unstable;
+		}
+		report.ggttScanoutPages = d.pages;
+		report.ggttScanoutRuns = d.runs;
+		return ScanoutRead::Observed;
+	};
+	const auto result = take();
+	put_module(B_PCI_MODULE_NAME);
+	return result;
+}
+
+
 Preflight probePlatform(n150_probe_report& report)
 {
 	pci_module_info* pci = nullptr;
@@ -198,6 +269,8 @@ Preflight probePlatform(n150_probe_report& report)
 			return Preflight::DmaOwnershipUnverified;
 		case IdentityDma::Candidate:
 			report.identityDma = N150_CONFIRMED;
+			report.ggttSample = static_cast<uint32_t>(
+				snapshotScanout(protectedMmio[0],protectedMmio[1],layout,observed,report));
 			return Preflight::DmaOwnershipUnverified;
 		default:
 			return Preflight::TranslationUnverified;

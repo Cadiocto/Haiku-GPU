@@ -7,7 +7,7 @@ trap 'rm -rf "$work"' EXIT
 cxx=${CXX:-g++}
 flags=(-std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all)
 for test in layout run002_copy run002_packet run002_ppgtt run002_ring run002_dmar \
-	run002_dmar_provider run002_probe run002_probe_dmar run002_dma_admit run002_ggtt run002_media run002_rotation run002_timer; do
+	run002_dmar_provider run002_probe run002_probe_dmar run002_dma_admit run002_ggtt run002_scanout_ggtt run002_media run002_rotation run002_timer; do
 	"$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/"$test".cpp -o "$work/test"
 	"$work/test"
 done
@@ -31,3 +31,11 @@ python3 tests/hooks.py
 	experiments/run002/{CopyJob,PinnedCopyMemory,BcsDispatch,rcs/RcsStage}.cpp -o "$work/job-extra"
 "$work/job-extra"
 python3 tests/run002_report_v3.py
+for suite in 'identity_owner IdentityDmaOwner' 'ggtt_reservation GgttReservation'; do
+	read -r test source <<< "$suite"
+	"$cxx" "${flags[@]}" "tests/run002_$test.cpp" "experiments/run002/$source.cpp" -o "$work/reservation"
+	"$work/reservation"
+done
+"$cxx" "${flags[@]}" -Itests/run002-mock tests/run002_pinned_rcs.cpp \
+	experiments/run002/{PinnedRcsMemory,rcs/RcsStage}.cpp -o "$work/pinned-rcs"
+"$work/pinned-rcs"

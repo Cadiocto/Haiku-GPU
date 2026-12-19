@@ -76,6 +76,48 @@ bool stageMappedRcs(const DmaPage (&pages)[kRcsVmPages], unsigned pat,
 	return stageRcs(resource,kRcsBase,variant,excluded,count);
 }
 
+bool stageRcsProof(const DmaPage (&pages)[kRcsVmPages],unsigned pat,unsigned variant,
+	const DmaRange* excluded,size_t count,uint32_t sequence,uint32_t nonce)
+{
+	using namespace NativeGpu::RcsDrawData;
+	constexpr size_t words = sizeof(Batch)/sizeof(Batch[0]);
+	constexpr uint32_t pipe = UINT32_C(0x7a000004), flags = UINT32_C(0x00101020);
+	constexpr uint32_t end = UINT32_C(0x05000000);
+	// The pinned baseline ends in a CS stall + RT/data-cache flush.
+	// Refuse to silently patch a different generated tail.
+	static_assert(words >= 7 && words + 6 <= kGpuPage/4);
+	static_assert(Batch[words-7] == pipe && Batch[words-6] == flags
+		&& Batch[words-5] == 0 && Batch[words-4] == 0 && Batch[words-3] == 0
+		&& Batch[words-2] == 0 && Batch[words-1] == end);
+	if (!sequence || sequence == UINT32_MAX || !nonce || nonce == UINT32_MAX
+		|| !stageMappedRcs(pages,pat,variant,excluded,count)) return false;
+	constexpr uint32_t privateProofVa = uint32_t(kRcsBase + 7*kGpuPage);
+	// i915 v6.6 intel_gpu_commands.h: QW_WRITE=1<<14. Preserve the
+	// generated stall and flush bits; clear the global-GTT bit.
+	constexpr uint32_t writeImmediate = UINT32_C(1) << 14;
+	const uint32_t withReceipt[]{pipe,flags | writeImmediate,privateProofVa+8,0,nonce,~nonce,
+		pipe,flags | writeImmediate,privateProofVa,0,sequence,~sequence,end};
+	auto* gpuBatch = reinterpret_cast<uint32_t*>(pages[8].cpu);
+	for (unsigned i=0;i<sizeof(withReceipt)/sizeof(withReceipt[0]);++i)
+		gpuBatch[words-7+i] = withReceipt[i];
+	auto* proof = reinterpret_cast<uint32_t*>(pages[15].cpu);
+	proof[0]=proof[1]=proof[2]=proof[3]=0;
+	return true;
+}
+
+RcsCheck checkRcsProof(const uint32_t* target,const volatile uint32_t* receipt,
+	unsigned variant,uint32_t sequence,uint32_t nonce,bool retired,bool cpuVisible)
+{
+	if (!target || !receipt || !sequence || sequence == UINT32_MAX
+		|| !nonce || nonce == UINT32_MAX || variant > 3) return RcsCheck::BadInput;
+	// Do not dereference either mapping before independent retirement and
+	// visibility evidence. A valid marker by itself is not a GPU fence.
+	if (!retired || !cpuVisible) return RcsCheck::Pending;
+	const uint32_t seq = receipt[0], inverse = receipt[1], value = receipt[2], complement = receipt[3];
+	if (seq != sequence || inverse != ~sequence) return RcsCheck::Pending;
+	return checkRcsPixels(target,1024,variant,nonce,{sequence,seq,value,complement,true,true});
+}
+
 RcsCheck checkRcsPixels(const uint32_t* target, size_t words, unsigned variant,
 	uint32_t nonce, const Completion& c)
 {

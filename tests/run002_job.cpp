@@ -18,7 +18,7 @@ int main()
 		assert(bytes[kSourcePage * kGpuPage + kGuard] == 0x67);
 		assert(job.close(99) == JobStatus::Cancelled && f.allocations == 2);
 	}
-	for (unsigned interruption = 0; interruption < 8; ++interruption) {
+	for (unsigned interruption = 0; interruption < 9; ++interruption) {
 		Fake f; g = &f; CopyJob job(platform());
 		assert(job.prepare(47) == JobStatus::Ready);
 		if (interruption < 5) f.stop = interruption + 1;
@@ -29,6 +29,7 @@ int main()
 			if (interruption == 5) f.ticks = 200;
 			if (interruption == 6) f.liveOwner = false;
 			if (interruption == 7) f.safeScanout = false;
+			if (interruption == 8) f.dmaLive = false;
 			assert(job.poll(c) == JobStatus::Quarantine);
 		}
 		assert(job.close(47) == JobStatus::Quarantine);

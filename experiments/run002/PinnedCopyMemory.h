@@ -15,6 +15,9 @@ struct DmaOwner {
 	bool (*mapPinnedPage)(void*, uint64_t physical, uint64_t& deviceAddress);
 	// False retains the lease and all not-yet-revoked mappings for retry.
 	bool (*drop)(void*);
+	// Mandatory for publishable CopyJob paths. A false result invalidates
+	// an in-flight job; the buffers cannot be released on this observation.
+	bool (*stillUsable)(void*) = nullptr;
 };
 // Host and bus addresses are not interchangeable under translation.
 struct AddressRestrictions {

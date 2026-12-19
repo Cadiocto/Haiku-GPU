@@ -10,8 +10,11 @@ FIELD = STATES
 
 def classify(data):
     lines = data.splitlines()
-    if not lines or lines[0] != 'RENKU-N150 RUN002 read-only report v3':
-        raise ValueError('not a v3 report')
+    if not lines or lines[0] not in (
+        'RENKU-N150 RUN002 read-only report v3', 'RENKU-N150 RUN002 read-only report v4'
+    ):
+        raise ValueError('not a v3/v4 report')
+    version = int(lines[0][-1])
     if lines[-1] != 'capture=complete':
         raise ValueError('capture not complete')
 
@@ -33,6 +36,21 @@ def classify(data):
         rf'protected_dma_ranges=({FIELD}) dma_owner=({FIELD}) ggtt_owner=({FIELD}) '
         rf'bcs_owner=({FIELD}) bcs_context_46d4=({FIELD})')
     (blocker,) = match(r'submission_enabled=0 hardware_acceleration_tested=0 blocker_code=(\d+)')
+    physical_stamp = ''
+    if version == 4:
+        stage_ggtt, kib, pages, runs = match(
+            r'ggtt_scanout_sample=([a-z0-9_]+) table_kib=(\d+) pages=(\d+) runs=(\d+) \(not ownership\)')
+        kib, pages, runs = int(kib), int(pages), int(runs)
+        if stage_ggtt == 'observed':
+            if (pci != 'confirmed' or scan != 'confirmed' or vtd != 'confirmed'
+                    or can_id != 'confirmed' or kib not in (2048,4096,8192)
+                    or pages != 2250 or not (1 <= runs <= 58)):
+                raise ValueError('inconsistent scanout GGTT observation')
+        elif pages or runs:
+            raise ValueError('failed scanout observation may not claim physical coverage')
+        if pci != 'confirmed' and (stage_ggtt != 'not_run' or kib):
+            raise ValueError('foreign or missing device cannot have GGTT observations')
+        physical_stamp = f'; GGTT sample={stage_ggtt}, pages={pages}, runs={runs}'
     if proof != (UNKNOWN,) * 5:
         raise ValueError('unexpected ownership claim in v3')
     if pci != 'confirmed':
@@ -42,7 +60,7 @@ def classify(data):
     if matches != '1':
         raise ValueError('confirmed device must match exactly once')
 
-    summary = f'46D4 stepping={stepping}; boot={boot_layout}/{boot_area}, stride={stride}, scanout={scan}'
+    summary = f'46D4 stepping={stepping}; boot={boot_layout}/{boot_area}, stride={stride}, scanout={scan}' + physical_stamp
     if stage != 'parsed':
         if dmar == 'confirmed' or counts != (UNKNOWN,) * 3 or vtd != UNKNOWN or can_id != UNKNOWN:
             raise ValueError('unparsed table cannot have VT-d conclusions')

@@ -139,3 +139,54 @@ after `media/cpu-transfer.patch`. On Linux,
 `bash media/test-frame-publication.sh /path/to/pinned/RenkuOS-Source`
 replays mocked codec/filter failures through the actual patched methods.
 Neither patch enables a hardware decoder, and neither is in Probe v3.
+
+## Physical v3 and unified Lab Live
+
+The physical v3 review confirmed the bounded DMAR revision-2 parser,
+both VT-d samples with TES clear in that diagnostic boot, and the same
+RC2 boot layout and active plane. The source was a photograph, not a
+fresh IOMMU lease or raw report. The physical result was blocker 6.
+Do not infer what the next boot will do from this observation.
+
+New native experimental components:
+- `IdentityDmaOwner` builds an epoch-bound identity mapping policy from
+  complete host backing, MMIO, stolen memory and RMRR supplied by the
+  device and address-space owner. A fresh, contradictory VT-d result
+  invalidates the epoch. CopyJob links this validation to publish and
+  retirement. Neither a PCI identity, a report, nor RenkuOS's cooperative
+  PCI legacy reservation can attach the unchanged RC2 as a proven owner.
+- `GgttReservation` validates seven private slots against scanout and
+  forbidden spans, saves exact words, verifies stores, restores only its
+  own mutation, and requires synchronous invalidation. An uncertain
+  restore keeps the pinned job. The native PCI/PM/GGTT owner must hold
+  the hardware lock and implement the qualified MMIO/TLB provider.
+- The v4 probe sizes a **read-only** Gen12 GGTT window from BAR0 and GGC.
+  Under a complete transient TES-off observation, it samples the exact
+  2250 pages for RC2 twice and reports just summary counts or a reason
+  for refusal. This is not a reservation or proof of protected ranges.
+- RCS gets a separate native pinned PPGTT and test triangle staging path.
+  An ordered private post-sync receipt binds the sequence and nonce to
+  the pixel verifier, with independent retirement and cache visibility
+  required first. The context and actual 46D4 execution remain unqualified.
+- Media Kit can try VA-API only with an explicitly configured
+  `RENKU_N150_VAAPI_DEVICE`, a compiled libavutil backend and a compatible
+  decoder config. The existing copyback then validates returned planes.
+  The stock FFmpeg in the Lab has no compiled VAAPI device backend.
+  This changes neither Falkon nor QtWebEngine's own decode path.
+
+For the unified Lab, stage source and ACPI provider as above, run
+`kernel/stage-image.sh`, then `kernel/stage-live.sh` (requires host FFmpeg
+with the four fixture encoders). Build `@minimum-anyboot`. The external
+runtime dependencies are the pinned RenkuOS/HaikuPorts packages already
+used by the native stack. It includes a test app_server, Mesa software
+renderer, MediaPlayer, patched FFmpeg, GL pixels test, decoder catalogue,
+and a software Media Kit smoke test for four synthetic streams. On its
+separate boot volume it writes one Desktop report, appends the software
+test outcomes and syncs. There is no operation to dispatch or publish a
+hardware command from this Live. Preserve and compare all three RC2
+binaries before any test; do not install the Lab on the user's system.
+
+Programming references: [Intel Xe-LP Copy Engine PRM](https://cdrdv2-public.intel.com/705824/intel-gfx-prm-osrc-tgl-vol-10-copy-engine.pdf),
+[Linux v6.6 i915 GGTT](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_ggtt.c)
+and [Gen12 command definitions](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_gpu_commands.h).
+These establish format constraints, not evidence that the hardware ran.
