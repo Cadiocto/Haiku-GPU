@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: MIT
+// Ordered Gen12 polling sequence adapted from N100 RequestImage.h and
+// CopyRequestImage.h at 9fc9d65eaf65a80269180189d299a726644b8571.
+// Copyright © 2014, 2016, 2003-2018, 2019 Intel Corporation.
+// Native integration Copyright (c) 2026 chevydan6.
+// Retained notices: LICENSE.intel, LICENSE.reference and LICENSE.bcs.
+#ifndef RENKU_N150_BCS_RING_H
+#define RENKU_N150_BCS_RING_H
+#include "PrivatePpgtt.h"
+
+namespace n150_copy {
+struct RingInput {
+	// All are exclusive, lease-checked GGTT offsets, not DMA addresses.
+	uint64_t ring, hwsp, evidence, context;
+	uint32_t sequence, nonce;
+};
+struct RingTails {
+	uint32_t normal, workaround;
+};
+constexpr size_t kRingWords = 40;
+constexpr size_t kNormalWords = 38;
+constexpr uint32_t kPoison = 0x5a5a5a5a;
+
+// Emit the copy plus an ordered polling breadcrumb. No executable context is
+// built here; only the hardware owner can write a tail or publish a descriptor.
+// Only usable with the proven MOCS3 profile and exact BCS0/CCTL register base.
+// A command completion breadcrumb alone never implies idle or safe reuse.
+inline bool packBcsRing(RingInput in, uint32_t* words, size_t capacity,
+	RingTails& tails)
+{
+	if (!words || capacity < kRingWords || !in.sequence || !in.nonce
+		|| in.sequence == kPoison || in.nonce == kPoison || ~in.nonce == kPoison)
+		return false;
+	const uint64_t address[] = {in.ring, in.hwsp, in.evidence, in.context};
+	const uint64_t bytes[] = {4096, 4096, 4096, 16384};
+	for (unsigned i = 0; i < 4; i++) {
+		if (!address[i] || (address[i] & 4095)
+			|| address[i] > (UINT64_C(1) << 32) - bytes[i])
+			return false;
+		for (unsigned j = 0; j < i; j++)
+			if (address[i] < address[j] + bytes[j]
+				&& address[j] < address[i] + bytes[i])
+				return false;
+	}
+	uint32_t image[kRingWords] = {
+		0x10400002, uint32_t(in.evidence), 0, in.nonce,
+		0x10400002, uint32_t(in.evidence + 4), 0, ~in.nonce,
+		0x11000001, 0x22204, 0x606,
+	};
+	if (!packCopy(kCopySource, kCopyDestination, image + 11, 10))
+		return false;
+	const uint32_t finish[] = {
+		0x13000002, 0, 0, 0,
+		0x13004002, uint32_t(in.hwsp + 0x100) | 4, 0, in.sequence,
+		0, 0x04000001, 0x02800000, 0x0e40c003, 0,
+		uint32_t(in.hwsp + 0xc8), 0, 0, 0x02800000, 0
+	};
+	static_assert(sizeof(finish) / sizeof(finish[0]) + 22 == kRingWords);
+	for (unsigned i = 0; i < sizeof(finish) / sizeof(finish[0]); i++)
+		image[22 + i] = finish[i];
+	for (unsigned i = 0; i < kRingWords; i++)
+		words[i] = image[i];
+	tails = {uint32_t(kNormalWords * 4), uint32_t(kRingWords * 4)};
+	return true;
+}
+
+// The device owner must serialize calls under its own mutex. Completion and
+// clearing a wedged context must be observed by trusted kernel code.
+class BcsLifetime {
+public:
+	BcsLifetime() = default;
+	BcsLifetime(const BcsLifetime&) = delete;
+	BcsLifetime& operator=(const BcsLifetime&) = delete;
+	enum State { Idle, Prepared, Published, Quarantined };
+	struct Ticket { uint64_t generation; uint32_t sequence; };
+	State state() const { return fState; }
+	bool prepare(Ticket& ticket)
+	{
+		if (fState != Idle || fGeneration >= UINT32_MAX)
+			return false;
+		++fGeneration;
+		// Isolate hardware breadcrumb size from kernel's monotonic generation;
+		// never reuse a breadcrumb in the same live epoch.
+		if (fGeneration == kPoison)
+			++fGeneration;
+		fState = Prepared;
+		ticket = {fGeneration, uint32_t(fGeneration)};
+		return true;
+	}
+	bool cancelBeforePublish(Ticket t) { return transition(t, Prepared, Idle); }
+	bool publish(Ticket t) { return transition(t, Prepared, Published); }
+	bool timeout(Ticket t) { return transition(t, Published, Quarantined); }
+	bool retire(Ticket t, bool switchedAway, bool idle, bool cpuVisible, bool noFault)
+	{
+		return switchedAway && idle && cpuVisible && noFault
+			&& transition(t, Published, Idle);
+	}
+	// Deliberately no release or recovery method in Quarantined. Reinitializing
+	// this object cannot invalidate a live GPU context.
+private:
+	bool transition(Ticket t, State before, State after)
+	{
+		if (fState != before || t.generation != fGeneration
+			|| t.sequence != uint32_t(fGeneration))
+			return false;
+		fState = after;
+		return true;
+	}
+	State fState = Idle;
+	uint64_t fGeneration = 0;
+};
+} // namespace n150_copy
+#endif
