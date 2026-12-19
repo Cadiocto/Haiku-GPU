@@ -14,7 +14,7 @@ using namespace n150_copy;
 
 constexpr uint64_t kBar=0x40000000;
 alignas(4096) static uint8_t regs[7][4096], table[8192];
-static bool qualified=true, cut=false, retirement=false, suppressAck=false;
+static bool qualified=true, cut=false, suppressAck=false;
 static bool foreign=false, emulateModeMasks=false;
 bool gKernelShutdown=false;
 static unsigned pciRefs,maps,deletes,liveMaps;
@@ -79,7 +79,6 @@ static bool awake(void*,uint64_t e)
 	}
 	return e==17 && qualified && !cut;
 }
-static bool retired(void*,uint64_t e) { return awake(nullptr,e)&&retirement; }
 static bool power(void*,uint64_t e,DmaRange span)
 {
 	if (!awake(nullptr,e) || span.start!=kBar || span.bytes!=kGen12BarBytes) return false;
@@ -92,7 +91,7 @@ static bool power(void*,uint64_t e,DmaRange span)
 }
 int main()
 {
-	NativeGpuMmio mmio({nullptr,awake,awake,retired,awake});
+	NativeGpuMmio mmio({nullptr,awake,awake});
 	const GgttSpan allowed{0x10000,0x10000}, scanout{0x140000,0x8ca000};
 	const GgttPlan plan{{0x10000,4096},{0x11000,4096},{0x12000,4096},{0x13000,16384}};
 	const uint64_t ptes[]{0x100001,0x102001,0x104001,0x106001,0x108001,0x10a001,0x10c001};
@@ -129,7 +128,6 @@ int main()
 	assert(b.write32(b.cookie,0x22514,0x60000020) && b.write32(b.cookie,0x22550,1));
 	assert(!b.write32(b.cookie,0x22550,1));
 	assert(!mmio.detachEngine() && !mmio.restore() && mmio.close()==B_BUSY);
-	retirement=true;
 	assert(!mmio.detachEngine() && !mmio.restore()); // no accepted receipt
 	engine[0x234/4]=8;
 	assert(!mmio.markRetired());

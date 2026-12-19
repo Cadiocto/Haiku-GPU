@@ -49,7 +49,7 @@ bool same(GgttSpan a,GgttSpan b) { return a.bytes==b.bytes && a.offset==b.offset
 int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed,bool allowColdMode)
 {
 	if (fPci || fRegArea>=0 || fFlushArea>=0 || fPteArea>=0) return B_BUSY;
-	if (!epoch || !fFence.heldAndPowered || !fFence.visible || !fFence.provenRetired
+	if (!epoch || !fFence.heldAndPowered
 		|| !fFence.exclusiveBcs0 || !ggttSpan(allowed) || !allowed.offset || ((allowed.offset|allowed.bytes)&4095)
 		|| allowed.bytes>4096*kGpuPage || gKernelShutdown
 		|| !fFence.heldAndPowered(fFence.cookie,epoch)) return B_NOT_ALLOWED;
@@ -181,16 +181,25 @@ GgttInstall NativeGpuMmio::reserve(const GgttPlan& plan,GgttSpan scanout,
 
 bool NativeGpuMmio::engineState(BcsDeviceState& out) const
 {
-	if (!fRegs || !live()) return false;
+	return observeEngine(out)==BcsMmioObservation::Stable;
+}
+BcsMmioObservation NativeGpuMmio::observeEngine(BcsDeviceState& out) const
+{
+	if (!fRegs || !live()) return BcsMmioObservation::Unavailable;
 	const auto* bcs=static_cast<const volatile uint32_t*>(fRegs);
 	const auto read=[&]() -> BcsDeviceState {
 		return {bcs[0x234/4],bcs[0x29c/4],bcs[0x09c/4],bcs[0x03c/4],
 			bcs[0x0b0/4],bcs[0x0b8/4]};
 	};
 	const auto a=read(),b=read();
-	if (!a.same(b) || !b.accessible() || !live()) return false;
+	if (!a.accessible() || !b.accessible() || !live()) return BcsMmioObservation::Unavailable;
+	if (!a.noFault() || !b.noFault()) {
+		out=!a.noFault() ? a : b;
+		return BcsMmioObservation::Stable;
+	}
+	if (!a.same(b)) return BcsMmioObservation::Changing;
 	out=b;
-	return true;
+	return BcsMmioObservation::Stable;
 }
 bool NativeGpuMmio::modeWrite(unsigned offset,uint32_t value)
 {
@@ -246,8 +255,7 @@ bool NativeGpuMmio::bcsIdle(void* c)
 	auto& d=*static_cast<NativeGpuMmio*>(c);
 	BcsDeviceState state{};
 	return d.fFence.exclusiveBcs0(d.fFence.cookie,d.fEpoch)
-		&& (!d.fAttemptedExec || (d.fObservedRetired
-			&& d.fFence.provenRetired(d.fFence.cookie,d.fEpoch)))
+		&& (!d.fAttemptedExec || d.fObservedRetired)
 		&& d.engineState(state) && state.execlistsIdle();
 }
 bool NativeGpuMmio::bcsRead(void* c,uint32_t reg,uint32_t& out)
@@ -277,7 +285,7 @@ bool NativeGpuMmio::bcsWrite(void* c,uint32_t reg,uint32_t v)
 bool NativeGpuMmio::bindEngine()
 {
 	if (!fInstalled || fRetiring || fAttemptedExec || fHwsp.retained()
-		|| !bcsIdle(this) || !fFence.visible(fFence.cookie,fEpoch)) return false;
+		|| !bcsIdle(this)) return false;
 	return fHwsp.bind(fPlan.hwsp.offset);
 }
 bool NativeGpuMmio::detachEngine()
@@ -323,7 +331,7 @@ BcsBroker NativeGpuMmio::broker()
 		},
 		[](void* c) {
 			auto& d=*static_cast<NativeGpuMmio*>(c);
-			return d.live() && d.fFence.visible(d.fFence.cookie,d.fEpoch) && d.live();
+			return d.live(); // CopyJob already required real WB sync
 		},
 		[](void* c,uint32_t reg,uint32_t value) { return static_cast<NativeGpuMmio*>(c)->reg(reg,value); }};
 }
@@ -332,7 +340,7 @@ bool NativeGpuMmio::restore()
 {
 	if (!fReserved) return true;
 	if (fHwsp.retained()) return false;
-	if (fAttemptedExec && (!fObservedRetired || !fFence.provenRetired(fFence.cookie,fEpoch))) return false;
+	if (fAttemptedExec && !fObservedRetired) return false;
 	fRetiring=true;
 	if (!fReservation.restore()) return false;
 	fRetiring=fReserved=fInstalled=fAttemptedExec=fObservedRetired=false;

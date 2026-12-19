@@ -24,7 +24,13 @@ JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 					&& syncPinnedCpuPages(mem.privatePages+kSourcePage,kBacking/kGpuPage)
 					&& syncPinnedCpuPages(mem.privatePages+kDestinationPage,kBacking/kGpuPage);
 			return ok && dma.stillUsable(dma.cookie);
-		},[](void* c) { return static_cast<NativeCopyController*>(c)->fMmio.markRetired(); }};
+		},[](void* c,uint64_t epoch) {
+			auto& owner=*static_cast<NativeCopyController*>(c);
+			// One full scanout walk at retirement, not every poll. Check
+			// live MMIO after the walk so a late fault cannot retire.
+			return owner.fAuthority.scanoutUnchanged(owner.fAuthority.cookie,epoch)
+				&& owner.fMmio.markRetired();
+		}};
 }
 Preflight NativeCopyController::inspect(void* c,JobProof& p)
 {
@@ -32,7 +38,7 @@ Preflight NativeCopyController::inspect(void* c,JobProof& p)
 	if (!d.fAuthority.inspect) return Preflight::NoOwner;
 	const auto result=d.fAuthority.inspect(d.fAuthority.cookie,p);
 	if (result!=Preflight::Ready) return result;
-	if (!d.fAuthority.observe || !d.fAuthority.proveDrained)
+	if (!d.fAuthority.scanoutUnchanged)
 		return Preflight::RetirementUnverified;
 	// The driver cannot insert address restrictions from a report/user
 	// transaction. Use only the independently retained DMA epoch.
@@ -63,25 +69,29 @@ bool NativeCopyController::restore(void* c)
 	// a partially completed bind when LOAD has never been attempted.
 	return d.fMmio.detachEngine() && d.fStage.restore();
 }
-Retirement NativeCopyController::observe(void* c,const JobProof& proof,const GgttPlan& plan,
-	const BcsLifetime::Ticket& ticket)
+Retirement NativeCopyController::observe(void* c,const JobProof&,const GgttPlan&,
+	const BcsLifetime::Ticket&)
 {
 	auto& d=*static_cast<NativeCopyController*>(c);
-	auto evidence=d.fAuthority.observe(d.fAuthority.cookie,proof,plan,ticket);
 	BcsDeviceState hw{};
-	if (!d.fMmio.engineState(hw)) {
-		// During a genuine execution the queue may change between samples.
-		// Recheck ownership in CopyJob; do not make a positive idle claim.
-		evidence.engineIdle=false;
-		return evidence;
+	switch (d.fMmio.observeEngine(hw)) {
+		case BcsMmioObservation::Unavailable: return {};
+		case BcsMmioObservation::Changing:
+			// Active queue changes are normal. Nothing can be retired
+			// until the idle sample stabilizes and actual CSB is checked.
+			return {true,false,false,true,true,false,false};
+		case BcsMmioObservation::Stable:
+			break;
 	}
-	evidence.noFault=evidence.noFault && hw.noFault();
-	evidence.engineIdle=evidence.engineIdle && hw.execlistsIdle();
-	return evidence;
+	if (!hw.noFault()) return {true,false,false,false,true,false,false};
+	const bool idle=hw.execlistsIdle();
+	// The native idle gate permits reading a retirement receipt. CopyJob
+	// still requires actual CSB, ordered breadcrumb, WB invalidate and
+	// all pixels before it ever calls markRetired().
+	return {true,idle,idle,true,true,idle,idle};
 }
-bool NativeCopyController::drained(void* c,uint64_t epoch)
+bool NativeCopyController::drained(void*,uint64_t)
 {
-	auto& d=*static_cast<NativeCopyController*>(c);
-	return d.fAuthority.proveDrained && d.fAuthority.proveDrained(d.fAuthority.cookie,epoch);
+	return false; // no hardware tag reuse in the candidate profile
 }
 }

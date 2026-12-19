@@ -2,16 +2,65 @@
 #ifndef RENKU_RUN002_CANDIDATE_BOOT_RESULT_H
 #define RENKU_RUN002_CANDIDATE_BOOT_RESULT_H
 #include <stdint.h>
-#define RENKU_N150_READ_BOOT_RESULT UINT32_C(0x4e313501)
-#define RENKU_N150_BOOT_RESULT_VERSION UINT32_C(1)
+#define RENKU_N150_READ_BOOT_RESULT UINT32_C(0x4e313502)
+#define RENKU_N150_BOOT_RESULT_VERSION UINT32_C(2)
+
+enum n150_execution_outcome {
+	N150_NOT_RUN=0, N150_BLOCKED, N150_RUNNING, N150_HARDWARE_PASSED,
+	N150_FAILED, N150_QUARANTINED
+};
+enum n150_execution_operation { N150_EXEC_COPY=1, N150_EXEC_FILL=2, N150_EXEC_BOTH=3 };
 struct n150_candidate_result {
 	uint32_t version,size;
 	int32_t startup,teardown;
-	uint32_t phase,copy,fill; // phase: 0 not run, 1 running, 2 complete, 3 retained
-	uint32_t copyResult,fillResult,reserved;
+	uint32_t outcome,copy,fill;
+	uint32_t copyResult,fillResult,submitted,verified,reserved;
 	uint64_t elapsedUs;
 };
 #ifdef __cplusplus
-static_assert(sizeof(n150_candidate_result)==48);
+static_assert(sizeof(n150_candidate_result)==56);
+
+// verified bits can only be recorded after real submit, engine retirement,
+// CPU-visible data verification, and the per-job completion returned Verified.
+inline n150_execution_outcome n150_finish_outcome(const n150_candidate_result& r,
+	bool blocked,bool retained)
+{
+	if (retained || r.teardown!=0) return N150_QUARANTINED;
+	if (r.startup==0 && r.submitted==N150_EXEC_BOTH && r.verified==N150_EXEC_BOTH)
+		return N150_HARDWARE_PASSED;
+	if (blocked && !r.submitted && !r.verified) return N150_BLOCKED;
+	return N150_FAILED;
+}
+inline bool n150_valid_outcome(const n150_candidate_result& r)
+{
+	if (r.version!=RENKU_N150_BOOT_RESULT_VERSION || r.size!=sizeof(r) || r.reserved
+		|| (r.submitted&~N150_EXEC_BOTH) || (r.verified&~r.submitted)) return false;
+	switch (r.outcome) {
+		case N150_NOT_RUN: case N150_RUNNING:
+			return !r.submitted && !r.verified && !r.startup && !r.teardown;
+		case N150_BLOCKED:
+			return !r.submitted && !r.verified && !r.teardown;
+		case N150_HARDWARE_PASSED:
+			return n150_finish_outcome(r,false,false)==N150_HARDWARE_PASSED;
+		case N150_FAILED:
+			return n150_finish_outcome(r,false,false)==N150_FAILED;
+		case N150_QUARANTINED:
+			return r.teardown!=0;
+		default:
+			return false;
+	}
+}
+inline const char* n150_outcome_name(uint32_t outcome)
+{
+	switch (outcome) {
+		case N150_NOT_RUN: return "NOT_RUN";
+		case N150_BLOCKED: return "BLOCKED";
+		case N150_RUNNING: return "RUNNING";
+		case N150_HARDWARE_PASSED: return "HARDWARE_PASSED";
+		case N150_FAILED: return "FAILED";
+		case N150_QUARANTINED: return "QUARANTINED";
+		default: return "INVALID";
+	}
+}
 #endif
 #endif

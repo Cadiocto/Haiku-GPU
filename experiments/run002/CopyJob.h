@@ -49,7 +49,7 @@ struct JobPlatform {
 		const BcsLifetime::Ticket&);
 	bool (*proveDrained)(void*, uint64_t);
 	bool (*syncCpu)(void*,const PinnedCopyMemory&,bool beforeGpu) = nullptr;
-	bool (*noteRetirement)(void*) = nullptr;
+	bool (*noteRetirement)(void*,uint64_t epoch) = nullptr;
 };
 
 // One device-owned object, not one object per client. Closing the client

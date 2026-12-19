@@ -1,0 +1,7 @@
+RUN002 checkpoint 22, RenkuOS x86_64 hrev60072+3340, local builds only.
+Native boot profile ABI and read-only ledger v2 linked. Linux UBSan and emulated MMIO pass.
+No positive underlying platform lease/physical execution, no new ISO or CI.
+48fd03645bf16513731270f37e987c30d774feeabe7891971a327ef55b8586c4  n150_offscreen_review
+998729746820ab5741e5f904905168c90801472968a4b5e5f816b0f5c054003a  n150_display_owner
+dbd4fde7323ed9a83076852af3932e588ddbfd9dd34fe8961f6edee6b8af83d9  n150_run002
+8fb507fef1423afc732dfb74759d383d342ea6078e81fd262c44de76dc4db39c  n150-candidate-report

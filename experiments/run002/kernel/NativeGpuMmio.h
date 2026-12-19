@@ -13,10 +13,9 @@ namespace n150_copy {
 struct NativeHardwareFence {
 	void* cookie;
 	bool (*heldAndPowered)(void*,uint64_t);
-	bool (*visible)(void*,uint64_t);
-	bool (*provenRetired)(void*,uint64_t);
 	bool (*exclusiveBcs0)(void*,uint64_t); // kernel/firmware excludes every other BCS0 writer
 };
+enum class BcsMmioObservation { Unavailable, Changing, Stable };
 class NativeGpuMmio {
 public:
 	explicit NativeGpuMmio(NativeHardwareFence f) : fFence(f),
@@ -31,6 +30,7 @@ public:
 	bool bindEngine(); // private mapped HWSP, no reset or mode change
 	bool detachEngine();
 	bool engineState(BcsDeviceState&) const;
+	BcsMmioObservation observeEngine(BcsDeviceState&) const;
 	bool markRetired();
 	BcsBroker broker();
 	// Idempotent only after the owner has proved retirement/visibility.

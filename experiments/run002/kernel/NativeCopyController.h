@@ -10,8 +10,7 @@ struct NativeCopyAuthority {
 	// Supplies a qualified context profile, immutable whitelist and protected
 	// display/GGTT ranges under the same retained device epoch.
 	Preflight (*inspect)(void*,JobProof&);
-	Retirement (*observe)(void*,const JobProof&,const GgttPlan&,const BcsLifetime::Ticket&);
-	bool (*proveDrained)(void*,uint64_t);
+	bool (*scanoutUnchanged)(void*,uint64_t); // only applied after native engine idle
 };
 
 // Lives in the actual kernel owner, not one instance per fd or request.

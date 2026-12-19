@@ -60,3 +60,7 @@ done
 "$work/pinned-vm"
 "$cxx" "${flags[@]}" tests/run002_aml_vtd.cpp -o "$work/aml-vtd"
 "$work/aml-vtd"
+"$cxx" "${flags[@]}" tests/run002_candidate_status.cpp -o "$work/candidate-status"
+"$work/candidate-status"
+"$cxx" "${flags[@]}" -Iexperiments/run002 -Iexperiments/run002/owner tests/run002_qualified_46d4.cpp -o "$work/qualified46d4"
+"$work/qualified46d4"

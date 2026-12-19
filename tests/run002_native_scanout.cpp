@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <KernelExport.h>
+#include <PCI.h>
 #include <boot_item.h>
 #include <frame_buffer_console.h>
 #include <vm/vm_page.h>

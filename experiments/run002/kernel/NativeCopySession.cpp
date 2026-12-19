@@ -17,14 +17,6 @@ NativeHardwareFence NativeCopySession::makeFence(NativeCopySession* self)
 		[](void* c,uint64_t e) { return static_cast<NativeCopySession*>(c)->live(e); },
 		[](void* c,uint64_t e) {
 			auto& s=*static_cast<NativeCopySession*>(c);
-			return s.live(e) && s.fPlatform.visible(s.fPlatform.cookie,e) && s.live(e);
-		},
-		[](void* c,uint64_t e) {
-			auto& s=*static_cast<NativeCopySession*>(c);
-			return s.live(e) && s.fPlatform.provenRetired(s.fPlatform.cookie,e) && s.live(e);
-		},
-		[](void* c,uint64_t e) {
-			auto& s=*static_cast<NativeCopySession*>(c);
 			return s.live(e) && s.fPlatform.exclusiveBcs0(s.fPlatform.cookie,e) && s.live(e);
 		}};
 }
@@ -40,7 +32,7 @@ bool NativeCopySession::live(uint64_t epoch)
 int32_t NativeCopySession::start(DmaRange regs,GgttSpan allowed,NativeWakeProfile wake)
 {
 	if (fActive) return B_BUSY;
-	if (!fPlatform.heldAndPowered || !fPlatform.visible || !fPlatform.provenRetired
+	if (!fPlatform.heldAndPowered
 		|| !fPlatform.exclusiveBcs0) return B_NOT_ALLOWED;
 	fActive=true; // remember partial acquisition, including failed release
 	const auto fail=[&](status_t err) { return stop()==B_OK ? err : B_BUSY; };

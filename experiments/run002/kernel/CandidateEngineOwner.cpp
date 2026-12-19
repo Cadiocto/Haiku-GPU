@@ -24,27 +24,13 @@ NativeCopyAuthority CandidateEngineOwner::gatedAuthority(CandidateEngineOwner* s
 			proof.scanout=active; // actual live scanout, never caller supplied
 			return Preflight::Ready;
 		},
-		[](void* c,const JobProof& proof,const GgttPlan& plan,const BcsLifetime::Ticket& ticket) {
-			auto& owner=*static_cast<CandidateEngineOwner*>(c);
-			if (!owner.fPlatform.observe) return Retirement{};
-			auto r=owner.fPlatform.observe(owner.fPlatform.cookie,proof,plan,ticket);
-			// A full PTE read is expensive. Check it at retirement, not
-			// repeatedly while the engine is still executing. The live
-			// DMA/PM lease is already rechecked by the per-access fence.
-			if (r.ownerStillHeld && r.switchedAway && r.engineIdle)
-				r.scanoutUnchanged=r.scanoutUnchanged
-					&& owner.fIdentity.scanoutStillHeld(proof.lease.cookie);
-			return r;
-		},
-		[](void* c,uint64_t generation) {
-			auto& owner=*static_cast<CandidateEngineOwner*>(c);
-			return owner.fPlatform.proveDrained
-				&& owner.fPlatform.proveDrained(owner.fPlatform.cookie,generation);
+		[](void* c,uint64_t epoch) {
+			return static_cast<CandidateEngineOwner*>(c)->fIdentity.scanoutStillHeld(epoch);
 		}};
 }
 int32_t CandidateEngineOwner::start(DmaRange regs,GgttSpan allowed,NativeWakeProfile wake)
 {
-	if (!fPlatform.inspect || !fPlatform.observe || !fPlatform.proveDrained) return B_NOT_ALLOWED;
+	if (!fPlatform.inspect) return B_NOT_ALLOWED;
 	return fSession.start(regs,allowed,wake);
 }
 JobStatus CandidateEngineOwner::prepare(uint64_t client,Pattern p) { return fSession.prepare(client,p); }

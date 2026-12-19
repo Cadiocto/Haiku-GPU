@@ -14,7 +14,7 @@ n150_candidate_result sResult{};
 n150_candidate_boot_profile* sProvider=nullptr;
 CandidateEngineOwner* sOwner=nullptr;
 
-JobStatus verifyOperation(CandidateEngineOwner& owner,uint64_t client,Pattern p,Check& evidence)
+JobStatus verifyOperation(CandidateEngineOwner& owner,uint64_t client,Pattern p,Check& evidence,bool& submitted)
 {
 	auto r=owner.prepare(client,p);
 	if (r!=JobStatus::Ready) return r;
@@ -25,6 +25,7 @@ JobStatus verifyOperation(CandidateEngineOwner& owner,uint64_t client,Pattern p,
 	}
 	r=owner.submit(client,start+90000);
 	if (r!=JobStatus::Submitted) return r;
+	submitted=true;
 	for (unsigned i=0;i<1000;++i) {
 		r=owner.poll(evidence);
 		if (r!=JobStatus::Pending && r!=JobStatus::Busy) return r;
@@ -42,48 +43,63 @@ status_t launch()
 		return B_NOT_ALLOWED;
 	}
 	sTried=true;
-	sResult.phase=1;
+	sResult.outcome=N150_RUNNING;
 	mutex_unlock(&sLock);
 	n150_candidate_result result{};
-	result.phase=2;
+	bool blocked=false,retained=false;
 	result.copy=result.fill=uint32_t(JobStatus::Blocked);
 	result.copyResult=result.fillResult=uint32_t(Result::BadInput);
 	const uint64_t started=uint64_t(system_time());
 	CandidateBootProfile profile{};
 	result.startup=get_module(RENKU_N150_BOOT_PROFILE,reinterpret_cast<module_info**>(&sProvider));
 	if (result.startup==B_OK) result.startup=sProvider->qualified(profile);
+	blocked=result.startup!=B_OK;
 	if (result.startup==B_OK) {
 		sOwner=new(std::nothrow) CandidateEngineOwner(profile.vtd,profile.power,profile.hardware,
 			profile.context,profile.authority);
 		result.startup=sOwner ? sOwner->start(profile.registers,profile.allowed,profile.wake)
 			: B_NO_MEMORY;
+		blocked=result.startup==B_NOT_ALLOWED || result.startup==B_NOT_SUPPORTED
+			|| result.startup==B_BAD_DATA;
 	}
 	if (result.startup==B_OK) {
 		Check evidence{Result::BadInput,0,0};
-		const auto copy=verifyOperation(*sOwner,1,{},evidence);
+		bool submitted=false;
+		const auto copy=verifyOperation(*sOwner,1,{},evidence,submitted);
 		result.copy=uint32_t(copy);
 		result.copyResult=uint32_t(evidence.result);
-		if (copy==JobStatus::Verified) {
+		if (submitted) result.submitted|=N150_EXEC_COPY;
+		blocked=copy==JobStatus::Blocked;
+		retained=copy==JobStatus::Quarantine;
+		if (submitted && copy==JobStatus::Verified && evidence.result==Result::Passed) {
+			result.verified|=N150_EXEC_COPY;
+			submitted=false;
 			evidence={Result::BadInput,0,0};
-			result.fill=uint32_t(verifyOperation(*sOwner,2,{true,0x71a4d639,true},evidence));
+			const auto fill=verifyOperation(*sOwner,2,{true,0x71a4d639,true},evidence,submitted);
+			result.fill=uint32_t(fill);
 			result.fillResult=uint32_t(evidence.result);
+			if (submitted) result.submitted|=N150_EXEC_FILL;
+			if (submitted && fill==JobStatus::Verified && evidence.result==Result::Passed)
+				result.verified|=N150_EXEC_FILL;
+			retained=fill==JobStatus::Quarantine;
 		}
 	}
-	result.teardown=sOwner ? sOwner->close() : B_OK;
+	result.teardown=retained ? B_BUSY : sOwner ? sOwner->close() : B_OK;
 	if (result.teardown==B_OK) {
 		delete sOwner; sOwner=nullptr;
 		if (sProvider) { put_module(RENKU_N150_BOOT_PROFILE); sProvider=nullptr; }
-	} else {
-		// Module flag KEEP_LOADED prevents the add-on going away after the
-		// display node closes. Do not drop the profiled authority on loss.
-		result.phase=3;
 	}
+	// A quarantined module stays resident even after the display closes.
+	result.outcome=n150_finish_outcome(result,blocked,retained);
 	const uint64_t stopped=uint64_t(system_time());
 	result.elapsedUs=stopped>=started ? stopped-started : 0;
 	mutex_lock(&sLock);
 	sResult=result;
 	mutex_unlock(&sLock);
-	return result.teardown==B_OK ? result.startup : B_BUSY;
+	if (result.outcome==N150_HARDWARE_PASSED) return B_OK;
+	if (result.outcome==N150_QUARANTINED) return B_BUSY;
+	return result.startup!=B_OK ? result.startup
+		: result.outcome==N150_BLOCKED ? B_NOT_ALLOWED : B_ERROR;
 }
 status_t report(n150_candidate_result* out)
 {

@@ -182,7 +182,7 @@ JobStatus CopyJob::poll(Check& out)
 	if (ended < fLastClock || ended >= fDeadline
 		|| fCsb.observe(fMemory.global[1].cpu,fTicket)!=BcsCsb::Result::SwitchedAway)
 		return quarantine();
-	if (fPlatform.noteRetirement && !fPlatform.noteRetirement(fPlatform.cookie))
+	if (fPlatform.noteRetirement && !fPlatform.noteRetirement(fPlatform.cookie,fProof.lease.cookie))
 		return quarantine();
 	out = verify;
 	if (!fLifetime.retire(fTicket,true,true,true,true)) return quarantine();

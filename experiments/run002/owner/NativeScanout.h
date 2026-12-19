@@ -3,7 +3,7 @@
 #define RENKU_RUN002_NATIVE_SCANOUT_H
 #include "ScanoutGgtt.h"
 #include "GgttPlan.h"
-#include <PCI.h>
+struct pci_info;
 namespace n150_copy {
 struct NativeScanoutInfo {
 	DmaRange bar0,bar2,stolen,ecam;
