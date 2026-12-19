@@ -7,5 +7,6 @@ namespace n150_copy {
 // No device or GPU cache is flushed by this helper; the engine's ordered
 // flush/breadcrumb and the qualified DMA owner are independent requirements.
 bool syncPinnedCpuPages(const DmaPage*,size_t count);
+bool syncPinnedVtdTables(void*,size_t pages);
 }
 #endif

@@ -3,7 +3,8 @@
 #define RENKU_RUN002_CANDIDATE_PLATFORM_CONTRACT_H
 #include <module.h>
 #include "Qualified46d4.h"
-#define RENKU_N150_PLATFORM_CONTRACT "generic/n150_platform_46d4_contract/v1"
+#include "NativeTranslatedDma.h"
+#define RENKU_N150_PLATFORM_CONTRACT "generic/n150_platform_46d4_contract/v2"
 
 // Provider is held by the profile module until close. On missing provider
 // report BLOCKED. retain() false takes no new authority; release() failures
@@ -14,5 +15,7 @@ struct n150_platform_contract_info {
 	status_t (*retain)(uint64_t epoch,const n150_copy::Qualified46d4*);
 	bool (*check)(uint64_t epoch);
 	status_t (*release)(uint64_t epoch);
+	// Returns an empty handoff for a deliberately qualified identity-only boot.
+	status_t (*translation)(n150_copy::NativeTranslatedHandoff*);
 };
 #endif

@@ -58,7 +58,7 @@ status_t launch()
 	blocked=result.startup!=B_OK;
 	if (result.startup==B_OK) {
 		sOwner=new(std::nothrow) CandidateEngineOwner(profile.vtd,profile.power,profile.hardware,
-			profile.context,profile.authority);
+			profile.context,profile.authority,profile.translated);
 		result.startup=sOwner ? sOwner->start(profile.registers,profile.allowed,profile.wake)
 			: B_NO_MEMORY;
 		blocked=result.startup==B_NOT_ALLOWED || result.startup==B_NOT_SUPPORTED

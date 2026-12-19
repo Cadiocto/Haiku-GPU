@@ -76,13 +76,18 @@ status_t qualified(CandidateBootProfile& out)
 		if (rc!=B_OK) return B_NOT_SUPPORTED;
 		Qualified46d4 p{};
 		const auto describe=contract->describe(&p);
-		if (describe!=B_OK || !valid46d4(p)) {
+		NativeTranslatedHandoff translated{};
+		if (describe!=B_OK || !valid46d4(p) || !contract->translation
+			|| contract->translation(&translated)!=B_OK
+			|| (bool(translated.grant)!=bool(translated.parked))
+			|| (bool(translated.grant)!=bool(translated.reserved))) {
 			put_module(RENKU_N150_PLATFORM_CONTRACT);
 			return B_NOT_SUPPORTED;
 		}
 		sContract=contract;
 		sProfile=p;
 		out.vtd={nullptr,holdFirmware,stillHeld,dropFirmware};
+		out.translated=translated;
 		out.power={nullptr,power};
 		out.hardware={nullptr,stillHeld,stillHeld};
 		out.context={p.device,p.revision,p.primaryGtWake,p.contextWa,p.nonFlatCcs,p.colorBlt,p.maskedMode};

@@ -7,21 +7,16 @@ status_t NativeVtdImage::prepare(const VtdSlMap* maps,size_t count,
 {
 	static_assert(B_PAGE_SIZE==4096);
 	if (fArea>=0) return B_BUSY;
-	if (!maps || !count || count>4096 || hostBits<39 || hostBits>52 || domain<2)
-		return B_BAD_VALUE;
-	size_t capacity=1;
-	for (size_t i=0;i<count;++i) {
-		if (!i || (maps[i-1].iova>>30)!=(maps[i].iova>>30)) ++capacity;
-		if (!i || (maps[i-1].iova>>21)!=(maps[i].iova>>21)) ++capacity;
-		if (capacity>128) return B_BAD_VALUE;
-	}
+	if (domain<2) return B_BAD_VALUE;
+	const size_t capacity=vtdSlTableCount(maps,count,hostBits);
+	if (!capacity) return B_BAD_VALUE;
 	void* cpu=nullptr;
 	const size_t total=capacity+2;
 	const area_id a=create_area("N150 detached VT-d page tables",&cpu,B_ANY_KERNEL_ADDRESS,
 		total*B_PAGE_SIZE,B_FULL_LOCK,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA);
 	if (a<0) return a;
 	fArea=a;
-	VtdSlPage tables[130]{};
+	VtdSlPage tables[kVtdSlMaxTables+2]{};
 	const auto fail=[&] { return discard()==B_OK ? B_BAD_DATA : B_BUSY; };
 	if (!cpu) return fail();
 	uint64_t* const words=static_cast<uint64_t*>(cpu);
@@ -35,20 +30,22 @@ status_t NativeVtdImage::prepare(const VtdSlMap* maps,size_t count,
 			if (tables[j].physical==entry.address) return fail();
 		if (i>=capacity)
 			for (size_t j=0;j<count;++j)
-				if (entry.address==maps[j].physical) return fail();
+				if (vtdSlContainsPage(maps[j],entry.address)) return fail();
 		tables[i]={at,entry.address};
 	}
 	VtdSlImage sl{};
 	if (!buildVtdSecondLevel(tables,capacity,maps,count,hostBits,sl)
 		|| !buildVtdDedicatedRoot(tables[capacity],tables[capacity+1],sl,hostBits,domain))
 		return fail();
+	fCpu=cpu; fPages=total; fRoot=tables[capacity].physical;
 	return B_OK;
 }
 status_t NativeVtdImage::discard()
 {
+	if (fPublished) return B_BUSY;
 	if (fArea<0) return B_OK;
 	const auto status=delete_area(fArea);
-	if (status==B_OK) fArea=-1;
+	if (status==B_OK) { fArea=-1; fCpu=nullptr; fPages=0; fRoot=0; }
 	return status;
 }
 }

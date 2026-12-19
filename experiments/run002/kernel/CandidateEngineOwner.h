@@ -3,6 +3,7 @@
 #define RENKU_RUN002_CANDIDATE_ENGINE_OWNER_H
 #include "NativeCopySession.h"
 #include "NativeVtdOwner.h"
+#include "NativeTranslatedDma.h"
 namespace n150_copy {
 // The separately booted candidate may construct one resident instance
 // after platform qualification, never one owner per file descriptor.
@@ -11,7 +12,7 @@ namespace n150_copy {
 class CandidateEngineOwner {
 public:
 	CandidateEngineOwner(NativeVtdPlatform,NativePowerOwner,NativeHardwareFence,
-		KernelBcsContextProfile,NativeCopyAuthority);
+		KernelBcsContextProfile,NativeCopyAuthority,NativeTranslatedHandoff);
 	CandidateEngineOwner(const CandidateEngineOwner&)=delete;
 	CandidateEngineOwner& operator=(const CandidateEngineOwner&)=delete;
 	int32_t start(DmaRange regs,GgttSpan allowed,NativeWakeProfile wake);
@@ -25,6 +26,8 @@ private:
 	const NativeCopyAuthority fPlatform;
 	NativeVtdOwner fVtd;
 	NativeIdentityBackend fIdentity;
+	IdentityDmaOwner fIdentityDma;
+	NativeTranslatedDma fTranslated;
 	NativeCopySession fSession;
 };
 }

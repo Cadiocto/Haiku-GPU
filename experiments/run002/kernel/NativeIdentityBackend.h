@@ -22,6 +22,14 @@ public:
 	IdentityBackend callbacks();
 	uint64_t token() const { return fEpoch; }
 	bool scanoutStillHeld(uint64_t,GgttSpan* active=nullptr);
+	bool routeStillHeld(uint64_t e) {
+		return e && e==fEpoch && fDisplay && fVtdHeld && fOwner.live(fOwner.cookie,e)
+			&& fDisplay->check_display(e);
+	}
+	bool details(uint64_t e,NativeScanoutInfo& out) {
+		if (!scanoutStillHeld(e)) return false;
+		out=fScanout; return true;
+	}
 private:
 	bool retain(IdentityInventory&);
 	bool sample(uint64_t,const DmarLayout&,DrhdObservation*,size_t);

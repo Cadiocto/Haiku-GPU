@@ -3,9 +3,9 @@
 #include "NativeCopySession.h"
 
 namespace n150_copy {
-NativeCopySession::NativeCopySession(IdentityBackend identity,NativePowerOwner power,
+NativeCopySession::NativeCopySession(DmaSession dma,NativePowerOwner power,
 	NativeHardwareFence platform,KernelBcsContextProfile profile,NativeCopyAuthority authority)
-	: fPlatform(platform), fColdMode(profile.coldModeTransitionVerified), fDma(identity), fWake(power),
+	: fPlatform(platform), fColdMode(profile.coldModeTransitionVerified), fDma(dma), fWake(power),
 	  fCache({this,[](void* c,uint64_t epoch) { return static_cast<NativeCopySession*>(c)->powered(epoch); }}),
 	  fMmio(makeFence(this)),
 	  fController(fDma,fMmio,profile,authority)
@@ -36,7 +36,7 @@ int32_t NativeCopySession::start(DmaRange regs,GgttSpan allowed,NativeWakeProfil
 		|| !fPlatform.exclusiveBcs0) return B_NOT_ALLOWED;
 	fActive=true; // remember partial acquisition, including failed release
 	const auto fail=[&](status_t err) { return stop()==B_OK ? err : B_BUSY; };
-	if (fDma.acquire()!=IdentityLeaseResult::Ready) return fail(B_NOT_ALLOWED);
+	if (fDma.acquire()!=DmaLeaseResult::Ready) return fail(B_NOT_ALLOWED);
 	const auto epoch=fEpoch=fDma.epoch();
 	if (!epoch || !fPlatform.heldAndPowered(fPlatform.cookie,epoch))
 		return fail(B_NOT_ALLOWED);

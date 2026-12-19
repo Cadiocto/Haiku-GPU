@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: MIT
+#include <KernelExport.h>
+#include <vm/vm_page.h>
+#include "NativeTranslatedDma.h"
+#include "NativeCache.h"
+#include "ProbePolicy.h"
+
+namespace n150_copy {
+NativeTranslatedDma::NativeTranslatedDma(NativeIdentityBackend& scope, NativeTranslatedHandoff p)
+	: fScope(scope), fScopeOps(scope.callbacks()), fHandoff(p), fRegisters(io(this))
+{
+}
+VtdRegisterIo NativeTranslatedDma::io(NativeTranslatedDma* self)
+{
+	return {self,[](void* c,uint64_t e){
+			auto& p=*static_cast<NativeTranslatedDma*>(c);
+			// Fast custody checks during the register transaction. Full scanout
+			// PTE checks occur before and after the activation and rollback.
+			return p.fMmio>=0 && p.fScope.routeStillHeld(e);
+		},[](void* c,uint64_t e){
+			auto& p=*static_cast<NativeTranslatedDma*>(c);
+			return p.fHandoff.parked(p.fHandoff.cookie,e);
+		},[](void* c,uint32_t reg){
+			auto* base=static_cast<NativeTranslatedDma*>(c)->fRegistersCpu;
+			return *reinterpret_cast<volatile uint32_t*>(static_cast<uint8_t*>(base)+reg);
+		},[](void* c,uint32_t reg){
+			auto* base=static_cast<NativeTranslatedDma*>(c)->fRegistersCpu;
+			return *reinterpret_cast<volatile uint64_t*>(static_cast<uint8_t*>(base)+reg);
+		},[](void* c,uint32_t reg,uint32_t value){
+			auto* base=static_cast<NativeTranslatedDma*>(c)->fRegistersCpu;
+			*reinterpret_cast<volatile uint32_t*>(static_cast<uint8_t*>(base)+reg)=value;
+			return true;
+		},[](void* c,uint32_t reg,uint64_t value){
+			auto* base=static_cast<NativeTranslatedDma*>(c)->fRegistersCpu;
+			*reinterpret_cast<volatile uint64_t*>(static_cast<uint8_t*>(base)+reg)=value;
+			return true;
+		},[](void*){ return uint64_t(system_time()); },[](void*){ snooze(1); }};
+}
+
+bool NativeTranslatedDma::buildPolicy(const NativeScanoutInfo& scan)
+{
+	const uint64_t limit=UINT64_C(1)<<fHostBits;
+	const DmaRange isolated[]{scan.bar0,scan.bar2,scan.ecam,{fInfo.dmar.units[0].mmio,4096},
+		{fInfo.dmar.units[1].mmio,4096}};
+	const auto add=[&](DmaRange r){
+		if (!vtdRange(r,limit) || fHostCount>=64) return false;
+		fHostDenied[fHostCount++]=r; return true;
+	};
+	const auto retain=[&](DmaRange r){
+		if (!vtdRange(r,kVaLimit) || vtdOverlap(r,fAperture)) return false;
+		for (auto deny: isolated) if (vtdOverlap(r,deny)) return false;
+		return fHandoff.reserved(fHandoff.cookie,fInfo.epoch,r)
+			&& preserveIdentity(fPreserved,r);
+	};
+	for (auto r: isolated)
+		if (!add(r) || vtdOverlap(r,fAperture)) return false;
+	const auto rmrr=fInfo.dmar.reserved[0];
+	if (!add(scan.stolen) || !add(rmrr) || vtdOverlap(scan.stolen,fAperture)
+		|| !retain(rmrr)) return false;
+	if (fInfo.scanoutCount>57 || !fInfo.scanoutCount || !fInfo.scanoutPages)
+		return false;
+	for (size_t i=0;i<fInfo.scanoutCount;++i) {
+		const auto r=fInfo.scanoutPages[i];
+		if (!add(r) || !retain(r)) return false;
+	}
+	return validCopyMemoryPolicy({{fHostDenied,fHostCount,limit},
+		{fHostDenied,fHostCount,kVaLimit}});
+}
+
+DmaLeaseResult NativeTranslatedDma::acquire()
+{
+	if (fRetained) return DmaLeaseResult::Busy;
+	if (!fHandoff.grant || !fHandoff.parked || !fHandoff.reserved)
+		return DmaLeaseResult::Unsupported;
+	if (!fScopeOps.retain(fScopeOps.cookie,fInfo)) return DmaLeaseResult::Unsupported;
+	fRetained=true;
+	const auto fail=[&](){ return release()?DmaLeaseResult::Stale:DmaLeaseResult::CleanupPending; };
+	NativeScanoutInfo scan{};
+	const auto e=fInfo.epoch;
+	const auto& d=fInfo.dmar;
+	if (!e || !fInfo.completeScanout || !fInfo.segmentVerified || fInfo.pciSegment
+		|| !fInfo.translationHeld || d.addressBits!=39 || d.unitCount!=2 || d.rangeCount!=1
+		|| !d.units[0].endpointN150 || d.units[0].includeAll || !d.units[1].includeAll
+		|| d.units[1].endpointN150 || d.units[0].segment || d.units[1].segment
+		|| !fScope.details(e,scan)
+		|| !fHandoff.grant(fHandoff.cookie,e,d,scan,fAperture,fHostBits,fDomain)
+		|| fHostBits<39 || fHostBits>52 || fDomain<2
+		|| !vtdRange(fAperture,kVaLimit) || fAperture.bytes<32*kGpuPage
+		|| !buildPolicy(scan)) return fail();
+	const DmaRange protectedRanges[]{scan.bar0,scan.bar2,scan.stolen,scan.ecam};
+	const auto pa=d.units[0].mmio;
+	if (!drhdWindow(pa,d,protectedRanges,4) || !fScope.routeStillHeld(e)) return fail();
+	const auto* page=vm_lookup_page(pa/B_PAGE_SIZE);
+	if (page && page->State()!=PAGE_STATE_UNUSED) return fail();
+	fMmio=map_physical_memory("leased dedicated N150 VT-d",pa,B_PAGE_SIZE,
+		B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA,&fRegistersCpu);
+	if (fMmio<0 || !fRegistersCpu || !fRegisters.arm(e,fHostBits,fDomain))
+		return fail();
+	fReady=true;
+	return DmaLeaseResult::Ready;
+}
+
+uint64_t NativeTranslatedDma::epoch() const { return fReady ? fInfo.epoch:0; }
+bool NativeTranslatedDma::verify(uint64_t e)
+{
+	return e && e==epoch() && fScope.routeStillHeld(e) && fRegisters.check(e);
+}
+CopyMemoryPolicy NativeTranslatedDma::policy(uint64_t e)
+{
+	// Retain the same exclusions in device space (conservative), but the
+	// physical payload need not live at the IOVA returned to GGTT/PPGTT.
+	if (!verify(e)) return {};
+	return {{fHostDenied,fHostCount,UINT64_C(1)<<fHostBits},{fHostDenied,fHostCount,kVaLimit}};
+}
+bool NativeTranslatedDma::hold()
+{
+	if (fAttached || !verify(epoch()) || fRegisters.state()!=VtdRegisterLease::Armed) return false;
+	fPending=fPreserved; fNext=fAperture.start; fAttached=true;
+	return true;
+}
+bool NativeTranslatedDma::map(uint64_t pa,uint64_t& va)
+{
+	if (!fAttached || !verify(epoch()) || fRegisters.state()!=VtdRegisterLease::Armed
+		|| !vtdRange({pa,kGpuPage},UINT64_C(1)<<fHostBits)) return false;
+	for (size_t i=0;i<fHostCount;++i)
+		if (intersectsDmaPage(pa,fHostDenied[i])) return false;
+	if (fNext==pa) fNext+=kGpuPage;
+	if (fNext>=fAperture.start+fAperture.bytes || !appendVtdPrivate(fPending,fNext,pa))
+		return false;
+	va=fNext; fNext+=kGpuPage;
+	return true;
+}
+bool NativeTranslatedDma::seal()
+{
+	const auto e=epoch();
+	if (!fAttached || !verify(e) || fRegisters.state()!=VtdRegisterLease::Armed
+		|| fPending.count<=fPreserved.count || !fScope.scanoutStillHeld(e)
+		|| fImage.prepare(fPending.maps,fPending.count,fHostBits,fDomain)!=B_OK
+		|| !syncPinnedVtdTables(fImage.fCpu,fImage.fPages)) return false;
+	const bool activated=fRegisters.activate(fImage.fRoot);
+	// A refused or partially executed command is not a revocation proof.
+	fImage.fPublished=activated || fRegisters.state()==VtdRegisterLease::Quarantine;
+	return activated && fScope.scanoutStillHeld(e);
+}
+bool NativeTranslatedDma::drop()
+{
+	if (!fAttached) return false;
+	if (fImage.fPublished) {
+		if (!fScope.scanoutStillHeld(fInfo.epoch) || !fRegisters.restore()
+			|| !fScope.scanoutStillHeld(fInfo.epoch)) return false;
+		fImage.fPublished=false;
+	}
+	if (fImage.discard()!=B_OK) return false;
+	fAttached=false;
+	return true;
+}
+bool NativeTranslatedDma::release()
+{
+	if (!fRetained) return true;
+	fReady=false;
+	if (fAttached || !fRegisters.release()) return false;
+	if (fMmio>=0 && delete_area(fMmio)!=B_OK) return false;
+	fMmio=-1; fRegistersCpu=nullptr;
+	if (!fScopeOps.release(fScopeOps.cookie,fInfo.epoch)) return false;
+	fRetained=false; fInfo={}; fHostCount=0; fPending={}; fPreserved={};
+	return true;
+}
+DmaOwner NativeTranslatedDma::callbacks()
+{
+	return {this,[](void* c){return static_cast<NativeTranslatedDma*>(c)->hold();},
+		[](void* c,uint64_t pa,uint64_t& va){return static_cast<NativeTranslatedDma*>(c)->map(pa,va);},
+		[](void* c){return static_cast<NativeTranslatedDma*>(c)->drop();},
+		[](void* c){
+			auto& d=*static_cast<NativeTranslatedDma*>(c);
+			return d.fAttached && d.fRegisters.state()==VtdRegisterLease::Active && d.verify(d.epoch());
+		},[](void* c){return static_cast<NativeTranslatedDma*>(c)->seal();}};
+}
+}

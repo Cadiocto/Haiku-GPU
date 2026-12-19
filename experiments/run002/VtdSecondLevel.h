@@ -9,6 +9,9 @@ struct VtdSlMap {
 	uint64_t iova;
 	uint64_t physical;
 	VtdAccess access;
+	// Explicit contiguous 4 KiB leaves with identical permissions.
+	// Existing three-field initializers still describe exactly one page.
+	uint32_t pageCount=1;
 };
 struct VtdSlPage {
 	uint64_t* cpu;
@@ -18,6 +21,42 @@ struct VtdSlImage {
 	uint64_t rootPhysical=0;
 	size_t used=0;
 };
+constexpr size_t kVtdSlMaxTables=128;
+constexpr size_t kVtdSlMaxMaps=4096;
+
+// Count the exact number of populated table pages, not the size of the
+// envelope spanning holes. Return 0 for an invalid or oversized request.
+// IOVA streams are strictly ordered. Host backing can be in any order.
+inline size_t vtdSlTableCount(const VtdSlMap* maps,size_t m,unsigned hostBits)
+{
+	if (!maps || !m || m>kVtdSlMaxMaps || hostBits<39 || hostBits>52) return 0;
+	const uint64_t hostLimit=UINT64_C(1)<<hostBits;
+	size_t need=1;
+	uint64_t last=0;
+	for (size_t i=0;i<m;++i) {
+		const auto& x=maps[i];
+		const uint64_t bytes=uint64_t(x.pageCount)*kGpuPage;
+		if (!bytes || x.iova<=last || (x.iova&4095) || x.iova>=kVaLimit
+			|| bytes>kVaLimit-x.iova || !x.physical || (x.physical&4095)
+			|| x.physical>=hostLimit || bytes>hostLimit-x.physical
+			|| (x.access!=VtdAccess::Read && x.access!=VtdAccess::ReadWrite))
+			return 0;
+		const uint64_t end=x.iova+bytes-1;
+		// Each occupied 1 GiB group needs one PD, each 2 MiB group one PT.
+		need+=(end>>30)-(x.iova>>30)+(!i || (last>>30)!=(x.iova>>30));
+		need+=(end>>21)-(x.iova>>21)+(!i || (last>>21)!=(x.iova>>21));
+		if (need>kVtdSlMaxTables) return 0;
+		last=end;
+	}
+	return need;
+}
+
+// Both the run and the table PA have already passed alignment/width checks.
+inline bool vtdSlContainsPage(const VtdSlMap& x,uint64_t pa)
+{
+	return pa>=x.physical && pa-x.physical<uint64_t(x.pageCount)*kGpuPage;
+}
+
 // Detached 39-bit legacy second-level image, 4KiB pages only. Caller owns
 // scrubbed, pinned RAM; no MMIO, root/context installation or IOTLB invalidation.
 // It is illegal to use this builder on pages ever visible to a walking device.
@@ -26,10 +65,9 @@ struct VtdSlImage {
 inline bool buildVtdSecondLevel(const VtdSlPage* pages,size_t n,
 	const VtdSlMap* maps,size_t m,unsigned hostBits,VtdSlImage& out)
 {
-	constexpr size_t maxPages=128;
-	constexpr size_t maxMaps=4096;
-	if (!pages || !maps || n<3 || n>maxPages || !m || m>maxMaps
-		|| hostBits<39 || hostBits>52 || out.rootPhysical || out.used) return false;
+	if (!pages || n<3 || n>kVtdSlMaxTables || out.rootPhysical || out.used) return false;
+	const size_t need=vtdSlTableCount(maps,m,hostBits);
+	if (!need || need>n) return false;
 	const uint64_t hostLimit=UINT64_C(1)<<hostBits;
 	const auto page=[&](uint64_t pa) { return pa && pa<hostLimit && !(pa&4095); };
 	// Validate the full arena and leaf list before touching any CPU memory.
@@ -41,35 +79,32 @@ inline bool buildVtdSecondLevel(const VtdSlPage* pages,size_t n,
 	}
 	for (size_t i=0;i<m;++i) {
 		const auto& x=maps[i];
-		const auto rights=uint8_t(x.access);
-		if (!x.iova || x.iova>=kVaLimit || (x.iova&4095) || !page(x.physical)
-			|| (rights!=1 && rights!=3) || (i && maps[i-1].iova>=x.iova)) return false;
 		for (size_t j=0;j<n;++j)
-			if (pages[j].physical==x.physical) return false;
-		// In this small boot owner each backing page has exactly one device
-		// alias, so a read-only mapping cannot be bypassed by another leaf.
+			if (vtdSlContainsPage(x,pages[j].physical)) return false;
+		// Check intervals, not a quadratic expansion of per-page aliases.
 		for (size_t j=0;j<i;++j)
-			if (maps[j].physical==x.physical) return false;
+			if (vtdSlContainsPage(maps[j],x.physical)
+				|| vtdSlContainsPage(x,maps[j].physical)) return false;
 	}
-	size_t need=1;
-	for (size_t i=0;i<m;++i) {
-		if (!i || (maps[i-1].iova>>30)!=(maps[i].iova>>30)) ++need;
-		if (!i || (maps[i-1].iova>>21)!=(maps[i].iova>>21)) ++need;
-	}
-	if (need>n) return false;
 	for (size_t i=0;i<need;++i) fillPage(pages[i].cpu,0);
 	size_t next=1,l2=0,l1=0;
+	uint64_t previous=0;
 	for (size_t i=0;i<m;++i) {
 		const auto& x=maps[i];
-		if (!i || (maps[i-1].iova>>30)!=(x.iova>>30)) {
-			l2=next++;
-			pages[0].cpu[(x.iova>>30)&511]=pages[l2].physical|3;
+		for (uint32_t j=0;j<x.pageCount;++j) {
+			const auto offset=uint64_t(j)*kGpuPage;
+			const auto va=x.iova+offset;
+			if (!previous || (previous>>30)!=(va>>30)) {
+				l2=next++;
+				pages[0].cpu[(va>>30)&511]=pages[l2].physical|3;
+			}
+			if (!previous || (previous>>21)!=(va>>21)) {
+				l1=next++;
+				pages[l2].cpu[(va>>21)&511]=pages[l1].physical|3;
+			}
+			pages[l1].cpu[(va>>12)&511]=(x.physical+offset)|uint8_t(x.access);
+			previous=va;
 		}
-		if (!i || (maps[i-1].iova>>21)!=(x.iova>>21)) {
-			l1=next++;
-			pages[l2].cpu[(x.iova>>21)&511]=pages[l1].physical|3;
-		}
-		pages[l1].cpu[(x.iova>>12)&511]=x.physical|uint8_t(x.access);
 	}
 	out={pages[0].physical,need};
 	return true;

@@ -30,4 +30,22 @@ bool syncPinnedCpuPages(const DmaPage* pages,size_t count)
 	return false;
 #endif
 }
+bool syncPinnedVtdTables(void* base,size_t count)
+{
+#if defined(__x86_64__)
+	const auto at=reinterpret_cast<uintptr_t>(base);
+	if (!at || (at&4095) || !count || count>130
+		|| at>UINTPTR_MAX-count*kGpuPage+1) return false;
+	uint32_t a,b,c,d;
+	asm volatile("cpuid" : "=a"(a),"=b"(b),"=c"(c),"=d"(d) : "a"(1),"c"(0));
+	if (!(d & (1u<<19)) || ((b>>8)&255)!=8) return false;
+	asm volatile("mfence" ::: "memory");
+	for (size_t line=0;line<count*kGpuPage;line+=64)
+		asm volatile("clflush (%0)" :: "r"(at+line) : "memory");
+	asm volatile("mfence" ::: "memory");
+	return true;
+#else
+	(void)base; (void)count; return false;
+#endif
+}
 }

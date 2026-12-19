@@ -3,7 +3,7 @@
 #define RENKU_RUN002_IDENTITY_DMA_OWNER_H
 
 #include "DmaAdmission.h"
-#include "PinnedCopyMemory.h"
+#include "DmaSession.h"
 
 namespace n150_copy {
 
@@ -31,7 +31,7 @@ struct IdentityBackend {
 	bool (*release)(void*, uint64_t);
 };
 
-enum class IdentityLeaseResult { Ready, Busy, Unsupported, Stale, CleanupPending };
+using IdentityLeaseResult = DmaLeaseResult;
 
 // One instance per device, shared by every render client. Owner holds the
 // native lease before inspecting/allocating; CopyJob owns pinned area + our

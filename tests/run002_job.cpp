@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "run002_job-fixture.inc"
+#include <initializer_list>
 int main()
 {
 	Check c{};
@@ -112,6 +113,21 @@ int main()
 		}
 		assert(f.writes==5 && f.deletes==1 && f.drops==1);
 		assert(job.prepare(90,paired)==JobStatus::Ready && job.close(90)==JobStatus::Cancelled);
+	}
+	for (bool sealFail: {false,true}) {
+		Fake f; g=&f; f.translated=true; f.paired=true; f.sealBlocked=sealFail;
+		auto p=platform(); p.dma.seal=sealTestMapping; CopyJob job(p);
+		const auto result=job.prepare(47,paired);
+		if (sealFail) {
+			assert(result==JobStatus::StageFailed && f.seals==1 && !f.ggtt && !f.writes
+				&& !f.area && !f.lease && f.drops==1);
+			continue;
+		}
+		assert(result==JobStatus::Ready && f.seals==1 && f.ggtt && f.sealed);
+		assert(job.submit(47,200)==JobStatus::Submitted);
+		mockCompletion(false);
+		assert(job.poll(c)==JobStatus::Verified && c.fillResult==Result::Passed);
+		assert(!f.area && !f.lease && !f.ggtt && !f.sealed);
 	}
 	puts("PASS: fixed BCS job, concurrency, closure, quarantine and cleanup counters (mock device)");
 }

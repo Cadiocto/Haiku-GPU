@@ -1,0 +1,12 @@
+Checkpoint 26, base 83e53e3ab172a973ecc8cae9b670adc7b1bfa12c.
+Review ZIP SHA-256 b2425b8a679090e0043841680dc08567886432e804627ede9ef60c2206de01c6; manifest 13/13, source pins 40/40.
+Archived RMRR regression: prior 4096 accepted, 4097/17408 single leaves rejected. Compact 17408/17408 mapped, two adjacent holes, 39 table pages with root/context. 512 equivalence layouts / 408618 leaves, exact occupancy. ASan+UBSan passed; LeakSanitizer disabled under ptrace. Historical dump not published.
+Identity route simulation (IGD/shared TES) 00 Ready, 10/01/11 Stale; live change revokes lease.
+Linux full UBSan and native Jam x86_64 (RenkuOS 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d).
+QEMU 10.0.13 q35 TCG, EDU requester only, QTest with no guest OS: mapped PA != IOVA DMA read+write, original root/TES restored; independent read-only leaf write blocked, fault latched, root quarantined. No physical GPU.
+Native ELF SHA-256:
+dfdbed65a2db78b2b9ade962be7b6d2e77206d2a20116dbeed0ce1708b62ad25  intel_extreme_n150_candidate
+51cdb1165293a1fa395ed90997bfa88ab0703626692fac8b328b013bbedad78d  n150_offscreen_review
+624e04cae4feee1b00f479b708e87cbbabb13eefdaa859a29c39cc9d1da34970  n150-candidate-report
+998729746820ab5741e5f904905168c90801472968a4b5e5f816b0f5c054003a  n150_display_owner
+No new Live ISO or Chuwi test. Installed RC2 not accessed. CI Run ID / Job ID: not dispatched.

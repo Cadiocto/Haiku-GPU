@@ -43,6 +43,7 @@ bool mapPinnedPages(void* cpu,unsigned total,DmaOwner owner,
 		for (unsigned j = 0; j < i; ++j)
 			if (device[i] == device[j]) return false;
 	}
+	if (owner.seal && !owner.seal(owner.cookie)) return false;
 	for (unsigned i = 0; i < total; ++i) addresses[i] = device[i];
 	return true;
 }

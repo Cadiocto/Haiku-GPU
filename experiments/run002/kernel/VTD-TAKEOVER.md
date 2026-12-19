@@ -58,3 +58,53 @@ failed pre-installation discard retains the area. Native compilation and
 a mock VM checked allocation, image bytes, all five partial map failures
 and deferred discard; no remapper walked these tables. The boot-owner gap
 and qualification criteria above remain unchanged.
+
+## Scoped register transaction (checkpoint 26)
+
+The experimental copy session now uses `DmaSession`. The chosen translated
+route shares only the retained scope (PCI/config, display, AML/firmware and
+fresh DMAR), not the identity address calculation or TES=0 policy. Its
+`mapPinnedPage` returns a distinct IOVA from the proved aperture, and
+`seal` activates staged mappings before GGTT/PPGTT or submission. Live
+RMRR and scanout backing must be independently reserved/verified by the
+handoff owner. Their identity ranges are merged only where the actual
+address and policy match; active scanout inside the RMRR is mapped once.
+BARs, ECAM, both DRHD windows, stolen memory and RMRR stay out of BCS
+private allocation. The table allocator rejects all table/data collisions.
+
+The native code maps only the dedicated DRHD writable. The register backend
+checks legacy mode, capability and drain support and initiates SRTP,
+context-cache invalidation and IOTLB invalidation with read/write draining,
+and then TES. It checks the resulting status and exact root. After
+ordered engine retirement, HWSP detach and GGTT restoration, it runs
+drain/invalidation again, restores the formerly cold DRHD to its original
+root and TES, and proves the restored state before returning payload/table
+pins. A failed or uncertain transaction quarantines the epoch and preserves
+pins; it does not attempt blind recovery. The inclusive DRHD is never
+programmed, including if its own TES is enabled. This narrow transaction
+refuses initially active IGD translation, scalable roots, QI/IR or
+unqualified capabilities rather than overwriting them.
+
+QEMU 10.0.13 q35 + emulated Intel IOMMU + EDU: the same register code
+installed a dedicated fixture root for simulated requester 00:03.0,
+performed a DMA copy with PA distinct from IOVA, and restored the original
+root and TES. An independent run tried writing a read-only leaf, left that
+page unchanged, and confirmed the error blocked restore and retained the
+root. This is actual DMA in the emulator, not a graphics execution, boot of
+RenkuOS with the candidate, or proof of IGD scanout custody. Test fixture
+has no RenkuOS driver alias and no access to disks or a network. Format
+references: [VT-d register chapter](https://cdrdv2-public.intel.com/831418/vt-directed-io-spec.pdf),
+[Linux v6.16 Intel IOMMU registers](https://github.com/torvalds/linux/blob/v6.16/drivers/iommu/intel/iommu.h),
+[QEMU EDU device](https://www.qemu.org/docs/master/specs/edu.html) and its
+[QTest protocol](https://www.qemu.org/docs/master/devel/qtest.html).
+
+The lower kernel firmware contract is now explicitly version 2:
+`CandidateVendorProfile.cpp::qualified` still refuses without
+`generic/n150_platform_46d4_contract/v2`. A positive provider must
+certify ownership of the old root and mappings and reserve them, validate
+the fresh RMRR and current scanout against the boot memory map, prove an
+isolated IOVA aperture and effective host PA width, and demonstrate
+requester quiescence through both switch and rollback. It must not
+derive any of this from TES, the historical OI fixture, lack of an ACPI
+writer, or the successful EDU test. Until that platform-specific provider
+and proof exist, the candidate cannot publish commands on Chuwi.

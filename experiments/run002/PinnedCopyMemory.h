@@ -18,6 +18,8 @@ struct DmaOwner {
 	// Mandatory for publishable CopyJob paths. A false result invalidates
 	// an in-flight job; the buffers cannot be released on this observation.
 	bool (*stillUsable)(void*) = nullptr;
+	// Optional transactional seal after every page is staged, before any GGTT write.
+	bool (*seal)(void*) = nullptr;
 };
 // Host and bus addresses are not interchangeable under translation.
 struct AddressRestrictions {

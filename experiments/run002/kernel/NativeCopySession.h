@@ -12,7 +12,7 @@ namespace n150_copy {
 // cannot discharge every registered resource. It exposes no userspace ABI.
 class NativeCopySession {
 public:
-	NativeCopySession(IdentityBackend,NativePowerOwner,NativeHardwareFence,
+	NativeCopySession(DmaSession,NativePowerOwner,NativeHardwareFence,
 		KernelBcsContextProfile,NativeCopyAuthority);
 	NativeCopySession(const NativeCopySession&)=delete;
 	NativeCopySession& operator=(const NativeCopySession&)=delete;
@@ -29,7 +29,7 @@ private:
 	bool powered(uint64_t);
 	const NativeHardwareFence fPlatform;
 	const bool fColdMode;
-	IdentityDmaOwner fDma;
+	const DmaSession fDma;
 	NativeForcewake fWake;
 	NativeCachePolicy fCache;
 	NativeGpuMmio fMmio;

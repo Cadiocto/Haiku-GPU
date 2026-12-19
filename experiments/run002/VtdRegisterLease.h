@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_VTD_REGISTER_LEASE_H
+#define RENKU_RUN002_VTD_REGISTER_LEASE_H
+#include <stdint.h>
+
+namespace n150_copy {
+// Register encoding: Intel VT-d architecture, Legacy-mode registers, ch. 11.
+// Callbacks must target *only* the dedicated IGD remapper. A verified boot
+// owner supplies a long-lived epoch and independently parks the requester
+// during transitions (including preservation of any live display traffic).
+struct VtdRegisterIo {
+	void* cookie=nullptr;
+	bool (*held)(void*,uint64_t)=nullptr;
+	bool (*parked)(void*,uint64_t)=nullptr;
+	uint32_t (*read32)(void*,uint32_t)=nullptr;
+	uint64_t (*read64)(void*,uint32_t)=nullptr;
+	bool (*write32)(void*,uint32_t,uint32_t)=nullptr;
+	bool (*write64)(void*,uint32_t,uint64_t)=nullptr;
+	uint64_t (*nowUs)(void*)=nullptr;
+	void (*pause)(void*)=nullptr;
+};
+
+class VtdRegisterLease {
+public:
+	enum State { Detached, Armed, Active, Restored, Quarantine };
+	explicit VtdRegisterLease(VtdRegisterIo io):fIo(io) {}
+	VtdRegisterLease(const VtdRegisterLease&)=delete;
+	VtdRegisterLease& operator=(const VtdRegisterLease&)=delete;
+	State state() const { return fState; }
+	bool arm(uint64_t,unsigned hostBits,uint16_t domain);
+	bool check(uint64_t);
+	bool activate(uint64_t root);
+	bool restore(); // caller proved retirement (or no engine was published)
+	bool release(); // after GPU MMIO/forcewake release, never while active
+private:
+	static constexpr uint32_t kTes=1u<<31,kRtps=1u<<30,kWb=1u<<27;
+	static constexpr uint64_t kBusy=UINT64_C(1)<<63;
+	bool held() const { return fEpoch && fIo.held(fIo.cookie,fEpoch); }
+	bool parked() const { return held() && fIo.parked(fIo.cookie,fEpoch); }
+	bool set32(uint32_t,uint32_t);
+	bool set64(uint32_t,uint64_t);
+	bool quiet(uint32_t,uint64_t);
+	bool synchronize();
+	bool root(uint64_t);
+	bool translation(bool);
+	template<class F> bool wait(const F&);
+	bool refuse() { fState=Quarantine; return false; }
+	const VtdRegisterIo fIo;
+	State fState=Detached;
+	uint64_t fEpoch=0,fOldRoot=0,fRoot=0,fCap=0,fEcap=0,fLimit=0;
+	uint32_t fIotlb=0;
+};
+}
+#endif

@@ -69,3 +69,8 @@ done
 PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_candidate_ledger.py
 "$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/run002_vtd_image.cpp 	experiments/run002/kernel/NativeVtdImage.cpp -o "$work/vtd-image"
 "$work/vtd-image"
+"$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/run002_vtd_runs.cpp \
+	experiments/run002/kernel/NativeVtdImage.cpp -o "$work/vtd-runs"
+"$work/vtd-runs"
+"$cxx" "${flags[@]}" tests/run002_vtd_register.cpp experiments/run002/VtdRegisterLease.cpp -o "$work/vtd-register"
+"$work/vtd-register"

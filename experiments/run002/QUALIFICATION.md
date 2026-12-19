@@ -42,3 +42,10 @@ presentation-deadline/recycle changes. The host GmmLib test checked actual
 linear semiplanar offsets and pitches; the native smoke was linked, not run.
 No live root installation, GPU submission, native MediaPlayer runtime or
 hardware codecs were qualified. RC2 and V5 remain unchanged.
+
+### Checkpoint 26
+Archive regression and native x86_64 build passed. QEMU Q35/EDU demonstrated
+non-identity DMA, restore and read-only fault/quarantine on its Intel IOMMU
+model. It did not boot or use the Chuwi GPU. Production remains fail-closed
+on the missing Chuwi v2 platform handoff; hardware acceleration and a new
+Live ISO are not qualified.

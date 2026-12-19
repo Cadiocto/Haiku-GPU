@@ -6,6 +6,7 @@
 namespace n150_copy {
 struct CandidateBootProfile {
 	NativeVtdPlatform vtd;
+	NativeTranslatedHandoff translated;
 	NativePowerOwner power;
 	NativeHardwareFence hardware;
 	KernelBcsContextProfile context;

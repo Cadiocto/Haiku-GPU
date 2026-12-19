@@ -4,17 +4,17 @@
 #include "NativeCachePolicy.h"
 
 namespace n150_copy {
-NativeCopyController::NativeCopyController(IdentityDmaOwner& dma,NativeGpuMmio& mmio,
+NativeCopyController::NativeCopyController(DmaSession dma,NativeGpuMmio& mmio,
 	KernelBcsContextProfile profile,NativeCopyAuthority authority)
 	: fDma(dma),fMmio(mmio),fStage(mmio,profile),fAuthority(authority),fQueue(makePlatform(this))
 {
 }
 JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 {
-	return {self,inspect,self->fDma.callbacks(),self->fMmio.broker(),stage,restore,observe,drained,
+	return {self,inspect,self->fDma.mapping,self->fMmio.broker(),stage,restore,observe,drained,
 		[](void* c,const PinnedCopyMemory& mem,bool beforeGpu) {
 			auto& owner=*static_cast<NativeCopyController*>(c);
-			const auto dma=owner.fDma.callbacks();
+			const auto dma=owner.fDma.mapping;
 			if (!dma.stillUsable(dma.cookie) || mem.mapped!=kPageCount+kGlobalPages)
 				return false;
 			const bool ok=beforeGpu

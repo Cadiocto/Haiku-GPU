@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #ifndef RENKU_RUN002_NATIVE_COPY_CONTROLLER_H
 #define RENKU_RUN002_NATIVE_COPY_CONTROLLER_H
-#include "IdentityDmaOwner.h"
+#include "DmaSession.h"
 #include "NativeCopyStage.h"
 
 namespace n150_copy {
@@ -14,11 +14,11 @@ struct NativeCopyAuthority {
 };
 
 // Lives in the actual kernel owner, not one instance per fd or request.
-// The parent must acquire the identity lease and open the retained native
+// The parent must acquire a DMA-domain lease and open the retained native
 // MMIO aperture before prepare; this object cannot mint either authorization.
 class NativeCopyController {
 public:
-	NativeCopyController(IdentityDmaOwner&,NativeGpuMmio&,
+	NativeCopyController(DmaSession,NativeGpuMmio&,
 		KernelBcsContextProfile,NativeCopyAuthority);
 	NativeCopyController(const NativeCopyController&)=delete;
 	NativeCopyController& operator=(const NativeCopyController&)=delete;
@@ -31,7 +31,7 @@ private:
 	static bool restore(void*);
 	static Retirement observe(void*,const JobProof&,const GgttPlan&,const BcsLifetime::Ticket&);
 	static bool drained(void*,uint64_t);
-	IdentityDmaOwner& fDma;
+	DmaSession fDma;
 	NativeGpuMmio& fMmio;
 	NativeCopyStage fStage;
 	const NativeCopyAuthority fAuthority;
