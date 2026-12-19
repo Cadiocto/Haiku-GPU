@@ -46,20 +46,31 @@ inline void fillPage(uint64_t* p, uint64_t value)
 		p[i] = value;
 }
 
-// Writes the real 4-level page-table image into exclusively owned pinned
-// pages. Expected caller: kernel memory owner, not a user-facing ioctl.
-// Does not enable the tables, select a PAT profile, or make CPU writes visible.
-inline bool buildPrivatePpgtt(const DmaPage (&p)[kPageCount], unsigned pat,
-	const DmaRange* excluded, size_t count)
+struct PteMap {
+	unsigned index;
+	unsigned backing;
+	bool writable;
+};
+
+// Real 4-level page-table image into exclusively owned pinned pages. Slots
+// 0-3 are active root/PDP/PD/PT, 4-6 scratch cascade, 7 private scratch.
+// Any allowlist entries must refer only to separately owned data pages >= 8.
+// No PTE stores before all input is checked. Publication and coherency are
+// outside this CPU-side API.
+template<unsigned N, unsigned M>
+inline bool buildPrivateWindow(const DmaPage (&p)[N], uint64_t window,
+	const PteMap (&map)[M], unsigned pat, const DmaRange* excluded, size_t count)
 {
-	if (pat > 3 || (!excluded && count) || count > 64)
+	static_assert(N >= 9 && N <= 16 && M >= 1 && M <= 8);
+	if (!window || window >= (UINT64_C(1) << 30) || (window & ((1u << 21) - 1))
+		|| pat > 3 || (!excluded && count) || count > 64)
 		return false;
 	for (size_t j = 0; j < count; j++) {
 		const DmaRange& r = excluded[j];
 		if (!r.bytes || r.start >= kVaLimit || r.bytes > kVaLimit - r.start)
 			return false;
 	}
-	for (unsigned i = 0; i < kPageCount; i++) {
+	for (unsigned i = 0; i < N; i++) {
 		const uintptr_t cpu = reinterpret_cast<uintptr_t>(p[i].cpu);
 		if (!cpu || (cpu & (kGpuPage - 1)) || cpu > UINTPTR_MAX - (kGpuPage - 1)
 			|| !validDmaPage(p[i].dma))
@@ -71,8 +82,13 @@ inline bool buildPrivatePpgtt(const DmaPage (&p)[kPageCount], unsigned pat,
 			if (intersectsDmaPage(p[i].dma, excluded[j]))
 				return false;
 	}
-	// 0-3 active root, PDP, directory and PTE table; 4-6 scratch cascade;
-	// 7 private scratch. 8-11 are the two independent guarded buffers.
+	for (unsigned i = 0; i < M; i++) {
+		if (map[i].index >= 512 || map[i].backing < 8 || map[i].backing >= N)
+			return false;
+		for (unsigned j = 0; j < i; j++)
+			if (map[i].index == map[j].index || map[i].backing == map[j].backing)
+				return false;
+	}
 	const uint64_t scratch = leafEntry(p[7].dma, pat, false);
 	fillPage(p[7].cpu, 0);
 	fillPage(p[6].cpu, scratch);
@@ -84,12 +100,18 @@ inline bool buildPrivatePpgtt(const DmaPage (&p)[kPageCount], unsigned pat,
 	fillPage(p[3].cpu, scratch);
 	p[0].cpu[0] = p[1].dma | 3;
 	p[1].cpu[0] = p[2].dma | 3;
-	p[2].cpu[kWindow >> 21] = p[3].dma | 3;
-	for (unsigned i = 0; i < 2; i++) {
-		p[3].cpu[2 + i] = leafEntry(p[kSourcePage + i].dma, pat, false);
-		p[3].cpu[6 + i] = leafEntry(p[kDestinationPage + i].dma, pat, true);
-	}
+	p[2].cpu[window >> 21] = p[3].dma | 3;
+	for (unsigned i = 0; i < M; i++)
+		p[3].cpu[map[i].index] = leafEntry(p[map[i].backing].dma, pat, map[i].writable);
 	return true;
+}
+
+inline bool buildPrivatePpgtt(const DmaPage (&p)[kPageCount], unsigned pat,
+	const DmaRange* excluded, size_t count)
+{
+	constexpr PteMap map[] = {{2, kSourcePage, false}, {3, kSourcePage + 1, false},
+		{6, kDestinationPage, true}, {7, kDestinationPage + 1, true}};
+	return buildPrivateWindow(p, kWindow, map, pat, excluded, count);
 }
 } // namespace n150_copy
 #endif

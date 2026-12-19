@@ -18,4 +18,6 @@ done
 "$work/dispatch"
 "$cxx" "${flags[@]}" -U__SSE2__ tests/run002_rotation.cpp -o "$work/scalar"
 "$work/scalar"
+"$cxx" "${flags[@]}" tests/run002_rcs.cpp experiments/run002/rcs/RcsStage.cpp -o "$work/rcs"
+"$work/rcs"
 python3 tests/hooks.py

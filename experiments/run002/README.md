@@ -30,3 +30,14 @@ disposable RenkuOS source checkout. Run `git apply --check` before applying.
 Use the x86_64 cross compiler from existing `.github/workflows/n150.yml`, with
 native `configure` and separate Jam targets `app_server`, `acpi`, `ffmpeg`.
 Keep the rest of the system unchanged. This branch is not an install source.
+
+## Narrow RCS verification
+
+After `rcs/build.sh mesa-26.3.0.tar.xz BUILD`:
+```sh
+python3 rcs/generate.py BUILD DRAW
+python3 rcs/check_image.py BUILD/mesa-26.3.0 --header DRAW/RcsDrawGenerated.h \
+  --shader-artifacts BUILD/first
+```
+The image is *offline only*. Device-info topology values in the compiler are
+not measurements of the Chuwi; do not install or submit the generated words.

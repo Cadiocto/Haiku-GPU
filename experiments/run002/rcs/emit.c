@@ -44,8 +44,10 @@ static void array(const char* name,const uint32_t* p,unsigned n) {
 }
 int main(void) {
  struct intel_device_info dev;
- assert(intel_get_device_info_from_pci_id(0x46d4,&dev));
- assert(dev.verx10==120);
+ if (!intel_get_device_info_from_pci_id(0x46d4,&dev) || dev.verx10 != 120) {
+  fputs("Unexpected N150 compiler profile\n",stderr);
+  return 1;
+ }
  struct intel_urb_config urb={.size={VS_URB_SIZE,1,1,1}};
  bool constrained;
  const struct intel_l3_config* l3=intel_get_default_l3_config(&dev);
