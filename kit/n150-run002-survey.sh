@@ -18,7 +18,8 @@ done
 
 printf '\n%s\n' '--- Current screen mode (nominal, not measured refresh) ---'
 if command -v screenmode >/dev/null 2>&1; then
-	screenmode -s 2>&1
+	screenmode 2>&1
+	screenmode --get-rotation 2>&1
 else
 	printf '%s\n' 'screenmode unavailable'
 fi
