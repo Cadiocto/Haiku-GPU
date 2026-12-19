@@ -27,3 +27,8 @@ Addon intel_extreme.accelerant :
 	ValleyViewPLL.cpp
 	: be $(TARGET_LIBSTDC++) libaccelerantscommon.a
 ;
+
+Addon intel_extreme_n150.accelerant :
+	N150.cpp
+	: be $(TARGET_LIBSTDC++) libaccelerantscommon.a
+;

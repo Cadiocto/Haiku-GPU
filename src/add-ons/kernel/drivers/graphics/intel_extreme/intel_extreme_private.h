@@ -18,6 +18,8 @@
 
 
 struct intel_info {
+	area_id panel_area;
+	uint32 panel_stride;
 	int32			open_count;
 	status_t		init_status;
 	int32			id;

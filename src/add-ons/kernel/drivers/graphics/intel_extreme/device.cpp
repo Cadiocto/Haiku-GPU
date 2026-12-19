@@ -37,6 +37,8 @@
 #define CALLED(x...) TRACE("CALLED %s\n", __PRETTY_FUNCTION__)
 
 
+#include "N150Panel.inc"
+
 /* device hooks prototypes */
 
 static status_t device_open(const char* name, uint32 flags, void** _cookie);
@@ -213,8 +215,8 @@ device_open(const char* name, uint32 /*flags*/, void** _cookie)
 	if (info->open_count == 0) {
 		// This device hasn't been initialized yet, so we
 		// allocate needed resources and initialize the structure
-		info->init_status = intel_extreme_init(*info);
-		if (info->init_status == B_OK) {
+		info->init_status = is_n150_panel(info) ? n150_open(info) : intel_extreme_init(*info);
+		if (info->init_status == B_OK && !is_n150_panel(info)) {
 #ifdef DEBUG_COMMANDS
 			add_debugger_command("ie_reg", getset_register,
 				"dumps or sets the specified intel_extreme register");
@@ -254,6 +256,13 @@ device_free(void* data)
 	if (info->open_count-- == 1) {
 		// release info structure
 		info->init_status = B_NO_INIT;
+		if (is_n150_panel(info)) {
+			vm_change_clones_to_null_areas(info->panel_area);
+			delete_area(info->panel_area);
+			info->panel_area = -1;
+			mutex_unlock(&gLock);
+			return B_OK;
+		}
 		intel_extreme_uninit(*info);
 
 #ifdef DEBUG_COMMANDS
@@ -272,6 +281,18 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 {
 	struct intel_info* info = (intel_info*)data;
 
+	if (is_n150_panel(info)) {
+		if (op == N150_CLONE_PANEL)
+			return n150_clone(info, buffer, bufferLength);
+		if (op == B_GET_ACCELERANT_SIGNATURE) {
+			if (bufferLength < sizeof(N150_SIGNATURE))
+				return B_BAD_VALUE;
+			return user_strlcpy((char*)buffer, N150_SIGNATURE, bufferLength)
+				< B_OK ? B_BAD_ADDRESS : B_OK;
+		}
+		if (op != INTEL_GET_DEVICE_NAME)
+			return B_DEV_INVALID_IOCTL;
+	}
 	switch (op) {
 		case B_GET_ACCELERANT_SIGNATURE:
 			TRACE("accelerant: %s\n", INTEL_ACCELERANT_NAME);

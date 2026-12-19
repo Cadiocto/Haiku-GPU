@@ -36,13 +36,14 @@ jobs:
             git config --global --add safe.directory /src
             mkdir generated && cd generated
             ../configure --cross-tools-prefix /tools/cross-tools-x86_64/bin/x86_64-unknown-haiku- --distro-compatibility default
-            jam -q -j4 intel_extreme intel_extreme.accelerant
+            jam -q -j4 intel_extreme intel_extreme.accelerant intel_extreme_n150.accelerant
           ' 2>&1 | tee ../out/build.log
-          for name in intel_extreme intel_extreme.accelerant; do
+          for name in intel_extreme intel_extreme.accelerant intel_extreme_n150.accelerant; do
             f=$(find generated -type f -name "$name" | head -1)
             file "$f"
             readelf -h "$f" | grep 'X86-64'
             cp "$f" ../out/
+            readelf -Ws "$f" > ../out/"$name".symbols
           done
           cd ../out
           sha256sum intel_extreme* | tee SHA256SUMS
