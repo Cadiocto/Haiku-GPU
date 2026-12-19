@@ -14,19 +14,22 @@ int32_t PinnedRcsMemory::stage(DmaOwner owner,const CopyMemoryPolicy& policy,
 	fOwner = owner;
 	void* cpu = nullptr;
 	const auto id = create_area("N150 RCS private image",&cpu,B_ANY_KERNEL_ADDRESS,
-		kRcsVmPages*kGpuPage,B_FULL_LOCK,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA);
+		(kRcsVmPages+kRcsGlobalPages)*kGpuPage,B_FULL_LOCK,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA);
 	const auto fail = [&](status_t reason) {
 		const auto cleaned = clear();
 		return cleaned == B_OK ? reason : cleaned;
 	};
 	if (id < B_OK) return fail(id);
 	fArea = id;
-	uint64_t addresses[kRcsVmPages]{};
-	if (!mapPinnedPages(cpu,kRcsVmPages,owner,policy,addresses)
+	constexpr unsigned total=kRcsVmPages+kRcsGlobalPages;
+	uint64_t addresses[total]{};
+	if (!mapPinnedPages(cpu,total,owner,policy,addresses)
 		|| !owner.stillUsable(owner.cookie)) return fail(B_BAD_DATA);
 	auto& pages=fPages;
-	for (unsigned i=0;i<kRcsVmPages;++i)
-		pages[i] = {reinterpret_cast<uint64_t*>(static_cast<uint8_t*>(cpu)+i*kGpuPage),addresses[i]};
+	for (unsigned i=0;i<total;++i) {
+		auto& page=i<kRcsVmPages ? pages[i] : fGlobals[i-kRcsVmPages];
+		page={reinterpret_cast<uint64_t*>(static_cast<uint8_t*>(cpu)+i*kGpuPage),addresses[i]};
+	}
 	if (!stageRcsProof(pages,pat,variant,policy.device.ranges,policy.device.count,sequence,nonce)
 		|| !owner.stillUsable(owner.cookie)) return fail(B_BAD_DATA);
 	fVariant=variant; fSequence=sequence; fNonce=nonce;
@@ -35,26 +38,34 @@ int32_t PinnedRcsMemory::stage(DmaOwner owner,const CopyMemoryPolicy& policy,
 }
 
 bool PinnedRcsMemory::stageContext(const RcsContextProfile& profile,GgttSpan ring,
-	GgttSpan context,const DmaPage (&global)[kRcsGlobalPages],RcsPageSync sync)
+	GgttSpan context,RcsGgttLease lease,RcsPageSync sync)
 {
-	return fStaged && !fPublished && !fLost && sync && fOwner.stillUsable(fOwner.cookie)
-		&& buildRcsContext(profile,ring,context,kRcsBase,global,fPages)
-		&& sync(global,kRcsGlobalPages) && fOwner.stillUsable(fOwner.cookie);
+	if (!fStaged || fPublished || fLost || !sync || fGgtt.revoke || !lease.install
+		|| !lease.live || !lease.revoke || !fOwner.stillUsable(fOwner.cookie)
+		|| !buildRcsContext(profile,ring,context,kRcsBase,fGlobals,fPages)
+		|| !sync(fGlobals,kRcsGlobalPages) || !fOwner.stillUsable(fOwner.cookie)) return false;
+	fGgtt=lease;
+	fContext=context;
+	fContextReady=lease.install(lease.cookie,ring,context,fGlobals)
+		&& lease.live(lease.cookie) && fOwner.stillUsable(fOwner.cookie);
+	return fContextReady;
 }
 
 bool PinnedRcsMemory::arm(RcsNativeView& out,RcsPageSync sync)
 {
-	if (!fStaged || fPublished || fLost || !sync || !fOwner.stillUsable(fOwner.cookie)
-		|| !sync(fPages,kRcsVmPages) || !fOwner.stillUsable(fOwner.cookie)) return false;
+	if (!fStaged || !fContextReady || fPublished || fLost || !sync
+		|| !fGgtt.live(fGgtt.cookie) || !fOwner.stillUsable(fOwner.cookie)
+		|| !sync(fPages,kRcsVmPages) || !fGgtt.live(fGgtt.cookie)
+		|| !fOwner.stillUsable(fOwner.cookie)) return false;
 	fPublished=true;
-	out={fPages[0].dma,kRcsBase};
+	out={fPages[0].dma,kRcsBase,fContext.offset};
 	return true;
 }
 
 RcsCheck PinnedRcsMemory::retire(bool idle,bool ordered,RcsPageSync sync)
 {
 	if (!fPublished || fRetired || fLost || !sync) return RcsCheck::BadInput;
-	if (!fOwner.stillUsable(fOwner.cookie)) { fLost=true; return RcsCheck::BadInput; }
+	if (!fGgtt.live(fGgtt.cookie) || !fOwner.stillUsable(fOwner.cookie)) { fLost=true; return RcsCheck::BadInput; }
 	if (!idle || !ordered) return RcsCheck::Pending;
 	if (!sync(fPages+kRcsTargetPage,2) || !fOwner.stillUsable(fOwner.cookie)) {
 		fLost=true;
@@ -63,7 +74,7 @@ RcsCheck PinnedRcsMemory::retire(bool idle,bool ordered,RcsPageSync sync)
 	const auto result=checkRcsProof(reinterpret_cast<const uint32_t*>(fPages[kRcsTargetPage].cpu),
 		reinterpret_cast<const volatile uint32_t*>(fPages[kRcsReceiptPage].cpu),
 		fVariant,fSequence,fNonce,true,true);
-	if (!fOwner.stillUsable(fOwner.cookie)) { fLost=true; return RcsCheck::BadInput; }
+	if (!fGgtt.live(fGgtt.cookie) || !fOwner.stillUsable(fOwner.cookie)) { fLost=true; return RcsCheck::BadInput; }
 	if (result==RcsCheck::PixelMatch || result==RcsCheck::PixelMismatch) fRetired=true;
 	return result;
 }
@@ -71,7 +82,11 @@ RcsCheck PinnedRcsMemory::retire(bool idle,bool ordered,RcsPageSync sync)
 int32_t PinnedRcsMemory::clear()
 {
 	if (fLost || (fPublished && !fRetired)) return B_BUSY;
-	fStaged=false;
+	fStaged=fContextReady=false;
+	if (fGgtt.revoke) {
+		if (!fGgtt.revoke(fGgtt.cookie)) return B_BUSY;
+		fGgtt={}; fContext={};
+	}
 	if (fOwner.drop) {
 		if (!fOwner.drop(fOwner.cookie)) return B_BUSY;
 		fOwner = {};
@@ -82,6 +97,7 @@ int32_t PinnedRcsMemory::clear()
 		fArea = -1;
 	}
 	for (auto& page:fPages) page={};
+	for (auto& page:fGlobals) page={};
 	fPublished=fRetired=fLost=false;
 	return B_OK;
 }

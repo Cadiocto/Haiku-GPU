@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 #include <KernelExport.h>
 #include "../experiments/run002/PinnedRcsMemory.h"
+#include "../experiments/run002/kernel/NativeRcsGgtt.h"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
 using namespace n150_copy;
 
-alignas(4096) static uint8_t bytes[kGpuPage*kRcsVmPages];
-static bool refs, area, blockDrop, unusable;
+alignas(4096) static uint8_t bytes[kGpuPage*(kRcsVmPages+kRcsGlobalPages)];
+static bool refs, area, blockDrop, unusable, mapped, failPublish, failRevoke;
 static int failMap=-1;
 static unsigned mappings;
 area_id create_area(const char*,void** out,unsigned spec,size_t n,unsigned flags,unsigned protection)
@@ -37,13 +38,29 @@ static bool map(void*,uint64_t phys,uint64_t& dma)
 	dma=phys+0x1000000;
 	return int(i)!=failMap;
 }
-static bool drop(void*) { if (blockDrop) return false; refs=false; return true; }
+static bool drop(void*) { if (blockDrop) return false; assert(!mapped); refs=false; return true; }
 static bool live(void*) { return refs && !unusable; }
+static bool install(void*,GgttSpan ring,GgttSpan ctx,const DmaPage (&pages)[kRcsGlobalPages])
+{
+	assert(ring.offset==0x10000 && ctx.offset==0x20000 && !mapped && area && refs);
+	for (unsigned i=0;i<kRcsGlobalPages;++i)
+		assert(pages[i].cpu==reinterpret_cast<uint64_t*>(bytes)+(kRcsVmPages+i)*512);
+	mapped=true; // exercise failed install that did retain some GPU backing
+	return !failPublish;
+}
+static bool gttLive(void*) { return mapped; }
+static bool revoke(void*)
+{
+	assert(refs);
+	if (failRevoke) return false;
+	mapped=false;
+	return true;
+}
 static bool sync(const DmaPage* pages,size_t count)
 {
-	assert(count==kRcsVmPages || count==2);
+	assert(count==kRcsVmPages || count==kRcsGlobalPages || count==2);
 	assert(reinterpret_cast<const uint8_t*>(pages[0].cpu)==bytes
-		+(count==2 ? kRcsTargetPage*kGpuPage : 0));
+		+(count==2 ? kRcsTargetPage*kGpuPage : count==kRcsGlobalPages ? kRcsVmPages*kGpuPage : 0));
 	return refs && area;
 }
 
@@ -53,10 +70,13 @@ int main()
 	const DmaRange foreign{0x600000,4096};
 	const CopyMemoryPolicy policy{{&foreign,1,kVaLimit},{&foreign,1,kVaLimit}};
 	PinnedRcsMemory memory;
+	const RcsGgttLease lease{nullptr,install,gttLive,revoke};
+	const RcsContextProfile ctx{0x46d4,0x1e50,0x8039,0,true,true,true,true,true,0x80000000};
+	const GgttSpan ring{0x10000,4096}, context{0x20000,65536};
 	for (unsigned variant=0;variant<4;++variant) {
 		mappings=0;
 		assert(memory.stage(owner,policy,3,variant,23,0xf1023b45)==B_OK && memory.staged());
-		assert(refs && area && mappings==kRcsVmPages);
+		assert(refs && area && mappings==kRcsVmPages+kRcsGlobalPages);
 		const auto* output=reinterpret_cast<const uint32_t*>(bytes+14*kGpuPage);
 		for (unsigned p=0;p<1024;++p) assert(output[p]==kRcsPoison);
 		const auto* batch=reinterpret_cast<const uint32_t*>(bytes+8*kGpuPage);
@@ -71,8 +91,10 @@ int main()
 		assert(checkRcsProof(output,withReceipt,variant,23,0xf1023b45,true,true)==RcsCheck::Pending);
 		assert(memory.stage(owner,policy,3,variant,23,0xf1023b45)==B_BUSY);
 		RcsNativeView view{};
+		assert(!memory.arm(view,sync));
+		assert(memory.stageContext(ctx,ring,context,lease,sync));
 		assert(!memory.arm(view,nullptr) && memory.arm(view,sync)
-			&& view.batchVa==kRcsBase && view.root==0x1c00000);
+			&& view.batchVa==kRcsBase && view.root==0x1c00000 && view.contextGgtt==context.offset);
 		assert(memory.retire(false,true,sync)==RcsCheck::Pending && memory.clear()==B_BUSY);
 		assert(memory.retire(true,true,sync)==RcsCheck::Pending && memory.clear()==B_BUSY);
 		withReceipt[1]^=1;
@@ -80,7 +102,7 @@ int main()
 		assert(memory.retire(true,true,sync)==RcsCheck::PixelMismatch);
 		assert(memory.clear()==B_OK && !memory.staged() && !refs && !area);
 	}
-	for (unsigned i=0;i<kRcsVmPages;++i) {
+	for (unsigned i=0;i<kRcsVmPages+kRcsGlobalPages;++i) {
 		failMap=i;
 		mappings=0;
 		memset(bytes,0x33,sizeof(bytes));
@@ -89,11 +111,37 @@ int main()
 		assert(!area && !refs);
 	}
 	failMap=-1;
+	assert(memory.stage(owner,policy,3,0,23,0xf1023b45)==B_OK);
+	failPublish=true;
+	assert(!memory.stageContext(ctx,ring,context,lease,sync) && mapped);
+	RcsNativeView rejected{};
+	assert(!memory.arm(rejected,sync));
+	failRevoke=true;
+	assert(memory.clear()==B_BUSY && area && refs);
+	failRevoke=false;
+	assert(memory.clear()==B_OK && !mapped && !refs && !area);
+	// Exercise the real GGTT transaction with an emulated PTE aperture.
+	struct PageTable { uint64_t ptes[32]{}; unsigned flush=0; } table;
+	const GgttSpan allowed{0x10000,32*kGpuPage}, protectedPlane{0x90000,kGpuPage};
+	const GgttIo io{&table,[](void*) { return refs && area; },
+		[](void* c,uint64_t off,uint64_t& v) {
+			if (off<0x10000 || off>=0x30000 || (off&4095)) return false;
+			v=static_cast<PageTable*>(c)->ptes[(off-0x10000)/4096]; return true;
+		},[](void* c,uint64_t off,uint64_t v) {
+			if (off<0x10000 || off>=0x30000 || (off&4095)) return false;
+			static_cast<PageTable*>(c)->ptes[(off-0x10000)/4096]=v; return true;
+		},[](void* c) { ++static_cast<PageTable*>(c)->flush; return true; }};
+	NativeRcsGgtt gtt(io,allowed,protectedPlane,nullptr,0);
+	assert(memory.stage(owner,policy,3,0,23,0xf1023b45)==B_OK);
+	assert(memory.stageContext(ctx,ring,context,gtt.callbacks(),sync));
+	assert(table.ptes[0]==0x1c10001 && table.ptes[16]==0x1c11001 && table.flush==1);
+	assert(memory.clear()==B_OK && table.flush==2); // before arm: exact rollback
+	for (auto value:table.ptes) assert(value==0);
 	unusable=true;
 	blockDrop=true;
 	assert(memory.stage(owner,policy,3,0,23,0xf1023b45)==B_BUSY && !memory.staged() && area && refs);
 	assert(memory.stage(owner,policy,3,0,23,0xf1023b45)==B_BUSY && area && refs);
 	blockDrop=false;
 	assert(memory.clear()==B_OK && !area && !refs);
-	puts("PASS: RCS native pinned staging fixture (four variants, 16 partial failures, retained teardown), no shader execution");
+	puts("PASS: RCS native pinned staging fixture (four variants, 33 partial failures, GGTT revoked before DMA), no shader execution");
 }

@@ -12,6 +12,8 @@ sig = ("RENKU-N150 RUN002 read-only report v" + a.version + "\n").encode()
 done = b"capture=complete\n"
 
 def verify(report):
+    if b"candidate_execution=HARDWARE_PASSED" in report:
+        raise SystemExit("a foreign simulated GPU cannot pass the candidate hardware exercise")
     if not report.startswith(sig) or not report.endswith(done):
         return False
     if b"pci_8086_46d4_1e50_8039=rejected source=pci.bus_manager matches=0" not in report:

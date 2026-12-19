@@ -1,0 +1,9 @@
+RUN002 checkpoint 23: native RenkuOS x86_64 GmmLib, 2D packet and RCS owned-resource compilation.
+Native GmmLib 22.5.5 SONAME libigdgmm.so.12, GNU_STACK RW (not executable), separate native layout smoke ELF.
+Host ADL-N NV12/P010 layout smoke PASS; mock BLT/RCS/GGTT/ledger PASS; no GPU or decoder execution.
+No positive platform contract, new ISO, physical test or GitHub Actions.
+02a05ad2c0a1f3731032d1a1edcd5e8b12f437b29f04f291f4ef8b8b9cfca716  n150_offscreen_review
+dbd4fde7323ed9a83076852af3932e588ddbfd9dd34fe8961f6edee6b8af83d9  n150_run002
+624e04cae4feee1b00f479b708e87cbbabb13eefdaa859a29c39cc9d1da34970  n150-candidate-report
+f92a19f441f0509cfbab48881edca8acab1ba7f8eb3867e2eafeffa6ebdcdbab  Source/GmmLib/libigdgmm.so.12.5.0
+781571133f22f601cf3ec530231f85f3b8ecb1565bca432dd7537aa46fe9c1d9  n150-gmm-layout-smoke

@@ -81,3 +81,8 @@ RenkuOS-N150-RC2-x86_64-anyboot.iso • 690814976 bytes • SHA256 fa85b05ba7d77
 - **DONE / BUILD STATUS / TEST RESULTS:** модуль профиля 46D4, независимые аппаратные условия retirement и явный v2 ledger местно слинкованы и проверены Linux UBSan. Хеши `experiments/run002/evidence/CANDIDATE-NATIVE-OWNER-R6.txt`.
 - **IN PROGRESS / DEFECTS / HYPOTHESES:** без нижнего платформенного контракта считаем запуск блокированным, а не успешным; физического PASS нет. Условия и источники `experiments/run002/kernel/ADMISSION-46D4.md`.
 - **NEXT STEPS / RECOVERY:** построить реальный firmware/VT-d owner; один полезный кандидат Live после безопасного выпуска. Оригинальный RC2 не меняется.
+
+## RUN002 · GmmLib, композиционные BLT и защищённая RCS память
+- **DONE / BUILD STATUS / TEST RESULTS:** локально слинкованы RenkuOS GmmLib 22.5.5, ledger и нативные 2D/RCS компоненты. Linux layout/UBSan PASS, нативные SHA `experiments/run002/evidence/CANDIDATE-NATIVE-OWNER-R7.txt`. Физического pass нет.
+- **IN PROGRESS / DEFECTS / HYPOTHESES:** настоящий VT-d/firmware authority остаётся обязательным для BCS; Iris/композиция/iHD и hardware decode не включены. Назначение upstream PCI 46D4 известно, но Linux DRM нельзя выдавать за RenkuOS transport.
+- **NEXT STEPS / RECOVERY:** закончить нижний platform provider и один квалифицирующий Live, не присылать повторный снимок v3/v5. Исходные RC2 бинарники вне этого контура.

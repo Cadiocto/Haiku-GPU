@@ -7,6 +7,8 @@
 #include "util/kernel_cpp.h"
 
 using namespace n150_copy;
+static_assert(uint32_t(JobStatus::Verified)==N150_EXEC_JOB_VERIFIED);
+static_assert(uint32_t(Result::Passed)==N150_EXEC_DATA_PASSED);
 namespace {
 mutex sLock;
 bool sTried=false;
@@ -90,9 +92,9 @@ status_t launch()
 		if (sProvider) { put_module(RENKU_N150_BOOT_PROFILE); sProvider=nullptr; }
 	}
 	// A quarantined module stays resident even after the display closes.
-	result.outcome=n150_finish_outcome(result,blocked,retained);
 	const uint64_t stopped=uint64_t(system_time());
 	result.elapsedUs=stopped>=started ? stopped-started : 0;
+	result.outcome=n150_finish_outcome(result,blocked,retained);
 	mutex_lock(&sLock);
 	sResult=result;
 	mutex_unlock(&sLock);

@@ -10,10 +10,12 @@ int main()
 			for (unsigned flags=0;flags<8;++flags) {
 				if (verified&~submitted) continue;
 				n150_candidate_result r{};
-				r.version=2; r.size=sizeof(r);
+				r.version=2; r.size=sizeof(r); r.elapsedUs=1;
 				r.startup=flags&1 ? -1 : 0;
 				r.teardown=flags&2 ? -1 : 0;
 				r.submitted=submitted; r.verified=verified;
+				if (verified&N150_EXEC_COPY) r.copy=N150_EXEC_JOB_VERIFIED;
+				if (verified&N150_EXEC_FILL) r.fill=N150_EXEC_JOB_VERIFIED;
 				r.outcome=n150_finish_outcome(r,bool(flags&4),bool(flags&2));
 				assert(n150_valid_outcome(r));
 				assert((r.outcome==N150_HARDWARE_PASSED)==(!(flags&3) && submitted==3 && verified==3));
@@ -22,6 +24,10 @@ int main()
 					assert(!n150_valid_outcome(r));
 				}
 			}
+	n150_candidate_result forged{};
+	forged.version=2; forged.size=sizeof(forged); forged.outcome=N150_HARDWARE_PASSED;
+	forged.submitted=forged.verified=N150_EXEC_BOTH;
+	assert(!n150_valid_outcome(forged)); // forged masks without actual per-job statuses
 	n150_candidate_result old{};
 	old.version=1; old.size=48; old.outcome=2;
 	assert(!n150_valid_outcome(old));

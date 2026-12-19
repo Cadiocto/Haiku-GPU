@@ -28,6 +28,7 @@ KernelAddon n150_offscreen_review :
 	IdentityDmaOwner.cpp
 	GgttReservation.cpp
 	PinnedRcsMemory.cpp
+	NativeRcsGgtt.cpp
 	Run002Rcs.cpp
 	;
 

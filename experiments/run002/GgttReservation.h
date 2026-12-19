@@ -17,8 +17,7 @@ struct GgttIo {
 
 enum class GgttInstall { Installed, Refused, CleanupRequired };
 
-// Implement the reservation/write/verify/restore transaction for the fixed
-// seven PTEs. The caller must provide Gen12 encodings from its real DMA owner,
+// Implement reservation/write/verify/restore for fixed BCS or RCS PTEs. The caller must provide Gen12 encodings from its real DMA owner,
 // enforce scanout exclusions and protect live MMIO across all callbacks.
 // There is no GPU command submission in this component.
 class GgttReservation {
@@ -28,14 +27,21 @@ public:
 	GgttReservation& operator=(const GgttReservation&) = delete;
 	GgttInstall install(const GgttPlan&, GgttSpan scanout,
 		const GgttSpan* forbidden, size_t count, const uint64_t (&entries)[7]);
+	static constexpr unsigned kRcsPteCount=17;
+	GgttInstall installRcs(GgttSpan ring,GgttSpan context,GgttSpan scanout,
+		const GgttSpan* forbidden,size_t count,const uint64_t (&entries)[kRcsPteCount]);
+	bool intact(); // all staged words still match under the same retained writer
 	bool restore(); // only before dispatch or after proven retirement
 private:
 	struct Slot { uint64_t offset, original, staged; };
 	bool current(const Slot&, uint64_t expected);
+	GgttInstall installSpans(const GgttSpan*,const unsigned*,unsigned groups,GgttSpan scanout,
+		const GgttSpan* forbidden,size_t count,const uint64_t*,unsigned entries,bool requireZero);
 	const GgttIo fIo;
 	const bool fRequireZero;
-	Slot fSlots[7]{};
+	Slot fSlots[kRcsPteCount]{};
 	unsigned fAttempted = 0;
+	bool fComplete=false;
 };
 } // namespace n150_copy
 #endif

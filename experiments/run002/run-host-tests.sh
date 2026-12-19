@@ -36,8 +36,8 @@ for suite in 'identity_owner IdentityDmaOwner' 'ggtt_reservation GgttReservation
 	"$cxx" "${flags[@]}" "tests/run002_$test.cpp" "experiments/run002/$source.cpp" -o "$work/reservation"
 	"$work/reservation"
 done
-"$cxx" "${flags[@]}" -Itests/run002-mock tests/run002_pinned_rcs.cpp \
-	experiments/run002/{PinnedRcsMemory,rcs/RcsStage,rcs/RcsContext}.cpp -o "$work/pinned-rcs"
+"$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/run002_pinned_rcs.cpp \
+	experiments/run002/{PinnedRcsMemory,rcs/RcsStage,rcs/RcsContext,GgttReservation,kernel/NativeRcsGgtt}.cpp -o "$work/pinned-rcs"
 "$work/pinned-rcs"
 "$cxx" "${flags[@]}" tests/run002_bcs_context.cpp experiments/run002/BcsContext.cpp -o "$work/bcs-context"
 "$work/bcs-context"
@@ -64,3 +64,6 @@ done
 "$work/candidate-status"
 "$cxx" "${flags[@]}" -Iexperiments/run002 -Iexperiments/run002/owner tests/run002_qualified_46d4.cpp -o "$work/qualified46d4"
 "$work/qualified46d4"
+"$cxx" "${flags[@]}" tests/run002_blt_rect.cpp -o "$work/blt-rect"
+"$work/blt-rect"
+PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_candidate_ledger.py

@@ -28,6 +28,51 @@ inline bool validAllocation(Allocation a)
 		&& a.bytes == kBacking && a.bytes <= kVaLimit - a.va;
 }
 
+struct LinearRect {
+	Allocation bo;               // private native PPGTT only, never scanout
+	uint64_t offset;             // beginning of the clipped rectangle in bo
+	uint32_t pitch,width,height; // bytes per row, pixel width, rows
+};
+inline bool linearRect(LinearRect r)
+{
+	// A deliberately narrow linear 32-bpp profile. The native VM must
+	// already provide non-aliasing immutable/pinned backing for both BOs.
+	if (!r.bo.va || (r.bo.va&4095) || r.bo.va>=kVaLimit || !r.bo.bytes
+		|| (r.bo.bytes&4095) || r.bo.bytes>kVaLimit-r.bo.va
+		|| (r.offset&31) || r.offset>=r.bo.bytes || (r.pitch&3)
+		|| r.pitch>32764 || !r.width || r.width>4096 || !r.height || r.height>4096
+		|| uint64_t(r.width)*4>r.pitch) return false;
+	const uint64_t span=uint64_t(r.height-1)*r.pitch+uint64_t(r.width)*4;
+	return span<=r.bo.bytes-r.offset;
+}
+
+// Private non-overlapping source/destination only; never use for in-place
+// scroll or user batches. Both the VM and this range check are mandatory.
+inline bool packLinearCopy(LinearRect s,LinearRect d,uint32_t* words,size_t count)
+{
+	if (!words || count<kPacketDwords || !linearRect(s) || !linearRect(d)
+		|| s.width!=d.width || s.height!=d.height
+		|| (s.bo.va<d.bo.va+d.bo.bytes && d.bo.va<s.bo.va+s.bo.bytes))
+		return false;
+	const auto src=s.bo.va+s.offset,dst=d.bo.va+d.offset;
+	const uint32_t packet[kPacketDwords]{
+		0x50800008u,(3u<<24)|d.pitch,0,(d.height<<16)|d.width,
+		uint32_t(dst),uint32_t(dst>>32),0,s.pitch,uint32_t(src),uint32_t(src>>32)};
+	for (unsigned i=0;i<kPacketDwords;++i) words[i]=packet[i];
+	return true;
+}
+
+inline bool packLinearColor(LinearRect d,uint32_t color,uint32_t* words,size_t count)
+{
+	if (!words || count<kPacketDwords || !linearRect(d)) return false;
+	const auto address=d.bo.va+d.offset;
+	const uint32_t packet[kPacketDwords]{
+		(2u<<29)|(0x50u<<22)|(3u<<20)|5u,
+		(3u<<24)|(0xf0u<<16)|d.pitch,0,(d.height<<16)|d.width,
+		uint32_t(address),uint32_t(address>>32),color,0,0,0};
+	for (unsigned i=0;i<kPacketDwords;++i) words[i]=packet[i];
+	return true;
+}
 // Fixed 32-bit 1024x1 linear fast BLT of the 4 KiB payload. Guard bytes
 // reside outside the rectangle. Called only with kernel-owned private
 // PPGTT allocations after *physical* disjointness and residency are proven.
@@ -35,39 +80,17 @@ inline bool validAllocation(Allocation a)
 // not configure CCTL, context/ring, flush, publish, or guarantee retirement.
 inline bool packCopy(Allocation src, Allocation dst, uint32_t* words, size_t count)
 {
-	if (!words || count < kPacketDwords || !validAllocation(src)
-		|| !validAllocation(dst) || (src.va < dst.va + dst.bytes
-			&& dst.va < src.va + src.bytes))
-		return false;
-	const uint64_t s = src.va + kGuard;
-	const uint64_t d = dst.va + kGuard;
-	const uint32_t packet[kPacketDwords] = {
-		0x50800008u,
-		(3u << 24) | uint32_t(kPayload),
-		0,
-		(1u << 16) | uint32_t(kPayload / 4),
-		uint32_t(d), uint32_t(d >> 32),
-		0,
-		uint32_t(kPayload),
-		uint32_t(s), uint32_t(s >> 32)
-	};
-	for (size_t i = 0; i < kPacketDwords; ++i)
-		words[i] = packet[i];
-	return true;
+	if (!validAllocation(src) || !validAllocation(dst)) return false;
+	return packLinearCopy({src,kGuard,kPayload,kPayload/4,1},
+		{dst,kGuard,kPayload,kPayload/4,1},words,count);
 }
 // Gen12.0 Xe-LP: XY_COLOR_BLT, not the >=12.50 XY_FAST_COLOR_BLT.
 // See Linux v6.6 intel_migrate.c emit_clear, Intel MIT command references.
 // The destination is only the private PPGTT payload, never GGTT/scanout.
 inline bool packColor(Allocation dst,uint32_t color,uint32_t* words,size_t count)
 {
-	if (!words || count<kPacketDwords || !validAllocation(dst)) return false;
-	const uint64_t address=dst.va+kGuard;
-	const uint32_t packet[kPacketDwords]{
-		(2u<<29)|(0x50u<<22)|(3u<<20)|5u,
-		(3u<<24)|(0xf0u<<16)|uint32_t(kPayload),
-		0,(1u<<16)|uint32_t(kPayload/4),uint32_t(address),uint32_t(address>>32),color,0,0,0};
-	for (unsigned i=0;i<kPacketDwords;++i) words[i]=packet[i];
-	return true;
+	return validAllocation(dst)
+		&& packLinearColor({dst,kGuard,kPayload,kPayload/4,1},color,words,count);
 }
 } // namespace n150_copy
 #endif

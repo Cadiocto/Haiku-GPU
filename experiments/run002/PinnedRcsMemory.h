@@ -9,9 +9,17 @@ namespace n150_copy {
 // No public DMA address/command hook. There is deliberately no RCS
 // publication path until actual render context, CSB and retirement qualify.
 struct RcsNativeView {
-	uint64_t root,batchVa;
+	uint64_t root,batchVa,contextGgtt;
 };
 using RcsPageSync=bool (*)(const DmaPage*,size_t);
+struct RcsGgttLease {
+	void* cookie;
+	// Publish only tracked ring/context PTEs, not an engine descriptor.
+	// A failed install must leave enough state for idempotent revoke().
+	bool (*install)(void*,GgttSpan,GgttSpan,const DmaPage (&)[kRcsGlobalPages]);
+	bool (*live)(void*);
+	bool (*revoke)(void*);
+};
 
 // The provider owns context switches, TLB and GPU cache retirement. CPU
 // cache operations alone never establish safe release or completed pixels.
@@ -26,7 +34,7 @@ public:
 	// false takes no new reference and exposes no address. A lost result
 	// after arm() is quarantined, not treated as an unsubmitted job.
 	bool stageContext(const RcsContextProfile&,GgttSpan ring,GgttSpan context,
-		const DmaPage (&global)[kRcsGlobalPages],RcsPageSync);
+		RcsGgttLease,RcsPageSync);
 	bool arm(RcsNativeView&,RcsPageSync);
 	RcsCheck retire(bool switchedAwayAndIdle,bool orderedGpuWriteback,RcsPageSync);
 	int32_t clear(); // only pre-publication or after verified retirement
@@ -35,9 +43,12 @@ private:
 	int32_t fArea = -1;
 	DmaOwner fOwner{};
 	DmaPage fPages[kRcsVmPages]{};
+	DmaPage fGlobals[kRcsGlobalPages]{};
+	RcsGgttLease fGgtt{};
+	GgttSpan fContext{};
 	unsigned fVariant=0;
 	uint32_t fSequence=0,fNonce=0;
-	bool fStaged=false,fPublished=false,fRetired=false,fLost=false;
+	bool fStaged=false,fContextReady=false,fPublished=false,fRetired=false,fLost=false;
 };
 
 } // namespace n150_copy
