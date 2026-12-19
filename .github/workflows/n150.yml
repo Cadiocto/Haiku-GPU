@@ -1,0 +1,53 @@
+name: RenkuOS N150
+on:
+  push:
+    branches: [fix/intel-extreme-n150]
+permissions:
+  contents: read
+concurrency: n150-build
+jobs:
+  driver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: RenkuOS/Source
+          ref: 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+          path: os
+          persist-credentials: false
+      - name: Build x86_64 modules
+        run: |
+          set -euo pipefail
+          mkdir out
+          if test -f tests/layout.cpp; then
+            g++ -Wall -Wextra -Werror -std=c++17 tests/layout.cpp -o /tmp/layout
+            /tmp/layout
+          fi
+          cp -r src os/
+          if test -d headers; then cp -r headers os/; fi
+          cd os
+          git diff --stat
+          image=ghcr.io/renkuos/cross-compiler:x86_64-33d46bf5c300bd34cd07c596431e4545c754ac03
+          docker run --rm -v "$PWD:/src" -w /src -e HOME=/tmp -e TERM=dumb "$image" bash -euc '
+            git config --global --add safe.directory /src
+            mkdir generated && cd generated
+            ../configure --cross-tools-prefix /tools/cross-tools-x86_64/bin/x86_64-unknown-haiku- --distro-compatibility default
+            jam -q -j4 intel_extreme intel_extreme.accelerant
+          ' 2>&1 | tee ../out/build.log
+          for name in intel_extreme intel_extreme.accelerant; do
+            f=$(find generated -type f -name "$name" | head -1)
+            file "$f"
+            readelf -h "$f" | grep 'X86-64'
+            cp "$f" ../out/
+          done
+          cd ../out
+          sha256sum intel_extreme* | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: renku-n150-${{ github.run_number }}
+          path: out/
