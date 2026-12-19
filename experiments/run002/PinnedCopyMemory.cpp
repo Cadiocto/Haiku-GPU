@@ -15,6 +15,7 @@ static int32_t freeCopy(PinnedCopyMemory& memory)
 	memory.mapped = 0;
 	memory.root = 0;
 	for (auto& page : memory.global) page = {};
+	for (auto& page : memory.privatePages) page = {};
 	memory.stagedNonce = 0;
 	memory.stagedPattern = {};
 	if (memory.area >= 0) {
@@ -63,7 +64,7 @@ int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
 	}
 	memory.area = area;
 	memory.cpu = cpu;
-	DmaPage pages[kPageCount]{};
+	auto& pages = memory.privatePages;
 	uint64_t addresses[kPageCount + kGlobalPages]{};
 	const auto fail = [&]() -> int32_t {
 		const auto result = releaseUnpublishedCopy(memory);

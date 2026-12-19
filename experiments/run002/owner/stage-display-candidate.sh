@@ -35,16 +35,20 @@ s=p.read_text()
 needle='#include "N150Panel.inc"'
 assert s.count(needle)==1
 s=s.replace(needle,needle+'\n#include "DisplayPublisher.inc"')
-needle='''		if (info->init_status == B_OK && !is_n150_panel(info)) {'''
+needle='is_n150_panel(info) ? n150_open(info) : intel_extreme_init(*info)'
 assert s.count(needle)==1
-s=s.replace(needle,'''		if (info->init_status == B_OK && is_n150_panel(info))
-			bindPanelOwner(info);
-'''+needle)
+s=s.replace(needle,'is_n150_panel(info) ? openOwnedPanel(info) : B_NOT_SUPPORTED')
 needle='''		if (is_n150_panel(info)) {
-			vm_change_clones_to_null_areas(info->panel_area);'''
+			vm_change_clones_to_null_areas(info->panel_area);
+			delete_area(info->panel_area);
+			info->panel_area = -1;'''
 assert s.count(needle)==1
 s=s.replace(needle,'''		if (is_n150_panel(info)) {
-			unbindPanelOwner();
-			vm_change_clones_to_null_areas(info->panel_area);''')
+			const bool released = unbindPanelOwner(*info->pci);
+			vm_change_clones_to_null_areas(info->panel_area);
+			if (released) {
+				delete_area(info->panel_area);
+				info->panel_area = -1;
+			}''')
 p.write_text(s)
 PY

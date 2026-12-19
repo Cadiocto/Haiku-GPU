@@ -81,7 +81,7 @@ static bool power(void*,uint64_t e,DmaRange span)
 }
 int main()
 {
-	NativeGpuMmio mmio({nullptr,awake,awake,retired});
+	NativeGpuMmio mmio({nullptr,awake,awake,retired,awake});
 	const GgttSpan allowed{0x10000,0x10000}, scanout{0x140000,0x8ca000};
 	const GgttPlan plan{{0x10000,4096},{0x11000,4096},{0x12000,4096},{0x13000,16384}};
 	const uint64_t ptes[]{0x100001,0x102001,0x104001,0x106001,0x108001,0x10a001,0x10c001};
@@ -96,13 +96,21 @@ int main()
 	assert(!b.write32(b.cookie,0x22518,0));
 	assert(mmio.reserve(plan,scanout,nullptr,0,ptes)==GgttInstall::Installed);
 	assert(!b.write32(b.cookie,0x22550,1));
+	assert(!b.write32(b.cookie,0x22518,0)); // no private HWSP yet
+	auto* engine=reinterpret_cast<uint32_t*>(regs[0]);
+	engine[0x09c/4]=0x200;
+	engine[0x080/4]=0x24000;
+	engine[0x3a0/4]=0x303;
+	assert(mmio.bindEngine() && engine[0x080/4]==plan.hwsp.offset);
+	assert(!mmio.bindEngine() && !mmio.restore());
 	assert(b.write32(b.cookie,0x22518,0) && b.write32(b.cookie,0x2251c,0));
 	assert(!b.write32(b.cookie,0x22510,0x11d));
 	assert(b.write32(b.cookie,0x22510,0x1311d));
 	assert(b.write32(b.cookie,0x22514,0x60000020) && b.write32(b.cookie,0x22550,1));
 	assert(!b.write32(b.cookie,0x22550,1));
-	assert(!mmio.restore() && mmio.close()==B_BUSY);
+	assert(!mmio.detachEngine() && !mmio.restore() && mmio.close()==B_BUSY);
 	retirement=true;
+	assert(mmio.detachEngine() && engine[0x080/4]==0x24000 && (engine[0x3a0/4]&65535)==0x303);
 	assert(mmio.restore() && mmio.close()==B_OK && deletes==3 && !liveMaps && !pciRefs);
 	for (auto b:table) assert(b==0);
 	NativeForcewake wake({nullptr,power});

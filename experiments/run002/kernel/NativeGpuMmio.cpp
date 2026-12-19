@@ -50,7 +50,7 @@ int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed)
 {
 	if (fPci || fRegArea>=0 || fFlushArea>=0 || fPteArea>=0) return B_BUSY;
 	if (!epoch || !fFence.heldAndPowered || !fFence.visible || !fFence.provenRetired
-		|| !ggttSpan(allowed) || !allowed.offset || ((allowed.offset|allowed.bytes)&4095)
+		|| !fFence.exclusiveIdleExeclists || !ggttSpan(allowed) || !allowed.offset || ((allowed.offset|allowed.bytes)&4095)
 		|| allowed.bytes>4096*kGpuPage || gKernelShutdown
 		|| !fFence.heldAndPowered(fFence.cookie,epoch)) return B_NOT_ALLOWED;
 	pci_module_info* pci=nullptr;
@@ -148,10 +148,52 @@ GgttInstall NativeGpuMmio::reserve(const GgttPlan& plan,GgttSpan scanout,
 	return r;
 }
 
+bool NativeGpuMmio::bcsIdle(void* c)
+{
+	auto& d=*static_cast<NativeGpuMmio*>(c);
+	return d.fRegs && d.live() && d.fFence.exclusiveIdleExeclists(d.fFence.cookie,d.fEpoch)
+		&& (!d.fAttemptedExec || d.fFence.provenRetired(d.fFence.cookie,d.fEpoch))
+		&& d.live();
+}
+bool NativeGpuMmio::bcsRead(void* c,uint32_t reg,uint32_t& out)
+{
+	auto& d=*static_cast<NativeGpuMmio*>(c);
+	switch (reg) {
+		case 0x2203c: case 0x2209c: case 0x22080: case 0x223a0: break;
+		default: return false;
+	}
+	if (!bcsIdle(c)) return false;
+	out=static_cast<const volatile uint32_t*>(d.fRegs)[(reg-kEngine)/4];
+	return out!=UINT32_MAX && bcsIdle(c);
+}
+bool NativeGpuMmio::bcsWrite(void* c,uint32_t reg,uint32_t v)
+{
+	auto& d=*static_cast<NativeGpuMmio*>(c);
+	if (reg==0x22080) {
+		if (v&4095) return false;
+	} else if (reg==0x223a0) {
+		const unsigned lower=v&255,upper=(v>>8)&255;
+		if ((v>>16)!=0xffff || lower!=upper || lower>=kCsbEntries) return false;
+	} else return false;
+	if (!bcsIdle(c)) return false;
+	static_cast<volatile uint32_t*>(d.fRegs)[(reg-kEngine)/4]=v;
+	return bcsIdle(c);
+}
+bool NativeGpuMmio::bindEngine()
+{
+	if (!fInstalled || fRetiring || fAttemptedExec || fHwsp.retained()
+		|| !bcsIdle(this) || !fFence.visible(fFence.cookie,fEpoch)) return false;
+	return fHwsp.bind(fPlan.hwsp.offset);
+}
+bool NativeGpuMmio::detachEngine()
+{
+	return !fHwsp.retained() || fHwsp.restore();
+}
+
 bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 {
 	constexpr unsigned order[]{0x22518,0x2251c,0x22510,0x22514,0x22550};
-	if (!fRegs || !fInstalled || fRetiring || !live() || fWriteStep>=5
+	if (!fRegs || !fInstalled || !fHwsp.installed() || fRetiring || !live() || fWriteStep>=5
 		|| offset!=order[fWriteStep]) return false;
 	switch (offset) {
 		case 0x22518: case 0x2251c:
@@ -194,6 +236,7 @@ BcsBroker NativeGpuMmio::broker()
 bool NativeGpuMmio::restore()
 {
 	if (!fReserved) return true;
+	if (fHwsp.retained()) return false;
 	if (fAttemptedExec && !fFence.provenRetired(fFence.cookie,fEpoch)) return false;
 	fRetiring=true;
 	if (!fReservation.restore()) return false;

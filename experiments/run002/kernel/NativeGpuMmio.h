@@ -2,6 +2,7 @@
 #ifndef RENKU_RUN002_NATIVE_GPU_MMIO_H
 #define RENKU_RUN002_NATIVE_GPU_MMIO_H
 #include "BcsDispatch.h"
+#include "BcsPollingBinding.h"
 #include "GgttReservation.h"
 
 namespace n150_copy {
@@ -13,16 +14,20 @@ struct NativeHardwareFence {
 	bool (*heldAndPowered)(void*,uint64_t);
 	bool (*visible)(void*,uint64_t);
 	bool (*provenRetired)(void*,uint64_t);
+	bool (*exclusiveIdleExeclists)(void*,uint64_t);
 };
 class NativeGpuMmio {
 public:
 	explicit NativeGpuMmio(NativeHardwareFence f) : fFence(f),
-		fReservation({this,ioHeld,ioRead,ioWrite,ioInvalidate}) {}
+		fReservation({this,ioHeld,ioRead,ioWrite,ioInvalidate}),
+		fHwsp({this,bcsIdle,bcsRead,bcsWrite}) {}
 	NativeGpuMmio(const NativeGpuMmio&) = delete;
 	NativeGpuMmio& operator=(const NativeGpuMmio&) = delete;
 	int32_t open(uint64_t epoch,GgttSpan allowed);
 	GgttInstall reserve(const GgttPlan&,GgttSpan scanout,const GgttSpan* forbidden,
 		size_t count,const uint64_t (&entries)[7]);
+	bool bindEngine(); // private mapped HWSP, no reset or mode change
+	bool detachEngine();
 	BcsBroker broker();
 	// Idempotent only after the owner has proved retirement/visibility.
 	// An uncertain restore keeps all MMIO and parent resources resident.
@@ -33,10 +38,14 @@ private:
 	static bool ioRead(void*,uint64_t,uint64_t&);
 	static bool ioWrite(void*,uint64_t,uint64_t);
 	static bool ioInvalidate(void*);
+	static bool bcsIdle(void*);
+	static bool bcsRead(void*,uint32_t,uint32_t&);
+	static bool bcsWrite(void*,uint32_t,uint32_t);
 	bool live() const;
 	bool reg(unsigned offset,uint32_t value);
 	const NativeHardwareFence fFence;
 	GgttReservation fReservation;
+	BcsPollingBinding fHwsp;
 	void* fPci=nullptr;
 	void* fRegs=nullptr;
 	void* fFlush=nullptr;

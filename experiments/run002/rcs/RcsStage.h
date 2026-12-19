@@ -5,6 +5,7 @@
 namespace n150_copy {
 constexpr unsigned kRcsPages = 8;
 constexpr unsigned kRcsVmPages = 16;
+constexpr unsigned kRcsBatchPage=8, kRcsTargetPage=14, kRcsReceiptPage=15;
 constexpr uint64_t kRcsBase = 0x400000;
 constexpr uint32_t kRcsPoison = 0x19537bad, kRcsColor = 0xffff4000;
 struct RcsPage { uint32_t* cpu; uint64_t dma; };

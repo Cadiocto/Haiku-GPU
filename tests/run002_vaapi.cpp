@@ -6,6 +6,17 @@
 static bool compiled, config, failCreate, stillSetsRef;
 static unsigned creates, frees;
 static AVBufferRef ref;
+static AVPixelFormat preferred=AV_PIX_FMT_YUV420P;
+extern "C" const AVPixFmtDescriptor* av_pix_fmt_desc_get(enum AVPixelFormat f)
+{
+	static const AVPixFmtDescriptor hw=[] {
+		AVPixFmtDescriptor d{}; d.flags=AV_PIX_FMT_FLAG_HWACCEL; return d;
+	}();
+	static const AVPixFmtDescriptor sw{};
+	if (f==AV_PIX_FMT_NV12 || f==AV_PIX_FMT_YUV420P || f==AV_PIX_FMT_P010LE) return &sw;
+	if (f==AV_PIX_FMT_VAAPI || f==AV_PIX_FMT_CUDA) return &hw;
+	return nullptr;
+}
 extern "C" enum AVHWDeviceType av_hwdevice_iterate_types(enum AVHWDeviceType prev)
 {
 	return compiled && prev==AV_HWDEVICE_TYPE_NONE ? AV_HWDEVICE_TYPE_VAAPI : AV_HWDEVICE_TYPE_NONE;
@@ -30,7 +41,7 @@ extern "C" void av_buffer_unref(AVBufferRef** buffer)
 }
 extern "C" enum AVPixelFormat avcodec_default_get_format(AVCodecContext*,const enum AVPixelFormat*)
 {
-	return AV_PIX_FMT_YUV420P;
+	return preferred;
 }
 int main()
 {
@@ -56,6 +67,12 @@ int main()
 		assert(Run002ConfigureVaapi(&ctx,&codec,"test") && ctx.hw_device_ctx);
 		assert(ctx.get_format(&ctx,both)==AV_PIX_FMT_VAAPI);
 		assert(ctx.get_format(&ctx,sw)==AV_PIX_FMT_YUV420P);
+		const AVPixelFormat retry[]{AV_PIX_FMT_CUDA,AV_PIX_FMT_P010LE,AV_PIX_FMT_NONE};
+		const AVPixelFormat onlyOtherHw[]{AV_PIX_FMT_CUDA,AV_PIX_FMT_NONE};
+		preferred=AV_PIX_FMT_CUDA;
+		assert(ctx.get_format(&ctx,retry)==AV_PIX_FMT_P010LE);
+		assert(ctx.get_format(&ctx,onlyOtherHw)==AV_PIX_FMT_NONE);
+		preferred=AV_PIX_FMT_YUV420P;
 		assert(!Run002ConfigureVaapi(&ctx,&codec,"test"));
 		av_buffer_unref(&ctx.hw_device_ctx);
 		ctx.get_format=avcodec_default_get_format;

@@ -57,6 +57,7 @@ struct PinnedCopyMemory {
 	unsigned mapped = 0;
 	uint64_t root = 0;
 	DmaPage global[kGlobalPages]{};
+	DmaPage privatePages[kPageCount]{};
 	uint32_t stagedNonce = 0;
 	Pattern stagedPattern{};
 private:

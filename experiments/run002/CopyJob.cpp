@@ -82,7 +82,8 @@ JobStatus CopyJob::prepare(uint64_t client, Pattern pattern)
 	RingTails tails{};
 	if (!fCsb.arm(fMemory.global[1].cpu,fTicket)
 		|| !packBcsRing(in,ring,kGpuPage/4,tails)
-		|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return fail();
+		|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)
+		|| (fPlatform.syncCpu && !fPlatform.syncCpu(fPlatform.cookie,fMemory,true))) return fail();
 	fGgtt = true;
 	if (!fPlatform.reserveAndStage(fPlatform.cookie,p,fPlan,fMemory.global,fMemory.root,tails)
 		|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return fail();
@@ -113,7 +114,9 @@ JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs)
 		},
 		[](void* opaque) {
 			const auto& p = static_cast<CopyJob*>(opaque)->fPlatform;
-			return p.broker.makeVisible(p.broker.cookie);
+			const auto& job=*static_cast<CopyJob*>(opaque);
+			return (!p.syncCpu || p.syncCpu(p.cookie,job.fMemory,true))
+				&& p.broker.makeVisible(p.broker.cookie);
 		},
 		[](void* opaque,uint32_t reg,uint32_t data) {
 			const auto& p = static_cast<CopyJob*>(opaque)->fPlatform;
@@ -160,6 +163,8 @@ JobStatus CopyJob::poll(Check& out)
 		return quarantine();
 	fLastClock = after;
 	if (!r.cpuVisible) return JobStatus::Pending;
+	if (fPlatform.syncCpu && !fPlatform.syncCpu(fPlatform.cookie,fMemory,false))
+		return quarantine();
 	const auto csb=fCsb.observe(fMemory.global[1].cpu,fTicket);
 	if (csb==BcsCsb::Result::Unsafe) return quarantine();
 	if (csb!=BcsCsb::Result::SwitchedAway || !r.engineIdle

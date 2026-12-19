@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: MIT
+#include <KernelExport.h>
+#include "NativeCopySession.h"
+
+namespace n150_copy {
+NativeCopySession::NativeCopySession(IdentityBackend identity,NativePowerOwner power,
+	NativeHardwareFence platform,KernelBcsContextProfile profile,NativeCopyAuthority authority)
+	: fPlatform(platform), fDma(identity), fWake(power), fMmio(makeFence(this)),
+	  fController(fDma,fMmio,profile,authority)
+{
+}
+NativeHardwareFence NativeCopySession::makeFence(NativeCopySession* self)
+{
+	return {self,
+		[](void* c,uint64_t e) { return static_cast<NativeCopySession*>(c)->live(e); },
+		[](void* c,uint64_t e) {
+			auto& s=*static_cast<NativeCopySession*>(c);
+			return s.live(e) && s.fPlatform.visible(s.fPlatform.cookie,e) && s.live(e);
+		},
+		[](void* c,uint64_t e) {
+			auto& s=*static_cast<NativeCopySession*>(c);
+			return s.live(e) && s.fPlatform.provenRetired(s.fPlatform.cookie,e) && s.live(e);
+		},
+		[](void* c,uint64_t e) {
+			auto& s=*static_cast<NativeCopySession*>(c);
+			return s.live(e) && s.fPlatform.exclusiveIdleExeclists(s.fPlatform.cookie,e) && s.live(e);
+		}};
+}
+bool NativeCopySession::live(uint64_t epoch)
+{
+	return epoch && fEpoch==epoch && fPlatform.heldAndPowered(fPlatform.cookie,epoch)
+		&& fDma.verify(epoch) && fWake.held(epoch);
+}
+int32_t NativeCopySession::start(uint64_t epoch,DmaRange regs,GgttSpan allowed,NativeWakeProfile wake)
+{
+	if (fEpoch) return B_BUSY;
+	if (!epoch || !fPlatform.heldAndPowered || !fPlatform.visible
+		|| !fPlatform.provenRetired || !fPlatform.exclusiveIdleExeclists
+		|| !fPlatform.heldAndPowered(fPlatform.cookie,epoch)) return B_NOT_ALLOWED;
+	fEpoch=epoch; // remember partial acquisition, including failed release
+	const auto fail=[&](status_t err) { return stop()==B_OK ? err : B_BUSY; };
+	if (fDma.acquire()!=IdentityLeaseResult::Ready || !fDma.verify(epoch))
+		return fail(B_NOT_ALLOWED);
+	const auto parked=fWake.acquire(regs,epoch,wake);
+	if (parked!=B_OK) return fail(parked);
+	if (!live(epoch) || !fPlatform.exclusiveIdleExeclists(fPlatform.cookie,epoch))
+		return fail(B_NOT_ALLOWED);
+	const auto open=fMmio.open(epoch,allowed);
+	if (open!=B_OK) return fail(open);
+	fReady=true;
+	return B_OK;
+}
+JobStatus NativeCopySession::prepare(uint64_t client,Pattern p)
+{
+	return fReady ? fController.queue().prepare(client,p) : JobStatus::Blocked;
+}
+JobStatus NativeCopySession::submit(uint64_t client,uint64_t deadline)
+{
+	return fReady ? fController.queue().submit(client,deadline) : JobStatus::Blocked;
+}
+JobStatus NativeCopySession::poll(Check& c)
+{
+	// A refused stop() blocks new work, not retirement of an existing job.
+	return fEpoch ? fController.queue().poll(c) : JobStatus::Blocked;
+}
+JobStatus NativeCopySession::cancel(uint64_t client)
+{
+	return fEpoch ? fController.queue().close(client) : JobStatus::Blocked;
+}
+int32_t NativeCopySession::stop()
+{
+	if (!fEpoch) return B_OK;
+	fReady=false;
+	if (fController.queue().retryCleanup()!=JobStatus::Ready || fMmio.close()!=B_OK)
+		return B_BUSY;
+	// Unchanged MMIO with no published command or fully retired work is
+	// proven by queue cleanup; do not clear forcewake after owner revocation.
+	if (fWake.release(fEpoch,true)!=B_OK || !fDma.release()) return B_BUSY;
+	fEpoch=0;
+	return B_OK;
+}
+}

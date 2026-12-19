@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_NATIVE_COPY_SESSION_H
+#define RENKU_RUN002_NATIVE_COPY_SESSION_H
+#include "NativeCopyController.h"
+#include "NativeForcewake.h"
+
+namespace n150_copy {
+// One resident object per GPU. Inspect/observe and platform ownership
+// callbacks must all refer to the same coordinator, never a user request.
+// Callers serialize entry points and must keep this object resident if stop()
+// cannot discharge every registered resource. It exposes no userspace ABI.
+class NativeCopySession {
+public:
+	NativeCopySession(IdentityBackend,NativePowerOwner,NativeHardwareFence,
+		KernelBcsContextProfile,NativeCopyAuthority);
+	NativeCopySession(const NativeCopySession&)=delete;
+	NativeCopySession& operator=(const NativeCopySession&)=delete;
+	int32_t start(uint64_t epoch,DmaRange registers,GgttSpan allowed,NativeWakeProfile);
+	JobStatus prepare(uint64_t client,Pattern);
+	JobStatus submit(uint64_t client,uint64_t deadlineUs);
+	JobStatus poll(Check&);
+	JobStatus cancel(uint64_t client);
+	int32_t stop();
+	bool resident() const { return fEpoch!=0; }
+private:
+	static NativeHardwareFence makeFence(NativeCopySession*);
+	bool live(uint64_t);
+	const NativeHardwareFence fPlatform;
+	IdentityDmaOwner fDma;
+	NativeForcewake fWake;
+	NativeGpuMmio fMmio;
+	NativeCopyController fController;
+	uint64_t fEpoch=0;
+	bool fReady=false;
+};
+}
+#endif

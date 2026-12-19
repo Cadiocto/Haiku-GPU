@@ -1,48 +1,61 @@
 // SPDX-License-Identifier: MIT
 // Included only in the alternative display driver. Stock RC2 is unchanged.
+// Calls are serialized by the legacy driver's gLock.
 #include "NativeDisplayOwner.h"
 namespace {
 n150_display_owner_info* sBoundOwner=nullptr;
-intel_info* sBoundPanel=nullptr;
 uint64_t sPublisher=0;
+bool sRetained=false;
+constexpr char kCandidateTag[]="intel_extreme_n150_candidate";
 
-void bindPanelOwner(intel_info* p)
+status_t claimPanelOwner(const pci_info& p)
 {
-	if (sBoundOwner) return;
-	n150_display_owner_info* candidate=nullptr;
-	if (get_module(RENKU_N150_DISPLAY_OWNER,reinterpret_cast<module_info**>(&candidate))!=B_OK)
-		return;
-	// The separate candidate boot must not load stock RC2 alongside this
-	// driver. PCI bus reservation excludes cooperating legacy drivers;
-	// it does not prove a global IOMMU/PM lease.
-	const auto& pci=*p->pci;
-	constexpr char tag[]="intel_extreme_n150_candidate";
-	if (gPCI->reserve_device(pci.bus,pci.device,pci.function,tag,p)!=B_OK) {
+	if (sBoundOwner || sRetained) return B_BUSY;
+	n150_display_owner_info* owner=nullptr;
+	auto res=get_module(RENKU_N150_DISPLAY_OWNER,reinterpret_cast<module_info**>(&owner));
+	if (res!=B_OK) return res;
+	// Reserve before reading display registers or mapping the GOP aperture.
+	// Use a resident module cookie, not a pointer to a disposable intel_info.
+	res=gPCI->reserve_device(p.bus,p.device,p.function,kCandidateTag,owner);
+	if (res!=B_OK) {
 		put_module(RENKU_N150_DISPLAY_OWNER);
-		return;
+		return res;
 	}
-	if (candidate->attach(p->pci,p->panel_area,&sPublisher)!=B_OK) {
-		gPCI->unreserve_device(pci.bus,pci.device,pci.function,tag,p);
-		put_module(RENKU_N150_DISPLAY_OWNER);
-		return;
-	}
-	sBoundPanel=p;
-	sBoundOwner=candidate;
+	sBoundOwner=owner;
+	return B_OK;
 }
-void unbindPanelOwner()
+bool unbindPanelOwner(const pci_info& p)
 {
-	if (!sBoundOwner || !sBoundPanel) return;
+	if (sRetained) return false;
+	if (!sBoundOwner) return true;
 	// Unpublish BEFORE releasing the panel mapping. On quarantine keep
-	// the PCI reservation and module ref until reboot. The callback never
-	// stores or invokes code in the unloading display add-on.
-	if (sBoundOwner->detach(sPublisher)!=B_OK) return;
-	const auto& pci=*sBoundPanel->pci;
-	if (gPCI->unreserve_device(pci.bus,pci.device,pci.function,
-			"intel_extreme_n150_candidate",sBoundPanel)!=B_OK)
-		return;
-	sBoundPanel=nullptr;
-	sBoundOwner=nullptr;
+	// the mapping, PCI reservation and module ref until reboot.
+	if (sPublisher && sBoundOwner->detach(sPublisher)!=B_OK) {
+		sRetained=true;
+		return false;
+	}
 	sPublisher=0;
+	if (gPCI->unreserve_device(p.bus,p.device,p.function,kCandidateTag,sBoundOwner)!=B_OK) {
+		sRetained=true;
+		return false;
+	}
+	sBoundOwner=nullptr;
 	put_module(RENKU_N150_DISPLAY_OWNER);
+	return true;
+}
+status_t openOwnedPanel(intel_info* p)
+{
+	auto res=claimPanelOwner(*p->pci);
+	if (res!=B_OK) return res;
+	res=n150_open(p);
+	if (res==B_OK) {
+		res=sBoundOwner->attach(p->pci,p->panel_area,&sPublisher);
+		if (res!=B_OK) {
+			delete_area(p->panel_area);
+			p->panel_area=-1;
+		}
+	}
+	if (res!=B_OK) unbindPanelOwner(*p->pci);
+	return res;
 }
 }

@@ -10,10 +10,6 @@ struct NativeCopyAuthority {
 	// Supplies a qualified context profile, immutable whitelist and protected
 	// display/GGTT ranges under the same retained device epoch.
 	Preflight (*inspect)(void*,JobProof&);
-	// Engine startup includes a known idle BCS0, CSB cursor=11, and its
-	// HWSP reference; failure after attempted startup requires detachment.
-	bool (*startEngine)(void*,const JobProof&,const GgttPlan&);
-	bool (*detachEngine)(void*,const JobProof&,const GgttPlan&);
 	Retirement (*observe)(void*,const JobProof&,const GgttPlan&,const BcsLifetime::Ticket&);
 	bool (*proveDrained)(void*,uint64_t);
 };
@@ -40,9 +36,6 @@ private:
 	NativeGpuMmio& fMmio;
 	NativeCopyStage fStage;
 	const NativeCopyAuthority fAuthority;
-	JobProof fBound{};
-	GgttPlan fPlan{};
-	bool fEngineAttempted=false;
 	CopyJob fQueue;
 };
 }

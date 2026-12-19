@@ -8,6 +8,13 @@ namespace n150_copy {
 // Real native pinned staging of the RCS datapath's disjoint private PPGTT.
 // No public DMA address/command hook. There is deliberately no RCS
 // publication path until actual render context, CSB and retirement qualify.
+struct RcsNativeView {
+	uint64_t root,batchVa;
+};
+using RcsPageSync=bool (*)(const DmaPage*,size_t);
+
+// The provider owns context switches, TLB and GPU cache retirement. CPU
+// cache operations alone never establish safe release or completed pixels.
 class PinnedRcsMemory {
 public:
 	PinnedRcsMemory() = default;
@@ -15,12 +22,20 @@ public:
 	PinnedRcsMemory& operator=(const PinnedRcsMemory&) = delete;
 	int32_t stage(DmaOwner,const CopyMemoryPolicy&,unsigned pat,unsigned variant,
 		uint32_t sequence,uint32_t nonce);
-	int32_t clear(); // unsubmitted memory only; retry preserves ownership record
+	// Call only immediately before a potentially publishing register store;
+	// false takes no new reference and exposes no address. A lost result
+	// after arm() is quarantined, not treated as an unsubmitted job.
+	bool arm(RcsNativeView&,RcsPageSync);
+	RcsCheck retire(bool switchedAwayAndIdle,bool orderedGpuWriteback,RcsPageSync);
+	int32_t clear(); // only pre-publication or after verified retirement
 	bool staged() const { return fStaged; }
 private:
 	int32_t fArea = -1;
 	DmaOwner fOwner{};
-	bool fStaged = false;
+	DmaPage fPages[kRcsVmPages]{};
+	unsigned fVariant=0;
+	uint32_t fSequence=0,fNonce=0;
+	bool fStaged=false,fPublished=false,fRetired=false,fLost=false;
 };
 
 } // namespace n150_copy

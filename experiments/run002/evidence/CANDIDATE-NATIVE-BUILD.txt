@@ -1,0 +1,9 @@
+RUN002 candidate, native RenkuOS x86_64 objects (not an ISO)
+Source base: RenkuOS/Source 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d; local Jam, no CI
+Full Linux host UBSan, dedicated FFmpeg VAAPI tests, disposable manifest switch: PASS
+No physical GPU, candidate boot/QEMU not run; verified Live v5 untouched
+016f2c193754aa1a194408684c1e7a49ee638a8a7aa84168abb36413740e25dc  kernel/bus_managers/pci/pci
+cd9aadb9dfd96b4f87fd08f08cbb387cd96445ae30fb59122e668e85a655f10c  kernel/drivers/graphics/intel_extreme_n150_candidate/intel_extreme_n150_candidate
+1a96a0ac8c46a5f4d4bf83d4f52f0697dad78f88f9cee2d5cad6734032bf9dd1  kernel/generic/n150_offscreen_review/n150_display_owner
+0921488bac02d320b2882156a648b46c9e30988a4ad5b99d335cc3444d8f7635  kernel/generic/n150_offscreen_review/n150_offscreen_review
+87b05b71a42b5ac5469f9bebb0a0319b8579b5f5a176850021fbfe47698d90c0  media/plugins/ffmpeg/ffmpeg

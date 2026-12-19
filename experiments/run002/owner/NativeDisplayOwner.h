@@ -14,7 +14,8 @@ struct n150_display_owner_info {
 	// module must be retained for quarantined execution until reboot.
 	status_t (*detach)(uint64_t publisher);
 	status_t (*observe)(uint32_t* displayState);
-	// A retained software fence, NOT identity-DMA or GT authorization.
+	// Retains native PCI config/D0 against bus-manager writers. Does not
+	// prove ACPI/VT-d, address ownership, GT power or retirement.
 	status_t (*hold_display)(uint64_t* lease);
 	bool (*check_display)(uint64_t lease);
 	status_t (*release_display)(uint64_t lease, bool knownUnpublishedOrRetired);

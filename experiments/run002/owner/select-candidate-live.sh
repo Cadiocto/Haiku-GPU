@@ -1,0 +1,31 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Opt-in and offline: prepare only the minimum Live package manifest.
+# Never add this candidate to a stock RC2 release or the installed OS.
+set -euo pipefail
+os=$(cd "${1:?pass disposable staged RenkuOS checkout}" && pwd)
+test "$(git -C "$os" rev-parse HEAD)" = 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+test -f "$os/src/add-ons/kernel/drivers/graphics/intel_extreme_n150_candidate/DisplayPublisher.inc"
+test -f "$os/src/add-ons/kernel/bus_managers/pci/NativePciLease.inc"
+manifest="$os/build/jam/images/definitions/minimum"
+config="$os/build/jam/UserBuildConfig"
+grep -Eq '^HAIKU_IMAGE_LABEL = "(N150ProbeV5|N150LabLive)" ;$' "$config"
+python3 - "$manifest" <<'PY'
+from pathlib import Path
+import re
+import sys
+p=Path(sys.argv[1])
+s=p.read_text()
+needle=re.compile(r'(?m)^([ \t]+)intel_extreme[ \t]*$')
+if len(needle.findall(s))!=1 or re.search(r'(?m)^\s*intel_extreme_n150_candidate\s*$',s):
+    raise SystemExit('refused: expected exactly one original and zero candidate entries')
+for acc in ('intel_extreme.accelerant','intel_extreme_n150.accelerant'):
+    if len(re.findall(r'(?m)^\s*'+re.escape(acc)+r'\s*$',s))!=1:
+        raise SystemExit('refused: missing or duplicate RC2 accelerant')
+result=needle.sub(r'\1intel_extreme_n150_candidate',s)
+p.write_text(result)
+PY
+# Scope the selector to the disposable checkout and keep the original RC2
+# image/three release payloads elsewhere. Only one Intel kernel driver in
+# this manifest; verify actual BFS/HPKG membership before any distribution.
+sed -Ei 's/"N150(ProbeV5|LabLive)"/"N150CandidateLab"/' "$config"

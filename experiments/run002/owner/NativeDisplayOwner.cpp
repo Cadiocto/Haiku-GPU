@@ -3,11 +3,14 @@
 #include <lock.h>
 #include "NativeDisplayOwner.h"
 #include "DisplayOwnerState.h"
+#include "NativePciLease.h"
 
 namespace {
 mutex sLock;
 n150_copy::DisplayOwnerState sState;
 area_id sArea=-1;
+n150_pci_lease_info* sPciLease=nullptr;
+uint64_t sConfigEpoch=0;
 
 bool exact(const pci_info& p)
 {
@@ -40,7 +43,7 @@ status_t detach(uint64_t serial)
 	mutex_lock(&sLock);
 	const bool ok=sState.detach(serial);
 	if (ok) sArea=-1;
-	const bool retain=sState.renderBound() || sState.lost();
+	const bool retain=sState.renderBound() || sState.lost() || sPciLease;
 	mutex_unlock(&sLock);
 	return !ok ? B_BAD_VALUE : retain ? B_BUSY : B_OK;
 }
@@ -58,15 +61,36 @@ status_t hold(uint64_t* lease)
 {
 	if (!lease) return B_BAD_VALUE;
 	mutex_lock(&sLock);
-	const bool ok=surface(sArea) && sState.take(sState.display(),*lease);
+	const auto result=[&]() -> status_t {
+		if (!sState.display() || sState.renderBound() || sState.lost()
+			|| sPciLease || !surface(sArea)) return B_BUSY;
+		auto status=get_module(RENKU_N150_PCI_LEASE,
+			reinterpret_cast<module_info**>(&sPciLease));
+		if (status!=B_OK) { sPciLease=nullptr; return status; }
+		status=sPciLease->acquire(&sConfigEpoch);
+		if (status!=B_OK) {
+			put_module(RENKU_N150_PCI_LEASE);
+			sPciLease=nullptr;
+			return status;
+		}
+		if (sState.take(sState.display(),*lease)) return B_OK;
+		if (sPciLease->release(sConfigEpoch)!=B_OK) return B_BUSY;
+		put_module(RENKU_N150_PCI_LEASE);
+		sPciLease=nullptr; sConfigEpoch=0;
+		return B_BUSY;
+	}();
 	mutex_unlock(&sLock);
-	return ok ? B_OK : B_BUSY;
+	return result;
 }
 
 bool check(uint64_t lease)
 {
 	mutex_lock(&sLock);
-	const bool ok=sState.held(lease) && surface(sArea);
+	bool ok=sState.held(lease) && sPciLease;
+	if (ok && (!surface(sArea) || !sPciLease->check(sConfigEpoch))) {
+		sState.drop(lease,false); // irreversible revocation on a live mismatch
+		ok=false;
+	}
 	mutex_unlock(&sLock);
 	return ok;
 }
@@ -74,7 +98,14 @@ bool check(uint64_t lease)
 status_t release(uint64_t lease,bool knownUnpublishedOrRetired)
 {
 	mutex_lock(&sLock);
-	const bool ok=sState.drop(lease,knownUnpublishedOrRetired);
+	bool ok=false;
+	if (sState.held(lease) && sPciLease) {
+		if (knownUnpublishedOrRetired && sPciLease->release(sConfigEpoch)==B_OK) {
+			put_module(RENKU_N150_PCI_LEASE);
+			sPciLease=nullptr; sConfigEpoch=0;
+			ok=sState.drop(lease,true);
+		} else sState.drop(lease,false);
+	}
 	mutex_unlock(&sLock);
 	return ok ? B_OK : B_BUSY;
 }
@@ -85,7 +116,7 @@ status_t ops(int32 op,...)
 	if (op==B_MODULE_UNINIT) {
 		// Live/detaching clients retain their module reference. Do not
 		// unload on loss even if an erroneous caller drops its reference.
-		if (sState.display() || sState.renderBound() || sState.lost()) return B_BUSY;
+		if (sState.display() || sState.renderBound() || sState.lost() || sPciLease) return B_BUSY;
 		mutex_destroy(&sLock);
 		return B_OK;
 	}

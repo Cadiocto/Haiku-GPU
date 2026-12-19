@@ -39,6 +39,13 @@ static bool map(void*,uint64_t phys,uint64_t& dma)
 }
 static bool drop(void*) { if (blockDrop) return false; refs=false; return true; }
 static bool live(void*) { return refs && !unusable; }
+static bool sync(const DmaPage* pages,size_t count)
+{
+	assert(count==kRcsVmPages || count==2);
+	assert(reinterpret_cast<const uint8_t*>(pages[0].cpu)==bytes
+		+(count==2 ? kRcsTargetPage*kGpuPage : 0));
+	return refs && area;
+}
 
 int main()
 {
@@ -63,6 +70,14 @@ int main()
 		withReceipt[1]^=1;
 		assert(checkRcsProof(output,withReceipt,variant,23,0xf1023b45,true,true)==RcsCheck::Pending);
 		assert(memory.stage(owner,policy,3,variant,23,0xf1023b45)==B_BUSY);
+		RcsNativeView view{};
+		assert(!memory.arm(view,nullptr) && memory.arm(view,sync)
+			&& view.batchVa==kRcsBase && view.root==0x1c00000);
+		assert(memory.retire(false,true,sync)==RcsCheck::Pending && memory.clear()==B_BUSY);
+		assert(memory.retire(true,true,sync)==RcsCheck::Pending && memory.clear()==B_BUSY);
+		withReceipt[1]^=1;
+		memcpy(bytes+kRcsReceiptPage*kGpuPage,withReceipt,sizeof(withReceipt));
+		assert(memory.retire(true,true,sync)==RcsCheck::PixelMismatch);
 		assert(memory.clear()==B_OK && !memory.staged() && !refs && !area);
 	}
 	for (unsigned i=0;i<kRcsVmPages;++i) {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "NativeCopyController.h"
+#include "NativeCache.h"
 
 namespace n150_copy {
 NativeCopyController::NativeCopyController(IdentityDmaOwner& dma,NativeGpuMmio& mmio,
@@ -9,7 +10,20 @@ NativeCopyController::NativeCopyController(IdentityDmaOwner& dma,NativeGpuMmio& 
 }
 JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 {
-	return {self,inspect,self->fDma.callbacks(),self->fMmio.broker(),stage,restore,observe,drained};
+	return {self,inspect,self->fDma.callbacks(),self->fMmio.broker(),stage,restore,observe,drained,
+		[](void* c,const PinnedCopyMemory& mem,bool beforeGpu) {
+			auto& owner=*static_cast<NativeCopyController*>(c);
+			const auto dma=owner.fDma.callbacks();
+			if (!dma.stillUsable(dma.cookie) || mem.mapped!=kPageCount+kGlobalPages)
+				return false;
+			const bool ok=beforeGpu
+				? syncPinnedCpuPages(mem.global,kGlobalPages)
+					&& syncPinnedCpuPages(mem.privatePages,kPageCount)
+				: syncPinnedCpuPages(mem.global+1,2)
+					&& syncPinnedCpuPages(mem.privatePages+kSourcePage,1)
+					&& syncPinnedCpuPages(mem.privatePages+kDestinationPage,1);
+			return ok && dma.stillUsable(dma.cookie);
+		}};
 }
 Preflight NativeCopyController::inspect(void* c,JobProof& p)
 {
@@ -17,8 +31,6 @@ Preflight NativeCopyController::inspect(void* c,JobProof& p)
 	if (!d.fAuthority.inspect) return Preflight::NoOwner;
 	const auto result=d.fAuthority.inspect(d.fAuthority.cookie,p);
 	if (result!=Preflight::Ready) return result;
-	if (!d.fAuthority.startEngine || !d.fAuthority.detachEngine)
-		return Preflight::BcsContextUnverified;
 	if (!d.fAuthority.observe || !d.fAuthority.proveDrained)
 		return Preflight::RetirementUnverified;
 	// The driver cannot insert address restrictions from a report/user
@@ -32,25 +44,14 @@ bool NativeCopyController::stage(void* c,const JobProof& p,const GgttPlan& x,
 {
 	auto& d=*static_cast<NativeCopyController*>(c);
 	if (!d.fStage.stage(p,x,global,root,tails)) return false;
-	d.fBound=p;
-	d.fPlan=x;
-	d.fEngineAttempted=true;
-	return d.fAuthority.startEngine(d.fAuthority.cookie,p,x);
+	return d.fMmio.bindEngine();
 }
 bool NativeCopyController::restore(void* c)
 {
 	auto& d=*static_cast<NativeCopyController*>(c);
-	// The engine's HWSP pointer must be repointed/detached BEFORE undoing
-	// its GGTT mapping, even if LOAD was never issued. A failed initialization
-	// has this same rule; do not treat it as an unpublished empty engine.
-	if (d.fEngineAttempted) {
-		if (!d.fAuthority.detachEngine(d.fAuthority.cookie,d.fBound,d.fPlan)) return false;
-		d.fEngineAttempted=false;
-	}
-	if (!d.fStage.restore()) return false;
-	d.fBound={};
-	d.fPlan={};
-	return true;
+	// Retain the GGTT and DMA on an uncertain HWSP restore, including after
+	// a partially completed bind when LOAD has never been attempted.
+	return d.fMmio.detachEngine() && d.fStage.restore();
 }
 Retirement NativeCopyController::observe(void* c,const JobProof& proof,const GgttPlan& plan,
 	const BcsLifetime::Ticket& ticket)

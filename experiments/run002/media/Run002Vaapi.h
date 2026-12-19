@@ -4,6 +4,7 @@
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavutil/hwcontext.h>
+#include <libavutil/pixdesc.h>
 }
 
 inline AVPixelFormat
@@ -13,7 +14,19 @@ Run002ChooseVideoFormat(AVCodecContext* codec, const AVPixelFormat* choices)
 		for (auto* p = choices; *p != AV_PIX_FMT_NONE; ++p)
 			if (*p == AV_PIX_FMT_VAAPI) return *p;
 	}
-	return avcodec_default_get_format(codec,choices);
+	// This adapter only negotiates VAAPI. On VA re-negotiation (e.g. after
+	// failed hw_frames initialization), don't accidentally pick a different
+	// hardware backend from the fallback list with our VA device attached.
+	const auto preferred=avcodec_default_get_format(codec,choices);
+	const auto usable=[](AVPixelFormat format) {
+		const auto* info=av_pix_fmt_desc_get(format);
+		return info && !(info->flags&AV_PIX_FMT_FLAG_HWACCEL);
+	};
+	for (auto* p=choices; *p!=AV_PIX_FMT_NONE; ++p)
+		if (*p==preferred && usable(*p)) return *p;
+	for (auto* p=choices; *p!=AV_PIX_FMT_NONE; ++p)
+		if (usable(*p)) return *p;
+	return AV_PIX_FMT_NONE;
 }
 
 // Opt-in device, only for the existing supported AVFrame transfer path.

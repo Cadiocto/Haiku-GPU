@@ -8,6 +8,7 @@ KernelAddon n150_offscreen_review :
 	NativeGpuMmio.cpp
 	NativeCopyStage.cpp
 	NativeCopyController.cpp
+	NativeCopySession.cpp
 	NativeForcewake.cpp
 	NativeCache.cpp
 	CopyJob.cpp
