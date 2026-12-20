@@ -103,3 +103,17 @@ GitHub WIP source is `4b4d132c6c508afc16782d64dc761aaacf1f8230`. The separate Li
 Typed VT-d predecessor failure reasons, immutable first-failure and separate cleanup/DMA/GPU reporting have been staged with an ABI v2 (108 bytes; v1-compatible 64-byte prefix). The v2 structure also has a verification-state field and cross-field validation. The host fixtures and candidate-ledger validator were added to the existing host runner.
 
 **Not yet qualified:** host tests on the exact WIP commit and native x86_64 build have not run. CP35 path check found the correct manifest/review locations (221 manifest entries), but the complete baseline replay is NOT_RUN until the baseline git objects and full input kit are available in a runner. No new QEMU, Live ISO, installation or physical test. R17 physical acceptance remains FAILED.
+
+## CP36 native build baseline — run 50688939214
+
+- GitHub Actions run: [50688939214](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50688939214), run number 6.
+- Source branch/SHA: \`fix/intel-extreme-n150\` / \`2c79b51df4d45823ca7bc64ecb36f31e3c01c888\`.
+- Job: \`driver\`, job ID \`156411401461\`, runner image \`ubuntu-24.04\`, result SUCCESS.
+- Native cross-compiler image was pinned to \`ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767\`.
+- RenkuOS source was pinned to \`1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d\`.
+- Actual Jam targets built: \`intel_extreme\`, \`intel_extreme.accelerant\`, \`intel_extreme_n150.accelerant\`. Each produced an ELF64 x86-64 artifact.
+- Artifact: \`renku-n150-6\`, ID \`17390544874\`, 205,894 bytes, ZIP SHA-256 \`727d81e38afd01e9ab97300846c8cbef7313b740f32ee1e0130a9450170621d3\`. All 12 entries in the embedded SHA256SUMS matched on independent download.
+- The disposable \`/tmp/RenkuTest\` mock install/duplicate-protection/rollback checks passed. This did not modify the runner's RenkuOS or the owner's installed system.
+- **Scope limitation:** this is a native build PASS for the existing RC2/accelerant targets, not a native build of the new CP36 RUN002 modules. Run #6 did not invoke the CP36 host-test suite, did not stage \`n150_offscreen_review\`, and did not compile \`n150_run002\`, \`n150_platform_46d4_contract\`, \`n150_display_owner\`, or \`n150-candidate-report\`.
+
+The next workflow checkpoint expands the same serial native job to run the CP36 host suite, stage the separate RUN002 sources, and compile those five additional native targets. CP35 full baseline replay remains NOT_RUN because the review input ZIP is not yet committed in the branch; the earlier path-only check does not substitute for the baseline replay. Live ISO/QEMU remains manual-only; no Live run, new ISO, physical test or installation occurred.

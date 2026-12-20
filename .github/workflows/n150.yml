@@ -9,10 +9,11 @@ concurrency: n150-build
 jobs:
   driver:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
@@ -20,38 +21,77 @@ jobs:
           ref: 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
           path: os
           persist-credentials: false
+      - name: CP36 host qualification
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          set +e
+          bash experiments/run002/run-host-tests.sh 2>&1 | tee out/cp36-host-tests.log
+          status=${PIPESTATUS[0]}
+          set -e
+          printf 'CP36_HOST_TEST_EXIT_CODE=%s\\n' "$status" > out/CP36-HOST-TEST-STATUS.txt
+          exit "$status"
+      - name: CP35 baseline replay status
+        run: |
+          set -euo pipefail
+          if test -s experiments/run002/review/cp35-replay-inputs.zip; then
+            mkdir -p "$RUNNER_TEMP/cp35"
+            unzip -q experiments/run002/review/cp35-replay-inputs.zip -d "$RUNNER_TEMP/cp35"
+            export CP35_REFERENCE_KIT="$RUNNER_TEMP/cp35/cp35-replay-inputs"
+            bash experiments/run002/review/replay-cp35.sh 2>&1 | tee out/cp35-baseline-replay.log
+            echo "CP35_BASELINE_REPLAY=PASS" > out/CP35-BASELINE-STATUS.txt
+          else
+            printf '%s\\n' \
+              'CP35_BASELINE_REPLAY=NOT_RUN' \
+              'reason=review input ZIP is not committed to this branch' \
+              'the original FileNotFoundError occurred before baseline execution' \
+              > out/CP35-BASELINE-STATUS.txt
+          fi
       - name: Build x86_64 modules
         run: |
           set -euo pipefail
-          mkdir out
+          mkdir -p out
           if test -f tests/layout.cpp; then
             g++ -Wall -Wextra -Werror -std=c++17 tests/layout.cpp -o /tmp/layout
             /tmp/layout
           fi
           cp -r src os/
           if test -d headers; then cp -r headers os/; fi
+          bash experiments/run002/kernel/stage-source.sh os
           cd os
+          renkuos_source_sha=$(git rev-parse HEAD)
           git diff --stat
           image=ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767
           docker run --rm -v "$PWD:/src" -w /src -e HOME=/tmp -e TERM=dumb "$image" bash -euc '
             git config --global --add safe.directory /src
             mkdir generated && cd generated
             ../configure --cross-tools-prefix /tools/cross-tools-x86_64/bin/x86_64-unknown-haiku- --distro-compatibility default
-            jam -q -j4 intel_extreme intel_extreme.accelerant intel_extreme_n150.accelerant
+            jam -q -j4 intel_extreme intel_extreme.accelerant intel_extreme_n150.accelerant \
+              n150_offscreen_review n150_run002 n150_platform_46d4_contract \
+              n150_display_owner n150-candidate-report
           ' 2>&1 | tee ../out/build.log
-          for name in intel_extreme intel_extreme.accelerant intel_extreme_n150.accelerant; do
-            f=$(find generated -type f -name "$name" | head -1)
+          for name in intel_extreme intel_extreme.accelerant intel_extreme_n150.accelerant \
+              n150_offscreen_review n150_run002 n150_platform_46d4_contract \
+              n150_display_owner n150-candidate-report; do
+            f=$(find generated -type f -name "$name" -print -quit)
+            test -n "$f"
             file "$f"
             readelf -h "$f" | grep 'X86-64'
             cp "$f" ../out/
             readelf -Ws "$f" > ../out/"$name".symbols
+            readelf -d "$f" > ../out/"$name".dynamic 2>&1 || true
           done
           cd ../out
           grep -q 'get_accelerant_hook' intel_extreme_n150.accelerant.symbols
           grep -q 'preserved Intel scanout' intel_extreme
           cp ../kit/* .
-          echo "$GITHUB_SHA" > BUILD.txt
-          sha256sum intel_extreme* *.sh *.txt | tee SHA256SUMS
+          {
+            echo "SOURCE_SHA=$GITHUB_SHA"
+            echo "RENKUOS_SOURCE_SHA=$renkuos_source_sha"
+            echo "RUN_ID=$GITHUB_RUN_ID"
+            echo "RUN_NUMBER=$GITHUB_RUN_NUMBER"
+          } > BUILD.txt
+          find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum | tee SHA256SUMS
           mkdir -p /tmp/RenkuTest/system/{packages,non-packaged}
           bash test-usb.sh install /tmp/RenkuTest
           test -f /tmp/RenkuTest/system/non-packaged/add-ons/kernel/drivers/dev/graphics/intel_extreme
