@@ -73,3 +73,9 @@ the view in the client's address space before deleting its kernel backing.
 The final single-guest OVMF run confirmed the formerly failing release,
 software GL and software Media Kit. No GPU execution is implied. The
 additional per-page VM reservation validator is host-tested and native linked.
+
+### Checkpoint 30
+The reviewed VT-d fix passes 121/121 transition and 17/17 expanded
+integration fixtures, native x86_64 link and QEMU EDU. The expanded fixture
+models BCS engine writes and receipts, not physical hardware. RC2 remains
+unchanged and the independent physical takeover precondition is not met.

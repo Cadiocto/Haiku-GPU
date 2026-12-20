@@ -1,0 +1,396 @@
+// SPDX-License-Identifier: MIT
+// Linux-only integration lab. No system devices, real addresses, DMA or GPU.
+#include "mock.h"
+#include "NativeTranslatedDma.h"
+#include "NativeCache.h"
+#include "CopyJob.h"
+#include "BcsContext.h"
+#include "GgttReservation.h"
+#include "Run002DmarSnapshot.h"
+#include <boot/n150_efi_reservations.h>
+#include <cassert>
+#include <cstdio>
+#include <sys/wait.h>
+#include <unistd.h>
+using namespace n150_copy;
+
+namespace {
+enum Mode { Normal, NoGrant, NoEfi, InteriorVm, NoPark, PreSwitch, DuringEnable,
+	BeforeReturn, DuringReturn, LostDisplay, AfterTlb,
+	PairOk, PairNoFill, PairNoReceipt, PairLoseDma, PairBeforePublish, PairGgttFailure, Count };
+const char* modes[]={"success","no grant","no inventory","interior VM","not parked",
+	"prior at table sync","prior during enable","prior before return",
+	"prior during return","display lost","RTADDR after IOTLB",
+	"BCS pair retire","BCS no fill","BCS no receipt","BCS loses DMA","BCS cancel before LOAD","BCS GGTT restore failure"};
+constexpr uint64_t fw=0x1000000, tables=0x2000000, payload=0x3000000, va=0x5000000;
+constexpr uint64_t unit=0x100000, shared=0x200000, rmrr=0x7c000000, bytes=68ULL<<20;
+constexpr unsigned jobs=kPageCount+kGlobalPages;
+constexpr uint32_t rtps=1U<<30, tes=1U<<31;
+constexpr uint64_t busy=UINT64_C(1)<<63;
+struct Fixture {
+	Mode mode;
+	bool display, power, active, entered, released, dataLive, slLive;
+	bool ptesHeld=false, gpuVisible=false;
+	unsigned oldViews, registerViews, nTables, commands;
+	uint64_t tick;
+	alignas(4096) unsigned char mmio[4096], wildcard[4096];
+	alignas(4096) uint64_t prior[5][512], sl[kVtdSlMaxTables+2][512], data[jobs][512];
+	n150_efi::Inventory inv;
+	template<class T> T get(unsigned index) const {
+		T v; memcpy(&v,mmio+index,sizeof(v)); return v;
+	}
+	template<class T> void put(unsigned index,T v) { memcpy(mmio+index,&v,sizeof(v)); }
+	void init(Mode m) {
+		memset(this,0,sizeof(*this)); mode=m;
+		inv={0x4e524d31,1,2,sizeof(inv),{{fw,sizeof(prior),1,0},{rmrr,bytes,1,0}}};
+		prior[0][0]=(fw+4096)|1; prior[1][32]=(fw+8192)|1; prior[1][33]=0x201;
+		prior[2][0]=(fw+12288)|3; prior[3][0]=(fw+16384)|3; prior[4][0]=rmrr|3;
+		put(0,uint32_t(0x40)); put(8,(UINT64_C(3)<<54)|(UINT64_C(38)<<16)|(1u<<9));
+		put(16,UINT64_C(0x1001)); put(24,UINT32_MAX); put(28,rtps); put(32,fw);
+	}
+	void changePrior() { prior[4][0]=(rmrr+4096)|3; }
+	// Advance the synthetic device after a store, when the native lease
+	// samples its park callback. This is deterministic, not a timing test.
+	bool step() {
+		if (mode==NoPark) return false;
+		const auto v=get<uint32_t>(24);
+		if (v!=UINT32_MAX) {
+			++commands;
+			assert(v==tes || v==rtps || !v);
+			put(24,UINT32_MAX); put(28,rtps|(v&tes));
+			if (v==tes) {
+				entered=active=true;
+				if (mode==DuringEnable) changePrior();
+			}
+			if (!v) { assert(!ptesHeld && !gpuVisible); active=false; }
+			if (v==rtps && entered && mode==DuringReturn) changePrior();
+		}
+		if (get<uint64_t>(40)&busy) { ++commands; put(40,UINT64_C(1)<<59); }
+		if (get<uint64_t>(0x108)&busy) {
+			++commands; put(0x108,UINT64_C(1)<<57);
+			if (mode==AfterTlb && !entered) put(32,fw+4096);
+		}
+		return power && display;
+	}
+	const uint64_t* page(uint64_t word) const {
+		const auto pa=word&~UINT64_C(4095);
+		assert((word&1) && pa>=tables && pa<tables+nTables*4096);
+		return sl[(pa-tables)/4096];
+	}
+	uint64_t leaf(uint64_t iova) const {
+		const auto* root=page(get<uint64_t>(32)|1);
+		const auto* ctx=page(root[0]);
+		assert(ctx[33]==0x201);
+		const auto* pdp=page(ctx[32]);
+		const auto* pd=page(pdp[(iova>>30)&511]);
+		if (!pd[(iova>>21)&511]) return 0;
+		const auto* pt=page(pd[(iova>>21)&511]);
+		return pt[(iova>>12)&511];
+	}
+	void verify(const PinnedCopyMemory& mem) const {
+		assert(entered && active && dataLive && slLive && mem.mapped==jobs);
+		assert(mem.root==va && get<uint32_t>(28)==(tes|rtps));
+		for (unsigned i=0;i<jobs;++i) {
+			const auto iova=va+i*4096;
+			assert((i<kPageCount?mem.privatePages[i]:mem.global[i-kPageCount]).dma==iova);
+			const bool ro=i==kSourcePage || i==kSourcePage+1;
+			assert(leaf(iova)==((payload+i*4096)|(ro?1u:3u)));
+		}
+		for (uint64_t at=rmrr;at<rmrr+bytes;at+=4096) assert(leaf(at)==(at|3));
+		assert(!leaf(va+jobs*4096) && !leaf(va-4096));
+		assert((data[3][2]&~UINT64_C(4095))==va+kSourcePage*4096 && !(data[3][2]&2));
+		assert((data[3][6]&~UINT64_C(4095))==va+kDestinationPage*4096 && (data[3][6]&2));
+	}
+} f;
+
+status_t snapshot(void* target,size_t cap,size_t* actual)
+{
+	uint8_t b[136]{};
+	assert(cap>=sizeof b); memcpy(b,"DMAR",4); memcpy(b+10,"INTEL EDK2    ",14);
+	b[4]=sizeof b; b[8]=2; b[36]=38; b[37]=5;
+	b[50]=24; b[58]=0x10; b[64]=1; b[65]=8; b[70]=2;
+	b[74]=32; b[76]=1; b[82]=0x20;
+	b[88]=3; b[89]=8; b[96]=4; b[97]=8;
+	b[104]=1; b[106]=32; b[128]=1; b[129]=8; b[134]=2;
+	const uint64_t last=rmrr+bytes-1;
+	memcpy(b+112,&rmrr,8); memcpy(b+120,&last,8);
+	for (unsigned i=0;i<sizeof b;++i) if (i!=9) b[9]-=b[i];
+	memcpy(target,b,sizeof b); *actual=sizeof b; return B_OK;
+}
+n150_dmar_snapshot_module_info dmar{{},snapshot};
+n150_display_owner_info display{{},nullptr,nullptr,nullptr,
+	[](uint64_t* epoch)->status_t{ assert(!f.display); f.display=true; *epoch=71; return B_OK; },
+	[](uint64_t e){ return f.display && e==71; },
+	[](uint64_t e,bool safe)->status_t{ assert(e==71 && safe && !f.power); f.display=false; return B_OK; },
+	[](uint64_t e,NativeScanoutInfo* s)->status_t{
+		assert(e==71 && f.display);
+		if (f.mode==LostDisplay && f.active) return B_BAD_DATA;
+		*s={}; s->bar0={0x90000000,16u<<20}; s->bar2={0xa0000000,256u<<20};
+		s->ecam={0xc0010000,4096}; s->stolen={rmrr,64u<<20};
+		s->active={0,kScanoutPages*kGpuPage}; s->backing.pages=kScanoutPages;
+		s->backing.runs=1; s->backing.physical[0]={rmrr,s->active.bytes};
+		return B_OK;
+	}};
+NativeVtdRetention retention{nullptr,
+	[](void*,uint64_t e,const DmarLayout&,const NativeScanoutInfo&){
+		assert(f.display && e==71 && !f.power); f.power=true; return true;
+	},[](void*,uint64_t e){return f.power && e==71;},
+	[](void*,uint64_t e){
+		assert(e==71 && !f.dataLive && !f.slLive && !f.registerViews && !f.oldViews);
+		f.power=false; f.released=true; return true;
+	}};
+NativeTranslatedHandoff handoff{nullptr,
+	[](void*,uint64_t e,const DmarLayout&,const NativeScanoutInfo&,DmaRange& aperture,unsigned& bits,uint16_t& domain){
+		assert(e==71 && f.power && f.display);
+		aperture={va,32*4096}; bits=39; domain=2; return f.mode!=NoGrant;
+	},[](void*,uint64_t e){return e==71 && f.step();},
+	[](void*,uint64_t e,DmaRange r){
+		return e==71 && f.power && n150_efi::classify(f.inv,r.start,r.bytes)==n150_efi::kReserved;
+	}};
+}
+namespace n150_copy {
+bool sameNativeScanout(const NativeScanoutInfo& a,const NativeScanoutInfo& b)
+{
+	// Display inputs are simulated by the fixture, independent of the MMIO bus.
+	return a.active.bytes==b.active.bytes && a.backing.pages==b.backing.pages
+		&& a.backing.physical[0].start==b.backing.physical[0].start;
+}
+bool syncPinnedVtdTables(void* p,size_t pages)
+{
+	assert(p==f.sl && f.slLive && pages==f.nTables);
+	if (f.mode==PreSwitch) f.changePrior();
+	return true;
+}
+}
+status_t get_module(const char* name,module_info** out)
+{
+	if (!strcmp(name,RENKU_N150_DMAR_MODULE)) *out=&dmar.info;
+	else if (!strcmp(name,RENKU_N150_DISPLAY_OWNER)) *out=&display.info;
+	else return B_NOT_SUPPORTED;
+	return B_OK;
+}
+status_t put_module(const char*) { return B_OK; }
+const void* get_boot_item(const char* name,size_t* size)
+{
+	assert(!strcmp(name,N150_EFI_INVENTORY_ITEM)); *size=sizeof(f.inv);
+	return f.mode==NoEfi ? nullptr : &f.inv;
+}
+const vm_page* vm_lookup_page(uint64_t page)
+{
+	static vm_page vm;
+	return f.mode==InteriorVm && page==(rmrr+bytes/2)/4096 ? &vm:nullptr;
+}
+uint64_t system_time() { return ++f.tick; }
+area_id map_physical_memory(const char*,uint64_t pa,size_t n,unsigned,unsigned prot,void** out)
+{
+	assert(f.power && n==4096);
+	if (pa==unit || pa==shared) {
+		assert(pa==unit || !(prot&B_KERNEL_WRITE_AREA));
+		*out=pa==unit?f.mmio:f.wildcard;
+		++f.registerViews; return 10+f.registerViews;
+	}
+	assert(pa>=fw && pa<fw+sizeof(f.prior) && !(prot&B_KERNEL_WRITE_AREA) && !f.oldViews);
+	++f.oldViews; *out=f.prior[(pa-fw)/4096]; return 20;
+}
+area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsigned)
+{
+	assert(lock==B_FULL_LOCK && f.power && !f.active);
+	if (!f.dataLive) {
+		assert(n==sizeof(f.data)); *out=f.data; f.dataLive=true; return 30;
+	}
+	assert(!f.slLive && n<=sizeof(f.sl)); *out=f.sl; f.slLive=true; f.nTables=n/4096; return 31;
+}
+status_t delete_area(area_id id)
+{
+	switch (id) {
+		case 11: case 12: case 13: assert(f.registerViews); --f.registerViews; break;
+		case 20: assert(f.oldViews); --f.oldViews; break;
+		case 30: assert(!f.active && f.dataLive && !f.slLive); f.dataLive=false; break;
+		case 31: assert(!f.active && f.slLive); f.slLive=false; break;
+		default: assert(false);
+	}
+	return B_OK;
+}
+int32_t get_memory_map(const void* ptr,size_t n,physical_entry* out,int32_t count)
+{
+	assert(n==4096 && count==1);
+	const auto x=reinterpret_cast<uintptr_t>(ptr);
+	const auto a=x-reinterpret_cast<uintptr_t>(f.data), b=x-reinterpret_cast<uintptr_t>(f.sl);
+	assert(a<sizeof(f.data) || b<sizeof(f.sl)); *out={(a<sizeof(f.data)?payload+a:tables+b),n};
+	return B_OK;
+}
+// Production VT-d owner, CopyJob, context builder and GGTT transaction are
+// connected here. Only the OS and device registers/CSB/pixels are simulated.
+struct Pair {
+	static constexpr GgttSpan allowed{0x1000000,7*4096},screen{0,kScanoutPages*kGpuPage};
+	DmaSession dma;
+	uint64_t gtt[7]{};
+	unsigned stores=0,tag=0,invalidations=0;
+	uint32_t* ring=nullptr;
+	uint32_t* hwsp=nullptr;
+	uint32_t* evidence=nullptr;
+	bool retired=false;
+	GgttReservation reservation;
+	explicit Pair(DmaSession d):dma(d),reservation(makeIo(this),true) {}
+	static Pair& self(void* p){ return *static_cast<Pair*>(p); }
+	static GgttIo makeIo(Pair* s) {
+		return {s,[](void*){return f.active && f.power && f.slLive;},
+			[](void* p,uint64_t at,uint64_t& word) {
+				assert(at>=allowed.offset && at<allowed.offset+allowed.bytes);
+				word=self(p).gtt[(at-allowed.offset)/4096]; return true;
+			},[](void* p,uint64_t at,uint64_t word) {
+				assert(at>=allowed.offset && at<allowed.offset+allowed.bytes);
+				if (!word && f.mode==PairGgttFailure) return false;
+				self(p).gtt[(at-allowed.offset)/4096]=word; return true;
+			},[](void* p){++self(p).invalidations; return true;}};
+	}
+	JobPlatform platform() {
+		return {this,[](void* c,JobProof& p) {
+				static const bool clear[]{true,true,true,true,true,true,true};
+				p={{0x8086,0x46d4,0x1e50,0x8039,0,71},
+					{0,UINT64_C(0x600000000000011d),0x22510,0x22514,0x22518,0x2251c,0x22550},
+					allowed,screen,nullptr,0,clear,7,self(c).dma.policy(71),0,true};
+				return Preflight::Ready;
+			},dma.mapping,
+			{this,[](void*){return ++f.tick;},
+				[](void* c,const BcsLease& l,const BcsProfile&,const GgttPlan&){
+					return l.cookie==71 && self(c).dma.verify(71);
+				},[](void*){return f.active && f.ptesHeld;},
+				[](void* p,uint32_t offset,uint32_t value){
+					auto& s=self(p);
+					assert(f.active && f.ptesHeld && s.reservation.intact());
+					constexpr uint32_t order[]{0x22518,0x2251c,0x22510,0x22514,0x22550};
+					assert(s.stores<5 && offset==order[s.stores++]);
+					if (offset==0x22514) s.tag=(value>>5)&0x7ff;
+					if (offset==0x22550) f.gpuVisible=true;
+					return true;
+				}},
+			[](void* c,const JobProof& p,const GgttPlan& plan,
+				const DmaPage (&global)[kGlobalPages],uint64_t root,RingTails tails) {
+				auto& s=self(c);
+				assert(f.active && f.slLive && !f.ptesHeld && root==va);
+				const KernelBcsContextProfile profile{0x46d4,0,true,true,true,true,true};
+				if (!buildBcs0Context(profile,p.lease,plan,root,tails,global)) return false;
+				uint64_t ptes[7]{};
+				for (size_t j=0;j<7;++j) {
+					assert(f.leaf(global[j].dma)==((payload+(j+kPageCount)*4096)|3u));
+					ptes[j]=global[j].dma|1;
+				}
+				s.ring=reinterpret_cast<uint32_t*>(global[0].cpu);
+				s.hwsp=reinterpret_cast<uint32_t*>(global[1].cpu);
+				s.evidence=reinterpret_cast<uint32_t*>(global[2].cpu);
+				f.ptesHeld=true;
+				return s.reservation.install(plan,screen,nullptr,0,ptes)==GgttInstall::Installed;
+			},[](void* c){
+				auto& s=self(c);
+				if (!f.ptesHeld) return true;
+				assert(!f.gpuVisible || s.retired);
+				if (!s.reservation.restore()) return false;
+				f.ptesHeld=f.gpuVisible=false;return true;
+			},[](void* c,const JobProof&,const GgttPlan&,const BcsLifetime::Ticket&){
+				return Retirement{f.active,true,true,true,f.display,true,self(c).retired};
+			},nullptr,nullptr,[](void* c,uint64_t e){
+				return e==71 && self(c).retired && self(c).reservation.intact();
+			}};
+	}
+	void complete()
+	{
+		assert(f.gpuVisible && stores==5 && tag);
+		const auto* src=reinterpret_cast<const uint8_t*>(f.data[kSourcePage]);
+		auto* dst=reinterpret_cast<uint8_t*>(f.data[kDestinationPage]);
+		memcpy(dst+kGuard,src+kGuard,kPairedBytes);
+		if (f.mode!=PairNoFill)
+			for (size_t i=0;i<kPairedBytes;++i)
+				dst[kFillOffset+i]=expectedByte(0,i,{true,ring[31]});
+		hwsp[0x100/4]=ring[43]; evidence[0]=ring[3]; evidence[1]=ring[7];
+		if (f.mode!=PairNoReceipt) {
+			auto* csb=reinterpret_cast<uint64_t*>(hwsp)+kCsbRingOffset/8;
+			csb[0]=(3ULL<<3)|(uint64_t(tag)<<15)|(0x7ffULL<<47);
+			csb[1]=(3ULL<<3)|(0x7ffULL<<15)|(uint64_t(tag)<<47);
+			hwsp[kCsbTailOffset/4]=1;
+		}
+		retired=true;
+	}
+};
+bool runPair(DmaSession dma,Mode m)
+{
+	Pair p(dma);
+	CopyJob job(p.platform());
+	Check check{};
+	if (job.prepare(3,{false,0x71a4d639,true,true})!=JobStatus::Ready) return false;
+	const auto deadline=f.tick+20000;
+	if (m==PairBeforePublish) {
+		if (job.close(3)!=JobStatus::Cancelled) return false;
+		return !p.stores && !f.active && !f.ptesHeld && dma.release() && f.released;
+	}
+	if (job.submit(3,deadline)!=JobStatus::Submitted || job.poll(check)!=JobStatus::Pending)
+		return false;
+	p.complete();
+	if (m==PairLoseDma) f.put(32,fw+4096);
+	auto result=job.poll(check);
+	if (m==PairNoReceipt && result==JobStatus::Pending) {
+		f.tick=deadline;
+		result=job.poll(check);
+	}
+	if (m==PairNoReceipt || m==PairLoseDma || m==PairGgttFailure)
+		return result==(m==PairGgttFailure?JobStatus::CleanupPending:JobStatus::Quarantine)
+			&& f.ptesHeld && f.active && f.slLive && f.dataLive && !dma.release() && !f.released;
+	if (result!=(m==PairOk?JobStatus::Verified:JobStatus::Mismatch)
+		|| check.result!=Result::Passed
+		|| check.fillResult!=(m==PairOk?Result::Passed:Result::WrongDestination))
+		return false;
+	return f.commands==10 && p.stores==5 && p.invalidations==2 && !f.ptesHeld
+		&& !f.active && !f.slLive && !f.dataLive && dma.release() && f.released;
+}
+bool run(Mode m)
+{
+	f.init(m);
+	NativeIdentityBackend scope(retention);
+	NativeTranslatedDma native(scope,handoff);
+	const auto session=dmaSession(native);
+	const auto got=session.acquire();
+	if (m==NoGrant || m==NoEfi || m==InteriorVm)
+		return got==DmaLeaseResult::Stale && !f.commands && f.released && !f.display;
+	if (got!=DmaLeaseResult::Ready || !session.verify(71)) return false;
+	if (m>=PairOk) return runPair(session,m);
+	PinnedCopyMemory mem;
+	const auto rc=allocatePinnedCopy(mem,session.mapping,0,session.policy(71),true);
+	if (m==NoPark)
+		return rc!=B_OK && !f.commands && !f.entered && session.release() && f.released;
+	if (m==PreSwitch) return rc==B_BUSY && !f.commands && !f.entered && f.slLive
+		&& f.dataLive && !session.release() && !f.released;
+	if (m==DuringEnable || m==LostDisplay || m==AfterTlb)
+		return rc==B_BUSY && f.slLive && f.dataLive && !session.release() && !f.released
+			&& (m!=AfterTlb || !f.entered);
+	if (rc!=B_OK || !session.mapping.stillUsable(session.mapping.cookie)) return false;
+	f.verify(mem);
+	if (!stagePinnedCopy(mem,0x71a4d639,{false,0x71a4d639,true,true})) return false;
+	if (m==BeforeReturn) f.changePrior();
+	const auto done=releaseUnpublishedCopy(mem);
+	if (m==BeforeReturn || m==DuringReturn)
+		return done==B_BUSY && f.slLive && f.dataLive && !session.release() && !f.released;
+	return done==B_OK && f.commands==10 && !f.active && f.get<uint64_t>(32)==fw && f.get<uint32_t>(28)==rtps
+		&& session.release() && f.released && !f.display && !f.dataLive && !f.slLive;
+}
+int main()
+{
+	unsigned passes=0;
+	for (unsigned n=0;n<Count;++n) {
+		// Isolate each fake boot. Never release a quarantined driver's pages
+		// in order to start the next case.
+		const pid_t child=fork();
+		assert(child>=0);
+		if (child==0) {
+			const bool ok=run(Mode(n));
+			std::printf("%s %-22s cmds=%u TES-ever=%u tables-held=%u released=%u\n",
+				ok?"PASS":"FAIL",modes[n],f.commands,unsigned(f.entered),unsigned(f.slLive),unsigned(f.released));
+			std::fflush(stdout);
+			_exit(ok?0:1);
+		}
+		int status=0;
+		assert(waitpid(child,&status,0)==child);
+		passes+=WIFEXITED(status) && WEXITSTATUS(status)==0;
+	}
+	std::printf("Translated integration, simulated kernel services: %u/%u passed\n",passes,unsigned(Count));
+	return passes==Count ? 0 : 1;
+}

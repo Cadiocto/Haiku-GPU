@@ -144,10 +144,20 @@ int main()
 	engine[0x09c/4]=0x300;  // stopped and idle
 	assert(mmio.open(17,allowed,false)==B_NOT_ALLOWED && !liveMaps);
 	assert(engine[0x29c/4]==0 && engine[0x09c/4]==0x300);
-	assert(mmio.open(17,allowed,true)==B_OK
-		&& engine[0x29c/4]==8 && engine[0x09c/4]==0x200);
-	assert(mmio.close()==B_OK && !liveMaps
+	assert(mmio.open(17,allowed,true)==B_OK && mmio.discover(17,allowed,clear,16)
 		&& engine[0x29c/4]==0 && engine[0x09c/4]==0x300);
+	assert(mmio.reserve(plan,scanout,nullptr,0,ptes)==GgttInstall::Refused);
+	assert(mmio.prepareEngine() && engine[0x29c/4]==8 && engine[0x09c/4]==0x200);
+	// Releasing mode-only state must occur before DMA teardown, not close().
+	assert(mmio.restore() && engine[0x29c/4]==0 && engine[0x09c/4]==0x300);
+	assert(mmio.close()==B_OK && !liveMaps);
+	assert(mmio.open(17,allowed,true)==B_OK && mmio.prepareEngine());
+	assert(mmio.reserve(plan,scanout,nullptr,0,ptes)==GgttInstall::Installed);
+	cut=true;
+	assert(!mmio.restore() && mmio.close()==B_BUSY);
+	cut=false;
+	assert(mmio.restore() && engine[0x29c/4]==0 && engine[0x09c/4]==0x300);
+	assert(mmio.close()==B_OK && !liveMaps);
 	emulateModeMasks=false;
 	auto* cacheRegs=reinterpret_cast<uint32_t*>(regs[5]);
 	auto* l3Regs=reinterpret_cast<uint32_t*>(regs[6]);

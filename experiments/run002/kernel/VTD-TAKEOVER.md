@@ -158,3 +158,29 @@ RenkuOS VM allocator, rejecting a live RAM page even in the middle of an
 otherwise reserved span. This runs in addition to the fresh EFI memory map,
 exact native scanout and retained custody predicates; it cannot supply the
 missing independent firmware/engine exclusion.
+
+## Transition hardening and ordering (checkpoint 30)
+
+Before every DRHD store the register transaction revalidates the expected
+RTADDR/GSTS pair, identity and capabilities, fault state, completed command
+bits, protected-memory state when implemented, and the independently held
+park. It also checks the predecessor after syncing the new tables, after
+activation and before dropping them on return. A mismatch after an uncertain
+mutation retains the backing pages. The [VT-d registers
+specification](https://cdrdv2-public.intel.com/831418/vt-directed-io-spec.pdf)
+defines RTPS as completion state for SRTP, not proof of exclusivity.
+
+Earlier BCS startup could clear STOP_RING/change execlists mode before
+translated DMA had been activated, or postpone restoring those changes until
+after rolling DMA back. Opening and finding GGTT slots is now read-only.
+The queue may make its temporary BCS cold-mode changes only after the DMA
+mapping is sealed. Cleanup restores HWSP, GGTT and BCS mode before the DMA
+owner may restore TES/RTADDR. A partially attempted mode change is restored
+even if no GGTT entry was written; uncertain cleanup retains pinned memory.
+
+A host integration fixture connects production translated DMA, CopyJob,
+BcsContext, BcsDispatch and GgttReservation. It models the OS mappings and
+engine, validates both packet rectangles and source/destination data, and
+tests early close, successful and partial results, missing CSB retirement,
+lost DMA ownership and GGTT restoration failure. It does not execute a
+hardware GPU command. The separate QTest EDU fixture tests the remapper.

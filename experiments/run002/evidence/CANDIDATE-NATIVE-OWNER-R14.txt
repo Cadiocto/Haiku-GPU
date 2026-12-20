@@ -1,0 +1,10 @@
+Checkpoint 30, base 140ed63ccac9d584bd477947fcf22378af17e4af.
+Review ZIP SHA-256 aebded886b065b6449727b477057898cea8cb27562908ed6fb8943abce6478e8; manifest verified.
+Archive baseline 49/121 register and 7/11 integration; patched 121/121 and 11/11; six prior scenario programs PASS. Final host UBSan 121/121 register and 17/17 integration, including BCS pair with simulated engine receipts and cleanup interruption.
+QEMU 10.0.13 EDU: DMA PA != IOVA then old root/TES restored; independent write to isolated RO leaf denied and root held. This is IOMMU/device emulation, not real Intel GPU.
+Local native x86_64 Jam (RenkuOS 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d): offscreen review, display owner, Intel candidate, report driver and CLI built. SHA-256:
+dfdbed65a2db78b2b9ade962be7b6d2e77206d2a20116dbeed0ce1708b62ad25  intel_extreme_n150_candidate
+41dcaf2bc5647363a56236f1f95ae371aabee66751c4736ad0f9f950110dc831  n150_offscreen_review
+624e04cae4feee1b00f479b708e87cbbabb13eefdaa859a29c39cc9d1da34970  n150-candidate-report
+998729746820ab5741e5f904905168c90801472968a4b5e5f816b0f5c054003a  n150_display_owner
+No physical N150 test. No paid/CI run or Job ID.

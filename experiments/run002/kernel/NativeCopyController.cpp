@@ -59,7 +59,10 @@ bool NativeCopyController::stage(void* c,const JobProof& p,const GgttPlan& x,
 	const DmaPage (&global)[kGlobalPages],uint64_t root,RingTails tails)
 {
 	auto& d=*static_cast<NativeCopyController*>(c);
-	if (!d.fStage.stage(p,x,global,root,tails)) return false;
+	const auto dma=d.fDma.mapping;
+	if (!dma.stillUsable(dma.cookie) || !d.fMmio.prepareEngine()
+		|| !dma.stillUsable(dma.cookie) || !d.fStage.stage(p,x,global,root,tails))
+		return false;
 	return d.fMmio.bindEngine();
 }
 bool NativeCopyController::restore(void* c)

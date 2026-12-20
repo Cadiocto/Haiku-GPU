@@ -3,7 +3,7 @@
 namespace n150_copy {
 namespace {
 constexpr uint32_t kVer=0,kCap=8,kEcap=16,kGcmd=24,kGsts=28,
-	kRtaddr=32,kCcmd=40,kFsts=52;
+	kRtaddr=32,kCcmd=40,kFsts=52,kPmen=0x64;
 }
 
 template<class F> bool VtdRegisterLease::wait(const F& ready)
@@ -22,7 +22,13 @@ template<class F> bool VtdRegisterLease::wait(const F& ready)
 }
 bool VtdRegisterLease::quiet(uint32_t status,uint64_t rt)
 {
-	return held() && fIo.read32(fIo.cookie,kGsts)==status
+	// Read PMEN only when the unit implements a protected memory region.
+	// This narrow profile cannot qualify an enabled or changing PMR.
+	// Never clear firmware's settings. VT-d rev 4.1, 11.4.8.1.
+	return held() && fIo.read32(fIo.cookie,kVer)==fVersion
+		&& fIo.read64(fIo.cookie,kCap)==fCap && fIo.read64(fIo.cookie,kEcap)==fEcap
+		&& (!(fCap&(UINT64_C(3)<<5)) || !(fIo.read32(fIo.cookie,kPmen)&0x80000001u))
+		&& fIo.read32(fIo.cookie,kGsts)==status
 		&& fIo.read64(fIo.cookie,kRtaddr)==rt && !fIo.read32(fIo.cookie,kFsts)
 		&& !(fIo.read64(fIo.cookie,kCcmd)&kBusy)
 		&& !(fIo.read64(fIo.cookie,fIotlb)&kBusy)
@@ -35,7 +41,7 @@ bool VtdRegisterLease::arm(uint64_t epoch,unsigned bits,uint16_t domain)
 		|| !fIo.nowUs || !fIo.pause) return false;
 	fEpoch=epoch; fLimit=UINT64_C(1)<<bits;
 	if (!held()) return false;
-	const auto version=fIo.read32(fIo.cookie,kVer);
+	fVersion=fIo.read32(fIo.cookie,kVer);
 	fCap=fIo.read64(fIo.cookie,kCap);
 	fEcap=fIo.read64(fIo.cookie,kEcap);
 	fIotlb=uint32_t((fEcap>>8)&0x3ff)*16+8;
@@ -43,7 +49,9 @@ bool VtdRegisterLease::arm(uint64_t epoch,unsigned bits,uint16_t domain)
 	// Narrow cold handoff: pristine legacy register invalidation, existing
 	// firmware root latched with TES off; no queued/scalable/IR takeover.
 	// Refuse owners without a write/read drain implementation.
-	if (!(version&0xf0) || version>0xff || !fCap || fCap==UINT64_MAX
+	// Register invalidation is limited to major versions 1 to 5.
+	// CAP.ND=7 is reserved. See VT-d rev 4.1, 6.5 and CAP_REG.
+	if (!(fVersion>>4) || (fVersion>>4)>5 || !fCap || fCap==UINT64_MAX || (fCap&7)==7
 		|| fEcap==UINT64_MAX || fIotlb<0xf8 || fIotlb>0xff8
 		|| !(fCap&(UINT64_C(1)<<9)) || ((fCap>>16)&63)<38
 		|| ((fCap>>54)&3)!=3 || domain>=(1u<<(4+2*(fCap&7)))
@@ -55,20 +63,26 @@ bool VtdRegisterLease::arm(uint64_t epoch,unsigned bits,uint16_t domain)
 bool VtdRegisterLease::check(uint64_t epoch)
 {
 	if (epoch!=fEpoch || (fState!=Armed && fState!=Active && fState!=Restored)) return false;
-	if (!held() || fIo.read64(fIo.cookie,kCap)!=fCap || fIo.read64(fIo.cookie,kEcap)!=fEcap
-		|| !quiet(fState==Active ? kRtps|kTes : kRtps,fState==Active ? fRoot : fOldRoot))
+	if (!quiet(fState==Active ? kRtps|kTes : kRtps,fState==Active ? fRoot : fOldRoot))
 		return refuse();
 	return true;
 }
-bool VtdRegisterLease::set32(uint32_t reg,uint32_t v)
+// A stable sample is a veto, never an ownership grant. The caller must
+// already hold exclusive custody and the requester park across the switch.
+// Stop before the NEXT store if a preceding command exposed a mismatch.
+bool VtdRegisterLease::boundary(uint32_t status,uint64_t expectedRoot)
 {
-	return parked() && fIo.write32(fIo.cookie,reg,v) && parked();
+	return parked() && quiet(status,expectedRoot) && parked();
 }
-bool VtdRegisterLease::set64(uint32_t reg,uint64_t v)
+bool VtdRegisterLease::set32(uint32_t reg,uint32_t v,uint32_t status,uint64_t expectedRoot)
 {
-	return parked() && fIo.write64(fIo.cookie,reg,v) && parked();
+	return boundary(status,expectedRoot) && fIo.write32(fIo.cookie,reg,v) && parked();
 }
-bool VtdRegisterLease::synchronize()
+bool VtdRegisterLease::set64(uint32_t reg,uint64_t v,uint32_t status,uint64_t expectedRoot)
+{
+	return boundary(status,expectedRoot) && fIo.write64(fIo.cookie,reg,v) && parked();
+}
+bool VtdRegisterLease::synchronize(uint32_t status,uint64_t expectedRoot)
 {
 	// These are global *within this dedicated unit only*. Reserved entries
 	// for other PCI functions are never installed in this root.
@@ -77,27 +91,27 @@ bool VtdRegisterLease::synchronize()
 	constexpr uint64_t drains=UINT64_C(3)<<48;
 	if (!wait([&]{return !(fIo.read64(fIo.cookie,kCcmd)&kBusy)
 			&& !(fIo.read64(fIo.cookie,fIotlb)&kBusy);})
-		|| !set64(kCcmd,kBusy|globalContext)
+		|| !set64(kCcmd,kBusy|globalContext,status,expectedRoot)
 		|| !wait([&]{return !(fIo.read64(fIo.cookie,kCcmd)&kBusy);})
 		|| ((fIo.read64(fIo.cookie,kCcmd)>>59)&3)!=1
-		|| !set64(fIotlb,kBusy|globalIotlb|drains)
+		|| !set64(fIotlb,kBusy|globalIotlb|drains,status,expectedRoot)
 		|| !wait([&]{return !(fIo.read64(fIo.cookie,fIotlb)&kBusy);}))
 		return false;
 	return ((fIo.read64(fIo.cookie,fIotlb)>>57)&3)==1;
 }
-bool VtdRegisterLease::root(uint64_t pa)
+bool VtdRegisterLease::root(uint64_t from,uint64_t pa)
 {
 	if (fCap&(UINT64_C(1)<<4)) {
-		if (!set32(kGcmd,kWb) || !wait([&]{return !(fIo.read32(fIo.cookie,kGsts)&kWb);}))
+		if (!set32(kGcmd,kWb,kRtps,from) || !wait([&]{return !(fIo.read32(fIo.cookie,kGsts)&kWb);}))
 			return false;
 	}
-	return set64(kRtaddr,pa) && fIo.read64(fIo.cookie,kRtaddr)==pa
-		&& set32(kGcmd,kRtps)
+	return set64(kRtaddr,pa,kRtps,from)
+		&& set32(kGcmd,kRtps,kRtps,pa)
 		&& wait([&]{return fIo.read32(fIo.cookie,kGsts)==kRtps;});
 }
 bool VtdRegisterLease::translation(bool on)
 {
-	return set32(kGcmd,on?kTes:0)
+	return set32(kGcmd,on?kTes:0,on?kRtps:(kRtps|kTes),fRoot)
 		&& wait([&]{return fIo.read32(fIo.cookie,kGsts)==(on?(kRtps|kTes):kRtps);});
 }
 bool VtdRegisterLease::activate(uint64_t pa)
@@ -107,7 +121,8 @@ bool VtdRegisterLease::activate(uint64_t pa)
 	// Root and backing must be pinned and flushed before entry. After any
 	// ambiguous transaction, keep *all* dependencies pinned until restart.
 	fRoot=pa;
-	if (!root(pa) || !synchronize() || !translation(true) || !quiet(kRtps|kTes,pa))
+	if (!root(fOldRoot,pa) || !synchronize(kRtps,pa) || !translation(true)
+		|| !boundary(kRtps|kTes,pa))
 		return refuse();
 	fState=Active;
 	return true;
@@ -116,8 +131,9 @@ bool VtdRegisterLease::restore()
 {
 	if (fState==Detached) return true;
 	if (fState==Quarantine || !check(fEpoch)) return false;
-	if (fState==Active && (!parked() || !synchronize() || !translation(false)
-		|| !root(fOldRoot) || !synchronize() || !quiet(kRtps,fOldRoot)))
+	if (fState==Active && (!parked() || !synchronize(kRtps|kTes,fRoot)
+		|| !translation(false) || !root(fRoot,fOldRoot)
+		|| !synchronize(kRtps,fOldRoot) || !boundary(kRtps,fOldRoot)))
 		return refuse();
 	fState=Restored;
 	return true;

@@ -210,17 +210,25 @@ bool NativeTranslatedDma::seal()
 		|| !matchPrior()
 		|| fImage.prepare(fPending.maps,fPending.count,fHostBits,fDomain,fOriginalRoot,fPrior)!=B_OK
 		|| !syncPinnedVtdTables(fImage.fCpu,fImage.fPages)) return false;
+	// VM allocation and table sync can take time. Revalidate the retained
+	// predecessor after staging, before allowing any remapper write.
+	if (!fScope.scanoutStillHeld(e) || !matchPrior()) return false;
 	const bool activated=fRegisters.activate(fImage.fRoot);
 	// A refused or partially executed command is not a revocation proof.
 	fImage.fPublished=activated || fRegisters.state()==VtdRegisterLease::Quarantine;
-	return activated && fScope.scanoutStillHeld(e);
+	// Do not admit this mapping to GGTT after loss during activation.
+	return activated && fScope.scanoutStillHeld(e) && matchPrior() && verify(e);
 }
 bool NativeTranslatedDma::drop()
 {
-	if (!fAttached) return false;
+	if (!fAttached || fPriorLost) return false;
 	if (fImage.fPublished) {
-		if (!fScope.scanoutStillHeld(fInfo.epoch) || !matchPrior() || !fRegisters.restore()
-			|| !fScope.scanoutStillHeld(fInfo.epoch)) return false;
+		const uint64_t e=fInfo.epoch;
+		// Keep both sets of pages pinned if the predecessor changed during
+		// restore, even when RTADDR and TES now look like the initial state.
+		if (!fScope.scanoutStillHeld(e) || !matchPrior() || !fRegisters.restore()
+			|| !fScope.scanoutStillHeld(e) || !matchPrior() || !fRegisters.check(e))
+			return false;
 		fImage.fPublished=false;
 	}
 	if (fImage.discard()!=B_OK) return false;

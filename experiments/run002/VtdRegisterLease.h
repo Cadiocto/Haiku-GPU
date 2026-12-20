@@ -38,18 +38,19 @@ private:
 	static constexpr uint64_t kBusy=UINT64_C(1)<<63;
 	bool held() const { return fEpoch && fIo.held(fIo.cookie,fEpoch); }
 	bool parked() const { return held() && fIo.parked(fIo.cookie,fEpoch); }
-	bool set32(uint32_t,uint32_t);
-	bool set64(uint32_t,uint64_t);
+	bool set32(uint32_t,uint32_t,uint32_t,uint64_t);
+	bool set64(uint32_t,uint64_t,uint32_t,uint64_t);
 	bool quiet(uint32_t,uint64_t);
-	bool synchronize();
-	bool root(uint64_t);
+	bool boundary(uint32_t status,uint64_t expectedRoot);
+	bool synchronize(uint32_t status,uint64_t expectedRoot);
+	bool root(uint64_t from,uint64_t to);
 	bool translation(bool);
 	template<class F> bool wait(const F&);
 	bool refuse() { fState=Quarantine; return false; }
 	const VtdRegisterIo fIo;
 	State fState=Detached;
 	uint64_t fEpoch=0,fOldRoot=0,fRoot=0,fCap=0,fEcap=0,fLimit=0;
-	uint32_t fIotlb=0;
+	uint32_t fIotlb=0,fVersion=0;
 };
 }
 #endif

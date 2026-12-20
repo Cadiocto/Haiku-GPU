@@ -102,8 +102,11 @@ int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed,bool allowColdMode)
 	BcsDeviceState state{};
 	if (!engineState(state) || !state.inactive() || (state.ringCtl&1))
 		return fail(B_NOT_ALLOWED);
-	if (!state.execlistsIdle() && (!allowColdMode || !prepareColdMode()))
+	if (!state.execlistsIdle() && !allowColdMode)
 		return fail(B_NOT_ALLOWED);
+	// Opening the BARs is read-only. Do not clear STOP_RING or change
+	// execlists mode before the retained platform/VT-d switch.
+	fAllowColdMode=allowColdMode;
 	return B_OK;
 }
 
@@ -141,11 +144,26 @@ bool NativeGpuMmio::ioInvalidate(void* c)
 	return *p!=UINT32_MAX && d.live();
 }
 
+bool NativeGpuMmio::coldInactive()
+{
+	BcsDeviceState state{};
+	return fFence.exclusiveBcs0(fFence.cookie,fEpoch)
+		&& !fAttemptedExec && engineState(state) && state.inactive() && !(state.ringCtl&1)
+		&& (state.execlistsIdle() || fAllowColdMode);
+}
+
+bool NativeGpuMmio::prepareEngine()
+{
+	if (fReserved || fHwsp.retained() || fGfxAttempted || fStopAttempted
+		|| !coldInactive()) return false;
+	return bcsIdle(this) || (fAllowColdMode && prepareColdMode());
+}
+
 bool NativeGpuMmio::discover(uint64_t epoch,GgttSpan allowed,bool* clear,size_t count)
 {
 	if (!fPtes || !clear || !epoch || epoch!=fEpoch || fReserved || fHwsp.retained()
 		|| !same(fAllowed,allowed) || count!=allowed.bytes/4096 || count<7 || count>4096
-		|| !bcsIdle(this)) return false;
+		|| !coldInactive()) return false;
 	// Compatibility policy for the very first local job: only an entirely
 	// zero slot is eligible. A PTE with present=0 can still carry firmware
 	// or allocator metadata. The parent still has to own the full window.
@@ -162,7 +180,7 @@ bool NativeGpuMmio::discover(uint64_t epoch,GgttSpan allowed,bool* clear,size_t 
 		}
 		i+=n;
 	}
-	return bcsIdle(this);
+	return coldInactive();
 }
 
 GgttInstall NativeGpuMmio::reserve(const GgttPlan& plan,GgttSpan scanout,
@@ -338,14 +356,17 @@ BcsBroker NativeGpuMmio::broker()
 
 bool NativeGpuMmio::restore()
 {
-	if (!fReserved) return true;
-	if (fHwsp.retained()) return false;
-	if (fAttemptedExec && !fObservedRetired) return false;
-	fRetiring=true;
-	if (!fReservation.restore()) return false;
-	fRetiring=fReserved=fInstalled=fAttemptedExec=fObservedRetired=false;
-	fWriteStep=0;
-	return true;
+	if (fHwsp.retained() || (fAttemptedExec && !fObservedRetired)) return false;
+	if (fReserved) {
+		fRetiring=true;
+		if (!fReservation.restore()) return false;
+		fRetiring=fReserved=fInstalled=fAttemptedExec=fObservedRetired=false;
+		fWriteStep=0;
+	}
+	// The DMA owner may switch TES back immediately after this call.
+	// Restore temporary STOP_RING/execlists writes first, including if
+	// prepareEngine changed a mode but never installed any GGTT entry.
+	return restoreColdMode();
 }
 int32_t NativeGpuMmio::close()
 {
@@ -361,6 +382,7 @@ int32_t NativeGpuMmio::close()
 	}
 	if (fPci) put_module(B_PCI_MODULE_NAME);
 	fPci=nullptr;
+	fAllowColdMode=false;
 	fEpoch=0;
 	return B_OK;
 }

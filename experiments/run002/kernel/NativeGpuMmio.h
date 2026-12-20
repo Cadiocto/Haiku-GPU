@@ -27,6 +27,7 @@ public:
 	bool discover(uint64_t epoch,GgttSpan allowed,bool* clear,size_t count);
 	GgttInstall reserve(const GgttPlan&,GgttSpan scanout,const GgttSpan* forbidden,
 		size_t count,const uint64_t (&entries)[7]);
+	bool prepareEngine(); // called only after the DMA owner sealed its mappings
 	bool bindEngine(); // private mapped HWSP, no reset or mode change
 	bool detachEngine();
 	bool engineState(BcsDeviceState&) const;
@@ -46,6 +47,7 @@ private:
 	static bool bcsRead(void*,uint32_t,uint32_t&);
 	static bool bcsWrite(void*,uint32_t,uint32_t);
 	bool live() const;
+	bool coldInactive();
 	bool prepareColdMode();
 	bool restoreColdMode();
 	bool modeWrite(unsigned,uint32_t);
@@ -63,7 +65,7 @@ private:
 	GgttSpan fAllowed{};
 	GgttPlan fPlan{};
 	unsigned fWriteStep=0;
-	bool fGfxAttempted=false,fStopAttempted=false;
+	bool fAllowColdMode=false,fGfxAttempted=false,fStopAttempted=false;
 	uint32_t fOldGraphics=0,fOldMi=0;
 	bool fReserved=false,fInstalled=false,fAttemptedExec=false,fRetiring=false,fObservedRetired=false;
 };
