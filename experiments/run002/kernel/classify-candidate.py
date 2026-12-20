@@ -11,6 +11,29 @@ FULL = re.compile(
     r" submitted_mask=(\d+) verified_mask=(\d+) elapsed_us=(\d+)"
 )
 EXACT = "pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0"
+PLATFORM_PASS = re.compile(
+    r"platform_v2=loaded modules=7f live_usb=1 phase=complete "
+    r"engine_mask=([0-9a-f]{2}) failed_engine=0 parked=1 domain_restored=1 picture=equal"
+)
+WALK_PASS = re.compile(
+    r"IGD CAP=([0-9a-f]{16}) ECAP=[0-9a-f]{16} SAGAW=([0-9a-f]{2}) "
+    r"MGAW=(\d+) prior_AW=(?:absent|1|2) selected_AW=([12])"
+)
+
+def qualified_platform(lines):
+    platform = [x for x in lines if x.startswith("platform_v2=")]
+    walks = [x for x in lines if x.startswith("IGD CAP=")]
+    if len(platform) != 1 or len(walks) != 1:
+        return False
+    result, layout = PLATFORM_PASS.fullmatch(platform[0]), WALK_PASS.fullmatch(walks[0])
+    if not result or not layout or not int(result[1], 16) & 1:
+        return False
+    cap = int(layout[1], 16)
+    sagaw = (cap >> 8) & 31
+    mgaw = ((cap >> 16) & 63) + 1
+    return (sagaw == int(layout[2], 16) and mgaw == int(layout[3]) and mgaw >= 39
+            and bool(sagaw & (1 << int(layout[4]))))
+
 
 def classify(report):
     lines = report.splitlines()
@@ -37,6 +60,8 @@ def classify(report):
     if state == "HARDWARE_PASSED":
         if not complete or lines.count(EXACT) != 1:
             raise ValueError("missing exact board, two completed jobs or clean teardown")
+        if not qualified_platform(lines):
+            raise ValueError("missing consistent platform, screen or VT-d restoration evidence")
     if state == "BLOCKED" and (submitted or verified or teardown):
         raise ValueError("blocked ledger must be unpublished and clean")
     if state == "QUARANTINED" and not teardown:

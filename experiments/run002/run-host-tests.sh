@@ -63,6 +63,8 @@ done
 "$cxx" "${flags[@]}" tests/run002_candidate_status.cpp -o "$work/candidate-status"
 "$work/candidate-status"
 "$cxx" "${flags[@]}" -Iexperiments/run002 -Iexperiments/run002/owner tests/run002_qualified_46d4.cpp -o "$work/qualified46d4"
+"$cxx" "${flags[@]}" -Iexperiments/run002 tests/run002_bcs_cache_policy.cpp -o "$work/bcs-cache-policy"
+"$work/bcs-cache-policy"
 "$work/qualified46d4"
 "$cxx" "${flags[@]}" tests/run002_blt_rect.cpp -o "$work/blt-rect"
 "$work/blt-rect"

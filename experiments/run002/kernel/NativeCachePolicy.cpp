@@ -34,13 +34,22 @@ bool NativeCachePolicy::live(uint64_t epoch)
 	if (!fOwner.held(fOwner.cookie,epoch)) { fLost=fSeen; return false; }
 	const auto* p=static_cast<const volatile uint32_t*>(fView[0]);
 	const auto* l3=static_cast<const volatile uint32_t*>(fView[1]);
-	const auto read=[&]() -> BcsCacheWords { return {p[3],p[0x800/4],p[0x80c/4],l3[0x24/4]}; };
+	const auto read=[&]() -> BcsCacheWords {
+		return {p[3],{p[0x800/4],p[0x804/4],p[0x808/4],p[0x80c/4]},l3[0x24/4]};
+	};
 	const auto a=read(),b=read();
-	if (!a.baseline() || !a.same(b) || !fOwner.held(fOwner.cookie,epoch)) {
+	const auto selected=fSeen ? fPat : a.select(b);
+	if (!a.usable(selected) || !b.usable(selected) || !fOwner.held(fOwner.cookie,epoch)) {
 		fLost=fSeen;
 		return false;
 	}
-	fSeen=true;
+	fPat=selected; fSeen=true;
+	return true;
+}
+bool NativeCachePolicy::privatePat(uint64_t epoch,unsigned& index)
+{
+	if (!live(epoch)) return false;
+	index=fPat;
 	return true;
 }
 int32_t NativeCachePolicy::close()
@@ -51,7 +60,7 @@ int32_t NativeCachePolicy::close()
 		if (fAreas[slot]>=0 && delete_area(fAreas[slot])!=B_OK) return B_BUSY;
 		fAreas[slot]=-1; fView[slot]=nullptr;
 	}
-	fEpoch=0; fSeen=false;
+	fEpoch=0; fPat=kInvalidBcsPat; fSeen=false;
 	return B_OK;
 }
 }

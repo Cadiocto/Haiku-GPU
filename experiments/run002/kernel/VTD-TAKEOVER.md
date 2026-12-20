@@ -23,6 +23,33 @@
 
 В этом опыте исключены активное состояние TES при входе, queued/scalable takeover, включённый GuC, непустая очередь, переиспользованные страницы прошивки и неподходящая политика кэша. Это границы холодного запуска текущего драйвера. Они не являются общими требованиями i915. Для активного домена потребуется участие прежнего владельца и сохранение всех потребителей. Отключение защиты памяти для обхода отказа запрещено. Реальные значения определяются на ноутбуке, типовой CAP или успешный запуск 46D1 в алгоритм не входят.
 
+## R17 · Какие ограничения не относятся к требованиям i915
+
+- В [i915 GEM](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/gem/i915_gem_pages.c)
+  отображение выдаёт Linux DMA API; [i915 GGTT](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/gt/intel_ggtt.c)
+  получает DMA-адрес. [Intel IOMMU](https://github.com/torvalds/linux/blob/v6.16/drivers/iommu/intel/iommu.c)
+  владеет доменами отдельно от графики. Одноразовая замена и возврат RTADDR
+  при работе firmware scanout — не требование Gen12, а следствие экспериментальной
+  архитектуры RenkuOS. Не переносить этот переход на каждый BO или кадр.
+  Следующая архитектурная ступень после проверки первого запуска — удерживать
+  один домен всё время жизни единственного владельца IGD, отдавать графике
+  только pin/map/unmap с подтверждённым завершением. Не заменять текущего
+  владельца неизвестной активной трансляции и не трогать общий DRHD.
+- В [i915 intel_gtt.c](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/gt/intel_gtt.c)
+  i915 сам размещает типы кэша в PAT, включая UC в слоте 3. Для частных
+  PPGTT-страниц не нужен именно этот номер. Кандидат теперь использует
+  устойчивый UC из уже действующих слотов 1–3, фиксирует его на всю эпоху,
+  повторно проверяет перед отправкой и при снятии ресурсов, не пишет PAT/MOCS.
+  GGTT PAT0 и MOCS3 в командном потоке остаются прежними: другие значения
+  не квалифицированы. Исчезновение выбранного UC не даёт сменить слот под
+  опубликованной таблицей.
+- Отличать защитные инварианты (изоляция памяти и scanout, корректный IOVA,
+  разделение таблиц, отсутствие второго владельца, drain и подтверждение
+  CSB перед освобождением) от границ минимального эксперимента (USB-only,
+  один запуск, только холодный legacy VT-d, без GuC, пустые выделенные GGTT
+  слоты). Последние можно заменить реализацией соответствующей стадии, но
+  нельзя просто убрать из холодного пути: он не сохраняет живой планировщик.
+
 ## Исторический аудит до R16
 
 # RUN002: integrated-graphics-only VT-d takeover
@@ -242,5 +269,5 @@ The actual Chuwi candidate now rejects empty/partial v2 callback tables
 before acquiring display or DMA resources; it does not reroute to identity
 DMA. Prior identity-policy tests remain separate. The kernel's submodules
 are located through the prefix of the packaged ELF add-on
-`generic/n150_offscreen_review`; the v2 provider remains an independent,
-unimplemented platform authority, not a renaming of a test fixture.
+`generic/n150_offscreen_review`; the v2 provider at R15 remained an independent,
+then-unimplemented authority. Its R16 implementation and limits are above.

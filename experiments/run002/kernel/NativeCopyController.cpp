@@ -4,9 +4,9 @@
 #include "NativeCachePolicy.h"
 
 namespace n150_copy {
-NativeCopyController::NativeCopyController(DmaSession dma,NativeGpuMmio& mmio,
+NativeCopyController::NativeCopyController(DmaSession dma,NativeGpuMmio& mmio,NativeCachePolicy& cache,
 	KernelBcsContextProfile profile,NativeCopyAuthority authority)
-	: fDma(dma),fMmio(mmio),fStage(mmio,profile),fAuthority(authority),fQueue(makePlatform(this))
+	: fDma(dma),fMmio(mmio),fCache(cache),fStage(mmio,profile),fAuthority(authority),fQueue(makePlatform(this))
 {
 }
 JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
@@ -44,7 +44,7 @@ Preflight NativeCopyController::inspect(void* c,JobProof& p)
 	// transaction. Use only the independently retained DMA epoch.
 	p.memoryPolicy=d.fDma.policy(p.lease.cookie);
 	if (!validCopyMemoryPolicy(p.memoryPolicy)) return Preflight::DmaOwnershipUnverified;
-	if (p.pat!=kBcsPpgttPat) return Preflight::PowerCacheUnverified;
+	if (!d.fCache.privatePat(p.lease.cookie,p.pat)) return Preflight::PowerCacheUnverified;
 	p.nativeColorFill=p.nativeColorFill && d.fStage.colorBltVerified();
 	p.clear=nullptr;
 	p.clearCount=0;

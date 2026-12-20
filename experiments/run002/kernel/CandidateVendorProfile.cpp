@@ -4,7 +4,6 @@
 #include <lock.h>
 #include "CandidateBootProfile.h"
 #include "CandidatePlatformContract.h"
-#include "NativeCachePolicy.h"
 
 using namespace n150_copy;
 namespace {
@@ -59,7 +58,6 @@ Preflight inspect(void*,JobProof& p)
 			sProfile.revision,sEpoch};
 		p.profile={0,UINT64_C(0x600000000000011d),0x22510,0x22514,0x22518,0x2251c,0x22550};
 		p.allowed=sProfile.ggttAllowed;
-		p.pat=kBcsPpgttPat;
 		p.nativeColorFill=sProfile.layout==EngineLayout::AdlNGen12Lp;
 	}
 	mutex_unlock(&sLock);

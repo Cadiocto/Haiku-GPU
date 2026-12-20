@@ -9,6 +9,13 @@ bfs=$(realpath "${3:?pass host bfs_shell}")
 expected=${4:?expected valid/missing}
 case "$expected" in valid|missing) ;; *) exit 64;; esac
 out=$(realpath "${5:?pass empty test directory}")
+transport=${6:-ide}
+case "$transport" in
+	ide) disk=(-drive "if=ide,format=raw,file=$out/guest.img" -boot order=c) ;;
+	usb) disk=(-device qemu-xhci -drive "if=none,id=live,format=raw,file=$out/guest.img"
+		   -device usb-storage,drive=live,bootindex=1) ;;
+	*) exit 64 ;;
+esac
 [[ "$out" =~ ^/[a-zA-Z0-9._/-]+$ ]]
 test -d "$out" && test -z "$(ls -A "$out")"
 mkdir -p "$out/roms"
@@ -19,7 +26,7 @@ cp "$qroot/usr/share/OVMF/OVMF_VARS_4M.fd" "$out/vars.fd"
 mkfifo "$out/ctl"
 exec 8<>"$out/ctl"
 export LD_LIBRARY_PATH="$qroot/usr/lib/x86_64-linux-gnu"
-"$qroot/usr/bin/qemu-system-x86_64" -L "$out/roms" -machine q35,accel=tcg -cpu qemu64 -m 2048 -smp 2  -drive "if=pflash,format=raw,readonly=on,file=$qroot/usr/share/OVMF/OVMF_CODE_4M.fd"  -drive "if=pflash,format=raw,file=$out/vars.fd"  -drive "if=ide,format=raw,file=$out/guest.img" -boot order=c -nic none  -display none -serial "file:$out/serial.log" -monitor stdio -no-reboot <&8 >"$out/qemu.log" 2>&1 &
+"$qroot/usr/bin/qemu-system-x86_64" -L "$out/roms" -machine q35,accel=tcg -cpu qemu64 -m 2048 -smp 2  -drive "if=pflash,format=raw,readonly=on,file=$qroot/usr/share/OVMF/OVMF_CODE_4M.fd"  -drive "if=pflash,format=raw,file=$out/vars.fd"  "${disk[@]}" -nic none  -display none -serial "file:$out/serial.log" -monitor stdio -no-reboot <&8 >"$out/qemu.log" 2>&1 &
 vm=$!
 trap 'kill "$vm" 2>/dev/null || true' EXIT
 for i in {1..75}; do
@@ -43,5 +50,9 @@ grep -E '^pci_8086_46d4_1e50_8039=rejected source=pci.bus_manager matches=0 ' "$
 if grep -q '^candidate_execution=' "$report"; then
 	grep -E '^candidate_execution=NOT_RUN$|^candidate_execution=BLOCKED([[:space:]]|$)' "$report"
 fi
-grep -E '^submission_enabled=0 hardware_acceleration_tested=0 blocker_code=[0-9]+$' "$report"
+grep -E '^(submission_enabled=0 hardware_acceleration_tested=0|probe_only submission_enabled=0 see_candidate_execution=1) blocker_code=[0-9]+$' "$report"
+if [[ "$transport" == usb ]]; then
+	grep -E '^platform_v2=loaded modules=7f live_usb=1 ' "$report"
+	grep -Fx 'candidate_execution=NOT_RUN' "$report"
+fi
 printf 'PASS: native guest imported only the expected handoff, with no BCS command\n'

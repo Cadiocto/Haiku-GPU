@@ -3,6 +3,7 @@
 #define RENKU_RUN002_NATIVE_COPY_CONTROLLER_H
 #include "DmaSession.h"
 #include "NativeCopyStage.h"
+#include "NativeCachePolicy.h"
 
 namespace n150_copy {
 struct NativeCopyAuthority {
@@ -18,7 +19,7 @@ struct NativeCopyAuthority {
 // MMIO aperture before prepare; this object cannot mint either authorization.
 class NativeCopyController {
 public:
-	NativeCopyController(DmaSession,NativeGpuMmio&,
+	NativeCopyController(DmaSession,NativeGpuMmio&,NativeCachePolicy&,
 		KernelBcsContextProfile,NativeCopyAuthority);
 	NativeCopyController(const NativeCopyController&)=delete;
 	NativeCopyController& operator=(const NativeCopyController&)=delete;
@@ -33,6 +34,7 @@ private:
 	static bool drained(void*,uint64_t);
 	DmaSession fDma;
 	NativeGpuMmio& fMmio;
+	NativeCachePolicy& fCache;
 	NativeCopyStage fStage;
 	const NativeCopyAuthority fAuthority;
 	bool fClear[4096]{};

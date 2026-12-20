@@ -8,6 +8,8 @@ package=$(realpath "${2:?pass host package utility}")
 candidate=$(realpath "${3:?pass linked experimental graphics driver}")
 generic=$(realpath "${4:?pass linked experimental VT-d/BCS module}")
 stock=$(realpath "${5:?pass original RC2 kernel driver archived separately}")
+platform=${6:-}
+if [[ -n "$platform" ]]; then platform=$(realpath "$platform"); fi
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 hpkg="$guest/haiku.hpkg"
@@ -22,7 +24,17 @@ if [[ $(grep -Fxc "$new" "$out/paths") != 1 ]] || grep -Fxq "$old" "$out/paths";
 	printf '%s\n' 'Refused: expected exactly one candidate driver and no stock kernel owner' >&2
 	exit 1
 fi
-"$package" extract -C "$out" "$hpkg" "$new" "$module" "$a" "$n" bin/n150-candidate-report
+files=("$new" "$module" "$a" "$n" bin/n150-candidate-report)
+provider=add-ons/kernel/generic/n150_platform_46d4_contract
+if [[ -n "$platform" ]]; then
+	test "$(grep -Fxc "$provider" "$out/paths")" = 1
+	files+=("$provider")
+fi
+"$package" extract -C "$out" "$hpkg" "${files[@]}"
+if [[ -n "$platform" ]]; then
+	cmp "$platform" "$out/$provider"
+	grep -E '^platform_v2=loaded modules=7f live_usb=1 ' "$report"
+fi
 test -s "$out/bin/n150-candidate-report"
 cmp "$candidate" "$out/$new"
 cmp "$generic" "$out/$module"
@@ -31,6 +43,6 @@ for file in "$stock" "$out/$a" "$out/$n"; do
 done | diff -u "$here/../evidence/RC2-image.sha256" -
 grep -Fx 'candidate_execution=NOT_RUN' "$report"
 grep -E '^pci_8086_46d4_1e50_8039=rejected source=pci.bus_manager matches=0 ' "$report"
-grep -E '^submission_enabled=0 hardware_acceleration_tested=0 blocker_code=[0-9]+$' "$report"
+grep -E '^(submission_enabled=0 hardware_acceleration_tested=0|probe_only submission_enabled=0 see_candidate_execution=1) blocker_code=[0-9]+$' "$report"
 grep -Fx 'capture=complete' "$report"
 printf '%s\n' 'PASS: only the candidate kernel driver; both RC2 accelerants unchanged; no submission'

@@ -16,8 +16,15 @@ assert m.classify(report()) == "NOT_RUN"
 assert m.classify(report(blocked)) == "BLOCKED"
 bad_clock = pass_row.replace("HARDWARE_PASSED", "FAILED").replace("elapsed_us=3900", "elapsed_us=0")
 assert m.classify(report(bad_clock)) == "FAILED"
-assert m.classify(report(pass_row)) == "HARDWARE_PASSED"  # synthetic consistency only
-for bad in (report(pass_row.replace("HARDWARE_PASSED", "FAILED")),
+platform = ("platform_v2=loaded modules=7f live_usb=1 phase=complete "
+            "engine_mask=07 failed_engine=0 parked=1 domain_restored=1 picture=equal")
+walk = "IGD CAP=01c0000c40660462 ECAP=0000029a00f0505e SAGAW=04 MGAW=39 prior_AW=absent selected_AW=2"
+assert m.classify(report(platform, walk, pass_row)) == "HARDWARE_PASSED"  # synthetic only
+for bad in (report(pass_row), report(platform, pass_row),
+            report(platform.replace("picture=equal", "picture=changed_or_unreadable"), walk, pass_row),
+            report(platform.replace("domain_restored=1", "domain_restored=0"), walk, pass_row),
+            report(platform, walk.replace("selected_AW=2", "selected_AW=1"), pass_row),
+            report(pass_row.replace("HARDWARE_PASSED", "FAILED")),
             report(pass_row, blocked), report(pass_row).replace(m.EXACT,"foreign"),
             report(pass_row).replace("verified_mask=3","verified_mask=1"),
             report(pass_row).replace("elapsed_us=3900","elapsed_us=0"),

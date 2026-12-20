@@ -9,7 +9,7 @@ NativeCopySession::NativeCopySession(DmaSession dma,NativePowerOwner power,
 	  fCache({this,[](void* c,uint64_t epoch) { return static_cast<NativeCopySession*>(c)->powered(epoch); }}),
 	  fTopology({this,[](void* c,uint64_t epoch) { return static_cast<NativeCopySession*>(c)->powered(epoch); }}),
 	  fMmio(makeFence(this)),
-	  fController(fDma,fMmio,profile,authority)
+	  fController(fDma,fMmio,fCache,profile,authority)
 {
 }
 NativeHardwareFence NativeCopySession::makeFence(NativeCopySession* self)

@@ -9,16 +9,22 @@ test -f "$os/src/add-ons/kernel/drivers/graphics/intel_extreme_n150_candidate/Di
 test -f "$os/src/add-ons/kernel/bus_managers/pci/NativePciLease.inc"
 manifest="$os/build/jam/images/definitions/minimum"
 self=$(cd "$(dirname "$0")" && pwd)
+capture="$os/data/config/boot/UserBootscript"
+config="$os/build/jam/UserBuildConfig"
+grep -Eq '^HAIKU_IMAGE_LABEL = "(N150ProbeV5|N150LabLive)" ;$' "$config"
+# Validate the actual logged block, not just mention of an executable.
+# A probe emitted outside this redirect can disappear from the report.
+python3 - "$capture" "$self/../kernel/live-capture.sh" <<'PY_CHECK'
+from pathlib import Path
+import sys
+boot, capture = (Path(arg).read_text() for arg in sys.argv[1:])
+if boot.count(capture.rstrip()) != 1:
+    raise SystemExit("refused: expected the canonical redirected Live capture block")
+PY_CHECK
 git -C "$os" apply --unidiff-zero --check "$self/live-boot.patch"
 git -C "$os" apply --unidiff-zero "$self/live-boot.patch"
 sed -i '/^[[:space:]]*n150_display_owner$/a\	n150_platform_46d4_contract' "$os/build/jam/packages/Haiku"
 grep -qw n150_platform_46d4_contract "$os/build/jam/packages/Haiku"
-capture="$os/data/config/boot/UserBootscript"
-config="$os/build/jam/UserBuildConfig"
-grep -Eq '^HAIKU_IMAGE_LABEL = "(N150ProbeV5|N150LabLive)" ;$' "$config"
-# Require the full live capture hook before changing the package. A copied
-# stock capture script must not silently omit the actual candidate ledger.
-grep -Fq '/bin/n150-candidate-report' "$capture"
 python3 - "$manifest" <<'PY'
 from pathlib import Path
 import re
