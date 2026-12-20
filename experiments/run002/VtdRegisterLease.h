@@ -2,6 +2,7 @@
 #ifndef RENKU_RUN002_VTD_REGISTER_LEASE_H
 #define RENKU_RUN002_VTD_REGISTER_LEASE_H
 #include <stdint.h>
+#include "VtdWalk.h"
 
 namespace n150_copy {
 // Register encoding: Intel VT-d architecture, Legacy-mode registers, ch. 11.
@@ -30,7 +31,9 @@ public:
 	uint64_t priorRoot() const { return fState==Armed ? fOldRoot : 0; }
 	bool arm(uint64_t,unsigned hostBits,uint16_t domain);
 	bool check(uint64_t);
-	bool activate(uint64_t root);
+	uint8_t supportedWalks() const { return fState==Armed ? vtdWalks(fCap) : 0; }
+	VtdAw selectedWalk() const { return vtdPreferred(supportedWalks()); }
+	bool activate(uint64_t root,VtdAw layout=VtdAw::Three);
 	bool restore(); // caller proved retirement (or no engine was published)
 	bool release(); // after GPU MMIO/forcewake release, never while active
 private:

@@ -8,6 +8,7 @@
 #include "N150Layout.h"
 #include "CopyJob.h"
 #include "ProbePolicy.h"
+#include "VtdWalk.h"
 #include "Run002DmarSnapshot.h"
 #include "Run002Probe.h"
 #include "ProbeDmar.h"
@@ -262,6 +263,16 @@ Preflight probePlatform(n150_probe_report& report)
 			|| !drhdWindow(unit.mmio,layout,protectedMmio,2)) continue;
 		VtdSnapshot raw{};
 		if (!sampleVtd(unit.mmio,raw)) continue;
+		// Record capabilities from the existing stable RO sample. Never
+		// log RTADDR, physical addresses, or infer ownership from this.
+		if (!unit.segment && unit.endpointN150 && !unit.includeAll) {
+			dprintf("n150_run002: IGD CAP=%08x%08x ECAP=%08x%08x "
+				"SAGAW=%02x MGAW=%u preferred_AW=%u\n",
+				unsigned(raw.cap>>32),unsigned(raw.cap),
+				unsigned(raw.ecap>>32),unsigned(raw.ecap),
+				unsigned((raw.cap>>8)&31),unsigned((raw.cap>>16)&63)+1,
+				unsigned(vtdPreferred(vtdWalks(raw.cap))));
+		}
 		++known;
 		dst.sample = N150_CONFIRMED; dst.status = raw.status; dst.version = raw.version;
 		observed[i] = {unit.mmio,raw.status,true};

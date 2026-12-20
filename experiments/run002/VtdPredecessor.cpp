@@ -7,7 +7,7 @@ class Walk {
 public:
 	Walk(uint64_t mask,VtdOldRead read,VtdPredecessor& out)
 		: fMask(mask),fRead(read),fOut(out) {}
-	bool root(uint64_t pa)
+	bool root(uint64_t pa,uint8_t supported)
 	{
 		const auto* r=page(pa);
 		if (!r) return false;
@@ -20,11 +20,13 @@ public:
 		for (size_t i=0;i<512;++i)
 			if (i!=igd && i!=igd+1 && c[i]) return false;
 		if (!c[igd] && !c[igd+1]) return true;
-		// Legacy second-level, 39-bit AGAW, TT=0. Only DID and AW
-		// may be nonzero in the second word.
-		if (!pointer(c[igd],1) || (c[igd+1]&0xff)!=1
+		// Decode the dormant tree using its own AW, independently of
+		// which supported walk will be used by the private domain.
+		// TT=0 only. Reject nonzero reserved bits in the AW byte.
+		const auto aw=VtdAw(c[igd+1]&0xff);
+		if (!pointer(c[igd],1) || !vtdSupports(supported,aw)
 			|| (c[igd+1]>>24)) return false;
-		return node(c[igd]&fMask,3);
+		return node(c[igd]&fMask,aw==VtdAw::Four ? 4 : 3);
 	}
 private:
 	bool pointer(uint64_t word,uint64_t allowed) const
@@ -45,7 +47,12 @@ private:
 	{
 		const auto* words=page(pa);
 		if (!words) return false;
-		for (unsigned i=0;i<512;++i) {
+		// This owner deliberately supports only IOVA bits 38:0.
+		// Never follow a link above the retained 39-bit window.
+		if (level==4) {
+			for (unsigned i=1;i<512;++i) if (words[i]) return false;
+		}
+		for (unsigned i=0;i<(level==4?1u:512u);++i) {
 			const auto leaf=words[i];
 			if (!leaf) continue;
 			// Conservatively reject superpages, invalid-only contents,
@@ -60,12 +67,14 @@ private:
 	VtdPredecessor& fOut;
 };
 }
-bool snapshotVtdPredecessor(uint64_t root,unsigned bits,VtdOldRead reader,VtdPredecessor& out)
+bool snapshotVtdPredecessor(uint64_t root,unsigned bits,VtdOldRead reader,VtdPredecessor& out,
+	uint8_t supported)
 {
 	out.count=0;
-	if (!root || bits<39 || bits>52 || !reader.page) return false;
+	if (!root || bits<39 || bits>52 || !reader.page
+		|| vtdPreferred(supported)==VtdAw::Invalid) return false;
 	Walk walk(((UINT64_C(1)<<bits)-1)&~UINT64_C(4095),reader,out);
-	if (walk.root(root)) return true;
+	if (walk.root(root,supported)) return true;
 	out.count=0;
 	return false;
 }

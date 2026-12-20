@@ -4,12 +4,13 @@
 
 namespace n150_copy {
 status_t NativeVtdImage::prepare(const VtdSlMap* maps,size_t count,
-	unsigned hostBits,uint16_t domain,uint64_t keepPage,const VtdPredecessor* predecessor)
+	unsigned hostBits,uint16_t domain,uint64_t keepPage,const VtdPredecessor* predecessor,
+	VtdAw aw)
 {
 	static_assert(B_PAGE_SIZE==4096);
 	if (fArea>=0) return B_BUSY;
 	if (domain<2) return B_BAD_VALUE;
-	const size_t capacity=vtdSlTableCount(maps,count,hostBits);
+	const size_t capacity=vtdSlTableCount(maps,count,hostBits,aw);
 	if (!capacity) return B_BAD_VALUE;
 	void* cpu=nullptr;
 	const size_t total=capacity+2;
@@ -36,10 +37,10 @@ status_t NativeVtdImage::prepare(const VtdSlMap* maps,size_t count,
 		tables[i]={at,entry.address};
 	}
 	VtdSlImage sl{};
-	if (!buildVtdSecondLevel(tables,capacity,maps,count,hostBits,sl)
+	if (!buildVtdSecondLevel(tables,capacity,maps,count,hostBits,sl,aw)
 		|| !buildVtdDedicatedRoot(tables[capacity],tables[capacity+1],sl,hostBits,domain))
 		return fail();
-	fCpu=cpu; fPages=total; fRoot=tables[capacity].physical;
+	fCpu=cpu; fPages=total; fRoot=tables[capacity].physical; fAw=sl.aw;
 	return B_OK;
 }
 status_t NativeVtdImage::discard()
@@ -47,7 +48,7 @@ status_t NativeVtdImage::discard()
 	if (fPublished) return B_BUSY;
 	if (fArea<0) return B_OK;
 	const auto status=delete_area(fArea);
-	if (status==B_OK) { fArea=-1; fCpu=nullptr; fPages=0; fRoot=0; }
+	if (status==B_OK) { fArea=-1; fCpu=nullptr; fPages=0; fRoot=0; fAw=VtdAw::Invalid; }
 	return status;
 }
 }

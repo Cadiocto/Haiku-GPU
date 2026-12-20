@@ -14,7 +14,7 @@ using namespace n150_copy;
 
 constexpr uint64_t mmio=0xfed90000,edu=0xc1000000,oldRoot=0x300000,newRoot=0x400000;
 constexpr uint64_t src=0x500000,dst=0x600000,ro=0x700000,iova=0x1000000;
-alignas(4096) static uint64_t tables[5][512];
+alignas(4096) static uint64_t tables[6][512];
 static bool owned=true;
 
 static uint64_t q(const char* type,uint64_t addr,uint64_t value=UINT64_MAX)
@@ -53,22 +53,25 @@ static void dance(uint64_t device,uint64_t internal,bool write)
 }
 int main(int argc,char** argv)
 {
-	const bool protection=argc==2 && std::string(argv[1])=="protection";
+	const bool protection=argc>=2 && std::string(argv[1])=="protection";
+	const bool four=argc==3 && std::string(argv[2])=="four";
+	const auto aw=four ? VtdAw::Four : VtdAw::Three;
 	cfg(0x10,edu);
 	cfg(0x4,6);
 	assert(uint32_t(q("readl",edu))==0x010000ed);
 
-	VtdSlPage sl[]{{tables[2],newRoot+8192},{tables[3],newRoot+12288},{tables[4],newRoot+16384}};
+	VtdSlPage sl[]{{tables[2],newRoot+8192},{tables[3],newRoot+12288},
+		{tables[4],newRoot+16384},{tables[5],newRoot+20480}};
 	VtdSlMap maps[]{{iova,src,VtdAccess::Read},{iova+4096,dst,VtdAccess::ReadWrite},
 		{iova+8192,ro,VtdAccess::Read}};
 	VtdSlImage img{};
-	assert(buildVtdSecondLevel(sl,3,maps,3,39,img));
+	assert(buildVtdSecondLevel(sl,4,maps,3,39,img,aw));
 	assert(buildVtdDedicatedRoot({tables[0],newRoot},{tables[1],newRoot+4096},img,39,2));
 	// Separate fixture only, rebind otherwise identical legacy encoding to
 	// the virtual EDU device at 00:03.0. No production PCI alias is added.
 	tables[1][48]=tables[1][32]; tables[1][49]=tables[1][33];
 	tables[1][32]=tables[1][33]=0;
-	for (unsigned i=0;i<5;++i)
+	for (unsigned i=0;i<img.used+2;++i)
 		for (unsigned j=0;j<512;++j)
 			if (tables[i][j]) q("writeq",newRoot+4096*i+8*j,tables[i][j]);
 
@@ -86,7 +89,11 @@ int main(int argc,char** argv)
 		[](void*){return uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
 			std::chrono::steady_clock::now().time_since_epoch()).count());},[](void*){}};
 	VtdRegisterLease lease(io);
-	assert(lease.arm(7,39,2) && lease.activate(newRoot));
+	// Exercise a specific advertised walk. Do not mask the real CAP.
+	assert(lease.arm(7,39,2) && vtdSupports(lease.supportedWalks(),aw));
+	assert(img.aw==aw && tables[1][49]==(0x200u|unsigned(aw)));
+	assert(lease.activate(newRoot,img.aw));
+	std::cerr<<"QEMU EDU: active legacy AW="<<unsigned(aw)<<"\n";
 	dance(iova,0x40000,false);
 	dance(iova+4096,0x40000,true);
 	assert(q("readq",dst)==0x3132434455667788 && q("readq",src)==0x3132434455667788);

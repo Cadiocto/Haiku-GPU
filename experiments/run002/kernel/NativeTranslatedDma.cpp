@@ -166,7 +166,8 @@ DmaLeaseResult NativeTranslatedDma::acquire()
 	for (size_t i=0;i<fPreserved.count;++i)
 		if (vtdSlContainsPage(fPreserved.maps[i],prior.start)) return fail();
 	fPrior=static_cast<VtdPredecessor*>(malloc(sizeof(VtdPredecessor)));
-	if (!fPrior || !snapshotVtdPredecessor(prior.start,fHostBits,priorReader(),*fPrior)
+	if (!fPrior || !snapshotVtdPredecessor(prior.start,fHostBits,priorReader(),*fPrior,
+			fRegisters.supportedWalks())
 		|| !matchPrior()) return fail();
 	fReady=true;
 	return DmaLeaseResult::Ready;
@@ -208,12 +209,14 @@ bool NativeTranslatedDma::seal()
 	if (!fAttached || !verify(e) || fRegisters.state()!=VtdRegisterLease::Armed
 		|| fPending.count<=fPreserved.count || !fScope.scanoutStillHeld(e)
 		|| !matchPrior()
-		|| fImage.prepare(fPending.maps,fPending.count,fHostBits,fDomain,fOriginalRoot,fPrior)!=B_OK
+		|| fImage.prepare(fPending.maps,fPending.count,fHostBits,fDomain,fOriginalRoot,fPrior,
+			fRegisters.selectedWalk())!=B_OK
 		|| !syncPinnedVtdTables(fImage.fCpu,fImage.fPages)) return false;
 	// VM allocation and table sync can take time. Revalidate the retained
 	// predecessor after staging, before allowing any remapper write.
-	if (!fScope.scanoutStillHeld(e) || !matchPrior()) return false;
-	const bool activated=fRegisters.activate(fImage.fRoot);
+	if (fImage.fAw!=fRegisters.selectedWalk()
+		|| !fScope.scanoutStillHeld(e) || !matchPrior()) return false;
+	const bool activated=fRegisters.activate(fImage.fRoot,fImage.fAw);
 	// A refused or partially executed command is not a revocation proof.
 	fImage.fPublished=activated || fRegisters.state()==VtdRegisterLease::Quarantine;
 	// Do not admit this mapping to GGTT after loss during activation.

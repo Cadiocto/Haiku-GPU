@@ -91,13 +91,14 @@ void test(bool ok,const char* name,unsigned cut,const Bus& b)
 		std::printf("FAIL %-12s point=%u writes=%u\n",name,cut,b.stores);
 	}
 }
-void disturbance(Event event, unsigned cut)
+void disturbance(Event event, unsigned cut,VtdAw aw)
 {
 	Bus b;
+	if (aw==VtdAw::Four) b.cap^=UINT64_C(3)<<9;
 	b.event=event; b.cut=cut;
 	VtdRegisterLease l(b.io());
 	assert(l.arm(e,39,2));
-	const bool active=l.activate(image);
+	const bool active=l.activate(image,aw);
 	const bool accepted=cut<=5 ? active : (active && l.restore());
 	// No command after a persistent discrepancy, including during return.
 	// An uncertain write must prevent any retry/release in this epoch.
@@ -131,10 +132,21 @@ int main()
 		test(!l.arm(e,39,2) && !b.stores && l.state()==VtdRegisterLease::Detached,
 			"preflight",i,b);
 	}
-	for (unsigned i=1;i<unsigned(Event::LatePark);++i)
-		for (unsigned j=1;j<=12;++j) disturbance(Event(i),j);
-	disturbance(Event::LatePark,5);
-	disturbance(Event::LatePark,12);
+	for (const auto aw:{VtdAw::Three,VtdAw::Four}) {
+		for (unsigned i=1;i<unsigned(Event::LatePark);++i)
+			for (unsigned j=1;j<=12;++j) disturbance(Event(i),j,aw);
+		disturbance(Event::LatePark,5,aw);
+		disturbance(Event::LatePark,12,aw);
+		Bus b;
+		if (aw==VtdAw::Four) b.cap^=UINT64_C(3)<<9;
+		const auto wrong=aw==VtdAw::Three ? VtdAw::Four:VtdAw::Three;
+		VtdRegisterLease l(b.io());
+		test(l.selectedWalk()==VtdAw::Invalid && l.arm(e,39,2) && l.selectedWalk()==aw
+			&& !l.activate(image,wrong) && !l.activate(image,VtdAw::Invalid) && !b.stores
+			&& l.state()==VtdRegisterLease::Armed && l.activate(image,aw)
+			&& l.check(e) && l.restore() && l.release() && b.stores==12
+			&& l.selectedWalk()==VtdAw::Invalid,"layout",unsigned(aw),b);
+	}
 	std::printf("VT-d synthetic transitions: %u/%u passed, %u failed\n",cases-bad,cases,bad);
 	return bad ? 1:0;
 }

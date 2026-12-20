@@ -15,15 +15,17 @@ with tempfile.TemporaryDirectory() as tmp:
     rom[0xfff0:0xfff4] = b'\xfa\xf4\xeb\xfd'
     bios = path/'empty-bios.bin'
     bios.write_bytes(rom)
-    for mode in ('restore','protection'):
+    profiles = ['three', 'four'] if '--both' in sys.argv[3:] else ['three']
+    for profile, mode in ((p, m) for p in profiles for m in ('restore', 'protection')):
+        extra = ',aw-bits=48' if profile == 'four' else ''
         with (path/'qemu.log').open('w+') as log:
             vm = subprocess.Popen([qemu,'-machine','q35,accel=tcg','-device',
-                'intel-iommu,intremap=off,caching-mode=on','-device','edu,addr=03.0',
+                'intel-iommu,intremap=off,caching-mode=on'+extra,'-device','edu,addr=03.0',
                 '-bios',str(bios),'-m','128','-display','none','-nodefaults','-monitor',
                 'none','-serial','none','-net','none','-qtest','stdio'],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
                 text=True, bufsize=1)
-            proc = subprocess.Popen([binary,mode],stdin=subprocess.PIPE,
+            proc = subprocess.Popen([binary,mode,profile],stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,text=True,bufsize=1,env=os.environ)
             try:
                 for command in proc.stdout:

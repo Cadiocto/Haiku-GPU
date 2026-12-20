@@ -15,6 +15,13 @@
 using namespace n150_copy;
 
 namespace {
+// Only the CAP/ECAP pair in FourOnly was seen on other N150 hosts.
+// The rest is synthetic, including the dormant tree and its ownership.
+enum Profile { Original, FourOnly, BothOldFour, BadPrior, HighBranch,
+	BadWidth, Unsupported, NoPriorContext, ProfileCount };
+const char* profileNames[]={"3-only","4-only","both-old4","bad-old-aw","high-pml4",
+	"mgaw38","5-only","no-old-ctx"};
+constexpr uint64_t cap4=UINT64_C(0x1c0000c40660462),ecap4=UINT64_C(0x29a00f0505e);
 enum Mode { Normal, NoGrant, NoEfi, InteriorVm, NoPark, PreSwitch, DuringEnable,
 	BeforeReturn, DuringReturn, LostDisplay, AfterTlb,
 	PairOk, PairNoFill, PairNoReceipt, PairLoseDma, PairBeforePublish, PairGgttFailure, PartialHandoff, Count };
@@ -29,26 +36,43 @@ constexpr uint32_t rtps=1U<<30, tes=1U<<31;
 constexpr uint64_t busy=UINT64_C(1)<<63;
 struct Fixture {
 	Mode mode;
+	unsigned priorLeaf,tlbOffset,expectedAw;
 	bool display, power, active, entered, released, dataLive, slLive;
 	bool ptesHeld=false, gpuVisible=false;
 	unsigned oldViews, registerViews, nTables, commands;
 	uint64_t tick;
 	alignas(4096) unsigned char mmio[4096], wildcard[4096];
-	alignas(4096) uint64_t prior[5][512], sl[kVtdSlMaxTables+2][512], data[jobs][512];
+	alignas(4096) uint64_t prior[6][512], sl[kVtdSlMaxTables+2][512], data[jobs][512];
 	n150_efi::Inventory inv;
 	template<class T> T get(unsigned index) const {
 		T v; memcpy(&v,mmio+index,sizeof(v)); return v;
 	}
 	template<class T> void put(unsigned index,T v) { memcpy(mmio+index,&v,sizeof(v)); }
-	void init(Mode m) {
+	void init(Mode m,Profile profile) {
 		memset(this,0,sizeof(*this)); mode=m;
 		inv={0x4e524d31,1,2,sizeof(inv),{{fw,sizeof(prior),1,0},{rmrr,bytes,1,0}}};
-		prior[0][0]=(fw+4096)|1; prior[1][32]=(fw+8192)|1; prior[1][33]=0x201;
-		prior[2][0]=(fw+12288)|3; prior[3][0]=(fw+16384)|3; prior[4][0]=rmrr|3;
-		put(0,uint32_t(0x40)); put(8,(UINT64_C(3)<<54)|(UINT64_C(38)<<16)|(1u<<9));
-		put(16,UINT64_C(0x1001)); put(24,UINT32_MAX); put(28,rtps); put(32,fw);
+		const bool original=profile==Original;
+		const bool oldFour=!original && profile!=BadPrior;
+		expectedAw=original || profile==BothOldFour ? 1:2;
+		tlbOffset=original ? 0x108:0x508;
+		priorLeaf=oldFour?5:4;
+		prior[0][0]=(fw+4096)|1;
+		if (profile!=NoPriorContext) {
+			prior[1][32]=(fw+8192)|1;
+			prior[1][33]=oldFour ? 0x202:0x201;
+			for (unsigned i=2;i<priorLeaf;++i) prior[i][0]=(fw+(i+1)*4096)|3;
+			prior[priorLeaf][0]=rmrr|3;
+		}
+		if (profile==HighBranch) prior[2][1]=(fw+12288)|3;
+		uint64_t cap=original?((UINT64_C(3)<<54)|(UINT64_C(38)<<16)|(1u<<9)):cap4;
+		if (profile==BothOldFour) cap|=1u<<9;
+		if (profile==BadWidth) cap=(cap&~(UINT64_C(63)<<16))|(UINT64_C(37)<<16);
+		if (profile==Unsupported) cap=(cap&~(UINT64_C(31)<<8))|(1u<<11);
+		put(0,uint32_t(0x40)); put(8,cap);
+		put(16,original?UINT64_C(0x1001):ecap4);
+		put(24,UINT32_MAX); put(28,rtps); put(32,fw);
 	}
-	void changePrior() { prior[4][0]=(rmrr+4096)|3; }
+	void changePrior() { prior[priorLeaf][0]=(rmrr+4096)|3; }
 	// Advance the synthetic device after a store, when the native lease
 	// samples its park callback. This is deterministic, not a timing test.
 	bool step() {
@@ -66,8 +90,8 @@ struct Fixture {
 			if (v==rtps && entered && mode==DuringReturn) changePrior();
 		}
 		if (get<uint64_t>(40)&busy) { ++commands; put(40,UINT64_C(1)<<59); }
-		if (get<uint64_t>(0x108)&busy) {
-			++commands; put(0x108,UINT64_C(1)<<57);
+		if (get<uint64_t>(tlbOffset)&busy) {
+			++commands; put(tlbOffset,UINT64_C(1)<<57);
 			if (mode==AfterTlb && !entered) put(32,fw+4096);
 		}
 		return power && display;
@@ -80,8 +104,13 @@ struct Fixture {
 	uint64_t leaf(uint64_t iova) const {
 		const auto* root=page(get<uint64_t>(32)|1);
 		const auto* ctx=page(root[0]);
-		assert(ctx[33]==0x201);
+		assert(ctx[33]==(0x200u|expectedAw));
 		const auto* pdp=page(ctx[32]);
+		if (expectedAw==2) {
+			// A 4-level walk must never expand the 39-bit IOVA window.
+			assert(iova<(UINT64_C(1)<<39) && (pdp[0]&4095)==3);
+			pdp=page(pdp[0]);
+		}
 		const auto* pd=page(pdp[(iova>>30)&511]);
 		if (!pd[(iova>>21)&511]) return 0;
 		const auto* pt=page(pd[(iova>>21)&511]);
@@ -90,6 +119,10 @@ struct Fixture {
 	void verify(const PinnedCopyMemory& mem) const {
 		assert(entered && active && dataLive && slLive && mem.mapped==jobs);
 		assert(mem.root==va && get<uint32_t>(28)==(tes|rtps));
+		if (expectedAw==2) {
+			const auto* top=page(page(page(get<uint64_t>(32)|1)[0])[32]);
+			for (unsigned i=1;i<512;++i) assert(!top[i]);
+		}
 		for (unsigned i=0;i<jobs;++i) {
 			const auto iova=va+i*4096;
 			assert((i<kPageCount?mem.privatePages[i]:mem.global[i-kPageCount]).dma==iova);
@@ -226,6 +259,7 @@ struct Pair {
 	DmaSession dma;
 	uint64_t gtt[7]{};
 	unsigned stores=0,tag=0,invalidations=0;
+	uint32_t contextAddress=0;
 	uint32_t* ring=nullptr;
 	uint32_t* hwsp=nullptr;
 	uint32_t* evidence=nullptr;
@@ -261,6 +295,7 @@ struct Pair {
 					assert(f.active && f.ptesHeld && s.reservation.intact());
 					constexpr uint32_t order[]{0x22518,0x2251c,0x22510,0x22514,0x22550};
 					assert(s.stores<5 && offset==order[s.stores++]);
+					if (offset==0x22510) s.contextAddress=value&0xfffff000u;
 					if (offset==0x22514) s.tag=(value>>5)&0x7ff;
 					if (offset==0x22550) f.gpuVisible=true;
 					return true;
@@ -293,16 +328,76 @@ struct Pair {
 				return e==71 && self(c).retired && self(c).reservation.intact();
 			}};
 	}
+	// Test model only: use the actual ELSQ, GGTT, context, PPGTT,
+	// VT-d and ring addresses. Never select host payload by the expected
+	// source/destination indexes. Only this fixed, single-row pair is modeled.
+	uint64_t* devicePage(uint64_t iova,bool write) const
+	{
+		if ((iova&4095) || iova<va || iova>=va+jobs*4096) return nullptr;
+		const auto leaf=f.leaf(iova);
+		const auto pa=leaf&~UINT64_C(4095);
+		if (!(leaf&1) || (write && !(leaf&2)) || pa<payload || pa>=payload+jobs*4096)
+			return nullptr;
+		return f.data[(pa-payload)/4096];
+	}
+	uint32_t* globalPage(uint64_t at,bool write) const
+	{
+		if ((at&4095) || at<allowed.offset || at>=allowed.offset+allowed.bytes) return nullptr;
+		const auto pte=gtt[(at-allowed.offset)/4096];
+		if ((pte&4095)!=1) return nullptr;
+		return reinterpret_cast<uint32_t*>(devicePage(pte&~UINT64_C(4095),write));
+	}
+	uint8_t* privateRange(uint64_t root,uint64_t addr,size_t bytes,bool write) const
+	{
+		if (addr>=kVaLimit || !bytes || bytes>4096-(addr&4095)) return nullptr;
+		auto* table=devicePage(root,false);
+		for (int shift=39;shift>=12;shift-=9) {
+			if (!table) return nullptr;
+			const auto pte=table[(addr>>shift)&511];
+			if (!(pte&1) || (write && !(pte&2))) return nullptr;
+			table=devicePage(pte&~UINT64_C(4095),write && shift==12);
+		}
+		if (!table) return nullptr;
+		return reinterpret_cast<uint8_t*>(table)+(addr&4095);
+	}
 	void complete()
 	{
 		assert(f.gpuVisible && stores==5 && tag);
-		const auto* src=reinterpret_cast<const uint8_t*>(f.data[kSourcePage]);
-		auto* dst=reinterpret_cast<uint8_t*>(f.data[kDestinationPage]);
-		memcpy(dst+kGuard,src+kGuard,kPairedBytes);
+		const auto* regs=globalPage(uint64_t(contextAddress)+4096,false);
+		assert(regs && regs[7]==208 && regs[0x30]==0x22274 && regs[0x32]==0x22270);
+		const uint64_t root=(uint64_t(regs[0x31])<<32)|regs[0x33];
+		const auto* batch=globalPage(regs[9],false);
+		assert(batch && batch==ring && batch[0]==0x10400002 && batch[4]==0x10400002);
+		auto* receipt=globalPage(batch[1],true);
+		assert(receipt && receipt==evidence && !batch[2] && !batch[6] && batch[5]==batch[1]+4);
+		assert(batch[21]==0x13000002 && batch[36]==0x13000002 && batch[40]==0x13004002);
+		assert((batch[41]&4095)==0x104 && !batch[42]);
+		auto* status=globalPage(batch[41]&0xfffff000u,true);
+		assert(status && status==hwsp);
+		const auto* copy=batch+11;
+		const auto* fill=batch+25;
+		assert(copy[0]==0x50800008 && fill[0]==0x54300005);
+		assert(!copy[2] && !copy[6] && !fill[2] && (copy[3]>>16)==1 && fill[3]==copy[3]);
+		const size_t bytes=(copy[3]&65535)*4;
+		assert(bytes==kPairedBytes && copy[1]==(0x03000000u|bytes)
+			&& copy[7]==bytes && fill[1]==(0x03f00000u|bytes));
+		const auto address=[](const uint32_t* p) { return uint64_t(p[0])|(uint64_t(p[1])<<32); };
+		const auto srcVa=address(copy+8);
+		const auto* src=privateRange(root,srcVa,bytes,false);
+		auto* dst=privateRange(root,address(copy+4),bytes,true);
+		auto* color=privateRange(root,address(fill+4),bytes,true);
+		assert(src && dst && color && !privateRange(root,srcVa,bytes,true));
+		assert(!devicePage(va+kSourcePage*4096,true) && !devicePage(va+(kSourcePage+1)*4096,true));
+		assert(!privateRange(root,kVaLimit,4,false) && !privateRange(root,srcVa,4096,true));
+		const auto disjoint=[bytes](const void* a,const void* b) {
+			const auto x=reinterpret_cast<uintptr_t>(a),y=reinterpret_cast<uintptr_t>(b);
+			return x<y ? y-x>=bytes : x-y>=bytes;
+		};
+		assert(disjoint(src,dst) && disjoint(src,color) && disjoint(dst,color));
+		memcpy(dst,src,bytes);
 		if (f.mode!=PairNoFill)
-			for (size_t i=0;i<kPairedBytes;++i)
-				dst[kFillOffset+i]=expectedByte(0,i,{true,ring[31]});
-		hwsp[0x100/4]=ring[43]; evidence[0]=ring[3]; evidence[1]=ring[7];
+			for (size_t i=0;i<bytes;++i) color[i]=uint8_t(fill[6]>>(8*(i&3)));
+		status[0x100/4]=batch[43]; receipt[0]=batch[3]; receipt[1]=batch[7];
 		if (f.mode!=PairNoReceipt) {
 			auto* csb=reinterpret_cast<uint64_t*>(hwsp)+kCsbRingOffset/8;
 			csb[0]=(3ULL<<3)|(uint64_t(tag)<<15)|(0x7ffULL<<47);
@@ -342,9 +437,9 @@ bool runPair(DmaSession dma,Mode m)
 	return f.commands==10 && p.stores==5 && p.invalidations==2 && !f.ptesHeld
 		&& !f.active && !f.slLive && !f.dataLive && dma.release() && f.released;
 }
-bool run(Mode m)
+bool run(Mode m,Profile profile)
 {
-	f.init(m);
+	f.init(m,profile);
 	NativeIdentityBackend scope(retention);
 	NativeTranslatedHandoff callbacks=handoff;
 	if (m==PartialHandoff) callbacks.parked=nullptr;
@@ -352,6 +447,9 @@ bool run(Mode m)
 	const auto session=dmaSession(native);
 	const auto got=session.acquire();
 	if (m==PartialHandoff) return got==DmaLeaseResult::Unsupported && !f.display && !f.commands;
+	if (profile==BadPrior || profile==HighBranch || profile==BadWidth || profile==Unsupported)
+		return got==DmaLeaseResult::Stale && !f.commands && !f.entered && !f.dataLive
+			&& !f.slLive && f.released && !f.display && !f.registerViews && !f.oldViews;
 	if (m==NoGrant || m==NoEfi || m==InteriorVm)
 		return got==DmaLeaseResult::Stale && !f.commands && f.released && !f.display;
 	if (got!=DmaLeaseResult::Ready || !session.verify(71)) return false;
@@ -375,18 +473,19 @@ bool run(Mode m)
 	return done==B_OK && f.commands==10 && !f.active && f.get<uint64_t>(32)==fw && f.get<uint32_t>(28)==rtps
 		&& session.release() && f.released && !f.display && !f.dataLive && !f.slLive;
 }
-int main()
+bool runProfile(Profile profile)
 {
+	const unsigned total=profile<=BothOldFour ? unsigned(Count):1;
 	unsigned passes=0;
-	for (unsigned n=0;n<Count;++n) {
+	for (unsigned n=0;n<total;++n) {
 		// Isolate each fake boot. Never release a quarantined driver's pages
 		// in order to start the next case.
 		const pid_t child=fork();
 		assert(child>=0);
 		if (child==0) {
-			const bool ok=run(Mode(n));
-			std::printf("%s %-22s cmds=%u TES-ever=%u tables-held=%u released=%u\n",
-				ok?"PASS":"FAIL",modes[n],f.commands,unsigned(f.entered),unsigned(f.slLive),unsigned(f.released));
+			const bool ok=run(Mode(n),profile);
+			std::printf("%s profile=%-10s %-22s cmds=%u TES-ever=%u tables-held=%u released=%u\n",
+				ok?"PASS":"FAIL",profileNames[profile],modes[n],f.commands,unsigned(f.entered),unsigned(f.slLive),unsigned(f.released));
 			std::fflush(stdout);
 			_exit(ok?0:1);
 		}
@@ -394,6 +493,15 @@ int main()
 		assert(waitpid(child,&status,0)==child);
 		passes+=WIFEXITED(status) && WEXITSTATUS(status)==0;
 	}
-	std::printf("Translated integration, simulated kernel services: %u/%u passed\n",passes,unsigned(Count));
-	return passes==Count ? 0 : 1;
+	std::printf("Translated integration, simulated kernel services (%s): %u/%u passed\n",
+		profileNames[profile],passes,total);
+	std::fflush(stdout);
+	return passes==total;
+}
+int main()
+{
+	bool ok=true;
+	for (unsigned p=0;p<ProfileCount;++p)
+		if (!runProfile(Profile(p))) ok=false;
+	return ok?0:1;
 }

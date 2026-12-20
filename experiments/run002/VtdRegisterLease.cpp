@@ -53,7 +53,7 @@ bool VtdRegisterLease::arm(uint64_t epoch,unsigned bits,uint16_t domain)
 	// CAP.ND=7 is reserved. See VT-d rev 4.1, 6.5 and CAP_REG.
 	if (!(fVersion>>4) || (fVersion>>4)>5 || !fCap || fCap==UINT64_MAX || (fCap&7)==7
 		|| fEcap==UINT64_MAX || fIotlb<0xf8 || fIotlb>0xff8
-		|| !(fCap&(UINT64_C(1)<<9)) || ((fCap>>16)&63)<38
+		|| !vtdWalks(fCap)
 		|| ((fCap>>54)&3)!=3 || domain>=(1u<<(4+2*(fCap&7)))
 		|| !fOldRoot || fOldRoot>=fLimit || (fOldRoot&4095)
 		|| !quiet(kRtps,fOldRoot)) return false;
@@ -114,9 +114,10 @@ bool VtdRegisterLease::translation(bool on)
 	return set32(kGcmd,on?kTes:0,on?kRtps:(kRtps|kTes),fRoot)
 		&& wait([&]{return fIo.read32(fIo.cookie,kGsts)==(on?(kRtps|kTes):kRtps);});
 }
-bool VtdRegisterLease::activate(uint64_t pa)
+bool VtdRegisterLease::activate(uint64_t pa,VtdAw layout)
 {
-	if (fState!=Armed || !pa || pa>=fLimit || (pa&4095) || pa==fOldRoot
+	if (fState!=Armed || !vtdSupports(supportedWalks(),layout)
+		|| !pa || pa>=fLimit || (pa&4095) || pa==fOldRoot
 		|| !check(fEpoch) || !parked()) return false;
 	// Root and backing must be pinned and flushed before entry. After any
 	// ambiguous transaction, keep *all* dependencies pinned until restart.

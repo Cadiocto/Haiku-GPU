@@ -23,7 +23,8 @@ struct VtdOldRead {
 	void* cookie;
 	bool (*page)(void*,uint64_t,uint64_t*);
 };
-bool snapshotVtdPredecessor(uint64_t root,unsigned hostBits,VtdOldRead,VtdPredecessor&);
+bool snapshotVtdPredecessor(uint64_t root,unsigned hostBits,VtdOldRead,VtdPredecessor&,
+	uint8_t supported=kVtdThree);
 bool matchVtdPredecessor(const VtdPredecessor&,VtdOldRead,uint64_t* scratch);
 }
 #endif
