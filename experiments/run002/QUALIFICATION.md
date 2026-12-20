@@ -154,3 +154,12 @@ The next workflow checkpoint expands the same serial native job to run the CP36 
 - Correction: allocate the 4096-byte bounded snapshot buffer, then independently assert that the provider reports the actual 136-byte descriptor length before decoding. No parser bound or production capacity was relaxed.
 - Baseline replay and native build did not execute because host qualification failed first. No Live/QEMU/physical execution occurred.
 - Next: rerun on the corrected fixture commit and continue through all subsequent host checks.
+
+## CP36 host test run 11 — provider diagnostics validation
+
+- Run: [50690849613](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50690849613), source SHA \`644c89dd56df683db3a27b76c2727b70c2f02904\`.
+- Result: CP36 host qualification failed with exit code 1. The previous abort from the mock DMAR snapshot capacity was fixed; the fixture now requests 4096 bytes and checks the actual 136-byte descriptor length.
+- Host checks before the final integration fixture: candidate ledger checks passed; VT-d synthetic transitions passed 233/233; the four-level VT-d/parser tests passed. New provider cases 1–16 and 19–21 passed. Provider cases 17 (route lost) and 18 (root page reported VM-owned) failed the v2 snapshot validation assertion.
+- The previous assertion did not print the snapshot fields, so the exact inconsistent field is not yet established. A diagnostic-only fixture change now prints v2 enum/status fields for those cases (no physical addresses, IOVAs or page-table data) so the next run can identify the mismatch.
+- CP35 baseline and native RUN002 build did not execute because host qualification failed first. No Live/QEMU/physical execution occurred.
+- Next: use the printed v2 fields to correct the provider/validator contract and rerun the serial host suite.

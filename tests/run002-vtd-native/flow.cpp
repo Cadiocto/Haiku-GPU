@@ -688,7 +688,18 @@ bool bootOwner(ProviderCase kind)
 	if (kind>=MissingRoot) {
 		const DmaLeaseResult result=session.acquire();
 		n150_platform_status_v2 detail{};
-		assert(c->diagnosticsV2(&detail)==B_OK && n150_valid_platform_status_v2(detail));
+		const status_t diagStatus=c->diagnosticsV2(&detail);
+		const bool validDetails=diagStatus==B_OK && n150_valid_platform_status_v2(detail);
+		if (!validDetails) {
+			printf("INVALID v2 provider=%u status=%d version=%u size=%u stage=%u failure=%u "
+				"native=%d cleanup=%d dma=%u gpu=%u verification=%u outcome=%u "
+				"reserved=%u reserved2=%u\\n",
+				unsigned(kind),int(diagStatus),detail.version,detail.size,detail.failureStage,
+				detail.firstFailure,int(detail.nativeStatus),int(detail.cleanupStatus),
+				detail.dmaTransition,detail.gpuSubmission,detail.verification,detail.outcome,
+				detail.reserved,detail.reserved2);
+			return false;
+		}
 		const uint32_t expectedFailure[]={
 			N150_FAIL_PRIOR_ROOT_NOT_IN_EFI,N150_FAIL_PRIOR_ROOT_OVERLAP,
 			N150_FAIL_TABLE_NOT_IN_INVENTORY,N150_FAIL_ROOT_FOREIGN_ENTRY,
