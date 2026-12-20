@@ -30,7 +30,7 @@ Outstanding:
 
 ## V2 reporting ABI
 
-WIP v2 keeps the 64-byte v1 structure as its exact prefix. V2 is 108 bytes and has explicit version and size, failure stage/reason/native status, cleanup status, DMA state, GPU submission, verification state, outcome and reserved-field validation. Compile-time offsets and host tests were added. Producer, consumer and CLI were updated together.
+WIP v2 keeps the 64-byte v1 structure as its exact prefix. V2 is 112 bytes and has explicit version and size, failure stage/reason/native status, cleanup status, DMA state, GPU submission, verification state, outcome and reserved-field validation. Compile-time offsets and host tests were added. Producer, consumer and CLI were updated together.
 
 Not accepted until the producer, consumer, native module and host ABI test compile in the native build and the complete host suite passes.
 
@@ -93,3 +93,12 @@ The next workflow checkpoint expands the same serial native job to run the CP36 
 - Root cause: both copy/fill status/result pairs were successful, but an outcome labelled \`FAILED\` was allowed with \`elapsed_us=0\`.
 - Correction: the candidate text validator now rejects a successful pair with zero elapsed time, independently of the final outcome label. A new negative fixture covers that contradiction.
 - Next: rerun the serial host+native workflow on the corrected commit. Do not count run 7 as accepted qualification.
+
+## CP36 host test run 8 — ABI layout failure and correction
+
+- Run: [50690217203](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50690217203), source SHA \`0b1c903d9bca6a73f12e0b50530ed2c91c374788\`.
+- Result: CP36 host step failed with exit code 1. The preceding offline C/C++ regressions completed and the candidate ledger validator passed: 13/13 known negatives, 20 further contradictions rejected, 20/20 synthetic positive consistency controls, QEMU \`NOT_RUN\`.
+- Failure: \`tests/run002_platform_evidence.cpp\` caught incorrect ABI assumptions. The v1 \`phase\` field is at offset 24 (not 16). The v2 payload fields total 108 bytes, but 8-byte structure alignment made \`sizeof(n150_platform_status_v2)\` equal 112. The old assertion had incorrectly required 108.
+- Correction: preserve v1 at exactly 64 bytes; set v1 \`phase\` offset 24; explicitly add \`reserved2\` at v2 offset 108 so the 112-byte layout has no implicit tail padding. V2 validates both reserved words as zero. Compile-time assertions and host tests now check the full layout.
+- Native RUN002 targets were not built on run 8 because the host step failed. No Live/QEMU/physical execution occurred.
+- Next: run the serial host + native workflow against the corrected ABI commit; if host passes, inspect stage-source and native Jam results.

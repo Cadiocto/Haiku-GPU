@@ -33,7 +33,7 @@ struct n150_platform_status {
 	uint32_t parked,restored,liveBoot,failedEngine;
 };
 static_assert(sizeof(n150_platform_status)==64, "platform v1 ABI");
-static_assert(offsetof(n150_platform_status,phase)==16, "platform v1 phase offset");
+static_assert(offsetof(n150_platform_status,phase)==24, "platform v1 phase offset");
 static_assert(offsetof(n150_platform_status,liveBoot)==56, "platform v1 liveBoot offset");
 
 enum n150_failure_stage : uint32_t {
@@ -191,8 +191,9 @@ struct n150_platform_status_v2 {
 	uint32_t verification;
 	uint32_t outcome;
 	uint32_t reserved;
+	uint32_t reserved2;
 };
-static_assert(sizeof(n150_platform_status_v2)==108, "platform v2 ABI");
+static_assert(sizeof(n150_platform_status_v2)==112, "platform v2 ABI");
 static_assert(offsetof(n150_platform_status_v2,version)==64, "platform v2 version offset");
 static_assert(offsetof(n150_platform_status_v2,failureStage)==72, "platform v2 stage offset");
 static_assert(offsetof(n150_platform_status_v2,firstFailure)==76, "platform v2 failure offset");
@@ -203,10 +204,11 @@ static_assert(offsetof(n150_platform_status_v2,gpuSubmission)==92, "platform v2 
 static_assert(offsetof(n150_platform_status_v2,verification)==96, "platform v2 verification offset");
 static_assert(offsetof(n150_platform_status_v2,outcome)==100, "platform v2 outcome offset");
 static_assert(offsetof(n150_platform_status_v2,reserved)==104, "platform v2 reserved offset");
+static_assert(offsetof(n150_platform_status_v2,reserved2)==108, "platform v2 reserved2 offset");
 
 inline bool n150_valid_platform_status_v2(const n150_platform_status_v2& s)
 {
-	if (s.version!=2 || s.size!=sizeof(s) || s.reserved
+	if (s.version!=2 || s.size!=sizeof(s) || s.reserved || s.reserved2
 		|| s.failureStage>=N150_FAIL_STAGE_CLEANUP+1
 		|| s.firstFailure>=N150_FAIL_APERTURE_UNAVAILABLE+1
 		|| s.dmaTransition>N150_DMA_QUARANTINED

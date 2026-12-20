@@ -100,7 +100,7 @@ The exact report source and evidence limitations are recorded in R17-CHUWI-OWNER
 
 GitHub WIP source is `4b4d132c6c508afc16782d64dc761aaacf1f8230`. The separate Live/ISO workflow no longer runs automatically on development pushes.
 
-Typed VT-d predecessor failure reasons, immutable first-failure and separate cleanup/DMA/GPU reporting have been staged with an ABI v2 (108 bytes; v1-compatible 64-byte prefix). The v2 structure also has a verification-state field and cross-field validation. The host fixtures and candidate-ledger validator were added to the existing host runner.
+Typed VT-d predecessor failure reasons, immutable first-failure and separate cleanup/DMA/GPU reporting have been staged with an ABI v2 (112 bytes; v1-compatible 64-byte prefix; explicit reserved words at offsets 104 and 108). The v2 structure also has a verification-state field and cross-field validation. The host fixtures and candidate-ledger validator were added to the existing host runner.
 
 **Not yet qualified:** host tests on the exact WIP commit and native x86_64 build have not run. CP35 path check found the correct manifest/review locations (221 manifest entries), but the complete baseline replay is NOT_RUN until the baseline git objects and full input kit are available in a runner. No new QEMU, Live ISO, installation or physical test. R17 physical acceptance remains FAILED.
 
@@ -127,3 +127,12 @@ The next workflow checkpoint expands the same serial native job to run the CP36 
 - Root cause: both copy/fill status/result pairs were successful, but an outcome labelled \`FAILED\` was allowed with \`elapsed_us=0\`.
 - Correction: the candidate text validator now rejects a successful pair with zero elapsed time, independently of the final outcome label. A new negative fixture covers that contradiction.
 - Next: rerun the serial host+native workflow on the corrected commit. Do not count run 7 as accepted qualification.
+
+## CP36 host test run 8 — ABI layout failure and correction
+
+- Run: [50690217203](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50690217203), source SHA \`0b1c903d9bca6a73f12e0b50530ed2c91c374788\`.
+- Result: CP36 host step failed with exit code 1. The preceding offline C/C++ regressions completed and the candidate ledger validator passed: 13/13 known negatives, 20 further contradictions rejected, 20/20 synthetic positive consistency controls, QEMU \`NOT_RUN\`.
+- Failure: \`tests/run002_platform_evidence.cpp\` caught incorrect ABI assumptions. The v1 \`phase\` field is at offset 24 (not 16). The v2 payload fields total 108 bytes, but 8-byte structure alignment made \`sizeof(n150_platform_status_v2)\` equal 112. The old assertion had incorrectly required 108.
+- Correction: preserve v1 at exactly 64 bytes; set v1 \`phase\` offset 24; explicitly add \`reserved2\` at v2 offset 108 so the 112-byte layout has no implicit tail padding. V2 validates both reserved words as zero. Compile-time assertions and host tests now check the full layout.
+- Native RUN002 targets were not built on run 8 because the host step failed. No Live/QEMU/physical execution occurred.
+- Next: run the serial host + native workflow against the corrected ABI commit; if host passes, inspect stage-source and native Jam results.

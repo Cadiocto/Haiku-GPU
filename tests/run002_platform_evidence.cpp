@@ -8,12 +8,13 @@
 int main()
 {
 	static_assert(sizeof(n150_platform_status)==64);
-	static_assert(sizeof(n150_platform_status_v2)==108);
+	static_assert(sizeof(n150_platform_status_v2)==112);
 	static_assert(offsetof(n150_platform_status_v2,version)==64);
 	static_assert(offsetof(n150_platform_status_v2,firstFailure)==76);
 	static_assert(offsetof(n150_platform_status_v2,cleanupStatus)==84);
 	static_assert(offsetof(n150_platform_status_v2,verification)==96);
 	static_assert(offsetof(n150_platform_status_v2,reserved)==104);
+	static_assert(offsetof(n150_platform_status_v2,reserved2)==108);
 
 	n150_platform_status_v2 s{};
 	s.version=2;
@@ -59,6 +60,8 @@ int main()
 	assert(!n150_valid_platform_status_v2(bad));
 	bad=s; bad.reserved=1;
 	assert(!n150_valid_platform_status_v2(bad));
+	bad=s; bad.reserved2=1;
+	assert(!n150_valid_platform_status_v2(bad));
 	bad=s; bad.failureStage=UINT32_MAX;
 	assert(!n150_valid_platform_status_v2(bad));
 	bad=s; bad.firstFailure=UINT32_MAX;
@@ -97,7 +100,7 @@ int main()
 		== n150_failure_name(N150_FAIL_PRIOR_ROOT_NOT_RESERVED));
 	assert(n150_failure_stage_name(N150_FAIL_STAGE_PRIOR_RESERVATION)
 		== n150_failure_stage_name(N150_FAIL_STAGE_PRIOR_RESERVATION));
-	puts("PASS: platform ABI v1 preserved (64 bytes), v2 (104 bytes), "
+	puts("PASS: platform ABI v1 preserved (64 bytes), v2 (112 bytes), "
 		"truncation/version checks and immutable first failure");
 	return 0;
 }

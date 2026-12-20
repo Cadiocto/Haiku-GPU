@@ -126,7 +126,7 @@ RenkuOS-N150-RC2-x86_64-anyboot.iso • 690814976 bytes • SHA256 fa85b05ba7d77
 ## CP36 implementation WIP · 21.12.2026
 
 Рабочая ветка `fix/intel-extreme-n150`, база CP35 `6ad37a384037100e5f5d0fbecedf7a82af5bf10c`.  
-Публикация WIP: `4b4d132c6c508afc16782d64dc761aaacf1f8230` (parent `ce472c1421f84c51572f0f53ff7bbd4de0068bb4`). Добавлены typed VT-d predecessor failure reasons, immutable first-failure latch, отдельные cleanup/DMA/GPU state, v2 reporting ABI (108 bytes; v1 prefix 64 bytes), regression fixtures и ledger validator. Host suite для этого commit ещё не запущена; native build NOT_RUN.
+Публикация WIP: `4b4d132c6c508afc16782d64dc761aaacf1f8230` (parent `ce472c1421f84c51572f0f53ff7bbd4de0068bb4`). Добавлены typed VT-d predecessor failure reasons, immutable first-failure latch, отдельные cleanup/DMA/GPU state, v2 reporting ABI (112 bytes; v1 prefix 64 bytes), regression fixtures и ledger validator. Host suite для этого commit ещё не запущена; native build NOT_RUN.
 
 Автоматический push-trigger Live ISO/QEMU выключен отдельным commit `ce472c1421f84c51572f0f53ff7bbd4de0068bb4`; Live workflow оставлен только для явного `workflow_dispatch`.
 
@@ -155,3 +155,12 @@ The next workflow checkpoint expands the same serial native job to run the CP36 
 - Root cause: both copy/fill status/result pairs were successful, but an outcome labelled \`FAILED\` was allowed with \`elapsed_us=0\`.
 - Correction: the candidate text validator now rejects a successful pair with zero elapsed time, independently of the final outcome label. A new negative fixture covers that contradiction.
 - Next: rerun the serial host+native workflow on the corrected commit. Do not count run 7 as accepted qualification.
+
+## CP36 host test run 8 — ABI layout failure and correction
+
+- Run: [50690217203](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50690217203), source SHA \`0b1c903d9bca6a73f12e0b50530ed2c91c374788\`.
+- Result: CP36 host step failed with exit code 1. The preceding offline C/C++ regressions completed and the candidate ledger validator passed: 13/13 known negatives, 20 further contradictions rejected, 20/20 synthetic positive consistency controls, QEMU \`NOT_RUN\`.
+- Failure: \`tests/run002_platform_evidence.cpp\` caught incorrect ABI assumptions. The v1 \`phase\` field is at offset 24 (not 16). The v2 payload fields total 108 bytes, but 8-byte structure alignment made \`sizeof(n150_platform_status_v2)\` equal 112. The old assertion had incorrectly required 108.
+- Correction: preserve v1 at exactly 64 bytes; set v1 \`phase\` offset 24; explicitly add \`reserved2\` at v2 offset 108 so the 112-byte layout has no implicit tail padding. V2 validates both reserved words as zero. Compile-time assertions and host tests now check the full layout.
+- Native RUN002 targets were not built on run 8 because the host step failed. No Live/QEMU/physical execution occurred.
+- Next: run the serial host + native workflow against the corrected ABI commit; if host passes, inspect stage-source and native Jam results.
