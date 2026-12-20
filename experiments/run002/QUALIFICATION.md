@@ -88,3 +88,10 @@ were sent. Only one Intel kernel driver is packaged, the two RC2
 accelerants compare byte-for-byte, and the original RC2 kernel driver is
 retained separately. Software GL and all four tiny Media Kit fixtures
 passed. This is not a qualifying Chuwi Live or hardware acceleration.
+
+
+## Physical R17 update · 20 December 2026
+
+The owner subsequently booted the R17 Live image on the physical Chuwi MiniBook X N150. Hardware acceptance FAILED. The owner-visible execution ledger was candidate_execution=BLOCKED, phase=prior_tree, startup=-2147483633, submitted_mask=0, verified_mask=0, prior_AW=unknown, selected_AW=2, teardown=0. No BCS0 command was submitted. Therefore R17 does not establish hardware 2D, engine retirement, active domain change, or acceleration. This physical result supersedes the earlier "NOT_RUN on Chuwi" statements in the historical R16/R17 notes; those notes remain preserved as dated history.
+
+The exact report source and evidence limitations are recorded in R17-CHUWI-OWNER-REPORT.md. The seven prior_tree conditions in the Team Lead replay are simulated diagnostic cases; none is proven to be the laptop's actual cause. Do not retry R17.
