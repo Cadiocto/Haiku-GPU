@@ -83,3 +83,13 @@ Full CP35 replay: NOT_RUN — the current execution environment has no local Git
 - **Scope limitation:** this is a native build PASS for the existing RC2/accelerant targets, not a native build of the new CP36 RUN002 modules. Run #6 did not invoke the CP36 host-test suite, did not stage \`n150_offscreen_review\`, and did not compile \`n150_run002\`, \`n150_platform_46d4_contract\`, \`n150_display_owner\`, or \`n150-candidate-report\`.
 
 The next workflow checkpoint expands the same serial native job to run the CP36 host suite, stage the separate RUN002 sources, and compile those five additional native targets. CP35 full baseline replay remains NOT_RUN because the review input ZIP is not yet committed in the branch; the earlier path-only check does not substitute for the baseline replay. Live ISO/QEMU remains manual-only; no Live run, new ISO, physical test or installation occurred.
+
+## CP36 host test run 7 — failure and correction
+
+- Run: [50689981394](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50689981394), branch SHA \`3c45a8a618e560c7ec8d323a6b15c97944f54cfd\`.
+- CP36 host step failed with exit code 1 in \`tests/run002_candidate_ledger.py:23\`: \`contradictory failed ledger was accepted\`.
+- Before that assertion, 61 PASS markers were emitted by the preceding offline C/C++ regressions and mock integrations. This is partial progress, **not** a host-suite PASS.
+- CP35 baseline step and native build step were skipped because the host step failed. No native RUN002 build occurred on run 7.
+- Root cause: both copy/fill status/result pairs were successful, but an outcome labelled \`FAILED\` was allowed with \`elapsed_us=0\`.
+- Correction: the candidate text validator now rejects a successful pair with zero elapsed time, independently of the final outcome label. A new negative fixture covers that contradiction.
+- Next: rerun the serial host+native workflow on the corrected commit. Do not count run 7 as accepted qualification.

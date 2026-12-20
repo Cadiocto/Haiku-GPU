@@ -156,8 +156,11 @@ def classify(report):
     if copy > 16 or fill > 16 or copy_result > 16 or fill_result > 16:
         raise ValueError("unknown job status/result encoding")
 
+    successful_pair = (copy == fill == 8 and copy_result == fill_result == 0)
+    if successful_pair and duration == 0:
+        raise ValueError("a successful copy/fill pair cannot have zero elapsed time")
     complete = (startup == 0 and teardown == 0 and submitted == 3 and verified == 3
-                and copy == fill == 8 and copy_result == fill_result == 0 and duration > 0)
+                and successful_pair and duration > 0)
 
     if state == "HARDWARE_PASSED":
         if not complete:

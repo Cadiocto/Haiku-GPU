@@ -74,7 +74,9 @@ extra = {
     "blocked after publication": report(ledger=PASS.replace("HARDWARE_PASSED", "BLOCKED")),
     "quarantine with clean teardown": report(ledger=PASS.replace("HARDWARE_PASSED", "QUARANTINED")),
     "failed despite full verified pass": report(ledger=PASS.replace("HARDWARE_PASSED", "FAILED")),
-    "missing exact board": report(device="pci_8086_46d4_1e50_8039=rejected"),
+    "failed successful pair with zero elapsed time": report(ledger=PASS.replace(
+        "HARDWARE_PASSED", "FAILED").replace("elapsed_us=3900", "elapsed_us=0")),
+    "missing exact board": report(device="pci_8086_46d4_8039=rejected"),
     "unsupported SAGAW bit": report(fmt=walk(CAP4 | (1 << 11))),
     "MGAW below 39": report(fmt=walk((CAP4 & ~(0x3f << 16)) | (37 << 16))),
     "unsupported prior AW": report(fmt=walk(prior="1") .replace("SAGAW=04", "SAGAW=04")),
