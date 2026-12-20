@@ -199,3 +199,18 @@ The next workflow checkpoint expands the same serial native job to run the CP36 
 - Correction: accept the pre-publication case when \`gpuSubmission=NONE\` and verification is not complete; reject the same blocked outcome once GPU publication exists. The early VT-d \`NOT_RUN\` quarantine case is also retained.
 - CP35 baseline replay and native build were skipped because the host step failed first. No Live/QEMU/physical execution occurred.
 - Next: rerun on this ABI test correction. If host qualification passes, the same serial runner will verify the CP35 archive checksum, replay the 221-blob baseline and continue to native RUN002 build.
+
+## CP36 host test run 16 — route-loss retention confirmed
+
+- Run: [50692918943](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50692918943), source SHA \`cb53cd69c299018c485bde84e60e8c49f757a41f\`.
+- Result: CP36 host qualification failed only in the route-lost provider fixture (index 9). The ABI v2 cross-field test now accepted pre-publication DMA quarantine correctly. Candidate-ledger tests and earlier VT-d transitions passed; predecessor refusal fixtures 0–8 and 10–11 passed; provider cases 1–16 and 18–21 passed.
+- Actual route-lost state:
+  - first failure \`TABLE_ROUTE_LOST\` at \`prior_table_read\`;
+  - result \`CLEANUP_PENDING\`, native first status \`-6\`, cleanup status \`-1\`;
+  - lease/display/power remain held;
+  - old predecessor page mapping is released (\`old_views=0\`);
+  - three VT-d MMIO register views remain retained (\`register_views=3\`) under quarantine;
+  - no GPU command, no data pages and no second-level tables are published.
+- The production state is fail-closed; the test incorrectly required \`register_views=0\`. Correct expectation is three retained register views until safe recovery is proven. This is not a successful cleanup.
+- CP35 replay and native build did not execute because host qualification failed first. No Live/QEMU/physical execution occurred.
+- Next: update the one fixture predicate and rerun. If host qualification passes, execute CP35 baseline replay from the committed, checksum-verified review kit, then native RUN002 build.

@@ -725,7 +725,7 @@ bool bootOwner(ProviderCase kind)
 		const bool cleanupOk=unmapFailure ? detail.cleanupStatus==B_BUSY
 			&& !f.released && f.display && f.power && f.oldViews && f.registerViews
 			: routeLost ? detail.cleanupStatus==B_BUSY && !f.released && f.display && f.power
-				&& !f.oldViews && !f.registerViews
+				&& !f.oldViews && f.registerViews==3
 			: detail.cleanupStatus==B_OK && f.released && !f.display && !f.power
 				&& !f.oldViews && !f.registerViews;
 		const bool phaseOk=index==10
