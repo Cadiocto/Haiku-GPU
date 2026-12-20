@@ -91,7 +91,12 @@ int main()
 	assert(!n150_valid_platform_status_v2(bad));
 	bad=s; bad.nativeStatus=0;
 	assert(!n150_valid_platform_status_v2(bad));
+	// A candidate can be blocked before any GPU publication while its
+	// predecessor/VT-d owner remains quarantined. These are separate states.
 	bad=s; bad.dmaTransition=N150_DMA_QUARANTINED; bad.outcome=N150_REPORT_BLOCKED;
+	bad.gpuSubmission=N150_GPU_NONE; bad.verification=N150_VERIFY_NONE;
+	assert(n150_valid_platform_status_v2(bad));
+	bad.gpuSubmission=N150_GPU_PUBLISHED;
 	assert(!n150_valid_platform_status_v2(bad));
 	bad=s; bad.gpuSubmission=N150_GPU_UNCERTAIN; bad.outcome=N150_REPORT_FAILED;
 	assert(!n150_valid_platform_status_v2(bad));

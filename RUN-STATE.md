@@ -460,3 +460,12 @@ The next workflow checkpoint expands the same serial native job to run the CP36 
 - Correction: v2 now permits DMA quarantine with GPU submission NONE and candidate NOT_RUN. If a GPU command was published/uncertain, candidate outcome must still be QUARANTINED. Added ABI test for early VT-d quarantine and route-loss fixture expectation.
 - CP35 pack: a single-layer \`tar.xz\` archive was built from the immutable extracted CP35 review inputs; SHA-256 \`04f66b3d87c3cb00227cf3d409194ead62785e4405c945abed6888c86c30cf61\`; manifest 221 entries, review assets 5. CI is updated to verify checksum, extract, and run full replay against the pinned CP35 git object tree.
 - Next: execute the next serial runner to qualify the v2 transition, all provider cases, CP35 replay, and native RUN002 build. No Live/QEMU/physical execution.
+
+## CP36 host test run 15 — quarantine test expectation correction
+
+- Run: [50692637388](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50692637388), source SHA \`980d09240844b99b7b91a9b3ce9febaee9688900\`.
+- Result: CP36 host qualification failed at \`tests/run002_platform_evidence.cpp:95\`. The previous C/C++ regressions and strict candidate-ledger validator had passed: 13/13 known negatives, 20 further contradictions rejected, 20/20 synthetic positive consistency controls, QEMU \`NOT_RUN\`.
+- The failing assertion still expected \`DMA_QUARANTINED + GPU_NONE + outcome=BLOCKED\` to be invalid. That is not valid as a universal rule: a candidate may be blocked before GPU publication while the separate VT-d owner remains quarantined.
+- Correction: accept the pre-publication case when \`gpuSubmission=NONE\` and verification is not complete; reject the same blocked outcome once GPU publication exists. The early VT-d \`NOT_RUN\` quarantine case is also retained.
+- CP35 baseline replay and native build were skipped because the host step failed first. No Live/QEMU/physical execution occurred.
+- Next: rerun on this ABI test correction. If host qualification passes, the same serial runner will verify the CP35 archive checksum, replay the 221-blob baseline and continue to native RUN002 build.
