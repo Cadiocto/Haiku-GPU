@@ -31,19 +31,24 @@ jobs:
           set -e
           printf 'CP36_HOST_TEST_EXIT_CODE=%s\\n' "$status" > out/CP36-HOST-TEST-STATUS.txt
           exit "$status"
-      - name: CP35 baseline replay status
+      - name: CP35 baseline replay
         run: |
           set -euo pipefail
-          if test -s experiments/run002/review/cp35-replay-inputs.zip; then
+          kit=experiments/run002/review
+          if test -s "$kit/cp35-replay-inputs.tar.xz" && test -s "$kit/cp35-replay-inputs.tar.xz.sha256"; then
+            (
+              cd "$kit"
+              sha256sum -c cp35-replay-inputs.tar.xz.sha256
+            )
             mkdir -p "$RUNNER_TEMP/cp35"
-            unzip -q experiments/run002/review/cp35-replay-inputs.zip -d "$RUNNER_TEMP/cp35"
-            export CP35_REFERENCE_KIT="$RUNNER_TEMP/cp35/cp35-replay-inputs"
+            tar -xJf "$kit/cp35-replay-inputs.tar.xz" -C "$RUNNER_TEMP/cp35"
+            export CP35_REFERENCE_KIT="$RUNNER_TEMP/cp35"
             bash experiments/run002/review/replay-cp35.sh 2>&1 | tee out/cp35-baseline-replay.log
             echo "CP35_BASELINE_REPLAY=PASS" > out/CP35-BASELINE-STATUS.txt
           else
             printf '%s\\n' \
               'CP35_BASELINE_REPLAY=NOT_RUN' \
-              'reason=review input ZIP is not committed to this branch' \
+              'reason=review input archive or SHA-256 sidecar is missing' \
               'the original FileNotFoundError occurred before baseline execution' \
               > out/CP35-BASELINE-STATUS.txt
           fi

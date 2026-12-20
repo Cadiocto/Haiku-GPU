@@ -165,3 +165,13 @@ The next workflow checkpoint expands the same serial native job to run the CP36 
 - Route-lost fixture (index 9) returned false before its per-fixture line was flushed; the debug print was still lost through child \`_exit\`. The current correction flushes the invalid-v2 and per-fixture diagnostic lines and prints actual phase, formatKnown and selectedAw fields.
 - Correction: model the VM-owned case as an early fail-closed \`acquire_policy\` refusal, with no selected AW and the prior-tree phase not reached. Route-lost's actual cleanup state is still being established; no clean teardown is assumed from the earlier output.
 - CP35 baseline/native build did not execute because host qualification failed. No Live/QEMU/physical execution occurred.
+
+## CP36 host test run 14 — pre-publication VT-d quarantine clarified
+
+- Run: [50691593137](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50691593137), source SHA \`ffee0ed09edc31c337df825bd6f37c0d2853f4f8\`.
+- Result: CP36 host qualification failed only in the provider fixtures 17/18; ABI and ledger regressions were already passing.
+- Route-lost (fixture 17) v2 diagnostics were valid in layout but rejected by the old cross-field rule: \`failure=TABLE_ROUTE_LOST\`, \`stage=prior_table_read\`, \`native_status=-6\`, \`cleanup_status=-1\`, \`dma_transition=QUARANTINED\`, \`gpu_submission=NONE\`, \`verification=NOT_RUN\`, \`outcome=NOT_RUN\`. This is a fail-closed VT-d/predecessor quarantine before any GPU submission. The candidate must remain NOT_RUN; the separate DMA state accurately says quarantined.
+- VM-owned prior range (fixture 18) is correctly rejected earlier by \`acquire_policy\` during policy page scanning, before \`N150_PRIOR\` and before AW selection. It must not be reported as a later root-reservation failure.
+- Correction: v2 now permits DMA quarantine with GPU submission NONE and candidate NOT_RUN. If a GPU command was published/uncertain, candidate outcome must still be QUARANTINED. Added ABI test for early VT-d quarantine and route-loss fixture expectation.
+- CP35 pack: a single-layer \`tar.xz\` archive was built from the immutable extracted CP35 review inputs; SHA-256 \`04f66b3d87c3cb00227cf3d409194ead62785e4405c945abed6888c86c30cf61\`; manifest 221 entries, review assets 5. CI is updated to verify checksum, extract, and run full replay against the pinned CP35 git object tree.
+- Next: execute the next serial runner to qualify the v2 transition, all provider cases, CP35 replay, and native RUN002 build. No Live/QEMU/physical execution.

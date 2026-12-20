@@ -735,7 +735,7 @@ bool bootOwner(ProviderCase kind)
 		const bool failureOk=detail.firstFailure==expectedFailure[index]
 			&& detail.failureStage==expectedStage[index] && detail.nativeStatus!=0;
 		const bool publicationOk=detail.gpuSubmission==N150_GPU_NONE
-			&& detail.dmaTransition==N150_DMA_NOT_STARTED;
+			&& detail.dmaTransition==(routeLost ? N150_DMA_QUARANTINED : N150_DMA_NOT_STARTED);
 		const bool resourcesOk=!f.commands && !f.entered && !f.dataLive && !f.slLive;
 		const bool ok=resultState && cleanupOk && phaseOk && failureOk && publicationOk && resourcesOk;
 		printf("%s prior fixture %u first_failure=%s expected=%s failure_stage=%s expected_stage=%s "

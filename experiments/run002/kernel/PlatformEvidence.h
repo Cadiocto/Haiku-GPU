@@ -222,7 +222,13 @@ inline bool n150_valid_platform_status_v2(const n150_platform_status_v2& s)
 	} else if (s.failureStage==N150_FAIL_STAGE_NONE
 		|| s.nativeStatus==N150_NATIVE_STATUS_UNSET || s.nativeStatus==0)
 		return false;
+	// VT-d quarantine can happen before any GPU submission (for example
+	// predecessor drift while preparing a mapping). In that state the
+	// candidate outcome remains NOT_RUN and no GPU operation is implied.
+	// Once GPU publication exists, uncertain/quarantined work must be
+	// reflected in the candidate outcome as QUARANTINED.
 	if (s.dmaTransition==N150_DMA_QUARANTINED
+		&& s.gpuSubmission!=N150_GPU_NONE
 		&& s.outcome!=N150_REPORT_QUARANTINED)
 		return false;
 	if (s.gpuSubmission==N150_GPU_UNCERTAIN

@@ -53,6 +53,23 @@ int main()
 	s.verification=N150_VERIFY_NONE;
 	assert(n150_valid_platform_status_v2(s));
 
+	// VT-d/predecessor quarantine can precede GPU publication. It is
+	// independently reported and must not fabricate a GPU quarantine.
+	n150_platform_status_v2 earlyQuarantine{};
+	earlyQuarantine.version=2;
+	earlyQuarantine.size=sizeof(earlyQuarantine);
+	earlyQuarantine.outcome=N150_REPORT_NOT_RUN;
+	earlyQuarantine.verification=N150_VERIFY_NOT_RUN;
+	earlyQuarantine.gpuSubmission=N150_GPU_NONE;
+	earlyQuarantine.dmaTransition=N150_DMA_QUARANTINED;
+	earlyQuarantine.cleanupStatus=-1;
+	earlyQuarantine.firstFailure=N150_FAIL_TREE_CHANGED;
+	earlyQuarantine.failureStage=N150_FAIL_STAGE_PRIOR_TREE_RECHECK;
+	earlyQuarantine.nativeStatus=-2;
+	assert(n150_valid_platform_status_v2(earlyQuarantine));
+	earlyQuarantine.gpuSubmission=N150_GPU_PUBLISHED;
+	assert(!n150_valid_platform_status_v2(earlyQuarantine));
+
 	auto bad=s;
 	bad.version=3;
 	assert(!n150_valid_platform_status_v2(bad));
