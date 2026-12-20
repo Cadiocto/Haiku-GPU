@@ -133,23 +133,39 @@ bool grant(void*,uint64_t e,const DmarLayout& d,const NativeScanoutInfo& scan,
 	DmaRange& aperture,unsigned& bits,uint16_t& domain)
 {
 	MutexLocker guard(sLock);
-	if (!raw(e) || sGranted) return false;
+	const auto reject=[&](uint32_t reason,int32_t status) {
+		n150_latch_first_failure(sStatusV2,N150_FAIL_STAGE_ACQUIRE_GRANT,reason,status);
+		return false;
+	};
+	if (!raw(e) || sGranted)
+		return reject(N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 	sStatus.phase=N150_DOMAIN;
 	DmarLayout verify{};
-	if (!snapshot(verify) || !actual46d4(sProfile,d,scan)
-		|| !actual46d4(sProfile,verify,scan) || !sameNativeScanout(scan,sScan)
-		|| d.rangeCount!=1 || !d.units[0].endpointN150 || d.units[0].includeAll
+	if (!snapshot(verify))
+		return reject(N150_FAIL_DMAR_SNAPSHOT_FAILED,B_BAD_DATA);
+	if (!actual46d4(sProfile,d,scan) || !actual46d4(sProfile,verify,scan))
+		return reject(N150_FAIL_PROFILE_MISMATCH,B_BAD_DATA);
+	if (!sameNativeScanout(scan,sScan))
+		return reject(N150_FAIL_SCANOUT_MISMATCH,B_BAD_DATA);
+	if (d.addressBits!=39 || d.unitCount!=2 || d.rangeCount!=1
+		|| !d.units[0].endpointN150 || d.units[0].includeAll
 		|| d.units[1].endpointN150 || !d.units[1].includeAll
-		|| d.units[0].ambiguousScope || d.units[1].ambiguousScope
-		|| !sameRange(d.reserved[0],sLayout.reserved[0])
-		|| !sameRange(d.reserved[0],verify.reserved[0])) return false;
+		|| d.units[0].ambiguousScope || d.units[1].ambiguousScope)
+		return reject(N150_FAIL_SCOPE_MISMATCH,B_NOT_ALLOWED);
+	if (!sameRange(d.reserved[0],sLayout.reserved[0])
+		|| !sameRange(d.reserved[0],verify.reserved[0]))
+		return reject(N150_FAIL_RMRR_MISMATCH,B_BAD_DATA);
 	sStatus.phase=N150_EFI;
 	size_t bytes=0;
 	const auto* item=get_boot_item(N150_EFI_INVENTORY_ITEM,&bytes);
-	if (!item || bytes!=sizeof(n150_efi::Inventory)
-		|| reinterpret_cast<uintptr_t>(item)%alignof(n150_efi::Inventory)) return false;
+	if (!item)
+		return reject(N150_FAIL_EFI_MISSING,B_ENTRY_NOT_FOUND);
+	if (bytes!=sizeof(n150_efi::Inventory)
+		|| reinterpret_cast<uintptr_t>(item)%alignof(n150_efi::Inventory))
+		return reject(N150_FAIL_EFI_INVALID,B_BAD_DATA);
 	sInventory=static_cast<const n150_efi::Inventory*>(item);
-	if (!n150_efi::valid(*sInventory)) return false;
+	if (!n150_efi::valid(*sInventory))
+		return reject(N150_FAIL_EFI_INVALID,B_BAD_DATA);
 	// Fresh, single-requester namespace. Never allocate in the firmware
 	// identity ranges. The dedicated unit is globally flushed before TES.
 	constexpr uint64_t size=2u<<20;
@@ -162,9 +178,13 @@ bool grant(void*,uint64_t e,const DmarLayout& d,const NativeScanoutInfo& scan,
 		if (!clear) continue;
 		aperture=candidate; bits=d.addressBits; domain=2;
 		sGranted=true;
-		return raw(e);
+		if (!raw(e)) {
+			sGranted=false;
+			return reject(N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+		}
+		return true;
 	}
-	return false;
+	return reject(N150_FAIL_APERTURE_UNAVAILABLE,B_NO_MEMORY);
 }
 bool reserved(void*,uint64_t e,DmaRange range,uint32_t failureStage)
 {

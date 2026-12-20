@@ -69,3 +69,22 @@
 - main, установленная RenkuOS и физический запуск R17 не затрагиваются.
 
 Этот документационный коммит не утверждает, что исправления TL-020/TL-022 интегрированы или прошли тесты. Подготовленные в предыдущей попытке Git blobs не вошли в дерево коммита и не считаются сохранённой реализацией. Их нельзя использовать как доказательство выполненной работы; изменения надо повторно внести на актуальную базу, с тестами и журналом.
+
+## 21 декабря 2026 · CP36 WIP
+
+| Checkpoint | Parent / commit | Changes | Verification |
+|---|---|---|---|
+| CP36-CI-01 | `6ad37a384037100e5f5d0fbecedf7a82af5bf10c` → `ce472c1421f84c51572f0f53ff7bbd4de0068bb4` | `.github/workflows/n150-live.yml`: removed automatic push trigger; Live job now requires manual workflow dispatch | GitHub ref and commit re-read; only one file changed; parent exact |
+| CP36-P0-WIP | `ce472c1421f84c51572f0f53ff7bbd4de0068bb4` → `4b4d132c6c508afc16782d64dc761aaacf1f8230` | 20 files: typed VT-d first failure, separate cleanup/DMA/GPU states, v2 ABI, tests, R17 validator and staging include | GitHub ref, commit parent, changed files and seven critical blob SHA re-read |
+
+### CP35 baseline path repair
+Initial supplied replay stopped at FileNotFoundError before reading baseline inputs. Correct path is `reference-kit/evidence/blobs-cp35.tsv`; patches/expected outputs live under `reference-kit/review/`. The path-aware runner `experiments/run002/review/replay-cp35.sh` now validates asset layout independently of CWD. Extracted kit result: `CP35_PATHS_OK manifest_entries=221 review_inputs=5`. Full baseline replay: NOT_RUN (no local Git object database and no clean CP35 export in this execution environment).
+
+### Test/build result
+- New CP36 host test suite on commit `4b4d132...`: NOT_RUN.
+- Existing partial focused snapshot tests in the earlier environment: historical PASS only; they are not results for this commit and are not credited here.
+- Native RenkuOS x86_64 build: NOT_RUN.
+- QEMU/physical hardware: no new run. R17 FAILED remains historical source of truth.
+- Live ISO workflow: manual-only; no push-triggered run is intended.
+
+Next: validate Platform46d4 grant first-failure paths, run host qualification, expand existing n150 native workflow to build the separate RUN002 targets, then execute one native runner build.

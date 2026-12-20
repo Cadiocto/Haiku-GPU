@@ -70,8 +70,7 @@ status_t reportControl(void* cookie,uint32 op,void* out,size_t bytes)
 			details.verification=result.outcome==N150_NOT_RUN ? N150_VERIFY_NOT_RUN
 				: result.verified==N150_EXEC_BOTH ? N150_VERIFY_COMPLETE
 				: result.verified ? N150_VERIFY_PARTIAL : N150_VERIFY_NONE;
-			if (result.outcome==N150_HARDWARE_PASSED && result.verified==N150_EXEC_BOTH
-				&& result.teardown==B_OK)
+			if (result.verified==N150_EXEC_BOTH)
 				details.gpuSubmission=N150_GPU_RETIRED;
 			else if (result.outcome==N150_QUARANTINED && result.submitted)
 				details.gpuSubmission=N150_GPU_UNCERTAIN;

@@ -362,3 +362,14 @@
 - **HYPOTHESES / NEXT STEPS:** переносить графические BO на постоянный процесс владения IGD, не делать захват VT-d частью отправки каждой команды. Первый физический эксперимент проверяет только BCS0. Условия холодного приёма остаются отказоустойчивыми; не обходить проверку firmware/GT при отказе.
 - **RECOVERY:** установленный RC2, исходники релизного драйвера, три исходных бинарника и поворот 90° не изменены. Никаких CI, Codex или Work.
 - **BUILD STATUS · финальная квалификация USB:** R17 с кодом 50b6871 загружен через QEMU xHCI/OVMF; EFI совпал с нативным загрузчиком, извлечённые экспериментальные драйвер и v2 совпали с нативными ELF. Старый Intel-драйвер в Live отсутствует; оба accelerant побайтово совпадают с RC2. Отчёт: modules=7f live_usb=1, NOT_RUN и не было отправок. [SHA и результаты](experiments/run002/evidence/R17-BUILD.txt). [Порядок первого физического запуска и отката](experiments/run002/boot/R17-LIVE-RU.md).
+
+## CP36 WIP · 21.12.2026
+
+**Published branch:** `fix/intel-extreme-n150`  
+**Remote HEAD at checkpoint:** `4b4d132c6c508afc16782d64dc761aaacf1f8230`  
+**Parent:** `ce472c1421f84c51572f0f53ff7bbd4de0068bb4`  
+**CP35 base:** `6ad37a384037100e5f5d0fbecedf7a82af5bf10c`
+
+Ветка содержит WIP CP36 TL-022/TL-020: typed predecessor refusal matrix; immutable first failure; separate native/cleanup/DMA/GPU diagnostic channels; v2 ABI with v1 prefix; strict ledger parser and regression fixtures. Path resolution for CP35 replay has a verified `--check-paths` pass (221 manifest entries + five review assets).
+
+**Not yet qualified:** complete host tests on this exact branch SHA, native x86_64 module build, artifact inspection. CP35 baseline replay remains NOT_RUN until the complete baseline Git objects and review kit are available in a runner. Live ISO/QEMU push trigger is manual-only. No installation or hardware test.

@@ -38,7 +38,7 @@ constexpr uint64_t fw=0x1000000, tables=0x2000000, payload=0x3000000;
 uint64_t va=0x5000000;
 enum ProviderCase { Other, Cold, Installed, GuC, LostPark, WakeTimeout, ChangedPicture, NoWriter,
 	MissingRoot, RootInRmrr, UnknownChild, ForeignSlot, OldWalk, LargeLeaf, Drift,
-	MapFail, MapNull, RouteLost, VmRoot, UnmapFail, ProviderEnd };
+	MapFail, MapNull, RouteLost, VmRoot, UnmapFail, GrantNoEfi, GrantInvalidEfi, ProviderEnd };
 ProviderCase boot=Other;
 uint32_t regs[0x1e0000/4]{};
 uint32_t& reg(unsigned offset) { return regs[offset/4]; }
@@ -628,6 +628,8 @@ bool bootOwner(ProviderCase kind)
 	boot=kind;
 	f.init(PairOk,FourOnly);
 	switch (kind) {
+		case GrantNoEfi: f.mode=NoEfi; break;
+		case GrantInvalidEfi: f.inv.magic=0; break;
 		case MissingRoot:
 			f.inv.span[0].base+=4096; f.inv.span[0].bytes-=4096; break;
 		case RootInRmrr: f.put(32,rmrr); break;
@@ -663,6 +665,24 @@ bool bootOwner(ProviderCase kind)
 	NativeIdentityBackend scope(held);
 	NativeTranslatedDma native(scope,callbacks);
 	const auto session=dmaSession(native);
+	if (kind==GrantNoEfi || kind==GrantInvalidEfi) {
+		const DmaLeaseResult result=session.acquire();
+		n150_platform_status_v2 detail{};
+		assert(c->diagnosticsV2(&detail)==B_OK && n150_valid_platform_status_v2(detail));
+		const uint32_t expected=kind==GrantNoEfi
+			? N150_FAIL_EFI_MISSING : N150_FAIL_EFI_INVALID;
+		const int32_t expectedStatus=kind==GrantNoEfi ? B_ENTRY_NOT_FOUND : B_BAD_DATA;
+		const bool ok=result==DmaLeaseResult::Stale
+			&& detail.v1.phase==N150_EFI && detail.failureStage==N150_FAIL_STAGE_ACQUIRE_GRANT
+			&& detail.firstFailure==expected && detail.nativeStatus==expectedStatus
+			&& detail.cleanupStatus==B_OK && detail.dmaTransition==N150_DMA_NOT_STARTED
+			&& detail.gpuSubmission==N150_GPU_NONE && detail.verification==N150_VERIFY_NOT_RUN
+			&& f.released && !f.display && !f.power && !f.commands && !f.entered;
+		printf("%s grant fixture %s first_failure=%s cleanup=%s\\n",
+			ok?"PASS":"FAIL",kind==GrantNoEfi?"missing EFI":"invalid EFI",
+			n150_failure_name(detail.firstFailure),detail.cleanupStatus==0?"OK":"RETAINED");
+		return ok;
+	}
 	if (kind>=MissingRoot) {
 		const DmaLeaseResult result=session.acquire();
 		n150_platform_status_v2 detail{};

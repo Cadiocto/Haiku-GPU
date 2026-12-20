@@ -11,7 +11,7 @@ inline bool n150_latch_first_failure(n150_platform_status_v2& status,
 {
 	if (!failure || status.firstFailure) return false;
 	if (stage==N150_FAIL_STAGE_NONE || stage>N150_FAIL_STAGE_CLEANUP
-		|| failure>N150_FAIL_PLATFORM_RELEASE_FAILED)
+		|| failure>N150_FAIL_APERTURE_UNAVAILABLE)
 		return false;
 	status.failureStage=stage;
 	status.firstFailure=failure;

@@ -122,3 +122,12 @@ RenkuOS-N150-RC2-x86_64-anyboot.iso • 690814976 bytes • SHA256 fa85b05ba7d77
 - [Разбор i915 и VT-d](experiments/run002/kernel/VTD-TAKEOVER.md#r17--какие-ограничения-не-относятся-к-требованиям-i915): стабильный домен ядра на весь срок владения IGD вместо переключения RTADDR для каждого задания. Холодный Live не получает полномочий на смену чужого активного домена.
 - Проверка отчёта требует согласованной пары BCS, восстановления VT-d, подтверждённого экрана и формата таблиц. На физическом N150: BCS0 NOT_RUN; RCS/Iris, GPU-композиция, iHD и приложения на аппаратном пути NOT TESTED. Программные GL и декодирование не засчитываются.
 - Финальный образ проверен с USB-загрузкой в QEMU: [контрольные суммы и состав](experiments/run002/evidence/R17-BUILD.txt). [Инструкция R17](experiments/run002/boot/R17-LIVE-RU.md) нужна только для первой физической проверки BCS0, не для установки.
+
+## CP36 implementation WIP · 21.12.2026
+
+Рабочая ветка `fix/intel-extreme-n150`, база CP35 `6ad37a384037100e5f5d0fbecedf7a82af5bf10c`.  
+Публикация WIP: `4b4d132c6c508afc16782d64dc761aaacf1f8230` (parent `ce472c1421f84c51572f0f53ff7bbd4de0068bb4`). Добавлены typed VT-d predecessor failure reasons, immutable first-failure latch, отдельные cleanup/DMA/GPU state, v2 reporting ABI (108 bytes; v1 prefix 64 bytes), regression fixtures и ledger validator. Host suite для этого commit ещё не запущена; native build NOT_RUN.
+
+Автоматический push-trigger Live ISO/QEMU выключен отдельным commit `ce472c1421f84c51572f0f53ff7bbd4de0068bb4`; Live workflow оставлен только для явного `workflow_dispatch`.
+
+CP35 replay: исходный лог завершился FileNotFoundError до baseline. Manifest фактически расположен в `reference-kit/evidence/`, review patches и expected outputs — в `reference-kit/review/`. Исправлен путь в replay harness; extracted-kit `--check-paths` подтвердил 221 manifest entries и пять review assets. Полный baseline replay NOT_RUN: текущая среда не имеет локального Git object database/clean 221-file export. Ошибку пути не выдавать за baseline failure.

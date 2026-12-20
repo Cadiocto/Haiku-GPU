@@ -95,3 +95,11 @@ passed. This is not a qualifying Chuwi Live or hardware acceleration.
 The owner subsequently booted the R17 Live image on the physical Chuwi MiniBook X N150. Hardware acceptance FAILED. The owner-visible execution ledger was candidate_execution=BLOCKED, phase=prior_tree, startup=-2147483633, submitted_mask=0, verified_mask=0, prior_AW=unknown, selected_AW=2, teardown=0. No BCS0 command was submitted. Therefore R17 does not establish hardware 2D, engine retirement, active domain change, or acceleration. This physical result supersedes the earlier "NOT_RUN on Chuwi" statements in the historical R16/R17 notes; those notes remain preserved as dated history.
 
 The exact report source and evidence limitations are recorded in R17-CHUWI-OWNER-REPORT.md. The seven prior_tree conditions in the Team Lead replay are simulated diagnostic cases; none is proven to be the laptop's actual cause. Do not retry R17.
+
+### Checkpoint 32 · CP36 WIP · 21 December 2026
+
+GitHub WIP source is `4b4d132c6c508afc16782d64dc761aaacf1f8230`. The separate Live/ISO workflow no longer runs automatically on development pushes.
+
+Typed VT-d predecessor failure reasons, immutable first-failure and separate cleanup/DMA/GPU reporting have been staged with an ABI v2 (108 bytes; v1-compatible 64-byte prefix). The v2 structure also has a verification-state field and cross-field validation. The host fixtures and candidate-ledger validator were added to the existing host runner.
+
+**Not yet qualified:** host tests on the exact WIP commit and native x86_64 build have not run. CP35 path check found the correct manifest/review locations (221 manifest entries), but the complete baseline replay is NOT_RUN until the baseline git objects and full input kit are available in a runner. No new QEMU, Live ISO, installation or physical test. R17 physical acceptance remains FAILED.
