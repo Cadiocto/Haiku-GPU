@@ -172,3 +172,11 @@ The next workflow checkpoint expands the same serial native job to run the CP36 
 - A follow-up fixture update distinguishes route-loss retained cleanup from normal successful cleanup, prints the actual/expected failure code and stage plus each independent predicate, and flushes before the child process exits. No physical addresses, IOVAs or page-table data are printed.
 - CP35 baseline and native RUN002 build did not execute because host qualification failed first. No Live/QEMU/physical execution occurred.
 - Next: use the per-predicate output to set the exact expected outcome for each case, then rerun the serial qualification.
+
+## CP36 host test run 13 — early policy-stage VM refusal identified
+
+- Run: [50691371258](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50691371258), source SHA \`e9c3a2ec04944cbb04d65af83ec3cc6d980228c3\`.
+- Result: CP36 host qualification failed. Prior predecessor refusal fixtures 0–8 and 11 passed. The VM-owned fixture (index 10) reported first failure \`TABLE_VM_OWNED\` but at \`acquire_policy\`, not \`prior_reservation\`. That is consistent with the production order: \`buildPolicy()\` rejects the EFI/VM-owned range before the code reaches \`N150_PRIOR\` or selects an AW. The test incorrectly expected a later-stage root reservation check.
+- Route-lost fixture (index 9) returned false before its per-fixture line was flushed; the debug print was still lost through child \`_exit\`. The current correction flushes the invalid-v2 and per-fixture diagnostic lines and prints actual phase, formatKnown and selectedAw fields.
+- Correction: model the VM-owned case as an early fail-closed \`acquire_policy\` refusal, with no selected AW and the prior-tree phase not reached. Route-lost's actual cleanup state is still being established; no clean teardown is assumed from the earlier output.
+- CP35 baseline/native build did not execute because host qualification failed. No Live/QEMU/physical execution occurred.
