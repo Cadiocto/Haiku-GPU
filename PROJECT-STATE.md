@@ -164,3 +164,12 @@ The next workflow checkpoint expands the same serial native job to run the CP36 
 - Correction: preserve v1 at exactly 64 bytes; set v1 \`phase\` offset 24; explicitly add \`reserved2\` at v2 offset 108 so the 112-byte layout has no implicit tail padding. V2 validates both reserved words as zero. Compile-time assertions and host tests now check the full layout.
 - Native RUN002 targets were not built on run 8 because the host step failed. No Live/QEMU/physical execution occurred.
 - Next: run the serial host + native workflow against the corrected ABI commit; if host passes, inspect stage-source and native Jam results.
+
+## CP36 host test run 9 — compile integration defects and correction
+
+- Run: [50690434633](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50690434633), source SHA \`778bc52a7c15d792c66bb4fcfa9508bd19df576f\`.
+- Result: CP36 host qualification failed with exit code 1. The v1/v2 ABI static assertions passed on this run. The ledger validator also passed all 13 CP35 negative examples, 20 further contradictory examples and 20/20 synthetic positive consistency controls; historical QEMU remains \`NOT_RUN\`.
+- Compile failures in the new \`coverageMatrix()\` integration fixture: missing include for \`decodeN150DmarV2\`; local \`bytes[136]\` shadowed the 64 MiB fixture range constant; status enum conditional required explicit \`int32_t\` conversion. The native source also referenced \`B_ERROR\`, which is not declared in the pinned RenkuOS headers.
+- Corrections: include \`N150DmarProfile.h\`; rename the local ACPI buffer to \`dmarBytes\`; cast both status alternatives to \`int32_t\`; use the already-supported \`B_BAD_DATA\` as the generic read/diagnostic error status.
+- Baseline replay and native RUN002 build did not execute because host qualification failed first. No Live/QEMU/physical execution occurred.
+- Next: rerun on the corrected source commit. Any additional compiler or test failures must be recorded and fixed without weakening admission or DMA safety.

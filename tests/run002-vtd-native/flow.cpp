@@ -4,6 +4,7 @@
 #include "NativeTranslatedDma.h"
 #include "BootReservationCheck.h"
 #include "CandidatePlatformContract.h"
+#include "N150DmarProfile.h"
 extern "C" module_info* modules[];
 bool gKernelShutdown=false;
 #include "NativeCache.h"
@@ -560,11 +561,12 @@ bool coverageMatrix()
 {
 	boot=Cold;
 	f.init(PairOk,FourOnly);
-	uint8_t bytes[136]{};
+	uint8_t dmarBytes[136]{};
 	size_t length=0;
-	assert(dmar.snapshot(bytes,sizeof(bytes),&length)==B_OK && length==sizeof(bytes));
+	assert(dmar.snapshot(dmarBytes,sizeof(dmarBytes),&length)==B_OK
+		&& length==sizeof(dmarBytes));
 	DmarLayout d{};
-	assert(decodeN150DmarV2(bytes,length,0,d));
+	assert(decodeN150DmarV2(dmarBytes,length,0,d));
 	NativeScanoutInfo scan{};
 	scan.bar0={0x90000000,16u<<20};
 	scan.bar2={0xa0000000,256u<<20};
@@ -591,7 +593,7 @@ bool coverageMatrix()
 	f.init(PairOk,FourOnly);
 	d.units[1].includeAll=false;
 	ok &= check(BootCoverage::WrongScope,fw,"wrong_scope");
-	assert(decodeN150DmarV2(bytes,length,0,d));
+	assert(decodeN150DmarV2(dmarBytes,length,0,d));
 	f.init(PairOk,FourOnly);
 	scan.bar0={rmrr,4096};
 	ok &= check(BootCoverage::DeviceOverlap,fw,"device_overlap");
@@ -671,7 +673,8 @@ bool bootOwner(ProviderCase kind)
 		assert(c->diagnosticsV2(&detail)==B_OK && n150_valid_platform_status_v2(detail));
 		const uint32_t expected=kind==GrantNoEfi
 			? N150_FAIL_EFI_MISSING : N150_FAIL_EFI_INVALID;
-		const int32_t expectedStatus=kind==GrantNoEfi ? B_ENTRY_NOT_FOUND : B_BAD_DATA;
+		const int32_t expectedStatus=kind==GrantNoEfi
+			? static_cast<int32_t>(B_ENTRY_NOT_FOUND) : static_cast<int32_t>(B_BAD_DATA);
 		const bool ok=result==DmaLeaseResult::Stale
 			&& detail.v1.phase==N150_EFI && detail.failureStage==N150_FAIL_STAGE_ACQUIRE_GRANT
 			&& detail.firstFailure==expected && detail.nativeStatus==expectedStatus

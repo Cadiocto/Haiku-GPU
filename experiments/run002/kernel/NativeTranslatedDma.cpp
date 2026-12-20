@@ -138,7 +138,7 @@ bool NativeTranslatedDma::readPrior(uint64_t at,uint64_t* words)
 	if (fPriorArea<0)
 		return reject(N150_FAIL_TABLE_MAP_FAILED,fPriorArea);
 	if (!cpu) {
-		const bool refused=reject(N150_FAIL_TABLE_MAP_NULL,B_ERROR);
+		const bool refused=reject(N150_FAIL_TABLE_MAP_NULL,B_BAD_DATA);
 		const status_t cleanup=delete_area(fPriorArea);
 		if (cleanup!=B_OK)
 			reportCleanup(cleanup);
@@ -193,7 +193,7 @@ void NativeTranslatedDma::latchFailure(uint32_t stage,uint32_t failure,int32_t n
 	if (!failure || fFirstFailure) return;
 	fFirstFailure=failure;
 	fFailureStage=stage;
-	fNativeStatus=nativeStatus ? nativeStatus : B_ERROR;
+	fNativeStatus=nativeStatus ? nativeStatus : B_BAD_DATA;
 	if (fHandoff.failure)
 		fHandoff.failure(fHandoff.cookie,fDiagnosticEpoch,stage,failure,fNativeStatus);
 }
@@ -309,7 +309,7 @@ DmaLeaseResult NativeTranslatedDma::acquire()
 	if (fMmio<0)
 		return fail(N150_FAIL_STAGE_DRHD_MAPPING,N150_FAIL_DRHD_MAP_FAILED,fMmio);
 	if (!fRegistersCpu)
-		return fail(N150_FAIL_STAGE_DRHD_MAPPING,N150_FAIL_DRHD_MAP_NULL,B_ERROR);
+		return fail(N150_FAIL_STAGE_DRHD_MAPPING,N150_FAIL_DRHD_MAP_NULL,B_BAD_DATA);
 	if (!fRegisters.arm(e,fHostBits,fDomain))
 		return fail(N150_FAIL_STAGE_DRHD_ARM,N150_FAIL_REGISTER_ARM_REJECTED,B_NOT_ALLOWED);
 	record(N150_PRIOR);
@@ -404,7 +404,7 @@ bool NativeTranslatedDma::seal()
 	if (prepared!=B_OK)
 		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_TABLE_IMAGE_PREPARE,prepared),false;
 	if (!syncPinnedVtdTables(fImage.fCpu,fImage.fPages))
-		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_TABLE_SYNC_FAILED,B_ERROR),false;
+		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_TABLE_SYNC_FAILED,B_BAD_DATA),false;
 	// VM allocation and table sync can take time. Revalidate the retained
 	// predecessor after staging, before allowing any remapper write.
 	if (fImage.fAw!=fRegisters.selectedWalk()
