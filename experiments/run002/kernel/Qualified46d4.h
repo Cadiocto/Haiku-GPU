@@ -5,13 +5,18 @@
 #include "NativeScanout.h"
 
 namespace n150_copy {
-// Contract supplied by a boot platform owner, NOT EFI variables, report
-// fields, model data or an allowlist. Only a provider with actual kernel/
-// firmware exclusion may export it. It cannot program a GPU job.
+// Hardware layout selector, never a boolean assertion of ownership.
+// ADL-N uses the ADL-P Gen12LP register map (Linux v6.16 i915_pci.c).
+enum class EngineLayout : uint8_t { Unsupported, AdlNGen12Lp };
+inline EngineLayout engineLayout(const NativeScanoutInfo& live)
+{
+	return live.pciIdentity==0x46d48086 && live.pciSubsystem==0x80391e50 && !live.revision
+		? EngineLayout::AdlNGen12Lp : EngineLayout::Unsupported;
+}
 struct Qualified46d4 {
 	uint16_t device,subsystemVendor,subsystemDevice,segment;
 	uint8_t revision;
-	bool primaryGtWake,contextWa,nonFlatCcs,maskedMode,colorBlt;
+	EngineLayout layout;
 	DmaRange bar0, bar2, ecam;
 	GgttSpan ggttAllowed;
 	// Physical DRHD bases have to match the newly parsed live DMAR table
@@ -29,7 +34,7 @@ inline bool valid46d4(const Qualified46d4& p)
 		return a.start>=b.start+b.bytes || b.start>=a.start+a.bytes;
 	};
 	if (p.device!=0x46d4 || p.subsystemVendor!=0x1e50 || p.subsystemDevice!=0x8039
-		|| p.revision || p.segment || !p.primaryGtWake || !p.contextWa || !p.nonFlatCcs
+		|| p.revision || p.segment || p.layout!=EngineLayout::AdlNGen12Lp
 		|| !validRange(p.bar0) || p.bar0.bytes!=(16u<<20) || (p.bar0.start&(p.bar0.bytes-1))
 		|| !validRange(p.bar2) || !validRange(p.ecam) || p.ecam.bytes!=4096
 		|| !disjoint(p.bar0,p.bar2) || !disjoint(p.bar0,p.ecam) || !disjoint(p.bar2,p.ecam)
@@ -51,7 +56,7 @@ inline bool sameRange(DmaRange a,DmaRange b)
 }
 inline bool actual46d4(const Qualified46d4& p,const DmarLayout& d,const NativeScanoutInfo& live)
 {
-	return valid46d4(p) && d.addressBits==39 && d.unitCount==2
+	return valid46d4(p) && engineLayout(live)==p.layout && d.addressBits==39 && d.unitCount==2
 		&& d.units[0].segment==0 && d.units[1].segment==0
 		&& d.units[0].mmio==p.remapper[0] && d.units[1].mmio==p.remapper[1]
 		&& sameRange(p.bar0,live.bar0) && sameRange(p.bar2,live.bar2)

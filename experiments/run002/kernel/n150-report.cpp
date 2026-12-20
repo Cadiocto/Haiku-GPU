@@ -122,6 +122,6 @@ int main()
 		ggttSample(r.ggttSample),r.ggttTableKiB,r.ggttScanoutPages,r.ggttScanoutRuns);
 	printf("native_pin_selftest=%u display_owner_module=%u display_owner_state=%u (no GPU DMA)\n",
 		r.nativePinProof,r.nativeDisplayModule,r.nativeDisplayState);
-	printf("submission_enabled=0 hardware_acceleration_tested=0 blocker_code=%u\n",r.blocker);
+	printf("probe_only submission_enabled=0 see_candidate_execution=1 blocker_code=%u\n",r.blocker);
 	return ferror(stdout) ? 3 : 0;
 }

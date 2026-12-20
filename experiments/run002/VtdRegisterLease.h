@@ -31,6 +31,8 @@ public:
 	uint64_t priorRoot() const { return fState==Armed ? fOldRoot : 0; }
 	bool arm(uint64_t,unsigned hostBits,uint16_t domain);
 	bool check(uint64_t);
+	uint64_t capability() const { return fCap; }
+	uint64_t extendedCapability() const { return fEcap; }
 	uint8_t supportedWalks() const { return fState==Armed ? vtdWalks(fCap) : 0; }
 	VtdAw selectedWalk() const { return vtdPreferred(supportedWalks()); }
 	bool activate(uint64_t root,VtdAw layout=VtdAw::Three);

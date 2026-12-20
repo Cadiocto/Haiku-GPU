@@ -1,0 +1,52 @@
+RENKU-N150 RUN002 read-only report v5
+efi_boot_inventory=valid records=10 bytes=3088 authority=none
+pci_8086_46d4_1e50_8039=rejected source=pci.bus_manager matches=0 revision=0
+dmar=unknown source=ACPICA stage=not_run status=0
+DRHD=unknown RMRR=unknown address_bits=unknown
+firmware_scope_0000_00_02_0=unknown source=DMAR (not an OS attachment)
+vtd_snapshot=unknown identity_dma_candidate=unknown
+boot_layout=unknown boot_area=unknown stride=0 active_scanout=unknown
+protected_dma_ranges=unknown dma_owner=unknown ggtt_owner=unknown bcs_owner=unknown bcs_context_46d4=unknown
+ggtt_scanout_sample=not_run table_kib=0 pages=0 runs=0 (not ownership)
+native_pin_selftest=1 display_owner_module=1 display_owner_state=0 (no GPU DMA)
+probe_only submission_enabled=0 see_candidate_execution=1 blocker_code=2
+
+[Experimental BCS execution ledger]
+platform_v2=loaded modules=7f live_usb=1 phase=none engine_mask=00 failed_engine=0 parked=0 domain_restored=0 picture=not_checked
+IGD CAP=unknown ECAP=unknown SAGAW=unknown MGAW=unknown prior_AW=unknown selected_AW=unknown
+candidate_execution=NOT_RUN
+
+[OpenGL pixel check]
+OpenGL load add-on: /boot/system/add-ons/opengl/Software Pipe
+OpenGL add-on registered: /boot/system/add-ons/opengl/Software Pipe
+GalliumContext: CreateDisplay: Using llvmpipe (LLVM 12.0.1, 256 bits) driver.
+GL_VENDOR=Mesa/X.org
+GL_RENDERER=llvmpipe (LLVM 12.0.1, 256 bits)
+GL_VERSION=4.5 (Compatibility Profile) Mesa 22.0.5 (git-530549e85f)
+center=255,0,0 corner=0,0,255 GL_error=0x0
+PASS: BGLView pixel check. GPU execution not established by this probe.
+gl_probe_exit=0
+
+[FFmpeg backend catalogue]
+runtime_avcodec=3940198 vaapi_device_type_compiled=0
+codec=H264 decoders=1 vaapi_device_context_paths=0 vaapi_frames_paths=0
+codec=HEVC decoders=1 vaapi_device_context_paths=0 vaapi_frames_paths=0
+codec=VP9 decoders=2 vaapi_device_context_paths=0 vaapi_frames_paths=0
+codec=AV1 decoders=2 vaapi_device_context_paths=0 vaapi_frames_paths=0
+device_initialized=0 decoder_opened=0 hardware_decode_executed=0
+codec_catalogue_exit=0
+
+[Native buffer lifetime and access test]
+buffer_lab=PASS native_pinned_cpu_storage=1 cross_open=denied gpu_dma=0 submission=0
+buffer_lab_exit=0
+
+[Media Kit synthetic software smoke]
+[libdav1d @ 0x2f9702e000] libdav1d 1.5.4
+[libdav1d @ 0x2f9702e400] libdav1d 1.5.4
+media_smoke=H264 result=PASS frames=3 path=software
+media_smoke=HEVC result=PASS frames=3 path=software
+media_smoke=VP9 result=PASS frames=3 path=software
+media_smoke=AV1 result=PASS frames=3 path=software
+hardware_video_decode_tested=0
+media_smoke_exit=0
+capture=complete

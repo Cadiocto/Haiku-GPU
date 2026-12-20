@@ -69,6 +69,9 @@ bool sample(n150_copy::NativeScanoutInfo& out)
 		|| !ecam || !n150_copy::sampleNativeScanout(sPci,sArea,stolen,ggc,out)
 		|| !sPciLease->check(sConfigEpoch)) return false;
 	out.ecam={ecam,4096};
+	out.pciIdentity=uint32_t(sPci.device_id)<<16|sPci.vendor_id;
+	out.pciSubsystem=uint32_t(sPci.u.h0.subsystem_id)<<16|sPci.u.h0.subsystem_vendor_id;
+	out.revision=sPci.revision;
 	return true;
 }
 
@@ -85,6 +88,29 @@ status_t scanout(uint64_t serial,n150_copy::NativeScanoutInfo* out)
 	}
 	mutex_unlock(&sLock);
 	return ok ? B_OK : B_NOT_ALLOWED;
+}
+
+status_t picture(uint64_t lease,void* copy,bool compare)
+{
+	mutex_lock(&sLock);
+	area_info info{};
+	status_t status=B_NOT_ALLOWED;
+	const size_t bytes=4800*1920;
+	if (copy && sState.held(lease) && sPciLease && sPciLease->check(sConfigEpoch)
+		&& get_area_info(sArea,&info)==B_OK && info.address && info.size>=bytes) {
+		// WC aperture. Read only the exact active linear surface.
+		asm volatile("mfence" ::: "memory");
+		auto* src=static_cast<const volatile uint32_t*>(info.address);
+		auto* dst=static_cast<uint32_t*>(copy);
+		status=B_OK;
+		for (size_t i=0;i<bytes/4;++i) {
+			if (!compare) dst[i]=src[i];
+			else if (dst[i]!=src[i]) { status=B_BAD_DATA; break; }
+		}
+		if (!sPciLease->check(sConfigEpoch)) status=B_NOT_ALLOWED;
+	}
+	mutex_unlock(&sLock);
+	return status;
 }
 
 status_t hold(uint64_t* lease)
@@ -153,7 +179,7 @@ status_t ops(int32 op,...)
 	return B_BAD_VALUE;
 }
 n150_display_owner_info sOwner={{RENKU_N150_DISPLAY_OWNER,0,ops},
-	attach,detach,observe,hold,check,release,scanout};
+	attach,detach,observe,hold,check,release,scanout,picture};
 }
 extern "C" {
 module_info* modules[]={&sOwner.info,nullptr};

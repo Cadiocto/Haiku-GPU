@@ -4,6 +4,7 @@
 #include <lock.h>
 #include "CandidateBootExercise.h"
 #include "CandidateBootProfile.h"
+#include "CandidatePlatformContract.h"
 #include "util/kernel_cpp.h"
 
 using namespace n150_copy;
@@ -91,6 +92,19 @@ status_t launch()
 	const uint64_t stopped=uint64_t(system_time());
 	result.elapsedUs=stopped>=started ? stopped-started : 0;
 	result.outcome=n150_finish_outcome(result,blocked,retained);
+	if (result.outcome==N150_HARDWARE_PASSED) {
+		n150_platform_contract_info* c=nullptr;
+		n150_platform_status detail{};
+		if (get_module(RENKU_N150_PLATFORM_CONTRACT,reinterpret_cast<module_info**>(&c))==B_OK) {
+			if (c && c->diagnostics) c->diagnostics(&detail);
+			put_module(RENKU_N150_PLATFORM_CONTRACT);
+		}
+		if (!detail.liveBoot || !detail.parked || !detail.restored || detail.picture!=1
+			|| !detail.formatKnown || !detail.selectedAw || detail.phase!=N150_COMPLETE) {
+			result.outcome=N150_FAILED;
+			result.verified=0; // no end-to-end pass when the panel changed
+		}
+	}
 	mutex_lock(&sLock);
 	sResult=result;
 	mutex_unlock(&sLock);

@@ -115,7 +115,8 @@ bool sampleNativeScanout(const pci_info& p,int32_t panel,DmaRange stolen,uint32_
 
 bool sameNativeScanout(const NativeScanoutInfo& a,const NativeScanoutInfo& b)
 {
-	if (!a.backing.pages || a.backing.pages!=b.backing.pages || !a.backing.runs
+	if (a.pciIdentity!=b.pciIdentity || a.pciSubsystem!=b.pciSubsystem || a.revision!=b.revision
+		|| !a.backing.pages || a.backing.pages!=b.backing.pages || !a.backing.runs
 		|| a.backing.runs>kScanoutRuns || a.backing.runs!=b.backing.runs
 		|| a.active.offset!=b.active.offset || a.active.bytes!=b.active.bytes
 		|| !equal(a.bar0,b.bar0) || !equal(a.bar2,b.bar2) || !equal(a.stolen,b.stolen) || !equal(a.ecam,b.ecam))

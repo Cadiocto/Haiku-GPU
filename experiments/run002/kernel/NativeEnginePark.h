@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: MIT
+#ifndef N150_NATIVE_ENGINE_PARK_H
+#define N150_NATIVE_ENGINE_PARK_H
+#include "PlatformEvidence.h"
+#include "EngineTopology46d4.h"
+#include "NativeScanout.h"
+namespace n150_copy {
+// One cold boot only. No engine reset, no display, PCI or DRHD writes here.
+// The caller owns GT + render forcewake until finish() has succeeded.
+class NativeEnginePark {
+public:
+	bool begin(const NativeScanoutInfo&,uint64_t epoch,bool (*held)(uint64_t),n150_platform_status&);
+	bool held(bool includeCopy) const;
+	bool finish();
+	bool attempted() const { return fCount!=0; }
+private:
+	struct Page { uint32_t offset; int32_t area; volatile uint32_t* words; };
+	Page fPages[12]{};
+	unsigned fCount=0;
+	uint64_t fEpoch=0;
+	bool (*fHeld)(uint64_t)=nullptr;
+	uint32_t fPresent=0,fWake=0,fStop=0;
+	bool fArmed=false,fLost=false;
+	TopologyFuseWords fFuse{};
+	bool map(DmaRange,uint32_t,bool);
+	uint32_t read(uint32_t) const;
+	bool write(uint32_t,uint32_t);
+	bool safe() const;
+	bool wake(unsigned,bool);
+	bool quiescent(unsigned,bool) const;
+	bool stop(unsigned,bool);
+};
+}
+#endif

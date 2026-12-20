@@ -2,6 +2,9 @@
 // Linux-only integration lab. No system devices, real addresses, DMA or GPU.
 #include "mock.h"
 #include "NativeTranslatedDma.h"
+#include "CandidatePlatformContract.h"
+extern "C" module_info* modules[];
+bool gKernelShutdown=false;
 #include "NativeCache.h"
 #include "CopyJob.h"
 #include "BcsContext.h"
@@ -9,6 +12,7 @@
 #include "Run002DmarSnapshot.h"
 #include <boot/n150_efi_reservations.h>
 #include <cassert>
+#include <initializer_list>
 #include <cstdio>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -29,7 +33,24 @@ const char* modes[]={"success","no grant","no inventory","interior VM","not park
 	"prior at table sync","prior during enable","prior before return",
 	"prior during return","display lost","RTADDR after IOTLB",
 	"BCS pair retire","BCS no fill","BCS no receipt","BCS loses DMA","BCS cancel before LOAD","BCS GGTT restore failure","missing park callback"};
-constexpr uint64_t fw=0x1000000, tables=0x2000000, payload=0x3000000, va=0x5000000;
+constexpr uint64_t fw=0x1000000, tables=0x2000000, payload=0x3000000;
+uint64_t va=0x5000000;
+enum ProviderCase { Other, Cold, Installed, GuC, LostPark, WakeTimeout, ChangedPicture, NoWriter, ProviderEnd };
+ProviderCase boot=Other;
+uint32_t regs[0x1e0000/4]{};
+uint32_t& reg(unsigned offset) { return regs[offset/4]; }
+void modelPost()
+{
+	for (auto b:{0x2000,0x22000,0x1c0000,0x1d0000,0x1c8000}) {
+		auto& mode=reg(b+0x9c);
+		if (mode&0x1000000) mode=(mode&0x100)|0x200;
+	}
+	if (boot!=WakeTimeout) {
+		reg(0xd50)=reg(0xa540)&1;
+		reg(0xd58)=reg(0xa548)&1;
+		reg(0xd70)=reg(0xa560)&1;
+	}
+}
 constexpr uint64_t unit=0x100000, shared=0x200000, rmrr=0x7c000000, bytes=68ULL<<20;
 constexpr unsigned jobs=kPageCount+kGlobalPages;
 constexpr uint32_t rtps=1U<<30, tes=1U<<31;
@@ -139,6 +160,7 @@ struct Fixture {
 status_t snapshot(void* target,size_t cap,size_t* actual)
 {
 	uint8_t b[136]{};
+	if (boot!=Other) assert(cap>=RENKU_N150_DMAR_CAPACITY);
 	assert(cap>=sizeof b); memcpy(b,"DMAR",4); memcpy(b+10,"INTEL EDK2    ",14);
 	b[4]=sizeof b; b[8]=2; b[36]=38; b[37]=5;
 	b[50]=24; b[58]=0x10; b[64]=1; b[65]=8; b[70]=2;
@@ -153,16 +175,22 @@ status_t snapshot(void* target,size_t cap,size_t* actual)
 n150_dmar_snapshot_module_info dmar{{},snapshot};
 n150_display_owner_info display{{},nullptr,nullptr,nullptr,
 	[](uint64_t* epoch)->status_t{ assert(!f.display); f.display=true; *epoch=71; return B_OK; },
-	[](uint64_t e){ return f.display && e==71; },
+	[](uint64_t e){
+		if (boot!=Other) { modelPost(); f.step(); }
+		return f.display && e==71;
+	},
 	[](uint64_t e,bool safe)->status_t{ assert(e==71 && safe && !f.power); f.display=false; return B_OK; },
 	[](uint64_t e,NativeScanoutInfo* s)->status_t{
 		assert(e==71 && f.display);
 		if (f.mode==LostDisplay && f.active) return B_BAD_DATA;
-		*s={}; s->bar0={0x90000000,16u<<20}; s->bar2={0xa0000000,256u<<20};
+		*s={}; s->pciIdentity=0x46d48086; s->pciSubsystem=0x80391e50; s->bar0={0x90000000,16u<<20}; s->bar2={0xa0000000,256u<<20};
 		s->ecam={0xc0010000,4096}; s->stolen={rmrr,64u<<20};
 		s->active={0,kScanoutPages*kGpuPage}; s->backing.pages=kScanoutPages;
 		s->backing.runs=1; s->backing.physical[0]={rmrr,s->active.bytes};
 		return B_OK;
+	},[](uint64_t e,void* copy,bool compare)->status_t {
+		assert(boot!=Other && e==71 && copy && f.display);
+		return compare && boot==ChangedPicture ? B_BAD_DATA:B_OK;
 	}};
 NativeVtdRetention retention{nullptr,
 	[](void*,uint64_t e,const DmarLayout&,const NativeScanoutInfo&){
@@ -179,7 +207,9 @@ NativeTranslatedHandoff handoff{nullptr,
 	},[](void*,uint64_t e){return e==71 && f.step();},
 	[](void*,uint64_t e,DmaRange r){
 		return e==71 && f.power && n150_efi::classify(f.inv,r.start,r.bytes)==n150_efi::kReserved;
-	}};
+	},[](void*,uint64_t e){return e==71 && f.power && f.display;},
+	[](void*,uint64_t e){return e==71 && f.power && f.display;},
+	[](void*,uint64_t,n150_phase,uint64_t,uint64_t,uint32_t,uint32_t){}};
 }
 namespace n150_copy {
 bool sameNativeScanout(const NativeScanoutInfo& a,const NativeScanoutInfo& b)
@@ -205,6 +235,10 @@ status_t get_module(const char* name,module_info** out)
 status_t put_module(const char*) { return B_OK; }
 const void* get_boot_item(const char* name,size_t* size)
 {
+	if (!strcmp(name,N150_CANDIDATE_BOOT_ITEM)) {
+		static unsigned char usb=1; *size=1;
+		return boot==Installed ? nullptr:&usb;
+	}
 	assert(!strcmp(name,N150_EFI_INVENTORY_ITEM)); *size=sizeof(f.inv);
 	return f.mode==NoEfi ? nullptr : &f.inv;
 }
@@ -217,6 +251,9 @@ uint64_t system_time() { return ++f.tick; }
 area_id map_physical_memory(const char*,uint64_t pa,size_t n,unsigned,unsigned prot,void** out)
 {
 	assert(f.power && n==4096);
+	if (boot!=Other && pa>=0x90000000 && pa<0x901e0000) {
+		*out=&reg(pa-0x90000000); return 100+int((pa-0x90000000)>>12);
+	}
 	if (pa==unit || pa==shared) {
 		assert(pa==unit || !(prot&B_KERNEL_WRITE_AREA));
 		*out=pa==unit?f.mmio:f.wildcard;
@@ -228,6 +265,10 @@ area_id map_physical_memory(const char*,uint64_t pa,size_t n,unsigned,unsigned p
 area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsigned)
 {
 	assert(lock==B_FULL_LOCK && f.power && !f.active);
+	if (boot!=Other && n==4800*1920) {
+		static unsigned char copy;
+		*out=&copy; return 32;
+	}
 	if (!f.dataLive) {
 		assert(n==sizeof(f.data)); *out=f.data; f.dataLive=true; return 30;
 	}
@@ -235,6 +276,7 @@ area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsig
 }
 status_t delete_area(area_id id)
 {
+	if (boot!=Other && (id>=100 || id==32)) return B_OK;
 	switch (id) {
 		case 11: case 12: case 13: assert(f.registerViews); --f.registerViews; break;
 		case 20: assert(f.oldViews); --f.oldViews; break;
@@ -498,10 +540,73 @@ bool runProfile(Profile profile)
 	std::fflush(stdout);
 	return passes==total;
 }
+// Run the actual v2 entry points, GT park and translated pair on the
+// existing isolated mock services. No test hooks in the target binaries.
+bool bootOwner(ProviderCase kind)
+{
+	boot=kind;
+	f.init(PairOk,FourOnly);
+	for (auto b:{0x2000,0x22000,0x1c0000,0x1d0000,0x1c8000}) reg(b+0x9c)=0x200;
+	reg(0x913c)=1; reg(0x9140)=0;
+	reg(0x130044)=reg(0xd84)=1; reg(0xc000)=kind==GuC ? 0:1;
+	auto* c=reinterpret_cast<n150_platform_contract_info*>(modules[0]);
+	assert(!strcmp(c->info.name,RENKU_N150_PLATFORM_CONTRACT) && c->info.ops(B_MODULE_INIT)==B_OK);
+	Qualified46d4 p{};
+	const auto got=c->describe(&p);
+	if (kind==Installed) return got!=B_OK && !f.display && !f.commands;
+	assert(got==B_OK && valid46d4(p) && !f.display);
+	NativeTranslatedHandoff callbacks{};
+	assert(c->translation(&callbacks)==B_OK && callbacks.complete());
+	const NativeVtdRetention held{c,
+		[](void* v,uint64_t e,const DmarLayout&,const NativeScanoutInfo& scan) {
+			auto* api=static_cast<n150_platform_contract_info*>(v);
+			Qualified46d4 profile{0x46d4,0x1e50,0x8039,0,0,engineLayout(scan),
+				scan.bar0,scan.bar2,scan.ecam,{(256-2)*1024*1024,2u<<20},{unit,shared}};
+			f.power=api->retain(e,&profile)==B_OK; return f.power;
+		},[](void* v,uint64_t e){return static_cast<n150_platform_contract_info*>(v)->check(e);},
+		[](void* v,uint64_t e){
+			f.released=static_cast<n150_platform_contract_info*>(v)->release(e)==B_OK;
+			f.power=!f.released; return f.released;
+		}};
+	NativeIdentityBackend scope(held);
+	NativeTranslatedDma native(scope,callbacks);
+	const auto session=dmaSession(native);
+	assert(session.acquire()==DmaLeaseResult::Ready);
+	va=kVaLimit-(2u<<20);
+	if (kind==GuC || kind==WakeTimeout || kind==LostPark || kind==NoWriter) {
+		PinnedCopyMemory mem;
+		if (kind==NoWriter) gKernelShutdown=true;
+		const auto rc=allocatePinnedCopy(mem,session.mapping,0,session.policy(71),true);
+		if (kind==GuC) return rc!=B_OK && !f.commands && session.release();
+		if (kind==NoWriter) return rc!=B_OK && !f.commands && !session.release();
+		if (kind==WakeTimeout) return rc==B_BUSY && !f.commands && !session.release() && f.dataLive;
+		assert(rc==B_OK && f.active);
+		reg(0x209c)=0x200; // RCS stop lost
+		return releaseUnpublishedCopy(mem)==B_BUSY && f.active && f.slLive && f.dataLive;
+	}
+	if (!runPair(session,PairOk)) return false;
+	n150_platform_status detail{};
+	assert(c->diagnostics(&detail)==B_OK);
+	return detail.cap==cap4 && detail.ecap==ecap4 && detail.formatKnown && detail.priorAw==2
+		&& detail.selectedAw==2 && detail.parked && detail.restored && detail.engines==31
+		&& detail.picture==(kind==ChangedPicture ? 2u:1u)
+		&& (detail.phase==N150_COMPLETE)==(kind!=ChangedPicture)
+		&& reg(0x209c)==0x200 && !reg(0xd50) && !reg(0xd58) && !reg(0xd70);
+}
 int main()
 {
 	bool ok=true;
 	for (unsigned p=0;p<ProfileCount;++p)
 		if (!runProfile(Profile(p))) ok=false;
+	for (unsigned i=Cold;i<ProviderEnd;++i) {
+		const pid_t child=fork();
+		assert(child>=0);
+		if (!child) _exit(bootOwner(ProviderCase(i))?0:1);
+		int status=0;
+		assert(waitpid(child,&status,0)==child);
+		const bool pass=WIFEXITED(status) && WEXITSTATUS(status)==0;
+		printf("%s native provider case %u (simulated platform)\n",pass?"PASS":"FAIL",i);
+		ok&=pass;
+	}
 	return ok?0:1;
 }

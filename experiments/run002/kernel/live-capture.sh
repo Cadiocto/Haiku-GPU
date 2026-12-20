@@ -5,7 +5,7 @@
 						for trial in 1 2 3 4 5; do
 							line=$(/bin/n150-candidate-report)
 							case "$line" in
-								candidate_execution=NOT_RUN|candidate_execution=RUNNING) sleep 1 ;;
+								*candidate_execution=NOT_RUN|*candidate_execution=RUNNING) sleep 1 ;;
 								*) break ;;
 							esac
 						done

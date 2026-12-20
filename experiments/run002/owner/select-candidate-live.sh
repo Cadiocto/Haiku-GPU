@@ -8,6 +8,11 @@ test "$(git -C "$os" rev-parse HEAD)" = 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
 test -f "$os/src/add-ons/kernel/drivers/graphics/intel_extreme_n150_candidate/DisplayPublisher.inc"
 test -f "$os/src/add-ons/kernel/bus_managers/pci/NativePciLease.inc"
 manifest="$os/build/jam/images/definitions/minimum"
+self=$(cd "$(dirname "$0")" && pwd)
+git -C "$os" apply --unidiff-zero --check "$self/live-boot.patch"
+git -C "$os" apply --unidiff-zero "$self/live-boot.patch"
+sed -i '/^[[:space:]]*n150_display_owner$/a\	n150_platform_46d4_contract' "$os/build/jam/packages/Haiku"
+grep -qw n150_platform_46d4_contract "$os/build/jam/packages/Haiku"
 capture="$os/data/config/boot/UserBootscript"
 config="$os/build/jam/UserBuildConfig"
 grep -Eq '^HAIKU_IMAGE_LABEL = "(N150ProbeV5|N150LabLive)" ;$' "$config"

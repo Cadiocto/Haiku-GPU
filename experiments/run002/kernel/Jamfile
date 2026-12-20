@@ -43,6 +43,10 @@ KernelAddon <driver>n150_run002 :
 
 Application n150-report : n150-report.cpp : libbe.so ;
 Application n150-candidate-report : n150-candidate-report.cpp : libroot.so ;
+KernelAddon n150_platform_46d4_contract :
+	Platform46d4.cpp NativeEnginePark.cpp NativeScanout.cpp
+	;
+
 KernelAddon n150_display_owner : NativeDisplayOwner.cpp NativeScanout.cpp ;
 
 KernelAddon <driver>n150_buffer_lab : BufferLabDriver.cpp ;

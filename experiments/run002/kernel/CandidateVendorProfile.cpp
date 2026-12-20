@@ -60,7 +60,7 @@ Preflight inspect(void*,JobProof& p)
 		p.profile={0,UINT64_C(0x600000000000011d),0x22510,0x22514,0x22518,0x2251c,0x22550};
 		p.allowed=sProfile.ggttAllowed;
 		p.pat=kBcsPpgttPat;
-		p.nativeColorFill=sProfile.colorBlt;
+		p.nativeColorFill=sProfile.layout==EngineLayout::AdlNGen12Lp;
 	}
 	mutex_unlock(&sLock);
 	return ok ? Preflight::Ready : Preflight::NoOwner;
@@ -80,7 +80,7 @@ status_t qualified(CandidateBootProfile& out)
 		// An empty or partial handoff is not an implicit permission to
 		// use unremapped DMA, even if a recent snapshot showed TES off.
 		if (!contract || !contract->describe || !contract->retain || !contract->check
-			|| !contract->release || !contract->translation
+			|| !contract->release || !contract->translation || !contract->diagnostics
 			|| contract->describe(&p)!=B_OK || !valid46d4(p)
 			|| contract->translation(&translated)!=B_OK || !translated.complete()) {
 			put_module(RENKU_N150_PLATFORM_CONTRACT);
@@ -92,11 +92,14 @@ status_t qualified(CandidateBootProfile& out)
 		out.translated=translated;
 		out.power={nullptr,power};
 		out.hardware={nullptr,stillHeld,stillHeld};
-		out.context={p.device,p.revision,p.primaryGtWake,p.contextWa,p.nonFlatCcs,p.colorBlt,p.maskedMode};
+		// Select the Gen12LP encoders. Hardware access still requires
+		// the retained owner, actual ACKs, cache policy and parked GT.
+		const bool gen12=p.layout==EngineLayout::AdlNGen12Lp;
+		out.context={p.device,p.revision,gen12,gen12,gen12,gen12,gen12};
 		out.authority={nullptr,inspect,nullptr};
 		out.registers=p.bar0;
 		out.allowed=p.ggttAllowed;
-		out.wake={p.device,p.revision,p.primaryGtWake};
+		out.wake={p.device,p.revision,gen12};
 		return B_OK;
 	}();
 	mutex_unlock(&sLock);

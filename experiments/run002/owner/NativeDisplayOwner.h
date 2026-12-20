@@ -4,7 +4,7 @@
 #include <module.h>
 #include <PCI.h>
 #include <stdint.h>
-#define RENKU_N150_DISPLAY_OWNER "generic/n150_display_owner/v3"
+#define RENKU_N150_DISPLAY_OWNER "generic/n150_display_owner/v4"
 namespace n150_copy { struct NativeScanoutInfo; }
 
 // Kernel-only coexistence protocol. No user pointer or GPU commands.
@@ -22,5 +22,7 @@ struct n150_display_owner_info {
 	status_t (*release_display)(uint64_t lease, bool knownUnpublishedOrRetired);
 	// Recheck actual panel and protected PTEs; revoke on change. Kernel-only.
 	status_t (*scanout)(uint64_t lease,n150_copy::NativeScanoutInfo*);
+	// Kernel-owned storage only, never mapped to a client.
+	status_t (*picture)(uint64_t lease,void* copy,bool compare);
 };
 #endif

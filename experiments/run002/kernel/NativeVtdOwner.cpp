@@ -23,15 +23,12 @@ bool NativeVtdOwner::hold(uint64_t e,const DmarLayout& d,const NativeScanoutInfo
 		return false;
 	const AmlRange ranges[]{{d.units[0].mmio,4096},{d.units[1].mmio,4096},
 		{s.bar0.start,s.bar0.bytes},{s.bar2.start,s.bar2.bytes},{s.ecam.start,s.ecam.bytes}};
-	// The platform may need ACPI during its retain operation. Acquire its
-	// hold before publishing the local AML veto; the identity proof samples
-	// GSTS only after both holds are active.
+	// Block managed config/PM and AML writes for the whole platform
+	// lease, including both sides of the actual DMA root exchange.
 	fEpoch=e;
-	fFirmware=fPlatform.holdFirmwareAndOtherWriters(fPlatform.cookie,e,d,s);
-	if (fFirmware) {
-		fAmlEpoch=uint64_t(system_time());
-		fAmlHeld=fAml->hold(fAmlEpoch,ranges,sizeof(ranges)/sizeof(ranges[0]))==B_OK;
-	}
+	fAmlEpoch=uint64_t(system_time());
+	fAmlHeld=fAml->hold(fAmlEpoch,ranges,sizeof(ranges)/sizeof(ranges[0]))==B_OK;
+	fFirmware=fAmlHeld && fPlatform.holdFirmwareAndOtherWriters(fPlatform.cookie,e,d,s);
 	// Partial success is still a reference for ordered cleanup, never a
 	// positive claim. IdentityBackend validates live() before mapping DRHD.
 	return true;
@@ -45,11 +42,12 @@ bool NativeVtdOwner::drop(uint64_t e)
 {
 	if (!e || fEpoch!=e || !fAml) return false;
 	// Caller must already have retired GPU, unmapped its PTEs and dropped WB
-	// pages. Unveto AML before the platform executes its restore code.
+	// pages. The veto must outlive the exclusive platform epoch.
+	if (fFirmware && (!fAmlHeld || !fAml->live(fAmlEpoch)
+		|| !fPlatform.dropFirmwareAndOtherWriters(fPlatform.cookie,e))) return false;
+	fFirmware=false;
 	if (fAmlHeld && fAml->drop(fAmlEpoch)!=B_OK) return false;
 	fAmlHeld=false;
-	if (fFirmware && !fPlatform.dropFirmwareAndOtherWriters(fPlatform.cookie,e)) return false;
-	fFirmware=false;
 	put_module(RENKU_N150_AML_VTD);
 	fAml=nullptr; fAmlEpoch=fEpoch=0;
 	return true;

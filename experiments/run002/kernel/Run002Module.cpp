@@ -184,8 +184,9 @@ ScanoutRead snapshotScanout(DmaRange regs,DmaRange aperture,
 }
 
 
-Preflight probePlatform(n150_probe_report& report)
+Preflight probePlatform(n150_probe_snapshot& snapshot)
 {
+	auto& report=snapshot.report;
 	pci_module_info* pci = nullptr;
 	if (get_module(B_PCI_MODULE_NAME, reinterpret_cast<module_info**>(&pci)) != B_OK)
 		return Preflight::NoOwner;
@@ -266,6 +267,7 @@ Preflight probePlatform(n150_probe_report& report)
 		// Record capabilities from the existing stable RO sample. Never
 		// log RTADDR, physical addresses, or infer ownership from this.
 		if (!unit.segment && unit.endpointN150 && !unit.includeAll) {
+			snapshot.cap=raw.cap; snapshot.ecap=raw.ecap;
 			dprintf("n150_run002: IGD CAP=%08x%08x ECAP=%08x%08x "
 				"SAGAW=%02x MGAW=%u preferred_AW=%u\n",
 				unsigned(raw.cap>>32),unsigned(raw.cap),
@@ -297,17 +299,18 @@ Preflight probePlatform(n150_probe_report& report)
 
 Preflight inspect(void* opaque, JobProof&)
 {
-	return probePlatform(*static_cast<n150_probe_report*>(opaque));
+	return probePlatform(*static_cast<n150_probe_snapshot*>(opaque));
 }
 
-status_t probe(n150_probe_report* result, size_t size)
+status_t probe(n150_probe_snapshot* result, size_t size)
 {
 	if (!result || size != sizeof(*result)) return B_BAD_VALUE;
-	n150_probe_report report{};
+	n150_probe_snapshot snapshot{};
+	auto& report=snapshot.report;
 	report.magic = N150_REPORT_MAGIC;
 	report.version = N150_REPORT_VERSION;
 	report.bytes = sizeof(report);
-	const JobPlatform platform{&report,inspect,{},{},nullptr,nullptr,nullptr,nullptr};
+	const JobPlatform platform{&snapshot,inspect,{},{},nullptr,nullptr,nullptr,nullptr};
 	// This is an inspection-only platform. No submit API in the module ABI;
 	// it cannot create a pinned area, acquire forcewake, or program GGTT/BCS.
 	const CopyJob job(platform);
@@ -321,7 +324,7 @@ status_t probe(n150_probe_report* result, size_t size)
 		put_module(RENKU_N150_DISPLAY_OWNER);
 	}
 
-	*result = report;
+	*result = snapshot;
 	return B_OK;
 }
 

@@ -9,13 +9,17 @@
 #include <boot/n150_efi_reservations.h>
 #include <boot_item.h>
 #include "CandidateBootExercise.h"
+#include "CandidatePlatformContract.h"
+#include "NativeAmlVtd.h"
+#include "NativePciLease.h"
+#include "CandidateBootProfile.h"
 
 namespace {
 constexpr char kName[] = "misc/n150_run002";
 status_t openProbe(const char*, uint32 flags, void** cookie)
 {
 	if ((flags & O_ACCMODE) != O_RDONLY || geteuid() != 0) return B_NOT_ALLOWED;
-	auto* report = static_cast<n150_probe_report*>(malloc(sizeof(n150_probe_report)));
+	auto* report = static_cast<n150_probe_snapshot*>(malloc(sizeof(n150_probe_snapshot)));
 	if (!report) return B_NO_MEMORY;
 	n150_probe_module_info* api = nullptr;
 	auto status = get_module(RENKU_N150_NO_SUBMIT_MODULE,reinterpret_cast<module_info**>(&api));
@@ -29,8 +33,35 @@ status_t openProbe(const char*, uint32 flags, void** cookie)
 }
 status_t closeProbe(void*) { return B_OK; }
 status_t freeProbe(void* cookie) { free(cookie); return B_OK; }
-status_t reportControl(void*,uint32 op,void* out,size_t bytes)
+status_t reportControl(void* cookie,uint32 op,void* out,size_t bytes)
 {
+	if (op==RENKU_N150_READ_PLATFORM) {
+		if (geteuid()!=0 || !cookie || !out || bytes!=sizeof(n150_platform_status)) return B_BAD_VALUE;
+		const auto& sample=*static_cast<const n150_probe_snapshot*>(cookie);
+		n150_platform_status s{};
+		n150_platform_contract_info* c=nullptr;
+		if (get_module(RENKU_N150_PLATFORM_CONTRACT,reinterpret_cast<module_info**>(&c))==B_OK) {
+			if (c && c->diagnostics && c->diagnostics(&s)==B_OK) {
+				s.modules=1;
+				n150_copy::NativeTranslatedHandoff h{};
+				if (c->describe && c->retain && c->check && c->release && c->translation
+					&& c->translation(&h)==B_OK && h.complete()) s.modules|=2;
+			}
+			put_module(RENKU_N150_PLATFORM_CONTRACT);
+		}
+		const char* names[]={RENKU_N150_BOOT_PROFILE,RENKU_N150_PCI_LEASE,RENKU_N150_AML_VTD,
+			RENKU_N150_DISPLAY_OWNER,RENKU_N150_BOOT_EXERCISE};
+		for (unsigned i=0;i<5;++i) {
+			module_info* m=nullptr;
+			if (get_module(names[i],&m)==B_OK) {
+				if (m && strcmp(m->name,names[i])==0) s.modules|=4u<<i;
+				put_module(names[i]);
+			}
+		}
+		if (!s.cap) { s.cap=sample.cap; s.ecap=sample.ecap; }
+		s.version=1;
+		return user_memcpy(out,&s,bytes);
+	}
 	if (op==RENKU_N150_READ_EFI_INVENTORY) {
 		if (geteuid()!=0 || !out || bytes!=sizeof(n150_efi_inventory_status))
 			return B_BAD_VALUE;

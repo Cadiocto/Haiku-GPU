@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: MIT
+// Intel Gen12LP register definitions and stop protocol cross-checked against
+// Linux v6.16 i915 intel_engine_cs.c, intel_engine_regs.h, intel_uncore.c,
+// intel_gt_regs.h, uc/intel_guc_reg.h. No warm scheduler takeover.
+#include <KernelExport.h>
+#include <kernel.h>
+#include <vm/vm_page.h>
+#include "NativeEnginePark.h"
+#include "BcsDeviceState.h"
+
+namespace n150_copy {
+namespace {
+struct Engine { uint32_t base,request,ack; };
+// BCS0, RCS0, VCS0, VCS2, VECS0. Only fused-in media instances are touched.
+constexpr Engine kEngines[]={{0x22000,0,0x130044},{0x2000,0,0xd84},
+	{0x1c0000,0xa540,0xd50},{0x1d0000,0xa548,0xd58},{0x1c8000,0xa560,0xd70}};
+constexpr uint32_t kStop=1u<<8,kIdle=1u<<9;
+bool ack(uint32_t value,bool set)
+{
+	return value!=UINT32_MAX && !(value&0x8000) && bool(value&1)==set;
+}
+}
+
+bool NativeEnginePark::map(DmaRange bar,uint32_t off,bool writable)
+{
+	if (!fHeld(fEpoch) || fCount>=sizeof(fPages)/sizeof(Page) || (off&4095)
+		|| bar.bytes!=kGen12BarBytes || !bar.start || (bar.start&(bar.bytes-1))
+		|| bar.start>kVaLimit-bar.bytes || off>=bar.bytes) return false;
+	const auto* p=vm_lookup_page((bar.start+off)/4096);
+	if (p && p->State()!=PAGE_STATE_UNUSED) return false;
+	void* view=nullptr;
+	const auto id=map_physical_memory("n150 leased GT control",bar.start+off,4096,
+		B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,B_KERNEL_READ_AREA|
+		(writable ? B_KERNEL_WRITE_AREA : 0),&view);
+	if (id<0) return false;
+	fPages[fCount++]={off,id,static_cast<volatile uint32_t*>(view)};
+	return view!=nullptr;
+}
+uint32_t NativeEnginePark::read(uint32_t reg) const
+{
+	for (unsigned i=0;i<fCount;++i)
+		if (fPages[i].offset==(reg&~4095u) && fPages[i].words)
+			return fPages[i].words[(reg&4095)/4];
+	return UINT32_MAX;
+}
+bool NativeEnginePark::write(uint32_t reg,uint32_t value)
+{
+	if (!safe()) return false;
+	for (unsigned i=0;i<fCount;++i)
+		if (fPages[i].offset==(reg&~4095u) && fPages[i].words) {
+			fPages[i].words[(reg&4095)/4]=value;
+			return true;
+		}
+	return false;
+}
+bool NativeEnginePark::safe() const
+{
+	if (fLost || !fHeld || !fHeld(fEpoch) || gKernelShutdown
+		|| !ack(read(0x130044),true) || !ack(read(0xd84),true)) return false;
+	const uint32_t guc=read(0xc000),dma=read(0xc314);
+	return guc!=UINT32_MAX && (guc&1) && dma!=UINT32_MAX && !(dma&1)
+		&& read(0x913c)==fFuse.geometryDss && read(0x9140)==fFuse.mediaDisable;
+}
+bool NativeEnginePark::wake(unsigned i,bool set)
+{
+	const auto r=kEngines[i];
+	if (!r.request || !safe() || !ack(read(r.ack),!set)) return false;
+	if (set) fWake|=1u<<i;
+	if (!write(r.request,0x10000|unsigned(set))) return false;
+	const auto start=system_time();
+	for (unsigned j=0;j<1000;++j) {
+		const auto now=system_time();
+		if (now<start || now-start>=20000 || !safe()) break;
+		if (ack(read(r.ack),set)) {
+			if (!set) fWake&=~(1u<<i);
+			return true;
+		}
+		snooze(5);
+	}
+	return false;
+}
+bool NativeEnginePark::quiescent(unsigned i,bool stopped) const
+{
+	const auto b=kEngines[i].base;
+	if (!ack(read(kEngines[i].ack),true)) return false;
+	const BcsDeviceState state{read(b+0x234),read(b+0x29c),read(b+0x9c),
+		read(b+0x3c),read(b+0xb0),read(b+0xb8)};
+	const uint32_t head=read(b+0x34),tail=read(b+0x30);
+	// No resident ring or pending work may be resumed when we unpark.
+	return state.inactive() && !(state.ringCtl&1) && head!=UINT32_MAX && tail!=UINT32_MAX
+		&& (head&0x1ffffc)==(tail&0x1ffff8) && (!stopped || (state.miMode&kStop))
+		&& read(b+0x9c)==state.miMode && read(b+0x234)==state.elsq;
+}
+bool NativeEnginePark::stop(unsigned i,bool set)
+{
+	const auto reg=kEngines[i].base+0x9c;
+	if (!safe() || !quiescent(i,!set)) return false;
+	if (set && (read(reg)&kStop)) return true; // preserve existing STOP
+	if (set) fStop|=1u<<i;
+	if (!write(reg,(kStop<<16)|(set?kStop:0))) return false;
+	const auto start=system_time();
+	for (unsigned j=0;j<1000;++j) {
+		const auto now=system_time();
+		if (now<start || now-start>=20000 || !safe()) break;
+		const auto mode=read(reg);
+		if (mode!=UINT32_MAX && (mode&kIdle) && bool(mode&kStop)==set
+			&& read(reg)==mode && quiescent(i,set)) {
+			if (!set) fStop&=~(1u<<i);
+			return true;
+		}
+		snooze(5);
+	}
+	return false;
+}
+
+bool NativeEnginePark::begin(const NativeScanoutInfo& scan,uint64_t epoch,bool (*owner)(uint64_t),
+	n150_platform_status& status)
+{
+	const auto bar=scan.bar0;
+	if (fCount || fLost || !owner || !epoch || !owner(epoch)) return false;
+	fHeld=owner; fEpoch=epoch; status.phase=N150_GT;
+	if (!map(bar,0,false) || !map(bar,0x130000,false) || !map(bar,0x9000,false)
+		|| !map(bar,0xc000,false) || !map(bar,0xa000,true)
+		|| !ack(read(0x130044),true) || !ack(read(0xd84),true)) return false;
+	fFuse={read(0x913c),read(0x9140)};
+	Topology46d4 topo{};
+	if (!topology46d4(uint16_t(scan.pciIdentity>>16),uint16_t(scan.pciSubsystem),
+		uint16_t(scan.pciSubsystem>>16),scan.revision,epoch,fFuse,
+		{read(0x913c),read(0x9140)},topo) || !topo.canStageRcs()
+		|| !topo.vcsPresent(0)) return false;
+	fPresent=7u|(topo.vcsPresent(2)?8u:0)|(topo.vecsPhysical?16u:0);
+	status.engines=fPresent;
+	status.phase=N150_GUC;
+	if (!safe()) return false;
+	for (unsigned i=0;i<5;++i) {
+		if (!(fPresent&(1u<<i))) continue;
+		status.failedEngine=i+1;
+		if (!map(bar,kEngines[i].base,true)) return false;
+		if (i>=2) {
+			status.phase=N150_MEDIA_WAKE;
+			if (!ack(read(kEngines[i].ack),false)) return false;
+			if (!wake(i,true)) { fLost=true; return false; }
+		}
+		status.phase=N150_PARK;
+		if (!safe() || !quiescent(i,false)) return false;
+	}
+	for (unsigned i=0;i<5;++i) {
+		if (!(fPresent&(1u<<i))) continue;
+		status.failedEngine=i+1;
+		if (!stop(i,true)) { fLost=true; return false; }
+	}
+	fArmed=true;
+	status.failedEngine=0;
+	if (!held(true)) { fLost=true; return false; }
+	status.parked=1;
+	status.phase=N150_PARKED;
+	return true;
+}
+bool NativeEnginePark::held(bool includeCopy) const
+{
+	if (!fArmed || !safe()) return false;
+	for (unsigned i=includeCopy?0:1;i<5;++i)
+		if ((fPresent&(1u<<i)) && !quiescent(i,true)) return false;
+	return safe();
+}
+bool NativeEnginePark::finish()
+{
+	if (fLost || (fArmed && !held(true))) return false;
+	fArmed=false;
+	for (unsigned i=5;i-->0;)
+		if ((fStop&(1u<<i)) && !stop(i,false)) { fLost=true; return false; }
+	for (unsigned i=5;i-->2;)
+		if ((fWake&(1u<<i)) && !wake(i,false)) { fLost=true; return false; }
+	while (fCount) {
+		if (delete_area(fPages[fCount-1].area)!=B_OK) return false;
+		--fCount;
+	}
+	fHeld=nullptr; fEpoch=0; fPresent=0;
+	return true;
+}
+}

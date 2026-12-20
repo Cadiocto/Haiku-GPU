@@ -123,6 +123,16 @@ bool NativeTranslatedDma::buildPolicy(const NativeScanoutInfo& scan)
 		{fHostDenied,fHostCount,kVaLimit}});
 }
 
+void NativeTranslatedDma::record(n150_phase phase)
+{
+	// A validated tree has its context page in slot 1, entry 00:02.0.
+	const bool decoded=phase==N150_ARMED && fPrior && fPrior->count;
+	const uint32_t old=decoded && fPrior->count>=2
+		? uint32_t(fPrior->pages[1].words[33]&7) : 0;
+	fHandoff.record(fHandoff.cookie,fInfo.epoch,phase,fRegisters.capability(),
+		fRegisters.extendedCapability(),old,uint32_t(fRegisters.selectedWalk()));
+}
+
 DmaLeaseResult NativeTranslatedDma::acquire()
 {
 	if (fRetained) return DmaLeaseResult::Busy;
@@ -148,10 +158,14 @@ DmaLeaseResult NativeTranslatedDma::acquire()
 	if (!drhdWindow(pa,d,protectedRanges,4) || !fScope.routeStillHeld(e)) return fail();
 	const auto* page=vm_lookup_page(pa/B_PAGE_SIZE);
 	if (page && page->State()!=PAGE_STATE_UNUSED) return fail();
+	record(N150_DRHD);
 	fMmio=map_physical_memory("leased dedicated N150 VT-d",pa,B_PAGE_SIZE,
 		B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA,&fRegistersCpu);
-	if (fMmio<0 || !fRegistersCpu || !fRegisters.arm(e,fHostBits,fDomain))
+	if (fMmio<0 || !fRegistersCpu || !fRegisters.arm(e,fHostBits,fDomain)) {
+		record(N150_DRHD);
 		return fail();
+	}
+	record(N150_PRIOR);
 	// Never supply the prior firmware root as an application/engine page
 	// or a newly synthesized table. The boot owner protects all deeper
 	// old tables; independently block the exact RTADDR page we observed.
@@ -169,6 +183,7 @@ DmaLeaseResult NativeTranslatedDma::acquire()
 	if (!fPrior || !snapshotVtdPredecessor(prior.start,fHostBits,priorReader(),*fPrior,
 			fRegisters.supportedWalks())
 		|| !matchPrior()) return fail();
+	record(N150_ARMED);
 	fReady=true;
 	return DmaLeaseResult::Ready;
 }
@@ -206,6 +221,7 @@ bool NativeTranslatedDma::map(uint64_t pa,uint64_t& va,bool writable)
 bool NativeTranslatedDma::seal()
 {
 	const auto e=epoch();
+	record(N150_TABLES);
 	if (!fAttached || !verify(e) || fRegisters.state()!=VtdRegisterLease::Armed
 		|| fPending.count<=fPreserved.count || !fScope.scanoutStillHeld(e)
 		|| !matchPrior()
@@ -216,16 +232,25 @@ bool NativeTranslatedDma::seal()
 	// predecessor after staging, before allowing any remapper write.
 	if (fImage.fAw!=fRegisters.selectedWalk()
 		|| !fScope.scanoutStillHeld(e) || !matchPrior()) return false;
+	// All pins and tables are ready. Stop command processors before the
+	// first remapper write. Even a partially completed stop must unwind.
+	fParkAttempted=true;
+	if (!fHandoff.park(fHandoff.cookie,e) || !fScope.scanoutStillHeld(e)
+		|| !matchPrior() || !verify(e) || !fHandoff.parked(fHandoff.cookie,e)) return false;
+	record(N150_TRANSLATE);
 	const bool activated=fRegisters.activate(fImage.fRoot,fImage.fAw);
 	// A refused or partially executed command is not a revocation proof.
 	fImage.fPublished=activated || fRegisters.state()==VtdRegisterLease::Quarantine;
 	// Do not admit this mapping to GGTT after loss during activation.
-	return activated && fScope.scanoutStillHeld(e) && matchPrior() && verify(e);
+	if (!activated || !fScope.scanoutStillHeld(e) || !matchPrior() || !verify(e)) return false;
+	record(N150_ACTIVE);
+	return true;
 }
 bool NativeTranslatedDma::drop()
 {
 	if (!fAttached || fPriorLost) return false;
 	if (fImage.fPublished) {
+		record(N150_RETURN);
 		const uint64_t e=fInfo.epoch;
 		// Keep both sets of pages pinned if the predecessor changed during
 		// restore, even when RTADDR and TES now look like the initial state.
@@ -233,6 +258,12 @@ bool NativeTranslatedDma::drop()
 			|| !fScope.scanoutStillHeld(e) || !matchPrior() || !fRegisters.check(e))
 			return false;
 		fImage.fPublished=false;
+		record(N150_RESTORED);
+	}
+	if (fParkAttempted) {
+		if (!fScope.routeStillHeld(fInfo.epoch)
+			|| !fHandoff.unpark(fHandoff.cookie,fInfo.epoch)) return false;
+		fParkAttempted=false;
 	}
 	if (fImage.discard()!=B_OK) return false;
 	fAttached=false;

@@ -2,6 +2,7 @@
 #ifndef RENKU_RUN002_NATIVE_TRANSLATED_DMA_H
 #define RENKU_RUN002_NATIVE_TRANSLATED_DMA_H
 #include "NativeIdentityBackend.h"
+#include "PlatformEvidence.h"
 #include "NativeVtdImage.h"
 #include "VtdMapPlan.h"
 #include "VtdRegisterLease.h"
@@ -21,7 +22,11 @@ struct NativeTranslatedHandoff {
 		DmaRange& aperture,unsigned& hostBits,uint16_t& domain)=nullptr;
 	bool (*parked)(void*,uint64_t)=nullptr;
 	bool (*reserved)(void*,uint64_t,DmaRange)=nullptr;
-	bool complete() const { return grant && parked && reserved; }
+	// Both transitions are inside the GT/render forcewake lifetime.
+	bool (*park)(void*,uint64_t)=nullptr;
+	bool (*unpark)(void*,uint64_t)=nullptr;
+	void (*record)(void*,uint64_t,n150_phase,uint64_t,uint64_t,uint32_t,uint32_t)=nullptr;
+	bool complete() const { return grant && parked && reserved && park && unpark && record; }
 };
 class NativeTranslatedDma {
 public:
@@ -43,6 +48,7 @@ private:
 	bool readPrior(uint64_t,uint64_t*);
 	VtdOldRead priorReader();
 	bool matchPrior();
+	void record(n150_phase phase);
 	bool buildPolicy(const NativeScanoutInfo&);
 	NativeIdentityBackend& fScope; // only the common display/firmware lease
 	const IdentityBackend fScopeOps;
@@ -62,6 +68,7 @@ private:
 	uint64_t fNext=0;
 	int32_t fMmio=-1;
 	void* fRegistersCpu=nullptr;
+	bool fParkAttempted=false;
 	bool fRetained=false,fReady=false,fAttached=false,fPriorLost=false;
 };
 }

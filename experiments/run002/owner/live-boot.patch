@@ -1,0 +1,21 @@
+diff --git a/src/system/kernel/fs/vfs_boot.cpp b/src/system/kernel/fs/vfs_boot.cpp
+index d7bcfafc..9ecb4bab 100644
+--- a/src/system/kernel/fs/vfs_boot.cpp
++++ b/src/system/kernel/fs/vfs_boot.cpp
+@@ -19,0 +20 @@
++#include <boot_item.h>
+@@ -538 +539 @@ vfs_mount_boot_file_system(kernel_args* args)
+-	KPartition* bootPartition;
++	KPartition* bootPartition = NULL;
+@@ -571,0 +573,11 @@ vfs_mount_boot_file_system(kernel_args* args)
++		// Record the actually mounted packaged BFS candidate on USB.
++		// A copied add-on on an installed volume must never start the job.
++		KPath source;
++		if (bootPartition && bootPartition->GetPath(&source)==B_OK
++			&& strncmp(source.Path(), "/dev/disk/usb/", 14)==0
++			&& strcmp(info.volume_name, "N150CandidateLab")==0
++			&& strcmp(bootPartition->ContentType(), kPartitionTypeBFS)==0
++			&& bootVolume.GetBool(BOOT_VOLUME_PACKAGED, false)) {
++			static uint8 n150Live = 1;
++			add_boot_item("renku/n150/live-boot/v1", &n150Live, sizeof(n150Live));
++		}

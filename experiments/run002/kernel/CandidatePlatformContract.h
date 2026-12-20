@@ -18,5 +18,6 @@ struct n150_platform_contract_info {
 	// Must return a complete translated handoff. No identity-DMA fallback
 	// is allowed in the candidate Live.
 	status_t (*translation)(n150_copy::NativeTranslatedHandoff*);
+	status_t (*diagnostics)(n150_platform_status*);
 };
 #endif
