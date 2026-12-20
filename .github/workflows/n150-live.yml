@@ -1,7 +1,6 @@
 name: RenkuOS N150 Live
 on:
-  push:
-    branches: [fix/intel-extreme-n150]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency: n150-live
