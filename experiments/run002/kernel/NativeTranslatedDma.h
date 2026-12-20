@@ -21,6 +21,7 @@ struct NativeTranslatedHandoff {
 		DmaRange& aperture,unsigned& hostBits,uint16_t& domain)=nullptr;
 	bool (*parked)(void*,uint64_t)=nullptr;
 	bool (*reserved)(void*,uint64_t,DmaRange)=nullptr;
+	bool complete() const { return grant && parked && reserved; }
 };
 class NativeTranslatedDma {
 public:

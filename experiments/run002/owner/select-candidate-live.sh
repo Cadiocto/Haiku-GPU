@@ -8,8 +8,12 @@ test "$(git -C "$os" rev-parse HEAD)" = 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
 test -f "$os/src/add-ons/kernel/drivers/graphics/intel_extreme_n150_candidate/DisplayPublisher.inc"
 test -f "$os/src/add-ons/kernel/bus_managers/pci/NativePciLease.inc"
 manifest="$os/build/jam/images/definitions/minimum"
+capture="$os/data/config/boot/UserBootscript"
 config="$os/build/jam/UserBuildConfig"
 grep -Eq '^HAIKU_IMAGE_LABEL = "(N150ProbeV5|N150LabLive)" ;$' "$config"
+# Require the full live capture hook before changing the package. A copied
+# stock capture script must not silently omit the actual candidate ledger.
+grep -Fq '/bin/n150-candidate-report' "$capture"
 python3 - "$manifest" <<'PY'
 from pathlib import Path
 import re

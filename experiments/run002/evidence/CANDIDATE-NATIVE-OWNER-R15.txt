@@ -1,0 +1,13 @@
+Checkpoint 31 after 637f71aca0252c31c442d6efabe4a61b9b5f39b5.
+Initial QA OVMF candidate: kernel reported "Search for generic/n150_candidate_boot_exercise/v1 failed"; ledger invalid_or_unavailable.
+Final QA OVMF candidate: completed boot inventory 10/3088, foreign PCI rejected, NOT_RUN ledger, submission 0. Existing BCS owner/profile module names corrected to locate their real packaged add-on.
+Final native Jam amd64 and full Linux UBSan PASS (121/121 for VtdRegisterLease; 18/18 for expanded translated workflow). No physical graphics test. Previous separate QEMU EDU results retained.
+QA package: boot partition EFI identical; candidate and generic module identical to final links; no stock Intel kernel driver in candidate package; both RC2 accelerants and separately retained original RC2 driver pass release SHA-256. Software buffer lab, llvmpipe and Media Kit H264/HEVC/VP9/AV1 (three frames each) pass. No iHD or Mesa Iris.
+Exact QA candidate used for emulator/package verification, not for Chuwi distribution. SHA-256:
+718e2b44f9b6936743382d87daff4f4b2aa7d5e34a8906c716ce7e16af55e246  candidate.iso
+ffa2aee0a81c9cf9599b57baf9dcfcbf961f6d0c509ebe07bedeb3ed2ee587bd  haiku_loader.efi
+6a6749b657aca939ff25a24d2223556aa5f069ea8b773404039732e986d69716  kernel_x86_64
+ba50990546bb0897b8a9a32bc59cbe41d02f2b15182acfdfb51e482ebe16df15  n150_offscreen_review
+30ff3e06b60a2fe9c9fb47b1afd4628804b67047f84654df03dd96263e6bc8c5  intel_extreme_n150_candidate
+624e04cae4feee1b00f479b708e87cbbabb13eefdaa859a29c39cc9d1da34970  n150-candidate-report
+No paid runs, CI Run ID or Job ID. No production Live ISO issued.

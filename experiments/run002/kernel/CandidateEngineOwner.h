@@ -27,7 +27,6 @@ private:
 	const NativeCopyAuthority fPlatform;
 	NativeVtdOwner fVtd;
 	NativeIdentityBackend fIdentity;
-	IdentityDmaOwner fIdentityDma;
 	NativeTranslatedDma fTranslated;
 	NativeCopySession fSession;
 };

@@ -5,9 +5,9 @@
 namespace n150_copy {
 CandidateEngineOwner::CandidateEngineOwner(NativeVtdPlatform vtd,NativePowerOwner power,
 	NativeHardwareFence fence,KernelBcsContextProfile profile,NativeCopyAuthority platform,NativeTranslatedHandoff handoff)
-	: fPlatform(platform), fVtd(vtd), fIdentity(fVtd.callbacks()), fIdentityDma(fIdentity.callbacks()),
+	: fPlatform(platform), fVtd(vtd), fIdentity(fVtd.callbacks()),
 	  fTranslated(fIdentity,handoff),
-	  fSession(handoff.grant ? dmaSession(fTranslated) : dmaSession(fIdentityDma),power,fence,profile,gatedAuthority(this))
+	  fSession(dmaSession(fTranslated),power,fence,profile,gatedAuthority(this))
 {
 }
 NativeCopyAuthority CandidateEngineOwner::gatedAuthority(CandidateEngineOwner* self)

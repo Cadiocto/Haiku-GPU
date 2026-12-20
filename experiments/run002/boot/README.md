@@ -33,3 +33,13 @@ Negative controls, in the same disposable lab:
 
 No test here executes code on N150 or demonstrates firmware custody through
 a dedicated DRHD takeover.
+
+For the opt-in candidate, stage the full boot capture before running
+`owner/select-candidate-live.sh`. The selection refuses a capture that does
+not call the execution ledger. In QEMU first validate the realized anyboot
+with `check-esp.sh` and `check-guest.sh`, then use
+`check-candidate-package.sh GUEST_DIR PACKAGE CANDIDATE_ELF GENERIC_ELF STOCK_ELF`.
+It rejects the stock Intel kernel driver in the disposable candidate,
+compares both newly linked ELFs, checks RC2 hashes (the original kernel
+driver is retained separately), and requires the completed NOT_RUN report
+on the foreign GPU. None of these steps grant permission to test on Chuwi.

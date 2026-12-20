@@ -17,11 +17,11 @@ using namespace n150_copy;
 namespace {
 enum Mode { Normal, NoGrant, NoEfi, InteriorVm, NoPark, PreSwitch, DuringEnable,
 	BeforeReturn, DuringReturn, LostDisplay, AfterTlb,
-	PairOk, PairNoFill, PairNoReceipt, PairLoseDma, PairBeforePublish, PairGgttFailure, Count };
+	PairOk, PairNoFill, PairNoReceipt, PairLoseDma, PairBeforePublish, PairGgttFailure, PartialHandoff, Count };
 const char* modes[]={"success","no grant","no inventory","interior VM","not parked",
 	"prior at table sync","prior during enable","prior before return",
 	"prior during return","display lost","RTADDR after IOTLB",
-	"BCS pair retire","BCS no fill","BCS no receipt","BCS loses DMA","BCS cancel before LOAD","BCS GGTT restore failure"};
+	"BCS pair retire","BCS no fill","BCS no receipt","BCS loses DMA","BCS cancel before LOAD","BCS GGTT restore failure","missing park callback"};
 constexpr uint64_t fw=0x1000000, tables=0x2000000, payload=0x3000000, va=0x5000000;
 constexpr uint64_t unit=0x100000, shared=0x200000, rmrr=0x7c000000, bytes=68ULL<<20;
 constexpr unsigned jobs=kPageCount+kGlobalPages;
@@ -346,13 +346,16 @@ bool run(Mode m)
 {
 	f.init(m);
 	NativeIdentityBackend scope(retention);
-	NativeTranslatedDma native(scope,handoff);
+	NativeTranslatedHandoff callbacks=handoff;
+	if (m==PartialHandoff) callbacks.parked=nullptr;
+	NativeTranslatedDma native(scope,callbacks);
 	const auto session=dmaSession(native);
 	const auto got=session.acquire();
+	if (m==PartialHandoff) return got==DmaLeaseResult::Unsupported && !f.display && !f.commands;
 	if (m==NoGrant || m==NoEfi || m==InteriorVm)
 		return got==DmaLeaseResult::Stale && !f.commands && f.released && !f.display;
 	if (got!=DmaLeaseResult::Ready || !session.verify(71)) return false;
-	if (m>=PairOk) return runPair(session,m);
+	if (m>=PairOk && m<=PairGgttFailure) return runPair(session,m);
 	PinnedCopyMemory mem;
 	const auto rc=allocatePinnedCopy(mem,session.mapping,0,session.policy(71),true);
 	if (m==NoPark)

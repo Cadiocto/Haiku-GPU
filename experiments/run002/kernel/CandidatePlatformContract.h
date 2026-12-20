@@ -15,7 +15,8 @@ struct n150_platform_contract_info {
 	status_t (*retain)(uint64_t epoch,const n150_copy::Qualified46d4*);
 	bool (*check)(uint64_t epoch);
 	status_t (*release)(uint64_t epoch);
-	// Returns an empty handoff for a deliberately qualified identity-only boot.
+	// Must return a complete translated handoff. No identity-DMA fallback
+	// is allowed in the candidate Live.
 	status_t (*translation)(n150_copy::NativeTranslatedHandoff*);
 };
 #endif

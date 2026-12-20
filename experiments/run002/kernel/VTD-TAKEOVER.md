@@ -184,3 +184,36 @@ engine, validates both packet rectangles and source/destination data, and
 tests early close, successful and partial results, missing CSB retirement,
 lost DMA ownership and GGTT restoration failure. It does not execute a
 hardware GPU command. The separate QTest EDU fixture tests the remapper.
+
+## 46D4 custody assessment
+
+| Requirement | Status / enforcing component |
+|---|---|
+| EFI boot services stopped | UEFI-defined after a successful ExitBootServices. Covers boot services, not an exclusion of SMM or later firmware paths. |
+| Platform-initiated DMA scope at transfer | VT-d DMAR flag bit 2 advertises restriction to RMRR **at transfer** on a conforming platform. Does not confer a lock on DRHD register programming or prove a drained graphics engine. |
+| Exact PCI requester and OS writer exclusion | Candidate PCI reserve plus D0/config gate; AML write/sleep gates for the known mappings. No common DRHD writes; no competing RC2 kernel driver in the candidate package. |
+| Legacy predecessor mapped and still reserved | Kernel checks the real prior root and every dependent table before dereferencing; type and complete spans come from the actual EFI boot, separately excluded from usable VM RAM. Table identity and comparison are observations, not custody. No boot-side header carries physical authority. |
+| BCS0 queue ordering enforced by the kernel | Opens read-only and selects free slots before seal; after seal only fixed private context/GGTT/job packets; restores queue backing and BCS mode before VT-d return. Doesn't park RCS, VCS or VECS outside this scheduler, or stop arbitrary GT traffic. |
+| Whole transition safe for panel/RMRR under exclusive custody | **Not established**. Need a board/firmware-specific documented owner for writes to the dedicated DRHD and a confirmed method to bar and drain non-display requesters throughout both transitions while RC2 scanout traffic remains permitted. Current DMAR or QEMU cannot prove it. |
+
+The old RTADDR may only be preserved/read as a reserved *legacy* root after
+validated custody. An early-kernel takeover would avoid relying on a
+firmware table only if the boot contract explicitly relinquishes that
+dedicated unit, rejects all stale references, and allows the kernel to
+maintain its own ROOT/TES for the boot lifetime without losing scanout.
+Neither the reserved-range manifest nor opting in via a boot flag provides
+that permission. The missing result is a board-specific firmware ownership
+guarantee (e.g. validated handoff documentation for this exact firmware and
+an implementation that enforces requester parking). A read-only screen/DMAR
+snapshot cannot replace it. Do not write firmware settings or publish the
+v2 provider based on an assumption.
+
+Sources: [Intel VT-d section 8.1 DMAR flag](https://cdrdv2-public.intel.com/671081/vt-directed-io-spec.pdf#page=156),
+[UEFI 2.10 section 7.4.6](https://uefi.org/specs/UEFI/2.10/07_Services_Boot_Services.html#efi-boot-services-exitbootservices).
+
+The actual Chuwi candidate now rejects empty/partial v2 callback tables
+before acquiring display or DMA resources; it does not reroute to identity
+DMA. Prior identity-policy tests remain separate. The kernel's submodules
+are located through the prefix of the packaged ELF add-on
+`generic/n150_offscreen_review`; the v2 provider remains an independent,
+unimplemented platform authority, not a renaming of a test fixture.

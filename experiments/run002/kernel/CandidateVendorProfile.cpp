@@ -75,12 +75,14 @@ status_t qualified(CandidateBootProfile& out)
 		const auto rc=get_module(RENKU_N150_PLATFORM_CONTRACT,reinterpret_cast<module_info**>(&contract));
 		if (rc!=B_OK) return B_NOT_SUPPORTED;
 		Qualified46d4 p{};
-		const auto describe=contract->describe(&p);
 		NativeTranslatedHandoff translated{};
-		if (describe!=B_OK || !valid46d4(p) || !contract->translation
-			|| contract->translation(&translated)!=B_OK
-			|| (bool(translated.grant)!=bool(translated.parked))
-			|| (bool(translated.grant)!=bool(translated.reserved))) {
+		// The physically eligible Live must obtain a translated lease.
+		// An empty or partial handoff is not an implicit permission to
+		// use unremapped DMA, even if a recent snapshot showed TES off.
+		if (!contract || !contract->describe || !contract->retain || !contract->check
+			|| !contract->release || !contract->translation
+			|| contract->describe(&p)!=B_OK || !valid46d4(p)
+			|| contract->translation(&translated)!=B_OK || !translated.complete()) {
 			put_module(RENKU_N150_PLATFORM_CONTRACT);
 			return B_NOT_SUPPORTED;
 		}

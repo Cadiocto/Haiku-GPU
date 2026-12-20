@@ -79,3 +79,12 @@ The reviewed VT-d fix passes 121/121 transition and 17/17 expanded
 integration fixtures, native x86_64 link and QEMU EDU. The expanded fixture
 models BCS engine writes and receipts, not physical hardware. RC2 remains
 unchanged and the independent physical takeover precondition is not met.
+
+### Checkpoint 31
+The rebuilt candidate Lab ISO was inspected and booted in QEMU/OVMF.
+The original reported module-path failure is fixed: the actual guest
+execution ledger now says NOT_RUN on the foreign GPU, and zero commands
+were sent. Only one Intel kernel driver is packaged, the two RC2
+accelerants compare byte-for-byte, and the original RC2 kernel driver is
+retained separately. Software GL and all four tiny Media Kit fixtures
+passed. This is not a qualifying Chuwi Live or hardware acceleration.

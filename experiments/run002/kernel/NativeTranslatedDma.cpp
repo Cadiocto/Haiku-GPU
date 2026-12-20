@@ -126,7 +126,7 @@ bool NativeTranslatedDma::buildPolicy(const NativeScanoutInfo& scan)
 DmaLeaseResult NativeTranslatedDma::acquire()
 {
 	if (fRetained) return DmaLeaseResult::Busy;
-	if (!fHandoff.grant || !fHandoff.parked || !fHandoff.reserved)
+	if (!fHandoff.complete())
 		return DmaLeaseResult::Unsupported;
 	if (!fScopeOps.retain(fScopeOps.cookie,fInfo)) return DmaLeaseResult::Unsupported;
 	fRetained=true;
