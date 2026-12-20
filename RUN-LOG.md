@@ -148,3 +148,12 @@ The next workflow checkpoint expands the same serial native job to run the CP36 
 - The previous assertion did not print the snapshot fields, so the exact inconsistent field is not yet established. A diagnostic-only fixture change now prints v2 enum/status fields for those cases (no physical addresses, IOVAs or page-table data) so the next run can identify the mismatch.
 - CP35 baseline and native RUN002 build did not execute because host qualification failed first. No Live/QEMU/physical execution occurred.
 - Next: use the printed v2 fields to correct the provider/validator contract and rerun the serial host suite.
+
+## CP36 host test run 12 — v2 snapshot valid; provider fixture mismatch
+
+- Run: [50691112986](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50691112986), source SHA \`e2b46425a5160353fd28f04a7b3abc2f49b528b3\`.
+- Result: CP36 host qualification failed with exit code 1. The v2 snapshot-validation assertion itself no longer aborted; the diagnostic branch returned valid v2 records for provider cases 17/18, but a later expected-result predicate failed.
+- Cases 17 and 18 are route lost after predecessor mapping and VM ownership of the prior root. Both cases must remain fail-closed; route loss may legitimately retain the owner lease and return \`CleanupPending\` instead of a clean \`Stale\`.
+- A follow-up fixture update distinguishes route-loss retained cleanup from normal successful cleanup, prints the actual/expected failure code and stage plus each independent predicate, and flushes before the child process exits. No physical addresses, IOVAs or page-table data are printed.
+- CP35 baseline and native RUN002 build did not execute because host qualification failed first. No Live/QEMU/physical execution occurred.
+- Next: use the per-predicate output to set the exact expected outcome for each case, then rerun the serial qualification.

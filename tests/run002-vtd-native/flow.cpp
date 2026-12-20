@@ -717,23 +717,36 @@ bool bootOwner(ProviderCase kind)
 		};
 		const unsigned index=unsigned(kind)-unsigned(MissingRoot);
 		const bool unmapFailure=kind==UnmapFail;
-		const bool resultState=unmapFailure ? result==DmaLeaseResult::CleanupPending
+		const bool routeLost=kind==RouteLost;
+		const bool cleanupPending=unmapFailure || routeLost;
+		const bool resultState=cleanupPending ? result==DmaLeaseResult::CleanupPending
 			: result==DmaLeaseResult::Stale;
 		const bool cleanupOk=unmapFailure ? detail.cleanupStatus==B_BUSY
 			&& !f.released && f.display && f.power && f.oldViews && f.registerViews
+			: routeLost ? detail.cleanupStatus==B_BUSY && !f.released && f.display && f.power
+				&& !f.oldViews && !f.registerViews
 			: detail.cleanupStatus==B_OK && f.released && !f.display && !f.power
-			&& !f.oldViews && !f.registerViews;
-		const bool ok=resultState && cleanupOk && detail.v1.phase==N150_PRIOR
-			&& !detail.v1.formatKnown && detail.v1.selectedAw==2
-			&& detail.firstFailure==expectedFailure[index]
-			&& detail.failureStage==expectedStage[index]
-			&& detail.nativeStatus!=0 && detail.gpuSubmission==N150_GPU_NONE
-			&& detail.dmaTransition==N150_DMA_NOT_STARTED
-			&& !f.commands && !f.entered && !f.dataLive && !f.slLive;
-		printf("%s prior fixture %u first_failure=%s failure_stage=%s cleanup=%s\n",
+				&& !f.oldViews && !f.registerViews;
+		const bool phaseOk=detail.v1.phase==N150_PRIOR && !detail.v1.formatKnown
+			&& detail.v1.selectedAw==2;
+		const bool failureOk=detail.firstFailure==expectedFailure[index]
+			&& detail.failureStage==expectedStage[index] && detail.nativeStatus!=0;
+		const bool publicationOk=detail.gpuSubmission==N150_GPU_NONE
+			&& detail.dmaTransition==N150_DMA_NOT_STARTED;
+		const bool resourcesOk=!f.commands && !f.entered && !f.dataLive && !f.slLive;
+		const bool ok=resultState && cleanupOk && phaseOk && failureOk && publicationOk && resourcesOk;
+		printf("%s prior fixture %u first_failure=%s expected=%s failure_stage=%s expected_stage=%s "
+			"result=%s cleanup=%d retained=%u display=%u power=%u old_views=%u register_views=%u "
+			"phase_ok=%u failure_ok=%u publication_ok=%u resources_ok=%u\\n",
 			ok?"PASS":"FAIL",index,n150_failure_name(detail.firstFailure),
-			n150_failure_stage_name(detail.failureStage),
-			detail.cleanupStatus==0?"OK":"RETAINED");
+			n150_failure_name(expectedFailure[index]),n150_failure_stage_name(detail.failureStage),
+			n150_failure_stage_name(expectedStage[index]),
+			result==DmaLeaseResult::CleanupPending?"CLEANUP_PENDING":
+				result==DmaLeaseResult::Stale?"STALE":"OTHER",
+			int(detail.cleanupStatus),!f.released,unsigned(f.display),unsigned(f.power),
+			f.oldViews,f.registerViews,unsigned(phaseOk),unsigned(failureOk),
+			unsigned(publicationOk),unsigned(resourcesOk));
+		std::fflush(stdout);
 		return ok;
 	}
 	assert(session.acquire()==DmaLeaseResult::Ready);
