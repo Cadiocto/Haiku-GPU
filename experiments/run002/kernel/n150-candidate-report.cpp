@@ -14,6 +14,9 @@ int main()
 	const int ret=ioctl(fd,RENKU_N150_READ_BOOT_RESULT,&r,sizeof(r));
 	n150_platform_status p{};
 	const bool details=ioctl(fd,RENKU_N150_READ_PLATFORM,&p,sizeof(p))==0 && p.version==1;
+	n150_platform_status_v2 v2{};
+	const bool detailsV2=ioctl(fd,RENKU_N150_READ_PLATFORM_V2,&v2,sizeof(v2))==0
+		&& n150_valid_platform_status_v2(v2);
 	close(fd);
 	if (ret<0 || !n150_valid_outcome(r)) {
 		puts("candidate_execution=invalid_or_unavailable");
@@ -33,6 +36,25 @@ int main()
 			p.priorAw==1?"1":p.priorAw==2?"2":"absent",
 			p.selectedAw==1?"1":p.selectedAw==2?"2":"unknown");
 	} else puts("platform_v2=unavailable");
+	if (detailsV2) {
+		printf("first_failure=%s failure_stage=%s native_status=%" PRId32 " ",
+			n150_failure_name(v2.firstFailure),n150_failure_stage_name(v2.failureStage),
+			v2.nativeStatus);
+		if (v2.cleanupStatus==N150_NATIVE_STATUS_UNSET)
+			printf("cleanup_status=NOT_REPORTED ");
+		else if (v2.cleanupStatus==0)
+			printf("cleanup_status=OK ");
+		else
+			printf("cleanup_status=%" PRId32 " ",v2.cleanupStatus);
+		printf("dma_transition=%s gpu_submission=%s verification=%s outcome=%s\n",
+			n150_dma_transition_name(v2.dmaTransition),
+			n150_gpu_submission_name(v2.gpuSubmission),
+			n150_verification_name(v2.verification),
+			n150_report_outcome_name(v2.outcome));
+	} else {
+		puts("first_failure=unavailable failure_stage=unavailable native_status=unavailable "
+			"cleanup_status=unavailable dma_transition=unavailable gpu_submission=unavailable");
+	}
 	if (r.outcome==N150_NOT_RUN) { puts("candidate_execution=NOT_RUN"); return 0; }
 	if (r.outcome==N150_RUNNING) { puts("candidate_execution=RUNNING"); return 2; }
 	printf("candidate_execution=%s startup=%" PRId32 " teardown=%" PRId32

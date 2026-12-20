@@ -14,6 +14,44 @@ bool outsideVmAllocator(uint64_t at)
 	const auto* page=vm_lookup_page(at/B_PAGE_SIZE);
 	return !page || page->State()==PAGE_STATE_UNUSED;
 }
+uint32_t bootCoverageFailure(BootCoverage coverage)
+{
+	switch (coverage) {
+		case BootCoverage::Missing: return N150_FAIL_EFI_MISSING;
+		case BootCoverage::Invalid: return N150_FAIL_EFI_INVALID;
+		case BootCoverage::WrongScope: return N150_FAIL_WRONG_SCOPE;
+		case BootCoverage::DeviceOverlap: return N150_FAIL_DEVICE_OVERLAP;
+		case BootCoverage::RmrrMissing: return N150_FAIL_RMRR_MISSING;
+		case BootCoverage::ScanoutMissing: return N150_FAIL_SCANOUT_MISSING;
+		case BootCoverage::BadScanout: return N150_FAIL_BAD_SCANOUT;
+		case BootCoverage::PriorRootMissing: return N150_FAIL_PRIOR_ROOT_NOT_IN_EFI;
+		case BootCoverage::PriorRootOverlap: return N150_FAIL_PRIOR_ROOT_OVERLAP;
+		case BootCoverage::CoveredOnly: return N150_FAIL_NONE;
+	}
+	return N150_FAIL_PREDECESSOR_INVALID;
+}
+uint32_t predecessorFailure(VtdPredecessorFailure failure)
+{
+	switch (failure) {
+		case VtdPredecessorFailure::None: return N150_FAIL_PREDECESSOR_INVALID;
+		case VtdPredecessorFailure::InvalidInput:
+		case VtdPredecessorFailure::InvalidPage: return N150_FAIL_TABLE_ADDRESS_INVALID;
+		case VtdPredecessorFailure::ReadFailed: return N150_FAIL_PREDECESSOR_READ_FAILED;
+		case VtdPredecessorFailure::CycleOrAlias: return N150_FAIL_TREE_CYCLE_OR_ALIAS;
+		case VtdPredecessorFailure::TooManyPages: return N150_FAIL_TOO_MANY_TABLES;
+		case VtdPredecessorFailure::InvalidDepth: return N150_FAIL_TREE_DEPTH_INVALID;
+		case VtdPredecessorFailure::RootForeignEntry: return N150_FAIL_ROOT_FOREIGN_ENTRY;
+		case VtdPredecessorFailure::RootPointerInvalid: return N150_FAIL_ROOT_POINTER_INVALID;
+		case VtdPredecessorFailure::ContextForeignEntry: return N150_FAIL_CONTEXT_FOREIGN_ENTRY;
+		case VtdPredecessorFailure::ContextPointerInvalid: return N150_FAIL_CONTEXT_POINTER_INVALID;
+		case VtdPredecessorFailure::UnsupportedOldAw: return N150_FAIL_OLD_AW_UNSUPPORTED;
+		case VtdPredecessorFailure::ReservedContextBits: return N150_FAIL_CONTEXT_RESERVED_BITS;
+		case VtdPredecessorFailure::LargePage: return N150_FAIL_LARGE_PAGE_UNSUPPORTED;
+		case VtdPredecessorFailure::InvalidEntry: return N150_FAIL_WALK_ENTRY_INVALID;
+		case VtdPredecessorFailure::TreeChanged: return N150_FAIL_TREE_CHANGED;
+	}
+	return N150_FAIL_PREDECESSOR_INVALID;
+}
 }
 NativeTranslatedDma::NativeTranslatedDma(NativeIdentityBackend& scope, NativeTranslatedHandoff p)
 	: fScope(scope), fScopeOps(scope.callbacks()), fHandoff(p), fRegisters(io(this))
@@ -56,41 +94,119 @@ bool NativeTranslatedDma::readPrior(uint64_t at,uint64_t* words)
 {
 	const uint64_t e=fInfo.epoch;
 	const DmaRange r{at,kGpuPage};
-	if (!words || fPriorArea>=0 || !vtdRange(r,UINT64_C(1)<<fHostBits)
-		|| !fScope.routeStillHeld(e) || vtdOverlap(r,fAperture))
+	const auto reject=[&](uint32_t reason,int32_t status) {
+		if (!fPriorReadFailure) {
+			fPriorReadFailure=reason;
+			fPriorReadNativeStatus=status;
+		}
+		latchFailure(fPriorReadStage,reason,status);
 		return false;
+	};
+	if (!words || fPriorArea>=0)
+		return reject(N150_FAIL_TABLE_ADDRESS_INVALID,B_BAD_VALUE);
+	if (!vtdRange(r,UINT64_C(1)<<fHostBits))
+		return reject(N150_FAIL_TABLE_ADDRESS_INVALID,B_BAD_VALUE);
+	if (!fScope.routeStillHeld(e))
+		return reject(N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+	if (vtdOverlap(r,fAperture))
+		return reject(N150_FAIL_PRIOR_ROOT_IN_APERTURE,B_NOT_ALLOWED);
 	for (size_t i=0;i<fHostCount;++i)
-		if (vtdOverlap(r,fHostDenied[i]) && at!=fOriginalRoot) return false;
-	// Never follow a pointer from old tables into active RAM, a BAR, or an
-	// unclassified address. Independent platform retention is also mandatory.
+		if (vtdOverlap(r,fHostDenied[i]) && at!=fOriginalRoot)
+			return reject(N150_FAIL_PRIOR_ROOT_OVERLAP,B_NOT_ALLOWED);
+	// EFI inventory is deliberately limited to explicitly retained Reserved
+	// and ACPI NVS pages. Conventional/loader/boot-services memory is not
+	// promoted to a DMA-safe allowlist here.
 	size_t size=0;
 	const auto* item=get_boot_item(N150_EFI_INVENTORY_ITEM,&size);
-	if (!item || size!=sizeof(n150_efi::Inventory)
-		|| reinterpret_cast<uintptr_t>(item)%alignof(n150_efi::Inventory)
-		|| n150_efi::classify(*static_cast<const n150_efi::Inventory*>(item),at,r.bytes)==n150_efi::kUnknown
-		|| !fHandoff.reserved(fHandoff.cookie,e,r)) return false;
-	if (!outsideVmAllocator(at)) return false;
+	if (!item)
+		return reject(N150_FAIL_EFI_MISSING,B_ENTRY_NOT_FOUND);
+	if (size!=sizeof(n150_efi::Inventory)
+		|| reinterpret_cast<uintptr_t>(item)%alignof(n150_efi::Inventory))
+		return reject(N150_FAIL_EFI_INVALID,B_BAD_DATA);
+	const auto& inventory=*static_cast<const n150_efi::Inventory*>(item);
+	if (!n150_efi::valid(inventory))
+		return reject(N150_FAIL_EFI_INVALID,B_BAD_DATA);
+	if (n150_efi::classify(inventory,at,r.bytes)==n150_efi::kUnknown)
+		return reject(N150_FAIL_TABLE_NOT_IN_INVENTORY,B_NOT_ALLOWED);
+	if (!fHandoff.reserved(fHandoff.cookie,e,r,N150_FAIL_STAGE_PRIOR_TABLE_READ))
+		return reject(N150_FAIL_TABLE_NOT_RESERVED,B_NOT_ALLOWED);
+	if (!outsideVmAllocator(at))
+		return reject(N150_FAIL_TABLE_VM_OWNED,B_NOT_ALLOWED);
 	void* cpu=nullptr;
 	fPriorArea=map_physical_memory("n150 reserved predecessor table",at,kGpuPage,
 		B_ANY_KERNEL_ADDRESS,B_KERNEL_READ_AREA,&cpu);
-	if (fPriorArea<0) return false;
-	const bool available=cpu && fScope.routeStillHeld(e);
-	if (available)
-		memcpy(words,cpu,kGpuPage);
-	if (delete_area(fPriorArea)!=B_OK) return false;
+	if (fPriorArea<0)
+		return reject(N150_FAIL_TABLE_MAP_FAILED,fPriorArea);
+	if (!cpu) {
+		const bool refused=reject(N150_FAIL_TABLE_MAP_NULL,B_ERROR);
+		const status_t cleanup=delete_area(fPriorArea);
+		if (cleanup!=B_OK)
+			reportCleanup(cleanup);
+		else
+			fPriorArea=-1;
+		return refused;
+	}
+	if (!fScope.routeStillHeld(e)) {
+		const bool refused=reject(N150_FAIL_TABLE_ROUTE_LOST,B_NOT_ALLOWED);
+		const status_t cleanup=delete_area(fPriorArea);
+		if (cleanup==B_OK) fPriorArea=-1;
+		else reportCleanup(cleanup);
+		return refused;
+	}
+	memcpy(words,cpu,kGpuPage);
+	const status_t unmapped=delete_area(fPriorArea);
+	if (unmapped!=B_OK) {
+		const bool refused=reject(N150_FAIL_TABLE_UNMAP_FAILED,unmapped);
+		reportCleanup(unmapped);
+		return refused;
+	}
 	fPriorArea=-1;
-	return available && fScope.routeStillHeld(e);
+	if (!fScope.routeStillHeld(e))
+		return reject(N150_FAIL_TABLE_ROUTE_LOST,B_NOT_ALLOWED);
+	return true;
 }
 bool NativeTranslatedDma::matchPrior()
 {
-	if (!fPrior || fPriorLost)
+	if (!fPrior || fPriorLost) {
+		latchFailure(N150_FAIL_STAGE_PRIOR_TREE_RECHECK,N150_FAIL_PREDECESSOR_INVALID,
+			B_BAD_DATA);
 		return false;
-	if (matchVtdPredecessor(*fPrior,priorReader(),fCompare))
+	}
+	fPriorReadFailure=0;
+	fPriorReadNativeStatus=0;
+	fPriorReadStage=N150_FAIL_STAGE_PRIOR_TREE_RECHECK;
+	VtdPredecessorFailure why=VtdPredecessorFailure::None;
+	if (matchVtdPredecessor(*fPrior,priorReader(),fCompare,&why))
 		return true;
 	// Never resume a translated epoch after provenance or bytes changed,
 	// even if a later read matches again.
 	fPriorLost=fReady || fImage.fPublished;
+	if (!fFirstFailure)
+		latchFailure(N150_FAIL_STAGE_PRIOR_TREE_RECHECK,
+			fPriorReadFailure ? fPriorReadFailure : predecessorFailure(why),
+			fPriorReadNativeStatus ? fPriorReadNativeStatus : B_BAD_DATA);
 	return false;
+}
+
+void NativeTranslatedDma::latchFailure(uint32_t stage,uint32_t failure,int32_t nativeStatus)
+{
+	if (!failure || fFirstFailure) return;
+	fFirstFailure=failure;
+	fFailureStage=stage;
+	fNativeStatus=nativeStatus ? nativeStatus : B_ERROR;
+	if (fHandoff.failure)
+		fHandoff.failure(fHandoff.cookie,fDiagnosticEpoch,stage,failure,fNativeStatus);
+}
+void NativeTranslatedDma::setDmaState(uint32_t state)
+{
+	fDmaState=state;
+	if (fHandoff.dmaState)
+		fHandoff.dmaState(fHandoff.cookie,fDiagnosticEpoch,state);
+}
+void NativeTranslatedDma::reportCleanup(int32_t status)
+{
+	if (fHandoff.cleanup)
+		fHandoff.cleanup(fHandoff.cookie,fDiagnosticEpoch,status,fDmaState);
 }
 
 bool NativeTranslatedDma::buildPolicy(const NativeScanoutInfo& scan)
@@ -104,7 +220,7 @@ bool NativeTranslatedDma::buildPolicy(const NativeScanoutInfo& scan)
 	const auto retain=[&](DmaRange r){
 		if (!vtdRange(r,kVaLimit) || vtdOverlap(r,fAperture)) return false;
 		for (auto deny: isolated) if (vtdOverlap(r,deny)) return false;
-		return fHandoff.reserved(fHandoff.cookie,fInfo.epoch,r)
+		return fHandoff.reserved(fHandoff.cookie,fInfo.epoch,r,N150_FAIL_STAGE_ACQUIRE_POLICY)
 			&& vtdRangeExcluded(r,limit,outsideVmAllocator)
 			&& preserveIdentity(fPreserved,r);
 	};
@@ -135,54 +251,106 @@ void NativeTranslatedDma::record(n150_phase phase)
 
 DmaLeaseResult NativeTranslatedDma::acquire()
 {
-	if (fRetained) return DmaLeaseResult::Busy;
-	if (!fHandoff.complete())
+	if (fRetained) {
+		latchFailure(N150_FAIL_STAGE_ACQUIRE_LEASE,N150_FAIL_LEASE_BUSY,B_BUSY);
+		return DmaLeaseResult::Busy;
+	}
+	if (!fHandoff.complete()) {
+		latchFailure(N150_FAIL_STAGE_ACQUIRE_LEASE,N150_FAIL_HANDOFF_INCOMPLETE,B_NOT_SUPPORTED);
+		reportCleanup(B_OK);
 		return DmaLeaseResult::Unsupported;
-	if (!fScopeOps.retain(fScopeOps.cookie,fInfo)) return DmaLeaseResult::Unsupported;
+	}
+	if (!fScopeOps.retain(fScopeOps.cookie,fInfo)) {
+		latchFailure(N150_FAIL_STAGE_ACQUIRE_LEASE,N150_FAIL_IDENTITY_LEASE_REJECTED,
+			B_NOT_ALLOWED);
+		reportCleanup(B_OK);
+		return DmaLeaseResult::Stale;
+	}
 	fRetained=true;
-	const auto fail=[&](){ return release()?DmaLeaseResult::Stale:DmaLeaseResult::CleanupPending; };
+	fDiagnosticEpoch=fInfo.epoch;
+	const auto fail=[&](uint32_t stage,uint32_t reason,int32_t status) {
+		latchFailure(stage,reason,status);
+		if (release()) return DmaLeaseResult::Stale;
+		reportCleanup(B_BUSY);
+		return DmaLeaseResult::CleanupPending;
+	};
 	NativeScanoutInfo scan{};
 	const auto e=fInfo.epoch;
 	const auto& d=fInfo.dmar;
 	if (!e || !fInfo.completeScanout || !fInfo.segmentVerified || fInfo.pciSegment
 		|| !fInfo.translationHeld || d.addressBits!=39 || d.unitCount!=2 || d.rangeCount!=1
 		|| !d.units[0].endpointN150 || d.units[0].includeAll || !d.units[1].includeAll
-		|| d.units[1].endpointN150 || d.units[0].segment || d.units[1].segment
-		|| !fScope.details(e,scan)
-		|| !fHandoff.grant(fHandoff.cookie,e,d,scan,fAperture,fHostBits,fDomain)
-		|| fHostBits<39 || fHostBits>d.addressBits || fDomain<2
-		|| !vtdRange(fAperture,kVaLimit) || fAperture.bytes<32*kGpuPage
-		|| !buildPolicy(scan)) return fail();
+		|| d.units[1].endpointN150 || d.units[0].segment || d.units[1].segment)
+		return fail(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_PROFILE_INCOMPLETE,B_BAD_DATA);
+	if (!fScope.details(e,scan))
+		return fail(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+	if (!fHandoff.grant(fHandoff.cookie,e,d,scan,fAperture,fHostBits,fDomain))
+		return fail(N150_FAIL_STAGE_ACQUIRE_GRANT,N150_FAIL_GRANT_REJECTED,B_NOT_ALLOWED);
+	if (fHostBits<39 || fHostBits>d.addressBits)
+		return fail(N150_FAIL_STAGE_ACQUIRE_GRANT,N150_FAIL_INVALID_HOST_WINDOW,B_BAD_VALUE);
+	if (fDomain<2)
+		return fail(N150_FAIL_STAGE_ACQUIRE_GRANT,N150_FAIL_INVALID_DOMAIN,B_BAD_VALUE);
+	if (!vtdRange(fAperture,kVaLimit) || fAperture.bytes<32*kGpuPage)
+		return fail(N150_FAIL_STAGE_ACQUIRE_GRANT,N150_FAIL_INVALID_APERTURE,B_BAD_VALUE);
+	if (!buildPolicy(scan))
+		return fail(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_MEMORY_POLICY_REJECTED,B_NOT_ALLOWED);
 	const DmaRange protectedRanges[]{scan.bar0,scan.bar2,scan.stolen,scan.ecam};
 	const auto pa=d.units[0].mmio;
-	if (!drhdWindow(pa,d,protectedRanges,4) || !fScope.routeStillHeld(e)) return fail();
+	if (!drhdWindow(pa,d,protectedRanges,4))
+		return fail(N150_FAIL_STAGE_DRHD_WINDOW,N150_FAIL_DRHD_WINDOW_INVALID,B_BAD_VALUE);
+	if (!fScope.routeStillHeld(e))
+		return fail(N150_FAIL_STAGE_DRHD_WINDOW,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 	const auto* page=vm_lookup_page(pa/B_PAGE_SIZE);
-	if (page && page->State()!=PAGE_STATE_UNUSED) return fail();
+	if (page && page->State()!=PAGE_STATE_UNUSED)
+		return fail(N150_FAIL_STAGE_DRHD_WINDOW,N150_FAIL_DRHD_VM_OWNED,B_NOT_ALLOWED);
 	record(N150_DRHD);
 	fMmio=map_physical_memory("leased dedicated N150 VT-d",pa,B_PAGE_SIZE,
 		B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA,&fRegistersCpu);
-	if (fMmio<0 || !fRegistersCpu || !fRegisters.arm(e,fHostBits,fDomain)) {
-		record(N150_DRHD);
-		return fail();
-	}
+	if (fMmio<0)
+		return fail(N150_FAIL_STAGE_DRHD_MAPPING,N150_FAIL_DRHD_MAP_FAILED,fMmio);
+	if (!fRegistersCpu)
+		return fail(N150_FAIL_STAGE_DRHD_MAPPING,N150_FAIL_DRHD_MAP_NULL,B_ERROR);
+	if (!fRegisters.arm(e,fHostBits,fDomain))
+		return fail(N150_FAIL_STAGE_DRHD_ARM,N150_FAIL_REGISTER_ARM_REJECTED,B_NOT_ALLOWED);
 	record(N150_PRIOR);
-	// Never supply the prior firmware root as an application/engine page
-	// or a newly synthesized table. The boot owner protects all deeper
-	// old tables; independently block the exact RTADDR page we observed.
+	// Never supply the prior firmware root as an application/engine page.
+	// EFI Reserved/NVS inventory and independent VM reservation are both
+	// necessary. Conventional/loader/boot-services memory is never allowed.
 	fOriginalRoot=fRegisters.priorRoot();
 	const DmaRange prior{fOriginalRoot,kGpuPage};
-	// EFI inventory is a necessary cross-check, never the custody grant.
-	if (bootCoverage(d,scan,prior.start)!=BootCoverage::CoveredOnly
-		|| vtdOverlap(prior,fAperture)
-		|| !fHandoff.reserved(fHandoff.cookie,e,prior)
-		|| !protectVtdRange(fHostDenied,fHostCount,prior,UINT64_C(1)<<fHostBits))
-		return fail();
-	for (size_t i=0;i<fPreserved.count;++i)
-		if (vtdSlContainsPage(fPreserved.maps[i],prior.start)) return fail();
+	const auto coverage=bootCoverage(d,scan,prior.start);
+	if (coverage!=BootCoverage::CoveredOnly)
+		return fail(N150_FAIL_STAGE_PRIOR_COVERAGE,bootCoverageFailure(coverage),B_NOT_ALLOWED);
+	if (!vtdRange(prior,UINT64_C(1)<<fHostBits))
+		return fail(N150_FAIL_STAGE_PRIOR_RESERVATION,N150_FAIL_PRIOR_ROOT_INVALID_RANGE,B_BAD_VALUE);
+	if (vtdOverlap(prior,fAperture))
+		return fail(N150_FAIL_STAGE_PRIOR_RESERVATION,N150_FAIL_PRIOR_ROOT_IN_APERTURE,B_NOT_ALLOWED);
+	if (!fHandoff.reserved(fHandoff.cookie,e,prior,N150_FAIL_STAGE_PRIOR_RESERVATION))
+		return fail(N150_FAIL_STAGE_PRIOR_RESERVATION,N150_FAIL_PRIOR_ROOT_NOT_RESERVED,B_NOT_ALLOWED);
+	if (!protectVtdRange(fHostDenied,fHostCount,prior,UINT64_C(1)<<fHostBits))
+		return fail(N150_FAIL_STAGE_PRIOR_EXCLUSION,N150_FAIL_PRIOR_ROOT_EXCLUSION_CAPACITY,B_BAD_VALUE);
+	for (size_t i=0;i<fPreserved.count;++i) {
+		if (vtdSlContainsPage(fPreserved.maps[i],prior.start))
+			return fail(N150_FAIL_STAGE_PRIOR_PRESERVED,N150_FAIL_PRIOR_ROOT_ALREADY_PRESERVED,B_NOT_ALLOWED);
+	}
 	fPrior=static_cast<VtdPredecessor*>(malloc(sizeof(VtdPredecessor)));
-	if (!fPrior || !snapshotVtdPredecessor(prior.start,fHostBits,priorReader(),*fPrior,
-			fRegisters.supportedWalks())
-		|| !matchPrior()) return fail();
+	if (!fPrior)
+		return fail(N150_FAIL_STAGE_PRIOR_ALLOCATION,N150_FAIL_PREDECESSOR_ALLOCATION,B_NO_MEMORY);
+	fPriorReadFailure=0;
+	fPriorReadNativeStatus=0;
+	fPriorReadStage=N150_FAIL_STAGE_PRIOR_TABLE_READ;
+	VtdPredecessorFailure predecessorWhy=VtdPredecessorFailure::None;
+	if (!snapshotVtdPredecessor(prior.start,fHostBits,priorReader(),*fPrior,
+			fRegisters.supportedWalks(),&predecessorWhy)) {
+		const uint32_t reason=fPriorReadFailure ? fPriorReadFailure : predecessorFailure(predecessorWhy);
+		const int32_t status=fPriorReadNativeStatus ? fPriorReadNativeStatus : B_BAD_DATA;
+		return fail(fPriorReadFailure ? N150_FAIL_STAGE_PRIOR_TABLE_READ
+			: N150_FAIL_STAGE_PRIOR_TREE_DECODE,reason,status);
+	}
+	if (!matchPrior())
+		return fail(N150_FAIL_STAGE_PRIOR_TREE_RECHECK,
+			fFirstFailure ? fFirstFailure : N150_FAIL_TREE_CHANGED,
+			fNativeStatus ? fNativeStatus : B_BAD_DATA);
 	record(N150_ARMED);
 	fReady=true;
 	return DmaLeaseResult::Ready;
@@ -222,27 +390,54 @@ bool NativeTranslatedDma::seal()
 {
 	const auto e=epoch();
 	record(N150_TABLES);
-	if (!fAttached || !verify(e) || fRegisters.state()!=VtdRegisterLease::Armed
-		|| fPending.count<=fPreserved.count || !fScope.scanoutStillHeld(e)
-		|| !matchPrior()
-		|| fImage.prepare(fPending.maps,fPending.count,fHostBits,fDomain,fOriginalRoot,fPrior,
-			fRegisters.selectedWalk())!=B_OK
-		|| !syncPinnedVtdTables(fImage.fCpu,fImage.fPages)) return false;
+	if (!fAttached)
+		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_MEMORY_POLICY_REJECTED,B_NOT_ALLOWED),false;
+	if (!verify(e) || fRegisters.state()!=VtdRegisterLease::Armed)
+		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED),false;
+	if (fPending.count<=fPreserved.count)
+		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_MEMORY_POLICY_REJECTED,B_BAD_VALUE),false;
+	if (!fScope.scanoutStillHeld(e))
+		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_SCANOUT_REVALIDATION,B_NOT_ALLOWED),false;
+	if (!matchPrior()) return false;
+	const status_t prepared=fImage.prepare(fPending.maps,fPending.count,fHostBits,fDomain,
+		fOriginalRoot,fPrior,fRegisters.selectedWalk());
+	if (prepared!=B_OK)
+		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_TABLE_IMAGE_PREPARE,prepared),false;
+	if (!syncPinnedVtdTables(fImage.fCpu,fImage.fPages))
+		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_TABLE_SYNC_FAILED,B_ERROR),false;
 	// VM allocation and table sync can take time. Revalidate the retained
 	// predecessor after staging, before allowing any remapper write.
 	if (fImage.fAw!=fRegisters.selectedWalk()
-		|| !fScope.scanoutStillHeld(e) || !matchPrior()) return false;
+		|| !fScope.scanoutStillHeld(e))
+		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_SCANOUT_REVALIDATION,B_BAD_DATA),false;
+	if (!matchPrior()) return false;
 	// All pins and tables are ready. Stop command processors before the
 	// first remapper write. Even a partially completed stop must unwind.
 	fParkAttempted=true;
 	if (!fHandoff.park(fHandoff.cookie,e) || !fScope.scanoutStillHeld(e)
-		|| !matchPrior() || !verify(e) || !fHandoff.parked(fHandoff.cookie,e)) return false;
-	record(N150_TRANSLATE);
+		|| !matchPrior() || !verify(e) || !fHandoff.parked(fHandoff.cookie,e))
+		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_NOT_ALLOWED),false;
+	setDmaState(N150_DMA_ATTEMPTED);
 	const bool activated=fRegisters.activate(fImage.fRoot,fImage.fAw);
 	// A refused or partially executed command is not a revocation proof.
 	fImage.fPublished=activated || fRegisters.state()==VtdRegisterLease::Quarantine;
+	if (!activated) {
+		if (fRegisters.state()==VtdRegisterLease::Quarantine) {
+			setDmaState(N150_DMA_QUARANTINED);
+			latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,
+				N150_FAIL_REGISTER_TRANSITION_UNCERTAIN,B_BUSY);
+		} else {
+			latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,
+				N150_FAIL_REGISTER_TRANSITION_REFUSED,B_NOT_ALLOWED);
+		}
+		return false;
+	}
+	setDmaState(N150_DMA_ACTIVE);
+	record(N150_TRANSLATE);
 	// Do not admit this mapping to GGTT after loss during activation.
-	if (!activated || !fScope.scanoutStillHeld(e) || !matchPrior() || !verify(e)) return false;
+	if (!fScope.scanoutStillHeld(e) || !matchPrior() || !verify(e))
+		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,
+			N150_FAIL_SCANOUT_REVALIDATION,B_NOT_ALLOWED),false;
 	record(N150_ACTIVE);
 	return true;
 }
@@ -255,9 +450,14 @@ bool NativeTranslatedDma::drop()
 		// Keep both sets of pages pinned if the predecessor changed during
 		// restore, even when RTADDR and TES now look like the initial state.
 		if (!fScope.scanoutStillHeld(e) || !matchPrior() || !fRegisters.restore()
-			|| !fScope.scanoutStillHeld(e) || !matchPrior() || !fRegisters.check(e))
+			|| !fScope.scanoutStillHeld(e) || !matchPrior() || !fRegisters.check(e)) {
+			if (fRegisters.state()==VtdRegisterLease::Quarantine)
+				setDmaState(N150_DMA_QUARANTINED);
+			latchFailure(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_REGISTER_RESTORE_FAILED,B_BUSY);
 			return false;
+		}
 		fImage.fPublished=false;
+		setDmaState(N150_DMA_RESTORED);
 		record(N150_RESTORED);
 	}
 	if (fParkAttempted) {
@@ -271,15 +471,41 @@ bool NativeTranslatedDma::drop()
 }
 bool NativeTranslatedDma::release()
 {
-	if (!fRetained) return true;
+	const auto cleanupFailure=[&](int32_t status,uint32_t reason) {
+		latchFailure(N150_FAIL_STAGE_CLEANUP,reason,status);
+		reportCleanup(status);
+		return false;
+	};
+	if (!fRetained) {
+		reportCleanup(B_OK);
+		return true;
+	}
 	fReady=false;
-	if (fAttached || fPriorLost || !fRegisters.release()) return false;
-	if (fPriorArea>=0 && delete_area(fPriorArea)!=B_OK) return false;
-	fPriorArea=-1;
+	if (fAttached || fPriorLost) {
+		if (fDmaState==N150_DMA_ACTIVE || fDmaState==N150_DMA_ATTEMPTED)
+			setDmaState(N150_DMA_QUARANTINED);
+		return cleanupFailure(B_BUSY,N150_FAIL_CLEANUP_FAILED);
+	}
+	if (!fRegisters.release()) {
+		if (fRegisters.state()==VtdRegisterLease::Quarantine
+			|| fRegisters.state()==VtdRegisterLease::Active)
+			setDmaState(N150_DMA_QUARANTINED);
+		return cleanupFailure(B_BUSY,N150_FAIL_CLEANUP_FAILED);
+	}
+	if (fPriorArea>=0) {
+		const status_t status=delete_area(fPriorArea);
+		if (status!=B_OK) return cleanupFailure(status,N150_FAIL_CLEANUP_FAILED);
+		fPriorArea=-1;
+	}
 	free(fPrior); fPrior=nullptr; fOriginalRoot=0;
-	if (fMmio>=0 && delete_area(fMmio)!=B_OK) return false;
+	if (fMmio>=0) {
+		const status_t status=delete_area(fMmio);
+		if (status!=B_OK) return cleanupFailure(status,N150_FAIL_CLEANUP_FAILED);
+	}
 	fMmio=-1; fRegistersCpu=nullptr;
-	if (!fScopeOps.release(fScopeOps.cookie,fInfo.epoch)) return false;
+	if (!fScopeOps.release(fScopeOps.cookie,fInfo.epoch))
+		return cleanupFailure(B_BUSY,N150_FAIL_PLATFORM_RELEASE_FAILED);
+	reportCleanup(B_OK);
 	fRetained=false; fInfo={}; fHostCount=0; fPending={}; fPreserved={};
 	return true;
 }

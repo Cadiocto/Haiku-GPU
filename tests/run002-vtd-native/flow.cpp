@@ -2,6 +2,7 @@
 // Linux-only integration lab. No system devices, real addresses, DMA or GPU.
 #include "mock.h"
 #include "NativeTranslatedDma.h"
+#include "BootReservationCheck.h"
 #include "CandidatePlatformContract.h"
 extern "C" module_info* modules[];
 bool gKernelShutdown=false;
@@ -35,7 +36,9 @@ const char* modes[]={"success","no grant","no inventory","interior VM","not park
 	"BCS pair retire","BCS no fill","BCS no receipt","BCS loses DMA","BCS cancel before LOAD","BCS GGTT restore failure","missing park callback"};
 constexpr uint64_t fw=0x1000000, tables=0x2000000, payload=0x3000000;
 uint64_t va=0x5000000;
-enum ProviderCase { Other, Cold, Installed, GuC, LostPark, WakeTimeout, ChangedPicture, NoWriter, ProviderEnd };
+enum ProviderCase { Other, Cold, Installed, GuC, LostPark, WakeTimeout, ChangedPicture, NoWriter,
+	MissingRoot, RootInRmrr, UnknownChild, ForeignSlot, OldWalk, LargeLeaf, Drift,
+	MapFail, MapNull, RouteLost, VmRoot, UnmapFail, ProviderEnd };
 ProviderCase boot=Other;
 uint32_t regs[0x1e0000/4]{};
 uint32_t& reg(unsigned offset) { return regs[offset/4]; }
@@ -61,6 +64,7 @@ struct Fixture {
 	bool display, power, active, entered, released, dataLive, slLive;
 	bool ptesHeld=false, gpuVisible=false;
 	unsigned oldViews, registerViews, nTables, commands;
+	unsigned priorRootReads;
 	uint64_t tick;
 	alignas(4096) unsigned char mmio[4096], wildcard[4096];
 	alignas(4096) uint64_t prior[6][512], sl[kVtdSlMaxTables+2][512], data[jobs][512];
@@ -177,7 +181,7 @@ n150_display_owner_info display{{},nullptr,nullptr,nullptr,
 	[](uint64_t* epoch)->status_t{ assert(!f.display); f.display=true; *epoch=71; return B_OK; },
 	[](uint64_t e){
 		if (boot!=Other) { modelPost(); f.step(); }
-		return f.display && e==71;
+		return f.display && e==71 && !(boot==RouteLost && f.oldViews);
 	},
 	[](uint64_t e,bool safe)->status_t{ assert(e==71 && safe && !f.power); f.display=false; return B_OK; },
 	[](uint64_t e,NativeScanoutInfo* s)->status_t{
@@ -205,11 +209,14 @@ NativeTranslatedHandoff handoff{nullptr,
 		assert(e==71 && f.power && f.display);
 		aperture={va,32*4096}; bits=39; domain=2; return f.mode!=NoGrant;
 	},[](void*,uint64_t e){return e==71 && f.step();},
-	[](void*,uint64_t e,DmaRange r){
+	[](void*,uint64_t e,DmaRange r,uint32_t){
 		return e==71 && f.power && n150_efi::classify(f.inv,r.start,r.bytes)==n150_efi::kReserved;
 	},[](void*,uint64_t e){return e==71 && f.power && f.display;},
 	[](void*,uint64_t e){return e==71 && f.power && f.display;},
-	[](void*,uint64_t,n150_phase,uint64_t,uint64_t,uint32_t,uint32_t){}};
+	[](void*,uint64_t,n150_phase,uint64_t,uint64_t,uint32_t,uint32_t){},
+	[](void*,uint64_t,uint32_t,uint32_t,int32_t){},
+	[](void*,uint64_t,uint32_t){},
+	[](void*,uint64_t,int32_t,uint32_t){}};
 }
 namespace n150_copy {
 bool sameNativeScanout(const NativeScanoutInfo& a,const NativeScanoutInfo& b)
@@ -245,7 +252,8 @@ const void* get_boot_item(const char* name,size_t* size)
 const vm_page* vm_lookup_page(uint64_t page)
 {
 	static vm_page vm;
-	return f.mode==InteriorVm && page==(rmrr+bytes/2)/4096 ? &vm:nullptr;
+	return (f.mode==InteriorVm && page==(rmrr+bytes/2)/4096)
+		|| (boot==VmRoot && page==fw/4096) ? &vm:nullptr;
 }
 uint64_t system_time() { return ++f.tick; }
 area_id map_physical_memory(const char*,uint64_t pa,size_t n,unsigned,unsigned prot,void** out)
@@ -260,7 +268,12 @@ area_id map_physical_memory(const char*,uint64_t pa,size_t n,unsigned,unsigned p
 		++f.registerViews; return 10+f.registerViews;
 	}
 	assert(pa>=fw && pa<fw+sizeof(f.prior) && !(prot&B_KERNEL_WRITE_AREA) && !f.oldViews);
-	++f.oldViews; *out=f.prior[(pa-fw)/4096]; return 20;
+	if (boot==MapFail && pa==fw+8192) return -1;
+	if (boot==Drift && pa==fw && ++f.priorRootReads==2)
+		f.prior[0][0]^=UINT64_C(0x20);
+	++f.oldViews;
+	*out=boot==MapNull && pa==fw+8192 ? nullptr : f.prior[(pa-fw)/4096];
+	return 20;
 }
 area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsigned)
 {
@@ -277,6 +290,7 @@ area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsig
 status_t delete_area(area_id id)
 {
 	if (boot!=Other && (id>=100 || id==32)) return B_OK;
+	if (boot==UnmapFail && id==20) return B_BUSY;
 	switch (id) {
 		case 11: case 12: case 13: assert(f.registerViews); --f.registerViews; break;
 		case 20: assert(f.oldViews); --f.oldViews; break;
@@ -542,10 +556,88 @@ bool runProfile(Profile profile)
 }
 // Run the actual v2 entry points, GT park and translated pair on the
 // existing isolated mock services. No test hooks in the target binaries.
+bool coverageMatrix()
+{
+	boot=Cold;
+	f.init(PairOk,FourOnly);
+	uint8_t bytes[136]{};
+	size_t length=0;
+	assert(dmar.snapshot(bytes,sizeof(bytes),&length)==B_OK && length==sizeof(bytes));
+	DmarLayout d{};
+	assert(decodeN150DmarV2(bytes,length,0,d));
+	NativeScanoutInfo scan{};
+	scan.bar0={0x90000000,16u<<20};
+	scan.bar2={0xa0000000,256u<<20};
+	scan.ecam={0xc0010000,4096};
+	scan.stolen={rmrr,64u<<20};
+	const uint64_t frameBytes=uint64_t(kScanoutPages)*kGpuPage;
+	scan.active={0,frameBytes};
+	scan.backing.pages=kScanoutPages;
+	scan.backing.runs=1;
+	scan.backing.physical[0]={rmrr,frameBytes};
+	auto check=[&](BootCoverage expected,uint64_t root,const char* label) {
+		const BootCoverage got=bootCoverage(d,scan,root);
+		const bool ok=got==expected;
+		printf("%s BootCoverage %s\\n",ok?"PASS":"FAIL",label);
+		return ok;
+	};
+	bool ok=true;
+	ok &= check(BootCoverage::CoveredOnly,fw,"covered_only");
+	f.mode=NoEfi;
+	ok &= check(BootCoverage::Missing,fw,"missing_inventory");
+	f.init(PairOk,FourOnly);
+	f.inv.magic=0;
+	ok &= check(BootCoverage::Invalid,fw,"invalid_inventory");
+	f.init(PairOk,FourOnly);
+	d.units[1].includeAll=false;
+	ok &= check(BootCoverage::WrongScope,fw,"wrong_scope");
+	assert(decodeN150DmarV2(bytes,length,0,d));
+	f.init(PairOk,FourOnly);
+	scan.bar0={rmrr,4096};
+	ok &= check(BootCoverage::DeviceOverlap,fw,"device_overlap");
+	scan.bar0={0x90000000,16u<<20};
+	f.init(PairOk,FourOnly);
+	f.inv.span[1].base+=4096;
+	f.inv.span[1].bytes-=4096;
+	ok &= check(BootCoverage::RmrrMissing,fw,"rmrr_missing");
+	f.init(PairOk,FourOnly);
+	d.reserved[0]={rmrr,4096};
+	f.inv.span[1]={rmrr,4096,1,0};
+	scan.backing.physical[0]={rmrr+4096,frameBytes};
+	ok &= check(BootCoverage::ScanoutMissing,fw,"scanout_missing");
+	f.init(PairOk,FourOnly);
+	d.reserved[0]={rmrr,bytes};
+	scan.backing.physical[0]={rmrr,frameBytes};
+	scan.backing.runs=0;
+	ok &= check(BootCoverage::BadScanout,fw,"bad_scanout");
+	f.init(PairOk,FourOnly);
+	scan.backing.runs=1;
+	f.inv.span[0].base+=4096;
+	f.inv.span[0].bytes-=4096;
+	ok &= check(BootCoverage::PriorRootMissing,fw,"prior_root_missing");
+	f.init(PairOk,FourOnly);
+	ok &= check(BootCoverage::PriorRootOverlap,rmrr,"prior_root_overlap");
+	f.init(PairOk,FourOnly);
+	ok &= check(BootCoverage::Invalid,0,"invalid_prior_range");
+	boot=Other;
+	return ok;
+}
+
 bool bootOwner(ProviderCase kind)
 {
 	boot=kind;
 	f.init(PairOk,FourOnly);
+	switch (kind) {
+		case MissingRoot:
+			f.inv.span[0].base+=4096; f.inv.span[0].bytes-=4096; break;
+		case RootInRmrr: f.put(32,rmrr); break;
+		case UnknownChild: f.prior[1][32]=(fw+sizeof(f.prior))|1; break;
+		case ForeignSlot: f.prior[0][2]=(fw+4096)|1; break;
+		case OldWalk: f.prior[1][33]=0x201; break;
+		case LargeLeaf: f.prior[2][0]=(fw+3*4096)|0x83; break;
+		default: break;
+	}
+	if (kind==VmRoot) f.mode=InteriorVm;
 	for (auto b:{0x2000,0x22000,0x1c0000,0x1d0000,0x1c8000}) reg(b+0x9c)=0x200;
 	reg(0x913c)=1; reg(0x9140)=0;
 	reg(0x130044)=reg(0xd84)=1; reg(0xc000)=kind==GuC ? 0:1;
@@ -571,6 +663,46 @@ bool bootOwner(ProviderCase kind)
 	NativeIdentityBackend scope(held);
 	NativeTranslatedDma native(scope,callbacks);
 	const auto session=dmaSession(native);
+	if (kind>=MissingRoot) {
+		const DmaLeaseResult result=session.acquire();
+		n150_platform_status_v2 detail{};
+		assert(c->diagnosticsV2(&detail)==B_OK && n150_valid_platform_status_v2(detail));
+		const uint32_t expectedFailure[]={
+			N150_FAIL_PRIOR_ROOT_NOT_IN_EFI,N150_FAIL_PRIOR_ROOT_OVERLAP,
+			N150_FAIL_TABLE_NOT_IN_INVENTORY,N150_FAIL_ROOT_FOREIGN_ENTRY,
+			N150_FAIL_OLD_AW_UNSUPPORTED,N150_FAIL_LARGE_PAGE_UNSUPPORTED,
+			N150_FAIL_TREE_CHANGED,N150_FAIL_TABLE_MAP_FAILED,N150_FAIL_TABLE_MAP_NULL,
+			N150_FAIL_TABLE_ROUTE_LOST,N150_FAIL_TABLE_VM_OWNED,N150_FAIL_TABLE_UNMAP_FAILED
+		};
+		const uint32_t expectedStage[]={
+			N150_FAIL_STAGE_PRIOR_COVERAGE,N150_FAIL_STAGE_PRIOR_COVERAGE,
+			N150_FAIL_STAGE_PRIOR_TABLE_READ,N150_FAIL_STAGE_PRIOR_TREE_DECODE,
+			N150_FAIL_STAGE_PRIOR_TREE_DECODE,N150_FAIL_STAGE_PRIOR_TREE_DECODE,
+			N150_FAIL_STAGE_PRIOR_TREE_RECHECK,N150_FAIL_STAGE_PRIOR_TABLE_READ,
+			N150_FAIL_STAGE_PRIOR_TABLE_READ,N150_FAIL_STAGE_PRIOR_TABLE_READ,
+			N150_FAIL_STAGE_PRIOR_RESERVATION,N150_FAIL_STAGE_PRIOR_TABLE_READ
+		};
+		const unsigned index=unsigned(kind)-unsigned(MissingRoot);
+		const bool unmapFailure=kind==UnmapFail;
+		const bool resultState=unmapFailure ? result==DmaLeaseResult::CleanupPending
+			: result==DmaLeaseResult::Stale;
+		const bool cleanupOk=unmapFailure ? detail.cleanupStatus==B_BUSY
+			&& !f.released && f.display && f.power && f.oldViews && f.registerViews
+			: detail.cleanupStatus==B_OK && f.released && !f.display && !f.power
+			&& !f.oldViews && !f.registerViews;
+		const bool ok=resultState && cleanupOk && detail.v1.phase==N150_PRIOR
+			&& !detail.v1.formatKnown && detail.v1.selectedAw==2
+			&& detail.firstFailure==expectedFailure[index]
+			&& detail.failureStage==expectedStage[index]
+			&& detail.nativeStatus!=0 && detail.gpuSubmission==N150_GPU_NONE
+			&& detail.dmaTransition==N150_DMA_NOT_STARTED
+			&& !f.commands && !f.entered && !f.dataLive && !f.slLive;
+		printf("%s prior fixture %u first_failure=%s failure_stage=%s cleanup=%s\n",
+			ok?"PASS":"FAIL",index,n150_failure_name(detail.firstFailure),
+			n150_failure_stage_name(detail.failureStage),
+			detail.cleanupStatus==0?"OK":"RETAINED");
+		return ok;
+	}
 	assert(session.acquire()==DmaLeaseResult::Ready);
 	va=kVaLimit-(2u<<20);
 	if (kind==GuC || kind==WakeTimeout || kind==LostPark || kind==NoWriter) {
@@ -596,6 +728,7 @@ bool bootOwner(ProviderCase kind)
 int main()
 {
 	bool ok=true;
+	if (!coverageMatrix()) ok=false;
 	for (unsigned p=0;p<ProfileCount;++p)
 		if (!runProfile(Profile(p))) ok=false;
 	for (unsigned i=Cold;i<ProviderEnd;++i) {

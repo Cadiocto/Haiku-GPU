@@ -23,8 +23,15 @@ struct VtdOldRead {
 	void* cookie;
 	bool (*page)(void*,uint64_t,uint64_t*);
 };
+enum class VtdPredecessorFailure : uint32_t {
+	None, InvalidInput, InvalidPage, ReadFailed, CycleOrAlias, TooManyPages,
+	InvalidDepth, RootForeignEntry, RootPointerInvalid, ContextForeignEntry,
+	ContextPointerInvalid, UnsupportedOldAw, ReservedContextBits,
+	LargePage, InvalidEntry, TreeChanged
+};
 bool snapshotVtdPredecessor(uint64_t root,unsigned hostBits,VtdOldRead,VtdPredecessor&,
-	uint8_t supported=kVtdThree);
-bool matchVtdPredecessor(const VtdPredecessor&,VtdOldRead,uint64_t* scratch);
+	uint8_t supported=kVtdThree,VtdPredecessorFailure* failure=nullptr);
+bool matchVtdPredecessor(const VtdPredecessor&,VtdOldRead,uint64_t* scratch,
+	VtdPredecessorFailure* failure=nullptr);
 }
 #endif

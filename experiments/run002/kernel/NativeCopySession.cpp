@@ -36,8 +36,19 @@ int32_t NativeCopySession::start(DmaRange regs,GgttSpan allowed,NativeWakeProfil
 	if (!fPlatform.heldAndPowered
 		|| !fPlatform.exclusiveBcs0) return B_NOT_ALLOWED;
 	fActive=true; // remember partial acquisition, including failed release
-	const auto fail=[&](status_t err) { return stop()==B_OK ? err : B_BUSY; };
-	if (fDma.acquire()!=DmaLeaseResult::Ready) return fail(B_NOT_ALLOWED);
+	const auto fail=[&](status_t err) {
+		const status_t cleanup=stop();
+		fDma.reportCleanup(cleanup);
+		return cleanup==B_OK ? err : B_BUSY;
+	};
+	const auto acquired=fDma.acquire();
+	if (acquired!=DmaLeaseResult::Ready) {
+		const status_t native=fDma.nativeStatus();
+		const status_t fallback=acquired==DmaLeaseResult::Busy ? B_BUSY
+			: acquired==DmaLeaseResult::Unsupported ? B_NOT_SUPPORTED
+			: B_BAD_DATA;
+		return fail(native!=B_OK ? native : fallback);
+	}
 	const auto epoch=fEpoch=fDma.epoch();
 	if (!epoch || !fPlatform.heldAndPowered(fPlatform.cookie,epoch))
 		return fail(B_NOT_ALLOWED);
@@ -80,11 +91,17 @@ int32_t NativeCopySession::stop()
 	if (!fActive) return B_OK;
 	fReady=false;
 	if (fController.queue().retryCleanup()!=JobStatus::Ready || fMmio.close()!=B_OK
-		|| fTopology.close()!=B_OK || fCache.close()!=B_OK)
+		|| fTopology.close()!=B_OK || fCache.close()!=B_OK) {
+		fDma.reportCleanup(B_BUSY);
 		return B_BUSY;
+	}
 	// Unchanged MMIO with no published command or fully retired work is
 	// proven by queue cleanup; do not clear forcewake after owner revocation.
-	if (fWake.release(fEpoch,true)!=B_OK || !fDma.release()) return B_BUSY;
+	if (fWake.release(fEpoch,true)!=B_OK || !fDma.release()) {
+		fDma.reportCleanup(B_BUSY);
+		return B_BUSY;
+	}
+	fDma.reportCleanup(B_OK);
 	fEpoch=0; fActive=false;
 	return B_OK;
 }

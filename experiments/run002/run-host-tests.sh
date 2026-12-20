@@ -69,6 +69,9 @@ done
 "$cxx" "${flags[@]}" tests/run002_blt_rect.cpp -o "$work/blt-rect"
 "$work/blt-rect"
 PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_candidate_ledger.py
+PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_candidate_ledger_r17.py
+"$cxx" "${flags[@]}" tests/run002_platform_evidence.cpp -o "$work/platform-evidence"
+"$work/platform-evidence"
 "$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/run002_vtd_image.cpp 	experiments/run002/kernel/NativeVtdImage.cpp -o "$work/vtd-image"
 "$work/vtd-image"
 "$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/run002_vtd_runs.cpp \

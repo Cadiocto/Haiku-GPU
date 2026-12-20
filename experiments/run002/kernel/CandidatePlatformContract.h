@@ -19,5 +19,6 @@ struct n150_platform_contract_info {
 	// is allowed in the candidate Live.
 	status_t (*translation)(n150_copy::NativeTranslatedHandoff*);
 	status_t (*diagnostics)(n150_platform_status*);
+	status_t (*diagnosticsV2)(n150_platform_status_v2*);
 };
 #endif

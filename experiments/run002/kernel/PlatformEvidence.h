@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: MIT
 #ifndef N150_PLATFORM_EVIDENCE_H
 #define N150_PLATFORM_EVIDENCE_H
+#include <stddef.h>
 #include <stdint.h>
 #define RENKU_N150_READ_PLATFORM UINT32_C(0x4e313503)
+#define RENKU_N150_READ_PLATFORM_V2 UINT32_C(0x4e313504)
 #define N150_CANDIDATE_BOOT_ITEM "renku/n150/live-boot/v1"
+#define N150_NATIVE_STATUS_UNSET INT32_MIN
+
 enum n150_phase : uint32_t {
 	N150_NO_OWNER, N150_LIVE, N150_DMAR, N150_PANEL, N150_PROFILE,
 	N150_RETAIN, N150_DOMAIN, N150_EFI, N150_DRHD, N150_PRIOR,
@@ -19,12 +23,216 @@ inline const char* n150_phase_name(uint32_t n)
 		"parked","translation","active","rollback","restored","engine_restore","complete"};
 	return n<sizeof(names)/sizeof(*names) ? names[n] : "invalid";
 }
-// No PA, IOVA, table bytes, register windows or user-provided qualification.
+
+// ABI v1: frozen at 64 bytes. Existing v1 clients continue to use this
+// layout and ioctl unchanged; do not append fields here.
 struct n150_platform_status {
 	uint64_t cap,ecap;
 	uint32_t version,modules,phase,engines;
 	uint32_t priorAw,selectedAw,formatKnown,picture;
 	uint32_t parked,restored,liveBoot,failedEngine;
 };
-static_assert(sizeof(n150_platform_status)==64);
+static_assert(sizeof(n150_platform_status)==64, "platform v1 ABI");
+static_assert(offsetof(n150_platform_status,phase)==16, "platform v1 phase offset");
+static_assert(offsetof(n150_platform_status,liveBoot)==56, "platform v1 liveBoot offset");
+
+enum n150_failure_stage : uint32_t {
+	N150_FAIL_STAGE_NONE,
+	N150_FAIL_STAGE_ACQUIRE_LEASE,
+	N150_FAIL_STAGE_ACQUIRE_PROFILE,
+	N150_FAIL_STAGE_ACQUIRE_GRANT,
+	N150_FAIL_STAGE_ACQUIRE_POLICY,
+	N150_FAIL_STAGE_DRHD_WINDOW,
+	N150_FAIL_STAGE_DRHD_MAPPING,
+	N150_FAIL_STAGE_DRHD_ARM,
+	N150_FAIL_STAGE_PRIOR_COVERAGE,
+	N150_FAIL_STAGE_PRIOR_RESERVATION,
+	N150_FAIL_STAGE_PRIOR_EXCLUSION,
+	N150_FAIL_STAGE_PRIOR_PRESERVED,
+	N150_FAIL_STAGE_PRIOR_ALLOCATION,
+	N150_FAIL_STAGE_PRIOR_TABLE_READ,
+	N150_FAIL_STAGE_PRIOR_TREE_DECODE,
+	N150_FAIL_STAGE_PRIOR_TREE_RECHECK,
+	N150_FAIL_STAGE_DMA_TRANSITION,
+	N150_FAIL_STAGE_DMA_RESTORE,
+	N150_FAIL_STAGE_CLEANUP
+};
+inline const char* n150_failure_stage_name(uint32_t n)
+{
+	static const char* const names[]={"none","acquire_lease","acquire_profile","acquire_grant","acquire_policy","drhd_window","drhd_mapping","drhd_arm","prior_efi_inventory","prior_reservation","prior_host_exclusion","prior_preserved_table","prior_allocation","prior_table_read","prior_tree_decode","prior_tree_recheck","dma_transition","dma_restore","cleanup"};
+	return n<sizeof(names)/sizeof(*names) ? names[n] : "invalid";
+}
+enum n150_failure_code : uint32_t {
+	N150_FAIL_NONE,
+	N150_FAIL_LEASE_BUSY,
+	N150_FAIL_HANDOFF_INCOMPLETE,
+	N150_FAIL_IDENTITY_LEASE_REJECTED,
+	N150_FAIL_PROFILE_INCOMPLETE,
+	N150_FAIL_GRANT_REJECTED,
+	N150_FAIL_INVALID_HOST_WINDOW,
+	N150_FAIL_INVALID_DOMAIN,
+	N150_FAIL_INVALID_APERTURE,
+	N150_FAIL_MEMORY_POLICY_REJECTED,
+	N150_FAIL_DRHD_WINDOW_INVALID,
+	N150_FAIL_ROUTE_LEASE_LOST,
+	N150_FAIL_DRHD_VM_OWNED,
+	N150_FAIL_DRHD_MAP_FAILED,
+	N150_FAIL_DRHD_MAP_NULL,
+	N150_FAIL_REGISTER_ARM_REJECTED,
+	N150_FAIL_EFI_MISSING,
+	N150_FAIL_EFI_INVALID,
+	N150_FAIL_WRONG_SCOPE,
+	N150_FAIL_DEVICE_OVERLAP,
+	N150_FAIL_RMRR_MISSING,
+	N150_FAIL_SCANOUT_MISSING,
+	N150_FAIL_BAD_SCANOUT,
+	N150_FAIL_PRIOR_ROOT_NOT_IN_EFI,
+	N150_FAIL_PRIOR_ROOT_OVERLAP,
+	N150_FAIL_PRIOR_ROOT_IN_APERTURE,
+	N150_FAIL_PRIOR_ROOT_NOT_RESERVED,
+	N150_FAIL_PRIOR_ROOT_INVALID_RANGE,
+	N150_FAIL_PRIOR_ROOT_EXCLUSION_CAPACITY,
+	N150_FAIL_PRIOR_ROOT_ALREADY_PRESERVED,
+	N150_FAIL_PREDECESSOR_ALLOCATION,
+	N150_FAIL_TABLE_ADDRESS_INVALID,
+	N150_FAIL_TABLE_NOT_IN_INVENTORY,
+	N150_FAIL_TABLE_NOT_RESERVED,
+	N150_FAIL_TABLE_VM_OWNED,
+	N150_FAIL_TABLE_MAP_FAILED,
+	N150_FAIL_TABLE_MAP_NULL,
+	N150_FAIL_TABLE_ROUTE_LOST,
+	N150_FAIL_TABLE_UNMAP_FAILED,
+	N150_FAIL_PREDECESSOR_READ_FAILED,
+	N150_FAIL_ROOT_FOREIGN_ENTRY,
+	N150_FAIL_ROOT_POINTER_INVALID,
+	N150_FAIL_CONTEXT_FOREIGN_ENTRY,
+	N150_FAIL_CONTEXT_POINTER_INVALID,
+	N150_FAIL_OLD_AW_UNSUPPORTED,
+	N150_FAIL_CONTEXT_RESERVED_BITS,
+	N150_FAIL_LARGE_PAGE_UNSUPPORTED,
+	N150_FAIL_WALK_ENTRY_INVALID,
+	N150_FAIL_TREE_CYCLE_OR_ALIAS,
+	N150_FAIL_TOO_MANY_TABLES,
+	N150_FAIL_TREE_DEPTH_INVALID,
+	N150_FAIL_TREE_CHANGED,
+	N150_FAIL_PREDECESSOR_INVALID,
+	N150_FAIL_TABLE_IMAGE_PREPARE,
+	N150_FAIL_TABLE_SYNC_FAILED,
+	N150_FAIL_ENGINE_PARK_REJECTED,
+	N150_FAIL_SCANOUT_REVALIDATION,
+	N150_FAIL_REGISTER_TRANSITION_REFUSED,
+	N150_FAIL_REGISTER_TRANSITION_UNCERTAIN,
+	N150_FAIL_REGISTER_RESTORE_FAILED,
+	N150_FAIL_CLEANUP_FAILED,
+	N150_FAIL_PLATFORM_RELEASE_FAILED
+};
+inline const char* n150_failure_name(uint32_t n)
+{
+	static const char* const names[]={"NONE","LEASE_BUSY","HANDOFF_INCOMPLETE","IDENTITY_LEASE_REJECTED","PROFILE_INCOMPLETE","GRANT_REJECTED","INVALID_HOST_WINDOW","INVALID_DOMAIN","INVALID_APERTURE","MEMORY_POLICY_REJECTED","DRHD_WINDOW_INVALID","ROUTE_LEASE_LOST","DRHD_VM_OWNED","DRHD_MAP_FAILED","DRHD_MAP_NULL","REGISTER_ARM_REJECTED","EFI_MISSING","EFI_INVALID","WRONG_SCOPE","DEVICE_OVERLAP","RMRR_MISSING","SCANOUT_MISSING","BAD_SCANOUT","PRIOR_ROOT_NOT_IN_RESERVED_INVENTORY","PRIOR_ROOT_OVERLAP","PRIOR_ROOT_IN_APERTURE","PRIOR_ROOT_NOT_RESERVED","PRIOR_ROOT_INVALID_RANGE","PRIOR_ROOT_EXCLUSION_CAPACITY","PRIOR_ROOT_ALREADY_PRESERVED","PREDECESSOR_ALLOCATION","TABLE_ADDRESS_INVALID","TABLE_NOT_IN_INVENTORY","TABLE_NOT_RESERVED","TABLE_VM_OWNED","TABLE_MAP_FAILED","TABLE_MAP_NULL","TABLE_ROUTE_LOST","TABLE_UNMAP_FAILED","PREDECESSOR_READ_FAILED","ROOT_FOREIGN_ENTRY","ROOT_POINTER_INVALID","CONTEXT_FOREIGN_ENTRY","CONTEXT_POINTER_INVALID","OLD_AW_UNSUPPORTED","CONTEXT_RESERVED_BITS","LARGE_PAGE_UNSUPPORTED","WALK_ENTRY_INVALID","TREE_CYCLE_OR_ALIAS","TOO_MANY_TABLES","TREE_DEPTH_INVALID","TREE_CHANGED","PREDECESSOR_INVALID","TABLE_IMAGE_PREPARE_FAILED","TABLE_SYNC_FAILED","ENGINE_PARK_REJECTED",
+		"SCANOUT_REVALIDATION_FAILED","REGISTER_TRANSITION_REFUSED","REGISTER_TRANSITION_UNCERTAIN",
+		"REGISTER_RESTORE_FAILED","CLEANUP_FAILED","PLATFORM_RELEASE_FAILED"};
+	return n<sizeof(names)/sizeof(*names) ? names[n] : "INVALID";
+}
+enum n150_dma_transition_state : uint32_t {
+	N150_DMA_NOT_STARTED, N150_DMA_ATTEMPTED, N150_DMA_ACTIVE,
+	N150_DMA_RESTORED, N150_DMA_QUARANTINED
+};
+inline const char* n150_dma_transition_name(uint32_t n)
+{
+	static const char* const names[]={"NOT_STARTED","ATTEMPTED","ACTIVE","RESTORED","QUARANTINED"};
+	return n<sizeof(names)/sizeof(*names) ? names[n] : "INVALID";
+}
+enum n150_gpu_submission_state : uint32_t {
+	N150_GPU_NONE, N150_GPU_PUBLISHED, N150_GPU_UNCERTAIN, N150_GPU_RETIRED
+};
+inline const char* n150_gpu_submission_name(uint32_t n)
+{
+	static const char* const names[]={"NONE","PUBLISHED","UNCERTAIN","RETIRED"};
+	return n<sizeof(names)/sizeof(*names) ? names[n] : "INVALID";
+}
+enum n150_verification_state : uint32_t {
+	N150_VERIFY_NOT_RUN, N150_VERIFY_NONE, N150_VERIFY_PARTIAL, N150_VERIFY_COMPLETE
+};
+inline const char* n150_verification_name(uint32_t n)
+{
+	static const char* const names[]={"NOT_RUN","NONE","PARTIAL","COMPLETE"};
+	return n<sizeof(names)/sizeof(*names) ? names[n] : "INVALID";
+}
+enum n150_report_outcome : uint32_t {
+	N150_REPORT_NOT_RUN, N150_REPORT_RUNNING, N150_REPORT_BLOCKED,
+	N150_REPORT_FAILED, N150_REPORT_QUARANTINED, N150_REPORT_HARDWARE_PASSED
+};
+inline const char* n150_report_outcome_name(uint32_t n)
+{
+	static const char* const names[]={"NOT_RUN","RUNNING","BLOCKED","FAILED","QUARANTINED","HARDWARE_PASSED"};
+	return n<sizeof(names)/sizeof(*names) ? names[n] : "INVALID";
+}
+
+// ABI v2 is a separate ioctl and structure. The first 64 bytes preserve the
+// complete v1 payload for diagnostics tooling; v2 fields are appended only
+// to this new type. No physical addresses or predecessor table data appear.
+struct n150_platform_status_v2 {
+	n150_platform_status v1;
+	uint32_t version;
+	uint32_t size;
+	uint32_t failureStage;
+	uint32_t firstFailure;
+	int32_t nativeStatus;
+	int32_t cleanupStatus;
+	uint32_t dmaTransition;
+	uint32_t gpuSubmission;
+	uint32_t verification;
+	uint32_t outcome;
+	uint32_t reserved;
+};
+static_assert(sizeof(n150_platform_status_v2)==108, "platform v2 ABI");
+static_assert(offsetof(n150_platform_status_v2,version)==64, "platform v2 version offset");
+static_assert(offsetof(n150_platform_status_v2,failureStage)==72, "platform v2 stage offset");
+static_assert(offsetof(n150_platform_status_v2,firstFailure)==76, "platform v2 failure offset");
+static_assert(offsetof(n150_platform_status_v2,nativeStatus)==80, "platform v2 native status offset");
+static_assert(offsetof(n150_platform_status_v2,cleanupStatus)==84, "platform v2 cleanup offset");
+static_assert(offsetof(n150_platform_status_v2,dmaTransition)==88, "platform v2 DMA offset");
+static_assert(offsetof(n150_platform_status_v2,gpuSubmission)==92, "platform v2 GPU offset");
+static_assert(offsetof(n150_platform_status_v2,verification)==96, "platform v2 verification offset");
+static_assert(offsetof(n150_platform_status_v2,outcome)==100, "platform v2 outcome offset");
+static_assert(offsetof(n150_platform_status_v2,reserved)==104, "platform v2 reserved offset");
+
+inline bool n150_valid_platform_status_v2(const n150_platform_status_v2& s)
+{
+	if (s.version!=2 || s.size!=sizeof(s) || s.reserved
+		|| s.failureStage>=N150_FAIL_STAGE_CLEANUP+1
+		|| s.firstFailure>=N150_FAIL_PLATFORM_RELEASE_FAILED+1
+		|| s.dmaTransition>N150_DMA_QUARANTINED
+		|| s.gpuSubmission>N150_GPU_RETIRED
+		|| s.verification>N150_VERIFY_COMPLETE
+		|| s.outcome>N150_REPORT_HARDWARE_PASSED)
+		return false;
+	if (s.firstFailure==N150_FAIL_NONE) {
+		if (s.failureStage!=N150_FAIL_STAGE_NONE || s.nativeStatus!=0)
+			return false;
+	} else if (s.failureStage==N150_FAIL_STAGE_NONE
+		|| s.nativeStatus==N150_NATIVE_STATUS_UNSET || s.nativeStatus==0)
+		return false;
+	if (s.dmaTransition==N150_DMA_QUARANTINED
+		&& s.outcome!=N150_REPORT_QUARANTINED)
+		return false;
+	if (s.gpuSubmission==N150_GPU_UNCERTAIN
+		&& s.outcome!=N150_REPORT_QUARANTINED)
+		return false;
+	if (s.outcome==N150_REPORT_NOT_RUN)
+		return s.verification==N150_VERIFY_NOT_RUN
+			&& s.gpuSubmission==N150_GPU_NONE;
+	if (s.verification==N150_VERIFY_NOT_RUN)
+		return false;
+	if (s.verification==N150_VERIFY_COMPLETE
+		&& s.gpuSubmission!=N150_GPU_RETIRED)
+		return false;
+	if (s.outcome==N150_REPORT_HARDWARE_PASSED)
+		return s.v1.parked && s.v1.restored && s.v1.picture==1
+			&& s.dmaTransition==N150_DMA_RESTORED
+			&& s.gpuSubmission==N150_GPU_RETIRED
+			&& s.verification==N150_VERIFY_COMPLETE;
+	return true;
+}
+
 #endif

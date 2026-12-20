@@ -21,12 +21,16 @@ struct NativeTranslatedHandoff {
 	bool (*grant)(void*,uint64_t,const DmarLayout&,const NativeScanoutInfo&,
 		DmaRange& aperture,unsigned& hostBits,uint16_t& domain)=nullptr;
 	bool (*parked)(void*,uint64_t)=nullptr;
-	bool (*reserved)(void*,uint64_t,DmaRange)=nullptr;
+	bool (*reserved)(void*,uint64_t,DmaRange,uint32_t)=nullptr;
 	// Both transitions are inside the GT/render forcewake lifetime.
 	bool (*park)(void*,uint64_t)=nullptr;
 	bool (*unpark)(void*,uint64_t)=nullptr;
 	void (*record)(void*,uint64_t,n150_phase,uint64_t,uint64_t,uint32_t,uint32_t)=nullptr;
-	bool complete() const { return grant && parked && reserved && park && unpark && record; }
+	void (*failure)(void*,uint64_t,uint32_t,uint32_t,int32_t)=nullptr;
+	void (*dmaState)(void*,uint64_t,uint32_t)=nullptr;
+	void (*cleanup)(void*,uint64_t,int32_t,uint32_t)=nullptr;
+	bool complete() const { return grant && parked && reserved && park && unpark
+		&& record && failure && dmaState && cleanup; }
 };
 class NativeTranslatedDma {
 public:
@@ -39,6 +43,8 @@ public:
 	CopyMemoryPolicy policy(uint64_t);
 	bool release();
 	DmaOwner callbacks();
+	int32_t nativeStatus() const { return fNativeStatus; }
+	void reportCleanup(int32_t status);
 private:
 	static VtdRegisterIo io(NativeTranslatedDma*);
 	bool hold();
@@ -49,6 +55,8 @@ private:
 	VtdOldRead priorReader();
 	bool matchPrior();
 	void record(n150_phase phase);
+	void latchFailure(uint32_t stage,uint32_t failure,int32_t nativeStatus);
+	void setDmaState(uint32_t state);
 	bool buildPolicy(const NativeScanoutInfo&);
 	NativeIdentityBackend& fScope; // only the common display/firmware lease
 	const IdentityBackend fScopeOps;
@@ -57,7 +65,13 @@ private:
 	NativeVtdImage fImage;
 	VtdPredecessor* fPrior=nullptr;
 	uint64_t fOriginalRoot=0;
+	uint64_t fDiagnosticEpoch=0;
 	uint64_t fCompare[512]{};
+	uint32_t fFirstFailure=0,fFailureStage=0;
+	int32_t fNativeStatus=0;
+	uint32_t fDmaState=N150_DMA_NOT_STARTED;
+	uint32_t fPriorReadFailure=0,fPriorReadStage=N150_FAIL_STAGE_PRIOR_TABLE_READ;
+	int32_t fPriorReadNativeStatus=0;
 	int32_t fPriorArea=-1;
 	IdentityInventory fInfo{};
 	VtdMapPlan fPreserved{},fPending{};

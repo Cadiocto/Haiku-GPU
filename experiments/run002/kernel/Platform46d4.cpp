@@ -15,11 +15,13 @@
 #include "N150DmarProfile.h"
 #include "Run002DmarSnapshot.h"
 #include "VtdReservedRange.h"
+#include "FirstFailure.h"
 
 using namespace n150_copy;
 namespace {
 mutex sLock;
 n150_platform_status sStatus{};
+n150_platform_status_v2 sStatusV2{};
 n150_display_owner_info* sDisplay=nullptr;
 uint64_t sEpoch=0;
 Qualified46d4 sProfile{};
@@ -164,15 +166,32 @@ bool grant(void*,uint64_t e,const DmarLayout& d,const NativeScanoutInfo& scan,
 	}
 	return false;
 }
-bool reserved(void*,uint64_t e,DmaRange range)
+bool reserved(void*,uint64_t e,DmaRange range,uint32_t failureStage)
 {
 	MutexLocker guard(sLock);
-	return raw(e) && sGranted && sInventory
-		&& n150_efi::classify(*sInventory,range.start,range.bytes)!=n150_efi::kUnknown
-		&& vtdRangeExcluded(range,kVaLimit,[](uint64_t at) {
-			const auto* page=vm_lookup_page(at/4096);
+	const auto reject=[&](uint32_t reason,int32_t status) {
+		n150_latch_first_failure(sStatusV2,failureStage,reason,status);
+		return false;
+	};
+	if (!raw(e) || !sGranted)
+		return reject(N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+	if (!sInventory || !n150_efi::valid(*sInventory))
+		return reject(N150_FAIL_EFI_INVALID,B_BAD_DATA);
+	if (!vtdRange(range,kVaLimit))
+		return reject(N150_FAIL_TABLE_ADDRESS_INVALID,B_BAD_VALUE);
+	if (n150_efi::classify(*sInventory,range.start,range.bytes)==n150_efi::kUnknown)
+		return reject(N150_FAIL_TABLE_NOT_IN_INVENTORY,B_NOT_ALLOWED);
+	for (uint64_t at=range.start;at<range.start+range.bytes;at+=B_PAGE_SIZE) {
+		const auto* page=vm_lookup_page(at/B_PAGE_SIZE);
+		if (page && page->State()!=PAGE_STATE_UNUSED)
+			return reject(N150_FAIL_TABLE_VM_OWNED,B_NOT_ALLOWED);
+	}
+	if (!vtdRangeExcluded(range,kVaLimit,[](uint64_t at) {
+			const auto* page=vm_lookup_page(at/B_PAGE_SIZE);
 			return !page || page->State()==PAGE_STATE_UNUSED;
-		});
+		}))
+		return reject(N150_FAIL_TABLE_NOT_RESERVED,B_NOT_ALLOWED);
+	return true;
 }
 bool park(void*,uint64_t e)
 {
@@ -217,6 +236,25 @@ void record(void*,uint64_t e,n150_phase phase,uint64_t cap,uint64_t ecap,
 	if (phase==N150_ARMED) { sStatus.priorAw=oldAw; sStatus.formatKnown=1; }
 	if (phase==N150_RESTORED) sStatus.restored=1;
 }
+void failure(void*,uint64_t e,uint32_t stage,uint32_t code,int32_t nativeStatus)
+{
+	MutexLocker guard(sLock);
+	if ((sEpoch && e!=sEpoch) || !sTried) return;
+	n150_latch_first_failure(sStatusV2,stage,code,nativeStatus);
+}
+void dmaState(void*,uint64_t e,uint32_t state)
+{
+	MutexLocker guard(sLock);
+	if ((sEpoch && e!=sEpoch) || !sTried || state>N150_DMA_QUARANTINED) return;
+	sStatusV2.dmaTransition=state;
+}
+void cleanup(void*,uint64_t e,int32_t status,uint32_t state)
+{
+	MutexLocker guard(sLock);
+	if ((sEpoch && e!=sEpoch) || !sTried || state>N150_DMA_QUARANTINED) return;
+	sStatusV2.cleanupStatus=status;
+	sStatusV2.dmaTransition=state;
+}
 status_t release(uint64_t e)
 {
 	MutexLocker guard(sLock);
@@ -228,7 +266,7 @@ status_t release(uint64_t e)
 status_t translation(NativeTranslatedHandoff* out)
 {
 	if (!out) return B_BAD_VALUE;
-	*out={nullptr,grant,parked,reserved,park,unpark,record};
+	*out={nullptr,grant,parked,reserved,park,unpark,record,failure,dmaState,cleanup};
 	return B_OK;
 }
 status_t diagnostics(n150_platform_status* out)
@@ -240,16 +278,35 @@ status_t diagnostics(n150_platform_status* out)
 	out->liveBoot=liveBoot();
 	return B_OK;
 }
+status_t diagnosticsV2(n150_platform_status_v2* out)
+{
+	if (!out) return B_BAD_VALUE;
+	MutexLocker guard(sLock);
+	*out=sStatusV2;
+	out->v1=sStatus;
+	out->v1.version=1;
+	out->v1.liveBoot=liveBoot();
+	out->version=2;
+	out->size=sizeof(*out);
+	return B_OK;
+}
 status_t ops(int32 op,...)
 {
-	if (op==B_MODULE_INIT) { mutex_init(&sLock,"n150 platform owner"); return B_OK; }
+	if (op==B_MODULE_INIT) {
+		mutex_init(&sLock,"n150 platform owner");
+		sStatusV2.version=2;
+		sStatusV2.size=sizeof(sStatusV2);
+		sStatusV2.cleanupStatus=N150_NATIVE_STATUS_UNSET;
+		sStatusV2.outcome=N150_REPORT_NOT_RUN;
+		return B_OK;
+	}
 	if (op!=B_MODULE_UNINIT) return B_BAD_VALUE;
 	if (sEpoch || sPoison || sDisplay) return B_BUSY;
 	mutex_destroy(&sLock);
 	return B_OK;
 }
 n150_platform_contract_info sContract={{RENKU_N150_PLATFORM_CONTRACT,B_KEEP_LOADED,ops},
-	describe,retain,check,release,translation,diagnostics};
+	describe,retain,check,release,translation,diagnostics,diagnosticsV2};
 }
 extern "C" {
 module_info* modules[]={&sContract.info,nullptr};

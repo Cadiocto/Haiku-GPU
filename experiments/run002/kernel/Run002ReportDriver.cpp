@@ -9,6 +9,7 @@
 #include <boot/n150_efi_reservations.h>
 #include <boot_item.h>
 #include "CandidateBootExercise.h"
+#include "CandidateBootResult.h"
 #include "CandidatePlatformContract.h"
 #include "NativeAmlVtd.h"
 #include "NativePciLease.h"
@@ -35,6 +36,59 @@ status_t closeProbe(void*) { return B_OK; }
 status_t freeProbe(void* cookie) { free(cookie); return B_OK; }
 status_t reportControl(void* cookie,uint32 op,void* out,size_t bytes)
 {
+	if (op==RENKU_N150_READ_PLATFORM_V2) {
+		if (geteuid()!=0 || !cookie || !out || bytes!=sizeof(n150_platform_status_v2))
+			return B_BAD_VALUE;
+		n150_platform_contract_info* c=nullptr;
+		status_t status=get_module(RENKU_N150_PLATFORM_CONTRACT,reinterpret_cast<module_info**>(&c));
+		if (status!=B_OK) return status;
+		n150_platform_status_v2 details{};
+		status=c && c->diagnosticsV2 ? c->diagnosticsV2(&details) : B_NOT_SUPPORTED;
+		put_module(RENKU_N150_PLATFORM_CONTRACT);
+		if (status!=B_OK) return status;
+		if (details.version!=2 || details.size!=sizeof(details))
+			return B_BAD_DATA;
+
+		// Read-only query: this never starts the candidate exercise.
+		n150_candidate_result result{};
+		n150_candidate_boot_exercise* exercise=nullptr;
+		const status_t found=get_module(RENKU_N150_BOOT_EXERCISE,
+			reinterpret_cast<module_info**>(&exercise));
+		if (found==B_OK) {
+			status=exercise && exercise->report ? exercise->report(&result) : B_BAD_DATA;
+			put_module(RENKU_N150_BOOT_EXERCISE);
+			if (status!=B_OK || !n150_valid_outcome(result)) return B_BAD_DATA;
+			switch (result.outcome) {
+				case N150_NOT_RUN: details.outcome=N150_REPORT_NOT_RUN; break;
+				case N150_RUNNING: details.outcome=N150_REPORT_RUNNING; break;
+				case N150_BLOCKED: details.outcome=N150_REPORT_BLOCKED; break;
+				case N150_FAILED: details.outcome=N150_REPORT_FAILED; break;
+				case N150_QUARANTINED: details.outcome=N150_REPORT_QUARANTINED; break;
+				case N150_HARDWARE_PASSED: details.outcome=N150_REPORT_HARDWARE_PASSED; break;
+				default: return B_BAD_DATA;
+			}
+			details.verification=result.outcome==N150_NOT_RUN ? N150_VERIFY_NOT_RUN
+				: result.verified==N150_EXEC_BOTH ? N150_VERIFY_COMPLETE
+				: result.verified ? N150_VERIFY_PARTIAL : N150_VERIFY_NONE;
+			if (result.outcome==N150_HARDWARE_PASSED && result.verified==N150_EXEC_BOTH
+				&& result.teardown==B_OK)
+				details.gpuSubmission=N150_GPU_RETIRED;
+			else if (result.outcome==N150_QUARANTINED && result.submitted)
+				details.gpuSubmission=N150_GPU_UNCERTAIN;
+			else if (result.submitted)
+				details.gpuSubmission=N150_GPU_PUBLISHED;
+			else
+				details.gpuSubmission=N150_GPU_NONE;
+		} else if (found==B_ENTRY_NOT_FOUND) {
+			details.outcome=N150_REPORT_NOT_RUN;
+			details.gpuSubmission=N150_GPU_NONE;
+			details.verification=N150_VERIFY_NOT_RUN;
+		} else {
+			return found;
+		}
+		if (!n150_valid_platform_status_v2(details)) return B_BAD_DATA;
+		return user_memcpy(out,&details,sizeof(details));
+	}
 	if (op==RENKU_N150_READ_PLATFORM) {
 		if (geteuid()!=0 || !cookie || !out || bytes!=sizeof(n150_platform_status)) return B_BAD_VALUE;
 		const auto& sample=*static_cast<const n150_probe_snapshot*>(cookie);
