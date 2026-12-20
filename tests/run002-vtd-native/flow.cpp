@@ -561,10 +561,9 @@ bool coverageMatrix()
 {
 	boot=Cold;
 	f.init(PairOk,FourOnly);
-	uint8_t dmarBytes[136]{};
+	uint8_t dmarBytes[RENKU_N150_DMAR_CAPACITY]{};
 	size_t length=0;
-	assert(dmar.snapshot(dmarBytes,sizeof(dmarBytes),&length)==B_OK
-		&& length==sizeof(dmarBytes));
+	assert(dmar.snapshot(dmarBytes,sizeof(dmarBytes),&length)==B_OK && length==136);
 	DmarLayout d{};
 	assert(decodeN150DmarV2(dmarBytes,length,0,d));
 	NativeScanoutInfo scan{};

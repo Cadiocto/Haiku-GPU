@@ -173,3 +173,12 @@ The next workflow checkpoint expands the same serial native job to run the CP36 
 - Corrections: include \`N150DmarProfile.h\`; rename the local ACPI buffer to \`dmarBytes\`; cast both status alternatives to \`int32_t\`; use the already-supported \`B_BAD_DATA\` as the generic read/diagnostic error status.
 - Baseline replay and native RUN002 build did not execute because host qualification failed first. No Live/QEMU/physical execution occurred.
 - Next: rerun on the corrected source commit. Any additional compiler or test failures must be recorded and fixed without weakening admission or DMA safety.
+
+## CP36 host test run 10 — DMAR fixture capacity correction
+
+- Run: [50690669874](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50690669874), source SHA \`563e393765666315c4289bfc0c29f5fa8d5bb59d\`.
+- Result: CP36 host qualification failed with exit code 134 in the new \`coverageMatrix()\` integration fixture. Earlier steps had passed: v1/v2 layout compile assertions, ledger checks, VT-d synthetic transitions (233/233), and the existing four-level VT-d checks.
+- Exact failure: the fixture requested a 136-byte DMAR snapshot while the mock ACPI provider intentionally requires the caller's capacity to be at least \`RENKU_N150_DMAR_CAPACITY\` (4096). This was a fixture-contract violation, not a DMAR decoder failure.
+- Correction: allocate the 4096-byte bounded snapshot buffer, then independently assert that the provider reports the actual 136-byte descriptor length before decoding. No parser bound or production capacity was relaxed.
+- Baseline replay and native build did not execute because host qualification failed first. No Live/QEMU/physical execution occurred.
+- Next: rerun on the corrected fixture commit and continue through all subsequent host checks.
