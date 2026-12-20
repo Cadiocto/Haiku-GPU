@@ -4,7 +4,7 @@
 
 ## Решения по архитектуре
 
-В [Linux v6.16](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/i915_pci.c) ADL-N использует профиль ADL-P. [Intel IOMMU](https://github.com/torvalds/linux/blob/v6.16/drivers/iommu/intel/iommu.c) устанавливает домены и выполняет инвалидацию. [Код GEM](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/gem/i915_gem_pages.c) подготавливает DMA scatterlist. [GGTT](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/gt/intel_ggtt.c) потребляет DMA-адреса. [PCI BSM](https://github.com/torvalds/linux/blob/v6.16/arch/x86/kernel/early-quirks.c) поколения 11+ читается парой dword из конфигурации, см. [0xc0/0xc4](https://github.com/torvalds/linux/blob/v6.16/include/drm/intel/i915_drm.h).
+В [Linux v6.16](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/i915_pci.c) ADL-N использует профиль ADL-P. [Intel IOMMU](https://github.com/torvalds/linux/blob/v6.16/drivers/iommu/intel/iommu.c) устанавливает домены и выполняет инвалидацию. [Код GEM](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/i915_gem_gtt.c#L26-L60) подготавливает DMA scatterlist. [GGTT](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/gt/intel_ggtt.c) потребляет DMA-адреса. [PCI BSM](https://github.com/torvalds/linux/blob/v6.16/arch/x86/kernel/early-quirks.c) поколения 11+ читается парой dword из конфигурации, см. [0xc0/0xc4](https://github.com/torvalds/linux/blob/v6.16/include/drm/intel/i915_drm.h).
 
 В закреплённой версии RenkuOS готовый менеджер Intel IOMMU отсутствует. В экспериментальном образе функции ядра разделены между Platform46d4, NativeVtdOwner и NativeTranslatedDma. Первый владеет сроком допуска, второй контролирует записи AML, третий проводит переход на отдельный домен и выдаёт адреса GPU. Первый открывший дисплей кандидат запускает ровно одно задание до выдачи отображения приложению. Резервирование PCI выполняется перед n150_open. Модуль отчёта только читает результаты.
 
@@ -25,7 +25,7 @@
 
 ## R17 · Какие ограничения не относятся к требованиям i915
 
-- В [i915 GEM](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/gem/i915_gem_pages.c)
+- В [i915 GEM](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/i915_gem_gtt.c#L26-L60)
   отображение выдаёт Linux DMA API; [i915 GGTT](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/gt/intel_ggtt.c)
   получает DMA-адрес. [Intel IOMMU](https://github.com/torvalds/linux/blob/v6.16/drivers/iommu/intel/iommu.c)
   владеет доменами отдельно от графики. Одноразовая замена и возврат RTADDR

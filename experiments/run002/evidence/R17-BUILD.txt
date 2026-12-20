@@ -1,0 +1,21 @@
+R17, local Jam x86_64, pinned RenkuOS 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d.
+Source checkpoint 50b6871c9a4faea472e08ed9707f46cc88d57900.
+QEMU 10.0.13 q35 TCG / OVMF, virtual xHCI USB mass storage, network disabled.
+The first local build emitted the ledger outside of the report. Final build uses the canonical redirected block.
+Raw image bytes: 323813376
+893a63b0e106702ca57fdae116708da56901718ec56f72759fbf8f87b1650bf5  RENKU-N150-RUN002-R17-EXPERIMENTAL.iso.xz
+b334d4533677b7179b554f59989e5ee1cbdd3a13c71c6e7e21c4a577efa31bb0  RENKU-N150-RUN002-R17-EXPERIMENTAL.iso
+PASS: EFI boot partition BOOTX64.EFI matches the compiled loader
+PASS: only the candidate kernel driver; both RC2 accelerants unchanged; no submission
+platform_v2=loaded modules=7f live_usb=1 phase=none engine_mask=00 failed_engine=0 parked=0 domain_restored=0 picture=not_checked
+candidate_execution=NOT_RUN
+capture=complete
+QEMU EDU: active legacy AW=1
+PASS: QEMU EDU DMA PA != IOVA; legacy root and initial TES restored
+QEMU EDU: active legacy AW=1
+PASS: QEMU EDU DMA write rejected on RO leaf; fault quarantines pinned root
+QEMU EDU: active legacy AW=2
+PASS: QEMU EDU DMA PA != IOVA; legacy root and initial TES restored
+QEMU EDU: active legacy AW=2
+PASS: QEMU EDU DMA write rejected on RO leaf; fault quarantines pinned root
+Native BCS0 on Chuwi: NOT_RUN. RCS/Iris, GPU desktop composition, hardware media decoding: NOT TESTED.
