@@ -41,7 +41,9 @@ status_t revokeView(Slot& s,team_id team)
 	if (revoke!=B_OK) return revoke;
 	area_info info{};
 	if (get_area_info(s.view,&info)==B_OK && info.team==team && info.address==s.viewAddress) {
-		const auto deleted=delete_area(s.view);
+		// The mapping belongs to the client address space. delete_area()
+		// only targets the kernel team from a driver.
+		const auto deleted=vm_delete_area(team,s.view,true);
 		if (deleted!=B_OK && get_area_info(s.view,&info)==B_OK
 			&& info.team==team && info.address==s.viewAddress) return deleted;
 	}

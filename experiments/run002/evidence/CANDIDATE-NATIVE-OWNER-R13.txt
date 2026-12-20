@@ -1,0 +1,10 @@
+Checkpoint 29 after 842690fa096358ed32aeac997c04d29990779018.
+Linux full UBSan suite: PASS; new native reservation policy fixture visits all 17,408 pages and rejects first/middle/last RAM conflict, unaligned/overflowed/oversized ranges.
+RenkuOS local x86_64 Jam linked native buffer device, user smoke and final per-page translated check. QEMU Q35/OVMF actual separate lab copy: EFI inventory valid 10/3088, foreign PCI rejected, zero GPU submit. Original CPU buffer FREE test 8 now PASS; foreign fd denied, last mapped byte checked, clone revoked before release. llvmpipe pixels and H.264/HEVC/VP9/AV1 Media Kit 3 frames each passed in software. Native EFI loader in ESP verified byte-for-byte; three original RC2 binaries extracted from the actual QA system package exactly matched the release manifest.
+Final per-page check was rebuilt and host-tested after this QA image was packaged. It ran no Chuwi commands.
+Local QA image (not an accelerator distribution) and output hashes SHA-256:
+52250efe1ca8b7cc766beaba3bdd29da555e60ed7c510a9b742b40fc54e7b4b4  combined.iso
+20b4338cdd03ecd2df690453160916686f8fe0e7e9de09e08e06c3d7d44c6005  n150_buffer_lab
+b02575f28de7525fe91a05df6401f927977a5df3bd86390c30db92c0b6453e3d  n150_offscreen_review
+cb0105d61c9851c0df36ccb1ca0616dfe94963764a25499244b008d124319d54  n150-buffer-lab-smoke
+No physical N150 GPU test, no production Live ISO, no CI Run ID or Job ID.

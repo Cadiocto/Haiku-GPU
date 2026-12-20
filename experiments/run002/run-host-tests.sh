@@ -76,3 +76,5 @@ PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_candidate_ledger.py
 "$work/vtd-register"
 "$cxx" "${flags[@]}" tests/run002_vtd_predecessor.cpp experiments/run002/VtdPredecessor.cpp -o "$work/vtd-predecessor"
 "$work/vtd-predecessor"
+"$cxx" "${flags[@]}" tests/run002_vtd_reserve.cpp -o "$work/vtd-reserve"
+"$work/vtd-reserve"

@@ -66,3 +66,10 @@ under an old loader and an incompatible inventory after a real stale-map
 retry. The same normal QA image preserves RC2 binaries. This is native
 boot/VM evidence, not a graphics execution. The Chuwi firmware/GT
 handoff remains unqualified. A local QA anyboot is not the final Live.
+
+### Checkpoint 29
+The release condition for a CPU-only buffer clone now revokes and deletes
+the view in the client's address space before deleting its kernel backing.
+The final single-guest OVMF run confirmed the formerly failing release,
+software GL and software Media Kit. No GPU execution is implied. The
+additional per-page VM reservation validator is host-tested and native linked.

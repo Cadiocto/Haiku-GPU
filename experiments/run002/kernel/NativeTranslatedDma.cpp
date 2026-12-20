@@ -4,9 +4,17 @@
 #include "NativeTranslatedDma.h"
 #include "NativeCache.h"
 #include "BootReservationCheck.h"
+#include "VtdReservedRange.h"
 #include "ProbePolicy.h"
 
 namespace n150_copy {
+namespace {
+bool outsideVmAllocator(uint64_t at)
+{
+	const auto* page=vm_lookup_page(at/B_PAGE_SIZE);
+	return !page || page->State()==PAGE_STATE_UNUSED;
+}
+}
 NativeTranslatedDma::NativeTranslatedDma(NativeIdentityBackend& scope, NativeTranslatedHandoff p)
 	: fScope(scope), fScopeOps(scope.callbacks()), fHandoff(p), fRegisters(io(this))
 {
@@ -61,8 +69,7 @@ bool NativeTranslatedDma::readPrior(uint64_t at,uint64_t* words)
 		|| reinterpret_cast<uintptr_t>(item)%alignof(n150_efi::Inventory)
 		|| n150_efi::classify(*static_cast<const n150_efi::Inventory*>(item),at,r.bytes)==n150_efi::kUnknown
 		|| !fHandoff.reserved(fHandoff.cookie,e,r)) return false;
-	const auto* page=vm_lookup_page(at/B_PAGE_SIZE);
-	if (page && page->State()!=PAGE_STATE_UNUSED) return false;
+	if (!outsideVmAllocator(at)) return false;
 	void* cpu=nullptr;
 	fPriorArea=map_physical_memory("n150 reserved predecessor table",at,kGpuPage,
 		B_ANY_KERNEL_ADDRESS,B_KERNEL_READ_AREA,&cpu);
@@ -98,6 +105,7 @@ bool NativeTranslatedDma::buildPolicy(const NativeScanoutInfo& scan)
 		if (!vtdRange(r,kVaLimit) || vtdOverlap(r,fAperture)) return false;
 		for (auto deny: isolated) if (vtdOverlap(r,deny)) return false;
 		return fHandoff.reserved(fHandoff.cookie,fInfo.epoch,r)
+			&& vtdRangeExcluded(r,limit,outsideVmAllocator)
 			&& preserveIdentity(fPreserved,r);
 	};
 	for (auto r: isolated)

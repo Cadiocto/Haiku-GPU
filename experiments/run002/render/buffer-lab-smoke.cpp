@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <fcntl.h>
+#include <OS.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
 #include <stdio.h>
@@ -35,6 +36,8 @@ static int run(int a,int b)
 	if (!request(a,c) || view[4096]!=42) return 12;
 	c={N150_LAB_VERSION,N150_LAB_FREE,0,0,handle,0,0,{}};
 	if (!request(a,c) || request(a,c)) return 8;
+	area_info info{};
+	if (get_area_info(mapping.area,&info)==B_OK) return 13;
 	printf("buffer_lab=PASS native_pinned_cpu_storage=1 cross_open=denied gpu_dma=0 submission=0\n");
 	return 0;
 }

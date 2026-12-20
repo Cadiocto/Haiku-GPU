@@ -152,3 +152,9 @@ map, an idle observation, DMAR opt-in, or earlier EDU IOVA success cannot
 supply this proof. No provider is registered based on those observations.
 See the [UEFI Boot Services contract](https://uefi.org/specs/UEFI/2.10_A/07_Services_Boot_Services.html)
 and the [ACPI system address map](https://uefi.org/htmlspecs/ACPI_Spec_6_4_html/15_System_Address_Map_Interfaces/uefi-getmemorymap-boot-services-function.html).
+
+Checkpoint 29 checks every 4 KiB page of the RMRR and scanout against the
+RenkuOS VM allocator, rejecting a live RAM page even in the middle of an
+otherwise reserved span. This runs in addition to the fresh EFI memory map,
+exact native scanout and retained custody predicates; it cannot supply the
+missing independent firmware/engine exclusion.
