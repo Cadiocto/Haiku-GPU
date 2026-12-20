@@ -120,3 +120,35 @@ rights needed for execution. The identity lane keeps its bytewise proof and
 does not claim page-level VT-d enforcement. QEMU's separate RO test exercises
 the underlying enforcement; the BCS job's mapping roles are covered by the
 mock native job, not QEMU graphics.
+
+## EFI reservation handoff and predecessor checks (checkpoint 28)
+
+The x86_64 loader emits the optional renku/n150/efi-reservations/v1 boot item
+only from the successful ExitBootServices memory map. The kernel imports it
+via an aligned private copy, retaining the existing kernel argument ABI.
+Archival replay, OVMF normal boot, an older EFI loader and an injected stale
+map key plus incompatible inventory version exercise the distinction.
+BootReservationCheck.h is used by the native translated acquire path with
+the freshly decoded DMAR, retained scanout and the actual preceding RTADDR.
+Absence, conflict or invalidity refuses this path without affecting RC2.
+
+The native cold legacy path now walks the former root/context/second-level
+tables for exact requester 00:02.0. It accepts a deliberately bounded subset,
+rejects unexpected requester entries, cycles, aliases and non-4K formats,
+and never follows a data leaf. Every table-page read requires an exact
+firmware-reserved boot range, no conflicting display or device region,
+independent platform retention and a page not on the native VM allocator's
+usable lists. The old table set may not supply payload or a new VT-d table
+backing page. Exact bytes are rechecked before going active and before
+return; after accepted acquire unexpected change latches a refusal instead
+of attempting blind restoration.
+
+These checks do **not** prevent firmware from writing. The missing v2
+provider must independently prove that no firmware/other kernel actor can
+use or rewrite the dedicated IGD route, and that BCS/RCS/media and other
+non-display requests can be parked across both TES transitions while
+permitted firmware/scanout ranges remain usable. A compliant UEFI memory
+map, an idle observation, DMAR opt-in, or earlier EDU IOVA success cannot
+supply this proof. No provider is registered based on those observations.
+See the [UEFI Boot Services contract](https://uefi.org/specs/UEFI/2.10_A/07_Services_Boot_Services.html)
+and the [ACPI system address map](https://uefi.org/htmlspecs/ACPI_Spec_6_4_html/15_System_Address_Map_Interfaces/uefi-getmemorymap-boot-services-function.html).

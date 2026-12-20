@@ -27,6 +27,7 @@ Run002CpuPlanes(AVFrame* frame)
 	if (frame->width <= 0 || frame->height <= 0)
 		return false;
 	const uint64_t w = frame->width, h = frame->height;
+	uintptr_t starts[3]{}, ends[3]{};
 	for (unsigned p = 0; p < planes; ++p) {
 		const uint64_t row = bytes * (p ? ((w + 1) / 2) * chromaComponents : w);
 		const uint64_t rows = p ? (h + 1) / 2 : h;
@@ -39,8 +40,14 @@ Run002CpuPlanes(AVFrame* frame)
 			return false;
 		const uintptr_t start = reinterpret_cast<uintptr_t>(ref->data);
 		const uintptr_t at = reinterpret_cast<uintptr_t>(frame->data[p]);
-		if (at < start || at - start > ref->size || span > ref->size - (at - start))
+		if (at < start || at - start > ref->size || span > ref->size - (at - start)
+			|| span > UINTPTR_MAX - at || (at % bytes) || (uint64_t(stride) % bytes))
 			return false;
+		starts[p]=at;
+		ends[p]=at+uintptr_t(span);
+		for (unsigned q=0;q<p;++q)
+			if (starts[p]<ends[q] && starts[q]<ends[p])
+				return false;
 	}
 	return true;
 }

@@ -6,6 +6,8 @@
 #include <string.h>
 #include <unistd.h>
 #include "Run002Probe.h"
+#include <boot/n150_efi_reservations.h>
+#include <boot_item.h>
 #include "CandidateBootExercise.h"
 
 namespace {
@@ -29,6 +31,19 @@ status_t closeProbe(void*) { return B_OK; }
 status_t freeProbe(void* cookie) { free(cookie); return B_OK; }
 status_t reportControl(void*,uint32 op,void* out,size_t bytes)
 {
+	if (op==RENKU_N150_READ_EFI_INVENTORY) {
+		if (geteuid()!=0 || !out || bytes!=sizeof(n150_efi_inventory_status))
+			return B_BAD_VALUE;
+		size_t length=0;
+		const auto* item=get_boot_item(N150_EFI_INVENTORY_ITEM,&length);
+		n150_efi_inventory_status info{1,item ? 2u : 0u,0,0};
+		if (item && length==sizeof(n150_efi::Inventory)
+			&& reinterpret_cast<uintptr_t>(item)%alignof(n150_efi::Inventory)==0) {
+			const auto& map=*static_cast<const n150_efi::Inventory*>(item);
+			if (n150_efi::valid(map)) info={1,1,map.count,uint32_t(length)};
+		}
+		return user_memcpy(out,&info,sizeof(info));
+	}
 	if (op!=RENKU_N150_READ_BOOT_RESULT) return B_NOT_SUPPORTED;
 	if (geteuid()!=0 || !out || bytes!=sizeof(n150_candidate_result)) return B_BAD_VALUE;
 	n150_candidate_boot_exercise* exercise=nullptr;

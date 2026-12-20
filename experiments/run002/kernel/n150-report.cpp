@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 
 static const char* evidence(uint32_t state)
@@ -71,6 +72,9 @@ int main()
 	}
 	char extra;
 	const bool eof = read(fd,&extra,1) == 0;
+	n150_efi_inventory_status inventory{};
+	const bool gotInventory=ioctl(fd,RENKU_N150_READ_EFI_INVENTORY,&inventory,sizeof(inventory))==0
+		&& inventory.version==1;
 	close(fd);
 	if (have != sizeof(r) || !eof || r.magic != N150_REPORT_MAGIC
 		|| r.version != N150_REPORT_VERSION || r.bytes != sizeof(r) || r.drhdCount > 16
@@ -85,6 +89,11 @@ int main()
 		return 2;
 	}
 	printf("RENKU-N150 RUN002 read-only report v%u\n",r.version);
+	if (gotInventory) {
+		printf("efi_boot_inventory=%s records=%u bytes=%u authority=none\n",
+			inventory.state==1 ? "valid" : inventory.state==0 ? "missing" : "invalid",
+			inventory.count,inventory.bytes);
+	} else puts("efi_boot_inventory=unavailable authority=none");
 	printf("pci_8086_46d4_1e50_8039=%s source=pci.bus_manager matches=%u revision=%u\n",
 		evidence(r.device),r.deviceMatches,r.revision);
 	printf("dmar=%s source=ACPICA stage=%s status=%d\n",

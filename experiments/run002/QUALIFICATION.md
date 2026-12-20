@@ -59,3 +59,10 @@ range and use](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915
 and [PCI inventory ceiling](https://github.com/torvalds/linux/blob/v6.16/drivers/gpu/drm/i915/i915_pci.c)
 are architectural checks. No RCS/VCS submission or application capability is
 granted by fuse bits or by the native compile.
+
+### Checkpoint 28
+Native OVMF guest tests assert the new EFI boot item and its safe absence
+under an old loader and an incompatible inventory after a real stale-map
+retry. The same normal QA image preserves RC2 binaries. This is native
+boot/VM evidence, not a graphics execution. The Chuwi firmware/GT
+handoff remains unqualified. A local QA anyboot is not the final Live.

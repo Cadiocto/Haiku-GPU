@@ -5,6 +5,7 @@
 #include "VtdSecondLevel.h"
 
 namespace n150_copy {
+struct VtdPredecessor;
 // This staging owner does not export a physical root or any programming
 // operation. A future boot owner must supply the live transfer/revoke proof
 // before adding a method to publish an image or use it for DMA.
@@ -13,7 +14,8 @@ public:
 	NativeVtdImage()=default;
 	NativeVtdImage(const NativeVtdImage&)=delete;
 	NativeVtdImage& operator=(const NativeVtdImage&)=delete;
-	status_t prepare(const VtdSlMap*,size_t,unsigned hostBits,uint16_t domain, uint64_t keepPage=0);
+	status_t prepare(const VtdSlMap*,size_t,unsigned hostBits,uint16_t domain, uint64_t keepPage=0,
+		const VtdPredecessor* predecessor=nullptr);
 	status_t discard();
 private:
 	friend class NativeTranslatedDma;

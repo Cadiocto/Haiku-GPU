@@ -3,6 +3,7 @@
 #include <vm/vm_page.h>
 #include "NativeTranslatedDma.h"
 #include "NativeCache.h"
+#include "BootReservationCheck.h"
 #include "ProbePolicy.h"
 
 namespace n150_copy {
@@ -35,6 +36,54 @@ VtdRegisterIo NativeTranslatedDma::io(NativeTranslatedDma* self)
 			*reinterpret_cast<volatile uint64_t*>(static_cast<uint8_t*>(base)+reg)=value;
 			return true;
 		},[](void*){ return uint64_t(system_time()); },[](void*){ snooze(1); }};
+}
+
+VtdOldRead NativeTranslatedDma::priorReader()
+{
+	return {this,[](void* c,uint64_t pa,uint64_t* words) {
+		return static_cast<NativeTranslatedDma*>(c)->readPrior(pa,words);
+	}};
+}
+bool NativeTranslatedDma::readPrior(uint64_t at,uint64_t* words)
+{
+	const uint64_t e=fInfo.epoch;
+	const DmaRange r{at,kGpuPage};
+	if (!words || fPriorArea>=0 || !vtdRange(r,UINT64_C(1)<<fHostBits)
+		|| !fScope.routeStillHeld(e) || vtdOverlap(r,fAperture))
+		return false;
+	for (size_t i=0;i<fHostCount;++i)
+		if (vtdOverlap(r,fHostDenied[i]) && at!=fOriginalRoot) return false;
+	// Never follow a pointer from old tables into active RAM, a BAR, or an
+	// unclassified address. Independent platform retention is also mandatory.
+	size_t size=0;
+	const auto* item=get_boot_item(N150_EFI_INVENTORY_ITEM,&size);
+	if (!item || size!=sizeof(n150_efi::Inventory)
+		|| reinterpret_cast<uintptr_t>(item)%alignof(n150_efi::Inventory)
+		|| n150_efi::classify(*static_cast<const n150_efi::Inventory*>(item),at,r.bytes)==n150_efi::kUnknown
+		|| !fHandoff.reserved(fHandoff.cookie,e,r)) return false;
+	const auto* page=vm_lookup_page(at/B_PAGE_SIZE);
+	if (page && page->State()!=PAGE_STATE_UNUSED) return false;
+	void* cpu=nullptr;
+	fPriorArea=map_physical_memory("n150 reserved predecessor table",at,kGpuPage,
+		B_ANY_KERNEL_ADDRESS,B_KERNEL_READ_AREA,&cpu);
+	if (fPriorArea<0) return false;
+	const bool available=cpu && fScope.routeStillHeld(e);
+	if (available)
+		memcpy(words,cpu,kGpuPage);
+	if (delete_area(fPriorArea)!=B_OK) return false;
+	fPriorArea=-1;
+	return available && fScope.routeStillHeld(e);
+}
+bool NativeTranslatedDma::matchPrior()
+{
+	if (!fPrior || fPriorLost)
+		return false;
+	if (matchVtdPredecessor(*fPrior,priorReader(),fCompare))
+		return true;
+	// Never resume a translated epoch after provenance or bytes changed,
+	// even if a later read matches again.
+	fPriorLost=fReady || fImage.fPublished;
+	return false;
 }
 
 bool NativeTranslatedDma::buildPolicy(const NativeScanoutInfo& scan)
@@ -98,14 +147,19 @@ DmaLeaseResult NativeTranslatedDma::acquire()
 	// Never supply the prior firmware root as an application/engine page
 	// or a newly synthesized table. The boot owner protects all deeper
 	// old tables; independently block the exact RTADDR page we observed.
-	const DmaRange prior{fRegisters.priorRoot(),kGpuPage};
-	if (vtdOverlap(prior,fAperture)
+	fOriginalRoot=fRegisters.priorRoot();
+	const DmaRange prior{fOriginalRoot,kGpuPage};
+	// EFI inventory is a necessary cross-check, never the custody grant.
+	if (bootCoverage(d,scan,prior.start)!=BootCoverage::CoveredOnly
+		|| vtdOverlap(prior,fAperture)
 		|| !fHandoff.reserved(fHandoff.cookie,e,prior)
 		|| !protectVtdRange(fHostDenied,fHostCount,prior,UINT64_C(1)<<fHostBits))
 		return fail();
 	for (size_t i=0;i<fPreserved.count;++i)
 		if (vtdSlContainsPage(fPreserved.maps[i],prior.start)) return fail();
-
+	fPrior=static_cast<VtdPredecessor*>(malloc(sizeof(VtdPredecessor)));
+	if (!fPrior || !snapshotVtdPredecessor(prior.start,fHostBits,priorReader(),*fPrior)
+		|| !matchPrior()) return fail();
 	fReady=true;
 	return DmaLeaseResult::Ready;
 }
@@ -113,7 +167,7 @@ DmaLeaseResult NativeTranslatedDma::acquire()
 uint64_t NativeTranslatedDma::epoch() const { return fReady ? fInfo.epoch:0; }
 bool NativeTranslatedDma::verify(uint64_t e)
 {
-	return e && e==epoch() && fScope.routeStillHeld(e) && fRegisters.check(e);
+	return e && !fPriorLost && e==epoch() && fScope.routeStillHeld(e) && fRegisters.check(e);
 }
 CopyMemoryPolicy NativeTranslatedDma::policy(uint64_t e)
 {
@@ -131,7 +185,7 @@ bool NativeTranslatedDma::hold()
 bool NativeTranslatedDma::map(uint64_t pa,uint64_t& va,bool writable)
 {
 	if (!fAttached || !verify(epoch()) || fRegisters.state()!=VtdRegisterLease::Armed
-		|| !vtdRange({pa,kGpuPage},UINT64_C(1)<<fHostBits)) return false;
+		|| !vtdRange({pa,kGpuPage},UINT64_C(1)<<fHostBits) || !fPrior || fPrior->contains(pa)) return false;
 	for (size_t i=0;i<fHostCount;++i)
 		if (intersectsDmaPage(pa,fHostDenied[i])) return false;
 	if (fNext==pa) fNext+=kGpuPage;
@@ -145,7 +199,8 @@ bool NativeTranslatedDma::seal()
 	const auto e=epoch();
 	if (!fAttached || !verify(e) || fRegisters.state()!=VtdRegisterLease::Armed
 		|| fPending.count<=fPreserved.count || !fScope.scanoutStillHeld(e)
-		|| fImage.prepare(fPending.maps,fPending.count,fHostBits,fDomain,fRegisters.priorRoot())!=B_OK
+		|| !matchPrior()
+		|| fImage.prepare(fPending.maps,fPending.count,fHostBits,fDomain,fOriginalRoot,fPrior)!=B_OK
 		|| !syncPinnedVtdTables(fImage.fCpu,fImage.fPages)) return false;
 	const bool activated=fRegisters.activate(fImage.fRoot);
 	// A refused or partially executed command is not a revocation proof.
@@ -156,7 +211,7 @@ bool NativeTranslatedDma::drop()
 {
 	if (!fAttached) return false;
 	if (fImage.fPublished) {
-		if (!fScope.scanoutStillHeld(fInfo.epoch) || !fRegisters.restore()
+		if (!fScope.scanoutStillHeld(fInfo.epoch) || !matchPrior() || !fRegisters.restore()
 			|| !fScope.scanoutStillHeld(fInfo.epoch)) return false;
 		fImage.fPublished=false;
 	}
@@ -168,7 +223,10 @@ bool NativeTranslatedDma::release()
 {
 	if (!fRetained) return true;
 	fReady=false;
-	if (fAttached || !fRegisters.release()) return false;
+	if (fAttached || fPriorLost || !fRegisters.release()) return false;
+	if (fPriorArea>=0 && delete_area(fPriorArea)!=B_OK) return false;
+	fPriorArea=-1;
+	free(fPrior); fPrior=nullptr; fOriginalRoot=0;
 	if (fMmio>=0 && delete_area(fMmio)!=B_OK) return false;
 	fMmio=-1; fRegistersCpu=nullptr;
 	if (!fScopeOps.release(fScopeOps.cookie,fInfo.epoch)) return false;

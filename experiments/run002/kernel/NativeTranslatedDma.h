@@ -5,6 +5,7 @@
 #include "NativeVtdImage.h"
 #include "VtdMapPlan.h"
 #include "VtdRegisterLease.h"
+#include "VtdPredecessor.h"
 namespace n150_copy {
 // This capability is available only from a separately qualified boot
 // provider. No snapshot, probe, user input, or default may grant it.
@@ -38,12 +39,19 @@ private:
 	bool map(uint64_t,uint64_t&,bool writable);
 	bool seal();
 	bool drop();
+	bool readPrior(uint64_t,uint64_t*);
+	VtdOldRead priorReader();
+	bool matchPrior();
 	bool buildPolicy(const NativeScanoutInfo&);
 	NativeIdentityBackend& fScope; // only the common display/firmware lease
 	const IdentityBackend fScopeOps;
 	const NativeTranslatedHandoff fHandoff;
 	VtdRegisterLease fRegisters;
 	NativeVtdImage fImage;
+	VtdPredecessor* fPrior=nullptr;
+	uint64_t fOriginalRoot=0;
+	uint64_t fCompare[512]{};
+	int32_t fPriorArea=-1;
 	IdentityInventory fInfo{};
 	VtdMapPlan fPreserved{},fPending{};
 	DmaRange fHostDenied[64]{},fAperture{};
@@ -53,7 +61,7 @@ private:
 	uint64_t fNext=0;
 	int32_t fMmio=-1;
 	void* fRegistersCpu=nullptr;
-	bool fRetained=false,fReady=false,fAttached=false;
+	bool fRetained=false,fReady=false,fAttached=false,fPriorLost=false;
 };
 }
 #endif

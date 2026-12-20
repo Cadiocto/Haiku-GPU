@@ -1,0 +1,298 @@
+diff --git a/headers/private/kernel/boot/n150_efi_message.h b/headers/private/kernel/boot/n150_efi_message.h
+new file mode 100644
+--- /dev/null
++++ b/headers/private/kernel/boot/n150_efi_message.h
+@@ -0,0 +1,51 @@
++// SPDX-License-Identifier: MIT
++#ifndef N150_EFI_MESSAGE_H
++#define N150_EFI_MESSAGE_H
++#include <boot/n150_efi_reservations.h>
++#include <util/KMessage.h>
++
++namespace n150_efi {
++static const char kField[] = "_boot_efi n150_reservations_v1";
++
++// KMessage payloads are only 4-byte aligned. Never cast them to Inventory*.
++inline int32 slotOffset(const KMessage& msg)
++{
++	KMessageField field;
++	const void* ptr = NULL;
++	int32 bytes = 0;
++	if (msg.FindField(kField, &field) != B_OK || !field.HasFixedElementSize()
++		|| field.CountElements() != 1 || field.ElementSize() != int32(sizeof(Inventory))
++		|| msg.FindData(kField, B_RAW_TYPE, &ptr, &bytes) != B_OK
++		|| !ptr || bytes != int32(sizeof(Inventory)) || msg.ContentSize() < bytes)
++		return -1;
++	const uintptr_t start = reinterpret_cast<uintptr_t>(msg.Buffer());
++	const uintptr_t at = reinterpret_cast<uintptr_t>(ptr);
++	if (at < start || at - start > uintptr_t(msg.ContentSize() - bytes))
++		return -1;
++	return int32(at - start);
++}
++
++inline int32 reserveSlot(KMessage& msg)
++{
++	static const Inventory blank = {};
++	// Clear the copied slot, never modify an existing field in the source.
++	if (msg.FindField(kField, NULL) == B_NAME_NOT_FOUND
++		&& msg.AddData(kField, B_RAW_TYPE, &blank, sizeof(blank), true) != B_OK)
++		return -1;
++	return slotOffset(msg);
++}
++
++inline bool importSlot(const KMessage& msg, Inventory& dest)
++{
++	memset(&dest, 0, sizeof(dest));
++	const int32 offset = slotOffset(msg);
++	if (offset < 0)
++		return false;
++	memcpy(&dest, static_cast<const uint8_t*>(msg.Buffer()) + offset, sizeof(dest));
++	if (valid(dest))
++		return true;
++	memset(&dest, 0, sizeof(dest));
++	return false;
++}
++}
++#endif
+diff --git a/headers/private/kernel/boot/n150_efi_reservations.h b/headers/private/kernel/boot/n150_efi_reservations.h
+new file mode 100644
+--- /dev/null
++++ b/headers/private/kernel/boot/n150_efi_reservations.h
+@@ -0,0 +1,133 @@
++// SPDX-License-Identifier: MIT
++// Experimental x86_64 Live only. Inventory, never authority to access RAM,
++// switch IOMMU roots, or issue a GPU command. No physical pointers followed.
++#ifndef N150_EFI_RESERVATIONS_H
++#define N150_EFI_RESERVATIONS_H
++
++#include <stddef.h>
++#include <stdint.h>
++#include <string.h>
++
++#define N150_EFI_INVENTORY_ITEM "renku/n150/efi-reservations/v1"
++namespace n150_efi {
++
++enum { kLimit = 128, kDescriptorLimit = 4096 };
++enum Kind { kUnknown = 0, kReserved = 1, kAcpiNvs = 2 };
++
++struct Span {
++	uint64_t base;
++	uint64_t bytes;
++	uint32_t kind;
++	uint32_t spare;
++};
++struct Inventory {
++	uint32_t magic;
++	uint32_t version;
++	uint32_t count;
++	uint32_t size;
++	Span span[kLimit];
++};
++static_assert(sizeof(Span) == 24 && sizeof(Inventory) == 3088, "EFI inventory ABI");
++
++inline bool rangeOK(uint64_t base, uint64_t bytes)
++{
++	return bytes && !((base | bytes) & 4095) && bytes <= (~uint64_t(0) - base);
++}
++
++inline bool valid(const Inventory& map)
++{
++	if (map.magic != 0x4e524d31 || map.version != 1 || map.size != sizeof(map)
++		|| !map.count || map.count > kLimit)
++		return false;
++	uint64_t end = 0;
++	for (uint32_t i = 0; i < map.count; ++i) {
++		const Span& r = map.span[i];
++		if (!rangeOK(r.base, r.bytes) || r.base < end || r.spare
++			|| (r.kind != kReserved && r.kind != kAcpiNvs))
++			return false;
++		end = r.base + r.bytes;
++	}
++	return true;
++}
++
++// Reports a category only for continuous coverage by one kind. Holes,
++// mixed/ambiguous classes and absent maps are all kUnknown. NVS is not free RAM.
++inline Kind classify(const Inventory& map, uint64_t start, uint64_t bytes)
++{
++	if (!valid(map) || !start || !rangeOK(start, bytes))
++		return kUnknown;
++	const uint64_t end = start + bytes;
++	Kind kind = kUnknown;
++	for (uint32_t i = 0; i < map.count; ++i) {
++		const Span& r = map.span[i];
++		if (r.base + r.bytes <= start)
++			continue;
++		if (start < r.base || (kind != kUnknown && uint32_t(kind) != r.kind))
++			return kUnknown;
++		kind = Kind(r.kind);
++		start = r.base + r.bytes;
++		if (start >= end)
++			return kind;
++	}
++	return kUnknown;
++}
++
++// Source is the EFI v1 map associated with the successful ExitBootServices.
++// Use the firmware's actual stride. No heap, UEFI calls or stack-sized copy.
++// Reject malformed or intersecting entries even if one is conventional RAM.
++inline bool collect(Inventory& out, const void* buffer, size_t length,
++	size_t stride, uint32_t version)
++{
++	memset(&out, 0, sizeof(out));
++	if (!buffer || version != 1 || stride < 40 || (stride & 7) || !length
++		|| length % stride || length / stride > kDescriptorLimit
++		|| length > (~uintptr_t(0) - reinterpret_cast<uintptr_t>(buffer)))
++		return false;
++	const uint8_t* src = static_cast<const uint8_t*>(buffer);
++	// Collect only non-runtime ReservedMemoryType and ACPIMemoryNVS.
++	// Keep records separate and sorted, independent of EFI map ordering.
++	for (size_t off = 0; off < length; off += stride) {
++		uint32_t type;
++		uint64_t base, pages, attr;
++		memcpy(&type, src + off, 4);
++		memcpy(&base, src + off + 8, 8);
++		memcpy(&pages, src + off + 24, 8);
++		memcpy(&attr, src + off + 32, 8);
++		if (!pages || pages > (~uint64_t(0) - base) / 4096 || (base & 4095))
++			return false;
++		if ((type != 0 && type != 10) || (attr >> 63))
++			continue;
++		if (out.count == kLimit)
++			return false;
++		uint32_t pos = out.count;
++		while (pos && out.span[pos - 1].base > base) {
++			out.span[pos] = out.span[pos - 1];
++			--pos;
++		}
++		out.span[pos] = {base, pages * 4096, type == 0 ? kReserved : kAcpiNvs, 0};
++		++out.count;
++	}
++	if (!out.count)
++		return false;
++	// Each candidate must intersect exactly its own original descriptor.
++	for (uint32_t i = 0; i < out.count; ++i) {
++		const Span& r = out.span[i];
++		unsigned matches = 0;
++		for (size_t off = 0; off < length; off += stride) {
++			uint64_t base, pages;
++			memcpy(&base, src + off + 8, 8);
++			memcpy(&pages, src + off + 24, 8);
++			if (base < r.base + r.bytes && r.base < base + pages * 4096
++				&& ++matches != 1)
++				return false;
++		}
++		if (matches != 1)
++			return false;
++	}
++	out.version = 1;
++	out.size = sizeof(out);
++	out.magic = 0x4e524d31;
++	return valid(out);
++}
++} // namespace n150_efi
++#endif
+diff --git a/src/system/boot/loader/main.cpp b/src/system/boot/loader/main.cpp
+--- a/src/system/boot/loader/main.cpp
++++ b/src/system/boot/loader/main.cpp
+@@ -9,6 +9,10 @@
+ #include "load_driver_settings.h"
+ 
+ #include <boot/stage2.h>
++#if defined(_BOOT_PLATFORM_EFI) && defined(__x86_64__)
++#	include <boot/n150_efi_message.h>
++extern uint8_t* gN150EfiSlot;
++#endif
+ #include <boot/vfs.h>
+ #include <boot/platform.h>
+ #include <boot/heap.h>
+@@ -146,6 +150,10 @@
+ 			if (gKernelArgs.ucode_data == NULL)
+ 				gKernelArgs.kernel_args_size = kernel_args_size_v1;
+ 
++#if defined(_BOOT_PLATFORM_EFI) && defined(__x86_64__)
++			const int32 n150Offset = n150_efi::reserveSlot(gBootParams);
++#endif
++
+ 			// clone the boot_volume KMessage into kernel accessible memory
+ 			// note, that we need to 8-byte align the buffer and thus allocate
+ 			// 7 more bytes
+@@ -159,6 +167,12 @@
+ 			memcpy(buffer, gBootParams.Buffer(), gBootParams.ContentSize());
+ 			gKernelArgs.boot_volume = buffer;
+ 			gKernelArgs.boot_volume_size = gBootParams.ContentSize();
++#if defined(_BOOT_PLATFORM_EFI) && defined(__x86_64__)
++			// Retain the loader address of the clone, before EFI fixes kernel pointers.
++			gN150EfiSlot = n150Offset < 0 ? NULL : static_cast<uint8_t*>(buffer) + n150Offset;
++			if (gN150EfiSlot != NULL)
++				memset(gN150EfiSlot, 0, sizeof(n150_efi::Inventory));
++#endif
+ 
+ 			platform_cleanup_devices();
+ 				// Further cleanup (e.g. heap_release) is the platform's responsibility.
+diff --git a/src/system/boot/platform/efi/arch/x86_64/arch_start.cpp b/src/system/boot/platform/efi/arch/x86_64/arch_start.cpp
+--- a/src/system/boot/platform/efi/arch/x86_64/arch_start.cpp
++++ b/src/system/boot/platform/efi/arch/x86_64/arch_start.cpp
+@@ -11,6 +11,7 @@
+ 
+ 
+ #include <boot/platform.h>
++#include <boot/n150_efi_reservations.h>
+ #include <boot/stage2.h>
+ #include <boot/stdio.h>
+ 
+@@ -20,6 +21,8 @@
+ #include "serial.h"
+ #include "smp.h"
+ 
++
++uint8_t* gN150EfiSlot = NULL;
+ 
+ // From entry.S
+ extern "C" void arch_enter_kernel(uint64 pml4, uint64 entry_point, uint64 stackTop);
+@@ -124,6 +127,17 @@
+ 		}
+ 	}
+ 
++	// Use only the map that actually exited boot services, before the loader
++	// rewrites the map or converts the memory types into ordinary RAM ranges.
++	if (gN150EfiSlot != NULL) {
++		static n150_efi::Inventory sInventory;
++		if (memoryMapSize <= actualMemoryMapSize
++			&& n150_efi::collect(sInventory, memoryMap, memoryMapSize,
++				descriptorSize, descriptorVersion))
++			memcpy(gN150EfiSlot, &sInventory, sizeof(sInventory));
++		gN150EfiSlot = NULL;
++	}
++
+ 	// Update EFI, generate final kernel physical memory map, etc.
+ 	arch_mmu_post_efi_setup(memoryMapSize, memoryMap,
+ 		descriptorSize, descriptorVersion);
+diff --git a/src/system/kernel/arch/x86/arch_platform.cpp b/src/system/kernel/arch/x86/arch_platform.cpp
+--- a/src/system/kernel/arch/x86/arch_platform.cpp
++++ b/src/system/kernel/arch/x86/arch_platform.cpp
+@@ -12,6 +12,9 @@
+ #include <apm.h>
+ #include <boot_item.h>
+ #include <boot/stage2.h>
++#ifdef __x86_64__
++#	include <boot/n150_efi_message.h>
++#endif
+ 
+ 
+ static phys_addr_t sACPIRootPointer = 0;
+@@ -36,6 +39,14 @@
+ 
+ 	KMessage bootVolume;
+ 	bootVolume.SetTo(args->boot_volume, args->boot_volume_size);
++#ifdef __x86_64__
++	// add_boot_item stores the pointer, not a copy. Do not retain loader memory.
++	static n150_efi::Inventory sN150Inventory;
++	if (n150_efi::importSlot(bootVolume, sN150Inventory)) {
++		add_boot_item(N150_EFI_INVENTORY_ITEM, &sN150Inventory,
++			sizeof(sN150Inventory));
++	}
++#endif
+ 	sSMBIOSv2RootPointer = bootVolume.GetInt64(BOOT_EFI_SMBIOS_V2_ROOT, 0);
+ 	if (sSMBIOSv2RootPointer != 0) {
+ 		add_boot_item("SMBIOSv2_ROOT_POINTER",

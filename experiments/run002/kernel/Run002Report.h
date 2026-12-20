@@ -3,6 +3,12 @@
 #define RENKU_RUN002_REPORT_H
 #include <stdint.h>
 #define RENKU_N150_REPORT_FILE "/dev/misc/n150_run002"
+// Read-only ioctl. Do not copy any firmware physical addresses to userspace.
+enum : uint32_t { RENKU_N150_READ_EFI_INVENTORY = 0x4e150044 };
+struct n150_efi_inventory_status {
+	uint32_t version,state,count,bytes;
+};
+static_assert(sizeof(n150_efi_inventory_status)==16);
 enum n150_evidence : uint32_t { N150_UNKNOWN, N150_CONFIRMED, N150_REJECTED };
 enum : uint32_t { N150_REPORT_VERSION = 5, N150_REPORT_MAGIC = 0x3035314e };
 enum n150_dmar_stage : uint32_t {

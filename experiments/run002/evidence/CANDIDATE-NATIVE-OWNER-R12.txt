@@ -1,0 +1,15 @@
+Checkpoint 28 after 5f4f2a84b67db46ea9a88db0e12910a34e4563da.
+Review ZIP SHA-256 b49578237c22bb5106ae3cf533c53bea2f25ec232d7b82ab3c1a6bc75c725e54; manifest verified.
+RenkuOS build base 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d, local Jam x86_64.
+Archive replay: descriptor widths 40/48/56/64/80, nonmonotone/overlap/limits, retry map-key selection, actual KMessage clone, absent/empty/duplicate field, static kernel boot-item lifetime, reservation is not custody. UBSan and ASan (no LSAN).
+Linux full UBSan PASS: native predecessor structural validation incl. 5 dependency reads/failures, empty legal path, drift, foreign, alias/cycle/huge. Media adapter NV12/P010 leaves original AVFrame intact on overlap, wrap or misalignment and accepts truly disjoint allocations.
+OVMF/QEMU TCG 10.0.13: packaged BOOTX64.EFI byte match; new EFI -> native guest status valid with 10 records, 3088 bytes; old EFI -> missing; injected stale key actual retry (serial marker) plus incompatible inventory -> missing. All guest reports captured; exact foreign PCI rejected, submission_enabled=0. The optional GL probe timed out (124) in the parallel run; separate CPU buffer-lab free error test 8 discovered. Neither is used as EFI, physical GPU or GL qualification.
+Local QA base anyboot (replay artifact only, not a physical test image), and native build outputs SHA-256:
+ebe788df31727b4aaf4dac912ef8f85bbe232c27420b911b580d695afe840396  inventory.iso
+ffa2aee0a81c9cf9599b57baf9dcfcbf961f6d0c509ebe07bedeb3ed2ee587bd  haiku_loader.efi
+6a6749b657aca939ff25a24d2223556aa5f069ea8b773404039732e986d69716  kernel_x86_64
+57fed5f0eac7b2dc1693a64a0fbd49f2d762f8a45bf65ad9cf3ea471dc07d0e2  n150_offscreen_review
+462008a5ca7a249eabcadc03da67509144d3c86c120b9e54077cfae338e98e30  ffmpeg
+QEMU negative variant is local only and never staged in the production patch.
+Original RC2 three ELF values matched the staged package; source baseline unchanged.
+No Chuwi or accelerated hardware image; CI not dispatched (no Run ID or Job ID).
