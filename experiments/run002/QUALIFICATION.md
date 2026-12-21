@@ -272,3 +272,16 @@ Run #23 (GitHub Actions run ID 50748847915) on built source SHA 576ef2a35ce68816
 Independent artifact audit passed: renku-n150-23 (ID 17416300727, 483655 bytes), ZIP SHA-256 30b71c8744990e0765c5e7ed9dcca7d9ba344efd61ee5ace25e4d1e45c0816c0. All 69 internal SHA256SUMS entries verified. Eight outputs are ELF64 x86-64; the actual RUN002 driver exports all six required driver symbols and the misc/n150_run002 device name. Versioned module IDs and all required runtime dependencies were verified. Full per-file hashes, paths, ABI results and run metadata: [CP36-NATIVE-RUN23.md](experiments/run002/evidence/CP36-NATIVE-RUN23.md).
 
 **Scope boundary:** this accepts the CP36 source/host/replay/native-build/artifact qualification only. RUN002 hardware qualification remains OPEN. The physical R17 hardware acceptance FAILED remains unchanged. No Live ISO, QEMU, physical laptop, installation, firmware or GPU test was run. RC2, installed RenkuOS and main remain untouched.
+
+
+## CP36 authoritative Run #24 — accepted build qualification
+
+Run #23 was the first complete successful native build (Run ID 50748847915, source SHA 576ef2a35ce68816ff070a0e1133ae05247698a8). Run #24 (ID 50750119798) repeated CP36 host qualification, CP35 baseline replay, eight-target native compilation, ELF/symbol/dependency checks and artifact upload against the final CP36 evidence source SHA cfa9d6262ca5071b6479d209fc1af61c6925da2e. Run #24 is therefore the current/authoritative CP36 build qualification reference. The prior Run #23 evidence is historical and was not changed.
+
+- RenkuOS source: `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
+- Pinned cross compiler: `ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767`.
+- Artifact `renku-n150-24`, ID `17415249807`, size `483803`, ZIP SHA-256 `5eebbb8b80e9e412b4afe69cc3fba49cc92d4d9110c3f96ef483dee87f2be526`.
+- Host exit 0; CP35 replay exit 0/PASS; native build PASS; 8/8 ELF64 x86-64; inner checksum verification 69/69 PASS.
+- Detailed eight-output hashes, RUN002 driver ABI/SONAME and dynamic dependency evidence: [CP36-NATIVE-RUN24.md](evidence/CP36-NATIVE-RUN24.md).
+
+CP36 build/host/replay/artifact qualification is ACCEPTED. RUN002 hardware remains OPEN and R17 hardware acceptance remains FAILED. No physical or Live/QEMU testing occurred.

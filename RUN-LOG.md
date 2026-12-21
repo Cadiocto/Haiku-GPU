@@ -257,3 +257,12 @@ Run #23 (GitHub Actions run ID 50748847915) on built source SHA 576ef2a35ce68816
 Independent artifact audit passed: renku-n150-23 (ID 17416300727, 483655 bytes), ZIP SHA-256 30b71c8744990e0765c5e7ed9dcca7d9ba344efd61ee5ace25e4d1e45c0816c0. All 69 internal SHA256SUMS entries verified. Eight outputs are ELF64 x86-64; the actual RUN002 driver exports all six required driver symbols and the misc/n150_run002 device name. Versioned module IDs and all required runtime dependencies were verified. Full per-file hashes, paths, ABI results and run metadata: [CP36-NATIVE-RUN23.md](experiments/run002/evidence/CP36-NATIVE-RUN23.md).
 
 **Scope boundary:** this accepts the CP36 source/host/replay/native-build/artifact qualification only. RUN002 hardware qualification remains OPEN. The physical R17 hardware acceptance FAILED remains unchanged. No Live ISO, QEMU, physical laptop, installation, firmware or GPU test was run. RC2, installed RenkuOS and main remain untouched.
+
+
+## 21 декабря 2026 · CP36 Run #24 — authoritative evidence reconciliation
+
+Run #23 (50748847915, built source SHA `576ef2a35ce68816ff070a0e1133ae05247698a8`) был первой полной успешной CP36 native build qualification. Run #24 (50750119798, built source SHA `cfa9d6262ca5071b6479d209fc1af61c6925da2e`) повторил весь CP36 host qualification, CP35 baseline replay, native eight-target build и artifact publication на финальном SHA. CP36 host exit 0; CP35 replay exit 0/PASS; native build PASS; 8/8 ELF64 x86-64. Artifact `renku-n150-24`, ID 17415249807, 483803 bytes, SHA256 `5eebbb8b80e9e412b4afe69cc3fba49cc92d4d9110c3f96ef483dee87f2be526`; independent inner SHA256SUMS 69/69 PASS. Полная таблица восьми файлов, SHA-256, ABI, SONAME и dependencies находится в [CP36-NATIVE-RUN24.md](experiments/run002/evidence/CP36-NATIVE-RUN24.md). Исторический [CP36-NATIVE-RUN23.md](experiments/run002/evidence/CP36-NATIVE-RUN23.md) не переписывался.
+
+Текущие сводки исправлены: TL-020 validator прошёл CP36 host qualification; TL-022 typed first-failure/v2 reporting path прошёл host fixtures и native compilation. Это не physical runtime acceptance и не hardware diagnostic result. Сохранены неизменными исторические промежуточные записи, где интеграция ещё была WIP/NOT_RUN.
+
+Граница: CP36 build/host/replay/artifact qualification ACCEPTED; RUN002 hardware qualification OPEN; R17 hardware acceptance FAILED. Не было Live/QEMU, установки, перезагрузки, firmware/VT-d или физического испытания.

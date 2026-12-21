@@ -8,14 +8,14 @@
 - Семь модельных причин одной фазы перечислены в owner report. Фактическая первопричина на Chuwi неизвестна; ошибка должна диагностироваться до очистки.
 - TL-RENKU-018 открыт (аппаратный BCS0); TL-RENKU-019 открыт (Iris/iHD/desktop acceleration); TL-RENKU-020 ожидает воспроизводимого интегрирования валидатора; TL-RENKU-021 исправлен этой синхронизацией сводок; TL-RENKU-022 открыт до реализации и проверки первичной диагностики.
 - Повтор R17 не запрашивать. Установленную RenkuOS не менять. main не менять. Следующий физический эксперимент — только один объединённый Live после исчерпания офлайн-проверок.
-- Кодовые исправления, подготовленные, но не включённые в коммит, не считаются частью репозитория. Следующий исполнитель начинает с фактического HEAD и повторно реализует их с тестами.
+- CP36 implementation source изменения сохранены и квалифицированы host/native build на Run #24. CP37 продолжает офлайн end-to-end source audit и diagnostic coverage; не переигрывать уже выполненные CP36 implementation задачи.
 
 ## СЛЕДУЮЩИЕ ДЕЙСТВИЯ
-1. Повторить TL-020 на актуальном HEAD по review/R17-ledger.patch и review/verify-r17.py; сохранить 13 отказов, 20 положительных контролей и QEMU NOT_RUN.
-2. Воспроизвести семь сценариев prior_tree по review/replay-prior.sh; обеспечить разные first-failure/stage без физических адресов, не меняя защиту таблиц/EFI/RMRR/VM.
-3. Проверить каждую ветвь между N150_PRIOR и N150_ARMED, а также cleanup/status/publication separation.
-4. Обновить технический журнал, qualification и тесты в одном коммите с каждым кодовым изменением.
-5. Продолжить 2D/BCS, RCS/Iris, desktop composition/rotation и media/iHD; software fallback отдельно маркировать.
+1. CP37: завершить офлайн end-to-end first-failure audit от acquisition/profile/grant/policy/DRHD до prior-tree/armed transitions, platform v2 ABI и CLI.
+2. Сопоставить достижимые early refusals и ожидаемые outcome/state в CP37 failure matrix; для каждого указать source guard и host fixture.
+3. Добавить только доказанно отсутствующие mock/host regression tests; admission, quarantine, reserved-memory и ownership не ослаблять.
+4. Подготовить единый future Live evidence plan со stop conditions. План не авторизует Live; hardware action требует отдельного Team Lead approval.
+5. RUN002 hardware qualification остаётся OPEN; не повторять R17.
 
 ## АРХИВНАЯ СВОДКА R16 (сохранена без изменения исторического содержания)
 
@@ -542,3 +542,8 @@ Run #23 (GitHub Actions run ID 50748847915) on built source SHA 576ef2a35ce68816
 Independent artifact audit passed: renku-n150-23 (ID 17416300727, 483655 bytes), ZIP SHA-256 30b71c8744990e0765c5e7ed9dcca7d9ba344efd61ee5ace25e4d1e45c0816c0. All 69 internal SHA256SUMS entries verified. Eight outputs are ELF64 x86-64; the actual RUN002 driver exports all six required driver symbols and the misc/n150_run002 device name. Versioned module IDs and all required runtime dependencies were verified. Full per-file hashes, paths, ABI results and run metadata: [CP36-NATIVE-RUN23.md](experiments/run002/evidence/CP36-NATIVE-RUN23.md).
 
 **Scope boundary:** this accepts the CP36 source/host/replay/native-build/artifact qualification only. RUN002 hardware qualification remains OPEN. The physical R17 hardware acceptance FAILED remains unchanged. No Live ISO, QEMU, physical laptop, installation, firmware or GPU test was run. RC2, installed RenkuOS and main remain untouched.
+
+
+## CP36 Run #24 — актуальная build qualification · 21.12.2026
+
+GitHub Actions Run #24 / ID 50750119798 завершился SUCCESS на built source SHA `cfa9d6262ca5071b6479d209fc1af61c6925da2e`. CP36 host exit 0, CP35 replay exit 0/PASS, native build PASS, 8/8 ELF64 x86-64. Artifact `renku-n150-24`, ID 17415249807, 483803 bytes, ZIP SHA256 `5eebbb8b80e9e412b4afe69cc3fba49cc92d4d9110c3f96ef483dee87f2be526`; внутренние SHA256SUMS 69/69 PASS. Run #23 на SHA `576ef2a35ce68816ff070a0e1133ae05247698a8` был первой полной успешной сборкой; Run #24 повторил полную квалификацию на финальном SHA. Подробное доказательство: [CP36-NATIVE-RUN24.md](experiments/run002/evidence/CP36-NATIVE-RUN24.md).
