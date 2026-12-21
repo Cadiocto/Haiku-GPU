@@ -62,6 +62,24 @@ int main()
 	blockedNoCause.verification=N150_VERIFY_NOT_RUN;
 	assert(n150_valid_platform_status_v2(blockedNoCause));
 
+	// An early predecessor unmap failure may leave cleanup outstanding
+	// before DMA activation. The cause and cleanup error remain separate.
+	n150_platform_status_v2 earlyUnmapFailure{};
+	earlyUnmapFailure.version=2; earlyUnmapFailure.size=sizeof(earlyUnmapFailure);
+	earlyUnmapFailure.outcome=N150_REPORT_NOT_RUN;
+	earlyUnmapFailure.verification=N150_VERIFY_NOT_RUN;
+	earlyUnmapFailure.gpuSubmission=N150_GPU_NONE;
+	earlyUnmapFailure.dmaTransition=N150_DMA_NOT_STARTED;
+	earlyUnmapFailure.firstFailure=N150_FAIL_TABLE_UNMAP_FAILED;
+	earlyUnmapFailure.failureStage=N150_FAIL_STAGE_PRIOR_TABLE_READ;
+	earlyUnmapFailure.nativeStatus=-9;
+	earlyUnmapFailure.cleanupStatus=-1;
+	assert(n150_valid_platform_status_v2(earlyUnmapFailure));
+	earlyUnmapFailure.firstFailure=N150_FAIL_NONE;
+	earlyUnmapFailure.failureStage=N150_FAIL_STAGE_NONE;
+	earlyUnmapFailure.nativeStatus=0;
+	assert(!n150_valid_platform_status_v2(earlyUnmapFailure));
+
 	// Provider describe/retain refusal helper preserves exact raw status and the first tuple.
 	n150_platform_status_v2 describeFailure{};
 	describeFailure.version=2; describeFailure.size=sizeof(describeFailure);

@@ -238,8 +238,10 @@ inline bool n150_valid_platform_status_v2(const n150_platform_status_v2& s)
 			&& (!hasFailure || s.cleanupStatus==N150_NATIVE_STATUS_UNSET
 				|| s.cleanupStatus==0))
 			return false;
-		if (s.dmaTransition!=N150_DMA_QUARANTINED
-			&& s.cleanupStatus!=N150_NATIVE_STATUS_UNSET && s.cleanupStatus!=0)
+		// A pre-DMA mapping/unmap failure may leave a retained CPU/platform
+		// resource while the translated DMA transition is still NOT_STARTED.
+		// It remains NOT_RUN/GPU_NONE, but only with its typed first cause.
+		if (s.cleanupStatus!=N150_NATIVE_STATUS_UNSET && s.cleanupStatus!=0 && !hasFailure)
 			return false;
 		if (s.dmaTransition==N150_DMA_ACTIVE || s.dmaTransition==N150_DMA_ATTEMPTED)
 			return false;
