@@ -65,7 +65,10 @@ inline bool n150_valid_outcome(const n150_candidate_result& r)
 		case N150_FAILED:
 			return n150_finish_outcome(r,false,false)==N150_FAILED;
 		case N150_QUARANTINED:
-			if (r.teardown==0 || r.verified) return false;
+			// A cleanup failure may occur after one or both operations were
+			// genuinely verified. Preserve those proven bits; uncertainty is
+			// separately rejected above unless definite masks are zero.
+			if (r.teardown==0) return false;
 			if ((r.copy==N150_EXEC_JOB_PUBLICATION_UNCERTAIN
 					|| r.fill==N150_EXEC_JOB_PUBLICATION_UNCERTAIN)
 				&& r.submitted)

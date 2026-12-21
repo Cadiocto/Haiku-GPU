@@ -40,5 +40,14 @@ int main()
 	assert(!n150_valid_outcome(uncertain));
 	uncertain.submitted=0; uncertain.verified=N150_EXEC_COPY;
 	assert(!n150_valid_outcome(uncertain));
+	// Teardown failure does not invalidate already-proven operation data.
+	n150_candidate_result verifiedThenQuarantined{};
+	verifiedThenQuarantined.version=2; verifiedThenQuarantined.size=sizeof(verifiedThenQuarantined);
+	verifiedThenQuarantined.outcome=N150_QUARANTINED;
+	verifiedThenQuarantined.startup=0; verifiedThenQuarantined.teardown=-1;
+	verifiedThenQuarantined.submitted=verifiedThenQuarantined.verified=N150_EXEC_BOTH;
+	verifiedThenQuarantined.copy=verifiedThenQuarantined.fill=N150_EXEC_JOB_VERIFIED;
+	verifiedThenQuarantined.copyResult=verifiedThenQuarantined.fillResult=N150_EXEC_DATA_PASSED;
+	assert(n150_valid_outcome(verifiedThenQuarantined));
 	puts("PASS: missing profile/partial execution/timing/cleanup cannot report HARDWARE_PASSED");
 }
