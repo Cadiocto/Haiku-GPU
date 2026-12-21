@@ -30,5 +30,23 @@ int main()
 	assert(!packLinearCopy(s,invalid,p,10));
 	invalid=d; invalid.width--;
 	assert(!packLinearCopy(s,invalid,p,10));
-	puts("PASS: packet offsets, unequal pitches, BO guards, and no overlapping 2D copy");
+	// Production BltRequest validator: independent source/destination strides,
+	// bounded dimensions and offsets, exact backing sizes and fixed XRGB8888.
+	const BltRequest copy{1,uint32_t(BltOperation::Copy),uint32_t(BltFormat::XRGB8888),
+		3,2,32,48,32,64,uint32_t(kBacking),uint32_t(kBacking),0,0};
+	const BltRequest fill{1,uint32_t(BltOperation::Fill),uint32_t(BltFormat::XRGB8888),
+		2,3,0,32,0,96,0,uint32_t(kBacking),0xfedcbafe,0};
+	assert(validBltRequest(copy) && validBltRequest(fill));
+	auto badRequest=copy;
+	badRequest.width=0; assert(!validBltRequest(badRequest));
+	badRequest=copy; badRequest.height=0; assert(!validBltRequest(badRequest));
+	badRequest=copy; badRequest.sourceOffset=UINT32_MAX; assert(!validBltRequest(badRequest));
+	badRequest=copy; badRequest.destinationOffset=UINT32_MAX; assert(!validBltRequest(badRequest));
+	badRequest=copy; badRequest.sourcePitch=0; assert(!validBltRequest(badRequest));
+	badRequest=copy; badRequest.destinationPitch=4; assert(!validBltRequest(badRequest));
+	badRequest=copy; badRequest.sourceBytes=4096; assert(!validBltRequest(badRequest));
+	badRequest=copy; badRequest.format=UINT32_MAX; assert(!validBltRequest(badRequest));
+	badRequest=copy; badRequest.reserved=1; assert(!validBltRequest(badRequest));
+	badRequest=fill; badRequest.sourceBytes=1; assert(!validBltRequest(badRequest));
+	puts("PASS: packet offsets, unequal pitches, fixed fill/copy request validation, and no overlapping 2D copy");
 }

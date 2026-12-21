@@ -266,3 +266,14 @@ Run #23 (50748847915, built source SHA `576ef2a35ce68816ff070a0e1133ae05247698a8
 Текущие сводки исправлены: TL-020 validator прошёл CP36 host qualification; TL-022 typed first-failure/v2 reporting path прошёл host fixtures и native compilation. Это не physical runtime acceptance и не hardware diagnostic result. Сохранены неизменными исторические промежуточные записи, где интеграция ещё была WIP/NOT_RUN.
 
 Граница: CP36 build/host/replay/artifact qualification ACCEPTED; RUN002 hardware qualification OPEN; R17 hardware acceptance FAILED. Не было Live/QEMU, установки, перезагрузки, firmware/VT-d или физического испытания.
+
+
+## CP37-C incremental checkpoint 1 — bounded BCS0 rectangle request encoder
+
+- Branch: `fix/intel-extreme-n150`; base HEAD `969c6489a35e6832be01a730cfe08494547762ac`.
+- Added the fixed v1 `BltRequest` contract to `experiments/run002/CopyPacket.h`: XRGB8888 only, Fill/Copy only, exact private backing size, independent source/destination pitches and offsets, and overflow-safe bounded rectangle validation.
+- Added a `packBcsRing(..., BltRequest)` production overload in `experiments/run002/BcsRing.h`. It reuses the established private PPGTT allocations and emits the existing ordered completion trailer; it does not publish a ring tail or acquire hardware authority.
+- Extended `tests/run002_blt_rect.cpp` and `tests/run002_ring.cpp` with request validation and exact packet-word assertions. Both tests are already included by `experiments/run002/run-host-tests.sh`.
+- Tests: **NOT RUN in this checkpoint**. The C++ regression cases have been added but not compiled or executed here; no PASS is claimed.
+- Safety: no GPU command was submitted; no DMA/VT-d/ownership/quarantine rule changed; no scanout or RC2 change.
+- Next: connect this request to pinned source/destination staging and the existing `CopyJob` retirement/verifier path, then add surface/session handles and an actual user-space consumer.

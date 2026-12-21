@@ -81,6 +81,52 @@ inline bool packBcsRing(RingInput in, uint32_t* words, size_t capacity,
 	return true;
 }
 
+// Parameterized fixed-format offscreen BLT. The request supplies bounded
+// geometry only; both backing allocations remain private kernel PPGTT objects.
+// This encodes commands, but does not publish a ring tail or alter ownership.
+inline bool packBcsRing(RingInput in,uint32_t* words,size_t capacity,
+	RingTails& tails,const BltRequest& request)
+{
+	if (!words || capacity<kRingWords || !validBltRequest(request)
+		|| !in.sequence || !in.nonce || in.sequence==kPoison
+		|| in.nonce==kPoison || ~in.nonce==kPoison)
+		return false;
+	const uint64_t address[]={in.ring,in.hwsp,in.evidence,in.context};
+	const uint64_t bytes[]={4096,4096,4096,16384};
+	for(unsigned i=0;i<4;++i) {
+		if(!address[i] || (address[i]&4095)
+			|| address[i]>(UINT64_C(1)<<32)-bytes[i]) return false;
+		for(unsigned j=0;j<i;++j)
+			if(address[i]<address[j]+bytes[j] && address[j]<address[i]+bytes[i])
+				return false;
+	}
+	uint32_t image[kRingWords]{};
+	image[0]=0x10400002; image[1]=uint32_t(in.evidence);
+	image[2]=0; image[3]=in.nonce;
+	image[4]=0x10400002; image[5]=uint32_t(in.evidence+4);
+	image[6]=0; image[7]=~in.nonce;
+	image[8]=0x11000001; image[9]=0x22204; image[10]=0x606;
+	const LinearRect destination{kCopyDestination,request.destinationOffset,
+		request.destinationPitch,request.width,request.height};
+	const bool encoded=request.operation==uint32_t(BltOperation::Copy)
+		? packLinearCopy({kCopySource,request.sourceOffset,request.sourcePitch,
+			request.width,request.height},destination,image+11,10)
+		: packLinearColor(destination,request.color,image+11,10);
+	if(!encoded) return false;
+	const uint32_t finish[]={
+		0x13000002,0,0,0,
+		0x13004002,uint32_t(in.hwsp+0x100)|4,0,in.sequence,
+		0,0x04000001,0x02800000,0x0e40c003,0,
+		uint32_t(in.hwsp+0xc8),0,0,0x02800000,0
+	};
+	static_assert(sizeof(finish)/sizeof(finish[0])+22==kRingWords);
+	for(unsigned i=0;i<sizeof(finish)/sizeof(finish[0]);++i)
+		image[22+i]=finish[i];
+	for(unsigned i=0;i<kRingWords;++i) words[i]=image[i];
+	tails={uint32_t((kRingWords-2)*4),uint32_t(kRingWords*4)};
+	return true;
+}
+
 // The device owner must serialize calls under its own mutex. Completion and
 // clearing a wedged context must be observed by trusted kernel code.
 class BcsLifetime {

@@ -17,6 +17,25 @@ int main()
 		&& buffer[19] == kCopySource.va + kGuard);
 	assert(buffer[26] == 0x13004002 && buffer[27] == (in.hwsp + 0x104)
 		&& buffer[29] == in.sequence && buffer[40] == 0x87654321);
+	// Parameterized production ring encoder with separate source/destination
+	// strides and an offscreen-only fixed operation request.
+	const BltRequest rectCopy{1,uint32_t(BltOperation::Copy),uint32_t(BltFormat::XRGB8888),
+		3,2,32,48,32,64,uint32_t(kBacking),uint32_t(kBacking),0,0};
+	assert(packBcsRing(in,buffer,kRingWords+1,tails,rectCopy));
+	assert(tails.normal==152 && tails.workaround==160);
+	assert(buffer[11]==0x50800008 && buffer[12]==((3u<<24)|48)
+		&& buffer[14]==((2u<<16)|3u)
+		&& buffer[15]==kCopyDestination.va+64
+		&& buffer[18]==32 && buffer[19]==kCopySource.va+32);
+	const BltRequest rectFill{1,uint32_t(BltOperation::Fill),uint32_t(BltFormat::XRGB8888),
+		2,3,0,32,0,96,0,uint32_t(kBacking),0x76543210,0};
+	assert(packBcsRing(in,buffer,kRingWords+1,tails,rectFill));
+	assert(buffer[11]==0x54300005 && buffer[12]==(0x03f00000u|32u)
+		&& buffer[14]==((3u<<16)|2u)
+		&& buffer[15]==kCopyDestination.va+96 && buffer[17]==rectFill.color);
+	auto badRect=rectCopy; badRect.sourceOffset=UINT32_MAX;
+	assert(!packBcsRing(in,buffer,kRingWords+1,tails,badRect));
+	assert(tails.normal==152 && tails.workaround==160);
 	auto invalid = in;
 	invalid.context = in.hwsp;
 	assert(!packBcsRing(invalid, buffer, kRingWords, tails));

@@ -33,6 +33,45 @@ struct LinearRect {
 	uint64_t offset;             // beginning of the clipped rectangle in bo
 	uint32_t pitch,width,height; // bytes per row, pixel width, rows
 };
+
+constexpr uint32_t kBltRequestVersion = 1;
+enum class BltOperation : uint32_t { Fill = 1, Copy = 2 };
+enum class BltFormat : uint32_t { XRGB8888 = 1 };
+
+// Fixed operation contract. Handles are resolved to private kernel allocations;
+// no user VA, GPU VA, DMA address or pointer is carried in this request.
+struct BltRequest {
+	uint32_t version, operation, format, width, height;
+	uint32_t sourcePitch, destinationPitch, sourceOffset, destinationOffset;
+	uint32_t sourceBytes, destinationBytes, color, reserved;
+};
+static_assert(sizeof(BltRequest) == 52, "BltRequest ABI v1");
+
+inline bool validBltRect(uint32_t offset,uint32_t pitch,uint32_t width,
+	uint32_t height,uint32_t bytes)
+{
+	if (bytes != kBacking || (offset & 31) || !pitch || (pitch & 3)
+		|| pitch > 32764 || !width || width > 512 || !height || height > 512
+		|| uint64_t(width) * 4 > pitch || offset >= bytes)
+		return false;
+	const uint64_t span=uint64_t(height-1)*pitch+uint64_t(width)*4;
+	return span <= uint64_t(bytes-offset);
+}
+
+inline bool validBltRequest(const BltRequest& r)
+{
+	if (r.version!=kBltRequestVersion || r.format!=uint32_t(BltFormat::XRGB8888)
+		|| r.reserved || r.destinationBytes!=kBacking
+		|| !validBltRect(r.destinationOffset,r.destinationPitch,r.width,
+			r.height,r.destinationBytes))
+		return false;
+	if (r.operation==uint32_t(BltOperation::Fill))
+		return r.sourcePitch==0 && r.sourceOffset==0 && r.sourceBytes==0;
+	if (r.operation==uint32_t(BltOperation::Copy))
+		return r.sourceBytes==kBacking
+			&& validBltRect(r.sourceOffset,r.sourcePitch,r.width,r.height,r.sourceBytes);
+	return false;
+}
 inline bool linearRect(LinearRect r)
 {
 	// A deliberately narrow linear 32-bpp profile. The native VM must
