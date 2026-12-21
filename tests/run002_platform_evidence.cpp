@@ -33,6 +33,7 @@ int main()
 	assert(!n150_latch_first_failure(s,N150_FAIL_STAGE_CLEANUP,
 		N150_FAIL_CLEANUP_FAILED,-3));
 	s.cleanupStatus=-3;
+	s.dmaTransition=N150_DMA_QUARANTINED; // failed release retains the predecessor owner
 	assert(s.failureStage==N150_FAIL_STAGE_PRIOR_RESERVATION);
 	assert(s.firstFailure==N150_FAIL_PRIOR_ROOT_NOT_RESERVED);
 	assert(s.nativeStatus==-2);
@@ -41,6 +42,8 @@ int main()
 
 	// A later successful cleanup does not erase the first refusal.
 	s.cleanupStatus=0;
+	s.dmaTransition=N150_DMA_NOT_STARTED; // successful release discharges the early quarantine
+	assert(n150_valid_platform_status_v2(s));
 	assert(!n150_latch_first_failure(s,N150_FAIL_STAGE_CLEANUP,
 		N150_FAIL_CLEANUP_FAILED,0));
 	assert(s.firstFailure==N150_FAIL_PRIOR_ROOT_NOT_RESERVED);
