@@ -67,6 +67,7 @@ public:
 	JobStatus poll(Check&);
 	JobStatus close(uint64_t client);
 	JobStatus retryCleanup();
+	bool hasBorrowedSurface() const { return fHasBlt && fBltDestination != nullptr; }
 	CopyJob(const CopyJob&) = delete;
 	CopyJob& operator=(const CopyJob&) = delete;
 	JobStatus renew();

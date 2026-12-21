@@ -198,5 +198,37 @@ int main()
 		assert(!f.writes && !f.ggtt && !f.lease && !f.area);
 	}
 
+
+	// A prepared but not published BLT never keeps a borrowed user surface
+	// pointer across close(), even if private GGTT/DMA cleanup must be retried.
+	{
+		Fake f; g=&f; f.nativeColorFill=true; CopyJob job(platform());
+		std::array<uint8_t,kBacking> destination{};
+		const BltRequest fill{1,uint32_t(BltOperation::Fill),uint32_t(BltFormat::XRGB8888),
+			2,2,0,32,0,96,0,uint32_t(kBacking),0xff123456,0};
+		assert(job.prepareBlt(60,fill,nullptr,destination.data())==JobStatus::Ready);
+		assert(job.hasBorrowedSurface());
+		f.failGgtt=true;
+		assert(job.close(60)==JobStatus::CleanupPending);
+		assert(!job.hasBorrowedSurface() && f.area && f.lease && f.ggtt);
+		f.failGgtt=false;
+		assert(job.retryCleanup()==JobStatus::Ready);
+	}
+	// A definite pre-publication refusal likewise drops the caller surface
+	// before returning CleanupPending; only private DMA state remains retained.
+	{
+		Fake f; g=&f; CopyJob job(platform());
+		std::array<uint8_t,kBacking> source{},destination{};
+		const BltRequest copy{1,uint32_t(BltOperation::Copy),uint32_t(BltFormat::XRGB8888),
+			2,2,32,32,32,64,uint32_t(kBacking),uint32_t(kBacking),0,0};
+		assert(job.prepareBlt(61,copy,source.data(),destination.data())==JobStatus::Ready);
+		assert(job.hasBorrowedSurface());
+		f.liveOwner=false;
+		assert(job.submit(61,200)==JobStatus::CleanupPending);
+		assert(!job.hasBorrowedSurface() && f.area && f.lease && f.ggtt && !f.writes);
+		f.liveOwner=true;
+		assert(job.retryCleanup()==JobStatus::Ready);
+	}
+
 	puts("PASS: fixed BCS job, concurrency, closure, quarantine and cleanup counters (mock device)");
 }

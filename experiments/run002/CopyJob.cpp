@@ -180,6 +180,9 @@ JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs)
 	fMemory.fMayBePublished = false; // no register write was attempted
 	fLifetime.cancelBeforePublish(fTicket);
 	fClient = 0;
+	// No ring publication occurred. The caller may close/free its surface
+	// even when private DMA/GGTT cleanup must remain pending.
+	fHasBlt=false; fBltDestination=nullptr; fBltDestinationBytes=0;
 	return cleanup() == JobStatus::Ready ? JobStatus::Cancelled : JobStatus::CleanupPending;
 }
 
@@ -266,6 +269,9 @@ JobStatus CopyJob::close(uint64_t client)
 	if (fLifetime.state() == BcsLifetime::Quarantined) return JobStatus::Quarantine;
 	if (fLifetime.state() == BcsLifetime::Published) return JobStatus::Pending;
 	if (!fLifetime.cancelBeforePublish(fTicket)) return JobStatus::Blocked;
+	// close() cancels a prepared but unpublished request, so the external
+	// surface lifetime ends independently from private DMA resource cleanup.
+	fHasBlt=false; fBltDestination=nullptr; fBltDestinationBytes=0;
 	return cleanup() == JobStatus::Ready ? JobStatus::Cancelled : JobStatus::CleanupPending;
 }
 

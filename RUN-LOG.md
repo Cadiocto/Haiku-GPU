@@ -290,3 +290,13 @@ Run #23 (50748847915, built source SHA `576ef2a35ce68816ff070a0e1133ae05247698a8
 - Tests: **NOT RUN in this checkpoint**. Host tests are wired into the existing runner, but no compile/run PASS is claimed.
 - Safety: no MMIO/GPU submission was performed; no owner, DMA, VT-d, scanout or quarantine admission was weakened. No RC2 binary or installed RenkuOS was changed.
 - Next: publish the versioned kernel rendering device/API and client adapter, then connect a concrete pinned RenkuOS offscreen consumer. BCS0 remains hardware-disabled absent a real qualified platform owner.
+
+
+## CP37-C safety correction — borrowed surface lifetime on definite non-publication
+
+- Base HEAD: `d3968833da3e0fc0f497a69c0fd83bdad15625ed`.
+- `CopyJob::submit()` now drops the caller-owned destination reference immediately when dispatch proves that no ring publication occurred, even if subsequent GGTT/DMA cleanup returns `CleanupPending`.
+- `CopyJob::close()` does the same for a prepared-but-unpublished request. Kernel-owned backing, GGTT reservation and DMA lease remain retained while cleanup is pending; only the caller's borrowed surface reference is cleared.
+- Added a test-only state observation (`hasBorrowedSurface()`) and two mock regressions in `tests/run002_job.cpp`: cleanup-pending close and definite pre-publication refusal.
+- Tests: **NOT RUN**. Local clone is blocked by DNS resolution; no PASS is claimed. These cases are included in the next sequential host workflow.
+- No BCS submission, ownership or quarantine relaxation.
