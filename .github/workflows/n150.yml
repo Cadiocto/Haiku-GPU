@@ -87,24 +87,17 @@ jobs:
             git config --global --add safe.directory /src
             mkdir generated && cd generated
             ../configure --cross-tools-prefix /tools/cross-tools-x86_64/bin/x86_64-unknown-haiku- --distro-compatibility default
+            echo "JAM_GRIST_TARGET=<driver>n150_run002"
+            jam -n "<driver>n150_run002" 2>&1 | tee ../out/n150_run002-jam-target-dryrun.log
+            grep -Fq "Run002ReportDriver.cpp" ../out/n150_run002-jam-target-dryrun.log
+            grep -Fq "n150_run002" ../out/n150_run002-jam-target-dryrun.log
             jam -q -j4 intel_extreme intel_extreme.accelerant intel_extreme_n150.accelerant \
-              n150_offscreen_review n150_run002 n150_platform_46d4_contract \
+              n150_offscreen_review "<driver>n150_run002" n150_platform_46d4_contract \
               n150_display_owner n150-candidate-report
           ' 2>&1 | tee ../out/build.log
-          for name in intel_extreme intel_extreme.accelerant intel_extreme_n150.accelerant \
-              n150_offscreen_review n150_run002 n150_platform_46d4_contract \
-              n150_display_owner n150-candidate-report; do
-            f=$(find generated -type f -name "$name" -print -quit)
-            test -n "$f"
-            file "$f"
-            readelf -h "$f" | grep 'X86-64'
-            cp "$f" ../out/
-            readelf -Ws "$f" > ../out/"$name".symbols
-            readelf -d "$f" > ../out/"$name".dynamic 2>&1 || true
-          done
+          bash ../experiments/run002/kernel/verify-native-outputs.sh generated ../out
           cd ../out
-          grep -q 'get_accelerant_hook' intel_extreme_n150.accelerant.symbols
-          grep -q 'preserved Intel scanout' intel_extreme
+          grep -q 'preserved Intel scanout' <(strings intel_extreme)
           cp ../kit/* .
           {
             echo "SOURCE_SHA=$GITHUB_SHA"

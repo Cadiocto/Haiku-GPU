@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Strict post-link audit for the eight CP36 native outputs.
+set -euo pipefail
+
+GENERATED=${1:?usage: verify-native-outputs.sh GENERATED_DIR OUTPUT_DIR}
+OUT=${2:?usage: verify-native-outputs.sh GENERATED_DIR OUTPUT_DIR}
+mkdir -p "$OUT"
+inventory="$OUT/NATIVE-OUTPUT-INVENTORY.txt"
+: > "$inventory"
+
+targets=(
+  intel_extreme
+  intel_extreme.accelerant
+  intel_extreme_n150.accelerant
+  n150_offscreen_review
+  n150_run002
+  n150_platform_46d4_contract
+  n150_display_owner
+  n150-candidate-report
+)
+
+require_symbol() {
+  local name="$1" symbol="$2"
+  if ! awk -v wanted="$symbol" '$5 == "GLOBAL" && $7 != "UND" && $8 == wanted { found=1 } END { exit !found }' "$OUT/$name.symbols"; then
+    echo "MISSING_REQUIRED_GLOBAL_SYMBOL=$name:$symbol" >&2
+    exit 1
+  fi
+  printf 'SYMBOL PASS %s %s\n' "$name" "$symbol" >> "$inventory"
+}
+
+require_string() {
+  local name="$1" value="$2"
+  if ! grep -Fq -- "$value" "$OUT/$name.strings"; then
+    echo "MISSING_REQUIRED_ABI_STRING=$name:$value" >&2
+    exit 1
+  fi
+  printf 'ABI_STRING PASS %s %s\n' "$name" "$value" >> "$inventory"
+}
+
+require_needed() {
+  local name="$1" library="$2"
+  if ! grep -Fq "Shared library: [$library]" "$OUT/$name.dynamic"; then
+    echo "MISSING_REQUIRED_NEEDED=$name:$library" >&2
+    exit 1
+  fi
+  printf 'NEEDED PASS %s %s\n' "$name" "$library" >> "$inventory"
+}
+
+for name in "${targets[@]}"; do
+  mapfile -t matches < <(find "$GENERATED" -type f -name "$name" -print | sort)
+  if [[ ${#matches[@]} -ne 1 ]]; then
+    echo "EXPECTED_EXACTLY_ONE_OUTPUT name=$name count=${#matches[@]}" >&2
+    printf '%s\n' "${matches[@]}" >&2
+    exit 1
+  fi
+  f="${matches[0]}"
+  file "$f" | tee "$OUT/$name.file"
+  readelf -h "$f" > "$OUT/$name.elf-header"
+  grep -Fq 'Class:                             ELF64' "$OUT/$name.elf-header"
+  grep -Eq 'Machine:.*X86-64' "$OUT/$name.elf-header"
+  readelf -Ws "$f" > "$OUT/$name.symbols"
+  readelf -d "$f" > "$OUT/$name.dynamic" 2>&1 || true
+  strings "$f" > "$OUT/$name.strings"
+  printf '%s\n' "$f" > "$OUT/$name.path"
+  cp "$f" "$OUT/$name"
+  printf 'ELF64_X86_64 PASS %s\nPATH %s\n' "$name" "$f" >> "$inventory"
+done
+
+# Original Intel driver ABI and both accelerant hook ABIs.
+for symbol in api_version init_hardware init_driver uninit_driver publish_devices find_device; do
+  require_symbol intel_extreme "$symbol"
+done
+require_symbol intel_extreme.accelerant get_accelerant_hook
+require_symbol intel_extreme_n150.accelerant get_accelerant_hook
+
+# RUN002 kernel module entry point and versioned module IDs.
+require_symbol n150_offscreen_review modules
+require_string n150_offscreen_review 'generic/n150_offscreen_review/v5'
+require_symbol n150_platform_46d4_contract modules
+require_string n150_platform_46d4_contract 'generic/n150_platform_46d4_contract/v2'
+require_symbol n150_display_owner modules
+require_string n150_display_owner 'generic/n150_display_owner/v4'
+
+# The actual report driver: kernel driver entry points, not a surrogate app.
+for symbol in api_version init_hardware init_driver uninit_driver publish_devices find_device; do
+  require_symbol n150_run002 "$symbol"
+done
+require_string n150_run002 'misc/n150_run002'
+
+# Report utility application ABI and explicit Jamfile link dependency.
+require_symbol n150-candidate-report main
+require_string n150-candidate-report '/dev/misc/n150_run002'
+require_needed n150-candidate-report libroot.so
+
+# The accelerant Jamfiles link the Be API library.
+require_needed intel_extreme.accelerant libbe.so
+require_needed intel_extreme_n150.accelerant libbe.so
+
+printf 'NATIVE_TARGET_COUNT=%s\n' "${#targets[@]}" | tee -a "$inventory"
+printf 'NATIVE_ELF_ABI=ELF64_X86_64\nNATIVE_SYMBOL_ABI=PASS\nNATIVE_DEPENDENCIES=PASS\n' >> "$inventory"
