@@ -5,7 +5,7 @@
 ## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-B ACCEPTED / CP37-C SOURCE WORK NOT YET QUALIFIED
 
 - CP37-B Run #32 (50817896939) принят: host qualification PASS, CP35 replay PASS, native x86_64 build PASS, 8 ELF64 outputs, internal checksums 69/69, RC2 baseline hashes 3/3. Artifact SHA-256: `1f784c34ed9c1a2322d916e64e709612e78b44bcd5daab30e157815c0f3fc7b9`.
-- CP37-C source now contains bounded BCS0 Fill/Copy through the existing CopyJob, a separate `n150_render` v1 handle-based kernel device/service, a native user-space renderer client and an offscreen `BitmapDrawingEngine::FillRect` consumer in the exact pinned RenkuOS source. The native app_server/device/client targets and strict artifact inventory are being wired into the next serial build.
+- CP37-C source now contains bounded BCS0 Fill/Copy through the existing CopyJob, a separate `n150_render` v1 handle-based kernel device/service, a native user-space renderer client and an offscreen `BitmapDrawingEngine::FillRect` consumer in the exact pinned RenkuOS source. The native app_server/device/client targets and strict artifact inventory are wired into the serial workflow.
 - CP37-C host tests and native build are **NOT RUN** on the current source commits yet. No source or build presence is represented as GPU execution.
 - Physical R17 remains a historical hardware acceptance failure before BCS submission; its actual first failing hardware guard is unknown. Do not repeat R17.
 - BCS0 / RCS0 hardware execution, Mesa/Iris, GPU composition/rotation, iHD/VA-API, media decode, and on-device pixel verification remain OPEN/UNPROVEN.

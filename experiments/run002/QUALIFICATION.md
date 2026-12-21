@@ -95,9 +95,9 @@ passed. This is not a qualifying Chuwi Live or hardware acceleration.
 
 | Direction | Source implementation in CP37-C | Native compile / host qualification | Runtime / physical evidence |
 |---|---|---|---|
-| BCS0 bounded 2D Fill/Copy | Fixed XRGB8888 `BltRequest`, independent source/destination pitches, staging snapshots, full-buffer verifier and existing `CopyJob` dispatch/retirement path | CP37-C additions **NOT RUN** in host/native CI yet | No GPU command or hardware retirement; gate remains closed unless exact platform owner passes |
-| Native render API / surfaces | Separate `n150_render` v1 device, per-open generation handles, bounded surface metadata and transfers, one resident owner service | ABI host fixture is wired; current full suite **NOT RUN** | No app or hardware API execution yet |
-| app_server offscreen Fill | Pinned `BitmapDrawingEngine::FillRect` hook; single clipped `B_RGB32` offscreen rectangles only; full readback comparison before CPU bitmap update | App server and adapter source are staged into the pinned source tree; target compile is wired for the next serial build; **NOT RUN** | CPU fallback is preserved; no GPU output has been observed on Chuwi |
+| BCS0 bounded 2D Fill/Copy | Fixed XRGB8888 `BltRequest`, independent source/destination pitches, staging snapshots, full-buffer verifier and existing `CopyJob` dispatch/retirement path | Run #33 host suite **FAIL** at the app_server identity-transform source-contract assertion; preceding C++ regressions emitted PASS, render-ABI executable test and BLT rect test were not reached, CP35/native build skipped | No GPU command or hardware retirement; gate remains closed unless exact platform owner passes |
+| Native render API / surfaces | Separate `n150_render` v1 device, per-open generation handles, bounded surface metadata and transfers, one resident owner service | ABI host fixture is wired; Run #33 compiled the ABI test but did not execute it because the earlier app_server source-contract assertion failed; rerun pending | No app or hardware API execution yet |
+| app_server offscreen Fill | Pinned `BitmapDrawingEngine::FillRect` hook; single clipped `B_RGB32` offscreen rectangles only; full readback comparison before CPU bitmap update | App server and adapter source are staged into the pinned source tree; target compile is wired; Run #33 did not reach native build because host qualification failed; rerun pending | CPU fallback is preserved; no GPU output has been observed on Chuwi |
 | User-space renderer | Native `n150-render-client` exercises fill/copy, unequal pitches, complete pixel buffers and negative handle cases | Jam target and strict ELF audit are wired; **NOT RUN** | User-space binary not run on RenkuOS |
 | RC2 / 90° rotation | No release binary changes; offscreen-only hook does not modify display HWInterface or scanout | Baseline hashes are historical CP37-B Run #32 evidence | No new install or physical test |
 
@@ -298,3 +298,8 @@ Run #23 was the first complete successful native build (Run ID 50748847915, sour
 - Detailed eight-output hashes, RUN002 driver ABI/SONAME and dynamic dependency evidence: [CP36-NATIVE-RUN24.md](evidence/CP36-NATIVE-RUN24.md).
 
 CP36 build/host/replay/artifact qualification is ACCEPTED. RUN002 hardware remains OPEN and R17 hardware acceptance remains FAILED. No physical or Live/QEMU testing occurred.
+
+
+### Run #33 failure disposition
+
+The serial workflow reached the host runner and emitted PASS results from the preceding C/C++ suites, then failed exactly at `tests/run002_app_server_adapter.py:12` because `n150-render-appserver.patch` lacked the identity-transform guard asserted by the test. The next source commit adds the guard to the actual production helper. Run #33 did not complete host qualification; the render-ABI executable and BLT rectangle test were not reached, and CP35/native build were skipped. The uploaded diagnostic artifact is not a qualified native build.

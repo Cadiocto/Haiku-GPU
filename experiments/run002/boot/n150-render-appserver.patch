@@ -11,7 +11,7 @@ diff --git a/src/servers/app/drawing/DrawingEngine.h b/src/servers/app/drawing/D
  private:
  	friend class DrawTransaction;
  
-@@ -299,10 +303,25 @@
+@@ -299,11 +303,26 @@
  DrawingEngine::ConstrainClippingRegion(const BRegion* region)
  {
  	ASSERT_PARALLEL_LOCKED();
@@ -25,7 +25,8 @@ diff --git a/src/servers/app/drawing/DrawingEngine.h b/src/servers/app/drawing/D
 +	const BRect& bounds, BRect& clipped) const
 +{
 +	const BRegion* region = fPainter->ClippingRegion();
-+	if (!requested.IsValid() || !bounds.IsValid()
++	if (!fPainter->IsIdentityTransform()
++		|| !requested.IsValid() || !bounds.IsValid()
 +		|| region == NULL || region->CountRects() != 1)
 +		return false;
 +
@@ -40,7 +41,7 @@ diff --git a/src/servers/app/drawing/DrawingEngine.h b/src/servers/app/drawing/D
 diff --git a/src/servers/app/drawing/BitmapDrawingEngine.h b/src/servers/app/drawing/BitmapDrawingEngine.h
 --- a/src/servers/app/drawing/BitmapDrawingEngine.h
 +++ b/src/servers/app/drawing/BitmapDrawingEngine.h
-@@ -17,6 +17,8 @@
+@@ -17,5 +17,7 @@
  virtual							~BitmapDrawingEngine();
  
 +			virtual	void			FillRect(BRect rect, const rgb_color& color);
@@ -57,7 +58,7 @@ diff --git a/src/servers/app/drawing/BitmapDrawingEngine.cpp b/src/servers/app/d
  #include "ServerBitmap.h"
 +#include "N150RenderAdapter.h"
  #include <new>
-@@ -100,3 +101,20 @@
+@@ -100,2 +101,19 @@
  	return result;
  }
 +

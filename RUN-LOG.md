@@ -335,3 +335,13 @@ Run #23 (50748847915, built source SHA `576ef2a35ce68816ff070a0e1133ae05247698a8
 - Updated the first-screen current status of `RUN-STATE.md`, `PROJECT-STATE.md` and `experiments/run002/QUALIFICATION.md`. Historical R17/CP36 records remain below the archive sections.
 - Tests: **NOT RUN before this commit**. The first normal push of this integrated checkpoint will trigger the configured serial workflow; the first step executes `bash experiments/run002/run-host-tests.sh`. No PASS is claimed until the job reports it.
 - Hardware: NOT RUN. The workflow only builds a disposable source tree and artifact; no Live, QEMU boot, physical GPU submission, installation, firmware or installed-system modification is part of this commit.
+
+
+## CP37-C corrective source checkpoint — app_server identity-transform gate
+
+- Base HEAD: `e47b48e898892ff938ed3a57657f09e0d3588b7a`.
+- The Run #33 failure was caused by a missing identity-transform gate in `DrawingEngine::GetSingleClippedFillRect`; the static source-contract test correctly exposed that omission.
+- The pinned app_server patch now rejects transformed geometry before attempting BCS0. Only identity-transform, single-rect-clipped offscreen `B_RGB32` fills may enter the native adapter. CPU drawing remains the fallback.
+- The patch hunk counts are corrected to the actual context/insertion sizes; the test continues to require the real guard (the test was not relaxed).
+- Run #33 results recorded above: overall host **FAIL**; preceding C/C++ regression programs emitted PASS; render ABI binary test / BLT rect test not reached; CP35/native build skipped.
+- Next: a new serial workflow will run the entire host suite again, then CP35 replay, then the native build if both pass. No hardware run was performed.
