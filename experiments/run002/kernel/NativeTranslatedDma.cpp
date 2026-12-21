@@ -217,26 +217,42 @@ bool NativeTranslatedDma::buildPolicy(const NativeScanoutInfo& scan)
 	const auto add=[&](DmaRange r){
 		return protectVtdRange(fHostDenied,fHostCount,r,limit);
 	};
+	const auto reject=[&](uint32_t code,int32_t status) {
+		latchFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,code,status);
+		return false;
+	};
 	const auto retain=[&](DmaRange r){
-		if (!vtdRange(r,kVaLimit) || vtdOverlap(r,fAperture)) return false;
-		for (auto deny: isolated) if (vtdOverlap(r,deny)) return false;
-		return fHandoff.reserved(fHandoff.cookie,fInfo.epoch,r,N150_FAIL_STAGE_ACQUIRE_POLICY)
-			&& vtdRangeExcluded(r,limit,outsideVmAllocator)
-			&& preserveIdentity(fPreserved,r);
+		if (!vtdRange(r,kVaLimit) || vtdOverlap(r,fAperture))
+			return reject(N150_FAIL_INVALID_APERTURE,B_BAD_VALUE);
+		for (auto deny: isolated)
+			if (vtdOverlap(r,deny))
+				return reject(N150_FAIL_MEMORY_POLICY_REJECTED,B_NOT_ALLOWED);
+		if (!fHandoff.reserved(fHandoff.cookie,fInfo.epoch,r,N150_FAIL_STAGE_ACQUIRE_POLICY))
+			return reject(N150_FAIL_TABLE_NOT_RESERVED,B_NOT_ALLOWED);
+		if (!vtdRangeExcluded(r,limit,outsideVmAllocator))
+			return reject(N150_FAIL_TABLE_NOT_RESERVED,B_NOT_ALLOWED);
+		if (!preserveIdentity(fPreserved,r))
+			return reject(N150_FAIL_MEMORY_POLICY_REJECTED,B_BAD_DATA);
+		return true;
 	};
 	for (auto r: isolated)
-		if (!add(r) || vtdOverlap(r,fAperture)) return false;
+		if (!add(r) || vtdOverlap(r,fAperture))
+			return reject(N150_FAIL_INVALID_APERTURE,B_BAD_VALUE);
 	const auto rmrr=fInfo.dmar.reserved[0];
-	if (!add(scan.stolen) || !add(rmrr) || vtdOverlap(scan.stolen,fAperture)
-		|| !retain(rmrr)) return false;
+	if (!add(scan.stolen) || !add(rmrr) || vtdOverlap(scan.stolen,fAperture))
+		return reject(N150_FAIL_MEMORY_POLICY_REJECTED,B_BAD_VALUE);
+	if (!retain(rmrr)) return false;
 	if (fInfo.scanoutCount>58 || !fInfo.scanoutCount || !fInfo.scanoutPages)
-		return false;
+		return reject(N150_FAIL_SCANOUT_MISSING,B_BAD_DATA);
 	for (size_t i=0;i<fInfo.scanoutCount;++i) {
 		const auto r=fInfo.scanoutPages[i];
-		if (!add(r) || !retain(r)) return false;
+		if (!add(r)) return reject(N150_FAIL_MEMORY_POLICY_REJECTED,B_BAD_VALUE);
+		if (!retain(r)) return false;
 	}
-	return validCopyMemoryPolicy({{fHostDenied,fHostCount,limit},
-		{fHostDenied,fHostCount,kVaLimit}});
+	if (!validCopyMemoryPolicy({{fHostDenied,fHostCount,limit},
+		{fHostDenied,fHostCount,kVaLimit}}))
+		return reject(N150_FAIL_MEMORY_POLICY_REJECTED,B_BAD_DATA);
+	return true;
 }
 
 void NativeTranslatedDma::record(n150_phase phase)
@@ -365,24 +381,58 @@ CopyMemoryPolicy NativeTranslatedDma::policy(uint64_t e)
 {
 	// Retain the same exclusions in device space (conservative), but the
 	// physical payload need not live at the IOVA returned to GGTT/PPGTT.
-	if (!verify(e)) return {};
+	if (!verify(e)) {
+		latchFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+		return {};
+	}
 	return {{fHostDenied,fHostCount,UINT64_C(1)<<fHostBits},{fHostDenied,fHostCount,kVaLimit}};
 }
 bool NativeTranslatedDma::hold()
 {
-	if (fAttached || !verify(epoch()) || fRegisters.state()!=VtdRegisterLease::Armed) return false;
+	if (fAttached) {
+		latchFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_LEASE_BUSY,B_BUSY);
+		return false;
+	}
+	if (!verify(epoch())) {
+		latchFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+		return false;
+	}
+	if (fRegisters.state()!=VtdRegisterLease::Armed) {
+		latchFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_REGISTER_ARM_REJECTED,B_NOT_ALLOWED);
+		return false;
+	}
 	fPending=fPreserved; fNext=fAperture.start; fAttached=true;
 	return true;
 }
 bool NativeTranslatedDma::map(uint64_t pa,uint64_t& va,bool writable)
 {
-	if (!fAttached || !verify(epoch()) || fRegisters.state()!=VtdRegisterLease::Armed
-		|| !vtdRange({pa,kGpuPage},UINT64_C(1)<<fHostBits) || !fPrior || fPrior->contains(pa)) return false;
-	for (size_t i=0;i<fHostCount;++i)
-		if (intersectsDmaPage(pa,fHostDenied[i])) return false;
-	if (fNext==pa) fNext+=kGpuPage;
-	if (fNext>=fAperture.start+fAperture.bytes || !appendVtdPrivate(fPending,fNext,pa,writable?VtdAccess::ReadWrite:VtdAccess::Read))
+	if (!fAttached || !verify(epoch()) || fRegisters.state()!=VtdRegisterLease::Armed) {
+		latchFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 		return false;
+	}
+	if (!vtdRange({pa,kGpuPage},UINT64_C(1)<<fHostBits)) {
+		latchFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_TABLE_ADDRESS_INVALID,B_BAD_VALUE);
+		return false;
+	}
+	if (!fPrior || fPrior->contains(pa)) {
+		latchFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_MEMORY_POLICY_REJECTED,B_NOT_ALLOWED);
+		return false;
+	}
+	for (size_t i=0;i<fHostCount;++i) {
+		if (intersectsDmaPage(pa,fHostDenied[i])) {
+			latchFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_MEMORY_POLICY_REJECTED,B_NOT_ALLOWED);
+			return false;
+		}
+	}
+	if (fNext==pa) fNext+=kGpuPage;
+	if (fNext>=fAperture.start+fAperture.bytes) {
+		latchFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_INVALID_APERTURE,B_BAD_VALUE);
+		return false;
+	}
+	if (!appendVtdPrivate(fPending,fNext,pa,writable?VtdAccess::ReadWrite:VtdAccess::Read)) {
+		latchFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_MEMORY_POLICY_REJECTED,B_BAD_DATA);
+		return false;
+	}
 	va=fNext; fNext+=kGpuPage;
 	return true;
 }
@@ -461,8 +511,15 @@ bool NativeTranslatedDma::drop()
 		record(N150_RESTORED);
 	}
 	if (fParkAttempted) {
-		if (!fScope.routeStillHeld(fInfo.epoch)
-			|| !fHandoff.unpark(fHandoff.cookie,fInfo.epoch)) return false;
+		if (!fScope.routeStillHeld(fInfo.epoch)) {
+			latchFailure(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+			return false;
+		}
+		if (!fHandoff.unpark(fHandoff.cookie,fInfo.epoch)) {
+			if (!fFirstFailure)
+				latchFailure(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+			return false;
+		}
 		fParkAttempted=false;
 	}
 	if (fImage.discard()!=B_OK) return false;

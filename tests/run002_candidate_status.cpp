@@ -31,5 +31,14 @@ int main()
 	n150_candidate_result old{};
 	old.version=1; old.size=48; old.outcome=2;
 	assert(!n150_valid_outcome(old));
+	n150_candidate_result uncertain{};
+	uncertain.version=2; uncertain.size=sizeof(uncertain);
+	uncertain.outcome=N150_QUARANTINED; uncertain.startup=-7; uncertain.teardown=-8;
+	uncertain.copy=uncertain.fill=N150_EXEC_JOB_PUBLICATION_UNCERTAIN;
+	assert(n150_valid_outcome(uncertain));
+	uncertain.submitted=N150_EXEC_COPY;
+	assert(!n150_valid_outcome(uncertain));
+	uncertain.submitted=0; uncertain.verified=N150_EXEC_COPY;
+	assert(!n150_valid_outcome(uncertain));
 	puts("PASS: missing profile/partial execution/timing/cleanup cannot report HARDWARE_PASSED");
 }

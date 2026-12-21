@@ -55,11 +55,12 @@ enum n150_failure_stage : uint32_t {
 	N150_FAIL_STAGE_PRIOR_TREE_RECHECK,
 	N150_FAIL_STAGE_DMA_TRANSITION,
 	N150_FAIL_STAGE_DMA_RESTORE,
-	N150_FAIL_STAGE_CLEANUP
+	N150_FAIL_STAGE_CLEANUP,
+	N150_FAIL_STAGE_GPU_VERIFICATION
 };
 inline const char* n150_failure_stage_name(uint32_t n)
 {
-	static const char* const names[]={"none","acquire_lease","acquire_profile","acquire_grant","acquire_policy","drhd_window","drhd_mapping","drhd_arm","prior_efi_inventory","prior_reservation","prior_host_exclusion","prior_preserved_table","prior_allocation","prior_table_read","prior_tree_decode","prior_tree_recheck","dma_transition","dma_restore","cleanup"};
+	static const char* const names[]={"none","acquire_lease","acquire_profile","acquire_grant","acquire_policy","drhd_window","drhd_mapping","drhd_arm","prior_efi_inventory","prior_reservation","prior_host_exclusion","prior_preserved_table","prior_allocation","prior_table_read","prior_tree_decode","prior_tree_recheck","dma_transition","dma_restore","cleanup","gpu_verification"};
 	return n<sizeof(names)/sizeof(*names) ? names[n] : "invalid";
 }
 enum n150_failure_code : uint32_t {
@@ -130,14 +131,18 @@ enum n150_failure_code : uint32_t {
 	N150_FAIL_SCANOUT_MISMATCH,
 	N150_FAIL_SCOPE_MISMATCH,
 	N150_FAIL_RMRR_MISMATCH,
-	N150_FAIL_APERTURE_UNAVAILABLE
+	N150_FAIL_APERTURE_UNAVAILABLE,
+	N150_FAIL_GPU_SUBMISSION_UNCERTAIN,
+	N150_FAIL_GPU_RETIREMENT_UNCERTAIN,
+	N150_FAIL_GPU_DATA_MISMATCH
 };
 inline const char* n150_failure_name(uint32_t n)
 {
 	static const char* const names[]={"NONE","LEASE_BUSY","HANDOFF_INCOMPLETE","IDENTITY_LEASE_REJECTED","PROFILE_INCOMPLETE","GRANT_REJECTED","INVALID_HOST_WINDOW","INVALID_DOMAIN","INVALID_APERTURE","MEMORY_POLICY_REJECTED","DRHD_WINDOW_INVALID","ROUTE_LEASE_LOST","DRHD_VM_OWNED","DRHD_MAP_FAILED","DRHD_MAP_NULL","REGISTER_ARM_REJECTED","EFI_MISSING","EFI_INVALID","WRONG_SCOPE","DEVICE_OVERLAP","RMRR_MISSING","SCANOUT_MISSING","BAD_SCANOUT","PRIOR_ROOT_NOT_IN_RESERVED_INVENTORY","PRIOR_ROOT_OVERLAP","PRIOR_ROOT_IN_APERTURE","PRIOR_ROOT_NOT_RESERVED","PRIOR_ROOT_INVALID_RANGE","PRIOR_ROOT_EXCLUSION_CAPACITY","PRIOR_ROOT_ALREADY_PRESERVED","PREDECESSOR_ALLOCATION","TABLE_ADDRESS_INVALID","TABLE_NOT_IN_INVENTORY","TABLE_NOT_RESERVED","TABLE_VM_OWNED","TABLE_MAP_FAILED","TABLE_MAP_NULL","TABLE_ROUTE_LOST","TABLE_UNMAP_FAILED","PREDECESSOR_READ_FAILED","ROOT_FOREIGN_ENTRY","ROOT_POINTER_INVALID","CONTEXT_FOREIGN_ENTRY","CONTEXT_POINTER_INVALID","OLD_AW_UNSUPPORTED","CONTEXT_RESERVED_BITS","LARGE_PAGE_UNSUPPORTED","WALK_ENTRY_INVALID","TREE_CYCLE_OR_ALIAS","TOO_MANY_TABLES","TREE_DEPTH_INVALID","TREE_CHANGED","PREDECESSOR_INVALID","TABLE_IMAGE_PREPARE_FAILED","TABLE_SYNC_FAILED","ENGINE_PARK_REJECTED",
 		"SCANOUT_REVALIDATION_FAILED","REGISTER_TRANSITION_REFUSED","REGISTER_TRANSITION_UNCERTAIN",
 		"REGISTER_RESTORE_FAILED","CLEANUP_FAILED","PLATFORM_RELEASE_FAILED","DMAR_SNAPSHOT_FAILED","PROFILE_MISMATCH",
-		"SCANOUT_MISMATCH","SCOPE_MISMATCH","RMRR_MISMATCH","APERTURE_UNAVAILABLE"};
+		"SCANOUT_MISMATCH","SCOPE_MISMATCH","RMRR_MISMATCH","APERTURE_UNAVAILABLE",
+		"GPU_SUBMISSION_UNCERTAIN","GPU_RETIREMENT_UNCERTAIN","GPU_DATA_MISMATCH"};
 	return n<sizeof(names)/sizeof(*names) ? names[n] : "INVALID";
 }
 enum n150_dma_transition_state : uint32_t {
@@ -209,41 +214,103 @@ static_assert(offsetof(n150_platform_status_v2,reserved2)==108, "platform v2 res
 inline bool n150_valid_platform_status_v2(const n150_platform_status_v2& s)
 {
 	if (s.version!=2 || s.size!=sizeof(s) || s.reserved || s.reserved2
-		|| s.failureStage>=N150_FAIL_STAGE_CLEANUP+1
-		|| s.firstFailure>=N150_FAIL_APERTURE_UNAVAILABLE+1
+		|| s.failureStage>=N150_FAIL_STAGE_GPU_VERIFICATION+1
+		|| s.firstFailure>N150_FAIL_GPU_DATA_MISMATCH
 		|| s.dmaTransition>N150_DMA_QUARANTINED
 		|| s.gpuSubmission>N150_GPU_RETIRED
 		|| s.verification>N150_VERIFY_COMPLETE
 		|| s.outcome>N150_REPORT_HARDWARE_PASSED)
 		return false;
-	if (s.firstFailure==N150_FAIL_NONE) {
+	const bool hasFailure=s.firstFailure!=N150_FAIL_NONE;
+	if (!hasFailure) {
 		if (s.failureStage!=N150_FAIL_STAGE_NONE || s.nativeStatus!=0)
 			return false;
 	} else if (s.failureStage==N150_FAIL_STAGE_NONE
 		|| s.nativeStatus==N150_NATIVE_STATUS_UNSET || s.nativeStatus==0)
 		return false;
-	// VT-d quarantine can happen before any GPU submission (for example
-	// predecessor drift while preparing a mapping). In that state the
-	// candidate outcome remains NOT_RUN and no GPU operation is implied.
-	// Once GPU publication exists, uncertain/quarantined work must be
-	// reflected in the candidate outcome as QUARANTINED.
+
+	// NOT_RUN may carry an early typed predecessor quarantine, but it may
+	// never imply a GPU command or data verification.
+	if (s.outcome==N150_REPORT_NOT_RUN) {
+		if (s.verification!=N150_VERIFY_NOT_RUN || s.gpuSubmission!=N150_GPU_NONE)
+			return false;
+		if (s.dmaTransition==N150_DMA_QUARANTINED
+			&& (!hasFailure || s.cleanupStatus==N150_NATIVE_STATUS_UNSET
+				|| s.cleanupStatus==0))
+			return false;
+		if (s.dmaTransition!=N150_DMA_QUARANTINED
+			&& s.cleanupStatus!=N150_NATIVE_STATUS_UNSET && s.cleanupStatus!=0)
+			return false;
+		if (s.dmaTransition==N150_DMA_ACTIVE || s.dmaTransition==N150_DMA_ATTEMPTED)
+			return false;
+		return true;
+	}
+	if (s.outcome==N150_REPORT_RUNNING) {
+		return !hasFailure && s.verification!=N150_VERIFY_NOT_RUN
+			&& s.gpuSubmission!=N150_GPU_UNCERTAIN
+			&& s.dmaTransition!=N150_DMA_QUARANTINED
+			&& (s.cleanupStatus==N150_NATIVE_STATUS_UNSET || s.cleanupStatus==0);
+	}
+
+	// Terminal pre-submit refusals need an immutable typed cause. A FAILED
+	// report after definitely retired work can represent a data mismatch.
+	if (s.outcome==N150_REPORT_BLOCKED
+		&& (!hasFailure || s.gpuSubmission!=N150_GPU_NONE
+			|| s.verification!=N150_VERIFY_NONE))
+		return false;
+	if (s.outcome==N150_REPORT_FAILED) {
+		if (!hasFailure || s.verification==N150_VERIFY_COMPLETE) return false;
+		if (s.gpuSubmission==N150_GPU_NONE
+			&& s.verification!=N150_VERIFY_NONE)
+			return false;
+	}
+	if (s.outcome==N150_REPORT_QUARANTINED) {
+		if (!hasFailure) return false;
+		if (s.dmaTransition==N150_DMA_QUARANTINED
+			&& (s.cleanupStatus==N150_NATIVE_STATUS_UNSET || s.cleanupStatus==0))
+			return false;
+		const bool retained=(s.cleanupStatus!=N150_NATIVE_STATUS_UNSET
+				&& s.cleanupStatus!=0)
+			|| s.dmaTransition==N150_DMA_QUARANTINED
+			|| s.gpuSubmission==N150_GPU_UNCERTAIN
+			|| s.gpuSubmission==N150_GPU_PUBLISHED;
+		if (!retained) return false;
+	} else if (s.cleanupStatus!=N150_NATIVE_STATUS_UNSET && s.cleanupStatus!=0) {
+		return false;
+	}
+
 	if (s.dmaTransition==N150_DMA_QUARANTINED
-		&& s.gpuSubmission!=N150_GPU_NONE
 		&& s.outcome!=N150_REPORT_QUARANTINED)
 		return false;
-	if (s.gpuSubmission==N150_GPU_UNCERTAIN
-		&& s.outcome!=N150_REPORT_QUARANTINED)
+	if (s.dmaTransition==N150_DMA_ACTIVE || s.dmaTransition==N150_DMA_ATTEMPTED)
 		return false;
-	if (s.outcome==N150_REPORT_NOT_RUN)
-		return s.verification==N150_VERIFY_NOT_RUN
-			&& s.gpuSubmission==N150_GPU_NONE;
-	if (s.verification==N150_VERIFY_NOT_RUN)
+	if (s.gpuSubmission==N150_GPU_NONE
+		&& s.verification!=N150_VERIFY_NONE)
+		return false;
+	if (s.gpuSubmission==N150_GPU_PUBLISHED
+		&& s.verification!=N150_VERIFY_NONE)
+		return false;
+	if (s.gpuSubmission==N150_GPU_UNCERTAIN) {
+		if (s.outcome!=N150_REPORT_QUARANTINED
+			|| s.dmaTransition!=N150_DMA_QUARANTINED
+			|| s.verification!=N150_VERIFY_NONE
+			|| s.firstFailure!=N150_FAIL_GPU_SUBMISSION_UNCERTAIN)
+			return false;
+	}
+	if (s.gpuSubmission==N150_GPU_RETIRED
+		&& s.verification==N150_VERIFY_NOT_RUN)
 		return false;
 	if (s.verification==N150_VERIFY_COMPLETE
 		&& s.gpuSubmission!=N150_GPU_RETIRED)
 		return false;
+	if (s.outcome==N150_REPORT_QUARANTINED
+		&& s.gpuSubmission==N150_GPU_PUBLISHED
+		&& s.firstFailure!=N150_FAIL_GPU_RETIREMENT_UNCERTAIN
+		&& s.dmaTransition!=N150_DMA_QUARANTINED)
+		return false;
 	if (s.outcome==N150_REPORT_HARDWARE_PASSED)
-		return s.v1.parked && s.v1.restored && s.v1.picture==1
+		return !hasFailure && s.cleanupStatus==0
+			&& s.v1.parked && s.v1.restored && s.v1.picture==1
 			&& s.dmaTransition==N150_DMA_RESTORED
 			&& s.gpuSubmission==N150_GPU_RETIRED
 			&& s.verification==N150_VERIFY_COMPLETE;

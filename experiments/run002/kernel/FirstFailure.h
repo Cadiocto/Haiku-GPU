@@ -10,8 +10,8 @@ inline bool n150_latch_first_failure(n150_platform_status_v2& status,
 	uint32_t stage,uint32_t failure,int32_t nativeStatus)
 {
 	if (!failure || status.firstFailure) return false;
-	if (stage==N150_FAIL_STAGE_NONE || stage>N150_FAIL_STAGE_CLEANUP
-		|| failure>N150_FAIL_APERTURE_UNAVAILABLE)
+	if (stage==N150_FAIL_STAGE_NONE || stage>N150_FAIL_STAGE_GPU_VERIFICATION
+		|| failure>N150_FAIL_GPU_DATA_MISMATCH)
 		return false;
 	status.failureStage=stage;
 	status.firstFailure=failure;

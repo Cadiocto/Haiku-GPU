@@ -20,5 +20,6 @@ struct n150_platform_contract_info {
 	status_t (*translation)(n150_copy::NativeTranslatedHandoff*);
 	status_t (*diagnostics)(n150_platform_status*);
 	status_t (*diagnosticsV2)(n150_platform_status_v2*);
+	void (*latchFailure)(uint32_t stage,uint32_t code,int32_t nativeStatus);
 };
 #endif

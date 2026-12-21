@@ -72,6 +72,11 @@ PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_candidate_ledger.py
 PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_candidate_ledger_r17.py
 "$cxx" "${flags[@]}" tests/run002_platform_evidence.cpp -o "$work/platform-evidence"
 "$work/platform-evidence"
+"$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 -Iexperiments/run002/owner -Iexperiments/run002/kernel tests/run002_cp37_report_state.cpp -o "$work/cp37-report-state"
+"$work/cp37-report-state"
+"$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/run002_session_failure.cpp -o "$work/session-failure"
+"$work/session-failure"
+PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_report_cli.py
 "$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/run002_vtd_image.cpp 	experiments/run002/kernel/NativeVtdImage.cpp -o "$work/vtd-image"
 "$work/vtd-image"
 "$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/run002_vtd_runs.cpp \

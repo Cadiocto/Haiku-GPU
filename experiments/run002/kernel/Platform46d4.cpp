@@ -64,40 +64,70 @@ bool check(uint64_t e)
 	if (e && e==sEpoch && !ok) sPoison=true;
 	return ok;
 }
+status_t refuse(uint32_t stage,uint32_t code,status_t status)
+{
+	return n150_refuse_first_failure(sStatusV2,stage,code,status);
+}
+void cleanupRefusal(status_t status)
+{
+	n150_latch_first_failure(sStatusV2,N150_FAIL_STAGE_CLEANUP,
+		N150_FAIL_CLEANUP_FAILED,status);
+	sStatusV2.cleanupStatus=status;
+}
 status_t describe(Qualified46d4* p)
 {
 	MutexLocker guard(sLock);
-	if (!p || sTried || sEpoch || gKernelShutdown) return B_NOT_ALLOWED;
+	if (!p)
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_PROFILE_MISMATCH,B_BAD_VALUE);
+	if (sTried || sEpoch)
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_ROUTE_LEASE_LOST,B_BUSY);
+	if (gKernelShutdown)
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 	sTried=true;
 	sStatus.phase=N150_LIVE;
-	if (!liveBoot()) return B_NOT_ALLOWED;
+	if (!liveBoot())
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_WRONG_SCOPE,B_NOT_ALLOWED);
 	sStatus.phase=N150_DMAR;
-	if (!snapshot(sLayout)) return B_BAD_DATA;
+	if (!snapshot(sLayout))
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_DMAR_SNAPSHOT_FAILED,B_BAD_DATA);
 	sStatus.phase=N150_PANEL;
 	n150_display_owner_info* display=nullptr;
-	if (get_module(RENKU_N150_DISPLAY_OWNER,reinterpret_cast<module_info**>(&display))!=B_OK)
-		return B_ENTRY_NOT_FOUND;
-	// This short discovery lease has no write privileges. The actual
-	// grant below repeats the scan under the final display/config epoch.
+	const status_t opened=get_module(RENKU_N150_DISPLAY_OWNER,reinterpret_cast<module_info**>(&display));
+	if (opened!=B_OK)
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_IDENTITY_LEASE_REJECTED,opened);
+	// This short discovery lease has no write privileges. The actual grant
+	// repeats the scan under the final display/config epoch.
 	uint64_t lease=0;
-	const status_t r=display->hold_display(&lease);
-	const bool sampled=r==B_OK && display->scanout(lease,&sScan)==B_OK;
-	if (r==B_OK && display->release_display(lease,true)!=B_OK) {
-		sPoison=true; sDisplay=display;
-		return B_BUSY;
+	const status_t held=display->hold_display(&lease);
+	const status_t sampledStatus=held==B_OK ? display->scanout(lease,&sScan) : held;
+	const bool sampled=held==B_OK && sampledStatus==B_OK;
+	if (held==B_OK && sampledStatus!=B_OK)
+		refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_SCANOUT_MISMATCH,sampledStatus);
+	if (held==B_OK) {
+		const status_t released=display->release_display(lease,true);
+		if (released!=B_OK) {
+			sPoison=true; sDisplay=display;
+			cleanupRefusal(released);
+			return B_BUSY;
+		}
 	}
 	put_module(RENKU_N150_DISPLAY_OWNER);
-	if (!sampled) return B_BAD_DATA;
+	if (!sampled)
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,
+			held!=B_OK ? N150_FAIL_IDENTITY_LEASE_REJECTED : N150_FAIL_SCANOUT_MISMATCH,
+			held!=B_OK ? held : sampledStatus);
 	sStatus.phase=N150_PROFILE;
 	// Preserve the firmware surface. Reserve a bounded candidate window
 	// in mappable GGTT, then require exactly zero PTEs for all seven slots.
 	uint64_t top=sScan.bar2.bytes;
 	if (top>UINT64_C(1)<<30) top=UINT64_C(1)<<30;
 	constexpr uint64_t window=2u<<20;
-	if (top<3*window) return B_NOT_SUPPORTED;
+	if (top<3*window)
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_APERTURE_UNAVAILABLE,B_NOT_SUPPORTED);
 	GgttSpan allowed{top-window,window};
 	if (overlaps(allowed,sScan.active)) {
-		if (sScan.active.offset<2*window) return B_NOT_SUPPORTED;
+		if (sScan.active.offset<2*window)
+			return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_APERTURE_UNAVAILABLE,B_NOT_SUPPORTED);
 		allowed.offset=(sScan.active.offset-window)&~(window-1);
 	}
 	// The v4 display owner has verified exact 00:02.0/46D4/rev0 and
@@ -107,24 +137,39 @@ status_t describe(Qualified46d4* p)
 		uint16_t(sScan.pciSubsystem>>16),sLayout.units[0].segment,sScan.revision,engineLayout(sScan),
 		sScan.bar0,sScan.bar2,sScan.ecam,allowed,
 		{sLayout.units[0].mmio,sLayout.units[1].mmio}};
-	if (!actual46d4(sProfile,sLayout,sScan)) return B_BAD_DATA;
+	if (!actual46d4(sProfile,sLayout,sScan))
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_PROFILE_MISMATCH,B_BAD_DATA);
 	*p=sProfile;
 	return B_OK;
 }
 status_t retain(uint64_t e,const Qualified46d4* p)
 {
 	MutexLocker guard(sLock);
-	if (!p || !sTried || sEpoch || sPoison || !e || gKernelShutdown || !liveBoot()
-		|| !actual46d4(*p,sLayout,sScan) || p->ggttAllowed.offset!=sProfile.ggttAllowed.offset
-		|| p->ggttAllowed.bytes!=sProfile.ggttAllowed.bytes) return B_NOT_ALLOWED;
+	if (!p)
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_PROFILE_MISMATCH,B_BAD_VALUE);
+	if (!sTried || sEpoch || sPoison || !e)
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+	if (gKernelShutdown)
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+	if (!liveBoot())
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_WRONG_SCOPE,B_NOT_ALLOWED);
+	if (!actual46d4(*p,sLayout,sScan) || p->ggttAllowed.offset!=sProfile.ggttAllowed.offset
+		|| p->ggttAllowed.bytes!=sProfile.ggttAllowed.bytes)
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_PROFILE_MISMATCH,B_BAD_DATA);
 	sStatus.phase=N150_RETAIN;
-	if (get_module(RENKU_N150_DISPLAY_OWNER,reinterpret_cast<module_info**>(&sDisplay))!=B_OK)
-		return B_ENTRY_NOT_FOUND;
-	NativeScanoutInfo live{};
-	if (!sDisplay->check_display(e) || sDisplay->scanout(e,&live)!=B_OK
-		|| !sameNativeScanout(live,sScan)) {
+	const status_t opened=get_module(RENKU_N150_DISPLAY_OWNER,reinterpret_cast<module_info**>(&sDisplay));
+	if (opened!=B_OK)
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_IDENTITY_LEASE_REJECTED,opened);
+	if (!sDisplay->check_display(e)) {
 		put_module(RENKU_N150_DISPLAY_OWNER); sDisplay=nullptr;
-		return B_BAD_DATA;
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+	}
+	NativeScanoutInfo live{};
+	const status_t scanout=sDisplay->scanout(e,&live);
+	if (scanout!=B_OK || !sameNativeScanout(live,sScan)) {
+		put_module(RENKU_N150_DISPLAY_OWNER); sDisplay=nullptr;
+		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_SCANOUT_MISMATCH,
+			scanout!=B_OK ? scanout : B_BAD_DATA);
 	}
 	sEpoch=e;
 	return B_OK;
@@ -216,13 +261,36 @@ bool reserved(void*,uint64_t e,DmaRange range,uint32_t failureStage)
 bool park(void*,uint64_t e)
 {
 	MutexLocker guard(sLock);
-	if (!raw(e) || !sGranted || sParked || sPicture>=0 || sEngines.attempted()) return false;
+	if (!raw(e)) {
+		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+		return false;
+	}
+	if (!sGranted || sParked || sPicture>=0 || sEngines.attempted()) {
+		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+		return false;
+	}
 	sStatus.phase=N150_PICTURE;
 	sPicture=create_area("n150 private scanout comparison",&sPixels,B_ANY_KERNEL_ADDRESS,
 		4800*1920,B_FULL_LOCK,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA);
-	if (sPicture<0 || !sPixels || sDisplay->picture(e,sPixels,false)!=B_OK) return false;
+	if (sPicture<0) {
+		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_SCANOUT_REVALIDATION,sPicture);
+		return false;
+	}
+	if (!sPixels) {
+		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_SCANOUT_REVALIDATION,B_BAD_DATA);
+		return false;
+	}
+	const status_t picture=sDisplay->picture(e,sPixels,false);
+	if (picture!=B_OK) {
+		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_SCANOUT_REVALIDATION,picture);
+		return false;
+	}
 	sParked=sEngines.begin(sScan,e,raw,sStatus);
-	return sParked;
+	if (!sParked) {
+		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_NOT_ALLOWED);
+		return false;
+	}
+	return true;
 }
 bool parked(void*,uint64_t e)
 {
@@ -232,18 +300,30 @@ bool parked(void*,uint64_t e)
 bool unpark(void*,uint64_t e)
 {
 	MutexLocker guard(sLock);
-	if (!raw(e) || !sGranted) return false;
+	if (!raw(e) || !sGranted) {
+		sPoison=true; cleanupRefusal(B_BUSY); return false;
+	}
 	if (sParked) sStatus.phase=N150_UNPARK;
-	if (!sEngines.finish()) { sPoison=true; return false; }
+	if (!sEngines.finish()) {
+		sPoison=true; cleanupRefusal(B_BUSY); return false;
+	}
 	sParked=false;
 	if (sPicture>=0) {
-		if (sStatus.parked)
-			sStatus.picture=sDisplay->picture(e,sPixels,true)==B_OK ? 1 : 2;
-		if (delete_area(sPicture)!=B_OK) { sPoison=true; return false; }
+		if (sStatus.parked) {
+			const status_t picture=sDisplay->picture(e,sPixels,true);
+			sStatus.picture=picture==B_OK ? 1 : 2;
+			if (picture!=B_OK)
+				refuse(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_SCANOUT_REVALIDATION,picture);
+		}
+		const status_t removed=delete_area(sPicture);
+		if (removed!=B_OK) {
+			sPoison=true; cleanupRefusal(removed); return false;
+		}
 		sPicture=-1; sPixels=nullptr;
 	}
 	if (sStatus.restored && sStatus.picture==1) sStatus.phase=N150_COMPLETE;
-	return raw(e);
+	if (!raw(e)) { sPoison=true; cleanupRefusal(B_NOT_ALLOWED); return false; }
+	return true;
 }
 void record(void*,uint64_t e,n150_phase phase,uint64_t cap,uint64_t ecap,
 	uint32_t oldAw,uint32_t selected)
@@ -262,6 +342,12 @@ void failure(void*,uint64_t e,uint32_t stage,uint32_t code,int32_t nativeStatus)
 	if ((sEpoch && e!=sEpoch) || !sTried) return;
 	n150_latch_first_failure(sStatusV2,stage,code,nativeStatus);
 }
+void latchFailure(uint32_t stage,uint32_t code,int32_t nativeStatus)
+{
+	MutexLocker guard(sLock);
+	if (!sTried) return;
+	n150_latch_first_failure(sStatusV2,stage,code,nativeStatus);
+}
 void dmaState(void*,uint64_t e,uint32_t state)
 {
 	MutexLocker guard(sLock);
@@ -272,8 +358,12 @@ void cleanup(void*,uint64_t e,int32_t status,uint32_t state)
 {
 	MutexLocker guard(sLock);
 	if ((sEpoch && e!=sEpoch) || !sTried || state>N150_DMA_QUARANTINED) return;
+	if (status!=B_OK)
+		n150_latch_first_failure(sStatusV2,N150_FAIL_STAGE_CLEANUP,N150_FAIL_CLEANUP_FAILED,status);
 	sStatusV2.cleanupStatus=status;
-	sStatusV2.dmaTransition=state;
+	sStatusV2.dmaTransition=(status!=B_OK
+		&& (state==N150_DMA_ACTIVE || state==N150_DMA_ATTEMPTED))
+		? N150_DMA_QUARANTINED : state;
 }
 status_t release(uint64_t e)
 {
@@ -326,7 +416,7 @@ status_t ops(int32 op,...)
 	return B_OK;
 }
 n150_platform_contract_info sContract={{RENKU_N150_PLATFORM_CONTRACT,B_KEEP_LOADED,ops},
-	describe,retain,check,release,translation,diagnostics,diagnosticsV2};
+	describe,retain,check,release,translation,diagnostics,diagnosticsV2,latchFailure};
 }
 extern "C" {
 module_info* modules[]={&sContract.info,nullptr};

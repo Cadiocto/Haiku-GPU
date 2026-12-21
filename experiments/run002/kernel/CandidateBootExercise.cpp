@@ -9,6 +9,10 @@
 
 using namespace n150_copy;
 static_assert(uint32_t(JobStatus::Verified)==N150_EXEC_JOB_VERIFIED);
+static_assert(uint32_t(JobStatus::Mismatch)==N150_EXEC_JOB_MISMATCH);
+static_assert(uint32_t(JobStatus::Quarantine)==N150_EXEC_JOB_QUARANTINE);
+static_assert(uint32_t(JobStatus::CleanupPending)==N150_EXEC_JOB_CLEANUP_PENDING);
+static_assert(uint32_t(JobStatus::PublicationUncertain)==N150_EXEC_JOB_PUBLICATION_UNCERTAIN);
 static_assert(uint32_t(Result::Passed)==N150_EXEC_DATA_PASSED);
 namespace {
 mutex sLock;
@@ -16,6 +20,31 @@ bool sTried=false;
 n150_candidate_result sResult{};
 n150_candidate_boot_profile* sProvider=nullptr;
 CandidateEngineOwner* sOwner=nullptr;
+
+void latchCandidateFailure(uint32_t stage,uint32_t code,int32_t nativeStatus)
+{
+	n150_platform_contract_info* contract=nullptr;
+	if (get_module(RENKU_N150_PLATFORM_CONTRACT,
+			reinterpret_cast<module_info**>(&contract))!=B_OK)
+		return;
+	if (contract && contract->latchFailure)
+		contract->latchFailure(stage,code,nativeStatus);
+	put_module(RENKU_N150_PLATFORM_CONTRACT);
+}
+bool platformCleanupFailed()
+{
+	n150_platform_contract_info* contract=nullptr;
+	if (get_module(RENKU_N150_PLATFORM_CONTRACT,
+			reinterpret_cast<module_info**>(&contract))!=B_OK)
+		return false;
+	n150_platform_status_v2 status{};
+	const status_t result=contract && contract->diagnosticsV2
+		? contract->diagnosticsV2(&status) : B_NOT_SUPPORTED;
+	put_module(RENKU_N150_PLATFORM_CONTRACT);
+	return result==B_OK && status.version==2 && status.size==sizeof(status)
+		&& status.cleanupStatus!=N150_NATIVE_STATUS_UNSET
+		&& status.cleanupStatus!=B_OK;
+}
 
 JobStatus verifyOperation(CandidateEngineOwner& owner,uint64_t client,Pattern p,Check& evidence,bool& submitted)
 {
@@ -57,21 +86,66 @@ status_t launch()
 	result.startup=get_module(RENKU_N150_BOOT_PROFILE,reinterpret_cast<module_info**>(&sProvider));
 	if (result.startup==B_OK) result.startup=sProvider->qualified(profile);
 	blocked=result.startup!=B_OK;
+	if (result.startup!=B_OK) {
+		// Provider-specific first cause, when present, remains immutable.
+		latchCandidateFailure(N150_FAIL_STAGE_ACQUIRE_PROFILE,
+			N150_FAIL_HANDOFF_INCOMPLETE,result.startup);
+		retained=platformCleanupFailed();
+	}
 	if (result.startup==B_OK) {
 		sOwner=new(std::nothrow) CandidateEngineOwner(profile.vtd,profile.power,profile.hardware,
 			profile.context,profile.authority,profile.translated);
-		result.startup=sOwner ? sOwner->start(profile.registers,profile.allowed,profile.wake)
-			: B_NO_MEMORY;
+		if (!sOwner) {
+			result.startup=B_NO_MEMORY;
+			latchCandidateFailure(N150_FAIL_STAGE_ACQUIRE_PROFILE,
+				N150_FAIL_PROFILE_INCOMPLETE,B_NO_MEMORY);
+		} else {
+			result.startup=sOwner->start(profile.registers,profile.allowed,profile.wake);
+		}
 		blocked=result.startup==B_NOT_ALLOWED || result.startup==B_NOT_SUPPORTED
 			|| result.startup==B_BAD_DATA;
+		if (result.startup!=B_OK) {
+			// Catch owner-level refusals that occur before NativeCopySession
+			// can invoke its own first-failure callback. An earlier, more
+			// precise provider/session cause remains immutable.
+			latchCandidateFailure(N150_FAIL_STAGE_ACQUIRE_PROFILE,
+				result.startup==B_NOT_ALLOWED ? N150_FAIL_ROUTE_LEASE_LOST
+					: N150_FAIL_PROFILE_MISMATCH,result.startup);
+			retained=platformCleanupFailed();
+		}
 	}
 	if (result.startup==B_OK) {
 		Check evidence{Result::BadInput,0,0};
 		bool submitted=false;
 		const auto pair=verifyOperation(*sOwner,1,{false,0x71a4d639,true,true},evidence,submitted);
 		blocked=pair==JobStatus::Blocked;
-		retained=pair==JobStatus::Quarantine;
+		retained=pair==JobStatus::Quarantine || pair==JobStatus::PublicationUncertain;
 		if (submitted) result.submitted|=N150_EXEC_COPY|N150_EXEC_FILL;
+		if (pair==JobStatus::PublicationUncertain) {
+			latchCandidateFailure(N150_FAIL_STAGE_DMA_TRANSITION,
+				N150_FAIL_GPU_SUBMISSION_UNCERTAIN,B_BUSY);
+		} else if (pair==JobStatus::Quarantine && submitted) {
+			latchCandidateFailure(N150_FAIL_STAGE_DMA_TRANSITION,
+				N150_FAIL_GPU_RETIREMENT_UNCERTAIN,B_BUSY);
+		} else if (pair==JobStatus::Quarantine) {
+			latchCandidateFailure(N150_FAIL_STAGE_CLEANUP,
+				N150_FAIL_CLEANUP_FAILED,B_BUSY);
+		} else if (pair==JobStatus::Mismatch) {
+			latchCandidateFailure(N150_FAIL_STAGE_GPU_VERIFICATION,
+				N150_FAIL_GPU_DATA_MISMATCH,B_BAD_DATA);
+		} else if (pair==JobStatus::Blocked || pair==JobStatus::StageFailed) {
+			latchCandidateFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,
+				N150_FAIL_MEMORY_POLICY_REJECTED,B_NOT_ALLOWED);
+		} else if (pair==JobStatus::CleanupPending) {
+			latchCandidateFailure(N150_FAIL_STAGE_CLEANUP,
+				N150_FAIL_CLEANUP_FAILED,B_BUSY);
+		} else if (pair==JobStatus::Cancelled) {
+			latchCandidateFailure(N150_FAIL_STAGE_DMA_TRANSITION,
+				N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+		} else if (pair==JobStatus::Busy || pair==JobStatus::Exhausted) {
+			latchCandidateFailure(N150_FAIL_STAGE_ACQUIRE_LEASE,
+				N150_FAIL_LEASE_BUSY,B_BUSY);
+		}
 		result.copy=result.fill=uint32_t(pair);
 		result.copyResult=uint32_t(evidence.result);
 		result.fillResult=uint32_t(evidence.fillResult);
@@ -83,7 +157,12 @@ status_t launch()
 			if (evidence.fillResult==Result::Passed) result.verified|=N150_EXEC_FILL;
 		}
 	}
-	result.teardown=retained ? B_BUSY : sOwner ? sOwner->close() : B_OK;
+	if (sOwner) {
+		result.teardown=sOwner->close();
+		retained=result.teardown!=B_OK;
+	} else {
+		result.teardown=retained ? B_BUSY : B_OK;
+	}
 	if (result.teardown==B_OK) {
 		delete sOwner; sOwner=nullptr;
 		if (sProvider) { put_module(RENKU_N150_BOOT_PROFILE); sProvider=nullptr; }
@@ -103,6 +182,8 @@ status_t launch()
 			|| !detail.formatKnown || !detail.selectedAw || detail.phase!=N150_COMPLETE) {
 			result.outcome=N150_FAILED;
 			result.verified=0; // no end-to-end pass when the panel changed
+			latchCandidateFailure(N150_FAIL_STAGE_DMA_RESTORE,
+				N150_FAIL_SCANOUT_REVALIDATION,B_BAD_DATA);
 		}
 	}
 	mutex_lock(&sLock);

@@ -16,6 +16,7 @@ struct DmaSession {
 	DmaOwner mapping{};
 	int32_t (*nativeStatusFn)(void*)=nullptr;
 	void (*cleanupStatusFn)(void*,int32_t)=nullptr;
+	void (*failureStatusFn)(void*,uint32_t,uint32_t,int32_t)=nullptr;
 	bool valid() const {
 		return acquireFn && epochFn && verifyFn && policyFn && releaseFn
 			&& mapping.hold && mapping.mapPinnedPage && mapping.drop && mapping.stillUsable;
@@ -26,6 +27,14 @@ struct DmaSession {
 	CopyMemoryPolicy policy(uint64_t e) const { return valid()?policyFn(cookie,e):CopyMemoryPolicy{}; }
 	bool release() const { return !valid() || releaseFn(cookie); }
 	int32_t nativeStatus() const { return nativeStatusFn ? nativeStatusFn(cookie) : 0; }
+	void reportFailure(uint32_t stage,uint32_t failure,int32_t status) const {
+		if (failureStatusFn) failureStatusFn(cookie,stage,failure,status);
+	}
+	template<class Cleanup> int32_t failStart(uint32_t stage,uint32_t failure,
+		int32_t nativeStatus,int32_t busyStatus,Cleanup cleanup) const {
+		reportFailure(stage,failure,nativeStatus);
+		return cleanup()==0 ? nativeStatus : busyStatus;
+	}
 	void reportCleanup(int32_t status) const {
 		if (cleanupStatusFn) cleanupStatusFn(cookie,status);
 	}
@@ -39,7 +48,10 @@ template<class T> DmaSession dmaSession(T& owner)
 		[](void* p,uint64_t e){return static_cast<T*>(p)->policy(e);},
 		[](void* p){return static_cast<T*>(p)->release();},owner.callbacks(),
 		[](void* p){return static_cast<T*>(p)->nativeStatus();},
-		[](void* p,int32_t status){static_cast<T*>(p)->reportCleanup(status);}};
+		[](void* p,int32_t status){static_cast<T*>(p)->reportCleanup(status);},
+		[](void* p,uint32_t stage,uint32_t failure,int32_t status) {
+			static_cast<T*>(p)->reportFailure(stage,failure,status);
+		}};
 }
 }
 #endif

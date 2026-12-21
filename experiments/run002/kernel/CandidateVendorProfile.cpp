@@ -4,6 +4,7 @@
 #include <lock.h>
 #include "CandidateBootProfile.h"
 #include "CandidatePlatformContract.h"
+#include "../owner/CandidateContractGate.h"
 
 using namespace n150_copy;
 namespace {
@@ -68,22 +69,39 @@ status_t qualified(CandidateBootProfile& out)
 	out={};
 	mutex_lock(&sLock);
 	const auto check=[&]() -> status_t {
-		if (sContract || gKernelShutdown) return B_BUSY;
+		if (sContract || gKernelShutdown) {
+			if (sContract && sContract->latchFailure)
+				sContract->latchFailure(N150_FAIL_STAGE_ACQUIRE_PROFILE,
+					N150_FAIL_ROUTE_LEASE_LOST,B_BUSY);
+			return B_BUSY;
+		}
 		n150_platform_contract_info* contract=nullptr;
-		const auto rc=get_module(RENKU_N150_PLATFORM_CONTRACT,reinterpret_cast<module_info**>(&contract));
-		if (rc!=B_OK) return B_NOT_SUPPORTED;
-		Qualified46d4 p{};
-		NativeTranslatedHandoff translated{};
-		// The physically eligible Live must obtain a translated lease.
-		// An empty or partial handoff is not an implicit permission to
-		// use unremapped DMA, even if a recent snapshot showed TES off.
-		if (!contract || !contract->describe || !contract->retain || !contract->check
-			|| !contract->release || !contract->translation || !contract->diagnostics
-			|| contract->describe(&p)!=B_OK || !valid46d4(p)
-			|| contract->translation(&translated)!=B_OK || !translated.complete()) {
+		const status_t opened=get_module(RENKU_N150_PLATFORM_CONTRACT,
+			reinterpret_cast<module_info**>(&contract));
+		if (opened!=B_OK) return opened; // No provider exists to publish a v2 cause.
+		if (!contract || !contract->latchFailure) {
 			put_module(RENKU_N150_PLATFORM_CONTRACT);
 			return B_NOT_SUPPORTED;
 		}
+		const auto fail=[&](status_t native,uint32_t code) {
+			contract->latchFailure(N150_FAIL_STAGE_ACQUIRE_PROFILE,code,native);
+			put_module(RENKU_N150_PLATFORM_CONTRACT);
+			return native;
+		};
+		Qualified46d4 p{};
+		NativeTranslatedHandoff translated{};
+		if (!n150_candidate_contract_callbacks_complete(
+				contract->describe!=nullptr,contract->retain!=nullptr,
+				contract->check!=nullptr,contract->release!=nullptr,
+				contract->translation!=nullptr,contract->diagnostics!=nullptr,
+				contract->diagnosticsV2!=nullptr,contract->latchFailure!=nullptr))
+			return fail(B_NOT_SUPPORTED,N150_FAIL_HANDOFF_INCOMPLETE);
+		const status_t described=contract->describe(&p);
+		if (described!=B_OK) return fail(described,N150_FAIL_PROFILE_MISMATCH);
+		if (!valid46d4(p)) return fail(B_BAD_DATA,N150_FAIL_PROFILE_MISMATCH);
+		const status_t translatedStatus=contract->translation(&translated);
+		if (translatedStatus!=B_OK) return fail(translatedStatus,N150_FAIL_HANDOFF_INCOMPLETE);
+		if (!translated.complete()) return fail(B_NOT_SUPPORTED,N150_FAIL_HANDOFF_INCOMPLETE);
 		sContract=contract;
 		sProfile=p;
 		out.vtd={nullptr,holdFirmware,stillHeld,dropFirmware};

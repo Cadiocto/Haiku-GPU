@@ -14,6 +14,7 @@ enum class Preflight {
 enum class JobStatus {
 	Ready, Blocked, Busy, Exhausted, StageFailed, Cancelled, Submitted,
 	Pending, Verified, Mismatch, Quarantine, CleanupPending,
+	PublicationUncertain,
 };
 struct JobProof {
 	BcsLease lease;

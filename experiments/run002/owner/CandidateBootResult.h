@@ -10,7 +10,14 @@ enum n150_execution_outcome {
 	N150_FAILED, N150_QUARANTINED
 };
 enum n150_execution_operation { N150_EXEC_COPY=1, N150_EXEC_FILL=2, N150_EXEC_BOTH=3 };
-enum { N150_EXEC_JOB_VERIFIED=8, N150_EXEC_DATA_PASSED=0 };
+enum {
+	N150_EXEC_JOB_VERIFIED=8,
+	N150_EXEC_JOB_MISMATCH=9,
+	N150_EXEC_JOB_QUARANTINE=10,
+	N150_EXEC_JOB_CLEANUP_PENDING=11,
+	N150_EXEC_JOB_PUBLICATION_UNCERTAIN=12,
+	N150_EXEC_DATA_PASSED=0
+};
 struct n150_candidate_result {
 	uint32_t version,size;
 	int32_t startup,teardown;
@@ -37,9 +44,16 @@ inline n150_execution_outcome n150_finish_outcome(const n150_candidate_result& r
 inline bool n150_valid_outcome(const n150_candidate_result& r)
 {
 	if (r.version!=RENKU_N150_BOOT_RESULT_VERSION || r.size!=sizeof(r) || r.reserved
+		|| r.copy>N150_EXEC_JOB_PUBLICATION_UNCERTAIN
+		|| r.fill>N150_EXEC_JOB_PUBLICATION_UNCERTAIN
 		|| (r.submitted&~N150_EXEC_BOTH) || (r.verified&~r.submitted)
 		|| ((r.verified&N150_EXEC_COPY) && (r.copy!=N150_EXEC_JOB_VERIFIED || r.copyResult!=N150_EXEC_DATA_PASSED))
 		|| ((r.verified&N150_EXEC_FILL) && (r.fill!=N150_EXEC_JOB_VERIFIED || r.fillResult!=N150_EXEC_DATA_PASSED)))
+		return false;
+	const bool publicationUncertain=
+		r.copy==N150_EXEC_JOB_PUBLICATION_UNCERTAIN
+		|| r.fill==N150_EXEC_JOB_PUBLICATION_UNCERTAIN;
+	if (publicationUncertain && (r.outcome!=N150_QUARANTINED || r.submitted || r.verified))
 		return false;
 	switch (r.outcome) {
 		case N150_NOT_RUN: case N150_RUNNING:
@@ -51,7 +65,12 @@ inline bool n150_valid_outcome(const n150_candidate_result& r)
 		case N150_FAILED:
 			return n150_finish_outcome(r,false,false)==N150_FAILED;
 		case N150_QUARANTINED:
-			return r.teardown!=0;
+			if (r.teardown==0 || r.verified) return false;
+			if ((r.copy==N150_EXEC_JOB_PUBLICATION_UNCERTAIN
+					|| r.fill==N150_EXEC_JOB_PUBLICATION_UNCERTAIN)
+				&& r.submitted)
+				return false;
+			return true;
 		default:
 			return false;
 	}

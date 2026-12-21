@@ -121,3 +121,20 @@ All paths and line ranges refer to the audited source tree. Conditions are the b
 | M40 | experiments/run002/kernel/PlatformEvidence.h — n150_valid_platform_status_v2; tests/run002_platform_evidence.cpp | PlatformEvidence.h 209–250; tests/run002_platform_evidence.cpp 19–118 |
 
 The rows intentionally group several tightly related predicates. The line references let a reviewer expand each group into individual source guards. M38 is a possible-publication quarantine, not a clean pre-submit refusal.
+
+
+## CP37-B implementation disposition — source changes prepared, qualification pending
+
+| Finding | Disposition | Production path / regression |
+|---|---|---|
+| CP37-01 | FIXED | PlatformEvidence.h terminal typed-cause validation; tests/run002_platform_evidence.cpp |
+| CP37-02 | FIXED | Platform46d4.cpp describe/retain typed refusals via FirstFailure.h; provider-style latch controls in tests/run002_platform_evidence.cpp |
+| CP37-03 | FIXED for provider-present case; module-loader absence remains an explicit boundary | CandidateVendorProfile.cpp, CandidateContractGate.h; tests/run002_cp37_report_state.cpp, tests/run002_report_cli.py |
+| CP37-04 | FIXED | CopyJob.cpp → CandidateBootExercise.cpp → CandidateReportState.h → Run002ReportDriver.cpp; tests/run002_candidate_status.cpp, tests/run002_cp37_report_state.cpp |
+| CP37-05 | FIXED | DmaSession.h, NativeCopySession.cpp; tests/run002_session_failure.cpp |
+| CP37-06 | IMPROVED; bool-only lower hooks remain less specific | NativeTranslatedDma.cpp, Platform46d4.cpp; raw status used where exposed, existing generic categories otherwise |
+| CP37-07 | FIXED | PlatformEvidence.h, CandidateReportState.h; platform and report-state regression tests |
+| CP37-08 | FIXED | n150-candidate-report.cpp; tests/run002_report_cli.py |
+| CP37-09 | FIXED at shared production merge/format helper boundary; no Linux runtime device ioctl | CandidateReportState.h is used by production ioctl and host test; Python tests the CLI-facing labels and profile gate |
+
+The new host fixtures remain offline/mock-only. tests/run002_session_failure.cpp tests the shared DmaSession failure-before-cleanup primitive with mock callbacks; tests/run002_cp37_report_state.cpp invokes the exact production report merge helper. The full suite and the remote native cross-build are pending. This disposition is not a hardware acceptance.

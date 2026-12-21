@@ -46,7 +46,40 @@ int main()
 	assert(s.firstFailure==N150_FAIL_PRIOR_ROOT_NOT_RESERVED);
 	assert(s.nativeStatus==-2 && s.cleanupStatus==0);
 
+	// Terminal refusal without a typed cause is malformed. Initial NOT_RUN remains valid.
+	n150_platform_status_v2 blockedNoCause{};
+	blockedNoCause.version=2; blockedNoCause.size=sizeof(blockedNoCause);
+	blockedNoCause.outcome=N150_REPORT_BLOCKED;
+	blockedNoCause.verification=N150_VERIFY_NONE;
+	blockedNoCause.cleanupStatus=N150_NATIVE_STATUS_UNSET;
+	assert(!n150_valid_platform_status_v2(blockedNoCause));
+	blockedNoCause.outcome=N150_REPORT_FAILED;
+	assert(!n150_valid_platform_status_v2(blockedNoCause));
+	blockedNoCause.outcome=N150_REPORT_NOT_RUN;
+	blockedNoCause.verification=N150_VERIFY_NOT_RUN;
+	assert(n150_valid_platform_status_v2(blockedNoCause));
+
+	// Provider describe/retain refusal helper preserves exact raw status and the first tuple.
+	n150_platform_status_v2 describeFailure{};
+	describeFailure.version=2; describeFailure.size=sizeof(describeFailure);
+	assert(n150_refuse_first_failure(describeFailure,N150_FAIL_STAGE_ACQUIRE_PROFILE,
+		N150_FAIL_DMAR_SNAPSHOT_FAILED,-4)==-4);
+	assert(describeFailure.firstFailure==N150_FAIL_DMAR_SNAPSHOT_FAILED);
+	assert(describeFailure.failureStage==N150_FAIL_STAGE_ACQUIRE_PROFILE);
+	assert(describeFailure.nativeStatus==-4);
+	assert(n150_refuse_first_failure(describeFailure,N150_FAIL_STAGE_ACQUIRE_PROFILE,
+		N150_FAIL_IDENTITY_LEASE_REJECTED,-5)==-5);
+	assert(describeFailure.firstFailure==N150_FAIL_DMAR_SNAPSHOT_FAILED
+		&& describeFailure.nativeStatus==-4);
+	n150_platform_status_v2 retainFailure{};
+	retainFailure.version=2; retainFailure.size=sizeof(retainFailure);
+	assert(n150_refuse_first_failure(retainFailure,N150_FAIL_STAGE_ACQUIRE_PROFILE,
+		N150_FAIL_SCANOUT_MISMATCH,-6)==-6);
+	assert(retainFailure.firstFailure==N150_FAIL_SCANOUT_MISMATCH
+		&& retainFailure.nativeStatus==-6);
+
 	// Explicit quarantine is distinct from failure and GPU publication.
+	s.cleanupStatus=-3;
 	s.outcome=N150_REPORT_QUARANTINED;
 	s.dmaTransition=N150_DMA_QUARANTINED;
 	s.gpuSubmission=N150_GPU_NONE;
@@ -68,6 +101,9 @@ int main()
 	earlyQuarantine.nativeStatus=-2;
 	assert(n150_valid_platform_status_v2(earlyQuarantine));
 	earlyQuarantine.gpuSubmission=N150_GPU_PUBLISHED;
+	assert(!n150_valid_platform_status_v2(earlyQuarantine));
+	earlyQuarantine.gpuSubmission=N150_GPU_NONE;
+	earlyQuarantine.cleanupStatus=0;
 	assert(!n150_valid_platform_status_v2(earlyQuarantine));
 
 	auto bad=s;
@@ -95,12 +131,34 @@ int main()
 	// predecessor/VT-d owner remains quarantined. These are separate states.
 	bad=s; bad.dmaTransition=N150_DMA_QUARANTINED; bad.outcome=N150_REPORT_BLOCKED;
 	bad.gpuSubmission=N150_GPU_NONE; bad.verification=N150_VERIFY_NONE;
+	assert(!n150_valid_platform_status_v2(bad));
+	bad.outcome=N150_REPORT_QUARANTINED; bad.cleanupStatus=-3;
 	assert(n150_valid_platform_status_v2(bad));
-	bad.gpuSubmission=N150_GPU_PUBLISHED;
+	bad.cleanupStatus=0;
+	assert(!n150_valid_platform_status_v2(bad));
+	bad.cleanupStatus=N150_NATIVE_STATUS_UNSET;
 	assert(!n150_valid_platform_status_v2(bad));
 	bad=s; bad.gpuSubmission=N150_GPU_UNCERTAIN; bad.outcome=N150_REPORT_FAILED;
 	assert(!n150_valid_platform_status_v2(bad));
+	bad=s; bad.outcome=N150_REPORT_FAILED; bad.firstFailure=N150_FAIL_GPU_DATA_MISMATCH;
+	bad.failureStage=N150_FAIL_STAGE_GPU_VERIFICATION; bad.nativeStatus=-1;
+	bad.dmaTransition=N150_DMA_RESTORED; bad.gpuSubmission=N150_GPU_RETIRED;
+	bad.verification=N150_VERIFY_NONE; bad.cleanupStatus=0;
+	assert(n150_valid_platform_status_v2(bad));
+	bad=s; bad.gpuSubmission=N150_GPU_UNCERTAIN; bad.outcome=N150_REPORT_QUARANTINED;
+	bad.firstFailure=N150_FAIL_GPU_SUBMISSION_UNCERTAIN;
+	bad.failureStage=N150_FAIL_STAGE_DMA_TRANSITION; bad.nativeStatus=-7;
+	bad.dmaTransition=N150_DMA_QUARANTINED; bad.cleanupStatus=-8;
+	bad.verification=N150_VERIFY_NONE;
+	assert(n150_valid_platform_status_v2(bad));
+	bad.gpuSubmission=N150_GPU_NONE;
+	assert(!n150_valid_platform_status_v2(bad));
 	bad=s; bad.verification=N150_VERIFY_COMPLETE;
+	assert(!n150_valid_platform_status_v2(bad));
+	bad=s; bad.outcome=N150_REPORT_FAILED; bad.firstFailure=N150_FAIL_GPU_DATA_MISMATCH;
+	bad.failureStage=N150_FAIL_STAGE_GPU_VERIFICATION; bad.nativeStatus=-1;
+	bad.gpuSubmission=N150_GPU_RETIRED; bad.verification=N150_VERIFY_COMPLETE;
+	bad.dmaTransition=N150_DMA_RESTORED; bad.cleanupStatus=0;
 	assert(!n150_valid_platform_status_v2(bad));
 	bad=s; bad.verification=N150_VERIFY_NOT_RUN;
 	assert(!n150_valid_platform_status_v2(bad));
@@ -122,6 +180,8 @@ int main()
 		== n150_failure_name(N150_FAIL_PRIOR_ROOT_NOT_RESERVED));
 	assert(n150_failure_stage_name(N150_FAIL_STAGE_PRIOR_RESERVATION)
 		== n150_failure_stage_name(N150_FAIL_STAGE_PRIOR_RESERVATION));
+	assert(n150_failure_name(N150_FAIL_GPU_DATA_MISMATCH)
+		== n150_failure_name(N150_FAIL_GPU_DATA_MISMATCH));
 	puts("PASS: platform ABI v1 preserved (64 bytes), v2 (112 bytes), "
 		"truncation/version checks and immutable first failure");
 	return 0;

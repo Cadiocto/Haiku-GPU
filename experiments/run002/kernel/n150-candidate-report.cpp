@@ -23,7 +23,7 @@ int main()
 		return 1;
 	}
 	if (details) {
-		printf("platform_v2=%s modules=%02x live_usb=%u phase=%s engine_mask=%02x failed_engine=%u "
+		printf("platform_v1=%s modules=%02x live_usb=%u phase=%s engine_mask=%02x failed_engine=%u "
 			"parked=%u domain_restored=%u picture=%s\n",
 			!(p.modules&1)?"missing":!(p.modules&2)?"incomplete":"loaded",p.modules,p.liveBoot,
 			n150_phase_name(p.phase),p.engines,p.failedEngine,p.parked,p.restored,
@@ -35,9 +35,9 @@ int main()
 		printf("prior_AW=%s selected_AW=%s\n",!p.formatKnown?"unknown":
 			p.priorAw==1?"1":p.priorAw==2?"2":"absent",
 			p.selectedAw==1?"1":p.selectedAw==2?"2":"unknown");
-	} else puts("platform_v2=unavailable");
+	} else puts("platform_v1=unavailable");
 	if (detailsV2) {
-		printf("first_failure=%s failure_stage=%s native_status=%" PRId32 " ",
+		printf("platform_v2=valid first_failure=%s failure_stage=%s native_status=%" PRId32 " ",
 			n150_failure_name(v2.firstFailure),n150_failure_stage_name(v2.failureStage),
 			v2.nativeStatus);
 		if (v2.cleanupStatus==N150_NATIVE_STATUS_UNSET)
@@ -52,7 +52,7 @@ int main()
 			n150_verification_name(v2.verification),
 			n150_report_outcome_name(v2.outcome));
 	} else {
-		puts("first_failure=unavailable failure_stage=unavailable native_status=unavailable "
+		puts("platform_v2=unavailable first_failure=unavailable failure_stage=unavailable native_status=unavailable "
 			"cleanup_status=unavailable dma_transition=unavailable gpu_submission=unavailable");
 	}
 	if (r.outcome==N150_NOT_RUN) { puts("candidate_execution=NOT_RUN"); return 0; }

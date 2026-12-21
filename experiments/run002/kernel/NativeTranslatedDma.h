@@ -44,6 +44,9 @@ public:
 	bool release();
 	DmaOwner callbacks();
 	int32_t nativeStatus() const { return fNativeStatus; }
+	void reportFailure(uint32_t stage,uint32_t failure,int32_t status) {
+		latchFailure(stage,failure,status);
+	}
 	void reportCleanup(int32_t status);
 private:
 	static VtdRegisterIo io(NativeTranslatedDma*);

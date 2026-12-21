@@ -135,8 +135,10 @@ JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs)
 		return JobStatus::Submitted;
 	}
 	if (r.state == BcsDispatchState::Quarantined) {
+		// LOAD publication may have occurred, but dispatch did not prove it.
+		// Keep custody and report uncertainty without setting a submitted bit.
 		fEverPublished = true;
-		return JobStatus::Quarantine;
+		return JobStatus::PublicationUncertain;
 	}
 	fMemory.fMayBePublished = false; // no register write was attempted
 	fLifetime.cancelBeforePublish(fTicket);

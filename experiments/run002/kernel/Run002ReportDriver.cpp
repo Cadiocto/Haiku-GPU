@@ -11,6 +11,7 @@
 #include "CandidateBootExercise.h"
 #include "CandidateBootResult.h"
 #include "CandidatePlatformContract.h"
+#include "CandidateReportState.h"
 #include "NativeAmlVtd.h"
 #include "NativePciLease.h"
 #include "CandidateBootProfile.h"
@@ -58,26 +59,7 @@ status_t reportControl(void* cookie,uint32 op,void* out,size_t bytes)
 			status=exercise && exercise->report ? exercise->report(&result) : B_BAD_DATA;
 			put_module(RENKU_N150_BOOT_EXERCISE);
 			if (status!=B_OK || !n150_valid_outcome(result)) return B_BAD_DATA;
-			switch (result.outcome) {
-				case N150_NOT_RUN: details.outcome=N150_REPORT_NOT_RUN; break;
-				case N150_RUNNING: details.outcome=N150_REPORT_RUNNING; break;
-				case N150_BLOCKED: details.outcome=N150_REPORT_BLOCKED; break;
-				case N150_FAILED: details.outcome=N150_REPORT_FAILED; break;
-				case N150_QUARANTINED: details.outcome=N150_REPORT_QUARANTINED; break;
-				case N150_HARDWARE_PASSED: details.outcome=N150_REPORT_HARDWARE_PASSED; break;
-				default: return B_BAD_DATA;
-			}
-			details.verification=result.outcome==N150_NOT_RUN ? N150_VERIFY_NOT_RUN
-				: result.verified==N150_EXEC_BOTH ? N150_VERIFY_COMPLETE
-				: result.verified ? N150_VERIFY_PARTIAL : N150_VERIFY_NONE;
-			if (result.verified==N150_EXEC_BOTH)
-				details.gpuSubmission=N150_GPU_RETIRED;
-			else if (result.outcome==N150_QUARANTINED && result.submitted)
-				details.gpuSubmission=N150_GPU_UNCERTAIN;
-			else if (result.submitted)
-				details.gpuSubmission=N150_GPU_PUBLISHED;
-			else
-				details.gpuSubmission=N150_GPU_NONE;
+			if (!n150_merge_candidate_report(details,result)) return B_BAD_DATA;
 		} else if (found==B_ENTRY_NOT_FOUND) {
 			details.outcome=N150_REPORT_NOT_RUN;
 			details.gpuSubmission=N150_GPU_NONE;
