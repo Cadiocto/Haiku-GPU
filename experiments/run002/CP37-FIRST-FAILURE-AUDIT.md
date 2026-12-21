@@ -26,7 +26,7 @@ All six paths required by the handoff exist on the audited HEAD:
 - experiments/run002/QUALIFICATION.md
 - experiments/run002/evidence/CP36-NATIVE-RUN24.md
 
-The Run #24 current-state references identify run ID 50750119798, built source SHA cfa9d6262ca5071b6479d209fc1af61c6925da2e, artifact renku-n150-24 / ID 17415249807 and ZIP SHA-256 5eebbb8b80e9e412b4afe69cc3f96ef483dee87f2be526. CP36 remains accepted. None of those six paths was recreated or modified.
+The Run #24 current-state references identify run ID 50750119798, built source SHA cfa9d6262ca5071b6479d209fc1af61c6925da2e, artifact renku-n150-24 / ID 17415249807 and ZIP SHA-256 5eebbb8b80e9e412b4afe69cc3fba49cc92d4d9110c3f96ef483dee87f2be526. CP36 remains accepted. None of those six paths was recreated or modified.
 
 One path discrepancy in the task's inventory: the current CLI source is experiments/run002/kernel/n150-candidate-report.cpp, not experiments/run002/n150-candidate-report.cpp.
 
