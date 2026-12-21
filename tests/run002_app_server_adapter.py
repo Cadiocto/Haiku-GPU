@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Source-linked checks for the pinned app_server offscreen BCS fill consumer."""
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]
+patch=(root/"experiments/run002/boot/n150-render-appserver.patch").read_text()
+adapter=(root/"experiments/run002/app_server/N150RenderAdapter.cpp").read_text()
+assert "BitmapDrawingEngine::FillRect(BRect rect, const rgb_color& color)" in patch
+assert "n150_try_offscreen_solid_fill" in patch
+assert "DrawingEngine::FillRect(rect, color);" in patch
+assert "GetSingleClippedFillRect" in patch
+assert "format!=B_RGB32" in adapter
+assert "width>N150_RENDER_MAX_WIDTH || height>N150_RENDER_MAX_HEIGHT" in adapter
+assert "N150_RENDER_FILL" in adapter and "N150_RENDER_READ" in adapter
+assert "N150_RENDER_BACKEND_NOT_STARTED" in adapter
+assert "N150_RENDER_BACKEND_READY" in adapter
+assert "allocate.blt={" in adapter
+assert "(left&7)" in adapter
+assert "memcmp(surface,expected,sizeof(surface))!=0" in adapter
+assert "N150_RENDER_FREE" in adapter
+print("PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract")

@@ -311,3 +311,16 @@ Run #23 (50748847915, built source SHA `576ef2a35ce68816ff070a0e1133ae05247698a8
 - Added host ABI/rectangle boundary test `tests/run002_render_abi.cpp`; included in `run-host-tests.sh`.
 - Tests: **NOT RUN**. Local clone failed DNS resolution. The next normal push will run the full serial host/CP35/native workflow; no PASS is claimed.
 - Safety: device open/query/allocation does not imply BCS submission. BCS only starts on a validated operation through the retained platform owner. No DMA/VT-d, ownership, quarantine, scanout or RC2 policy changed.
+
+
+## CP37-C checkpoint 3B — native user-space consumer and pinned app_server offscreen Fill
+
+- Base HEAD: `56850b0b1835244254d47a11d9925c59ba97ff8c`.
+- Added `render/n150-render-client.cpp`: opens the versioned device, allocates two independently dimensioned XRGB8888 surfaces (48×32 pitch 192 and 32×24 pitch 256), exercises Fill and Copy, independently compares complete destination buffers, verifies source preservation, and rejects out-of-range, cross-open, stale, double-free and reopen-generation handles.
+- Added `render/N150-Render.PackageInfo` for the experimental driver/client package.
+- Added `app_server/N150RenderAdapter.cpp/.h`. It restricts the consumer to small offscreen `B_RGB32` bitmaps, uses fixed kernel-owned surface handles, respects the current single-rectangle Painter clip, uploads a private staging copy, performs Fill, reads back the complete surface and compares against an independent reference before copying pixels back.
+- Added a pinned RenkuOS patch for `DrawingEngine::GetSingleClippedFillRect` and `BitmapDrawingEngine::FillRect(BRect,const rgb_color&)`; the method routes only one-rectangle clipped offscreen fills through the new API. Other formats, multiple clip rectangles, unsupported geometry, unaligned hardware offsets, missing owner, failed submission or failed verification return to the original CPU implementation. The display HWInterface and scanout path are not modified.
+- `boot/stage.sh` applies the app_server patch only to the exact pinned disposable RenkuOS checkout and stages the adapter into `src/servers/app/drawing`. The app_server drawing Jamfile is extended to compile the adapter.
+- Added `tests/run002_app_server_adapter.py` and included it in the existing host runner.
+- Tests: **NOT RUN** in this checkpoint; the next normal push will trigger the serial workflow. No PASS is claimed.
+- Safety: no GPU command, Live R17, QEMU, physical laptop, installation, firmware or installed-RenkuOS modification occurred.

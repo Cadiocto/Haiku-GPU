@@ -1,0 +1,22 @@
+name N150Render
+summary "Experimental native Intel N150 offscreen 2D rendering API"
+description {
+	Provides an experimental kernel-owned surface API and a small native offscreen renderer client. BCS0 is enabled only when the exact-board platform, DMA, cache, exclusive engine ownership and retirement checks pass. The package does not target protected scanout and does not replace the RC2 CPU fallback.
+}
+vendor "RenkuOS Project"
+packager "RenkuOS Project"
+version 0.1.0-1
+architecture x86_64
+copyrights {
+	"2026 RenkuOS Project"
+}
+licenses {
+	MIT
+}
+provides {
+	app: n150-render-client = 0.1.0
+	driver: n150_render = 0.1.0
+}
+requires {
+	haiku >= R1
+}

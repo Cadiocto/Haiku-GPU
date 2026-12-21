@@ -1,0 +1,89 @@
+diff --git a/src/servers/app/drawing/DrawingEngine.h b/src/servers/app/drawing/DrawingEngine.h
+--- a/src/servers/app/drawing/DrawingEngine.h
++++ b/src/servers/app/drawing/DrawingEngine.h
+@@ -201,5 +201,9 @@
+ 			void			SetRendererOffset(int32 offsetX, int32 offsetY);
+ 
++protected:
++			bool			GetSingleClippedFillRect(const BRect& requested,
++								const BRect& bounds, BRect& clipped) const;
++
+ private:
+ 	friend class DrawTransaction;
+ 
+@@ -299,10 +303,24 @@
+ DrawingEngine::ConstrainClippingRegion(const BRegion* region)
+ {
+ 	ASSERT_PARALLEL_LOCKED();
+ 
+ 	fPainter->ConstrainClipping(region);
+ }
+ 
+ 
++bool
++DrawingEngine::GetSingleClippedFillRect(const BRect& requested,
++	const BRect& bounds, BRect& clipped) const
++{
++	const BRegion* region = fPainter->ClippingRegion();
++	if (!requested.IsValid() || !bounds.IsValid()
++		|| region == NULL || region->CountRects() != 1)
++		return false;
++
++	clipped = requested & bounds & region->RectAt(0);
++	return clipped.IsValid();
++}
++
++
+ void
+ DrawingEngine::SetDrawState(const DrawState* state, int32 xOffset,
+ 	int32 yOffset)
+diff --git a/src/servers/app/drawing/BitmapDrawingEngine.h b/src/servers/app/drawing/BitmapDrawingEngine.h
+--- a/src/servers/app/drawing/BitmapDrawingEngine.h
++++ b/src/servers/app/drawing/BitmapDrawingEngine.h
+@@ -17,6 +17,8 @@
+ virtual							~BitmapDrawingEngine();
+ 
++			virtual	void			FillRect(BRect rect, const rgb_color& color);
++
+ #if DEBUG
+ 	virtual	bool				IsParallelAccessLocked() const;
+ #endif
+diff --git a/src/servers/app/drawing/BitmapDrawingEngine.cpp b/src/servers/app/drawing/BitmapDrawingEngine.cpp
+--- a/src/servers/app/drawing/BitmapDrawingEngine.cpp
++++ b/src/servers/app/drawing/BitmapDrawingEngine.cpp
+@@ -1,4 +1,5 @@
+ #include "BitmapDrawingEngine.h"
+ #include "BitmapHWInterface.h"
+ #include "ServerBitmap.h"
++#include "N150RenderAdapter.h"
+ #include <new>
+@@ -100,3 +101,20 @@
+ 	return result;
+ }
++
++
++void
++BitmapDrawingEngine::FillRect(BRect rect, const rgb_color& color)
++{
++	if (fBitmap.IsSet() && fColorSpace == B_RGB32) {
++		BRect clipped;
++		if (GetSingleClippedFillRect(rect, fBitmap->Bounds(), clipped)
++			&& n150_try_offscreen_solid_fill(fBitmap->Bits(), fBitmap->Width(),
++				fBitmap->Height(), fBitmap->BytesPerRow(), fColorSpace, clipped,
++				color))
++			return;
++	}
++
++	// Any unsupported or unqualified request retains the original CPU path.
++	DrawingEngine::FillRect(rect, color);
++}
+diff --git a/src/servers/app/drawing/Jamfile b/src/servers/app/drawing/Jamfile
+--- a/src/servers/app/drawing/Jamfile
++++ b/src/servers/app/drawing/Jamfile
+@@ -23,5 +23,6 @@
+ 	BitmapBuffer.cpp
+ 	BitmapDrawingEngine.cpp
++	N150RenderAdapter.cpp
+ 	drawing_support.cpp
+ 	DrawingEngine.cpp
+ 	MallocBuffer.cpp
