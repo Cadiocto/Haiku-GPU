@@ -1,4 +1,4 @@
-# RUN002 · R17 · checkpoint 35 · 21.12.2026
+# RUN002 · CP36 native qualification accepted · R17 hardware acceptance failed · checkpoint 36 · 21.12.2026
 
 [Хронология и результаты](RUN-LOG.md) · [Состояние проекта](PROJECT-STATE.md) · [Физический отчёт R17](experiments/run002/evidence/R17-CHUWI-OWNER-REPORT.md)
 
@@ -377,57 +377,57 @@
 ## CP36 native build baseline — run 50688939214
 
 - GitHub Actions run: [50688939214](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50688939214), run number 6.
-- Source branch/SHA: \`fix/intel-extreme-n150\` / \`2c79b51df4d45823ca7bc64ecb36f31e3c01c888\`.
-- Job: \`driver\`, job ID \`156411401461\`, runner image \`ubuntu-24.04\`, result SUCCESS.
-- Native cross-compiler image was pinned to \`ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767\`.
-- RenkuOS source was pinned to \`1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d\`.
-- Actual Jam targets built: \`intel_extreme\`, \`intel_extreme.accelerant\`, \`intel_extreme_n150.accelerant\`. Each produced an ELF64 x86-64 artifact.
-- Artifact: \`renku-n150-6\`, ID \`17390544874\`, 205,894 bytes, ZIP SHA-256 \`727d81e38afd01e9ab97300846c8cbef7313b740f32ee1e0130a9450170621d3\`. All 12 entries in the embedded SHA256SUMS matched on independent download.
-- The disposable \`/tmp/RenkuTest\` mock install/duplicate-protection/rollback checks passed. This did not modify the runner's RenkuOS or the owner's installed system.
-- **Scope limitation:** this is a native build PASS for the existing RC2/accelerant targets, not a native build of the new CP36 RUN002 modules. Run #6 did not invoke the CP36 host-test suite, did not stage \`n150_offscreen_review\`, and did not compile \`n150_run002\`, \`n150_platform_46d4_contract\`, \`n150_display_owner\`, or \`n150-candidate-report\`.
+- Source branch/SHA: `fix/intel-extreme-n150` / `2c79b51df4d45823ca7bc64ecb36f31e3c01c888`.
+- Job: `driver`, job ID `156411401461`, runner image `ubuntu-24.04`, result SUCCESS.
+- Native cross-compiler image was pinned to `ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767`.
+- RenkuOS source was pinned to `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
+- Actual Jam targets built: `intel_extreme`, `intel_extreme.accelerant`, `intel_extreme_n150.accelerant`. Each produced an ELF64 x86-64 artifact.
+- Artifact: `renku-n150-6`, ID `17390544874`, 205,894 bytes, ZIP SHA-256 `727d81e38afd01e9ab97300846c8cbef7313b740f32ee1e0130a9450170621d3`. All 12 entries in the embedded SHA256SUMS matched on independent download.
+- The disposable `/tmp/RenkuTest` mock install/duplicate-protection/rollback checks passed. This did not modify the runner's RenkuOS or the owner's installed system.
+- **Scope limitation:** this is a native build PASS for the existing RC2/accelerant targets, not a native build of the new CP36 RUN002 modules. Run #6 did not invoke the CP36 host-test suite, did not stage `n150_offscreen_review`, and did not compile `n150_run002`, `n150_platform_46d4_contract`, `n150_display_owner`, or `n150-candidate-report`.
 
 The next workflow checkpoint expands the same serial native job to run the CP36 host suite, stage the separate RUN002 sources, and compile those five additional native targets. CP35 full baseline replay remains NOT_RUN because the review input ZIP is not yet committed in the branch; the earlier path-only check does not substitute for the baseline replay. Live ISO/QEMU remains manual-only; no Live run, new ISO, physical test or installation occurred.
 
 ## CP36 host test run 7 — failure and correction
 
-- Run: [50689981394](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50689981394), branch SHA \`3c45a8a618e560c7ec8d323a6b15c97944f54cfd\`.
-- CP36 host step failed with exit code 1 in \`tests/run002_candidate_ledger.py:23\`: \`contradictory failed ledger was accepted\`.
+- Run: [50689981394](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50689981394), branch SHA `3c45a8a618e560c7ec8d323a6b15c97944f54cfd`.
+- CP36 host step failed with exit code 1 in `tests/run002_candidate_ledger.py:23`: `contradictory failed ledger was accepted`.
 - Before that assertion, 61 PASS markers were emitted by the preceding offline C/C++ regressions and mock integrations. This is partial progress, **not** a host-suite PASS.
 - CP35 baseline step and native build step were skipped because the host step failed. No native RUN002 build occurred on run 7.
-- Root cause: both copy/fill status/result pairs were successful, but an outcome labelled \`FAILED\` was allowed with \`elapsed_us=0\`.
+- Root cause: both copy/fill status/result pairs were successful, but an outcome labelled `FAILED` was allowed with `elapsed_us=0`.
 - Correction: the candidate text validator now rejects a successful pair with zero elapsed time, independently of the final outcome label. A new negative fixture covers that contradiction.
 - Next: rerun the serial host+native workflow on the corrected commit. Do not count run 7 as accepted qualification.
 
 ## CP36 host test run 8 — ABI layout failure and correction
 
-- Run: [50690217203](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50690217203), source SHA \`0b1c903d9bca6a73f12e0b50530ed2c91c374788\`.
-- Result: CP36 host step failed with exit code 1. The preceding offline C/C++ regressions completed and the candidate ledger validator passed: 13/13 known negatives, 20 further contradictions rejected, 20/20 synthetic positive consistency controls, QEMU \`NOT_RUN\`.
-- Failure: \`tests/run002_platform_evidence.cpp\` caught incorrect ABI assumptions. The v1 \`phase\` field is at offset 24 (not 16). The v2 payload fields total 108 bytes, but 8-byte structure alignment made \`sizeof(n150_platform_status_v2)\` equal 112. The old assertion had incorrectly required 108.
-- Correction: preserve v1 at exactly 64 bytes; set v1 \`phase\` offset 24; explicitly add \`reserved2\` at v2 offset 108 so the 112-byte layout has no implicit tail padding. V2 validates both reserved words as zero. Compile-time assertions and host tests now check the full layout.
+- Run: [50690217203](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50690217203), source SHA `0b1c903d9bca6a73f12e0b50530ed2c91c374788`.
+- Result: CP36 host step failed with exit code 1. The preceding offline C/C++ regressions completed and the candidate ledger validator passed: 13/13 known negatives, 20 further contradictions rejected, 20/20 synthetic positive consistency controls, QEMU `NOT_RUN`.
+- Failure: `tests/run002_platform_evidence.cpp` caught incorrect ABI assumptions. The v1 `phase` field is at offset 24 (not 16). The v2 payload fields total 108 bytes, but 8-byte structure alignment made `sizeof(n150_platform_status_v2)` equal 112. The old assertion had incorrectly required 108.
+- Correction: preserve v1 at exactly 64 bytes; set v1 `phase` offset 24; explicitly add `reserved2` at v2 offset 108 so the 112-byte layout has no implicit tail padding. V2 validates both reserved words as zero. Compile-time assertions and host tests now check the full layout.
 - Native RUN002 targets were not built on run 8 because the host step failed. No Live/QEMU/physical execution occurred.
 - Next: run the serial host + native workflow against the corrected ABI commit; if host passes, inspect stage-source and native Jam results.
 
 ## CP36 host test run 9 — compile integration defects and correction
 
-- Run: [50690434633](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50690434633), source SHA \`778bc52a7c15d792c66bb4fcfa9508bd19df576f\`.
-- Result: CP36 host qualification failed with exit code 1. The v1/v2 ABI static assertions passed on this run. The ledger validator also passed all 13 CP35 negative examples, 20 further contradictory examples and 20/20 synthetic positive consistency controls; historical QEMU remains \`NOT_RUN\`.
-- Compile failures in the new \`coverageMatrix()\` integration fixture: missing include for \`decodeN150DmarV2\`; local \`bytes[136]\` shadowed the 64 MiB fixture range constant; status enum conditional required explicit \`int32_t\` conversion. The native source also referenced \`B_ERROR\`, which is not declared in the pinned RenkuOS headers.
-- Corrections: include \`N150DmarProfile.h\`; rename the local ACPI buffer to \`dmarBytes\`; cast both status alternatives to \`int32_t\`; use the already-supported \`B_BAD_DATA\` as the generic read/diagnostic error status.
+- Run: [50690434633](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50690434633), source SHA `778bc52a7c15d792c66bb4fcfa9508bd19df576f`.
+- Result: CP36 host qualification failed with exit code 1. The v1/v2 ABI static assertions passed on this run. The ledger validator also passed all 13 CP35 negative examples, 20 further contradictory examples and 20/20 synthetic positive consistency controls; historical QEMU remains `NOT_RUN`.
+- Compile failures in the new `coverageMatrix()` integration fixture: missing include for `decodeN150DmarV2`; local `bytes[136]` shadowed the 64 MiB fixture range constant; status enum conditional required explicit `int32_t` conversion. The native source also referenced `B_ERROR`, which is not declared in the pinned RenkuOS headers.
+- Corrections: include `N150DmarProfile.h`; rename the local ACPI buffer to `dmarBytes`; cast both status alternatives to `int32_t`; use the already-supported `B_BAD_DATA` as the generic read/diagnostic error status.
 - Baseline replay and native RUN002 build did not execute because host qualification failed first. No Live/QEMU/physical execution occurred.
 - Next: rerun on the corrected source commit. Any additional compiler or test failures must be recorded and fixed without weakening admission or DMA safety.
 
 ## CP36 host test run 10 — DMAR fixture capacity correction
 
-- Run: [50690669874](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50690669874), source SHA \`563e393765666315c4289bfc0c29f5fa8d5bb59d\`.
-- Result: CP36 host qualification failed with exit code 134 in the new \`coverageMatrix()\` integration fixture. Earlier steps had passed: v1/v2 layout compile assertions, ledger checks, VT-d synthetic transitions (233/233), and the existing four-level VT-d checks.
-- Exact failure: the fixture requested a 136-byte DMAR snapshot while the mock ACPI provider intentionally requires the caller's capacity to be at least \`RENKU_N150_DMAR_CAPACITY\` (4096). This was a fixture-contract violation, not a DMAR decoder failure.
+- Run: [50690669874](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50690669874), source SHA `563e393765666315c4289bfc0c29f5fa8d5bb59d`.
+- Result: CP36 host qualification failed with exit code 134 in the new `coverageMatrix()` integration fixture. Earlier steps had passed: v1/v2 layout compile assertions, ledger checks, VT-d synthetic transitions (233/233), and the existing four-level VT-d checks.
+- Exact failure: the fixture requested a 136-byte DMAR snapshot while the mock ACPI provider intentionally requires the caller's capacity to be at least `RENKU_N150_DMAR_CAPACITY` (4096). This was a fixture-contract violation, not a DMAR decoder failure.
 - Correction: allocate the 4096-byte bounded snapshot buffer, then independently assert that the provider reports the actual 136-byte descriptor length before decoding. No parser bound or production capacity was relaxed.
 - Baseline replay and native build did not execute because host qualification failed first. No Live/QEMU/physical execution occurred.
 - Next: rerun on the corrected fixture commit and continue through all subsequent host checks.
 
 ## CP36 host test run 11 — provider diagnostics validation
 
-- Run: [50690849613](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50690849613), source SHA \`644c89dd56df683db3a27b76c2727b70c2f02904\`.
+- Run: [50690849613](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50690849613), source SHA `644c89dd56df683db3a27b76c2727b70c2f02904`.
 - Result: CP36 host qualification failed with exit code 1. The previous abort from the mock DMAR snapshot capacity was fixed; the fixture now requests 4096 bytes and checks the actual 136-byte descriptor length.
 - Host checks before the final integration fixture: candidate ledger checks passed; VT-d synthetic transitions passed 233/233; the four-level VT-d/parser tests passed. New provider cases 1–16 and 19–21 passed. Provider cases 17 (route lost) and 18 (root page reported VM-owned) failed the v2 snapshot validation assertion.
 - The previous assertion did not print the snapshot fields, so the exact inconsistent field is not yet established. A diagnostic-only fixture change now prints v2 enum/status fields for those cases (no physical addresses, IOVAs or page-table data) so the next run can identify the mismatch.
@@ -436,52 +436,52 @@ The next workflow checkpoint expands the same serial native job to run the CP36 
 
 ## CP36 host test run 12 — v2 snapshot valid; provider fixture mismatch
 
-- Run: [50691112986](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50691112986), source SHA \`e2b46425a5160353fd28f04a7b3abc2f49b528b3\`.
+- Run: [50691112986](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50691112986), source SHA `e2b46425a5160353fd28f04a7b3abc2f49b528b3`.
 - Result: CP36 host qualification failed with exit code 1. The v2 snapshot-validation assertion itself no longer aborted; the diagnostic branch returned valid v2 records for provider cases 17/18, but a later expected-result predicate failed.
-- Cases 17 and 18 are route lost after predecessor mapping and VM ownership of the prior root. Both cases must remain fail-closed; route loss may legitimately retain the owner lease and return \`CleanupPending\` instead of a clean \`Stale\`.
+- Cases 17 and 18 are route lost after predecessor mapping and VM ownership of the prior root. Both cases must remain fail-closed; route loss may legitimately retain the owner lease and return `CleanupPending` instead of a clean `Stale`.
 - A follow-up fixture update distinguishes route-loss retained cleanup from normal successful cleanup, prints the actual/expected failure code and stage plus each independent predicate, and flushes before the child process exits. No physical addresses, IOVAs or page-table data are printed.
 - CP35 baseline and native RUN002 build did not execute because host qualification failed first. No Live/QEMU/physical execution occurred.
 - Next: use the per-predicate output to set the exact expected outcome for each case, then rerun the serial qualification.
 
 ## CP36 host test run 13 — early policy-stage VM refusal identified
 
-- Run: [50691371258](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50691371258), source SHA \`e9c3a2ec04944cbb04d65af83ec3cc6d980228c3\`.
-- Result: CP36 host qualification failed. Prior predecessor refusal fixtures 0–8 and 11 passed. The VM-owned fixture (index 10) reported first failure \`TABLE_VM_OWNED\` but at \`acquire_policy\`, not \`prior_reservation\`. That is consistent with the production order: \`buildPolicy()\` rejects the EFI/VM-owned range before the code reaches \`N150_PRIOR\` or selects an AW. The test incorrectly expected a later-stage root reservation check.
-- Route-lost fixture (index 9) returned false before its per-fixture line was flushed; the debug print was still lost through child \`_exit\`. The current correction flushes the invalid-v2 and per-fixture diagnostic lines and prints actual phase, formatKnown and selectedAw fields.
-- Correction: model the VM-owned case as an early fail-closed \`acquire_policy\` refusal, with no selected AW and the prior-tree phase not reached. Route-lost's actual cleanup state is still being established; no clean teardown is assumed from the earlier output.
+- Run: [50691371258](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50691371258), source SHA `e9c3a2ec04944cbb04d65af83ec3cc6d980228c3`.
+- Result: CP36 host qualification failed. Prior predecessor refusal fixtures 0–8 and 11 passed. The VM-owned fixture (index 10) reported first failure `TABLE_VM_OWNED` but at `acquire_policy`, not `prior_reservation`. That is consistent with the production order: `buildPolicy()` rejects the EFI/VM-owned range before the code reaches `N150_PRIOR` or selects an AW. The test incorrectly expected a later-stage root reservation check.
+- Route-lost fixture (index 9) returned false before its per-fixture line was flushed; the debug print was still lost through child `_exit`. The current correction flushes the invalid-v2 and per-fixture diagnostic lines and prints actual phase, formatKnown and selectedAw fields.
+- Correction: model the VM-owned case as an early fail-closed `acquire_policy` refusal, with no selected AW and the prior-tree phase not reached. Route-lost's actual cleanup state is still being established; no clean teardown is assumed from the earlier output.
 - CP35 baseline/native build did not execute because host qualification failed. No Live/QEMU/physical execution occurred.
 
 ## CP36 host test run 14 — pre-publication VT-d quarantine clarified
 
-- Run: [50691593137](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50691593137), source SHA \`ffee0ed09edc31c337df825bd6f37c0d2853f4f8\`.
+- Run: [50691593137](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50691593137), source SHA `ffee0ed09edc31c337df825bd6f37c0d2853f4f8`.
 - Result: CP36 host qualification failed only in the provider fixtures 17/18; ABI and ledger regressions were already passing.
-- Route-lost (fixture 17) v2 diagnostics were valid in layout but rejected by the old cross-field rule: \`failure=TABLE_ROUTE_LOST\`, \`stage=prior_table_read\`, \`native_status=-6\`, \`cleanup_status=-1\`, \`dma_transition=QUARANTINED\`, \`gpu_submission=NONE\`, \`verification=NOT_RUN\`, \`outcome=NOT_RUN\`. This is a fail-closed VT-d/predecessor quarantine before any GPU submission. The candidate must remain NOT_RUN; the separate DMA state accurately says quarantined.
-- VM-owned prior range (fixture 18) is correctly rejected earlier by \`acquire_policy\` during policy page scanning, before \`N150_PRIOR\` and before AW selection. It must not be reported as a later root-reservation failure.
+- Route-lost (fixture 17) v2 diagnostics were valid in layout but rejected by the old cross-field rule: `failure=TABLE_ROUTE_LOST`, `stage=prior_table_read`, `native_status=-6`, `cleanup_status=-1`, `dma_transition=QUARANTINED`, `gpu_submission=NONE`, `verification=NOT_RUN`, `outcome=NOT_RUN`. This is a fail-closed VT-d/predecessor quarantine before any GPU submission. The candidate must remain NOT_RUN; the separate DMA state accurately says quarantined.
+- VM-owned prior range (fixture 18) is correctly rejected earlier by `acquire_policy` during policy page scanning, before `N150_PRIOR` and before AW selection. It must not be reported as a later root-reservation failure.
 - Correction: v2 now permits DMA quarantine with GPU submission NONE and candidate NOT_RUN. If a GPU command was published/uncertain, candidate outcome must still be QUARANTINED. Added ABI test for early VT-d quarantine and route-loss fixture expectation.
-- CP35 pack: a single-layer \`tar.xz\` archive was built from the immutable extracted CP35 review inputs; SHA-256 \`04f66b3d87c3cb00227cf3d409194ead62785e4405c945abed6888c86c30cf61\`; manifest 221 entries, review assets 5. CI is updated to verify checksum, extract, and run full replay against the pinned CP35 git object tree.
+- CP35 pack: a single-layer `tar.xz` archive was built from the immutable extracted CP35 review inputs; SHA-256 `04f66b3d87c3cb00227cf3d409194ead62785e4405c945abed6888c86c30cf61`; manifest 221 entries, review assets 5. CI is updated to verify checksum, extract, and run full replay against the pinned CP35 git object tree.
 - Next: execute the next serial runner to qualify the v2 transition, all provider cases, CP35 replay, and native RUN002 build. No Live/QEMU/physical execution.
 
 ## CP36 host test run 15 — quarantine test expectation correction
 
-- Run: [50692637388](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50692637388), source SHA \`980d09240844b99b7b91a9b3ce9febaee9688900\`.
-- Result: CP36 host qualification failed at \`tests/run002_platform_evidence.cpp:95\`. The previous C/C++ regressions and strict candidate-ledger validator had passed: 13/13 known negatives, 20 further contradictions rejected, 20/20 synthetic positive consistency controls, QEMU \`NOT_RUN\`.
-- The failing assertion still expected \`DMA_QUARANTINED + GPU_NONE + outcome=BLOCKED\` to be invalid. That is not valid as a universal rule: a candidate may be blocked before GPU publication while the separate VT-d owner remains quarantined.
-- Correction: accept the pre-publication case when \`gpuSubmission=NONE\` and verification is not complete; reject the same blocked outcome once GPU publication exists. The early VT-d \`NOT_RUN\` quarantine case is also retained.
+- Run: [50692637388](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50692637388), source SHA `980d09240844b99b7b91a9b3ce9febaee9688900`.
+- Result: CP36 host qualification failed at `tests/run002_platform_evidence.cpp:95`. The previous C/C++ regressions and strict candidate-ledger validator had passed: 13/13 known negatives, 20 further contradictions rejected, 20/20 synthetic positive consistency controls, QEMU `NOT_RUN`.
+- The failing assertion still expected `DMA_QUARANTINED + GPU_NONE + outcome=BLOCKED` to be invalid. That is not valid as a universal rule: a candidate may be blocked before GPU publication while the separate VT-d owner remains quarantined.
+- Correction: accept the pre-publication case when `gpuSubmission=NONE` and verification is not complete; reject the same blocked outcome once GPU publication exists. The early VT-d `NOT_RUN` quarantine case is also retained.
 - CP35 baseline replay and native build were skipped because the host step failed first. No Live/QEMU/physical execution occurred.
 - Next: rerun on this ABI test correction. If host qualification passes, the same serial runner will verify the CP35 archive checksum, replay the 221-blob baseline and continue to native RUN002 build.
 
 ## CP36 host test run 16 — route-loss retention confirmed
 
-- Run: [50692918943](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50692918943), source SHA \`cb53cd69c299018c485bde84e60e8c49f757a41f\`.
+- Run: [50692918943](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50692918943), source SHA `cb53cd69c299018c485bde84e60e8c49f757a41f`.
 - Result: CP36 host qualification failed only in the route-lost provider fixture (index 9). The ABI v2 cross-field test now accepted pre-publication DMA quarantine correctly. Candidate-ledger tests and earlier VT-d transitions passed; predecessor refusal fixtures 0–8 and 10–11 passed; provider cases 1–16 and 18–21 passed.
 - Actual route-lost state:
-  - first failure \`TABLE_ROUTE_LOST\` at \`prior_table_read\`;
-  - result \`CLEANUP_PENDING\`, native first status \`-6\`, cleanup status \`-1\`;
+  - first failure `TABLE_ROUTE_LOST` at `prior_table_read`;
+  - result `CLEANUP_PENDING`, native first status `-6`, cleanup status `-1`;
   - lease/display/power remain held;
-  - old predecessor page mapping is released (\`old_views=0\`);
-  - three VT-d MMIO register views remain retained (\`register_views=3\`) under quarantine;
+  - old predecessor page mapping is released (`old_views=0`);
+  - three VT-d MMIO register views remain retained (`register_views=3`) under quarantine;
   - no GPU command, no data pages and no second-level tables are published.
-- The production state is fail-closed; the test incorrectly required \`register_views=0\`. Correct expectation is three retained register views until safe recovery is proven. This is not a successful cleanup.
+- The production state is fail-closed; the test incorrectly required `register_views=0`. Correct expectation is three retained register views until safe recovery is proven. This is not a successful cleanup.
 - CP35 replay and native build did not execute because host qualification failed first. No Live/QEMU/physical execution occurred.
 - Next: update the one fixture predicate and rerun. If host qualification passes, execute CP35 baseline replay from the committed, checksum-verified review kit, then native RUN002 build.
 
@@ -529,8 +529,16 @@ A strict output verifier now requires exactly one output per expected basename, 
 
 ### CP36 Run #22 — Jam grist graph confirmed; dry-run capture corrected
 
-Run #22 (\`50748236108\`, source \`d22e2f77bf598dccd0cf449eb410c21149da9937\`) reconfirmed CP36 host qualification PASS and CP35 baseline replay PASS. The Jam dry-run did **not** report an unknown target. It resolved \`<driver>n150_run002\`, compiled the planned \`Run002ReportDriver.cpp\` source and resolved the link destination to \`objects/haiku/x86_64/release/add-ons/kernel/generic/n150_offscreen_review/n150_run002\`. This directly confirms the grist-qualified driver target and its output path.
+Run #22 (`50748236108`, source `d22e2f77bf598dccd0cf449eb410c21149da9937`) reconfirmed CP36 host qualification PASS and CP35 baseline replay PASS. The Jam dry-run did **not** report an unknown target. It resolved `<driver>n150_run002`, compiled the planned `Run002ReportDriver.cpp` source and resolved the link destination to `objects/haiku/x86_64/release/add-ons/kernel/generic/n150_offscreen_review/n150_run002`. This directly confirms the grist-qualified driver target and its output path.
 
-The run then stopped because the dry-run attempted to write its log to \`../out\` from inside the cross-compiler container. The host runner's \`out/\` directory is outside the container bind mount, so that path did not exist in the container. Jam's dry-run printed the planned command graph, but the shell stopped before the actual Jam build; therefore this run is **not** a native build PASS and produced no accepted native target files. Its partial artifact \`renku-n150-22\` (ID \`17414928073\`, 47,346 bytes; uploaded ZIP SHA-256 \`33a24e1008bc2e98e116770a615346d55795adefd01a59e72155ad5a15237f1e\`) is diagnostic only.
+The run then stopped because the dry-run attempted to write its log to `../out` from inside the cross-compiler container. The host runner's `out/` directory is outside the container bind mount, so that path did not exist in the container. Jam's dry-run printed the planned command graph, but the shell stopped before the actual Jam build; therefore this run is **not** a native build PASS and produced no accepted native target files. Its partial artifact `renku-n150-22` (ID `17414928073`, 47,346 bytes; uploaded ZIP SHA-256 `33a24e1008bc2e98e116770a615346d55795adefd01a59e72155ad5a15237f1e`) is diagnostic only.
 
-The workflow now captures the dry-run log in the mounted \`generated/\` directory, verifies the exact planned \`n150_run002\` output path, enables pipeline failure propagation inside the container, then copies the log to the artifact output after the container exits. The actual eight-target Jam invocation remains unchanged apart from requesting the gristed driver target.
+The workflow now captures the dry-run log in the mounted `generated/` directory, verifies the exact planned `n150_run002` output path, enables pipeline failure propagation inside the container, then copies the log to the artifact output after the container exits. The actual eight-target Jam invocation remains unchanged apart from requesting the gristed driver target.
+
+## CP36 native build qualification ACCEPTED · 21.12.2026
+
+Run #23 (GitHub Actions run ID 50748847915) on built source SHA 576ef2a35ce68816ff070a0e1133ae05247698a8 completed SUCCESS. CP36 host qualification and CP35 baseline replay both passed; the native x86_64 stage built all eight requested targets. The Jam grist issue is resolved by requesting <driver>n150_run002; the actual driver ELF exists at generated/objects/haiku/x86_64/release/add-ons/kernel/generic/n150_offscreen_review/n150_run002.
+
+Independent artifact audit passed: renku-n150-23 (ID 17416300727, 483655 bytes), ZIP SHA-256 30b71c8744990e0765c5e7ed9dcca7d9ba344efd61ee5ace25e4d1e45c0816c0. All 69 internal SHA256SUMS entries verified. Eight outputs are ELF64 x86-64; the actual RUN002 driver exports all six required driver symbols and the misc/n150_run002 device name. Versioned module IDs and all required runtime dependencies were verified. Full per-file hashes, paths, ABI results and run metadata: [CP36-NATIVE-RUN23.md](experiments/run002/evidence/CP36-NATIVE-RUN23.md).
+
+**Scope boundary:** this accepts the CP36 source/host/replay/native-build/artifact qualification only. RUN002 hardware qualification remains OPEN. The physical R17 hardware acceptance FAILED remains unchanged. No Live ISO, QEMU, physical laptop, installation, firmware or GPU test was run. RC2, installed RenkuOS and main remain untouched.
