@@ -6,7 +6,7 @@ export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
 here=$(cd "$(dirname "$0")" && pwd)
 base=6ad37a384037100e5f5d0fbecedf7a82af5bf10c
 
-kit=\${CP35_REFERENCE_KIT:-}
+kit=${CP35_REFERENCE_KIT:-}
 if [[ -z "$kit" ]]; then
     for candidate in "$here/reference-kit" "$here/../../reference-kit" \
         "$here/../../../reference-kit"; do
@@ -64,8 +64,8 @@ trap 'rm -rf "$tmp"' EXIT
 printf 'reference=%s input=%s\n' "$base" "$mode"
 python3 --version
 git --version
-"\${CXX:-g++}" --version | sed -n 1p
-python3 - "$manifest" "$tmp/tree" "$base" "$mode" "\${src:-.}" "$repo_root" <<'PY'
+"${CXX:-g++}" --version | sed -n 1p
+python3 - "$manifest" "$tmp/tree" "$base" "$mode" "${src:-.}" "$repo_root" <<'PY'
 from pathlib import Path
 import subprocess as sp,sys,re
 manifest,dst,base,mode,src,repo_root=sys.argv[1:]
