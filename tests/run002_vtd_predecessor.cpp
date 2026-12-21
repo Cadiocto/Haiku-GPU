@@ -48,10 +48,11 @@ void simpleTree(uint8_t aw=1)
 	pages[4][0]=UINT64_C(0x400000003);
 }
 
-void expectSnapshotFailure(VtdPredecessorFailure expected,const char* label)
+void expectSnapshotFailure(VtdPredecessorFailure expected,const char* label,
+	uint64_t root=base)
 {
 	VtdPredecessorFailure got=VtdPredecessorFailure::None;
-	assert(!snapshotVtdPredecessor(base,39,reader,prior,kVtdThree,&got));
+	assert(!snapshotVtdPredecessor(root,39,reader,prior,kVtdThree,&got));
 	assert(prior.count==0 && got==expected);
 	printf("PASS synthetic predecessor refusal: %s\n",label);
 }
@@ -77,7 +78,7 @@ int main()
 
 	// Every independent refusal remains distinguishable.
 	reset();
-	expectSnapshotFailure(VtdPredecessorFailure::InvalidInput,"invalid root input");
+	expectSnapshotFailure(VtdPredecessorFailure::InvalidInput,"zero root address",0);
 	reset();
 	assert(!snapshotVtdPredecessor(base,38,reader,prior,kVtdThree,&reason));
 	assert(reason==VtdPredecessorFailure::InvalidInput);
