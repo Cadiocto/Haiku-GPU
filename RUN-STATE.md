@@ -1,21 +1,21 @@
-# RUN002 · CP36 native qualification accepted · R17 hardware acceptance failed · checkpoint 36 · 21.12.2026
+# RUN002 · CP37-B Run #32 accepted · CP37-C rendering integration in progress · 21.12.2026
 
 [Хронология и результаты](RUN-LOG.md) · [Состояние проекта](PROJECT-STATE.md) · [Физический отчёт R17](experiments/run002/evidence/R17-CHUWI-OWNER-REPORT.md)
 
-## ТЕКУЩЕЕ СОСТОЯНИЕ — R17 HARDWARE ACCEPTANCE FAILED
-- Физический Live R17 на Chuwi загрузился, но аппаратная приёмка не пройдена. candidate_execution=BLOCKED, phase=prior_tree, startup=-2147483633, submitted_mask=0, verified_mask=0, prior_AW=unknown, selected_AW=2.
-- Отправки BCS0 не было. Это отказ до GPU submission, не тест скорости/копирования и не доказательство сбоя возврата домена.
-- Семь модельных причин одной фазы перечислены в owner report. Фактическая первопричина на Chuwi неизвестна; ошибка должна диагностироваться до очистки.
-- TL-RENKU-018 открыт (аппаратный BCS0); TL-RENKU-019 открыт (Iris/iHD/desktop acceleration); TL-RENKU-020 ожидает воспроизводимого интегрирования валидатора; TL-RENKU-021 исправлен этой синхронизацией сводок; TL-RENKU-022 открыт до реализации и проверки первичной диагностики.
-- Повтор R17 не запрашивать. Установленную RenkuOS не менять. main не менять. Следующий физический эксперимент — только один объединённый Live после исчерпания офлайн-проверок.
-- CP36 implementation source изменения сохранены и квалифицированы host/native build на Run #24. CP37 продолжает офлайн end-to-end source audit и diagnostic coverage; не переигрывать уже выполненные CP36 implementation задачи.
+## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-B ACCEPTED / CP37-C SOURCE WORK NOT YET QUALIFIED
+
+- CP37-B Run #32 (50817896939) принят: host qualification PASS, CP35 replay PASS, native x86_64 build PASS, 8 ELF64 outputs, internal checksums 69/69, RC2 baseline hashes 3/3. Artifact SHA-256: `1f784c34ed9c1a2322d916e64e709612e78b44bcd5daab30e157815c0f3fc7b9`.
+- CP37-C source now contains bounded BCS0 Fill/Copy through the existing CopyJob, a separate `n150_render` v1 handle-based kernel device/service, a native user-space renderer client and an offscreen `BitmapDrawingEngine::FillRect` consumer in the exact pinned RenkuOS source. The native app_server/device/client targets and strict artifact inventory are being wired into the next serial build.
+- CP37-C host tests and native build are **NOT RUN** on the current source commits yet. No source or build presence is represented as GPU execution.
+- Physical R17 remains a historical hardware acceptance failure before BCS submission; its actual first failing hardware guard is unknown. Do not repeat R17.
+- BCS0 / RCS0 hardware execution, Mesa/Iris, GPU composition/rotation, iHD/VA-API, media decode, and on-device pixel verification remain OPEN/UNPROVEN.
+- RC2 release binaries, `main`, installed RenkuOS and firmware remain untouched. No Live/QEMU/physical test, installation, or GPU command was performed during CP37-C.
 
 ## СЛЕДУЮЩИЕ ДЕЙСТВИЯ
-1. CP37: завершить офлайн end-to-end first-failure audit от acquisition/profile/grant/policy/DRHD до prior-tree/armed transitions, platform v2 ABI и CLI.
-2. Сопоставить достижимые early refusals и ожидаемые outcome/state в CP37 failure matrix; для каждого указать source guard и host fixture.
-3. Добавить только доказанно отсутствующие mock/host regression tests; admission, quarantine, reserved-memory и ownership не ослаблять.
-4. Подготовить единый future Live evidence plan со stop conditions. План не авторизует Live; hardware action требует отдельного Team Lead approval.
-5. RUN002 hardware qualification остаётся OPEN; не повторять R17.
+1. Run the single serial `.github/workflows/n150.yml` qualification after the integrated source/wiring commit: full host suite, CP35 replay, native x86_64 build of render driver/client/app_server, strict ELF/symbol/dependency/manifest inventory, artifact upload.
+2. Diagnose and fix any host/native failure in a new atomic commit; never overlap the `n150-build` workflow.
+3. Independently download and audit the resulting artifact and RC2 hashes before recording qualification.
+4. Keep R17, Live, QEMU, physical submission, installation and firmware changes unauthorized/not run.
 
 ## АРХИВНАЯ СВОДКА R16 (сохранена без изменения исторического содержания)
 

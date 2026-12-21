@@ -324,3 +324,14 @@ Run #23 (50748847915, built source SHA `576ef2a35ce68816ff070a0e1133ae05247698a8
 - Added `tests/run002_app_server_adapter.py` and included it in the existing host runner.
 - Tests: **NOT RUN** in this checkpoint; the next normal push will trigger the serial workflow. No PASS is claimed.
 - Safety: no GPU command, Live R17, QEMU, physical laptop, installation, firmware or installed-RenkuOS modification occurred.
+
+
+## CP37-C checkpoint 3C — integrated host/native build wiring
+
+- Base HEAD: `eb76cb66e60ab29b049680821277c496358a656d`.
+- Updated `experiments/run002/kernel/verify-native-outputs.sh` to require the separate `n150_render` driver, `n150-render-client` and pinned `app_server` outputs; verify module/service strings, driver entry points, client and app_server symbols/ABI strings, client dependency and the N150Render package manifest. The inventory now covers eleven native outputs.
+- Updated `.github/workflows/n150.yml` while preserving the original serial `n150-build` concurrency and step order: full host suite first, CP35 replay second, then one native build. It dry-runs and builds `<driver>n150_render`, `n150-render-client` and `app_server`, and records the new Jam plan in the artifact.
+- Host qualification step is renamed CP37-C and retains exact exit-code/log capture. No manual dispatch or parallel workflow is used.
+- Updated the first-screen current status of `RUN-STATE.md`, `PROJECT-STATE.md` and `experiments/run002/QUALIFICATION.md`. Historical R17/CP36 records remain below the archive sections.
+- Tests: **NOT RUN before this commit**. The first normal push of this integrated checkpoint will trigger the configured serial workflow; the first step executes `bash experiments/run002/run-host-tests.sh`. No PASS is claimed until the job reports it.
+- Hardware: NOT RUN. The workflow only builds a disposable source tree and artifact; no Live, QEMU boot, physical GPU submission, installation, firmware or installed-system modification is part of this commit.

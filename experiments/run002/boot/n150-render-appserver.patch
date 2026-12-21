@@ -11,7 +11,7 @@ diff --git a/src/servers/app/drawing/DrawingEngine.h b/src/servers/app/drawing/D
  private:
  	friend class DrawTransaction;
  
-@@ -299,10 +303,24 @@
+@@ -299,10 +303,25 @@
  DrawingEngine::ConstrainClippingRegion(const BRegion* region)
  {
  	ASSERT_PARALLEL_LOCKED();

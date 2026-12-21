@@ -1,9 +1,13 @@
 # RenkuOS · Chuwi MiniBook X N150 · состояние проекта
 
-**RUN002 OPEN · R17 HARDWARE ACCEPTANCE FAILED · CP36 native build qualification ACCEPTED · checkpoint 36 · 21.12.2026**
+**RUN002 OPEN · CP37-B Run #32 ACCEPTED · CP37-C rendering source in progress · R17 hardware acceptance remains FAILED · 21.12.2026**
 [Журнал](RUN-LOG.md) · [Сводка и восстановление](RUN-STATE.md) · [Архитектура](experiments/run002/kernel/VTD-TAKEOVER.md)
 
-Ветка `fix/intel-extreme-n150`, базовый HEAD после R17-ревью `f4350afa49a43ab12b665949dadd88648b8160cd`. Физический Live R17 на Chuwi загрузился, но аппаратная приёмка **FAILED**: candidate_execution=BLOCKED, phase=prior_tree, startup=-2147483633, submitted_mask=0, verified_mask=0, prior_AW=unknown, selected_AW=2. BCS0 не отправлял команду; аппаратное ускорение не заработало. Фактическая причина внутри семи/других возможных ранних отказов пока не установлена. Смотри [физический отчёт](experiments/run002/evidence/R17-CHUWI-OWNER-REPORT.md) и [журнал](RUN-LOG.md). Не повторять R17. RC2/установленную RenkuOS не менять; установка HOLD. TL-020 ledger validator интегрирован и прошёл CP36 host qualification; TL-022 typed first-failure/v2 diagnostic path интегрирован, покрыт host fixtures и слинкован в native x86_64 build. Аппаратное подтверждение этих путей отсутствует до отдельной авторизованной квалификации. Iris, GPU-композиция, поворот через GPU и iHD остаются неподтверждёнными.
+CP37-B Run #32 (50817896939) завершил host qualification, CP35 replay и native x86_64 build успешно; 8/8 ELF64, внутренние суммы 69/69, три RC2 baseline hashes совпали. Artifact SHA-256: `1f784c34ed9c1a2322d916e64e709612e78b44bcd5daab30e157815c0f3fc7b9`.
+
+CP37-C теперь содержит production-source BCS0 Fill/Copy через существующий `CopyJob`, отдельный versioned `n150_render` kernel API с per-open generation handles, native user-space client и offscreen consumer в pinned RenkuOS `BitmapDrawingEngine::FillRect`. Offscreen consumer сверяет полный readback с независимым эталоном и сохраняет исходный CPU fallback при любом отказе. Native build wiring и строгая проверка ELF outputs/client/app_server включены в следующий serial CI checkpoint. Эти CP37-C изменения пока **не прошли host или native qualification**; работающий GPU на физическом Chuwi не доказан.
+
+Физический R17 остаётся историческим HARDWARE ACCEPTANCE FAILED до BCS submission; реальная аппаратная причина не установлена, повтор R17 запрещён. BCS0/RCS0 physical execution, Mesa/Iris, GPU composition/rotation и iHD/VA-API остаются OPEN/UNPROVEN. `main`, три бинарника RC2, установленная RenkuOS и firmware не изменялись. В CP37-C не выполнялись Live, QEMU, установка или физические GPU-команды.
 
 ## Архив предыдущих состояний
 

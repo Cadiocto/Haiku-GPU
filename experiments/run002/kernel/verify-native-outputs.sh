@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Strict post-link audit for the eight CP36 native outputs.
+# Strict post-link audit for CP37-C native rendering outputs.
 set -euo pipefail
 
 GENERATED=${1:?usage: verify-native-outputs.sh GENERATED_DIR OUTPUT_DIR}
@@ -18,6 +18,9 @@ targets=(
   n150_platform_46d4_contract
   n150_display_owner
   n150-candidate-report
+  n150_render
+  n150-render-client
+  app_server
 )
 
 require_symbol() {
@@ -77,6 +80,7 @@ require_symbol intel_extreme_n150.accelerant get_accelerant_hook
 # RUN002 kernel module entry point and versioned module IDs.
 require_symbol n150_offscreen_review modules
 require_string n150_offscreen_review 'generic/n150_offscreen_review/v5'
+require_string n150_offscreen_review 'generic/n150_offscreen_review/render_service/v1'
 require_symbol n150_platform_46d4_contract modules
 require_string n150_platform_46d4_contract 'generic/n150_platform_46d4_contract/v2'
 require_symbol n150_display_owner modules
@@ -87,6 +91,27 @@ for symbol in api_version init_hardware init_driver uninit_driver publish_device
   require_symbol n150_run002 "$symbol"
 done
 require_string n150_run002 'misc/n150_run002'
+
+# Separate native rendering driver, user client and app_server consumer.
+for symbol in api_version init_hardware init_driver uninit_driver publish_devices find_device; do
+  require_symbol n150_render "$symbol"
+done
+require_string n150_render 'misc/n150_render'
+require_symbol n150-render-client main
+require_string n150-render-client '/dev/misc/n150_render'
+require_needed n150-render-client libroot.so
+require_symbol app_server main
+require_string app_server '/dev/misc/n150_render'
+
+repo_root="$(cd "$GENERATED/../.." && pwd)"
+manifest="$repo_root/experiments/run002/render/N150-Render.PackageInfo"
+if [[ ! -s "$manifest" ]]; then
+  echo "MISSING_RENDER_PACKAGE_MANIFEST=$manifest" >&2
+  exit 1
+fi
+cp "$manifest" "$OUT/N150-Render.PackageInfo"
+grep -Fq 'name N150Render' "$OUT/N150-Render.PackageInfo"
+printf 'PACKAGE_MANIFEST PASS N150-Render.PackageInfo\n' >> "$inventory"
 
 # Report utility application ABI and explicit Jamfile link dependency.
 require_symbol n150-candidate-report main

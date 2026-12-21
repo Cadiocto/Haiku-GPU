@@ -90,6 +90,19 @@ retained separately. Software GL and all four tiny Media Kit fixtures
 passed. This is not a qualifying Chuwi Live or hardware acceleration.
 
 
+
+### CP37-C source implementation status · 21 December 2026
+
+| Direction | Source implementation in CP37-C | Native compile / host qualification | Runtime / physical evidence |
+|---|---|---|---|
+| BCS0 bounded 2D Fill/Copy | Fixed XRGB8888 `BltRequest`, independent source/destination pitches, staging snapshots, full-buffer verifier and existing `CopyJob` dispatch/retirement path | CP37-C additions **NOT RUN** in host/native CI yet | No GPU command or hardware retirement; gate remains closed unless exact platform owner passes |
+| Native render API / surfaces | Separate `n150_render` v1 device, per-open generation handles, bounded surface metadata and transfers, one resident owner service | ABI host fixture is wired; current full suite **NOT RUN** | No app or hardware API execution yet |
+| app_server offscreen Fill | Pinned `BitmapDrawingEngine::FillRect` hook; single clipped `B_RGB32` offscreen rectangles only; full readback comparison before CPU bitmap update | App server and adapter source are staged into the pinned source tree; target compile is wired for the next serial build; **NOT RUN** | CPU fallback is preserved; no GPU output has been observed on Chuwi |
+| User-space renderer | Native `n150-render-client` exercises fill/copy, unequal pitches, complete pixel buffers and negative handle cases | Jam target and strict ELF audit are wired; **NOT RUN** | User-space binary not run on RenkuOS |
+| RC2 / 90° rotation | No release binary changes; offscreen-only hook does not modify display HWInterface or scanout | Baseline hashes are historical CP37-B Run #32 evidence | No new install or physical test |
+
+CP37-C remains source implementation only until the upcoming sequential host + CP35 + native build workflow completes. A successful build will not establish GPU execution. Physical BCS0/RCS0, Mesa/Iris selection, GPU composition/rotation and hardware iHD decoding remain separately unqualified.
+
 ## Physical R17 update · 20 December 2026
 
 The owner subsequently booted the R17 Live image on the physical Chuwi MiniBook X N150. Hardware acceptance FAILED. The owner-visible execution ledger was candidate_execution=BLOCKED, phase=prior_tree, startup=-2147483633, submitted_mask=0, verified_mask=0, prior_AW=unknown, selected_AW=2, teardown=0. No BCS0 command was submitted. Therefore R17 does not establish hardware 2D, engine retirement, active domain change, or acceleration. This physical result supersedes the earlier "NOT_RUN on Chuwi" statements in the historical R16/R17 notes; those notes remain preserved as dated history.

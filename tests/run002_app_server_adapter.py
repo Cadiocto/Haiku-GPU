@@ -9,6 +9,7 @@ assert "BitmapDrawingEngine::FillRect(BRect rect, const rgb_color& color)" in pa
 assert "n150_try_offscreen_solid_fill" in patch
 assert "DrawingEngine::FillRect(rect, color);" in patch
 assert "GetSingleClippedFillRect" in patch
+assert "!fPainter->IsIdentityTransform()" in patch
 assert "format!=B_RGB32" in adapter
 assert "width>N150_RENDER_MAX_WIDTH || height>N150_RENDER_MAX_HEIGHT" in adapter
 assert "N150_RENDER_FILL" in adapter and "N150_RENDER_READ" in adapter
