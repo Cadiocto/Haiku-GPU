@@ -10,6 +10,12 @@ assert "n150_try_offscreen_solid_fill" in patch
 assert "DrawingEngine::FillRect(rect, color);" in patch
 assert "GetSingleClippedFillRect" in patch
 assert "!fPainter->IsIdentityTransform()" in patch
+drawing_engine_cpp="diff --git a/src/servers/app/drawing/DrawingEngine.cpp"
+header_part=patch.split(drawing_engine_cpp,1)[0]
+cpp_part=patch.split(drawing_engine_cpp,1)[1]
+assert "DrawingEngine::GetSingleClippedFillRect" not in header_part
+assert "DrawingEngine::GetSingleClippedFillRect" in cpp_part
+assert "!fPainter->IsIdentityTransform()" in cpp_part
 assert "format!=B_RGB32" in adapter
 assert "width>N150_RENDER_MAX_WIDTH || height>N150_RENDER_MAX_HEIGHT" in adapter
 assert "N150_RENDER_FILL" in adapter and "N150_RENDER_READ" in adapter

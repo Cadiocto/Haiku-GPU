@@ -1,13 +1,12 @@
 # RenkuOS · Chuwi MiniBook X N150 · состояние проекта
 
-**RUN002 OPEN · CP37-B Run #32 ACCEPTED · CP37-C rendering source in progress · R17 hardware acceptance remains FAILED · 21.12.2026**
-[Журнал](RUN-LOG.md) · [Сводка и восстановление](RUN-STATE.md) · [Архитектура](experiments/run002/kernel/VTD-TAKEOVER.md)
+**RUN002 OPEN · CP37-D BCS0-only Live preparation · R17 hardware acceptance remains FAILED · 21.12.2026**
 
-CP37-B Run #32 (50817896939) завершил host qualification, CP35 replay и native x86_64 build успешно; 8/8 ELF64, внутренние суммы 69/69, три RC2 baseline hashes совпали. Artifact SHA-256: `1f784c34ed9c1a2322d916e64e709612e78b44bcd5daab30e157815c0f3fc7b9`.
-
-CP37-C теперь содержит production-source BCS0 Fill/Copy через существующий `CopyJob`, отдельный versioned `n150_render` kernel API с per-open generation handles, native user-space client и offscreen consumer в pinned RenkuOS `BitmapDrawingEngine::FillRect`. Offscreen consumer сверяет полный readback с независимым эталоном и сохраняет исходный CPU fallback при любом отказе. Native build wiring и строгая проверка ELF outputs/client/app_server включены в serial CI. Run #33 выполнил host suite и завершился FAIL на source-contract assertion для identity-transform guard в app_server patch; CP35 replay и native build были skipped. Предыдущие C/C++ regressions выдали PASS, но полный host qualification не принят. Production patch исправляется и будет повторно квалифицирован.
-
-Физический R17 остаётся историческим HARDWARE ACCEPTANCE FAILED до BCS submission; реальная аппаратная причина не установлена, повтор R17 запрещён. BCS0/RCS0 physical execution, Mesa/Iris, GPU composition/rotation и iHD/VA-API остаются OPEN/UNPROVEN. `main`, три бинарника RC2, установленная RenkuOS и firmware не изменялись. В CP37-C не выполнялись Live, QEMU, установка или физические GPU-команды.
+- Run #34 exact source SHA `05b67623c30c1cd43f7b60bc6c40388b55bacaeb`: host PASS; CP35 replay PASS; native build failed during staging before compilation at `DrawingEngine.h:299`.
+- Cause: the app_server patch put `GetSingleClippedFillRect()` implementation in the DrawingEngine.h diff; it belongs to DrawingEngine.cpp. P0 correction separates declaration and implementation while preserving identity-transform guard. Targeted pinned-source excerpt `git apply --check` PASS; full checkout staging/native compilation still pending.
+- CP37-D prioritizes a separate minimal BCS0-only ISO: EFI reserved memory, PCI lease, ACPI DMAR/MCFG, VT-d AML gate, isolated candidate driver, platform contract, one-shot CandidateBootExercise and v2 report capture. Renderer service/client/app_server, RCS0, Iris/Mesa and video work are frozen and excluded from this ISO.
+- No physical GPU attempt, Live R17 repeat, QEMU or installation has been performed under CP37-D. R17 remains FAILED before BCS submission. Hardware test readiness is NOT YET ESTABLISHED.
+- `main`, RC2 binaries, installed RenkuOS and firmware remain unchanged.
 
 ## Архив предыдущих состояний
 

@@ -345,3 +345,15 @@ Run #23 (50748847915, built source SHA `576ef2a35ce68816ff070a0e1133ae05247698a8
 - The patch hunk counts are corrected to the actual context/insertion sizes; the test continues to require the real guard (the test was not relaxed).
 - Run #33 results recorded above: overall host **FAIL**; preceding C/C++ regression programs emitted PASS; render ABI binary test / BLT rect test not reached; CP35/native build skipped.
 - Next: a new serial workflow will run the entire host suite again, then CP35 replay, then the native build if both pass. No hardware run was performed.
+
+
+## CP37-D / P0 — Run #34 native staging failure and app_server patch correction
+
+- Workflow: [Run #34](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50870738703), run ID `50870738703`, source SHA `05b67623c30c1cd43f7b60bc6c40388b55bacaeb`.
+- CP37-C host qualification: **PASS** (workflow step completed successfully).
+- CP35 baseline replay: **PASS** (workflow step completed successfully).
+- Native build: **FAIL during staging, before native compilation**. Exact error: `patch failed: src/servers/app/drawing/DrawingEngine.h:299`. No native compile result, native output inventory or qualified candidate artifact was produced.
+- Root cause: `GetSingleClippedFillRect()` implementation was incorrectly included in the `DrawingEngine.h` diff even though `DrawingEngine::ConstrainClippingRegion()` is implemented in `DrawingEngine.cpp` in pinned RenkuOS `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
+- Correction prepared: retain only the protected declaration in `DrawingEngine.h`; move the implementation to a separate `DrawingEngine.cpp` diff; retain `!fPainter->IsIdentityTransform()` exactly. `tests/run002_app_server_adapter.py` is strengthened to assert the implementation resides in the .cpp diff and the identity guard is present there.
+- Local patch verification: `git apply --check` and `git apply` **PASS** against source excerpts fetched from the exact pinned RenkuOS commit. This is a targeted patch check, not a full checkout staging/native build. The full disposable-checkout staging and native compile are pending the next serial CI run.
+- No Live, QEMU, physical GPU, installation, firmware or installed-RenkuOS operation occurred in Run #34.

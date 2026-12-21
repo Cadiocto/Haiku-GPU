@@ -303,3 +303,18 @@ CP36 build/host/replay/artifact qualification is ACCEPTED. RUN002 hardware remai
 ### Run #33 failure disposition
 
 The serial workflow reached the host runner and emitted PASS results from the preceding C/C++ suites, then failed exactly at `tests/run002_app_server_adapter.py:12` because `n150-render-appserver.patch` lacked the identity-transform guard asserted by the test. The next source commit adds the guard to the actual production helper. Run #33 did not complete host qualification; the render-ABI executable and BLT rectangle test were not reached, and CP35/native build were skipped. The uploaded diagnostic artifact is not a qualified native build.
+
+
+## CP37-D / Run #34 staging failure
+
+Run #34 (GitHub Actions run ID 50870738703, source SHA `05b67623c30c1cd43f7b60bc6c40388b55bacaeb`) completed the full host suite successfully and completed CP35 baseline replay successfully. The native build step then failed before invoking native compilation: `git apply` reported `patch failed: src/servers/app/drawing/DrawingEngine.h:299`.
+
+The patch's second implementation hunk was assigned to `DrawingEngine.h`, but the pinned RenkuOS source defines `DrawingEngine::ConstrainClippingRegion()` in `DrawingEngine.cpp`. P0 correction keeps `GetSingleClippedFillRect()` declaration protected in the header and moves its implementation into a separate `DrawingEngine.cpp` diff. The implementation retains the identity-transform guard `!fPainter->IsIdentityTransform()`. The existing app_server source test is strengthened, not weakened, to check the diff path and guard.
+
+A targeted `git apply --check` and apply test against the exact affected source excerpts retrieved from pinned RenkuOS commit `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d` passed. This is not a full disposable checkout staging run. Run #34 produced no native compile PASS, native target inventory or accepted candidate image.
+
+## CP37-D hardware-qualification boundary
+
+The next image is a separate minimum-anyboot BCS0-only candidate. It must include the EFI reservation handoff, native PCI lease, ACPI DMAR/MCFG provider, VT-d AML hooks, exact-board candidate display owner, platform contract, existing one-shot CandidateBootExercise, and read-only report driver. It must not include or invoke the CP37-C `n150_render` device/service/client or app_server renderer; it does not depend on RCS0, Iris/Mesa, OpenGL composition or media decode. QEMU is a foreign-GPU negative safety control and must leave candidate execution NOT_RUN with zero submitted mask.
+
+ISO hardware-test readiness remains **NOT READY** until all P5 gates are evidenced, including host PASS, CP35 PASS, critical native compilation, strict ELF/dependency and candidate package checks, ESP and QEMU checks, exact RC2 accelerant hash comparison and complete v2 capture. No physical execution is authorized before that gate.

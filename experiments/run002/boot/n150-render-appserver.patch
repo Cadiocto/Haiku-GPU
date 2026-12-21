@@ -11,7 +11,10 @@ diff --git a/src/servers/app/drawing/DrawingEngine.h b/src/servers/app/drawing/D
  private:
  	friend class DrawTransaction;
  
-@@ -299,11 +303,26 @@
+diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing/DrawingEngine.cpp
+--- a/src/servers/app/drawing/DrawingEngine.cpp
++++ b/src/servers/app/drawing/DrawingEngine.cpp
+@@ -299,11 +299,26 @@
  DrawingEngine::ConstrainClippingRegion(const BRegion* region)
  {
  	ASSERT_PARALLEL_LOCKED();
@@ -81,7 +84,7 @@ diff --git a/src/servers/app/drawing/BitmapDrawingEngine.cpp b/src/servers/app/d
 diff --git a/src/servers/app/drawing/Jamfile b/src/servers/app/drawing/Jamfile
 --- a/src/servers/app/drawing/Jamfile
 +++ b/src/servers/app/drawing/Jamfile
-@@ -23,5 +23,6 @@
+@@ -23,4 +23,5 @@
  	BitmapBuffer.cpp
  	BitmapDrawingEngine.cpp
 +	N150RenderAdapter.cpp

@@ -1,21 +1,22 @@
-# RUN002 · CP37-B Run #32 accepted · CP37-C rendering integration in progress · 21.12.2026
+# RUN002 · CP37-D BCS0-only Live preparation · 21.12.2026
 
 [Хронология и результаты](RUN-LOG.md) · [Состояние проекта](PROJECT-STATE.md) · [Физический отчёт R17](experiments/run002/evidence/R17-CHUWI-OWNER-REPORT.md)
 
-## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-B ACCEPTED / CP37-C SOURCE WORK NOT YET QUALIFIED
+## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / FIRST BCS0 QUALIFICATION PREPARATION
 
-- CP37-B Run #32 (50817896939) принят: host qualification PASS, CP35 replay PASS, native x86_64 build PASS, 8 ELF64 outputs, internal checksums 69/69, RC2 baseline hashes 3/3. Artifact SHA-256: `1f784c34ed9c1a2322d916e64e709612e78b44bcd5daab30e157815c0f3fc7b9`.
-- CP37-C source now contains bounded BCS0 Fill/Copy through the existing CopyJob, a separate `n150_render` v1 handle-based kernel device/service, a native user-space renderer client and an offscreen `BitmapDrawingEngine::FillRect` consumer in the exact pinned RenkuOS source. The native app_server/device/client targets and strict artifact inventory are wired into the serial workflow.
-- CP37-C host tests and native build are **NOT RUN** on the current source commits yet. No source or build presence is represented as GPU execution.
-- Physical R17 remains a historical hardware acceptance failure before BCS submission; its actual first failing hardware guard is unknown. Do not repeat R17.
-- BCS0 / RCS0 hardware execution, Mesa/Iris, GPU composition/rotation, iHD/VA-API, media decode, and on-device pixel verification remain OPEN/UNPROVEN.
-- RC2 release binaries, `main`, installed RenkuOS and firmware remain untouched. No Live/QEMU/physical test, installation, or GPU command was performed during CP37-C.
+- Starting source SHA: `05b67623c30c1cd43f7b60bc6c40388b55bacaeb` on `fix/intel-extreme-n150`; pinned RenkuOS source remains `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
+- Run #34 (50870738703): host PASS; CP35 replay PASS; native build FAILED in source staging before compilation at `DrawingEngine.h:299`. The app_server patch incorrectly placed a method implementation in the header diff although the method belongs in DrawingEngine.cpp.
+- P0 correction has been prepared; targeted `git apply --check/apply` against exact pinned-source excerpts PASS. Full disposable checkout staging and actual native compilation remain pending CI.
+- CP37-C code remains preserved. Further `n150_render`, app_server renderer, RCS0, Iris/Mesa, OpenGL and video development is frozen for this milestone. They are excluded from the first BCS0-only ISO.
+- Immediate objective: build a separate minimum-anyboot BCS0 candidate containing the EFI inventory handoff, PCI lease, ACPI DMAR/MCFG provider, VT-d AML hooks, isolated candidate display driver, platform contract, one-shot CandidateBootExercise and read-only reports.
+- Historical R17 remains FAILED before any BCS submission; do not repeat it. No hardware attempt is permitted until all CP37-D readiness gates pass.
+- `main`, RC2 binaries, installed RenkuOS and firmware remain untouched. No physical GPU command, Live R17, QEMU or installation has been performed under CP37-D.
 
 ## СЛЕДУЮЩИЕ ДЕЙСТВИЯ
-1. Run the single serial `.github/workflows/n150.yml` qualification after the integrated source/wiring commit: full host suite, CP35 replay, native x86_64 build of render driver/client/app_server, strict ELF/symbol/dependency/manifest inventory, artifact upload.
-2. Diagnose and fix any host/native failure in a new atomic commit; never overlap the `n150-build` workflow.
-3. Independently download and audit the resulting artifact and RC2 hashes before recording qualification.
-4. Keep R17, Live, QEMU, physical submission, installation and firmware changes unauthorized/not run.
+1. Complete P0 patch/staging correction and run one serial host → CP35 → native qualification.
+2. Build the BCS0-only workflow and minimal Live staging/capture/package path; do not stage or package n150_render/app_server renderer.
+3. Run strict native ELF/package verification, ESP check, QEMU foreign-GPU NOT_RUN control and RC2 hashes.
+4. Mark ISO READY FOR OWNER HARDWARE TEST only after every CP37-D P5 gate passes. Do not execute physical testing before that gate.
 
 ## АРХИВНАЯ СВОДКА R16 (сохранена без изменения исторического содержания)
 
