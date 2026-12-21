@@ -297,6 +297,19 @@ inline bool n150_valid_platform_status_v2(const n150_platform_status_v2& s)
 			|| s.firstFailure!=N150_FAIL_GPU_SUBMISSION_UNCERTAIN)
 			return false;
 	}
+	// The typed cause and the serialized GPU state are bidirectional. Do
+	// not let a zero/default GPU state erase a possible dispatch publication.
+	if (s.firstFailure==N150_FAIL_GPU_SUBMISSION_UNCERTAIN
+		&& s.gpuSubmission!=N150_GPU_UNCERTAIN)
+		return false;
+	if (s.firstFailure==N150_FAIL_GPU_RETIREMENT_UNCERTAIN
+		&& (s.gpuSubmission!=N150_GPU_PUBLISHED
+			|| s.outcome!=N150_REPORT_QUARANTINED))
+		return false;
+	if (s.firstFailure==N150_FAIL_GPU_DATA_MISMATCH
+		&& (s.gpuSubmission!=N150_GPU_RETIRED
+			|| s.outcome!=N150_REPORT_FAILED))
+		return false;
 	if (s.gpuSubmission==N150_GPU_RETIRED
 		&& s.verification==N150_VERIFY_NOT_RUN)
 		return false;

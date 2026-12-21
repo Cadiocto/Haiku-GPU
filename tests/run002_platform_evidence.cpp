@@ -156,6 +156,17 @@ int main()
 	assert(n150_valid_platform_status_v2(bad));
 	bad.gpuSubmission=N150_GPU_NONE;
 	assert(!n150_valid_platform_status_v2(bad));
+	bad=s; bad.outcome=N150_REPORT_QUARANTINED;
+	bad.firstFailure=N150_FAIL_GPU_RETIREMENT_UNCERTAIN;
+	bad.failureStage=N150_FAIL_STAGE_DMA_TRANSITION; bad.nativeStatus=-9;
+	bad.dmaTransition=N150_DMA_QUARANTINED; bad.cleanupStatus=-8;
+	bad.gpuSubmission=N150_GPU_NONE; bad.verification=N150_VERIFY_NONE;
+	assert(!n150_valid_platform_status_v2(bad));
+	bad.firstFailure=N150_FAIL_GPU_DATA_MISMATCH;
+	bad.failureStage=N150_FAIL_STAGE_GPU_VERIFICATION; bad.nativeStatus=-1;
+	bad.outcome=N150_REPORT_FAILED; bad.dmaTransition=N150_DMA_RESTORED;
+	bad.gpuSubmission=N150_GPU_PUBLISHED; bad.cleanupStatus=0;
+	assert(!n150_valid_platform_status_v2(bad));
 	bad=s; bad.verification=N150_VERIFY_COMPLETE;
 	assert(!n150_valid_platform_status_v2(bad));
 	bad=s; bad.outcome=N150_REPORT_FAILED; bad.firstFailure=N150_FAIL_GPU_DATA_MISMATCH;
