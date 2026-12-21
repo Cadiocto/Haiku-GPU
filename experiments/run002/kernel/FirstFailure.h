@@ -18,4 +18,10 @@ inline bool n150_latch_first_failure(n150_platform_status_v2& status,
 	status.nativeStatus=nativeStatus ? nativeStatus : -1;
 	return true;
 }
+inline int32_t n150_refuse_first_failure(n150_platform_status_v2& status,
+	uint32_t stage,uint32_t failure,int32_t nativeStatus)
+{
+	n150_latch_first_failure(status,stage,failure,nativeStatus);
+	return nativeStatus;
+}
 #endif

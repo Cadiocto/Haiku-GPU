@@ -345,7 +345,10 @@ void failure(void*,uint64_t e,uint32_t stage,uint32_t code,int32_t nativeStatus)
 void latchFailure(uint32_t stage,uint32_t code,int32_t nativeStatus)
 {
 	MutexLocker guard(sLock);
-	if (!sTried) return;
+	// The boot exercise can fail before describe() is reached (for example,
+	// when its profile module is absent). Latching itself marks this one-shot
+	// attempt as tried; it does not grant or retain any hardware ownership.
+	sTried=true;
 	n150_latch_first_failure(sStatusV2,stage,code,nativeStatus);
 }
 void dmaState(void*,uint64_t e,uint32_t state)

@@ -18,9 +18,12 @@ describe = provider[provider.index("status_t describe("):provider.index("status_
 retain = provider[provider.index("status_t retain("):provider.index("bool grant(")]
 for code in ("N150_FAIL_WRONG_SCOPE", "N150_FAIL_DMAR_SNAPSHOT_FAILED",
              "N150_FAIL_IDENTITY_LEASE_REJECTED", "N150_FAIL_SCANOUT_MISMATCH",
-             "N150_FAIL_APERTURE_UNAVAILABLE", "N150_FAIL_PROFILE_MISMATCH",
-             "N150_FAIL_CLEANUP_FAILED"):
+             "N150_FAIL_APERTURE_UNAVAILABLE", "N150_FAIL_PROFILE_MISMATCH"):
     assert code in describe, code
+cleanup_refusal = provider[provider.index("void cleanupRefusal("):provider.index("status_t describe(")]
+assert "N150_FAIL_CLEANUP_FAILED" in cleanup_refusal
+latch = provider[provider.index("void latchFailure("):provider.index("void dmaState(")]
+assert "sTried=true;" in latch
 for code in ("N150_FAIL_PROFILE_MISMATCH", "N150_FAIL_ROUTE_LEASE_LOST",
              "N150_FAIL_WRONG_SCOPE", "N150_FAIL_IDENTITY_LEASE_REJECTED",
              "N150_FAIL_SCANOUT_MISMATCH"):
