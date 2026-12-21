@@ -24,7 +24,7 @@ int main()
 		assert(job.prepare(47) == JobStatus::Ready);
 		if (interruption < 5) f.stop = interruption + 1;
 		const auto sent = job.submit(47,200);
-		if (interruption < 5) assert(sent == JobStatus::Quarantine);
+		if (interruption < 5) assert(sent == JobStatus::PublicationUncertain);
 		else {
 			assert(sent == JobStatus::Submitted);
 			if (interruption == 5) f.ticks = 200;
@@ -44,7 +44,7 @@ int main()
 		{
 			CopyJob job(platform());
 			assert(job.prepare(47) == JobStatus::Ready);
-			assert(job.submit(47,200) == JobStatus::Quarantine);
+			assert(job.submit(47,200) == JobStatus::PublicationUncertain);
 			assert(job.close(47) == JobStatus::Quarantine);
 		}
 		// Even a mistaken reconstruction cannot get the mapping lease from
