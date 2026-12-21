@@ -2,7 +2,7 @@
 #ifndef RENKU_RUN002_CANDIDATE_REPORT_STATE_H
 #define RENKU_RUN002_CANDIDATE_REPORT_STATE_H
 #include "PlatformEvidence.h"
-#include "../owner/CandidateBootResult.h"
+#include "CandidateBootResult.h"
 
 // This production merge helper is shared by the report ioctl and host tests.
 inline bool n150_merge_candidate_report(n150_platform_status_v2& details,
