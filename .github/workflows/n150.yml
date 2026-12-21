@@ -88,13 +88,15 @@ jobs:
             mkdir generated && cd generated
             ../configure --cross-tools-prefix /tools/cross-tools-x86_64/bin/x86_64-unknown-haiku- --distro-compatibility default
             echo "JAM_GRIST_TARGET=<driver>n150_run002"
-            jam -n "<driver>n150_run002" 2>&1 | tee ../out/n150_run002-jam-target-dryrun.log
-            grep -Fq "Run002ReportDriver.cpp" ../out/n150_run002-jam-target-dryrun.log
-            grep -Fq "n150_run002" ../out/n150_run002-jam-target-dryrun.log
+            set -o pipefail
+            jam -n "<driver>n150_run002" 2>&1 | tee n150_run002-jam-target-dryrun.log
+            grep -Fq "Run002ReportDriver.cpp" n150_run002-jam-target-dryrun.log
+            grep -Fq "objects/haiku/x86_64/release/add-ons/kernel/generic/n150_offscreen_review/n150_run002" n150_run002-jam-target-dryrun.log
             jam -q -j4 intel_extreme intel_extreme.accelerant intel_extreme_n150.accelerant \
               n150_offscreen_review "<driver>n150_run002" n150_platform_46d4_contract \
               n150_display_owner n150-candidate-report
           ' 2>&1 | tee ../out/build.log
+          cp generated/n150_run002-jam-target-dryrun.log ../out/
           bash ../experiments/run002/kernel/verify-native-outputs.sh generated ../out
           cd ../out
           grep -q 'preserved Intel scanout' <(strings intel_extreme)
