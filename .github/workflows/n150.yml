@@ -29,28 +29,44 @@ jobs:
           bash experiments/run002/run-host-tests.sh 2>&1 | tee out/cp36-host-tests.log
           status=${PIPESTATUS[0]}
           set -e
-          printf 'CP36_HOST_TEST_EXIT_CODE=%s\\n' "$status" > out/CP36-HOST-TEST-STATUS.txt
+          printf 'CP36_HOST_TEST_EXIT_CODE=%s\n' "$status" > out/CP36-HOST-TEST-STATUS.txt
           exit "$status"
       - name: CP35 baseline replay
         run: |
           set -euo pipefail
+          mkdir -p out
           kit=experiments/run002/review
-          if test -s "$kit/cp35-replay-inputs.tar.xz" && test -s "$kit/cp35-replay-inputs.tar.xz.sha256"; then
-            (
-              cd "$kit"
-              sha256sum -c cp35-replay-inputs.tar.xz.sha256
-            )
-            mkdir -p "$RUNNER_TEMP/cp35"
-            tar -xJf "$kit/cp35-replay-inputs.tar.xz" -C "$RUNNER_TEMP/cp35"
+          test -s "$kit/cp35-replay-inputs.tar.xz"
+          test -s "$kit/cp35-replay-inputs.tar.xz.sha256"
+          (
+            cd "$kit"
+            sha256sum -c cp35-replay-inputs.tar.xz.sha256
+          )
+          mkdir -p "$RUNNER_TEMP/cp35"
+          tar -xJf "$kit/cp35-replay-inputs.tar.xz" -C "$RUNNER_TEMP/cp35"
+          if test -s "$RUNNER_TEMP/cp35/evidence/blobs-cp35.tsv"; then
             export CP35_REFERENCE_KIT="$RUNNER_TEMP/cp35"
-            bash experiments/run002/review/replay-cp35.sh 2>&1 | tee out/cp35-baseline-replay.log
-            echo "CP35_BASELINE_REPLAY=PASS" > out/CP35-BASELINE-STATUS.txt
+          elif test -s "$RUNNER_TEMP/cp35/reference-kit/evidence/blobs-cp35.tsv"; then
+            export CP35_REFERENCE_KIT="$RUNNER_TEMP/cp35/reference-kit"
           else
-            printf '%s\\n' \
-              'CP35_BASELINE_REPLAY=NOT_RUN' \
-              'reason=review input archive or SHA-256 sidecar is missing' \
-              'the original FileNotFoundError occurred before baseline execution' \
-              > out/CP35-BASELINE-STATUS.txt
+            echo "CP35 extracted contents:"
+            find "$RUNNER_TEMP/cp35" -maxdepth 4 -type f -print | sort
+            echo "CP35_REFERENCE_KIT root does not contain evidence/blobs-cp35.tsv" >&2
+            exit 2
+          fi
+          test -s "$CP35_REFERENCE_KIT/evidence/blobs-cp35.tsv"
+          test -s "$CP35_REFERENCE_KIT/review/R17-ledger.patch"
+          printf '%s\n' 'CP35_REPLAY_COMMAND=bash experiments/run002/review/replay-cp35.sh' > out/CP35-BASELINE-STATUS.txt
+          set +e
+          bash experiments/run002/review/replay-cp35.sh 2>&1 | tee out/cp35-baseline-replay.log
+          status=${PIPESTATUS[0]}
+          set -e
+          printf 'CP35_BASELINE_REPLAY_EXIT_CODE=%s\n' "$status" >> out/CP35-BASELINE-STATUS.txt
+          if test "$status" -eq 0; then
+            echo "CP35_BASELINE_REPLAY=PASS" >> out/CP35-BASELINE-STATUS.txt
+          else
+            echo "CP35_BASELINE_REPLAY=FAIL" >> out/CP35-BASELINE-STATUS.txt
+            exit "$status"
           fi
       - name: Build x86_64 modules
         run: |
