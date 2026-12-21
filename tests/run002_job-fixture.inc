@@ -10,6 +10,8 @@ using namespace n150_copy;
 alignas(4096) static uint8_t bytes[kGpuPage * (kPageCount + kGlobalPages)];
 struct Fake {
 	bool paired = false, translated=false, sealBlocked=false, sealed=false;
+	bool blt=false,nativeColorFill=false;
+	BltRequest bltRequest{};
 	bool area = false, lease = false, ggtt = false, liveOwner = true, done = false,
 		visible = true, dmaLive = true, safeScanout = true, failReserve = false, failGgtt = false,
 		failDrop = false, failDelete = false, reenter = false;
@@ -56,7 +58,7 @@ static Preflight inspect(void*, JobProof& p)
 	static const DmaRange denied{0x100000, 0x200000};
 	p = {{0x8086,0x46d4,0x1e50,0x8039,0,9},
 		{0,UINT64_C(0x600000000000011d),0x22510,0x22514,0x22518,0x2251c,0x22550},
-		{0x800000,0x8000},{0x807000,4096},nullptr,0,clear,8,{{&denied,1,UINT64_C(1)<<39},{&denied,1,UINT64_C(1)<<39}},3,g->paired};
+		{0x800000,0x8000},{0x807000,4096},nullptr,0,clear,8,{{&denied,1,UINT64_C(1)<<39},{&denied,1,UINT64_C(1)<<39}},3,g->paired||g->nativeColorFill};
 	return Preflight::Ready;
 }
 static uint64_t now(void*) { return ++g->ticks; }
@@ -123,12 +125,28 @@ static JobPlatform platform()
 }
 static void mockCompletion(bool stale, bool copy=true, bool fill=true)
 {
-	// Model only: never used by native code.
-	if (copy) memcpy(bytes + kDestinationPage * kGpuPage + kGuard,
-		bytes + kSourcePage * kGpuPage + kGuard, g->paired ? kPairedBytes : kPayload);
-	if (g->paired && fill)
-		for (size_t i=0;i<kPairedBytes;++i)
-			bytes[kDestinationPage*kGpuPage+kFillOffset+i]=expectedByte(0,i,{true,g->ring[31]});
+	if (g->blt) {
+		const auto& request=g->bltRequest;
+		auto* source=bytes+kSourcePage*kGpuPage;
+		auto* destination=bytes+kDestinationPage*kGpuPage;
+		if (request.operation==uint32_t(BltOperation::Copy) && copy) {
+			for (uint32_t y=0;y<request.height;++y)
+				memcpy(destination+request.destinationOffset+y*request.destinationPitch,
+					source+request.sourceOffset+y*request.sourcePitch,request.width*4);
+		} else if (request.operation==uint32_t(BltOperation::Fill) && fill) {
+			for (uint32_t y=0;y<request.height;++y)
+				for (uint32_t x=0;x<request.width;++x)
+					memcpy(destination+request.destinationOffset+y*request.destinationPitch+x*4,
+						&request.color,4);
+		}
+	} else {
+		// Existing pattern-only model.
+		if (copy) memcpy(bytes + kDestinationPage * kGpuPage + kGuard,
+			bytes + kSourcePage * kGpuPage + kGuard, g->paired ? kPairedBytes : kPayload);
+		if (g->paired && fill)
+			for (size_t i=0;i<kPairedBytes;++i)
+				bytes[kDestinationPage*kGpuPage+kFillOffset+i]=expectedByte(0,i,{true,g->ring[31]});
+	}
 	g->hwsp[0x100/4] = g->ring[g->paired ? 43 : 29] - stale;
 	g->evidence[0] = g->ring[3]; g->evidence[1] = g->ring[7];
 	auto* words=reinterpret_cast<uint64_t*>(g->hwsp);

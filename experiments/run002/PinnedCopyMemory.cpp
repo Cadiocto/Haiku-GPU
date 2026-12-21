@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <KernelExport.h>
+#include <string.h>
 #include "MapPinnedPages.h"
 
 namespace n150_copy {
@@ -18,6 +19,10 @@ static int32_t freeCopy(PinnedCopyMemory& memory)
 	for (auto& page : memory.privatePages) page = {};
 	memory.stagedNonce = 0;
 	memory.stagedPattern = {};
+	memory.stagedBlt = {};
+	memory.hasBlt = false;
+	memset(memory.bltSourceExpected,0,sizeof(memory.bltSourceExpected));
+	memset(memory.bltDestinationExpected,0,sizeof(memory.bltDestinationExpected));
 	if (memory.area >= 0) {
 		const status_t result = delete_area(memory.area);
 		if (result != B_OK)
@@ -108,5 +113,86 @@ Check checkPinnedCopy(const PinnedCopyMemory& memory, const Completion& c)
 	return inspect(bytes + kSourcePage * kGpuPage,
 		bytes + kDestinationPage * kGpuPage, kStorage,
 		memory.stagedNonce, c, memory.stagedPattern);
+}
+
+bool stagePinnedBlt(PinnedCopyMemory& memory,uint32_t nonce,const BltRequest& request,
+	const void* source,const void* destination)
+{
+	if (!memory.cpu || !memory.root || memory.mapped<kPageCount || !nonce
+		|| memory.stagedNonce || !validBltRequest(request) || !destination
+		|| (request.operation==uint32_t(BltOperation::Fill) && source))
+		return false;
+	const bool copy=request.operation==uint32_t(BltOperation::Copy);
+	const uintptr_t dst=reinterpret_cast<uintptr_t>(destination);
+	if (!dst || dst>UINTPTR_MAX-kBacking) return false;
+	uintptr_t src=0;
+	if (copy) {
+		src=reinterpret_cast<uintptr_t>(source);
+		if (!src || src>UINTPTR_MAX-kBacking
+			|| (src<dst ? dst-src<kBacking : src-dst<kBacking))
+			return false;
+	}
+	const uintptr_t privateStart=reinterpret_cast<uintptr_t>(memory.cpu);
+	const uintptr_t privateBytes=uintptr_t(memory.mapped)*kGpuPage;
+	const uintptr_t privateEnd=privateStart+privateBytes;
+	if (privateEnd<privateStart || (dst<privateEnd && privateStart<dst+kBacking)
+		|| (copy && src<privateEnd && privateStart<src+kBacking))
+		return false;
+
+	auto* bytes=static_cast<uint8_t*>(memory.cpu);
+	auto* stagedSource=bytes+kSourcePage*kGpuPage;
+	auto* stagedDestination=bytes+kDestinationPage*kGpuPage;
+	memset(stagedSource,0,kBacking);
+	if (copy) memcpy(stagedSource,source,kBacking);
+	memcpy(stagedDestination,destination,kBacking);
+	memcpy(memory.bltSourceExpected,stagedSource,kBacking);
+	memcpy(memory.bltDestinationExpected,stagedDestination,kBacking);
+	if (copy) {
+		for (uint32_t y=0;y<request.height;++y)
+			memcpy(memory.bltDestinationExpected+request.destinationOffset+y*request.destinationPitch,
+				memory.bltSourceExpected+request.sourceOffset+y*request.sourcePitch,
+				size_t(request.width)*4);
+	} else {
+		for (uint32_t y=0;y<request.height;++y)
+			for (uint32_t x=0;x<request.width;++x)
+				memcpy(memory.bltDestinationExpected+request.destinationOffset+y*request.destinationPitch+x*4,
+					&request.color,sizeof(request.color));
+	}
+	memory.stagedBlt=request;
+	memory.hasBlt=true;
+	memory.stagedPattern={};
+	memory.stagedNonce=nonce;
+	return true;
+}
+
+Check checkPinnedBlt(const PinnedCopyMemory& memory,const Completion& c)
+{
+	if (!memory.cpu || !memory.root || memory.mapped<kPageCount
+		|| !memory.stagedNonce || !memory.hasBlt || !validBltRequest(memory.stagedBlt))
+		return {Result::BadInput,0,kBacking};
+	if (!c.retired || !c.expectedSequence || c.sequence!=c.expectedSequence
+		|| c.nonce!=memory.stagedNonce || c.complement!=~memory.stagedNonce)
+		return {Result::NoCompletion,0,kBacking};
+	if (!c.cpuVisible) return {Result::NotVisible,0,kBacking};
+	const auto* bytes=static_cast<const uint8_t*>(memory.cpu);
+	const auto* source=bytes+kSourcePage*kGpuPage;
+	const auto* destination=bytes+kDestinationPage*kGpuPage;
+	for (size_t i=0;i<kBacking;++i)
+		if (source[i]!=memory.bltSourceExpected[i])
+			return {Result::SourceChanged,0,i};
+	size_t mismatch=0,first=kBacking;
+	const auto& request=memory.stagedBlt;
+	for (size_t i=0;i<kBacking;++i) {
+		if (destination[i]==memory.bltDestinationExpected[i]) continue;
+		bool inside=false;
+		for (uint32_t y=0;y<request.height;++y) {
+			const size_t begin=request.destinationOffset+size_t(y)*request.destinationPitch;
+			const size_t end=begin+size_t(request.width)*4;
+			if (i>=begin && i<end) { inside=true; break; }
+		}
+		if (!inside) return {Result::GuardChanged,0,i};
+		if (mismatch++==0) first=i;
+	}
+	return {mismatch ? Result::WrongDestination : Result::Passed,mismatch,first,Result::Passed};
 }
 } // namespace n150_copy

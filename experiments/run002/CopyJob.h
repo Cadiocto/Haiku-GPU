@@ -62,6 +62,7 @@ public:
 	// plan under the same retained device epoch before granting a reservation.
 	explicit CopyJob(const JobPlatform& platform) : fPlatform(platform) {}
 	JobStatus prepare(uint64_t client, Pattern = {});
+	JobStatus prepareBlt(uint64_t client,const BltRequest&,const void* source,void* destination);
 	JobStatus submit(uint64_t client, uint64_t deadlineUs);
 	JobStatus poll(Check&);
 	JobStatus close(uint64_t client);
@@ -71,11 +72,15 @@ public:
 	JobStatus renew();
 	Preflight preflight(JobProof& out) const;
 private:
+	JobStatus prepareInternal(uint64_t,Pattern,const BltRequest*,const void*,void*);
 	JobStatus cleanup();
 	JobStatus quarantine();
 	const JobPlatform fPlatform;
 	bool fLock = false;
 	bool fGgtt = false, fEverPublished = false, fSafeRetired = false;
+	bool fHasBlt=false;
+	void* fBltDestination=nullptr;
+	uint32_t fBltDestinationBytes=0;
 	uint64_t fDeadline = 0, fClient = 0, fLastClock = 0;
 	uint32_t fNonce = 0;
 	JobProof fProof{};

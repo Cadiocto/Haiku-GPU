@@ -277,3 +277,16 @@ Run #23 (50748847915, built source SHA `576ef2a35ce68816ff070a0e1133ae05247698a8
 - Tests: **NOT RUN in this checkpoint**. The C++ regression cases have been added but not compiled or executed here; no PASS is claimed.
 - Safety: no GPU command was submitted; no DMA/VT-d/ownership/quarantine rule changed; no scanout or RC2 change.
 - Next: connect this request to pinned source/destination staging and the existing `CopyJob` retirement/verifier path, then add surface/session handles and an actual user-space consumer.
+
+
+## CP37-C incremental checkpoint 2 — pinned BLT staging and CopyJob integration
+
+- Base HEAD: `d40239343f79f759a1708ff4a503ef68a0d67dcc`.
+- Extended `PinnedCopyMemory` with kernel-side full-surface source/destination snapshots, fixed Fill/Copy staging, byte-exact full-buffer verification, source-preservation checks and destination guard verification.
+- Extended the existing `CopyJob` with `prepareBlt()`. The normal `prepare/submit/poll/cleanup` state machine, private PPGTT mappings, DMA/VT-d admission, GGTT reservation, CSB, publication, retirement, and quarantine remain the owner path. The destination surface is updated only after actual retirement and complete pixel/guard verification.
+- Added forwarding through `NativeCopySession` and `CandidateEngineOwner`; this remains one resident device owner, not one owner per file descriptor.
+- Failure handling: a rejected/uncertain publication or timeout clears borrowed surface pointers. Quarantined private DMA backing is not released. Fill rejects a source pointer and is admitted only when the existing native-color-fill capability is qualified.
+- Regression changes: `tests/run002_pinned.cpp`, `tests/run002_job-fixture.inc`, `tests/run002_job.cpp`, and `tests/run002_blt_rect.cpp`. They exercise independent pitches, fill/copy output, complete source preservation, guard corruption, invalid geometry, overlapping surfaces and unsupported fill.
+- Tests: **NOT RUN in this checkpoint**. Host tests are wired into the existing runner, but no compile/run PASS is claimed.
+- Safety: no MMIO/GPU submission was performed; no owner, DMA, VT-d, scanout or quarantine admission was weakened. No RC2 binary or installed RenkuOS was changed.
+- Next: publish the versioned kernel rendering device/API and client adapter, then connect a concrete pinned RenkuOS offscreen consumer. BCS0 remains hardware-disabled absent a real qualified platform owner.

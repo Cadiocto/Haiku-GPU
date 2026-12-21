@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "run002_job-fixture.inc"
 #include <initializer_list>
+#include <array>
 int main()
 {
 	Check c{};
@@ -129,5 +130,73 @@ int main()
 		assert(job.poll(c)==JobStatus::Verified && c.fillResult==Result::Passed);
 		assert(!f.area && !f.lease && !f.ggtt && !f.sealed);
 	}
+
+	// Same production CopyJob and Native BCS packet path with a validated
+	// non-pattern rectangle copy. The expected full buffer is independent of
+	// the mock GPU operation, and source must remain unchanged.
+	{
+		Fake f; g=&f; f.blt=true;
+		CopyJob job(platform());
+		std::array<uint8_t,kBacking> source{},destination{},sourceBefore{},expected{};
+		for(size_t i=0;i<kBacking;++i) {
+			source[i]=uint8_t(i*17u+3u);
+			destination[i]=uint8_t(i*29u+7u);
+		}
+		sourceBefore=source; expected=destination;
+		const BltRequest request{1,uint32_t(BltOperation::Copy),uint32_t(BltFormat::XRGB8888),
+			3,2,32,48,32,64,uint32_t(kBacking),uint32_t(kBacking),0,0};
+		for(uint32_t y=0;y<request.height;++y)
+			memcpy(expected.data()+request.destinationOffset+y*request.destinationPitch,
+				source.data()+request.sourceOffset+y*request.sourcePitch,request.width*4);
+		f.bltRequest=request;
+		assert(job.prepareBlt(47,request,source.data(),destination.data())==JobStatus::Ready);
+		assert(f.ring[11]==0x50800008 && f.ring[12]==((3u<<24)|48)
+			&& f.ring[14]==((2u<<16)|3u));
+		assert(job.submit(47,200)==JobStatus::Submitted);
+		mockCompletion(false);
+		assert(job.poll(c)==JobStatus::Verified);
+		assert(source==sourceBefore && destination==expected);
+	}
+	// Solid fill uses the same production CopyJob, but requires the existing
+	// platform color-fill capability bit. No caller-supplied GPU address exists.
+	{
+		Fake f; g=&f; f.blt=true; f.nativeColorFill=true;
+		CopyJob job(platform());
+		std::array<uint8_t,kBacking> destination{},expected{};
+		for(size_t i=0;i<kBacking;++i) destination[i]=uint8_t(i*11u+5u);
+		expected=destination;
+		const BltRequest request{1,uint32_t(BltOperation::Fill),uint32_t(BltFormat::XRGB8888),
+			2,3,0,32,0,96,0,uint32_t(kBacking),0xfedcbafe,0};
+		for(uint32_t y=0;y<request.height;++y)
+			for(uint32_t x=0;x<request.width;++x)
+				memcpy(expected.data()+request.destinationOffset+y*request.destinationPitch+x*4,
+					&request.color,4);
+		f.bltRequest=request;
+		assert(job.prepareBlt(48,request,nullptr,destination.data())==JobStatus::Ready);
+		assert(f.ring[11]==0x54300005 && f.ring[12]==(0x03f00000u|32u)
+			&& f.ring[17]==request.color);
+		assert(job.submit(48,200)==JobStatus::Submitted);
+		mockCompletion(false);
+		assert(job.poll(c)==JobStatus::Verified && destination==expected);
+	}
+	// Invalid rectangles and unsupported fill fail closed before GGTT/MMIO.
+	{
+		Fake f; g=&f; CopyJob job(platform());
+		std::array<uint8_t,kBacking> source{},destination{};
+		const BltRequest valid{1,uint32_t(BltOperation::Copy),uint32_t(BltFormat::XRGB8888),
+			4,2,32,64,32,64,uint32_t(kBacking),uint32_t(kBacking),0,0};
+		auto bad=valid; bad.width=0;
+		assert(job.prepareBlt(49,bad,source.data(),destination.data())==JobStatus::Blocked);
+		bad=valid; bad.sourceOffset=UINT32_MAX;
+		assert(job.prepareBlt(49,bad,source.data(),destination.data())==JobStatus::Blocked);
+		assert(job.prepareBlt(49,valid,source.data(),source.data())==JobStatus::StageFailed);
+		assert(!f.writes && !f.ggtt && !f.lease && !f.area);
+		const BltRequest fill{1,uint32_t(BltOperation::Fill),uint32_t(BltFormat::XRGB8888),
+			2,2,0,32,0,64,0,uint32_t(kBacking),0xff112233,0};
+		assert(job.prepareBlt(50,fill,nullptr,destination.data())==JobStatus::Blocked);
+		assert(job.prepareBlt(51,fill,source.data(),destination.data())==JobStatus::Blocked);
+		assert(!f.writes && !f.ggtt && !f.lease && !f.area);
+	}
+
 	puts("PASS: fixed BCS job, concurrency, closure, quarantine and cleanup counters (mock device)");
 }

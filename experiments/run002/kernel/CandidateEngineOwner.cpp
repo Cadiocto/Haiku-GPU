@@ -35,6 +35,11 @@ int32_t CandidateEngineOwner::start(DmaRange regs,GgttSpan allowed,NativeWakePro
 	return fSession.start(regs,allowed,wake);
 }
 JobStatus CandidateEngineOwner::prepare(uint64_t client,Pattern p) { return fSession.prepare(client,p); }
+JobStatus CandidateEngineOwner::prepareBlt(uint64_t client,const BltRequest& request,
+	const void* source,void* destination)
+{
+	return fSession.prepareBlt(client,request,source,destination);
+}
 JobStatus CandidateEngineOwner::submit(uint64_t client,uint64_t deadline) { return fSession.submit(client,deadline); }
 JobStatus CandidateEngineOwner::poll(Check& c) { return fSession.poll(c); }
 JobStatus CandidateEngineOwner::cancel(uint64_t client) { return fSession.cancel(client); }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <KernelExport.h>
+#include <string.h>
 #include "CopyJob.h"
 
 namespace n150_copy {
@@ -44,7 +45,23 @@ Preflight CopyJob::preflight(JobProof& out) const
 	return Preflight::Ready;
 }
 
-JobStatus CopyJob::prepare(uint64_t client, Pattern pattern)
+JobStatus CopyJob::prepare(uint64_t client,Pattern pattern)
+{
+	return prepareInternal(client,pattern,nullptr,nullptr,nullptr);
+}
+
+JobStatus CopyJob::prepareBlt(uint64_t client,const BltRequest& request,
+	const void* source,void* destination)
+{
+	if (!validBltRequest(request) || !destination
+		|| (request.operation==uint32_t(BltOperation::Copy) && !source)
+		|| (request.operation==uint32_t(BltOperation::Fill) && source))
+		return JobStatus::Blocked;
+	return prepareInternal(client,{},&request,source,destination);
+}
+
+JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
+	const BltRequest* blt,const void* source,void* destination)
 {
 	TryLock lock(fLock);
 	if (!lock) return JobStatus::Busy;
@@ -53,10 +70,17 @@ JobStatus CopyJob::prepare(uint64_t client, Pattern pattern)
 		|| fLifetime.state() != BcsLifetime::Idle) return JobStatus::Busy;
 	if (preflight(fProof) != Preflight::Ready) return JobStatus::Blocked;
 	const auto& p = fProof;
-	if ((pattern.paired && (pattern.solid || !pattern.nativeSolid))
-		|| (pattern.nativeSolid && (!p.nativeColorFill || (!pattern.solid && !pattern.paired))))
-		return JobStatus::Blocked;
-	pattern.nativeSolid=(pattern.solid || pattern.paired) && p.nativeColorFill;
+	if (blt) {
+		if (!validBltRequest(*blt) || !destination
+			|| (blt->operation==uint32_t(BltOperation::Copy) && !source)
+			|| (blt->operation==uint32_t(BltOperation::Fill) && !p.nativeColorFill))
+			return JobStatus::Blocked;
+	} else {
+		if ((pattern.paired && (pattern.solid || !pattern.nativeSolid))
+			|| (pattern.nativeSolid && (!p.nativeColorFill || (!pattern.solid && !pattern.paired))))
+			return JobStatus::Blocked;
+		pattern.nativeSolid=(pattern.solid || pattern.paired) && p.nativeColorFill;
+	}
 	if (!planGgtt(p.allowed,p.scanout,p.occupied,p.occupiedCount,p.clear,p.clearCount,fPlan)
 		|| !fPlatform.broker.stillOwned(fPlatform.broker.cookie,p.lease,p.profile,fPlan))
 		return JobStatus::Blocked;
@@ -73,8 +97,12 @@ JobStatus CopyJob::prepare(uint64_t client, Pattern pattern)
 		return cleanup() == JobStatus::Ready ? JobStatus::StageFailed : JobStatus::CleanupPending;
 	};
 	if (fNonce == kPoison || ~fNonce == kPoison
-		|| allocatePinnedCopy(fMemory,fPlatform.dma,p.pat,p.memoryPolicy,true) != B_OK
-		|| !stagePinnedCopy(fMemory,fNonce,pattern)) return fail();
+		|| allocatePinnedCopy(fMemory,fPlatform.dma,p.pat,p.memoryPolicy,true) != B_OK)
+		return fail();
+	const bool staged=blt
+		? stagePinnedBlt(fMemory,fNonce,*blt,source,destination)
+		: stagePinnedCopy(fMemory,fNonce,pattern);
+	if (!staged) return fail();
 
 	auto* ring = reinterpret_cast<uint32_t*>(fMemory.global[0].cpu);
 	auto* hwsp = reinterpret_cast<uint32_t*>(fMemory.global[1].cpu);
@@ -84,13 +112,19 @@ JobStatus CopyJob::prepare(uint64_t client, Pattern pattern)
 	const RingInput in{fPlan.ring.offset,fPlan.hwsp.offset,fPlan.evidence.offset,
 		fPlan.context.offset,fTicket.sequence,fNonce};
 	RingTails tails{};
+	const bool packed=blt
+		? packBcsRing(in,ring,kGpuPage/4,tails,*blt)
+		: packBcsRing(in,ring,kGpuPage/4,tails,pattern);
 	if (!fCsb.arm(fMemory.global[1].cpu,fTicket)
-		|| !packBcsRing(in,ring,kGpuPage/4,tails,pattern)
+		|| !packed
 		|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)
 		|| (fPlatform.syncCpu && !fPlatform.syncCpu(fPlatform.cookie,fMemory,true))) return fail();
 	fGgtt = true;
 	if (!fPlatform.reserveAndStage(fPlatform.cookie,p,fPlan,fMemory.global,fMemory.root,tails)
 		|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return fail();
+	fHasBlt=blt!=nullptr;
+	fBltDestination=blt ? destination : nullptr;
+	fBltDestinationBytes=blt ? blt->destinationBytes : 0;
 	return JobStatus::Ready;
 }
 
@@ -138,6 +172,9 @@ JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs)
 		// LOAD publication may have occurred, but dispatch did not prove it.
 		// Keep custody and report uncertainty without setting a submitted bit.
 		fEverPublished = true;
+		// Once publication is uncertain, caller-owned surfaces are no longer
+		// referenced. The private DMA backing remains quarantined in this job.
+		fHasBlt=false; fBltDestination=nullptr; fBltDestinationBytes=0;
 		return JobStatus::PublicationUncertain;
 	}
 	fMemory.fMayBePublished = false; // no register write was attempted
@@ -149,6 +186,7 @@ JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs)
 JobStatus CopyJob::quarantine()
 {
 	fLifetime.timeout(fTicket);
+	fHasBlt=false; fBltDestination=nullptr; fBltDestinationBytes=0;
 	return JobStatus::Quarantine;
 }
 
@@ -181,7 +219,7 @@ JobStatus CopyJob::poll(Check& out)
 	if (c.sequence != fTicket.sequence || c.nonce != fNonce || c.complement != ~fNonce)
 		return JobStatus::Pending;
 	const bool paired=fMemory.stagedPattern.paired;
-	const Check verify = checkPinnedCopy(fMemory,c);
+	const Check verify = fHasBlt ? checkPinnedBlt(fMemory,c) : checkPinnedCopy(fMemory,c);
 	if (!fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return quarantine();
 	const auto ended=fPlatform.broker.nowUs(fPlatform.broker.cookie);
 	if (ended < fLastClock || ended >= fDeadline
@@ -192,6 +230,10 @@ JobStatus CopyJob::poll(Check& out)
 	out = verify;
 	if (!fLifetime.retire(fTicket,true,true,true,true)) return quarantine();
 	fSafeRetired = fMemory.fRetired = true;
+	if (fHasBlt && verify.result==Result::Passed && fBltDestination
+		&& fBltDestinationBytes==kBacking)
+		memcpy(fBltDestination,fMemory.bltDestinationExpected,fBltDestinationBytes);
+	fHasBlt=false; fBltDestination=nullptr; fBltDestinationBytes=0;
 	fClient = 0;
 	if (cleanup() != JobStatus::Ready) return JobStatus::CleanupPending;
 	return out.result == Result::Passed
@@ -211,6 +253,7 @@ JobStatus CopyJob::cleanup()
 		: releaseUnpublishedCopy(fMemory);
 	if (result != B_OK) return JobStatus::CleanupPending;
 	fEverPublished = fSafeRetired = false;
+	fHasBlt=false; fBltDestination=nullptr; fBltDestinationBytes=0;
 	return JobStatus::Ready;
 }
 

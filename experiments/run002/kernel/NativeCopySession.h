@@ -19,6 +19,7 @@ public:
 	NativeCopySession& operator=(const NativeCopySession&)=delete;
 	int32_t start(DmaRange registers,GgttSpan allowed,NativeWakeProfile);
 	JobStatus prepare(uint64_t client,Pattern);
+	JobStatus prepareBlt(uint64_t client,const BltRequest&,const void* source,void* destination);
 	JobStatus submit(uint64_t client,uint64_t deadlineUs);
 	JobStatus poll(Check&);
 	JobStatus cancel(uint64_t client);

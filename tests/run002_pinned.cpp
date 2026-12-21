@@ -103,6 +103,42 @@ int main()
 	assert(allocatePinnedCopy(mem,owner,3,blocked) == B_BAD_DATA && mapped == kPageCount);
 	for (auto b : bytes) assert(b == 0x26); // no page-table stores before full admission
 	assert(!areaLive && !held);
+
+	// Production source/destination staging and whole-buffer verifier for
+	// bounded XRGB8888 rectangles; this path never submits hardware work.
+	{
+		assert(allocatePinnedCopy(mem,owner,3,policy)==B_OK);
+		alignas(32) uint8_t src[kBacking],dst[kBacking],before[kBacking],expected[kBacking];
+		for(size_t i=0;i<kBacking;++i) {
+			src[i]=uint8_t(i*7u+1u); dst[i]=uint8_t(i*13u+9u);
+		}
+		memcpy(before,src,kBacking); memcpy(expected,dst,kBacking);
+		const BltRequest request{1,uint32_t(BltOperation::Copy),uint32_t(BltFormat::XRGB8888),
+			5,2,32,64,32,96,uint32_t(kBacking),uint32_t(kBacking),0,0};
+		for(uint32_t y=0;y<request.height;++y)
+			memcpy(expected+request.destinationOffset+y*request.destinationPitch,
+				src+request.sourceOffset+y*request.sourcePitch,request.width*4);
+		assert(stagePinnedBlt(mem,0x9100abcd,request,src,dst));
+		assert(memcmp(mem.bltSourceExpected,src,kBacking)==0);
+		assert(memcmp(mem.bltDestinationExpected,expected,kBacking)==0);
+		const Completion complete{7,7,0x9100abcd,~uint32_t(0x9100abcd),true,true};
+		assert(checkPinnedBlt(mem,complete).result==Result::WrongDestination);
+		auto* privateSource=bytes+kSourcePage*kGpuPage;
+		auto* privateDestination=bytes+kDestinationPage*kGpuPage;
+		for(uint32_t y=0;y<request.height;++y)
+			memcpy(privateDestination+request.destinationOffset+y*request.destinationPitch,
+				privateSource+request.sourceOffset+y*request.sourcePitch,request.width*4);
+		assert(checkPinnedBlt(mem,complete).result==Result::Passed);
+		assert(checkPinnedBlt(mem,complete).fillResult==Result::Passed);
+		assert(memcmp(src,before,kBacking)==0);
+		privateSource[0]^=1;
+		assert(checkPinnedBlt(mem,complete).result==Result::SourceChanged);
+		privateSource[0]^=1;
+		privateDestination[0]^=1;
+		assert(checkPinnedBlt(mem,complete).result==Result::GuardChanged);
+		assert(releaseUnpublishedCopy(mem)==B_OK);
+	}
+
 	puts("PASS: physical exclusions, duplicate and width checks before DMA and IOVA checks before PTE stores");
 	puts("PASS: mock kernel pinned allocator, partial failure and cleanup retry");
 }

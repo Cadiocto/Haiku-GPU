@@ -43,6 +43,8 @@ int main()
 	badRequest=copy; badRequest.sourceOffset=UINT32_MAX; assert(!validBltRequest(badRequest));
 	badRequest=copy; badRequest.destinationOffset=UINT32_MAX; assert(!validBltRequest(badRequest));
 	badRequest=copy; badRequest.sourcePitch=0; assert(!validBltRequest(badRequest));
+	badRequest=copy; badRequest.sourcePitch=32764; badRequest.width=1;
+	badRequest.height=1; assert(!validBltRequest(badRequest));
 	badRequest=copy; badRequest.destinationPitch=4; assert(!validBltRequest(badRequest));
 	badRequest=copy; badRequest.sourceBytes=4096; assert(!validBltRequest(badRequest));
 	badRequest=copy; badRequest.format=UINT32_MAX; assert(!validBltRequest(badRequest));

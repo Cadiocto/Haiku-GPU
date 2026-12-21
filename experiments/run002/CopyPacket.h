@@ -50,7 +50,7 @@ static_assert(sizeof(BltRequest) == 52, "BltRequest ABI v1");
 inline bool validBltRect(uint32_t offset,uint32_t pitch,uint32_t width,
 	uint32_t height,uint32_t bytes)
 {
-	if (bytes != kBacking || (offset & 31) || !pitch || (pitch & 3)
+	if (bytes != kBacking || (offset & 31) || !pitch || pitch > bytes || (pitch & 3)
 		|| pitch > 32764 || !width || width > 512 || !height || height > 512
 		|| uint64_t(width) * 4 > pitch || offset >= bytes)
 		return false;

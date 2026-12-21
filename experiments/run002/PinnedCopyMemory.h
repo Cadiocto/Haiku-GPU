@@ -66,6 +66,10 @@ struct PinnedCopyMemory {
 	DmaPage privatePages[kPageCount]{};
 	uint32_t stagedNonce = 0;
 	Pattern stagedPattern{};
+	BltRequest stagedBlt{};
+	bool hasBlt = false;
+	uint8_t bltSourceExpected[kBacking]{};
+	uint8_t bltDestinationExpected[kBacking]{};
 private:
 	friend class CopyJob;
 	friend int32_t releaseUnpublishedCopy(PinnedCopyMemory&);
@@ -82,7 +86,10 @@ int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
 // These functions require CPU ownership/visibility; they cannot establish it.
 bool stagePinnedCopy(PinnedCopyMemory& memory, uint32_t nonce,
 	Pattern pattern = {});
+bool stagePinnedBlt(PinnedCopyMemory& memory,uint32_t nonce,const BltRequest&,
+	const void* source,const void* destination);
 Check checkPinnedCopy(const PinnedCopyMemory& memory, const Completion& c);
+Check checkPinnedBlt(const PinnedCopyMemory& memory,const Completion& c);
 // ONLY valid prior to hardware publication. No caller can publish these
 // pages through this component. Future scheduler needs explicit lifetime API.
 int32_t releaseUnpublishedCopy(PinnedCopyMemory& memory);

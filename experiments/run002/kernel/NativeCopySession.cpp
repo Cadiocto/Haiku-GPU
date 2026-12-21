@@ -84,6 +84,12 @@ JobStatus NativeCopySession::prepare(uint64_t client,Pattern p)
 {
 	return fReady ? fController.queue().prepare(client,p) : JobStatus::Blocked;
 }
+JobStatus NativeCopySession::prepareBlt(uint64_t client,const BltRequest& request,
+	const void* source,void* destination)
+{
+	return fReady ? fController.queue().prepareBlt(client,request,source,destination)
+		: JobStatus::Blocked;
+}
 JobStatus NativeCopySession::submit(uint64_t client,uint64_t deadline)
 {
 	return fReady ? fController.queue().submit(client,deadline) : JobStatus::Blocked;

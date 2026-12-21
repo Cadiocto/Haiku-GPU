@@ -17,6 +17,7 @@ public:
 	CandidateEngineOwner& operator=(const CandidateEngineOwner&)=delete;
 	int32_t start(DmaRange regs,GgttSpan allowed,NativeWakeProfile wake);
 	JobStatus prepare(uint64_t client,Pattern);
+	JobStatus prepareBlt(uint64_t client,const BltRequest&,const void* source,void* destination);
 	JobStatus submit(uint64_t client,uint64_t deadlineUs);
 	JobStatus poll(Check&);
 	JobStatus cancel(uint64_t client);
