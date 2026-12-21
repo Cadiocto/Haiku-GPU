@@ -67,6 +67,8 @@ done
 "$work/bcs-cache-policy"
 "$work/qualified46d4"
 "$cxx" "${flags[@]}" tests/run002_blt_rect.cpp -o "$work/blt-rect"
+"$cxx" "${flags[@]}" tests/run002_render_abi.cpp -o "$work/render-abi"
+"$work/render-abi"
 "$work/blt-rect"
 PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_candidate_ledger.py
 PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_candidate_ledger_r17.py

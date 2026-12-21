@@ -300,3 +300,14 @@ Run #23 (50748847915, built source SHA `576ef2a35ce68816ff070a0e1133ae05247698a8
 - Added a test-only state observation (`hasBorrowedSurface()`) and two mock regressions in `tests/run002_job.cpp`: cleanup-pending close and definite pre-publication refusal.
 - Tests: **NOT RUN**. Local clone is blocked by DNS resolution; no PASS is claimed. These cases are included in the next sequential host workflow.
 - No BCS submission, ownership or quarantine relaxation.
+
+
+## CP37-C checkpoint 3A — versioned rendering device and protected surface handles
+
+- Base HEAD: `d16a1be09bd1face217a117f30f42e4524559620`.
+- Added versioned `RenderAbi.h` with fixed XRGB8888 Fill/Copy request IDs, fixed-size control ABI, backend state, and bounded logical surface descriptors.
+- Added one resident `NativeRenderService` inside the existing `n150_offscreen_review` module. It obtains the exact candidate platform profile and routes rendering operations through the same single `CandidateEngineOwner` and `CopyJob`; failure to obtain ownership/admission remains fail-closed.
+- Added the separate `n150_render` kernel device with per-open generation-tagged handles, per-open fixed surface slots, team checks, dimension/pitch metadata, bounded read/write transfer, cross-session rejection, stale-handle rejection, and no user-supplied GPU/physical/DMA address or command buffer.
+- Added host ABI/rectangle boundary test `tests/run002_render_abi.cpp`; included in `run-host-tests.sh`.
+- Tests: **NOT RUN**. Local clone failed DNS resolution. The next normal push will run the full serial host/CP35/native workflow; no PASS is claimed.
+- Safety: device open/query/allocation does not imply BCS submission. BCS only starts on a validated operation through the retained platform owner. No DMA/VT-d, ownership, quarantine, scanout or RC2 policy changed.

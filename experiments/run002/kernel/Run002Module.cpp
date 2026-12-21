@@ -17,6 +17,7 @@
 #include "NativePinProof.h"
 #include "CandidateBootExercise.h"
 #include "CandidateBootProfile.h"
+#include "NativeRenderService.h"
 extern n150_candidate_boot_exercise gN150BootExercise;
 extern n150_candidate_boot_profile gN150VendorProfile;
 
@@ -336,5 +337,6 @@ status_t ops(int32 op, ...)
 n150_probe_module_info sInfo = {{RENKU_N150_NO_SUBMIT_MODULE,0,ops},probe};
 }
 extern "C" {
-module_info* modules[] = {&gN150BootExercise.info,&gN150VendorProfile.info,&sInfo.info,nullptr};
+module_info* modules[] = {&gN150BootExercise.info,&gN150VendorProfile.info,
+	&gN150RenderService.info,&sInfo.info,nullptr};
 }

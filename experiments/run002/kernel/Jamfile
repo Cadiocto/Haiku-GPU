@@ -20,6 +20,7 @@ KernelAddon n150_offscreen_review :
 	CandidateEngineOwner.cpp
 	CandidateBootExercise.cpp
 	CandidateVendorProfile.cpp
+	NativeRenderService.cpp
 	NativeForcewake.cpp
 	NativeCache.cpp
 	NativeCachePolicy.cpp
@@ -51,3 +52,6 @@ KernelAddon n150_display_owner : NativeDisplayOwner.cpp NativeScanout.cpp ;
 
 KernelAddon <driver>n150_buffer_lab : BufferLabDriver.cpp ;
 Application n150-buffer-lab-smoke : buffer-lab-smoke.cpp : libbe.so ;
+
+KernelAddon <driver>n150_render : NativeRenderDriver.cpp ;
+Application n150-render-client : n150-render-client.cpp : libroot.so ;
