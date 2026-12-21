@@ -242,3 +242,13 @@ The next workflow checkpoint expands the same serial native job to run the CP36 
 - The production state is fail-closed; the test incorrectly required \`register_views=0\`. Correct expectation is three retained register views until safe recovery is proven. This is not a successful cleanup.
 - CP35 replay and native build did not execute because host qualification failed first. No Live/QEMU/physical execution occurred.
 - Next: update the one fixture predicate and rerun. If host qualification passes, execute CP35 baseline replay from the committed, checksum-verified review kit, then native RUN002 build.
+
+
+## CP36 execution checkpoint — run 18 failure and predecessor fixture correction
+
+- Branch `fix/intel-extreme-n150`; run [50735117146](https://github.com/Cadiocto/Haiku-GPU/actions/runs/50735117146), source `bcbdf77a067b88e518e75250ac0898edf9b77d1e`, failed in the host qualification step (exit 134).
+- The zero-root negative case now passes the parser's `InvalidInput` precondition: the test passes root address 0. The independent 38-bit host-address-width rejection remains unchanged.
+- The next negative case exposed a second malformed fixture. `(base+1)|1` is a root-table entry with the present bit set; the parser masks the low attribute bits and resolves it back to the already-read root page. That is a cycle/alias condition, not an invalid page address.
+- Correction: the `InvalidPage` fixture now passes a raw, non-page-aligned root address `base+1`, which is rejected by the parser's page validation before the reader is called. Production parser code and fail-closed checks are unchanged.
+- Run 18 had passed the earlier host suites and provider fixtures before the predecessor suite reached this assertion. CP35 replay and native RUN002 build were skipped because the complete host script did not exit 0.
+- The initial zero-root fix is committed as `bcbdf77a067b88e518e75250ac0898edf9b77d1e` (parent `ac3748c6f7f0a1329215fb4f2ff15a27d0c6b01f)); this correction and the run-18 evidence are being committed separately. No Live/QEMU/physical test was run. Historical R17 remains FAILED.

@@ -85,8 +85,8 @@ int main()
 	puts("PASS synthetic host-address width below supported minimum");
 	reset(); deny=0;
 	expectSnapshotFailure(VtdPredecessorFailure::ReadFailed,"root page read failure");
-	reset(); pages[0][0]=(base+1)|1;
-	expectSnapshotFailure(VtdPredecessorFailure::InvalidPage,"unaligned child page");
+	reset();
+	expectSnapshotFailure(VtdPredecessorFailure::InvalidPage,"unaligned root page",base+1);
 	reset(); pages[0][2]=(base+4096)|1;
 	expectSnapshotFailure(VtdPredecessorFailure::RootForeignEntry,"foreign root entry");
 	reset(); pages[0][0]=(base+4096);
