@@ -71,3 +71,53 @@ M01–M37 are grouped refusal families that should not definitely publish a GPU 
 The matrix uses existing failure enums only. Where the source currently lacks a latch, the matrix records that diagnostic defect instead of inventing a code. It intentionally excludes physical addresses, IOVAs, page-table contents and firmware-private memory data.
 
 **Coverage disposition:** existing unit tests cover meaningful subcomponents, especially predecessor parsing and latch invariants. They do not prove the full producer-to-CLI round trip. CP37 host execution remains NOT RUN because the checkout is unavailable in this execution environment.
+
+
+## Exact source locations for matrix IDs
+
+All paths and line ranges refer to the audited source tree. Conditions are the branch predicates summarized in the matching matrix row.
+
+| ID | Exact source file and function | Guard / branch lines |
+|---|---|---:|
+| M01 | experiments/run002/owner/DisplayPublisher.inc — claimPanelOwner, openOwnedPanel | 12–26, 47–67 |
+| M02 | experiments/run002/kernel/CandidateBootExercise.cpp — launch | 57–60 |
+| M03 | experiments/run002/kernel/CandidateVendorProfile.cpp — qualified | 66–85 |
+| M04 | experiments/run002/kernel/CandidateBootExercise.cpp — launch | 61–67 |
+| M05 | experiments/run002/kernel/CandidateEngineOwner.cpp — start | 32–36 |
+| M06 | experiments/run002/kernel/NativeCopySession.cpp — start | 33–43 |
+| M07 | experiments/run002/kernel/NativeTranslatedDma.cpp — acquire | 252–269 |
+| M08 | experiments/run002/kernel/NativeTranslatedDma.cpp — acquire | 277–288 |
+| M09 | experiments/run002/kernel/NativeTranslatedDma.cpp — acquire, buildPolicy | 289–296; 212–240 |
+| M10 | experiments/run002/kernel/NativeTranslatedDma.cpp — acquire | 297–306 |
+| M11 | experiments/run002/kernel/NativeTranslatedDma.cpp — acquire | 307–312 |
+| M12 | experiments/run002/kernel/NativeTranslatedDma.cpp — acquire | 313–315 |
+| M13 | experiments/run002/kernel/NativeTranslatedDma.cpp — acquire, bootCoverageFailure | 17–32, 319–324 |
+| M14 | experiments/run002/kernel/NativeTranslatedDma.cpp — acquire | 324–329 |
+| M15 | experiments/run002/kernel/NativeTranslatedDma.cpp — acquire, readPrior; Platform46d4::reserved | 328–330; 131–134; Platform46d4.cpp 189–214 |
+| M16 | experiments/run002/kernel/NativeTranslatedDma.cpp — acquire | 330–335 |
+| M17 | experiments/run002/kernel/NativeTranslatedDma.cpp — acquire | 336–338 |
+| M18 | experiments/run002/kernel/NativeTranslatedDma.cpp — readPrior | 93–116 |
+| M19 | experiments/run002/kernel/NativeTranslatedDma.cpp — readPrior; Platform46d4::reserved | 119–134; Platform46d4.cpp 189–214 |
+| M20 | experiments/run002/kernel/NativeTranslatedDma.cpp — readPrior | 135–147 |
+| M21 | experiments/run002/kernel/NativeTranslatedDma.cpp — readPrior | 149–165 |
+| M22 | experiments/run002/VtdPredecessor.cpp — snapshotVtdPredecessor, Walk::page; NativeTranslatedDma::predecessorFailure | VtdPredecessor.cpp 49–70, 103–117; NativeTranslatedDma.cpp 33–54, 343–349 |
+| M23 | experiments/run002/VtdPredecessor.cpp — Walk::root | 11–25 |
+| M24 | experiments/run002/VtdPredecessor.cpp — Walk::root, Walk::node | 27–37, 84–93 |
+| M25 | experiments/run002/VtdPredecessor.cpp — Walk::page, Walk::node | 49–70, 72–95 |
+| M26 | experiments/run002/VtdPredecessor.cpp — matchVtdPredecessor; NativeTranslatedDma::matchPrior | VtdPredecessor.cpp 119–139; NativeTranslatedDma.cpp 168–188 |
+| M27 | experiments/run002/kernel/NativeTranslatedDma.cpp — hold, map, seal initial checks | 371–401 |
+| M28 | experiments/run002/kernel/NativeTranslatedDma.cpp — seal, matchPrior | 399–413 |
+| M29 | experiments/run002/kernel/NativeTranslatedDma.cpp — seal, fImage.prepare | 402–405 |
+| M30 | experiments/run002/kernel/NativeTranslatedDma.cpp — seal, syncPinnedVtdTables and post-stage revalidation | 406–413 |
+| M31 | experiments/run002/kernel/NativeTranslatedDma.cpp — seal; Platform46d4.cpp — park/unpark | NativeTranslatedDma.cpp 414–419; Platform46d4.cpp 216–247 |
+| M32 | experiments/run002/kernel/NativeTranslatedDma.cpp — seal, VtdRegisterLease::activate result | 420–433 |
+| M33 | experiments/run002/kernel/NativeTranslatedDma.cpp — seal, drop | 435–470 |
+| M34 | experiments/run002/kernel/NativeCopySession.cpp — start, stop | 33–70, 89–107 |
+| M35 | experiments/run002/kernel/NativeCopyController.cpp — inspect; experiments/run002/CopyJob.cpp — preflight | NativeCopyController.cpp 35–56; CopyJob.cpp 19–45 |
+| M36 | experiments/run002/CopyJob.cpp — prepare | 47–94 |
+| M37 | experiments/run002/PinnedCopyMemory.cpp — allocatePinnedCopy; experiments/run002/CopyJob.cpp — prepare/submit | PinnedCopyMemory.cpp 44–87; CopyJob.cpp 65–94, 97–145 |
+| M38 | experiments/run002/CopyJob.cpp — submit; CandidateBootExercise.cpp — verifyOperation/launch; Run002ReportDriver.cpp — v2 mapping | CopyJob.cpp 129–144; CandidateBootExercise.cpp 20–39, 71–84; Run002ReportDriver.cpp 73–80 |
+| M39 | experiments/run002/owner/CandidateBootResult.h — n150_finish_outcome/n150_valid_outcome; PlatformEvidence.h — pass validation | CandidateBootResult.h 26–57; PlatformEvidence.h 245–249 |
+| M40 | experiments/run002/kernel/PlatformEvidence.h — n150_valid_platform_status_v2; tests/run002_platform_evidence.cpp | PlatformEvidence.h 209–250; tests/run002_platform_evidence.cpp 19–118 |
+
+The rows intentionally group several tightly related predicates. The line references let a reviewer expand each group into individual source guards. M38 is a possible-publication quarantine, not a clean pre-submit refusal.

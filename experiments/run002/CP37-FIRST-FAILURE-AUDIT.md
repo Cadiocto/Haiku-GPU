@@ -239,3 +239,50 @@ Do not modify admission rules, EFI/DMAR validation, VT-d ownership checks, mappi
 - Physical attach, live VT-d owner acquisition, BCS0 publication/retirement, GPU rendering, acceleration, Iris/Mesa and hardware video decode remain outside this audit and unproven.
 
 **Disposition:** This audit identifies real diagnostic defects. CP37 is not complete until the missing offline host coverage/fixes are implemented and qualified. RUN002 remains OPEN; R17 remains FAILED.
+
+
+## 12. Critical source line index
+
+The following line references are to the audited branch source at HEAD 00e09760fa053127b22c5089fbd12a74d5f7223c. They are provided to make each producer/consumer claim directly reviewable.
+
+| Source path | Function / declaration | Relevant lines | Diagnostic significance |
+|---|---|---:|---|
+| experiments/run002/kernel/FirstFailure.h | n150_latch_first_failure | 6–20 | Immutable first-failure tuple and input range checks |
+| experiments/run002/kernel/PlatformEvidence.h | v1 structure and enum declarations | 27–175 | v1 prefix and symbolic stage/failure/DMA/GPU/verification/outcome values |
+| experiments/run002/kernel/PlatformEvidence.h | n150_platform_status_v2 and static assertions | 178–207 | v2 extension, 112-byte layout and field offsets |
+| experiments/run002/kernel/PlatformEvidence.h | n150_valid_platform_status_v2 | 209–250 | Cross-field validation; terminal-failure missing-cause gap |
+| experiments/run002/kernel/Platform46d4.cpp | describe | 67–112 | Early platform discovery/profile refusals without typed latch |
+| experiments/run002/kernel/Platform46d4.cpp | retain | 114–130 | Early owner/scanout retain refusals without typed latch |
+| experiments/run002/kernel/Platform46d4.cpp | grant | 132–188 | Typed grant rejection helper and DMAR/EFI/aperture checks |
+| experiments/run002/kernel/Platform46d4.cpp | reserved | 189–214 | Typed predecessor reservation/EFI/VM ownership refusals |
+| experiments/run002/kernel/Platform46d4.cpp | park / parked / unpark | 216–247 | Bool-only park/unpark refusals and cleanup state |
+| experiments/run002/kernel/Platform46d4.cpp | failure / dmaState / cleanup | 259–277 | Separate firstFailure, DMA transition and cleanup callbacks |
+| experiments/run002/kernel/Platform46d4.cpp | diagnostics / diagnosticsV2 / ops | 292–329 | v1/v2 publication and initial field values |
+| experiments/run002/kernel/NativeTranslatedDma.cpp | bootCoverageFailure / predecessorFailure | 17–54 | Enum translation for EFI coverage and predecessor parser |
+| experiments/run002/kernel/NativeTranslatedDma.cpp | readPrior | 93–166 | Predecessor range, EFI inventory, reservation, mapping, read and unmap guards |
+| experiments/run002/kernel/NativeTranslatedDma.cpp | matchPrior | 168–188 | Prior tree reread, drift and first-failure behavior |
+| experiments/run002/kernel/NativeTranslatedDma.cpp | latchFailure / setDmaState / reportCleanup | 191–210 | Local latch and separate provider callback publication |
+| experiments/run002/kernel/NativeTranslatedDma.cpp | acquire | 252–357 | Lease, profile, grant, policy, DRHD, arm, EFI, reservation, allocation, predecessor and N150_ARMED guards |
+| experiments/run002/kernel/NativeTranslatedDma.cpp | seal | 389–442 | Pre-activation checks, parking, attempted/active/quarantine register transition |
+| experiments/run002/kernel/NativeTranslatedDma.cpp | drop / release | 444–510 | Restore/unpark/discard and retained cleanup/quarantine paths |
+| experiments/run002/kernel/NativeCopySession.cpp | start / stop | 33–107 | Local session startup refusals, failure lambda and independent cleanup |
+| experiments/run002/kernel/CandidateVendorProfile.cpp | qualified | 66–104 | Provider/profile failure collapse and missing diagnosticsV2 requirement |
+| experiments/run002/kernel/CandidateEngineOwner.cpp | start | 32–36 | Missing inspect callback admission refusal |
+| experiments/run002/kernel/NativeCopyController.cpp | inspect | 35–56 | Owner, scanout, DMA policy, PAT/cache and GGTT preflight |
+| experiments/run002/CopyJob.cpp | preflight | 19–45 | Required callback, identity, DMA, scanout, GGTT, power/cache/BCS gates |
+| experiments/run002/CopyJob.cpp | prepare | 47–94 | Job state, pattern, GGTT plan, pinned allocation, stage, CSB and reserve checks |
+| experiments/run002/CopyJob.cpp | submit | 97–145 | Definite publication, uncertain publication and definite pre-publication refusal |
+| experiments/run002/PinnedCopyMemory.cpp | allocatePinnedCopy | 44–87 | Hold, create_area, map pages, PPGTT and cleanup refusals |
+| experiments/run002/kernel/CandidateBootExercise.cpp | verifyOperation | 20–39 | Prepare, deadline/shutdown, submit and possible-publication result propagation |
+| experiments/run002/kernel/CandidateBootExercise.cpp | launch / report | 41–123 | Boot result creation, definite submitted/verified masks, cleanup and outcome |
+| experiments/run002/owner/DisplayPublisher.inc | openOwnedPanel | 47–67 | Actual boot-time start_once trigger after successful display attach |
+| experiments/run002/kernel/Run002ReportDriver.cpp | reportControl, v2 ioctl | 37–90 | Provider snapshot + candidate merge + v2 validation + user copy |
+| experiments/run002/kernel/Run002ReportDriver.cpp | legacy/v1 and candidate result ioctl | 91–139 | Separate v1 and legacy report reads |
+| experiments/run002/kernel/n150-candidate-report.cpp | main | 9–66 | CLI v1/v2 reads, v2 validation, status output and misleading legacy label |
+| experiments/run002/VtdPredecessor.cpp | Walk::root / page / node | 11–95 | Synthetic predecessor tree parse refusal guards |
+| experiments/run002/VtdPredecessor.cpp | snapshotVtdPredecessor / matchVtdPredecessor | 103–139 | Input checks, parse and immutable reread |
+| tests/run002_platform_evidence.cpp | main | 8–127 | ABI/latch/cleanup/quarantine/validator controls |
+| tests/run002_candidate_status.cpp | main | 6–35 | Legacy candidate status and false-success controls |
+| tests/run002_vtd_predecessor.cpp | main | 61–142 | Synthetic predecessor refusal and reread cases |
+
+This index is intentionally tied to the audited tree SHA. Recompute line numbers if the branch source changes before a follow-on implementation.
