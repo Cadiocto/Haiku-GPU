@@ -4,7 +4,7 @@
 #include <lock.h>
 #include "CandidateBootProfile.h"
 #include "CandidatePlatformContract.h"
-#include "../owner/CandidateContractGate.h"
+#include "CandidateContractGate.h"
 
 using namespace n150_copy;
 namespace {
