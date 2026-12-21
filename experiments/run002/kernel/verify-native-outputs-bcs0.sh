@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Strict ELF/ABI audit for the CP37-D BCS0-only native targets.
+set -euo pipefail
+GENERATED=${1:?usage: verify-native-outputs-bcs0.sh GENERATED_DIR OUTPUT_DIR}
+OUT=${2:?usage: verify-native-outputs-bcs0.sh GENERATED_DIR OUTPUT_DIR}
+mkdir -p "$OUT"
+self=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$self/../../.." && pwd)
+inventory="$OUT/BCS0-NATIVE-INVENTORY.txt"
+: >"$inventory"
+
+targets=(
+  intel_extreme
+  intel_extreme.accelerant
+  intel_extreme_n150.accelerant
+  intel_extreme_n150_candidate
+  n150_offscreen_review
+  n150_run002
+  n150_platform_46d4_contract
+  n150_display_owner
+  n150-report
+  n150-candidate-report
+)
+
+require_symbol() {
+  local name="$1" symbol="$2"
+  awk -v wanted="$symbol" '$5 == "GLOBAL" && $7 != "UND" && $8 == wanted { found=1 } END { exit !found }' \
+    "$OUT/$name.symbols" || { echo "MISSING_SYMBOL=$name:$symbol" >&2; exit 1; }
+  printf 'SYMBOL PASS %s %s\n' "$name" "$symbol" >>"$inventory"
+}
+require_string() {
+  local name="$1" value="$2"
+  grep -Fq -- "$value" "$OUT/$name.strings" || { echo "MISSING_STRING=$name:$value" >&2; exit 1; }
+  printf 'STRING PASS %s %s\n' "$name" "$value" >>"$inventory"
+}
+require_needed() {
+  local name="$1" library="$2"
+  grep -Fq "Shared library: [$library]" "$OUT/$name.dynamic" \
+    || { echo "MISSING_NEEDED=$name:$library" >&2; exit 1; }
+  printf 'NEEDED PASS %s %s\n' "$name" "$library" >>"$inventory"
+}
+for name in "${targets[@]}"; do
+  mapfile -t matches < <(find "$GENERATED" -type f -name "$name" -print | sort)
+  if [[ ${#matches[@]} -ne 1 ]]; then
+    echo "EXPECTED_EXACTLY_ONE_OUTPUT name=$name count=${#matches[@]}" >&2
+    printf '%s\n' "${matches[@]}" >&2
+    exit 1
+  fi
+  f="${matches[0]}"
+  file "$f" | tee "$OUT/$name.file"
+  readelf -h "$f" >"$OUT/$name.elf-header"
+  grep -Fq 'Class:                             ELF64' "$OUT/$name.elf-header"
+  grep -Eq 'Machine:.*X86-64' "$OUT/$name.elf-header"
+  readelf -Ws "$f" >"$OUT/$name.symbols"
+  readelf -d "$f" >"$OUT/$name.dynamic" 2>&1 || true
+  strings "$f" >"$OUT/$name.strings"
+  printf '%s\n' "$f" >"$OUT/$name.path"
+  cp "$f" "$OUT/$name"
+  printf 'ELF64_X86_64 PASS %s\nPATH %s\n' "$name" "$f" >>"$inventory"
+done
+for symbol in api_version init_hardware init_driver uninit_driver publish_devices find_device; do
+  require_symbol intel_extreme "$symbol"
+  require_symbol intel_extreme_n150_candidate "$symbol"
+done
+require_symbol intel_extreme.accelerant get_accelerant_hook
+require_symbol intel_extreme_n150.accelerant get_accelerant_hook
+
+require_symbol n150_offscreen_review modules
+require_string n150_offscreen_review 'generic/n150_offscreen_review/v5'
+if grep -Eq 'render_service/v1|misc/n150_render|NativeRenderService|RcsStage|Run002Rcs' \
+  "$OUT/n150_offscreen_review.strings"; then
+  echo "non-BCS0 payload found in n150_offscreen_review" >&2
+  exit 1
+fi
+require_symbol n150_platform_46d4_contract modules
+require_string n150_platform_46d4_contract 'generic/n150_platform_46d4_contract/v2'
+require_symbol n150_display_owner modules
+require_string n150_display_owner 'generic/n150_display_owner/v4'
+for symbol in api_version init_hardware init_driver uninit_driver publish_devices find_device; do
+  require_symbol n150_run002 "$symbol"
+done
+require_string n150_run002 'misc/n150_run002'
+require_symbol n150-report main
+require_needed n150-report libbe.so
+require_symbol n150-candidate-report main
+require_string n150-candidate-report '/dev/misc/n150_run002'
+require_needed n150-candidate-report libroot.so
+
+# The untouched RC2 accelerant payloads must be byte-identical.
+expected="$repo/experiments/run002/evidence/RC2-image.sha256"
+test -s "$expected"
+(cd "$OUT" && sha256sum intel_extreme.accelerant intel_extreme_n150.accelerant) \
+  >"$OUT/RC2-ACCELERANT-SHA256.txt"
+grep -E ' (intel_extreme\.accelerant|intel_extreme_n150\.accelerant)$' "$expected" \
+  >"$OUT/RC2-ACCELERANT-EXPECTED.txt"
+diff -u "$OUT/RC2-ACCELERANT-EXPECTED.txt" "$OUT/RC2-ACCELERANT-SHA256.txt"
+
+# Record target membership and reject accidental renderer/RCS artifacts
+# inside the dedicated candidate module source/output.
+for forbidden in n150_render n150-render-client n150_buffer_lab n150-buffer-lab-smoke; do
+  if grep -Fq "$forbidden" "$repo/experiments/run002/kernel/Jamfile.bcs0"; then
+    echo "FORBIDDEN_TARGET_IN_BCS0_JAMFILE=$forbidden" >&2
+    exit 1
+  fi
+done
+printf 'NATIVE_TARGET_COUNT=%s\nNATIVE_ELF_ABI=ELF64_X86_64\nRC2_ACCELERANTS=2/2_IDENTICAL\n' \
+  "${#targets[@]}" | tee -a "$inventory"
+printf 'CP37D_BCS0_NATIVE_OUTPUTS=PASS\n'

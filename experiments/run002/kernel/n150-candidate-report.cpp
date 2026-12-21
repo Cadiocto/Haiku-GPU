@@ -55,8 +55,15 @@ int main()
 		puts("platform_v2=unavailable first_failure=unavailable failure_stage=unavailable native_status=unavailable "
 			"cleanup_status=unavailable dma_transition=unavailable gpu_submission=unavailable");
 	}
-	if (r.outcome==N150_NOT_RUN) { puts("candidate_execution=NOT_RUN"); return 0; }
-	if (r.outcome==N150_RUNNING) { puts("candidate_execution=RUNNING"); return 2; }
+	// Keep the v2 candidate ledger compatible with the strict text validator.
+	// NOT_RUN and RUNNING are exact states; their zero/current masks are recorded
+	// on a separate line so historical v2 consumers remain compatible.
+	if (r.outcome==N150_NOT_RUN || r.outcome==N150_RUNNING) {
+		printf("candidate_masks submitted_mask=%" PRIu32 " verified_mask=%" PRIu32 "\n",
+			r.submitted,r.verified);
+		puts(r.outcome==N150_NOT_RUN ? "candidate_execution=NOT_RUN" : "candidate_execution=RUNNING");
+		return r.outcome==N150_RUNNING ? 2 : 0;
+	}
 	printf("candidate_execution=%s startup=%" PRId32 " teardown=%" PRId32
 		" copy_status=%" PRIu32 " copy_result=%" PRIu32 " color_fill_status=%" PRIu32
 		" color_fill_result=%" PRIu32 " submitted_mask=%" PRIu32 " verified_mask=%" PRIu32

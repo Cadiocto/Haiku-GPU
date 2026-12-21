@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# CP37-D: minimum BCS0 candidate only. RCS, renderer, media and client targets
+# remain in the full Jamfile but are not part of this Live image.
+SubDir HAIKU_TOP src add-ons kernel generic n150_offscreen_review ;
+
+UsePrivateKernelHeaders ;
+
+KernelAddon n150_offscreen_review :
+	Run002Module.cpp
+	NativePinProof.cpp
+	NativeGpuMmio.cpp
+	NativeCopyStage.cpp
+	NativeCopyController.cpp
+	NativeIdentityBackend.cpp
+	NativeVtdOwner.cpp
+	NativeVtdImage.cpp
+	NativeTranslatedDma.cpp
+	NativeEngineTopology.cpp
+	VtdRegisterLease.cpp
+	VtdPredecessor.cpp
+	NativeScanout.cpp
+	NativeCopySession.cpp
+	CandidateEngineOwner.cpp
+	CandidateBootExercise.cpp
+	CandidateVendorProfile.cpp
+	NativeForcewake.cpp
+	NativeCache.cpp
+	NativeCachePolicy.cpp
+	CopyJob.cpp
+	BcsDispatch.cpp
+	BcsContext.cpp
+	BcsPollingBinding.cpp
+	PinnedCopyMemory.cpp
+	IdentityDmaOwner.cpp
+	GgttReservation.cpp
+	;
+
+KernelAddon <driver>n150_run002 :
+	Run002ReportDriver.cpp
+	;
+
+Application n150-report : n150-report.cpp : libbe.so ;
+Application n150-candidate-report : n150-candidate-report.cpp : libroot.so ;
+
+KernelAddon n150_platform_46d4_contract :
+	Platform46d4.cpp NativeEnginePark.cpp NativeScanout.cpp
+	;
+
+KernelAddon n150_display_owner :
+	NativeDisplayOwner.cpp NativeScanout.cpp
+	;
