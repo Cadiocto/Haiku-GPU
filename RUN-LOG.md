@@ -488,3 +488,12 @@ Added dedicated `.github/workflows/n150-offline-pipeline.yml` with a push trigge
 The new workflow has one job and one concurrency group (`n150-build`). It orders Host Qualification, CP35 replay, disposable BCS0 staging, native Jam/minimum-anyboot build, ELF/RC2 verification, static HPKG checks, EFI/ESP verification, ISO creation, hash recording and evidence upload. The YAML and every embedded shell block passed syntax checks before publication. No QEMU/OVMF commands, guest boot, CandidateBootExercise invocation, GPU submission or physical-laptop action are part of this workflow. The ISO will remain unbooted.
 
 At the time this workflow commit was prepared, no new qualification stage had yet executed. First Actions run and all stage results are recorded in the subsequent dated entry. R17 hardware acceptance remains **FAILED — DO NOT REPEAT**; any physical attempt still requires separate owner approval naming the exact ISO and SHA-256.
+
+
+## 22 декабря 2026 · CP37-D Run #1 workflow checkout defect and correction
+
+Dedicated offline workflow source commit: `be904970ce5bd2090a9101b391359468fa621274`. GitHub Actions Run #1, ID `51059438621`, on that commit failed at step `Checkout candidate branch`, before Stage 0 and before any qualification script ran. The action log shows the checkout ref was evaluated as a leading backslash followed by the commit SHA (`\\be904970...`) and checkout reported that no branch/tag with that name existed. All qualification stages were skipped; no test, replay, staging, build, package, ESP or ISO step ran. No run artifact was created.
+
+Root cause: the workflow source contained a literal backslash immediately before every GitHub expression and every escaped shell parameter expression. The JavaScript raw-string generation retained the quoting backslashes rather than consuming them. The workflow source is corrected by removing only those unintended backslashes before dollar signs; the intended GitHub expressions and Bash expansions are now literal, e.g. `ref: ${{ github.sha }}`, `status=${PIPESTATUS[0]}`, and artifact names using `github.run_number`. No source code, host tests, baseline assets, staging logic, compiler flags, safety checks or project invariants were changed.
+
+Run #1 is **workflow-integration failure only**, not a host-test failure. It provides no qualification evidence. A new sequential run will be started by the workflow-fix push; no job rerun or uncorrected retry was performed.

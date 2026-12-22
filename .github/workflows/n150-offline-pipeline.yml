@@ -36,7 +36,7 @@ jobs:
       - name: Checkout candidate branch
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -60,7 +60,7 @@ jobs:
           mkdir -p out
           {
             printf 'REPOSITORY=Cadiocto/Haiku-GPU\n'
-            printf 'BRANCH=%s\n' "\${GITHUB_REF#refs/heads/}"
+            printf 'BRANCH=%s\n' "${GITHUB_REF#refs/heads/}"
             printf 'CANDIDATE_SHA=%s\n' "$(git rev-parse HEAD)"
             printf 'CANDIDATE_PARENT=%s\n' "$(git rev-parse HEAD^1)"
             printf 'INITIAL_CP37D_HEAD=%s\n' "$INITIAL_CP37D_HEAD"
@@ -95,7 +95,7 @@ jobs:
           set -euo pipefail
           set +e
           bash experiments/run002/run-bcs0-host-tests.sh 2>&1 | tee out/BCS0-host-tests.log
-          status=\${PIPESTATUS[0]}
+          status=${PIPESTATUS[0]}
           set -e
           printf 'CP37D_BCS0_HOST_EXIT_CODE=%s\n' "$status" >out/BCS0-HOST-STATUS.txt
           if [[ "$status" -ne 0 ]]; then
@@ -129,7 +129,7 @@ jobs:
           test -s "$CP35_REFERENCE_KIT/review/R17-ledger.patch"
           set +e
           bash experiments/run002/review/replay-cp35.sh 2>&1 | tee out/CP35-baseline-replay.log
-          status=\${PIPESTATUS[0]}
+          status=${PIPESTATUS[0]}
           set -e
           printf 'CP35_BASELINE_REPLAY_EXIT_CODE=%s\n' "$status" >out/CP35-BASELINE-STATUS.txt
           if [[ "$status" -ne 0 ]]; then
@@ -162,7 +162,7 @@ jobs:
               git -C os diff --stat
             } >out/BCS0-STAGED-SOURCE.txt
           ) 2>&1 | tee out/BCS0-staging.log
-          status=\${PIPESTATUS[0]}
+          status=${PIPESTATUS[0]}
           set -e
           printf 'BCS0_SOURCE_STAGING_EXIT_CODE=%s\n' "$status" >out/BCS0-STAGING-STATUS.txt
           if [[ "$status" -ne 0 ]]; then
@@ -198,16 +198,16 @@ jobs:
             n150-candidate-report
           )
           mkdir -p ../out-cp37d
-          jam -n "\${targets[@]}" >../out-cp37d/bcs0-native-dryrun.log 2>&1
+          jam -n "${targets[@]}" >../out-cp37d/bcs0-native-dryrun.log 2>&1
           grep -Fq 'Run002ReportDriver.cpp' ../out-cp37d/bcs0-native-dryrun.log
           if grep -E 'NativeRenderDriver.cpp|NativeRenderService.cpp|N150RenderAdapter.cpp|Run002Rcs.cpp|NativeRcsGgtt.cpp|PinnedRcsMemory.cpp|n150-render-client.cpp|BufferLabDriver.cpp' ../out-cp37d/bcs0-native-dryrun.log; then
             echo 'non-BCS0 target leaked into the native dry run' >&2
             exit 1
           fi
-          jam -q -j4 "\${targets[@]}" 2>&1 | tee ../out-cp37d/bcs0-native-build.log
+          jam -q -j4 "${targets[@]}" 2>&1 | tee ../out-cp37d/bcs0-native-build.log
           jam -q -j4 @minimum-anyboot 2>&1 | tee ../out-cp37d/minimum-anyboot-build.log
           BUILD
-          status=\${PIPESTATUS[0]}
+          status=${PIPESTATUS[0]}
           set -e
           printf 'NATIVE_BCS0_BUILD_EXIT_CODE=%s\n' "$status" >out/BCS0-BUILD-STATUS.txt
           if [[ "$status" -ne 0 ]]; then
@@ -232,7 +232,7 @@ jobs:
       - name: Stage 5 — native output inventory and RC2 qualification
         shell: bash
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           set +e
@@ -256,7 +256,7 @@ jobs:
               printf 'RENKUOS_SOURCE_SHA=%s\n' "$PINNED_RENKUOS_SHA"
             } >out/RC2-BASELINE-SOURCE.txt
           ) 2>&1 | tee out/BCS0-NATIVE-RC2-VERIFY.log
-          status=\${PIPESTATUS[0]}
+          status=${PIPESTATUS[0]}
           set -e
           printf 'NATIVE_OUTPUT_RC2_EXIT_CODE=%s\n' "$status" >out/BCS0-NATIVE-RC2-STATUS.txt
           if [[ "$status" -ne 0 ]]; then
@@ -276,47 +276,47 @@ jobs:
             set -euo pipefail
             g="$PWD/os/generated.x86_64"
             mapfile -t images < <(find "$g" -type f -name '*minimum-anyboot.iso' -print | sort)
-            if [[ \${#images[@]} -ne 1 ]]; then
-              printf 'Expected one minimum-anyboot ISO, found %s\n' "\${#images[@]}" >&2
-              printf '%s\n' "\${images[@]}" >&2
+            if [[ ${#images[@]} -ne 1 ]]; then
+              printf 'Expected one minimum-anyboot ISO, found %s\n' "${#images[@]}" >&2
+              printf '%s\n' "${images[@]}" >&2
               exit 1
             fi
             iso="$PWD/out/RenkuOS-N150-BCS0-Live.iso"
-            cp "\${images[0]}" "$iso"
+            cp "${images[0]}" "$iso"
             file "$iso" | tee out/BCS0-ISO-FILE.txt
             stat -c '%s' "$iso" | tee out/BCS0-ISO-SIZE-BYTES.txt
             sha256sum "$iso" | tee out/RenkuOS-N150-BCS0-Live.iso.sha256
 
             mapfile -t bfs < <(find "$g/objects/linux" -type f -name bfs_shell -perm -111 -print | sort)
-            if [[ \${#bfs[@]} -ne 1 ]]; then
-              printf 'Expected one bfs_shell, found %s\n' "\${#bfs[@]}" >&2
-              printf '%s\n' "\${bfs[@]}" >&2
+            if [[ ${#bfs[@]} -ne 1 ]]; then
+              printf 'Expected one bfs_shell, found %s\n' "${#bfs[@]}" >&2
+              printf '%s\n' "${bfs[@]}" >&2
               exit 1
             fi
             mapfile -t packages < <(find "$g/objects/linux" -type f -name package -perm -111 -print | sort)
-            if [[ \${#packages[@]} -ne 1 ]]; then
-              printf 'Expected one package utility, found %s\n' "\${#packages[@]}" >&2
-              printf '%s\n' "\${packages[@]}" >&2
+            if [[ ${#packages[@]} -ne 1 ]]; then
+              printf 'Expected one package utility, found %s\n' "${#packages[@]}" >&2
+              printf '%s\n' "${packages[@]}" >&2
               exit 1
             fi
             mapfile -t fats < <(find "$g/objects/linux" -type f -name fat_shell -perm -111 -print | sort)
             mapfile -t efis < <(find "$g" -type f -name BOOTX64.EFI -print | sort)
-            if [[ \${#fats[@]} -ne 1 || \${#efis[@]} -ne 1 ]]; then
+            if [[ ${#fats[@]} -ne 1 || ${#efis[@]} -ne 1 ]]; then
               echo 'EFI helper/loader inventory is ambiguous' >&2
-              printf 'fat_shell: %s\n' "\${fats[@]}" >&2
-              printf 'BOOTX64.EFI: %s\n' "\${efis[@]}" >&2
+              printf 'fat_shell: %s\n' "${fats[@]}" >&2
+              printf 'BOOTX64.EFI: %s\n' "${efis[@]}" >&2
               exit 1
             fi
 
             mkdir -p "$RUNNER_TEMP/cp37d-pristine"
             cp --reflink=auto "$iso" "$RUNNER_TEMP/cp37d-pristine/input.img"
             bash experiments/run002/kernel/extract-anyboot-test.sh \
-              "$RUNNER_TEMP/cp37d-pristine/input.img" "\${bfs[0]}" "$RUNNER_TEMP/cp37d-pristine"
+              "$RUNNER_TEMP/cp37d-pristine/input.img" "${bfs[0]}" "$RUNNER_TEMP/cp37d-pristine"
             bash experiments/run002/boot/check-candidate-package-bcs0.sh \
-              "$RUNNER_TEMP/cp37d-pristine/haiku.hpkg" "\${packages[0]}" out/native \
+              "$RUNNER_TEMP/cp37d-pristine/haiku.hpkg" "${packages[0]}" out/native \
               "$RUNNER_TEMP/renku-n150-24" "$PWD/out/package-static" \
               2>&1 | tee out/BCS0-PACKAGE-VERIFY.log
-            bash experiments/run002/boot/check-esp.sh "$iso" "\${fats[0]}" "\${efis[0]}" \
+            bash experiments/run002/boot/check-esp.sh "$iso" "${fats[0]}" "${efis[0]}" \
               2>&1 | tee out/BCS0-ESP-VERIFY.log
 
             {
@@ -335,7 +335,7 @@ jobs:
             find out -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >out/SHA256SUMS
             test -s out/SHA256SUMS
           ) 2>&1 | tee out/BCS0-OFFLINE-FINALIZE.log
-          status=\${PIPESTATUS[0]}
+          status=${PIPESTATUS[0]}
           set -e
           printf 'OFFLINE_FINALIZATION_EXIT_CODE=%s\n' "$status" >out/BCS0-OFFLINE-STATUS.txt
           if [[ "$status" -ne 0 ]]; then
@@ -348,7 +348,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: RenkuOS-N150-BCS0-Live-\${{ github.run_number }}
+          name: RenkuOS-N150-BCS0-Live-${{ github.run_number }}
           path: |
             out/RenkuOS-N150-BCS0-Live.iso
             out/RenkuOS-N150-BCS0-Live.iso.sha256
@@ -362,7 +362,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: CP37D-BCS0-offline-evidence-\${{ github.run_number }}
+          name: CP37D-BCS0-offline-evidence-${{ github.run_number }}
           path: |
             out/*.log
             out/*.txt

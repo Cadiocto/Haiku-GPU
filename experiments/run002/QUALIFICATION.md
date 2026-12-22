@@ -443,3 +443,8 @@ The Project Owner authorized offline qualification through generation of an **un
 | Live ISO generation | Exact ISO filename, size, SHA-256 and artifact metadata | PENDING |
 
 QEMU/OVMF, candidate boot, CandidateBootExercise, physical execution and GPU submissions are explicitly excluded. Building the minimum-anyboot image does not execute it. R17 remains **FAILED** and must not be repeated. Even if every offline stage passes, the result can only be `OFFLINE BCS0 LIVE ISO: QUALIFIED FOR SEPARATE HARDWARE REVIEW`; it cannot be reported as hardware accepted.
+
+
+#### Workflow integration attempt 1
+
+Run #1 (`51059438621`) failed in `actions/checkout` before Stage 0 because the workflow emitted an invalid checkout ref with a leading backslash before the expanded `github.sha`. Every qualification stage was skipped and no artifacts were produced. This is not a host qualification failure and supplies no stage PASS/FAIL evidence. The workflow-only correction removes unintended backslashes before dollar expressions. Retest pending; all offline qualification stages remain NOT RUN.
