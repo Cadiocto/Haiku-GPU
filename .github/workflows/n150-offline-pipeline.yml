@@ -12,6 +12,8 @@ on:
       - RUN-LOG.md
       - experiments/run002/QUALIFICATION.md
       - experiments/run002/evidence/**
+      - .github/workflows/n150-offline-pipeline.yml
+      - .github/workflows/n150-publish-run19-release.yml
 
 permissions:
   contents: read
@@ -193,7 +195,7 @@ jobs:
           cd generated.x86_64
           ../configure --cross-tools-prefix /tools/cross-tools-x86_64/bin/x86_64-unknown-haiku- --distro-compatibility default
           attribute_dir="$CP37D_HOST_REPO_PATH/os/generated.x86_64/attributes"
-          attribute_define="-D'HAIKU_BUILD_ATTRIBUTES_DIR=\"$attribute_dir\"'"
+          attribute_define="-D'HAIKU_BUILD_ATTRIBUTES_DIR=\\"$attribute_dir\\"'"
           targets=(
             intel_extreme.accelerant
             intel_extreme_n150.accelerant
@@ -214,8 +216,6 @@ jobs:
           fi
           jam -q -j4 "${targets[@]}" 2>&1 | tee ../out-cp37d/bcs0-native-build.log
           jam -q -j4 @minimum-anyboot 2>&1 | tee ../out-cp37d/minimum-anyboot-build.log
-          # libroot_build.so embeds this directory at compile time. The second
-          # bind mount makes the exact same absolute path visible outside Docker.
           grep -Fq -- "$attribute_define" ../out-cp37d/bcs0-native-dryrun.log
           test -d "$attribute_dir"
           test -w "$attribute_dir"
@@ -228,9 +228,6 @@ jobs:
             printf 'NATIVE_BCS0_BUILD=FAIL\n' >>out/BCS0-BUILD-STATUS.txt
             exit "$status"
           fi
-          # The pinned container runs as root and creates private build outputs.
-          # Reassign only the disposable generated tree to the runner so Stage 5/6
-          # can inspect native binaries and the unbooted ISO without permission errors.
           sudo chown -R "$(id -u):$(id -g)" "$PWD/os/generated.x86_64"
           host_attribute_dir="$PWD/os/generated.x86_64/attributes"
           test -d "$host_attribute_dir"
@@ -302,7 +299,7 @@ jobs:
             g="$PWD/os/generated.x86_64"
             build_lib="$g/objects/linux/lib"
             host_attribute_dir="$PWD/os/generated.x86_64/attributes"
-            host_attribute_define="-D'HAIKU_BUILD_ATTRIBUTES_DIR=\"$host_attribute_dir\"'"
+            host_attribute_define="-D'HAIKU_BUILD_ATTRIBUTES_DIR=\\"$host_attribute_dir\\"'"
             if [[ ! -d "$host_attribute_dir" || ! -w "$host_attribute_dir" ]]; then
               printf 'host attribute storage is not runner-visible/writable: %s\n' "$host_attribute_dir" >&2
               exit 1
@@ -330,7 +327,6 @@ jobs:
             file "$iso" | tee out/BCS0-ISO-FILE.txt
             stat -c '%s' "$iso" | tee out/BCS0-ISO-SIZE-BYTES.txt
             sha256sum "$iso" | tee out/RenkuOS-N150-BCS0-Live.iso.sha256
-
             mapfile -t bfs < <(find "$g/objects/linux" -type f -name bfs_shell -perm -111 -print | sort)
             if [[ ${#bfs[@]} -ne 1 ]]; then
               printf 'Expected one bfs_shell, found %s\n' "${#bfs[@]}" >&2
@@ -361,7 +357,6 @@ jobs:
             fi
             printf 'NATIVE_EFI_LOADER_PATH=%s\n' "${efi_loaders[0]}" | tee out/BCS0-EFI-LOADER.txt
             sha256sum "${efi_loaders[0]}" | tee -a out/BCS0-EFI-LOADER.txt
-
             mkdir -p "$RUNNER_TEMP/cp37d-pristine"
             cp --reflink=auto "$iso" "$RUNNER_TEMP/cp37d-pristine/input.img"
             bash experiments/run002/kernel/extract-anyboot-test.sh \
@@ -373,7 +368,6 @@ jobs:
             bash experiments/run002/boot/check-esp.sh \
               "$iso" "${fats[0]}" "${efi_loaders[0]}" \
               2>&1 | tee out/BCS0-ESP-VERIFY.log
-
             {
               printf 'OFFLINE_BCS0_PIPELINE=PASS\n'
               printf 'HOST_QUALIFICATION=PASS\nCP35_BASELINE_REPLAY=PASS\n'
