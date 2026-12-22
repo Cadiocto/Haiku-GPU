@@ -12,7 +12,9 @@ baseline=$(cd "${4:?pass extracted immutable RC2 baseline artifact directory}" &
 evidence=$(cd "${5:?pass evidence output directory}" && pwd)
 manifest="$here/../evidence/RC2-image.sha256"
 
-test -s "$hpkg" && test -x "$package" && test -s "$manifest"
+test -s "$hpkg"
+test -x "$package"
+test -s "$manifest"
 mkdir -p "$evidence"
 for name in intel_extreme intel_extreme.accelerant intel_extreme_n150.accelerant; do
 	mapfile -t matches < <(find "$baseline" -type f -name "$name" -print | sort)
@@ -50,12 +52,19 @@ for path in "$candidate" "$module" "$platform" "$display" "$report_driver" \
 	require_one "$path"
 done
 
-mapfile -t intel_owners < <(grep -E '(^|/)add-ons/kernel/drivers/(bin|dev/graphics)/intel_extreme[^/]*$' "$evidence/HPKG-PATHS.txt" || true)
-if [[ ${#intel_owners[@]} -ne 1 || "${intel_owners[0]}" != "$candidate" ]]; then
-	echo "candidate HPKG must contain exactly one Intel kernel owner: $candidate" >&2
-	printf '%s\n' "${intel_owners[@]}" >&2
-	exit 1
-fi
+# Haiku installs one binary and a dev/graphics link to that binary.
+# A second file with identical bytes or a link outside the extracted tree
+# is not an alias of this owner.
+alias_path=add-ons/kernel/drivers/dev/graphics/intel_extreme_n150_candidate
+require_one "$alias_path"
+while IFS= read -r path; do
+	case "$path" in
+		"$candidate"|"$alias_path") ;;
+		add-ons/kernel/drivers/*/intel_extreme*)
+			echo "unexpected Intel owner or alias: $path" >&2
+			exit 1 ;;
+	esac
+done <"$evidence/HPKG-PATHS.txt"
 if grep -Eq '(^|/)intel_extreme$' "$evidence/HPKG-PATHS.txt"; then
 	echo "stock intel_extreme kernel owner must remain outside candidate HPKG" >&2
 	exit 1
@@ -65,9 +74,14 @@ if grep -Ei 'n150[_-](render|buffer|media)|NativeRenderAdapter|N150RenderAdapter
 	exit 1
 fi
 
-files=("$candidate" "$module" "$platform" "$display" "$report_driver" \
+files=("$candidate" "$alias_path" "$module" "$platform" "$display" "$report_driver" \
 	"$report_app" "$candidate_app" "$accelerant" "$n150_accelerant")
 "$package" extract -C "$out" "$hpkg" "${files[@]}"
+test -f "$out/$candidate"
+test ! -L "$out/$candidate"
+test -L "$out/$alias_path"
+[[ "$(readlink "$out/$alias_path")" != /* ]]
+test "$(realpath -e "$out/$alias_path")" = "$out/$candidate"
 cmp "$native/intel_extreme_n150_candidate" "$out/$candidate"
 cmp "$native/n150_offscreen_review" "$out/$module"
 cmp "$native/n150_platform_46d4_contract" "$out/$platform"

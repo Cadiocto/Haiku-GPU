@@ -14,7 +14,7 @@ jobs:
       - name: Checkout candidate branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -32,6 +32,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p out
           set +e
           bash experiments/run002/run-bcs0-host-tests.sh 2>&1 | tee out/BCS0-host-tests.log
@@ -90,7 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           image=ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767
-          docker run --rm \
+          docker run --rm -i \
             -v "$PWD/os:/src" -w /src \
             -e HOME=/tmp -e TERM=dumb \
             "$image" bash -euo pipefail -s <<'BUILD'
@@ -110,6 +111,8 @@ jobs:
             n150-candidate-report
           )
           set -o pipefail
+          mkdir -p ../out-cp37d
+          test -d ../out-cp37d
           jam -n "${targets[@]}" >../out-cp37d/bcs0-native-dryrun.log 2>&1
           grep -Fq 'Run002ReportDriver.cpp' ../out-cp37d/bcs0-native-dryrun.log
           if grep -E 'NativeRenderDriver.cpp|NativeRenderService.cpp|N150RenderAdapter.cpp|Run002Rcs.cpp|NativeRcsGgtt.cpp|PinnedRcsMemory.cpp|n150-render-client.cpp' ../out-cp37d/bcs0-native-dryrun.log; then
@@ -120,11 +123,14 @@ jobs:
           jam -q -j4 @minimum-anyboot 2>&1 | tee ../out-cp37d/minimum-anyboot-build.log
           BUILD
           mkdir -p out
-          cp os/out-cp37d/*.log out/
+          for name in bcs0-native-dryrun bcs0-native-build minimum-anyboot-build; do
+            test -s "os/out-cp37d/$name.log"
+            cp "os/out-cp37d/$name.log" out/
+          done
           printf 'BUILD_SOURCE_SHA=%s\nRENKUOS_SOURCE_SHA=%s\nRUN_ID=%s\nRUN_NUMBER=%s\nIMAGE_TARGET=@minimum-anyboot\n' \
             "$GITHUB_SHA" "$(git -C os rev-parse HEAD)" "$GITHUB_RUN_ID" "$GITHUB_RUN_NUMBER" >out/BCS0-BUILD.txt
 
-      - name: Verify native outputs, RC2 accelerants and EFI system partition
+      - name: Verify native outputs, RC2 accelerants and record ISO hash
         shell: bash
         run: |
           set -euo pipefail
@@ -143,7 +149,54 @@ jobs:
           file "$iso" | tee out/BCS0-ISO-FILE.txt
           stat -c '%s' "$iso" | tee out/BCS0-ISO-SIZE-BYTES.txt
           sha256sum "$iso" | tee out/RenkuOS-N150-BCS0-Live.iso.sha256
-          mapfile -t fats < <(find "$os" -type f -name fat_shell -perm -111 -print | sort)
+
+      - name: Download immutable RC2 baseline artifact (Run 24)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/renku-n150-24"
+          gh run download 50750119798 --repo Cadiocto/Haiku-GPU \
+            --name renku-n150-24 --dir "$RUNNER_TEMP/renku-n150-24"
+          test -s "$RUNNER_TEMP/renku-n150-24/SHA256SUMS"
+          (cd "$RUNNER_TEMP/renku-n150-24" && sha256sum -c SHA256SUMS)
+          for name in intel_extreme intel_extreme.accelerant intel_extreme_n150.accelerant; do
+            test -s "$RUNNER_TEMP/renku-n150-24/$name"
+          done
+          printf 'RC2_BASELINE_RUN=50750119798\nRC2_BASELINE_ARTIFACT=renku-n150-24\n' \
+            >out/RC2-BASELINE-SOURCE.txt
+
+      - name: Verify static candidate package and separate RC2 baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          g="$PWD/os/generated.x86_64"
+          iso="$PWD/out/RenkuOS-N150-BCS0-Live.iso"
+          mapfile -t bfs < <(find "$g/objects/linux" -type f -name bfs_shell -perm -111 -print | sort)
+          test "${#bfs[@]}" -eq 1
+          mkdir -p "$RUNNER_TEMP/cp37d-pristine"
+          cp --reflink=auto "$iso" "$RUNNER_TEMP/cp37d-pristine/input.img"
+          bash experiments/run002/kernel/extract-anyboot-test.sh \
+            "$RUNNER_TEMP/cp37d-pristine/input.img" "${bfs[0]}" "$RUNNER_TEMP/cp37d-pristine"
+          mapfile -t packages < <(find "$g/objects/linux" -type f -name package -perm -111 -print | sort)
+          if [[ ${#packages[@]} -ne 1 ]]; then
+            printf 'Expected one package utility, found %s\n' "${#packages[@]}" >&2
+            printf '%s\n' "${packages[@]}" >&2
+            exit 1
+          fi
+          mkdir -p out/package-static
+          bash experiments/run002/boot/check-candidate-package-bcs0.sh \
+            "$RUNNER_TEMP/cp37d-pristine/haiku.hpkg" "${packages[0]}" out/native \
+            "$RUNNER_TEMP/renku-n150-24" "$PWD/out/package-static" \
+            2>&1 | tee out/BCS0-PACKAGE-VERIFY.log
+
+      - name: Verify EFI system partition
+        shell: bash
+        run: |
+          set -euo pipefail
+          g="$PWD/os/generated.x86_64"
+          mapfile -t fats < <(find "$g/objects/linux" -type f -name fat_shell -perm -111 -print | sort)
           mapfile -t efis < <(find "$g" -type f -name BOOTX64.EFI -print | sort)
           if [[ ${#fats[@]} -ne 1 || ${#efis[@]} -ne 1 ]]; then
             echo "EFI helper/loader inventory is ambiguous" >&2
@@ -151,7 +204,7 @@ jobs:
             printf 'BOOTX64.EFI: %s\n' "${efis[@]}" >&2
             exit 1
           fi
-          bash experiments/run002/boot/check-esp.sh "$iso" "${fats[0]}" "${efis[0]}" \
+          bash experiments/run002/boot/check-esp.sh "$RUNNER_TEMP/cp37d-pristine/input.img" "${fats[0]}" "${efis[0]}" \
             2>&1 | tee out/BCS0-ESP-VERIFY.log
 
       - name: Install QEMU TCG and OVMF test runtime
@@ -168,7 +221,7 @@ jobs:
           os="$PWD/os"
           g="$os/generated.x86_64"
           iso="$PWD/out/RenkuOS-N150-BCS0-Live.iso"
-          mapfile -t bfs < <(find "$os" -type f -name bfs_shell -perm -111 -print | sort)
+          mapfile -t bfs < <(find "$g/objects/linux" -type f -name bfs_shell -perm -111 -print | sort)
           if [[ ${#bfs[@]} -ne 1 ]]; then
             printf 'Expected one bfs_shell, found %s\n' "${#bfs[@]}" >&2
             printf '%s\n' "${bfs[@]}" >&2
@@ -177,42 +230,12 @@ jobs:
           mkdir -p out/qemu-bcs0
           bash experiments/run002/boot/check-guest-bcs0.sh "$iso" / "${bfs[0]}" valid \
             "$PWD/out/qemu-bcs0" usb 2>&1 | tee out/BCS0-QEMU-VERIFY.log
+          cmp "$RUNNER_TEMP/cp37d-pristine/haiku.hpkg" out/qemu-bcs0/haiku.hpkg
+          sha256sum -c out/RenkuOS-N150-BCS0-Live.iso.sha256
           cp out/qemu-bcs0/RENKU-N150-RUN002.txt out/BCS0-QEMU-GUEST-REPORT.txt
           cp out/qemu-bcs0/serial.log out/BCS0-QEMU-SERIAL.log
           cp out/qemu-bcs0/qemu.log out/BCS0-QEMU-HOST.log
 
-      - name: Download immutable RC2 baseline artifact (Run 24)
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/renku-n150-24"
-          gh run download 50750119798 --repo Cadiocto/Haiku-GPU \
-            --name renku-n150-24 --dir "$RUNNER_TEMP/renku-n150-24"
-          test -s "$RUNNER_TEMP/renku-n150-24/SHA256SUMS"
-          (cd "$RUNNER_TEMP/renku-n150-24" && sha256sum -c SHA256SUMS)
-          for name in intel_extreme intel_extreme.accelerant intel_extreme_n150.accelerant; do
-            test -s "$RUNNER_TEMP/renku-n150-24/$name"
-          done
-          printf 'RC2_BASELINE_RUN=50750119798\\nRC2_BASELINE_ARTIFACT=renku-n150-24\\n' \
-            >out/RC2-BASELINE-SOURCE.txt
-
-      - name: Verify static candidate package and separate RC2 baseline
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t packages < <(find os -type f -name package -perm -111 -print | sort)
-          if [[ ${#packages[@]} -ne 1 ]]; then
-            printf 'Expected one package utility, found %s\\n' "${#packages[@]}" >&2
-            printf '%s\\n' "${packages[@]}" >&2
-            exit 1
-          fi
-          mkdir -p out/package-static
-          bash experiments/run002/boot/check-candidate-package-bcs0.sh \
-            out/qemu-bcs0/haiku.hpkg "${packages[0]}" out/native \
-            "$RUNNER_TEMP/renku-n150-24" "$PWD/out/package-static" \
-            2>&1 | tee out/BCS0-PACKAGE-VERIFY.log
           cat >out/CP37D-BCS0-RESULT.txt <<'RESULT'
           CP37D_BCS0_SOFTWARE_GATES=PASS
           HOST_QUALIFICATION=PASS

@@ -2,7 +2,7 @@
 
 [Хронология и результаты](RUN-LOG.md) · [Состояние проекта](PROJECT-STATE.md) · [Qualification](experiments/run002/QUALIFICATION.md) · [Физический отчёт R17](experiments/run002/evidence/R17-CHUWI-OWNER-REPORT.md)
 
-## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / SOURCE CORRECTIONS PUBLISHED; QUALIFICATION NOT RUN
+## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / PATCH 01 SOURCE INTEGRATED; PATCH 02/03 PENDING; QUALIFICATION NOT RUN
 
 - Repository: `Cadiocto/Haiku-GPU`; authorized branch: `fix/intel-extreme-n150`. Starting handoff SHA was `714a0c32b869145cda7a265c2bea944e4d10d85d`; the branch advanced through the existing agent commit `5004047b18a23fa0430c5abd579f85e3d13166d7`. Two corrective source commits are published: `b6e725fe32e0028f41b0b9fc4b366a4efb409601` and `6401766e0b1a1465aa7c45242e2a415cd61a5326`.
 - RenkuOS source remains pinned to `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
@@ -553,3 +553,8 @@ Independent artifact audit passed: renku-n150-23 (ID 17416300727, 483655 bytes),
 ## CP36 Run #24 — актуальная build qualification · 21.12.2026
 
 GitHub Actions Run #24 / ID 50750119798 завершился SUCCESS на built source SHA `cfa9d6262ca5071b6479d209fc1af61c6925da2e`. CP36 host exit 0, CP35 replay exit 0/PASS, native build PASS, 8/8 ELF64 x86-64. Artifact `renku-n150-24`, ID 17415249807, 483803 bytes, ZIP SHA256 `5eebbb8b80e9e412b4afe69cc3fba49cc92d4d9110c3f96ef483dee87f2be526`; внутренние SHA256SUMS 69/69 PASS. Run #23 на SHA `576ef2a35ce68816ff070a0e1133ae05247698a8` был первой полной успешной сборкой; Run #24 повторил полную квалификацию на финальном SHA. Подробное доказательство: [CP36-NATIVE-RUN24.md](experiments/run002/evidence/CP36-NATIVE-RUN24.md).
+
+
+## CP37-D / 22.12.2026 · Patch 01 source integration checkpoint
+
+Patch 01 is the current integrated source block on top of `a6153d7e043641256c994bb825f0cc86fbd898d2`. Patch 02 (probe/regression tests) and Patch 03 (diagnostic ABI v3/CLI) remain pending until their own ordered commits. The staging correction preserves the accepted `environ` import and pinned revision fallback and writes the image-stage marker once only after the staging mutations have passed input checks. Static syntax checks were performed on the prepared overlay only; source staging was not run. No host tests/build/replay/Actions/QEMU/hardware actions were performed. Do not treat archive specialist PASS logs as current branch qualification.

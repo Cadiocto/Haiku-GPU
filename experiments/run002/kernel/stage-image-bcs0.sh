@@ -65,13 +65,13 @@ boot=os/"data/config/boot/UserBootscript"
 bs=boot.read_text()
 if "CP37D_BCS0_CAPTURE_BEGIN" in bs:
     raise SystemExit("BCS0 capture already staged")
-boot.write_text(bs.rstrip()+"\n\n"+capture+"\n")
 
 launch=os/"data/launch/user"
 ls=launch.read_text()
 ls=once(r"(?m)^([ \t]*launch /bin/sh ~/config/settings/boot/UserBootscript)\s*$",
     ls,r"\1\n\1on initial_volumes_mounted","UserBootscript launch hook")
-launch.write_text(ls)
+if not re.search(r"(?m)^[ \\t]*launch /bin/sh ~/config/settings/boot/UserBootscript[ \\t]*\\n[ \\t]*on initial_volumes_mounted[ \\t]*\\n[ \\t]*\\}",ls):
+    raise SystemExit("invalid or duplicate UserBootscript launch condition")
 
 packages=os/"build/jam/packages/Haiku"
 p=packages.read_text()
@@ -88,7 +88,6 @@ if re.search(r"(?m)^\s*<driver>n150_run002\s*$",p):
 p=p[:misc.end()]+"\n\t<driver>n150_run002"+p[misc.end():]
 if re.search(r"(?i)n150[_-](?:render|buffer|media)|NativeRenderAdapter|N150RenderAdapter|BufferLabDriver|Run002Rcs|PinnedRcsMemory|NativeRcsGgtt",p):
     raise SystemExit("renderer/RCS/laboratory package payload found")
-packages.write_text(p)
 
 config_path=os/"build/jam/UserBuildConfig"
 if config_path.exists(): raise SystemExit("UserBuildConfig already exists")
@@ -104,6 +103,10 @@ if not re.fullmatch(r"hrev[0-9]+(?:\+[0-9]+)?",rev):
 if config.count('HAIKU_IMAGE_LABEL = "N150CandidateLab"') != 1:
     raise SystemExit("BCS0 image config must define N150CandidateLab exactly once")
 config_path.write_text(config+f'\nHAIKU_REVISION = "{rev}" ;\nRENKUOS_BUILD = "N150BCS0" ;\n')
+minimum.write_text(s)
+packages.write_text(p)
+boot.write_text(bs)
+launch.write_text(ls)
 PY
 
 test -s "$os/build/jam/UserBuildConfig"
@@ -111,25 +114,8 @@ grep -Fxc 'HAIKU_IMAGE_LABEL = "N150CandidateLab" ;' "$os/build/jam/UserBuildCon
 test "$(grep -Ec '^[[:space:]]*n150_offscreen_review[[:space:]]*$' "$os/build/jam/packages/Haiku")" -eq 1
 test "$(grep -Ec '^[[:space:]]*n150_display_owner[[:space:]]*$' "$os/build/jam/packages/Haiku")" -eq 1
 test "$(grep -Ec '^[[:space:]]*n150_platform_46d4_contract[[:space:]]*$' "$os/build/jam/packages/Haiku")" -eq 1
-test "$(grep -Ec '^[[:space:]]*<driver>n150_run002[[:space:]]*
-! grep -Eq 'n150_buffer_lab|n150-buffer-lab|n150_render|n150-render-client|libgame\.so|libmedia\.so' "$os/build/jam/packages/Haiku"
-
-cat >"$os/.cp37d-bcs0-image-stage" <<EOF
-CP37D_BCS0_IMAGE_STAGE=1
-RENKUOS_SOURCE=$pin
-IMAGE_TARGET=@minimum-anyboot
-IMAGE_LABEL=N150CandidateLab
-MINIMUM_APP_SERVER=PRESERVED
-REPORT_UTILITIES=2
-BCS0_MODULES=3
-BUFFERLAB=excluded
-OPENGL=excluded
-CODEC=excluded
-MEDIA=excluded
-EOF
-printf 'CP37D_BCS0_IMAGE_STAGING=PASS\nIMAGE_LABEL=N150CandidateLab\n'
- "$os/build/jam/packages/Haiku")" -eq 1
-! grep -Eq 'n150_buffer_lab|n150-buffer-lab|n150_render|n150-render-client|libgame\.so|libmedia\.so' "$os/build/jam/packages/Haiku"
+test "$(grep -Ec '^[[:space:]]*<driver>n150_run002[[:space:]]*$' "$os/build/jam/packages/Haiku")" -eq 1
+python3 -B "$run/boot/check-image-inputs-bcs0.py" "$os"
 
 cat >"$os/.cp37d-bcs0-image-stage" <<EOF
 CP37D_BCS0_IMAGE_STAGE=1

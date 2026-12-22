@@ -125,7 +125,12 @@ test -s "$acpi/NativeAmlVtd.h"
 # Postconditions for the only generic kernel add-on in the BCS0 profile.
 test -s "$dst/Jamfile"
 test -s "$dst/Run002Module.cpp"
-! grep -Eq 'NativeRenderService|NativeRenderDriver|n150_render|n150-render-client|PinnedRcsMemory|NativeRcsGgtt|Run002Rcs|BufferLabDriver' "$dst/Jamfile"
+if grep -Eq 'NativeRenderService|NativeRenderDriver|n150_render|n150-render-client|PinnedRcsMemory|NativeRcsGgtt|Run002Rcs|BufferLabDriver' "$dst/Jamfile"; then
+	echo 'forbidden target in BCS0 module' >&2
+	exit 1
+else
+	test "$?" -eq 1
+fi
 test "$(grep -Fxc 'SubInclude HAIKU_TOP src add-ons kernel generic n150_offscreen_review ;' "$parent/Jamfile")" -eq 1
 
 cat >"$os/.cp37d-bcs0-source-ready" <<EOF

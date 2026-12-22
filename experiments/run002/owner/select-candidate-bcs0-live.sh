@@ -88,12 +88,17 @@ git -C "$os" apply --unidiff-zero "$self/live-boot.patch"
 graphics="$os/build/jam/images/definitions/minimum"
 section=$(sed -n '/^SYSTEM_ADD_ONS_DRIVERS_GRAPHICS =/,/^SYSTEM_ADD_ONS_DRIVERS_MIDI/p' "$graphics")
 test "$(printf '%s\n' "$section" | grep -Ec '^[[:space:]]*intel_extreme_n150_candidate[[:space:]]*$')" -eq 1
-! printf '%s\n' "$section" | grep -Eq '^[[:space:]]*intel_extreme[[:space:]]*$'
+if grep -Eq '^[[:space:]]*intel_extreme[[:space:]]*$' <<<"$section"; then exit 1; else test "$?" -eq 1; fi
 test "$(grep -Fxc 'HAIKU_IMAGE_LABEL = "N150CandidateLab" ;' "$config")" -eq 1
 test "$(grep -Fxc 'SubInclude HAIKU_TOP src add-ons kernel generic n150_offscreen_review ;' "$os/src/add-ons/kernel/generic/Jamfile")" -eq 1
 test "$(grep -Fxc 'SubInclude HAIKU_TOP src add-ons kernel drivers graphics intel_extreme_n150_candidate ;' "$os/src/add-ons/kernel/drivers/graphics/Jamfile")" -eq 1
-! grep -Eq 'NativeRenderService|NativeRenderDriver|n150_render|n150-buffer-lab|BufferLabDriver|PinnedRcsMemory|NativeRcsGgtt|Run002Rcs' \
-	"$os/src/add-ons/kernel/generic/n150_offscreen_review/Jamfile"
+if grep -Eq 'NativeRenderService|NativeRenderDriver|n150_render|n150-buffer-lab|BufferLabDriver|PinnedRcsMemory|NativeRcsGgtt|Run002Rcs' \
+	"$os/src/add-ons/kernel/generic/n150_offscreen_review/Jamfile"; then
+	echo 'forbidden target in BCS0 module' >&2
+	exit 1
+else
+	test "$?" -eq 1
+fi
 
 printf 'CP37D_BCS0_SELECTOR=PASS\n' >"$os/.cp37d-bcs0-selector"
 printf 'CP37D_BCS0_SELECTOR=PASS\n'

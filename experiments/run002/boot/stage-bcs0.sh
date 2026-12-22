@@ -33,9 +33,14 @@ test -s "$os/src/add-ons/kernel/bus_managers/pci/NativePciLease.inc"
 test -s "$os/.cp37d-bcs0-selector"
 test -s "$os/.cp37d-bcs0-image-stage"
 
-! grep -Eq 'NativeRenderService|NativeRenderDriver|PinnedRcsMemory|NativeRcsGgtt|Run002Rcs|BufferLabDriver|n150_render|n150_buffer_lab' \
-	"$os/src/add-ons/kernel/generic/n150_offscreen_review/Jamfile"
-! grep -q 'N150RenderAdapter' "$os/src/servers/app/drawing/N150RenderAdapter.cpp" 2>/dev/null
+if grep -Eq 'NativeRenderService|NativeRenderDriver|PinnedRcsMemory|NativeRcsGgtt|Run002Rcs|BufferLabDriver|n150_render|n150_buffer_lab' \
+	"$os/src/add-ons/kernel/generic/n150_offscreen_review/Jamfile"; then
+	echo 'forbidden target in BCS0 module' >&2
+	exit 1
+else
+	test "$?" -eq 1
+fi
+test ! -e "$os/src/servers/app/drawing/N150RenderAdapter.cpp"
 
 cat >"$os/.cp37d-bcs0-stage" <<EOF
 CP37D_BCS0_STAGE=1
