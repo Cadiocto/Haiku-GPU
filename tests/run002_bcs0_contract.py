@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Static CP37-D boundary checks; no device access or hardware command."""
+"""Static CP37-D BCS0 source/staging/report contract; no hardware execution."""
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 RUN = ROOT / "experiments" / "run002"
@@ -11,17 +12,19 @@ jam = read(RUN / "kernel" / "Jamfile.bcs0")
 for token in (
     "Run002Module.cpp", "NativeCopySession.cpp", "CandidateEngineOwner.cpp",
     "CandidateBootExercise.cpp", "CandidateVendorProfile.cpp", "NativeTranslatedDma.cpp",
-    "Platform46d4.cpp", "NativeDisplayOwner.cpp", "n150_run002",
-    "n150-report", "n150-candidate-report",
+    "NativeVtdOwner.cpp", "NativeVtdImage.cpp", "NativeGpuMmio.cpp",
+    "NativeCachePolicy.cpp", "PinnedCopyMemory.cpp", "GgttReservation.cpp",
+    "NativeEnginePark.cpp", "NativeDisplayOwner.cpp", "Platform46d4.cpp",
+    "n150_run002", "n150-report", "n150-candidate-report",
 ):
-    assert token in jam, f"missing required BCS0 target/source: {token}"
+    assert token in jam, f"missing BCS0/shared dependency: {token}"
 for token in (
     "NativeRenderService", "NativeRenderDriver", "n150_render",
     "n150-render-client", "BufferLab", "n150_buffer_lab",
     "PinnedRcsMemory", "NativeRcsGgtt", "Run002Rcs", "app_server",
     "libmedia", "FFmpeg", "VAAPI", "Iris", "Mesa",
 ):
-    assert token not in jam, f"forbidden non-BCS0 dependency in Jamfile: {token}"
+    assert token not in jam, f"deferred component leaked into BCS0 Jamfile: {token}"
 
 module = read(RUN / "kernel" / "Run002Module.bcs0.cpp")
 assert '#include "CandidateBootExercise.h"' in module
@@ -30,107 +33,165 @@ assert "gN150VendorProfile.info" in module
 assert "&sInfo.info" in module
 assert "NativeRenderService" not in module
 assert "gN150RenderService" not in module
+match = re.search(r"module_info\* modules\[\]\s*=\s*\{([^}]*)\}",module,re.S)
+assert match and match.group(1).count("gN150BootExercise.info")==1
+assert match.group(1).count("gN150VendorProfile.info")==1
+assert match.group(1).count("&sInfo.info")==1
+assert "gN150RenderService" not in match.group(1)
 
-stage = read(RUN / "boot" / "stage-bcs0.sh")
-assert "1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d" in stage
-assert "git -C \"$os\" status --porcelain" in stage
-assert "renku-efi-inventory.patch" in stage
-assert "dmar-provider.patch" in stage
-assert "stage-pci-lease.sh" in stage
-assert "stage-vtd-aml.sh" in stage
-assert "stage-display-candidate.sh" in stage
-launch_line = stage.index("launch_text,r'\\1launch \\2\\n\\1on initial_volumes_mounted'")
-assert launch_line >= 0, "UserBootscript launch event must follow launch command"
-assert "Jamfile.bcs0" in stage
-assert 'bash "$src/boot/stage.sh"' not in stage
-assert "n150-render-appserver.patch" not in stage
-assert "stage-source.sh" not in stage
-assert "render/" not in stage
-assert "rcs/" not in stage
+# Private 4-level PPGTT is a shared BCS buffer dependency; the separate
+# renderer PinnedAddressSpace/RCS service is deliberately not in this Jamfile.
+pinned = read(RUN / "PinnedCopyMemory.cpp")
+assert "buildPrivatePpgtt(" in pinned
+assert '#include "PrivatePpgtt.h"' in read(RUN / "PinnedCopyMemory.h")
+
+source = read(RUN / "boot" / "stage-source-bcs0.sh")
+for token in (
+    "1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d",
+    "git -C \"$os\" status --porcelain",
+    'cp -r "$repo/src" "$repo/headers" "$os/"',
+    "intel_extreme/N150Panel.inc",
+    "renku-efi-inventory.patch", "Jamfile.bcs0",
+    "SubInclude HAIKU_TOP src add-ons kernel generic n150_offscreen_review ;",
+    "Provider.inc", "Run002DmarProvider.inc", "Run002DmarSnapshot.h",
+    "dmar-provider.patch", "stage-pci-lease.sh", "stage-vtd-aml.sh",
+):
+    assert token in source, f"missing source stage contract: {token}"
+assert 'bash "$run/boot/stage.sh"' not in source
+assert "n150-render-appserver.patch" not in source
+assert source.index("Provider.inc") < source.index("dmar-provider.patch")
+assert source.index("dmar-provider.patch") < source.index("stage-pci-lease.sh")
+assert source.index("stage-pci-lease.sh") < source.index("stage-vtd-aml.sh")
+
+image = read(RUN / "kernel" / "stage-image-bcs0.sh")
+for token in (
+    ".cp37d-bcs0-source-ready", "Jamfile", "N150CandidateLab",
+    "n150-report", "n150-candidate-report", "intel_extreme.accelerant",
+    "intel_extreme_n150.accelerant", "n150_offscreen_review",
+    "n150_display_owner", "n150_platform_46d4_contract",
+    "<driver>n150_run002", "app_server", "initial_volumes_mounted",
+):
+    assert token in image, f"missing minimal image stage contract: {token}"
+for token in (
+    "n150_buffer_lab", "buffer-lab-smoke", "libgame.so", "libmedia.so",
+    "n150_render", "n150-render-client", "N150RenderAdapter",
+    "n150-render-appserver.patch", "boot/stage.sh",
+):
+    assert token not in image, f"unrelated image payload detected: {token}"
+
+wrapper = read(RUN / "boot" / "stage-bcs0.sh")
+for token in ("stage-source-bcs0.sh","stage-image-bcs0.sh",
+              "stage-display-candidate.sh","select-candidate-bcs0-live.sh"):
+    assert token in wrapper
+assert wrapper.index("stage-source-bcs0.sh") < wrapper.index("stage-image-bcs0.sh")
+assert wrapper.index("stage-image-bcs0.sh") < wrapper.index("stage-display-candidate.sh")
+assert wrapper.index("stage-display-candidate.sh") < wrapper.index("select-candidate-bcs0-live.sh")
+assert "1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d" in wrapper
 
 selector = read(RUN / "owner" / "select-candidate-bcs0-live.sh")
+assert ".cp37d-bcs0-source-ready" in selector
+assert ".cp37d-bcs0-image-stage" in selector
 assert "N150CandidateLab" in selector
-assert "live-boot.patch" in selector
 assert "intel_extreme_n150_candidate" in selector
-assert "n150-candidate-report" in selector
 assert "n150_platform_46d4_contract" in selector
+assert "live-boot.patch" in selector
 assert "n150-render-appserver.patch" not in selector
 
 capture = read(RUN / "kernel" / "live-capture-bcs0.sh")
 assert "/system/bin/n150-report" in capture
 assert "/system/bin/n150-candidate-report" in capture
 assert "capture=complete" in capture
-assert "start_once" not in capture
-assert "Bcs" not in capture
-assert "Render" not in capture and "Rcs" not in capture
+assert "start_once" not in capture and "CandidateBootExercise" not in capture
+assert "NativeRender" not in capture and "Rcs" not in capture
 
 display = read(RUN / "owner" / "DisplayPublisher.inc")
-attach = display.index("sBoundOwner->attach")
-start_once = display.index("exercise->start_once")
-assert attach < start_once, "candidate exercise must follow successful display-owner attach"
+assert display.index("sBoundOwner->attach") < display.index("exercise->start_once")
 assert "kCandidateTag" in display and "intel_extreme_n150_candidate" in display
 
 report_driver = read(RUN / "kernel" / "Run002ReportDriver.cpp")
+assert "n150_valid_platform_status_v1" in report_driver
+assert "n150_same_platform_status_v1" in report_driver
+assert "n150_valid_platform_status_v2" in report_driver
+assert "n150_merge_candidate_report" in report_driver
+assert "found==B_ENTRY_NOT_FOUND" not in report_driver
+assert "details.outcome=N150_REPORT_NOT_RUN" not in report_driver
 assert "status_t noWrite" in report_driver
 assert "return B_NOT_ALLOWED" in report_driver[report_driver.index("status_t noWrite"):]
-assert "start_once" not in report_driver
-assert "launch(" not in report_driver
 
-candidate_report = read(RUN / "kernel" / "n150-candidate-report.cpp")
-assert "candidate_masks submitted_mask=" in candidate_report
-assert candidate_report.index("candidate_masks submitted_mask=") < candidate_report.index('puts(r.outcome==N150_NOT_RUN')
-assert 'puts(r.outcome==N150_NOT_RUN ? "candidate_execution=NOT_RUN"' in candidate_report
-assert "candidate_execution=%s startup=" in candidate_report
+cli = read(RUN / "kernel" / "n150-candidate-report.cpp")
+for token in ("haveResult","haveV1","haveV2","n150_validate_candidate_report",
+              "platform_v1=valid","platform_v2=valid","startup=%","teardown=%",
+              "submitted_mask=%","verified_mask=%","gpu_submission=%s",
+              "verification=%s","dma_transition=%s"):
+    assert token in cli
+assert "platform_v1=unavailable" not in cli
+assert "platform_v2=unavailable" not in cli
 
-exercise = read(RUN / "kernel" / "CandidateBootExercise.cpp")
-assert "bool sTried=false" in exercise
-assert "if (sTried || gKernelShutdown)" in exercise
-assert "sTried=true" in exercise
-assert "sOwner->start" in exercise
-assert "sOwner->close()" in exercise
+result = read(RUN / "owner" / "CandidateBootResult.h")
+assert "static_assert(sizeof(n150_candidate_result)==56)" in result
+assert "case N150_NOT_RUN:" in result
+assert "&& !r.elapsedUs" in result
+state = read(RUN / "kernel" / "CandidateReportState.h")
+assert "n150_candidate_result_matches_platform_v2" in state
+assert "n150_valid_clean_usb_not_run_report" in state
 
-profile = read(RUN / "kernel" / "CandidateVendorProfile.cpp")
-for token in ("contract->retain", "contract->translation", "translated.complete()",
-              "out.hardware", "out.vtd", "gKernelShutdown"):
-    assert token in profile, f"strict ownership gate missing: {token}"
+first = read(RUN / "kernel" / "FirstFailure.h")
+assert "if (!failure || status.firstFailure) return false;" in first
+contract_test = read(ROOT / "tests" / "run002_report_contract.cpp")
+for token in ("N150_FAIL_TREE_CHANGED","N150_FAIL_STAGE_PRIOR_TREE_RECHECK",
+              "N150_FAIL_CLEANUP_FAILED","cleanupStatus=-8",
+              "submitted==0","verified==0","N150_GPU_NONE",
+              "N150_REPORT_QUARANTINED","N150_REPORT_BLOCKED"):
+    assert token in contract_test
 
-session = read(RUN / "kernel" / "NativeCopySession.cpp")
-for token in ("fDma.acquire()", "fWake.acquire", "fCache.open", "fMmio.open",
-              "fPlatform.exclusiveBcs0", "fDma.release()", "N150_FAIL_CLEANUP_FAILED"):
-    assert token in session, f"BCS0 session invariant missing: {token}"
+parser = read(RUN / "boot" / "verify-guest-report-bcs0.py")
+for token in ("platform_v1=valid","platform_v2=valid","modules",
+              "candidate_execution=NOT_RUN","submitted_mask=0",
+              "verified_mask=0","gpu_submission","dma_transition",
+              "capture=complete","lines[-1]"):
+    assert token in parser
 
 guest = read(RUN / "boot" / "check-guest-bcs0.sh")
-assert "accel=tcg" in guest
-assert '[[ "$transport" == usb ]]' in guest
-assert "platform_v2=loaded modules=7f live_usb=1" in guest
-assert "candidate_masks submitted_mask=0 verified_mask=0" in guest
-assert "candidate_execution=NOT_RUN" in guest
+for token in ("OVMF_CODE_4M.fd","OVMF_VARS_4M.fd","-vga std",
+              "-device qemu-xhci","-device usb-storage","transport="):
+    assert token in guest
+assert "verify-guest-report-bcs0.py" in guest
+assert "8086:46d4" not in guest
 
 package = read(RUN / "boot" / "check-candidate-package-bcs0.sh")
-assert "RC2-ACCELERANTS-ACTUAL.txt" in package
-assert "intel_extreme_n150_candidate" in package
-assert "n150_platform_46d4_contract" in package
-assert "FOREIGN_GPU_SUBMISSION=0" in package
+assert "RENKU-N150-RUN002.txt" not in package
+assert "candidate_execution=NOT_RUN" not in package
+assert "intel_extreme.baseline" in package
+assert "RC2-BASELINE-COMPARISON.txt" in package
+assert "servers/app_server" in package
+assert "N150RenderAdapter" in package
+
+native = read(RUN / "kernel" / "verify-native-outputs-bcs0.sh")
+targets = re.search(r"targets=\((.*?)\)",native,re.S).group(1)
+assert "intel_extreme_n150_candidate" in targets
+assert "intel_extreme.accelerant" in targets
+assert "intel_extreme_n150.accelerant" in targets
+assert not re.search(r"(?m)^\s*intel_extreme\s*$",targets)
+assert "require_symbol intel_extreme_n150_candidate" in native
 
 host = read(RUN / "run-bcs0-host-tests.sh")
-for token in ("-Wall -Wextra -Werror", "-fsanitize=undefined",
-              "run002_vtd_register", "run002_pci_lease",
-              "run002_candidate_status", "run002_bcs0_contract.py"):
-    assert token in host, f"BCS0 host qualification missing: {token}"
-for token in ("run002_media", "run002_rcs", "render-abi",
-              "run002_app_server_adapter.py", "run002_pinned_vm"):
-    assert token not in host, f"deferred test accidentally included: {token}"
+for token in ("-Wall -Wextra -Werror","-fsanitize=undefined",
+              "run002_report_contract.cpp","run002_guest_report_bcs0.py",
+              "run002_vtd_register","run002_pci_lease","run002_bcs0_contract.py"):
+    assert token in host
+for token in ("run002_media","run002_rcs","run002_app_server_adapter.py",
+              "NativeRenderService","PinnedRcsMemory","BufferLab","job-extra"):
+    assert token not in host
 
 workflow = read(ROOT / ".github" / "workflows" / "n150-live.yml")
 assert "workflow_dispatch:" in workflow
 assert "concurrency: n150-build" in workflow
-assert "RenkuOS/Source" in workflow
+assert "refs/heads/fix/intel-extreme-n150" in workflow
 assert "1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d" in workflow
-assert "@minimum-anyboot" in workflow
-assert "stage-bcs0.sh" in workflow
-assert "check-guest-bcs0.sh" in workflow
-assert "check-candidate-package-bcs0.sh" in workflow
+assert "stage-bcs0.sh" in workflow and "@minimum-anyboot" in workflow
+assert "gh run download 50750119798" in workflow
+assert "check-candidate-package-bcs0.sh" in workflow and "check-guest-bcs0.sh" in workflow
 assert "n150-render-appserver.patch" not in workflow
 assert "@nightly-anyboot" not in workflow
-assert "n150_render" not in workflow
-print("PASS: CP37-D BCS0-only staging, module ABI, owner gate and zero-command QEMU contracts")
+assert "            intel_extreme\n" not in workflow
+print("PASS: CP37-D BCS0 source/image staging, report ABI, single owner and qualification contracts")

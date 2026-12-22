@@ -60,7 +60,7 @@ if grep -Eq '(^|/)intel_extreme$' "$evidence/HPKG-PATHS.txt"; then
 	echo "stock intel_extreme kernel owner must remain outside candidate HPKG" >&2
 	exit 1
 fi
-if grep -Ei 'n150[_-](render|buffer|media)|NativeRenderAdapter|Run002Rcs|PinnedRcsMemory|NativeRcsGgtt|BufferLabDriver' 	"$evidence/HPKG-PATHS.txt"; then
+if grep -Ei 'n150[_-](render|buffer|media)|NativeRenderAdapter|N150RenderAdapter|Run002Rcs|PinnedRcsMemory|NativeRcsGgtt|BufferLabDriver' 	"$evidence/HPKG-PATHS.txt"; then
 	echo "renderer, RCS or laboratory payload found in candidate HPKG" >&2
 	exit 1
 fi

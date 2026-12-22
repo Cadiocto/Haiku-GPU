@@ -11,7 +11,6 @@ inventory="$OUT/BCS0-NATIVE-INVENTORY.txt"
 : >"$inventory"
 
 targets=(
-  intel_extreme
   intel_extreme.accelerant
   intel_extreme_n150.accelerant
   intel_extreme_n150_candidate
@@ -60,7 +59,6 @@ for name in "${targets[@]}"; do
   printf 'ELF64_X86_64 PASS %s\nPATH %s\n' "$name" "$f" >>"$inventory"
 done
 for symbol in api_version init_hardware init_driver uninit_driver publish_devices find_device; do
-  require_symbol intel_extreme "$symbol"
   require_symbol intel_extreme_n150_candidate "$symbol"
 done
 require_symbol intel_extreme.accelerant get_accelerant_hook
@@ -95,6 +93,12 @@ test -s "$expected"
 grep -E ' (intel_extreme\.accelerant|intel_extreme_n150\.accelerant)$' "$expected" \
   >"$OUT/RC2-ACCELERANT-EXPECTED.txt"
 diff -u "$OUT/RC2-ACCELERANT-EXPECTED.txt" "$OUT/RC2-ACCELERANT-SHA256.txt"
+
+# The stock RC2 kernel driver is not built or packaged in this candidate.
+if printf '%s\\n' "${targets[@]}" | grep -Fxq intel_extreme; then
+  echo "stock intel_extreme must not be in the BCS0 target set" >&2
+  exit 1
+fi
 
 # Record target membership and reject accidental renderer/RCS artifacts
 # inside the dedicated candidate module source/output.

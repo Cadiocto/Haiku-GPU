@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MIT
+# CP37-D BCS0 minimum-anyboot image only. Keep the pinned OS app_server.
+HAIKU_IMAGE_LABEL = "N150CandidateLab" ;
+AddHaikuImageSystemPackages harfbuzz ;

@@ -1,6 +1,5 @@
 # CP37D_BCS0_CAPTURE_BEGIN
-# Read-only report capture only. CandidateBootExercise is entered exclusively
-# by the exact-board candidate driver's successful panel-owner attach.
+# Read-only report capture; this path never starts a hardware exercise.
 if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 	&& [ -d /boot/home/Desktop ]; then
 	(
