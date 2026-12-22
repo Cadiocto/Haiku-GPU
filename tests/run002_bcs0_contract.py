@@ -267,7 +267,7 @@ assert extract_anyboot.index('test -s "$out/haiku.hpkg"') > extract_anyboot.inde
 assert 'test ! -e "$out/haiku.hpkg"' in extract_anyboot
 
 # Output directory validation must complete before the first bfs_shell process starts.
-output_dir_resolution = 'out=$(realpath "\${3:?pass existing output directory}")'
+output_dir_resolution = 'out=$(realpath "${3:?pass existing output directory}")'
 output_dir_guard = '[[ -f "$disk" && -d "$out" && -x "$bfs" ]]'
 assert output_dir_resolution in extract_anyboot
 assert output_dir_guard in extract_anyboot
@@ -277,14 +277,14 @@ assert 'mkdir -p "$RUNNER_TEMP/cp37d-pristine"' in offline_workflow
 assert offline_workflow.index('mkdir -p "$RUNNER_TEMP/cp37d-pristine"') < offline_workflow.index("extract-anyboot-test.sh")
 
 # cd and cp must be commands in one printf payload piped to one bfs_shell process.
-hpkg_copy_stream = r"""printf 'cd :%s\ncp /myfs/system/packages/%s :haiku.hpkg\nexit\n' "$out" "\${hpkg[0]}" | shell"""
+hpkg_copy_stream = r"""printf 'cd :%s\ncp /myfs/system/packages/%s :haiku.hpkg\nexit\n' "$out" "${hpkg[0]}" | shell"""
 assert hpkg_copy_stream in extract_anyboot
 assert hpkg_copy_stream.count("| shell") == 1
 assert extract_anyboot.index(precreate_hpkg) < extract_anyboot.index(hpkg_copy_stream)
 assert extract_anyboot.index('test -s "$out/haiku.hpkg"') > extract_anyboot.index(hpkg_copy_stream)
 
 # The after-boot report must use the same host cwd + relative-target pattern.
-after_boot = extract_anyboot.split('if [[ \${4:-} == --after-boot ]]; then', 1)[1]
+after_boot = extract_anyboot.split('if [[ ${4:-} == --after-boot ]]; then', 1)[1]
 report_copy_stream = r"""printf 'cd :%s\nls /myfs/home/Desktop\ncp /myfs/home/Desktop/RENKU-N150-RUN002.txt :RENKU-N150-RUN002.txt\nexit\n' "$out" | shell"""
 assert report_copy_stream in after_boot
 assert report_copy_stream.count("| shell") == 1
