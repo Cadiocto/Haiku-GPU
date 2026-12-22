@@ -696,3 +696,8 @@ Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a33
 - Run #27 `51177879970` again passed the stack differential and source-contract tests.
 - The CLI fixture header was confirmed as v5/532 bytes with all bounded fields zero, but the `n150-report` path did not reach the wrapped read EOF callback, indicating the Linux compiler/linker selected a fortified or alternate read symbol rather than plain `read`.
 - Extend the CLI harness to wrap `read`, `__read_chk` and `__read`, and record unresolved imports for the compiled production object. Keep strict validation and both command paths unchanged.
+
+## 23.12.2026 · Run #28 shell quoting correction
+
+- Run #28 `51178289951` passed the probe-stack differential test again. The diagnostic runtime script failed to parse because the attempted import-inventory line was malformed during its previous text rewrite.
+- Replace the CLI check script with a complete clean version. It records unresolved `open/read/ioctl/close` imports and links wrappers for `read`, `__read`, and `__read_chk` without altering either production CLI.
