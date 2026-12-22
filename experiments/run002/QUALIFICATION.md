@@ -380,3 +380,8 @@ Regression fixtures now cover a structurally valid partial/non-Live v1 that rema
 ## CP37-D Patch 01 · source-only integration status · 22.12.2026
 
 Patch 01 staging/workflow/package sources are integrated at the current source checkpoint. This is not a qualification PASS. Static syntax checks on the prepared overlay only: five `bash -n` checks and two Python AST parses exited 0. Source/image staging was NOT RUN; host tests, CP35 replay, native build, package/ISO, EFI, QEMU/OVMF and physical hardware remain NOT RUN under current authorization. R17 remains hardware acceptance FAILED. Patch 02 and Patch 03 remain pending.
+
+
+## CP37-D Patch 02 · probe and regression source integration · 22.12.2026
+
+The strict foreign-GPU guest validator, CP37 report merge fixture and guest-report malformed-state cases are integrated. The validator requires an exact 18-line report transcript, the probe-only blocker state, no DMAR/VT-d/boot-layout/ownership authority, a CPU-only pin proof, an untouched owner/engine state, and final report exit records. The test sources are not execution evidence. C++/Python test execution, host qualification, CLI process qualification, CP35 replay, native build, package/ISO and QEMU/OVMF remain **NOT RUN**. Hardware remains OPEN; historical R17 remains FAILED.

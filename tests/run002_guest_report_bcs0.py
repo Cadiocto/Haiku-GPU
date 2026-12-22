@@ -9,14 +9,17 @@ verify = runpy.run_path(root / "experiments/run002/boot/verify-guest-report-bcs0
 base = """RENKU-N150 RUN002 read-only report v5
 efi_boot_inventory=valid records=11 bytes=3088 authority=none
 pci_8086_46d4_1e50_8039=rejected source=pci.bus_manager matches=0 revision=0
-dmar=unknown source=ACPICA stage=table_not_found status=-5
+dmar=unknown source=ACPICA stage=not_run status=0
 DRHD=unknown RMRR=unknown address_bits=unknown
 firmware_scope_0000_00_02_0=unknown source=DMAR (not an OS attachment)
 vtd_snapshot=unknown identity_dma_candidate=unknown
-native_pin_selftest=0 display_owner_module=1 display_owner_state=0 (no GPU DMA)
-probe_only submission_enabled=0 see_candidate_execution=1 blocker_code=5
-platform_v1=valid version=1 modules=7f live_usb=1 phase=live_boot engine_mask=00 failed_engine=0 parked=0 domain_restored=0 picture=not_checked cap=0000000000000000 ecap=0000000000000000 prior_aw=unknown selected_aw=unknown format_known=0
-platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=live_boot v1_engine_mask=00 v1_failed_engine=0 v1_parked=0 v1_domain_restored=0 v1_picture=not_checked v1_cap=0000000000000000 v1_ecap=0000000000000000 v1_prior_aw=unknown v1_selected_aw=unknown v1_format_known=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=NOT_REPORTED cleanup_native_status=-2147483648 dma_transition=NOT_STARTED gpu_submission=NONE verification=NOT_RUN outcome=NOT_RUN
+boot_layout=unknown boot_area=unknown stride=0 active_scanout=unknown
+protected_dma_ranges=unknown dma_owner=unknown ggtt_owner=unknown bcs_owner=unknown bcs_context_46d4=unknown
+ggtt_scanout_sample=not_run table_kib=0 pages=0 runs=0 (not ownership)
+native_pin_selftest=1 display_owner_module=1 display_owner_state=0 (no GPU DMA)
+probe_only submission_enabled=0 see_candidate_execution=1 blocker_code=2
+platform_v1=valid version=1 modules=7f live_usb=1 phase=none engine_mask=00 failed_engine=0 parked=0 domain_restored=0 picture=not_checked cap=0000000000000000 ecap=0000000000000000 prior_aw=unknown selected_aw=unknown format_known=0
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=none v1_engine_mask=00 v1_failed_engine=0 v1_parked=0 v1_domain_restored=0 v1_picture=not_checked v1_cap=0000000000000000 v1_ecap=0000000000000000 v1_prior_aw=unknown v1_selected_aw=unknown v1_format_known=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=NOT_REPORTED cleanup_native_status=-2147483648 dma_transition=NOT_STARTED gpu_submission=NONE verification=NOT_RUN outcome=NOT_RUN
 candidate_execution=NOT_RUN startup=0 teardown=0 copy_status=0 copy_result=0 color_fill_status=0 color_fill_result=0 submitted_mask=0 verified_mask=0 elapsed_us=0
 n150_report_exit=0
 candidate_report_exit=0
@@ -25,6 +28,18 @@ capture=complete
 assert verify(base)
 
 bad_cases = [
+    base.replace("blocker_code=2","blocker_code=5"),
+    base.replace("stage=not_run status=0","stage=table_not_found status=-5"),
+    base.replace("vtd_snapshot=unknown", "vtd_snapshot=confirmed"),
+    base.replace("format_known=0", "format_known=1"),
+    base.replace("capture=complete", "capture=complete\x00"),
+    base.replace("native_pin_selftest=1", "native_pin_selftest=0"),
+    base.replace("native_pin_selftest=1", "native_pin_selftest=2"),
+    base.replace("v1_phase=none", "v1_phase=live_boot"),
+    base.replace("phase=none", "phase=active"),
+    base.replace("candidate_report_exit=0", "candidate_report_exit=2\ncandidate_report_exit=0"),
+    base.replace("dma_owner=unknown", "dma_owner=confirmed"),
+    base.replace("n150_report_exit=0", "unparsed=yes\nn150_report_exit=0"),
     base.replace("platform_v1=valid", "platform_v1=unavailable"),
     base.replace("platform_v2=valid", "platform_v2=unavailable"),
     base.replace("version=2 size=112", "version=3 size=112"),
@@ -46,6 +61,7 @@ bad_cases = [
     base.replace("capture=complete", "capture=complete\ncapture=complete"),
 ]
 for bad in bad_cases:
+    assert bad != base
     try:
         verify(bad)
     except ValueError:

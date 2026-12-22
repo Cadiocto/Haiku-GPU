@@ -55,6 +55,8 @@ def verify(report: str) -> bool:
     raw = report.encode("ascii")
     if len(raw) > 16384:
         raise ValueError("report exceeds 16 KiB")
+    if any(ord(c) < 32 and c != "\n" for c in report):
+        raise ValueError("unexpected control character in guest capture")
     lines = report.splitlines()
     if not lines or lines[0] != "RENKU-N150 RUN002 read-only report v5":
         raise ValueError("missing or unsupported report header")
@@ -62,7 +64,7 @@ def verify(report: str) -> bool:
         raise ValueError("capture=complete must be the exact final record")
     if [line for line in lines if line.startswith("capture=")] != ["capture=complete"]:
         raise ValueError("missing, duplicate or failed capture marker")
-    if lines.count("n150_report_exit=0") != 1 or lines.count("candidate_report_exit=0") != 1:
+    if lines[-3:-1] != ["n150_report_exit=0", "candidate_report_exit=0"]:
         raise ValueError("both read-only report utilities must exit zero exactly once")
 
     one(lines, "efi_boot_inventory=", re.compile(
@@ -70,24 +72,39 @@ def verify(report: str) -> bool:
     one(lines, "pci_8086_46d4_1e50_8039=", re.compile(
         r"pci_8086_46d4_1e50_8039=rejected source=pci\.bus_manager matches=0 revision=0"))
     one(lines, "dmar=", re.compile(
-        r"dmar=(confirmed|rejected|unknown) source=ACPICA stage=[a-z0-9_]+ status=-?[0-9]+"))
+        r"dmar=unknown source=ACPICA stage=not_run status=0"))
     one(lines, "DRHD=", re.compile(
-        r"(DRHD=[0-9]+ RMRR=[0-9]+ address_bits=[0-9]+|DRHD=unknown RMRR=unknown address_bits=unknown)"))
+        r"DRHD=unknown RMRR=unknown address_bits=unknown"))
     one(lines, "firmware_scope_0000_00_02_0=", re.compile(
-        r"firmware_scope_0000_00_02_0=(confirmed|rejected|unknown) source=DMAR \(not an OS attachment\)"))
+        r"firmware_scope_0000_00_02_0=unknown source=DMAR \(not an OS attachment\)"))
     one(lines, "vtd_snapshot=", re.compile(
-        r"vtd_snapshot=(confirmed|rejected|unknown) identity_dma_candidate=(confirmed|rejected|unknown)"))
+        r"vtd_snapshot=unknown identity_dma_candidate=unknown"))
+    one(lines, "boot_layout=", re.compile(
+        r"boot_layout=unknown boot_area=unknown stride=0 active_scanout=unknown"))
+    one(lines, "protected_dma_ranges=", re.compile(
+        r"protected_dma_ranges=unknown dma_owner=unknown ggtt_owner=unknown "
+        r"bcs_owner=unknown bcs_context_46d4=unknown"))
+    one(lines, "ggtt_scanout_sample=", re.compile(
+        r"ggtt_scanout_sample=not_run table_kib=0 pages=0 runs=0 \(not ownership\)"))
+    # The CPU-only pin proof runs during probe even on foreign VGA.
     one(lines, "native_pin_selftest=", re.compile(
-        r"native_pin_selftest=0 display_owner_module=1 display_owner_state=0 \(no GPU DMA\)"))
+        r"native_pin_selftest=1 display_owner_module=1 display_owner_state=0 \(no GPU DMA\)"))
     one(lines, "probe_only ", re.compile(
-        r"probe_only submission_enabled=0 see_candidate_execution=1 blocker_code=[0-9]+"))
+        r"probe_only submission_enabled=0 see_candidate_execution=1 blocker_code=2"))
 
     v1 = one(lines, "platform_v1=", V1)
     v2 = one(lines, "platform_v2=", V2)
-    if v1.groupdict() != v2.groupdict():
+    if any(v2.group(k) != val for k, val in v1.groupdict().items()):
         raise ValueError("platform v1 and v2 embedded snapshot disagree")
     if v1.group("modules") != "7f" or v1.group("live") != "1":
         raise ValueError("incomplete platform module inventory or non-USB boot")
+    if (v1.group("phase") != "none"
+            or v1.group("engines") != "00" or v1.group("failed") != "0"
+            or v1.group("parked") != "0" or v1.group("restored") != "0"
+            or v1.group("picture") != "not_checked" or v1.group("format") != "0"
+            or v1.group("prior") != "unknown" or v1.group("selected") != "unknown"
+            or int(v1.group("cap"), 16) or int(v1.group("ecap"), 16)):
+        raise ValueError("unexpected owner or engine activity on foreign VGA")
     if v2.group("cleanup") == "NOT_REPORTED":
         if v2.group("cleanup_native") != "-2147483648":
             raise ValueError("NOT_REPORTED cleanup has a fabricated native status")
@@ -99,11 +116,10 @@ def verify(report: str) -> bool:
         raise ValueError("candidate is not a clean NOT_RUN")
     if v2.group("first") != "NONE" or v2.group("stage") != "none" or v2.group("native") != "0":
         raise ValueError("unexpected first failure")
-    candidate = one(lines, "candidate_execution=", CANDIDATE)
-    if candidate.group(0) != lines[[i for i,x in enumerate(lines) if x.startswith("candidate_execution=")][0]]:
-        raise ValueError("unexpected candidate ledger")
-    if len([line for line in lines if line.startswith("candidate_execution=")]) != 1:
-        raise ValueError("duplicate or contradictory candidate ledger")
+    one(lines, "candidate_execution=", CANDIDATE)
+    # One header, eleven probe records, three CLI records, two exits and a trailer.
+    if len(lines) != 18:
+        raise ValueError("extra, duplicate or incomplete capture")
     return True
 
 def main(argv):

@@ -8,7 +8,7 @@
 static n150_platform_status_v2 base()
 {
 	n150_platform_status_v2 s{};
-	s.version=2; s.size=sizeof(s);
+	s.v1.version=1; s.version=2; s.size=sizeof(s);
 	s.cleanupStatus=N150_NATIVE_STATUS_UNSET;
 	s.outcome=N150_REPORT_NOT_RUN;
 	return s;
@@ -29,6 +29,9 @@ int main()
 	candidate.startup=-7; candidate.teardown=-8;
 	candidate.outcome=N150_QUARANTINED;
 	candidate.copy=candidate.fill=N150_EXEC_JOB_PUBLICATION_UNCERTAIN;
+	auto missingVersion=uncertain;
+	missingVersion.v1.version=0;
+	assert(!n150_merge_candidate_report(missingVersion,candidate));
 	assert(n150_merge_candidate_report(uncertain,candidate));
 	assert(uncertain.outcome==N150_REPORT_QUARANTINED);
 	assert(uncertain.gpuSubmission==N150_GPU_UNCERTAIN);

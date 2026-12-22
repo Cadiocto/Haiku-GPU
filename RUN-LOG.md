@@ -425,3 +425,11 @@ Starting remote HEAD: `a6153d7e043641256c994bb825f0cc86fbd898d2`. Единств
 - Static syntax review of the prepared Patch 01 overlay: `bash -n` on five shell scripts exited 0; Python AST parsing of two Python scripts exited 0. No staging helper was executed.
 - Specialist archive PASS logs remain archive-only evidence. They are not qualification results for this branch.
 - NOT RUN: host tests, CP35 replay, native Jam build, HPKG/ISO, QEMU/OVMF, GitHub Actions and physical/GPU operations. BCS0 Live is not READY; R17 hardware acceptance remains FAILED.
+
+## 22 декабря 2026 · CP37-D continuation / Patch 02 probe and regression sources
+
+Parent checkpoint: `18b66c6c6497db2687976939520df3db5e6a8f83`. Patch 02 adds strict BCS0 guest-capture validation, typed report-state v1 presence fixture and guest report rejection cases. The validator now requires the foreign-GPU NOT_RUN snapshot to have no EFI/DMAR/VT-d/boot-layout/DMA/owner authority, CPU-only native-pin probe success, blocker code 2, immutable empty owner state and an exact 18-record transcript with the two CLI exit records immediately before capture completion.
+
+The C++ fixture now initializes the embedded v1 version and rejects a missing v1 snapshot version during merge. The Python fixture describes the new probe-only report and rejects altered blocker, DMA-owner, native-pin, platform, duplicate CLI-exit and control-character cases.
+
+These are integrated test sources only. C++ compilation/execution, Python regression execution, host suite, CLI process compile/execution, CP35 replay, native build, package/ISO, QEMU/OVMF, Actions and physical/GPU operations are **NOT RUN** under current authorization. Specialist archive PASS logs remain evidence only for the archive overlay, not this remote branch.

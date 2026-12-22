@@ -1,6 +1,6 @@
 # RenkuOS · Chuwi MiniBook X N150 · состояние проекта
 
-**RUN002 OPEN · CP37-D Patch 01 source integration · Patch 02/03 pending · BCS0 qualification NOT RUN · R17 hardware acceptance remains FAILED · 22.12.2026**
+**RUN002 OPEN · CP37-D Patch 01 source integration · Patch 03 pending · BCS0 qualification NOT RUN · R17 hardware acceptance remains FAILED · 22.12.2026**
 
 - Repository/branch: `Cadiocto/Haiku-GPU` / `fix/intel-extreme-n150`. Handoff SHA was `714a0c32b869145cda7a265c2bea944e4d10d85d`; existing agent commit `5004047b18a23fa0430c5abd579f85e3d13166d7` was preserved. Corrective commits: [b6e725f](https://github.com/Cadiocto/Haiku-GPU/commit/b6e725fe32e0028f41b0b9fc4b366a4efb409601) and [6401766](https://github.com/Cadiocto/Haiku-GPU/commit/6401766e0b1a1465aa7c45242e2a415cd61a5326).
 - Pinned RenkuOS source remains `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
@@ -328,3 +328,8 @@ Independent artifact audit passed: renku-n150-23 (ID 17416300727, 483655 bytes),
 ## CP37-D / 22.12.2026 · Patch 01 source integration checkpoint
 
 Patch 01 is the current integrated source block on top of `a6153d7e043641256c994bb825f0cc86fbd898d2`. Patch 02 (probe/regression tests) and Patch 03 (diagnostic ABI v3/CLI) remain pending until their own ordered commits. The staging correction preserves the accepted `environ` import and pinned revision fallback and writes the image-stage marker once only after the staging mutations have passed input checks. Static syntax checks were performed on the prepared overlay only; source staging was not run. No host tests/build/replay/Actions/QEMU/hardware actions were performed. Do not treat archive specialist PASS logs as current branch qualification.
+
+
+## CP37-D / 22.12.2026 · Patch 02 integrated / qualification NOT RUN
+
+Patch 01 staging/workflow/package sources and Patch 02 probe/report regression sources are now integrated. Patch 03 diagnostic ABI v3/CLI remains pending. Patch 02 tightens the guest negative-control transcript to the exact no-authority NOT_RUN state and adds missing-v1-version plus malformed transcript regressions. All new C++/Python tests remain NOT RUN; do not infer integrated PASS from independent specialist archive evidence.
