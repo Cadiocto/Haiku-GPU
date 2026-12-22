@@ -2,7 +2,7 @@
 
 [Хронология и результаты](RUN-LOG.md) · [Состояние проекта](PROJECT-STATE.md) · [Qualification](experiments/run002/QUALIFICATION.md) · [Физический отчёт R17](experiments/run002/evidence/R17-CHUWI-OWNER-REPORT.md)
 
-## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / PATCH 01/02/03 SOURCES INTEGRATED; ALL QUALIFICATION NOT RUN
+## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / PATCH 01/02/03 SOURCES INTEGRATED; OFFLINE PIPELINE AUTHORIZED; FIRST RUN PENDING
 
 - Repository: `Cadiocto/Haiku-GPU`; only authorized branch: `fix/intel-extreme-n150`. Source checkpoint: [`55d88ab75c4ad4a69153d2ba7fb308581c022166`](https://github.com/Cadiocto/Haiku-GPU/commit/55d88ab75c4ad4a69153d2ba7fb308581c022166), parent `eb93d9a887da1dc015416661ec90be956dca2c5c`. The remote ref was first observed at `eb93d9a887da1dc015416661ec90be956dca2c5c`, then independently re-read at `55d88ab75c4ad4a69153d2ba7fb308581c022166`; this session did not create the source-integration commit.
 - Patch ancestry is continuous: Patch 01 `18b66c6c6497db2687976939520df3db5e6a8f83` → Patch 02 `eb93d9a887da1dc015416661ec90be956dca2c5c` → Patch 03 `55d88ab75c4ad4a69153d2ba7fb308581c022166`. Patch 01/02 were preserved and not replayed.
@@ -11,16 +11,17 @@
 - Quarantine: a retained platform/DMA owner is not unloaded merely because local `close()` returns `B_OK`. The effective teardown becomes `B_BUSY`; owner/provider references remain held, uninitialization is refused, and the one-shot candidate is not retried.
 - Source review only: v3/provider/CLI/report cross-checks, native status and cleanup bookkeeping, retained lifecycle and destructor ownership, and related fixtures/staging declarations were read. No compile, script, mock, test, staging, or runtime verification was performed.
 - RenkuOS source pin remains `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`. Keep the BCS0-only boundary; no renderer/RCS/BufferLab expansion, RC2 change, firmware change, or installed-system modification.
-- Host regression/CLI tests, host suite, CP35 replay, staging, native Jam/ELF build, HPKG, ESP, QEMU/OVMF, ISO and GitHub Actions: **NOT RUN**. Specialist archive PASS logs are not integrated-branch evidence.
+- The authorized workflow has been integrated as `.github/workflows/n150-offline-pipeline.yml`; first Actions run is pending from the workflow-file push. At this snapshot, host qualification, CP35 replay, staging, native Jam/ELF build, HPKG, ESP and ISO remain **NOT RUN**. Archive PASS logs are not integrated-branch evidence.
 - Physical: R17 hardware acceptance is **FAILED** and must not be repeated. No new BCS0 physical attempt has been authorized or performed. Candidate boot is the one-shot hardware test and requires separate Project Owner authorization.
 
 
-## NEXT GATE (REQUIRES SEPARATE TEAM LEAD AUTHORIZATION)
+## AUTHORIZED NEXT GATE — CP37-D OFFLINE PIPELINE
 
-Run the sequential host → CP35 → disposable source/image staging → native BCS0 build/ELF → HPKG/baseline → ESP → QEMU USB gates. Stop at first failure, preserve full logs and update all state documents. Do not start another run in parallel. Do not dispatch a workflow or execute any of these gates until authorization is explicitly granted.
+Project Owner authorization now covers sequential Host Qualification → CP35 replay → disposable BCS0 source/image staging → native RenkuOS Jam build → native output/RC2 qualification → HPKG/EFI/ESP checks → Live ISO generation and hashing. No additional approval is required between these offline stages.
 
-After every software gate passes, issue an ISO filename and SHA-256. The Project Owner must then separately approve exactly one BCS0 attempt on the CHUWI MiniBook X N150. Because display attach automatically invokes CandidateBootExercise, physical boot is the hardware action itself. No diagnostic-only boot and no automatic retry.
+The dedicated pipeline is one GitHub Actions job under concurrency group `n150-build`; a failed stage blocks all later stages. The legacy CP37-C push workflow was changed to manual-only. The full `n150-live.yml` workflow remains manual-only and is not invoked. No QEMU/OVMF, guest boot or ISO execution is included.
 
+The output ISO must remain unbooted. Offline success is not hardware acceptance. A separate Project Owner approval naming the exact ISO filename and SHA-256 is mandatory before any physical attempt. R17 remains **FAILED — DO NOT REPEAT**.
 ## АРХИВНАЯ СВОДКА R16 (сохранена без изменения исторического содержания)
 
 

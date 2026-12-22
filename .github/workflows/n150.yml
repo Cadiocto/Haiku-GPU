@@ -1,8 +1,7 @@
 name: RenkuOS N150
+# Legacy CP37-C workflow. Push automation is disabled while CP37-D owns the serial build lane.
 on:
-  push:
-    branches: [fix/intel-extreme-n150]
-    paths-ignore: ['.github/workflows/n150-live.yml', 'live/**']
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency: n150-build

@@ -477,3 +477,14 @@ No test or command execution was performed. Host C++/Python regressions, provide
 
 **Decision: NOT READY.** Patch 03 source is present and was reviewed at source level, but there is no executable qualification evidence. R17 remains hardware acceptance **FAILED**; do not repeat it. No BCS0 hardware run is authorized.
 
+
+
+## 22 декабря 2026 · CP37-D offline pipeline unblock
+
+Project Owner expanded authorization from a host-only attempt to the complete **offline** software pipeline. Starting remote HEAD was `202bcd632eebcce1490c5a524513359ba3b8bdbc`; its parent/source checkpoint is `55d88ab75c4ad4a69153d2ba7fb308581c022166`. Pinned RenkuOS source remains `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`. Only `fix/intel-extreme-n150` is authorized.
+
+Added dedicated `.github/workflows/n150-offline-pipeline.yml` with a push trigger restricted to the authorized branch. GitHub's documented `push` event supports workflows present on a non-default branch; `workflow_dispatch` requires the workflow file on the default branch. The push-triggered workflow therefore avoids modifying `main` or depending on dispatch permissions. The legacy `n150.yml` push trigger was changed to manual-only to prevent the previous CP37-C pipeline from launching alongside this run. Existing `n150-live.yml` remains manual-only and was not dispatched.
+
+The new workflow has one job and one concurrency group (`n150-build`). It orders Host Qualification, CP35 replay, disposable BCS0 staging, native Jam/minimum-anyboot build, ELF/RC2 verification, static HPKG checks, EFI/ESP verification, ISO creation, hash recording and evidence upload. The YAML and every embedded shell block passed syntax checks before publication. No QEMU/OVMF commands, guest boot, CandidateBootExercise invocation, GPU submission or physical-laptop action are part of this workflow. The ISO will remain unbooted.
+
+At the time this workflow commit was prepared, no new qualification stage had yet executed. First Actions run and all stage results are recorded in the subsequent dated entry. R17 hardware acceptance remains **FAILED — DO NOT REPEAT**; any physical attempt still requires separate owner approval naming the exact ISO and SHA-256.

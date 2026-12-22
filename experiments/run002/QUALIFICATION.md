@@ -426,3 +426,20 @@ The source review covered the v3 structure/validator, first-failure latch, clean
 
 **Qualification decision: NOT READY.** Source integration is not build, host, guest or hardware acceptance. R17 hardware acceptance remains **FAILED** and must not be repeated. The physical attempt remains a separate Project Owner approval gate.
 
+
+
+### CP37-D offline BCS0 software pipeline · 22 December 2026
+
+The Project Owner authorized offline qualification through generation of an **unbooted** BCS0-only Live ISO. The dedicated workflow `.github/workflows/n150-offline-pipeline.yml` uses one serial job with fail-fast stage ordering. The old CP37-C `n150.yml` push trigger is disabled to avoid competing builds. The existing `n150-live.yml` full live/boot workflow is not dispatched.
+
+| Stage | Required evidence | Status at workflow integration |
+|---|---|---|
+| Host Qualification | Actual C++ compile/run, Python regressions and UBSan; final host marker | PENDING |
+| CP35 baseline replay | Frozen CP35 manifest and replay scripts exit 0 | PENDING |
+| BCS0 source staging | Pinned RenkuOS SHA, source/image markers, BCS0-only inventory | PENDING |
+| Native build | Exact BCS0 Jam targets and `@minimum-anyboot` with pinned OCI compiler | PENDING |
+| Native output / RC2 | Nine ELF64 x86-64 targets, required symbols/dependencies, RC2 accelerant baseline | PENDING |
+| HPKG / EFI / ESP | Static package membership/content and RC2 checks; EFI loader byte match | PENDING |
+| Live ISO generation | Exact ISO filename, size, SHA-256 and artifact metadata | PENDING |
+
+QEMU/OVMF, candidate boot, CandidateBootExercise, physical execution and GPU submissions are explicitly excluded. Building the minimum-anyboot image does not execute it. R17 remains **FAILED** and must not be repeated. Even if every offline stage passes, the result can only be `OFFLINE BCS0 LIVE ISO: QUALIFIED FOR SEPARATE HARDWARE REVIEW`; it cannot be reported as hardware accepted.
