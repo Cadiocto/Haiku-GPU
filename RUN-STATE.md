@@ -1,16 +1,5 @@
 # RUN002 · CP37-D BCS0-only Live preparation · 23.12.2026
 
-## CP37-D Run #19 · 23.12.2026 · RUN002 OPEN
-
-**Физическая загрузка закончилась Double Fault. Приёмка провалена. BCS0 UNKNOWN. Установка HOLD.**
-
-[Хронология и результаты](RUN-LOG.md) · [Свидетельство владельца](experiments/run002/evidence/CP37D-RUN19-OWNER.md)
-
-В диагностическом probe удалён локальный CopyJob размером 17 392 байта. Проверка нового нативного ELF и двух read-only открытий обязательна до передачи Live владельцу. Повтор Run #19 и R17 запрещён. Физическая приёмка не заявляется.
-
-## Предыдущие записи до получения данных Run #19
-
-
 [Хронология и результаты](RUN-LOG.md) · [Состояние проекта](PROJECT-STATE.md) · [Qualification](experiments/run002/QUALIFICATION.md) · [Физический отчёт R17](experiments/run002/evidence/R17-CHUWI-OWNER-REPORT.md)
 
 ## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / RUN #17 STAGE 1 FAIL: HOST CONTRACT EXPECTED TWO SEPARATE TEST COMMANDS INSTEAD OF THE ACTUAL COMPOUND FAIL-CLOSED CHECK

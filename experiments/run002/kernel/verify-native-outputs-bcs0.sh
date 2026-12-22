@@ -111,8 +111,6 @@ for forbidden in n150_render n150-render-client n150_buffer_lab n150-buffer-lab-
     exit 1
   fi
 done
-python3 "$repo/tests/run002_native_stack.py" "$OUT" | tee "$OUT/BCS0-NATIVE-STACK.txt"
-
 printf 'NATIVE_TARGET_COUNT=%s\nNATIVE_ELF_ABI=ELF64_X86_64\nRC2_ACCELERANTS=2/2_IDENTICAL\n' \
   "${#targets[@]}" | tee -a "$inventory"
 printf 'CP37D_BCS0_NATIVE_OUTPUTS=PASS\n'

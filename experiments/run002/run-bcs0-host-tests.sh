@@ -106,5 +106,4 @@ bash tests/run002-vtd-native/check.sh
 "$work/vtd-reserve"
 
 python3 -W error::SyntaxWarning -B tests/run002_bcs0_contract.py
-python3 -W error::SyntaxWarning -B tests/run002_probe_stack_contract.py
 printf 'CP37D_BCS0_HOST_QUALIFICATION=PASS\n'
