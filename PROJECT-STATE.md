@@ -1,5 +1,16 @@
 # RenkuOS · Chuwi MiniBook X N150 · состояние проекта
 
+## CP37-D Run #19 · 23.12.2026 · RUN002 OPEN
+
+**Физическая загрузка закончилась Double Fault. Приёмка провалена. BCS0 UNKNOWN. Установка HOLD.**
+
+[Свидетельство владельца и разбор ELF](experiments/run002/evidence/CP37D-RUN19-OWNER.md) · [Журнал](RUN-LOG.md)
+
+В обоих вариантах диагностического модуля исключён локальный CopyJob. На Linux x86_64 с заглушками расход стека probe по GCC снизился с 18368 до 2720 байт. Штатный набор хост-проверок прошёл. В нативном ядре изменение ещё не проверено. Далее нужны проверка нового ELF и обоих диагностических открытий в гостевой системе, включая итоговый отчёт. Повтор Run #19 и R17 не запрашивать. Нового разрешения на физическую загрузку нет.
+
+## Предыдущие записи до получения данных Run #19
+
+
 **RUN002 OPEN · CP37-D OFFLINE PIPELINE AUTHORIZED · RUN #17 STAGE 1 FAILED ON NEW CONTRACT ASSERTION · ABSOLUTE ATTRIBUTE-PATH FIX NOT YET EXECUTED · R17 hardware acceptance remains FAILED · 23.12.2026**
 
 

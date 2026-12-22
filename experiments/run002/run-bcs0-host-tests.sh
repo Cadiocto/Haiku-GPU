@@ -106,4 +106,11 @@ bash tests/run002-vtd-native/check.sh
 "$work/vtd-reserve"
 
 python3 -W error::SyntaxWarning -B tests/run002_bcs0_contract.py
+python3 -W error::SyntaxWarning -B tests/run002_probe_stack_contract.py
+# Compare the pre-fix module with both fixed translation units under host stubs.
+# This executes the actual probe callback and records GCC -fstack-usage data.
+probe_base=43a09ab4df7f9adf9d76eacb4461dc249a09bc44
+mkdir -p "$work/probe-stack-old"
+git archive "$probe_base" | tar -x -C "$work/probe-stack-old"
+bash tests/run002-probe-stack/check-probe.sh "$work/probe-stack-old" "$PWD"
 printf 'CP37D_BCS0_HOST_QUALIFICATION=PASS\n'
