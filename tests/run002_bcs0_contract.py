@@ -254,4 +254,13 @@ assert 'tee out/BCS0-native-build.log' not in offline_workflow
 assert 'cp os/out-cp37d/bcs0-native-build.log out/BCS0-NATIVE-JAM-INNER.log' in offline_workflow
 assert 'cp os/out-cp37d/minimum-anyboot-build.log out/BCS0-MINIMUM-ANYBOOT-INNER.log' in offline_workflow
 
-print("PASS: CP37-D Stage 6 native EFI loader discovery, independent ESP byte comparison, mandatory HPKG/ESP checks and distinct logs")
+extract_anyboot = read(RUN / "kernel" / "extract-anyboot-test.sh")
+precreate_hpkg = ': > "$out/haiku.hpkg"'
+copy_hpkg_to_host = "cp /myfs/system/packages/%s :%s/haiku.hpkg"
+assert precreate_hpkg in extract_anyboot
+assert copy_hpkg_to_host in extract_anyboot
+assert extract_anyboot.index(precreate_hpkg) < extract_anyboot.index(copy_hpkg_to_host)
+assert extract_anyboot.index('test -s "$out/haiku.hpkg"') > extract_anyboot.index(copy_hpkg_to_host)
+assert 'test ! -e "$out/haiku.hpkg"' in extract_anyboot
+
+print("PASS: CP37-D BFS extraction pre-creates host HPKG target and fs_shell copies into existing file")

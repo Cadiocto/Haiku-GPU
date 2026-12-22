@@ -27,6 +27,9 @@ lsout=$(printf 'ls /myfs/system/packages\nexit\n' | shell)
 mapfile -t hpkg < <(printf '%s\n' "$lsout" | grep -oE 'haiku-[a-zA-Z0-9._~+\-]+\.hpkg$')
 test "${#hpkg[@]}" -eq 1
 test ! -e "$out/haiku.hpkg"
+# Create the host destination first. The pinned fs_shell cp then opens and
+# truncates this existing file instead of using HostFSDomain CreateFile/O_CREAT.
+: > "$out/haiku.hpkg"
 printf 'cp /myfs/system/packages/%s :%s/haiku.hpkg\nexit\n' "${hpkg[0]}" "$out" | shell
 test -s "$out/haiku.hpkg"
 if [[ ${4:-} == --after-boot ]]; then

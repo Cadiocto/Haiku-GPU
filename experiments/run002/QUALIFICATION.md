@@ -502,3 +502,13 @@ The regression/journal checkpoint `5bb637742ac6c0b3ff5322e7b5c75de306ad0130` did
 #### Workflow integration attempt 11 — build-tools shared library path
 
 Run #11 (`51071123841`) passed Stage 0–5. Stage 6 copied the unbooted ISO (`323813376` bytes, SHA-256 `e7bd6a61771d4fae30e3aa60cd1f2bf176ff3ffc610d45a3715520d6ac5dd95e`) and found native loader `os/generated.x86_64/objects/haiku/x86_64/release/system/boot/efi/haiku_loader.efi` (SHA-256 `ffa2aee0a81c9cf9599b57baf9dcfcbf961f6d0c509ebe07bedeb3ed2ee587bd`). The BFS extraction helper then failed because `bfs_shell` could not load `libroot_build.so`; the native Jam log places it at `generated.x86_64/objects/linux/lib/libroot_build.so`. The Stage 6 shell now verifies that library and exports its directory in `LD_LIBRARY_PATH` for `bfs_shell`, `package` and `fat_shell`. The malformed ESP redirection line was corrected and is covered by the host contract test. Neither HPKG nor ESP verification ran in Run #11, and no byte comparison PASS is claimed. Diagnostics artifact ID `17551414011`, 985605 bytes, SHA-256 `6c8aab6b7715e72338c191030333ca38cacbed093f0178a5c712a51c571616b1`. ISO remains unbooted; Run #11 Stage 6 FAIL.
+
+#### Workflow integration attempt 12 — BFS shell host output file creation
+
+Run #12 (`51074100415`) passed Stage 0–5, including the corrected native loader and build-tools library path. Stage 6 started `bfs_shell`, mounted the BFS partition, found one package, then failed at host output file creation: `Failed to create '/home/runner/work/_temp/cp37d-pristine/haiku.hpkg': No such file or directory`. The static HPKG checker and ESP checker did not run; no ESP byte-comparison PASS exists.
+
+The unbooted ISO was copied and hashed: 323813376 bytes, SHA-256 `b031357a614a2235c4d22df39d595dabf492b98b6291796306b89ceccf7f4685`. The native loader hash remains `ffa2aee0a81c9cf9599b57baf9dcfcbf961f6d0c509ebe07bedeb3ed2ee587bd`.
+
+Pinned `command_cp.cpp` confirms that when both source and target are regular files, `copy_entry()` opens the target with `FSSH_O_RDWR | FSSH_O_TRUNC` and writes the source into the existing file; a missing target invokes `HostFSDomain::CreateFile()` and `fssh_creat(O_CREAT)`. The helper now pre-creates the empty host target with Bash before the unchanged `bfs_shell cp` operation, then verifies that the output became nonempty. This changes only the host-side target creation path; package bytes are still read from the generated ISO through the pinned fs shell. Regression coverage requires precreation to happen before the copy command.
+
+Diagnostics artifact ID `17552439903`, size 986686, SHA-256 `490f0b6b089d6201c29e8c246822509824dec29250dba96a087ec1cf94ec08de`. Run #12 remains **FAIL** pending a new end-to-end pass; ISO remains unbooted.
