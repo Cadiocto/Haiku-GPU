@@ -648,3 +648,13 @@ Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a33
 - Stages 2–6 and ISO artifact upload: SKIPPED. No native build was started by Run #17. No ISO was generated, booted or uploaded.
 - Diagnostic artifact: `CP37D-BCS0-offline-evidence-17`, ID `17587341128`, size 6267 bytes, SHA-256 `dfc9d7e544721dec4a61e39cd5752e2e6ec360fd0250d7b4899c495c30ff5653`.
 - Correction: assert the actual compound fail-closed condition; do not weaken the workflow preflight. The Stage 4 dual-mount/absolute-path code was not yet executed by Actions and remains awaiting the next full sequential run.
+
+## 23.12.2026 · независимый разбор CP37-D Run #19
+
+- Исходники Run #19 закреплены на `6e268b48eda68c2697744c929949714739bf33af`. База исправления в ветке `fix/intel-extreme-n150` имеет SHA `43a09ab4df7f9adf9d76eacb4461dc249a09bc44`. Между ними изменились только два файла рабочих процессов.
+- Фото KDL, сохранённый нативный ELF и машинный код связывают Double Fault с записью в защитную страницу внутри `probe()`. Размер доступного ядрового стека — 16 384 байта; кадр прежней функции по GCC — 18 368 байт. Первичное исключение отдельно не снято.
+- Причина: локальный `CopyJob` занимал 17 392 байта, включая `PinnedCopyMemory` с двумя эталонными буферами по 8192 байта. Диагностический модуль создавал его только для вызова `preflight`; в диагностическом `JobPlatform` все права отсутствовали.
+- Исправление удаляет локальный `CopyJob` и вызывает ту же `probePlatform(snapshot)` напрямую. При результате `Ready` сохраняется прежний отказ `UnsupportedDevice`, поскольку прежний пустой `JobProof` также не мог пройти последующие проверки. `submissionEnabled=0`; production `CandidateBootExercise`, DisplayPublisher и пользовательские ABI не меняются.
+- GCC ограничитель `-Wframe-larger-than=4096` добавлен в обе единицы трансляции. Ранее представленная независимая Linux/GCC проверка сообщила кадр `probe` 2720 байт после изменения и успешные host mock проверки. Нативный ELF Run #19 к этому исправлению не относится.
+- Автоматический запуск упражнения уже подключён через `DisplayPublisher.inc::openOwnedPanel()`; загрузочный capture script только читает отчёты. Повторный запуск в capture не добавлять. Состояние реального выполнения упражнения при аварии Run #19 по имеющимся фото неизвестно.
+- Run #19 и R17 не повторять. Новый Live может быть только подготовлен и передан на отдельное решение владельца; никакой физический boot не выполняется.

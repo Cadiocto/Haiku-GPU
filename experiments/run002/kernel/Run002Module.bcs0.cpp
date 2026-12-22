@@ -22,6 +22,12 @@ extern n150_candidate_boot_profile gN150VendorProfile;
 
 using namespace n150_copy;
 
+// x86_64 has four usable kernel stack pages. Limit each local frame
+// here to one page and leave room for the caller and nested inspections.
+#if defined(__GNUC__) && !defined(__clang__)
+# pragma GCC diagnostic error "-Wframe-larger-than=4096"
+#endif
+
 namespace {
 DmaRange pciBar(const pci_info& gpu, unsigned i)
 {
@@ -297,11 +303,6 @@ Preflight probePlatform(n150_probe_snapshot& snapshot)
 
 }
 
-Preflight inspect(void* opaque, JobProof&)
-{
-	return probePlatform(*static_cast<n150_probe_snapshot*>(opaque));
-}
-
 status_t probe(n150_probe_snapshot* result, size_t size)
 {
 	if (!result || size != sizeof(*result)) return B_BAD_VALUE;
@@ -310,12 +311,13 @@ status_t probe(n150_probe_snapshot* result, size_t size)
 	report.magic = N150_REPORT_MAGIC;
 	report.version = N150_REPORT_VERSION;
 	report.bytes = sizeof(report);
-	const JobPlatform platform{&snapshot,inspect,{},{},nullptr,nullptr,nullptr,nullptr};
-	// This is an inspection-only platform. No submit API in the module ABI;
-	// it cannot create a pinned area, acquire forcewake, or program GGTT/BCS.
-	const CopyJob job(platform);
-	JobProof proof{};
-	report.blocker = static_cast<uint32>(job.preflight(proof));
+	// Diagnostics have no lease or submit authority. A CopyJob contains
+	// two full BLT reference buffers and cannot live on the kernel stack.
+	// Keep the old empty JobProof rejection if inspection ever says Ready.
+	const auto reason = probePlatform(snapshot);
+	report.blocker = static_cast<uint32>(reason == Preflight::Ready
+		? Preflight::UnsupportedDevice : reason);
+	report.submissionEnabled = 0;
 	report.nativePinProof=static_cast<uint32_t>(nativePinProof());
 	n150_display_owner_info* owner=nullptr;
 	if (get_module(RENKU_N150_DISPLAY_OWNER,reinterpret_cast<module_info**>(&owner))==B_OK) {
