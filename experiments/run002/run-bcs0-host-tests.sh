@@ -105,5 +105,5 @@ bash tests/run002-vtd-native/check.sh
 "$cxx" "${flags[@]}" tests/run002_vtd_reserve.cpp -o "$work/vtd-reserve"
 "$work/vtd-reserve"
 
-python3 -B tests/run002_bcs0_contract.py
+python3 -W error::SyntaxWarning -B tests/run002_bcs0_contract.py
 printf 'CP37D_BCS0_HOST_QUALIFICATION=PASS\n'
