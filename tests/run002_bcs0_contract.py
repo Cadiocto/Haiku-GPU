@@ -256,11 +256,14 @@ assert 'cp os/out-cp37d/minimum-anyboot-build.log out/BCS0-MINIMUM-ANYBOOT-INNER
 
 extract_anyboot = read(RUN / "kernel" / "extract-anyboot-test.sh")
 precreate_hpkg = ': > "$out/haiku.hpkg"'
-copy_hpkg_to_host = "cp /myfs/system/packages/%s :%s/haiku.hpkg"
-assert precreate_hpkg in extract_anyboot
+host_cd_to_output = "cd :%s"
+copy_hpkg_to_host = "cp /myfs/system/packages/%s :haiku.hpkg"
+assert host_cd_to_output in extract_anyboot
 assert copy_hpkg_to_host in extract_anyboot
-assert extract_anyboot.index(precreate_hpkg) < extract_anyboot.index(copy_hpkg_to_host)
+assert extract_anyboot.index(host_cd_to_output) < extract_anyboot.index(copy_hpkg_to_host)
+assert ":%s/haiku.hpkg" not in extract_anyboot
+assert extract_anyboot.index(precreate_hpkg) < extract_anyboot.index(host_cd_to_output)
 assert extract_anyboot.index('test -s "$out/haiku.hpkg"') > extract_anyboot.index(copy_hpkg_to_host)
 assert 'test ! -e "$out/haiku.hpkg"' in extract_anyboot
 
-print("PASS: CP37-D BFS extraction pre-creates host HPKG target and fs_shell copies into existing file")
+print("PASS: CP37-D BFS extraction enters host output directory and copies to relative host target")

@@ -30,10 +30,10 @@ test ! -e "$out/haiku.hpkg"
 # Create the host destination first. The pinned fs_shell cp then opens and
 # truncates this existing file instead of using HostFSDomain CreateFile/O_CREAT.
 : > "$out/haiku.hpkg"
-printf 'cp /myfs/system/packages/%s :%s/haiku.hpkg\nexit\n' "${hpkg[0]}" "$out" | shell
+printf 'cd :%s\ncp /myfs/system/packages/%s :haiku.hpkg\nexit\n' "$out" "${hpkg[0]}" | shell
 test -s "$out/haiku.hpkg"
 if [[ ${4:-} == --after-boot ]]; then
 	test ! -e "$out/RENKU-N150-RUN002.txt"
-	printf 'ls /myfs/home/Desktop\ncp /myfs/home/Desktop/RENKU-N150-RUN002.txt :%s/RENKU-N150-RUN002.txt\nexit\n' "$out" | shell
+	printf 'cd :%s\nls /myfs/home/Desktop\ncp /myfs/home/Desktop/RENKU-N150-RUN002.txt :RENKU-N150-RUN002.txt\nexit\n' "$out" | shell
 	test -s "$out/RENKU-N150-RUN002.txt"
 fi
