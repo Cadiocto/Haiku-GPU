@@ -579,3 +579,8 @@ The Run #9 diagnostic warning about case-insensitive duplicate native build log 
 A new host-side contract regression is added to `tests/run002_bcs0_contract.py`, which is already invoked by `run-bcs0-host-tests.sh`. It asserts the native loader path and nonempty/exact-count checks, no native-tree `BOOTX64.EFI` search, the loader argument to `check-esp.sh`, the verifier's independent `cmp` and expected-loader SHA, mandatory fail-fast HPKG/ESP checks, and unique diagnostic log names. The existing renderer/RCS exclusion guards remain unchanged.
 
 Pre-publication execution note: the current execution container has no mounted repository checkout and cannot resolve `github.com`; therefore the full C++/Python/UBSan host suite cannot be run locally against this branch before the push. The added contract will run as part of Stage 1 on the next sequential Actions run, before staging/build/package work. Source-level edit checks and isolated shell/Python syntax/contract checks are being run before publication.
+
+
+## 22 декабря 2026 · Corrective publication sequencing note
+
+The follow-up checkpoint `5bb637742ac6c0b3ff5322e7b5c75de306ad0130` included the host-side regression and updated journals, but remote blob verification showed that its workflow file was unchanged. This publication omission was detected immediately; it is not counted as a Stage 6 fix. It triggered Run #10 (`51070783764`) using the previous workflow snapshot. The workflow-only correction is now committed separately and uses the native `haiku_loader.efi` path. Run #10 must not be reported as validation of that correction; the next run after the workflow commit is authoritative.

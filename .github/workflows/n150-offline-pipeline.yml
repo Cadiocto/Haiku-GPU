@@ -180,7 +180,7 @@ jobs:
           docker run --rm -i \
             -v "$PWD/os:/src" -w /src \
             -e HOME=/tmp -e TERM=dumb \
-            "$image" bash -euo pipefail -s <<'BUILD' 2>&1 | tee out/BCS0-native-build.log
+            "$image" bash -euo pipefail -s <<'BUILD' 2>&1 | tee out/BCS0-NATIVE-CONTAINER-SESSION.log
           git config --global --add safe.directory /src
           test "$(git rev-parse HEAD)" = "1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d"
           mkdir generated.x86_64
@@ -218,10 +218,12 @@ jobs:
           # Reassign only the disposable generated tree to the runner so Stage 5/6
           # can inspect native binaries and the unbooted ISO without permission errors.
           sudo chown -R "$(id -u):$(id -g)" "$PWD/os/generated.x86_64"
-          for name in bcs0-native-dryrun bcs0-native-build minimum-anyboot-build; do
-            test -s "os/out-cp37d/$name.log"
-            cp "os/out-cp37d/$name.log" out/
-          done
+          test -s os/out-cp37d/bcs0-native-dryrun.log
+          cp os/out-cp37d/bcs0-native-dryrun.log out/BCS0-NATIVE-JAM-DRYRUN.log
+          test -s os/out-cp37d/bcs0-native-build.log
+          cp os/out-cp37d/bcs0-native-build.log out/BCS0-NATIVE-JAM-INNER.log
+          test -s os/out-cp37d/minimum-anyboot-build.log
+          cp os/out-cp37d/minimum-anyboot-build.log out/BCS0-MINIMUM-ANYBOOT-INNER.log
           printf 'NATIVE_BCS0_BUILD=PASS\nMINIMUM_ANYBOOT_BUILD=PASS\n' \
             >>out/BCS0-BUILD-STATUS.txt
           {
@@ -304,13 +306,23 @@ jobs:
               exit 1
             fi
             mapfile -t fats < <(find "$g/objects/linux" -type f -name fat_shell -perm -111 -print | sort)
-            mapfile -t efis < <(find "$g" -type f -name BOOTX64.EFI -print | sort)
-            if [[ ${#fats[@]} -ne 1 || ${#efis[@]} -ne 1 ]]; then
-              echo 'EFI helper/loader inventory is ambiguous' >&2
-              printf 'fat_shell: %s\n' "${fats[@]}" >&2
-              printf 'BOOTX64.EFI: %s\n' "${efis[@]}" >&2
+            if [[ ${#fats[@]} -ne 1 ]]; then
+              echo 'Expected exactly one executable fat_shell' >&2
+              printf '%s\n' "${fats[@]}" >&2
               exit 1
             fi
+            mapfile -t efi_loaders < <(
+              find "$g/objects/haiku/x86_64/release/system/boot/efi" \
+                -maxdepth 1 -type f -name haiku_loader.efi -print | sort
+            )
+            if [[ ${#efi_loaders[@]} -ne 1 ]] || \
+               [[ ! -s "${efi_loaders[0]}" ]]; then
+              echo 'Expected exactly one freshly built haiku_loader.efi' >&2
+              printf '%s\n' "${efi_loaders[@]}" >&2
+              exit 1
+            fi
+            printf 'NATIVE_EFI_LOADER_PATH=%s\n' "${efi_loaders[0]}" | tee out/BCS0-EFI-LOADER.txt
+            sha256sum "${efi_loaders[0]}" | tee -a out/BCS0-EFI-LOADER.txt
 
             mkdir -p "$RUNNER_TEMP/cp37d-pristine"
             cp --reflink=auto "$iso" "$RUNNER_TEMP/cp37d-pristine/input.img"
@@ -320,8 +332,8 @@ jobs:
               "$RUNNER_TEMP/cp37d-pristine/haiku.hpkg" "${packages[0]}" out/native \
               "$RUNNER_TEMP/renku-n150-24" "$PWD/out/package-static" \
               2>&1 | tee out/BCS0-PACKAGE-VERIFY.log
-            bash experiments/run002/boot/check-esp.sh "$iso" "${fats[0]}" "${efis[0]}" \
-              2>&1 | tee out/BCS0-ESP-VERIFY.log
+            bash experiments/run002/boot/check-esp.sh \
+              "$iso" "${fats[0]}" "${efi_loaders[0]}" \              2>&1 | tee out/BCS0-ESP-VERIFY.log
 
             {
               printf 'OFFLINE_BCS0_PIPELINE=PASS\n'
@@ -335,6 +347,7 @@ jobs:
               printf 'OWNER_APPROVAL=REQUIRED_FOR_ANY_PHYSICAL_ATTEMPT\n'
               printf 'SOURCE_SHA=%s\nRENKUOS_SOURCE_SHA=%s\nRUN_ID=%s\n' \
                 "$GITHUB_SHA" "$PINNED_RENKUOS_SHA" "$GITHUB_RUN_ID"
+              cat out/BCS0-EFI-LOADER.txt
             } >out/CP37D-BCS0-RESULT.txt
             find out -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >out/SHA256SUMS
             test -s out/SHA256SUMS

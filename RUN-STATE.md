@@ -567,3 +567,8 @@ Patch 01 staging/workflow/package sources and Patch 02 probe/report regression s
 ## CP37-D Run #9 disposition and Stage 6 follow-up · 22.12.2026
 
 The Team Lead accepted Run #9 Stage 0–5 as PASS. Stage 6 remains FAIL because the native build emits `haiku_loader.efi`, not a standalone `BOOTX64.EFI`; the latter exists only after ESP image construction. No package/ESP validator ran in Run #9. The next run must execute both and prove the extracted ESP loader equals the independently compiled native loader. R17 remains FAILED — DO NOT REPEAT. ISO remains unbooted; hardware review remains a separate authorization gate.
+
+
+## Follow-up publication correction · 22.12.2026
+
+The regression/documentation checkpoint `5bb637742ac6c0b3ff5322e7b5c75de306ad0130` did not contain the intended workflow blob update; remote inspection immediately detected that `n150-offline-pipeline.yml` still had the old `BOOTX64.EFI` search. That push started Run #10 (`51070783764`) against the old workflow snapshot. Run #10 is not a retest of the loader correction. A workflow-only follow-up commit now applies the loader discovery and unique diagnostic log names. The shared `n150-build` concurrency group preserves one active pipeline at a time; the next corrected run must be observed separately.

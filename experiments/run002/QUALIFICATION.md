@@ -492,3 +492,8 @@ Run #9 (`51065313718`) passed Stage 0–5: repository integrity, Host Qualificat
 Run #9 diagnostics artifact ID `17550716432`, 986117 bytes, SHA-256 `a2168a2a675e3831c78ef9e78c4c4f940dac40d1b83c498853836105063728ca`. The ISO was copied and its type/size/hash recorded in disposable output before loader inventory failed. Static HPKG and ESP validators did not run; release ISO upload was skipped. No hardware/ISO execution occurred.
 
 The follow-up Stage 6 now requires exactly one nonempty native `haiku_loader.efi`, records its path/hash, preserves exact `fat_shell` inventory, and passes the native loader to the unmodified `check-esp.sh`. That verifier independently extracts ESP `BOOTX64.EFI` and uses `cmp` against the supplied native loader; it also prints the native expected-loader hash. Both HPKG and ESP validators remain mandatory. Host regression coverage was added for all of these conditions and for distinct full outer/inner build log names. Run #9 remains **FAIL at Stage 6**; this correction is not retroactive qualification evidence.
+
+
+#### Follow-up publication sequencing note
+
+The regression/journal checkpoint `5bb637742ac6c0b3ff5322e7b5c75de306ad0130` did not include a changed workflow blob; it still searched for standalone native-tree `BOOTX64.EFI`. This was caught by checking the committed blob before further qualification. Run #10 (`51070783764`) is consequently an old-workflow run, not a loader-fix retest. A separate workflow commit now carries the native-loader path and diagnostic naming correction. Await the subsequent corrected run for Stage 6 evidence.

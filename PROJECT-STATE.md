@@ -338,3 +338,8 @@ Patch 01 is the current integrated source block on top of `a6153d7e043641256c994
 ## CP37-D / 22.12.2026 · Patch 02 integrated / qualification NOT RUN
 
 Patch 01 staging/workflow/package sources and Patch 02 probe/report regression sources are now integrated. Patch 03 diagnostic ABI v3/CLI remains pending. Patch 02 tightens the guest negative-control transcript to the exact no-authority NOT_RUN state and adds missing-v1-version plus malformed transcript regressions. All new C++/Python tests remain NOT RUN; do not infer integrated PASS from independent specialist archive evidence.
+
+
+## CP37-D workflow publication correction · 22.12.2026
+
+An intermediate commit (`5bb637742ac6c0b3ff5322e7b5c75de306ad0130`) published the new host regression and journal updates but accidentally retained the previous offline workflow blob. Remote verification caught this immediately. Run #10 (`51070783764`) was triggered on that intermediate commit and therefore does not contain the loader fix. The separate workflow correction replaces the native `BOOTX64.EFI` search with exact native `haiku_loader.efi` discovery and distinct full/inner diagnostic log names. The next corrected Actions run, not Run #10, is the Stage 6 retest.
