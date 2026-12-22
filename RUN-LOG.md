@@ -584,3 +584,16 @@ Pre-publication execution note: the current execution container has no mounted r
 ## 22 декабря 2026 · Corrective publication sequencing note
 
 The follow-up checkpoint `5bb637742ac6c0b3ff5322e7b5c75de306ad0130` included the host-side regression and updated journals, but remote blob verification showed that its workflow file was unchanged. This publication omission was detected immediately; it is not counted as a Stage 6 fix. It triggered Run #10 (`51070783764`) using the previous workflow snapshot. The workflow-only correction is now committed separately and uses the native `haiku_loader.efi` path. Run #10 must not be reported as validation of that correction; the next run after the workflow commit is authoritative.
+
+
+## 22 декабря 2026 · CP37-D Run #11 Stage 6 build-tool runtime path failure
+
+Run #11 / GitHub Actions ID `51071123841`, candidate SHA `a4e0817ef0550bef93d3e82919a564c5af647969`. Stage 0 repository integrity, Stage 1 Host Qualification, Stage 2 CP35 replay, Stage 3 BCS0 source/image staging, Stage 4 native Jam plus `@minimum-anyboot`, and Stage 5 native output/RC2 qualification all passed.
+
+Stage 6 generated and copied `RenkuOS-N150-BCS0-Live.iso` (323813376 bytes; SHA-256 `e7bd6a61771d4fae30e3aa60cd1f2bf176ff3ffc610d45a3715520d6ac5dd95e`). It discovered the native loader `os/generated.x86_64/objects/haiku/x86_64/release/system/boot/efi/haiku_loader.efi` (SHA-256 `ffa2aee0a81c9cf9599b57baf9dcfcbf961f6d0c509ebe07bedeb3ed2ee587bd`). The first failure occurred when `extract-anyboot-test.sh` launched `bfs_shell`: dynamic loader error `libroot_build.so: cannot open shared object file: No such file or directory`, exit 127. The native build log confirms that this dependency was created at `generated.x86_64/objects/linux/lib/libroot_build.so` (inner build log line: `File /src/generated.x86_64/objects/linux/lib/libroot_build.so`). Stage 6 had not put that directory on the runner's dynamic library path, so `bfs_shell` could not start. Consequently static HPKG and ESP validators did not execute; no byte-comparison PASS is claimed, and the Live ISO artifact upload was skipped. No ISO was booted.
+
+Source review also found that the `check-esp.sh` redirection was stuck on the loader argument line after a backslash. It is split onto a separate shell line and added to the host contract regression.
+
+Correction: Stage 6 now requires a nonempty `$g/objects/linux/lib/libroot_build.so`, exports that directory in `LD_LIBRARY_PATH` before invoking `bfs_shell`, `package` and `fat_shell`, and records `BUILD_TOOL_LIBRARY_PATH`. The loader/ESP call remains independent and uses the native `haiku_loader.efi`. The original `check-esp.sh` remains unchanged and still performs `cmp` against the independent native loader and reports its SHA-256. The Stage 6 regression now verifies runtime library setup and the correctly separated ESP pipeline. Run #11 remains **FAIL at Stage 6**; the ISO is generated but not qualified, not released, and unbooted.
+
+Run #11 diagnostics artifact: `CP37D-BCS0-offline-evidence-11`, ID `17551414011`, 985605 bytes, ZIP SHA-256 `6c8aab6b7715e72338c191030333ca38cacbed093f0178a5c712a51c571616b1`.

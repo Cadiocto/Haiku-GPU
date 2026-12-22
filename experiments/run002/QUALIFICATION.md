@@ -497,3 +497,8 @@ The follow-up Stage 6 now requires exactly one nonempty native `haiku_loader.efi
 #### Follow-up publication sequencing note
 
 The regression/journal checkpoint `5bb637742ac6c0b3ff5322e7b5c75de306ad0130` did not include a changed workflow blob; it still searched for standalone native-tree `BOOTX64.EFI`. This was caught by checking the committed blob before further qualification. Run #10 (`51070783764`) is consequently an old-workflow run, not a loader-fix retest. A separate workflow commit now carries the native-loader path and diagnostic naming correction. Await the subsequent corrected run for Stage 6 evidence.
+
+
+#### Workflow integration attempt 11 — build-tools shared library path
+
+Run #11 (`51071123841`) passed Stage 0–5. Stage 6 copied the unbooted ISO (`323813376` bytes, SHA-256 `e7bd6a61771d4fae30e3aa60cd1f2bf176ff3ffc610d45a3715520d6ac5dd95e`) and found native loader `os/generated.x86_64/objects/haiku/x86_64/release/system/boot/efi/haiku_loader.efi` (SHA-256 `ffa2aee0a81c9cf9599b57baf9dcfcbf961f6d0c509ebe07bedeb3ed2ee587bd`). The BFS extraction helper then failed because `bfs_shell` could not load `libroot_build.so`; the native Jam log places it at `generated.x86_64/objects/linux/lib/libroot_build.so`. The Stage 6 shell now verifies that library and exports its directory in `LD_LIBRARY_PATH` for `bfs_shell`, `package` and `fat_shell`. The malformed ESP redirection line was corrected and is covered by the host contract test. Neither HPKG nor ESP verification ran in Run #11, and no byte comparison PASS is claimed. Diagnostics artifact ID `17551414011`, 985605 bytes, SHA-256 `6c8aab6b7715e72338c191030333ca38cacbed093f0178a5c712a51c571616b1`. ISO remains unbooted; Run #11 Stage 6 FAIL.

@@ -233,6 +233,14 @@ assert 'NATIVE_EFI_LOADER_PATH=%s\\n' in stage6 and 'sha256sum "${efi_loaders[0]
 assert 'bash experiments/run002/boot/check-candidate-package-bcs0.sh' in stage6
 assert 'tee out/BCS0-PACKAGE-VERIFY.log' in stage6
 assert 'tee out/BCS0-ESP-VERIFY.log' in stage6
+build_library_lines = [line.strip() for line in stage6.splitlines() if 'libroot_build.so' in line]
+assert 'build_lib="$g/objects/linux/lib"' in stage6
+assert '[[ ! -s "$build_lib/libroot_build.so" ]]' in stage6
+assert 'export LD_LIBRARY_PATH="$build_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"' in stage6
+assert 'BUILD_TOOL_LIBRARY_PATH=%s\\n' in stage6
+esp_lines = [line.strip() for line in stage6.splitlines() if '2>&1 | tee out/BCS0-ESP-VERIFY.log' in line]
+assert esp_lines == ['2>&1 | tee out/BCS0-ESP-VERIFY.log']
+assert len(build_library_lines) >= 1
 assert 'set -euo pipefail' in stage6 and 'continue-on-error' not in stage6 and '|| true' not in stage6
 esp_checker = read(RUN / "boot" / "check-esp.sh")
 assert 'expected=$(realpath "${3:?pass freshly built EFI application}")' in esp_checker

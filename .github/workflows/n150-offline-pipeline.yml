@@ -281,6 +281,13 @@ jobs:
           (
             set -euo pipefail
             g="$PWD/os/generated.x86_64"
+            build_lib="$g/objects/linux/lib"
+            if [[ ! -s "$build_lib/libroot_build.so" ]]; then
+              echo 'missing native build-tool runtime library: libroot_build.so' >&2
+              exit 1
+            fi
+            export LD_LIBRARY_PATH="$build_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+            printf 'BUILD_TOOL_LIBRARY_PATH=%s\n' "$build_lib" | tee out/BCS0-BUILD-TOOL-LIBS.txt
             mapfile -t images < <(find "$g" -type f -name '*minimum-anyboot.iso' -print | sort)
             if [[ ${#images[@]} -ne 1 ]]; then
               printf 'Expected one minimum-anyboot ISO, found %s\n' "${#images[@]}" >&2
@@ -333,7 +340,8 @@ jobs:
               "$RUNNER_TEMP/renku-n150-24" "$PWD/out/package-static" \
               2>&1 | tee out/BCS0-PACKAGE-VERIFY.log
             bash experiments/run002/boot/check-esp.sh \
-              "$iso" "${fats[0]}" "${efi_loaders[0]}" \              2>&1 | tee out/BCS0-ESP-VERIFY.log
+              "$iso" "${fats[0]}" "${efi_loaders[0]}" \
+              2>&1 | tee out/BCS0-ESP-VERIFY.log
 
             {
               printf 'OFFLINE_BCS0_PIPELINE=PASS\n'

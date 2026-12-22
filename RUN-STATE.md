@@ -572,3 +572,8 @@ The Team Lead accepted Run #9 Stage 0–5 as PASS. Stage 6 remains FAIL because 
 ## Follow-up publication correction · 22.12.2026
 
 The regression/documentation checkpoint `5bb637742ac6c0b3ff5322e7b5c75de306ad0130` did not contain the intended workflow blob update; remote inspection immediately detected that `n150-offline-pipeline.yml` still had the old `BOOTX64.EFI` search. That push started Run #10 (`51070783764`) against the old workflow snapshot. Run #10 is not a retest of the loader correction. A workflow-only follow-up commit now applies the loader discovery and unique diagnostic log names. The shared `n150-build` concurrency group preserves one active pipeline at a time; the next corrected run must be observed separately.
+
+
+## CP37-D Run #11 result · 22.12.2026
+
+Run #11 (`51071123841`, source `a4e0817ef0550bef93d3e82919a564c5af647969`) passed Host, CP35, source staging, native Jam/minimum-anyboot and output/RC2. Stage 6 generated/copied the ISO (`RenkuOS-N150-BCS0-Live.iso`, 323813376 bytes, SHA-256 `e7bd6a61771d4fae30e3aa60cd1f2bf176ff3ffc610d45a3715520d6ac5dd95e`) and recorded native loader `os/generated.x86_64/objects/haiku/x86_64/release/system/boot/efi/haiku_loader.efi` (SHA-256 `ffa2aee0a81c9cf9599b57baf9dcfcbf961f6d0c509ebe07bedeb3ed2ee587bd`). It then failed because `bfs_shell` could not resolve the generated build-time library `libroot_build.so` at `generated.x86_64/objects/linux/lib`. The HPKG and ESP validators did not execute; release artifact upload skipped. Follow-up exports the generated Linux build-library directory in `LD_LIBRARY_PATH` and corrects the ESP output redirection line. R17 remains FAILED — DO NOT REPEAT. ISO unbooted.

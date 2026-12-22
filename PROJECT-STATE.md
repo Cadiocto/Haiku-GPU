@@ -343,3 +343,8 @@ Patch 01 staging/workflow/package sources and Patch 02 probe/report regression s
 ## CP37-D workflow publication correction · 22.12.2026
 
 An intermediate commit (`5bb637742ac6c0b3ff5322e7b5c75de306ad0130`) published the new host regression and journal updates but accidentally retained the previous offline workflow blob. Remote verification caught this immediately. Run #10 (`51070783764`) was triggered on that intermediate commit and therefore does not contain the loader fix. The separate workflow correction replaces the native `BOOTX64.EFI` search with exact native `haiku_loader.efi` discovery and distinct full/inner diagnostic log names. The next corrected Actions run, not Run #10, is the Stage 6 retest.
+
+
+## CP37-D Run #11 follow-up · 22.12.2026
+
+Run #11 passed Host/CP35/staging/native build/output+RC2. Stage 6 discovered the native `haiku_loader.efi` (SHA-256 `ffa2aee0a81c9cf9599b57baf9dcfcbf961f6d0c509ebe07bedeb3ed2ee587bd`) and generated/copied `RenkuOS-N150-BCS0-Live.iso` (`323813376` bytes; SHA-256 `e7bd6a61771d4fae30e3aa60cd1f2bf176ff3ffc610d45a3715520d6ac5dd95e`). It stopped before HPKG/ESP verification because `bfs_shell` lacked runtime access to `libroot_build.so` under `generated.x86_64/objects/linux/lib`. This is a Stage 6 tool environment issue, not native driver compilation. Workflow now exports the generated build-tools library path, preflights the file, and fixes the ESP command redirection. The ISO is not qualified or released and remains unbooted. R17 remains FAILED.
