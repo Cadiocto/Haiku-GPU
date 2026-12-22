@@ -37,7 +37,10 @@ extern "C" ssize_t __wrap_read(int fd,void* buffer,size_t bytes)
 {
 	assert(fd==101);
 	++sReadCount;
-	if(sReadOffset>=sizeof(sProbe)) return 0;
+	if(sReadOffset>=sizeof(sProbe)) {
+		std::fprintf(stderr,"DEBUG read EOF fd=%d calls=%u offset=%zu\\n",fd,sReadCount,sReadOffset);
+		return 0;
+	}
 	const size_t count=bytes<sizeof(sProbe)-sReadOffset
 		? bytes : sizeof(sProbe)-sReadOffset;
 	std::memcpy(buffer,reinterpret_cast<const uint8_t*>(&sProbe)+sReadOffset,count);
@@ -103,6 +106,11 @@ int main()
 	sV2.verification=N150_VERIFY_NOT_RUN;
 	sV2.outcome=N150_REPORT_NOT_RUN;
 
+	std::fprintf(stderr,"DEBUG fixture bytes=%zu magic=%08x version=%u reportBytes=%u device=%u dmar=%u dmarStage=%u ggtt=%u pages=%u runs=%u pin=%u display=%u/%u submission=%u\\n",
+		sizeof(sProbe),sProbe.magic,sProbe.version,sProbe.bytes,sProbe.device,
+		sProbe.dmar,sProbe.dmarStage,sProbe.ggttSample,sProbe.ggttScanoutPages,
+		sProbe.ggttScanoutRuns,sProbe.nativePinProof,sProbe.nativeDisplayModule,
+		sProbe.nativeDisplayState,sProbe.submissionEnabled);
 	assert(n150_report_main()==0);
 	assert(sOpenCount==1 && sCloseCount==1 && sReadCount==2);
 	assert(sInventoryIoctls==1 && sCandidateIoctls==0);

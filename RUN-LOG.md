@@ -683,3 +683,10 @@ Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a33
 - Both source-contract checks passed, including common read-only `openProbe` path and one existing DisplayPublisher start.
 - The newly added runtime CLI harness then failed to compile because its test driver used `std::puts` without `<cstdio>`. This does not indicate a product-source failure; add the missing header and rerun before accepting the two user-space diagnostic openings.
 - No native ELF or Live has qualified. R17 and Run #19 are not to be repeated.
+
+## 23.12.2026 · Run #26 runtime diagnostic fixture investigation
+
+- Run #26 `51177364670` passed the source-contract and probe-stack differential tests exactly as Run #25, including 18,368→2,752-byte stack-frame reduction and complete v5 report equivalence.
+- The production `n150-report` binary ran but rejected the host fixture as `invalid or incompatible no-submit report`. The kernel source-contract and direct probe callback tests passed; the remaining issue is isolated to the CLI runtime harness fixture or read wrapper.
+- Add temporary fixture-field and read/EOF diagnostics to identify the exact invalid predicate before changing the fixture. Do not weaken the production report validator.
+- Native build/ELF/Live remain unqualified.
