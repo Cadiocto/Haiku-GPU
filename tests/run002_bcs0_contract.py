@@ -271,6 +271,18 @@ assert 'tee out/BCS0-native-build.log' not in offline_workflow
 assert 'cp os/out-cp37d/bcs0-native-build.log out/BCS0-NATIVE-JAM-INNER.log' in offline_workflow
 assert 'cp os/out-cp37d/minimum-anyboot-build.log out/BCS0-MINIMUM-ANYBOOT-INNER.log' in offline_workflow
 
+package_checker = read(RUN / "boot" / "check-candidate-package-bcs0.sh")
+evidence_argument = 'evidence_dir="${5:?pass evidence output directory}"'
+evidence_create = 'mkdir -p "$evidence_dir"'
+evidence_resolve = 'evidence=$(cd "$evidence_dir" && pwd)'
+assert evidence_argument in package_checker
+assert evidence_create in package_checker
+assert evidence_resolve in package_checker
+assert package_checker.index(evidence_argument) < package_checker.index(evidence_create)
+assert package_checker.index(evidence_create) < package_checker.index(evidence_resolve)
+assert package_checker.index(evidence_resolve) < package_checker.index('test -s "$hpkg"')
+assert 'mkdir -p "$evidence"' not in package_checker
+
 extract_anyboot = read(RUN / "kernel" / "extract-anyboot-test.sh")
 precreate_hpkg = ': > "$out/haiku.hpkg"'
 host_cd_to_output = "cd :%s"

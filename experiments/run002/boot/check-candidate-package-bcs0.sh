@@ -9,13 +9,14 @@ hpkg=$(realpath "${1:?usage: check-candidate-package-bcs0.sh HPKG PACKAGE_TOOL N
 package=$(realpath "${2:?pass package utility}")
 native=$(cd "${3:?pass BCS0 native output directory}" && pwd)
 baseline=$(cd "${4:?pass extracted immutable RC2 baseline artifact directory}" && pwd)
-evidence=$(cd "${5:?pass evidence output directory}" && pwd)
+evidence_dir="${5:?pass evidence output directory}"
+mkdir -p "$evidence_dir"
+evidence=$(cd "$evidence_dir" && pwd)
 manifest="$here/../evidence/RC2-image.sha256"
 
 test -s "$hpkg"
 test -x "$package"
 test -s "$manifest"
-mkdir -p "$evidence"
 for name in intel_extreme intel_extreme.accelerant intel_extreme_n150.accelerant; do
 	mapfile -t matches < <(find "$baseline" -type f -name "$name" -print | sort)
 	if [[ ${#matches[@]} -ne 1 || ! -s "${matches[0]}" ]]; then
