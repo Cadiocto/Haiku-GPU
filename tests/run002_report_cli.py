@@ -41,4 +41,9 @@ assert "inline bool n150_valid_platform_status_v1" in evidence
 assert "inline bool n150_same_platform_status_v1" in evidence
 assert "static_assert(sizeof(n150_platform_status)==64" in evidence
 assert "static_assert(sizeof(n150_platform_status_v2)==112" in evidence
+assert "s.modules&~UINT32_C(0x7f)" in evidence
+assert "s.liveBoot<=1" in evidence
+assert "v1.modules==UINT32_C(0x7f)" in state
+assert "v1.liveBoot==1" in state
+assert "status==B_ENTRY_NOT_FOUND) continue;" in driver
 print("PASS: strict candidate report requires boot result, v1 and v2 consistently")

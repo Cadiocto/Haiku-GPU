@@ -38,11 +38,11 @@ static_assert(offsetof(n150_platform_status,liveBoot)==56, "platform v1 liveBoot
 
 inline bool n150_valid_platform_status_v1(const n150_platform_status& s)
 {
-	return s.version==1 && s.modules==UINT32_C(0x7f)
+	return s.version==1 && !(s.modules&~UINT32_C(0x7f))
 		&& s.phase<=N150_COMPLETE && !(s.engines&~UINT32_C(0x1f))
 		&& s.priorAw<=2 && s.selectedAw<=2 && s.formatKnown<=1
 		&& s.picture<=2 && s.parked<=1 && s.restored<=1
-		&& s.liveBoot==1 && s.failedEngine<=5;
+		&& s.liveBoot<=1 && s.failedEngine<=5;
 }
 
 inline bool n150_same_platform_status_v1(const n150_platform_status& a,

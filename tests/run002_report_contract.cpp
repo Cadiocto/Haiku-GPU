@@ -38,6 +38,17 @@ int main()
 	assert(n150_valid_platform_status_v2(details));
 	assert(n150_valid_clean_usb_not_run_report(notRun,platform,details));
 
+	// Partial module inventory and non-Live boot are structurally valid v1
+	// diagnostics, but they are not an acceptable USB negative control.
+	auto partial=platform; partial.modules=UINT32_C(0x3f); partial.liveBoot=0;
+	auto partialV2=makeV2(partial);
+	assert(n150_valid_platform_status_v1(partial));
+	assert(n150_valid_platform_status_v2(partialV2));
+	assert(n150_validate_candidate_report(true,notRun,true,partial,true,partialV2));
+	assert(!n150_valid_clean_usb_not_run_report(notRun,partial,partialV2));
+	partial=platform; partial.modules=UINT32_C(0x80);
+	assert(!n150_valid_platform_status_v1(partial));
+
 	// Missing v1, v2 or the boot-result structure is never NOT_RUN success.
 	assert(!n150_validate_candidate_report(true,notRun,false,platform,true,details));
 	assert(!n150_validate_candidate_report(true,notRun,true,platform,false,details));
@@ -57,7 +68,9 @@ int main()
 	bad=details; bad.v1.modules=UINT32_C(0x3f);
 	assert(!n150_validate_candidate_report(true,notRun,true,platform,true,bad));
 	auto badV1=platform; badV1.liveBoot=0;
-	assert(!n150_validate_candidate_report(true,notRun,true,badV1,true,details));
+	auto badV1Details=makeV2(badV1);
+	assert(n150_validate_candidate_report(true,notRun,true,badV1,true,badV1Details));
+	assert(!n150_valid_clean_usb_not_run_report(notRun,badV1,badV1Details));
 	badV1=platform; badV1.version=2;
 	assert(!n150_validate_candidate_report(true,notRun,true,badV1,true,details));
 

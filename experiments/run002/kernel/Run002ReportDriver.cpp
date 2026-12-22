@@ -48,6 +48,7 @@ status_t readPlatformV1(const n150_probe_snapshot& sample,n150_platform_status& 
 	for (unsigned i=0;i<5;++i) {
 		module_info* module=nullptr;
 		status=get_module(names[i],&module);
+		if (status==B_ENTRY_NOT_FOUND) continue;
 		if (status!=B_OK) return status;
 		const bool exact=module && module->name && strcmp(module->name,names[i])==0;
 		put_module(names[i]);

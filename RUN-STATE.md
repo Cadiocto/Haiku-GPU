@@ -7,6 +7,7 @@
 - Repository: `Cadiocto/Haiku-GPU`; authorized branch: `fix/intel-extreme-n150`. Starting handoff SHA was `714a0c32b869145cda7a265c2bea944e4d10d85d`; the branch advanced through the existing agent commit `5004047b18a23fa0430c5abd579f85e3d13166d7`. Two corrective source commits are published: `b6e725fe32e0028f41b0b9fc4b366a4efb409601` and `6401766e0b1a1465aa7c45242e2a415cd61a5326`.
 - RenkuOS source remains pinned to `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
 - P0 reporting correction is in source: boot result, v1 and v2 are required; missing/malformed/contradictory data fails; candidate outcome and merged v2 must agree; v1 layout remains frozen at 64 bytes and v2 is 112 bytes. New report and cleanup regression fixtures are included but NOT RUN.
+- Follow-up distinction: v1 structural validation allows an explicit partial module bitmask and liveBoot=0/1; the clean QEMU USB control independently requires modules=7f and live_usb=1. This preserves diagnostics while keeping the acceptance gate strict. New partial-v1 fixture is NOT RUN.
 - BCS0-only source staging and image staging are split. One ordered wrapper stages EFI inventory, BCS0 module/Jamfile, DMAR/MCFG provider, PCI lease, VT-d AML, minimum image, exact candidate display source and final selector. The source path does not invoke renderer staging.
 - Dedicated BCS0 Jamfile/module exclude NativeRenderService, RCS and lab targets. Shared BCS0 private PPGTT remains because PinnedCopyMemory uses it. No app_server renderer adapter is staged; stock app_server remains in minimum OS.
 - QEMU gate is strict USB/OVMF/TCG with foreign VGA. Guest report parsing is separate from static HPKG checking. RC2 stock kernel baseline is kept separate from the candidate HPKG; the two accelerants are compared from the candidate package.
@@ -22,7 +23,7 @@ Run the sequential host → CP35 → disposable source/image staging → native 
 
 After every software gate passes, issue an ISO filename and SHA-256. The Project Owner must then separately approve exactly one BCS0 attempt on the CHUWI MiniBook X N150. Because display attach automatically invokes CandidateBootExercise, physical boot is the hardware action itself. No diagnostic-only boot and no automatic retry.
 
-## АРХИВНАЯ СВОДКА R16 (сохранена без изменения исторического содержания) (сохранена без изменения исторического содержания)
+## АРХИВНАЯ СВОДКА R16 (сохранена без изменения исторического содержания)
 
 
 

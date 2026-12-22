@@ -368,3 +368,10 @@ Latest observed Actions at this checkpoint remain historical: Run #35 (508753801
 
 **NOT READY.** The source corrections and separate BCS0 preparation workflow are published, but no new tests, staging, build, package, ESP or QEMU evidence exists. No ISO is available for owner review. The next qualification requires a separate Team Lead authorization for sequential execution. Only after every software gate passes may the Project Owner separately authorize one single BCS0 attempt with the exact ISO filename and SHA-256. No automatic retries.
 
+
+
+### CP37-D follow-up — v1 structural validity versus Live acceptance
+
+A final contract review separated the validity of the frozen v1 status structure from the stronger QEMU USB acceptance policy. A structurally valid v1 may truthfully contain a partial seven-bit module inventory or `liveBoot=0`; these are diagnostic states, not malformed ABI. The v1 validator now checks that no bits outside the defined seven modules are set and that `liveBoot` is Boolean. The v1 report driver records each module actually found and leaves an unavailable module bit clear rather than discarding the entire valid v1 snapshot. The dedicated clean USB negative-control predicate and the guest parser still require `modules=7f` and `live_usb=1`; incomplete or non-Live reports therefore cannot pass QEMU acceptance.
+
+Regression fixtures now cover a structurally valid partial/non-Live v1 that remains invalid for the clean USB control, and reject module bits outside the defined mask. These source and fixture changes are committed in the follow-up CP37-D report-contract checkpoint. Host tests and all qualification gates remain **NOT RUN** on that commit.
