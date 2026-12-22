@@ -674,3 +674,12 @@ Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a33
 - Run #24 `51176762470` stopped at Stage 1 in `tests/run002_probe_stack_contract.py`: two raw-regex literals were over-escaped and failed to match the actual capture command lines.
 - This is a test-only false negative. Replace those regexes with direct normalized-line matching. The assertions still require exactly one invocation of each production diagnostic command; no validation is removed.
 - Differential probe compilation, old/new stack comparison, and the wrapped runtime tests of both diagnostic CLIs have not yet executed in a successful CI run. Native ELF and Live are not yet qualified.
+
+## 23.12.2026 · Run #25 differential probe test passed
+
+- Run #25 `51177099530` passed the source-contract checks and executed the archive-derived differential probe harness.
+- GCC 13.3 `-fstack-usage`: original `probe()` was 18,368 bytes in both `Run002Module.cpp` and `Run002Module.bcs0.cpp`; fixed versions are 2,752 bytes each (`dynamic,bounded`). The 4 KiB compile-time guard rejected both original source variants as expected.
+- The harness compiled and invoked the actual module probe callback with three invalid-argument tests and six platform scenarios, each with display owner absent/present. Both fixed variants preserved the byte-identical complete v5 report from the original source for all scenarios. `RUN19_PROBE_STACK_REGRESSION=PASS`.
+- Both source-contract checks passed, including common read-only `openProbe` path and one existing DisplayPublisher start.
+- The newly added runtime CLI harness then failed to compile because its test driver used `std::puts` without `<cstdio>`. This does not indicate a product-source failure; add the missing header and rerun before accepting the two user-space diagnostic openings.
+- No native ELF or Live has qualified. R17 and Run #19 are not to be repeated.

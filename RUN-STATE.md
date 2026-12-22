@@ -632,3 +632,5 @@ A source-only recovery candidate switches the fs_shell host working directory wi
 Branch head `999820764e9937489df4c21468e2a09a00286447` includes the stack patch and host tests. The next commit restores the exact known-good Stage 4 attribute quoting and includes `openProbe` in the native stack budget. The intermediate Run #21 did not qualify the patch; no valid patched native ELF or Live ISO exists yet. R17 and Run #19 are not to be repeated. Hardware acceptance remains NOT CLAIMED.
 
 Run #24 stopped in host source-contract validation because its two command-line match regexes were over-escaped. Replacing them with exact stripped-line prefix counts; all downstream host differential/runtime checks and native stages remain unverified.
+
+Run #25 host source contract passed. Differential probe regression passed: old stack frame 18,368 bytes; fixed frame 2,752 bytes for both BCS0 and full module variants; report v5 bytes identical across all mock scenarios; old build rejected by 4 KiB guard. Runtime CLI harness compile hit missing <cstdio> only. Re-run after test-only include correction. Native ELF/Live remain unqualified.
