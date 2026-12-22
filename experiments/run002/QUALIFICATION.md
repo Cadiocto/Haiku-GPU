@@ -385,3 +385,44 @@ Patch 01 staging/workflow/package sources are integrated at the current source c
 ## CP37-D Patch 02 · probe and regression source integration · 22.12.2026
 
 The strict foreign-GPU guest validator, CP37 report merge fixture and guest-report malformed-state cases are integrated. The validator requires an exact 18-line report transcript, the probe-only blocker state, no DMAR/VT-d/boot-layout/ownership authority, a CPU-only pin proof, an untouched owner/engine state, and final report exit records. The test sources are not execution evidence. C++/Python test execution, host qualification, CLI process qualification, CP35 replay, native build, package/ISO and QEMU/OVMF remain **NOT RUN**. Hardware remains OPEN; historical R17 remains FAILED.
+
+
+## CP37-D Patch 03 · ABI v3 / INT32_MIN / quarantine source review · 22.12.2026
+
+**Source checkpoint:** [`55d88ab75c4ad4a69153d2ba7fb308581c022166`](https://github.com/Cadiocto/Haiku-GPU/commit/55d88ab75c4ad4a69153d2ba7fb308581c022166) on `fix/intel-extreme-n150`, parent `eb93d9a887da1dc015416661ec90be956dca2c5c`. Patch 01 and Patch 02 are ancestors and were not reapplied. The source commit was observed on the remote branch during this audit; the present entry records a read-only source review, not a test result.
+
+### Diagnostic ABI contract
+
+| Interface | Contract | Status |
+|---|---|---|
+| Platform v1 | Frozen 64-byte layout and existing ioctl | Preserved by source |
+| Platform v2 | Frozen 112-byte layout and existing ioctl | Preserved by source |
+| Platform v3 | Separate 128-byte snapshot; v2 snapshot + version/size + `cleanupReported` + reserved | Integrated in source |
+| First-failure native status | Any nonzero signed `int32_t`, including `INT32_MIN` | Integrated in source |
+| Cleanup presence/status | v3 presence bit distinguishes no report from a reported raw `INT32_MIN` | Integrated in source |
+| Legacy v2 cleanup `INT32_MIN` | Refuse ambiguous v2 snapshot with `B_BAD_DATA` | Integrated in source |
+
+The v3 interface is a separate read-only report module and separate ioctl; it does not add fields to v1/v2 or grant a GPU/display lease. Validators check version, exact structure size, presence-bit range, reserved word, embedded v1/v2 status and candidate-result consistency. The first-failure latch remains immutable and retains exact signed status. Cleanup status is independent; the first nonzero cleanup error is not overwritten by later cleanup success.
+
+### Quarantine lifecycle
+
+The boot exercise now computes an effective close status. If the platform reports retained custody and the local owner close returns `B_OK`, teardown is elevated to `B_BUSY`; owner and provider references remain resident, module uninitialization remains blocked, and no retry is introduced. This is a source-level control-flow finding, not a runtime proof. The added lifecycle fixture models this policy but was not run and does not instantiate the kernel owner.
+
+### Source review and remaining evidence
+
+The source review covered the v3 structure/validator, first-failure latch, cleanup callbacks and snapshot view, report ioctl/CLI, candidate owner close/unload path, translated-DMA release path, added fixtures, BCS0 staging declaration, image-stage checks and native-output verifier. No source test, compile, script or runtime was executed.
+
+- C++/Python regression and provider mock fixtures: **NOT RUN**.
+- Host qualification: **NOT RUN**.
+- CP35 baseline replay: **NOT RUN**.
+- Source/image staging helpers: **NOT RUN**.
+- Native Jam build / ELF verification: **NOT RUN**.
+- HPKG membership / RC2 baseline comparison: **NOT RUN**.
+- ESP / EFI verification: **NOT RUN**.
+- QEMU/OVMF USB negative control: **NOT RUN**.
+- ISO generation / SHA-256: **NOT RUN; no qualified ISO exists**.
+- GitHub Actions: **NOT RUN**.
+- Physical Chuwi / BCS0 attempt: **NOT RUN and not authorized**.
+
+**Qualification decision: NOT READY.** Source integration is not build, host, guest or hardware acceptance. R17 hardware acceptance remains **FAILED** and must not be repeated. The physical attempt remains a separate Project Owner approval gate.
+

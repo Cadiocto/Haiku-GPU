@@ -433,3 +433,47 @@ Parent checkpoint: `18b66c6c6497db2687976939520df3db5e6a8f83`. Patch 02 adds str
 The C++ fixture now initializes the embedded v1 version and rejects a missing v1 snapshot version during merge. The Python fixture describes the new probe-only report and rejects altered blocker, DMA-owner, native-pin, platform, duplicate CLI-exit and control-character cases.
 
 These are integrated test sources only. C++ compilation/execution, Python regression execution, host suite, CLI process compile/execution, CP35 replay, native build, package/ISO, QEMU/OVMF, Actions and physical/GPU operations are **NOT RUN** under current authorization. Specialist archive PASS logs remain evidence only for the archive overlay, not this remote branch.
+
+
+## 22 декабря 2026 · CP37-D Patch 03 source checkpoint and source-level audit
+
+Initial handoff remote HEAD: `eb93d9a887da1dc015416661ec90be956dca2c5c`. Patch 01 `18b66c6c6497db2687976939520df3db5e6a8f83` and Patch 02 `eb93d9a887da1dc015416661ec90be956dca2c5c` were already published in the allowed branch. During this audit, a subsequent GitHub ref read showed `55d88ab75c4ad4a69153d2ba7fb308581c022166`, with parent exactly `eb93d9a887da1dc015416661ec90be956dca2c5c`, message `CP37-D: integrate diagnostic ABI v3 and quarantine lifecycle fixes [skip ci]`. The source commit was already present remotely; this session did not create or replay it. The branch was re-read before the documentation commit.
+
+The remote source checkpoint changes these 18 paths:
+
+- `experiments/run002/boot/stage-source-bcs0.sh`
+- `experiments/run002/kernel/CandidateBootExercise.cpp`
+- `experiments/run002/kernel/CandidateBootLifecycle.h` (new)
+- `experiments/run002/kernel/CandidatePlatformContract.h`
+- `experiments/run002/kernel/CandidateReportState.h`
+- `experiments/run002/kernel/FirstFailure.h`
+- `experiments/run002/kernel/Platform46d4.cpp`
+- `experiments/run002/kernel/PlatformEvidence.h`
+- `experiments/run002/kernel/Run002ReportDriver.cpp`
+- `experiments/run002/kernel/n150-candidate-report.cpp`
+- `experiments/run002/kernel/stage-image-bcs0.sh`
+- `experiments/run002/kernel/verify-native-outputs-bcs0.sh`
+- `experiments/run002/run-bcs0-host-tests.sh`
+- `tests/run002-vtd-native/flow.cpp`
+- `tests/run002_candidate_lifecycle.cpp` (new)
+- `tests/run002_report_contract.cpp`
+- `tests/run002_report_process.cpp` (new)
+- `tests/run002_report_process.py` (new)
+
+### Source-level review
+
+- Frozen ABI v1 remains 64 bytes; frozen ABI v2 remains 112 bytes. ABI v3 is a separate 128-byte `n150_platform_status_v3`, exposed through a separate read-only module ID and `RENKU_N150_READ_PLATFORM_V3`. v3 includes the v2 snapshot, version/size, `cleanupReported`, and a zero-required reserved field.
+- The v2 validator now has an explicit cleanup-presence parameter. It accepts a typed first-failure `nativeStatus=INT32_MIN` because the first-failure validity rule is nonzero, not “not sentinel”. The old v2 diagnostic rejects a genuine cleanup `INT32_MIN` with `B_BAD_DATA`; v3 reports the raw signed status with `cleanupReported=1`. An unreported cleanup remains sentinel with `cleanupReported=0`.
+- `FirstFailure.h` keeps the first typed failure immutable, rejects zero status, and stores the original signed status without substituting `-1`. `Platform46d4.cpp` keeps first cleanup failure separate from first failure; later cleanup success does not erase an earlier failure.
+- `Run002ReportDriver.cpp` exposes v3 through the separate read-only view, cross-checks v1, v2/v3 and candidate result, and validates before copying to userspace. The CLI only uses the v3 fallback for the quarantined/non-representable v2 cleanup-INT32_MIN case, prints an invalid-report indication and exits nonzero; it does not turn the case into a successful NOT_RUN.
+- `CandidateBootExercise.cpp` and `CandidateBootLifecycle.h` preserve owner/provider references when custody remains retained even if the local close returns success. The resulting teardown is `B_BUSY`; the module refuses uninitialization while those references remain. The static one-shot latch is not reset.
+- The new lifecycle, report-process and provider-presence fixtures are source-only. The lifecycle fixture is a narrow policy model, not an instantiation of the kernel owner. No test claim is inferred from fixture presence.
+- The source change also adds the lifecycle header to BCS0 staging, tightens image-stage boot-script hook checks/write ordering, and narrows native-output lookup to the expected native tree while requiring the v3 report module string. Those helpers/verifiers were read but not executed.
+- Review scope did not establish runtime or hardware behavior. The BCS0 source boundary remains unchanged; no renderer/RCS/BufferLab path was enabled by this checkpoint.
+
+### Verification and decision
+
+No test or command execution was performed. Host C++/Python regressions, provider mock integration, CLI process tests, full host suite, CP35 replay, source/image staging, Jam dry-run/native build, ELF audit, HPKG/package checks, ESP, QEMU/OVMF, ISO generation, GitHub Actions and physical tests are all **NOT RUN**. Archive specialist PASS logs are not evidence for the integrated remote branch.
+
+**Decision: NOT READY.** Patch 03 source is present and was reviewed at source level, but there is no executable qualification evidence. R17 remains hardware acceptance **FAILED**; do not repeat it. No BCS0 hardware run is authorized.
+

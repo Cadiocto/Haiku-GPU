@@ -2,20 +2,18 @@
 
 [Хронология и результаты](RUN-LOG.md) · [Состояние проекта](PROJECT-STATE.md) · [Qualification](experiments/run002/QUALIFICATION.md) · [Физический отчёт R17](experiments/run002/evidence/R17-CHUWI-OWNER-REPORT.md)
 
-## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / PATCH 01/02 SOURCES INTEGRATED; PATCH 03 PENDING; QUALIFICATION NOT RUN
+## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / PATCH 01/02/03 SOURCES INTEGRATED; ALL QUALIFICATION NOT RUN
 
-- Repository: `Cadiocto/Haiku-GPU`; authorized branch: `fix/intel-extreme-n150`. Starting handoff SHA was `714a0c32b869145cda7a265c2bea944e4d10d85d`; the branch advanced through the existing agent commit `5004047b18a23fa0430c5abd579f85e3d13166d7`. Two corrective source commits are published: `b6e725fe32e0028f41b0b9fc4b366a4efb409601` and `6401766e0b1a1465aa7c45242e2a415cd61a5326`.
-- RenkuOS source remains pinned to `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
-- P0 reporting correction is in source: boot result, v1 and v2 are required; missing/malformed/contradictory data fails; candidate outcome and merged v2 must agree; v1 layout remains frozen at 64 bytes and v2 is 112 bytes. New report and cleanup regression fixtures are included but NOT RUN.
-- Follow-up distinction: v1 structural validation allows an explicit partial module bitmask and liveBoot=0/1; the clean QEMU USB control independently requires modules=7f and live_usb=1. This preserves diagnostics while keeping the acceptance gate strict. New partial-v1 fixture is NOT RUN. Follow-up source commit: [`70d01cdf9f9c8dfbc715a54196663b0b93874ab8`](https://github.com/Cadiocto/Haiku-GPU/commit/70d01cdf9f9c8dfbc715a54196663b0b93874ab8).
-- BCS0-only source staging and image staging are split. One ordered wrapper stages EFI inventory, BCS0 module/Jamfile, DMAR/MCFG provider, PCI lease, VT-d AML, minimum image, exact candidate display source and final selector. The source path does not invoke renderer staging.
-- Dedicated BCS0 Jamfile/module exclude NativeRenderService, RCS and lab targets. Shared BCS0 private PPGTT remains because PinnedCopyMemory uses it. No app_server renderer adapter is staged; stock app_server remains in minimum OS.
-- QEMU gate is strict USB/OVMF/TCG with foreign VGA. Guest report parsing is separate from static HPKG checking. RC2 stock kernel baseline is kept separate from the candidate HPKG; the two accelerants are compared from the candidate package.
-- Existing `n150-live.yml` identity is retained with manual dispatch, `n150-build` concurrency and a guard for `fix/intel-extreme-n150`. API dispatch permission is not verified; no dispatch occurred.
-- Latest observed Actions: Run #35 (50875380114) failed in renderer-only native compilation after host and CP35 passed. Run #34 (50870738703) failed at earlier app_server patch staging. There are no later Actions runs attributable to the new source commits.
-- New host tests, CP35 replay, source staging, Jam dry-run/native build, package, ESP, QEMU, ISO creation and SHA-256: **ALL NOT RUN**.
-- Historical physical R17 hardware acceptance remains **FAILED**; do not repeat it. No BCS0 hardware attempt has been authorized or performed by these checkpoints.
-- `main`, RC2 binaries, installed RenkuOS, firmware and display rotation behavior were not modified.
+- Repository: `Cadiocto/Haiku-GPU`; only authorized branch: `fix/intel-extreme-n150`. Source checkpoint: [`55d88ab75c4ad4a69153d2ba7fb308581c022166`](https://github.com/Cadiocto/Haiku-GPU/commit/55d88ab75c4ad4a69153d2ba7fb308581c022166), parent `eb93d9a887da1dc015416661ec90be956dca2c5c`. The remote ref was first observed at `eb93d9a887da1dc015416661ec90be956dca2c5c`, then independently re-read at `55d88ab75c4ad4a69153d2ba7fb308581c022166`; this session did not create the source-integration commit.
+- Patch ancestry is continuous: Patch 01 `18b66c6c6497db2687976939520df3db5e6a8f83` → Patch 02 `eb93d9a887da1dc015416661ec90be956dca2c5c` → Patch 03 `55d88ab75c4ad4a69153d2ba7fb308581c022166`. Patch 01/02 were preserved and not replayed.
+- ABI: v1 remains 64 bytes; v2 remains 112 bytes; v3 adds a separate 128-byte diagnostic snapshot, ioctl `RENKU_N150_READ_PLATFORM_V3`, an explicit `cleanupReported` presence bit and a zero-validated reserved word. Existing v1/v2 layouts and ioctl IDs are unchanged.
+- First failure: latch is immutable, accepts any nonzero signed `nativeStatus` including `INT32_MIN`, and does not fabricate a replacement status. Cleanup is tracked separately; first cleanup failure is retained. The legacy v2 diagnostic refuses an ambiguous actual cleanup `INT32_MIN`; v3 preserves the raw signed value and its presence bit.
+- Quarantine: a retained platform/DMA owner is not unloaded merely because local `close()` returns `B_OK`. The effective teardown becomes `B_BUSY`; owner/provider references remain held, uninitialization is refused, and the one-shot candidate is not retried.
+- Source review only: v3/provider/CLI/report cross-checks, native status and cleanup bookkeeping, retained lifecycle and destructor ownership, and related fixtures/staging declarations were read. No compile, script, mock, test, staging, or runtime verification was performed.
+- RenkuOS source pin remains `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`. Keep the BCS0-only boundary; no renderer/RCS/BufferLab expansion, RC2 change, firmware change, or installed-system modification.
+- Host regression/CLI tests, host suite, CP35 replay, staging, native Jam/ELF build, HPKG, ESP, QEMU/OVMF, ISO and GitHub Actions: **NOT RUN**. Specialist archive PASS logs are not integrated-branch evidence.
+- Physical: R17 hardware acceptance is **FAILED** and must not be repeated. No new BCS0 physical attempt has been authorized or performed. Candidate boot is the one-shot hardware test and requires separate Project Owner authorization.
+
 
 ## NEXT GATE (REQUIRES SEPARATE TEAM LEAD AUTHORIZATION)
 
