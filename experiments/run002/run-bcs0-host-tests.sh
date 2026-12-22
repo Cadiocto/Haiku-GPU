@@ -76,6 +76,10 @@ python3 -B tests/run002_candidate_ledger_r17.py
 	tests/run002_session_failure.cpp -o "$work/session-failure"
 "$work/session-failure"
 python3 -B tests/run002_report_cli.py
+"$cxx" "${flags[@]}" -Iexperiments/run002/kernel -Iexperiments/run002/owner \
+	tests/run002_report_contract.cpp -o "$work/report-contract"
+"$work/report-contract"
+python3 -B tests/run002_guest_report_bcs0.py
 
 "$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 \
 	tests/run002_vtd_image.cpp experiments/run002/kernel/NativeVtdImage.cpp -o "$work/vtd-image"

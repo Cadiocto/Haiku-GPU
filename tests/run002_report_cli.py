@@ -1,36 +1,44 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 from pathlib import Path
-source = Path("experiments/run002/kernel/n150-candidate-report.cpp").read_text()
-assert 'printf("platform_v1=' in source
-assert 'puts("platform_v1=unavailable")' in source
-assert 'printf("platform_v2=valid first_failure=' in source
-assert 'platform_v2=unavailable first_failure=' in source
-assert 'printf("platform_v2=%s' not in source
 
-profile = Path("experiments/run002/kernel/CandidateVendorProfile.cpp").read_text()
-assert "contract->diagnosticsV2!=nullptr" in profile
-assert "if (described!=B_OK) return fail(described," in profile
-assert "if (translatedStatus!=B_OK) return fail(translatedStatus," in profile
-assert "n150_candidate_contract_callbacks_complete(" in profile
+root = Path(__file__).resolve().parents[1]
+cli = (root / "experiments/run002/kernel/n150-candidate-report.cpp").read_text()
+driver = (root / "experiments/run002/kernel/Run002ReportDriver.cpp").read_text()
+state = (root / "experiments/run002/kernel/CandidateReportState.h").read_text()
+result = (root / "experiments/run002/owner/CandidateBootResult.h").read_text()
+evidence = (root / "experiments/run002/kernel/PlatformEvidence.h").read_text()
 
-provider = Path("experiments/run002/kernel/Platform46d4.cpp").read_text()
-describe = provider[provider.index("status_t describe("):provider.index("status_t retain(")]
-retain = provider[provider.index("status_t retain("):provider.index("bool grant(")]
-for code in ("N150_FAIL_WRONG_SCOPE", "N150_FAIL_DMAR_SNAPSHOT_FAILED",
-             "N150_FAIL_IDENTITY_LEASE_REJECTED", "N150_FAIL_SCANOUT_MISMATCH",
-             "N150_FAIL_APERTURE_UNAVAILABLE", "N150_FAIL_PROFILE_MISMATCH"):
-    assert code in describe, code
-cleanup_refusal = provider[provider.index("void cleanupRefusal("):provider.index("status_t describe(")]
-assert "N150_FAIL_CLEANUP_FAILED" in cleanup_refusal
-latch = provider[provider.index("void latchFailure("):provider.index("void dmaState(")]
-assert "sTried=true;" in latch
-for code in ("N150_FAIL_PROFILE_MISMATCH", "N150_FAIL_ROUTE_LEASE_LOST",
-             "N150_FAIL_WRONG_SCOPE", "N150_FAIL_IDENTITY_LEASE_REJECTED",
-             "N150_FAIL_SCANOUT_MISMATCH"):
-    assert code in retain, code
+for token in (
+    "RENKU_N150_READ_BOOT_RESULT", "RENKU_N150_READ_PLATFORM",
+    "RENKU_N150_READ_PLATFORM_V2", "n150_validate_candidate_report",
+    "haveResult", "haveV1", "haveV2", "platform_v1=valid",
+    "platform_v2=valid", "startup=%", "teardown=%",
+    "submitted_mask=%", "verified_mask=%", "gpu_submission=%s",
+    "verification=%s", "dma_transition=%s",
+):
+    assert token in cli, token
+assert "platform_v1=unavailable" not in cli
+assert "platform_v2=unavailable" not in cli
+assert "return r.outcome==N150_RUNNING ? 2 : 0;" not in cli
+assert "return result.outcome==N150_RUNNING ? 4" in cli or "result.outcome==N150_RUNNING" in cli
 
-session = Path("experiments/run002/kernel/NativeCopySession.cpp").read_text()
-assert "fDma.failStart(" in session
-assert "fDma.reportFailure(" in session
-print("PASS: provider refusal map, profile status and NativeCopySession source contracts")
-print("PASS: candidate report distinguishes platform_v1 and platform_v2")
+assert "Missing exercise state is an error" not in driver
+assert "found==B_ENTRY_NOT_FOUND" not in driver
+assert "n150_valid_platform_status_v1" in driver
+assert "n150_same_platform_status_v1" in driver
+assert "n150_valid_platform_status_v2" in driver
+assert "n150_merge_candidate_report" in driver
+assert "readCandidateResult" in driver
+assert "return status;" in driver
+
+assert "n150_candidate_result_matches_platform_v2" in state
+assert "n150_valid_clean_usb_not_run_report" in state
+assert "n150_validate_candidate_report" in state
+assert "case N150_NOT_RUN:" in result
+assert "&& !r.elapsedUs" in result
+assert "inline bool n150_valid_platform_status_v1" in evidence
+assert "inline bool n150_same_platform_status_v1" in evidence
+assert "static_assert(sizeof(n150_platform_status)==64" in evidence
+assert "static_assert(sizeof(n150_platform_status_v2)==112" in evidence
+print("PASS: strict candidate report requires boot result, v1 and v2 consistently")

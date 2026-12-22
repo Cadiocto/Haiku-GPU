@@ -1,21 +1,33 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Audit the extracted minimum-anyboot package after disposable QEMU boot.
-# No installation, physical device, firmware write or GPU command is performed.
+# Static HPKG membership/content and RC2 baseline verification only.
+# Guest reports are validated exclusively by check-guest-bcs0.sh.
 set -euo pipefail
+
 here=$(cd "$(dirname "$0")" && pwd)
-guest=$(cd "${1:?pass QEMU report directory}" && pwd)
-package=$(realpath "${2:?pass host package utility}")
+hpkg=$(realpath "${1:?usage: check-candidate-package-bcs0.sh HPKG PACKAGE_TOOL NATIVE_DIR RC2_BASELINE_DIR EVIDENCE_DIR}")
+package=$(realpath "${2:?pass package utility}")
 native=$(cd "${3:?pass BCS0 native output directory}" && pwd)
-hpkg="$guest/haiku.hpkg"
-report="$guest/RENKU-N150-RUN002.txt"
-test -s "$hpkg" && test -s "$report"
+baseline=$(cd "${4:?pass extracted immutable RC2 baseline artifact directory}" && pwd)
+evidence=$(cd "${5:?pass evidence output directory}" && pwd)
+manifest="$here/../evidence/RC2-image.sha256"
+
+test -s "$hpkg" && test -x "$package" && test -s "$manifest"
+mkdir -p "$evidence"
+for name in intel_extreme intel_extreme.accelerant intel_extreme_n150.accelerant; do
+	mapfile -t matches < <(find "$baseline" -type f -name "$name" -print | sort)
+	if [[ ${#matches[@]} -ne 1 || ! -s "${matches[0]}" ]]; then
+		echo "RC2 baseline must contain exactly one nonempty $name" >&2
+		exit 1
+	fi
+	cp "${matches[0]}" "$evidence/$name.baseline"
+done
+
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-"$package" list -p "$hpkg" >"$out/paths"
+"$package" list -p "$hpkg" >"$evidence/HPKG-PATHS.txt"
 
 candidate=add-ons/kernel/drivers/bin/intel_extreme_n150_candidate
-stock=add-ons/kernel/drivers/bin/intel_extreme
 module=add-ons/kernel/generic/n150_offscreen_review
 platform=add-ons/kernel/generic/n150_platform_46d4_contract
 display=add-ons/kernel/generic/n150_display_owner
@@ -24,29 +36,37 @@ report_app=bin/n150-report
 candidate_app=bin/n150-candidate-report
 accelerant=add-ons/accelerants/intel_extreme.accelerant
 n150_accelerant=add-ons/accelerants/intel_extreme_n150.accelerant
+app_server=servers/app_server
 
 require_one() {
-  local path="$1"
-  test "$(grep -Fxc "$path" "$out/paths")" -eq 1 || {
-    echo "expected exactly one package path: $path" >&2
-    exit 1
-  }
+	local path="$1"
+	test "$(grep -Fxc "$path" "$evidence/HPKG-PATHS.txt")" -eq 1 || {
+		echo "expected exactly one package member: $path" >&2
+		exit 1
+	}
 }
 for path in "$candidate" "$module" "$platform" "$display" "$report_driver" \
-  "$report_app" "$candidate_app" "$accelerant" "$n150_accelerant"; do
-  require_one "$path"
+	"$report_app" "$candidate_app" "$accelerant" "$n150_accelerant" "$app_server"; do
+	require_one "$path"
 done
-if grep -Fxq "$stock" "$out/paths"; then
-  echo "stock graphics owner must not coexist with the candidate owner" >&2
-  exit 1
+
+mapfile -t intel_owners < <(grep -E '(^|/)add-ons/kernel/drivers/(bin|dev/graphics)/intel_extreme[^/]*$' "$evidence/HPKG-PATHS.txt" || true)
+if [[ ${#intel_owners[@]} -ne 1 || "${intel_owners[0]}" != "$candidate" ]]; then
+	echo "candidate HPKG must contain exactly one Intel kernel owner: $candidate" >&2
+	printf '%s\n' "${intel_owners[@]}" >&2
+	exit 1
 fi
-if grep -E 'n150_render|n150-render|n150_buffer_lab|n150-buffer-lab' "$out/paths"; then
-  echo "renderer/buffer laboratory payload found in BCS0 package" >&2
-  exit 1
+if grep -Eq '(^|/)intel_extreme$' "$evidence/HPKG-PATHS.txt"; then
+	echo "stock intel_extreme kernel owner must remain outside candidate HPKG" >&2
+	exit 1
+fi
+if grep -Ei 'n150[_-](render|buffer|media)|NativeRenderAdapter|Run002Rcs|PinnedRcsMemory|NativeRcsGgtt|BufferLabDriver' 	"$evidence/HPKG-PATHS.txt"; then
+	echo "renderer, RCS or laboratory payload found in candidate HPKG" >&2
+	exit 1
 fi
 
 files=("$candidate" "$module" "$platform" "$display" "$report_driver" \
-  "$report_app" "$candidate_app" "$accelerant" "$n150_accelerant")
+	"$report_app" "$candidate_app" "$accelerant" "$n150_accelerant")
 "$package" extract -C "$out" "$hpkg" "${files[@]}"
 cmp "$native/intel_extreme_n150_candidate" "$out/$candidate"
 cmp "$native/n150_offscreen_review" "$out/$module"
@@ -58,23 +78,25 @@ cmp "$native/n150-candidate-report" "$out/$candidate_app"
 cmp "$native/intel_extreme.accelerant" "$out/$accelerant"
 cmp "$native/intel_extreme_n150.accelerant" "$out/$n150_accelerant"
 
-expected="$here/../evidence/RC2-image.sha256"
-test -s "$expected"
-(
-  cd "$out"
-  sha256sum "$accelerant" "$n150_accelerant"
-) | sed "s#  $accelerant\$#  intel_extreme.accelerant#;s#  $n150_accelerant\$#  intel_extreme_n150.accelerant#" \
-  >"$out/RC2-ACCELERANTS-ACTUAL.txt"
-grep -E ' (intel_extreme\.accelerant|intel_extreme_n150\.accelerant)$' "$expected" \
-  >"$out/RC2-ACCELERANTS-EXPECTED.txt"
-diff -u "$out/RC2-ACCELERANTS-EXPECTED.txt" "$out/RC2-ACCELERANTS-ACTUAL.txt"
+expected_stock=$(awk '$2=="intel_extreme"{print $1}' "$manifest")
+expected_accel=$(awk '$2=="intel_extreme.accelerant"{print $1}' "$manifest")
+expected_n150=$(awk '$2=="intel_extreme_n150.accelerant"{print $1}' "$manifest")
+test -n "$expected_stock" && test -n "$expected_accel" && test -n "$expected_n150"
+actual_stock=$(sha256sum "$evidence/intel_extreme.baseline" | cut -d' ' -f1)
+actual_accel=$(sha256sum "$out/$accelerant" | cut -d' ' -f1)
+actual_n150=$(sha256sum "$out/$n150_accelerant" | cut -d' ' -f1)
+test "$actual_stock" = "$expected_stock"
+test "$actual_accel" = "$expected_accel"
+test "$actual_n150" = "$expected_n150"
 
-grep -E '^platform_v2=loaded modules=7f live_usb=1 ' "$report"
-grep -E '^pci_8086_46d4_1e50_8039=rejected source=pci.bus_manager matches=0 ' "$report"
-grep -Fx 'candidate_execution=NOT_RUN' "$report"
-grep -Fx 'candidate_masks submitted_mask=0 verified_mask=0' "$report"
-grep -E '^(submission_enabled=0 hardware_acceleration_tested=0|probe_only submission_enabled=0 see_candidate_execution=1) blocker_code=[0-9]+$' "$report"
-grep -Fx 'capture=complete' "$report"
-grep -Fx 'n150_report_exit=0' "$report"
-grep -Fx 'candidate_report_exit=0' "$report"
-printf 'CP37D_BCS0_PACKAGE=PASS\nRC2_ACCELERANTS=2/2_IDENTICAL\nFOREIGN_GPU_SUBMISSION=0\n'
+{
+	printf '%s  %s\n' "$actual_stock" "RC2-baseline/intel_extreme"
+	printf '%s  %s\n' "$actual_accel" "$accelerant"
+	printf '%s  %s\n' "$actual_n150" "$n150_accelerant"
+} >"$evidence/RC2-BASELINE-COMPARISON.txt"
+cmp "$evidence/RC2-BASELINE-COMPARISON.txt" <(
+	printf '%s  %s\n' "$expected_stock" "RC2-baseline/intel_extreme"
+	printf '%s  %s\n' "$expected_accel" "$accelerant"
+	printf '%s  %s\n' "$expected_n150" "$n150_accelerant"
+)
+printf 'CP37D_STATIC_PACKAGE=PASS\nSTOCK_KERNEL_DRIVER_IN_HPKG=ABSENT\nAPP_SERVER=PRESERVED\nRC2_BASELINE=3/3_MATCHED\n'

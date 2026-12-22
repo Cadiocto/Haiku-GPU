@@ -36,6 +36,26 @@ static_assert(sizeof(n150_platform_status)==64, "platform v1 ABI");
 static_assert(offsetof(n150_platform_status,phase)==24, "platform v1 phase offset");
 static_assert(offsetof(n150_platform_status,liveBoot)==56, "platform v1 liveBoot offset");
 
+inline bool n150_valid_platform_status_v1(const n150_platform_status& s)
+{
+	return s.version==1 && s.modules==UINT32_C(0x7f)
+		&& s.phase<=N150_COMPLETE && !(s.engines&~UINT32_C(0x1f))
+		&& s.priorAw<=2 && s.selectedAw<=2 && s.formatKnown<=1
+		&& s.picture<=2 && s.parked<=1 && s.restored<=1
+		&& s.liveBoot==1 && s.failedEngine<=5;
+}
+
+inline bool n150_same_platform_status_v1(const n150_platform_status& a,
+	const n150_platform_status& b)
+{
+	return a.cap==b.cap && a.ecap==b.ecap && a.version==b.version
+		&& a.modules==b.modules && a.phase==b.phase && a.engines==b.engines
+		&& a.priorAw==b.priorAw && a.selectedAw==b.selectedAw
+		&& a.formatKnown==b.formatKnown && a.picture==b.picture
+		&& a.parked==b.parked && a.restored==b.restored
+		&& a.liveBoot==b.liveBoot && a.failedEngine==b.failedEngine;
+}
+
 enum n150_failure_stage : uint32_t {
 	N150_FAIL_STAGE_NONE,
 	N150_FAIL_STAGE_ACQUIRE_LEASE,

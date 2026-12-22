@@ -56,8 +56,14 @@ inline bool n150_valid_outcome(const n150_candidate_result& r)
 	if (publicationUncertain && (r.outcome!=N150_QUARANTINED || r.submitted || r.verified))
 		return false;
 	switch (r.outcome) {
-		case N150_NOT_RUN: case N150_RUNNING:
-			return !r.submitted && !r.verified && !r.startup && !r.teardown;
+		case N150_NOT_RUN:
+			// NOT_RUN is a zeroed, valid v2 record—not a default synthesized
+			// after an unavailable or malformed ioctl.
+			return !r.startup && !r.teardown && !r.copy && !r.fill
+				&& !r.copyResult && !r.fillResult && !r.submitted && !r.verified
+				&& !r.elapsedUs;
+		case N150_RUNNING:
+			return !r.submitted && !r.verified && !r.teardown;
 		case N150_BLOCKED:
 			return !r.submitted && !r.verified && !r.teardown;
 		case N150_HARDWARE_PASSED:
