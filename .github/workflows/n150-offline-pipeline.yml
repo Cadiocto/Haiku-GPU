@@ -214,6 +214,10 @@ jobs:
             printf 'NATIVE_BCS0_BUILD=FAIL\n' >>out/BCS0-BUILD-STATUS.txt
             exit "$status"
           fi
+          # The pinned container runs as root and creates private build outputs.
+          # Reassign only the disposable generated tree to the runner so Stage 5/6
+          # can inspect native binaries and the unbooted ISO without permission errors.
+          sudo chown -R "$(id -u):$(id -g)" "$PWD/os/generated.x86_64"
           for name in bcs0-native-dryrun bcs0-native-build minimum-anyboot-build; do
             test -s "os/out-cp37d/$name.log"
             cp "os/out-cp37d/$name.log" out/
@@ -369,6 +373,5 @@ jobs:
             out/*.sha256
             out/native/**
             out/package-static/**
-            os/out-cp37d/*.log
           compression-level: 1
           if-no-files-found: warn

@@ -2,7 +2,7 @@
 
 [Хронология и результаты](RUN-LOG.md) · [Состояние проекта](PROJECT-STATE.md) · [Qualification](experiments/run002/QUALIFICATION.md) · [Физический отчёт R17](experiments/run002/evidence/R17-CHUWI-OWNER-REPORT.md)
 
-## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / PATCH 01/02/03 SOURCES INTEGRATED; OFFLINE PIPELINE AUTHORIZED; RUN #1 CHECKOUT ESCAPE FIXED; RUN #7 HOST/CP35 PASS; STAGE 3 EVENT COUNT FIXED, JOB MATCHER MISSED DESKTOP INDENTATION; INDENTATION-AWARE CHECK PUBLISHED / RETEST PENDING
+## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / PATCH 01/02/03 SOURCES INTEGRATED; OFFLINE PIPELINE AUTHORIZED; RUN #1 CHECKOUT ESCAPE FIXED; RUN #8 HOST/CP35/STAGING/NATIVE BUILD/NATIVE OUTPUT+RC2 PASS; STAGE 6 BLOCKED BY ROOT-OWNED GENERATED FILES; WORKFLOW OWNERSHIP FIX PUBLISHED / RETEST PENDING
 
 - Repository: `Cadiocto/Haiku-GPU`; only authorized branch: `fix/intel-extreme-n150`. Source checkpoint: [`55d88ab75c4ad4a69153d2ba7fb308581c022166`](https://github.com/Cadiocto/Haiku-GPU/commit/55d88ab75c4ad4a69153d2ba7fb308581c022166), parent `eb93d9a887da1dc015416661ec90be956dca2c5c`. The remote ref was first observed at `eb93d9a887da1dc015416661ec90be956dca2c5c`, then independently re-read at `55d88ab75c4ad4a69153d2ba7fb308581c022166`; this session did not create the source-integration commit.
 - Patch ancestry is continuous: Patch 01 `18b66c6c6497db2687976939520df3db5e6a8f83` → Patch 02 `eb93d9a887da1dc015416661ec90be956dca2c5c` → Patch 03 `55d88ab75c4ad4a69153d2ba7fb308581c022166`. Patch 01/02 were preserved and not replayed.

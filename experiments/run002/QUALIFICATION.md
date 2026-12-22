@@ -478,3 +478,8 @@ Run #6 (`51061572214`) passed Stage 0, pinned source, full Host Qualification an
 #### Workflow integration attempt 7 — nested launch job indentation
 
 Run #7 (`51062134493`) passed Stage 0, pinned source, full Host Qualification and CP35 replay; BCS0 source staging printed PASS. The launch-event count now correctly accounts for existing stock directives, but image staging could not find `job user-bootscript`. In pinned RenkuOS, that job is nested under `target desktop` and therefore begins with a tab. The matcher is corrected to allow leading spaces/tabs before the job declaration; the per-job single-event and exact launch/event order checks remain. No pinned source changes. Native Jam/build and subsequent stages remain NOT RUN; retest pending.
+
+
+#### Workflow integration attempt 8 — generated output ownership
+
+Run #8 (`51062573830`) passed Host, CP35, source/image staging, native Jam BCS0 targets plus `@minimum-anyboot`, and native output/RC2 checks. Stage 6 failed before static package/ESP checks when runner-side `find` could not traverse a root-owned OpenSSL private output directory and `cp` could not read root-owned `haiku-minimum-anyboot.iso`. The ISO was generated in the build tree but not copied to the release output path, hashed or uploaded. The container runs as root; the workflow now performs a post-build `sudo chown -R` on only the disposable `generated.x86_64` directory to make outputs readable by the runner. No chmod, source change, package content rewrite or ISO execution. Retest pending.
