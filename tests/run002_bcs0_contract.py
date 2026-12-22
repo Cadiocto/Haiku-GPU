@@ -220,6 +220,18 @@ assert "n150-render-appserver.patch" not in workflow
 assert "@nightly-anyboot" not in workflow
 assert "            intel_extreme\n" not in workflow
 offline_workflow = read(ROOT / ".github" / "workflows" / "n150-offline-pipeline.yml")
+stage4 = offline_workflow.split("      - name: Stage 4 — exact native BCS0 Jam targets and minimum-anyboot", 1)[1].split("      - name: Stage 5 — native output inventory and RC2 qualification", 1)[0]
+assert '-v "$PWD/os:/src"' in stage4
+assert '-v "$PWD/os:$PWD/os"' in stage4
+assert '-e CP37D_HOST_REPO_PATH="$PWD"' in stage4
+assert 'git -C "$CP37D_HOST_REPO_PATH/os" rev-parse HEAD' in stage4
+assert 'cd "$CP37D_HOST_REPO_PATH/os"' in stage4
+assert 'cd generated.x86_64' in stage4
+assert 'attribute_dir="$CP37D_HOST_REPO_PATH/os/generated.x86_64/attributes"' in stage4
+assert 'attribute_define="-D' in stage4 and 'HAIKU_BUILD_ATTRIBUTES_DIR=' in stage4
+assert 'grep -Fq -- "$attribute_define"' in stage4
+assert 'test -d "$attribute_dir"' in stage4 and 'test -w "$attribute_dir"' in stage4
+assert 'HOST_ATTRIBUTE_STORAGE=RUNNER_VISIBLE' in stage4
 stage6 = offline_workflow.split("      - name: Stage 6 — HPKG, EFI/ESP and unbooted BCS0 Live ISO", 1)[1].split("      - name: Upload qualified unbooted BCS0 Live ISO", 1)[0]
 assert 'find "$g/objects/haiku/x86_64/release/system/boot/efi"' in stage6
 assert '-maxdepth 1 -type f -name haiku_loader.efi -print | sort' in stage6
@@ -234,6 +246,12 @@ assert 'bash experiments/run002/boot/check-candidate-package-bcs0.sh' in stage6
 assert 'tee out/BCS0-PACKAGE-VERIFY.log' in stage6
 assert 'tee out/BCS0-ESP-VERIFY.log' in stage6
 build_library_lines = [line.strip() for line in stage6.splitlines() if 'libroot_build.so' in line]
+assert 'host_attribute_dir="$PWD/os/generated.x86_64/attributes"' in stage6
+assert 'host_attribute_define="-D' in stage6 and 'HAIKU_BUILD_ATTRIBUTES_DIR=' in stage6
+assert 'grep -Fq -- "$host_attribute_define"' in stage6
+assert 'test -d "$host_attribute_dir"' in stage6
+assert 'test -w "$host_attribute_dir"' in stage6
+assert 'CP37D_HOST_ATTRIBUTE_STORAGE=PASS' in stage6
 assert 'build_lib="$g/objects/linux/lib"' in stage6
 assert '[[ ! -s "$build_lib/libroot_build.so" ]]' in stage6
 assert 'export LD_LIBRARY_PATH="$build_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"' in stage6

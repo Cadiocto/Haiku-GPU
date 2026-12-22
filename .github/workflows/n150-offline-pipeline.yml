@@ -178,14 +178,22 @@ jobs:
           image=ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767
           set +e
           docker run --rm -i \
-            -v "$PWD/os:/src" -w /src \
+            -v "$PWD/os:/src" \
+            -v "$PWD/os:$PWD/os" \
+            -w /src \
             -e HOME=/tmp -e TERM=dumb \
+            -e CP37D_HOST_REPO_PATH="$PWD" \
             "$image" bash -euo pipefail -s <<'BUILD' 2>&1 | tee out/BCS0-NATIVE-CONTAINER-SESSION.log
+          test -n "$CP37D_HOST_REPO_PATH"
           git config --global --add safe.directory /src
-          test "$(git rev-parse HEAD)" = "1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d"
-          mkdir generated.x86_64
+          git config --global --add safe.directory "$CP37D_HOST_REPO_PATH/os"
+          test "$(git -C "$CP37D_HOST_REPO_PATH/os" rev-parse HEAD)" = "1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d"
+          cd "$CP37D_HOST_REPO_PATH/os"
+          mkdir -p generated.x86_64
           cd generated.x86_64
           ../configure --cross-tools-prefix /tools/cross-tools-x86_64/bin/x86_64-unknown-haiku- --distro-compatibility default
+          attribute_dir="$CP37D_HOST_REPO_PATH/os/generated.x86_64/attributes"
+          attribute_define="-D'HAIKU_BUILD_ATTRIBUTES_DIR=\"$attribute_dir\"'"
           targets=(
             intel_extreme.accelerant
             intel_extreme_n150.accelerant
@@ -206,6 +214,12 @@ jobs:
           fi
           jam -q -j4 "${targets[@]}" 2>&1 | tee ../out-cp37d/bcs0-native-build.log
           jam -q -j4 @minimum-anyboot 2>&1 | tee ../out-cp37d/minimum-anyboot-build.log
+          # libroot_build.so embeds this directory at compile time. The second
+          # bind mount makes the exact same absolute path visible outside Docker.
+          grep -Fq -- "$attribute_define" ../out-cp37d/bcs0-native-dryrun.log
+          test -d "$attribute_dir"
+          test -w "$attribute_dir"
+          printf 'CP37D_HOST_ATTRIBUTE_STORAGE=PASS path=%s\n' "$attribute_dir"
           BUILD
           status=${PIPESTATUS[0]}
           set -e
@@ -218,6 +232,11 @@ jobs:
           # Reassign only the disposable generated tree to the runner so Stage 5/6
           # can inspect native binaries and the unbooted ISO without permission errors.
           sudo chown -R "$(id -u):$(id -g)" "$PWD/os/generated.x86_64"
+          host_attribute_dir="$PWD/os/generated.x86_64/attributes"
+          test -d "$host_attribute_dir"
+          test -w "$host_attribute_dir"
+          printf 'HOST_ATTRIBUTE_STORAGE_PATH=%s\nHOST_ATTRIBUTE_STORAGE=RUNNER_VISIBLE\n' "$host_attribute_dir" \
+            | tee out/BCS0-HOST-ATTRIBUTE-STORAGE.txt
           test -s os/out-cp37d/bcs0-native-dryrun.log
           cp os/out-cp37d/bcs0-native-dryrun.log out/BCS0-NATIVE-JAM-DRYRUN.log
           test -s os/out-cp37d/bcs0-native-build.log
@@ -282,6 +301,18 @@ jobs:
             set -euo pipefail
             g="$PWD/os/generated.x86_64"
             build_lib="$g/objects/linux/lib"
+            host_attribute_dir="$PWD/os/generated.x86_64/attributes"
+            host_attribute_define="-D'HAIKU_BUILD_ATTRIBUTES_DIR=\"$host_attribute_dir\"'"
+            if [[ ! -d "$host_attribute_dir" || ! -w "$host_attribute_dir" ]]; then
+              printf 'host attribute storage is not runner-visible/writable: %s\n' "$host_attribute_dir" >&2
+              exit 1
+            fi
+            if ! grep -Fq -- "$host_attribute_define" out/BCS0-NATIVE-JAM-DRYRUN.log; then
+              echo 'bfs_shell attribute storage path differs from the runner-visible directory' >&2
+              exit 1
+            fi
+            printf 'CP37D_HOST_ATTRIBUTE_STORAGE=PASS path=%s\n' "$host_attribute_dir" \
+              | tee out/BCS0-HOST-ATTRIBUTE-STORAGE.txt
             if [[ ! -s "$build_lib/libroot_build.so" ]]; then
               echo 'missing native build-tool runtime library: libroot_build.so' >&2
               exit 1

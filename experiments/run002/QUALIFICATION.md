@@ -519,3 +519,17 @@ Run #13 (`51079692450`) passed Stage 0–5 and failed at Stage 6 after `bfs_shel
 The ISO was generated, not uploaded or booted: 323813376 bytes, SHA-256 `4197069481b17df7e263d835c3934a960c0478914c37d1ad3313607e3b8e069e`. Native loader SHA-256 `ffa2aee0a81c9cf9599b57baf9dcfcbf961f6d0c509ebe07bedeb3ed2ee587bd`. Diagnostics artifact ID `17556992427`, size 988277, SHA-256 `a2d324976c538e48322e0c89e2deb3986598ca0b7b8bef93a088b82997bac70c`.
 
 Source review shows pinned `command_cp.cpp` falls from `targetDomain->Open()` into `CreateFile()` for any non-success; current logs do not distinguish the internal failing subcall. Candidate recovery changes the same fs_shell session to `cd :$out`, then uses relative target `:haiku.hpkg`. The Bash pre-create and nonempty check remain. This is source-only, not runtime evidence; no new run is launched from the `[skip ci]` publication.
+
+#### Workflow integration attempts 14–16 — host attribute storage namespace failure
+
+Run #14 (`51121212475`, source `8e9ee02f29bbd4d09cc9a88756c9b74b23afa12e`) failed Stage 1 because a Python regression literal incorrectly escaped shell `${...}` expressions. The test expected a literal backslash that was not present in the script. Commit `f0b63632e6f4cbebd2a80155e6aeb9bdf62e982c` corrected the Python literals.
+
+Run #15 (`51123639729`, source `232b45fbc1bb8e4ec7388278218f6a91c8303c74`) passed Stages 0–5 and failed Stage 6 while copying the HPKG to a host output path.
+
+Run #16 (`51132248671`, job `157905779048`, source `64389e2e71dc50ad5f5fff9bb36a172c9e6c16a7`) again passed Stages 0–5 and failed Stage 6 in pinned `HostNode::Init()` while opening the host attribute directory. Runtime markers proved the host target file pre-creation and host `cd` were successful. The final status was `B_ENTRY_NOT_FOUND` (`-2147459069`).
+
+The Run #16 native Jam dry-run shows that `src/build/libroot/fs_attr.cpp` was compiled with `HAIKU_BUILD_ATTRIBUTES_DIR="/src/generated.x86_64/attributes"`. The Linux build-host had no `setfattr`, so the generic `fs_attr_generic.cpp` backend was selected. The native build container mounts the repository at `/src`, while Stage 6 launches `bfs_shell` directly on the outer runner. The configured `/src/generated.x86_64/attributes` path therefore belongs to the container namespace and is not guaranteed to exist on the outer runner. This explains the failure without changing the semantics of optional per-file attributes.
+
+The proposed blanket exception for `B_ENTRY_NOT_FOUND` in `HostNode::Init()` is rejected. The correction changes Stage 4 to mount the same checkout at `/src` and at its real runner-visible absolute path, and runs `configure` from that absolute path. The generated `HAIKU_BUILD_ATTRIBUTES_DIR` is consequently shared between container build and outer-runner execution. Stage 4 and Stage 6 now verify the exact compile-time macro path and directory availability/writability. The pinned source, GPU driver, attribute semantics, RCS exclusion and renderer guards remain unchanged.
+
+Run #16 diagnostics artifact: `CP37D-BCS0-offline-evidence-16`, ID `17577949410`, size 994445 bytes, SHA-256 `64fe5b0c5fdbb6955f2d5ab0e195fadeb89266f931f5d6d203cd71e41ef3c2a6`. Temporary unqualified ISO: `RenkuOS-N150-BCS0-Live.iso`, 323813376 bytes, SHA-256 `0d8f632dabe3c07dd887fa8d54be045bd3a150d4218ef2a360d1be60bdeb5e18`. HPKG/ESP validation did not complete; release ISO upload was skipped. No ISO boot, QEMU/OVMF, CandidateBootExercise, GPU submission or physical hardware execution occurred. R17 remains FAILED — DO NOT REPEAT.
