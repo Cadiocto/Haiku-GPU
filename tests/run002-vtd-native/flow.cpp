@@ -237,6 +237,7 @@ status_t get_module(const char* name,module_info** out)
 {
 	if (!strcmp(name,RENKU_N150_DMAR_MODULE)) *out=&dmar.info;
 	else if (!strcmp(name,RENKU_N150_DISPLAY_OWNER)) *out=&display.info;
+	else if (!strcmp(name,RENKU_N150_PLATFORM_CONTRACT)) *out=modules[0];
 	else return B_NOT_SUPPORTED;
 	return B_OK;
 }
@@ -624,6 +625,37 @@ bool coverageMatrix()
 	return ok;
 }
 
+// Exercise the real provider callbacks and both wire views in a pristine
+// process. The Linux mocks use another B_NO_MEMORY, so supply RenkuOS INT_MIN.
+static void checkPresence()
+{
+	auto* c=reinterpret_cast<n150_platform_contract_info*>(modules[0]);
+	auto* view=reinterpret_cast<n150_platform_report_info*>(modules[1]);
+	assert(c->info.ops(B_MODULE_INIT)==B_OK);
+	assert(!strcmp(view->info.name,RENKU_N150_PLATFORM_REPORT_V3));
+	assert(view->info.ops(B_MODULE_INIT)==B_OK);
+	n150_platform_status_v2 legacy{};
+	n150_platform_status_v3 x{};
+	assert(c->diagnosticsV2(&legacy)==B_OK && legacy.cleanupStatus==INT32_MIN);
+	assert(view->snapshot(&x)==B_OK && n150_valid_platform_status_v3(x));
+	assert(!x.cleanupReported && x.snapshot.cleanupStatus==INT32_MIN);
+	c->latchFailure(N150_FAIL_STAGE_PRIOR_TREE_RECHECK,N150_FAIL_TREE_CHANGED,INT32_MIN);
+	assert(c->diagnosticsV2(&legacy)==B_OK && legacy.nativeStatus==INT32_MIN);
+	assert(n150_valid_platform_status_v2(legacy));
+	NativeTranslatedHandoff callbacks{};
+	assert(c->translation(&callbacks)==B_OK && callbacks.complete());
+	callbacks.cleanup(callbacks.cookie,0,INT32_MIN,N150_DMA_NOT_STARTED);
+	callbacks.cleanup(callbacks.cookie,0,B_BUSY,N150_DMA_NOT_STARTED);
+	callbacks.cleanup(callbacks.cookie,0,B_OK,N150_DMA_NOT_STARTED);
+	assert(c->diagnosticsV2(&legacy)==B_BAD_DATA);
+	assert(view->snapshot(&x)==B_OK && n150_valid_platform_status_v3(x));
+	assert(x.cleanupReported && x.snapshot.cleanupStatus==INT32_MIN);
+	assert(x.snapshot.firstFailure==N150_FAIL_TREE_CHANGED
+		&& x.snapshot.failureStage==N150_FAIL_STAGE_PRIOR_TREE_RECHECK
+		&& x.snapshot.nativeStatus==INT32_MIN);
+	assert(view->info.ops(B_MODULE_UNINIT)==B_OK);
+}
+
 bool bootOwner(ProviderCase kind)
 {
 	boot=kind;
@@ -776,6 +808,13 @@ bool bootOwner(ProviderCase kind)
 }
 int main()
 {
+	const pid_t test=fork();
+	assert(test>=0);
+	if (!test) { checkPresence(); _exit(0); }
+	int presence=0;
+	assert(waitpid(test,&presence,0)==test && WIFEXITED(presence) && WEXITSTATUS(presence)==0);
+	puts("PASS provider raw INT32_MIN, legacy v2 refusal and v3 cleanup presence");
+	fflush(stdout);
 	bool ok=true;
 	if (!coverageMatrix()) ok=false;
 	for (unsigned p=0;p<ProfileCount;++p)

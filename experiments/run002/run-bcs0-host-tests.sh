@@ -80,6 +80,12 @@ python3 -B tests/run002_report_cli.py
 	tests/run002_report_contract.cpp -o "$work/report-contract"
 "$work/report-contract"
 python3 -B tests/run002_guest_report_bcs0.py
+"$cxx" "${flags[@]}" -Iexperiments/run002/kernel \
+	tests/run002_candidate_lifecycle.cpp -o "$work/candidate-lifecycle"
+"$work/candidate-lifecycle"
+"$cxx" "${flags[@]}" -Iexperiments/run002/kernel -Iexperiments/run002/owner \
+	tests/run002_report_process.cpp -o "$work/report-process"
+python3 -B tests/run002_report_process.py "$work/report-process"
 
 "$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 \
 	tests/run002_vtd_image.cpp experiments/run002/kernel/NativeVtdImage.cpp -o "$work/vtd-image"

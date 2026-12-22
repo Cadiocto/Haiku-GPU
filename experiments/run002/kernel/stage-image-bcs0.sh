@@ -65,13 +65,16 @@ boot=os/"data/config/boot/UserBootscript"
 bs=boot.read_text()
 if "CP37D_BCS0_CAPTURE_BEGIN" in bs:
     raise SystemExit("BCS0 capture already staged")
+bs=bs.rstrip()+"\n\n"+capture+"\n"
 
 launch=os/"data/launch/user"
 ls=launch.read_text()
 ls=once(r"(?m)^([ \t]*launch /bin/sh ~/config/settings/boot/UserBootscript)\s*$",
     ls,r"\1\n\1on initial_volumes_mounted","UserBootscript launch hook")
-if not re.search(r"(?m)^[ \\t]*launch /bin/sh ~/config/settings/boot/UserBootscript[ \\t]*\\n[ \\t]*on initial_volumes_mounted[ \\t]*\\n[ \\t]*\\}",ls):
-    raise SystemExit("invalid or duplicate UserBootscript launch condition")
+if len(re.findall(r"(?m)^[ \t]*on initial_volumes_mounted[ \t]*$",ls)) != 1:
+    raise SystemExit("expected exactly one initial_volumes_mounted launch hook")
+if not re.search(r"(?m)^[ \t]*launch /bin/sh ~/config/settings/boot/UserBootscript[ \t]*\n[ \t]*on initial_volumes_mounted[ \t]*\n[ \t]*\}",ls):
+    raise SystemExit("invalid UserBootscript launch condition")
 
 packages=os/"build/jam/packages/Haiku"
 p=packages.read_text()

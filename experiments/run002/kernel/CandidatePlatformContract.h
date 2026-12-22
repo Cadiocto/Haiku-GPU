@@ -22,4 +22,11 @@ struct n150_platform_contract_info {
 	status_t (*diagnosticsV2)(n150_platform_status_v2*);
 	void (*latchFailure)(uint32_t stage,uint32_t code,int32_t nativeStatus);
 };
+
+// Separate read-only module. It cannot grant an engine lease or submit work.
+#define RENKU_N150_PLATFORM_REPORT_V3 "generic/n150_platform_46d4_contract/report/v3"
+struct n150_platform_report_info {
+	module_info info;
+	status_t (*snapshot)(n150_platform_status_v3*);
+};
 #endif

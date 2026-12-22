@@ -5,6 +5,7 @@
 #include "CandidateBootExercise.h"
 #include "CandidateBootProfile.h"
 #include "CandidatePlatformContract.h"
+#include "CandidateBootLifecycle.h"
 #include "util/kernel_cpp.h"
 
 using namespace n150_copy;
@@ -36,14 +37,14 @@ bool platformCleanupFailed()
 	n150_platform_contract_info* contract=nullptr;
 	if (get_module(RENKU_N150_PLATFORM_CONTRACT,
 			reinterpret_cast<module_info**>(&contract))!=B_OK)
-		return false;
+		return true; // An unavailable provider cannot confirm a clean release.
 	n150_platform_status_v2 status{};
 	const status_t result=contract && contract->diagnosticsV2
 		? contract->diagnosticsV2(&status) : B_NOT_SUPPORTED;
 	put_module(RENKU_N150_PLATFORM_CONTRACT);
-	return result==B_OK && status.version==2 && status.size==sizeof(status)
-		&& status.cleanupStatus!=N150_NATIVE_STATUS_UNSET
-		&& status.cleanupStatus!=B_OK;
+	// In particular, legacy v2 refuses an ambiguous raw cleanup INT32_MIN.
+	if (result!=B_OK || status.version!=2 || status.size!=sizeof(status)) return true;
+	return status.cleanupStatus!=N150_NATIVE_STATUS_UNSET && status.cleanupStatus!=B_OK;
 }
 
 JobStatus verifyOperation(CandidateEngineOwner& owner,uint64_t client,Pattern p,Check& evidence,bool& submitted)
@@ -158,12 +159,13 @@ status_t launch()
 		}
 	}
 	if (sOwner) {
-		result.teardown=sOwner->close();
+		const status_t localClose=sOwner->close();
+		result.teardown=n150_candidate_close_status(localClose,retained,B_BUSY);
 		retained=result.teardown!=B_OK;
 	} else {
 		result.teardown=retained ? B_BUSY : B_OK;
 	}
-	if (result.teardown==B_OK) {
+	if (n150_candidate_release_handles(result.teardown)) {
 		delete sOwner; sOwner=nullptr;
 		if (sProvider) { put_module(RENKU_N150_BOOT_PROFILE); sProvider=nullptr; }
 	}

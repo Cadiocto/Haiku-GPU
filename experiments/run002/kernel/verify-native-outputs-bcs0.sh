@@ -39,8 +39,10 @@ require_needed() {
     || { echo "MISSING_NEEDED=$name:$library" >&2; exit 1; }
   printf 'NEEDED PASS %s %s\n' "$name" "$library" >>"$inventory"
 }
+native_tree="$GENERATED/objects/haiku/x86_64/release/add-ons"
+test -d "$native_tree"
 for name in "${targets[@]}"; do
-  mapfile -t matches < <(find "$GENERATED" -type f -name "$name" -print | sort)
+  mapfile -t matches < <(find "$native_tree" -type f -name "$name" -print | sort)
   if [[ ${#matches[@]} -ne 1 ]]; then
     echo "EXPECTED_EXACTLY_ONE_OUTPUT name=$name count=${#matches[@]}" >&2
     printf '%s\n' "${matches[@]}" >&2
@@ -72,6 +74,7 @@ if grep -Eq 'render_service/v1|misc/n150_render|NativeRenderService|RcsStage|Run
   exit 1
 fi
 require_symbol n150_platform_46d4_contract modules
+require_string n150_platform_46d4_contract 'generic/n150_platform_46d4_contract/report/v3'
 require_string n150_platform_46d4_contract 'generic/n150_platform_46d4_contract/v2'
 require_symbol n150_display_owner modules
 require_string n150_display_owner 'generic/n150_display_owner/v4'
@@ -95,7 +98,7 @@ grep -E ' (intel_extreme\.accelerant|intel_extreme_n150\.accelerant)$' "$expecte
 diff -u "$OUT/RC2-ACCELERANT-EXPECTED.txt" "$OUT/RC2-ACCELERANT-SHA256.txt"
 
 # The stock RC2 kernel driver is not built or packaged in this candidate.
-if printf '%s\\n' "${targets[@]}" | grep -Fxq intel_extreme; then
+if printf '%s\n' "${targets[@]}" | grep -Fxq intel_extreme; then
   echo "stock intel_extreme must not be in the BCS0 target set" >&2
   exit 1
 fi

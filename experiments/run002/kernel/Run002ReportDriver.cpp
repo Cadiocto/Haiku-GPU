@@ -96,17 +96,29 @@ status_t readCandidateResult(n150_candidate_result& result)
 	return B_OK;
 }
 
-status_t readPlatformV2(const n150_probe_snapshot& sample,n150_platform_status_v2& out)
+status_t readPlatformV2(const n150_probe_snapshot& sample,n150_platform_status_v2& out,
+	n150_platform_status_v3* extended=nullptr)
 {
-	n150_platform_contract_info* contract=nullptr;
-	status_t status=get_module(RENKU_N150_PLATFORM_CONTRACT,
-		reinterpret_cast<module_info**>(&contract));
-	if (status!=B_OK) return status;
 	n150_platform_status_v2 details{};
-	status=contract && contract->diagnosticsV2
-		? contract->diagnosticsV2(&details) : B_NOT_SUPPORTED;
-	put_module(RENKU_N150_PLATFORM_CONTRACT);
-	if (status!=B_OK) return status;
+	status_t status;
+	if (extended) {
+		n150_platform_report_info* view=nullptr;
+		status=get_module(RENKU_N150_PLATFORM_REPORT_V3,reinterpret_cast<module_info**>(&view));
+		if (status!=B_OK) return status;
+		status=view && view->snapshot ? view->snapshot(extended) : B_NOT_SUPPORTED;
+		put_module(RENKU_N150_PLATFORM_REPORT_V3);
+		if (status!=B_OK) return status;
+		if (!n150_valid_presence(*extended)) return B_BAD_DATA;
+		details=extended->snapshot;
+	} else {
+		n150_platform_contract_info* contract=nullptr;
+		status=get_module(RENKU_N150_PLATFORM_CONTRACT,reinterpret_cast<module_info**>(&contract));
+		if (status!=B_OK) return status;
+		status=contract && contract->diagnosticsV2
+			? contract->diagnosticsV2(&details) : B_NOT_SUPPORTED;
+		put_module(RENKU_N150_PLATFORM_CONTRACT);
+		if (status!=B_OK) return status;
+	}
 	if (details.version!=2 || details.size!=sizeof(details)
 		|| details.reserved || details.reserved2)
 		return B_BAD_DATA;
@@ -119,17 +131,19 @@ status_t readPlatformV2(const n150_probe_snapshot& sample,n150_platform_status_v
 	if (status!=B_OK) return status;
 	if (!details.v1.cap) details.v1.cap=sample.cap;
 	if (!details.v1.ecap) details.v1.ecap=sample.ecap;
-	details.v1.version=v1.version;
+	// Only the inventory is supplied by readPlatformV1. Do not mask a
+	// provider version or live-boot disagreement by copying those fields.
 	details.v1.modules=v1.modules;
-	details.v1.liveBoot=v1.liveBoot;
 	if (!n150_same_platform_status_v1(details.v1,v1)) return B_BAD_DATA;
 	details.v1=v1;
 
 	n150_candidate_result result{};
 	status=readCandidateResult(result);
 	if (status!=B_OK) return status;
-	if (!n150_merge_candidate_report(details,result)
-		|| !n150_valid_platform_status_v2(details))
+	const bool reported=extended ? extended->cleanupReported!=0
+		: details.cleanupStatus!=N150_NATIVE_STATUS_UNSET;
+	if (!n150_merge_candidate_report(details,result,reported)
+		|| !n150_valid_platform_status_v2(details,reported))
 		return B_BAD_DATA;
 	out=details;
 	return B_OK;
@@ -139,6 +153,14 @@ status_t reportControl(void* cookie,uint32 op,void* out,size_t bytes)
 {
 	if (geteuid()!=0 || !cookie || !out) return B_BAD_VALUE;
 	const auto& sample=*static_cast<const n150_probe_snapshot*>(cookie);
+	if (op==RENKU_N150_READ_PLATFORM_V3) {
+		if (bytes!=sizeof(n150_platform_status_v3)) return B_BAD_VALUE;
+		n150_platform_status_v3 x{};
+		const status_t result=readPlatformV2(sample,x.snapshot,&x);
+		if (result!=B_OK) return result;
+		if (!n150_valid_platform_status_v3(x)) return B_BAD_DATA;
+		return user_memcpy(out,&x,sizeof(x));
+	}
 	if (op==RENKU_N150_READ_PLATFORM_V2) {
 		if (bytes!=sizeof(n150_platform_status_v2)) return B_BAD_VALUE;
 		n150_platform_status_v2 status{};

@@ -7,7 +7,7 @@
 static n150_platform_status makeV1()
 {
 	n150_platform_status p{};
-	p.version=1; p.modules=UINT32_C(0x7f); p.phase=N150_LIVE; p.liveBoot=1;
+	p.version=1; p.modules=UINT32_C(0x7f); p.phase=N150_NO_OWNER; p.liveBoot=1;
 	return p;
 }
 static n150_platform_status_v2 makeV2(const n150_platform_status& p)
@@ -37,6 +37,10 @@ int main()
 	assert(n150_valid_platform_status_v1(platform));
 	assert(n150_valid_platform_status_v2(details));
 	assert(n150_valid_clean_usb_not_run_report(notRun,platform,details));
+	auto active=platform; active.phase=N150_ACTIVE;
+	assert(!n150_valid_clean_usb_not_run_report(notRun,active,makeV2(active)));
+	auto engines=platform; engines.engines=1;
+	assert(!n150_valid_clean_usb_not_run_report(notRun,engines,makeV2(engines)));
 
 	// Partial module inventory and non-Live boot are structurally valid v1
 	// diagnostics, but they are not an acceptable USB negative control.
@@ -106,6 +110,7 @@ int main()
 	blocked.startup=-7; blocked.outcome=N150_BLOCKED; blocked.elapsedUs=100;
 	assert(n150_merge_candidate_report(priorClean,blocked));
 	assert(priorClean.firstFailure==N150_FAIL_TREE_CHANGED);
+	assert(priorClean.outcome==N150_REPORT_BLOCKED);
 	assert(priorClean.failureStage==N150_FAIL_STAGE_PRIOR_TREE_RECHECK);
 	assert(priorClean.nativeStatus==-7 && priorClean.cleanupStatus==0);
 	assert(priorClean.gpuSubmission==N150_GPU_NONE);

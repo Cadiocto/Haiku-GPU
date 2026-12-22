@@ -40,10 +40,11 @@ inline uint32_t n150_candidate_gpu_submission(const n150_candidate_result& r)
 }
 
 inline bool n150_candidate_result_matches_platform_v2(
-	const n150_candidate_result& result,const n150_platform_status_v2& details)
+	const n150_candidate_result& result,const n150_platform_status_v2& details,
+	bool cleanupReported)
 {
 	if (!n150_valid_outcome(result) || !n150_valid_platform_status_v1(details.v1)
-		|| !n150_valid_platform_status_v2(details))
+		|| !n150_valid_platform_status_v2(details,cleanupReported))
 		return false;
 	if (details.outcome!=n150_candidate_platform_outcome(result.outcome)
 		|| details.verification!=n150_candidate_verification(result)
@@ -51,9 +52,9 @@ inline bool n150_candidate_result_matches_platform_v2(
 		return false;
 
 	if (result.teardown==0) {
-		if (details.cleanupStatus!=N150_NATIVE_STATUS_UNSET && details.cleanupStatus!=0)
+		if (cleanupReported && details.cleanupStatus!=0)
 			return false;
-	} else if (details.cleanupStatus==N150_NATIVE_STATUS_UNSET || details.cleanupStatus==0) {
+	} else if (!cleanupReported || details.cleanupStatus==0) {
 		return false;
 	}
 
@@ -65,7 +66,7 @@ inline bool n150_candidate_result_matches_platform_v2(
 			|| result.verified || result.elapsedUs
 			|| details.firstFailure!=N150_FAIL_NONE
 			|| details.failureStage!=N150_FAIL_STAGE_NONE || details.nativeStatus!=0
-			|| (details.cleanupStatus!=N150_NATIVE_STATUS_UNSET && details.cleanupStatus!=0)
+			|| (cleanupReported && details.cleanupStatus!=0)
 			|| details.dmaTransition!=N150_DMA_NOT_STARTED
 			|| details.gpuSubmission!=N150_GPU_NONE
 			|| details.verification!=N150_VERIFY_NOT_RUN
@@ -73,6 +74,21 @@ inline bool n150_candidate_result_matches_platform_v2(
 			return false;
 	}
 	return true;
+}
+
+inline bool n150_candidate_result_matches_platform_v2(
+	const n150_candidate_result& result,const n150_platform_status_v2& details)
+{
+	return n150_candidate_result_matches_platform_v2(result,details,
+		details.cleanupStatus!=N150_NATIVE_STATUS_UNSET);
+}
+
+inline bool n150_validate_candidate_report_v3(const n150_candidate_result& result,
+	const n150_platform_status& v1,const n150_platform_status_v3& x)
+{
+	return n150_valid_platform_status_v3(x)
+		&& n150_same_platform_status_v1(v1,x.snapshot.v1)
+		&& n150_candidate_result_matches_platform_v2(result,x.snapshot,x.cleanupReported!=0);
 }
 
 inline bool n150_validate_candidate_report(bool haveResult,
@@ -94,6 +110,9 @@ inline bool n150_valid_clean_usb_not_run_report(
 {
 	return n150_validate_candidate_report(true,result,true,v1,true,v2)
 		&& v1.modules==UINT32_C(0x7f) && v1.liveBoot==1
+		&& v1.phase==N150_NO_OWNER && !v1.engines && !v1.failedEngine
+		&& !v1.parked && !v1.restored && !v1.picture
+		&& !v1.cap && !v1.ecap && !v1.formatKnown && !v1.priorAw && !v1.selectedAw
 		&& result.outcome==N150_NOT_RUN && result.startup==0 && result.teardown==0
 		&& result.submitted==0 && result.verified==0
 		&& v2.firstFailure==N150_FAIL_NONE
@@ -106,7 +125,7 @@ inline bool n150_valid_clean_usb_not_run_report(
 }
 
 inline bool n150_merge_candidate_report(n150_platform_status_v2& details,
-	const n150_candidate_result& result)
+	const n150_candidate_result& result,bool cleanupReported)
 {
 	if (!n150_valid_outcome(result)) return false;
 	const uint32_t outcome=n150_candidate_platform_outcome(result.outcome);
@@ -114,6 +133,12 @@ inline bool n150_merge_candidate_report(n150_platform_status_v2& details,
 	details.outcome=outcome;
 	details.verification=n150_candidate_verification(result);
 	details.gpuSubmission=n150_candidate_gpu_submission(result);
-	return n150_candidate_result_matches_platform_v2(result,details);
+	return n150_candidate_result_matches_platform_v2(result,details,cleanupReported);
+}
+inline bool n150_merge_candidate_report(n150_platform_status_v2& details,
+	const n150_candidate_result& result)
+{
+	return n150_merge_candidate_report(details,result,
+		details.cleanupStatus!=N150_NATIVE_STATUS_UNSET);
 }
 #endif

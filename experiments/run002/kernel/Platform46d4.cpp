@@ -22,6 +22,7 @@ namespace {
 mutex sLock;
 n150_platform_status sStatus{};
 n150_platform_status_v2 sStatusV2{};
+bool sCleanupReported=false;
 n150_display_owner_info* sDisplay=nullptr;
 uint64_t sEpoch=0;
 Qualified46d4 sProfile{};
@@ -68,11 +69,18 @@ status_t refuse(uint32_t stage,uint32_t code,status_t status)
 {
 	return n150_refuse_first_failure(sStatusV2,stage,code,status);
 }
+// Under sLock. Keep the first cleanup failure, including a real B_NO_MEMORY.
+void recordCleanup(int32_t status)
+{
+	if (sCleanupReported && sStatusV2.cleanupStatus!=B_OK) return;
+	sStatusV2.cleanupStatus=status;
+	sCleanupReported=true;
+}
 void cleanupRefusal(status_t status)
 {
 	n150_latch_first_failure(sStatusV2,N150_FAIL_STAGE_CLEANUP,
 		N150_FAIL_CLEANUP_FAILED,status);
-	sStatusV2.cleanupStatus=status;
+	recordCleanup(status);
 }
 status_t describe(Qualified46d4* p)
 {
@@ -363,8 +371,8 @@ void cleanup(void*,uint64_t e,int32_t status,uint32_t state)
 	if ((sEpoch && e!=sEpoch) || !sTried || state>N150_DMA_QUARANTINED) return;
 	if (status!=B_OK)
 		n150_latch_first_failure(sStatusV2,N150_FAIL_STAGE_CLEANUP,N150_FAIL_CLEANUP_FAILED,status);
-	sStatusV2.cleanupStatus=status;
-	sStatusV2.dmaTransition=(status!=B_OK
+	recordCleanup(status);
+	sStatusV2.dmaTransition=(sStatusV2.cleanupStatus!=B_OK
 		&& (state==N150_DMA_ACTIVE || state==N150_DMA_ATTEMPTED))
 		? N150_DMA_QUARANTINED : state;
 }
@@ -391,17 +399,45 @@ status_t diagnostics(n150_platform_status* out)
 	out->liveBoot=liveBoot();
 	return B_OK;
 }
-status_t diagnosticsV2(n150_platform_status_v2* out)
+void snapshotLocked(n150_platform_status_v2* out)
 {
-	if (!out) return B_BAD_VALUE;
-	MutexLocker guard(sLock);
 	*out=sStatusV2;
 	out->v1=sStatus;
 	out->v1.version=1;
 	out->v1.liveBoot=liveBoot();
 	out->version=2;
 	out->size=sizeof(*out);
+}
+status_t diagnosticsV2(n150_platform_status_v2* out)
+{
+	if (!out) return B_BAD_VALUE;
+	MutexLocker guard(sLock);
+	if (sCleanupReported && sStatusV2.cleanupStatus==N150_NATIVE_STATUS_UNSET)
+		return B_BAD_DATA;
+	snapshotLocked(out);
 	return B_OK;
+}
+status_t diagnosticsV3(n150_platform_status_v3* out)
+{
+	if (!out) return B_BAD_VALUE;
+	MutexLocker guard(sLock);
+	snapshotLocked(&out->snapshot);
+	out->version=3;
+	out->size=sizeof(*out);
+	out->cleanupReported=sCleanupReported ? 1u : 0u;
+	out->reserved=0;
+	return B_OK;
+}
+// Hold the original provider for the full lifetime of this read-only view.
+// Only the original provider initializes or destroys the shared mutex.
+status_t reportOps(int32 op,...)
+{
+	if (op==B_MODULE_INIT) {
+		module_info* owner=nullptr;
+		return get_module(RENKU_N150_PLATFORM_CONTRACT,&owner);
+	}
+	if (op==B_MODULE_UNINIT) return put_module(RENKU_N150_PLATFORM_CONTRACT);
+	return B_BAD_VALUE;
 }
 status_t ops(int32 op,...)
 {
@@ -409,6 +445,7 @@ status_t ops(int32 op,...)
 		mutex_init(&sLock,"n150 platform owner");
 		sStatusV2.version=2;
 		sStatusV2.size=sizeof(sStatusV2);
+		sCleanupReported=false;
 		sStatusV2.cleanupStatus=N150_NATIVE_STATUS_UNSET;
 		sStatusV2.outcome=N150_REPORT_NOT_RUN;
 		return B_OK;
@@ -418,9 +455,10 @@ status_t ops(int32 op,...)
 	mutex_destroy(&sLock);
 	return B_OK;
 }
+n150_platform_report_info sReport={{RENKU_N150_PLATFORM_REPORT_V3,0,reportOps},diagnosticsV3};
 n150_platform_contract_info sContract={{RENKU_N150_PLATFORM_CONTRACT,B_KEEP_LOADED,ops},
 	describe,retain,check,release,translation,diagnostics,diagnosticsV2,latchFailure};
 }
 extern "C" {
-module_info* modules[]={&sContract.info,nullptr};
+module_info* modules[]={&sContract.info,&sReport.info,nullptr};
 }

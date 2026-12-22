@@ -6,7 +6,10 @@
 #define RENKU_N150_READ_PLATFORM UINT32_C(0x4e313503)
 #define RENKU_N150_READ_PLATFORM_V2 UINT32_C(0x4e313504)
 #define N150_CANDIDATE_BOOT_ITEM "renku/n150/live-boot/v1"
+// This sentinel applies only to unreported cleanup on the legacy v2 wire.
+// A typed first failure can carry any nonzero native code, including INT32_MIN.
 #define N150_NATIVE_STATUS_UNSET INT32_MIN
+#define RENKU_N150_READ_PLATFORM_V3 UINT32_C(0x4e313505)
 
 enum n150_phase : uint32_t {
 	N150_NO_OWNER, N150_LIVE, N150_DMAR, N150_PANEL, N150_PROFILE,
@@ -231,7 +234,30 @@ static_assert(offsetof(n150_platform_status_v2,outcome)==100, "platform v2 outco
 static_assert(offsetof(n150_platform_status_v2,reserved)==104, "platform v2 reserved offset");
 static_assert(offsetof(n150_platform_status_v2,reserved2)==108, "platform v2 reserved2 offset");
 
-inline bool n150_valid_platform_status_v2(const n150_platform_status_v2& s)
+// Diagnostic extension only. Neither old ioctl nor frozen v1/v2 layout changes.
+struct n150_platform_status_v3 {
+	n150_platform_status_v2 snapshot;
+	uint32_t version,size;
+	// 1 means a cleanup callback was observed (success or failure); 0 means
+	// no cleanup report exists and snapshot.cleanupStatus must remain sentinel.
+	uint32_t cleanupReported;
+	uint32_t reserved;
+};
+static_assert(sizeof(n150_platform_status_v3)==128, "platform v3 ABI");
+static_assert(offsetof(n150_platform_status_v3,snapshot)==0, "platform v3 snapshot offset");
+static_assert(offsetof(n150_platform_status_v3,version)==112, "platform v3 version offset");
+static_assert(offsetof(n150_platform_status_v3,size)==116, "platform v3 size offset");
+static_assert(offsetof(n150_platform_status_v3,cleanupReported)==120, "platform v3 cleanupReported offset");
+static_assert(offsetof(n150_platform_status_v3,reserved)==124, "platform v3 reserved offset");
+inline bool n150_valid_presence(const n150_platform_status_v3& x)
+{
+	return x.version==3 && x.size==sizeof(x) && !x.reserved
+		&& x.cleanupReported<=1
+		&& (x.cleanupReported || x.snapshot.cleanupStatus==N150_NATIVE_STATUS_UNSET);
+}
+
+inline bool n150_valid_platform_status_v2(const n150_platform_status_v2& s,
+	bool cleanupReported)
 {
 	if (s.version!=2 || s.size!=sizeof(s) || s.reserved || s.reserved2
 		|| s.failureStage>=N150_FAIL_STAGE_GPU_VERIFICATION+1
@@ -241,12 +267,12 @@ inline bool n150_valid_platform_status_v2(const n150_platform_status_v2& s)
 		|| s.verification>N150_VERIFY_COMPLETE
 		|| s.outcome>N150_REPORT_HARDWARE_PASSED)
 		return false;
+	if (!cleanupReported && s.cleanupStatus!=N150_NATIVE_STATUS_UNSET) return false;
 	const bool hasFailure=s.firstFailure!=N150_FAIL_NONE;
 	if (!hasFailure) {
 		if (s.failureStage!=N150_FAIL_STAGE_NONE || s.nativeStatus!=0)
 			return false;
-	} else if (s.failureStage==N150_FAIL_STAGE_NONE
-		|| s.nativeStatus==N150_NATIVE_STATUS_UNSET || s.nativeStatus==0)
+	} else if (s.failureStage==N150_FAIL_STAGE_NONE || s.nativeStatus==0)
 		return false;
 
 	// NOT_RUN may carry an early typed predecessor quarantine, but it may
@@ -255,13 +281,12 @@ inline bool n150_valid_platform_status_v2(const n150_platform_status_v2& s)
 		if (s.verification!=N150_VERIFY_NOT_RUN || s.gpuSubmission!=N150_GPU_NONE)
 			return false;
 		if (s.dmaTransition==N150_DMA_QUARANTINED
-			&& (!hasFailure || s.cleanupStatus==N150_NATIVE_STATUS_UNSET
-				|| s.cleanupStatus==0))
+			&& (!hasFailure || !cleanupReported || s.cleanupStatus==0))
 			return false;
 		// A pre-DMA mapping/unmap failure may leave a retained CPU/platform
 		// resource while the translated DMA transition is still NOT_STARTED.
 		// It remains NOT_RUN/GPU_NONE, but only with its typed first cause.
-		if (s.cleanupStatus!=N150_NATIVE_STATUS_UNSET && s.cleanupStatus!=0 && !hasFailure)
+		if (cleanupReported && s.cleanupStatus!=0 && !hasFailure)
 			return false;
 		if (s.dmaTransition==N150_DMA_ACTIVE || s.dmaTransition==N150_DMA_ATTEMPTED)
 			return false;
@@ -271,7 +296,7 @@ inline bool n150_valid_platform_status_v2(const n150_platform_status_v2& s)
 		return !hasFailure && s.verification!=N150_VERIFY_NOT_RUN
 			&& s.gpuSubmission!=N150_GPU_UNCERTAIN
 			&& s.dmaTransition!=N150_DMA_QUARANTINED
-			&& (s.cleanupStatus==N150_NATIVE_STATUS_UNSET || s.cleanupStatus==0);
+			&& (!cleanupReported || s.cleanupStatus==0);
 	}
 
 	// Terminal pre-submit refusals need an immutable typed cause. A FAILED
@@ -289,15 +314,14 @@ inline bool n150_valid_platform_status_v2(const n150_platform_status_v2& s)
 	if (s.outcome==N150_REPORT_QUARANTINED) {
 		if (!hasFailure) return false;
 		if (s.dmaTransition==N150_DMA_QUARANTINED
-			&& (s.cleanupStatus==N150_NATIVE_STATUS_UNSET || s.cleanupStatus==0))
+			&& (!cleanupReported || s.cleanupStatus==0))
 			return false;
-		const bool retained=(s.cleanupStatus!=N150_NATIVE_STATUS_UNSET
-				&& s.cleanupStatus!=0)
+		const bool retained=(cleanupReported && s.cleanupStatus!=0)
 			|| s.dmaTransition==N150_DMA_QUARANTINED
 			|| s.gpuSubmission==N150_GPU_UNCERTAIN
 			|| s.gpuSubmission==N150_GPU_PUBLISHED;
 		if (!retained) return false;
-	} else if (s.cleanupStatus!=N150_NATIVE_STATUS_UNSET && s.cleanupStatus!=0) {
+	} else if (cleanupReported && s.cleanupStatus!=0) {
 		return false;
 	}
 
@@ -352,4 +376,14 @@ inline bool n150_valid_platform_status_v2(const n150_platform_status_v2& s)
 	return true;
 }
 
+inline bool n150_valid_platform_status_v2(const n150_platform_status_v2& s)
+{
+	return n150_valid_platform_status_v2(s,s.cleanupStatus!=N150_NATIVE_STATUS_UNSET);
+}
+inline bool n150_valid_platform_status_v3(const n150_platform_status_v3& x)
+{
+	return n150_valid_presence(x)
+		&& n150_valid_platform_status_v1(x.snapshot.v1)
+		&& n150_valid_platform_status_v2(x.snapshot,x.cleanupReported!=0);
+}
 #endif

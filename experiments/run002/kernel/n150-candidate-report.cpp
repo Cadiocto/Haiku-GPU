@@ -76,7 +76,29 @@ int main()
 	const bool haveResult=ioctl(fd,RENKU_N150_READ_BOOT_RESULT,&result,sizeof(result))==0;
 	const bool haveV1=ioctl(fd,RENKU_N150_READ_PLATFORM,&v1,sizeof(v1))==0;
 	const bool haveV2=ioctl(fd,RENKU_N150_READ_PLATFORM_V2,&v2,sizeof(v2))==0;
+	// A v3 diagnostic may explain an unrepresentable v2 cleanup failure.
+	// Never turn a missing v2 into a successful report or a NOT_RUN.
+	n150_platform_status_v3 x{};
+	const bool extendedFailure=!haveV2 && haveV1 && haveResult
+		&& result.outcome==N150_QUARANTINED
+		&& ioctl(fd,RENKU_N150_READ_PLATFORM_V3,&x,sizeof(x))==0
+		&& n150_validate_candidate_report_v3(result,v1,x) && x.cleanupReported
+		&& x.snapshot.cleanupStatus==INT32_MIN;
 	close(fd);
+	if (extendedFailure) {
+		const auto& v=x.snapshot;
+		printV1(v1);
+		printf("platform_v3=valid version=3 size=%u cleanup_reported=1 "
+			"first_failure=%s failure_stage=%s native_status=%" PRId32
+			" cleanup_status=FAILED cleanup_native_status=%" PRId32
+			" dma_transition=%s gpu_submission=%s verification=%s outcome=QUARANTINED\n",
+			x.size,n150_failure_name(v.firstFailure),n150_failure_stage_name(v.failureStage),
+			v.nativeStatus,v.cleanupStatus,n150_dma_transition_name(v.dmaTransition),
+			n150_gpu_submission_name(v.gpuSubmission),n150_verification_name(v.verification));
+		printCandidate(result);
+		fprintf(stderr,"candidate_report=INVALID v2=0 cleanup_not_representable=1\n");
+		return 2;
+	}
 
 	if (!n150_validate_candidate_report(haveResult,result,haveV1,v1,haveV2,v2)) {
 		fprintf(stderr,"candidate_report=INVALID result=%u v1=%u v2=%u\n",

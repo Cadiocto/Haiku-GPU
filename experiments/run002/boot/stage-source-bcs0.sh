@@ -59,7 +59,7 @@ kernel_files=(
 	NativeIdentityBackend.h NativeIdentityBackend.cpp NativeVtdOwner.h NativeVtdOwner.cpp
 	NativeVtdImage.h NativeVtdImage.cpp NativeTranslatedDma.h NativeTranslatedDma.cpp
 	BootReservationCheck.h NativeEngineTopology.h NativeEngineTopology.cpp
-	CandidateEngineOwner.h CandidateEngineOwner.cpp CandidateBootProfile.h
+	CandidateEngineOwner.h CandidateEngineOwner.cpp CandidateBootProfile.h CandidateBootLifecycle.h
 	CandidateBootExercise.cpp CandidateVendorProfile.cpp CandidatePlatformContract.h
 	CandidateReportState.h FirstFailure.h PlatformEvidence.h Qualified46d4.h
 	NativeEnginePark.h NativeEnginePark.cpp NativeForcewake.h NativeForcewake.cpp
