@@ -33,7 +33,7 @@ extern "C" int __wrap_open(const char* path,int flags,...)
 	++sOpenCount;
 	return int(100+sOpenCount);
 }
-extern "C" ssize_t __wrap_read(int fd,void* buffer,size_t bytes)
+static ssize_t mockRead(int fd,void* buffer,size_t bytes)
 {
 	assert(fd==101);
 	++sReadCount;
@@ -46,6 +46,19 @@ extern "C" ssize_t __wrap_read(int fd,void* buffer,size_t bytes)
 	std::memcpy(buffer,reinterpret_cast<const uint8_t*>(&sProbe)+sReadOffset,count);
 	sReadOffset+=count;
 	return static_cast<ssize_t>(count);
+}
+extern "C" ssize_t __wrap_read(int fd,void* buffer,size_t bytes)
+{
+	return mockRead(fd,buffer,bytes);
+}
+extern "C" ssize_t __wrap___read_chk(int fd,void* buffer,size_t bytes,size_t bufferSize)
+{
+	assert(bytes<=bufferSize);
+	return mockRead(fd,buffer,bytes);
+}
+extern "C" ssize_t __wrap___read(int fd,void* buffer,size_t bytes)
+{
+	return mockRead(fd,buffer,bytes);
 }
 extern "C" int __wrap_ioctl(int fd,unsigned long request,...)
 {

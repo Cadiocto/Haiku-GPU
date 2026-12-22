@@ -690,3 +690,9 @@ Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a33
 - The production `n150-report` binary ran but rejected the host fixture as `invalid or incompatible no-submit report`. The kernel source-contract and direct probe callback tests passed; the remaining issue is isolated to the CLI runtime harness fixture or read wrapper.
 - Add temporary fixture-field and read/EOF diagnostics to identify the exact invalid predicate before changing the fixture. Do not weaken the production report validator.
 - Native build/ELF/Live remain unqualified.
+
+## 23.12.2026 · Run #27 CLI read-wrapper diagnosis
+
+- Run #27 `51177879970` again passed the stack differential and source-contract tests.
+- The CLI fixture header was confirmed as v5/532 bytes with all bounded fields zero, but the `n150-report` path did not reach the wrapped read EOF callback, indicating the Linux compiler/linker selected a fortified or alternate read symbol rather than plain `read`.
+- Extend the CLI harness to wrap `read`, `__read_chk` and `__read`, and record unresolved imports for the compiled production object. Keep strict validation and both command paths unchanged.
