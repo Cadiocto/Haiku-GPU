@@ -483,3 +483,12 @@ Run #7 (`51062134493`) passed Stage 0, pinned source, full Host Qualification an
 #### Workflow integration attempt 8 — generated output ownership
 
 Run #8 (`51062573830`) passed Host, CP35, source/image staging, native Jam BCS0 targets plus `@minimum-anyboot`, and native output/RC2 checks. Stage 6 failed before static package/ESP checks when runner-side `find` could not traverse a root-owned OpenSSL private output directory and `cp` could not read root-owned `haiku-minimum-anyboot.iso`. The ISO was generated in the build tree but not copied to the release output path, hashed or uploaded. The container runs as root; the workflow now performs a post-build `sudo chown -R` on only the disposable `generated.x86_64` directory to make outputs readable by the runner. No chmod, source change, package content rewrite or ISO execution. Retest pending.
+
+
+#### Workflow integration attempt 9 — incorrect native EFI loader filename
+
+Run #9 (`51065313718`) passed Stage 0–5: repository integrity, Host Qualification, CP35 replay, BCS0 source/image staging, native Jam BCS0 targets plus `@minimum-anyboot`, and native output/RC2 qualification. Stage 6 failed at EFI inventory. The workflow searched for `BOOTX64.EFI` in the native build tree; it found no such file, while the actual native output is `objects/haiku/x86_64/release/system/boot/efi/haiku_loader.efi` (confirmed by the Run #9 build log: `BuildEFILoader .../haiku_loader.efi`). The image builder installs that loader in the ESP under the standardized `EFI/BOOT/BOOTX64.EFI` name.
+
+Run #9 diagnostics artifact ID `17550716432`, 986117 bytes, SHA-256 `a2168a2a675e3831c78ef9e78c4c4f940dac40d1b83c498853836105063728ca`. The ISO was copied and its type/size/hash recorded in disposable output before loader inventory failed. Static HPKG and ESP validators did not run; release ISO upload was skipped. No hardware/ISO execution occurred.
+
+The follow-up Stage 6 now requires exactly one nonempty native `haiku_loader.efi`, records its path/hash, preserves exact `fat_shell` inventory, and passes the native loader to the unmodified `check-esp.sh`. That verifier independently extracts ESP `BOOTX64.EFI` and uses `cmp` against the supplied native loader; it also prints the native expected-loader hash. Both HPKG and ESP validators remain mandatory. Host regression coverage was added for all of these conditions and for distinct full outer/inner build log names. Run #9 remains **FAIL at Stage 6**; this correction is not retroactive qualification evidence.

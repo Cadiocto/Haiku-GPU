@@ -219,4 +219,31 @@ assert "check-candidate-package-bcs0.sh" in workflow and "check-guest-bcs0.sh" i
 assert "n150-render-appserver.patch" not in workflow
 assert "@nightly-anyboot" not in workflow
 assert "            intel_extreme\n" not in workflow
-print("PASS: CP37-D BCS0 source/image staging, report ABI, single owner and qualification contracts")
+offline_workflow = read(ROOT / ".github" / "workflows" / "n150-offline-pipeline.yml")
+stage6 = offline_workflow.split("      - name: Stage 6 — HPKG, EFI/ESP and unbooted BCS0 Live ISO", 1)[1].split("      - name: Upload qualified unbooted BCS0 Live ISO", 1)[0]
+assert 'find "$g/objects/haiku/x86_64/release/system/boot/efi"' in stage6
+assert '-maxdepth 1 -type f -name haiku_loader.efi -print | sort' in stage6
+assert "mapfile -t efi_loaders" in stage6
+assert '[[ ${#efi_loaders[@]} -ne 1 ]]' in stage6
+assert '[[ ! -s "${efi_loaders[0]}" ]]' in stage6
+assert 'find "$g" -type f -name BOOTX64.EFI' not in stage6
+assert 'bash experiments/run002/boot/check-esp.sh' in stage6
+assert '"${fats[0]}" "${efi_loaders[0]}"' in stage6
+assert 'NATIVE_EFI_LOADER_PATH=%s\\n' in stage6 and 'sha256sum "${efi_loaders[0]}"' in stage6
+assert 'bash experiments/run002/boot/check-candidate-package-bcs0.sh' in stage6
+assert 'tee out/BCS0-PACKAGE-VERIFY.log' in stage6
+assert 'tee out/BCS0-ESP-VERIFY.log' in stage6
+assert 'set -euo pipefail' in stage6 and 'continue-on-error' not in stage6 and '|| true' not in stage6
+esp_checker = read(RUN / "boot" / "check-esp.sh")
+assert 'expected=$(realpath "${3:?pass freshly built EFI application}")' in esp_checker
+assert 'cp /myfs/EFI/BOOT/BOOTX64.EFI' in esp_checker
+assert 'cmp "$out/BOOTX64.EFI" "$expected"' in esp_checker
+assert 'sha256sum "$expected"' in esp_checker
+assert 'BCS0-NATIVE-CONTAINER-SESSION.log' in offline_workflow
+assert 'BCS0-NATIVE-JAM-INNER.log' in offline_workflow
+assert 'BCS0-MINIMUM-ANYBOOT-INNER.log' in offline_workflow
+assert 'tee out/BCS0-native-build.log' not in offline_workflow
+assert 'cp os/out-cp37d/bcs0-native-build.log out/BCS0-NATIVE-JAM-INNER.log' in offline_workflow
+assert 'cp os/out-cp37d/minimum-anyboot-build.log out/BCS0-MINIMUM-ANYBOOT-INNER.log' in offline_workflow
+
+print("PASS: CP37-D Stage 6 native EFI loader discovery, independent ESP byte comparison, mandatory HPKG/ESP checks and distinct logs")

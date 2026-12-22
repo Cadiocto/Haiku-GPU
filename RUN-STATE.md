@@ -2,7 +2,7 @@
 
 [Хронология и результаты](RUN-LOG.md) · [Состояние проекта](PROJECT-STATE.md) · [Qualification](experiments/run002/QUALIFICATION.md) · [Физический отчёт R17](experiments/run002/evidence/R17-CHUWI-OWNER-REPORT.md)
 
-## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / PATCH 01/02/03 SOURCES INTEGRATED; OFFLINE PIPELINE AUTHORIZED; RUN #1 CHECKOUT ESCAPE FIXED; RUN #8 HOST/CP35/STAGING/NATIVE BUILD/NATIVE OUTPUT+RC2 PASS; STAGE 6 BLOCKED BY ROOT-OWNED GENERATED FILES; WORKFLOW OWNERSHIP FIX PUBLISHED / RETEST PENDING
+## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / RUN #9 HOST/CP35/STAGING/NATIVE BUILD/OUTPUT+RC2 PASS; STAGE 6 FAILED ON WRONG EFI LOADER DISCOVERY; FOLLOW-UP FIX + CONTRACT REGRESSION PENDING RUN
 
 - Repository: `Cadiocto/Haiku-GPU`; only authorized branch: `fix/intel-extreme-n150`. Source checkpoint: [`55d88ab75c4ad4a69153d2ba7fb308581c022166`](https://github.com/Cadiocto/Haiku-GPU/commit/55d88ab75c4ad4a69153d2ba7fb308581c022166), parent `eb93d9a887da1dc015416661ec90be956dca2c5c`. The remote ref was first observed at `eb93d9a887da1dc015416661ec90be956dca2c5c`, then independently re-read at `55d88ab75c4ad4a69153d2ba7fb308581c022166`; this session did not create the source-integration commit.
 - Patch ancestry is continuous: Patch 01 `18b66c6c6497db2687976939520df3db5e6a8f83` → Patch 02 `eb93d9a887da1dc015416661ec90be956dca2c5c` → Patch 03 `55d88ab75c4ad4a69153d2ba7fb308581c022166`. Patch 01/02 were preserved and not replayed.
@@ -11,7 +11,7 @@
 - Quarantine: a retained platform/DMA owner is not unloaded merely because local `close()` returns `B_OK`. The effective teardown becomes `B_BUSY`; owner/provider references remain held, uninitialization is refused, and the one-shot candidate is not retried.
 - Source review only: v3/provider/CLI/report cross-checks, native status and cleanup bookkeeping, retained lifecycle and destructor ownership, and related fixtures/staging declarations were read. No compile, script, mock, test, staging, or runtime verification was performed.
 - RenkuOS source pin remains `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`. Keep the BCS0-only boundary; no renderer/RCS/BufferLab expansion, RC2 change, firmware change, or installed-system modification.
-- Workflow Run #1 (`51059438621`) failed at checkout because unintended backslashes remained before GitHub/Bash expressions. No qualification command ran; every qualification stage was skipped. The workflow-only correction is published for a new sequential run. Host qualification, CP35, staging, native Jam/ELF, HPKG, ESP and ISO remain **NOT RUN** on this integrated branch; historical archive PASS logs are not branch evidence.
+- CP37-D Run #9 (`51065313718`, candidate `a1c5716b803c60d4aa40680105672a83dd61e243`) passed Stage 0 repository integrity, Stage 1 Host Qualification, Stage 2 CP35 replay, Stage 3 BCS0 source/image staging, Stage 4 native Jam plus `@minimum-anyboot`, and Stage 5 native output/RC2. Stage 6 failed before static HPKG/ESP validation because it searched for native-tree `BOOTX64.EFI`; the actual native artifact is `objects/haiku/x86_64/release/system/boot/efi/haiku_loader.efi`. Run #9 diagnostics artifact: `CP37D-BCS0-offline-evidence-9`, ID `17550716432`, 986117 bytes, ZIP SHA-256 `a2168a2a675e3831c78ef9e78c4c4f940dac40d1b83c498853836105063728ca`. The ISO was copied and its type/size/hash recorded in disposable output, but it was not qualified or uploaded as the release artifact. HPKG and ESP verifiers did not execute. Follow-up fixes Stage 6 to use the independent native loader, adds host contract assertions, and assigns unique outer/inner build log names. Run #9 remains FAIL; new run evidence is required.
 - Physical: R17 hardware acceptance is **FAILED** and must not be repeated. No new BCS0 physical attempt has been authorized or performed. Candidate boot is the one-shot hardware test and requires separate Project Owner authorization.
 
 
@@ -562,3 +562,8 @@ Patch 01 is the current integrated source block on top of `a6153d7e043641256c994
 ## CP37-D / 22.12.2026 · Patch 02 integrated / qualification NOT RUN
 
 Patch 01 staging/workflow/package sources and Patch 02 probe/report regression sources are now integrated. Patch 03 diagnostic ABI v3/CLI remains pending. Patch 02 tightens the guest negative-control transcript to the exact no-authority NOT_RUN state and adds missing-v1-version plus malformed transcript regressions. All new C++/Python tests remain NOT RUN; do not infer integrated PASS from independent specialist archive evidence.
+
+
+## CP37-D Run #9 disposition and Stage 6 follow-up · 22.12.2026
+
+The Team Lead accepted Run #9 Stage 0–5 as PASS. Stage 6 remains FAIL because the native build emits `haiku_loader.efi`, not a standalone `BOOTX64.EFI`; the latter exists only after ESP image construction. No package/ESP validator ran in Run #9. The next run must execute both and prove the extracted ESP loader equals the independently compiled native loader. R17 remains FAILED — DO NOT REPEAT. ISO remains unbooted; hardware review remains a separate authorization gate.
