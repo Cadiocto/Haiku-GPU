@@ -249,8 +249,7 @@ build_library_lines = [line.strip() for line in stage6.splitlines() if 'libroot_
 assert 'host_attribute_dir="$PWD/os/generated.x86_64/attributes"' in stage6
 assert 'host_attribute_define="-D' in stage6 and 'HAIKU_BUILD_ATTRIBUTES_DIR=' in stage6
 assert 'grep -Fq -- "$host_attribute_define"' in stage6
-assert 'test -d "$host_attribute_dir"' in stage6
-assert 'test -w "$host_attribute_dir"' in stage6
+assert '[[ ! -d "$host_attribute_dir" || ! -w "$host_attribute_dir" ]]' in stage6
 assert 'CP37D_HOST_ATTRIBUTE_STORAGE=PASS' in stage6
 assert 'build_lib="$g/objects/linux/lib"' in stage6
 assert '[[ ! -s "$build_lib/libroot_build.so" ]]' in stage6

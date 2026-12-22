@@ -1,6 +1,6 @@
 # RenkuOS · Chuwi MiniBook X N150 · состояние проекта
 
-**RUN002 OPEN · CP37-D OFFLINE PIPELINE AUTHORIZED · RUN #16 STAGES 0–5 PASS · STAGE 6 FAILS AT HOST ATTRIBUTE-DIRECTORY INITIALIZATION · RUN17 FIX PENDING · R17 hardware acceptance remains FAILED · 23.12.2026**
+**RUN002 OPEN · CP37-D OFFLINE PIPELINE AUTHORIZED · RUN #17 STAGE 1 FAILED ON NEW CONTRACT ASSERTION · ABSOLUTE ATTRIBUTE-PATH FIX NOT YET EXECUTED · R17 hardware acceptance remains FAILED · 23.12.2026**
 
 
 ## CP37-D Run #14–16 — актуальная точка 23.12.2026
@@ -18,6 +18,18 @@
 - Исправление CP37-D: Stage 4 builds from the checkout's real runner-visible absolute path, while exposing the same checkout at both `/src` and that same absolute path inside Docker. Thus the compiled `HAIKU_BUILD_ATTRIBUTES_DIR` points to the exact directory the outer runner sees. Stage 4 and Stage 6 both verify the embedded macro path and directory accessibility. Это исправление build/runtime namespace, не изменение файловой системы RenkuOS.
 - Временный ISO Run #16: `RenkuOS-N150-BCS0-Live.iso`, 323813376 bytes, SHA-256 `0d8f632dabe3c07dd887fa8d54be045bd3a150d4218ef2a360d1be60bdeb5e18`. HPKG/ESP проверки не завершились; ISO artifact upload был skipped. ISO не загружался, не boot'ился. R17 остаётся FAILED — DO NOT REPEAT.
 - Hardware acceptance: NOT AUTHORIZED / NOT RUN. No QEMU/OVMF, ISO boot, CandidateBootExercise, GPU submission or physical laptop test was performed.
+
+
+## CP37-D Run #17 — correction of Host contract assertion · 23.12.2026
+
+Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a3343014e56de4`, job `157975530373`.
+
+- Stage 0: PASS. Pinned RenkuOS checkout and verification: PASS.
+- Stage 1: FAIL at `tests/run002_bcs0_contract.py:252`. The new contract looked for separate literal `test -d` and `test -w` commands, while Stage 6 implements the same fail-closed check as the compound Bash condition `[[ ! -d "$host_attribute_dir" || ! -w "$host_attribute_dir" ]]`. This was a test expectation defect, not an implementation/runtime failure.
+- The C++/UBSan and preceding mock/regression checks completed before the final Python contract assertion. Overall Host Qualification remains FAIL until the corrected contract passes.
+- Stages 2–6 and ISO artifact upload: SKIPPED. No native build was started by Run #17. No ISO was generated, booted or uploaded.
+- Diagnostic artifact: `CP37D-BCS0-offline-evidence-17`, ID `17587341128`, size 6267 bytes, SHA-256 `dfc9d7e544721dec4a61e39cd5752e2e6ec360fd0250d7b4899c495c30ff5653`.
+- Correction: assert the actual compound fail-closed condition; do not weaken the workflow preflight. The Stage 4 dual-mount/absolute-path code was not yet executed by Actions and remains awaiting the next full sequential run.
 
 - Repository/branch: `Cadiocto/Haiku-GPU` / `fix/intel-extreme-n150`. During this audit the independently checked branch moved from `eb93d9a887da1dc015416661ec90be956dca2c5c` to source checkpoint [`55d88ab75c4ad4a69153d2ba7fb308581c022166`](https://github.com/Cadiocto/Haiku-GPU/commit/55d88ab75c4ad4a69153d2ba7fb308581c022166); the latter is a remote commit whose parent is `eb93d9a887da1dc015416661ec90be956dca2c5c`. This session did not create that source commit; it was already present when the ref was re-read.
 - CP37-D ancestry: Patch 01 [`18b66c6c6497db2687976939520df3db5e6a8f83`](https://github.com/Cadiocto/Haiku-GPU/commit/18b66c6c6497db2687976939520df3db5e6a8f83) and Patch 02 [`eb93d9a887da1dc015416661ec90be956dca2c5c`](https://github.com/Cadiocto/Haiku-GPU/commit/eb93d9a887da1dc015416661ec90be956dca2c5c) are already in the branch history. Neither was reapplied.
