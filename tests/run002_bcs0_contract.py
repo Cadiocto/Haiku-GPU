@@ -72,12 +72,18 @@ for token in (
     "<driver>n150_run002", "app_server", "initial_volumes_mounted",
 ):
     assert token in image, f"missing minimal image stage contract: {token}"
+# The staging helper must actively reject the app_server renderer adapter.
+# Its single negative existence check is not payload integration; preserve that
+# guard while rejecting any other appearance of renderer adapter wiring.
+adapter_absence_guard = 'test ! -e "$os/src/servers/app/drawing/N150RenderAdapter.cpp"'
+assert image.count(adapter_absence_guard) == 1
+image_contract = image.replace(adapter_absence_guard, "")
 for token in (
     "n150_buffer_lab", "buffer-lab-smoke", "libgame.so", "libmedia.so",
     "n150_render", "n150-render-client", "N150RenderAdapter",
     "n150-render-appserver.patch", "boot/stage.sh",
 ):
-    assert token not in image, f"unrelated image payload detected: {token}"
+    assert token not in image_contract, f"unrelated image payload detected: {token}"
 
 wrapper = read(RUN / "boot" / "stage-bcs0.sh")
 for token in ("stage-source-bcs0.sh","stage-image-bcs0.sh",

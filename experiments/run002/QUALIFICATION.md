@@ -448,3 +448,8 @@ QEMU/OVMF, candidate boot, CandidateBootExercise, physical execution and GPU sub
 #### Workflow integration attempt 1
 
 Run #1 (`51059438621`) failed in `actions/checkout` before Stage 0 because the workflow emitted an invalid checkout ref with a leading backslash before the expanded `github.sha`. Every qualification stage was skipped and no artifacts were produced. This is not a host qualification failure and supplies no stage PASS/FAIL evidence. The workflow-only correction removes unintended backslashes before dollar expressions. Retest pending; all offline qualification stages remain NOT RUN.
+
+
+#### Workflow integration attempt 2 — host contract false positive
+
+Run #2 (`51059774250`), candidate source SHA `8bdd9c31c2d38b5426007aae41b26eb921aca7b1`: Stage 0 repository integrity PASS; pinned RenkuOS source checkout and hash verification PASS. Host runner compiled/executed the configured C++/UBSan checks and intermediate Python/mock/report tests successfully. The final `tests/run002_bcs0_contract.py` assertion failed because its forbidden-token substring scan saw the single intended negative existence guard for `N150RenderAdapter.cpp` in `stage-image-bcs0.sh`. The stage's purpose is to assert the renderer adapter file is absent, so the static test was over-broad. Fix keeps the negative guard and requires it exactly once, then scans the remaining script for forbidden renderer references. Host stage overall: **FAIL / incomplete**, not PASS; CP35 and subsequent stages were skipped. Retest pending on the corrected test commit.

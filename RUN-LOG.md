@@ -497,3 +497,16 @@ Dedicated offline workflow source commit: `be904970ce5bd2090a9101b391359468fa621
 Root cause: the workflow source contained a literal backslash immediately before every GitHub expression and every escaped shell parameter expression. The JavaScript raw-string generation retained the quoting backslashes rather than consuming them. The workflow source is corrected by removing only those unintended backslashes before dollar signs; the intended GitHub expressions and Bash expansions are now literal, e.g. `ref: ${{ github.sha }}`, `status=${PIPESTATUS[0]}`, and artifact names using `github.run_number`. No source code, host tests, baseline assets, staging logic, compiler flags, safety checks or project invariants were changed.
 
 Run #1 is **workflow-integration failure only**, not a host-test failure. It provides no qualification evidence. A new sequential run will be started by the workflow-fix push; no job rerun or uncorrected retry was performed.
+
+
+## 22 декабря 2026 · CP37-D Run #2 Host Qualification first failure
+
+Workflow commit `8bdd9c31c2d38b5426007aae41b26eb921aca7b1`; GitHub Actions Run #2, ID `51059774250`. Stage 0 repository integrity passed on the exact candidate commit; pinned RenkuOS checkout and source-pin verification passed. Host test runner compiled and executed the configured C++ regression programs with `-fsanitize=undefined -fno-sanitize-recover=all`; the log records successful copy/packet/ring, DMAR/provider, VT-d, DMA admission, BCS owner/dispatch, report ABI, first-failure/quarantine lifecycle and native mock checks. The final host runner gate failed in `tests/run002_bcs0_contract.py:80`:
+
+`AssertionError: unrelated image payload detected: N150RenderAdapter`
+
+Root cause: the validator rejected every occurrence of the token `N150RenderAdapter` in the source of `stage-image-bcs0.sh`, but that helper contains one intentional negative existence assertion:
+`test ! -e "$os/src/servers/app/drawing/N150RenderAdapter.cpp"`.
+This assertion proves the renderer adapter is absent from the disposable image source; it is not an integration or package declaration. The contract test's blanket substring check therefore contradicted the required exclusion guard. The correction keeps and explicitly asserts this negative guard occurs exactly once, removes only that exact guard statement from the string used for forbidden-token scanning, and continues to reject all other occurrences of `N150RenderAdapter` and renderer wiring. No production source, staging implementation, safety invariant or expected hardware result is changed.
+
+Run #2 host qualification is **FAIL / incomplete**, because the final contract script returned exit 1; therefore the overall Stage 1 is not PASS. All subsequent CP35/build/package/ISO stages were correctly skipped. No hardware commands were issued. Corrected regression test is queued for a fresh complete sequential host run.
