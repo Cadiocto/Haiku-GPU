@@ -701,3 +701,17 @@ Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a33
 
 - Run #28 `51178289951` passed the probe-stack differential test again. The diagnostic runtime script failed to parse because the attempted import-inventory line was malformed during its previous text rewrite.
 - Replace the CLI check script with a complete clean version. It records unresolved `open/read/ioctl/close` imports and links wrappers for `read`, `__read`, and `__read_chk` without altering either production CLI.
+
+## 23.12.2026 · Run #29 native build and stack-audit parser correction
+
+- Run #29 `51178604436` passed Stage 0–4: repository integrity, pinned RenkuOS checkout, host qualification, CP35 baseline replay, BCS0 source/image staging, native Jam targets and minimum-anyboot build. Native kernel ELF outputs were produced from pinned RenkuOS.
+- Stage 5 stopped in the stack audit, not in compilation. The previous disassembler parser summed every textual `sub rsp, immediate` as an unsigned allocation and misread a sign-extended negative immediate in an epilogue (`0xffffffffffffff80`) as a gigantic frame. The report's `probe_frame=2824` was already below 4 KiB; the false failure was in `platformCleanupFailed()`.
+- Downloaded and independently inspected the actual five native kernel ELF files from diagnostic artifact `17598578905`. A corrected signed-RSP-depth scanner measured:
+  - `n150_offscreen_review`: maximum frame 2,824 bytes; `probe()` 2,824 bytes; direct in-module probe chain 3,080 bytes.
+  - `n150_run002`: maximum frame 312 bytes; `openProbe()` 56 bytes; `openProbe → probe` estimate 3,144 bytes, including one indirect-call return address.
+  - `n150_display_owner`: maximum frame 1,288 bytes.
+  - `n150_platform_46d4_contract`: maximum frame 1,288 bytes.
+  - `intel_extreme_n150_candidate`: maximum frame 1,816 bytes.
+- All five native modules are under the 4 KiB per-frame limit. The measured `openProbe → probe` estimate is below the 12 KiB scanner ceiling and leaves 13,240 bytes below the nominal 16 KiB stack size before the excluded external caller/import/interrupt context. This is a scoped ELF stack estimate, not a proof of total kernel stack consumption.
+- The scanner now decodes signed x86 immediates, follows stack-pointer depth through ADD/SUB, PUSH/POP, RBP restoration, LEA and stack alignment, and self-tests negative sign-extended immediates.
+- Run #29 did not reach Stage 6; no new Live ISO was produced. Its outputs are not ready for handoff. R17 and Run #19 remain prohibited from repetition.

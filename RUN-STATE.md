@@ -634,3 +634,7 @@ Branch head `999820764e9937489df4c21468e2a09a00286447` includes the stack patch 
 Run #24 stopped in host source-contract validation because its two command-line match regexes were over-escaped. Replacing them with exact stripped-line prefix counts; all downstream host differential/runtime checks and native stages remain unverified.
 
 Run #25 host source contract passed. Differential probe regression passed: old stack frame 18,368 bytes; fixed frame 2,752 bytes for both BCS0 and full module variants; report v5 bytes identical across all mock scenarios; old build rejected by 4 KiB guard. Runtime CLI harness compile hit missing <cstdio> only. Re-run after test-only include correction. Native ELF/Live remain unqualified.
+
+## Run #29 · native build PASS, native stack audit parser corrected
+
+The pinned native Jam build and minimum-anyboot passed. The first native stack audit false-failed because it treated sign-extended negative RSP immediates as unsigned allocations. The five actual native ELF files from artifact `17598578905` were independently re-audited with signed stack-pointer tracking: probe frame 2,824 B, direct probe chain 3,080 B, openProbe frame 56 B and open-to-probe chain estimate 3,144 B; the maximum function frame in the other modules was 1,288 B, 1,288 B and 1,816 B. All are below 4 KiB. This is scoped ELF evidence and excludes imports, syscall callers and interrupt stack. Run #29 stopped before Stage 6, so there is no new Live ISO. The corrected scanner is committed separately for a clean sequential rerun.
