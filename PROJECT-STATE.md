@@ -1,6 +1,6 @@
 # RenkuOS · Chuwi MiniBook X N150 · состояние проекта
 
-**RUN002 OPEN · CP37-D Patch 01/02/03 source integrated · OFFLINE PIPELINE AUTHORIZED / WORKFLOW FIXED · RUN #4 HOST/CP35 PASS · STAGE 3 HOOK FIX PUBLISHED · RUN #5 TEST-ASSERTION ESCAPING BUG FOUND · RETEST PENDING · R17 hardware acceptance remains FAILED · 22.12.2026**
+**RUN002 OPEN · CP37-D Patch 01/02/03 source integrated · OFFLINE PIPELINE AUTHORIZED / WORKFLOW FIXED · RUN #6 HOST/CP35 PASS · STAGE 3 WHOLE-FILE LAUNCH-EVENT POSTCONDITION BUG FOUND · SCOPED CHECK PUBLISHED / RETEST PENDING · R17 hardware acceptance remains FAILED · 22.12.2026**
 
 - Repository/branch: `Cadiocto/Haiku-GPU` / `fix/intel-extreme-n150`. During this audit the independently checked branch moved from `eb93d9a887da1dc015416661ec90be956dca2c5c` to source checkpoint [`55d88ab75c4ad4a69153d2ba7fb308581c022166`](https://github.com/Cadiocto/Haiku-GPU/commit/55d88ab75c4ad4a69153d2ba7fb308581c022166); the latter is a remote commit whose parent is `eb93d9a887da1dc015416661ec90be956dca2c5c`. This session did not create that source commit; it was already present when the ref was re-read.
 - CP37-D ancestry: Patch 01 [`18b66c6c6497db2687976939520df3db5e6a8f83`](https://github.com/Cadiocto/Haiku-GPU/commit/18b66c6c6497db2687976939520df3db5e6a8f83) and Patch 02 [`eb93d9a887da1dc015416661ec90be956dca2c5c`](https://github.com/Cadiocto/Haiku-GPU/commit/eb93d9a887da1dc015416661ec90be956dca2c5c) are already in the branch history. Neither was reapplied.

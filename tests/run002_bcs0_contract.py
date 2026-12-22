@@ -73,6 +73,13 @@ bad_launch_replacement = 'ls,r"' + backslash + '1' + backslash + 'n' + backslash
 assert expected_launch_anchor in image
 assert expected_launch_replacement in image
 assert bad_launch_replacement not in image
+# Existing launch events elsewhere in data/launch/user must not be mistaken
+# for a duplicate in the UserBootscript job; only one event is added globally.
+assert 'initial_event_count = len(re.findall(launch_event_pattern, ls))' in image
+assert 'initial_event_count + 1' in image
+assert 'user_boot = re.search(r"(?ms)^job user-bootscript' in image
+assert 'len(re.findall(launch_event_pattern, user_boot_body)) != 1' in image
+assert 'if len(re.findall(r"(?m)^[ \\t]*on initial_volumes_mounted[ \\t]*$",ls)) != 1:' not in image
 for token in (
     ".cp37d-bcs0-source-ready", "Jamfile", "N150CandidateLab",
     "n150-report", "n150-candidate-report", "intel_extreme.accelerant",

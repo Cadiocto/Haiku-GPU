@@ -69,11 +69,19 @@ bs=bs.rstrip()+"\n\n"+capture+"\n"
 
 launch=os/"data/launch/user"
 ls=launch.read_text()
+launch_event_pattern = r"(?m)^[ \t]*on initial_volumes_mounted[ \t]*$"
+initial_event_count = len(re.findall(launch_event_pattern, ls))
 ls=once(r"(?m)^([ \t]*)(launch /bin/sh ~/config/settings/boot/UserBootscript)\s*$",
     ls,r"\1\2\n\1on initial_volumes_mounted","UserBootscript launch hook")
-if len(re.findall(r"(?m)^[ \t]*on initial_volumes_mounted[ \t]*$",ls)) != 1:
-    raise SystemExit("expected exactly one initial_volumes_mounted launch hook")
-if not re.search(r"(?m)^[ \t]*launch /bin/sh ~/config/settings/boot/UserBootscript[ \t]*\n[ \t]*on initial_volumes_mounted[ \t]*\n[ \t]*\}",ls):
+if len(re.findall(launch_event_pattern, ls)) != initial_event_count + 1:
+    raise SystemExit("UserBootscript hook did not add exactly one launch event")
+user_boot = re.search(r"(?ms)^job user-bootscript[ \t]*\{\n(.*?)^[ \t]*\}", ls)
+if not user_boot:
+    raise SystemExit("user-bootscript job stanza is missing")
+user_boot_body = user_boot.group(1)
+if len(re.findall(launch_event_pattern, user_boot_body)) != 1:
+    raise SystemExit("user-bootscript must contain exactly one initial_volumes_mounted event")
+if not re.search(r"(?m)^[ \t]*launch /bin/sh ~/config/settings/boot/UserBootscript[ \t]*\n[ \t]*on initial_volumes_mounted[ \t]*$", user_boot_body):
     raise SystemExit("invalid UserBootscript launch condition")
 
 packages=os/"build/jam/packages/Haiku"

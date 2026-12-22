@@ -468,3 +468,8 @@ Run #4 (`51060579831`) passed repository integrity, pinned source, full Host Qua
 #### Workflow integration attempt 5 — over-escaped test assertion
 
 Run #5 (`51061226255`) passed Stage 0 and pinned source verification, then failed at the newly added contract source assertion in `tests/run002_bcs0_contract.py:69`. The assertion expected two literal backslashes but the corrected helper contains one. All preceding C++/UBSan/mock/report checks ran again; the final host gate did not pass. The assertion is rewritten to construct expected backslashes with `chr(92)`, keeping the exact-source regression and rejecting the broken replacement. The image-staging helper correction is unchanged. CP35 and later stages were skipped; retest pending.
+
+
+#### Workflow integration attempt 6 — overly broad launch-event count
+
+Run #6 (`51061572214`) passed Stage 0, pinned source, full Host Qualification and CP35 replay. BCS0 source staging printed PASS; image staging failed because the postcondition required exactly one `initial_volumes_mounted` event across the entire stock `data/launch/user` file. The pinned source already contains four legitimate events in unrelated stock service/job stanzas. The corrected helper stores the baseline count, requires exactly one new event, and scopes the exact-one assertion to the `user-bootscript` job. The source contract asserts the new logic and forbids the old whole-file count check. Native Jam/build and subsequent stages remain NOT RUN; retest pending.

@@ -533,3 +533,12 @@ Correction: capture indentation and launch command as separate regex groups, the
 Run #5, ID `51061226255`, on commit `e11aef33b00a9941912aacdcdad4bff4ec275af2`. Stage 0, pinned source verification passed; the complete Host Qualification ran its C++/UBSan/mock/report matrix and stopped only at the newly added source assertion in `tests/run002_bcs0_contract.py:69`. The assertion literal contained two backslashes before `t`/`s` while the workflow helper source correctly contained one, so the exact-source comparison itself was invalid. The launch-hook production correction was not exercised because the suite stopped in this source-only gate.
 
 Correction: construct the literal backslash using `chr(92)` in Python and build the expected source anchor/replacement from those characters. The test continues to require the corrected separate launch/event replacement and reject the previous duplicate-command replacement. This is a test-only adjustment; the `stage-image-bcs0.sh` fix from `e11aef33b00a9941912aacdcdad4bff4ec275af2` remains unchanged. Run #5 Stage 1 is **FAIL/incomplete**; CP35 and following stages were skipped. Retest pending.
+
+
+## 22 декабря 2026 · CP37-D Run #6 Stage 3 launch-event scope defect
+
+Run #6, ID `51061572214`, source commit `a974ea7f8eb3299d51644cd09285a6b8482c0d68`: Stage 0 PASS, pinned source PASS, Host Qualification PASS, CP35 replay PASS. The BCS0 source helper again printed `CP37D_BCS0_SOURCE_STAGING=PASS`. Image staging failed at the global assertion that `data/launch/user` contain exactly one `on initial_volumes_mounted` line.
+
+The previous replacement is now correct, but the postcondition's scope was still wrong. Pinned RenkuOS `data/launch/user` already contains four such launch events for unrelated stock jobs/services (e.g. Tracker/Deskbar/LaunchBox/mail daemon), before the UserBootscript hook is added. Requiring exactly one in the entire file can never hold and would incorrectly treat legitimate stock launch behavior as a duplicate.
+
+Correction: count the pre-existing event directives, perform the single anchored replacement, require the total count to increase by exactly one, then isolate the `job user-bootscript` stanza and require exactly one event inside that stanza immediately after the original launch command. The source contract now asserts these scope-aware checks and rejects the old whole-file `!= 1` check. No pinned RenkuOS source or stock job is changed. Native build/output/RC2/package/ESP/ISO steps remain skipped. A sequential retest is pending.
