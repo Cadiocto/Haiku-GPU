@@ -318,3 +318,53 @@ A targeted `git apply --check` and apply test against the exact affected source 
 The next image is a separate minimum-anyboot BCS0-only candidate. It must include the EFI reservation handoff, native PCI lease, ACPI DMAR/MCFG provider, VT-d AML hooks, exact-board candidate display owner, platform contract, existing one-shot CandidateBootExercise, and read-only report driver. It must not include or invoke the CP37-C `n150_render` device/service/client or app_server renderer; it does not depend on RCS0, Iris/Mesa, OpenGL composition or media decode. QEMU is a foreign-GPU negative safety control and must leave candidate execution NOT_RUN with zero submitted mask.
 
 ISO hardware-test readiness remains **NOT READY** until all P5 gates are evidenced, including host PASS, CP35 PASS, critical native compilation, strict ELF/dependency and candidate package checks, ESP and QEMU checks, exact RC2 accelerant hash comparison and complete v2 capture. No physical execution is authorized before that gate.
+
+
+## CP37-D Independent Audit Addendum — published source corrections · 22.12.2026
+
+**Current branch:** `fix/intel-extreme-n150`  
+**Repository:** `Cadiocto/Haiku-GPU`  
+**Pinned RenkuOS:** `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`  
+**Current source HEAD after documentation update:** recorded by the commit containing this entry; previous implementation checkpoint: `6401766e0b1a1465aa7c45242e2a415cd61a5326`.
+
+### Published implementation checkpoints
+
+1. [`b6e725fe32e0028f41b0b9fc4b366a4efb409601`](https://github.com/Cadiocto/Haiku-GPU/commit/b6e725fe32e0028f41b0b9fc4b366a4efb409601) — strict candidate report ABI, v1/v2 validation and consistency, fail-closed missing diagnostics, candidate result validation, first-failure/cleanup fixtures, strict foreign-GPU guest parser and tests, separation of static HPKG checking from guest-report validation. The host runner was extended to include the new regressions.
+
+2. [`6401766e0b1a1465aa7c45242e2a415cd61a5326`](https://github.com/Cadiocto/Haiku-GPU/commit/6401766e0b1a1465aa7c45242e2a415cd61a5326) — dedicated source-only and image-only staging helpers, one ordered `stage-bcs0.sh` entry point, isolated candidate selector, read-only capture, BCS0 native-output target verifier without stock `intel_extreme`, branch-guarded serial `n150-live.yml`, separate baseline-package verification and static contract tests.
+
+The preceding agent checkpoint [`5004047b18a23fa0430c5abd579f85e3d13166d7`](https://github.com/Cadiocto/Haiku-GPU/commit/5004047b18a23fa0430c5abd579f85e3d13166d7) and all earlier history were preserved. No new branch, reset, rebase or force push was used.
+
+### Audit disposition / source-level result
+
+- **P0 report ABI:** defects confirmed and corrected in the published source. The frozen v1 layout remains 64 bytes; v2 remains 112 bytes. Production driver now requires real candidate result, platform v1 and platform v2; missing exercise state no longer produces synthetic `NOT_RUN`. The CLI validates all records and their consistency before printing a successful report.
+- **P0 immutable first failure:** existing first-failure latch remains immutable. New fixtures cover prior-tree refusal followed by successful cleanup and by cleanup failure/quarantine; cleanup status is independent and masks remain zero before publication.
+- **BCS0 owner isolation:** dedicated BCS0 Jamfile and module contain the single one-shot CandidateBootExercise/CandidateEngineOwner route; NativeRenderService registration/implementation is excluded. Shared private PPGTT needed by BCS PinnedCopyMemory remains; separate RCS renderer service and RCS-only targets are not staged.
+- **Source/image staging:** split into source-only and image-only helpers with one ordered wrapper. EFI inventory only is applied in source staging; ACPI provider/header precede DMAR patch; PCI lease precedes VT-d AML; image stage requires completed BCS0 Jamfile; display candidate follows copied project N150Panel.inc; selector runs last. Markers reject repeat staging on an already modified disposable tree.
+- **Laboratory payload:** BCS0 image path omits BufferLab, render service/client, RCS, OpenGL/codec/media smoke and app_server adapter. Pinned stock app_server remains a minimum OS server.
+- **QEMU negative control:** source now requires explicit USB transport, OVMF, xHCI USB storage, standard foreign VGA, and strict complete NOT_RUN report parsing. This is implemented but not executed.
+- **Package/guest separation:** static HPKG verifier checks membership and native-file equality plus the two accelerants; stock RC2 kernel driver is checked only from the separately archived Run #24 baseline. Guest report parser is independent.
+- **Workflow:** existing `n150-live.yml` workflow identity preserved; manual dispatch, `n150-build` concurrency and authorized-branch guard are present. Actions dispatch permission was not exercised; no dispatch was made.
+- **Physical safety gate:** candidate display attach automatically invokes the one-shot exercise. Physical boot is the hardware test, not a harmless diagnostic boot. Require separate Project Owner approval naming exact ISO filename, exact SHA-256 and one attempt only.
+
+### Verification status — do not infer PASS from source presence
+
+- Source reading, GitHub API ref/commit inspection and workflow metadata inspection: completed.
+- New host C++/Python regression tests: **NOT RUN**.
+- Host qualification: **NOT RUN on the new commits**.
+- CP35 baseline replay: **NOT RUN on the new commits**.
+- Disposable pinned-source staging: **NOT RUN**.
+- Native Jam dry-run/build and ELF verification: **NOT RUN**.
+- HPKG package membership and RC2 baseline comparison: **NOT RUN**.
+- EFI/ESP verification: **NOT RUN**.
+- QEMU/OVMF USB negative control: **NOT RUN**.
+- ISO creation and SHA-256: **NOT RUN; no qualified ISO exists**.
+- GitHub Actions dispatch/build: **NOT RUN**.
+- Physical Chuwi BCS0 trial / GPU commands: **NOT RUN**.
+
+Latest observed Actions at this checkpoint remain historical: Run #35 (50875380114) failed during native compilation in the renderer-only NativeRenderDriver target after host and CP35 passes; Run #34 (50870738703) failed earlier at app_server staging. No Action run was started by these source commits. Historical physical R17 remains **FAILED** and must not be repeated.
+
+### Current decision
+
+**NOT READY.** The source corrections and separate BCS0 preparation workflow are published, but no new tests, staging, build, package, ESP or QEMU evidence exists. No ISO is available for owner review. The next qualification requires a separate Team Lead authorization for sequential execution. Only after every software gate passes may the Project Owner separately authorize one single BCS0 attempt with the exact ISO filename and SHA-256. No automatic retries.
+

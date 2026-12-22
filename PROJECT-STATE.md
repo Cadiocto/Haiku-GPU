@@ -1,12 +1,24 @@
 # RenkuOS · Chuwi MiniBook X N150 · состояние проекта
 
-**RUN002 OPEN · CP37-D BCS0-only Live preparation · R17 hardware acceptance remains FAILED · 21.12.2026**
+**RUN002 OPEN · CP37-D source corrections published · BCS0 qualification NOT RUN · R17 hardware acceptance remains FAILED · 22.12.2026**
 
-- Run #34 exact source SHA `05b67623c30c1cd43f7b60bc6c40388b55bacaeb`: host PASS; CP35 replay PASS; native build failed during staging before compilation at `DrawingEngine.h:299`.
-- Cause: the app_server patch put `GetSingleClippedFillRect()` implementation in the DrawingEngine.h diff; it belongs to DrawingEngine.cpp. P0 correction separates declaration and implementation while preserving identity-transform guard. Targeted pinned-source excerpt `git apply --check` PASS; full checkout staging/native compilation still pending.
-- CP37-D prioritizes a separate minimal BCS0-only ISO: EFI reserved memory, PCI lease, ACPI DMAR/MCFG, VT-d AML gate, isolated candidate driver, platform contract, one-shot CandidateBootExercise and v2 report capture. Renderer service/client/app_server, RCS0, Iris/Mesa and video work are frozen and excluded from this ISO.
-- No physical GPU attempt, Live R17 repeat, QEMU or installation has been performed under CP37-D. R17 remains FAILED before BCS submission. Hardware test readiness is NOT YET ESTABLISHED.
-- `main`, RC2 binaries, installed RenkuOS and firmware remain unchanged.
+- Repository/branch: `Cadiocto/Haiku-GPU` / `fix/intel-extreme-n150`. Handoff SHA was `714a0c32b869145cda7a265c2bea944e4d10d85d`; existing agent commit `5004047b18a23fa0430c5abd579f85e3d13166d7` was preserved. Corrective commits: [b6e725f](https://github.com/Cadiocto/Haiku-GPU/commit/b6e725fe32e0028f41b0b9fc4b366a4efb409601) and [6401766](https://github.com/Cadiocto/Haiku-GPU/commit/6401766e0b1a1465aa7c45242e2a415cd61a5326).
+- Pinned RenkuOS source remains `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
+- Strict reporting source now requires a structurally valid candidate boot-result, platform v1 and platform v2, and cross-checks their outcomes. Frozen ABI v1 remains 64 bytes; v2 remains 112 bytes. First-failure and independent cleanup fixtures were added.
+- BCS0 has dedicated source-only staging, image-only staging and one ordered wrapper. The BCS0 module/Jamfile excludes renderer, RCS and BufferLab owners. Shared private PPGTT used by BCS pinned-copy remains. Experimental app_server renderer is not staged; stock app_server remains part of minimum OS.
+- Strict USB/OVMF/TCG foreign-GPU guest report validation is separate from static HPKG verification. Package baseline semantics retain stock RC2 kernel driver in a separate Run #24 baseline and compare only the two RC2 accelerants from the candidate HPKG.
+- Workflow file `.github/workflows/n150-live.yml` retains its existing identity, manual dispatch, `n150-build` concurrency and authorized branch guard. Dispatch capability/permission not exercised.
+- Run #35 (50875380114) remains FAILURE: host PASS, CP35 PASS, renderer-only native compile FAIL. Run #34 (50870738703) remains FAILURE at app_server staging. These historical failures are unchanged by source commits.
+- **No new verification has run:** host tests, CP35, source staging, native build, package, ESP, QEMU and ISO generation are all NOT RUN on the corrective commits. No ISO SHA exists.
+- **Hardware status:** R17 remains FAILED. No physical Chuwi boot, BCS0 attempt or GPU command occurred. Any future physical boot itself starts the one-shot candidate exercise; it requires separate Project Owner approval naming the exact ISO filename/SHA-256 and allowing one attempt only.
+
+## РЕШЕНИЕ
+
+**NOT READY.** Source work is published; qualification evidence is absent. Do not install or boot the candidate. Keep `main`, RC2 binaries, firmware and installed RenkuOS untouched.
+
+## Следующий допуск
+
+Only after a separate Team Lead authorization: one sequential host → CP35 → source/image staging → native build/ELF → package/RC2 baseline → ESP → QEMU USB run. Stop at first failure and publish the evidence. After all gates pass, submit the exact ISO filename and SHA-256 to the Project Owner for separate approval of one physical BCS0 attempt.
 
 ## Архив предыдущих состояний
 

@@ -1,24 +1,28 @@
-# RUN002 · CP37-D BCS0-only Live preparation · 21.12.2026
+# RUN002 · CP37-D BCS0-only Live preparation · 22.12.2026
 
-[Хронология и результаты](RUN-LOG.md) · [Состояние проекта](PROJECT-STATE.md) · [Физический отчёт R17](experiments/run002/evidence/R17-CHUWI-OWNER-REPORT.md)
+[Хронология и результаты](RUN-LOG.md) · [Состояние проекта](PROJECT-STATE.md) · [Qualification](experiments/run002/QUALIFICATION.md) · [Физический отчёт R17](experiments/run002/evidence/R17-CHUWI-OWNER-REPORT.md)
 
-## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / FIRST BCS0 QUALIFICATION PREPARATION
+## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / SOURCE CORRECTIONS PUBLISHED; QUALIFICATION NOT RUN
 
-- Starting source SHA: `05b67623c30c1cd43f7b60bc6c40388b55bacaeb` on `fix/intel-extreme-n150`; pinned RenkuOS source remains `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
-- Run #34 (50870738703): host PASS; CP35 replay PASS; native build FAILED in source staging before compilation at `DrawingEngine.h:299`. The app_server patch incorrectly placed a method implementation in the header diff although the method belongs in DrawingEngine.cpp.
-- P0 correction has been prepared; targeted `git apply --check/apply` against exact pinned-source excerpts PASS. Full disposable checkout staging and actual native compilation remain pending CI.
-- CP37-C code remains preserved. Further `n150_render`, app_server renderer, RCS0, Iris/Mesa, OpenGL and video development is frozen for this milestone. They are excluded from the first BCS0-only ISO.
-- Immediate objective: build a separate minimum-anyboot BCS0 candidate containing the EFI inventory handoff, PCI lease, ACPI DMAR/MCFG provider, VT-d AML hooks, isolated candidate display driver, platform contract, one-shot CandidateBootExercise and read-only reports.
-- Historical R17 remains FAILED before any BCS submission; do not repeat it. No hardware attempt is permitted until all CP37-D readiness gates pass.
-- `main`, RC2 binaries, installed RenkuOS and firmware remain untouched. No physical GPU command, Live R17, QEMU or installation has been performed under CP37-D.
+- Repository: `Cadiocto/Haiku-GPU`; authorized branch: `fix/intel-extreme-n150`. Starting handoff SHA was `714a0c32b869145cda7a265c2bea944e4d10d85d`; the branch advanced through the existing agent commit `5004047b18a23fa0430c5abd579f85e3d13166d7`. Two corrective source commits are published: `b6e725fe32e0028f41b0b9fc4b366a4efb409601` and `6401766e0b1a1465aa7c45242e2a415cd61a5326`.
+- RenkuOS source remains pinned to `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
+- P0 reporting correction is in source: boot result, v1 and v2 are required; missing/malformed/contradictory data fails; candidate outcome and merged v2 must agree; v1 layout remains frozen at 64 bytes and v2 is 112 bytes. New report and cleanup regression fixtures are included but NOT RUN.
+- BCS0-only source staging and image staging are split. One ordered wrapper stages EFI inventory, BCS0 module/Jamfile, DMAR/MCFG provider, PCI lease, VT-d AML, minimum image, exact candidate display source and final selector. The source path does not invoke renderer staging.
+- Dedicated BCS0 Jamfile/module exclude NativeRenderService, RCS and lab targets. Shared BCS0 private PPGTT remains because PinnedCopyMemory uses it. No app_server renderer adapter is staged; stock app_server remains in minimum OS.
+- QEMU gate is strict USB/OVMF/TCG with foreign VGA. Guest report parsing is separate from static HPKG checking. RC2 stock kernel baseline is kept separate from the candidate HPKG; the two accelerants are compared from the candidate package.
+- Existing `n150-live.yml` identity is retained with manual dispatch, `n150-build` concurrency and a guard for `fix/intel-extreme-n150`. API dispatch permission is not verified; no dispatch occurred.
+- Latest observed Actions: Run #35 (50875380114) failed in renderer-only native compilation after host and CP35 passed. Run #34 (50870738703) failed at earlier app_server patch staging. There are no later Actions runs attributable to the new source commits.
+- New host tests, CP35 replay, source staging, Jam dry-run/native build, package, ESP, QEMU, ISO creation and SHA-256: **ALL NOT RUN**.
+- Historical physical R17 hardware acceptance remains **FAILED**; do not repeat it. No BCS0 hardware attempt has been authorized or performed by these checkpoints.
+- `main`, RC2 binaries, installed RenkuOS, firmware and display rotation behavior were not modified.
 
-## СЛЕДУЮЩИЕ ДЕЙСТВИЯ
-1. Complete P0 patch/staging correction and run one serial host → CP35 → native qualification.
-2. Build the BCS0-only workflow and minimal Live staging/capture/package path; do not stage or package n150_render/app_server renderer.
-3. Run strict native ELF/package verification, ESP check, QEMU foreign-GPU NOT_RUN control and RC2 hashes.
-4. Mark ISO READY FOR OWNER HARDWARE TEST only after every CP37-D P5 gate passes. Do not execute physical testing before that gate.
+## NEXT GATE (REQUIRES SEPARATE TEAM LEAD AUTHORIZATION)
 
-## АРХИВНАЯ СВОДКА R16 (сохранена без изменения исторического содержания)
+Run the sequential host → CP35 → disposable source/image staging → native BCS0 build/ELF → HPKG/baseline → ESP → QEMU USB gates. Stop at first failure, preserve full logs and update all state documents. Do not start another run in parallel. Do not dispatch a workflow or execute any of these gates until authorization is explicitly granted.
+
+After every software gate passes, issue an ISO filename and SHA-256. The Project Owner must then separately approve exactly one BCS0 attempt on the CHUWI MiniBook X N150. Because display attach automatically invokes CandidateBootExercise, physical boot is the hardware action itself. No diagnostic-only boot and no automatic retry.
+
+## АРХИВНАЯ СВОДКА R16 (сохранена без изменения исторического содержания) (сохранена без изменения исторического содержания)
 
 
 
