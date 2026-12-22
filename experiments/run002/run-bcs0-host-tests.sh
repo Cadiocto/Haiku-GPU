@@ -113,4 +113,5 @@ probe_base=43a09ab4df7f9adf9d76eacb4461dc249a09bc44
 mkdir -p "$work/probe-stack-old"
 git archive "$probe_base" | tar -x -C "$work/probe-stack-old"
 bash tests/run002-probe-stack/check-probe.sh "$work/probe-stack-old" "$PWD"
+bash tests/run002-probe-stack/check-diagnostic-opens.sh
 printf 'CP37D_BCS0_HOST_QUALIFICATION=PASS\n'
