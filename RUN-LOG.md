@@ -542,3 +542,10 @@ Run #6, ID `51061572214`, source commit `a974ea7f8eb3299d51644cd09285a6b8482c0d6
 The previous replacement is now correct, but the postcondition's scope was still wrong. Pinned RenkuOS `data/launch/user` already contains four such launch events for unrelated stock jobs/services (e.g. Tracker/Deskbar/LaunchBox/mail daemon), before the UserBootscript hook is added. Requiring exactly one in the entire file can never hold and would incorrectly treat legitimate stock launch behavior as a duplicate.
 
 Correction: count the pre-existing event directives, perform the single anchored replacement, require the total count to increase by exactly one, then isolate the `job user-bootscript` stanza and require exactly one event inside that stanza immediately after the original launch command. The source contract now asserts these scope-aware checks and rejects the old whole-file `!= 1` check. No pinned RenkuOS source or stock job is changed. Native build/output/RC2/package/ESP/ISO steps remain skipped. A sequential retest is pending.
+
+
+## 22 декабря 2026 · CP37-D Run #7 Stage 3 indentation matcher defect
+
+Run #7, ID `51062134493`, source commit `afc8d7317724e2048ed5376d30e380a543f2d8c5`: Stage 0 PASS, pinned source PASS, Host Qualification PASS, CP35 replay PASS, BCS0 source staging PASS. Image staging again stopped in its launch-hook postcondition. The new event-count logic is now correct, but the job-stanza matcher reported `user-bootscript job stanza is missing`.
+
+Root cause: the pinned `data/launch/user` nests `job user-bootscript` inside `target desktop`, so the job declaration is indented with a tab. The postcondition anchored `^job user-bootscript` and did not permit indentation. Correction changes only the stanza locator to `^[ \t]*job user-bootscript`; the event count delta and one-event-inside-stanza checks remain strict. The regression test now requires this indentation-aware matcher. No RenkuOS file or unrelated stock service is changed. Native build and later stages remain NOT RUN; sequential retest pending.

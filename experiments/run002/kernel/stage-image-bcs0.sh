@@ -75,7 +75,7 @@ ls=once(r"(?m)^([ \t]*)(launch /bin/sh ~/config/settings/boot/UserBootscript)\s*
     ls,r"\1\2\n\1on initial_volumes_mounted","UserBootscript launch hook")
 if len(re.findall(launch_event_pattern, ls)) != initial_event_count + 1:
     raise SystemExit("UserBootscript hook did not add exactly one launch event")
-user_boot = re.search(r"(?ms)^job user-bootscript[ \t]*\{\n(.*?)^[ \t]*\}", ls)
+user_boot = re.search(r"(?ms)^[ \t]*job user-bootscript[ \t]*\{\n(.*?)^[ \t]*\}", ls)
 if not user_boot:
     raise SystemExit("user-bootscript job stanza is missing")
 user_boot_body = user_boot.group(1)

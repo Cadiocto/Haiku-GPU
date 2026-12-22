@@ -473,3 +473,8 @@ Run #5 (`51061226255`) passed Stage 0 and pinned source verification, then faile
 #### Workflow integration attempt 6 — overly broad launch-event count
 
 Run #6 (`51061572214`) passed Stage 0, pinned source, full Host Qualification and CP35 replay. BCS0 source staging printed PASS; image staging failed because the postcondition required exactly one `initial_volumes_mounted` event across the entire stock `data/launch/user` file. The pinned source already contains four legitimate events in unrelated stock service/job stanzas. The corrected helper stores the baseline count, requires exactly one new event, and scopes the exact-one assertion to the `user-bootscript` job. The source contract asserts the new logic and forbids the old whole-file count check. Native Jam/build and subsequent stages remain NOT RUN; retest pending.
+
+
+#### Workflow integration attempt 7 — nested launch job indentation
+
+Run #7 (`51062134493`) passed Stage 0, pinned source, full Host Qualification and CP35 replay; BCS0 source staging printed PASS. The launch-event count now correctly accounts for existing stock directives, but image staging could not find `job user-bootscript`. In pinned RenkuOS, that job is nested under `target desktop` and therefore begins with a tab. The matcher is corrected to allow leading spaces/tabs before the job declaration; the per-job single-event and exact launch/event order checks remain. No pinned source changes. Native Jam/build and subsequent stages remain NOT RUN; retest pending.
