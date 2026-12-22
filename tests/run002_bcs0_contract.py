@@ -65,10 +65,14 @@ assert source.index("stage-pci-lease.sh") < source.index("stage-vtd-aml.sh")
 
 image = read(RUN / "kernel" / "stage-image-bcs0.sh")
 # The launch stanza must preserve the command once and add a separate event
-# directive; a duplicated command is a malformed launch file.
-assert r'ls=once(r"(?m)^([ \\t]*)(launch /bin/sh ~/config/settings/boot/UserBootscript)\\s*$"' in image
-assert r'ls,r"\\1\\2\\n\\1on initial_volumes_mounted"' in image
-assert r'ls,r"\\1\\n\\1on initial_volumes_mounted"' not in image
+# directive; construct literal backslashes without fragile Python/JS escaping.
+backslash = chr(92)
+expected_launch_anchor = 'ls=once(r"(?m)^([ ' + backslash + 't]*)(launch /bin/sh ~/config/settings/boot/UserBootscript)' + backslash + 's*$"'
+expected_launch_replacement = 'ls,r"' + backslash + '1' + backslash + '2' + backslash + 'n' + backslash + '1on initial_volumes_mounted"'
+bad_launch_replacement = 'ls,r"' + backslash + '1' + backslash + 'n' + backslash + '1on initial_volumes_mounted"'
+assert expected_launch_anchor in image
+assert expected_launch_replacement in image
+assert bad_launch_replacement not in image
 for token in (
     ".cp37d-bcs0-source-ready", "Jamfile", "N150CandidateLab",
     "n150-report", "n150-candidate-report", "intel_extreme.accelerant",

@@ -463,3 +463,8 @@ Run #3 (`51060164042`) passed Stage 0 and pinned source verification, then faile
 #### Workflow integration attempt 4 — launch-hook staging defect
 
 Run #4 (`51060579831`) passed repository integrity, pinned source, full Host Qualification and CP35 replay. BCS0 source staging printed `CP37D_BCS0_SOURCE_STAGING=PASS`; the following image helper failed its launch-hook postcondition. The pinned baseline `data/launch/user` contains a single UserBootscript launch line in the `user-bootscript` job. The staging replacement mistakenly duplicated that launch command before appending the event directive. Correction captures indentation and launch command separately and inserts the event directive on its own line. The host source-contract test now asserts the intended replacement. No pinned RenkuOS file or generated image was committed. Native build and later stages remain NOT RUN; retest pending.
+
+
+#### Workflow integration attempt 5 — over-escaped test assertion
+
+Run #5 (`51061226255`) passed Stage 0 and pinned source verification, then failed at the newly added contract source assertion in `tests/run002_bcs0_contract.py:69`. The assertion expected two literal backslashes but the corrected helper contains one. All preceding C++/UBSan/mock/report checks ran again; the final host gate did not pass. The assertion is rewritten to construct expected backslashes with `chr(92)`, keeping the exact-source regression and rejecting the broken replacement. The image-staging helper correction is unchanged. CP35 and later stages were skipped; retest pending.
