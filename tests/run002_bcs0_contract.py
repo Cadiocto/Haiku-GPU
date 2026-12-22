@@ -292,4 +292,21 @@ assert after_boot.index('test ! -e "$out/RENKU-N150-RUN002.txt"') < after_boot.i
 assert after_boot.index('test -s "$out/RENKU-N150-RUN002.txt"') > after_boot.index(report_copy_stream)
 assert 'cp /myfs/home/Desktop/RENKU-N150-RUN002.txt :%s/RENKU-N150-RUN002.txt' not in after_boot
 
+# Runtime diagnostic instrumentation is applied to the pinned fs_shell before Jam builds bfs_shell.
+host_path_instrumenter = read(RUN / "boot" / "instrument-fs-shell-host-path.py")
+for token in (
+    "CP37D_HOST_CD_RESULT=PASS", "CP37D_HOST_CD_RESULT=FAIL",
+    "CP37D_HOST_ATTRDIR_RESULT=PASS", "CP37D_HOST_ATTRDIR_RESULT=FAIL",
+    "CP37D_HOST_FSDOMAIN_OPEN_RESULT=PASS", "CP37D_HOST_FSDOMAIN_OPEN_RESULT=FAIL",
+    "CP37D_HOST_CREATE_FILE_RESULT=PASS", "CP37D_HOST_CREATE_FILE_RESULT=FAIL",
+    "CP37D_COPY_TARGET_OPEN_FALLBACK",
+):
+    assert token in host_path_instrumenter, f"missing runtime diagnostic marker: {token}"
+instrumentation_invocation = 'python3 -B "$run/boot/instrument-fs-shell-host-path.py" "$os"'
+assert instrumentation_invocation in source
+assert source.index(instrumentation_invocation) < source.index('python3 - "$parent/Jamfile"')
+assert "CP37D_HOST_HPKG_PRECREATE=PASS" in extract_anyboot
+assert "CP37D_HOST_HPKG_EXTRACTION=PASS" in extract_anyboot
+assert "CP37D_AFTER_BOOT_REPORT_EXTRACTION=PASS" in extract_anyboot
+
 print("PASS: CP37-D BFS extraction validates host output prerequisites and keeps HPKG plus --after-boot copies in single relative-path bfs_shell sessions")

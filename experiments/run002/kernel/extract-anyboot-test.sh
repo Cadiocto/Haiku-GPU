@@ -30,10 +30,18 @@ test ! -e "$out/haiku.hpkg"
 # Create the host destination first. The pinned fs_shell cp then opens and
 # truncates this existing file instead of using HostFSDomain CreateFile/O_CREAT.
 : > "$out/haiku.hpkg"
+test -f "$out/haiku.hpkg"
+precreate_bytes=$(stat -c '%s' "$out/haiku.hpkg")
+test "$precreate_bytes" -eq 0
+printf 'CP37D_HOST_HPKG_PRECREATE=PASS path=%s size=%s\n' "$out/haiku.hpkg" "$precreate_bytes"
 printf 'cd :%s\ncp /myfs/system/packages/%s :haiku.hpkg\nexit\n' "$out" "${hpkg[0]}" | shell
 test -s "$out/haiku.hpkg"
+hpkg_bytes=$(stat -c '%s' "$out/haiku.hpkg")
+printf 'CP37D_HOST_HPKG_EXTRACTION=PASS path=%s size=%s\n' "$out/haiku.hpkg" "$hpkg_bytes"
 if [[ ${4:-} == --after-boot ]]; then
 	test ! -e "$out/RENKU-N150-RUN002.txt"
 	printf 'cd :%s\nls /myfs/home/Desktop\ncp /myfs/home/Desktop/RENKU-N150-RUN002.txt :RENKU-N150-RUN002.txt\nexit\n' "$out" | shell
 	test -s "$out/RENKU-N150-RUN002.txt"
+report_bytes=$(stat -c '%s' "$out/RENKU-N150-RUN002.txt")
+printf 'CP37D_AFTER_BOOT_REPORT_EXTRACTION=PASS path=%s size=%s\n' "$out/RENKU-N150-RUN002.txt" "$report_bytes"
 fi

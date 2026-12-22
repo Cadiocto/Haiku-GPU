@@ -26,6 +26,7 @@ test ! -e "$os/src/add-ons/kernel/bus_managers/pci/NativePciLease.inc"
 
 # 1–3. Copy project source and headers into the disposable pinned checkout.
 cp -r "$repo/src" "$repo/headers" "$os/"
+python3 -B "$run/boot/instrument-fs-shell-host-path.py" "$os"
 test -s "$os/src/add-ons/kernel/drivers/graphics/intel_extreme/N150Panel.inc"
 test -s "$os/headers/private/graphics/intel_extreme/N150Layout.h"
 
