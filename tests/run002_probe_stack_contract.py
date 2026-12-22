@@ -53,8 +53,9 @@ assert publisher.count("exercise->start_once()") == 1
 capture = (run / "kernel/live-capture-bcs0.sh").read_text()
 assert "start_once" not in capture
 assert "CandidateBootExercise" not in capture
-assert len(re.findall(r"(?m)^\\s*/system/bin/n150-report\\s+>", capture)) == 1
-assert len(re.findall(r"(?m)^\\s*/system/bin/n150-candidate-report\\s+>>", capture)) == 1
+capture_commands = [line.strip() for line in capture.splitlines()]
+assert sum(line.startswith("/system/bin/n150-report >") for line in capture_commands) == 1
+assert sum(line.startswith("/system/bin/n150-candidate-report >>") for line in capture_commands) == 1
 
 print("PASS: probe stack fix preserves preflight refusal semantics and no-submit ABI")
 print("PASS: both diagnostic clients open the same read-only device through openProbe")

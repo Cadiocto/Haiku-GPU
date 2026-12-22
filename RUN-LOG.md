@@ -668,3 +668,9 @@ Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a33
 - The Stage 5 stack scanner now includes the `n150_run002::openProbe()` frame, the explicit indirect-call return-address cost, and the direct in-module `probe()` chain. It still explicitly excludes syscall caller frames, imports and interrupt stack, so its result is a conservative scoped estimate rather than a proof of total kernel stack use.
 - New host runtime tests compile and execute both production diagnostic CLI entry points with wrapped `open/read/ioctl/close` and verify the shared read-only device path. The probe differential test separately invokes the actual `probe()` callback under stubs and compares the complete v5 report against the pre-fix implementation.
 - No new native ELF or Live has qualified yet. R17 and Run #19 remain prohibited from repetition. No emulator or physical test was performed.
+
+## 23.12.2026 · Run #24 host-contract correction
+
+- Run #24 `51176762470` stopped at Stage 1 in `tests/run002_probe_stack_contract.py`: two raw-regex literals were over-escaped and failed to match the actual capture command lines.
+- This is a test-only false negative. Replace those regexes with direct normalized-line matching. The assertions still require exactly one invocation of each production diagnostic command; no validation is removed.
+- Differential probe compilation, old/new stack comparison, and the wrapped runtime tests of both diagnostic CLIs have not yet executed in a successful CI run. Native ELF and Live are not yet qualified.
