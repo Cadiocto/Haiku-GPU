@@ -95,6 +95,8 @@ def main(root):
     root = Path(root)
     total_large = 0
     probe_seen = False
+    open_probe_seen = False
+    probe_chain_estimate = None
     for name in NAMES:
         path = root / name
         if not path.is_file():
@@ -113,18 +115,40 @@ def main(root):
             if funcs[probe]["frame"] > FRAME_LIMIT:
                 raise ValueError(f"probe frame exceeds {FRAME_LIMIT}: {funcs[probe]['frame']}")
             estimate = chain_size(funcs, probe)
+            probe_chain_estimate = estimate
             print(f"  probe_symbol={probe}")
             print(f"  probe_frame={funcs[probe]['frame']} bytes")
             print(f"  probe_direct_in_module_chain_estimate={estimate} bytes")
             print("  kernel_usable_stack=16384 bytes reserve=4096 bytes")
             if estimate > CHAIN_LIMIT:
                 raise ValueError(f"probe in-module call-chain estimate exceeds {CHAIN_LIMIT}: {estimate}")
+        if name == "n150_run002":
+            matches = [symbol for symbol in funcs if "openProbe(" in symbol]
+            if len(matches) != 1:
+                raise ValueError(f"expected exactly one openProbe() symbol, found {len(matches)}")
+            open_probe = matches[0]
+            open_probe_seen = True
+            if funcs[open_probe]["dynamic"]:
+                raise ValueError(f"unbounded RSP adjustment in openProbe: {open_probe}")
+            open_frame = funcs[open_probe]["frame"]
+            if open_frame > FRAME_LIMIT:
+                raise ValueError(f"openProbe frame exceeds {FRAME_LIMIT}: {open_frame}")
+            if probe_chain_estimate is None:
+                raise ValueError("probe chain must be measured before openProbe")
+            # openProbe invokes the module callback indirectly; explicitly add
+            # that one return address, then the native probe's direct chain.
+            complete = open_frame + 8 + probe_chain_estimate
+            print(f"  openProbe_symbol={open_probe}")
+            print(f"  openProbe_frame={open_frame} bytes")
+            print(f"  open_to_probe_chain_estimate={complete} bytes")
+            if complete > CHAIN_LIMIT:
+                raise ValueError(f"open-to-probe stack estimate exceeds {CHAIN_LIMIT}: {complete}")
         if large:
             raise ValueError(f"{name} contains a fixed frame larger than {FRAME_LIMIT}")
-    if not probe_seen or total_large:
+    if not probe_seen or not open_probe_seen or total_large:
         raise ValueError("native stack audit incomplete")
     print("NATIVE_BCS0_STACK_AUDIT=PASS")
-    print("SCOPE=direct in-module call graph; indirect/import/interrupt stack is excluded")
+    print("SCOPE=direct in-module probe chain plus openProbe frame and one indirect-call return address; kernel imports, syscall callers and interrupt stack are excluded")
     return 0
 
 if __name__ == "__main__":
