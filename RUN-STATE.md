@@ -2,7 +2,7 @@
 
 [Хронология и результаты](RUN-LOG.md) · [Состояние проекта](PROJECT-STATE.md) · [Qualification](experiments/run002/QUALIFICATION.md) · [Физический отчёт R17](experiments/run002/evidence/R17-CHUWI-OWNER-REPORT.md)
 
-## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / PATCH 01/02/03 SOURCES INTEGRATED; OFFLINE PIPELINE AUTHORIZED; RUN #1 CHECKOUT ESCAPE FIXED; RUN #2/#3 HOST CONTRACT TEST FALSE POSITIVE; BOTH NEGATIVE GUARDS NOW PRESERVED / RETEST PENDING
+## ТЕКУЩЕЕ СОСТОЯНИЕ — CP37-D / PATCH 01/02/03 SOURCES INTEGRATED; OFFLINE PIPELINE AUTHORIZED; RUN #1 CHECKOUT ESCAPE FIXED; RUN #4 HOST PASS + CP35 PASS; STAGE 3 BLOCKED BY MALFORMED USER-BOOT HOOK PATCH; FIX PUBLISHED / RETEST PENDING
 
 - Repository: `Cadiocto/Haiku-GPU`; only authorized branch: `fix/intel-extreme-n150`. Source checkpoint: [`55d88ab75c4ad4a69153d2ba7fb308581c022166`](https://github.com/Cadiocto/Haiku-GPU/commit/55d88ab75c4ad4a69153d2ba7fb308581c022166), parent `eb93d9a887da1dc015416661ec90be956dca2c5c`. The remote ref was first observed at `eb93d9a887da1dc015416661ec90be956dca2c5c`, then independently re-read at `55d88ab75c4ad4a69153d2ba7fb308581c022166`; this session did not create the source-integration commit.
 - Patch ancestry is continuous: Patch 01 `18b66c6c6497db2687976939520df3db5e6a8f83` → Patch 02 `eb93d9a887da1dc015416661ec90be956dca2c5c` → Patch 03 `55d88ab75c4ad4a69153d2ba7fb308581c022166`. Patch 01/02 were preserved and not replayed.
@@ -21,7 +21,7 @@ Project Owner authorization now covers sequential Host Qualification → CP35 re
 
 The dedicated pipeline is one GitHub Actions job under concurrency group `n150-build`; a failed stage blocks all later stages. The legacy CP37-C push workflow was changed to manual-only. The full `n150-live.yml` workflow remains manual-only and is not invoked. No QEMU/OVMF, guest boot or ISO execution is included.
 
-Run #1 is not a qualification run: checkout stopped before Stage 0, and all qualification steps were skipped. The unintended backslash before Actions/Bash expressions was removed in the workflow correction. The next push will create a fresh serial attempt. The output ISO must remain unbooted. Offline success is not hardware acceptance. A separate Project Owner approval naming the exact ISO filename and SHA-256 is mandatory before any physical attempt. R17 remains **FAILED — DO NOT REPEAT**.
+Run #1 is not a qualification run: checkout stopped before Stage 0, and all qualification steps were skipped. The unintended backslash before Actions/Bash expressions was removed in the workflow correction. The next push will create a fresh serial attempt. The staging helper now needs its launch-hook correction retested; the output ISO must remain unbooted. Offline success is not hardware acceptance. A separate Project Owner approval naming the exact ISO filename and SHA-256 is mandatory before any physical attempt. R17 remains **FAILED — DO NOT REPEAT**.
 ## АРХИВНАЯ СВОДКА R16 (сохранена без изменения исторического содержания)
 
 

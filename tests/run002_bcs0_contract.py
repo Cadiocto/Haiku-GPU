@@ -64,6 +64,11 @@ assert source.index("dmar-provider.patch") < source.index("stage-pci-lease.sh")
 assert source.index("stage-pci-lease.sh") < source.index("stage-vtd-aml.sh")
 
 image = read(RUN / "kernel" / "stage-image-bcs0.sh")
+# The launch stanza must preserve the command once and add a separate event
+# directive; a duplicated command is a malformed launch file.
+assert r'ls=once(r"(?m)^([ \\t]*)(launch /bin/sh ~/config/settings/boot/UserBootscript)\\s*$"' in image
+assert r'ls,r"\\1\\2\\n\\1on initial_volumes_mounted"' in image
+assert r'ls,r"\\1\\n\\1on initial_volumes_mounted"' not in image
 for token in (
     ".cp37d-bcs0-source-ready", "Jamfile", "N150CandidateLab",
     "n150-report", "n150-candidate-report", "intel_extreme.accelerant",
