@@ -19,6 +19,7 @@ test ! -e "$os/src/servers/app/drawing/N150RenderAdapter.cpp"
 capture="$run/kernel/live-capture-bcs0.sh"
 python3 - "$os" "$capture" "$run/kernel/image-config-bcs0.jam" <<'PY'
 from pathlib import Path
+from os import environ
 import re,sys
 os=Path(sys.argv[1])
 capture=Path(sys.argv[2]).read_text().rstrip()
@@ -91,7 +92,7 @@ packages.write_text(p)
 
 config_path=os/"build/jam/UserBuildConfig"
 if config_path.exists(): raise SystemExit("UserBuildConfig already exists")
-rev=os.environ.get("CP37D_HAIKU_REVISION","")
+rev=environ.get("CP37D_HAIKU_REVISION","")
 if not rev:
     import subprocess
     rev=subprocess.check_output(
