@@ -266,4 +266,30 @@ assert extract_anyboot.index(precreate_hpkg) < extract_anyboot.index(host_cd_to_
 assert extract_anyboot.index('test -s "$out/haiku.hpkg"') > extract_anyboot.index(copy_hpkg_to_host)
 assert 'test ! -e "$out/haiku.hpkg"' in extract_anyboot
 
-print("PASS: CP37-D BFS extraction enters host output directory and copies to relative host target")
+# Output directory validation must complete before the first bfs_shell process starts.
+output_dir_resolution = 'out=$(realpath "\${3:?pass existing output directory}")'
+output_dir_guard = '[[ -f "$disk" && -d "$out" && -x "$bfs" ]]'
+assert output_dir_resolution in extract_anyboot
+assert output_dir_guard in extract_anyboot
+assert extract_anyboot.index(output_dir_resolution) < extract_anyboot.index(output_dir_guard)
+assert extract_anyboot.index(output_dir_guard) < extract_anyboot.index("lsout=$(printf")
+assert 'mkdir -p "$RUNNER_TEMP/cp37d-pristine"' in offline_workflow
+assert offline_workflow.index('mkdir -p "$RUNNER_TEMP/cp37d-pristine"') < offline_workflow.index("extract-anyboot-test.sh")
+
+# cd and cp must be commands in one printf payload piped to one bfs_shell process.
+hpkg_copy_stream = r"""printf 'cd :%s\ncp /myfs/system/packages/%s :haiku.hpkg\nexit\n' "$out" "\${hpkg[0]}" | shell"""
+assert hpkg_copy_stream in extract_anyboot
+assert hpkg_copy_stream.count("| shell") == 1
+assert extract_anyboot.index(precreate_hpkg) < extract_anyboot.index(hpkg_copy_stream)
+assert extract_anyboot.index('test -s "$out/haiku.hpkg"') > extract_anyboot.index(hpkg_copy_stream)
+
+# The after-boot report must use the same host cwd + relative-target pattern.
+after_boot = extract_anyboot.split('if [[ \${4:-} == --after-boot ]]; then', 1)[1]
+report_copy_stream = r"""printf 'cd :%s\nls /myfs/home/Desktop\ncp /myfs/home/Desktop/RENKU-N150-RUN002.txt :RENKU-N150-RUN002.txt\nexit\n' "$out" | shell"""
+assert report_copy_stream in after_boot
+assert report_copy_stream.count("| shell") == 1
+assert after_boot.index('test ! -e "$out/RENKU-N150-RUN002.txt"') < after_boot.index(report_copy_stream)
+assert after_boot.index('test -s "$out/RENKU-N150-RUN002.txt"') > after_boot.index(report_copy_stream)
+assert 'cp /myfs/home/Desktop/RENKU-N150-RUN002.txt :%s/RENKU-N150-RUN002.txt' not in after_boot
+
+print("PASS: CP37-D BFS extraction validates host output prerequisites and keeps HPKG plus --after-boot copies in single relative-path bfs_shell sessions")
