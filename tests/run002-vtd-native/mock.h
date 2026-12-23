@@ -17,9 +17,9 @@ enum {
 	PAGE_STATE_WIRED=6, PAGE_STATE_UNUSED=7
 };
 struct vm_page {
-	unsigned state=PAGE_STATE_FREE;
-	bool permanentlyClaimed=false;
-	bool busy=false, busy_io=false;
+	unsigned state;
+	bool permanentlyClaimed;
+	bool busy, busy_io;
 	unsigned State() const { return state; }
 	bool IsPermanentlyClaimed() const { return permanentlyClaimed; }
 };
