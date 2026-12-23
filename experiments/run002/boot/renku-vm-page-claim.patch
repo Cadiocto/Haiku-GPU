@@ -1,36 +1,35 @@
 diff --git a/headers/private/kernel/vm/vm_types.h b/headers/private/kernel/vm/vm_types.h
 --- a/headers/private/kernel/vm/vm_types.h
 +++ b/headers/private/kernel/vm/vm_types.h
-@@ -140,7 +140,7 @@
- 	bool					busy_io : 1;
- 	bool					accessed : 1;
- 	bool					modified : 1;
--	uint8					_unused : 1;
-+	uint8					permanent_claimed : 1;
+@@ -148,7 +148,7 @@
+ bool					busy : 1;
+ bool					busy_io : 1;
+ bool					accessed : 1;
+ bool					modified : 1;
+-uint8					_unused : 1;
++uint8					permanent_claimed : 1;
  
- 	uint8					usage_count;
-@@ -158,6 +158,8 @@
- 	VMCache*			Cache() const
+ uint8					usage_count;
+@@ -161,6 +161,8 @@
+ 	VMCache* Cache() const
  		{ return cache_ref != NULL ? cache_ref->cache : NULL; }
  
 +	bool IsPermanentlyClaimed() const { return permanent_claimed; }
 +	void SetPermanentlyClaimed(bool claimed) { permanent_claimed = claimed; }
-+
+ 
  	bool IsMapped() const
  		{ return fWiredCount > 0 || !mappings.IsEmpty(); }
-@@ -211,7 +213,7 @@
+@@ -210,5 +212,5 @@
  	InitState(PAGE_STATE_FREE);
  	busy = busy_io = false;
  	accessed = modified = false;
 -	_unused = 0;
-+	permanent_claimed = false;
++	permanent_claimed = 0;
  	usage_count = 0;
- 
- 	fWiredCount = 0;
 diff --git a/headers/private/kernel/vm/vm_page.h b/headers/private/kernel/vm/vm_page.h
 --- a/headers/private/kernel/vm/vm_page.h
 +++ b/headers/private/kernel/vm/vm_page.h
-@@ -39,6 +39,8 @@
+@@ -43,4 +43,7 @@
  status_t vm_mark_page_inuse(page_num_t page);
  status_t vm_mark_page_range_inuse(page_num_t startPage, page_num_t length);
 +// Permanently claims an exact FREE/CLEAR PFN range for device table ownership.
@@ -38,11 +37,11 @@ diff --git a/headers/private/kernel/vm/vm_page.h b/headers/private/kernel/vm/vm_
 +status_t vm_page_claim_range_inuse(page_num_t startPage, page_num_t length);
  void vm_page_free_etc(VMCache* cache, vm_page* page,
  	vm_page_reservation* reservation);
-
 diff --git a/src/system/kernel/vm/vm_page.cpp b/src/system/kernel/vm/vm_page.cpp
 --- a/src/system/kernel/vm/vm_page.cpp
 +++ b/src/system/kernel/vm/vm_page.cpp
-@@ -1364,6 +1364,11 @@
+@@ -1363,7 +1363,12 @@
+ inline void
  vm_page::SetState(uint8 newState)
  {
 +	if (IsPermanentlyClaimed() && newState != PAGE_STATE_UNUSED) {
@@ -51,9 +50,11 @@ diff --git a/src/system/kernel/vm/vm_page.cpp b/src/system/kernel/vm/vm_page.cpp
 +		return;
 +	}
  	TPS(SetPageState(this, newState));
-
+ 
  	state = newState;
-@@ -1508,6 +1513,12 @@
+ }
+@@ -1507,5 +1512,11 @@
+ static void
  free_page(vm_page* page, bool clear)
  {
 +	if (page->IsPermanentlyClaimed()) {
@@ -64,25 +65,30 @@ diff --git a/src/system/kernel/vm/vm_page.cpp b/src/system/kernel/vm/vm_page.cpp
 +
  	DEBUG_PAGE_ACCESS_CHECK(page);
  	PAGE_ASSERT(page, !page->IsMapped());
-
-@@ -2662,6 +2673,63 @@
+@@ -2662,5 +2673,69 @@
  status_t
  vm_mark_page_range_inuse(page_num_t startPage, page_num_t length)
  {
  	return mark_page_range_in_use(startPage, length, false);
  }
- 
 +status_t
 +vm_page_claim_range_inuse(page_num_t startPage, page_num_t length)
 +{
-+	if (length == 0 || length > UINT32_MAX
++	if (length == 0 || length > (page_num_t)~uint32(0)
 +		|| startPage > (~page_num_t(0) - (length - 1)))
 +		return B_BAD_VALUE;
 +
-+	vm_page_reservation reservation = {};
-+	if (!vm_page_try_reserve_pages(&reservation, (uint32)length,
-+			VM_PRIORITY_SYSTEM))
++	const uint32 count = (uint32)length;
++	// Reserve only already-free pages. Do not evict cached PFNs here: a PFN
++	// that is cached/allocated is not eligible to become an old VT-d table.
++	const uint32 reserved = reserve_some_pages(count,
++		kPageReserveForPriority[VM_PRIORITY_SYSTEM]);
++	if (reserved != count) {
++		if (reserved != 0)
++			unreserve_pages(reserved);
 +		return B_NO_MEMORY;
++	}
++	TA(ReservePages(count));
 +
 +	WriteLocker locker(sFreePageQueuesLock);
 +
@@ -97,7 +103,8 @@ diff --git a/src/system/kernel/vm/vm_page.cpp b/src/system/kernel/vm/vm_page.cpp
 +			|| page->IsPermanentlyClaimed() || page->Cache() != NULL
 +			|| page->busy || page->busy_io || page->IsMapped()) {
 +			locker.Unlock();
-+			vm_page_unreserve_pages(&reservation);
++			TA(UnreservePages(count));
++			unreserve_pages(count);
 +			return B_BUSY;
 +		}
 +	}
@@ -124,9 +131,7 @@ diff --git a/src/system/kernel/vm/vm_page.cpp b/src/system/kernel/vm/vm_page.cpp
 +		DEBUG_PAGE_ACCESS_END(page);
 +	}
 +
-+	// vm_page_try_reserve_pages() already removed this count from the
-+	// unreserved pool. Treat the exact PFNs as the allocation that consumes it.
-+	reservation.count = 0;
++	// reserve_some_pages() removed the aggregate count from the unreserved
++	// pool. The exact PFNs now consume that reservation until reboot.
 +	return B_OK;
 +}
-+
