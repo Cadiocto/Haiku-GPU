@@ -53,11 +53,12 @@ inline BootCoverage bootCoverage(const DmarLayout& d, const NativeScanoutInfo& s
 	}
 	if (vtdOverlap(root, rmrr) || vtdOverlap(root, scan.stolen))
 		return BootCoverage::PriorRootOverlap;
-	const auto covered = [&](DmaRange r) {
-		return n150_efi::classify(map, r.start, r.bytes) != n150_efi::kUnknown;
+	const auto reservedOrNvs = [&](DmaRange r) {
+		return n150_efi::isReservedOrNvs(map, r.start, r.bytes);
 	};
-	if (!covered(rmrr)) return BootCoverage::RmrrMissing;
-	if (!covered(root)) return BootCoverage::PriorRootMissing;
+	if (!reservedOrNvs(rmrr)) return BootCoverage::RmrrMissing;
+	if (!n150_efi::isPredecessorCandidate(map, root.start, root.bytes))
+		return BootCoverage::PriorRootMissing;
 	const auto& backing = scan.backing;
 	constexpr uint64_t frameBytes = uint64_t(kScanoutPages) * kGpuPage;
 	if (!backing.runs || backing.runs > kScanoutRuns || backing.pages != kScanoutPages
@@ -76,7 +77,7 @@ inline BootCoverage bootCoverage(const DmarLayout& d, const NativeScanoutInfo& s
 		for (const auto& device : isolated)
 			if (vtdOverlap(r, device)) return BootCoverage::DeviceOverlap;
 		if (vtdOverlap(root, r)) return BootCoverage::PriorRootOverlap;
-		if (!covered(r)) return BootCoverage::ScanoutMissing;
+		if (!reservedOrNvs(r)) return BootCoverage::ScanoutMissing;
 		left -= r.bytes;
 	}
 	return left ? BootCoverage::BadScanout : BootCoverage::CoveredOnly;
