@@ -19,3 +19,10 @@ Append-only cross-workstream history. Record actual operations and results; do n
 - Root cause was a kernel-only `dprintf` call being visible to the POSIX host mock while its `KernelExport.h` does not declare that facility.
 - Follow-up patch guards only the diagnostic call with `#if defined(__HAIKU__)`; actual kernel logging remains compiled for Haiku. No security validation or parser rule is relaxed.
 - Parser-specific unit suite and full repo host suite remain pending.
+
+
+## 2026-12-24 — Run #65 interim status and inactive-entry correction
+
+- Run #65 / 51435908916 on source 7a8d220af2465f0615242aa9191f25a2d23ff336: Stage1 complete PASS including BCS0 host and full repository host suites; Stage2 CP35 replay PASS; Stage3 source staging PASS; Stage4 Jam build still active at checkpoint.
+- Follow-up source review identified R=W=0 reachability: VT-d Rev.4.1 §3.5 says such an entry is neither a table reference nor a leaf mapping. Parser/test correction is prepared for the next serialized run; Run #65 does not contain it.
+- Still not proven: full RCS, full 2D and desktop, media decode, Mesa/Iris, hardware acceleration. No Owner physical test by executor.

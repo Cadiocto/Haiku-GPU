@@ -123,6 +123,10 @@ private:
 		for (unsigned i=0;i<limit;++i) {
 			const uint64_t entry=words[i];
 			if (!entry) continue;
+			// R=W=0 makes a second-stage entry inactive: hardware neither
+			// dereferences its address nor maps a leaf. Do not read or retain
+			// a subtree behind such an entry, even if it has stale bits.
+			if (!(entry&UINT64_C(3))) continue;
 			locate(level,i);
 			if (level==4) {
 				if (!secondLevelPointer(entry))

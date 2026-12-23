@@ -66,3 +66,12 @@ Append-only log. This checkpoint records only operations actually completed; sub
 - Diagnostic artifact `CP37D-BCS0-offline-evidence-64`, ID `17705487111`, size 4144 bytes, ZIP SHA-256 `a93edf55465a5b69488bafe65cfe1055783e7b7f07cd8ed73ee4014ef8815c07`.
 - Corrective edit staged: wrap the level/index `dprintf` in `#if defined(__HAIKU__)`. The log contains no PFNs or raw page-table entries. The actual target-kernel logging path remains enabled under the Haiku target macro.
 - Next: commit guard and docs using expected-head CAS, then inspect Run #65. No PASS is claimed until parser and full host suites complete.
+
+
+## Event 0007 — R/W=00 reachability correction
+
+- Intel VT-d Rev. 4.1 §3.5, page 3-14: an SS paging entry with R=W=0 is used neither to reference another table nor to map a page.
+- The first Run #64 parser revision would recurse into an R=W=0 non-leaf pointer. This could read and claim an unreachable PFN. The Owner's Run #63 photos do not identify the concrete raw entry; no claim is made that this condition occurred on hardware.
+- Correction: skip any second-level entry with `(entry & 3)==0` before PS/reserved/address handling. R-only, W-only and RW remain active/parseable.
+- New deterministic tests verify an inactive pointer with stale address/reserved bit is not read or retained and an inactive PTE is not mapped. Existing active permission tests cover masks 01, 10 and 11.
+- Run #65 (ID 51435908916) was running the prior source SHA `7a8d220a...`; this correction is outside that run. It must be validated by the serialized next workflow. No PASS is claimed for this correction yet.

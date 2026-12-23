@@ -109,10 +109,9 @@ int main()
 	assert(prior.count==5);
 	puts("PASS level-1 SS-PTE bit 7 ignored without large-page capability");
 
-	// R and W are independent. All four combinations are valid permission
-	// states in this format; even an inaccessible pointer is walked so every
-	// referenced table PFN remains in the retained dependency set.
-	for (uint64_t permissions : {UINT64_C(1),UINT64_C(2),UINT64_C(3),UINT64_C(0)}) {
+	// R and W are independent permissions for entries that participate
+	// in translation. R-only, W-only and RW mappings are all representable.
+	for (uint64_t permissions : {UINT64_C(1),UINT64_C(2),UINT64_C(3)}) {
 		reset(); prefix();
 		pages[2][0]=(base+12288)|permissions;
 		pages[3][0]=(base+16384)|permissions;
@@ -120,8 +119,24 @@ int main()
 		assert(snapshotVtdPredecessor(base,39,reader,prior,caps3,&reason));
 		assert(prior.count==5);
 	}
-	puts("PASS independent R/W permission combinations in pointers and 4-KiB leaves");
+	puts("PASS independent R/W permission combinations in active pointers and leaves");
 
+	// R=W=0 makes an entry inactive. Stale address/reserved bits cannot cause
+	// a child-table read or ownership claim.
+	reset(); prefix();
+	pages[2][0]=(base+12288)|(UINT64_C(1)<<62); // inactive + reserved bit
+	pages[3][0]=(base+16384)|3;
+	assert(snapshotVtdPredecessor(base,39,reader,prior,caps3,&reason));
+	assert(prior.count==3 && !prior.contains(base+12288)
+		&& !prior.contains(base+16384) && reads==3);
+	puts("PASS R=W=0 pointer is not dereferenced or retained");
+
+	// A no-permission PTE is also inactive and not a mapped leaf.
+	reset(); simpleTree();
+	pages[4][0]=UINT64_C(0x400000000);
+	assert(snapshotVtdPredecessor(base,39,reader,prior,caps3,&reason));
+	assert(prior.count==5);
+	puts("PASS R=W=0 PTE is treated as an inactive entry");
 	reset(); prefix();
 	pages[2][0]=(base+12288)|3;
 	pages[3][0]=UINT64_C(0x200000)|UINT64_C(0x83);

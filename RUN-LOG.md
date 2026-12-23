@@ -801,3 +801,11 @@ Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a33
 - Run #64 artifact `CP37D-BCS0-offline-evidence-64`, ID 17705487111, size 4144 bytes; ZIP digest `a93edf55465a5b69488bafe65cfe1055783e7b7f07cd8ed73ee4014ef8815c07`.
 - No Stage 2–6, native build or ISO; no physical access. Run #63 remains last successful BCS0 ISO run.
 - Follow-up source fix guards the kernel-only `dprintf` with `#if defined(__HAIKU__)`; Run #65 will validate this correction.
+
+
+## 24.12.2026 · Run #65 and VT-d inactive-entry correction
+
+- 2026-12-23T21:02:18.576Z UTC checkpoint. Branch `fix/intel-extreme-n150`; source under Run #65 `7a8d220af2465f0615242aa9191f25a2d23ff336`.
+- Actions Run #65 ID 51435908916: Stage1 (BCS0 host + full repository host) PASS; Stage2 CP35 replay PASS; Stage3 BCS0 source staging PASS; Stage4 native BCS0 Jam/minimum-anyboot still IN_PROGRESS at checkpoint. No Stage5/6 or ISO PASS yet.
+- Run #64 source review found that an SS entry with R=W=0 is inactive per Intel VT-d Rev.4.1 §3.5 and must not be followed. A follow-up parser/test commit has been prepared: skip before address/reserved processing; prove child table not read or claimed. It will be validated by serialized Run #66, not by Run #65.
+- Physical testing not performed. No full graphics-stack native build or hardware feature acceptance.

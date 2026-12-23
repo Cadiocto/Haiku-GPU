@@ -1,6 +1,18 @@
+## CP37-D Run #65 — intermediate runner state + R/W=00 source correction queued · 2026-12-24
+
+**Latest source HEAD at checkpoint:** `7a8d220af2465f0615242aa9191f25a2d23ff336`. The following R/W=00 parser correction is prepared in the next commit and is NOT part of the current Run #65 source.
+
+- Run #65 Actions ID `51435908916`, source `7a8d220af2465f0615242aa9191f25a2d23ff336`: Stage 1 host qualification PASS, Stage 2 CP35 immutable baseline PASS, Stage 3 BCS0 source/image staging PASS. Stage 4 exact native BCS0 Jam targets and minimum-anyboot was still in progress at this checkpoint. Stage 5/6 and ISO result are not yet claimed.
+- Stage 1 now includes both the existing BCS0 host contract suite and the full repository host suite as separate checks; the complete Stage 1 job passed.
+- A follow-up spec review caught an additional decoder issue: VT-d Rev.4.1 §3.5 says R=W=0 second-level entries are not used to reference tables or map memory. The first parser revision would follow such a pointer. The next commit skips inactive entries before address/format handling and tests that the child PFN is neither read nor retained.
+- Run #66 is expected to validate that follow-up through the serialized Actions group. Do not mix it with the Run #65 source currently building.
+- Product status remains NOT DELIVERED. Current Jam build is BCS0-only; RCS/3D/media/compositor native acceptance remains unqualified.
+
+---
+
 # FULL DRIVER DELIVERY — STATE REGISTER
 
-**Last updated:** 2026-12-24, Run #64 first Actions attempt failed; dprintf host-mock guard prepared.  
+**Last updated:** 2026-12-24, Run #65 Stage1–3 PASS, Stage4 active; R/W=00 follow-up prepared for Run #66.  
 **Branch:** `fix/intel-extreme-n150`  
 **Base:** `RenkuOS/Source@1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`  
 **Product status:** **NOT DELIVERED**.
@@ -9,7 +21,7 @@
 
 | Workstream | SOURCE | HOST | NATIVE BUILD / IMAGE | HARDWARE | PRODUCT |
 |---|---|---|---|---|---|
-| VT-d predecessor decode | Run #64 level-aware parser source published; review pending | Run #64 parser unit not reached in first attempt; Run #65 pending | Run #63 BCS0-only image is historical baseline | Run #63 blocked before DMA | Not accepted |
+| VT-d predecessor decode | Run #64 level-aware parser source published; review pending | Run #65 full host Stage1 PASS; R/W=00 follow-up host validation pending Run #66 | Run #63 BCS0-only image is historical baseline | Run #63 blocked before DMA | Not accepted |
 | BCS0 copy/fill | Existing code; execution proof absent | Existing historical tests; Run #64 full suite pending | Run #63 BCS0 image only | No GPU command was submitted in Run #63 | Not accepted |
 | Full 2D/BLT | Partially present; integration audit pending | Full host suite pending | Not qualified | Not qualified | Not qualified |
 | Desktop composition/present | Not qualified | Not qualified | Not qualified | Not qualified | Not qualified |

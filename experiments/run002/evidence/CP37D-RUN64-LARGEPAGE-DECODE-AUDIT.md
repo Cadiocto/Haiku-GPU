@@ -68,3 +68,10 @@ No test result is claimed until executed.
 - Kernel failure diagnostic contains only typed failure code, walk level and entry index; it intentionally omits physical addresses and raw entry contents.
 - The synthetic matrix and native flow have been extended, and the serialized Actions workflow runs the full repository host suite as a distinct stage before continuing its historical BCS0-only native pipeline.
 - **No tests have been run and no native build/ISO has yet been produced for this implementation.** Do not treat source publication as a test or hardware PASS.
+
+
+## 9. R/W=00 reachability correction — 2026-12-23T21:01:48.979Z
+
+Intel VT-d Rev. 4.1 §3.5, page 3-14, states that a second-stage paging entry with both Read and Write fields zero is used neither to reference another paging entry nor to map a page. The first Run #64 parser revision incorrectly followed an R=W=0 non-leaf pointer, which could read and retain a PFN that is not reachable in the effective translation tree. The parser now skips such entries before checking PS, reserved fields or address. R-only, W-only and RW entries are still parsed. The synthetic regression uses an inactive pointer with a stale address and reserved bit and verifies that the child table is not read or retained; a separate inactive leaf test checks the no-map case.
+
+This is a source-format correction found during post-implementation review. It does not assert that the Run #63 hardware predecessor contained an R=W=0 entry; the exact hardware entry is unknown from the supplied photos.
