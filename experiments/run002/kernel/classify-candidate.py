@@ -4,6 +4,7 @@
 import argparse
 from pathlib import Path
 import re
+import runpy
 import sys
 
 MAX_REPORT_BYTES = 16384
@@ -113,6 +114,18 @@ def classify(report):
         raise ValueError("duplicate or contradictory capture marker")
 
     rows = [line for line in lines if line.startswith("candidate_execution=")]
+    current = any(line.startswith(("platform_v1=", "platform_v2=valid", "candidate_observation=",
+                                   "candidate_report_exit=", "n150_report_exit=")) for line in lines)
+    # R17 used the same probe label with the historical combined platform line.
+    if any(line.startswith('probe_only ') for line in lines) and not any(
+            line.startswith('platform_v2=loaded ') for line in lines):
+        current = True
+    if current and any(row.startswith("candidate_execution=HARDWARE_PASSED") for row in rows):
+        raise ValueError("the historical pass validator cannot qualify CP37-D")
+    if current and (not rows or any(row.startswith("candidate_execution=NOT_RUN") for row in rows)):
+        diagnostic = runpy.run_path(Path(__file__).resolve().with_name("classify-report.py"))
+        diagnostic["current_idle"](report, lines)
+        return "NOT_RUN"
     if not rows:
         return "NOT_RUN"  # historical report without a separate execution ledger
     if len(rows) != 1:

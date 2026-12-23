@@ -2,6 +2,8 @@
 #include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
 #include "CandidateBootResult.h"
@@ -65,6 +67,34 @@ static void printCandidate(const n150_candidate_result& r)
 		n150_outcome_name(r.outcome),r.startup,r.teardown,r.copy,r.copyResult,
 		r.fill,r.fillResult,r.submitted,r.verified,r.elapsedUs);
 }
+// Read the existing exercise ledger on the same descriptor. Each new open
+// would run the full probe again. Only the Live capture opts into waiting.
+static bool readBootResult(int fd,n150_candidate_result& result)
+{
+	const char* mode=getenv("N150_OBSERVE_LEDGER");
+	const bool observe=mode && strcmp(mode,"1")==0;
+	uint32_t first=N150_NOT_RUN;
+	bool running=false;
+	for (unsigned i=0;;++i) {
+		n150_candidate_result next{};
+		if (ioctl(fd,RENKU_N150_READ_BOOT_RESULT,&next,sizeof(next))!=0
+			|| !n150_valid_outcome(next) || (running && next.outcome==N150_NOT_RUN))
+			return false;
+		result=next;
+		if (!observe) return true;
+		if (i==0) first=next.outcome;
+		running=running || next.outcome==N150_RUNNING;
+		const bool pending=next.outcome==N150_NOT_RUN || next.outcome==N150_RUNNING;
+		if (!pending || i==5) {
+			printf("candidate_observation=bounded first=%s samples=%u saw_running=%u "
+				"last=%s end=%s\n",n150_outcome_name(first),i+1,running?1u:0u,
+				n150_outcome_name(next.outcome),pending?"window":"terminal");
+			return true;
+		}
+		if (sleep(1)!=0) return false;
+	}
+}
+
 int main()
 {
 	const int fd=open("/dev/misc/n150_run002",O_RDONLY);
@@ -73,7 +103,7 @@ int main()
 	n150_candidate_result result{};
 	n150_platform_status v1{};
 	n150_platform_status_v2 v2{};
-	const bool haveResult=ioctl(fd,RENKU_N150_READ_BOOT_RESULT,&result,sizeof(result))==0;
+	const bool haveResult=readBootResult(fd,result);
 	const bool haveV1=ioctl(fd,RENKU_N150_READ_PLATFORM,&v1,sizeof(v1))==0;
 	const bool haveV2=ioctl(fd,RENKU_N150_READ_PLATFORM_V2,&v2,sizeof(v2))==0;
 	// A v3 diagnostic may explain an unrepresentable v2 cleanup failure.

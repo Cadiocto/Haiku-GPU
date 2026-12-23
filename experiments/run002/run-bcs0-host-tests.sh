@@ -114,4 +114,5 @@ mkdir -p "$work/probe-stack-old"
 git archive "$probe_base" | tar -x -C "$work/probe-stack-old"
 bash tests/run002-probe-stack/check-probe.sh "$work/probe-stack-old" "$PWD"
 bash tests/run002-probe-stack/check-diagnostic-opens.sh
+python3 -W error::SyntaxWarning -B tests/run002-probe-stack/check-route.py
 printf 'CP37D_BCS0_HOST_QUALIFICATION=PASS\n'

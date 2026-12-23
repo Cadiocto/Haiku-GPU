@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: MIT
+// Host simulation. The production probe, panel checks, display publisher and two
+// CLIs run against arrays. There is NO engine, device access or DMA backend.
+#include <KernelExport.h>
+#include <PCI.h>
+#include <boot_item.h>
+#include <frame_buffer_console.h>
+#include <vm/vm_page.h>
+#include <cassert>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fcntl.h>
+#include "CopyJob.h"
+#include "Run002DmarSnapshot.h"
+#include "Run002Probe.h"
+#include "NativeDisplayOwner.h"
+#include "NativePinProof.h"
+#include "CandidateBootExercise.h"
+#include "CandidateBootProfile.h"
+#include "CandidateReportState.h"
+#include "DisplayOwnerState.h"
+#include "FirstFailure.h"
+
+using namespace n150_copy;
+extern "C" { extern module_info* modules[]; }
+n150_candidate_boot_exercise gN150BootExercise{};
+n150_candidate_boot_profile gN150VendorProfile{};
+extern int n150_report_main();
+extern int n150_candidate_report_main();
+namespace {
+const char* scenario;
+bool is(const char* x) { return !std::strcmp(scenario,x); }
+pci_module_info pci{};
+pci_info card{};
+n150_dmar_snapshot_module_info dmar{};
+n150_display_owner_info owner{};
+DisplayOwnerState state;
+n150_probe_snapshot fixtureSnapshot{};
+n150_candidate_result boot{};
+unsigned calls,refs,reserves,releases,attempts,reads,delays,probes,opens,closes,unmaps;
+bool inPanel,hasPanel,reserved;
+uint32_t planes[4096]{},units[2][1024]{};
+uint64_t pages[2560]{};
+frame_buffer_boot_info fb{};
+int data;
+status_t next(unsigned i,pci_info* out)
+{
+	if (i) return B_ENTRY_NOT_FOUND;
+	*out=card; return B_OK;
+}
+uint32_t config(int b,int d,int f,unsigned off,unsigned)
+{
+	assert(b==0 && d==2 && !f);
+	switch (off) {
+		case 0: return 0x46d48086;
+		case 0x2c: return 0x80391e50;
+		case PCI_command: return PCI_command_memory;
+		case 0x50: return 3<<6;
+		default: std::abort();
+	}
+}
+// Synthetic table follows tests/run002_probe_dmar.cpp, not an owner dump.
+status_t snapshot(void* ptr,size_t capacity,size_t* actual)
+{
+	uint8_t b[136]{};
+	std::memcpy(b,"DMAR",4); b[4]=sizeof b; b[8]=2; b[36]=38; b[37]=5;
+	std::memcpy(b+10,"INTEL EDK2    ",14);
+	b[50]=24; b[58]=0x10; b[64]=1; b[65]=8; b[70]=2;
+	b[74]=32; b[76]=1; b[82]=0x20;
+	b[88]=3; b[89]=8; b[96]=4; b[97]=8;
+	b[104]=1; b[106]=32; b[114]=0x30;
+	b[120]=0xff; b[121]=0x0f; b[122]=0x30;
+	b[128]=1; b[129]=8; b[134]=2;
+	for (size_t i=0;i<sizeof b;++i) if (i!=9) b[9]-=b[i];
+	assert(capacity>=sizeof b);
+	*actual=sizeof b; std::memcpy(ptr,b,sizeof b); return B_OK;
+}
+struct LeaseStub {
+	status_t reserve_device(unsigned b,unsigned d,unsigned f,const char* tag,void* cookie)
+	{
+		assert(inPanel && !b && d==2 && !f && !reserved && cookie==&owner);
+		assert(!std::strcmp(tag,"intel_extreme_n150_candidate"));
+		++reserves;
+		if (is("pci")) return B_BUSY;
+		reserved=true;
+		return B_OK;
+	}
+	status_t unreserve_device(unsigned,unsigned,unsigned,const char*,void* cookie)
+	{
+		assert(reserved && cookie==&owner);
+		++releases;
+		if (is("retain")) return B_BUSY;
+		reserved=false;
+		return B_OK;
+	}
+} adapter;
+LeaseStub* gPCI=&adapter;
+struct intel_info { pci_info* pci; area_id panel_area; uint32_t panel_stride; };
+intel_info info{&card,-1,0};
+}
+status_t get_module(const char* name,module_info** out)
+{
+	if (!std::strcmp(name,B_PCI_MODULE_NAME)) *out=&pci.info;
+	else if (!std::strcmp(name,RENKU_N150_DMAR_MODULE)) *out=&dmar.info;
+	else if (!std::strcmp(name,RENKU_N150_DISPLAY_OWNER)) {
+		if (inPanel && is("owner")) return B_ENTRY_NOT_FOUND;
+		*out=&owner.info;
+	} else if (!std::strcmp(name,RENKU_N150_BOOT_EXERCISE)) {
+		assert(inPanel && state.display());
+		if (is("exercise")) return B_ENTRY_NOT_FOUND;
+		*out=&gN150BootExercise.info;
+	} else std::abort();
+	++refs; return B_OK;
+}
+status_t put_module(const char*) { assert(refs>0); --refs; return B_OK; }
+const void* get_boot_item(const char* name,size_t* size)
+{
+	assert(!std::strcmp(name,FRAME_BUFFER_BOOT_INFO));
+	*size=sizeof(fb); return &fb;
+}
+const vm_page* vm_lookup_page(uint64_t) { return nullptr; }
+area_id map_physical_memory(const char*,uint64_t address,size_t n,unsigned,unsigned mode,void** out)
+{
+	++calls;
+	if (address==0x20000000) {
+		assert(inPanel && reserved && n==4800*1920 && !hasPanel);
+		if (is("panel")) return B_NO_MEMORY;
+		hasPanel=true; *out=&data; return 10;
+	}
+	assert(mode==B_KERNEL_READ_AREA);
+	if (address==0x100000 || address==0x200000) {
+		assert(n==4096);
+		*out=units[address==0x200000]; return 1;
+	}
+	if (address==0x10070000) { assert(n==sizeof planes); *out=planes; return 2; }
+	if (address==0x10800000) { assert(n==sizeof pages); *out=pages; return 3; }
+	std::abort();
+}
+status_t get_area_info(area_id id,area_info* out)
+{
+	assert(id==fb.area);
+	*out={&data,4800*1920}; return B_OK;
+}
+status_t delete_area(area_id id)
+{
+	if (id==10) { assert(hasPanel); hasPanel=false; ++unmaps; }
+	else assert(id>=1 && id<=3);
+	return B_OK;
+}
+void dprintf(const char* fmt,...)
+{
+	if (std::strncmp(fmt,"n150_route ",11)) return;
+	va_list list; va_start(list,fmt); std::vfprintf(stderr,fmt,list); va_end(list);
+}
+namespace n150_copy { PinProof nativePinProof() { return PinProof::NativePass; } }
+
+// Compile the real panel selection, mapping checks and publisher. No clone is used.
+using addr_t=uintptr_t;
+enum { INTEL_DISPLAY_OFFSET=4096, B_UNSUPPORTED=-12, B_WRITE_COMBINING_MEMORY=32,
+	B_READ_AREA=64, B_WRITE_AREA=128, B_CURRENT_TEAM=1, B_ANY_ADDRESS=1 };
+area_id vm_clone_area(...) { std::abort(); }
+status_t user_memcpy(...) { std::abort(); }
+#define ERROR(...) do {} while(0)
+#include "N150Panel.inc"
+#include "DisplayPublisher.inc"
+
+static void displayOpen()
+{
+	assert(!inPanel && is_n150_panel(&info));
+	(void)&n150_clone;
+	inPanel=true;
+	const auto result=openOwnedPanel(&info);
+	inPanel=false;
+	if (is("owner") || is("pci") || is("panel") || is("attach") || is("retain")) {
+		assert(result!=B_OK && !attempts && !hasPanel && !state.display());
+		assert(reserves==unsigned(!is("owner")));
+		assert(releases==unsigned(!is("owner") && !is("pci")));
+		assert(unmaps==unsigned(is("attach") || is("retain")));
+		assert(reserved==is("retain") && sRetained==is("retain"));
+	} else {
+		assert(result==B_OK && reserved && hasPanel && state.display());
+		assert(attempts==unsigned(!is("exercise")));
+	}
+}
+
+extern "C" int __wrap_open(const char* name,int flags,...)
+{
+	assert(!std::strcmp(name,RENKU_N150_REPORT_FILE) && flags==O_RDONLY && opens==closes);
+	assert(++opens<=2);
+	n150_probe_module_info* api=nullptr;
+	for (int i=0;modules[i];++i)
+		if (modules[i]->name && !std::strcmp(modules[i]->name,RENKU_N150_NO_SUBMIT_MODULE))
+			api=reinterpret_cast<n150_probe_module_info*>(modules[i]);
+	const unsigned a=attempts, refsBefore=refs;
+	assert(api && api->probe(&fixtureSnapshot,sizeof fixtureSnapshot)==B_OK);
+	assert(attempts==a && refsBefore==refs);
+	++probes;
+	const auto& r=fixtureSnapshot.report;
+	assert(!r.submissionEnabled && !r.bcsOwner && !r.dmaOwner && !r.ggttOwner);
+	if (is("foreign")) assert(r.blocker==2 && r.device==N150_REJECTED);
+	else {
+		assert(r.blocker==6 && r.activeScanout==N150_CONFIRMED && r.drhdCount==2);
+		assert(r.nativeDisplayState==unsigned(state.display()!=0));
+		if (is("translation")) assert(r.identityDma==N150_REJECTED);
+		else assert(r.identityDma==N150_CONFIRMED && r.ggttScanoutPages==2250
+			&& r.ggttTableKiB==8192 && r.ggttScanoutRuns==1);
+	}
+	return 100+opens;
+}
+extern "C" ssize_t __wrap_read(int fd,void* buffer,size_t bytes)
+{
+	assert(fd==101);
+	if (bytes==1) return 0;
+	assert(bytes==sizeof(fixtureSnapshot.report));
+	std::memcpy(buffer,&fixtureSnapshot.report,bytes); return bytes;
+}
+extern "C" ssize_t __wrap___read_chk(int fd,void* p,size_t bytes,size_t capacity)
+{
+	assert(bytes<=capacity); return __wrap_read(fd,p,bytes);
+}
+extern "C" ssize_t __wrap___read(int fd,void* p,size_t n) { return __wrap_read(fd,p,n); }
+extern "C" int __wrap_close(int fd) { assert(fd==int(101+closes)); ++closes; return 0; }
+extern "C" unsigned __wrap_sleep(unsigned seconds)
+{
+	assert(seconds==1 && ++delays<=5);
+	// A separate simulated app_server event, never initiated by a report ioctl.
+	if (is("late") && delays==2) displayOpen();
+	if (is("interrupted")) return 1;
+	if (is("transition") && delays==1) boot.outcome=N150_RUNNING;
+	if (is("transition") && delays==2) boot.outcome=N150_NOT_RUN;
+	if (is("progress") && delays==1) boot.outcome=N150_RUNNING;
+	if (is("progress") && delays==2) displayOpen();
+	return 0;
+}
+extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
+{
+	va_list a; va_start(a,op);
+	void* out=va_arg(a,void*);
+	size_t size=va_arg(a,size_t); va_end(a);
+	auto send=[&](const auto& value) {
+		assert(size==sizeof(value)); std::memcpy(out,&value,size); return 0;
+	};
+	if (op==RENKU_N150_READ_EFI_INVENTORY) {
+		assert(fd==101); return send(n150_efi_inventory_status{1,1,11,3088});
+	}
+	assert(fd==102);
+	if (op==RENKU_N150_READ_BOOT_RESULT) {
+		assert(++reads<=6);
+		if (is("ioerr") && reads==2) return -1;
+		if (is("malformed") && reads==2) boot.submitted=1;
+		return send(boot);
+	}
+	n150_platform_status_v2 v{};
+	v.version=2; v.size=sizeof(v); v.v1.version=1; v.v1.liveBoot=1; v.v1.modules=0x7f;
+	v.v1.cap=fixtureSnapshot.cap; v.v1.ecap=fixtureSnapshot.ecap;
+	v.cleanupStatus=N150_NATIVE_STATUS_UNSET;
+	if (boot.outcome==N150_BLOCKED) {
+		v.v1.phase=N150_PRIOR;
+		assert(n150_latch_first_failure(v,N150_FAIL_STAGE_PRIOR_TREE_RECHECK,
+			N150_FAIL_TREE_CHANGED,boot.startup));
+		v.cleanupStatus=0;
+	}
+	if (op==RENKU_N150_READ_PLATFORM) return send(v.v1);
+	assert(op==RENKU_N150_READ_PLATFORM_V2);
+	if (!n150_merge_candidate_report(v,boot)) return -1;
+	if (is("contradiction")) v.v1.modules=3;
+	return send(v);
+}
+int main(int argc,char** argv)
+{
+	assert(argc==2); scenario=argv[1];
+	card.device=2; card.vendor_id=0x8086; card.device_id=is("foreign") ? 1:0x46d4;
+	card.class_base=3;
+	auto& bar=card.u.h0;
+	bar.subsystem_vendor_id=0x1e50; bar.subsystem_id=0x8039;
+	bar.base_registers[0]=0x10000000; bar.base_register_sizes[0]=1u<<24;
+	bar.base_registers[2]=0x20000000; bar.base_register_sizes[2]=1u<<26;
+	fb.area=42; fb.frame_buffer=uintptr_t(&data); fb.physical_frame_buffer=bar.base_registers[2];
+	fb.width=1200; fb.height=1920; fb.depth=32; fb.bytes_per_row=4800;
+	planes[0x180/4]=0x84000000; planes[0x180/4+2]=75;
+	planes[0x180/4+4]=(1919u<<16)|1199u;
+	for (unsigned i=0;i<2250;++i) pages[i]=0x4000001ull+i*4096u;
+	for (unsigned i=0;i<2;++i) {
+		auto& u=units[i];
+		u[0]=i ? 0x50 : 0x40; u[2]=0x40660462; u[3]=0x01000000;
+		u[4]=0x0f0505; u[5]=0x29; u[7]=is("translation") ? 0xc0000000 : 0x40000000;
+	}
+	boot.version=RENKU_N150_BOOT_RESULT_VERSION; boot.size=sizeof boot;
+	pci.get_nth_pci_info=next; pci.read_pci_config=config; dmar.snapshot=snapshot;
+	owner.observe=[](uint32_t* s)->status_t { *s=state.display()!=0; return B_OK; };
+	owner.attach=[](const pci_info* p,int32_t id,uint64_t* serial)->status_t {
+		assert(p==&card && id==10 && reserved);
+		if (is("attach") || is("retain")) return B_BAD_DATA;
+		return state.attach(1,*serial) ? B_OK : B_BUSY;
+	};
+	owner.detach=[](uint64_t serial)->status_t { return state.detach(serial) ? B_OK : B_BUSY; };
+	gN150BootExercise.start_once=[]()->status_t {
+		assert(inPanel && state.display() && ++attempts==1);
+		boot.outcome=N150_BLOCKED; boot.startup=-7; boot.elapsedUs=125;
+		boot.copy=boot.fill=uint32_t(JobStatus::Blocked);
+		boot.copyResult=boot.fillResult=uint32_t(Result::BadInput);
+		return boot.startup;
+	};
+	if (is("owner")||is("pci")||is("panel")||is("attach")||is("retain")
+		||is("exercise")||is("blocked")||is("detach")) displayOpen();
+	if (is("detach")) {
+		assert(unbindPanelOwner(card) && !state.display());
+		assert(delete_area(info.panel_area)==B_OK);
+	}
+	assert(n150_report_main()==0);
+	if (is("between")) displayOpen();
+	if (is("running")) boot.outcome=N150_RUNNING;
+	if (is("first_bad")) boot.verified=1;
+	const int rc=n150_candidate_report_main();
+	assert(probes==2 && opens==2 && closes==2);
+	assert(refs==unsigned(reserved));
+	std::fprintf(stderr,"fixture=%s probes=%u boot_reads=%u waits=%u mock_starts=%u refs=%u maps=%u rc=%d\n",
+		scenario,probes,reads,delays,attempts,refs,calls,rc);
+	if (rc==0) std::puts("n150_report_exit=0\ncandidate_report_exit=0\ncapture=complete");
+	return rc;
+}
