@@ -1,0 +1,209 @@
+name: Run30 observation patch integration check
+
+on:
+  push:
+    branches:
+      - run30-observation-integration-check-20261223
+    paths:
+      - 'review-input/**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: run30-observation-integration-check
+  cancel-in-progress: false
+
+jobs:
+  full-checkout-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      REQUIRED_BASE: fc3b40f0f700c048a6ca8c551881e159ddba5472
+      REQUIRED_BRANCH: run30-observation-integration-check-20261223
+      EXPECTED_PATCH_SHA256: 360e105fc20e82b5a87c7ec7518bfd1f945465330c12ddbef98177c96fdf612a
+    steps:
+      - name: Checkout genuine repository with full history
+        uses: actions/checkout@v4
+        with:
+          ref: \${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Materialize exact reviewed patch and remove transport fragments
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse --show-toplevel)" = "$GITHUB_WORKSPACE"
+          test "$(git branch --show-current)" = "$REQUIRED_BRANCH"
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          payload="$GITHUB_WORKSPACE/review-input/.run30-payload"
+          test -d "$payload"
+          cat "$payload/00" "$payload/01" "$payload/02" "$payload/03" "$payload/04" "$payload/05" > "$RUNNER_TEMP/run30.patch.gz.b64"
+          base64 --decode "$RUNNER_TEMP/run30.patch.gz.b64" > "$RUNNER_TEMP/run30.patch.gz"
+          gzip -dc "$RUNNER_TEMP/run30.patch.gz" > "$RUNNER_TEMP/Run30-observation-integrated-review.patch"
+          patch="$GITHUB_WORKSPACE/review-input/Run30-observation-integrated-review.patch"
+          install -m 0644 "$RUNNER_TEMP/Run30-observation-integrated-review.patch" "$patch"
+          actual="$(sha256sum "$patch" | awk '{print $1}')"
+          printf 'PATCH_SHA256=%s\nEXPECTED_PATCH_SHA256=%s\n' "$actual" "$EXPECTED_PATCH_SHA256" | tee "$GITHUB_WORKSPACE/out/PATCH-IDENTITY.txt"
+          test "$actual" = "$EXPECTED_PATCH_SHA256"
+          rm -rf "$payload"
+          git add -A -- review-input
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "[skip ci] materialize exact reviewed Run30 patch"
+          git push origin "HEAD:$GITHUB_REF"
+          printf 'PATCH_MATERIALIZED_AND_PUSHED=PASS\n' | tee -a "$GITHUB_WORKSPACE/out/PATCH-IDENTITY.txt"
+
+      - name: Verify repository identity, full Git history and clean state
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(git rev-parse --show-toplevel)"
+          remote="$(git remote get-url origin)"
+          branch="$(git branch --show-current)"
+          head="$(git rev-parse HEAD)"
+          {
+            printf 'TOPLEVEL=%s\nREMOTE=%s\nBRANCH=%s\nHEAD=%s\n' "$root" "$remote" "$branch" "$head"
+            printf 'STATUS_SHORT_BEGIN\n'
+            git status --short
+            printf 'STATUS_SHORT_END\n'
+            git log -1 --format='COMMIT=%H%nPARENTS=%P%nAUTHOR=%an <%ae>%nAUTHOR_DATE=%aI%nCOMMITTER=%cn <%ce>%nCOMMIT_DATE=%cI%nSUBJECT=%s'
+          } | tee "$GITHUB_WORKSPACE/out/FULL-CHECKOUT-IDENTITY.txt"
+          case "$remote" in
+            https://github.com/Cadiocto/Haiku-GPU|https://github.com/Cadiocto/Haiku-GPU.git|git@github.com:Cadiocto/Haiku-GPU.git) ;;
+            *) echo "Unexpected origin: $remote" >&2; exit 1 ;;
+          esac
+          test "$branch" = "$REQUIRED_BRANCH"
+          test -z "$(git status --porcelain=v1 --untracked-files=all)"
+          git fsck --connectivity-only 2>&1 | tee "$GITHUB_WORKSPACE/out/GIT-FSCK.txt"
+          git cat-file -e "$REQUIRED_BASE^{commit}"
+          printf 'REQUIRED_BASE_COMMIT=%s\n' "$(git rev-parse "$REQUIRED_BASE^{commit}")" | tee "$GITHUB_WORKSPACE/out/BASE-COMMIT.txt"
+
+      - name: Create detached worktree at the exact production base
+        shell: bash
+        run: |
+          set -euo pipefail
+          worktree="$RUNNER_TEMP/run30-base"
+          git worktree add --detach "$worktree" "$REQUIRED_BASE" 2>&1 | tee "$GITHUB_WORKSPACE/out/WORKTREE-CREATE.txt"
+          test "$(git -C "$worktree" rev-parse HEAD)" = "$REQUIRED_BASE"
+          test -z "$(git -C "$worktree" status --porcelain=v1 --untracked-files=all)"
+          {
+            printf 'WORKTREE=%s\n' "$worktree"
+            printf 'HEAD=%s\n' "$(git -C "$worktree" rev-parse HEAD)"
+            printf 'STATUS_SHORT_BEGIN\n'
+            git -C "$worktree" status --short
+            printf 'STATUS_SHORT_END\n'
+          } | tee "$GITHUB_WORKSPACE/out/DETACHED-WORKTREE-IDENTITY.txt"
+
+      - name: Apply patch and verify exact scope, diff and invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          worktree="$RUNNER_TEMP/run30-base"
+          patch="$GITHUB_WORKSPACE/review-input/Run30-observation-integrated-review.patch"
+          test "$(sha256sum "$patch" | awk '{print $1}')" = "$EXPECTED_PATCH_SHA256"
+          git -C "$worktree" apply --check "$patch"
+          git -C "$worktree" apply "$patch"
+          git -C "$worktree" diff --check
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          git -C "$worktree" diff --stat | tee "$GITHUB_WORKSPACE/out/DIFF-STAT.txt"
+          git -C "$worktree" status --short | tee "$GITHUB_WORKSPACE/out/WORKTREE-STATUS-AFTER-APPLY.txt"
+          git -C "$worktree" diff --name-only | LC_ALL=C sort > "$GITHUB_WORKSPACE/out/CHANGED-FILES.txt"
+          cat > "$RUNNER_TEMP/expected-files.txt" <<'FILES'
+          experiments/run002/kernel/classify-candidate.py
+          experiments/run002/kernel/classify-report.py
+          experiments/run002/kernel/live-capture-bcs0.sh
+          experiments/run002/kernel/n150-candidate-report.cpp
+          experiments/run002/owner/DisplayPublisher.inc
+          experiments/run002/run-bcs0-host-tests.sh
+          tests/run002-probe-stack/build-route-host.sh
+          tests/run002-probe-stack/check-probe.sh
+          tests/run002-probe-stack/check-route.py
+          tests/run002-probe-stack/prepare-probe-mock.sh
+          tests/run002-probe-stack/route-host.cpp
+          FILES
+          LC_ALL=C sort "$RUNNER_TEMP/expected-files.txt" > "$RUNNER_TEMP/expected-files.sorted"
+          diff -u "$RUNNER_TEMP/expected-files.sorted" "$GITHUB_WORKSPACE/out/CHANGED-FILES.txt"
+          counts="$(git -C "$worktree" diff --numstat | awk '{a += $1; d += $2; n += 1} END {printf "%d %d %d\n", n, a, d}')"
+          printf 'FILES_ADDED_DELETED=%s\n' "$counts" | tee "$GITHUB_WORKSPACE/out/DIFF-COUNTS.txt"
+          test "$counts" = "11 806 37"
+          git -C "$worktree" diff --binary --full-index > "$GITHUB_WORKSPACE/out/Run30-observation-applied-full.diff"
+          if cmp -s "$patch" "$GITHUB_WORKSPACE/out/Run30-observation-applied-full.diff"; then
+            echo 'PATCH_BYTE_COMPARISON=IDENTICAL' | tee -a "$GITHUB_WORKSPACE/out/DIFF-COUNTS.txt"
+          else
+            echo 'PATCH_BYTE_COMPARISON=DIFFERENT_GIT_DIFF_REGENERATION' | tee -a "$GITHUB_WORKSPACE/out/DIFF-COUNTS.txt"
+            git diff --no-index -- "$patch" "$GITHUB_WORKSPACE/out/Run30-observation-applied-full.diff" > "$GITHUB_WORKSPACE/out/PATCH-REGENERATION-DIFFERENCE.txt" || true
+          fi
+          start_count="$(grep -Ec 'start_once[[:space:]]*\(' "$worktree/experiments/run002/owner/DisplayPublisher.inc" || true)"
+          printf 'DISPLAY_PUBLISHER_START_ONCE_COUNT=%s\n' "$start_count" | tee "$GITHUB_WORKSPACE/out/INVARIANTS.txt"
+          test "$start_count" = "1"
+          printf 'EXPECTED_CHANGED_FILES_ONLY=PASS\nDIFF_STATS=11_FILES_806_ADDITIONS_37_DELETIONS\n' | tee -a "$GITHUB_WORKSPACE/out/INVARIANTS.txt"
+          for path in \
+            experiments/run002/DmaAdmission.h \
+            experiments/run002/DmaSession.h \
+            experiments/run002/DmarLayout.h \
+            experiments/run002/VtdMapPlan.h \
+            experiments/run002/VtdPredecessor.cpp \
+            experiments/run002/VtdPredecessor.h \
+            experiments/run002/VtdRegisterLease.cpp \
+            experiments/run002/VtdRegisterLease.h \
+            tests/run002_rotation.cpp; do
+            if ! git -C "$worktree" diff --quiet "$REQUIRED_BASE" -- "$path"; then
+              echo "Protected path modified: $path" >&2
+              exit 1
+            fi
+          done
+          echo 'VT_D_DMA_RC2_ROTATION_PROTECTED_PATHS=UNCHANGED_BY_DIFF_SCOPE' | tee -a "$GITHUB_WORKSPACE/out/INVARIANTS.txt"
+
+      - name: Shell syntax and strict route parser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          worktree="$RUNNER_TEMP/run30-base"
+          cd "$worktree"
+          bash -n experiments/run002/kernel/live-capture-bcs0.sh
+          bash -n experiments/run002/run-bcs0-host-tests.sh
+          bash -n tests/run002-probe-stack/build-route-host.sh
+          bash -n tests/run002-probe-stack/check-probe.sh
+          bash -n tests/run002-probe-stack/prepare-probe-mock.sh
+          python3 -W error::SyntaxWarning -B tests/run002-probe-stack/check-route.py 2>&1 | tee "$GITHUB_WORKSPACE/out/ROUTE-PARSER-TESTS.log"
+          echo 'SHELL_SYNTAX=PASS' | tee "$GITHUB_WORKSPACE/out/SYNTAX-STATUS.txt"
+          echo 'STRICT_ROUTE_PARSER=PASS' | tee -a "$GITHUB_WORKSPACE/out/SYNTAX-STATUS.txt"
+
+      - name: Full checkout CP37-D host qualification
+        shell: bash
+        run: |
+          set -uo pipefail
+          worktree="$RUNNER_TEMP/run30-base"
+          cd "$worktree"
+          start="$(date +%s)"
+          set +e
+          bash experiments/run002/run-bcs0-host-tests.sh 2>&1 | tee "$GITHUB_WORKSPACE/out/BCS0-full-checkout-host-tests.log"
+          rc=\${PIPESTATUS[0]}
+          set -e
+          end="$(date +%s)"
+          duration="$((end - start))"
+          {
+            printf 'COMMAND=bash experiments/run002/run-bcs0-host-tests.sh\n'
+            printf 'EXIT_CODE=%s\nDURATION_SECONDS=%s\n' "$rc" "$duration"
+          } | tee "$GITHUB_WORKSPACE/out/BCS0-full-checkout-host-test-status.txt"
+          git status --short > "$GITHUB_WORKSPACE/out/FINAL-WORKTREE-STATUS.txt"
+          if [[ "$rc" -eq 0 ]]; then
+            grep -Fqx 'CP37D_BCS0_HOST_QUALIFICATION=PASS' "$GITHUB_WORKSPACE/out/BCS0-full-checkout-host-tests.log"
+            echo 'RESULT=PASS' | tee -a "$GITHUB_WORKSPACE/out/BCS0-full-checkout-host-test-status.txt"
+          else
+            echo 'RESULT=FAIL' | tee -a "$GITHUB_WORKSPACE/out/BCS0-full-checkout-host-test-status.txt"
+            exit "$rc"
+          fi
+
+      - name: Upload complete integration and host evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Run30-full-checkout-integration-\${{ github.run_number }}
+          path: |
+            out/**
+            review-input/Run30-observation-integrated-review.patch
+          if-no-files-found: warn
+          compression-level: 6

@@ -1,0 +1,1 @@
+Temporary transport placeholder. The workflow reconstructs the reviewed patch from review-input/.run30-payload, verifies the required SHA-256, and replaces this file with the exact patch bytes before applying it.
