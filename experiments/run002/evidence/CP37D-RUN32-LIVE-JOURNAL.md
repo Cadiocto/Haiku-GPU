@@ -118,3 +118,41 @@ Read and trace the pinned RenkuOS EFI handoff, boot-item publication, physical a
 - Safer design refinement: repurpose the existing unused one-bit field in `vm_page` as a permanent claim bit; set it only within the new exact-PFN claim helper, and guard state changes/freeing on that bit. This does not change `sizeof(vm_page)`.
 - The claim helper must first reserve page-count capacity via `vm_page_try_reserve_pages()`, then under `sFreePageQueuesLock` atomically verify every page is FREE/CLEAR and backed, make no partial changes on failure, and mark claims. BootServices/Loader metadata is provenance only; exact ownership comes from the kernel claim.
 - Cross-platform comparison and implementation continue.
+
+
+## Event 0007 — Run #44/#46 host test failure isolated
+
+- Timestamp: 2026-12-23T18:13:06.311Z
+- Source commits tested:
+  - Run #44: `fc33957beb69f6802ca1dda2e2d085535f7fdae0`, Actions run `51402644445`.
+  - Run #46: `b83dd5e20f81f162765fe022ed33099a3d47b396`, Actions run `51403329869`.
+- Stage 0 repository integrity: PASS in both runs.
+- Pinned RenkuOS checkout and pin verification: PASS in both runs.
+- Stage 1 host qualification: FAIL at compile of `tests/run002-vtd-native/flow.cpp` and `experiments/run002/kernel/Platform46d4.cpp`.
+- The preceding host suites passed through the four-level VT-d checks; failure was two fixture portability/size declarations, not a runtime test assertion:
+  - `flow.cpp` referenced undefined `pageCount` when declaring the synthetic VM page array and implementing its mock lookup/claim.
+  - host mock headers intentionally do not declare kernel-private `page_num_t`; Platform46d4 used it for static claim bookkeeping.
+- Corrective commits:
+  - `ddc0300d3f35de6ba584a50608f0d173a4656c7f`: platform claim bookkeeping now stores PFNs as `uint64_t`, avoiding a production-only typedef in host adapter code.
+  - `0b10c2703c75a27c13441eddd5bfeb441805281a`: fixture uses explicit `priorPageCount=6`, matching the six-page synthetic `prior[6][512]` backing, rather than an unrelated undefined symbol.
+  - `5bd84ec13c6c0cd75d0ea84617809626f469dca3`: inserted InteriorRmrr fixture into the expected-array index range.
+  - `2b1d183ee9ae2664cf5ef4cb54b4e0524d824e56`: corrected phase expectation: VM root claim occurs after N150_PRIOR record; RMRR policy failure occurs before it.
+- Both failed workflow runs stopped in Stage 1. Stage 2 CP35 replay, Stage 3 source staging, native build, RC2 qualification, ISO generation were SKIPPED. No Run32 ISO was produced.
+- Next: verify current HEAD's new push-triggered Actions run, capture full Stage 1 result, then continue sequentially.
+
+## Event 0008 — Claim root reservation stage explicitly
+
+- Timestamp: 2026-12-23T18:13:06.311Z
+- Pinned source call-order review found `NativeTranslatedDma::acquire()` first calls the handoff `reserved()` callback for the original RTADDR root with `N150_FAIL_STAGE_PRIOR_RESERVATION`, before `snapshotVtdPredecessor()` calls the reader with `N150_FAIL_STAGE_PRIOR_TABLE_READ`.
+- Earlier callback logic handled the latter but not the former. It would therefore still reject a new Loader/BootServices root under the strict Reserved/NVS branch.
+- Commit `b83dd5e20f81f162765fe022ed33099a3d47b396` adds `priorReservation` to the same exact-page typed-provenance claim path. The root is claimed once during PRIOR_RESERVATION; its first data read and later tree recheck must reuse that same PFN claim. Recheck never extends the claim set.
+- This is a source-order correction; it is not a hardware result. The exact RTADDR EFI descriptor type on the CHUWI remains unobserved, and WIRED/allocated PFNs still fail closed.
+
+## Event 0009 — Windows DMA ownership comparison completed (documentation-level)
+
+- Timestamp: 2026-12-23T18:13:06.311Z
+- Microsoft OEM Kernel DMA Protection requirements: firmware should isolate DMA-capable devices before ExitBootServices, restore the IOMMU to ON at ExitBootServices, and prevent devices from DMA outside RMRR/IVMD until their OS driver is loaded and started.
+- Microsoft WDDM GPU isolation (WDDM 2.4 / Windows 10 1803) uses IOMMU translations to restrict GPU-visible logical addresses to valid accessible physical pages.
+- Microsoft WDDM 3.0 / Windows 11 22H2 adds non-1:1 logical DMA remapping; Dxgkrnl establishes a single DMA domain per logical adapter, shared by physical adapters in a linked adapter chain. Integrated GPU remapping support is optional/recommended; discrete GPUs must support it for WDDM 3.0 certification.
+- This is a comparison of documented ownership architecture, not evidence that the Windows model can be transplanted into RenkuOS or that the firmware RTADDR table may be adopted without a RenkuOS lifetime claim.
+- References: Microsoft Learn, `oem-kernel-dma-protection`; `iommu-based-gpu-isolation`; `iommu-dma-remapping`; `iommu-model`.
