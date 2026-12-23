@@ -1,1 +1,1 @@
-Recovery workflow now verifies patch SHA from the branch, validates the pristine checkout before creating evidence output, and requires full Git connectivity.
+Full diff accounting now includes newly created files via git add -N, retaining the detached worktree uncommitted.

@@ -97,6 +97,14 @@ jobs:
           git -C "$worktree" apply --check "$patch"
           git -C "$worktree" apply "$patch"
           git -C "$worktree" diff --check
+          git -C "$worktree" add -N -- \
+            tests/run002-probe-stack/build-route-host.sh \
+            tests/run002-probe-stack/check-route.py \
+            tests/run002-probe-stack/prepare-probe-mock.sh \
+            tests/run002-probe-stack/route-host.cpp
+          test -x "$worktree/experiments/run002/run-bcs0-host-tests.sh"
+          test -x "$worktree/tests/run002-probe-stack/check-probe.sh"
+          git -C "$worktree" diff --summary | tee "$GITHUB_WORKSPACE/out/DIFF-SUMMARY.txt"
           mkdir -p "$GITHUB_WORKSPACE/out"
           git -C "$worktree" diff --stat | tee "$GITHUB_WORKSPACE/out/DIFF-STAT.txt"
           git -C "$worktree" status --short | tee "$GITHUB_WORKSPACE/out/WORKTREE-STATUS-AFTER-APPLY.txt"
