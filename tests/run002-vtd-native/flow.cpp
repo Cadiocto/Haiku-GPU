@@ -39,7 +39,7 @@ constexpr uint64_t fw=0x1000000, tables=0x2000000, payload=0x3000000;
 uint64_t va=0x5000000;
 enum ProviderCase { Other, Cold, Installed, GuC, LostPark, WakeTimeout, ChangedPicture, NoWriter,
 	MissingRoot, RootInRmrr, UnknownChild, ForeignSlot, OldWalk, LargeLeaf, Drift,
-	MapFail, MapNull, RouteLost, VmRoot, UnmapFail, GrantNoEfi, GrantInvalidEfi, ProviderEnd };
+	MapFail, MapNull, RouteLost, VmRoot, UnmapFail, GrantNoEfi, GrantInvalidEfi, InteriorRmrr, ProviderEnd };
 ProviderCase boot=Other;
 uint32_t regs[0x1e0000/4]{};
 uint32_t& reg(unsigned offset) { return regs[offset/4]; }
@@ -69,6 +69,8 @@ struct Fixture {
 	uint64_t tick;
 	alignas(4096) unsigned char mmio[4096], wildcard[4096];
 	alignas(4096) uint64_t prior[6][512], sl[kVtdSlMaxTables+2][512], data[jobs][512];
+	vm_page vmPages[pageCount];
+	vm_page interiorPage;
 	n150_efi::Inventory inv;
 	template<class T> T get(unsigned index) const {
 		T v; memcpy(&v,mmio+index,sizeof(v)); return v;
@@ -76,7 +78,10 @@ struct Fixture {
 	template<class T> void put(unsigned index,T v) { memcpy(mmio+index,&v,sizeof(v)); }
 	void init(Mode m,Profile profile) {
 		memset(this,0,sizeof(*this)); mode=m;
-		inv={0x4e524d31,1,2,sizeof(inv),{{fw,sizeof(prior),1,0},{rmrr,bytes,1,0}}};
+		for (auto& page : vmPages) page.state=PAGE_STATE_FREE;
+		interiorPage.state=PAGE_STATE_WIRED;
+		inv={0x4e524d31,1,2,sizeof(inv),{{fw,sizeof(prior),n150_efi::kBootServicesData,0},
+			{rmrr,bytes,n150_efi::kReserved,0}}};
 		const bool original=profile==Original;
 		const bool oldFour=!original && profile!=BadPrior;
 		expectedAw=original || profile==BothOldFour ? 1:2;
@@ -251,11 +256,31 @@ const void* get_boot_item(const char* name,size_t* size)
 	assert(!strcmp(name,N150_EFI_INVENTORY_ITEM)); *size=sizeof(f.inv);
 	return f.mode==NoEfi ? nullptr : &f.inv;
 }
-const vm_page* vm_lookup_page(uint64_t page)
+vm_page* vm_lookup_page(uint64_t page)
 {
-	static vm_page vm;
-	return (f.mode==InteriorVm && page==(rmrr+bytes/2)/4096)
-		|| (boot==VmRoot && page==fw/4096) ? &vm:nullptr;
+	const uint64_t rootPage=fw/4096;
+	if (page>=rootPage && page<rootPage+pageCount)
+		return &f.vmPages[page-rootPage];
+	if (f.mode==InteriorVm && page==(rmrr+bytes/2)/4096)
+		return &f.interiorPage;
+	return nullptr;
+}
+status_t vm_page_claim_range_inuse(uint64_t startPage,uint64_t length)
+{
+	if (!length || length>pageCount) return B_BAD_VALUE;
+	for (uint64_t i=0;i<length;++i) {
+		auto* page=vm_lookup_page(startPage+i);
+		if (!page || (page->State()!=PAGE_STATE_FREE
+				&& page->State()!=PAGE_STATE_CLEAR)
+			|| page->IsPermanentlyClaimed() || page->busy || page->busy_io)
+			return B_BUSY;
+	}
+	for (uint64_t i=0;i<length;++i) {
+		auto* page=vm_lookup_page(startPage+i);
+		page->permanentlyClaimed=true;
+		page->state=PAGE_STATE_UNUSED;
+	}
+	return B_OK;
 }
 uint64_t system_time() { return ++f.tick; }
 area_id map_physical_memory(const char*,uint64_t pa,size_t n,unsigned,unsigned prot,void** out)
@@ -585,6 +610,32 @@ bool coverageMatrix()
 	};
 	bool ok=true;
 	ok &= check(BootCoverage::CoveredOnly,fw,"covered_only");
+	f.init(PairOk,FourOnly);
+	f.inv.span[0].kind=n150_efi::kReserved;
+	ok &= check(BootCoverage::PriorRootMissing,fw,"reserved_not_predecessor");
+	f.init(PairOk,FourOnly);
+	f.inv.span[1].kind=n150_efi::kBootServicesData;
+	ok &= check(BootCoverage::RmrrMissing,fw,"bootservices_not_rmrr");
+	f.init(PairOk,FourOnly);
+	// Parse EFI descriptors as typed provenance, without making boot-services
+	// memory eligible for RMRR or scanout backing.
+	uint8_t efiMap[3*40]{};
+	const auto putDescriptor=[&](unsigned index,uint32_t type,uint64_t base,
+		uint64_t pages,uint64_t attributes) {
+		uint8_t* d=efiMap+index*40;
+		memcpy(d,&type,4); memcpy(d+8,&base,8); memcpy(d+24,&pages,8);
+		memcpy(d+32,&attributes,8);
+	};
+	putDescriptor(0,3,fw,1,0);
+	putDescriptor(1,0,rmrr,bytes/4096,0);
+	putDescriptor(2,10,rmrr+bytes,1,0);
+	n150_efi::Inventory collected{};
+	assert(n150_efi::collect(collected,efiMap,sizeof(efiMap),40,1));
+	assert(n150_efi::classify(collected,fw,4096)==n150_efi::kBootServicesCode);
+	assert(n150_efi::isPredecessorCandidate(collected,fw,4096));
+	assert(n150_efi::isReservedOrNvs(collected,rmrr,bytes));
+	assert(!n150_efi::isReservedOrNvs(collected,fw,4096));
+	assert(n150_efi::isReservedOrNvs(collected,rmrr+bytes,4096));
 	f.mode=NoEfi;
 	ok &= check(BootCoverage::Missing,fw,"missing_inventory");
 	f.init(PairOk,FourOnly);
@@ -672,7 +723,8 @@ bool bootOwner(ProviderCase kind)
 		case LargeLeaf: f.prior[2][0]=(fw+3*4096)|0x83; break;
 		default: break;
 	}
-	if (kind==VmRoot) f.mode=InteriorVm;
+	if (kind==VmRoot) f.vmPages[0].state=PAGE_STATE_WIRED;
+	if (kind==InteriorRmrr) f.mode=InteriorVm;
 	for (auto b:{0x2000,0x22000,0x1c0000,0x1d0000,0x1c8000}) reg(b+0x9c)=0x200;
 	reg(0x913c)=1; reg(0x9140)=0;
 	reg(0x130044)=reg(0xd84)=1; reg(0xc000)=kind==GuC ? 0:1;
@@ -738,7 +790,8 @@ bool bootOwner(ProviderCase kind)
 			N150_FAIL_TABLE_NOT_IN_INVENTORY,N150_FAIL_ROOT_FOREIGN_ENTRY,
 			N150_FAIL_OLD_AW_UNSUPPORTED,N150_FAIL_LARGE_PAGE_UNSUPPORTED,
 			N150_FAIL_TREE_CHANGED,N150_FAIL_TABLE_MAP_FAILED,N150_FAIL_TABLE_MAP_NULL,
-			N150_FAIL_TABLE_ROUTE_LOST,N150_FAIL_TABLE_VM_OWNED,N150_FAIL_TABLE_UNMAP_FAILED
+			N150_FAIL_TABLE_ROUTE_LOST,N150_FAIL_TABLE_VM_OWNED,N150_FAIL_TABLE_UNMAP_FAILED,
+			N150_FAIL_TABLE_VM_OWNED
 		};
 		const uint32_t expectedStage[]={
 			N150_FAIL_STAGE_PRIOR_COVERAGE,N150_FAIL_STAGE_PRIOR_COVERAGE,
@@ -746,7 +799,8 @@ bool bootOwner(ProviderCase kind)
 			N150_FAIL_STAGE_PRIOR_TREE_DECODE,N150_FAIL_STAGE_PRIOR_TREE_DECODE,
 			N150_FAIL_STAGE_PRIOR_TREE_RECHECK,N150_FAIL_STAGE_PRIOR_TABLE_READ,
 			N150_FAIL_STAGE_PRIOR_TABLE_READ,N150_FAIL_STAGE_PRIOR_TABLE_READ,
-			N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_STAGE_PRIOR_TABLE_READ
+			N150_FAIL_STAGE_PRIOR_TABLE_READ,N150_FAIL_STAGE_PRIOR_TABLE_READ,
+			N150_FAIL_STAGE_ACQUIRE_POLICY
 		};
 		const unsigned index=unsigned(kind)-unsigned(MissingRoot);
 		const bool unmapFailure=kind==UnmapFail;
@@ -760,7 +814,7 @@ bool bootOwner(ProviderCase kind)
 				&& !f.oldViews && f.registerViews==3
 			: detail.cleanupStatus==B_OK && f.released && !f.display && !f.power
 				&& !f.oldViews && !f.registerViews;
-		const bool phaseOk=index==10
+		const bool phaseOk=(index==10 || index==12)
 			? detail.v1.phase==N150_EFI && !detail.v1.formatKnown && detail.v1.selectedAw==0
 			: detail.v1.phase==N150_PRIOR && !detail.v1.formatKnown
 				&& detail.v1.selectedAw==2;
