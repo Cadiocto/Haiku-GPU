@@ -32,53 +32,9 @@ diff --git a/headers/private/kernel/vm/vm_page.h b/headers/private/kernel/vm/vm_
 +status_t vm_page_claim_range_inuse(page_num_t startPage, page_num_t length);
  void vm_page_free_etc(VMCache* cache, vm_page* page,
  	vm_page_reservation* reservation);
-diff --git a/headers/private/kernel/vm/vm_types.h b/headers/private/kernel/vm/vm_types.h
---- a/headers/private/kernel/vm/vm_types.h
-+++ b/headers/private/kernel/vm/vm_types.h
-@@ -148,5 +148,5 @@
- 	bool					busy : 1;
- 	bool					busy_io : 1;
- 	bool					accessed : 1;
- 	bool					modified : 1;
--	uint8					_unused : 1;
-+	uint8					permanent_claimed : 1;
-@@ -161,3 +161,5 @@
- 	VMCache* Cache() const
- 		{ return cache_ref != NULL ? cache_ref->cache : NULL; }
- 
-+	bool IsPermanentlyClaimed() const { return permanent_claimed; }
-+	void SetPermanentlyClaimed(bool claimed) { permanent_claimed = claimed; }
-@@ -210,5 +210,5 @@
- 	InitState(PAGE_STATE_FREE);
- 	busy = busy_io = false;
- 	accessed = modified = false;
--	_unused = 0;
-+	permanent_claimed = 0;
- 	usage_count = 0;
-diff --git a/headers/private/kernel/vm/vm_page.h b/headers/private/kernel/vm/vm_page.h
---- a/headers/private/kernel/vm/vm_page.h
-+++ b/headers/private/kernel/vm/vm_page.h
-@@ -44,4 +44,7 @@
- status_t vm_mark_page_inuse(page_num_t page);
- status_t vm_mark_page_range_inuse(page_num_t startPage, page_num_t length);
-+// Permanently claims an exact FREE/CLEAR PFN range for device table ownership.
-+// Claimed pages remain PAGE_STATE_UNUSED and cannot be returned to the allocator.
-+status_t vm_page_claim_range_inuse(page_num_t startPage, page_num_t length);
- void vm_page_free_etc(VMCache* cache, vm_page* page,
- 	vm_page_reservation* reservation);
 diff --git a/src/system/kernel/vm/vm_page.cpp b/src/system/kernel/vm/vm_page.cpp
 --- a/src/system/kernel/vm/vm_page.cpp
 +++ b/src/system/kernel/vm/vm_page.cpp
-@@ -1557,6 +1557,11 @@
- static void
- set_page_state(vm_page *page, int pageState)
- {
-+	if (page->IsPermanentlyClaimed() && pageState != PAGE_STATE_UNUSED) {
-+		panic("set_page_state(): attempt to release permanently claimed page %#"
-+			B_PRIxPHYSADDR, page->physical_page_number * B_PAGE_SIZE);
-+		return;
-+	}
- 	DEBUG_PAGE_ACCESS_CHECK(page);
 @@ -1366,7 +1366,12 @@
  inline void
  vm_page::SetState(uint8 newState)
@@ -104,6 +60,16 @@ diff --git a/src/system/kernel/vm/vm_page.cpp b/src/system/kernel/vm/vm_page.cpp
 +
  	DEBUG_PAGE_ACCESS_CHECK(page);
  	PAGE_ASSERT(page, !page->IsMapped());
+@@ -1556,4 +1556,9 @@
+ static void
+ set_page_state(vm_page *page, int pageState)
+ {
++	if (page->IsPermanentlyClaimed() && pageState != PAGE_STATE_UNUSED) {
++		panic("set_page_state(): attempt to release permanently claimed page %#"
++			B_PRIxPHYSADDR, page->physical_page_number * B_PAGE_SIZE);
++		return;
++	}
+ 	DEBUG_PAGE_ACCESS_CHECK(page);
 @@ -2661,5 +2661,69 @@
  status_t
  vm_mark_page_range_inuse(page_num_t startPage, page_num_t length)
