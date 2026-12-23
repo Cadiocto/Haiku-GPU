@@ -34,10 +34,10 @@ bool sTried=false,sGranted=false,sParked=false,sPoison=false;
 area_id sPicture=-1;
 void* sPixels=nullptr;
 const n150_efi::Inventory* sInventory=nullptr;
-page_num_t sPriorClaimed[VtdPredecessor::maximum]{};
+uint64_t sPriorClaimed[VtdPredecessor::maximum]{};
 size_t sPriorClaimedCount=0;
 
-bool hasPriorClaim(page_num_t page)
+bool hasPriorClaim(uint64_t page)
 {
 	for (size_t i = 0; i < sPriorClaimedCount; ++i) {
 		if (sPriorClaimed[i] == page)
@@ -273,7 +273,7 @@ bool reserved(void*,uint64_t e,DmaRange range,uint32_t failureStage)
 			|| !n150_efi::isPredecessorCandidate(*sInventory, range.start, range.bytes))
 			return reject(N150_FAIL_TABLE_NOT_IN_INVENTORY,B_NOT_ALLOWED);
 
-		const page_num_t page = range.start / B_PAGE_SIZE;
+		const uint64_t page = range.start / B_PAGE_SIZE;
 		if (hasPriorClaim(page))
 			return true;
 		// Tree revalidation may only reread pages claimed by the first immutable
