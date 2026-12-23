@@ -221,7 +221,7 @@ vm_page_claim_range_inuse(page_num_t startPage, page_num_t length)
     for path, markers in (
         (types, ("permanent_claimed : 1", "IsPermanentlyClaimed()", "permanent_claimed = 0;")),
         (page_h, ("vm_page_claim_range_inuse",)),
-        (page_cpp, ("guard vm_page::SetState", "vm_page_claim_range_inuse", "set_page_state(): attempt")),
+        (page_cpp, ("IsPermanentlyClaimed() && newState != PAGE_STATE_UNUSED", "IsPermanentlyClaimed() && pageState != PAGE_STATE_UNUSED", "vm_page_claim_range_inuse", "set_page_state(): attempt")),
     ):
         text = path.read_text()
         for marker in markers:
