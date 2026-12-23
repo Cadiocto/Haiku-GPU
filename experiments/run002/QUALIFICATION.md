@@ -1,5 +1,33 @@
 # RUN002 qualification boundary
 
+
+## CP37-D Run #31 · offline qualification · 23.12.2026
+
+**OFFLINE QUALIFICATION PASS; HARDWARE QUALIFICATION NOT RUN.**
+
+| Stage | Evidence | Result |
+|---|---|---|
+| Production source integration | `246d6e1f61703b5b5becda35f3c9fd2f8653a707`, parent `fc3b40f0f700c048a6ca8c551881e159ddba5472` | PASS; 11 files, +806/-37 |
+| Full checkout / patch | Recovery run `51342353472`; patch SHA `360e105fc20e82b5a87c7ec7518bfd1f945465330c12ddbef98177c96fdf612a` | PASS |
+| Host qualification | Exit 0; 27 fixtures; 14 contradictory/incomplete idle cases rejected by both parsers | PASS; hardware NOT_TESTED |
+| CP35 / staging / Jam / minimum-anyboot | Production Run #31 `51342645595` | PASS |
+| Native output / RC2 | ELF64 x86_64 9/9; RC2 accelerants 2/2 identical; baseline 3/3 matched | PASS |
+| HPKG | Static package; app_server preserved; stock kernel driver absent in candidate HPKG | PASS |
+| EFI/ESP | `BOOTX64.EFI` byte-compared with native loader after fallback creation | PASS with retained `fssh_open` warning |
+| ISO | 323813376 bytes; SHA-256 `df96a74b34e2a9f1133708a011e953af3a55782ca9ccdcca22f4f9dfa6c6fb94`; 101/101 manifest | PASS, unbooted |
+| Physical CHUWI | No Run #31 boot/exercise result yet | NOT RUN |
+
+Run #31: https://github.com/Cadiocto/Haiku-GPU/actions/runs/51342645595
+
+Artifacts: ISO `17667127055` (`c98a9e4e4df0999ebeb453be15e4a2112300c528d2df31a5ad0ecf7eb94925fc`); evidence `17667316887` (`b395d6c9c414393cbc39be3fc6f3e1ce874904c5b31be240873fdfc24798011e`); full-checkout evidence `17665959809` (`bd93d1804de4b7515a563ca1b2d8fb891844e7e7928e2cb95c6b4dbc869dc367`).
+
+ESP warning: two first-path `fssh_open` calls on `BOOTX64.EFI` reported `Bad file descriptor`; fallback creation/copy and byte comparison passed. Do not omit this diagnostic from future reviews.
+
+One physical CHUWI attempt is already authorized by Project Owner handoff order §10. Use the exact ISO hash and `evidence/CP37D-RUN31-HARDWARE-CHECKLIST-RU.md`. Do not repeat a failed/hung attempt without new explicit authorization.
+
+Not qualified: BCS0 physical execution/retirement/data verification/restore; full 2D; RCS/3D; Mesa/Iris/OpenGL; GPU desktop composition/present/rotation; hardware video decode.
+
+---
 Scope: RenkuOS x86_64, Intel 8086:46D4 / subsystem 1E50:8039 / revision 0.
 The hardware observations in v3 apply only to that boot. No saved BIOS or
 VT-d value grants a lease. An absent provider means no hardware command can

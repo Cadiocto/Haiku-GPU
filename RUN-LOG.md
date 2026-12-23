@@ -732,3 +732,37 @@ Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a33
 - Native ELF audit: `n150_offscreen_review` max/probe frame 2,824 B; probe direct in-module chain 3,080 B; `n150_run002` max frame 312 B and `openProbe()` frame 56 B; open-to-probe estimate 3,144 B including one indirect-call return address. Other module maxima: `n150_display_owner` 1,288 B; `n150_platform_46d4_contract` 1,288 B; `intel_extreme_n150_candidate` 1,816 B. All under the per-frame 4 KiB limit. Estimate excludes external syscall callers, kernel imports and interrupt stack; it is a scoped ELF measurement, not a proof of total kernel stack use.
 - Nine ELF64 x86_64 targets verified; RC2 baseline 3/3 matched; both accelerants identical; EFI `BOOTX64.EFI` matched the compiled loader. Native loader SHA-256 `ffa2aee0a81c9cf9599b57baf9dcfcbf961f6d0c509ebe07bedeb3ed2ee587bd`.
 - ISO generation succeeded. ISO boot, QEMU/OVMF and physical GPU tests were NOT RUN. The ISO is prepared for separate owner-controlled hardware review; no physical attempt is authorised by this build result. Do not repeat R17 or Run #19.
+
+## 23.12.2026 · Run30 recovery/integration и CP37-D Run #31
+
+### Recovery / full Git checkout
+
+- Recovery branch `run30-observation-integration-check-20261223`, final HEAD `768d4c809e6e85128e04ef65fdf982c47dee0ddd`. Recovery workflow had 9 runs: #1–#6 and #8 failed while workflow/patch transport/diff/publication were being corrected; #7 and final #9 succeeded. Accepted full-checkout evidence is run `51342353472`.
+- `actions/checkout@v4`, `fetch-depth: 0`, exact event SHA/branch/origin, clean initial checkout, `git fsck --connectivity-only`, `git cat-file`, detached worktree at exact base `fc3b40f0f700c048a6ca8c551881e159ddba5472`: PASS.
+- Patch SHA-256 `360e105fc20e82b5a87c7ec7518bfd1f945465330c12ddbef98177c96fdf612a`. Applied diff: 11 files, 806 additions, 37 deletions; exact path set; protected VT-d/DMA/RC2/rotation paths unchanged.
+- Git regenerated diff differs from original patch serialization because executable mode `100755` was retained for `experiments/run002/run-bcs0-host-tests.sh` and `tests/run002-probe-stack/check-probe.sh`, while patch metadata stated `100644`. Contents/scope checked; executable bits preserved.
+- Full checkout host suite: `bash experiments/run002/run-bcs0-host-tests.sh`, exit 0, 24 s. 27 fixtures; 14 malformed/contradictory idle reports rejected by both parsers; route parser and shell syntax PASS; `RUN30_HOST_ROUTE=PASS hardware=NOT_TESTED`.
+- Evidence artifact ID `17665959809`, digest `bd93d1804de4b7515a563ca1b2d8fb891844e7e7928e2cb95c6b4dbc869dc367`.
+
+### Production integration
+
+- Production commit `246d6e1f61703b5b5becda35f3c9fd2f8653a707`, parent exactly `fc3b40f0f700c048a6ca8c551881e159ddba5472`. Remote comparison: 1 ahead / 0 behind; exact 11-file diff, +806/-37.
+- Source changes add passive route status logging, bounded read-only observation of the existing result ledger and strict report parser/host fixtures. Source review confirms one existing `start_once()` path; no additional start/retry/submission path in changed publisher. Host harness uses mocks, no GPU engine/device/DMA backend.
+
+### Run #31 production offline pipeline
+
+- [Actions Run #31 / 51342645595](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51342645595), job `158617578448`, Ubuntu 24.04, source `246d6e1...`. All Stages 0–6 and both artifact uploads SUCCESS.
+- Pin verified: `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`. Host/UBSan/Python, CP35, BCS0 staging, native Jam/minimum-anyboot, output/RC2, HPKG, ESP and ISO stages PASS.
+- ELF64 x86_64 9/9; RC2 accelerants 2/2 identical; baseline 3/3 matched; app_server preserved; stock kernel driver absent from candidate HPKG.
+- ESP warning: two `fssh_open` attempts for `BOOTX64.EFI` returned `Bad file descriptor`; fallback created target, copied it, byte comparison against native loader passed. Keep the warning in future review.
+- Native loader SHA-256 `ffa2aee0a81c9cf9599b57baf9dcfcbf961f6d0c509ebe07bedeb3ed2ee587bd`.
+- ISO artifact ID `17667127055`, ZIP digest `c98a9e4e4df0999ebeb453be15e4a2112300c528d2df31a5ad0ecf7eb94925fc`; evidence artifact ID `17667316887`, digest `b395d6c9c414393cbc39be3fc6f3e1ce874904c5b31be240873fdfc24798011e`.
+- ISO `RenkuOS-N150-BCS0-Live.iso`, 323813376 bytes, SHA-256 `df96a74b34e2a9f1133708a011e953af3a55782ca9ccdcca22f4f9dfa6c6fb94`. Downloaded/extracted ISO independently matched; 101/101 manifest entries matched.
+
+### Hardware decision
+
+- ISO boot, QEMU/OVMF and physical GPU are NOT RUN; hardware acceptance is NOT CLAIMED.
+- One physical attempt on CHUWI MiniBook X N150 / `8086:46D4` is already authorized in handoff order §10. Use the exact ISO hash and `experiments/run002/evidence/CP37D-RUN31-HARDWARE-CHECKLIST-RU.md`; do not ask owner to reauthorize this one attempt. A failed/hung attempt must not be repeated without a new explicit authorization.
+- Collect `RENKU-N150-RUN002.txt` and `RENKU-N150-ROUTE.txt` if automatically created. Missing route file/syslog marker is inconclusive. No manual probes/retries.
+- `blocker_code=6` and the underlying Run #30 cause remain UNKNOWN. No physical BCS0 copy/fill, retirement, data verification or cleanup success is asserted. RCS/3D, Mesa/Iris/OpenGL, GPU composition/present/rotation and hardware video decode remain NOT QUALIFIED.
+
