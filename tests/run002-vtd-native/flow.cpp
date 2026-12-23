@@ -814,7 +814,7 @@ bool bootOwner(ProviderCase kind)
 				&& !f.oldViews && f.registerViews==3
 			: detail.cleanupStatus==B_OK && f.released && !f.display && !f.power
 				&& !f.oldViews && !f.registerViews;
-		const bool phaseOk=(index==10 || index==12)
+		const bool phaseOk=index==12
 			? detail.v1.phase==N150_EFI && !detail.v1.formatKnown && detail.v1.selectedAw==0
 			: detail.v1.phase==N150_PRIOR && !detail.v1.formatKnown
 				&& detail.v1.selectedAw==2;
