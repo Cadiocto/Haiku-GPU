@@ -75,3 +75,24 @@ This is an append-only execution journal. Entries record actions actually perfor
 ## Next action
 
 Read and trace the pinned RenkuOS EFI handoff, boot-item publication, physical allocator initialization and VM page-state/reservation APIs; tie each conclusion to exact source paths and symbols before choosing an implementation.
+
+
+## Event 0004 — Pinned EFI/VM allocator lifecycle established
+
+- Timestamp: 2026-12-23T17:48:51.308Z
+- Source HEAD inspected: `f30acaa547d5266f17d2966f0d83628a3447f708`
+- Pinned RenkuOS: `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`
+- Status: PASS (source semantics established); implementation and qualification remain NOT_RUN.
+- Files/functions inspected:
+  - `src/system/boot/platform/efi/arch/x86_64/arch_start.cpp::arch_start_kernel()`: final `GetMemoryMap()` is retried after failed `ExitBootServices()`; after success, the final map is passed to `arch_mmu_post_efi_setup()`.
+  - `src/system/boot/platform/efi/arch/x86_64/arch_mmu.cpp::arch_mmu_post_efi_setup()`: EFI LoaderCode, LoaderData, BootServicesCode, BootServicesData and ConventionalMemory enter `physical_memory_range`; **only LoaderData** is explicitly inserted into `physical_allocated_range`. Reserved/runtime/ACPI classes are removed from usable physical ranges in the second pass.
+  - `src/system/kernel/vm/vm.cpp::vm_init()`: page structures are initialized by `vm_page_init()`, then boot-loader ranges are reserved; area and architecture post-area initialization follows.
+  - `src/system/kernel/vm/vm_page.cpp::vm_page_init()`: page descriptors initially enter FREE; gaps between usable physical ranges are changed to UNUSED; physical allocated ranges are changed to WIRED.
+  - `headers/private/kernel/vm/vm_types.h`: enum order makes `PAGE_STATE_UNUSED == 3`; `page_queue_for()` returns no queue for UNUSED and WIRED.
+  - `src/system/kernel/vm/vm_page.cpp::mark_page_range_in_use()`: under `sFreePageQueuesLock`, FREE/CLEAR pages are removed from free/clear queues and changed to UNUSED (or WIRED); the operation accepts pages already UNUSED/WIRED. Its FREE/CLEAR path has `ASSERT(gKernelStartup)`.
+  - `src/system/kernel/vm/vm_page.cpp::vm_page_free_etc()` / `free_page()`: a non-FREE/CLEAR UNUSED page can be returned to the FREE queue by a caller that frees it. UNUSED is therefore not an irrevocable ownership token.
+  - `src/system/kernel/vm/vm.cpp::vm_map_physical_memory()`: a device-cache mapping with B_FULL_LOCK and CREATE_AREA_DO_NOT_COMMIT_MEMORY maps physical addresses but does not itself claim their PFNs from the physical page allocator.
+- Consequence: `PAGE_STATE_UNUSED` alone cannot distinguish (a) a hole between physical memory ranges, (b) a page intentionally withheld from the allocator, or (c) a page previously removed from a free queue. Accepting NULL/UNUSED from `vm_lookup_page()` is not a sufficient ownership proof.
+- EFI handoff consequence: BootServicesCode/Data are intentionally considered usable by this pinned EFI kernel path, but the current project inventory records only ReservedMemoryType and ACPIMemoryNVS. The exact EFI type/attributes of the live RTADDR page were not present in the Run #31 report, so its concrete type remains UNOBSERVED.
+- Direct failure path is confirmed: the Run #31 first failure is `PRIOR_ROOT_NOT_IN_RESERVED_INVENTORY`; `NativeTranslatedDma::readPrior()` refuses when `n150_efi::classify()` returns UNKNOWN, before predecessor read or DMA transition. The inventory collector's descriptor-type filter is a direct cause of this gate. The precise omitted type is not yet proven.
+- Next: add typed EFI provenance for Loader/BootServices ranges without making them authority; add an exact-PFN, atomic FREE/CLEAR-only claim API with explicit VM reservation accounting; track claims per boot epoch; add synthetic race/state tests; then run host qualification and the serial offline pipeline. No physical CHUWI boot is permitted.
