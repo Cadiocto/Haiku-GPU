@@ -82,7 +82,7 @@ Pinned source: `RenkuOS/Source@1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
 
 ### 7.2 Exact meaning of PAGE_STATE_UNUSED
 
-- `headers/private/kernel/vm/vm_types.h`: enum order is FREE=0, CLEAR=1, WIRED=2, UNUSED=3, followed by queued active/inactive/modified/cached states.
+- `headers/private/kernel/vm/vm_types.h`: enum order is ACTIVE=0, INACTIVE=1, MODIFIED=2, CACHED=3, FREE=4, CLEAR=5, WIRED=6, UNUSED=7. `PAGE_STATE_UNUSED` is therefore **7**, not 3.
 - `vm_page_init()` in `src/system/kernel/vm/vm_page.cpp` initially places page descriptors in FREE. It later marks gaps between usable physical ranges as UNUSED and marks `physical_allocated_range[]` entries WIRED.
 - `mark_page_range_in_use()` takes `sFreePageQueuesLock` and removes FREE/CLEAR pages from their queues before changing them to UNUSED/WIRED. It also accepts existing UNUSED/WIRED states without proving who established them. Its FREE/CLEAR path asserts `gKernelStartup`.
 - `page_queue_for()` returns NULL for UNUSED/WIRED: those states are not allocator queues.
@@ -120,3 +120,8 @@ This design does not change EFI/VM allocation semantics, weaken DMAR/RMRR/VT-d, 
 - Proposed correction: exact-PFN VM claim plus typed EFI provenance; implementation NOT_YET_COMMITTED.
 - Host tests / offline pipeline / ISO: NOT_RUN.
 - Physical CHUWI: NOT_RUN and NOT_AUTHORIZED.
+
+
+## 10. Enum-value correction
+
+The full pinned enum is ACTIVE=0, INACTIVE=1, MODIFIED=2, CACHED=3, FREE=4, CLEAR=5, WIRED=6, UNUSED=7. A prior progress note used 3 for UNUSED; this was an incorrect inference from a truncated excerpt and is withdrawn. The correct value is **7**.
