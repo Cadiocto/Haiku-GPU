@@ -34,7 +34,16 @@ test -s "$os/headers/private/graphics/intel_extreme/N150Layout.h"
 # boot/stage.sh: it also applies the unrelated app_server renderer patch.
 git -C "$os" apply --check --whitespace=error-all "$run/boot/renku-efi-inventory.patch"
 git -C "$os" apply --whitespace=error-all "$run/boot/renku-efi-inventory.patch"
-git -C "$os" apply --check --whitespace=error-all "$run/boot/renku-vm-page-claim.patch"
+# Exact upstream-file fingerprints immediately before applying VM ownership patch.
+printf 'CP37D_VM_TARGET_SHA256\\n'
+sha256sum "$os/headers/private/kernel/vm/vm_types.h" \\
+	"$os/headers/private/kernel/vm/vm_page.h" \\
+	"$os/src/system/kernel/vm/vm_page.cpp"
+printf 'CP37D_VM_TYPES_CONTEXT\\n'
+sed -n '145,216p' "$os/headers/private/kernel/vm/vm_types.h"
+printf 'CP37D_VM_PAGE_CONTEXT\\n'
+sed -n '1358,1378p;1504,1523p;1552,1570p;2657,2673p' "$os/src/system/kernel/vm/vm_page.cpp"
+git -C "$os" apply --verbose --check --whitespace=error-all "$run/boot/renku-vm-page-claim.patch"
 git -C "$os" apply --whitespace=error-all "$run/boot/renku-vm-page-claim.patch"
 
 # 5–6. Assemble the single BCS0 module before any image staging.
