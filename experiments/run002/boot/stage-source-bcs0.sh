@@ -36,9 +36,7 @@ git -C "$os" apply --check --whitespace=error-all "$run/boot/renku-efi-inventory
 git -C "$os" apply --whitespace=error-all "$run/boot/renku-efi-inventory.patch"
 # Exact upstream-file fingerprints immediately before applying VM ownership patch.
 printf 'CP37D_VM_TARGET_SHA256\\n'
-sha256sum "$os/headers/private/kernel/vm/vm_types.h" \\
-	"$os/headers/private/kernel/vm/vm_page.h" \\
-	"$os/src/system/kernel/vm/vm_page.cpp"
+sha256sum "$os/headers/private/kernel/vm/vm_types.h" "$os/headers/private/kernel/vm/vm_page.h" "$os/src/system/kernel/vm/vm_page.cpp"
 printf 'CP37D_VM_TYPES_CONTEXT\\n'
 sed -n '145,216p' "$os/headers/private/kernel/vm/vm_types.h"
 printf 'CP37D_VM_PAGE_CONTEXT\\n'
