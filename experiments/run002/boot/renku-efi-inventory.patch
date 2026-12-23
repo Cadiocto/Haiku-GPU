@@ -73,7 +73,18 @@ new file mode 100644
 +namespace n150_efi {
 +
 +enum { kLimit = 128, kDescriptorLimit = 4096 };
-+enum Kind { kUnknown = 0, kReserved = 1, kAcpiNvs = 2 };
++enum Kind {
++	kUnknown = 0, kReserved = 1, kAcpiNvs = 2,
++	kLoaderCode = 3, kLoaderData = 4,
++	kBootServicesCode = 5, kBootServicesData = 6
++};
++
++inline bool knownKind(uint32_t kind)
++{
++	return kind == kReserved || kind == kAcpiNvs || kind == kLoaderCode
++		|| kind == kLoaderData || kind == kBootServicesCode
++		|| kind == kBootServicesData;
++}
 +
 +struct Span {
 +	uint64_t base;
@@ -104,7 +115,7 @@ new file mode 100644
 +	for (uint32_t i = 0; i < map.count; ++i) {
 +		const Span& r = map.span[i];
 +		if (!rangeOK(r.base, r.bytes) || r.base < end || r.spare
-+			|| (r.kind != kReserved && r.kind != kAcpiNvs))
++			|| !knownKind(r.kind))
 +			return false;
 +		end = r.base + r.bytes;
 +	}
@@ -133,6 +144,36 @@ new file mode 100644
 +	return kUnknown;
 +}
 +
++// EFI descriptors provide provenance only. RMRR and scanout backing must
++// remain in Reserved/NVS memory; predecessor pages may originate in a
++// loader/boot-services allocation but still require an exact VM PFN claim.
++inline bool isReservedOrNvs(const Inventory& map, uint64_t start, uint64_t bytes)
++{
++	const Kind kind = classify(map, start, bytes);
++	return kind == kReserved || kind == kAcpiNvs;
++}
++
++inline bool isPredecessorCandidate(const Inventory& map, uint64_t start,
++	uint64_t bytes)
++{
++	const Kind kind = classify(map, start, bytes);
++	return kind == kLoaderCode || kind == kLoaderData
++		|| kind == kBootServicesCode || kind == kBootServicesData;
++}
++
++inline Kind kindForEfiType(uint32_t type)
++{
++	switch (type) {
++		case 0: return kReserved;
++		case 1: return kLoaderCode;
++		case 2: return kLoaderData;
++		case 3: return kBootServicesCode;
++		case 4: return kBootServicesData;
++		case 10: return kAcpiNvs;
++		default: return kUnknown;
++	}
++}
++
 +// Source is the EFI v1 map associated with the successful ExitBootServices.
 +// Use the firmware's actual stride. No heap, UEFI calls or stack-sized copy.
 +// Reject malformed or intersecting entries even if one is conventional RAM.
@@ -145,7 +186,8 @@ new file mode 100644
 +		|| length > (~uintptr_t(0) - reinterpret_cast<uintptr_t>(buffer)))
 +		return false;
 +	const uint8_t* src = static_cast<const uint8_t*>(buffer);
-+	// Collect only non-runtime ReservedMemoryType and ACPIMemoryNVS.
++	// Collect typed non-runtime Reserved, Loader, BootServices and ACPI NVS.
++	// This is provenance only; it is never an access or DMA ownership grant.
 +	// Keep records separate and sorted, independent of EFI map ordering.
 +	for (size_t off = 0; off < length; off += stride) {
 +		uint32_t type;
@@ -156,7 +198,8 @@ new file mode 100644
 +		memcpy(&attr, src + off + 32, 8);
 +		if (!pages || pages > (~uint64_t(0) - base) / 4096 || (base & 4095))
 +			return false;
-+		if ((type != 0 && type != 10) || (attr >> 63))
++		const Kind kind = kindForEfiType(type);
++		if (kind == kUnknown || (attr >> 63))
 +			continue;
 +		if (out.count == kLimit)
 +			return false;
@@ -165,7 +208,7 @@ new file mode 100644
 +			out.span[pos] = out.span[pos - 1];
 +			--pos;
 +		}
-+		out.span[pos] = {base, pages * 4096, type == 0 ? kReserved : kAcpiNvs, 0};
++		out.span[pos] = {base, pages * 4096, uint32_t(kind), 0};
 +		++out.count;
 +	}
 +	if (!out.count)
