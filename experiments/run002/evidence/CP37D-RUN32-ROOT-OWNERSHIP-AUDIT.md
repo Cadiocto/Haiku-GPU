@@ -125,3 +125,24 @@ This design does not change EFI/VM allocation semantics, weaken DMAR/RMRR/VT-d, 
 ## 10. Enum-value correction
 
 The full pinned enum is ACTIVE=0, INACTIVE=1, MODIFIED=2, CACHED=3, FREE=4, CLEAR=5, WIRED=6, UNUSED=7. A prior progress note used 3 for UNUSED; this was an incorrect inference from a truncated excerpt and is withdrawn. The correct value is **7**.
+
+
+## 11. Further correction — UNUSED is also a normal VM allocation state
+
+Additional pinned-source searches found ordinary VM paths that allocate or move pages into `PAGE_STATE_UNUSED`:
+
+- `src/system/kernel/device_manager/IOCache.cpp`: `vm_page_allocate_page(..., PAGE_STATE_UNUSED)` and `vm_page_set_state(..., PAGE_STATE_UNUSED)`.
+- `src/system/kernel/cache/file_cache.cpp` / packagefs `CachedDataReader.cpp`: same pattern for cached data pages.
+- `src/system/kernel/vm/PageCacheLocker.cpp`: UNUSED is treated as a state that must not be cache-locked.
+- `src/system/kernel/vm/vm_init.cpp`: boot-loader cleanup intentionally excludes UNUSED pages from bulk free.
+
+Therefore the state is **not** synonymous with “unowned”, “permanently reserved”, or “outside the allocator”. It is a valid non-queued state for ordinary allocated pages too. The fact that `vm_page_free_etc()` accepts it is required by normal VM allocation paths and must not be changed globally.
+
+### Updated safe implementation detail
+
+- Do not use PAGE_STATE_UNUSED alone as the claim identity.
+- `vm_page::IncrementWiredCount()` is not usable for an uncached free PFN: its implementation dereferences `cache_ref->cache` to update the cache's wired-page count.
+- `vm_page` contains a one-bit `_unused` field that is only initialized to zero in its constructor in the pinned source; repository code search found no other use. Re-purpose this existing bit as an explicit permanent-PFN-claim flag without changing the structure size.
+- Add accessors for the flag; set it only during the strict VM claim operation, under the free/clear queue write lock.
+- `vm_page::SetState()` must refuse to change a permanently claimed page away from UNUSED. `free_page()` must refuse to free a permanently claimed page. Ordinary UNUSED pages with the flag clear retain existing behavior.
+- Exact claim still reserves page-count capacity with `vm_page_try_reserve_pages()`, validates all PFNs are backed FREE/CLEAR pages before any mutation, removes them from their queues, sets the permanent flag and changes them to UNUSED. On any validation failure the reservation is returned and no PFN is changed.
