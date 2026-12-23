@@ -869,7 +869,9 @@ bool bootOwner(ProviderCase kind)
 	if (!runPair(session,PairOk)) return false;
 	n150_platform_status detail{};
 	assert(c->diagnostics(&detail)==B_OK);
-	return detail.cap==cap4 && detail.ecap==ecap4 && detail.formatKnown && detail.priorAw==2
+	const uint32_t expectedPriorAw=profile==NoPriorContext ? 0 : 2;
+	return detail.cap==cap4 && detail.ecap==ecap4 && detail.formatKnown
+		&& detail.priorAw==expectedPriorAw
 		&& detail.selectedAw==2 && detail.parked && detail.restored && detail.engines==31
 		&& detail.picture==(kind==ChangedPicture ? 2u:1u)
 		&& (detail.phase==N150_COMPLETE)==(kind!=ChangedPicture)
