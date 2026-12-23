@@ -6,7 +6,7 @@ diff --git a/headers/private/kernel/vm/vm_types.h b/headers/private/kernel/vm/vm
  	bool					accessed : 1;
  	bool					modified : 1;
 -	uint8					_unused : 1;
-+	bool					permanent_claimed : 1;
++	uint8					permanent_claimed : 1;
  
  	uint8					usage_count;
 @@ -158,6 +158,8 @@
