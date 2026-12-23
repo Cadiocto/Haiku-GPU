@@ -26,3 +26,20 @@ Append-only cross-workstream history. Record actual operations and results; do n
 - Run #65 / 51435908916 on source 7a8d220af2465f0615242aa9191f25a2d23ff336: Stage1 complete PASS including BCS0 host and full repository host suites; Stage2 CP35 replay PASS; Stage3 source staging PASS; Stage4 Jam build still active at checkpoint.
 - Follow-up source review identified R=W=0 reachability: VT-d Rev.4.1 §3.5 says such an entry is neither a table reference nor a leaf mapping. Parser/test correction is prepared for the next serialized run; Run #65 does not contain it.
 - Still not proven: full RCS, full 2D and desktop, media decode, Mesa/Iris, hardware acceleration. No Owner physical test by executor.
+
+
+## Run #65 — 2026-12-24 — offline BCS0 build/ISO complete
+
+- Source SHA: `7a8d220af2465f0615242aa9191f25a2d23ff336`; Actions Run #65 `51435908916`; conclusion SUCCESS, stages 0–6 PASS.
+- Host: CP37-D BCS0 host PASS, CXX UBSan PASS, Python regressions PASS, full repository host suite PASS. Host RCS/media/renderer/app_server models are synthetic/mock tests, not hardware acceptance.
+- Native: BCS0 Jam build/minimum-anyboot PASS; nine ELF64 x86-64 outputs; RC2 baseline 3/3 and accelerants 2/2 identical; native BCS0 stack audit PASS.
+- Package: static HPKG PASS; no stock kernel driver in HPKG; app_server preserved; EFI/ESP BOOTX64.EFI byte-equal to compiled loader; package/ESP checks pass.
+- ISO size `323813376`, SHA-256 `3ae77425e9c59e46c17235fb5fdf7979e75b9331f06e07ba779777916dcbf4fd`; artifact ZIP ID `17706173314` digest `494d06efda467cceca5c7e4296f726e87099b8733def2ee4dfc77c16937307ae`; evidence artifact ZIP ID `17706292936` digest `27183008719ecdabc8acc19bd805330084a5bb286ce665fa842cd6232c056aaf`.
+- Both artifact ZIPs integrity-tested; independent ISO hash matched manifest.
+- Image is unbooted; no QEMU, physical hardware, GPU submission, DMA or runtime acceleration claim. This image predates the R=W=00 correction.
+
+## Run #66 — corrected decoder qualification underway
+
+- Source: `4c064aea9c1c634046da784999d6f9655dc2b61b`; Actions ID `51437411454`.
+- Stage0–3 PASS; Stage4 native BCS0 Jam/minimum-anyboot active at last status check.
+- This run validates the R=W=00 inactive-entry correction and child-PFN non-retention test. Stage5/6 pending.

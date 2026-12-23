@@ -75,3 +75,8 @@ No test result is claimed until executed.
 Intel VT-d Rev. 4.1 §3.5, page 3-14, states that a second-stage paging entry with both Read and Write fields zero is used neither to reference another paging entry nor to map a page. The first Run #64 parser revision incorrectly followed an R=W=0 non-leaf pointer, which could read and retain a PFN that is not reachable in the effective translation tree. The parser now skips such entries before checking PS, reserved fields or address. R-only, W-only and RW entries are still parsed. The synthetic regression uses an inactive pointer with a stale address and reserved bit and verifies that the child table is not read or retained; a separate inactive leaf test checks the no-map case.
 
 This is a source-format correction found during post-implementation review. It does not assert that the Run #63 hardware predecessor contained an R=W=0 entry; the exact hardware entry is unknown from the supplied photos.
+
+
+## 10. Run #65 image evidence versus Run #66 parser correction
+
+Run #65 / source `7a8d220af2465f0615242aa9191f25a2d23ff336` successfully produced an unbooted BCS0 ISO. The independent ISO SHA-256 is `3ae77425e9c59e46c17235fb5fdf7979e75b9331f06e07ba779777916dcbf4fd`; artifact ID `17706173314`. This image is not suitable to validate the later R=W=00 correction, because that code had not yet been committed. Run #66 on source `4c064aea...` is the validation run for the inactive-entry fix. Run #65 passing does not prove hardware predecessor decode.

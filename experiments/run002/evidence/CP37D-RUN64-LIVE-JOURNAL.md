@@ -75,3 +75,20 @@ Append-only log. This checkpoint records only operations actually completed; sub
 - Correction: skip any second-level entry with `(entry & 3)==0` before PS/reserved/address handling. R-only, W-only and RW remain active/parseable.
 - New deterministic tests verify an inactive pointer with stale address/reserved bit is not read or retained and an inactive PTE is not mapped. Existing active permission tests cover masks 01, 10 and 11.
 - Run #65 (ID 51435908916) was running the prior source SHA `7a8d220a...`; this correction is outside that run. It must be validated by the serialized next workflow. No PASS is claimed for this correction yet.
+
+
+## Event 0008 — Run #65 successful offline build and artifact verification
+
+- Run ID `51435908916`, source `7a8d220af2465f0615242aa9191f25a2d23ff336`, conclusion SUCCESS. Stages 0–6 all succeeded.
+- BCS0 host suite PASS; CXX UBSan and Python regressions PASS; full repository host suite PASS. The predecessor decoder synthetic matrix passed on the source under test, but its test set preceded the subsequent R=W=00 correction.
+- CP35 immutable baseline replay PASS; BCS0 source staging PASS; Jam BCS0 native targets and minimum-anyboot PASS; native output and RC2 qualification PASS (9/9 ELF64 x86-64 targets, 2/2 accelerants identical, RC2 baseline 3/3, native stack audit PASS); static HPKG and EFI/ESP byte comparison PASS; unbooted ISO generated.
+- ISO: 323,813,376 bytes; SHA-256 `3ae77425e9c59e46c17235fb5fdf7979e75b9331f06e07ba779777916dcbf4fd`. The SHA from the ZIP manifest matched an independent hash of the extracted ISO.
+- ISO artifact: ID `17706173314`, artifact ZIP SHA-256 `494d06efda467cceca5c7e4296f726e87099b8733def2ee4dfc77c16937307ae`. Evidence artifact: ID `17706292936`, artifact ZIP SHA-256 `27183008719ecdabc8acc19bd805330084a5bb286ce665fa842cd6232c056aaf`.
+- Both downloaded artifact ZIPs passed `unzip -t`. Full output-tree SHA256SUMS was not fully rechecked locally because the ZIP does not contain every `out/` entry; artifact ZIP digests and ISO file digest were checked independently.
+- No ISO boot, QEMU/OVMF or physical hardware operation; hardware acceptance remains not claimed.
+
+## Event 0009 — Run #66 corrected source qualification
+
+- Current source commit `4c064aea9c1c634046da784999d6f9655dc2b61b`; Run #66 ID `51437411454`.
+- Stage0 repository integrity and pinned source verification PASS. Stage1 BCS0 host + full repository host suites PASS on R=W=00 skip correction. Stage2 CP35 baseline PASS; Stage3 BCS0 staging PASS. Stage4 exact native BCS0 Jam/minimum-anyboot IN_PROGRESS at journal checkpoint.
+- Next: verify Stage4–6 and Run #66 artifacts; no physical operation is part of CI.

@@ -809,3 +809,13 @@ Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a33
 - Actions Run #65 ID 51435908916: Stage1 (BCS0 host + full repository host) PASS; Stage2 CP35 replay PASS; Stage3 BCS0 source staging PASS; Stage4 native BCS0 Jam/minimum-anyboot still IN_PROGRESS at checkpoint. No Stage5/6 or ISO PASS yet.
 - Run #64 source review found that an SS entry with R=W=0 is inactive per Intel VT-d Rev.4.1 §3.5 and must not be followed. A follow-up parser/test commit has been prepared: skip before address/reserved processing; prove child table not read or claimed. It will be validated by serialized Run #66, not by Run #65.
 - Physical testing not performed. No full graphics-stack native build or hardware feature acceptance.
+
+
+## 24.12.2026 · Run #65 full offline BCS0 qualification complete; Run #66 active
+
+- UTC checkpoint 2026-12-23T21:06:34.299Z. Current branch HEAD `4c064aea9c1c634046da784999d6f9655dc2b61b`; current Actions Run #66 ID `51437411454`.
+- Run #65 (ID `51435908916`, source `7a8d220af2465f0615242aa9191f25a2d23ff336`) concluded SUCCESS; stages 0–6 passed. Both BCS0 host checks and full repository host suite passed; CP35 replay, BCS0 staging, native BCS0 Jam/minimum-anyboot, native output RC2, HPKG/EFI/ESP and unbooted ISO passed.
+- ISO size `323813376`, SHA-256 `3ae77425e9c59e46c17235fb5fdf7979e75b9331f06e07ba779777916dcbf4fd`; artifact ID `17706173314`, ZIP digest `494d06efda467cceca5c7e4296f726e87099b8733def2ee4dfc77c16937307ae`. Evidence artifact ID `17706292936`, ZIP digest `27183008719ecdabc8acc19bd805330084a5bb286ce665fa842cd6232c056aaf`.
+- Run #65 image was not booted. No physical or emulator test. It predates the R=W=0 skip correction.
+- Run #66 now tests that correction. Stages 0–3 PASS; Stage 4 native BCS0 Jam/minimum-anyboot IN_PROGRESS at this checkpoint.
+- Full driver not delivered; RCS/3D/Mesa/media/compositor integration remains separate and unqualified.
