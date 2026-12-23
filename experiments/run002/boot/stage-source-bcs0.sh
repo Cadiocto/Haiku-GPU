@@ -41,8 +41,8 @@ printf 'CP37D_VM_TYPES_CONTEXT\\n'
 sed -n '145,216p' "$os/headers/private/kernel/vm/vm_types.h"
 printf 'CP37D_VM_PAGE_CONTEXT\\n'
 sed -n '1358,1378p;1504,1523p;1552,1570p;2657,2673p' "$os/src/system/kernel/vm/vm_page.cpp"
-git -C "$os" apply --verbose --check --whitespace=error-all "$run/boot/renku-vm-page-claim.patch"
-git -C "$os" apply --whitespace=error-all "$run/boot/renku-vm-page-claim.patch"
+# Apply the reviewed VM changes through exact, unique pinned-source anchors.
+python3 -B "$run/boot/apply-renku-vm-page-claim.py" "$os"
 
 # 5–6. Assemble the single BCS0 module before any image staging.
 parent="$os/src/add-ons/kernel/generic"
