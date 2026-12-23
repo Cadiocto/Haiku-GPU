@@ -43,3 +43,11 @@ Append-only cross-workstream history. Record actual operations and results; do n
 - Source: `4c064aea9c1c634046da784999d6f9655dc2b61b`; Actions ID `51437411454`.
 - Stage0–3 PASS; Stage4 native BCS0 Jam/minimum-anyboot active at last status check.
 - This run validates the R=W=00 inactive-entry correction and child-PFN non-retention test. Stage5/6 pending.
+
+
+## 2026-12-24 — Run #67 started from Run66 cache-policy failure
+
+- Run66 physical report establishes predecessor AW2 and failure in acquire_policy before DMA or submission; public summary MEMORY_POLICY_REJECTED / B_NOT_ALLOWED. Exact NativeCachePolicy inner branch not recorded.
+- Run67 research docket identifies Linux Gen12 entry3 Base-Uncached values (MOCS0x5, L3CC0x10) and TGL PPAT default pattern, while explicitly treating these as initialization references, not board live values.
+- The current renderer device path executes BCS BLT, not RCS. RCS preparation helpers do not constitute a command submission path. Media files are VAAPI negotiation/FFmpeg models, not a kernel VCS decoder.
+- No Run67 tests/build/physical operation yet. Next is V4 subreason diagnostics and an actual open/live host-mock test.

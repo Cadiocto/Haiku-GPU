@@ -819,3 +819,14 @@ Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a33
 - Run #65 image was not booted. No physical or emulator test. It predates the R=W=0 skip correction.
 - Run #66 now tests that correction. Stages 0–3 PASS; Stage 4 native BCS0 Jam/minimum-anyboot IN_PROGRESS at this checkpoint.
 - Full driver not delivered; RCS/3D/Mesa/media/compositor integration remains separate and unqualified.
+
+
+## 24 декабря 2026 · Run #67 — Run66 MEMORY_POLICY_REJECTED
+
+- Timestamp 2026-12-23T21:55:56.664Z UTC. HEAD ef6120939f7bdeef95462a829ea63837489f3d3c, parent 4c064aea9c1c634046da784999d6f9655dc2b61b.
+- Run66 Actions 51437411454 completed SUCCESS, stages 0–6, source 4c064aea9c1c634046da784999d6f9655dc2b61b. ISO artifact 17705554328; inner ISO SHA-256 38a8bd0389d5ac4619e3f7b713fdca40e1a58f2a6d2123e1fd790afabe70491b. Evidence artifact 17708035376.
+- Owner physical photo report: phase armed; prior_aw/selected_aw=2; MEMORY_POLICY_REJECTED at acquire_policy; native -2147483633; cleanup 0; DMA NOT_STARTED; GPU submission NONE; verification NONE.
+- Source trace: CandidateBootExercise::launch -> CandidateEngineOwner::start -> NativeCopySession::start; forcewake passed, NativeCachePolicy::open failed, NativeGpuMmio::open and submit not reached. Exact internal cache branch absent from Run66 report.
+- VM source semantics and Linux/FreeBSD/WhateverXe/Intel source pins and MOCS/PPAT findings are in experiments/run002/research and CP37D Run67 Live Journal.
+- No code, tests, build, ISO or physical operation in this checkpoint. No acceptance guard weakened.
+- Next: versioned diagnostic V4 and real host mock of NativeCachePolicy open/live.
