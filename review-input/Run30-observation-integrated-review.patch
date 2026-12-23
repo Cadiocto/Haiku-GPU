@@ -1,1 +1,1 @@
-Recovery workflow corrected: GitHub expressions and PIPESTATUS expansion repaired. Patch payload remains in .run30-payload until workflow SHA verification.
+Recovery workflow updated: checkout uses the event branch with full history and verifies the event SHA.

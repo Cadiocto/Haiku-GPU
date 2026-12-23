@@ -26,7 +26,7 @@ jobs:
       - name: Checkout genuine repository with full history
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
           persist-credentials: true
 
@@ -35,7 +35,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse --show-toplevel)" = "$GITHUB_WORKSPACE"
-          test "$(git branch --show-current)" = "$REQUIRED_BRANCH"
+          actual_head="$(git rev-parse HEAD)"
+          actual_branch="$(git branch --show-current)"
+          printf 'CHECKOUT_HEAD=%s\nEXPECTED_EVENT_SHA=%s\nCHECKOUT_BRANCH=%s\nEXPECTED_BRANCH=%s\n' "$actual_head" "$GITHUB_SHA" "$actual_branch" "$REQUIRED_BRANCH"
+          test "$actual_head" = "$GITHUB_SHA"
+          test "$actual_branch" = "$REQUIRED_BRANCH"
           mkdir -p "$GITHUB_WORKSPACE/out"
           payload="$GITHUB_WORKSPACE/review-input/.run30-payload"
           test -d "$payload"
