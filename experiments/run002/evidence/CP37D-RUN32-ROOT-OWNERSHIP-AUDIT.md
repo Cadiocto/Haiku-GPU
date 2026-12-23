@@ -67,3 +67,56 @@ NOT_STARTED. No external platform implementation is claimed as audited yet.
 - Native/offline pipeline: NOT_RUN.
 - New Live ISO: NOT_RUN.
 - Physical CHUWI: NOT_RUN and not authorized by this order.
+
+
+## 7. Pinned RenkuOS EFI-to-VM ownership findings
+
+Pinned source: `RenkuOS/Source@1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
+
+### 7.1 EFI memory handoff and allocator inputs
+
+- `src/system/boot/platform/efi/arch/x86_64/arch_start.cpp`, `arch_start_kernel()`: the loader fetches the final EFI map, retries `ExitBootServices()` if needed, and after success passes that final map to `arch_mmu_post_efi_setup()`. The map retained by the existing N150 inventory patch is therefore the correct post-EBS map, not an earlier stale snapshot.
+- `src/system/boot/platform/efi/arch/x86_64/arch_mmu.cpp`, `arch_mmu_post_efi_setup()`: LoaderCode, LoaderData, BootServicesCode, BootServicesData and ConventionalMemory are included in usable `physical_memory_range` entries. LoaderData alone is explicitly copied to `physical_allocated_range`. BootServicesCode/Data are therefore eligible for VM allocation unless another kernel-args allocated-range rule covers them.
+- The second EFI-map pass removes memory types outside LoaderCode, LoaderData, BootServicesCode, BootServicesData and ConventionalMemory from the usable physical ranges.
+- `src/system/kernel/vm/vm.cpp::vm_init()` orders `vm_page_init()` before `reserve_boot_loader_ranges(args)`. This matters: allocator descriptors are created first, then boot-loader/kernel-args spans are wired.
+
+### 7.2 Exact meaning of PAGE_STATE_UNUSED
+
+- `headers/private/kernel/vm/vm_types.h`: enum order is FREE=0, CLEAR=1, WIRED=2, UNUSED=3, followed by queued active/inactive/modified/cached states.
+- `vm_page_init()` in `src/system/kernel/vm/vm_page.cpp` initially places page descriptors in FREE. It later marks gaps between usable physical ranges as UNUSED and marks `physical_allocated_range[]` entries WIRED.
+- `mark_page_range_in_use()` takes `sFreePageQueuesLock` and removes FREE/CLEAR pages from their queues before changing them to UNUSED/WIRED. It also accepts existing UNUSED/WIRED states without proving who established them. Its FREE/CLEAR path asserts `gKernelStartup`.
+- `page_queue_for()` returns NULL for UNUSED/WIRED: those states are not allocator queues.
+- `vm_page_free_etc()` reaches `free_page()`; for UNUSED, the source queue is NULL and the function changes the page to FREE (or CLEAR). Thus UNUSED is not a permanent per-owner lease and can be undone by a later free call.
+- `vm_lookup_page()` returns a descriptor for indices in the contiguous descriptor span, including gaps between actual `physical_memory_range[]` entries. Such gap descriptors are UNUSED too. Therefore “descriptor exists and State()==UNUSED” does not prove that the PFN is backed by usable RAM or held by this driver.
+- `vm_map_physical_memory()` creates a device cache and a B_FULL_LOCK mapping; it is not a physical-page allocator reservation. Mapping a PFN is not proof that the allocator cannot reuse it.
+
+### 7.3 Direct Run #31 gate and root-cause status
+
+The observed first failure is `PRIOR_ROOT_NOT_IN_RESERVED_INVENTORY` at `prior_efi_inventory`. The current `n150_efi::collect()` in `experiments/run002/boot/renku-efi-inventory.patch` retains only EFI type 0 (ReservedMemoryType) and type 10 (ACPIMemoryNVS), excluding Loader and BootServices descriptors. `NativeTranslatedDma::readPrior()` immediately rejects an UNKNOWN classification. This is a proven direct code-path cause of the pre-submit block.
+
+The actual descriptor type and attributes containing the live RTADDR page were not captured in Run #31 evidence. It is not yet permissible to state that the page is BootServicesData (even though that is a plausible firmware allocation class). Add the type to diagnostics and prove it on a later authorized run.
+
+### 7.4 Safe correction selected for implementation
+
+1. Extend the boot inventory to retain typed LoaderCode/LoaderData/BootServicesCode/BootServicesData provenance alongside Reserved/NVS. This is diagnostic provenance only; it must not change the DMA allowlist or itself authorize reading or using a page.
+2. Keep RMRR and scanout checks restricted to their existing Reserved/NVS classes. A predecessor candidate may proceed only when the exact root/tree PFN is covered by a loader/boot-services descriptor class supported by the pinned kernel allocator path.
+3. Add a kernel exact-PFN claim helper, distinct from `vm_mark_page_range_inuse()`. It must reserve page-count capacity through the VM reservation mechanism, hold the free/clear queue write lock, verify that **every** PFN in the requested run is FREE or CLEAR and backed by a page descriptor, then remove all pages from queues and mark them UNUSED atomically. It must reject NULL, gaps/UNUSED, WIRED, ACTIVE, INACTIVE, MODIFIED and CACHED pages; no partial claims on failure.
+4. Track successfully claimed predecessor PFNs in the platform owner for the current boot epoch. A repeated tree snapshot may reuse only a PFN already in that claim set. Do not treat an unrelated pre-existing UNUSED/WIRED page as our claim.
+5. Keep predecessor pages claimed across the original-root restore and until reboot; freeing them while VT-d may reference the old root is prohibited. Keep current quarantine behavior on uncertain register/restore completion.
+
+This design does not change EFI/VM allocation semantics, weaken DMAR/RMRR/VT-d, or promote descriptor metadata to hardware authority. The implementation must account for `vm_page_try_reserve_pages()`/reservation count semantics and lock ordering before it is accepted.
+
+## 8. Cross-platform evidence (first pass)
+
+- Linux Intel VT-d `drivers/iommu/intel/iommu.c`: `copy_translation_tables()` reads the firmware `DMAR_RTADDR_REG` root and copies accepted structures into separately allocated kernel-owned root/context tables. `iommu_alloc_root_entry()` obtains the new root through `iommu_alloc_pages_node_sz()`; `iommu_set_root_entry()` publishes it with SRTP and waits for RTPS. This is a different ownership model from keeping an arbitrary firmware PFN and merely checking its VM state.
+- FreeBSD `sys/x86/iommu/intel_drv.c`: `ctx_obj` is an OBJT_PHYS VM object; `iommu_pgalloc()` allocates its root page, then `dmar_load_root_entry_ptr()` publishes it. `intel_idpgtbl.c::dmar_domain_alloc_pgtbl()` similarly allocates a physical page-table object and explicitly wires the root page. Context/page-table construction does not rely on PAGE_STATE_UNUSED.
+- WhateverXe/macOS: repository `b00t0x/WhateverXe` device selection lists ADL-N/Twin Lake IDs 46D0–46D4. Its README reports hardware tests on Alder Lake-N 16/24-EU systems and separately on MiniBook X N100, but says some ADL-N/Twin Lake internal eDP configurations remain unverified. This supports family/device recognition and tested platform scope, not a proof of RenkuOS EFI page ownership or VT-d root lifetime.
+- Windows: detailed DMA-remapping ownership comparison is still pending official WDDM/DMA-remapping documentation and must not be inferred from PCI recognition or from Windows kernel DMA protection alone.
+
+## 9. Run #32 checkpoint status
+
+- Remote source HEAD at this checkpoint: `f30acaa547d5266f17d2966f0d83628a3447f708`; only the journal and audit are being updated in this checkpoint.
+- Root cause: direct EFI inventory type-filter gate confirmed; live RTADDR descriptor type remains unobserved.
+- Proposed correction: exact-PFN VM claim plus typed EFI provenance; implementation NOT_YET_COMMITTED.
+- Host tests / offline pipeline / ISO: NOT_RUN.
+- Physical CHUWI: NOT_RUN and NOT_AUTHORIZED.
