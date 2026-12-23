@@ -196,6 +196,48 @@ jobs:
             exit "$rc"
           fi
 
+      - name: Publish isolated source-only candidate after full-checkout qualification
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          worktree="$RUNNER_TEMP/run30-base"
+          candidate_branch=run30-source-integration-candidate-20261223
+          test "$(git -C "$worktree" rev-parse HEAD)" = "$REQUIRED_BASE"
+          expected=(
+            experiments/run002/kernel/classify-candidate.py
+            experiments/run002/kernel/classify-report.py
+            experiments/run002/kernel/live-capture-bcs0.sh
+            experiments/run002/kernel/n150-candidate-report.cpp
+            experiments/run002/owner/DisplayPublisher.inc
+            experiments/run002/run-bcs0-host-tests.sh
+            tests/run002-probe-stack/build-route-host.sh
+            tests/run002-probe-stack/check-probe.sh
+            tests/run002-probe-stack/check-route.py
+            tests/run002-probe-stack/prepare-probe-mock.sh
+            tests/run002-probe-stack/route-host.cpp
+          )
+          git -C "$worktree" add -- "${expected[@]}"
+          git -C "$worktree" diff --cached --check
+          git -C "$worktree" diff --cached --name-only | LC_ALL=C sort > "$GITHUB_WORKSPACE/out/SOURCE-CANDIDATE-FILES.txt"
+          printf '%s\\n' "${expected[@]}" | LC_ALL=C sort > "$RUNNER_TEMP/source-candidate-expected.txt"
+          diff -u "$RUNNER_TEMP/source-candidate-expected.txt" "$GITHUB_WORKSPACE/out/SOURCE-CANDIDATE-FILES.txt"
+          counts="$(git -C "$worktree" diff --cached --numstat | awk '{a += $1; d += $2; n += 1} END {printf "%d %d %d\\n", n, a, d}')"
+          test "$counts" = "11 806 37"
+          test -z "$(git -C "$worktree" status --porcelain --untracked-files=all | grep -vE '^[AM] |^A  ' || true)"
+          git -C "$worktree" -c user.name="Cadiocto" -c user.email="95965192+Cadiocto@users.noreply.github.com" commit -m "CP37-D: integrate Run30 route observability diagnostics"
+          candidate="$(git -C "$worktree" rev-parse HEAD)"
+          parent="$(git -C "$worktree" rev-parse HEAD^1)"
+          test "$parent" = "$REQUIRED_BASE"
+          git -C "$worktree" show --stat --oneline --summary "$candidate" | tee "$GITHUB_WORKSPACE/out/SOURCE-CANDIDATE-COMMIT-STAT.txt"
+          git -C "$worktree" push origin "$candidate:refs/heads/$candidate_branch"
+          remote_candidate="$(git ls-remote origin "refs/heads/$candidate_branch" | awk '{print $1}')"
+          test "$remote_candidate" = "$candidate"
+          {
+            printf 'CANDIDATE_BRANCH=%s\\nCANDIDATE_SHA=%s\\nPARENT_SHA=%s\\n' "$candidate_branch" "$candidate" "$parent"
+            printf 'PATCH_SHA256=%s\\nFILES_ADDITIONS_DELETIONS=%s\\n' "$EXPECTED_PATCH_SHA256" "$counts"
+          } | tee "$GITHUB_WORKSPACE/out/SOURCE-CANDIDATE-COMMIT.txt"
+
       - name: Upload complete integration and host evidence
         if: always()
         uses: actions/upload-artifact@v4

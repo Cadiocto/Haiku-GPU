@@ -1,1 +1,1 @@
-Full diff accounting now includes newly created files via git add -N, retaining the detached worktree uncommitted.
+Recovery workflow now creates a fast-forwardable source-only candidate branch only after the actual full-checkout suite passes.
