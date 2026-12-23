@@ -14,7 +14,7 @@ diff --git a/headers/private/kernel/vm/vm_types.h b/headers/private/kernel/vm/vm
  
 +	bool IsPermanentlyClaimed() const { return permanent_claimed; }
 +	void SetPermanentlyClaimed(bool claimed) { permanent_claimed = claimed; }
-@@ -210,5 +210,5 @@
+@@ -210,5 +212,5 @@
  	InitState(PAGE_STATE_FREE);
  	busy = busy_io = false;
  	accessed = modified = false;
@@ -48,7 +48,7 @@ diff --git a/src/system/kernel/vm/vm_page.cpp b/src/system/kernel/vm/vm_page.cpp
  
  	state = newState;
  }
-@@ -1508,5 +1508,11 @@
+@@ -1508,5 +1513,11 @@
  static void
  free_page(vm_page* page, bool clear)
  {
@@ -60,7 +60,7 @@ diff --git a/src/system/kernel/vm/vm_page.cpp b/src/system/kernel/vm/vm_page.cpp
 +
  	DEBUG_PAGE_ACCESS_CHECK(page);
  	PAGE_ASSERT(page, !page->IsMapped());
-@@ -1556,4 +1556,9 @@
+@@ -1556,4 +1567,9 @@
  static void
  set_page_state(vm_page *page, int pageState)
  {
@@ -70,7 +70,7 @@ diff --git a/src/system/kernel/vm/vm_page.cpp b/src/system/kernel/vm/vm_page.cpp
 +		return;
 +	}
  	DEBUG_PAGE_ACCESS_CHECK(page);
-@@ -2661,5 +2661,69 @@
+@@ -2661,5 +2677,69 @@
  status_t
  vm_mark_page_range_inuse(page_num_t startPage, page_num_t length)
  {
