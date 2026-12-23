@@ -8,14 +8,12 @@ diff --git a/headers/private/kernel/vm/vm_types.h b/headers/private/kernel/vm/vm
  	bool					modified : 1;
 -	uint8					_unused : 1;
 +	uint8					permanent_claimed : 1;
-@@ -161,5 +161,7 @@
+@@ -161,3 +161,5 @@
  	VMCache* Cache() const
  		{ return cache_ref != NULL ? cache_ref->cache : NULL; }
  
 +	bool IsPermanentlyClaimed() const { return permanent_claimed; }
 +	void SetPermanentlyClaimed(bool claimed) { permanent_claimed = claimed; }
- 
- 	bool IsMapped() const
 @@ -210,5 +210,5 @@
  	InitState(PAGE_STATE_FREE);
  	busy = busy_io = false;
