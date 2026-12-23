@@ -216,8 +216,22 @@ NativeTranslatedHandoff handoff{nullptr,
 		assert(e==71 && f.power && f.display);
 		aperture={va,32*4096}; bits=39; domain=2; return f.mode!=NoGrant;
 	},[](void*,uint64_t e){return e==71 && f.step();},
-	[](void*,uint64_t e,DmaRange r,uint32_t){
-		return e==71 && f.power && n150_efi::classify(f.inv,r.start,r.bytes)==n150_efi::kReserved;
+	[](void*,uint64_t e,DmaRange r,uint32_t stage){
+		if (e!=71 || !f.power) return false;
+		const bool priorReservation=stage==N150_FAIL_STAGE_PRIOR_RESERVATION;
+		const bool priorRead=stage==N150_FAIL_STAGE_PRIOR_TABLE_READ;
+		const bool priorRecheck=stage==N150_FAIL_STAGE_PRIOR_TREE_RECHECK;
+		if (priorReservation || priorRead || priorRecheck) {
+			if (r.bytes!=kGpuPage || (r.start&(kGpuPage-1))
+				|| !n150_efi::isPredecessorCandidate(f.inv,r.start,r.bytes))
+				return false;
+			auto* page=vm_lookup_page(r.start/kGpuPage);
+			if (!page) return false;
+			if (page->IsPermanentlyClaimed()) return true;
+			if (priorRecheck) return false;
+			return vm_page_claim_range_inuse(r.start/kGpuPage,1)==B_OK;
+		}
+		return n150_efi::isReservedOrNvs(f.inv,r.start,r.bytes);
 	},[](void*,uint64_t e){return e==71 && f.power && f.display;},
 	[](void*,uint64_t e){return e==71 && f.power && f.display;},
 	[](void*,uint64_t,n150_phase,uint64_t,uint64_t,uint32_t,uint32_t){},
