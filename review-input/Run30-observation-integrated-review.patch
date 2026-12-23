@@ -1,1 +1,1033 @@
-Recovery transport corrected: binary gzip chunks are concatenated directly and decompressed before mandatory patch SHA-256 verification.
+diff --git a/experiments/run002/kernel/classify-candidate.py b/experiments/run002/kernel/classify-candidate.py
+index 2213306fde25554f3d6663f23b3ac727ded8d445..b402de77fc08a340d74b45055f15fb82576d2094 100644
+--- a/experiments/run002/kernel/classify-candidate.py
++++ b/experiments/run002/kernel/classify-candidate.py
+@@ -4,6 +4,7 @@
+ import argparse
+ from pathlib import Path
+ import re
++import runpy
+ import sys
+ 
+ MAX_REPORT_BYTES = 16384
+@@ -113,6 +114,18 @@ def classify(report):
+         raise ValueError("duplicate or contradictory capture marker")
+ 
+     rows = [line for line in lines if line.startswith("candidate_execution=")]
++    current = any(line.startswith(("platform_v1=", "platform_v2=valid", "candidate_observation=",
++                                   "candidate_report_exit=", "n150_report_exit=")) for line in lines)
++    # R17 used the same probe label with the historical combined platform line.
++    if any(line.startswith('probe_only ') for line in lines) and not any(
++            line.startswith('platform_v2=loaded ') for line in lines):
++        current = True
++    if current and any(row.startswith("candidate_execution=HARDWARE_PASSED") for row in rows):
++        raise ValueError("the historical pass validator cannot qualify CP37-D")
++    if current and (not rows or any(row.startswith("candidate_execution=NOT_RUN") for row in rows)):
++        diagnostic = runpy.run_path(Path(__file__).resolve().with_name("classify-report.py"))
++        diagnostic["current_idle"](report, lines)
++        return "NOT_RUN"
+     if not rows:
+         return "NOT_RUN"  # historical report without a separate execution ledger
+     if len(rows) != 1:
+diff --git a/experiments/run002/kernel/classify-report.py b/experiments/run002/kernel/classify-report.py
+index 824b0418df532db4f701fb52fce119dd4b6efc8a..308d89f1c8b6dd6a65b9112db56ba62ccaf90cd9 100644
+--- a/experiments/run002/kernel/classify-report.py
++++ b/experiments/run002/kernel/classify-report.py
+@@ -1,14 +1,100 @@
+ #!/usr/bin/env python3
+-"""Read a saved v3 report. This does not open a device or authorize DMA."""
++"""Read a saved probe report. This does not open a device or authorize DMA."""
+ import argparse
+ import re
++import runpy
+ from pathlib import Path
+ 
+ UNKNOWN = 'unknown'
+ STATES = r'(?:unknown|confirmed|rejected)'
+ FIELD = STATES
+ 
++def current_idle(data, lines):
++    """Narrow diagnostic for CP37-D NOT_RUN. Never issues hardware acceptance."""
++    # Reuse the wire grammar. Only the foreign-GPU case runs the guest gate.
++    grammar = runpy.run_path(Path(__file__).resolve().parents[1] /
++                             'boot/verify-guest-report-bcs0.py')
++    if len(data.encode('ascii')) > 16384 or any(ord(c) < 32 and c != '\n' for c in data):
++        raise ValueError('bad capture size or control character')
++    if len(lines) < 6 or lines[0] != 'RENKU-N150 RUN002 read-only report v5':
++        raise ValueError('expected CP37-D v5 capture')
++    if lines[2] == 'pci_8086_46d4_1e50_8039=rejected source=pci.bus_manager matches=0 revision=0':
++        grammar['verify'](data)
++        return 'FOREIGN_GPU candidate_execution=NOT_RUN'
++    if lines[2] != 'pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0':
++        raise ValueError('unsupported PCI inventory for N150 idle diagnostic')
++    if lines[-3:] != ['n150_report_exit=0', 'candidate_report_exit=0', 'capture=complete']:
++        raise ValueError('incomplete CP37-D report')
++    if not grammar['CANDIDATE'].fullmatch(lines[-4]):
++        raise ValueError('expected an idle ledger with explicit zero masks, inspect raw candidate result')
++    v1 = grammar['V1'].fullmatch(lines[-6])
++    v2 = grammar['V2'].fullmatch(lines[-5])
++    if not v1 or not v2 or any(v2[k] != val for k, val in v1.groupdict().items()):
++        raise ValueError('invalid or inconsistent idle v1/v2')
++    expected = dict(modules='7f', live='1', phase='none', engines='00', failed='0',
++                    parked='0', restored='0', picture='not_checked',
++                    prior='unknown', selected='unknown', format='0')
++    if any(v1[k] != val for k, val in expected.items()):
++        raise ValueError('unexpected platform activity or incomplete Live inventory')
++    if (v2['cleanup'], v2['cleanup_native']) not in {('NOT_REPORTED', '-2147483648'), ('OK', '0')}:
++        raise ValueError('inconsistent cleanup')
++    prefix = lines[:-6]
++    window = 'single_sample'
++    if prefix and prefix[-1].startswith('candidate_observation='):
++        if prefix[-1] != ('candidate_observation=bounded first=NOT_RUN samples=6 '
++                          'saw_running=0 last=NOT_RUN end=window'):
++            raise ValueError('observation contradicts NOT_RUN')
++        window = 'bounded_window'
++        prefix = prefix[:-1]
++    # Require the complete parsed two-remapper profile shown on the N150.
++    if len(prefix) != 15 or not re.fullmatch(
++            r'efi_boot_inventory=valid records=[1-9][0-9]* bytes=[1-9][0-9]* authority=none', prefix[1]):
++        raise ValueError('unexpected record count or EFI inventory')
++    if (prefix[3] != 'dmar=confirmed source=ACPICA stage=parsed status=0'
++            or not re.fullmatch(r'table_bytes=136 revision=2 flags=05 header_checksum=[0-9a-f]{2}', prefix[4])
++            or prefix[5] != 'DRHD=2 RMRR=1 address_bits=39'
++            or prefix[6] != 'firmware_scope_0000_00_02_0=confirmed source=DMAR (not an OS attachment)'
++            or prefix[9] != 'vtd_snapshot=confirmed identity_dma_candidate=confirmed'
++            or prefix[10] != 'boot_layout=confirmed boot_area=confirmed stride=4800 active_scanout=confirmed'
++            or not prefix[12].startswith('ggtt_scanout_sample=observed ')
++            or not re.fullmatch(r'native_pin_selftest=1 display_owner_module=1 display_owner_state=[01]'
++                                r' \(no GPU DMA\)', prefix[13])
++            or prefix[14] != 'probe_only submission_enabled=0 see_candidate_execution=1 blocker_code=6'):
++        raise ValueError('outside the Run 30 idle diagnostic profile')
++    if int(v1['cap'], 16) in (0, (1 << 64)-1) or int(v1['ecap'], 16) == (1 << 64)-1:
++        raise ValueError('invalid capabilities for the observed IGD')
++    # Also validate table, coverage, both GSTS samples, GGTT and owner fields.
++    probe = _probe(data)
++    if 'probe_only=6' not in probe:
++        raise ValueError('missing probe-only evidence')
++    return (probe + ' candidate_execution=NOT_RUN NO_START_OBSERVED observation='
++            + window + ' cause=UNRESOLVED hardware_acceptance=NOT_CLAIMED')
++
++
+ def classify(data):
++    lines = data.splitlines()
++    current = any(line.startswith(('platform_v1=', 'platform_v2=valid', 'candidate_observation=',
++                                   'candidate_report_exit=', 'n150_report_exit=')) for line in lines)
++    # R17 used the same probe label with the historical combined platform line.
++    if any(line.startswith('probe_only ') for line in lines) and not any(
++            line.startswith('platform_v2=loaded ') for line in lines):
++        current = True
++    if current:
++        outcomes = [line for line in lines if line.startswith('candidate_execution=')]
++        if len(outcomes) != 1:
++            raise ValueError('missing or duplicate candidate ledger')
++        if outcomes[0].startswith('candidate_execution=NOT_RUN'):
++            return current_idle(data, lines)
++        if not outcomes[0].startswith(('candidate_execution=BLOCKED ', 'candidate_execution=FAILED ',
++                                       'candidate_execution=QUARANTINED ', 'candidate_execution=HARDWARE_PASSED ')):
++            raise ValueError('unsupported or nonterminal candidate state')
++        if not any(line.startswith('probe_only ') for line in lines):
++            raise ValueError('missing probe-only marker')
++        return _probe(data) + ' scope=PROBE_ONLY candidate=REVIEW_SEPARATELY'
++    return _probe(data)
++
++
++def _probe(data):
+     lines = data.splitlines()
+     if not lines or lines[0] not in (
+         'RENKU-N150 RUN002 read-only report v3', 'RENKU-N150 RUN002 read-only report v4',
+@@ -36,7 +122,13 @@ def classify(data):
+     proof = match(
+         rf'protected_dma_ranges=({FIELD}) dma_owner=({FIELD}) ggtt_owner=({FIELD}) '
+         rf'bcs_owner=({FIELD}) bcs_context_46d4=({FIELD})')
+-    (blocker,) = match(r'submission_enabled=0 hardware_acceleration_tested=0 blocker_code=(\d+)')
++    modern = version == 5 and any(line.startswith('probe_only ') for line in lines)
++    if modern:
++        if sum(line.startswith(('probe_only ', 'submission_enabled=')) for line in lines) != 1:
++            raise ValueError('ambiguous probe format')
++        (blocker,) = match(r'probe_only submission_enabled=0 see_candidate_execution=1 blocker_code=(\d+)')
++    else:
++        (blocker,) = match(r'submission_enabled=0 hardware_acceleration_tested=0 blocker_code=(\d+)')
+     physical_stamp = ''
+     if version >= 4:
+         stage_ggtt, kib, pages, runs = match(
+@@ -115,7 +207,7 @@ def classify(data):
+         raise ValueError('VT-d snapshot contradicts translation and blocker summary')
+     return (f'{summary}; DMAR rev={rev} parsed; translation snapshot: ' +
+             ', '.join(f'DRHD[{i}]={s}' for i,s in enumerate(state)) +
+-            '; BLOCKED: DMA ownership not proved')
++            (' probe_only=6 dma_owner=unknown' if modern else '; BLOCKED: DMA ownership not proved'))
+ 
+ def main():
+     parser = argparse.ArgumentParser(description=__doc__)
+diff --git a/experiments/run002/kernel/live-capture-bcs0.sh b/experiments/run002/kernel/live-capture-bcs0.sh
+index daf1d83caf307961ae24a7f4db893306fff4e335..cda03b7d93a376e6e71a1d36bf589556b298dd62 100644
+--- a/experiments/run002/kernel/live-capture-bcs0.sh
++++ b/experiments/run002/kernel/live-capture-bcs0.sh
+@@ -3,6 +3,78 @@
+ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
+ 	&& [ -d /boot/home/Desktop ]; then
+ 	(
++		n150_route_context() (
++			# CP37D_ROUTE_BEGIN
++			# Passive context only. No driver device, report utility, PCI or MMIO access.
++			printf '%s\n' 'format=renku_route_1' 'scope=observations_only'
++			# listimage prints addresses and other teams. Keep only known image names
++			# under a matching team heading. No match is inconclusive.
++			if [ -x /system/bin/listimage ]; then
++				/system/bin/listimage app_server 2>/dev/null | (
++					app=0
++					seen=0
++					while IFS= read -r line; do
++						case "$line" in
++							TEAM*' (/system/servers/app_server'*|TEAM*' (/boot/system/servers/app_server'*|TEAM*' (app_server'*)
++								app=1 ;;
++							TEAM*|'KERNEL TEAM:'*) app=0 ;;
++						esac
++						[ "$app" -eq 1 ] || continue
++						case "$line" in
++							*/intel_extreme_n150.accelerant) image=intel_extreme_n150 ;;
++							*/intel_extreme.accelerant) image=intel_extreme ;;
++							*/framebuffer.accelerant) image=framebuffer ;;
++							*/vesa.accelerant) image=vesa ;;
++							*) continue ;;
++						esac
++						printf 'app_server_image=%s\n' "$image"
++						seen=1
++					done
++					[ "$seen" -eq 1 ] || printf '%s\n' 'app_server_image=unknown'
++				)
++			else
++				printf '%s\n' 'app_server_image=unknown'
++			fi
++			logdir=$(/system/bin/finddir B_SYSTEM_LOG_DIRECTORY 2>/dev/null) || logdir=
++			if [ -n "$logdir" ] && [ -f "$logdir/syslog" ] && [ -r "$logdir/syslog" ]; then
++				printf '%s\n' 'syslog=readable' 'syslog_scope=unverified_boot'
++				while IFS= read -r line; do
++					case "$line" in
++						*'n150_route stage=exercise_enter') printf '%s\n' 'route=exercise_enter' ;;
++						*'n150_route stage='*' status='*)
++							item="${line##*n150_route stage=}"
++							stage="${item%% status=*}"
++							value="${item#* status=}"
++							case "$stage" in
++								busy|owner_module|pci_reserve|n150_open|attach|detach|panel_delete|pci_release|exercise_module|exercise_return) ;;
++								*) continue ;;
++							esac
++							number="${value#-}"
++							case "$number" in ''|*[!0-9]*) continue ;; esac
++							[ "${#number}" -le 10 ] || continue
++							printf 'route=%s status=%s\n' "$stage" "$value" ;;
++						*'intel_extreme:'*'init_hardware()'*) printf '%s\n' 'intel=init_hardware' ;;
++						*'intel_extreme:'*'init_driver()'*) case "$line" in *'uninit_driver()'*) printf '%s\n' 'intel=uninit_driver' ;; *) printf '%s\n' 'intel=init_driver' ;; esac ;;
++						*'intel_extreme:'*'Intel gfx deviceID: 0x46d4'*) printf '%s\n' 'intel=matched_46d4' ;;
++						*'intel_extreme:'*'AGP GART module unavailable'*) printf '%s\n' 'intel=gart_unavailable' ;;
++						*'intel_extreme:'*'pci module unavailable'*) printf '%s\n' 'intel=pci_unavailable' ;;
++						*'intel_extreme:'*'publish_devices()'*) printf '%s\n' 'intel=publish_devices' ;;
++						*'intel_extreme:'*'device_open: initialization failed!'*) printf '%s\n' 'intel=open_failed' ;;
++						*'intel_extreme:'*'device_open('*) printf '%s\n' 'intel=device_open' ;;
++						*'intel_extreme:'*'N150: no valid boot framebuffer record'*) printf '%s\n' 'intel=no_boot_fb' ;;
++						*'intel_extreme:'*'N150: GOP '*) printf '%s\n' 'intel=gop' ;;
++						*'intel_extreme:'*'N150: unsupported boot layout'*) printf '%s\n' 'intel=layout_rejected' ;;
++						*'intel_extreme:'*'N150: boot mapping missing'*) printf '%s\n' 'intel=boot_area_rejected' ;;
++						*'intel_extreme:'*'N150: no unique compatible'*) printf '%s\n' 'intel=plane_rejected' ;;
++						*'intel_extreme:'*'N150: preserved Intel scanout'*) printf '%s\n' 'intel=scanout_mapped' ;;
++					esac
++				done <"$logdir/syslog"
++			else
++				printf '%s\n' 'syslog=unavailable'
++			fi
++			printf '%s\n' 'route_context=end'
++			# CP37D_ROUTE_END
++		)
+ 		umask 077
+ 		report=/boot/home/Desktop/.renku-n150-bcs0.$$
+ 		probe_status=127
+@@ -10,6 +82,15 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
+ 		if (set -C; : >"$report") 2>/dev/null; then
+ 			/system/bin/n150-report >"$report" 2>&1
+ 			probe_status=$?
++			unset N150_OBSERVE_LEDGER
++			if [ "$probe_status" -eq 0 ]; then
++				while IFS= read -r line; do
++					case "$line" in
++						'pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0')
++							export N150_OBSERVE_LEDGER=1 ;;
++					esac
++				done <"$report"
++			fi
+ 			/system/bin/n150-candidate-report >>"$report" 2>&1
+ 			candidate_status=$?
+ 			printf 'n150_report_exit=%u\ncandidate_report_exit=%u\n' \
+@@ -20,6 +101,12 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
+ 				printf 'capture=failed (diagnostics incomplete; no command is implied)\n' >>"$report"
+ 			fi
+ 			/bin/mv -f "$report" /boot/home/Desktop/RENKU-N150-RUN002.txt
++			if [ "${N150_OBSERVE_LEDGER:-0}" = 1 ]; then
++				trace=/boot/home/Desktop/.renku-n150-route.$$
++				if (set -C; : >"$trace") 2>/dev/null; then
++					n150_route_context >"$trace" && /bin/mv -f "$trace" /boot/home/Desktop/RENKU-N150-ROUTE.txt
++				fi
++			fi
+ 		fi
+ 	) &
+ fi
+diff --git a/experiments/run002/kernel/n150-candidate-report.cpp b/experiments/run002/kernel/n150-candidate-report.cpp
+index 5322d99969106c6af2de59ad8e9245bbe9d44703..1c495cb73a4e4cb03d33bcb7ceb176c6a764d58a 100644
+--- a/experiments/run002/kernel/n150-candidate-report.cpp
++++ b/experiments/run002/kernel/n150-candidate-report.cpp
+@@ -2,6 +2,8 @@
+ #include <fcntl.h>
+ #include <inttypes.h>
+ #include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
+ #include <sys/ioctl.h>
+ #include <unistd.h>
+ #include "CandidateBootResult.h"
+@@ -65,6 +67,34 @@ static void printCandidate(const n150_candidate_result& r)
+ 		n150_outcome_name(r.outcome),r.startup,r.teardown,r.copy,r.copyResult,
+ 		r.fill,r.fillResult,r.submitted,r.verified,r.elapsedUs);
+ }
++// Read the existing exercise ledger on the same descriptor. Each new open
++// would run the full probe again. Only the Live capture opts into waiting.
++static bool readBootResult(int fd,n150_candidate_result& result)
++{
++	const char* mode=getenv("N150_OBSERVE_LEDGER");
++	const bool observe=mode && strcmp(mode,"1")==0;
++	uint32_t first=N150_NOT_RUN;
++	bool running=false;
++	for (unsigned i=0;;++i) {
++		n150_candidate_result next{};
++		if (ioctl(fd,RENKU_N150_READ_BOOT_RESULT,&next,sizeof(next))!=0
++			|| !n150_valid_outcome(next) || (running && next.outcome==N150_NOT_RUN))
++			return false;
++		result=next;
++		if (!observe) return true;
++		if (i==0) first=next.outcome;
++		running=running || next.outcome==N150_RUNNING;
++		const bool pending=next.outcome==N150_NOT_RUN || next.outcome==N150_RUNNING;
++		if (!pending || i==5) {
++			printf("candidate_observation=bounded first=%s samples=%u saw_running=%u "
++				"last=%s end=%s\n",n150_outcome_name(first),i+1,running?1u:0u,
++				n150_outcome_name(next.outcome),pending?"window":"terminal");
++			return true;
++		}
++		if (sleep(1)!=0) return false;
++	}
++}
++
+ int main()
+ {
+ 	const int fd=open("/dev/misc/n150_run002",O_RDONLY);
+@@ -73,7 +103,7 @@ int main()
+ 	n150_candidate_result result{};
+ 	n150_platform_status v1{};
+ 	n150_platform_status_v2 v2{};
+-	const bool haveResult=ioctl(fd,RENKU_N150_READ_BOOT_RESULT,&result,sizeof(result))==0;
++	const bool haveResult=readBootResult(fd,result);
+ 	const bool haveV1=ioctl(fd,RENKU_N150_READ_PLATFORM,&v1,sizeof(v1))==0;
+ 	const bool haveV2=ioctl(fd,RENKU_N150_READ_PLATFORM_V2,&v2,sizeof(v2))==0;
+ 	// A v3 diagnostic may explain an unrepresentable v2 cleanup failure.
+diff --git a/experiments/run002/owner/DisplayPublisher.inc b/experiments/run002/owner/DisplayPublisher.inc
+index 57e2841dc69742779e4005e044120d0efee6a5ef..885182d156c371475c2a3dd42f0f24bcafd3591d 100644
+--- a/experiments/run002/owner/DisplayPublisher.inc
++++ b/experiments/run002/owner/DisplayPublisher.inc
+@@ -9,15 +9,25 @@ uint64_t sPublisher=0;
+ bool sRetained=false;
+ constexpr char kCandidateTag[]="intel_extreme_n150_candidate";
+ 
++// Only report the status of calls the panel path already makes. A successful
++// display open and the result of the exercise are independent.
++status_t panelTrace(const char* stage,status_t code)
++{
++	dprintf("n150_route stage=%s status=%d\n",stage,int(code));
++	return code;
++}
++
+ status_t claimPanelOwner(const pci_info& p)
+ {
+-	if (sBoundOwner || sRetained) return B_BUSY;
++	if (sBoundOwner || sRetained) return panelTrace("busy",B_BUSY);
+ 	n150_display_owner_info* owner=nullptr;
+ 	auto res=get_module(RENKU_N150_DISPLAY_OWNER,reinterpret_cast<module_info**>(&owner));
++	panelTrace("owner_module",res);
+ 	if (res!=B_OK) return res;
+ 	// Reserve before reading display registers or mapping the GOP aperture.
+ 	// Use a resident module cookie, not a pointer to a disposable intel_info.
+ 	res=gPCI->reserve_device(p.bus,p.device,p.function,kCandidateTag,owner);
++	panelTrace("pci_reserve",res);
+ 	if (res!=B_OK) {
+ 		put_module(RENKU_N150_DISPLAY_OWNER);
+ 		return res;
+@@ -31,12 +41,13 @@ bool unbindPanelOwner(const pci_info& p)
+ 	if (!sBoundOwner) return true;
+ 	// Unpublish BEFORE releasing the panel mapping. On quarantine keep
+ 	// the mapping, PCI reservation and module ref until reboot.
+-	if (sPublisher && sBoundOwner->detach(sPublisher)!=B_OK) {
++	if (sPublisher && panelTrace("detach",sBoundOwner->detach(sPublisher))!=B_OK) {
+ 		sRetained=true;
+ 		return false;
+ 	}
+ 	sPublisher=0;
+-	if (gPCI->unreserve_device(p.bus,p.device,p.function,kCandidateTag,sBoundOwner)!=B_OK) {
++	const auto released=gPCI->unreserve_device(p.bus,p.device,p.function,kCandidateTag,sBoundOwner);
++	if (panelTrace("pci_release",released)!=B_OK) {
+ 		sRetained=true;
+ 		return false;
+ 	}
+@@ -49,18 +60,25 @@ status_t openOwnedPanel(intel_info* p)
+ 	auto res=claimPanelOwner(*p->pci);
+ 	if (res!=B_OK) return res;
+ 	res=n150_open(p);
++	panelTrace("n150_open",res);
+ 	if (res==B_OK) {
+ 		res=sBoundOwner->attach(p->pci,p->panel_area,&sPublisher);
++		panelTrace("attach",res);
+ 		if (res!=B_OK) {
+-			delete_area(p->panel_area);
++			panelTrace("panel_delete",delete_area(p->panel_area));
+ 			p->panel_area=-1;
+ 		}
+ 	}
+ 	if (res!=B_OK) unbindPanelOwner(*p->pci);
+ 	else {
+ 		n150_candidate_boot_exercise* exercise=nullptr;
+-		if (get_module(RENKU_N150_BOOT_EXERCISE,reinterpret_cast<module_info**>(&exercise))==B_OK) {
+-			exercise->start_once(); // no profile, no DMA, no writes
++		const auto loaded=get_module(RENKU_N150_BOOT_EXERCISE,
++			reinterpret_cast<module_info**>(&exercise));
++		if (panelTrace("exercise_module",loaded)==B_OK) {
++			// This existing call can initiate hardware work. Never retry it here.
++			dprintf("n150_route stage=exercise_enter\n");
++			const auto result=exercise->start_once();
++			panelTrace("exercise_return",result);
+ 			put_module(RENKU_N150_BOOT_EXERCISE);
+ 		}
+ 	}
+diff --git a/experiments/run002/run-bcs0-host-tests.sh b/experiments/run002/run-bcs0-host-tests.sh
+index 45981dd0d25dd201ad71da0c0287196dac6c406e..1be9298e8f1f812cf458f186b85429b24aa2b756 100644
+--- a/experiments/run002/run-bcs0-host-tests.sh
++++ b/experiments/run002/run-bcs0-host-tests.sh
+@@ -114,4 +114,5 @@ mkdir -p "$work/probe-stack-old"
+ git archive "$probe_base" | tar -x -C "$work/probe-stack-old"
+ bash tests/run002-probe-stack/check-probe.sh "$work/probe-stack-old" "$PWD"
+ bash tests/run002-probe-stack/check-diagnostic-opens.sh
++python3 -W error::SyntaxWarning -B tests/run002-probe-stack/check-route.py
+ printf 'CP37D_BCS0_HOST_QUALIFICATION=PASS\n'
+diff --git a/tests/run002-probe-stack/build-route-host.sh b/tests/run002-probe-stack/build-route-host.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..d4e5bb2990aaaa71f5aaca4ab87919fc4b184aab
+--- /dev/null
++++ b/tests/run002-probe-stack/build-route-host.sh
+@@ -0,0 +1,22 @@
++#!/usr/bin/env bash
++# SPDX-License-Identifier: MIT
++# Run in a new temporary directory. Uses no installed OS headers or devices.
++set -euo pipefail
++here=$(cd "$(dirname "$0")" && pwd)
++root=$(realpath "$1")
++run=$root/experiments/run002
++intel=$root/src/add-ons/kernel/drivers/graphics/intel_extreme
++bash "$here/prepare-probe-mock.sh" "$root"
++test ! -e mock/vm/vm.h || exit 1
++touch mock/vm/vm.h
++cxx=g++
++flags=(-std=c++17 -O2 -Wall -Wextra -Werror -fno-strict-aliasing
++        -fno-exceptions -fno-rtti -fstack-usage -fsanitize=undefined
++        -fno-sanitize-recover=all -Imock -I"$run" -I"$run"/{kernel,owner,acpi,pci}
++        -I"$root/headers/private/graphics/intel_extreme" -I"$intel")
++"$cxx" "${flags[@]}" -c "$run/kernel/Run002Module.bcs0.cpp" -o probe.o
++"$cxx" "${flags[@]}" -Dmain=n150_report_main -c "$run/kernel/n150-report.cpp" -o report.o
++"$cxx" "${flags[@]}" -Dmain=n150_candidate_report_main -c "$run/kernel/n150-candidate-report.cpp" -o candidate.o
++"$cxx" "${flags[@]}" "$here/route-host.cpp" probe.o report.o candidate.o \
++   -Wl,--wrap=open -Wl,--wrap=read -Wl,--wrap=__read -Wl,--wrap=__read_chk \
++   -Wl,--wrap=ioctl -Wl,--wrap=close -Wl,--wrap=sleep -o route-host
+diff --git a/tests/run002-probe-stack/check-probe.sh b/tests/run002-probe-stack/check-probe.sh
+index dc2bda343c2db458646649f2ab40baa3318711c2..98a138b8db9ca05ce378f5e3fac53a10f7db5d83 100644
+--- a/tests/run002-probe-stack/check-probe.sh
++++ b/tests/run002-probe-stack/check-probe.sh
+@@ -11,33 +11,7 @@ work=$(mktemp -d)
+ trap 'rm -rf "$work"' EXIT
+ cd "$work"
+ g++ --version | head -1
+-cp -R "$old/tests/run002-mmio-mock" mock
+-python3 - <<'PY'
+-from pathlib import Path
+-def adjust(file, needle, replacement):
+-    p=Path("mock")/file
+-    s=p.read_text()
+-    assert s.count(needle) == 1
+-    p.write_text(s.replace(needle,replacement))
+-adjust("KernelExport.h","struct module_info { int unused; };", """
+-using uint8=uint8_t;
+-using uint32=uint32_t;
+-using uint64=uint64_t;
+-using int32=int32_t;
+-#if !__STDC_HOSTED__
+-extern "C" void* malloc(size_t) noexcept;
+-extern "C" void free(void*) noexcept;
+-#endif
+-constexpr int B_BAD_VALUE=-6, B_NOT_SUPPORTED=-7, B_NO_MEMORY=-8, B_ENTRY_NOT_FOUND=-9,
+- B_NAME_IN_USE=-10, B_BUFFER_OVERFLOW=-11, B_MODULE_INIT=1, B_MODULE_UNINIT=2;
+-struct module_info { const char* name; uint32 flags; status_t (*ops)(int32,...); };
+-void dprintf(const char*,...);
+-""")
+-Path("mock/module.h").write_text('#pragma once\n#include <KernelExport.h>\n')
+-adjust("PCI.h","bus,device,function,header_type;","bus,device,function,header_type,revision,class_base; uint16_t vendor_id,device_id;")
+-adjust("PCI.h","uint32_t base_registers","uint16_t subsystem_vendor_id,subsystem_id; uint32_t base_registers")
+-adjust("frame_buffer_console.h","int32_t area;","int32_t area; uintptr_t frame_buffer;")
+-PY
++bash "$here/prepare-probe-mock.sh" "$old"
+ flags=(-std=c++17 -O2 -Wall -Wextra -Werror -fno-omit-frame-pointer -fno-strict-aliasing
+        -fstack-usage -ffunction-sections -fdata-sections -mno-red-zone -fno-exceptions -fno-rtti)
+ for rev in old new; do
+diff --git a/tests/run002-probe-stack/check-route.py b/tests/run002-probe-stack/check-route.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..9af31e6b2eadfb4a7c6b41372875b07f47fce3e1
+--- /dev/null
++++ b/tests/run002-probe-stack/check-route.py
+@@ -0,0 +1,176 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: MIT
++"""Linux host only. Compile production code against in-memory fixtures."""
++from pathlib import Path
++import os
++import re
++import runpy
++import subprocess as sp
++import tempfile
++
++here = Path(__file__).resolve().parent
++repo = here.parents[1]
++run = repo / 'experiments/run002'
++capture = (run / 'kernel/live-capture-bcs0.sh').read_text()
++assert not any(k in capture for k in ('/dev/graphics', 'start_once', 'CandidateBootExercise'))
++assert capture.count('/system/bin/n150-candidate-report >>') == 1
++assert capture.count('/system/bin/n150-report >') == 1
++parse = runpy.run_path(run / 'kernel/classify-report.py')['classify']
++ledger = runpy.run_path(run / 'kernel/classify-candidate.py')['classify']
++guest = runpy.run_path(run / 'boot/verify-guest-report-bcs0.py')['verify']
++base_env = os.environ.copy()
++base_env.pop('N150_OBSERVE_LEDGER', None)
++
++
++def reject(parser, text):
++    try:
++        parser(text)
++    except ValueError:
++        return
++    raise AssertionError('unexpectedly accepted contradictory data')
++
++
++def test_capture(tmp, text, trace, *, foreign=False, fail=False, no_log=False):
++    """Run the exact capture block under sh, substituting only fixture paths."""
++    with tempfile.TemporaryDirectory(dir=tmp) as path:
++        root = Path(path)
++        # No shell metacharacters in substituted absolute paths.
++        assert re.fullmatch(r'[/a-zA-Z0-9._-]+', path)
++        prefix, suffix = text.split('probe_only ', 1)
++        line, rest = suffix.split('\n', 1)
++        (root / 'probe').write_text(prefix + 'probe_only ' + line + '\n')
++        (root / 'result').write_text(rest.split('n150_report_exit=')[0])
++
++        def script(name, source):
++            dest = root / name
++            dest.write_text('#!/bin/sh\ncd "' + path + '" || exit 1\n' + source + '\n')
++            dest.chmod(0o700)
++
++        script('n150-report', 'echo probe >>calls\ncat probe')
++        script('n150-candidate-report', 'echo ledger >>calls\n'
++               'echo "$N150_OBSERVE_LEDGER" >mode\ncat result\nexit ' + ('2' if fail else '0'))
++        script('finddir', 'test "$1" = B_SYSTEM_LOG_DIRECTORY && pwd')
++        if not no_log:
++            script('listimage', """test "$1" = app_server || exit 1
++echo 'TEAM  381 (/boot/system/servers/app_server ):'
++echo '123 0xabcdef 0x222 0 0 /boot/system/add-ons/accelerants/framebuffer.accelerant'
++echo 'TEAM  700 (/bin/listimage app_server):'
++echo '124 0xabcdef 0x111 0 0 /tmp/vesa.accelerant'""")
++            (root / 'syslog').write_text(
++                'private path 0xabcdef\nKERN: intel_extreme: CALLED status_t device_open(...)\n'
++                'KERN: intel_extreme: N150: preserved Intel scanout pipe=0, mode locked\n'
++                'KERN: n150_route stage=attach status=0 private address 0xabcdef\n'
++                'KERN: n150_route stage=bad_field status=-13\n' + trace)
++        code = capture.replace('/system/bin/', path + '/').replace('/boot/home/Desktop', path)
++        sp.run(['/bin/sh', '-c', code + '\nwait\n'], check=True, cwd=path, timeout=10,
++               env=dict(base_env, N150_OBSERVE_LEDGER='1'))
++        assert (root / 'calls').read_text() == 'probe\nledger\n'
++        assert (root / 'mode').read_text().strip() == ('' if foreign else '1')
++        actual = (root / 'RENKU-N150-RUN002.txt').read_text()
++        side = root / 'RENKU-N150-ROUTE.txt'
++        if fail:
++            assert 'candidate_report_exit=2\ncapture=failed' in actual
++            assert 'capture=complete' not in actual
++        else:
++            assert actual == text
++        if foreign:
++            assert guest(actual) and not side.exists()
++            return
++        context = side.read_text()
++        assert context.endswith('route_context=end\n')
++        if no_log:
++            assert 'syslog=unavailable' in context and 'app_server_image=unknown' in context
++            return
++        for expected in ('app_server_image=framebuffer', 'intel=device_open',
++                         'intel=scanout_mapped', 'route=pci_reserve status=-1'):
++            assert expected in context, context
++        for private in ('0xabcdef', 'private', 'vesa', 'bad_field', 'route=attach', 'fixture='):
++            assert private not in context, context
++
++
++with tempfile.TemporaryDirectory() as work:
++    sp.run(['bash', str(here / 'build-route-host.sh'), str(repo)], check=True, cwd=work)
++    total = 0
++
++    def execute(case, rc=0, observe=True, starts=0, samples=6):
++        global total
++        env = dict(base_env, N150_OBSERVE_LEDGER='1') if observe else base_env
++        p = sp.run([str(Path(work) / 'route-host'), case], text=True, capture_output=True,
++                   env=env, timeout=8)
++        out, log = p.stdout, p.stderr
++        assert p.returncode == rc, (case, p.returncode, log, out)
++        assert f'probes=2 boot_reads={samples} ' in log and f'mock_starts={starts} ' in log, log
++        assert log.count('stage=exercise_enter') == starts
++        assert log.count('stage=exercise_return') == starts
++        if rc == 2:
++            assert 'candidate_report=INVALID' in log and '\ncandidate_execution=' not in out
++        elif rc == 4:
++            assert 'candidate_execution=RUNNING' in out and 'capture=complete' not in out
++        else:
++            assert out.endswith('capture=complete\n')
++            assert out.count('submitted_mask=0 verified_mask=0') == 1
++            if case != 'foreign':
++                assert 'probe_only submission_enabled=0 see_candidate_execution=1 blocker_code=6' in out
++                reject(guest, out)
++        total += 1
++        print('HOST', log.splitlines()[-1], 'observe=' + str(int(observe)))
++        return out, log
++
++    initial, _ = execute('initial', observe=False, samples=1)
++    assert 'observation=single_sample' in parse(initial)
++    assert 'NO_START_OBSERVED' in parse(initial) and ledger(initial) == 'NOT_RUN'
++    events = dict(owner='owner_module status=-9', pci='pci_reserve status=-1',
++                  panel='n150_open status=-8', attach='attach status=-3', retain='pci_release status=-1')
++    for fault, marker in events.items():
++        out, log = execute(fault, observe=False, samples=1)
++        assert out == initial and marker in log
++    print('PASS identical ledger bytes for unopened display and five different injected failure paths')
++    for fault, marker in events.items():
++        out, log = execute(fault)
++        assert marker in log and ledger(out) == 'NOT_RUN'
++        assert 'observation=bounded_window' in parse(out)
++        if fault == 'retain':
++            assert log.index('attach status=-3') < log.index(marker) and 'refs=1' in log
++        if fault == 'pci':
++            for options in ({}, {'no_log': True}, {'fail': True}):
++                test_capture(work, out, log, **options)
++    foreign, _ = execute('foreign', observe=False, samples=1)
++    assert guest(foreign) and 'FOREIGN_GPU' in parse(foreign)
++    test_capture(work, foreign, '', foreign=True)
++    print('PASS capture, error exit, redaction, unavailable syslog and unmodified foreign-GPU grammar')
++    assert execute('late', observe=False, samples=1)[0] == initial
++    late, _ = execute('late', starts=1, samples=3)
++    assert 'first=NOT_RUN samples=3 saw_running=0 last=BLOCKED' in late
++    assert 'phase=prior_tree' in late and ledger(late) == 'BLOCKED'
++    assert 'NO_START_OBSERVED' not in parse(late)
++    assert 'saw_running=1 last=BLOCKED' in execute('progress', starts=1, samples=3)[0]
++    for case in ('blocked', 'detach', 'between'):
++        out, log = execute(case, starts=1, samples=1)
++        assert 'candidate_execution=BLOCKED' in out and ledger(out) == 'BLOCKED'
++        if case in ('detach', 'between'):
++            assert 'display_owner_state=0' in out
++    exercise, log = execute('exercise')
++    assert 'exercise_module status=-9' in log and 'display_owner_state=1' in exercise
++    assert ledger(exercise) == 'NOT_RUN'
++    assert 'identity_dma_candidate=rejected' in execute('translation')[0]
++    execute('running', rc=4)
++    for case, n in [('ioerr', 2), ('first_bad', 1), ('malformed', 2), ('transition', 3),
++                    ('interrupted', 1), ('contradiction', 6)]:
++        execute(case, rc=2, samples=n)
++    bad = [('reserved=0/0', 'reserved=1/0'), ('v1_phase=none', 'v1_phase=prior_tree'),
++           ('candidate_report_exit=0', 'candidate_report_exit=1'), ('capture=complete', ''),
++           ('submitted_mask=0', 'submitted_mask=3'), ('gpu_submission=NONE', 'gpu_submission=PUBLISHED'),
++           ('candidate_execution=NOT_RUN', 'other=NOT_RUN'), ('display_owner_state=0', 'display_owner_state=3'),
++           ('first_failure=NONE', 'first_failure=TREE_CHANGED'), ('blocker_code=6', 'blocker_code=2'),
++           ('cleanup_status=NOT_REPORTED', 'cleanup_status=FAILED'),
++           ('capture=complete', 'candidate_execution=NOT_RUN\ncapture=complete'),
++           ('capture=complete', 'capture=complete\ncapture=complete')]
++    for old, new in bad:
++        assert old in initial
++        for parser in (parse, ledger):
++            reject(parser, initial.replace(old, new))
++    truncated = initial.split('platform_v1=')[0] + 'capture=complete\n'
++    for parser in (parse, ledger):
++        reject(parser, truncated)
++    print(f'PASS {total} host fixtures, {len(bad)+1} incomplete or contradictory idle reports rejected by both parsers')
++    print('RUN30_HOST_ROUTE=PASS hardware=NOT_TESTED')
+diff --git a/tests/run002-probe-stack/prepare-probe-mock.sh b/tests/run002-probe-stack/prepare-probe-mock.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..4e7a208e2b0840b68084458b26814d29a76581a6
+--- /dev/null
++++ b/tests/run002-probe-stack/prepare-probe-mock.sh
+@@ -0,0 +1,33 @@
++#!/usr/bin/env bash
++# SPDX-License-Identifier: MIT
++# Run only inside the empty host test work directory.
++set -euo pipefail
++old=$1
++test ! -e mock
++cp -R "$old/tests/run002-mmio-mock" mock
++python3 - <<'PY'
++from pathlib import Path
++def adjust(file, needle, replacement):
++    p=Path("mock")/file
++    s=p.read_text()
++    assert s.count(needle) == 1
++    p.write_text(s.replace(needle,replacement))
++adjust("KernelExport.h","struct module_info { int unused; };", """
++using uint8=uint8_t;
++using uint32=uint32_t;
++using uint64=uint64_t;
++using int32=int32_t;
++#if !__STDC_HOSTED__
++extern "C" void* malloc(size_t) noexcept;
++extern "C" void free(void*) noexcept;
++#endif
++constexpr int B_BAD_VALUE=-6, B_NOT_SUPPORTED=-7, B_NO_MEMORY=-8, B_ENTRY_NOT_FOUND=-9,
++ B_NAME_IN_USE=-10, B_BUFFER_OVERFLOW=-11, B_MODULE_INIT=1, B_MODULE_UNINIT=2;
++struct module_info { const char* name; uint32 flags; status_t (*ops)(int32,...); };
++void dprintf(const char*,...);
++""")
++Path("mock/module.h").write_text('#pragma once\n#include <KernelExport.h>\n')
++adjust("PCI.h","bus,device,function,header_type;","bus,device,function,header_type,revision,class_base; uint16_t vendor_id,device_id;")
++adjust("PCI.h","uint32_t base_registers","uint16_t subsystem_vendor_id,subsystem_id; uint32_t base_registers")
++adjust("frame_buffer_console.h","int32_t area;","int32_t area; uintptr_t frame_buffer;")
++PY
+diff --git a/tests/run002-probe-stack/route-host.cpp b/tests/run002-probe-stack/route-host.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..183f42ac6ea9e268ef87428b0439c67c22210089
+--- /dev/null
++++ b/tests/run002-probe-stack/route-host.cpp
+@@ -0,0 +1,323 @@
++// SPDX-License-Identifier: MIT
++// Host simulation. The production probe, panel checks, display publisher and two
++// CLIs run against arrays. There is NO engine, device access or DMA backend.
++#include <KernelExport.h>
++#include <PCI.h>
++#include <boot_item.h>
++#include <frame_buffer_console.h>
++#include <vm/vm_page.h>
++#include <cassert>
++#include <cstdarg>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <fcntl.h>
++#include "CopyJob.h"
++#include "Run002DmarSnapshot.h"
++#include "Run002Probe.h"
++#include "NativeDisplayOwner.h"
++#include "NativePinProof.h"
++#include "CandidateBootExercise.h"
++#include "CandidateBootProfile.h"
++#include "CandidateReportState.h"
++#include "DisplayOwnerState.h"
++#include "FirstFailure.h"
++
++using namespace n150_copy;
++extern "C" { extern module_info* modules[]; }
++n150_candidate_boot_exercise gN150BootExercise{};
++n150_candidate_boot_profile gN150VendorProfile{};
++extern int n150_report_main();
++extern int n150_candidate_report_main();
++namespace {
++const char* scenario;
++bool is(const char* x) { return !std::strcmp(scenario,x); }
++pci_module_info pci{};
++pci_info card{};
++n150_dmar_snapshot_module_info dmar{};
++n150_display_owner_info owner{};
++DisplayOwnerState state;
++n150_probe_snapshot fixtureSnapshot{};
++n150_candidate_result boot{};
++unsigned calls,refs,reserves,releases,attempts,reads,delays,probes,opens,closes,unmaps;
++bool inPanel,hasPanel,reserved;
++uint32_t planes[4096]{},units[2][1024]{};
++uint64_t pages[2560]{};
++frame_buffer_boot_info fb{};
++int data;
++status_t next(unsigned i,pci_info* out)
++{
++	if (i) return B_ENTRY_NOT_FOUND;
++	*out=card; return B_OK;
++}
++uint32_t config(int b,int d,int f,unsigned off,unsigned)
++{
++	assert(b==0 && d==2 && !f);
++	switch (off) {
++		case 0: return 0x46d48086;
++		case 0x2c: return 0x80391e50;
++		case PCI_command: return PCI_command_memory;
++		case 0x50: return 3<<6;
++		default: std::abort();
++	}
++}
++// Synthetic table follows tests/run002_probe_dmar.cpp, not an owner dump.
++status_t snapshot(void* ptr,size_t capacity,size_t* actual)
++{
++	uint8_t b[136]{};
++	std::memcpy(b,"DMAR",4); b[4]=sizeof b; b[8]=2; b[36]=38; b[37]=5;
++	std::memcpy(b+10,"INTEL EDK2    ",14);
++	b[50]=24; b[58]=0x10; b[64]=1; b[65]=8; b[70]=2;
++	b[74]=32; b[76]=1; b[82]=0x20;
++	b[88]=3; b[89]=8; b[96]=4; b[97]=8;
++	b[104]=1; b[106]=32; b[114]=0x30;
++	b[120]=0xff; b[121]=0x0f; b[122]=0x30;
++	b[128]=1; b[129]=8; b[134]=2;
++	for (size_t i=0;i<sizeof b;++i) if (i!=9) b[9]-=b[i];
++	assert(capacity>=sizeof b);
++	*actual=sizeof b; std::memcpy(ptr,b,sizeof b); return B_OK;
++}
++struct LeaseStub {
++	status_t reserve_device(unsigned b,unsigned d,unsigned f,const char* tag,void* cookie)
++	{
++		assert(inPanel && !b && d==2 && !f && !reserved && cookie==&owner);
++		assert(!std::strcmp(tag,"intel_extreme_n150_candidate"));
++		++reserves;
++		if (is("pci")) return B_BUSY;
++		reserved=true;
++		return B_OK;
++	}
++	status_t unreserve_device(unsigned,unsigned,unsigned,const char*,void* cookie)
++	{
++		assert(reserved && cookie==&owner);
++		++releases;
++		if (is("retain")) return B_BUSY;
++		reserved=false;
++		return B_OK;
++	}
++} adapter;
++LeaseStub* gPCI=&adapter;
++struct intel_info { pci_info* pci; area_id panel_area; uint32_t panel_stride; };
++intel_info info{&card,-1,0};
++}
++status_t get_module(const char* name,module_info** out)
++{
++	if (!std::strcmp(name,B_PCI_MODULE_NAME)) *out=&pci.info;
++	else if (!std::strcmp(name,RENKU_N150_DMAR_MODULE)) *out=&dmar.info;
++	else if (!std::strcmp(name,RENKU_N150_DISPLAY_OWNER)) {
++		if (inPanel && is("owner")) return B_ENTRY_NOT_FOUND;
++		*out=&owner.info;
++	} else if (!std::strcmp(name,RENKU_N150_BOOT_EXERCISE)) {
++		assert(inPanel && state.display());
++		if (is("exercise")) return B_ENTRY_NOT_FOUND;
++		*out=&gN150BootExercise.info;
++	} else std::abort();
++	++refs; return B_OK;
++}
++status_t put_module(const char*) { assert(refs>0); --refs; return B_OK; }
++const void* get_boot_item(const char* name,size_t* size)
++{
++	assert(!std::strcmp(name,FRAME_BUFFER_BOOT_INFO));
++	*size=sizeof(fb); return &fb;
++}
++const vm_page* vm_lookup_page(uint64_t) { return nullptr; }
++area_id map_physical_memory(const char*,uint64_t address,size_t n,unsigned,unsigned mode,void** out)
++{
++	++calls;
++	if (address==0x20000000) {
++		assert(inPanel && reserved && n==4800*1920 && !hasPanel);
++		if (is("panel")) return B_NO_MEMORY;
++		hasPanel=true; *out=&data; return 10;
++	}
++	assert(mode==B_KERNEL_READ_AREA);
++	if (address==0x100000 || address==0x200000) {
++		assert(n==4096);
++		*out=units[address==0x200000]; return 1;
++	}
++	if (address==0x10070000) { assert(n==sizeof planes); *out=planes; return 2; }
++	if (address==0x10800000) { assert(n==sizeof pages); *out=pages; return 3; }
++	std::abort();
++}
++status_t get_area_info(area_id id,area_info* out)
++{
++	assert(id==fb.area);
++	*out={&data,4800*1920}; return B_OK;
++}
++status_t delete_area(area_id id)
++{
++	if (id==10) { assert(hasPanel); hasPanel=false; ++unmaps; }
++	else assert(id>=1 && id<=3);
++	return B_OK;
++}
++void dprintf(const char* fmt,...)
++{
++	if (std::strncmp(fmt,"n150_route ",11)) return;
++	va_list list; va_start(list,fmt); std::vfprintf(stderr,fmt,list); va_end(list);
++}
++namespace n150_copy { PinProof nativePinProof() { return PinProof::NativePass; } }
++
++// Compile the real panel selection, mapping checks and publisher. No clone is used.
++using addr_t=uintptr_t;
++enum { INTEL_DISPLAY_OFFSET=4096, B_UNSUPPORTED=-12, B_WRITE_COMBINING_MEMORY=32,
++	B_READ_AREA=64, B_WRITE_AREA=128, B_CURRENT_TEAM=1, B_ANY_ADDRESS=1 };
++area_id vm_clone_area(...) { std::abort(); }
++status_t user_memcpy(...) { std::abort(); }
++#define ERROR(...) do {} while(0)
++#include "N150Panel.inc"
++#include "DisplayPublisher.inc"
++
++static void displayOpen()
++{
++	assert(!inPanel && is_n150_panel(&info));
++	(void)&n150_clone;
++	inPanel=true;
++	const auto result=openOwnedPanel(&info);
++	inPanel=false;
++	if (is("owner") || is("pci") || is("panel") || is("attach") || is("retain")) {
++		assert(result!=B_OK && !attempts && !hasPanel && !state.display());
++		assert(reserves==unsigned(!is("owner")));
++		assert(releases==unsigned(!is("owner") && !is("pci")));
++		assert(unmaps==unsigned(is("attach") || is("retain")));
++		assert(reserved==is("retain") && sRetained==is("retain"));
++	} else {
++		assert(result==B_OK && reserved && hasPanel && state.display());
++		assert(attempts==unsigned(!is("exercise")));
++	}
++}
++
++extern "C" int __wrap_open(const char* name,int flags,...)
++{
++	assert(!std::strcmp(name,RENKU_N150_REPORT_FILE) && flags==O_RDONLY && opens==closes);
++	assert(++opens<=2);
++	n150_probe_module_info* api=nullptr;
++	for (int i=0;modules[i];++i)
++		if (modules[i]->name && !std::strcmp(modules[i]->name,RENKU_N150_NO_SUBMIT_MODULE))
++			api=reinterpret_cast<n150_probe_module_info*>(modules[i]);
++	const unsigned a=attempts, refsBefore=refs;
++	assert(api && api->probe(&fixtureSnapshot,sizeof fixtureSnapshot)==B_OK);
++	assert(attempts==a && refsBefore==refs);
++	++probes;
++	const auto& r=fixtureSnapshot.report;
++	assert(!r.submissionEnabled && !r.bcsOwner && !r.dmaOwner && !r.ggttOwner);
++	if (is("foreign")) assert(r.blocker==2 && r.device==N150_REJECTED);
++	else {
++		assert(r.blocker==6 && r.activeScanout==N150_CONFIRMED && r.drhdCount==2);
++		assert(r.nativeDisplayState==unsigned(state.display()!=0));
++		if (is("translation")) assert(r.identityDma==N150_REJECTED);
++		else assert(r.identityDma==N150_CONFIRMED && r.ggttScanoutPages==2250
++			&& r.ggttTableKiB==8192 && r.ggttScanoutRuns==1);
++	}
++	return 100+opens;
++}
++extern "C" ssize_t __wrap_read(int fd,void* buffer,size_t bytes)
++{
++	assert(fd==101);
++	if (bytes==1) return 0;
++	assert(bytes==sizeof(fixtureSnapshot.report));
++	std::memcpy(buffer,&fixtureSnapshot.report,bytes); return bytes;
++}
++extern "C" ssize_t __wrap___read_chk(int fd,void* p,size_t bytes,size_t capacity)
++{
++	assert(bytes<=capacity); return __wrap_read(fd,p,bytes);
++}
++extern "C" ssize_t __wrap___read(int fd,void* p,size_t n) { return __wrap_read(fd,p,n); }
++extern "C" int __wrap_close(int fd) { assert(fd==int(101+closes)); ++closes; return 0; }
++extern "C" unsigned __wrap_sleep(unsigned seconds)
++{
++	assert(seconds==1 && ++delays<=5);
++	// A separate simulated app_server event, never initiated by a report ioctl.
++	if (is("late") && delays==2) displayOpen();
++	if (is("interrupted")) return 1;
++	if (is("transition") && delays==1) boot.outcome=N150_RUNNING;
++	if (is("transition") && delays==2) boot.outcome=N150_NOT_RUN;
++	if (is("progress") && delays==1) boot.outcome=N150_RUNNING;
++	if (is("progress") && delays==2) displayOpen();
++	return 0;
++}
++extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
++{
++	va_list a; va_start(a,op);
++	void* out=va_arg(a,void*);
++	size_t size=va_arg(a,size_t); va_end(a);
++	auto send=[&](const auto& value) {
++		assert(size==sizeof(value)); std::memcpy(out,&value,size); return 0;
++	};
++	if (op==RENKU_N150_READ_EFI_INVENTORY) {
++		assert(fd==101); return send(n150_efi_inventory_status{1,1,11,3088});
++	}
++	assert(fd==102);
++	if (op==RENKU_N150_READ_BOOT_RESULT) {
++		assert(++reads<=6);
++		if (is("ioerr") && reads==2) return -1;
++		if (is("malformed") && reads==2) boot.submitted=1;
++		return send(boot);
++	}
++	n150_platform_status_v2 v{};
++	v.version=2; v.size=sizeof(v); v.v1.version=1; v.v1.liveBoot=1; v.v1.modules=0x7f;
++	v.v1.cap=fixtureSnapshot.cap; v.v1.ecap=fixtureSnapshot.ecap;
++	v.cleanupStatus=N150_NATIVE_STATUS_UNSET;
++	if (boot.outcome==N150_BLOCKED) {
++		v.v1.phase=N150_PRIOR;
++		assert(n150_latch_first_failure(v,N150_FAIL_STAGE_PRIOR_TREE_RECHECK,
++			N150_FAIL_TREE_CHANGED,boot.startup));
++		v.cleanupStatus=0;
++	}
++	if (op==RENKU_N150_READ_PLATFORM) return send(v.v1);
++	assert(op==RENKU_N150_READ_PLATFORM_V2);
++	if (!n150_merge_candidate_report(v,boot)) return -1;
++	if (is("contradiction")) v.v1.modules=3;
++	return send(v);
++}
++int main(int argc,char** argv)
++{
++	assert(argc==2); scenario=argv[1];
++	card.device=2; card.vendor_id=0x8086; card.device_id=is("foreign") ? 1:0x46d4;
++	card.class_base=3;
++	auto& bar=card.u.h0;
++	bar.subsystem_vendor_id=0x1e50; bar.subsystem_id=0x8039;
++	bar.base_registers[0]=0x10000000; bar.base_register_sizes[0]=1u<<24;
++	bar.base_registers[2]=0x20000000; bar.base_register_sizes[2]=1u<<26;
++	fb.area=42; fb.frame_buffer=uintptr_t(&data); fb.physical_frame_buffer=bar.base_registers[2];
++	fb.width=1200; fb.height=1920; fb.depth=32; fb.bytes_per_row=4800;
++	planes[0x180/4]=0x84000000; planes[0x180/4+2]=75;
++	planes[0x180/4+4]=(1919u<<16)|1199u;
++	for (unsigned i=0;i<2250;++i) pages[i]=0x4000001ull+i*4096u;
++	for (unsigned i=0;i<2;++i) {
++		auto& u=units[i];
++		u[0]=i ? 0x50 : 0x40; u[2]=0x40660462; u[3]=0x01000000;
++		u[4]=0x0f0505; u[5]=0x29; u[7]=is("translation") ? 0xc0000000 : 0x40000000;
++	}
++	boot.version=RENKU_N150_BOOT_RESULT_VERSION; boot.size=sizeof boot;
++	pci.get_nth_pci_info=next; pci.read_pci_config=config; dmar.snapshot=snapshot;
++	owner.observe=[](uint32_t* s)->status_t { *s=state.display()!=0; return B_OK; };
++	owner.attach=[](const pci_info* p,int32_t id,uint64_t* serial)->status_t {
++		assert(p==&card && id==10 && reserved);
++		if (is("attach") || is("retain")) return B_BAD_DATA;
++		return state.attach(1,*serial) ? B_OK : B_BUSY;
++	};
++	owner.detach=[](uint64_t serial)->status_t { return state.detach(serial) ? B_OK : B_BUSY; };
++	gN150BootExercise.start_once=[]()->status_t {
++		assert(inPanel && state.display() && ++attempts==1);
++		boot.outcome=N150_BLOCKED; boot.startup=-7; boot.elapsedUs=125;
++		boot.copy=boot.fill=uint32_t(JobStatus::Blocked);
++		boot.copyResult=boot.fillResult=uint32_t(Result::BadInput);
++		return boot.startup;
++	};
++	if (is("owner")||is("pci")||is("panel")||is("attach")||is("retain")
++		||is("exercise")||is("blocked")||is("detach")) displayOpen();
++	if (is("detach")) {
++		assert(unbindPanelOwner(card) && !state.display());
++		assert(delete_area(info.panel_area)==B_OK);
++	}
++	assert(n150_report_main()==0);
++	if (is("between")) displayOpen();
++	if (is("running")) boot.outcome=N150_RUNNING;
++	if (is("first_bad")) boot.verified=1;
++	const int rc=n150_candidate_report_main();
++	assert(probes==2 && opens==2 && closes==2);
++	assert(refs==unsigned(reserved));
++	std::fprintf(stderr,"fixture=%s probes=%u boot_reads=%u waits=%u mock_starts=%u refs=%u maps=%u rc=%d\n",
++		scenario,probes,reads,delays,attempts,refs,calls,rc);
++	if (rc==0) std::puts("n150_report_exit=0\ncandidate_report_exit=0\ncapture=complete");
++	return rc;
++}
