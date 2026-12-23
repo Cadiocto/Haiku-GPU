@@ -39,7 +39,7 @@ constexpr uint64_t fw=0x1000000, tables=0x2000000, payload=0x3000000;
 uint64_t va=0x5000000;
 enum ProviderCase { Other, Cold, Installed, GuC, LostPark, WakeTimeout, ChangedPicture, NoWriter,
 	MissingRoot, RootInRmrr, UnknownChild, ForeignSlot, OldWalk, LargeLeaf, Drift,
-	MapFail, MapNull, RouteLost, VmRoot, UnmapFail, GrantNoEfi, GrantInvalidEfi, InteriorRmrr, ProviderEnd };
+	MapFail, MapNull, RouteLost, VmRoot, UnmapFail, InteriorRmrr, GrantNoEfi, GrantInvalidEfi, ProviderEnd };
 ProviderCase boot=Other;
 uint32_t regs[0x1e0000/4]{};
 uint32_t& reg(unsigned offset) { return regs[offset/4]; }
