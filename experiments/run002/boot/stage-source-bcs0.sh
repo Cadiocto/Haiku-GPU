@@ -30,10 +30,12 @@ python3 -B "$run/boot/instrument-fs-shell-host-path.py" "$os"
 test -s "$os/src/add-ons/kernel/drivers/graphics/intel_extreme/N150Panel.inc"
 test -s "$os/headers/private/graphics/intel_extreme/N150Layout.h"
 
-# 4. EFI inventory only. Never invoke boot/stage.sh: it also applies
-# the unrelated app_server renderer patch.
+# 4. Typed EFI provenance and exact-PFN VM claims. Never invoke
+# boot/stage.sh: it also applies the unrelated app_server renderer patch.
 git -C "$os" apply --check --whitespace=error-all "$run/boot/renku-efi-inventory.patch"
 git -C "$os" apply --whitespace=error-all "$run/boot/renku-efi-inventory.patch"
+git -C "$os" apply --check --whitespace=error-all "$run/boot/renku-vm-page-claim.patch"
+git -C "$os" apply --whitespace=error-all "$run/boot/renku-vm-page-claim.patch"
 
 # 5–6. Assemble the single BCS0 module before any image staging.
 parent="$os/src/add-ons/kernel/generic"
