@@ -15,6 +15,7 @@
 #include "N150DmarProfile.h"
 #include "Run002DmarSnapshot.h"
 #include "VtdReservedRange.h"
+#include "VtdPredecessor.h"
 #include "FirstFailure.h"
 
 using namespace n150_copy;
@@ -33,6 +34,17 @@ bool sTried=false,sGranted=false,sParked=false,sPoison=false;
 area_id sPicture=-1;
 void* sPixels=nullptr;
 const n150_efi::Inventory* sInventory=nullptr;
+page_num_t sPriorClaimed[VtdPredecessor::maximum]{};
+size_t sPriorClaimedCount=0;
+
+bool hasPriorClaim(page_num_t page)
+{
+	for (size_t i = 0; i < sPriorClaimedCount; ++i) {
+		if (sPriorClaimed[i] == page)
+			return true;
+	}
+	return false;
+}
 
 bool liveBoot()
 {
@@ -252,7 +264,37 @@ bool reserved(void*,uint64_t e,DmaRange range,uint32_t failureStage)
 		return reject(N150_FAIL_EFI_INVALID,B_BAD_DATA);
 	if (!vtdRange(range,kVaLimit))
 		return reject(N150_FAIL_TABLE_ADDRESS_INVALID,B_BAD_VALUE);
-	if (n150_efi::classify(*sInventory,range.start,range.bytes)==n150_efi::kUnknown)
+
+	const bool priorRead = failureStage == N150_FAIL_STAGE_PRIOR_TABLE_READ;
+	const bool priorRecheck = failureStage == N150_FAIL_STAGE_PRIOR_TREE_RECHECK;
+	if (priorRead || priorRecheck) {
+		if (range.bytes != B_PAGE_SIZE || (range.start & (B_PAGE_SIZE - 1))
+			|| !n150_efi::isPredecessorCandidate(*sInventory, range.start, range.bytes))
+			return reject(N150_FAIL_TABLE_NOT_IN_INVENTORY,B_NOT_ALLOWED);
+
+		const page_num_t page = range.start / B_PAGE_SIZE;
+		if (hasPriorClaim(page))
+			return true;
+		// Tree revalidation may only reread pages claimed by the first immutable
+		// snapshot. It must never extend the claim set.
+		if (priorRecheck || sPriorClaimedCount >= VtdPredecessor::maximum)
+			return reject(N150_FAIL_TABLE_NOT_RESERVED,B_NOT_ALLOWED);
+
+		const status_t claimed = vm_page_claim_range_inuse(page, 1);
+		if (claimed != B_OK) {
+			const uint32_t reason = claimed == B_BUSY
+				? N150_FAIL_TABLE_VM_OWNED : N150_FAIL_TABLE_NOT_RESERVED;
+			return reject(reason,claimed);
+		}
+		// The VM claim is permanent for this boot. Record it only after the
+		// allocator has atomically removed this exact PFN from FREE/CLEAR.
+		sPriorClaimed[sPriorClaimedCount++] = page;
+		return true;
+	}
+
+	// RMRR and scanout backing are never broadened to loader/boot-services
+	// memory. Those EFI classes only describe predecessor-table provenance.
+	if (!n150_efi::isReservedOrNvs(*sInventory, range.start, range.bytes))
 		return reject(N150_FAIL_TABLE_NOT_IN_INVENTORY,B_NOT_ALLOWED);
 	for (uint64_t at=range.start;at<range.start+range.bytes;at+=B_PAGE_SIZE) {
 		const auto* page=vm_lookup_page(at/B_PAGE_SIZE);
