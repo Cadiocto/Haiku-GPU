@@ -1,1 +1,1 @@
-Recovery payload now uses two exact halves of the gzipped reviewed patch. SHA verification remains mandatory before apply.
+Recovery transport corrected: binary gzip chunks are concatenated directly and decompressed before mandatory patch SHA-256 verification.
