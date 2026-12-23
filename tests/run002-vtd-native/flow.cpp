@@ -36,6 +36,7 @@ const char* modes[]={"success","no grant","no inventory","interior VM","not park
 	"prior during return","display lost","RTADDR after IOTLB",
 	"BCS pair retire","BCS no fill","BCS no receipt","BCS loses DMA","BCS cancel before LOAD","BCS GGTT restore failure","missing park callback"};
 constexpr uint64_t fw=0x1000000, tables=0x2000000, payload=0x3000000;
+constexpr unsigned priorPageCount=6; // Fixture backs exactly six predecessor table pages.
 uint64_t va=0x5000000;
 enum ProviderCase { Other, Cold, Installed, GuC, LostPark, WakeTimeout, ChangedPicture, NoWriter,
 	MissingRoot, RootInRmrr, UnknownChild, ForeignSlot, OldWalk, LargeLeaf, Drift,
@@ -69,7 +70,7 @@ struct Fixture {
 	uint64_t tick;
 	alignas(4096) unsigned char mmio[4096], wildcard[4096];
 	alignas(4096) uint64_t prior[6][512], sl[kVtdSlMaxTables+2][512], data[jobs][512];
-	vm_page vmPages[pageCount];
+	vm_page vmPages[priorPageCount];
 	vm_page interiorPage;
 	n150_efi::Inventory inv;
 	template<class T> T get(unsigned index) const {
@@ -259,7 +260,7 @@ const void* get_boot_item(const char* name,size_t* size)
 vm_page* vm_lookup_page(uint64_t page)
 {
 	const uint64_t rootPage=fw/4096;
-	if (page>=rootPage && page<rootPage+pageCount)
+	if (page>=rootPage && page<rootPage+priorPageCount)
 		return &f.vmPages[page-rootPage];
 	if (f.mode==InteriorVm && page==(rmrr+bytes/2)/4096)
 		return &f.interiorPage;
@@ -267,7 +268,7 @@ vm_page* vm_lookup_page(uint64_t page)
 }
 status_t vm_page_claim_range_inuse(uint64_t startPage,uint64_t length)
 {
-	if (!length || length>pageCount) return B_BAD_VALUE;
+	if (!length || length>priorPageCount) return B_BAD_VALUE;
 	for (uint64_t i=0;i<length;++i) {
 		auto* page=vm_lookup_page(startPage+i);
 		if (!page || (page->State()!=PAGE_STATE_FREE
