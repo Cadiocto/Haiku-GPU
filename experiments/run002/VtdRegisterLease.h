@@ -34,6 +34,8 @@ public:
 	uint64_t capability() const { return fCap; }
 	uint64_t extendedCapability() const { return fEcap; }
 	uint8_t supportedWalks() const { return fState==Armed ? vtdWalks(fCap) : 0; }
+	uint8_t supportedLargePages() const { return fState==Armed ? vtdLargePageSupport(fCap) : 0; }
+	bool snoopControl() const { return fState==Armed && vtdSnoopControl(fEcap); }
 	VtdAw selectedWalk() const { return vtdPreferred(supportedWalks()); }
 	bool activate(uint64_t root,VtdAw layout=VtdAw::Three);
 	bool restore(); // caller proved retirement (or no engine was published)

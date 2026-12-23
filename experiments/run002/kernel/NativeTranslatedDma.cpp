@@ -355,7 +355,11 @@ DmaLeaseResult NativeTranslatedDma::acquire()
 	fPriorReadStage=N150_FAIL_STAGE_PRIOR_TABLE_READ;
 	VtdPredecessorFailure predecessorWhy=VtdPredecessorFailure::None;
 	if (!snapshotVtdPredecessor(prior.start,fHostBits,priorReader(),*fPrior,
-			fRegisters.supportedWalks(),&predecessorWhy)) {
+			VtdPredecessorCaps{fRegisters.supportedWalks(),
+				fRegisters.supportedLargePages(),fRegisters.snoopControl()},&predecessorWhy)) {
+		dprintf("intel_extreme_n150: predecessor decode failure=%u level=%u index=%u\n",
+			unsigned(predecessorWhy),unsigned(fPrior->failureLevel),
+			unsigned(fPrior->failureIndex));
 		const uint32_t reason=fPriorReadFailure ? fPriorReadFailure : predecessorFailure(predecessorWhy);
 		const int32_t status=fPriorReadNativeStatus ? fPriorReadNativeStatus : B_BAD_DATA;
 		return fail(fPriorReadFailure ? N150_FAIL_STAGE_PRIOR_TABLE_READ

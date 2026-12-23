@@ -53,7 +53,7 @@ bool VtdRegisterLease::arm(uint64_t epoch,unsigned bits,uint16_t domain)
 	// CAP.ND=7 is reserved. See VT-d rev 4.1, 6.5 and CAP_REG.
 	if (!(fVersion>>4) || (fVersion>>4)>5 || !fCap || fCap==UINT64_MAX || (fCap&7)==7
 		|| fEcap==UINT64_MAX || fIotlb<0xf8 || fIotlb>0xff8
-		|| !vtdWalks(fCap)
+		|| !vtdWalks(fCap) || !vtdLargePageEncodingValid(fCap) || bits>vtdMgaWidth(fCap)
 		|| ((fCap>>54)&3)!=3 || domain>=(1u<<(4+2*(fCap&7)))
 		|| !fOldRoot || fOldRoot>=fLimit || (fOldRoot&4095)
 		|| !quiet(kRtps,fOldRoot)) return false;

@@ -3,17 +3,21 @@
 #define RENKU_RUN002_VTD_PREDECESSOR_H
 #include "VtdSecondLevel.h"
 namespace n150_copy {
-// Closed subset of a dormant legacy IGD-only table. Data leaves are parsed
-// but never followed. The trusted kernel reader validates a PA as reserved
-// memory before reading it; this parser does not grant access to any PA.
 struct VtdOldPage {
 	uint64_t physical;
 	uint64_t words[kGpuPage/sizeof(uint64_t)];
+};
+struct VtdPredecessorCaps {
+	uint8_t supportedWalks=0;
+	uint8_t largePages=0;
+	bool snoopControl=false;
 };
 struct VtdPredecessor {
 	static constexpr unsigned maximum=132;
 	VtdOldPage pages[maximum];
 	size_t count;
+	uint8_t failureLevel=0;
+	uint16_t failureIndex=0;
 	bool contains(uint64_t pa) const {
 		for (size_t i=0;i<count;++i) if (pages[i].physical==pa) return true;
 		return false;
@@ -30,7 +34,14 @@ enum class VtdPredecessorFailure : uint32_t {
 	LargePage, InvalidEntry, TreeChanged
 };
 bool snapshotVtdPredecessor(uint64_t root,unsigned hostBits,VtdOldRead,VtdPredecessor&,
-	uint8_t supported=kVtdThree,VtdPredecessorFailure* failure=nullptr);
+	VtdPredecessorCaps,VtdPredecessorFailure* failure=nullptr);
+inline bool snapshotVtdPredecessor(uint64_t root,unsigned hostBits,VtdOldRead reader,
+	VtdPredecessor& out,uint8_t supported=kVtdThree,
+	VtdPredecessorFailure* failure=nullptr)
+{
+	return snapshotVtdPredecessor(root,hostBits,reader,out,
+		VtdPredecessorCaps{supported,0,false},failure);
+}
 bool matchVtdPredecessor(const VtdPredecessor&,VtdOldRead,uint64_t* scratch,
 	VtdPredecessorFailure* failure=nullptr);
 }

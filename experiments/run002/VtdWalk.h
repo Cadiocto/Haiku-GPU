@@ -19,6 +19,23 @@ constexpr bool vtdSupports(uint8_t walks,VtdAw aw)
 	return (aw==VtdAw::Three && (walks&kVtdThree))
 		|| (aw==VtdAw::Four && (walks&kVtdFour));
 }
+constexpr unsigned vtdMgaWidth(uint64_t cap)
+{
+	return unsigned((cap>>16)&63)+1;
+}
+constexpr uint8_t vtdLargePageSupport(uint64_t cap)
+{
+	return uint8_t((cap>>34)&3);
+}
+constexpr bool vtdLargePageEncodingValid(uint64_t cap)
+{
+	const unsigned value=unsigned((cap>>34)&15);
+	return value==0 || value==1 || value==3;
+}
+constexpr bool vtdSnoopControl(uint64_t ecap)
+{
+	return (ecap&(UINT64_C(1)<<7))!=0;
+}
 constexpr VtdAw vtdPreferred(uint8_t walks)
 {
 	// Keep the verified 3-level layout where the unit offers both.

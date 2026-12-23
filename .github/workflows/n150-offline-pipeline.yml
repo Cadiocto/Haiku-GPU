@@ -108,6 +108,21 @@ jobs:
           printf 'CP37D_BCS0_HOST=PASS\nCXX_UBSAN=PASS\nPYTHON_REGRESSIONS=PASS\n' \
             >>out/BCS0-HOST-STATUS.txt
 
+          # Run the complete repository host qualification as a distinct
+          # evidence class, including the RCS/media/renderer host models. It
+          # does not convert the native BCS0-only image stages into a full
+          # graphics-stack build or a hardware qualification.
+          set +e
+          bash experiments/run002/run-host-tests.sh 2>&1 | tee out/FULL-PROJECT-host-tests.log
+          status=${PIPESTATUS[0]}
+          set -e
+          printf 'FULL_PROJECT_HOST_EXIT_CODE=%s\n' "$status" >out/FULL-PROJECT-HOST-STATUS.txt
+          if [[ "$status" -ne 0 ]]; then
+            printf 'FULL_PROJECT_HOST=FAIL\n' >>out/FULL-PROJECT-HOST-STATUS.txt
+            exit "$status"
+          fi
+          printf 'FULL_PROJECT_HOST=PASS\n' >>out/FULL-PROJECT-HOST-STATUS.txt
+
       - name: Stage 2 — CP35 immutable baseline replay
         shell: bash
         run: |

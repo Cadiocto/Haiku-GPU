@@ -39,3 +39,16 @@ Append-only log. This checkpoint records only operations actually completed; sub
 
 - No source file changed. No tests/builds/ISO were run. No hardware activity.
 - Next action: update `VtdWalk.h`, `VtdRegisterLease`, `VtdPredecessor`, `NativeTranslatedDma` and the synthetic parser suite with capability-gated level-aware decoding; preserve ownership and no-partial-snapshot semantics.
+
+
+## Event 0005 — level-aware decoder implementation and host qualification wired
+
+- UTC: 2026-12-23T20:50:03Z.
+- Source implementation commit is the commit containing this event; its exact SHA and parent are recorded in the following append-only checkpoint after the ref update is confirmed.
+- Changed: `VtdWalk.h` adds CAP.MGAW, CAP.SLLPS and ECAP.SC helpers; `VtdRegisterLease.h/.cpp` exposes the same armed unit's capabilities and rejects reserved SLLPS encodings or HAW above MGAW; `VtdPredecessor.h/.cpp` adds explicit capability input, level-specific 4-level/3-level formats, terminal 1-GiB/2-MiB leaves, 4-KiB SS-PTE bit-7-as-IGN handling, HAW/alignment/reserved-bit/SNP validation, table-only retention, and bounded failure level/index data.
+- `NativeTranslatedDma.cpp` passes capabilities from its one validated dedicated IGD DRHD into the parser. On decode refusal it emits only failure enum, level and entry index; no PFN or raw entry word is logged.
+- Synthetic tests now cover empty, 3/4-level trees, PTE bit 7, all R/W combinations, 2-MiB/1-GiB/mixed terminal leaves, SLLPS/SC mismatches, forbidden level-4 PS, alignment/reserved/HPA overflow, cycle/alias, unreadable tables, 132-page limit, snapshot no-partial-publication and exact-PFN recheck.
+- `tests/run002_vtd_aw.cpp` adds CAP field assertions; `tests/run002_vtd_register.cpp` covers reserved SLLPS and MGAW overflow; native flow expects level-4 PS to be an invalid entry, not a supported/unsupported large leaf.
+- `.github/workflows/n150-offline-pipeline.yml` now runs `experiments/run002/run-host-tests.sh` after the BCS0 host suite, with a separate log/status artifact. Native source staging/build/ISO stages remain BCS0-only and are not represented as full-stack native acceptance.
+- Test/build state: NO_TESTS_RUN / NO_NATIVE_BUILD / NO_ISO. This commit triggers the serialized GitHub Actions pipeline; result must be inspected separately.
+- Physical Run #64: NOT_RUN; remains Owner-controlled.

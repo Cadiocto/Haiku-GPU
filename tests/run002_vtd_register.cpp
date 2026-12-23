@@ -80,7 +80,7 @@ int main()
 		f.park=true;
 		assert(l.activate(image) && l.restore() && l.release());
 	}
-	for (unsigned condition=0;condition<7;++condition) {
+	for (unsigned condition=0;condition<9;++condition) {
 		Fake f; VtdRegisterLease l(stream(f));
 		if (condition==0) f.status|=tes;
 		if (condition==1) f.status|=1u<<26;
@@ -89,7 +89,9 @@ int main()
 		if (condition==4) f.owned=false;
 		if (condition==5) f.cap &= ~(UINT64_C(1)<<54);
 		if (condition==6) f.ctx=busy;
-		assert(!l.arm(71,39,2) && !f.count);
+		if (condition==7) f.cap=(f.cap&~(UINT64_C(15)<<34))|(UINT64_C(2)<<34);
+		const unsigned hostBits=condition==8 ? 40 : 39;
+		assert(!l.arm(71,hostBits,2) && !f.count);
 	}
 	for (unsigned condition=0;condition<6;++condition) {
 		Fake f; VtdRegisterLease l(stream(f)); assert(l.arm(71,39,2));
