@@ -58,7 +58,7 @@ diff --git a/headers/private/kernel/boot/n150_efi_reservations.h b/headers/priva
 new file mode 100644
 --- /dev/null
 +++ b/headers/private/kernel/boot/n150_efi_reservations.h
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,176 @@
 +// SPDX-License-Identifier: MIT
 +// Experimental x86_64 Live only. Inventory, never authority to access RAM,
 +// switch IOMMU roots, or issue a GPU command. No physical pointers followed.
