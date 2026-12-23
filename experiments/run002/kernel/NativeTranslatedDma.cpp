@@ -113,9 +113,9 @@ bool NativeTranslatedDma::readPrior(uint64_t at,uint64_t* words)
 	for (size_t i=0;i<fHostCount;++i)
 		if (vtdOverlap(r,fHostDenied[i]) && at!=fOriginalRoot)
 			return reject(N150_FAIL_PRIOR_ROOT_OVERLAP,B_NOT_ALLOWED);
-	// EFI inventory is deliberately limited to explicitly retained Reserved
-	// and ACPI NVS pages. Conventional/loader/boot-services memory is not
-	// promoted to a DMA-safe allowlist here.
+	// The EFI type is provenance, not a reservation. Loader/BootServices
+	// descriptors may be allocator-visible in the pinned EFI path; the
+	// platform callback must atomically claim this exact PFN before it is read.
 	size_t size=0;
 	const auto* item=get_boot_item(N150_EFI_INVENTORY_ITEM,&size);
 	if (!item)
@@ -126,12 +126,10 @@ bool NativeTranslatedDma::readPrior(uint64_t at,uint64_t* words)
 	const auto& inventory=*static_cast<const n150_efi::Inventory*>(item);
 	if (!n150_efi::valid(inventory))
 		return reject(N150_FAIL_EFI_INVALID,B_BAD_DATA);
-	if (n150_efi::classify(inventory,at,r.bytes)==n150_efi::kUnknown)
+	if (!n150_efi::isPredecessorCandidate(inventory,at,r.bytes))
 		return reject(N150_FAIL_TABLE_NOT_IN_INVENTORY,B_NOT_ALLOWED);
 	if (!fHandoff.reserved(fHandoff.cookie,e,r,N150_FAIL_STAGE_PRIOR_TABLE_READ))
 		return reject(N150_FAIL_TABLE_NOT_RESERVED,B_NOT_ALLOWED);
-	if (!outsideVmAllocator(at))
-		return reject(N150_FAIL_TABLE_VM_OWNED,B_NOT_ALLOWED);
 	void* cpu=nullptr;
 	fPriorArea=map_physical_memory("n150 reserved predecessor table",at,kGpuPage,
 		B_ANY_KERNEL_ADDRESS,B_KERNEL_READ_AREA,&cpu);
