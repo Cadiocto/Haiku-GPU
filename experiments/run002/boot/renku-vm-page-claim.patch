@@ -38,7 +38,7 @@ diff --git a/headers/private/kernel/vm/vm_page.h b/headers/private/kernel/vm/vm_
 +status_t vm_page_claim_range_inuse(page_num_t startPage, page_num_t length);
  void vm_page_free_etc(VMCache* cache, vm_page* page,
  	vm_page_reservation* reservation);
- 
+
 diff --git a/src/system/kernel/vm/vm_page.cpp b/src/system/kernel/vm/vm_page.cpp
 --- a/src/system/kernel/vm/vm_page.cpp
 +++ b/src/system/kernel/vm/vm_page.cpp
@@ -51,7 +51,7 @@ diff --git a/src/system/kernel/vm/vm_page.cpp b/src/system/kernel/vm/vm_page.cpp
 +		return;
 +	}
  	TPS(SetPageState(this, newState));
- 
+
  	state = newState;
 @@ -1508,6 +1513,12 @@
  free_page(vm_page* page, bool clear)
@@ -64,26 +64,14 @@ diff --git a/src/system/kernel/vm/vm_page.cpp b/src/system/kernel/vm/vm_page.cpp
 +
  	DEBUG_PAGE_ACCESS_CHECK(page);
  	PAGE_ASSERT(page, !page->IsMapped());
- 
-@@ -2662,6 +2673,67 @@
- vm_page_mark_page_range_inuse(page_num_t startPage, page_num_t length)
+
+@@ -2662,6 +2673,63 @@
+ status_t
+ vm_mark_page_range_inuse(page_num_t startPage, page_num_t length)
  {
  	return mark_page_range_in_use(startPage, length, false);
  }
-+
-+
-+/*!
-+	Claims an exact physical page range for a device-owned table lifetime.
-+
-+	Unlike vm_mark_page_range_inuse(), this operation reserves page-count
-+	capacity before taking the free/clear queue lock and only accepts PFNs that
-+	are still backed by FREE/CLEAR descriptors. It is all-or-nothing. The
-+	reservation is consumed by the pages removed from the allocator; on failure
-+	it is returned without changing any page.
-+
-+	A successful claim is permanent for this boot. The dedicated bit is
-+	independent of PAGE_STATE_UNUSED, which is also a normal allocation state.
-+*/
+ 
 +status_t
 +vm_page_claim_range_inuse(page_num_t startPage, page_num_t length)
 +{
@@ -141,8 +129,4 @@ diff --git a/src/system/kernel/vm/vm_page.cpp b/src/system/kernel/vm/vm_page.cpp
 +	reservation.count = 0;
 +	return B_OK;
 +}
- 
- 
- /*!\tUnreserve pages previously reserved with vm_page_reserve_pages().
- */
-void vm_page_unreserve_pages(vm_page_reservation* reservation)
++
