@@ -715,3 +715,20 @@ Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a33
 - All five native modules are under the 4 KiB per-frame limit. The measured `openProbe → probe` estimate is below the 12 KiB scanner ceiling and leaves 13,240 bytes below the nominal 16 KiB stack size before the excluded external caller/import/interrupt context. This is a scoped ELF stack estimate, not a proof of total kernel stack consumption.
 - The scanner now decodes signed x86 immediates, follows stack-pointer depth through ADD/SUB, PUSH/POP, RBP restoration, LEA and stack alignment, and self-tests negative sign-extended immediates.
 - Run #29 did not reach Stage 6; no new Live ISO was produced. Its outputs are not ready for handoff. R17 and Run #19 remain prohibited from repetition.
+
+## 23.12.2026 · CP37-D Run #30 completed — all offline stages PASS
+
+## CP37-D Run #30 · 23.12.2026 · offline BCS0 package qualified
+
+**OFFLINE_BCS0_PIPELINE=PASS. Hardware acceptance remains NOT CLAIMED.**
+
+- Branch/source SHA: `7ea6c699516664233b97e42d0661efaeecce3861`.
+- Pinned RenkuOS source: `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
+- GitHub Actions: [Run #30 / 51181277334](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51181277334), all stages 0–6 PASS.
+- New Live Artifact ID `17597724393`, name `RenkuOS-N150-BCS0-Live-30`; diagnostic artifact ID `17597459741`.
+- ISO: `RenkuOS-N150-BCS0-Live.iso`, 323,813,376 bytes; SHA-256 `02a9e4255c8ad55e6dfc9dcbf7db58705503bde2b25709d0e3f122e97b2d3e9b`. Artifact ZIP SHA-256 `19c06fcf8bfd5eb3e66a0e55de5616167f1ed2e623aa6b2a18c5ff8c2dd628aa`.
+- The downloaded ZIP was extracted independently; the ISO's calculated SHA-256 exactly matched the packaged checksum.
+- Host differential regression: original `probe()` frame 18,368 B; fixed host frame 2,752 B for both full and BCS0 translation units. Old source rejected by the 4 KiB guard. Complete v5 report remained byte-identical across the 12 mock display/platform cases. Both production report CLIs completed wrapped read-only open/read/ioctl/close tests. Exactly one existing `DisplayPublisher::start_once()` path remains.
+- Native ELF audit: `n150_offscreen_review` max/probe frame 2,824 B; probe direct in-module chain 3,080 B; `n150_run002` max frame 312 B and `openProbe()` frame 56 B; open-to-probe estimate 3,144 B including one indirect-call return address. Other module maxima: `n150_display_owner` 1,288 B; `n150_platform_46d4_contract` 1,288 B; `intel_extreme_n150_candidate` 1,816 B. All under the per-frame 4 KiB limit. Estimate excludes external syscall callers, kernel imports and interrupt stack; it is a scoped ELF measurement, not a proof of total kernel stack use.
+- Nine ELF64 x86_64 targets verified; RC2 baseline 3/3 matched; both accelerants identical; EFI `BOOTX64.EFI` matched the compiled loader. Native loader SHA-256 `ffa2aee0a81c9cf9599b57baf9dcfcbf961f6d0c509ebe07bedeb3ed2ee587bd`.
+- ISO generation succeeded. ISO boot, QEMU/OVMF and physical GPU tests were NOT RUN. The ISO is prepared for separate owner-controlled hardware review; no physical attempt is authorised by this build result. Do not repeat R17 or Run #19.
