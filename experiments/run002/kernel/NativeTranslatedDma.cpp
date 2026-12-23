@@ -357,9 +357,13 @@ DmaLeaseResult NativeTranslatedDma::acquire()
 	if (!snapshotVtdPredecessor(prior.start,fHostBits,priorReader(),*fPrior,
 			VtdPredecessorCaps{fRegisters.supportedWalks(),
 				fRegisters.supportedLargePages(),fRegisters.snoopControl()},&predecessorWhy)) {
+#if defined(__HAIKU__)
+		// Kernel-only diagnostic. The same translation unit is also built
+		// by the POSIX host mock, which has no kernel dprintf facility.
 		dprintf("intel_extreme_n150: predecessor decode failure=%u level=%u index=%u\n",
 			unsigned(predecessorWhy),unsigned(fPrior->failureLevel),
 			unsigned(fPrior->failureIndex));
+#endif
 		const uint32_t reason=fPriorReadFailure ? fPriorReadFailure : predecessorFailure(predecessorWhy);
 		const int32_t status=fPriorReadNativeStatus ? fPriorReadNativeStatus : B_BAD_DATA;
 		return fail(fPriorReadFailure ? N150_FAIL_STAGE_PRIOR_TABLE_READ

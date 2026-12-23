@@ -1,3 +1,19 @@
+## CP37-D Run #64 — first Actions qualification attempt failed in host harness · 2026-12-24
+
+**Current source:** `8f68b3e7af25f64cf2a5773beed76bf7771bea3b` (decoder implementation commit).  
+**Actions:** Run #64 / ID `51435281402` / [workflow](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51435281402) — **FAIL**.  
+**Failure boundary:** Stage 1 BCS0 host qualification; checkout and Stage 0 repository integrity passed; pinned RenkuOS checkout and verification passed.
+
+- BCS0 host test sequence executed many existing tests successfully, including VT-d synthetic register transitions `233/233` and the existing four-level VT-d image/AW tests.
+- Failure occurred compiling `tests/run002-vtd-native/check.sh` harness translation unit: `experiments/run002/kernel/NativeTranslatedDma.cpp:360: error: 'dprintf' was not declared in this scope`.
+- This is a host-mock portability defect in the newly added kernel diagnostic. It does not indicate parser regression failure or a hardware failure.
+- The parser's new `tests/run002_vtd_predecessor.cpp` stage had not yet been reached; the full project host suite had not started.
+- Stage 2–6 were skipped. No native Jam build, no HPKG/EFI/ISO and no physical hardware exercise occurred.
+- Diagnostic artifact: `CP37D-BCS0-offline-evidence-64`, artifact ID `17705487111`, size 4,144 bytes, uploaded ZIP SHA-256 `a93edf55465a5b69488bafe65cfe1055783e7b7f07cd8ed73ee4014ef8815c07`.
+- Corrective change: guard the kernel-only `dprintf` with `#if defined(__HAIKU__)`; keep the bounded level/index diagnostic in the actual Haiku kernel build while allowing the POSIX host mock to compile.
+- Next: publish the guard as a normal follow-up commit, run the serialized pipeline again, then inspect the parser suite and full host suite before any claim of qualification.
+- Run #63 remains the last successful offline ISO run. It remains BCS0-only and did not pass physical predecessor decode.
+- Product status remains **NOT DELIVERED**; no 2D/3D/Mesa/media/desktop hardware acceptance.
 ## CP37-D Run #64 — state reconciliation and decoder audit opened · 2026-12-24
 
 **Current status: SOURCE AUDIT IN_PROGRESS. No parser patch, test run, native build or ISO is claimed yet.**

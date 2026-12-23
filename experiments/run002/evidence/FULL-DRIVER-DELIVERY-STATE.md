@@ -1,6 +1,6 @@
 # FULL DRIVER DELIVERY — STATE REGISTER
 
-**Last updated:** 2026-12-24, Run #64 implementation publication checkpoint.  
+**Last updated:** 2026-12-24, Run #64 first Actions attempt failed; dprintf host-mock guard prepared.  
 **Branch:** `fix/intel-extreme-n150`  
 **Base:** `RenkuOS/Source@1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`  
 **Product status:** **NOT DELIVERED**.
@@ -9,7 +9,7 @@
 
 | Workstream | SOURCE | HOST | NATIVE BUILD / IMAGE | HARDWARE | PRODUCT |
 |---|---|---|---|---|---|
-| VT-d predecessor decode | Run #64 level-aware parser source published; review pending | Run #64 matrix pending Actions | Run #63 BCS0-only image is historical baseline | Run #63 blocked before DMA | Not accepted |
+| VT-d predecessor decode | Run #64 level-aware parser source published; review pending | Run #64 parser unit not reached in first attempt; Run #65 pending | Run #63 BCS0-only image is historical baseline | Run #63 blocked before DMA | Not accepted |
 | BCS0 copy/fill | Existing code; execution proof absent | Existing historical tests; Run #64 full suite pending | Run #63 BCS0 image only | No GPU command was submitted in Run #63 | Not accepted |
 | Full 2D/BLT | Partially present; integration audit pending | Full host suite pending | Not qualified | Not qualified | Not qualified |
 | Desktop composition/present | Not qualified | Not qualified | Not qualified | Not qualified | Not qualified |
@@ -27,7 +27,7 @@
 ## Run #64 current checkpoint
 
 - Source implements level-aware second-stage decoding, SLLPS/SC plumbing and bounded failure location output. New synthetic tests and full host-suite workflow wiring are present in the implementation commit; exact SHA is recorded in Run64 Live Journal.
-- Host tests, native build and Run #64 ISO are not yet confirmed at this state-register revision. The pipeline is pending.
+- Run #64 Actions 51435281402 failed Stage 1 on kernel-only `dprintf` not declared in POSIX native-flow host mock, after earlier BCS0 and VT-d transition tests passed. The new parser suite and full project suite were not reached. Native build/ISO were skipped. A `__HAIKU__` guard correction is being committed for the next run.
 - Full driver remains incomplete. M0–M8 acceptance program is in `FULL-DRIVER-DELIVERY-ROADMAP.md`.
 
 ## Release and safety invariants

@@ -788,3 +788,16 @@ Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a33
 - Attempted local remote Git transport: `git ls-remote https://github.com/Cadiocto/Haiku-GPU.git refs/heads/fix/intel-extreme-n150`; failed exit 128 because DNS could not resolve github.com. GitHub connected source/ref reads succeeded. No local worktree state is claimed.
 - No code modifications, tests, native build, ISO generation or physical operation at this checkpoint.
 - Next: update parser API and active-DRHD capability plumbing, build the positive/negative/ownership regression matrix, and run all existing host suites on GitHub Actions.
+
+
+
+## CP37-D Run #64 — Actions attempt 1 failed in host mock · 24.12.2026
+
+- UTC observed: 2026-12-23T20:53:52Z.
+- Source commit: 8f68b3e7af25f64cf2a5773beed76bf7771bea3b; Actions run 51435281402 (Run #64), job `offline-bcs0`, conclusion FAILURE.
+- Stages 0 and pinned RenkuOS checkout/verification passed.
+- BCS0 host sequence ran multiple tests successfully; `VT-d synthetic transitions: 233/233 passed, 0 failed` and four-level VT-d tests passed.
+- Stage 1 stopped compiling `tests/run002-vtd-native/check.sh`: `NativeTranslatedDma.cpp:360: error: 'dprintf' was not declared in this scope`. The new predecessor parser unit test and the added full project host suite were not reached.
+- Run #64 artifact `CP37D-BCS0-offline-evidence-64`, ID 17705487111, size 4144 bytes; ZIP digest `a93edf55465a5b69488bafe65cfe1055783e7b7f07cd8ed73ee4014ef8815c07`.
+- No Stage 2–6, native build or ISO; no physical access. Run #63 remains last successful BCS0 ISO run.
+- Follow-up source fix guards the kernel-only `dprintf` with `#if defined(__HAIKU__)`; Run #65 will validate this correction.

@@ -1,3 +1,22 @@
+## CP37-D Run #64 — first automated attempt · 2026-12-24
+
+**FAIL — host harness diagnostic portability; parser suite not yet reached.**
+
+| Stage | Result | Evidence |
+|---|---|---|
+| Repository integrity | PASS | Run 51435281402, source 8f68b3e7af25f64cf2a5773beed76bf7771bea3b |
+| Pinned RenkuOS checkout | PASS | SHA 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d, clean |
+| Stage 1 BCS0 host | FAIL | Host mock compile: NativeTranslatedDma.cpp:360 dprintf not declared |
+| Existing tests before failure | PARTIAL PASS | VT-d transition suite 233/233; four-level VT-d/AW checks; preceding BCS0 tests |
+| New predecessor parser test | NOT_REACHED | Harness stopped compiling NativeTranslatedDma.cpp in native flow |
+| Full project host suite | NOT_REACHED | Comes after BCS0 suite |
+| Native Jam / package / EFI / ISO | SKIPPED | Stage 1 failed |
+| Physical hardware | NOT_RUN | Owner-controlled |
+
+Run #64 diagnostic artifact ID 17705487111; size 4144 bytes; ZIP SHA-256 a93edf55465a5b69488bafe65cfe1055783e7b7f07cd8ed73ee4014ef8815c07. Corrective kernel-only `dprintf` guard is being published. Run #63 remains the last successful ISO (BCS0 only).
+
+---
+
 ## CP37-D Run #64 — qualification reconciliation · 2026-12-24
 
 **IN_PROGRESS — decoder source audit. No Run #64 implementation or test result claimed.**

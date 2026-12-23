@@ -52,3 +52,17 @@ Append-only log. This checkpoint records only operations actually completed; sub
 - `.github/workflows/n150-offline-pipeline.yml` now runs `experiments/run002/run-host-tests.sh` after the BCS0 host suite, with a separate log/status artifact. Native source staging/build/ISO stages remain BCS0-only and are not represented as full-stack native acceptance.
 - Test/build state: NO_TESTS_RUN / NO_NATIVE_BUILD / NO_ISO. This commit triggers the serialized GitHub Actions pipeline; result must be inspected separately.
 - Physical Run #64: NOT_RUN; remains Owner-controlled.
+
+
+## Event 0006 — first Run #64 Actions attempt and compiler correction
+
+- UTC: 2026-12-23T20:53:52Z.
+- Source under test: `8f68b3e7af25f64cf2a5773beed76bf7771bea3b`; Actions Run #64 ID `51435281402`, head SHA matched.
+- Stage 0 repository integrity PASS. Pinned RenkuOS checkout and SHA/worktree verification PASS.
+- Stage 1 BCS0 host: multiple existing tests passed; the synthetic VT-d transition suite reported `233/233 passed, 0 failed`; the four-level VT-d image/AW test also passed.
+- Stage 1 then failed compiling `tests/run002-vtd-native/check.sh` because `NativeTranslatedDma.cpp:360` called kernel-only `dprintf` without a declaration in the POSIX host mock. Exact compiler diagnostic: `error: 'dprintf' was not declared in this scope`.
+- This is a test-harness portability issue. The new `run002_vtd_predecessor.cpp` suite was not reached, and the newly wired full project host suite was not started.
+- Stages 2–6 skipped; no Jam build, package, EFI, ISO or physical operation.
+- Diagnostic artifact `CP37D-BCS0-offline-evidence-64`, ID `17705487111`, size 4144 bytes, ZIP SHA-256 `a93edf55465a5b69488bafe65cfe1055783e7b7f07cd8ed73ee4014ef8815c07`.
+- Corrective edit staged: wrap the level/index `dprintf` in `#if defined(__HAIKU__)`. The log contains no PFNs or raw page-table entries. The actual target-kernel logging path remains enabled under the Haiku target macro.
+- Next: commit guard and docs using expected-head CAS, then inspect Run #65. No PASS is claimed until parser and full host suites complete.
