@@ -106,3 +106,15 @@ Read and trace the pinned RenkuOS EFI handoff, boot-item publication, physical a
 - `PAGE_STATE_UNUSED` is value 7. The ownership conclusion does not change: the state is used for holes and deliberately withheld pages, has no page queue, and `vm_page_free_etc()` can otherwise pass it to `free_page()`.
 - New design refinement: do not claim a page by setting WIRED and manually touching `WiredCount`; `vm_page::IncrementWiredCount()` calls into `cache_ref->cache` and is not valid for an un-cached free PFN. Use a dedicated exact-PFN claim API and explicitly prohibit freeing claimed UNUSED PFNs.
 - Next: inspect VM page-init cleanup paths and implement the exact-PFN claim API with reservation-count accounting and no partial mutation.
+
+
+## Event 0006 — Refine pin semantics after full call-site audit
+
+- Timestamp: 2026-12-23T17:53:39.042Z
+- Status: PASS (additional source audit); kernel implementation NOT_YET_COMMITTED.
+- Additional references: `src/system/kernel/device_manager/IOCache.cpp`, `src/system/kernel/cache/file_cache.cpp`, `src/add-ons/kernel/file_systems/packagefs/package/CachedDataReader.cpp`, `src/system/kernel/vm/PageCacheLocker.cpp`, `src/system/kernel/vm/vm_init.cpp`.
+- Finding: PAGE_STATE_UNUSED is also a normal allocation state used by IOCache/packagefs. A blanket ban on freeing UNUSED pages would break legitimate VM clients and is rejected.
+- Pinned-source `vm_page::IncrementWiredCount()` updates `cache_ref->cache`, so it cannot pin an uncached PFN and is rejected for this design.
+- Safer design refinement: repurpose the existing unused one-bit field in `vm_page` as a permanent claim bit; set it only within the new exact-PFN claim helper, and guard state changes/freeing on that bit. This does not change `sizeof(vm_page)`.
+- The claim helper must first reserve page-count capacity via `vm_page_try_reserve_pages()`, then under `sFreePageQueuesLock` atomically verify every page is FREE/CLEAR and backed, make no partial changes on failure, and mark claims. BootServices/Loader metadata is provenance only; exact ownership comes from the kernel claim.
+- Cross-platform comparison and implementation continue.
