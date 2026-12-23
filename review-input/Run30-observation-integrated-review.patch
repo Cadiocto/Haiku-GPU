@@ -1,1 +1,1 @@
-Recovery workflow updated: checkout uses the event branch with full history and verifies the event SHA.
+Recovery payload now uses two exact halves of the gzipped reviewed patch. SHA verification remains mandatory before apply.
