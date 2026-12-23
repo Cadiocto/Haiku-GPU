@@ -37,13 +37,13 @@ jobs:
           test "$(git rev-parse --show-toplevel)" = "$GITHUB_WORKSPACE"
           actual_head="$(git rev-parse HEAD)"
           actual_branch="$(git branch --show-current)"
-          printf 'CHECKOUT_HEAD=%s\\nEXPECTED_EVENT_SHA=%s\\nCHECKOUT_BRANCH=%s\\nEXPECTED_BRANCH=%s\\n' "$actual_head" "$GITHUB_SHA" "$actual_branch" "$REQUIRED_BRANCH"
+          printf 'CHECKOUT_HEAD=%s\nEXPECTED_EVENT_SHA=%s\nCHECKOUT_BRANCH=%s\nEXPECTED_BRANCH=%s\n' "$actual_head" "$GITHUB_SHA" "$actual_branch" "$REQUIRED_BRANCH"
           test "$actual_head" = "$GITHUB_SHA"
           test "$actual_branch" = "$REQUIRED_BRANCH"
           patch="$GITHUB_WORKSPACE/review-input/Run30-observation-integrated-review.patch"
           test -f "$patch"
           actual="$(sha256sum "$patch" | awk '{print $1}')"
-          printf 'PATCH_SHA256=%s\\nEXPECTED_PATCH_SHA256=%s\\n' "$actual" "$EXPECTED_PATCH_SHA256"
+          printf 'PATCH_SHA256=%s\nEXPECTED_PATCH_SHA256=%s\n' "$actual" "$EXPECTED_PATCH_SHA256"
           test "$actual" = "$EXPECTED_PATCH_SHA256"
 
       - name: Verify repository identity, full Git history and clean state
@@ -63,13 +63,13 @@ jobs:
           test -z "$clean_status"
           mkdir -p "$GITHUB_WORKSPACE/out"
           {
-            printf 'TOPLEVEL=%s\\nREMOTE=%s\\nBRANCH=%s\\nHEAD=%s\\n' "$root" "$remote" "$branch" "$head"
-            printf 'STATUS_SHORT_BEGIN\\n%sSTATUS_SHORT_END\\n' "$(git status --short)"
+            printf 'TOPLEVEL=%s\nREMOTE=%s\nBRANCH=%s\nHEAD=%s\n' "$root" "$remote" "$branch" "$head"
+            printf 'STATUS_SHORT_BEGIN\n%sSTATUS_SHORT_END\n' "$(git status --short)"
             git log -1 --format='COMMIT=%H%nPARENTS=%P%nAUTHOR=%an <%ae>%nAUTHOR_DATE=%aI%nCOMMITTER=%cn <%ce>%nCOMMIT_DATE=%cI%nSUBJECT=%s'
           } | tee "$GITHUB_WORKSPACE/out/FULL-CHECKOUT-IDENTITY.txt"
           git fsck --connectivity-only 2>&1 | tee "$GITHUB_WORKSPACE/out/GIT-FSCK.txt"
           git cat-file -e "$REQUIRED_BASE^{commit}"
-          printf 'REQUIRED_BASE_COMMIT=%s\\n' "$(git rev-parse "$REQUIRED_BASE^{commit}")" | tee "$GITHUB_WORKSPACE/out/BASE-COMMIT.txt"
+          printf 'REQUIRED_BASE_COMMIT=%s\n' "$(git rev-parse "$REQUIRED_BASE^{commit}")" | tee "$GITHUB_WORKSPACE/out/BASE-COMMIT.txt"
 
       - name: Create detached worktree at the exact production base
         shell: bash
@@ -220,9 +220,9 @@ jobs:
           git -C "$worktree" add -- "${expected[@]}"
           git -C "$worktree" diff --cached --check
           git -C "$worktree" diff --cached --name-only | LC_ALL=C sort > "$GITHUB_WORKSPACE/out/SOURCE-CANDIDATE-FILES.txt"
-          printf '%s\\n' "${expected[@]}" | LC_ALL=C sort > "$RUNNER_TEMP/source-candidate-expected.txt"
+          printf '%s\n' "${expected[@]}" | LC_ALL=C sort > "$RUNNER_TEMP/source-candidate-expected.txt"
           diff -u "$RUNNER_TEMP/source-candidate-expected.txt" "$GITHUB_WORKSPACE/out/SOURCE-CANDIDATE-FILES.txt"
-          counts="$(git -C "$worktree" diff --cached --numstat | awk '{a += $1; d += $2; n += 1} END {printf "%d %d %d\\n", n, a, d}')"
+          counts="$(git -C "$worktree" diff --cached --numstat | awk '{a += $1; d += $2; n += 1} END {printf "%d %d %d\n", n, a, d}')"
           test "$counts" = "11 806 37"
           test -z "$(git -C "$worktree" status --porcelain --untracked-files=all | grep -vE '^[AM] |^A  ' || true)"
           git -C "$worktree" -c user.name="Cadiocto" -c user.email="95965192+Cadiocto@users.noreply.github.com" commit -m "CP37-D: integrate Run30 route observability diagnostics"
@@ -234,8 +234,8 @@ jobs:
           remote_candidate="$(git ls-remote origin "refs/heads/$candidate_branch" | awk '{print $1}')"
           test "$remote_candidate" = "$candidate"
           {
-            printf 'CANDIDATE_BRANCH=%s\\nCANDIDATE_SHA=%s\\nPARENT_SHA=%s\\n' "$candidate_branch" "$candidate" "$parent"
-            printf 'PATCH_SHA256=%s\\nFILES_ADDITIONS_DELETIONS=%s\\n' "$EXPECTED_PATCH_SHA256" "$counts"
+            printf 'CANDIDATE_BRANCH=%s\nCANDIDATE_SHA=%s\nPARENT_SHA=%s\n' "$candidate_branch" "$candidate" "$parent"
+            printf 'PATCH_SHA256=%s\nFILES_ADDITIONS_DELETIONS=%s\n' "$EXPECTED_PATCH_SHA256" "$counts"
           } | tee "$GITHUB_WORKSPACE/out/SOURCE-CANDIDATE-COMMIT.txt"
 
       - name: Upload complete integration and host evidence

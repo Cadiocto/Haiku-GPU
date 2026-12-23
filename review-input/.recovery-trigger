@@ -1,1 +1,1 @@
-Recovery workflow now creates a fast-forwardable source-only candidate branch only after the actual full-checkout suite passes.
+Recovery workflow source-candidate file-list formatter corrected to emit one path per line.
