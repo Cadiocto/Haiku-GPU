@@ -26,7 +26,7 @@ jobs:
       - name: Checkout genuine repository with full history
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: true
 
@@ -180,7 +180,7 @@ jobs:
           start="$(date +%s)"
           set +e
           bash experiments/run002/run-bcs0-host-tests.sh 2>&1 | tee "$GITHUB_WORKSPACE/out/BCS0-full-checkout-host-tests.log"
-          rc=\${PIPESTATUS[0]}
+          rc=${PIPESTATUS[0]}
           set -e
           end="$(date +%s)"
           duration="$((end - start))"
@@ -201,7 +201,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Run30-full-checkout-integration-\${{ github.run_number }}
+          name: Run30-full-checkout-integration-${{ github.run_number }}
           path: |
             out/**
             review-input/Run30-observation-integrated-review.patch
