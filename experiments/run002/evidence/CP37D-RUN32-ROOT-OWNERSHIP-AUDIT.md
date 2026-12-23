@@ -146,3 +146,31 @@ Therefore the state is **not** synonymous with “unowned”, “permanently res
 - Add accessors for the flag; set it only during the strict VM claim operation, under the free/clear queue write lock.
 - `vm_page::SetState()` must refuse to change a permanently claimed page away from UNUSED. `free_page()` must refuse to free a permanently claimed page. Ordinary UNUSED pages with the flag clear retain existing behavior.
 - Exact claim still reserves page-count capacity with `vm_page_try_reserve_pages()`, validates all PFNs are backed FREE/CLEAR pages before any mutation, removes them from their queues, sets the permanent flag and changes them to UNUSED. On any validation failure the reservation is returned and no PFN is changed.
+
+
+## 12. Host run failures and test corrections
+
+Run #44 (`51402644445`, HEAD `fc33957...`) and Run #46 (`51403329869`, HEAD `b83dd5e...`) both passed repository integrity and pinned source verification, then failed in Stage 1 during host compilation:
+- `tests/run002-vtd-native/flow.cpp`: undefined `pageCount` in the synthetic page fixture.
+- `experiments/run002/kernel/Platform46d4.cpp`: `page_num_t` was not defined by the host-only mock headers.
+No runtime assertion failed before compilation stopped. All later qualification stages were skipped, so no ISO was emitted.
+Corrections are on the current branch:
+- Platform PFN bookkeeping now uses `uint64_t`.
+- Flow uses explicit `priorPageCount=6`, equal to `sizeof(prior)/B_PAGE_SIZE`.
+- VM-root fixture now expects failure at PRIOR_TABLE_READ after the N150_PRIOR state record; RMRR-interior fixture expects ACQUIRE_POLICY while still in EFI phase.
+- Provider enum order places InteriorRmrr in the checked expected-failure index range.
+
+## 13. VM claim reservation accounting refinement
+
+The implementation no longer calls `vm_page_try_reserve_pages()`: that helper invokes the generic `reserve_pages(..., dontWait=true)`, whose path may free cached pages to satisfy an aggregate reservation. That is inappropriate for a provenance-sensitive old VT-d page. The new helper uses internal `reserve_some_pages(count, kPageReserveForPriority[VM_PRIORITY_SYSTEM])`, which reserves only already-unreserved free-page capacity and does not evict caches. It then validates exact PFNs under the queue write-lock. On any mismatch it returns the whole aggregate count and changes no descriptor; success consumes the count permanently with the PFNs removed from FREE/CLEAR queues.
+This is stricter than the generic VM API and may refuse when the system's free-page reserve floor cannot support the claim. Such refusal is intentional and safe.
+
+## 14. EFI prior-root callback order
+
+Pinned driver call order is explicit:
+1. `NativeTranslatedDma::acquire()` records N150_PRIOR after VT-d arm.
+2. It calls `fHandoff.reserved(..., N150_FAIL_STAGE_PRIOR_RESERVATION)` for the original root PFN.
+3. `snapshotVtdPredecessor()` then reads the root through `readPrior()`, which invokes `PRIOR_TABLE_READ`.
+4. Tree equality recheck invokes `PRIOR_TREE_RECHECK`.
+
+All three callbacks now route predecessor PFNs through the same candidate-type and exact-claim logic. First reservation can create a claim; root read reuses it; new child table reads create their own exact claims; recheck may only use already recorded PFNs.
