@@ -96,3 +96,13 @@ Read and trace the pinned RenkuOS EFI handoff, boot-item publication, physical a
 - EFI handoff consequence: BootServicesCode/Data are intentionally considered usable by this pinned EFI kernel path, but the current project inventory records only ReservedMemoryType and ACPIMemoryNVS. The exact EFI type/attributes of the live RTADDR page were not present in the Run #31 report, so its concrete type remains UNOBSERVED.
 - Direct failure path is confirmed: the Run #31 first failure is `PRIOR_ROOT_NOT_IN_RESERVED_INVENTORY`; `NativeTranslatedDma::readPrior()` refuses when `n150_efi::classify()` returns UNKNOWN, before predecessor read or DMA transition. The inventory collector's descriptor-type filter is a direct cause of this gate. The precise omitted type is not yet proven.
 - Next: add typed EFI provenance for Loader/BootServices ranges without making them authority; add an exact-PFN, atomic FREE/CLEAR-only claim API with explicit VM reservation accounting; track claims per boot epoch; add synthetic race/state tests; then run host qualification and the serial offline pipeline. No physical CHUWI boot is permitted.
+
+
+## Event 0005 — Correction: full vm_types enum verified
+
+- Timestamp: 2026-12-23T17:50:49.777Z
+- Status: PASS (source verification and correction).
+- The complete pinned `headers/private/kernel/vm/vm_types.h` enum is ACTIVE=0, INACTIVE=1, MODIFIED=2, CACHED=3, FREE=4, CLEAR=5, WIRED=6, UNUSED=7. Earlier progress text incorrectly stated UNUSED=3 based on an incomplete excerpt; that number is withdrawn.
+- `PAGE_STATE_UNUSED` is value 7. The ownership conclusion does not change: the state is used for holes and deliberately withheld pages, has no page queue, and `vm_page_free_etc()` can otherwise pass it to `free_page()`.
+- New design refinement: do not claim a page by setting WIRED and manually touching `WiredCount`; `vm_page::IncrementWiredCount()` calls into `cache_ref->cache` and is not valid for an un-cached free PFN. Use a dedicated exact-PFN claim API and explicitly prohibit freeing claimed UNUSED PFNs.
+- Next: inspect VM page-init cleanup paths and implement the exact-PFN claim API with reservation-count accounting and no partial mutation.
