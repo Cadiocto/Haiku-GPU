@@ -1,0 +1,1 @@
+Recovery workflow now verifies patch SHA from the branch, validates the pristine checkout before creating evidence output, and requires full Git connectivity.

@@ -30,33 +30,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
-      - name: Materialize exact reviewed patch and remove transport fragments
+      - name: Verify exact reviewed patch identity
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse --show-toplevel)" = "$GITHUB_WORKSPACE"
           actual_head="$(git rev-parse HEAD)"
           actual_branch="$(git branch --show-current)"
-          printf 'CHECKOUT_HEAD=%s\nEXPECTED_EVENT_SHA=%s\nCHECKOUT_BRANCH=%s\nEXPECTED_BRANCH=%s\n' "$actual_head" "$GITHUB_SHA" "$actual_branch" "$REQUIRED_BRANCH"
+          printf 'CHECKOUT_HEAD=%s\\nEXPECTED_EVENT_SHA=%s\\nCHECKOUT_BRANCH=%s\\nEXPECTED_BRANCH=%s\\n' "$actual_head" "$GITHUB_SHA" "$actual_branch" "$REQUIRED_BRANCH"
           test "$actual_head" = "$GITHUB_SHA"
           test "$actual_branch" = "$REQUIRED_BRANCH"
-          mkdir -p "$GITHUB_WORKSPACE/out"
-          payload="$GITHUB_WORKSPACE/review-input/.run30-payload"
-          test -d "$payload"
-          cat "$payload/00" "$payload/01" "$payload/02" "$payload/03" "$payload/04" "$payload/05" "$payload/06" > "$RUNNER_TEMP/run30.patch.gz"
-          gzip -dc "$RUNNER_TEMP/run30.patch.gz" > "$RUNNER_TEMP/Run30-observation-integrated-review.patch"
           patch="$GITHUB_WORKSPACE/review-input/Run30-observation-integrated-review.patch"
-          install -m 0644 "$RUNNER_TEMP/Run30-observation-integrated-review.patch" "$patch"
+          test -f "$patch"
           actual="$(sha256sum "$patch" | awk '{print $1}')"
-          printf 'PATCH_SHA256=%s\nEXPECTED_PATCH_SHA256=%s\n' "$actual" "$EXPECTED_PATCH_SHA256" | tee "$GITHUB_WORKSPACE/out/PATCH-IDENTITY.txt"
+          printf 'PATCH_SHA256=%s\\nEXPECTED_PATCH_SHA256=%s\\n' "$actual" "$EXPECTED_PATCH_SHA256"
           test "$actual" = "$EXPECTED_PATCH_SHA256"
-          rm -rf "$payload"
-          git add -A -- review-input
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "[skip ci] materialize exact reviewed Run30 patch"
-          git push origin "HEAD:$GITHUB_REF"
-          printf 'PATCH_MATERIALIZED_AND_PUSHED=PASS\n' | tee -a "$GITHUB_WORKSPACE/out/PATCH-IDENTITY.txt"
 
       - name: Verify repository identity, full Git history and clean state
         shell: bash
@@ -66,22 +54,22 @@ jobs:
           remote="$(git remote get-url origin)"
           branch="$(git branch --show-current)"
           head="$(git rev-parse HEAD)"
-          {
-            printf 'TOPLEVEL=%s\nREMOTE=%s\nBRANCH=%s\nHEAD=%s\n' "$root" "$remote" "$branch" "$head"
-            printf 'STATUS_SHORT_BEGIN\n'
-            git status --short
-            printf 'STATUS_SHORT_END\n'
-            git log -1 --format='COMMIT=%H%nPARENTS=%P%nAUTHOR=%an <%ae>%nAUTHOR_DATE=%aI%nCOMMITTER=%cn <%ce>%nCOMMIT_DATE=%cI%nSUBJECT=%s'
-          } | tee "$GITHUB_WORKSPACE/out/FULL-CHECKOUT-IDENTITY.txt"
           case "$remote" in
             https://github.com/Cadiocto/Haiku-GPU|https://github.com/Cadiocto/Haiku-GPU.git|git@github.com:Cadiocto/Haiku-GPU.git) ;;
             *) echo "Unexpected origin: $remote" >&2; exit 1 ;;
           esac
           test "$branch" = "$REQUIRED_BRANCH"
-          test -z "$(git status --porcelain=v1 --untracked-files=all)"
+          clean_status="$(git status --porcelain=v1 --untracked-files=all)"
+          test -z "$clean_status"
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          {
+            printf 'TOPLEVEL=%s\\nREMOTE=%s\\nBRANCH=%s\\nHEAD=%s\\n' "$root" "$remote" "$branch" "$head"
+            printf 'STATUS_SHORT_BEGIN\\n%sSTATUS_SHORT_END\\n' "$(git status --short)"
+            git log -1 --format='COMMIT=%H%nPARENTS=%P%nAUTHOR=%an <%ae>%nAUTHOR_DATE=%aI%nCOMMITTER=%cn <%ce>%nCOMMIT_DATE=%cI%nSUBJECT=%s'
+          } | tee "$GITHUB_WORKSPACE/out/FULL-CHECKOUT-IDENTITY.txt"
           git fsck --connectivity-only 2>&1 | tee "$GITHUB_WORKSPACE/out/GIT-FSCK.txt"
           git cat-file -e "$REQUIRED_BASE^{commit}"
-          printf 'REQUIRED_BASE_COMMIT=%s\n' "$(git rev-parse "$REQUIRED_BASE^{commit}")" | tee "$GITHUB_WORKSPACE/out/BASE-COMMIT.txt"
+          printf 'REQUIRED_BASE_COMMIT=%s\\n' "$(git rev-parse "$REQUIRED_BASE^{commit}")" | tee "$GITHUB_WORKSPACE/out/BASE-COMMIT.txt"
 
       - name: Create detached worktree at the exact production base
         shell: bash
