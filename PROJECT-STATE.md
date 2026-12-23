@@ -1,5 +1,21 @@
 # RenkuOS · Chuwi MiniBook X N150 · состояние проекта
 
+## АКТУАЛЬНОЕ СОСТОЯНИЕ — CP37-D Run #31 · 23.12.2026
+
+**Source integration PASS · full-checkout host qualification PASS · offline BCS0 pipeline PASS · ISO OFFLINE-QUALIFIED / NOT BOOTED.**
+
+- Последний source/code commit: `246d6e1f61703b5b5becda35f3c9fd2f8653a707` (parent `fc3b40f0f700c048a6ca8c551881e159ddba5472`). После него выполнены только документационные commits; source code checkpoint не менялся.
+- Production branch: `fix/intel-extreme-n150`; RenkuOS pin: `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
+- Run #31 Actions `51342645595`: все offline stages 0–6 PASS. ISO `RenkuOS-N150-BCS0-Live.iso`, 323813376 bytes, SHA-256 `df96a74b34e2a9f1133708a011e953af3a55782ca9ccdcca22f4f9dfa6c6fb94`.
+- Full-checkout host suite: exit 0; 27 route fixtures; 14 incomplete/contradictory idle reports rejected; explicit `hardware=NOT_TESTED`.
+- HPKG/RC2/native output/EFI/ESP/manifest: PASS. ESP logs retain two initial `fssh_open` errors for `BOOTX64.EFI`; fallback creation/copy and byte comparison with compiled loader passed.
+- ISO boot, QEMU/OVMF and physical GPU are NOT RUN. Hardware acceptance is NOT CLAIMED. One physical attempt on CHUWI MiniBook X N150 / 8086:46D4 is already authorized in handoff order §10. Use the exact ISO hash and `experiments/run002/evidence/CP37D-RUN31-HARDWARE-CHECKLIST-RU.md`; no repeat after failure/hang without fresh explicit authorization.
+- `blocker_code=6` and the historical Run #30 cause remain UNKNOWN. No BCS0 physical execution/retirement/data verification/restore is claimed. 2D/3D, Mesa/Iris/OpenGL, GPU compositor/rotation and hardware video decode remain NOT QUALIFIED.
+
+[Run #31 offline evidence](experiments/run002/evidence/CP37D-RUN31-OFFLINE.md) · [Одноразовый аппаратный чек-лист](experiments/run002/evidence/CP37D-RUN31-HARDWARE-CHECKLIST-RU.md) · [RUN-LOG](RUN-LOG.md)
+
+---
+
 ## CP37-D Run #19 · 23.12.2026 · RUN002 OPEN
 
 **Физическая загрузка закончилась Double Fault. Приёмка провалена. BCS0 UNKNOWN. Установка HOLD.**

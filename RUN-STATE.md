@@ -5,7 +5,7 @@
 
 **OFFLINE PIPELINE PASS. ISO OFFLINE-QUALIFIED / NOT BOOTED. PHYSICAL BCS0 NOT RUN.**
 
-- Branch/HEAD: `fix/intel-extreme-n150` / `246d6e1f61703b5b5becda35f3c9fd2f8653a707`, parent `fc3b40f0f700c048a6ca8c551881e159ddba5472`.
+- Production source checkpoint: `246d6e1f61703b5b5becda35f3c9fd2f8653a707`, parent `fc3b40f0f700c048a6ca8c551881e159ddba5472`. Subsequent branch commits are documentation-only; no source files changed after this checkpoint.
 - Pinned RenkuOS: `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
 - Run #31 Actions `51342645595`: Stages 0–6 PASS; ISO `RenkuOS-N150-BCS0-Live.iso`, size `323813376`, SHA-256 `df96a74b34e2a9f1133708a011e953af3a55782ca9ccdcca22f4f9dfa6c6fb94`.
 - Full-checkout host qualification exit 0; 27 fixtures; 14 contradictory/incomplete reports rejected; hardware NOT_TESTED.
