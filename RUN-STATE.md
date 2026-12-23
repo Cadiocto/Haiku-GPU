@@ -1,3 +1,21 @@
+## CP37-D Run #64 — state reconciliation and decoder audit opened · 2026-12-24
+
+**Current status: SOURCE AUDIT IN_PROGRESS. No parser patch, test run, native build or ISO is claimed yet.**
+
+- Branch: `fix/intel-extreme-n150`; verified remote HEAD: `fc17c6284c824c891b2d7fa9949a0a9007d9cd00`.
+- Pinned RenkuOS source remains `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
+- Run #63 / Actions `51409085629`: completed SUCCESS on the exact HEAD above. This is the historical BCS0-only offline pipeline, not full-driver qualification.
+- Run #63 ISO: `RenkuOS-N150-BCS0-Live-63`, 323,813,376 bytes, SHA-256 `ca1066f3b2878a41cd92dc7d15898cd04ea49eea512a64dcd0419f7ed329f8ee`; ZIP digest is a different value and must not be conflated.
+- Owner's physical Run #63 photo transcription: `LARGE_PAGE_UNSUPPORTED` at `prior_tree_decode`; cleanup OK; DMA transition NOT_STARTED; GPU submission NONE; verification NONE; outcome BLOCKED. This is a pre-submit predecessor decode refusal, not failed GPU work.
+- Immediate source lead: `VtdPredecessor.cpp::Walk::node()` treats bit 7 as PS at every level. Level-1 PTE must not be treated as a superpage; level-3/2 PS has capability- and format-dependent meaning.
+- CAP/ECAP are read by `VtdRegisterLease::arm()` from the MMIO page passed for the validated dedicated endpoint IGD DRHD. `NativeTranslatedDma::record()` publishes that same lease's CAP/ECAP; `Platform46d4.cpp::record()` stores them in the report. Decoder currently receives SAGAW only, not SLLPS or ECAP.SC.
+- Official VT-d Rev. 4.1 Table 43 calls second-stage PTE bit 7 IGNORED, not PAT. The parser must accept it as a non-PS bit; do not mislabel it as PAT. SLLPS[0]=2-MiB, SLLPS[1]=1-GiB, valid encodings 0/1/3; 1-GiB implies 2-MiB. ECAP.SC gates leaf SNP bit 11. Tables 39–43 define level-specific formats.
+- GitHub branch history and Actions were re-fetched: latest commit is `fc17c6284c824c891b2d7fa9949a0a9007d9cd00`; Run #63 is the latest run, preceded by Run #62 cancelled and Run #61 failed. No newer source commit was observed.
+- Local `git ls-remote` was attempted and failed with DNS resolution error for github.com (exit 128). GitHub repository content and refs remain readable through the connected GitHub integration; no local checkout or clean local working-tree claim is made.
+- Read-only review so far: `AGENTS.md`, state documents, Run32 live journal/ownership audit, `VtdPredecessor.cpp/.h`, `VtdWalk.h`, `VtdRegisterLease.cpp/.h`, `NativeTranslatedDma.cpp/.h`, `Platform46d4.cpp`, parser/AW/native-flow tests, `VtdSecondLevel.h`, existing host-test scripts and BCS0 workflow.
+- No code files changed. No tests were run. No physical hardware operation was performed or authorized.
+- Next: implement level-aware pointer/leaf validation and explicit CAP.SLLPS + ECAP.SC flow; add deterministic synthetic tests; include the full existing host suite as well as BCS0 qualification; then run the serialized Actions pipeline and verify artifacts.
+
 # RUN002 · CP37-D BCS0-only Live preparation · 23.12.2026
 
 ## CURRENT STATE — CP37-D Run #32 · 23.12.2026

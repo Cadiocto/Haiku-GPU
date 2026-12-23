@@ -774,3 +774,17 @@ Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a33
 - Initial inspection: `renku-efi-inventory.patch` currently selects EFI Reserved/NVS descriptors only; `BootReservationCheck.h` tests inventory coverage; `NativeTranslatedDma.cpp` and `Platform46d4.cpp` use VM page-state checks. Whether the actual root is outside the inventory and whether `PAGE_STATE_UNUSED` can be reused remain open questions pending pinned RenkuOS source audit.
 - No production code changed. No tests or build run. No Run #32 ISO. Physical test is explicitly NOT RUN/not authorized.
 - Continuous journal and root ownership audit published in `experiments/run002/evidence/CP37D-RUN32-LIVE-JOURNAL.md` and `CP37D-RUN32-ROOT-OWNERSHIP-AUDIT.md`.
+
+
+## 24.12.2026 · CP37-D Run #64 opened — Run #63 predecessor decoder refusal
+
+- Timestamp: 2026-12-23T20:37:48Z (UTC).
+- Branch/remote HEAD verified through GitHub: `fix/intel-extreme-n150` / `fc17c6284c824c891b2d7fa9949a0a9007d9cd00`. Last 10 branch commits were inspected; latest commit parent is `d17d2de65f4334915ac39b85edb88ad7b01ebe64`.
+- Latest Actions run at checkpoint: Run #63, ID `51409085629`, source `fc17c6284c824c891b2d7fa9949a0a9007d9cd00`, conclusion SUCCESS. Run #62 was cancelled and Run #61 failed. The workflow is explicitly BCS0-only.
+- Run #63 owner hardware photo transcription: `LARGE_PAGE_UNSUPPORTED`, stage `prior_tree_decode`, native `-2147483632`, cleanup 0, DMA transition NOT_STARTED, GPU submission NONE, verification NONE. No GPU command was submitted.
+- Source review located the unconditional `leaf & (1ULL << 7)` rejection in `VtdPredecessor.cpp::Walk::node()`. The function receives CAP.SAGAW only; SLLPS and ECAP.SC are not passed.
+- Register provenance trace: target MMIO comes from validated `d.units[0]` (endpoint N150); `VtdRegisterLease::arm()` reads CAP/ECAP there; `NativeTranslatedDma::record()` forwards the lease values; `Platform46d4.cpp::record()` stores them in diagnostics.
+- Intel VT-d Rev. 4.1 Tables 39–43 reviewed. Table 43 calls second-stage PTE bit 7 IGNORED, not PAT. Level 3 bit 7 is 1-GiB PS; level 2 bit 7 is 2-MiB PS; level 4 bit 7 is reserved zero. SLLPS and ECAP.SC must gate leaves/SNP.
+- Attempted local remote Git transport: `git ls-remote https://github.com/Cadiocto/Haiku-GPU.git refs/heads/fix/intel-extreme-n150`; failed exit 128 because DNS could not resolve github.com. GitHub connected source/ref reads succeeded. No local worktree state is claimed.
+- No code modifications, tests, native build, ISO generation or physical operation at this checkpoint.
+- Next: update parser API and active-DRHD capability plumbing, build the positive/negative/ownership regression matrix, and run all existing host suites on GitHub Actions.

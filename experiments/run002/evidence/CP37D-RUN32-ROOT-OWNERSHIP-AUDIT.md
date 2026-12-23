@@ -174,3 +174,8 @@ Pinned driver call order is explicit:
 4. Tree equality recheck invokes `PRIOR_TREE_RECHECK`.
 
 All three callbacks now route predecessor PFNs through the same candidate-type and exact-claim logic. First reservation can create a claim; root read reuses it; new child table reads create their own exact claims; recheck may only use already recorded PFNs.
+
+
+## Reconciliation — Run #64 decoder scope · 2026-12-24
+
+This Run #32 ownership audit is retained as historical evidence and is not rewritten. Current branch HEAD is `fc17c6284c824c891b2d7fa9949a0a9007d9cd00`; Run #63 offline BCS0 pipeline passed, while the Owner's physical Run #63 photo transcription is blocked at predecessor-tree decode (`LARGE_PAGE_UNSUPPORTED`, before DMA/GPU submission). Run #64 is investigating the level-specific second-stage entry format. Ownership and the new private 4-KiB builder remain separate invariants; no ownership relaxation is authorized. The Run #64 CAP/ECAP provenance trace is recorded in `CP37D-RUN64-LARGEPAGE-DECODE-AUDIT.md`.

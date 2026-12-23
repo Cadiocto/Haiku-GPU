@@ -156,3 +156,8 @@ Read and trace the pinned RenkuOS EFI handoff, boot-item publication, physical a
 - Microsoft WDDM 3.0 / Windows 11 22H2 adds non-1:1 logical DMA remapping; Dxgkrnl establishes a single DMA domain per logical adapter, shared by physical adapters in a linked adapter chain. Integrated GPU remapping support is optional/recommended; discrete GPUs must support it for WDDM 3.0 certification.
 - This is a comparison of documented ownership architecture, not evidence that the Windows model can be transplanted into RenkuOS or that the firmware RTADDR table may be adopted without a RenkuOS lifetime claim.
 - References: Microsoft Learn, `oem-kernel-dma-protection`; `iommu-based-gpu-isolation`; `iommu-dma-remapping`; `iommu-model`.
+
+
+## Reconciliation — CP37-D Run #64 opened · 2026-12-24
+
+The historical Run #32 entries above remain unchanged as records of that earlier investigation. The live project state is now reconciled to Run #63: Actions `51409085629` passed the BCS0-only offline pipeline at source `fc17c6284c824c891b2d7fa9949a0a9007d9cd00`; the Owner's physical Run #63 photo transcription shows `LARGE_PAGE_UNSUPPORTED` at `prior_tree_decode`, cleanup 0, DMA NOT_STARTED and GPU submission NONE. Run #64 is a new level-aware predecessor decode investigation. No parser patch, tests, build, ISO or physical Run #64 has yet been completed.

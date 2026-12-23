@@ -1,3 +1,21 @@
+## CP37-D Run #64 — qualification reconciliation · 2026-12-24
+
+**IN_PROGRESS — decoder source audit. No Run #64 implementation or test result claimed.**
+
+| Area | Status | Evidence / boundary |
+|---|---|---|
+| Run #63 offline BCS0 | PASS | Actions 51409085629; exact source fc17c6284c824c891b2d7fa9949a0a9007d9cd00; stages 0–6 and artifact uploads passed |
+| Run #63 unbooted ISO | PASS (image only) | SHA-256 ca1066f3b2878a41cd92dc7d15898cd04ea49eea512a64dcd0419f7ed329f8ee |
+| Run #63 physical predecessor decode | BLOCKED | Owner photo transcription: LARGE_PAGE_UNSUPPORTED at prior_tree_decode; cleanup 0; DMA NOT_STARTED; GPU submission NONE; verification NONE |
+| Run #64 source audit | IN_PROGRESS | Level-independent bit-7 rejection located; CAP/ECAP chain traced to dedicated IGD DRHD; decoder lacks SLLPS and SC inputs |
+| Run #64 implementation/tests | NOT_STARTED | No source change or test run at checkpoint |
+| Run #64 native build / ISO | NOT_RUN | Existing workflow is BCS0-only; not full-driver evidence |
+| Full 2D / desktop composition | NOT_QUALIFIED | No real hardware BCS0 copy/fill acceptance yet; full 2D path not accepted |
+| RCS/3D / Mesa-Iris/OpenGL | NOT_QUALIFIED | No hardware RCS or graphics workload evidence |
+| Media hardware decode | NOT_QUALIFIED | No media engine workload evidence |
+| Physical Run #64 | NOT_RUN / Owner-controlled | No hardware exercise by executor |
+
+Historical Run #31/32 entries below remain intact.
 # RUN002 qualification boundary
 
 ## CP37-D Run #32 — predecessor-root ownership engineering stage · 23.12.2026
