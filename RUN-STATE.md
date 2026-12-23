@@ -1,5 +1,20 @@
 # RUN002 · CP37-D BCS0-only Live preparation · 23.12.2026
 
+## CURRENT STATE — CP37-D Run #32 · 23.12.2026
+
+**OWNER HARDWARE EVIDENCE INGESTED. PREDECESSOR-ROOT OWNERSHIP AUDIT IN_PROGRESS. NO RUN #32 ISO / NO PHYSICAL TEST.**
+
+- Production branch/verified HEAD: `fix/intel-extreme-n150` / `61f60b244949daee047def0ade331d5734a5190e` (exact match to Run #32 order).
+- Source implementation checkpoint: `246d6e1f61703b5b5becda35f3c9fd2f8653a707`; subsequent HEAD `61f60b244949daee047def0ade331d5734a5190e` is documentation-only.
+- Pinned RenkuOS: `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
+- Run #31 physical report: first failure `PRIOR_ROOT_NOT_IN_RESERVED_INVENTORY`, stage `prior_efi_inventory`, native `B_NOT_ALLOWED`; cleanup 0; DMA transition NOT_STARTED; GPU submission NONE; verification NONE.
+- Route succeeded through owner module, PCI reserve, device open, display attach and exercise entry; `exercise_return=-2147483633`.
+- Run #32 Stage A IN_PROGRESS. Initial audit sees descriptor classification and `PAGE_STATE_UNUSED` preflight but has not yet proved EFI descriptor type, allocator lifecycle or atomic reservation semantics.
+- Do not expand EFI allowlists, infer ownership from inventory or page state, or run physical CHUWI. No new source commit, host test, production workflow or ISO yet.
+- Journal: [LIVE-JOURNAL](experiments/run002/evidence/CP37D-RUN32-LIVE-JOURNAL.md); audit: [ROOT-OWNERSHIP-AUDIT](experiments/run002/evidence/CP37D-RUN32-ROOT-OWNERSHIP-AUDIT.md).
+
+---
+
 
 ## CURRENT STATE — CP37-D Run #31 · 23.12.2026
 

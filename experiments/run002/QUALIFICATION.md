@@ -1,5 +1,28 @@
 # RUN002 qualification boundary
 
+## CP37-D Run #32 — predecessor-root ownership engineering stage · 23.12.2026
+
+**IN_PROGRESS — investigation opened; no implementation or qualification result claimed.**
+
+| Requirement | Status | Current evidence |
+|---|---|---|
+| Run #31 pre-submit failure evidence | PASS | Owner photos; typed first failure `PRIOR_ROOT_NOT_IN_RESERVED_INVENTORY`; DMA NOT_STARTED / GPU NONE |
+| Exact EFI descriptor class covering RTADDR | NOT_STARTED | Not present in current report; pinned handoff trace pending |
+| Pinned RenkuOS EFI-to-VM ownership trace | IN_PROGRESS | Source inspection pending |
+| `PAGE_STATE_UNUSED` exclusivity and reuse semantics | NOT_STARTED | Must be proven from pinned VM allocator source |
+| Race-free predecessor-page retention design | NOT_STARTED | No design selected |
+| Linux / Windows / FreeBSD / WhateverXe / N100 research | NOT_STARTED | No research claimed yet |
+| Ownership and predecessor-tree regression tests | NOT_STARTED | No Run #32 test run |
+| Full host qualification | NOT_RUN | No Run #32 test run |
+| Offline stages 0–6 / new Live ISO | NOT_RUN | No Run #32 workflow |
+| Physical CHUWI qualification | NOT_RUN | Not authorized by Run #32 |
+
+Run #31's existing offline PASS and ISO hash remain valid for that earlier source revision only. They are not Run #32 evidence.
+
+Live records: [journal](evidence/CP37D-RUN32-LIVE-JOURNAL.md) · [audit](evidence/CP37D-RUN32-ROOT-OWNERSHIP-AUDIT.md).
+
+---
+
 
 ## CP37-D Run #31 · offline qualification · 23.12.2026
 

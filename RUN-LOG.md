@@ -766,3 +766,11 @@ Run #17 / GitHub Actions ID `51152240478`, source `9e2f83352ec05a734a7772bc55a33
 - Collect `RENKU-N150-RUN002.txt` and `RENKU-N150-ROUTE.txt` if automatically created. Missing route file/syslog marker is inconclusive. No manual probes/retries.
 - `blocker_code=6` and the underlying Run #30 cause remain UNKNOWN. No physical BCS0 copy/fill, retirement, data verification or cleanup success is asserted. RCS/3D, Mesa/Iris/OpenGL, GPU composition/present/rotation and hardware video decode remain NOT QUALIFIED.
 
+## 23.12.2026 · CP37-D Run #32 opened — predecessor-root ownership investigation
+
+- Project Owner supplied Run #31 physical reports. The route reaches owner-module acquisition, PCI reservation, N150 device open, display attach and CandidateBootExercise entry; exercise returns `-2147483633` (`B_NOT_ALLOWED`).
+- The typed first failure is `PRIOR_ROOT_NOT_IN_RESERVED_INVENTORY` at `prior_efi_inventory`; cleanup status 0; DMA transition NOT_STARTED; GPU submission NONE; verification NONE. This is a blocker before GPU execution, not a failed copy/fill.
+- Remote production HEAD verified exactly as ordered: `61f60b244949daee047def0ade331d5734a5190e`; implementation checkpoint remains `246d6e1f61703b5b5becda35f3c9fd2f8653a707`; RenkuOS pin `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
+- Initial inspection: `renku-efi-inventory.patch` currently selects EFI Reserved/NVS descriptors only; `BootReservationCheck.h` tests inventory coverage; `NativeTranslatedDma.cpp` and `Platform46d4.cpp` use VM page-state checks. Whether the actual root is outside the inventory and whether `PAGE_STATE_UNUSED` can be reused remain open questions pending pinned RenkuOS source audit.
+- No production code changed. No tests or build run. No Run #32 ISO. Physical test is explicitly NOT RUN/not authorized.
+- Continuous journal and root ownership audit published in `experiments/run002/evidence/CP37D-RUN32-LIVE-JOURNAL.md` and `CP37D-RUN32-ROOT-OWNERSHIP-AUDIT.md`.

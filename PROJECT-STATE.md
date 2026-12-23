@@ -1,5 +1,18 @@
 # RenkuOS · Chuwi MiniBook X N150 · состояние проекта
 
+## CP37-D Run #32 — старт расследования predecessor-root ownership · 23.12.2026
+
+**Run #31 physical Live result: BLOCKED before DMA transition. Run #32 investigation IN_PROGRESS. No new physical boot authorized.**
+
+- Owner evidence confirms device/PCI reserve/display attach/exercise entry succeeded; `CandidateBootExercise` returned `B_NOT_ALLOWED` (`-2147483633`) at first failure `PRIOR_ROOT_NOT_IN_RESERVED_INVENTORY`, stage `prior_efi_inventory`.
+- Run #31 report: EFI inventory valid (11 records / 3,088 bytes) but `authority=none`; `cleanup_status=0`; `dma_transition=NOT_STARTED`; `gpu_submission=NONE`; `verification=NONE`. This is a pre-submit admission block, not a failed GPU job. `blocker_code=6` remains a separate unknown.
+- Run #32 started at remote HEAD `61f60b244949daee047def0ade331d5734a5190e`; source implementation checkpoint remains `246d6e1f61703b5b5becda35f3c9fd2f8653a707`; pinned RenkuOS `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
+- Current source audit lead: EFI collector selects only non-runtime Reserved/NVS; coverage checks descriptor classification; page preflight reads `vm_lookup_page()/PAGE_STATE_UNUSED`. Actual RTADDR descriptor type and allocator exclusivity are NOT YET PROVEN.
+- No implementation changes, host tests, Run #32 build or ISO yet. Full source/EFI/VM audit and cross-platform research are in progress.
+- Live journal: [CP37D-RUN32-LIVE-JOURNAL.md](experiments/run002/evidence/CP37D-RUN32-LIVE-JOURNAL.md) · Root ownership audit: [CP37D-RUN32-ROOT-OWNERSHIP-AUDIT.md](experiments/run002/evidence/CP37D-RUN32-ROOT-OWNERSHIP-AUDIT.md).
+
+---
+
 ## АКТУАЛЬНОЕ СОСТОЯНИЕ — CP37-D Run #31 · 23.12.2026
 
 **Source integration PASS · full-checkout host qualification PASS · offline BCS0 pipeline PASS · ISO OFFLINE-QUALIFIED / NOT BOOTED.**
