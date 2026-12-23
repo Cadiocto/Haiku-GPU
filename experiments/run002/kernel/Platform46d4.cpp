@@ -265,9 +265,10 @@ bool reserved(void*,uint64_t e,DmaRange range,uint32_t failureStage)
 	if (!vtdRange(range,kVaLimit))
 		return reject(N150_FAIL_TABLE_ADDRESS_INVALID,B_BAD_VALUE);
 
+	const bool priorReservation = failureStage == N150_FAIL_STAGE_PRIOR_RESERVATION;
 	const bool priorRead = failureStage == N150_FAIL_STAGE_PRIOR_TABLE_READ;
 	const bool priorRecheck = failureStage == N150_FAIL_STAGE_PRIOR_TREE_RECHECK;
-	if (priorRead || priorRecheck) {
+	if (priorReservation || priorRead || priorRecheck) {
 		if (range.bytes != B_PAGE_SIZE || (range.start & (B_PAGE_SIZE - 1))
 			|| !n150_efi::isPredecessorCandidate(*sInventory, range.start, range.bytes))
 			return reject(N150_FAIL_TABLE_NOT_IN_INVENTORY,B_NOT_ALLOWED);
