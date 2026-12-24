@@ -1,3 +1,9 @@
+## Current delivery state — 2026-12-24 17:09 UTC · Run #84
+
+Run #83 / Actions 51630512626, source 4426dbf1bbf714d4759313f10dc643ef0dc46edf: Stage0, pinned source verification, Stage1 BCS0 host suite, full-project host suite, Stage2 CP35 replay and Stage3 source/image staging all PASS. Stage4 native Jam/minimum-anyboot FAIL at the first C++ compile of Run002ReportDriver.cpp because an obsolete void releasePlatformReportV4 helper conflicted with the status_t callback and bypassed the cookie-managed module reference. Artifact 17786807458, 75,839 bytes, SHA-256 57986982b2ca36fb0a70c2e418cb6a5a43ad7d6ea5fa864fdfd506796a3b2936 (downloaded hash matched).
+
+Run #84 source 6791affc2d567e61c7f335d0e54d21e1857015cc (parent db3332eca6ebc00c7b1652f939bddc944a0387ee) removes obsolete raw V4 acquire/release helpers and adds static regression assertions in tests/run002_platform_provider_v4.py. Actions 51631553376 / job 159591846793: Stage0 PASS; pinned source checkout IN_PROGRESS at 17:09 UTC; Stage1–6 pending. No new native output/ISO yet.
+
 ## Current delivery state — 2026-12-24 17:05 UTC · Run #83
 
 Run #83 / Actions 51630512626, source 4426dbf1bbf714d4759313f10dc643ef0dc46edf: Stage0, pinned source verification, Stage1 host suite, Stage2 CP35 immutable baseline replay, and Stage3 disposable BCS0 source/image staging all PASS. Stage4 exact native Jam targets/minimum-anyboot is IN_PROGRESS; Stage5–6 pending. This is the first run since #67 to reach Stage4. No Jam target, native inventory, HPKG, EFI/ESP or ISO result is yet claimed.

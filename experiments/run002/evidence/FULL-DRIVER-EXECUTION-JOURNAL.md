@@ -224,3 +224,11 @@ Run #83 source 4426dbf1bbf714d4759313f10dc643ef0dc46edf, parent de6f3af72d927558
 
 Run #83 source 4426dbf1bbf714d4759313f10dc643ef0dc46edf; Actions 51630512626; job 159588363476. Stage0 PASS; pinned RenkuOS checkout/verification PASS; Stage1 CP37-D BCS0 host suite PASS; Stage2 CP35 immutable baseline replay PASS; Stage3 disposable source/image staging PASS; Stage4 native BCS0 Jam targets/minimum-anyboot IN_PROGRESS at 17:05 UTC; Stage5–6 pending. This is the first run since #67 to reach native Jam. No Jam target completion, output inventory, HPKG, EFI/ESP or ISO result is claimed yet. No physical test.
 
+
+
+## Run #83 Stage4 failure / Run #84 start — 2026-12-24
+
+Run #83 source 4426dbf1bbf714d4759313f10dc643ef0dc46edf, parent de6f3af72d9275583b73d934b3b04eac3d18fed2; Actions 51630512626, job 159588363476. Stage0/pinned-source verification/Stage1 BCS0 host/Stage1 full-project host/Stage2 CP35 replay/Stage3 source staging PASS; Stage4 native Jam/minimum-anyboot FAIL; Stage5–6 skipped. Exact first C++ failure: Run002ReportDriver.cpp:180, duplicate status_t releasePlatformReportV4(void*) conflicts with earlier void releasePlatformReportV4(void*) at line159; access initializer then attempts to pass void(*)() to int32_t(*)(void*), with new typed acquire/release also unused under -Werror. Follow-on linker failures are missing objects caused by failed translation unit. Artifact 17786807458, size 75839; SHA-256 57986982b2ca36fb0a70c2e418cb6a5a43ad7d6ea5fa864fdfd506796a3b2936; downloaded hash matched.
+
+Run #84 source 6791affc2d567e61c7f335d0e54d21e1857015cc, parent db3332eca6ebc00c7b1652f939bddc944a0387ee; Actions 51631553376, job 159591846793. Removes old raw V4 module acquire/release overloads in Run002ReportDriver.cpp and adds tests in run002_platform_provider_v4.py requiring a singular typed callback pair and verifying held/refcount state. At 17:09 UTC Stage0 PASS, pinned RenkuOS checkout IN_PROGRESS, rest pending. No retest result claimed.
+

@@ -1,3 +1,12 @@
+## Qualification evidence update — 2026-12-24 17:09 UTC
+
+- Run83 passed full Stage1 BCS0 and full-project host suites, CP35 immutable baseline replay, and BCS0 source staging.
+- Stage4 native cross-build failed at Run002ReportDriver.cpp:180 because a stale `void releasePlatformReportV4(void*)` overlapped the new cookie-scoped `status_t releasePlatformReportV4(void*)`; the former callback type could not satisfy PlatformReportAccess.h's int32_t release signature. The obsolete raw acquire helper was also unused under -Werror.
+- Artifact #17786807458 independently verified: 75,839 bytes, SHA-256 57986982b2ca36fb0a70c2e418cb6a5a43ad7d6ea5fa864fdfd506796a3b2936.
+- Run84 removes both unpaired helper overloads and extends tests/run002_platform_provider_v4.py to enforce exactly one typed callback pair and its held/refcount state transitions. Actions 51631553376, source 6791affc2d567e61c7f335d0e54d21e1857015cc; Stage0 PASS and pinned checkout IN_PROGRESS at 17:09 UTC.
+- No native build/HPKG/EFI/ISO accepted yet; Run84 has not returned Stage4. No physical test followed Run66. Exact cache-policy refusal branch from Run66 remains unknown until the Owner reads a qualified V4 diagnostic image.
+- M1 real BCS0 submission, M2 full 2D, M3 desktop composition/presentation, M4 RCS/3D, M5 Mesa/Iris/OpenGL, M6 VCS/VDBox decode, M7 decode-to-display and M8 full release/soak remain unaccepted.
+
 ## Qualification evidence update — 2026-12-24 17:05 UTC
 
 - Run83 passed Stage1 CP37-D host qualification, Stage2 CP35 immutable baseline replay, and Stage3 disposable source/image staging.

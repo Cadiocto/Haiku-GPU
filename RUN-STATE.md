@@ -1,3 +1,17 @@
+## CURRENT EXECUTION STATE — 2026-12-24 17:09 UTC · Run #84
+
+- Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.
+- Current source SHA: 6791affc2d567e61c7f335d0e54d21e1857015cc; parent: db3332eca6ebc00c7b1652f939bddc944a0387ee. Branch HEAD at this checkpoint is the same source commit; Run #84 uses it exactly.
+- Run #84 / Actions 51631553376, job 159591846793: Stage0 repository integrity PASS; pinned RenkuOS source checkout IN_PROGRESS at 17:09 UTC; pinned hash verification and Stage1–6 pending. No result or artifact is claimed yet.
+- Run #83 / Actions 51630512626, source 4426dbf1bbf714d4759313f10dc643ef0dc46edf, job 159588363476: Stage0 PASS; pinned checkout/verification PASS; Stage1 CP37-D BCS0 host PASS; full-project host suite PASS; Stage2 CP35 immutable baseline replay PASS; Stage3 disposable BCS0 source/image staging PASS; Stage4 native Jam/minimum-anyboot FAIL; Stage5–6 skipped.
+- Run83 artifact #17786807458, 75,839 bytes, SHA-256 57986982b2ca36fb0a70c2e418cb6a5a43ad7d6ea5fa864fdfd506796a3b2936. Downloaded artifact was independently hashed and matched. Its status files confirm BCS0 host PASS, full-project host PASS, CP35 replay PASS, staging PASS, native build FAIL.
+- First Stage4 compiler error: experiments/run002/kernel/Run002ReportDriver.cpp:180, duplicate releasePlatformReportV4(void*) declaration. A stale earlier helper at line 159 returned void, while the actual cookie-managed callback returns status_t/int32_t as required by PlatformReportAccess.h. This caused invalid callback conversion and -Werror unused-function errors for the typed acquire/release pair. Subsequent linker missing-object errors are cascading effects.
+- Run84 source commit removes the obsolete raw get_module/put_module acquire/release overloads and keeps only the cookie-backed typed callback pair with held-state and paired module reference handling. tests/run002_platform_provider_v4.py now guards against reintroducing unpaired overloads and verifies held/clear semantics.
+- Local checkout unavailable because github.com DNS resolution failed. Linux x86_64, Git, GCC/G++, Clang, Python 3 and CMake are present; Jam, haikuporter, xorriso and mksquashfs are absent. No local git status or local suite result is claimed.
+- Latest Owner physical evidence remains Run #66: MEMORY_POLICY_REJECTED at acquire_policy, native -2147483633, cleanup 0; DMA NOT_STARTED; GPU submission NONE. No physical test was run.
+- No new native output inventory, HPKG, EFI/ESP or ISO has been qualified. Current pipeline remains BCS0-only. Full 2D, desktop composition, RCS/3D, Mesa/Iris/OpenGL and hardware video decode remain NOT_DELIVERED / NOT_HARDWARE_QUALIFIED.
+- Next gate: finish Run84 Stage1 and retry Stage4 at exact SHA. Only after Stage4 passes may Stage5 RC2/output inventory and Stage6 HPKG/EFI/ESP/ISO run. Continue M0–M8; no physical GPU/DMA test without specific Owner approval.
+
 ## CURRENT EXECUTION STATE — 2026-12-24 17:05 UTC · Run #83
 
 - Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.

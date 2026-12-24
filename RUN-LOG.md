@@ -1049,3 +1049,24 @@ Publish this source/test/staging/diagnostic change as one meaningful commit, the
 - This is the first return to Stage4 after the consecutive Stage1 failures in Runs #71–82. No Jam target completion, native output inventory, HPKG, EFI/ESP, ISO or hardware qualification is yet claimed.
 - No Actions artifact was listed at the previous check; later-stage output has not been published yet.
 
+
+
+## Run #83 — completed FAIL at Stage4 · 2026-12-24
+
+- Source SHA: 4426dbf1bbf714d4759313f10dc643ef0dc46edf; parent: de6f3af72d9275583b73d934b3b04eac3d18fed2.
+- Actions Run #83: 51630512626; job 159588363476.
+- Stage0 repository integrity PASS; pinned RenkuOS checkout and hash verification PASS; Stage1 CP37-D BCS0 host PASS; full-project host suite PASS; Stage2 CP35 immutable baseline replay PASS; Stage3 BCS0-only disposable source/image staging PASS; Stage4 native BCS0 Jam targets/minimum-anyboot FAIL; Stage5–6 skipped.
+- Exact host commands: `bash experiments/run002/run-bcs0-host-tests.sh` and `bash experiments/run002/run-host-tests.sh`; both status files in the evidence artifact report exit code 0. Stage4 exact target invocation: `jam -q -j4` over the nine registered BCS0 target names and `jam -q -j4 @minimum-anyboot` (the first native Jam invocation failed).
+- Artifact ID 17786807458, name `CP37D-BCS0-offline-evidence-83`, 75,839 bytes; SHA-256 `57986982b2ca36fb0a70c2e418cb6a5a43ad7d6ea5fa864fdfd506796a3b2936`. Downloaded ZIP SHA-256 independently matched GitHub's artifact digest.
+- First native compile error: `experiments/run002/kernel/Run002ReportDriver.cpp:180:10`, ambiguating new declaration `status_t releasePlatformReportV4(void*)`; older declaration at line 159 was `void releasePlatformReportV4(void*)`. The V4 access adapter requires `int32_t (*release)(void*)`, so the stale void overload also triggered invalid function-pointer conversion. Strict `-Werror` then reported the new typed acquire/release overloads unused. Linker errors for absent objects were downstream of this source compilation failure.
+- Root cause: a previous simple get_module/put_module helper pair remained above the newer cookie-backed `PlatformReportV4ModuleLease` implementation. The simple helper pair bypassed the held-state bookkeeping and was no longer used.
+- No Stage5 native output inventory/RC2, Stage6 HPKG/EFI/ESP/ISO, or hardware test was completed.
+
+## Run #84 — started 2026-12-24
+
+- Source SHA: 6791affc2d567e61c7f335d0e54d21e1857015cc; parent: db3332eca6ebc00c7b1652f939bddc944a0387ee.
+- Actions Run #84: 51631553376; job 159591846793.
+- Source changes: `experiments/run002/kernel/Run002ReportDriver.cpp` deletes the obsolete raw acquire/release helpers and duplicate include, retaining only the cookie-scoped typed callbacks. `tests/run002_platform_provider_v4.py` now asserts one typed acquire and one typed release, absence of the stale void/raw overload, successful-acquire held-state preconditions and state clearing only after successful put_module.
+- At 17:09 UTC: Stage0 repository integrity PASS; pinned RenkuOS source checkout IN_PROGRESS; remaining steps pending. No Stage1 or Stage4 result is claimed yet.
+- Next action: capture the complete Run84 Stage1 and native Stage4 results; fix any first compiler/test failure without weakening ABI or safety assertions.
+
