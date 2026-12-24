@@ -2,7 +2,7 @@
 #ifndef RENKU_RUN002_DMA_SESSION_H
 #define RENKU_RUN002_DMA_SESSION_H
 #include "PinnedCopyMemory.h"
-#include "CachePolicyEvidence.h"
+#include "kernel/CachePolicyEvidence.h"
 namespace n150_copy {
 enum class DmaLeaseResult { Ready, Busy, Unsupported, Stale, CleanupPending };
 // One trusted kernel route for one device lifetime. The copy pipeline must
