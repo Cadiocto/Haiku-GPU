@@ -33,10 +33,11 @@ for token in (
     'offsetof(n150_platform_status_v4,reserved2)==244',
 ):
     assert token in evidence, token
-v3_begin = platform.index("status_t diagnosticsV3(")
+v3_helper_begin = platform.index("void snapshotLockedV3(")
+v3_begin = platform.index("status_t diagnosticsV3(", v3_helper_begin)
 v4_begin = platform.index("status_t diagnosticsV4(", v3_begin)
+assert "out->reserved=0;" in platform[v3_helper_begin:v3_begin]
 assert "reserved2" not in platform[v3_begin:v4_begin]
-assert "out->reserved=0;" in platform[v3_begin:v4_begin]
 
 # V4 is a registered read-only module with a V3-independent snapshot and
 # the same retained contract-provider lifetime/refcount callbacks.

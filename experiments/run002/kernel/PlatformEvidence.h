@@ -60,25 +60,6 @@ inline bool n150_same_platform_status_v1(const n150_platform_status& a,
 		&& a.parked==b.parked && a.restored==b.restored
 		&& a.liveBoot==b.liveBoot && a.failedEngine==b.failedEngine;
 }
-inline bool n150_same_platform_status_v2(const n150_platform_status_v2& a,
-	const n150_platform_status_v2& b)
-{
-	return n150_same_platform_status_v1(a.v1,b.v1)
-		&& a.version==b.version && a.size==b.size
-		&& a.failureStage==b.failureStage && a.firstFailure==b.firstFailure
-		&& a.nativeStatus==b.nativeStatus && a.cleanupStatus==b.cleanupStatus
-		&& a.dmaTransition==b.dmaTransition && a.gpuSubmission==b.gpuSubmission
-		&& a.verification==b.verification && a.outcome==b.outcome
-		&& a.reserved==b.reserved && a.reserved2==b.reserved2;
-}
-inline bool n150_same_platform_status_v3(const n150_platform_status_v3& a,
-	const n150_platform_status_v3& b)
-{
-	return a.version==b.version && a.size==b.size
-		&& a.cleanupReported==b.cleanupReported && a.reserved==b.reserved
-		&& n150_same_platform_status_v2(a.snapshot,b.snapshot);
-}
-
 enum n150_failure_stage : uint32_t {
 	N150_FAIL_STAGE_NONE,
 	N150_FAIL_STAGE_ACQUIRE_LEASE,
@@ -269,6 +250,27 @@ static_assert(offsetof(n150_platform_status_v3,version)==112, "platform v3 versi
 static_assert(offsetof(n150_platform_status_v3,size)==116, "platform v3 size offset");
 static_assert(offsetof(n150_platform_status_v3,cleanupReported)==120, "platform v3 cleanupReported offset");
 static_assert(offsetof(n150_platform_status_v3,reserved)==124, "platform v3 reserved offset");
+
+// Cross-version snapshot equality helpers are placed after V2/V3 are fully
+// declared so any translation unit can include this header independently.
+inline bool n150_same_platform_status_v2(const n150_platform_status_v2& a,
+	const n150_platform_status_v2& b)
+{
+	return n150_same_platform_status_v1(a.v1,b.v1)
+		&& a.version==b.version && a.size==b.size
+		&& a.failureStage==b.failureStage && a.firstFailure==b.firstFailure
+		&& a.nativeStatus==b.nativeStatus && a.cleanupStatus==b.cleanupStatus
+		&& a.dmaTransition==b.dmaTransition && a.gpuSubmission==b.gpuSubmission
+		&& a.verification==b.verification && a.outcome==b.outcome
+		&& a.reserved==b.reserved && a.reserved2==b.reserved2;
+}
+inline bool n150_same_platform_status_v3(const n150_platform_status_v3& a,
+	const n150_platform_status_v3& b)
+{
+	return a.version==b.version && a.size==b.size
+		&& a.cleanupReported==b.cleanupReported && a.reserved==b.reserved
+		&& n150_same_platform_status_v2(a.snapshot,b.snapshot);
+}
 
 // ABI v4 appends bounded, read-only cache-policy evidence. V1/V2/V3 layouts
 // and meanings remain frozen. No physical addresses or arbitrary MMIO dumps.
