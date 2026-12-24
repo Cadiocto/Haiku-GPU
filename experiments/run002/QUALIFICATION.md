@@ -1,3 +1,19 @@
+# Current qualification overlay — 2026-12-24 17:13 UTC
+
+Run #84 / Actions 51631553376, source 6791affc2d567e61c7f335d0e54d21e1857015cc: Stage0 and pinned checkout/hash verification PASS; Stage1 CP37-D BCS0 and full-project host suites PASS; Stage2 CP35 immutable replay PASS; Stage3 BCS0 source/image staging PASS; Stage4 native Jam/minimum-anyboot IN_PROGRESS since 17:11:53 UTC; Stage5–6 pending. Source fix removes duplicate/unpaired V4 acquire/release helpers. No native image or ISO result yet.
+
+
+
+## Run #84 checkpoint — Stage1–3 PASS; Stage4 IN_PROGRESS · 2026-12-24
+
+- Source SHA: 6791affc2d567e61c7f335d0e54d21e1857015cc; parent: db3332eca6ebc00c7b1652f939bddc944a0387ee. Run #84 is pinned to this exact source SHA.
+- Actions Run #84: 51631553376; job 159591846793.
+- Verified Actions step outcomes and completion times: Stage0 repository integrity PASS (17:09:51 UTC); pinned RenkuOS checkout PASS (17:09:51–17:10:17); pinned SHA verification PASS (17:10:17); Stage1 BCS0 host + full-project host PASS (17:10:17–17:11:10); Stage2 CP35 immutable baseline replay PASS (17:11:10–17:11:52); Stage3 disposable BCS0 source/image staging PASS (17:11:52–17:11:53); Stage4 native Jam targets/minimum-anyboot IN_PROGRESS since 17:11:53; Stages5–6 pending.
+- Exact host commands: `bash experiments/run002/run-bcs0-host-tests.sh` and `bash experiments/run002/run-host-tests.sh`; both passed in Run84. Stage4 exact targets: nine registered BCS0 Jam targets via `jam -q -j4`, followed by `jam -q -j4 @minimum-anyboot`. No native compile result yet.
+- Run83 failure/fix are recorded immediately above. Run84 removed obsolete `status_t acquirePlatformReportV4(void*,n150_platform_report_v4_info**)` and `void releasePlatformReportV4(void*)`; only cookie-scoped typed `status_t` callback pair remains. Regression assertions are in `tests/run002_platform_provider_v4.py`.
+- At 17:13 UTC Actions still reports Stage4 active. No Stage4 output/error, Stage5–6 result, native image, HPKG, EFI/ESP, ISO or physical test is claimed.
+- The branch now has documentation-only commit `800bd8b552073345eeafb4aa900921d09d878e70` after the source commit; the workflow run remains pinned to `6791affc2d567e61c7f335d0e54d21e1857015cc`.
+
 # Current qualification overlay — 2026-12-24 17:09 UTC
 
 Run #83 / Actions 51630512626 passed Stage0, pinned source verification, Stage1 BCS0 and full-project host suites, Stage2 CP35 replay and Stage3 source staging. Stage4 native Jam/minimum-anyboot failed compiling Run002ReportDriver.cpp because an obsolete void releasePlatformReportV4 overload conflicted with the status_t callback required by PlatformReportAccess.h. Artifact #17786807458 (75,839 bytes), SHA-256 57986982b2ca36fb0a70c2e418cb6a5a43ad7d6ea5fa864fdfd506796a3b2936; downloaded hash matched.

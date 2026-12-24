@@ -1,3 +1,17 @@
+## CURRENT EXECUTION STATE — 2026-12-24 17:13 UTC · Run #84
+
+- Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.
+- Candidate source SHA: 6791affc2d567e61c7f335d0e54d21e1857015cc; parent db3332eca6ebc00c7b1652f939bddc944a0387ee. Branch HEAD currently includes documentation-only continuation commit 800bd8b552073345eeafb4aa900921d09d878e70; Run84 checks exact source SHA 6791aff.
+- Run #84 / Actions 51631553376, job 159591846793: Stage0 repository integrity PASS; pinned RenkuOS checkout PASS; pinned SHA verification PASS; Stage1 CP37-D BCS0 host suite PASS; full-project host suite PASS; Stage2 CP35 immutable baseline replay PASS; Stage3 BCS0 disposable source/image staging PASS; Stage4 native Jam targets/minimum-anyboot IN_PROGRESS at 17:13 UTC; Stage5–6 pending.
+- Stage1 finished 17:11:10 UTC; Stage2 finished 17:11:52; Stage3 finished 17:11:53; Stage4 started 17:11:53. The latest Actions job response still reports Stage4 active with no conclusion; the log endpoint does not expose a partial native log while the job remains active.
+- Run #83 / Actions 51630512626, source 4426dbf1bbf714d4759313f10dc643ef0dc46edf: Stage0–3 PASS, including BCS0 host and full-project host suites, CP35 replay and source staging. Stage4 failed on duplicate V4 release callback declarations in Run002ReportDriver.cpp; Stage5–6 skipped.
+- Run83 artifact #17786807458, 75,839 bytes; SHA-256 57986982b2ca36fb0a70c2e418cb6a5a43ad7d6ea5fa864fdfd506796a3b2936. Downloaded ZIP SHA-256 independently matched; status files confirm BCS0 host PASS, full-project host PASS, CP35 replay PASS, source staging PASS, native build FAIL.
+- Run84 source fix removes stale raw acquire/release V4 helpers from experiments/run002/kernel/Run002ReportDriver.cpp and leaves only cookie-backed typed status_t callbacks with held-state/refcount management. tests/run002_platform_provider_v4.py asserts no stale raw/void overload and exactly one typed callback pair. Run84 Stage1 PASS confirms the new static regression and the full host suites.
+- Local checkout unavailable because github.com DNS resolution failed. Linux x86_64, Git, GCC/G++, Clang, Python 3 and CMake are present; Jam, haikuporter, xorriso and mksquashfs are absent. No local git status or local suite result is claimed.
+- Latest Owner physical evidence remains Run #66: MEMORY_POLICY_REJECTED at acquire_policy, native -2147483633, cleanup 0; DMA NOT_STARTED; GPU submission NONE. No physical test was run.
+- No new native output inventory, HPKG, EFI/ESP or ISO has been qualified. Current pipeline remains BCS0-only. Full 2D, desktop composition, RCS/3D, Mesa/Iris/OpenGL and hardware video decode remain NOT_DELIVERED / NOT_HARDWARE_QUALIFIED.
+- Next gate: finish Stage4; then Stage5 native output inventory and immutable RC2 comparison; then Stage6 HPKG/EFI/ESP/BCS0 Live ISO. Continue M0–M8 and obtain Owner-controlled physical evidence separately.
+
 ## CURRENT EXECUTION STATE — 2026-12-24 17:09 UTC · Run #84
 
 - Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.

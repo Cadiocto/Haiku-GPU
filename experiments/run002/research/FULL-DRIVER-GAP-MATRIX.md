@@ -1,3 +1,19 @@
+# Full-driver gap matrix — current evidence overlay · 2026-12-24 17:13 UTC
+
+| Domain | Source / host evidence now known | Native RenkuOS build | Physical N150 evidence | Status |
+|---|---|---|---|---|
+| M0 ownership / VT-d / V4 cache policy | V4 provider/ABI, cache-policy production mock, epoch handoff, synthetic predecessor matrix and full host suites pass | Run83 Stage4 failed at V4 consumer callback overload; Run84 removed stale overloads; native retest IN_PROGRESS | Run66 blocked at acquire_policy; DMA not started | HOST-SIMULATED PARTIAL; HARDWARE BLOCKED |
+| M1 BCS0 copy/fill | Packet/context/GGTT/PPGTT, submission-order mocks and synthetic integrated flow pass host tests; no physical submission | Run84 Jam/minimum-anyboot Stage4 in progress | No GPU submission in Run66 | NOT HARDWARE TESTED |
+| M2 full 2D | Partial experimental XRGB8888 fill/copy only; no complete accelerant semantics | Not full-native qualified | No physical 2D workload | NOT_QUALIFIED |
+| M3 display/composition | Partial adapter/hooks only; no accepted app_server composition/present integration | Not full-native qualified | No physical composition workload | NOT_QUALIFIED |
+| M4 RCS/3D | Context/PPGTT/staging helpers; no accepted real RCS submission/retirement | RCS staging/host fixtures only; no native/hardware RCS execution | No RCS submit | NOT_QUALIFIED |
+| M5 Mesa Iris/OpenGL | No accepted RenkuOS Iris winsys/kernel ABI | No accepted Iris build | No hardware GL context/shader test | NOT_QUALIFIED |
+| M6 hardware decode | VAAPI/FFmpeg helpers only; no accepted kernel VCS/VDBox driver | No full media backend build | No decode submission/engine attribution | NOT_QUALIFIED |
+| M7 media/player integration | No qualified hardware decode-to-display pipeline | Not qualified | No long-playback measurements | NOT_QUALIFIED |
+| M8 release/soak | Existing pipeline remains explicitly BCS0-only | Run84 Stage0–3 PASS, Stage4 IN_PROGRESS; Stage5–6 pending | Latest physical report remains Run66 | NOT_DELIVERED |
+
+Run83 passed Stage0–3 including BCS0 and full-project host suites, CP35 replay and staging, but Stage4 native compilation found a duplicate V4 release callback. Run84 removed the obsolete unpaired acquire/release helper overloads and added source invariants; Stage0–3 have passed again, and native Jam is running. No Stage4 result or release artifacts yet. Run66 is still the latest physical Owner evidence: MEMORY_POLICY_REJECTED / acquire_policy / -2147483633, cleanup 0; DMA NOT_STARTED; GPU submission NONE. Host/synthetic tests are not hardware acceptance. RC2 remains immutable.
+
 # Full-driver gap matrix — current evidence overlay · 2026-12-24 17:09 UTC
 
 | Domain | Source / host evidence now known | Native RenkuOS build | Physical N150 evidence | Status |

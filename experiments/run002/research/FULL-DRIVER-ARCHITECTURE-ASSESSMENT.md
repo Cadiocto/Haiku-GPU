@@ -1,3 +1,11 @@
+## Qualification evidence update — 2026-12-24 17:13 UTC
+
+- Run83 passed full Stage1 BCS0 and full-project host suites, CP35 immutable baseline replay and BCS0 source staging. Stage4 failed due a stale raw V4 module acquire/release pair in Run002ReportDriver.cpp.
+- Run84 source commit 6791affc2d567e61c7f335d0e54d21e1857015cc removes the unused raw provider-info acquire overload and void release overload; keeps the typed cookie-scoped status_t acquire/release pair; tests assert the singular typed callback pair and held/refcount state.
+- Run84 Actions 51631553376, job 159591846793: Stage0 and pinned checkout/hash PASS; Stage1 BCS0 and full-project host suites PASS; Stage2 CP35 replay PASS; Stage3 source staging PASS; Stage4 native Jam/minimum-anyboot IN_PROGRESS at 17:13 UTC; Stage5–6 pending.
+- No native target completion, HPKG/EFI/ISO artifact or hardware result is available yet. No physical test followed Run66. Exact cache-policy refusal branch from Run66 remains unknown until the Owner reads a qualified V4 diagnostic image.
+- M1 real BCS0 submission, M2 full 2D, M3 desktop composition/presentation, M4 RCS/3D, M5 Mesa/Iris/OpenGL, M6 VCS/VDBox decode, M7 decode-to-display and M8 full release/soak remain unaccepted.
+
 ## Qualification evidence update — 2026-12-24 17:09 UTC
 
 - Run83 passed full Stage1 BCS0 and full-project host suites, CP35 immutable baseline replay, and BCS0 source staging.

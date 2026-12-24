@@ -232,3 +232,11 @@ Run #83 source 4426dbf1bbf714d4759313f10dc643ef0dc46edf, parent de6f3af72d927558
 
 Run #84 source 6791affc2d567e61c7f335d0e54d21e1857015cc, parent db3332eca6ebc00c7b1652f939bddc944a0387ee; Actions 51631553376, job 159591846793. Removes old raw V4 module acquire/release overloads in Run002ReportDriver.cpp and adds tests in run002_platform_provider_v4.py requiring a singular typed callback pair and verifying held/refcount state. At 17:09 UTC Stage0 PASS, pinned RenkuOS checkout IN_PROGRESS, rest pending. No retest result claimed.
 
+
+
+## Run #84 checkpoint — Stage1–3 PASS; Stage4 IN_PROGRESS · 2026-12-24
+
+Run #84 source 6791affc2d567e61c7f335d0e54d21e1857015cc; parent db3332eca6ebc00c7b1652f939bddc944a0387ee; Actions 51631553376; job 159591846793. Stage0 repository integrity PASS; pinned RenkuOS checkout/hash verification PASS; Stage1 CP37-D BCS0 host and full-project host suites PASS (17:10:17–17:11:10 UTC); Stage2 CP35 immutable replay PASS (17:11:10–17:11:52); Stage3 disposable BCS0 source/image staging PASS (17:11:52–17:11:53); Stage4 native Jam targets/minimum-anyboot IN_PROGRESS since 17:11:53; Stage5–6 pending.
+Exact host commands: bash experiments/run002/run-bcs0-host-tests.sh; bash experiments/run002/run-host-tests.sh. Stage4 target command: jam -q -j4 over the nine registered BCS0 targets, then jam -q -j4 @minimum-anyboot. No native result yet.
+Run83 first Stage4 error was a duplicate void releasePlatformReportV4 conflicting with the typed status_t callback, plus unused raw overload under -Werror. Run84 deletes the stale unpaired functions and adds static regression assertions in tests/run002_platform_provider_v4.py.
+At the 17:13 UTC checkpoint the Actions step remained active; no Stage4 conclusion, native inventory, HPKG/EFI/ISO or hardware test is claimed.
