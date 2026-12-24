@@ -63,7 +63,7 @@ constexpr uint64_t busy=UINT64_C(1)<<63;
 struct Fixture {
 	Mode mode;
 	unsigned priorLeaf,tlbOffset,expectedAw;
-	bool display, power, active, entered, released, dataLive, slLive;
+	bool display, power, active, entered, released, dataLive, slLive, pictureLive;
 	bool ptesHeld=false, gpuVisible=false;
 	unsigned oldViews, registerViews, nTables, commands;
 	unsigned priorRootReads;
@@ -208,7 +208,7 @@ NativeVtdRetention retention{nullptr,
 		assert(f.display && e==71 && !f.power); f.power=true; return true;
 	},[](void*,uint64_t e){return f.power && e==71;},
 	[](void*,uint64_t e){
-		assert(e==71 && !f.dataLive && !f.slLive && !f.registerViews && !f.oldViews);
+		assert(e==71 && !f.dataLive && !f.slLive && !f.pictureLive && !f.registerViews && !f.oldViews);
 		f.power=false; f.released=true; return true;
 	}};
 NativeTranslatedHandoff handoff{nullptr,
@@ -324,11 +324,18 @@ area_id map_physical_memory(const char*,uint64_t pa,size_t n,unsigned,unsigned p
 }
 area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsigned)
 {
-	assert(lock==B_FULL_LOCK && f.power && !f.active);
+	assert(lock==B_FULL_LOCK && f.power);
 	if (boot!=Other && n==4800*1920) {
+		// The display snapshot is not the translated DMA payload. It must
+		// also be available for the second all-engine park while the new
+		// VT-d root is active and before the predecessor is restored.
+		assert(f.display && !f.pictureLive);
 		static unsigned char copy;
-		*out=&copy; return 32;
+		*out=&copy; f.pictureLive=true; return 32;
 	}
+	// DMA backing and new SLPT allocations must remain inactive until the
+	// translated epoch is explicitly attached.
+	assert(!f.active);
 	if (!f.dataLive) {
 		assert(n==sizeof(f.data)); *out=f.data; f.dataLive=true; return 30;
 	}
@@ -336,7 +343,12 @@ area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsig
 }
 status_t delete_area(area_id id)
 {
-	if (boot!=Other && (id>=100 || id==32)) return B_OK;
+	if (boot!=Other && id>=100) return B_OK;
+	if (boot!=Other && id==32) {
+		assert(f.pictureLive);
+		f.pictureLive=false;
+		return B_OK;
+	}
 	if (boot==UnmapFail && id==20) return B_BUSY;
 	switch (id) {
 		case 11: case 12: case 13: assert(f.registerViews); --f.registerViews; break;
