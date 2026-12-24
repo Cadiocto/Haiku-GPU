@@ -379,7 +379,7 @@ assert "fParkAttempted=false;" in seal
 assert drop.index("fHandoff.park(") < drop.index("fRegisters.restore()")
 assert drop.index("fHandoff.parked(") < drop.index("fRegisters.restore()")
 assert drop.index("fRegisters.restore()") < drop.index("fHandoff.unpark(")
-assert "!fCacheParkAttempted" in drop
+assert "|| fCacheParkAttempted) return false;" in drop
 assert "fCacheParkAttempted" in translated_dma.split(
     "bool NativeTranslatedDma::release()", 1
 )[1]
