@@ -237,7 +237,12 @@ NativeTranslatedHandoff handoff{nullptr,
 	[](void*,uint64_t,n150_phase,uint64_t,uint64_t,uint32_t,uint32_t){},
 	[](void*,uint64_t,uint32_t,uint32_t,int32_t){},
 	[](void*,uint64_t,uint32_t){},
-	[](void*,uint64_t,int32_t,uint32_t){}};
+	[](void*,uint64_t,int32_t,uint32_t){},
+	// V4 adds a required read-only evidence callback to the production handoff.
+	// Keep the integration mock on the same contract and validate every report.
+	[](void*,uint64_t epoch,const CachePolicyDiagnostic& evidence) {
+		assert(epoch==71 && validCachePolicyDiagnostic(evidence));
+	}};
 }
 namespace n150_copy {
 bool sameNativeScanout(const NativeScanoutInfo& a,const NativeScanoutInfo& b)
