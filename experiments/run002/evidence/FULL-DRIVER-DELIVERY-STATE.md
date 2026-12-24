@@ -1,3 +1,7 @@
+## Current delivery state — 2026-12-24 17:05 UTC · Run #83
+
+Run #83 / Actions 51630512626, source 4426dbf1bbf714d4759313f10dc643ef0dc46edf: Stage0, pinned source verification, Stage1 host suite, Stage2 CP35 immutable baseline replay, and Stage3 disposable BCS0 source/image staging all PASS. Stage4 exact native Jam targets/minimum-anyboot is IN_PROGRESS; Stage5–6 pending. This is the first run since #67 to reach Stage4. No Jam target, native inventory, HPKG, EFI/ESP or ISO result is yet claimed.
+
 ## Current delivery state — 2026-12-24 17:04 UTC · Run #83
 
 Run #83 / Actions 51630512626, source 4426dbf1bbf714d4759313f10dc643ef0dc46edf: Stage0, pinned source checkout/verification and Stage1 CP37-D BCS0 host qualification all PASS; Stage2 CP35 immutable baseline replay IN_PROGRESS; Stages3–6 pending. Stage1 passed the V1/V2/V3/V4 report fixtures, V4 provider/NativeCachePolicy and handoff, translated-DMA host flow, synthetic predecessor parser matrix, probe stack, diagnostic-open, route-host and strict idle report parser. No artifact/native image/ISO is yet claimed at this checkpoint.

@@ -1,3 +1,16 @@
+## CURRENT EXECUTION STATE — 2026-12-24 17:05 UTC · Run #83
+
+- Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.
+- Run #83 source SHA: 4426dbf1bbf714d4759313f10dc643ef0dc46edf; parent de6f3af72d9275583b73d934b3b04eac3d18fed2. The branch has later documentation-only commits; Run83 remains pinned to this source SHA.
+- Run #83 / Actions 51630512626, job 159588363476: Stage0 repository integrity PASS; pinned RenkuOS checkout and verification PASS; Stage1 CP37-D BCS0 host qualification PASS; Stage2 CP35 immutable baseline replay PASS; Stage3 BCS0-only disposable source and image staging PASS; Stage4 exact native BCS0 Jam targets and minimum-anyboot IN_PROGRESS at 17:05 UTC; Stage5–6 pending.
+- Stage1 passed all host/synthetic V1/V2/V3/V4 report, V4 provider/NativeCachePolicy, handoff, translated-DMA flow, VT-d predecessor, probe-stack, diagnostic-open, route-host and strict parser checks.
+- No Stage4 result, native target inventory, HPKG, EFI/ESP or ISO is yet claimed. This is the first run since #67 to reach the native Jam stage. Run83 artifact listing was empty at the previous check.
+- Run #82 / Actions 51630000517 failed Stage1 because classify-report.py used fixed negative offsets from the pre-V3 grammar; artifact 17785128303 SHA-256 df39df4763f6e01bd4d672a5978873b087ff56f3adf0e81498fdd3289ff6b3bd.
+- Local checkout unavailable because github.com DNS resolution failed. Linux x86_64, Git, GCC/G++, Clang, Python 3 and CMake are present; Jam, haikuporter, xorriso and mksquashfs are absent. No local git status or local host-suite pass is claimed.
+- Latest Owner physical evidence remains Run #66: MEMORY_POLICY_REJECTED at acquire_policy, native -2147483633, cleanup 0; DMA NOT_STARTED; GPU submission NONE. No physical test was run.
+- Runs #71–#83 have not produced a new qualified native image/HPKG/EFI/ESP/ISO. Existing pipeline is still BCS0-only. Full 2D, desktop composition, RCS/3D, Mesa/Iris/OpenGL and hardware video decode remain NOT_DELIVERED / NOT_HARDWARE_QUALIFIED.
+- Next gate: finish Stage4; then Stage5 native inventory/RC2 and Stage6 HPKG/EFI/ESP/ISO. Continue M0–M8, and keep physical GPU/DMA testing Owner-controlled.
+
 ## CURRENT EXECUTION STATE — 2026-12-24 17:04 UTC · Run #83
 
 - Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.

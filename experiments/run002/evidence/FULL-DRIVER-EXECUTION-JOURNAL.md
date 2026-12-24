@@ -218,3 +218,9 @@ Run #83 source 4426dbf1bbf714d4759313f10dc643ef0dc46edf, parent de6f3af72d927558
 
 Run #83 source 4426dbf1bbf714d4759313f10dc643ef0dc46edf, parent de6f3af72d9275583b73d934b3b04eac3d18fed2; Actions 51630512626; job 159588363476. Stage0 repository integrity PASS; pinned RenkuOS checkout and verification PASS; Stage1 CP37-D BCS0 host suite PASS; Stage2 CP35 immutable baseline replay IN_PROGRESS at 17:04 UTC; Stages3–6 pending. Stage1 covered V1/V2/V3/V4 report/ABI, V4 provider registration/lifecycle, NativeCachePolicy production open/live/close, epoch-aware handoff, translated-DMA synthetic flow, predecessor VT-d decoder matrix, reservation policy, probe stack, diagnostic-open, route-host and strict report parser. No final run conclusion/artifact/native ISO is claimed. Workflow source SHA remains 4426dbf1bbf714d4759313f10dc643ef0dc46edf; branch has a later documentation-only commit 24a728ababd78552ad14269e8d696c17ad475dd2.
 
+
+
+## Run #83 Stage2/3 PASS; Stage4 in progress — 2026-12-24
+
+Run #83 source 4426dbf1bbf714d4759313f10dc643ef0dc46edf; Actions 51630512626; job 159588363476. Stage0 PASS; pinned RenkuOS checkout/verification PASS; Stage1 CP37-D BCS0 host suite PASS; Stage2 CP35 immutable baseline replay PASS; Stage3 disposable source/image staging PASS; Stage4 native BCS0 Jam targets/minimum-anyboot IN_PROGRESS at 17:05 UTC; Stage5–6 pending. This is the first run since #67 to reach native Jam. No Jam target completion, output inventory, HPKG, EFI/ESP or ISO result is claimed yet. No physical test.
+

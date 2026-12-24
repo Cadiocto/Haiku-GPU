@@ -314,3 +314,12 @@ The previous Run #73 entry was a historical checkpoint. Runs #74–79 completed;
 - Run82 first failure was a stale fixed-offset parser assumption after V3 insertion; Run83 replaced positional selection with unique prefix records and explicit V1/V2/V3 consistency.
 - Current branch has a documentation-only commit 24a728ababd78552ad14269e8d696c17ad475dd2 after the qualified source SHA; workflow remains pinned to 4426dbf1bbf714d4759313f10dc643ef0dc46edf.
 
+
+
+## Run #83 checkpoint — Stage2 and Stage3 PASS; Stage4 IN_PROGRESS · 2026-12-24 17:05 UTC
+
+- Source SHA 4426dbf1bbf714d4759313f10dc643ef0dc46edf; Actions 51630512626; job 159588363476.
+- Verified job steps: Stage0 PASS; pinned RenkuOS checkout/verification PASS; Stage1 CP37-D BCS0 host qualification PASS; Stage2 CP35 immutable baseline replay PASS; Stage3 disposable BCS0 source/image staging PASS; Stage4 native BCS0 Jam/minimum-anyboot IN_PROGRESS; Stage5–6 pending.
+- This is the first return to Stage4 after the consecutive Stage1 failures in Runs #71–82. No Jam target completion, native output inventory, HPKG, EFI/ESP, ISO or hardware qualification is yet claimed.
+- No Actions artifact was listed at the previous check; later-stage output has not been published yet.
+

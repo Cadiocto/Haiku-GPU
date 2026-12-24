@@ -1,3 +1,12 @@
+## Qualification evidence update — 2026-12-24 17:05 UTC
+
+- Run83 passed Stage1 CP37-D host qualification, Stage2 CP35 immutable baseline replay, and Stage3 disposable source/image staging.
+- Run83 is now executing Stage4 exact native BCS0 Jam targets and minimum-anyboot. Stages5–6 remain pending.
+- Actions 51630512626, source SHA 4426dbf1bbf714d4759313f10dc643ef0dc46edf, job 159588363476. No native target completion, package inventory, HPKG/EFI/ESP, ISO artifact or hardware status is available yet.
+- This is the first qualification run since #67 to advance beyond the Stage1 host gate. It remains a BCS0-only offline pipeline.
+- No physical test followed Run66. Exact cache-policy refusal branch from Run66 remains unknown until the Owner reads a qualified V4 diagnostic image.
+- M1 real BCS0 submission, M2 full 2D, M3 desktop composition/presentation, M4 RCS/3D, M5 Mesa/Iris/OpenGL, M6 VCS/VDBox decode, M7 decode-to-display and M8 full release/soak remain unaccepted.
+
 ## Qualification evidence update — 2026-12-24 17:04 UTC
 
 - Run83 is the first run in this chain to pass Stage1 completely. The V1/V2/V3/V4 diagnostic CLI wrappers, route-host V3/V4 payloads, strict report parser, V4 provider/NativeCachePolicy, translated-DMA host flow and synthetic predecessor matrix all completed.

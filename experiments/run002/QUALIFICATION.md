@@ -1,3 +1,16 @@
+# Current qualification overlay — 2026-12-24 17:05 UTC
+
+Run #83 / Actions 51630512626: Stage0 PASS; pinned RenkuOS checkout/verification PASS; Stage1 CP37-D BCS0 host qualification PASS; Stage2 CP35 immutable baseline replay PASS; Stage3 BCS0-only source/image staging PASS; Stage4 native Jam/minimum-anyboot IN_PROGRESS; Stage5–6 pending. No new native output/ISO or hardware result yet.
+
+
+
+## Run #83 checkpoint — Stage2 and Stage3 PASS; Stage4 IN_PROGRESS · 2026-12-24 17:05 UTC
+
+- Source SHA 4426dbf1bbf714d4759313f10dc643ef0dc46edf; Actions 51630512626; job 159588363476.
+- Verified job steps: Stage0 PASS; pinned RenkuOS checkout/verification PASS; Stage1 CP37-D BCS0 host qualification PASS; Stage2 CP35 immutable baseline replay PASS; Stage3 disposable BCS0 source/image staging PASS; Stage4 native BCS0 Jam/minimum-anyboot IN_PROGRESS; Stage5–6 pending.
+- This is the first return to Stage4 after the consecutive Stage1 failures in Runs #71–82. No Jam target completion, native output inventory, HPKG, EFI/ESP, ISO or hardware qualification is yet claimed.
+- No Actions artifact was listed at the previous check; later-stage output has not been published yet.
+
 # Current qualification overlay — 2026-12-24 17:04 UTC
 
 Run #83 / Actions 51630512626 source 4426dbf1bbf714d4759313f10dc643ef0dc46edf: Stage0, pinned RenkuOS checkout and verification PASS; Stage1 CP37-D BCS0 host qualification PASS; Stage2 CP35 immutable baseline replay IN_PROGRESS; Stages3–6 pending. The report versioning, route-host and strict parser regressions all passed in Stage1. No native image/ISO or hardware result yet. Latest Owner physical report remains Run66 MEMORY_POLICY_REJECTED before DMA/submission.
