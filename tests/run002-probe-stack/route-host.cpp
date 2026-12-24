@@ -263,10 +263,31 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 		v.cleanupStatus=0;
 	}
 	if (op==RENKU_N150_READ_PLATFORM) return send(v.v1);
-	assert(op==RENKU_N150_READ_PLATFORM_V2);
 	if (!n150_merge_candidate_report(v,boot)) return -1;
 	if (is("contradiction")) v.v1.modules=3;
-	return send(v);
+	if (op==RENKU_N150_READ_PLATFORM_V2) return send(v);
+
+	// The production candidate CLI reads every versioned report from this
+	// same read-only descriptor. Keep the route fixture on the V3/V4 ABI too.
+	n150_platform_status_v3 v3{};
+	v3.snapshot=v;
+	v3.version=3;
+	v3.size=sizeof(v3);
+	v3.cleanupReported=v.cleanupStatus!=N150_NATIVE_STATUS_UNSET;
+	if (op==RENKU_N150_READ_PLATFORM_V3) {
+		assert(n150_valid_platform_status_v3(v3));
+		return send(v3);
+	}
+	n150_platform_status_v4 v4{};
+	v4.snapshot=v3;
+	v4.version=4;
+	v4.size=sizeof(v4);
+	if (op==RENKU_N150_READ_PLATFORM_V4) {
+		assert(n150_valid_platform_status_v4(v4));
+		return send(v4);
+	}
+	assert(false && "unexpected platform report ioctl");
+	return -1;
 }
 int main(int argc,char** argv)
 {
