@@ -1,3 +1,16 @@
+## CURRENT EXECUTION STATE — 2026-12-24 17:04 UTC · Run #83
+
+- Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.
+- Run #83 source SHA: 4426dbf1bbf714d4759313f10dc643ef0dc46edf; parent de6f3af72d9275583b73d934b3b04eac3d18fed2. The branch also has a later documentation-only commit 24a728ababd78552ad14269e8d696c17ad475dd2; Run83 remains pinned to the source SHA above.
+- Run #83 / Actions 51630512626, job 159588363476: Stage0 repository integrity PASS; pinned RenkuOS checkout and verification PASS; Stage1 CP37-D BCS0 host qualification PASS; Stage2 CP35 immutable baseline replay IN_PROGRESS at 17:04 UTC; Stages3–6 pending.
+- Stage1 passed after fixing three stale V1–V4 report assumptions in sequence: test-diagnostic-open modeled V1–V4; route-host modeled V3/V4; classify-report locates V1/V2/V3/V4/candidate by unique prefix and verifies order plus snapshot consistency. V1/V2/V3 ABI sizes/offsets remain frozen; V4 remains separate.
+- Run #82 / Actions 51630000517 failed Stage1 because classify-report.py used fixed negative line offsets from the pre-V3 grammar; artifact 17785128303, 8,781 bytes, SHA-256 df39df4763f6e01bd4d672a5978873b087ff56f3adf0e81498fdd3289ff6b3bd, download hash matched.
+- No artifact from Run83 was listed at this checkpoint; Stage2 is still running. No native Jam/HPKG/EFI/ESP/ISO qualification has occurred after Stage1 yet.
+- Local checkout unavailable because github.com DNS resolution failed. Linux x86_64, Git, GCC/G++, Clang, Python 3 and CMake are present; Jam, haikuporter, xorriso and mksquashfs are absent. No local git status or local host-suite pass is claimed.
+- Latest Owner physical evidence remains Run #66: MEMORY_POLICY_REJECTED at acquire_policy, native -2147483633, cleanup 0; DMA NOT_STARTED; GPU submission NONE. No physical test was run.
+- Runs #71–#83 have not produced a new qualified native image/HPKG/EFI/ESP/ISO. Existing pipeline is still BCS0-only. Full 2D, desktop composition, RCS/3D, Mesa/Iris/OpenGL and hardware video decode remain NOT_DELIVERED / NOT_HARDWARE_QUALIFIED.
+- Next gate: finish Stage2; proceed only through the serialized stages at the exact source SHA. Then continue M0–M8 and obtain Owner-controlled physical validation. No physical GPU/DMA test without specific Owner approval.
+
 ## CURRENT EXECUTION STATE — 2026-12-24 17:03 UTC · Run #83
 
 - Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.

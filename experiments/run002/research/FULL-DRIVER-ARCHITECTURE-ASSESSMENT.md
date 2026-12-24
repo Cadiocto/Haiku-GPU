@@ -1,3 +1,11 @@
+## Qualification evidence update — 2026-12-24 17:04 UTC
+
+- Run83 is the first run in this chain to pass Stage1 completely. The V1/V2/V3/V4 diagnostic CLI wrappers, route-host V3/V4 payloads, strict report parser, V4 provider/NativeCachePolicy, translated-DMA host flow and synthetic predecessor matrix all completed.
+- The parser change uses unique prefix extraction for V1/V2/V3/V4/candidate, validates protocol ordering, checks V1 vs embedded V2 and V2 vs V3 diagnostic snapshot equality, and derives the probe prefix boundary before V1.
+- Actions 51630512626, source SHA 4426dbf1bbf714d4759313f10dc643ef0dc46edf, job 159588363476: Stage0 PASS; pinned source checkout/verification PASS; Stage1 PASS; Stage2 CP35 immutable baseline replay IN_PROGRESS at 17:04 UTC. Stages3–6 pending.
+- No native Jam build or ISO is accepted yet. No physical test followed Run66. Exact cache-policy refusal branch from Run66 remains unknown until the Owner reads a qualified V4 diagnostic image.
+- M1 real BCS0 submission, M2 full 2D, M3 desktop composition/presentation, M4 RCS/3D, M5 Mesa/Iris/OpenGL, M6 VCS/VDBox decode, M7 decode-to-display and M8 full release/soak remain unaccepted.
+
 ## Qualification evidence update — 2026-12-24 17:03 UTC
 
 - Run82 advanced past both CLI host wrappers: diagnostic-open modeled V1/V2/V3/V4; route-host supplied V3/V4 objects derived from V2 and validated them.

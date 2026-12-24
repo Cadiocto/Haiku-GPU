@@ -1,3 +1,9 @@
+## Current delivery state — 2026-12-24 17:04 UTC · Run #83
+
+Run #83 / Actions 51630512626, source 4426dbf1bbf714d4759313f10dc643ef0dc46edf: Stage0, pinned source checkout/verification and Stage1 CP37-D BCS0 host qualification all PASS; Stage2 CP35 immutable baseline replay IN_PROGRESS; Stages3–6 pending. Stage1 passed the V1/V2/V3/V4 report fixtures, V4 provider/NativeCachePolicy and handoff, translated-DMA host flow, synthetic predecessor parser matrix, probe stack, diagnostic-open, route-host and strict idle report parser. No artifact/native image/ISO is yet claimed at this checkpoint.
+
+Run #82 (source bcdc2788dd2dedc166b119529b090feced6af028; Actions 51630000517) failed Stage1 because classify-report.py used fixed negative line offsets from before V3 was added. Artifact 17785128303, 8,781 bytes, SHA-256 df39df4763f6e01bd4d672a5978873b087ff56f3adf0e81498fdd3289ff6b3bd (downloaded hash matched). Run #83 changed the parser to locate unique versioned report records by prefix and check order plus snapshot consistency.
+
 ## Current delivery state — 2026-12-24 17:03 UTC · Run #83
 
 Run #82 (source bcdc2788dd2dedc166b119529b090feced6af028; Actions 51630000517) passed the diagnostic-open and route-host V3/V4 mocks, but failed Stage1 when classify-report.py used fixed negative line offsets from the pre-V3 report grammar. Inserting the V3 record shifted positions and led to ValueError('invalid or inconsistent idle v1/v2'). Artifact 17785128303, 8,781 bytes, SHA-256 df39df4763f6e01bd4d672a5978873b087ff56f3adf0e81498fdd3289ff6b3bd (downloaded hash matched).

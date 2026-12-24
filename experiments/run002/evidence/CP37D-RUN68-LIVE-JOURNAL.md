@@ -303,3 +303,14 @@ The previous Run #73 entry was a historical checkpoint. Runs #74–79 completed;
 - Run83 created at 2026-12-24 17:03:17 UTC. At 17:03 UTC Stage0 passed and pinned RenkuOS checkout was in progress; Stage1–6 pending. No result or artifact is claimed.
 - Exact Stage1 command: bash experiments/run002/run-bcs0-host-tests.sh. Next action is to capture Stage1 outcome and continue stages 2–6 only if it passes.
 
+
+
+## Run #83 — Stage1 PASS; Stage2 IN_PROGRESS · 2026-12-24
+
+- Source SHA 4426dbf1bbf714d4759313f10dc643ef0dc46edf; parent de6f3af72d9275583b73d934b3b04eac3d18fed2; Actions 51630512626; job 159588363476.
+- Stage0 repository integrity PASS; pinned RenkuOS checkout PASS; pinned source verification PASS; Stage1 CP37-D BCS0 host qualification PASS. Stage2 CP35 immutable baseline replay is IN_PROGRESS at the 17:04 UTC checkpoint; Stages3–6 pending. No final result or artifact is claimed.
+- The Stage1 run completed the report process, V4 provider/NativeCachePolicy and handoff fixtures, translated-DMA host flow, synthetic VT-d predecessor matrix, reservation policy checks, probe stack regression, read-only diagnostic-open V1–V4, route-host V1–V4 and strict classify-report idle validation.
+- Exact Stage1 command: bash experiments/run002/run-bcs0-host-tests.sh. No physical reads, DMA transition or GPU submission was performed; all relevant checks are host/synthetic.
+- Run82 first failure was a stale fixed-offset parser assumption after V3 insertion; Run83 replaced positional selection with unique prefix records and explicit V1/V2/V3 consistency.
+- Current branch has a documentation-only commit 24a728ababd78552ad14269e8d696c17ad475dd2 after the qualified source SHA; workflow remains pinned to 4426dbf1bbf714d4759313f10dc643ef0dc46edf.
+

@@ -1,3 +1,18 @@
+# Current qualification overlay — 2026-12-24 17:04 UTC
+
+Run #83 / Actions 51630512626 source 4426dbf1bbf714d4759313f10dc643ef0dc46edf: Stage0, pinned RenkuOS checkout and verification PASS; Stage1 CP37-D BCS0 host qualification PASS; Stage2 CP35 immutable baseline replay IN_PROGRESS; Stages3–6 pending. The report versioning, route-host and strict parser regressions all passed in Stage1. No native image/ISO or hardware result yet. Latest Owner physical report remains Run66 MEMORY_POLICY_REJECTED before DMA/submission.
+
+
+
+## Run #83 — Stage1 PASS; Stage2 IN_PROGRESS · 2026-12-24
+
+- Source SHA 4426dbf1bbf714d4759313f10dc643ef0dc46edf; parent de6f3af72d9275583b73d934b3b04eac3d18fed2; Actions 51630512626; job 159588363476.
+- Stage0 repository integrity PASS; pinned RenkuOS checkout PASS; pinned source verification PASS; Stage1 CP37-D BCS0 host qualification PASS. Stage2 CP35 immutable baseline replay is IN_PROGRESS at the 17:04 UTC checkpoint; Stages3–6 pending. No final result or artifact is claimed.
+- The Stage1 run completed the report process, V4 provider/NativeCachePolicy and handoff fixtures, translated-DMA host flow, synthetic VT-d predecessor matrix, reservation policy checks, probe stack regression, read-only diagnostic-open V1–V4, route-host V1–V4 and strict classify-report idle validation.
+- Exact Stage1 command: bash experiments/run002/run-bcs0-host-tests.sh. No physical reads, DMA transition or GPU submission was performed; all relevant checks are host/synthetic.
+- Run82 first failure was a stale fixed-offset parser assumption after V3 insertion; Run83 replaced positional selection with unique prefix records and explicit V1/V2/V3 consistency.
+- Current branch has a documentation-only commit 24a728ababd78552ad14269e8d696c17ad475dd2 after the qualified source SHA; workflow remains pinned to 4426dbf1bbf714d4759313f10dc643ef0dc46edf.
+
 # Current qualification overlay — 2026-12-24 17:03 UTC
 
 Run #83 / Actions 51630512626 uses source 4426dbf1bbf714d4759313f10dc643ef0dc46edf. Stage0 PASS; pinned RenkuOS checkout IN_PROGRESS; Stage1–6 pending. Run82 passed the diagnostic-open and route-host V3/V4 fixtures, then the classify-report parser failed because its fixed negative line offsets had not been updated after V3 insertion. Run83 changes the parser to locate unique records by prefix and enforce V1/V2/V3 consistency. Latest physical Owner evidence remains Run66 MEMORY_POLICY_REJECTED before DMA/submission.
