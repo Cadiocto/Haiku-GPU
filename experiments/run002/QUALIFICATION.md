@@ -1085,3 +1085,14 @@ The candidate report obtains V1–V4 status records through read-only diagnostic
 
 The Run #66 MEMORY_POLICY_REJECTED blocker remains open until the Owner's new V4 report identifies the exact refusal branch. Do not weaken VT-d/DMA, DMAR/RMRR, PCI lease, PFN pinning/lifetime, GGTT/PPGTT, cache-coherency, submission/retirement, rollback or quarantine safeguards. Future hardware submission requires separate explicit Owner approval.
 
+
+
+## Run #85–#87 qualification update — 2026-12-25
+
+Run #85 51674361676 (source 24dbddfd67d8839c7ed8b04e561b140c3e7736c0) failed Stage1 at a strict-compiler unused-variable error in tests/run002_native_mmio.cpp:181; Stage0 and pinned RenkuOS verification passed. No Stages2–6 executed; no native outputs or ISO.
+
+Run #86 51674721371 (source d54bb2bd286db9fa3be76112d38f8d82aa2698fd) passed Stage0/pinned-source verification and the cache-policy production mock, native MMIO, handoff and V4 provider tests. It failed later in the synthetic VT-d integration harness because flow.cpp prohibited its display-snapshot area while the new translated VT-d root was active. This test restriction is incorrect for the separate display comparison buffer; DMA payload and SLPT allocations remain inactive-only. No Stages2–6 or ISO.
+
+Run #87 51675314702 (source aa18dda0dae8e80d64f9237e5a61e106eafa20ee) changes only this host test model, tracking the display snapshot's lifetime independently and preserving the inactive-only rule for DMA payload/SLPT allocations. Last observed: Stage0 PASS, pinned-source checkout IN_PROGRESS, Stage1–6 pending.
+
+Current qualification remains NOT_ACCEPTED. Run #84 was offline BCS0-only and the Owner's physical report still shows MEMORY_POLICY_REJECTED before DMA/submission. No hardware acceleration claim, new ISO, physical test or GPU submission is made by Runs #85–#87.

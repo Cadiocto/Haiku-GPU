@@ -900,3 +900,22 @@ Publish this source/test/staging/diagnostic change as one meaningful commit, the
 - Run #73 / Actions ID `51613399063` was created from this exact source SHA and is `in_progress` at this journal timestamp.
 - The V4 handoff/provider fixtures still have not been reached by a successful Stage 1. No native build, ISO or physical test is claimed.
 
+
+
+## RUN #85–#87 — Gen12 cache-policy repair and VT-d park-test correction · 2026-12-25
+
+Current branch checkpoint: aa18dda0dae8e80d64f9237e5a61e106eafa20ee (parent d54bb2bd286db9fa3be76112d38f8d82aa2698fd). Run #87 Actions 51675314702 is in progress from this exact SHA. Stage0 repository integrity passed; pinned RenkuOS checkout is in progress; Stage1–6 have not yet produced results.
+
+Run #84 Owner hardware evidence remains BLOCKED before DMA/submission:
+MEMORY_POLICY_REJECTED / acquire_policy / -2147483633 / cleanup=0 / DMA=NOT_STARTED / GPU_SUBMISSION=NONE / verification=NONE / outcome=BLOCKED.
+The two MOCS3 samples are stable at 0x31; PAT0–3 are all 0x03; L3CC pair is 0x00170013. The Owner photo report also records successful BAR mappings, owner-held status and stable samples. These observations do not prove the register instance or its initialization state.
+
+Run #85 implementation commit 24dbddfd67d8839c7ed8b04e561b140c3e7736c0 added a Gen12 table initialization lifecycle for 64 global MOCS entries, 8 GPU PAT entries and 32 L3CC pair registers; owner-gated all-engine quiesce; full snapshot/write/readback/restore; V4 evidence flags; PAT3 UC selection; and corrected VT-d park/unpark lifecycle. It changed 12 source/test files. Run #85 / Actions 51674361676 failed Stage1 at compile time only: tests/run002_native_mmio.cpp:181, unused l3Regs under -Werror. Stages2–6 were skipped. Evidence artifact 17803977431, ZIP SHA-256 cbd63365df22d45dcd0f2464f14561ba134d87bf90f803cbd30a23d8ef1bb5d2.
+
+Run #86 test-only follow-up commit d54bb2bd286db9fa3be76112d38f8d82aa2698fd changed two tests: removed the unused pointer, wired the drift fixture to the required quiesce callbacks and added owner-loss-during-table-write quarantine coverage. Run #86 / Actions 51674721371 passed Stage0 and pinned checkout, compiled and passed the cache-policy production mock, native MMIO fixture, DmaSession handoff, and V4 provider tests, then failed in the separate tests/run002-vtd-native/flow.cpp fixture. The test mock's generic create_area() assertion incorrectly required !f.active for the display snapshot buffer used by the second all-engine park, while the new VT-d lifecycle correctly re-parks after the translated root is active and before restoring the predecessor. DMA data and SLPT allocation must still require inactive state. Stages2–6 were skipped. Evidence artifact 17804502348, ZIP SHA-256 5c684c7581f8ceb88ca6dca1304a5fff44cdaf82725da5e36b99b42b08bb4871.
+
+Run #87 source checkpoint aa18dda0dae8e80d64f9237e5a61e106eafa20ee changes only tests/run002-vtd-native/flow.cpp: it tracks the display snapshot area independently, permits that bounded snapshot allocation while the translated root is active, and continues to reject DMA backing/SLPT allocation while active. The release fixture now requires the snapshot area to have been deleted. This is a mock-lifecycle correction, not a driver safety relaxation. No Stage1 result is available yet.
+
+Upstream Gen12 reference: Linux i915 commit a79543c10b2022bbe6bc557a4c2f945f3b959e9e, files gt/intel_mocs.c, gt/intel_gt_regs.h, gt/intel_gtt.c, gt/intel_gtt.h, intel_uncore.c. Gen12 profile used by i915: MOCS3 0x05, PAT [3,1,2,0,3,3,3,3], LNCFCMOCS1 0x00100030; Gen12 PPGTT PAT bits remain at PTE[3], PTE[4], PTE[7]. For ADL-N Gen12 IP below 12.55, 0xB024 is the plain uncore GEN9_LNCFCMOCS(1) register, not XEHP MCR. i915 forcewake ranges identify 0x4000–0x51ff as GT and 0xB000–0xB3ff as render. These upstream semantics are source-qualified, not yet physical N150 qualification.
+
+No new ISO exists. No physical CHUWI test was performed. No GPU submission, retirement or data verification is claimed. RC2, pinned RenkuOS source and workflow definitions are unchanged. The cache-policy and park lifecycle changes remain subject to the full Stage1–6 pipeline and a separate Owner-controlled physical qualification.

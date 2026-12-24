@@ -1143,3 +1143,13 @@ Publish this source/test/staging/diagnostic change as one meaningful commit, the
 - Run #73 / Actions ID `51613399063` was created from this exact source SHA and is `in_progress` at this journal timestamp.
 - The V4 handoff/provider fixtures still have not been reached by a successful Stage 1. No native build, ISO or physical test is claimed.
 
+
+
+## Current execution overlay — Runs #85–#87 · 2026-12-25
+
+- Current exact branch HEAD: aa18dda0dae8e80d64f9237e5a61e106eafa20ee, parent d54bb2bd286db9fa3be76112d38f8d82aa2698fd.
+- Run #87 / Actions 51675314702 uses that exact SHA. Stage0 PASS; pinned source checkout IN_PROGRESS at last check; Stage1–6 pending.
+- Run #85 / Actions 51674361676: FAIL Stage1 compile at tests/run002_native_mmio.cpp:181, unused l3Regs; Stage2–6 skipped. Artifact 17803977431; ZIP SHA-256 cbd63365df22d45dcd0f2464f14561ba134d87bf90f803cbd30a23d8ef1bb5d2.
+- Run #86 / Actions 51674721371: FAIL Stage1 inside the Linux-only VT-d integration flow mock. Cache-policy production tests, native MMIO, handoff and V4 provider tests passed. flow.cpp incorrectly prohibited display snapshot allocation while active VT-d root was installed; this is being repaired without allowing active DMA payload or SLPT allocation. Artifact 17804502348; ZIP SHA-256 5c684c7581f8ceb88ca6dca1304a5fff44cdaf82725da5e36b99b42b08bb4871.
+- Run #87 changes only tests/run002-vtd-native/flow.cpp to distinguish the temporary display snapshot area from DMA/SLPT allocations and verify that the snapshot is released. No result yet.
+- Run #84 Owner blocker remains open. No DMA transition, GPU submission, retirement, data verification or physical acceptance is claimed.

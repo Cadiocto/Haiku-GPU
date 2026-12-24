@@ -421,3 +421,11 @@ The candidate report obtains V1–V4 status records through read-only diagnostic
 
 The Run #66 MEMORY_POLICY_REJECTED blocker remains open until the Owner's new V4 report identifies the exact refusal branch. Do not weaken VT-d/DMA, DMAR/RMRR, PCI lease, PFN pinning/lifetime, GGTT/PPGTT, cache-coherency, submission/retirement, rollback or quarantine safeguards. Future hardware submission requires separate explicit Owner approval.
 
+
+
+## Run #85–#87 engineering events — 2026-12-25
+
+- Run85 commit 24dbddfd67d8839c7ed8b04e561b140c3e7736c0: implemented Gen12 cache-table snapshot/initialization/readback/restoration under full engine quiesce, and adjusted VT-d park lifecycle. Actions 51674361676 failed Stage1 at tests/run002_native_mmio.cpp:181 due to an unused variable under -Werror. Stage0 and pinned RenkuOS SHA verification passed. Artifact 17803977431; sha256 cbd63365df22d45dcd0f2464f14561ba134d87bf90f803cbd30a23d8ef1bb5d2.
+- Run86 commit d54bb2bd286db9fa3be76112d38f8d82aa2698fd: fixed that fixture and added ownership-loss rollback coverage. Cache-policy production, native MMIO, V4 handoff and provider host tests passed; the synthetic VT-d integration test later failed because its display snapshot allocator disallowed a separate display snapshot while the newly activated translation root remained active. DMA/SLPT allocation remains inactive-only. Actions 51674721371 failed Stage1; artifact 17804502348; sha256 5c684c7581f8ceb88ca6dca1304a5fff44cdaf82725da5e36b99b42b08bb4871.
+- Run87 commit aa18dda0dae8e80d64f9237e5a61e106eafa20ee: corrects the synthetic display snapshot lifecycle in tests/run002-vtd-native/flow.cpp; picture buffers are separately tracked and freed while DMA/SLPT allocation retains !f.active. Actions 51675314702: Stage0 PASS; checkout ongoing at last observation; Stage1–6 pending.
+- No new hardware report/ISO or physical GPU operation. Owner's Run84 first blocker remains pre-DMA MEMORY_POLICY_REJECTED.

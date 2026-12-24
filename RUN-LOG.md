@@ -1143,3 +1143,25 @@ The candidate report obtains V1–V4 status records through read-only diagnostic
 
 The Run #66 MEMORY_POLICY_REJECTED blocker remains open until the Owner's new V4 report identifies the exact refusal branch. Do not weaken VT-d/DMA, DMAR/RMRR, PCI lease, PFN pinning/lifetime, GGTT/PPGTT, cache-coherency, submission/retirement, rollback or quarantine safeguards. Future hardware submission requires separate explicit Owner approval.
 
+
+
+## Run #85 — Gen12 cache-table lifecycle implementation — 2026-12-25
+
+- Source SHA 24dbddfd67d8839c7ed8b04e561b140c3e7736c0, parent 90230c4ba6c5bd1437379b5045c24602f1a899bd; Actions Run #85 51674361676.
+- Changed 12 files: cache-policy evidence, cache-policy implementation/interface, DmaSession, NativeTranslatedDma, NativeCopySession and four regression/contract tests.
+- Run #85 Stage0 PASS, pinned RenkuOS checkout and hash PASS. Stage1 FAIL at tests/run002_native_mmio.cpp:181: -Werror=unused-variable for obsolete l3Regs. The preceding baseline BCS0 host fixtures passed. Later Stage1 tests were not run. Stages2–6 skipped.
+- Artifact 17803977431, 2,579 bytes, SHA-256 cbd63365df22d45dcd0f2464f14561ba134d87bf90f803cbd30a23d8ef1bb5d2.
+
+## Run #86 — cache-policy fixture correction and test-model failure — 2026-12-25
+
+- Source SHA d54bb2bd286db9fa3be76112d38f8d82aa2698fd, parent 24dbddfd67d8839c7ed8b04e561b140c3e7736c0; Actions Run #86 51674721371.
+- Changed two test files: removed the unused MMIO pointer; the drift test now supplies the required all-engine quiesce callbacks; added ownership-loss-during-initialization quarantine coverage.
+- Stage0 and pinned RenkuOS verification PASS. Stage1 passed the native MMIO fixture, NativeCachePolicy production open/live/close test, DmaSession cache-policy handoff, V4 provider acquire/release and registration fixtures. Synthetic VT-d transitions reported 233/233 passed; translated integration modes reported 18/18 passed for 3-only, 4-only and both-old4.
+- Stage1 then failed in tests/run002-vtd-native/flow.cpp, where generic create_area() asserted !f.active even for the separate display snapshot area. The new NativeTranslatedDma::drop() correctly re-parks engines while the new VT-d root is active before restoring the predecessor. The fixture incorrectly treated display snapshot storage as DMA backing/SLPT storage. The failure was in host simulation, not physical hardware.
+- Stages2–6 skipped. Artifact 17804502348, 6,154 bytes, SHA-256 5c684c7581f8ceb88ca6dca1304a5fff44cdaf82725da5e36b99b42b08bb4871.
+
+## Run #87 — display snapshot lifetime model correction — 2026-12-25
+
+- Source SHA aa18dda0dae8e80d64f9237e5a61e106eafa20ee, parent d54bb2bd286db9fa3be76112d38f8d82aa2698fd; Actions Run #87 51675314702.
+- Only tests/run002-vtd-native/flow.cpp changed. The mock now tracks pictureLive independently, allows the short-lived display snapshot area when the translated root is active, and retains !f.active for DMA backing and SLPT allocations. Owner release asserts no display snapshot remains.
+- Actions last observed: Stage0 PASS, pinned RenkuOS checkout IN_PROGRESS, Stage1–6 pending. No qualification result is yet claimed.

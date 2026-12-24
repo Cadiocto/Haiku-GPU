@@ -109,3 +109,21 @@ This assessment separates feasibility from current implementation and evidence. 
 ## Acceptance rule
 
 No item in this table is accepted by code presence or host mocks alone. Hardware claims require the exact 46D4 device, the applicable engine, a real submitted workload, retirement/completion evidence, data/frame correctness, and safe cleanup. Run66 has no GPU submission. Current hardware-qualified capability matrix remains UNKNOWN/NOT_TESTED except that the platform was detected and the predecessor reached AW2 before the cache-policy block.
+
+
+## Run #85 engineering assessment — cache policy and VT-d/engine lifecycle · 2026-12-25
+
+### Physical evidence correlation
+Owner Run84 shows the candidate attaches and reaches exercise entry, with PCI 8086:46D4/subsystem 1E50:8039, DMAR (2 DRHD, 1 RMRR), address width39, successful MOCS/PAT and L3CC mappings, owner held and stable double samples. It rejects at MEMORY_POLICY_REJECTED/acquire_policy/-2147483633 before DMA or submission. MOCS3 samples are both 0x31; PAT0–3 are 0x03; L3CC pair is 0x00170013. The selected_pat and VM states are 0xffffffff sentinels. A mapped BAR page and stable read do not prove the firmware table is correct or initialized for our command stream.
+
+### Root-cause classification
+- Verified in our source: previous NativeCachePolicy was read-only; it rejected firmware MOCS3 unless equal to 0x05 and did not establish the needed global table state. The code had no lifecycle to snapshot/program/read back/restore Gen12 MOCS/PAT/L3CC.
+- Verified upstream: Linux i915 Gen12 table uses MOCS3=0x05, PAT entries [3,1,2,0,3,3,3,3], L3CC entries packed as two 16-bit words and pair1 0x00100030. Source commit a79543c10b2022bbe6bc557a4c2f945f3b959e9e, files gt/intel_mocs.c, gt/intel_gt_regs.h, gt/intel_gtt.c, gt/intel_gtt.h, intel_uncore.c.
+- Verified upstream generation distinction: on ADL-N Gen12 below IP12.55, LNCFCMOCS at 0xB020/0xB024 is plain uncore MMIO, not XEHP MCR. The i915 forcewake ranges place MOCS/PAT in GT range 0x4000–0x51ff and L3CC in render range 0xB000–0xB3ff. Both Forcewake domains must remain live.
+- Still unverified for physical N150: exact iGPU stepping-specific table applicability, actual register contents after our init on hardware, any device-specific override or documented stepping erratum, and cache coherency correctness under real BCS loads.
+
+### Implemented design
+Run85 adds a table lifecycle under the existing all-engine park path. It snapshots all 64 MOCS, 8 PAT and 32 L3CC registers, programs the Gen12 profile, fences and reads back every entry, and restores exact prior firmware state on close. Writes require the retained owner and verified engine quiesce; failure to restore/unpark leaves resources quarantined. PPGTT PAT bit encoding was already compatible with i915 and is now protected by round-trip tests. The translated VT-d root path now unparks after verified activation so BCS0 can run and re-parks before restoring its predecessor.
+
+### Verification status
+Run86 host log explicitly records PASS for NativeCachePolicy production open/live/close, native MMIO, DmaSession handoff and V4 provider tests. Stage1 as a whole remains FAIL because the VT-d test mock disallowed its display snapshot allocator during the second park. Run87 fixes the mock's picture-buffer lifetime only; DMA/SLPT allocation remains inactive-only. No native build or hardware result yet.

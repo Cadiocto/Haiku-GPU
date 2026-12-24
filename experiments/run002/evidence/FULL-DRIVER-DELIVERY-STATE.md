@@ -413,3 +413,21 @@ The candidate report obtains V1–V4 status records through read-only diagnostic
 
 The Run #66 MEMORY_POLICY_REJECTED blocker remains open until the Owner's new V4 report identifies the exact refusal branch. Do not weaken VT-d/DMA, DMAR/RMRR, PCI lease, PFN pinning/lifetime, GGTT/PPGTT, cache-coherency, submission/retirement, rollback or quarantine safeguards. Future hardware submission requires separate explicit Owner approval.
 
+
+
+## Full driver delivery — engineering checkpoint Runs #85–#87 · 2026-12-25
+
+The immediate Run84 physical blocker remains open: stable MOCS3 0x31, PAT0–3 0x03, L3CC pair 0x00170013; failure MEMORY_POLICY_REJECTED/acquire_policy/-2147483633; cleanup 0; DMA not started; no GPU submission or verification.
+
+Implemented in Run85 source commit 24dbddfd67d8839c7ed8b04e561b140c3e7736c0: 64-entry Gen12 global MOCS table, 8-entry GPU PAT table, 32 L3CC pair registers; snapshot and restore of pre-driver table values; owner-gated full-engine quiesce, forcewake-held writes, readback; diagnostic table-ready state; PAT3 UC selection; and explicit unpark/repark around the translated VT-d active interval. Upstream reference i915 SHA: a79543c10b2022bbe6bc557a4c2f945f3b959e9e.
+
+Host qualification history: Run85 failed Stage1 on an unused variable; Run86 passed the new NativeCachePolicy/MMIO/V4 mock tests and failed at a stale display snapshot allocator assumption in the VT-d integration harness. Both attempts had Stages2–6 skipped. Run87 is changing the test harness only; Stage0 has passed, the pinned checkout was in progress at last observation, Stage1–6 are pending.
+
+Capability matrix remains:
+- Platform discovery/DMAR/PCI attach: observed by Owner.
+- Cache policy initialization: implemented; host fixtures passed in Run86, overall BCS0 host suite not yet PASS.
+- VT-d active-root/engine park lifecycle: modified; integration suite remains blocked by Run86 test fixture and is awaiting Run87.
+- Physical BCS0 submission/retirement/copy verification: NOT QUALIFIED.
+- Native 2D/app_server composition, RCS/3D, Mesa/Iris/OpenGL, VCS/VDBox, Media Kit and full release: NOT QUALIFIED.
+
+No new ISO; no physical operation or submission performed by this executor.

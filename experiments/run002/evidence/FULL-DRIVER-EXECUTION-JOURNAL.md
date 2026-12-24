@@ -297,3 +297,11 @@ Non-claims and next owner step:
 - Project Owner independently verifies ISO #84 on CHUWI and returns ISO hash/boot/desktop/kernel evidence, read-only n150-report, and full n150-candidate-report V1/V2/V3/V4 including cache_policy_v4 reason/stage/item, valid flags, mapping/native statuses, owner/sample stability, selected PAT, VM MOCS/PAT/L3CC states, both samples and cleanup fields.
 - No physical work was performed by this executor. The report is diagnostic only; DMA transition or GPU submission requires separate explicit Owner approval. Keep the Run66 blocker open until its exact V4 branch is proven.
 
+
+
+## Run #85–#87 execution journal — 2026-12-25
+
+1. Run85 source: 24dbddfd67d8839c7ed8b04e561b140c3e7736c0; 12 changed files; Gen12 cache-table lifecycle + all-engine quiesce + VT-d park/unpark correction + new tests. Actions 51674361676 failed Stage1 at tests/run002_native_mmio.cpp:181 (l3Regs unused, strict -Werror). Stage0 and pinned RenkuOS SHA verification passed. Artifact 17803977431, sha256 cbd63365df22d45dcd0f2464f14561ba134d87bf90f803cbd30a23d8ef1bb5d2.
+2. Run86 test follow-up: d54bb2bd286db9fa3be76112d38f8d82aa2698fd; 2 test files changed. Actions 51674721371 passed native MMIO, NativeCachePolicy production open/live/close, handoff and V4 provider tests. 233/233 synthetic VT-d transitions and 18/18 translated integration profiles also passed; later per-provider cases 1, 4 and 6 hit flow.cpp:327 assertion because the display snapshot area was incorrectly prohibited while active root was in place. Artifact 17804502348, sha256 5c684c7581f8ceb88ca6dca1304a5fff44cdaf82725da5e36b99b42b08bb4871.
+3. Run87 test-model fix: aa18dda0dae8e80d64f9237e5a61e106eafa20ee; only tests/run002-vtd-native/flow.cpp changed. Picture snapshot is now independently tracked; only that small display buffer may be allocated during active translated VT-d lifetime. DMA data and SLPT allocations still require inactive root. Release checks snapshot area has been deleted. Actions 51675314702 in progress; Stage0 PASS; pinned checkout still running at last query.
+4. No Stage2–6 result, native image, HPKG, EFI/ESP or ISO from Runs85–87. No physical test or GPU submission. RC2 and pinned RenkuOS source are unchanged.

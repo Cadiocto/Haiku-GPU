@@ -181,3 +181,20 @@ Run67 first task is to instrument NativeCachePolicy open/live without changing a
 - Run66 first inner cache-policy predicate remains UNKNOWN; no live cache register words were present. V4 must be read before any policy correction.
 - This diagnostic change is not a cache correction, DMA qualification, BCS submission, 2D, desktop, RCS, Iris, media decode or release ISO.
 - The pinned Intel media-driver maps 46D4 to ADL-N, but obtains actual VCS/VDBox and VEBox engine counts from KMD. RenkuOS has no media engine query/submit interface at this point.
+
+
+## Run #85–#87 gap-matrix update — 2026-12-25
+
+| Area | Current status | Evidence / remaining gate |
+|---|---|---|
+| Run84 physical cache-policy failure | OPEN | Stable MOCS3=0x31, PAT0–3=0x03, L3CC pair=0x00170013; rejected before DMA/submission. |
+| Gen12 MOCS/PAT/L3CC source implementation | IMPLEMENTED, HOST TESTED | Run85 source; Run86 NativeCachePolicy production mock, native MMIO and handoff tests PASS. Full Stage1 not yet PASS. |
+| Table ownership/quiesce/rollback | IMPLEMENTED, HOST TESTED | Full table snapshot/write/readback/restore with all-engine park; ownership-loss and rollback fault cases in host mock. Hardware unqualified. |
+| VT-d translated-root park lifecycle | IMPLEMENTED, INTEGRATION TEST PENDING | Unpark after verified root activation; repark before restoring predecessor. Run86 exposed a mock-only display snapshot allocator assumption; Run87 repairs that test fixture. |
+| BCS0 physical submission/retirement/data verification | NOT QUALIFIED | No DMA or GPU command was submitted in Owner Run84. Requires Owner-authorized physical test. |
+| Native 2D/display composition | NOT QUALIFIED | No complete hardware surface/presentation path qualification. |
+| RCS/3D, Mesa/Iris/OpenGL | NOT QUALIFIED | Engine, winsys and real hardware renderer acceptance pending. |
+| VCS/VDBox hardware decode/Media Kit | NOT QUALIFIED | Hardware command path, codec capabilities and firmware validation pending. |
+| Release ISO | NOT QUALIFIED | Latest generated ISO is Run84, BCS0-only and hardware unaccepted. |
+
+Next gate: Run87 Stage1 host suite. If it passes, continue serial offline stages and inspect exact build artifacts; do not claim physical acceptance. If it fails, preserve the first failing trace, repair the actual harness or production defect, and run another serial checkpoint.
