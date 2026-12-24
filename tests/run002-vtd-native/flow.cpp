@@ -48,7 +48,12 @@ void modelPost()
 {
 	for (auto b:{0x2000,0x22000,0x1c0000,0x1d0000,0x1c8000}) {
 		auto& mode=reg(b+0x9c);
-		if (mode&0x1000000) mode=(mode&0x100)|0x200;
+		if (mode&0x1000000) {
+			// A failed RCS STOP acknowledgement must stay non-idle. Other
+			// engines retain the normal synthetic hardware completion.
+			if (b==0x2000 && loseRcsStop) mode&=~0x200u;
+			else mode=(mode&0x100)|0x200;
+		}
 	}
 	if (boot!=WakeTimeout) {
 		reg(0xd50)=reg(0xa540)&1;
@@ -64,6 +69,7 @@ struct Fixture {
 	Mode mode;
 	unsigned priorLeaf,tlbOffset,expectedAw;
 	bool display, power, active, entered, released, dataLive, slLive, pictureLive;
+	bool loseRcsStop=false;
 	bool ptesHeld=false, gpuVisible=false;
 	unsigned oldViews, registerViews, nTables, commands;
 	unsigned priorRootReads;
@@ -880,8 +886,12 @@ bool bootOwner(ProviderCase kind)
 		if (kind==NoWriter) return rc!=B_OK && !f.commands && !session.release();
 		if (kind==WakeTimeout) return rc==B_BUSY && !f.commands && !session.release() && f.dataLive;
 		assert(rc==B_OK && f.active);
-		reg(0x209c)=0x200; // RCS stop lost
-		return releaseUnpublishedCopy(mem)==B_BUSY && f.active && f.slLive && f.dataLive;
+		// Simulate RCS accepting the idle precondition but never acknowledging
+		// the STOP request during the second park before VT-d predecessor restore.
+		f.loseRcsStop=true;
+		const auto released=releaseUnpublishedCopy(mem);
+		return released==B_BUSY && f.active && f.slLive && f.dataLive
+			&& f.pictureLive && f.display && f.power && !f.released;
 	}
 	if (!runPair(session,PairOk)) return false;
 	n150_platform_status detail{};
