@@ -13,7 +13,6 @@
 #include "CandidatePlatformContract.h"
 #include "CandidateReportState.h"
 #include "PlatformReportAccess.h"
-#include "PlatformReportAccess.h"
 #include "NativeAmlVtd.h"
 #include "NativePciLease.h"
 #include "CandidateBootProfile.h"
@@ -149,16 +148,6 @@ status_t readPlatformV2(const n150_probe_snapshot& sample,n150_platform_status_v
 		return B_BAD_DATA;
 	out=details;
 	return B_OK;
-}
-
-status_t acquirePlatformReportV4(void*,n150_platform_report_v4_info** out)
-{
-	return get_module(RENKU_N150_PLATFORM_REPORT_V4,
-		reinterpret_cast<module_info**>(out));
-}
-void releasePlatformReportV4(void*)
-{
-	put_module(RENKU_N150_PLATFORM_REPORT_V4);
 }
 
 struct PlatformReportV4ModuleLease {

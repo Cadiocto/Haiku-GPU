@@ -80,6 +80,22 @@ assert '#include "PlatformReportAccess.h"' in report_driver
 assert "get_module(RENKU_N150_PLATFORM_REPORT_V4" in report_driver
 assert "put_module(RENKU_N150_PLATFORM_REPORT_V4)" in report_driver
 assert "n150_read_platform_v4_snapshot(" in report_driver
+# The module reference is cookie-scoped and must have one typed acquire/release
+# pair. A stale untracked helper overload breaks the native C++ build and can
+# bypass the held-state bookkeeping.
+assert report_driver.count("status_t acquirePlatformReportV4(") == 1
+assert report_driver.count("status_t releasePlatformReportV4(") == 1
+assert "void releasePlatformReportV4(" not in report_driver
+assert "n150_platform_report_v4_info** out" not in report_driver
+lease = report_driver[
+    report_driver.index("struct PlatformReportV4ModuleLease"):
+    report_driver.index("status_t readPlatformV4(")
+]
+assert "bool held=false;" in lease
+assert "if (!snapshot || lease.held) return B_BAD_VALUE;" in lease
+assert "if (!lease.held) return B_BAD_VALUE;" in lease
+assert "if (status==B_OK)" in lease
+assert "lease.provider=nullptr;" in lease and "lease.held=false;" in lease
 assert "access.release(access.cookie);" in access
 assert "n150_valid_presence_v4(local)" in access
 
