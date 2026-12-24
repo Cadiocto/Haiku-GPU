@@ -974,3 +974,22 @@ Publish this source/test/staging/diagnostic change as one meaningful commit, the
 - Command: bash experiments/run002/run-bcs0-host-tests.sh. Local suite is unrun because the container could not resolve github.com.
 - Next: capture the completed Stage 1 result and first failure, or continue through stages 2–6 if Stage 1 passes.
 
+
+
+## Run #80 — completed FAIL · 2026-12-24
+
+- Source SHA 877a4ce6a7663ad34c9649639bdbbbfd5e6c871c; parent aa84a44585f8052c3c2e58e7e916c44a3a498dc4; Actions 51628571049; job 159581914470.
+- Stage 0 repository integrity PASS; pinned RenkuOS checkout and pinned SHA verification PASS; Stage 1 CP37-D BCS0 host qualification FAIL; Stages 2–6 skipped. Exact Stage 1 command: bash experiments/run002/run-bcs0-host-tests.sh; failing nested command: bash tests/run002-probe-stack/check-diagnostic-opens.sh. Host status: CP37D_BCS0_HOST_EXIT_CODE=134.
+- Run #80 successfully passed the corrected translated-DMA handoff integration fixture, synthetic VT-d predecessor matrix, native reservation policy test, candidate report/process/ABI checks, V4 NativeCachePolicy production mock, and preceding host suite fixtures.
+- The probe stack test printed old probe frame size 18,368 bytes and guarded compile diagnostics above the 4,096-byte limit as an expected regression baseline; new probe frame size was 2,752 bytes (dynamic,bounded), and RUN19_PROBE_STACK_REGRESSION=PASS. The two Run002Module guarded CLI scenario checks also reported PASS. Those stack diagnostics were not the terminal failure.
+- First terminal failure: tests/run002-probe-stack/test-diagnostic-open.cpp:89 asserted "unexpected diagnostic ioctl". The production n150-candidate-report main reads boot result, V1, V2, V3 and V4 from the same read-only descriptor. Its wrapper handled only boot result, V1 and V2, so the valid V3 request was incorrectly rejected by the stale test fixture. This is a protocol coverage defect in the host wrapper; no production ioctl was removed or relaxed.
+- Artifact 17786151097, size 7,658 bytes; ZIP SHA-256 ac163eac456513cf876598df22ca50ab2979be17edc14853b4a546d3a307e18e (downloaded artifact independently re-hashed and matched).
+- No Stage 2–6, native Jam target, HPKG, EFI/ESP, ISO or physical test was completed in Run #80.
+
+## Run #81 — started 2026-12-24
+
+- Source SHA e4a048c36af68079c6dfacb5a9f17836389e0f9c; parent b23a04ceaba95d059c6af0f3686e888f628f7716; Actions 51629652282; job 159585535770.
+- Source correction changes only tests/run002-probe-stack/test-diagnostic-open.cpp: model V3 and V4 ioctl payloads and validate exact sizes; assert boot result and V1/V2/V3/V4 each queried exactly once (5 candidate ioctls total); validate V3 and V4 structures.
+- Run #81 was created at 2026-12-24 16:57:57 UTC. At 16:58 UTC Stage 0 passed and pinned RenkuOS checkout was in progress; Stage 1–6 pending. No result or artifact is claimed.
+- Exact qualification command remains bash experiments/run002/run-bcs0-host-tests.sh. Next action: capture the full Run #81 Stage 1 outcome and first failure (or continue through stages 2–6 if it passes).
+

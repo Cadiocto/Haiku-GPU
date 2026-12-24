@@ -188,3 +188,11 @@ Run #80 started: source 877a4ce6a7663ad34c9649639bdbbbfd5e6c871c, parent aa84a44
 
 All Runs #74–80 used the serialized offline pipeline on exact source commits; no physical GPU/DMA test was run. Runs #74–79 failed Stage1; each later run fixed the preceding first blocker, and Run80 is testing the current fixture correction.
 
+
+
+## Run #80 completion / Run #81 start — 2026-12-24
+
+Run #80 source 877a4ce6a7663ad34c9649639bdbbbfd5e6c871c, parent aa84a44585f8052c3c2e58e7e916c44a3a498dc4; Actions 51628571049, job 159581914470. Stage0 and pinned RenkuOS verification PASS; Stage1 FAIL (exit 134), Stages2–6 skipped. The corrected V4 translated-DMA fixture passed. The stack probe regression passed (old frame 18,368 bytes; new bounded frame 2,752 bytes). First terminal failure was tests/run002-probe-stack/test-diagnostic-open.cpp:89: production candidate CLI correctly requested V3, but the wrapper only modeled boot result/V1/V2 and aborted on the V3 ioctl. Artifact 17786151097, size 7658, SHA-256 ac163eac456513cf876598df22ca50ab2979be17edc14853b4a546d3a307e18e; downloaded hash matched.
+
+Run #81 source e4a048c36af68079c6dfacb5a9f17836389e0f9c, parent b23a04ceaba95d059c6af0f3686e888f628f7716; Actions 51629652282, job 159585535770. The only source change is the test wrapper tests/run002-probe-stack/test-diagnostic-open.cpp adding V3/V4 report payloads, sizes, validators and exact query counts. Run81 started at 2026-12-24 16:57:57 UTC; Stage0 PASS, pinned source checkout in progress at 16:58 UTC; Stage1–6 pending. No Run81 result is claimed.
+

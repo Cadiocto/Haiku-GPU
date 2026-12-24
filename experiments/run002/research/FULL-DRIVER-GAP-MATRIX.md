@@ -1,3 +1,19 @@
+# Full-driver gap matrix — current evidence overlay · 2026-12-24 16:58 UTC
+
+| Domain | Source / host evidence now known | Native RenkuOS build | Physical N150 evidence | Status |
+|---|---|---|---|---|
+| M0 ownership / VT-d / V4 cache policy | V4 lifecycle/provider/ABI, cache-policy production mock, translated-DMA integration tests reached/passed in Run80 | No post-Run67 native qualification | Run66 blocked at acquire_policy; DMA not started | HOST-SIMULATED PARTIAL; HARDWARE BLOCKED |
+| M1 BCS0 copy/fill | Packet/context/GGTT/PPGTT and synthetic pair tests exist; synthetic integration path advanced in Run80 | No new image qualified | No GPU submission in Run66 | NOT HARDWARE TESTED |
+| M2 full 2D | Partial experimental XRGB8888 fill/copy only; no complete accelerant semantics | Not full-native qualified | No physical 2D workload | NOT_QUALIFIED |
+| M3 display/composition | Partial adapter/hooks only; no accepted app_server composition/present integration | Not full-native qualified | No physical composition workload | NOT_QUALIFIED |
+| M4 RCS/3D | Context/PPGTT/staging helpers; no accepted real RCS submission/retirement | Not in a qualified image | No RCS submit | NOT_QUALIFIED |
+| M5 Mesa Iris/OpenGL | No accepted RenkuOS Iris winsys/kernel ABI | No accepted Iris build | No hardware GL context/shader test | NOT_QUALIFIED |
+| M6 hardware decode | VAAPI/FFmpeg helpers only; no accepted kernel VCS/VDBox driver | No full media backend build | No decode submission/engine attribution | NOT_QUALIFIED |
+| M7 media/player integration | No qualified hardware decode-to-display pipeline | Not qualified | No long-playback measurements | NOT_QUALIFIED |
+| M8 release/soak | Existing pipeline remains explicitly BCS0-only | Run81 Stage0 PASS; pinned RenkuOS checkout in progress at 16:58 UTC; Stage1–6 pending | Latest physical report remains Run66 | NOT_DELIVERED |
+
+Run80 passed the V4 handoff fixture, synthetic predecessor decoder matrix, NativeCachePolicy production mock, and stack-probe regression (old 18,368-byte frame rejected by guard; new bounded frame 2,752 bytes). It failed at the final diagnostic-open fixture because it modeled only V1/V2 queries. Run81 adds the missing V3/V4 ioctl cases and exact structure validation; Actions 51629652282 is active. Run66 is still the latest physical Owner evidence: MEMORY_POLICY_REJECTED / acquire_policy / -2147483633, cleanup 0; DMA NOT_STARTED; GPU submission NONE. Host mocks are not hardware acceptance. RC2 remains immutable.
+
 # Full-driver gap matrix — current evidence overlay · 2026-12-24 16:52 UTC
 
 | Domain | Source / host evidence now known | Native RenkuOS build | Physical N150 evidence | Status |

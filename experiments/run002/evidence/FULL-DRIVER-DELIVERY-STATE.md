@@ -1,3 +1,9 @@
+## Current delivery state — 2026-12-24 16:58 UTC · Run #81
+
+Run #80 (source 877a4ce6a7663ad34c9649639bdbbbfd5e6c871c; Actions 51628571049) failed Stage1 after its V4 translated-DMA fixture and VT-d regression matrix passed. The first terminal error was in tests/run002-probe-stack/test-diagnostic-open.cpp:89: the fixture rejected the valid V3 ioctl because it only modeled boot result/V1/V2, while the production CLI requests V1–V4. Artifact 17786151097, 7658 bytes, SHA-256 ac163eac456513cf876598df22ca50ab2979be17edc14853b4a546d3a307e18e (downloaded hash matched).
+
+Run #81 source e4a048c36af68079c6dfacb5a9f17836389e0f9c (parent b23a04ceaba95d059c6af0f3686e888f628f7716) updates only the read-only CLI test wrapper with V3/V4 payloads, size checks and validators. Actions 51629652282 / job 159585535770: Stage0 PASS; pinned source checkout was IN_PROGRESS at 16:58 UTC; Stage1–6 pending. No new ISO or physical test.
+
 ## CURRENT EXECUTION STATE — 2026-12-24 16:52 UTC · Run #80
 
 - Current source SHA: 877a4ce6a7663ad34c9649639bdbbbfd5e6c871c (parent aa84a44585f8052c3c2e58e7e916c44a3a498dc4), branch fix/intel-extreme-n150.

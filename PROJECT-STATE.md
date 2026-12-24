@@ -1,3 +1,17 @@
+## CURRENT EXECUTION STATE — 2026-12-24 16:58 UTC · Run #81
+
+- Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.
+- Current code SHA under qualification: e4a048c36af68079c6dfacb5a9f17836389e0f9c; parent b23a04ceaba95d059c6af0f3686e888f628f7716. Run #81 uses this exact SHA.
+- Run #81 / Actions 51629652282, job 159585535770: Stage 0 repository integrity PASS; pinned RenkuOS checkout IN_PROGRESS at 16:58 UTC; Stage 1 and later stages pending.
+- Run #80 / Actions 51628571049, job 159581914470: Stage 0 and pinned-source verification PASS; Stage 1 FAIL (exit 134); Stages 2–6 skipped. The V4 translated-DMA integration fixture added in #80 passed. The first failure was tests/run002-probe-stack/check-diagnostic-opens.sh: test-diagnostic-open.cpp treated the production candidate CLI's V3 ioctl as unexpected because the wrapper only modeled boot result/V1/V2, although the CLI already requests V1–V4.
+- Run #80 artifact 17786151097, 7658 bytes; ZIP SHA-256 ac163eac456513cf876598df22ca50ab2979be17edc14853b4a546d3a307e18e (downloaded ZIP hash matched).
+- Run #81 extends the read-only CLI test wrapper with V3/V4 structures, exact size checks, one request per version and V3/V4 validators. Source file: tests/run002-probe-stack/test-diagnostic-open.cpp. No production ABI or kernel behavior changed by this correction.
+- Run #79 separately corrected V2 sentinel versus V3 cleanupReported semantics; Run #80 then fixed the required cachePolicy callback omission in translated-DMA integration tests.
+- Local checkout unavailable because github.com DNS resolution failed. Linux x86_64, Git, GCC/G++, Clang, Python 3 and CMake are present; Jam, haikuporter, xorriso and mksquashfs are absent. No local git status or local host-suite result is claimed.
+- Latest Owner physical evidence remains Run #66: MEMORY_POLICY_REJECTED at acquire_policy, native -2147483633, cleanup 0; DMA NOT_STARTED; GPU submission NONE. No physical test was run.
+- No new native image/HPKG/EFI/ESP/ISO is qualified by Runs #71–#81 so far. The pipeline is still BCS0-only. Full 2D, desktop composition, RCS/3D, Mesa/Iris/OpenGL and hardware video decode remain NOT_DELIVERED / NOT_HARDWARE_QUALIFIED.
+- Next gate: finish Run #81 Stage 1 without weakening report/version checks; continue the serialized pipeline and full M0–M8 implementation. No physical GPU/DMA test without specific Owner approval.
+
 ## CURRENT EXECUTION STATE — 2026-12-24 16:52 UTC · Run #80
 
 - Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.

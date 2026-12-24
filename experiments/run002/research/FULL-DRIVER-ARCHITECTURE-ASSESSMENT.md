@@ -1,3 +1,11 @@
+## Qualification evidence update — 2026-12-24 16:58 UTC
+
+- Run80 passed the V4 translated-DMA handoff fixture and synthetic predecessor/VT-d matrix. The probe stack guard showed the old probe stack frame at 18,368 bytes and the revised bounded implementation at 2,752 bytes; RUN19_PROBE_STACK_REGRESSION=PASS.
+- Run80 failed after those checks in tests/run002-probe-stack/test-diagnostic-open.cpp:89. Production candidate report issues boot-result and V1/V2/V3/V4 ioctls; test wrapper modeled only boot-result/V1/V2 and aborted on V3. Artifact #80 is independently hash-verified.
+- Run81 updates only this read-only host fixture to mock V3/V4 structures, exact sizes, version validators and one request per ABI. Actions 51629652282, source e4a048c36af68079c6dfacb5a9f17836389e0f9c; Stage0 passed and pinned-source checkout was in progress at 16:58 UTC.
+- No later native image or ISO is accepted. No physical hardware test followed Run66. Exact cache-policy refusal branch from Run66 remains unknown until the Owner reads a qualified V4 diagnostic image.
+- M1 real BCS0 submission, M2 full 2D, M3 desktop composition/presentation, M4 RCS/3D, M5 Mesa/Iris/OpenGL, M6 VCS/VDBox decode, M7 decode-to-display and M8 full release/soak remain unaccepted.
+
 ## Qualification evidence update — 2026-12-24 16:52 UTC
 
 This update does not replace the architecture feasibility analysis below; it records current execution evidence:
