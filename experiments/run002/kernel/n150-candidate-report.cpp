@@ -54,7 +54,8 @@ static void printV2(const n150_platform_status_v2& v)
 		p.engines,p.failedEngine,p.parked,p.restored,pictureName(p.picture),
 		p.cap,p.ecap,awName(p.priorAw,p.formatKnown),awName(p.selectedAw,p.formatKnown),
 		p.formatKnown,n150_failure_name(v.firstFailure),n150_failure_stage_name(v.failureStage),
-		v.nativeStatus,cleanupName(v.cleanupStatus),v.cleanupStatus,
+		v.nativeStatus,x.cleanupReported
+			? (v.cleanupStatus==0 ? "OK" : "FAILED") : "NOT_REPORTED",v.cleanupStatus,
 		n150_dma_transition_name(v.dmaTransition),n150_gpu_submission_name(v.gpuSubmission),
 		n150_verification_name(v.verification),n150_report_outcome_name(v.outcome));
 }
