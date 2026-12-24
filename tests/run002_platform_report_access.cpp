@@ -13,9 +13,14 @@ struct Registry {
 	int32_t callbackStatus=0,releaseStatus=0;
 	n150_platform_status_v4 value{};
 };
-int32_t snapshot(void* cookie,n150_platform_status_v4* out)
+Registry* sCallbackRegistry=nullptr;
+
+// Production report-provider callbacks receive only the output snapshot;
+// get_module/put_module maintain the provider lifetime around this callback.
+int32_t snapshot(n150_platform_status_v4* out)
 {
-	auto& r=*static_cast<Registry*>(cookie);
+	assert(sCallbackRegistry && out);
+	auto& r=*sCallbackRegistry;
 	++r.calls;
 	if (r.callbackStatus!=0) return r.callbackStatus;
 	*out=r.value;
@@ -27,6 +32,7 @@ int32_t acquire(void* cookie,int32_t (**out)(n150_platform_status_v4*))
 	++r.gets;
 	if (!r.present) return kEntryNotFound;
 	++r.references;
+	sCallbackRegistry=&r;
 	*out=r.callbackPresent ? snapshot : nullptr;
 	return 0;
 }
@@ -35,8 +41,9 @@ int32_t release(void* cookie)
 	auto& r=*static_cast<Registry*>(cookie);
 	assert(r.references>0);
 	++r.puts;
-	if (r.releaseStatus!=0) return r.releaseStatus; // retain reference on failure
+	if (r.releaseStatus!=0) return r.releaseStatus; // retain ref on failure
 	--r.references;
+	if (r.references==0) sCallbackRegistry=nullptr;
 	return 0;
 }
 n150_platform_status_v4 validValue()
