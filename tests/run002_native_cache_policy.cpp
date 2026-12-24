@@ -114,18 +114,18 @@ int main()
 		Mock m{}; initialize(m);
 		auto policy=makePolicy(m);
 		assert(policy.open(42,{kBar,kBytes})==B_OK);
-		// OPEN_COMPLETE is published after ownership checks and read-only
-		// mappings, before live() takes the bounded register samples.
+		// open() performs the initial live() sample before publishing
+		// OPEN_COMPLETE; the provider may not claim completion without both
+		// bounded samples and a stable selected PAT.
 		assert(m.last.validFlags&CACHE_VALID_OPEN_COMPLETE);
-		assert(!(m.last.validFlags&CACHE_VALID_SAMPLE0));
-		assert(!(m.last.validFlags&CACHE_VALID_SAMPLE1));
-		assert(validCachePolicyDiagnostic(m.last));
-		unsigned pat=99;
-		assert(policy.privatePat(42,pat) && pat==1);
 		assert(m.last.validFlags&CACHE_VALID_SAMPLE0);
 		assert(m.last.validFlags&CACHE_VALID_SAMPLE1);
 		assert(m.last.validFlags&CACHE_VALID_SAMPLE_STABILITY);
 		assert(m.last.validFlags&CACHE_VALID_SELECTED_PAT);
+		assert(m.last.sampleStability==CACHE_SAMPLE_STABLE);
+		assert(validCachePolicyDiagnostic(m.last));
+		unsigned pat=99;
+		assert(policy.privatePat(42,pat) && pat==1);
 		assert(validCachePolicyDiagnostic(m.last));
 		assert(policy.close()==B_OK);
 		assert(m.lastEpoch==42); // cleanup evidence is published before epoch reset

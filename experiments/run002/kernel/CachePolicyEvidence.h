@@ -234,13 +234,15 @@ inline bool validCachePolicyDiagnostic(const CachePolicyDiagnostic& d)
 	if (!(d.validFlags&CACHE_VALID_SELECTED_PAT) && d.selectedPat!=UINT32_MAX)
 		return false;
 	if (d.validFlags&CACHE_VALID_OPEN_COMPLETE) {
-		// open() proves BAR ownership, both VM slots and both read-only maps.
-		// The bounded register samples are acquired later by live()/privatePat().
+		// open() completes its initial live() sample before setting this flag.
 		const uint32_t required=CACHE_VALID_EPOCH|CACHE_VALID_OWNER_CHECK|CACHE_VALID_BAR
 			|CACHE_VALID_VM_MOCS_PAT|CACHE_VALID_VM_L3CC
 			|CACHE_VALID_MAP_MOCS_PAT|CACHE_VALID_MAP_L3CC
-			|CACHE_VALID_VIEW_MOCS_PAT|CACHE_VALID_VIEW_L3CC;
-		if ((d.validFlags&required)!=required) return false;
+			|CACHE_VALID_VIEW_MOCS_PAT|CACHE_VALID_VIEW_L3CC
+			|CACHE_VALID_SAMPLE0|CACHE_VALID_SAMPLE1|CACHE_VALID_SAMPLE_STABILITY
+			|CACHE_VALID_SELECTED_PAT;
+		if ((d.validFlags&required)!=required || d.sampleStability!=CACHE_SAMPLE_STABLE)
+			return false;
 	}
 	if ((d.validFlags&CACHE_VALID_SAMPLE0)
 		&& d.sampleStability!=CACHE_SAMPLE_STABLE
