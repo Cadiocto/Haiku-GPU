@@ -25,6 +25,9 @@ static n150_probe_report sProbe{};
 static n150_candidate_result sCandidate{};
 static n150_platform_status sV1{};
 static n150_platform_status_v2 sV2{};
+static n150_platform_status_v3 sV3{};
+static n150_platform_status_v4 sV4{};
+static unsigned sBootIoctls=0,sV1Ioctls=0,sV2Ioctls=0,sV3Ioctls=0,sV4Ioctls=0;
 
 extern "C" int __wrap_open(const char* path,int flags,...)
 {
@@ -79,12 +82,23 @@ extern "C" int __wrap_ioctl(int fd,unsigned long request,...)
 	if(request==RENKU_N150_READ_BOOT_RESULT) {
 		assert(bytes==sizeof(sCandidate));
 		std::memcpy(output,&sCandidate,sizeof(sCandidate));
+		++sBootIoctls;
 	} else if(request==RENKU_N150_READ_PLATFORM) {
 		assert(bytes==sizeof(sV1));
 		std::memcpy(output,&sV1,sizeof(sV1));
+		++sV1Ioctls;
 	} else if(request==RENKU_N150_READ_PLATFORM_V2) {
 		assert(bytes==sizeof(sV2));
 		std::memcpy(output,&sV2,sizeof(sV2));
+		++sV2Ioctls;
+	} else if(request==RENKU_N150_READ_PLATFORM_V3) {
+		assert(bytes==sizeof(sV3));
+		std::memcpy(output,&sV3,sizeof(sV3));
+		++sV3Ioctls;
+	} else if(request==RENKU_N150_READ_PLATFORM_V4) {
+		assert(bytes==sizeof(sV4));
+		std::memcpy(output,&sV4,sizeof(sV4));
+		++sV4Ioctls;
 	} else {
 		assert(false && "unexpected diagnostic ioctl");
 	}
@@ -118,6 +132,14 @@ int main()
 	sV2.gpuSubmission=N150_GPU_NONE;
 	sV2.verification=N150_VERIFY_NOT_RUN;
 	sV2.outcome=N150_REPORT_NOT_RUN;
+	sV3.snapshot=sV2;
+	sV3.version=3;
+	sV3.size=sizeof(sV3);
+	sV3.cleanupReported=0;
+	sV4.snapshot=sV3;
+	sV4.version=4;
+	sV4.size=sizeof(sV4);
+// The default CachePolicyDiagnostic is the valid, no-observation baseline.
 
 	std::fprintf(stderr,"DEBUG fixture bytes=%zu magic=%08x version=%u reportBytes=%u device=%u dmar=%u dmarStage=%u ggtt=%u pages=%u runs=%u pin=%u display=%u/%u submission=%u\\n",
 		sizeof(sProbe),sProbe.magic,sProbe.version,sProbe.bytes,sProbe.device,
@@ -131,7 +153,11 @@ int main()
 
 	assert(n150_candidate_report_main()==0);
 	assert(sOpenCount==2 && sCloseCount==2 && sReadCount==2);
-	assert(sInventoryIoctls==1 && sCandidateIoctls==3);
+	assert(sInventoryIoctls==1 && sCandidateIoctls==5);
+	assert(sBootIoctls==1 && sV1Ioctls==1 && sV2Ioctls==1
+		&& sV3Ioctls==1 && sV4Ioctls==1);
+	assert(n150_valid_platform_status_v3(sV3));
+	assert(n150_valid_platform_status_v4(sV4));
 	std::puts("PASS: both production diagnostic CLIs open /dev/misc/n150_run002 read-only and complete their report paths");
 	return 0;
 }
