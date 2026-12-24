@@ -114,16 +114,24 @@ int main()
 		Mock m{}; initialize(m);
 		auto policy=makePolicy(m);
 		assert(policy.open(42,{kBar,kBytes})==B_OK);
+		// OPEN_COMPLETE is published after ownership checks and read-only
+		// mappings, before live() takes the bounded register samples.
+		assert(m.last.validFlags&CACHE_VALID_OPEN_COMPLETE);
+		assert(!(m.last.validFlags&CACHE_VALID_SAMPLE0));
+		assert(!(m.last.validFlags&CACHE_VALID_SAMPLE1));
+		assert(validCachePolicyDiagnostic(m.last));
 		unsigned pat=99;
 		assert(policy.privatePat(42,pat) && pat==1);
+		assert(m.last.validFlags&CACHE_VALID_SAMPLE0);
+		assert(m.last.validFlags&CACHE_VALID_SAMPLE1);
+		assert(m.last.validFlags&CACHE_VALID_SAMPLE_STABILITY);
+		assert(m.last.validFlags&CACHE_VALID_SELECTED_PAT);
+		assert(validCachePolicyDiagnostic(m.last));
 		assert(policy.close()==B_OK);
 		assert(m.lastEpoch==42); // cleanup evidence is published before epoch reset
 		assert(m.mapCalls==2 && m.unmapCalls==2);
 		assert(m.last.reason==CACHE_POLICY_NONE);
 		assert(m.last.validFlags&CACHE_VALID_OPEN_COMPLETE);
-		assert(!(m.last.validFlags&CACHE_VALID_SAMPLE0));
-		assert(!(m.last.validFlags&CACHE_VALID_SAMPLE1));
-		assert(validCachePolicyDiagnostic(m.last));
 		assert(m.last.cleanupStatus==B_OK);
 		assert(m.last.validFlags&CACHE_VALID_CLEANUP_COMPLETE);
 	}
