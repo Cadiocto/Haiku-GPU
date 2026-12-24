@@ -25,15 +25,40 @@ def current_idle(data, lines):
         raise ValueError('unsupported PCI inventory for N150 idle diagnostic')
     if lines[-3:] != ['n150_report_exit=0', 'candidate_report_exit=0', 'capture=complete']:
         raise ValueError('incomplete CP37-D report')
-    if not grammar['CANDIDATE'].fullmatch(lines[-4]):
+    # Locate each versioned record by its wire prefix. V3 was appended
+    # between V2 and V4; fixed negative offsets silently misparsed the new
+    # report and treated a valid V2/V3 pair as an idle V1/V2 mismatch.
+    def one_record(prefix):
+        matches = [line for line in lines if line.startswith(prefix)]
+        if len(matches) != 1:
+            raise ValueError(f'{prefix}: expected exactly one record, found {len(matches)}')
+        return matches[0]
+
+    v1_line = one_record('platform_v1=')
+    v2_line = one_record('platform_v2=')
+    v3_line = one_record('platform_v3=')
+    v4 = one_record('cache_policy_v4=')
+    candidate_line = one_record('candidate_execution=')
+    positions = [lines.index(item) for item in
+                 (v1_line, v2_line, v3_line, v4, candidate_line)]
+    if positions != sorted(positions):
+        raise ValueError('candidate report records are out of protocol order')
+
+    if not grammar['CANDIDATE'].fullmatch(candidate_line):
         raise ValueError('expected an idle ledger with explicit zero masks, inspect raw candidate result')
-    v1 = grammar['V1'].fullmatch(lines[-7])
-    v2 = grammar['V2'].fullmatch(lines[-6])
-    v4 = lines[-5]
+    v1 = grammar['V1'].fullmatch(v1_line)
+    v2 = grammar['V2'].fullmatch(v2_line)
+    v3 = grammar['V3'].fullmatch(v3_line)
     if v4 != 'cache_policy_v4=unavailable' and not grammar['V4_EMPTY'].fullmatch(v4):
         raise ValueError('invalid or active cache-policy V4 during idle diagnostic')
-    if not v1 or not v2 or any(v2[k] != val for k, val in v1.groupdict().items()):
+    if not v1 or not v2 or not v3:
+        raise ValueError('malformed or missing idle V1/V2/V3 records')
+    if any(v2[k] != val for k, val in v1.groupdict().items()):
         raise ValueError('invalid or inconsistent idle v1/v2')
+    if any(v3[k] != v2[k] for k in
+           ('first', 'stage', 'native', 'cleanup', 'cleanup_native',
+            'dma', 'gpu', 'verification', 'outcome')):
+        raise ValueError('invalid or inconsistent idle v2/v3')
     expected = dict(modules='7f', live='1', phase='none', engines='00', failed='0',
                     parked='0', restored='0', picture='not_checked',
                     prior='unknown', selected='unknown', format='0')
@@ -41,7 +66,7 @@ def current_idle(data, lines):
         raise ValueError('unexpected platform activity or incomplete Live inventory')
     if (v2['cleanup'], v2['cleanup_native']) not in {('NOT_REPORTED', '-2147483648'), ('OK', '0')}:
         raise ValueError('inconsistent cleanup')
-    prefix = lines[:-7]
+    prefix = lines[:lines.index(v1_line)]
     window = 'single_sample'
     if prefix and prefix[-1].startswith('candidate_observation='):
         if prefix[-1] != ('candidate_observation=bounded first=NOT_RUN samples=6 '
