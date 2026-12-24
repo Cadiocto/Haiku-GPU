@@ -1165,3 +1165,33 @@ The Run #66 MEMORY_POLICY_REJECTED blocker remains open until the Owner's new V4
 - Source SHA aa18dda0dae8e80d64f9237e5a61e106eafa20ee, parent d54bb2bd286db9fa3be76112d38f8d82aa2698fd; Actions Run #87 51675314702.
 - Only tests/run002-vtd-native/flow.cpp changed. The mock now tracks pictureLive independently, allows the short-lived display snapshot area when the translated root is active, and retains !f.active for DMA backing and SLPT allocations. Owner release asserts no display snapshot remains.
 - Actions last observed: Stage0 PASS, pinned RenkuOS checkout IN_PROGRESS, Stage1–6 pending. No qualification result is yet claimed.
+
+
+## Run #87 — display snapshot fixture fix; LostPark still fails — 2026-12-25
+
+- Source SHA `aa18dda0dae8e80d64f9237e5a61e106eafa20ee`, parent `d54bb2bd286db9fa3be76112d38f8d82aa2698fd`; Actions Run #87 `51675314702`, job `159737322417`.
+- Only `tests/run002-vtd-native/flow.cpp` changed. The test now independently tracks the display snapshot area and permits it while translated VT-d root is active, while keeping DMA payload and SLPT allocation inactive-only.
+- Stage0 and pinned checkout/hash passed. The previous Cold and ChangedPicture cases now pass. LostPark case 4 remains FAIL; other provider cases passed and 233/233 synthetic VT-d transitions passed. Stage2–6 skipped.
+- Artifact `17803563471`, 6,011 bytes, SHA-256 `073a1424bad321fef6da9cc353dd309fc0e77878f4704ca2cb04d59a6cdbc0ce`.
+
+## Run #88 — deterministic RCS STOP timeout test model — 2026-12-25
+
+- Source SHA `cf47eaf309f04ba4e8614f66b8596d96c4b53877`, parent `c7e69f437a5b840b24fc5b38a6c0eba5363f91d9`; Actions Run #88 `51676064838`, job `159739807275`.
+- Only `tests/run002-vtd-native/flow.cpp` changed. The LostPark fixture was changed from writing `0x200` (which is IDLE, not STOP failure) to a controlled RCS non-idle response during the second park, after translated-root activation. The expected quarantine now includes pinned DMA/SLPT, display snapshot, display ownership and power ownership.
+- Stage0 and pinned RenkuOS verification passed. Stage1 stopped at compile: `modelPost()` referenced `loseRcsStop` before the Fixture declaration; no Stage2–6.
+- Artifact `17805047415`, 4,269 bytes, SHA-256 `6f00285df31bfe9c269ff88f60d3b1ed7798eb80b369e776d0af36068bbe4d2b`.
+
+## Run #89 — fix test-model flag scope — 2026-12-25
+
+- Source SHA `264ff8eedf031e9c8b5334e7d32badb4fe5db253`, parent `cf47eaf309f04ba4e8614f66b8596d96c4b53877`; Actions Run #89 `51676439658`, job `159741037091`.
+- Only `tests/run002-vtd-native/flow.cpp` changed. The LostPark control flag is now a global fixture switch visible to `modelPost()`, reset per provider case and enabled only after successful translation activation.
+- Stage0 and pinned checkout/hash passed. Synthetic predecessor and reservation tests preceding the contract passed. Stage1 then failed at `tests/run002_bcs0_contract.py:382`: the static check expected `!fCacheParkAttempted`, while production's equivalent early-return guard uses `|| fCacheParkAttempted) return false;`. Stages2–6 skipped.
+- Artifact `17803764140`, 6,879 bytes, SHA-256 `774ea317f664766c15e23ab9c36f32645e25b19852b463088ad9c953bc8fe206`.
+
+## Run #90 — Stage1–3 PASS, Stage4 native build IN_PROGRESS — 2026-12-25
+
+- Source SHA `7705ae5edef52e1c8caeb76910c62c01b8a7d5bd`, parent `264ff8eedf031e9c8b5334e7d32badb4fe5db253`; Actions Run #90 `51676769046`, job `159742119425`.
+- Changed only `tests/run002_bcs0_contract.py`: it now checks the production's actual early-return guard, `|| fCacheParkAttempted) return false;`.
+- Stage0 PASS; pinned RenkuOS checkout and hash PASS; Stage1 CP37-D BCS0 host qualification PASS; Stage2 CP35 immutable baseline replay PASS; Stage3 BCS0 source/image staging PASS.
+- Stage4 exact native Jam targets/minimum-anyboot was IN_PROGRESS at this journal checkpoint. Stage5 native output inventory/RC2 and Stage6 HPKG/EFI/ESP/ISO were still pending.
+- No new ISO, hardware result, DMA transition, GPU submission, retirement or data verification is claimed yet.

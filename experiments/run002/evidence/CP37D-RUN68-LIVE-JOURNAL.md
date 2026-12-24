@@ -429,3 +429,12 @@ The Run #66 MEMORY_POLICY_REJECTED blocker remains open until the Owner's new V4
 - Run86 commit d54bb2bd286db9fa3be76112d38f8d82aa2698fd: fixed that fixture and added ownership-loss rollback coverage. Cache-policy production, native MMIO, V4 handoff and provider host tests passed; the synthetic VT-d integration test later failed because its display snapshot allocator disallowed a separate display snapshot while the newly activated translation root remained active. DMA/SLPT allocation remains inactive-only. Actions 51674721371 failed Stage1; artifact 17804502348; sha256 5c684c7581f8ceb88ca6dca1304a5fff44cdaf82725da5e36b99b42b08bb4871.
 - Run87 commit aa18dda0dae8e80d64f9237e5a61e106eafa20ee: corrects the synthetic display snapshot lifecycle in tests/run002-vtd-native/flow.cpp; picture buffers are separately tracked and freed while DMA/SLPT allocation retains !f.active. Actions 51675314702: Stage0 PASS; checkout ongoing at last observation; Stage1–6 pending.
 - No new hardware report/ISO or physical GPU operation. Owner's Run84 first blocker remains pre-DMA MEMORY_POLICY_REJECTED.
+
+
+## Runs #87–#90 — owner evidence and Run85 cache-policy repair follow-ups · 2026-12-25
+
+- Run87 `51675314702` / source `aa18dda0dae8e80d64f9237e5a61e106eafa20ee`: display snapshot mock fixed; LostPark provider case4 remained FAIL. Artifact 17803563471; ZIP SHA 073a1424bad321fef6da9cc353dd309fc0e77878f4704ca2cb04d59a6cdbc0ce.
+- Run88 `51676064838` / source `cf47eaf309f04ba4e8614f66b8596d96c4b53877`: failed Stage1 compile due test model referring to Fixture member before declaration. Artifact 17805047415; ZIP SHA 6f00285df31bfe9c269ff88f60d3b1ed7798eb80b369e776d0af36068bbe4d2b.
+- Run89 `51676439658` / source `264ff8eedf031e9c8b5334e7d32badb4fe5db253`: test-model global flag scope fixed; Stage1 then found stale static source string expectation in `run002_bcs0_contract.py:382`. Artifact 17803764140; ZIP SHA 774ea317f664766c15e23ab9c36f32645e25b19852b463088ad9c953bc8fe206.
+- Run90 `51676769046` / source `7705ae5edef52e1c8caeb76910c62c01b8a7d5bd`: static check aligned with production guard. Stage0–3 PASS; Stage4 native build IN_PROGRESS when recorded; Stage5–6 not yet run.
+- Run84 Owner hardware blocker stays `MEMORY_POLICY_REJECTED/acquire_policy/-2147483633` before DMA or submission. No new hardware report or physical GPU action has occurred.

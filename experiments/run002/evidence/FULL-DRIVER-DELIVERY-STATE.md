@@ -431,3 +431,18 @@ Capability matrix remains:
 - Native 2D/app_server composition, RCS/3D, Mesa/Iris/OpenGL, VCS/VDBox, Media Kit and full release: NOT QUALIFIED.
 
 No new ISO; no physical operation or submission performed by this executor.
+
+
+## Full driver checkpoint — Runs #87–#90 · 2026-12-25
+
+Cache table initialization and park lifecycle from Run85 are now through the full Stage1 host suite in Run90. Stage1, CP35 replay and disposable BCS0 staging all pass; native RenkuOS build is still executing. Previous Runs87–89 contain three test model/contract failures that are preserved in RUN-LOG.md; none is a hardware result.
+
+Current status:
+- Gen12 MOCS/PAT/L3CC initialization/restore: IMPLEMENTED; production-path host tests have passed in Run86/87 and Run90 Stage1.
+- VT-d park/repark and LostPark quarantine semantics: source changed; the latest synthetic LostPark host case is part of Run90 Stage1 PASS.
+- Native BCS0 Jam build/minimum-anyboot: IN PROGRESS in Run90.
+- RC2 inventory, HPKG/EFI/ESP/ISO: NOT YET RUN in Run90.
+- Physical N150 BCS0 submission/retirement/copy verification: NOT QUALIFIED; Owner Run84 failed before DMA/submission.
+- 2D/app_server composition, RCS/3D, Mesa/Iris/OpenGL, VCS/VDBox/media decode and complete release: NOT QUALIFIED.
+
+No new ISO or physical qualification is claimed at this checkpoint.

@@ -127,3 +127,18 @@ Run85 adds a table lifecycle under the existing all-engine park path. It snapsho
 
 ### Verification status
 Run86 host log explicitly records PASS for NativeCachePolicy production open/live/close, native MMIO, DmaSession handoff and V4 provider tests. Stage1 as a whole remains FAIL because the VT-d test mock disallowed its display snapshot allocator during the second park. Run87 fixes the mock's picture-buffer lifetime only; DMA/SLPT allocation remains inactive-only. No native build or hardware result yet.
+
+
+## Run #85–#90 architecture verification update — 2026-12-25
+
+Pinned upstream reference: Linux i915 commit `a79543c10b2022bbe6bc557a4c2f945f3b959e9e`.
+- Gen12 MOCS table values match i915 `GEN11_MOCS_ENTRIES` plus Gen12 indices48–51 and60–61; unused entries on non-TGL/RKL Gen12 resolve to entry2. Entry3 control value is 0x05 and L3 UC.
+- PAT register encodings are actual values: `GEN8_PPAT_WB=3`, `WC=1`, `WT=2`, `UC=0`; PAT0–7 are [3,1,2,0,3,3,3,3].
+- Gen12 PPGTT PAT bits are PTE[3], PTE[4], PTE[7]. The extra PAT3 at PTE[62] is MTL-specific and is not part of this ADL-N Gen12 layout.
+- ADL-N uses the Gen12 branch in i915 `get_mocs_settings()`: `uc_index=3`, `unused_entries_index=2`. This is the source basis for MOCS3/PAT3/unused values, not yet proof for the precise physical N150 stepping.
+- Gen12 L3CC pairs are formed with `l3cc_combine(low, high)`; before IP12.55, i915 uses `GEN9_LNCFCMOCS(i)` via uncore, while XEHP MCR multicast starts at IP12.55. Thus don't apply MCR steering to 0xB024 without evidence the N150 GT IP reaches that generation.
+- i915 `setup_private_pat()` uses the TGL Gen12 PPAT table [WB,WC,WT,UC,WB,WB,WB,WB] for Gen12 versions below IP12.55.
+
+Run90 Stage1 passed the complete BCS0 host suite after the production table init/restore changes and lifecycle tests. Runs87–89 failures were test harness compile/static-contract issues or a corrected LostPark stimulus, not physical GPU failures. Run90 Stage4 is still in progress at the time of this update.
+
+Physical validation still needed: GT IP/stepping identity, actual register writes/readbacks from N150, forcewake instance correctness on hardware, cache coherency under BCS source/destination, and Owner-controlled DMA/submission/retirement.

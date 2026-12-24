@@ -198,3 +198,19 @@ Run67 first task is to instrument NativeCachePolicy open/live without changing a
 | Release ISO | NOT QUALIFIED | Latest generated ISO is Run84, BCS0-only and hardware unaccepted. |
 
 Next gate: Run87 Stage1 host suite. If it passes, continue serial offline stages and inspect exact build artifacts; do not claim physical acceptance. If it fails, preserve the first failing trace, repair the actual harness or production defect, and run another serial checkpoint.
+
+
+## Run #87–#90 gap update — 2026-12-25
+
+| Area | Status | Evidence / next gate |
+|---|---|---|
+| Gen12 MOCS/PAT/L3CC source implementation | IMPLEMENTED, HOST TESTED | Run90 Stage1 PASS; native build still in progress. Hardware unqualified. |
+| Ownership/quiesce/rollback | IMPLEMENTED, HOST TESTED | Full table snapshot/readback/restore and fault-injection tests; no physical N150 execution. |
+| VT-d repark and LostPark quarantine | HOST TESTED | Run90 Stage1 PASS includes deterministic RCS STOP timeout and retained resource checks. |
+| Native BCS0 build/anyboot | IN PROGRESS | Run90 Stage4. |
+| RC2 immutable qualification | PENDING | Run90 Stage5 must verify no reference modifications. |
+| HPKG/EFI/ESP/unbooted Live ISO | PENDING | Run90 Stage6 only after native build and RC2 pass. |
+| Physical BCS0 submit/retire/copy verification | NOT QUALIFIED | Owner Run84 blocked before DMA. Requires separate Owner-controlled physical validation. |
+| Native 2D/display, RCS/3D, Mesa/Iris/OpenGL, VCS/VDBox/media | NOT QUALIFIED | Future engine and desktop integration milestones. |
+
+Run90 next gate: complete Stage4, then Stage5/6. Do not claim a new ISO until the workflow produces it; do not claim physical acceptance from host tests.

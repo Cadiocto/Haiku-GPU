@@ -305,3 +305,13 @@ Non-claims and next owner step:
 2. Run86 test follow-up: d54bb2bd286db9fa3be76112d38f8d82aa2698fd; 2 test files changed. Actions 51674721371 passed native MMIO, NativeCachePolicy production open/live/close, handoff and V4 provider tests. 233/233 synthetic VT-d transitions and 18/18 translated integration profiles also passed; later per-provider cases 1, 4 and 6 hit flow.cpp:327 assertion because the display snapshot area was incorrectly prohibited while active root was in place. Artifact 17804502348, sha256 5c684c7581f8ceb88ca6dca1304a5fff44cdaf82725da5e36b99b42b08bb4871.
 3. Run87 test-model fix: aa18dda0dae8e80d64f9237e5a61e106eafa20ee; only tests/run002-vtd-native/flow.cpp changed. Picture snapshot is now independently tracked; only that small display buffer may be allocated during active translated VT-d lifetime. DMA data and SLPT allocations still require inactive root. Release checks snapshot area has been deleted. Actions 51675314702 in progress; Stage0 PASS; pinned checkout still running at last query.
 4. No Stage2–6 result, native image, HPKG, EFI/ESP or ISO from Runs85–87. No physical test or GPU submission. RC2 and pinned RenkuOS source are unchanged.
+
+
+## Run #87–#90 execution update — 2026-12-25
+
+- Run87: source aa18dda0dae8e80d64f9237e5a61e106eafa20ee; Stage1 failed at LostPark provider case4 after display snapshot fix. Artifact 17803563471.
+- Run88: source cf47eaf309f04ba4e8614f66b8596d96c4b53877; Stage1 compile failed due undeclared test-model flag in modelPost. Artifact 17805047415.
+- Run89: source 264ff8eedf031e9c8b5334e7d32badb4fe5db253; Stage1 failed stale static contract assertion. Artifact 17803764140.
+- Run90: source 7705ae5edef52e1c8caeb76910c62c01b8a7d5bd; Stage0–3 PASS, Stage4 native Jam/minimum-anyboot IN_PROGRESS. No Stage5/6 results yet.
+- Run90 includes passing whole Stage1 host suite, which covers the NativeCachePolicy production mock, native MMIO, handoff, VT-d predecessor tests, RCS STOP timeout/quarantine simulation and static contracts.
+- No new ISO, physical test or GPU submission. RC2 and pinned source are unchanged.

@@ -1153,3 +1153,18 @@ Publish this source/test/staging/diagnostic change as one meaningful commit, the
 - Run #86 / Actions 51674721371: FAIL Stage1 inside the Linux-only VT-d integration flow mock. Cache-policy production tests, native MMIO, handoff and V4 provider tests passed. flow.cpp incorrectly prohibited display snapshot allocation while active VT-d root was installed; this is being repaired without allowing active DMA payload or SLPT allocation. Artifact 17804502348; ZIP SHA-256 5c684c7581f8ceb88ca6dca1304a5fff44cdaf82725da5e36b99b42b08bb4871.
 - Run #87 changes only tests/run002-vtd-native/flow.cpp to distinguish the temporary display snapshot area from DMA/SLPT allocations and verify that the snapshot is released. No result yet.
 - Run #84 Owner blocker remains open. No DMA transition, GPU submission, retirement, data verification or physical acceptance is claimed.
+
+
+## Run #90 live state — 2026-12-25
+
+- Exact source SHA: `7705ae5edef52e1c8caeb76910c62c01b8a7d5bd`; branch `fix/intel-extreme-n150`.
+- Actions Run #90: `51676769046`; job `159742119425`.
+- Stage0 repository integrity PASS.
+- Pinned RenkuOS checkout and SHA verification PASS.
+- Stage1 CP37-D BCS0 host qualification PASS.
+- Stage2 CP35 immutable baseline replay PASS.
+- Stage3 BCS0 source/image staging PASS.
+- Stage4 native Jam targets/minimum-anyboot IN_PROGRESS at last check.
+- Stage5 native inventory/RC2 PENDING; Stage6 HPKG/EFI/ESP/ISO PENDING.
+- Run87 failure was LostPark provider case 4 after the display-snapshot fixture correction. Run88 failed test compilation due use of a Fixture member before type declaration. Run89 failed the static contract's literal substring expectation. Exact causes and artifacts are in RUN-LOG.md.
+- Run84 Owner physical blocker remains OPEN; no DMA or GPU submission was performed.

@@ -1096,3 +1096,14 @@ Run #86 51674721371 (source d54bb2bd286db9fa3be76112d38f8d82aa2698fd) passed Sta
 Run #87 51675314702 (source aa18dda0dae8e80d64f9237e5a61e106eafa20ee) changes only this host test model, tracking the display snapshot's lifetime independently and preserving the inactive-only rule for DMA payload/SLPT allocations. Last observed: Stage0 PASS, pinned-source checkout IN_PROGRESS, Stage1–6 pending.
 
 Current qualification remains NOT_ACCEPTED. Run #84 was offline BCS0-only and the Owner's physical report still shows MEMORY_POLICY_REJECTED before DMA/submission. No hardware acceleration claim, new ISO, physical test or GPU submission is made by Runs #85–#87.
+
+
+## Run #87–#90 qualification status — 2026-12-25
+
+Run87 (Actions 51675314702, source aa18dda0dae8e80d64f9237e5a61e106eafa20ee) fixed the test harness display snapshot allocation; LostPark provider case 4 remained failing. Artifact 17803563471; SHA-256 073a1424bad321fef6da9cc353dd309fc0e77878f4704ca2cb04d59a6cdbc0ce.
+
+Run88 (Actions 51676064838, source cf47eaf309f04ba4e8614f66b8596d96c4b53877) attempted deterministic RCS STOP timeout modeling but failed compiling because modelPost referenced loseRcsStop before Fixture. Artifact 17805047415; SHA-256 6f00285df31bfe9c269ff88f60d3b1ed7798eb80b369e776d0af36068bbe4d2b.
+
+Run89 (Actions 51676439658, source 264ff8eedf031e9c8b5334e7d32badb4fe5db253) corrected the test flag scope; Stage1 stopped at a stale static string assertion in run002_bcs0_contract.py:382. Artifact 17803764140; SHA-256 774ea317f664766c15e23ab9c36f32645e25b19852b463088ad9c953bc8fe206.
+
+Run90 (Actions 51676769046, source 7705ae5edef52e1c8caeb76910c62c01b8a7d5bd): Stage0, pinned source verification, Stage1 CP37-D BCS0 host, Stage2 CP35 baseline replay and Stage3 BCS0 staging PASS. Stage4 native Jam/minimum-anyboot IN_PROGRESS at last check; Stage5–6 not run yet. Do not claim a new ISO or hardware qualification.

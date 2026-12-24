@@ -919,3 +919,18 @@ Run #87 source checkpoint aa18dda0dae8e80d64f9237e5a61e106eafa20ee changes only 
 Upstream Gen12 reference: Linux i915 commit a79543c10b2022bbe6bc557a4c2f945f3b959e9e, files gt/intel_mocs.c, gt/intel_gt_regs.h, gt/intel_gtt.c, gt/intel_gtt.h, intel_uncore.c. Gen12 profile used by i915: MOCS3 0x05, PAT [3,1,2,0,3,3,3,3], LNCFCMOCS1 0x00100030; Gen12 PPGTT PAT bits remain at PTE[3], PTE[4], PTE[7]. For ADL-N Gen12 IP below 12.55, 0xB024 is the plain uncore GEN9_LNCFCMOCS(1) register, not XEHP MCR. i915 forcewake ranges identify 0x4000–0x51ff as GT and 0xB000–0xB3ff as render. These upstream semantics are source-qualified, not yet physical N150 qualification.
 
 No new ISO exists. No physical CHUWI test was performed. No GPU submission, retirement or data verification is claimed. RC2, pinned RenkuOS source and workflow definitions are unchanged. The cache-policy and park lifecycle changes remain subject to the full Stage1–6 pipeline and a separate Owner-controlled physical qualification.
+
+
+## RUN #87–#90 — test-model corrections and native qualification progress · 2026-12-25
+
+Current branch source checkpoint for Run #90: `7705ae5edef52e1c8caeb76910c62c01b8a7d5bd`; Run #90 / Actions `51676769046` is executing this exact SHA. Stage0, pinned RenkuOS checkout/hash, Stage1 host suite, Stage2 CP35 replay and Stage3 source/image staging have passed. Stage4 native Jam/minimum-anyboot is in progress. Stage5–6 have not run yet.
+
+Run #87 / Actions `51675314702`, source `aa18dda0dae8e80d64f9237e5a61e106eafa20ee`: the display snapshot allocator fixture was corrected; provider cases Cold and ChangedPicture passed, but LostPark (case 4) still failed. Artifact `17803563471`, ZIP SHA-256 `073a1424bad321fef6da9cc353dd309fc0e77878f4704ca2cb04d59a6cdbc0ce`.
+
+Run #88 / Actions `51676064838`, source `cf47eaf309f04ba4e8614f66b8596d96c4b53877`: Stage1 compile stopped because `modelPost()` referenced the `Fixture::loseRcsStop` member before the Fixture type was declared. This was a test-model compile error; no Stage2–6. Artifact `17805047415`, ZIP SHA-256 `6f00285df31bfe9c269ff88f60d3b1ed7798eb80b369e776d0af36068bbe4d2b`.
+
+Run #89 / Actions `51676439658`, source `264ff8eedf031e9c8b5334e7d32badb4fe5db253`: Stage1 failed in `tests/run002_bcs0_contract.py:382`, because the static test expected literal `!fCacheParkAttempted` while the production guard is `|| fCacheParkAttempted) return false;`. This is a stale string assertion; no runtime source behavior was changed in this attempt. Artifact `17803764140`, ZIP SHA-256 `774ea317f664766c15e23ab9c36f32645e25b19852b463088ad9c953bc8fe206`.
+
+Run #90 / Actions `51676769046`, source `7705ae5edef52e1c8caeb76910c62c01b8a7d5bd`: the static contract now checks the actual early-return quarantine guard. Stage0 PASS; pinned source verification PASS; Stage1 CP37-D BCS0 host suite PASS; Stage2 CP35 immutable baseline replay PASS; Stage3 BCS0 staging PASS; Stage4 native Jam/minimum-anyboot is still IN_PROGRESS at this checkpoint. No Stage5/6 result, native artifact inventory, HPKG, EFI/ESP or ISO is claimed yet.
+
+The Run84 physical blocker remains: `MEMORY_POLICY_REJECTED/acquire_policy/-2147483633`, cleanup 0, DMA not started, no submission, no verification. The Run85 cache-table implementation has passed its production-path host fixtures in Run86/87 and is now included in the fully passing Stage1 of Run90; physical N150 register semantics and actual BCS0 command execution remain unqualified. No physical CHUWI test has been performed by this executor.
