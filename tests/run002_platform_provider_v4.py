@@ -48,7 +48,10 @@ assert "get_module(RENKU_N150_PLATFORM_CONTRACT" in platform
 assert "put_module(RENKU_N150_PLATFORM_CONTRACT)" in platform
 assert "sReport={{RENKU_N150_PLATFORM_REPORT_V3,0,reportOps},diagnosticsV3}" in platform
 assert "sReportV4={{RENKU_N150_PLATFORM_REPORT_V4,0,reportOps},diagnosticsV4}" in platform
-assert "out->version=4;" in platform and "out->size=sizeof(*out);" in platform
+assert "sCachePolicyReport.snapshot(v3,*out);" in platform
+diagnostics_v4 = platform[platform.index("status_t diagnosticsV4("):platform.index("status_t reportOps", platform.index("status_t diagnosticsV4("))]
+assert "n150_valid_platform_status_v4(*out)" in diagnostics_v4
+assert "out.version=4;" in state and "out.size=sizeof(out);" in state
 
 # The only production NativeTranslatedHandoff aggregate carries cachePolicy.
 assert "bool complete() const" in handoff and "&& cachePolicy;" in handoff
