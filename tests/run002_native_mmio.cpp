@@ -178,7 +178,6 @@ int main()
 	assert(mmio.close()==B_OK && !liveMaps);
 	emulateModeMasks=false;
 	auto* cacheRegs=reinterpret_cast<uint32_t*>(regs[5]);
-	auto* l3Regs=reinterpret_cast<uint32_t*>(regs[6]);
 	// A provider without an all-engine quiesce callback may map for
 	// diagnosis, but it cannot write shared GT tables or claim readiness.
 	NativeCachePolicy noQuiesce({nullptr,awake});
@@ -204,7 +203,7 @@ int main()
 	suppressAck=true;
 	assert(wake.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,true})==B_TIMED_OUT);
 	assert(wake.quarantined() && wake.release(17,true)==B_BUSY && liveMaps==3);
-	NativeCachePolicy drift({nullptr,awake});
+	NativeCachePolicy drift(cacheOwner);
 	assert(drift.open(17,{kBar,kGen12BarBytes})==B_OK);
 	cacheRegs[0x80c/4]=3;
 	assert(!drift.live(17) && drift.close()==B_BUSY);

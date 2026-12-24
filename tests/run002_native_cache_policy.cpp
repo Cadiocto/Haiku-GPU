@@ -20,7 +20,7 @@ struct Mock {
 	bool owner=true;
 	unsigned ownerCalls=0,loseOwnerAt=0;
 	bool quiesceAllowed=true,resumeAllowed=true,partialPark=false,quiesced=false;
-	unsigned quiesceCalls=0,resumeCalls=0,writes=0,failWriteAt=0,failWriteFrom=0,corruptWriteAt=0;
+	unsigned quiesceCalls=0,resumeCalls=0,writes=0,failWriteAt=0,failWriteFrom=0,corruptWriteAt=0,loseOwnerAtWrite=0;
 	unsigned liveReads[2][1024]{};
 	unsigned pageConflict=0;
 	bool pageFound[2]{};
@@ -96,6 +96,7 @@ bool writeRegister(void* cookie,volatile uint32_t* view,unsigned index,uint32_t 
 		return false;
 	view[index]=value;
 	if (call==m.corruptWriteAt) view[index]^=1;
+	if (call==m.loseOwnerAtWrite) m.owner=false;
 	return true;
 }
 bool quiesce(void* cookie,uint64_t)
@@ -446,6 +447,15 @@ int main()
 		assert(p.close()==B_OK);
 		assert(m.mocs[3]==oldMocs3 && m.mocs[0x800/4]==oldPat0 && m.l3[0x24/4]==oldL3);
 		assert(!m.quiesced && m.quiesceCalls==1 && m.resumeCalls==1);
+	}
+	// Losing the retained owner mid-programming forbids rollback writes
+	// without authority; keep the park and mappings quarantined.
+	{
+		Mock m{}; initialize(m); m.loseOwnerAtWrite=10; auto p=makePolicy(m);
+		assert(p.open(42,{kBar,kBytes})==B_BAD_DATA);
+		assert(m.last.reason==CACHE_POLICY_TABLE_INIT_FAILED);
+		assert(p.close()==B_BUSY);
+		assert(!m.owner && m.quiesced && m.unmapCalls==0);
 	}
 	// If rollback itself fails, retain mappings and the park/owner rather than
 	// unmap register windows or claim cleanup.
