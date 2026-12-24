@@ -1,0 +1,140 @@
+# CP37-D Run #68 — NativeCachePolicy V4 and full-driver continuation
+
+Repository: Cadiocto/Haiku-GPU
+Branch: fix/intel-extreme-n150
+Base HEAD: 87f37e381d7c35be48797d8ce6791208ac68648d
+Run #67: Actions 51447471465, SUCCESS, source HEAD 87f37e381d7c35be48797d8ce6791208ac68648d
+Pinned RenkuOS: 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+Target: CHUWI MiniBook X N150 / PCI 8086:46D4 / subsystem 1E50:8039
+Owner physical status: Run66 remains the latest physical report; no Run68 hardware operation is authorized/performed.
+
+## Event 0001 — Start-state reconciliation
+
+- Current branch head was confirmed as 87f37e381d7c35be48797d8ce6791208ac68648d.
+- Run67 Actions 51447471465 completed SUCCESS and ran the existing offline BCS0 stages 0–6. It was a research/state-only source update and did not implement the NativeCachePolicy fix.
+- Run66 owner report remains MEMORY_POLICY_REJECTED at acquire_policy, native B_NOT_ALLOWED, cleanup 0; prior/selected AW=2, formatKnown=1; DMA NOT_STARTED; GPU submission NONE; verification NONE.
+- The exact inner NativeCachePolicy predicate remains UNKNOWN because V1/V2/V3 do not record subreason or live raw cache words.
+
+## Event 0002 — NativeCachePolicy control-flow review
+
+Source path: CandidateBootExercise::launch → CandidateEngineOwner::start → NativeCopySession::start → NativeTranslatedDma::acquire → NativeForcewake acquire → NativeCachePolicy::open → NativeGpuMmio::open.
+
+Run66 failed before NativeGpuMmio::open. No command was published and no DMA transition started.
+
+The open/live branches are:
+1. existing/invalid epoch or owner callback/lease;
+2. BAR validation;
+3. VM descriptor check at BAR+0x4000 (one shared MOCS/PAT page);
+4. UC read-only mapping of that page;
+5. VM descriptor check at BAR+0xb000 (L3CC page);
+6. UC read-only mapping of that page;
+7. owner/epoch/view check;
+8. two samples of MOCS3, PAT0..PAT3 and L3CC pair;
+9. same policy and selected PAT check;
+10. owner recheck;
+11. close/unmap; quarantine if owner or unmap cannot be proven safe.
+
+Important correction: MOCS and PAT live on the same BAR+0x4000 page. It would be inaccurate to produce separate MOCS-map and PAT-map reasons. V4 reports MOCS/PAT mapping once and L3CC mapping once.
+
+## Event 0003 — V4 diagnostic design
+
+Created experiments/run002/kernel/CachePolicyEvidence.h and changed the production NativeCachePolicy source to emit a stable reason/stage/item, exact signed map/native status, VM states, two bounded sample records, owner state, selected PAT and cleanup status/first error.
+
+Wire ABI:
+- V1: 64 bytes, unchanged.
+- V2: 112 bytes, unchanged.
+- V3: 128 bytes, unchanged.
+- V4: 248 bytes; V3 prefix/snapshot plus version/size, 104-byte diagnostic, and two reserved words. Static offsets and reserved fields are validated.
+
+Per branch reasons distinguish BAR validation, the two VM-managed BAR pages, owner checks before/after each map, mapping failures/null views, epoch/view failures, separate MOCS3/PAT0/L3CC3 mismatches, inter-sample instability by register, no common PAT, selected PAT becoming unusable, and cleanup error.
+
+V4 records signed mapping/native/cleanup results, VM page states, owner state, two bounded register samples, selected PAT, flags and cleanup-first-error. It does not expose BAR physical addresses, PFNs, or arbitrary memory dumps.
+
+The V4 callback follows the retained translation owner path:
+NativeCachePolicy → NativeCopySession/DmaSession → NativeTranslatedDma handoff → Platform46d4 owner lock and epoch. V4 uses a read-only report module and a new ioctl; no caller-provided string is emitted.
+
+The first failure is immutable. Cleanup status and first cleanup error are separate. The UC mapping and fixed MOCS/PAT/L3 acceptance predicate were not loosened. No register programming was added.
+
+## Event 0004 — Actual production open/live host mock authored
+
+Added tests/run002_native_cache_policy.cpp, which compiles and executes the production NativeCachePolicy.cpp and injects only its external page/map/unmap/read callbacks. It does not duplicate the open/live policy as a separate model.
+
+Test cases authored:
+- success through open/live/PAT select/close;
+- invalid epoch, missing owner callback and owner-not-held;
+- BAR zero, alignment, size and range;
+- VM descriptor conflicts for both pages;
+- owner lost before and after each mapping;
+- mapping failure and null returned view for both pages;
+- MOCS3, PAT0 and L3CC mismatch;
+- stable no-common PAT;
+- PAT1..3 instability even when both UC masks are empty;
+- MOCS3, PAT0 and L3CC sample instability;
+- owner lost after previously successful sample, preserving quarantine;
+- mapping failure plus unmap failure, followed by safe retry;
+- cleanup-only failure and retry;
+- transient early mapping failure followed by a clean reopen.
+
+The test is registered in run-bcs0-host-tests.sh and run-host-tests.sh with C++17, strict warnings and UBSan. No test run is claimed yet.
+
+## Event 0005 — Reporting and staging
+
+Added V4 report provider/ioctl, candidate CLI output, V4 validator, report fixtures/process mocks, guest parser/classifier coverage, and CachePolicyEvidence.h staging for BCS0 and full build profiles.
+
+Old V1/V2/V3 paths remain available. A legacy provider without V4 is represented as cache_policy_v4=unavailable; new V4 reports are validated for exact version/size, reserved words, typed reason/stage/item, consistency and snapshot linkage.
+
+## Event 0006 — Primary-source research additions
+
+- WhateverGreen: acidanthera/WhateverGreen@17a78749cde13c9fbb4151a6b217266f8c14a478 (2026-12-06). README says it is a Lilu plugin for GPU selection and macOS graphics compatibility patches; not an independent hardware driver.
+- Lilu: acidanthera/Lilu@05001c3997eb2d7f342ebf006068702732710e37 (2026-12-05). README describes a generic macOS kext/process/framework patching platform with plugin API.
+- Mesa: dated mirror snapshot repo.or.cz/mesa.git@874418e5f76675444b6d3c9ef3fce68019c8a9fb (committer timestamp 2026-12-23). This is documented as a mirror snapshot, not an asserted direct official GitLab API fetch.
+- Intel media-driver remains pinned at 23f86d14d063add894e1dba98519823424071533. It registers 46D4 as ADL-N GT1, but its sysinfo path expects KMD to supply EU and enabled VDBox/VEBox information. RenkuOS currently has no media engine query contract. No codec is hardware-qualified.
+- Full capability feasibility and missing interfaces are in experiments/run002/research/FULL-DRIVER-ARCHITECTURE-ASSESSMENT.md.
+
+## Event 0007 — Local environment/test limitation
+
+- The attached R3 ZIP passed unzip -t and all entries in SHA256SUMS-R3.txt passed.
+- A full local Git clone/checkout could not be obtained because this execution environment could not resolve/reach GitHub. The ZIP is a selected-source evidence package, not the complete working tree. Therefore no local C++ suite is claimed.
+- GitHub Actions #68, native target build, ISO generation and physical CHUWI testing have not yet run.
+- Run68 implementation/test/staging source objects are prepared for publication; the branch remains at base HEAD until the single Run68 commit is pushed.
+
+## Files in this Run68 implementation checkpoint
+
+### Production/report changes
+- experiments/run002/kernel/CachePolicyEvidence.h
+- experiments/run002/kernel/NativeCachePolicy.h
+- experiments/run002/kernel/NativeCachePolicy.cpp
+- experiments/run002/DmaSession.h
+- experiments/run002/kernel/NativeTranslatedDma.h
+- experiments/run002/kernel/NativeTranslatedDma.cpp
+- experiments/run002/kernel/NativeCopySession.cpp
+- experiments/run002/kernel/PlatformEvidence.h
+- experiments/run002/kernel/Platform46d4.cpp
+- experiments/run002/kernel/CandidatePlatformContract.h
+- experiments/run002/kernel/Run002ReportDriver.cpp
+- experiments/run002/kernel/CandidateReportState.h
+- experiments/run002/kernel/n150-candidate-report.cpp
+
+### Tests/staging
+- experiments/run002/run-bcs0-host-tests.sh
+- experiments/run002/run-host-tests.sh
+- experiments/run002/boot/stage-source-bcs0.sh
+- experiments/run002/kernel/stage-source.sh
+- tests/run002_native_cache_policy.cpp
+- tests/run002_platform_evidence.cpp
+- tests/run002_report_contract.cpp
+- tests/run002_report_cli.py
+- tests/run002_report_process.cpp
+- tests/run002_report_process.py
+- experiments/run002/boot/verify-guest-report-bcs0.py
+- tests/run002_guest_report_bcs0.py
+- experiments/run002/kernel/classify-report.py
+
+### Research/evidence
+- experiments/run002/research/RUN68-CACHE-POLICY-V4-DIAGNOSTIC-DESIGN.md
+- experiments/run002/research/FULL-DRIVER-ARCHITECTURE-ASSESSMENT.md
+- existing Run67 source comparison, media, Iris and gap documents extended in place.
+
+## Next action
+
+Publish the single Run68 commit on the authorized branch and run one serialized GitHub Actions offline qualification. Inspect the exact first failing job and logs. A green build is not a cache hardware root cause. The Project Owner must run the new V4 diagnostic on CHUWI after offline qualification; no policy correction is permitted before its evidence is received.

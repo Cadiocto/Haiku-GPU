@@ -206,6 +206,11 @@ void NativeTranslatedDma::reportCleanup(int32_t status)
 	if (fHandoff.cleanup)
 		fHandoff.cleanup(fHandoff.cookie,fDiagnosticEpoch,status,fDmaState);
 }
+void NativeTranslatedDma::reportCachePolicy(const CachePolicyDiagnostic& evidence)
+{
+	if (fHandoff.cachePolicy)
+		fHandoff.cachePolicy(fHandoff.cookie,fDiagnosticEpoch,evidence);
+}
 
 bool NativeTranslatedDma::buildPolicy(const NativeScanoutInfo& scan)
 {

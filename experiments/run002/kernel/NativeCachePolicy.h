@@ -2,12 +2,11 @@
 #ifndef RENKU_RUN002_NATIVE_CACHE_POLICY_H
 #define RENKU_RUN002_NATIVE_CACHE_POLICY_H
 #include "PrivatePpgtt.h"
+#include "CachePolicyEvidence.h"
 namespace n150_copy {
 constexpr unsigned kInvalidBcsPat=4;
 struct BcsCacheWords {
 	uint32_t globalMocs3,pat[4],l3Pair;
-	// The command stream selects MOCS3, and its GGTT control pages use
-	// PAT0. Neither index may change without requalifying those encoders.
 	bool fixedPolicy() const
 	{
 		return globalMocs3==5 && pat[0]==3
@@ -19,14 +18,24 @@ struct BcsCacheWords {
 	}
 	unsigned select(const BcsCacheWords& again) const
 	{
-		// Prefer the i915 index when firmware used that layout. Only
-		// the private PPGTT surface leaves encode the selected index.
 		for (unsigned p=3;p>0;--p)
 			if (usable(p) && again.usable(p)) return p;
 		return kInvalidBcsPat;
 	}
 };
-struct CachePowerGuard { void* cookie; bool (*held)(void*,uint64_t); };
+struct CachePolicyIo {
+	void* cookie=nullptr;
+	void (*pageState)(void*,uint64_t,bool&,uint32_t&)=nullptr;
+	int32_t (*map)(void*,const char*,uint64_t,size_t,unsigned,unsigned,void**)=nullptr;
+	int32_t (*unmap)(void*,int32_t)=nullptr;
+	uint32_t (*read32)(void*,const volatile uint32_t*,unsigned)=nullptr;
+};
+struct CachePowerGuard {
+	void* cookie=nullptr;
+	bool (*held)(void*,uint64_t)=nullptr;
+	void (*diagnostic)(void*,uint64_t,const CachePolicyDiagnostic&)=nullptr;
+	CachePolicyIo io{};
+};
 class NativeCachePolicy {
 public:
 	explicit NativeCachePolicy(CachePowerGuard owner) : fOwner(owner) {}
@@ -36,7 +45,18 @@ public:
 	bool live(uint64_t);
 	bool privatePat(uint64_t,unsigned&);
 	int32_t close();
+	const CachePolicyDiagnostic& diagnostic() const { return fDiagnostic; }
 private:
+	void publish() const;
+	void fail(uint32_t,uint32_t,uint32_t,int32_t);
+	void cleanupResult(int32_t);
+	bool held(uint64_t);
+	bool pageState(uint64_t,bool&,uint32_t&);
+	int32_t mapArea(const char*,uint64_t,void**);
+	int32_t unmapArea(int32_t);
+	uint32_t read32(const volatile uint32_t*,unsigned) const;
+	void diagnoseWords(const BcsCacheWords&,const BcsCacheWords&,unsigned);
+	CachePolicyDiagnostic fDiagnostic{};
 	const CachePowerGuard fOwner;
 	uint64_t fEpoch=0;
 	int32_t fAreas[2]{-1,-1};

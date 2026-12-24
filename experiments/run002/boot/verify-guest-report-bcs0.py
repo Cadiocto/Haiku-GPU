@@ -39,6 +39,18 @@ CANDIDATE = re.compile(
     r"copy_status=0 copy_result=0 color_fill_status=0 color_fill_result=0 "
     r"submitted_mask=0 verified_mask=0 elapsed_us=0"
 )
+V4_EMPTY = re.compile(
+    r"cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none "
+    r"valid_flags=00000000 native_status=0 "
+    r"map_mocs_pat_status=-2147483648 map_l3cc_status=-2147483648 "
+    r"owner_state=0 sample_stability=0 selected_pat=4294967295 "
+    r"vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 "
+    r"sample0_mocs3=00000000 sample1_mocs3=00000000 "
+    r"sample0_pat=00000000/00000000/00000000/00000000 "
+    r"sample1_pat=00000000/00000000/00000000/00000000 "
+    r"sample0_l3_pair=00000000 sample1_l3_pair=00000000 "
+    r"cleanup_status=-2147483648 cleanup_first_error=-2147483648"
+)
 
 def one(lines, prefix, pattern):
     matches = [line for line in lines if line.startswith(prefix)]
@@ -94,6 +106,11 @@ def verify(report: str) -> bool:
 
     v1 = one(lines, "platform_v1=", V1)
     v2 = one(lines, "platform_v2=", V2)
+    cache_lines = [line for line in lines if line.startswith("cache_policy_v4=")]
+    if len(cache_lines) != 1:
+        raise ValueError("expected exactly one cache-policy V4 record")
+    if cache_lines[0] != "cache_policy_v4=unavailable" and not V4_EMPTY.fullmatch(cache_lines[0]):
+        raise ValueError("foreign-GPU negative control contains cache-policy activity")
     if any(v2.group(k) != val for k, val in v1.groupdict().items()):
         raise ValueError("platform v1 and v2 embedded snapshot disagree")
     if v1.group("modules") != "7f" or v1.group("live") != "1":
@@ -118,7 +135,7 @@ def verify(report: str) -> bool:
         raise ValueError("unexpected first failure")
     one(lines, "candidate_execution=", CANDIDATE)
     # One header, eleven probe records, three CLI records, two exits and a trailer.
-    if len(lines) != 18:
+    if len(lines) != 19:
         raise ValueError("extra, duplicate or incomplete capture")
     return True
 

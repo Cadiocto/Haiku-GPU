@@ -3,6 +3,7 @@
 #define N150_PLATFORM_EVIDENCE_H
 #include <stddef.h>
 #include <stdint.h>
+#include "CachePolicyEvidence.h"
 #define RENKU_N150_READ_PLATFORM UINT32_C(0x4e313503)
 #define RENKU_N150_READ_PLATFORM_V2 UINT32_C(0x4e313504)
 #define N150_CANDIDATE_BOOT_ITEM "renku/n150/live-boot/v1"
@@ -10,6 +11,7 @@
 // A typed first failure can carry any nonzero native code, including INT32_MIN.
 #define N150_NATIVE_STATUS_UNSET INT32_MIN
 #define RENKU_N150_READ_PLATFORM_V3 UINT32_C(0x4e313505)
+#define RENKU_N150_READ_PLATFORM_V4 UINT32_C(0x4e313506)
 
 enum n150_phase : uint32_t {
 	N150_NO_OWNER, N150_LIVE, N150_DMAR, N150_PANEL, N150_PROFILE,
@@ -249,6 +251,30 @@ static_assert(offsetof(n150_platform_status_v3,version)==112, "platform v3 versi
 static_assert(offsetof(n150_platform_status_v3,size)==116, "platform v3 size offset");
 static_assert(offsetof(n150_platform_status_v3,cleanupReported)==120, "platform v3 cleanupReported offset");
 static_assert(offsetof(n150_platform_status_v3,reserved)==124, "platform v3 reserved offset");
+
+// ABI v4 appends bounded, read-only cache-policy evidence. V1/V2/V3 layouts
+// and meanings remain frozen. No physical addresses or arbitrary MMIO dumps.
+struct n150_platform_status_v4 {
+	n150_platform_status_v3 snapshot;
+	uint32_t version,size;
+	n150_copy::CachePolicyDiagnostic cache;
+	uint32_t reserved;
+	uint32_t reserved2;
+};
+static_assert(sizeof(n150_platform_status_v4)==248, "platform v4 ABI");
+static_assert(offsetof(n150_platform_status_v4,snapshot)==0, "platform v4 snapshot offset");
+static_assert(offsetof(n150_platform_status_v4,version)==128, "platform v4 version offset");
+static_assert(offsetof(n150_platform_status_v4,size)==132, "platform v4 size offset");
+static_assert(offsetof(n150_platform_status_v4,cache)==136, "platform v4 cache offset");
+static_assert(offsetof(n150_platform_status_v4,reserved)==240, "platform v4 reserved offset");
+static_assert(offsetof(n150_platform_status_v4,reserved2)==244, "platform v4 reserved2 offset");
+
+inline bool n150_valid_presence_v4(const n150_platform_status_v4& x)
+{
+	return x.version==4 && x.size==sizeof(x) && !x.reserved && !x.reserved2
+		&& n150_copy::validCachePolicyDiagnostic(x.cache);
+}
+
 inline bool n150_valid_presence(const n150_platform_status_v3& x)
 {
 	return x.version==3 && x.size==sizeof(x) && !x.reserved
@@ -385,5 +411,10 @@ inline bool n150_valid_platform_status_v3(const n150_platform_status_v3& x)
 	return n150_valid_presence(x)
 		&& n150_valid_platform_status_v1(x.snapshot.v1)
 		&& n150_valid_platform_status_v2(x.snapshot,x.cleanupReported!=0);
+}
+inline bool n150_valid_platform_status_v4(const n150_platform_status_v4& x)
+{
+	return n150_valid_presence_v4(x)
+		&& n150_valid_platform_status_v3(x.snapshot);
 }
 #endif

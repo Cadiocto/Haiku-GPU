@@ -17,6 +17,7 @@ namespace {
 n150_candidate_result boot{};
 n150_platform_status v1{};
 n150_platform_status_v3 data{};
+n150_platform_status_v4 v4{};
 bool opened=false;
 unsigned reads=0;
 bool scenario(const char* name)
@@ -52,6 +53,10 @@ int mockOpen(const char* path,int flags)
 	}
 	if (scenario("running")) boot.outcome=N150_RUNNING;
 	assert(n150_merge_candidate_report(v,boot,data.cleanupReported!=0));
+	v4={};
+	v4.version=4; v4.size=sizeof(v4);
+	v4.snapshot=data; // cache subrecord defaults to a valid no-attempt state
+	if (scenario("v4_invalid")) v4.cache.reason=n150_copy::CACHE_POLICY_REASON_LIMIT;
 	if (scenario("invalid_v1")) v1.version=0;
 	if (scenario("v1_mismatch")) v1.modules=0x3f;
 	if (scenario("v2_reserved")) v.reserved=1;
@@ -84,8 +89,14 @@ int mockIoctl(int fd,uint32_t op,void* out,size_t size)
 		if (scenario("missing_v2") || (boot.teardown && data.snapshot.cleanupStatus==INT32_MIN))
 			return -1;
 		memcpy(out,&data.snapshot,size);
+	} else if (op==RENKU_N150_READ_PLATFORM_V4) {
+		assert(reads==4 && size==sizeof(v4));
+		if (scenario("v4_missing") || scenario("v3_no_presence")
+			|| scenario("v3_reserved") || scenario("v3_bad_version")
+			|| scenario("v3_missing")) return -1;
+		memcpy(out,&v4,size);
 	} else {
-		assert(reads==4 && op==RENKU_N150_READ_PLATFORM_V3 && size==sizeof(data));
+		assert(reads==5 && op==RENKU_N150_READ_PLATFORM_V3 && size==sizeof(data));
 		if (scenario("v3_missing")) return -1;
 		memcpy(out,&data,size);
 	}
@@ -93,7 +104,7 @@ int mockIoctl(int fd,uint32_t op,void* out,size_t size)
 }
 int mockClose(int fd)
 {
-	assert(opened && fd==42 && (reads==3 || reads==4));
+	assert(opened && fd==42 && (reads==4 || reads==5));
 	opened=false;
 	return 0;
 }

@@ -52,3 +52,14 @@ Physical hardware: not authorized; Run66 is latest owner-run.
 ## Next action
 
 Add stable cache-policy subreason instrumentation and a read-only V4 report extension. Keep public v1/v2/v3 layouts stable. Implement a host mock that exercises actual open/live path, including VM page descriptor conflicts, both mapping failures, null views, owner loss, double-sample mismatch, every fixed-policy value and cleanup failure. No runtime policy change. Then run local host checks, full suite and one serialized GitHub pipeline.
+
+
+## Run68 checkpoint — 2026-12-24
+
+- Base branch head: 87f37e381d7c35be48797d8ce6791208ac68648d; Run #67 Actions 51447471465 SUCCESS. Run67 contained no effective NativeCachePolicy correction.
+- Authored V4 cache-policy evidence and production-path hooks, V4 report module/ioctl/CLI, host mock that compiles production NativeCachePolicy.cpp, report fixtures/validators, and BCS0/full staging and strict UBSan test registrations.
+- V1/V2/V3 are frozen (64/112/128 bytes); V4 is 248 bytes due embedded 8-byte-aligned V3 plus two reserved words. No register writes or acceptance changes.
+- Exact Run66 inner refusal remains UNKNOWN until new V4 diagnostic is collected by Project Owner. DMA not started and no GPU submit in Run66.
+- All R3 package SHA256 entries checked. Local git clone/complete host tests unavailable because GitHub DNS/network unreachable; no local pass is claimed. No Actions #68, ISO, target build or physical test yet.
+- Source research updated: WhateverGreen 17a78749cde13c9fbb4151a6b217266f8c14a478; Lilu 05001c3997eb2d7f342ebf006068702732710e37; Mesa dated mirror snapshot 874418e5f76675444b6d3c9ef3fce68019c8a9fb; pinned Intel media-driver shows 46D4 ADL-N registration and KMD dependency for actual VDBOX/VEBOX engine counts.
+- Next: commit source/test/staging/journal checkpoint, run one serialized Actions pipeline, inspect failures, and prepare Owner-only V4 hardware diagnostic after offline pass.

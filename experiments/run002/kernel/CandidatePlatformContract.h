@@ -29,4 +29,9 @@ struct n150_platform_report_info {
 	module_info info;
 	status_t (*snapshot)(n150_platform_status_v3*);
 };
+#define RENKU_N150_PLATFORM_REPORT_V4 "generic/n150_platform_46d4_contract/report/v4"
+struct n150_platform_report_v4_info {
+	module_info info;
+	status_t (*snapshot)(n150_platform_status_v4*);
+};
 #endif

@@ -2,6 +2,7 @@
 #ifndef RENKU_RUN002_DMA_SESSION_H
 #define RENKU_RUN002_DMA_SESSION_H
 #include "PinnedCopyMemory.h"
+#include "CachePolicyEvidence.h"
 namespace n150_copy {
 enum class DmaLeaseResult { Ready, Busy, Unsupported, Stale, CleanupPending };
 // One trusted kernel route for one device lifetime. The copy pipeline must
@@ -17,6 +18,7 @@ struct DmaSession {
 	int32_t (*nativeStatusFn)(void*)=nullptr;
 	void (*cleanupStatusFn)(void*,int32_t)=nullptr;
 	void (*failureStatusFn)(void*,uint32_t,uint32_t,int32_t)=nullptr;
+	void (*cachePolicyFn)(void*,const CachePolicyDiagnostic&)=nullptr;
 	bool valid() const {
 		return acquireFn && epochFn && verifyFn && policyFn && releaseFn
 			&& mapping.hold && mapping.mapPinnedPage && mapping.drop && mapping.stillUsable;
@@ -29,6 +31,9 @@ struct DmaSession {
 	int32_t nativeStatus() const { return nativeStatusFn ? nativeStatusFn(cookie) : 0; }
 	void reportFailure(uint32_t stage,uint32_t failure,int32_t status) const {
 		if (failureStatusFn) failureStatusFn(cookie,stage,failure,status);
+	}
+	void reportCachePolicy(const CachePolicyDiagnostic& evidence) const {
+		if (cachePolicyFn) cachePolicyFn(cookie,evidence);
 	}
 	template<class Cleanup> int32_t failStart(uint32_t stage,uint32_t failure,
 		int32_t nativeStatus,int32_t busyStatus,Cleanup cleanup) const {
@@ -51,6 +56,9 @@ template<class T> DmaSession dmaSession(T& owner)
 		[](void* p,int32_t status){static_cast<T*>(p)->reportCleanup(status);},
 		[](void* p,uint32_t stage,uint32_t failure,int32_t status) {
 			static_cast<T*>(p)->reportFailure(stage,failure,status);
+		},
+		[](void* p,const CachePolicyDiagnostic& evidence) {
+			static_cast<T*>(p)->reportCachePolicy(evidence);
 		}};
 }
 }

@@ -149,10 +149,48 @@ status_t readPlatformV2(const n150_probe_snapshot& sample,n150_platform_status_v
 	return B_OK;
 }
 
+status_t readPlatformV4(const n150_probe_snapshot& sample,n150_platform_status_v4& out)
+{
+	n150_platform_report_v4_info* view=nullptr;
+	status_t status=get_module(RENKU_N150_PLATFORM_REPORT_V4,
+		reinterpret_cast<module_info**>(&view));
+	if (status!=B_OK) return status;
+	n150_platform_status_v4 details{};
+	status=view && view->snapshot ? view->snapshot(&details) : B_NOT_SUPPORTED;
+	put_module(RENKU_N150_PLATFORM_REPORT_V4);
+	if (status!=B_OK) return status;
+	if (!n150_valid_presence_v4(details)) return B_BAD_DATA;
+
+	n150_platform_status v1{};
+	status=readPlatformV1(sample,v1);
+	if (status!=B_OK) return status;
+	auto& base=details.snapshot.snapshot;
+	if (!base.v1.cap) base.v1.cap=sample.cap;
+	if (!base.v1.ecap) base.v1.ecap=sample.ecap;
+	base.v1.modules=v1.modules;
+	if (!n150_same_platform_status_v1(base.v1,v1)) return B_BAD_DATA;
+	base.v1=v1;
+
+	n150_candidate_result result{};
+	status=readCandidateResult(result);
+	if (status!=B_OK) return status;
+	if (!n150_merge_candidate_report(base,result,details.snapshot.cleanupReported!=0)
+		|| !n150_valid_platform_status_v4(details))
+		return B_BAD_DATA;
+	out=details;
+	return B_OK;
+}
+
 status_t reportControl(void* cookie,uint32 op,void* out,size_t bytes)
 {
 	if (geteuid()!=0 || !cookie || !out) return B_BAD_VALUE;
 	const auto& sample=*static_cast<const n150_probe_snapshot*>(cookie);
+	if (op==RENKU_N150_READ_PLATFORM_V4) {
+		if (bytes!=sizeof(n150_platform_status_v4)) return B_BAD_VALUE;
+		n150_platform_status_v4 status{};
+		const status_t result=readPlatformV4(sample,status);
+		return result==B_OK ? user_memcpy(out,&status,sizeof(status)) : result;
+	}
 	if (op==RENKU_N150_READ_PLATFORM_V3) {
 		if (bytes!=sizeof(n150_platform_status_v3)) return B_BAD_VALUE;
 		n150_platform_status_v3 x{};

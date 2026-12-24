@@ -65,6 +65,10 @@ done
 "$cxx" "${flags[@]}" -Iexperiments/run002 -Iexperiments/run002/owner tests/run002_qualified_46d4.cpp -o "$work/qualified46d4"
 "$cxx" "${flags[@]}" -Iexperiments/run002 tests/run002_bcs_cache_policy.cpp -o "$work/bcs-cache-policy"
 "$work/bcs-cache-policy"
+"$cxx" "${flags[@]}" -Itests/run002-mmio-mock -Iexperiments/run002 \
+	tests/run002_native_cache_policy.cpp experiments/run002/kernel/NativeCachePolicy.cpp \
+	-o "$work/native-cache-policy"
+"$work/native-cache-policy"
 "$work/qualified46d4"
 "$cxx" "${flags[@]}" tests/run002_blt_rect.cpp -o "$work/blt-rect"
 "$cxx" "${flags[@]}" tests/run002_render_abi.cpp -o "$work/render-abi"

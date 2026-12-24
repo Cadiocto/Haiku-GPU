@@ -31,7 +31,7 @@ def check(name, code, *tokens):
     return out.stdout
 
 clean = check("not_run", 0, "candidate_execution=NOT_RUN startup=0 teardown=0",
-              "cleanup_status=NOT_REPORTED", "gpu_submission=NONE verification=NOT_RUN")
+              "cleanup_status=NOT_REPORTED", "gpu_submission=NONE verification=NOT_RUN", "cache_policy_v4=valid")
 # Only the read-only probe prefix is historical, not the candidate report.
 # This is a format check, not a guest boot or a qualification result.
 prefix = (run / "evidence/R17-USB-QEMU.txt").read_text().split("probe_only ", 1)
@@ -42,8 +42,12 @@ check("open_error", 1)
 for case in ("missing_boot", "missing_v1", "missing_v2", "invalid_v1",
              "v1_mismatch", "v2_reserved", "v2_reserved2", "v2_version",
              "v2_size", "boot_size", "v2_outcome", "publication", "unexpected_mask",
-             "v3_no_presence", "v3_reserved", "v3_bad_version", "v3_missing"):
+             "v3_no_presence", "v3_reserved", "v3_bad_version", "v3_missing", "v4_invalid"):
     check(case, 2)
+compat = check("v4_missing", 0, "candidate_execution=NOT_RUN startup=0 teardown=0",
+               "cleanup_status=NOT_REPORTED", "gpu_submission=NONE verification=NOT_RUN",
+               "cache_policy_v4=unavailable")
+assert verify(probe + compat + trailer)
 check("running", 4, "candidate_execution=RUNNING")
 first = "first_failure=TREE_CHANGED failure_stage=prior_tree_recheck"
 for case, code, outcome, status in (

@@ -53,3 +53,27 @@ Iris is a Gallium Intel driver whose operation depends on buffer-object allocati
 ## License boundary
 
 Project-owned driver files declare SPDX MIT. Linux i915 is GPL-2.0-only/or-later. Do not copy Linux source bodies into MIT files without an explicit licensing decision. This docket records behavior/register facts and independent implementation requirements, not permission to transplant GPL implementation code.
+
+
+## Run68 source comparison addendum (2026-12-24)
+
+### WhateverGreen / Lilu pins
+
+- WhateverGreen `acidanthera/WhateverGreen@17a78749cde13c9fbb4151a6b217266f8c14a478` (2026-12-06), README blob `74fd152dcce0eb1a69a262e64ae99ca1844f7ef8`. README describes it as a Lilu plugin that patches GPU selection and macOS graphics compatibility. Intel items include connector/audio fixes, modeset, display-clock/backlight fixes, forcewake timeout workaround and GuC firmware loading. It also exposes a property to force-enable Metal for offline rendering; this is not physical proof of Intel RCS, BLT or media execution.
+- Exact Intel source blobs at that pin: `WhateverGreen/kern_igfx.cpp` `9215b0810a00c97e299a92a2e06674d35b49e296`; `kern_igfx.hpp` `67a2774db9be97bbc93e8ba04b210447bcb7b897`; `kern_fb.hpp` `0ca553b1d76bf19daa6250e98cf41515faf71ede`. These are macOS kext patch/framebuffer code, not RenkuOS engine submission code.
+- Lilu `acidanthera/Lilu@05001c3997eb2d7f342ebf006068702732710e37` (2026-12-05), README blob `0a2af6645c7d96255123e02ab5d8572122a41d13`. It supplies generic kext/process/framework patching and plugin API. It is not a GPU driver/accelerant ABI.
+
+### Mesa source provenance
+
+- Dated mirror snapshot `repo.or.cz/mesa.git@874418e5f76675444b6d3c9ef3fce68019c8a9fb`, committer 2026-12-23. This is recorded as a mirror snapshot, not as a direct official GitLab API response; verify the official upstream branch head before creating a production Mesa integration pin.
+- Iris source map: `src/gallium/drivers/iris/iris_screen.c`, `iris_bufmgr.c`, `iris_batch.c`, KMD backend and Gallium state tracker. The current RenkuOS kernel interface does not provide GEM BO lifecycle, VM bind, execbuffer, explicit sync/fences, timestamp queries or reset/recovery contract.
+
+### Intel Media Driver exact ADL-N facts
+
+Pinned at `intel/media-driver@23f86d14d063add894e1dba98519823424071533`:
+- README blob `9d6d7d5fe6df4eada3fc5605f4cf0c4e0422f9d5` groups ADL-S/P/N as TGLx and says VDBox is the hardware decode engine; ADL-N requires Linux kernel 6.2 or newer in that documented stack.
+- `media_driver/linux/gen12/ddi/media_sysinfo_g12.cpp` blob `fc572144c6f2686374e20ed0f44234198ffd4e02` registers IDs 46D0, 46D1, 46D2, 46D3 and 46D4 as ADL-N GT1. Static EU/Slice/SubSlice counts start at zero. `InitTglMediaSysInfo` fills these from device information but sets enabled VDBox/VEBox counts to zero with an explicit instruction that KMD must query the engine info.
+- `media_driver/linux/gen12/ddi/media_sku_wa_g12.cpp` blob `290700b2b01cc4e5090bbfbd0e7b185da8631037` gives ADL-N its own SKU/WA init atop TGL, including AV1 VLD LST decode, GuC submission, E2E compression and additional ADL-N workarounds.
+- `media_driver/media_interface/media_interfaces_m12_adln/media_interfaces_g12_adln.cpp` blob `60baef89f4f66bfc43814d4d98af7dd1a63a087f` registers ADL-N-specific factory IDs while reusing multiple TGL-LP MHW/codec/VPHAL classes.
+- `media_driver/linux/gen12/ddi/media_libva_caps_g12.cpp` blob `870e8dcc85aa2a6356f3ee2cf0760c2f2facf6a5` adds ADL-N to the Gen12 VA capability factory; `docs/media_features.md` blob `e84706f142bfada39150f7155a8f0570041328ca` lists TGLx family profiles, not an exact tested per-46D4 profile.
+- This confirms upstream software dispatch, not N150 hardware decode. RenkuOS currently lacks the KMD query/firmware/power/VDBox submit/completion path; no codec is qualified.

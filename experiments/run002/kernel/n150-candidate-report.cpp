@@ -57,6 +57,29 @@ static void printV2(const n150_platform_status_v2& v)
 		n150_dma_transition_name(v.dmaTransition),n150_gpu_submission_name(v.gpuSubmission),
 		n150_verification_name(v.verification),n150_report_outcome_name(v.outcome));
 }
+static void printV4(const n150_platform_status_v4& x)
+{
+	const auto& d=x.cache;
+	const auto& a=d.samples[0];
+	const auto& b=d.samples[1];
+	printf("cache_policy_v4=valid version=%u size=%u reason=%s stage=%s item=%s "
+		"valid_flags=%08" PRIx32 " native_status=%" PRId32
+		" map_mocs_pat_status=%" PRId32 " map_l3cc_status=%" PRId32
+		" owner_state=%u sample_stability=%u selected_pat=%u "
+		"vm_mocs_pat_state=%u vm_l3cc_state=%u "
+		"sample0_mocs3=%08" PRIx32 " sample1_mocs3=%08" PRIx32
+		" sample0_pat=%08" PRIx32 "/%08" PRIx32 "/%08" PRIx32 "/%08" PRIx32
+		" sample1_pat=%08" PRIx32 "/%08" PRIx32 "/%08" PRIx32 "/%08" PRIx32
+		" sample0_l3_pair=%08" PRIx32 " sample1_l3_pair=%08" PRIx32
+		" cleanup_status=%" PRId32 " cleanup_first_error=%" PRId32 "\n",
+		x.version,x.size,n150_copy::cachePolicyReasonName(d.reason),
+		n150_copy::cachePolicyStageName(d.stage),n150_copy::cachePolicyItemName(d.item),
+		d.validFlags,d.nativeStatus,d.mapMocsPatStatus,d.mapL3ccStatus,
+		d.ownerState,d.sampleStability,d.selectedPat,d.vmStateMocsPat,d.vmStateL3cc,
+		a.mocs3,b.mocs3,a.pat[0],a.pat[1],a.pat[2],a.pat[3],
+		b.pat[0],b.pat[1],b.pat[2],b.pat[3],a.l3Pair,b.l3Pair,
+		d.cleanupStatus,d.cleanupFirstError);
+}
 static void printCandidate(const n150_candidate_result& r)
 {
 	printf("candidate_execution=%s startup=%" PRId32 " teardown=%" PRId32
@@ -103,9 +126,11 @@ int main()
 	n150_candidate_result result{};
 	n150_platform_status v1{};
 	n150_platform_status_v2 v2{};
+	n150_platform_status_v4 v4{};
 	const bool haveResult=readBootResult(fd,result);
 	const bool haveV1=ioctl(fd,RENKU_N150_READ_PLATFORM,&v1,sizeof(v1))==0;
 	const bool haveV2=ioctl(fd,RENKU_N150_READ_PLATFORM_V2,&v2,sizeof(v2))==0;
+	const bool haveV4=ioctl(fd,RENKU_N150_READ_PLATFORM_V4,&v4,sizeof(v4))==0;
 	// A v3 diagnostic may explain an unrepresentable v2 cleanup failure.
 	// Never turn a missing v2 into a successful report or a NOT_RUN.
 	n150_platform_status_v3 x{};
@@ -130,6 +155,11 @@ int main()
 		return 2;
 	}
 
+	if (haveV4 && (!haveV1 || !haveResult
+		|| !n150_validate_candidate_report_v4(result,v1,v4))) {
+		fprintf(stderr,"candidate_report=INVALID v4=1\n");
+		return 2;
+	}
 	if (!n150_validate_candidate_report(haveResult,result,haveV1,v1,haveV2,v2)) {
 		fprintf(stderr,"candidate_report=INVALID result=%u v1=%u v2=%u\n",
 			haveResult?1u:0u,haveV1?1u:0u,haveV2?1u:0u);
@@ -137,6 +167,7 @@ int main()
 	}
 	printV1(v1);
 	printV2(v2);
+	if (haveV4) printV4(v4); else puts("cache_policy_v4=unavailable");
 	printCandidate(result);
 	if (result.outcome==N150_RUNNING) return 4;
 	return ferror(stdout) ? 3 : 0;

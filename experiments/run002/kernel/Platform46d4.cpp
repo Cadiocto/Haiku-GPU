@@ -469,6 +469,7 @@ status_t diagnosticsV3(n150_platform_status_v3* out)
 	out->size=sizeof(*out);
 	out->cleanupReported=sCleanupReported ? 1u : 0u;
 	out->reserved=0;
+	out->reserved2=0;
 	return B_OK;
 }
 // Hold the original provider for the full lifetime of this read-only view.

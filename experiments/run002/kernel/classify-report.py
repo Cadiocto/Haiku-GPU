@@ -27,8 +27,11 @@ def current_idle(data, lines):
         raise ValueError('incomplete CP37-D report')
     if not grammar['CANDIDATE'].fullmatch(lines[-4]):
         raise ValueError('expected an idle ledger with explicit zero masks, inspect raw candidate result')
-    v1 = grammar['V1'].fullmatch(lines[-6])
-    v2 = grammar['V2'].fullmatch(lines[-5])
+    v1 = grammar['V1'].fullmatch(lines[-7])
+    v2 = grammar['V2'].fullmatch(lines[-6])
+    v4 = lines[-5]
+    if v4 != 'cache_policy_v4=unavailable' and not grammar['V4_EMPTY'].fullmatch(v4):
+        raise ValueError('invalid or active cache-policy V4 during idle diagnostic')
     if not v1 or not v2 or any(v2[k] != val for k, val in v1.groupdict().items()):
         raise ValueError('invalid or inconsistent idle v1/v2')
     expected = dict(modules='7f', live='1', phase='none', engines='00', failed='0',
@@ -38,7 +41,7 @@ def current_idle(data, lines):
         raise ValueError('unexpected platform activity or incomplete Live inventory')
     if (v2['cleanup'], v2['cleanup_native']) not in {('NOT_REPORTED', '-2147483648'), ('OK', '0')}:
         raise ValueError('inconsistent cleanup')
-    prefix = lines[:-6]
+    prefix = lines[:-7]
     window = 'single_sample'
     if prefix and prefix[-1].startswith('candidate_observation='):
         if prefix[-1] != ('candidate_observation=bounded first=NOT_RUN samples=6 '

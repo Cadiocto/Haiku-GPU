@@ -2,6 +2,7 @@
 #ifndef RENKU_RUN002_NATIVE_TRANSLATED_DMA_H
 #define RENKU_RUN002_NATIVE_TRANSLATED_DMA_H
 #include "NativeIdentityBackend.h"
+#include "CachePolicyEvidence.h"
 #include "PlatformEvidence.h"
 #include "NativeVtdImage.h"
 #include "VtdMapPlan.h"
@@ -29,8 +30,9 @@ struct NativeTranslatedHandoff {
 	void (*failure)(void*,uint64_t,uint32_t,uint32_t,int32_t)=nullptr;
 	void (*dmaState)(void*,uint64_t,uint32_t)=nullptr;
 	void (*cleanup)(void*,uint64_t,int32_t,uint32_t)=nullptr;
+	void (*cachePolicy)(void*,uint64_t,const CachePolicyDiagnostic&)=nullptr;
 	bool complete() const { return grant && parked && reserved && park && unpark
-		&& record && failure && dmaState && cleanup; }
+		&& record && failure && dmaState && cleanup && cachePolicy; }
 };
 class NativeTranslatedDma {
 public:
@@ -48,6 +50,7 @@ public:
 		latchFailure(stage,failure,status);
 	}
 	void reportCleanup(int32_t status);
+	void reportCachePolicy(const CachePolicyDiagnostic&);
 private:
 	static VtdRegisterIo io(NativeTranslatedDma*);
 	bool hold();

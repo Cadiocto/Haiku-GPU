@@ -7,7 +7,11 @@ namespace n150_copy {
 NativeCopySession::NativeCopySession(DmaSession dma,NativePowerOwner power,
 	NativeHardwareFence platform,KernelBcsContextProfile profile,NativeCopyAuthority authority)
 	: fPlatform(platform), fAuthority(authority), fColdMode(profile.coldModeTransitionVerified), fDma(dma), fWake(power),
-	  fCache({this,[](void* c,uint64_t epoch) { return static_cast<NativeCopySession*>(c)->powered(epoch); }}),
+	  fCache({this,
+		[](void* c,uint64_t epoch) { return static_cast<NativeCopySession*>(c)->powered(epoch); },
+		[](void* c,uint64_t, const CachePolicyDiagnostic& evidence) {
+			static_cast<NativeCopySession*>(c)->fDma.reportCachePolicy(evidence);
+		}}),
 	  fTopology({this,[](void* c,uint64_t epoch) { return static_cast<NativeCopySession*>(c)->powered(epoch); }}),
 	  fMmio(makeFence(this)),
 	  fController(fDma,fMmio,fCache,profile,authority)

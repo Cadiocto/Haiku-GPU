@@ -16,6 +16,57 @@ int main()
 	static_assert(offsetof(n150_platform_status_v2,reserved)==104);
 	static_assert(offsetof(n150_platform_status_v2,reserved2)==108);
 
+	// V1/V2/V3 are frozen; V4 appends bounded cache-policy diagnostics.
+	static_assert(sizeof(n150_platform_status)==64);
+	static_assert(sizeof(n150_platform_status_v2)==112);
+	static_assert(sizeof(n150_platform_status_v3)==128);
+	static_assert(sizeof(n150_platform_status_v4)==248);
+	static_assert(offsetof(n150_platform_status_v4,version)==128);
+	static_assert(offsetof(n150_platform_status_v4,cache)==136);
+	static_assert(offsetof(n150_platform_status_v4,reserved)==240);
+	static_assert(offsetof(n150_platform_status_v4,reserved2)==244);
+	n150_platform_status_v4 v4{};
+	v4.version=4; v4.size=sizeof(v4);
+	v4.snapshot.version=3; v4.snapshot.size=sizeof(v4.snapshot);
+	v4.snapshot.snapshot.version=2;
+	v4.snapshot.snapshot.size=sizeof(v4.snapshot.snapshot);
+	v4.snapshot.snapshot.v1.version=1;
+	v4.snapshot.snapshot.v1.modules=UINT32_C(0x7f);
+	v4.snapshot.snapshot.v1.phase=N150_NO_OWNER;
+	v4.snapshot.snapshot.v1.liveBoot=1;
+	v4.snapshot.snapshot.cleanupStatus=N150_NATIVE_STATUS_UNSET;
+	v4.snapshot.snapshot.verification=N150_VERIFY_NOT_RUN;
+	v4.snapshot.snapshot.gpuSubmission=N150_GPU_NONE;
+	v4.snapshot.snapshot.outcome=N150_REPORT_NOT_RUN;
+	assert(n150_valid_platform_status_v4(v4));
+	auto badV4=v4; badV4.version=3;
+	assert(!n150_valid_platform_status_v4(badV4));
+	badV4=v4; badV4.size--;
+	assert(!n150_valid_platform_status_v4(badV4));
+	badV4=v4; badV4.reserved=1;
+	assert(!n150_valid_platform_status_v4(badV4));
+	badV4=v4; badV4.reserved2=1;
+	assert(!n150_valid_platform_status_v4(badV4));
+	badV4=v4; badV4.cache.reason=n150_copy::CACHE_POLICY_REASON_LIMIT;
+	assert(!n150_valid_platform_status_v4(badV4));
+	v4.cache.validFlags=n150_copy::CACHE_VALID_EPOCH|n150_copy::CACHE_VALID_OWNER_CHECK
+		|n150_copy::CACHE_VALID_SAMPLE0|n150_copy::CACHE_VALID_SAMPLE1|n150_copy::CACHE_VALID_SAMPLE_STABILITY;
+	v4.cache.reason=n150_copy::CACHE_POLICY_MOCS3_MISMATCH;
+	v4.cache.stage=n150_copy::CACHE_STAGE_POLICY;
+	v4.cache.item=n150_copy::CACHE_ITEM_MOCS3;
+	v4.cache.nativeStatus=-6;
+	v4.cache.ownerState=n150_copy::CACHE_OWNER_HELD;
+	v4.cache.sampleStability=n150_copy::CACHE_SAMPLE_STABLE;
+	v4.cache.samples[0].mocs3=4;
+	v4.cache.samples[1].mocs3=4;
+	assert(n150_valid_platform_status_v4(v4));
+	badV4=v4; badV4.cache.nativeStatus=0;
+	assert(!n150_valid_platform_status_v4(badV4));
+	badV4=v4; badV4.cache.ownerState=99;
+	assert(!n150_valid_platform_status_v4(badV4));
+	badV4=v4; badV4.cache.validFlags|=UINT32_C(0x80000000);
+	assert(!n150_valid_platform_status_v4(badV4));
+
 	n150_platform_status_v2 s{};
 	s.version=2;
 	s.size=sizeof(s);

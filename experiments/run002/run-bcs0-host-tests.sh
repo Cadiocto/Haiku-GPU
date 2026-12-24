@@ -61,6 +61,10 @@ done
 "$cxx" "${flags[@]}" -Iexperiments/run002 \
 	tests/run002_bcs_cache_policy.cpp -o "$work/bcs-cache-policy"
 "$work/bcs-cache-policy"
+"$cxx" "${flags[@]}" -Itests/run002-mmio-mock -Iexperiments/run002 \
+	tests/run002_native_cache_policy.cpp experiments/run002/kernel/NativeCachePolicy.cpp \
+	-o "$work/native-cache-policy"
+"$work/native-cache-policy"
 "$cxx" "${flags[@]}" tests/run002_blt_rect.cpp -o "$work/blt-rect"
 "$work/blt-rect"
 

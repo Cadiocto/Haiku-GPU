@@ -11,9 +11,9 @@ evidence = (root / "experiments/run002/kernel/PlatformEvidence.h").read_text()
 
 for token in (
     "RENKU_N150_READ_BOOT_RESULT", "RENKU_N150_READ_PLATFORM",
-    "RENKU_N150_READ_PLATFORM_V2", "n150_validate_candidate_report",
+    "RENKU_N150_READ_PLATFORM_V2", "RENKU_N150_READ_PLATFORM_V4", "n150_validate_candidate_report_v4", "n150_validate_candidate_report",
     "haveResult", "haveV1", "haveV2", "platform_v1=valid",
-    "platform_v2=valid", "startup=%", "teardown=%",
+    "platform_v2=valid", "cache_policy_v4=valid", "reason=%s", "map_mocs_pat_status=%", "sample0_mocs3=%08", "startup=%", "teardown=%",
     "submitted_mask=%", "verified_mask=%", "gpu_submission=%s",
     "verification=%s", "dma_transition=%s",
 ):

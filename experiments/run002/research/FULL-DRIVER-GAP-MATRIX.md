@@ -13,3 +13,11 @@
 | Full product | Partial subsystems only | Host tests are synthetic | BCS0-only ISO built | Only pre-DMA physical path | NOT_DELIVERED |
 
 Run67 first task is to instrument NativeCachePolicy open/live without changing acceptance logic, add actual open-path host mocks and continue primary-source research. No physical CHUWI test is authorized by this order.
+
+
+## Run68 update — 2026-12-24
+
+- V4 diagnostic instrumentation and an actual-production-open/live host mock are authored and registered in the BCS0 and full host scripts; these registrations are not yet executed.
+- Run66 first inner cache-policy predicate remains UNKNOWN; no live cache register words were present. V4 must be read before any policy correction.
+- This diagnostic change is not a cache correction, DMA qualification, BCS submission, 2D, desktop, RCS, Iris, media decode or release ISO.
+- The pinned Intel media-driver maps 46D4 to ADL-N, but obtains actual VCS/VDBox and VEBox engine counts from KMD. RenkuOS has no media engine query/submit interface at this point.
