@@ -70,7 +70,7 @@ done
 	-o "$work/native-cache-policy"
 "$work/native-cache-policy"
 "$cxx" "${flags[@]}" -Itests/run002-mock -Itests/run002-mmio-mock \
-	-Iexperiments/run002 -Iexperiments/run002/owner -Iexperiments/run002/kernel \
+	-Itests/run002-vtd-native -Iexperiments/run002 -Iexperiments/run002/owner -Iexperiments/run002/kernel \
 	tests/run002_native_cache_policy_handoff.cpp -o "$work/cache-policy-handoff"
 "$work/cache-policy-handoff"
 "$cxx" "${flags[@]}" -Iexperiments/run002/kernel \
