@@ -204,3 +204,11 @@ Run #81 source e4a048c36af68079c6dfacb5a9f17836389e0f9c, parent b23a04ceaba95d05
 
 Run #82 source bcdc2788dd2dedc166b119529b090feced6af028, parent 56eba70dd1bc331cf7fb61a2c4dc23d959d78f25; Actions 51630000517, job 159586697725. Only source change is tests/run002-probe-stack/route-host.cpp: model V3/V4 from V2, derive cleanupReported from the sentinel, validate versioned structures. At 17:00 UTC Stage0 PASS; pinned-source checkout IN_PROGRESS; Stage1–6 pending. No result or artifact claimed.
 
+
+
+## Run #82 completion / Run #83 start — 2026-12-24
+
+Run #82 source bcdc2788dd2dedc166b119529b090feced6af028, parent 56eba70dd1bc331cf7fb61a2c4dc23d959d78f25; Actions 51630000517, job 159586697725. Stage0 and pinned RenkuOS verification PASS; Stage1 FAIL; Stages2–6 skipped. diagnostic-open and route-host V3/V4 tests progressed past their former failures. The first remaining failure was check-route.py:120 -> classify-report.py current_idle: ValueError('invalid or inconsistent idle v1/v2'). Root cause: fixed offsets lines[-7]/[-6]/[-5] and prefix lines[:-7] were not updated after V3 insertion. Artifact 17785128303, 8781 bytes, SHA-256 df39df4763f6e01bd4d672a5978873b087ff56f3adf0e81498fdd3289ff6b3bd; downloaded hash matched.
+
+Run #83 source 4426dbf1bbf714d4759313f10dc643ef0dc46edf, parent de6f3af72d9275583b73d934b3b04eac3d18fed2; Actions 51630512626, job 159588363476. Only source change is experiments/run002/kernel/classify-report.py: unique prefix-based V1/V2/V3/V4/candidate extraction, protocol order validation, V1/V2 and V2/V3 consistency, prefix boundary before V1. At 17:03 UTC Stage0 PASS; pinned checkout IN_PROGRESS; Stage1–6 pending. No result or artifact claimed.
+

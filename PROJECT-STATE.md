@@ -1,3 +1,17 @@
+## CURRENT EXECUTION STATE — 2026-12-24 17:03 UTC · Run #83
+
+- Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.
+- Current code SHA under qualification: 4426dbf1bbf714d4759313f10dc643ef0dc46edf; parent de6f3af72d9275583b73d934b3b04eac3d18fed2. Run #83 checks this exact SHA.
+- Run #83 / Actions 51630512626, job 159588363476: Stage0 repository integrity PASS; pinned RenkuOS checkout IN_PROGRESS at 17:03 UTC; source verification and Stage1–6 pending.
+- Run #82 / Actions 51630000517, job 159586697725: Stage0 and pinned source verification PASS; diagnostic-open V1–V4 and route-host V3/V4 fixture progressed past their former failures; Stage1 nevertheless FAIL; Stages2–6 skipped. The new first failure was tests/run002-probe-stack/check-route.py:120 calling classify-report.py, which raised ValueError('invalid or inconsistent idle v1/v2').
+- Root cause: classify-report.py used fixed negative line offsets for V1/V2/V4 and a prefix slice ending at the old line count. V3 had been inserted into the candidate report without updating those positional assumptions; the parser selected the wrong lines. Run #83 changes the parser to locate unique V1/V2/V3/V4/candidate records by prefix, verify order, then enforce V1=V2 and V2=V3 snapshot equality.
+- Run #82 artifact 17785128303, 8,781 bytes; ZIP SHA-256 df39df4763f6e01bd4d672a5978873b087ff56f3adf0e81498fdd3289ff6b3bd (downloaded ZIP hash matched).
+- Run #81 had already corrected diagnostic-open to pass V1–V4. Run #82 added the route-host V3/V4 callback; no production ioctl was removed or bypassed.
+- Local checkout unavailable because github.com DNS resolution failed. Linux x86_64, Git, GCC/G++, Clang, Python 3 and CMake are present; Jam, haikuporter, xorriso and mksquashfs are absent. No local git status or local host-suite pass is claimed.
+- Latest Owner physical evidence remains Run #66: MEMORY_POLICY_REJECTED at acquire_policy, native -2147483633, cleanup 0; DMA NOT_STARTED; GPU submission NONE. No physical test was run.
+- No new native image/HPKG/EFI/ESP/ISO is qualified by Runs #71–#83. The pipeline is still BCS0-only. Full 2D, desktop composition, RCS/3D, Mesa/Iris/OpenGL and hardware video decode remain NOT_DELIVERED / NOT_HARDWARE_QUALIFIED.
+- Next gate: finish Run #83 Stage1 while keeping report consistency and V1–V4 validation strict; continue serialized qualification and M0–M8 implementation. No physical GPU/DMA test without specific Owner approval.
+
 ## CURRENT EXECUTION STATE — 2026-12-24 17:00 UTC · Run #82
 
 - Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.

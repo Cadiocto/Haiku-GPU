@@ -285,3 +285,21 @@ The previous Run #73 entry was a historical checkpoint. Runs #74–79 completed;
 - Run82 created at 2026-12-24 17:00:13 UTC. At 17:00 UTC Stage0 passed and pinned RenkuOS checkout was in progress; Stage1–6 pending. No result or artifact is claimed.
 - Exact Stage1 command: bash experiments/run002/run-bcs0-host-tests.sh. Next action is to capture Stage1 outcome and continue stages 2–6 only if it passes.
 
+
+
+## Run #82 — completed FAIL · 2026-12-24
+
+- Source SHA bcdc2788dd2dedc166b119529b090feced6af028; parent 56eba70dd1bc331cf7fb61a2c4dc23d959d78f25; Actions 51630000517; job 159586697725.
+- Stage0 repository integrity PASS; pinned RenkuOS checkout and verification PASS; Stage1 FAIL; Stages2–6 skipped. Exact Stage1 command: bash experiments/run002/run-bcs0-host-tests.sh; nested failing test: tests/run002-probe-stack/check-route.py.
+- Run82 advanced past the earlier fixture failures: diagnostic-open tested V1/V2/V3/V4 successfully; route-host now supplied validated V3/V4 status objects derived from the exact V2 snapshot. The route-host initial scenario reached the real classify-report parser.
+- First failure: tests/run002-probe-stack/check-route.py:120, parse(initial) -> experiments/run002/kernel/classify-report.py:90, ValueError('invalid or inconsistent idle v1/v2'). The parser still used fixed positions lines[-7], lines[-6], lines[-5] and prefix lines[:-7], from the pre-V3 report grammar. Inserting the V3 record shifted the positions; V1/V2/V4 were no longer read from their actual records. This is a parser versioning defect, not evidence that the underlying report snapshots disagree.
+- Artifact 17785128303, size 8,781 bytes; ZIP SHA-256 df39df4763f6e01bd4d672a5978873b087ff56f3adf0e81498fdd3289ff6b3bd (downloaded ZIP independently re-hashed and matched).
+- No Stage2–6, native Jam build, HPKG, EFI/ESP, ISO or physical test was completed.
+
+## Run #83 — started 2026-12-24
+
+- Source SHA 4426dbf1bbf714d4759313f10dc643ef0dc46edf; parent de6f3af72d9275583b73d934b3b04eac3d18fed2; Actions 51630512626; job 159588363476.
+- Only source change: experiments/run002/kernel/classify-report.py. The idle parser locates one unique V1, V2, V3, V4 and candidate record by prefix; checks protocol order; validates V1 against V2 and V2 against V3; and starts the probe-prefix slice immediately before V1 rather than relying on obsolete fixed tail offsets.
+- Run83 created at 2026-12-24 17:03:17 UTC. At 17:03 UTC Stage0 passed and pinned RenkuOS checkout was in progress; Stage1–6 pending. No result or artifact is claimed.
+- Exact Stage1 command: bash experiments/run002/run-bcs0-host-tests.sh. Next action is to capture Stage1 outcome and continue stages 2–6 only if it passes.
+

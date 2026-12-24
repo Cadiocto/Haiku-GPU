@@ -1,3 +1,9 @@
+## Current delivery state — 2026-12-24 17:03 UTC · Run #83
+
+Run #82 (source bcdc2788dd2dedc166b119529b090feced6af028; Actions 51630000517) passed the diagnostic-open and route-host V3/V4 mocks, but failed Stage1 when classify-report.py used fixed negative line offsets from the pre-V3 report grammar. Inserting the V3 record shifted positions and led to ValueError('invalid or inconsistent idle v1/v2'). Artifact 17785128303, 8,781 bytes, SHA-256 df39df4763f6e01bd4d672a5978873b087ff56f3adf0e81498fdd3289ff6b3bd (downloaded hash matched).
+
+Run #83 source 4426dbf1bbf714d4759313f10dc643ef0dc46edf (parent de6f3af72d9275583b73d934b3b04eac3d18fed2) updates only experiments/run002/kernel/classify-report.py to locate unique versioned report records by prefix, verify V1/V2/V3/V4 order, and enforce snapshot consistency. Actions 51630512626 / job 159588363476: Stage0 PASS; pinned source checkout IN_PROGRESS at 17:03 UTC; Stage1–6 pending. No new native image or ISO.
+
 ## Current delivery state — 2026-12-24 17:00 UTC · Run #82
 
 Run #81 (source e4a048c36af68079c6dfacb5a9f17836389e0f9c; Actions 51629652282) passed the read-only CLI diagnostic-open test for V1–V4 and the probe stack regression, but failed Stage1 at route-host.cpp:266 because that host mock still expected only the V2 ioctl after V1. Artifact 17786271968, 8,779 bytes, SHA-256 3d7d2002b5a7673e09b6786b9050b39054790effa01cc2b5fb91b8e29f74e16a (downloaded hash matched).

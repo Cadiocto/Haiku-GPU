@@ -1,3 +1,12 @@
+## Qualification evidence update — 2026-12-24 17:03 UTC
+
+- Run82 advanced past both CLI host wrappers: diagnostic-open modeled V1/V2/V3/V4; route-host supplied V3/V4 objects derived from V2 and validated them.
+- Run82 then failed in the real report classifier: classify-report.py used old fixed negative positions for V1/V2/V4 and a prefix slice calibrated to the report before V3 existed. The added V3 line made those offsets stale; check-route.py surfaced ValueError('invalid or inconsistent idle v1/v2'). This does not establish a production snapshot mismatch.
+- Run83 changes classify-report.py to find a unique record for each wire prefix, require V1->V2->V3->V4->candidate order, compare V1 with the embedded V2 snapshot and compare all common V3/V2 diagnostic fields. The probe-prefix slice now ends immediately before V1.
+- Actions 51630512626, source 4426dbf1bbf714d4759313f10dc643ef0dc46edf; Stage0 PASS and pinned-source checkout was in progress at 17:03 UTC.
+- No later native image or ISO is accepted. No physical test followed Run66. Exact cache-policy refusal branch from Run66 remains unknown until the Owner reads a qualified V4 diagnostic image.
+- M1 real BCS0 submission, M2 full 2D, M3 desktop composition/presentation, M4 RCS/3D, M5 Mesa/Iris/OpenGL, M6 VCS/VDBox decode, M7 decode-to-display and M8 full release/soak remain unaccepted.
+
 ## Qualification evidence update — 2026-12-24 17:00 UTC
 
 - Run81 passed the read-only diagnostic-open test for V1/V2/V3/V4 and the probe stack regression (new bounded stack frame 2,752 bytes). It failed in route-host.cpp:266 because the route fixture still expected only READ_PLATFORM_V2 after V1.
