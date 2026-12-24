@@ -1,3 +1,19 @@
+# Full-driver gap matrix — current evidence overlay · 2026-12-24 16:52 UTC
+
+| Domain | Source / host evidence now known | Native RenkuOS build | Physical N150 evidence | Status |
+|---|---|---|---|---|
+| M0 ownership / VT-d / V4 cache policy | V4 lifecycle/provider/ABI and NativeCachePolicy production mocks reached in Run79; translated-DMA test handoff corrected in Run80 | No post-Run67 native qualification | Run66 blocked at acquire_policy; DMA not started | HOST-SIMULATED PARTIAL; HARDWARE BLOCKED |
+| M1 BCS0 copy/fill | Packet/context/GGTT/PPGTT and synthetic pair tests exist; Run80 reruns integrated flow | No new image qualified | No GPU submission in Run66 | NOT HARDWARE TESTED |
+| M2 full 2D | Partial experimental XRGB8888 fill/copy only; no complete accelerant semantics | Not full-native qualified | No physical 2D workload | NOT_QUALIFIED |
+| M3 display/composition | Partial adapter/hooks only; no accepted app_server composition/present integration | Not full-native qualified | No physical composition workload | NOT_QUALIFIED |
+| M4 RCS/3D | Context/PPGTT/staging helpers; no accepted real RCS submission/retirement | Not in a qualified image | No RCS submit | NOT_QUALIFIED |
+| M5 Mesa Iris/OpenGL | No accepted RenkuOS Iris winsys/kernel ABI | No accepted Iris build | No hardware GL context/shader test | NOT_QUALIFIED |
+| M6 hardware decode | VAAPI/FFmpeg helpers only; no accepted kernel VCS/VDBox driver | No full media backend build | No decode submission/engine attribution | NOT_QUALIFIED |
+| M7 media/player integration | No qualified hardware decode-to-display pipeline | Not qualified | No long-playback measurements | NOT_QUALIFIED |
+| M8 release/soak | Existing pipeline remains explicitly BCS0-only | Run80 Stage1 in progress; Stage2–6 pending | Latest physical report remains Run66 | NOT_DELIVERED |
+
+Run79 fixed V2/V3 report semantics and reached/passed report-process and V4 production-mock coverage, but later failed because the integration test handoff omitted the newly mandatory cachePolicy callback. Run80 adds an epoch-checked callback and validates validCachePolicyDiagnostic. Actions 51628571049 was Stage1 IN_PROGRESS at 16:52 UTC, with Stage0 and pinned RenkuOS verification PASS. Run66 is still the latest physical Owner evidence: MEMORY_POLICY_REJECTED / acquire_policy / -2147483633; cleanup 0; DMA NOT_STARTED; GPU submission NONE. Host mocks are not hardware acceptance. RC2 remains immutable.
+
 # Full-driver gap matrix — Run #67 opening checkpoint
 
 | Domain | Source inventory | Host model | Native RenkuOS build | Physical N150 evidence | Status |

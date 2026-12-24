@@ -1,3 +1,41 @@
+# Qualification status overlay — 2026-12-24 16:52 UTC
+
+Run #80 / Actions 51628571049 is in Stage 1 at source SHA 877a4ce6a7663ad34c9649639bdbbbfd5e6c871c. Stage 0, pinned RenkuOS checkout and pin verification have passed. Run #79 failed Stage 1 in tests/run002-vtd-native/check.sh because the integration mock omitted the newly mandatory V4 cachePolicy callback. Run #80 supplies the callback with epoch and validCachePolicyDiagnostic assertions. No Stage 2–6 result is available yet. Full M0–M8 acceptance remains open; last Owner physical result is Run #66 MEMORY_POLICY_REJECTED before DMA/submission.
+
+
+
+## Run #74 — 2026-12-24
+- Source SHA 7cb11d73dea923a1d92a81e83ae8d7ae2059aa7a; parent 6d75964acc4303fd36a997b00554b72b847a9d0f; Actions 51614037725. Stage 1 FAIL, Stage 2–6 skipped. Command: bash experiments/run002/run-bcs0-host-tests.sh.
+- First failure: V2/V3 platform status helper declarations compiled before n150_platform_status_v2 was declared. Artifact 17780165587; SHA-256 3cca61b2a6660cf4e92da13177336e14ee3bb922ebc8f37c7a82103f3b1b7eb7. Run #75 reordered helpers after ABI types.
+
+## Run #75 — 2026-12-24
+- Source SHA 2d0b1c3394ab4b8479c988cee517cebdf8948fc1; parent 7cb11d73dea923a1d92a81e83ae8d7ae2059aa7a; Actions 51614692077. Stage 1 FAIL, Stage 2–6 skipped. Command: bash experiments/run002/run-bcs0-host-tests.sh.
+- First failure: V4 provider fixture callback signature (void*, v4*) mismatched production signature (v4*). Artifact 17779434917; SHA-256 1120dc8f0df38f2176c94fd3ab3a9c2506e6da625053dd01fd865e27751ef5fa. Run #76 corrected the fixture callback signature.
+
+## Run #76 — 2026-12-24
+- Source SHA 909d21750536a0d00e951925b175c5febeb38889; parent 2d0b1c3394ab4b8479c988cee517cebdf8948fc1; Actions 51615015807. Stage 1 FAIL, Stage 2–6 skipped. Command: bash experiments/run002/run-bcs0-host-tests.sh.
+- First failure: tests/run002_platform_provider_v4.py:51 expected obsolete literal assignments out->version=4 and out->size=sizeof(*out). This was a stale source-shape assertion. Artifact 17779823669; SHA-256 298f74c4699b3400ddfdcfec60e75b81fdf06f3e618554c6f797c11e891e6eee. Run #77 revised the fixture without removing lifecycle assertions.
+
+## Run #77 — 2026-12-24
+- Source SHA d53b507dff620c664faf958e6c90887cb6cc4e68; parent 909d21750536a0d00e951925b175c5febeb38889; Actions 51615349433. Stage 1 FAIL, Stage 2–6 skipped. Command: bash experiments/run002/run-bcs0-host-tests.sh.
+- First failure: tests/run002_report_process.py cleanup_oom. V3 cleanup_reported=1 plus cleanup_native_status=INT32_MIN printed NOT_REPORTED, although explicit presence requires FAILED. Artifact 17779789347; SHA-256 f3830fa753ebcb7fb316b1be8791b9ee3d307801c6ed50185d13389303c7819a. Run #78 addressed explicit V3 presence but left a V2 compile issue.
+
+## Run #78 — 2026-12-24
+- Source SHA ee98bdd5e1cde5a90ac0d82e40a9c85e173bf23f; parent d53b507dff620c664faf958e6c90887cb6cc4e68; Actions 51615737743. Stage 1 FAIL, Stage 2–6 skipped. Command: bash experiments/run002/run-bcs0-host-tests.sh.
+- First failure: experiments/run002/kernel/n150-candidate-report.cpp:57:32, printV2 referenced x.cleanupReported outside scope; V2 has no cleanupReported member. Artifact 17780094013; SHA-256 a99cfd03fd5e4d4895b9cb7b12ddf025fbc99d948c2ffe5b79741801f753b07b. Run #79 split V2 sentinel and V3 presence semantics; no V1/V2/V3 ABI was changed.
+
+## Run #79 — 2026-12-24
+- Source SHA aa84a44585f8052c3c2e58e7e916c44a3a498dc4; parent ee98bdd5e1cde5a90ac0d82e40a9c85e173bf23f; Actions 51627994106. Stage 0 and pinned-source checkout/verification PASS. Stage 1 FAIL, Stage 2–6 skipped. Command: bash experiments/run002/run-bcs0-host-tests.sh; failing nested command: bash tests/run002-vtd-native/check.sh.
+- V2/V3 report process checks, V1/V2/V3/V4 ABI, V4 provider, and NativeCachePolicy production open/live/close fixtures were reached and passed before the integrated translated-DMA flow matrix.
+- First failure: normal flow profiles showed cmds=0, TES-ever=0, tables-held=0, released=0. NativeTranslatedHandoff::complete() requires V4 cachePolicy; tests/run002-vtd-native/flow.cpp omitted that callback. This was a test-fixture contract omission, not grounds to weaken production completeness.
+- Artifact 17785301925, 5945 bytes; ZIP SHA-256 ba3f3e0e611bfd98520f5005cf98b51eeec68883b65232d577817a0e5a16f9bd; downloaded ZIP hash independently matched. Run #80 added the missing callback validating epoch 71 and validCachePolicyDiagnostic(evidence). No native Jam/HPKG/EFI/ESP/ISO or physical test.
+
+## Run #80 — started 2026-12-24
+- Source SHA 877a4ce6a7663ad34c9649639bdbbbfd5e6c871c; parent aa84a44585f8052c3c2e58e7e916c44a3a498dc4; Actions 51628571049; job 159581914470.
+- At 16:52 UTC: Stage 0 repository integrity PASS; pinned RenkuOS checkout and pinned SHA verification PASS; Stage 1 BCS0 host qualification IN_PROGRESS; Stages 2–6 pending. No conclusion or artifact is claimed.
+- Command: bash experiments/run002/run-bcs0-host-tests.sh. Local suite is unrun because the container could not resolve github.com.
+- Next: capture the completed Stage 1 result and first failure, or continue through stages 2–6 if Stage 1 passes.
+
 ## CP37-D Run #67 — Run66 MEMORY_POLICY_REJECTED diagnosis opened · 2026-12-24
 
 **Branch:** fix/intel-extreme-n150  

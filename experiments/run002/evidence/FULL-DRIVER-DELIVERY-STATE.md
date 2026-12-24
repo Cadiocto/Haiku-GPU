@@ -1,3 +1,15 @@
+## CURRENT EXECUTION STATE — 2026-12-24 16:52 UTC · Run #80
+
+- Current source SHA: 877a4ce6a7663ad34c9649639bdbbbfd5e6c871c (parent aa84a44585f8052c3c2e58e7e916c44a3a498dc4), branch fix/intel-extreme-n150.
+- Run #80 / Actions 51628571049, job 159581914470: Stage 0 PASS; pinned RenkuOS checkout and verification PASS; Stage 1 IN_PROGRESS; Stages 2–6 pending.
+- Run #79 / Actions 51627994106 failed Stage 1 in tests/run002-vtd-native/check.sh because the integration mock omitted required V4 cachePolicy callback. Run #80 adds an epoch-checked callback and validates CachePolicyDiagnostic.
+- Run #79 artifact 17785301925, ZIP SHA-256 ba3f3e0e611bfd98520f5005cf98b51eeec68883b65232d577817a0e5a16f9bd; downloaded hash matched.
+- Run #78 CLI blocker corrected in #79: V2 is sentinel-based; V3 is presence-bit based. V1/V2/V3 ABI unchanged; process regressions reached/passed in #79.
+- Local checkout unavailable because github.com DNS resolution failed. Linux x86_64, Git, GCC/G++, Clang, Python 3 and CMake are present; Jam, haikuporter, xorriso and mksquashfs absent. No local git status or local host-suite result claimed.
+- Latest Owner physical evidence remains Run #66 MEMORY_POLICY_REJECTED at acquire_policy, native -2147483633, cleanup 0; DMA NOT_STARTED; GPU submission NONE. No hardware exercise was run.
+- Runs #71–#80 have not qualified a new native image/HPKG/EFI/ESP/ISO. Full 2D, desktop composition, RCS/3D, Mesa/Iris/OpenGL and hardware decode remain NOT_DELIVERED / NOT_HARDWARE_QUALIFIED.
+- Next gate: finish Run #80 Stage 1, then continue serialized qualification and M0–M8. No physical test without explicit Owner approval.
+
 ## CP37-D Run #67 — Run66 MEMORY_POLICY_REJECTED diagnosis opened · 2026-12-24
 
 **Branch:** fix/intel-extreme-n150  
@@ -199,7 +211,7 @@ Publish this source/test/staging/diagnostic change as one meaningful commit, the
 - Correction will be committed and receive a new serial pipeline run; we will not rerun an old job against a stale source SHA.
 
 
-## Current delivery gate — Run #71 pending · 2026-12-24
+## Historical checkpoint — Run #71 was pending at this time · 2026-12-24 (superseded by Runs #72–#80)
 
 Current source checkpoint is `cfe26aa5dce9af8c4e41cbbba75ca306a45db5f3` (parent `0db55d8ea9047e80fc50b586f987ceb55bed3b49`). Run #71 / `51612128670` was queued against that exact SHA. Source implementation is published, but no current host, native or hardware PASS is recorded until runner evidence and (separately) Owner hardware evidence exist.
 
@@ -249,3 +261,23 @@ Full graphics/media stack remains NOT DELIVERED. No current ISO or hardware qual
 - The V4 handoff/provider fixtures still have not been reached by a successful Stage 1. No native build, ISO or physical test is claimed.
 
 Full graphics/media stack remains NOT DELIVERED; no native ISO or hardware qualification PASS exists.
+
+
+## Run #74–80 continuation — 2026-12-24
+
+Run #74: source 7cb11d73dea923a1d92a81e83ae8d7ae2059aa7a, parent 6d75964acc4303fd36a997b00554b72b847a9d0f, Actions 51614037725. Stage 1 failed because V2/V3 status helper declarations preceded the type declarations. Artifact 17780165587; SHA-256 3cca61b2a6660cf4e92da13177336e14ee3bb922ebc8f37c7a82103f3b1b7eb7. Follow-up Run75 reordered declarations.
+
+Run #75: source 2d0b1c3394ab4b8479c988cee517cebdf8948fc1, parent 7cb11d73dea923a1d92a81e83ae8d7ae2059aa7a, Actions 51614692077. Stage 1 failed because the V4 provider callback fixture signature did not match production ABI. Artifact 17779434917; SHA-256 1120dc8f0df38f2176c94fd3ab3a9c2506e6da625053dd01fd865e27751ef5fa. Follow-up Run76 corrected the signature.
+
+Run #76: source 909d21750536a0d00e951925b175c5febeb38889, parent 2d0b1c3394ab4b8479c988cee517cebdf8948fc1, Actions 51615015807. Stage 1 failed at tests/run002_platform_provider_v4.py:51 because the static fixture expected obsolete literal version/size assignments. Artifact 17779823669; SHA-256 298f74c4699b3400ddfdcfec60e75b81fdf06f3e618554c6f797c11e891e6eee. Follow-up Run77 updated the fixture without weakening lifecycle assertions.
+
+Run #77: source d53b507dff620c664faf958e6c90887cb6cc4e68, parent 909d21750536a0d00e951925b175c5febeb38889, Actions 51615349433. Stage 1 failed in report-process cleanup_oom: V3 cleanup_reported=1 plus INT32_MIN was incorrectly shown as NOT_REPORTED. Artifact 17779789347; SHA-256 f3830fa753ebcb7fb316b1be8791b9ee3d307801c6ed50185d13389303c7819a. Follow-up Run78 added V3 presence semantics but had a new V2 compile error.
+
+Run #78: source ee98bdd5e1cde5a90ac0d82e40a9c85e173bf23f, parent d53b507dff620c664faf958e6c90887cb6cc4e68, Actions 51615737743. Stage 1 failed at n150-candidate-report.cpp:57 because printV2 referenced nonexistent x.cleanupReported. Artifact 17780094013; SHA-256 a99cfd03fd5e4d4895b9cb7b12ddf025fbc99d948c2ffe5b79741801f753b07b. Follow-up Run79 separated V2 sentinel and V3 presence semantics.
+
+Run #79: source aa84a44585f8052c3c2e58e7e916c44a3a498dc4, parent ee98bdd5e1cde5a90ac0d82e40a9c85e173bf23f, Actions 51627994106. Stage0 and pinned source verification passed; Stage1 failed in bash tests/run002-vtd-native/check.sh; Stages2–6 skipped. Report process, ABI, V4 provider and NativeCachePolicy production mocks passed before integrated flow fixtures failed before acquisition (cmds=0). Root cause: NativeTranslatedHandoff::complete requires V4 cachePolicy, but tests/run002-vtd-native/flow.cpp omitted it. Artifact 17785301925, 5945 bytes; SHA-256 ba3f3e0e611bfd98520f5005cf98b51eeec68883b65232d577817a0e5a16f9bd (download verified).
+
+Run #80 started: source 877a4ce6a7663ad34c9649639bdbbbfd5e6c871c, parent aa84a44585f8052c3c2e58e7e916c44a3a498dc4, Actions 51628571049, job 159581914470. At 16:52 UTC Stage0 and pinned checkout/verification passed; Stage1 was in progress; Stages2–6 pending. Exact Stage1 command: bash experiments/run002/run-bcs0-host-tests.sh. No final result or artifact claimed.
+
+All Runs #74–80 used the serialized offline pipeline on exact source commits; no physical GPU/DMA test was run. Runs #74–79 failed Stage1; each later run fixed the preceding first blocker, and Run80 is testing the current fixture correction.
+

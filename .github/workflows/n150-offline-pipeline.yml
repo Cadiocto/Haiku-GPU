@@ -12,6 +12,7 @@ on:
       - RUN-LOG.md
       - experiments/run002/QUALIFICATION.md
       - experiments/run002/evidence/**
+      - experiments/run002/research/**
       - .github/workflows/n150-offline-pipeline.yml
       - .github/workflows/n150-publish-run19-release.yml
 

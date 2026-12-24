@@ -1,3 +1,16 @@
+## CURRENT EXECUTION STATE — 2026-12-24 16:52 UTC · Run #80
+
+- Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.
+- Current source commit under qualification: 877a4ce6a7663ad34c9649639bdbbbfd5e6c871c; parent: aa84a44585f8052c3c2e58e7e916c44a3a498dc4. This is the source SHA checked out by Run #80.
+- Run #80 / Actions 51628571049, job 159581914470: IN_PROGRESS at Stage 1 — CP37-D BCS0 host qualification. Stage 0 repository integrity PASS; pinned RenkuOS checkout and verification PASS. Stage 2–6 are pending, not passed.
+- Run #79 / Actions 51627994106, source aa84a44585f8052c3c2e58e7e916c44a3a498dc4: Stage 1 FAIL after the report-process/V4 fixtures passed; the integrated translated-DMA flow fixture rejected all normal profiles because its test handoff omitted the newly mandatory V4 cachePolicy callback. This was corrected in source commit #80 by supplying an epoch-checked callback that validates CachePolicyDiagnostic.
+- Run #79 diagnostic artifact: ID 17785301925, ZIP SHA-256 ba3f3e0e611bfd98520f5005cf98b51eeec68883b65232d577817a0e5a16f9bd (downloaded ZIP independently re-hashed and matched).
+- First Run #78 blocker is corrected: V2 uses its legacy INT32_MIN sentinel; V3 uses the explicit cleanupReported bit and treats a reported INT32_MIN as FAILED. V1/V2/V3 ABI declarations were not changed. The process regressions reached and passed in Run #79 before the later integration-flow failure.
+- Local execution limitation: this environment has no successful repository checkout because DNS resolution for github.com failed. Linux x86_64, Git, GCC/G++, Clang, Python 3 and CMake are present; Jam, haikuporter, xorriso and mksquashfs are absent. Therefore no local repository git status or local host-suite result is claimed. Runner Stage 0 verifies a clean worktree for each exact candidate SHA.
+- Latest physical Owner evidence remains Run #66: MEMORY_POLICY_REJECTED at acquire_policy, native -2147483633, cleanup 0, DMA NOT_STARTED, GPU submission NONE. No physical test was run by this executor.
+- No new native image/HPKG/EFI/ESP/ISO is qualified by Runs #71–#80 so far; Run #79 Stage 2–6 were skipped and Run #80 has not reached them. Full 2D, desktop composition, RCS/3D, Mesa/Iris/OpenGL and hardware video decode remain NOT_DELIVERED / NOT_HARDWARE_QUALIFIED.
+- Next gate: finish Run #80 Stage 1 without weakening expectations; then address every remaining failure and allow the serialized stages to run. Continue M0–M8; no physical exercise without Owner authorization.
+
 ## CP37-D Run #67 — Run66 MEMORY_POLICY_REJECTED diagnosis opened · 2026-12-24
 
 **Branch:** fix/intel-extreme-n150  

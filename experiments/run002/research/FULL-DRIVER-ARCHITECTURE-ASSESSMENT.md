@@ -1,3 +1,13 @@
+## Qualification evidence update — 2026-12-24 16:52 UTC
+
+This update does not replace the architecture feasibility analysis below; it records current execution evidence:
+
+- V4 status/provider/handoff and NativeCachePolicy production-path host fixtures were reached in Run79; V4 report CLI and line-specific V2/V3 cleanup semantics passed before the later integrated-flow failure.
+- Run79 Stage1 failed because the test handoff omitted the required V4 cachePolicy callback checked by NativeTranslatedHandoff::complete(). Run80 supplies the callback and asserts epoch==71 plus validCachePolicyDiagnostic(evidence).
+- Run80 / Actions 51628571049, source 877a4ce6a7663ad34c9649639bdbbbfd5e6c871c: Stage0 and pinned-source verification PASS; Stage1 in progress at 16:52 UTC; later stages pending.
+- No new native ISO has been accepted. No physical test followed Run66. The exact cache-policy refusal branch from Run66 remains unknown until the Owner reads a qualified V4 diagnostic image.
+- M1 real BCS0 submission, M2 full 2D, M3 desktop composition/presentation, M4 RCS/3D, M5 Mesa/Iris/OpenGL, M6 VCS/VDBox decode, M7 decode-to-display and M8 release/soak remain unaccepted. Source presence, synthetic host tests and upstream family support are not hardware proof.
+
 # RenkuOS Intel N150 — full-driver architecture feasibility assessment
 
 Baseline: RenkuOS source 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d; driver repository Cadiocto/Haiku-GPU, branch fix/intel-extreme-n150; Run68 begins from 87f37e381d7c35be48797d8ce6791208ac68648d.
