@@ -142,24 +142,59 @@ int main()
 	assert(quarantine.teardown!=0);
 	assert(n150_candidate_result_matches_platform_v2(quarantine,priorQuarantine));
 
-	// V4 wraps the frozen V3 snapshot and adds a separately validated
-	// cache-policy reason without changing the candidate/V2 agreement.
+	// V4 cache refusal must agree with the V2/V3 immutable first failure.
+	auto cacheDetails=makeV2(platform);
+	assert(n150_latch_first_failure(cacheDetails,N150_FAIL_STAGE_ACQUIRE_POLICY,
+		N150_FAIL_MEMORY_POLICY_REJECTED,-17));
+	cacheDetails.cleanupStatus=0;
+	n150_candidate_result cacheBlocked{};
+	cacheBlocked.version=RENKU_N150_BOOT_RESULT_VERSION;
+	cacheBlocked.size=sizeof(cacheBlocked);
+	cacheBlocked.startup=-17;
+	cacheBlocked.outcome=N150_BLOCKED;
+	cacheBlocked.elapsedUs=19;
+	assert(n150_merge_candidate_report(cacheDetails,cacheBlocked,true));
+
+	n150_platform_status_v3 cacheV3{};
+	cacheV3.snapshot=cacheDetails;
+	cacheV3.version=3; cacheV3.size=sizeof(cacheV3);
+	cacheV3.cleanupReported=1;
 	n150_platform_status_v4 extended{};
+	extended.snapshot=cacheV3;
 	extended.version=4; extended.size=sizeof(extended);
-	extended.snapshot.version=3; extended.snapshot.size=sizeof(extended.snapshot);
-	extended.snapshot.snapshot=details;
+	auto& cache=extended.cache;
+	cache.validFlags=n150_copy::CACHE_VALID_EPOCH|n150_copy::CACHE_VALID_OWNER_CHECK
+		|n150_copy::CACHE_VALID_BAR|n150_copy::CACHE_VALID_VM_MOCS_PAT
+		|n150_copy::CACHE_VALID_VM_L3CC|n150_copy::CACHE_VALID_MAP_MOCS_PAT
+		|n150_copy::CACHE_VALID_MAP_L3CC|n150_copy::CACHE_VALID_CLEANUP_ATTEMPTED
+		|n150_copy::CACHE_VALID_CLEANUP_COMPLETE;
+	cache.reason=n150_copy::CACHE_POLICY_MAP_L3CC_FAILED;
+	cache.stage=n150_copy::CACHE_STAGE_MAP_L3CC;
+	cache.item=n150_copy::CACHE_ITEM_MAP_L3CC;
+	cache.nativeStatus=-17;
+	cache.mapMocsPatStatus=0;
+	cache.mapL3ccStatus=-17;
+	cache.cleanupStatus=0;
+	cache.ownerState=n150_copy::CACHE_OWNER_HELD;
+	cache.vmStateMocsPat=UINT32_MAX;
+	cache.vmStateL3cc=UINT32_MAX;
+	assert(n150_valid_platform_status_v3(cacheV3));
 	assert(n150_valid_platform_status_v4(extended));
-	assert(n150_validate_candidate_report_v4(notRun,platform,extended));
-	extended.cache.reason=n150_copy::CACHE_POLICY_MAP_L3CC_FAILED;
-	extended.cache.stage=n150_copy::CACHE_STAGE_MAP_L3CC;
-	extended.cache.item=n150_copy::CACHE_ITEM_MAP_L3CC;
-	extended.cache.nativeStatus=-17;
-	assert(n150_valid_platform_status_v4(extended));
-	assert(n150_validate_candidate_report_v4(notRun,platform,extended));
-	auto badV4=extended; badV4.cache.reason=n150_copy::CACHE_POLICY_REASON_LIMIT;
-	assert(!n150_validate_candidate_report_v4(notRun,platform,badV4));
+	assert(n150_validate_candidate_report_v4(cacheBlocked,platform,extended));
+
+	auto badV4=extended; badV4.version=3;
+	assert(!n150_validate_candidate_report_v4(cacheBlocked,platform,badV4));
+	badV4=extended; badV4.cache.reason=n150_copy::CACHE_POLICY_REASON_LIMIT;
+	assert(!n150_validate_candidate_report_v4(cacheBlocked,platform,badV4));
+	badV4=extended; badV4.cache.nativeStatus=-18;
+	assert(!n150_validate_candidate_report_v4(cacheBlocked,platform,badV4));
+	badV4=extended; badV4.snapshot.snapshot.firstFailure=N150_FAIL_ROUTE_LEASE_LOST;
+	badV4.snapshot.snapshot.failureStage=N150_FAIL_STAGE_ACQUIRE_PROFILE;
+	badV4.snapshot.snapshot.nativeStatus=-19;
+	assert(n150_valid_platform_status_v4(badV4));
+	assert(!n150_validate_candidate_report_v4(cacheBlocked,platform,badV4));
 	badV4=extended; badV4.snapshot.snapshot.gpuSubmission=N150_GPU_PUBLISHED;
-	assert(!n150_validate_candidate_report_v4(notRun,platform,badV4));
+	assert(!n150_validate_candidate_report_v4(cacheBlocked,platform,badV4));
 
 	puts("PASS: strict V1/V2/V3/V4 report ABI and immutable first failure");
 	return 0;

@@ -206,10 +206,11 @@ void NativeTranslatedDma::reportCleanup(int32_t status)
 	if (fHandoff.cleanup)
 		fHandoff.cleanup(fHandoff.cookie,fDiagnosticEpoch,status,fDmaState);
 }
-void NativeTranslatedDma::reportCachePolicy(const CachePolicyDiagnostic& evidence)
+void NativeTranslatedDma::reportCachePolicy(uint64_t epoch,const CachePolicyDiagnostic& evidence)
 {
+	if (!fRetained || !fDiagnosticEpoch || epoch!=fDiagnosticEpoch) return;
 	if (fHandoff.cachePolicy)
-		fHandoff.cachePolicy(fHandoff.cookie,fDiagnosticEpoch,evidence);
+		fHandoff.cachePolicy(fHandoff.cookie,epoch,evidence);
 }
 
 bool NativeTranslatedDma::buildPolicy(const NativeScanoutInfo& scan)

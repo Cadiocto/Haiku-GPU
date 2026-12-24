@@ -65,6 +65,14 @@ done
 	tests/run002_native_cache_policy.cpp experiments/run002/kernel/NativeCachePolicy.cpp \
 	-o "$work/native-cache-policy"
 "$work/native-cache-policy"
+"$cxx" "${flags[@]}" -Itests/run002-mock -Itests/run002-mmio-mock \
+	-Iexperiments/run002 -Iexperiments/run002/owner -Iexperiments/run002/kernel \
+	tests/run002_native_cache_policy_handoff.cpp -o "$work/cache-policy-handoff"
+"$work/cache-policy-handoff"
+"$cxx" "${flags[@]}" -Iexperiments/run002/kernel \
+	tests/run002_platform_report_access.cpp -o "$work/platform-report-access"
+"$work/platform-report-access"
+python3 -B tests/run002_platform_provider_v4.py
 "$cxx" "${flags[@]}" tests/run002_blt_rect.cpp -o "$work/blt-rect"
 "$work/blt-rect"
 

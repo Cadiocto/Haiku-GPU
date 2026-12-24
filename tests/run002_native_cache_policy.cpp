@@ -28,6 +28,7 @@ struct Mock {
 	unsigned unstableIndex=UINT32_MAX,unstableIndex2=UINT32_MAX;
 	uint32_t unstableValue=0,unstableValue2=0;
 	CachePolicyDiagnostic last{};
+	uint64_t lastEpoch=0;
 	unsigned diagnosticCalls=0;
 };
 
@@ -37,9 +38,10 @@ bool ownerHeld(void* cookie,uint64_t)
 	++m.ownerCalls;
 	return m.owner && (!m.loseOwnerAt || m.ownerCalls!=m.loseOwnerAt);
 }
-void diagnostic(void* cookie,uint64_t,const CachePolicyDiagnostic& d)
+void diagnostic(void* cookie,uint64_t epoch,const CachePolicyDiagnostic& d)
 {
 	auto& m=*static_cast<Mock*>(cookie);
+	m.lastEpoch=epoch;
 	m.last=d;
 	++m.diagnosticCalls;
 }
@@ -115,8 +117,13 @@ int main()
 		unsigned pat=99;
 		assert(policy.privatePat(42,pat) && pat==1);
 		assert(policy.close()==B_OK);
+		assert(m.lastEpoch==42); // cleanup evidence is published before epoch reset
 		assert(m.mapCalls==2 && m.unmapCalls==2);
 		assert(m.last.reason==CACHE_POLICY_NONE);
+		assert(m.last.validFlags&CACHE_VALID_OPEN_COMPLETE);
+		assert(!(m.last.validFlags&CACHE_VALID_SAMPLE0));
+		assert(!(m.last.validFlags&CACHE_VALID_SAMPLE1));
+		assert(validCachePolicyDiagnostic(m.last));
 		assert(m.last.cleanupStatus==B_OK);
 		assert(m.last.validFlags&CACHE_VALID_CLEANUP_COMPLETE);
 	}
@@ -295,6 +302,24 @@ int main()
 		assert(m.last.reason==CACHE_POLICY_OWNER_LOST_AFTER_SAMPLE);
 		assert(p.close()==B_BUSY);
 		assert(m.unmapCalls==0);
+	}
+	// The selected UC PAT may become unusable after open. This is a live
+	// policy failure and must retain already-mapped pages for quarantine.
+	{
+		Mock m{}; initialize(m); auto p=makePolicy(m);
+		assert(p.open(42,{kBar,kBytes})==B_OK);
+		unsigned firstPat=99;
+		assert(p.privatePat(42,firstPat) && firstPat==1);
+		m.mocs[0x800/4+firstPat]=1;
+		unsigned pat=0;
+		assert(!p.privatePat(42,pat));
+		assert(m.last.reason==CACHE_POLICY_SELECTED_PAT_UNUSABLE);
+		assert(m.last.item==CACHE_ITEM_PAT1);
+		const int unmaps=m.unmapCalls;
+		assert(p.close()==B_BUSY);
+		assert(m.unmapCalls==unmaps);
+		assert(p.open(42,{kBar,kBytes})==B_BUSY);
+		assert(m.mapCalls==2);
 	}
 	// Cleanup failure remains separate, is retryable, and cannot replace cause.
 	{

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <fcntl.h>
+#include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,6 +54,19 @@ static void printV2(const n150_platform_status_v2& v)
 		p.engines,p.failedEngine,p.parked,p.restored,pictureName(p.picture),
 		p.cap,p.ecap,awName(p.priorAw,p.formatKnown),awName(p.selectedAw,p.formatKnown),
 		p.formatKnown,n150_failure_name(v.firstFailure),n150_failure_stage_name(v.failureStage),
+		v.nativeStatus,cleanupName(v.cleanupStatus),v.cleanupStatus,
+		n150_dma_transition_name(v.dmaTransition),n150_gpu_submission_name(v.gpuSubmission),
+		n150_verification_name(v.verification),n150_report_outcome_name(v.outcome));
+}
+static void printV3(const n150_platform_status_v3& x)
+{
+	const auto& v=x.snapshot;
+	printf("platform_v3=valid version=%u size=%u cleanup_reported=%u reserved=%u "
+		"first_failure=%s failure_stage=%s native_status=%" PRId32
+		" cleanup_status=%s cleanup_native_status=%" PRId32
+		" dma_transition=%s gpu_submission=%s verification=%s outcome=%s\n",
+		x.version,x.size,x.cleanupReported,x.reserved,
+		n150_failure_name(v.firstFailure),n150_failure_stage_name(v.failureStage),
 		v.nativeStatus,cleanupName(v.cleanupStatus),v.cleanupStatus,
 		n150_dma_transition_name(v.dmaTransition),n150_gpu_submission_name(v.gpuSubmission),
 		n150_verification_name(v.verification),n150_report_outcome_name(v.outcome));
@@ -126,48 +140,66 @@ int main()
 	n150_candidate_result result{};
 	n150_platform_status v1{};
 	n150_platform_status_v2 v2{};
+	n150_platform_status_v3 v3{};
 	n150_platform_status_v4 v4{};
 	const bool haveResult=readBootResult(fd,result);
 	const bool haveV1=ioctl(fd,RENKU_N150_READ_PLATFORM,&v1,sizeof(v1))==0;
 	const bool haveV2=ioctl(fd,RENKU_N150_READ_PLATFORM_V2,&v2,sizeof(v2))==0;
+	const bool haveV3=ioctl(fd,RENKU_N150_READ_PLATFORM_V3,&v3,sizeof(v3))==0;
+	errno=0;
 	const bool haveV4=ioctl(fd,RENKU_N150_READ_PLATFORM_V4,&v4,sizeof(v4))==0;
-	// A v3 diagnostic may explain an unrepresentable v2 cleanup failure.
-	// Never turn a missing v2 into a successful report or a NOT_RUN.
-	n150_platform_status_v3 x{};
-	const bool extendedFailure=!haveV2 && haveV1 && haveResult
-		&& result.outcome==N150_QUARANTINED
-		&& ioctl(fd,RENKU_N150_READ_PLATFORM_V3,&x,sizeof(x))==0
-		&& n150_validate_candidate_report_v3(result,v1,x) && x.cleanupReported
-		&& x.snapshot.cleanupStatus==INT32_MIN;
+	const int v4Error=errno;
 	close(fd);
+
+	// V3 is a normal independent query, including the cleanup sentinel case.
+	const bool extendedFailure=!haveV2 && haveV1 && haveResult && haveV3
+		&& result.outcome==N150_QUARANTINED
+		&& n150_validate_candidate_report_v3(result,v1,v3)
+		&& v3.cleanupReported && v3.snapshot.cleanupStatus==INT32_MIN;
 	if (extendedFailure) {
-		const auto& v=x.snapshot;
 		printV1(v1);
-		printf("platform_v3=valid version=3 size=%u cleanup_reported=1 "
-			"first_failure=%s failure_stage=%s native_status=%" PRId32
-			" cleanup_status=FAILED cleanup_native_status=%" PRId32
-			" dma_transition=%s gpu_submission=%s verification=%s outcome=QUARANTINED\n",
-			x.size,n150_failure_name(v.firstFailure),n150_failure_stage_name(v.failureStage),
-			v.nativeStatus,v.cleanupStatus,n150_dma_transition_name(v.dmaTransition),
-			n150_gpu_submission_name(v.gpuSubmission),n150_verification_name(v.verification));
+		printV3(v3);
+		if (haveV4 && n150_validate_candidate_report_v4(result,v1,v4)
+			&& n150_same_platform_status_v3(v3,v4.snapshot))
+			printV4(v4);
+		else if (!haveV4)
+			printf("cache_policy_v4=unavailable reason=ioctl_failed errno=%d\n",v4Error);
+		else
+			fprintf(stderr,"candidate_report=INVALID v4=1\n");
 		printCandidate(result);
-		fprintf(stderr,"candidate_report=INVALID v2=0 cleanup_not_representable=1\n");
+		fprintf(stderr,"candidate_report=INVALID v2_unrepresentable_cleanup=1\n");
 		return 2;
 	}
 
-	if (haveV4 && (!haveV1 || !haveResult
-		|| !n150_validate_candidate_report_v4(result,v1,v4))) {
-		fprintf(stderr,"candidate_report=INVALID v4=1\n");
+	if (!haveResult || !haveV1 || !haveV2 || !haveV3
+		|| !n150_validate_candidate_report(haveResult,result,haveV1,v1,haveV2,v2)
+		|| !n150_validate_candidate_report_v3(result,v1,v3)
+		|| !n150_same_platform_status_v2(v2,v3.snapshot)) {
+		fprintf(stderr,"candidate_report=INVALID result=%u v1=%u v2=%u v3=%u\n",
+			haveResult?1u:0u,haveV1?1u:0u,haveV2?1u:0u,haveV3?1u:0u);
 		return 2;
 	}
-	if (!n150_validate_candidate_report(haveResult,result,haveV1,v1,haveV2,v2)) {
-		fprintf(stderr,"candidate_report=INVALID result=%u v1=%u v2=%u\n",
-			haveResult?1u:0u,haveV1?1u:0u,haveV2?1u:0u);
+	if (haveV4 && (!n150_validate_candidate_report_v4(result,v1,v4)
+		|| !n150_same_platform_status_v3(v3,v4.snapshot))) {
+		fprintf(stderr,"candidate_report=INVALID v4=1 snapshot_mismatch=1\n");
 		return 2;
 	}
+
 	printV1(v1);
 	printV2(v2);
-	if (haveV4) printV4(v4); else puts("cache_policy_v4=unavailable");
+	printV3(v3);
+	if (!haveV4) {
+		printf("cache_policy_v4=unavailable reason=ioctl_failed errno=%d\n",v4Error);
+		printCandidate(result);
+		const char* legacy=getenv("N150_ALLOW_LEGACY_REPORT");
+		if (legacy && strcmp(legacy,"1")==0) {
+			puts("diagnostic_profile=legacy_incomplete v4_required=1");
+			return 5;
+		}
+		fprintf(stderr,"candidate_report=INVALID v4_missing=1 legacy_opt_in=N150_ALLOW_LEGACY_REPORT\n");
+		return 2;
+	}
+	printV4(v4);
 	printCandidate(result);
 	if (result.outcome==N150_RUNNING) return 4;
 	return ferror(stdout) ? 3 : 0;

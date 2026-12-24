@@ -21,6 +21,12 @@ int main()
 	static_assert(sizeof(n150_platform_status_v2)==112);
 	static_assert(sizeof(n150_platform_status_v3)==128);
 	static_assert(sizeof(n150_platform_status_v4)==248);
+	static_assert(offsetof(n150_platform_status_v4,snapshot)==0);
+	static_assert(offsetof(n150_platform_status_v4,version)==128);
+	static_assert(offsetof(n150_platform_status_v4,size)==132);
+	static_assert(offsetof(n150_platform_status_v4,cache)==136);
+	static_assert(offsetof(n150_platform_status_v4,reserved)==240);
+	static_assert(offsetof(n150_platform_status_v4,reserved2)==244);
 	static_assert(offsetof(n150_platform_status_v4,version)==128);
 	static_assert(offsetof(n150_platform_status_v4,cache)==136);
 	static_assert(offsetof(n150_platform_status_v4,reserved)==240);
@@ -48,6 +54,11 @@ int main()
 	badV4=v4; badV4.reserved2=1;
 	assert(!n150_valid_platform_status_v4(badV4));
 	badV4=v4; badV4.cache.reason=n150_copy::CACHE_POLICY_REASON_LIMIT;
+	assert(!n150_valid_platform_status_v4(badV4));
+	badV4=v4; badV4.cache.reason=n150_copy::CACHE_POLICY_DIAGNOSTIC_INVALID;
+	badV4.cache.stage=n150_copy::CACHE_STAGE_OPEN_VALIDATE;
+	badV4.cache.nativeStatus=-1;
+	assert(n150_valid_platform_status_v3(badV4.snapshot));
 	assert(!n150_valid_platform_status_v4(badV4));
 	v4.cache.validFlags=n150_copy::CACHE_VALID_EPOCH|n150_copy::CACHE_VALID_OWNER_CHECK
 		|n150_copy::CACHE_VALID_SAMPLE0|n150_copy::CACHE_VALID_SAMPLE1|n150_copy::CACHE_VALID_SAMPLE_STABILITY;

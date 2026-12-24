@@ -37,8 +37,7 @@ int mockOpen(const char* path,int flags)
 	auto& v=data.snapshot;
 	v.version=2; v.size=sizeof(v); v.v1=v1;
 	v.cleanupStatus=N150_NATIVE_STATUS_UNSET;
-	bool oom=scenario("cleanup_oom") || scenario("v3_no_presence")
-		|| scenario("v3_reserved") || scenario("v3_bad_version") || scenario("v3_missing");
+	bool oom=scenario("cleanup_oom");
 	if (scenario("prior_tree") || scenario("cleanup") || scenario("first_oom") || oom) {
 		boot.startup=scenario("first_oom") ? INT32_MIN : -7;
 		assert(n150_latch_first_failure(v,N150_FAIL_STAGE_PRIOR_TREE_RECHECK,
@@ -57,6 +56,8 @@ int mockOpen(const char* path,int flags)
 	v4.version=4; v4.size=sizeof(v4);
 	v4.snapshot=data; // cache subrecord defaults to a valid no-attempt state
 	if (scenario("v4_invalid")) v4.cache.reason=n150_copy::CACHE_POLICY_REASON_LIMIT;
+	if (scenario("v4_snapshot_mismatch"))
+		v4.snapshot.snapshot.firstFailure=N150_FAIL_ROUTE_LEASE_LOST;
 	if (scenario("invalid_v1")) v1.version=0;
 	if (scenario("v1_mismatch")) v1.modules=0x3f;
 	if (scenario("v2_reserved")) v.reserved=1;
@@ -67,7 +68,10 @@ int mockOpen(const char* path,int flags)
 	if (scenario("v2_outcome")) v.outcome=N150_REPORT_FAILED;
 	if (scenario("publication")) v.gpuSubmission=N150_GPU_PUBLISHED;
 	if (scenario("unexpected_mask")) boot.submitted=1;
-	if (scenario("v3_no_presence")) data.cleanupReported=0;
+	if (scenario("v3_no_presence")) {
+		data.cleanupReported=0;
+		data.snapshot.cleanupStatus=0;
+	}
 	if (scenario("v3_reserved")) data.reserved=1;
 	if (scenario("v3_bad_version")) data.version=4;
 	return 42;
@@ -78,33 +82,34 @@ int mockIoctl(int fd,uint32_t op,void* out,size_t size)
 	++reads;
 	if (op==RENKU_N150_READ_BOOT_RESULT) {
 		assert(reads==1 && size==sizeof(boot));
-		if (scenario("missing_boot")) return -1;
+		if (scenario("missing_boot")) { errno=ENOTTY; return -1; }
 		memcpy(out,&boot,size);
 	} else if (op==RENKU_N150_READ_PLATFORM) {
 		assert(reads==2 && size==sizeof(v1));
-		if (scenario("missing_v1")) return -1;
+		if (scenario("missing_v1")) { errno=ENOTTY; return -1; }
 		memcpy(out,&v1,size);
 	} else if (op==RENKU_N150_READ_PLATFORM_V2) {
 		assert(reads==3 && size==sizeof(data.snapshot));
-		if (scenario("missing_v2") || (boot.teardown && data.snapshot.cleanupStatus==INT32_MIN))
-			return -1;
+		if (scenario("missing_v2") || (boot.teardown && data.snapshot.cleanupStatus==INT32_MIN)) {
+			errno=ENOTTY; return -1;
+		}
 		memcpy(out,&data.snapshot,size);
-	} else if (op==RENKU_N150_READ_PLATFORM_V4) {
-		assert(reads==4 && size==sizeof(v4));
-		if (scenario("v4_missing") || scenario("v3_no_presence")
-			|| scenario("v3_reserved") || scenario("v3_bad_version")
-			|| scenario("v3_missing")) return -1;
-		memcpy(out,&v4,size);
-	} else {
-		assert(reads==5 && op==RENKU_N150_READ_PLATFORM_V3 && size==sizeof(data));
-		if (scenario("v3_missing")) return -1;
+	} else if (op==RENKU_N150_READ_PLATFORM_V3) {
+		assert(reads==4 && size==sizeof(data));
+		if (scenario("v3_missing")) { errno=ENOTTY; return -1; }
 		memcpy(out,&data,size);
+	} else {
+		assert(reads==5 && op==RENKU_N150_READ_PLATFORM_V4 && size==sizeof(v4));
+		if (scenario("v4_missing")) {
+			errno=ENOTTY; return -1;
+		}
+		memcpy(out,&v4,size);
 	}
 	return 0;
 }
 int mockClose(int fd)
 {
-	assert(opened && fd==42 && (reads==4 || reads==5));
+	assert(opened && fd==42 && reads==5);
 	opened=false;
 	return 0;
 }

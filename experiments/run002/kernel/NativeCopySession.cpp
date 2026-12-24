@@ -9,8 +9,8 @@ NativeCopySession::NativeCopySession(DmaSession dma,NativePowerOwner power,
 	: fPlatform(platform), fAuthority(authority), fColdMode(profile.coldModeTransitionVerified), fDma(dma), fWake(power),
 	  fCache({this,
 		[](void* c,uint64_t epoch) { return static_cast<NativeCopySession*>(c)->powered(epoch); },
-		[](void* c,uint64_t, const CachePolicyDiagnostic& evidence) {
-			static_cast<NativeCopySession*>(c)->fDma.reportCachePolicy(evidence);
+		[](void* c,uint64_t epoch,const CachePolicyDiagnostic& evidence) {
+			static_cast<NativeCopySession*>(c)->fDma.reportCachePolicy(epoch,evidence);
 		}}),
 	  fTopology({this,[](void* c,uint64_t epoch) { return static_cast<NativeCopySession*>(c)->powered(epoch); }}),
 	  fMmio(makeFence(this)),

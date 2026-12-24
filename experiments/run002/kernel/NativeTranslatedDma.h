@@ -50,7 +50,7 @@ public:
 		latchFailure(stage,failure,status);
 	}
 	void reportCleanup(int32_t status);
-	void reportCachePolicy(const CachePolicyDiagnostic&);
+	void reportCachePolicy(uint64_t epoch,const CachePolicyDiagnostic&);
 private:
 	static VtdRegisterIo io(NativeTranslatedDma*);
 	bool hold();

@@ -34,6 +34,14 @@ V2 = re.compile(
     r"dma_transition=(?P<dma>NOT_STARTED) gpu_submission=(?P<gpu>NONE) "
     r"verification=(?P<verification>NOT_RUN) outcome=(?P<outcome>NOT_RUN)"
 )
+V3 = re.compile(
+    r"platform_v3=valid version=3 size=128 cleanup_reported=0 reserved=0 "
+    r"first_failure=(?P<first>NONE) failure_stage=(?P<stage>none) "
+    r"native_status=(?P<native>0) cleanup_status=(?P<cleanup>NOT_REPORTED) "
+    r"cleanup_native_status=(?P<cleanup_native>-2147483648) "
+    r"dma_transition=(?P<dma>NOT_STARTED) gpu_submission=(?P<gpu>NONE) "
+    r"verification=(?P<verification>NOT_RUN) outcome=(?P<outcome>NOT_RUN)"
+)
 CANDIDATE = re.compile(
     r"candidate_execution=NOT_RUN startup=0 teardown=0 "
     r"copy_status=0 copy_result=0 color_fill_status=0 color_fill_result=0 "
@@ -106,13 +114,18 @@ def verify(report: str) -> bool:
 
     v1 = one(lines, "platform_v1=", V1)
     v2 = one(lines, "platform_v2=", V2)
+    v3 = one(lines, "platform_v3=", V3)
     cache_lines = [line for line in lines if line.startswith("cache_policy_v4=")]
     if len(cache_lines) != 1:
         raise ValueError("expected exactly one cache-policy V4 record")
-    if cache_lines[0] != "cache_policy_v4=unavailable" and not V4_EMPTY.fullmatch(cache_lines[0]):
-        raise ValueError("foreign-GPU negative control contains cache-policy activity")
+    if not V4_EMPTY.fullmatch(cache_lines[0]):
+        raise ValueError("V4 is required in a newly built BCS0 candidate image")
     if any(v2.group(k) != val for k, val in v1.groupdict().items()):
         raise ValueError("platform v1 and v2 embedded snapshot disagree")
+    if any(v3.group(k) != v2.group(k) for k in (
+            "first", "stage", "native", "cleanup", "cleanup_native",
+            "dma", "gpu", "verification", "outcome")):
+        raise ValueError("platform v3 and v2 diagnostic snapshots disagree")
     if v1.group("modules") != "7f" or v1.group("live") != "1":
         raise ValueError("incomplete platform module inventory or non-USB boot")
     if (v1.group("phase") != "none"
@@ -135,7 +148,7 @@ def verify(report: str) -> bool:
         raise ValueError("unexpected first failure")
     one(lines, "candidate_execution=", CANDIDATE)
     # One header, eleven probe records, three CLI records, two exits and a trailer.
-    if len(lines) != 19:
+    if len(lines) != 20:
         raise ValueError("extra, duplicate or incomplete capture")
     return True
 

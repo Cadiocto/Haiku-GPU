@@ -60,6 +60,24 @@ inline bool n150_same_platform_status_v1(const n150_platform_status& a,
 		&& a.parked==b.parked && a.restored==b.restored
 		&& a.liveBoot==b.liveBoot && a.failedEngine==b.failedEngine;
 }
+inline bool n150_same_platform_status_v2(const n150_platform_status_v2& a,
+	const n150_platform_status_v2& b)
+{
+	return n150_same_platform_status_v1(a.v1,b.v1)
+		&& a.version==b.version && a.size==b.size
+		&& a.failureStage==b.failureStage && a.firstFailure==b.firstFailure
+		&& a.nativeStatus==b.nativeStatus && a.cleanupStatus==b.cleanupStatus
+		&& a.dmaTransition==b.dmaTransition && a.gpuSubmission==b.gpuSubmission
+		&& a.verification==b.verification && a.outcome==b.outcome
+		&& a.reserved==b.reserved && a.reserved2==b.reserved2;
+}
+inline bool n150_same_platform_status_v3(const n150_platform_status_v3& a,
+	const n150_platform_status_v3& b)
+{
+	return a.version==b.version && a.size==b.size
+		&& a.cleanupReported==b.cleanupReported && a.reserved==b.reserved
+		&& n150_same_platform_status_v2(a.snapshot,b.snapshot);
+}
 
 enum n150_failure_stage : uint32_t {
 	N150_FAIL_STAGE_NONE,
@@ -268,11 +286,16 @@ static_assert(offsetof(n150_platform_status_v4,size)==132, "platform v4 size off
 static_assert(offsetof(n150_platform_status_v4,cache)==136, "platform v4 cache offset");
 static_assert(offsetof(n150_platform_status_v4,reserved)==240, "platform v4 reserved offset");
 static_assert(offsetof(n150_platform_status_v4,reserved2)==244, "platform v4 reserved2 offset");
+static_assert(sizeof(n150_platform_status)==64, "platform v1 unchanged");
+static_assert(sizeof(n150_platform_status_v2)==112, "platform v2 unchanged");
+static_assert(sizeof(n150_platform_status_v3)==128, "platform v3 unchanged");
 
 inline bool n150_valid_presence_v4(const n150_platform_status_v4& x)
 {
-	return x.version==4 && x.size==sizeof(x) && !x.reserved && !x.reserved2
-		&& n150_copy::validCachePolicyDiagnostic(x.cache);
+	if (x.version!=4 || x.size!=sizeof(x) || x.reserved || x.reserved2
+		|| !n150_copy::validCachePolicyDiagnostic(x.cache))
+		return false;
+	return true;
 }
 
 inline bool n150_valid_presence(const n150_platform_status_v3& x)

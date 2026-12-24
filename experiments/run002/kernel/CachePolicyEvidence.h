@@ -48,6 +48,7 @@ enum CachePolicyReason : uint32_t {
 	CACHE_POLICY_SELECTED_PAT_UNUSABLE,
 	CACHE_POLICY_OWNER_LOST_AFTER_SAMPLE,
 	CACHE_POLICY_CLEANUP_FAILED,
+	CACHE_POLICY_DIAGNOSTIC_INVALID,
 	CACHE_POLICY_REASON_LIMIT
 };
 enum CachePolicyItem : uint32_t {
@@ -79,9 +80,10 @@ enum CachePolicyValidFlag : uint32_t {
 	CACHE_VALID_SAMPLE_STABILITY=1u<<11,
 	CACHE_VALID_SELECTED_PAT=1u<<12,
 	CACHE_VALID_CLEANUP_ATTEMPTED=1u<<13,
-	CACHE_VALID_CLEANUP_COMPLETE=1u<<14
+	CACHE_VALID_CLEANUP_COMPLETE=1u<<14,
+	CACHE_VALID_OPEN_COMPLETE=1u<<15
 };
-constexpr uint32_t CACHE_VALID_FLAGS_MASK=(1u<<15)-1;
+constexpr uint32_t CACHE_VALID_FLAGS_MASK=(1u<<16)-1;
 
 struct CachePolicySample {
 	uint32_t mocs3=0;
@@ -106,7 +108,25 @@ struct CachePolicyDiagnostic {
 	CachePolicySample samples[2]{};
 };
 static_assert(sizeof(CachePolicySample)==24,"cache evidence sample ABI");
+static_assert(offsetof(CachePolicySample,mocs3)==0,"cache sample MOCS offset");
+static_assert(offsetof(CachePolicySample,pat)==4,"cache sample PAT offset");
+static_assert(offsetof(CachePolicySample,l3Pair)==20,"cache sample L3CC offset");
 static_assert(sizeof(CachePolicyDiagnostic)==104,"cache evidence diagnostic ABI");
+static_assert(offsetof(CachePolicyDiagnostic,validFlags)==0,"cache diagnostic flags offset");
+static_assert(offsetof(CachePolicyDiagnostic,reason)==4,"cache diagnostic reason offset");
+static_assert(offsetof(CachePolicyDiagnostic,stage)==8,"cache diagnostic stage offset");
+static_assert(offsetof(CachePolicyDiagnostic,item)==12,"cache diagnostic item offset");
+static_assert(offsetof(CachePolicyDiagnostic,nativeStatus)==16,"cache diagnostic status offset");
+static_assert(offsetof(CachePolicyDiagnostic,mapMocsPatStatus)==20,"cache diagnostic MOCS map offset");
+static_assert(offsetof(CachePolicyDiagnostic,mapL3ccStatus)==24,"cache diagnostic L3 map offset");
+static_assert(offsetof(CachePolicyDiagnostic,cleanupStatus)==28,"cache diagnostic cleanup offset");
+static_assert(offsetof(CachePolicyDiagnostic,cleanupFirstError)==32,"cache diagnostic first cleanup offset");
+static_assert(offsetof(CachePolicyDiagnostic,ownerState)==36,"cache diagnostic owner offset");
+static_assert(offsetof(CachePolicyDiagnostic,sampleStability)==40,"cache diagnostic stability offset");
+static_assert(offsetof(CachePolicyDiagnostic,selectedPat)==44,"cache diagnostic selected PAT offset");
+static_assert(offsetof(CachePolicyDiagnostic,vmStateMocsPat)==48,"cache diagnostic VM MOCS offset");
+static_assert(offsetof(CachePolicyDiagnostic,vmStateL3cc)==52,"cache diagnostic VM L3 offset");
+static_assert(offsetof(CachePolicyDiagnostic,samples)==56,"cache diagnostic samples offset");
 
 inline const char* cachePolicyReasonName(uint32_t n)
 {
@@ -121,7 +141,7 @@ inline const char* cachePolicyReasonName(uint32_t n)
 		"owner_lost_before_sample","sample_unstable_mocs3","mocs3_mismatch",
 		"sample_unstable_pat0","pat0_mismatch","sample_unstable_l3cc3","l3cc_mismatch",
 		"sample_unstable_pat_index","no_common_pat","selected_pat_unusable",
-		"owner_lost_after_sample","cleanup_failed"
+		"owner_lost_after_sample","cleanup_failed","diagnostic_invalid"
 	};
 	return n<sizeof(names)/sizeof(*names) ? names[n] : "invalid";
 }
@@ -145,23 +165,93 @@ inline bool validCachePolicyDiagnostic(const CachePolicyDiagnostic& d)
 		|| d.ownerState>CACHE_OWNER_LOST || d.sampleStability>CACHE_SAMPLE_UNSTABLE
 		|| (d.selectedPat!=UINT32_MAX && d.selectedPat>3))
 		return false;
+	if (d.reason==CACHE_POLICY_DIAGNOSTIC_INVALID) return false;
 	if (d.reason==CACHE_POLICY_NONE) {
-		if (d.nativeStatus!=0) return false;
+		if (d.nativeStatus!=0 || d.stage!=CACHE_STAGE_NONE || d.item!=CACHE_ITEM_NONE)
+			return false;
 	} else if (d.nativeStatus==0 || d.stage==CACHE_STAGE_NONE) return false;
+
+	const bool ownerChecked=(d.validFlags&CACHE_VALID_OWNER_CHECK)!=0;
+	if (ownerChecked==(d.ownerState==CACHE_OWNER_UNKNOWN)) return false;
+	if (!(d.validFlags&CACHE_VALID_VM_MOCS_PAT) && d.vmStateMocsPat!=UINT32_MAX)
+		return false;
+	if (!(d.validFlags&CACHE_VALID_VM_L3CC) && d.vmStateL3cc!=UINT32_MAX)
+		return false;
+	if (!(d.validFlags&CACHE_VALID_MAP_MOCS_PAT)
+		&& d.mapMocsPatStatus!=CACHE_POLICY_STATUS_UNSET) return false;
+	if (!(d.validFlags&CACHE_VALID_MAP_L3CC)
+		&& d.mapL3ccStatus!=CACHE_POLICY_STATUS_UNSET) return false;
+	if ((d.validFlags&CACHE_VALID_MAP_MOCS_PAT)
+		&& d.mapMocsPatStatus==CACHE_POLICY_STATUS_UNSET) return false;
+	if ((d.validFlags&CACHE_VALID_MAP_L3CC)
+		&& d.mapL3ccStatus==CACHE_POLICY_STATUS_UNSET) return false;
+	if ((d.validFlags&CACHE_VALID_MAP_MOCS_PAT) && d.mapMocsPatStatus>0)
+		return false;
+	if ((d.validFlags&CACHE_VALID_MAP_L3CC) && d.mapL3ccStatus>0)
+		return false;
+	if ((d.validFlags&CACHE_VALID_CLEANUP_ATTEMPTED)
+		&& d.cleanupStatus==CACHE_POLICY_STATUS_UNSET)
+		return false;
+	if (d.cleanupFirstError!=CACHE_POLICY_STATUS_UNSET && d.cleanupFirstError>=0)
+		return false;
+	if (!(d.validFlags&CACHE_VALID_SAMPLE0)) {
+		const auto& s=d.samples[0];
+		if (s.mocs3 || s.pat[0] || s.pat[1] || s.pat[2] || s.pat[3] || s.l3Pair)
+			return false;
+	}
+	if (!(d.validFlags&CACHE_VALID_SAMPLE1)) {
+		const auto& s=d.samples[1];
+		if (s.mocs3 || s.pat[0] || s.pat[1] || s.pat[2] || s.pat[3] || s.l3Pair)
+			return false;
+	}
+	if ((d.validFlags&CACHE_VALID_VIEW_MOCS_PAT)
+		&& (!(d.validFlags&CACHE_VALID_MAP_MOCS_PAT) || d.mapMocsPatStatus<0))
+		return false;
+	if ((d.validFlags&CACHE_VALID_VIEW_L3CC)
+		&& (!(d.validFlags&CACHE_VALID_MAP_L3CC) || d.mapL3ccStatus<0))
+		return false;
+
 	if (!(d.validFlags&CACHE_VALID_CLEANUP_ATTEMPTED)
 		&& (d.cleanupStatus!=CACHE_POLICY_STATUS_UNSET
 			|| (d.validFlags&CACHE_VALID_CLEANUP_COMPLETE)))
 		return false;
 	if ((d.validFlags&CACHE_VALID_CLEANUP_COMPLETE)
-		&& d.cleanupStatus!=0) return false;
+		&& (!(d.validFlags&CACHE_VALID_CLEANUP_ATTEMPTED) || d.cleanupStatus!=0))
+		return false;
 	if (d.cleanupFirstError!=CACHE_POLICY_STATUS_UNSET
-		&& !(d.validFlags&CACHE_VALID_CLEANUP_ATTEMPTED)) return false;
+		&& (!(d.validFlags&CACHE_VALID_CLEANUP_ATTEMPTED) || d.cleanupFirstError==0))
+		return false;
+	if ((d.validFlags&CACHE_VALID_SAMPLE0) && !(d.validFlags&CACHE_VALID_SAMPLE_STABILITY))
+		return false;
 	if (d.validFlags&CACHE_VALID_SAMPLE1) {
 		if (!(d.validFlags&CACHE_VALID_SAMPLE0)
 			|| !(d.validFlags&CACHE_VALID_SAMPLE_STABILITY)) return false;
 	}
+	if (!(d.validFlags&CACHE_VALID_SAMPLE_STABILITY)
+		&& d.sampleStability!=CACHE_SAMPLE_UNKNOWN) return false;
 	if ((d.validFlags&CACHE_VALID_SELECTED_PAT)
 		&& (d.selectedPat>3 || d.selectedPat==UINT32_MAX)) return false;
+	if (!(d.validFlags&CACHE_VALID_SELECTED_PAT) && d.selectedPat!=UINT32_MAX)
+		return false;
+	if (d.validFlags&CACHE_VALID_OPEN_COMPLETE) {
+		// open() proves BAR ownership, both VM slots and both read-only maps.
+		// The bounded register samples are acquired later by live()/privatePat().
+		const uint32_t required=CACHE_VALID_EPOCH|CACHE_VALID_OWNER_CHECK|CACHE_VALID_BAR
+			|CACHE_VALID_VM_MOCS_PAT|CACHE_VALID_VM_L3CC
+			|CACHE_VALID_MAP_MOCS_PAT|CACHE_VALID_MAP_L3CC
+			|CACHE_VALID_VIEW_MOCS_PAT|CACHE_VALID_VIEW_L3CC;
+		if ((d.validFlags&required)!=required) return false;
+	}
+	if ((d.validFlags&CACHE_VALID_SAMPLE0)
+		&& d.sampleStability!=CACHE_SAMPLE_STABLE
+		&& d.sampleStability!=CACHE_SAMPLE_UNSTABLE) return false;
+
+	if (d.reason==CACHE_POLICY_MAP_MOCS_PAT_FAILED
+		&& (!(d.validFlags&CACHE_VALID_MAP_MOCS_PAT) || d.mapMocsPatStatus>=0))
+		return false;
+	if (d.reason==CACHE_POLICY_MAP_L3CC_FAILED
+		&& (!(d.validFlags&CACHE_VALID_MAP_L3CC) || d.mapL3ccStatus>=0))
+		return false;
 	return true;
 }
 }

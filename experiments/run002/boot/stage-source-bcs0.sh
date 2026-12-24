@@ -73,7 +73,7 @@ kernel_files=(
 	CandidateBootExercise.cpp CandidateVendorProfile.cpp CandidatePlatformContract.h
 	CandidateReportState.h FirstFailure.h PlatformEvidence.h Qualified46d4.h
 	NativeEnginePark.h NativeEnginePark.cpp NativeForcewake.h NativeForcewake.cpp
-	NativeCache.h NativeCache.cpp CachePolicyEvidence.h NativeCachePolicy.h NativeCachePolicy.cpp
+	NativeCache.h NativeCache.cpp CachePolicyEvidence.h CachePolicyReportState.h PlatformReportAccess.h NativeCachePolicy.h NativeCachePolicy.cpp
 	Platform46d4.cpp Run002Probe.h Run002Report.h ProbeDmar.h ProbePolicy.h
 	Run002ReportDriver.cpp Run002Module.bcs0.cpp n150-report.cpp n150-candidate-report.cpp
 )

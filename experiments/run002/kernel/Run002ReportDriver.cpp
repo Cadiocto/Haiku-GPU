@@ -12,6 +12,8 @@
 #include "CandidateBootResult.h"
 #include "CandidatePlatformContract.h"
 #include "CandidateReportState.h"
+#include "PlatformReportAccess.h"
+#include "PlatformReportAccess.h"
 #include "NativeAmlVtd.h"
 #include "NativePciLease.h"
 #include "CandidateBootProfile.h"
@@ -149,22 +151,57 @@ status_t readPlatformV2(const n150_probe_snapshot& sample,n150_platform_status_v
 	return B_OK;
 }
 
+status_t acquirePlatformReportV4(void*,n150_platform_report_v4_info** out)
+{
+	return get_module(RENKU_N150_PLATFORM_REPORT_V4,
+		reinterpret_cast<module_info**>(out));
+}
+void releasePlatformReportV4(void*)
+{
+	put_module(RENKU_N150_PLATFORM_REPORT_V4);
+}
+
+struct PlatformReportV4ModuleLease {
+	n150_platform_report_v4_info* provider=nullptr;
+	bool held=false;
+};
+status_t acquirePlatformReportV4(void* cookie,
+	int32_t (**snapshot)(n150_platform_status_v4*))
+{
+	auto& lease=*static_cast<PlatformReportV4ModuleLease*>(cookie);
+	if (!snapshot || lease.held) return B_BAD_VALUE;
+	const status_t status=get_module(RENKU_N150_PLATFORM_REPORT_V4,
+		reinterpret_cast<module_info**>(&lease.provider));
+	if (status!=B_OK) return status;
+	lease.held=true;
+	*snapshot=lease.provider ? lease.provider->snapshot : nullptr;
+	return B_OK;
+}
+status_t releasePlatformReportV4(void* cookie)
+{
+	auto& lease=*static_cast<PlatformReportV4ModuleLease*>(cookie);
+	if (!lease.held) return B_BAD_VALUE;
+	const status_t status=put_module(RENKU_N150_PLATFORM_REPORT_V4);
+	if (status==B_OK) {
+		lease.provider=nullptr;
+		lease.held=false;
+	}
+	return status;
+}
+
 status_t readPlatformV4(const n150_probe_snapshot& sample,n150_platform_status_v4& out)
 {
-	n150_platform_report_v4_info* view=nullptr;
-	status_t status=get_module(RENKU_N150_PLATFORM_REPORT_V4,
-		reinterpret_cast<module_info**>(&view));
-	if (status!=B_OK) return status;
-	n150_platform_status_v4 details{};
-	status=view && view->snapshot ? view->snapshot(&details) : B_NOT_SUPPORTED;
-	put_module(RENKU_N150_PLATFORM_REPORT_V4);
-	if (status!=B_OK) return status;
-	if (!n150_valid_presence_v4(details)) return B_BAD_DATA;
+	PlatformReportV4ModuleLease lease{};
+	const n150_platform_report_v4_access access{&lease,
+		acquirePlatformReportV4,releasePlatformReportV4};
+	const status_t providerStatus=n150_read_platform_v4_snapshot(
+		access,out,B_BAD_VALUE,B_NOT_SUPPORTED,B_BAD_DATA);
+	if (providerStatus!=B_OK) return providerStatus;
 
 	n150_platform_status v1{};
-	status=readPlatformV1(sample,v1);
+	status_t status=readPlatformV1(sample,v1);
 	if (status!=B_OK) return status;
-	auto& base=details.snapshot.snapshot;
+	auto& base=out.snapshot.snapshot;
 	if (!base.v1.cap) base.v1.cap=sample.cap;
 	if (!base.v1.ecap) base.v1.ecap=sample.ecap;
 	base.v1.modules=v1.modules;
@@ -174,10 +211,9 @@ status_t readPlatformV4(const n150_probe_snapshot& sample,n150_platform_status_v
 	n150_candidate_result result{};
 	status=readCandidateResult(result);
 	if (status!=B_OK) return status;
-	if (!n150_merge_candidate_report(base,result,details.snapshot.cleanupReported!=0)
-		|| !n150_valid_platform_status_v4(details))
+	if (!n150_merge_candidate_report(base,result,out.snapshot.cleanupReported!=0)
+		|| !n150_valid_platform_status_v4(out))
 		return B_BAD_DATA;
-	out=details;
 	return B_OK;
 }
 

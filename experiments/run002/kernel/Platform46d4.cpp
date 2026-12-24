@@ -17,6 +17,7 @@
 #include "VtdReservedRange.h"
 #include "VtdPredecessor.h"
 #include "FirstFailure.h"
+#include "CachePolicyReportState.h"
 
 using namespace n150_copy;
 namespace {
@@ -24,6 +25,7 @@ mutex sLock;
 n150_platform_status sStatus{};
 n150_platform_status_v2 sStatusV2{};
 bool sCleanupReported=false;
+CachePolicyReportState sCachePolicyReport;
 n150_display_owner_info* sDisplay=nullptr;
 uint64_t sEpoch=0;
 Qualified46d4 sProfile{};
@@ -104,6 +106,7 @@ status_t describe(Qualified46d4* p)
 	if (gKernelShutdown)
 		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 	sTried=true;
+	sCachePolicyReport.reset();
 	sStatus.phase=N150_LIVE;
 	if (!liveBoot())
 		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_WRONG_SCOPE,B_NOT_ALLOWED);
@@ -402,6 +405,14 @@ void latchFailure(uint32_t stage,uint32_t code,int32_t nativeStatus)
 	sTried=true;
 	n150_latch_first_failure(sStatusV2,stage,code,nativeStatus);
 }
+void cachePolicy(void*,uint64_t e,const CachePolicyDiagnostic& evidence)
+{
+	MutexLocker guard(sLock);
+	// The callback may update the report only under the exact retained IGD
+	// epoch that owns the DMA translation and the dedicated BCS0 route.
+	if (!sTried || !sEpoch || e!=sEpoch || !sGranted) return;
+	sCachePolicyReport.record(sEpoch,sGranted,e,evidence,B_BAD_DATA);
+}
 void dmaState(void*,uint64_t e,uint32_t state)
 {
 	MutexLocker guard(sLock);
@@ -430,7 +441,7 @@ status_t release(uint64_t e)
 status_t translation(NativeTranslatedHandoff* out)
 {
 	if (!out) return B_BAD_VALUE;
-	*out={nullptr,grant,parked,reserved,park,unpark,record,failure,dmaState,cleanup};
+	*out={nullptr,grant,parked,reserved,park,unpark,record,failure,dmaState,cleanup,cachePolicy};
 	return B_OK;
 }
 status_t diagnostics(n150_platform_status* out)
@@ -460,17 +471,29 @@ status_t diagnosticsV2(n150_platform_status_v2* out)
 	snapshotLocked(out);
 	return B_OK;
 }
-status_t diagnosticsV3(n150_platform_status_v3* out)
+void snapshotLockedV3(n150_platform_status_v3* out)
 {
-	if (!out) return B_BAD_VALUE;
-	MutexLocker guard(sLock);
 	snapshotLocked(&out->snapshot);
 	out->version=3;
 	out->size=sizeof(*out);
 	out->cleanupReported=sCleanupReported ? 1u : 0u;
 	out->reserved=0;
-	out->reserved2=0;
+}
+status_t diagnosticsV3(n150_platform_status_v3* out)
+{
+	if (!out) return B_BAD_VALUE;
+	MutexLocker guard(sLock);
+	snapshotLockedV3(out);
 	return B_OK;
+}
+status_t diagnosticsV4(n150_platform_status_v4* out)
+{
+	if (!out) return B_BAD_VALUE;
+	MutexLocker guard(sLock);
+	n150_platform_status_v3 v3{};
+	snapshotLockedV3(&v3);
+	sCachePolicyReport.snapshot(v3,*out);
+	return n150_valid_platform_status_v4(*out) ? B_OK : B_BAD_DATA;
 }
 // Hold the original provider for the full lifetime of this read-only view.
 // Only the original provider initializes or destroys the shared mutex.
@@ -490,6 +513,7 @@ status_t ops(int32 op,...)
 		sStatusV2.version=2;
 		sStatusV2.size=sizeof(sStatusV2);
 		sCleanupReported=false;
+		sCachePolicyReport.reset();
 		sStatusV2.cleanupStatus=N150_NATIVE_STATUS_UNSET;
 		sStatusV2.outcome=N150_REPORT_NOT_RUN;
 		return B_OK;
@@ -500,9 +524,10 @@ status_t ops(int32 op,...)
 	return B_OK;
 }
 n150_platform_report_info sReport={{RENKU_N150_PLATFORM_REPORT_V3,0,reportOps},diagnosticsV3};
+n150_platform_report_v4_info sReportV4={{RENKU_N150_PLATFORM_REPORT_V4,0,reportOps},diagnosticsV4};
 n150_platform_contract_info sContract={{RENKU_N150_PLATFORM_CONTRACT,B_KEEP_LOADED,ops},
 	describe,retain,check,release,translation,diagnostics,diagnosticsV2,latchFailure};
 }
 extern "C" {
-module_info* modules[]={&sContract.info,&sReport.info,nullptr};
+module_info* modules[]={&sContract.info,&sReport.info,&sReportV4.info,nullptr};
 }

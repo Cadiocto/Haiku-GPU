@@ -93,10 +93,28 @@ inline bool n150_validate_candidate_report_v3(const n150_candidate_result& resul
 inline bool n150_validate_candidate_report_v4(const n150_candidate_result& result,
 	const n150_platform_status& v1,const n150_platform_status_v4& x)
 {
-	return n150_valid_platform_status_v4(x)
-		&& n150_same_platform_status_v1(v1,x.snapshot.snapshot.v1)
-		&& n150_candidate_result_matches_platform_v2(result,x.snapshot.snapshot,
-			x.snapshot.cleanupReported!=0);
+	if (!n150_valid_platform_status_v4(x)
+		|| !n150_same_platform_status_v1(v1,x.snapshot.snapshot.v1)
+		|| !n150_candidate_result_matches_platform_v2(result,x.snapshot.snapshot,
+			x.snapshot.cleanupReported!=0))
+		return false;
+	const auto& cache=x.cache;
+	const auto& report=x.snapshot.snapshot;
+	// Before NativeCachePolicy::open() completed, every refusal must align
+	// with the immutable top-level acquire_policy failure, not a later summary.
+	if (cache.reason!=n150_copy::CACHE_POLICY_NONE
+		&& !(cache.validFlags&n150_copy::CACHE_VALID_OPEN_COMPLETE)) {
+		if (report.firstFailure!=N150_FAIL_MEMORY_POLICY_REJECTED
+			|| report.failureStage!=N150_FAIL_STAGE_ACQUIRE_POLICY)
+			return false;
+		// If cleanup succeeded, preserve the exact NativeCachePolicy status.
+		// A failed cleanup may cause the outer API to return B_BUSY while the
+		// cache record correctly preserves the earlier primary native status.
+		if (cache.cleanupFirstError==n150_copy::CACHE_POLICY_STATUS_UNSET
+			&& cache.cleanupStatus==0 && report.nativeStatus!=cache.nativeStatus)
+			return false;
+	}
+	return true;
 }
 
 inline bool n150_validate_candidate_report(bool haveResult,

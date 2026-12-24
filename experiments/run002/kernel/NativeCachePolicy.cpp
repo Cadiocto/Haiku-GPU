@@ -163,6 +163,7 @@ int32_t NativeCachePolicy::open(uint64_t epoch,DmaRange bar)
 		return B_NOT_ALLOWED;
 	}
 	fDiagnostic.validFlags|=CACHE_VALID_EPOCH;
+	fEpoch=epoch;
 	if (!fOwner.held) {
 		fail(CACHE_POLICY_OWNER_CALLBACK_MISSING,CACHE_ITEM_OWNER,
 			CACHE_STAGE_OPEN_VALIDATE,B_NOT_ALLOWED);
@@ -174,7 +175,6 @@ int32_t NativeCachePolicy::open(uint64_t epoch,DmaRange bar)
 		cleanupResult(B_OK);
 		return B_NOT_ALLOWED;
 	}
-	fEpoch=epoch;
 	if (!bar.start) {
 		fail(CACHE_POLICY_BAR_BASE_ZERO,CACHE_ITEM_BAR,CACHE_STAGE_OPEN_VALIDATE,B_NOT_ALLOWED);
 		const auto status=close(); return status==B_OK ? B_NOT_ALLOWED : B_BUSY;
@@ -259,9 +259,12 @@ int32_t NativeCachePolicy::open(uint64_t epoch,DmaRange bar)
 				CACHE_ITEM_OWNER,i==0 ? CACHE_STAGE_MAP_MOCS_PAT : CACHE_STAGE_MAP_L3CC,
 				B_NOT_ALLOWED);
 	}
-	return live(epoch) ? B_OK
-		: failAndClose(CACHE_POLICY_LIVE_STATE_LOST,CACHE_ITEM_NONE,
+	if (!live(epoch))
+		return failAndClose(CACHE_POLICY_LIVE_STATE_LOST,CACHE_ITEM_NONE,
 			CACHE_STAGE_LIVE_VALIDATE,B_NOT_ALLOWED);
+	fDiagnostic.validFlags|=CACHE_VALID_OPEN_COMPLETE;
+	publish();
+	return B_OK;
 }
 
 bool NativeCachePolicy::live(uint64_t epoch)
@@ -355,8 +358,10 @@ int32_t NativeCachePolicy::close()
 		fAreas[slot]=-1;
 		fView[slot]=nullptr;
 	}
-	fEpoch=0; fPat=kInvalidBcsPat; fSeen=false;
+	// Keep the exact owner epoch until the cleanup result has been
+	// published to Platform46d4. The owner callback validates this epoch.
 	cleanupResult(B_OK);
+	fEpoch=0; fPat=kInvalidBcsPat; fSeen=false;
 	return B_OK;
 }
 }
