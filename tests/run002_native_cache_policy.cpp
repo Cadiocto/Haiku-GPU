@@ -127,7 +127,7 @@ int main()
 		assert(m.last.reason==CACHE_POLICY_INVALID_EPOCH);
 	}
 	{
-		Mock m{}; initialize(m); auto p=makePolicy(m);
+		Mock m{}; initialize(m);
 		CachePowerGuard g{}; g.cookie=&m; g.diagnostic=diagnostic;
 		g.io={&m,pageState,mapPage,unmapPage,readRegister};
 		NativeCachePolicy noOwner(g);
