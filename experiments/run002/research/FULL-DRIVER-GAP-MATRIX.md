@@ -1,3 +1,35 @@
+# Full-driver gap matrix — current evidence after Run #84 · 2026-12-25
+
+| Domain | Source / offline evidence | Native package/image evidence | Physical N150 evidence | Status |
+|---|---|---|---|---|
+| M0 ownership / VT-d / V4 cache policy | V4 provider, ABI, read-only report and production-path host tests pass; translated handoff and synthetic predecessor tests pass | Native BCS0 modules built and packaged; V4 report CLI/provider present in the 9-target inventory | Run66 blocked at acquire_policy; Run84 ISO not booted; new V4 hardware report pending | OFFLINE QUALIFIED; HARDWARE BLOCKED |
+| M1 BCS0 copy/fill | Packet/context/GGTT/PPGTT and submission/retirement host fixtures pass | Candidate kernel module and accelerant outputs are native ELF64; 9/9 target inventory passes | No physical BCS0 submission; Run66 submission NONE | BUILT; NOT HARDWARE QUALIFIED |
+| M2 full 2D | Partial experimental XRGB8888 fill/copy only; not a complete accepted accelerant path | No complete native 2D feature inventory or workload evidence | No physical 2D workload | NOT_QUALIFIED |
+| M3 display/composition | Partial adapter/hooks only; no accepted app_server composition/presentation integration | app_server preserved in static HPKG; preservation is not proof of GPU composition | No physical composition/presentation workload | NOT_QUALIFIED |
+| M4 RCS/3D | Context/PPGTT/staging helpers and host models only; no accepted real RCS submission/retirement | No accepted real RCS hardware execution path in Run84 BCS0-only inventory | No RCS submit or shader workload | NOT_QUALIFIED |
+| M5 Mesa Iris/OpenGL | No accepted RenkuOS Iris winsys/kernel userspace ABI | No accepted Iris/OpenGL hardware rendering package/path in this BCS0-only ISO | No GL context/shader test on N150 | NOT_QUALIFIED |
+| M6 hardware decode | VAAPI/FFmpeg helpers only; no accepted kernel VCS/VDBox driver | No hardware media engine driver/backend qualified in this ISO | No decode submission or engine attribution | NOT_QUALIFIED |
+| M7 media/player integration | No qualified hardware decode-to-display pipeline | No accepted Media Kit/FFmpeg hardware decode chain | No sustained playback or dropped-frame/CPU measurements | NOT_QUALIFIED |
+| M8 reliability/release | Offline BCS0 pipeline stages 0–6 pass; complete full-stack release still incomplete | ISO generated, unbooted; HPKG and EFI/ESP offline verification pass; RC2 baseline/accelerants match | ISO boot NOT_RUN; QEMU/OVMF NOT_RUN; physical CHUWI test NOT_RUN | OFFLINE BCS0 RELEASE CANDIDATE; NOT HARDWARE ACCEPTED |
+
+## Run #84 offline evidence
+
+- Source SHA 6791affc2d567e61c7f335d0e54d21e1857015cc; pinned RenkuOS SHA 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d.
+- Actions Run 51631553376, job 159591846793; workflow/job conclusion SUCCESS.
+- Stage0 integrity PASS; Stage1 BCS0 and full-project host suites PASS; Stage2 CP35 replay PASS; Stage3 BCS0 staging PASS; Stage4 native Jam/minimum-anyboot PASS; Stage5 native inventory/RC2 PASS; Stage6 static HPKG/EFI/ESP/ISO generation PASS.
+- Native targets: 9/9 ELF64 x86-64. RC2 baseline 3/3 matched. RC2 accelerants 2/2 identical. Native stack audit PASS.
+- ISO file: RenkuOS-N150-BCS0-Live-84.iso; SHA-256 0348d07b4a58b710b27cb47bcb276c730576546f945bb8c33c86e3a5f402abaf.
+- ISO artifact 17786348843, ZIP SHA-256 032cb5faa81b10e6e2038ef7f6abdd3f3a8e17db9227e4d575aec5b35974dd54.
+- Diagnostics artifact 17787631200, ZIP SHA-256 a21be95b29b89d94c8d66f0220473502adb1b0e80f3895ffe7157827f08043e5.
+- Both artifact ZIP hashes and the ISO hash streamed from its archive were independently verified.
+- Explicit non-claims: ISO boot NOT_RUN; QEMU/OVMF NOT_RUN; physical CHUWI test NOT_RUN; hardware acceptance NOT_CLAIMED; hardware 2D/3D/media decode NOT_QUALIFIED.
+
+## Owner-controlled next evidence
+
+The Project Owner now verifies ISO #84 on CHUWI and returns a report with exact ISO hash, boot/desktop result and kernel logs; n150-report DMAR/PCI/EFI inventory; and complete read-only candidate-report V1/V2/V3/V4 plus candidate_execution. The V4 record must preserve reason/stage/item, valid flags, mapping statuses, owner state, sample stability, selected PAT, VM MOCS/PAT/L3CC state, both samples and cleanup data. This identifies which cache-policy predicate caused Run66 MEMORY_POLICY_REJECTED. Keep that blocker open until the report arrives.
+
+No physical test was run by the executor. Do not infer hardware acceleration from compilation, host tests, ISO generation or app_server preservation. Any DMA transition or GPU submission requires separate explicit Owner approval. RC2 remains immutable.
+
 # Full-driver gap matrix — current evidence overlay · 2026-12-24 17:13 UTC
 
 | Domain | Source / host evidence now known | Native RenkuOS build | Physical N150 evidence | Status |

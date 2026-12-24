@@ -1,3 +1,36 @@
+# FULL DRIVER DELIVERY STATE — current · 2026-12-25
+
+## Run #84 offline BCS0 result
+
+Run #84 / Actions 51631553376 completed SUCCESS at source SHA 6791affc2d567e61c7f335d0e54d21e1857015cc. All offline stages 0–6 PASS: repository integrity, pinned source verification, BCS0 and full-project host suites, CP35 replay, source staging, native Jam/minimum-anyboot, native inventory/RC2, static HPKG, EFI/ESP and unbooted ISO generation.
+
+Native evidence: ELF64 x86-64 9/9; RC2 baseline 3/3 matched; RC2 accelerants 2/2 identical; native stack audit PASS. HPKG preserves app_server and contains no stock kernel driver. EFI/ESP verification PASS and BOOTX64.EFI matches the compiled loader.
+
+ISO: RenkuOS-N150-BCS0-Live-84.iso
+SHA-256: 0348d07b4a58b710b27cb47bcb276c730576546f945bb8c33c86e3a5f402abaf
+Artifact ID: 17786348843
+Artifact ZIP SHA-256: 032cb5faa81b10e6e2038ef7f6abdd3f3a8e17db9227e4d575aec5b35974dd54
+
+Diagnostics artifact ID: 17787631200
+Diagnostics ZIP SHA-256: a21be95b29b89d94c8d66f0220473502adb1b0e80f3895ffe7157827f08043e5
+
+## Hardware validation remains open
+
+ISO boot NOT_RUN; QEMU/OVMF NOT_RUN; physical CHUWI GPU test NOT_RUN. Hardware 2D, 3D, Mesa/Iris/OpenGL and hardware media decode remain NOT_QUALIFIED. Full driver delivery remains incomplete.
+
+Last Owner hardware result remains Run #66 MEMORY_POLICY_REJECTED at acquire_policy, native -2147483633, cleanup 0; DMA NOT_STARTED; GPU submission NONE; verification NONE; outcome BLOCKED.
+
+## Next gate: Owner report from CHUWI
+
+The Project Owner will verify ISO #84 and return:
+- exact ISO SHA-256, boot/desktop status, boot media/firmware mode and relevant kernel logs;
+- n150-report output: PCI 8086:46D4/subsystem 1E50:8039, DMAR/DRHD/RMRR/address width and EFI inventory;
+- n150-candidate-report complete V1/V2/V3/V4 and candidate_execution output;
+- V4 reason/stage/item, valid_flags, native and mapping statuses, owner/sample stability, selected PAT, VM MOCS/PAT/L3CC states, sample0/sample1 MOCS3/PAT/L3CC and cleanup fields;
+- exact first failure and DMA/submission/verification/outcome state.
+
+V4 is required to classify the old cache-policy refusal. Diagnostics do not authorize a GPU exercise. Any DMA transition or GPU submission needs separate explicit Owner approval. Keep the Run #66 blocker open until evidence is received.
+
 ## Current delivery state — 2026-12-24 17:13 UTC · Run #84
 
 Run #84 / Actions 51631553376, source 6791affc2d567e61c7f335d0e54d21e1857015cc: Stage0, pinned source verification, Stage1 BCS0 host suite, full-project host suite, Stage2 CP35 replay and Stage3 source/image staging all PASS. Stage4 native Jam/minimum-anyboot is IN_PROGRESS since 17:11:53 UTC; Stages5–6 pending. No native output, HPKG, EFI/ESP or ISO result yet.
@@ -318,4 +351,65 @@ Run #79: source aa84a44585f8052c3c2e58e7e916c44a3a498dc4, parent ee98bdd5e1cde5a
 Run #80 started: source 877a4ce6a7663ad34c9649639bdbbbfd5e6c871c, parent aa84a44585f8052c3c2e58e7e916c44a3a498dc4, Actions 51628571049, job 159581914470. At 16:52 UTC Stage0 and pinned checkout/verification passed; Stage1 was in progress; Stages2–6 pending. Exact Stage1 command: bash experiments/run002/run-bcs0-host-tests.sh. No final result or artifact claimed.
 
 All Runs #74–80 used the serialized offline pipeline on exact source commits; no physical GPU/DMA test was run. Runs #74–79 failed Stage1; each later run fixed the preceding first blocker, and Run80 is testing the current fixture correction.
+
+
+
+## Run #84 — final successful offline BCS0-only qualification — 2026-12-24
+
+- Repository: Cadiocto/Haiku-GPU; branch fix/intel-extreme-n150.
+- Exact source SHA: 6791affc2d567e61c7f335d0e54d21e1857015cc; source parent: db3332eca6ebc00c7b1652f939bddc944a0387ee.
+- Pinned RenkuOS/Haiku source SHA: 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d; runner recorded RENKUOS_WORKTREE=clean.
+- Actions Run #84: 51631553376; job 159591846793; conclusion SUCCESS; job started 2026-12-24 17:09:48 UTC and completed 2026-12-24 17:22:31 UTC.
+- Stage 0 repository integrity: PASS.
+- Pinned RenkuOS checkout and hash verification: PASS.
+- Stage 1 CP37-D BCS0 host qualification: PASS. Evidence: CP37D_BCS0_HOST_EXIT_CODE=0, CP37D_BCS0_HOST=PASS, CXX_UBSAN=PASS, PYTHON_REGRESSIONS=PASS.
+- Full-project host suite: PASS. Evidence: FULL_PROJECT_HOST_EXIT_CODE=0, FULL_PROJECT_HOST=PASS.
+- Stage 2 CP35 immutable baseline replay: PASS; CP35_BASELINE_REPLAY_EXIT_CODE=0.
+- Stage 3 BCS0 disposable source/image staging: PASS; BCS0_SOURCE_STAGING_EXIT_CODE=0.
+- Stage 4 native Jam targets and minimum-anyboot: PASS; NATIVE_BCS0_BUILD_EXIT_CODE=0 and MINIMUM_ANYBOOT_BUILD=PASS.
+- Stage 5 native output inventory and RC2: PASS; NATIVE_OUTPUT_RC2_EXIT_CODE=0.
+- Native output inventory: 9/9 ELF64 x86-64 targets passed.
+- RC2 baseline: 3/3 matched.
+- RC2 accelerants: 2/2 identical.
+- Native BCS0 stack audit: PASS. Evidence: n150_offscreen_review functions=403, max fixed frame/probe frame=2,824 bytes, estimated direct in-module probe chain=3,080 bytes, kernel usable stack=16,384 bytes, reserve=4,096 bytes. Measurement scope excludes imports, syscall callers and interrupt stack.
+- Stage 6 HPKG/EFI/ESP/ISO: PASS. STATIC_HPKG=PASS, EFI_ESP=PASS, LIVE_ISO_GENERATION=PASS. Package check: STOCK_KERNEL_DRIVER_IN_HPKG=ABSENT and APP_SERVER=PRESERVED. EFI BOOTX64.EFI matches compiled loader; loader SHA-256 8a08b7c28f38c8c239329986b92db15642bd00e56080a944d9aabbbc5e3c2a19.
+- Final status: OFFLINE_BCS0_PIPELINE=PASS; NATIVE_BCS0_BUILD=PASS; NATIVE_OUTPUT_RC2=PASS; STATIC_HPKG=PASS; EFI_ESP=PASS; LIVE_ISO_GENERATION=PASS.
+
+### Artifacts and hashes
+
+ISO: RenkuOS-N150-BCS0-Live-84.iso
+- Size: 323,813,376 bytes.
+- ISO SHA-256: 0348d07b4a58b710b27cb47bcb276c730576546f945bb8c33c86e3a5f402abaf.
+- GitHub artifact ID: 17786348843; artifact name: RenkuOS-N150-BCS0-Live-84.
+- ZIP SHA-256: 032cb5faa81b10e6e2038ef7f6abdd3f3a8e17db9227e4d575aec5b35974dd54.
+
+Diagnostics:
+- GitHub artifact ID: 17787631200; artifact name: CP37D-BCS0-offline-evidence-84.
+- ZIP SHA-256: a21be95b29b89d94c8d66f0220473502adb1b0e80f3895ffe7157827f08043e5.
+
+Both artifact ZIP archives were downloaded and SHA-256 checked against the GitHub artifact digests. The ISO was streamed from the downloaded ISO artifact ZIP and independently hashed; its digest matched 0348d07b4a58b710b27cb47bcb276c730576546f945bb8c33c86e3a5f402abaf. No ISO bytes were changed.
+
+### Explicit non-claims
+
+- ISO generated: YES.
+- ISO boot: NOT_RUN.
+- QEMU/OVMF: NOT_RUN.
+- Physical CHUWI GPU test: NOT_RUN.
+- Hardware acceptance: NOT_CLAIMED.
+- Hardware 2D/3D and media decode: NOT_QUALIFIED.
+
+Run #84 proves an offline BCS0-only native build, package, EFI/ESP and unbooted ISO pipeline. It does not prove that the ISO boots, that the physical N150 GPU accepts a submission, or that hardware 2D/3D/media decode work.
+
+### Owner-controlled next step
+
+The Project Owner will independently check ISO #84 on CHUWI. The expected Owner return is a hardware report containing:
+1. exact ISO SHA-256 verification, boot media/firmware mode, boot result, whether the desktop was reached, and relevant kernel logs;
+2. complete read-only n150-report output with PCI identity, DMAR/DRHD/RMRR/address width and EFI inventory;
+3. complete read-only n150-candidate-report output including platform_v1, platform_v2, platform_v3, cache_policy_v4 and candidate_execution;
+4. complete V4 branch evidence: reason/stage/item, valid flags, native/map statuses, owner and sample stability states, selected PAT, VM MOCS/PAT and L3CC states, sample0/sample1 MOCS3/PAT/L3CC values, cleanup status and first cleanup error;
+5. exact first_failure/failure_stage/native_status/cleanup_status/dma_transition/gpu_submission/verification/outcome values.
+
+The candidate report obtains V1–V4 status records through read-only diagnostic ioctls. The report must not be interpreted as a DMA transition or GPU submission. No DMA or submission is authorized by this documentation checkpoint.
+
+The Run #66 MEMORY_POLICY_REJECTED blocker remains open until the Owner's new V4 report identifies the exact refusal branch. Do not weaken VT-d/DMA, DMAR/RMRR, PCI lease, PFN pinning/lifetime, GGTT/PPGTT, cache-coherency, submission/retirement, rollback or quarantine safeguards. Future hardware submission requires separate explicit Owner approval.
 

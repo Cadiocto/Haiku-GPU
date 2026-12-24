@@ -1,3 +1,114 @@
+## CURRENT PROJECT STATE — RUN #84 COMPLETE · 2026-12-25
+
+Run #84 is a successful offline BCS0-only qualification. This closes the offline pipeline only; it does not claim that the ISO booted or that physical GPU acceleration was exercised.
+
+- Repository: Cadiocto/Haiku-GPU
+- Branch: fix/intel-extreme-n150
+- Source SHA used by Run #84: 6791affc2d567e61c7f335d0e54d21e1857015cc
+- Source parent: db3332eca6ebc00c7b1652f939bddc944a0387ee
+- Previous documentation checkpoint / branch HEAD before this update: 3db14f653089e3f9c9793528746ad909d0c65a1e
+- Pinned RenkuOS/Haiku source: 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+- Actions Run #84: 51631553376; job 159591846793; workflow conclusion SUCCESS; job completed 2026-12-24 17:22:31 UTC.
+- Workflow: https://github.com/Cadiocto/Haiku-GPU/actions/runs/51631553376
+
+### Run #84 final stage matrix
+
+| Stage | Result | Verified scope |
+|---|---|---|
+| Stage 0 | PASS | Repository integrity |
+| Pinned RenkuOS checkout / hash | PASS | Exact pinned commit, clean worktree |
+| Stage 1 | PASS | CP37-D BCS0 host suite and full-project host suite |
+| Stage 2 | PASS | CP35 immutable baseline replay |
+| Stage 3 | PASS | Disposable BCS0 source/image staging |
+| Stage 4 | PASS | Native BCS0 Jam targets and minimum-anyboot |
+| Stage 5 | PASS | Native output inventory and immutable RC2 qualification |
+| Stage 6 | PASS | Static HPKG, EFI/ESP verification and Live ISO generation |
+| Artifact uploads | PASS | ISO artifact and offline diagnostics artifact |
+
+Stage timing from the Actions job:
+- Stage 1: 17:10:17–17:11:10 UTC.
+- Stage 2: 17:11:10–17:11:52 UTC.
+- Stage 3: 17:11:52–17:11:53 UTC.
+- Stage 4: 17:11:53–17:22:22 UTC.
+- Stage 5: 17:22:22–17:22:23 UTC.
+- Stage 6: 17:22:23–17:22:25 UTC.
+- ISO artifact upload: 17:22:25–17:22:28 UTC.
+- Diagnostics upload: 17:22:28–17:22:29 UTC.
+
+### Native output and RC2 evidence
+
+- Native ELF64 x86-64 targets: 9/9 PASS.
+- RC2 immutable baseline: 3/3 matched.
+- RC2 accelerant binaries: 2/2 identical.
+- Native BCS0 stack audit: PASS.
+- Probe fixed frame: 2,824 bytes; estimated direct in-module chain: 3,080 bytes; kernel usable stack: 16,384 bytes with 4,096-byte reserve. Audit scope excludes imported functions, syscall callers and interrupt stack.
+- Static HPKG: PASS; stock kernel driver absent from the package; app_server preserved.
+- EFI/ESP: PASS; EFI BOOTX64.EFI matches the compiled loader. Loader SHA-256: 8a08b7c28f38c8c239329986b92db15642bd00e56080a944d9aabbbc5e3c2a19.
+- RC2 reference: Run 50750119798, artifact renku-n150-24; reference SHA256SUMS PASS and accelerant manifest 2/2 identical. RC2 itself was not modified.
+
+### Generated ISO and artifacts
+
+ISO filename: RenkuOS-N150-BCS0-Live-84.iso
+ISO size: 323,813,376 bytes
+ISO SHA-256: 0348d07b4a58b710b27cb47bcb276c730576546f945bb8c33c86e3a5f402abaf
+
+ISO artifact:
+- Artifact ID: 17786348843
+- Name: RenkuOS-N150-BCS0-Live-84
+- ZIP SHA-256: 032cb5faa81b10e6e2038ef7f6abdd3f3a8e17db9227e4d575aec5b35974dd54
+- Downloaded archive SHA-256 independently matched; SHA-256 of the ISO streamed from that archive independently matched the ISO digest above.
+
+Diagnostics artifact:
+- Artifact ID: 17787631200
+- Name: CP37D-BCS0-offline-evidence-84
+- ZIP SHA-256: a21be95b29b89d94c8d66f0220473502adb1b0e80f3895ffe7157827f08043e5
+- Downloaded archive SHA-256 independently matched.
+
+### Mandatory qualification limits
+
+- ISO generated: YES.
+- ISO boot: NOT_RUN.
+- QEMU/OVMF: NOT_RUN.
+- Physical CHUWI MiniBook X N150 GPU test: NOT_RUN.
+- Hardware acceptance: NOT_CLAIMED.
+- Hardware 2D acceleration: NOT_QUALIFIED.
+- Hardware RCS/3D acceleration: NOT_QUALIFIED.
+- Mesa/Iris/OpenGL hardware rendering: NOT_QUALIFIED.
+- Hardware video decode / media decode: NOT_QUALIFIED.
+- Full desktop composition and media stack: NOT_QUALIFIED.
+
+Run #84 is strictly an offline BCS0-only build/package/ISO qualification. Nine valid native ELF outputs and two unchanged RC2 accelerants do not demonstrate that BCS0 has been exercised on the physical GPU, and do not demonstrate full 2D/3D or media functionality.
+
+### Open physical blocker and Owner handoff
+
+The last physical Owner evidence remains Run #66:
+- first_failure=MEMORY_POLICY_REJECTED
+- failure_stage=acquire_policy
+- native_status=-2147483633
+- cleanup_status=0
+- dma_transition=NOT_STARTED
+- gpu_submission=NONE
+- verification=NONE
+- outcome=BLOCKED
+
+This blocker remains OPEN until a new Owner hardware report from ISO #84 is received and the exact V4 cache-policy refusal branch is identified. No cache-policy threshold, MOCS/PAT/L3CC acceptance rule or isolation rule may be weakened to make the report pass.
+
+Next action belongs to the Project Owner: independently verify the ISO hash, boot ISO #84 on the CHUWI and return a read-only hardware report. The expected report includes the complete n150-report output and candidate-report V1/V2/V3/V4 output, particularly the V4 cache_policy_v4 record:
+- reason, stage and item;
+- valid_flags and native_status;
+- map_mocs_pat_status and map_l3cc_status;
+- owner_state and sample_stability;
+- selected_pat and VM MOCS/PAT and L3CC states;
+- both MOCS3 samples, all PAT sample words and both L3CC pair samples;
+- cleanup_status and cleanup_first_error;
+- candidate_execution and exact first failure/stage.
+
+Also retain device identity (8086:46D4 / subsystem 1E50:8039), DMAR/DRHD/RMRR/address-width evidence, EFI inventory, boot result, kernel logs and whether the desktop was reached. The diagnostics are read-only; do not infer submission or DMA from a successful probe. No physical test was run by this executor.
+
+After the Owner report, classify the actual V4 refusal before proposing a narrowly scoped M0 fix. Any future DMA transition or GPU submission requires separate explicit Owner approval. Then continue M0/M1 physical BCS0 qualification, full 2D and display composition, RCS/3D, Mesa/Iris/OpenGL, VCS/VDBox hardware decode, Media Kit integration, recovery/soak and full release work. The current pipeline and ISO remain BCS0-only.
+
+Documentation-only checkpoint: the next commit must modify only the nine requested Markdown files. Do not modify source files, workflow files, RC2, generated ISO or artifact contents.
+
 ## CURRENT EXECUTION STATE — 2026-12-24 17:13 UTC · Run #84
 
 - Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.

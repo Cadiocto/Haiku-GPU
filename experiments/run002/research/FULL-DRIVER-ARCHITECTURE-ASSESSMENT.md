@@ -1,3 +1,17 @@
+## Run #84 qualification update — 2026-12-25
+
+Run #84 is a full PASS for the existing offline BCS0 qualification pipeline, not for the complete GPU/media product.
+
+Evidence:
+- Actions 51631553376, job 159591846793; source 6791affc2d567e61c7f335d0e54d21e1857015cc; pinned RenkuOS source 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d.
+- Stage0 repository integrity, Stage1 BCS0 and full-project host suites, Stage2 CP35 replay, Stage3 source staging, Stage4 native Jam/minimum-anyboot, Stage5 output/RC2, Stage6 HPKG/EFI/ESP/ISO: all PASS.
+- Nine ELF64 x86-64 native targets passed inventory; RC2 reference baseline 3/3 matched; RC2 accelerants 2/2 identical; native BCS0 stack audit PASS.
+- Static HPKG passed; app_server preserved; stock kernel driver absent; EFI BOOTX64.EFI matches the compiled loader; unbooted ISO generated.
+- ISO RenkuOS-N150-BCS0-Live-84.iso, SHA-256 0348d07b4a58b710b27cb47bcb276c730576546f945bb8c33c86e3a5f402abaf; artifact 17786348843, ZIP SHA-256 032cb5faa81b10e6e2038ef7f6abdd3f3a8e17db9227e4d575aec5b35974dd54. Diagnostics artifact 17787631200, ZIP SHA-256 a21be95b29b89d94c8d66f0220473502adb1b0e80f3895ffe7157827f08043e5. Both archive digests and the inner ISO digest were independently checked.
+- Explicit limits: ISO boot NOT_RUN; QEMU/OVMF NOT_RUN; physical CHUWI GPU test NOT_RUN; hardware acceptance NOT_CLAIMED. Hardware 2D/3D, Mesa/Iris/OpenGL and video decode remain NOT_QUALIFIED. This pipeline is BCS0-only.
+- Owner hardware blocker still Run66 MEMORY_POLICY_REJECTED/acquire_policy/-2147483633, cleanup 0; DMA NOT_STARTED; GPU submission NONE. It remains open until the Owner returns the full V4 report from ISO84.
+- Next: Owner verifies the ISO on CHUWI and provides read-only n150-report plus candidate-report V1/V2/V3/V4. The V4 reason/stage/item, valid flags, map statuses, owner/sample stability, selected PAT, VM MOCS/PAT/L3CC states, sample values and cleanup status must identify the refusal branch. No physical test was performed by this executor; any DMA/submission needs separate Owner approval.
+
 ## Qualification evidence update — 2026-12-24 17:13 UTC
 
 - Run83 passed full Stage1 BCS0 and full-project host suites, CP35 immutable baseline replay and BCS0 source staging. Stage4 failed due a stale raw V4 module acquire/release pair in Run002ReportDriver.cpp.
