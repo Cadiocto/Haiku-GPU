@@ -35,6 +35,12 @@ def check(name, code, *tokens, legacy=False):
     return out.stdout
 
 
+def report_line(output, prefix):
+    lines = [line for line in output.splitlines() if line.startswith(prefix)]
+    assert len(lines) == 1, (prefix, lines, output)
+    return lines[0]
+
+
 clean = check(
     "not_run", 0,
     "candidate_execution=NOT_RUN startup=0 teardown=0",
@@ -43,6 +49,16 @@ clean = check(
     "platform_v3=valid version=3 size=128",
     "cache_policy_v4=valid version=4 size=248",
 )
+# V2 uses its legacy INT32_MIN sentinel because the V2 ABI has no
+# cleanupReported field. V3 independently reports the presence bit.
+v2_clean = report_line(clean, "platform_v2=")
+assert "cleanup_status=NOT_REPORTED" in v2_clean
+assert "cleanup_native_status=-2147483648" in v2_clean
+v3_clean = report_line(clean, "platform_v3=")
+assert "cleanup_reported=0" in v3_clean
+assert "cleanup_status=NOT_REPORTED" in v3_clean
+assert "cleanup_native_status=-2147483648" in v3_clean
+
 # Only the read-only probe prefix is historical, not the candidate report.
 # This is a format check, not a guest boot or a qualification result.
 prefix = (run / "evidence/R17-USB-QEMU.txt").read_text().split("probe_only ", 1)
@@ -98,9 +114,20 @@ for case, code, outcome, status in (
         "platform_v3=valid version=3 size=128", "cache_policy_v4=valid version=4 size=248",
         "gpu_submission=NONE",
     )
+    if case == "prior_tree":
+        v3_line = report_line(text, "platform_v3=")
+        assert "cleanup_reported=1" in v3_line and "cleanup_status=OK" in v3_line
+    if case == "cleanup":
+        v2_line = report_line(text, "platform_v2=")
+        v3_line = report_line(text, "platform_v3=")
+        assert "cleanup_status=FAILED" in v2_line
+        assert "cleanup_reported=1" in v3_line and "cleanup_status=FAILED" in v3_line
     if case == "cleanup_oom":
-        assert "cleanup_reported=1" in text
         assert "platform_v2=valid" not in text and "platform_v3=valid" in text
+        v3_line = report_line(text, "platform_v3=")
+        assert "cleanup_reported=1" in v3_line
+        assert "cleanup_status=FAILED" in v3_line
+        assert "cleanup_native_status=-2147483648" in v3_line
     try:
         verify(probe + text + trailer)
     except ValueError:

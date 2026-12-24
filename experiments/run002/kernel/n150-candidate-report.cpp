@@ -26,9 +26,18 @@ static const char* awName(uint32_t value,bool known)
 	if (value==0) return "absent";
 	return value==1 ? "1" : value==2 ? "2" : "invalid";
 }
-static const char* cleanupName(int32_t value)
+// V2 has no cleanupReported bit; its legacy sentinel is the only
+// representation of an unreported cleanup result.
+static const char* cleanupNameV2(int32_t value)
 {
 	if (value==N150_NATIVE_STATUS_UNSET) return "NOT_REPORTED";
+	return value==0 ? "OK" : "FAILED";
+}
+// V3 carries an explicit presence bit. INT32_MIN is therefore a reportable
+// failure value whenever cleanupReported is set.
+static const char* cleanupNameV3(int32_t value,bool reported)
+{
+	if (!reported) return "NOT_REPORTED";
 	return value==0 ? "OK" : "FAILED";
 }
 static void printV1(const n150_platform_status& p)
@@ -54,8 +63,7 @@ static void printV2(const n150_platform_status_v2& v)
 		p.engines,p.failedEngine,p.parked,p.restored,pictureName(p.picture),
 		p.cap,p.ecap,awName(p.priorAw,p.formatKnown),awName(p.selectedAw,p.formatKnown),
 		p.formatKnown,n150_failure_name(v.firstFailure),n150_failure_stage_name(v.failureStage),
-		v.nativeStatus,x.cleanupReported
-			? (v.cleanupStatus==0 ? "OK" : "FAILED") : "NOT_REPORTED",v.cleanupStatus,
+		v.nativeStatus,cleanupNameV2(v.cleanupStatus),v.cleanupStatus,
 		n150_dma_transition_name(v.dmaTransition),n150_gpu_submission_name(v.gpuSubmission),
 		n150_verification_name(v.verification),n150_report_outcome_name(v.outcome));
 }
@@ -68,7 +76,7 @@ static void printV3(const n150_platform_status_v3& x)
 		" dma_transition=%s gpu_submission=%s verification=%s outcome=%s\n",
 		x.version,x.size,x.cleanupReported,x.reserved,
 		n150_failure_name(v.firstFailure),n150_failure_stage_name(v.failureStage),
-		v.nativeStatus,cleanupName(v.cleanupStatus),v.cleanupStatus,
+		v.nativeStatus,cleanupNameV3(v.cleanupStatus,x.cleanupReported!=0),v.cleanupStatus,
 		n150_dma_transition_name(v.dmaTransition),n150_gpu_submission_name(v.gpuSubmission),
 		n150_verification_name(v.verification),n150_report_outcome_name(v.outcome));
 }
