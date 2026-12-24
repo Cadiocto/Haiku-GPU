@@ -33,6 +33,9 @@ struct DmaSessionOwner {
 	bool verify(uint64_t e) const { return e==epoch(); }
 	CopyMemoryPolicy policy(uint64_t) const { return {}; }
 	bool release() { return true; }
+	bool parkForCachePolicy() { return true; }
+	bool cachePolicyParked() { return true; }
+	bool unparkAfterCachePolicy() { return true; }
 	int32_t nativeStatus() const { return 0; }
 	void reportCleanup(int32_t) {}
 	void reportFailure(uint32_t,uint32_t,int32_t) {}
@@ -103,8 +106,17 @@ int main()
 	session.reportCachePolicy(epoch,forwarded);
 	assert(owner.lastEpoch==epoch);
 	assert(owner.lastEvidence.reason==CACHE_POLICY_MAP_L3CC_FAILED);
+	assert(session.cacheQuiesceFn(session.cookie));
+	assert(session.cacheQuiescedFn(session.cookie));
+	assert(session.cacheResumeFn(session.cookie));
 	auto missingCallback=session;
 	missingCallback.cachePolicyFn=nullptr;
+	assert(!missingCallback.valid());
+	missingCallback=session; missingCallback.cacheQuiesceFn=nullptr;
+	assert(!missingCallback.valid());
+	missingCallback=session; missingCallback.cacheQuiescedFn=nullptr;
+	assert(!missingCallback.valid());
+	missingCallback=session; missingCallback.cacheResumeFn=nullptr;
 	assert(!missingCallback.valid());
 
 	// The actual Platform46d4 cache evidence state accepts only its exact

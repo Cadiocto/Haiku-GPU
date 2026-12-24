@@ -338,4 +338,57 @@ assert "CP37D_HOST_HPKG_PRECREATE=PASS" in extract_anyboot
 assert "CP37D_HOST_HPKG_EXTRACTION=PASS" in extract_anyboot
 assert "CP37D_AFTER_BOOT_REPORT_EXTRACTION=PASS" in extract_anyboot
 
+
+# Run #85: global Gen12 MOCS/PAT/L3CC is an owned initialization lifecycle,
+# not a read-only comparison against assumed firmware defaults.
+cache_policy = read(RUN / "kernel" / "NativeCachePolicy.cpp")
+cache_policy_h = read(RUN / "kernel" / "NativeCachePolicy.h")
+cache_evidence = read(RUN / "kernel" / "CachePolicyEvidence.h")
+for token in (
+    "kGlobalMocsCount=64", "kPrivatePatCount=8", "kL3ccCount=32",
+    "gen12MocsEntry", "gen12L3ccPair", "snapshotTables()", "programTables()",
+    "restoreTables()", "fOwner.quiesce", "fOwner.quiesced",
+    "fOwner.unquiesce", "B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA",
+    "CACHE_VALID_TABLES_READY", "kExpectedPat[8]={3,1,2,0,3,3,3,3}",
+):
+    assert token in cache_policy, f"cache-table initialization contract missing: {token}"
+for token in (
+    "globalMocs3==0x05", "pat[1]==1", "pat[2]==2", "pat[3]==0",
+    "l3Pair==UINT32_C(0x00100030)", "return p==3",
+):
+    assert token in cache_policy_h, f"Gen12 PAT/MOCS/L3CC profile mismatch: {token}"
+for token in (
+    "CACHE_POLICY_TABLE_INIT_FAILED", "CACHE_POLICY_QUIESCE_FAILED",
+    "CACHE_POLICY_PAT_TABLE_MISMATCH", "CACHE_VALID_TABLES_READY",
+):
+    assert token in cache_evidence, f"missing V4 cache-table evidence: {token}"
+
+# VT-d activation is a temporary all-engine park, not a permanent engine stop:
+# after verified root activation BCS0 resumes for the copy job; before restoring
+# the predecessor every engine is parked again.
+translated_dma = read(RUN / "kernel" / "NativeTranslatedDma.cpp")
+seal = translated_dma.split("bool NativeTranslatedDma::seal()", 1)[1].split(
+    "bool NativeTranslatedDma::drop()", 1
+)[0]
+drop = translated_dma.split("bool NativeTranslatedDma::drop()", 1)[1].split(
+    "bool NativeTranslatedDma::release()", 1
+)[0]
+assert seal.index("fRegisters.activate(") < seal.index("fHandoff.unpark(")
+assert seal.index("fHandoff.unpark(") < seal.index("record(N150_ACTIVE)")
+assert "fParkAttempted=false;" in seal
+assert drop.index("fHandoff.park(") < drop.index("fRegisters.restore()")
+assert drop.index("fHandoff.parked(") < drop.index("fRegisters.restore()")
+assert drop.index("fRegisters.restore()") < drop.index("fHandoff.unpark(")
+assert "!fCacheParkAttempted" in drop
+assert "fCacheParkAttempted" in translated_dma.split(
+    "bool NativeTranslatedDma::release()", 1
+)[1]
+
+# Cache-policy register writes can only happen through the guarded write path.
+assert "fOwner.quiesced(fOwner.cookie,fEpoch)" in cache_policy
+assert "if (!written || !held(fEpoch)" in cache_policy
+assert "if (!snapshotTables())" in cache_policy
+assert "if (!programTables())" in cache_policy
+assert "!restoreTables())" in cache_policy
+
 print("PASS: CP37-D BFS extraction validates host output prerequisites and keeps HPKG plus --after-boot copies in single relative-path bfs_shell sessions")

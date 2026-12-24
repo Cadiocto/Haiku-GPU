@@ -11,6 +11,15 @@ NativeCopySession::NativeCopySession(DmaSession dma,NativePowerOwner power,
 		[](void* c,uint64_t epoch) { return static_cast<NativeCopySession*>(c)->powered(epoch); },
 		[](void* c,uint64_t epoch,const CachePolicyDiagnostic& evidence) {
 			static_cast<NativeCopySession*>(c)->fDma.reportCachePolicy(epoch,evidence);
+		},
+		[](void* c,uint64_t) {
+			return static_cast<NativeCopySession*>(c)->fDma.cacheQuiesce();
+		},
+		[](void* c,uint64_t) {
+			return static_cast<NativeCopySession*>(c)->fDma.cacheQuiesced();
+		},
+		[](void* c,uint64_t) {
+			return static_cast<NativeCopySession*>(c)->fDma.cacheResume();
 		}}),
 	  fTopology({this,[](void* c,uint64_t epoch) { return static_cast<NativeCopySession*>(c)->powered(epoch); }}),
 	  fMmio(makeFence(this)),

@@ -19,6 +19,9 @@ struct Mock {
 	uint8_t reads[2][1024]{};
 	bool owner=true;
 	unsigned ownerCalls=0,loseOwnerAt=0;
+	bool quiesceAllowed=true,resumeAllowed=true,partialPark=false,quiesced=false;
+	unsigned quiesceCalls=0,resumeCalls=0,writes=0,failWriteAt=0,failWriteFrom=0,corruptWriteAt=0;
+	unsigned liveReads[2][1024]{};
 	unsigned pageConflict=0;
 	bool pageFound[2]{};
 	uint32_t pageStateValue[2]{};
@@ -72,13 +75,49 @@ uint32_t readRegister(void* cookie,const volatile uint32_t* view,unsigned index)
 {
 	auto& m=*static_cast<Mock*>(cookie);
 	const int which=view==m.mocs ? 0 : 1;
-	const unsigned n=++m.reads[which][index];
+	++m.reads[which][index];
 	uint32_t value=view[index];
-	if (m.unstableView==which+1 && m.unstableIndex==index && n==2)
-		value=m.unstableValue;
-	if (m.unstableView==which+1 && m.unstableIndex2==index && n==2)
-		value=m.unstableValue2;
+	// Instability injections are restricted to the live samples after the
+	// full register-table programming/readback phase has completed.
+	if (!m.quiesced) {
+		const unsigned n=++m.liveReads[which][index];
+		if (m.unstableView==which+1 && m.unstableIndex==index && n==2)
+			value=m.unstableValue;
+		if (m.unstableView==which+1 && m.unstableIndex2==index && n==2)
+			value=m.unstableValue2;
+	}
 	return value;
+}
+bool writeRegister(void* cookie,volatile uint32_t* view,unsigned index,uint32_t value)
+{
+	auto& m=*static_cast<Mock*>(cookie);
+	const unsigned call=++m.writes;
+	if (!m.quiesced || call==m.failWriteAt || (m.failWriteFrom && call>=m.failWriteFrom))
+		return false;
+	view[index]=value;
+	if (call==m.corruptWriteAt) view[index]^=1;
+	return true;
+}
+bool quiesce(void* cookie,uint64_t)
+{
+	auto& m=*static_cast<Mock*>(cookie);
+	++m.quiesceCalls;
+	if (m.partialPark) m.quiesced=true;
+	if (!m.quiesceAllowed) return false;
+	m.quiesced=true;
+	return true;
+}
+bool isQuiesced(void* cookie,uint64_t)
+{
+	return static_cast<Mock*>(cookie)->quiesced;
+}
+bool resume(void* cookie,uint64_t)
+{
+	auto& m=*static_cast<Mock*>(cookie);
+	++m.resumeCalls;
+	if (!m.resumeAllowed) return false;
+	m.quiesced=false;
+	return true;
 }
 }
 area_id map_physical_memory(const char*,uint64_t,size_t,unsigned,unsigned,void**) { return B_NOT_ALLOWED; }
@@ -87,12 +126,13 @@ const vm_page* vm_lookup_page(uint64_t) { return nullptr; }
 
 static void initialize(Mock& m)
 {
-	m.mocs[3]=5;
-	m.mocs[0x800/4]=3;
-	m.mocs[0x804/4]=0;
-	m.mocs[0x808/4]=2;
-	m.mocs[0x80c/4]=3;
-	m.l3[0x24/4]=0x00100000;
+	for (unsigned i=0;i<1024;++i) {
+		m.mocs[i]=0x90000000u+i;
+		m.l3[i]=0xa0000000u+i;
+	}
+	m.mocs[3]=0x31; // exact Run #84 owner-observed firmware value
+	for (unsigned i=0;i<8;++i) m.mocs[0x800/4+i]=3;
+	m.l3[0x24/4]=0x00170013; // exact Run #84 LNCFCMOCS1 value
 }
 static NativeCachePolicy makePolicy(Mock& m)
 {
@@ -100,11 +140,15 @@ static NativeCachePolicy makePolicy(Mock& m)
 	guard.cookie=&m;
 	guard.held=ownerHeld;
 	guard.diagnostic=diagnostic;
+	guard.quiesce=quiesce;
+	guard.quiesced=isQuiesced;
+	guard.unquiesce=resume;
 	guard.io.cookie=&m;
 	guard.io.pageState=pageState;
 	guard.io.map=mapPage;
 	guard.io.unmap=unmapPage;
 	guard.io.read32=readRegister;
+	guard.io.write32=writeRegister;
 	return NativeCachePolicy(guard);
 }
 int main()
@@ -123,14 +167,43 @@ int main()
 		assert(m.last.validFlags&CACHE_VALID_SAMPLE_STABILITY);
 		assert(m.last.validFlags&CACHE_VALID_SELECTED_PAT);
 		assert(m.last.sampleStability==CACHE_SAMPLE_STABLE);
+		assert(m.last.validFlags&CACHE_VALID_TABLES_READY);
 		assert(validCachePolicyDiagnostic(m.last));
+		// Check the complete Gen12 table, not just the entries consumed by
+		// the BCS0 validator.
+		uint32_t expectedMocs[64];
+		uint16_t expectedL3[64];
+		for (unsigned i=0;i<64;++i) { expectedMocs[i]=0x37; expectedL3[i]=0x30; }
+		auto set=[&](unsigned i,uint32_t mocs,uint16_t l3) {
+			expectedMocs[i]=mocs; expectedL3[i]=l3;
+		};
+		set(2,0x37,0x30); set(3,0x05,0x10); set(4,0x05,0x30); set(5,0x37,0x10);
+		set(6,0x17,0x10); set(7,0x17,0x30); set(8,0x27,0x10); set(9,0x27,0x30);
+		set(10,0x77,0x10); set(11,0x77,0x30); set(12,0x57,0x10); set(13,0x57,0x30);
+		set(14,0x67,0x10); set(15,0x67,0x30); set(16,0x4005,0x10); set(17,0x4005,0x30);
+		set(18,0x60037,0x30); set(19,0x737,0x30); set(20,0x337,0x30); set(21,0x137,0x30);
+		set(22,0x3b7,0x30); set(23,0x7b7,0x30);
+		set(48,0x37,0x30); set(49,0x05,0x30); set(50,0x37,0x10); set(51,0x05,0x10);
+		set(60,0x37,0x10); set(61,0x05,0x30); set(62,0x37,0x10); set(63,0x37,0x10);
+		for (unsigned i=0;i<64;++i) assert(m.mocs[i]==expectedMocs[i]);
+		const uint32_t expectedPat[8]={3,1,2,0,3,3,3,3};
+		for (unsigned i=0;i<8;++i) assert(m.mocs[0x800/4+i]==expectedPat[i]);
+		for (unsigned i=0;i<32;++i) {
+			const uint32_t pair=uint32_t(expectedL3[i*2])|(uint32_t(expectedL3[i*2+1])<<16);
+			assert(m.l3[0x20/4+i]==pair);
+		}
 		unsigned pat=99;
-		assert(policy.privatePat(42,pat) && pat==1);
+		assert(policy.privatePat(42,pat) && pat==3);
 		assert(validCachePolicyDiagnostic(m.last));
+		assert(!m.quiesced && m.quiesceCalls==1 && m.resumeCalls==1);
 		assert(policy.close()==B_OK);
 		assert(m.lastEpoch==42); // cleanup evidence is published before epoch reset
 		assert(m.mapCalls==2 && m.unmapCalls==2);
 		assert(m.last.reason==CACHE_POLICY_NONE);
+		assert(m.mocs[3]==0x31 && m.mocs[0]==0x90000000u);
+		for (unsigned i=0;i<8;++i) assert(m.mocs[0x800/4+i]==3);
+		assert(m.l3[0x24/4]==0x00170013);
+		assert(!m.quiesced && m.quiesceCalls==2 && m.resumeCalls==2);
 		assert(m.last.validFlags&CACHE_VALID_OPEN_COMPLETE);
 		assert(m.last.cleanupStatus==B_OK);
 		assert(m.last.validFlags&CACHE_VALID_CLEANUP_COMPLETE);
@@ -179,88 +252,95 @@ int main()
 		Mock m{}; initialize(m); m.pageConflict=1; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED);
 		assert(m.last.reason==CACHE_POLICY_VM_DESCRIPTOR_CONFLICT_MOCS_PAT);
-		assert(m.mapCalls==0);
+		assert(m.mapCalls==0 && p.close()==B_OK);
 	}
 	{
 		Mock m{}; initialize(m); m.pageConflict=2; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED);
 		assert(m.last.reason==CACHE_POLICY_VM_DESCRIPTOR_CONFLICT_L3CC);
-		assert(m.mapCalls==1 && m.unmapCalls==1);
+		assert(m.mapCalls==1 && p.close()==B_OK && m.unmapCalls==1);
 	}
 	// Owner loss before and after each mapping.
 	{
 		Mock m{}; initialize(m); m.loseOwnerAt=2; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED);
 		assert(m.last.reason==CACHE_POLICY_OWNER_LOST_BEFORE_MAP_MOCS_PAT);
-		assert(m.mapCalls==0);
+		assert(m.mapCalls==0 && p.close()==B_OK);
 	}
 	{
 		Mock m{}; initialize(m); m.loseOwnerAt=3; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED);
 		assert(m.last.reason==CACHE_POLICY_OWNER_LOST_AFTER_MAP_MOCS_PAT);
-		assert(m.mapCalls==1 && m.unmapCalls==1);
+		assert(m.mapCalls==1 && p.close()==B_OK && m.unmapCalls==1);
 	}
 	{
 		Mock m{}; initialize(m); m.loseOwnerAt=4; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED);
 		assert(m.last.reason==CACHE_POLICY_OWNER_LOST_BEFORE_MAP_L3CC);
-		assert(m.mapCalls==1 && m.unmapCalls==1);
+		assert(m.mapCalls==1 && p.close()==B_OK && m.unmapCalls==1);
 	}
 	{
 		Mock m{}; initialize(m); m.loseOwnerAt=5; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED);
 		assert(m.last.reason==CACHE_POLICY_OWNER_LOST_AFTER_MAP_L3CC);
-		assert(m.mapCalls==2 && m.unmapCalls==2);
+		assert(m.mapCalls==2 && p.close()==B_OK && m.unmapCalls==2);
 	}
 	// Each real map operation has its own native failure and null-view branch.
 	{
 		Mock m{}; initialize(m); m.failMapAt=1; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==-71);
 		assert(m.last.reason==CACHE_POLICY_MAP_MOCS_PAT_FAILED);
+		assert(p.close()==B_OK);
 		assert(m.last.mapMocsPatStatus==-71);
 	}
 	{
 		Mock m{}; initialize(m); m.failMapAt=2; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==-72);
 		assert(m.last.reason==CACHE_POLICY_MAP_L3CC_FAILED);
-		assert(m.last.mapL3ccStatus==-72 && m.unmapCalls==1);
+		assert(m.last.mapL3ccStatus==-72);
+		assert(p.close()==B_OK && m.unmapCalls==1);
 	}
 	{
 		Mock m{}; initialize(m); m.nullMapAt=1; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==B_BAD_DATA);
 		assert(m.last.reason==CACHE_POLICY_MAP_MOCS_PAT_NULL);
-		assert(m.unmapCalls==1);
+		assert(p.close()==B_OK && m.unmapCalls==1);
 	}
 	{
 		Mock m{}; initialize(m); m.nullMapAt=2; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==B_BAD_DATA);
 		assert(m.last.reason==CACHE_POLICY_MAP_L3CC_NULL);
-		assert(m.unmapCalls==2);
+		assert(p.close()==B_OK && m.unmapCalls==2);
 	}
-	// Values used by the existing predicate are diagnosed without relaxing it.
+	// The Run #84 firmware values are snapshotted, replaced with the complete
+	// Gen12 profile, and restored on close; they are not treated as an ABI.
 	{
 		Mock m{}; initialize(m); m.mocs[3]=4; auto p=makePolicy(m);
-		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED);
-		assert(m.last.reason==CACHE_POLICY_MOCS3_MISMATCH);
-		assert(m.last.samples[0].mocs3==4);
+		assert(p.open(42,{kBar,kBytes})==B_OK);
+		assert(m.mocs[3]==0x05);
+		assert(p.close()==B_OK && m.mocs[3]==4);
 	}
 	{
 		Mock m{}; initialize(m); m.mocs[0x800/4]=2; auto p=makePolicy(m);
-		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED);
-		assert(m.last.reason==CACHE_POLICY_PAT0_MISMATCH);
+		assert(p.open(42,{kBar,kBytes})==B_OK);
+		assert(m.mocs[0x800/4]==3 && m.mocs[0x804/4]==1);
+		assert(p.close()==B_OK);
 	}
 	{
 		Mock m{}; initialize(m); m.l3[0x24/4]=0x00110000; auto p=makePolicy(m);
-		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED);
-		assert(m.last.reason==CACHE_POLICY_L3CC_MISMATCH);
+		assert(p.open(42,{kBar,kBytes})==B_OK);
+		assert(m.l3[0x24/4]==0x00100030);
+		assert(p.close()==B_OK && m.l3[0x24/4]==0x00110000);
 	}
-	// Stable but unavailable PAT table versus a table changing between samples.
+	// A firmware PAT table with no Gen12 UC entry is repaired to PAT3=UC.
 	{
 		Mock m{}; initialize(m);
 		m.mocs[0x804/4]=1; m.mocs[0x808/4]=2; m.mocs[0x80c/4]=3;
 		auto p=makePolicy(m);
-		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED);
-		assert(m.last.reason==CACHE_POLICY_NO_COMMON_PAT);
+		assert(p.open(42,{kBar,kBytes})==B_OK);
+		unsigned pat=0;
+		assert(p.privatePat(42,pat) && pat==3);
+		assert(p.close()==B_OK);
 	}
 	{
 		Mock m{}; initialize(m);
@@ -287,18 +367,21 @@ int main()
 		m.unstableValue=4; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED);
 		assert(m.last.reason==CACHE_POLICY_SAMPLE_UNSTABLE_MOCS3);
+		assert(p.close()==B_OK);
 	}
 	{
 		Mock m{}; initialize(m); m.unstableView=1; m.unstableIndex=0x800/4;
 		m.unstableValue=2; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED);
-		assert(m.last.reason==CACHE_POLICY_SAMPLE_UNSTABLE_PAT0);
+		assert(m.last.reason==CACHE_POLICY_SAMPLE_UNSTABLE_PAT_INDEX);
+		assert(p.close()==B_OK);
 	}
 	{
 		Mock m{}; initialize(m); m.unstableView=2; m.unstableIndex=0x24/4;
 		m.unstableValue=0x00110000; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED);
 		assert(m.last.reason==CACHE_POLICY_SAMPLE_UNSTABLE_L3CC3);
+		assert(p.close()==B_OK);
 	}
 	// Owner loss after a previously successful sampling pass retains mappings.
 	{
@@ -317,23 +400,67 @@ int main()
 		Mock m{}; initialize(m); auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==B_OK);
 		unsigned firstPat=99;
-		assert(p.privatePat(42,firstPat) && firstPat==1);
+		assert(p.privatePat(42,firstPat) && firstPat==3);
 		m.mocs[0x800/4+firstPat]=1;
 		unsigned pat=0;
 		assert(!p.privatePat(42,pat));
-		assert(m.last.reason==CACHE_POLICY_SELECTED_PAT_UNUSABLE);
-		assert(m.last.item==CACHE_ITEM_PAT1);
+		assert(m.last.reason==CACHE_POLICY_PAT_TABLE_MISMATCH);
+		assert(m.last.item==CACHE_ITEM_PAT_TABLE);
 		const int unmaps=m.unmapCalls;
 		assert(p.close()==B_BUSY);
 		assert(m.unmapCalls==unmaps);
 		assert(p.open(42,{kBar,kBytes})==B_BUSY);
 		assert(m.mapCalls==2);
 	}
+	// Cache tables cannot be touched unless the engine-park callback proves
+	// every affected engine stopped; no write is attempted on refusal.
+	{
+		Mock m{}; initialize(m); m.quiesceAllowed=false; auto p=makePolicy(m);
+		assert(p.open(42,{kBar,kBytes})==B_BUSY);
+		assert(m.writes==0 && m.quiesceCalls==1);
+		assert(p.close()==B_OK && m.unmapCalls==2);
+	}
+	// Partial park refusal is unwound; no MMIO write is made before the
+	// callback proves the engines have reached the parked state.
+	{
+		Mock m{}; initialize(m); m.partialPark=true; m.quiesceAllowed=false; auto p=makePolicy(m);
+		assert(p.open(42,{kBar,kBytes})==B_BUSY);
+		assert(m.writes==0 && m.quiesced);
+		assert(p.close()==B_OK && !m.quiesced && m.resumeCalls==1);
+	}
+	// A successful write which fails readback is treated exactly like a
+	// partial initialization and restores the snapshot before resuming.
+	{
+		Mock m{}; initialize(m); const uint32_t oldMocs3=m.mocs[3];
+		m.corruptWriteAt=10; auto p=makePolicy(m);
+		assert(p.open(42,{kBar,kBytes})==B_BAD_DATA);
+		assert(p.close()==B_OK && m.mocs[3]==oldMocs3 && !m.quiesced);
+	}
+	// A partial programming failure restores all 104 original registers before
+	// the engines resume; the failed candidate must not leave mixed tables.
+	{
+		Mock m{}; initialize(m); const uint32_t oldMocs3=m.mocs[3];
+		const uint32_t oldPat0=m.mocs[0x800/4],oldL3=m.l3[0x24/4];
+		m.failWriteAt=10; auto p=makePolicy(m);
+		assert(p.open(42,{kBar,kBytes})==B_BAD_DATA);
+		assert(p.close()==B_OK);
+		assert(m.mocs[3]==oldMocs3 && m.mocs[0x800/4]==oldPat0 && m.l3[0x24/4]==oldL3);
+		assert(!m.quiesced && m.quiesceCalls==1 && m.resumeCalls==1);
+	}
+	// If rollback itself fails, retain mappings and the park/owner rather than
+	// unmap register windows or claim cleanup.
+	{
+		Mock m{}; initialize(m); m.failWriteAt=10; m.failWriteFrom=11; auto p=makePolicy(m);
+		assert(p.open(42,{kBar,kBytes})==B_BAD_DATA);
+		assert(p.close()==B_BUSY);
+		assert(m.quiesced && m.unmapCalls==0);
+	}
 	// Cleanup failure remains separate, is retryable, and cannot replace cause.
 	{
 		Mock m{}; initialize(m); m.failMapAt=2; m.failUnmapAt=1; auto p=makePolicy(m);
-		assert(p.open(42,{kBar,kBytes})==B_BUSY);
+		assert(p.open(42,{kBar,kBytes})==-72);
 		assert(m.last.reason==CACHE_POLICY_MAP_L3CC_FAILED);
+		assert(p.close()==B_BUSY);
 		assert(m.last.cleanupStatus==B_BUSY && m.last.cleanupFirstError==B_BUSY);
 		m.failUnmapAt=0;
 		assert(p.close()==B_OK);
@@ -357,6 +484,7 @@ int main()
 	{
 		Mock m{}; initialize(m); m.failMapAt=1; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==-71);
+		assert(p.close()==B_OK);
 		m.failMapAt=0; m.ownerCalls=0;
 		initialize(m);
 		assert(p.open(42,{kBar,kBytes})==B_OK);

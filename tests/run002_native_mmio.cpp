@@ -89,6 +89,24 @@ static bool power(void*,uint64_t e,DmaRange span)
 	}
 	return true;
 }
+
+static bool sCacheParked=false;
+static bool cacheQuiesce(void*,uint64_t e)
+{
+	if (!awake(nullptr,e) || sCacheParked) return false;
+	sCacheParked=true;
+	return true;
+}
+static bool cacheQuiesced(void*,uint64_t e)
+{
+	return sCacheParked && awake(nullptr,e);
+}
+static bool cacheResume(void*,uint64_t e)
+{
+	if (!cacheQuiesced(nullptr,e)) return false;
+	sCacheParked=false;
+	return true;
+}
 int main()
 {
 	NativeGpuMmio mmio({nullptr,awake,awake});
@@ -161,12 +179,23 @@ int main()
 	emulateModeMasks=false;
 	auto* cacheRegs=reinterpret_cast<uint32_t*>(regs[5]);
 	auto* l3Regs=reinterpret_cast<uint32_t*>(regs[6]);
-	NativeCachePolicy cache({nullptr,awake});
-	assert(cache.open(17,{kBar,kGen12BarBytes})==B_NOT_ALLOWED && !liveMaps);
-	cacheRegs[3]=5; cacheRegs[0x800/4]=3;
-	l3Regs[0x24/4]=0x100030;
+	// A provider without an all-engine quiesce callback may map for
+	// diagnosis, but it cannot write shared GT tables or claim readiness.
+	NativeCachePolicy noQuiesce({nullptr,awake});
+	assert(noQuiesce.open(17,{kBar,kGen12BarBytes})==B_BUSY && liveMaps==2);
+	assert(noQuiesce.close()==B_OK && !liveMaps);
+	CachePowerGuard cacheOwner{};
+	cacheOwner.cookie=nullptr;
+	cacheOwner.held=awake;
+	cacheOwner.quiesce=cacheQuiesce;
+	cacheOwner.quiesced=cacheQuiesced;
+	cacheOwner.unquiesce=cacheResume;
+	NativeCachePolicy cache(cacheOwner);
 	assert(cache.open(17,{kBar,kGen12BarBytes})==B_OK && cache.live(17));
-	assert(cache.close()==B_OK && !liveMaps);
+	unsigned cachePat=UINT32_MAX;
+	assert(cache.privatePat(17,cachePat) && cachePat==3);
+	assert(!sCacheParked);
+	assert(cache.close()==B_OK && !liveMaps && !sCacheParked);
 	NativeForcewake wake({nullptr,power});
 	assert(wake.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,false})==B_NOT_ALLOWED);
 	assert(wake.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,true})==B_OK && wake.held(17));

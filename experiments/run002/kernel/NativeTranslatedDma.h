@@ -51,6 +51,9 @@ public:
 	}
 	void reportCleanup(int32_t status);
 	void reportCachePolicy(uint64_t epoch,const CachePolicyDiagnostic&);
+	bool parkForCachePolicy();
+	bool cachePolicyParked();
+	bool unparkAfterCachePolicy();
 private:
 	static VtdRegisterIo io(NativeTranslatedDma*);
 	bool hold();
@@ -89,6 +92,7 @@ private:
 	int32_t fMmio=-1;
 	void* fRegistersCpu=nullptr;
 	bool fParkAttempted=false;
+	bool fCacheParkAttempted=false,fCacheParked=false;
 	bool fRetained=false,fReady=false,fAttached=false,fPriorLost=false;
 };
 }

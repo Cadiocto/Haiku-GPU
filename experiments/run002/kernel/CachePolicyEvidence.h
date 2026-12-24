@@ -49,6 +49,10 @@ enum CachePolicyReason : uint32_t {
 	CACHE_POLICY_OWNER_LOST_AFTER_SAMPLE,
 	CACHE_POLICY_CLEANUP_FAILED,
 	CACHE_POLICY_DIAGNOSTIC_INVALID,
+	// Appended V4 reasons preserve all pre-existing numeric values.
+	CACHE_POLICY_TABLE_INIT_FAILED,
+	CACHE_POLICY_QUIESCE_FAILED,
+	CACHE_POLICY_PAT_TABLE_MISMATCH,
 	CACHE_POLICY_REASON_LIMIT
 };
 enum CachePolicyItem : uint32_t {
@@ -57,6 +61,7 @@ enum CachePolicyItem : uint32_t {
 	CACHE_ITEM_MAP_L3CC, CACHE_ITEM_VIEW_MOCS_PAT, CACHE_ITEM_VIEW_L3CC,
 	CACHE_ITEM_MOCS3, CACHE_ITEM_PAT0, CACHE_ITEM_PAT1, CACHE_ITEM_PAT2,
 	CACHE_ITEM_PAT3, CACHE_ITEM_L3CC3, CACHE_ITEM_OWNER_AFTER_SAMPLE,
+	CACHE_ITEM_TABLES, CACHE_ITEM_PAT_TABLE,
 	CACHE_ITEM_LIMIT
 };
 enum CachePolicyOwnerState : uint32_t {
@@ -81,9 +86,11 @@ enum CachePolicyValidFlag : uint32_t {
 	CACHE_VALID_SELECTED_PAT=1u<<12,
 	CACHE_VALID_CLEANUP_ATTEMPTED=1u<<13,
 	CACHE_VALID_CLEANUP_COMPLETE=1u<<14,
-	CACHE_VALID_OPEN_COMPLETE=1u<<15
+	CACHE_VALID_OPEN_COMPLETE=1u<<15,
+	// Full Gen12 MOCS/PAT/L3CC initialization and readback was proven.
+	CACHE_VALID_TABLES_READY=1u<<16
 };
-constexpr uint32_t CACHE_VALID_FLAGS_MASK=(1u<<16)-1;
+constexpr uint32_t CACHE_VALID_FLAGS_MASK=(1u<<17)-1;
 
 struct CachePolicySample {
 	uint32_t mocs3=0;
@@ -141,7 +148,8 @@ inline const char* cachePolicyReasonName(uint32_t n)
 		"owner_lost_before_sample","sample_unstable_mocs3","mocs3_mismatch",
 		"sample_unstable_pat0","pat0_mismatch","sample_unstable_l3cc3","l3cc_mismatch",
 		"sample_unstable_pat_index","no_common_pat","selected_pat_unusable",
-		"owner_lost_after_sample","cleanup_failed","diagnostic_invalid"
+		"owner_lost_after_sample","cleanup_failed","diagnostic_invalid",
+		"table_init_failed","quiesce_failed","pat_table_mismatch"
 	};
 	return n<sizeof(names)/sizeof(*names) ? names[n] : "invalid";
 }
@@ -155,7 +163,8 @@ inline const char* cachePolicyItemName(uint32_t n)
 {
 	static const char* const names[]={"none","epoch","owner","bar","vm_mocs_pat",
 		"vm_l3cc","map_mocs_pat","map_l3cc","view_mocs_pat","view_l3cc",
-		"mocs3","pat0","pat1","pat2","pat3","l3cc3","owner_after_sample"};
+		"mocs3","pat0","pat1","pat2","pat3","l3cc3","owner_after_sample",
+		"tables","pat_table"};
 	return n<sizeof(names)/sizeof(*names) ? names[n] : "invalid";
 }
 inline bool validCachePolicyDiagnostic(const CachePolicyDiagnostic& d)
@@ -233,14 +242,21 @@ inline bool validCachePolicyDiagnostic(const CachePolicyDiagnostic& d)
 		&& (d.selectedPat>3 || d.selectedPat==UINT32_MAX)) return false;
 	if (!(d.validFlags&CACHE_VALID_SELECTED_PAT) && d.selectedPat!=UINT32_MAX)
 		return false;
+
+	if (d.validFlags&CACHE_VALID_TABLES_READY) {
+		const uint32_t mapped=CACHE_VALID_VM_MOCS_PAT|CACHE_VALID_VM_L3CC
+			|CACHE_VALID_MAP_MOCS_PAT|CACHE_VALID_MAP_L3CC
+			|CACHE_VALID_VIEW_MOCS_PAT|CACHE_VALID_VIEW_L3CC;
+		if ((d.validFlags&mapped)!=mapped) return false;
+	}
 	if (d.validFlags&CACHE_VALID_OPEN_COMPLETE) {
-		// open() completes its initial live() sample before setting this flag.
+		// open() completes all table writes/readbacks and its initial live sample.
 		const uint32_t required=CACHE_VALID_EPOCH|CACHE_VALID_OWNER_CHECK|CACHE_VALID_BAR
 			|CACHE_VALID_VM_MOCS_PAT|CACHE_VALID_VM_L3CC
 			|CACHE_VALID_MAP_MOCS_PAT|CACHE_VALID_MAP_L3CC
 			|CACHE_VALID_VIEW_MOCS_PAT|CACHE_VALID_VIEW_L3CC
 			|CACHE_VALID_SAMPLE0|CACHE_VALID_SAMPLE1|CACHE_VALID_SAMPLE_STABILITY
-			|CACHE_VALID_SELECTED_PAT;
+			|CACHE_VALID_SELECTED_PAT|CACHE_VALID_TABLES_READY;
 		if ((d.validFlags&required)!=required || d.sampleStability!=CACHE_SAMPLE_STABLE)
 			return false;
 	}
@@ -253,6 +269,15 @@ inline bool validCachePolicyDiagnostic(const CachePolicyDiagnostic& d)
 		return false;
 	if (d.reason==CACHE_POLICY_MAP_L3CC_FAILED
 		&& (!(d.validFlags&CACHE_VALID_MAP_L3CC) || d.mapL3ccStatus>=0))
+		return false;
+	if (d.reason==CACHE_POLICY_TABLE_INIT_FAILED
+		&& (d.stage!=CACHE_STAGE_POLICY || d.item!=CACHE_ITEM_TABLES))
+		return false;
+	if (d.reason==CACHE_POLICY_QUIESCE_FAILED
+		&& (d.stage!=CACHE_STAGE_POLICY || d.item!=CACHE_ITEM_OWNER))
+		return false;
+	if (d.reason==CACHE_POLICY_PAT_TABLE_MISMATCH
+		&& (d.stage!=CACHE_STAGE_POLICY || d.item!=CACHE_ITEM_PAT_TABLE))
 		return false;
 	return true;
 }

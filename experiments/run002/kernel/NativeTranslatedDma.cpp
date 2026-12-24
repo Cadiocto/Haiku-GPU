@@ -213,6 +213,49 @@ void NativeTranslatedDma::reportCachePolicy(uint64_t epoch,const CachePolicyDiag
 		fHandoff.cachePolicy(fHandoff.cookie,epoch,evidence);
 }
 
+bool NativeTranslatedDma::parkForCachePolicy()
+{
+	const uint64_t e=epoch();
+	if (!e || !fRetained || !fReady || fAttached || fParkAttempted
+		|| fCacheParkAttempted || fImage.fPublished
+		|| fRegisters.state()!=VtdRegisterLease::Armed
+		|| !verify(e) || !fScope.scanoutStillHeld(e) || !matchPrior())
+		return false;
+	fCacheParkAttempted=true; // partial park must remain owned until explicit resume
+	if (!fHandoff.park(fHandoff.cookie,e)) return false;
+	if (!fHandoff.parked(fHandoff.cookie,e)) return false;
+	fCacheParked=true;
+	return verify(e) && fScope.scanoutStillHeld(e) && matchPrior()
+		&& fHandoff.parked(fHandoff.cookie,e);
+}
+
+bool NativeTranslatedDma::cachePolicyParked()
+{
+	const uint64_t e=fInfo.epoch;
+	return e && fReady && fCacheParkAttempted && fCacheParked && !fAttached
+		&& fRegisters.state()==VtdRegisterLease::Armed
+		&& fScope.routeStillHeld(e) && fHandoff.parked(fHandoff.cookie,e);
+}
+
+bool NativeTranslatedDma::unparkAfterCachePolicy()
+{
+	if (!fCacheParkAttempted) return true;
+	const uint64_t e=fInfo.epoch;
+	if (!e || !fRetained || !fScope.routeStillHeld(e) || fPriorLost
+		|| !fHandoff.unpark(fHandoff.cookie,e)) {
+		latchFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+		return false;
+	}
+	fCacheParkAttempted=false;
+	fCacheParked=false;
+	if (!fScope.scanoutStillHeld(e) || !matchPrior() || !verify(e)) {
+		fPriorLost=true;
+		latchFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_SCANOUT_REVALIDATION,B_NOT_ALLOWED);
+		return false;
+	}
+	return true;
+}
+
 bool NativeTranslatedDma::buildPolicy(const NativeScanoutInfo& scan)
 {
 	const uint64_t limit=UINT64_C(1)<<fHostBits;
@@ -500,18 +543,41 @@ bool NativeTranslatedDma::seal()
 	if (!fScope.scanoutStillHeld(e) || !matchPrior() || !verify(e))
 		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,
 			N150_FAIL_SCANOUT_REVALIDATION,B_NOT_ALLOWED),false;
+	// The new root and preserved mappings are verified. Resume engines so
+	// the copy job that requested these mappings can actually be submitted.
+	// The old root is restored only after a second, explicit all-engine park
+	// in drop(), after command retirement.
+	if (!fHandoff.unpark(fHandoff.cookie,e)) {
+		setDmaState(N150_DMA_QUARANTINED);
+		latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+		return false;
+	}
+	fParkAttempted=false;
 	record(N150_ACTIVE);
 	return true;
 }
 bool NativeTranslatedDma::drop()
 {
-	if (!fAttached || fPriorLost) return false;
+	if (!fAttached || fPriorLost || fCacheParkAttempted) return false;
 	if (fImage.fPublished) {
 		record(N150_RETURN);
 		const uint64_t e=fInfo.epoch;
-		// Keep both sets of pages pinned if the predecessor changed during
-		// restore, even when RTADDR and TES now look like the initial state.
-		if (!fScope.scanoutStillHeld(e) || !matchPrior() || !fRegisters.restore()
+		// seal() resumes the GT after the new translation root is verified.
+		// Quiesce every affected engine again before restoring the predecessor.
+		if (!fParkAttempted) {
+			if (!fScope.scanoutStillHeld(e) || !matchPrior() || !verify(e)) {
+				latchFailure(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_SCANOUT_REVALIDATION,B_NOT_ALLOWED);
+				return false;
+			}
+			fParkAttempted=true;
+			if (!fHandoff.park(fHandoff.cookie,e)) {
+				setDmaState(N150_DMA_QUARANTINED);
+				latchFailure(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+				return false;
+			}
+		}
+		if (!fHandoff.parked(fHandoff.cookie,e)
+			|| !fScope.scanoutStillHeld(e) || !matchPrior() || !fRegisters.restore()
 			|| !fScope.scanoutStillHeld(e) || !matchPrior() || !fRegisters.check(e)) {
 			if (fRegisters.state()==VtdRegisterLease::Quarantine)
 				setDmaState(N150_DMA_QUARANTINED);
@@ -550,7 +616,7 @@ bool NativeTranslatedDma::release()
 		return true;
 	}
 	fReady=false;
-	if (fAttached || fPriorLost) {
+	if (fAttached || fPriorLost || fParkAttempted || fCacheParkAttempted) {
 		if (fDmaState==N150_DMA_ACTIVE || fDmaState==N150_DMA_ATTEMPTED)
 			setDmaState(N150_DMA_QUARANTINED);
 		return cleanupFailure(B_BUSY,N150_FAIL_CLEANUP_FAILED);
