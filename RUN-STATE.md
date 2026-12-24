@@ -1,3 +1,17 @@
+## CURRENT EXECUTION STATE — 2026-12-24 17:00 UTC · Run #82
+
+- Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.
+- Current code SHA under qualification: bcdc2788dd2dedc166b119529b090feced6af028; parent 56eba70dd1bc331cf7fb61a2c4dc23d959d78f25. Run #82 checks this exact SHA.
+- Run #82 / Actions 51630000517, job 159586697725: Stage0 repository integrity PASS; pinned RenkuOS checkout IN_PROGRESS at 17:00 UTC; source verification and Stage1–6 pending.
+- Run #81 / Actions 51629652282, job 159585535770: Stage0, pinned source verification and the corrected diagnostic-open V1–V4 test PASS; Stage1 nevertheless FAIL; Stages2–6 skipped. The next stale mock was tests/run002-probe-stack/route-host.cpp:266, whose __wrap_ioctl accepted only READ_PLATFORM_V2 after returning V1, while the production candidate CLI correctly queried V3 and V4 as well.
+- Run #81 artifact 17786271968, 8,779 bytes; ZIP SHA-256 3d7d2002b5a7673e09b6786b9050b39054790effa01cc2b5fb91b8e29f74e16a (downloaded ZIP hash matched).
+- Run #82 modifies only tests/run002-probe-stack/route-host.cpp: it returns versioned V3/V4 views derived from the exact V2 snapshot, sets cleanupReported from the V2 sentinel, and validates V3/V4 structures. No kernel behavior or ABI layout changed.
+- Run #80's V4 translated-DMA integration fixture and predecessor decoder tests passed; the first failure moved to read-only CLI test wrappers only.
+- Local checkout unavailable because github.com DNS resolution failed. Linux x86_64, Git, GCC/G++, Clang, Python 3 and CMake are present; Jam, haikuporter, xorriso and mksquashfs are absent. No local git status or local host-suite pass is claimed.
+- Latest Owner physical evidence remains Run #66: MEMORY_POLICY_REJECTED at acquire_policy, native -2147483633, cleanup 0; DMA NOT_STARTED; GPU submission NONE. No physical test was run.
+- No new native image/HPKG/EFI/ESP/ISO is qualified by Runs #71–#82. The pipeline is still BCS0-only. Full 2D, desktop composition, RCS/3D, Mesa/Iris/OpenGL and hardware video decode remain NOT_DELIVERED / NOT_HARDWARE_QUALIFIED.
+- Next gate: finish Run #82 Stage1 while keeping V1–V4 report semantics strict; then continue serialized qualification and M0–M8 implementation. No physical GPU/DMA test without specific Owner approval.
+
 ## CURRENT EXECUTION STATE — 2026-12-24 16:58 UTC · Run #81
 
 - Repository: Cadiocto/Haiku-GPU; authorized branch: fix/intel-extreme-n150.

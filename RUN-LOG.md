@@ -993,3 +993,21 @@ Publish this source/test/staging/diagnostic change as one meaningful commit, the
 - Run #81 was created at 2026-12-24 16:57:57 UTC. At 16:58 UTC Stage 0 passed and pinned RenkuOS checkout was in progress; Stage 1–6 pending. No result or artifact is claimed.
 - Exact qualification command remains bash experiments/run002/run-bcs0-host-tests.sh. Next action: capture the full Run #81 Stage 1 outcome and first failure (or continue through stages 2–6 if it passes).
 
+
+
+## Run #81 — completed FAIL · 2026-12-24
+
+- Source SHA e4a048c36af68079c6dfacb5a9f17836389e0f9c; parent b23a04ceaba95d059c6af0f3686e888f628f7716; Actions 51629652282; job 159585535770.
+- Stage0 repository integrity PASS; pinned RenkuOS checkout and pinned SHA verification PASS; Stage1 FAIL; Stages2–6 skipped. Exact Stage1 command: bash experiments/run002/run-bcs0-host-tests.sh.
+- Run81's prior failure was fixed: tests/run002-probe-stack/check-diagnostic-opens.sh passed both production CLIs through V1/V2/V3/V4 queries on a read-only descriptor, including exact sizes and version validation. The stack regression also passed: old probe stack frame 18,368 bytes and new bounded frame 2,752 bytes.
+- First remaining failure: integrated route host process. Python captured route-host.cpp:266, where __wrap_ioctl asserted op==RENKU_N150_READ_PLATFORM_V2 for scenario initial (process exit -6). The route mock returned V1, then asserted that every subsequent platform report ioctl must be V2. The current production candidate report additionally requests V3 and V4; thus the test wrapper was stale, not a production ioctl failure.
+- Artifact 17786271968, size 8,779 bytes; ZIP SHA-256 3d7d2002b5a7673e09b6786b9050b39054790effa01cc2b5fb91b8e29f74e16a (downloaded ZIP independently re-hashed and matched).
+- No Stage2–6, native Jam build, HPKG, EFI/ESP, ISO or physical test was completed.
+
+## Run #82 — started 2026-12-24
+
+- Source SHA bcdc2788dd2dedc166b119529b090feced6af028; parent 56eba70dd1bc331cf7fb61a2c4dc23d959d78f25; Actions 51630000517; job 159586697725.
+- Only source change: tests/run002-probe-stack/route-host.cpp now models V3 and V4 ioctls from the same V2 snapshot, derives cleanupReported according to the V2 sentinel, emits version/size fields, and validates V3/V4 before returning them.
+- Run82 created at 2026-12-24 17:00:13 UTC. At 17:00 UTC Stage0 passed and pinned RenkuOS checkout was in progress; Stage1–6 pending. No result or artifact is claimed.
+- Exact Stage1 command: bash experiments/run002/run-bcs0-host-tests.sh. Next action is to capture Stage1 outcome and continue stages 2–6 only if it passes.
+

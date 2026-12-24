@@ -1,3 +1,10 @@
+## Qualification evidence update — 2026-12-24 17:00 UTC
+
+- Run81 passed the read-only diagnostic-open test for V1/V2/V3/V4 and the probe stack regression (new bounded stack frame 2,752 bytes). It failed in route-host.cpp:266 because the route fixture still expected only READ_PLATFORM_V2 after V1.
+- Run82 adds V3/V4 query support to route-host by projecting the current V2 state into correctly versioned V3/V4 structures, deriving cleanupReported from the V2 sentinel, and validating both before returning. Actions 51630000517, source bcdc2788dd2dedc166b119529b090feced6af028; Stage0 passed and pinned-source checkout was in progress at 17:00 UTC.
+- No later native image or ISO is accepted. No physical hardware test followed Run66. Exact cache-policy refusal branch from Run66 remains unknown until the Owner reads a qualified V4 diagnostic image.
+- M1 real BCS0 submission, M2 full 2D, M3 desktop composition/presentation, M4 RCS/3D, M5 Mesa/Iris/OpenGL, M6 VCS/VDBox decode, M7 decode-to-display and M8 full release/soak remain unaccepted.
+
 ## Qualification evidence update — 2026-12-24 16:58 UTC
 
 - Run80 passed the V4 translated-DMA handoff fixture and synthetic predecessor/VT-d matrix. The probe stack guard showed the old probe stack frame at 18,368 bytes and the revised bounded implementation at 2,752 bytes; RUN19_PROBE_STACK_REGRESSION=PASS.

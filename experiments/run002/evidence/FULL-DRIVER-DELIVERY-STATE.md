@@ -1,3 +1,9 @@
+## Current delivery state — 2026-12-24 17:00 UTC · Run #82
+
+Run #81 (source e4a048c36af68079c6dfacb5a9f17836389e0f9c; Actions 51629652282) passed the read-only CLI diagnostic-open test for V1–V4 and the probe stack regression, but failed Stage1 at route-host.cpp:266 because that host mock still expected only the V2 ioctl after V1. Artifact 17786271968, 8,779 bytes, SHA-256 3d7d2002b5a7673e09b6786b9050b39054790effa01cc2b5fb91b8e29f74e16a (downloaded hash matched).
+
+Run #82 source bcdc2788dd2dedc166b119529b090feced6af028 (parent 56eba70dd1bc331cf7fb61a2c4dc23d959d78f25) updates only tests/run002-probe-stack/route-host.cpp with validated V3/V4 payloads consistent with V2. Actions 51630000517 / job 159586697725: Stage0 PASS; pinned source checkout IN_PROGRESS at 17:00 UTC; Stage1–6 pending. No new native image or ISO.
+
 ## Current delivery state — 2026-12-24 16:58 UTC · Run #81
 
 Run #80 (source 877a4ce6a7663ad34c9649639bdbbbfd5e6c871c; Actions 51628571049) failed Stage1 after its V4 translated-DMA fixture and VT-d regression matrix passed. The first terminal error was in tests/run002-probe-stack/test-diagnostic-open.cpp:89: the fixture rejected the valid V3 ioctl because it only modeled boot result/V1/V2, while the production CLI requests V1–V4. Artifact 17786151097, 7658 bytes, SHA-256 ac163eac456513cf876598df22ca50ab2979be17edc14853b4a546d3a307e18e (downloaded hash matched).

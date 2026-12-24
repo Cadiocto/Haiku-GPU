@@ -196,3 +196,11 @@ Run #80 source 877a4ce6a7663ad34c9649639bdbbbfd5e6c871c, parent aa84a44585f8052c
 
 Run #81 source e4a048c36af68079c6dfacb5a9f17836389e0f9c, parent b23a04ceaba95d059c6af0f3686e888f628f7716; Actions 51629652282, job 159585535770. The only source change is the test wrapper tests/run002-probe-stack/test-diagnostic-open.cpp adding V3/V4 report payloads, sizes, validators and exact query counts. Run81 started at 2026-12-24 16:57:57 UTC; Stage0 PASS, pinned source checkout in progress at 16:58 UTC; Stage1–6 pending. No Run81 result is claimed.
 
+
+
+## Run #81 completion / Run #82 start — 2026-12-24
+
+Run #81 source e4a048c36af68079c6dfacb5a9f17836389e0f9c, parent b23a04ceaba95d059c6af0f3686e888f628f7716; Actions 51629652282, job 159585535770. Stage0 and pinned source verification PASS; Stage1 FAIL; Stages2–6 skipped. The updated diagnostic-open wrapper passed V1/V2/V3/V4 query checks and the probe stack regression passed (new bounded probe frame 2,752 bytes). First remaining failure was route-host.cpp:266, where __wrap_ioctl asserted the request must be READ_PLATFORM_V2 after V1; production CLI also requests V3/V4. Artifact 17786271968, 8779 bytes; SHA-256 3d7d2002b5a7673e09b6786b9050b39054790effa01cc2b5fb91b8e29f74e16a; downloaded hash matched.
+
+Run #82 source bcdc2788dd2dedc166b119529b090feced6af028, parent 56eba70dd1bc331cf7fb61a2c4dc23d959d78f25; Actions 51630000517, job 159586697725. Only source change is tests/run002-probe-stack/route-host.cpp: model V3/V4 from V2, derive cleanupReported from the sentinel, validate versioned structures. At 17:00 UTC Stage0 PASS; pinned-source checkout IN_PROGRESS; Stage1–6 pending. No result or artifact claimed.
+
