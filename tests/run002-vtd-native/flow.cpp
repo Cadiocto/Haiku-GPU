@@ -42,6 +42,7 @@ enum ProviderCase { Other, Cold, Installed, GuC, LostPark, WakeTimeout, ChangedP
 	MissingRoot, RootInRmrr, UnknownChild, ForeignSlot, OldWalk, LargeLeaf, Drift,
 	MapFail, MapNull, RouteLost, VmRoot, UnmapFail, InteriorRmrr, GrantNoEfi, GrantInvalidEfi, ProviderEnd };
 ProviderCase boot=Other;
+bool sLoseRcsStop=false;
 uint32_t regs[0x1e0000/4]{};
 uint32_t& reg(unsigned offset) { return regs[offset/4]; }
 void modelPost()
@@ -51,7 +52,7 @@ void modelPost()
 		if (mode&0x1000000) {
 			// A failed RCS STOP acknowledgement must stay non-idle. Other
 			// engines retain the normal synthetic hardware completion.
-			if (b==0x2000 && loseRcsStop) mode&=~0x200u;
+			if (b==0x2000 && sLoseRcsStop) mode&=~0x200u;
 			else mode=(mode&0x100)|0x200;
 		}
 	}
@@ -69,7 +70,6 @@ struct Fixture {
 	Mode mode;
 	unsigned priorLeaf,tlbOffset,expectedAw;
 	bool display, power, active, entered, released, dataLive, slLive, pictureLive;
-	bool loseRcsStop=false;
 	bool ptesHeld=false, gpuVisible=false;
 	unsigned oldViews, registerViews, nTables, commands;
 	unsigned priorRootReads;
@@ -747,6 +747,7 @@ static void checkPresence()
 
 bool bootOwner(ProviderCase kind)
 {
+	sLoseRcsStop=false;
 	boot=kind;
 	f.init(PairOk,FourOnly);
 	switch (kind) {
@@ -888,7 +889,7 @@ bool bootOwner(ProviderCase kind)
 		assert(rc==B_OK && f.active);
 		// Simulate RCS accepting the idle precondition but never acknowledging
 		// the STOP request during the second park before VT-d predecessor restore.
-		f.loseRcsStop=true;
+		sLoseRcsStop=true;
 		const auto released=releaseUnpublishedCopy(mem);
 		return released==B_BUSY && f.active && f.slLive && f.dataLive
 			&& f.pictureLive && f.display && f.power && !f.released;
