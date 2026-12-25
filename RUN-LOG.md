@@ -1218,3 +1218,34 @@ The Run #66 MEMORY_POLICY_REJECTED blocker remains open until the Owner's new V4
 ## Run #90 final resolution — 2026-12-25
 
 Run #90 Actions 51676769046 finished SUCCESS, all Stages 0–6 PASS. ISO SHA-256 b7f2241fd3515123e332d9f27d09befbe16dc9331c56b67f69bfb35c782e30cf (artifact 17805521661). Diagnostics artifact 17804499110, ZIP SHA-256 652765f12eeef604c106272627ba33081650aab9f1e8fc140e26c78ae3f61132. The earlier IN_PROGRESS observations in this journal are historical snapshots; this final resolution supersedes them.
+
+
+## Run #91 root-cause closure — 2026-12-25
+
+Run #91 / Actions 51767196474, source 462b89dfaa2a551fc192591166d13354b45e08d7, passed Stages0–3 and Stage1 host tests; Stage4 failed at NativeForcewake.cpp:9 because the new NativeMmioPage.h was absent from experiments/run002/boot/stage-source-bcs0.sh kernel_files list. Subsequent linker missing-object diagnostics were downstream effects. Diagnostics artifact 17840788974; ZIP SHA-256 d6c0d21ed349c51634e8f93ef7deed4b4649b70ecabed6087c58e2cfebb2ea12.
+
+The corrective staging commit d21536d3e067db588e43c2033e6e4b57cb590930 adds NativeMmioPage.h to the existing disposable-source copy manifest. It changed only experiments/run002/boot/stage-source-bcs0.sh. Run #92 then passed Stage3 and built all native targets at Stage4.
+
+
+Run #92 — FINAL SUCCESS, all offline stages 0–6 PASS.
+
+- Actions Run: 51767905819; job: 160038111120; URL: https://github.com/Cadiocto/Haiku-GPU/actions/runs/51767905819
+- Build source SHA: d21536d3e067db588e43c2033e6e4b57cb590930; parent: 462b89dfaa2a551fc192591166d13354b45e08d7.
+- Pinned RenkuOS source SHA: 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d.
+- Stage0 repository integrity PASS; pinned source verification PASS.
+- Stage1 CP37-D BCS0 host suite PASS (exit 0, CXX_UBSAN PASS, Python regressions PASS); full-project host suite PASS.
+- Stage2 CP35 immutable baseline replay PASS.
+- Stage3 BCS0 source/image staging PASS, including staging NativeMmioPage.h.
+- Stage4 native Jam targets and minimum-anyboot PASS.
+- Stage5 native inventory/RC2 PASS: 9/9 native ELF64 x86-64 targets; RC2 baseline 3/3 matched; RC2 accelerants 2/2 identical; native BCS0 stack audit PASS.
+- Stack evidence: n150_offscreen_review functions=425, max fixed frame=2,824 bytes, estimated direct in-module probe chain=3,080 bytes, kernel usable stack=16,384 bytes, reserve=4,096 bytes. Imported functions, syscall callers and interrupt stack are excluded from this measurement.
+- Stage6 static HPKG PASS; STOCK_KERNEL_DRIVER_IN_HPKG=ABSENT; APP_SERVER=PRESERVED; EFI/ESP PASS; compiled loader matches BOOTX64.EFI; Live ISO generation PASS.
+- EFI loader SHA-256: 8a08b7c28f38c8c239329986b92db15642bd00e56080a944d9aabbbc5e3c2a19.
+
+ISO: RenkuOS-N150-BCS0-Live-92.iso; size=323,813,376 bytes; SHA-256=f88b6f422a0cca7d704de8b348f6e80aeef15b8dd0df529ecb613dbd61518c24.
+ISO artifact ID=17841927126; artifact ZIP SHA-256=366c2b911d20f7c073fe471f971e25d044791ac34eba8a8569659717ede914fd.
+Diagnostics artifact ID=17841803949; diagnostics ZIP SHA-256=4b794a77b7cc148548588215d651feff200022175ece4b9dc2d9a399dbac616c.
+Both ZIP digests were independently recomputed from downloaded archives and matched GitHub artifact digests. The ISO was extracted from the downloaded ZIP; its actual SHA-256 and 323,813,376-byte length matched the embedded SHA file and the artifact manifest.
+
+Mandatory limit: ISO_BOOT=NOT_RUN; QEMU_OVMF=NOT_RUN; PHYSICAL_GPU=NOT_RUN; HARDWARE_ACCEPTANCE=NOT_CLAIMED. ISO is generated for separate Project Owner hardware review. This run proves offline BCS0 build/package/image qualification only.
+
