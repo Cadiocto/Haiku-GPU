@@ -1,3 +1,19 @@
+## 2026-12-26 · RUN002 / CP37-D · TL02 · BCS0 Live №93 собран, ожидается независимая проверка образа
+
+[CP37-D BCS0 Offline Pipeline №93](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51857373426), попытка 1, успешно. Источник сборки ea61158ef29da6b7bb40bfa09c5d893daecb6c65, дерево 517d1e312fbc9d33916d3644bdc00833ee2fff82. [Live ZIP](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51857373426/artifacts/17876818352) и [диагностика](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51857373426/artifacts/17877296132) сверены с GitHub. RenkuOS-N150-BCS0-Live.iso, 323813376 байт. SHA-256 `d77dd78a90f2d773b7d5900b7a03ed3b41f43d6f10607487ce3b94897ddad851`.
+
+105 контрольных сумм, ядро с GOP, 9/9 ELF, RC2, HPKG и ESP проверены на хосте. Документация после сборки отделена от исходного SHA. ISO_BOOT, QEMU_OVMF, PHYSICAL_GPU — NOT_RUN. Последний физический результат — SMAP PANIC №92. Не повторять №92. Следующий шаг — решение независимого TL по конкретному SHA-256 №93 и отдельный допуск владельца. Подробности в experiments/run002/evidence/TL02-BUILD.md.
+
+Jam подтвердил `objects/haiku/x86_64/release/system/kernel/revisioned/kernel_x86_64` в os/generated.x86_64. SHA-256 этого файла на Stage 5 и ядра из HPKG на Stage 6 и при повторном разборе ISO совпал — `2c941bd0353f44ea98c58f8dba1a0f0b0f2283dcc7757c5d7ac8c81abd40c370`. Проверены точка входа ELF64, три маркера GOP в PT_LOAD, определения службы и обеих фаз инициализации. В BFS том N150CandidateLab. Блок live-capture-bcs0.sh в UserBootscript совпал с исходником, запуск по initial_volumes_mounted указан однократно.
+
+При повторном чтении без монтирования найден один системный haiku-r1~beta6_hrev60072_3340_dirty-1-x86_64.hpkg, SHA-256 90c752254a972a5f4169ad9dd7e1bc6aa0a0edc536ac03d8c43278c475bec074. Сверены 3467 путей, app_server, относительная ссылка на единственный intel_extreme_n150_candidate, отсутствие штатного intel_extreme и байты всех девяти целей. RC2 №24 — три эталона совпали, обе библиотеки ускорителя в пакете совпали побайтно. ELF, символы и зависимости проверены повторно. Максимальный фиксированный кадр 2824 байта, оценка openProbe → probe 3144 из 12288 байт. Импортированные функции, внешние вызовы и прерывания в оценку не входят.
+
+В журнале fat_shell два открытия ещё не созданного выходного файла на хосте дали Bad file descriptor, затем штатное создание и cmp прошли. Прямое чтение цепочки FAT в ESP подтвердило EFI/BOOT/BOOTX64.EFI и SHA-256 собранного загрузчика `8a08b7c28f38c8c239329986b92db15642bd00e56080a944d9aabbbc5e3c2a19`. Систему не загружали. ISO_BOOT=NOT_RUN, QEMU_OVMF=NOT_RUN, PHYSICAL_GPU=NOT_RUN, GOP_REAL_REGISTRATION=NOT_TESTED, HARDWARE_ACCEPTANCE=NOT_CLAIMED.
+
+Физически остаются открытыми регистрация службы, отсутствие повторения SMAP PANIC №92, поворот RC2, состояние VT-d, выполнение и восстановление после единой отправки Copy + Fill с раздельной проверкой. До независимого решения по этому образу испытаний нет. 3D и декодирование не проверялись.
+
+---
+
 ## 2026-12-26 · RUN002 / CP37-D · TL02 · сверка поставленного ядра GOP
 
 TL01 принят независимым TL на Linux. Владелец разрешил CI для незагруженного BCS0 Live. Принятое дерево 95b4452925c2ff3f639dd252ced07c2a29356f28 опубликовано в fix/intel-extreme-n150 как 869d535184e81ecf6489ce0f4d62f26ec1a3b074. В этом изменении добавлены контроль ядра в haiku.hpkg внутри ISO и диагностика post_vm и post_modules. Проверки хоста пройдены. Нативный результат ожидается. Последний физический результат #92 SMAP PANIC. Загрузка на Chuwi без отдельной приёмки конкретного SHA-256 закрыта.
