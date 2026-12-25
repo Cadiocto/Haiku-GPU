@@ -310,3 +310,10 @@ Next gate: Run87 Stage1 host suite. If it passes, continue serial offline stages
 | Native 2D/display, RCS/3D, Mesa/Iris/OpenGL, VCS/VDBox/media | NOT QUALIFIED | Future engine and desktop integration milestones. |
 
 Run90 next gate: complete Stage4, then Stage5/6. Do not claim a new ISO until the workflow produces it; do not claim physical acceptance from host tests.
+
+
+## MASTER HANDOFF POINTER — 2026-12-25
+
+The Owner's Run #92 physical SMAP panic, source correlation, hardware/USB provenance boundaries, historical attempt matrix, current M0–M8 status and receiving lead's first host-only regression are consolidated in `experiments/run002/evidence/MASTER-HANDOFF-2026-12-25.md`.
+
+Published documentation-only handoff baseline: parent `f69c40db416fa634c20107b1e244c914f3a15a5f`; receiving branch remains `fix/intel-extreme-n150`. Last source/build SHA remains `d21536d3e067db588e43c2033e6e4b57cb590930`. No source patch, build, Actions, QEMU/OVMF, physical boot or GPU command was performed for this transfer. Keep all post-panic DMA/cleanup/restore/quarantine fields UNKNOWN. Photos and raw evidence remain private in the Owner MASTER ZIP, not in Git.

@@ -212,3 +212,10 @@ Pinned upstream reference: Linux i915 commit `a79543c10b2022bbe6bc557a4c2f945f3b
 Run90 Stage1 passed the complete BCS0 host suite after the production table init/restore changes and lifecycle tests. Runs87–89 failures were test harness compile/static-contract issues or a corrected LostPark stimulus, not physical GPU failures. Run90 Stage4 is still in progress at the time of this update.
 
 Physical validation still needed: GT IP/stepping identity, actual register writes/readbacks from N150, forcewake instance correctness on hardware, cache coherency under BCS source/destination, and Owner-controlled DMA/submission/retirement.
+
+
+## MASTER HANDOFF POINTER — 2026-12-25
+
+The Owner's Run #92 physical SMAP panic, source correlation, hardware/USB provenance boundaries, historical attempt matrix, current M0–M8 status and receiving lead's first host-only regression are consolidated in `experiments/run002/evidence/MASTER-HANDOFF-2026-12-25.md`.
+
+Published documentation-only handoff baseline: parent `f69c40db416fa634c20107b1e244c914f3a15a5f`; receiving branch remains `fix/intel-extreme-n150`. Last source/build SHA remains `d21536d3e067db588e43c2033e6e4b57cb590930`. No source patch, build, Actions, QEMU/OVMF, physical boot or GPU command was performed for this transfer. Keep all post-panic DMA/cleanup/restore/quarantine fields UNKNOWN. Photos and raw evidence remain private in the Owner MASTER ZIP, not in Git.
