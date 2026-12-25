@@ -385,6 +385,11 @@ DmaLeaseResult NativeTranslatedDma::acquire()
 	}
 	fRetained=true;
 	fDiagnosticEpoch=fInfo.epoch;
+	if (fScope.releaseLost()) {
+		latchFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_PLATFORM_RELEASE_FAILED,B_BUSY);
+		reportCleanup(B_BUSY);
+		return DmaLeaseResult::CleanupPending;
+	}
 	const auto fail=[&](uint32_t stage,uint32_t reason,int32_t status) {
 		latchFailure(stage,reason,status);
 		if (release()) return DmaLeaseResult::Stale;

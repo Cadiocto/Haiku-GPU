@@ -58,7 +58,7 @@ enum ProviderCase { Other, Cold, Installed, GuC, LostPark, WakeTimeout, ChangedP
 	MapFail, MapNull, RouteLost, VmRoot, UnmapFail, InteriorRmrr, GrantNoEfi, GrantInvalidEfi, Gap, FirstCompare, NextCapture, PictureDelete, PictureNull,
 	PolicyRefuse, PolicyCleanup, Writer, LeaseLoss, PolicyCompare, BootRefuse, BootCleanup, BootCompare, BootWriter, BootPolicyStop, BootPrior, BootResume,
 	Joined, BadCopy, BadFill, InPair, LostInPair, LatePixel, PriorAlias, NoCsb, FinalLoss,
-	BeforeRoot, MidRoot, Uncertain, Mirror, ProviderEnd };
+	BeforeRoot, MidRoot, Uncertain, Mirror, DropDisplay, DropAml, DropScope, DropPci, DropProfile, DropProof, ProbeDisplay, ProbeDmar, ScopeDmar, ProviderEnd };
 ProviderCase boot=Other;
 static area_id rejectCleanup=-1;
 static unsigned cleanupErrors=0;
@@ -406,7 +406,27 @@ status_t get_module(const char* name,module_info** out)
 	}
 	return B_OK;
 }
-status_t put_module(const char*) { return B_OK; }
+static unsigned deniedRefs=0, releasedDmar=0;
+status_t put_module(const char* name)
+{
+	if (actual && !deniedRefs && !publications
+		&& ((boot==ProbeDisplay && !strcmp(name,RENKU_N150_DISPLAY_OWNER))
+			|| ((boot==ProbeDmar || boot==ScopeDmar) && !strcmp(name,RENKU_N150_DMAR_MODULE)
+				&& ++releasedDmar==(boot==ProbeDmar?1u:2u)))) {
+		++deniedRefs;
+		return B_BUSY;
+	}
+	if (actual && publications && !deniedRefs && (
+		(boot==DropProof && !f.power && !f.display && !strcmp(name,RENKU_N150_PLATFORM_CONTRACT)) ||
+		(boot==DropDisplay && f.power && !strcmp(name,RENKU_N150_DISPLAY_OWNER))
+		|| (boot==DropProfile && !strcmp(name,RENKU_N150_BOOT_PROFILE))
+		|| (boot==DropAml && !strcmp(name,RENKU_N150_AML_VTD))
+		|| (boot==DropScope && f.released && !strcmp(name,RENKU_N150_DISPLAY_OWNER)))) {
+		assert(++deniedRefs==1);
+		return B_BUSY;
+	}
+	return B_OK;
+}
 const void* get_boot_item(const char* name,size_t* size)
 {
 	if (!strcmp(name,N150_CANDIDATE_BOOT_ITEM)) {
@@ -934,7 +954,8 @@ static void checkPresence()
 static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 {
 	const char* scenarios[]={"end-touch","bad-copy","bad-fill","revoke-in-pair",
-		"lose-in-pair","late-pixel","prior-alias","no-csb","final-loss","before-root","mid-root","uncertain","mirror"};
+		"lose-in-pair","late-pixel","prior-alias","no-csb","final-loss","before-root","mid-root","uncertain","mirror",
+		"put-display","put-aml","put-scope","put-pci","put-profile","put-proof","probe-display","probe-dmar","scope-dmar"};
 	const char* scenario=scenarios[kind-Joined];
 	va=kVaLimit-(2u<<20);
 	reg(0x2229c)=8; reg(0x223a0)=0x303; reg(0x22080)=0x24000;
@@ -965,6 +986,28 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		ledger.submitted,ledger.verified,cause.cause,n150_failure_name(proof.firstFailure),
 		proof.v1.phase,f.get<uint64_t>(32),f.active,ggttSet,ggttClear,publications,copies,fills);
 	assert(runReport(0)==0);
+	if (kind>=ProbeDisplay) {
+		assert(proof.firstFailure==(kind==ScopeDmar ? N150_FAIL_PLATFORM_RELEASE_FAILED : N150_FAIL_CLEANUP_FAILED));
+		assert(deniedRefs==1 && !publications && !ggttSet && !f.active && !ledger.submitted);
+		assert(rc==B_BUSY && ledger.outcome==N150_QUARANTINED && ledger.teardown==B_BUSY);
+		assert(proof.firstFailure && proof.v1.phase!=N150_COMPLETE && proof.cleanupStatus==B_BUSY);
+		assert(gN150BootExercise.info.ops(B_MODULE_UNINIT)==B_BUSY);
+		panelClose(false);
+		return true;
+	}
+	if (kind>=DropDisplay) {
+		assert(deniedRefs==unsigned(kind!=DropPci));
+		assert(rc==B_BUSY && ledger.outcome==N150_QUARANTINED && ledger.teardown==B_BUSY);
+		assert(proof.firstFailure && proof.v1.phase!=N150_COMPLETE && proof.cleanupStatus==B_BUSY);
+		assert(publications==1 && copies==1 && fills==1 && ledger.submitted==3 && ledger.verified==3);
+		assert(!f.active && f.get<uint64_t>(32)==fw && ggttSet==ggttClear);
+		assert(f.released==(kind!=DropDisplay));
+		assert(gN150BootExercise.info.ops(B_MODULE_UNINIT)==B_BUSY);
+		// No ownership left on a failed final module put after release_display.
+		// Keep the command owner in quarantine either way.
+		panelClose(kind!=DropScope && kind!=DropProfile && kind!=DropProof);
+		return true;
+	}
 	if (rejectCleanup>=0) {
 		// Payload disposal (30) is part of poll(). Policy disposal (104)
 		// follows a completed poll with independent Copy and Fill verdicts.
@@ -990,10 +1033,11 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		return true;
 	}
 	const bool retain=kind==LostInPair || kind==NoCsb || kind==MidRoot || kind==Uncertain;
-	if ((kind==PriorAlias || kind==Mirror) || kind==BeforeRoot || kind==MidRoot) {
+	const bool alias=kind==PriorAlias || kind==Mirror;
+	if (alias || kind==BeforeRoot || kind==MidRoot) {
 		assert(!publications && !ggttSet && !f.entered && !ledger.submitted);
-		assert(cause.cause==((kind==PriorAlias || kind==Mirror) ? 2u:3u));
-		if ((kind==PriorAlias || kind==Mirror)) assert(!proof.v1.picture && !f.commands && ledger.outcome==N150_BLOCKED);
+		assert(cause.cause==(alias ? 2u:3u));
+		if (alias) assert(!proof.v1.picture && !f.commands && ledger.outcome==N150_BLOCKED);
 	} else {
 		assert(ledger.submitted==(kind==Uncertain?0u:3u) && publications==1 && copies==1 && fills==1 && ggttSet==7);
 		const unsigned expected=kind==Joined ? 3:kind==BadCopy ? 2:kind==BadFill ? 1:0;

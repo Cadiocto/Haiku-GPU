@@ -81,7 +81,15 @@ status_t get_module(const char* n,module_info** out)
     else std::abort();
     ++refs; return B_OK;
 }
-status_t put_module(const char*) { assert(refs); --refs; return B_OK; }
+static unsigned pciPuts=0;
+status_t put_module(const char* n)
+{
+    assert(refs);
+    if (injection("put-pci") && !strcmp(n,RENKU_N150_PCI_LEASE) && ++pciPuts==2)
+        return B_BUSY;
+    --refs;
+    return B_OK;
+}
 const void* get_boot_item(const char* item,size_t* n) {
     if (!strcmp(item,RENKU_SCANOUT_GATE_ITEM)) {
         *n=sizeof(n150_scanout_gate);
@@ -517,7 +525,9 @@ BRIDGE void panelClose(bool retained)
     n150_mapping d{};
     const auto rc=device_ioctl(published,N150_CLONE_PANEL,&d,sizeof d);
     if (retained) {
-        assert(rc!=B_OK && !clones && panelLive && reserved && held);
+        if (injection("put-pci")) assert(!held && pciPuts==2 && refs==2);
+        else assert(held);
+        assert(rc!=B_OK && !clones && panelLive && reserved);
         assert(device_free(published)==B_BUSY && panelLive && reserved && refs>=2);
         return;
     }

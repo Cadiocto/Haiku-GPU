@@ -21,6 +21,7 @@ public:
 	NativeIdentityBackend& operator=(const NativeIdentityBackend&)=delete;
 	IdentityBackend callbacks();
 	uint64_t token() const { return fEpoch; }
+	bool releaseLost() const { return fPutLost; }
 	bool scanoutStillHeld(uint64_t,GgttSpan* active=nullptr);
 	bool routeStillHeld(uint64_t e) {
 		return e && e==fEpoch && fDisplay && fVtdHeld && fOwner.live(fOwner.cookie,e)
@@ -41,7 +42,7 @@ private:
 	uint64_t fEpoch=0;
 	int32_t fAreas[2]{-1,-1};
 	void* fRegisters[2]{};
-	bool fVtdHeld=false;
+	bool fVtdHeld=false,fPutLost=false;
 };
 }
 #endif

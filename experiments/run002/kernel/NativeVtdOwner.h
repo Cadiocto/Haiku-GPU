@@ -26,7 +26,7 @@ private:
 	const NativeVtdPlatform fPlatform;
 	n150_aml_vtd_info* fAml=nullptr;
 	uint64_t fEpoch=0,fAmlEpoch=0;
-	bool fFirmware=false,fAmlHeld=false;
+	bool fFirmware=false,fAmlHeld=false,fPutLost=false;
 };
 }
 #endif

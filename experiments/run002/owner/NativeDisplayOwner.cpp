@@ -279,13 +279,16 @@ status_t hold(uint64_t* lease)
 		if (status!=B_OK) { sPciLease=nullptr; return status; }
 		status=sPciLease->acquire(&sConfigEpoch);
 		if (status!=B_OK) {
-			put_module(RENKU_N150_PCI_LEASE);
-			sPciLease=nullptr;
+			if (put_module(RENKU_N150_PCI_LEASE)==B_OK) sPciLease=nullptr;
+			else sPanel.retained=true;
 			return status;
 		}
 		if (sample(sBacking) && sState.take(sState.display(),*lease)) return B_OK;
 		if (sScanTemporary>=0 || sPciLease->release(sConfigEpoch)!=B_OK) return B_BUSY;
-		put_module(RENKU_N150_PCI_LEASE);
+		if (put_module(RENKU_N150_PCI_LEASE)!=B_OK) {
+			sPanel.retained=true;
+			return B_BUSY;
+		}
 		sPciLease=nullptr; sConfigEpoch=0; sBacking={};
 		return B_BUSY;
 	}();
@@ -310,8 +313,8 @@ status_t release(uint64_t lease,bool knownUnpublishedOrRetired)
 	mutex_lock(&sLock);
 	bool ok=false;
 	if (sState.held(lease) && sPciLease) {
-		if (knownUnpublishedOrRetired && !sGate && sScanTemporary<0 && sPciLease->release(sConfigEpoch)==B_OK) {
-			put_module(RENKU_N150_PCI_LEASE);
+		if (knownUnpublishedOrRetired && !sGate && sScanTemporary<0 && sPciLease->release(sConfigEpoch)==B_OK
+			&& put_module(RENKU_N150_PCI_LEASE)==B_OK) {
 			sPciLease=nullptr; sConfigEpoch=0; sBacking={};
 			ok=sState.drop(lease,true);
 		} else sState.drop(lease,false);

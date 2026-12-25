@@ -17,7 +17,7 @@ static_assert(uint32_t(JobStatus::PublicationUncertain)==N150_EXEC_JOB_PUBLICATI
 static_assert(uint32_t(Result::Passed)==N150_EXEC_DATA_PASSED);
 namespace {
 mutex sLock;
-bool sTried=false;
+bool sTried=false,sPutLost=false;
 n150_candidate_result sResult{};
 n150_candidate_boot_profile* sProvider=nullptr;
 CandidateEngineOwner* sOwner=nullptr;
@@ -167,7 +167,15 @@ status_t launch()
 	}
 	if (n150_candidate_release_handles(result.teardown)) {
 		delete sOwner; sOwner=nullptr;
-		if (sProvider) { put_module(RENKU_N150_BOOT_PROFILE); sProvider=nullptr; }
+		if (sProvider) {
+			const auto put=put_module(RENKU_N150_BOOT_PROFILE);
+			if (put==B_OK) sProvider=nullptr;
+			else {
+				retained=true;
+				result.teardown=B_BUSY;
+				latchCandidateFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_PLATFORM_RELEASE_FAILED,put);
+			}
+		}
 	}
 	// A quarantined module stays resident even after the display closes.
 	const uint64_t stopped=uint64_t(system_time());
@@ -182,9 +190,15 @@ status_t launch()
 		if (get_module(RENKU_N150_PLATFORM_CONTRACT,reinterpret_cast<module_info**>(&c))==B_OK) {
 			clean=c && c->diagnosticsV2 && c->diagnosticsV2(&proof)==B_OK
 				&& n150_candidate_clean_return(proof);
-			put_module(RENKU_N150_PLATFORM_CONTRACT);
+			const auto put=put_module(RENKU_N150_PLATFORM_CONTRACT);
+			if (put!=B_OK) {
+				sPutLost=true;
+				result.outcome=N150_QUARANTINED;
+				result.teardown=B_BUSY;
+				latchCandidateFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_PLATFORM_RELEASE_FAILED,put);
+			}
 		}
-		if (!clean) {
+		if (!clean && !sPutLost) {
 			result.outcome=N150_FAILED;
 			result.verified=0; // no end-to-end pass when the panel changed
 			latchCandidateFailure(N150_FAIL_STAGE_DMA_RESTORE,
@@ -212,7 +226,7 @@ status_t exerciseOps(int32 op,...)
 {
 	if (op==B_MODULE_INIT) { mutex_init(&sLock,"n150 boot exercise"); return B_OK; }
 	if (op!=B_MODULE_UNINIT) return B_BAD_VALUE;
-	if (sOwner || sProvider) return B_BUSY;
+	if (sOwner || sProvider || sPutLost) return B_BUSY;
 	mutex_destroy(&sLock);
 	return B_OK;
 }

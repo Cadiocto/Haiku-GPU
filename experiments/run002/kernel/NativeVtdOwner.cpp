@@ -40,7 +40,7 @@ bool NativeVtdOwner::live(uint64_t e)
 }
 bool NativeVtdOwner::drop(uint64_t e)
 {
-	if (!e || fEpoch!=e || !fAml) return false;
+	if (!e || fEpoch!=e || !fAml || fPutLost) return false;
 	// Caller must already have retired GPU, unmapped its PTEs and dropped WB
 	// pages. The veto must outlive the exclusive platform epoch.
 	if (fFirmware && (!fAmlHeld || !fAml->live(fAmlEpoch)
@@ -48,7 +48,10 @@ bool NativeVtdOwner::drop(uint64_t e)
 	fFirmware=false;
 	if (fAmlHeld && fAml->drop(fAmlEpoch)!=B_OK) return false;
 	fAmlHeld=false;
-	put_module(RENKU_N150_AML_VTD);
+	if (put_module(RENKU_N150_AML_VTD)!=B_OK) {
+		fPutLost=true; // Never retry a reference of uncertain lifetime.
+		return false;
+	}
 	fAml=nullptr; fAmlEpoch=fEpoch=0;
 	return true;
 }

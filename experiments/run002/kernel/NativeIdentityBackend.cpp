@@ -18,7 +18,7 @@ IdentityBackend NativeIdentityBackend::callbacks()
 }
 bool NativeIdentityBackend::retain(IdentityInventory& out)
 {
-	if (fEpoch || fDisplay || !fOwner.hold || !fOwner.live || !fOwner.drop) return false;
+	if (fPutLost || fEpoch || fDisplay || !fOwner.hold || !fOwner.live || !fOwner.drop) return false;
 	n150_dmar_snapshot_module_info* acpi=nullptr;
 	if (get_module(RENKU_N150_DMAR_MODULE,reinterpret_cast<module_info**>(&acpi))!=B_OK)
 		return false;
@@ -28,11 +28,18 @@ bool NativeIdentityBackend::retain(IdentityInventory& out)
 		&& decodeN150DmarV2(table,actual,0,fDmar)
 		&& fDmar.unitCount==2 && assessIdentityDma(fDmar,nullptr,0)==IdentityDma::UnknownStatus;
 	free(table);
-	put_module(RENKU_N150_DMAR_MODULE);
+	if (put_module(RENKU_N150_DMAR_MODULE)!=B_OK) {
+		// Incomplete inventory means cleanup only. Never fabricate an epoch.
+		fPutLost=true; out={};
+		return true;
+	}
 	if (!parsed || get_module(RENKU_N150_DISPLAY_OWNER,
 			reinterpret_cast<module_info**>(&fDisplay))!=B_OK) return false;
 	if (fDisplay->hold_display(&fEpoch)!=B_OK) {
-		put_module(RENKU_N150_DISPLAY_OWNER);
+		if (put_module(RENKU_N150_DISPLAY_OWNER)!=B_OK) {
+			fPutLost=true; out={};
+			return true;
+		}
 		fDisplay=nullptr;
 		return false;
 	}
@@ -87,7 +94,7 @@ bool NativeIdentityBackend::scanoutStillHeld(uint64_t epoch,GgttSpan* active)
 }
 bool NativeIdentityBackend::release(uint64_t epoch)
 {
-	if (!epoch || epoch!=fEpoch || !fDisplay) return false;
+	if (!epoch || epoch!=fEpoch || !fDisplay || fPutLost) return false;
 	for (unsigned n=2;n>0;--n) {
 		const unsigned i=n-1;
 		if (fAreas[i]>=0 && delete_area(fAreas[i])!=B_OK) return false;
@@ -96,7 +103,11 @@ bool NativeIdentityBackend::release(uint64_t epoch)
 	if (fVtdHeld && !fOwner.drop(fOwner.cookie,epoch)) return false;
 	fVtdHeld=false;
 	if (fDisplay->release_display(epoch,true)!=B_OK) return false;
-	put_module(RENKU_N150_DISPLAY_OWNER);
+	if (put_module(RENKU_N150_DISPLAY_OWNER)!=B_OK) {
+		// release_display already returned the lease. Do not release twice.
+		fPutLost=true;
+		return false;
+	}
 	fDisplay=nullptr; fEpoch=0; fScanout={}; fDmar={};
 	return true;
 }

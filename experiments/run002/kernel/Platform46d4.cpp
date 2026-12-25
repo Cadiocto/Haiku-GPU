@@ -61,6 +61,7 @@ bool liveBoot()
 	const void* item=get_boot_item(N150_CANDIDATE_BOOT_ITEM,&size);
 	return item && size==1 && *static_cast<const uint8_t*>(item)==1;
 }
+void cleanupRefusal(status_t status);
 bool snapshot(DmarLayout& d)
 {
 	n150_dmar_snapshot_module_info* api=nullptr;
@@ -71,7 +72,12 @@ bool snapshot(DmarLayout& d)
 	const bool ok=bytes && api->snapshot(bytes,RENKU_N150_DMAR_CAPACITY,&len)==B_OK && len==136
 		&& (bytes[37]&4) && decodeN150DmarV2(bytes,len,0,d);
 	free(bytes);
-	put_module(RENKU_N150_DMAR_MODULE);
+	const status_t put=put_module(RENKU_N150_DMAR_MODULE);
+	if (put!=B_OK) {
+		sPoison=true;
+		cleanupRefusal(put);
+		return false;
+	}
 	return ok;
 }
 // Serialize the single owner's transitions. The kernel gate independently
@@ -197,11 +203,17 @@ status_t describe(Qualified46d4* p)
 			return B_BUSY;
 		}
 	}
-	put_module(RENKU_N150_DISPLAY_OWNER);
 	if (!sampled)
-		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,
+		refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,
 			held!=B_OK ? N150_FAIL_IDENTITY_LEASE_REJECTED : N150_FAIL_SCANOUT_MISMATCH,
 			held!=B_OK ? held : sampledStatus);
+	const status_t put=put_module(RENKU_N150_DISPLAY_OWNER);
+	if (put!=B_OK) {
+		sPoison=true; sDisplay=display;
+		cleanupRefusal(put);
+		return B_BUSY;
+	}
+	if (!sampled) return held!=B_OK ? held : sampledStatus;
 	sStatus.phase=N150_PROFILE;
 	// Preserve the firmware surface. Reserve a bounded candidate window
 	// in mappable GGTT, then require exactly zero PTEs for all seven slots.
@@ -246,16 +258,19 @@ status_t retain(uint64_t e,const Qualified46d4* p)
 	const status_t opened=get_module(RENKU_N150_DISPLAY_OWNER,reinterpret_cast<module_info**>(&sDisplay));
 	if (opened!=B_OK)
 		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_IDENTITY_LEASE_REJECTED,opened);
-	if (!sDisplay->check_display(e)) {
-		put_module(RENKU_N150_DISPLAY_OWNER); sDisplay=nullptr;
-		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
-	}
+	const auto abandon=[&](uint32_t cause,status_t status) {
+		const auto first=refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,cause,status);
+		const auto put=put_module(RENKU_N150_DISPLAY_OWNER);
+		if (put==B_OK) sDisplay=nullptr;
+		else { sPoison=true; cleanupRefusal(put); }
+		return first;
+	};
+	if (!sDisplay->check_display(e))
+		return abandon(N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 	NativeScanoutInfo live{};
 	const status_t scanout=sDisplay->scanout(e,&live);
 	if (scanout!=B_OK || !sameNativeScanout(live,sScan)) {
-		put_module(RENKU_N150_DISPLAY_OWNER); sDisplay=nullptr;
-		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_SCANOUT_MISMATCH,
-			scanout!=B_OK ? scanout : B_BAD_DATA);
+		return abandon(N150_FAIL_SCANOUT_MISMATCH,scanout!=B_OK ? scanout : B_BAD_DATA);
 	}
 	sEpoch=e;
 	return B_OK;
@@ -504,6 +519,14 @@ void latchFailure(uint32_t stage,uint32_t code,int32_t nativeStatus)
 	// attempt as tried; it does not grant or retain any hardware ownership.
 	sTried=true;
 	n150_latch_first_failure(sStatusV2,stage,code,nativeStatus);
+	if (stage==N150_FAIL_STAGE_CLEANUP && code==N150_FAIL_PLATFORM_RELEASE_FAILED
+		&& nativeStatus!=B_OK) {
+		// The boot owner still had a profile/module reference after DMA
+		// release. Its failed put invalidates the combined completion.
+		if (sStatus.phase==N150_COMPLETE) sStatus.phase=N150_UNPARK;
+		recordCleanup(nativeStatus);
+		sPoison=true;
+	}
 }
 void cachePolicy(void*,uint64_t e,const CachePolicyDiagnostic& evidence)
 {
@@ -553,8 +576,14 @@ status_t release(uint64_t e)
 		}
 		sGated=sConfirmed=false;
 	}
+	const status_t put=put_module(RENKU_N150_DISPLAY_OWNER);
+	if (put!=B_OK) {
+		sPoison=true;
+		cleanupRefusal(put);
+		return B_BUSY;
+	}
 	sEpoch=0; sInventory=nullptr; sGranted=false;
-	put_module(RENKU_N150_DISPLAY_OWNER); sDisplay=nullptr;
+	sDisplay=nullptr;
 	return B_OK;
 }
 status_t translation(NativeTranslatedHandoff* out)
