@@ -80,6 +80,10 @@ int mockIoctl(int fd,uint32_t op,void* out,size_t size)
 {
 	assert(opened && fd==42 && out);
 	++reads;
+	if (op==RENKU_N150_READ_SCANOUT) {
+		assert(reads==6 && size==sizeof(n150_scanout_detail));
+		errno=ENOTTY; return -1; // historical provider
+	}
 	if (op==RENKU_N150_READ_BOOT_RESULT) {
 		assert(reads==1 && size==sizeof(boot));
 		if (scenario("missing_boot")) { errno=ENOTTY; return -1; }
@@ -109,7 +113,7 @@ int mockIoctl(int fd,uint32_t op,void* out,size_t size)
 }
 int mockClose(int fd)
 {
-	assert(opened && fd==42 && reads==5);
+	assert(opened && fd==42 && (reads==5 || reads==6));
 	opened=false;
 	return 0;
 }

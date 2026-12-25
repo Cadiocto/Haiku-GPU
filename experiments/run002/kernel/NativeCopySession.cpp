@@ -22,7 +22,7 @@ NativeCopySession::NativeCopySession(DmaSession dma,NativePowerOwner power,
 			return static_cast<NativeCopySession*>(c)->fDma.cacheResume();
 		},{},[](void* c) {
 			return static_cast<NativeCopySession*>(c)->fDma.nativeStatus();
-		}}),
+		},enter,leave}),
 	  fTopology({this,[](void* c,uint64_t epoch) { return static_cast<NativeCopySession*>(c)->powered(epoch); }}),
 	  fMmio(makeFence(this)),
 	  fController(fDma,fMmio,fCache,profile,authority)
@@ -35,7 +35,15 @@ NativeHardwareFence NativeCopySession::makeFence(NativeCopySession* self)
 		[](void* c,uint64_t e) {
 			auto& s=*static_cast<NativeCopySession*>(c);
 			return s.live(e) && s.fPlatform.exclusiveBcs0(s.fPlatform.cookie,e) && s.live(e);
-		}};
+		},enter,leave};
+}
+bool NativeCopySession::enter(void* c,uint64_t e,bool recovery)
+{
+	return static_cast<NativeCopySession*>(c)->fDma.enter(e,recovery);
+}
+bool NativeCopySession::leave(void* c,uint64_t e,bool recovery)
+{
+	return static_cast<NativeCopySession*>(c)->fDma.leave(e,recovery);
 }
 bool NativeCopySession::powered(uint64_t epoch)
 {
@@ -61,13 +69,17 @@ int32_t NativeCopySession::start(DmaRange regs,GgttSpan allowed,NativeWakeProfil
 		return fDma.failStart(stage,code,err,B_BUSY,[&]() { return stop(); });
 	};
 	const auto acquired=fDma.acquire();
+	if (acquired==DmaLeaseResult::Busy) {
+		// This call acquired nothing. The retained epoch belongs to its
+		// existing owner and must never be unwound by our failure path.
+		fActive=false;
+		fDma.reportFailure(N150_FAIL_STAGE_ACQUIRE_LEASE,N150_FAIL_LEASE_BUSY,B_BUSY);
+		return B_BUSY;
+	}
 	if (acquired!=DmaLeaseResult::Ready) {
 		const status_t native=fDma.nativeStatus();
-		const status_t fallback=acquired==DmaLeaseResult::Busy ? B_BUSY
-			: acquired==DmaLeaseResult::Unsupported ? B_NOT_SUPPORTED
-			: B_BAD_DATA;
-		const uint32_t code=acquired==DmaLeaseResult::Busy ? N150_FAIL_LEASE_BUSY
-			: acquired==DmaLeaseResult::Unsupported ? N150_FAIL_HANDOFF_INCOMPLETE
+		const status_t fallback=acquired==DmaLeaseResult::Unsupported ? B_NOT_SUPPORTED:B_BAD_DATA;
+		const uint32_t code=acquired==DmaLeaseResult::Unsupported ? N150_FAIL_HANDOFF_INCOMPLETE
 			: acquired==DmaLeaseResult::CleanupPending ? N150_FAIL_CLEANUP_FAILED
 			: N150_FAIL_IDENTITY_LEASE_REJECTED;
 		return fail(N150_FAIL_STAGE_ACQUIRE_LEASE,code,native!=B_OK ? native : fallback);
@@ -76,70 +88,105 @@ int32_t NativeCopySession::start(DmaRange regs,GgttSpan allowed,NativeWakeProfil
 	if (!epoch || !fPlatform.heldAndPowered(fPlatform.cookie,epoch))
 		return fail(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 
+	if (!fDma.enter(epoch,false))
+		return fail(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 	const auto parked=fWake.acquire(regs,epoch,wake);
+	const bool authorized=fDma.leave(epoch,false);
 	if (parked!=B_OK)
 		return fail(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,parked);
+	if (!authorized)
+		return fail(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 	if (!powered(epoch) || !fPlatform.exclusiveBcs0(fPlatform.cookie,epoch))
 		return fail(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 	const auto cache=fCache.open(epoch,regs);
 	if (cache!=B_OK)
 		return fail(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_MEMORY_POLICY_REJECTED,cache);
+	if (!fDma.enter(epoch,false))
+		return fail(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 	const auto open=fMmio.open(epoch,allowed,fColdMode);
-	if (open!=B_OK)
-		return fail(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_INVALID_APERTURE,open);
 	// Topology consumers are separate from BCS. Unavailable fuse reads
 	// must never create a media capability, nor prevent a qualified BCS test.
 	JobProof qualified{};
-	if (fAuthority.inspect && fAuthority.inspect(fAuthority.cookie,qualified)==Preflight::Ready)
+	if (open==B_OK && fAuthority.inspect
+		&& fAuthority.inspect(fAuthority.cookie,qualified)==Preflight::Ready)
 		fTopology.open(regs,qualified.lease);
+	const bool ready=fDma.leave(epoch,false);
+	if (open!=B_OK)
+		return fail(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_INVALID_APERTURE,open);
+	if (!ready)
+		return fail(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 	fReady=true;
 	return B_OK;
 }
 JobStatus NativeCopySession::prepare(uint64_t client,Pattern p)
 {
-	return fReady && !fDma.nativeStatus() ? fController.queue().prepare(client,p) : JobStatus::Blocked;
+	return prepareGuarded(client,[&] { return fController.queue().prepare(client,p); });
 }
 JobStatus NativeCopySession::prepareBlt(uint64_t client,const BltRequest& request,
 	const void* source,void* destination)
 {
-	return fReady && !fDma.nativeStatus() ? fController.queue().prepareBlt(client,request,source,destination)
-		: JobStatus::Blocked;
+	return prepareGuarded(client,[&] {
+		return fController.queue().prepareBlt(client,request,source,destination);
+	});
 }
 JobStatus NativeCopySession::submit(uint64_t client,uint64_t deadline)
 {
-	return fReady && !fDma.nativeStatus() ? fController.queue().submit(client,deadline) : JobStatus::Blocked;
+	if (!fReady) return JobStatus::Blocked;
+	if (!fDma.enter(fEpoch,false)) return cancel(client);
+	const auto result=fController.queue().submit(client,deadline);
+	// Never hide a completed LOAD: even if leave observes poison the caller
+	// must poll a confirmed submission, or retain an uncertain one.
+	(void)fDma.leave(fEpoch,false);
+	return result;
 }
 JobStatus NativeCopySession::poll(Check& c)
 {
 	// A refused stop() blocks new work, not retirement of an existing job.
-	return fEpoch ? fController.queue().poll(c) : JobStatus::Blocked;
+	if (!fEpoch || fDevicesReleased) return JobStatus::Blocked;
+	if (!fDma.enter(fEpoch,true)) return JobStatus::Quarantine;
+	const auto result=fController.queue().poll(c);
+	// A loss observed on exit cannot unretire an already checked pair.
+	// The DMA owner records custody loss separately and refuses stop().
+	if (!fDma.leave(fEpoch,true) && result!=JobStatus::Verified
+		&& result!=JobStatus::Mismatch && result!=JobStatus::CleanupPending)
+		return JobStatus::Quarantine;
+	return result;
 }
 JobStatus NativeCopySession::cancel(uint64_t client)
 {
-	return fEpoch ? fController.queue().close(client) : JobStatus::Blocked;
+	if (!fEpoch || fDevicesReleased) return JobStatus::Blocked;
+	if (!fDma.enter(fEpoch,true)) return JobStatus::CleanupPending;
+	const auto result=fController.queue().close(client);
+	if (!fDma.leave(fEpoch,true)) return JobStatus::CleanupPending;
+	return result;
 }
 int32_t NativeCopySession::stop()
 {
 	if (!fActive) return B_OK;
 	fReady=false;
-	if (fController.queue().retryCleanup()!=JobStatus::Ready || fMmio.close()!=B_OK
-		|| fTopology.close()!=B_OK || fCache.close()!=B_OK) {
-		fDma.reportFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_CLEANUP_FAILED,B_BUSY);
-		fDma.reportCleanup(B_BUSY);
+	const auto retained=[&](status_t status) {
+		fDma.reportFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_CLEANUP_FAILED,status);
+		fDma.reportCleanup(status);
 		return B_BUSY;
+	};
+	// A refused recovery pin leaves mappings, power and all parent references
+	// intact. Serialize stop with prepare/submit. Polling remains permitted
+	// after an unretired command prevented stop from completing.
+	if (fEpoch && !fDevicesReleased) {
+		if (!fDma.enter(fEpoch,true)) return retained(B_BUSY);
+		status_t status=fController.queue().retryCleanup()==JobStatus::Ready ? B_OK:B_BUSY;
+		if (status==B_OK) status=fTopology.close();
+		if (status==B_OK) status=fMmio.close();
+		if (status==B_OK) status=fCache.close();
+		if (status==B_OK) status=fWake.release(fEpoch,true);
+		const bool safe=fDma.leave(fEpoch,true);
+		if (status!=B_OK || !safe) return retained(status!=B_OK ? status:B_BUSY);
+		fDevicesReleased=true;
 	}
-	// Unchanged MMIO with no published command or fully retired work is
-	// proven by queue cleanup; do not clear forcewake after owner revocation.
-	const status_t wake=fWake.release(fEpoch,true);
-	const bool dmaReleased=wake==B_OK && fDma.release();
-	if (wake!=B_OK || !dmaReleased) {
-		const status_t cleanupStatus=wake!=B_OK ? wake : B_BUSY;
-		fDma.reportFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_CLEANUP_FAILED,cleanupStatus);
-		fDma.reportCleanup(cleanupStatus);
-		return B_BUSY;
-	}
+	// Release the platform last and only once the final pin is discharged.
+	if (!fDma.release()) return retained(B_BUSY);
 	fDma.reportCleanup(B_OK);
-	fEpoch=0; fActive=false;
+	fEpoch=0; fActive=false; fDevicesReleased=false;
 	return B_OK;
 }
 }

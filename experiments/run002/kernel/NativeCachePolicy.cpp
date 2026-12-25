@@ -128,20 +128,35 @@ uint32_t NativeCachePolicy::read32(const volatile uint32_t* view,unsigned index)
 		? fOwner.io.read32(fOwner.io.cookie,view,index) : view[index];
 }
 
-bool NativeCachePolicy::write32(volatile uint32_t* view,unsigned index,uint32_t value)
+bool NativeCachePolicy::write32(volatile uint32_t* view,unsigned index,uint32_t value,
+	bool recovery)
 {
 	if (!view || !fEpoch || !held(fEpoch) || !fOwner.quiesced
-		|| !fOwner.quiesced(fOwner.cookie,fEpoch)) return false;
+		|| !fOwner.quiesced(fOwner.cookie,fEpoch)
+		|| !fOwner.enter || !fOwner.leave
+		|| !fOwner.enter(fOwner.cookie,fEpoch,recovery)) return false;
+	// Admission is now pinned through the posted read. Refusal above has
+	// incurred no restore obligation. An ambiguous store below has.
+	if (!recovery) {
+		++fAttempted;
+		fLastPosted=value;
+	}
 	asm volatile("mfence" ::: "memory");
 	const bool written=fOwner.io.write32
 		? fOwner.io.write32(fOwner.io.cookie,view,index,value)
 		: (view[index]=value,true);
-	if (!written || !held(fEpoch) || !fOwner.quiesced(fOwner.cookie,fEpoch))
-		return false;
-	asm volatile("mfence" ::: "memory");
-	const bool matched=read32(view,index)==value;
-	asm volatile("mfence" ::: "memory");
-	return matched;
+	bool matched=false;
+	if (!written || !held(fEpoch) || !fOwner.quiesced(fOwner.cookie,fEpoch)) {
+		// The attempted slot is still checked under a recovery pin on close.
+		matched=false;
+	} else {
+		asm volatile("mfence" ::: "memory");
+		const uint32_t posted=read32(view,index);
+		asm volatile("mfence" ::: "memory");
+		if (!recovery) fLastPosted=posted;
+		matched=posted==value;
+	}
+	return fOwner.leave(fOwner.cookie,fEpoch,recovery) && matched;
 }
 
 bool NativeCachePolicy::quiesce()
@@ -204,7 +219,6 @@ bool NativeCachePolicy::programTables()
 		|| !fOwner.quiesced || !fOwner.quiesced(fOwner.cookie,fEpoch)) return false;
 	auto* global=static_cast<volatile uint32_t*>(fView[0]);
 	auto* l3=static_cast<volatile uint32_t*>(fView[1]);
-	fTablesDirty=true; // any failed/partial write requires snapshot restoration
 	for (unsigned i=0;i<kGlobalMocsCount;++i) {
 		const auto entry=gen12MocsEntry(i);
 		if (!write32(global,i,entry.control)) return false;
@@ -232,17 +246,44 @@ bool NativeCachePolicy::programTables()
 
 bool NativeCachePolicy::restoreTables()
 {
-	if (!fSnapshotValid || !fTablesDirty || !fView[0] || !fView[1]
+	if (!fSnapshotValid || !fAttempted || !fView[0] || !fView[1]
 		|| !fOwner.quiesced || !fOwner.quiesced(fOwner.cookie,fEpoch)) return false;
 	auto* global=static_cast<volatile uint32_t*>(fView[0]);
 	auto* l3=static_cast<volatile uint32_t*>(fView[1]);
-	// Reverse programming order. The exact pre-driver values are restored.
-	for (unsigned n=kPrivatePatCount;n>0;--n)
-		if (!write32(global,kPatRegisterBase+n-1,fSavedPat[n-1])) return false;
-	for (unsigned n=kL3ccCount;n>0;--n)
-		if (!write32(l3,kL3ccRegisterBase+n-1,fSavedL3[n-1])) return false;
-	for (unsigned n=kGlobalMocsCount;n>0;--n)
-		if (!write32(global,n-1,fSavedMocs[n-1])) return false;
+	// Reverse only the attempted prefix. A refused write may have posted
+	// anyway. Check under continued custody and never overwrite later drift.
+	const unsigned attempted=fAttempted;
+	while (fAttempted) {
+		const unsigned i=fAttempted-1;
+		volatile uint32_t* view=global;
+		unsigned index=i;
+		uint32_t saved,expected;
+		if (i<kGlobalMocsCount) {
+			saved=fSavedMocs[i];
+			expected=gen12MocsEntry(i).control;
+		} else if (i<kGlobalMocsCount+kL3ccCount) {
+			const unsigned pair=i-kGlobalMocsCount;
+			view=l3;
+			index=kL3ccRegisterBase+pair;
+			saved=fSavedL3[pair];
+			expected=gen12L3ccPair(pair);
+		} else {
+			const unsigned pat=i-kGlobalMocsCount-kL3ccCount;
+			index=kPatRegisterBase+pat;
+			saved=fSavedPat[pat];
+			expected=kExpectedPat[pat];
+		}
+		if (!held(fEpoch) || !fOwner.quiesced(fOwner.cookie,fEpoch)) return false;
+		const uint32_t current=read32(view,index);
+		if (current==UINT32_MAX) return false;
+		if (current!=saved) {
+			if (current!=expected && !(fAttempted==attempted && current==fLastPosted))
+				return false;
+			if (!write32(view,index,saved,true)) return false;
+		}
+		--fAttempted;
+	}
+	// Include untouched and already-restored words in the final check.
 	for (unsigned i=0;i<kGlobalMocsCount;++i)
 		if (!held(fEpoch) || !fOwner.quiesced(fOwner.cookie,fEpoch)
 			|| read32(global,i)!=fSavedMocs[i]) return false;
@@ -254,7 +295,6 @@ bool NativeCachePolicy::restoreTables()
 		if (!held(fEpoch) || !fOwner.quiesced(fOwner.cookie,fEpoch)
 			|| read32(global,kPatRegisterBase+i)!=fSavedPat[i])
 			return false;
-	fTablesDirty=false;
 	return held(fEpoch) && fOwner.quiesced(fOwner.cookie,fEpoch);
 }
 
@@ -344,7 +384,7 @@ int32_t NativeCachePolicy::open(uint64_t epoch,DmaRange bar)
 	fPat=kInvalidBcsPat;
 	fSeen=false;
 	fSnapshotValid=false;
-	fTablesDirty=false;
+	fAttempted=0;
 	fQuiesceAttempted=false;
 	fQuiesced=false;
 	if (!epoch) {
@@ -456,33 +496,33 @@ int32_t NativeCachePolicy::open(uint64_t epoch,DmaRange bar)
 		}
 	}
 
-	// Global MOCS, PAT and L3CC are shared GT state. The platform callback
-	// stops every affected engine and proves the parked state before any write.
-	if (!quiesce()) {
-		const int32_t cause=fOwner.primary ? fOwner.primary(fOwner.cookie) : B_OK;
-		const int32_t status=cause!=B_OK ? cause : B_BUSY;
-		fail(CACHE_POLICY_QUIESCE_FAILED,CACHE_ITEM_OWNER,CACHE_STAGE_POLICY,status);
-		return status;
+	// The whole park and snapshot stay pinned. Every new table store also
+	// needs its own admission so a pending revoke can stop the next word.
+	const bool entered=fOwner.enter && fOwner.leave && fOwner.enter(fOwner.cookie,epoch,false);
+	bool programmed=false;
+	int32_t status=B_BUSY;
+	if (entered) {
+		if (quiesce()) {
+			if (!snapshotTables()) status=B_BAD_DATA;
+			else if (!programTables()) status=B_BAD_DATA;
+			else if (!resume()) fLost=true; // uncertain restart, keep all resources
+			else programmed=true;
+		}
+		if (!fOwner.leave(fOwner.cookie,epoch,false)) {
+			programmed=false;
+			status=B_NOT_ALLOWED;
+		}
 	}
-	if (!snapshotTables()) {
-		fail(CACHE_POLICY_TABLE_INIT_FAILED,CACHE_ITEM_TABLES,CACHE_STAGE_POLICY,B_BAD_DATA);
-		return B_BAD_DATA;
-	}
-	if (!programTables()) {
-		fail(CACHE_POLICY_TABLE_INIT_FAILED,CACHE_ITEM_TABLES,CACHE_STAGE_POLICY,B_BAD_DATA);
-		return B_BAD_DATA;
-	}
-	if (!resume()) {
-		fLost=true; // uncertain engine restart: retain maps, snapshot and owner
-		fail(CACHE_POLICY_QUIESCE_FAILED,CACHE_ITEM_OWNER,CACHE_STAGE_POLICY,B_BUSY);
-		return B_BUSY;
-	}
-	// Engine restart is a cleanup fact. A failed frame comparison
-	// still forbids opening this policy for use. close() restores tables.
+	// A refused park, a revoke during programming and a failing comparison
+	// all veto opening. Keep the provider's first cause across rollback.
 	const int32_t cause=fOwner.primary ? fOwner.primary(fOwner.cookie) : B_OK;
-	if (cause!=B_OK) {
-		fail(CACHE_POLICY_QUIESCE_FAILED,CACHE_ITEM_OWNER,CACHE_STAGE_POLICY,cause);
-		return cause;
+	if (cause!=B_OK || !programmed) {
+		if (cause!=B_OK) status=cause;
+		if (!cause && status==B_BAD_DATA)
+			fail(CACHE_POLICY_TABLE_INIT_FAILED,CACHE_ITEM_TABLES,CACHE_STAGE_POLICY,status);
+		else
+			fail(CACHE_POLICY_QUIESCE_FAILED,CACHE_ITEM_OWNER,CACHE_STAGE_POLICY,status);
+		return status;
 	}
 	fDiagnostic.validFlags|=CACHE_VALID_TABLES_READY;
 	publish();
@@ -499,6 +539,8 @@ int32_t NativeCachePolicy::open(uint64_t epoch,DmaRange bar)
 
 bool NativeCachePolicy::live(uint64_t epoch)
 {
+	// A later stable sample cannot erase a failed initial sample.
+	if (fDiagnostic.reason!=CACHE_POLICY_NONE) return false;
 	if (!epoch || epoch!=fEpoch) {
 		fail(CACHE_POLICY_LIVE_EPOCH_INVALID,CACHE_ITEM_EPOCH,
 			CACHE_STAGE_LIVE_VALIDATE,B_NOT_ALLOWED);
@@ -570,32 +612,38 @@ bool NativeCachePolicy::live(uint64_t epoch)
 
 bool NativeCachePolicy::privatePat(uint64_t epoch,unsigned& index)
 {
-	if (!live(epoch)) return false;
+	if (!fOwner.enter || !fOwner.leave || !fOwner.enter(fOwner.cookie,epoch,false))
+		return false;
+	const bool usable=live(epoch);
+	if (!fOwner.leave(fOwner.cookie,epoch,false) || !usable) return false;
 	index=fPat;
 	return true;
 }
 
+bool NativeCachePolicy::recover()
+{
+	if (fAttempted) {
+		if (!fQuiesceAttempted && !quiesce()) return false;
+		if (!fOwner.quiesced || !fOwner.quiesced(fOwner.cookie,fEpoch)
+			|| !restoreTables()) return false;
+	}
+	return resume();
+}
+
 int32_t NativeCachePolicy::close()
 {
+	if (!fEpoch && !fLost && fAreas[0]<0 && fAreas[1]<0) return B_OK;
+	if (!fLost && (fAttempted || fQuiesceAttempted)) {
+		// No work admission is required for rollback, but recovery custody
+		// must be proved again even if an earlier park never resumed.
+		if (!fOwner.enter || !fOwner.leave || !fOwner.enter(fOwner.cookie,fEpoch,true))
+			fLost=true;
+		else {
+			const bool restored=recover();
+			fLost=!fOwner.leave(fOwner.cookie,fEpoch,true) || !restored;
+		}
+	}
 	if (fLost) {
-		cleanupResult(B_BUSY);
-		return B_BUSY;
-	}
-	if (fTablesDirty) {
-		if (!fQuiesceAttempted && !quiesce()) {
-			fLost=true;
-			cleanupResult(B_BUSY);
-			return B_BUSY;
-		}
-		if (!fOwner.quiesced || !fOwner.quiesced(fOwner.cookie,fEpoch)
-			|| !restoreTables()) {
-			fLost=true;
-			cleanupResult(B_BUSY);
-			return B_BUSY;
-		}
-	}
-	if (fQuiesceAttempted && !resume()) {
-		fLost=true;
 		cleanupResult(B_BUSY);
 		return B_BUSY;
 	}
@@ -617,7 +665,7 @@ int32_t NativeCachePolicy::close()
 	fPat=kInvalidBcsPat;
 	fSeen=false;
 	fSnapshotValid=false;
-	fTablesDirty=false;
+	fAttempted=0;
 	return B_OK;
 }
 }

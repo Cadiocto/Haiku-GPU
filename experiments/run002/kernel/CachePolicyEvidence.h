@@ -180,6 +180,19 @@ inline bool validCachePolicyDiagnostic(const CachePolicyDiagnostic& d)
 			return false;
 	} else if (d.nativeStatus==0 || d.stage==CACHE_STAGE_NONE) return false;
 
+	// open() publishes progress between checks, including a failed map
+	// before its failure tuple. Require prerequisites, not later events.
+	const auto has=[&](uint32_t bits) { return (d.validFlags&bits)==bits; };
+	if (has(CACHE_VALID_OWNER_CHECK) && !has(CACHE_VALID_EPOCH)) return false;
+	if (has(CACHE_VALID_BAR) && !has(CACHE_VALID_OWNER_CHECK)) return false;
+	if (has(CACHE_VALID_VM_MOCS_PAT) && !has(CACHE_VALID_BAR)) return false;
+	if (has(CACHE_VALID_MAP_MOCS_PAT) && !has(CACHE_VALID_VM_MOCS_PAT)) return false;
+	if (has(CACHE_VALID_VM_L3CC)
+		&& (!has(CACHE_VALID_MAP_MOCS_PAT) || d.mapMocsPatStatus!=0)) return false;
+	if (has(CACHE_VALID_MAP_L3CC) && !has(CACHE_VALID_VM_L3CC)) return false;
+	// Historical L3 map failures can lack a separate first-view flag.
+	// A second usable view or an initialized table requires both.
+	if (has(CACHE_VALID_VIEW_L3CC) && !has(CACHE_VALID_VIEW_MOCS_PAT)) return false;
 	const bool ownerChecked=(d.validFlags&CACHE_VALID_OWNER_CHECK)!=0;
 	if (ownerChecked==(d.ownerState==CACHE_OWNER_UNKNOWN)) return false;
 	if (!(d.validFlags&CACHE_VALID_VM_MOCS_PAT) && d.vmStateMocsPat!=UINT32_MAX)
@@ -220,29 +233,50 @@ inline bool validCachePolicyDiagnostic(const CachePolicyDiagnostic& d)
 		&& (!(d.validFlags&CACHE_VALID_MAP_L3CC) || d.mapL3ccStatus<0))
 		return false;
 
-	if (!(d.validFlags&CACHE_VALID_CLEANUP_ATTEMPTED)
-		&& (d.cleanupStatus!=CACHE_POLICY_STATUS_UNSET
-			|| (d.validFlags&CACHE_VALID_CLEANUP_COMPLETE)))
-		return false;
-	if ((d.validFlags&CACHE_VALID_CLEANUP_COMPLETE)
-		&& (!(d.validFlags&CACHE_VALID_CLEANUP_ATTEMPTED) || d.cleanupStatus!=0))
-		return false;
-	if (d.cleanupFirstError!=CACHE_POLICY_STATUS_UNSET
-		&& (!(d.validFlags&CACHE_VALID_CLEANUP_ATTEMPTED) || d.cleanupFirstError==0))
-		return false;
-	if ((d.validFlags&CACHE_VALID_SAMPLE0) && !(d.validFlags&CACHE_VALID_SAMPLE_STABILITY))
-		return false;
-	if (d.validFlags&CACHE_VALID_SAMPLE1) {
-		if (!(d.validFlags&CACHE_VALID_SAMPLE0)
-			|| !(d.validFlags&CACHE_VALID_SAMPLE_STABILITY)) return false;
-	}
-	if (!(d.validFlags&CACHE_VALID_SAMPLE_STABILITY)
-		&& d.sampleStability!=CACHE_SAMPLE_UNKNOWN) return false;
-	if ((d.validFlags&CACHE_VALID_SELECTED_PAT)
-		&& (d.selectedPat>3 || d.selectedPat==UINT32_MAX)) return false;
-	if (!(d.validFlags&CACHE_VALID_SELECTED_PAT) && d.selectedPat!=UINT32_MAX)
+	if (!has(CACHE_VALID_CLEANUP_ATTEMPTED)) {
+		if (d.cleanupStatus!=CACHE_POLICY_STATUS_UNSET
+			|| d.cleanupFirstError!=CACHE_POLICY_STATUS_UNSET
+			|| has(CACHE_VALID_CLEANUP_COMPLETE)) return false;
+	} else if (d.cleanupStatus>0 || (d.cleanupStatus==0)!=has(CACHE_VALID_CLEANUP_COMPLETE)
+		|| (d.cleanupStatus!=0 && d.cleanupFirstError==CACHE_POLICY_STATUS_UNSET))
 		return false;
 
+	// live() publishes both bounded samples and their stability together.
+	// Old sample-only failures may lack the later mapping details.
+	const uint32_t samples=CACHE_VALID_SAMPLE0|CACHE_VALID_SAMPLE1|CACHE_VALID_SAMPLE_STABILITY;
+	if (d.validFlags&samples) {
+		if (!has(samples|CACHE_VALID_OWNER_CHECK) || d.sampleStability==CACHE_SAMPLE_UNKNOWN)
+			return false;
+		if (has(CACHE_VALID_BAR) && !has(CACHE_VALID_VIEW_L3CC)) return false;
+	} else if (d.sampleStability!=CACHE_SAMPLE_UNKNOWN) return false;
+	// Only a typed, observed difference can supersede an earlier stable
+	// pair. Never accept a generic failure as evidence of unstable words.
+	const auto& a=d.samples[0];
+	const auto& b=d.samples[1];
+	const bool unstable=d.reason==CACHE_POLICY_SAMPLE_UNSTABLE_MOCS3
+		|| d.reason==CACHE_POLICY_SAMPLE_UNSTABLE_PAT0
+		|| d.reason==CACHE_POLICY_SAMPLE_UNSTABLE_PAT_INDEX
+		|| d.reason==CACHE_POLICY_SAMPLE_UNSTABLE_L3CC3;
+	if (unstable!=(d.sampleStability==CACHE_SAMPLE_UNSTABLE)) return false;
+	if (unstable) {
+		if (d.stage!=CACHE_STAGE_SAMPLE) return false;
+		if (d.reason==CACHE_POLICY_SAMPLE_UNSTABLE_MOCS3) {
+			if (d.item!=CACHE_ITEM_MOCS3 || a.mocs3==b.mocs3) return false;
+		} else if (d.reason==CACHE_POLICY_SAMPLE_UNSTABLE_L3CC3) {
+			if (d.item!=CACHE_ITEM_L3CC3 || a.l3Pair==b.l3Pair) return false;
+		} else {
+			if (d.item<CACHE_ITEM_PAT0 || d.item>CACHE_ITEM_PAT3
+				|| (d.reason==CACHE_POLICY_SAMPLE_UNSTABLE_PAT0 && d.item!=CACHE_ITEM_PAT0))
+				return false;
+			const auto i=d.item-CACHE_ITEM_PAT0;
+			if (a.pat[i]==b.pat[i]) return false;
+		}
+	}
+	if (has(CACHE_VALID_SELECTED_PAT)) {
+		if (!has(samples) || d.selectedPat>3
+			|| (unstable && !has(CACHE_VALID_OPEN_COMPLETE))) return false;
+		if (has(CACHE_VALID_TABLES_READY) && d.selectedPat!=3) return false;
+	} else if (d.selectedPat!=UINT32_MAX) return false;
 	if (d.validFlags&CACHE_VALID_TABLES_READY) {
 		const uint32_t mapped=CACHE_VALID_VM_MOCS_PAT|CACHE_VALID_VM_L3CC
 			|CACHE_VALID_MAP_MOCS_PAT|CACHE_VALID_MAP_L3CC
@@ -257,24 +291,27 @@ inline bool validCachePolicyDiagnostic(const CachePolicyDiagnostic& d)
 			|CACHE_VALID_VIEW_MOCS_PAT|CACHE_VALID_VIEW_L3CC
 			|CACHE_VALID_SAMPLE0|CACHE_VALID_SAMPLE1|CACHE_VALID_SAMPLE_STABILITY
 			|CACHE_VALID_SELECTED_PAT|CACHE_VALID_TABLES_READY;
-		if ((d.validFlags&required)!=required || d.sampleStability!=CACHE_SAMPLE_STABLE)
-			return false;
+		// A later live() sample can expose drift after open() succeeded.
+		if (!has(required) || (!unstable && d.sampleStability!=CACHE_SAMPLE_STABLE)) return false;
 	}
-	if ((d.validFlags&CACHE_VALID_SAMPLE0)
-		&& d.sampleStability!=CACHE_SAMPLE_STABLE
-		&& d.sampleStability!=CACHE_SAMPLE_UNSTABLE) return false;
 
 	if (d.reason==CACHE_POLICY_MAP_MOCS_PAT_FAILED
-		&& (!(d.validFlags&CACHE_VALID_MAP_MOCS_PAT) || d.mapMocsPatStatus>=0))
+		&& (!has(CACHE_VALID_MAP_MOCS_PAT) || d.mapMocsPatStatus>=0
+			|| d.mapMocsPatStatus!=d.nativeStatus || d.stage!=CACHE_STAGE_MAP_MOCS_PAT
+			|| d.item!=CACHE_ITEM_MAP_MOCS_PAT))
 		return false;
 	if (d.reason==CACHE_POLICY_MAP_L3CC_FAILED
-		&& (!(d.validFlags&CACHE_VALID_MAP_L3CC) || d.mapL3ccStatus>=0))
+		&& (!has(CACHE_VALID_MAP_L3CC) || d.mapL3ccStatus>=0
+			|| d.mapL3ccStatus!=d.nativeStatus || d.stage!=CACHE_STAGE_MAP_L3CC
+			|| d.item!=CACHE_ITEM_MAP_L3CC))
 		return false;
 	if (d.reason==CACHE_POLICY_TABLE_INIT_FAILED
 		&& (d.stage!=CACHE_STAGE_POLICY || d.item!=CACHE_ITEM_TABLES))
 		return false;
 	if (d.reason==CACHE_POLICY_QUIESCE_FAILED
-		&& (d.stage!=CACHE_STAGE_POLICY || d.item!=CACHE_ITEM_OWNER))
+		&& (d.stage!=CACHE_STAGE_POLICY || d.item!=CACHE_ITEM_OWNER
+			|| !has(CACHE_VALID_VIEW_L3CC)
+			|| (d.validFlags&(CACHE_VALID_TABLES_READY|samples))))
 		return false;
 	if (d.reason==CACHE_POLICY_PAT_TABLE_MISMATCH
 		&& (d.stage!=CACHE_STAGE_POLICY || d.item!=CACHE_ITEM_PAT_TABLE))

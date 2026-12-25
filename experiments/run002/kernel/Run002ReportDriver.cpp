@@ -201,7 +201,7 @@ status_t readPlatformV4(const n150_probe_snapshot& sample,n150_platform_status_v
 	status=readCandidateResult(result);
 	if (status!=B_OK) return status;
 	if (!n150_merge_candidate_report(base,result,out.snapshot.cleanupReported!=0)
-		|| !n150_valid_platform_status_v4(out))
+		|| !n150_validate_candidate_report_v4(result,v1,out))
 		return B_BAD_DATA;
 	return B_OK;
 }
@@ -210,6 +210,19 @@ status_t reportControl(void* cookie,uint32 op,void* out,size_t bytes)
 {
 	if (geteuid()!=0 || !cookie || !out) return B_BAD_VALUE;
 	const auto& sample=*static_cast<const n150_probe_snapshot*>(cookie);
+	if (op==RENKU_N150_READ_SCANOUT) {
+		if (bytes!=sizeof(n150_scanout_detail)) return B_BAD_VALUE;
+		n150_platform_contract_info* api=nullptr;
+		status_t r=get_module(RENKU_N150_PLATFORM_CONTRACT,reinterpret_cast<module_info**>(&api));
+		if (r!=B_OK) return r;
+		n150_scanout_detail detail{};
+		r=api && api->scanoutDetail ? api->scanoutDetail(&detail) : B_NOT_SUPPORTED;
+		put_module(RENKU_N150_PLATFORM_CONTRACT);
+		if (r!=B_OK) return r;
+		if (detail.version!=1 || detail.size!=sizeof(detail) || detail.reserved
+			|| detail.cause>6) return B_BAD_DATA;
+		return user_memcpy(out,&detail,bytes);
+	}
 	if (op==RENKU_N150_READ_PLATFORM_V4) {
 		if (bytes!=sizeof(n150_platform_status_v4)) return B_BAD_VALUE;
 		n150_platform_status_v4 status{};

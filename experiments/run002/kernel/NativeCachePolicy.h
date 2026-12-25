@@ -39,6 +39,8 @@ struct CachePowerGuard {
 	bool (*unquiesce)(void*,uint64_t)=nullptr;
 	CachePolicyIo io{};
 	int32_t (*primary)(void*)=nullptr;
+	bool (*enter)(void*,uint64_t,bool recovery)=nullptr;
+	bool (*leave)(void*,uint64_t,bool recovery)=nullptr;
 };
 class NativeCachePolicy {
 public:
@@ -59,7 +61,8 @@ private:
 	int32_t mapArea(const char*,uint64_t,void**);
 	int32_t unmapArea(int32_t);
 	uint32_t read32(const volatile uint32_t*,unsigned) const;
-	bool write32(volatile uint32_t*,unsigned,uint32_t);
+	bool write32(volatile uint32_t*,unsigned,uint32_t,bool recovery=false);
+	bool recover();
 	bool quiesce();
 	bool resume();
 	bool snapshotTables();
@@ -73,7 +76,11 @@ private:
 	void* fView[2]{};
 	uint32_t fSavedMocs[64]{},fSavedPat[8]{},fSavedL3[32]{};
 	unsigned fPat=kInvalidBcsPat;
-	bool fSnapshotValid=false,fTablesDirty=false,fQuiesceAttempted=false;
+	// Only the attempted prefix may need rollback. Its final store may have
+	// failed or read back incorrectly before programming stopped.
+	unsigned fAttempted=0;
+	uint32_t fLastPosted=0;
+	bool fSnapshotValid=false,fQuiesceAttempted=false;
 	bool fQuiesced=false,fSeen=false,fLost=false;
 };
 }

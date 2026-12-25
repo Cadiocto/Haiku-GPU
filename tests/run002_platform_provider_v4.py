@@ -54,9 +54,9 @@ assert "n150_valid_platform_status_v4(*out)" in diagnostics_v4
 assert "out.version=4;" in state and "out.size=sizeof(out);" in state
 
 # The only production NativeTranslatedHandoff aggregate carries cachePolicy.
-assert "bool complete() const" in handoff and "&& cachePolicy && workStatus;" in handoff
+assert "bool complete() const" in handoff and "&& cachePolicy && workStatus && enter && leave && confirm;" in handoff
 translation = platform[platform.index("status_t translation("):platform.index("status_t diagnostics(", platform.index("status_t translation("))]
-assert "*out={nullptr,grant,parked,reserved,park,unpark,record,failure,dmaState,cleanup,cachePolicy,workStatus};" in translation
+assert "*out={nullptr,grant,parked,reserved,park,unpark,record,failure,dmaState,cleanup,cachePolicy,workStatus,enter,leave,confirm};" in translation
 assert "cachePolicy(void*,uint64_t e,const CachePolicyDiagnostic& evidence)" in platform
 assert "!sEpoch || e!=sEpoch || !sGranted" in platform
 assert "sCachePolicyReport.record(sEpoch,sGranted,e,evidence,B_BAD_DATA)" in platform

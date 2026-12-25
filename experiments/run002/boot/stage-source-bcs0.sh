@@ -44,6 +44,11 @@ sed -n '1358,1378p;1504,1523p;1552,1570p;2657,2673p' "$os/src/system/kernel/vm/v
 # Apply the reviewed VM changes through exact, unique pinned-source anchors.
 python3 -B "$run/boot/apply-renku-vm-page-claim.py" "$os"
 
+# The gate must be present in the kernel, before the stock console
+# creates its first alias. The driver has no fallback to a guessed epoch.
+python3 -B "$run/boot/apply-renku-gop.py" "$os"
+cmp "$run/owner/ScanoutGate.h" "$os/headers/private/kernel/ScanoutGate.h"
+
 # 5–6. Assemble the single BCS0 module before any image staging.
 parent="$os/src/add-ons/kernel/generic"
 dst="$parent/n150_offscreen_review"
@@ -78,7 +83,7 @@ kernel_files=(
 	Run002ReportDriver.cpp Run002Module.bcs0.cpp n150-report.cpp n150-candidate-report.cpp
 )
 owner_files=(
-	NativeDisplayOwner.h NativeDisplayOwner.cpp DisplayOwnerState.h DisplayPublisher.inc
+	ScanoutGate.h NativeDisplayOwner.h NativeDisplayOwner.cpp DisplayOwnerState.h DisplayPublisher.inc
 	NativeScanout.h NativeScanout.cpp CandidateBootExercise.h CandidateBootResult.h
 	CandidateContractGate.h
 )

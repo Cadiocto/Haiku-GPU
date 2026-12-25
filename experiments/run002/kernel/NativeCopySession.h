@@ -30,6 +30,15 @@ private:
 	static NativeHardwareFence makeFence(NativeCopySession*);
 	bool live(uint64_t);
 	bool powered(uint64_t);
+	static bool enter(void*,uint64_t,bool recovery);
+	static bool leave(void*,uint64_t,bool recovery);
+	template<class F> JobStatus prepareGuarded(uint64_t client,F operation) {
+		if (!fReady || !fDma.enter(fEpoch,false)) return JobStatus::Blocked;
+		const JobStatus result=operation();
+		if (fDma.leave(fEpoch,false) || result!=JobStatus::Ready) return result;
+		// Prepared, but the owner was revoked before the caller could use it.
+		return cancel(client);
+	}
 	const NativeHardwareFence fPlatform;
 	const NativeCopyAuthority fAuthority;
 	const bool fColdMode;
@@ -40,7 +49,7 @@ private:
 	NativeGpuMmio fMmio;
 	NativeCopyController fController;
 	uint64_t fEpoch=0;
-	bool fActive=false,fReady=false;
+	bool fActive=false,fReady=false,fDevicesReleased=false;
 };
 }
 #endif

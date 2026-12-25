@@ -49,7 +49,7 @@ bool same(GgttSpan a,GgttSpan b) { return a.bytes==b.bytes && a.offset==b.offset
 int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed,bool allowColdMode)
 {
 	if (fPci || fRegArea>=0 || fFlushArea>=0 || fPteArea>=0) return B_BUSY;
-	if (!epoch || !fFence.heldAndPowered
+	if (!epoch || !fFence.enter || !fFence.leave || !fFence.heldAndPowered
 		|| !fFence.exclusiveBcs0 || !ggttSpan(allowed) || !allowed.offset || ((allowed.offset|allowed.bytes)&4095)
 		|| allowed.bytes>4096*kGpuPage || gKernelShutdown
 		|| !fFence.heldAndPowered(fFence.cookie,epoch)) return B_NOT_ALLOWED;
@@ -60,8 +60,10 @@ int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed,bool allowColdMode)
 	fEpoch=epoch;
 	fAllowed=allowed;
 	const auto fail=[&](status_t r) {
-		const auto e=close();
-		return e==B_OK ? r : e;
+		// stop() checks residual resources separately. Keep the primary
+		// failure even if unwinding the partial open cannot finish.
+		(void)close();
+		return r;
 	};
 	fBar=bar(fPci);
 	fGgc=cfg(fPci,0x50,2);
@@ -115,7 +117,7 @@ int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed,bool allowColdMode)
 
 bool NativeGpuMmio::live() const
 {
-	return fPci && fEpoch && (!gKernelShutdown || fRetiring)
+	return fPci && fPciReleaseError==B_OK && fEpoch && (!gKernelShutdown || fRetiring)
 		&& fFence.heldAndPowered(fFence.cookie,fEpoch)
 		&& exact(fPci) && bar(fPci)==fBar && cfg(fPci,0x50,2)==fGgc;
 }
@@ -134,17 +136,21 @@ bool NativeGpuMmio::ioWrite(void* c,uint64_t at,uint64_t value)
 	auto& d=*static_cast<NativeGpuMmio*>(c);
 	uint64_t old;
 	if (!ioRead(c,at,old)) return false;
-	static_cast<volatile uint64_t*>(d.fPtes)[at/4096-d.fFirstPte]=value;
-	uint64_t check;
-	return ioRead(c,at,check) && check==value;
+	return d.guarded(d.fRetiring,[&] {
+		static_cast<volatile uint64_t*>(d.fPtes)[at/4096-d.fFirstPte]=value;
+		uint64_t check;
+		return ioRead(c,at,check) && check==value;
+	});
 }
 bool NativeGpuMmio::ioInvalidate(void* c)
 {
 	auto& d=*static_cast<NativeGpuMmio*>(c);
 	if (!d.fFlush || !d.live()) return false;
 	auto* p=static_cast<volatile uint32_t*>(d.fFlush)+(kTlb&4095U)/4;
-	*p=1;
-	return *p!=UINT32_MAX && d.live();
+	return d.guarded(d.fRetiring,[&] {
+		*p=1;
+		return *p!=UINT32_MAX && d.live();
+	});
 }
 
 bool NativeGpuMmio::coldInactive()
@@ -222,7 +228,7 @@ BcsMmioObservation NativeGpuMmio::observeEngine(BcsDeviceState& out) const
 	out=b;
 	return BcsMmioObservation::Stable;
 }
-bool NativeGpuMmio::modeWrite(unsigned offset,uint32_t value)
+bool NativeGpuMmio::modeWrite(unsigned offset,uint32_t value,bool recovery)
 {
 	BcsDeviceState state{};
 	if (!fFence.exclusiveBcs0(fFence.cookie,fEpoch)
@@ -230,10 +236,13 @@ bool NativeGpuMmio::modeWrite(unsigned offset,uint32_t value)
 	const uint32_t mask=offset==0x29c ? 8 : offset==0x09c ? 0x100 : 0;
 	if (!mask || (value&~mask)) return false;
 	auto* regs=static_cast<volatile uint32_t*>(fRegs);
-	regs[offset/4]=(mask<<16)|value;
-	const uint32_t after=regs[offset/4]; // post and confirm exact masked bit
-	return after!=UINT32_MAX && (after&mask)==value && live()
-		&& fFence.exclusiveBcs0(fFence.cookie,fEpoch);
+	return guarded(recovery,[&] {
+		if (!recovery) (offset==0x29c ? fGfxAttempted : fStopAttempted)=true;
+		regs[offset/4]=(mask<<16)|value;
+		const uint32_t after=regs[offset/4]; // post and confirm exact masked bit
+		return after!=UINT32_MAX && (after&mask)==value && live()
+			&& fFence.exclusiveBcs0(fFence.cookie,fEpoch);
+	});
 }
 bool NativeGpuMmio::prepareColdMode()
 {
@@ -241,24 +250,18 @@ bool NativeGpuMmio::prepareColdMode()
 	if (!engineState(state) || !state.inactive() || (state.ringCtl&1)) return false;
 	fOldGraphics=state.graphicsMode;
 	fOldMi=state.miMode;
-	if (!(fOldGraphics&8)) {
-		fGfxAttempted=true;
-		if (!modeWrite(0x29c,8)) return false;
-	}
-	if (fOldMi&0x100) {
-		fStopAttempted=true;
-		if (!modeWrite(0x09c,0)) return false;
-	}
+	if (!(fOldGraphics&8) && !modeWrite(0x29c,8,false)) return false;
+	if ((fOldMi&0x100) && !modeWrite(0x09c,0,false)) return false;
 	return engineState(state) && state.execlistsIdle();
 }
 bool NativeGpuMmio::restoreColdMode()
 {
 	if (fStopAttempted) {
-		if (!modeWrite(0x09c,fOldMi&0x100)) return false;
+		if (!modeWrite(0x09c,fOldMi&0x100,true)) return false;
 		fStopAttempted=false;
 	}
 	if (fGfxAttempted) {
-		if (!modeWrite(0x29c,fOldGraphics&8)) return false;
+		if (!modeWrite(0x29c,fOldGraphics&8,true)) return false;
 		fGfxAttempted=false;
 	}
 	return true;
@@ -266,8 +269,12 @@ bool NativeGpuMmio::restoreColdMode()
 bool NativeGpuMmio::markRetired()
 {
 	BcsDeviceState state{};
-	if (!fAttemptedExec || fWriteStep!=5 || !fHwsp.installed()
-		|| !engineState(state) || !state.execlistsIdle()) return false;
+	if (!fAttemptedExec || !fLoadConfirmed || fWriteStep!=5 || !fHwsp.installed())
+		return false;
+	// Revocation can prohibit new work while still allowing completion
+	// checks. Revalidate recovery authority before accepting the receipt.
+	if (!guarded(true,[&] { return engineState(state) && state.execlistsIdle(); }))
+		return false;
 	fObservedRetired=true;
 	return true;
 }
@@ -300,8 +307,19 @@ bool NativeGpuMmio::bcsWrite(void* c,uint32_t reg,uint32_t v)
 		if ((v>>16)!=0xffff || lower!=upper || lower>=kCsbEntries) return false;
 	} else return false;
 	if (!bcsIdle(c)) return false;
-	static_cast<volatile uint32_t*>(d.fRegs)[(reg-kEngine)/4]=v;
-	return bcsIdle(c);
+	return d.guarded(d.fDetaching,[&] {
+		auto* word=static_cast<volatile uint32_t*>(d.fRegs)+(reg-kEngine)/4;
+		const uint32_t mask=reg==0x22080 ? UINT32_MAX : 0xffff;
+		bool& attempted=reg==0x22080 ? d.fHwsWritten : d.fCursorWritten;
+		// The binder records an attempted call even if entry was refused.
+		// A refused call cannot authorize us to change that register later.
+		if (!d.fDetaching || attempted) {
+			attempted=true;
+			*word=v;
+		}
+		const uint32_t posted=*word;
+		return posted!=UINT32_MAX && (posted&mask)==(v&mask) && bcsIdle(c);
+	});
 }
 bool NativeGpuMmio::bindEngine()
 {
@@ -311,7 +329,13 @@ bool NativeGpuMmio::bindEngine()
 }
 bool NativeGpuMmio::detachEngine()
 {
-	return !fHwsp.retained() || (bcsIdle(this) && fHwsp.restore());
+	if (!fHwsp.retained()) return true;
+	if (!bcsIdle(this)) return false;
+	fDetaching=true;
+	const bool ok=fHwsp.restore();
+	fDetaching=false;
+	if (ok) fHwsWritten=fCursorWritten=false;
+	return ok;
 }
 
 bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
@@ -335,20 +359,29 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 			break;
 		default: return false;
 	}
-	fAttemptedExec=true;
-	static_cast<volatile uint32_t*>(fRegs)[(offset-kEngine)/4]=value;
-	++fWriteStep;
-	return live();
+	// Guard the actual ELSQ store including LOAD, even after dispatch's
+	// independent last ownership check. No command register readback is
+	// assumed. A same-BAR posting read does not prove execution/retirement.
+	const bool ok=guarded(false,[&] {
+		auto* regs=static_cast<volatile uint32_t*>(fRegs);
+		fAttemptedExec=true;
+		regs[(offset-kEngine)/4]=value;
+		++fWriteStep;
+		return regs[0x09c/4]!=UINT32_MAX && live();
+	});
+	if (offset==0x22550) fLoadConfirmed=ok;
+	return ok;
 }
 BcsBroker NativeGpuMmio::broker()
 {
 	return {this,[](void*) { return uint64_t(system_time()); },
 		[](void* c,const BcsLease& lease,const BcsProfile&,const GgttPlan& plan) {
 			auto& d=*static_cast<NativeGpuMmio*>(c);
-			return lease.cookie==d.fEpoch && d.live() && !d.fRetiring
-				&& (!d.fReserved || (same(plan.ring,d.fPlan.ring)
+			return lease.cookie==d.fEpoch && !d.fRetiring && d.guarded(false,[&] {
+				return d.live() && (!d.fReserved || (same(plan.ring,d.fPlan.ring)
 					&& same(plan.hwsp,d.fPlan.hwsp) && same(plan.evidence,d.fPlan.evidence)
 					&& same(plan.context,d.fPlan.context)));
+			});
 		},
 		[](void* c) {
 			auto& d=*static_cast<NativeGpuMmio*>(c);
@@ -363,7 +396,7 @@ bool NativeGpuMmio::restore()
 	if (fReserved) {
 		fRetiring=true;
 		if (!fReservation.restore()) return false;
-		fRetiring=fReserved=fInstalled=fAttemptedExec=fObservedRetired=false;
+		fRetiring=fReserved=fInstalled=fAttemptedExec=fObservedRetired=fLoadConfirmed=false;
 		fWriteStep=0;
 	}
 	// The DMA owner may switch TES back immediately after this call.
@@ -383,7 +416,13 @@ int32_t NativeGpuMmio::close()
 		}
 		*all[i]=-1; *views[i]=nullptr;
 	}
-	if (fPci) put_module(B_PCI_MODULE_NAME);
+	// A failed module release gives no proof that a second put would be
+	// safe. Keep the parent owner resident and never dereference it again.
+	if (fPciReleaseError!=B_OK) return fPciReleaseError;
+	if (fPci) {
+		fPciReleaseError=put_module(B_PCI_MODULE_NAME);
+		if (fPciReleaseError!=B_OK) return fPciReleaseError;
+	}
 	fPci=nullptr;
 	fAllowColdMode=false;
 	fEpoch=0;

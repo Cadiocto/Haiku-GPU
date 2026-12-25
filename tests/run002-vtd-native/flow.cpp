@@ -13,6 +13,12 @@ bool gKernelShutdown=false;
 #include "CandidateBootProfile.h"
 #include "CandidateReportState.h"
 #include "NativePciLease.h"
+#include "N150GateCore.h"
+extern "C" int panelOpen(n150_display_owner_info**,status_t (*)(),void (*)(bool),const char*);
+extern "C" void panelRevoke(unsigned);
+extern "C" bool panelPolling();
+extern "C" void panelClose(bool);
+extern "C" bool panelSame(const n150_copy::NativeScanoutInfo*,const n150_copy::NativeScanoutInfo*);
 #include "NativeAmlVtd.h"
 extern n150_candidate_boot_exercise gN150BootExercise;
 extern n150_candidate_boot_profile gN150VendorProfile;
@@ -50,11 +56,24 @@ uint64_t va=0x5000000;
 enum ProviderCase { Other, Cold, Installed, GuC, LostPark, WakeTimeout, ChangedPicture, NoWriter,
 	MissingRoot, RootInRmrr, UnknownChild, ForeignSlot, OldWalk, LargeLeaf, Drift,
 	MapFail, MapNull, RouteLost, VmRoot, UnmapFail, InteriorRmrr, GrantNoEfi, GrantInvalidEfi, Gap, FirstCompare, NextCapture, PictureDelete, PictureNull,
-	PolicyRefuse, PolicyCleanup, Writer, PolicyCompare, BootRefuse, BootCleanup, BootCompare, BootWriter, ProviderEnd };
+	PolicyRefuse, PolicyCleanup, Writer, LeaseLoss, PolicyCompare, BootRefuse, BootCleanup, BootCompare, BootWriter, BootPolicyStop, BootPrior, BootResume,
+	Joined, BadCopy, BadFill, InPair, LostInPair, LatePixel, PriorAlias, NoCsb, FinalLoss,
+	BeforeRoot, MidRoot, Uncertain, Mirror, ProviderEnd };
 ProviderCase boot=Other;
+static area_id rejectCleanup=-1;
+static unsigned cleanupErrors=0;
 bool sLoseRcsStop=false;
+n150_display_owner_info* actual=nullptr;
+uint64_t nativeGtt[512]{},screenToken=0;
+unsigned publications=0,copies=0,fills=0,ggttSet=0,ggttClear=0;
+struct Counters {
+	uint32_t last[104]{};
+	unsigned writes[2][3]{};
+	bool revoked=false;
+	void sample();
+} trace;
 uint32_t imageWord=0x456789ab;
-uint32_t images[2]{};
+uint32_t images[2][4800*1920/4]{};
 bool buffers[2]{};
 unsigned takes,compares,removals;
 bool injectFailure=false;
@@ -66,17 +85,33 @@ bool isExercise() { return boot>=BootRefuse && boot<ProviderEnd; }
 bool isPolicy() { return boot==PolicyRefuse || boot==PolicyCleanup || boot==PolicyCompare; }
 uint32_t regs[0x1e0000/4]{};
 uint32_t& reg(unsigned offset) { return regs[offset/4]; }
+void Counters::sample()
+{
+	for (unsigned i=0;i<104;++i) {
+		auto v=reg(i<64 ? 0x4000+i*4 : i<72 ? 0x4800+(i-64)*4 : 0xb020+(i-72)*4);
+		if (v!=last[i]) {
+			++writes[unsigned(revoked)][i<64 ? 0:i<72 ? 1:2];
+			last[i]=v;
+		}
+	}
+}
 void modelPost()
 {
 	for (auto b:{0x2000,0x22000,0x1c0000,0x1d0000,0x1c8000}) {
 		auto& mode=reg(b+0x9c);
 		if (mode&0x1000000) {
+			if (boot==BootPolicyStop && b==0x2000 && (mode&0x100) && !trace.revoked) {
+				trace.revoked=true;
+				n150_gate::emergency();
+				assert(!n150_gate::Writer().active());
+			}
 			// A failed RCS STOP acknowledgement must stay non-idle. Other
 			// engines retain the normal synthetic hardware completion.
 			if (b==0x2000 && sLoseRcsStop) mode&=~0x200u;
 			else mode=(mode&0x100)|0x200;
 		}
 	}
+	if (boot==BootPolicyStop) trace.sample();
 	if (isExercise()) {
 		reg(0xd84)=reg(0xa278)&1;
 		reg(0x130044)=reg(0xa188)&1;
@@ -235,6 +270,7 @@ n150_display_owner_info display{{},nullptr,nullptr,nullptr,
 		auto& word=*static_cast<uint32_t*>(copy);
 		if (!compare) {
 			++takes;
+			if (boot==BootPrior) f.changePrior();
 			if (boot==PolicyRefuse || boot==PolicyCleanup || boot==BootRefuse || boot==BootCleanup
 				|| (boot==NextCapture && injectFailure))
 				return B_NOT_ALLOWED;
@@ -285,19 +321,34 @@ NativeTranslatedHandoff handoff{nullptr,
 	// Keep the integration mock on the same contract and validate every report.
 	[](void*,uint64_t epoch,const CachePolicyDiagnostic& evidence) {
 		assert(epoch==71 && validCachePolicyDiagnostic(evidence));
-	},[](void*,uint64_t)->int32_t { return B_OK; }};
+	},[](void*,uint64_t)->int32_t { return B_OK; },
+	[](void*,uint64_t e,bool){ return e==71 && f.power && f.display; },
+	[](void*,uint64_t e,bool){ return e==71 && f.power && f.display; },
+	[](void*,uint64_t e,const NativeScanoutInfo& scan){
+		return e==71 && f.power && f.display && scan.backing.pages==2250;
+	}};
 }
 namespace n150_copy {
 bool sameNativeScanout(const NativeScanoutInfo& a,const NativeScanoutInfo& b)
 {
+	if (actual) return panelSame(&a,&b);
 	// Display inputs are simulated by the fixture, independent of the MMIO bus.
 	return a.active.bytes==b.active.bytes && a.backing.pages==b.backing.pages
 		&& a.backing.physical[0].start==b.backing.physical[0].start;
 }
-bool syncPinnedCpuPages(const DmaPage*,size_t) { abort(); }
+bool syncPinnedCpuPages(const DmaPage* pages,size_t count)
+{
+	assert(actual && f.dataLive && pages && count);
+	for (size_t i=0;i<count;++i) {
+		const auto at=uintptr_t(pages[i].cpu)-uintptr_t(f.data);
+		assert(at<sizeof(f.data) && !(at&4095) && pages[i].dma==va+at);
+	}
+	return true;
+}
 bool syncPinnedVtdTables(void* p,size_t pages)
 {
 	assert(p==f.sl && f.slLive && pages==f.nTables);
+	if (boot==BeforeRoot) panelRevoke(1);
 	if (f.mode==PreSwitch) f.changePrior();
 	return true;
 }
@@ -305,7 +356,27 @@ bool syncPinnedVtdTables(void* p,size_t pages)
 status_t get_module(const char* name,module_info** out)
 {
 	if (!strcmp(name,RENKU_N150_DMAR_MODULE)) *out=&dmar.info;
-	else if (!strcmp(name,RENKU_N150_DISPLAY_OWNER)) *out=&display.info;
+	else if (!strcmp(name,RENKU_N150_DISPLAY_OWNER)) *out=actual ? &actual->info : &display.info;
+	else if (actual && !strcmp(name,B_PCI_MODULE_NAME)) {
+		static pci_module_info bus{{},[](int b,int d,int fun,unsigned off,unsigned)->uint32_t{
+			assert(!b && d==2 && !fun);
+			switch (off) {
+				case 0: return 0x46d48086;
+				case 0x2c: return 0x80391e50;
+				case 8: case 0x14: return 0;
+				case 4: return 6;
+				case 0x50: return 64;
+				case 0x10: return 0x90000004;
+				default: abort();
+			}
+		},[](unsigned i,pci_info* p)->status_t {
+			if (i) return B_ENTRY_NOT_FOUND;
+			p->device=2; p->u.h0.base_registers[0]=0x90000000;
+			p->u.h0.base_register_sizes[0]=16<<20;
+			return B_OK;
+		}};
+		*out=&bus.info;
+	}
 	else if (!strcmp(name,RENKU_N150_PLATFORM_CONTRACT)) *out=modules[0];
 	else if (!strcmp(name,RENKU_N150_PLATFORM_REPORT_V3)) *out=modules[1];
 	else if (!strcmp(name,RENKU_N150_PLATFORM_REPORT_V4)) *out=modules[2];
@@ -371,10 +442,15 @@ status_t vm_page_claim_range_inuse(uint64_t startPage,uint64_t length)
 	}
 	return B_OK;
 }
-uint64_t system_time() { return ++f.tick; }
+static void advancePair();
+uint64_t system_time() {
+	if (actual && reg(0x22550)==1 && (boot==Uncertain || panelPolling())) advancePair();
+	return ++f.tick;
+}
 area_id map_physical_memory(const char*,uint64_t pa,size_t n,unsigned,unsigned prot,void** out)
 {
 	assert(f.power && n==4096);
+	if (actual && pa==0x9087f000) { *out=nativeGtt; return 990; }
 	if (boot!=Other && pa>=0x90000000 && pa<0x901e0000) {
 		*out=&reg(pa-0x90000000); return 100+int((pa-0x90000000)>>12);
 	}
@@ -401,7 +477,7 @@ area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsig
 		assert(f.display && !(buffers[0] && buffers[1]));
 		const int i=buffers[0]?1:0;
 		buffers[i]=true;
-		*out=boot==PictureNull ? nullptr:&images[i];
+		*out=boot==PictureNull ? nullptr:images[i];
 		f.pictureLive=true; return 32+i;
 	}
 	// DMA backing and new SLPT allocations must remain inactive until the
@@ -414,6 +490,11 @@ area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsig
 }
 status_t delete_area(area_id id)
 {
+	if (actual && publications && !f.active && id==rejectCleanup) {
+		++cleanupErrors;
+		return B_BUSY;
+	}
+	if (boot==BootResume && id>=100 && takes) return B_BUSY;
 	if (boot!=Other && id>=100)
 		return (boot==PolicyCleanup || boot==BootCleanup) && id==104 ? B_BUSY:B_OK;
 	if (boot!=Other && (id==32 || id==33)) {
@@ -532,8 +613,9 @@ struct Pair {
 	}
 	uint32_t* globalPage(uint64_t at,bool write) const
 	{
-		if ((at&4095) || at<allowed.offset || at>=allowed.offset+allowed.bytes) return nullptr;
-		const auto pte=gtt[(at-allowed.offset)/4096];
+		const auto base=actual ? 0xfe00000:allowed.offset;
+		if ((at&4095) || at<base || at>=base+allowed.bytes) return nullptr;
+		const auto pte=gtt[(at-base)/4096];
 		if ((pte&4095)!=1) return nullptr;
 		return reinterpret_cast<uint32_t*>(devicePage(pte&~UINT64_C(4095),write));
 	}
@@ -585,10 +667,23 @@ struct Pair {
 		};
 		assert(disjoint(src,dst) && disjoint(src,color) && disjoint(dst,color));
 		memcpy(dst,src,bytes);
+		if (actual) {
+			++copies;
+			if (boot==BadCopy) dst[bytes-1]^=1;
+			if (boot==InPair || boot==LostInPair || boot==Uncertain) {
+				panelRevoke(boot==InPair ? 1:2);
+				assert(f.dataLive && f.slLive && f.active && publications==1);
+			}
+		}
 		if (f.mode!=PairNoFill)
 			for (size_t i=0;i<bytes;++i) color[i]=uint8_t(fill[6]>>(8*(i&3)));
+		if (actual) {
+			++fills;
+			if (boot==BadFill) color[0]^=1;
+			if (boot==LatePixel) panelRevoke(3);
+		}
 		status[0x100/4]=batch[43]; receipt[0]=batch[3]; receipt[1]=batch[7];
-		if (f.mode!=PairNoReceipt) {
+		if (f.mode!=PairNoReceipt && boot!=NoCsb) {
 			auto* csb=reinterpret_cast<uint64_t*>(hwsp)+kCsbRingOffset/8;
 			csb[0]=(3ULL<<3)|(uint64_t(tag)<<15)|(0x7ffULL<<47);
 			csb[1]=(3ULL<<3)|(0x7ffULL<<15)|(uint64_t(tag)<<47);
@@ -597,6 +692,24 @@ struct Pair {
 		retired=true;
 	}
 };
+static void advancePair()
+{
+	assert(f.active && f.slLive && f.dataLive && ++publications==1);
+	assert(!reg(0x22518) && !reg(0x2251c));
+	reg(0x22550)=0;
+	panelRevoke(0);
+	Pair job({});
+	job.stores=5;
+	job.tag=(reg(0x22514)>>5)&0x7ff;
+	job.contextAddress=reg(0x22510)&0xfffff000u;
+	for (unsigned i=0;i<7;++i) job.gtt[i]=nativeGtt[i];
+	job.ring=job.globalPage(0xfe04000,false);
+	job.hwsp=job.globalPage(0xfe05000,true);
+	job.evidence=job.globalPage(0xfe06000,true);
+	f.gpuVisible=true;
+	job.complete();
+	f.gpuVisible=false;
+}
 bool runPair(DmaSession dma,Mode m)
 {
 	Pair p(dma);
@@ -818,12 +931,121 @@ static void checkPresence()
 	assert(view->info.ops(B_MODULE_UNINIT)==B_OK);
 }
 
+static bool joined(n150_platform_contract_info* c,ProviderCase kind)
+{
+	const char* scenarios[]={"end-touch","bad-copy","bad-fill","revoke-in-pair",
+		"lose-in-pair","late-pixel","prior-alias","no-csb","final-loss","before-root","mid-root","uncertain","mirror"};
+	const char* scenario=scenarios[kind-Joined];
+	va=kVaLimit-(2u<<20);
+	reg(0x2229c)=8; reg(0x223a0)=0x303; reg(0x22080)=0x24000;
+	reg(0x400c)=0x31;
+	for (unsigned i=0;i<4;++i) reg(0x4800+i*4)=3;
+	reg(0xb024)=0x00170013;
+	auto step=[](bool live) {
+		f.display=live;
+		if (!live) return;
+		modelPost();
+		if (boot==MidRoot && f.get<uint64_t>(32)!=fw && !f.entered) panelRevoke(1);
+		static uint64_t old[7]{};
+		for (unsigned i=0;i<7;++i) {
+			if (old[i]!=nativeGtt[i]) {
+				++(nativeGtt[i] ? ggttSet : ggttClear);
+				old[i]=nativeGtt[i];
+			}
+		}
+		f.step();
+	};
+	const auto rc=panelOpen(&actual,gN150BootExercise.start_once,step,scenario);
+	assert(gN150BootExercise.report(&ledger)==B_OK && gN150BootExercise.start_once()==B_NOT_ALLOWED);
+	n150_platform_status_v2 proof{};
+	n150_scanout_detail cause{};
+	assert(c->diagnosticsV2(&proof)==B_OK && c->scanoutDetail(&cause)==B_OK);
+	printf("JOIN %s rc=%d startup=%d teardown=%d outcome=%u job=%u/%u submitted=%u verified=%u cause=%u first=%s phase=%u root=%#lx active=%u gtt=%u/%u LOAD=%u Copy=%u Fill=%u\n",
+		scenario,rc,ledger.startup,ledger.teardown,ledger.outcome,ledger.copy,ledger.fill,
+		ledger.submitted,ledger.verified,cause.cause,n150_failure_name(proof.firstFailure),
+		proof.v1.phase,f.get<uint64_t>(32),f.active,ggttSet,ggttClear,publications,copies,fills);
+	assert(runReport(0)==0);
+	if (rejectCleanup>=0) {
+		// Payload disposal (30) is part of poll(). Policy disposal (104)
+		// follows a completed poll with independent Copy and Fill verdicts.
+		const bool inPoll=rejectCleanup==30;
+		const unsigned mask=kind==BadCopy ? 2 : kind==BadFill ? 1 : 3;
+		printf("JOIN cleanup id=%d errors=%u mask=%u first=%s cleanup=%d\n",
+			rejectCleanup,cleanupErrors,ledger.verified,n150_failure_name(proof.firstFailure),proof.cleanupStatus);
+		assert(cleanupErrors && rc==B_BUSY && ledger.outcome==N150_QUARANTINED
+			&& !ledger.startup && ledger.teardown && proof.cleanupStatus==B_BUSY);
+		assert(publications==1 && copies==1 && fills==1 && !f.released
+			&& proof.dmaTransition==N150_DMA_RESTORED && ledger.submitted==N150_EXEC_BOTH);
+		assert(ledger.verified==(inPoll ? 0u : mask));
+		assert((ledger.copyResult==N150_EXEC_DATA_PASSED)==(kind!=BadCopy));
+		assert((ledger.fillResult==N150_EXEC_DATA_PASSED)==(kind!=BadFill));
+		if (inPoll) assert(ledger.copy==N150_EXEC_JOB_CLEANUP_PENDING
+			&& ledger.fill==N150_EXEC_JOB_CLEANUP_PENDING);
+		if (kind==BadCopy || kind==BadFill)
+			assert(proof.firstFailure==(inPoll ? N150_FAIL_CLEANUP_FAILED : N150_FAIL_GPU_DATA_MISMATCH));
+		panelClose(true);
+		assert(gN150BootExercise.info.ops(B_MODULE_UNINIT)==B_BUSY);
+		assert(c->info.ops(B_MODULE_UNINIT)==B_BUSY);
+		assert(actual->info.ops(B_MODULE_UNINIT)==B_BUSY);
+		return true;
+	}
+	const bool retain=kind==LostInPair || kind==NoCsb || kind==MidRoot || kind==Uncertain;
+	if ((kind==PriorAlias || kind==Mirror) || kind==BeforeRoot || kind==MidRoot) {
+		assert(!publications && !ggttSet && !f.entered && !ledger.submitted);
+		assert(cause.cause==((kind==PriorAlias || kind==Mirror) ? 2u:3u));
+		if ((kind==PriorAlias || kind==Mirror)) assert(!proof.v1.picture && !f.commands && ledger.outcome==N150_BLOCKED);
+	} else {
+		assert(ledger.submitted==(kind==Uncertain?0u:3u) && publications==1 && copies==1 && fills==1 && ggttSet==7);
+		const unsigned expected=kind==Joined ? 3:kind==BadCopy ? 2:kind==BadFill ? 1:0;
+		assert(ledger.verified==expected && (rc==B_OK)==(kind==Joined));
+		if (kind==Joined) assert(proof.v1.phase==N150_COMPLETE && !proof.firstFailure);
+		if (kind==LatePixel) assert(cause.cause==5 && proof.v1.picture==2);
+		if (kind==FinalLoss || kind==InPair) assert(cause.cause==3 && proof.v1.phase!=N150_COMPLETE);
+	}
+	if (retain) {
+		assert(ledger.outcome==N150_QUARANTINED && !f.released && f.dataLive && f.slLive);
+		if (kind!=MidRoot) assert(f.active && !ggttClear);
+	} else {
+		assert(f.released && !f.active && !f.dataLive && !f.slLive && !f.pictureLive);
+		assert(f.get<uint64_t>(32)==fw && ggttSet==ggttClear && reg(0x400c)==0x31);
+		assert(reg(0xb024)==0x00170013);
+		for (unsigned i=0;i<4;++i) assert(reg(0x4800+i*4)==3);
+	}
+	panelClose(retain);
+	assert(gN150BootExercise.info.ops(B_MODULE_UNINIT)==(retain ? B_BUSY:B_OK));
+	assert(c->info.ops(B_MODULE_UNINIT)==(retain ? B_BUSY:B_OK));
+	assert(actual->info.ops(B_MODULE_UNINIT)==(retain ? B_BUSY:B_OK));
+	return true;
+}
+
 bool bootOwner(ProviderCase kind)
 {
 	sLoseRcsStop=false;
 	boot=kind;
 	display.info.name=RENKU_N150_DISPLAY_OWNER;
-	display.exclusive=[](uint64_t e){ return e==71 && boot!=Writer && boot!=BootWriter && f.display; };
+	assert(n150_gate::init(0xa0000000,4800*1920));
+	assert(n150_gate::mapped(true,9) && n150_gate::mapped(false,17));
+	display.screen=[](uint64_t e,n150_screen_op op,bool recovery)->int32_t {
+		if (!f.display || e!=71) return N150_GATE_LOST;
+		const n150_gate_backing b{1,{{rmrr,kScanoutPages*kGpuPage}},{0xa0000000,256u<<20}};
+		switch (op) {
+			case N150_SCREEN_TAKE: {
+				auto take=[&]{return n150_gate::acquire(1,e,0xa0000000,4800*1920,9,17,&b,&screenToken);};
+				if (boot==Writer || boot==BootWriter) {
+					n150_gate::Writer writer;
+					assert(writer.active()); return take();
+				}
+				return take();
+			}
+			case N150_SCREEN_CONFIRM: return n150_gate::confirm(screenToken,&b);
+			case N150_SCREEN_CHECK: return n150_gate::check(screenToken,recovery);
+			case N150_SCREEN_ENTER: return n150_gate::enter(screenToken,recovery);
+			case N150_SCREEN_LEAVE: return n150_gate::leave(screenToken,recovery);
+			case N150_SCREEN_FINISH: return n150_gate::finish(screenToken);
+		}
+		abort();
+	};
+	display.exclusive=[](uint64_t e){ return !display.screen(e,N150_SCREEN_CHECK,false); };
 	exercise.info.name=RENKU_N150_BOOT_EXERCISE;
 	exercise.report=[](n150_candidate_result* r)->status_t{ *r=ledger; return B_OK; };
 	f.init(PairOk,FourOnly);
@@ -850,6 +1072,8 @@ bool bootOwner(ProviderCase kind)
 		reg(0xd84)=reg(0x130044)=0;
 		assert(gN150VendorProfile.info.ops(B_MODULE_INIT)==B_OK);
 		assert(gN150BootExercise.info.ops(B_MODULE_INIT)==B_OK);
+		if (kind>=Joined) return joined(c,kind);
+		reg(0x400c)=trace.last[3]=0x31;
 		const auto rc=gN150BootExercise.start_once();
 		assert(rc!=B_OK && gN150BootExercise.report(&ledger)==B_OK);
 		assert(gN150BootExercise.start_once()==B_NOT_ALLOWED);
@@ -859,8 +1083,27 @@ bool bootOwner(ProviderCase kind)
 			unsigned(kind),ledger.startup,ledger.teardown,rc,ledger.outcome,
 			n150_failure_name(proof.firstFailure),takes,unsigned(f.released));
 		fflush(stdout);
-		assert(!ledger.submitted && !ledger.verified && !f.commands && !f.entered && takes==(kind==BootCompare ? 2u:1u));
-		assert(proof.v1.picture==2 && proof.v1.phase!=N150_COMPLETE);
+		assert(!ledger.submitted && !ledger.verified && !f.commands && !f.entered && takes==(kind==BootCompare ? 2u:kind==BootWriter ? 0u:1u));
+		if (kind==BootPrior || kind==BootResume) {
+			assert(!f.released && ledger.outcome==N150_QUARANTINED);
+			assert(proof.firstFailure==(kind==BootPrior?N150_FAIL_TREE_CHANGED:N150_FAIL_CLEANUP_FAILED));
+			return runReport(0)==0;
+		}
+		if (kind==BootPolicyStop) {
+			const auto* w=trace.writes[1];
+			printf("TL-POLICY revoked_at_STOP=%u open=%d writes=%u seen_after_revoke=%u after_close=%#x released=%u\n",
+				trace.revoked,ledger.startup,w[0]+w[1]+w[2],unsigned(reg(0x400c)!=0x31),reg(0x400c),f.released);
+			assert(trace.revoked && !w[0] && !w[1] && !w[2] && reg(0x400c)==0x31);
+			return proof.firstFailure==N150_FAIL_ROUTE_LEASE_LOST && f.released && runReport(0)==0;
+		}
+		assert(proof.v1.picture==(kind==BootWriter?0u:2u) && proof.v1.phase!=N150_COMPLETE);
+		if (kind==BootRefuse) {
+			for (int i=3;i<=8;++i) {
+				const int invalid=runReport(i);
+				printf("TL-REPORT mutation=%d cli_rc=%d\n",i,invalid);
+				assert(invalid==2);
+			}
+		}
 		assert(ledger.outcome==(kind==BootCleanup ? N150_QUARANTINED : N150_BLOCKED));
 		assert(f.released==(kind!=BootCleanup) && f.display==!f.released);
 		assert(ledger.startup==(kind==BootCleanup ? B_BUSY : kind==BootCompare ? B_BAD_DATA:B_NOT_ALLOWED));
@@ -900,6 +1143,7 @@ bool bootOwner(ProviderCase kind)
 		ledger.startup=copy.start(p.bar0,p.ggttAllowed,{0x46d4,0,true});
 		assert(ledger.startup!=B_OK && !f.commands && !f.entered && takes);
 		ledger.teardown=copy.stop();
+		assert(copy.stop()==ledger.teardown);
 		ledger.copy=ledger.fill=uint32_t(JobStatus::Blocked);
 		ledger.copyResult=ledger.fillResult=uint32_t(Result::BadInput);
 		ledger.elapsedUs=100;
@@ -982,7 +1226,7 @@ bool bootOwner(ProviderCase kind)
 			: detail.cleanupStatus==B_OK && f.released && !f.display && !f.power
 				&& !f.oldViews && !f.registerViews;
 		const bool phaseOk=index==12
-			? detail.v1.phase==N150_EFI && !detail.v1.formatKnown && detail.v1.selectedAw==0
+			? detail.v1.phase==N150_DRHD && !detail.v1.formatKnown && detail.v1.selectedAw==0
 			: detail.v1.phase==N150_PRIOR && !detail.v1.formatKnown
 				&& detail.v1.selectedAw==2;
 		const bool failureOk=detail.firstFailure==expectedFailure[index]
@@ -1005,10 +1249,21 @@ bool bootOwner(ProviderCase kind)
 		std::fflush(stdout);
 		return ok;
 	}
+	if (kind==Writer)
+		return session.acquire()==DmaLeaseResult::Stale && !takes && !f.display && f.released;
 	assert(session.acquire()==DmaLeaseResult::Ready);
+	if (kind==LeaseLoss) {
+		assert(session.cacheQuiesce() && session.cacheQuiesced());
+		n150_gate::emergency();
+		const bool quiesced=session.cacheQuiesced();
+		const int status=callbacks.workStatus(nullptr,71);
+		printf("TL-LEASE cache_quiesced=%u work_status=%d\n",quiesced,status);
+		assert(!quiesced && status==B_NOT_ALLOWED && !session.enter(71,false));
+		return session.cacheResume() && session.release() && f.released;
+	}
 	va=kVaLimit-(2u<<20);
 	if (kind==FirstCompare || kind==NextCapture || kind==PictureDelete
-		|| kind==PictureNull || kind==Writer) {
+		|| kind==PictureNull) {
 		const bool parked=session.cacheQuiesce();
 		const bool resumed=session.cacheResume();
 		n150_platform_status_v2 before{};
@@ -1016,15 +1271,20 @@ bool bootOwner(ProviderCase kind)
 		printf("cycle case=%u park=%d resume=%d takes=%u compares=%u retained=%d picture=%u\n",
 			unsigned(kind),parked,resumed,takes,compares,f.pictureLive,before.v1.picture);
 		fflush(stdout);
-		if (kind==Writer || kind==PictureNull)
+		if (kind==PictureNull)
 			return !parked && resumed && !compares && session.release() && !f.pictureLive;
 		if (kind==PictureDelete) return parked && resumed && !session.release() && f.pictureLive
 			&& f.display && f.power && removals==1;
 		assert(parked && resumed);
 		injectFailure=true;
 		const unsigned previous=compares;
+		if (kind==FirstCompare) {
+			assert(!session.cacheQuiesce());
+			assert(session.enter(71,true));
+		}
 		const bool again=session.cacheQuiesce();
 		const bool closed=session.cacheResume();
+		if (kind==FirstCompare) assert(session.leave(71,true));
 		n150_platform_status_v2 after{};
 		assert(c->diagnosticsV2(&after)==B_OK);
 		printf("repeat case=%u park=%d resume=%d takes=%u compares=%u picture=%u first=%s\n",
@@ -1074,6 +1334,124 @@ bool bootOwner(ProviderCase kind)
 		&& (detail.phase==N150_COMPLETE)==(kind!=ChangedPicture)
 		&& reg(0x209c)==0x200 && !reg(0xd50) && !reg(0xd58) && !reg(0xd70);
 }
+namespace root_checks {
+static unsigned depth=0,modeIndex=0,observed=0,lastDma=0;
+static bool revoked=false;
+static uint64_t before[8]{};
+static unsigned forwardRoots=0,reverseRoots=0;
+static bool enterGuard(void*,uint64_t epoch,bool recovery) {
+    if(epoch!=71 || !f.power || !f.display || (revoked && !recovery)) return false;
+    assert(depth<8);
+    before[depth]=f.get<uint64_t>(32);
+    ++depth;
+    return true;
+}
+static bool leaveGuard(void*,uint64_t epoch,bool recovery) {
+    assert(epoch==71 && depth);
+    --depth;
+    // Compare at the inner store pin, not at the enclosing transition or
+    // release. GCMD's command count does not include RTADDR.
+    if (depth==(recovery ? 2u:1u) && before[depth]!=f.get<uint64_t>(32)) {
+        if (recovery) ++reverseRoots;
+        else ++forwardRoots;
+    }
+    if (modeIndex==2 && !recovery && f.get<uint64_t>(32)!=fw) revoked=true;
+    if (modeIndex==3 && !recovery && f.active) revoked=true;
+    if (modeIndex==4 && recovery && f.active && !depth) revoked=true;
+    return f.power && f.display && (!revoked || recovery);
+}
+static void onTransition(void*,uint64_t,uint32_t state) {
+    if (state==N150_DMA_ATTEMPTED) {
+        ++observed;
+        if (modeIndex==1) revoked=true;
+    }
+    lastDma=state;
+}
+static int32_t work(void*,uint64_t epoch) {
+    return revoked || epoch!=71 ? B_NOT_ALLOWED:B_OK;
+}
+static unsigned confirmations=0;
+static bool confirm(void*,uint64_t epoch,const NativeScanoutInfo& scan) {
+    assert(epoch==71 && f.power && f.display && !(f.get<uint32_t>(28)&tes) && !f.priorRootReads);
+    assert(scan.backing.pages==2250 && scan.backing.runs==1
+        && scan.backing.physical[0].start==rmrr && scan.backing.physical[0].bytes==9216000);
+    ++confirmations;
+    if (modeIndex==6) f.put(28,rtps|tes);
+    return modeIndex!=5;
+}
+static auto priorReserve=handoff.reserved;
+static unsigned rechecks=0,unexpectedPolicy=0;
+static bool reserve(void* cookie,uint64_t epoch,DmaRange range,uint32_t stage) {
+    if (stage==N150_FAIL_STAGE_ACQUIRE_POLICY && (f.get<uint32_t>(28)&tes)) ++unexpectedPolicy;
+    if (stage==N150_FAIL_STAGE_PRIOR_TREE_RECHECK) {
+        ++rechecks;
+        if (modeIndex==7) return false;
+    }
+    return priorReserve(cookie,epoch,range,stage);
+}
+static void revokeTest(unsigned phase) {
+    boot=Other;
+    handoff.enter=enterGuard;
+    handoff.leave=leaveGuard;
+    handoff.confirm=confirm;
+    modeIndex=phase;
+    f.init(Normal,FourOnly);
+    NativeIdentityBackend scope(retention);
+    if (phase==8) f.put(28,rtps|tes);
+    handoff.dmaState=onTransition;
+    handoff.reserved=reserve;
+    handoff.workStatus=work;
+    NativeTranslatedDma native(scope,handoff);
+    const auto session=dmaSession(native);
+    const auto acquired=session.acquire();
+    if (phase==8) {
+        assert(acquired==DmaLeaseResult::Stale && !confirmations && !unexpectedPolicy);
+        assert(!f.commands && !f.priorRootReads && f.released && !f.power && !f.display);
+        printf("TES-on phase %u before-policy=%u confirm=%u commands=%u\n",phase,unexpectedPolicy,confirmations,f.commands);
+        return;
+    }
+    assert(confirmations==1 && !unexpectedPolicy);
+    if (phase==7) {
+        assert(acquired==DmaLeaseResult::Stale && rechecks==1 && !f.commands && !f.entered);
+        assert(f.released && !f.display && !f.power && session.nativeStatus()==B_NOT_ALLOWED);
+        printf("recheck phase %u rechecks=%u commands=%u\n",phase,rechecks,f.commands);
+        return;
+    }
+    if (phase==5 || phase==6) {
+        assert(!f.commands && !f.entered && !f.priorRootReads && !f.slLive && !f.dataLive);
+        assert(session.nativeStatus()==B_NOT_ALLOWED && !observed && !depth);
+        if (phase==5) {
+            assert(acquired==DmaLeaseResult::Stale && f.released && !f.power && !f.display);
+            assert(session.release());
+        } else {
+            assert(acquired==DmaLeaseResult::CleanupPending && !f.released && f.power && f.display);
+            assert(!session.release());
+        }
+        printf("confirm phase %u acquired %u commands %u priorReads %u retained %u\n",
+            phase,unsigned(acquired),f.commands,f.priorRootReads,unsigned(f.power));
+        return;
+    }
+    assert(acquired==DmaLeaseResult::Ready);
+    PinnedCopyMemory mem;
+    const auto rc=allocatePinnedCopy(mem,session.mapping,0,session.policy(71),true);
+    printf("revoke phase %u observed %u state %u commands %u active %u retained %u rc %d\n", phase, observed,lastDma,f.commands,unsigned(f.active),unsigned(f.slLive),rc);
+    printf("RTADDR forward=%u reverse=%u\n",forwardRoots,reverseRoots);
+    assert(forwardRoots==unsigned(phase>1) && reverseRoots==unsigned(phase>2));
+    assert(revoked && !depth && observed==1 && session.nativeStatus()==B_NOT_ALLOWED);
+    assert(!session.mapping.hold(session.mapping.cookie));
+    if (phase==1) {
+        assert(rc!=B_OK && !f.commands && f.get<uint64_t>(32)==fw && lastDma==N150_DMA_NOT_STARTED && session.release());
+    } else if(phase==2) {
+        assert(rc==B_BUSY && !f.commands && f.get<uint64_t>(32)!=fw && lastDma==N150_DMA_QUARANTINED);
+        assert(f.dataLive && f.slLive && !session.release() && f.display && f.power);
+    } else {
+        assert(rc!=B_OK && f.commands==10 && !f.active && f.get<uint64_t>(32)==fw && lastDma==N150_DMA_RESTORED);
+        assert(session.enter(71,true) && session.cacheQuiesce() && session.cacheQuiesced());
+        assert(session.cacheResume() && session.leave(71,true));
+        assert(session.release() && f.released && !f.display && !f.power);
+    }
+}
+}
 int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
@@ -1086,6 +1464,14 @@ int main()
 	puts("PASS provider raw INT32_MIN, legacy v2 refusal and v3 cleanup presence");
 	fflush(stdout);
 	bool ok=true;
+	for (unsigned phase=1;phase<=6;++phase) {
+		const pid_t child=fork();
+		assert(child>=0);
+		if (!child) { root_checks::revokeTest(phase); _exit(0); }
+		int status=0;
+		assert(waitpid(child,&status,0)==child);
+		if (!WIFEXITED(status) || WEXITSTATUS(status)) ok=false;
+	}
 	if (!coverageMatrix()) ok=false;
 	for (unsigned p=0;p<ProfileCount;++p)
 		if (!runProfile(Profile(p))) ok=false;
@@ -1098,6 +1484,19 @@ int main()
 		assert(waitpid(child,&status,0)==child);
 		const bool pass=WIFEXITED(status) && WEXITSTATUS(status)==0;
 		printf("%s native provider case %u (simulated platform)\n",pass?"PASS":"FAIL",i);
+		ok&=pass;
+	}
+	for (int id : {104,30}) for (auto kind : {Joined,BadCopy,BadFill,InPair,LatePixel}) {
+		const pid_t child=fork();
+		assert(child>=0);
+		if (!child) {
+			rejectCleanup=id;
+			_exit(bootOwner(kind)?0:1);
+		}
+		int status=0;
+		assert(waitpid(child,&status,0)==child);
+		const bool pass=WIFEXITED(status) && WEXITSTATUS(status)==0;
+		printf("%s late cleanup case=%u area=%d\n",pass?"PASS":"FAIL",unsigned(kind),id);
 		ok&=pass;
 	}
 	return ok?0:1;

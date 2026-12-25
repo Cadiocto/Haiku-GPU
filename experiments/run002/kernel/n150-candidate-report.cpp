@@ -103,6 +103,17 @@ static void printV4(const n150_platform_status_v4& x)
 		b.pat[0],b.pat[1],b.pat[2],b.pat[3],a.l3Pair,b.l3Pair,
 		d.cleanupStatus,d.cleanupFirstError);
 }
+#ifdef RENKU_N150_READ_SCANOUT
+static void printScanout(bool available,const n150_scanout_detail& detail)
+{
+	static const char* const names[]={"none","writer","unknown_alias",
+		"ownership_lost","read_error","changed","unavailable"};
+	if (available)
+		printf("scanout_detail_v1=valid version=1 cause=%s\n",names[detail.cause]);
+	else
+		puts("scanout_detail_v1=unavailable");
+}
+#endif
 static void printCandidate(const n150_candidate_result& r)
 {
 	printf("candidate_execution=%s startup=%" PRId32 " teardown=%" PRId32
@@ -158,8 +169,23 @@ int main()
 	errno=0;
 	const bool haveV4=ioctl(fd,RENKU_N150_READ_PLATFORM_V4,&v4,sizeof(v4))==0;
 	const int v4Error=errno;
+#ifdef RENKU_N150_READ_SCANOUT
+	// Read one optional extension on the same descriptor. Leave the guest
+	// NOT_RUN and observation protocols unchanged, including their output.
+	n150_scanout_detail scanout{};
+	const bool terminal=haveResult && haveV4
+		&& result.outcome!=N150_NOT_RUN && result.outcome!=N150_RUNNING;
+	const bool haveScanout=terminal
+		&& ioctl(fd,RENKU_N150_READ_SCANOUT,&scanout,sizeof(scanout))==0;
+#endif
 	close(fd);
 
+#ifdef RENKU_N150_READ_SCANOUT
+	if (haveScanout && !n150_valid_scanout_detail(scanout,result,v4)) {
+		fprintf(stderr,"candidate_report=INVALID scanout_detail_v1=1\n");
+		return 2;
+	}
+#endif
 	// V3 is a normal independent query, including the cleanup sentinel case.
 	const bool extendedFailure=!haveV2 && haveV1 && haveResult && haveV3
 		&& result.outcome==N150_QUARANTINED
@@ -169,9 +195,12 @@ int main()
 		printV1(v1);
 		printV3(v3);
 		if (haveV4 && n150_validate_candidate_report_v4(result,v1,v4)
-			&& n150_same_platform_status_v3(v3,v4.snapshot))
+			&& n150_same_platform_status_v3(v3,v4.snapshot)) {
 			printV4(v4);
-		else if (!haveV4)
+#ifdef RENKU_N150_READ_SCANOUT
+			printScanout(haveScanout,scanout);
+#endif
+		} else if (!haveV4)
 			printf("cache_policy_v4=unavailable reason=ioctl_failed errno=%d\n",v4Error);
 		else
 			fprintf(stderr,"candidate_report=INVALID v4=1\n");
@@ -209,6 +238,9 @@ int main()
 		return 2;
 	}
 	printV4(v4);
+#ifdef RENKU_N150_READ_SCANOUT
+	if (terminal) printScanout(haveScanout,scanout);
+#endif
 	printCandidate(result);
 	if (result.outcome==N150_RUNNING) return 4;
 	return ferror(stdout) ? 3 : 0;

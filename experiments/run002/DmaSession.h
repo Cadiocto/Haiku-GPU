@@ -26,10 +26,12 @@ struct DmaSession {
 	bool (*cacheQuiesceFn)(void*)=nullptr;
 	bool (*cacheQuiescedFn)(void*)=nullptr;
 	bool (*cacheResumeFn)(void*)=nullptr;
+	bool (*enterFn)(void*,uint64_t,bool)=nullptr;
+	bool (*leaveFn)(void*,uint64_t,bool)=nullptr;
 	bool valid() const {
 		return acquireFn && epochFn && verifyFn && policyFn && releaseFn
 			&& mapping.hold && mapping.mapPinnedPage && mapping.drop && mapping.stillUsable
-			&& cachePolicyFn && cacheQuiesceFn && cacheQuiescedFn && cacheResumeFn;
+			&& cachePolicyFn && cacheQuiesceFn && cacheQuiescedFn && cacheResumeFn && enterFn && leaveFn;
 	}
 	DmaLeaseResult acquire() const { return valid()?acquireFn(cookie):DmaLeaseResult::Unsupported; }
 	uint64_t epoch() const { return valid()?epochFn(cookie):0; }
@@ -46,6 +48,12 @@ struct DmaSession {
 	bool cacheQuiesce() const { return valid() && cacheQuiesceFn(cookie); }
 	bool cacheQuiesced() const { return valid() && cacheQuiescedFn(cookie); }
 	bool cacheResume() const { return valid() && cacheResumeFn(cookie); }
+	bool enter(uint64_t e,bool recovery) const {
+		return valid() && enterFn(cookie,e,recovery);
+	}
+	bool leave(uint64_t e,bool recovery) const {
+		return valid() && leaveFn(cookie,e,recovery);
+	}
 	template<class Cleanup> int32_t failStart(uint32_t stage,uint32_t failure,
 		int32_t nativeStatus,int32_t busyStatus,Cleanup cleanup) const {
 		reportFailure(stage,failure,nativeStatus);
@@ -73,7 +81,9 @@ template<class T> DmaSession dmaSession(T& owner)
 		},
 		[](void* p){return static_cast<T*>(p)->parkForCachePolicy();},
 		[](void* p){return static_cast<T*>(p)->cachePolicyParked();},
-		[](void* p){return static_cast<T*>(p)->unparkAfterCachePolicy();}};
+		[](void* p){return static_cast<T*>(p)->unparkAfterCachePolicy();},
+		[](void* p,uint64_t e,bool recovery){return static_cast<T*>(p)->enter(e,recovery);},
+		[](void* p,uint64_t e,bool recovery){return static_cast<T*>(p)->leave(e,recovery);}};
 }
 }
 #endif

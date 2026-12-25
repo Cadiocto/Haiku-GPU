@@ -18,6 +18,12 @@ struct Mock {
 	uint32_t l3[1024]{};
 	uint8_t reads[2][1024]{};
 	bool owner=true,forcewake=true;
+	bool revoked=false,recoverable=true,recovery=false;
+	unsigned depth=0,pins=0,unpins=0,waitingWriters=0;
+	unsigned revokeBefore=0,revokeInside=0,revokePosted=0,revokeRollback=0;
+	unsigned forward[3]{},backward[3]{},postedReads=0;
+	unsigned order[104]{},programmed=0,restored=0;
+	bool pendingRead=false;
 	unsigned loseWakeAtWrite=0,unstableOriginal=0;
 	unsigned ownerCalls=0,loseOwnerAt=0;
 	bool quiesceAllowed=true,resumeAllowed=true,partialPark=false,quiesced=false;
@@ -36,6 +42,35 @@ struct Mock {
 	unsigned diagnosticCalls=0;
 };
 
+void revoke(Mock& m)
+{
+	m.revoked=true;
+	// An emergency request never waits for the current pin. A conflicting
+	// writer remains excluded while this protected operation finishes.
+	assert(m.depth);
+	++m.waitingWriters;
+}
+bool enter(void* cookie,uint64_t epoch,bool recovery)
+{
+	auto& m=*static_cast<Mock*>(cookie);
+	assert(epoch==42 && m.depth<2);
+	if (m.depth && !recovery && m.programmed+1==m.revokeBefore) revoke(m);
+	if (m.depth && recovery && m.restored+1==m.revokeRollback) m.recoverable=false;
+	if (!(recovery ? m.recoverable : !m.revoked)) return false;
+	if (m.depth) assert(m.recovery==recovery);
+	m.recovery=recovery;
+	++m.depth; ++m.pins;
+	if (m.depth==2 && !recovery && m.programmed+1==m.revokeInside) revoke(m);
+	return true;
+}
+bool leave(void* cookie,uint64_t epoch,bool recovery)
+{
+	auto& m=*static_cast<Mock*>(cookie);
+	assert(epoch==42 && m.depth && m.recovery==recovery);
+	if (m.depth==2 && m.owner && m.forcewake) assert(!m.pendingRead);
+	--m.depth; ++m.unpins;
+	return recovery ? m.recoverable : !m.revoked;
+}
 bool ownerHeld(void* cookie,uint64_t)
 {
 	auto& m=*static_cast<Mock*>(cookie);
@@ -45,6 +80,7 @@ bool ownerHeld(void* cookie,uint64_t)
 void diagnostic(void* cookie,uint64_t epoch,const CachePolicyDiagnostic& d)
 {
 	auto& m=*static_cast<Mock*>(cookie);
+	assert(validCachePolicyDiagnostic(d));
 	m.lastEpoch=epoch;
 	m.last=d;
 	++m.diagnosticCalls;
@@ -77,6 +113,11 @@ uint32_t readRegister(void* cookie,const volatile uint32_t* view,unsigned index)
 	auto& m=*static_cast<Mock*>(cookie);
 	const int which=view==m.mocs ? 0 : 1;
 	++m.reads[which][index];
+	if (m.pendingRead) {
+		assert(m.depth==2);
+		m.pendingRead=false;
+		++m.postedReads;
+	}
 	uint32_t value=view[index];
 	if (m.quiesced && !m.writes && m.reads[which][index]==2
 		&& ((m.unstableOriginal==1 && !which && index==3)
@@ -96,10 +137,26 @@ uint32_t readRegister(void* cookie,const volatile uint32_t* view,unsigned index)
 bool writeRegister(void* cookie,volatile uint32_t* view,unsigned index,uint32_t value)
 {
 	auto& m=*static_cast<Mock*>(cookie);
+	assert(m.depth==2);
+	const unsigned group=view==m.l3 ? 1 : index>=0x800/4 ? 2 : 0;
+	const unsigned slot=group==1 ? index-0x20/4+64 : group==2 ? index-0x800/4+96 : index;
+	assert(slot<104);
+	if (m.recovery) {
+		assert(m.recoverable);
+		++m.backward[group];
+		if (m.restored) assert(slot<m.order[m.restored-1]);
+		m.order[m.restored++]=slot;
+	} else {
+		assert(slot==m.programmed && (!m.revoked || m.revokeInside==slot+1));
+		++m.forward[group];
+		++m.programmed;
+	}
 	const unsigned call=++m.writes;
 	if (!m.quiesced || call==m.failWriteAt || (m.failWriteFrom && call>=m.failWriteFrom))
 		return false;
 	view[index]=value;
+	m.pendingRead=true;
+	if (!m.recovery && call==m.revokePosted) revoke(m);
 	if (call==m.corruptWriteAt) view[index]^=1;
 	if (call==m.loseOwnerAtWrite) m.owner=false;
 	if (call==m.loseWakeAtWrite) m.forcewake=false;
@@ -157,10 +214,22 @@ static NativeCachePolicy makePolicy(Mock& m)
 	guard.io.unmap=unmapPage;
 	guard.io.read32=readRegister;
 	guard.io.write32=writeRegister;
+	guard.enter=enter; guard.leave=leave;
+	guard.primary=[](void* c)->int32_t { return static_cast<Mock*>(c)->revoked ? B_NOT_ALLOWED:B_OK; };
 	return NativeCachePolicy(guard);
 }
 int main()
 {
+	// A refused first store has no changed words. Never write the 103 other
+	// registers just because a table snapshot exists.
+	{
+		Mock m{}; initialize(m); m.failWriteAt=1; auto p=makePolicy(m);
+		assert(p.open(42,{kBar,kBytes})==B_BAD_DATA);
+		assert(p.close()==B_OK && !m.quiesced && m.unmapCalls==2);
+		printf("TL-POLICY first store refused, attempts=%u rollback=%u\n",m.writes,m.writes-1);
+		fflush(stdout);
+		assert(m.writes==1);
+	}
 	for (unsigned slot=1;slot<=3;++slot) {
 		Mock m{}; initialize(m); m.unstableOriginal=slot;
 		auto p=makePolicy(m);
@@ -171,7 +240,10 @@ int main()
 		Mock m{}; initialize(m); const auto prior=m;
 		m.failWriteAt=write; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==B_BAD_DATA);
-		assert(p.close()==B_OK && m.writes==write+104 && !m.quiesced);
+		assert(p.close()==B_OK && !m.quiesced);
+		// The refused callback did not post. PAT0 already contained 3.
+		const unsigned changed=write-1-unsigned(write>97);
+		assert(m.writes==write+changed && m.programmed==write && m.restored==changed);
 		assert(!memcmp(m.mocs,prior.mocs,sizeof m.mocs) && !memcmp(m.l3,prior.l3,sizeof m.l3));
 	}
 	{
@@ -181,6 +253,58 @@ int main()
 		assert(p.close()==B_BUSY && m.writes==65 && !m.unmapCalls && m.quiesced);
 	}
 	puts("PASS #84 fields plus synthetic registers: unstable original x3, rollback 104/104, forcewake loss retains");
+	// Stop immediately at the next admission. If a token was already
+	// obtained, only its own store and posted read can still complete.
+	for (unsigned phase=0;phase<3;++phase) {
+		for (unsigned write=1;write<=104;++write) {
+			Mock m{}; initialize(m); const auto prior=m;
+			if (phase==0) m.revokeBefore=write;
+			if (phase==1) m.revokeInside=write;
+			if (phase==2) m.revokePosted=write;
+			auto p=makePolicy(m);
+			assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED && m.revoked);
+			assert(m.last.reason==CACHE_POLICY_QUIESCE_FAILED && m.last.nativeStatus==B_NOT_ALLOWED);
+			const unsigned issued=write-unsigned(phase==0);
+			const unsigned mocs=issued<64 ? issued:64;
+			const unsigned l3=issued<=64 ? 0 : issued<96 ? issued-64 : 32;
+			const unsigned pat=issued<=96 ? 0 : issued-96;
+			assert(m.programmed==issued && m.postedReads==issued && m.waitingWriters==1);
+			assert(m.forward[0]==mocs && m.forward[1]==l3 && m.forward[2]==pat);
+			assert(!m.depth && p.close()==B_OK && p.close()==B_OK);
+			assert(m.unmapCalls==2 && m.quiesceCalls==1 && m.resumeCalls==1);
+			assert(!m.depth && m.pins==m.unpins && !m.quiesced);
+			assert(m.backward[0]==mocs && m.backward[1]==l3 && m.backward[2]==pat-unsigned(pat>0));
+			assert(m.restored==issued-unsigned(pat>0) && m.postedReads==issued+m.restored);
+			assert(!memcmp(m.mocs,prior.mocs,sizeof m.mocs) && !memcmp(m.l3,prior.l3,sizeof m.l3));
+			assert(m.last.reason==CACHE_POLICY_QUIESCE_FAILED && m.last.nativeStatus==B_NOT_ALLOWED);
+			assert(m.last.cleanupStatus==B_OK && validCachePolicyDiagnostic(m.last));
+		}
+	}
+	{
+		Mock m{}; initialize(m); m.revokePosted=65; m.recoverable=false;
+		auto p=makePolicy(m);
+		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED);
+		assert(p.close()==B_BUSY && !m.unmapCalls && !m.restored && m.quiesced);
+		m.recoverable=true;
+		assert(p.close()==B_BUSY && !m.restored && !m.unmapCalls && m.writes==65);
+		assert(m.last.nativeStatus==B_NOT_ALLOWED && m.last.cleanupFirstError==B_BUSY);
+	}
+	{
+		Mock m{}; initialize(m); m.revokePosted=102; m.revokeRollback=3;
+		auto p=makePolicy(m);
+		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED && p.close()==B_BUSY);
+		assert(m.programmed==102 && m.restored==2 && m.backward[2]==2);
+		assert(m.last.nativeStatus==B_NOT_ALLOWED && m.last.cleanupFirstError==B_BUSY);
+		assert(m.pins==m.unpins && !m.unmapCalls && p.close()==B_BUSY && m.writes==104);
+	}
+	{
+		Mock m{}; initialize(m); auto p=makePolicy(m);
+		assert(p.open(42,{kBar,kBytes})==B_OK);
+		m.mocs[0x800/4+7]=0x1234; // unrelated register drift cannot be overwritten
+		assert(p.close()==B_BUSY && m.mocs[0x800/4+7]==0x1234 && !m.restored);
+		assert(!m.unmapCalls && m.quiesced);
+	}
+	puts("PASS TL-POLICY revoke before pin / after pin / before posting read: 3 x 104, counted MOCS/L3CC/PAT forward and reverse, forced loss retains");
 	// Successful real open/live/read/close path.
 	{
 		Mock m{}; initialize(m);
@@ -396,6 +520,8 @@ int main()
 		m.unstableValue=4; auto p=makePolicy(m);
 		assert(p.open(42,{kBar,kBytes})==B_NOT_ALLOWED);
 		assert(m.last.reason==CACHE_POLICY_SAMPLE_UNSTABLE_MOCS3);
+		m.unstableView=0;
+		assert(!p.live(42) && m.last.reason==CACHE_POLICY_SAMPLE_UNSTABLE_MOCS3);
 		assert(p.close()==B_OK);
 	}
 	{
@@ -465,7 +591,7 @@ int main()
 		assert(p.open(42,{kBar,kBytes})==B_BAD_DATA);
 		assert(p.close()==B_OK && m.mocs[3]==oldMocs3 && !m.quiesced);
 	}
-	// A partial programming failure restores all 104 original registers before
+	// A partial programming failure verifies all 104 original registers before
 	// the engines resume; the failed candidate must not leave mixed tables.
 	{
 		Mock m{}; initialize(m); const uint32_t oldMocs3=m.mocs[3];

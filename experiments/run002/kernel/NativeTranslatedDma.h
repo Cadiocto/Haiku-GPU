@@ -33,8 +33,15 @@ struct NativeTranslatedHandoff {
 	void (*cachePolicy)(void*,uint64_t,const CachePolicyDiagnostic&)=nullptr;
 	// Separate admission from recovery. Nonzero vetoes new work only.
 	int32_t (*workStatus)(void*,uint64_t)=nullptr;
+	// A successful enter pins this exact epoch until the matching leave.
+	// Poison denies new entries immediately. Recovery still requires custody.
+	bool (*enter)(void*,uint64_t,bool recovery)=nullptr;
+	bool (*leave)(void*,uint64_t,bool recovery)=nullptr;
+	// The cold remapper must already have proved TES clear. Resolve the
+	// current GGTT runs to the host ranges covered by the same screen gate.
+	bool (*confirm)(void*,uint64_t,const NativeScanoutInfo&)=nullptr;
 	bool complete() const { return grant && parked && reserved && park && unpark
-		&& record && failure && dmaState && cleanup && cachePolicy && workStatus; }
+		&& record && failure && dmaState && cleanup && cachePolicy && workStatus && enter && leave && confirm; }
 };
 class NativeTranslatedDma {
 public:
@@ -53,16 +60,25 @@ public:
 	}
 	void reportCleanup(int32_t status);
 	void reportCachePolicy(uint64_t epoch,const CachePolicyDiagnostic&);
+	bool enter(uint64_t,bool recovery);
+	bool leave(uint64_t,bool recovery);
 	bool parkForCachePolicy();
 	bool cachePolicyParked();
 	bool unparkAfterCachePolicy();
 private:
 	static VtdRegisterIo io(NativeTranslatedDma*);
 	bool workAllowed();
+	template<class F> bool guarded(bool recovery,F operation) {
+		const uint64_t e=epoch();
+		if (!enter(e,recovery)) return false;
+		const bool ok=operation();
+		return leave(e,recovery) && ok;
+	}
 	bool hold();
 	bool map(uint64_t,uint64_t&,bool writable);
 	bool seal();
 	bool drop();
+	bool restoreMapping();
 	bool readPrior(uint64_t,uint64_t*);
 	VtdOldRead priorReader();
 	bool matchPrior();
@@ -94,7 +110,8 @@ private:
 	uint64_t fNext=0;
 	int32_t fMmio=-1;
 	void* fRegistersCpu=nullptr;
-	bool fParkAttempted=false;
+	unsigned fWorkDepth=0,fRecoveryDepth=0;
+	bool fRecoveryLost=false,fParkAttempted=false;
 	bool fCacheParkAttempted=false,fCacheParked=false;
 	bool fRetained=false,fReady=false,fAttached=false,fPriorLost=false;
 };

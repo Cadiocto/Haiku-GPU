@@ -6,6 +6,11 @@
 #include "CachePolicyEvidence.h"
 #define RENKU_N150_READ_PLATFORM UINT32_C(0x4e313503)
 #define RENKU_N150_READ_PLATFORM_V2 UINT32_C(0x4e313504)
+// Independent, optional detail. Never reinterpret the frozen V1--V4 wires.
+// 0 none, 1 writer, 2 alias, 3 revoked, 4 capture, 5 mismatch, 6 no service.
+#define RENKU_N150_READ_SCANOUT UINT32_C(0x4e313507)
+struct n150_scanout_detail { uint32_t version,size,cause,reserved; };
+static_assert(sizeof(n150_scanout_detail)==16);
 #define N150_CANDIDATE_BOOT_ITEM "renku/n150/live-boot/v1"
 // This sentinel applies only to unreported cleanup on the legacy v2 wire.
 // A typed first failure can carry any nonzero native code, including INT32_MIN.
@@ -384,39 +389,35 @@ inline bool n150_valid_platform_status_v2(const n150_platform_status_v2& s,
 	if (s.gpuSubmission==N150_GPU_NONE
 		&& s.verification!=N150_VERIFY_NONE)
 		return false;
-	if (s.gpuSubmission==N150_GPU_PUBLISHED
-		&& s.verification!=N150_VERIFY_NONE)
-		return false;
-	if (s.gpuSubmission==N150_GPU_UNCERTAIN) {
+	// One LOAD publishes both rectangles. Loss observed while issuing LOAD
+	// can precede the exercise's uncertainty callback. Keep that first
+	// cause, and independently require the exact custody/verification state.
+	if (s.gpuSubmission==N150_GPU_UNCERTAIN || s.gpuSubmission==N150_GPU_PUBLISHED) {
+		const uint32_t expected=s.gpuSubmission==N150_GPU_UNCERTAIN
+			? N150_FAIL_GPU_SUBMISSION_UNCERTAIN : N150_FAIL_GPU_RETIREMENT_UNCERTAIN;
 		if (s.outcome!=N150_REPORT_QUARANTINED
 			|| s.dmaTransition!=N150_DMA_QUARANTINED
-			|| s.verification!=N150_VERIFY_NONE
-			|| s.firstFailure!=N150_FAIL_GPU_SUBMISSION_UNCERTAIN)
+			|| s.verification!=N150_VERIFY_NONE || s.failureStage!=N150_FAIL_STAGE_DMA_TRANSITION
+			|| (s.firstFailure!=expected && s.firstFailure!=N150_FAIL_ROUTE_LEASE_LOST))
 			return false;
 	}
-	// The typed cause and the serialized GPU state are bidirectional. Do
-	// not let a zero/default GPU state erase a possible dispatch publication.
 	if (s.firstFailure==N150_FAIL_GPU_SUBMISSION_UNCERTAIN
-		&& s.gpuSubmission!=N150_GPU_UNCERTAIN)
-		return false;
+		&& s.gpuSubmission!=N150_GPU_UNCERTAIN) return false;
 	if (s.firstFailure==N150_FAIL_GPU_RETIREMENT_UNCERTAIN
-		&& (s.gpuSubmission!=N150_GPU_PUBLISHED
-			|| s.outcome!=N150_REPORT_QUARANTINED))
-		return false;
+		&& s.gpuSubmission!=N150_GPU_PUBLISHED) return false;
+	// Mismatch is latched before owner.close(). A failed close retains the
+	// owner without undoing proven retirement or the individual verdicts.
 	if (s.firstFailure==N150_FAIL_GPU_DATA_MISMATCH
-		&& (s.gpuSubmission!=N150_GPU_RETIRED
-			|| s.outcome!=N150_REPORT_FAILED))
+		&& (s.failureStage!=N150_FAIL_STAGE_GPU_VERIFICATION
+			|| s.gpuSubmission!=N150_GPU_RETIRED || s.verification==N150_VERIFY_COMPLETE
+			|| (s.outcome!=N150_REPORT_FAILED && !(s.outcome==N150_REPORT_QUARANTINED
+				&& cleanupReported && s.cleanupStatus!=0))))
 		return false;
 	if (s.gpuSubmission==N150_GPU_RETIRED
 		&& s.verification==N150_VERIFY_NOT_RUN)
 		return false;
 	if (s.verification==N150_VERIFY_COMPLETE
 		&& s.gpuSubmission!=N150_GPU_RETIRED)
-		return false;
-	if (s.outcome==N150_REPORT_QUARANTINED
-		&& s.gpuSubmission==N150_GPU_PUBLISHED
-		&& s.firstFailure!=N150_FAIL_GPU_RETIREMENT_UNCERTAIN
-		&& s.dmaTransition!=N150_DMA_QUARANTINED)
 		return false;
 	if (s.outcome==N150_REPORT_HARDWARE_PASSED)
 		return !hasFailure && s.cleanupStatus==0

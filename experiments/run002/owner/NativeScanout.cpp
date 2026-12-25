@@ -115,6 +115,8 @@ bool sampleNativeScanout(const pci_info& p,int32_t panel,DmaRange stolen,uint32_
 	if (ok) ok=collectScanout(words,kScanoutPages,tmp.backing)==ScanoutRead::Observed;
 	free(words);
 	if (!ok || !plane(tmp.bar0,start,retained)) return false;
+	// Preliminary profile rejection only. Address identity is not granted
+	// here. The owner qualifies these ranges at CONFIRM after TES-off.
 	for (unsigned i=0;i<tmp.backing.runs;++i)
 		if (!contains(stolen,tmp.backing.physical[i])) return false;
 	tmp.active={start,4800*1920};

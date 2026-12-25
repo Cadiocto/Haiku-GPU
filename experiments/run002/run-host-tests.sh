@@ -54,6 +54,9 @@ done
 	experiments/run002/owner/NativeScanout.cpp -o "$work/native-scanout"
 "$work/native-scanout"
 bash tests/run002-panel/run.sh
+bash tests/run002-gop/run.sh
+bash tests/run002-report-tl01/check.sh
+bash tests/run002-policy-pair/check.sh
 "$cxx" "${flags[@]}" tests/run002_rcs_context.cpp experiments/run002/rcs/RcsContext.cpp -o "$work/rcs-context"
 "$work/rcs-context"
 "$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/run002_pinned_vm.cpp \

@@ -3,6 +3,7 @@
 #include "Drivers.h"
 #include "Run002Probe.h"
 #include "CandidateReportState.h"
+#include "../run002-report-tl01/mutations.h"
 #include <cstdio>
 #include <cassert>
 #include <cstdarg>
@@ -24,11 +25,10 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...) {
 	const auto n=va_arg(a,size_t); va_end(a);
 	++queries;
 	const auto r=find_device("misc/n150_run002")->control(&sample,op,out,n);
+	if (r==B_OK) mutateReport(corrupt,op,out);
 	if (op==RENKU_N150_READ_PLATFORM_V4) {
 		assert(r==B_OK);
 		auto& v=*static_cast<n150_platform_status_v4*>(out);
-		if (corrupt==2) v.cache.nativeStatus=-12345;
-		if (corrupt==1) v.cache.item=n150_copy::CACHE_ITEM_MOCS3;
 		printf("IOCTL first=%s primary=%d policy=%d cleanup=%d cache_cleanup=%d injected_contradiction=%u\n",
 			n150_failure_name(v.snapshot.snapshot.firstFailure),v.snapshot.snapshot.nativeStatus,
 			v.cache.nativeStatus,v.snapshot.snapshot.cleanupStatus,v.cache.cleanupStatus,unsigned(corrupt));
@@ -38,6 +38,10 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...) {
 int runReport(int invalid) {
 	corrupt=invalid; queries=0;
 	int result=candidate_main();
+#ifdef RENKU_N150_READ_SCANOUT
+	assert(queries==((invalid==5 || invalid==8) ? 5u : 6u));
+#else
 	assert(queries==5);
+#endif
 	printf("candidate CLI rc=%d\n",result); fflush(stdout); return result;
 }

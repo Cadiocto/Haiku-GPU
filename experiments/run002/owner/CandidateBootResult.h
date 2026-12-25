@@ -41,14 +41,30 @@ inline n150_execution_outcome n150_finish_outcome(const n150_candidate_result& r
 	if (blocked && !r.submitted && !r.verified) return N150_BLOCKED;
 	return N150_FAILED;
 }
+// CopyCheck::Result is serialized as Passed..WrongDestination (0..6).
+// The job verdict survives a failed final panel check, which can clear both
+// end-to-end verification bits. It never precedes definite publication.
+inline bool n150_valid_job_evidence(const n150_candidate_result& r,
+	uint32_t bit,uint32_t status,uint32_t data)
+{
+	if (status>N150_EXEC_JOB_PUBLICATION_UNCERTAIN || data>6) return false;
+	// Blocked through Cancelled leave Check at BadInput. Keep the zeroed
+	// NOT_RUN and historical unpopulated status fields distinct.
+	if (status>=1 && status<=5 && data!=1) return false;
+	if (status==N150_EXEC_JOB_VERIFIED)
+		return (r.submitted&bit) && data==N150_EXEC_DATA_PASSED;
+	if (r.verified&bit) return false;
+	if (status==N150_EXEC_JOB_MISMATCH)
+		return (r.submitted&bit) && data!=N150_EXEC_DATA_PASSED;
+	return true;
+}
+
 inline bool n150_valid_outcome(const n150_candidate_result& r)
 {
 	if (r.version!=RENKU_N150_BOOT_RESULT_VERSION || r.size!=sizeof(r) || r.reserved
-		|| r.copy>N150_EXEC_JOB_PUBLICATION_UNCERTAIN
-		|| r.fill>N150_EXEC_JOB_PUBLICATION_UNCERTAIN
 		|| (r.submitted&~N150_EXEC_BOTH) || (r.verified&~r.submitted)
-		|| ((r.verified&N150_EXEC_COPY) && (r.copy!=N150_EXEC_JOB_VERIFIED || r.copyResult!=N150_EXEC_DATA_PASSED))
-		|| ((r.verified&N150_EXEC_FILL) && (r.fill!=N150_EXEC_JOB_VERIFIED || r.fillResult!=N150_EXEC_DATA_PASSED)))
+		|| !n150_valid_job_evidence(r,N150_EXEC_COPY,r.copy,r.copyResult)
+		|| !n150_valid_job_evidence(r,N150_EXEC_FILL,r.fill,r.fillResult))
 		return false;
 	const bool publicationUncertain=
 		r.copy==N150_EXEC_JOB_PUBLICATION_UNCERTAIN

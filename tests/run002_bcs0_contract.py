@@ -392,3 +392,20 @@ assert "if (!programTables())" in cache_policy
 assert "!restoreTables())" in cache_policy
 
 print("PASS: CP37-D BFS extraction validates host output prerequisites and keeps HPKG plus --after-boot copies in single relative-path bfs_shell sessions")
+
+# Gate registration is a private kernel boot item, not an external symbol.
+for part in ('apply-renku-gop.py','ScanoutGate.h','headers/private/kernel/ScanoutGate.h'):
+    assert part in source, part
+for header, expected in (
+        ('owner/ScanoutGate.h','renku/n150/scanout-gate/v3'),
+        ('owner/NativeDisplayOwner.h','generic/n150_display_owner/v6'),
+        ('kernel/CandidatePlatformContract.h','generic/n150_platform_46d4_contract/v4'),
+        ('kernel/CandidateBootProfile.h','generic/n150_offscreen_review/candidate_46d4_profile/v3')):
+    assert '"'+expected+'"' in read(RUN/header)
+    for script in ('verify-native-outputs-bcs0.sh','verify-native-outputs.sh'):
+        assert "'"+expected+"'" in read(RUN/'kernel'/script)
+assert 'get_boot_item(RENKU_SCANOUT_GATE_ITEM,' in read(RUN/'owner/NativeDisplayOwner.cpp')
+assert 'gate->version!=3' in read(RUN/'owner/NativeDisplayOwner.cpp')
+assert '3,sizeof(n150_scanout_gate)' in read(RUN/'boot/N150GateCore.h')
+assert 'ScanoutGate.h' in read(RUN/'owner/stage-display-candidate.sh')
+print("PASS CP37-D GOP service, display, platform and profile dependencies")

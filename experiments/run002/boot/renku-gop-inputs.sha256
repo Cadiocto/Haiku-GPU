@@ -1,0 +1,8 @@
+c5dc075d6ef534af15cf8a291f245d3a4dea5615d85f1c9167f7a0de2e60bff9  src/add-ons/kernel/drivers/graphics/framebuffer/framebuffer.cpp
+c9610a2e53c6e8eab1c92698aee8dbb1a9ddabbd2a4dce870babf1b8e6139b07  src/add-ons/kernel/drivers/graphics/vesa/vesa.cpp
+9cf89fef724138ce06465850f3afc2218250d44fa5cff57aa1cbf82422da25ce  src/system/kernel/boot_splash.cpp
+510f2b868219ca9818b7e07bda436914114c61f5bdae884420d39912277e8bd9  src/system/kernel/debug/blue_screen.cpp
+68f7e18bb5d17a879ee2aedc86e46c432aa73436dab4d3481fda093e7e6943af  src/system/kernel/debug/debug.cpp
+cce3a5d4ba2b8a3ec0c1b6b127fdc405935b5cf035c4f7bec8313b61396d6e0b  src/system/kernel/debug/frame_buffer_console.cpp
+f53226a8e8f4e561b11113e24e5257b276a4d4e084f103dba2140e1975ce2776  src/system/kernel/main.cpp
+6967bb8da4fdd4affde10160e01e3de0671a33b0660128e420ef9115fd368f38  src/system/kernel/vm/vm.cpp

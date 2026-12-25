@@ -14,6 +14,8 @@ struct NativeHardwareFence {
 	void* cookie;
 	bool (*heldAndPowered)(void*,uint64_t);
 	bool (*exclusiveBcs0)(void*,uint64_t); // kernel/firmware excludes every other BCS0 writer
+	bool (*enter)(void*,uint64_t,bool recovery)=nullptr;
+	bool (*leave)(void*,uint64_t,bool recovery)=nullptr;
 };
 enum class BcsMmioObservation { Unavailable, Changing, Stable };
 class NativeGpuMmio {
@@ -50,12 +52,19 @@ private:
 	bool coldInactive();
 	bool prepareColdMode();
 	bool restoreColdMode();
-	bool modeWrite(unsigned,uint32_t);
+	bool modeWrite(unsigned,uint32_t,bool recovery);
+	template<class F> bool guarded(bool recovery,F operation) const {
+		if (!fEpoch || !fFence.enter || !fFence.leave
+			|| !fFence.enter(fFence.cookie,fEpoch,recovery)) return false;
+		const bool ok=operation();
+		return fFence.leave(fFence.cookie,fEpoch,recovery) && ok;
+	}
 	bool reg(unsigned offset,uint32_t value);
 	const NativeHardwareFence fFence;
 	GgttReservation fReservation;
 	BcsPollingBinding fHwsp;
 	void* fPci=nullptr;
+	int32_t fPciReleaseError=0;
 	void* fRegs=nullptr;
 	void* fFlush=nullptr;
 	void* fPtes=nullptr;
@@ -67,6 +76,7 @@ private:
 	unsigned fWriteStep=0;
 	bool fAllowColdMode=false,fGfxAttempted=false,fStopAttempted=false;
 	uint32_t fOldGraphics=0,fOldMi=0;
+	bool fDetaching=false,fHwsWritten=false,fCursorWritten=false,fLoadConfirmed=false;
 	bool fReserved=false,fInstalled=false,fAttemptedExec=false,fRetiring=false,fObservedRetired=false;
 };
 }

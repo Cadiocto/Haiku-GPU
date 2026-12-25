@@ -293,6 +293,7 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 		assert(n150_valid_platform_status_v4(v4));
 		return send(v4);
 	}
+	if (op==RENKU_N150_READ_SCANOUT) return send(n150_scanout_detail{1,16,0,0});
 	assert(false && "unexpected platform report ioctl");
 	return -1;
 }
@@ -319,6 +320,8 @@ int main(int argc,char** argv)
 	pci.get_nth_pci_info=next; pci.read_pci_config=config; dmar.snapshot=snapshot;
 	owner.panel=&panelRecord;
 	owner.observe=[](uint32_t* s)->status_t { *s=state.display()!=0; return B_OK; };
+	owner.screen=[](uint64_t,n150_screen_op,bool)->int32_t { return N150_GATE_UNAVAILABLE; };
+	owner.clone_ready=[](uint64_t){return false;};
 	owner.attach=[](const pci_info* p,int32_t id,uint64_t* serial)->status_t {
 		assert(p==&card && id==10 && reserved);
 		panelRecord.area=id;

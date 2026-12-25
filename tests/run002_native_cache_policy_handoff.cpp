@@ -36,6 +36,15 @@ struct DmaSessionOwner {
 	bool parkForCachePolicy() { return true; }
 	bool cachePolicyParked() { return true; }
 	bool unparkAfterCachePolicy() { return true; }
+	bool inRecovery=false,active=false;
+	bool enter(uint64_t e,bool recovery) {
+		if (active || e!=epoch()) return false;
+		active=true; inRecovery=recovery; return true;
+	}
+	bool leave(uint64_t e,bool recovery) {
+		if (!active || e!=epoch() || recovery!=inRecovery) return false;
+		active=false; return true;
+	}
 	int32_t nativeStatus() const { return 0; }
 	void reportCleanup(int32_t) {}
 	void reportFailure(uint32_t,uint32_t,int32_t) {}
@@ -95,6 +104,12 @@ int main()
 	handoff.cachePolicy=cachePolicy;
 	assert(!handoff.complete());
 	handoff.workStatus=[](void*,uint64_t)->int32_t { return 0; };
+	assert(!handoff.complete());
+	handoff.enter=[](void*,uint64_t,bool) { return true; };
+	assert(!handoff.complete());
+	handoff.leave=handoff.enter;
+	assert(!handoff.complete());
+	handoff.confirm=[](void*,uint64_t,const NativeScanoutInfo&) { return true; };
 	assert(handoff.complete());
 
 	// The production DmaSession factory must pass the owner epoch unchanged.
@@ -111,7 +126,18 @@ int main()
 	assert(session.cacheQuiesceFn(session.cookie));
 	assert(session.cacheQuiescedFn(session.cookie));
 	assert(session.cacheResumeFn(session.cookie));
+	assert(!session.enter(epoch+1,false));
+	assert(session.enter(epoch,true) && owner.active && owner.inRecovery);
+	assert(!session.leave(epoch,false) && owner.active);
+	assert(session.leave(epoch,true) && !owner.active);
+	assert(session.enter(epoch,false) && !owner.inRecovery);
+	assert(session.leave(epoch,false) && !owner.active);
 	auto missingCallback=session;
+	missingCallback.enterFn=nullptr;
+	assert(!missingCallback.valid() && !missingCallback.enter(epoch,false));
+	missingCallback=session; missingCallback.leaveFn=nullptr;
+	assert(!missingCallback.valid() && !missingCallback.enter(epoch,true));
+	missingCallback=session;
 	missingCallback.cachePolicyFn=nullptr;
 	assert(!missingCallback.valid());
 	missingCallback=session; missingCallback.cacheQuiesceFn=nullptr;

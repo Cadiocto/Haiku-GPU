@@ -55,6 +55,18 @@ Connect validated decode buffers to Media Kit/FFmpeg/MediaPlayer/browser clients
 
 **Acceptance:** hardware decode + display path for each claimed codec/resolution; frame-time distribution, dropped frames, CPU use, A/V sync and repeatable playback results.
 
+## M2–M7 implementation options reviewed on 2026-12-26
+
+This is a source and host comparison for planning. It keeps the BCS0-only candidate, existing acceptance criteria, release sequence and owner approvals intact.
+
+- **M2.** Reuse persistent buffer objects and validated GPU addresses. On ADL-N the i915 execbuffer relocation check rejects the Haiku blitter as written. Check object lifetime with two clients, early close, timeout and uncertain publication. Allow CPU retry only when duplicate work and conflicting access are excluded.
+- **M3.** Combine damage rectangles before rotation. Keep the 1920×1200 logical to 1200×1920 physical mapping and 4800-byte pitch. Compare bytes copied, frame-time percentiles and missed presents with RC2. Recheck composition with hardware rendering after M4–M5.
+- **M4–M5.** Evaluate the Haiku libdrm and Iris ports with one end-to-end buffer sequence covering GEM offsets, map/unmap, binding, context, fences and retirement. Compare the native backend and isolated i915 adaptation against the same tests. Retain one hardware owner and translated DMA. Separate address width, isolation and firmware requirements from PCI ID recognition. Verify the semantics of DEVICE_INFO before trusting the tail field.
+- **M6.** Compare GmmLib layout and lifetime across 22.5.5 and 22.10.2. Verify NV12/P010 planes, AUX allocation, address assignment failure and cleanup. Resolve the libva native display versus DRM state contract. Validate the selected device and VDBox capabilities independently of the loader’s preference for iHD.
+- **M7.** For H.264, HEVC Main/Main10, VP9 profiles 0/2 and AV1 compare decoded frames against software references. Check seek, repeated teardown, surface reuse, rotation, A/V sync and dropped frames. Record unsupported profiles individually.
+
+Upstream references for comparison under [airos-works](https://github.com/airos-works) are linux-drm `c3868fd`, haiku `e491e6f`, libdrm `9f0c5d5`, mesa `236dab6`, gmmlib `a97ad92`, libva `3aeda1a` and media-driver `02d2ba8`. The reported media results are for Tiger Lake 9A40 at `fedd096`. The later AUX change and the N150 target require separate validation. Review file licenses before taking code.
+
 ## M8 — Full product qualification and release
 
 Run combined desktop/2D/3D/media soak; mode/rotation changes; suspend/resume where supported; app launch/exit and context churn; failure/recovery and quarantine tests; packaging, upgrade strategy and checksums. Document unsupported features, known limits and rollback.

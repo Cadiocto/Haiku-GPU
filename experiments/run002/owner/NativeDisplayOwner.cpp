@@ -21,6 +21,29 @@ n150_copy::NativeScanoutInfo sBacking{},sNow{};
 n150_panel_record sPanel{},sExpected{};
 int32_t sScanTemporary=-1;
 bool sShared=false;
+const n150_scanout_gate* sGate=nullptr;
+bool sCaptured=false;
+n150_gate_backing sRuns{};
+void backing()
+{
+	static_assert(n150_copy::kScanoutRuns==sizeof(sRuns.ranges)/sizeof(sRuns.ranges[0]));
+	sRuns.aperture={sBacking.bar2.start,sBacking.bar2.bytes};
+	sRuns.count=sBacking.backing.runs;
+	for (uint32_t i=0;i<sRuns.count;++i) {
+		const auto& range=sBacking.backing.physical[i];
+		sRuns.ranges[i]={range.start,range.bytes};
+	}
+}
+uint64_t sGateToken=0,sGateEpoch=0;
+const n150_scanout_gate* gateService()
+{
+	size_t n=0;
+	auto* gate=static_cast<const n150_scanout_gate*>(get_boot_item(RENKU_SCANOUT_GATE_ITEM,&n));
+	if (!gate || n!=sizeof(*gate) || gate->version!=3 || gate->size!=n || !gate->acquire
+		|| !gate->confirm || !gate->check || !gate->enter || !gate->leave || !gate->finish || !gate->share)
+		return nullptr;
+	return gate;
+}
 constexpr size_t kBytes=4800*1920;
 
 bool exact(const pci_info& p)
@@ -74,7 +97,7 @@ status_t detach(uint64_t serial)
 	mutex_lock(&sLock);
 	const bool ok=sState.detach(serial);
 	if (ok) { sArea=-1; sPci={}; }
-	const bool retain=sState.renderBound() || sState.lost() || sPciLease || sScanTemporary>=0;
+	const bool retain=sState.renderBound() || sState.lost() || sPciLease || sGate || sScanTemporary>=0;
 	mutex_unlock(&sLock);
 	return !ok ? B_BAD_VALUE : retain ? B_BUSY : B_OK;
 }
@@ -133,30 +156,85 @@ bool current(uint64_t lease)
 bool cloneReady(uint64_t serial)
 {
 	mutex_lock(&sLock);
+	const auto* gate=gateService();
 	const bool ok=serial && serial==sState.display() && !sState.lost()
-		&& !sState.renderBound() && !sPciLease && surface(sArea,sExpected);
-	if (ok) sShared=true; // sticky even on failed clone, no new exercise
+		&& !sState.renderBound() && !sPciLease && !sGate && surface(sArea,sExpected)
+		&& gate && gate->share(sArea)==N150_GATE_OK;
+	if (ok) sShared=true; // irrevocable even on a failed user copyout
 	mutex_unlock(&sLock);
 	return ok;
 }
 
-bool exclusive(uint64_t lease)
+// gLock -> platform mutex -> owner mutex. The kernel service never calls
+// back into a driver. The service's range barrier survives module teardown.
+int32_t screenLocked(uint64_t e,n150_screen_op op,bool recovery)
+{
+	if (!e) return N150_GATE_LOST;
+	// Even a lost lease must balance an already linearized operation.
+	if (op==N150_SCREEN_LEAVE && sGate && e==sGateEpoch)
+		return sGate->leave(sGateToken,recovery);
+	if (!sState.held(e) || !sPciLease) return N150_GATE_LOST;
+	if (!sPciLease->check(sConfigEpoch)) {
+		sState.drop(e,false);
+		return N150_GATE_LOST;
+	}
+	if (op==N150_SCREEN_TAKE) {
+		if (sGate || sShared) return N150_GATE_ALIAS;
+		auto* service=gateService();
+		if (!service) return N150_GATE_UNAVAILABLE;
+		size_t length=0;
+		const auto* fb=static_cast<const frame_buffer_boot_info*>(
+			get_boot_item(FRAME_BUFFER_BOOT_INFO,&length));
+		area_info gop{},primary{};
+		if (!current(e) || !fb || length<sizeof(*fb) || fb->area<0
+			|| get_area_info(fb->area,&gop)!=B_OK || gop.area!=fb->area
+			|| gop.team!=B_SYSTEM_TEAM || uintptr_t(gop.address)!=fb->frame_buffer
+			|| gop.size!=kBytes || gop.lock!=B_FULL_LOCK
+			|| gop.protection!=(B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA)
+			|| get_area_info(sArea,&primary)!=B_OK || primary.protection!=B_KERNEL_READ_AREA)
+			return N150_GATE_ALIAS;
+		uint64_t token=0;
+		backing();
+		const auto r=service->acquire(sState.display(),e,sExpected.physical,
+			kBytes,fb->area,sArea,&sRuns,&token);
+		if (r!=N150_GATE_OK) return r;
+		sCaptured=false;
+		sGate=service; sGateToken=token; sGateEpoch=e;
+		if (!token) { sState.drop(e,false); return N150_GATE_LOST; }
+		return N150_GATE_OK;
+	}
+	if (!sGate || e!=sGateEpoch || !sGateToken) return N150_GATE_LOST;
+	if (op==N150_SCREEN_CONFIRM) {
+		if (!current(e)) return N150_GATE_LOST;
+		backing();
+		// This call follows proof of a cold remapper, under the same lease.
+		const auto& mem=sBacking.stolen;
+		for (uint32_t i=0;i<sRuns.count;++i) {
+			const auto& range=sRuns.ranges[i];
+			if (range.start<mem.start || range.bytes>mem.bytes
+				|| range.start-mem.start>mem.bytes-range.bytes) return N150_GATE_ALIAS;
+		}
+		return sGate->confirm(sGateToken,&sRuns);
+	}
+	if (op==N150_SCREEN_CHECK) return sGate->check(sGateToken,recovery);
+	if (op==N150_SCREEN_ENTER) return sGate->enter(sGateToken,recovery);
+	if (op!=N150_SCREEN_FINISH || !current(e)) return N150_GATE_LOST;
+	const auto result=sGate->finish(sGateToken);
+	if (result==N150_GATE_OK || result==N150_GATE_RETURNED_REVOKED) {
+		sGate=nullptr; sGateToken=sGateEpoch=0;
+	}
+	return result;
+}
+int32_t screen(uint64_t e,n150_screen_op op,bool recovery)
 {
 	mutex_lock(&sLock);
-	size_t length=0;
-	const auto* fb=static_cast<const frame_buffer_boot_info*>(
-		get_boot_item(FRAME_BUFFER_BOOT_INFO,&length));
-	area_info gop{},primary{};
-	// The panel ioctl is serialized by gLock. The independent firmware
-	// console is not. A writable/cloneable GOP is not an exclusion lease.
-	const bool ok=!sShared && current(lease) && fb && length>=sizeof(*fb)
-		&& fb->area>=0 && get_area_info(fb->area,&gop)==B_OK
-		&& gop.area==fb->area && gop.team==B_SYSTEM_TEAM
-		&& uintptr_t(gop.address)==fb->frame_buffer && gop.size>=kBytes
-		&& gop.lock==B_FULL_LOCK && gop.protection==B_KERNEL_READ_AREA
-		&& get_area_info(sArea,&primary)==B_OK && primary.protection==B_KERNEL_READ_AREA;
+	const int32_t r=screenLocked(e,op,recovery);
 	mutex_unlock(&sLock);
-	return ok;
+	return r;
+}
+bool exclusive(uint64_t e)
+{
+	return screen(e,N150_SCREEN_CHECK,false)==N150_GATE_OK;
 }
 
 status_t picture(uint64_t lease,void* copy,bool compare)
@@ -165,9 +243,12 @@ status_t picture(uint64_t lease,void* copy,bool compare)
 	status_t status=B_NOT_ALLOWED;
 	const size_t bytes=kBytes;
 	const uintptr_t dstBase=uintptr_t(copy), srcBase=uintptr_t(sExpected.address);
-	if (copy && !(dstBase&3) && dstBase<=UINTPTR_MAX-bytes
+	// Only an already captured baseline may be read during recovery.
+	const bool recovery=sCaptured;
+	if ((!compare || sCaptured) && copy && !(dstBase&3) && dstBase<=UINTPTR_MAX-bytes
 		&& (dstBase+bytes<=srcBase || (dstBase>=srcBase && dstBase-srcBase>=bytes))
-		&& current(lease)) {
+		&& current(lease) && sGate && sGateEpoch==lease
+		&& screenLocked(lease,N150_SCREEN_ENTER,recovery)==N150_GATE_OK) {
 		// WC aperture. Read only the exact active linear surface.
 		asm volatile("mfence" ::: "memory");
 		auto* src=static_cast<const volatile uint32_t*>(sExpected.address);
@@ -178,7 +259,9 @@ status_t picture(uint64_t lease,void* copy,bool compare)
 			else if (dst[i]!=src[i]) { status=B_BAD_DATA; break; }
 		}
 		asm volatile("mfence" ::: "memory");
-		if (!current(lease)) status=B_NOT_ALLOWED;
+		if (screenLocked(lease,N150_SCREEN_LEAVE,recovery)!=N150_GATE_OK
+			|| !current(lease)) status=B_NOT_ALLOWED;
+		if (status==B_OK && !compare) sCaptured=true;
 	}
 	mutex_unlock(&sLock);
 	return status;
@@ -227,7 +310,7 @@ status_t release(uint64_t lease,bool knownUnpublishedOrRetired)
 	mutex_lock(&sLock);
 	bool ok=false;
 	if (sState.held(lease) && sPciLease) {
-		if (knownUnpublishedOrRetired && sScanTemporary<0 && sPciLease->release(sConfigEpoch)==B_OK) {
+		if (knownUnpublishedOrRetired && !sGate && sScanTemporary<0 && sPciLease->release(sConfigEpoch)==B_OK) {
 			put_module(RENKU_N150_PCI_LEASE);
 			sPciLease=nullptr; sConfigEpoch=0; sBacking={};
 			ok=sState.drop(lease,true);
@@ -243,14 +326,14 @@ status_t ops(int32 op,...)
 	if (op==B_MODULE_UNINIT) {
 		// Live/detaching clients retain their module reference. Do not
 		// unload on loss even if an erroneous caller drops its reference.
-		if (sState.display() || sState.renderBound() || sState.lost() || sPciLease) return B_BUSY;
+		if (sState.display() || sState.renderBound() || sState.lost() || sPciLease || sGate || sPanel.retained) return B_BUSY;
 		mutex_destroy(&sLock);
 		return B_OK;
 	}
 	return B_BAD_VALUE;
 }
 n150_display_owner_info sOwner={{RENKU_N150_DISPLAY_OWNER,B_KEEP_LOADED,ops},
-	attach,detach,observe,hold,check,release,scanout,picture,&sPanel,exclusive,cloneReady};
+	attach,detach,observe,hold,check,release,scanout,picture,&sPanel,exclusive,cloneReady,screen};
 }
 extern "C" {
 module_info* modules[]={&sOwner.info,nullptr};

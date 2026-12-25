@@ -57,6 +57,9 @@ done
 	experiments/run002/owner/NativeScanout.cpp -o "$work/native-scanout"
 "$work/native-scanout"
 bash tests/run002-panel/run.sh
+bash tests/run002-gop/run.sh
+bash tests/run002-report-tl01/check.sh
+bash tests/run002-policy-pair/check.sh
 "$cxx" "${flags[@]}" tests/run002_aml_vtd.cpp -o "$work/aml-vtd"
 "$work/aml-vtd"
 "$cxx" "${flags[@]}" tests/run002_candidate_status.cpp -o "$work/candidate-status"

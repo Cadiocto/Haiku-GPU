@@ -28,7 +28,7 @@ status_t claimPanelOwner(const pci_info& p)
 	auto res=get_module(RENKU_N150_DISPLAY_OWNER,reinterpret_cast<module_info**>(&owner));
 	panelTrace("owner_module",res);
 	if (res!=B_OK) return res;
-	if (!owner->panel || owner->panel->retained) {
+	if (!owner->panel || owner->panel->retained || !owner->screen || !owner->clone_ready) {
 		put_module(RENKU_N150_DISPLAY_OWNER);
 		return B_BUSY;
 	}

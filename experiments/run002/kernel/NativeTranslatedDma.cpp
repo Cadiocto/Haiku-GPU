@@ -74,13 +74,19 @@ VtdRegisterIo NativeTranslatedDma::io(NativeTranslatedDma* self)
 			auto* base=static_cast<NativeTranslatedDma*>(c)->fRegistersCpu;
 			return *reinterpret_cast<volatile uint64_t*>(static_cast<uint8_t*>(base)+reg);
 		},[](void* c,uint32_t reg,uint32_t value){
-			auto* base=static_cast<NativeTranslatedDma*>(c)->fRegistersCpu;
-			*reinterpret_cast<volatile uint32_t*>(static_cast<uint8_t*>(base)+reg)=value;
-			return true;
+			auto& d=*static_cast<NativeTranslatedDma*>(c);
+			return d.guarded(d.fRecoveryDepth!=0,[&] {
+				auto* base=static_cast<uint8_t*>(d.fRegistersCpu);
+				*reinterpret_cast<volatile uint32_t*>(base+reg)=value;
+				return true; // enclosing transition retains custody through ACK
+			});
 		},[](void* c,uint32_t reg,uint64_t value){
-			auto* base=static_cast<NativeTranslatedDma*>(c)->fRegistersCpu;
-			*reinterpret_cast<volatile uint64_t*>(static_cast<uint8_t*>(base)+reg)=value;
-			return true;
+			auto& d=*static_cast<NativeTranslatedDma*>(c);
+			return d.guarded(d.fRecoveryDepth!=0,[&] {
+				auto* base=static_cast<uint8_t*>(d.fRegistersCpu);
+				*reinterpret_cast<volatile uint64_t*>(base+reg)=value;
+				return true; // enclosing transition retains custody through ACK
+			});
 		},[](void*){ return uint64_t(system_time()); },[](void*){ snooze(1); }};
 }
 
@@ -128,7 +134,7 @@ bool NativeTranslatedDma::readPrior(uint64_t at,uint64_t* words)
 		return reject(N150_FAIL_EFI_INVALID,B_BAD_DATA);
 	if (!n150_efi::isPredecessorCandidate(inventory,at,r.bytes))
 		return reject(N150_FAIL_TABLE_NOT_IN_INVENTORY,B_NOT_ALLOWED);
-	if (!fHandoff.reserved(fHandoff.cookie,e,r,N150_FAIL_STAGE_PRIOR_TABLE_READ))
+	if (!fHandoff.reserved(fHandoff.cookie,e,r,fPriorReadStage))
 		return reject(N150_FAIL_TABLE_NOT_RESERVED,B_NOT_ALLOWED);
 	void* cpu=nullptr;
 	fPriorArea=map_physical_memory("n150 reserved predecessor table",at,kGpuPage,
@@ -222,31 +228,66 @@ bool NativeTranslatedDma::workAllowed()
 	return status==B_OK;
 }
 
+// Entry points are serialized by the resident owner. The depths describe
+// nested calls in this session only. Exclusion against external writers
+// comes from the platform's epoch pin, never from these local counters.
+bool NativeTranslatedDma::enter(uint64_t e,bool recovery)
+{
+	if (!e || e!=epoch() || !fRetained || fRecoveryLost || !fHandoff.enter || !fHandoff.leave
+		|| (!recovery && (fRecoveryDepth || !workAllowed()))) return false;
+	if (!fHandoff.enter(fHandoff.cookie,e,recovery)) {
+		if (recovery) fRecoveryLost=true;
+		(void)workAllowed(); // preserve a more specific provider failure
+		latchFailure(recovery ? N150_FAIL_STAGE_CLEANUP : N150_FAIL_STAGE_DMA_TRANSITION,
+			N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+		return false;
+	}
+	++(recovery ? fRecoveryDepth : fWorkDepth);
+	return true;
+}
+
+bool NativeTranslatedDma::leave(uint64_t e,bool recovery)
+{
+	auto& depth=recovery ? fRecoveryDepth : fWorkDepth;
+	if (!depth || !e || e!=epoch() || (!recovery && fRecoveryDepth)) return false;
+	--depth;
+	if (!fHandoff.leave(fHandoff.cookie,e,recovery)) {
+		if (recovery) fRecoveryLost=true;
+		(void)workAllowed();
+		latchFailure(recovery ? N150_FAIL_STAGE_CLEANUP : N150_FAIL_STAGE_DMA_TRANSITION,
+			N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+		return false;
+	}
+	return recovery ? !fRecoveryLost : workAllowed();
+}
+
 bool NativeTranslatedDma::parkForCachePolicy()
 {
 	const uint64_t e=epoch();
 	if (!e || !fRetained || !fReady || fAttached || fParkAttempted
 		|| fCacheParkAttempted || fImage.fPublished
-		|| fRegisters.state()!=VtdRegisterLease::Armed
+		|| (fRegisters.state()!=VtdRegisterLease::Armed
+			&& !(fRecoveryDepth && fRegisters.state()==VtdRegisterLease::Restored))
 		|| !verify(e) || !fScope.scanoutStillHeld(e) || !matchPrior())
 		return false;
-	fCacheParkAttempted=true; // partial park must remain owned until explicit resume
-	if (!fHandoff.park(fHandoff.cookie,e)) {
-		(void)workAllowed(); // propagate the precise underlying refusal
-		return false;
-	}
-	if (!fHandoff.parked(fHandoff.cookie,e)) return false;
-	fCacheParked=true;
-	return verify(e) && fScope.scanoutStillHeld(e) && matchPrior()
-		&& fHandoff.parked(fHandoff.cookie,e);
+	return guarded(fRecoveryDepth!=0,[&] {
+		fCacheParkAttempted=true; // partial park needs an explicit resume
+		if (!fHandoff.park(fHandoff.cookie,e) || !fHandoff.parked(fHandoff.cookie,e))
+			return false;
+		fCacheParked=true;
+		return verify(e) && fScope.scanoutStillHeld(e) && matchPrior()
+			&& fHandoff.parked(fHandoff.cookie,e);
+	});
 }
 
 bool NativeTranslatedDma::cachePolicyParked()
 {
 	const uint64_t e=fInfo.epoch;
 	return e && fReady && fCacheParkAttempted && fCacheParked && !fAttached
-		&& fRegisters.state()==VtdRegisterLease::Armed
-		&& fScope.routeStillHeld(e) && fHandoff.parked(fHandoff.cookie,e);
+		&& (fRegisters.state()==VtdRegisterLease::Armed
+			|| (fRecoveryDepth && fRegisters.state()==VtdRegisterLease::Restored))
+		&& fScope.routeStillHeld(e) && fHandoff.parked(fHandoff.cookie,e)
+		&& (fRecoveryDepth || workAllowed());
 }
 
 bool NativeTranslatedDma::unparkAfterCachePolicy()
@@ -254,7 +295,7 @@ bool NativeTranslatedDma::unparkAfterCachePolicy()
 	if (!fCacheParkAttempted) return true;
 	const uint64_t e=fInfo.epoch;
 	if (!e || !fRetained || !fScope.routeStillHeld(e) || fPriorLost
-		|| !fHandoff.unpark(fHandoff.cookie,e)) {
+		|| !guarded(true,[&] { return fHandoff.unpark(fHandoff.cookie,e); })) {
 		latchFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
 		return false;
 	}
@@ -368,8 +409,6 @@ DmaLeaseResult NativeTranslatedDma::acquire()
 		return fail(N150_FAIL_STAGE_ACQUIRE_GRANT,N150_FAIL_INVALID_DOMAIN,B_BAD_VALUE);
 	if (!vtdRange(fAperture,kVaLimit) || fAperture.bytes<32*kGpuPage)
 		return fail(N150_FAIL_STAGE_ACQUIRE_GRANT,N150_FAIL_INVALID_APERTURE,B_BAD_VALUE);
-	if (!buildPolicy(scan))
-		return fail(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_MEMORY_POLICY_REJECTED,B_NOT_ALLOWED);
 	const DmaRange protectedRanges[]{scan.bar0,scan.bar2,scan.stolen,scan.ecam};
 	const auto pa=d.units[0].mmio;
 	if (!drhdWindow(pa,d,protectedRanges,4))
@@ -388,6 +427,26 @@ DmaLeaseResult NativeTranslatedDma::acquire()
 		return fail(N150_FAIL_STAGE_DRHD_MAPPING,N150_FAIL_DRHD_MAP_NULL,B_BAD_DATA);
 	if (!fRegisters.arm(e,fHostBits,fDomain))
 		return fail(N150_FAIL_STAGE_DRHD_ARM,N150_FAIL_REGISTER_ARM_REJECTED,B_NOT_ALLOWED);
+	// GGTT addresses cannot be treated as host addresses by assumption.
+	// Only compare them with VM reservations once the cold remapper is
+	// proven off. Recheck around both the policy build and gate confirmation.
+	const auto checkCold=[&] {
+		if (!fScope.scanoutStillHeld(e))
+			return fail(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_SCANOUT_MISMATCH,B_NOT_ALLOWED);
+		if (!fRegisters.check(e))
+			return fail(N150_FAIL_STAGE_DRHD_ARM,N150_FAIL_REGISTER_ARM_REJECTED,B_NOT_ALLOWED);
+		return DmaLeaseResult::Ready;
+	};
+	auto cold=checkCold();
+	if (cold!=DmaLeaseResult::Ready) return cold;
+	if (!buildPolicy(scan))
+		return fail(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_MEMORY_POLICY_REJECTED,B_NOT_ALLOWED);
+	cold=checkCold();
+	if (cold!=DmaLeaseResult::Ready) return cold;
+	if (!fHandoff.confirm(fHandoff.cookie,e,scan))
+		return fail(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_SCANOUT_REVALIDATION,B_NOT_ALLOWED);
+	cold=checkCold();
+	if (cold!=DmaLeaseResult::Ready) return cold;
 	record(N150_PRIOR);
 	// Never supply the prior firmware root as an application/engine page.
 	// EFI Reserved/NVS inventory and independent VM reservation are both
@@ -449,6 +508,7 @@ CopyMemoryPolicy NativeTranslatedDma::policy(uint64_t e)
 {
 	// Retain the same exclusions in device space (conservative), but the
 	// physical payload need not live at the IOVA returned to GGTT/PPGTT.
+	if (!workAllowed()) return {};
 	if (!verify(e)) {
 		latchFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 		return {};
@@ -475,6 +535,7 @@ bool NativeTranslatedDma::hold()
 }
 bool NativeTranslatedDma::map(uint64_t pa,uint64_t& va,bool writable)
 {
+	if (!workAllowed()) return false;
 	if (!fAttached || !verify(epoch()) || fRegisters.state()!=VtdRegisterLease::Armed) {
 		latchFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 		return false;
@@ -508,6 +569,7 @@ bool NativeTranslatedDma::map(uint64_t pa,uint64_t& va,bool writable)
 bool NativeTranslatedDma::seal()
 {
 	const auto e=epoch();
+	if (!workAllowed()) return false;
 	record(N150_TABLES);
 	if (!fAttached)
 		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_MEMORY_POLICY_REJECTED,B_NOT_ALLOWED),false;
@@ -532,14 +594,20 @@ bool NativeTranslatedDma::seal()
 	if (!matchPrior()) return false;
 	// All pins and tables are ready. Stop command processors before the
 	// first remapper write. Even a partially completed stop must unwind.
-	fParkAttempted=true;
-	if (!fHandoff.park(fHandoff.cookie,e) || !fScope.scanoutStillHeld(e)
-		|| !matchPrior() || !verify(e) || !fHandoff.parked(fHandoff.cookie,e))
-		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_NOT_ALLOWED),false;
+	if (!guarded(false,[&] {
+		fParkAttempted=true;
+		return fHandoff.park(fHandoff.cookie,e) && fScope.scanoutStillHeld(e)
+			&& matchPrior() && verify(e) && fHandoff.parked(fHandoff.cookie,e);
+	})) return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_NOT_ALLOWED),false;
 	if (!workAllowed()) return false;
+	// Each store is a nested operation. Keep the outer pin through register
+	// readback. A revoked leave after success still owns a live root.
+	bool activated=false;
 	setDmaState(N150_DMA_ATTEMPTED);
-	const bool activated=fRegisters.activate(fImage.fRoot,fImage.fAw);
-	// A refused or partially executed command is not a revocation proof.
+	const bool admitted=guarded(false,[&] {
+		activated=fRegisters.activate(fImage.fRoot,fImage.fAw);
+		return activated;
+	});
 	fImage.fPublished=activated || fRegisters.state()==VtdRegisterLease::Quarantine;
 	if (!activated) {
 		if (fRegisters.state()==VtdRegisterLease::Quarantine) {
@@ -547,6 +615,8 @@ bool NativeTranslatedDma::seal()
 			latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,
 				N150_FAIL_REGISTER_TRANSITION_UNCERTAIN,B_BUSY);
 		} else {
+			// A refused entry with the remapper still Armed made no store.
+			setDmaState(N150_DMA_NOT_STARTED);
 			latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,
 				N150_FAIL_REGISTER_TRANSITION_REFUSED,B_NOT_ALLOWED);
 		}
@@ -554,6 +624,7 @@ bool NativeTranslatedDma::seal()
 	}
 	setDmaState(N150_DMA_ACTIVE);
 	record(N150_TRANSLATE);
+	if (!admitted) return false;
 	// Do not admit this mapping to GGTT after loss during activation.
 	if (!fScope.scanoutStillHeld(e) || !matchPrior() || !verify(e))
 		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,
@@ -562,7 +633,7 @@ bool NativeTranslatedDma::seal()
 	// the copy job that requested these mappings can actually be submitted.
 	// The old root is restored only after a second, explicit all-engine park
 	// in drop(), after command retirement.
-	if (!fHandoff.unpark(fHandoff.cookie,e)) {
+	if (!guarded(true,[&] { return fHandoff.unpark(fHandoff.cookie,e); })) {
 		setDmaState(N150_DMA_QUARANTINED);
 		latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
 		return false;
@@ -577,6 +648,14 @@ bool NativeTranslatedDma::seal()
 bool NativeTranslatedDma::drop()
 {
 	if (!fAttached || fPriorLost || fCacheParkAttempted) return false;
+	if (!guarded(true,[&] { return restoreMapping(); })) return false;
+	if (fImage.discard()!=B_OK) return false;
+	fAttached=false;
+	return true;
+}
+
+bool NativeTranslatedDma::restoreMapping()
+{
 	if (fImage.fPublished) {
 		record(N150_RETURN);
 		const uint64_t e=fInfo.epoch;
@@ -595,7 +674,8 @@ bool NativeTranslatedDma::drop()
 			}
 		}
 		if (!fHandoff.parked(fHandoff.cookie,e)
-			|| !fScope.scanoutStillHeld(e) || !matchPrior() || !fRegisters.restore()
+			|| !fScope.scanoutStillHeld(e) || !matchPrior()
+			|| !guarded(true,[&] { return fRegisters.restore(); })
 			|| !fScope.scanoutStillHeld(e) || !matchPrior() || !fRegisters.check(e)) {
 			if (fRegisters.state()==VtdRegisterLease::Quarantine)
 				setDmaState(N150_DMA_QUARANTINED);
@@ -619,8 +699,6 @@ bool NativeTranslatedDma::drop()
 		fParkAttempted=false;
 	}
 	(void)workAllowed(); // record a post-retirement mismatch independently
-	if (fImage.discard()!=B_OK) return false;
-	fAttached=false;
 	return true;
 }
 bool NativeTranslatedDma::release()
@@ -634,12 +712,14 @@ bool NativeTranslatedDma::release()
 		reportCleanup(B_OK);
 		return true;
 	}
-	fReady=false;
+	if (fWorkDepth || fRecoveryDepth || fRecoveryLost)
+		return cleanupFailure(B_BUSY,N150_FAIL_CLEANUP_FAILED);
 	if (fAttached || fPriorLost || fParkAttempted || fCacheParkAttempted) {
 		if (fDmaState==N150_DMA_ACTIVE || fDmaState==N150_DMA_ATTEMPTED)
 			setDmaState(N150_DMA_QUARANTINED);
 		return cleanupFailure(B_BUSY,N150_FAIL_CLEANUP_FAILED);
 	}
+	fReady=false;
 	if (!fRegisters.release()) {
 		if (fRegisters.state()==VtdRegisterLease::Quarantine
 			|| fRegisters.state()==VtdRegisterLease::Active)
@@ -670,7 +750,8 @@ DmaOwner NativeTranslatedDma::callbacks()
 		[](void* c){return static_cast<NativeTranslatedDma*>(c)->drop();},
 		[](void* c){
 			auto& d=*static_cast<NativeTranslatedDma*>(c);
-			return d.fAttached && d.fRegisters.state()==VtdRegisterLease::Active && d.verify(d.epoch());
+			return d.fAttached && d.fRegisters.state()==VtdRegisterLease::Active
+				&& d.verify(d.epoch()) && !d.fRecoveryLost && (d.fRecoveryDepth || d.workAllowed());
 		},[](void* c){return static_cast<NativeTranslatedDma*>(c)->seal();},
 		[](void* c,uint64_t pa,uint64_t& va,bool writable){
 			return static_cast<NativeTranslatedDma*>(c)->map(pa,va,writable);

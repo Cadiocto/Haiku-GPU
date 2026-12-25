@@ -10,7 +10,7 @@ parent="$os/src/add-ons/kernel/drivers/graphics"
 dst="$parent/intel_extreme_n150_candidate"
 test ! -e "$dst"
 cp -r "$parent/intel_extreme" "$dst"
-cp "$self"/{NativeDisplayOwner.h,DisplayPublisher.inc,CandidateBootExercise.h,CandidateBootResult.h} "$dst/"
+cp "$self"/{ScanoutGate.h,NativeDisplayOwner.h,DisplayPublisher.inc,CandidateBootExercise.h,CandidateBootResult.h} "$dst/"
 sed -i 's/graphics intel_extreme ;/graphics intel_extreme_n150_candidate ;/;s/KernelAddon intel_extreme :/KernelAddon intel_extreme_n150_candidate :/' "$dst/Jamfile"
 printf '\nSubInclude HAIKU_TOP src add-ons kernel drivers graphics intel_extreme_n150_candidate ;\n' >>"$parent/Jamfile"
 python3 - "$dst" <<'PY'

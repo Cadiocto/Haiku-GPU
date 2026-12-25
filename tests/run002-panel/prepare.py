@@ -22,6 +22,12 @@ s = s.replace("B_KERNEL_READ_AREA=4,B_KERNEL_WRITE_AREA=8",
               "B_KERNEL_READ_AREA=16,B_KERNEL_WRITE_AREA=32")
 s = s.replace("void* address; size_t size;", """void* address; size_t size;
     int32_t area,team; uint32_t protection,lock;""")
+# Use the same error codes as the VT-d host when linked at the module ABI.
+for a,b in [('B_NOT_ALLOWED=-2','B_NOT_ALLOWED=-6'),('B_BAD_DATA=-3','B_BAD_DATA=-4'),
+            ('B_BAD_VALUE=-6','B_BAD_VALUE=-3'),('B_NOT_SUPPORTED=-7','B_NOT_SUPPORTED=-2'),
+            ('B_NO_MEMORY=-8','B_NO_MEMORY=-5'),('B_TIMED_OUT=-4','B_TIMED_OUT=-11')]:
+    assert a in s
+    s=s.replace(a,b)
 p.write_text(s + """
 using addr_t=uintptr_t; constexpr int B_BAD_ADDRESS=-14;
 enum { B_ANY_ADDRESS=0,B_CURRENT_TEAM=0,B_SYSTEM_TEAM=1,B_FULL_LOCK=2,

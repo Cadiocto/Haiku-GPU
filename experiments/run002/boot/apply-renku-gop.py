@@ -1,0 +1,410 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Stage only the CP37-D disposable checkout. Never touch the boot loader."""
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+PIN = '1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d'
+INCLUDE = '#include <N150GateKernel.h>\n'
+
+
+def sub(s, old, new, expected=1):
+    if s.count(old) != expected:
+        raise SystemExit('GOP anchor mismatch: ' + repr(old))
+    return s.replace(old, new)
+
+
+def prepend(s, function, code):
+    pos = s.index('\n' + function + '(')
+    pos = s.index('\n{\n', pos) + 3
+    return s[:pos] + code + s[pos:]
+
+
+def console(s):
+    # This file is also compiled for _BOOT_MODE. Keep every hook out of it.
+    s = sub(s, '#include <vesa_info.h>', INCLUDE + '#include <vesa_info.h>')
+    for fn in ('console_move_cursor', 'console_put_glyph', 'console_fill_glyph',
+               'console_blit', 'console_clear'):
+        s = prepend(s, fn, '''#ifndef _BOOT_MODE
+	n150_gate::Writer writer;
+	if (!writer.active())
+		return;
+#endif
+''')
+    s = prepend(s, 'console_get_size', '''#ifndef _BOOT_MODE
+	n150_gate::Writer writer;
+	if (!writer.active())
+		return B_BUSY;
+#endif
+''')
+    span = '#ifndef _BOOT_MODE\n\tn150_gate::StoreSpan stores;\n#endif\n'
+    s = prepend(s, 'render_glyph', span)
+    s = prepend(s, 'draw_cursor', span)
+    for anchor in ('\t\tmemmove((void*)(sConsole.frame_buffer',
+                   '\t\t\t\tfor (int32 x = 0; x < sConsole.width; x++)'):
+        s = sub(s, anchor, span + anchor)
+    s = sub(s, '\t\tcase 1:\n\t\t\tif (sConsole.depth >= 8)',
+            '\t\tcase 1:\n\t\t{\n' + span + '\t\t\tif (sConsole.depth >= 8)')
+    s = sub(s, '\t\t\tbreak;\n\t\tdefault:\n\t\t{',
+            '\t\t\tbreak;\n\t\t}\n\t\tdefault:\n\t\t{')
+    s = sub(s, '''		// Try to restore the boot framebuffer, if we can.
+		return frame_buffer_update(sBootInfo.frame_buffer, sBootInfo.width,
+			sBootInfo.height, sBootInfo.depth, sBootInfo.bytes_per_row);
+	}''', '''		baseAddress = sBootInfo.frame_buffer;
+		width = sBootInfo.width;
+		height = sBootInfo.height;
+		depth = sBootInfo.depth;
+		bytesPerRow = sBootInfo.bytes_per_row;
+	}
+	if (n150_gate::enabled() && sBootInfo.frame_buffer != 0
+		&& (baseAddress != sBootInfo.frame_buffer || width != sBootInfo.width
+			|| height != sBootInfo.height || depth != sBootInfo.depth
+			|| bytesPerRow != sBootInfo.bytes_per_row)) {
+		n150_gate::emergency();
+		return B_NOT_ALLOWED;
+	}''')
+    s = prepend(s, 'frame_buffer_update', '''#ifndef _BOOT_MODE
+	n150_gate::Writer writer;
+	if (!writer.active()) {
+		n150_gate::emergency();
+		return B_BUSY;
+	}
+#endif
+''')
+    s = sub(s, '\tvoid* frameBuffer;', '\tvoid* frameBuffer = NULL;')
+    s = sub(s, '\treturn sConsole.frame_buffer != 0;', '''#ifndef _BOOT_MODE
+	return __atomic_load_n(&sConsole.frame_buffer, __ATOMIC_ACQUIRE) != 0;
+#else
+	return sConsole.frame_buffer != 0;
+#endif''')
+    s = sub(s, '\tsConsole.frame_buffer = baseAddress;', '''#ifndef _BOOT_MODE
+	__atomic_store_n(&sConsole.frame_buffer, baseAddress, __ATOMIC_RELEASE);
+#else
+	sConsole.frame_buffer = baseAddress;
+#endif''')
+    s = sub(s, 'sConsole.area = map_physical_memory("frame buffer",',
+            '''sConsole.area = n150_gate::enabled()
+		? n150_gate::mapConsole(args->frame_buffer.physical_buffer.start,
+			4800 * 1920, &frameBuffer)
+		: map_physical_memory("frame buffer",''')
+    s = sub(s, '''	frame_buffer_update((addr_t)frameBuffer, args->frame_buffer.width,
+		args->frame_buffer.height, args->frame_buffer.depth,
+		args->frame_buffer.bytes_per_row);
+
+	sBootInfo.area''', '''	status_t changed = frame_buffer_update((addr_t)frameBuffer,
+		args->frame_buffer.width, args->frame_buffer.height,
+		args->frame_buffer.depth, args->frame_buffer.bytes_per_row);
+	if (changed != B_OK)
+		return changed;
+
+	sBootInfo.area''')
+    s = sub(s, '''	add_boot_item(FRAME_BUFFER_BOOT_INFO, &sBootInfo,
+		sizeof(frame_buffer_boot_info));''', '''	status_t installed = add_boot_item(FRAME_BUFFER_BOOT_INFO, &sBootInfo,
+		sizeof(frame_buffer_boot_info));
+	if (installed != B_OK)
+		return installed;
+	if (n150_gate::enabled()) {
+		installed = add_boot_item(RENKU_SCANOUT_GATE_ITEM,
+			&n150_gate::sService, sizeof(n150_gate::sService));
+		if (installed != B_OK)
+			return installed;
+	}''')
+    # This dedicated map was committed only after strong WC succeeded.
+    # Do not request a second memory-type operation after module startup.
+    return prepend(s, 'frame_buffer_console_init_post_modules',
+                   """	if (n150_gate::enabled()) {
+		return sConsole.area >= 0 && sConsole.area == n150_gate::get(n150_gate::state.gop)
+			&& n150_gate::exact(args->frame_buffer.physical_buffer.start, 4800 * 1920)
+			&& args->frame_buffer.physical_buffer.size >= 4800 * 1920
+			? B_OK : B_NOT_ALLOWED;
+	}
+""")
+
+
+def vm(s):
+    s = sub(s, '#include "VMAddressSpaceLocking.h"', INCLUDE + '#include "VMAddressSpaceLocking.h"')
+    start = s.index('area_id\nvm_map_physical_memory(')
+    stop = s.index('/*!\tDon\'t use!', start)
+    body = s[start:stop]
+    signature = body[:body.index('\n{')]
+    body = sub(body, signature, 'static ' + signature.replace(
+        'vm_map_physical_memory(', 'map_device_pages(')[:-1] + ', bool console)')
+    body = sub(body, '\t// if the physical address is somewhat inside a page,',
+               '''	n150_gate::DeviceMap gate;
+	if (!gate.allow(console, team == VMAddressSpace::KernelID(), alreadyWired,
+			physicalAddress, size, addressSpec, protection))
+		return B_NOT_ALLOWED;
+
+	// if the physical address is somewhat inside a page,''')
+    body = sub(body, """			map->Map(area->Base() + offset, physicalAddress + offset,
+				protection, area->MemoryType(), &reservation);""", """			status = map->Map(area->Base() + offset, physicalAddress + offset,
+				protection, area->MemoryType(), &reservation);
+			if (status != B_OK)
+				break;""")
+    body = sub(body, '\t\tvm_page_unreserve_pages(&reservation);',
+               """		vm_page_unreserve_pages(&reservation);
+		if (status != B_OK) {
+			delete_area(locker.AddressSpace(), area, false);
+			*_address = NULL;
+			return status;
+		}""")
+    body = sub(body, '\treturn area->id;', '''	if (!gate.commit(area->id)) {
+		delete_area(locker.AddressSpace(), area, false);
+		return B_NOT_ALLOWED;
+	}
+	return area->id;''')
+    s = s[:start] + body + signature + '''
+{
+	return map_device_pages(team, name, _address, addressSpec, size,
+		protection, physicalAddress, alreadyWired, false);
+}
+
+
+area_id
+n150_gate::mapConsole(phys_addr_t start, size_t size, void** address)
+{
+	return map_device_pages(VMAddressSpace::KernelID(), "frame buffer",
+		address, B_ANY_KERNEL_ADDRESS | B_WRITE_COMBINING_MEMORY, size,
+		B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA, start, false, true);
+}
+
+
+''' + s[stop:]
+    s = sub(s, '\t\tif (vecs[i].base % B_PAGE_SIZE != 0',
+            """		if (!n150_gate::observePhysical(vecs[i].base, vecs[i].length)
+			|| vecs[i].length > SIZE_MAX - size)
+			return B_NOT_ALLOWED;
+		if (vecs[i].base % B_PAGE_SIZE != 0""")
+    # Recheck the exact value consumed by Map, even if a kernel caller
+    # changes a vector between the first pass and the mapping loop.
+    s = sub(s, 'while (vecOffset >= vecs[vecIndex].length && vecIndex < vecCount)',
+            'while (vecIndex < vecCount && vecOffset >= vecs[vecIndex].length)')
+    s = sub(s, """		if (vecIndex >= vecCount)
+			break;
+
+		map->Map(area->Base() + offset, vecs[vecIndex].base + vecOffset,
+			protection, area->MemoryType(), &reservation);""",
+            """		if (vecIndex >= vecCount) {
+			status = B_BAD_VALUE;
+			break;
+		}
+		const phys_addr_t base = vecs[vecIndex].base;
+		const phys_addr_t pageAddress = base + vecOffset;
+		if (pageAddress < base || (pageAddress % B_PAGE_SIZE) != 0
+			|| !n150_gate::observePhysical(pageAddress, B_PAGE_SIZE)) {
+			status = B_NOT_ALLOWED;
+			break;
+		}
+		status = map->Map(area->Base() + offset, pageAddress,
+			protection, area->MemoryType(), &reservation);
+		if (status != B_OK)
+			break;""")
+    s = sub(s, '\tif (_size != NULL)\n\t\t*_size = size;',
+            """	if (status != B_OK) {
+		delete_area(locker.AddressSpace(), area, false);
+		*_address = NULL;
+		return status;
+	}
+
+	if (_size != NULL)
+		*_size = size;""")
+    s = sub(s, '\t\tsourceArea->protection |= B_SHARED_AREA;',
+            """		if (!n150_gate::canClone(sourceID)
+			|| (n150_gate::known(sourceID) && mapping == REGION_PRIVATE_MAP))
+			return B_NOT_ALLOWED;
+		sourceArea->protection |= B_SHARED_AREA;""")
+    s = sub(s, '\tAreaCacheLocker cacheLocker(sourceArea);',
+            """	AreaCacheLocker cacheLocker(sourceArea);
+	if (!n150_gate::canClone(sourceID))
+		return B_NOT_ALLOWED;""")
+    # A device clone uses the first PA + size, even if the source came
+    # from discontiguous vectors. Qualify the actual new range as well.
+    s = sub(s, """			map->Query(sourceArea->Base(), &physicalAddress, &oldProtection);
+
+			map->Unlock();""",
+            """			status = map->Query(sourceArea->Base(), &physicalAddress, &oldProtection);
+			map->Unlock();
+			if (status != B_OK || !(oldProtection & PAGE_PRESENT)
+				|| (n150_gate::known(sourceID)
+					? (!n150_gate::exact(physicalAddress, newArea->Size())
+						|| memoryType != B_WRITE_COMBINING_MEMORY)
+					: !n150_gate::observePhysical(physicalAddress, newArea->Size()))) {
+				cacheLocker.Unlock();
+				delete_area(targetAddressSpace, newArea, false);
+				*address = NULL;
+				return B_NOT_ALLOWED;
+			}""")
+    s = sub(s, """				map->Map(newArea->Base() + offset, physicalAddress + offset,
+					protection, newArea->MemoryType(), &reservation);""",
+            """				status = map->Map(newArea->Base() + offset, physicalAddress + offset,
+					protection, newArea->MemoryType(), &reservation);
+				if (status != B_OK)
+					break;""")
+    s = sub(s, """			if (memoryType != 0) {
+				status = arch_vm_set_memory_type(newArea, physicalAddress,
+					memoryType, NULL);
+
+				// Resetting the same memory type on the same physical memory
+				// should always succeed.
+				ASSERT_ALWAYS(status == B_OK);
+			}""",
+            """			if (status == B_OK && memoryType != 0) {
+				status = arch_vm_set_memory_type(newArea, physicalAddress,
+					memoryType, NULL);
+			}
+			if (status != B_OK) {
+				cacheLocker.Unlock();
+				delete_area(targetAddressSpace, newArea, false);
+				*address = NULL;
+				return status;
+			}""")
+    s = sub(s, '\tVMCache* cache = vm_area_get_locked_cache(fromArea);',
+            """	if (n150_gate::known(areaId)
+		&& (areaId == n150_gate::get(n150_gate::state.gop)
+			|| toCache->type != CACHE_TYPE_NULL))
+		return B_NOT_ALLOWED;
+	VMCache* cache = vm_area_get_locked_cache(fromArea);""")
+    s = sub(s, '\tVMArea* area = NULL;\n\tint32 releaseStoreRefs = 0;',
+            """	n150_gate::closeClones(areaId);
+	VMArea* area = NULL;
+	int32 releaseStoreRefs = 0;""")
+    s = sub(s, '\t\tarea->cache_type = cache->type;',
+            """		area->cache_type = n150_gate::known(areaId) ? toCache->type : cache->type;""")
+    for anchor, key in (
+            ('\t// Is the area fully covered?', 'area->id'),
+            ('\t\tsharedArea = (source->protection & B_SHARED_AREA) != 0;', 'sourceID'),
+            ('\t\tareaTeam = area->address_space->ID();', 'areaID'),
+            ('\t// set the memory type of the area and the mapped pages', 'id'),
+            ('\t\t// enforce restrictions\n\t\tconst team_id team = team_get_current_team_id();', 'areaID')):
+        indent = anchor[:len(anchor) - len(anchor.lstrip())]
+        s = sub(s, anchor, indent + 'if (n150_gate::known(' + key + '))\n'
+                + indent + '\treturn B_NOT_ALLOWED;\n' + anchor)
+    s = sub(s, '\tdelete_area(locker.AddressSpace(), area, false);\n\treturn B_OK;',
+            '''	const bool panel = n150_gate::known(id);
+	if (panel && (!kernel || id == n150_gate::get(n150_gate::state.gop)
+		|| !n150_gate::beginChange(true)))
+		return B_NOT_ALLOWED;
+	delete_area(locker.AddressSpace(), area, false);
+	if (panel) {
+		const bool removed = n150_gate::unmapped(id);
+		n150_gate::clear(n150_gate::Changing);
+		if (!removed)
+			return B_BUSY;
+	}
+	return B_OK;''')
+    for fn, address, length in (
+            ('vm_get_physical_page', 'paddr', 'B_PAGE_SIZE'),
+            ('vm_get_physical_page_current_cpu', 'paddr', 'B_PAGE_SIZE'),
+            ('vm_get_physical_page_debug', 'paddr', 'B_PAGE_SIZE'),
+            ('vm_memset_physical', 'address', 'length'),
+            ('vm_memcpy_to_physical', 'to', 'length')):
+        s = prepend(s, fn, f'\tif (!n150_gate::observePhysical({address}, {length}))\n'
+                    '\t\treturn B_NOT_ALLOWED;\n')
+    return prepend(s, 'vm_memcpy_physical_page', '''	if (!n150_gate::observePhysical(to, B_PAGE_SIZE)) {
+		n150_gate::alias();
+		return;
+	}
+''')
+
+
+def convert(path, s):
+    if path.endswith('/vm.cpp'):
+        return vm(s)
+    if path.endswith('/frame_buffer_console.cpp'):
+        return console(s)
+    if path.endswith('/main.cpp'):
+        s = sub(s, '#include "vm/VMAnonymousCache.h"',
+                '#define N150_GATE_DEFINE\n' + INCLUDE + '#include "vm/VMAnonymousCache.h"')
+        return sub(s, '\tsmp_cpu_rendezvous(&sCpuRendezvous2);\n\n\t// do any pre-booting',
+                   '''	if (currentCPU == 0 && sKernelArgs.frame_buffer.enabled
+		&& sKernelArgs.frame_buffer.width == 1200
+		&& sKernelArgs.frame_buffer.height == 1920
+		&& sKernelArgs.frame_buffer.depth == 32
+		&& sKernelArgs.frame_buffer.bytes_per_row == 4800
+		&& sKernelArgs.frame_buffer.physical_buffer.size >= 4800 * 1920)
+		n150_gate::init(sKernelArgs.frame_buffer.physical_buffer.start, 4800 * 1920);
+
+	smp_cpu_rendezvous(&sCpuRendezvous2);
+
+	// do any pre-booting''')
+    if path.endswith('/boot_splash.cpp'):
+        s = sub(s, '#include <boot_splash.h>', INCLUDE + '#include <boot_splash.h>')
+        s = prepend(s, 'boot_splash_set_stage', '''	n150_gate::Writer writer;
+	if (!writer.active())
+		return;
+''')
+        return sub(s, '\tblit(params, sInfo->depth);',
+                   '\tn150_gate::StoreSpan stores;\n\tblit(params, sInfo->depth);')
+    if path.endswith('/debug.cpp'):
+        s = sub(s, '#include <frame_buffer_console.h>', INCLUDE + '#include <frame_buffer_console.h>')
+        # On KDL entry blue_screen_enter may legitimately decline to
+        # initialize the screen. Keep debugger text even with serial off.
+        s = sub(s, '\t\tblue_screen_puts(string);\n\n\tfor (uint32 i = 0;',
+                '''		blue_screen_puts(string);
+	else
+		n150_gate::divert(string);
+
+	for (uint32 i = 0;''')
+        s = sub(s, '\t\tblue_screen_putchar(c);', '''		blue_screen_putchar(c);
+	else {
+		const char text[] = { c, 0 };
+		n150_gate::divert(text);
+	}''')
+        return prepend(s, 'kernel_debugger_internal', '\tn150_gate::emergency();\n')
+    if path.endswith('/blue_screen.cpp'):
+        s = sub(s, '#include <console.h>', INCLUDE + '#include <console.h>')
+        s = sub(s, '\tsModule->get_size(&sScreen.columns, &sScreen.rows);',
+                '''	if (sModule->get_size(&sScreen.columns, &sScreen.rows) != B_OK)
+		return B_BUSY;''')
+        s = prepend(s, 'blue_screen_enter',
+                    '\tif (n150_gate::enabled() && (n150_gate::sample() & n150_gate::Closed))\n'
+                    '\t\treturn B_BUSY;\n')
+        s = prepend(s, 'blue_screen_putchar',
+                    '\tconst char diverted[] = { c, 0 };\n\tif (n150_gate::divert(diverted))\n\t\treturn;\n')
+        return prepend(s, 'blue_screen_puts', '\tif (n150_gate::divert(text))\n\t\treturn;\n')
+    if path.endswith(('/framebuffer.cpp', '/vesa.cpp')):
+        # The driver may ignore a failed remap and continue with the original
+        # GOP ID. Refuse open before shared-area, BIOS and mode setup.
+        return sub(s, '\tif (bufferInfo == NULL)\n\t\treturn B_ERROR;',
+                   '''	if (bufferInfo == NULL)
+		return B_ERROR;
+	if (bufferInfo->width == 1200 && bufferInfo->height == 1920
+		&& bufferInfo->depth == 32 && bufferInfo->bytes_per_row == 4800)
+		return B_NOT_ALLOWED;''')
+    raise SystemExit('Unexpected GOP input ' + path)
+
+
+def stage(root):
+    # Compute everything first. No partial transform on source/hash drift.
+    outputs = {}
+    manifest = (HERE / 'renku-gop-inputs.sha256').read_text().splitlines()
+    if len(manifest) != 8 or len({line.split()[1] for line in manifest}) != 8:
+        raise SystemExit('GOP manifest requires eight distinct pinned inputs')
+    for entry in manifest:
+        digest, name = entry.split()
+        raw = (root / name).read_bytes()
+        if hashlib.sha256(raw).hexdigest() != digest:
+            raise SystemExit('GOP input drift: ' + name)
+        outputs[root / name] = convert(name, raw.decode()).encode()
+    for src in (HERE / 'N150GateCore.h', HERE / 'N150GateKernel.h',
+                HERE.parent / 'owner' / 'ScanoutGate.h'):
+        dst = root / 'headers/private/kernel' / src.name
+        if dst.exists():
+            raise SystemExit('GOP header already present: ' + str(dst))
+        outputs[dst] = src.read_bytes()
+    for path, data in outputs.items():
+        path.write_bytes(data)
+        print('CP37D_GOP', path.relative_to(root), hashlib.sha256(data).hexdigest())
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 2:
+        raise SystemExit('usage: apply-renku-gop.py DISPOSABLE_RENKUOS_CHECKOUT')
+    root = Path(sys.argv[1]).resolve()
+    if subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'],
+                               text=True).strip() != PIN:
+        raise SystemExit('GOP transform requires RenkuOS ' + PIN)
+    stage(root)

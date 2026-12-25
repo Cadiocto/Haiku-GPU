@@ -47,7 +47,7 @@ bool platformCleanupFailed()
 	return status.cleanupStatus!=N150_NATIVE_STATUS_UNSET && status.cleanupStatus!=B_OK;
 }
 
-JobStatus verifyOperation(CandidateEngineOwner& owner,uint64_t client,Pattern p,Check& evidence,bool& submitted)
+JobStatus verifyPair(CandidateEngineOwner& owner,uint64_t client,Pattern p,Check& evidence,bool& submitted)
 {
 	auto r=owner.prepare(client,p);
 	if (r!=JobStatus::Ready) return r;
@@ -65,7 +65,7 @@ JobStatus verifyOperation(CandidateEngineOwner& owner,uint64_t client,Pattern p,
 		snooze(100);
 	}
 	// The driver keeps custody of the command. Do not mask an unretired
-	// job as cancelled or proceed to fill if the clock stopped advancing.
+	// pair as cancelled if the clock stopped advancing.
 	return JobStatus::Quarantine;
 }
 status_t launch()
@@ -118,10 +118,10 @@ status_t launch()
 	if (result.startup==B_OK) {
 		Check evidence{Result::BadInput,0,0};
 		bool submitted=false;
-		const auto pair=verifyOperation(*sOwner,1,{false,0x71a4d639,true,true},evidence,submitted);
+		const auto pair=verifyPair(*sOwner,1,{false,0x71a4d639,true,true},evidence,submitted);
 		blocked=pair==JobStatus::Blocked;
 		retained=pair==JobStatus::Quarantine || pair==JobStatus::PublicationUncertain;
-		if (submitted) result.submitted|=N150_EXEC_COPY|N150_EXEC_FILL;
+		if (submitted) result.submitted=N150_EXEC_BOTH;
 		if (pair==JobStatus::PublicationUncertain) {
 			latchCandidateFailure(N150_FAIL_STAGE_DMA_TRANSITION,
 				N150_FAIL_GPU_SUBMISSION_UNCERTAIN,B_BUSY);
@@ -173,6 +173,8 @@ status_t launch()
 	const uint64_t stopped=uint64_t(system_time());
 	result.elapsedUs=stopped>=started ? stopped-started : 0;
 	result.outcome=n150_finish_outcome(result,blocked,retained);
+	// Both jobs may have retired before an emergency or the last panel
+	// comparison. Only the complete release proof can certify both bits.
 	if (result.outcome==N150_HARDWARE_PASSED) {
 		n150_platform_contract_info* c=nullptr;
 		n150_platform_status_v2 proof{};

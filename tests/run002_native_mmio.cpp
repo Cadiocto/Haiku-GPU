@@ -11,6 +11,8 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <sys/wait.h>
+#include <unistd.h>
 using namespace n150_copy;
 
 constexpr uint64_t kBar=0x40000000;
@@ -100,6 +102,50 @@ static bool power(void*,uint64_t e,DmaRange span)
 	return true;
 }
 
+// Count changes at the actual emulated register boundary. Snapshot only
+// the seven test PTEs and LOAD. No command-count inference from final state.
+struct Gate {
+	bool revoked=false,recoverable=true,revokeOnLoad=false;
+	unsigned depth=0,enters=0,leaves=0,installed=0,restored=0,loads=0,cutAt=0;
+	uint64_t before[7]{};
+	uint32_t oldLoad=0;
+};
+static Gate gate{};
+static bool enter(void*,uint64_t e,bool recovery)
+{
+	assert(e==17);
+	if (recovery ? !gate.recoverable : gate.revoked) return false;
+	++gate.enters;
+	if (++gate.depth==1) {
+		memcpy(gate.before,table+0x80,sizeof gate.before);
+		gate.oldLoad=reinterpret_cast<uint32_t*>(regs[0])[0x550/4];
+	}
+	return true;
+}
+static bool leave(void*,uint64_t e,bool recovery)
+{
+	assert(e==17 && gate.depth);
+	++gate.leaves;
+	if (!--gate.depth) {
+		const auto* entries=reinterpret_cast<const uint64_t*>(table)+0x10;
+		for (unsigned i=0;i<7;++i) {
+			if (entries[i]==gate.before[i]) continue;
+			if (recovery) { assert(!entries[i] && gate.before[i]); ++gate.restored; }
+			else {
+				assert(!gate.before[i] && entries[i]);
+				if (++gate.installed==gate.cutAt) gate.revoked=true;
+			}
+		}
+		const auto load=reinterpret_cast<uint32_t*>(regs[0])[0x550/4];
+		if (gate.oldLoad!=load) {
+			assert(!recovery && load==1);
+			++gate.loads;
+			if (gate.revokeOnLoad) gate.revoked=true;
+		}
+	}
+	return recovery ? gate.recoverable : !gate.revoked;
+}
+
 static bool sCacheParked=false;
 static bool cacheQuiesce(void*,uint64_t e)
 {
@@ -119,7 +165,7 @@ static bool cacheResume(void*,uint64_t e)
 }
 int main()
 {
-	NativeGpuMmio mmio({nullptr,awake,awake});
+	NativeGpuMmio mmio({nullptr,awake,awake,enter,leave});
 	const GgttSpan allowed{0x10000,0x10000}, scanout{0x140000,0x8ca000};
 	const GgttPlan plan{{0x10000,4096},{0x11000,4096},{0x12000,4096},{0x13000,16384}};
 	const uint64_t ptes[]{0x100001,0x102001,0x104001,0x106001,0x108001,0x10a001,0x10c001};
@@ -128,6 +174,8 @@ int main()
 	engine[0x29c/4]=8;
 	engine[0x080/4]=0x24000;
 	engine[0x3a0/4]=0x303;
+	NativeGpuMmio incomplete({nullptr,awake,awake});
+	assert(incomplete.open(17,allowed)==B_NOT_ALLOWED && !maps && !pciRefs);
 	foreign=true;
 	assert(mmio.open(17,allowed)==B_BAD_DATA && !maps && !pciRefs);
 	foreign=false;
@@ -167,6 +215,48 @@ int main()
 	assert(mmio.detachEngine() && engine[0x080/4]==0x24000 && (engine[0x3a0/4]&65535)==0x303);
 	assert(mmio.restore() && mmio.close()==B_OK && deletes==3 && !liveMaps && !pciRefs);
 	for (auto b:table) assert(b==0);
+	assert(gate.installed==7 && gate.restored==7 && gate.loads==1);
+	assert(!gate.depth && gate.enters==gate.leaves);
+	for (unsigned i=1;i<=7;++i) {
+		gate={}; gate.cutAt=i;
+		assert(mmio.open(17,allowed)==B_OK);
+		assert(mmio.reserve(plan,scanout,nullptr,0,ptes)==GgttInstall::CleanupRequired);
+		assert(gate.revoked && gate.installed==i && !gate.loads && !gate.restored);
+		for (unsigned j=0;j<7;++j) assert(pte[j]==(j<i ? ptes[j]:0));
+		assert(!mmio.bindEngine());
+		assert(mmio.restore() && mmio.close()==B_OK && !liveMaps && !pciRefs);
+		assert(gate.restored==i && !gate.depth && gate.enters==gate.leaves);
+		for (auto word:table) assert(word==0);
+	}
+	for (unsigned phase=0;phase<3;++phase) {
+		// Isolate each deliberately retained MMIO owner in its own process.
+		const auto child=fork(); assert(child>=0);
+		if (!child) {
+			gate={}; engine[0x550/4]=0;
+			assert(mmio.open(17,allowed)==B_OK);
+			assert(mmio.reserve(plan,scanout,nullptr,0,ptes)==GgttInstall::Installed);
+			if (phase==0) {
+				gate.revoked=true; gate.recoverable=false;
+				assert(!mmio.restore() && mmio.close()==B_BUSY);
+				assert(!gate.restored && !gate.loads && liveMaps==3 && pciRefs==1);
+				for (unsigned j=0;j<7;++j) assert(pte[j]==ptes[j]);
+				_exit(0);
+			}
+			assert(mmio.bindEngine());
+			assert(b.write32(b.cookie,0x22518,0) && b.write32(b.cookie,0x2251c,0));
+			assert(b.write32(b.cookie,0x22510,0x1311d) && b.write32(b.cookie,0x22514,0x60000020));
+			gate.revoked=phase==1; gate.revokeOnLoad=phase==2;
+			assert(!b.write32(b.cookie,0x22550,1));
+			assert(gate.revoked && gate.loads==unsigned(phase==2) && gate.loads==engine[0x550/4]);
+			assert(!mmio.markRetired() && !mmio.detachEngine() && !mmio.restore() && mmio.close()==B_BUSY);
+			assert(!gate.depth && gate.enters==gate.leaves && !gate.restored && liveMaps==3 && pciRefs==1);
+			_exit(0);
+		}
+		int status=0;
+		assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+	}
+	gate={};
+	puts("PASS TL-POLICY GGTT revoke 7/7 with exact reverse counts, forced loss retains, LOAD before/after 0/1 without speculative retirement");
 	// A nonnegative ID can still come back with no usable virtual view.
 	// Inject the fault in each of the three exact offsets seen above.
 	for (int i=0;i<3;++i) {
@@ -207,6 +297,7 @@ int main()
 	CachePowerGuard cacheOwner{};
 	cacheOwner.cookie=nullptr;
 	cacheOwner.held=awake;
+	cacheOwner.enter=enter; cacheOwner.leave=leave;
 	cacheOwner.quiesce=cacheQuiesce;
 	cacheOwner.quiesced=cacheQuiesced;
 	cacheOwner.unquiesce=cacheResume;

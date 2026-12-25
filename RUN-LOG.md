@@ -1,3 +1,13 @@
+## 2026-12-26 · RUN002 / CP37-D · TL01 TEAM + A1 · интеграция на Linux
+
+Связная интеграция от ed4e6b463593582c5c49a1f202eed85c6c331406, дерево d1daf54395164333775574fa1a1d069f1008fffc. Определение SHA этой записи через git log --diff-filter=A --format=%H -- experiments/run002/evidence/TL01-GOP.md. GitHub только чтение, 9d918c8, 489 файлов, после d21536d пять коммитов и 11 Markdown, активных запусков при сверке 0. Прежняя рабочая копия и три вспомогательные сохранены.
+
+1. В отдельной распаковке sha256sum --quiet -c SHA256SUMS.txt, bash replay.sh probes и bash research/replay.sh BASELINE дали rc=0. Проверены 156 сумм входа, 84 Git blob исследования и пять журналов. На ed4e6b4 восемь проверок безопасного поведения TL-ALIAS, TL-LEASE, TL-POLICY и TL-REPORT 3–7 закономерно дали вместе rc=1.
+2. Исправления и порядок владения описаны в [TL01](experiments/run002/evidence/TL01-GOP.md). Перекрёстная сверка выявила сравнение адресов до проверки TES, пропуск ошибки VM Map, окно клонирования при смене cache, смешение отказа политики и повторного чтения. Исправлено интеграцией. Дополнительно блокируется альтернативный вид GGTT через другую часть BAR2. Патч M2–M7 проверен git apply --check и перенесён в дорожную карту.
+3. Linux x86_64, GCC 14.2.0, Python 3.12.16, Git 2.56.1. bash tests/run002-panel/run.sh, bash tests/run002-gop/run.sh, bash tests/run002-vtd-native/check.sh и bash experiments/run002/run-bcs0-host-tests.sh с UBSan дали rc=0. Прямой и косвенный возврат флагов #92 дали ожидаемый rc=92 до чтения. В 13 сквозных сценариях и 10 отказах очистки проверены маски, поколение, повторный вход, доступность панели и отказ выгрузки удерживаемых модулей. bash experiments/run002/run-host-tests.sh, проверка SHA и распаковка CP35, CP35_REFERENCE_KIT=KIT bash experiments/run002/review/replay-cp35.sh --dir CP35 и python3 -W error::SyntaxWarning -B tests/run002-probe-stack/check-route.py вернули 0 последовательно. В отдельной копии четыре поздних отказа put_module ошибочно оставили успешный статус. Это предмет следующего блока. Без push, CI, нативной сборки, ISO, QEMU, установки и устройства.
+
+---
+
 ## 2026-12-26 · RUN002 / CP37-D · локальный кандидат после #92
 
 **Локальный связный коммит от `9d918c8958950957d04bda238fe0ca122ef23ce5`**, tree базы `1d5f4c06c534567d25a8808b62ee0a03a9e935ad`. Идентификатор самого изменения находится в `REVISION` комплекта. В истории он определяется командой `git log -1 --format=%H -- experiments/run002/evidence/CP37D-SMAP-HOST-2026-12-26.md`. Новых публикаций, сборок RenkuOS, образов, QEMU, доступа к устройствам и установок нет.
