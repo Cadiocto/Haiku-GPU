@@ -39,6 +39,16 @@ require_needed() {
     || { echo "MISSING_NEEDED=$name:$library" >&2; exit 1; }
   printf 'NEEDED PASS %s %s\n' "$name" "$library" >>"$inventory"
 }
+# The kernel is produced by @minimum-anyboot, outside the nine add-on
+# targets. Hash the revision-stamped image that should be in haiku.hpkg.
+release="$GENERATED/objects/haiku/x86_64/release"
+kernel="$release/system/kernel/revisioned/kernel_x86_64"
+test -s "$kernel" && test -f "$kernel" || {
+  echo "Missing revision-stamped kernel: $kernel" >&2
+  exit 1
+}
+(cd "$(dirname "$kernel")" && sha256sum kernel_x86_64) >"$OUT/KERNEL-SHA256"
+cat "$OUT/KERNEL-SHA256"
 native_tree="$GENERATED/objects/haiku/x86_64/release/add-ons"
 test -d "$native_tree"
 for name in "${targets[@]}"; do

@@ -5,6 +5,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 python3 -B -W error::SyntaxWarning "$here/prepare.py" "$tmp"
+python3 -B -W error::SyntaxWarning "$here/kernel-package.py" "$tmp"
 build() {
     "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pthread -O1 -g \
         -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \

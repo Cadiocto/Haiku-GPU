@@ -48,6 +48,7 @@ require_one() {
 		exit 1
 	}
 }
+require_one kernel_x86_64
 for path in "$candidate" "$module" "$platform" "$display" "$report_driver" \
 	"$report_app" "$candidate_app" "$accelerant" "$n150_accelerant" "$app_server"; do
 	require_one "$path"
@@ -75,7 +76,7 @@ if grep -Ei 'n150[_-](render|buffer|media)|NativeRenderAdapter|N150RenderAdapter
 	exit 1
 fi
 
-files=("$candidate" "$alias_path" "$module" "$platform" "$display" "$report_driver" \
+files=(kernel_x86_64 "$candidate" "$alias_path" "$module" "$platform" "$display" "$report_driver" \
 	"$report_app" "$candidate_app" "$accelerant" "$n150_accelerant")
 "$package" extract -C "$out" "$hpkg" "${files[@]}"
 test -f "$out/$candidate"
@@ -87,6 +88,10 @@ cmp "$native/intel_extreme_n150_candidate" "$out/$candidate"
 cmp "$native/n150_offscreen_review" "$out/$module"
 cmp "$native/n150_platform_46d4_contract" "$out/$platform"
 cmp "$native/n150_display_owner" "$out/$display"
+# This verifies static package membership only, never boot-time registration.
+test -s "$native/KERNEL-SHA256"
+python3 -B "$here/check-gop-kernel.py" "$out/kernel_x86_64" \
+    "$native/KERNEL-SHA256" | tee "$evidence/GOP-KERNEL-STATIC.txt"
 cmp "$native/n150_run002" "$out/$report_driver"
 cmp "$native/n150-report" "$out/$report_app"
 cmp "$native/n150-candidate-report" "$out/$candidate_app"

@@ -1,3 +1,17 @@
+## 2026-12-26 · RUN002 / CP37-D · TL02 · сверка поставленного ядра GOP
+
+Основание — решение TL01 ACCEPT OFFLINE и разрешение Project Owner на CI. Публикация через GitHub API без force с expected_sha. Удалённая база 9d918c8958950957d04bda238fe0ca122ef23ce5. Восстановлены все три дельты. Сопоставление локального SHA и GitHub при одинаковых деревьях приведено ниже.
+
+| Локальный коммит | GitHub | Дерево |
+|---|---|---|
+| ed4e6b463593582c5c49a1f202eed85c6c331406 | 28348e8df379c1b0f9273ff67ca5897fcb23ff38 | d1daf54395164333775574fa1a1d069f1008fffc |
+| 621fc888bd02924404dd9c4773bea7a5af406c39 | 593429558ebc65f3dce63891cffa260e0b0de526 | 1bc84473b6a869c9a94f7503f714866874ec2cae |
+| b0ec607ca7c78c30e7188476f884f35df52f704b | 869d535184e81ecf6489ce0f4d62f26ec1a3b074 | 95b4452925c2ff3f639dd252ced07c2a29356f28 |
+
+Проверены режимы и blob 515/515. Патч 36178614a6478ae091c4d0a67824c49beda1746282147a98b10cc6a6c9663cea применён один раз. git apply --check --index --whitespace=error-all и git diff --cached --check дали 0. Дерево кода до журналов 16d817c0e0b5b92a5d24a18555e1e4560cdeb9d1. Linux x86_64, GCC 14.2, Python 3.12. bash tests/run002-gop/run.sh и python3 -W error::SyntaxWarning -B tests/run002_bcs0_contract.py дали 0. Проверены преобразования 8 файлов ОС и 3 панели, 27 сценариев GOP, положительный ELF и 10 отрицательных случаев. Нативная компоновка, HPKG и сравнение с настоящим ядром ещё требуют результата Actions.
+
+---
+
 ## 2026-12-26 · RUN002 / CP37-D · TL01 · возврат ссылок и итоговые регрессии
 
 Исправление от 621fc888bd02924404dd9c4773bea7a5af406c39. Коммит определяется по REVISION или git log -1 --format=%H -- experiments/run002/evidence/TL01-GOP.md. Проверено дерево кода f472b3b5b29b0ad0ce971c95d03256df148a33f2 до этих пяти обновлений Markdown. replay/check.sh независимо восстанавливает его из индекса. Тестовые журналы находятся отдельно от исходников.

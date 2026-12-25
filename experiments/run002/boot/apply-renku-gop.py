@@ -353,6 +353,16 @@ def convert(path, s):
 		const char text[] = { c, 0 };
 		n150_gate::divert(text);
 	}''')
+        # Record both real init results outside any console writer or VM
+        # lock. An enabled panel must not proceed after a failed check.
+        for phase in ('post_vm', 'post_modules'):
+            call = f'frame_buffer_console_init_{phase}(args)'
+            s = sub(s, '\t' + call + ';', f"""	const status_t n150ConsoleStatus = {call};
+	if (n150_gate::enabled()) {{
+		if (n150ConsoleStatus != B_OK)
+			n150_gate::emergency();
+		dprintf("N150_GOP_V3 {phase} status=%d\\n", (int)n150ConsoleStatus);
+	}}""")
         return prepend(s, 'kernel_debugger_internal', '\tn150_gate::emergency();\n')
     if path.endswith('/blue_screen.cpp'):
         s = sub(s, '#include <console.h>', INCLUDE + '#include <console.h>')
