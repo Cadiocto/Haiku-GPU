@@ -1,3 +1,23 @@
+## MASTER HANDOFF UPDATE — OWNER PHYSICAL RUN #92 · 2026-12-25
+
+**Remote baseline:** authorized branch `fix/intel-extreme-n150`; incoming HEAD `28aa06d79580cfe1ea8f92fe6714fe2bf06cb8a3`. Latest code commit and Run #92 build source: `d21536d3e067db588e43c2033e6e4b57cb590930`. Two intervening commits are documentation-only. Pinned RenkuOS source: `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
+
+**Build result — PASS, offline only:** Actions Run #92 / `51767905819`, job `160038111120`, source `d21536d...`, attempt 1; Stages 0–6 PASS, 9/9 ELF64 targets, RC2 baseline 3/3 and accelerants 2/2 identical, HPKG/EFI/ESP and unbooted ISO generation PASS. ISO expected payload `RenkuOS-N150-BCS0-Live-92.iso`, 323,813,376 bytes, SHA-256 `f88b6f422a0cca7d704de8b348f6e80aeef15b8dd0df529ecb613dbd61518c24`; artifact 17841927126, ZIP SHA-256 `366c2b911d20f7c073fe471f971e25d044791ac34eba8a8569659717ede914fd`.
+
+**Physical result — PANIC:** a later owner-supplied KDL photograph documents a physical Run #92 attempt. ELF stack verification matches 8/8 frames to the #92 diagnostic modules. This is strong binary attribution but not proof of the USB-written image hash. The ISO ZIP was not re-downloaded during this handoff pass; the inner digest is the previously journaled build verification, not a fresh USB hash.
+
+**BCS0 hardware acceptance — NOT QUALIFIED:** the automatic exercise path entered and panicked with an SMAP violation in `NativeDisplayOwner::picture()` during initial scanout snapshot / cache-policy engine-quiesce preparation. The photograph does not establish a BCS0 submit, retirement, data verification, final DMA state, cleanup, restore or quarantine outcome. These fields are UNKNOWN / NOT ESTABLISHED, not zero and not inherited from Run #66.
+
+**Likely source cause (not hardware-PTE proven):** `N150Panel.inc` creates the kernel-address-space physical scanout mapping with `B_READ_AREA | B_WRITE_AREA`. Pinned x86-64 VM semantics preserve these user bits while adding kernel permissions; PTE construction sets `X86_64_PTE_USER` when `B_USER_PROTECTION` is present. The kernel's raw read from `area_info.address` in `picture()` can therefore fault under SMAP with AC clear. The actual live PTE was not captured. Full evidence and confidence boundaries are in `experiments/run002/evidence/CP37D-RUN92-HARDWARE-SMAP-PANIC.md`.
+
+**Project scope:** BCS0 code and offline qualification are substantial but physical copy/fill is not accepted. Full 2D, GPU composition/present, accelerated rotation, RCS/3D, Mesa Iris/OpenGL, VCS/VDBox decode (H.264/HEVC/VP9/AV1), Media Kit/playback, recovery/soak and complete release remain NOT DELIVERED or NOT HARDWARE QUALIFIED.
+
+**Receiving lead's first task (not executed here):** build a host-side production-path regression for separate supervisor-only kernel and app_server user views of the same panel backing, preserving WC, bounds, both picture(false)/picture(true), lifetime/lease and quarantine. Do not change driver code until the regression distinguishes the mechanism. No SMAP disable, skipped snapshot/compare or weakened VT-d/DMA/retirement/rollback.
+
+**Stop boundary for this handoff:** no driver edits, builds, Actions, QEMU, physical boot or GPU command. Prior image authorization does not transfer to another physical attempt. Preserve the existing 90° policy, RC2, installed RenkuOS, firmware and all safety gates.
+
+---
+
 # Журнал разработки RenkuOS · Intel N150
 
 Время записей по Екатеринбургу, UTC+5. Тесты разделены по среде выполнения. История до точки 32 сохранена в [RUN-STATE.md](RUN-STATE.md). [Текущее состояние](PROJECT-STATE.md).
@@ -1248,4 +1268,46 @@ Diagnostics artifact ID=17841803949; diagnostics ZIP SHA-256=4b794a77b7cc1485485
 Both ZIP digests were independently recomputed from downloaded archives and matched GitHub artifact digests. The ISO was extracted from the downloaded ZIP; its actual SHA-256 and 323,813,376-byte length matched the embedded SHA file and the artifact manifest.
 
 Mandatory limit: ISO_BOOT=NOT_RUN; QEMU_OVMF=NOT_RUN; PHYSICAL_GPU=NOT_RUN; HARDWARE_ACCEPTANCE=NOT_CLAIMED. ISO is generated for separate Project Owner hardware review. This run proves offline BCS0 build/package/image qualification only.
+
+
+
+---
+
+## Owner physical Run #92 — evidence record · 2026-12-25
+
+- Private evidence: owner-supplied KDL photograph; original photo, readable copy, proof files and diagnostic ZIPs remain in the private MASTER HANDOFF ZIP. No photo or raw dump is published to GitHub.
+- Visible fault: `SMAP violation user-mapped address ... touched from kernel ...`; exception `0xe`, error code `0x1`; thread `app_server`, CPU 2.
+- Visible call chain: `n150_display_owner::picture` → `n150_platform_46d4_contract::park` → `NativeTranslatedDma::parkForCachePolicy` → `NativeCachePolicy::quiesce` → `NativeCachePolicy::open` → `NativeCopySession::start` → `launch` → candidate `device_open`.
+- ELF proof: diagnostics #84/#90 match 2/8 stack frames, #92 matches 8/8; five `n150_offscreen_review` frames share bias `0x8076b000`. At `picture+0xeb`, instruction `mov (%rcx),%ecx` reads `src[i]`; the destination write follows at `0xee5`; the compare branch reads at `0xf00`. This is strong #92 module attribution, not proof of ISO/USB hash.
+- Source path: `N150Panel.inc` uses `map_physical_memory(..., B_ANY_KERNEL_ADDRESS | B_WRITE_COMBINING_MEMORY, B_READ_AREA | B_WRITE_AREA, ...)`; the app clone uses `vm_clone_area(..., B_READ_AREA | B_WRITE_AREA, ..., info->panel_area, true)`. `DisplayPublisher.inc` passes `panel_area` to attach; `NativeDisplayOwner.cpp` stores it as `sArea`; `picture()` obtains `area_info.address` and directly dereferences it.
+- Pinned RenkuOS source `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`: `vm.cpp::fix_protection()` adds kernel permissions without clearing the supplied user permissions; x86-64 `PutPageTableEntryInTable()` sets `X86_64_PTE_USER` for `B_USER_PROTECTION`; `arch_int.cpp` diagnoses a present kernel page fault with SMAP on and AC clear. For fully wired device-cache areas, `vm_clone_area()` propagates the source memory type to the clone. This is a strong source-level explanation, not a captured live PTE.
+- Ordering: `Platform46d4::park()` calls `picture(..., false)` before `sEngines.begin()`; `NativeCachePolicy::quiesce()` invokes park before cache-table snapshot/programming. The stack is still inside `NativeCachePolicy::open()`; table snapshot/programming is not shown to have been reached. The normal paired `verifyOperation()` / BCS submit occurs after successful session start; the photograph does not establish a submit or completion.
+- Run #92 state: automatic exercise path entered; SMAP panic in initial picture snapshot / quiesce. BCS submit/result, DMA final state, cleanup, restoration, retirement, final comparison and quarantine are UNKNOWN / NOT ESTABLISHED. Do not infer them from Run #66.
+- Confidence: binary identity high (8/8); failing instruction direct; mapping-permission explanation high-confidence source correlation; live PTE, CR2, precise mapping base, runtime area lifetime, written-USB digest and post-panic hardware state are unobserved.
+
+### Physical history (only preserved evidence; do not infer missing fields)
+
+| Attempt | Owner evidence | Established result | Missing / limit |
+|---|---|---|---|
+| R17 | Historical report | Hardware acceptance FAILED | Do not repeat |
+| #19 | Historical report | Double Fault in `probe()`; distinct kernel-stack issue | Not the Run #92 SMAP fault; do not repeat |
+| #30 | Owner photos/report | Desktop reached; candidate execution NOT_RUN; blocker_code 6 | Desktop does not prove acceleration |
+| #31 | Owner report in journals | Automatic route reached candidate exercise; `-2147483633`; journal points at prior EFI inventory / prior-root reservation | No accepted DMA/submit/data result |
+| #63 | Owner photo report | `LARGE_PAGE_UNSUPPORTED/prior_tree_decode/-2147483632`; cleanup 0; DMA NOT_STARTED; GPU submission NONE; verification NONE | No GPU command |
+| #66 | Owner photo report | `MEMORY_POLICY_REJECTED/acquire_policy/-2147483633`; cleanup 0; DMA NOT_STARTED; GPU submission NONE; verification NONE; prior/selected AW=2 | No raw MOCS/PAT/L3CC; inner cause unknown |
+| #84 | Owner report in delivery/architecture journals, associated with #84 qualification | 8086:46D4/subsystem 1E50:8039; DMAR 2 DRHD + 1 RMRR, AW39; BAR maps and owner held; stable MOCS3 samples `0x31`; PAT0–3 all `0x03`; L3CC pair `0x00170013`; `MEMORY_POLICY_REJECTED/acquire_policy/-2147483633`; cleanup 0; DMA NOT_STARTED; submission NONE; verification NONE | Full V4 `reason/item` and written-USB hash absent |
+| #85–#89 | CI/host/model | Table lifecycle source and synthetic tests evolved; attempts failed in test/harness/static checks | No additional physical result is preserved |
+| #90 | #90 ISO artifact/source | Offline stages 0–6 passed | No owner physical attempt proven by reviewed materials |
+| #91 | Failed source run | Stage4 failed: `NativeMmioPage.h` omitted from disposable staging; no ISO | No physical attempt |
+| #92 | Owner KDL photograph | SMAP panic; 8/8 stack compatibility with #92 ELF set | No written-USB hash or final hardware report; DMA/submit/cleanup/restore unknown |
+
+### Run #84 cache-policy evidence and #85–#90 changes
+
+Run #84's stable live samples differ from the Gen12 i915 reference profile recorded in the architecture assessment: i915 source profile uses MOCS3 `0x05`, PAT `[3,1,2,0,3,3,3,3]`, and L3CC pair1 `0x00100030`; the owner photo showed MOCS3 `0x31`, PAT0–3 `0x03`, L3CC pair `0x00170013`. The available record does not preserve the full V4 reason/item, so MOCS3 mismatch is a strong candidate based on the original predicate order, not a proven enum/reason. Host mocks model many rejection cases (owner/epoch/BAR, VM descriptors, map failure/null mapping, mismatches, instability, no common PAT, post-sample owner loss and cleanup quarantine); they are not physical observations. Run #85 added a 64-MOCS/8-PAT/32-L3CC snapshot/program/readback/restore lifecycle and all-engine park under owner/forcewake; production-path host evidence passed later in Run #90 Stage1. No physical table initialization is proven by Run #92: the stack reaches picture during quiesce before table snapshot/programming.
+
+### The one next task (not executed in this handoff)
+
+Build a host-side production-path regression for the panel-area permission split before proposing a driver edit.
+
+Inspect `N150Panel.inc`, `DisplayPublisher.inc`, `NativeDisplayOwner.cpp/.h`, `NativeScanout.cpp/.h`, `DisplayOwnerState.h`, and pinned RenkuOS `vm.cpp`, `X86PagingMethod64Bit.cpp`, `X86VMTranslationMap64Bit.cpp`, `arch_int.cpp`. Prove a supervisor-only kernel reader mapping and legal app_server shared view of the same physical framebuffer, identical WC memory type, exact 4800×1920 bounds/alignment, both picture(false) and picture(true), stable backing/lifetime, lease/revocation and quarantine on partial failure. Stop before a patch if pinned VM semantics cannot preserve the required alias/cache/lifetime contract, if the fixture does not exercise the production mapping boundary, or if any proposed change disables SMAP, drops a snapshot/compare, weakens VT-d/DMA/retirement/restore/quarantine. Any future hardware attempt needs a new one-image Owner authorization and verified ISO hash.
 

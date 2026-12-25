@@ -1,3 +1,49 @@
+## MASTER HANDOFF UPDATE — OWNER PHYSICAL RUN #92 · 2026-12-25
+
+**Remote baseline:** authorized branch `fix/intel-extreme-n150`; incoming HEAD `28aa06d79580cfe1ea8f92fe6714fe2bf06cb8a3`. Latest code commit and Run #92 build source: `d21536d3e067db588e43c2033e6e4b57cb590930`. Two intervening commits are documentation-only. Pinned RenkuOS source: `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.
+
+**Build result — PASS, offline only:** Actions Run #92 / `51767905819`, job `160038111120`, source `d21536d...`, attempt 1; Stages 0–6 PASS, 9/9 ELF64 targets, RC2 baseline 3/3 and accelerants 2/2 identical, HPKG/EFI/ESP and unbooted ISO generation PASS. ISO expected payload `RenkuOS-N150-BCS0-Live-92.iso`, 323,813,376 bytes, SHA-256 `f88b6f422a0cca7d704de8b348f6e80aeef15b8dd0df529ecb613dbd61518c24`; artifact 17841927126, ZIP SHA-256 `366c2b911d20f7c073fe471f971e25d044791ac34eba8a8569659717ede914fd`.
+
+**Physical result — PANIC:** a later owner-supplied KDL photograph documents a physical Run #92 attempt. ELF stack verification matches 8/8 frames to the #92 diagnostic modules. This is strong binary attribution but not proof of the USB-written image hash. The ISO ZIP was not re-downloaded during this handoff pass; the inner digest is the previously journaled build verification, not a fresh USB hash.
+
+**BCS0 hardware acceptance — NOT QUALIFIED:** the automatic exercise path entered and panicked with an SMAP violation in `NativeDisplayOwner::picture()` during initial scanout snapshot / cache-policy engine-quiesce preparation. The photograph does not establish a BCS0 submit, retirement, data verification, final DMA state, cleanup, restore or quarantine outcome. These fields are UNKNOWN / NOT ESTABLISHED, not zero and not inherited from Run #66.
+
+**Likely source cause (not hardware-PTE proven):** `N150Panel.inc` creates the kernel-address-space physical scanout mapping with `B_READ_AREA | B_WRITE_AREA`. Pinned x86-64 VM semantics preserve these user bits while adding kernel permissions; PTE construction sets `X86_64_PTE_USER` when `B_USER_PROTECTION` is present. The kernel's raw read from `area_info.address` in `picture()` can therefore fault under SMAP with AC clear. The actual live PTE was not captured. Full evidence and confidence boundaries are in `experiments/run002/evidence/CP37D-RUN92-HARDWARE-SMAP-PANIC.md`.
+
+**Project scope:** BCS0 code and offline qualification are substantial but physical copy/fill is not accepted. Full 2D, GPU composition/present, accelerated rotation, RCS/3D, Mesa Iris/OpenGL, VCS/VDBox decode (H.264/HEVC/VP9/AV1), Media Kit/playback, recovery/soak and complete release remain NOT DELIVERED or NOT HARDWARE QUALIFIED.
+
+**Receiving lead's first task (not executed here):** build a host-side production-path regression for separate supervisor-only kernel and app_server user views of the same panel backing, preserving WC, bounds, both picture(false)/picture(true), lifetime/lease and quarantine. Do not change driver code until the regression distinguishes the mechanism. No SMAP disable, skipped snapshot/compare or weakened VT-d/DMA/retirement/rollback.
+
+**Stop boundary for this handoff:** no driver edits, builds, Actions, QEMU, physical boot or GPU command. Prior image authorization does not transfer to another physical attempt. Preserve the existing 90° policy, RC2, installed RenkuOS, firmware and all safety gates.
+
+
+
+# CURRENT QUALIFICATION OVERLAY — AFTER OWNER PHYSICAL RUN #92
+
+This overlay supersedes older IN_PROGRESS and owner-boot-pending summaries without deleting history. Run #92 CI remains a successful offline BCS0 build; the later owner physical attempt is a separate SMAP panic.
+
+| Workstream | Latest truthful status | Evidence | Closure criterion |
+|---|---|---|---|
+| Repository / pin integrity | PASS at Run #92 build SHA; physical update is docs-only | Stage0, pinned source | Keep branch and pin verified for each change |
+| Host/model qualification | PASS in Run #92 | Stage1 BCS0 + full-project host suites; CXX_UBSAN/Python PASS | Add production-path SMAP/panel-area regression |
+| Native BCS0 build / minimum-anyboot | PASS for `d21536d...` | Run #92 Stage4 | Rebuild only after approved code fix |
+| RC2 immutable comparison | PASS offline: baseline 3/3; accelerants 2/2 identical | Run #92 Stage5; RC2 untouched | Retain exact binary match in future qualification |
+| HPKG / EFI / ESP / ISO | PASS offline; ISO physically panicked | Run #92 Stage6 and ISO hash report | Rebuild after fix; separate physical authorization |
+| M0 ownership / VT-d / cache / forcewake | Substantial code/host tests; physical Run #92 panicked in cache-policy quiesce; transition and cleanup UNKNOWN | #84 cache refusal; #85 table lifecycle; #90 host PASS; #92 stack | Supervisor-only picture path, lifecycle proof, then owner-controlled hardware evidence |
+| M1 BCS0 copy/fill | Native code builds; physical submit/retire/data result NOT ESTABLISHED | No successful physical BCS0 submit record in #92 photo | Real submit, publication proof, retirement and pixel verification |
+| M2 full 2D | PARTIAL / NOT DELIVERED | Partial XRGB8888 fill/copy only | Complete accelerant API/format/clipping/overlap/sync/lifecycle and physical tests |
+| M3 display/composition | NOT QUALIFIED | display-owner and scanout helpers; no accepted app_server composition/present | Real desktop composition, modes/present/pageflip/fences and recovery tests |
+| Rotation / 90° policy | Existing policy preserved; accelerated output not physically qualified | Existing source/patch and host evidence only | Prove complete presentation/rotation path without changing owner policy |
+| M4 RCS/3D | NOT DELIVERED / NOT HARDWARE QUALIFIED | Context/PPGTT/staging and synthetic host models only | Real RCS submit/retire, parser/engine safety, shader/image correctness, reset/quarantine |
+| M5 Mesa Iris/OpenGL | NOT DELIVERED | No accepted RenkuOS Iris winsys/kernel userspace ABI | Stable BO/VM/exec/sync ABI, Iris build, real GL context/shader test |
+| M6 H.264 / HEVC / VP9 / AV1 decode | NOT DELIVERED / NOT HARDWARE QUALIFIED | VAAPI/FFmpeg helpers only; no accepted VCS/VDBox command engine | Prove engine/firmware, codec support, submit/retire and decoded output separately per codec |
+| M7 Media Kit / playback | NOT DELIVERED | No qualified hardware decode-to-display path | Media Kit integration, end-to-end playback, frame/CPU/drop metrics |
+| M8 recovery / soak / release | NOT DELIVERED | No physically accepted image or sustained workload | Reset, modeset, suspend/resume, recovery, memory pressure, soak and reproducible full-stack release |
+
+Source presence, host mocks, native ELF, HPKG and ISO creation do not qualify a hardware capability. Each claim requires real engine/workload evidence, correct output, completion/retirement and safe cleanup on the exact target. No such BCS0 result is established by the Run #92 panic.
+
+---
+
 ## CURRENT PROJECT STATE — RUN #92 COMPLETE · 2026-12-25
 
 Run #92 — FINAL SUCCESS, all offline stages 0–6 PASS.
