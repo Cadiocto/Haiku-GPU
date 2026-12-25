@@ -94,10 +94,13 @@ int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed,bool allowColdMode)
 	};
 	fPteArea=map("n150 leased GGTT UC",fBar+kGen12GttOffset+begin,bytes,&fPtes);
 	if (fPteArea<0) return fail(fPteArea);
+	if (!fPtes) return fail(B_BAD_DATA);
 	fRegArea=map("n150 leased BCS0 UC",fBar+kEngine,4096,&fRegs);
 	if (fRegArea<0) return fail(fRegArea);
+	if (!fRegs) return fail(B_BAD_DATA);
 	fFlushArea=map("n150 leased GGTT flush UC",fBar+(kTlb&~4095U),4096,&fFlush);
 	if (fFlushArea<0) return fail(fFlushArea);
+	if (!fFlush) return fail(B_BAD_DATA);
 	if (!live() || !fFence.exclusiveBcs0(fFence.cookie,epoch)) return fail(B_NOT_ALLOWED);
 	BcsDeviceState state{};
 	if (!engineState(state) || !state.inactive() || (state.ringCtl&1))

@@ -17,7 +17,8 @@ struct Mock {
 	uint32_t mocs[1024]{};
 	uint32_t l3[1024]{};
 	uint8_t reads[2][1024]{};
-	bool owner=true;
+	bool owner=true,forcewake=true;
+	unsigned loseWakeAtWrite=0,unstableOriginal=0;
 	unsigned ownerCalls=0,loseOwnerAt=0;
 	bool quiesceAllowed=true,resumeAllowed=true,partialPark=false,quiesced=false;
 	unsigned quiesceCalls=0,resumeCalls=0,writes=0,failWriteAt=0,failWriteFrom=0,corruptWriteAt=0,loseOwnerAtWrite=0;
@@ -39,7 +40,7 @@ bool ownerHeld(void* cookie,uint64_t)
 {
 	auto& m=*static_cast<Mock*>(cookie);
 	++m.ownerCalls;
-	return m.owner && (!m.loseOwnerAt || m.ownerCalls!=m.loseOwnerAt);
+	return m.owner && m.forcewake && (!m.loseOwnerAt || m.ownerCalls!=m.loseOwnerAt);
 }
 void diagnostic(void* cookie,uint64_t epoch,const CachePolicyDiagnostic& d)
 {
@@ -77,6 +78,10 @@ uint32_t readRegister(void* cookie,const volatile uint32_t* view,unsigned index)
 	const int which=view==m.mocs ? 0 : 1;
 	++m.reads[which][index];
 	uint32_t value=view[index];
+	if (m.quiesced && !m.writes && m.reads[which][index]==2
+		&& ((m.unstableOriginal==1 && !which && index==3)
+			|| (m.unstableOriginal==2 && !which && index==0x800/4)
+			|| (m.unstableOriginal==3 && which && index==0x24/4))) value^=1;
 	// Instability injections are restricted to the live samples after the
 	// full register-table programming/readback phase has completed.
 	if (!m.quiesced) {
@@ -97,6 +102,7 @@ bool writeRegister(void* cookie,volatile uint32_t* view,unsigned index,uint32_t 
 	view[index]=value;
 	if (call==m.corruptWriteAt) view[index]^=1;
 	if (call==m.loseOwnerAtWrite) m.owner=false;
+	if (call==m.loseWakeAtWrite) m.forcewake=false;
 	return true;
 }
 bool quiesce(void* cookie,uint64_t)
@@ -132,7 +138,8 @@ static void initialize(Mock& m)
 		m.l3[i]=0xa0000000u+i;
 	}
 	m.mocs[3]=0x31; // exact Run #84 owner-observed firmware value
-	for (unsigned i=0;i<8;++i) m.mocs[0x800/4+i]=3;
+	// Only PAT0..3, MOCS3, L3 pair 1 were observed. Everything else is synthetic.
+	for (unsigned i=0;i<4;++i) m.mocs[0x800/4+i]=3;
 	m.l3[0x24/4]=0x00170013; // exact Run #84 LNCFCMOCS1 value
 }
 static NativeCachePolicy makePolicy(Mock& m)
@@ -154,6 +161,26 @@ static NativeCachePolicy makePolicy(Mock& m)
 }
 int main()
 {
+	for (unsigned slot=1;slot<=3;++slot) {
+		Mock m{}; initialize(m); m.unstableOriginal=slot;
+		auto p=makePolicy(m);
+		assert(p.open(42,{kBar,kBytes})==B_BAD_DATA && !m.writes);
+		assert(p.close()==B_OK && !m.quiesced && m.unmapCalls==2);
+	}
+	for (unsigned write=1;write<=104;++write) {
+		Mock m{}; initialize(m); const auto prior=m;
+		m.failWriteAt=write; auto p=makePolicy(m);
+		assert(p.open(42,{kBar,kBytes})==B_BAD_DATA);
+		assert(p.close()==B_OK && m.writes==write+104 && !m.quiesced);
+		assert(!memcmp(m.mocs,prior.mocs,sizeof m.mocs) && !memcmp(m.l3,prior.l3,sizeof m.l3));
+	}
+	{
+		Mock m{}; initialize(m); m.loseWakeAtWrite=65;
+		auto p=makePolicy(m);
+		assert(p.open(42,{kBar,kBytes})==B_BAD_DATA && !m.forcewake);
+		assert(p.close()==B_BUSY && m.writes==65 && !m.unmapCalls && m.quiesced);
+	}
+	puts("PASS #84 fields plus synthetic registers: unstable original x3, rollback 104/104, forcewake loss retains");
 	// Successful real open/live/read/close path.
 	{
 		Mock m{}; initialize(m);
@@ -202,7 +229,8 @@ int main()
 		assert(m.mapCalls==2 && m.unmapCalls==2);
 		assert(m.last.reason==CACHE_POLICY_NONE);
 		assert(m.mocs[3]==0x31 && m.mocs[0]==0x90000000u);
-		for (unsigned i=0;i<8;++i) assert(m.mocs[0x800/4+i]==3);
+		for (unsigned i=0;i<8;++i)
+			assert(m.mocs[0x800/4+i]==(i<4 ? 3u:0x90000200u+i));
 		assert(m.l3[0x24/4]==0x00170013);
 		assert(!m.quiesced && m.quiesceCalls==2 && m.resumeCalls==2);
 		assert(m.last.validFlags&CACHE_VALID_OPEN_COMPLETE);

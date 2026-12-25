@@ -3,7 +3,7 @@
 #define RENKU_RUN002_CANDIDATE_BOOT_PROFILE_H
 #include "CandidateEngineOwner.h"
 // The module loader resolves this prefix to the packaged ELF add-on.
-#define RENKU_N150_BOOT_PROFILE "generic/n150_offscreen_review/candidate_46d4_profile/v1"
+#define RENKU_N150_BOOT_PROFILE "generic/n150_offscreen_review/candidate_46d4_profile/v2"
 namespace n150_copy {
 struct CandidateBootProfile {
 	NativeVtdPlatform vtd;

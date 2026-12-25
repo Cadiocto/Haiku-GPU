@@ -33,6 +33,7 @@ namespace {
 const char* scenario;
 bool is(const char* x) { return !std::strcmp(scenario,x); }
 pci_module_info pci{};
+enum { PCI_display=3 };
 pci_info card{};
 n150_dmar_snapshot_module_info dmar{};
 n150_display_owner_info owner{};
@@ -97,7 +98,7 @@ struct LeaseStub {
 	}
 } adapter;
 LeaseStub* gPCI=&adapter;
-struct intel_info { pci_info* pci; area_id panel_area; uint32_t panel_stride; };
+struct intel_info { pci_info* pci; area_id panel_area; uint32_t panel_stride; int open_count=0; };
 intel_info info{&card,-1,0};
 }
 status_t get_module(const char* name,module_info** out)
@@ -164,12 +165,18 @@ area_id vm_clone_area(...) { std::abort(); }
 status_t user_memcpy(...) { std::abort(); }
 #define ERROR(...) do {} while(0)
 #include "N150Panel.inc"
+n150_panel_record panelRecord{};
+static n150_panel_record* sPanel=nullptr;
+int gLock;
+void mutex_lock(int*) {}
+void mutex_unlock(int*) {}
+status_t vm_change_clones_to_null_areas(int id) { assert(id==10 && hasPanel); return B_OK; }
 #include "DisplayPublisher.inc"
 
 static void displayOpen()
 {
 	assert(!inPanel && is_n150_panel(&info));
-	(void)&n150_clone;
+	(void)&n150_clone; (void)&cloneOwnedPanel;
 	inPanel=true;
 	const auto result=openOwnedPanel(&info);
 	inPanel=false;
@@ -310,9 +317,11 @@ int main(int argc,char** argv)
 	}
 	boot.version=RENKU_N150_BOOT_RESULT_VERSION; boot.size=sizeof boot;
 	pci.get_nth_pci_info=next; pci.read_pci_config=config; dmar.snapshot=snapshot;
+	owner.panel=&panelRecord;
 	owner.observe=[](uint32_t* s)->status_t { *s=state.display()!=0; return B_OK; };
 	owner.attach=[](const pci_info* p,int32_t id,uint64_t* serial)->status_t {
 		assert(p==&card && id==10 && reserved);
+		panelRecord.area=id;
 		if (is("attach") || is("retain")) return B_BAD_DATA;
 		return state.attach(1,*serial) ? B_OK : B_BUSY;
 	};
@@ -327,8 +336,7 @@ int main(int argc,char** argv)
 	if (is("owner")||is("pci")||is("panel")||is("attach")||is("retain")
 		||is("exercise")||is("blocked")||is("detach")) displayOpen();
 	if (is("detach")) {
-		assert(unbindPanelOwner(card) && !state.display());
-		assert(delete_area(info.panel_area)==B_OK);
+		assert(unbindPanelOwner(&info) && !state.display() && !hasPanel);
 	}
 	assert(n150_report_main()==0);
 	if (is("between")) displayOpen();

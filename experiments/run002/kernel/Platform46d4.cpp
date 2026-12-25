@@ -33,8 +33,15 @@ DmarLayout sLayout{};
 NativeScanoutInfo sScan{};
 NativeEnginePark sEngines;
 bool sTried=false,sGranted=false,sParked=false,sPoison=false;
-area_id sPicture=-1;
-void* sPixels=nullptr;
+// The first successful park snapshot remains immutable until firmware
+// custody is released. Subsequent parks have a separate local snapshot.
+struct Frame {
+	area_id id=-1;
+	void* pixels=nullptr;
+	bool valid=false;
+};
+Frame sReference,sLocal;
+Frame* sCycle=nullptr;
 const n150_efi::Inventory* sInventory=nullptr;
 uint64_t sPriorClaimed[VtdPredecessor::maximum]{};
 size_t sPriorClaimedCount=0;
@@ -153,7 +160,7 @@ status_t describe(Qualified46d4* p)
 			return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_APERTURE_UNAVAILABLE,B_NOT_SUPPORTED);
 		allowed.offset=(sScan.active.offset-window)&~(window-1);
 	}
-	// The v4 display owner has verified exact 00:02.0/46D4/rev0 and
+	// The v5 display owner has verified exact 00:02.0/46D4/rev0 and
 	// subsystem against ECAM. Select its Gen12LP register/command formats.
 	// These selectors do not assert forcewake, idle or completed jobs.
 	sProfile={uint16_t(sScan.pciIdentity>>16),uint16_t(sScan.pciSubsystem),
@@ -312,6 +319,39 @@ bool reserved(void*,uint64_t e,DmaRange range,uint32_t failureStage)
 		return reject(N150_FAIL_TABLE_NOT_RESERVED,B_NOT_ALLOWED);
 	return true;
 }
+// Called under sLock. A mismatch vetoes work, but never impersonates
+// loss of the engine lease: verified retirement and rollback still run.
+void pictureFailure(uint32_t stage,status_t status)
+{
+	sStatus.picture=2;
+	refuse(stage,N150_FAIL_SCANOUT_REVALIDATION,status);
+}
+void compareFrame(uint64_t e,const Frame& frame)
+{
+	if (!frame.valid) return;
+	const status_t r=sDisplay->picture(e,frame.pixels,true);
+	if (r!=B_OK) pictureFailure(N150_FAIL_STAGE_DMA_RESTORE,r);
+	else if (sStatus.picture!=2) sStatus.picture=1;
+}
+bool removeFrame(Frame& frame)
+{
+	if (frame.id>=0) {
+		const status_t removed=delete_area(frame.id);
+		if (removed!=B_OK) {
+			sPoison=true;
+			cleanupRefusal(removed);
+			return false;
+		}
+	}
+	frame=Frame{};
+	return true;
+}
+status_t workStatus(void*,uint64_t e)
+{
+	MutexLocker guard(sLock);
+	if (!raw(e) || !sGranted) return B_NOT_ALLOWED;
+	return sStatusV2.firstFailure ? sStatusV2.nativeStatus : B_OK;
+}
 bool park(void*,uint64_t e)
 {
 	MutexLocker guard(sLock);
@@ -319,26 +359,30 @@ bool park(void*,uint64_t e)
 		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 		return false;
 	}
-	if (!sGranted || sParked || sPicture>=0 || sEngines.attempted()) {
+	if (!sGranted || sParked || sCycle || sLocal.id>=0 || sEngines.attempted()
+		|| (sReference.id>=0 && !sReference.valid)) {
 		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
 		return false;
 	}
 	sStatus.phase=N150_PICTURE;
-	sPicture=create_area("n150 private scanout comparison",&sPixels,B_ANY_KERNEL_ADDRESS,
+	sCycle=sReference.valid ? &sLocal : &sReference;
+	Frame& frame=*sCycle;
+	frame.id=create_area("n150 private scanout comparison",&frame.pixels,B_ANY_KERNEL_ADDRESS,
 		4800*1920,B_FULL_LOCK,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA);
-	if (sPicture<0) {
-		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_SCANOUT_REVALIDATION,sPicture);
+	const status_t captured=frame.id<0 ? frame.id : !frame.pixels ? B_BAD_DATA
+		: sDisplay->picture(e,frame.pixels,false);
+	if (captured!=B_OK) {
+		pictureFailure(N150_FAIL_STAGE_DMA_TRANSITION,captured);
 		return false;
 	}
-	if (!sPixels) {
-		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_SCANOUT_REVALIDATION,B_BAD_DATA);
+	frame.valid=true;
+	// Never infer writer exclusion from equal endpoint images. In the
+	// stock pin the console still owns a cloneable RW alias. Fail closed.
+	if (!sDisplay->exclusive || !sDisplay->exclusive(e)) {
+		pictureFailure(N150_FAIL_STAGE_DMA_TRANSITION,B_NOT_ALLOWED);
 		return false;
 	}
-	const status_t picture=sDisplay->picture(e,sPixels,false);
-	if (picture!=B_OK) {
-		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_SCANOUT_REVALIDATION,picture);
-		return false;
-	}
+	if (sCycle==&sLocal) compareFrame(e,sReference);
 	sParked=sEngines.begin(sScan,e,raw,sStatus);
 	if (!sParked) {
 		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_NOT_ALLOWED);
@@ -361,21 +405,15 @@ bool unpark(void*,uint64_t e)
 	if (!sEngines.finish()) {
 		sPoison=true; cleanupRefusal(B_BUSY); return false;
 	}
-	sParked=false;
-	if (sPicture>=0) {
-		if (sStatus.parked) {
-			const status_t picture=sDisplay->picture(e,sPixels,true);
-			sStatus.picture=picture==B_OK ? 1 : 2;
-			if (picture!=B_OK)
-				refuse(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_SCANOUT_REVALIDATION,picture);
-		}
-		const status_t removed=delete_area(sPicture);
-		if (removed!=B_OK) {
-			sPoison=true; cleanupRefusal(removed); return false;
-		}
-		sPicture=-1; sPixels=nullptr;
+	// V1 parked records history. Only this cycle proves a valid pair.
+	if (sParked && sCycle && sCycle->valid) {
+		compareFrame(e,*sCycle);
+		if (sCycle==&sLocal) compareFrame(e,sReference);
 	}
-	if (sStatus.restored && sStatus.picture==1) sStatus.phase=N150_COMPLETE;
+	sParked=false;
+	sCycle=nullptr;
+	if (!removeFrame(sLocal)) return false;
+	if (!sReference.valid && !removeFrame(sReference)) return false;
 	if (!raw(e)) { sPoison=true; cleanupRefusal(B_NOT_ALLOWED); return false; }
 	return true;
 }
@@ -433,7 +471,16 @@ void cleanup(void*,uint64_t e,int32_t status,uint32_t state)
 status_t release(uint64_t e)
 {
 	MutexLocker guard(sLock);
-	if (!raw(e) || sParked || sPicture>=0 || sEngines.attempted()) return B_BUSY;
+	if (!raw(e) || sParked || sCycle || sLocal.id>=0 || sEngines.attempted())
+		return B_BUSY;
+	if (sReference.valid) {
+		compareFrame(e,sReference);
+		if (!raw(e)) { sPoison=true; cleanupRefusal(B_NOT_ALLOWED); return B_BUSY; }
+	}
+	if (!removeFrame(sReference)) return B_BUSY;
+	if (!sStatusV2.firstFailure && sStatus.restored && sStatus.picture==1
+		&& sStatus.parked && (!sCleanupReported || sStatusV2.cleanupStatus==B_OK))
+		sStatus.phase=N150_COMPLETE;
 	sEpoch=0; sInventory=nullptr; sGranted=false;
 	put_module(RENKU_N150_DISPLAY_OWNER); sDisplay=nullptr;
 	return B_OK;
@@ -441,7 +488,7 @@ status_t release(uint64_t e)
 status_t translation(NativeTranslatedHandoff* out)
 {
 	if (!out) return B_BAD_VALUE;
-	*out={nullptr,grant,parked,reserved,park,unpark,record,failure,dmaState,cleanup,cachePolicy};
+	*out={nullptr,grant,parked,reserved,park,unpark,record,failure,dmaState,cleanup,cachePolicy,workStatus};
 	return B_OK;
 }
 status_t diagnostics(n150_platform_status* out)

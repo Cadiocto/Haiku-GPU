@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include <KernelExport.h>
 #include <lock.h>
+#include <vm/vm.h>
+#include <boot_item.h>
+#include <frame_buffer_console.h>
 #include "NativeDisplayOwner.h"
 #include "DisplayOwnerState.h"
 #include "NativePciLease.h"
@@ -13,7 +16,12 @@ area_id sArea=-1;
 n150_pci_lease_info* sPciLease=nullptr;
 uint64_t sConfigEpoch=0;
 pci_info sPci{};
-n150_copy::NativeScanoutInfo sBacking{};
+// Scratch belongs to the serialized resident module, never the kernel stack.
+n150_copy::NativeScanoutInfo sBacking{},sNow{};
+n150_panel_record sPanel{},sExpected{};
+int32_t sScanTemporary=-1;
+bool sShared=false;
+constexpr size_t kBytes=4800*1920;
 
 bool exact(const pci_info& p)
 {
@@ -23,20 +31,40 @@ bool exact(const pci_info& p)
 		&& p.u.h0.subsystem_vendor_id==0x1e50 && p.u.h0.subsystem_id==0x8039;
 }
 
-bool surface(area_id area)
+bool surface(area_id area,const n150_panel_record& m,bool physical=true)
 {
+	// WC is provenance of a successful *strong* map request, not a bit
+	// in area_info. No VM type mutation, user grant or second BAR2 map.
 	area_info info{};
-	return area>=0 && get_area_info(area,&info)==B_OK && info.address
-		&& info.size >= size_t(4800*1920);
+	if (area<0 || area!=m.area || !m.address || (uintptr_t(m.address)&4095)
+		|| m.pitch!=4800 || !m.physical || (m.physical&4095)
+		|| m.spec!=(B_ANY_KERNEL_ADDRESS|B_WRITE_COMBINING_MEMORY)
+		|| m.protection!=B_KERNEL_READ_AREA || sScanTemporary>=0
+		|| get_area_info(area,&info)!=B_OK || info.area!=area
+		|| info.team!=B_SYSTEM_TEAM || info.lock!=B_FULL_LOCK
+		|| info.size!=kBytes || info.address!=m.address
+		|| (info.protection&~uint32_t(B_SHARED_AREA))!=B_KERNEL_READ_AREA)
+		return false;
+	if (!physical) return true;
+	// Only query a live, exclusively managed fully wired kernel mapping.
+	// get_memory_map() must never be used to probe an arbitrary user VA.
+	physical_entry region{};
+	size_t length=0;
+	const auto* fb=static_cast<const frame_buffer_boot_info*>(
+		get_boot_item(FRAME_BUFFER_BOOT_INFO,&length));
+	return fb && length>=sizeof(*fb) && fb->physical_frame_buffer==m.physical
+		&& fb->width==1200 && fb->height==1920 && fb->depth==32 && fb->bytes_per_row==4800
+		&& get_memory_map(m.address,kBytes,&region,1)==B_OK
+		&& region.address==m.physical && region.size==kBytes;
 }
 
 status_t attach(const pci_info* pci, int32_t area, uint64_t* serial)
 {
 	if (!pci || !serial || !exact(*pci)) return B_BAD_VALUE;
 	mutex_lock(&sLock);
-	const status_t r = !surface(area) ? B_BAD_DATA
+	const status_t r = sPanel.retained || !surface(area,sPanel) ? B_BAD_DATA
 		: sState.attach(UINT64_C(0x80391e5046d48086),*serial) ? B_OK : B_BUSY;
-	if (r==B_OK) { sArea=area; sPci=*pci; }
+	if (r==B_OK) { sArea=area; sExpected=sPanel; sPci=*pci; sShared=false; }
 	mutex_unlock(&sLock);
 	return r;
 }
@@ -46,7 +74,7 @@ status_t detach(uint64_t serial)
 	mutex_lock(&sLock);
 	const bool ok=sState.detach(serial);
 	if (ok) { sArea=-1; sPci={}; }
-	const bool retain=sState.renderBound() || sState.lost() || sPciLease;
+	const bool retain=sState.renderBound() || sState.lost() || sPciLease || sScanTemporary>=0;
 	mutex_unlock(&sLock);
 	return !ok ? B_BAD_VALUE : retain ? B_BUSY : B_OK;
 }
@@ -65,8 +93,9 @@ bool sample(n150_copy::NativeScanoutInfo& out)
 	n150_copy::DmaRange stolen{};
 	uint32_t ggc=0;
 	uint64_t ecam=0;
-	if (!sPciLease || sPciLease->stolen(sConfigEpoch,&stolen.start,&stolen.bytes,&ggc,&ecam)!=B_OK
-		|| !ecam || !n150_copy::sampleNativeScanout(sPci,sArea,stolen,ggc,out)
+	if (!sPciLease || !sPciLease->check(sConfigEpoch) || !surface(sArea,sExpected)
+		|| sPciLease->stolen(sConfigEpoch,&stolen.start,&stolen.bytes,&ggc,&ecam)!=B_OK
+		|| !ecam || !n150_copy::sampleNativeScanout(sPci,sArea,stolen,ggc,out,&sScanTemporary)
 		|| !sPciLease->check(sConfigEpoch)) return false;
 	out.ecam={ecam,4096};
 	out.pciIdentity=uint32_t(sPci.device_id)<<16|sPci.vendor_id;
@@ -81,33 +110,75 @@ status_t scanout(uint64_t serial,n150_copy::NativeScanoutInfo* out)
 	mutex_lock(&sLock);
 	bool ok=sState.held(serial) && sPciLease;
 	if (ok) {
-		n150_copy::NativeScanoutInfo now{};
-		ok=sample(now) && n150_copy::sameNativeScanout(sBacking,now);
-		if (ok) *out=now;
+		ok=sample(sNow) && n150_copy::sameNativeScanout(sBacking,sNow);
+		if (ok) *out=sNow;
 		else sState.drop(serial,false);
 	}
 	mutex_unlock(&sLock);
 	return ok ? B_OK : B_NOT_ALLOWED;
 }
 
+bool current(uint64_t lease)
+{
+	if (!sState.held(lease)) return false;
+	const bool ok=sample(sNow)
+		&& n150_copy::sameNativeScanout(sBacking,sNow)
+		&& surface(sArea,sExpected) && sPciLease->check(sConfigEpoch);
+	// A stale caller cannot poison a valid holder. A failed check on
+	// the *live* generation cannot be repaired by observing it again.
+	if (!ok) sState.drop(lease,false);
+	return ok;
+}
+
+bool cloneReady(uint64_t serial)
+{
+	mutex_lock(&sLock);
+	const bool ok=serial && serial==sState.display() && !sState.lost()
+		&& !sState.renderBound() && !sPciLease && surface(sArea,sExpected);
+	if (ok) sShared=true; // sticky even on failed clone, no new exercise
+	mutex_unlock(&sLock);
+	return ok;
+}
+
+bool exclusive(uint64_t lease)
+{
+	mutex_lock(&sLock);
+	size_t length=0;
+	const auto* fb=static_cast<const frame_buffer_boot_info*>(
+		get_boot_item(FRAME_BUFFER_BOOT_INFO,&length));
+	area_info gop{},primary{};
+	// The panel ioctl is serialized by gLock. The independent firmware
+	// console is not. A writable/cloneable GOP is not an exclusion lease.
+	const bool ok=!sShared && current(lease) && fb && length>=sizeof(*fb)
+		&& fb->area>=0 && get_area_info(fb->area,&gop)==B_OK
+		&& gop.area==fb->area && gop.team==B_SYSTEM_TEAM
+		&& uintptr_t(gop.address)==fb->frame_buffer && gop.size>=kBytes
+		&& gop.lock==B_FULL_LOCK && gop.protection==B_KERNEL_READ_AREA
+		&& get_area_info(sArea,&primary)==B_OK && primary.protection==B_KERNEL_READ_AREA;
+	mutex_unlock(&sLock);
+	return ok;
+}
+
 status_t picture(uint64_t lease,void* copy,bool compare)
 {
 	mutex_lock(&sLock);
-	area_info info{};
 	status_t status=B_NOT_ALLOWED;
-	const size_t bytes=4800*1920;
-	if (copy && sState.held(lease) && sPciLease && sPciLease->check(sConfigEpoch)
-		&& get_area_info(sArea,&info)==B_OK && info.address && info.size>=bytes) {
+	const size_t bytes=kBytes;
+	const uintptr_t dstBase=uintptr_t(copy), srcBase=uintptr_t(sExpected.address);
+	if (copy && !(dstBase&3) && dstBase<=UINTPTR_MAX-bytes
+		&& (dstBase+bytes<=srcBase || (dstBase>=srcBase && dstBase-srcBase>=bytes))
+		&& current(lease)) {
 		// WC aperture. Read only the exact active linear surface.
 		asm volatile("mfence" ::: "memory");
-		auto* src=static_cast<const volatile uint32_t*>(info.address);
+		auto* src=static_cast<const volatile uint32_t*>(sExpected.address);
 		auto* dst=static_cast<uint32_t*>(copy);
 		status=B_OK;
 		for (size_t i=0;i<bytes/4;++i) {
 			if (!compare) dst[i]=src[i];
 			else if (dst[i]!=src[i]) { status=B_BAD_DATA; break; }
 		}
-		if (!sPciLease->check(sConfigEpoch)) status=B_NOT_ALLOWED;
+		asm volatile("mfence" ::: "memory");
+		if (!current(lease)) status=B_NOT_ALLOWED;
 	}
 	mutex_unlock(&sLock);
 	return status;
@@ -119,7 +190,7 @@ status_t hold(uint64_t* lease)
 	mutex_lock(&sLock);
 	const auto result=[&]() -> status_t {
 		if (!sState.display() || sState.renderBound() || sState.lost()
-			|| sPciLease || !surface(sArea)) return B_BUSY;
+			|| sPciLease || !surface(sArea,sExpected)) return B_BUSY;
 		auto status=get_module(RENKU_N150_PCI_LEASE,
 			reinterpret_cast<module_info**>(&sPciLease));
 		if (status!=B_OK) { sPciLease=nullptr; return status; }
@@ -130,7 +201,7 @@ status_t hold(uint64_t* lease)
 			return status;
 		}
 		if (sample(sBacking) && sState.take(sState.display(),*lease)) return B_OK;
-		if (sPciLease->release(sConfigEpoch)!=B_OK) return B_BUSY;
+		if (sScanTemporary>=0 || sPciLease->release(sConfigEpoch)!=B_OK) return B_BUSY;
 		put_module(RENKU_N150_PCI_LEASE);
 		sPciLease=nullptr; sConfigEpoch=0; sBacking={};
 		return B_BUSY;
@@ -143,7 +214,7 @@ bool check(uint64_t lease)
 {
 	mutex_lock(&sLock);
 	bool ok=sState.held(lease) && sPciLease;
-	if (ok && (!surface(sArea) || !sPciLease->check(sConfigEpoch))) {
+	if (ok && (!surface(sArea,sExpected,false) || !sPciLease->check(sConfigEpoch))) {
 		sState.drop(lease,false); // irreversible revocation on a live mismatch
 		ok=false;
 	}
@@ -156,7 +227,7 @@ status_t release(uint64_t lease,bool knownUnpublishedOrRetired)
 	mutex_lock(&sLock);
 	bool ok=false;
 	if (sState.held(lease) && sPciLease) {
-		if (knownUnpublishedOrRetired && sPciLease->release(sConfigEpoch)==B_OK) {
+		if (knownUnpublishedOrRetired && sScanTemporary<0 && sPciLease->release(sConfigEpoch)==B_OK) {
 			put_module(RENKU_N150_PCI_LEASE);
 			sPciLease=nullptr; sConfigEpoch=0; sBacking={};
 			ok=sState.drop(lease,true);
@@ -178,8 +249,8 @@ status_t ops(int32 op,...)
 	}
 	return B_BAD_VALUE;
 }
-n150_display_owner_info sOwner={{RENKU_N150_DISPLAY_OWNER,0,ops},
-	attach,detach,observe,hold,check,release,scanout,picture};
+n150_display_owner_info sOwner={{RENKU_N150_DISPLAY_OWNER,B_KEEP_LOADED,ops},
+	attach,detach,observe,hold,check,release,scanout,picture,&sPanel,exclusive,cloneReady};
 }
 extern "C" {
 module_info* modules[]={&sOwner.info,nullptr};

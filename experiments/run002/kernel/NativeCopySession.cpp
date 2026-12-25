@@ -20,6 +20,8 @@ NativeCopySession::NativeCopySession(DmaSession dma,NativePowerOwner power,
 		},
 		[](void* c,uint64_t) {
 			return static_cast<NativeCopySession*>(c)->fDma.cacheResume();
+		},{},[](void* c) {
+			return static_cast<NativeCopySession*>(c)->fDma.nativeStatus();
 		}}),
 	  fTopology({this,[](void* c,uint64_t epoch) { return static_cast<NativeCopySession*>(c)->powered(epoch); }}),
 	  fMmio(makeFence(this)),
@@ -95,17 +97,17 @@ int32_t NativeCopySession::start(DmaRange regs,GgttSpan allowed,NativeWakeProfil
 }
 JobStatus NativeCopySession::prepare(uint64_t client,Pattern p)
 {
-	return fReady ? fController.queue().prepare(client,p) : JobStatus::Blocked;
+	return fReady && !fDma.nativeStatus() ? fController.queue().prepare(client,p) : JobStatus::Blocked;
 }
 JobStatus NativeCopySession::prepareBlt(uint64_t client,const BltRequest& request,
 	const void* source,void* destination)
 {
-	return fReady ? fController.queue().prepareBlt(client,request,source,destination)
+	return fReady && !fDma.nativeStatus() ? fController.queue().prepareBlt(client,request,source,destination)
 		: JobStatus::Blocked;
 }
 JobStatus NativeCopySession::submit(uint64_t client,uint64_t deadline)
 {
-	return fReady ? fController.queue().submit(client,deadline) : JobStatus::Blocked;
+	return fReady && !fDma.nativeStatus() ? fController.queue().submit(client,deadline) : JobStatus::Blocked;
 }
 JobStatus NativeCopySession::poll(Check& c)
 {

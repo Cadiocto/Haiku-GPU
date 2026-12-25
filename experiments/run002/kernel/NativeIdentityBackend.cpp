@@ -52,7 +52,7 @@ bool NativeIdentityBackend::retain(IdentityInventory& out)
 			|| !fDisplay->check_display(fEpoch)) return true;
 		fAreas[i]=map_physical_memory("n150 leased VT-d status UC",at,B_PAGE_SIZE,
 			B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,B_KERNEL_READ_AREA,&fRegisters[i]);
-		if (fAreas[i]<0) return true;
+		if (fAreas[i]<0 || !fRegisters[i]) return true;
 	}
 	if (!scanoutStillHeld(fEpoch)) return true;
 	out={fDmar,fScanout.bar0,fScanout.bar2,fScanout.stolen,fScanout.backing.physical,

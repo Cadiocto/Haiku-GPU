@@ -1,3 +1,9 @@
+## 2026-12-26 · уточнение CP37-D
+
+За последней CI #92 последовала SMAP PANIC на устройстве. После локального исправления есть [результаты хоста](../evidence/CP37D-SMAP-HOST-2026-12-26.md). Допуск к BCS0 остаётся закрытым из-за возможной записи консоли GOP. Новых нативных или физических данных нет. Указания по прежним загрузкам ниже относятся к истории.
+
+---
+
 ## MASTER HANDOFF UPDATE — OWNER PHYSICAL RUN #92 · 2026-12-25
 
 **Remote baseline:** authorized branch `fix/intel-extreme-n150`; incoming HEAD `28aa06d79580cfe1ea8f92fe6714fe2bf06cb8a3`. Latest code commit and Run #92 build source: `d21536d3e067db588e43c2033e6e4b57cb590930`. Two intervening commits are documentation-only. Pinned RenkuOS source: `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`.

@@ -4,8 +4,19 @@
 #include <module.h>
 #include <PCI.h>
 #include <stdint.h>
-#define RENKU_N150_DISPLAY_OWNER "generic/n150_display_owner/v4"
+#define RENKU_N150_DISPLAY_OWNER "generic/n150_display_owner/v5"
+#define RENKU_N150_PANEL_CUSTODY_VERSION 1
 namespace n150_copy { struct NativeScanoutInfo; }
+
+// Resident storage. Publisher writes under gLock, before attach or after
+// detach. Quarantined IDs must outlive the disposable driver and intel_info.
+struct n150_panel_record {
+    int32_t area=-1, temporary=-1, orphan=-1;
+    void* address=nullptr;
+    uint64_t physical=0;
+    uint32_t spec=0, protection=0, pitch=0;
+    bool retained=false;
+};
 
 // Kernel-only coexistence protocol. No user pointer or GPU commands.
 struct n150_display_owner_info {
@@ -24,5 +35,8 @@ struct n150_display_owner_info {
 	status_t (*scanout)(uint64_t lease,n150_copy::NativeScanoutInfo*);
 	// Kernel-owned storage only, never mapped to a client.
 	status_t (*picture)(uint64_t lease,void* copy,bool compare);
+    n150_panel_record* panel=nullptr;
+    bool (*exclusive)(uint64_t lease)=nullptr;
+    bool (*clone_ready)(uint64_t publisher)=nullptr;
 };
 #endif

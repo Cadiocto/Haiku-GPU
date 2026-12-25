@@ -13,7 +13,7 @@ struct NativeScanoutInfo {
 	uint8_t revision;
 };
 bool sampleNativeScanout(const pci_info&,int32_t panel,DmaRange stolen,uint32_t ggc,
-	NativeScanoutInfo&);
+	NativeScanoutInfo&,int32_t* retainedArea=nullptr);
 bool sameNativeScanout(const NativeScanoutInfo&,const NativeScanoutInfo&);
 }
 #endif

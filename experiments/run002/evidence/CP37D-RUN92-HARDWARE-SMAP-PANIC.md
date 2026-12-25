@@ -1,3 +1,9 @@
+## 2026-12-26 · уточнение CP37-D
+
+За последней CI #92 последовала SMAP PANIC на устройстве. После локального исправления есть [результаты хоста](CP37D-SMAP-HOST-2026-12-26.md). Допуск к BCS0 остаётся закрытым из-за возможной записи консоли GOP. Новых нативных или физических данных нет. Указания по прежним загрузкам ниже относятся к истории.
+
+---
+
 # Owner Physical Run #92 — SMAP panic evidence and next task
 
 Date received: 2026-12-25. This document contains the redacted textual engineering record only. Original photograph, proof files and diagnostic ZIPs remain in the private owner handoff ZIP and are not published to GitHub.

@@ -93,6 +93,8 @@ int main()
 	handoff.failure=failure; handoff.dmaState=dmaState; handoff.cleanup=cleanup;
 	assert(!handoff.complete());
 	handoff.cachePolicy=cachePolicy;
+	assert(!handoff.complete());
+	handoff.workStatus=[](void*,uint64_t)->int32_t { return 0; };
 	assert(handoff.complete());
 
 	// The production DmaSession factory must pass the owner epoch unchanged.

@@ -175,13 +175,14 @@ status_t launch()
 	result.outcome=n150_finish_outcome(result,blocked,retained);
 	if (result.outcome==N150_HARDWARE_PASSED) {
 		n150_platform_contract_info* c=nullptr;
-		n150_platform_status detail{};
+		n150_platform_status_v2 proof{};
+		bool clean=false;
 		if (get_module(RENKU_N150_PLATFORM_CONTRACT,reinterpret_cast<module_info**>(&c))==B_OK) {
-			if (c && c->diagnostics) c->diagnostics(&detail);
+			clean=c && c->diagnosticsV2 && c->diagnosticsV2(&proof)==B_OK
+				&& n150_candidate_clean_return(proof);
 			put_module(RENKU_N150_PLATFORM_CONTRACT);
 		}
-		if (!detail.liveBoot || !detail.parked || !detail.restored || detail.picture!=1
-			|| !detail.formatKnown || !detail.selectedAw || detail.phase!=N150_COMPLETE) {
+		if (!clean) {
 			result.outcome=N150_FAILED;
 			result.verified=0; // no end-to-end pass when the panel changed
 			latchCandidateFailure(N150_FAIL_STAGE_DMA_RESTORE,

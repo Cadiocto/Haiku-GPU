@@ -213,6 +213,15 @@ void NativeTranslatedDma::reportCachePolicy(uint64_t epoch,const CachePolicyDiag
 		fHandoff.cachePolicy(fHandoff.cookie,epoch,evidence);
 }
 
+bool NativeTranslatedDma::workAllowed()
+{
+	if (fFirstFailure || !epoch() || !fHandoff.workStatus) return false;
+	const auto status=fHandoff.workStatus(fHandoff.cookie,epoch());
+	if (status!=B_OK)
+		latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_SCANOUT_REVALIDATION,status);
+	return status==B_OK;
+}
+
 bool NativeTranslatedDma::parkForCachePolicy()
 {
 	const uint64_t e=epoch();
@@ -222,7 +231,10 @@ bool NativeTranslatedDma::parkForCachePolicy()
 		|| !verify(e) || !fScope.scanoutStillHeld(e) || !matchPrior())
 		return false;
 	fCacheParkAttempted=true; // partial park must remain owned until explicit resume
-	if (!fHandoff.park(fHandoff.cookie,e)) return false;
+	if (!fHandoff.park(fHandoff.cookie,e)) {
+		(void)workAllowed(); // propagate the precise underlying refusal
+		return false;
+	}
 	if (!fHandoff.parked(fHandoff.cookie,e)) return false;
 	fCacheParked=true;
 	return verify(e) && fScope.scanoutStillHeld(e) && matchPrior()
@@ -248,6 +260,7 @@ bool NativeTranslatedDma::unparkAfterCachePolicy()
 	}
 	fCacheParkAttempted=false;
 	fCacheParked=false;
+	(void)workAllowed(); // cleanup may succeed despite a comparison failure
 	if (!fScope.scanoutStillHeld(e) || !matchPrior() || !verify(e)) {
 		fPriorLost=true;
 		latchFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_SCANOUT_REVALIDATION,B_NOT_ALLOWED);
@@ -444,6 +457,7 @@ CopyMemoryPolicy NativeTranslatedDma::policy(uint64_t e)
 }
 bool NativeTranslatedDma::hold()
 {
+	if (!workAllowed()) return false;
 	if (fAttached) {
 		latchFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_LEASE_BUSY,B_BUSY);
 		return false;
@@ -522,6 +536,7 @@ bool NativeTranslatedDma::seal()
 	if (!fHandoff.park(fHandoff.cookie,e) || !fScope.scanoutStillHeld(e)
 		|| !matchPrior() || !verify(e) || !fHandoff.parked(fHandoff.cookie,e))
 		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_NOT_ALLOWED),false;
+	if (!workAllowed()) return false;
 	setDmaState(N150_DMA_ATTEMPTED);
 	const bool activated=fRegisters.activate(fImage.fRoot,fImage.fAw);
 	// A refused or partially executed command is not a revocation proof.
@@ -553,6 +568,9 @@ bool NativeTranslatedDma::seal()
 		return false;
 	}
 	fParkAttempted=false;
+	// If the first comparison failed, drop() must re-park and restore
+	// the active root. Never stage the GGTT or issue a command.
+	if (!workAllowed()) return false;
 	record(N150_ACTIVE);
 	return true;
 }
@@ -600,6 +618,7 @@ bool NativeTranslatedDma::drop()
 		}
 		fParkAttempted=false;
 	}
+	(void)workAllowed(); // record a post-retirement mismatch independently
 	if (fImage.discard()!=B_OK) return false;
 	fAttached=false;
 	return true;

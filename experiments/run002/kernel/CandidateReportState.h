@@ -100,10 +100,31 @@ inline bool n150_validate_candidate_report_v4(const n150_candidate_result& resul
 		return false;
 	const auto& cache=x.cache;
 	const auto& report=x.snapshot.snapshot;
-	// Before NativeCachePolicy::open() completed, every refusal must align
-	// with the immutable top-level acquire_policy failure, not a later summary.
+	// Quiesce can fail inside the platform before the policy wrapper.
+	// Only the matching pre-submit stage, reason and status are admissible.
 	if (cache.reason!=n150_copy::CACHE_POLICY_NONE
 		&& !(cache.validFlags&n150_copy::CACHE_VALID_OPEN_COMPLETE)) {
+		if (cache.reason==n150_copy::CACHE_POLICY_QUIESCE_FAILED
+			&& report.failureStage!=N150_FAIL_STAGE_ACQUIRE_POLICY) {
+			const bool scan=report.firstFailure==N150_FAIL_SCANOUT_REVALIDATION
+				&& report.v1.picture==2 && (report.failureStage==N150_FAIL_STAGE_DMA_TRANSITION
+					|| report.failureStage==N150_FAIL_STAGE_DMA_RESTORE);
+			const bool park=report.failureStage==N150_FAIL_STAGE_DMA_TRANSITION
+				&& (report.firstFailure==N150_FAIL_ENGINE_PARK_REJECTED
+					|| report.firstFailure==N150_FAIL_ROUTE_LEASE_LOST);
+			return (scan || park) && report.nativeStatus==cache.nativeStatus
+				&& cache.stage==n150_copy::CACHE_STAGE_POLICY
+				&& cache.item==n150_copy::CACHE_ITEM_OWNER
+				&& (cache.validFlags&n150_copy::CACHE_VALID_VIEW_MOCS_PAT)
+				&& (cache.validFlags&n150_copy::CACHE_VALID_VIEW_L3CC)
+				&& !(cache.validFlags&n150_copy::CACHE_VALID_TABLES_READY)
+				&& report.dmaTransition==N150_DMA_NOT_STARTED && report.gpuSubmission==N150_GPU_NONE
+				&& report.verification==N150_VERIFY_NONE && result.startup!=0
+				&& x.snapshot.cleanupReported && (result.teardown!=0
+					|| (result.startup==report.nativeStatus && cache.cleanupStatus==0
+						&& (cache.validFlags&n150_copy::CACHE_VALID_CLEANUP_COMPLETE)
+						&& cache.cleanupFirstError==n150_copy::CACHE_POLICY_STATUS_UNSET));
+		}
 		if (report.firstFailure!=N150_FAIL_MEMORY_POLICY_REJECTED
 			|| report.failureStage!=N150_FAIL_STAGE_ACQUIRE_POLICY)
 			return false;

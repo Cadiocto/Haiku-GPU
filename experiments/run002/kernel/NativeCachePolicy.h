@@ -38,6 +38,7 @@ struct CachePowerGuard {
 	bool (*quiesced)(void*,uint64_t)=nullptr;
 	bool (*unquiesce)(void*,uint64_t)=nullptr;
 	CachePolicyIo io{};
+	int32_t (*primary)(void*)=nullptr;
 };
 class NativeCachePolicy {
 public:

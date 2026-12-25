@@ -41,7 +41,13 @@ bool reserved(DmaRange r)
 	}
 	return true;
 }
-bool plane(DmaRange bar,uint64_t offset)
+bool removeTemporary(area_id area,int32_t* retained)
+{
+	if (delete_area(area)==B_OK) return true;
+	if (retained) *retained=area;
+	return false;
+}
+bool plane(DmaRange bar,uint64_t offset,int32_t* retained)
 {
 	const DmaRange r{bar.start+0x70000,0x4000};
 	if (!contains(bar,r) || !reserved(r)) return false;
@@ -49,6 +55,7 @@ bool plane(DmaRange bar,uint64_t offset)
 	const auto area=map_physical_memory("n150 held scanout plane UC",r.start,r.bytes,
 		B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,B_KERNEL_READ_AREA,&map);
 	if (area<0) return false;
+	if (!map) { removeTemporary(area,retained); return false; }
 	unsigned enabled=0,exact=0;
 	bool stable=true;
 	for (unsigned i=0;i<4;++i) {
@@ -61,14 +68,15 @@ bool plane(DmaRange bar,uint64_t offset)
 		++enabled;
 		exact+=n150_plane(ctl,pitch,pos,dim,surf,off,offset,4800);
 	}
-	return delete_area(area)==B_OK && stable && enabled==1 && exact==1;
+	return removeTemporary(area,retained) && stable && enabled==1 && exact==1;
 }
 bool equal(DmaRange a,DmaRange b) { return a.start==b.start && a.bytes==b.bytes; }
 }
 
 bool sampleNativeScanout(const pci_info& p,int32_t panel,DmaRange stolen,uint32_t ggc,
-	NativeScanoutInfo& out)
+	NativeScanoutInfo& out,int32_t* retained)
 {
+	if (retained && *retained>=0) return false;
 	NativeScanoutInfo tmp{};
 	tmp.bar0=getBar(p,0); tmp.bar2=getBar(p,2); tmp.stolen=stolen;
 	if (!validRange(tmp.bar0) || !validRange(tmp.bar2) || stolen.bytes>(UINT64_C(512)<<20)
@@ -82,12 +90,12 @@ bool sampleNativeScanout(const pci_info& p,int32_t panel,DmaRange stolen,uint32_
 			tmp.bar2.start,tmp.bar2.bytes,boot->physical_frame_buffer)) return false;
 	area_info info{};
 	physical_entry region{};
-	if (get_area_info(panel,&info)!=B_OK || !info.address || info.size<4800*1920
+	if (get_area_info(panel,&info)!=B_OK || !info.address || info.size!=4800*1920
 		|| get_memory_map(info.address,4800*1920,&region,1)!=B_OK
 		|| region.address!=boot->physical_frame_buffer || region.size!=4800*1920) return false;
 	const auto start=region.address-tmp.bar2.start;
 	ScanoutWindow window{};
-	if (!plane(tmp.bar0,start)
+	if (!plane(tmp.bar0,start,retained)
 		|| !scanoutWindow(tmp.bar0,tmp.bar2,region.address,ggc,window)
 		|| !reserved({window.mmio,window.bytes})) return false;
 	auto* words=static_cast<uint64_t*>(malloc(kScanoutPages*sizeof(uint64_t)));
@@ -96,16 +104,17 @@ bool sampleNativeScanout(const pci_info& p,int32_t panel,DmaRange stolen,uint32_
 	const auto area=map_physical_memory("n150 held scanout GGTT UC",window.mmio,window.bytes,
 		B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,B_KERNEL_READ_AREA,&map);
 	if (area<0) { free(words); return false; }
+	if (!map) { removeTemporary(area,retained); free(words); return false; }
 	const auto* ptes=static_cast<const volatile uint64_t*>(map)+window.firstEntry;
 	for (unsigned i=0;i<kScanoutPages;++i) words[i]=ptes[i];
 	bool ok=true;
 	for (unsigned i=0;i<kScanoutPages;++i) {
 		if (ptes[i]!=words[i]) { ok=false; break; }
 	}
-	if (delete_area(area)!=B_OK) ok=false;
+	if (!removeTemporary(area,retained)) ok=false;
 	if (ok) ok=collectScanout(words,kScanoutPages,tmp.backing)==ScanoutRead::Observed;
 	free(words);
-	if (!ok || !plane(tmp.bar0,start)) return false;
+	if (!ok || !plane(tmp.bar0,start,retained)) return false;
 	for (unsigned i=0;i<tmp.backing.runs;++i)
 		if (!contains(stolen,tmp.backing.physical[i])) return false;
 	tmp.active={start,4800*1920};

@@ -53,6 +53,7 @@ done
 	-Iheaders/private/graphics/intel_extreme tests/run002_native_scanout.cpp \
 	experiments/run002/owner/NativeScanout.cpp -o "$work/native-scanout"
 "$work/native-scanout"
+bash tests/run002-panel/run.sh
 "$cxx" "${flags[@]}" tests/run002_rcs_context.cpp experiments/run002/rcs/RcsContext.cpp -o "$work/rcs-context"
 "$work/rcs-context"
 "$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 tests/run002_pinned_vm.cpp \

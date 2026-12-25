@@ -21,7 +21,7 @@ bool gKernelShutdown=false;
 static unsigned pciRefs,maps,deletes,liveMaps;
 static uint64_t mapOffsets[128],deleteOffsets[128];
 static unsigned mapPermissions[128];
-static int32_t failMapOffset=-1;
+static int32_t failMapOffset=-1, nullMapOffset=-1;
 static uint64_t timeNow;
 int64_t system_time() { return ++timeNow; }
 status_t snooze(int64_t us) { timeNow+=us; return B_OK; }
@@ -70,6 +70,7 @@ area_id map_physical_memory(const char*,uint64_t start,size_t n,unsigned flags,u
 		default: assert(false);
 	}
 	assert(n<=sizeof(table));
+	if (nullMapOffset==int32_t(off)) *out=nullptr;
 	++liveMaps;
 	return ++maps;
 }
@@ -166,6 +167,17 @@ int main()
 	assert(mmio.detachEngine() && engine[0x080/4]==0x24000 && (engine[0x3a0/4]&65535)==0x303);
 	assert(mmio.restore() && mmio.close()==B_OK && deletes==3 && !liveMaps && !pciRefs);
 	for (auto b:table) assert(b==0);
+	// A nonnegative ID can still come back with no usable virtual view.
+	// Inject the fault in each of the three exact offsets seen above.
+	for (int i=0;i<3;++i) {
+		nullMapOffset=int32_t(mapOffsets[i]);
+		const auto before=maps;
+		assert(mmio.open(17,allowed)==B_BAD_DATA && !liveMaps && !pciRefs);
+		assert(maps==before+unsigned(i)+1 && deletes==maps);
+		for (int j=0;j<=i;++j) assert(deleteOffsets[before+j]==mapOffsets[i-j]);
+	}
+	nullMapOffset=-1;
+	puts("PASS null MMIO views, GGTT / BCS0 / flush, IDs retired in reverse order");
 	emulateModeMasks=true;
 	engine[0x29c/4]=0;      // legacy mode
 	engine[0x09c/4]=0x300;  // stopped and idle

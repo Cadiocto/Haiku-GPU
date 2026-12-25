@@ -8,6 +8,15 @@
 extern "C" module_info* modules[];
 bool gKernelShutdown=false;
 #include "NativeCache.h"
+#include "NativeCopySession.h"
+#include "CandidateBootExercise.h"
+#include "CandidateBootProfile.h"
+#include "CandidateReportState.h"
+#include "NativePciLease.h"
+#include "NativeAmlVtd.h"
+extern n150_candidate_boot_exercise gN150BootExercise;
+extern n150_candidate_boot_profile gN150VendorProfile;
+extern int runReport(int);
 #include "CopyJob.h"
 #include "BcsContext.h"
 #include "GgttReservation.h"
@@ -40,9 +49,21 @@ constexpr unsigned priorPageCount=6; // Fixture backs exactly six predecessor ta
 uint64_t va=0x5000000;
 enum ProviderCase { Other, Cold, Installed, GuC, LostPark, WakeTimeout, ChangedPicture, NoWriter,
 	MissingRoot, RootInRmrr, UnknownChild, ForeignSlot, OldWalk, LargeLeaf, Drift,
-	MapFail, MapNull, RouteLost, VmRoot, UnmapFail, InteriorRmrr, GrantNoEfi, GrantInvalidEfi, ProviderEnd };
+	MapFail, MapNull, RouteLost, VmRoot, UnmapFail, InteriorRmrr, GrantNoEfi, GrantInvalidEfi, Gap, FirstCompare, NextCapture, PictureDelete, PictureNull,
+	PolicyRefuse, PolicyCleanup, Writer, PolicyCompare, BootRefuse, BootCleanup, BootCompare, BootWriter, ProviderEnd };
 ProviderCase boot=Other;
 bool sLoseRcsStop=false;
+uint32_t imageWord=0x456789ab;
+uint32_t images[2]{};
+bool buffers[2]{};
+unsigned takes,compares,removals;
+bool injectFailure=false;
+
+n150_candidate_result ledger{};
+n150_candidate_boot_exercise exercise{};
+module_info fake[3]{};
+bool isExercise() { return boot>=BootRefuse && boot<ProviderEnd; }
+bool isPolicy() { return boot==PolicyRefuse || boot==PolicyCleanup || boot==PolicyCompare; }
 uint32_t regs[0x1e0000/4]{};
 uint32_t& reg(unsigned offset) { return regs[offset/4]; }
 void modelPost()
@@ -55,6 +76,10 @@ void modelPost()
 			if (b==0x2000 && sLoseRcsStop) mode&=~0x200u;
 			else mode=(mode&0x100)|0x200;
 		}
+	}
+	if (isExercise()) {
+		reg(0xd84)=reg(0xa278)&1;
+		reg(0x130044)=reg(0xa188)&1;
 	}
 	if (boot!=WakeTimeout) {
 		reg(0xd50)=reg(0xa540)&1;
@@ -207,7 +232,19 @@ n150_display_owner_info display{{},nullptr,nullptr,nullptr,
 		return B_OK;
 	},[](uint64_t e,void* copy,bool compare)->status_t {
 		assert(boot!=Other && e==71 && copy && f.display);
-		return compare && boot==ChangedPicture ? B_BAD_DATA:B_OK;
+		auto& word=*static_cast<uint32_t*>(copy);
+		if (!compare) {
+			++takes;
+			if (boot==PolicyRefuse || boot==PolicyCleanup || boot==BootRefuse || boot==BootCleanup
+				|| (boot==NextCapture && injectFailure))
+				return B_NOT_ALLOWED;
+			word=imageWord;
+			return B_OK;
+		}
+		++compares;
+		if (boot==ChangedPicture || ((boot==FirstCompare || boot==PolicyCompare || boot==BootCompare) && compares==1))
+			return B_BAD_DATA;
+		return word==imageWord ? B_OK:B_BAD_DATA;
 	}};
 NativeVtdRetention retention{nullptr,
 	[](void*,uint64_t e,const DmarLayout&,const NativeScanoutInfo&){
@@ -248,7 +285,7 @@ NativeTranslatedHandoff handoff{nullptr,
 	// Keep the integration mock on the same contract and validate every report.
 	[](void*,uint64_t epoch,const CachePolicyDiagnostic& evidence) {
 		assert(epoch==71 && validCachePolicyDiagnostic(evidence));
-	}};
+	},[](void*,uint64_t)->int32_t { return B_OK; }};
 }
 namespace n150_copy {
 bool sameNativeScanout(const NativeScanoutInfo& a,const NativeScanoutInfo& b)
@@ -257,6 +294,7 @@ bool sameNativeScanout(const NativeScanoutInfo& a,const NativeScanoutInfo& b)
 	return a.active.bytes==b.active.bytes && a.backing.pages==b.backing.pages
 		&& a.backing.physical[0].start==b.backing.physical[0].start;
 }
+bool syncPinnedCpuPages(const DmaPage*,size_t) { abort(); }
 bool syncPinnedVtdTables(void* p,size_t pages)
 {
 	assert(p==f.sl && f.slLive && pages==f.nTables);
@@ -269,7 +307,32 @@ status_t get_module(const char* name,module_info** out)
 	if (!strcmp(name,RENKU_N150_DMAR_MODULE)) *out=&dmar.info;
 	else if (!strcmp(name,RENKU_N150_DISPLAY_OWNER)) *out=&display.info;
 	else if (!strcmp(name,RENKU_N150_PLATFORM_CONTRACT)) *out=modules[0];
-	else return B_NOT_SUPPORTED;
+	else if (!strcmp(name,RENKU_N150_PLATFORM_REPORT_V3)) *out=modules[1];
+	else if (!strcmp(name,RENKU_N150_PLATFORM_REPORT_V4)) *out=modules[2];
+	else if (!strcmp(name,RENKU_N150_BOOT_EXERCISE))
+		*out=isExercise()?&gN150BootExercise.info:&exercise.info;
+	else if (isExercise() && !strcmp(name,RENKU_N150_BOOT_PROFILE))
+		*out=&gN150VendorProfile.info;
+	else if (isExercise() && !strcmp(name,RENKU_N150_AML_VTD)) {
+		static uint64_t epoch=0;
+		static n150_aml_vtd_info aml{{RENKU_N150_AML_VTD,0,nullptr},
+			[](uint64_t e,const AmlRange* r,size_t n)->status_t {
+				assert(e && !epoch && r && n==5 && f.display && !f.power);
+				epoch=e; f.power=true; return B_OK;
+			},[](uint64_t e){ return e && e==epoch && f.power; },
+			[](uint64_t e)->status_t {
+				assert(e && epoch==e && f.power && !f.pictureLive);
+				epoch=0; f.power=false; f.released=true; return B_OK;
+			}};
+		*out=&aml.info;
+	}
+	else {
+		const char* known[]={RENKU_N150_BOOT_PROFILE,RENKU_N150_PCI_LEASE,RENKU_N150_AML_VTD};
+		for (unsigned i=0;i<3;++i) if (!strcmp(name,known[i])) {
+			fake[i].name=known[i]; *out=&fake[i]; return B_OK;
+		}
+		return B_NOT_SUPPORTED;
+	}
 	return B_OK;
 }
 status_t put_module(const char*) { return B_OK; }
@@ -335,9 +398,11 @@ area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsig
 		// The display snapshot is not the translated DMA payload. It must
 		// also be available for the second all-engine park while the new
 		// VT-d root is active and before the predecessor is restored.
-		assert(f.display && !f.pictureLive);
-		static unsigned char copy;
-		*out=&copy; f.pictureLive=true; return 32;
+		assert(f.display && !(buffers[0] && buffers[1]));
+		const int i=buffers[0]?1:0;
+		buffers[i]=true;
+		*out=boot==PictureNull ? nullptr:&images[i];
+		f.pictureLive=true; return 32+i;
 	}
 	// DMA backing and new SLPT allocations must remain inactive until the
 	// translated epoch is explicitly attached.
@@ -349,10 +414,14 @@ area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsig
 }
 status_t delete_area(area_id id)
 {
-	if (boot!=Other && id>=100) return B_OK;
-	if (boot!=Other && id==32) {
-		assert(f.pictureLive);
-		f.pictureLive=false;
+	if (boot!=Other && id>=100)
+		return (boot==PolicyCleanup || boot==BootCleanup) && id==104 ? B_BUSY:B_OK;
+	if (boot!=Other && (id==32 || id==33)) {
+		assert(f.pictureLive && buffers[id-32]);
+		++removals;
+		if (boot==PictureDelete) return B_BUSY;
+		buffers[id-32]=false;
+		f.pictureLive=buffers[0] || buffers[1];
 		return B_OK;
 	}
 	if (boot==UnmapFail && id==20) return B_BUSY;
@@ -541,6 +610,10 @@ bool runPair(DmaSession dma,Mode m)
 	}
 	if (job.submit(3,deadline)!=JobStatus::Submitted || job.poll(check)!=JobStatus::Pending)
 		return false;
+	if (boot==Gap) {
+		assert(f.active && f.entered && !f.released);
+		imageWord^=1; // after seal unpark, before retirement and drop park
+	}
 	p.complete();
 	if (m==PairLoseDma) f.put(32,fw+4096);
 	auto result=job.poll(check);
@@ -749,6 +822,10 @@ bool bootOwner(ProviderCase kind)
 {
 	sLoseRcsStop=false;
 	boot=kind;
+	display.info.name=RENKU_N150_DISPLAY_OWNER;
+	display.exclusive=[](uint64_t e){ return e==71 && boot!=Writer && boot!=BootWriter && f.display; };
+	exercise.info.name=RENKU_N150_BOOT_EXERCISE;
+	exercise.report=[](n150_candidate_result* r)->status_t{ *r=ledger; return B_OK; };
 	f.init(PairOk,FourOnly);
 	switch (kind) {
 		case GrantNoEfi: f.mode=NoEfi; break;
@@ -769,6 +846,27 @@ bool bootOwner(ProviderCase kind)
 	reg(0x130044)=reg(0xd84)=1; reg(0xc000)=kind==GuC ? 0:1;
 	auto* c=reinterpret_cast<n150_platform_contract_info*>(modules[0]);
 	assert(!strcmp(c->info.name,RENKU_N150_PLATFORM_CONTRACT) && c->info.ops(B_MODULE_INIT)==B_OK);
+	if (isExercise()) {
+		reg(0xd84)=reg(0x130044)=0;
+		assert(gN150VendorProfile.info.ops(B_MODULE_INIT)==B_OK);
+		assert(gN150BootExercise.info.ops(B_MODULE_INIT)==B_OK);
+		const auto rc=gN150BootExercise.start_once();
+		assert(rc!=B_OK && gN150BootExercise.report(&ledger)==B_OK);
+		assert(gN150BootExercise.start_once()==B_NOT_ALLOWED);
+		n150_platform_status_v2 proof{};
+		assert(c->diagnosticsV2(&proof)==B_OK);
+		printf("boot exercise case=%u start=%d teardown=%d rc=%d outcome=%u reason=%s takes=%u released=%u\n",
+			unsigned(kind),ledger.startup,ledger.teardown,rc,ledger.outcome,
+			n150_failure_name(proof.firstFailure),takes,unsigned(f.released));
+		fflush(stdout);
+		assert(!ledger.submitted && !ledger.verified && !f.commands && !f.entered && takes==(kind==BootCompare ? 2u:1u));
+		assert(proof.v1.picture==2 && proof.v1.phase!=N150_COMPLETE);
+		assert(ledger.outcome==(kind==BootCleanup ? N150_QUARANTINED : N150_BLOCKED));
+		assert(f.released==(kind!=BootCleanup) && f.display==!f.released);
+		assert(ledger.startup==(kind==BootCleanup ? B_BUSY : kind==BootCompare ? B_BAD_DATA:B_NOT_ALLOWED));
+		return proof.firstFailure==N150_FAIL_SCANOUT_REVALIDATION && runReport(0)==0
+			&& runReport(1)==2 && runReport(2)==2;
+	}
 	Qualified46d4 p{};
 	const auto got=c->describe(&p);
 	if (kind==Installed) return got!=B_OK && !f.display && !f.commands;
@@ -789,6 +887,36 @@ bool bootOwner(ProviderCase kind)
 	NativeIdentityBackend scope(held);
 	NativeTranslatedDma native(scope,callbacks);
 	const auto session=dmaSession(native);
+	if (isPolicy()) {
+		reg(0xd84)=reg(0x130044)=0;
+		auto live=[](void*,uint64_t e){ return e==71 && f.display && f.power; };
+		NativePowerOwner power{nullptr,[](void*,uint64_t e,DmaRange) {
+			reg(0xd84)=reg(0xa278)&1;
+			reg(0x130044)=reg(0xa188)&1;
+			return e==71 && f.display && f.power;
+		}};
+		NativeCopySession copy(session,power,{nullptr,live,live},{},{});
+		ledger.version=RENKU_N150_BOOT_RESULT_VERSION; ledger.size=sizeof ledger;
+		ledger.startup=copy.start(p.bar0,p.ggttAllowed,{0x46d4,0,true});
+		assert(ledger.startup!=B_OK && !f.commands && !f.entered && takes);
+		ledger.teardown=copy.stop();
+		ledger.copy=ledger.fill=uint32_t(JobStatus::Blocked);
+		ledger.copyResult=ledger.fillResult=uint32_t(Result::BadInput);
+		ledger.elapsedUs=100;
+		ledger.outcome=n150_finish_outcome(ledger,ledger.startup==B_NOT_ALLOWED
+			|| ledger.startup==B_BAD_DATA,ledger.teardown!=B_OK);
+		assert((kind==PolicyCleanup)==(ledger.teardown!=B_OK));
+		assert((kind==PolicyCleanup)==copy.resident());
+		assert(f.released==(kind!=PolicyCleanup));
+		n150_platform_status_v2 details{};
+		assert(c->diagnosticsV2(&details)==B_OK);
+		printf("session refusal case=%u start=%d teardown=%d reason=%s released=%d\n",
+			unsigned(kind),ledger.startup,ledger.teardown,n150_failure_name(details.firstFailure),int(f.released));
+		const int rc=runReport(false);
+		assert(ledger.startup==(kind==PolicyCleanup ? B_BUSY : kind==PolicyCompare ? B_BAD_DATA:B_NOT_ALLOWED));
+		return details.firstFailure==N150_FAIL_SCANOUT_REVALIDATION && rc==0
+			&& runReport(true)==2;
+	}
 	if (kind==GrantNoEfi || kind==GrantInvalidEfi) {
 		const DmaLeaseResult result=session.acquire();
 		n150_platform_status_v2 detail{};
@@ -808,7 +936,7 @@ bool bootOwner(ProviderCase kind)
 			n150_failure_name(detail.firstFailure),detail.cleanupStatus==0?"OK":"RETAINED");
 		return ok;
 	}
-	if (kind>=MissingRoot) {
+	if (kind>=MissingRoot && kind<=InteriorRmrr) {
 		const DmaLeaseResult result=session.acquire();
 		n150_platform_status_v2 detail{};
 		const status_t diagStatus=c->diagnosticsV2(&detail);
@@ -879,6 +1007,35 @@ bool bootOwner(ProviderCase kind)
 	}
 	assert(session.acquire()==DmaLeaseResult::Ready);
 	va=kVaLimit-(2u<<20);
+	if (kind==FirstCompare || kind==NextCapture || kind==PictureDelete
+		|| kind==PictureNull || kind==Writer) {
+		const bool parked=session.cacheQuiesce();
+		const bool resumed=session.cacheResume();
+		n150_platform_status_v2 before{};
+		assert(c->diagnosticsV2(&before)==B_OK);
+		printf("cycle case=%u park=%d resume=%d takes=%u compares=%u retained=%d picture=%u\n",
+			unsigned(kind),parked,resumed,takes,compares,f.pictureLive,before.v1.picture);
+		fflush(stdout);
+		if (kind==Writer || kind==PictureNull)
+			return !parked && resumed && !compares && session.release() && !f.pictureLive;
+		if (kind==PictureDelete) return parked && resumed && !session.release() && f.pictureLive
+			&& f.display && f.power && removals==1;
+		assert(parked && resumed);
+		injectFailure=true;
+		const unsigned previous=compares;
+		const bool again=session.cacheQuiesce();
+		const bool closed=session.cacheResume();
+		n150_platform_status_v2 after{};
+		assert(c->diagnosticsV2(&after)==B_OK);
+		printf("repeat case=%u park=%d resume=%d takes=%u compares=%u picture=%u first=%s\n",
+			unsigned(kind),again,closed,takes,compares,after.v1.picture,n150_failure_name(after.firstFailure));
+		fflush(stdout);
+
+		return closed && (kind==FirstCompare ? again : !again)
+			&& (kind!=NextCapture || compares==previous)
+			&& after.v1.picture==2 && after.firstFailure==N150_FAIL_SCANOUT_REVALIDATION
+			&& !session.mapping.hold(session.mapping.cookie) && session.release();
+	}
 	if (kind==GuC || kind==WakeTimeout || kind==LostPark || kind==NoWriter) {
 		PinnedCopyMemory mem;
 		if (kind==NoWriter) gKernelShutdown=true;
@@ -894,9 +1051,23 @@ bool bootOwner(ProviderCase kind)
 		return released==B_BUSY && f.active && f.slLive && f.dataLive
 			&& f.pictureLive && f.display && f.power && !f.released;
 	}
+	if (kind==ChangedPicture) {
+		PinnedCopyMemory mem;
+		const auto rc=allocatePinnedCopy(mem,session.mapping,0,session.policy(71),true);
+		n150_platform_status_v2 proof{};
+		assert(c->diagnosticsV2(&proof)==B_OK);
+		return rc!=B_OK && !f.active && f.entered && !f.dataLive && !f.slLive
+			&& proof.v1.picture==2 && proof.v1.restored && proof.v1.parked
+			&& proof.firstFailure==N150_FAIL_SCANOUT_REVALIDATION && session.release();
+	}
 	if (!runPair(session,PairOk)) return false;
 	n150_platform_status detail{};
 	assert(c->diagnostics(&detail)==B_OK);
+	if (kind==Gap) {
+		printf("gap mutation: takes=%u compares=%u picture=%u restored=%u released=%u\n",
+			takes,compares,detail.picture,detail.restored,unsigned(f.released)); fflush(stdout);
+		return detail.picture==2 && detail.phase!=N150_COMPLETE && detail.restored && f.released;
+	}
 	return detail.cap==cap4 && detail.ecap==ecap4 && detail.formatKnown && detail.priorAw==2
 		&& detail.selectedAw==2 && detail.parked && detail.restored && detail.engines==31
 		&& detail.picture==(kind==ChangedPicture ? 2u:1u)
@@ -905,6 +1076,8 @@ bool bootOwner(ProviderCase kind)
 }
 int main()
 {
+	setvbuf(stdout,nullptr,_IONBF,0);
+
 	const pid_t test=fork();
 	assert(test>=0);
 	if (!test) { checkPresence(); _exit(0); }
@@ -917,6 +1090,7 @@ int main()
 	for (unsigned p=0;p<ProfileCount;++p)
 		if (!runProfile(Profile(p))) ok=false;
 	for (unsigned i=Cold;i<ProviderEnd;++i) {
+
 		const pid_t child=fork();
 		assert(child>=0);
 		if (!child) _exit(bootOwner(ProviderCase(i))?0:1);

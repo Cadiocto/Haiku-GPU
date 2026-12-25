@@ -31,8 +31,10 @@ struct NativeTranslatedHandoff {
 	void (*dmaState)(void*,uint64_t,uint32_t)=nullptr;
 	void (*cleanup)(void*,uint64_t,int32_t,uint32_t)=nullptr;
 	void (*cachePolicy)(void*,uint64_t,const CachePolicyDiagnostic&)=nullptr;
+	// Separate admission from recovery. Nonzero vetoes new work only.
+	int32_t (*workStatus)(void*,uint64_t)=nullptr;
 	bool complete() const { return grant && parked && reserved && park && unpark
-		&& record && failure && dmaState && cleanup && cachePolicy; }
+		&& record && failure && dmaState && cleanup && cachePolicy && workStatus; }
 };
 class NativeTranslatedDma {
 public:
@@ -56,6 +58,7 @@ public:
 	bool unparkAfterCachePolicy();
 private:
 	static VtdRegisterIo io(NativeTranslatedDma*);
+	bool workAllowed();
 	bool hold();
 	bool map(uint64_t,uint64_t&,bool writable);
 	bool seal();

@@ -184,6 +184,16 @@ bool NativeCachePolicy::snapshotTables()
 		fSavedL3[i]=read32(l3,kL3ccRegisterBase+i);
 		if (fSavedL3[i]==UINT32_MAX) return false;
 	}
+	// Check the entire original table twice before the first write.
+	// An unstable owner image cannot serve as rollback evidence.
+	if (!held(fEpoch) || !fOwner.quiesced(fOwner.cookie,fEpoch)) return false;
+	asm volatile("mfence" ::: "memory");
+	for (unsigned i=0;i<kGlobalMocsCount;++i)
+		if (read32(global,i)!=fSavedMocs[i]) return false;
+	for (unsigned i=0;i<kPrivatePatCount;++i)
+		if (read32(global,kPatRegisterBase+i)!=fSavedPat[i]) return false;
+	for (unsigned i=0;i<kL3ccCount;++i)
+		if (read32(l3,kL3ccRegisterBase+i)!=fSavedL3[i]) return false;
 	fSnapshotValid=true;
 	return held(fEpoch) && fOwner.quiesced(fOwner.cookie,fEpoch);
 }
@@ -449,8 +459,10 @@ int32_t NativeCachePolicy::open(uint64_t epoch,DmaRange bar)
 	// Global MOCS, PAT and L3CC are shared GT state. The platform callback
 	// stops every affected engine and proves the parked state before any write.
 	if (!quiesce()) {
-		fail(CACHE_POLICY_QUIESCE_FAILED,CACHE_ITEM_OWNER,CACHE_STAGE_POLICY,B_NOT_ALLOWED);
-		return B_BUSY;
+		const int32_t cause=fOwner.primary ? fOwner.primary(fOwner.cookie) : B_OK;
+		const int32_t status=cause!=B_OK ? cause : B_BUSY;
+		fail(CACHE_POLICY_QUIESCE_FAILED,CACHE_ITEM_OWNER,CACHE_STAGE_POLICY,status);
+		return status;
 	}
 	if (!snapshotTables()) {
 		fail(CACHE_POLICY_TABLE_INIT_FAILED,CACHE_ITEM_TABLES,CACHE_STAGE_POLICY,B_BAD_DATA);
@@ -464,6 +476,13 @@ int32_t NativeCachePolicy::open(uint64_t epoch,DmaRange bar)
 		fLost=true; // uncertain engine restart: retain maps, snapshot and owner
 		fail(CACHE_POLICY_QUIESCE_FAILED,CACHE_ITEM_OWNER,CACHE_STAGE_POLICY,B_BUSY);
 		return B_BUSY;
+	}
+	// Engine restart is a cleanup fact. A failed frame comparison
+	// still forbids opening this policy for use. close() restores tables.
+	const int32_t cause=fOwner.primary ? fOwner.primary(fOwner.cookie) : B_OK;
+	if (cause!=B_OK) {
+		fail(CACHE_POLICY_QUIESCE_FAILED,CACHE_ITEM_OWNER,CACHE_STAGE_POLICY,cause);
+		return cause;
 	}
 	fDiagnostic.validFlags|=CACHE_VALID_TABLES_READY;
 	publish();

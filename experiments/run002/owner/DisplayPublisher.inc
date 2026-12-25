@@ -19,11 +19,19 @@ status_t panelTrace(const char* stage,status_t code)
 
 status_t claimPanelOwner(const pci_info& p)
 {
+	if (p.bus || p.device!=2 || p.function || p.vendor_id!=0x8086
+		|| p.device_id!=0x46d4 || p.revision || p.class_base!=PCI_display
+		|| (p.header_type&0x7f) || p.u.h0.subsystem_vendor_id!=0x1e50
+		|| p.u.h0.subsystem_id!=0x8039) return B_NOT_SUPPORTED;
 	if (sBoundOwner || sRetained) return panelTrace("busy",B_BUSY);
 	n150_display_owner_info* owner=nullptr;
 	auto res=get_module(RENKU_N150_DISPLAY_OWNER,reinterpret_cast<module_info**>(&owner));
 	panelTrace("owner_module",res);
 	if (res!=B_OK) return res;
+	if (!owner->panel || owner->panel->retained) {
+		put_module(RENKU_N150_DISPLAY_OWNER);
+		return B_BUSY;
+	}
 	// Reserve before reading display registers or mapping the GOP aperture.
 	// Use a resident module cookie, not a pointer to a disposable intel_info.
 	res=gPCI->reserve_device(p.bus,p.device,p.function,kCandidateTag,owner);
@@ -33,43 +41,65 @@ status_t claimPanelOwner(const pci_info& p)
 		return res;
 	}
 	sBoundOwner=owner;
+	sPanel=owner->panel;
+	*sPanel=n150_panel_record{};
 	return B_OK;
 }
-bool unbindPanelOwner(const pci_info& p)
+bool unbindPanelOwner(intel_info* info)
 {
-	if (sRetained) return false;
-	if (!sBoundOwner) return true;
-	// Unpublish BEFORE releasing the panel mapping. On quarantine keep
-	// the mapping, PCI reservation and module ref until reboot.
-	if (sPublisher && panelTrace("detach",sBoundOwner->detach(sPublisher))!=B_OK) {
-		sRetained=true;
+	if (!sBoundOwner || sRetained) return false;
+	const pci_info& p=*info->pci;
+	// gLock -> owner mutex. Detach first drains picture() and revokes
+	// new leases. The reservation and module ref are still ours.
+	const bool detached=!sPublisher
+		|| panelTrace("detach",sBoundOwner->detach(sPublisher))==B_OK;
+	if (detached) sPublisher=0;
+	const area_id area=sPanel->area;
+	const bool revoked=area<0 || (area==info->panel_area
+		&& panelTrace("revoke",vm_change_clones_to_null_areas(area))==B_OK);
+	auto retain=[]() {
+		sRetained=sPanel->retained=true;
 		return false;
+	};
+	if (!detached || !revoked || sPanel->retained || sPanel->temporary>=0)
+		return retain();
+	if (area>=0) {
+		if (panelTrace("panel_delete",delete_area(area))!=B_OK) return retain();
+		info->panel_area=sPanel->area=-1;
+		sPanel->address=nullptr;
 	}
-	sPublisher=0;
 	const auto released=gPCI->unreserve_device(p.bus,p.device,p.function,kCandidateTag,sBoundOwner);
-	if (panelTrace("pci_release",released)!=B_OK) {
-		sRetained=true;
-		return false;
-	}
+	if (panelTrace("pci_release",released)!=B_OK) return retain();
+	if (panelTrace("owner_put",put_module(RENKU_N150_DISPLAY_OWNER))!=B_OK)
+		return retain();
+	sPanel=nullptr;
 	sBoundOwner=nullptr;
-	put_module(RENKU_N150_DISPLAY_OWNER);
 	return true;
 }
+
+status_t cloneOwnedPanel(intel_info* info,void* buffer,size_t length)
+{
+	mutex_lock(&gLock);
+	const status_t result=info->open_count>0 && sPublisher && sBoundOwner
+		&& !sRetained && sPanel && !sPanel->retained && info->panel_area==sPanel->area
+		&& sBoundOwner->clone_ready && sBoundOwner->clone_ready(sPublisher)
+		? n150_clone(info,buffer,length) : B_NOT_ALLOWED;
+	mutex_unlock(&gLock);
+	return result;
+}
+
 status_t openOwnedPanel(intel_info* p)
 {
 	auto res=claimPanelOwner(*p->pci);
 	if (res!=B_OK) return res;
+	p->panel_area=-1;
 	res=n150_open(p);
 	panelTrace("n150_open",res);
 	if (res==B_OK) {
 		res=sBoundOwner->attach(p->pci,p->panel_area,&sPublisher);
 		panelTrace("attach",res);
-		if (res!=B_OK) {
-			panelTrace("panel_delete",delete_area(p->panel_area));
-			p->panel_area=-1;
-		}
 	}
-	if (res!=B_OK) unbindPanelOwner(*p->pci);
+	if (res!=B_OK) unbindPanelOwner(p);
 	else {
 		n150_candidate_boot_exercise* exercise=nullptr;
 		const auto loaded=get_module(RENKU_N150_BOOT_EXERCISE,

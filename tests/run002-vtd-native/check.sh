@@ -8,9 +8,14 @@ base=experiments/run002
 h=tests/run002-vtd-native
 ( cd "$tmp" && git apply --include=headers/private/kernel/boot/n150_efi_reservations.h - ) < "$base/boot/renku-efi-inventory.patch"
 test -s "$tmp/headers/private/kernel/boot/n150_efi_reservations.h"
-"${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all \
+cxx=("${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all \
     -I"$tmp/headers/private/kernel" -I"$h" -Itests/run002-mock -I"$base" \
     -I"$base/kernel" -I"$base/owner" -I"$base/acpi" \
-    "$h/flow.cpp" "$base/kernel/"{NativeTranslatedDma,NativeVtdImage,NativeIdentityBackend,NativeEnginePark,Platform46d4}.cpp \
-    "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsDispatch,BcsContext,GgttReservation}.cpp -o "$tmp/flow"
-"$tmp/flow"
+    -I"$base/pci")
+"${cxx[@]}" -Dmain=candidate_main -c "$base/kernel/n150-candidate-report.cpp" -o "$tmp/cli.o"
+"${cxx[@]}" "$h/flow.cpp" "$h/report-host.cpp" "$tmp/cli.o" \
+    "$base/kernel/"{NativeTranslatedDma,NativeVtdImage,NativeIdentityBackend,NativeEnginePark,Platform46d4}.cpp \
+    "$base/kernel/"{CandidateBootExercise,CandidateEngineOwner,NativeVtdOwner,CandidateVendorProfile,NativeCopySession,NativeCopyController,NativeCopyStage,NativeGpuMmio,NativeForcewake,NativeEngineTopology,NativeCachePolicy,Run002ReportDriver}.cpp \
+    "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsDispatch,BcsContext,GgttReservation,BcsPollingBinding}.cpp \
+    -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=geteuid -o "$tmp/flow"
+"$tmp/flow" "$@"

@@ -19,6 +19,7 @@ int32_t NativeEngineTopology::open(DmaRange bar,const BcsLease& lease)
 	fArea=map_physical_memory("n150 leased topology UC",at,B_PAGE_SIZE,
 		B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,B_KERNEL_READ_AREA,&fRegisters);
 	if (fArea<0) return fArea;
+	if (!fRegisters) return close()==B_OK ? B_BAD_DATA:B_BUSY;
 	fLease=lease;
 	return B_OK;
 }

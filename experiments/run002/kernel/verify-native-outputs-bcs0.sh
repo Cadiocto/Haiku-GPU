@@ -75,9 +75,9 @@ if grep -Eq 'render_service/v1|misc/n150_render|NativeRenderService|RcsStage|Run
 fi
 require_symbol n150_platform_46d4_contract modules
 require_string n150_platform_46d4_contract 'generic/n150_platform_46d4_contract/report/v3'
-require_string n150_platform_46d4_contract 'generic/n150_platform_46d4_contract/v2'
+require_string n150_platform_46d4_contract 'generic/n150_platform_46d4_contract/v3'
 require_symbol n150_display_owner modules
-require_string n150_display_owner 'generic/n150_display_owner/v4'
+require_string n150_display_owner 'generic/n150_display_owner/v5'
 for symbol in api_version init_hardware init_driver uninit_driver publish_devices find_device; do
   require_symbol n150_run002 "$symbol"
 done
