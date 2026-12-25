@@ -6,13 +6,14 @@
 #include <vm/vm_page.h>
 #include "NativeForcewake.h"
 #include "ScanoutGgtt.h"
+#include "NativeMmioPage.h"
 
 namespace n150_copy {
 namespace {
-constexpr unsigned kPageOffsets[]{0xa000,0x130000,0};
-constexpr unsigned kReq[]{0x188,0x278};
+constexpr uint32_t kPageOffsets[]{0xa000,0x130000,0x0000};
+constexpr uint32_t kReq[]{0xa188,0xa278};
 constexpr unsigned kAckPage[]{1,2};
-constexpr unsigned kAck[]{0x044,0xd84};
+constexpr uint32_t kAck[]{0x130044,0x0d84};
 static_assert(B_PAGE_SIZE==4096);
 }
 
@@ -21,23 +22,44 @@ bool NativeForcewake::live() const
 	return fEpoch && fOwner.live && fOwner.live(fOwner.cookie,fEpoch,fRegs);
 }
 
+bool NativeForcewake::readRegister(unsigned page,uint32_t reg,uint32_t& value) const
+{
+	if (page>=3 || fAreas[page]<0 || !fMaps[page]) return false;
+	unsigned index=0;
+	if (!nativeMmioDwordIndex(kPageOffsets[page],reg,B_PAGE_SIZE,index)
+		|| index>=B_PAGE_SIZE/sizeof(uint32_t)) return false;
+	value=static_cast<const volatile uint32_t*>(fMaps[page])[index];
+	return true;
+}
+
+bool NativeForcewake::writeRegister(unsigned page,uint32_t reg,uint32_t value)
+{
+	if (page>=3 || !fWritable[page] || fAreas[page]<0 || !fMaps[page]) return false;
+	unsigned index=0;
+	if (!nativeMmioDwordIndex(kPageOffsets[page],reg,B_PAGE_SIZE,index)
+		|| index>=B_PAGE_SIZE/sizeof(uint32_t)) return false;
+	static_cast<volatile uint32_t*>(fMaps[page])[index]=value;
+	return true;
+}
+
 bool NativeForcewake::ack(unsigned i,bool& enabled)
 {
-	if (!fMaps[kAckPage[i]] || !live()) return false;
-	const uint32_t v=static_cast<const volatile uint32_t*>(fMaps[kAckPage[i]])[kAck[i]/4];
-	if (v==UINT32_MAX || (v&0x8000)) return false;
-	enabled=(v&1)!=0;
+	if (i>=2 || !fMaps[kAckPage[i]] || !live()) return false;
+	uint32_t value=UINT32_MAX;
+	if (!readRegister(kAckPage[i],kAck[i],value)
+		|| value==UINT32_MAX || (value&0x8000)) return false;
+	enabled=(value&1)!=0;
 	return live();
 }
 
 bool NativeForcewake::step(unsigned i,bool set,uint64_t& prev)
 {
-	if (!live() || !fMaps[0]) return false;
+	if (i>=2 || !live()) return false;
 	const uint64_t start=uint64_t(system_time());
 	if (start<prev || start>UINT64_MAX-50000) return false;
 	if (set) ++fAttempts; // uncertain posted store cannot be treated as untouched
-	static_cast<volatile uint32_t*>(fMaps[0])[kReq[i]/4]=set ? 0x10001 : 0x10000;
-	for (unsigned n=0;n<512;++n) {
+	if (!writeRegister(0,kReq[i],set ? 0x10001 : 0x10000)) return false;
+	for (;;) {
 		bool observed=false;
 		if (!ack(i,observed)) return false;
 		const uint64_t now=uint64_t(system_time());
@@ -46,7 +68,6 @@ bool NativeForcewake::step(unsigned i,bool set,uint64_t& prev)
 		if (observed==set) return true;
 		snooze(5);
 	}
-	return false;
 }
 
 int32_t NativeForcewake::acquire(DmaRange regs,uint64_t epoch,NativeWakeProfile p)
@@ -65,10 +86,12 @@ int32_t NativeForcewake::acquire(DmaRange regs,uint64_t epoch,NativeWakeProfile 
 		const auto* page=vm_lookup_page(at/4096);
 		if (!live() || (page && page->State()!=PAGE_STATE_UNUSED))
 			return fail(B_NOT_ALLOWED);
-		fAreas[i]=map_physical_memory("n150 leased forcewake UC",at,4096,
+		fAreas[i]=map_physical_memory("n150 leased forcewake UC",at,B_PAGE_SIZE,
 			B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,
 			B_KERNEL_READ_AREA|(i==0 ? B_KERNEL_WRITE_AREA : 0),&fMaps[i]);
 		if (fAreas[i]<0) return fail(fAreas[i]);
+		if (!fMaps[i]) return fail(B_BAD_DATA);
+		fWritable[i]=(i==0);
 	}
 	for (unsigned i=0;i<2;++i) {
 		bool set;
@@ -119,7 +142,7 @@ int32_t NativeForcewake::unmap()
 			const auto r=delete_area(fAreas[i]);
 			if (r!=B_OK) return r;
 		}
-		fAreas[i]=-1; fMaps[i]=nullptr;
+		fAreas[i]=-1; fMaps[i]=nullptr; fWritable[i]=false;
 	}
 	fEpoch=0; fRegs={};
 	return B_OK;

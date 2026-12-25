@@ -12,9 +12,9 @@ public:
 	bool begin(const NativeScanoutInfo&,uint64_t epoch,bool (*held)(uint64_t),n150_platform_status&);
 	bool held(bool includeCopy) const;
 	bool finish();
-	bool attempted() const { return fCount!=0; }
+	bool attempted() const { return fCount!=0 || fWake || fStop || fArmed || fLost; }
 private:
-	struct Page { uint32_t offset; int32_t area; volatile uint32_t* words; };
+	struct Page { uint32_t offset; int32_t area; volatile uint32_t* words; bool writable; };
 	Page fPages[12]{};
 	unsigned fCount=0;
 	uint64_t fEpoch=0;

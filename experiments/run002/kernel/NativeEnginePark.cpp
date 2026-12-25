@@ -7,6 +7,7 @@
 #include <vm/vm_page.h>
 #include "NativeEnginePark.h"
 #include "BcsDeviceState.h"
+#include "NativeMmioPage.h"
 
 namespace n150_copy {
 namespace {
@@ -23,32 +24,48 @@ bool ack(uint32_t value,bool set)
 
 bool NativeEnginePark::map(DmaRange bar,uint32_t off,bool writable)
 {
-	if (!fHeld(fEpoch) || fCount>=sizeof(fPages)/sizeof(Page) || (off&4095)
-		|| bar.bytes!=kGen12BarBytes || !bar.start || (bar.start&(bar.bytes-1))
-		|| bar.start>kVaLimit-bar.bytes || off>=bar.bytes) return false;
-	const auto* p=vm_lookup_page((bar.start+off)/4096);
+	if (!fHeld || !fHeld(fEpoch) || fCount>=sizeof(fPages)/sizeof(Page)
+		|| (off&(B_PAGE_SIZE-1)) || bar.bytes!=kGen12BarBytes
+		|| bar.bytes<B_PAGE_SIZE || !bar.start || (bar.start&(bar.bytes-1))
+		|| bar.start>kVaLimit-bar.bytes || off>bar.bytes-B_PAGE_SIZE)
+		return false;
+	for (unsigned i=0;i<fCount;++i)
+		if (fPages[i].offset==off) return false;
+	const auto* p=vm_lookup_page((bar.start+off)/B_PAGE_SIZE);
 	if (p && p->State()!=PAGE_STATE_UNUSED) return false;
 	void* view=nullptr;
-	const auto id=map_physical_memory("n150 leased GT control",bar.start+off,4096,
-		B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,B_KERNEL_READ_AREA|
-		(writable ? B_KERNEL_WRITE_AREA : 0),&view);
+	const auto id=map_physical_memory("n150 leased GT control",bar.start+off,
+		B_PAGE_SIZE,B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,
+		B_KERNEL_READ_AREA|(writable ? B_KERNEL_WRITE_AREA : 0),&view);
 	if (id<0) return false;
-	fPages[fCount++]={off,id,static_cast<volatile uint32_t*>(view)};
+	// Keep a successful area handle even when the kernel returns a null view,
+	// so begin()'s no-touch rollback can still release the partial mapping.
+	fPages[fCount++]={off,id,static_cast<volatile uint32_t*>(view),writable};
 	return view!=nullptr;
 }
 uint32_t NativeEnginePark::read(uint32_t reg) const
 {
+	if ((reg&3) || reg>kGen12BarBytes-sizeof(uint32_t)) return UINT32_MAX;
+	const uint32_t page=reg&~(uint32_t(B_PAGE_SIZE)-1);
+	unsigned index=0;
+	if (!nativeMmioDwordIndex(page,reg,B_PAGE_SIZE,index)
+		|| index>=B_PAGE_SIZE/sizeof(uint32_t)) return UINT32_MAX;
 	for (unsigned i=0;i<fCount;++i)
-		if (fPages[i].offset==(reg&~4095u) && fPages[i].words)
-			return fPages[i].words[(reg&4095)/4];
+		if (fPages[i].offset==page && fPages[i].area>=0 && fPages[i].words)
+			return fPages[i].words[index];
 	return UINT32_MAX;
 }
 bool NativeEnginePark::write(uint32_t reg,uint32_t value)
 {
-	if (!safe()) return false;
+	if ((reg&3) || reg>kGen12BarBytes-sizeof(uint32_t) || !safe()) return false;
+	const uint32_t page=reg&~(uint32_t(B_PAGE_SIZE)-1);
+	unsigned index=0;
+	if (!nativeMmioDwordIndex(page,reg,B_PAGE_SIZE,index)
+		|| index>=B_PAGE_SIZE/sizeof(uint32_t)) return false;
 	for (unsigned i=0;i<fCount;++i)
-		if (fPages[i].offset==(reg&~4095u) && fPages[i].words) {
-			fPages[i].words[(reg&4095)/4]=value;
+		if (fPages[i].offset==page && fPages[i].area>=0
+			&& fPages[i].words && fPages[i].writable) {
+			fPages[i].words[index]=value;
 			return true;
 		}
 	return false;
@@ -68,7 +85,7 @@ bool NativeEnginePark::wake(unsigned i,bool set)
 	if (set) fWake|=1u<<i;
 	if (!write(r.request,0x10000|unsigned(set))) return false;
 	const auto start=system_time();
-	for (unsigned j=0;j<1000;++j) {
+	for (;;) {
 		const auto now=system_time();
 		if (now<start || now-start>=20000 || !safe()) break;
 		if (ack(read(r.ack),set)) {
@@ -99,7 +116,7 @@ bool NativeEnginePark::stop(unsigned i,bool set)
 	if (set) fStop|=1u<<i;
 	if (!write(reg,(kStop<<16)|(set?kStop:0))) return false;
 	const auto start=system_time();
-	for (unsigned j=0;j<1000;++j) {
+	for (;;) {
 		const auto now=system_time();
 		if (now<start || now-start>=20000 || !safe()) break;
 		const auto mode=read(reg);
@@ -119,30 +136,41 @@ bool NativeEnginePark::begin(const NativeScanoutInfo& scan,uint64_t epoch,bool (
 	const auto bar=scan.bar0;
 	if (fCount || fLost || !owner || !epoch || !owner(epoch)) return false;
 	fHeld=owner; fEpoch=epoch; status.phase=N150_GT;
+	// A failed acquisition before STOP can be rolled back: finish() reverses
+	// any media wake requests already completed, then removes only mappings.
+	// Once a request/STOP becomes uncertain fLost prevents this cleanup.
+	const auto fail=[this]() { (void)finish(); return false; };
+	// 0xD84/0xD50/0xD58/0xD70 are in BAR page zero (0x0000-0x0fff),
+	// not page 0xD000. The separate 0x130044 acknowledgement is on 0x130000.
 	if (!map(bar,0,false) || !map(bar,0x130000,false) || !map(bar,0x9000,false)
 		|| !map(bar,0xc000,false) || !map(bar,0xa000,true)
-		|| !ack(read(0x130044),true) || !ack(read(0xd84),true)) return false;
+		|| !ack(read(0x130044),true) || !ack(read(0xd84),true)) return fail();
 	fFuse={read(0x913c),read(0x9140)};
 	Topology46d4 topo{};
 	if (!topology46d4(uint16_t(scan.pciIdentity>>16),uint16_t(scan.pciSubsystem),
 		uint16_t(scan.pciSubsystem>>16),scan.revision,epoch,fFuse,
 		{read(0x913c),read(0x9140)},topo) || !topo.canStageRcs()
-		|| !topo.vcsPresent(0)) return false;
+		|| !topo.vcsPresent(0)) return fail();
 	fPresent=7u|(topo.vcsPresent(2)?8u:0)|(topo.vecsPhysical?16u:0);
 	status.engines=fPresent;
 	status.phase=N150_GUC;
-	if (!safe()) return false;
+	if (!safe()) return fail();
 	for (unsigned i=0;i<5;++i) {
 		if (!(fPresent&(1u<<i))) continue;
 		status.failedEngine=i+1;
-		if (!map(bar,kEngines[i].base,true)) return false;
+		if (!map(bar,kEngines[i].base,true)) return fail();
 		if (i>=2) {
 			status.phase=N150_MEDIA_WAKE;
-			if (!ack(read(kEngines[i].ack),false)) return false;
+			if (!ack(read(kEngines[i].ack),false)) return fail();
 			if (!wake(i,true)) { fLost=true; return false; }
 		}
 		status.phase=N150_PARK;
-		if (!safe() || !quiescent(i,false)) return false;
+		if (!safe() || !quiescent(i,false)) {
+			// A media wake was already issued. Without a fresh idle proof,
+			// do not drop its request or unmap the corresponding control pages.
+			if (i>=2 && (fWake&(1u<<i))) { fLost=true; return false; }
+			return fail();
+		}
 	}
 	for (unsigned i=0;i<5;++i) {
 		if (!(fPresent&(1u<<i))) continue;
@@ -169,8 +197,13 @@ bool NativeEnginePark::finish()
 	fArmed=false;
 	for (unsigned i=5;i-->0;)
 		if ((fStop&(1u<<i)) && !stop(i,false)) { fLost=true; return false; }
-	for (unsigned i=5;i-->2;)
-		if ((fWake&(1u<<i)) && !wake(i,false)) { fLost=true; return false; }
+	for (unsigned n=5;n>2;--n) {
+		const unsigned i=n-1;
+		if ((fWake&(1u<<i)) && (!quiescent(i,false) || !wake(i,false))) {
+			fLost=true;
+			return false;
+		}
+	}
 	while (fCount) {
 		if (delete_area(fPages[fCount-1].area)!=B_OK) return false;
 		--fCount;

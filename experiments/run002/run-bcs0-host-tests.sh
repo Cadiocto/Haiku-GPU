@@ -43,6 +43,11 @@ done
 	tests/run002_native_mmio.cpp experiments/run002/{GgttReservation,BcsPollingBinding,kernel/NativeGpuMmio,kernel/NativeForcewake,kernel/NativeCachePolicy}.cpp \
 	-o "$work/native-mmio"
 "$work/native-mmio"
+"$cxx" "${flags[@]}" -Itests/run002-mmio-mock -Iexperiments/run002 \
+	-Iexperiments/run002/owner -Iexperiments/run002/kernel \
+	tests/run002_native_engine_park.cpp experiments/run002/kernel/NativeEnginePark.cpp \
+	-o "$work/native-engine-park"
+"$work/native-engine-park"
 "$cxx" "${flags[@]}" tests/run002_bcs_binding.cpp experiments/run002/BcsPollingBinding.cpp -o "$work/bcs-binding"
 "$work/bcs-binding"
 "$cxx" "${flags[@]}" tests/run002_pci_lease.cpp -o "$work/pci-lease"

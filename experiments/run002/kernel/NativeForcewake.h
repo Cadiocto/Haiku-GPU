@@ -29,6 +29,8 @@ private:
 	bool live() const;
 	bool step(unsigned,bool,uint64_t&);
 	bool ack(unsigned,bool&);
+	bool readRegister(unsigned,uint32_t,uint32_t&) const;
+	bool writeRegister(unsigned,uint32_t,uint32_t);
 	int32_t unmap();
 	const NativePowerOwner fOwner;
 	DmaRange fRegs{};
@@ -37,6 +39,7 @@ private:
 	void* fMaps[3]{};
 	unsigned fAttempts=0;
 	bool fHeld=false,fLost=false;
+	bool fWritable[3]{};
 };
 }
 #endif

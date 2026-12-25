@@ -6,6 +6,7 @@
 #include "../experiments/run002/kernel/NativeGpuMmio.h"
 #include "../experiments/run002/kernel/NativeForcewake.h"
 #include "../experiments/run002/kernel/NativeCachePolicy.h"
+#include "../experiments/run002/kernel/NativeMmioPage.h"
 #include "../experiments/run002/ScanoutGgtt.h"
 #include <cassert>
 #include <cstdio>
@@ -18,6 +19,9 @@ static bool qualified=true, cut=false, suppressAck=false;
 static bool foreign=false, emulateModeMasks=false;
 bool gKernelShutdown=false;
 static unsigned pciRefs,maps,deletes,liveMaps;
+static uint64_t mapOffsets[128],deleteOffsets[128];
+static unsigned mapPermissions[128];
+static int32_t failMapOffset=-1;
 static uint64_t timeNow;
 int64_t system_time() { return ++timeNow; }
 status_t snooze(int64_t us) { timeNow+=us; return B_OK; }
@@ -50,6 +54,10 @@ area_id map_physical_memory(const char*,uint64_t start,size_t n,unsigned flags,u
 {
 	assert(flags==(B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY) && perm&B_KERNEL_READ_AREA);
 	const auto off=start-kBar;
+	assert(maps<128 && deletes<128);
+	if (failMapOffset==int32_t(off)) return -71;
+	mapOffsets[maps]=off;
+	mapPermissions[maps]=perm;
 	switch (off) {
 		case 0x22000: *out=regs[0]; break;
 		case 0x101000: *out=regs[1]; break;
@@ -67,7 +75,8 @@ area_id map_physical_memory(const char*,uint64_t start,size_t n,unsigned flags,u
 }
 status_t delete_area(area_id a)
 {
-	assert(a>0 && liveMaps);
+	assert(a>0 && liveMaps && unsigned(a)<=maps);
+	deleteOffsets[deletes]=mapOffsets[unsigned(a)-1];
 	--liveMaps; ++deletes; return B_OK;
 }
 static bool awake(void*,uint64_t e)
@@ -200,6 +209,32 @@ int main()
 	assert(wake.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,true})==B_OK && wake.held(17));
 	assert(wake.release(17,false)==B_BUSY && wake.held(17));
 	assert(wake.release(17,true)==B_OK && !liveMaps && !wake.held(17));
+	unsigned pageIndex=UINT32_MAX;
+	assert(nativeMmioDwordIndex(0,0x0d84,B_PAGE_SIZE,pageIndex)
+		&& pageIndex==0x0d84/4);
+	assert(!nativeMmioDwordIndex(0xd000,0x0d84,B_PAGE_SIZE,pageIndex));
+	unsigned mapBegin=maps,deleteBegin=deletes;
+	NativeForcewake partial({nullptr,power});
+	failMapOffset=0x130000;
+	assert(partial.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,true})==-71);
+	failMapOffset=-1;
+	assert(maps==mapBegin+1 && deletes==deleteBegin+1 && liveMaps==0);
+	assert(mapOffsets[mapBegin]==0xa000 && deleteOffsets[deleteBegin]==0xa000);
+
+	mapBegin=maps; deleteBegin=deletes;
+	assert(wake.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,true})==B_OK && wake.held(17));
+	assert(maps==mapBegin+3);
+	assert(mapOffsets[mapBegin]==0xa000 && mapOffsets[mapBegin+1]==0x130000
+		&& mapOffsets[mapBegin+2]==0x0000);
+	assert((mapPermissions[mapBegin]&B_KERNEL_WRITE_AREA)!=0
+		&& !(mapPermissions[mapBegin+1]&B_KERNEL_WRITE_AREA)
+		&& !(mapPermissions[mapBegin+2]&B_KERNEL_WRITE_AREA));
+	assert(wake.release(17,true)==B_OK && !liveMaps && !wake.held(17));
+	assert(deletes==deleteBegin+3);
+	assert(deleteOffsets[deleteBegin]==0x0000
+		&& deleteOffsets[deleteBegin+1]==0x130000
+		&& deleteOffsets[deleteBegin+2]==0xa000);
+
 	suppressAck=true;
 	assert(wake.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,true})==B_TIMED_OUT);
 	assert(wake.quarantined() && wake.release(17,true)==B_BUSY && liveMaps==3);
