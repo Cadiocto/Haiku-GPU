@@ -438,3 +438,21 @@ The Run #66 MEMORY_POLICY_REJECTED blocker remains open until the Owner's new V4
 - Run89 `51676439658` / source `264ff8eedf031e9c8b5334e7d32badb4fe5db253`: test-model global flag scope fixed; Stage1 then found stale static source string expectation in `run002_bcs0_contract.py:382`. Artifact 17803764140; ZIP SHA 774ea317f664766c15e23ab9c36f32645e25b19852b463088ad9c953bc8fe206.
 - Run90 `51676769046` / source `7705ae5edef52e1c8caeb76910c62c01b8a7d5bd`: static check aligned with production guard. Stage0–3 PASS; Stage4 native build IN_PROGRESS when recorded; Stage5–6 not yet run.
 - Run84 Owner hardware blocker stays `MEMORY_POLICY_REJECTED/acquire_policy/-2147483633` before DMA or submission. No new hardware report or physical GPU action has occurred.
+
+
+## Run #91 — MMIO bounds/park hardening; native stage failure — 2026-12-25
+
+- Source commit: 462b89dfaa2a551fc192591166d13354b45e08d7; parent bcaac320afef0427f75522dee128fffbee01b2d4.
+- Files: NativeEnginePark.cpp/.h; NativeForcewake.cpp/.h; new NativeMmioPage.h; run-bcs0-host-tests.sh; new tests/run002_native_engine_park.cpp; extended tests/run002_native_mmio.cpp.
+- Stage0–3 PASS, Stage1 host qualification PASS including production NativeEnginePark and NativeForcewake paths and existing NativeCachePolicy table/rollback/handoff fixtures.
+- Stage4 FAIL: source staging omitted NativeMmioPage.h, causing NativeForcewake.cpp fatal include-not-found. Later missing-object linker errors cascaded from that compile failure. Stage5–6 skipped; no Run91 ISO.
+- Diagnostics artifact 17840788974; ZIP SHA-256 d6c0d21ed349c51634e8f93ef7deed4b4649b70ecabed6087c58e2cfebb2ea12.
+- Run91 did not change RC2, pinned RenkuOS source, workflow or physical hardware. No physical GPU execution occurred.
+
+
+## Run #92 — header staging correction; qualification active — 2026-12-25
+
+- Staging correction commit: d21536d3e067db588e43c2033e6e4b57cb590930; parent 462b89dfaa2a551fc192591166d13354b45e08d7.
+- Changed only experiments/run002/boot/stage-source-bcs0.sh: NativeMmioPage.h added to the existing BCS0 kernel_files staging manifest.
+- Actions Run #92: 51767905819; source SHA d21536d3e067db588e43c2033e6e4b57cb590930; Stage0–3 PASS, Stage1 host suite PASS, Stage2 CP35 replay PASS, Stage3 BCS0 staging PASS; Stage4 native Jam/minimum-anyboot IN_PROGRESS at the last check; Stage5–6 pending.
+- No Run92 ISO, artifact hash, native target inventory or physical acceptance is claimed until the Actions run completes.
