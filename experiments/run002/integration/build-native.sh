@@ -84,7 +84,8 @@ if grep -E 'CandidateBootExercise\.cpp|Run002Module\.cpp|Run002ReportDriver\.cpp
 	echo 'Unexpected boot, probe or image target in component run.' >&2
 	exit 1
 fi
-jam -q -j4 "$@"
+# Report independent compiler failures from every requested target.
+jam -j4 "$@"
 BUILD
 (cd "$os" && sha256sum --quiet -c "$out/STAGED.sha256")
 python3 -B "$here/verify.py" "$os/generated.x86_64" "$out"

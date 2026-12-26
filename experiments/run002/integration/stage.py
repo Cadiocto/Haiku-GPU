@@ -77,6 +77,10 @@ def stage(os_tree, output):
     patch = ["git", "apply", "--whitespace=error-all", "--include=src/servers/app/drawing/*"]
     subprocess.run([*patch, "--check", PATCH], cwd=os_tree, check=True)
     subprocess.run([*patch, PATCH], cwd=os_tree, check=True)
+    engine = (os_tree / DRAWING / "BitmapDrawingEngine.h").read_text()
+    require(engine.count("using DrawingEngine::FillRect;") == 1
+            and engine.count("FillRect(BRect rect, const rgb_color& color) override;") == 1,
+            "incomplete BitmapDrawingEngine overload set")
     drawing_jam = (os_tree / DRAWING / "Jamfile").read_text()
     for name in DRAWING_INPUTS:
         if name.endswith(".cpp"):
