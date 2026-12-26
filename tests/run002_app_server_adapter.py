@@ -8,6 +8,7 @@ adapter=(root/"experiments/run002/app_server/N150RenderAdapter.cpp").read_text()
 assert "BitmapDrawingEngine::FillRect(BRect rect, const rgb_color& color)" in patch
 assert "n150_try_offscreen_solid_fill" in patch
 assert "DrawingEngine::FillRect(rect, color);" in patch
+assert "using DrawingEngine::FillRect;" in patch and "FillRect(BRect rect, const rgb_color& color) override;" in patch
 assert "GetSingleClippedFillRect" in patch
 assert "!fPainter->IsIdentityTransform()" in patch
 drawing_engine_cpp="diff --git a/src/servers/app/drawing/DrawingEngine.cpp"

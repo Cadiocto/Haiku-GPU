@@ -44,10 +44,11 @@ diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing
 diff --git a/src/servers/app/drawing/BitmapDrawingEngine.h b/src/servers/app/drawing/BitmapDrawingEngine.h
 --- a/src/servers/app/drawing/BitmapDrawingEngine.h
 +++ b/src/servers/app/drawing/BitmapDrawingEngine.h
-@@ -17,5 +17,7 @@
+@@ -17,5 +17,8 @@
  virtual							~BitmapDrawingEngine();
  
-+			virtual	void			FillRect(BRect rect, const rgb_color& color);
++			using DrawingEngine::FillRect;
++			virtual	void			FillRect(BRect rect, const rgb_color& color) override;
 +
  #if DEBUG
  	virtual	bool				IsParallelAccessLocked() const;

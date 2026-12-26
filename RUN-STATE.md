@@ -1,3 +1,10 @@
+## 2026-12-26 23:01 +05 · RUN002 CP37-D · TL09 · M2 · устранено скрытие перегрузок в app_server
+
+[Отдельная нативная сборка №1](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51985785440), attempt 1, SHA 4acafa8170f450a76064ad502edbee00ea2dd9f1, остановилась на BitmapDrawingEngine.o. Журнал подтвердил -Werror=overloaded-virtual. Перегрузка с rgb_color скрывала BRect и вариант с BGradient. Добавлены using DrawingEngine::FillRect и override. Флаги строгих предупреждений сохранены. Патч применим на пяти исходниках RenkuOS 1bc93cc8. GCC 14.2 на извлечённых объявлениях ранее отклонял контракт, теперь компилирует все три вызова. python3 -B tests/run002_app_server_adapter.py rc=0.
+Далее проверить видимость перегрузок при staging и запустить отдельный повтор полного нативного набора. CP37-D №102 не включает этот адаптер и не меняется.
+
+Ветка fix/intel-extreme-n150. Проверенный родитель a3cc6da211965fa83bc534d95256ab392822c5f8. PHYSICAL HOLD.
+
 ## 2026-12-26 22:59 +05 · RUN002 CP37-D · TL09 · Live №102 · сборка и извлечённый образ
 
 [Actions 51984804088](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51984804088), attempt 1, все 16 шагов успешны. Исходники 19c5c7390d9febb78b738943d5a328faaf4fa52a, дерево 00ab00a0cc0c660ff4a398810a067601c4a441e3. Оба исходных архива получены и сверены с GitHub. Срок Actions до 26 марта 2027, 17:46:29 UTC по метаданным на момент проверки.
