@@ -519,6 +519,15 @@ bool NativeGpuMmio::detachEngine()
 	return ok;
 }
 
+uint64_t NativeGpuMmio::sampleClock()
+{
+	const auto now=uint64_t(system_time());
+	if (!fWriteDeadline) return now;
+	// Also compare the sample after the store with the inner sample.
+	// Treat any regression during submit as expiry, including late LOAD.
+	fWriteClock=now<fWriteClock ? UINT64_MAX:now;
+	return fWriteClock;
+}
 bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 {
 	constexpr unsigned order[]{0x22518,0x2251c,0x22510,0x22514,0x22550};
@@ -546,6 +555,8 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 	const bool ok=guarded(false,[&] {
 		auto* regs=static_cast<volatile uint32_t*>(fRegs);
 		if (!stagedIntact(offset==0x22550 ? "pte_load":"pte_descriptor")) return false;
+		// enter(), liveness checks and the PTE reads consume budget too.
+		if (fWriteDeadline && sampleClock()>=fWriteDeadline) return false;
 		fAttemptedExec=true;
 		regs[(offset-kEngine)/4]=value;
 		++fWriteStep;
@@ -556,7 +567,7 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 }
 BcsBroker NativeGpuMmio::broker()
 {
-	return {this,[](void*) { return uint64_t(system_time()); },
+	return {this,[](void* c) { return static_cast<NativeGpuMmio*>(c)->sampleClock(); },
 		[](void* c,const BcsLease& lease,const BcsProfile&,const GgttPlan& plan) {
 			auto& d=*static_cast<NativeGpuMmio*>(c);
 			return lease.cookie==d.fEpoch && !d.fRetiring && d.guarded(false,[&] {

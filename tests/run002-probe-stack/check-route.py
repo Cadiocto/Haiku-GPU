@@ -65,7 +65,12 @@ def test_capture(tmp, text, trace, *, foreign=False, fail=False, no_log=False,
             'occupied=512 unstable=0 unavailable=0 longest=0 metadata=1\n'
             'KERN: n150_final outcome=1 startup=0 teardown=0 elapsed_us=8009491 submitted=0 '
             'verified=0 copy=1/1 fill=1/1\n'
-            'KERN: n150_scanout_final cause=0\n')
+            'KERN: n150_scanout_final cause=0\n'
+            'KERN: n150_timing start_us=1 prepare_us=2 submit_us=0 poll_us=0 return_us=10 budget_us=90000\n'
+            'KERN: n150_timing start_us=0xabcdef prepare_us=2 submit_us=0 poll_us=0 return_us=10 budget_us=90000\n'
+            'KERN: n150_timing start_us=1 prepare_us=2 submit_us=0 poll_us=0 return_us=10 budget_us=99999\n'
+            'KERN: n150_capture read=-3 put=-4 failed_puts=01\n'
+            'KERN: n150_capture read=private put=0 failed_puts=01\n')
         if lost_early:
             (root / 'RENKU-N150-EARLY.txt').mkdir()
         if not no_log:
@@ -135,6 +140,9 @@ echo '124 0xabcdef 0x111 0 0 /tmp/vesa.accelerant'""")
         assert context.endswith('route_context=end\n')
         if delayed:
             assert context.count('prepare reason=window') == 1
+            assert context.count('timing start_us=') == 1
+            assert 'timing start_us=1 prepare_us=2 submit_us=0 poll_us=0 return_us=10 budget_us=90000' in context
+            assert context.count('capture read=') == 1 and 'capture read=-3 put=-4 failed_puts=01' in context
             assert 'exercise_return_marker=nonzero' in context and 'final_marker=seen' in context
             assert 'route_polls=2' in context and (root / 'waits').read_text() == 'wait\n'
         elif not no_log:

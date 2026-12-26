@@ -116,8 +116,50 @@ void Counters::sample()
 		}
 	}
 }
+// Only the extra host run taps successful display pins. All hardware and
+// DMA memory here belong to the child, never to the host GPU.
+enum Loss { Intact, Bind, Prepared, Descriptor, Between, Load, PostLoad,
+	LossAtRetirement, Restore, LossEnd };
+static Loss loss;
+static bool changed;
+static uint64_t retainedGtt[512];
+static unsigned words,loads,submitChecks,loadChecks;
+static void changeContext()
+{
+	assert(!changed && ggttSet==7 && !ggttClear && nativeGtt[0]);
+	nativeGtt[0]=0;
+	memcpy(retainedGtt,nativeGtt,sizeof(nativeGtt));
+	changed=true;
+}
+static int32_t tracedScreen(uint64_t e,n150_screen_op op,bool recovery)
+{
+	const auto r=actual->screen(e,op,recovery);
+	if (r!=N150_GATE_OK || recovery) return r;
+	if (op==N150_SCREEN_ENTER && !changed) {
+		if (loss==Bind && ggttSet==7 && reg(0x101008)==1) changeContext();
+		// After the HWSP cursor, the outer submit pin contains the
+		// pre-visibility, post-visibility and first port checks.
+		if (loss==Descriptor && reg(0x223a0)!=0x303 && ++submitChecks==5)
+			changeContext();
+		// After port 0 high, ownership is checked twice. Change the
+		// word only on entry to the LOAD store's own hardware guard.
+		if (loss==Load && words==4 && ++loadChecks==3) changeContext();
+	}
+	if (op==N150_SCREEN_LEAVE) {
+		constexpr unsigned ports[]={0x22518,0x2251c,0x22510,0x22514};
+		if (words<4 && reg(ports[words])!=UINT32_MAX) ++words;
+		if (reg(0x22550)==1 && !loads) {
+			assert(words==4);
+			++loads;
+		}
+		if (loss==Bind) assert(reg(0x22080)==0x24000 && reg(0x223a0)==0x303);
+	}
+	return r;
+}
 void modelPost()
 {
+	if (loss==Restore && !changed && publications && reg(0x22080)==0x24000)
+		changeContext();
 	for (auto b:{0x2000,0x22000,0x1c0000,0x1d0000,0x1c8000}) {
 		auto& mode=reg(b+0x9c);
 		if (mode&0x1000000) {
@@ -377,7 +419,13 @@ bool syncPinnedVtdTables(void* p,size_t pages)
 status_t get_module(const char* name,module_info** out)
 {
 	if (!strcmp(name,RENKU_N150_DMAR_MODULE)) *out=&dmar.info;
-	else if (!strcmp(name,RENKU_N150_DISPLAY_OWNER)) *out=actual ? &actual->info : &display.info;
+	else if (!strcmp(name,RENKU_N150_DISPLAY_OWNER)) {
+		if (actual && loss) {
+			static n150_display_owner_info tapped=*actual;
+			tapped.screen=tracedScreen;
+			*out=&tapped.info;
+		} else *out=actual ? &actual->info : &display.info;
+	}
 	else if (actual && !strcmp(name,B_PCI_MODULE_NAME)) {
 		static pci_module_info bus{{},[](int b,int d,int fun,unsigned off,unsigned)->uint32_t{
 			assert(!b && d==2 && !fun);
@@ -489,6 +537,11 @@ status_t vm_page_claim_range_inuse(uint64_t startPage,uint64_t length)
 }
 static void advancePair();
 uint64_t system_time() {
+	if (loss && !changed && nativeGtt[0]) {
+		if (loss==Prepared && reg(0x22080)==0xfe05000) changeContext();
+		if (loss==Between && words==4 && !loads) changeContext();
+		if (loss==PostLoad && reg(0x22550)==1 && !panelPolling()) changeContext();
+	}
 	if (actual && reg(0x22550)==1 && (boot==Uncertain || panelPolling())) advancePair();
 	return ++f.tick;
 }
@@ -753,6 +806,7 @@ static void advancePair()
 	job.evidence=job.globalPage(0xfe06000,true);
 	f.gpuVisible=true;
 	job.complete();
+	if (loss==LossAtRetirement) changeContext();
 	f.gpuVisible=false;
 }
 bool runPair(DmaSession dma,Mode m)
@@ -998,6 +1052,8 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
     }
 	va=kVaLimit-(2u<<20);
 	reg(0x2229c)=8; reg(0x223a0)=0x303; reg(0x22080)=0x24000;
+	// Detect both zero stores, too. No sentinel is used on real MMIO.
+	if (loss) for (auto off:{0x22518,0x2251c,0x22510,0x22514}) reg(off)=UINT32_MAX;
 	reg(0x400c)=0x31;
 	for (unsigned i=0;i<4;++i) reg(0x4800+i*4)=3;
 	reg(0xb024)=0x00170013;
@@ -1027,7 +1083,7 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 	assert(put_module(RENKU_N150_BOOT_TRACE)==B_OK);
 	assert(missingCache==unsigned(layout93==1));
 	assert(summaries==1 && diagnostics==1);
-	if (kind==Joined) {
+	if (kind==Joined && !loss) {
 		static const char* const expected[]={
 			"reason=ready preflight=ready ggtt=ready checked=512 zero=512 occupied=0 unstable=0 unavailable=0 longest=512 metadata=0",
 			"reason=ready preflight=ready ggtt=ready checked=512 zero=7 occupied=505 unstable=0 unavailable=0 longest=7 metadata=0",
@@ -1048,6 +1104,24 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		ledger.submitted,ledger.verified,cause.cause,n150_failure_name(proof.firstFailure),
 		proof.v1.phase,f.get<uint64_t>(32),f.active,ggttSet,ggttClear,publications,copies,fills);
 	assert(runReport(0)==0);
+	if (loss) {
+		printf("TL04_JOIN phase=%u changed=%u merged=%u words=%u loads=%u pending=%u received=%u held=%u\n",
+			unsigned(loss),unsigned(changed),merges,words,loads,reg(0x22550),publications,unsigned(!f.released));
+		assert(changed && !memcmp(retainedGtt,nativeGtt,sizeof(nativeGtt)));
+		assert(merges==1 && !ledger.verified && proof.firstFailure);
+		assert(rc==B_BUSY && ledger.outcome==N150_QUARANTINED && ledger.teardown==B_BUSY);
+		assert(!f.released && f.dataLive && f.slLive && f.active && f.power && f.display);
+		assert(!ledger.startup && proof.cleanupStatus==B_BUSY);
+		assert(proof.dmaTransition==N150_DMA_QUARANTINED);
+		assert(ledger.submitted==(loss>=LossAtRetirement ? unsigned(N150_EXEC_BOTH):0u));
+		assert(words==(loss>=Between ? 4u:0u) && loads==unsigned(loss>=PostLoad));
+		assert(publications==unsigned(loss>=LossAtRetirement) && publications+reg(0x22550)==loads);
+		assert(copies==publications && fills==publications);
+		panelClose(true);
+		for (auto* info:{&gN150BootExercise.info,&c->info,&actual->info})
+			assert(info->ops(B_MODULE_UNINIT)==B_BUSY);
+		return true;
+	}
     if (kind==Joined) assert(!memcmp(before93,nativeGtt,sizeof(nativeGtt)));
     if (layout93>=2) {
         assert(rc==B_NOT_ALLOWED && ledger.outcome==N150_BLOCKED);
@@ -1575,6 +1649,17 @@ static void revokeTest(unsigned phase) {
 int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
+	if (getenv("TL04_JOIN_ONLY")) {
+		for (unsigned i=1;i<LossEnd;++i) {
+			printf("TL04_START %u\n",i);
+			const pid_t child=fork();
+			assert(child>=0);
+			if (!child) { loss=Loss(i); _exit(bootOwner(Joined)?0:1); }
+			int status=0;
+			assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
+		}
+		return 0;
+	}
 
 	{
         for (unsigned i=0;i<7;++i) {

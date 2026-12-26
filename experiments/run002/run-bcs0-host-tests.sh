@@ -120,7 +120,7 @@ python3 -B tests/run002_report_process.py "$work/report-process"
 "$work/vtd-switch"
 "$cxx" "${flags[@]}" tests/run002_vtd_aw.cpp experiments/run002/VtdPredecessor.cpp -o "$work/vtd-aw"
 "$work/vtd-aw"
-bash tests/run002-vtd-native/check.sh
+bash tests/run002-vtd-native/check.sh --with-joined
 "$cxx" "${flags[@]}" tests/run002_vtd_predecessor.cpp experiments/run002/VtdPredecessor.cpp -o "$work/vtd-predecessor"
 "$work/vtd-predecessor"
 "$cxx" "${flags[@]}" tests/run002_vtd_reserve.cpp -o "$work/vtd-reserve"

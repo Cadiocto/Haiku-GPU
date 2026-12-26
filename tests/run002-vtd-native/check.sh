@@ -19,4 +19,13 @@ cxx=("${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fn
     "$base/kernel/"{CandidateBootExercise,CandidateEngineOwner,NativeVtdOwner,CandidateVendorProfile,NativeCopySession,NativeCopyController,NativeCopyStage,NativeGpuMmio,NativeForcewake,NativeEngineTopology,NativeCachePolicy,Run002ReportDriver}.cpp \
     "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsDispatch,BcsContext,GgttReservation,BcsPollingBinding}.cpp \
     "$tmp/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=geteuid -o "$tmp/flow"
-"$tmp/flow" "$@"
+unset TL04_JOIN_ONLY
+if [[ ${1:-} == --with-joined ]]; then
+    shift
+    "$tmp/flow" "$@"
+    TL04_JOIN_ONLY=1 "$tmp/flow" >"$tmp/joined.log" || { cat "$tmp/joined.log"; exit 1; }
+    python3 -B "$h/check-joined.py" "$tmp/joined.log" || { cat "$tmp/joined.log"; exit 1; }
+    if [[ -n ${N150_TL04_LOG:-} ]]; then cp "$tmp/joined.log" "$N150_TL04_LOG"; fi
+else
+    "$tmp/flow" "$@"
+fi

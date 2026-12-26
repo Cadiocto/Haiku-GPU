@@ -20,7 +20,11 @@ namespace {
 mutex sLock;
 bool sTried=false,sPutLost=false;
 n150_candidate_result sResult{};
+struct PhaseTimes {
+	uint64_t start=0,prepare=0,submit=0,poll=0,returned=0;
+};
 struct FinalTrace {
+	PhaseTimes times{};
 	PrepareDiagnostic prepare{};
 	n150_platform_status_v4 platform{};
 	n150_scanout_detail scanout{};
@@ -56,11 +60,13 @@ bool platformCleanupFailed()
 	return status.cleanupStatus!=N150_NATIVE_STATUS_UNSET && status.cleanupStatus!=B_OK;
 }
 
-JobStatus verifyPair(CandidateEngineOwner& owner,uint64_t client,Pattern p,Check& evidence,bool& submitted)
+JobStatus verifyPair(CandidateEngineOwner& owner,uint64_t client,Pattern p,Check& evidence,
+	bool& submitted,PhaseTimes& times)
 {
+	times.prepare=uint64_t(system_time());
 	auto r=owner.prepare(client,p);
 	if (r!=JobStatus::Ready) return r;
-	const uint64_t start=uint64_t(system_time());
+	const uint64_t start=times.submit=uint64_t(system_time());
 	if (start>UINT64_MAX-90000 || gKernelShutdown) {
 		owner.cancel(client);
 		return JobStatus::Cancelled;
@@ -68,6 +74,7 @@ JobStatus verifyPair(CandidateEngineOwner& owner,uint64_t client,Pattern p,Check
 	r=owner.submit(client,start+90000);
 	if (r!=JobStatus::Submitted) return r;
 	submitted=true;
+	times.poll=uint64_t(system_time());
 	for (unsigned i=0;i<1000;++i) {
 		r=owner.poll(evidence);
 		if (r!=JobStatus::Pending && r!=JobStatus::Busy) return r;
@@ -153,6 +160,11 @@ void emitFinal()
 	else dprintf("n150_cache_final v4=unavailable\n");
 	if (t.haveScanout) dprintf("n150_scanout_final cause=%u\n",unsigned(t.scanout.cause));
 	else dprintf("n150_scanout_final cause=unavailable\n");
+	const auto& m=t.times;
+	dprintf("n150_timing start_us=%llu prepare_us=%llu submit_us=%llu poll_us=%llu "
+		"return_us=%llu budget_us=90000\n",static_cast<unsigned long long>(m.start),
+		static_cast<unsigned long long>(m.prepare),static_cast<unsigned long long>(m.submit),
+		static_cast<unsigned long long>(m.poll),static_cast<unsigned long long>(m.returned));
 }
 
 status_t launch()
@@ -172,7 +184,7 @@ status_t launch()
 	bool blocked=false,retained=false;
 	result.copy=result.fill=uint32_t(JobStatus::Blocked);
 	result.copyResult=result.fillResult=uint32_t(Result::BadInput);
-	const uint64_t started=uint64_t(system_time());
+	const uint64_t started=sTrace.times.start=uint64_t(system_time());
 	CandidateBootProfile profile{};
 	result.startup=get_module(RENKU_N150_BOOT_PROFILE,reinterpret_cast<module_info**>(&sProvider));
 	if (result.startup==B_OK) result.startup=sProvider->qualified(profile);
@@ -209,7 +221,8 @@ status_t launch()
 		Check evidence{Result::BadInput,0,0};
 		bool submitted=false;
 		sOwner->traceBoot();
-		const auto pair=verifyPair(*sOwner,1,{false,0x71a4d639,true,true},evidence,submitted);
+		const auto pair=verifyPair(*sOwner,1,{false,0x71a4d639,true,true},evidence,submitted,sTrace.times);
+		sTrace.times.returned=uint64_t(system_time());
 		prepare=sOwner->diagnostic();
 		if (!prepare.reason) {
 			prepare.reason=pair==JobStatus::PublicationUncertain ? "publication_uncertain"

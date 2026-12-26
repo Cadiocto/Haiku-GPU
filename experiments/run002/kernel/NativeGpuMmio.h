@@ -84,6 +84,12 @@ private:
 		const bool ok=operation();
 		return fFence.leave(fFence.cookie,fEpoch,recovery) && ok;
 	}
+	friend class NativeCopySession;
+	// Only the serialized submit call can issue ELSQ writes. Carry the
+	// same absolute deadline through its broker and the inner guard.
+	void limitWrites(uint64_t until) { fWriteDeadline=until; fWriteClock=0; }
+	uint64_t sampleClock();
+	uint64_t fWriteClock=0,fWriteDeadline=0;
 	bool reg(unsigned offset,uint32_t value);
 	const NativeHardwareFence fFence;
 	GgttReservation fReservation;

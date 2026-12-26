@@ -135,7 +135,9 @@ JobStatus NativeCopySession::submit(uint64_t client,uint64_t deadline)
 		fController.reject(JobRefusal::Lease,fReady ? "submit_enter":"submit_not_ready",B_NOT_ALLOWED);
 		return fReady ? cancel(client):JobStatus::Blocked;
 	}
+	fMmio.limitWrites(deadline);
 	const auto result=fController.queue().submit(client,deadline,fController.observer());
+	fMmio.limitWrites(0);
 	// Never hide a completed LOAD: even if leave observes poison the caller
 	// must poll a confirmed submission, or retain an uncertain one.
 	(void)fDma.leave(fEpoch,false);

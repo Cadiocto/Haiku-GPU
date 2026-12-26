@@ -28,6 +28,33 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			done
 			printf '%s\n' "$row"
 		)
+		# Passive context only. Reject opaque or extended syslog text.
+		n150_trace_summary() (
+			[ "${#2}" -le 208 ] || return 1
+			row=$1
+			IFS=' '
+			set -- $2
+			case "$row:$#" in
+				timing:6) fields='start_us prepare_us submit_us poll_us return_us budget_us' ;;
+				capture:3) fields='read put failed_puts' ;;
+				*) return 1 ;;
+			esac
+			for key in $fields; do
+				case "$1" in "$key="*) value=${1#*=} ;; *) return 1 ;; esac
+				case "$key" in
+					failed_puts) case "$value" in [0-9a-f][0-9a-f]) ;; *) return 1 ;; esac ;;
+					read|put)
+						case "${value#-}" in ''|*[!0-9]*) return 1 ;; esac
+						[ "${#value}" -le 11 ] || return 1 ;;
+					budget_us) [ "$value" = 90000 ] || return 1 ;;
+					*) case "$value" in ''|*[!0-9]*) return 1 ;; esac
+						[ "${#value}" -le 20 ] || return 1 ;;
+				esac
+				row="$row $key=$value"
+				shift
+			done
+			printf '%s\n' "$row"
+		)
 		n150_route_context() (
 			# CP37D_ROUTE_BEGIN
 			# Passive context only. No driver device, report utility, PCI or MMIO access.
@@ -66,10 +93,11 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			while :; do
 				logdir=$(/system/bin/finddir B_SYSTEM_LOG_DIRECTORY 2>/dev/null) || logdir=
 				if [ -n "$logdir" ] && [ -f "$logdir/syslog" ] && [ -r "$logdir/syslog" ]; then
-					finished=0 prepared=0 terminal=0
+					finished=0 prepared=0 terminal=0 timing=0
 					while IFS= read -r line; do
 						case "$line" in
 							*'n150_final outcome='*) terminal=1 ;;
+							*'n150_timing start_us='*) timing=1 ;;
 							*'n150_prepare reason='*) prepared=1 ;;
 							*'n150_route stage=exercise_return status='*)
 								status=${line##* status=}
@@ -77,7 +105,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 								[ "${#status}" -le 11 ] && finished=1 ;;
 						esac
 					done <"$logdir/syslog"
-					[ "$finished:$terminal:$prepared" != 1:1:1 ] || break
+					[ "$finished:$terminal:$prepared:$timing" != 1:1:1:1 ] || break
 				fi
 				[ "$poll" -lt 3 ] || break
 				sleep 1 2>/dev/null || break
@@ -93,6 +121,10 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							# Log values are not a second candidate ledger. Keep a
 							# presence flag only. Do not copy opaque kernel messages.
 							final=seen ;;
+						*'n150_timing start_us='*)
+							n150_trace_summary timing "${line##*n150_timing }" || continue ;;
+						*'n150_capture read='*)
+							n150_trace_summary capture "${line##*n150_capture }" || continue ;;
 						*'n150_platform_final '*) printf '%s\n' 'platform_marker=seen' ;;
 						*'n150_cache_final '*) printf '%s\n' 'cache_marker=seen' ;;
 						*'n150_prepare reason='*)

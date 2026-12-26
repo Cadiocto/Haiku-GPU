@@ -40,6 +40,10 @@ static_assert(sizeof names/sizeof *names==Count);
 // still valid. Each child owns its own emulated device and private mappings.
 enum Drift { NoDrift, Bind, Prepared, FirstPort, AtLoad, Posted, Receipt, Restore, BeforeRestore, DriftEnd };
 static Drift drift;
+enum Expiry { NoExpiry, AtSubmit, LoadGuard, LoadBackstep, LoadExit,
+	PollEntry, PixelSync, PanelProof, BeforeLimit, ExpiryEnd };
+static Expiry expiry;
+static uint64_t cutoff;
 static unsigned slot,mode;
 static const char* const reasons[]={nullptr,"pte_bind","pte_owner","pte_descriptor",
 	"pte_load","pte_postload","pte_retirement","pte_restore","pte_restore"};
@@ -82,6 +86,10 @@ struct Model {
 		// port 0 high and precede the LOAD store's own guard.
 		if (!recovery && writes==4 && ++lastChecks==3 && scenario==BeforeLoad)
 			revoke();
+		if (!recovery && writes==4 && lastChecks==3) {
+			if (expiry==LoadGuard) tick=cutoff-1;
+			if (expiry==LoadBackstep) tick=0;
+		}
 		if (!saved && !recovery && drift==Bind && installed==7 && reg(0x101008)==1)
 			changePte();
 		if (!saved && !recovery && drift==FirstPort && submitEntries && depth==1
@@ -112,6 +120,7 @@ struct Model {
 			if (++writes==5) {
 				assert(reg(ports[4])==1 && cpu && gpu && !loads);
 				++loads;
+				if (expiry==LoadExit) tick=cutoff-1;
 				reg(0x22234)=8; // ELSQ active
 				// Separate aliases. The driver cannot write these pages from
 				// LOAD onward, even if the device continues after revocation.
@@ -269,6 +278,8 @@ Preflight inspectOwner(void*,JobProof& p) {
 }
 bool retirement(void*,uint64_t e) {
 	assert(e==kEpoch && m.recoveryDepth && m.canRead && m.receipt && m.syncs==3);
+	if (expiry==PanelProof) m.tick=cutoff-1;
+	if (expiry==BeforeLimit) m.tick=cutoff-2;
 	if (drift==Receipt) m.changePte();
 	if (m.scenario==DuringRetirement) m.revoke(false);
 	else m.confirmed=true;
@@ -355,6 +366,7 @@ bool syncPinnedCpuPages(const DmaPage* pages,size_t count) {
 	if (m.loads) {
 		assert(!m.reg(0x22234) && m.recoveryDepth && m.fills==1);
 		++m.syncs;
+		if (expiry==PixelSync && m.syncs==3) m.tick=cutoff-1;
 	}
 	return true;
 }
@@ -465,6 +477,38 @@ static void run(Scenario which)
 	}
 	assert(session.prepare(1,paired)==JobStatus::Ready && m.installed==7 && m.activations==1);
 	if (layout==1) assert(session.diagnostic().window.zero==512);
+	if (expiry) {
+		cutoff=m.tick+90000;
+		if (expiry==AtSubmit) m.tick=cutoff-1;
+		const auto submitted=session.submit(1,cutoff);
+		Check proof{Result::BadInput,0,0};
+		auto result=submitted;
+		if (expiry>=PollEntry) {
+			assert(submitted==JobStatus::Submitted && m.loads==1);
+			if (expiry==PollEntry) m.tick=cutoff-1;
+			else m.execute(session);
+			result=session.poll(proof);
+		}
+		const auto expected=expiry==AtSubmit ? JobStatus::Cancelled
+			: expiry<=LoadExit ? JobStatus::PublicationUncertain
+			: expiry==BeforeLimit ? JobStatus::Verified:JobStatus::Quarantine;
+		printf("TL04 deadline phase=%u result=%u words=%u LOAD=%u returned=%u\n",
+			unsigned(expiry),unsigned(result),m.writes-m.loads,m.loads,m.removed);
+		assert(result==expected && m.loads==unsigned(expiry>=LoadExit));
+		assert(m.writes-m.loads==(expiry==AtSubmit?0u:4u));
+		const bool retained=expiry!=AtSubmit && expiry!=BeforeLimit;
+		if (retained) {
+			assert(proof.result==Result::BadInput && !m.dataDeletes && !m.removed);
+			assert(session.submit(1,m.tick+90000)!=JobStatus::Submitted);
+			assert(session.poll(proof)==JobStatus::Quarantine && proof.result==Result::BadInput);
+		}
+		const auto stop=retained ? B_BUSY:B_OK;
+		assert(session.stop()==stop && session.stop()==stop && session.resident()==retained);
+		assert(m.loads==unsigned(expiry>=LoadExit) && !m.depth && m.entered==m.exited);
+		assert(m.active==retained && m.owner==retained && m.removed==(retained?0u:7u));
+		assert(m.dataDeletes==unsigned(!retained) && m.releases==unsigned(!retained));
+		return;
+	}
 
 	if (which==BeforeSubmit) m.revoke();
 	const uint64_t deadline=m.tick+20000;
@@ -548,6 +592,14 @@ static void run(Scenario which)
 int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
+	for (unsigned i=1;i<ExpiryEnd;++i) {
+		const auto child=fork();
+		assert(child>=0);
+		if (!child) { expiry=Expiry(i); run(Good); _exit(0); }
+		int status=0;
+		assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+	}
+	puts("PASS TL04 deadlines 8/8 (synthetic microseconds)");
 	unsigned checked=0,failedPhases=0;
 	for (unsigned phase=Bind;phase<DriftEnd;++phase) {
 		bool failed=false;

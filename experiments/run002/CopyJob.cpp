@@ -233,13 +233,19 @@ JobStatus CopyJob::poll(Check& out)
 		return quarantine();
 	const auto csb=fCsb.observe(fMemory.global[1].cpu,fTicket);
 	if (csb==BcsCsb::Result::Unsafe) return quarantine();
+	const auto pending=[&]() {
+		const auto sampled=fPlatform.broker.nowUs(fPlatform.broker.cookie);
+		if (sampled<fLastClock || sampled>=fDeadline) return quarantine();
+		fLastClock=sampled;
+		return JobStatus::Pending;
+	};
 	if (csb!=BcsCsb::Result::SwitchedAway || !r.engineIdle
-		|| !r.switchedAway || !r.completedContext) return JobStatus::Pending;
+		|| !r.switchedAway || !r.completedContext) return pending();
 	const auto* hwsp = reinterpret_cast<const volatile uint32_t*>(fMemory.global[1].cpu);
 	const auto* evidence = reinterpret_cast<const volatile uint32_t*>(fMemory.global[2].cpu);
 	const Completion c{fTicket.sequence,hwsp[0x100/4],evidence[0],evidence[1],true,true};
 	if (c.sequence != fTicket.sequence || c.nonce != fNonce || c.complement != ~fNonce)
-		return JobStatus::Pending;
+		return pending();
 	const bool paired=fMemory.stagedPattern.paired;
 	const Check verify = fHasBlt ? checkPinnedBlt(fMemory,c) : checkPinnedCopy(fMemory,c);
 	if (!fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return quarantine();
@@ -249,6 +255,10 @@ JobStatus CopyJob::poll(Check& out)
 		return quarantine();
 	if (fPlatform.noteRetirement && !fPlatform.noteRetirement(fPlatform.cookie,fProof.lease.cookie))
 		return quarantine();
+	// noteRetirement includes the scanout comparison and the guarded
+	// engine/PTE proof. A late observation cannot authorize cleanup.
+	const auto proved=fPlatform.broker.nowUs(fPlatform.broker.cookie);
+	if (proved<ended || proved>=fDeadline) return quarantine();
 	out = verify;
 	if (!fLifetime.retire(fTicket,true,true,true,true)) return quarantine();
 	fSafeRetired = fMemory.fRetired = true;
