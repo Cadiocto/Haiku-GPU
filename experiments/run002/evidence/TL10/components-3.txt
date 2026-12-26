@@ -1,0 +1,16 @@
+Verified libn150_components.a (88398 bytes)
+Verified libasdrawing.a (300316 bytes)
+Verified n150_render (16227 bytes)
+Verified n150_buffer_lab (16563 bytes)
+Verified n150-render-client (14475 bytes)
+Verified n150-buffer-lab-smoke (16235 bytes)
+Verified n150-surface-check (44755 bytes)
+Verified app_server (2302440 bytes)
+LOCAL PLT BitmapDrawingEngine::FillRect( 109399 => 000000000010caf0 DrawingEngine::GetSingleClippedFillRect(BRect const&, BRect const&, BRect&) const
+LOCAL PLT BitmapDrawingEngine::FillRect( 1093e3 => 0000000000109650 n150_try_offscreen_solid_fill(void*, unsigned long, unsigned int, unsigned int, unsigned int, color_space, BRect, rgb_color const&)
+LOCAL PLT BitmapDrawingEngine::FillRect( 109326 => 000000000010fe30 DrawingEngine::FillRect(BRect, rgb_color const&)
+LOCAL PLT n150_try_offscreen_solid_fill( 109a27 => 000000000010af90 n150_render::TiledRenderer::fill(n150_render::Surface, n150_render::Rect, unsigned int, n150_render::ScreenDamage*)
+LOCAL PLT BitmapDrawingEngine::CopyRect( 1094d0 => 0000000000109e60 n150_try_offscreen_copy(void*, unsigned long, unsigned int, unsigned int, unsigned int, color_space, BRect, int, int, BRect&)
+LOCAL PLT BitmapDrawingEngine::CopyRect( 109460 => 000000000010cde0 DrawingEngine::CopyRect(BRect, int, int) const
+LOCAL PLT n150_try_offscreen_copy( 10a2c1 => 000000000010b020 n150_render::TiledRenderer::copy(n150_render::Surface, int, int, n150_render::Surface, n150_render::Rect, n150_render::ScreenDamage*)
+APP_SERVER_RENDER_LINKS=PASS STATIC_ONLY

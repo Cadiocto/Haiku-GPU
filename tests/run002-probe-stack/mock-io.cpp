@@ -94,8 +94,11 @@ int main()
 	}
 	assert(api && api->probe);
 	static_assert(sizeof(n150_probe_snapshot)==552 && sizeof(n150_probe_report)==532);
-	std::printf("sizeof CopyJob=%zu PinnedCopyMemory=%zu buffer=%zu JobProof=%zu snapshot=%zu report=%zu\n",
-		sizeof(CopyJob),sizeof(PinnedCopyMemory),size_t(kBacking),sizeof(JobProof),
+	// The private job now owns an additional park callback. Its size is
+	// host build metadata, never a byte of the public probe response.
+	std::fprintf(stderr,"private sizeof CopyJob=%zu\n",sizeof(CopyJob));
+	std::printf("sizeof PinnedCopyMemory=%zu buffer=%zu JobProof=%zu snapshot=%zu report=%zu\n",
+		sizeof(PinnedCopyMemory),size_t(kBacking),sizeof(JobProof),
 		sizeof(n150_probe_snapshot),sizeof(n150_probe_report));
 	n150_probe_snapshot s{};
 	s.cap=7;
