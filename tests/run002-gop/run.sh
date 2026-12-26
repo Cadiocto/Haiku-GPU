@@ -27,7 +27,7 @@ unsafe history 91 pinned
 build
 for mode in glyph clone vector scalar cursor fill timeout stale kdl mode shutdown no-service \
     history late mirror mirror-late revoke partial-gop partial physical ranges mark-first mark-last changed rebind exhaust closing \
-    ggtt-base ggtt-history ggtt-before-bind ggtt-before-permit ggtt-cap ggtt-failure ggtt-revoke \
+    ggtt-base ggtt-history ggtt-before-bind ggtt-before-permit ggtt-cap ggtt-managed ggtt-failure ggtt-revoke \
     ggtt-mark-first ggtt-mark-last; do
     timeout 15 "$tmp/gop" "$mode"
 done

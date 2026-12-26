@@ -6,7 +6,9 @@ from pathlib import Path
 import struct
 import sys
 
-MARKERS = (b'renku/n150/scanout-gate/v3\0', b'renku/n150/ggtt-gate/v1\0',
+MARKERS = (b'_boot_efi n150_gop_exit_v1\0', b'renku/n150/session/v1\0',
+           b'n150 GGTT inventory UC\0',
+           b'renku/n150/scanout-gate/v3\0', b'renku/n150/ggtt-gate/v2\0',
            b'N150_GOP_V3 post_vm status=%d\n\0',
            b'N150_GOP_V3 post_modules status=%d\n\0')
 

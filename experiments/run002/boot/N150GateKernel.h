@@ -63,10 +63,12 @@ public:
         uint32_t spec,uint32_t protection,unsigned slot)
     {
         if (slot!=kGgttSlots) {
-            if (console || !kernel || wired || size!=4096
-                || spec!=(B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY)
-                || protection!=uint32_t(B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA)
-                || !activeGgttSlot(slot,pa)) return false;
+            if (console || !kernel || wired || !activeGgttSlot(slot,pa)
+                || spec!=(B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY)) return false;
+            const bool ro=inventorySlot(slot);
+            if (size!=(ro ? state.ggtt.seal.bytes:4096)
+                || protection!=uint32_t(ro ? B_KERNEL_READ_AREA
+                    : B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA)) return false;
             fSlot=slot;
             return true;
         }

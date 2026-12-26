@@ -82,6 +82,8 @@ static void pauseMark(bool after)
     changed.notify_all();
     changed.wait(l,[]{return released;});
 }
+static uint64_t system_time() { return 1; }
+static int32_t delete_area(int32_t) { return -1; }
 #define N150_GATE_HOST_MARK pauseMark
 #define N150_GATE_DEFINE
 #if BAD_HISTORY
@@ -99,7 +101,14 @@ constexpr uint32 PAGE_PRESENT=0x10000;
 #define PAGE_SHIFT 12
 struct generic_io_vec { uint64_t base,length; };
 struct vm_page_reservation {};
-struct vm_page { bool busy; uint64_t cache_offset; };
+enum { PAGE_STATE_UNUSED=0 };
+struct vm_page { bool busy; uint64_t cache_offset; int State() const { return 1; } };
+static uint64_t managedPfn;
+static inline vm_page* vm_lookup_page(uint64_t pfn)
+{
+    static vm_page page{};
+    return pfn && managedPfn==pfn ? &page:nullptr;
+}
 struct VMCachePagesTree {
     struct Iterator { vm_page* Next() { return nullptr; } };
     Iterator GetIterator() { return {}; }

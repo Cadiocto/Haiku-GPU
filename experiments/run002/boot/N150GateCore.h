@@ -26,8 +26,15 @@ struct Ggtt {
     n150_gate_range table;
     uint64_t pages[kGgttSlots],token;
     uint32_t count,granted,consumed,opening,areas[kGgttSlots];
-    uintptr_t opener;
+    uintptr_t opener,closer;
     bool bound;
+    // Successor namespace of the boot GOP. Protected by Checking after boot.
+    uint64_t inherited;
+    n150_gate_range seal;
+    bool sealed, admitted, attempted;
+    n150_va_ticket issued;
+    enum Phase : uint32_t { Idle, Reserved, Claimed, Returning, Returned };
+    Phase phase;
 };
 struct State {
     Ggtt ggtt;
@@ -175,6 +182,8 @@ inline bool observePhysical(uint64_t pa,uint64_t bytes)
         // this second load observes its immutable backing inventory.
         if (!__atomic_load_n(&state.bound,__ATOMIC_SEQ_CST)) return true;
     }
+    if (__atomic_load_n(&g.sealed,__ATOMIC_SEQ_CST)
+        && intersects(g.seal,pa,bytes)) return false;
     const unsigned slots=__atomic_load_n(&g.count,__ATOMIC_SEQ_CST);
     for (unsigned i=0;i<slots;++i)
         if (intersects({g.pages[i],4096},pa,bytes)) return false;
@@ -194,6 +203,18 @@ inline bool init(uint64_t physical,uint64_t bytes)
     state.bytes=bytes;
     state.physical=physical;
     return true;
+}
+// Only the boot CPU, on successful import of the post-ExitBootServices
+// message. A second producer or a mismatch invalidates the transition.
+inline void inheritGop(uint64_t physical,uint64_t length)
+{
+    auto& g=state.ggtt;
+    if (!enabled() || g.inherited || physical!=state.physical
+        || length<state.bytes || !representable(physical,length) || get(g.bound)) {
+        g.inherited=UINT64_MAX;
+        return;
+    }
+    g.inherited=length;
 }
 inline unsigned ggttSlot(int32_t id)
 {
@@ -401,15 +422,15 @@ inline int32_t leave(uint64_t token,bool recovery)
 class GgttLock {
     bool fHeld;
 public:
-    explicit GgttLock(uint64_t e):fHeld(false) {
+    explicit GgttLock(uint64_t e,bool recovery=false):fHeld(false) {
         uint64_t w=sample();
-        if (!e || validate(w,w>>32,false)!=N150_GATE_OK || (w&Checking)
+        if (!e || validate(w,w>>32,recovery)!=N150_GATE_OK || (w&Checking)
             || !replace(w,w|Checking)) return;
         fHeld=true;
         if (state.epoch!=e) { clear(Checking); fHeld=false; }
     }
-    bool live() const {
-        return fHeld && validate(sample(),get(state.ggtt.token),false)==N150_GATE_OK;
+    bool live(bool recovery=false) const {
+        return fHeld && validate(sample(),get(state.ggtt.token),recovery)==N150_GATE_OK;
     }
     bool working() const {
         const uint64_t pins=sample()&Pins;
@@ -420,6 +441,7 @@ public:
     GgttLock(const GgttLock&)=delete;
     GgttLock& operator=(const GgttLock&)=delete;
 };
+inline bool sealNamespace(Ggtt&);
 inline bool bindGgtt(uint64_t e,uint64_t bar,uint32_t ggc)
 {
     GgttLock lock(e);
@@ -437,14 +459,20 @@ inline bool bindGgtt(uint64_t e,uint64_t bar,uint32_t ggc)
         __atomic_store_n(&g.bound,true,__ATOMIC_SEQ_CST);
     }
     if (r.start!=g.table.start || r.bytes!=g.table.bytes || get(g.count)) return false;
+    // A picture-only generation may have come and gone. Never reopen
+    // a namespace once a VA request has consumed it (even on refusal).
+    if (g.attempted || g.phase!=Ggtt::Idle) return false;
+    if (g.inherited && !get(g.token)) g.admitted=sealNamespace(g);
     set(g.token,sample()>>32);
     return lock.live();
 }
+#if !defined(N150_GATE_KERNEL) || defined(N150_GATE_HOST_MARK)
+// Historical host-only page-lease regression. Absent in the Live kernel.
 inline bool permitGgtt(uint64_t e,uint64_t pa)
 {
     GgttLock lock(e);
     auto& g=state.ggtt;
-    if (!lock.working() || !get(g.bound) || (pa&4095) || pa<g.table.start
+    if (g.inherited || !lock.working() || !get(g.bound) || (pa&4095) || pa<g.table.start
         || pa-g.table.start>=g.table.bytes) return false;
     // A single PTE page corresponds to 512 4K translations. Independently
     // constrain the owner's request to BAR2, outside the lower 16 MiB,
@@ -470,6 +498,7 @@ inline bool permitGgtt(uint64_t e,uint64_t pa)
     g.granted|=1u<<slot;
     return true;
 }
+#endif
 inline bool activeGgttSlot(unsigned slot,uint64_t pa)
 {
     const auto& g=state.ggtt;
@@ -502,13 +531,26 @@ inline int32_t mapGgttPage(unsigned slot,uint64_t pa,void** cpu)
     return id;
 }
 #endif
-inline int32_t mapGgtt(uint64_t e,uint64_t pa,void** cpu)
+inline bool exactGrant(const n150_va_ticket* t)
+{
+    const auto& g=state.ggtt;
+    if (!t || !t->serial || t->status!=N150_VA_ISSUED || t->epoch!=g.issued.epoch
+        || t->serial!=g.issued.serial || t->index!=g.issued.index || get(g.areas[0])
+        || t->inventory!=g.issued.inventory || t->eligible!=g.issued.eligible) return false;
+    for (unsigned i=0;i<7;++i) if (t->slots[i]!=g.issued.slots[i]) return false;
+    return true;
+}
+inline int32_t mapTicket(uint64_t e,uint64_t pa,void** cpu,const n150_va_ticket* t)
 {
     if (!cpu) return -1;
     *cpu=nullptr;
     GgttLock lock(e);
     if (!lock.working()) return -1;
     auto& g=state.ggtt;
+    if (t) {
+        if (!exactGrant(t) || g.phase!=Ggtt::Reserved || g.consumed!=1) return -1;
+        pa=g.table.start+uint64_t(t->index)*4096;
+    } else if (g.attempted || get(g.sealed)) return -1;
     // Hand out at most one live PTE page, even to the same epoch.
     for (unsigned i=0;i<get(g.count);++i) if (get(g.areas[i])) return -1;
     for (unsigned i=0;i<get(g.count);++i) {
@@ -526,6 +568,198 @@ inline int32_t mapGgtt(uint64_t e,uint64_t pa,void** cpu)
     }
     return -1;
 }
+inline int32_t mapGgtt(uint64_t e,uint64_t pa,void** cpu)
+{
+    return mapTicket(e,pa,cpu,nullptr);
+}
+inline int32_t attachGgtt(const n150_va_ticket* t,void** cpu)
+{
+    return t ? mapTicket(t->epoch,0,cpu,t):-1;
+}
+// Admitted OS VA interval, in whole page-table pages. Only the single
+// cold BCS0 route binds these limits. The framebuffer length comes from
+// the successful boot handoff, not from a driver's choice of search mask.
+// Permanently seal even on failure. There is no legacy GART fallback.
+inline bool sealNamespace(Ggtt& g)
+{
+    const auto& a=state.backing.aperture;
+    constexpr uint64_t window=UINT64_C(2)<<20, cap=UINT64_C(1)<<30;
+    if (!g.inherited || state.physical<a.start || g.inherited>a.bytes
+        || state.physical-a.start>a.bytes-g.inherited || a.bytes%window
+        || g.table.bytes!=(UINT64_C(8)<<20) || get(g.sealed)) return false;
+    // Keep low firmware/WOPCM space, the entire boot surface plus a
+    // window, and the top window out. Never use above-aperture addresses.
+    uint64_t bottom=(state.physical-a.start+g.inherited+window-1)/window+1;
+    if (bottom<8) bottom=8;
+    const uint64_t end=(a.bytes<cap ? a.bytes:cap)/window;
+    if (end<=bottom+1 || end>g.table.bytes/4096) return false;
+    g.seal={g.table.start+bottom*4096,(end-1-bottom)*4096};
+    __atomic_store_n(&g.sealed,true,__ATOMIC_SEQ_CST);
+    return !history(g.seal.start,g.seal.bytes,false)
+        && !__atomic_load_n(&state.overflow,__ATOMIC_SEQ_CST);
+}
+
+inline bool inventorySlot(unsigned slot)
+{
+    return !slot && get(state.ggtt.sealed);
+}
+#if defined(N150_GATE_KERNEL)
+inline uint64_t vaTime() { return uint64_t(system_time()); }
+inline int32_t removeVa(int32_t id) { return delete_area(id); }
+#else
+static uint64_t (*hostClock)()=nullptr;
+static int32_t (*hostDrop)(int32_t)=nullptr;
+inline uint64_t vaTime() { return hostClock ? hostClock():0; }
+inline int32_t removeVa(int32_t id) { return hostDrop ? hostDrop(id):-1; }
+#endif
+
+inline bool canRemoveVa()
+{
+    const auto& g=state.ggtt;
+    return !get(g.sealed) || ((sample()&Checking) && get(g.closer)
+        && get(g.closer)==thread());
+}
+inline int32_t closeVa(int32_t id)
+{
+    auto& g=state.ggtt;
+    set(g.closer,thread());
+    const int32_t status=removeVa(id);
+    set(g.closer,uintptr_t(0));
+    return status;
+}
+inline int32_t detachGgtt(const n150_va_ticket* t,int32_t id)
+{
+    if (!t || id<0) return -1;
+    GgttLock lock(t->epoch,true);
+    auto& g=state.ggtt;
+    if (!lock.live(true) || !exactGrant(t) || (sample()&Pins)!=Restore
+        || get(g.areas[1])!=uint32_t(id)+1
+        || (g.phase!=Ggtt::Reserved && g.phase!=Ggtt::Claimed)) return -1;
+    const auto r=closeVa(id);
+    return !r && get(g.areas[1]) ? -1:r;
+}
+// First fit in the admitted extent. Build one 512-bit free map at a
+// time. A PTE page is the atomic unit of VM custody and slot 511 is a
+// guard, so merging across that boundary cannot be legal in this ABI.
+inline n150_va_status firstFit(const GgttLock& lock,const volatile uint64_t* cpu,
+    uint64_t& last,uint64_t until,n150_va_ticket& t)
+{
+    const auto& g=state.ggtt;
+    const unsigned start=unsigned((g.seal.start-g.table.start)/4096);
+    bool context=false;
+    for (unsigned page=0;page<g.seal.bytes/4096;++page) {
+        uint64_t available[8]={};
+        unsigned span=0, head=512, count=0;
+        for (unsigned i=0;i<512;++i) {
+            if (!(i&31)) {
+                if (!lock.working() || !get(g.areas[0])) return N150_VA_LOST;
+                const uint64_t now=vaTime();
+                if (now<last || now>=until) return N150_VA_BUDGET;
+                last=now;
+            }
+            const unsigned at=page*512+i;
+            const uint64_t a=cpu[at];
+            const uint64_t b=cpu[at];
+            ++t.inventory;
+            if (a==UINT64_MAX || b==UINT64_MAX) return N150_VA_UNAVAILABLE;
+            if (a!=b) return N150_VA_UNSTABLE;
+            if (a || i==511) { span=0; continue; }
+            ++t.eligible;
+            ++count;
+            available[i/64]|=UINT64_C(1)<<(i%64);
+            if (++span==4 && head==512) head=i-3;
+        }
+        if (head==512) continue;
+        context=true;
+        if (count<7) continue;
+        for (unsigned i=0;i<4;++i) t.slots[i+3]=uint16_t(head+i);
+        unsigned extra=0;
+        for (unsigned i=0;i<511 && extra<3;++i)
+            if ((i<head || i>=head+4) && (available[i/64]&(UINT64_C(1)<<(i%64))))
+                t.slots[extra++]=uint16_t(i);
+        if (extra!=3) return N150_VA_LOST;
+        t.index=uint16_t(start+page);
+        return N150_VA_ISSUED;
+    }
+    return context ? N150_VA_NO_AUX:N150_VA_NO_CONTEXT;
+}
+
+inline bool allocateGgtt(uint64_t e,uint64_t until,n150_va_ticket* result)
+{
+    if (!result) return false;
+    auto& t=*result;
+    t={};
+    t.status=N150_VA_NO_OWNER;
+    GgttLock lock(e);
+    auto& g=state.ggtt;
+    if (!lock.working() || !get(g.bound) || !g.inherited || g.attempted
+        || get(g.count) || g.phase!=Ggtt::Idle) return false;
+    g.attempted=true;
+    t.epoch=e;
+    t.status=N150_VA_RESERVED;
+    if (!g.admitted) return false;
+    t.status=N150_VA_BUDGET;
+    uint64_t last=vaTime();
+    if (!last || until<=last || until-last>400000 || until>INT64_MAX) return false;
+
+    // Slot 0 can never become writable. Publish immutable bounds before
+    // the VM call, then prove teardown before issuing the writable view.
+    g.pages[0]=g.seal.start;
+    g.consumed=g.granted=1;
+    set(g.count,1u);
+    set(g.opener,thread());
+    set(g.opening,1u);
+    void* cpu=nullptr;
+    const int32_t id=mapGgttPage(0,g.pages[0],&cpu);
+    set(g.opening,0u);
+    set(g.opener,uintptr_t(0));
+    t.status=N150_VA_UNAVAILABLE;
+    if (id<0) return false;
+    if (cpu && !(uintptr_t(cpu)&7) && get(g.areas[0])==uint32_t(id)+1)
+        t.status=firstFit(lock,static_cast<const volatile uint64_t*>(cpu),last,until,t);
+    if (closeVa(id)!=0 || get(g.areas[0])) {
+        alias();
+        t.status=N150_VA_LOST;
+        return false;
+    }
+    const uint64_t now=vaTime();
+    if (!lock.working()) t.status=N150_VA_LOST;
+    else if (now<last || now>=until) t.status=N150_VA_BUDGET;
+    if (t.status!=N150_VA_ISSUED) return false;
+    // One allocation per generation. The sequence cannot wrap or be reused.
+    t.serial=(get(g.token)<<32)|1;
+    g.issued=t;
+    g.phase=Ggtt::Reserved;
+    g.pages[1]=g.table.start+uint64_t(t.index)*4096;
+    g.granted|=2;
+    set(g.count,2u);
+    return true;
+}
+
+inline bool controlGgtt(const n150_va_ticket* t,n150_va_op op)
+{
+    if (!t || !t->serial || t->status!=N150_VA_ISSUED) return false;
+    const bool recovery=op==N150_VA_RETURN
+        || (op==N150_VA_HOLDS && (sample()&Pins)>=Restore);
+    GgttLock lock(t->epoch,recovery);
+    auto& g=state.ggtt;
+    if (!lock.live(recovery) || !exactGrant(t)) return false;
+    if (op==N150_VA_RETURN) {
+        // Called only after MMIO close, PTE rollback and DMA retirement.
+        // VM deletion alone is never permission to recycle the addresses.
+        if (get(g.areas[1]) || (sample()&Pins)
+            || (g.phase!=Ggtt::Reserved && g.phase!=Ggtt::Claimed)) return false;
+        g.phase=Ggtt::Returning;
+        return true;
+    }
+    if (!get(g.areas[1])) return false;
+    if (op==N150_VA_HOLDS)
+        return g.phase==Ggtt::Claimed && (lock.live() || (sample()&Pins)>=Restore);
+    if (op!=N150_VA_CLAIM || g.phase!=Ggtt::Reserved || !lock.working()) return false;
+    g.phase=Ggtt::Claimed;
+    return true;
+}
+
 inline int32_t finish(uint64_t token)
 {
     for (;;) {
@@ -539,9 +773,17 @@ inline int32_t finish(uint64_t token)
         for (unsigned i=0;i<get(state.ggtt.count);++i) {
             if (get(state.ggtt.areas[i])) { clear(Checking); return N150_GATE_BUSY; }
         }
+        auto& g=state.ggtt;
+        if (g.phase!=Ggtt::Idle && g.phase!=Ggtt::Returning) {
+            clear(Checking);
+            return N150_GATE_BUSY;
+        }
         w=sample();
-        if (!(w&(Pins|Unknown)) && replace(w,w&~(Held|Confirmed|Checking)))
+        if (!(w&(Pins|Unknown)) && replace(w,w&~(Held|Confirmed))) {
+            if (g.phase==Ggtt::Returning) g.phase=Ggtt::Returned;
+            clear(Checking);
             return (w&Revoked) ? N150_GATE_RETURNED_REVOKED : N150_GATE_OK;
+        }
         clear(Checking);
     }
 }
@@ -573,7 +815,13 @@ n150_scanout_gate sService __attribute__((unused))={
 static
 #endif
 n150_ggtt_gate sGgttService __attribute__((unused))={
-    1,sizeof(n150_ggtt_gate),permitGgtt,mapGgtt,bindGgtt
+    2,sizeof(n150_ggtt_gate),
+#if !defined(N150_GATE_KERNEL) || defined(N150_GATE_HOST_MARK)
+    permitGgtt,
+#else
+    nullptr,
+#endif
+    mapGgtt,bindGgtt,allocateGgtt,controlGgtt,attachGgtt,detachGgtt
 };
 #endif
 } // namespace n150_gate

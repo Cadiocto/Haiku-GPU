@@ -179,9 +179,21 @@ n150_gate::mapConsole(phys_addr_t start, size_t size, void** address)
 int32_t
 n150_gate::mapGgttPage(unsigned slot, uint64_t pa, void** cpu)
 {
-	return map_device_pages(VMAddressSpace::KernelID(), "n150 leased GGTT UC",
-		cpu, B_ANY_KERNEL_ADDRESS | B_UNCACHED_MEMORY, B_PAGE_SIZE,
-		B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA, pa, false, false, slot);
+	if (!activeGgttSlot(slot, pa))
+		return B_NOT_ALLOWED;
+	const bool ro = inventorySlot(slot);
+	const uint64_t bytes = ro ? state.ggtt.seal.bytes : B_PAGE_SIZE;
+	for (uint64_t offset = 0; offset < bytes; offset += B_PAGE_SIZE) {
+		const vm_page* page = vm_lookup_page((pa + offset) / B_PAGE_SIZE);
+		if (page != NULL && page->State() != PAGE_STATE_UNUSED)
+			return B_NOT_ALLOWED;
+	}
+	return map_device_pages(VMAddressSpace::KernelID(),
+		ro ? "n150 GGTT inventory UC" : "n150 leased GGTT UC",
+		cpu, B_ANY_KERNEL_ADDRESS | B_UNCACHED_MEMORY,
+		bytes,
+		ro ? B_KERNEL_READ_AREA : B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA,
+		pa, false, false, slot);
 }
 
 
@@ -298,7 +310,7 @@ n150_gate::mapGgttPage(unsigned slot, uint64_t pa, void** cpu)
                 + indent + '\treturn B_NOT_ALLOWED;\n' + anchor)
     s = sub(s, '\tdelete_area(locker.AddressSpace(), area, false);\n\treturn B_OK;',
             '''	const bool pte = n150_gate::ggttSlot(id) < n150_gate::kGgttSlots;
-	if (pte && !kernel)
+	if (pte && (!kernel || !n150_gate::canRemoveVa()))
 		return B_NOT_ALLOWED;
 	const bool panel = !pte && n150_gate::known(id);
 	if (panel && (!kernel || id == n150_gate::get(n150_gate::state.gop)

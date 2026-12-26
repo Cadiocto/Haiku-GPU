@@ -220,7 +220,8 @@ int32_t screenLocked(uint64_t e,n150_screen_op op,bool recovery)
 		// Bind a verified, PCI-leased GTTMMADR only after the backing
 		// barrier is confirmed. No GGTT page is granted by this call.
 		const auto* gate=n150_copy::ggttGate();
-		if (!gate || !gate->bind) return N150_GATE_UNAVAILABLE;
+		if (!gate || !gate->bind || !gate->allocate || !gate->control
+			|| !gate->attach || !gate->detach) return N150_GATE_UNAVAILABLE;
 		return gate->bind(e,sBacking.bar0.start,sBacking.ggc)
 			? N150_GATE_OK : N150_GATE_ALIAS;
 	}

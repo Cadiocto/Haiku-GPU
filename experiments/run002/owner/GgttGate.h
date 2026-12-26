@@ -10,13 +10,13 @@ inline const n150_ggtt_gate* ggttGate()
 {
     size_t n=0;
     const auto* g=static_cast<const n150_ggtt_gate*>(get_boot_item(RENKU_GGTT_GATE_ITEM,&n));
-    return g && n==sizeof(*g) && g->version==1 && g->size==n && g->permit && g->map
+    return g && n==sizeof(*g) && g->version==2 && g->size==n && g->map
         ? g : nullptr;
 }
 inline bool ggttPermit(uint64_t e,uint64_t physical)
 {
     const auto* g=ggttGate();
-    return g && g->permit(e,physical);
+    return g && g->permit && g->permit(e,physical);
 }
 inline area_id ggttMap(uint64_t e,uint64_t physical,void** cpu)
 {

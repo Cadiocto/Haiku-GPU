@@ -12,7 +12,7 @@ root = Path(__file__).resolve().parents[2]
 boot = root / 'experiments/run002/boot'
 check = runpy.run_path(str(boot/'check-gop-kernel.py'))['verify']
 debug = (Path(sys.argv[1])/'src/system/kernel/debug/debug.cpp').read_text()
-markers = [b'renku/n150/scanout-gate/v3\0', b'renku/n150/ggtt-gate/v1\0']
+markers = [b'renku/n150/scanout-gate/v3\0', b'renku/n150/ggtt-gate/v2\0']
 for phase in ('post_vm', 'post_modules'):
     text = 'N150_GOP_V3 ' + phase + ' status=%d'
     assert debug.count(text + r'\n') == 1
@@ -22,6 +22,8 @@ for phase in ('post_vm', 'post_modules'):
 assert all(m[:-1] in (boot.parent/'owner/ScanoutGate.h').read_bytes() for m in markers[:2])
 
 # Synthetic program headers; no program is loaded or run.
+markers.extend([b'_boot_efi n150_gop_exit_v1\0', b'renku/n150/session/v1\0',
+           b'n150 GGTT inventory UC\0'])
 raw = b''.join(markers)
 ident = b'\x7fELF\x02\x01\x01'
 header = struct.pack('<16sHHIQQQIHHHHHH', ident, 2, 62, 1, 0x401000, 64, 0, 0,
@@ -60,4 +62,4 @@ with tempfile.TemporaryDirectory() as tmp:
         assert 'non-regular' in str(err)
     else:
         raise AssertionError('symlink accepted')
-print('GOP package: synthetic matching ELF and 12 negative controls passed')
+print('GOP package: synthetic matching ELF and 18 negative controls passed')

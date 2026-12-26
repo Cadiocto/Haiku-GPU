@@ -168,7 +168,7 @@ static void ggttScenario(const char* which)
 {
     constexpr uint64_t bar=0x90000000, table=bar+0x800000, first=table+127*page;
     constexpr uint64_t second=first-page;
-    assert(reservation==&n150_gate::sGgttService && reservation->version==1);
+    assert(reservation==&n150_gate::sGgttService && reservation->version==2);
     auto& gate=*reservation;
     inventory.aperture={kBase,256u<<20};
     void* cpu=nullptr;
@@ -225,6 +225,14 @@ static void ggttScenario(const char* which)
         assert(gate.map(11,second,&cpu)<0 && !gate.permit(11,second-page));
         assert(service->leave(token,false)==N150_GATE_LOST);
         assert(service->finish(token)==N150_GATE_RETURNED_REVOKED);
+        return;
+    }
+    if (!strcmp(which,"ggtt-managed")) {
+        managedPfn=second/page;
+        assert(gate.map(11,second,&cpu)<0 && !cpu);
+        managedPfn=0;
+        assert(gate.map(11,second,&cpu)<0 && !cpu);
+        assert(service->leave(token,false)==0 && service->finish(token)==0);
         return;
     }
     if (!strcmp(which,"ggtt-failure")) {

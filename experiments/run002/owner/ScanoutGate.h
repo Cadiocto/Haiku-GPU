@@ -4,12 +4,29 @@
 #include <stdint.h>
 // Separate kernel-private service. The scanout v3 and public result ABIs
 // do not carry a page address or a writable mapping.
-#define RENKU_GGTT_GATE_ITEM "renku/n150/ggtt-gate/v1"
+#define RENKU_GGTT_GATE_ITEM "renku/n150/ggtt-gate/v2"
+// Exact per-generation VAs, in DMA order. No PTE data or mapping pointers.
+enum n150_va_status : uint32_t {
+    N150_VA_NONE, N150_VA_NO_OWNER, N150_VA_RESERVED, N150_VA_UNAVAILABLE,
+    N150_VA_UNSTABLE, N150_VA_NO_CONTEXT, N150_VA_NO_AUX, N150_VA_BUDGET,
+    N150_VA_LOST, N150_VA_ISSUED
+};
+struct n150_va_ticket {
+    uint64_t epoch, serial;
+    uint32_t inventory, eligible;
+    uint16_t index, slots[7];
+    n150_va_status status;
+};
+enum n150_va_op : uint32_t { N150_VA_CLAIM, N150_VA_HOLDS, N150_VA_RETURN };
 struct n150_ggtt_gate {
     uint32_t version,size;
     bool (*permit)(uint64_t epoch,uint64_t ptePhysical);
     int32_t (*map)(uint64_t epoch,uint64_t ptePhysical,void** cpu);
     bool (*bind)(uint64_t epoch,uint64_t bar0,uint32_t ggc)=nullptr;
+    bool (*allocate)(uint64_t,uint64_t,n150_va_ticket*)=nullptr;
+    bool (*control)(const n150_va_ticket*,n150_va_op)=nullptr;
+    int32_t (*attach)(const n150_va_ticket*,void**)=nullptr;
+    int32_t (*detach)(const n150_va_ticket*,int32_t)=nullptr;
 };
 #define RENKU_SCANOUT_GATE_ITEM "renku/n150/scanout-gate/v3"
 enum n150_gate_result : int32_t {

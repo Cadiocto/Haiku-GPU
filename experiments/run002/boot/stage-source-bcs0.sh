@@ -47,6 +47,7 @@ python3 -B "$run/boot/apply-renku-vm-page-claim.py" "$os"
 # The gate must be present in the kernel, before the stock console
 # creates its first alias. The driver has no fallback to a guessed epoch.
 python3 -B "$run/boot/apply-renku-gop.py" "$os"
+python3 -B "$run/boot/apply-renku-handoff.py" "$os"
 cmp "$run/owner/ScanoutGate.h" "$os/headers/private/kernel/ScanoutGate.h"
 
 # 5–6. Assemble the single BCS0 module before any image staging.
