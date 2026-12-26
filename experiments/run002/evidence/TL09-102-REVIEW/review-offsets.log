@@ -1,0 +1,12 @@
+INITIAL_UNMATCHED adjustThisSubmit owner.submit add $0x4920,%rdi
+INITIAL_UNMATCHED adjustThisPoll owner.poll add $0x4920,%rdi
+OFFSET compareSearch session.submit cmp 0x7f0(%rdi),%rcx -> cmp 0x830(%rdi),%rcx
+INITIAL_UNMATCHED keepEntry job.poll mov %rdx,%r12
+INITIAL_UNMATCHED queueBusy job.poll mov (%r12),%rcx
+INITIAL_UNMATCHED sample job.poll call *0x50(%rbx)
+INITIAL_UNMATCHED pollCheck job.poll mov (%r12),%rax
+INITIAL_UNMATCHED queueFloor job.poll cmp 0xc8(%rbx),%rax
+INITIAL_UNMATCHED compareLatest job.poll cmp %rax,%r13
+INITIAL_UNMATCHED loadDeadline job.poll mov 0xb8(%rbx),%rdx
+INITIAL_UNMATCHED now job.poll cmp %rdx,%r13
+Final reviewed sites are recorded in replay/arguments.tsv. The ten initial unmatched sites were resolved manually against the native disassembly. Owner offsets changed to 0x4930. The poll path preserves entry in RBX, this in R14 and current time in R12. See logs/arguments.log for the new operands and negative controls.

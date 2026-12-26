@@ -101,3 +101,9 @@ The RCS arm path now verifies the complete fixed inactive image and the receipt 
 - M2–M3. The separate renderer supports clipped/overlapping tiled Copy, Fill, verified readback, CPU fallback and merged damage rotation. It is not in the automatic BCS0 Live route. Native multi-job lifetime and scanout pacing remain open.
 - M4–M7. See research/TL09-MESA-MEDIA.md for component versions and ABI differences. RCS validation, buffer isolation and surface queue tests do not establish native Iris, iHD or codec support.
 - M8. integration/ stages eight separate build targets. The native archive has no boot registration. The second build uses its own RenkuOS checkout and the same n150-build lock. Host program results are separate from cross compilation and hardware execution.
+
+## 2026-12-26 · TL09 qualification boundary after Live 102
+
+M1 build [19c5c739](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51984804088) passed host, native and [static ISO qualification](TL09-102-REVIEW/README.md). Run 51986655624 from [8e4fa085](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51986655624) passed [eight separate native targets](TL09-COMPONENTS/README.md). The component tree is deliberately not selectable by the CP37-D boot exercise.
+
+The first unknown on the board is the new ggtt-gate/v4 takeover and allocation, followed by actual Copy/Fill, retirement, validated pixel results, restoration and safe release. Further hardware decisions require independent review of the exact ISO digest. M2 needs a qualified persistent engine owner separate from the single-attempt exercise. M3 needs an active compositor and frame timings. M4–M7 require RCS execution, Iris and a real media backend and player. M8 awaits joint integration. Do not equate any test using synthetic client memory, compiler output or software decoding with a hardware result.
