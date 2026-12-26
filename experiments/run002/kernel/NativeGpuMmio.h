@@ -69,7 +69,7 @@ private:
 	void* fFlush=nullptr;
 	void* fPtes=nullptr;
 	int32_t fRegArea=-1,fFlushArea=-1,fPteArea=-1;
-	uint64_t fEpoch=0,fBar=0,fFirstPte=0;
+	uint64_t fEpoch=0,fBar=0,fFirstPte=0,fMappedPteCount=0;
 	uint32_t fGgc=0;
 	GgttSpan fAllowed{};
 	GgttPlan fPlan{};

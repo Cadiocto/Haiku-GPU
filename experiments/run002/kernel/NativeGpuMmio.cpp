@@ -97,6 +97,7 @@ int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed,bool allowColdMode)
 	fPteArea=map("n150 leased GGTT UC",fBar+kGen12GttOffset+begin,bytes,&fPtes);
 	if (fPteArea<0) return fail(fPteArea);
 	if (!fPtes) return fail(B_BAD_DATA);
+	fMappedPteCount=bytes/sizeof(uint64_t);
 	fRegArea=map("n150 leased BCS0 UC",fBar+kEngine,4096,&fRegs);
 	if (fRegArea<0) return fail(fRegArea);
 	if (!fRegs) return fail(B_BAD_DATA);
@@ -176,8 +177,13 @@ bool NativeGpuMmio::discover(uint64_t epoch,GgttSpan allowed,bool* clear,size_t 
 	// Compatibility policy for the very first local job: only an entirely
 	// zero slot is eligible. A PTE with present=0 can still carry firmware
 	// or allocator metadata. The parent still has to own the full window.
-	const auto* first=static_cast<const volatile uint64_t*>(fPtes)
-		+ allowed.offset/4096-fFirstPte;
+	// Compute the relative index before pointer arithmetic. The absolute
+	// GGTT page index can be far beyond the mapped PTE window.
+	const uint64_t page=allowed.offset/kGpuPage;
+	if (page<fFirstPte || count>fMappedPteCount) return false;
+	const uint64_t relative=page-fFirstPte;
+	if (relative>fMappedPteCount-count) return false;
+	const auto* first=static_cast<const volatile uint64_t*>(fPtes)+relative;
 	for (size_t i=0;i<count;) {
 		if (!live()) return false;
 		uint64_t block[32]{};
@@ -415,6 +421,7 @@ int32_t NativeGpuMmio::close()
 			if (r!=B_OK) return r;
 		}
 		*all[i]=-1; *views[i]=nullptr;
+		if (views[i]==&fPtes) fMappedPteCount=0;
 	}
 	// A failed module release gives no proof that a second put would be
 	// safe. Keep the parent owner resident and never dereference it again.
