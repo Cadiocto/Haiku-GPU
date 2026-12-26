@@ -1,0 +1,53 @@
+TL102 begin path=1 case=0
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+TL102 end case=0 rc=0 root_active=0 resources_released=1 phase=23 ctl=0
+TL102 begin path=1 case=2
+TL102 completed head=208 tail=208 ctl=0 context_ctl=1
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+TL102 end case=2 rc=0 root_active=0 resources_released=1 phase=23 ctl=0
+TL102 begin path=1 case=1
+TL102 completed head=208 tail=208 ctl=1 context_ctl=1
+JOIN end-touch rc=-1 startup=0 teardown=-1 outcome=5 job=11/11 submitted=3 verified=0 cause=0 first=ENGINE_PARK_REJECTED phase=20 active=1 gtt=7/7 LOAD=1 Copy=1 Fill=1
+TL102 end case=1 rc=-1 root_active=1 resources_released=0 phase=20 ctl=1
+TL102 begin path=2 case=0
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+TL102 end case=0 rc=0 root_active=0 resources_released=1 phase=23 ctl=0
+TL102 begin path=2 case=2
+TL102 completed head=208 tail=208 ctl=0 context_ctl=1
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+TL102 end case=2 rc=0 root_active=0 resources_released=1 phase=23 ctl=0
+TL102 begin path=2 case=1
+TL102 completed head=208 tail=208 ctl=1 context_ctl=1
+JOIN end-touch rc=-1 startup=0 teardown=-1 outcome=5 job=11/11 submitted=3 verified=0 cause=0 first=ENGINE_PARK_REJECTED phase=20 active=1 gtt=7/7 LOAD=1 Copy=1 Fill=1
+TL102 end case=1 rc=-1 root_active=1 resources_released=0 phase=20 ctl=1
+TL102 begin path=1 case=0
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+TL102 end case=0 rc=0 root_active=0 resources_released=1 phase=23 ctl=0
+TL102 begin path=1 case=2
+TL102 completed head=208 tail=208 ctl=0 context_ctl=1
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+TL102 end case=2 rc=0 root_active=0 resources_released=1 phase=23 ctl=0
+TL102 begin path=1 case=1
+TL102 completed head=208 tail=208 ctl=1 context_ctl=1
+JOIN end-touch rc=-1 startup=0 teardown=-1 outcome=5 job=11/11 submitted=3 verified=0 cause=0 first=ENGINE_PARK_REJECTED phase=20 active=1 gtt=7/7 LOAD=1 Copy=1 Fill=1
+TL102 end case=1 rc=-1 root_active=1 resources_released=0 phase=20 ctl=1
+TL102 begin path=2 case=0
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+TL102 end case=0 rc=0 root_active=0 resources_released=1 phase=23 ctl=0
+TL102 begin path=2 case=2
+TL102 completed head=208 tail=208 ctl=0 context_ctl=1
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+TL102 end case=2 rc=0 root_active=0 resources_released=1 phase=23 ctl=0
+TL102 begin path=2 case=1
+TL102 completed head=208 tail=208 ctl=1 context_ctl=1
+JOIN end-touch rc=-1 startup=0 teardown=-1 outcome=5 job=11/11 submitted=3 verified=0 cause=0 first=ENGINE_PARK_REJECTED phase=20 active=1 gtt=7/7 LOAD=1 Copy=1 Fill=1
+TL102 end case=1 rc=-1 root_active=1 resources_released=0 phase=20 ctl=1
+TL10 RING REPRODUCED. Four controls recovered. Two quarantines per pass. No functional fix claimed.
+PASS layout=1 32/32, four submit+restore, 28 partial rollbacks
+PASS layout=2 32/32, four submit+restore, 28 partial rollbacks
+PASS layout=3 32/32, four submit+restore, 28 partial rollbacks
+Host sessions with reconstructed markers (not physical) 76 OK
+Contradictory inputs accepted by both text checks: 2 of 2; goal 0 of 2
+Host sessions with reconstructed markers (not physical) 76 OK
+Contradictory inputs accepted by both text checks: 0 of 2; goal 0 of 2
+TL10 all REPLAY FINISHED (host only, #102 is on HOLD)
