@@ -221,6 +221,29 @@ proof_case([r.replace('inventory=512','inventory=513') for r in success])
 proof_case([r.replace('copy=8/0','copy=9/0') for r in success],line=good_ledger.replace('copy_status=8','copy_status=9'))
 print(f'PASS TL07 {tests-prior} receipt checks including retirement at 89999, 90000 and 90001 us')
 
+# The inherited GOP can place the start above 8. This sample originally
+# starts at 64; scanning a second page moves its derived start to 63.
+prior=tests
+def inventory_case(blocks, eligible, clear, longest, valid):
+    mutated = [row.replace('inventory=512 eligible=7', f'inventory={blocks*512} eligible={eligible}')
+               .replace('zero=7 occupied=505', f'zero={clear} occupied={512-clear}')
+               .replace('longest=4', f'longest={longest}') for row in success]
+    proof_case(mutated, valid)
+
+inventory_case(1, 511, 512, 512, True)
+inventory_case(1, 511, 512, 7, False)
+inventory_case(1, 511, 7, 7, False)
+inventory_case(1, 510, 512, 512, False)
+inventory_case(2, 384+7, 7, 7, True)
+inventory_case(2, 385+7, 7, 7, False)
+inventory_case(2, 384+511, 512, 512, True)
+inventory_case(2, 385+511, 512, 512, False)
+inventory_case(2, 511*2, 512, 512, False)
+inventory_case(57, 384*56+7, 7, 7, True)
+inventory_case(58, 7, 7, 7, False)
+print(f'PASS TL08 {tests-prior} first-fit, raised floor, guard and run-count checks')
+
+
 
 def check_driver_log(path):
     """Optional integration against N150_TL06_LOG from check.sh --va-only.

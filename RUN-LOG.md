@@ -1,3 +1,9 @@
+## 2026-12-26 19:17 +05 · RUN002 CP37-D · TL08 · Восстановление и воспроизведение
+
+№97 и №98 остаются на HOLD. SHA-256 ISO №98 b83cdde6d482243ab3bfe26c02e7a400fd36100aba2cdd953f3fc995e6f5fb6b. Ветка fix/intel-extreme-n150, GitHub df00440d3525e909260b3320ba65e92b313f8a76. Начата интеграция ggtt-gate/v3. Следом проверка владения, времени, квитанции ядра и хостовая квалификация.
+
+Linux x86_64, локальный родитель d255bfc27341a3ab253c4b8d4f12bf0f9daf5322. Точный снимок df8e086dd050efaeb70ec5888298b5ee6142c166, 593 записи сверены с GitHub. Комплект 60a0182a4489329a3cc164a1a11d01c9366d469cae15f8251d0ba98632486db7, sha256sum -c 60/60. restore.sh, git apply --check --index --whitespace=error-all и сверка полного патча bd2890357b7fd005fd53eb047fba1d3efe8326a6961a4d536a5bffec21df4fd9 дали дерево cc220d74af2a6f2ef4cb23bdcc9521d974062057. Код возврата всех проверок 0. На неизменном №98 python3 -B audit/clock98.py, waits98.py и tl08-observer.py в режиме before вернули 0 по ожидаемым дефектам. Модель допустила LOAD после отката времени, три остановки стенда на 25 001-м замере, четыре противоречивых отчёта. Физических результатов нет.
+
 ## 2026-12-26 17:59 +05 · TL07 · Live №98 собран, передан на независимую приёмку
 
 [GitHub Actions №98](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51949677542) · [Live ZIP](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51949677542/artifacts/17913610213) · [Доказательства](experiments/run002/evidence/TL07-98-REVIEW/README.md). Исходники 53140a5fb808de7fefd1b05a94935b351f4ae0fa. ISO 323 813 376 байт, SHA-256 b83cdde6d482243ab3bfe26c02e7a400fd36100aba2cdd953f3fc995e6f5fb6b. Сборка и статическая проверка прошли. До независимого решения TL и владельца HARDWARE HOLD. №97 не загружать.

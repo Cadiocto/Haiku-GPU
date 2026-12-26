@@ -70,11 +70,14 @@ constexpr uint64_t kLeaseWindow=UINT64_C(2)<<20;
 struct GgttOffer {
 	uint64_t epoch=0;
 	uint16_t count=0, index[8]{};
+	uint32_t remainingUs=0; // kernel's final sample, relative to the fixed search deadline
 	uint64_t until=0,serial=0;
 	uint16_t slots[7]{};
 	unsigned inventory=0,eligible=0;
 	const char* allocation=nullptr;
 };
+static_assert(__builtin_offsetof(GgttOffer,remainingUs)==28);
+static_assert(__builtin_offsetof(GgttOffer,until)==32);
 inline bool sameSpan(GgttSpan x,GgttSpan y)
 {
 	return x.offset==y.offset && x.bytes==y.bytes;

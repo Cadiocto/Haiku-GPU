@@ -357,8 +357,10 @@ def _stats(record):
     name, *counts = _match(r"ggtt=([a-z_]+) checked=(\d+) zero=(\d+) occupied=(\d+) "
                            r"unstable=(\d+) unavailable=(\d+) longest=(\d+) metadata=(\d+)", record)
     checked, zero, busy, drift, missing, span, meta = [_number(s, 512) for s in counts]
+    # Each occupied word can separate at most two runs. Discovery
+    # stops at the first unreadable/changing word, never skipping over it.
     _require(checked == zero + busy + drift + missing and meta <= busy and span <= zero
-             and bool(span) == bool(zero), 'contradictory GGTT statistics')
+             and zero <= (busy + 1) * span, 'contradictory GGTT statistics')
     if name in ('not_run', 'invalid', 'bounds', 'engine_unavailable_before',
                 'engine_changing_before', 'engine_busy_before'):
         _require(checked == 0, 'unobserved GGTT data')
@@ -407,13 +409,17 @@ def _placement(prepare, windows, grant, ranges, job, proof_index):
                       and reserve in ('held', 'released', 'retained')))
              and (job['submitted_mask'] == '0' or selected != 'none'), 'inconsistent reservation')
     if proof_index is not None:
-        # The kernel starts no lower than block 8 and excludes the last
-        # slot of each 512-entry block, even when its PTE reads as zero.
+        # A skipped page either lacked four consecutive slots (at most
+        # 127*3 + 3 = 384 eligible in 511) or had fewer than seven free.
+        # Discovery includes the guard, which firstFit never counts.
+        zero = int(dict(item.split('=') for item in stats.split())['zero'])
+        blocks = total // 512
         _require((reason, preflight, mode) == ('ready', 'ready', 'ready')
                  and selected == str(proof_index) and allowed == tried == '1'
                  and skip == 'none' and reserve == 'released'
-                 and total % 512 == 0 and 1 <= total // 512 <= proof_index - 7
-                 and free <= total // 512 * 511, 'insufficient GGTT grant or return proof')
+                 and total % 512 == 0 and 1 <= blocks <= proof_index - 7
+                 and zero - 1 <= free <= (blocks - 1) * 384 + min(zero, 511),
+                 'insufficient GGTT grant or return proof')
 
 
 def _compare_syslog(log, tag, panel, expected):

@@ -747,7 +747,7 @@ const void* get_boot_item(const char* name,size_t* size)
 			*size=sizeof(n150_ggtt_gate);
 			return panelGgtt(mapGgtt);
 		}
-		static const n150_ggtt_gate gate{2,sizeof gate,permitGgtt,leasedGgtt};
+		static const n150_ggtt_gate gate{3,sizeof gate,permitGgtt,leasedGgtt};
 		*size=sizeof gate;
 		return &gate;
 	}

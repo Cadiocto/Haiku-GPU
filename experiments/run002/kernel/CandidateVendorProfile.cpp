@@ -97,6 +97,7 @@ bool offerWindows(uint64_t e,uint64_t bar,uint32_t ggc,GgttSpan ceiling,
 		o.inventory=t.inventory;
 		o.eligible=t.eligible;
 		o.serial=t.serial;
+		o.remainingUs=t.remainingUs;
 		out=o;
 		if (!ok || t.status!=N150_VA_ISSUED || !t.serial || t.epoch!=e) return false;
 		o.count=1;

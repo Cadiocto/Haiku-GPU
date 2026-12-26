@@ -12,7 +12,7 @@ root = Path(__file__).resolve().parents[2]
 boot = root / 'experiments/run002/boot'
 check = runpy.run_path(str(boot/'check-gop-kernel.py'))['verify']
 debug = (Path(sys.argv[1])/'src/system/kernel/debug/debug.cpp').read_text()
-markers = [b'renku/n150/scanout-gate/v3\0', b'renku/n150/ggtt-gate/v2\0']
+markers = [b'renku/n150/scanout-gate/v3\0', b'renku/n150/ggtt-gate/v3\0']
 for phase in ('post_vm', 'post_modules'):
     text = 'N150_GOP_V3 ' + phase + ' status=%d'
     assert debug.count(text + r'\n') == 1
@@ -47,6 +47,8 @@ with tempfile.TemporaryDirectory() as tmp:
             assert not expected and actual == digest
 
     probe(sample, None)
+    probe(sample.replace(markers[1], b'renku/n150/ggtt-gate/v2\0'), 'markers')
+    probe(sample + b'renku/n150/ggtt-gate/v2\0', 'markers')
     probe(sample, 'SHA-256', b'other build')
     probe(sample[:18] + b'\x03\0' + sample[20:], 'header')
     probe(sample[:-1], 'segment')
@@ -62,4 +64,4 @@ with tempfile.TemporaryDirectory() as tmp:
         assert 'non-regular' in str(err)
     else:
         raise AssertionError('symlink accepted')
-print('GOP package: synthetic matching ELF and 18 negative controls passed')
+print('GOP package: synthetic matching ELF and 20 negative controls passed')

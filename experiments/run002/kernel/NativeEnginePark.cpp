@@ -16,6 +16,20 @@ struct Engine { uint32_t base,request,ack; };
 constexpr Engine kEngines[]={{0x22000,0,0x130044},{0x2000,0,0xd84},
 	{0x1c0000,0xa540,0xd50},{0x1d0000,0xa548,0xd58},{0x1c8000,0xa560,0xd70}};
 constexpr uint32_t kStop=1u<<8,kIdle=1u<<9;
+// Bound both time and attempts. Validate the completion sample after MMIO.
+constexpr unsigned kWaitUs=20000,kDelayUs=5,kPolls=kWaitUs/kDelayUs;
+struct ParkWait {
+	const uint64_t start=uint64_t(system_time());
+	uint64_t last=start;
+	bool valid() const { return start && start<=uint64_t(INT64_MAX)-kWaitUs; }
+	bool sample()
+	{
+		const auto now=uint64_t(system_time());
+		if (now<last || now-start>=kWaitUs) return false;
+		last=now;
+		return true;
+	}
+};
 bool ack(uint32_t value,bool set)
 {
 	return value!=UINT32_MAX && !(value&0x8000) && bool(value&1)==set;
@@ -82,17 +96,18 @@ bool NativeEnginePark::wake(unsigned i,bool set)
 {
 	const auto r=kEngines[i];
 	if (!r.request || !safe() || !ack(read(r.ack),!set)) return false;
+	ParkWait wait;
+	if (!wait.valid()) return false;
 	if (set) fWake|=1u<<i;
 	if (!write(r.request,0x10000|unsigned(set))) return false;
-	const auto start=system_time();
-	for (;;) {
-		const auto now=system_time();
-		if (now<start || now-start>=20000 || !safe()) break;
+	for (unsigned poll=0;poll<kPolls;++poll) {
+		if (!wait.sample() || !safe()) break;
 		if (ack(read(r.ack),set)) {
+			if (!wait.sample()) return false;
 			if (!set) fWake&=~(1u<<i);
 			return true;
 		}
-		snooze(5);
+		if (poll+1<kPolls) snooze(kDelayUs);
 	}
 	return false;
 }
@@ -113,19 +128,20 @@ bool NativeEnginePark::stop(unsigned i,bool set)
 	const auto reg=kEngines[i].base+0x9c;
 	if (!safe() || !quiescent(i,!set)) return false;
 	if (set && (read(reg)&kStop)) return true; // preserve existing STOP
+	ParkWait wait;
+	if (!wait.valid()) return false;
 	if (set) fStop|=1u<<i;
 	if (!write(reg,(kStop<<16)|(set?kStop:0))) return false;
-	const auto start=system_time();
-	for (;;) {
-		const auto now=system_time();
-		if (now<start || now-start>=20000 || !safe()) break;
+	for (unsigned poll=0;poll<kPolls;++poll) {
+		if (!wait.sample() || !safe()) break;
 		const auto mode=read(reg);
 		if (mode!=UINT32_MAX && (mode&kIdle) && bool(mode&kStop)==set
 			&& read(reg)==mode && quiescent(i,set)) {
+			if (!wait.sample()) return false;
 			if (!set) fStop&=~(1u<<i);
 			return true;
 		}
-		snooze(5);
+		if (poll+1<kPolls) snooze(kDelayUs);
 	}
 	return false;
 }

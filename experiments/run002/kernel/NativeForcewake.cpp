@@ -56,18 +56,21 @@ bool NativeForcewake::step(unsigned i,bool set,uint64_t& prev)
 {
 	if (i>=2 || !live()) return false;
 	const uint64_t start=uint64_t(system_time());
-	if (start<prev || start>UINT64_MAX-50000) return false;
+	if (!prev || start<prev || start>uint64_t(INT64_MAX)-50000) return false;
+	prev=start; // include the sample immediately before the posted request
 	if (set) ++fAttempts; // uncertain posted store cannot be treated as untouched
 	if (!writeRegister(0,kReq[i],set ? 0x10001 : 0x10000)) return false;
-	for (;;) {
+	// Even a stopped timer or interrupted snooze cannot allow unlimited polling.
+	for (unsigned poll=0;poll<50000/5;++poll) {
 		bool observed=false;
 		if (!ack(i,observed)) return false;
 		const uint64_t now=uint64_t(system_time());
 		if (now<prev || now>=start+50000) return false;
 		prev=now;
 		if (observed==set) return true;
-		snooze(5);
+		if (poll+1<50000/5) snooze(5);
 	}
+	return false;
 }
 
 int32_t NativeForcewake::acquire(DmaRange regs,uint64_t epoch,NativeWakeProfile p)

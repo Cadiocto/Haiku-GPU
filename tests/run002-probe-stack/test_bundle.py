@@ -54,6 +54,18 @@ def check_bundle(classify, main, early, route, rows):
             reject(report=main.replace('cleanup_status=FAILED', 'cleanup_status=OK'))
         return count
 
+    # Change every replica, including syslog. A matching SID and byte
+    # comparison alone cannot establish that firstFit could issue the grant.
+    def placement(text, blocks, eligible, clear, longest):
+        text = re.sub(r'inventory=\d+ eligible=\d+', f'inventory={512*blocks} eligible={eligible}', text)
+        return re.sub(r'zero=\d+ occupied=\d+ unstable=0 unavailable=0 longest=\d+ metadata=\d+',
+                      f'zero={clear} occupied={512-clear} unstable=0 unavailable=0 longest={longest} metadata=0', text)
+
+    for counts in ((1,511,512,512), (2,391,7,7), (2,895,512,512)):
+        assert validate(main, early, placement(route,*counts), placement(log,*counts)) == state
+    for counts in ((1,511,512,7), (1,511,7,7), (1,510,512,512), (2,392,7,7), (2,896,512,512)):
+        reject(trace=placement(route,*counts), raw=placement(log,*counts))
+
     submit = int(re.search(r'submit_us=(\d+)', route)[1])
     selected = int(re.search(r'selected=(\d+)', route)[1])
     for pattern, replacement in (

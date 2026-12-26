@@ -40,17 +40,19 @@ int main()
 	hostDrop=removePage;
 	n150_va_ticket t{},other{};
 	assert(allocateGgtt(epoch,200,&t) && t.index==8 && t.eligible==511);
+	assert(t.remainingUs==100 && sGgttService.version==3);
 	assert(!allocateGgtt(epoch,200,&other) && !allocateGgtt(epoch+1,200,&other));
 	void* cpu=nullptr;
 	assert(!permitGgtt(epoch,0x90808000) && mapGgtt(epoch,0x90808000,&cpu)<0);
 	assert(!controlGgtt(&t,N150_VA_CLAIM));
-	for (int i=0;i<11;++i) {
+	for (int i=0;i<12;++i) {
 		auto bad=t;
 		if (i<7) bad.slots[i]=511;
 		else if (i==7) ++bad.serial;
 		else if (i==8) ++bad.epoch;
 		else if (i==9) ++bad.index;
-		else bad.eligible=6;
+		else if (i==10) bad.eligible=6;
+		else ++bad.remainingUs;
 		assert(attachGgtt(&bad,&cpu)<0 && !cpu && !controlGgtt(&bad,N150_VA_RETURN));
 	}
 	const auto id=attachGgtt(&t,&cpu);

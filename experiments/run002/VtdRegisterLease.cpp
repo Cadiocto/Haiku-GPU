@@ -9,13 +9,17 @@ constexpr uint32_t kVer=0,kCap=8,kEcap=16,kGcmd=24,kGsts=28,
 template<class F> bool VtdRegisterLease::wait(const F& ready)
 {
 	const auto started=fIo.nowUs(fIo.cookie);
+	if (!started || started>uint64_t(INT64_MAX)-20000) return false;
 	auto last=started;
 	for (unsigned i=0;i<2048;++i) {
 		const auto now=fIo.nowUs(fIo.cookie);
 		if (now<last || now-started>=20000 || !parked() || fIo.read32(fIo.cookie,kFsts))
 			return false;
 		last=now;
-		if (ready()) return true;
+		if (ready()) {
+			const auto complete=fIo.nowUs(fIo.cookie);
+			return complete>=last && complete-started<20000;
+		}
 		fIo.pause(fIo.cookie);
 	}
 	return false;

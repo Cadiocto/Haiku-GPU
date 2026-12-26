@@ -168,7 +168,7 @@ static void ggttScenario(const char* which)
 {
     constexpr uint64_t bar=0x90000000, table=bar+0x800000, first=table+127*page;
     constexpr uint64_t second=first-page;
-    assert(reservation==&n150_gate::sGgttService && reservation->version==2);
+    assert(reservation==&n150_gate::sGgttService && reservation->version==3);
     auto& gate=*reservation;
     inventory.aperture={kBase,256u<<20};
     void* cpu=nullptr;

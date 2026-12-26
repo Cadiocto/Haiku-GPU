@@ -10,7 +10,11 @@ case=Path(sys.argv[1]).read_text().split('TL06_CASE ')[1]
 def row(prefix):
     line,=[r for r in case.splitlines() if r.startswith(prefix)]
     return line
-sid=row('n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final').split()[0].split('=')[1]
+assert __debug__
+final,=[r for r in case.splitlines() if ' n150_final ' in r and r.startswith('n150_sid=')]
+sid=final.split()[0].split('=')[1]
+assert re.fullmatch('[0-9a-f]{32}',sid)
+other=('1' if sid[0]!='1' else '2')+sid[1:]
 probe=('RENKU-N150 RUN002 read-only report v5\n'+f['EXACT']+'\nprobe_only submission_enabled=0 see_candidate_execution=1 blocker_code=6\n')
 terminal='\n'.join(row(prefix) for prefix in ['platform_v1','platform_v2','platform_v3','cache_policy_v4','scanout_detail_v1','candidate_execution='])+'\n'
 body=''.join('KERN: '+r+'\n' for r in case.splitlines() if r.startswith('n150_sid='))
@@ -43,19 +47,35 @@ def render(label,lines,cli=terminal):
         assert ('route_capture=complete' in t) == matched == expected, label
         return r,e,t
 orig=pre+body
+# Additional clock probes change the simulated time. Mutations must
+# still test an actual contradiction, never silently reuse the baseline.
+def value(text,key):
+    result,=re.findall(rf'(?<!\S){key}=(\d+)(?!\S)',text)
+    return int(result)
+def change(text,key,new,count=1):
+    changed,n=re.subn(rf'(?<!\S){key}=\d+(?!\S)',f'{key}={new}',text)
+    assert n==count and changed!=text,(key,n)
+    return changed
 r,e,t=render('baseline',orig)
-render('old_session_and_current_enter_only',orig.replace(sid,sid[::-1])+pre.splitlines()[0]+'\n')
-render('mixed',orig.replace(sid,sid[::-1])+orig)
-render('contradictory_unsupported_window',orig.replace('first=16 selected=16','first=1 selected=1').replace('index=16','index=1'))
-render('contradictory_timing_over_ledger',orig.replace('return_us=312','return_us=9123456'))
-render('contradictory_no_selected_window',orig.replace('selected=16 skip=none reserve=released','selected=none skip=denied reserve=denied'))
+idx=value(orig,'selected')
+assert idx>=8 and value(orig,'first')==idx
+after_end=value(orig,'start_us')+value(final,'elapsed_us')+1
+assert after_end<1<<63
+unsupported=change(change(change(orig,'first',1),'selected',1),'index',1,2)
+denied=change(orig,'selected','none').replace('skip=none reserve=released','skip=denied reserve=denied')
+assert 'skip=denied reserve=denied' in denied
+render('old_session_and_current_enter_only',orig.replace(sid,other)+pre.splitlines()[0]+'\n')
+render('mixed',orig.replace(sid,other)+orig)
+render('contradictory_unsupported_window',unsupported)
+render('contradictory_timing_over_ledger',change(orig,'return_us',after_end))
+render('contradictory_no_selected_window',denied)
 render('contradictory_panel_failure',orig.replace('stage=exercise_enter','stage=attach status=-3 end\nKERN: n150_sid='+sid+' n150_route stage=exercise_enter'))
 for label,rf,tf in (
     ('changed_after_copy_missing_return',r,t.replace('reserve=released','reserve=retained')),
     ('changed_after_copy_bad_verdict',r.replace('copy_status=8','copy_status=9'),t.replace('copy=8/0','copy=9/0')),
-    ('changed_after_copy_wrong_index',r,t.replace('index=16','index=15')),
-    ('changed_after_copy_bad_timing',r,t.replace('submit_us=235','submit_us=0')),
-    ('changed_after_copy_different_sid',r,t.replace(sid,sid[::-1])),
+    ('changed_after_copy_wrong_index',r,change(t,'index',idx-1,2)),
+    ('changed_after_copy_bad_timing',r,change(t,'submit_us',0)),
+    ('changed_after_copy_different_sid',r,t.replace(sid,other)),
     ('changed_after_copy_bad_restore',r.replace('domain_restored=1','domain_restored=0'),t),
 ):
     assert rf != r or tf != t, label

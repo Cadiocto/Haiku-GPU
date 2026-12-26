@@ -91,8 +91,14 @@ require_string n150_offscreen_review 'generic/n150_platform_46d4_contract/v4'
 require_string intel_extreme_n150_candidate 'generic/n150_display_owner/v6'
 require_symbol n150_display_owner modules
 require_string n150_display_owner 'renku/n150/scanout-gate/v3'
-require_string n150_display_owner 'renku/n150/ggtt-gate/v2'
-require_string n150_offscreen_review 'renku/n150/ggtt-gate/v2'
+require_string n150_display_owner 'renku/n150/ggtt-gate/v3'
+require_string n150_offscreen_review 'renku/n150/ggtt-gate/v3'
+for name in n150_display_owner n150_offscreen_review; do
+  if grep -Fq 'renku/n150/ggtt-gate/v2' "$OUT/$name.strings"; then
+    echo "STALE_GGTT_ABI=$name" >&2
+    exit 1
+  fi
+done
 require_string n150_offscreen_review 'n150_windows allowed='
 require_string n150_offscreen_review 'search_deadline'
 for name in intel_extreme_n150_candidate n150_offscreen_review n150_run002; do

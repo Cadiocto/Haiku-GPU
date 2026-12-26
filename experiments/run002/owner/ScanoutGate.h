@@ -4,7 +4,7 @@
 #include <stdint.h>
 // Separate kernel-private service. The scanout v3 and public result ABIs
 // do not carry a page address or a writable mapping.
-#define RENKU_GGTT_GATE_ITEM "renku/n150/ggtt-gate/v2"
+#define RENKU_GGTT_GATE_ITEM "renku/n150/ggtt-gate/v3"
 // Exact per-generation VAs, in DMA order. No PTE data or mapping pointers.
 enum n150_va_status : uint32_t {
     N150_VA_NONE, N150_VA_NO_OWNER, N150_VA_RESERVED, N150_VA_UNAVAILABLE,
@@ -16,7 +16,11 @@ struct n150_va_ticket {
     uint32_t inventory, eligible;
     uint16_t index, slots[7];
     n150_va_status status;
+    // x86_64 v2 tail padding. Positive on timed grants only.
+    uint32_t remainingUs;
 };
+static_assert(sizeof(n150_va_ticket)==48);
+static_assert(__builtin_offsetof(n150_va_ticket,remainingUs)==44);
 enum n150_va_op : uint32_t { N150_VA_CLAIM, N150_VA_HOLDS, N150_VA_RETURN };
 struct n150_ggtt_gate {
     uint32_t version,size;
@@ -28,6 +32,8 @@ struct n150_ggtt_gate {
     int32_t (*attach)(const n150_va_ticket*,void**)=nullptr;
     int32_t (*detach)(const n150_va_ticket*,int32_t)=nullptr;
 };
+static_assert(sizeof(n150_ggtt_gate)==64);
+static_assert(__builtin_offsetof(n150_ggtt_gate,allocate)==32);
 #define RENKU_SCANOUT_GATE_ITEM "renku/n150/scanout-gate/v3"
 enum n150_gate_result : int32_t {
     N150_GATE_OK=0, N150_GATE_WRITER=1, N150_GATE_ALIAS=2,

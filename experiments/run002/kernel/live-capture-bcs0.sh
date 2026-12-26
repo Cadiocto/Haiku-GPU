@@ -55,7 +55,8 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			done
 			# One window's counters only. Never sum across skipped windows.
 			[ "$((zero + occupied + unstable + unavailable))" -eq "$checked" ] || return 1
-			[ "$zero" = 0 ] || [ "$longest" -gt 0 ] || return 1
+			# The first unstable or unavailable word stops discovery.
+			[ "$zero" -le "$(((occupied + 1) * longest))" ] || return 1
 			case "$ggtt" in
 				not_run|invalid|bounds|engine_unavailable_before|engine_changing_before|engine_busy_before)
 					[ "$checked" = 0 ] || return 1 ;;
@@ -285,7 +286,14 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			[ "$limit" -le 511 ] && [ "$selected" -ge 8 ] && [ "$selected" -lt "$limit" ] || return 1
 			[ "$inventory" -ge 512 ] && [ "$((inventory % 512))" = 0 ] || return 1
 			[ "$((inventory / 512))" -le "$((selected - 7))" ] || return 1
-			[ "$eligible" -le "$((inventory / 512 * 511))" ] || return 1
+			# These canonical counters were parsed by n150_prepare_summary.
+			# firstFit skips at most 384 eligible slots per previous page
+			# (no four consecutive in 511). Only discovery counts the guard.
+			set -- $prepare
+			raw_zero=${6#zero=}
+			[ "$eligible" -ge "$((raw_zero - 1))" ] || return 1
+			[ "$raw_zero" -le 511 ] || raw_zero=511
+			[ "$eligible" -le "$(((inventory / 512 - 1) * 384 + raw_zero))" ] || return 1
 			set -- $timing
 			begin=${2#start_us=} sent=${4#submit_us=} polled=${5#poll_us=} done_us=${6#return_us=}
 			[ "$sent" -gt 0 ] && [ "$polled" -gt 0 ] && [ "$proved" -gt "$sent" ] \

@@ -366,6 +366,13 @@ const char* NativeGpuMmio::chooseWindow(uint64_t e,GgttSpan& allowed,GgttSpan ac
 		t.pages=o.serial ? 7:0;
 	}
 	if (!issued || !o.count) return fail("no_grant","no_grant");
+	if (o.allocation) {
+		// firstFit and the inventory unmap sampled system_time() after
+		// fBegan. The next searchTime must not precede their last stamp.
+		if (!o.remainingUs || o.remainingUs>400000)
+			return fail("deadline","search_deadline");
+		fLast=fBegan+400000-o.remainingUs;
+	}
 	if (!validOffer(o,e,allowed,active) || n>64 || (n && !denied))
 		return fail("invalid","grant_invalid");
 	for (size_t j=0;j<n;++j) if (!ggttSpan(denied[j]))

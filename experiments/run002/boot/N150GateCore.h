@@ -535,6 +535,7 @@ inline bool exactGrant(const n150_va_ticket* t)
 {
     const auto& g=state.ggtt;
     if (!t || !t->serial || t->status!=N150_VA_ISSUED || t->epoch!=g.issued.epoch
+        || !t->remainingUs || t->remainingUs!=g.issued.remainingUs
         || t->serial!=g.issued.serial || t->index!=g.issued.index || get(g.areas[0])
         || t->inventory!=g.issued.inventory || t->eligible!=g.issued.eligible) return false;
     for (unsigned i=0;i<7;++i) if (t->slots[i]!=g.issued.slots[i]) return false;
@@ -727,6 +728,9 @@ inline bool allocateGgtt(uint64_t e,uint64_t until,n150_va_ticket* result)
     else if (now<last || now>=until) t.status=N150_VA_BUDGET;
     if (t.status!=N150_VA_ISSUED) return false;
     // One allocation per generation. The sequence cannot wrap or be reused.
+    // Carry the final observation across the kernel/driver boundary.
+    // 0 < until-now <= until-first <= 400000, independent of uptime.
+    t.remainingUs=uint32_t(until-now);
     t.serial=(get(g.token)<<32)|1;
     g.issued=t;
     g.phase=Ggtt::Reserved;
@@ -815,7 +819,7 @@ n150_scanout_gate sService __attribute__((unused))={
 static
 #endif
 n150_ggtt_gate sGgttService __attribute__((unused))={
-    2,sizeof(n150_ggtt_gate),
+    3,sizeof(n150_ggtt_gate),
 #if !defined(N150_GATE_KERNEL) || defined(N150_GATE_HOST_MARK)
     permitGgtt,
 #else
