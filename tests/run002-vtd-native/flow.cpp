@@ -40,6 +40,11 @@ static unsigned timing95,execution95,cleanup95;
 static char preparation[256];
 static unsigned summaries,diagnostics,merges,missingCache;
 static bool omitTraceV4;
+static bool legacyTraceFormat;
+static unsigned sidFault,sessionRefusals;
+static bool directSessionTest;
+enum SessionChange { StableId, ProfileId, ReturnId, ReportId };
+static SessionChange sessionChange;
 void dprintf(const char* fmt,...)
 {
 	char line[256];
@@ -48,8 +53,21 @@ void dprintf(const char* fmt,...)
 	const auto n=vsnprintf(line,sizeof line,fmt,ap);
 	va_end(ap);
 	assert(n>0 && size_t(n)<sizeof line);
+	if (strstr(line,"n150_session_refused stage=launch ")) ++sessionRefusals;
+	// TL04/TL05 checkers consume their original envelope. Validate the real
+	// kernel framing and ID before adapting only that historical output.
+	if (legacyTraceFormat && !strncmp(line,"n150_sid=",9)) {
+		assert(n>=47 && !strncmp(line,"n150_sid=0102030405060708090a0b0c0d0e0f10 ",42));
+		assert(!strcmp(line+n-5," end\n"));
+		line[n-5]='\n';
+		line[n-4]=0;
+		memmove(line,line+42,strlen(line+42)+1);
+	}
 	const char* event=!strncmp(line,"n150_sid=",9) ? line+42:line;
-	if (!strncmp(event,"n150_final ",11)) ++summaries;
+	if (!strncmp(event,"n150_final ",11)) {
+		if (sessionChange) assert(!strncmp(line,"n150_sid=0102030405060708090a0b0c0d0e0f10 ",42));
+		++summaries;
+	}
 	if (!strncmp(event,"n150_prepare ",13)) {
 		++diagnostics;
 		strcpy(preparation,line);
@@ -580,6 +598,7 @@ bool syncPinnedVtdTables(void* p,size_t pages)
 }
 status_t get_module(const char* name,module_info** out)
 {
+	assert(!directSessionTest); // no profile, display, DMA or GPU on SID refusal
 	if (!strcmp(name,RENKU_N150_DMAR_MODULE)) *out=&dmar.info;
 	else if (!strcmp(name,RENKU_N150_DISPLAY_OWNER)) {
 		if (actual && (loss || windows::test)) {
@@ -617,8 +636,10 @@ status_t get_module(const char* name,module_info** out)
 	}
 	else if (!strcmp(name,RENKU_N150_BOOT_EXERCISE))
 		*out=isExercise()?&gN150BootExercise.info:&exercise.info;
-	else if (isExercise() && !strcmp(name,RENKU_N150_BOOT_PROFILE))
+	else if (isExercise() && !strcmp(name,RENKU_N150_BOOT_PROFILE)) {
+		if (sessionChange==ProfileId) sidFault=7;
 		*out=&gN150VendorProfile.info;
+	}
 	else if (isExercise() && !strcmp(name,RENKU_N150_AML_VTD)) {
 		static uint64_t epoch=0;
 		static n150_aml_vtd_info aml{{RENKU_N150_AML_VTD,0,nullptr},
@@ -644,6 +665,8 @@ status_t get_module(const char* name,module_info** out)
 static unsigned deniedRefs=0, releasedDmar=0;
 status_t put_module(const char* name)
 {
+	if (sessionChange==ReturnId && publications && !strcmp(name,RENKU_N150_BOOT_PROFILE))
+		sidFault=7;
 	if (actual && !deniedRefs && !publications
 		&& ((boot==ProbeDisplay && !strcmp(name,RENKU_N150_DISPLAY_OWNER))
 			|| ((boot==ProbeDmar || boot==ScopeDmar) && !strcmp(name,RENKU_N150_DMAR_MODULE)
@@ -704,8 +727,20 @@ const void* get_boot_item(const char* name,size_t* size)
 {
 	if (!strcmp(name,RENKU_N150_SESSION_ITEM)) {
 		static const uint8_t sample[16]={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
-		*size=vaTest::mode ? sizeof sample:0;
-		return vaTest::mode ? sample:nullptr;
+		static const uint8_t changed[16]={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,17};
+		static const uint8_t zero[16]={};
+		static const uint8_t repeated[16]={1,2,3,4,5,6,7,8,1,2,3,4,5,6,7,8};
+		*size=sizeof sample;
+		switch (sidFault) {
+			case 1: *size=0; return nullptr;
+			case 2: return nullptr;
+			case 3: --*size; return sample;
+			case 4: ++*size; return sample;
+			case 5: return zero;
+			case 6: return repeated;
+			case 7: return changed;
+			default: return sample;
+		}
 	}
 	if (!strcmp(name,RENKU_GGTT_GATE_ITEM)) {
 		if (vaTest::mode) {
@@ -1361,6 +1396,11 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		return int32_t(0);
 	});
 	const auto rc=panelOpen(&actual,gN150BootExercise.start_once,step,scenario);
+	if (sessionChange==ReportId) {
+		sidFault=7;
+		n150_candidate_result stale{};
+		assert(gN150BootExercise.report(&stale)==B_BAD_DATA);
+	}
 	omitTraceV4=false;
 	module_info* trace=nullptr;
 	assert(get_module(RENKU_N150_BOOT_TRACE,&trace)==B_OK && trace==&gN150BootTrace.info);
@@ -1369,6 +1409,23 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 	assert(put_module(RENKU_N150_BOOT_TRACE)==B_OK);
 	assert(missingCache==unsigned(layout93==1));
 	assert(summaries==1 && diagnostics==1);
+	if (sessionChange) {
+		assert(sidFault==7);
+		sidFault=0;
+		assert(gN150BootExercise.start_once()==B_NOT_ALLOWED);
+		assert(gN150BootExercise.report(&ledger)==B_OK && n150_valid_outcome(ledger));
+		if (sessionChange==ProfileId) {
+			assert(rc==B_BAD_DATA && ledger.outcome==N150_BLOCKED && !ledger.submitted);
+			assert(!f.commands && !f.entered && !ggttSet && !loads);
+		} else {
+			assert(ledger.submitted==N150_EXEC_BOTH && loads==1 && ggttClear==7 && panelReturned());
+			if (sessionChange==ReturnId)
+				assert(rc==B_ERROR && ledger.outcome==N150_FAILED && !ledger.verified);
+			else assert(rc==B_OK && ledger.outcome==N150_HARDWARE_PASSED);
+		}
+		panelClose(false);
+		return true;
+	}
 	if (kind==Joined && !loss && !windows::test) {
 		static const char* const expected[]={
 			"reason=ready preflight=ready ggtt=ready checked=512 zero=512 occupied=0 unstable=0 unavailable=0 longest=512 metadata=0",
@@ -1599,6 +1656,7 @@ bool bootOwner(ProviderCase kind)
 	assert(!strcmp(c->info.name,RENKU_N150_PLATFORM_CONTRACT) && c->info.ops(B_MODULE_INIT)==B_OK);
 	if (isExercise()) {
 		reg(0xd84)=reg(0x130044)=0;
+		legacyTraceFormat=!vaTest::mode;
 		assert(gN150VendorProfile.info.ops(B_MODULE_INIT)==B_OK);
 		assert(gN150BootExercise.info.ops(B_MODULE_INIT)==B_OK);
 		if (kind>=Joined) return joined(c,kind);
@@ -1984,6 +2042,46 @@ static void revokeTest(unsigned phase) {
 int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
+	if (getenv("TL07_SESSION_ONLY")) {
+		for (unsigned i=1;i<=14;++i) {
+			const auto child=fork();
+			assert(child>=0);
+			if (!child) {
+				directSessionTest=true;
+				sidFault=i<=7 ? i:0;
+				assert(gN150BootExercise.info.ops(B_MODULE_INIT)==B_OK);
+				sidFault=i<=7 ? 0:i-7;
+				assert(gN150BootExercise.start_once()==B_BAD_DATA);
+				sidFault=0;
+				assert(gN150BootExercise.start_once()==B_NOT_ALLOWED);
+				n150_candidate_result refused{};
+				assert(gN150BootExercise.report(&refused)==B_OK && n150_valid_outcome(refused));
+				assert(refused.outcome==N150_BLOCKED && refused.startup==B_BAD_DATA);
+				assert(!refused.submitted && !refused.verified && !refused.teardown);
+				gN150BootTrace.emit();
+				assert(!summaries && !diagnostics && sessionRefusals==1);
+				assert(gN150BootExercise.info.ops(B_MODULE_UNINIT)==B_OK);
+				_exit(0);
+			}
+			int status=0;
+			assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
+		}
+		for (auto when:{ProfileId,ReturnId,ReportId}) {
+			const auto child=fork();
+			assert(child>=0);
+			if (!child) {
+				sessionChange=when;
+				vaTest::target=16;
+				vaTest::mode=vaTest::Good;
+				windows::test=windows::First;
+				_exit(bootOwner(Joined)?0:1);
+			}
+			int status=0;
+			assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
+		}
+		puts("PASS TL07 14/14 invalid or changed IDs before profile, 3/3 SID changes at profile, return and report");
+		return 0;
+	}
 	if (getenv("TL06_VA_ONLY")) {
 		for (unsigned id:{16u,80u,120u,83u}) {
 			for (unsigned i=1;i<vaTest::Partial;++i) {

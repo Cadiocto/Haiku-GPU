@@ -47,7 +47,7 @@ n150_candidate_boot_exercise exercise{};
 uint32 plane[4096]{};
 uint64 gtt[2560]{};
 bool reserved,held,panelLive,cloneLive,tempLive,legacy;
-unsigned refs,starts,clones,checks,revokes;
+unsigned refs,starts,clones,checks,revokes,exerciseGets,exercisePuts;
 std::atomic<bool> inSample{false},closing{false},finished{false};
 bool armed=false;
 uint32 *primary,*client,*gop;
@@ -78,7 +78,7 @@ status_t get_module(const char* n,module_info** out)
 {
     if (!strcmp(n,RENKU_N150_DISPLAY_OWNER)) *out=&owner->info;
     else if (!strcmp(n,RENKU_N150_PCI_LEASE)) *out=&pciLease.info;
-    else if (!strcmp(n,RENKU_N150_BOOT_EXERCISE)) *out=&exercise.info;
+    else if (!strcmp(n,RENKU_N150_BOOT_EXERCISE)) { ++exerciseGets; *out=&exercise.info; }
 #ifdef RENKU_N150_BOOT_TRACE
     else if (!strcmp(n,RENKU_N150_BOOT_TRACE)) {
         assert(gLock.try_lock()); gLock.unlock();
@@ -93,13 +93,24 @@ static unsigned pciPuts=0;
 status_t put_module(const char* n)
 {
     assert(refs);
+    if (!strcmp(n,RENKU_N150_BOOT_EXERCISE)) ++exercisePuts;
     if (injection("put-pci") && !strcmp(n,RENKU_N150_PCI_LEASE) && ++pciPuts==2)
         return B_BUSY;
     --refs;
     return B_OK;
 }
 const void* get_boot_item(const char* item,size_t* n) {
-    if (!strcmp(item,RENKU_N150_SESSION_ITEM)) { *n=0; return nullptr; }
+    if (!strcmp(item,RENKU_N150_SESSION_ITEM)) {
+        static const uint8_t bytes[]={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
+        static const uint8_t other[]={16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1};
+        static const uint8_t zero[16]={};
+        *n=sizeof(bytes);
+        if (injection("sid-missing")) { *n=0; return nullptr; }
+        if (injection("sid-zero")) return zero;
+        if (injection("sid-short")) --*n;
+        if (injection("sid-change") && exerciseGets) return other;
+        return bytes;
+    }
     if (!strcmp(item,RENKU_GGTT_GATE_ITEM)) {
         *n=sizeof(n150_ggtt_gate);
         return &n150_gate::sGgttService;
@@ -354,6 +365,17 @@ void negative(const char* type)
 {
     setup();
     void* c=nullptr;
+    if (!strncmp(type,"sid-",4)) {
+        fault=type;
+        assert(device_open(name,0,&c)==B_OK && !starts && !clones && !held);
+        assert(panelLive && reserved && exerciseGets==1 && exercisePuts==1);
+        // An unavailable or changed ID does not withhold the RC2 surface.
+        n150_mapping d{};
+        assert(device_ioctl(c,N150_CLONE_PANEL,&d,sizeof d)==B_OK && d.stride==4800);
+        assert(d.area==30 && client!=primary && client[words-1]==gop[words-1]);
+        assert(device_free(c)==B_OK && !refs && !reserved && !cloneLive && !panelLive);
+        return;
+    }
     const bool initial=!strcmp(type,"map") || !strcmp(type,"panel-null")
         || !strcmp(type,"attach") || !strcmp(type,"type") || !strcmp(type,"temp-null")
         || !strcmp(type,"temp-delete") || !strcmp(type,"wc-conflict")
@@ -396,7 +418,7 @@ void negative(const char* type)
         assert(device_free(c)==B_OK && !refs && !reserved);
         assert(device_free(c)==B_BAD_VALUE && device.open_count==0);
         assert(device_ioctl(c,N150_CLONE_PANEL,&d,sizeof d)!=B_OK && !clones);
-        assert(device_open(name,0,&c)==B_OK && starts==1);
+        assert(device_open(name,0,&c)==B_OK && starts==1 && exerciseGets==1 && exercisePuts==1);
         assert(owner->hold_display(&token)==B_OK && token!=stale);
         assert(owner->picture(stale,pixels.data()+1,true)!=B_OK);
         assert(owner->release_display(token,true)==B_OK && device_free(c)==B_OK);
@@ -477,7 +499,8 @@ int main(int argc,char** argv)
     if (!strcmp(argv[1],"guard")) { setup(); normal(); return 0; }
 
 #ifdef RENKU_N150_PANEL_CUSTODY_VERSION
-    for (const char* type:{"stock","old","alias","user","exec","writable","team","lock","id","short","offset","other",
+    for (const char* type:{"sid-missing","sid-short","sid-zero","sid-change",
+        "stock","old","alias","user","exec","writable","team","lock","id","short","offset","other",
         "pitch","flip","sprite","cursor","ggtt","backing","generation","lease","post","parallel","reopen","wc-conflict",
         "map","panel-null","attach","type","temp-null","temp-delete","gtt-null","gtt-delete","vendor",
         "length","clone","clone-null","copyout","clone-delete","revoke","panel-delete","unreserve"}) {

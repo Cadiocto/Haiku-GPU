@@ -32,6 +32,15 @@ inline bool n150_session_prefix(n150_session_tag& prefix)
 	prefix[sizeof(prefix)-1]=0;
 	return true;
 }
+// An empty or malformed item is never equal, including two absent items.
+inline bool n150_session_matches(const n150_session_tag& saved)
+{
+	n150_session_tag current;
+	if (!saved[0] || !n150_session_prefix(current)) return false;
+	for (unsigned i=0;i<sizeof(current);i++)
+		if (current[i]!=saved[i]) return false;
+	return true;
+}
 struct n150_candidate_boot_exercise {
 	module_info info;
 	status_t (*start_once)();

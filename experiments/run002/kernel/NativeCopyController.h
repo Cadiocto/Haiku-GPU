@@ -21,6 +21,7 @@ struct PrepareDiagnostic {
 	const char* preflight="not_run";
 	GgttDiscovery window{};
 	WindowTrace windows{};
+	BootReceipt receipt{};
 };
 
 // Lives in the actual kernel owner, not one instance per fd or request.
@@ -38,6 +39,7 @@ public:
 	const PrepareDiagnostic& diagnostic() const { return fDiagnostic; }
 	void reject(JobRefusal,const char*,int32_t status);
 	CopyJob& queue() { return fQueue; } // kernel callers only
+	const CopyJob& queue() const { return fQueue; }
 private:
 	static JobPlatform makePlatform(NativeCopyController*);
 	static Preflight inspect(void*,JobProof&);

@@ -131,6 +131,11 @@ JobStatus NativeCopySession::prepareBlt(uint64_t client,const BltRequest& reques
 }
 JobStatus NativeCopySession::submit(uint64_t client,uint64_t deadline,uint64_t clockFloor)
 {
+	// The boot clock also brackets the independently bounded GGTT search.
+	if (fReady && clockFloor && clockFloor<fMmio.fLast) {
+		rejectStart("submit_clock",B_BAD_DATA);
+		return cancel(client);
+	}
 	if (!fReady || !fDma.enter(fEpoch,false)) {
 		fController.reject(JobRefusal::Lease,fReady ? "submit_enter":"submit_not_ready",B_NOT_ALLOWED);
 		return fReady ? cancel(client):JobStatus::Blocked;

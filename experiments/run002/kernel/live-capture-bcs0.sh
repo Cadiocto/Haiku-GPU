@@ -28,7 +28,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 								*) return 1 ;;
 							esac ;;
 							reason) case "$value" in
-								range|ready|not_run|publication_uncertain|submit_cancelled|busy|unclassified|preflight|live_scanout|authority|memory_policy|private_pat) ;;
+								range|ready|not_run|prepare_clock|submit_clock|shutdown|publication_uncertain|submit_cancelled|busy|unclassified|preflight|live_scanout|authority|memory_policy|private_pat) ;;
 								stale_grant|search_deadline|no_grant|grant_invalid|unmap_failed|grant_bounds|map_failed|discover|claim_denied|plan_ggtt) ;;
 								blt_request|native_color_fill|pair_shape|broker_ownership|ticket_exhausted|nonce_collision|allocate_pinned|pin_area|map_pinned|private_ppgtt) ;;
 								stage_pixels|csb_arm|ring_pack|dma_before_stage|cpu_sync|reserve_stage|dma_after_stage|stage_entry|stage_grant|stage_ownership|stage_context) ;;
@@ -254,6 +254,44 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				[ "$pages:$reserve" = 7:released ] && [ -z "$capture_row" ] || return 1
 			fi
 		}
+		# A matching session only correlates observations. A successful
+		# transaction also needs proof of retirement and restoration.
+		n150_success_proof() (
+			[ "$panel_problem" = 0 ] && [ -z "$capture_row" ] || return 1
+			[ "$platform" = 'n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1' ] || return 1
+			[ "$cleanup" = 'n150_cleanup_final cleanupReported=1 status=0' ] || return 1
+			[ "$execution" = 'n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE' ] || return 1
+			[ "$scanout" = 'n150_scanout_final cause=0' ] || return 1
+			[ "$policy" = 'n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none' ] || return 1
+			case "$v2_line" in
+				*' v1_live_usb=1 v1_phase=complete '*' v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal'*) ;;
+				*) return 1 ;;
+			esac
+			case "$v3_line" in *' cleanup_status=OK '*' outcome=HARDWARE_PASSED') ;; *) return 1 ;; esac
+			elapsed=${ledger_line##* elapsed_us=}
+			case "$elapsed" in ''|*[!0-9]*|0*) return 1 ;; esac
+			[ "${#elapsed}" -le 18 ] || return 1
+			[ "$ledger_line" = "candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=$elapsed" ] || return 1
+			[ "$window_row" = "windows allowed=1 tried=1 first=$selected selected=$selected skip=none reserve=released" ] || return 1
+			[ "$source:$allocation:$pages:$ranges" = kernel:issued:7:1 ] || return 1
+			set -- $proof
+			[ "$#" = 6 ] || return 1
+			limit=${5#limit=} proved=${6#proved_us=}
+			[ "$proof" = "proof load=1 restored=7 index=$selected limit=$limit proved_us=$proved" ] || return 1
+			for n in "$proved" "$limit"; do
+				case "$n" in ''|*[!0-9]*|0*) return 1 ;; esac
+				[ "${#n}" -le 18 ] || return 1
+			done
+			[ "$limit" -le 511 ] && [ "$selected" -ge 8 ] && [ "$selected" -lt "$limit" ] || return 1
+			[ "$inventory" -ge 512 ] && [ "$((inventory % 512))" = 0 ] || return 1
+			[ "$((inventory / 512))" -le "$((selected - 7))" ] || return 1
+			[ "$eligible" -le "$((inventory / 512 * 511))" ] || return 1
+			set -- $timing
+			begin=${2#start_us=} sent=${4#submit_us=} polled=${5#poll_us=} done_us=${6#return_us=}
+			[ "$sent" -gt 0 ] && [ "$polled" -gt 0 ] && [ "$proved" -gt "$sent" ] \
+				&& [ "$proved" -ge "$polled" ] && [ "$((proved - sent))" -lt 90000 ] \
+				&& [ "$proved" -le "$done_us" ] && [ "$((done_us - begin))" -le "$elapsed" ]
+		)
 		# Consume one open syslog stream per poll. Nothing survives into
 		# the next poll, including when rotation removes part of a session.
 		n150_snapshot() (
@@ -264,7 +302,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				expected=$(n150_expect_final "$ledger_line") || return 1
 				n150_expect_views || return 1
 			fi
-			state=enter panel_rows=0
+			state=enter panel_rows=0 panel_problem=0 proof=
 			rows= indices= returned= capture_row= count=0
 			while IFS= read -r line; do
 				case "$line" in
@@ -312,10 +350,12 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							busy|owner_module|pci_reserve|n150_open|attach|detach|revoke|panel_delete|pci_release|owner_put|exercise_module)
 								code=${body##*=}
 								[ "$body" = "n150_route stage=$stage status=$code" ] || return 1
+								[ "$code" = 0 ] || panel_problem=1
 								case "${code#-}" in ''|*[!0-9]*|0?*) return 1 ;; esac
 								[ "${#code}" -le 11 ] && [ "$code" -ge -2147483648 ] && [ "$code" -le 2147483647 ] || return 1
 								printf 'route=%s status=%s\n' "$stage" "$code" ;;
 							clone_rollback) [ "$body" = 'n150_route stage=clone_rollback retained=1' ] || return 1
+								panel_problem=1
 								printf '%s\n' 'route=clone_rollback retained=1' ;;
 							*) return 1 ;;
 						esac
@@ -335,6 +375,11 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 						[ "$state" = timing ] || return 1
 						timing=$(n150_trace_summary timing "${body#n150_timing }") || return 1
 						[ "n150_$timing" = "$body" ] || return 1
+						state=windows
+						if [ "$returned" = ok ]; then state=proof; fi ;;
+					'n150_proof '*)
+						[ "$state" = proof ] || return 1
+						proof=${body#n150_}
 						state=windows ;;
 					'n150_capture '*)
 						[ "$state" = windows ] && [ -z "$capture_row" ] || return 1
@@ -381,10 +426,12 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			[ "$bound" = 1 ] && [ "$state" = range ] && [ "$count" = "$ranges" ] || return 1
 			if [ "$returned" = ok ]; then
 				case "$prepare" in 'prepare reason=ready preflight=ready ggtt=ready '*) ;; *) return 1 ;; esac
-				case "$timing" in *' submit_us=0 '*|*' poll_us=0 '*) return 1 ;; esac
+				n150_success_proof || return 1
 			fi
 			printf '%s\n' 'route=exercise_enter' "route=exercise_return status=$status" \
-				"${expected#n150_}" "$failure" "$prepare" "$timing" "$window_row" "grant $grant"
+				"${expected#n150_}" "$failure" "$prepare" "$timing"
+			if [ -n "$proof" ]; then printf '%s\n' "$proof"; fi
+			printf '%s\n' "$window_row" "grant $grant"
 			printf '%s' "$rows"
 			if [ -n "$capture_row" ]; then printf '%s\n' "$capture_row"; fi
 			printf '%s\n' 'platform_marker=seen' 'cache_marker=seen' 'windows_marker=seen' \

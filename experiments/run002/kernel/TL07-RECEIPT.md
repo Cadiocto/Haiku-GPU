@@ -1,0 +1,11 @@
+# TL07. One live exercise and a time-bounded receipt
+
+The immutable session prefix belongs to the resident exercise. The panel checks the boot item before and after module acquisition. The exercise rechecks it before obtaining a profile, after qualification and before success. Failed identity checks do not retry an exercise or fail the attached RC2 panel. A missing capture is inconclusive.
+
+A single absolute 90,000 µs budget begins at submit. The earlier GGTT search has its own 400,000 µs budget. Sample ordering is checked across the owner, queue, descriptor writes, initial poll, retries and final retirement observation. A proof at the deadline is late. After confirmed retirement the original returned timestamps and cleanup may be later, in monotonic order. Uncertain publication or retirement retains custody. Post-retirement failure invalidates a successful verdict without losing the submission mask.
+
+The kernel emits one additional SID-tagged n150_proof line only for a successful pair, after timing, before windows. The ROUTE copy uses the same fields without the n150_ prefix. load counts actual LOAD stores, saturating at two. restored is seven only after the reservation restore and the final all-slot check. index comes from the submitted context. limit is the exclusive high bound from the candidate ceiling in 2 MiB units. proved_us is the verified retirement timestamp before resource cleanup. The report carries no PTE contents or addresses. Existing v1–v4 layouts remain unchanged.
+
+On a host with copied files, python3 -B experiments/run002/kernel/classify-candidate.py RUN002.txt --early EARLY.txt --route ROUTE.txt --syslog syslog checks one session. A complete stream with the same SID must agree when supplied. Without the original syslog the comparison is labelled not_supplied. A single ledger, a session match or a syntactically complete capture alone provides no hardware acceptance. A pre-TL07 success without the new receipt cannot certify this version. Old blocked captures retain their original meaning.
+
+The Linux fixture exercises the panel, clock boundaries and the real driver-to-shell and parser path. Synthetic sessions and rejected mutations never establish that the N150 has free GGTT slots or has performed a GPU operation.

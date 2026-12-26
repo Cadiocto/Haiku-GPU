@@ -349,9 +349,11 @@ const char* NativeGpuMmio::chooseWindow(uint64_t e,GgttSpan& allowed,GgttSpan ac
 		|| !same(fAllowed,allowed) || !e || e!=fEpoch || !live())
 		return fail("stale","stale_grant");
 	fSearched=true;
+	fReceipt.limit=unsigned(allowed.offset/kLeaseWindow);
+	const auto prepareFloor=fLast;
 	fLast=fBegan=uint64_t(system_time());
 	GgttOffer o{};
-	if (!fBegan || fBegan>uint64_t(INT64_MAX)-400000)
+	if (!fBegan || fBegan<prepareFloor || fBegan>uint64_t(INT64_MAX)-400000)
 		return fail("deadline","search_deadline");
 	o.until=fBegan+400000;
 	const bool issued=rights && rights->offer && rights->map && rights->claim && rights->holds
@@ -707,6 +709,12 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 		fAttemptedExec=true;
 		regs[(offset-kEngine)/4]=value;
 		++fWriteStep;
+		if (offset==0x22550 && fManaged) {
+			// Count the store, including an uncertain posting read. Only a
+			// later, separately proven retirement can certify success.
+			if (fReceipt.loads<2) ++fReceipt.loads;
+			fReceipt.index=unsigned(fPlan.context.offset/kLeaseWindow);
+		}
 		return regs[0x09c/4]!=UINT32_MAX && live();
 	});
 	if (offset==0x22550) fLoadConfirmed=ok;
@@ -743,6 +751,10 @@ bool NativeGpuMmio::restore()
 		// callbacks. Finish with all seven together under the same lease.
 		if (!fReservation.restore() || !shadowIntact("pte_restore",PteState::Cleared))
 			return false;
+		// Record all seven only after both restore() and shadowIntact()
+		// observed the original values and the pair was known retired.
+		if (fManaged && fObservedRetired && fLoadConfirmed && fWriteStep==5)
+			fReceipt.restored=unsigned(sizeof(fStaged)/sizeof(fStaged[0]));
 		fRetiring=fReserved=fInstalled=fAttemptedExec=fObservedRetired=fLoadConfirmed=false;
 		fWriteStep=0;
 	}

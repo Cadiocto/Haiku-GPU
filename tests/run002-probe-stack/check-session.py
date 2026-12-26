@@ -178,6 +178,7 @@ success = [f'KERN: n150_sid={B} n150_{row} end\n' for row in (
     'cache_final v4=1 valid_flags=0001ffff reason=none stage=none',
     'scanout_final cause=0',
     'timing start_us=7610998 prepare_us=10175946 submit_us=10234566 poll_us=10234567 return_us=10345159 budget_us=90000',
+    'proof load=1 restored=7 index=64 limit=127 proved_us=10234568',
     'windows allowed=1 tried=1 first=64 selected=64 skip=none reserve=released',
     'grant source=kernel allocation=issued inventory=512 eligible=7 pages=7 ranges=1',
     'range ordinal=1 index=64 ' + ready)]
@@ -194,6 +195,32 @@ for old, new in (('pages=7', 'pages=0'), ('eligible=7', 'eligible=6'), ('invento
     check('contradictory success', broken, line=good_ledger, evidence=good_views)
 print(f'PASS TL06 {tests} session checks, synthetic windows, no device access')
 
+prior=tests
+def proof_case(rows, valid=False, line=good_ledger, evidence=good_views):
+    check('TL07 receipt', rows, valid, line=line, evidence=evidence, count=1)
+proof_case(success[:10]+success[11:])
+proof_case(success[:10]+success[10:11]+success[10:])
+proof_case(success+[f'KERN: n150_sid={B} n150_route stage=attach status=-3 end\n'])
+for old,new in (('load=1','load=0'),('load=1','load=2'),('restored=7','restored=6'),
+                ('limit=127','limit=64'), ('limit=127','limit=512'),('index=64','index=63'),
+                ('proved_us=10234568','proved_us=10234566'),('proved_us=10234568','proved_us=0'),
+                ('proved_us=10234568','proved_us=0x456'),('proved_us=10234568','proved_us=1 extra=1')):
+    mutated = success.copy()
+    mutated[10] = mutated[10].replace(old,new)
+    assert mutated != success
+    proof_case(mutated)
+for delta in (89999,90000,90001):
+    proof_case([r.replace('proved_us=10234568',f'proved_us={10234566+delta}') for r in success],delta<90000)
+for key,old,new in [('domain_restored','v1_domain_restored=1','v1_domain_restored=0'),
+                    ('parked','v1_parked=1','v1_parked=0')]:
+    broken = dict(good_views)
+    broken['v2_line'] = broken['v2_line'].replace(old,new)
+    proof_case(success, evidence=broken)
+proof_case([r.replace('return_us=10345159','return_us=17000000') for r in success])
+proof_case([r.replace('inventory=512','inventory=513') for r in success])
+proof_case([r.replace('copy=8/0','copy=9/0') for r in success],line=good_ledger.replace('copy_status=8','copy_status=9'))
+print(f'PASS TL07 {tests-prior} receipt checks including retirement at 89999, 90000 and 90001 us')
+
 
 def check_driver_log(path):
     """Optional integration against N150_TL06_LOG from check.sh --va-only.
@@ -204,6 +231,8 @@ def check_driver_log(path):
     classify = runpy.run_path(repo/'experiments/run002/kernel/classify-candidate.py')
     episodes = path.read_text().split('TL06_CASE ')[1:]
     assert len(episodes) == 46
+    check_bundle = runpy.run_path(str(Path(__file__).with_name('test_bundle.py')))['check_bundle']
+    contradictions = 0
     outcomes = {}
     for case in episodes:
         lines = case.splitlines()
@@ -240,6 +269,8 @@ def check_driver_log(path):
                 + '\n'.join(list(fields.values())[:5]) + '\ncapture_stage=final early=recorded session=v1\n'
                 'n150_report_exit=0\ncandidate_report_exit=0\ncapture=complete\n')
         classify['validate_session_bundle'](main, early, route)
+        contradictions += check_bundle(classify,main,early,route,rows)
+    print(f'PASS TL07 {contradictions} contradictory records rejected across 46 sessions')
     print('PASS 46 TL06 driver traces + CLI in production shell and bundle validator, '
           'synthetic panel delimiters and probe envelope, host only:', outcomes)
 

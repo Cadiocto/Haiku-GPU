@@ -37,6 +37,11 @@ struct GgttDiscovery {
 	const char* name() const;
 };
 
+// Retained scalar observations for the boot transaction. These fields
+// neither grant access nor replace the reservation and retirement checks.
+struct BootReceipt {
+	unsigned loads=0,restored=0,index=0,limit=0;
+};
 struct WindowTrace {
 	unsigned allowed=0,tried=0,first=0,selected=0;
 	const char* skip="none";
@@ -133,6 +138,7 @@ private:
 	int32_t (*fDetach)(uint64_t,int32_t)=nullptr;
 	bool fClosing=false;
 	unsigned fWriteStep=0;
+	BootReceipt fReceipt{};
 	bool fAllowColdMode=false,fGfxAttempted=false,fStopAttempted=false;
 	uint32_t fOldGraphics=0,fOldMi=0;
 	bool fDetaching=false,fHwsWritten=false,fCursorWritten=false,fLoadConfirmed=false;

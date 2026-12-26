@@ -21,7 +21,14 @@ mutex sLock;
 bool sTried=false,sPutLost=false;
 n150_candidate_result sResult{};
 struct PhaseTimes {
-	uint64_t start=0,prepare=0,submit=0,poll=0,returned=0;
+	uint64_t start=0,prepare=0,submit=0,poll=0,returned=0,proved=0;
+	bool validProof(uint64_t stopped) const {
+		// Retirement is measured before cleanup. Cleanup is ordered but
+		// may finish beyond the proof deadline.
+		return start && start<=prepare && prepare<=submit && submit<=poll
+			&& poll<=proved && proved>submit && proved-submit<90000
+			&& proved<=returned && returned<=stopped && stopped<=INT64_MAX;
+	}
 };
 struct FinalTrace {
 	PhaseTimes times{};
@@ -89,28 +96,40 @@ bool platformCleanupFailed()
 	return status.cleanupStatus!=N150_NATIVE_STATUS_UNSET && status.cleanupStatus!=B_OK;
 }
 
-JobStatus verifyPair(CandidateEngineOwner& owner,uint64_t client,Pattern p,Check& evidence,
+template<class Owner>
+JobStatus verifyPair(Owner& owner,uint64_t client,Pattern p,Check& evidence,
 	bool& submitted,PhaseTimes& times)
 {
 	times.prepare=uint64_t(system_time());
+	owner.traceBoot(times.prepare);
+	if (!times.start || times.prepare<times.start || times.prepare>INT64_MAX) {
+		owner.rejectStart("prepare_clock",B_BAD_DATA);
+		return JobStatus::Blocked;
+	}
 	auto r=owner.prepare(client,p);
 	if (r!=JobStatus::Ready) return r;
 	const uint64_t start=times.submit=uint64_t(system_time());
-	if (times.prepare<times.start || start<times.prepare
-		|| start>UINT64_MAX-90000 || gKernelShutdown) {
-		owner.cancel(client);
-		return JobStatus::Cancelled;
+	const bool invalid=start<times.prepare || start>uint64_t(INT64_MAX)-90000;
+	if (invalid || gKernelShutdown) {
+		// Record the primary refusal before attempting to cancel. A failed
+		// cancellation must retain its real status and ownership.
+		owner.rejectStart(invalid ? "submit_clock":"shutdown",invalid ? B_BAD_DATA:B_NOT_ALLOWED);
+		return owner.cancel(client);
 	}
 	r=owner.submit(client,start+90000,start);
 	if (r!=JobStatus::Submitted) return r;
 	submitted=true;
-	times.poll=uint64_t(system_time());
-	const uint64_t* entryClock=&times.poll;
+	uint64_t entry=times.poll=uint64_t(system_time());
 	for (unsigned i=0;i<1000;++i) {
-		r=owner.poll(evidence,entryClock);
-		if (r!=JobStatus::Busy) entryClock=nullptr;
+		r=owner.poll(evidence,&entry);
 		if (r!=JobStatus::Pending && r!=JobStatus::Busy) return r;
+		// Busy may return before CopyJob could check the supplied sample.
+		// Never let a retry discard an expired or regressing observation.
+		if (entry<start || entry>=start+90000 || i==999) break;
 		snooze(100);
+		const uint64_t next=uint64_t(system_time());
+		if (next<entry) break;
+		entry=next;
 	}
 	// The driver keeps custody of the command. Do not mask an unretired
 	// pair as cancelled if the clock stopped advancing.
@@ -257,6 +276,12 @@ void emitFinal()
 		"return_us=%llu budget_us=90000%s\n",prefix,static_cast<unsigned long long>(m.start),
 		static_cast<unsigned long long>(m.prepare),static_cast<unsigned long long>(m.submit),
 		static_cast<unsigned long long>(m.poll),static_cast<unsigned long long>(m.returned),end);
+	if (tagged && r.outcome==N150_HARDWARE_PASSED) {
+		const auto& receipt=p.receipt;
+		dprintf("%sn150_proof load=%u restored=%u index=%u limit=%u proved_us=%llu end\n",
+			prefix,receipt.loads,receipt.restored,receipt.index,receipt.limit,
+			static_cast<unsigned long long>(m.proved));
+	}
 	if (t.firstRead || t.failedPuts)
 		dprintf("%sn150_capture read=%d put=%d failed_puts=%02x%s\n",prefix,
 			int(t.firstRead),int(t.firstPut),t.failedPuts,end);
@@ -303,10 +328,25 @@ status_t launch()
 	bool blocked=false,retained=false;
 	result.copy=result.fill=uint32_t(JobStatus::Blocked);
 	result.copyResult=result.fillResult=uint32_t(Result::BadInput);
+	// The resident module owns the one-shot latch. A direct caller cannot
+	// start with a missing or changed boot ID, even without the publisher.
+	if (!n150_session_matches(sTrace.prefix)) {
+		result.startup=B_BAD_DATA;
+		result.outcome=N150_BLOCKED;
+		mutex_lock(&sLock);
+		sResult=result;
+		mutex_unlock(&sLock);
+		dprintf("n150_session_refused stage=launch reason=invalid_or_changed\n");
+		return result.startup;
+	}
 	const uint64_t started=sTrace.times.start=uint64_t(system_time());
 	CandidateBootProfile profile{};
 	result.startup=get_module(RENKU_N150_BOOT_PROFILE,reinterpret_cast<module_info**>(&sProvider));
 	if (result.startup==B_OK) result.startup=sProvider->qualified(profile);
+	if (result.startup==B_OK && !n150_session_matches(sTrace.prefix)) {
+		dprintf("n150_session_refused stage=profile reason=invalid_or_changed\n");
+		result.startup=B_BAD_DATA;
+	}
 	blocked=result.startup!=B_OK;
 	if (result.startup!=B_OK) {
 		// Provider-specific first cause, when present, remains immutable.
@@ -339,10 +379,27 @@ status_t launch()
 	if (result.startup==B_OK) {
 		Check evidence{Result::BadInput,0,0};
 		bool submitted=false;
-		sOwner->traceBoot();
 		const auto pair=verifyPair(*sOwner,1,{false,0x71a4d639,true,true},evidence,submitted,sTrace.times);
 		sTrace.times.returned=uint64_t(system_time());
+		sTrace.times.proved=sOwner->proofClock();
+		if (pair==JobStatus::Verified && !sTrace.times.validProof(sTrace.times.returned)) {
+			latchCandidateFailure(N150_FAIL_STAGE_GPU_VERIFICATION,
+				N150_FAIL_HANDOFF_INCOMPLETE,B_BAD_DATA);
+		}
 		sOwner->diagnostic(prepare);
+		const auto& receipt=prepare.receipt;
+		const auto& windows=prepare.windows;
+		// A managed engine must show the actual single LOAD and full
+		// restoration, independent of the two per-operation data checks.
+		if (pair==JobStatus::Verified && windows.selected
+			&& (receipt.loads!=1 || receipt.restored!=7
+				|| receipt.index!=windows.selected
+				|| (windows.pages && (windows.pages!=7 || receipt.index<8
+					|| receipt.index>=receipt.limit || receipt.limit>511)))) {
+			latchCandidateFailure(N150_FAIL_STAGE_GPU_VERIFICATION,
+				N150_FAIL_HANDOFF_INCOMPLETE,B_BAD_DATA);
+			sTrace.firstRead=B_BAD_DATA;
+		}
 		if (!prepare.reason) {
 			prepare.reason=pair==JobStatus::PublicationUncertain ? "publication_uncertain"
 				: pair==JobStatus::Cancelled ? "submit_cancelled"
@@ -414,7 +471,12 @@ status_t launch()
 	}
 	// A quarantined module stays resident even after the display closes.
 	const uint64_t stopped=uint64_t(system_time());
-	result.elapsedUs=stopped>=started ? stopped-started : 0;
+	const bool badProof=result.verified==N150_EXEC_BOTH && !sTrace.times.validProof(stopped);
+	if (badProof)
+		latchCandidateFailure(N150_FAIL_STAGE_GPU_VERIFICATION,
+			N150_FAIL_HANDOFF_INCOMPLETE,B_BAD_DATA);
+	result.elapsedUs=!badProof && started && stopped<=INT64_MAX && stopped>=started
+		? stopped-started : 0;
 	result.outcome=n150_finish_outcome(result,blocked,retained);
 	// Both jobs may have retired before an emergency or the last panel
 	// comparison. Only the complete release proof can certify both bits.
@@ -438,6 +500,11 @@ status_t launch()
 				N150_FAIL_SCANOUT_REVALIDATION,B_BAD_DATA);
 		}
 	}
+	if (result.outcome==N150_HARDWARE_PASSED && !n150_session_matches(sTrace.prefix)) {
+		dprintf("n150_session_refused stage=final reason=invalid_or_changed\n");
+		result.outcome=N150_FAILED;
+		latchCandidateFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_HANDOFF_INCOMPLETE,B_BAD_DATA);
+	}
 	// Only the winning launch writes this storage, before publishing
 	// the terminal ledger. Never keep an owner or a provider pointer.
 	captureFinal(sTrace,result);
@@ -450,7 +517,6 @@ status_t launch()
 	// no need for a platform copy, provider access or a boot-item lookup.
 	sTrace.joined=sTrace.havePlatform && n150_merge_candidate_report(
 		sTrace.platform.snapshot.snapshot,result,sTrace.cleanupReported);
-	n150_session_prefix(sTrace.prefix);
 	mutex_lock(&sLock);
 	sResult=result;
 	mutex_unlock(&sLock);
@@ -467,11 +533,20 @@ status_t report(n150_candidate_result* out)
 	*out=sResult;
 	out->version=RENKU_N150_BOOT_RESULT_VERSION; out->size=sizeof(*out);
 	mutex_unlock(&sLock);
+	// Do not expose a successful ledger under a different boot ID.
+	if (out->outcome==N150_HARDWARE_PASSED && !n150_session_matches(sTrace.prefix))
+		return B_BAD_DATA;
 	return B_OK;
 }
 status_t exerciseOps(int32 op,...)
 {
-	if (op==B_MODULE_INIT) { mutex_init(&sLock,"n150 boot exercise"); return B_OK; }
+	if (op==B_MODULE_INIT) {
+		mutex_init(&sLock,"n150 boot exercise");
+		// B_KEEP_LOADED. Bind even an invalid first read to this instance.
+		// Never rewrite the prefix while publishing or emitting a result.
+		n150_session_prefix(sTrace.prefix);
+		return B_OK;
+	}
 	if (op!=B_MODULE_UNINIT) return B_BAD_VALUE;
 	if (sOwner || sProvider || sPutLost) return B_BUSY;
 	mutex_destroy(&sLock);

@@ -208,7 +208,10 @@ def validate_capture(lines):
             != lines[-3:] or [r for r in lines if r.startswith("pci_8086_46d4_1e50_8039=")] != [EXACT]):
         raise ValueError("incomplete or mixed epoch")
     records = lines[-10:-4]
-    _, status, _, cache, scan, job = _joined(records)
+    terminal = _joined(records)
+    _, status, _, cache, scan, job = terminal
+    if bound:
+        _terminal(*terminal)
     submitted = int(job["submitted_mask"])
     verified = int(job["verified_mask"])
     result = job["candidate_execution"]
@@ -259,59 +262,276 @@ def validate_capture(lines):
         raise ValueError("unexpected duplicate observation")
 
 
-def validate_session_bundle(report, early, route):
-    """Check that the three saved files belong together. No GPU verdict."""
-    if any(not text.endswith("\n") or re.search(r"[^ -~\n]", text)
+def _require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def _expect(fields, **expected):
+    for key, value in expected.items():
+        _require(fields[key] == str(value), "inconsistent " + key)
+
+
+def _number(raw, limit=UINT32_MAX, lower=0):
+    _require(len(raw) <= 20 and lower <= int(raw) <= limit and str(int(raw)) == raw,
+             "invalid numeric field")
+    return int(raw)
+
+
+def _terminal(v1, _v2, v3, cache, scan, job):
+    """Match the current per-operation and retirement contract, including retained work."""
+    state = job['candidate_execution']
+    published = _number(job['submitted_mask'], 3)
+    verified = _number(job['verified_mask'], 3)
+    gpu = v3['gpu_submission']
+    for fields, names in ((job, ('startup', 'teardown')), (v3, ('native_status', 'cleanup_native_status')),
+                          (cache, ('native_status', 'cleanup_status', 'cleanup_first_error',
+                                   'map_mocs_pat_status', 'map_l3cc_status'))):
+        for name in names:
+            _number(fields[name], INT32_MAX, INT32_MIN)
+    _number(job['elapsed_us'], (1 << 63)-1)
+    _require((job['teardown'] != '0') == (state == 'QUARANTINED')
+             and (v3['failure_stage'] == 'none') == (state == 'HARDWARE_PASSED')
+             and v3['dma_transition'] not in ('ACTIVE', 'ATTEMPTED'), "invalid terminal state")
+    statuses = [_number(job[k+'_status'], 12) for k in ('copy', 'color_fill')]
+    data = [_number(job[k+'_result'], 6) for k in ('copy', 'color_fill')]
+    passed = 0
+    for bit, status, result in zip((1, 2), statuses, data):
+        if status == 8:
+            _require(result == 0, "verified job with failed data check")
+            passed |= bit
+        elif status == 9:
+            _require(result != 0, "mismatch with verified data")
+        elif 1 <= status <= 5 or status == 12:
+            _require(result == 1, "unexpected unexecuted data check")
+    # Final panel failure can invalidate a previously verified pair.
+    _require(verified == passed or (state == 'FAILED' and verified == 0 and passed == 3),
+             "per-job and terminal verification differ")
+    if published:
+        _require(job['startup'] == '0' and
+                 ((gpu == 'RETIRED' and (set(statuses) <= {8, 9} or statuses == [11, 11]))
+                  or (gpu == 'PUBLISHED' and statuses == [10, 10])), "retirement mismatch")
+    else:
+        _require(statuses[0] == statuses[1] and statuses[0] not in (6, 7, 8, 9)
+                 and gpu == ('UNCERTAIN' if statuses[0] == 12 else 'NONE'), "publication mismatch")
+    if gpu in ('PUBLISHED', 'UNCERTAIN') or v3['dma_transition'] == 'QUARANTINED':
+        _expect(v3, outcome='QUARANTINED', dma_transition='QUARANTINED', verification='NONE')
+    if state != 'HARDWARE_PASSED':
+        _require(state != 'FAILED' or verified != 3, 'failure with complete verification')
+        return
+    _expect(job, startup=0, teardown=0, submitted_mask=3, verified_mask=3)
+    _expect(v1, modules='7f', live_usb=1, phase='complete', failed_engine=0, parked=1,
+            domain_restored=1, picture='equal', format_known=1)
+    _expect(v3, cleanup_reported=1, cleanup_status='OK', cleanup_native_status=0,
+            gpu_submission='RETIRED', verification='COMPLETE', dma_transition='RESTORED')
+    engines = int(v1['engine_mask'], 16)
+    _require(engines & 7 == 7 and not engines & ~31, "unsupported engine profile")
+    cap, ecap = int(v1['cap'], 16), int(v1['ecap'], 16)
+    walks = (cap >> 8) & 6
+    _require(cap != UINT64_MAX and cap & 7 != 7 and (cap >> 54) & 3 == 3
+             and (cap >> 16) & 63 >= 38 and (cap >> 34) & 15 in (0, 1, 3)
+             and ecap != UINT64_MAX and 0xf8 <= ((ecap >> 8) & 1023) * 16 + 8 <= 0xff8
+             and walks and v1['selected_aw'] == ('1' if walks & 2 else '2')
+             and (v1['prior_aw'] == 'absent' or
+                  (v1['prior_aw'] in ('1', '2') and walks & (1 << int(v1['prior_aw'])))),
+             "inconsistent VT-d capability or address width")
+    _expect(scan, cause='none')
+    _expect(cache, valid_flags='0001ffff', stage='none', reason='none', item='none',
+            native_status=0, owner_state=1, sample_stability=1, selected_pat=3, cleanup_status=0,
+            cleanup_first_error=INT32_MIN, map_mocs_pat_status=0, map_l3cc_status=0)
+    for k in ('vm_l3cc_state', 'vm_mocs_pat_state'):
+        _number(cache[k])
+    for n in ('0', '1'):
+        for name, value in (('mocs3', '00000005'), ('l3_pair', '00100030'),
+                            ('pat', '00000003/00000001/00000002/00000000')):
+            _require(cache['sample'+n+'_'+name] == value, 'inconsistent Gen12 sample')
+
+
+def _match(pattern, line):
+    m = re.fullmatch(pattern, line, re.ASCII)
+    _require(m, 'malformed ' + line.partition(' ')[0][:24])
+    return m.groups()
+
+
+def _stats(record):
+    name, *counts = _match(r"ggtt=([a-z_]+) checked=(\d+) zero=(\d+) occupied=(\d+) "
+                           r"unstable=(\d+) unavailable=(\d+) longest=(\d+) metadata=(\d+)", record)
+    checked, zero, busy, drift, missing, span, meta = [_number(s, 512) for s in counts]
+    _require(checked == zero + busy + drift + missing and meta <= busy and span <= zero
+             and bool(span) == bool(zero), 'contradictory GGTT statistics')
+    if name in ('not_run', 'invalid', 'bounds', 'engine_unavailable_before',
+                'engine_changing_before', 'engine_busy_before'):
+        _require(checked == 0, 'unobserved GGTT data')
+    elif name in ('owner_lost', 'pte_changing', 'pte_unavailable'):
+        _require(drift == (name == 'pte_changing') and missing == (name == 'pte_unavailable'),
+                 'unexpected partial observation')
+    else:
+        _require(checked == 512 and not drift and not missing and (
+            (name == 'ready' and span >= 4 and zero >= 7)
+            or (name == 'no_context' and span < 4)
+            or (name == 'no_extras' and span >= 4 and zero < 7)
+            or name in ('engine_unavailable_after', 'engine_changing_after', 'engine_busy_after')),
+            'inconsistent GGTT observation')
+    return name
+
+
+def _placement(prepare, windows, grant, ranges, job, proof_index):
+    reason, preflight, stats = _match(r"prepare reason=([a-z][a-z0-9_]{0,47}) "
+                                      r"preflight=([a-z][a-z0-9_]{0,47}) (ggtt=.+)", prepare)
+    mode = _stats(stats)
+    allowed, tried, first, selected, skip, reserve = _match(
+        r"windows allowed=([0-8]) tried=([0-8]) first=(none|\d+) selected=(none|\d+) "
+        r"skip=(no_context|no_extras|protected|none|no_grant|stale|deadline|map_failed|"
+        r"unavailable|unstable|engine|denied|invalid|cleanup) reserve=(none|denied|held|released|retained)", windows)
+    source, allocation, inventory, eligible, pages, count = _match(
+        r"grant source=(kernel|none) allocation=(none|issued|no_owner|reserved|unavailable|unstable|"
+        r"no_context|no_aux|budget|lost) inventory=(\d+) eligible=(\d+) pages=([07]) ranges=([0-8])", grant)
+    total = _number(inventory, 1048576)
+    free = _number(eligible, total)
+    _require(tried == count and len(ranges) == int(count) <= int(allowed)
+             and (allocation == 'issued') == (pages == '7')
+             and (source == 'kernel' or (not total and not ranges and allocation in ('none', 'no_owner')))
+             and (pages == '0' or free >= 7), 'inconsistent grant')
+    indices = set()
+    for i, row in enumerate(ranges, 1):
+        index, observation = _match(fr"range ordinal={i} index=(\d+) (ggtt=.+)", row)
+        _number(index, 511, 1)
+        _stats(observation)
+        _require(index not in indices and (i != 1 or first == index), 'duplicate or mismatched index')
+        indices.add(index)
+        if i == len(ranges):
+            _require(observation == stats and selected in ('none', index), 'selected range mismatch')
+    _require((first != 'none') == bool(ranges) and (ranges or mode == 'not_run')
+             and ((selected == 'none' and reserve in ('none', 'denied'))
+                  or (selected in indices and mode == 'ready' and pages == '7'
+                      and reserve in ('held', 'released', 'retained')))
+             and (job['submitted_mask'] == '0' or selected != 'none'), 'inconsistent reservation')
+    if proof_index is not None:
+        # The kernel starts no lower than block 8 and excludes the last
+        # slot of each 512-entry block, even when its PTE reads as zero.
+        _require((reason, preflight, mode) == ('ready', 'ready', 'ready')
+                 and selected == str(proof_index) and allowed == tried == '1'
+                 and skip == 'none' and reserve == 'released'
+                 and total % 512 == 0 and 1 <= total // 512 <= proof_index - 7
+                 and free <= total // 512 * 511, 'insufficient GGTT grant or return proof')
+
+
+def _compare_syslog(log, tag, panel, expected):
+    """Match one complete stream. Other session IDs do not fill holes in this one."""
+    rows, stages = [], []
+    key = 'n150_sid=' + tag
+    for line in log.splitlines(keepends=True):
+        if key not in line:
+            continue
+        head, _, row = line.partition(key)
+        _require((not head or head.endswith(' ')) and line.count('n150_sid=') == 1
+                 and row.startswith(' n150_') and row.endswith(' end\n'), 'damaged syslog frame')
+        body = row[6:-5]
+        if (body.startswith('route stage=') and body != 'route stage=exercise_enter'
+                and not body.startswith('route stage=exercise_return ')):
+            stages.append(body.replace('route stage=', 'route=', 1))
+        else:
+            rows.append(body)
+    _require(stages == panel and rows == expected, 'syslog and bundle disagree')
+
+
+def validate_session_bundle(report, early, route, syslog=None):
+    """Validate captured statements. An optional raw log supplies a separate witness."""
+    if any(not isinstance(text, str) or not text.endswith("\n") or re.search(r"[^ -~\n]", text)
            for text in (report, early, route)):
         raise ValueError("truncated capture or invalid character")
     main, begin, trace = map(_bounded_ascii, (report, early, route))
     validate_capture(main)
-    if _one(main, "capture_stage=") != "capture_stage=final early=recorded session=v1":
-        raise ValueError("expected a session-bound terminal capture")
-    sid = _one(main, "candidate_session_v1=")
-    first = _one(main, "candidate_observation=").split()[1].partition("=")[2]
-    first = first if first in ("NOT_RUN", "RUNNING") else "terminal"
-    if begin != ["capture_stage=early", "n150_report_exit=0", *main[:main.index(sid)],
-                 sid, "candidate_early=" + first]:
-        raise ValueError("EARLY does not match the probe, session and first observation")
-    if (trace[:2] != ["format=renku_route_3", "scope=observations_only"]
-            or _one(trace, "candidate_session") != sid
-            or _one(trace, "syslog=") != "syslog=readable"
-            or _one(trace, "syslog_scope=") != "syslog_scope=current_session"
-            or _one(trace, "route_capture=") != "route_capture=complete"
-            or trace[-2:] != ["route_capture=complete", "route_context=end"]
-            or _one(trace, "windows_marker=") != "windows_marker=seen"
-            or _one(trace, "final_marker=") != "final_marker=seen"):
-        raise ValueError("incomplete ROUTE or different session")
-    fields = dict(word.split("=") for word in _one(main, "candidate_execution=").split())
-    outcome = {"BLOCKED": 1, "HARDWARE_PASSED": 3, "FAILED": 4,
-               "QUARANTINED": 5}[fields["candidate_execution"]]
-    final = ("final outcome={outcome} startup={startup} teardown={teardown} elapsed_us={elapsed_us} "
-             "submitted={submitted_mask} verified={verified_mask} copy={copy_status}/{copy_result} "
-             "fill={color_fill_status}/{color_fill_result}").format(outcome=outcome, **fields)
-    returned = _one(trace, "route=exercise_return")
-    status = re.fullmatch(r"route=exercise_return status=(0|-[1-9][0-9]{0,9})", returned)
-    marker = "ok" if outcome == 3 else "nonzero"
-    if (not status or int(status[1]) < INT32_MIN or (status[1] == "0") != (outcome == 3)
-            or _one(trace, "exercise_return_marker=") != "exercise_return_marker=" + marker
-            or _one(trace, "route=exercise_enter") != "route=exercise_enter"):
-        raise ValueError("inconsistent attempt markers")
-    if _one(trace, "final ") != final:
-        raise ValueError("ROUTE and candidate results differ")
-    status = dict(word.split("=") for word in _one(main, "platform_v3=").split())
-    stage = "failure_stage={failure_stage} first_failure={first_failure}".format(**status)
-    if _one(trace, "failure_stage=") != stage:
-        raise ValueError("ROUTE and candidate failure stages differ")
-    grant = re.fullmatch(r"grant source=(kernel|none) allocation=([a-z_]+) inventory=(\d+) "
-                         r"eligible=(\d+) pages=([07]) ranges=([0-8])", _one(trace, "grant "))
-    ranges = [s for s in trace if s.startswith("range ")]
-    windows = _one(trace, "windows ")
-    if (not grant or int(grant[6]) != len(ranges) or f" tried={len(ranges)} " not in windows
-            or any(not row.startswith(f"range ordinal={i} index=") for i, row in enumerate(ranges, 1))
-            or fields["submitted_mask"] == "3" and grant.group(1, 2, 5) != ("kernel", "issued", "7")):
-        raise ValueError("incomplete allocation records")
-    _one(trace, "prepare ")
-    _one(trace, "timing ")
+    _require(_one(main, 'capture_stage=') == 'capture_stage=final early=recorded session=v1'
+             and main[0] == _one(main, 'RENKU-N150 ') == 'RENKU-N150 RUN002 read-only report v5',
+             'expected a session-bound terminal capture')
+    _match(r'probe_only submission_enabled=0 see_candidate_execution=1 blocker_code=\d+',
+           _one(main, 'probe_only '))
+    sid = _one(main, 'candidate_session_v1=')
+    first = _one(main, 'candidate_observation=').split()[1].partition('=')[2]
+    first = first if first in ('NOT_RUN', 'RUNNING') else 'terminal'
+    _require(begin == ['capture_stage=early', 'n150_report_exit=0', *main[:main.index(sid)],
+                       sid, 'candidate_early=' + first], 'EARLY does not match probe, SID and observation')
+    v1, _, v3, cache, scan, job = _joined(main[-10:-4])
+    outcome = {'BLOCKED': 1, 'HARDWARE_PASSED': 3, 'FAILED': 4, 'QUARANTINED': 5}[job['candidate_execution']]
+    success = outcome == 3
+    images = [s for s in trace if s.startswith('app_server_image=')]
+    _require(images and all(re.fullmatch('app_server_image=(intel_extreme_n150|intel_extreme|'
+                                         'framebuffer|vesa|unknown)', s) for s in images), 'bad image rows')
+    panel = [s for s in trace if s.startswith('route=') and s != 'route=exercise_enter'
+             and not s.startswith('route=exercise_return ')]
+    _require(len(panel) <= 32, 'too many panel rows')
+    for s in panel:
+        if not success and s == 'route=clone_rollback retained=1':
+            continue
+        raw, = _match(r"route=(?:busy|owner_module|pci_reserve|n150_open|attach|detach|revoke|panel_delete|"
+                      r"pci_release|owner_put|exercise_module) status=(-?\d+)", s)
+        code = _number(raw, INT32_MAX, INT32_MIN)
+        _require(not success or code == 0, 'panel failure during successful attempt')
+    returned = _one(trace, 'route=exercise_return ')
+    raw, = _match(r'route=exercise_return status=(-?\d+)', returned)
+    _require((_number(raw, 0, INT32_MIN) == 0) == success
+             and (outcome == 5 or job['startup'] in ('0', raw)), 'inconsistent attempt return')
+    final = ('final outcome={outcome} startup={startup} teardown={teardown} elapsed_us={elapsed_us} '
+             'submitted={submitted_mask} verified={verified_mask} copy={copy_status}/{copy_result} '
+             'fill={color_fill_status}/{color_fill_result}').format(outcome=outcome, **job)
+    stage = 'failure_stage={failure_stage} first_failure={first_failure}'.format(**v3)
+    prepare = _one(trace, 'prepare ')
+    timing = _one(trace, 'timing ')
+    raw = _match(r"timing start_us=(\d+) prepare_us=(\d+) submit_us=(\d+) poll_us=(\d+) "
+                 r"return_us=(\d+) budget_us=90000", timing)
+    start, prep, submit, poll, returned_us = stamps = [_number(t, (1 << 63)-1) for t in raw]
+    recorded = [s for s in stamps if s]
+    end = start + int(job['elapsed_us'])
+    _require(start and recorded == sorted(recorded) and recorded[-1] <= end < 1 << 63
+             and (not submit or prep) and (not poll or submit)
+             and (not prep or returned_us) and bool(poll) == (job['submitted_mask'] == '3'),
+             'inconsistent timeline')
+    proof = _one(trace, 'proof ', required=success)
+    index = None
+    if success:
+        ix, limit, proved = _match(r"proof load=1 restored=7 index=(\d+) limit=(\d+) proved_us=(\d+)", proof)
+        index = _number(ix, 510, 8)
+        _require(index < _number(limit, 511) and poll <= _number(proved, (1 << 63)-1) <= returned_us
+                 and 0 < int(proved) - submit < 90000 and submit + 90000 < 1 << 63,
+                 'invalid execution deadline or aperture')
+    else:
+        _require(not proof, 'unexpected success proof')
+    windows = _one(trace, 'windows ')
+    grant = _one(trace, 'grant ')
+    ranges = [s for s in trace if s.startswith('range ')]
+    _placement(prepare, windows, grant, ranges, job, index)
+    capture = _one(trace, 'capture ', required=False)
+    if capture:
+        read, put, mask = _match(r'capture read=(-?\d+) put=(-?\d+) failed_puts=([0-9a-f]{2})', capture)
+        _require(not success and (_number(read, INT32_MAX, INT32_MIN) or int(mask, 16))
+                 and bool(_number(put, INT32_MAX, INT32_MIN)) == bool(int(mask, 16)), 'diagnostic failure')
+    polls = _one(trace, 'route_polls=')
+    _match(r'route_polls=[1-4]', polls)
+    proofs = [proof] if proof else []
+    diagnostic = [capture] if capture else []
+    marker = 'ok' if success else 'nonzero'
+    _require(trace == ['format=renku_route_3', 'scope=observations_only', *images, sid,
+                       'syslog=readable', 'syslog_scope=current_session', *panel,
+                       'route=exercise_enter', returned, final, stage, prepare, timing, *proofs,
+                       windows, grant, *ranges, *diagnostic, 'platform_marker=seen', 'cache_marker=seen',
+                       'windows_marker=seen', 'exercise_return_marker='+marker, 'final_marker=seen',
+                       polls, 'route_capture=complete', 'route_context=end'],
+             'incomplete, contradictory or out-of-order ROUTE')
+    if syslog is not None:
+        picture = ('not_checked', 'equal', 'changed_or_unreadable').index(v1['picture'])
+        cause = ('none', 'writer', 'unknown_alias', 'ownership_lost', 'read_error',
+                 'changed', 'unavailable').index(scan['cause'])
+        cleanup = v3['cleanup_native_status'] if v3['cleanup_reported'] == '1' else 'unavailable'
+        _compare_syslog(syslog, sid.partition('=')[2], panel, [
+            'route stage=exercise_enter', returned.replace('route=', 'route stage=', 1), final, prepare,
+            ('platform_final first={first_failure} stage={failure_stage} native={native_status} '
+             'phase={phase} dma={dma_transition} picture={picture}').format(phase=v1['phase'], picture=picture, **v3),
+            f"cleanup_final cleanupReported={v3['cleanup_reported']} status={cleanup}",
+            'execution_final merged=1 gpu={gpu_submission} verification={verification}'.format(**v3),
+            'cache_final v4=1 valid_flags={valid_flags} reason={reason} stage={stage}'.format(**cache),
+            f'scanout_final cause={cause}', timing, *proofs, *diagnostic, windows, grant, *ranges])
+    return job['candidate_execution']
 
 
 def classify(report):
@@ -332,6 +552,10 @@ def classify(report):
         current = True
     if current and any(row.startswith("candidate_execution=HARDWARE_PASSED") for row in rows):
         raise ValueError("the historical pass validator cannot qualify CP37-D")
+    # Current V1..V4 joins already validated by _terminal can preserve
+    # individual data checks even when the end-to-end verdict is negative.
+    if current and 'capture_stage=final early=recorded session=v1' in lines:
+        return rows[0].partition('=')[2].split()[0]
     if current and (not rows or any(row.startswith("candidate_execution=NOT_RUN") for row in rows)):
         diagnostic = runpy.run_path(Path(__file__).resolve().with_name("classify-report.py"))
         diagnostic["current_idle"](report, lines)
@@ -409,6 +633,7 @@ if __name__ == "__main__":
     parser.add_argument("--late93", action="store_true", help="standalone pre-submit refusal, no boot trailer")
     parser.add_argument("--early", type=Path, help="check the EARLY and ROUTE session binding")
     parser.add_argument("--route", type=Path, help="requires --early, verifies text consistency only")
+    parser.add_argument("--syslog", type=Path, help="optionally compare against the original session log")
     args = parser.parse_args()
     try:
         with args.report.open("rb") as stream:
@@ -416,13 +641,20 @@ if __name__ == "__main__":
         if len(data) > MAX_REPORT_BYTES:
             raise ValueError("report exceeds bound")
         report_text = data.decode("ascii")
-        if args.early or args.route:
+        if args.early or args.route or args.syslog:
             if not args.early or not args.route or args.late93:
                 raise ValueError("use --early and --route together for current captures")
+            log = None
+            if args.syslog:
+                with args.syslog.open('rb') as raw:
+                    log = raw.read((16 << 20) + 1).decode('latin-1')
+                _require(len(log) <= 16 << 20, 'syslog exceeds 16 MiB')
             with args.early.open("rb") as first, args.route.open("rb") as last:
-                validate_session_bundle(report_text, first.read(MAX_REPORT_BYTES+1).decode("ascii"),
-                                        last.read(MAX_REPORT_BYTES+1).decode("ascii"))
-            print("session=matched (text consistency only, no hardware verdict)")
+                state = validate_session_bundle(report_text, first.read(MAX_REPORT_BYTES+1).decode("ascii"),
+                                                last.read(MAX_REPORT_BYTES+1).decode("ascii"), log)
+            log_state = 'matched' if log is not None else 'not_supplied'
+            print(f"session=matched capture=complete syslog={log_state} claim={state}"
+                  " (text consistency only, no hardware verdict)")
         else:
             print("candidate_ledger=" + (late93 if args.late93 else classify)(report_text) + " (text consistency only)")
     except (OSError, UnicodeDecodeError, ValueError) as err:

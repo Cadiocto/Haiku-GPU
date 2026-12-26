@@ -99,6 +99,7 @@ for name in intel_extreme_n150_candidate n150_offscreen_review n150_run002; do
   require_string "$name" 'renku/n150/session/v1'
 done
 require_string n150_offscreen_review 'n150_grant source='
+require_string n150_offscreen_review 'n150_proof load='
 require_string n150_offscreen_review 'n150_range ordinal='
 require_string n150-candidate-report 'candidate_session_v1='
 require_string n150_offscreen_review 'pte_original'

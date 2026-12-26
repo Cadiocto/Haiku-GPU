@@ -30,9 +30,17 @@ public:
 		fMmio.requireWindowOwner();
 		fController.bindWindowOwner(rights);
 	}
-	void traceBoot() { fController.traceBoot(); }
+	void traceBoot(uint64_t prepare=0) {
+		fController.traceBoot();
+		if (!fMmio.fSearched) fMmio.fLast=prepare;
+	}
+	uint64_t proofClock() const { return fController.queue().proofClock(); }
+	void rejectStart(const char* reason,int32_t error) {
+		fController.reject(JobRefusal::Submit,reason,error);
+	}
 	void diagnostic(PrepareDiagnostic& result) const {
 		result=fController.diagnostic();
+		result.receipt=fMmio.fReceipt;
 		if (!result.reason) result.reason=fMmio.mappingFault();
 	}
 	PrepareDiagnostic diagnostic() const {

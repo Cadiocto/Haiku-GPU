@@ -68,6 +68,7 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	if (fLifetime.state() == BcsLifetime::Quarantined) return JobStatus::Quarantine;
 	if (!client || fClient || fMemory.area >= 0 || fMemory.owner.drop || fGgtt
 		|| fLifetime.state() != BcsLifetime::Idle) return JobStatus::Busy;
+	fProofClock=0;
 	const auto deny=[&](JobRefusal kind,const char* why) {
 		observer.fail(kind,why,B_NOT_ALLOWED);
 		return JobStatus::Blocked;
@@ -157,7 +158,7 @@ JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs,const JobObserver
 		observer.fail(JobRefusal::Submit,"submit_client",B_NOT_ALLOWED);
 		return JobStatus::Blocked;
 	}
-	fLastClock = fPlatform.broker.nowUs(fPlatform.broker.cookie);
+	fSubmitClock = fLastClock = fPlatform.broker.nowUs(fPlatform.broker.cookie);
 	fDeadline = deadlineUs;
 	fMemory.fMayBePublished = true;
 	// Couple the held memory epoch to each ownership check in dispatch,
@@ -265,9 +266,12 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 	// noteRetirement includes the scanout comparison and the guarded
 	// engine/PTE proof. A late observation cannot authorize cleanup.
 	const auto proved=fPlatform.broker.nowUs(fPlatform.broker.cookie);
-	if (proved<ended || proved>=fDeadline) return quarantine();
+	// A clock frozen across the whole dispatch and verification gives
+	// no evidence that the deadline has been respected.
+	if (proved<ended || proved<=fSubmitClock || proved>=fDeadline) return quarantine();
 	out = verify;
 	if (!fLifetime.retire(fTicket,true,true,true,true)) return quarantine();
+	fProofClock=proved;
 	fSafeRetired = fMemory.fRetired = true;
 	if (fHasBlt && verify.result==Result::Passed && fBltDestination
 		&& fBltDestinationBytes==kBacking)

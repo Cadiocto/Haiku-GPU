@@ -22,7 +22,9 @@ public:
 	JobStatus submit(uint64_t client,uint64_t deadlineUs,uint64_t clockFloor=0);
 	JobStatus poll(Check&,const uint64_t* entryClock=nullptr);
 	JobStatus cancel(uint64_t client);
-	void traceBoot() { fSession.traceBoot(); }
+	void traceBoot(uint64_t prepare) { fSession.traceBoot(prepare); }
+	uint64_t proofClock() const { return fSession.proofClock(); }
+	void rejectStart(const char* reason,int32_t error) { fSession.rejectStart(reason,error); }
 	void diagnostic(PrepareDiagnostic& out) const { fSession.diagnostic(out); }
 	bool topology(Topology46d4& out) { return fSession.topology(out); }
 	int32_t close(); // failed close keeps the whole owner resident

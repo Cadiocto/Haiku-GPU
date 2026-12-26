@@ -29,11 +29,14 @@ fi
     "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsDispatch,BcsContext,GgttReservation,BcsPollingBinding}.cpp \
     "$vendor" "$tmp/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=geteuid -o "$tmp/flow"
 }
-unset TL04_JOIN_ONLY TL05_WINDOW_ONLY TL06_VA_ONLY TL06_RECOVERY
+unset TL04_JOIN_ONLY TL05_WINDOW_ONLY TL06_VA_ONLY TL06_RECOVERY TL07_SESSION_ONLY
 if [[ ${1:-} == --with-joined || ${1:-} == --va-only ]]; then
     build_flow production
+    TL07_SESSION_ONLY=1 "$tmp/flow" >"$tmp/session.log" || { cat "$tmp/session.log"; exit 1; }
+    tail -1 "$tmp/session.log"
     TL06_VA_ONLY=1 "$tmp/flow" >"$tmp/va.log" || { cat "$tmp/va.log"; exit 1; }
     python3 -B "$h/check-va.py" "$tmp/va.log" || { cat "$tmp/va.log"; exit 1; }
+    python3 -B tests/run002-probe-stack/check-session.py "$tmp/va.log"
     if [[ -n ${N150_TL06_LOG:-} ]]; then cp "$tmp/va.log" "$N150_TL06_LOG"; fi
     TL06_RECOVERY=1 "$tmp/flow" >"$tmp/recovery.log" || { cat "$tmp/recovery.log"; exit 1; }
     if [[ -n ${N150_TL06_LOG:-} ]]; then cp "$tmp/recovery.log" "$N150_TL06_LOG.recovery"; fi

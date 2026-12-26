@@ -230,5 +230,61 @@ int main()
 		assert(job.retryCleanup()==JobStatus::Ready);
 	}
 
+	// Drive the production queue's time source by phase, not by call index.
+	// An accepted proof survives a slow cleanup. A timed-out observation
+	// can never authorize a release, even if it is followed by a rollback.
+	for (unsigned mode=0;mode<10;++mode) {
+		Fake f; g=&f; f.paired=true;
+		constexpr uint64_t submit=1000,deadline=submit+90000;
+		f.ticks=submit;
+		auto p=platform();
+		p.broker.nowUs=[](void*) { return g->ticks; };
+		p.cookie=&mode;
+		p.noteRetirement=[](void* cookie,uint64_t) {
+			const auto scenario=*static_cast<unsigned*>(cookie);
+			if (scenario<3) g->ticks=submit+89999+scenario;
+			if (scenario==3) g->ticks=submit+1; // reverse after observe
+			if (scenario==4) g->ticks=UINT64_MAX;
+			return true;
+		};
+		p.releaseGgtt=[](void* cookie) {
+			if (*static_cast<unsigned*>(cookie)==0) g->ticks=deadline+5000;
+			return release(cookie);
+		};
+		CopyJob job(p);
+		assert(job.prepare(77,{false,0x71a4d639,true,true})==JobStatus::Ready);
+		if (mode>=8) {
+			f.failGgtt=mode==9;
+			auto closed=job.close(77);
+			assert(closed==(mode==9 ? JobStatus::CleanupPending:JobStatus::Cancelled));
+			assert(!f.writes && !job.proofClock() && f.ggtt==f.failGgtt);
+			f.failGgtt=false;
+			assert(job.retryCleanup()==JobStatus::Ready && !f.area && !f.lease);
+			continue;
+		}
+		assert(job.submit(77,deadline)==JobStatus::Submitted && f.writes==5);
+		mockCompletion(false);
+		uint64_t entry=mode==6 ? deadline:submit;
+		f.ticks=mode==5 ? submit:submit+100;
+		if (mode==7) {
+			f.visible=false;
+			assert(job.poll(c,&entry)==JobStatus::Pending && !job.proofClock());
+			f.visible=true;
+			entry=f.ticks-1;
+		}
+		const auto result=job.poll(c,&entry);
+		if (!mode) {
+			assert(result==JobStatus::Verified && job.proofClock()==deadline-1);
+			assert(f.ticks>deadline && !f.ggtt && f.deletes==1 && f.drops==1);
+			assert(job.prepare(78,paired)==JobStatus::Ready && !job.proofClock());
+			assert(job.close(78)==JobStatus::Cancelled);
+		} else {
+			assert(result==JobStatus::Quarantine && !job.proofClock());
+			assert(f.area && f.lease && f.ggtt && !f.releases && !f.drops && !f.deletes);
+			assert(job.retryCleanup()==JobStatus::Quarantine && f.writes==5);
+		}
+	}
+	puts("PASS TL07 10/10 phase-driven proof clock, cancellation and retention cases");
+
 	puts("PASS: fixed BCS job, concurrency, closure, quarantine and cleanup counters (mock device)");
 }

@@ -15,3 +15,11 @@ base=experiments/run002
     "$base/"{PinnedCopyMemory,CopyJob,BcsDispatch,BcsContext,GgttReservation,BcsPollingBinding}.cpp \
     -o "$d/pair"
 "$d/pair" "$@"
+# Isolate the production one-shot loop from unrelated kernel dependencies.
+( cd "$d" && git apply --include=headers/private/kernel/boot/n150_efi_reservations.h - ) < "$base/boot/renku-efi-inventory.patch"
+"${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -pthread \
+    -ffunction-sections -fdata-sections -fsanitize=undefined -fno-sanitize-recover=all \
+    -I"$d/headers/private/kernel" -Itests/run002-vtd-native -Itests/run002-mock -I"$base" \
+    -I"$base/boot" -I"$base/kernel" -I"$base/owner" -I"$base/acpi" -I"$base/pci" \
+    tests/run002-policy-pair/clock.cpp -Wl,--gc-sections -o "$d/clock"
+"$d/clock"
