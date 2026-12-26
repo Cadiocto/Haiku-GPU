@@ -1,0 +1,14 @@
+PASS TL09 whole DMA guards, stale receipts, pre-matched BLT and detached surfaces
+PASS TL-POLICY GGTT revoke 7/7 with exact reverse counts, forced loss retains, LOAD before/after 0/1 without speculative retirement
+PASS TL09 signed AML clock, shared generation, rollback, stalled tick, ordered release and lost put
+PASS TL09 cold transfer, nonzero/mixed originals, aliases, missing and stale owners, 7 conflicts, guard drift, 7 rollback phases
+PASS TL06 46/46 host routes. Kernel first fit, masks 17/1f, 8 old pages occupied, no-owner twins, alias, guard, non-present, deadline, conflict, retention, one LOAD, Copy + Fill.
+PASS TL06 recovery 8/8
+PASS TL08 1153 contradictory records rejected across 46 va sessions
+PASS TL08 131 contradictory records rejected across 8 recovery sessions
+PASS TL08 622 contradictory records rejected across 21 grant sessions
+PASS TL09 occupied guard and legacy zero-run boundary, shell + Python
+PASS TL09 leased sessions with nonzero and mixed slots plus 16 damaged captures
+PASS TL04 8/8 joined host traces, CLI V1-V4 and synthetic capture. Hardware NOT RUN.
+PASS TL05 26 joined synthetic GGTT sessions, one LOAD per pair, independent Copy/Fill. Hardware NOT RUN.
+CP37D_BCS0_HOST_QUALIFICATION=PASS
