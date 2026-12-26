@@ -16,6 +16,7 @@ test ! -e "$os/.cp37d-bcs0-image-stage"
 test ! -e "$os/build/jam/UserBuildConfig"
 test ! -e "$os/src/servers/app/drawing/N150RenderAdapter.cpp"
 
+python3 -B "$run/boot/minimum_live.py" "$os"
 capture="$run/kernel/live-capture-bcs0.sh"
 python3 - "$os" "$capture" "$run/kernel/image-config-bcs0.jam" <<'PY'
 from pathlib import Path
@@ -147,6 +148,7 @@ BCS0_MODULES=3
 BUFFERLAB=excluded
 OPENGL=excluded
 CODEC=excluded
-MEDIA=excluded
+MEDIA_ACCELERATION=excluded
+STOCK_RUNTIME_KITS=4
 EOF
 printf 'CP37D_BCS0_IMAGE_STAGING=PASS\nIMAGE_LABEL=N150CandidateLab\n'

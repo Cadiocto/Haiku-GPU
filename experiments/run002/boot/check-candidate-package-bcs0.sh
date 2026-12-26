@@ -49,6 +49,13 @@ require_one() {
 	}
 }
 require_one kernel_x86_64
+for path in runtime_loader lib/libroot.so lib/libgame.so lib/libmail.so lib/libmedia.so \
+    lib/libscreensaver.so servers/input_server add-ons/input_server/devices/keyboard \
+    add-ons/input_server/devices/mouse add-ons/input_server/filters/screen_saver \
+    bin/screen_blanker data/launch/system data/user_launch/user \
+    boot/first-login/default_deskbar_items.sh boot/SetupEnvironment; do
+    require_one "$path"
+done
 require_one add-ons/kernel/bus_managers/agp_gart
 if grep -Eq '^add-ons/kernel/busses/agp_gart/.+' "$evidence/HPKG-PATHS.txt"; then
 	echo "competing aperture backend in candidate HPKG" >&2
