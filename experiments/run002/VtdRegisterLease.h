@@ -3,6 +3,7 @@
 #define RENKU_RUN002_VTD_REGISTER_LEASE_H
 #include <stdint.h>
 #include "VtdWalk.h"
+#include "TransitionClock.h"
 
 namespace n150_copy {
 // Register encoding: Intel VT-d architecture, Legacy-mode registers, ch. 11.
@@ -24,7 +25,8 @@ struct VtdRegisterIo {
 class VtdRegisterLease {
 public:
 	enum State { Detached, Armed, Active, Restored, Quarantine };
-	explicit VtdRegisterLease(VtdRegisterIo io):fIo(io) {}
+	explicit VtdRegisterLease(VtdRegisterIo io,TransitionClock* clock=nullptr)
+		: fIo(io), fClock(clock ? *clock : fLocal) {}
 	VtdRegisterLease(const VtdRegisterLease&)=delete;
 	VtdRegisterLease& operator=(const VtdRegisterLease&)=delete;
 	State state() const { return fState; }
@@ -52,9 +54,15 @@ private:
 	bool synchronize(uint32_t status,uint64_t expectedRoot);
 	bool root(uint64_t from,uint64_t to);
 	bool translation(bool);
+	bool startWait();
+	bool inTime();
 	template<class F> bool wait(const F&);
 	bool refuse() { fState=Quarantine; return false; }
 	const VtdRegisterIo fIo;
+	TransitionClock fLocal{}; // standalone lease without a platform handoff
+	TransitionClock& fClock;
+	uint64_t fDeadline=0;
+	bool fAttempted=false;
 	State fState=Detached;
 	uint64_t fEpoch=0,fOldRoot=0,fRoot=0,fCap=0,fEcap=0,fLimit=0;
 	uint32_t fIotlb=0,fVersion=0;

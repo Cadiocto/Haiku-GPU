@@ -22,6 +22,27 @@ struct PrepareDiagnostic {
 	GgttDiscovery window{};
 	WindowTrace windows{};
 	BootReceipt receipt{};
+	// Only the kernel issuer can attest the grant. Cross-check the
+	// independently counted LOAD/restore before the owner can disappear.
+	bool matchesGrant(const GgttOffer& o,unsigned limit) const {
+		const auto& w=windows;
+		const auto& r=receipt;
+		const auto& seen=w.observations[0];
+		return !reason && preflight && !__builtin_strcmp(preflight,"ready")
+			&& w.source && !__builtin_strcmp(w.source,"kernel")
+			&& w.allocation && !__builtin_strcmp(w.allocation,"issued")
+			&& w.skip && !__builtin_strcmp(w.skip,"none")
+			&& w.reserve && !__builtin_strcmp(w.reserve,"held")
+			&& w.pages==7 && w.allowed==1 && w.tried==1 && w.ranges==1
+			&& w.selected==w.first && seen.index==w.selected
+			&& window.sameObservation(seen.stats)
+			&& window.consistentGrant(w.selected,w.inventory,w.eligible)
+			&& o.epoch && o.serial && o.count==1 && o.index[0]==w.selected
+			&& o.inventory==w.inventory && o.eligible==w.eligible
+			&& o.remainingUs && o.remainingUs<=400000 && o.until>o.remainingUs
+			&& r.loads==1 && r.restored==7 && r.index==w.selected
+			&& r.limit==limit && r.index<limit && limit<=511;
+	}
 };
 
 // Lives in the actual kernel owner, not one instance per fd or request.

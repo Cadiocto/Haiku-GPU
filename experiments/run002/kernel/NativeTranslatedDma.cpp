@@ -54,7 +54,7 @@ uint32_t predecessorFailure(VtdPredecessorFailure failure)
 }
 }
 NativeTranslatedDma::NativeTranslatedDma(NativeIdentityBackend& scope, NativeTranslatedHandoff p)
-	: fScope(scope), fScopeOps(scope.callbacks()), fHandoff(p), fRegisters(io(this))
+	: fScope(scope), fScopeOps(scope.callbacks()), fHandoff(p), fRegisters(io(this),p.cookie)
 {
 }
 VtdRegisterIo NativeTranslatedDma::io(NativeTranslatedDma* self)

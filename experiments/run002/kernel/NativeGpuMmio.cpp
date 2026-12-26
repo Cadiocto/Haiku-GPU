@@ -326,7 +326,8 @@ bool NativeGpuMmio::prepareEngine()
 bool NativeGpuMmio::searchTime()
 {
 	const uint64_t now=uint64_t(system_time());
-	if (!now || now>INT64_MAX || now<fLast || now-fBegan>=400000) {
+	if (!now || now>INT64_MAX || now<fLast || now-fBegan>=400000
+		|| (fTimeline && !fTimeline->observe(now))) {
 		fLast=UINT64_MAX;
 		return false;
 	}
@@ -353,7 +354,8 @@ const char* NativeGpuMmio::chooseWindow(uint64_t e,GgttSpan& allowed,GgttSpan ac
 	const auto prepareFloor=fLast;
 	fLast=fBegan=uint64_t(system_time());
 	GgttOffer o{};
-	if (!fBegan || fBegan<prepareFloor || fBegan>uint64_t(INT64_MAX)-400000)
+	if (!fBegan || fBegan<prepareFloor || fBegan>uint64_t(INT64_MAX)-400000
+		|| (fTimeline && !fTimeline->observe(fBegan)))
 		return fail("deadline","search_deadline");
 	o.until=fBegan+400000;
 	const bool issued=rights && rights->offer && rights->map && rights->claim && rights->holds
@@ -369,7 +371,7 @@ const char* NativeGpuMmio::chooseWindow(uint64_t e,GgttSpan& allowed,GgttSpan ac
 	if (o.allocation) {
 		// firstFit and the inventory unmap sampled system_time() after
 		// fBegan. The next searchTime must not precede their last stamp.
-		if (!o.remainingUs || o.remainingUs>400000)
+		if (o.until!=fBegan+400000 || !o.remainingUs || o.remainingUs>400000)
 			return fail("deadline","search_deadline");
 		fLast=fBegan+400000-o.remainingUs;
 	}
@@ -413,6 +415,14 @@ const char* NativeGpuMmio::chooseWindow(uint64_t e,GgttSpan& allowed,GgttSpan ac
 		}
 		// Leave a guard at the end even if the whole page sampled clear.
 		// Keep the raw counters unchanged for the selected/last window.
+		if (o.allocation) {
+			// The guard is counted by discovery only. Reconcile this
+			// page with the grant before any PTE can be installed.
+			const unsigned valid=stats.zero-unsigned(clear[511]);
+			if (!stats.consistentGrant(id,o.inventory,o.eligible) || valid<7
+				|| o.eligible<valid || o.eligible-valid>(o.inventory/512-1)*384)
+				return fail("stale","stale_grant");
+		}
 		clear[511]=false;
 		// CopyJob independently plans using this very same intersection.
 		// No other empty entry in the page is part of the issued extent.
@@ -678,6 +688,7 @@ bool NativeGpuMmio::detachEngine()
 uint64_t NativeGpuMmio::sampleClock()
 {
 	const auto now=uint64_t(system_time());
+	if (fTimeline && !fTimeline->observe(now)) return UINT64_MAX;
 	if (!fWriteDeadline) return now;
 	// Also compare the sample after the store with the inner sample.
 	// Treat any regression during submit as expiry, including late LOAD.

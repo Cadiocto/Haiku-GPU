@@ -2,6 +2,7 @@
 #ifndef RENKU_RUN002_NATIVE_GPU_MMIO_H
 #define RENKU_RUN002_NATIVE_GPU_MMIO_H
 #include "BcsDispatch.h"
+#include "TransitionClock.h"
 #include "BcsDeviceState.h"
 #include "BcsPollingBinding.h"
 #include "GgttReservation.h"
@@ -35,6 +36,20 @@ struct GgttDiscovery {
 	uint32_t metadata=0; // subset of occupied, present clear but not all zero
 	bool sample(uint64_t a,uint64_t b,uint32_t& run,bool& clear);
 	const char* name() const;
+	bool consistentGrant(unsigned index,unsigned inventory,unsigned eligible) const {
+		if (reason!=GgttProbe::Ready || checked!=512 || zero<7 || zero>512
+			|| occupied!=512-zero || unstable || unavailable || metadata>occupied
+			|| longest<4 || longest>zero || zero>(occupied+1)*longest
+			|| index<8 || index>510 || !inventory || inventory%512) return false;
+		const unsigned blocks=inventory/512;
+		return blocks<=index-7 && eligible>=7 && eligible>=zero-1
+			&& eligible<=(blocks-1)*384+(zero<511 ? zero:511);
+	}
+	bool sameObservation(const GgttDiscovery& x) const {
+		return reason==x.reason && checked==x.checked && zero==x.zero
+			&& occupied==x.occupied && unstable==x.unstable && unavailable==x.unavailable
+			&& longest==x.longest && metadata==x.metadata;
+	}
 };
 
 // Retained scalar observations for the boot transaction. These fields
@@ -143,6 +158,7 @@ private:
 	uint32_t fOldGraphics=0,fOldMi=0;
 	bool fDetaching=false,fHwsWritten=false,fCursorWritten=false,fLoadConfirmed=false;
 	bool fReserved=false,fInstalled=false,fAttemptedExec=false,fRetiring=false,fObservedRetired=false;
+	TransitionClock* fTimeline=nullptr;
 };
 }
 #endif

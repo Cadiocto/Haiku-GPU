@@ -230,6 +230,34 @@ int main()
 		assert(job.retryCleanup()==JobStatus::Ready);
 	}
 
+	// Hold the real job lock during observe. A retry sees the last
+	// accepted dispatch/previous Pending floor, not merely submit time.
+	{
+		Fake f; g=&f; f.paired=true; f.ticks=1200;
+		auto p=platform();
+		p.broker.nowUs=[](void*) { return g->ticks; };
+		p.observe=[](void* cookie,const JobProof& proof,const GgttPlan& plan,
+			const BcsLifetime::Ticket& ticket) {
+			Check unused{};
+			uint64_t last=g->ticks-20;
+			assert(g->job->poll(unused,&last)==JobStatus::Busy);
+			--last;
+			assert(g->job->poll(unused,&last)==JobStatus::Quarantine);
+			return observe(cookie,proof,plan,ticket);
+		};
+		CopyJob job(p); f.job=&job;
+		assert(job.prepare(77,{false,0x71a4d639,true,true})==JobStatus::Ready);
+		assert(job.submit(77,91200)==JobStatus::Submitted && f.writes==5);
+		mockCompletion(false);
+		for (bool visible:{false,true}) {
+			f.visible=visible;
+			f.ticks+=20;
+			const auto entry=f.ticks;
+			assert(job.poll(c,&entry)==(visible ? JobStatus::Verified:JobStatus::Pending));
+		}
+		assert(f.writes==5 && f.deletes==1 && f.releases==1);
+		puts("PASS TL08 reentrant Busy clock after dispatch and Pending, 1 LOAD");
+	}
 	// Drive the production queue's time source by phase, not by call index.
 	// An accepted proof survives a slow cleanup. A timed-out observation
 	// can never authorize a release, even if it is followed by a rollback.

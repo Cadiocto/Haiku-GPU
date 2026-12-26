@@ -29,18 +29,25 @@ fi
     "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsDispatch,BcsContext,GgttReservation,BcsPollingBinding}.cpp \
     "$vendor" "$tmp/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=geteuid -o "$tmp/flow"
 }
-unset TL04_JOIN_ONLY TL05_WINDOW_ONLY TL06_VA_ONLY TL06_RECOVERY TL07_SESSION_ONLY
+unset TL04_JOIN_ONLY TL05_WINDOW_ONLY TL06_VA_ONLY TL06_RECOVERY TL07_SESSION_ONLY TL08_GRANT_CLOCK TL08_GRANT_DRIFT
 if [[ ${1:-} == --with-joined || ${1:-} == --va-only ]]; then
     build_flow production
+    TL08_GRANT_CLOCK=1 "$tmp/flow" >"$tmp/grant.log" || { cat "$tmp/grant.log"; exit 1; }
+    grep '^PASS TL08 ' "$tmp/grant.log"
+    TL08_GRANT_DRIFT=1 "$tmp/flow" >"$tmp/drift.log" || { cat "$tmp/drift.log"; exit 1; }
+    tail -1 "$tmp/drift.log"
+    if [[ -n ${N150_TL06_LOG:-} ]]; then cat "$tmp/drift.log" "$tmp/grant.log" >"$N150_TL06_LOG.grant"; fi
     TL07_SESSION_ONLY=1 "$tmp/flow" >"$tmp/session.log" || { cat "$tmp/session.log"; exit 1; }
     tail -1 "$tmp/session.log"
     TL06_VA_ONLY=1 "$tmp/flow" >"$tmp/va.log" || { cat "$tmp/va.log"; exit 1; }
     python3 -B "$h/check-va.py" "$tmp/va.log" || { cat "$tmp/va.log"; exit 1; }
-    python3 -B tests/run002-probe-stack/check-session.py "$tmp/va.log"
     if [[ -n ${N150_TL06_LOG:-} ]]; then cp "$tmp/va.log" "$N150_TL06_LOG"; fi
     TL06_RECOVERY=1 "$tmp/flow" >"$tmp/recovery.log" || { cat "$tmp/recovery.log"; exit 1; }
     if [[ -n ${N150_TL06_LOG:-} ]]; then cp "$tmp/recovery.log" "$N150_TL06_LOG.recovery"; fi
     tail -1 "$tmp/recovery.log"
+    cat "$tmp/drift.log" "$tmp/grant.log" >"$tmp/tl08.log"
+    python3 -B tests/run002-probe-stack/check-session.py "$tmp/va.log" "$tmp/recovery.log" "$tmp/tl08.log"
+    python3 -B tests/run002-probe-stack/test-route-tl07.py "$tmp/va.log"
     if [[ $1 == --va-only ]]; then exit 0; fi
 fi
 build_flow regression

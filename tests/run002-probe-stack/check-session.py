@@ -245,15 +245,20 @@ print(f'PASS TL08 {tests-prior} first-fit, raised floor, guard and run-count che
 
 
 
-def check_driver_log(path):
+def check_driver_log(path, kind="va"):
     """Optional integration against N150_TL06_LOG from check.sh --va-only.
     The host bridge suppresses panel logging. Rebuild only its two framing
     rows from JOIN's real return code, keeping kernel and CLI records intact.
     """
     import runpy
     classify = runpy.run_path(repo/'experiments/run002/kernel/classify-candidate.py')
-    episodes = path.read_text().split('TL06_CASE ')[1:]
-    assert len(episodes) == 46
+    total, mutations, expected = {
+        'va': (46, 1076, {'HARDWARE_PASSED':7, 'BLOCKED':36, 'QUARANTINED':3}),
+        'recovery': (8, 131, {'FAILED':5, 'QUARANTINED':3}),
+        'grant': (21, 567, {'BLOCKED':16, 'HARDWARE_PASSED':5}),
+    }[kind]
+    episodes = path.read_text().split('TL06_CASE ' if kind=='va' else 'PRIMARY_MAP ')[1:]
+    assert len(episodes) == total
     check_bundle = runpy.run_path(str(Path(__file__).with_name('test_bundle.py')))['check_bundle']
     contradictions = 0
     outcomes = {}
@@ -264,7 +269,7 @@ def check_driver_log(path):
             row, = [line for line in lines if line.startswith(prefix)]
             return row
 
-        rc = one('JOIN end-touch rc=').split()[2].partition('=')[2]
+        rc = one('JOIN ' if kind=='recovery' else 'JOIN end-touch rc=').split()[2].partition('=')[2]
         body = [line for line in lines if line.startswith('n150_sid=')]
         active = body[0].split()[0]
         sid = active.partition('=')[2]
@@ -293,12 +298,15 @@ def check_driver_log(path):
                 'n150_report_exit=0\ncandidate_report_exit=0\ncapture=complete\n')
         classify['validate_session_bundle'](main, early, route)
         contradictions += check_bundle(classify,main,early,route,rows)
-    print(f'PASS TL07 {contradictions} contradictory records rejected across 46 sessions')
-    print('PASS 46 TL06 driver traces + CLI in production shell and bundle validator, '
+    assert outcomes==expected and contradictions>=mutations, (kind,outcomes,contradictions)
+    print(f'PASS TL08 {contradictions} contradictory records rejected across {total} {kind} sessions')
+    print(f'PASS {total} {kind} driver traces + CLI in production shell and bundle validator, '
           'synthetic panel delimiters and probe envelope, host only:', outcomes)
 
 
 if __name__ == '__main__':
     import sys
     if len(sys.argv) > 1:
-        check_driver_log(Path(sys.argv[1]))
+        assert len(sys.argv) in (2,4)
+        for trace,kind in zip(sys.argv[1:],('va','recovery','grant')):
+            check_driver_log(Path(trace),kind)

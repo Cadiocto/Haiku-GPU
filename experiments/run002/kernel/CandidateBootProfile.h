@@ -5,6 +5,7 @@
 // The module loader resolves this prefix to the packaged ELF add-on.
 #define RENKU_N150_BOOT_PROFILE "generic/n150_offscreen_review/candidate_46d4_profile/v3"
 namespace n150_copy {
+bool confirmBootGrant(const PrepareDiagnostic&);
 struct CandidateBootProfile {
 	NativeVtdPlatform vtd;
 	NativeTranslatedHandoff translated;

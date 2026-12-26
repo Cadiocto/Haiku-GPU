@@ -4,23 +4,43 @@ namespace n150_copy {
 namespace {
 constexpr uint32_t kVer=0,kCap=8,kEcap=16,kGcmd=24,kGsts=28,
 	kRtaddr=32,kCcmd=40,kFsts=52,kPmen=0x64;
+enum class Poll { Refused, Pending, Ready };
+Poll status(uint32_t value,uint32_t expected,uint32_t mask=UINT32_MAX)
+{
+	if (value==UINT32_MAX) return Poll::Refused;
+	return (value&mask)==expected ? Poll::Ready:Poll::Pending;
+}
+Poll idle(uint64_t a,uint64_t b=0)
+{
+	if (a==UINT64_MAX || b==UINT64_MAX) return Poll::Refused;
+	return ((a|b)>>63) ? Poll::Pending:Poll::Ready;
+}
 }
 
+// Include the command store and final status read in one absolute
+// interval. The next command must respect the last observation, including
+// the last sample made by the engine park or a previous activation.
+bool VtdRegisterLease::startWait()
+{
+	const auto start=fIo.nowUs(fIo.cookie);
+	if (!fClock.observe(start) || start>uint64_t(INT64_MAX)-20000) return false;
+	fDeadline=start+20000;
+	return true;
+}
+bool VtdRegisterLease::inTime()
+{
+	const auto now=fIo.nowUs(fIo.cookie);
+	return fClock.observe(now) && now<fDeadline;
+}
 template<class F> bool VtdRegisterLease::wait(const F& ready)
 {
-	const auto started=fIo.nowUs(fIo.cookie);
-	if (!started || started>uint64_t(INT64_MAX)-20000) return false;
-	auto last=started;
 	for (unsigned i=0;i<2048;++i) {
-		const auto now=fIo.nowUs(fIo.cookie);
-		if (now<last || now-started>=20000 || !parked() || fIo.read32(fIo.cookie,kFsts))
-			return false;
-		last=now;
-		if (ready()) {
-			const auto complete=fIo.nowUs(fIo.cookie);
-			return complete>=last && complete-started<20000;
-		}
-		fIo.pause(fIo.cookie);
+		if (!inTime() || !parked() || fIo.read32(fIo.cookie,kFsts)) return false;
+		// An unavailable register is not a slow acknowledgement.
+		const auto result=ready();
+		if (result==Poll::Refused) return false;
+		if (result==Poll::Ready) return inTime();
+		if (i+1<2048) fIo.pause(fIo.cookie);
 	}
 	return false;
 }
@@ -61,6 +81,7 @@ bool VtdRegisterLease::arm(uint64_t epoch,unsigned bits,uint16_t domain)
 		|| ((fCap>>54)&3)!=3 || domain>=(1u<<(4+2*(fCap&7)))
 		|| !fOldRoot || fOldRoot>=fLimit || (fOldRoot&4095)
 		|| !quiet(kRtps,fOldRoot)) return false;
+	fAttempted=false;
 	fState=Armed;
 	return true;
 }
@@ -80,11 +101,15 @@ bool VtdRegisterLease::boundary(uint32_t status,uint64_t expectedRoot)
 }
 bool VtdRegisterLease::set32(uint32_t reg,uint32_t v,uint32_t status,uint64_t expectedRoot)
 {
-	return boundary(status,expectedRoot) && fIo.write32(fIo.cookie,reg,v) && parked();
+	if (!boundary(status,expectedRoot) || !startWait()) return false;
+	fAttempted=true;
+	return fIo.write32(fIo.cookie,reg,v) && parked() && inTime();
 }
 bool VtdRegisterLease::set64(uint32_t reg,uint64_t v,uint32_t status,uint64_t expectedRoot)
 {
-	return boundary(status,expectedRoot) && fIo.write64(fIo.cookie,reg,v) && parked();
+	if (!boundary(status,expectedRoot) || !startWait()) return false;
+	fAttempted=true;
+	return fIo.write64(fIo.cookie,reg,v) && parked() && inTime();
 }
 bool VtdRegisterLease::synchronize(uint32_t status,uint64_t expectedRoot)
 {
@@ -93,30 +118,30 @@ bool VtdRegisterLease::synchronize(uint32_t status,uint64_t expectedRoot)
 	constexpr uint64_t globalContext=UINT64_C(1)<<61;
 	constexpr uint64_t globalIotlb=UINT64_C(1)<<60;
 	constexpr uint64_t drains=UINT64_C(3)<<48;
-	if (!wait([&]{return !(fIo.read64(fIo.cookie,kCcmd)&kBusy)
-			&& !(fIo.read64(fIo.cookie,fIotlb)&kBusy);})
+	if (!startWait() || !wait([&]{const auto context=fIo.read64(fIo.cookie,kCcmd);
+			return idle(context,fIo.read64(fIo.cookie,fIotlb));})
 		|| !set64(kCcmd,kBusy|globalContext,status,expectedRoot)
-		|| !wait([&]{return !(fIo.read64(fIo.cookie,kCcmd)&kBusy);})
+		|| !wait([&]{return idle(fIo.read64(fIo.cookie,kCcmd));})
 		|| ((fIo.read64(fIo.cookie,kCcmd)>>59)&3)!=1
 		|| !set64(fIotlb,kBusy|globalIotlb|drains,status,expectedRoot)
-		|| !wait([&]{return !(fIo.read64(fIo.cookie,fIotlb)&kBusy);}))
+		|| !wait([&]{return idle(fIo.read64(fIo.cookie,fIotlb));}))
 		return false;
 	return ((fIo.read64(fIo.cookie,fIotlb)>>57)&3)==1;
 }
 bool VtdRegisterLease::root(uint64_t from,uint64_t pa)
 {
 	if (fCap&(UINT64_C(1)<<4)) {
-		if (!set32(kGcmd,kWb,kRtps,from) || !wait([&]{return !(fIo.read32(fIo.cookie,kGsts)&kWb);}))
+		if (!set32(kGcmd,kWb,kRtps,from) || !wait([&]{return status(fIo.read32(fIo.cookie,kGsts),0,kWb);}))
 			return false;
 	}
 	return set64(kRtaddr,pa,kRtps,from)
 		&& set32(kGcmd,kRtps,kRtps,pa)
-		&& wait([&]{return fIo.read32(fIo.cookie,kGsts)==kRtps;});
+		&& wait([&]{return status(fIo.read32(fIo.cookie,kGsts),kRtps);});
 }
 bool VtdRegisterLease::translation(bool on)
 {
 	return set32(kGcmd,on?kTes:0,on?kRtps:(kRtps|kTes),fRoot)
-		&& wait([&]{return fIo.read32(fIo.cookie,kGsts)==(on?(kRtps|kTes):kRtps);});
+		&& wait([&]{return status(fIo.read32(fIo.cookie,kGsts),on?(kRtps|kTes):kRtps);});
 }
 bool VtdRegisterLease::activate(uint64_t pa,VtdAw layout)
 {
@@ -127,8 +152,12 @@ bool VtdRegisterLease::activate(uint64_t pa,VtdAw layout)
 	// ambiguous transaction, keep *all* dependencies pinned until restart.
 	fRoot=pa;
 	if (!root(fOldRoot,pa) || !synchronize(kRtps,pa) || !translation(true)
-		|| !boundary(kRtps|kTes,pa))
+		|| !boundary(kRtps|kTes,pa)) {
+		// No command was even attempted if the initial clock or park
+		// check refused admission. An ambiguous store always quarantines.
+		if (!fAttempted) { fRoot=0; return false; }
 		return refuse();
+	}
 	fState=Active;
 	return true;
 }

@@ -31,6 +31,12 @@ python3 tests/hooks.py
 	experiments/run002/{CopyJob,PinnedCopyMemory,BcsDispatch,rcs/RcsStage}.cpp -o "$work/job-extra"
 "$work/job-extra"
 python3 tests/run002_report_v3.py
+"$cxx" "${flags[@]}" -Itests/run002-mmio-mock -Iexperiments/run002 \
+	-Iexperiments/run002/owner -Iexperiments/run002/kernel tests/run002_wait_clock.cpp \
+	experiments/run002/kernel/{NativeForcewake,NativeEnginePark}.cpp \
+	experiments/run002/VtdRegisterLease.cpp -o "$work/wait-clock"
+"$work/wait-clock"
+
 for suite in 'identity_owner IdentityDmaOwner' 'ggtt_reservation GgttReservation'; do
 	read -r test source <<< "$suite"
 	"$cxx" "${flags[@]}" "tests/run002_$test.cpp" "experiments/run002/$source.cpp" -o "$work/reservation"

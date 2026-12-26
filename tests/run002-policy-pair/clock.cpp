@@ -114,5 +114,54 @@ int main()
 		++cases;
 	}
 	assert(cases==32);
+	// The production receipt predicate requires both views of the grant
+	// even when neither the caller nor the report supplied an index.
+	PrepareDiagnostic ok{};
+	ok.preflight="ready";
+	auto& w=ok.windows;
+	w.allowed=w.tried=w.ranges=1;
+	w.first=w.selected=w.observations[0].index=8;
+	w.source="kernel";
+	w.allocation="issued";
+	w.reserve="held";
+	w.inventory=512; w.eligible=w.pages=7;
+	w.observations[0].stats=ok.window={GgttProbe::Ready,512,7,505,0,0,4,0};
+	ok.receipt={1,7,8,127};
+	GgttOffer grant{};
+	grant.epoch=71; grant.serial=1; grant.count=1; grant.index[0]=8;
+	grant.inventory=512; grant.eligible=7; grant.until=500000; grant.remainingUs=1;
+	assert(ok.matchesGrant(grant,127));
+	for (unsigned i=0;i<24;++i) {
+		auto d=ok;
+		auto o=grant;
+		switch (i) {
+			case 0: d.windows.selected=0; break;
+			case 1: d.windows.pages=0; break;
+			case 2: d.windows.pages=6; break;
+			case 3: d.windows.source=nullptr; break;
+			case 4: d.windows.allocation="no_owner"; break;
+			case 5: d.windows.ranges=0; break;
+			case 6: d.windows.observations[0].index=9; break;
+			case 7: d.receipt.restored=6; break;
+			case 8: d.receipt.loads=0; break;
+			case 9: d.receipt.loads=2; break;
+			case 10: d.receipt.index=9; break;
+			case 11: d.receipt.limit=8; break;
+			case 12: o.serial=0; break;
+			case 13: o.remainingUs=0; break;
+			case 14: d.windows.eligible=o.eligible=511; break;
+			case 15: d.windows.inventory=o.inventory=1024; break;
+			case 16: d.windows.selected=d.receipt.index=0; break;
+			case 17: d.windows={}; break;
+			case 18: d.windows.observations[0].stats.metadata=1; break;
+			case 19: d.window.unstable=1; break;
+			case 20: d.windows.reserve="retained"; break;
+			case 21: o.epoch=0; break;
+			case 22: d.reason="stale_grant"; break;
+			case 23: d.receipt={}; break;
+		}
+		assert(!d.matchesGrant(o,127));
+	}
+	printf("PASS TL08 kernel receipt 24/24 missing or contradictory fields refused\n");
 	printf("TL07 candidate clock %u/%u: prepare, submit, cancel, busy, pending, proof, cleanup. Host only.\n",cases,cases);
 }

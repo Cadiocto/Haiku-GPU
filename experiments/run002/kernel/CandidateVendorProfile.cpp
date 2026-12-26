@@ -90,7 +90,8 @@ bool offerWindows(uint64_t e,uint64_t bar,uint32_t ggc,GgttSpan ceiling,
 		if (!gate || !gate->allocate || !gate->control || !gate->attach || !gate->detach) return false;
 		sWindows.issuer=gate;
 		auto& t=sWindows.ticket;
-		const bool ok=gate->allocate(e,out.until,&t);
+		o.until=out.until;
+		const bool ok=gate->allocate(e,o.until,&t);
 		static const char* const names[]={"none","no_owner","reserved","unavailable",
 			"unstable","no_context","no_aux","budget","lost","issued"};
 		o.allocation=t.status<=N150_VA_ISSUED ? names[t.status]:"lost";
@@ -175,6 +176,21 @@ int32_t detachWindow(uint64_t e,int32_t id)
 	mutex_unlock(&sLock);
 	return rc;
 }
+bool attest(const PrepareDiagnostic& d)
+{
+	const auto& o=sWindows.grant;
+	const auto& t=sWindows.ticket;
+	if (!own(o.epoch) || !sWindows.claimed || sWindows.next!=1
+		|| !d.matchesGrant(o,unsigned(sProfile.ggttAllowed.offset/kLeaseWindow))
+		|| !validOffer(o,sEpoch,sProfile.ggttAllowed,sWindows.active)
+		|| !sameSpan(sWindows.current,{o.index[0]*kLeaseWindow,kLeaseWindow})
+		|| t.epoch!=o.epoch || t.serial!=o.serial || t.status!=N150_VA_ISSUED
+		|| t.index!=o.index[0] || t.inventory!=o.inventory || t.eligible!=o.eligible
+		|| t.remainingUs!=o.remainingUs) return false;
+	for (unsigned i=0;i<7;++i)
+		if (t.slots[i]!=o.slots[i]) return false;
+	return ticketControl(N150_VA_HOLDS);
+}
 const GgttProvider kWindows={offerWindows,mapWindow,claimWindow,holdsWindow,detachWindow};
 Preflight inspectQualified(void*,JobProof& p)
 {
@@ -233,7 +249,7 @@ status_t qualified(CandidateBootProfile& out)
 		sProfile=p;
 		out.vtd={nullptr,holdFirmware,stillHeld,dropFirmware};
 		out.translated=translated;
-		out.power={nullptr,power};
+		out.power={translated.cookie,power};
 		out.hardware={nullptr,stillHeld,stillHeld};
 		// Select the Gen12LP encoders. Hardware access still requires
 		// the retained owner, actual ACKs, cache policy and parked GT.
@@ -258,6 +274,13 @@ status_t ops(int32 op,...)
 	mutex_destroy(&sLock);
 	return B_OK;
 }
+}
+bool n150_copy::confirmBootGrant(const PrepareDiagnostic& d)
+{
+	mutex_lock(&sLock);
+	const bool ok=attest(d);
+	mutex_unlock(&sLock);
+	return ok;
 }
 // Local linkage between the two parts of the same packaged ELF. A
 // replacement profile with an unrelated token cannot supply a grant.

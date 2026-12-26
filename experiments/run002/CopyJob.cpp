@@ -158,7 +158,8 @@ JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs,const JobObserver
 		observer.fail(JobRefusal::Submit,"submit_client",B_NOT_ALLOWED);
 		return JobStatus::Blocked;
 	}
-	fSubmitClock = fLastClock = fPlatform.broker.nowUs(fPlatform.broker.cookie);
+	fSubmitClock = fPlatform.broker.nowUs(fPlatform.broker.cookie);
+	recordClock(fSubmitClock);
 	fDeadline = deadlineUs;
 	fMemory.fMayBePublished = true;
 	// Couple the held memory epoch to each ownership check in dispatch,
@@ -187,7 +188,7 @@ JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs,const JobObserver
 		fPlan,guarded,deadlineUs,fLastClock);
 	if (r.state == BcsDispatchState::Published) {
 		// Include the final dispatch ownership check in the polling timeline.
-		fLastClock = r.lastClockUs;
+		recordClock(r.lastClockUs);
 		fEverPublished = true;
 		return JobStatus::Submitted;
 	}
@@ -220,7 +221,13 @@ JobStatus CopyJob::quarantine()
 JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 {
 	TryLock lock(fLock);
-	if (!lock) return JobStatus::Busy;
+	if (!lock) {
+		// A refused attempt must not lose a sample older than the last
+		// completed queue observation. Only the lock holder mutates the job.
+		if (entryClock && *entryClock<__atomic_load_n(&fLastClock,__ATOMIC_ACQUIRE))
+			return JobStatus::Quarantine;
+		return JobStatus::Busy;
+	}
 	if (fLifetime.state() == BcsLifetime::Quarantined) return JobStatus::Quarantine;
 	if (fLifetime.state() != BcsLifetime::Published) return JobStatus::Blocked;
 	const auto now = fPlatform.broker.nowUs(fPlatform.broker.cookie);
@@ -235,7 +242,7 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 	if (after < now || after >= fDeadline || !r.ownerStillHeld
 		|| !r.noFault || !r.scanoutUnchanged || !dmaStillUsable)
 		return quarantine();
-	fLastClock = after;
+	recordClock(after);
 	if (!r.cpuVisible) return JobStatus::Pending;
 	if (fPlatform.syncCpu && !fPlatform.syncCpu(fPlatform.cookie,fMemory,false))
 		return quarantine();
@@ -244,7 +251,7 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 	const auto pending=[&]() {
 		const auto sampled=fPlatform.broker.nowUs(fPlatform.broker.cookie);
 		if (sampled<fLastClock || sampled>=fDeadline) return quarantine();
-		fLastClock=sampled;
+		recordClock(sampled);
 		return JobStatus::Pending;
 	};
 	if (csb!=BcsCsb::Result::SwitchedAway || !r.engineIdle
@@ -273,7 +280,7 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 	if (!fLifetime.retire(fTicket,true,true,true,true)) return quarantine();
 	// Only successful retirement turns the last observation into a
 	// receipt. The queue is serialized and cannot poll a retired ticket.
-	fLastClock=proved;
+	recordClock(proved);
 	fHaveProof=true;
 	fSafeRetired = fMemory.fRetired = true;
 	if (fHasBlt && verify.result==Result::Passed && fBltDestination

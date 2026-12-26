@@ -341,12 +341,18 @@ status_t launch()
 	}
 	const uint64_t started=sTrace.times.start=uint64_t(system_time());
 	CandidateBootProfile profile{};
-	result.startup=get_module(RENKU_N150_BOOT_PROFILE,reinterpret_cast<module_info**>(&sProvider));
+	result.startup=started && started<=uint64_t(INT64_MAX)
+		? get_module(RENKU_N150_BOOT_PROFILE,reinterpret_cast<module_info**>(&sProvider)):B_BAD_DATA;
 	if (result.startup==B_OK) result.startup=sProvider->qualified(profile);
 	if (result.startup==B_OK && !n150_session_matches(sTrace.prefix)) {
 		dprintf("n150_session_refused stage=profile reason=invalid_or_changed\n");
 		result.startup=B_BAD_DATA;
 	}
+	auto* const timeline=profile.translated.cookie;
+	if (result.startup==B_OK && (!timeline || timeline!=profile.power.cookie
+		|| !timeline->observe(started))) result.startup=B_BAD_DATA;
+	uint64_t lastOwnerTime=started;
+	bool badReturnClock=false;
 	blocked=result.startup!=B_OK;
 	if (result.startup!=B_OK) {
 		// Provider-specific first cause, when present, remains immutable.
@@ -382,20 +388,14 @@ status_t launch()
 		const auto pair=verifyPair(*sOwner,1,{false,0x71a4d639,true,true},evidence,submitted,sTrace.times);
 		sTrace.times.returned=uint64_t(system_time());
 		sTrace.times.proved=sOwner->proofClock();
-		if (pair==JobStatus::Verified && !sTrace.times.validProof(sTrace.times.returned)) {
+		badReturnClock=!timeline->observe(sTrace.times.returned);
+		if (pair==JobStatus::Verified && (badReturnClock || !sTrace.times.validProof(sTrace.times.returned))) {
 			latchCandidateFailure(N150_FAIL_STAGE_GPU_VERIFICATION,
 				N150_FAIL_HANDOFF_INCOMPLETE,B_BAD_DATA);
 		}
 		sOwner->diagnostic(prepare);
-		const auto& receipt=prepare.receipt;
-		const auto& windows=prepare.windows;
-		// A managed engine must show the actual single LOAD and full
-		// restoration, independent of the two per-operation data checks.
-		if (pair==JobStatus::Verified && windows.selected
-			&& (receipt.loads!=1 || receipt.restored!=7
-				|| receipt.index!=windows.selected
-				|| (windows.pages && (windows.pages!=7 || receipt.index<8
-					|| receipt.index>=receipt.limit || receipt.limit>511)))) {
+		// No missing selected index or page count can skip the proof.
+		if (pair==JobStatus::Verified && (!submitted || !confirmBootGrant(prepare))) {
 			latchCandidateFailure(N150_FAIL_STAGE_GPU_VERIFICATION,
 				N150_FAIL_HANDOFF_INCOMPLETE,B_BAD_DATA);
 			sTrace.firstRead=B_BAD_DATA;
@@ -450,6 +450,8 @@ status_t launch()
 	}
 	if (sOwner) {
 		const status_t localClose=sOwner->close();
+		// The platform may be unpinned below. Never keep its pointer.
+		lastOwnerTime=timeline->last();
 		if (prepare.windows.selected)
 			prepare.windows.reserve=localClose==B_OK ? "released":"retained";
 		result.teardown=n150_candidate_close_status(localClose,retained,B_BUSY);
@@ -471,13 +473,16 @@ status_t launch()
 	}
 	// A quarantined module stays resident even after the display closes.
 	const uint64_t stopped=uint64_t(system_time());
-	const bool badProof=result.verified==N150_EXEC_BOTH && !sTrace.times.validProof(stopped);
+	const bool badProof=result.verified==N150_EXEC_BOTH
+		&& (badReturnClock || stopped<lastOwnerTime || !sTrace.times.validProof(stopped));
 	if (badProof)
 		latchCandidateFailure(N150_FAIL_STAGE_GPU_VERIFICATION,
 			N150_FAIL_HANDOFF_INCOMPLETE,B_BAD_DATA);
 	result.elapsedUs=!badProof && started && stopped<=INT64_MAX && stopped>=started
 		? stopped-started : 0;
 	result.outcome=n150_finish_outcome(result,blocked,retained);
+	if (result.outcome==N150_HARDWARE_PASSED && (badProof || sTrace.firstRead))
+		result.outcome=N150_FAILED;
 	// Both jobs may have retired before an emergency or the last panel
 	// comparison. Only the complete release proof can certify both bits.
 	if (result.outcome==N150_HARDWARE_PASSED) {

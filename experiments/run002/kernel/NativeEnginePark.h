@@ -4,11 +4,13 @@
 #include "PlatformEvidence.h"
 #include "EngineTopology46d4.h"
 #include "NativeScanout.h"
+#include "TransitionClock.h"
 namespace n150_copy {
 // One cold boot only. No engine reset, no display, PCI or DRHD writes here.
 // The caller owns GT + render forcewake until finish() has succeeded.
 class NativeEnginePark {
 public:
+	TransitionClock& clock() { return fClock; }
 	bool begin(const NativeScanoutInfo&,uint64_t epoch,bool (*held)(uint64_t),n150_platform_status&);
 	bool held(bool includeCopy) const;
 	bool finish();
@@ -16,6 +18,7 @@ public:
 private:
 	struct Page { uint32_t offset; int32_t area; volatile uint32_t* words; bool writable; };
 	Page fPages[12]{};
+	TransitionClock fClock{};
 	unsigned fCount=0;
 	uint64_t fEpoch=0;
 	bool (*fHeld)(uint64_t)=nullptr;

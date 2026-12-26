@@ -598,7 +598,7 @@ status_t release(uint64_t e)
 status_t translation(NativeTranslatedHandoff* out)
 {
 	if (!out) return B_BAD_VALUE;
-	*out={nullptr,grant,parked,reserved,park,unpark,record,failure,dmaState,cleanup,cachePolicy,workStatus,enter,leave,confirm};
+	*out={&sEngines.clock(),grant,parked,reserved,park,unpark,record,failure,dmaState,cleanup,cachePolicy,workStatus,enter,leave,confirm};
 	return B_OK;
 }
 status_t scanoutDetail(n150_scanout_detail* out)

@@ -132,7 +132,8 @@ JobStatus NativeCopySession::prepareBlt(uint64_t client,const BltRequest& reques
 JobStatus NativeCopySession::submit(uint64_t client,uint64_t deadline,uint64_t clockFloor)
 {
 	// The boot clock also brackets the independently bounded GGTT search.
-	if (fReady && clockFloor && clockFloor<fMmio.fLast) {
+	if (fReady && clockFloor && (clockFloor<fMmio.fLast
+		|| (fMmio.fTimeline && !fMmio.fTimeline->observe(clockFloor)))) {
 		rejectStart("submit_clock",B_BAD_DATA);
 		return cancel(client);
 	}
@@ -152,6 +153,10 @@ JobStatus NativeCopySession::poll(Check& c,const uint64_t* entryClock)
 {
 	// A refused stop() blocks new work, not retirement of an existing job.
 	if (!fEpoch || fDevicesReleased) return JobStatus::Blocked;
+	// Even a Busy response must keep the new lower bound on this
+	// serialized boot path. A rollback must not reach a retry.
+	if (entryClock && fMmio.fTimeline && !fMmio.fTimeline->observe(*entryClock))
+		return JobStatus::Quarantine;
 	if (!fDma.enter(fEpoch,true)) return JobStatus::Quarantine;
 	const auto result=fController.queue().poll(c,entryClock);
 	// A loss observed on exit cannot unretire an already checked pair.

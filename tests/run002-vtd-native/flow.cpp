@@ -14,6 +14,7 @@ bool gKernelShutdown=false;
 #include "CandidateReportState.h"
 #include "NativePciLease.h"
 #include "N150GateCore.h"
+#include "GgttGate.h"
 extern "C" int panelOpen(n150_display_owner_info**,status_t (*)(),void (*)(bool),const char*);
 extern "C" void panelRevoke(unsigned);
 extern "C" bool panelPolling();
@@ -135,6 +136,8 @@ enum Case { Off, Good, Absent, Alias, Protected, Duplicate, Full, Frag, Six, Non
 static Case mode;
 static unsigned target, views;
 static bool ro;
+enum Drift { Stable, LostZero, LostWithFreeGuard, NewZero, TwoNewZeros };
+static Drift drift;
 alignas(4096) static uint64_t table[128][512];
 }
 namespace windows {
@@ -196,6 +199,9 @@ void setup()
 			if (m==vaTest::Unavailable && j==450) row[j]=UINT64_MAX;
 			if (m==vaTest::Dense) row[j]=0;
 		}
+		if (vaTest::drift==vaTest::LostZero || vaTest::drift==vaTest::LostWithFreeGuard)
+			row[8]=0;
+		if (vaTest::drift==vaTest::LostWithFreeGuard) row[511]=0;
 		memcpy(image[selected()],row,sizeof row);
 		memcpy(initial[selected()],row,sizeof row);
 		memcpy(last,row,sizeof row);
@@ -522,7 +528,8 @@ NativeVtdRetention retention{nullptr,
 		assert(e==71 && !f.dataLive && !f.slLive && !f.pictureLive && !f.registerViews && !f.oldViews);
 		f.power=false; f.released=true; return true;
 	}};
-NativeTranslatedHandoff handoff{nullptr,
+TransitionClock modelClock;
+NativeTranslatedHandoff handoff{&modelClock,
 	[](void*,uint64_t e,const DmarLayout&,const NativeScanoutInfo&,DmaRange& aperture,unsigned& bits,uint16_t& domain){
 		assert(e==71 && f.power && f.display);
 		aperture={va,32*4096}; bits=39; domain=2; return f.mode!=NoGrant;
@@ -701,6 +708,21 @@ static int32_t mapGgtt(uint64_t pa,void** cpu)
 		unsigned i=windows::selected();
 		windows::live|=1u<<i;
 		*cpu=windows::image[i];
+		if (drift!=Stable) {
+			// Slot 8 is not one of the seven issued ones. Change only
+			// the view presented after the kernel inventory was closed.
+			assert(mode==Good && target==8 && !windows::injected);
+			windows::injected=true;
+			const bool lost=drift==LostZero || drift==LostWithFreeGuard;
+			assert((table[target][8]==0)==lost);
+			auto& row=windows::image[i];
+			row[8]=lost ? 2:0;
+			if (drift==TwoNewZeros) row[9]=0;
+			memcpy(windows::initial[i],row,sizeof row);
+			memcpy(windows::last,row,sizeof row);
+			// A rejected inventory must not permit even a transient store.
+			assert(!mprotect(row,sizeof row,PROT_READ));
+		}
 		if (mode==Conflict) windows::image[i][6]=2;
 		return 990-i;
 	}
@@ -723,8 +745,114 @@ static int32_t leasedGgtt(uint64_t e,uint64_t pa,void** cpu)
 	assert(e && cpu && (permitted&(1u<<indexOf(pa))));
 	return actual ? panelGgtt(mapGgtt)->map(e,pa,cpu):mapGgtt(pa,cpu);
 }
+namespace grantClock {
+// Each trial is a separate model boot. Change time only at the read-only
+// inventory boundaries, independent of how many other clock calls occur.
+enum Stage { Normal, EntryEqual, EntryBack, EntryNext, EntryFuture, EntryZero, EntryError,
+	CloseEqual, CloseBack, CloseFarBack, CloseForward, CloseForwardLate, CloseLast,
+	CloseAtLimit, CloseAfterLimit, CloseZero, CloseError };
+struct Trial { Stage stage; unsigned views; bool issued; };
+constexpr Trial cases[]={
+	{Normal,2,true}, {EntryEqual,2,true}, {EntryBack,0,false},
+	{EntryNext,2,true}, {EntryFuture,1,false}, {EntryZero,0,false}, {EntryError,0,false},
+	{CloseEqual,2,true}, {CloseBack,1,true}, {CloseFarBack,1,true},
+	{CloseForward,2,true}, {CloseForwardLate,1,false}, {CloseLast,1,true},
+	{CloseAtLimit,1,false}, {CloseAfterLimit,1,false}, {CloseZero,1,false}, {CloseError,1,false}
+};
+static const Trial* trial;
+static uint64_t deadline,finalSample;
+static bool allocating,entrySeen,closeSeen;
+static uint64_t sample(uint64_t now)
+{
+	if (!vaTest::views) {
+		assert(!entrySeen);
+		entrySeen=true;
+		switch (trial->stage) {
+			case EntryEqual: return deadline-400000;
+			case EntryBack: return deadline-400001;
+			case EntryNext: return now+1;
+			case EntryFuture: return now+2;
+			case EntryZero: return 0;
+			case EntryError: return UINT64_MAX;
+			default: return now;
+		}
+	}
+	if (vaTest::ro) return now;
+	assert(entrySeen && !closeSeen && vaTest::views==1);
+	closeSeen=true;
+	switch (trial->stage) {
+		case CloseEqual: finalSample=now+1; break;
+		case CloseBack: finalSample=now+2; break;
+		case CloseFarBack: finalSample=now+390000; break;
+		case CloseForward: finalSample=f.tick=now+390000; break;
+		case CloseForwardLate: finalSample=f.tick=now+400001; break;
+		case CloseLast: finalSample=f.tick=deadline-1; break;
+		case CloseAtLimit: finalSample=f.tick=deadline; break;
+		case CloseAfterLimit: finalSample=f.tick=deadline+1; break;
+		case CloseZero: finalSample=0; break;
+		case CloseError: finalSample=UINT64_MAX; break;
+		default: finalSample=now; break;
+	}
+	return finalSample;
+}
+static bool allocate(uint64_t epoch,uint64_t until,n150_va_ticket* t)
+{
+	assert(!deadline && until>400000 && !allocating);
+	deadline=until;
+	allocating=true;
+	const bool ok=panelGgtt(mapGgtt)->allocate(epoch,until,t);
+	allocating=false;
+	assert(entrySeen && closeSeen==bool(trial->views) && trial->issued==ok);
+	assert(t->epoch==epoch && bool(t->serial)==ok);
+	assert(t->status==(ok ? N150_VA_ISSUED:N150_VA_BUDGET));
+	assert(t->remainingUs==(ok ? until-finalSample:0));
+	return ok;
+}
+// Publication mismatch tests use the real getter and the v2 selection rule.
+static const char* item;
+static n150_ggtt_gate published;
+static size_t itemSize;
+static void checkAbi()
+{
+	static_assert(sizeof(n150_va_ticket)==48 && sizeof(n150_ggtt_gate)==64);
+	static_assert(offsetof(n150_va_ticket,remainingUs)==44);
+	static_assert(offsetof(n150_ggtt_gate,bind)==24 && offsetof(n150_ggtt_gate,allocate)==32
+		&& offsetof(n150_ggtt_gate,control)==40 && offsetof(n150_ggtt_gate,attach)==48
+		&& offsetof(n150_ggtt_gate,detach)==56);
+	const char* v2="renku/n150/ggtt-gate/v2";
+	const auto old=[v2] {
+		size_t n=0;
+		auto* g=static_cast<const n150_ggtt_gate*>(get_boot_item(v2,&n));
+		return g && n==sizeof(*g) && g->version==2 && g->size==n && g->map;
+	};
+	item="renku/n150/ggtt-gate/v3";
+	assert(!strcmp(RENKU_GGTT_GATE_ITEM,item));
+	published=*panelGgtt(mapGgtt);
+	itemSize=sizeof published;
+	assert(ggttGate()==&published && !old());
+	published.version=2;
+	assert(!ggttGate() && !old());
+	item=v2;
+	assert(!ggttGate() && old());
+	published.version=3;
+	assert(!ggttGate() && !old());
+	item=RENKU_GGTT_GATE_ITEM;
+	--itemSize;
+	assert(!ggttGate());
+	++itemSize;
+	--published.size;
+	assert(!ggttGate());
+	item=nullptr;
+	puts("PASS TL08 v2/v3 GGTT boot items, mismatched versions and sizes refused");
+}
+}
 const void* get_boot_item(const char* name,size_t* size)
 {
+	if (grantClock::item) {
+		const bool match=!strcmp(name,grantClock::item);
+		*size=match ? grantClock::itemSize:0;
+		return match ? &grantClock::published:nullptr;
+	}
 	if (!strcmp(name,RENKU_N150_SESSION_ITEM)) {
 		static const uint8_t sample[16]={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
 		static const uint8_t changed[16]={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,17};
@@ -745,6 +873,16 @@ const void* get_boot_item(const char* name,size_t* size)
 	if (!strcmp(name,RENKU_GGTT_GATE_ITEM)) {
 		if (vaTest::mode) {
 			*size=sizeof(n150_ggtt_gate);
+			// Only observe allocate results. All operations run in the actual
+			// kernel gate, including attach, claim and return of denied grants.
+			if (grantClock::trial) {
+				static const auto gate=[] {
+					auto service=*panelGgtt(mapGgtt);
+					service.allocate=grantClock::allocate;
+					return service;
+				}();
+				return &gate;
+			}
 			return panelGgtt(mapGgtt);
 		}
 		static const n150_ggtt_gate gate{3,sizeof gate,permitGgtt,leasedGgtt};
@@ -786,6 +924,7 @@ status_t vm_page_claim_range_inuse(uint64_t startPage,uint64_t length)
 }
 static void advancePair();
 uint64_t system_time() {
+	if (grantClock::allocating) return grantClock::sample(++f.tick);
 	if (loss && !changed && nativeGtt[0]) {
 		if (loss==Prepared && reg(0x22080)==0xfe05000) changeContext();
 		if (loss==Between && words==4 && !loads) changeContext();
@@ -1127,6 +1266,7 @@ bool run(Mode m,Profile profile)
 {
 	f.init(m,profile);
 	NativeIdentityBackend scope(retention);
+	modelClock={};
 	NativeTranslatedHandoff callbacks=handoff;
 	if (m==PartialHandoff) callbacks.parked=nullptr;
 	NativeTranslatedDma native(scope,callbacks);
@@ -1467,6 +1607,39 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		return true;
 	}
     if (kind==Joined) assert(!memcmp(before93,nativeGtt,sizeof(nativeGtt)));
+	if (vaTest::drift!=vaTest::Stable) {
+		assert(windows::injected && vaTest::views==2 && !vaTest::ro && !windows::live);
+		assert(!memcmp(windows::image,windows::initial,sizeof windows::image));
+		assert(!words && !loads && !publications && !ggttSet && !ggttClear && !reg(0x22550));
+		assert(rc==B_NOT_ALLOWED && ledger.outcome==N150_BLOCKED && !ledger.teardown);
+		assert(!ledger.submitted && !ledger.verified && proof.firstFailure==N150_FAIL_APERTURE_UNAVAILABLE);
+		assert(strstr(preparation,"reason=stale_grant preflight=ggtt ggtt=ready checked=512 "));
+		assert(proof.dmaTransition==N150_DMA_NOT_STARTED && !f.commands && !f.active);
+		assert(f.get<uint64_t>(32)==fw && f.released && !f.dataLive && !f.slLive && !f.pictureLive);
+		assert(!proof.cleanupStatus && proof.v1.picture==1 && panelReturned());
+		panelClose(false); // verify all pixels, RW clone and rotated tile after release
+		printf("TL08_DRIFT case=%u returned=1 LOAD=0 PTE=0/0 picture=equal\n",unsigned(vaTest::drift));
+		return true;
+	}
+	if (grantClock::trial) {
+		using namespace grantClock;
+		const bool sent=trial->views==2;
+		assert(deadline && !allocating && !vaTest::ro && vaTest::views==trial->views);
+		assert(!windows::live && panelReturned()==trial->issued);
+		assert(loads==unsigned(sent) && words==4*loads && publications==loads);
+		assert(copies==loads && fills==loads && ggttSet==7*loads && ggttClear==ggttSet);
+		assert(!memcmp(windows::initial,windows::image,sizeof windows::image));
+		assert(rc==(sent ? B_OK:B_NOT_ALLOWED));
+		assert(ledger.outcome==(sent ? N150_HARDWARE_PASSED:N150_BLOCKED));
+		assert(ledger.submitted==3*loads && ledger.verified==ledger.submitted && !ledger.teardown);
+		assert(proof.dmaTransition==(sent ? N150_DMA_RESTORED:N150_DMA_NOT_STARTED));
+		assert(!f.active && f.get<uint64_t>(32)==fw && f.released && !f.dataLive && !f.slLive);
+		assert(proof.v1.picture==1 && !proof.cleanupStatus && !reg(0x22550));
+		printf("TL08_CLOCK stage=%u views=%u returned=%u LOAD=%u PTE=%u/%u picture=equal\n",
+			unsigned(trial->stage),vaTest::views,unsigned(panelReturned()),loads,ggttSet,ggttClear);
+		panelClose(false);
+		return true;
+	}
 	if (vaTest::mode==vaTest::Unposted) {
 		// Revocation between a store and its first posting read makes
 		// authorship uncertain. A later equality cannot authorize erasure.
@@ -1720,7 +1893,7 @@ bool bootOwner(ProviderCase kind)
 	if (isPolicy()) {
 		reg(0xd84)=reg(0x130044)=0;
 		auto live=[](void*,uint64_t e){ return e==71 && f.display && f.power; };
-		NativePowerOwner power{nullptr,[](void*,uint64_t e,DmaRange) {
+		NativePowerOwner power{callbacks.cookie,[](void*,uint64_t e,DmaRange) {
 			reg(0xd84)=reg(0xa278)&1;
 			reg(0x130044)=reg(0xa188)&1;
 			return e==71 && f.display && f.power;
@@ -2042,6 +2215,42 @@ static void revokeTest(unsigned phase) {
 int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
+	if (getenv("TL08_GRANT_DRIFT")) {
+		for (auto event:{vaTest::LostZero,vaTest::LostWithFreeGuard,vaTest::NewZero,vaTest::TwoNewZeros}) {
+			const auto child=fork();
+			assert(child>=0);
+			if (!child) {
+				vaTest::target=8;
+				vaTest::mode=vaTest::Good;
+				vaTest::drift=event;
+				windows::test=windows::First;
+				_exit(bootOwner(Joined)?0:1);
+			}
+			int status=0;
+			assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
+		}
+		puts("PASS TL08 4 inventory changes between grant and discovery, guard, return, picture and rotation");
+		return 0;
+	}
+	if (getenv("TL08_GRANT_CLOCK")) {
+		grantClock::checkAbi();
+		for (const auto& test:grantClock::cases) {
+			const auto child=fork();
+			assert(child>=0);
+			if (!child) {
+				grantClock::trial=&test;
+				vaTest::target=16;
+				vaTest::mode=vaTest::Good;
+				windows::test=windows::First;
+				_exit(bootOwner(Joined)?0:1);
+			}
+			int status=0;
+			assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
+		}
+		printf("PASS TL08 %zu GGTT clock trials, inventory close, no late writable view or LOAD\n",
+			sizeof grantClock::cases/sizeof *grantClock::cases);
+		return 0;
+	}
 	if (getenv("TL07_SESSION_ONLY")) {
 		for (unsigned i=1;i<=14;++i) {
 			const auto child=fork();

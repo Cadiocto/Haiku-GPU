@@ -110,6 +110,9 @@ int main()
 	handoff.leave=handoff.enter;
 	assert(!handoff.complete());
 	handoff.confirm=[](void*,uint64_t,const NativeScanoutInfo&) { return true; };
+	assert(!handoff.complete()); // legacy provider has no shared observation
+	TransitionClock clock;
+	handoff.cookie=&clock;
 	assert(handoff.complete());
 
 	// The production DmaSession factory must pass the owner epoch unchanged.

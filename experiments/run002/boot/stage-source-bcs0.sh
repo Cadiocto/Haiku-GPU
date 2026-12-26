@@ -60,7 +60,7 @@ root_headers=(
 	CopyCheck.h CopyJob.h CopyPacket.h DmaAdmission.h DmaSession.h DmarLayout.h
 	EngineTopology46d4.h GgttPlan.h GgttReservation.h IdentityDmaOwner.h
 	MapPinnedPages.h N150DmarProfile.h PinnedCopyMemory.h PrivatePpgtt.h
-	ScanoutGgtt.h VtdMapPlan.h VtdPredecessor.h VtdRegisterLease.h
+	ScanoutGgtt.h TransitionClock.h VtdMapPlan.h VtdPredecessor.h VtdRegisterLease.h
 	VtdReservedRange.h VtdSecondLevel.h VtdWalk.h
 )
 root_sources=(

@@ -32,7 +32,10 @@ public:
 	}
 	void traceBoot(uint64_t prepare=0) {
 		fController.traceBoot();
-		if (!fMmio.fSearched) fMmio.fLast=prepare;
+		if (!fMmio.fSearched) {
+			fMmio.fTimeline=&fWake.clock();
+			fMmio.fLast=fMmio.fTimeline->observe(prepare) ? prepare:UINT64_MAX;
+		}
 	}
 	uint64_t proofClock() const { return fController.queue().proofClock(); }
 	void rejectStart(const char* reason,int32_t error) {

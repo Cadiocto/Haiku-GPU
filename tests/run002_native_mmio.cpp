@@ -551,7 +551,7 @@ static void windowTests()
 // provider. No generic PTE mapping may precede the validated offer.
 static void windowAuthority()
 {
-	for (unsigned i=0;i<22;++i) {
+	for (unsigned i=0;i<27;++i) {
 		const pid_t child=fork();
 		assert(child>=0);
 		if (!child) {
@@ -567,9 +567,22 @@ static void windowAuthority()
 			assert(m.open(17,limit)==B_OK && maps==2);
 			assert(mapOffsets[0]==0x22000 && mapOffsets[1]==0x101000);
 			GgttProvider grant{
-				[](uint64_t e,uint64_t bar,uint32_t ggc,GgttSpan,GgttSpan,GgttOffer& o) {
+				[](uint64_t e,uint64_t bar,uint32_t ggc,GgttSpan limit,GgttSpan active,GgttOffer& o) {
 					assert(e==17 && bar==kBar && ggc==64);
 					began=timeNow; // first sample immediately precedes offer()
+					if (fault>=23) {
+						assert(o.until==began+400000);
+						o.epoch=e; o.serial=1; o.count=1; o.index[0]=126;
+						o.allocation="issued"; o.inventory=512; o.eligible=7;
+						for (unsigned k=0;k<7;++k) o.slots[k]=(k+4)%7;
+						o.remainingUs=400000;
+						assert(validOffer(o,e,limit,active));
+						if (fault==23) --o.until;
+						if (fault==24) ++o.until;
+						if (fault==25) o.remainingUs=0;
+						if (fault==26) o.remainingUs=400001;
+						return true;
+					}
 					o={17,2,{127,126}};
 					switch (fault) {
 						case 1: o.epoch=18; break;
@@ -595,6 +608,7 @@ static void windowAuthority()
 					if (fault==19) timeNow=began+399999;
 					if (fault==20) timeNow=began+409999;
 					if (fault==21) timeNow=began-1; // regression relative to last sample
+					if (fault==22) timeNow=began+400000;
 					return claimed;
 				},
 				[](uint64_t,GgttSpan,const GgttPlan&) { return held; }};
@@ -613,6 +627,10 @@ static void windowAuthority()
 			const auto error=choose();
 			if (i<12) assert(error && !t.tried && maps==2 && !s.checked);
 			else if (i<14) assert(error && t.tried==1 && !t.selected && maps==3);
+			else if (i>=23) {
+				assert(error && !strcmp(error,"search_deadline") && !strcmp(t.skip,"deadline"));
+				assert(!t.tried && !t.selected && !claimed && !s.checked && maps==2);
+			}
 			else if (i>=19) {
 				assert(claimed && t.tried==1 && t.selected==127 && maps==3 && !strcmp(t.skip,"none"));
 				assert(error && !strcmp(error,"search_deadline") && !strcmp(t.reserve,"held"));
@@ -645,7 +663,8 @@ static void windowAuthority()
 		assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
 	}
 	puts("PASS TL05 MMIO 18/18 malformed grants, closed selection, generation and plan");
-	puts("PASS TL post-96 GGTT claim time 4/4 (399999, 400000, 410000 us, clock regression)");
+	puts("PASS TL post-96 GGTT claim time 5/5 (399999, 400000, 400001, 410000 us, clock regression)");
+	puts("PASS TL08 4/4 shifted deadlines and invalid remainders refused before PTE mapping");
 }
 
 int main()

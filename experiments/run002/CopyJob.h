@@ -84,6 +84,9 @@ private:
 	JobStatus prepareInternal(uint64_t,Pattern,const BltRequest*,const void*,void*,const JobTrace&);
 	JobStatus cleanup();
 	JobStatus quarantine();
+	void recordClock(uint64_t value) {
+		__atomic_store_n(&fLastClock,value,__ATOMIC_RELEASE);
+	}
 	const JobPlatform fPlatform;
 	bool fLock = false;
 	bool fGgtt = false, fEverPublished = false, fSafeRetired = false;

@@ -52,12 +52,11 @@ bool NativeForcewake::ack(unsigned i,bool& enabled)
 	return live();
 }
 
-bool NativeForcewake::step(unsigned i,bool set,uint64_t& prev)
+bool NativeForcewake::step(unsigned i,bool set)
 {
 	if (i>=2 || !live()) return false;
 	const uint64_t start=uint64_t(system_time());
-	if (!prev || start<prev || start>uint64_t(INT64_MAX)-50000) return false;
-	prev=start; // include the sample immediately before the posted request
+	if (!clock().observe(start) || start>uint64_t(INT64_MAX)-50000) return false;
 	if (set) ++fAttempts; // uncertain posted store cannot be treated as untouched
 	if (!writeRegister(0,kReq[i],set ? 0x10001 : 0x10000)) return false;
 	// Even a stopped timer or interrupted snooze cannot allow unlimited polling.
@@ -65,8 +64,7 @@ bool NativeForcewake::step(unsigned i,bool set,uint64_t& prev)
 		bool observed=false;
 		if (!ack(i,observed)) return false;
 		const uint64_t now=uint64_t(system_time());
-		if (now<prev || now>=start+50000) return false;
-		prev=now;
+		if (!clock().observe(now) || now>=start+50000) return false;
 		if (observed==set) return true;
 		if (poll+1<50000/5) snooze(5);
 	}
@@ -82,7 +80,10 @@ int32_t NativeForcewake::acquire(DmaRange regs,uint64_t epoch,NativeWakeProfile 
 	fEpoch=epoch; fRegs=regs;
 	const auto fail=[&](status_t r) {
 		if (fAttempts) { fLost=true; return r; }
-		return unmap()==B_OK ? r : B_BUSY;
+		// Preserve the startup cause. A failed unmap keeps fEpoch and its
+		// handles for a separate cleanup result from release().
+		(void)unmap();
+		return r;
 	};
 	for (unsigned i=0;i<3;++i) {
 		const uint64_t at=regs.start+kPageOffsets[i];
@@ -100,10 +101,10 @@ int32_t NativeForcewake::acquire(DmaRange regs,uint64_t epoch,NativeWakeProfile 
 		bool set;
 		if (!ack(i,set) || set) return fail(B_BUSY); // never clear another request
 	}
-	uint64_t prev=uint64_t(system_time());
+	if (!clock().observe(uint64_t(system_time()))) return fail(B_TIMED_OUT);
 	for (unsigned i=0;i<2;++i) {
 		bool set;
-		if (!ack(i,set) || set || !step(i,true,prev)) return fail(B_TIMED_OUT);
+		if (!ack(i,set) || set || !step(i,true)) return fail(B_TIMED_OUT);
 	}
 	fHeld=true;
 	if (!held(epoch)) return fail(B_BAD_DATA);
@@ -126,9 +127,9 @@ int32_t NativeForcewake::release(uint64_t epoch,bool knownIdle)
 	if (epoch!=fEpoch || fLost) return B_BUSY;
 	if (!fAttempts) return unmap();
 	if (!knownIdle || !held(epoch)) return B_BUSY;
-	uint64_t prev=uint64_t(system_time());
+	if (!clock().observe(uint64_t(system_time()))) { fLost=true; return B_TIMED_OUT; }
 	for (unsigned n=2;n>0;--n)
-		if (!step(n-1,false,prev)) { fLost=true; return B_TIMED_OUT; }
+		if (!step(n-1,false)) { fLost=true; return B_TIMED_OUT; }
 	for (unsigned i=0;i<2;++i) {
 		bool set;
 		if (!ack(i,set) || set) { fLost=true; return B_BUSY; }

@@ -93,7 +93,12 @@ inline bool validOffer(const GgttOffer& o,uint64_t epoch,GgttSpan limit,GgttSpan
 		|| limit.bytes!=kLeaseWindow || limit.offset%kLeaseWindow
 		|| limit.offset>=(UINT64_C(1)<<30) || !ggttSpan(active)) return false;
 	if (o.allocation) {
-		if (!o.serial || o.count!=1 || o.eligible<7 || o.eligible>o.inventory) return false;
+		if (!o.serial || o.count!=1 || o.eligible<7 || o.eligible>o.inventory
+			|| o.index[0]<8 || o.index[0]*kLeaseWindow>=limit.offset
+			|| o.inventory%512 || o.inventory/512>unsigned(o.index[0])-7
+			|| o.eligible>(o.inventory/512-1)*384+511
+			|| !o.remainingUs || o.remainingUs>400000 || o.until<=o.remainingUs
+			|| o.until>uint64_t(INT64_MAX)) return false;
 		for (unsigned i=0;i<7;++i) {
 			if (o.slots[i]>=511 || (i>3 && o.slots[i]!=o.slots[3]+i-3)) return false;
 			for (unsigned j=0;j<i;++j) if (o.slots[j]==o.slots[i]) return false;

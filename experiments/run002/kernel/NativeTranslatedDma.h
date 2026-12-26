@@ -18,7 +18,8 @@ namespace n150_copy {
 // a single register once read idle. The retained platform lifetime is
 // the same lifetime checked by NativeIdentityBackend/NativeVtdOwner.
 struct NativeTranslatedHandoff {
-	void* cookie=nullptr;
+	// Typed slot (formerly always null). No reinterpretation of provider data.
+	TransitionClock* cookie=nullptr;
 	bool (*grant)(void*,uint64_t,const DmarLayout&,const NativeScanoutInfo&,
 		DmaRange& aperture,unsigned& hostBits,uint16_t& domain)=nullptr;
 	bool (*parked)(void*,uint64_t)=nullptr;
@@ -40,9 +41,10 @@ struct NativeTranslatedHandoff {
 	// The cold remapper must already have proved TES clear. Resolve the
 	// current GGTT runs to the host ranges covered by the same screen gate.
 	bool (*confirm)(void*,uint64_t,const NativeScanoutInfo&)=nullptr;
-	bool complete() const { return grant && parked && reserved && park && unpark
+	bool complete() const { return cookie && grant && parked && reserved && park && unpark
 		&& record && failure && dmaState && cleanup && cachePolicy && workStatus && enter && leave && confirm; }
 };
+static_assert(sizeof(NativeTranslatedHandoff)==15*sizeof(void*));
 class NativeTranslatedDma {
 public:
 	NativeTranslatedDma(NativeIdentityBackend&,NativeTranslatedHandoff);

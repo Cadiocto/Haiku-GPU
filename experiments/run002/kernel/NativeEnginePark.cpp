@@ -19,15 +19,13 @@ constexpr uint32_t kStop=1u<<8,kIdle=1u<<9;
 // Bound both time and attempts. Validate the completion sample after MMIO.
 constexpr unsigned kWaitUs=20000,kDelayUs=5,kPolls=kWaitUs/kDelayUs;
 struct ParkWait {
+	TransitionClock& clock;
 	const uint64_t start=uint64_t(system_time());
-	uint64_t last=start;
-	bool valid() const { return start && start<=uint64_t(INT64_MAX)-kWaitUs; }
+	bool valid() { return clock.observe(start) && start<=uint64_t(INT64_MAX)-kWaitUs; }
 	bool sample()
 	{
 		const auto now=uint64_t(system_time());
-		if (now<last || now-start>=kWaitUs) return false;
-		last=now;
-		return true;
+		return clock.observe(now) && now-start<kWaitUs;
 	}
 };
 bool ack(uint32_t value,bool set)
@@ -96,13 +94,15 @@ bool NativeEnginePark::wake(unsigned i,bool set)
 {
 	const auto r=kEngines[i];
 	if (!r.request || !safe() || !ack(read(r.ack),!set)) return false;
-	ParkWait wait;
+	ParkWait wait{fClock};
 	if (!wait.valid()) return false;
 	if (set) fWake|=1u<<i;
 	if (!write(r.request,0x10000|unsigned(set))) return false;
 	for (unsigned poll=0;poll<kPolls;++poll) {
 		if (!wait.sample() || !safe()) break;
-		if (ack(read(r.ack),set)) {
+		const auto observed=read(r.ack);
+		if (observed==UINT32_MAX || (observed&0x8000)) return false;
+		if (ack(observed,set)) {
 			if (!wait.sample()) return false;
 			if (!set) fWake&=~(1u<<i);
 			return true;
@@ -128,16 +128,16 @@ bool NativeEnginePark::stop(unsigned i,bool set)
 	const auto reg=kEngines[i].base+0x9c;
 	if (!safe() || !quiescent(i,!set)) return false;
 	if (set && (read(reg)&kStop)) return true; // preserve existing STOP
-	ParkWait wait;
+	ParkWait wait{fClock};
 	if (!wait.valid()) return false;
 	if (set) fStop|=1u<<i;
 	if (!write(reg,(kStop<<16)|(set?kStop:0))) return false;
 	for (unsigned poll=0;poll<kPolls;++poll) {
 		if (!wait.sample() || !safe()) break;
 		const auto mode=read(reg);
-		if (mode!=UINT32_MAX && (mode&kIdle) && bool(mode&kStop)==set
-			&& read(reg)==mode && quiescent(i,set)) {
-			if (!wait.sample()) return false;
+		if (mode==UINT32_MAX) return false;
+		if ((mode&kIdle) && bool(mode&kStop)==set) {
+			if (read(reg)!=mode || !quiescent(i,set) || !wait.sample()) return false;
 			if (!set) fStop&=~(1u<<i);
 			return true;
 		}
@@ -178,7 +178,12 @@ bool NativeEnginePark::begin(const NativeScanoutInfo& scan,uint64_t epoch,bool (
 		if (i>=2) {
 			status.phase=N150_MEDIA_WAKE;
 			if (!ack(read(kEngines[i].ack),false)) return fail();
-			if (!wake(i,true)) { fLost=true; return false; }
+			if (!wake(i,true)) {
+				// No uncertain request when admission failed before the store.
+				if (!(fWake&(1u<<i))) return fail();
+				fLost=true;
+				return false;
+			}
 		}
 		status.phase=N150_PARK;
 		if (!safe() || !quiescent(i,false)) {
@@ -191,7 +196,11 @@ bool NativeEnginePark::begin(const NativeScanoutInfo& scan,uint64_t epoch,bool (
 	for (unsigned i=0;i<5;++i) {
 		if (!(fPresent&(1u<<i))) continue;
 		status.failedEngine=i+1;
-		if (!stop(i,true)) { fLost=true; return false; }
+		if (!stop(i,true)) {
+			if (!(fStop&(1u<<i))) return fail();
+			fLost=true;
+			return false;
+		}
 	}
 	fArmed=true;
 	status.failedEngine=0;
