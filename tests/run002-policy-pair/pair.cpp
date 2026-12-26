@@ -307,7 +307,7 @@ status_t deviceInfo(unsigned i,pci_info* p) {
 pci_module_info pci{{},config,deviceInfo};
 }
 bool gKernelShutdown=false;
-uint64_t system_time() { return ++m.tick; }
+int64_t system_time() { return ++m.tick; }
 vm_page* vm_lookup_page(uint64_t) { return nullptr; }
 status_t get_module(const char* name,module_info** out) {
 	assert(!strcmp(name,B_PCI_MODULE_NAME) && !m.pciRefs);

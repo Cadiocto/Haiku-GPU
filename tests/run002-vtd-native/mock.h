@@ -27,7 +27,7 @@ vm_page* vm_lookup_page(uint64_t);
 status_t vm_page_claim_range_inuse(uint64_t startPage, uint64_t length);
 area_id map_physical_memory(const char*,uint64_t,size_t,unsigned,unsigned,void**);
 const void* get_boot_item(const char*,size_t*);
-uint64_t system_time();
+int64_t system_time();
 inline void snooze(unsigned) {}
 constexpr status_t B_TIMED_OUT=-11;
 constexpr status_t B_ERROR=-12;

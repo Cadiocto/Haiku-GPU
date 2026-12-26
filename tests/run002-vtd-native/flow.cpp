@@ -923,7 +923,7 @@ status_t vm_page_claim_range_inuse(uint64_t startPage,uint64_t length)
 	return B_OK;
 }
 static void advancePair();
-uint64_t system_time() {
+int64_t system_time() {
 	if (grantClock::allocating) return grantClock::sample(++f.tick);
 	if (loss && !changed && nativeGtt[0]) {
 		if (loss==Prepared && reg(0x22080)==0xfe05000) changeContext();
@@ -1528,7 +1528,7 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 	gN150BootTrace.emit(); // premature requests cannot consume a terminal
 	assert(!summaries && !diagnostics);
 	omitTraceV4=layout93==1;
-	if (vaTest::mode) panelNamespace(vaTest::mode,system_time,[](int32_t id){
+	if (vaTest::mode) panelNamespace(vaTest::mode,[]{ return uint64_t(system_time()); },[](int32_t id){
 		if (id!=970) return delete_area(id);
 		assert(vaTest::ro);
 		panelGgttGone(id);

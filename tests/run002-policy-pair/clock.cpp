@@ -8,7 +8,7 @@
 
 bool gKernelShutdown;
 static uint64_t now;
-uint64_t system_time() { return now; }
+int64_t system_time() { return now; }
 namespace {
 struct Owner {
 	uint64_t submitTime=200,entry=220,next=230,deadline=0;

@@ -6,13 +6,16 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 base=experiments/run002
 h=tests/run002-vtd-native
-bash tests/run002-panel/run.sh --bridge "$tmp/panel.so"
-( cd "$tmp" && git apply --include=headers/private/kernel/boot/n150_efi_reservations.h - ) < "$base/boot/renku-efi-inventory.patch"
-test -s "$tmp/headers/private/kernel/boot/n150_efi_reservations.h"
 cxx=("${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all \
     -I"$tmp/headers/private/kernel" -I"$h" -Itests/run002-mock -I"$base" \
     -I"$base/boot" -I"$base/kernel" -I"$base/owner" -I"$base/acpi" \
     -I"$base/pci")
+"${cxx[@]}" "$h/aml-clock.cpp" "$base/kernel/NativeVtdOwner.cpp" -o "$tmp/aml-clock"
+"$tmp/aml-clock"
+if [[ ${1:-} == --aml-only ]]; then exit 0; fi
+bash tests/run002-panel/run.sh --bridge "$tmp/panel.so"
+( cd "$tmp" && git apply --include=headers/private/kernel/boot/n150_efi_reservations.h - ) < "$base/boot/renku-efi-inventory.patch"
+test -s "$tmp/headers/private/kernel/boot/n150_efi_reservations.h"
 "${cxx[@]}" -Dmain=candidate_main -c "$base/kernel/n150-candidate-report.cpp" -o "$tmp/cli.o"
 build_flow() {
 local vendor="$base/kernel/CandidateVendorProfile.cpp"
