@@ -2,6 +2,7 @@
 #ifndef RENKU_RUN002_BUFFER_LAB_ABI_H
 #define RENKU_RUN002_BUFFER_LAB_ABI_H
 #include <stdint.h>
+#include <stddef.h>
 #define RENKU_N150_BUFFER_LAB "/dev/misc/n150_buffer_lab"
 enum : uint32_t {
 	N150_LAB_VERSION=1, N150_LAB_CONTROL=0x4e150001, N150_LAB_CHUNK=4096,
@@ -16,7 +17,8 @@ struct n150_buffer_lab {
 	uint32_t capabilities,reserved;
 	uint8_t bytes[N150_LAB_CHUNK];
 };
-static_assert(sizeof(n150_buffer_lab)==4128);
+static_assert(sizeof(n150_buffer_lab)==4128 && offsetof(n150_buffer_lab,handle)==16
+	&& offsetof(n150_buffer_lab,capabilities)==24 && offsetof(n150_buffer_lab,bytes)==32);
 // Separate fixed-layout ABI so existing version-1 command clients remain
 // compatible. This maps CPU staging only, not a DRM GEM mmap or DMA buffer.
 // CPU_UNMAP takes the exact successful CPU_MAP reply. It revokes the
@@ -30,5 +32,20 @@ struct n150_buffer_cpu_map {
 	int32_t area;
 	uint32_t length,reserved,padding;
 };
-static_assert(sizeof(n150_buffer_cpu_map)==40);
+static_assert(sizeof(n150_buffer_cpu_map)==40 && offsetof(n150_buffer_cpu_map,handle)==8
+	&& offsetof(n150_buffer_cpu_map,address)==16 && offsetof(n150_buffer_cpu_map,area)==24
+	&& offsetof(n150_buffer_cpu_map,length)==28);
+
+// CPU-only producer/consumer handoff in one open and team. Publish the exact
+// CPU_MAP reply with serial=0. On success no writer or unmap can invalidate
+// the read lease until RELEASE gets that reply including its nonzero serial.
+// The owner must close only after all consumers stop reading.
+enum : uint32_t {
+	N150_LAB_CPU_PUBLISH=0x4e150004, N150_LAB_CPU_RELEASE=0x4e150005
+};
+struct n150_buffer_cpu_lease {
+	n150_buffer_cpu_map view;
+	uint64_t serial;
+};
+static_assert(sizeof(n150_buffer_cpu_lease)==48 && offsetof(n150_buffer_cpu_lease,serial)==40);
 #endif

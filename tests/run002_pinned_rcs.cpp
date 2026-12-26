@@ -5,6 +5,8 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <sys/wait.h>
+#include <unistd.h>
 using namespace n150_copy;
 
 alignas(4096) static uint8_t bytes[kGpuPage*(kRcsVmPages+kRcsGlobalPages)];
@@ -58,9 +60,9 @@ static bool revoke(void*)
 }
 static bool sync(const DmaPage* pages,size_t count)
 {
-	assert(count==kRcsVmPages || count==kRcsGlobalPages || count==2);
+	assert(count==kRcsVmPages || count==kRcsGlobalPages);
 	assert(reinterpret_cast<const uint8_t*>(pages[0].cpu)==bytes
-		+(count==2 ? kRcsTargetPage*kGpuPage : count==kRcsGlobalPages ? kRcsVmPages*kGpuPage : 0));
+		+(count==kRcsGlobalPages ? kRcsVmPages*kGpuPage : 0));
 	return refs && area;
 }
 
@@ -144,7 +146,7 @@ int main()
 		// output. Only a fresh marker plus ordered, idle completion suffices.
 		assert(memory.stage(owner,policy,variant,variant,24,0xf1023b46)==B_OK);
 		assert(memory.stageContext(ctx,ring,context,lease,sync) && memory.arm(view,sync));
-		assert(!memory.arm(view,sync));
+		assert(!memory.arm(view,sync) && !view.root && !view.batchVa && !view.contextGgtt);
 		simulateResult(variant,23,0xf1023b45);
 		assert(memory.retire(true,true,sync)==RcsCheck::Pending && memory.clear()==B_BUSY);
 		simulateResult(variant,24,0xf1023b46);
@@ -201,10 +203,27 @@ int main()
 	assert(memory.stage(owner,policy,0,0,25,0xf1023b47)==B_OK);
 	assert(memory.stageContext(ctx,ring,context,lease,sync) && memory.arm(rejected,sync));
 	simulateResult(0,25,0xf1023b47);
+	// Isolate each destructive case. A quarantined fixture must never be
+	// cleaned up and recycled for the next page by the driver.
+	for (unsigned i=0;i<kRcsTargetPage;++i) {
+		const pid_t child=fork();
+		assert(child>=0);
+		if (!child) {
+			auto& byte=bytes[i*kGpuPage+(i==3 ? 0 : kGpuPage-1)];
+			byte^=2;
+			assert(memory.retire(true,true,sync)==RcsCheck::BadInput);
+			byte^=2;
+			assert(memory.retire(true,true,sync)==RcsCheck::BadInput);
+			assert(memory.clear()==B_BUSY && area && refs && mapped);
+			_exit(0);
+		}
+		int result=0;
+		assert(waitpid(child,&result,0)==child && WIFEXITED(result) && WEXITSTATUS(result)==0);
+	}
 	bytes[kRcsReceiptPage*kGpuPage+16]=1;
 	assert(memory.retire(true,true,sync)==RcsCheck::BadInput);
 	bytes[kRcsReceiptPage*kGpuPage+16]=0;
 	assert(memory.retire(true,true,sync)==RcsCheck::BadInput);
 	assert(memory.clear()==B_BUSY && area && refs && mapped);
-	puts("PASS: RCS host fixture, 33-page preflight, four synthetic frames, stale fences, rollback and quarantine, no shader execution");
+	puts("PASS: RCS host fixture, 33-page preflight, 14 fixed pages after retirement, four synthetic frames, stale fences, rollback and quarantine, no shader execution");
 }

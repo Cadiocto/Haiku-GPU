@@ -21,6 +21,8 @@ struct Slot {
 	uint64_t handle;
 	area_id view;
 	void* viewAddress;
+	uint64_t serial;
+	bool published;
 };
 struct Session {
 	mutex lock;
@@ -56,7 +58,7 @@ status_t release(Slot& s,team_id team)
 	const auto revoke=revokeView(s,team);
 	if (revoke!=B_OK) return revoke;
 	const auto result=delete_area(s.area);
-	if (result==B_OK) s={-1,nullptr,0,0,-1,nullptr};
+	if (result==B_OK) s={-1,nullptr,0,0,-1,nullptr,0,false};
 	return result;
 }
 
@@ -107,7 +109,7 @@ status_t execute(Session& c,n150_buffer_lab& cmd)
 			if (a<0) return a;
 			if (!cpu) { delete_area(a); return B_BAD_DATA; }
 			memset(cpu,0,bytes);
-			s={a,cpu,cmd.size,(uint64_t(c.ownerSerial)<<32)|++c.next,-1,nullptr};
+			s={a,cpu,cmd.size,(uint64_t(c.ownerSerial)<<32)|++c.next,-1,nullptr,0,false};
 			cmd.handle=s.handle;
 			memset(cmd.bytes,0,sizeof(cmd.bytes));
 			return B_OK;
@@ -116,6 +118,7 @@ status_t execute(Session& c,n150_buffer_lab& cmd)
 	}
 	for (auto& s:c.slots) {
 		if (s.area<0 || !cmd.handle || s.handle!=cmd.handle) continue;
+		if (s.published && (cmd.op==N150_LAB_WRITE || cmd.op==N150_LAB_FREE)) return B_BUSY;
 		if (cmd.op==N150_LAB_FREE)
 			return (!cmd.size && !cmd.offset) ? release(s,c.team) : B_BAD_VALUE;
 		if (!cmd.size || cmd.size>N150_LAB_CHUNK || cmd.offset>s.bytes
@@ -135,6 +138,56 @@ status_t execute(Session& c,n150_buffer_lab& cmd)
 	return B_ENTRY_NOT_FOUND;
 }
 
+bool exactView(const Slot& s,const n150_buffer_cpu_map& req)
+{
+	return s.view>=0 && s.view==req.area && s.bytes==req.length
+		&& req.address==reinterpret_cast<uintptr_t>(s.viewAddress);
+}
+
+bool readableView(const Slot& s,team_id team)
+{
+	area_info info{};
+	return get_area_info(s.view,&info)==B_OK && info.team==team && info.address==s.viewAddress
+		&& (info.protection&B_READ_AREA) && !(info.protection&B_WRITE_AREA);
+}
+
+status_t handoff(Session& c,void* user,size_t size,bool finish)
+{
+	if (size!=sizeof(n150_buffer_cpu_lease)) return B_BAD_VALUE;
+	n150_buffer_cpu_lease req{};
+	const auto st=user_memcpy(&req,user,sizeof(req));
+	if (st!=B_OK) return st;
+	const auto& view=req.view;
+	if (view.version!=N150_LAB_MAP_VERSION || view.flags || !view.handle
+		|| view.reserved || view.padding || bool(req.serial)!=finish) return B_BAD_VALUE;
+
+	mutex_lock(&c.lock);
+	const auto result=[&]() -> status_t {
+		if (c.closed) return B_FILE_ERROR;
+		for (auto& s:c.slots) {
+			if (s.area<0 || s.handle!=view.handle) continue;
+			if (!exactView(s,view)) return B_BAD_VALUE;
+			if (finish) {
+				if (!s.published || req.serial!=s.serial) return B_BAD_VALUE;
+				const auto revoked=revokeView(s,c.team);
+				if (revoked==B_OK) s.published=false;
+				return revoked;
+			}
+			if (s.published || s.serial==UINT64_MAX) return B_BUSY;
+			if (!readableView(s,c.team)) return B_BAD_DATA;
+			// A partial copyout may expose a serial. Never reuse that
+			// serial, even if the mapping and BO remain unchanged.
+			req.serial=++s.serial;
+			const auto copied=user_memcpy(user,&req,sizeof(req));
+			s.published=copied==B_OK;
+			return copied;
+		}
+		return B_ENTRY_NOT_FOUND;
+	}();
+	mutex_unlock(&c.lock);
+	return result;
+}
+
 status_t mapCpu(Session& c,void* user,size_t size,bool unmap)
 {
 	if (size!=sizeof(n150_buffer_cpu_map)) return B_BAD_VALUE;
@@ -149,22 +202,13 @@ status_t mapCpu(Session& c,void* user,size_t size,bool unmap)
 		if (c.closed) return B_FILE_ERROR;
 		for (auto& s:c.slots) {
 			if (s.area<0 || s.handle!=req.handle) continue;
-			if (unmap) {
-				if (s.view<0 || s.view!=req.area || s.bytes!=req.length
-					|| req.address!=reinterpret_cast<uintptr_t>(s.viewAddress))
-					return B_BAD_VALUE;
-				return revokeView(s,c.team);
-			}
-			if (s.view>=0) {
-				area_info info{};
-				if (get_area_info(s.view,&info)!=B_OK || info.team!=c.team
-					|| info.address!=s.viewAddress || !(info.protection&B_READ_AREA)
-					|| (info.protection&B_WRITE_AREA)) {
-					// Exec/another address-space transition: revoke old
-					// aliases before creating a replacement.
-					const auto revoke=revokeView(s,c.team);
-					if (revoke!=B_OK) return revoke;
-				}
+			if (s.published) return B_BUSY;
+			if (unmap) return exactView(s,req) ? revokeView(s,c.team) : B_BAD_VALUE;
+			if (s.view>=0 && !readableView(s,c.team)) {
+				// Exec/another address-space transition: revoke old
+				// aliases before creating a replacement.
+				const auto revoke=revokeView(s,c.team);
+				if (revoke!=B_OK) return revoke;
 			}
 			bool created=false;
 			if (s.view<0) {
@@ -192,6 +236,8 @@ status_t labControl(void* cookie,uint32 op,void* user,size_t size)
 	// A descriptor inherited by another team does not transfer ownership
 	// of BOs or the right to remove the original team's mappings.
 	if (c.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
+	if (op==N150_LAB_CPU_PUBLISH || op==N150_LAB_CPU_RELEASE)
+		return handoff(c,user,size,op==N150_LAB_CPU_RELEASE);
 	if (op==N150_LAB_CPU_MAP || op==N150_LAB_CPU_UNMAP)
 		return mapCpu(c,user,size,op==N150_LAB_CPU_UNMAP);
 	if (op!=N150_LAB_CONTROL) return B_NOT_SUPPORTED;

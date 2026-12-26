@@ -122,7 +122,7 @@ bool stageRcsProof(const DmaPage (&pages)[kRcsVmPages],unsigned pat,unsigned var
 	return true;
 }
 
-bool validateRcsProofImage(const DmaPage (&p)[kRcsVmPages],unsigned pat,
+bool validateRcsFixedImage(const DmaPage (&p)[kRcsVmPages],unsigned pat,
 	unsigned variant,uint32_t sequence,uint32_t nonce)
 {
 	if (pat>3 || variant>3 || !sequence || sequence==UINT32_MAX
@@ -133,7 +133,7 @@ bool validateRcsProofImage(const DmaPage (&p)[kRcsVmPages],unsigned pat,
 		for (unsigned j=0;j<i;++j)
 			if (p[i].cpu==p[j].cpu || p[i].dma==p[j].dma) return false;
 	}
-	// Check the complete inactive tree, including every hole and scratch
+	// Check the complete private tree, including every hole and scratch
 	// level. Following only the eight intended VAs could miss an extra alias.
 	const auto link=[&](unsigned i) { return p[i].dma|3; };
 	const auto scratch=leafEntry(p[7].dma,pat,false);
@@ -159,8 +159,17 @@ bool validateRcsProofImage(const DmaPage (&p)[kRcsVmPages],unsigned pat,
 	if (!proofBatch(resource(0),sequence,nonce,true) || !matches(1,Dynamic)
 		|| !matches(2,Surface) || !matches(3,vertices)
 		|| !matches(4,Vs) || !matches(5,Fs)) return false;
+	return true;
+}
+
+bool validateRcsProofImage(const DmaPage (&p)[kRcsVmPages],unsigned pat,
+	unsigned variant,uint32_t sequence,uint32_t nonce)
+{
+	if (!validateRcsFixedImage(p,pat,variant,sequence,nonce)) return false;
+	const auto* pixels=reinterpret_cast<const uint32_t*>(p[kRcsTargetPage].cpu);
+	const auto* receipt=reinterpret_cast<const uint32_t*>(p[kRcsReceiptPage].cpu);
 	for (unsigned i=0;i<kGpuPage/4;++i)
-		if (resource(6)[i]!=kRcsPoison || resource(7)[i]) return false;
+		if (pixels[i]!=kRcsPoison || receipt[i]) return false;
 	return true;
 }
 

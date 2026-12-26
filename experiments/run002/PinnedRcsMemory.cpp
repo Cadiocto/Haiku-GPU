@@ -53,6 +53,7 @@ bool PinnedRcsMemory::stageContext(const RcsContextProfile& profile,GgttSpan rin
 
 bool PinnedRcsMemory::arm(RcsNativeView& out,RcsPageSync sync)
 {
+	out={};
 	if (!fStaged || !fContextReady || fPublished || fLost || !sync
 		|| !fGgtt.live(fGgtt.cookie) || !fOwner.stillUsable(fOwner.cookie)
 		|| !sync(fPages,kRcsVmPages) || !fGgtt.live(fGgtt.cookie)
@@ -73,8 +74,11 @@ RcsCheck PinnedRcsMemory::retire(bool idle,bool ordered,RcsPageSync sync)
 	if (!fPublished || fRetired || fLost || !sync) return RcsCheck::BadInput;
 	if (!fGgtt.live(fGgtt.cookie) || !fOwner.stillUsable(fOwner.cookie)) { fLost=true; return RcsCheck::BadInput; }
 	if (!idle || !ordered) return RcsCheck::Pending;
-	if (!sync(fPages+kRcsTargetPage,2) || !fGgtt.live(fGgtt.cookie)
-		|| !fOwner.stillUsable(fOwner.cookie)) {
+	// A valid target and receipt cannot prove that the private page tree or
+	// read-only commands survived the draw. Do not compare saved LRCA state.
+	if (!sync(fPages,kRcsVmPages) || !fGgtt.live(fGgtt.cookie)
+		|| !fOwner.stillUsable(fOwner.cookie)
+		|| !validateRcsFixedImage(fPages,fPat,fVariant,fSequence,fNonce)) {
 		fLost=true;
 		return RcsCheck::BadInput;
 	}

@@ -8,6 +8,8 @@
 #include <cstring>
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/ioctl.h>
+#include <OS.h>
 
 static team_id team=17;
 static uid_t uid=0;
@@ -93,6 +95,51 @@ status_t vm_delete_area(team_id owner,area_id id,bool kernel)
 	return B_ENTRY_NOT_FOUND;
 }
 
+// Execute the same native user client with a tiny descriptor table. Only
+// aliases of one open share a driver cookie. The last close retires it.
+namespace client {
+static void* handles[3];
+static auto* driver=find_device("misc/n150_buffer_lab");
+
+static int open(const char* path,int flags)
+{
+	assert(!strcmp(path,RENKU_N150_BUFFER_LAB));
+	for (int i=0;i<3;++i) {
+		if (!handles[i] && driver->open(path+5,flags,&handles[i])==B_OK) return i;
+	}
+	return -1;
+}
+
+static int dup(int fd)
+{
+	assert(fd>=0 && fd<3 && handles[fd]);
+	for (int i=0;i<3;++i) {
+		if (handles[i]) continue;
+		handles[i]=handles[fd];
+		return i;
+	}
+	return -1;
+}
+
+static int close(int fd)
+{
+	assert(fd>=0 && fd<3 && handles[fd]);
+	auto* cookie=handles[fd];
+	handles[fd]=nullptr;
+	for (auto* remaining:handles)
+		if (cookie==remaining) return 0;
+	return driver->close(cookie)==B_OK && driver->free(cookie)==B_OK ? 0 : -1;
+}
+
+static int ioctl(int fd,uint32 op,void* arg,size_t size)
+{
+	assert(fd>=0 && fd<3 && handles[fd]);
+	return driver->control(handles[fd],op,arg,size)==B_OK ? 0 : -1;
+}
+
+#include "../../experiments/run002/render/buffer-lab-smoke.cpp"
+}
+
 int main()
 {
 	const char* name="misc/n150_buffer_lab";
@@ -155,6 +202,47 @@ int main()
 	again=empty;
 	assert(view(a,again)==B_OK && again.area!=m.area && views==1);
 	assert(view(a,m,true)==B_BAD_VALUE && views==1); // late unmap after remap
+	auto handoff=[&](void* session,n150_buffer_cpu_lease& output,bool finish=false) {
+		return h->control(session,finish ? N150_LAB_CPU_RELEASE : N150_LAB_CPU_PUBLISH,
+			&output,sizeof(output));
+	};
+	n150_buffer_cpu_lease token{again,0};
+	assert(handoff(b,token)==B_ENTRY_NOT_FOUND);
+	assert(h->control(a,N150_LAB_CPU_PUBLISH,&token,sizeof(token)-1)==B_BAD_VALUE);
+	++token.view.length;
+	assert(handoff(a,token)==B_BAD_VALUE);
+	--token.view.length;
+	copyFault=2;
+	assert(handoff(a,token)==B_BAD_DATA && !token.serial && views==1);
+	cmd={N150_LAB_VERSION,N150_LAB_WRITE,1,4096,handle,0,0,{42}};
+	assert(request(a,cmd)==B_OK && handoff(a,token)==B_OK && token.serial==2);
+	auto busy=token;
+	busy.serial=0;
+	assert(handoff(a,busy)==B_BUSY);
+	assert(view(a,again,true)==B_BUSY && view(a,empty)==B_BUSY);
+	cmd.bytes[0]=99;
+	assert(request(a,cmd)==B_BUSY && data[4096]==42);
+	cmd={N150_LAB_VERSION,N150_LAB_FREE,0,0,handle,0,0,{}};
+	assert(request(a,cmd)==B_BUSY && views==1);
+	++team;
+	assert(handoff(a,token,true)==B_NOT_ALLOWED);
+	--team;
+	revokeFault=true;
+	assert(handoff(a,token,true)==B_BUSY && request(a,cmd)==B_BUSY);
+	revokeFault=false;
+	assert(handoff(a,token,true)==B_OK && !views && active==1);
+	assert(handoff(a,token,true)==B_BAD_VALUE);
+	// Force reuse of both area ID and virtual address. Only the producer
+	// serial distinguishes these two leases of the same handle.
+	nextView=again.area;
+	again=empty;
+	assert(view(a,again)==B_OK && !memcmp(&again,&token.view,sizeof(again)));
+	n150_buffer_cpu_lease fresh{again,0};
+	assert(handoff(a,fresh)==B_OK && fresh.serial>token.serial);
+	assert(handoff(a,token,true)==B_BAD_VALUE && views==1 && request(a,cmd)==B_BUSY);
+	assert(handoff(a,fresh,true)==B_OK && !views);
+	again=empty;
+	assert(view(a,again)==B_OK);
 	cmd={N150_LAB_VERSION,N150_LAB_READ,1,4096,handle,0,0,{}};
 	assert(request(a,cmd)==B_OK && cmd.bytes[0]==42 && !cmd.bytes[1]);
 	cmd={N150_LAB_VERSION,N150_LAB_FREE,0,0,handle,0,0,{}};
@@ -165,8 +253,14 @@ int main()
 	m=empty;
 	m.handle=cmd.handle;
 	assert(view(a,m)==B_OK && !reinterpret_cast<const uint8_t*>(uintptr_t(m.address))[4096]);
-	assert(h->close(a)==B_OK && view(a,m,true)==B_FILE_ERROR);
+	token={m,0};
+	assert(handoff(a,token)==B_OK);
+	assert(h->close(a)==B_OK && view(a,m,true)==B_FILE_ERROR
+		&& handoff(a,token,true)==B_FILE_ERROR);
 	assert(h->free(a)==B_OK && !active && !views);
 	assert(h->close(b)==B_OK && h->free(b)==B_OK);
-	puts("PASS: BufferLab driver hooks, team and BO isolation, CPU view revoke/remap, copyout faults, close (host OS mocks, no GPU)");
+	puts("BufferLab client below uses host OS mocks, no GPU");
+	assert(client::main()==0 && !active && !views);
+	for (auto* fd:client::handles) assert(!fd);
+	puts("PASS: BufferLab driver hooks, team and BO isolation, CPU leases, stale serials, copyout faults, dup and close (host OS mocks, no GPU)");
 }

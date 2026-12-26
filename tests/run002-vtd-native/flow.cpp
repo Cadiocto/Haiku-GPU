@@ -1353,7 +1353,7 @@ static void exposeCompletion(const Pair& job)
 		case Active: reg(0x22234)=1u<<3; break;
 		case QueueBusy: reg(0x22234)=1u<<7; break;
 		case Unreadable: reg(0x2203c)=UINT32_MAX; break;
-		case Fault: reg(0x220b0)=1; break;
+		case ringTest::Fault: reg(0x220b0)=1; break;
 		case MissingCsb: job.hwsp[kCsbTailOffset/4]=0; break;
 		case OtherTag: job.hwsp[kCsbRingOffset/4+3]^=1u<<15; break;
 		case NoNewQueue: job.hwsp[kCsbRingOffset/4]&=~1u; break;
