@@ -33,6 +33,7 @@ struct intel_info {
     uint32 panel_stride=0;
     int32 open_count=0,init_status=B_NO_INIT;
 };
+static unsigned handoff;
 pci_info card{};
 intel_info device{&card};
 char name[]="graphics/test";
@@ -98,6 +99,7 @@ status_t put_module(const char* n)
     return B_OK;
 }
 const void* get_boot_item(const char* item,size_t* n) {
+    if (!strcmp(item,RENKU_N150_SESSION_ITEM)) { *n=0; return nullptr; }
     if (!strcmp(item,RENKU_GGTT_GATE_ITEM)) {
         *n=sizeof(n150_ggtt_gate);
         return &n150_gate::sGgttService;
@@ -263,7 +265,7 @@ void setup()
             while (!closing.load()) std::this_thread::yield();
             assert(panelLive && !finished.load());
         }
-        *b=0x7c000000; *n=64<<20; *gg=64; *ec=0xc0010000; return B_OK; };
+        *b=0x7c000000; *n=64<<20; *gg=handoff ? 192:64; *ec=0xc0010000; return B_OK; };
     exercise.start_once=[]()->status_t {
         if (starts) return B_NOT_ALLOWED; // B_KEEP_LOADED one-shot exercise service
         ++starts;
@@ -502,6 +504,19 @@ static void* published;
 static status_t bootRc;
 static status_t (*launchBoot)();
 #define BRIDGE extern "C" __attribute__((visibility("default")))
+BRIDGE void panelNamespace(unsigned mode,uint64_t (*clock)(),int32_t (*drop)(int32_t))
+{
+    handoff=mode;
+    n150_gate::hostClock=clock;
+    n150_gate::hostDrop=drop;
+}
+BRIDGE bool panelReturned()
+{
+    using namespace n150_gate;
+    auto& g=state.ggtt;
+    return g.phase==Ggtt::Returned && !get(g.areas[0]) && !get(g.areas[1])
+        && !controlGgtt(&g.issued,N150_VA_RETURN);
+}
 BRIDGE const n150_ggtt_gate* panelGgtt(int32_t (*map)(uint64_t,void**))
 {
     n150_gate::hostGgttPage=map;
@@ -515,6 +530,11 @@ BRIDGE int panelOpen(n150_display_owner_info** api,status_t (*start)(),
     void (*step)(bool),const char* scenario)
 {
     setup();
+    if (handoff && handoff!=2) {
+        n150_gate::inheritGop(phys,handoff==4 ? 254u<<20 : bytes);
+        if (handoff==3) assert(n150_gate::observePhysical(0x90830000,4096));
+        if (handoff==5) n150_gate::inheritGop(phys,bytes);
+    }
     *api=owner;
     launchBoot=start;
     progress=step;

@@ -14,12 +14,33 @@ cxx=("${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fn
     -I"$base/boot" -I"$base/kernel" -I"$base/owner" -I"$base/acpi" \
     -I"$base/pci")
 "${cxx[@]}" -Dmain=candidate_main -c "$base/kernel/n150-candidate-report.cpp" -o "$tmp/cli.o"
+build_flow() {
+local vendor="$base/kernel/CandidateVendorProfile.cpp"
+if [[ $1 == regression ]]; then
+    # Compare against TL05's historical provider, never staged in the ISO.
+    sed -e '/^\/\/ One OS-issued exact placement/r tests/run002-vtd-native/tl05-provider.inc' \
+        -e '/^\/\/ One OS-issued exact placement/,/^const GgttProvider kWindows=/d' \
+        "$vendor" > "$tmp/provider.cpp"
+    vendor="$tmp/provider.cpp"
+fi
 "${cxx[@]}" "$h/flow.cpp" "$h/report-host.cpp" "$tmp/cli.o" \
     "$base/kernel/"{NativeTranslatedDma,NativeVtdImage,NativeIdentityBackend,NativeEnginePark,Platform46d4}.cpp \
-    "$base/kernel/"{CandidateBootExercise,CandidateEngineOwner,NativeVtdOwner,CandidateVendorProfile,NativeCopySession,NativeCopyController,NativeCopyStage,NativeGpuMmio,NativeForcewake,NativeEngineTopology,NativeCachePolicy,Run002ReportDriver}.cpp \
+    "$base/kernel/"{CandidateBootExercise,CandidateEngineOwner,NativeVtdOwner,NativeCopySession,NativeCopyController,NativeCopyStage,NativeGpuMmio,NativeForcewake,NativeEngineTopology,NativeCachePolicy,Run002ReportDriver}.cpp \
     "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsDispatch,BcsContext,GgttReservation,BcsPollingBinding}.cpp \
-    "$tmp/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=geteuid -o "$tmp/flow"
-unset TL04_JOIN_ONLY TL05_WINDOW_ONLY
+    "$vendor" "$tmp/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=geteuid -o "$tmp/flow"
+}
+unset TL04_JOIN_ONLY TL05_WINDOW_ONLY TL06_VA_ONLY TL06_RECOVERY
+if [[ ${1:-} == --with-joined || ${1:-} == --va-only ]]; then
+    build_flow production
+    TL06_VA_ONLY=1 "$tmp/flow" >"$tmp/va.log" || { cat "$tmp/va.log"; exit 1; }
+    python3 -B "$h/check-va.py" "$tmp/va.log" || { cat "$tmp/va.log"; exit 1; }
+    if [[ -n ${N150_TL06_LOG:-} ]]; then cp "$tmp/va.log" "$N150_TL06_LOG"; fi
+    TL06_RECOVERY=1 "$tmp/flow" >"$tmp/recovery.log" || { cat "$tmp/recovery.log"; exit 1; }
+    if [[ -n ${N150_TL06_LOG:-} ]]; then cp "$tmp/recovery.log" "$N150_TL06_LOG.recovery"; fi
+    tail -1 "$tmp/recovery.log"
+    if [[ $1 == --va-only ]]; then exit 0; fi
+fi
+build_flow regression
 if [[ ${1:-} == --with-joined ]]; then
     shift
     "$tmp/flow" "$@"

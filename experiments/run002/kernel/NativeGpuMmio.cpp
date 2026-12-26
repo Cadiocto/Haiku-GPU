@@ -351,9 +351,19 @@ const char* NativeGpuMmio::chooseWindow(uint64_t e,GgttSpan& allowed,GgttSpan ac
 	fSearched=true;
 	fLast=fBegan=uint64_t(system_time());
 	GgttOffer o{};
-	if (!rights || !rights->offer || !rights->map || !rights->claim || !rights->holds
-		|| !rights->offer(e,fBar,fGgc,allowed,active,o) || !o.count)
-		return fail("no_grant","no_grant");
+	if (!fBegan || fBegan>uint64_t(INT64_MAX)-400000)
+		return fail("deadline","search_deadline");
+	o.until=fBegan+400000;
+	const bool issued=rights && rights->offer && rights->map && rights->claim && rights->holds
+		&& rights->offer(e,fBar,fGgc,allowed,active,o);
+	if (o.allocation) {
+		t.source="kernel";
+		t.allocation=o.allocation;
+		t.inventory=o.inventory;
+		t.eligible=o.eligible;
+		t.pages=o.serial ? 7:0;
+	}
+	if (!issued || !o.count) return fail("no_grant","no_grant");
 	if (!validOffer(o,e,allowed,active) || n>64 || (n && !denied))
 		return fail("invalid","grant_invalid");
 	for (size_t j=0;j<n;++j) if (!ggttSpan(denied[j]))
@@ -372,7 +382,11 @@ const char* NativeGpuMmio::chooseWindow(uint64_t e,GgttSpan& allowed,GgttSpan ac
 		if (!i) t.first=id;
 		++t.tried;
 		stats={};
+		auto& view=t.observations[t.ranges++];
+		view.index=id;
 		if (!mmioWindow(at,kGpuPage)) return fail("invalid","grant_bounds");
+		if (o.allocation && !rights->detach) return fail("invalid","grant_invalid");
+		fDetach=rights->detach;
 		fPteArea=rights->map(e,w,at,&fPtes);
 		if (fPteArea<0 || !fPtes || (uintptr_t(fPtes)&7))
 			return fail("map_failed","map_failed");
@@ -380,7 +394,9 @@ const char* NativeGpuMmio::chooseWindow(uint64_t e,GgttSpan& allowed,GgttSpan ac
 		fMappedPteCount=512;
 		fAllowed=allowed=w;
 		if (!searchTime()) return fail("deadline","search_deadline");
-		if (!discover(e,w,clear,512,&stats)) {
+		const bool stable=discover(e,w,clear,512,&stats);
+		view.stats=stats;
+		if (!stable) {
 			if (fLast==UINT64_MAX) return fail("deadline","search_deadline");
 			return fail(stats.reason==GgttProbe::PteChanging ? "unstable"
 				: stats.reason==GgttProbe::PteUnavailable ? "unavailable"
@@ -389,6 +405,15 @@ const char* NativeGpuMmio::chooseWindow(uint64_t e,GgttSpan& allowed,GgttSpan ac
 		// Leave a guard at the end even if the whole page sampled clear.
 		// Keep the raw counters unchanged for the selected/last window.
 		clear[511]=false;
+		// CopyJob independently plans using this very same intersection.
+		// No other empty entry in the page is part of the issued extent.
+		if (o.allocation) {
+			bool all=true;
+			for (unsigned j=0;j<7;++j) all=all && clear[o.slots[j]];
+			for (unsigned j=0;j<512;++j) clear[j]=false;
+			if (!all) return fail("stale","stale_grant");
+			for (unsigned j=0;j<7;++j) clear[o.slots[j]]=true;
+		}
 		const bool found=planGgtt(w,active,denied,n,clear,512,plan);
 		if (!searchTime()) return fail("deadline","search_deadline");
 		if (!live()) return fail("stale","stale_grant");
@@ -735,7 +760,8 @@ int32_t NativeGpuMmio::close()
 	void** const views[]={&fFlush,&fRegs,&fPtes};
 	for (unsigned i=0;i<3;++i) {
 		if (*all[i]>=0) {
-			const auto r=delete_area(*all[i]);
+			const auto r=views[i]==&fPtes && fDetach
+				? fDetach(fEpoch,*all[i]):delete_area(*all[i]);
 			if (r!=B_OK) return r;
 		}
 		*all[i]=-1; *views[i]=nullptr;
@@ -754,6 +780,7 @@ int32_t NativeGpuMmio::close()
 	fFirstPte=0;
 	fAllowed={};
 	fProvider=nullptr;
+	fDetach=nullptr;
 	fEpoch=0;
 	return B_OK;
 }

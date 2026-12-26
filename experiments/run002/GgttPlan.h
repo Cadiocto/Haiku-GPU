@@ -70,6 +70,10 @@ constexpr uint64_t kLeaseWindow=UINT64_C(2)<<20;
 struct GgttOffer {
 	uint64_t epoch=0;
 	uint16_t count=0, index[8]{};
+	uint64_t until=0,serial=0;
+	uint16_t slots[7]{};
+	unsigned inventory=0,eligible=0;
+	const char* allocation=nullptr;
 };
 inline bool sameSpan(GgttSpan x,GgttSpan y)
 {
@@ -85,6 +89,13 @@ inline bool validOffer(const GgttOffer& o,uint64_t epoch,GgttSpan limit,GgttSpan
 	if (!epoch || epoch!=o.epoch || !o.count || o.count>8 || !ggttSpan(limit)
 		|| limit.bytes!=kLeaseWindow || limit.offset%kLeaseWindow
 		|| limit.offset>=(UINT64_C(1)<<30) || !ggttSpan(active)) return false;
+	if (o.allocation) {
+		if (!o.serial || o.count!=1 || o.eligible<7 || o.eligible>o.inventory) return false;
+		for (unsigned i=0;i<7;++i) {
+			if (o.slots[i]>=511 || (i>3 && o.slots[i]!=o.slots[3]+i-3)) return false;
+			for (unsigned j=0;j<i;++j) if (o.slots[j]==o.slots[i]) return false;
+		}
+	}
 	for (unsigned i=0;i<o.count;++i) {
 		const GgttSpan w{o.index[i]*kLeaseWindow,kLeaseWindow};
 		if (o.index[i]<8 || w.offset>limit.offset || overlaps(w,active)
@@ -99,6 +110,7 @@ struct GgttProvider {
 	int32_t (*map)(uint64_t,GgttSpan,uint64_t,void**);
 	bool (*claim)(uint64_t,GgttSpan,GgttSpan,const GgttPlan&);
 	bool (*holds)(uint64_t,GgttSpan,const GgttPlan&);
+	int32_t (*detach)(uint64_t,int32_t)=nullptr;
 };
 } // namespace n150_copy
 #endif

@@ -41,6 +41,11 @@ struct WindowTrace {
 	unsigned allowed=0,tried=0,first=0,selected=0;
 	const char* skip="none";
 	const char* reserve="none";
+	const char* source="none";
+	unsigned pages=0, ranges=0;
+	struct Range { unsigned index=0; GgttDiscovery stats{}; } observations[8]{};
+	const char* allocation="none";
+	unsigned inventory=0, eligible=0;
 };
 class NativeGpuMmio {
 public:
@@ -122,6 +127,7 @@ private:
 	bool fManaged=false,fSearched=false;
 	uint64_t fBegan=0,fLast=0;
 	const GgttProvider* fProvider=nullptr;
+	int32_t (*fDetach)(uint64_t,int32_t)=nullptr;
 	bool fClosing=false;
 	unsigned fWriteStep=0;
 	bool fAllowColdMode=false,fGfxAttempted=false,fStopAttempted=false;

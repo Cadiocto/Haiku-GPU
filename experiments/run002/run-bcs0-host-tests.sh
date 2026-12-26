@@ -57,6 +57,12 @@ done
 	experiments/run002/owner/NativeScanout.cpp -o "$work/native-scanout"
 "$work/native-scanout"
 bash tests/run002-panel/run.sh
+python3 -B tests/run002_live_closure.py
+python3 -B tests/run002_native_stack_test.py
+python3 -B tests/run002-handoff/run.py
+"$cxx" "${flags[@]}" -pthread -Iexperiments/run002/boot -Iexperiments/run002/owner \
+	tests/run002_va_owner.cpp -o "$work/va-owner"
+"$work/va-owner"
 bash tests/run002-gop/run.sh
 bash tests/run002-report-tl01/check.sh
 bash tests/run002-policy-pair/check.sh

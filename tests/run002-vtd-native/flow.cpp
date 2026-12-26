@@ -48,8 +48,9 @@ void dprintf(const char* fmt,...)
 	const auto n=vsnprintf(line,sizeof line,fmt,ap);
 	va_end(ap);
 	assert(n>0 && size_t(n)<sizeof line);
-	if (!strncmp(line,"n150_final ",11)) ++summaries;
-	if (!strncmp(line,"n150_prepare ",13)) {
+	const char* event=!strncmp(line,"n150_sid=",9) ? line+42:line;
+	if (!strncmp(event,"n150_final ",11)) ++summaries;
+	if (!strncmp(event,"n150_prepare ",13)) {
 		++diagnostics;
 		strcpy(preparation,line);
 	}
@@ -108,6 +109,16 @@ unsigned publications=0,copies=0,fills=0,ggttSet=0,ggttClear=0;
 // Each window test runs in its own child.  A separate page per 512
 // entries allows the OS to catch even a transient store in a rejected
 // candidate, or any access beyond an early successful selection.
+extern "C" void panelNamespace(unsigned,uint64_t (*)(),int32_t (*)(int32_t));
+extern "C" bool panelReturned();
+namespace vaTest {
+enum Case { Off, Good, Absent, Alias, Protected, Duplicate, Full, Frag, Six, NonPresent,
+	Unavailable, Timeout, BrokenMap, Conflict, Dense, Cleanup, Partial, Unposted, End };
+static Case mode;
+static unsigned target, views;
+static bool ro;
+alignas(4096) static uint64_t table[128][512];
+}
 namespace windows {
 enum Case { Off, First, Second, Last, Holes, Guard, Short, WrongCopy, WrongFill, Cleanup, PteHeld,
 	Full, GuardOnly,
@@ -140,7 +151,7 @@ unsigned allowed()
 	return test==First || test==Second || test==Last || test==Full ? count:2;
 }
 unsigned mask() { return test==Holes ? (1u<<1)|(1u<<4):(1u<<allowed())-1; }
-uint64_t base() { return uint64_t(ids[selected()])<<21; }
+uint64_t base() { return uint64_t(vaTest::mode ? vaTest::target : ids[selected()])<<21; }
 // In DMA allocation order: ring, HWSP, evidence, context x4.
 // The fallback case deliberately has exactly seven, widely separated
 // slots, up to the page before the high guard and a nonzero context.
@@ -153,6 +164,26 @@ unsigned slot(unsigned index)
 uint64_t address(unsigned index) { return base()+slot(index)*kGpuPage; }
 void setup()
 {
+	if (vaTest::mode) {
+		const auto m=vaTest::mode;
+		for (auto& row:vaTest::table) for (auto& x:row) x=1;
+		for (auto id:ids) assert(id!=vaTest::target);
+		auto& row=vaTest::table[vaTest::target];
+		for (unsigned j=0;j<512;++j) {
+			row[j]=j<7 ? 0u:2u;
+			if (m==vaTest::Full) row[j]=1;
+			if (m==vaTest::Frag) row[j]=(j%4)==3;
+			if (m==vaTest::Six) row[j]=j>=6 && j!=511;
+			if (m==vaTest::NonPresent) row[j]=2;
+			if (m==vaTest::Unavailable && j==450) row[j]=UINT64_MAX;
+			if (m==vaTest::Dense) row[j]=0;
+		}
+		memcpy(image[selected()],row,sizeof row);
+		memcpy(initial[selected()],row,sizeof row);
+		memcpy(last,row,sizeof row);
+		assert(!mprotect(vaTest::table,sizeof vaTest::table,PROT_READ));
+		return;
+	}
 	for (unsigned i=0;i<count;++i) {
 		for (unsigned j=0;j<512;++j) {
 			auto& word=image[i][j];
@@ -250,6 +281,11 @@ static int32_t tracedScreen(uint64_t e,n150_screen_op op,bool recovery)
 {
 	const auto r=actual->screen(e,op,recovery);
 	if (r!=N150_GATE_OK || recovery) return r;
+	if (op==N150_SCREEN_ENTER && vaTest::mode==vaTest::Partial && ggttSet==3
+		&& !windows::injected) {
+		windows::injected=true;
+		panelRevoke(1);
+	}
 	if (op==N150_SCREEN_ENTER && !changed) {
 		if (loss==Bind && ggttSet==7 && reg(0x101008)==1) changeContext();
 		// After the HWSP cursor, the outer submit pin contains the
@@ -560,7 +596,7 @@ status_t get_module(const char* name,module_info** out)
 				case 0x2c: return 0x80391e50;
 				case 8: case 0x14: return 0;
 				case 4: return 6;
-				case 0x50: return 64;
+				case 0x50: return vaTest::mode ? 192:64;
 				case 0x10: return 0x90000004;
 				default: abort();
 			}
@@ -628,6 +664,23 @@ status_t put_module(const char* name)
 }
 static int32_t mapGgtt(uint64_t pa,void** cpu)
 {
+	if (vaTest::mode) {
+		using namespace vaTest;
+		if (views++==0) {
+			assert(!ro && pa==0x90808000);
+			if (mode==BrokenMap) return B_BAD_DATA;
+			ro=true;
+			if (mode==Timeout) f.tick+=400000;
+			*cpu=table[8];
+			return 970;
+		}
+		assert(!ro && views==2 && pa==0x90800000u+target*4096);
+		unsigned i=windows::selected();
+		windows::live|=1u<<i;
+		*cpu=windows::image[i];
+		if (mode==Conflict) windows::image[i][6]=2;
+		return 990-i;
+	}
 	return map_physical_memory("n150 leased GGTT UC",pa,4096,B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,
 		B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA,cpu);
 }
@@ -649,8 +702,17 @@ static int32_t leasedGgtt(uint64_t e,uint64_t pa,void** cpu)
 }
 const void* get_boot_item(const char* name,size_t* size)
 {
+	if (!strcmp(name,RENKU_N150_SESSION_ITEM)) {
+		static const uint8_t sample[16]={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
+		*size=vaTest::mode ? sizeof sample:0;
+		return vaTest::mode ? sample:nullptr;
+	}
 	if (!strcmp(name,RENKU_GGTT_GATE_ITEM)) {
-		static const n150_ggtt_gate gate{1,sizeof gate,permitGgtt,leasedGgtt};
+		if (vaTest::mode) {
+			*size=sizeof(n150_ggtt_gate);
+			return panelGgtt(mapGgtt);
+		}
+		static const n150_ggtt_gate gate{2,sizeof gate,permitGgtt,leasedGgtt};
 		*size=sizeof gate;
 		return &gate;
 	}
@@ -1274,6 +1336,11 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		modelPost();
 		if (boot==MidRoot && f.get<uint64_t>(32)!=fw && !f.entered) panelRevoke(1);
 		if (windows::test) windows::sample();
+		if (vaTest::mode==vaTest::Unposted && __builtin_popcount(windows::installed)==3
+			&& !windows::injected) {
+			windows::injected=true;
+			panelRevoke(1);
+		}
 		static uint64_t old[7]{before93[0],before93[1],before93[2],before93[3],before93[4],before93[5],before93[6]};
 		for (unsigned i=0;i<7;++i) {
 			if (old[i]!=nativeGtt[i]) {
@@ -1286,6 +1353,13 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 	gN150BootTrace.emit(); // premature requests cannot consume a terminal
 	assert(!summaries && !diagnostics);
 	omitTraceV4=layout93==1;
+	if (vaTest::mode) panelNamespace(vaTest::mode,system_time,[](int32_t id){
+		if (id!=970) return delete_area(id);
+		assert(vaTest::ro);
+		panelGgttGone(id);
+		vaTest::ro=false;
+		return int32_t(0);
+	});
 	const auto rc=panelOpen(&actual,gN150BootExercise.start_once,step,scenario);
 	omitTraceV4=false;
 	module_info* trace=nullptr;
@@ -1336,7 +1410,44 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		return true;
 	}
     if (kind==Joined) assert(!memcmp(before93,nativeGtt,sizeof(nativeGtt)));
-	if (windows::test) verifyWindows(proof);
+	if (vaTest::mode==vaTest::Unposted) {
+		// Revocation between a store and its first posting read makes
+		// authorship uncertain. A later equality cannot authorize erasure.
+		assert(windows::injected && !loads && !publications && !ledger.submitted && !ledger.verified);
+		assert(ggttSet==3 && !ggttClear && !f.released && f.active && !panelReturned());
+		assert(ledger.outcome==N150_QUARANTINED && proof.dmaTransition==N150_DMA_QUARANTINED);
+		puts("TL06_REVOKE unconfirmed third write retained, no submission");
+		return true;
+	}
+	if (vaTest::mode==vaTest::Partial) {
+		assert(windows::injected && !loads && !publications && !ledger.submitted && !ledger.verified);
+		assert(ggttSet==3 && ggttClear==3 && f.released && !f.active && panelReturned());
+		assert(!memcmp(windows::initial,windows::image,sizeof windows::image));
+		puts("TL06_REVOKE partial install reversed, no submission");
+		return true;
+	}
+	if (vaTest::mode && kind!=Joined) {
+		const bool retained=kind==LostInPair || kind==MidRoot;
+		assert(panelReturned()!=retained && bool(windows::live)==retained);
+		printf("TL06_RECOVERY kind=%u returned=%u\n",unsigned(kind),unsigned(panelReturned()));
+	} else if (vaTest::mode) {
+		using namespace vaTest;
+		const bool submitted=mode==Good || mode==Dense || mode==Cleanup;
+		assert(!ro && publications==unsigned(submitted) && publications==loads);
+		assert(copies==loads && fills==loads && ggttSet==loads*7 && ggttClear==ggttSet);
+		assert(!f.active && f.get<uint64_t>(32)==fw);
+		if (mode==Cleanup) {
+			assert(!panelReturned() && !f.released && proof.cleanupStatus!=0 && windows::live);
+			puts("TL06_RETAINED cleanup failed, ticket and mapping retained");
+			return true;
+		}
+		assert(!windows::live && panelReturned()==(submitted || mode==Conflict));
+		assert(proof.v1.picture==1 && !proof.cleanupStatus && f.released && !f.dataLive);
+		if (mode==Conflict) assert(windows::image[windows::selected()][6]==2);
+		else assert(!memcmp(windows::initial,windows::image,sizeof windows::image));
+		printf("TL06_RESULT views=%u returned=%u loads=%u restored=%u picture=equal\n",
+			views,unsigned(panelReturned()),loads,ggttClear);
+	} else if (windows::test) verifyWindows(proof);
     if (layout93>=2 || windows::blocked()) {
         const bool drift=windows::test>=windows::Drift0;
         assert(rc==(drift ? B_ERROR:B_NOT_ALLOWED) && ledger.outcome==(drift ? N150_FAILED:N150_BLOCKED));
@@ -1482,7 +1593,7 @@ bool bootOwner(ProviderCase kind)
 	if (kind==VmRoot) f.vmPages[0].state=PAGE_STATE_WIRED;
 	if (kind==InteriorRmrr) f.mode=InteriorVm;
 	for (auto b:{0x2000,0x22000,0x1c0000,0x1d0000,0x1c8000}) reg(b+0x9c)=0x200;
-	reg(0x913c)=1; reg(0x9140)=0;
+	reg(0x913c)=1; reg(0x9140)=vaTest::mode && vaTest::target!=83 ? 4:0;
 	reg(0x130044)=reg(0xd84)=1; reg(0xc000)=kind==GuC ? 0:1;
 	auto* c=reinterpret_cast<n150_platform_contract_info*>(modules[0]);
 	assert(!strcmp(c->info.name,RENKU_N150_PLATFORM_CONTRACT) && c->info.ops(B_MODULE_INIT)==B_OK);
@@ -1873,6 +1984,45 @@ static void revokeTest(unsigned phase) {
 int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
+	if (getenv("TL06_VA_ONLY")) {
+		for (unsigned id:{16u,80u,120u,83u}) {
+			for (unsigned i=1;i<vaTest::Partial;++i) {
+				if (id==83 && i!=vaTest::Good) continue;
+				printf("TL06_CASE %u %u\n",id,i);
+				const pid_t child=fork();
+				assert(child>=0);
+				if (!child) {
+					vaTest::target=id;
+					vaTest::mode=vaTest::Case(i);
+					windows::test=i==vaTest::Good || i==vaTest::Dense || i==vaTest::Cleanup
+						? windows::First:windows::Full;
+					if (i==vaTest::Cleanup) rejectCleanup=990;
+					_exit(bootOwner(Joined)?0:1);
+				}
+				int status=0;
+				assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
+			}
+		}
+		return 0;
+	}
+	if (getenv("TL06_RECOVERY")) {
+		unsigned partial=0;
+		for (auto kind:{BeforeRoot,InPair,LostInPair,MidRoot,BadCopy,BadFill,Joined,Joined}) {
+			if (kind==Joined) ++partial;
+			const pid_t child=fork();
+			assert(child>=0);
+			if (!child) {
+				vaTest::target=37;
+				vaTest::mode=kind==Joined ? (partial==1 ? vaTest::Partial:vaTest::Unposted):vaTest::Good;
+				windows::test=windows::First;
+				_exit(bootOwner(kind)?0:1);
+			}
+			int status=0;
+			assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
+		}
+		puts("PASS TL06 recovery 8/8");
+		return 0;
+	}
 	if (getenv("TL05_WINDOW_ONLY")) {
 		for (unsigned i=1;i<windows::End;++i) {
 			printf("TL05_WINDOW %s\n",windows::names[i]);

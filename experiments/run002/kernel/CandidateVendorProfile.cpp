@@ -19,6 +19,8 @@ struct WindowOwner {
 	GgttSpan active{},current{};
 	uint32_t ggc=0,next=0;
 	GgttOffer grant{};
+	n150_va_ticket ticket{};
+	const n150_ggtt_gate* issuer=nullptr;
 	GgttPlan plan{};
 	bool claimed=false;
 };
@@ -49,11 +51,18 @@ bool stillHeld(void*,uint64_t e)
 	mutex_unlock(&sLock);
 	return ok;
 }
+bool ticketControl(n150_va_op op)
+{
+	const auto* g=sWindows.issuer;
+	return g && g==ggttGate() && g->control && g->control(&sWindows.ticket,op);
+}
 bool dropFirmware(void*,uint64_t e)
 {
 	mutex_lock(&sLock);
 	// A refused or revoked contract is never silently released/reused.
-	const bool ok=own(e) && sContract->check(e) && sContract->release(e)==B_OK;
+	const bool ok=own(e) && sContract->check(e)
+		&& (!sWindows.ticket.serial || ticketControl(N150_VA_RETURN))
+		&& sContract->release(e)==B_OK;
 	if (ok) { sEpoch=0; sWindows=WindowOwner{}; }
 	else if (e && e==sEpoch) sRevoked=true;
 	mutex_unlock(&sLock);
@@ -63,8 +72,7 @@ bool power(void* c,uint64_t e,DmaRange regs)
 {
 	return sameRange(regs,sProfile.bar0) && stillHeld(c,e);
 }
-// SCREEN_CONFIRM covers BAR2 and the backing inventory. Seal the
-// corresponding PTE pages separately using the kernel VM alias history.
+// One OS-issued exact placement. No driver-chosen VA or legacy fallback.
 bool offerWindows(uint64_t e,uint64_t bar,uint32_t ggc,GgttSpan ceiling,
 	GgttSpan active,GgttOffer& out)
 {
@@ -78,19 +86,25 @@ bool offerWindows(uint64_t e,uint64_t bar,uint32_t ggc,GgttSpan ceiling,
 			|| ceiling.offset%kLeaseWindow || ceiling.offset>=(UINT64_C(1)<<30)
 			|| !sameSpan(active,sWindows.active) || !ggttSpan(active)) return false;
 		o.epoch=e;
-		const unsigned n=unsigned(ceiling.offset/kLeaseWindow)+1;
-		if (n<9 || n>(1u<<(8+ggms))) return false;
-		// Prefer a nearby alternative but sample separate bands too.
-		const unsigned ids[]={n-1,n-2,n-3,n-4,12*n/16,9*n/16,6*n/16,3*n/16};
-		for (unsigned id:ids) {
-			if (id<8 || (o.count && id>=o.index[o.count-1])) continue;
-			const GgttSpan guarded{(id-1)*kLeaseWindow,3*kLeaseWindow};
-			if (overlaps(guarded,active)) continue;
-			const uint64_t pa=bar+kGen12GttOffset+id*kGpuPage;
-			if (ggttPermit(e,pa)) o.index[o.count++]=uint16_t(id);
-		}
-		if (!sContract->check(e)) return false;
+		const auto* gate=ggttGate();
+		if (!gate || !gate->allocate || !gate->control || !gate->attach || !gate->detach) return false;
+		sWindows.issuer=gate;
+		auto& t=sWindows.ticket;
+		const bool ok=gate->allocate(e,out.until,&t);
+		static const char* const names[]={"none","no_owner","reserved","unavailable",
+			"unstable","no_context","no_aux","budget","lost","issued"};
+		o.allocation=t.status<=N150_VA_ISSUED ? names[t.status]:"lost";
+		o.inventory=t.inventory;
+		o.eligible=t.eligible;
+		o.serial=t.serial;
 		out=o;
+		if (!ok || t.status!=N150_VA_ISSUED || !t.serial || t.epoch!=e) return false;
+		o.count=1;
+		o.index[0]=t.index;
+		for (unsigned i=0;i<7;++i) o.slots[i]=t.slots[i];
+		out=o;
+		if (!validOffer(o,e,ceiling,active)
+			|| (o.index[0]+1u)*4096u>(1u<<(20+ggms)) || !sContract->check(e)) return false;
 		return true;
 	}();
 	mutex_unlock(&sLock);
@@ -103,10 +117,11 @@ int32_t mapWindow(uint64_t e,GgttSpan w,uint64_t pa,void** cpu)
 	int32_t r=B_NOT_ALLOWED;
 	if (cpu && own(e) && s.grant.epoch==e && s.next<s.grant.count && !s.claimed
 		&& w.bytes==kLeaseWindow && w.offset==s.grant.index[s.next]*kLeaseWindow
-		&& pa==sProfile.bar0.start+kGen12GttOffset+w.offset/512 && sContract->check(e)) {
+		&& pa==sProfile.bar0.start+kGen12GttOffset+w.offset/512 && sContract->check(e)
+		&& s.issuer && s.issuer==ggttGate()) {
 		++s.next;
 		s.current={};
-		r=ggttMap(e,pa,cpu);
+		r=s.issuer->attach(&s.ticket,cpu);
 		if (r>=0 && *cpu) s.current=w;
 	}
 	mutex_unlock(&sLock);
@@ -128,6 +143,12 @@ bool claimWindow(uint64_t e,GgttSpan w,GgttSpan active,const GgttPlan& plan)
 				|| x.offset<w.offset || x.offset+x.bytes>w.offset+w.bytes-kGpuPage) return false;
 			for (unsigned j=0;j<i;++j) if (overlaps(x,uses[j])) return false;
 		}
+		for (unsigned i=0;i<7;++i) {
+			const auto at=i==0 ? plan.ring.offset:i==1 ? plan.hwsp.offset:i==2
+				? plan.evidence.offset:plan.context.offset+(i-3)*kGpuPage;
+			if (at!=w.offset+s.ticket.slots[i]*kGpuPage) return false;
+		}
+		if (!ticketControl(N150_VA_CLAIM)) return false;
 		s.plan=plan;
 		s.claimed=true;
 		return true;
@@ -139,11 +160,21 @@ bool holdsWindow(uint64_t e,GgttSpan w,const GgttPlan& plan)
 {
 	mutex_lock(&sLock);
 	const bool ok=own(e) && sWindows.grant.epoch==e && sWindows.claimed
-		&& sameSpan(w,sWindows.current) && sameGgttPlan(plan,sWindows.plan);
+		&& sameSpan(w,sWindows.current) && sameGgttPlan(plan,sWindows.plan)
+		&& ticketControl(N150_VA_HOLDS);
 	mutex_unlock(&sLock);
 	return ok;
 }
-const GgttProvider kWindows={offerWindows,mapWindow,claimWindow,holdsWindow};
+int32_t detachWindow(uint64_t e,int32_t id)
+{
+	mutex_lock(&sLock);
+	const auto& s=sWindows;
+	const int32_t rc=own(e) && s.ticket.epoch==e && s.issuer && s.issuer==ggttGate()
+		? s.issuer->detach(&s.ticket,id):B_NOT_ALLOWED;
+	mutex_unlock(&sLock);
+	return rc;
+}
+const GgttProvider kWindows={offerWindows,mapWindow,claimWindow,holdsWindow,detachWindow};
 Preflight inspectQualified(void*,JobProof& p)
 {
 	mutex_lock(&sLock);
