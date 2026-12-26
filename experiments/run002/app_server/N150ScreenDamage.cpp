@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: MIT
+#include "N150TiledRenderer.h"
+#include "Run002FrameClock.h"
+#include "Run002StageTile.h"
+
+#include <algorithm>
+#include <new>
+
+namespace n150_render {
+namespace {
+constexpr uint32_t kWidth=1920,kHeight=1200,kCols=256,kRows=16;
+static_assert(kWidth%64==0,"whole logical row");
+}
+
+// Exact union in logical coordinates. A bounding box would overwrite clean
+// pixels in the holes between windows. The bitset and tile are heap-resident,
+// fixed at 288000 bytes and 16384 bytes regardless of rectangle count.
+struct ScreenDamage::Data {
+	uint64_t dirty[kHeight][kWidth/64]{};
+	uint32_t tile[kRows*kCols];
+	uint32_t left=kWidth,top=kHeight,right=0,bottom=0;
+
+	bool marked(uint32_t x,uint32_t y) const {
+		return (dirty[y][x/64]>>(x%64))&1;
+	}
+	// A single-word mask, valid even for the full [0,64) interval.
+	static uint64_t mask(uint32_t x,uint32_t end) {
+		return (UINT64_MAX<<(x%64)) & (UINT64_MAX>>(63-((end-1)%64)));
+	}
+	void range(uint32_t y,uint32_t x,uint32_t stop,bool add) {
+		while (x<stop) {
+			const auto end=std::min(stop,(x/64+1)*64);
+			auto& word=dirty[y][x/64];
+			if (add) word|=mask(x,end);
+			else word&=~mask(x,end);
+			x=end;
+		}
+	}
+	bool contains(uint32_t y,uint32_t x,uint32_t stop) const {
+		while (x<stop) {
+			const auto end=std::min(stop,(x/64+1)*64);
+			if (~dirty[y][x/64]&mask(x,end)) return false;
+			x=end;
+		}
+		return true;
+	}
+	void rotate(Surface src,Surface dst,bool clockwise,uint32_t x0,uint32_t y0,
+		uint32_t x1,uint32_t y1) {
+		// 90: (x,y) -> (1199-y,x). 270: (x,y) -> (y,1919-x).
+		const uint32_t dx=clockwise ? kHeight-y1:y0,dy=clockwise ? x0:kWidth-x1;
+		const ptrdiff_t colStep=clockwise ? -ptrdiff_t(src.pitch):ptrdiff_t(src.pitch);
+		const ptrdiff_t rowStep=clockwise ? 4:-4;
+		const auto* origin=src.pixels+size_t(clockwise ? y1-1:y0)*src.pitch
+			+size_t(clockwise ? x0:x1-1)*4;
+		bool streamed=false;
+		for (uint32_t r=0;r<x1-x0;r+=kRows) {
+			const uint32_t rows=std::min(kRows,x1-x0-r);
+			for (uint32_t c=0;c<y1-y0;c+=kCols) {
+				const uint32_t cols=std::min(kCols,y1-y0-c);
+				Run002StageQuarterTurn(origin+ptrdiff_t(c)*colStep+ptrdiff_t(r)*rowStep,
+					colStep,rowStep,cols,rows,tile,kCols);
+				for (uint32_t i=0;i<rows;++i)
+					streamed|=Run002StoreFrontRow(dst.pixels+size_t(dy+r+i)*dst.pitch+(dx+c)*4,
+						tile+i*kCols,cols);
+			}
+		}
+		Run002FinishFrontTile(streamed);
+	}
+};
+
+ScreenDamage::ScreenDamage() : fData(new(std::nothrow) Data) {}
+ScreenDamage::~ScreenDamage() { delete fData; }
+
+bool ScreenDamage::add(Rect r)
+{
+	if (!fData) return false;
+	const int64_t x0=std::max<int64_t>(0,r.x),y0=std::max<int64_t>(0,r.y);
+	const int64_t x1=std::min<int64_t>(kWidth,int64_t(r.x)+r.width);
+	const int64_t y1=std::min<int64_t>(kHeight,int64_t(r.y)+r.height);
+	if (x0>=x1 || y0>=y1) return true;
+	auto& data=*fData;
+	data.left=std::min(data.left,uint32_t(x0));
+	data.top=std::min(data.top,uint32_t(y0));
+	data.right=std::max(data.right,uint32_t(x1));
+	data.bottom=std::max(data.bottom,uint32_t(y1));
+	for (uint32_t y=uint32_t(y0);y<uint32_t(y1);++y)
+		data.range(y,uint32_t(x0),uint32_t(x1),true);
+	return true;
+}
+
+Present ScreenDamage::present(Surface src,Surface dst,unsigned rotation,
+	int64_t nowUs,int64_t intervalUs)
+{
+	if (!fData || !src.valid() || !dst.valid() || (rotation!=90 && rotation!=270)
+		|| src.width!=kWidth || src.height!=kHeight || dst.width!=kHeight
+		|| dst.height!=kWidth || dst.pitch!=4800 || nowUs<0 || nowUs<fLast
+		|| intervalUs<=0 || nowUs>INT64_MAX-intervalUs) return Present::Invalid;
+	const uintptr_t a=uintptr_t(src.pixels),b=uintptr_t(dst.pixels);
+	if (a<b+size_t(dst.pitch)*kWidth && b<a+size_t(src.pitch)*(kHeight-1)+kWidth*4)
+		return Present::Invalid;
+	fLast=nowUs;
+	auto& data=*fData;
+	if (data.top==kHeight) return Present::Empty;
+	if (nowUs<fDue) return Present::Deferred;
+	const auto next=Run002NextTimerFrame(fDue,nowUs,intervalUs);
+	if (!next) return Present::Invalid;
+	for (uint32_t y=data.top;y<data.bottom;++y) {
+		for (uint32_t x=data.left;x<data.right;) {
+			if (!data.dirty[y][x/64]) {
+				x=(x/64+1)*64;
+				continue;
+			}
+			if (!data.marked(x,y)) { ++x; continue; }
+			uint32_t stop=x+1,end=y+1;
+			while (stop<data.right && data.marked(stop,y)) ++stop;
+			while (end<data.bottom && data.contains(end,x,stop)) ++end;
+			data.rotate(src,dst,rotation==90,x,y,stop,end);
+			for (uint32_t j=y;j<end;++j) data.range(j,x,stop,false);
+			fPublished+=uint64_t(stop-x)*(end-y);
+			x=stop;
+		}
+	}
+	data.left=kWidth; data.top=kHeight; data.right=data.bottom=0;
+	fDue=next;
+	return Present::Published;
+}
+} // namespace n150_render

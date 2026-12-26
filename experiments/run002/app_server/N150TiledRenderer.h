@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_N150_TILED_RENDERER_H
+#define RENKU_N150_TILED_RENDERER_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+namespace n150_render {
+
+// Borrowed, CPU-accessible linear XRGB8888. Serialize access for the entire
+// operation. Rectangles are half-open and coordinates are signed.
+struct Surface {
+	uint8_t* pixels;
+	size_t bytes;
+	uint32_t width,height,pitch;
+	bool valid() const;
+};
+struct Rect {
+	int32_t x,y;
+	uint32_t width,height;
+};
+
+enum class Present { Invalid, Empty, Deferred, Published };
+class ScreenDamage {
+public:
+	ScreenDamage();
+	~ScreenDamage();
+	ScreenDamage(const ScreenDamage&)=delete;
+	ScreenDamage& operator=(const ScreenDamage&)=delete;
+	bool ready() const { return fData!=nullptr; }
+	bool add(Rect rect);
+	// Caller supplies the measured interval and a monotonic time sample.
+	// Published means CPU stores completed, never a hardware vblank receipt.
+	Present present(Surface logical,Surface front,unsigned rotation,
+		int64_t nowUs,int64_t intervalUs);
+	uint64_t publishedPixels() const { return fPublished; }
+private:
+	struct Data;
+	Data* fData;
+	int64_t fLast=-1,fDue=0;
+	uint64_t fPublished=0;
+};
+
+struct Counts {
+	uint64_t verifiedTiles=0,verifiedPixels=0;
+	uint64_t cpuTiles=0,cpuPixels=0,backendFailures=0;
+};
+
+// One serialized client owns a pair of private render-v1 surfaces. Rendering
+// may continue on the CPU if open fails. A failed operation disables further
+// device requests for this object. Close is terminal and discharges both slots.
+class TiledRenderer {
+public:
+	TiledRenderer()=default;
+	~TiledRenderer();
+	TiledRenderer(const TiledRenderer&)=delete;
+	TiledRenderer& operator=(const TiledRenderer&)=delete;
+	bool open();
+	bool close();
+	bool active() const;
+	const Counts& counts() const { return fCounts; }
+
+	bool fill(Surface destination,Rect rect,uint32_t color,ScreenDamage* damage=nullptr);
+	bool copy(Surface destination,int32_t dx,int32_t dy,Surface source,Rect rect,
+		ScreenDamage* damage=nullptr);
+	// Constant layer opacity. Intermediate values use the CPU compositor.
+	bool composite(Surface destination,int32_t dx,int32_t dy,Surface source,Rect rect,
+		uint8_t opacity,ScreenDamage* damage=nullptr);
+private:
+	struct Device;
+	bool draw(Surface destination,int32_t dx,int32_t dy,const Surface* source,Rect rect,
+		uint32_t color,uint8_t opacity,ScreenDamage* damage);
+	Device* fDevice=nullptr;
+	bool fAttempted=false,fClosed=false,fClean=true;
+	Counts fCounts{};
+};
+
+} // namespace n150_render
+#endif

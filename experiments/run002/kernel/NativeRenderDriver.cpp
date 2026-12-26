@@ -41,7 +41,7 @@ status_t release(Slot& slot)
 {
 	if(slot.area<0) return B_OK;
 	const status_t result=delete_area(slot.area);
-	if(result==B_OK) slot={-1,nullptr,0,0,0,0,0};
+	if(result==B_OK) slot={-1,nullptr,0,0,0,0,0,0};
 	return result;
 }
 Slot* find(Session& session,uint64_t handle)
@@ -187,7 +187,7 @@ status_t renderControl(void* cookie,uint32 operation,void* user,size_t size)
 	if(operation!=N150_RENDER_CONTROL) return B_NOT_SUPPORTED;
 	if(size!=sizeof(n150_render_command)) return B_BAD_VALUE;
 	if(session.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
-	auto* command=static_cast<n150_render_command*>(malloc(sizeof(*command)));
+	auto* command=static_cast<n150_render_command*>(malloc(sizeof(n150_render_command)));
 	if(!command) return B_NO_MEMORY;
 	status_t result=user_memcpy(command,user,sizeof(*command));
 	if(result==B_OK) {

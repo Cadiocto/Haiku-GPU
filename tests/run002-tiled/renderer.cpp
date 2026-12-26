@@ -1,0 +1,336 @@
+// SPDX-License-Identifier: MIT
+#include "../run002_job-fixture.inc"
+#include "N150TiledRenderer.h"
+#include "N150RenderAdapter.h"
+#include "NativeRenderService.h"
+#include <Drivers.h>
+#include <team.h>
+#include <cstdarg>
+#include <fcntl.h>
+#include <limits>
+#include <vector>
+
+using namespace n150_render;
+namespace {
+constexpr int kFd=51;
+device_hooks* hooks=nullptr;
+void* session=nullptr;
+unsigned references=0,opens=0,closes=0,allocations=0,deletes=0,attempts=0;
+unsigned skipTile=0,corruptRead=0;
+bool denySecond=false,blocked=false,failFree=false;
+team_id currentTeam=53;
+uint8_t* areas[2]{};
+uint64_t handles[2]{};
+
+status_t executeBlt(uint64_t client,const n150_render_blt* request,
+	const void* source,void* destination)
+{
+	assert(session && references==1 && g && g->job && !blocked);
+	++attempts;
+	g->blt=g->nativeColorFill=true;
+	g->done=false;
+	auto& job=*g->job;
+	auto& r=g->bltRequest;
+	memcpy(&r,request,sizeof(r));
+	const auto prepared=job.prepareBlt(client,r,source,destination);
+	if (prepared==JobStatus::Exhausted) return B_BUSY;
+	assert(prepared==JobStatus::Ready);
+	const auto& ring=g->ring;
+	const bool copy=r.operation==N150_RENDER_BLT_COPY;
+	assert(ring[11]==(copy ? 0x50800008u:0x54300005u));
+	assert((ring[12]&0xffff)==r.destinationPitch && ring[14]==(r.height<<16|r.width));
+	assert(ring[15]==kCopyDestination.va+r.destinationOffset && !ring[16]);
+	if (copy) assert(ring[18]==r.sourcePitch && ring[19]==kCopySource.va+r.sourceOffset && !ring[20]);
+	else assert(ring[17]==r.color);
+	assert(job.submit(client,g->ticks+90000)==JobStatus::Submitted);
+	mockCompletion(false,skipTile!=attempts,skipTile!=attempts);
+	Check check{};
+	const auto result=job.poll(check);
+	assert(!job.hasBorrowedSurface() && !g->ggtt && !g->area && !g->lease);
+	if (skipTile==attempts) {
+		assert(result==JobStatus::Mismatch);
+		return B_BAD_DATA;
+	}
+	assert(result==JobStatus::Verified);
+	return B_OK;
+}
+status_t query(uint32_t* state,int32_t* status)
+{
+	*state=blocked ? N150_RENDER_BACKEND_BLOCKED:N150_RENDER_BACKEND_READY;
+	*status=blocked ? B_BUSY:B_OK;
+	return B_OK;
+}
+n150_render_service_info service{{RENKU_N150_RENDER_SERVICE,0,nullptr},executeBlt,query};
+}
+
+area_id create_surface_area(const char*,void** p,unsigned,size_t n,unsigned,unsigned)
+{
+	assert(n==N150_RENDER_SURFACE_BYTES);
+	for (int i=0;i<2;++i) {
+		if (areas[i]) continue;
+		if (i && denySecond) return B_NO_MEMORY;
+		*p=areas[i]=new uint8_t[n];
+		++allocations;
+		return 71+i;
+	}
+	return B_BUSY;
+}
+status_t delete_surface_area(area_id id)
+{
+	assert(id>=71 && id<=72 && areas[id-71]);
+	if (failFree) { failFree=false; return B_BUSY; }
+	delete[] areas[id-71];
+	areas[id-71]=nullptr;
+	++deletes;
+	return B_OK;
+}
+status_t get_module(const char* name,module_info** out)
+{
+	assert(!strcmp(name,RENKU_N150_RENDER_SERVICE));
+	*out=&service.info;
+	++references;
+	return B_OK;
+}
+status_t put_module(const char* name)
+{
+	assert(references && !strcmp(name,RENKU_N150_RENDER_SERVICE));
+	--references;
+	return B_OK;
+}
+team_id team_get_current_team_id() { return currentTeam; }
+status_t user_memcpy(void* dst,const void* src,size_t size) { memcpy(dst,src,size); return B_OK; }
+
+extern "C" int __wrap_open(const char* name,int flags,...)
+{
+	assert(!session && !strcmp(name,RENKU_N150_RENDER_DEVICE) && flags==O_RDWR);
+	hooks=find_device(name+5);
+	assert(hooks && hooks->open(name+5,flags,&session)==B_OK);
+	++opens;
+	return kFd;
+}
+extern "C" int __wrap_close(int fd)
+{
+	assert(fd==kFd && session && hooks->close(session)==B_OK);
+	assert(hooks->free(session)==B_OK);
+	session=nullptr;
+	++closes;
+	return 0;
+}
+extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
+{
+	assert(fd==kFd && session && op==N150_RENDER_CONTROL);
+	va_list args;
+	va_start(args,op);
+	auto* c=va_arg(args,n150_render_command*);
+	const size_t size=va_arg(args,size_t);
+	va_end(args);
+	const auto result=hooks->control(session,op,c,size);
+	if (result==B_OK && c->operation==N150_RENDER_ALLOC)
+		handles[areas[1]!=nullptr]=c->destination;
+	if (result==B_OK && corruptRead && c->operation==N150_RENDER_READ
+		&& c->destination==handles[corruptRead-1] && c->offset==N150_RENDER_CHUNK) {
+		c->data[N150_RENDER_CHUNK-1]^=1;
+		corruptRead=0;
+	}
+	return result==B_OK ? 0:-1;
+}
+
+namespace {
+using Bytes=std::vector<uint8_t>;
+constexpr uint32_t width=151,height=91,pitch=width*4+9;
+Surface view(Bytes& p) { return {p.data(),p.size(),width,height,pitch}; }
+Bytes pattern()
+{
+	Bytes pixels(height*pitch+17);
+	for (size_t i=0;i<pixels.size();++i) pixels[i]=uint8_t((i*97)^(i>>3));
+	return pixels;
+}
+// Deliberately independent per-pixel clipping. Snapshot before every scroll.
+void reference(Surface d,int dx,int dy,Surface s,Rect r,uint8_t alpha)
+{
+	const Bytes before(s.pixels,s.pixels+s.bytes);
+	for (int y=0;y<int(d.height);++y) for (int x=0;x<int(d.width);++x) {
+		const int i=x-dx,j=y-dy;
+		if (i<0 || j<0 || uint32_t(i)>=r.width || uint32_t(j)>=r.height) continue;
+		const int a=r.x+i,b=r.y+j;
+		if (a<0 || b<0 || a>=int(s.width) || b>=int(s.height)) continue;
+		auto* dst=d.pixels+y*d.pitch+x*4;
+		const auto* src=before.data()+b*s.pitch+a*4;
+		if (alpha==255) memcpy(dst,src,4);
+		else if (alpha) {
+			for (int c=0;c<3;++c) dst[c]=uint8_t((dst[c]*(255-alpha)+src[c]*alpha+127)/255);
+			dst[3]=0xff;
+		}
+	}
+}
+void clean()
+{
+	assert(!session && !areas[0] && !areas[1] && !references && opens==closes && allocations==deletes);
+}
+
+void clients()
+{
+	const char* name=RENKU_N150_RENDER_DEVICE+5;
+	auto* const io=find_device(name);
+	void* a=nullptr;
+	void* b=nullptr;
+	assert(io && io->open(name,O_RDONLY,&a)==B_NOT_ALLOWED && !a);
+	assert(io->open(name,O_RDWR,&a)==B_OK && io->open(name,O_RDWR,&b)==B_OK && a!=b);
+	n150_render_command c{};
+	const auto run=[&](void* client) {
+		return io->control(client,N150_RENDER_CONTROL,&c,sizeof(c));
+	};
+	const auto allocate=[&](void* client) {
+		c={};
+		c.version=N150_RENDER_VERSION;
+		c.operation=N150_RENDER_ALLOC;
+		c.size=N150_RENDER_SURFACE_BYTES;
+		c.blt={1,0,1,64,32,0,256,0,0,0,N150_RENDER_SURFACE_BYTES,0,0};
+		assert(run(client)==B_OK);
+		return c.destination;
+	};
+	const auto first=allocate(a),second=allocate(b);
+	assert(first && second && first!=second && references==2);
+	c={}; c.version=N150_RENDER_VERSION; c.operation=N150_RENDER_READ;
+	c.size=4; c.destination=first;
+	assert(run(b)==B_ENTRY_NOT_FOUND);
+	++currentTeam;
+	assert(run(a)==B_NOT_ALLOWED);
+	--currentTeam;
+	assert(run(a)==B_OK);
+	assert(io->close(a)==B_OK && run(a)==B_FILE_ERROR && io->free(a)==B_OK);
+	c.destination=second;
+	assert(run(b)==B_OK);
+	assert(io->open(name,O_RDWR,&a)==B_OK && allocate(a)!=first);
+	c={}; c.version=N150_RENDER_VERSION; c.operation=N150_RENDER_FREE; c.destination=first;
+	assert(run(a)==B_ENTRY_NOT_FOUND);
+	assert(io->close(a)==B_OK && io->free(a)==B_OK);
+	assert(io->close(b)==B_OK && io->free(b)==B_OK);
+	clean();
+}
+}
+
+int main()
+{
+	Fake fake;
+	g=&fake;
+	CopyJob job(platform());
+	g->job=&job;
+	const Rect region{-3,4,154,89};
+	{
+		TiledRenderer renderer;
+		assert(renderer.open() && renderer.open() && opens==1 && allocations==2);
+		Bytes actual=pattern(),expected=actual;
+		for (int dx:{-26,0,9}) for (int dy:{-15,0,17}) {
+			reference(view(expected),dx,dy,view(expected),region,255);
+			assert(renderer.copy(view(actual),dx,dy,view(actual),region));
+			assert(actual==expected && renderer.active());
+		}
+		// Different origins, dimensions and pitches in a common allocation.
+		Surface sub{actual.data()+7,actual.size()-7,141,87,pitch-5};
+		Surface subReference=sub; subReference.pixels=expected.data()+7;
+		reference(view(expected),4,-3,subReference,region,255);
+		assert(renderer.copy(view(actual),4,-3,sub,region) && actual==expected);
+		const auto before=renderer.counts();
+		for (const int alpha:{0,1,127,254}) {
+			reference(view(expected),7,3,view(expected),region,uint8_t(alpha));
+			assert(renderer.composite(view(actual),7,3,view(actual),region,uint8_t(alpha)));
+			assert(actual==expected);
+		}
+		assert(renderer.counts().verifiedTiles==before.verifiedTiles && renderer.counts().cpuTiles>0);
+		const uint32_t color=0xff556677;
+		assert(renderer.fill(view(actual),{-5,3,140,110},color));
+		for (uint32_t y=3;y<height;++y) for (uint32_t x=0;x<135;++x)
+			memcpy(expected.data()+y*pitch+x*4,&color,4);
+		assert(actual==expected && allocations==2 && !renderer.counts().backendFailures);
+		const auto count=attempts;
+		assert(renderer.fill(view(actual),{INT32_MIN,INT32_MIN,1,1},color));
+		auto bad=view(actual); bad.bytes=1;
+		assert(!renderer.copy(bad,0,0,view(actual),region));
+		bad=view(actual); bad.pitch=UINT32_MAX;
+		assert(!renderer.fill(bad,region,color));
+		assert(actual==expected && attempts==count);
+		assert(renderer.close() && renderer.close() && !renderer.open());
+		assert(!renderer.fill(view(actual),region,color));
+	}
+	clean();
+	// Service mismatch on a middle tile, then independent source/destination
+	// corruption at readback. A disabled session never resubmits that tile.
+	for (unsigned fault=0;fault<3;++fault) {
+		Bytes actual=pattern(),expected=actual;
+		TiledRenderer renderer;
+		assert(renderer.open());
+		const auto start=attempts;
+		if (!fault) skipTile=start+3;
+		else corruptRead=fault;
+		reference(view(expected),9,7,view(expected),region,255);
+		assert(renderer.copy(view(actual),9,7,view(actual),region));
+		assert(!renderer.active() && !renderer.open() && actual==expected);
+		assert(attempts==start+(fault ? 1:3) && renderer.counts().verifiedTiles==(fault ? 0u:2u));
+		assert(renderer.counts().backendFailures==1 && renderer.counts().cpuTiles>0);
+		assert(renderer.close());
+		clean();
+	}
+	for (unsigned fault=0;fault<3;++fault) {
+		TiledRenderer renderer;
+		denySecond=fault==0;
+		blocked=fault==1;
+		assert(renderer.open()==(fault==2));
+		if (fault==2) failFree=true;
+		else {
+			Bytes actual=pattern();
+			assert(renderer.fill(view(actual),{0,0,1,1},0) && renderer.counts().cpuPixels==1);
+			assert(renderer.counts().verifiedTiles==0 && !renderer.open());
+		}
+		assert(renderer.close()==(fault!=2));
+		assert(renderer.close()==(fault!=2));
+		clean();
+	}
+	// The real adapter presents only an entirely verified clipped bitmap.
+	{
+		Bytes actual=pattern(),expected=actual;
+		const rgb_color color{0x11,0x33,0x55,0xff};
+		const uint32_t pixel=0xff113355;
+		const auto fill=[&](uint32_t w,uint32_t h,BRect rect) {
+			return n150_try_offscreen_solid_fill(actual.data(),w,h,pitch,B_RGB32,rect,color);
+		};
+		const auto prior=opens;
+		assert(!fill(width,height,{0,0,std::numeric_limits<float>::infinity(),1}));
+		assert(!fill(width,height,{-1,0,10,1}) && opens==prior);
+		assert(fill(64,32,{8,1,11,8}));
+		for (unsigned y=1;y<=8;++y) for (unsigned x=8;x<=11;++x)
+			memcpy(expected.data()+y*pitch+x*4,&pixel,4);
+		assert(actual==expected);
+		const BRect area{3,5,148,88};
+		skipTile=attempts+3;
+		assert(!fill(width,height,area) && actual==expected && attempts==skipTile);
+		failFree=true;
+		assert(!fill(width,height,area) && actual==expected);
+		assert(fill(width,height,area));
+		for (unsigned y=5;y<=88;++y) for (unsigned x=3;x<=148;++x)
+			memcpy(expected.data()+y*pitch+x*4,&pixel,4);
+		assert(actual==expected);
+		clean();
+	}
+	// A full logical surface requires 1140 private v1 tiles. Exhausting the
+	// real tag budget mid-way through the next frame must preserve pixels
+	// without a second LOAD or an unproved tag reset.
+	{
+		TiledRenderer renderer;
+		assert(renderer.open());
+		Bytes dst(1920*1200*4),src(dst.size(),0x41);
+		Surface d{dst.data(),dst.size(),1920,1200,7680},s=d; s.pixels=src.data();
+		const Rect all{0,0,1920,1200};
+		assert(renderer.fill(d,all,0x37373737) && dst==Bytes(dst.size(),0x37));
+		assert(renderer.counts().verifiedTiles==1140 && renderer.counts().cpuTiles==0);
+		assert(renderer.copy(d,0,0,s,all) && dst==src);
+		const auto counts=renderer.counts();
+		assert(counts.verifiedPixels+counts.cpuPixels==2*1920*1200);
+		assert(counts.backendFailures==1 && counts.cpuTiles && !renderer.active());
+		assert(g->writes==5*kBcsMaxTag && g->deletes==kBcsMaxTag);
+		assert(renderer.close());
+	}
+	clean();
+	clients();
+	puts("PASS TL09 M2 render-v1 -> native driver -> CopyJob, 2046 simulated loads, CPU fallback, clipping, overlap, two clients and close");
+}

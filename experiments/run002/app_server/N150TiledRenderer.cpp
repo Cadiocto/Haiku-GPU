@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: MIT
+#include "N150TiledRenderer.h"
+#include "RenderAbi.h"
+
+#include <algorithm>
+#include <fcntl.h>
+#include <new>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+namespace n150_render {
+namespace {
+constexpr uint32_t kWidth=N150_RENDER_MAX_WIDTH,kHeight=N150_RENDER_MAX_HEIGHT;
+constexpr uint32_t kPitch=N150_RENDER_MAX_PITCH,kBytes=N150_RENDER_SURFACE_BYTES;
+static_assert(kWidth*4==kPitch && kHeight*kPitch==kBytes
+	&& kBytes%N150_RENDER_CHUNK==0,"render v1 tile");
+uint8_t* pixel(Surface s,uint32_t x,uint32_t y)
+{
+	return s.pixels+size_t(y)*s.pitch+size_t(x)*4;
+}
+
+// Clip source and destination by the same shift. Widen before negating
+// INT32_MIN or adding an arbitrary caller extent.
+bool clip(int32_t d,int32_t s,uint32_t length,uint32_t dLimit,uint32_t sLimit,
+	uint32_t& dst,uint32_t& src,uint32_t& count)
+{
+	const int64_t lo=std::max<int64_t>({0,-int64_t(d),-int64_t(s)});
+	const int64_t hi=std::min<int64_t>({length,int64_t(dLimit)-d,int64_t(sLimit)-s});
+	if (hi<=lo) return false;
+	dst=uint32_t(d+lo); src=uint32_t(s+lo); count=uint32_t(hi-lo);
+	return true;
+}
+
+void paint(uint8_t* destination,const uint8_t* source,uint32_t width,uint32_t color,
+	uint8_t opacity)
+{
+	if (source && opacity==255) {
+		memmove(destination,source,size_t(width)*4);
+		return;
+	}
+	for (uint32_t x=0;x<width;++x,destination+=4) {
+		if (!source) memcpy(destination,&color,4);
+		else {
+			for (unsigned c=0;c<3;++c)
+				destination[c]=uint8_t((source[c]*opacity+destination[c]*(255-opacity)+127)/255);
+			destination[3]=0xff;
+			source+=4;
+		}
+	}
+}
+}
+
+bool Surface::valid() const
+{
+	if (!pixels || !width || !height || uint64_t(width)*4>pitch) return false;
+	const uint64_t extent=uint64_t(height-1)*pitch+uint64_t(width)*4;
+	return extent<=bytes && extent<=PTRDIFF_MAX && uintptr_t(pixels)<=UINTPTR_MAX-extent;
+}
+
+// Large staging arrays and the ioctl argument live on the heap per client.
+// The caller's bitmap is never DMA mapped. Only verified readback is copied
+// to it, and every failed tile is completed via an explicitly counted CPU path.
+struct TiledRenderer::Device {
+	int fd=-1;
+	uint64_t src=0,dst=0;
+	bool usable=false;
+	n150_render_command command;
+	uint8_t source[kBytes],result[kBytes],expected[kBytes];
+
+	void reset(uint32_t operation) {
+		memset(&command,0,sizeof(command));
+		command.version=N150_RENDER_VERSION;
+		command.operation=operation;
+	}
+	bool control() {
+		return ioctl(fd,N150_RENDER_CONTROL,&command,sizeof(command))==0;
+	}
+	bool allocate(uint64_t& handle) {
+		reset(N150_RENDER_ALLOC);
+		command.size=kBytes;
+		command.blt={N150_RENDER_VERSION,0,N150_RENDER_FORMAT_XRGB8888,
+			kWidth,kHeight,0,kPitch,0,0,0,kBytes,0,0};
+		if (!control() || !command.destination) return false;
+		handle=command.destination;
+		return true;
+	}
+	bool initialize() {
+		fd=::open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+		if (fd<0) return false;
+		reset(N150_RENDER_QUERY);
+		constexpr uint32_t need=N150_RENDER_CAP_SURFACES|N150_RENDER_CAP_XRGB8888
+			|N150_RENDER_CAP_FILL|N150_RENDER_CAP_COPY;
+		if (!control() || (command.capabilities&need)!=need
+			|| (command.backendState!=N150_RENDER_BACKEND_NOT_STARTED
+				&& command.backendState!=N150_RENDER_BACKEND_READY)) return false;
+		if (!allocate(src) || !allocate(dst) || src==dst) return false;
+		usable=true;
+		return true;
+	}
+	bool release() {
+		if (fd<0) return true;
+		bool clean=true;
+		for (const auto handle:{dst,src}) {
+			if (!handle) continue;
+			reset(N150_RENDER_FREE);
+			command.destination=handle;
+			if (!control()) clean=false;
+		}
+		return ::close(fd)==0 && clean;
+	}
+	bool transfer(uint64_t handle,uint32_t operation,uint8_t* data,bool compare=false) {
+		for (uint32_t i=0;i<kBytes;i+=N150_RENDER_CHUNK) {
+			reset(operation);
+			command.destination=handle;
+			command.offset=i;
+			command.size=N150_RENDER_CHUNK;
+			if (operation==N150_RENDER_WRITE) memcpy(command.data,data+i,command.size);
+			if (!control()) return false;
+			if (operation==N150_RENDER_READ) {
+				if (compare) {
+					if (memcmp(data+i,command.data,N150_RENDER_CHUNK)) return false;
+				} else memcpy(data+i,command.data,N150_RENDER_CHUNK);
+			}
+		}
+		return true;
+	}
+	bool run(uint8_t* output,uint32_t outPitch,const uint8_t* input,uint32_t inPitch,
+		uint32_t width,uint32_t height,uint32_t color) {
+		memset(source,0x35,kBytes);
+		memset(expected,0x6a,kBytes);
+		memset(result,0x6a,kBytes);
+		for (uint32_t y=0;y<height;++y) {
+			const auto at=y*kPitch;
+			if (input) memcpy(source+at,input+size_t(y)*inPitch,width*4);
+			paint(expected+at,input ? source+at:nullptr,width,color,255);
+			for (uint32_t i=at;i<at+width*4;++i) result[i]=expected[i]^0xff;
+		}
+		if ((input && !transfer(src,N150_RENDER_WRITE,source))
+			|| !transfer(dst,N150_RENDER_WRITE,result)) return false;
+		reset(input ? N150_RENDER_COPY:N150_RENDER_FILL);
+		command.source=input ? src:0;
+		command.destination=dst;
+		command.blt={N150_RENDER_VERSION,input ? N150_RENDER_BLT_COPY:N150_RENDER_BLT_FILL,
+			N150_RENDER_FORMAT_XRGB8888,width,height,input ? kPitch:0u,kPitch,0,0,
+			input ? kBytes:0u,kBytes,color,0};
+		if (!control() || !transfer(dst,N150_RENDER_READ,result)
+			|| memcmp(result,expected,kBytes)
+			|| (input && !transfer(src,N150_RENDER_READ,source,true))) return false;
+		for (uint32_t y=0;y<height;++y)
+			memcpy(output+size_t(y)*outPitch,result+y*kPitch,width*4);
+		return true;
+	}
+};
+
+TiledRenderer::~TiledRenderer() { close(); }
+bool TiledRenderer::active() const { return fDevice && fDevice->usable; }
+
+bool TiledRenderer::open()
+{
+	if (fClosed || fAttempted) return active();
+	fAttempted=true;
+	fDevice=new(std::nothrow) Device;
+	if (fDevice && fDevice->initialize()) return true;
+	++fCounts.backendFailures;
+	if (fDevice) {
+		fClean=fDevice->release();
+		delete fDevice;
+		fDevice=nullptr;
+	}
+	return false;
+}
+
+bool TiledRenderer::close()
+{
+	fClosed=true;
+	if (fDevice) {
+		fClean=fDevice->release();
+		delete fDevice;
+		fDevice=nullptr;
+	}
+	return fClean;
+}
+
+bool TiledRenderer::fill(Surface d,Rect r,uint32_t color,ScreenDamage* damage)
+{
+	return draw(d,r.x,r.y,nullptr,r,color,255,damage);
+}
+
+bool TiledRenderer::copy(Surface d,int32_t dx,int32_t dy,Surface s,Rect r,ScreenDamage* damage)
+{
+	return composite(d,dx,dy,s,r,255,damage);
+}
+
+bool TiledRenderer::composite(Surface d,int32_t dx,int32_t dy,Surface s,Rect r,
+	uint8_t opacity,ScreenDamage* damage)
+{
+	return draw(d,dx,dy,&s,r,0,opacity,damage);
+}
+
+bool TiledRenderer::draw(Surface d,int32_t dx,int32_t dy,const Surface* input,Rect r,
+	uint32_t color,uint8_t opacity,ScreenDamage* damage)
+{
+	if (fClosed || !d.valid() || (input && !input->valid())
+		|| (damage && (!damage->ready() || d.width!=1920 || d.height!=1200))) return false;
+	Surface s=input ? *input:d;
+	uint32_t x,y,sx,sy,width,height;
+	if (!opacity || !clip(dx,r.x,r.width,d.width,s.width,x,sx,width)
+		|| !clip(dy,r.y,r.height,d.height,s.height,y,sy,height)) return true;
+
+	// Overlapping views can have different pitches, origins or directions.
+	// Snapshot just the clipped source before the first destination store.
+	// An allocation failure leaves both destination and damage unchanged.
+	uint8_t* saved=nullptr;
+	if (input) {
+		const auto a=uintptr_t(pixel(s,sx,sy)),b=uintptr_t(pixel(d,x,y));
+		const size_t row=size_t(width)*4;
+		if (a<b+size_t(height-1)*d.pitch+row && b<a+size_t(height-1)*s.pitch+row) {
+			saved=static_cast<uint8_t*>(malloc(row*height));
+			if (!saved) return false;
+			for (uint32_t j=0;j<height;++j)
+				memcpy(saved+j*row,pixel(s,sx,sy+j),row);
+			s={saved,row*height,width,height,uint32_t(row)};
+			sx=sy=0;
+		}
+	}
+	for (uint32_t j=0;j<height;) {
+		const auto h=std::min(height-j,kHeight);
+		for (uint32_t i=0;i<width;) {
+			const auto w=std::min(width-i,kWidth);
+			auto* dst=pixel(d,x+i,y+j);
+			const auto* src=input ? pixel(s,sx+i,sy+j):nullptr;
+			bool verified=false;
+			if (opacity==255 && active()) {
+				verified=fDevice->run(dst,d.pitch,src,s.pitch,w,h,color);
+				if (!verified) {
+					fDevice->usable=false;
+					++fCounts.backendFailures;
+				}
+			}
+			if (verified) {
+				++fCounts.verifiedTiles;
+				fCounts.verifiedPixels+=w*h;
+			} else {
+				for (uint32_t k=0;k<h;++k)
+					paint(dst+size_t(k)*d.pitch,src ? src+size_t(k)*s.pitch:nullptr,w,color,opacity);
+				++fCounts.cpuTiles;
+				fCounts.cpuPixels+=w*h;
+			}
+			i+=w;
+		}
+		j+=h;
+	}
+	free(saved);
+	return !damage || damage->add({int32_t(x),int32_t(y),width,height});
+}
+} // namespace n150_render
