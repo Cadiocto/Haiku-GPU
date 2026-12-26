@@ -56,3 +56,20 @@ RCS owner before Iris can use either route.
 From the repository root, run `bash tests/run002-buffer-lab/check.sh` for
 the driver hooks or `bash experiments/run002/run-host-tests.sh` for the
 host suite including the pinned RCS tests. Neither test submits GPU work.
+
+## Desktop OpenGL reference on a Linux host
+
+Run `bash test-egl-reference.sh EGL-Registry OpenGL-Registry` with local
+clones of [EGL-Registry](https://github.com/KhronosGroup/EGL-Registry)
+and [OpenGL-Registry](https://github.com/KhronosGroup/OpenGL-Registry).
+The script exports the required headers at the commits recorded in the
+script and uses the installed Mesa llvmpipe with EGL surfaceless pbuffers.
+It does not build or load a Haiku module.
+
+The reference uploads the 48 bytes of vertices from the RCS staging
+function, draws with a GLSL 330 vertex and fragment program, then waits
+on GLsync before mapping either pixel pack buffer for reuse. Every BGRA
+word is checked against an independent triangle edge test. On diagonal
+centers either triangle color or the untouched clear color is allowed.
+A GL fence supplies no proof of completion for a native RCS job. In this
+test the native status must remain Pending for every frame.

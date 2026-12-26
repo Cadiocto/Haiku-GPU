@@ -1,0 +1,4 @@
+Headers aa39a34729e6d20b0b982e279c351976a5c91075
+Headers 6af574a14089ccfee87efe230ebcdd8742859813
+EGL 1.5 renderer=llvmpipe (LLVM 19.1.7, 256 bits) OpenGL=4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+PASS software GL 64 readbacks, four RCS vertex sets, 192 stale-image controls, native RCS pending

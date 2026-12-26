@@ -1,3 +1,9 @@
+## 2026-12-27 00:23 +05 · RUN002 CP37-D · TL10 · Независимый эталон OpenGL для сцены RCS
+
+Вне сборки Live №103 добавлен тест rcs/test-egl-reference.sh. На Linux с закреплёнными Khronos EGL-Registry и OpenGL-Registry, GCC 14.2, UBSan, EGL 1.5 и OpenGL 4.5 Mesa llvmpipe rc=0. Вершины получены из stageMappedRcs, выполнены 64 чтения BGRA через два PBO и GLsync. Проверены все пиксели и 192 случая старого изображения. Во всех кадрах нативный RCS остался Pending. Результат в evidence/TL10/egl-host.log. Iris на целевой ОС не запущен. Образ и набор исходников работающего раннера зафиксированы на bc9a915c99074d20b76657351d104057b7988ddb. Запуск 51996289212, попытка 1, этап 1 в работе. Следом проверка результатов CP35, нативной сборки и образа.
+
+Ветка fix/intel-extreme-n150. Проверенный родитель c910c5ae07f03fdb2425936e0d5539aabd3edfbc. PHYSICAL HOLD.
+
 ## 2026-12-27 00:21 +05 · RUN002 CP37-D · TL10 · Сборка Live №103 зарегистрирована
 
 GitHub Actions Run ID 51996289212, попытка 1, SHA bc9a915c99074d20b76657351d104057b7988ddb, статус in_progress. https://github.com/Cadiocto/Haiku-GPU/actions/runs/51996289212
