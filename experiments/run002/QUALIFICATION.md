@@ -1,3 +1,15 @@
+## 2026-12-26 22:59 +05 · RUN002 CP37-D · TL09 · Live №102 · сборка и извлечённый образ
+
+[Actions 51984804088](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51984804088), attempt 1, все 16 шагов успешны. Исходники 19c5c7390d9febb78b738943d5a328faaf4fa52a, дерево 00ab00a0cc0c660ff4a398810a067601c4a441e3. Оба исходных архива получены и сверены с GitHub. Срок Actions до 26 марта 2027, 17:46:29 UTC по метаданным на момент проверки.
+
+- [Live ZIP 17927021386](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51984804088/artifacts/17927021386), 323826183 байта, SHA-256 f9954bc097434f5423a06e6be661a26834d49564e252ed6c00261b8164e8f599.
+- [Диагностика 17926703723](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51984804088/artifacts/17926703723), 1312899 байт, SHA-256 de745f9cc670419fdc7dec2dd8f12273334d12766c15700b13a160cad89bf8c9.
+- ISO, 323813376 байт, SHA-256 fccd25acabaae6d0f5c99f615c7bf956859a4eceb1210c4ffb1063851af1b082.
+
+105 сумм, EFI GOP, RC2, экспорты, связность, 93 проверенных операнда с 93 отрицательными контролями, стек open → probe 4648, до discover с локальными вызовами 3104. Сохранены квитанции в experiments/run002/evidence/TL09-102-REVIEW. Из BFS извлечены ядро, активные модули и скрипт. В коде ioInvalidate обнаружены две отдельные ветви вызова shadowIntact, анализатор требовал одну. Следующий шаг — проверить обе на ELF №102 с отрицательными контролями, закончить повторную сверку HPKG. Отдельная сборка 51985785440 из 4acafa8170f450a76064ad502edbee00ea2dd9f1 началась после №102. Физических результатов №102 пока нет.
+
+Ветка fix/intel-extreme-n150. Проверенный родитель 2a35a6f9ce1e196b5581be000ca2654bf7049b37. PHYSICAL HOLD.
+
 ## 2026-12-26 22:54 +05 · RUN002 CP37-D · TL09 · M2–M8 · нативные компоненты · Actions №1
 
 Запущен [GitHub Actions №1](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51985785440). Run ID 51985785440, attempt 1, SHA 4acafa8170f450a76064ad502edbee00ea2dd9f1, дерево accd37042318519d04ae06a052b18379d2c46de3. Сверены событие push и ветка. На момент записи статус pending. Общая блокировка n150-build. Для продолжения проверить gh run view 51985785440 --repo Cadiocto/Haiku-GPU, при ошибке разобрать журнал первого отказа. До проверки конечных артефактов и независимой приёмки загрузки нет.

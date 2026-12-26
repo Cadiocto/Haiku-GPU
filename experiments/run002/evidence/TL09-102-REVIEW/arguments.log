@@ -1,0 +1,95 @@
+timeOrigin launch 0x20bb6 call 94e0 <system_time@plt>
+checkPrepare launch 0x20bbb cmp 0x16826(%rip),%rax # 373e8 <(anonymous namespace)::sTrace+0x8>
+logSubmit launch 0x20bc9 mov %rax,0x16820(%rip) # 373f0 <(anonymous namespace)::sTrace+0x10>
+floor launch 0x20bd0 mov %rax,%rcx
+rejectRegression launch 0x20bd3 jb 20be8 <(anonymous namespace)::launch()+0x1988>
+maxStart launch 0x20bd5 movabs $0x7ffffffffffea06f,%rax
+compareStart launch 0x20bdf cmp %rcx,%rax
+startBound launch 0x20be2 jae 2169b <(anonymous namespace)::launch()+0x243b>
+shutdown launch 0x216ad je 218ec <(anonymous namespace)::launch()+0x268c>
+deadline launch 0x218ec lea 0x15f90(%rcx),%rdx
+client launch 0x218f6 mov $0x1,%esi
+spillFloor launch 0x218fb mov %rcx,-0x268(%rbp)
+spillDeadline launch 0x21909 mov %rdx,-0x260(%rbp)
+submitOwner launch 0x21910 call 99c0 <n150_copy::CandidateEngineOwner::submit(unsigned long, unsigned long, unsigned long)@plt>
+reloadFloor launch 0x2191c mov -0x268(%rbp),%rcx
+pollAddress launch 0x21926 lea -0x218(%rbp),%rax
+requireSubmit launch 0x2192d cmp $0x6,%r8d
+pollSpill launch 0x21931 mov %rax,-0x248(%rbp)
+firstClock launch 0x2194c call 94e0 <system_time@plt>
+floorRestore launch 0x21968 mov -0x270(%rbp),%r13
+firstPoll launch 0x2197c jmp 219ab <(anonymous namespace)::launch()+0x274b>
+retryLimit launch 0x21980 cmpl $0x3e7,-0x258(%rbp)
+retryStop launch 0x2198a je 219ff <(anonymous namespace)::launch()+0x279f>
+delay launch 0x2198c mov $0x64,%edi
+snooze launch 0x21991 call 95a0 <snooze@plt>
+retryClock launch 0x21996 call 94e0 <system_time@plt>
+retryCompare launch 0x2199b cmp -0x218(%rbp),%rax
+retryRollback launch 0x219a2 jb 219ff <(anonymous namespace)::launch()+0x279f>
+pollPointer launch 0x219ab mov -0x248(%rbp),%rdx
+pollEvidence launch 0x219b2 mov %r14,%rsi
+pollEntry launch 0x219b8 mov %rax,-0x218(%rbp)
+pollOwner launch 0x219bf call 9b00 <n150_copy::CandidateEngineOwner::poll(n150_copy::Check&, unsigned long const*)@plt>
+pending launch 0x219c4 cmp $0x7,%eax
+busy launch 0x219cd cmp $0x2,%eax
+pollReload launch 0x219e1 mov -0x218(%rbp),%rdx
+deadlineReload launch 0x219e8 mov -0x260(%rbp),%rax
+expiry launch 0x219ef cmp %rax,%rdx
+late launch 0x219f2 setae %al
+backwards launch 0x219f5 cmp %r13,%rdx
+old launch 0x219f8 setb %dl
+retryGate launch 0x219fd je 21980 <(anonymous namespace)::launch()+0x2720>
+quarantine launch 0x21a0d mov $0xa,%r8d
+adjustThisSubmit owner.submit 0x1e5a0 add $0x4930,%rdi
+submitSession owner.submit 0x1e5a7 jmp 9740 <n150_copy::NativeCopySession::submit(unsigned long, unsigned long, unsigned long)@plt>
+adjustThisPoll owner.poll 0x1e5b0 add $0x4930,%rdi
+pollSession owner.poll 0x1e5b7 jmp 95d0 <n150_copy::NativeCopySession::poll(n150_copy::Check&, unsigned long const*)@plt>
+takeDeadline session.submit 0x1cbb6 mov %rdx,%r14
+takeClient session.submit 0x1cbbb mov %rsi,%r13
+compareSearch session.submit 0x1cc18 cmp 0x830(%rdi),%rcx
+compareTimeline session.submit 0x1cc3a cmp (%rax),%rcx
+observeTimeline session.submit 0x1cc43 mov %rcx,(%rax)
+keepFloor session.submit 0x1cc6b mov %rcx,-0x48(%rbp)
+reloadStart session.submit 0x1cd34 mov -0x48(%rbp),%rcx
+saveDeadline session.submit 0x1cd38 mov %r14,0x4c0(%rbx)
+observerAddress session.submit 0x1cd3f lea -0x40(%rbp),%r12
+saveFloor session.submit 0x1cd4d mov %rcx,0x4b8(%rbx)
+buildObserver session.submit 0x1cd54 call 9ab0 <n150_copy::NativeCopyController::observer()@plt>
+observer session.submit 0x1cd59 mov %r12,%rcx
+passDeadline session.submit 0x1cd5c mov %r14,%rdx
+passClient session.submit 0x1cd5f mov %r13,%rsi
+submitQueue session.submit 0x1cd69 call 9720 <n150_copy::CopyJob::submit(unsigned long, unsigned long, n150_copy::JobObserver const&)@plt>
+takeCheck session.poll 0x1c786 mov %rsi,%r14
+preservePointer session.poll 0x1c7b4 mov %rdx,%r12
+readEntry session.poll 0x1c7c8 mov (%rdx),%rdx
+compareEntry session.poll 0x1c7d4 cmp (%rax),%rdx
+recordEntry session.poll 0x1c7dd mov %rdx,(%rax)
+passCheck session.poll 0x1c8bf mov %r14,%rsi
+passPointer session.poll 0x1c8c9 mov %r12,%rdx
+pollQueue session.poll 0x1c8cc call 9ae0 <n150_copy::CopyJob::poll(n150_copy::Check&, unsigned long const*)@plt>
+queueDeadline job.submit 0x294cb mov %rdx,%r13
+queueObserver job.submit 0x294f0 mov %rcx,%r12
+checkClient job.submit 0x29501 cmp %rsi,0xc0(%rdi)
+installDeadline job.submit 0x29585 mov %r13,0xb8(%rbx)
+keepEntry job.poll 0x28de5 mov %rdx,%rbx
+tryLock job.poll 0x28df6 xchg %al,(%rdx)
+gotLock job.poll 0x28dfa je 28e30 <n150_copy::CopyJob::poll(n150_copy::Check&, unsigned long const*)+0x60>
+queueBusy job.poll 0x28e01 mov (%rbx),%rcx
+acquireFloor job.poll 0x28e04 mov 0xc8(%rdi),%rdx
+onLost job.poll 0x28e0b mov $0xa,%eax
+busyCompare job.poll 0x28e10 cmp %rdx,%rcx
+busyReject job.poll 0x28e13 jb 28e1a <n150_copy::CopyJob::poll(n150_copy::Check&, unsigned long const*)+0x4a>
+busyReturn job.poll 0x28e15 mov $0x2,%eax
+sample job.poll 0x28e54 call *0x50(%r14)
+pollCheck job.poll 0x28e64 mov (%rbx),%rax
+queueFloor job.poll 0x28e67 cmp 0xc8(%r14),%rax
+earlySample job.poll 0x28e6e jb 29100 <n150_copy::CopyJob::poll(n150_copy::Check&, unsigned long const*)+0x330>
+compareLatest job.poll 0x28e74 cmp %rax,%r12
+latestLost job.poll 0x28e77 jb 29100 <n150_copy::CopyJob::poll(n150_copy::Check&, unsigned long const*)+0x330>
+loadDeadline job.poll 0x28e7d mov 0xb8(%r14),%rdx
+atEntry job.poll 0x28e84 cmp %rdx,%rax
+entryLate job.poll 0x28e87 jae 29100 <n150_copy::CopyJob::poll(n150_copy::Check&, unsigned long const*)+0x330>
+now job.poll 0x28e8d cmp %rdx,%r12
+nowLate job.poll 0x28e90 jae 29100 <n150_copy::CopyJob::poll(n150_copy::Check&, unsigned long const*)+0x330>
+ELF_SHA256 a6fdc7f09b396e9a1d6e402c8fbd9c20647494ff75d115e503c882bec994c111
+TL08_ABI_ARGUMENTS=PASS REACHABLE_SITES=93 EDGES=6 NEGATIVE=93 STATIC_ONLY

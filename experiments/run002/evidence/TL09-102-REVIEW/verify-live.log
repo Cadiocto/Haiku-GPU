@@ -1,0 +1,7 @@
+Recomputed 105 checksums across two archives.
+BUILD_SHA=19c5c7390d9febb78b738943d5a328faaf4fa52a
+RUN_ID=51984804088
+ISO_BYTES=323813376
+ISO_SHA256=fccd25acabaae6d0f5c99f615c7bf956859a4eceb1210c4ffb1063851af1b082
+KERNEL_SHA256=eb7a7c90826cfaf58538509b2f64c9deaa592aabfe35c8a8ab5a9d70279e18a6
+STATIC_ARTIFACTS=PASS. Hardware status remains untested.

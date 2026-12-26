@@ -1,0 +1,5 @@
+TL08 model: Full and NonPresent agree on 26 selected fields at 3 positions. Good controls 3/3.
+These shared fields do not establish PTE type or ownership on the device.
+bcs-final PASS 20 modeled cases including 2 pairs, 7 partial restores, 7 conflicts and guard
+full-final PASS 20 modeled cases including 2 pairs, 7 partial restores, 7 conflicts and guard
+full-service PASS 20 modeled cases including 2 pairs, 7 partial restores, 7 conflicts and guard

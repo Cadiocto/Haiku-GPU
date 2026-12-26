@@ -1,0 +1,193 @@
+{
+  "id": 51984804088,
+  "name": "CP37-D BCS0 Offline Pipeline",
+  "node_id": "WFR_kwLOWZszPM8AAAAMGoko-A",
+  "head_branch": "fix/intel-extreme-n150",
+  "head_sha": "19c5c7390d9febb78b738943d5a328faaf4fa52a",
+  "path": ".github/workflows/n150-offline-pipeline.yml",
+  "display_title": "RUN002 TL09 require native GGTT v4 custody and scan evidence in CP37-…",
+  "run_number": 102,
+  "event": "push",
+  "status": "completed",
+  "conclusion": "success",
+  "workflow_id": 463897457,
+  "check_suite_id": 140532463505,
+  "check_suite_node_id": "CS_kwDOWZszPM8AAAAguGM3kQ",
+  "url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/runs/51984804088",
+  "html_url": "https://github.com/Cadiocto/Haiku-GPU/actions/runs/51984804088",
+  "pull_requests": [],
+  "created_at": "2026-12-26T17:46:29Z",
+  "updated_at": "2026-12-26T17:57:35Z",
+  "run_attempt": 1,
+  "referenced_workflows": [],
+  "run_started_at": "2026-12-26T17:46:29Z",
+  "jobs_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/runs/51984804088/jobs",
+  "logs_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/runs/51984804088/logs",
+  "check_suite_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/check-suites/140532463505",
+  "artifacts_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/runs/51984804088/artifacts",
+  "cancel_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/runs/51984804088/cancel",
+  "rerun_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/runs/51984804088/rerun",
+  "previous_attempt_url": null,
+  "workflow_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/workflows/463897457",
+  "repository": {
+    "full_name": "Cadiocto/Haiku-GPU"
+  },
+  "jobs": [
+    {
+      "id": 160729306111,
+      "run_id": 51984804088,
+      "workflow_name": "CP37-D BCS0 Offline Pipeline",
+      "head_branch": "fix/intel-extreme-n150",
+      "run_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/runs/51984804088",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOWZszPM8AAAAlbDaT_w",
+      "head_sha": "19c5c7390d9febb78b738943d5a328faaf4fa52a",
+      "url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/jobs/160729306111",
+      "html_url": "https://github.com/Cadiocto/Haiku-GPU/actions/runs/51984804088/job/160729306111",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-26T17:46:30Z",
+      "started_at": "2026-12-26T17:46:32Z",
+      "completed_at": "2026-12-26T17:57:34Z",
+      "name": "offline-bcs0",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-26T17:46:32Z",
+          "completed_at": "2026-12-26T17:46:33Z"
+        },
+        {
+          "name": "Checkout candidate branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-26T17:46:33Z",
+          "completed_at": "2026-12-26T17:46:36Z"
+        },
+        {
+          "name": "Stage 0 — repository integrity",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-26T17:46:36Z",
+          "completed_at": "2026-12-26T17:46:36Z"
+        },
+        {
+          "name": "Checkout pinned RenkuOS source",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-26T17:46:36Z",
+          "completed_at": "2026-12-26T17:46:54Z"
+        },
+        {
+          "name": "Verify pinned RenkuOS checkout",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-26T17:46:54Z",
+          "completed_at": "2026-12-26T17:46:55Z"
+        },
+        {
+          "name": "Stage 1 — CP37-D BCS0 host qualification",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-26T17:46:55Z",
+          "completed_at": "2026-12-26T17:50:03Z"
+        },
+        {
+          "name": "Stage 2 — CP35 immutable baseline replay",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-26T17:50:03Z",
+          "completed_at": "2026-12-26T17:50:34Z"
+        },
+        {
+          "name": "Stage 3 — BCS0-only disposable source and image staging",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-26T17:50:34Z",
+          "completed_at": "2026-12-26T17:50:35Z"
+        },
+        {
+          "name": "Stage 4 — exact native BCS0 Jam targets and minimum-anyboot",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-26T17:50:35Z",
+          "completed_at": "2026-12-26T17:57:21Z"
+        },
+        {
+          "name": "Stage 5 — native output inventory and RC2 qualification",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-26T17:57:21Z",
+          "completed_at": "2026-12-26T17:57:22Z"
+        },
+        {
+          "name": "Stage 6 — HPKG, EFI/ESP and unbooted BCS0 Live ISO",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-26T17:57:22Z",
+          "completed_at": "2026-12-26T17:57:28Z"
+        },
+        {
+          "name": "Upload qualified unbooted BCS0 Live ISO",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-26T17:57:28Z",
+          "completed_at": "2026-12-26T17:57:30Z"
+        },
+        {
+          "name": "Upload offline qualification diagnostics",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-26T17:57:30Z",
+          "completed_at": "2026-12-26T17:57:32Z"
+        },
+        {
+          "name": "Post Checkout pinned RenkuOS source",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 25,
+          "started_at": "2026-12-26T17:57:32Z",
+          "completed_at": "2026-12-26T17:57:32Z"
+        },
+        {
+          "name": "Post Checkout candidate branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 26,
+          "started_at": "2026-12-26T17:57:32Z",
+          "completed_at": "2026-12-26T17:57:32Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 27,
+          "started_at": "2026-12-26T17:57:32Z",
+          "completed_at": "2026-12-26T17:57:32Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/check-runs/160729306111",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "runner_id": 1000000950,
+      "runner_name": "GitHub Actions 1000000950",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    }
+  ]
+}

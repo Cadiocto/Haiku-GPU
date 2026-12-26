@@ -1,0 +1,21 @@
+TL08_ELF_SHA256=a6fdc7f09b396e9a1d6e402c8fbd9c20647494ff75d115e503c882bec994c111
+TL08_METHOD address=0x1e5a0 n150_copy::CandidateEngineOwner::submit(unsigned long, unsigned long, unsigned long)
+TL08_METHOD address=0x1cbb0 n150_copy::NativeCopySession::submit(unsigned long, unsigned long, unsigned long)
+TL08_METHOD address=0x294c0 n150_copy::CopyJob::submit(unsigned long, unsigned long, n150_copy::JobObserver const&)
+TL08_METHOD address=0x1e5b0 n150_copy::CandidateEngineOwner::poll(n150_copy::Check&, unsigned long const*)
+TL08_METHOD address=0x1c780 n150_copy::NativeCopySession::poll(n150_copy::Check&, unsigned long const*)
+TL08_METHOD address=0x28dd0 n150_copy::CopyJob::poll(n150_copy::Check&, unsigned long const*)
+TL08_EDGE pc=0x210f7 kind=plt tail=0 (anonymous namespace)::launch() -> n150_copy::confirmBootGrant(n150_copy::PrepareDiagnostic const&)
+TL08_EDGE pc=0x21910 kind=plt tail=0 (anonymous namespace)::launch() -> n150_copy::CandidateEngineOwner::submit(unsigned long, unsigned long, unsigned long)
+TL08_EDGE pc=0x1e5a7 kind=plt tail=1 n150_copy::CandidateEngineOwner::submit(unsigned long, unsigned long, unsigned long) -> n150_copy::NativeCopySession::submit(unsigned long, unsigned long, unsigned long)
+TL08_EDGE pc=0x1cd69 kind=plt tail=0 n150_copy::NativeCopySession::submit(unsigned long, unsigned long, unsigned long) -> n150_copy::CopyJob::submit(unsigned long, unsigned long, n150_copy::JobObserver const&)
+TL08_EDGE pc=0x219bf kind=plt tail=0 (anonymous namespace)::launch() -> n150_copy::CandidateEngineOwner::poll(n150_copy::Check&, unsigned long const*)
+TL08_EDGE pc=0x1e5b7 kind=plt tail=1 n150_copy::CandidateEngineOwner::poll(n150_copy::Check&, unsigned long const*) -> n150_copy::NativeCopySession::poll(n150_copy::Check&, unsigned long const*)
+TL08_EDGE pc=0x1c8cc kind=plt tail=0 n150_copy::NativeCopySession::poll(n150_copy::Check&, unsigned long const*) -> n150_copy::CopyJob::poll(n150_copy::Check&, unsigned long const*)
+TL08_INLINE not separately observable n150_copy::NativeGpuMmio::limitWrites(unsigned long, unsigned long)
+TL08_INLINE not separately observable n150_copy::CandidateEngineOwner::traceBoot(unsigned long)
+TL08_INLINE not separately observable n150_copy::NativeCopySession::traceBoot(unsigned long)
+TL08_INLINE not separately observable n150_copy::CandidateEngineOwner::proofClock() const
+TL08_INLINE not separately observable n150_copy::NativeCopySession::proofClock() const
+TL08_INLINE not separately observable n150_copy::CopyJob::proofClock() const
+TL08_CPP_ABI=PASS files=9 changed=5 unchanged_submit=1 static_only=1
