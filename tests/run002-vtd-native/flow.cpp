@@ -31,6 +31,27 @@ extern int runReport(int);
 #include <cassert>
 #include <initializer_list>
 #include <cstdio>
+#include <cstdarg>
+static char preparation[256];
+static unsigned summaries,diagnostics,merges,missingCache;
+static bool omitTraceV4;
+void dprintf(const char* fmt,...)
+{
+	char line[256];
+	va_list ap;
+	va_start(ap,fmt);
+	const auto n=vsnprintf(line,sizeof line,fmt,ap);
+	va_end(ap);
+	assert(n>0 && size_t(n)<sizeof line);
+	if (!strncmp(line,"n150_final ",11)) ++summaries;
+	if (!strncmp(line,"n150_prepare ",13)) {
+		++diagnostics;
+		strcpy(preparation,line);
+	}
+	if (strstr(line,"n150_execution_final merged=1 ")) ++merges;
+	if (strstr(line,"n150_cache_final v4=unavailable")) ++missingCache;
+	fputs(line,stdout);
+}
 #include <sys/wait.h>
 #include <unistd.h>
 using namespace n150_copy;
@@ -379,7 +400,11 @@ status_t get_module(const char* name,module_info** out)
 	}
 	else if (!strcmp(name,RENKU_N150_PLATFORM_CONTRACT)) *out=modules[0];
 	else if (!strcmp(name,RENKU_N150_PLATFORM_REPORT_V3)) *out=modules[1];
-	else if (!strcmp(name,RENKU_N150_PLATFORM_REPORT_V4)) *out=modules[2];
+	else if (!strcmp(name,RENKU_N150_BOOT_TRACE)) *out=&gN150BootTrace.info;
+	else if (!strcmp(name,RENKU_N150_PLATFORM_REPORT_V4)) {
+		if (omitTraceV4) return B_NOT_SUPPORTED;
+		*out=modules[2];
+	}
 	else if (!strcmp(name,RENKU_N150_BOOT_EXERCISE))
 		*out=isExercise()?&gN150BootExercise.info:&exercise.info;
 	else if (isExercise() && !strcmp(name,RENKU_N150_BOOT_PROFILE))
@@ -951,12 +976,26 @@ static void checkPresence()
 	assert(view->info.ops(B_MODULE_UNINIT)==B_OK);
 }
 
+
+static unsigned layout93;
+static uint64_t before93[512]{};
 static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 {
 	const char* scenarios[]={"end-touch","bad-copy","bad-fill","revoke-in-pair",
 		"lose-in-pair","late-pixel","prior-alias","no-csb","final-loss","before-root","mid-root","uncertain","mirror",
 		"put-display","put-aml","put-scope","put-pci","put-profile","put-proof","probe-display","probe-dmar","scope-dmar"};
 	const char* scenario=scenarios[kind-Joined];
+    // Deliberately vary only simulated GGTT content. No real PTE is read.
+    for (unsigned j=0;j<512;++j) {
+        uint64_t value=0;
+        if (layout93==1 && j>=7) value=1;
+        if (layout93==2) value=1;
+        if (layout93==3 && (j%4)==3) value=1;
+        if (layout93==4 && j==450) value=UINT64_MAX;
+        if (layout93==5 && j>=6) value=1;
+        if (layout93==6) value=2;
+        nativeGtt[j]=before93[j]=value;
+    }
 	va=kVaLimit-(2u<<20);
 	reg(0x2229c)=8; reg(0x223a0)=0x303; reg(0x22080)=0x24000;
 	reg(0x400c)=0x31;
@@ -967,7 +1006,7 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		if (!live) return;
 		modelPost();
 		if (boot==MidRoot && f.get<uint64_t>(32)!=fw && !f.entered) panelRevoke(1);
-		static uint64_t old[7]{};
+		static uint64_t old[7]{before93[0],before93[1],before93[2],before93[3],before93[4],before93[5],before93[6]};
 		for (unsigned i=0;i<7;++i) {
 			if (old[i]!=nativeGtt[i]) {
 				++(nativeGtt[i] ? ggttSet : ggttClear);
@@ -976,7 +1015,30 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		}
 		f.step();
 	};
+	gN150BootTrace.emit(); // premature requests cannot consume a terminal
+	assert(!summaries && !diagnostics);
+	omitTraceV4=layout93==1;
 	const auto rc=panelOpen(&actual,gN150BootExercise.start_once,step,scenario);
+	omitTraceV4=false;
+	module_info* trace=nullptr;
+	assert(get_module(RENKU_N150_BOOT_TRACE,&trace)==B_OK && trace==&gN150BootTrace.info);
+	reinterpret_cast<n150_candidate_boot_trace*>(trace)->emit();
+	reinterpret_cast<n150_candidate_boot_trace*>(trace)->emit();
+	assert(put_module(RENKU_N150_BOOT_TRACE)==B_OK);
+	assert(missingCache==unsigned(layout93==1));
+	assert(summaries==1 && diagnostics==1);
+	if (kind==Joined) {
+		static const char* const expected[]={
+			"reason=ready preflight=ready ggtt=ready checked=512 zero=512 occupied=0 unstable=0 unavailable=0 longest=512 metadata=0",
+			"reason=ready preflight=ready ggtt=ready checked=512 zero=7 occupied=505 unstable=0 unavailable=0 longest=7 metadata=0",
+			"reason=plan_ggtt preflight=ready ggtt=no_context checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=0",
+			"reason=plan_ggtt preflight=ready ggtt=no_context checked=512 zero=384 occupied=128 unstable=0 unavailable=0 longest=3 metadata=0",
+			"reason=discover preflight=ggtt ggtt=pte_unavailable checked=451 zero=450 occupied=0 unstable=0 unavailable=1 longest=450 metadata=0",
+			"reason=plan_ggtt preflight=ready ggtt=no_extras checked=512 zero=6 occupied=506 unstable=0 unavailable=0 longest=6 metadata=0",
+			"reason=plan_ggtt preflight=ready ggtt=no_context checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=512"
+		};
+		assert(strstr(preparation,expected[layout93]) && merges==1);
+	}
 	assert(gN150BootExercise.report(&ledger)==B_OK && gN150BootExercise.start_once()==B_NOT_ALLOWED);
 	n150_platform_status_v2 proof{};
 	n150_scanout_detail cause{};
@@ -986,7 +1048,21 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		ledger.submitted,ledger.verified,cause.cause,n150_failure_name(proof.firstFailure),
 		proof.v1.phase,f.get<uint64_t>(32),f.active,ggttSet,ggttClear,publications,copies,fills);
 	assert(runReport(0)==0);
-	if (kind>=ProbeDisplay) {
+    if (kind==Joined) assert(!memcmp(before93,nativeGtt,sizeof(nativeGtt)));
+    if (layout93>=2) {
+        assert(rc==B_NOT_ALLOWED && ledger.outcome==N150_BLOCKED);
+        assert(!ledger.startup && !ledger.teardown && ledger.copy==1 && ledger.fill==1);
+        assert(!ledger.submitted && !ledger.verified && !publications && !ggttSet && !ggttClear);
+        assert(!f.active && f.released && !f.dataLive && !f.slLive && !f.pictureLive);
+        assert(!f.commands && proof.dmaTransition==N150_DMA_NOT_STARTED && proof.cleanupStatus==0);
+        assert(proof.firstFailure==N150_FAIL_APERTURE_UNAVAILABLE);
+        panelClose(false);
+        assert(gN150BootExercise.info.ops(B_MODULE_UNINIT)==B_OK);
+        assert(c->info.ops(B_MODULE_UNINIT)==B_OK);
+        assert(actual->info.ops(B_MODULE_UNINIT)==B_OK);
+        return true;
+    }
+    if (kind>=ProbeDisplay) {
 		assert(proof.firstFailure==(kind==ScopeDmar ? N150_FAIL_PLATFORM_RELEASE_FAILED : N150_FAIL_CLEANUP_FAILED));
 		assert(deniedRefs==1 && !publications && !ggttSet && !f.active && !ledger.submitted);
 		assert(rc==B_BUSY && ledger.outcome==N150_QUARANTINED && ledger.teardown==B_BUSY);
@@ -1500,7 +1576,17 @@ int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
 
-	const pid_t test=fork();
+	{
+        for (unsigned i=0;i<7;++i) {
+            printf("LAYOUT93 %u\n",i);
+            const pid_t child=fork(); assert(child>=0);
+            if (!child) { layout93=i; _exit(bootOwner(Joined)?0:1); }
+            int status=0;
+            assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+        }
+        puts("PASS TL03 joined layouts 7/7");
+    }
+    const pid_t test=fork();
 	assert(test>=0);
 	if (!test) { checkPresence(); _exit(0); }
 	int presence=0;

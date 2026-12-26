@@ -16,7 +16,9 @@ using namespace n150_copy;
 namespace {
 constexpr uint64_t kBar=0x40000000,kEpoch=71,kHost=0x3000000,kDevice=0x5000000;
 constexpr size_t kPages=kPageCount+kGlobalPages,kBytes=kPages*kGpuPage;
-constexpr GgttSpan kAllowed{0x1000000,7*4096},kScreen{0,4800*1920};
+static unsigned layout;
+static GgttSpan kAllowed{0x1000000,7*4096};
+constexpr GgttSpan kScreen{0,4800*1920};
 constexpr uint32_t ports[]{0x22518,0x2251c,0x22510,0x22514,0x22550};
 constexpr DmaRange denied{0x80000000,4800*1920};
 constexpr Pattern paired{false,0x71a4d639,true,true};
@@ -37,6 +39,7 @@ static_assert(sizeof names/sizeof *names==Count);
 struct Model {
 	Scenario scenario=Good;
 	uint64_t tick=0;
+	CachePolicyDiagnostic diag{};
 	alignas(4096) uint32_t bar[0x140000/4]{};
 	alignas(4096) uint64_t ptes[512]{},prior[7]{};
 	uint8_t* cpu=nullptr;
@@ -125,7 +128,7 @@ struct Model {
 	void reportFailure(uint32_t,uint32_t,int32_t s) { if (!first) first=s; }
 	void reportCleanup(int32_t s) { cleanup=s; }
 	void reportCachePolicy(uint64_t e,const CachePolicyDiagnostic& d) {
-		assert(e==kEpoch && validCachePolicyDiagnostic(d));
+		assert(e==kEpoch && validCachePolicyDiagnostic(d)); diag=d;
 	}
 	static Model& get(void* p) { return *static_cast<Model*>(p); }
 	static bool map(void* p,uint64_t pa,uint64_t& va) {
@@ -141,6 +144,12 @@ struct Model {
 				x.attached=true; return true;
 			},map,[](void* p) {
 				auto& x=get(p);
+				if (layout==8 || layout==9) {
+					assert(x.attached && !x.active && x.canRead && !x.installed);
+					assert(x.first==B_NO_MEMORY); // latched before unwinding
+					if (layout==9) return false;
+					x.attached=false; return true;
+				}
 				assert(x.attached && x.active && x.canRead && x.removed==7);
 				assert(!x.loads || (x.confirmed && x.receipt && x.syncs==3));
 				if (x.scenario==DropRefused) return false;
@@ -226,7 +235,7 @@ bool power(void*,uint64_t e,DmaRange range) {
 Preflight inspectOwner(void*,JobProof& p) {
 	p={{0x8086,0x46d4,0x1e50,0x8039,0,kEpoch},
 		{0,UINT64_C(0x600000000000011d),0x22510,0x22514,0x22518,0x2251c,0x22550},
-		kAllowed,kScreen,nullptr,0,nullptr,0,{},0,true};
+		kAllowed,kScreen,nullptr,0,nullptr,0,{},0,layout!=6};
 	return m.poison?Preflight::NoOwner:Preflight::Ready;
 }
 bool retirement(void*,uint64_t e) {
@@ -241,7 +250,7 @@ uint32_t config(int,int,int,unsigned off,unsigned) {
 		case 0x2c: return 0x80391e50;
 		case 8: case 0x14:return 0;
 		case 4: return 6;
-		case 0x50: return 1u<<6;
+		case 0x50: return (layout ? 3u:1u)<<6;
 		case 0x10: return kBar|4;
 		default: return UINT32_MAX;
 	}
@@ -277,6 +286,7 @@ area_id map_physical_memory(const char*,uint64_t at,size_t size,unsigned spec,un
 }
 area_id create_area(const char*,void** cpu,unsigned,size_t bytes,unsigned lock,unsigned flags) {
 	assert(m.attached && !m.cpu && bytes==kBytes && lock==B_FULL_LOCK);
+	if (layout==8 || layout==9) return B_NO_MEMORY;
 	assert(flags==(B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA));
 	int fd=memfd_create("N150 synthetic payload",MFD_CLOEXEC);
 	assert(fd>=0 && ftruncate(fd,kBytes)==0);
@@ -322,6 +332,7 @@ bool syncPinnedCpuPages(const DmaPage* pages,size_t count) {
 
 static void run(Scenario which)
 {
+	if (layout) kAllowed={0xfe00000,512*4096};
 	m.scenario=which;
 	m.reg(0x2209c)=0x200; m.reg(0x2229c)=8;
 	m.reg(0x22080)=0x24000; m.reg(0x223a0)=0x303;
@@ -336,10 +347,56 @@ static void run(Scenario which)
 		return;
 	}
 	assert(session.start({kBar,kGen12BarBytes},kAllowed,{0x46d4,0,true})==B_OK);
+	session.traceBoot();
+	if (layout==8 || layout==9) {
+		const bool stuck=layout==9;
+		const auto rc=session.prepare(1,paired);
+		assert(rc==(stuck ? JobStatus::CleanupPending:JobStatus::StageFailed));
+		assert(!strcmp(session.diagnostic().reason,"pin_area") && m.first==B_NO_MEMORY);
+		assert(session.stop()==(stuck ? B_BUSY:B_OK));
+		assert(!m.loads && !m.activations && !m.writes && !m.installed && !m.maps);
+		assert(stuck==m.attached && session.resident()==stuck && m.releases==unsigned(!stuck));
+		assert(m.first==B_NO_MEMORY && m.cleanup==(stuck ? B_BUSY:B_OK));
+		printf("PAIR TL03 %u reason=pin_area LOAD=0 retained=%u\n",layout,unsigned(stuck));
+		return;
+	}
+	if (layout>1) {
+		for (unsigned i=0;i<512;++i) {
+			uint64_t word=0;
+			if (layout==2) word=0x1001;
+			if (layout==3 && i%4==3) word=0x1000;
+			if (layout==4 && i==1) word=UINT64_MAX;
+			m.ptes[i]=word;
+			if (i<7) m.prior[i]=word;
+		}
+		if (layout==5) m.reg(0x2209c)=0;
+		if (layout==7) m.revoke();
+		assert(session.prepare(1,paired)==JobStatus::Blocked);
+		const auto& d=session.diagnostic();
+		const auto& w=d.window;
+		const char* reason=layout<4 ? "plan_ggtt" : layout<6 ? "discover"
+			: layout==6 ? "native_color_fill":"prepare_enter";
+		assert(d.reason && !strcmp(d.reason,reason));
+		if (layout==2) assert(w.reason==GgttProbe::NoContext && !w.zero && w.occupied==512);
+		if (layout==3) assert(w.reason==GgttProbe::NoContext && w.zero==384 && w.longest==3 && w.metadata==128);
+		if (layout==4) assert(w.reason==GgttProbe::PteUnavailable && w.checked==2 && w.unavailable==1);
+		if (layout==5) assert(w.reason==GgttProbe::EngineBusyBefore && !w.checked);
+		if (layout==6) assert(w.reason==GgttProbe::Ready && w.zero==512);
+		if (layout==7) assert(w.reason==GgttProbe::NotRun && !w.checked);
+		assert(session.stop()==B_OK && session.stop()==B_OK && m.releases==1);
+		assert(!m.diag.reason && m.diag.validFlags==0x1ffff && m.diag.selectedPat==3
+			&& !m.activations && !m.writes && !m.loads && !m.maps && !m.installed);
+		printf("PAIR TL03 %u reason=%s ggtt=%s checked=%u LOAD=0 release=1\n",
+			layout,d.reason,w.name(),w.checked);
+		return;
+	}
 	assert(session.prepare(1,paired)==JobStatus::Ready && m.installed==7 && m.activations==1);
+	if (layout==1) assert(session.diagnostic().window.zero==512);
+
 	if (which==BeforeSubmit) m.revoke();
 	const uint64_t deadline=m.tick+20000;
 	const auto submitted=session.submit(1,deadline);
+	if (which==BeforeSubmit) assert(!strcmp(session.diagnostic().reason,"submit_enter"));
 	Check proof{Result::BadInput,0,0};
 	JobStatus result=submitted;
 	if (which==BeforeSubmit) {
@@ -418,6 +475,14 @@ static void run(Scenario which)
 int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
+	for (unsigned i=1;i<=9;++i) {
+		const pid_t child=fork();
+		assert(child>=0);
+		if (!child) { layout=i; run(Good); _exit(0); }
+		int status=0;
+		assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+	}
+	puts("PASS TL03 lower layouts and unwind 9/9");
 	unsigned passed=0;
 	for (unsigned i=0;i<Count;++i) {
 		pid_t child=fork();

@@ -340,5 +340,5 @@ n150_probe_module_info sInfo = {{RENKU_N150_NO_SUBMIT_MODULE,0,ops},probe};
 }
 extern "C" {
 module_info* modules[] = {&gN150BootExercise.info,&gN150VendorProfile.info,
-	&gN150RenderService.info,&sInfo.info,nullptr};
+	&gN150RenderService.info,&sInfo.info,&gN150BootTrace.info,nullptr};
 }

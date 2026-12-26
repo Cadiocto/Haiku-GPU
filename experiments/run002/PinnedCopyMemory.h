@@ -77,10 +77,19 @@ private:
 	bool fMayBePublished = false;
 	bool fRetired = false;
 };
+// Private callbacks for the single boot transaction. Record before unwind.
+enum class JobRefusal { Lease, Profile, Policy, Engine, Window, Allocate, Stage, Submit };
+struct JobObserver {
+	void* cookie=nullptr;
+	void (*record)(void*,JobRefusal,const char*,int32_t)=nullptr;
+	void fail(JobRefusal kind,const char* where,int32_t status) const {
+		if (record) record(cookie,kind,where,status);
+	}
+};
 // Calls must be serialized. On a partial cleanup error the area remains
 // recorded in memory so the owner can retry; do not destroy that record.
 int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
-	unsigned pat, const CopyMemoryPolicy&, bool includeGlobal = false);
+	unsigned pat, const CopyMemoryPolicy&, bool includeGlobal = false, JobObserver observer = {});
 // Stage a fixed copy or replicated-pixel BLT. CPU writes only the source and
 // poisons the destination; the same BCS packet performs either operation.
 // These functions require CPU ownership/visibility; they cannot establish it.

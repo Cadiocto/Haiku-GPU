@@ -47,7 +47,7 @@ int32_t releaseRetiredCopy(PinnedCopyMemory& memory)
 }
 
 int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
-	unsigned pat, const CopyMemoryPolicy& policy, bool includeGlobal)
+	unsigned pat, const CopyMemoryPolicy& policy, bool includeGlobal, JobObserver observer)
 {
 	static_assert(B_PAGE_SIZE == kGpuPage);
 	if (memory.area >= 0 || memory.cpu || memory.owner.drop)
@@ -64,6 +64,7 @@ int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
 		B_ANY_KERNEL_ADDRESS, total * kGpuPage, B_FULL_LOCK,
 		B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA);
 	if (area < B_OK) {
+		observer.fail(JobRefusal::Allocate,"pin_area",area);
 		releaseUnpublishedCopy(memory);
 		return area;
 	}
@@ -71,7 +72,8 @@ int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
 	memory.cpu = cpu;
 	auto& pages = memory.privatePages;
 	uint64_t addresses[kPageCount + kGlobalPages]{};
-	const auto fail = [&]() -> int32_t {
+	const auto fail = [&](const char* where) -> int32_t {
+		observer.fail(JobRefusal::Allocate,where,B_BAD_DATA);
 		const auto result = releaseUnpublishedCopy(memory);
 		return result != B_OK ? result : B_BAD_DATA;
 	};
@@ -79,7 +81,7 @@ int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
 		// In the guarded BCS copy+color job both pages of the input
 		// surface are read-only to a translated requester.
 		return index<kSourcePage || index>=kSourcePage+kBacking/kGpuPage;
-	})) return fail();
+	})) return fail("map_pinned");
 	for (unsigned i = 0; i < total; ++i) {
 		void* p = static_cast<uint8_t*>(cpu) + i * kGpuPage;
 		auto& page = i < kPageCount ? pages[i] : memory.global[i-kPageCount];
@@ -87,7 +89,7 @@ int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
 		if (i >= kPageCount) fillPage(page.cpu,0);
 		++memory.mapped;
 	}
-	if (!buildPrivatePpgtt(pages,pat,policy.device.ranges,policy.device.count)) return fail();
+	if (!buildPrivatePpgtt(pages,pat,policy.device.ranges,policy.device.count)) return fail("private_ppgtt");
 	memory.root = pages[0].dma;
 	return B_OK;
 }

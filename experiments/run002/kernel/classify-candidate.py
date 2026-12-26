@@ -105,8 +105,149 @@ def qualified_platform(lines):
     return True
 
 
+def _joined(lines):
+    """Check duplication and ordering on a terminal V1..V4 diagnostic.
+
+    Never issues a hardware verdict. R17's historical PASS path is separate.
+    """
+    if len(lines) != 6:
+        raise ValueError("expected six terminal records")
+    v1, v2, v3, v4, scan, result = lines
+    wire = runpy.run_path(Path(__file__).resolve().parents[1] /
+                          'boot/verify-guest-report-bcs0.py')
+    if not wire["V1"].fullmatch(v1) or not FULL.fullmatch(result):
+        raise ValueError("malformed terminal V1 or ledger")
+    embedded = " ".join("v1_" + item for item in v1.split()[2:])
+    prefix = "platform_v2=valid version=2 size=112 reserved=0/0 " + embedded + " "
+    if not v2.startswith(prefix):
+        raise ValueError("V1/V2 mismatch")
+    tail = v2[len(prefix):]
+    if not re.fullmatch(
+            r"first_failure=[A-Z0-9_]+ failure_stage=[a-z0-9_]+ native_status=-?\d+ "
+            r"cleanup_status=(NOT_REPORTED|OK|FAILED) cleanup_native_status=-?\d+ "
+            r"dma_transition=(NOT_STARTED|ATTEMPTED|ACTIVE|RESTORED|QUARANTINED) "
+            r"gpu_submission=(NONE|PUBLISHED|UNCERTAIN|RETIRED) "
+            r"verification=(NONE|PARTIAL|COMPLETE) outcome=" + result.split()[0].split("=")[1], tail):
+        raise ValueError("inconsistent terminal V2")
+    reported = int("cleanup_status=NOT_REPORTED " not in tail)
+    if v3 != f"platform_v3=valid version=3 size=128 cleanup_reported={reported} reserved=0 " + tail:
+        raise ValueError("V2/V3 mismatch")
+    if not re.fullmatch(
+            r"cache_policy_v4=valid version=4 size=248 reason=[a-z0-9_]+ stage=[a-z0-9_]+ item=[a-z0-9_]+ "
+            r"valid_flags=[0-9a-f]{8} native_status=-?\d+ map_mocs_pat_status=-?\d+ map_l3cc_status=-?\d+ "
+            r"owner_state=[0-2] sample_stability=[0-2] selected_pat=\d+ vm_mocs_pat_state=\d+ vm_l3cc_state=\d+ "
+            r"sample0_mocs3=[0-9a-f]{8} sample1_mocs3=[0-9a-f]{8} "
+            r"sample0_pat=(?:[0-9a-f]{8}/){3}[0-9a-f]{8} sample1_pat=(?:[0-9a-f]{8}/){3}[0-9a-f]{8} "
+            r"sample0_l3_pair=[0-9a-f]{8} sample1_l3_pair=[0-9a-f]{8} "
+            r"cleanup_status=-?\d+ cleanup_first_error=-?\d+", v4):
+        raise ValueError("invalid terminal V4")
+    if not re.fullmatch(r"scanout_detail_v1=valid version=1 cause="
+                        r"(none|writer|unknown_alias|ownership_lost|read_error|changed|unavailable)", scan):
+        raise ValueError("invalid scanout extension")
+    return [dict(item.split("=") for item in row.split()) for row in lines]
+
+
+def late93(report):
+    """Recognize the archived standalone refusal only, with no boot wrapper."""
+    if any(ord(c) < 32 and c != "\n" for c in report):
+        raise ValueError("control character in late record")
+    v1, v2, _, cache, scan, result = _joined(_bounded_ascii(report))
+
+    def expect(fields, **expected):
+        if any(fields[k] != str(value) for k, value in expected.items()):
+            raise ValueError("outside the pre-submit refusal profile")
+
+    expect(v1, modules="7f", live_usb=1, phase="engine_restore", engine_mask="17",
+           failed_engine=0, parked=1, domain_restored=0, picture="equal",
+           prior_aw=2, selected_aw=2, format_known=1)
+    if any(int(v1[k], 16) in (0, UINT64_MAX) for k in ("cap", "ecap")):
+        raise ValueError("invalid capabilities")
+    expect(v2, first_failure="MEMORY_POLICY_REJECTED", failure_stage="acquire_policy",
+           native_status=-2147483633, cleanup_status="OK", cleanup_native_status=0,
+           dma_transition="NOT_STARTED", gpu_submission="NONE", verification="NONE", outcome="BLOCKED")
+    expect(cache, reason="none", stage="none", item="none", valid_flags="0001ffff",
+           native_status=0, map_mocs_pat_status=0, map_l3cc_status=0, owner_state=1,
+           sample_stability=1, selected_pat=3, vm_mocs_pat_state=UINT32_MAX,
+           vm_l3cc_state=UINT32_MAX, cleanup_status=0, cleanup_first_error=INT32_MIN)
+    for i in (0, 1):
+        for name, value in (("mocs3", "00000005"), ("l3_pair", "00100030"),
+                            ("pat", "00000003/00000001/00000002/00000000")):
+            if cache[f"sample{i}_{name}"] != value:
+                raise ValueError("unexpected cache sample")
+    expect(scan, cause="none")
+    expect(result, candidate_execution="BLOCKED", startup=0, teardown=0, copy_status=1,
+           copy_result=1, color_fill_status=1, color_fill_result=1, submitted_mask=0, verified_mask=0)
+    if not 0 < int(result["elapsed_us"]) <= UINT64_MAX:
+        raise ValueError("invalid duration")
+    return "BLOCKED elapsed_us=" + result["elapsed_us"] + " pre_submit=1 cause=UNKNOWN"
+
+
+def validate_capture(lines):
+    """TL03 completion certifies a recorded report, never a successful GPU job."""
+    if any(r.startswith(("candidate_wait=", "candidate_report=INVALID", "candidate_early_write="))
+           for r in lines):
+        raise ValueError("incomplete or invalid capture")
+    stages = [r for r in lines if r.startswith("capture_stage=")]
+    if not stages:
+        if any(r.startswith(("candidate_ioctl=", "candidate_retry=")) for r in lines):
+            raise ValueError("unscoped ioctl failures")
+        return
+    if (stages != ["capture_stage=final early=recorded"] or len(lines) < 12
+            or lines[-4:] != [stages[0], "n150_report_exit=0", "candidate_report_exit=0", "capture=complete"]
+            or [r for r in lines if r.startswith(("n150_report_exit=", "candidate_report_exit=", "capture="))]
+            != lines[-3:] or [r for r in lines if r.startswith("pci_8086_46d4_1e50_8039=")] != [EXACT]):
+        raise ValueError("incomplete or mixed epoch")
+    records = lines[-10:-4]
+    _, status, _, cache, scan, job = _joined(records)
+    submitted = int(job["submitted_mask"])
+    verified = int(job["verified_mask"])
+    result = job["candidate_execution"]
+    if (submitted not in (0, 3) or verified & ~submitted
+            or (submitted and status["dma_transition"] == "NOT_STARTED")
+            or (result == "BLOCKED" and (submitted or status["gpu_submission"] != "NONE"))
+            or (status["gpu_submission"] in ("RETIRED", "PUBLISHED")) != bool(submitted)
+            or status["verification"] != ("COMPLETE" if verified == 3 else "PARTIAL" if verified else "NONE")
+            or (int(job["teardown"]) != 0) != (status["cleanup_status"] == "FAILED")
+            or (status["cleanup_status"] == "OK") != (int(status["cleanup_native_status"]) == 0)
+            or (status["first_failure"] == "NONE") != (result == "HARDWARE_PASSED")
+            or (status["native_status"] == "0") != (status["first_failure"] == "NONE")
+            or int(cache["valid_flags"], 16) & ~0x1ffff):
+        raise ValueError("contradictory terminal status")
+    if result == "HARDWARE_PASSED" and (
+            verified != 3 or scan["cause"] != "none" or cache["reason"] != "none"
+            or status["dma_transition"] != "RESTORED" or status["v1_picture"] != "equal"):
+        raise ValueError("unsupported pass claim")
+    observation = lines[-11]
+    outcome = records[-1].split()[0].split("=")[1]
+    details = re.fullmatch(r"candidate_observation=bounded first=(NOT_RUN|RUNNING|" + outcome
+                           + r") samples=([1-9]\d?) saw_running=([01]) last=" + outcome + " end=terminal", observation)
+    if (not details or int(details[2]) > 65 or (details[1] == outcome) != (details[2] == "1")
+            or (details[1] == "RUNNING" and details[3] != "1")
+            or (details[1] == outcome and details[3] != "0")):
+        raise ValueError("observation and terminal result differ")
+    # The first idle join may fail while RUNNING starts. Only a proven
+    # state change on the same descriptor permits one discarded join.
+    prefix = lines[:-11]
+    if prefix[-1] == "candidate_retry=state_changed":
+        if " first=NOT_RUN " not in observation:
+            raise ValueError("invalid transition marker")
+        prefix = prefix[:-1]
+        after = "v5"
+        while prefix and prefix[-1].startswith("candidate_ioctl="):
+            err = re.fullmatch(r"candidate_ioctl=(v[1-4]) errno=-?\d{1,10}", prefix[-1])
+            if not err or err[1] >= after:
+                raise ValueError("invalid discarded sample error")
+            after = err[1]
+            prefix = prefix[:-1]
+    if not prefix or not prefix[-1].startswith("probe_only ") or any(
+            r.startswith(("candidate_", "platform_v", "cache_policy_v4=", "scanout_detail_v1="))
+            for r in prefix):
+        raise ValueError("unexpected duplicate observation")
+
+
 def classify(report):
     lines = _bounded_ascii(report)
+    validate_capture(lines)
     if not lines or lines[-1] != "capture=complete":
         raise ValueError("missing final capture marker")
     captures = [line for line in lines if line.startswith("capture=")]
@@ -196,6 +337,7 @@ def classify(report):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
+    parser.add_argument("--late93", action="store_true", help="standalone pre-submit refusal, no boot trailer")
     args = parser.parse_args()
     try:
         with args.report.open("rb") as stream:
@@ -203,6 +345,6 @@ if __name__ == "__main__":
         if len(data) > MAX_REPORT_BYTES:
             raise ValueError("report exceeds bound")
         report_text = data.decode("ascii")
-        print("candidate_ledger=" + classify(report_text) + " (text consistency only)")
+        print("candidate_ledger=" + (late93 if args.late93 else classify)(report_text) + " (text consistency only)")
     except (OSError, UnicodeDecodeError, ValueError) as err:
         parser.exit(2, f"invalid candidate ledger: {err}\n")

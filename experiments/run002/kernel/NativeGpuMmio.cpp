@@ -46,9 +46,57 @@ bool mmioWindow(uint64_t base,uint64_t bytes)
 bool same(GgttSpan a,GgttSpan b) { return a.bytes==b.bytes && a.offset==b.offset; }
 }
 
+const char* GgttDiscovery::name() const
+{
+	switch (reason) {
+		case GgttProbe::NotRun: return "not_run";
+		case GgttProbe::Invalid: return "invalid";
+		case GgttProbe::Bounds: return "bounds";
+		case GgttProbe::OwnerLost: return "owner_lost";
+		case GgttProbe::EngineUnavailableBefore: return "engine_unavailable_before";
+		case GgttProbe::EngineChangingBefore: return "engine_changing_before";
+		case GgttProbe::EngineBusyBefore: return "engine_busy_before";
+		case GgttProbe::PteUnavailable: return "pte_unavailable";
+		case GgttProbe::PteChanging: return "pte_changing";
+		case GgttProbe::EngineUnavailableAfter: return "engine_unavailable_after";
+		case GgttProbe::EngineChangingAfter: return "engine_changing_after";
+		case GgttProbe::EngineBusyAfter: return "engine_busy_after";
+		case GgttProbe::NoContext: return "no_context";
+		case GgttProbe::NoExtras: return "no_extras";
+		case GgttProbe::Ready: return "ready";
+	}
+	return "invalid";
+}
+
+bool GgttDiscovery::sample(uint64_t a,uint64_t b,uint32_t& run,bool& clear)
+{
+	++checked;
+	clear=false;
+	if (a==UINT64_MAX || b==UINT64_MAX) {
+		++unavailable;
+		reason=GgttProbe::PteUnavailable;
+		return false;
+	}
+	if (a!=b) {
+		++unstable;
+		reason=GgttProbe::PteChanging;
+		return false;
+	}
+	if (a) {
+		++occupied;
+		if (!(a&1)) ++metadata;
+		run=0;
+	} else {
+		clear=true;
+		++zero;
+		if (++run>longest) longest=run;
+	}
+	return true;
+}
+
 int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed,bool allowColdMode)
 {
-	if (fPci || fRegArea>=0 || fFlushArea>=0 || fPteArea>=0) return B_BUSY;
+	if (fClosing || fPci || fRegArea>=0 || fFlushArea>=0 || fPteArea>=0) return B_BUSY;
 	if (!epoch || !fFence.enter || !fFence.leave || !fFence.heldAndPowered
 		|| !fFence.exclusiveBcs0 || !ggttSpan(allowed) || !allowed.offset || ((allowed.offset|allowed.bytes)&4095)
 		|| allowed.bytes>4096*kGpuPage || gKernelShutdown
@@ -118,29 +166,63 @@ int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed,bool allowColdMode)
 
 bool NativeGpuMmio::live() const
 {
-	return fPci && fPciReleaseError==B_OK && fEpoch && (!gKernelShutdown || fRetiring)
+	return !fClosing && fPci && fPciReleaseError==B_OK && fEpoch && (!gKernelShutdown || fRetiring)
 		&& fFence.heldAndPowered(fFence.cookie,fEpoch)
 		&& exact(fPci) && bar(fPci)==fBar && cfg(fPci,0x50,2)==fGgc;
 }
 
 bool NativeGpuMmio::ioHeld(void* c) { return static_cast<NativeGpuMmio*>(c)->live(); }
+// The page-rounded mapping may include other owners' PTEs at both ends.
+// Prove both the exact lease and the mapped capacity before pointer arithmetic.
+bool NativeGpuMmio::pteIndex(uint64_t at,size_t count,uint64_t& index) const
+{
+	if (!fPtes || !count || (at&(kGpuPage-1)) || at<fAllowed.offset
+		|| count>fAllowed.bytes/kGpuPage
+		|| (at-fAllowed.offset)/kGpuPage>fAllowed.bytes/kGpuPage-count)
+		return false;
+	const uint64_t page=at/kGpuPage;
+	if (page<fFirstPte || count>fMappedPteCount) return false;
+	const uint64_t relative=page-fFirstPte;
+	if (relative>fMappedPteCount-count) return false;
+	index=relative;
+	return true;
+}
 bool NativeGpuMmio::ioRead(void* c,uint64_t at,uint64_t& value)
 {
 	auto& d=*static_cast<NativeGpuMmio*>(c);
-	if (!d.fPtes || !d.live() || (at&4095) || at<d.fAllowed.offset
-		|| at-d.fAllowed.offset>=d.fAllowed.bytes) return false;
-	value=static_cast<const volatile uint64_t*>(d.fPtes)[at/4096-d.fFirstPte];
+	uint64_t index;
+	if (!d.pteIndex(at,1,index) || !d.live()) return false;
+	value=static_cast<const volatile uint64_t*>(d.fPtes)[index];
 	return value!=UINT64_MAX && d.live();
 }
 bool NativeGpuMmio::ioWrite(void* c,uint64_t at,uint64_t value)
 {
 	auto& d=*static_cast<NativeGpuMmio*>(c);
-	uint64_t old;
-	if (!ioRead(c,at,old)) return false;
+	uint64_t index;
+	if (!d.pteIndex(at,1,index) || !d.live()) return false;
+	// The seven roles are fixed by GgttReservation::install. A requested
+	// encoding is not sufficient proof that this owner actually stored it.
+	const auto& p=d.fPlan;
+	unsigned slot;
+	if (at==p.ring.offset) slot=0;
+	else if (at==p.hwsp.offset) slot=1;
+	else if (at==p.evidence.offset) slot=2;
+	else if (at>=p.context.offset && (at-p.context.offset)/kGpuPage<4)
+		slot=3+unsigned((at-p.context.offset)/kGpuPage);
+	else return false;
+	const uint64_t expected=d.fStaged[slot];
+	if (d.fRetiring ? (value || !expected) : (!value || expected)) return false;
 	return d.guarded(d.fRetiring,[&] {
-		static_cast<volatile uint64_t*>(d.fPtes)[at/4096-d.fFirstPte]=value;
+		// Reuse the pre-store read inside the guard. If the word changed
+		// since GgttReservation checked it, never overwrite the new value.
+		auto* word=static_cast<volatile uint64_t*>(d.fPtes)+index;
+		if (!d.live() || *word!=expected) return false;
+		if (!d.fRetiring) d.fStaged[slot]=value;
+		*word=value;
 		uint64_t check;
-		return ioRead(c,at,check) && check==value;
+		if (!ioRead(c,at,check) || check!=value) return false;
+		if (d.fRetiring) d.fStaged[slot]=0;
+		return true;
 	});
 }
 bool NativeGpuMmio::ioInvalidate(void* c)
@@ -154,12 +236,26 @@ bool NativeGpuMmio::ioInvalidate(void* c)
 	});
 }
 
-bool NativeGpuMmio::coldInactive()
+bool NativeGpuMmio::coldInactive(GgttDiscovery* report,bool after)
 {
+	const auto fail=[&](GgttProbe reason) {
+		if (report) report->reason=reason;
+		return false;
+	};
+	if (fClosing || !fEpoch || !fFence.exclusiveBcs0(fFence.cookie,fEpoch))
+		return fail(GgttProbe::OwnerLost);
+	if (fAttemptedExec) return fail(GgttProbe::Invalid);
 	BcsDeviceState state{};
-	return fFence.exclusiveBcs0(fFence.cookie,fEpoch)
-		&& !fAttemptedExec && engineState(state) && state.inactive() && !(state.ringCtl&1)
-		&& (state.execlistsIdle() || fAllowColdMode);
+	bool lost=false;
+	const auto observed=sampleEngine(state,lost);
+	if (lost) return fail(GgttProbe::OwnerLost);
+	if (observed==BcsMmioObservation::Unavailable)
+		return fail(after ? GgttProbe::EngineUnavailableAfter : GgttProbe::EngineUnavailableBefore);
+	if (observed==BcsMmioObservation::Changing)
+		return fail(after ? GgttProbe::EngineChangingAfter : GgttProbe::EngineChangingBefore);
+	if (!state.inactive() || (state.ringCtl&1) || !(state.execlistsIdle() || fAllowColdMode))
+		return fail(after ? GgttProbe::EngineBusyAfter : GgttProbe::EngineBusyBefore);
+	return true;
 }
 
 bool NativeGpuMmio::prepareEngine()
@@ -169,33 +265,51 @@ bool NativeGpuMmio::prepareEngine()
 	return bcsIdle(this) || (fAllowColdMode && prepareColdMode());
 }
 
-bool NativeGpuMmio::discover(uint64_t epoch,GgttSpan allowed,bool* clear,size_t count)
+bool NativeGpuMmio::discover(uint64_t epoch,GgttSpan allowed,bool* clear,size_t count,
+	GgttDiscovery* report)
 {
-	if (!fPtes || !clear || !epoch || epoch!=fEpoch || fReserved || fHwsp.retained()
-		|| !same(fAllowed,allowed) || count!=allowed.bytes/4096 || count<7 || count>4096
-		|| !coldInactive()) return false;
-	// Compatibility policy for the very first local job: only an entirely
-	// zero slot is eligible. A PTE with present=0 can still carry firmware
-	// or allocator metadata. The parent still has to own the full window.
-	// Compute the relative index before pointer arithmetic. The absolute
-	// GGTT page index can be far beyond the mapped PTE window.
-	const uint64_t page=allowed.offset/kGpuPage;
-	if (page<fFirstPte || count>fMappedPteCount) return false;
-	const uint64_t relative=page-fFirstPte;
-	if (relative>fMappedPteCount-count) return false;
+	GgttDiscovery local{};
+	auto& stats=report ? *report : local;
+	stats={};
+	if (!fPtes || !clear || !epoch || fReserved || fHwsp.retained() || fClosing) {
+		stats.reason=GgttProbe::Invalid;
+		return false;
+	}
+	if (epoch!=fEpoch) {
+		stats.reason=GgttProbe::OwnerLost;
+		return false;
+	}
+	uint64_t relative;
+	if (!same(fAllowed,allowed) || count!=allowed.bytes/kGpuPage || count<7 || count>4096
+		|| !pteIndex(allowed.offset,count,relative)) {
+		stats.reason=GgttProbe::Bounds;
+		return false;
+	}
+	if (!coldInactive(&stats,false)) return false;
+	// Only entirely zero words are candidates. Read exactly the same two
+	// samples per position as before, stopping on the first invalid word.
 	const auto* first=static_cast<const volatile uint64_t*>(fPtes)+relative;
+	uint32_t run=0;
 	for (size_t i=0;i<count;) {
-		if (!live()) return false;
+		if (!live()) {
+			stats.reason=GgttProbe::OwnerLost;
+			return false;
+		}
 		uint64_t block[32]{};
 		const size_t n=count-i<32 ? count-i : 32;
 		for (size_t j=0;j<n;++j) block[j]=first[i+j];
 		for (size_t j=0;j<n;++j) {
-			if (block[j]==UINT64_MAX || block[j]!=first[i+j]) return false;
-			clear[i+j]=block[j]==0;
+			const auto b=block[j]==UINT64_MAX ? UINT64_MAX : first[i+j];
+			if (!stats.sample(block[j],b,run,clear[i+j])) return false;
 		}
 		i+=n;
 	}
-	return coldInactive();
+	if (!coldInactive(&stats,true)) return false;
+	// Discovery succeeded even when these raw slots cannot form a plan.
+	// planGgtt still applies scanout and every protected span.
+	stats.reason=stats.longest<4 ? GgttProbe::NoContext
+		: stats.zero<7 ? GgttProbe::NoExtras : GgttProbe::Ready;
+	return true;
 }
 
 GgttInstall NativeGpuMmio::reserve(const GgttPlan& plan,GgttSpan scanout,
@@ -204,11 +318,11 @@ GgttInstall NativeGpuMmio::reserve(const GgttPlan& plan,GgttSpan scanout,
 	if (!fPtes || !fRegs || !fFlush || !live()) return GgttInstall::Refused;
 	if (fReserved) return GgttInstall::CleanupRequired;
 	if (!bcsIdle(this)) return GgttInstall::Refused;
+	fPlan=plan;
 	const auto r=fReservation.install(plan,scanout,forbidden,count,entries);
 	fReserved=r!=GgttInstall::Refused;
 	fInstalled=r==GgttInstall::Installed;
 	fWriteStep=0;
-	fPlan=plan;
 	return r;
 }
 
@@ -218,14 +332,27 @@ bool NativeGpuMmio::engineState(BcsDeviceState& out) const
 }
 BcsMmioObservation NativeGpuMmio::observeEngine(BcsDeviceState& out) const
 {
-	if (!fRegs || !live()) return BcsMmioObservation::Unavailable;
+	bool lost=false;
+	return sampleEngine(out,lost);
+}
+BcsMmioObservation NativeGpuMmio::sampleEngine(BcsDeviceState& out,bool& lost) const
+{
+	if (!fRegs) return BcsMmioObservation::Unavailable;
+	if (!live()) {
+		lost=true;
+		return BcsMmioObservation::Unavailable;
+	}
 	const auto* bcs=static_cast<const volatile uint32_t*>(fRegs);
 	const auto read=[&]() -> BcsDeviceState {
 		return {bcs[0x234/4],bcs[0x29c/4],bcs[0x09c/4],bcs[0x03c/4],
 			bcs[0x0b0/4],bcs[0x0b8/4]};
 	};
 	const auto a=read(),b=read();
-	if (!a.accessible() || !b.accessible() || !live()) return BcsMmioObservation::Unavailable;
+	if (!a.accessible() || !b.accessible()) return BcsMmioObservation::Unavailable;
+	if (!live()) {
+		lost=true;
+		return BcsMmioObservation::Unavailable;
+	}
 	if (!a.noFault() || !b.noFault()) {
 		out=!a.noFault() ? a : b;
 		return BcsMmioObservation::Stable;
@@ -402,6 +529,7 @@ bool NativeGpuMmio::restore()
 	if (fReserved) {
 		fRetiring=true;
 		if (!fReservation.restore()) return false;
+		for (auto& word:fStaged) word=0;
 		fRetiring=fReserved=fInstalled=fAttemptedExec=fObservedRetired=fLoadConfirmed=false;
 		fWriteStep=0;
 	}
@@ -413,6 +541,8 @@ bool NativeGpuMmio::restore()
 int32_t NativeGpuMmio::close()
 {
 	if (fReserved || fAttemptedExec || fHwsp.retained() || !restoreColdMode()) return B_BUSY;
+	// A partial unmap must not admit another operation or a new open.
+	fClosing=true;
 	int32_t* const all[]={&fFlushArea,&fRegArea,&fPteArea};
 	void** const views[]={&fFlush,&fRegs,&fPtes};
 	for (unsigned i=0;i<3;++i) {
@@ -432,6 +562,9 @@ int32_t NativeGpuMmio::close()
 	}
 	fPci=nullptr;
 	fAllowColdMode=false;
+	fClosing=false;
+	fFirstPte=0;
+	fAllowed={};
 	fEpoch=0;
 	return B_OK;
 }

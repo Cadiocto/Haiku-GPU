@@ -6,6 +6,7 @@
 #include "CandidateBootProfile.h"
 #include "CandidatePlatformContract.h"
 #include "CandidateBootLifecycle.h"
+#include "CandidateReportState.h"
 #include "util/kernel_cpp.h"
 
 using namespace n150_copy;
@@ -19,6 +20,14 @@ namespace {
 mutex sLock;
 bool sTried=false,sPutLost=false;
 n150_candidate_result sResult{};
+struct FinalTrace {
+	PrepareDiagnostic prepare{};
+	n150_platform_status_v4 platform{};
+	n150_scanout_detail scanout{};
+	bool haveV3=false,haveV4=false,haveScanout=false;
+};
+FinalTrace sTrace{};
+unsigned sPending=0;
 n150_candidate_boot_profile* sProvider=nullptr;
 CandidateEngineOwner* sOwner=nullptr;
 
@@ -68,6 +77,84 @@ JobStatus verifyPair(CandidateEngineOwner& owner,uint64_t client,Pattern p,Check
 	// pair as cancelled if the clock stopped advancing.
 	return JobStatus::Quarantine;
 }
+// No exercise lock here. Each provider copies its saved state under its
+// own mutex. Never borrow CandidateVendorProfile's sContract after release.
+void captureFinal(FinalTrace& t)
+{
+	auto& x=t.platform;
+	auto& v3=x.snapshot;
+	n150_platform_report_v4_info* v4=nullptr;
+	if (get_module(RENKU_N150_PLATFORM_REPORT_V4,reinterpret_cast<module_info**>(&v4))==B_OK) {
+		t.haveV4=v4 && v4->snapshot && v4->snapshot(&x)==B_OK
+			&& n150_valid_platform_status_v4(x);
+		put_module(RENKU_N150_PLATFORM_REPORT_V4);
+	}
+	t.haveV3=t.haveV4;
+	if (!t.haveV3) {
+		n150_platform_report_info* prior=nullptr;
+		if (get_module(RENKU_N150_PLATFORM_REPORT_V3,reinterpret_cast<module_info**>(&prior))==B_OK) {
+			t.haveV3=prior && prior->snapshot && prior->snapshot(&v3)==B_OK
+				&& n150_valid_platform_status_v3(v3);
+			put_module(RENKU_N150_PLATFORM_REPORT_V3);
+		}
+	}
+	n150_platform_contract_info* c=nullptr;
+	auto& detail=t.scanout;
+	if (get_module(RENKU_N150_PLATFORM_CONTRACT,reinterpret_cast<module_info**>(&c))==B_OK) {
+		t.haveScanout=c && c->scanoutDetail && c->scanoutDetail(&detail)==B_OK
+			&& detail.version==1 && detail.size==sizeof(detail) && !detail.reserved && detail.cause<=6;
+		put_module(RENKU_N150_PLATFORM_CONTRACT);
+	}
+}
+
+status_t traceOps(int32 op,...)
+{
+	return op==B_MODULE_INIT || op==B_MODULE_UNINIT ? B_OK:B_BAD_VALUE;
+}
+void emitFinal()
+{
+	// A zero pending flag is safe even if the exercise was never loaded.
+	// Once pending, both objects are immutable in the B_KEEP_LOADED image.
+	if (!__atomic_exchange_n(&sPending,0u,__ATOMIC_ACQUIRE)) return;
+	const auto& r=sResult;
+	const auto& t=sTrace;
+	const auto& p=t.prepare;
+	const auto& g=p.window;
+	dprintf("n150_final outcome=%u startup=%d teardown=%d elapsed_us=%llu submitted=%u "
+		"verified=%u copy=%u/%u fill=%u/%u\n",unsigned(r.outcome),int(r.startup),int(r.teardown),
+		static_cast<unsigned long long>(r.elapsedUs),unsigned(r.submitted),unsigned(r.verified),
+		unsigned(r.copy),unsigned(r.copyResult),unsigned(r.fill),unsigned(r.fillResult));
+	dprintf("n150_prepare reason=%s preflight=%s ggtt=%s checked=%u zero=%u occupied=%u "
+		"unstable=%u unavailable=%u longest=%u metadata=%u\n",p.reason ? p.reason:"not_run",
+		p.preflight,g.name(),unsigned(g.checked),unsigned(g.zero),unsigned(g.occupied),
+		unsigned(g.unstable),unsigned(g.unavailable),unsigned(g.longest),unsigned(g.metadata));
+	const auto& x=t.platform;
+	if (t.haveV3) {
+		auto v=x.snapshot.snapshot;
+		const bool reported=x.snapshot.cleanupReported!=0;
+		const bool joined=n150_merge_candidate_report(v,r,reported);
+		dprintf("n150_platform_final first=%s stage=%s native=%d phase=%s dma=%s picture=%u\n",
+			n150_failure_name(v.firstFailure),n150_failure_stage_name(v.failureStage),
+			int(v.nativeStatus),n150_phase_name(v.v1.phase),n150_dma_transition_name(v.dmaTransition),
+			unsigned(v.v1.picture));
+		if (reported) dprintf("n150_cleanup_final cleanupReported=1 status=%d\n",int(v.cleanupStatus));
+		else dprintf("n150_cleanup_final cleanupReported=0 status=unavailable\n");
+		dprintf("n150_execution_final merged=%u gpu=%s verification=%s\n",unsigned(joined),
+			joined ? n150_gpu_submission_name(v.gpuSubmission):"unavailable",
+			joined ? n150_verification_name(v.verification):"unavailable");
+	} else {
+		dprintf("n150_platform_final unavailable=1\n");
+		dprintf("n150_cleanup_final cleanupReported=unavailable status=unavailable\n");
+		dprintf("n150_execution_final merged=0 gpu=unavailable verification=unavailable\n");
+	}
+	if (t.haveV4)
+		dprintf("n150_cache_final v4=1 valid_flags=%08x reason=%s stage=%s\n",unsigned(x.cache.validFlags),
+			cachePolicyReasonName(x.cache.reason),cachePolicyStageName(x.cache.stage));
+	else dprintf("n150_cache_final v4=unavailable\n");
+	if (t.haveScanout) dprintf("n150_scanout_final cause=%u\n",unsigned(t.scanout.cause));
+	else dprintf("n150_scanout_final cause=unavailable\n");
+}
+
 status_t launch()
 {
 	mutex_lock(&sLock);
@@ -79,6 +166,9 @@ status_t launch()
 	sResult.outcome=N150_RUNNING;
 	mutex_unlock(&sLock);
 	n150_candidate_result result{};
+	result.version=RENKU_N150_BOOT_RESULT_VERSION;
+	result.size=sizeof(result);
+	PrepareDiagnostic prepare{};
 	bool blocked=false,retained=false;
 	result.copy=result.fill=uint32_t(JobStatus::Blocked);
 	result.copyResult=result.fillResult=uint32_t(Result::BadInput);
@@ -118,7 +208,15 @@ status_t launch()
 	if (result.startup==B_OK) {
 		Check evidence{Result::BadInput,0,0};
 		bool submitted=false;
+		sOwner->traceBoot();
 		const auto pair=verifyPair(*sOwner,1,{false,0x71a4d639,true,true},evidence,submitted);
+		prepare=sOwner->diagnostic();
+		if (!prepare.reason) {
+			prepare.reason=pair==JobStatus::PublicationUncertain ? "publication_uncertain"
+				: pair==JobStatus::Cancelled ? "submit_cancelled"
+				: pair==JobStatus::Busy ? "busy"
+				: submitted ? "ready":"unclassified";
+		}
 		blocked=pair==JobStatus::Blocked;
 		retained=pair==JobStatus::Quarantine || pair==JobStatus::PublicationUncertain;
 		if (submitted) result.submitted=N150_EXEC_BOTH;
@@ -135,8 +233,11 @@ status_t launch()
 			latchCandidateFailure(N150_FAIL_STAGE_GPU_VERIFICATION,
 				N150_FAIL_GPU_DATA_MISMATCH,B_BAD_DATA);
 		} else if (pair==JobStatus::Blocked || pair==JobStatus::StageFailed) {
-			latchCandidateFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,
-				N150_FAIL_MEMORY_POLICY_REJECTED,B_NOT_ALLOWED);
+			// A typed native/prepare failure was already latched before unwind.
+			// Never infer a cache refusal from the shared job status.
+			latchCandidateFailure(pair==JobStatus::Blocked ? N150_FAIL_STAGE_ACQUIRE_PROFILE
+				: N150_FAIL_STAGE_DMA_TRANSITION,pair==JobStatus::Blocked
+				? N150_FAIL_PROFILE_MISMATCH:N150_FAIL_REGISTER_TRANSITION_REFUSED,B_NOT_ALLOWED);
 		} else if (pair==JobStatus::CleanupPending) {
 			latchCandidateFailure(N150_FAIL_STAGE_CLEANUP,
 				N150_FAIL_CLEANUP_FAILED,B_BUSY);
@@ -205,9 +306,14 @@ status_t launch()
 				N150_FAIL_SCANOUT_REVALIDATION,B_BAD_DATA);
 		}
 	}
+	// Only the winning launch writes this storage, before publishing
+	// the terminal ledger. Never keep an owner or a provider pointer.
+	sTrace.prepare=prepare;
+	captureFinal(sTrace);
 	mutex_lock(&sLock);
 	sResult=result;
 	mutex_unlock(&sLock);
+	__atomic_store_n(&sPending,1u,__ATOMIC_RELEASE);
 	if (result.outcome==N150_HARDWARE_PASSED) return B_OK;
 	if (result.outcome==N150_QUARANTINED) return B_BUSY;
 	return result.startup!=B_OK ? result.startup
@@ -233,3 +339,4 @@ status_t exerciseOps(int32 op,...)
 }
 n150_candidate_boot_exercise gN150BootExercise={{RENKU_N150_BOOT_EXERCISE,B_KEEP_LOADED,exerciseOps},
 	launch,report};
+n150_candidate_boot_trace gN150BootTrace={{RENKU_N150_BOOT_TRACE,0,traceOps},emitFinal};

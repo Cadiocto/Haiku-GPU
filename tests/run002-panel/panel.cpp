@@ -78,6 +78,13 @@ status_t get_module(const char* n,module_info** out)
     if (!strcmp(n,RENKU_N150_DISPLAY_OWNER)) *out=&owner->info;
     else if (!strcmp(n,RENKU_N150_PCI_LEASE)) *out=&pciLease.info;
     else if (!strcmp(n,RENKU_N150_BOOT_EXERCISE)) *out=&exercise.info;
+#ifdef RENKU_N150_BOOT_TRACE
+    else if (!strcmp(n,RENKU_N150_BOOT_TRACE)) {
+        assert(gLock.try_lock()); gLock.unlock();
+        static n150_candidate_boot_trace trace{{},[] { assert(gLock.try_lock()); gLock.unlock(); }};
+        *out=&trace.info;
+    }
+#endif
     else std::abort();
     ++refs; return B_OK;
 }

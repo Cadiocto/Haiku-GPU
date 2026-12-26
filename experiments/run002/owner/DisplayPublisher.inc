@@ -88,6 +88,20 @@ status_t cloneOwnedPanel(intel_info* info,void* buffer,size_t length)
 	return result;
 }
 
+// Called by the first open path only, after releasing gLock. This never
+// touches the panel, reopens a device or attempts to start the exercise.
+inline void emitPanelFinal()
+{
+	n150_candidate_boot_trace* trace=nullptr;
+	if (get_module(RENKU_N150_BOOT_TRACE,reinterpret_cast<module_info**>(&trace))!=B_OK) {
+		dprintf("n150_trace unavailable=module\n");
+		return;
+	}
+	if (trace && trace->emit) trace->emit();
+	if (put_module(RENKU_N150_BOOT_TRACE)!=B_OK)
+		dprintf("n150_trace unavailable=release\n");
+}
+
 status_t openOwnedPanel(intel_info* p)
 {
 	auto res=claimPanelOwner(*p->pci);

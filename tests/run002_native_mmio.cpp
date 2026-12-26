@@ -23,6 +23,9 @@ bool gKernelShutdown=false;
 static unsigned pciRefs,maps,deletes,liveMaps;
 static uint64_t mapOffsets[128],deleteOffsets[128];
 static unsigned mapPermissions[128];
+static size_t mapLengths[128];
+static unsigned ggms=1;
+static int32_t failDeleteOffset=-1;
 static int32_t failMapOffset=-1, nullMapOffset=-1;
 static uint64_t timeNow;
 int64_t system_time() { return ++timeNow; }
@@ -35,7 +38,7 @@ static uint32_t cfg(int bus,int slot,int func,unsigned off,unsigned)
 	if (off==0x2c) return 0x80391e50;
 	if (off==8) return 0;
 	if (off==4) return 6;
-	if (off==0x50) return 1u<<6;
+	if (off==0x50) return ggms<<6;
 	if (off==0x10) return kBar|4;
 	if (off==0x14) return 0;
 	return UINT32_MAX;
@@ -59,6 +62,7 @@ area_id map_physical_memory(const char*,uint64_t start,size_t n,unsigned flags,u
 	assert(maps<128 && deletes<128);
 	if (failMapOffset==int32_t(off)) return -71;
 	mapOffsets[maps]=off;
+	mapLengths[maps]=n;
 	mapPermissions[maps]=perm;
 	switch (off) {
 		case 0x22000: *out=regs[0]; break;
@@ -68,8 +72,10 @@ area_id map_physical_memory(const char*,uint64_t start,size_t n,unsigned flags,u
 		case 0xb000: *out=regs[6]; break;
 		case 0x130000: *out=regs[3]; break;
 		case 0: *out=regs[4]; break;
-		case kGen12GttOffset: *out=table; break;
-		default: assert(false);
+		default:
+			assert(off>=kGen12GttOffset && off+n<=kGen12BarBytes && !(off&4095));
+			*out=table;
+			break;
 	}
 	assert(n<=sizeof(table));
 	if (nullMapOffset==int32_t(off)) *out=nullptr;
@@ -79,6 +85,7 @@ area_id map_physical_memory(const char*,uint64_t start,size_t n,unsigned flags,u
 status_t delete_area(area_id a)
 {
 	assert(a>0 && liveMaps && unsigned(a)<=maps);
+	if (failDeleteOffset==int32_t(mapOffsets[unsigned(a)-1])) return -72;
 	deleteOffsets[deletes]=mapOffsets[unsigned(a)-1];
 	--liveMaps; ++deletes; return B_OK;
 }
@@ -163,6 +170,220 @@ static bool cacheResume(void*,uint64_t e)
 	sCacheParked=false;
 	return true;
 }
+// Synthetic aperture. The ownership callbacks are the very same gates
+// used by discover and by the last check before each PTE store.
+struct Window {
+	unsigned held=0,exclusive=0,loseAt=0,enters=0,leaves=0;
+	uint64_t* changed=nullptr;
+	uint64_t changedValue=0x2000;
+	enum Action { Normal, BusyAfter, MissingAfter, LostAfter } action=Normal;
+
+	static bool powerOk(void* p,uint64_t epoch)
+	{
+		auto& w=*static_cast<Window*>(p);
+		return ++w.held!=w.loseAt && awake(nullptr,epoch);
+	}
+	static bool bcsOk(void* p,uint64_t epoch)
+	{
+		auto& w=*static_cast<Window*>(p);
+		assert(epoch==17);
+		if (++w.exclusive==2) {
+			auto* r=reinterpret_cast<uint32_t*>(regs[0]);
+			if (w.action==LostAfter) return false;
+			if (w.action==BusyAfter) r[0x09c/4]=0;
+			if (w.action==MissingAfter) r[0x09c/4]=UINT32_MAX;
+		}
+		return true;
+	}
+	static bool pin(void* p,uint64_t epoch,bool)
+	{
+		auto& w=*static_cast<Window*>(p);
+		assert(epoch==17 && w.enters==w.leaves);
+		++w.enters;
+		if (w.changed) {
+			*w.changed=w.changedValue; // external word, never ours
+			w.changed=nullptr;
+		}
+		return true;
+	}
+	static bool unpin(void* p,uint64_t epoch,bool)
+	{
+		auto& w=*static_cast<Window*>(p);
+		assert(epoch==17 && w.enters==w.leaves+1);
+		++w.leaves;
+		return true;
+	}
+};
+
+static void windowTests()
+{
+	Window w;
+	NativeGpuMmio m({&w,Window::powerOk,Window::bcsOk,Window::pin,Window::unpin});
+	constexpr uint64_t end=UINT64_C(1)<<32;
+	constexpr GgttSpan high{end-512*4096,512*4096},screen{0,4800*1920};
+	constexpr GgttSpan cross{high.offset-4096,512*4096};
+	constexpr uint64_t words[]={0x100001,0x102001,0x104001,0x106001,0x108001,0x10a001,0x10c001};
+	auto* pte=reinterpret_cast<uint64_t*>(table);
+	auto* r=reinterpret_cast<uint32_t*>(regs[0]);
+	r[0x09c/4]=0x200;
+	r[0x29c/4]=8;
+	bool clear[512]{};
+	GgttDiscovery d{};
+	GgttPlan plan{};
+	const auto full=[&](GgttProbe why,unsigned n,unsigned zeros,unsigned occupied,
+		unsigned longest,unsigned missing=0,unsigned unstable=0,unsigned metadata=0) {
+		assert(d.reason==why && d.checked==n && d.zero==zeros && d.occupied==occupied);
+		assert(d.longest==longest && d.unavailable==missing && d.unstable==unstable);
+		assert(d.metadata==metadata && metadata<=occupied && n==zeros+occupied+missing+unstable);
+		assert(d.name() && *d.name());
+	};
+	const auto scan=[&](GgttSpan range) { return m.discover(17,range,clear,512,&d); };
+	const auto layout=[&](GgttSpan range) {
+		return planGgtt(range,screen,nullptr,0,clear,512,plan);
+	};
+	assert(d.reason==GgttProbe::NotRun && !strcmp(d.name(),"not_run"));
+	// Same production comparison for each of the two volatile samples.
+	uint32_t run=0;
+	bool slot=true;
+	assert(!d.sample(0,1,run,slot) && !slot);
+	full(GgttProbe::PteChanging,1,0,0,0,0,1);
+	d={};
+	assert(!d.sample(0,UINT64_MAX,run,slot) && !slot);
+	full(GgttProbe::PteUnavailable,1,0,0,0,1);
+	const unsigned start=maps;
+	assert(m.open(17,high)==B_BAD_DATA && maps==start && !pciRefs); // 2 MiB GGTT
+	ggms=3;
+	assert(m.open(17,{high.offset,high.bytes+4096})==B_NOT_ALLOWED && maps==start);
+	assert(m.open(17,high)==B_OK && maps==start+3);
+	assert(mapOffsets[start]==kGen12BarBytes-4096 && mapLengths[start]==4096);
+	memset(table,0,sizeof table);
+	w={};
+	assert(scan(high) && layout(high));
+	full(GgttProbe::Ready,512,512,0,512);
+	// Two engine samples bracketing the scan, 16 chunks, no report rereads.
+	assert(w.held==20 && w.exclusive==2 && !w.enters);
+	assert(!m.discover(17,high,clear,513,&d));
+	full(GgttProbe::Bounds,0,0,0,0);
+	assert(!m.discover(18,high,clear,512,&d));
+	full(GgttProbe::OwnerLost,0,0,0,0);
+	assert(!scan(cross));
+	full(GgttProbe::Bounds,0,0,0,0);
+	assert(w.held==20 && w.exclusive==2 && !w.enters);
+	for (unsigned i=0;i<512;++i) pte[i]=1;
+	assert(scan(high) && !layout(high));
+	full(GgttProbe::NoContext,512,0,512,0);
+	for (unsigned i=0;i<512;++i) pte[i]=2;
+	assert(scan(high) && !layout(high));
+	full(GgttProbe::NoContext,512,0,512,0,0,0,512);
+	for (unsigned i=0;i<512;++i) pte[i]=(i%4==3);
+	assert(scan(high) && !layout(high));
+	full(GgttProbe::NoContext,512,384,128,3);
+	for (unsigned i=0;i<512;++i) pte[i]=(i>=6);
+	assert(scan(high) && !layout(high));
+	full(GgttProbe::NoExtras,512,6,506,6);
+	pte[6]=0;
+	assert(scan(high) && layout(high));
+	full(GgttProbe::Ready,512,7,505,7);
+	memset(table,0,sizeof table);
+	pte[450]=UINT64_MAX;
+	assert(!scan(high));
+	full(GgttProbe::PteUnavailable,451,450,0,450,1);
+	pte[450]=0;
+	r[0x09c/4]=0;
+	assert(!scan(high)); full(GgttProbe::EngineBusyBefore,0,0,0,0);
+	r[0x09c/4]=UINT32_MAX;
+	assert(!scan(high)); full(GgttProbe::EngineUnavailableBefore,0,0,0,0);
+	r[0x09c/4]=0x200;
+	w={}; w.action=Window::BusyAfter;
+	assert(!scan(high)); full(GgttProbe::EngineBusyAfter,512,512,0,512);
+	r[0x09c/4]=0x200;
+	w={}; w.action=Window::MissingAfter;
+	assert(!scan(high)); full(GgttProbe::EngineUnavailableAfter,512,512,0,512);
+	r[0x09c/4]=0x200;
+	w={}; w.action=Window::LostAfter;
+	assert(!scan(high)); full(GgttProbe::OwnerLost,512,512,0,512);
+	w={}; w.loseAt=4;
+	assert(!scan(high)); full(GgttProbe::OwnerLost,32,32,0,32);
+	assert(!w.enters && m.close()==B_OK && !pciRefs && !liveMaps);
+	assert(!scan(high)); full(GgttProbe::Invalid,0,0,0,0);
+	puts("PASS TL03 GGTT 7 layouts, owner loss, BCS0 before/after, unstable and unavailable samples");
+
+	// The requested first PTE is the last word of the first page. The
+	// context crosses a 32-word read boundary. Reserve actual non-adjacent
+	// extras, including both endpoints of the lease. Neither mapped margin
+	// grants access. All addresses and pages here are synthetic.
+	w={};
+	const unsigned next=maps;
+	assert(m.open(17,cross)==B_OK && mapOffsets[next]==kGen12BarBytes-8192
+		&& mapLengths[next]==8192);
+	for (unsigned i=0;i<1024;++i) pte[i]=0x1000;
+	auto* const first=pte+511;
+	const unsigned available[]={0,120,511,30,31,32,33};
+	for (unsigned i:available) first[i]=0;
+	assert(scan(cross) && layout(cross));
+	full(GgttProbe::Ready,512,7,505,4,0,0,505);
+	assert(plan.context.offset==cross.offset+30*kGpuPage);
+	auto outside=plan;
+	first[-1]=0;
+	outside.ring.offset=cross.offset-kGpuPage;
+	assert(m.reserve(outside,screen,nullptr,0,words)==GgttInstall::Refused && !w.enters);
+	first[512]=0;
+	outside.ring.offset=cross.offset+cross.bytes;
+	assert(m.reserve(outside,screen,nullptr,0,words)==GgttInstall::Refused && !w.enters);
+	first[511]=2;
+	assert(m.reserve(plan,screen,nullptr,0,words)==GgttInstall::Refused && !w.enters);
+	first[511]=0;
+	assert(m.reserve(plan,screen,nullptr,0,words)==GgttInstall::Installed);
+	for (unsigned i=0;i<7;++i) assert(first[available[i]]==words[i]);
+	assert(m.restore() && w.enters==16 && w.enters==w.leaves);
+	for (unsigned i:available) assert(!first[i]);
+	assert(!first[-1] && !first[512]);
+	assert(m.close()==B_OK && !liveMaps && !pciRefs && maps==deletes);
+	puts("PASS TL03 highest GGTT page + split PTE mapping, precise lease, fragmented extras, recheck and restore");
+
+	memset(table,0,sizeof table);
+	for (unsigned i=0;i<3;++i) {
+		failMapOffset=int32_t(mapOffsets[next+i]);
+		assert(m.open(17,cross)==-71 && !liveMaps && !pciRefs && maps==deletes);
+		assert(!scan(cross));
+		failMapOffset=-1;
+		assert(m.open(17,cross)==B_OK && scan(cross));
+		failDeleteOffset=int32_t(mapOffsets[next+i]);
+		assert(m.close()==-72 && liveMaps==i+1 && pciRefs==1);
+		assert(!scan(cross) && !m.prepareEngine() && m.open(17,high)==B_BUSY);
+		failDeleteOffset=-1;
+		assert(m.close()==B_OK && !liveMaps && !pciRefs && maps==deletes);
+	}
+	assert(m.open(17,high)==B_OK && scan(high) && layout(high));
+	// Interpose at the write guard itself, after reservation validated
+	// the word but before the volatile store. Neither a new claim nor an
+	// unrelated word observed in rollback may be overwritten.
+	for (unsigned recovery=0;recovery<3;++recovery) {
+		const pid_t child=fork(); assert(child>=0);
+		if (!child) {
+			w={};
+			if (recovery!=1) {
+				// Even a matching encoding is not ours without a store.
+				if (recovery==2) w.changedValue=words[0];
+				w.changed=&pte[4]; // ring, first store
+				assert(m.reserve(plan,screen,nullptr,0,words)==GgttInstall::CleanupRequired);
+				assert(pte[4]==w.changedValue && w.enters==1);
+			} else {
+				assert(m.reserve(plan,screen,nullptr,0,words)==GgttInstall::Installed);
+				w.changed=&pte[3]; // context tail, first reverse store
+			}
+			assert(!m.restore() && m.close()==B_BUSY && pciRefs==1 && liveMaps==3);
+			assert(pte[recovery==1?3:4]==w.changedValue && w.enters==w.leaves && !w.changed);
+			_exit(0);
+		}
+		int status=0;
+		assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+	}
+	assert(m.close()==B_OK && !liveMaps && !pciRefs && maps==deletes);
+	ggms=1;
+	puts("PASS TL03 3 failed maps, 3 partial closes, reopen, guarded install and recovery drift retained");
+}
+
 int main()
 {
 	NativeGpuMmio mmio({nullptr,awake,awake,enter,leave});
@@ -338,6 +559,7 @@ int main()
 		&& deleteOffsets[deleteBegin+1]==0x130000
 		&& deleteOffsets[deleteBegin+2]==0xa000);
 
+	windowTests();
 	suppressAck=true;
 	assert(wake.acquire({kBar,kGen12BarBytes},17,{0x46d4,0,true})==B_TIMED_OUT);
 	assert(wake.quarantined() && wake.release(17,true)==B_BUSY && liveMaps==3);

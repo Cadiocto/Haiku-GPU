@@ -18,6 +18,25 @@ struct NativeHardwareFence {
 	bool (*leave)(void*,uint64_t,bool recovery)=nullptr;
 };
 enum class BcsMmioObservation { Unavailable, Changing, Stable };
+
+// Per-inspection evidence, never authority to use a PTE. "checked" counts
+// classified positions including the first unavailable or changing position.
+// NoContext and NoExtras describe the stable zeroes, not a reservation.
+enum class GgttProbe : uint32_t {
+	NotRun, Invalid, Bounds, OwnerLost,
+	EngineUnavailableBefore, EngineChangingBefore, EngineBusyBefore,
+	PteUnavailable, PteChanging,
+	EngineUnavailableAfter, EngineChangingAfter, EngineBusyAfter,
+	NoContext, NoExtras, Ready
+};
+struct GgttDiscovery {
+	GgttProbe reason=GgttProbe::NotRun;
+	uint32_t checked=0,zero=0,occupied=0,unstable=0,unavailable=0,longest=0;
+	uint32_t metadata=0; // subset of occupied, present clear but not all zero
+	bool sample(uint64_t a,uint64_t b,uint32_t& run,bool& clear);
+	const char* name() const;
+};
+
 class NativeGpuMmio {
 public:
 	explicit NativeGpuMmio(NativeHardwareFence f) : fFence(f),
@@ -26,7 +45,8 @@ public:
 	NativeGpuMmio(const NativeGpuMmio&) = delete;
 	NativeGpuMmio& operator=(const NativeGpuMmio&) = delete;
 	int32_t open(uint64_t epoch,GgttSpan allowed,bool allowColdMode=false);
-	bool discover(uint64_t epoch,GgttSpan allowed,bool* clear,size_t count);
+	bool discover(uint64_t epoch,GgttSpan allowed,bool* clear,size_t count,
+		GgttDiscovery* report=nullptr);
 	GgttInstall reserve(const GgttPlan&,GgttSpan scanout,const GgttSpan* forbidden,
 		size_t count,const uint64_t (&entries)[7]);
 	bool prepareEngine(); // called only after the DMA owner sealed its mappings
@@ -49,7 +69,9 @@ private:
 	static bool bcsRead(void*,uint32_t,uint32_t&);
 	static bool bcsWrite(void*,uint32_t,uint32_t);
 	bool live() const;
-	bool coldInactive();
+	bool pteIndex(uint64_t at,size_t count,uint64_t& index) const;
+	bool coldInactive(GgttDiscovery* report=nullptr,bool after=false);
+	BcsMmioObservation sampleEngine(BcsDeviceState&,bool& lost) const;
 	bool prepareColdMode();
 	bool restoreColdMode();
 	bool modeWrite(unsigned,uint32_t,bool recovery);
@@ -73,6 +95,8 @@ private:
 	uint32_t fGgc=0;
 	GgttSpan fAllowed{};
 	GgttPlan fPlan{};
+	uint64_t fStaged[7]{};
+	bool fClosing=false;
 	unsigned fWriteStep=0;
 	bool fAllowColdMode=false,fGfxAttempted=false,fStopAttempted=false;
 	uint32_t fOldGraphics=0,fOldMi=0;

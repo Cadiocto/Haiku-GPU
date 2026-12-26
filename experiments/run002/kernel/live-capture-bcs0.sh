@@ -3,10 +3,35 @@
 if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 	&& [ -d /boot/home/Desktop ]; then
 	(
+		umask 077
+		set -f
+		# Whitelist the fixed, address-free preparation schema. Ignore a
+		# truncated, translated, extended or otherwise unrecognised record.
+		n150_prepare_summary() (
+			[ "${#1}" -le 256 ] || return 1
+			IFS=' '
+			set -- $1
+			[ "$#" -eq 10 ] || return 1
+			row=prepare
+			for key in reason preflight ggtt checked zero occupied unstable unavailable longest metadata; do
+				case "$1" in "$key="*) value=${1#*=} ;; *) return 1 ;; esac
+				case "$key" in
+					reason|preflight|ggtt)
+						case "$value" in ''|*[!a-z_0-9]*|*0x*|[0-9]*) return 1 ;; esac
+						[ "${#value}" -le 48 ] || return 1 ;;
+					*)
+						case "$value" in ''|*[!0-9]*) return 1 ;; esac
+						[ "${#value}" -le 3 ] && [ "$value" -le 512 ] || return 1 ;;
+				esac
+				row="$row $key=$value"
+				shift
+			done
+			printf '%s\n' "$row"
+		)
 		n150_route_context() (
 			# CP37D_ROUTE_BEGIN
 			# Passive context only. No driver device, report utility, PCI or MMIO access.
-			printf '%s\n' 'format=renku_route_1' 'scope=observations_only'
+			printf '%s\n' 'format=renku_route_2' 'scope=observations_only'
 			# listimage prints addresses and other teams. Keep only known image names
 			# under a matching team heading. No match is inconclusive.
 			if [ -x /system/bin/listimage ]; then
@@ -35,11 +60,43 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			else
 				printf '%s\n' 'app_server_image=unknown'
 			fi
-			logdir=$(/system/bin/finddir B_SYSTEM_LOG_DIRECTORY 2>/dev/null) || logdir=
+			# The kernel and log daemon finish independently. Re-read only the log,
+			# never the device. Missing markers and a nonzero return are distinct.
+			poll=0
+			while :; do
+				logdir=$(/system/bin/finddir B_SYSTEM_LOG_DIRECTORY 2>/dev/null) || logdir=
+				if [ -n "$logdir" ] && [ -f "$logdir/syslog" ] && [ -r "$logdir/syslog" ]; then
+					finished=0 prepared=0 terminal=0
+					while IFS= read -r line; do
+						case "$line" in
+							*'n150_final outcome='*) terminal=1 ;;
+							*'n150_prepare reason='*) prepared=1 ;;
+							*'n150_route stage=exercise_return status='*)
+								status=${line##* status=}
+								case "${status#-}" in ''|*[!0-9]*) continue ;; esac
+								[ "${#status}" -le 11 ] && finished=1 ;;
+						esac
+					done <"$logdir/syslog"
+					[ "$finished:$terminal:$prepared" != 1:1:1 ] || break
+				fi
+				[ "$poll" -lt 3 ] || break
+				sleep 1 2>/dev/null || break
+				poll=$((poll + 1))
+			done
+			final=missing
+			returned=missing
 			if [ -n "$logdir" ] && [ -f "$logdir/syslog" ] && [ -r "$logdir/syslog" ]; then
 				printf '%s\n' 'syslog=readable' 'syslog_scope=unverified_boot'
 				while IFS= read -r line; do
 					case "$line" in
+						*'n150_final outcome='*)
+							# Log values are not a second candidate ledger. Keep a
+							# presence flag only. Do not copy opaque kernel messages.
+							final=seen ;;
+						*'n150_platform_final '*) printf '%s\n' 'platform_marker=seen' ;;
+						*'n150_cache_final '*) printf '%s\n' 'cache_marker=seen' ;;
+						*'n150_prepare reason='*)
+							n150_prepare_summary "${line##*n150_prepare }" || continue ;;
 						*'n150_route stage=exercise_enter') printf '%s\n' 'route=exercise_enter' ;;
 						*'n150_route stage='*' status='*)
 							item="${line##*n150_route stage=}"
@@ -52,6 +109,9 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							number="${value#-}"
 							case "$number" in ''|*[!0-9]*) continue ;; esac
 							[ "${#number}" -le 10 ] || continue
+							if [ "$stage" = exercise_return ]; then
+								if [ "$value" = 0 ]; then returned=ok; else returned=nonzero; fi
+							fi
 							printf 'route=%s status=%s\n' "$stage" "$value" ;;
 						*'intel_extreme:'*'init_hardware()'*) printf '%s\n' 'intel=init_hardware' ;;
 						*'intel_extreme:'*'init_driver()'*) case "$line" in *'uninit_driver()'*) printf '%s\n' 'intel=uninit_driver' ;; *) printf '%s\n' 'intel=init_driver' ;; esac ;;
@@ -68,45 +128,94 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 						*'intel_extreme:'*'N150: no unique compatible'*) printf '%s\n' 'intel=plane_rejected' ;;
 						*'intel_extreme:'*'N150: preserved Intel scanout'*) printf '%s\n' 'intel=scanout_mapped' ;;
 					esac
-				done <"$logdir/syslog"
+				done <"$logdir/syslog" || return 1
 			else
+				final=unavailable
+				returned=unavailable
 				printf '%s\n' 'syslog=unavailable'
 			fi
+			printf 'route_polls=%u\nexercise_return_marker=%s\nfinal_marker=%s\n' \
+				"$((poll + 1))" "$returned" "$final" || return 1
 			printf '%s\n' 'route_context=end'
 			# CP37D_ROUTE_END
 		)
-		umask 077
-		report=/boot/home/Desktop/.renku-n150-bcs0.$$
-		probe_status=127
-		candidate_status=127
-		if (set -C; : >"$report") 2>/dev/null; then
-			/system/bin/n150-report >"$report" 2>&1
-			probe_status=$?
-			unset N150_OBSERVE_LEDGER
-			if [ "$probe_status" -eq 0 ]; then
+		desktop=/boot/home/Desktop
+		report=$desktop/.renku-n150-bcs0
+		result=$desktop/RENKU-N150-RUN002.txt
+		early=$desktop/RENKU-N150-EARLY.txt
+		# Reserve the name before either open. A second boot-hook invocation
+		# cannot overwrite a final report or repeat an in-progress observation.
+		[ ! -e "$result" ] && [ ! -L "$result" ] || exit 1
+		(set -C; : >"$report") 2>/dev/null || exit 1
+		[ ! -e "$result" ] && [ ! -L "$result" ] || exit 1
+		unset N150_OBSERVE_LEDGER N150_EARLY_FD N150_ALLOW_LEGACY_REPORT
+		probe_status=0
+		/system/bin/n150-report >>"$report" 2>&1 || probe_status=$?
+		if [ "$probe_status" -eq 0 ]; then
+			while IFS= read -r line; do
+				case "$line" in
+					'pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0')
+						export N150_OBSERVE_LEDGER=1 ;;
+				esac
+			done <"$report"
+		fi
+		n150_early() (
+			printf 'capture_stage=early\nn150_report_exit=%u\n' "$probe_status" || exit 1
+			while IFS= read -r line; do
+				printf '%s\n' "$line" || exit 1
+			done <"$report"
+		)
+		# Do not call the candidate twice. Descriptor 3 receives the initial
+		# sample immediately, before the independent wait for a terminal state.
+		n150_candidate() {
+			/system/bin/n150-candidate-report >>"$report" 2>&1
+		}
+		candidate_status=0
+		early_status=not_requested
+		if [ "${N150_OBSERVE_LEDGER:-0}" = 1 ] || [ "$probe_status" -ne 0 ]; then
+			early_status=unavailable
+			if (set -C; n150_early >"$early") 2>/dev/null; then
+				export N150_EARLY_FD=3
+				n150_candidate 3>>"$early" || candidate_status=$?
 				while IFS= read -r line; do
 					case "$line" in
-						'pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0')
-							export N150_OBSERVE_LEDGER=1 ;;
+						candidate_early=*) early_status=recorded ;;
 					esac
-				done <"$report"
-			fi
-			/system/bin/n150-candidate-report >>"$report" 2>&1
-			candidate_status=$?
-			printf 'n150_report_exit=%u\ncandidate_report_exit=%u\n' \
-				"$probe_status" "$candidate_status" >>"$report"
-			if [ "$probe_status" -eq 0 ] && [ "$candidate_status" -eq 0 ]; then
-				printf 'capture=complete\n' >>"$report"
+				done <"$early"
 			else
-				printf 'capture=failed (diagnostics incomplete; no command is implied)\n' >>"$report"
+				n150_candidate || candidate_status=$?
 			fi
-			/bin/mv -f "$report" /boot/home/Desktop/RENKU-N150-RUN002.txt
-			if [ "${N150_OBSERVE_LEDGER:-0}" = 1 ]; then
-				trace=/boot/home/Desktop/.renku-n150-route.$$
-				if (set -C; : >"$trace") 2>/dev/null; then
-					n150_route_context >"$trace" && /bin/mv -f "$trace" /boot/home/Desktop/RENKU-N150-ROUTE.txt
-				fi
-			fi
+		else
+			# Foreign-GPU negative control retains its exact wire grammar.
+			n150_candidate || candidate_status=$?
+		fi
+		# Confirm that all expected output was actually written. A successful
+		# process exit does not cover ENOSPC in the shell's own output.
+		header=0 ledger=0 cache=0
+		while IFS= read -r line; do
+			case "$line" in
+				'RENKU-N150 RUN002 read-only report v5') header=$((header + 1)) ;;
+				'candidate_execution='*) ledger=$((ledger + 1)) ;;
+				'cache_policy_v4=valid '*) cache=$((cache + 1)) ;;
+			esac
+		done <"$report" || exit 1
+		if [ "$early_status" != not_requested ]; then
+			printf 'capture_stage=final early=%s\n' "$early_status" >>"$report" || exit 1
+		fi
+		printf 'n150_report_exit=%u\ncandidate_report_exit=%u\n' \
+			"$probe_status" "$candidate_status" >>"$report" || exit 1
+		if [ "$probe_status" -eq 0 ] && [ "$candidate_status" -eq 0 ] \
+			&& [ "$early_status" != unavailable ] && [ "$header:$ledger:$cache" = 1:1:1 ]; then
+			printf 'capture=complete\n' >>"$report" || exit 1
+		else
+			printf 'capture=failed (diagnostics incomplete; no command is implied)\n' >>"$report" || exit 1
+		fi
+		/bin/mv -f "$report" "$result" || exit 1
+		# ROUTE is best effort. Never replace or downgrade the final ledger.
+		if [ "${N150_OBSERVE_LEDGER:-0}" = 1 ] || [ "$probe_status" -ne 0 ]; then
+			trace=$desktop/.renku-n150-route.$$
+			(set -C; n150_route_context >"$trace") \
+				&& /bin/mv -f "$trace" "$desktop/RENKU-N150-ROUTE.txt"
 		fi
 	) &
 fi

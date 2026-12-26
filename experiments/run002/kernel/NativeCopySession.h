@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #ifndef RENKU_RUN002_NATIVE_COPY_SESSION_H
 #define RENKU_RUN002_NATIVE_COPY_SESSION_H
+#include <KernelExport.h>
 #include "NativeCopyController.h"
 #include "NativeForcewake.h"
 #include "NativeCachePolicy.h"
@@ -24,6 +25,8 @@ public:
 	JobStatus poll(Check&);
 	JobStatus cancel(uint64_t client);
 	int32_t stop();
+	void traceBoot() { fController.traceBoot(); }
+	const PrepareDiagnostic& diagnostic() const { return fController.diagnostic(); }
 	bool topology(Topology46d4& out) { return fTopology.read(out); }
 	bool resident() const { return fActive; }
 private:
@@ -33,10 +36,14 @@ private:
 	static bool enter(void*,uint64_t,bool recovery);
 	static bool leave(void*,uint64_t,bool recovery);
 	template<class F> JobStatus prepareGuarded(uint64_t client,F operation) {
-		if (!fReady || !fDma.enter(fEpoch,false)) return JobStatus::Blocked;
+		if (!fReady || !fDma.enter(fEpoch,false)) {
+			fController.reject(JobRefusal::Lease,fReady ? "prepare_enter":"session_not_ready",B_NOT_ALLOWED);
+			return JobStatus::Blocked;
+		}
 		const JobStatus result=operation();
 		if (fDma.leave(fEpoch,false) || result!=JobStatus::Ready) return result;
 		// Prepared, but the owner was revoked before the caller could use it.
+		fController.reject(JobRefusal::Lease,"prepare_leave",B_NOT_ALLOWED);
 		return cancel(client);
 	}
 	const NativeHardwareFence fPlatform;

@@ -96,6 +96,8 @@ s=p.read_text()
 needle='#include "N150Panel.inc"'
 assert s.count(needle)==1
 s=s.replace(needle,needle+'\n#include "DisplayPublisher.inc"')
+replace('if (info->open_count == 0) {','''const bool firstOpen = info->open_count == 0;
+    if (firstOpen) {''')
 needle='is_n150_panel(info) ? n150_open(info) : intel_extreme_init(*info)'
 assert s.count(needle)==1
 s=s.replace(needle,'is_n150_panel(info) ? openOwnedPanel(info) : B_NOT_SUPPORTED')
@@ -116,6 +118,7 @@ replace('return n150_clone(info, buffer, bufferLength);',
 replace('if (info->init_status == B_OK) {','''if (info->init_status == B_OK && (!sPanel || sPanel->retained
         || info->open_count == INT32_MAX)) {
         mutex_unlock(&gLock);
+        if (firstOpen) emitPanelFinal();
         return B_BUSY;
     }
     if (info->init_status == B_OK) {''')
@@ -123,6 +126,7 @@ replace('''mutex_unlock(&gLock);
 
 	return info->init_status;''','''const status_t result = info->init_status;
     mutex_unlock(&gLock);
+    if (firstOpen) emitPanelFinal();
     return result;''')
 p.write_text(s)
 PY

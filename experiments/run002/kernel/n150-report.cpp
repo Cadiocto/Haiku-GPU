@@ -123,5 +123,5 @@ int main()
 	printf("native_pin_selftest=%u display_owner_module=%u display_owner_state=%u (no GPU DMA)\n",
 		r.nativePinProof,r.nativeDisplayModule,r.nativeDisplayState);
 	printf("probe_only submission_enabled=0 see_candidate_execution=1 blocker_code=%u\n",r.blocker);
-	return ferror(stdout) ? 3 : 0;
+	return fflush(stdout)!=0 || ferror(stdout) ? 3 : 0;
 }

@@ -108,6 +108,8 @@ def classify(data):
             line.startswith('platform_v2=loaded ') for line in lines):
         current = True
     if current:
+        validation = runpy.run_path(Path(__file__).resolve().with_name('classify-candidate.py'))
+        validation['validate_capture'](lines)
         outcomes = [line for line in lines if line.startswith('candidate_execution=')]
         if len(outcomes) != 1:
             raise ValueError('missing or duplicate candidate ledger')

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
+#include <KernelExport.h>
 #include "NativeCopyController.h"
+#include "PlatformEvidence.h"
 #include "NativeCache.h"
 #include "NativeCachePolicy.h"
 
@@ -9,6 +11,39 @@ NativeCopyController::NativeCopyController(DmaSession dma,NativeGpuMmio& mmio,Na
 	: fDma(dma),fMmio(mmio),fCache(cache),fStage(mmio,profile),fAuthority(authority),fQueue(makePlatform(this))
 {
 }
+void NativeCopyController::reject(JobRefusal kind,const char* reason,int32_t status)
+{
+	if (!fTraceBoot || fDiagnostic.reason) return;
+	fDiagnostic.reason=reason;
+	uint32_t stage=N150_FAIL_STAGE_ACQUIRE_PROFILE;
+	uint32_t code=N150_FAIL_PROFILE_MISMATCH;
+	switch (kind) {
+		case JobRefusal::Lease:
+			stage=N150_FAIL_STAGE_ACQUIRE_LEASE;
+			code=status==B_BUSY ? N150_FAIL_LEASE_BUSY : N150_FAIL_ROUTE_LEASE_LOST;
+			break;
+		case JobRefusal::Policy:
+			stage=N150_FAIL_STAGE_ACQUIRE_POLICY; code=N150_FAIL_MEMORY_POLICY_REJECTED;
+			break;
+		case JobRefusal::Window:
+			stage=N150_FAIL_STAGE_ACQUIRE_POLICY; code=N150_FAIL_APERTURE_UNAVAILABLE;
+			break;
+		case JobRefusal::Engine:
+			stage=N150_FAIL_STAGE_DMA_TRANSITION; code=N150_FAIL_ENGINE_PARK_REJECTED;
+			break;
+		case JobRefusal::Allocate:
+			stage=N150_FAIL_STAGE_DMA_TRANSITION; code=N150_FAIL_TABLE_IMAGE_PREPARE;
+			break;
+		case JobRefusal::Stage:
+		case JobRefusal::Submit:
+			stage=N150_FAIL_STAGE_DMA_TRANSITION; code=N150_FAIL_REGISTER_TRANSITION_REFUSED;
+			break;
+		case JobRefusal::Profile: break;
+	}
+	// The DMA owner preserves an earlier, more precise native failure.
+	fDma.reportFailure(stage,code,status);
+}
+
 JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 {
 	return {self,inspect,self->fDma.mapping,self->fMmio.broker(),stage,restore,observe,drained,
@@ -32,25 +67,61 @@ JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 				&& owner.fMmio.markRetired();
 		}};
 }
+JobTrace NativeCopyController::observer()
+{
+	if (!fTraceBoot) return {};
+	return {{this,[](void* c,JobRefusal kind,const char* where,int32_t status) {
+			static_cast<NativeCopyController*>(c)->reject(kind,where,status);
+		}},[](void* c,Preflight p) {
+			auto& owner=*static_cast<NativeCopyController*>(c);
+			if (!owner.fTraceBoot) return;
+			static const char* const names[]={"ready","no_owner","unsupported_device",
+				"dmar_unavailable","drhd_unresolved","translation","dma_ownership",
+				"scanout","ggtt","bcs_context","power_cache","retirement"};
+			constexpr unsigned count=sizeof(names)/sizeof(*names);
+			static_assert(count==unsigned(Preflight::RetirementUnverified)+1);
+			owner.fDiagnostic.preflight=unsigned(p)<count ? names[unsigned(p)]:"invalid";
+			if (p!=Preflight::Ready)
+				owner.reject(p==Preflight::NoOwner ? JobRefusal::Lease:JobRefusal::Profile,
+					"preflight",B_NOT_ALLOWED);
+		}};
+}
 Preflight NativeCopyController::inspect(void* c,JobProof& p)
 {
 	auto& d=*static_cast<NativeCopyController*>(c);
 	if (!d.fAuthority.inspect) return Preflight::NoOwner;
 	const auto result=d.fAuthority.inspect(d.fAuthority.cookie,p);
-	if (result!=Preflight::Ready) return result;
+	if (result!=Preflight::Ready) {
+		d.reject(result==Preflight::NoOwner ? JobRefusal::Lease:JobRefusal::Profile,
+			result==Preflight::ScanoutUnverified ? "live_scanout":"authority",B_NOT_ALLOWED);
+		return result;
+	}
 	if (!d.fAuthority.scanoutUnchanged)
 		return Preflight::RetirementUnverified;
 	// The driver cannot insert address restrictions from a report/user
 	// transaction. Use only the independently retained DMA epoch.
 	p.memoryPolicy=d.fDma.policy(p.lease.cookie);
-	if (!validCopyMemoryPolicy(p.memoryPolicy)) return Preflight::DmaOwnershipUnverified;
-	if (!d.fCache.privatePat(p.lease.cookie,p.pat)) return Preflight::PowerCacheUnverified;
+	if (!validCopyMemoryPolicy(p.memoryPolicy)) {
+		d.reject(JobRefusal::Policy,"memory_policy",B_NOT_ALLOWED);
+		return Preflight::DmaOwnershipUnverified;
+	}
+	if (!d.fCache.privatePat(p.lease.cookie,p.pat)) {
+		d.reject(JobRefusal::Policy,"private_pat",B_NOT_ALLOWED);
+		return Preflight::PowerCacheUnverified;
+	}
 	p.nativeColorFill=p.nativeColorFill && d.fStage.colorBltVerified();
 	p.clear=nullptr;
 	p.clearCount=0;
 	const size_t count=p.allowed.bytes/4096;
-	if (!d.fMmio.discover(p.lease.cookie,p.allowed,d.fClear,count))
+	auto& window=d.fDiagnostic.window;
+	if (!d.fMmio.discover(p.lease.cookie,p.allowed,d.fClear,count,&window)) {
+		const auto why=window.reason;
+		const bool engine=(why>=GgttProbe::EngineUnavailableBefore && why<=GgttProbe::EngineBusyBefore)
+			|| (why>=GgttProbe::EngineUnavailableAfter && why<=GgttProbe::EngineBusyAfter);
+		d.reject(why==GgttProbe::OwnerLost ? JobRefusal::Lease
+			: engine ? JobRefusal::Engine:JobRefusal::Window,"discover",B_NOT_ALLOWED);
 		return Preflight::GgttUnverified;
+	}
 	p.clear=d.fClear;
 	p.clearCount=count;
 	return Preflight::Ready;
@@ -60,10 +131,16 @@ bool NativeCopyController::stage(void* c,const JobProof& p,const GgttPlan& x,
 {
 	auto& d=*static_cast<NativeCopyController*>(c);
 	const auto dma=d.fDma.mapping;
-	if (!dma.stillUsable(dma.cookie) || !d.fMmio.prepareEngine()
-		|| !dma.stillUsable(dma.cookie) || !d.fStage.stage(p,x,global,root,tails))
+	const auto fail=[&](JobRefusal kind,const char* where) {
+		d.reject(kind,where,B_NOT_ALLOWED);
 		return false;
-	return d.fMmio.bindEngine();
+	};
+	if (!dma.stillUsable(dma.cookie)) return fail(JobRefusal::Lease,"stage_entry");
+	if (!d.fMmio.prepareEngine()) return fail(JobRefusal::Engine,"prepare_engine");
+	if (!dma.stillUsable(dma.cookie)) return fail(JobRefusal::Lease,"stage_ownership");
+	if (!d.fStage.stage(p,x,global,root,tails)) return fail(JobRefusal::Stage,"stage_context");
+	if (!d.fMmio.bindEngine()) return fail(JobRefusal::Engine,"bind_engine");
+	return true;
 }
 bool NativeCopyController::restore(void* c)
 {

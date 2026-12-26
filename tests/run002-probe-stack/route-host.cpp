@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <time.h>
 #include "CopyJob.h"
 #include "Run002DmarSnapshot.h"
 #include "Run002Probe.h"
@@ -26,6 +27,9 @@
 using namespace n150_copy;
 extern "C" { extern module_info* modules[]; }
 n150_candidate_boot_exercise gN150BootExercise{};
+#ifdef RENKU_N150_BOOT_TRACE
+n150_candidate_boot_trace gN150BootTrace{};
+#endif
 n150_candidate_boot_profile gN150VendorProfile{};
 extern int n150_report_main();
 extern int n150_candidate_report_main();
@@ -229,11 +233,21 @@ extern "C" ssize_t __wrap___read_chk(int fd,void* p,size_t bytes,size_t capacity
 }
 extern "C" ssize_t __wrap___read(int fd,void* p,size_t n) { return __wrap_read(fd,p,n); }
 extern "C" int __wrap_close(int fd) { assert(fd==int(101+closes)); ++closes; return 0; }
+extern "C" int __real_clock_gettime(clockid_t, struct timespec*);
+extern "C" int __wrap_clock_gettime(clockid_t id, struct timespec* ts)
+{
+	if (id!=CLOCK_MONOTONIC || opens!=2 || closes!=1) return __real_clock_gettime(id,ts);
+	ts->tv_sec=delays;
+	ts->tv_nsec=0;
+	return 0;
+}
 extern "C" unsigned __wrap_sleep(unsigned seconds)
 {
-	assert(seconds==1 && ++delays<=5);
+	assert(seconds==1 && ++delays<=30);
 	// A separate simulated app_server event, never initiated by a report ioctl.
 	if (is("late") && delays==2) displayOpen();
+	if (is("elapsed93") && delays==5) boot.outcome=N150_RUNNING;
+	if (is("elapsed93") && delays==14) displayOpen();
 	if (is("interrupted")) return 1;
 	if (is("transition") && delays==1) boot.outcome=N150_RUNNING;
 	if (is("transition") && delays==2) boot.outcome=N150_NOT_RUN;
@@ -254,7 +268,7 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 	}
 	assert(fd==102);
 	if (op==RENKU_N150_READ_BOOT_RESULT) {
-		assert(++reads<=6);
+		assert(++reads<=31);
 		if (is("ioerr") && reads==2) return -1;
 		if (is("malformed") && reads==2) boot.submitted=1;
 		return send(boot);
@@ -264,9 +278,19 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 	v.v1.cap=fixtureSnapshot.cap; v.v1.ecap=fixtureSnapshot.ecap;
 	v.cleanupStatus=N150_NATIVE_STATUS_UNSET;
 	if (boot.outcome==N150_BLOCKED) {
-		v.v1.phase=N150_PRIOR;
-		assert(n150_latch_first_failure(v,N150_FAIL_STAGE_PRIOR_TREE_RECHECK,
-			N150_FAIL_TREE_CHANGED,boot.startup));
+		if (is("elapsed93")) {
+			// Historical coarse failure and synthetic readbacks. No physical PTE or register input.
+			v.v1.phase=N150_UNPARK;
+			v.v1.engines=0x17;
+			v.v1.parked=v.v1.picture=v.v1.formatKnown=1;
+			v.v1.priorAw=v.v1.selectedAw=2;
+			assert(n150_latch_first_failure(v,N150_FAIL_STAGE_ACQUIRE_POLICY,
+				N150_FAIL_MEMORY_POLICY_REJECTED,INT32_MIN+15));
+		} else {
+			v.v1.phase=N150_PRIOR;
+			assert(n150_latch_first_failure(v,N150_FAIL_STAGE_PRIOR_TREE_RECHECK,
+				N150_FAIL_TREE_CHANGED,boot.startup));
+		}
 		v.cleanupStatus=0;
 	}
 	if (op==RENKU_N150_READ_PLATFORM) return send(v.v1);
@@ -289,6 +313,15 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 	v4.snapshot=v3;
 	v4.version=4;
 	v4.size=sizeof(v4);
+	if (is("elapsed93")) {
+		auto& d=v4.cache;
+		d.validFlags=CACHE_VALID_FLAGS_MASK;
+		d.mapMocsPatStatus=d.mapL3ccStatus=d.cleanupStatus=0;
+		d.ownerState=CACHE_OWNER_HELD;
+		d.sampleStability=CACHE_SAMPLE_STABLE;
+		d.selectedPat=3;
+		for (auto& sample : d.samples) sample={5,{3,1,2,0},0x00100030};
+	}
 	if (op==RENKU_N150_READ_PLATFORM_V4) {
 		assert(n150_valid_platform_status_v4(v4));
 		return send(v4);
@@ -331,10 +364,10 @@ int main(int argc,char** argv)
 	owner.detach=[](uint64_t serial)->status_t { return state.detach(serial) ? B_OK : B_BUSY; };
 	gN150BootExercise.start_once=[]()->status_t {
 		assert(inPanel && state.display() && ++attempts==1);
-		boot.outcome=N150_BLOCKED; boot.startup=-7; boot.elapsedUs=125;
+		boot.outcome=N150_BLOCKED; boot.startup=is("elapsed93") ? 0 : -7; boot.elapsedUs=is("elapsed93") ? 8009491 : 125;
 		boot.copy=boot.fill=uint32_t(JobStatus::Blocked);
 		boot.copyResult=boot.fillResult=uint32_t(Result::BadInput);
-		return boot.startup;
+		return is("elapsed93") ? INT32_MIN+15 : boot.startup;
 	};
 	if (is("owner")||is("pci")||is("panel")||is("attach")||is("retain")
 		||is("exercise")||is("blocked")||is("detach")) displayOpen();

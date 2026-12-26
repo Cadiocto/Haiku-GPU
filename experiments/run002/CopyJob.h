@@ -53,6 +53,11 @@ struct JobPlatform {
 	bool (*noteRetirement)(void*,uint64_t epoch) = nullptr;
 };
 
+// Optional synchronous callback, never retained in the device queue.
+struct JobTrace : JobObserver {
+	void (*preflightResult)(void*,Preflight)=nullptr;
+};
+
 // One device-owned object, not one object per client. Closing the client
 // detaches the handle, never drops published/quarantined pages. A device
 // module that has a live or quarantined job may not be unloaded.
@@ -61,9 +66,9 @@ public:
 	// The privileged platform serializes other GGTT users and validates the
 	// plan under the same retained device epoch before granting a reservation.
 	explicit CopyJob(const JobPlatform& platform) : fPlatform(platform) {}
-	JobStatus prepare(uint64_t client, Pattern = {});
+	JobStatus prepare(uint64_t client, Pattern = {},const JobTrace& = {});
 	JobStatus prepareBlt(uint64_t client,const BltRequest&,const void* source,void* destination);
-	JobStatus submit(uint64_t client, uint64_t deadlineUs);
+	JobStatus submit(uint64_t client, uint64_t deadlineUs,const JobObserver& = {});
 	JobStatus poll(Check&);
 	JobStatus close(uint64_t client);
 	JobStatus retryCleanup();
@@ -73,7 +78,7 @@ public:
 	JobStatus renew();
 	Preflight preflight(JobProof& out) const;
 private:
-	JobStatus prepareInternal(uint64_t,Pattern,const BltRequest*,const void*,void*);
+	JobStatus prepareInternal(uint64_t,Pattern,const BltRequest*,const void*,void*,const JobTrace&);
 	JobStatus cleanup();
 	JobStatus quarantine();
 	const JobPlatform fPlatform;

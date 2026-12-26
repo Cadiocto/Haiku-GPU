@@ -120,7 +120,7 @@ int32_t NativeCopySession::start(DmaRange regs,GgttSpan allowed,NativeWakeProfil
 }
 JobStatus NativeCopySession::prepare(uint64_t client,Pattern p)
 {
-	return prepareGuarded(client,[&] { return fController.queue().prepare(client,p); });
+	return prepareGuarded(client,[&] { return fController.queue().prepare(client,p,fController.observer()); });
 }
 JobStatus NativeCopySession::prepareBlt(uint64_t client,const BltRequest& request,
 	const void* source,void* destination)
@@ -131,9 +131,11 @@ JobStatus NativeCopySession::prepareBlt(uint64_t client,const BltRequest& reques
 }
 JobStatus NativeCopySession::submit(uint64_t client,uint64_t deadline)
 {
-	if (!fReady) return JobStatus::Blocked;
-	if (!fDma.enter(fEpoch,false)) return cancel(client);
-	const auto result=fController.queue().submit(client,deadline);
+	if (!fReady || !fDma.enter(fEpoch,false)) {
+		fController.reject(JobRefusal::Lease,fReady ? "submit_enter":"submit_not_ready",B_NOT_ALLOWED);
+		return fReady ? cancel(client):JobStatus::Blocked;
+	}
+	const auto result=fController.queue().submit(client,deadline,fController.observer());
 	// Never hide a completed LOAD: even if leave observes poison the caller
 	// must poll a confirmed submission, or retain an uncertain one.
 	(void)fDma.leave(fEpoch,false);

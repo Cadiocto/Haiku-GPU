@@ -11,4 +11,11 @@ struct n150_candidate_boot_exercise {
 	status_t (*start_once)();
 	status_t (*report)(n150_candidate_result*);
 };
+// Independent, kernel-only endpoint. No new fields on exercise v1.
+#define RENKU_N150_BOOT_TRACE "generic/n150_offscreen_review/candidate_final_trace/v1"
+struct n150_candidate_boot_trace {
+	module_info info;
+	void (*emit)();
+};
+extern n150_candidate_boot_trace gN150BootTrace;
 #endif

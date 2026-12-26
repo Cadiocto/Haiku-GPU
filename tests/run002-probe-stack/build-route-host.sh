@@ -19,4 +19,4 @@ flags=(-std=c++17 -O2 -Wall -Wextra -Werror -fno-strict-aliasing
 "$cxx" "${flags[@]}" -Dmain=n150_candidate_report_main -c "$run/kernel/n150-candidate-report.cpp" -o candidate.o
 "$cxx" "${flags[@]}" "$here/route-host.cpp" probe.o report.o candidate.o \
    -Wl,--wrap=open -Wl,--wrap=read -Wl,--wrap=__read -Wl,--wrap=__read_chk \
-   -Wl,--wrap=ioctl -Wl,--wrap=close -Wl,--wrap=sleep -o route-host
+   -Wl,--wrap=ioctl -Wl,--wrap=close -Wl,--wrap=sleep -Wl,--wrap=clock_gettime -o route-host

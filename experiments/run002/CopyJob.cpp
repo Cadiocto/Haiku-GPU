@@ -45,9 +45,9 @@ Preflight CopyJob::preflight(JobProof& out) const
 	return Preflight::Ready;
 }
 
-JobStatus CopyJob::prepare(uint64_t client,Pattern pattern)
+JobStatus CopyJob::prepare(uint64_t client,Pattern pattern,const JobTrace& observer)
 {
-	return prepareInternal(client,pattern,nullptr,nullptr,nullptr);
+	return prepareInternal(client,pattern,nullptr,nullptr,nullptr,observer);
 }
 
 JobStatus CopyJob::prepareBlt(uint64_t client,const BltRequest& request,
@@ -57,52 +57,66 @@ JobStatus CopyJob::prepareBlt(uint64_t client,const BltRequest& request,
 		|| (request.operation==uint32_t(BltOperation::Copy) && !source)
 		|| (request.operation==uint32_t(BltOperation::Fill) && source))
 		return JobStatus::Blocked;
-	return prepareInternal(client,{},&request,source,destination);
+	return prepareInternal(client,{},&request,source,destination,{});
 }
 
 JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
-	const BltRequest* blt,const void* source,void* destination)
+	const BltRequest* blt,const void* source,void* destination,const JobTrace& observer)
 {
 	TryLock lock(fLock);
 	if (!lock) return JobStatus::Busy;
 	if (fLifetime.state() == BcsLifetime::Quarantined) return JobStatus::Quarantine;
 	if (!client || fClient || fMemory.area >= 0 || fMemory.owner.drop || fGgtt
 		|| fLifetime.state() != BcsLifetime::Idle) return JobStatus::Busy;
-	if (preflight(fProof) != Preflight::Ready) return JobStatus::Blocked;
+	const auto deny=[&](JobRefusal kind,const char* why) {
+		observer.fail(kind,why,B_NOT_ALLOWED);
+		return JobStatus::Blocked;
+	};
+	const auto checked=preflight(fProof);
+	if (observer.preflightResult) observer.preflightResult(observer.cookie,checked);
+	if (checked!=Preflight::Ready) return JobStatus::Blocked;
 	const auto& p = fProof;
 	if (blt) {
 		if (!validBltRequest(*blt) || !destination
-			|| (blt->operation==uint32_t(BltOperation::Copy) && !source)
-			|| (blt->operation==uint32_t(BltOperation::Fill) && !p.nativeColorFill))
-			return JobStatus::Blocked;
+			|| (blt->operation==uint32_t(BltOperation::Copy) && !source))
+			return deny(JobRefusal::Profile,"blt_request");
+		if (blt->operation==uint32_t(BltOperation::Fill) && !p.nativeColorFill)
+			return deny(JobRefusal::Profile,"native_color_fill");
 	} else {
 		if ((pattern.paired && (pattern.solid || !pattern.nativeSolid))
-			|| (pattern.nativeSolid && (!p.nativeColorFill || (!pattern.solid && !pattern.paired))))
-			return JobStatus::Blocked;
+			|| (pattern.nativeSolid && !pattern.solid && !pattern.paired))
+			return deny(JobRefusal::Profile,"pair_shape");
+		if (pattern.nativeSolid && !p.nativeColorFill)
+			return deny(JobRefusal::Profile,"native_color_fill");
 		pattern.nativeSolid=(pattern.solid || pattern.paired) && p.nativeColorFill;
 	}
-	if (!planGgtt(p.allowed,p.scanout,p.occupied,p.occupiedCount,p.clear,p.clearCount,fPlan)
-		|| !fPlatform.broker.stillOwned(fPlatform.broker.cookie,p.lease,p.profile,fPlan))
-		return JobStatus::Blocked;
-	if (fLifetime.prepareChecked(fTicket) != BcsLifetime::PrepareStatus::Ready)
+	if (!planGgtt(p.allowed,p.scanout,p.occupied,p.occupiedCount,p.clear,p.clearCount,fPlan))
+		return deny(JobRefusal::Window,"plan_ggtt");
+	if (!fPlatform.broker.stillOwned(fPlatform.broker.cookie,p.lease,p.profile,fPlan))
+		return deny(JobRefusal::Lease,"broker_ownership");
+	if (fLifetime.prepareChecked(fTicket) != BcsLifetime::PrepareStatus::Ready) {
+		observer.fail(JobRefusal::Lease,"ticket_exhausted",B_BUSY);
 		return JobStatus::Exhausted;
+	}
 	fClient = client;
 	fEverPublished = fSafeRetired = false;
 	// Multiplication by an odd number permutes the 32-bit sequence space.
 	// Skip sentinel collisions by consuming and cancelling those tickets.
 	fNonce = fTicket.sequence * UINT32_C(0x9e3779b9);
-	const auto fail = [&]() {
+	const auto fail = [&](const char* where,int32_t status=B_BAD_DATA) {
+		observer.fail(JobRefusal::Stage,where,status);
 		fLifetime.cancelBeforePublish(fTicket);
 		fClient = 0;
 		return cleanup() == JobStatus::Ready ? JobStatus::StageFailed : JobStatus::CleanupPending;
 	};
-	if (fNonce == kPoison || ~fNonce == kPoison
-		|| allocatePinnedCopy(fMemory,fPlatform.dma,p.pat,p.memoryPolicy,true) != B_OK)
-		return fail();
+	if (fNonce == kPoison || ~fNonce == kPoison) return fail("nonce_collision");
+	const auto allocation=allocatePinnedCopy(fMemory,fPlatform.dma,p.pat,p.memoryPolicy,
+		true,observer);
+	if (allocation!=B_OK) return fail("allocate_pinned",allocation);
 	const bool staged=blt
 		? stagePinnedBlt(fMemory,fNonce,*blt,source,destination)
 		: stagePinnedCopy(fMemory,fNonce,pattern);
-	if (!staged) return fail();
+	if (!staged) return fail("stage_pixels");
 
 	auto* ring = reinterpret_cast<uint32_t*>(fMemory.global[0].cpu);
 	auto* hwsp = reinterpret_cast<uint32_t*>(fMemory.global[1].cpu);
@@ -115,26 +129,30 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	const bool packed=blt
 		? packBcsRing(in,ring,kGpuPage/4,tails,*blt)
 		: packBcsRing(in,ring,kGpuPage/4,tails,pattern);
-	if (!fCsb.arm(fMemory.global[1].cpu,fTicket)
-		|| !packed
-		|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)
-		|| (fPlatform.syncCpu && !fPlatform.syncCpu(fPlatform.cookie,fMemory,true))) return fail();
+	if (!fCsb.arm(fMemory.global[1].cpu,fTicket)) return fail("csb_arm");
+	if (!packed) return fail("ring_pack");
+	if (!fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return fail("dma_before_stage");
+	if (fPlatform.syncCpu && !fPlatform.syncCpu(fPlatform.cookie,fMemory,true))
+		return fail("cpu_sync");
 	fGgtt = true;
-	if (!fPlatform.reserveAndStage(fPlatform.cookie,p,fPlan,fMemory.global,fMemory.root,tails)
-		|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return fail();
+	if (!fPlatform.reserveAndStage(fPlatform.cookie,p,fPlan,fMemory.global,fMemory.root,tails))
+		return fail("reserve_stage");
+	if (!fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return fail("dma_after_stage");
 	fHasBlt=blt!=nullptr;
 	fBltDestination=blt ? destination : nullptr;
 	fBltDestinationBytes=blt ? blt->destinationBytes : 0;
 	return JobStatus::Ready;
 }
 
-JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs)
+JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs,const JobObserver& observer)
 {
 	TryLock lock(fLock);
 	if (!lock) return JobStatus::Busy;
 	if (fLifetime.state() == BcsLifetime::Quarantined) return JobStatus::Quarantine;
-	if (!client || client != fClient || fLifetime.state() != BcsLifetime::Prepared)
+	if (!client || client != fClient || fLifetime.state() != BcsLifetime::Prepared) {
+		observer.fail(JobRefusal::Submit,"submit_client",B_NOT_ALLOWED);
 		return JobStatus::Blocked;
+	}
 	fLastClock = fPlatform.broker.nowUs(fPlatform.broker.cookie);
 	fDeadline = deadlineUs;
 	fMemory.fMayBePublished = true;
@@ -177,6 +195,7 @@ JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs)
 		fHasBlt=false; fBltDestination=nullptr; fBltDestinationBytes=0;
 		return JobStatus::PublicationUncertain;
 	}
+	observer.fail(JobRefusal::Submit,"dispatch_refused",B_NOT_ALLOWED);
 	fMemory.fMayBePublished = false; // no register write was attempted
 	fLifetime.cancelBeforePublish(fTicket);
 	fClient = 0;

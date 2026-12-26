@@ -14,6 +14,14 @@ struct NativeCopyAuthority {
 	bool (*scanoutUnchanged)(void*,uint64_t); // only applied after native engine idle
 };
 
+// Only enabled by the one-shot candidate. Strings are immutable literals
+// from this resident module. Do not retain JobProof, plans or mapped data.
+struct PrepareDiagnostic {
+	const char* reason=nullptr;
+	const char* preflight="not_run";
+	GgttDiscovery window{};
+};
+
 // Lives in the actual kernel owner, not one instance per fd or request.
 // The parent must acquire a DMA-domain lease and open the retained native
 // MMIO aperture before prepare; this object cannot mint either authorization.
@@ -23,6 +31,10 @@ public:
 		KernelBcsContextProfile,NativeCopyAuthority);
 	NativeCopyController(const NativeCopyController&)=delete;
 	NativeCopyController& operator=(const NativeCopyController&)=delete;
+	JobTrace observer();
+	void traceBoot() { fTraceBoot=true; }
+	const PrepareDiagnostic& diagnostic() const { return fDiagnostic; }
+	void reject(JobRefusal,const char*,int32_t status);
 	CopyJob& queue() { return fQueue; } // kernel callers only
 private:
 	static JobPlatform makePlatform(NativeCopyController*);
@@ -37,6 +49,8 @@ private:
 	NativeCachePolicy& fCache;
 	NativeCopyStage fStage;
 	const NativeCopyAuthority fAuthority;
+	bool fTraceBoot=false;
+	PrepareDiagnostic fDiagnostic{};
 	bool fClear[4096]{};
 	CopyJob fQueue;
 };

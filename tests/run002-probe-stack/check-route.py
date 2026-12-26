@@ -20,6 +20,8 @@ ledger = runpy.run_path(run / 'kernel/classify-candidate.py')['classify']
 guest = runpy.run_path(run / 'boot/verify-guest-report-bcs0.py')['verify']
 base_env = os.environ.copy()
 base_env.pop('N150_OBSERVE_LEDGER', None)
+base_env.pop('N150_EARLY_FD', None)
+base_env.pop('N150_ALLOW_LEGACY_REPORT', None)
 
 
 def reject(parser, text):
@@ -30,7 +32,8 @@ def reject(parser, text):
     raise AssertionError('unexpectedly accepted contradictory data')
 
 
-def test_capture(tmp, text, trace, *, foreign=False, fail=False, no_log=False):
+def test_capture(tmp, text, trace, *, foreign=False, fail=False, no_log=False,
+                 delayed=False, full=False, lost_early=False, partial=False, probe_failed=False):
     """Run the exact capture block under sh, substituting only fixture paths."""
     with tempfile.TemporaryDirectory(dir=tmp) as path:
         root = Path(path)
@@ -46,10 +49,25 @@ def test_capture(tmp, text, trace, *, foreign=False, fail=False, no_log=False):
             dest.write_text('#!/bin/sh\ncd "' + path + '" || exit 1\n' + source + '\n')
             dest.chmod(0o700)
 
-        script('n150-report', 'echo probe >>calls\ncat probe')
+        rc = 2 if fail else 4 if 'candidate_wait=' in rest else 0
+        script('n150-report', 'echo probe >>calls\ncat probe\nexit ' + str(3 if probe_failed else 0))
         script('n150-candidate-report', 'echo ledger >>calls\n'
-               'echo "$N150_OBSERVE_LEDGER" >mode\ncat result\nexit ' + ('2' if fail else '0'))
+               'echo "$N150_OBSERVE_LEDGER" >mode\n'
+               'if [ "$N150_EARLY_FD" = 3 ]; then echo candidate_early=NOT_RUN >&3; fi\n'
+               + ('' if partial else 'cat result\n') + 'exit ' + str(rc))
         script('finddir', 'test "$1" = B_SYSTEM_LOG_DIRECTORY && pwd')
+        script('sleep', 'test -f RENKU-N150-RUN002.txt || exit 1\n'
+               'echo wait >>waits\n' + ('cat markers >>syslog' if delayed else ':'))
+        (root / 'markers').write_text(
+            'KERN: n150_prepare reason=window preflight=ready ggtt=busy checked=512 zero=0 '
+            'occupied=512 unstable=0 unavailable=0 longest=0 metadata=1\n'
+            'KERN: n150_prepare reason=0xabcdef preflight=ready ggtt=busy checked=512 zero=0 '
+            'occupied=512 unstable=0 unavailable=0 longest=0 metadata=1\n'
+            'KERN: n150_final outcome=1 startup=0 teardown=0 elapsed_us=8009491 submitted=0 '
+            'verified=0 copy=1/1 fill=1/1\n'
+            'KERN: n150_scanout_final cause=0\n')
+        if lost_early:
+            (root / 'RENKU-N150-EARLY.txt').mkdir()
         if not no_log:
             script('listimage', """test "$1" = app_server || exit 1
 echo 'TEAM  381 (/boot/system/servers/app_server ):'
@@ -60,25 +78,70 @@ echo '124 0xabcdef 0x111 0 0 /tmp/vesa.accelerant'""")
                 'private path 0xabcdef\nKERN: intel_extreme: CALLED status_t device_open(...)\n'
                 'KERN: intel_extreme: N150: preserved Intel scanout pipe=0, mode locked\n'
                 'KERN: n150_route stage=attach status=0 private address 0xabcdef\n'
-                'KERN: n150_route stage=bad_field status=-13\n' + trace)
+                'KERN: n150_route stage=bad_field status=-13\n' + trace
+                + ('KERN: n150_route stage=exercise_return status=-7\n' if delayed else ''))
         code = capture.replace('/system/bin/', path + '/').replace('/boot/home/Desktop', path)
-        sp.run(['/bin/sh', '-c', code + '\nwait\n'], check=True, cwd=path, timeout=10,
-               env=dict(base_env, N150_OBSERVE_LEDGER='1'))
+        if full:
+            # Inject a full output device only at the mandatory trailer write.
+            code = code.replace('"$probe_status" "$candidate_status" >>"$report"',
+                                '"$probe_status" "$candidate_status" >>/dev/full')
+            assert '/dev/full' in code
+        env = dict(base_env, PATH=path+':'+base_env['PATH'], N150_OBSERVE_LEDGER='1')
+        # A second launch cannot open either probe again.
+        sp.run(['/bin/sh', '-c', code + '\nwait\n' + code + '\nwait\n'], check=True, cwd=path,
+               timeout=10, env=env, stderr=sp.PIPE if full else None)
         assert (root / 'calls').read_text() == 'probe\nledger\n'
-        assert (root / 'mode').read_text().strip() == ('' if foreign else '1')
-        actual = (root / 'RENKU-N150-RUN002.txt').read_text()
-        side = root / 'RENKU-N150-ROUTE.txt'
-        if fail:
-            assert 'candidate_report_exit=2\ncapture=failed' in actual
-            assert 'capture=complete' not in actual
-        else:
-            assert actual == text
-        if foreign:
-            assert guest(actual) and not side.exists()
+        assert (root / 'mode').read_text().strip() == ('' if foreign or probe_failed else '1')
+        name = root / 'RENKU-N150-RUN002.txt'
+        if full:
+            assert not name.exists()
             return
+        actual = name.read_text()
+        side = root / 'RENKU-N150-ROUTE.txt'
+        early = root / 'RENKU-N150-EARLY.txt'
+        if foreign:
+            assert actual == text and guest(actual) and not side.exists() and not early.exists()
+            return
+        if not lost_early:
+            saved = early.read_text()
+            assert saved.startswith('capture_stage=early\n') and '\ncandidate_execution=' not in saved
+            assert 'candidate_early=NOT_RUN' in saved
+        if rc or partial or probe_failed or lost_early:
+            assert f'candidate_report_exit={rc}\ncapture=failed' in actual, actual
+            assert 'capture=complete' not in actual
+            for parser in (parse, ledger, guest):
+                reject(parser, actual)
+            if lost_early:
+                assert 'capture_stage=final early=unavailable' in actual
+        else:
+            assert actual == text.replace('n150_report_exit=0',
+                                          'capture_stage=final early=recorded\nn150_report_exit=0')
+            assert 'REVIEW_SEPARATELY' in parse(actual)
+            assert ledger(actual) == 'BLOCKED'
+            mark = 'candidate_observation='
+            retry = 'candidate_ioctl=v2 errno=11\ncandidate_retry=state_changed\n'
+            historical_error = actual.replace(mark, retry + mark)
+            assert ledger(historical_error) == 'BLOCKED'
+            assert 'REVIEW_SEPARATELY' in parse(historical_error)
+            for refused in (historical_error.replace('candidate_retry=state_changed\n', ''),
+                            historical_error.replace(mark, retry + mark),
+                            actual.replace('capture_stage=final', 'capture_stage=early'),
+                            actual.replace('gpu_submission=NONE', 'gpu_submission=RETIRED'),
+                            actual.replace('scanout_detail_v1=valid', 'scanout_detail_v1=invalid'),
+                            actual.replace('version=4 size=248', 'version=4 size=112')):
+                for parser in (parse, ledger, guest):
+                    reject(parser, refused)
         context = side.read_text()
         assert context.endswith('route_context=end\n')
+        if delayed:
+            assert context.count('prepare reason=window') == 1
+            assert 'exercise_return_marker=nonzero' in context and 'final_marker=seen' in context
+            assert 'route_polls=2' in context and (root / 'waits').read_text() == 'wait\n'
+        elif not no_log:
+            assert 'exercise_return_marker=missing' in context and 'final_marker=missing' in context
+            assert 'route_polls=4' in context and len((root / 'waits').read_text().splitlines()) == 3
         if no_log:
+            assert 'final_marker=unavailable' in context
             assert 'syslog=unavailable' in context and 'app_server_image=unknown' in context
             return
         for expected in ('app_server_image=framebuffer', 'intel=device_open',
@@ -92,7 +155,7 @@ with tempfile.TemporaryDirectory() as work:
     sp.run(['bash', str(here / 'build-route-host.sh'), str(repo)], check=True, cwd=work)
     total = 0
 
-    def execute(case, rc=0, observe=True, starts=0, samples=6):
+    def execute(case, rc=0, observe=True, starts=0, samples=7):
         global total
         env = dict(base_env, N150_OBSERVE_LEDGER='1') if observe else base_env
         p = sp.run([str(Path(work) / 'route-host'), case], text=True, capture_output=True,
@@ -105,7 +168,14 @@ with tempfile.TemporaryDirectory() as work:
         if rc == 2:
             assert 'candidate_report=INVALID' in log and '\ncandidate_execution=' not in out
         elif rc == 4:
-            assert 'candidate_execution=RUNNING' in out and 'capture=complete' not in out
+            assert 'capture=complete' not in out and 'candidate_wait=incomplete' in out
+            if case == 'running':
+                assert 'candidate_execution=RUNNING' in out and 'reason=completion_timeout' in out
+            else:
+                assert 'candidate_execution=NOT_RUN' in out and 'reason=start_timeout' in out
+                assert 'samples=6 saw_running=0 last=NOT_RUN end=window' in out
+            for parser in (parse, ledger, guest):
+                reject(parser, out)
         else:
             assert out.endswith('capture=complete\n')
             assert out.count('submitted_mask=0 verified_mask=0') == 1
@@ -119,6 +189,11 @@ with tempfile.TemporaryDirectory() as work:
     initial, _ = execute('initial', observe=False, samples=1)
     assert 'observation=single_sample' in parse(initial)
     assert 'NO_START_OBSERVED' in parse(initial) and ledger(initial) == 'NOT_RUN'
+    archived_idle = initial.replace('platform_v1=', 'candidate_observation=bounded first=NOT_RUN '
+                                    'samples=6 saw_running=0 last=NOT_RUN end=window\nplatform_v1=', 1)
+    assert 'observation=bounded_window' in parse(archived_idle) and ledger(archived_idle) == 'NOT_RUN'
+    for parser in (parse, ledger):
+        reject(parser, archived_idle.replace('samples=6', 'samples=5'))
     events = dict(owner='owner_module status=-9', pci='pci_reserve status=-1',
                   panel='n150_open status=-8', attach='attach status=-3', retain='pci_release status=-1')
     for fault, marker in events.items():
@@ -126,36 +201,61 @@ with tempfile.TemporaryDirectory() as work:
         assert out == initial and marker in log
     print('PASS identical ledger bytes for unopened display and five different injected failure paths')
     for fault, marker in events.items():
-        out, log = execute(fault)
-        assert marker in log and ledger(out) == 'NOT_RUN'
-        assert 'observation=bounded_window' in parse(out)
+        out, log = execute(fault, rc=4)
+        assert marker in log
         if fault == 'retain':
             assert log.index('attach status=-3') < log.index(marker) and 'refs=1' in log
         if fault == 'pci':
-            for options in ({}, {'no_log': True}, {'fail': True}):
+            pci_log = log
+            for options in ({}, {'no_log': True}, {'fail': True}, {'delayed': True}):
                 test_capture(work, out, log, **options)
     foreign, _ = execute('foreign', observe=False, samples=1)
     assert guest(foreign) and 'FOREIGN_GPU' in parse(foreign)
     test_capture(work, foreign, '', foreign=True)
     print('PASS capture, error exit, redaction, unavailable syslog and unmodified foreign-GPU grammar')
     assert execute('late', observe=False, samples=1)[0] == initial
-    late, _ = execute('late', starts=1, samples=3)
+    late, _ = execute('late', starts=1, samples=4)
+    for options in ({}, {'delayed': True}, {'full': True}, {'lost_early': True},
+                    {'partial': True}, {'probe_failed': True}):
+        test_capture(work, late, pci_log, **options)
+    elapsed, _ = execute('elapsed93', starts=1, samples=16)
+    assert 'elapsed_us=8009491' in elapsed and 'samples=15 saw_running=1 last=BLOCKED' in elapsed
+    assert ledger(elapsed) == 'BLOCKED'
+    # Standalone v1..v4 + scanout + ledger only. No invented boot wrapper.
+    standalone = runpy.run_path(run / 'kernel/classify-candidate.py')['late93']
+    wire = 'platform_v1=' + elapsed.split('platform_v1=')[1].split('n150_report_exit=')[0]
+    assert standalone(wire) == 'BLOCKED elapsed_us=8009491 pre_submit=1 cause=UNKNOWN'
+    for parser in (parse, ledger, guest):
+        reject(parser, wire)
+    for old, new in (('BLOCKED', 'HARDWARE_PASSED'), ('copy_status=1', 'copy_status=8'),
+                     ('verified_mask=0', 'verified_mask=3'), ('submitted_mask=0', 'submitted_mask=3'),
+                     ('cleanup_reported=1', 'cleanup_reported=0'), ('v1_picture=equal', 'v1_picture=not_checked'),
+                     ('cause=none', 'cause=unknown_alias'), ('valid_flags=0001ffff', 'valid_flags=0000ffff'),
+                     ('sample1_mocs3=00000005', 'sample1_mocs3=00000031'),
+                     ('sample0_l3_pair=00100030', 'sample0_l3_pair=00110030'),
+                     ('dma_transition=NOT_STARTED', 'dma_transition=RESTORED'),
+                     ('elapsed_us=8009491', 'elapsed_us=0')):
+        assert old in wire
+        reject(standalone, wire.replace(old, new))
+    reject(standalone, wire + "capture=complete\n")
+    reject(standalone, wire.split('scanout_detail_v1=')[0])
+    print("PASS standalone LATE93 refusal, 14 invalid records rejected")
+
     assert 'first=NOT_RUN samples=3 saw_running=0 last=BLOCKED' in late
     assert 'phase=prior_tree' in late and ledger(late) == 'BLOCKED'
     assert 'NO_START_OBSERVED' not in parse(late)
-    assert 'saw_running=1 last=BLOCKED' in execute('progress', starts=1, samples=3)[0]
+    assert 'saw_running=1 last=BLOCKED' in execute('progress', starts=1, samples=4)[0]
     for case in ('blocked', 'detach', 'between'):
-        out, log = execute(case, starts=1, samples=1)
+        out, log = execute(case, starts=1, samples=2)
         assert 'candidate_execution=BLOCKED' in out and ledger(out) == 'BLOCKED'
         if case in ('detach', 'between'):
             assert 'display_owner_state=0' in out
-    exercise, log = execute('exercise')
+    exercise, log = execute('exercise', rc=4)
     assert 'exercise_module status=-9' in log and 'display_owner_state=1' in exercise
-    assert ledger(exercise) == 'NOT_RUN'
-    assert 'identity_dma_candidate=rejected' in execute('translation')[0]
-    execute('running', rc=4)
+    assert 'identity_dma_candidate=rejected' in execute('translation', rc=4)[0]
+    execute('running', rc=4, samples=31)
     for case, n in [('ioerr', 2), ('first_bad', 1), ('malformed', 2), ('transition', 3),
-                    ('interrupted', 1), ('contradiction', 6)]:
+                    ('interrupted', 1), ('contradiction', 7)]:
         execute(case, rc=2, samples=n)
     bad = [('reserved=0/0', 'reserved=1/0'), ('v1_phase=none', 'v1_phase=prior_tree'),
            ('candidate_report_exit=0', 'candidate_report_exit=1'), ('capture=complete', ''),

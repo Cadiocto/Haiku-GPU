@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
+#include <time.h>
 #include "CandidateBootResult.h"
 #include "CandidateReportState.h"
 #include "PlatformEvidence.h"
@@ -104,14 +105,14 @@ static void printV4(const n150_platform_status_v4& x)
 		d.cleanupStatus,d.cleanupFirstError);
 }
 #ifdef RENKU_N150_READ_SCANOUT
-static void printScanout(bool available,const n150_scanout_detail& detail)
+static void printScanout(bool available,const n150_scanout_detail& detail,int error)
 {
 	static const char* const names[]={"none","writer","unknown_alias",
 		"ownership_lost","read_error","changed","unavailable"};
 	if (available)
 		printf("scanout_detail_v1=valid version=1 cause=%s\n",names[detail.cause]);
 	else
-		puts("scanout_detail_v1=unavailable");
+		printf("scanout_detail_v1=unavailable errno=%d\n",error);
 }
 #endif
 static void printCandidate(const n150_candidate_result& r)
@@ -124,124 +125,294 @@ static void printCandidate(const n150_candidate_result& r)
 		n150_outcome_name(r.outcome),r.startup,r.teardown,r.copy,r.copyResult,
 		r.fill,r.fillResult,r.submitted,r.verified,r.elapsedUs);
 }
-// Read the existing exercise ledger on the same descriptor. Each new open
-// would run the full probe again. Only the Live capture opts into waiting.
-static bool readBootResult(int fd,n150_candidate_result& result)
+// Reading this device a second time with open() would execute another probe.
+// Only the confirmed board's Live capture opts into observing the ledger.
+static bool enabled(const char* key,const char* expected="1")
 {
-	const char* mode=getenv("N150_OBSERVE_LEDGER");
-	const bool observe=mode && strcmp(mode,"1")==0;
-	uint32_t first=N150_NOT_RUN;
-	bool running=false;
-	for (unsigned i=0;;++i) {
-		n150_candidate_result next{};
-		if (ioctl(fd,RENKU_N150_READ_BOOT_RESULT,&next,sizeof(next))!=0
-			|| !n150_valid_outcome(next) || (running && next.outcome==N150_NOT_RUN))
-			return false;
-		result=next;
-		if (!observe) return true;
-		if (i==0) first=next.outcome;
-		running=running || next.outcome==N150_RUNNING;
-		const bool pending=next.outcome==N150_NOT_RUN || next.outcome==N150_RUNNING;
-		if (!pending || i==5) {
-			printf("candidate_observation=bounded first=%s samples=%u saw_running=%u "
-				"last=%s end=%s\n",n150_outcome_name(first),i+1,running?1u:0u,
-				n150_outcome_name(next.outcome),pending?"window":"terminal");
-			return true;
-		}
-		if (sleep(1)!=0) return false;
-	}
+	const char* value=getenv(key);
+	return value && strcmp(value,expected)==0;
 }
 
-int main()
+static bool early(int fd,const char* state,int error=0)
 {
-	const int fd=open("/dev/misc/n150_run002",O_RDONLY);
-	if (fd<0) { perror("/dev/misc/n150_run002"); return 1; }
+	// An inherited, output-only capture descriptor. Never write to the
+	// diagnostic descriptor even if the script omitted its redirection.
+	if (!enabled("N150_EARLY_FD","3")) return true;
+	if (fd==3) {
+		fprintf(stderr,"candidate_early_write=failed errno=%d\n",EBADF);
+		return false;
+	}
+	char line[96];
+	const int bytes=!strcmp(state,"unavailable")
+		? snprintf(line,sizeof(line),"candidate_early=unavailable errno=%d\n",error)
+		: snprintf(line,sizeof(line),"candidate_early=%s\n",state);
+	if (bytes<=0 || size_t(bytes)>=sizeof(line)) return false;
+	errno=0;
+	if (write(3,line,bytes)==bytes) return true;
+	fprintf(stderr,"candidate_early_write=failed errno=%d\n",errno);
+	return false;
+}
 
-	n150_candidate_result result{};
+template<class T>
+static bool query(int fd,uint32_t op,T& record,const char* field,int* saved=nullptr)
+{
+	errno=0;
+	if (ioctl(fd,op,&record,sizeof(record))==0) return true;
+	const int error=errno;
+	if (saved) *saved=error;
+	if (field) fprintf(stderr,"candidate_ioctl=%s errno=%d\n",field,error);
+	return false;
+}
+
+struct Observation {
+	bool observe;
+	uint32_t first=N150_NOT_RUN;
+	unsigned samples=0;
+	bool running=false,earlyOK=true;
+	uint64_t last=0,start=0;
+	unsigned interrupted=0;
+
+	bool poll(int fd,n150_candidate_result& result,bool resumed)
+	{
+		// The first RUNNING sample gets its own full interval, including
+		// a transition observed while the idle report was being joined.
+		constexpr uint64_t kSecond=1000000;
+		constexpr uint64_t kStart=5*kSecond,kFinish=30*kSecond;
+		for (;;) {
+			if (!resumed) {
+				n150_candidate_result next{};
+				int error=0;
+				if (!query(fd,RENKU_N150_READ_BOOT_RESULT,next,"boot",&error)) {
+					if (!samples) early(fd,"unavailable",error);
+					return false;
+				}
+				result=next;
+			}
+			resumed=false;
+			if (!n150_valid_outcome(result) || (running && result.outcome==N150_NOT_RUN)) {
+				if (!samples) early(fd,"invalid");
+				fprintf(stderr,"candidate_result=invalid reason=%s\n",
+					running && result.outcome==N150_NOT_RUN ? "rollback" : "semantic");
+				return false;
+			}
+			const bool pending=result.outcome==N150_NOT_RUN || result.outcome==N150_RUNNING;
+			// A failed inventory probe can still request the early record.
+			// Only the confirmed board may poll beyond the first sample.
+			if (!samples) {
+				first=result.outcome;
+				earlyOK=early(fd,pending ? n150_outcome_name(first) : "terminal");
+			}
+			++samples;
+			if (!observe || !pending) return true;
+
+			struct timespec ts{};
+			if (clock_gettime(CLOCK_MONOTONIC,&ts)!=0 || ts.tv_sec<0 || ts.tv_nsec<0
+				|| ts.tv_nsec>=1000000000 || uint64_t(ts.tv_sec)>=UINT64_MAX/kSecond)
+				return false;
+			const uint64_t now=uint64_t(ts.tv_sec)*kSecond+uint64_t(ts.tv_nsec)/1000;
+			if (now<last || samples>64) return false; // broken or stalled clock
+			last=now;
+			if (samples==1 || (!running && result.outcome==N150_RUNNING)) start=now;
+			running=result.outcome==N150_RUNNING;
+			if (now-start>=(running ? kFinish : kStart)) return true;
+			errno=0;
+			if (sleep(1)!=0 && (errno!=EINTR || ++interrupted>8)) return false;
+		}
+	}
+
+	void print(uint32_t outcome) const
+	{
+		if (!observe) return;
+		const bool pending=outcome==N150_NOT_RUN || outcome==N150_RUNNING;
+		printf("candidate_observation=bounded first=%s samples=%u saw_running=%u "
+			"last=%s end=%s\n",n150_outcome_name(first),samples,running?1u:0u,
+			n150_outcome_name(outcome),pending?"window":"terminal");
+	}
+};
+
+struct Views {
 	n150_platform_status v1{};
 	n150_platform_status_v2 v2{};
 	n150_platform_status_v3 v3{};
 	n150_platform_status_v4 v4{};
-	const bool haveResult=readBootResult(fd,result);
-	const bool haveV1=ioctl(fd,RENKU_N150_READ_PLATFORM,&v1,sizeof(v1))==0;
-	const bool haveV2=ioctl(fd,RENKU_N150_READ_PLATFORM_V2,&v2,sizeof(v2))==0;
-	const bool haveV3=ioctl(fd,RENKU_N150_READ_PLATFORM_V3,&v3,sizeof(v3))==0;
-	errno=0;
-	const bool haveV4=ioctl(fd,RENKU_N150_READ_PLATFORM_V4,&v4,sizeof(v4))==0;
-	const int v4Error=errno;
+	bool haveV1=false,haveV2=false,haveV3=false,haveV4=false;
+	int v4Error=0;
 #ifdef RENKU_N150_READ_SCANOUT
-	// Read one optional extension on the same descriptor. Leave the guest
-	// NOT_RUN and observation protocols unchanged, including their output.
 	n150_scanout_detail scanout{};
-	const bool terminal=haveResult && haveV4
-		&& result.outcome!=N150_NOT_RUN && result.outcome!=N150_RUNNING;
-	const bool haveScanout=terminal
-		&& ioctl(fd,RENKU_N150_READ_SCANOUT,&scanout,sizeof(scanout))==0;
+	bool haveScanout=false;
+	int scanoutError=0;
 #endif
-	close(fd);
 
+	void readAll(int fd,bool terminal)
+	{
+		haveV1=query(fd,RENKU_N150_READ_PLATFORM,v1,"v1");
+		haveV2=query(fd,RENKU_N150_READ_PLATFORM_V2,v2,"v2");
+		haveV3=query(fd,RENKU_N150_READ_PLATFORM_V3,v3,"v3");
+		haveV4=query(fd,RENKU_N150_READ_PLATFORM_V4,v4,"v4",&v4Error);
 #ifdef RENKU_N150_READ_SCANOUT
-	if (haveScanout && !n150_valid_scanout_detail(scanout,result,v4)) {
-		fprintf(stderr,"candidate_report=INVALID scanout_detail_v1=1\n");
+		haveScanout=terminal && haveV4
+			&& query(fd,RENKU_N150_READ_SCANOUT,scanout,nullptr,&scanoutError);
+#else
+		(void)terminal;
+#endif
+	}
+
+	int reject(const n150_candidate_result& result,const char* reason,const char* field) const
+	{
+		fprintf(stderr,"candidate_report=INVALID reason=%s field=%s v1=%u v2=%u v3=%u v4=%u\n",
+			reason,field,haveV1?1u:0u,haveV2?1u:0u,haveV3?1u:0u,haveV4?1u:0u);
+		// Preserve independently validated negative evidence, never turn a
+		// partial view into the authoritative joined ledger or a PASS.
+		auto cause=[](const char* source,const n150_platform_status_v2& v) {
+			if (v.firstFailure!=N150_FAIL_NONE)
+				fprintf(stderr,"candidate_primary=%s first_failure=%s failure_stage=%s "
+					"native_status=%" PRId32 "\n",source,n150_failure_name(v.firstFailure),
+					n150_failure_stage_name(v.failureStage),v.nativeStatus);
+		};
+		if (haveV2 && n150_validate_candidate_report(true,result,true,v2.v1,true,v2))
+			cause("v2",v2);
+		if (haveV3 && n150_validate_candidate_report_v3(result,v3.snapshot.v1,v3))
+			cause("v3",v3.snapshot);
+		if (haveV4 && n150_validate_candidate_report_v4(result,v4.snapshot.snapshot.v1,v4))
+			cause("v4",v4.snapshot.snapshot);
 		return 2;
 	}
+
+	int emit(const n150_candidate_result& result,bool haveResult,const Observation& watch) const
+	{
+		const bool observe=watch.observe;
+		// V2 cannot express an actual INT32_MIN cleanup error. Keep V3's
+		// explicit presence bit and the original cause; this remains partial.
+		const bool extendedFailure=!haveV2 && haveV1 && haveResult && haveV3
+			&& result.outcome==N150_QUARANTINED
+			&& n150_validate_candidate_report_v3(result,v1,v3)
+			&& v3.cleanupReported && v3.snapshot.cleanupStatus==INT32_MIN;
+		if (!haveResult || !haveV1 || (!haveV2 && !extendedFailure) || !haveV3)
+			return reject(result,!haveV1 && !haveV2 && !haveV3 && !haveV4
+				? "unavailable" : "partial",!haveResult ? "boot" : !haveV1 ? "v1"
+					: !haveV3 ? "v3" : "v2");
+		if (!n150_valid_platform_status_v1(v1)) return reject(result,"semantic","v1");
+		if (haveV2 && !n150_valid_platform_status_v2(v2)) return reject(result,"semantic","v2");
+		if (!n150_valid_platform_status_v3(v3)) return reject(result,"semantic","v3");
+		if (!n150_same_platform_status_v1(v1,v3.snapshot.v1)
+			|| (haveV2 && !n150_same_platform_status_v2(v2,v3.snapshot)))
+			return reject(result,"snapshot_mismatch","v1_v2_v3");
+		if ((haveV2 && !n150_validate_candidate_report(haveResult,result,haveV1,v1,haveV2,v2))
+			|| !n150_validate_candidate_report_v3(result,v1,v3))
+			return reject(result,"semantic","boot_platform");
+		if (haveV4 && !n150_same_platform_status_v3(v3,v4.snapshot))
+			return reject(result,"snapshot_mismatch","v3_v4");
+		if (haveV4 && !n150_validate_candidate_report_v4(result,v1,v4))
+			return reject(result,"semantic","v4");
+#ifdef RENKU_N150_READ_SCANOUT
+		const bool terminal=result.outcome!=N150_NOT_RUN && result.outcome!=N150_RUNNING;
+		if (haveScanout && !n150_valid_scanout_detail(scanout,result,v4))
+			return reject(result,"semantic","scanout");
+		if (terminal && haveV4 && !haveScanout && (observe || scanoutError!=ENOTTY
+			|| result.outcome==N150_HARDWARE_PASSED))
+			return reject(result,"partial","scanout");
+#else
+		(void)observe;
 #endif
-	// V3 is a normal independent query, including the cleanup sentinel case.
-	const bool extendedFailure=!haveV2 && haveV1 && haveResult && haveV3
-		&& result.outcome==N150_QUARANTINED
-		&& n150_validate_candidate_report_v3(result,v1,v3)
-		&& v3.cleanupReported && v3.snapshot.cleanupStatus==INT32_MIN;
-	if (extendedFailure) {
+		if (!haveV4 && result.outcome==N150_HARDWARE_PASSED)
+			return reject(result,"partial","v4");
+
+		// An incomplete report must never print an unconfirmed PASS even in the header.
+		watch.print(result.outcome);
 		printV1(v1);
+		if (haveV2) printV2(v2);
 		printV3(v3);
-		if (haveV4 && n150_validate_candidate_report_v4(result,v1,v4)
-			&& n150_same_platform_status_v3(v3,v4.snapshot)) {
+		if (haveV4) {
 			printV4(v4);
 #ifdef RENKU_N150_READ_SCANOUT
-			printScanout(haveScanout,scanout);
+			if (terminal) printScanout(haveScanout,scanout,scanoutError);
 #endif
-		} else if (!haveV4)
+		} else
 			printf("cache_policy_v4=unavailable reason=ioctl_failed errno=%d\n",v4Error);
-		else
-			fprintf(stderr,"candidate_report=INVALID v4=1\n");
 		printCandidate(result);
-		fprintf(stderr,"candidate_report=INVALID v2_unrepresentable_cleanup=1\n");
-		return 2;
-	}
-
-	if (!haveResult || !haveV1 || !haveV2 || !haveV3
-		|| !n150_validate_candidate_report(haveResult,result,haveV1,v1,haveV2,v2)
-		|| !n150_validate_candidate_report_v3(result,v1,v3)
-		|| !n150_same_platform_status_v2(v2,v3.snapshot)) {
-		fprintf(stderr,"candidate_report=INVALID result=%u v1=%u v2=%u v3=%u\n",
-			haveResult?1u:0u,haveV1?1u:0u,haveV2?1u:0u,haveV3?1u:0u);
-		return 2;
-	}
-	if (haveV4 && (!n150_validate_candidate_report_v4(result,v1,v4)
-		|| !n150_same_platform_status_v3(v3,v4.snapshot))) {
-		fprintf(stderr,"candidate_report=INVALID v4=1 snapshot_mismatch=1\n");
-		return 2;
-	}
-
-	printV1(v1);
-	printV2(v2);
-	printV3(v3);
-	if (!haveV4) {
-		printf("cache_policy_v4=unavailable reason=ioctl_failed errno=%d\n",v4Error);
-		printCandidate(result);
-		const char* legacy=getenv("N150_ALLOW_LEGACY_REPORT");
-		if (legacy && strcmp(legacy,"1")==0) {
-			puts("diagnostic_profile=legacy_incomplete v4_required=1");
-			return 5;
+		if (extendedFailure) {
+			fprintf(stderr,"candidate_report=INVALID v2_unrepresentable_cleanup=1\n");
+			return 2;
 		}
-		fprintf(stderr,"candidate_report=INVALID v4_missing=1 legacy_opt_in=N150_ALLOW_LEGACY_REPORT\n");
-		return 2;
+		if (!haveV4) {
+			if (enabled("N150_ALLOW_LEGACY_REPORT")) {
+				puts("diagnostic_profile=legacy_incomplete v4_required=1");
+				return 5;
+			}
+			fprintf(stderr,"candidate_report=INVALID v4_missing=1 reason=partial "
+				"legacy_opt_in=N150_ALLOW_LEGACY_REPORT\n");
+			return 2;
+		}
+		if (observe && result.outcome==N150_NOT_RUN) {
+			puts("candidate_wait=incomplete reason=start_timeout");
+			return 4;
+		}
+		return result.outcome==N150_RUNNING ? 4 : 0;
 	}
-	printV4(v4);
+};
+
+static int inspectLedger(int fd,bool observe)
+{
+	Observation watch{observe};
+	n150_candidate_result result{};
+	for (unsigned attempt=0;attempt<2;++attempt) {
+		const bool haveResult=watch.poll(fd,result,attempt!=0);
+		if (observe && !haveResult) {
+			fprintf(stderr,"candidate_report=INVALID reason=observation field=boot\n");
+			return 2;
+		}
+		if (observe && result.outcome==N150_RUNNING) {
+			// A partial platform may already carry the exercise's first
+			// failure. Never ask a RUNNING ledger to certify that join.
+			watch.print(result.outcome);
+			printCandidate(result);
+			puts("candidate_wait=incomplete reason=completion_timeout");
+			return 4;
+		}
+		Views views{};
+		const bool terminal=haveResult && result.outcome!=N150_NOT_RUN
+			&& result.outcome!=N150_RUNNING;
+		views.readAll(fd,terminal);
 #ifdef RENKU_N150_READ_SCANOUT
-	if (terminal) printScanout(haveScanout,scanout);
+		if (terminal && views.haveV4 && !views.haveScanout
+			&& (observe || views.scanoutError!=ENOTTY || result.outcome==N150_HARDWARE_PASSED))
+			fprintf(stderr,"candidate_ioctl=scanout errno=%d\n",views.scanoutError);
 #endif
-	printCandidate(result);
-	if (result.outcome==N150_RUNNING) return 4;
-	return ferror(stdout) ? 3 : 0;
+		if (observe) {
+			n150_candidate_result after{};
+			if (!query(fd,RENKU_N150_READ_BOOT_RESULT,after,"recheck"))
+				return views.reject(result,"partial","recheck");
+			if (!n150_valid_outcome(after)) return views.reject(result,"semantic","recheck");
+			// B_KEEP_LOADED and start_once permit exactly one forward change
+			// from an idle ledger. Discard its unjoined platform and use the
+			// same descriptor. An immutable terminal must match byte for byte.
+			if (result.outcome==N150_NOT_RUN && after.outcome!=N150_NOT_RUN && !attempt) {
+				fprintf(stderr,"candidate_retry=state_changed\n");
+				result=after;
+				continue;
+			}
+			if (memcmp(&result,&after,sizeof(result))!=0)
+				return views.reject(result,"snapshot_mismatch","recheck");
+		}
+		const int status=views.emit(result,haveResult,watch);
+		return status==0 && !watch.earlyOK ? 3 : status;
+	}
+	return 2;
+}
+
+int main()
+{
+	const bool observe=enabled("N150_OBSERVE_LEDGER");
+	const int fd=open("/dev/misc/n150_run002",O_RDONLY);
+	if (fd<0) {
+		const int error=errno;
+		early(fd,"unavailable",error);
+		fprintf(stderr,"candidate_open=failed errno=%d\n",error);
+		return 1;
+	}
+	const int status=inspectLedger(fd,observe);
+	const int closed=close(fd);
+	if (closed!=0) fprintf(stderr,"candidate_close=failed errno=%d\n",errno);
+	if (fflush(stdout)!=0 || ferror(stdout)) return 3;
+	return closed==0 ? status : 2;
 }
