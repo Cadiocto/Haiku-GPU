@@ -7,6 +7,14 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined \
 	-fno-sanitize-recover=all "$here/../../../tests/run002_media_frames.cpp" -o "$work/check"
+# Optionally supply the FFmpeg n6.1.5 source tree with libavutil built.
+if [[ $# -gt 0 ]]; then
+	sdk=$(realpath "$1")
+	test "$(git -C "$sdk" rev-parse HEAD)" = a44ab44236a99ae26594fb3e14fe0c956210673d
+	"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined \
+		-fno-sanitize-recover=all -isystem "$sdk" "$here/../../../tests/run002_avframe_playback.cpp" \
+		"$sdk/libavutil/libavutil.a" -lm -pthread -ldl -o "$work/play"
+fi
 cd "$work"
 ff=(ffmpeg -y -nostdin -hide_banner -loglevel error -filter_threads 1)
 for bits in 8 10; do
@@ -35,6 +43,7 @@ for bits in 8 10; do
 		"${ff[@]}" -hwaccel none -threads 1 -i clip.mkv -pix_fmt "$surface" \
 			-fps_mode passthrough -threads 1 -f rawvideo decoded.raw
 		./check "$surface" source.raw decoded.raw
+		if [[ -x ./play ]]; then ./play "$surface" source.raw decoded.raw; fi
 		printf 'PASS host software %s %s %s %s 96x64 6 frames\n' "$codec" \
 			"$(grep '^profile=' <<< "$probe")" "$planar" "$surface"
 	done

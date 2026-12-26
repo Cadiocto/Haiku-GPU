@@ -1,0 +1,42 @@
+Verified FFmpeg/FFmpeg a44ab44236a99ae26594fb3e14fe0c956210673d
+Verified intel/gmmlib 6ea2f1d66b7904ce004d940a5ed157e485066a52
+Verified intel/libva 217da1c28336d6a7e9c0c4cb8f1c303968a675f1
+Verified RenkuOS/Source 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+PASS: native Media Kit methods with mock FFmpeg: only a complete decoded/converted frame is published
+va_core=PASS va_api=1.22.0 backend=not_selected gpu_decode=not_tested
+Component staging complete. 99 files inventoried.
+PASS component staging all 99 files vs runner on pinned full OS tree
+GmmLib 6ea2f1d66b7904ce004d940a5ed157e485066a52 Linux host
+gmm_linear format=NV12 64x64 y=0/64 uv=4096/64 bytes=8192
+gmm_linear format=NV12 1918x1078 y=0/1920 uv=2069760/1920 bytes=3108864
+gmm_linear format=NV12 1920x1080 y=0/1920 uv=2073600/1920 bytes=3112960
+gmm_linear format=NV12 3840x2160 y=0/3840 uv=8294400/3840 bytes=12443648
+gmm_linear format=P010 64x64 y=0/128 uv=8192/128 bytes=12288
+gmm_linear format=P010 1918x1078 y=0/3840 uv=4139520/3840 bytes=6213632
+gmm_linear format=P010 1920x1080 y=0/3840 uv=4147200/3840 bytes=6221824
+gmm_linear format=P010 3840x2160 y=0/7680 uv=16588800/7680 bytes=24883200
+gmm_layout=PASS ADL-N NV12/P010 CPU metadata; GPU_NOT_TESTED
+PASS: nv12 planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame nv12: 12 padded frames, freed before conversion, seek and detach
+PASS host software h264 profile=High 4:4:4 Predictive yuv420p nv12 96x64 6 frames
+PASS: nv12 planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame nv12: 12 padded frames, freed before conversion, seek and detach
+PASS host software hevc profile=Main yuv420p nv12 96x64 6 frames
+PASS: nv12 planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame nv12: 12 padded frames, freed before conversion, seek and detach
+PASS host software vp9 profile=Profile 0 yuv420p nv12 96x64 6 frames
+PASS: nv12 planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame nv12: 12 padded frames, freed before conversion, seek and detach
+PASS host software av1 profile=Main yuv420p nv12 96x64 6 frames
+PASS: p010le planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame p010le: 12 padded frames, freed before conversion, seek and detach
+PASS host software h264 profile=High 4:4:4 Predictive yuv420p10le p010le 96x64 6 frames
+PASS: p010le planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame p010le: 12 padded frames, freed before conversion, seek and detach
+PASS host software hevc profile=Main 10 yuv420p10le p010le 96x64 6 frames
+PASS: p010le planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame p010le: 12 padded frames, freed before conversion, seek and detach
+PASS host software vp9 profile=Profile 2 yuv420p10le p010le 96x64 6 frames
+PASS: p010le planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame p010le: 12 padded frames, freed before conversion, seek and detach
+PASS host software av1 profile=Main yuv420p10le p010le 96x64 6 frames

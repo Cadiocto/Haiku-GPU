@@ -83,3 +83,20 @@ samples. These fixtures do not establish which profiles the 46D4 supports.
 No native linkage, VA device, VDBox activity, physical display, A/V sync
 or player performance is established. The host command tests raw decoded
 bytes directly. AVFrame references are exercised separately with mocks.
+
+### Real AVFrame ownership test on Linux
+
+With FFmpeg n6.1.5 checked out at a44ab44236a99ae26594fb3e14fe0c956210673d
+in a disposable directory, configure it with --disable-everything
+--disable-x86asm --disable-programs --disable-autodetect, then run
+`make libavutil/libavutil.a`. Pass that directory to
+`bash test-surface-queue.sh /absolute/path/to/FFmpeg`.
+The host ffmpeg/ffprobe tools supply eight software streams. A second
+test links the pinned libavutil and allocates real AVFrames with 128-byte
+alignment, replacing their samples and freeing them before the queued
+conversion. A bitmap callback compares every displayed pixel to the
+independent planar reference, checks row padding, detaches and tests seek.
+No hardware context or installed player is involved.
+The independent command `bash gmmlib/test-host.sh /absolute/path/to/gmmlib`
+uses a fresh export of the pinned Intel sources. It builds the Linux x86-64
+SSE4.1 metadata calculator without installing a shared library.
