@@ -28,7 +28,8 @@ if [[ ${1:-} == --bridge ]]; then
 fi
 "${cxx[@]}" panel.o owner.o scan.o -o test
 echo "host-only GCC stack estimates (bytes, instrumented)"
-sort -t $'\t' -nrk2 owner.su scan.su | head -6
+# Consume all records so pipefail preserves real sort failures without an early close.
+sort -t $'\t' -nrk2 owner.su scan.su | sed -n '1,6p'
 ./test "${1:-all}"
 if [[ $# == 0 || $1 == all ]]; then
     cp candidate/N150Panel.inc pristine
