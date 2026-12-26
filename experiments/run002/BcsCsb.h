@@ -33,6 +33,17 @@ public:
 	// The platform must have established CPU coherency for this HWSP before
 	// entering. A fence around these reads does not flush a device cache.
 	// An initially empty, exclusive Gen12LP BCS0 cursor reset is mandatory.
+	bool pristine(const volatile uint64_t* page,const BcsLifetime::Ticket& t) const
+	{
+		if (!page || fLost || !fEpoch || t.generation!=fEpoch || t.tag!=fTag
+			|| fSeen || fConsumed) return false;
+		const auto& cursor=reinterpret_cast<const volatile uint32_t*>(page)[kCsbTailOffset/4];
+		if (cursor!=kColdCsbTail) return false;
+		for (unsigned i=0;i<kCsbEntries;++i)
+			if (page[kCsbRingOffset/8+i]!=UINT64_MAX) return false;
+		return cursor==kColdCsbTail;
+	}
+
 	Result observe(const volatile uint64_t* page,const BcsLifetime::Ticket& t)
 	{
 		if (fLost || !fEpoch || !page || t.generation!=fEpoch || t.tag!=fTag) return bad();
@@ -41,6 +52,11 @@ public:
 		if (a>=kCsbEntries) return bad();
 		const unsigned available=(a+kCsbEntries-kColdCsbTail)%kCsbEntries;
 		if (available>2 || available<fSeen) return bad();
+		// Gen12 starts at slot zero after reset (i915 reset_csb_pointers).
+		// The cursor is modulo the ring size. Reject an extra event even
+		// when a full wrap could make the final cursor look correct again.
+		for (unsigned i=2;i<kCsbEntries;++i)
+			if (page[kCsbRingOffset/8+i]!=UINT64_MAX) return bad();
 		uint64_t current[2]{};
 		for (unsigned i=0;i<available;++i)
 			current[i]=page[kCsbRingOffset/8+i];

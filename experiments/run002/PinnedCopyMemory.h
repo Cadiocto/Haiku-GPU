@@ -53,6 +53,8 @@ inline bool validCopyMemoryPolicy(const CopyMemoryPolicy& p)
 		&& validRestrictions(p.device,kVaLimit);
 }
 constexpr unsigned kGlobalPages = 7; // ring, HWSP, evidence, four context pages
+constexpr unsigned kCopyScratchPage = 7; // private read-only sink in buildPrivateWindow
+static_assert(kCopyScratchPage+1==kSourcePage);
 struct PinnedCopyMemory {
 	PinnedCopyMemory() = default;
 	PinnedCopyMemory(const PinnedCopyMemory&) = delete;
@@ -97,6 +99,9 @@ bool stagePinnedCopy(PinnedCopyMemory& memory, uint32_t nonce,
 	Pattern pattern = {});
 bool stagePinnedBlt(PinnedCopyMemory& memory,uint32_t nonce,const BltRequest&,
 	const void* source,const void* destination);
+// After CPU synchronization, before any descriptor write. No pixel may
+// already contain its expected result, including a no-op client rectangle.
+bool stagedCopyIntact(const PinnedCopyMemory& memory);
 Check checkPinnedCopy(const PinnedCopyMemory& memory, const Completion& c);
 Check checkPinnedBlt(const PinnedCopyMemory& memory,const Completion& c);
 // ONLY valid prior to hardware publication. No caller can publish these

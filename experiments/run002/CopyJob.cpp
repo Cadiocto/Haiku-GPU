@@ -177,8 +177,13 @@ JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs,const JobObserver
 		[](void* opaque) {
 			const auto& p = static_cast<CopyJob*>(opaque)->fPlatform;
 			const auto& job=*static_cast<CopyJob*>(opaque);
+			const auto& m=job.fMemory;
+			const auto* hwsp=reinterpret_cast<const volatile uint32_t*>(m.global[1].cpu);
+			const auto* evidence=reinterpret_cast<const volatile uint32_t*>(m.global[2].cpu);
 			return (!p.syncCpu || p.syncCpu(p.cookie,job.fMemory,true))
-				&& p.broker.makeVisible(p.broker.cookie);
+				&& p.broker.makeVisible(p.broker.cookie)
+				&& stagedCopyIntact(m) && job.fCsb.pristine(m.global[1].cpu,job.fTicket)
+				&& hwsp[0x100/4]==kPoison && evidence[0]==kPoison && evidence[1]==kPoison;
 		},
 		[](void* opaque,uint32_t reg,uint32_t data) {
 			const auto& p = static_cast<CopyJob*>(opaque)->fPlatform;
@@ -262,13 +267,25 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 	if (c.sequence != fTicket.sequence || c.nonce != fNonce || c.complement != ~fNonce)
 		return pending();
 	const bool paired=fMemory.stagedPattern.paired;
-	const Check verify = fHasBlt ? checkPinnedBlt(fMemory,c) : checkPinnedCopy(fMemory,c);
+	const auto inspectPixels=[&]() {
+		return fHasBlt ? checkPinnedBlt(fMemory,c) : checkPinnedCopy(fMemory,c);
+	};
+	const Check verify=inspectPixels();
 	if (!fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return quarantine();
 	const auto ended=fPlatform.broker.nowUs(fPlatform.broker.cookie);
 	if (ended < fLastClock || ended >= fDeadline
 		|| fCsb.observe(fMemory.global[1].cpu,fTicket)!=BcsCsb::Result::SwitchedAway)
 		return quarantine();
 	if (fPlatform.noteRetirement && !fPlatform.noteRetirement(fPlatform.cookie,fProof.lease.cookie))
+		return quarantine();
+	// A changed result or receipt during the scanout walk contradicts
+	// the idle proof. Never return pixels checked only before that walk.
+	if (!fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return quarantine();
+	const auto confirmed=inspectPixels();
+	if (confirmed.result!=verify.result || confirmed.fillResult!=verify.fillResult
+		|| confirmed.mismatches!=verify.mismatches || confirmed.firstMismatch!=verify.firstMismatch
+		|| hwsp[0x100/4]!=c.sequence || evidence[0]!=c.nonce || evidence[1]!=c.complement
+		|| fCsb.observe(fMemory.global[1].cpu,fTicket)!=BcsCsb::Result::SwitchedAway)
 		return quarantine();
 	// noteRetirement includes the scanout comparison and the guarded
 	// engine/PTE proof. A late observation cannot authorize cleanup.
@@ -285,7 +302,7 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 	fSafeRetired = fMemory.fRetired = true;
 	if (fHasBlt && verify.result==Result::Passed && fBltDestination
 		&& fBltDestinationBytes==kBacking)
-		memcpy(fBltDestination,fMemory.bltDestinationExpected,fBltDestinationBytes);
+		memcpy(fBltDestination,fMemory.privatePages[kDestinationPage].cpu,fBltDestinationBytes);
 	fHasBlt=false; fBltDestination=nullptr; fBltDestinationBytes=0;
 	fClient = 0;
 	if (cleanup() != JobStatus::Ready) return JobStatus::CleanupPending;
@@ -317,7 +334,12 @@ JobStatus CopyJob::close(uint64_t client)
 	if (!client || client != fClient) return JobStatus::Blocked;
 	fClient = 0;
 	if (fLifetime.state() == BcsLifetime::Quarantined) return JobStatus::Quarantine;
-	if (fLifetime.state() == BcsLifetime::Published) return JobStatus::Pending;
+	if (fLifetime.state() == BcsLifetime::Published) {
+		// Continue verifying the private BLT, but the client can free its
+		// external surface as soon as close returns.
+		fBltDestination=nullptr; fBltDestinationBytes=0;
+		return JobStatus::Pending;
+	}
 	if (!fLifetime.cancelBeforePublish(fTicket)) return JobStatus::Blocked;
 	// close() cancels a prepared but unpublished request, so the external
 	// surface lifetime ends independently from private DMA resource cleanup.

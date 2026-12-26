@@ -25,7 +25,11 @@ BcsDispatchResult dispatchBcs(BcsLifetime& state, BcsLifetime::Ticket ticket,
 		return result;
 
 	const uint64_t start = broker.nowUs(broker.cookie);
-	if (start < clockFloorUs || deadlineUs <= start || deadlineUs - start > 100000)
+	// CopyJob supplies its first submit sample. Time spent entering
+	// dispatch must not extend the end-to-end execution budget.
+	const uint64_t origin=clockFloorUs ? clockFloorUs:start;
+	if (!start || start < clockFloorUs || deadlineUs <= start
+		|| deadlineUs > INT64_MAX || deadlineUs - origin > 90000)
 		return result;
 	uint64_t previous = start;
 	const auto allowed = [&]() {

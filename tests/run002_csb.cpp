@@ -10,11 +10,13 @@ int main()
 	const auto activate=(3ULL<<3)|(27ULL<<15)|(0x7ffULL<<47);
 	const auto away=(3ULL<<3)|(0x7ffULL<<15)|(27ULL<<47);
 	auto* p=reinterpret_cast<uint32_t*>(page);
-	for (unsigned fault=0;fault<9;++fault) {
+	for (unsigned fault=0;fault<9+kCsbEntries-2;++fault) {
 		BcsCsb csb;
 		assert(csb.arm(page,t));
+		assert(csb.pristine(page,t));
 		assert(csb.observe(page,t)==BcsCsb::Result::Pending);
 		p[kCsbTailOffset/4]=0; // descriptor posted before entry is visible
+		assert(!csb.pristine(page,t));
 		assert(csb.observe(page,t)==BcsCsb::Result::Pending);
 		page[kCsbRingOffset/8]=activate;
 		assert(csb.observe(page,t)==BcsCsb::Result::Pending);
@@ -34,7 +36,12 @@ int main()
 			const auto stale=BcsLifetime::Ticket{109,109,27};
 			assert(csb.observe(page,stale)==BcsCsb::Result::Unsafe);
 		}
+		if (fault>=9) page[kCsbRingOffset/8+2+fault-9]=activate;
 		assert(csb.observe(page,t)==(fault ? BcsCsb::Result::Unsafe : BcsCsb::Result::SwitchedAway));
+		if (fault>=9) {
+			page[kCsbRingOffset/8+2+fault-9]=UINT64_MAX;
+			assert(csb.observe(page,t)==BcsCsb::Result::Unsafe);
+		}
 	}
-	puts("PASS: cold BCS CSB ordering, uncertainty latch, late writes, eight rejection cases");
+	puts("PASS: cold BCS CSB ordering, uncertainty latch, late writes and all wrap slots");
 }

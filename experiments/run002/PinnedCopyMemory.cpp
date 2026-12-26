@@ -102,19 +102,48 @@ bool stagePinnedCopy(PinnedCopyMemory& memory, uint32_t nonce, Pattern pattern)
 	if (!prepare(bytes + kSourcePage * kGpuPage,
 		bytes + kDestinationPage * kGpuPage, kStorage, nonce, pattern))
 		return false;
+	// Both PPGTT objects expose two complete pages. Protect the unused
+	// suffix too, including the final byte of the second page.
+	auto* source=bytes+kSourcePage*kGpuPage;
+	auto* destination=bytes+kDestinationPage*kGpuPage;
+	for (size_t i=kStorage;i<kBacking;++i) {
+		source[i]=guard(nonce,i,true);
+		destination[i]=guard(nonce,i,false);
+	}
+	// Reuse the job's existing CPU-only storage as a pre-LOAD snapshot.
+	// Retirement recomputes the expected pixels independently from nonce.
+	memcpy(memory.bltSourceExpected,source,kBacking);
+	memcpy(memory.bltDestinationExpected,destination,kBacking);
 	memory.stagedNonce = nonce;
 	memory.stagedPattern = pattern;
 	return true;
 }
 
+static bool scratchIntact(const uint8_t* bytes)
+{
+	const auto* scratch=bytes+kCopyScratchPage*kGpuPage;
+	for (size_t i=0;i<kGpuPage;++i)
+		if (scratch[i]) return false;
+	return true;
+}
+
 Check checkPinnedCopy(const PinnedCopyMemory& memory, const Completion& c)
 {
-	if (!memory.cpu || !memory.root || memory.mapped < kPageCount || !memory.stagedNonce)
+	if (!memory.cpu || !memory.root || memory.mapped < kPageCount || !memory.stagedNonce
+		|| memory.hasBlt)
 		return {Result::BadInput, 0, kStorage};
 	const auto* bytes = static_cast<const uint8_t*>(memory.cpu);
-	return inspect(bytes + kSourcePage * kGpuPage,
-		bytes + kDestinationPage * kGpuPage, kStorage,
-		memory.stagedNonce, c, memory.stagedPattern);
+	const auto* source=bytes+kSourcePage*kGpuPage;
+	const auto* destination=bytes+kDestinationPage*kGpuPage;
+	const auto result=inspect(source,destination,kStorage,memory.stagedNonce,c,memory.stagedPattern);
+	if (result.result!=Result::Passed && result.result!=Result::WrongDestination)
+		return result;
+	for (size_t i=kStorage;i<kBacking;++i)
+		if (source[i]!=guard(memory.stagedNonce,i,true)
+			|| destination[i]!=guard(memory.stagedNonce,i,false))
+			return {Result::GuardChanged,0,i,Result::GuardChanged};
+	if (!scratchIntact(bytes)) return {Result::GuardChanged,0,kBacking,Result::GuardChanged};
+	return result;
 }
 
 bool stagePinnedBlt(PinnedCopyMemory& memory,uint32_t nonce,const BltRequest& request,
@@ -160,10 +189,43 @@ bool stagePinnedBlt(PinnedCopyMemory& memory,uint32_t nonce,const BltRequest& re
 				memcpy(memory.bltDestinationExpected+request.destinationOffset+y*request.destinationPitch+x*4,
 					&request.color,sizeof(request.color));
 	}
+	// A full overwrite is required. Poison only the private rectangle,
+	// preserving pitch padding and every caller-owned byte.
+	for (uint32_t y=0;y<request.height;++y) {
+		const size_t start=request.destinationOffset+size_t(y)*request.destinationPitch;
+		for (size_t i=start;i<start+size_t(request.width)*4;++i)
+			stagedDestination[i]=memory.bltDestinationExpected[i]^UINT8_C(0xff);
+	}
 	memory.stagedBlt=request;
 	memory.hasBlt=true;
 	memory.stagedPattern={};
 	memory.stagedNonce=nonce;
+	return true;
+}
+
+static bool insideDestination(const BltRequest& r,size_t i)
+{
+	if (i<r.destinationOffset) return false;
+	const auto offset=i-r.destinationOffset;
+	return offset/r.destinationPitch<r.height && offset%r.destinationPitch<size_t(r.width)*4;
+}
+
+bool stagedCopyIntact(const PinnedCopyMemory& memory)
+{
+	if (!memory.cpu || !memory.root || memory.mapped<kPageCount || !memory.stagedNonce)
+		return false;
+	const auto* bytes=static_cast<const uint8_t*>(memory.cpu);
+	const auto* destination=bytes+kDestinationPage*kGpuPage;
+	if (!scratchIntact(bytes)
+		|| memcmp(bytes+kSourcePage*kGpuPage,memory.bltSourceExpected,kBacking))
+		return false;
+	if (!memory.hasBlt)
+		return !memcmp(destination,memory.bltDestinationExpected,kBacking);
+	if (!validBltRequest(memory.stagedBlt)) return false;
+	for (size_t i=0;i<kBacking;++i) {
+		const auto mask=insideDestination(memory.stagedBlt,i) ? UINT8_C(0xff):0;
+		if (destination[i]!=(memory.bltDestinationExpected[i]^mask)) return false;
+	}
 	return true;
 }
 
@@ -179,6 +241,7 @@ Check checkPinnedBlt(const PinnedCopyMemory& memory,const Completion& c)
 	const auto* bytes=static_cast<const uint8_t*>(memory.cpu);
 	const auto* source=bytes+kSourcePage*kGpuPage;
 	const auto* destination=bytes+kDestinationPage*kGpuPage;
+	if (!scratchIntact(bytes)) return {Result::GuardChanged,0,kBacking};
 	for (size_t i=0;i<kBacking;++i)
 		if (source[i]!=memory.bltSourceExpected[i])
 			return {Result::SourceChanged,0,i};
@@ -186,13 +249,7 @@ Check checkPinnedBlt(const PinnedCopyMemory& memory,const Completion& c)
 	const auto& request=memory.stagedBlt;
 	for (size_t i=0;i<kBacking;++i) {
 		if (destination[i]==memory.bltDestinationExpected[i]) continue;
-		bool inside=false;
-		for (uint32_t y=0;y<request.height;++y) {
-			const size_t begin=request.destinationOffset+size_t(y)*request.destinationPitch;
-			const size_t end=begin+size_t(request.width)*4;
-			if (i>=begin && i<end) { inside=true; break; }
-		}
-		if (!inside) return {Result::GuardChanged,0,i};
+		if (!insideDestination(request,i)) return {Result::GuardChanged,0,i};
 		if (mismatch++==0) first=i;
 	}
 	return {mismatch ? Result::WrongDestination : Result::Passed,mismatch,first,Result::Passed};

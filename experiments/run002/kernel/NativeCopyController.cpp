@@ -60,7 +60,7 @@ JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 				? syncPinnedCpuPages(mem.global,kGlobalPages)
 					&& syncPinnedCpuPages(mem.privatePages,kPageCount)
 				: syncPinnedCpuPages(mem.global+1,2)
-					&& syncPinnedCpuPages(mem.privatePages+kSourcePage,kBacking/kGpuPage)
+					&& syncPinnedCpuPages(mem.privatePages+kCopyScratchPage,1+kBacking/kGpuPage)
 					&& syncPinnedCpuPages(mem.privatePages+kDestinationPage,kBacking/kGpuPage);
 			return ok && dma.stillUsable(dma.cookie);
 		},[](void* c,uint64_t epoch) {

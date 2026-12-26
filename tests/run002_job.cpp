@@ -85,7 +85,7 @@ int main()
 		Fake f; g=&f; CopyJob job(platform());
 		assert(job.prepare(47,paired)==JobStatus::Blocked && !f.allocations);
 	}
-	for (unsigned faults=0;faults<7;++faults) {
+	for (unsigned faults=0;faults<12;++faults) {
 		Fake f; g=&f; f.paired=true; CopyJob job(platform());
 		assert(job.prepare(47,paired)==JobStatus::Ready);
 		assert(f.ring[15]==kCopyDestination.va+kGuard && f.ring[21]==0x13000002
@@ -98,6 +98,11 @@ int main()
 		if (faults==4) bytes[kSourcePage*kGpuPage+kGuard]^=1;
 		if (faults==5) f.ticks=200;
 		if (faults==6) f.failGgtt=true;
+		if (faults==7) bytes[kSourcePage*kGpuPage+kStorage]^=1;
+		if (faults==8) bytes[kDestinationPage*kGpuPage+kStorage]^=1;
+		if (faults==9) bytes[kSourcePage*kGpuPage+kBacking-1]^=1;
+		if (faults==10) bytes[kDestinationPage*kGpuPage+kBacking-1]^=1;
+		if (faults==11) bytes[kSourcePage*kGpuPage-1]^=1; // private scratch
 		const auto r=job.poll(c);
 		if (faults==5) {
 			assert(r==JobStatus::Quarantine && f.area && f.ggtt && f.lease && !f.deletes);
@@ -111,9 +116,47 @@ int main()
 			assert(r==(faults ? JobStatus::Mismatch : JobStatus::Verified));
 			assert((c.result==Result::Passed)==(faults==0 || faults==2));
 			assert((c.fillResult==Result::Passed)==(faults==0 || faults==1));
+			if (faults>=7) assert(c.result==Result::GuardChanged && c.fillResult==c.result);
 		}
 		assert(f.writes==5 && f.deletes==1 && f.drops==1);
 		assert(job.prepare(90,paired)==JobStatus::Ready && job.close(90)==JobStatus::Cancelled);
+	}
+	// No command may be issued with a pre-existing result or receipt.
+	for (unsigned fault=0;fault<6;++fault) {
+		Fake f; g=&f; f.paired=true; CopyJob job(platform());
+		assert(job.prepare(47,paired)==JobStatus::Ready);
+		switch (fault) {
+			case 0: memcpy(bytes+kDestinationPage*kGpuPage+kGuard,
+				bytes+kSourcePage*kGpuPage+kGuard,kPairedBytes); break;
+			case 1: memcpy(bytes+kDestinationPage*kGpuPage+kFillOffset,&paired.pixel,4); break;
+			case 2: f.hwsp[0x100/4]=f.ring[43]; break;
+			case 3: f.evidence[0]=f.ring[3]; break;
+			case 4: f.hwsp[kCsbTailOffset/4]=1; break;
+			case 5: f.hwsp[kCsbRingOffset/4]=0; break;
+		}
+		assert(job.submit(47,200)==JobStatus::Cancelled && !f.writes);
+		assert(!f.area && !f.lease && !f.ggtt && !job.proofClock());
+	}
+	// Neither receipt nor pixels may change during the scanout walk.
+	for (unsigned fault=0;fault<4;++fault) {
+		Fake f; g=&f; f.paired=true;
+		auto p=platform();
+		p.cookie=&fault;
+		p.noteRetirement=[](void* cookie,uint64_t) {
+			switch (*static_cast<unsigned*>(cookie)) {
+				case 0: g->evidence[1]^=1; break;
+				case 1: bytes[kDestinationPage*kGpuPage+kGuard]^=1; break;
+				case 2: bytes[kDestinationPage*kGpuPage+kFillOffset]^=1; break;
+				case 3: g->dmaLive=false; break;
+			}
+			return true;
+		};
+		CopyJob job(p);
+		assert(job.prepare(47,paired)==JobStatus::Ready);
+		assert(job.submit(47,200)==JobStatus::Submitted);
+		mockCompletion(false);
+		assert(job.poll(c)==JobStatus::Quarantine && !job.proofClock() && f.writes==5);
+		assert(job.retryCleanup()==JobStatus::Quarantine && f.area && f.lease && f.ggtt);
 	}
 	for (bool sealFail: {false,true}) {
 		Fake f; g=&f; f.translated=true; f.paired=true; f.sealBlocked=sealFail;
@@ -179,6 +222,34 @@ int main()
 		mockCompletion(false);
 		assert(job.poll(c)==JobStatus::Verified && destination==expected);
 	}
+	// A caller can request a BLT whose correct result equals every old pixel.
+	// Even a full receipt must not turn a skipped/partial write into success.
+	for (const auto op:{BltOperation::Copy,BltOperation::Fill}) {
+		for (unsigned mode=0;mode<4;++mode) {
+			Fake f; g=&f; f.blt=true; f.nativeColorFill=true;
+			CopyJob job(platform());
+			std::array<uint8_t,kBacking> source{},destination{};
+			const bool copy=op==BltOperation::Copy;
+			const BltRequest request{1,uint32_t(op),uint32_t(BltFormat::XRGB8888),
+				2,2,copy ? 32u:0u,48,0,96,copy ? uint32_t(kBacking):0u,
+				uint32_t(kBacking),0,0};
+			f.bltRequest=request;
+			assert(job.prepareBlt(48,request,copy ? source.data():nullptr,destination.data())
+				==JobStatus::Ready);
+			assert(job.submit(48,200)==JobStatus::Submitted);
+			if (mode==3) {
+				assert(job.close(48)==JobStatus::Pending && !job.hasBorrowedSurface());
+				destination.fill(0x55);
+			}
+			const auto before=destination;
+			mockCompletion(false,mode!=0,mode!=0);
+			if (mode==1) bytes[kDestinationPage*kGpuPage+96+48+7]^=0xff;
+			assert(job.poll(c)==(mode<2 ? JobStatus::Mismatch:JobStatus::Verified));
+			if (mode<2) assert(c.mismatches==(mode==0 ? 16u:1u));
+			assert(destination==before && f.writes==5 && f.deletes==1 && f.drops==1);
+		}
+	}
+	puts("PASS TL09 whole DMA guards, stale receipts, pre-matched BLT and detached surfaces");
 	// Invalid rectangles and unsupported fill fail closed before GGTT/MMIO.
 	{
 		Fake f; g=&f; CopyJob job(platform());

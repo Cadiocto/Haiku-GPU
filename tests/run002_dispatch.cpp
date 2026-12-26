@@ -28,6 +28,20 @@ int main()
 		0x22518, 0x2251c, 0x22550};
 	const GgttPlan plan{{0x400000, 4096}, {0x401000, 4096}, {0x402000, 4096},
 		{0x404000, 16384}};
+	for (unsigned trial=0;trial<5;++trial) {
+		Mock clock;
+		clock.time=trial==3 ? uint64_t(INT64_MAX)-10 : trial==4 ? UINT64_MAX:100;
+		BcsBroker io{&clock,now,owned,visible,write};
+		BcsLifetime state;
+		BcsLifetime::Ticket tag{};
+		assert(state.prepare(tag));
+		const uint64_t deadline=trial==0 ? 90101:trial==1 ? 90102:trial==2 ? 90100:
+			trial==3 ? uint64_t(INT64_MAX)+100:90000;
+		const auto result=dispatchBcs(state,tag,lease,profile,plan,io,deadline,trial==2 ? 99:0);
+		assert(result.loadAttempted==(trial==0));
+		assert(clock.n==(trial==0 ? 5u:0u));
+		assert(result.state==(trial==0 ? BcsDispatchState::Published:BcsDispatchState::NotPublished));
+	}
 	for (unsigned fail = 1; fail <= 6; fail++) {
 		Mock m;
 		m.fail = fail;
