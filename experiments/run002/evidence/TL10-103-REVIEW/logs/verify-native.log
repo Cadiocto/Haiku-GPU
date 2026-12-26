@@ -1,0 +1,65 @@
+ELF_DEFINITIONS_OK intel_extreme_n150_candidate api_version init_hardware init_driver uninit_driver publish_devices find_device
+ELF_DEFINITIONS_OK n150_run002 api_version init_hardware init_driver uninit_driver publish_devices find_device
+ELF_DEFINITIONS_OK n150_offscreen_review modules
+ELF_DEFINITIONS_OK n150_platform_46d4_contract modules
+ELF_DEFINITIONS_OK n150_display_owner modules
+ELF_DEFINITIONS_OK intel_extreme.accelerant get_accelerant_hook
+ELF_DEFINITIONS_OK intel_extreme_n150.accelerant get_accelerant_hook
+ELF_DEFINITIONS_OK n150-report main
+ELF_DEFINITIONS_OK n150-candidate-report main
+n150_offscreen_review: functions=358 max_fixed_frame=2840 bytes
+  max_internal_chain=4584 bytes
+  path=(anonymous namespace)::probe(n150_probe_snapshot*, unsigned long) @aa6c -> n150_copy::decodeProbeDmar(unsigned char const*, unsigned long, unsigned long, n150_probe_report&, n150_copy::DmarLayout&) @c236 -> n150_copy::dmar_detail::decodeLayout(unsigned char const*, unsigned long, n150_copy::DmarLayout&, unsigned char)
+  local_plt_edges=206 switch_tables=9 imported_edges=246 indirect_edges=580
+  excluded_imports=_ZdlPvm@KERNEL_BASE,_ZnwmRKSt9nothrow_t@KERNEL_BASE,__cxa_finalize@KERNEL_BASE,__deregister_frame_info@KERNEL_BASE,__register_frame_info@KERNEL_BASE,_get_area_info@KERNEL_BASE,create_area@KERNEL_BASE,delete_area@KERNEL_BASE,dprintf@KERNEL_BASE,free@KERNEL_BASE,get_boot_item@KERNEL_BASE,get_memory_map@KERNEL_BASE,get_module@KERNEL_BASE,malloc@KERNEL_BASE,map_physical_memory@KERNEL_BASE,memcmp@KERNEL_BASE,memcpy@KERNEL_BASE,mutex_destroy@KERNEL_BASE,mutex_init@KERNEL_BASE,mutex_lock@KERNEL_BASE,mutex_unlock@KERNEL_BASE,put_module@KERNEL_BASE,snooze@KERNEL_BASE,strcmp@KERNEL_BASE,system_time@KERNEL_BASE,vm_lookup_page@KERNEL_BASE
+n150_run002: functions=24 max_fixed_frame=664 bytes
+  max_internal_chain=1296 bytes
+  path=(anonymous namespace)::reportControl(void*, unsigned int, void*, unsigned long) @1b1b -> (anonymous namespace)::readPlatformV2(n150_probe_snapshot const&, n150_platform_status_v2&, n150_platform_status_v3*) @140c -> (anonymous namespace)::readPlatformV1(n150_probe_snapshot const&, n150_platform_status&)
+  local_plt_edges=14 switch_tables=4 imported_edges=47 indirect_edges=10
+  excluded_imports=__cxa_finalize@KERNEL_BASE,__deregister_frame_info@KERNEL_BASE,__register_frame_info@KERNEL_BASE,free@KERNEL_BASE,get_boot_item@KERNEL_BASE,get_module@KERNEL_BASE,geteuid@KERNEL_BASE,malloc@KERNEL_BASE,put_module@KERNEL_BASE,strcmp@KERNEL_BASE,user_memcpy@KERNEL_BASE
+n150_display_owner: functions=26 max_fixed_frame=1304 bytes
+  max_internal_chain=2776 bytes
+  path=(anonymous namespace)::picture(unsigned long, void*, bool) @19d5 -> (anonymous namespace)::screenLocked(unsigned long, n150_screen_op, bool) @1579 -> (anonymous namespace)::current(unsigned long) @13ad -> (anonymous namespace)::sample(n150_copy::NativeScanoutInfo&) @1047 -> n150_copy::sampleNativeScanout(pci_info const&, int, n150_copy::DmaRange, unsigned int, n150_copy::NativeScanoutInfo&, int*) @2a60 -> n150_copy::collectScanout(unsigned long const*, unsigned int, n150_copy::ScanoutInventory&)
+  local_plt_edges=4 switch_tables=0 imported_edges=60 indirect_edges=17
+  excluded_imports=__cxa_finalize@KERNEL_BASE,__deregister_frame_info@KERNEL_BASE,__register_frame_info@KERNEL_BASE,_get_area_info@KERNEL_BASE,delete_area@KERNEL_BASE,free@KERNEL_BASE,get_boot_item@KERNEL_BASE,get_memory_map@KERNEL_BASE,get_module@KERNEL_BASE,malloc@KERNEL_BASE,map_physical_memory@KERNEL_BASE,mutex_destroy@KERNEL_BASE,mutex_init@KERNEL_BASE,mutex_lock@KERNEL_BASE,mutex_unlock@KERNEL_BASE,put_module@KERNEL_BASE,vm_lookup_page@KERNEL_BASE
+n150_platform_46d4_contract: functions=58 max_fixed_frame=1304 bytes
+  max_internal_chain=2296 bytes
+  path=n150_copy::sampleNativeScanout(pci_info const&, int, n150_copy::DmaRange, unsigned int, n150_copy::NativeScanoutInfo&, int*) @8490 -> n150_copy::collectScanout(unsigned long const*, unsigned int, n150_copy::ScanoutInventory&)
+  local_plt_edges=21 switch_tables=0 imported_edges=105 indirect_edges=25
+  excluded_imports=__cxa_finalize@KERNEL_BASE,__deregister_frame_info@KERNEL_BASE,__register_frame_info@KERNEL_BASE,_get_area_info@KERNEL_BASE,create_area@KERNEL_BASE,delete_area@KERNEL_BASE,free@KERNEL_BASE,get_boot_item@KERNEL_BASE,get_memory_map@KERNEL_BASE,get_module@KERNEL_BASE,malloc@KERNEL_BASE,map_physical_memory@KERNEL_BASE,mutex_destroy@KERNEL_BASE,mutex_init@KERNEL_BASE,mutex_lock@KERNEL_BASE,mutex_unlock@KERNEL_BASE,put_module@KERNEL_BASE,snooze@KERNEL_BASE,system_time@KERNEL_BASE,vm_lookup_page@KERNEL_BASE,vm_page_claim_range_inuse@KERNEL_BASE
+intel_extreme_n150_candidate: functions=86 max_fixed_frame=1816 bytes
+  max_internal_chain=2048 bytes
+  path=intel_extreme_init(intel_info&) @7e1c -> init_overlay_registers(overlay_registers*)
+  local_plt_edges=29 switch_tables=1 imported_edges=338 indirect_edges=34
+  excluded_imports=_get_area_info@KERNEL_BASE,_get_thread_info@KERNEL_BASE,add_debugger_command@KERNEL_BASE,close@KERNEL_BASE,create_area@KERNEL_BASE,create_sem@KERNEL_BASE,delete_area@KERNEL_BASE,delete_sem@KERNEL_BASE,dprintf@KERNEL_BASE,find_thread@KERNEL_BASE,free@KERNEL_BASE,get_boot_item@KERNEL_BASE,get_driver_boolean_parameter@KERNEL_BASE,get_module@KERNEL_BASE,get_sem_count@KERNEL_BASE,install_io_interrupt_handler@KERNEL_BASE,kernel_debugger@KERNEL_BASE,kprintf@KERNEL_BASE,load_driver_settings@KERNEL_BASE,malloc@KERNEL_BASE,map_physical_memory@KERNEL_BASE,mutex_destroy@KERNEL_BASE,mutex_init@KERNEL_BASE,mutex_lock@KERNEL_BASE,mutex_unlock@KERNEL_BASE,open@KERNEL_BASE,panic@KERNEL_BASE,parse_expression@KERNEL_BASE,put_module@KERNEL_BASE,release_sem_etc@KERNEL_BASE,remove_debugger_command@KERNEL_BASE,remove_io_interrupt_handler@KERNEL_BASE,set_sem_owner@KERNEL_BASE,sprintf@KERNEL_BASE,strcmp@KERNEL_BASE,strdup@KERNEL_BASE,strerror@KERNEL_BASE,strlcpy@KERNEL_BASE,unload_driver_settings@KERNEL_BASE,user_memcpy@KERNEL_BASE,user_memset@KERNEL_BASE,user_strlcpy@KERNEL_BASE,vm_change_clones_to_null_areas@KERNEL_BASE,vm_clone_area@KERNEL_BASE,write@KERNEL_BASE
+  TL10_RETURN_ENTRY=n150_copy::NativeGpuMmio::returnProof(unsigned long, n150_copy::BcsReturn&)
+  TL10_RETURN_ENTRY=n150_copy::NativeGpuMmio::confirmPark(n150_copy::BcsReturn const&)
+  TL10_RETURN_ENTRY=n150_copy::NativeGpuMmio::returnStopped() const
+  TL10_RETURN_ENTRY=n150_copy::NativeTranslatedDma::beginReturn(n150_copy::BcsReturn const&)
+  TL10_RETURN_ENTRY=n150_copy::NativeTranslatedDma::returnHeld(unsigned long)
+  TL10_RETURN_ENTRY=n150_copy::NativeEnginePark::begin(n150_copy::NativeScanoutInfo const&, unsigned long, bool (*)(unsigned long), n150_platform_status&, n150_copy::BcsReturn const*)
+  edge=::openProbe -> ::probe site=d29 kind=callback caller_bytes=64
+  edge=::probe -> ::decodeProbeDmar site=aa6c kind=plt caller_bytes=2832
+  edge=::decodeProbeDmar -> ::decodeLayout site=c295 kind=plt caller_bytes=1120
+  probe_symbol=(anonymous namespace)::probe(n150_probe_snapshot*, unsigned long)
+  probe_frame=2840 bytes
+  probe_direct_in_module_chain_estimate=4584 bytes
+  kernel_usable_stack=16384 bytes reserve=4096 bytes
+  openProbe_symbol=(anonymous namespace)::openProbe(char const*, unsigned int, void**)
+  openProbe_frame=56 bytes
+  open_to_probe_chain_estimate=4648 bytes
+  open_to_decodeLayout_path=4648 bytes
+  edge=device_open -> ::launch site=6835 kind=callback caller_bytes=336
+  edge=::launch -> CandidateEngineOwner::prepare site=221d6 kind=plt caller_bytes=656
+  edge=CandidateEngineOwner::prepare -> NativeCopySession::prepare site=1fbb9 kind=plt-tail caller_bytes=0
+  edge=NativeCopySession::prepare -> CopyJob::prepare site=1e842 kind=plt caller_bytes=96
+  edge=CopyJob::prepare -> CopyJob::prepareInternal site=2c004 kind=direct caller_bytes=48
+  edge=CopyJob::prepareInternal -> CopyJob::preflight site=2b007 kind=direct caller_bytes=640
+  edge=CopyJob::preflight -> NativeCopyController::inspect site=2a07d kind=callback caller_bytes=32
+  edge=NativeCopyController::inspect -> NativeGpuMmio::chooseWindow site=1214e kind=plt caller_bytes=160
+  edge=NativeGpuMmio::chooseWindow -> NativeGpuMmio::discover site=e1e6 kind=direct caller_bytes=384
+  open_to_discover_path=2744 bytes
+  discover_with_internal_callees=3104 bytes
+SCOPE=.text reachable RSP changes, local PLT/GOT and explicit callback routes; other indirect callees, imports, resolver, entry and interrupt frames excluded; VT-d predecessor walk bounded to four levels
+NATIVE_BCS0_STACK_AUDIT=PASS
+ELF_AND_STACK_REPLAY=PASS
