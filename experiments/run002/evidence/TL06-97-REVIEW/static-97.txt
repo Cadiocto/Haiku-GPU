@@ -1,0 +1,84 @@
+RUN_ID=51941606419
+ISO_BYTES=323813376
+ISO_SHA256=55cfa9764b2bafb823a2c36bbca8d3ac60fd43e6e97b7d63d6d739beb59f6117
+KERNEL_SHA256=bebd2beca5e08d66506d55fd57d28cce5fe67fe816bc786b8e8d8b1cf21be2e0
+STATIC_ARTIFACTS=PASS. Hardware status remains untested.
+RUN_ATTEMPT=1
+ISO_NAME=RenkuOS-N150-BCS0-Live.iso
+ISO_BYTES=323813376
+ISO_SHA256=55cfa9764b2bafb823a2c36bbca8d3ac60fd43e6e97b7d63d6d739beb59f6117
+ESP_BOOTX64_SHA256=f29ca7f3854aba0dd749dd1654a4d6dee3d501c93604009f86d5217bfdf4b314
+KERNEL_REPORTED_SHA256=bebd2beca5e08d66506d55fd57d28cce5fe67fe816bc786b8e8d8b1cf21be2e0
+EXTRA_STATIC_CHECKS=PASS
+ISO_BOOT=NOT_RUN QEMU_OVMF=NOT_RUN PHYSICAL_GPU=NOT_RUN HARDWARE_ACCEPTANCE=NOT_CLAIMED
+BOOTX64 PE32+ x86_64 subsystem EFI_APPLICATION, entry point and GOP handoff verified 560285 f29ca7f3854aba0dd749dd1654a4d6dee3d501c93604009f86d5217bfdf4b314
+ISO_SHA256=55cfa9764b2bafb823a2c36bbca8d3ac60fd43e6e97b7d63d6d739beb59f6117
+ISO_VOLUME=N150CandidateLab USER_BOOTSCRIPT_SHA256=63496b2c55a18740d4176a8af9f6d88ad4c3544e15b501a9f4e3d25b1e866e6d
+ISO_TL06_CAPTURE_HOOK=PASS
+AGP_MANAGER_SHA256=78060ef7d234329d6f3579a3e0ed5a5a8bb5db7f4302a6da9044423532021642 INTEL_GART_BACKEND=ABSENT
+EXCLUSIVE_DRIVER_ALIAS=add-ons/kernel/drivers/dev/graphics/intel_extreme_n150_candidate -> ../../bin/intel_extreme_n150_candidate
+ISO_KERNEL_SHA256=bebd2beca5e08d66506d55fd57d28cce5fe67fe816bc786b8e8d8b1cf21be2e0
+ISO_KERNEL_GOP_PT_LOAD_MARKERS=7
+KERNEL_DEFINITION=n150_gate::sService
+KERNEL_DEFINITION=n150_gate::sGgttService
+KERNEL_DEFINITION=n150_gate::state
+KERNEL_DEFINITION=n150_gate::bindGgtt
+KERNEL_DEFINITION=n150_gate::allocateGgtt
+KERNEL_DEFINITION=n150_gate::mapGgtt
+KERNEL_DEFINITION=n150_gate::attachGgtt
+KERNEL_DEFINITION=n150_gate::detachGgtt
+KERNEL_DEFINITION=n150_gate::controlGgtt
+KERNEL_DEFINITION=n150_gate::mapGgttPage
+KERNEL_DEFINITION=n150_gate::acquire
+KERNEL_DEFINITION=n150_gate::mapConsole
+KERNEL_DEFINITION=n150_gate::confirm
+KERNEL_DEFINITION=n150_gate::finish
+KERNEL_DEFINITION=frame_buffer_console_init_post_vm
+KERNEL_DEFINITION=frame_buffer_console_init_post_modules
+KERNEL_EFI_HANDOFF=inventory+readback importedGop v1 retained-length and poison stores
+KERNEL_GGTT_PUBLICATION=post_vm v2 bytes=64 permit=NULL map bind allocate control attach detach
+KERNEL_SID_PUBLICATION=v1 bytes=16 CPUID RDRAND add_boot_item
+KERNEL_GGTT_CLIENT screenLocked slot_offset 24 v2 bytes=64
+KERNEL_GGTT_CLIENT offerWindows slot_offset 32 v2 bytes=64
+KERNEL_GGTT_CLIENT mapWindow slot_offset 48 v2 bytes=64
+KERNEL_GGTT_CLIENT detachWindow slot_offset 56 v2 bytes=64
+KERNEL_GGTT_CLIENT ticketControl slot_offset 40 v2 bytes=64
+KERNEL_GGTT_CONTROL=claim/holds/return exact selectors=0/1/2
+KERNEL_SID_CLIENT n150_offscreen_review (anonymous namespace)::launch v1 bytes=16
+KERNEL_SID_CLIENT intel_extreme_n150_candidate device_open v1 bytes=16
+KERNEL_SID_CLIENT n150_run002 (anonymous namespace)::reportControl v1 bytes=16
+SID_IOCTL=0x4e313508 abi=1 size=24 dispatch+copyout ledger_reads=2
+BOOT_EDGES=PASS STATIC_ONLY
+APP_SERVER_SHA256=ada2634256b572e5aa2d057a4122059a40d0ab5fb8e5da91a5b96a790cd43dea
+ISO_NATIVE_MATCH=66a7abb2bfb8307bd6d43f502dd86318e34f0018cd5e4c84fc74ff5e63b7a839  add-ons/kernel/drivers/bin/intel_extreme_n150_candidate
+ISO_NATIVE_MATCH=9de02b08a91925576fba633b041d5c80cfa2095c4d63c4060dbe9eeddf57f4b0  add-ons/kernel/drivers/bin/n150_run002
+ISO_NATIVE_MATCH=066d6803869e35da9cddcb794c1a59796446531835a0d53a51b6871846ba145b  add-ons/kernel/generic/n150_offscreen_review
+ISO_NATIVE_MATCH=a1c6e6fcf0c5a676f235f714737a92aff569805f9f5747b2a31412a60ac9283d  add-ons/kernel/generic/n150_platform_46d4_contract
+ISO_NATIVE_MATCH=d84b93776cbef548abc0f35656a41bc89ef5f2e085c08bedc0ac6cd0e6e23f87  add-ons/kernel/generic/n150_display_owner
+ISO_NATIVE_MATCH=6d463ad79df402cb7e7145e042d8961584b5b13be32412c17e7cd25452b8f7fa  bin/n150-report
+ISO_NATIVE_MATCH=2f761075050d241b07f614b4fc88b9baec4459797e4c73c2691a157fa63016fb  bin/n150-candidate-report
+ISO_NATIVE_MATCH=6ba2e02dde047ccac5dee55b73acf85a7b796a5b412feba6409b74a4f2d095f7  add-ons/accelerants/intel_extreme.accelerant
+ISO_NATIVE_MATCH=6f279a1acce635da39331988c823aee0a705e9792f02d3ee63207db784820ef4  add-ons/accelerants/intel_extreme_n150.accelerant
+HPKG_UNIQUE_BYTES kernel_x86_64 0 2388377
+HPKG_UNIQUE_BYTES add-ons/kernel/drivers/bin/intel_extreme_n150_candidate 65079885 69403
+HPKG_UNIQUE_BYTES add-ons/kernel/drivers/bin/n150_run002 66296003 25555
+HPKG_UNIQUE_BYTES add-ons/kernel/generic/n150_offscreen_review 67074674 259691
+HPKG_UNIQUE_BYTES add-ons/kernel/generic/n150_platform_46d4_contract 66972486 51259
+HPKG_UNIQUE_BYTES add-ons/kernel/generic/n150_display_owner 67381172 23619
+HPKG_UNIQUE_BYTES bin/n150-report 79095342 13771
+HPKG_UNIQUE_BYTES bin/n150-candidate-report 74922730 45571
+HPKG_UNIQUE_BYTES add-ons/accelerants/intel_extreme.accelerant 51884595 245099
+HPKG_UNIQUE_BYTES add-ons/accelerants/intel_extreme_n150.accelerant 51825111 13083
+IMAGE_REEXTRACTION=PASS REAL_REGISTRATION=NOT_TESTED
+ISO_SHA256=55cfa9764b2bafb823a2c36bbca8d3ac60fd43e6e97b7d63d6d739beb59f6117
+STRONG_RELOCATION_IMPORTS=56194
+USER_ELF=409 KERNEL_ELF=176 RESOLVED_EDGES=1410
+  open_to_probe_chain_estimate=4648 bytes
+  open_to_decodeLayout_path=4648 bytes
+  open_to_discover_path=2616 bytes
+  discover_with_internal_callees=2976 bytes
+SCOPE=.text reachable RSP changes, local PLT/GOT and explicit callback routes; other indirect callees, imports, resolver, entry and interrupt frames excluded; VT-d predecessor walk bounded to four levels
+NATIVE_BCS0_STACK_AUDIT=PASS
+BCS0_MODULE_LINKAGE=PASS STATIC_ONLY local_PLT_GOT_resolved external_and_indirect_costs_excluded
+COMPILED_GGTT_PHASE_REFERENCES=8/8 TIMING_CAPTURE_PREPARE_WINDOWS=4/4 FINAL_GRANT_RANGE=3/3 GGTT_V2_SESSION_V1=2/2 STATIC_ONLY
+RUN_97_RECHECK=PASS ISO_BOOT=NOT_RUN QEMU_OVMF=NOT_RUN PHYSICAL_GPU=NOT_RUN

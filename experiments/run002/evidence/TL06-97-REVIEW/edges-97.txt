@@ -1,0 +1,27 @@
+kernel_x86_64 bebd2beca5e08d66506d55fd57d28cce5fe67fe816bc786b8e8d8b1cf21be2e0
+KERNEL_EFI_HANDOFF=inventory+readback importedGop v1 retained-length and poison stores
+KERNEL_GGTT_PUBLICATION=post_vm v2 bytes=64 permit=NULL map bind allocate control attach detach
+KERNEL_SID_PUBLICATION=v1 bytes=16 CPUID RDRAND add_boot_item
+n150_offscreen_review 066d6803869e35da9cddcb794c1a59796446531835a0d53a51b6871846ba145b
+n150_display_owner d84b93776cbef548abc0f35656a41bc89ef5f2e085c08bedc0ac6cd0e6e23f87
+KERNEL_GGTT_CLIENT screenLocked slot_offset 24 v2 bytes=64
+KERNEL_GGTT_CLIENT offerWindows slot_offset 32 v2 bytes=64
+KERNEL_GGTT_CLIENT mapWindow slot_offset 48 v2 bytes=64
+KERNEL_GGTT_CLIENT detachWindow slot_offset 56 v2 bytes=64
+KERNEL_GGTT_CLIENT ticketControl slot_offset 40 v2 bytes=64
+KERNEL_GGTT_CONTROL=claim/holds/return exact selectors=0/1/2
+KERNEL_SID_CLIENT n150_offscreen_review (anonymous namespace)::launch v1 bytes=16
+intel_extreme_n150_candidate 66a7abb2bfb8307bd6d43f502dd86318e34f0018cd5e4c84fc74ff5e63b7a839
+KERNEL_SID_CLIENT intel_extreme_n150_candidate device_open v1 bytes=16
+n150_run002 9de02b08a91925576fba633b041d5c80cfa2095c4d63c4060dbe9eeddf57f4b0
+KERNEL_SID_CLIENT n150_run002 (anonymous namespace)::reportControl v1 bytes=16
+n150-candidate-report 2f761075050d241b07f614b4fc88b9baec4459797e4c73c2691a157fa63016fb
+SID_IOCTL=0x4e313508 abi=1 size=24 dispatch+copyout ledger_reads=2
+DEVICE_OPEN_BOOT_EXERCISE=v1 slot_offset=24
+BOOT_EDGES=PASS STATIC_ONLY
+REJECTED disassembly fixture entry
+REJECTED disassembly fixture prefix
+REJECTED disassembly fixture arg
+REJECTED disassembly fixture callback
+REJECTED disassembly fixture return
+BOOT_EDGES_NEGATIVE=5/5
