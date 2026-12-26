@@ -1,0 +1,30 @@
+PASS TL05 13 synthetic selection checks, no lease, no hardware
+PASS TL05 MMIO 18/18 malformed grants, closed selection, generation and plan
+PASS TL04 MMIO 18 phases x 7 words, context=ffe1d000, guarded ports, partial setup, rollback, final flush
+PASS TL04 MMIO 18 phases x 7 words, context=ffffc000, guarded ports, partial setup, rollback, final flush
+PASS TL04 deadlines 8/8 (synthetic microseconds)
+PASS TL04 PTE continuity 168/168 (8 phases, 7 words, 3 faults), simulated only
+VT-d synthetic transitions: 233/233 passed, 0 failed
+PASS TL04 8/8 joined host traces, CLI V1-V4 and synthetic capture. Hardware NOT RUN.
+PASS TL05 26 joined synthetic GGTT sessions, one LOAD per pair, independent Copy/Fill. Hardware NOT RUN.
+PASS 26 final capture Linux host cases
+PASS: CP37-D BFS extraction validates host output prerequisites and keeps HPKG plus --after-boot copies in single relative-path bfs_shell sessions
+PASS TL05 13 synthetic selection checks, no lease, no hardware
+PASS TL05 MMIO 18/18 malformed grants, closed selection, generation and plan
+PASS TL04 MMIO 18 phases x 7 words, context=ffe1d000, guarded ports, partial setup, rollback, final flush
+PASS TL04 MMIO 18 phases x 7 words, context=ffffc000, guarded ports, partial setup, rollback, final flush
+PASS TL04 deadlines 8/8 (synthetic microseconds)
+PASS TL04 PTE continuity 168/168 (8 phases, 7 words, 3 faults), simulated only
+VT-d synthetic transitions: 233/233 passed, 0 failed
+PASS TL04 8/8 joined host traces, CLI V1-V4 and synthetic capture. Hardware NOT RUN.
+PASS TL05 26 joined synthetic GGTT sessions, one LOAD per pair, independent Copy/Fill. Hardware NOT RUN.
+PASS 26 final capture Linux host cases
+frozen input blobs matched: 221
+VT-d synthetic transitions: 233/233 passed, 0 failed
+VT-d synthetic transitions: 233/233 passed, 0 failed
+combined host exit=0; all seven independent simulated refusals observed
+NATIVE_BCS0_STACK_AUDIT=PASS
+SCOPE=measured stack-pointer depth in ELF functions; imports/syscall callers/interrupt stack excluded
+RC2_ACCELERANTS=2/2_IDENTICAL
+KERNEL_SHA256=2100820a943421e91b559c1d0267c89cd1d8c9a177a405bc7f8debed9a6f466f
+GOP_KERNEL_STATIC=PASS

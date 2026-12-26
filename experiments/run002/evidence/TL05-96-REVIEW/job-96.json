@@ -1,0 +1,159 @@
+{
+  "id": 51925663563,
+  "name": "CP37-D BCS0 Offline Pipeline",
+  "run_number": 96,
+  "html_url": "https://github.com/Cadiocto/Haiku-GPU/actions/runs/51925663563",
+  "status": "completed",
+  "conclusion": "success",
+  "run_attempt": 1,
+  "head_sha": "e428e7bd85db639e1ae90601aee507802553a08b",
+  "head_branch": "fix/intel-extreme-n150",
+  "path": ".github/workflows/n150-offline-pipeline.yml",
+  "created_at": "2026-12-26T09:04:32Z",
+  "updated_at": "2026-12-26T09:17:48Z",
+  "event": "push",
+  "workflow_id": 463897457,
+  "run_started_at": "2026-12-26T09:04:32Z",
+  "jobs": [
+    {
+      "id": 160542950649,
+      "name": "offline-bcs0",
+      "head_sha": "e428e7bd85db639e1ae90601aee507802553a08b",
+      "html_url": "https://github.com/Cadiocto/Haiku-GPU/actions/runs/51925663563/job/160542950649",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-26T09:04:34Z",
+      "completed_at": "2026-12-26T09:17:48Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-26T09:04:35Z",
+          "completed_at": "2026-12-26T09:04:36Z"
+        },
+        {
+          "name": "Checkout candidate branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-26T09:04:36Z",
+          "completed_at": "2026-12-26T09:04:39Z"
+        },
+        {
+          "name": "Stage 0 — repository integrity",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-26T09:04:39Z",
+          "completed_at": "2026-12-26T09:04:39Z"
+        },
+        {
+          "name": "Checkout pinned RenkuOS source",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-26T09:04:39Z",
+          "completed_at": "2026-12-26T09:05:07Z"
+        },
+        {
+          "name": "Verify pinned RenkuOS checkout",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-26T09:05:07Z",
+          "completed_at": "2026-12-26T09:05:07Z"
+        },
+        {
+          "name": "Stage 1 — CP37-D BCS0 host qualification",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-26T09:05:07Z",
+          "completed_at": "2026-12-26T09:07:54Z"
+        },
+        {
+          "name": "Stage 2 — CP35 immutable baseline replay",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-26T09:07:54Z",
+          "completed_at": "2026-12-26T09:08:33Z"
+        },
+        {
+          "name": "Stage 3 — BCS0-only disposable source and image staging",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-26T09:08:33Z",
+          "completed_at": "2026-12-26T09:08:34Z"
+        },
+        {
+          "name": "Stage 4 — exact native BCS0 Jam targets and minimum-anyboot",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-26T09:08:34Z",
+          "completed_at": "2026-12-26T09:17:34Z"
+        },
+        {
+          "name": "Stage 5 — native output inventory and RC2 qualification",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-26T09:17:34Z",
+          "completed_at": "2026-12-26T09:17:37Z"
+        },
+        {
+          "name": "Stage 6 — HPKG, EFI/ESP and unbooted BCS0 Live ISO",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-26T09:17:37Z",
+          "completed_at": "2026-12-26T09:17:39Z"
+        },
+        {
+          "name": "Upload qualified unbooted BCS0 Live ISO",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-26T09:17:39Z",
+          "completed_at": "2026-12-26T09:17:43Z"
+        },
+        {
+          "name": "Upload offline qualification diagnostics",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-26T09:17:43Z",
+          "completed_at": "2026-12-26T09:17:45Z"
+        },
+        {
+          "name": "Post Checkout pinned RenkuOS source",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 25,
+          "started_at": "2026-12-26T09:17:45Z",
+          "completed_at": "2026-12-26T09:17:45Z"
+        },
+        {
+          "name": "Post Checkout candidate branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 26,
+          "started_at": "2026-12-26T09:17:45Z",
+          "completed_at": "2026-12-26T09:17:45Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 27,
+          "started_at": "2026-12-26T09:17:45Z",
+          "completed_at": "2026-12-26T09:17:45Z"
+        }
+      ]
+    }
+  ]
+}
