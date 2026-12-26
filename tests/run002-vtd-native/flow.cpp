@@ -32,6 +32,9 @@ extern int runReport(int);
 #include <initializer_list>
 #include <cstdio>
 #include <cstdarg>
+static unsigned layout93;
+static constexpr unsigned kLayout95=7;
+static unsigned timing95,execution95,cleanup95;
 static char preparation[256];
 static unsigned summaries,diagnostics,merges,missingCache;
 static bool omitTraceV4;
@@ -50,6 +53,18 @@ void dprintf(const char* fmt,...)
 	}
 	if (strstr(line,"n150_execution_final merged=1 ")) ++merges;
 	if (strstr(line,"n150_cache_final v4=unavailable")) ++missingCache;
+	if (layout93==kLayout95) {
+		if (!strncmp(line,"n150_timing ",12)) {
+			++timing95;
+			assert(strstr(line," submit_us=0 poll_us=0 return_us="));
+			assert(strstr(line," budget_us=90000\n"));
+		}
+		if (!strcmp(line,"n150_execution_final merged=1 gpu=NONE verification=NONE\n"))
+			++execution95;
+		if (!strcmp(line,"n150_cleanup_final cleanupReported=1 status=0\n"))
+			++cleanup95;
+		assert(strncmp(line,"n150_capture ",13));
+	}
 	fputs(line,stdout);
 }
 #include <sys/wait.h>
@@ -1031,7 +1046,6 @@ static void checkPresence()
 }
 
 
-static unsigned layout93;
 static uint64_t before93[512]{};
 static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 {
@@ -1048,12 +1062,15 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
         if (layout93==4 && j==450) value=UINT64_MAX;
         if (layout93==5 && j>=6) value=1;
         if (layout93==6) value=2;
+        // Only the aggregate counts are known from Live 95. This synthetic
+        // permutation covers all 512 indices; no owner words were captured.
+        if (layout93==kLayout95) value=((j*73u)%512<231) ? 1u:2u;
         nativeGtt[j]=before93[j]=value;
     }
 	va=kVaLimit-(2u<<20);
 	reg(0x2229c)=8; reg(0x223a0)=0x303; reg(0x22080)=0x24000;
 	// Detect both zero stores, too. No sentinel is used on real MMIO.
-	if (loss) for (auto off:{0x22518,0x2251c,0x22510,0x22514}) reg(off)=UINT32_MAX;
+	if (loss || layout93==kLayout95) for (auto off:{0x22518,0x2251c,0x22510,0x22514}) reg(off)=UINT32_MAX;
 	reg(0x400c)=0x31;
 	for (unsigned i=0;i<4;++i) reg(0x4800+i*4)=3;
 	reg(0xb024)=0x00170013;
@@ -1091,7 +1108,8 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 			"reason=plan_ggtt preflight=ready ggtt=no_context checked=512 zero=384 occupied=128 unstable=0 unavailable=0 longest=3 metadata=0",
 			"reason=discover preflight=ggtt ggtt=pte_unavailable checked=451 zero=450 occupied=0 unstable=0 unavailable=1 longest=450 metadata=0",
 			"reason=plan_ggtt preflight=ready ggtt=no_extras checked=512 zero=6 occupied=506 unstable=0 unavailable=0 longest=6 metadata=0",
-			"reason=plan_ggtt preflight=ready ggtt=no_context checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=512"
+			"reason=plan_ggtt preflight=ready ggtt=no_context checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=512",
+			"reason=plan_ggtt preflight=ready ggtt=no_context checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=281"
 		};
 		assert(strstr(preparation,expected[layout93]) && merges==1);
 	}
@@ -1130,6 +1148,14 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
         assert(!f.active && f.released && !f.dataLive && !f.slLive && !f.pictureLive);
         assert(!f.commands && proof.dmaTransition==N150_DMA_NOT_STARTED && proof.cleanupStatus==0);
         assert(proof.firstFailure==N150_FAIL_APERTURE_UNAVAILABLE);
+        if (layout93==kLayout95) {
+            assert(proof.failureStage==N150_FAIL_STAGE_ACQUIRE_POLICY && proof.nativeStatus==B_NOT_ALLOWED);
+            assert(proof.v1.phase==N150_UNPARK && proof.v1.picture==1 && !cause.cause);
+            assert(ledger.copyResult==unsigned(Result::BadInput) && ledger.fillResult==unsigned(Result::BadInput));
+            assert(timing95==1 && execution95==1 && cleanup95==1);
+            for (auto off:{0x22518,0x2251c,0x22510,0x22514}) assert(reg(off)==UINT32_MAX);
+            assert(!reg(0x22550) && !copies && !fills && f.get<uint64_t>(32)==fw);
+        }
         panelClose(false);
         assert(gN150BootExercise.info.ops(B_MODULE_UNINIT)==B_OK);
         assert(c->info.ops(B_MODULE_UNINIT)==B_OK);
@@ -1650,6 +1676,17 @@ int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
 	if (getenv("TL04_JOIN_ONLY")) {
+		// Isolate the additional blocked trace from the original 39
+		// standard terminals and the eight TL04 loss-injection groups.
+		puts("TL05_LAYOUT95 mixed 231 present, 281 nonzero not present");
+		const pid_t mixed=fork();
+		assert(mixed>=0);
+		if (!mixed) { layout93=kLayout95; _exit(bootOwner(Joined)?0:1); }
+		int mixedStatus=0;
+		assert(waitpid(mixed,&mixedStatus,0)==mixed && WIFEXITED(mixedStatus)
+			&& WEXITSTATUS(mixedStatus)==0);
+		puts("PASS TL05 simulated Live 95 aggregate, BLOCKED before submit, LOAD=0");
+
 		for (unsigned i=1;i<LossEnd;++i) {
 			printf("TL04_START %u\n",i);
 			const pid_t child=fork();
