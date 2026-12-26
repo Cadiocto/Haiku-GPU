@@ -36,8 +36,12 @@ copied into a package, or added to an image.
 | `n150-surface-check` | A CPU test linked with the actual drawing archive and a separate user compilation of the RCS image builder. |
 
 The CPU test checks a synthetic RCS profile, rejects a writable batch PTE and
-uses odd-sized, padded NV12 and P010 fixtures. A queued luma preview is copied
-through the tiled CPU path. It checks every output pixel for 90 and 270 degrees,
-including unchanged pixels outside the damage. All addresses, pixels and
+distinguishes immutable pages from writable output. It holds an odd-sized,
+padded NV12 or P010 fixture through a simulated pending completion. The
+read lease converts limited-range BT.601 or BT.709 to BGRA. After a seek
+that lease can only be released. The tiled CPU renderer copies the result.
+An independent floating-point calculation checks every color channel within
+one code value after 90 and 270 degree rotation. Alpha and unchanged pixels
+outside the damage must match exactly. All addresses, pixels and
 timings belong to this test. It provides no evidence of real DMA, GPU activity,
 Iris or VA-API support, media decoding, display timing, or panel ownership.

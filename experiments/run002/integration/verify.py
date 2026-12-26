@@ -38,9 +38,10 @@ def archive(path, out):
     if name == KERNEL:
         require(count == len(expected), f"unexpected kernel objects {members}")
     symbols = run("nm", "-C", "--defined-only", path)
-    for fn in (["validateRcsProofImage(", "validateRcsContext(", "PinnedRcsMemory::arm(",
+    for fn in (["validateRcsFixedImage(", "validateRcsProofImage(", "validateRcsContext(", "PinnedRcsMemory::arm(",
                 "PinnedAddressSpace::create(", "gN150RenderService"] if name == KERNEL else
-               ["n150_try_offscreen_solid_fill(", "TiledRenderer::copy(", "ScreenDamage::present("]):
+               ["BitmapDrawingEngine::CopyRect(", "n150_try_offscreen_copy(",
+                "n150_try_offscreen_solid_fill(", "TiledRenderer::copy(", "ScreenDamage::present("]):
         require(fn in symbols, f"{name}: missing {fn}")
     (out / (name + ".members")).write_text("\n".join(members) + "\n")
     return count, symbols

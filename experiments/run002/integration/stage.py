@@ -81,6 +81,12 @@ def stage(os_tree, output):
     require(engine.count("using DrawingEngine::FillRect;") == 1
             and engine.count("FillRect(BRect rect, const rgb_color& color) override;") == 1,
             "incomplete BitmapDrawingEngine overload set")
+    body = (os_tree / DRAWING / "BitmapDrawingEngine.cpp").read_text()
+    require(engine.count("CopyRect(BRect rect, int32 xOffset,") == 1
+            and engine.count("int32 yOffset) const override;") == 1
+            and body.count("n150_try_offscreen_copy(") == 1
+            and body.count("return DrawingEngine::CopyRect(rect, xOffset, yOffset);") == 1,
+            "incomplete offscreen scroll override or CPU fallback")
     drawing_jam = (os_tree / DRAWING / "Jamfile").read_text()
     for name in DRAWING_INPUTS:
         if name.endswith(".cpp"):
