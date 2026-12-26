@@ -280,20 +280,56 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
             [ "$row" = "$body" ] || return 1
             seen=$((z+np+p)) bad=$((change+miss))
             [ "$((seen+bad))" = "$inventory" ] && [ "$bad" -le 1 ] || return 1
-            [ "$guard" = "$((inventory/512))" ] && [ "$eligible" -le "$((z+np))" ] && [ "$z" -le "$((eligible+guard))" ] || return 1
-            [ "$((eligible+deny+guard+bad))" = "$inventory" ] || {
-                [ "$bad" = 1 ] && [ "$((inventory%512))" = 0 ] && [ "$((eligible+deny+guard))" = "$inventory" ] || return 1
-            }
+            # firstFit counts the guard before the read can fail, whereas
+            # only stable words contribute to classes, eligible or deny.
+            [ "$guard" = "$((inventory/512))" ] && [ "$eligible" -le "$((z+np))" ] || return 1
+            [ "$((eligible+deny+seen/512))" = "$seen" ] || return 1
             if [ "$seen" = 0 ]; then
                 [ "$same:$run" = 0:0 ] || return 1
             else
-                [ "$same" -lt "$seen" ] && [ "$run" -ge 1 ] && [ "$run" -le "$((same+1))" ] && [ "$seen" -le "$(((seen-same)*run))" ] || return 1
+                # A run can cross a page boundary but not a value class.
+                [ "$run" -ge 1 ] && [ "$run" -le "$((same+1))" ] || return 1
+                [ "$run" -le "$z" ] || [ "$run" -le "$np" ] || [ "$run" -le "$p" ] || return 1
+                minimum=$(((z+run-1)/run + (np+run-1)/run + (p+run-1)/run))
+                [ "$minimum" -le "$((seen-same))" ] || return 1
+                # Nonzeros can separate at most seen-z+1 zero runs.
+                [ "$same" -ge "$((2*z-seen-1))" ] || return 1
             fi
-            [ "$span" -le "$free" ] && [ "$free" -le 511 ] && [ "$free" -le "$eligible" ] && [ "$free" -le "$(((512-free)*span))" ] || return 1
-            [ "$saved" -le 7 ] && [ "$saved" -le "$np" ] && [ "$tail" -le 1 ] && [ "$tail" -le "$last" ] || return 1
-            [ "$last" -le "$z" ] && [ "$last" -le 512 ] && [ "$((last-tail))" -le "$free" ] || return 1
-            if [ "$pages" = 7 ]; then
-                [ "$((inventory%512)):$bad" = 0:0 ] && [ "$free" -ge 7 ] && [ "$span" -ge 4 ] && [ "$((eligible-free))" -le "$(((guard-1)*384))" ] || return 1
+            complete=0
+            if [ "$((inventory%512)):$bad" = 0:0 ]; then complete=1; fi
+            prior=$(((inventory-1)/512))
+            width=$((seen-prior*512))
+            if [ "$width" = 512 ]; then width=511; fi
+            case "$allocation" in
+                lost|budget)
+                    # These can override any result on unmap or occur at
+                    # the first clock check after the final counts reset.
+                    [ "$bad" = 1 ] || [ "$((inventory%32))" = 0 ] || return 1
+                    if [ "$complete:$free:$last" = 1:0:0 ]; then prior=$guard; width=0; fi ;;
+                unavailable) [ "$miss" = 1 ] || return 1 ;;
+                unstable) [ "$change" = 1 ] || return 1 ;;
+                no_context|no_aux|issued) [ "$complete" = 1 ] || return 1 ;;
+                *) return 1 ;;
+            esac
+            previous=$((eligible-free))
+            [ "$span" -le "$free" ] && [ "$free" -le "$width" ] && [ "$free" -le "$(((width-free+1)*span))" ] || return 1
+            [ "$previous" -ge 0 ] && [ "$previous" -le "$((prior*384))" ] || return 1
+            [ "$last" -le "$z" ] && [ "$((z-last))" -le "$((previous+prior))" ] || return 1
+            [ "$tail" -le "$complete" ] && [ "$tail" -le "$last" ] || return 1
+            [ "$saved" -le 7 ] && [ "$saved" -le "$((free-last+tail))" ] && [ "$((free-last+tail))" -le "$np" ] || return 1
+            case "$allocation" in
+                no_context) [ "$span" -lt 4 ] || return 1 ;;
+                no_aux)
+                    if [ "$span" -ge 4 ]; then
+                        [ "$free" -lt 7 ] || return 1
+                    else
+                        # At least one earlier page held a 4..6 slot context.
+                        [ "$prior" -ge 1 ] && [ "$previous" -ge 4 ] && [ "$previous" -le "$(((prior-1)*384+6))" ] || return 1
+                    fi ;;
+            esac
+            if [ "$pages" = 7 ] || [ "$saved" -ne 0 ]; then
+                [ "$complete" = 1 ] && [ "$free" -ge 7 ] && [ "$span" -ge 4 ] || return 1
+                [ "$pages" != 7 ] || [ "$((7-saved))" -le "$((last-tail))" ] || return 1
             fi
             if [ "$selected" != none ]; then
                 set -- $prepare

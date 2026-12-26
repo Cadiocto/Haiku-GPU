@@ -404,20 +404,54 @@ def _placement(prepare, windows, grant, ranges, job, proof_index, scan4=None):
         values = _match("scan4 " + " ".join(k + r"=(\d+)" for k in keys), scan4)
         z, np, p, guard, deny, same, run, avail, span, saved, change, miss, last, tail = (
             _number(v, total) for v in values)
-        seen = z + np + p
+        seen, bad = z + np + p, change + miss
+        # firstFit counts guard before checking the two reads. A failing
+        # guard is not a class member and is never counted in deny.
         _require(source == 'kernel' and 0 < total <= 503*512
-                 and seen + change + miss == total and change + miss <= 1
-                 and guard == total // 512 and free <= z + np and z <= free + guard
-                 and (free + deny + guard + change + miss == total
-                      or (change + miss == 1 and not total % 512 and free + deny + guard == total))
-                 and (not seen and not same and not run or
-                      0 <= same < seen and 1 <= run <= same + 1 and seen <= (seen-same)*run)
-                 and 0 <= span <= avail <= min(511, free) and avail <= (512-avail)*span
-                 and saved <= min(7, np) and tail <= min(1,last) and last <= min(z,512)
-                 and last-tail <= avail, 'impossible v4 inventory')
-        if pages == '7':
-            _require(total % 512 == 0 and not change and not miss and avail >= 7 and span >= 4
-                     and 0 <= free-avail <= (guard-1)*384, 'unsupported v4 grant')
+                 and seen + bad == total and bad <= 1 and guard == total // 512
+                 and free + deny + seen // 512 == seen and free <= z + np,
+                 'impossible v4 inventory')
+        # A run may cross page boundaries but stays in a single value class.
+        # Each class needs ceil(count / longest) or more runs. At most
+        # seen - z + 1 runs of the single zero value can be separated.
+        _require((not seen and not same and not run) or
+                 (2*z - seen - 1 <= same < seen and 1 <= run <= min(same + 1, max(z, np, p))
+                  and sum((v + run - 1) // run for v in (z, np, p)) <= seen - same),
+                 'impossible v4 class runs')
+        complete = total % 512 == 0 and not bad
+        prior = (total - 1) // 512
+        width = min(511, seen - prior * 512)
+        # A lost owner or deadline can override the scan on unmap. At the
+        # first checkpoint of a new window the final counters are already
+        # reset, without incrementing inventory.
+        if allocation in ('lost', 'budget'):
+            _require(bad or total % 32 == 0, 'not a v4 scan checkpoint')
+            if complete and not avail and not last:
+                prior, width = guard, 0
+        elif bad:
+            _require(allocation == ('unstable' if change else 'unavailable'), 'wrong v4 read failure')
+        else:
+            _require(complete and allocation in ('no_context', 'no_aux', 'issued'),
+                     'incomplete v4 allocation')
+        previous = free - avail
+        _require(0 <= span <= avail <= width and avail <= (width - avail + 1) * span
+                 and 0 <= previous <= prior * 384 and 0 <= z - last <= previous + prior
+                 and tail <= min(int(complete), last) and 0 <= avail - (last - tail) <= np
+                 and saved <= min(7, avail - (last - tail)), 'impossible v4 final window')
+        candidate = complete and span >= 4 and avail >= 7
+        if allocation in ('no_context', 'no_aux'):
+            _require(not candidate and not saved, 'unexpected v4 selection')
+            if allocation == 'no_context':
+                _require(span < 4, 'unexpected v4 context')
+            elif span < 4:
+                # A skipped window carrying the context had 4..6 slots.
+                # Other skipped windows could have at most 384 each.
+                _require(prior >= 1 and 4 <= previous <= (prior - 1)*384 + 6,
+                         'missing previous v4 context')
+        if pages == '7' or saved:
+            # Lost or late allocation can report partially saved originals.
+            _require(candidate and (pages != '7' or 7 - saved <= last - tail),
+                     'unsupported v4 grant')
         if selected != 'none':
             raw = dict(item.split('=') for item in stats.split())
             meta = int(raw['metadata'])

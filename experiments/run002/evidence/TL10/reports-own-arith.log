@@ -1,0 +1,2 @@
+/bin/sh Python + sh accepted 1743 independent model scan aggregates [('budget', 341), ('issued', 101), ('lost', 215), ('no_aux', 71), ('no_context', 30), ('unavailable', 485), ('unstable', 500)]
+/bin/bash Python + sh accepted 1743 independent model scan aggregates [('budget', 341), ('issued', 101), ('lost', 215), ('no_aux', 71), ('no_context', 30), ('unavailable', 485), ('unstable', 500)]
