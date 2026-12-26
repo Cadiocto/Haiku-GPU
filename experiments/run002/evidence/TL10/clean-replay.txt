@@ -1,0 +1,17 @@
+Linux x86_64. Replay from the published instructions at 8da2340c360e2e8b50274eeabfcd16ce1d641992.
+Primary full replay including external component closure rc=0.
+Separate clean source replay interrupted at inspect-image by SIGKILL (137). Cause not established.
+After disposal of duplicate Live copies the same independent clean replay returned 0.
+Files below are in the private acceptance bundle.
+ea5723e25d43a889cfd5ca0dd580663ae1515ba9bac993c0dba0dd5d76340500  inspect/logs/recheck-complete.log
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  inspect/logs/recheck-complete.rc
+d084741992e03302b13e1408f57b9c6bce041265e79a0d71987d718d9fedebbd  inspect/logs/repeat2.log
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  inspect/logs/repeat2.rc
+623b0a50015a9d67f290bbf65b256c2480b5e418013fd213b0fd5cdcf3668587  host/prior/repeat.log
+e3b9c2844b5a5c2677b3a2279db2ec8487491dd9a23d6b22fac153391b3bb63c  host/prior/repeat.rc
+518ea8fcff33276f2712527c4d66d2fa3aab7415d3201e6f5cb5122c7eddf796  components/host-staged.sha256
+DEPENDENCY_CLOSURE PASS 16 roots 43 objects 26 packages; static only
+GGTT_V4_INSTRUCTION_NEGATIVE=1479/1479
+IMAGE_REEXTRACTION=PASS REAL_REGISTRATION=NOT_TESTED
+TL10_RETURN_ELF_SITES 34 NATIVE_STATIC_ONLY
+CP37-D STATIC REPLAY PASS
