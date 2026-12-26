@@ -1,8 +1,8 @@
 # M6 and M7 linear surface verification
 
-The optional host path uses CPU mappings and an independent planar reference
-for every frame. It is isolated from Live staging, the Media Kit patches and
-hardware capability reporting.
+The qualification path uses CPU mappings and an independent planar reference
+for every frame. A separate playback adapter accepts CPU AVFrames. Both
+paths are isolated from Live staging and hardware capability reporting.
 
 1. Configure `SurfaceQueue<N>` with distinct, owner-provided mappings and
    actual lengths. The owner guarantees that different virtual mappings do
@@ -25,6 +25,42 @@ hardware capability reporting.
    frames, keeps active readers and defers recycling old writes until they
    complete or cancel. Close fails with outstanding slots.
 
+For asynchronous production, use `beginFenced` before starting work. Keep
+the callback and its cookie alive. Serialize calls and never reenter this
+queue from the callback. The owner must observe the exact ticket and storage
+in `completeFenced`. Pending or unknown results hold the mapping even across
+a seek. Only `CpuVisible` authorizes reference checking. A retired failure
+can free a slot without publication. Cancel and plain completion cannot end
+a fenced write. The reference must be disjoint from the entire pool.
+
+Use `copyBgra` during an active display lease. The destination must be
+disjoint from every slot. After a seek, retained tickets allow release only.
+The converter supports explicitly selected limited-range BT.601 and BT.709
+SDR using nearest chroma and fixed-point math through the last rounding
+step. P010 is little-endian with ten significant high bits. Use the existing
+player converter for full-range, HDR, unsupported or unknown color metadata.
+
+## CPU playback adapter
+
+`CpuPlayback` in `Run002CopySurface.h` owns its queue. Configure a pool and
+matrix, then push decoded CPU AVFrames with their media timestamps. Each
+successful push copies both planes synchronously. The source may then be
+released. A full pool requires retry. This path does no reference comparison.
+
+For presentation supply a spare B_RGB32 bitmap, a media clock and a swap
+callback. The adapter checks time again after conversion. A late frame is
+discarded. A clock rollback or a failed swap retains the same frame for
+retry. The old bitmap remains protected across seek until a successful swap
+ends all reads or the detach callback succeeds on close. Keep bitmap storage
+alive and serialize these callbacks with seek, pause and close.
+
+The adapter and observer have host tests. The native component test uses a
+synthetic producer. The MediaPlayer process, a real VCS producer and
+`vaSyncSurface2` are not wired to this queue. See the
+[libva synchronization API](https://intel.github.io/libva/group__api__core.html),
+[FFmpeg coefficient tables](https://ffmpeg.org/doxygen/6.1/yuv2rgb_8c_source.html)
+and the [Iris and iHD source comparison](../research/TL09-MESA-MEDIA.md).
+
 ## Reproduction on Linux
 
 The existing host suite builds `tests/run002_linear_surface.cpp` and
@@ -39,6 +75,8 @@ ffprobe, libx264, libx265, libvpx-vp9 and libaom-av1. It generates six
 96×64 frames per lossless codec and bit depth, probes the encoded profile,
 decodes in software, then compares NV12 or P010 against the original
 planar input and exercises the queue with synthetic presentation times.
+Every frame is converted with both matrices. An independent floating-point
+oracle checks each color channel to within one code value and alpha exactly.
 The H.264 lossless encoder can signal High 4:4:4 Predictive with 4:2:0
 samples. These fixtures do not establish which profiles the 46D4 supports.
 

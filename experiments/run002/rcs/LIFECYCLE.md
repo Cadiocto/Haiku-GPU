@@ -10,13 +10,19 @@ The minimal BCS0 route does not use this path.
 | Stage | Private PPGTT and fixed resources on 16 disjoint pages. Only the target and receipt leaves are writable. |
 | Stage context | Ring and context on 17 further pages, a qualified profile, synchronization and a live GGTT lease. |
 | Arm | Compare every active and scratch entry, the fixed batch including its two post-sync writes, state, shaders, vertices, pristine output, receipt, ring, context and workarounds. Recheck ownership before returning the view. |
-| Retire | Require independently supplied switched-away idle and ordered GPU writeback evidence, CPU visibility, the current sequence and nonce with complements, and the pixel oracle. An unexpected nonzero word beyond the first two receipt qwords quarantines the allocation. |
+| Retire | Require independently supplied switched-away idle and ordered GPU writeback evidence, CPU visibility, the current sequence and nonce with complements, and the pixel oracle. Sync all 16 private pages. A change to any of the 14 fixed pages or a nonzero word beyond the first two receipt qwords quarantines the allocation. |
 | Clear | Before arm or after known retirement, revoke GGTT before dropping DMA ownership and deleting the area. An uncertain published job stays pinned. |
 
 A verified inactive image does not establish hardware qualification. The owner
 still owes real RCS publication, completion evidence, timeout and recovery.
 The host fixture writes synthetic pixels and receipts. Its negative cases
 include a changed word in each page, stale receipts and unexpected writes.
+The test isolates each mutation after arm in a child process. Even a fresh
+receipt and correct pixels cannot release a changed tree, scratch page,
+shader or state. The saved hardware context is outside this comparison.
+A failed arm clears its output view. The fixed-page check currently admits
+no changes to PTE bits. Any hardware-updated bits need device-specific
+evidence before this isolated fixture can be used on hardware.
 
 ## BufferLab CPU views
 
@@ -27,7 +33,22 @@ retain the BO contents. A repeated map of a live view shares that view.
 Free and close revoke any remaining views. The v1 query still returns 1.
 A client on an older driver must handle an unsupported unmap operation.
 
-The host suite compiles the real driver hooks against simulated OS services.
+For an immutable CPU handoff, submit the successful map reply in
+`n150_buffer_cpu_lease` with a zero serial to `N150_LAB_CPU_PUBLISH`.
+Publish and write use the same per-open mutex. A successful publish seals
+the existing read-only view and issues a new serial for that BO. Even a
+failed copyout consumes its serial. While sealed, write, free, map and unmap
+return busy. After the last reader stops, submit the full reply to
+`N150_LAB_CPU_RELEASE`. Revocation must succeed before writes resume.
+Retry a failed release with the original reply. The last close revokes
+outstanding views, so the owner keeps an open descriptor through all reads.
+These operations synchronize CPU access only.
+
+The host suite compiles the real driver hooks and client against simulated
+OS services. It checks duplicate descriptors, last close, independent opens,
+cross-team rejection and stale release after reusing both area ID and
+address. The fixed layouts are 4128 bytes for control, 40 for CPU map and
+48 for the lease. The isolated native build also checks field offsets.
 BufferLab currently supplies CPU storage only. The native and i915 routes
 still need a common BO → bind → exec → sync → retire test and a qualified
 RCS owner before Iris can use either route.

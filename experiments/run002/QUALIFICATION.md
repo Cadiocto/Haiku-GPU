@@ -1,3 +1,10 @@
+## 2026-12-27 00:09 +05 · RUN002 CP37-D · TL10 · Компоненты №3 в очереди GitHub Actions
+
+Run ID 51994897048, попытка 1, SHA 5c51e541273fb6b65b4c826ead5cb9f74a7ff64e, дерево 0cb0c66cf4b36b4631dc562ffeb0a0f5c9f709e9, статус queued. https://github.com/Cadiocto/Haiku-GPU/actions/runs/51994897048
+Нативный результат ещё неизвестен. Обновлены ограничения и протоколы M4–M7 в rcs/LIFECYCLE.md и media/SURFACE-QUEUE.md. Далее проверить архив и связность вызовов. До завершения Live не запускается.
+
+Ветка fix/intel-extreme-n150. Проверенный родитель 5c51e541273fb6b65b4c826ead5cb9f74a7ff64e. PHYSICAL HOLD.
+
 ## 2026-12-27 00:09 +05 · RUN002 CP37-D · TL10 · Нативная сборка изолированных компонентов
 
 Интеграция проверяет override CopyRect, путь CPU при отказе и наличие новых символов в архивах. Linux, ручная проверка stage.py по точным файлам drawing с отдельным Jamfile-заглушкой дала 99 позиций, sha256sum rc=0. Повтор integration/check-host.sh, media/test-surface-queue.sh rc=0. В дополнительной группе ASan и UBSan пройдены, LeakSanitizer недоступен из-за ptrace. Выбран только триггер n150-components.yml. В момент проверки других запущенных сборок нет. Следующий шаг — сверить номер и SHA, затем загрузить файлы и проверить символы app_server.
