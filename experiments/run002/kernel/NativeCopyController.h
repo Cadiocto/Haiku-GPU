@@ -36,7 +36,8 @@ struct PrepareDiagnostic {
 			&& w.pages==7 && w.allowed==1 && w.tried==1 && w.ranges==1
 			&& w.selected==w.first && seen.index==w.selected
 			&& window.sameObservation(seen.stats)
-			&& window.consistentGrant(w.selected,w.inventory,w.eligible)
+			&& window.consistentGrant(w.selected,w.inventory,w.eligible,w.scan)
+            && !__builtin_memcmp(&w.scan,&o.scan,sizeof w.scan)
 			&& o.epoch && o.serial && o.count==1 && o.index[0]==w.selected
 			&& o.inventory==w.inventory && o.eligible==w.eligible
 			&& o.remainingUs && o.remainingUs<=400000 && o.until>o.remainingUs

@@ -9,12 +9,12 @@ bool GgttReservation::current(const Slot& slot, uint64_t expected)
 		&& actual == expected && fIo.held(fIo.cookie);
 }
 
-GgttInstall GgttReservation::install(const GgttPlan& plan, GgttSpan scanout,
-	const GgttSpan* forbidden, size_t count, const uint64_t (&entries)[7])
+GgttInstall GgttReservation::installBcs(const GgttPlan& plan, GgttSpan scanout,
+	const GgttSpan* forbidden, size_t count, const uint64_t (&entries)[7],const uint64_t (*original)[7])
 {
 	const GgttSpan spans[]{plan.ring,plan.hwsp,plan.evidence,plan.context};
 	constexpr unsigned pages[]{1,1,1,4};
-	return installSpans(spans,pages,4,scanout,forbidden,count,entries,7,fRequireZero);
+	return installSpans(spans,pages,4,scanout,forbidden,count,entries,7,fRequireZero,original ? *original : nullptr);
 }
 GgttInstall GgttReservation::installRcs(GgttSpan ring,GgttSpan context,GgttSpan scanout,
 	const GgttSpan* forbidden,size_t count,const uint64_t (&entries)[kRcsPteCount])
@@ -26,7 +26,7 @@ GgttInstall GgttReservation::installRcs(GgttSpan ring,GgttSpan context,GgttSpan 
 }
 GgttInstall GgttReservation::installSpans(const GgttSpan* spans,const unsigned* length,
 	unsigned groups,GgttSpan scanout,const GgttSpan* forbidden,size_t count,const uint64_t* entries,
-	unsigned entryCount,bool requireZero)
+	unsigned entryCount,bool requireZero,const uint64_t* original)
 {
 	if (fAttempted) return GgttInstall::CleanupRequired;
 	if (!fIo.held || !fIo.read || !fIo.write || !fIo.invalidate
@@ -56,7 +56,7 @@ GgttInstall GgttReservation::installSpans(const GgttSpan* spans,const unsigned* 
 			uint64_t old = 0;
 			const uint64_t offset = s.offset + j*kGpuPage;
 			if (n>=entryCount || !(entries[n] & 1) || !fIo.held(fIo.cookie)
-				|| !fIo.read(fIo.cookie,offset,old) || (old & 1) || (requireZero && old))
+				|| !fIo.read(fIo.cookie,offset,old) || (old & 1) || (original ? (old!=original[n] || (old&3)) : (requireZero && old)))
 				return GgttInstall::Refused;
 			fSlots[n] = {offset,old,entries[n]};
 		}

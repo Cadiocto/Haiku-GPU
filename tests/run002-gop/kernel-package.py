@@ -12,7 +12,7 @@ root = Path(__file__).resolve().parents[2]
 boot = root / 'experiments/run002/boot'
 check = runpy.run_path(str(boot/'check-gop-kernel.py'))['verify']
 debug = (Path(sys.argv[1])/'src/system/kernel/debug/debug.cpp').read_text()
-markers = [b'renku/n150/scanout-gate/v3\0', b'renku/n150/ggtt-gate/v3\0']
+markers = [b'renku/n150/scanout-gate/v3\0', b'renku/n150/ggtt-gate/v4\0']
 for phase in ('post_vm', 'post_modules'):
     text = 'N150_GOP_V3 ' + phase + ' status=%d'
     assert debug.count(text + r'\n') == 1

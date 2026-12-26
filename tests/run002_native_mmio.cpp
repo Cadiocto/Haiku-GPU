@@ -25,7 +25,7 @@ static unsigned pciRefs,maps,deletes,liveMaps;
 static uint64_t mapOffsets[128],deleteOffsets[128];
 static unsigned mapPermissions[128];
 static size_t mapLengths[128];
-static unsigned ggms=1;
+static unsigned ggms=1,barFlags=4;
 static int32_t failDeleteOffset=-1;
 static int32_t failMapOffset=-1, nullMapOffset=-1;
 static uint64_t timeNow;
@@ -40,7 +40,7 @@ static uint32_t cfg(int bus,int slot,int func,unsigned off,unsigned)
 	if (off==8) return 0;
 	if (off==4) return 6;
 	if (off==0x50) return ggms<<6;
-	if (off==0x10) return kBar|4;
+	if (off==0x10) return kBar|barFlags;
 	if (off==0x14) return 0;
 	return UINT32_MAX;
 }
@@ -574,6 +574,9 @@ static void windowAuthority()
 						assert(o.until==began+400000);
 						o.epoch=e; o.serial=1; o.count=1; o.index[0]=126;
 						o.allocation="issued"; o.inventory=512; o.eligible=7;
+                        o.scan.zero=7; o.scan.present=505; o.scan.guard=1; o.scan.excluded=504;
+                        o.scan.finalFree=o.scan.finalSpan=o.scan.finalZero=7;
+                        o.scan.repeated=510; o.scan.maxRepeat=505;
 						for (unsigned k=0;k<7;++k) o.slots[k]=(k+4)%7;
 						o.remainingUs=400000;
 						assert(validOffer(o,e,limit,active));
@@ -684,6 +687,9 @@ int main()
 	foreign=true;
 	assert(mmio.open(17,allowed)==B_BAD_DATA && !maps && !pciRefs);
 	foreign=false;
+	barFlags=12;
+	assert(mmio.open(17,allowed)==B_BAD_DATA && !maps && !pciRefs);
+	barFlags=4;
 	qualified=false;
 	assert(mmio.open(17,allowed)==B_NOT_ALLOWED && !maps);
 	qualified=true;

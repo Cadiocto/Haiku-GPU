@@ -370,6 +370,7 @@ def _stats(record):
     else:
         _require(checked == 512 and not drift and not missing and (
             (name == 'ready' and span >= 4 and zero >= 7)
+            or (name == 'leased' and meta and zero + meta >= 7)
             or (name == 'no_context' and span < 4)
             or (name == 'no_extras' and span >= 4 and zero < 7)
             or name in ('engine_unavailable_after', 'engine_changing_after', 'engine_busy_after')),
@@ -377,7 +378,7 @@ def _stats(record):
     return name
 
 
-def _placement(prepare, windows, grant, ranges, job, proof_index):
+def _placement(prepare, windows, grant, ranges, job, proof_index, scan4=None):
     reason, preflight, stats = _match(r"prepare reason=([a-z][a-z0-9_]{0,47}) "
                                       r"preflight=([a-z][a-z0-9_]{0,47}) (ggtt=.+)", prepare)
     mode = _stats(stats)
@@ -385,6 +386,10 @@ def _placement(prepare, windows, grant, ranges, job, proof_index):
         r"windows allowed=([0-8]) tried=([0-8]) first=(none|\d+) selected=(none|\d+) "
         r"skip=(no_context|no_extras|protected|none|no_grant|stale|deadline|map_failed|"
         r"unavailable|unstable|engine|denied|invalid|cleanup) reserve=(none|denied|held|released|retained)", windows)
+    _require(grant.endswith(" v=4") == bool(scan4) and (mode != "leased" or scan4),
+             "missing or extraneous GGTT v4 inventory")
+    if scan4:
+        grant = grant[:-4]
     source, allocation, inventory, eligible, pages, count = _match(
         r"grant source=(kernel|none) allocation=(none|issued|no_owner|reserved|unavailable|unstable|"
         r"no_context|no_aux|budget|lost) inventory=(\d+) eligible=(\d+) pages=([07]) ranges=([0-8])", grant)
@@ -394,6 +399,32 @@ def _placement(prepare, windows, grant, ranges, job, proof_index):
              and (allocation == 'issued') == (pages == '7')
              and (source == 'kernel' or (not total and not ranges and allocation in ('none', 'no_owner')))
              and (pages == '0' or free >= 7), 'inconsistent grant')
+    if scan4:
+        keys = "z np p guard deny same run free span saved change miss last tail".split()
+        values = _match("scan4 " + " ".join(k + r"=(\d+)" for k in keys), scan4)
+        z, np, p, guard, deny, same, run, avail, span, saved, change, miss, last, tail = (
+            _number(v, total) for v in values)
+        seen = z + np + p
+        _require(source == 'kernel' and 0 < total <= 503*512
+                 and seen + change + miss == total and change + miss <= 1
+                 and guard == total // 512 and free <= z + np and z <= free + guard
+                 and (free + deny + guard + change + miss == total
+                      or (change + miss == 1 and not total % 512 and free + deny + guard == total))
+                 and (not seen and not same and not run or
+                      0 <= same < seen and 1 <= run <= same + 1 and seen <= (seen-same)*run)
+                 and 0 <= span <= avail <= min(511, free) and avail <= (512-avail)*span
+                 and saved <= min(7, np) and tail <= min(1,last) and last <= min(z,512)
+                 and last-tail <= avail, 'impossible v4 inventory')
+        if pages == '7':
+            _require(total % 512 == 0 and not change and not miss and avail >= 7 and span >= 4
+                     and 0 <= free-avail <= (guard-1)*384, 'unsupported v4 grant')
+        if selected != 'none':
+            raw = dict(item.split('=') for item in stats.split())
+            meta = int(raw['metadata'])
+            _require((mode == 'leased') == bool(saved) and last == int(raw['zero'])
+                     and saved <= meta <= np and 7 - saved <= last-tail
+                     and avail <= last-tail+meta and 512-last-meta <= p
+                     and int(raw['longest']) <= span+tail, 'inconsistent v4 placement')
     indices = set()
     for i, row in enumerate(ranges, 1):
         index, observation = _match(fr"range ordinal={i} index=(\d+) (ggtt=.+)", row)
@@ -405,7 +436,7 @@ def _placement(prepare, windows, grant, ranges, job, proof_index):
             _require(observation == stats and selected in ('none', index), 'selected range mismatch')
     _require((first != 'none') == bool(ranges) and (ranges or mode == 'not_run')
              and ((selected == 'none' and reserve in ('none', 'denied'))
-                  or (selected in indices and mode == 'ready' and pages == '7'
+                  or (selected in indices and mode in ('ready','leased') and pages == '7'
                       and reserve in ('held', 'released', 'retained')))
              and (job['submitted_mask'] == '0' or selected != 'none'), 'inconsistent reservation')
     if proof_index is not None:
@@ -414,16 +445,16 @@ def _placement(prepare, windows, grant, ranges, job, proof_index):
         # Discovery includes the guard, which firstFit never counts.
         zero = int(dict(item.split('=') for item in stats.split())['zero'])
         blocks = total // 512
-        if free == (blocks - 1) * 384 + zero:
+        if not scan4 and free == (blocks - 1) * 384 + zero:
             # Final slot is occupied. No trailing run is possible.
             peak = int(dict(item.split('=') for item in stats.split())['longest'])
             _require(zero <= (512 - zero) * peak, "inconsistent occupied guard")
 
-        _require((reason, preflight, mode) == ('ready', 'ready', 'ready')
+        _require((reason, preflight) == ('ready', 'ready') and mode in ('ready','leased')
                  and selected == str(proof_index) and allowed == tried == '1'
                  and skip == 'none' and reserve == 'released'
                  and total % 512 == 0 and 1 <= blocks <= proof_index - 7
-                 and zero - 1 <= free <= (blocks - 1) * 384 + min(zero, 511),
+                 and (scan4 or zero - 1 <= free <= (blocks - 1) * 384 + min(zero, 511)),
                  'insufficient GGTT grant or return proof')
 
 
@@ -511,7 +542,9 @@ def validate_session_bundle(report, early, route, syslog=None):
     windows = _one(trace, 'windows ')
     grant = _one(trace, 'grant ')
     ranges = [s for s in trace if s.startswith('range ')]
-    _placement(prepare, windows, grant, ranges, job, index)
+    scan4 = _one(trace, 'scan4 ', required=False)
+    scans = [scan4] if scan4 else []
+    _placement(prepare, windows, grant, ranges, job, index, scan4)
     capture = _one(trace, 'capture ', required=False)
     if capture:
         read, put, mask = _match(r'capture read=(-?\d+) put=(-?\d+) failed_puts=([0-9a-f]{2})', capture)
@@ -525,7 +558,7 @@ def validate_session_bundle(report, early, route, syslog=None):
     _require(trace == ['format=renku_route_3', 'scope=observations_only', *images, sid,
                        'syslog=readable', 'syslog_scope=current_session', *panel,
                        'route=exercise_enter', returned, final, stage, prepare, timing, *proofs,
-                       windows, grant, *ranges, *diagnostic, 'platform_marker=seen', 'cache_marker=seen',
+                       windows, grant, *scans, *ranges, *diagnostic, 'platform_marker=seen', 'cache_marker=seen',
                        'windows_marker=seen', 'exercise_return_marker='+marker, 'final_marker=seen',
                        polls, 'route_capture=complete', 'route_context=end'],
              'incomplete, contradictory or out-of-order ROUTE')
@@ -541,7 +574,7 @@ def validate_session_bundle(report, early, route, syslog=None):
             f"cleanup_final cleanupReported={v3['cleanup_reported']} status={cleanup}",
             'execution_final merged=1 gpu={gpu_submission} verification={verification}'.format(**v3),
             'cache_final v4=1 valid_flags={valid_flags} reason={reason} stage={stage}'.format(**cache),
-            f'scanout_final cause={cause}', timing, *proofs, *diagnostic, windows, grant, *ranges])
+            f'scanout_final cause={cause}', timing, *proofs, *diagnostic, windows, grant, *scans, *ranges])
     return job['candidate_execution']
 
 

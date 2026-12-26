@@ -134,7 +134,10 @@ namespace vaTest {
 enum Case { Off, Good, Absent, Alias, Protected, Duplicate, Full, Frag, Six, NonPresent,
 	Unavailable, Timeout, BrokenMap, Conflict, Dense, Cleanup, Partial, Unposted, End };
 static Case mode;
-static unsigned target, views;
+static unsigned target, views, stopAt=3;
+enum Mode09 { Legacy, Inherited, Mixed, Alias09, NoTransfer, Foreign, Late, Neighbour };
+static Mode09 path;
+static bool nonzero() { return path!=Legacy; }
 static bool ro;
 enum Drift { Stable, LostZero, LostWithFreeGuard, NewZero, TwoNewZeros };
 static Drift drift;
@@ -198,6 +201,12 @@ void setup()
 			if (m==vaTest::NonPresent) row[j]=2;
 			if (m==vaTest::Unavailable && j==450) row[j]=UINT64_MAX;
 			if (m==vaTest::Dense) row[j]=0;
+            if (vaTest::nonzero()) {
+                // Inert words and occupied entries. Include a nonzero guard.
+                row[j]=j<7 || j==511 ? UINT64_C(0xb110000000001000)+j*4096 : (j%2 ? 1:2);
+                if (vaTest::path==vaTest::Mixed && j==3) row[j]=0;
+                if (vaTest::path==vaTest::Alias09 && j<7) row[j]=0x7c000000+j*4096;
+            }
 		}
 		if (vaTest::drift==vaTest::LostZero || vaTest::drift==vaTest::LostWithFreeGuard)
 			row[8]=0;
@@ -241,10 +250,10 @@ void sample()
 		if (last[i]==current[i]) continue;
 		unsigned k=0;
 		while (k<7 && slot(k)!=i) ++k;
-		assert(k<7 && !initial[selected()][i] && (live&(1u<<selected())));
+		assert(k<7 && (live&(1u<<selected())));
 		const auto bit=1u<<k;
-		if (current[i]) {
-			assert(!last[i] && !(installed&bit) && !returned);
+		if (current[i]!=initial[selected()][i]) {
+			assert(last[i]==initial[selected()][i] && !(installed&bit) && !returned);
 			assert(current[i]==((va+(kPageCount+k)*kGpuPage)|1));
 			installed|=bit;
 			++ggttSet;
@@ -305,7 +314,7 @@ static int32_t tracedScreen(uint64_t e,n150_screen_op op,bool recovery)
 {
 	const auto r=actual->screen(e,op,recovery);
 	if (r!=N150_GATE_OK || recovery) return r;
-	if (op==N150_SCREEN_ENTER && vaTest::mode==vaTest::Partial && ggttSet==3
+	if (op==N150_SCREEN_ENTER && vaTest::mode==vaTest::Partial && ggttSet==vaTest::stopAt
 		&& !windows::injected) {
 		windows::injected=true;
 		panelRevoke(1);
@@ -724,6 +733,11 @@ static int32_t mapGgtt(uint64_t pa,void** cpu)
 			assert(!mprotect(row,sizeof row,PROT_READ));
 		}
 		if (mode==Conflict) windows::image[i][6]=2;
+        if (path==Late || path==Neighbour) {
+            windows::image[i][path==Late ? stopAt:511]^=4096;
+            memcpy(windows::last,windows::image[i],sizeof windows::last);
+            assert(!mprotect(windows::image[i],4096,PROT_READ));
+        }
 		return 990-i;
 	}
 	return map_physical_memory("n150 leased GGTT UC",pa,4096,B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,
@@ -814,7 +828,7 @@ static n150_ggtt_gate published;
 static size_t itemSize;
 static void checkAbi()
 {
-	static_assert(sizeof(n150_va_ticket)==48 && sizeof(n150_ggtt_gate)==64);
+	static_assert(sizeof(n150_va_ticket)==160 && sizeof(n150_ggtt_gate)==72);
 	static_assert(offsetof(n150_va_ticket,remainingUs)==44);
 	static_assert(offsetof(n150_ggtt_gate,bind)==24 && offsetof(n150_ggtt_gate,allocate)==32
 		&& offsetof(n150_ggtt_gate,control)==40 && offsetof(n150_ggtt_gate,attach)==48
@@ -825,16 +839,18 @@ static void checkAbi()
 		auto* g=static_cast<const n150_ggtt_gate*>(get_boot_item(v2,&n));
 		return g && n==sizeof(*g) && g->version==2 && g->size==n && g->map;
 	};
-	item="renku/n150/ggtt-gate/v3";
+	item="renku/n150/ggtt-gate/v4";
 	assert(!strcmp(RENKU_GGTT_GATE_ITEM,item));
 	published=*panelGgtt(mapGgtt);
 	itemSize=sizeof published;
 	assert(ggttGate()==&published && !old());
-	published.version=2;
+	published.version=3;
+    assert(!ggttGate());
+    published.version=2;
 	assert(!ggttGate() && !old());
 	item=v2;
 	assert(!ggttGate() && old());
-	published.version=3;
+	published.version=4;
 	assert(!ggttGate() && !old());
 	item=RENKU_GGTT_GATE_ITEM;
 	--itemSize;
@@ -843,7 +859,7 @@ static void checkAbi()
 	--published.size;
 	assert(!ggttGate());
 	item=nullptr;
-	puts("PASS TL08 v2/v3 GGTT boot items, mismatched versions and sizes refused");
+	puts("PASS TL08 v2/v3/v4 GGTT boot items, mismatched versions and sizes refused");
 }
 }
 const void* get_boot_item(const char* name,size_t* size)
@@ -875,8 +891,20 @@ const void* get_boot_item(const char* name,size_t* size)
 			*size=sizeof(n150_ggtt_gate);
 			// Only observe allocate results. All operations run in the actual
 			// kernel gate, including attach, claim and return of denied grants.
-			if (grantClock::trial) {
-				static const auto gate=[] {
+			if (vaTest::path==vaTest::NoTransfer || vaTest::path==vaTest::Foreign) {
+                static const auto gate=[] {
+                    auto service=*panelGgtt(mapGgtt);
+                    if (vaTest::path==vaTest::NoTransfer) service.takeover=nullptr;
+                    else service.takeover=[](uint64_t e,uint64_t bar,uint32_t ggc,n150_gate_range aperture,
+                        n150_gate_range stolen,n150_gate_range primary,uint32_t engines) {
+                        return panelGgtt(mapGgtt)->takeover(e+1,bar,ggc,aperture,stolen,primary,engines);
+                    };
+                    return service;
+                }();
+                return &gate;
+            }
+            if (grantClock::trial) {
+                static const auto gate=[] {
 					auto service=*panelGgtt(mapGgtt);
 					service.allocate=grantClock::allocate;
 					return service;
@@ -885,7 +913,7 @@ const void* get_boot_item(const char* name,size_t* size)
 			}
 			return panelGgtt(mapGgtt);
 		}
-		static const n150_ggtt_gate gate{3,sizeof gate,permitGgtt,leasedGgtt};
+		static const n150_ggtt_gate gate{4,sizeof gate,permitGgtt,leasedGgtt};
 		*size=sizeof gate;
 		return &gate;
 	}
@@ -1607,7 +1635,17 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		return true;
 	}
     if (kind==Joined) assert(!memcmp(before93,nativeGtt,sizeof(nativeGtt)));
-	if (vaTest::drift!=vaTest::Stable) {
+    if (vaTest::nonzero()) assert(!reg(0x101008));
+	if (vaTest::nonzero() && vaTest::path>=vaTest::Alias09) {
+        const auto mapped=vaTest::path==vaTest::Late || vaTest::path==vaTest::Neighbour;
+        assert(vaTest::views==(mapped ? 2u:vaTest::path==vaTest::Alias09 ? 1u:0u));
+        assert(rc==B_NOT_ALLOWED && ledger.outcome==N150_BLOCKED && !ledger.submitted && !ledger.verified);
+        assert(!f.commands && !f.active && f.released && !ggttSet && !ggttClear && !loads && !words);
+        assert(proof.v1.picture==1 && !proof.cleanupStatus && panelReturned()==mapped);
+        panelClose(false);
+        return true;
+    }
+    if (vaTest::drift!=vaTest::Stable) {
 		assert(windows::injected && vaTest::views==2 && !vaTest::ro && !windows::live);
 		assert(!memcmp(windows::image,windows::initial,sizeof windows::image));
 		assert(!words && !loads && !publications && !ggttSet && !ggttClear && !reg(0x22550));
@@ -1651,7 +1689,7 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 	}
 	if (vaTest::mode==vaTest::Partial) {
 		assert(windows::injected && !loads && !publications && !ledger.submitted && !ledger.verified);
-		assert(ggttSet==3 && ggttClear==3 && f.released && !f.active && panelReturned());
+		assert(ggttSet==vaTest::stopAt && ggttClear==ggttSet && f.released && !f.active && panelReturned());
 		assert(!memcmp(windows::initial,windows::image,sizeof windows::image));
 		puts("TL06_REVOKE partial install reversed, no submission");
 		return true;
@@ -2215,7 +2253,27 @@ static void revokeTest(unsigned phase) {
 int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
-	if (getenv("TL08_GRANT_DRIFT")) {
+	if (getenv("TL09_COLD")) {
+        using namespace vaTest;
+        for (auto route:{Inherited,Mixed,Alias09,NoTransfer,Foreign,Late,Neighbour}) {
+            for (unsigned stop=0;stop<=(route==Inherited ? 7u:route==Late ? 6u:0u);++stop) {
+                const auto child=fork();
+                assert(child>=0);
+                if (!child) {
+                    printf("TL09_CASE %u %u\n",unsigned(route),stop);
+                    target=16; path=route; stopAt=stop;
+                    mode=route==Inherited && stop ? Partial:Good;
+                    windows::test=windows::First;
+                    _exit(bootOwner(Joined)?0:1);
+                }
+                int status=0;
+                assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
+            }
+        }
+        puts("PASS TL09 cold transfer, nonzero/mixed originals, aliases, missing and stale owners, 7 conflicts, guard drift, 7 rollback phases");
+        return 0;
+    }
+    if (getenv("TL08_GRANT_DRIFT")) {
 		for (auto event:{vaTest::LostZero,vaTest::LostWithFreeGuard,vaTest::NewZero,vaTest::TwoNewZeros}) {
 			const auto child=fork();
 			assert(child>=0);

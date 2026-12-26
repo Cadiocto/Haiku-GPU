@@ -28,7 +28,7 @@ bool exact(void* v)
 uint64_t bar(void* v)
 {
 	const uint32_t low=cfg(v,PCI_base_registers,4);
-	if ((low & 7)!=4) return 0; // 64-bit memory BAR
+	if ((low & 15)!=4) return 0; // GTTMMADR is non-prefetchable, 64-bit
 	return uint64_t(low & ~15U)|(uint64_t(cfg(v,PCI_base_registers+4,4))<<32);
 }
 
@@ -64,6 +64,7 @@ const char* GgttDiscovery::name() const
 		case GgttProbe::NoContext: return "no_context";
 		case GgttProbe::NoExtras: return "no_extras";
 		case GgttProbe::Ready: return "ready";
+        case GgttProbe::Leased: return "leased";
 	}
 	return "invalid";
 }
@@ -204,10 +205,11 @@ bool NativeGpuMmio::shadowIntact(const char* phase,PteState state)
 		const uint64_t at=i==0 ? fPlan.ring.offset : i==1 ? fPlan.hwsp.offset
 			: i==2 ? fPlan.evidence.offset : fPlan.context.offset+(i-3)*kGpuPage;
 		uint64_t index;
-		// Both directions can be partial. Zero belongs only to a slot
-		// never written or already cleared and read back by this owner.
-		if ((state==PteState::Installed && !fStaged[i])
-			|| (state==PteState::Cleared && fStaged[i])
+        // The contents of a slot never encode its transaction phase.
+        const bool installed=fWritten&(1u<<i);
+        if ((state==PteState::Installed && !installed)
+            || (state==PteState::Cleared && installed)
+            || (!installed && fStaged[i]!=fOriginal[i])
 			|| !pteIndex(at,1,index) || view[index]!=fStaged[i]) {
 			fMappingFault=phase;
 			return false;
@@ -255,8 +257,10 @@ bool NativeGpuMmio::ioWrite(void* c,uint64_t at,uint64_t value)
 	unsigned slot;
 	if (!d.pteSlot(at,slot)) return false;
 	const uint64_t expected=d.fStaged[slot];
-	if (d.fRetiring ? (value || !expected) : (!value || expected)) return false;
-	// The reservation has checked all seven original zeroes and counted
+    const bool installed=d.fWritten&(1u<<slot);
+    if (d.fRetiring ? (!installed || value!=d.fOriginal[slot])
+        : (installed || !(value&1) || expected!=d.fOriginal[slot])) return false;
+    // The reservation has checked all seven original words and counted
 	// this attempt. Track partial setup even before install() returns.
 	d.fReserved=true;
 	return d.guarded(d.fRetiring,[&] {
@@ -277,6 +281,8 @@ bool NativeGpuMmio::ioWrite(void* c,uint64_t at,uint64_t value)
 			return false;
 		}
 		d.fStaged[slot]=value;
+        if (d.fRetiring) d.fWritten&=~(1u<<slot);
+        else d.fWritten|=1u<<slot;
 		return true;
 	});
 }
@@ -289,6 +295,17 @@ bool NativeGpuMmio::ioInvalidate(void* c)
 		if (!d.live() || !(d.fRetiring
 			? d.shadowIntact("pte_restore",PteState::Cleared)
 			: d.shadowIntact("pte_owner",PteState::Installed))) return false;
+		// 46D4 uses aligned 64-bit UC GTTMMADR writes with automatic
+		// GGTT invalidation. Every write has already been read back.
+		// As on i915 Gen12 UC without GuC, avoid a legacy WB flush.
+		if (d.fProvider && d.fProvider->neighbours) {
+			__atomic_thread_fence(__ATOMIC_SEQ_CST);
+			if (!d.fProvider->neighbours(d.fEpoch)) {
+				d.fMappingFault=d.fRetiring ? "pte_restore":"pte_owner";
+				return false;
+			}
+			return d.live();
+		}
 		*p=1;
 		return *p!=UINT32_MAX && d.live();
 	});
@@ -365,6 +382,7 @@ const char* NativeGpuMmio::chooseWindow(uint64_t e,GgttSpan& allowed,GgttSpan ac
 		t.allocation=o.allocation;
 		t.inventory=o.inventory;
 		t.eligible=o.eligible;
+        t.scan=o.scan;
 		t.pages=o.serial ? 7:0;
 	}
 	if (!issued || !o.count) return fail("no_grant","no_grant");
@@ -396,7 +414,7 @@ const char* NativeGpuMmio::chooseWindow(uint64_t e,GgttSpan& allowed,GgttSpan ac
 		auto& view=t.observations[t.ranges++];
 		view.index=id;
 		if (!mmioWindow(at,kGpuPage)) return fail("invalid","grant_bounds");
-		if (o.allocation && !rights->detach) return fail("invalid","grant_invalid");
+		if (o.allocation && (!rights->detach || !rights->neighbours)) return fail("invalid","grant_invalid");
 		fDetach=rights->detach;
 		fPteArea=rights->map(e,w,at,&fPtes);
 		if (fPteArea<0 || !fPtes || (uintptr_t(fPtes)&7))
@@ -419,16 +437,25 @@ const char* NativeGpuMmio::chooseWindow(uint64_t e,GgttSpan& allowed,GgttSpan ac
 			// The guard is counted by discovery only. Reconcile this
 			// page with the grant before any PTE can be installed.
 			const unsigned valid=stats.zero-unsigned(clear[511]);
-			if (!stats.consistentGrant(id,o.inventory,o.eligible) || valid<7
-				|| o.eligible<valid || o.eligible-valid>(o.inventory/512-1)*384)
-				return fail("stale","stale_grant");
+            if (o.scan.replaced) stats.reason=GgttProbe::Leased;
+            view.stats=stats;
+            if (!stats.consistentGrant(id,o.inventory,o.eligible,o.scan)
+                || o.scan.finalZero!=stats.zero || o.scan.guardZero!=unsigned(clear[511])
+                || valid>o.scan.finalFree || o.scan.finalFree>valid+stats.metadata)
+                return fail("stale","stale_grant");
 		}
 		clear[511]=false;
 		// CopyJob independently plans using this very same intersection.
 		// No other empty entry in the page is part of the issued extent.
 		if (o.allocation) {
-			bool all=true;
-			for (unsigned j=0;j<7;++j) all=all && clear[o.slots[j]];
+            bool all=true;
+            const auto* cpu=static_cast<const volatile uint64_t*>(fPtes);
+            for (unsigned j=0;j<7;++j) {
+                const unsigned k=o.slots[j];
+                if (clear[k]!=(o.original[j]==0) || cpu[k]!=o.original[j] || cpu[k]!=o.original[j])
+                    all=false;
+                fStaged[j]=fOriginal[j]=o.original[j];
+            }
 			for (unsigned j=0;j<512;++j) clear[j]=false;
 			if (!all) return fail("stale","stale_grant");
 			for (unsigned j=0;j<7;++j) clear[o.slots[j]]=true;
@@ -458,12 +485,13 @@ const char* NativeGpuMmio::chooseWindow(uint64_t e,GgttSpan& allowed,GgttSpan ac
 bool NativeGpuMmio::originals(uint64_t e)
 {
 	if (!fManaged || !fProvider || !e || e!=fEpoch || fReserved || !live()) return false;
+    if (fProvider->neighbours && !fProvider->neighbours(e)) return false;
 	const auto* cpu=static_cast<const volatile uint64_t*>(fPtes);
 	for (unsigned i=0;i<7;++i) {
 		const uint64_t at=i==0 ? fPlan.ring.offset : i==1 ? fPlan.hwsp.offset
 			: i==2 ? fPlan.evidence.offset : fPlan.context.offset+(i-3)*kGpuPage;
 		uint64_t index;
-		if (!pteIndex(at,1,index) || cpu[index] || cpu[index]) {
+		if (fWritten || !pteIndex(at,1,index) || cpu[index]!=fOriginal[i] || cpu[index]!=fOriginal[i]) {
 			fMappingFault="pte_original";
 			return false;
 		}
@@ -526,7 +554,8 @@ GgttInstall NativeGpuMmio::reserve(const GgttPlan& plan,GgttSpan scanout,
 	if (!bcsIdle(this) || (fManaged && (!sameGgttPlan(fPlan,plan)
 		|| !originals(fEpoch)))) return GgttInstall::Refused;
 	fPlan=plan;
-	const auto r=fReservation.install(plan,scanout,forbidden,count,entries);
+	const auto r=fReservation.installBcs(plan,scanout,forbidden,count,entries,
+        fManaged && fProvider ? &fOriginal : nullptr);
 	fReserved=r!=GgttInstall::Refused;
 	fInstalled=r==GgttInstall::Installed;
 	fWriteStep=0;
@@ -721,7 +750,9 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 	// assumed. A same-BAR posting read does not prove execution/retirement.
 	const bool ok=guarded(false,[&] {
 		auto* regs=static_cast<volatile uint32_t*>(fRegs);
-		if (!stagedIntact(offset==0x22550 ? "pte_load":"pte_descriptor")) return false;
+		if (offset==0x22550 && fProvider && fProvider->neighbours && !fProvider->neighbours(fEpoch))
+            return false;
+        if (!stagedIntact(offset==0x22550 ? "pte_load":"pte_descriptor")) return false;
 		// enter(), liveness checks and the PTE reads consume budget too.
 		if (fWriteDeadline && sampleClock()>=fWriteDeadline) return false;
 		fAttemptedExec=true;
@@ -810,6 +841,8 @@ int32_t NativeGpuMmio::close()
 	fFirstPte=0;
 	fAllowed={};
 	fProvider=nullptr;
+    fWritten=0;
+    for (unsigned i=0;i<7;++i) fOriginal[i]=fStaged[i]=0;
 	fDetach=nullptr;
 	fEpoch=0;
 	return B_OK;

@@ -28,7 +28,7 @@ enum class GgttProbe : uint32_t {
 	EngineUnavailableBefore, EngineChangingBefore, EngineBusyBefore,
 	PteUnavailable, PteChanging,
 	EngineUnavailableAfter, EngineChangingAfter, EngineBusyAfter,
-	NoContext, NoExtras, Ready
+	NoContext, NoExtras, Ready, Leased
 };
 struct GgttDiscovery {
 	GgttProbe reason=GgttProbe::NotRun;
@@ -36,7 +36,20 @@ struct GgttDiscovery {
 	uint32_t metadata=0; // subset of occupied, present clear but not all zero
 	bool sample(uint64_t a,uint64_t b,uint32_t& run,bool& clear);
 	const char* name() const;
-	bool consistentGrant(unsigned index,unsigned inventory,unsigned eligible) const {
+	bool consistentGrant(unsigned index,unsigned inventory,unsigned eligible,
+            const n150_va_scan& scan={}) const {
+        if (reason==GgttProbe::Leased || (reason==GgttProbe::Ready && scan.guard))
+            return checked==512 && zero<=512 && occupied==512-zero && !unstable && !unavailable
+                && metadata<=occupied && longest<=zero && zero<=(occupied+1)*longest
+                && (reason==GgttProbe::Leased)==(scan.replaced!=0)
+                && scan.finalZero==zero && scan.guardZero<=zero && scan.guardZero<=1
+                && zero-scan.guardZero<=scan.finalFree && scan.replaced<=7 && scan.replaced<=metadata
+                && zero>=7-scan.replaced && scan.finalFree>=7 && scan.finalFree<=511
+                && scan.finalFree<=zero+metadata && scan.finalSpan>=4
+                && scan.finalSpan<=scan.finalFree && index>=8 && index<=510
+                && inventory && !(inventory%512) && inventory/512<=index-7
+                && eligible>=scan.finalFree && eligible-scan.finalFree<=(inventory/512-1)*384;
+        if (scan.replaced) return false;
 		if (reason!=GgttProbe::Ready || checked!=512 || zero<7 || zero>512
 			|| occupied!=512-zero || unstable || unavailable || metadata>occupied
 			|| longest<4 || longest>zero || zero>(occupied+1)*longest
@@ -66,6 +79,7 @@ struct WindowTrace {
 	struct Range { unsigned index=0; GgttDiscovery stats{}; } observations[8]{};
 	const char* allocation="none";
 	unsigned inventory=0, eligible=0;
+    n150_va_scan scan{};
 };
 class NativeGpuMmio {
 public:
@@ -144,7 +158,8 @@ private:
 	uint32_t fGgc=0;
 	GgttSpan fAllowed{};
 	GgttPlan fPlan{};
-	uint64_t fStaged[7]{};
+	uint64_t fStaged[7]{},fOriginal[7]{};
+    uint8_t fWritten=0;
 	const char* fMappingFault=nullptr; // sticky for this retained owner
 	bool searchTime();
 	bool fManaged=false,fSearched=false;

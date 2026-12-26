@@ -47,7 +47,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							unstable) unstable=$value ;;
 							unavailable) unavailable=$value ;;
 							longest) longest=$value; [ "$longest" -le "$zero" ] || return 1 ;;
-							metadata) [ "$value" -le "$occupied" ] || return 1 ;;
+							metadata) meta=$value; [ "$value" -le "$occupied" ] || return 1 ;;
 						esac ;;
 				esac
 				row="$row $key=$value"
@@ -63,10 +63,11 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				pte_unavailable) [ "$unavailable:$unstable" = 1:0 ] || return 1 ;;
 				pte_changing) [ "$unavailable:$unstable" = 0:1 ] || return 1 ;;
 				owner_lost) [ "$unavailable:$unstable" = 0:0 ] || return 1 ;;
-				ready|no_context|no_extras|engine_unavailable_after|engine_changing_after|engine_busy_after)
+				ready|leased|no_context|no_extras|engine_unavailable_after|engine_changing_after|engine_busy_after)
 					[ "$checked:$unavailable:$unstable" = 512:0:0 ] || return 1
 					case "$ggtt" in
-						ready) [ "$longest" -ge 4 ] && [ "$zero" -ge 7 ] || return 1 ;;
+						leased) [ "$meta" -gt 0 ] && [ "$((zero+meta))" -ge 7 ] || return 1 ;;
+                        ready) [ "$longest" -ge 4 ] && [ "$zero" -ge 7 ] || return 1 ;;
 						no_context) [ "$longest" -lt 4 ] || return 1 ;;
 						no_extras) [ "$longest" -ge 4 ] && [ "$zero" -lt 7 ] || return 1 ;;
 					esac ;;
@@ -222,9 +223,11 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			return 1
 		}
 		n150_grant_summary() {
-			input=$1
-			set -- $input
-			[ "$#" = 6 ] || return 1
+            input=$1
+            v4=0
+            case "$input" in *' v=4') v4=1; input=${input% v=4} ;; esac
+            set -- $input
+            [ "$#" = 6 ] || return 1
 			source=${1#source=} allocation=${2#allocation=} inventory=${3#inventory=}
 			eligible=${4#eligible=} pages=${5#pages=} ranges=${6#ranges=}
 			[ "$input" = "source=$source allocation=$allocation inventory=$inventory eligible=$eligible pages=$pages ranges=$ranges" ] || return 1
@@ -249,13 +252,59 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			fi
 			if [ "$selected" != none ]; then
 				[ "$pages" = 7 ] || return 1
-				case "$prepare" in *' ggtt=ready checked=512 '*) ;; *) return 1 ;; esac
+				case "$prepare" in *' ggtt=ready checked=512 '*|*' ggtt=leased checked=512 '*) ;; *) return 1 ;; esac
 			fi
 			if [ "$returned" = ok ]; then
 				[ "$pages:$reserve" = 7:released ] && [ -z "$capture_row" ] || return 1
 			fi
 		}
-		# A matching session only correlates observations. A successful
+        n150_scan4_summary() (
+            IFS=' '
+            set -- $1
+            [ "$source:$#" = kernel:15 ] && [ "$inventory" -ge 1 ] && [ "$inventory" -le 257536 ] || return 1
+            row=n150_scan4
+            shift
+            for key in z np p guard deny same run free span saved change miss last tail; do
+                x=${1#*=}
+                case "$x" in ''|*[!0-9]*|0?*) return 1 ;; esac
+                [ "${#x}" -le 6 ] && [ "$x" -le "$inventory" ] || return 1
+                row="$row $key=$x"
+                case "$key" in
+                    z) z=$x ;; np) np=$x ;; p) p=$x ;; guard) guard=$x ;;
+                    deny) deny=$x ;; same) same=$x ;; run) run=$x ;;
+                    free) free=$x ;; span) span=$x ;; saved) saved=$x ;;
+                    change) change=$x ;; miss) miss=$x ;; last) last=$x ;; tail) tail=$x ;;
+                esac
+                shift
+            done
+            [ "$row" = "$body" ] || return 1
+            seen=$((z+np+p)) bad=$((change+miss))
+            [ "$((seen+bad))" = "$inventory" ] && [ "$bad" -le 1 ] || return 1
+            [ "$guard" = "$((inventory/512))" ] && [ "$eligible" -le "$((z+np))" ] && [ "$z" -le "$((eligible+guard))" ] || return 1
+            [ "$((eligible+deny+guard+bad))" = "$inventory" ] || {
+                [ "$bad" = 1 ] && [ "$((inventory%512))" = 0 ] && [ "$((eligible+deny+guard))" = "$inventory" ] || return 1
+            }
+            if [ "$seen" = 0 ]; then
+                [ "$same:$run" = 0:0 ] || return 1
+            else
+                [ "$same" -lt "$seen" ] && [ "$run" -ge 1 ] && [ "$run" -le "$((same+1))" ] && [ "$seen" -le "$(((seen-same)*run))" ] || return 1
+            fi
+            [ "$span" -le "$free" ] && [ "$free" -le 511 ] && [ "$free" -le "$eligible" ] && [ "$free" -le "$(((512-free)*span))" ] || return 1
+            [ "$saved" -le 7 ] && [ "$saved" -le "$np" ] && [ "$tail" -le 1 ] && [ "$tail" -le "$last" ] || return 1
+            [ "$last" -le "$z" ] && [ "$last" -le 512 ] && [ "$((last-tail))" -le "$free" ] || return 1
+            if [ "$pages" = 7 ]; then
+                [ "$((inventory%512)):$bad" = 0:0 ] && [ "$free" -ge 7 ] && [ "$span" -ge 4 ] && [ "$((eligible-free))" -le "$(((guard-1)*384))" ] || return 1
+            fi
+            if [ "$selected" != none ]; then
+                set -- $prepare
+                case "$4:$saved" in ggtt=ready:0|ggtt=leased:[1-7]) ;; *) return 1 ;; esac
+                meta=${11#metadata=}
+                [ "${6#zero=}" = "$last" ] && [ "$saved" -le "$meta" ] && [ "$meta" -le "$np" ] || return 1
+                [ "$((7-saved))" -le "$((last-tail))" ] && [ "$free" -le "$((last-tail+meta))" ] || return 1
+                [ "$((512-last-meta))" -le "$p" ] && [ "${10#longest=}" -le "$((span+tail))" ] || return 1
+            fi
+        )
+        # A matching session only correlates observations. A successful
 		# transaction also needs proof of retirement and restoration.
 		n150_success_proof() (
 			[ "$panel_problem" = 0 ] && [ -z "$capture_row" ] || return 1
@@ -290,7 +339,8 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			# firstFit skips at most 384 eligible slots per previous page
 			# (no four consecutive in 511). Only discovery counts the guard.
 			set -- $prepare
-			raw_zero=${6#zero=}
+            if [ "$v4" = 0 ]; then
+            raw_zero=${6#zero=}
 			if [ "$eligible" -eq "$(((inventory / 512 - 1) * 384 + raw_zero))" ]; then
 				peak=${10#longest=}
 				[ "$raw_zero" -le "$(((512 - raw_zero) * peak))" ] || return 1
@@ -298,8 +348,9 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			[ "$eligible" -ge "$((raw_zero - 1))" ] || return 1
 			[ "$raw_zero" -le 511 ] || raw_zero=511
 			[ "$eligible" -le "$(((inventory / 512 - 1) * 384 + raw_zero))" ] || return 1
-			set -- $timing
-			begin=${2#start_us=} sent=${4#submit_us=} polled=${5#poll_us=} done_us=${6#return_us=}
+            fi
+            set -- $timing
+            begin=${2#start_us=} sent=${4#submit_us=} polled=${5#poll_us=} done_us=${6#return_us=}
 			[ "$sent" -gt 0 ] && [ "$polled" -gt 0 ] && [ "$proved" -gt "$sent" ] \
 				&& [ "$proved" -ge "$polled" ] && [ "$((proved - sent))" -lt 90000 ] \
 				&& [ "$proved" -le "$done_us" ] && [ "$((done_us - begin))" -le "$elapsed" ]
@@ -315,7 +366,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				n150_expect_views || return 1
 			fi
 			state=enter panel_rows=0 panel_problem=0 proof=
-			rows= indices= returned= capture_row= count=0
+			rows= indices= returned= capture_row= count=0 v4=0 scan4=
 			while IFS= read -r line; do
 				case "$line" in
 					"n150_sid=$session "*|*" n150_sid=$session "*) ;;
@@ -406,8 +457,15 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					'n150_grant '*)
 						[ "$state" = grant ] || return 1
 						grant=${body#n150_grant }
-						n150_grant_summary "$grant" || return 1
-						state=range ;;
+                        n150_grant_summary "$grant" || return 1
+                        state=range
+                        if [ "$v4" = 1 ]; then state=scan4
+                        else case "$prepare" in *' ggtt=leased '*) return 1 ;; esac
+                        fi ;;
+                    'n150_scan4 '*)
+                        [ "$state" = scan4 ] && n150_scan4_summary "$body" || return 1
+                        scan4=${body#n150_}
+                        state=range ;;
 					'n150_range '*)
 						[ "$state" = range ] && [ "$count" -lt "$ranges" ] || return 1
 						count=$((count + 1))
@@ -437,14 +495,15 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			case "$line" in *"n150_sid=$session"*) return 1 ;; esac
 			[ "$bound" = 1 ] && [ "$state" = range ] && [ "$count" = "$ranges" ] || return 1
 			if [ "$returned" = ok ]; then
-				case "$prepare" in 'prepare reason=ready preflight=ready ggtt=ready '*) ;; *) return 1 ;; esac
+				case "$prepare" in 'prepare reason=ready preflight=ready ggtt=ready '*|'prepare reason=ready preflight=ready ggtt=leased '*) ;; *) return 1 ;; esac
 				n150_success_proof || return 1
 			fi
 			printf '%s\n' 'route=exercise_enter' "route=exercise_return status=$status" \
 				"${expected#n150_}" "$failure" "$prepare" "$timing"
 			if [ -n "$proof" ]; then printf '%s\n' "$proof"; fi
 			printf '%s\n' "$window_row" "grant $grant"
-			printf '%s' "$rows"
+			if [ -n "$scan4" ]; then printf '%s\n' "$scan4"; fi
+            printf '%s' "$rows"
 			if [ -n "$capture_row" ]; then printf '%s\n' "$capture_row"; fi
 			printf '%s\n' 'platform_marker=seen' 'cache_marker=seen' 'windows_marker=seen' \
 				"exercise_return_marker=$returned" 'final_marker=seen'

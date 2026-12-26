@@ -97,6 +97,8 @@ bool offerWindows(uint64_t e,uint64_t bar,uint32_t ggc,GgttSpan ceiling,
 		o.allocation=t.status<=N150_VA_ISSUED ? names[t.status]:"lost";
 		o.inventory=t.inventory;
 		o.eligible=t.eligible;
+        o.scan=t.scan;
+        for (unsigned i=0;i<7;++i) o.original[i]=t.original[i];
 		o.serial=t.serial;
 		o.remainingUs=t.remainingUs;
 		out=o;
@@ -188,10 +190,19 @@ bool attest(const PrepareDiagnostic& d)
 		|| t.index!=o.index[0] || t.inventory!=o.inventory || t.eligible!=o.eligible
 		|| t.remainingUs!=o.remainingUs) return false;
 	for (unsigned i=0;i<7;++i)
-		if (t.slots[i]!=o.slots[i]) return false;
+		if (t.slots[i]!=o.slots[i] || t.original[i]!=o.original[i]) return false;
+    if (__builtin_memcmp(&t.scan,&o.scan,sizeof o.scan)) return false;
 	return ticketControl(N150_VA_HOLDS);
 }
-const GgttProvider kWindows={offerWindows,mapWindow,claimWindow,holdsWindow,detachWindow};
+bool neighbours(uint64_t e)
+{
+    mutex_lock(&sLock);
+    const bool ok=own(e) && sWindows.claimed && sWindows.ticket.epoch==e
+        && ticketControl(N150_VA_NEIGHBOURS);
+    mutex_unlock(&sLock);
+    return ok;
+}
+const GgttProvider kWindows={offerWindows,mapWindow,claimWindow,holdsWindow,detachWindow,neighbours};
 Preflight inspectQualified(void*,JobProof& p)
 {
 	mutex_lock(&sLock);

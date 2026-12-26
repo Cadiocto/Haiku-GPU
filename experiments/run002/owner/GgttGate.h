@@ -10,7 +10,7 @@ inline const n150_ggtt_gate* ggttGate()
 {
     size_t n=0;
     const auto* g=static_cast<const n150_ggtt_gate*>(get_boot_item(RENKU_GGTT_GATE_ITEM,&n));
-    return g && n==sizeof(*g) && g->version==3 && g->size==n && g->map
+    return g && n==sizeof(*g) && g->version==4 && g->size==n && g->map
         ? g : nullptr;
 }
 inline bool ggttPermit(uint64_t e,uint64_t physical)

@@ -2,6 +2,11 @@
 #ifndef RENKU_N150_GGTT_PLAN_H
 #define RENKU_N150_GGTT_PLAN_H
 #include "BcsRing.h"
+#if __has_include("owner/ScanoutGate.h")
+# include "owner/ScanoutGate.h"
+#else
+# include "ScanoutGate.h"
+#endif
 
 namespace n150_copy {
 struct GgttSpan {
@@ -25,7 +30,7 @@ inline bool overlaps(GgttSpan a, GgttSpan b)
 
 // Plan requires a kernel-owned whitelist within a lock-stable GGTT snapshot.
 // clear[] is true only for PTE slots that the GGTT owner proved invalid and
-// claimable in this generation. Scans at most 4096 slots. No PTE becomes
+// claimable in this generation, irrespective of residual bits. Scans at most 4096 slots. No PTE becomes
 // reserved just because this function returns a plan.
 inline bool planGgtt(GgttSpan allowed, GgttSpan scanout,
 	const GgttSpan* reserved, size_t count, const bool* clear,
@@ -75,6 +80,8 @@ struct GgttOffer {
 	uint16_t slots[7]{};
 	unsigned inventory=0,eligible=0;
 	const char* allocation=nullptr;
+    uint64_t original[7]{};
+    n150_va_scan scan{};
 };
 static_assert(__builtin_offsetof(GgttOffer,remainingUs)==28);
 static_assert(__builtin_offsetof(GgttOffer,until)==32);
@@ -93,14 +100,26 @@ inline bool validOffer(const GgttOffer& o,uint64_t epoch,GgttSpan limit,GgttSpan
 		|| limit.bytes!=kLeaseWindow || limit.offset%kLeaseWindow
 		|| limit.offset>=(UINT64_C(1)<<30) || !ggttSpan(active)) return false;
 	if (o.allocation) {
-		if (!o.serial || o.count!=1 || o.eligible<7 || o.eligible>o.inventory
+		const auto& a=o.scan;
+        unsigned reused=0;
+        for (auto v:o.original) if (v) ++reused;
+        if (a.replaced!=reused || a.unavailable || a.unstable || !o.inventory
+            || a.guard!=o.inventory/512 || a.zero>o.inventory || a.present>o.inventory
+            || a.invalid>o.inventory || a.excluded>o.inventory
+            || a.zero+a.invalid+a.present!=o.inventory
+            || a.excluded+o.eligible+a.guard!=o.inventory || a.finalFree>511
+            || a.finalFree<7 || a.finalSpan<4 || a.finalSpan>a.finalFree
+            || a.finalFree>o.eligible || o.eligible-a.finalFree>(o.inventory/512-1)*384
+            || reused>a.invalid || a.maxRepeat>o.inventory || a.repeated>=o.inventory)
+            return false;
+        if (!o.serial || o.count!=1 || o.eligible<7 || o.eligible>o.inventory
 			|| o.index[0]<8 || o.index[0]*kLeaseWindow>=limit.offset
 			|| o.inventory%512 || o.inventory/512>unsigned(o.index[0])-7
 			|| o.eligible>(o.inventory/512-1)*384+511
 			|| !o.remainingUs || o.remainingUs>400000 || o.until<=o.remainingUs
 			|| o.until>uint64_t(INT64_MAX)) return false;
 		for (unsigned i=0;i<7;++i) {
-			if (o.slots[i]>=511 || (i>3 && o.slots[i]!=o.slots[3]+i-3)) return false;
+			if ((o.original[i]&3) || o.slots[i]>=511 || (i>3 && o.slots[i]!=o.slots[3]+i-3)) return false;
 			for (unsigned j=0;j<i;++j) if (o.slots[j]==o.slots[i]) return false;
 		}
 	}
@@ -119,6 +138,7 @@ struct GgttProvider {
 	bool (*claim)(uint64_t,GgttSpan,GgttSpan,const GgttPlan&);
 	bool (*holds)(uint64_t,GgttSpan,const GgttPlan&);
 	int32_t (*detach)(uint64_t,int32_t)=nullptr;
+    bool (*neighbours)(uint64_t)=nullptr;
 };
 } // namespace n150_copy
 #endif

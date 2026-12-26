@@ -57,10 +57,19 @@ def check_bundle(classify, main, early, route, rows):
     # Change every replica, including syslog. A matching SID and byte
     # comparison alone cannot establish that firstFit could issue the grant.
     def placement(text, blocks, eligible, clear, longest):
+        # Keep the independent synthetic v3 placement family. v4 audits
+        # describe one actual inventory and may not be transplanted.
+        text = re.sub(r'^(?:KERN: n150_sid=\w+ n150_)?scan4 .*\n', '', text, flags=re.M)
+        text = text.replace(' v=4 end', ' end').replace(' v=4\n', '\n')
         text = re.sub(r'inventory=\d+ eligible=\d+', f'inventory={512*blocks} eligible={eligible}', text)
         return re.sub(r'zero=\d+ occupied=\d+ unstable=0 unavailable=0 longest=\d+ metadata=\d+',
                       f'zero={clear} occupied={512-clear} unstable=0 unavailable=0 longest={longest} metadata=0', text)
 
+    if 'scan4 ' in route:
+        for key in ('guard','same','run','free','span','saved','change','miss','last','tail'):
+            pattern=rf'(?<!\S){key}=\d+'
+            reject(trace=change(route,pattern,key+'=999999'), raw=change(log,pattern,key+'=999999'))
+        reject(trace=re.sub(r'^scan4 .*\n','',route,flags=re.M))
     for counts in ((1,511,512,512), (2,391,7,7), (2,895,512,512)):
         assert validate(main, early, placement(route,*counts), placement(log,*counts)) == state
     for counts in ((1,511,512,7), (1,511,7,7), (1,510,512,512), (2,392,7,7), (2,896,512,512)):

@@ -86,15 +86,25 @@ int main()
 	hostGgttPage=openPage;
 	hostClock=clockNow;
 	hostDrop=removePage;
+    const auto reserve=[&](uint64_t e,uint64_t base,uint32_t mask) {
+        return sGgttService.takeover(e,base,192,back.aperture,
+            {0x7c000000,64u<<20},{0,bytes},mask);
+    };
+    assert(!reserve(epoch+1,bar,23) && !reserve(epoch,bar+4096,23) && !reserve(epoch,bar,3));
+    assert(!sGgttService.takeover(epoch,bar,128,back.aperture,{0x7c000000,64u<<20},{0,bytes},23));
+    assert(!sGgttService.takeover(epoch,bar,192,back.aperture,{0x7d000000,64u<<20},{0,bytes},23));
+    assert(!sGgttService.takeover(epoch,bar,192,back.aperture,{0x7c000000,64u<<20},{4096,bytes},23));
+    assert(!sGgttService.takeover(epoch,bar,192,{pa,128u<<20},{0x7c000000,64u<<20},{0,bytes},23));
+    assert(reserve(epoch,bar,23) && !reserve(epoch,bar,23));
 	checkBoundaries(token,epoch);
 	n150_va_ticket t{},other{};
 	assert(allocateGgtt(epoch,200,&t) && t.index==8 && t.eligible==511);
-	assert(t.remainingUs==100 && sGgttService.version==3);
+	assert(t.remainingUs==100 && sGgttService.version==4);
 	assert(!allocateGgtt(epoch,200,&other) && !allocateGgtt(epoch+1,200,&other));
 	void* cpu=nullptr;
 	assert(!permitGgtt(epoch,0x90808000) && mapGgtt(epoch,0x90808000,&cpu)<0);
 	assert(!controlGgtt(&t,N150_VA_CLAIM));
-	for (int i=0;i<16;++i) {
+	for (int i=0;i<18;++i) {
 		auto bad=t;
 		if (i<7) bad.slots[i]=511;
 		else if (i==7) ++bad.serial;
@@ -105,7 +115,9 @@ int main()
 		else if (i==12) bad.remainingUs=0;
 		else if (i==13) bad.remainingUs=UINT32_MAX;
 		else if (i==14) ++bad.inventory;
-		else bad.status=N150_VA_BUDGET;
+		else if (i==15) ++bad.original[6];
+        else if (i==16) ++bad.scan.present;
+        else bad.status=N150_VA_BUDGET;
 		assert(attachGgtt(&bad,&cpu)<0 && !cpu && !controlGgtt(&bad,N150_VA_RETURN));
 		assert(ids==1);
 	}

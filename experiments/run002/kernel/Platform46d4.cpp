@@ -12,6 +12,7 @@
 #include "BootReservationCheck.h"
 #include "CandidatePlatformContract.h"
 #include "NativeEnginePark.h"
+#include "GgttGate.h"
 #include "N150DmarProfile.h"
 #include "Run002DmarSnapshot.h"
 #include "VtdReservedRange.h"
@@ -454,6 +455,17 @@ bool park(void*,uint64_t e)
 	if (!sParked) {
 		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_NOT_ALLOWED);
 		return false;
+	}
+	// First cache-policy park, with TES off, AML and the display
+	// lease held. Reserve VA before releasing STOP. Later VT-d and
+	// cleanup parks cannot mint another reservation.
+	if (sCycle==&sReference && !sRecovery && sWork && admissible(e)
+		&& sEngines.held(true)) {
+		const auto* gate=ggttGate();
+		if (gate && gate->takeover)
+			(void)gate->takeover(e,sScan.bar0.start,sScan.ggc,
+				{sScan.bar2.start,sScan.bar2.bytes},{sScan.stolen.start,sScan.stolen.bytes},
+				{sScan.active.offset,sScan.active.bytes},sStatus.engines);
 	}
 	return true;
 }

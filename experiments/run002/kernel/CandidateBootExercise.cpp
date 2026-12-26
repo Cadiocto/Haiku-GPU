@@ -298,8 +298,16 @@ void emitFinal()
 	dprintf("%sn150_windows allowed=%u tried=%u first=%s selected=%s skip=%s reserve=%s%s\n",prefix,
 		w.allowed,w.tried,index(w.first,a),index(w.selected,b),w.skip,w.reserve,end);
 	if (!tagged) return; // Untagged history can never complete a live capture.
-	dprintf("%sn150_grant source=%s allocation=%s inventory=%u eligible=%u pages=%u ranges=%u end\n",
-		prefix,w.source,w.allocation,w.inventory,w.eligible,w.pages,w.ranges);
+	const auto& a4=w.scan;
+    const bool scanned=a4.zero || a4.invalid || a4.present || a4.unstable || a4.unavailable;
+    dprintf("%sn150_grant source=%s allocation=%s inventory=%u eligible=%u pages=%u ranges=%u%s end\n",
+        prefix,w.source,w.allocation,w.inventory,w.eligible,w.pages,w.ranges,scanned ? " v=4":"");
+    if (scanned) {
+        dprintf("%sn150_scan4 z=%u np=%u p=%u guard=%u deny=%u same=%u run=%u free=%u span=%u "
+            "saved=%u change=%u miss=%u last=%u tail=%u end\n",prefix,
+            a4.zero,a4.invalid,a4.present,a4.guard,a4.excluded,a4.repeated,a4.maxRepeat,
+            a4.finalFree,a4.finalSpan,a4.replaced,a4.unstable,a4.unavailable,a4.finalZero,a4.guardZero);
+    }
 	for (unsigned i=0;i<w.ranges && i<sizeof(w.observations)/sizeof(w.observations[0]);i++) {
 		const auto& entry=w.observations[i];
 		const auto& stats=entry.stats;

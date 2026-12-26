@@ -33,6 +33,10 @@ struct Ggtt {
     n150_gate_range seal;
     bool sealed, admitted, attempted;
     n150_va_ticket issued;
+    // Successor VA reservations outlive STOP but never the device lease.
+    n150_gate_range stolen,owned;
+    uint64_t ownerToken,ownerEpoch,baseline[512];
+    const volatile uint64_t* writable;
     enum Phase : uint32_t { Idle, Reserved, Claimed, Returning, Returned };
     Phase phase;
 };
@@ -538,7 +542,11 @@ inline bool exactGrant(const n150_va_ticket* t)
         || !t->remainingUs || t->remainingUs!=g.issued.remainingUs
         || t->serial!=g.issued.serial || t->index!=g.issued.index || get(g.areas[0])
         || t->inventory!=g.issued.inventory || t->eligible!=g.issued.eligible) return false;
-    for (unsigned i=0;i<7;++i) if (t->slots[i]!=g.issued.slots[i]) return false;
+    if (g.ownerEpoch!=t->epoch || g.ownerToken!=get(g.token)
+        || t->serial!=((g.ownerToken<<32)|1)
+        || __builtin_memcmp(&t->scan,&g.issued.scan,sizeof t->scan)) return false;
+    for (unsigned i=0;i<7;++i)
+        if (t->slots[i]!=g.issued.slots[i] || t->original[i]!=g.issued.original[i]) return false;
     return true;
 }
 inline int32_t mapTicket(uint64_t e,uint64_t pa,void** cpu,const n150_va_ticket* t)
@@ -565,6 +573,8 @@ inline int32_t mapTicket(uint64_t e,uint64_t pa,void** cpu,const n150_va_ticket*
         set(g.opening,0u);
         set(g.opener,uintptr_t(0));
         if (id<0) *cpu=nullptr;
+        if (t && *cpu && !(uintptr_t(*cpu)&7))
+            g.writable=static_cast<const volatile uint64_t*>(*cpu);
         return id;
     }
     return -1;
@@ -600,6 +610,41 @@ inline bool sealNamespace(Ggtt& g)
         && !__atomic_load_n(&state.overflow,__ATOMIC_SEQ_CST);
 }
 
+// VM exclusion was published at CONFIRM. Commit the successor VA namespace
+// under the same pin at the first successful all-engine STOP. No range is
+// supplied by a client. Firmware/stolen RAM is never allocated here.
+inline bool takeoverGgtt(uint64_t e,uint64_t bar,uint32_t ggc,n150_gate_range aperture,
+    n150_gate_range stolen,n150_gate_range primary,uint32_t engines)
+{
+    GgttLock lock(e);
+    auto& g=state.ggtt;
+    const auto& a=state.backing.aperture;
+    if (!lock.working() || !g.admitted || !get(g.sealed) || g.ownerToken
+        || g.attempted || get(g.count) || g.phase!=Ggtt::Idle
+        || (engines&7)!=7 || (engines&~31u) || ggc>=0xffff || ((ggc>>6)&3)!=3
+        || bar!=g.table.start-(8u<<20) || !get(g.bound)
+        || a.start!=aperture.start || a.bytes!=aperture.bytes
+        || a.bytes<(128u<<20) || (a.bytes&(a.bytes-1)) || (a.start&(a.bytes-1))
+        || primary.start!=state.physical-a.start || primary.bytes!=state.bytes
+        || !stolen.start || !stolen.bytes || stolen.bytes>(512u<<20)
+        || ((stolen.start|stolen.bytes)&4095) || stolen.start>kHostLimit-stolen.bytes
+        || intersects(stolen,bar,16u<<20) || intersects(stolen,a.start,a.bytes)
+        || get(state.overflow)) return false;
+    for (unsigned i=0;i<state.backing.count;++i) {
+        const auto& run=state.backing.ranges[i];
+        if (run.start<stolen.start || run.bytes>stolen.bytes
+            || run.start-stolen.start>stolen.bytes-run.bytes) return false;
+    }
+    const uint64_t lo=(g.seal.start-g.table.start)*512, bytes=g.seal.bytes*512;
+    if (lo<(16u<<20) || lo<primary.start+g.inherited+(2u<<20)
+        || !bytes || lo+bytes+(2u<<20)>a.bytes || !lock.working()) return false;
+    g.owned={lo,bytes};
+    g.stolen=stolen;
+    g.ownerToken=get(g.token);
+    g.ownerEpoch=e;
+    return true;
+}
+
 inline bool inventorySlot(unsigned slot)
 {
     return !slot && get(state.ggtt.sealed);
@@ -628,6 +673,18 @@ inline int32_t closeVa(int32_t id)
     set(g.closer,uintptr_t(0));
     return status;
 }
+inline bool pageMatches(const Ggtt& g,bool skipSelected=false)
+{
+    if (!g.writable || !get(g.areas[1])) return false;
+    for (unsigned j=0;j<512;++j) {
+        if (g.writable[j]==g.baseline[j]) continue;
+        if (!skipSelected) return false;
+        unsigned i=0;
+        while (i<7 && j!=g.issued.slots[i]) ++i;
+        if (i==7) return false;
+    }
+    return true;
+}
 inline int32_t detachGgtt(const n150_va_ticket* t,int32_t id)
 {
     if (!t || id<0) return -1;
@@ -636,7 +693,9 @@ inline int32_t detachGgtt(const n150_va_ticket* t,int32_t id)
     if (!lock.live(true) || !exactGrant(t) || (sample()&Pins)!=Restore
         || get(g.areas[1])!=uint32_t(id)+1
         || (g.phase!=Ggtt::Reserved && g.phase!=Ggtt::Claimed)) return -1;
+    if (g.phase==Ggtt::Claimed && !pageMatches(g)) return -1;
     const auto r=closeVa(id);
+    if (!r) g.writable=nullptr;
     return !r && get(g.areas[1]) ? -1:r;
 }
 // First fit in the admitted extent. Build one 512-bit free map at a
@@ -645,12 +704,19 @@ inline int32_t detachGgtt(const n150_va_ticket* t,int32_t id)
 inline n150_va_status firstFit(const GgttLock& lock,const volatile uint64_t* cpu,
     uint64_t& last,uint64_t until,n150_va_ticket& t)
 {
-    const auto& g=state.ggtt;
+    auto& g=state.ggtt;
+    if (g.ownerEpoch!=t.epoch || g.ownerToken!=get(g.token)
+        || g.owned.start!=(g.seal.start-g.table.start)*512 || g.owned.bytes!=g.seal.bytes*512)
+        return N150_VA_NO_OWNER;
+    auto& scan=t.scan;
+    uint64_t previous=0;
+    unsigned repeat=0;
     const unsigned start=unsigned((g.seal.start-g.table.start)/4096);
     bool context=false;
     for (unsigned page=0;page<g.seal.bytes/4096;++page) {
         uint64_t available[8]={};
         unsigned span=0, head=512, count=0;
+        scan.finalFree=scan.finalSpan=scan.finalZero=scan.guardZero=0;
         for (unsigned i=0;i<512;++i) {
             if (!(i&31)) {
                 if (!lock.working() || !get(g.areas[0])) return N150_VA_LOST;
@@ -662,13 +728,31 @@ inline n150_va_status firstFit(const GgttLock& lock,const volatile uint64_t* cpu
             const uint64_t a=cpu[at];
             const uint64_t b=cpu[at];
             ++t.inventory;
-            if (a==UINT64_MAX || b==UINT64_MAX) return N150_VA_UNAVAILABLE;
-            if (a!=b) return N150_VA_UNSTABLE;
-            if (a || i==511) { span=0; continue; }
+            if (i==511) ++scan.guard;
+            if (a==UINT64_MAX || b==UINT64_MAX) { ++scan.unavailable; return N150_VA_UNAVAILABLE; }
+            if (a!=b) { ++scan.unstable; return N150_VA_UNSTABLE; }
+            g.baseline[i]=a;
+            if (!a) { ++scan.zero; ++scan.finalZero; scan.guardZero=i==511; }
+            else if (a&1) ++scan.present;
+            else ++scan.invalid;
+            if (repeat && a==previous) { ++scan.repeated; ++repeat; }
+            else repeat=1;
+            previous=a;
+            if (repeat>scan.maxRepeat) scan.maxRepeat=repeat;
+            // Under independent VA custody only. Veto every present word,
+            // LM encoding, guard and even an inert payload naming stolen
+            // memory (including any alias of a primary backing page).
+            const uint64_t target=a&((kHostLimit-1)&~UINT64_C(4095));
+            if (i==511 || (a&3) || intersects(g.stolen,target,4096)) {
+                if (i!=511) ++scan.excluded;
+                span=0;
+                continue;
+            }
             ++t.eligible;
-            ++count;
+            scan.finalFree=++count;
             available[i/64]|=UINT64_C(1)<<(i%64);
-            if (++span==4 && head==512) head=i-3;
+            if (++span>scan.finalSpan) scan.finalSpan=span;
+            if (span==4 && head==512) head=i-3;
         }
         if (head==512) continue;
         context=true;
@@ -680,6 +764,12 @@ inline n150_va_status firstFit(const GgttLock& lock,const volatile uint64_t* cpu
                 t.slots[extra++]=uint16_t(i);
         if (extra!=3) return N150_VA_LOST;
         t.index=uint16_t(start+page);
+        for (unsigned i=0;i<7;++i) {
+            const unsigned j=t.slots[i];
+            t.original[i]=g.baseline[j];
+            if (t.original[i]) ++scan.replaced;
+            if (cpu[page*512+j]!=t.original[i]) return N150_VA_LOST;
+        }
         return N150_VA_ISSUED;
     }
     return context ? N150_VA_NO_AUX:N150_VA_NO_CONTEXT;
@@ -699,6 +789,8 @@ inline bool allocateGgtt(uint64_t e,uint64_t until,n150_va_ticket* result)
     t.epoch=e;
     t.status=N150_VA_RESERVED;
     if (!g.admitted) return false;
+    t.status=N150_VA_NO_OWNER;
+    if (g.ownerEpoch!=e || !g.ownerToken || g.ownerToken!=get(g.token)) return false;
     t.status=N150_VA_BUDGET;
     uint64_t last=vaTime();
     if (!last || until<=last || until-last>400000 || until>INT64_MAX) return false;
@@ -744,7 +836,7 @@ inline bool controlGgtt(const n150_va_ticket* t,n150_va_op op)
 {
     if (!t || !t->serial || t->status!=N150_VA_ISSUED) return false;
     const bool recovery=op==N150_VA_RETURN
-        || (op==N150_VA_HOLDS && (sample()&Pins)>=Restore);
+        || ((op==N150_VA_HOLDS || op==N150_VA_NEIGHBOURS) && (sample()&Pins)>=Restore);
     GgttLock lock(t->epoch,recovery);
     auto& g=state.ggtt;
     if (!lock.live(recovery) || !exactGrant(t)) return false;
@@ -757,9 +849,13 @@ inline bool controlGgtt(const n150_va_ticket* t,n150_va_op op)
         return true;
     }
     if (!get(g.areas[1])) return false;
+    if (op==N150_VA_NEIGHBOURS)
+        return g.phase==Ggtt::Claimed && (recovery ? (sample()&Pins)>=Restore:lock.working())
+            && pageMatches(g,true) && (recovery ? lock.live(true):lock.working());
     if (op==N150_VA_HOLDS)
         return g.phase==Ggtt::Claimed && (lock.live() || (sample()&Pins)>=Restore);
     if (op!=N150_VA_CLAIM || g.phase!=Ggtt::Reserved || !lock.working()) return false;
+    if (!pageMatches(g) || !lock.working()) return false;
     g.phase=Ggtt::Claimed;
     return true;
 }
@@ -819,13 +915,13 @@ n150_scanout_gate sService __attribute__((unused))={
 static
 #endif
 n150_ggtt_gate sGgttService __attribute__((unused))={
-    3,sizeof(n150_ggtt_gate),
+    4,sizeof(n150_ggtt_gate),
 #if !defined(N150_GATE_KERNEL) || defined(N150_GATE_HOST_MARK)
     permitGgtt,
 #else
     nullptr,
 #endif
-    mapGgtt,bindGgtt,allocateGgtt,controlGgtt,attachGgtt,detachGgtt
+    mapGgtt,bindGgtt,allocateGgtt,controlGgtt,attachGgtt,detachGgtt,takeoverGgtt
 };
 #endif
 } // namespace n150_gate

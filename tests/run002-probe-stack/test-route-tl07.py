@@ -90,9 +90,26 @@ print('PASS TL07 7 route captures and 6 post-copy mutations')
 # 8 preceding pages can contribute at most 8 * 384 eligible PTEs.
 # If the ninth supplies all 511 zeroes, its guard must be occupied.
 for accepted, count, peak in ((True,511,511),(False,511,510),(True,510,510),(False,511,255)):
-    sample=orig.replace('inventory=4608 eligible=7', f'inventory=4608 eligible={3072+count}').replace(
+    # Exercise the historical schema separately from v4's independent audit.
+    legacy=re.sub(r'^.* n150_scan4 .*\n','',orig,flags=re.M).replace(' v=4 end',' end')
+    sample=legacy.replace('inventory=4608 eligible=7', f'inventory=4608 eligible={3072+count}').replace(
         'zero=7 occupied=505','zero=511 occupied=1').replace(
         'longest=7 metadata=505',f'longest={peak} metadata=1')
-    assert sample!=orig and sample.count(f'longest={peak} metadata=1')==2
+    assert sample!=legacy and sample.count(f'longest={peak} metadata=1')==2
     render('guard_valid' if accepted else 'guard_contradiction',sample)
 print('PASS TL09 occupied guard and legacy zero-run boundary, shell + Python')
+
+if len(sys.argv)>2:
+    cold=Path(sys.argv[2]).read_text().split('TL09_CASE ')[1:]
+    for mode,saved in ((1,7),(2,6)):
+        case,=[x for x in cold if x.startswith(f'{mode} 0\n')]
+        cli='\n'.join(row(prefix) for prefix in ['platform_v1','platform_v2','platform_v3',
+            'cache_policy_v4','scanout_detail_v1','candidate_execution='])+'\n'
+        leased=pre+''.join('KERN: '+r+'\n' for r in case.splitlines() if r.startswith('n150_sid='))
+        assert ' ggtt=leased ' in leased and value(leased,'saved')==saved
+        render('baseline',leased,cli)
+        for key,new in [('saved',0),('span',3),('guard',0),('free',6),('last',2),('deny',0)]:
+            render('cold_'+key,change(leased,key,new),cli)
+        render('missing_scan',re.sub(r'^.* n150_scan4 .*\n','',leased,flags=re.M),cli)
+        render('downgrade',leased.replace(' v=4 end',' end'),cli)
+    print('PASS TL09 leased sessions with nonzero and mixed slots plus 16 damaged captures')
