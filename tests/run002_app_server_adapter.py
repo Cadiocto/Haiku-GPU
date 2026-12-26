@@ -27,3 +27,9 @@ assert "(left&7)" in adapter
 assert "memcmp(surface,expected,sizeof(surface))!=0" in adapter
 assert "N150_RENDER_FREE" in adapter
 print("PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract")
+assert "BitmapDrawingEngine::CopyRect(BRect rect, int32 xOffset, int32 yOffset) const" in patch
+assert "int32 yOffset) const override;" in patch
+assert "n150_try_offscreen_copy(" in patch and "DrawingEngine::CopyRect(rect, xOffset, yOffset)" in patch
+assert "fBitmap->BitsLength()" in patch and "renderer.copy(" in adapter
+assert "renderer.close() && copied" in adapter
+print("PASS: BitmapDrawingEngine offscreen copy route and CPU fallback")

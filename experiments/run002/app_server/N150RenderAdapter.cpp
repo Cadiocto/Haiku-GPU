@@ -2,6 +2,7 @@
 #include "N150RenderAdapter.h"
 #include "N150TiledRenderer.h"
 
+#include <algorithm>
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -60,13 +61,13 @@ bool tiledFill(uint8* bitmap,uint32 pitch,uint32 left,uint32 top,
 }
 
 bool
-n150_try_offscreen_solid_fill(void* bits,uint32 width,uint32 height,
+n150_try_offscreen_solid_fill(void* bits,size_t bytes,uint32 width,uint32 height,
 	uint32 bytesPerRow,color_space format,BRect rect,const rgb_color& color)
 {
 	// Offscreen XRGB only. Validate before narrowing floating coordinates.
 	if(!bits || format!=B_RGB32 || width==0 || height==0
 		|| width>INT32_MAX || height>INT32_MAX || bytesPerRow<uint64_t(width)*4
-		|| uint64_t(bytesPerRow)*height>PTRDIFF_MAX
+		|| uint64_t(bytesPerRow)*height>bytes || uint64_t(bytesPerRow)*height>PTRDIFF_MAX
 		|| uintptr_t(bits)>UINTPTR_MAX-uint64_t(bytesPerRow)*height)
 		return false;
 	if(!rect.IsValid() || !(rect.left>=0 && rect.top>=0 && double(rect.right)<width
@@ -121,13 +122,17 @@ n150_try_offscreen_solid_fill(void* bits,uint32 width,uint32 height,
 			goto done;
 		handle=allocate.destination;
 	}
-	if(!transfer(fd,N150_RENDER_WRITE,handle,surface))
-		goto done;
 	{
+		// Even an already solid rectangle must require a fresh write.
+		const uint32 poison=~pixel;
 		for(uint32 y=0;y<rectHeight;++y)
-			for(uint32 x=0;x<rectWidth;++x)
-				memcpy(expected+destinationOffset+y*N150_RENDER_MAX_PITCH+x*4,
-					&pixel,sizeof(pixel));
+			for(uint32 x=0;x<rectWidth;++x) {
+				const uint32 at=destinationOffset+y*N150_RENDER_MAX_PITCH+x*4;
+				memcpy(expected+at,&pixel,sizeof(pixel));
+				memcpy(surface+at,&poison,sizeof(poison));
+			}
+		if(!transfer(fd,N150_RENDER_WRITE,handle,surface))
+			goto done;
 		n150_render_command fill{};
 		fill.version=N150_RENDER_VERSION;
 		fill.operation=N150_RENDER_FILL;
@@ -157,4 +162,59 @@ done:
 	for(uint32 y=0;y<height;++y)
 		memcpy(bitmap+size_t(y)*bytesPerRow,surface+y*N150_RENDER_MAX_PITCH,width*4);
 	return true;
+}
+
+bool
+n150_try_offscreen_copy(void* bits,size_t bytes,uint32 width,uint32 height,
+	uint32 pitch,color_space format,BRect source,int32 dx,int32 dy,BRect& touched)
+{
+	const n150_render::Surface bitmap{static_cast<uint8*>(bits),bytes,width,height,pitch};
+	if (format!=B_RGB32 || !bitmap.valid() || !source.IsValid()
+		|| (!dx && !dy)) return false;
+	// BRegion rectangles have integral, inclusive bounds. Stay in the
+	// consecutive-integer range of BRect's floats, including after offset.
+	const auto exact=[](double v) {
+		return v>=-16777216.0 && v<=16777216.0 && int32(v)==v;
+	};
+	if (!exact(width) || !exact(height) || !exact(dx) || !exact(dy)
+		|| !exact(source.left) || !exact(source.top)
+		|| !exact(source.right) || !exact(source.bottom)
+		|| !exact(double(source.left)+dx) || !exact(double(source.right)+dx)
+		|| !exact(double(source.top)+dy) || !exact(double(source.bottom)+dy))
+		return false;
+
+	// Match DrawingEngine::CopyRect's independently clipped invalidation.
+	// Clip the pixels to BOTH surfaces using the same translation.
+	const int32 left=std::max<int32>(0,int32(source.left)+dx);
+	const int32 top=std::max<int32>(0,int32(source.top)+dy);
+	const int32 right=std::min(int32(width)-1,int32(source.right)+dx);
+	const int32 bottom=std::min(int32(height)-1,int32(source.bottom)+dy);
+	const int32 sx=std::max<int32>(0,left-dx),sy=std::max<int32>(0,top-dy);
+	const int32 ex=std::min(int32(width)-1,right-dx);
+	const int32 ey=std::min(int32(height)-1,bottom-dy);
+	if (sx>ex || sy>ey) return false;
+
+	const uint32 w=uint32(ex-sx+1),h=uint32(ey-sy+1),row=w*4;
+	const size_t size=size_t(row)*h; // <= the validated bitmap extent
+	n150_render::TiledRenderer renderer;
+	if (!renderer.open()) return false;
+	auto* result=static_cast<uint8*>(malloc(size));
+	if (!result) return false;
+	// No early writes even for an overlapping scroll. A failed operation
+	// can always re-enter the stock CPU path with the original source.
+	const bool copied=renderer.copy({result,size,w,h,row},0,0,bitmap,{sx,sy,w,h});
+	const auto& counts=renderer.counts();
+	const bool ok=renderer.close() && copied && !counts.cpuTiles
+		&& counts.verifiedPixels==uint64_t(w)*h;
+	if (ok) {
+		for (uint32 y=0;y<h;++y)
+			memcpy(bitmap.pixels+size_t(sy+dy+y)*pitch+size_t(sx+dx)*4,
+				result+size_t(y)*row,row);
+		touched.left=left;
+		touched.top=top;
+		touched.right=right;
+		touched.bottom=bottom;
+	}
+	free(result);
+	return ok;
 }

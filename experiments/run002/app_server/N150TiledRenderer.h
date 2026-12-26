@@ -31,6 +31,8 @@ public:
 	bool add(Rect rect);
 	// Caller supplies the measured interval and a monotonic time sample.
 	// Published means CPU stores completed, never a hardware vblank receipt.
+	// Mark the whole panel before replacing a buffer or changing rotation.
+	// The owner must also do so on address reuse after unmap/remap.
 	Present present(Surface logical,Surface front,unsigned rotation,
 		int64_t nowUs,int64_t intervalUs);
 	uint64_t publishedPixels() const { return fPublished; }

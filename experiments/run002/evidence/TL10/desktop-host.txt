@@ -1,0 +1,10 @@
+PASS TL10 offscreen copy, 8 clipping/overlap cases, 5 atomic CPU fallbacks
+PASS TL09 M2 render-v1 -> native driver -> CopyJob, 2046 simulated loads, CPU fallback, clipping, overlap, two clients and close
+PASS TL10 CPU presentation initial=90 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=16068 p95=27213 dirty_us_p50=126 p95=10617 (host RAM, synthetic schedule, no retrace)
+PASS TL10 CPU presentation initial=270 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=19534 p95=33351 dirty_us_p50=112 p95=18965 (host RAM, synthetic schedule, no retrace)
+PASS TL09 M3 logical union, clipped composition, monotonic pacing, 90/270, 1920x1200 -> 1200x1920 stride 4800
+PASS TL10 CPU presentation initial=90 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=16519 p95=25649 dirty_us_p50=105 p95=8024 (host RAM, synthetic schedule, no retrace)
+PASS TL10 CPU presentation initial=270 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=16258 p95=25957 dirty_us_p50=107 p95=7789 (host RAM, synthetic schedule, no retrace)
+PASS TL09 M3 logical union, clipped composition, monotonic pacing, 90/270, 1920x1200 -> 1200x1920 stride 4800
+PASS TL10 private render result, 128 repeated commits, late writes and failed detach retained
+PASS TL09 render service signed clocks, rollback, shutdown, bounded polls, proof, client detach

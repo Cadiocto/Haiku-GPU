@@ -14,6 +14,7 @@ using namespace n150_copy;
 namespace {
 mutex sLock;
 TransitionClock sClock;
+RenderOutput sOutput;
 CandidateEngineOwner* sOwner=nullptr;
 n150_candidate_boot_profile* sProvider=nullptr;
 bool sAttempted=false,sQuarantined=false;
@@ -83,8 +84,10 @@ status_t execute(uint64_t client,const n150_render_blt* request,
 	if (gKernelShutdown) return finish(B_NOT_ALLOWED);
 	status_t result=ensureOwner();
 	if (result!=B_OK) return finish(result);
-	const auto state=renderTransaction(*sOwner,sClock,client,blt,source,destination,
-		[] { return system_time(); },[] { return gKernelShutdown; },[] { snooze(100); });
+	const auto state=sOutput.execute(blt,source,destination,[&](void* resultBits) {
+		return renderTransaction(*sOwner,sClock,client,blt,source,resultBits,
+			[] { return system_time(); },[] { return gKernelShutdown; },[] { snooze(100); });
+	});
 	switch (state) {
 		case JobStatus::Verified: return finish(B_OK);
 		case JobStatus::Mismatch: return finish(B_BAD_DATA);
@@ -123,6 +126,7 @@ status_t serviceOps(int32 op,...)
 		return B_BUSY;
 	}
 	delete sOwner; sOwner=nullptr;
+	sOutput.clearAfterRetirement();
 	if (sProvider) put_module(RENKU_N150_BOOT_PROFILE);
 	sProvider=nullptr;
 	sAttempted=false; sQuarantined=false; sLastStatus=B_NOT_ALLOWED; sClock={};

@@ -1,9 +1,62 @@
 // SPDX-License-Identifier: MIT
 #ifndef RENKU_RUN002_RENDER_TRANSACTION_H
 #define RENKU_RUN002_RENDER_TRANSACTION_H
+#include <string.h>
 #include "CopyJob.h"
 #include "TransitionClock.h"
 namespace n150_copy {
+// A synchronously rejected cancellation may leave a prepared or published
+// ticket pointing at its CPU destination. Keep that destination in the
+// serialized resident service, independent of the file's surface lifetime.
+// CopyJob consumes the source synchronously in prepareBlt. Only destination
+// can be borrowed across submit/poll. Never place this object on kernel stack.
+class RenderOutput {
+public:
+	template<class Run> JobStatus execute(const BltRequest& blt,
+		const void* source,void* destination,Run run)
+	{
+		if (fRetained) return JobStatus::Quarantine;
+		const bool copy=blt.operation==uint32_t(BltOperation::Copy);
+		const auto from=uintptr_t(source),to=uintptr_t(destination);
+		if (!validBltRequest(blt) || !to || to>UINTPTR_MAX-kBacking
+			|| (copy ? (!from || from>UINTPTR_MAX-kBacking
+				|| (from<to ? to-from:from-to)<kBacking) : from!=0))
+			return JobStatus::Blocked;
+		fRetained=true;
+		memcpy(fResult,destination,kBacking);
+		const auto state=run(fResult);
+		switch (state) {
+			case JobStatus::Verified:
+				memcpy(destination,fResult,kBacking);
+				break;
+			case JobStatus::Mismatch:
+			case JobStatus::Blocked:
+			case JobStatus::Busy:
+			case JobStatus::StageFailed:
+			case JobStatus::Cancelled:
+			case JobStatus::Exhausted:
+				break;
+			case JobStatus::CleanupPending:
+			case JobStatus::PublicationUncertain:
+			case JobStatus::Quarantine:
+				return state;
+			default:
+				return JobStatus::Quarantine;
+		}
+		clearAfterRetirement();
+		return state;
+	}
+
+	void clearAfterRetirement()
+	{
+		memset(fResult,0,sizeof(fResult));
+		fRetained=false;
+	}
+private:
+	uint8_t fResult[kBacking]{};
+	bool fRetained=false;
+};
+
 // Serialized render service only. The caller owns the client buffers up to
 // this synchronous return. No transition can re-submit a published ticket.
 template<class Owner,class Sample,class Stopping,class Wait>

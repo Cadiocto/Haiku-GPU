@@ -292,7 +292,7 @@ int main()
 		const rgb_color color{0x11,0x33,0x55,0xff};
 		const uint32_t pixel=0xff113355;
 		const auto fill=[&](uint32_t w,uint32_t h,BRect rect) {
-			return n150_try_offscreen_solid_fill(actual.data(),w,h,pitch,B_RGB32,rect,color);
+			return n150_try_offscreen_solid_fill(actual.data(),actual.size(),w,h,pitch,B_RGB32,rect,color);
 		};
 		const auto prior=opens;
 		assert(!fill(width,height,{0,0,std::numeric_limits<float>::infinity(),1}));
@@ -311,6 +311,43 @@ int main()
 			memcpy(expected.data()+y*pitch+x*4,&pixel,4);
 		assert(actual==expected);
 		clean();
+	}
+	// BitmapDrawingEngine::CopyRect returns the independently clipped
+	// destination, while only the intersection of valid pixels moves.
+	{
+		Bytes actual=pattern(),expected=actual;
+		BRect touched{};
+		const BRect source{-4,-3,152,92};
+		const auto copy=[&](BRect src,int x,int y,size_t bytes) {
+			return n150_try_offscreen_copy(actual.data(),bytes,width,height,pitch,
+				B_RGB32,src,x,y,touched);
+		};
+		const auto prior=opens;
+		assert(!copy(source,INT32_MIN,1,actual.size()));
+		assert(!copy(source,10,5,(height-1)*pitch+width*4-1));
+		assert(!copy({0.25f,1,4,8},1,1,actual.size()));
+		assert(!copy({0,1,std::numeric_limits<float>::infinity(),8},1,1,actual.size()));
+		assert(!copy(source,0,0,actual.size()) && opens==prior && actual==expected);
+		for (int x:{-13,0,11}) for (int y:{-9,0,7}) {
+			if (!x && !y) continue;
+			reference(view(expected),x-4,y-3,view(expected),{-4,-3,157,96},255);
+			assert(copy(source,x,y,actual.size()) && expected==actual);
+			assert(touched.left==(x>4 ? x-4:0) && touched.top==(y>3 ? y-3:0));
+			assert(touched.right==(x<-2 ? x+152:150) && touched.bottom==(y<-2 ? y+92:90));
+			clean();
+		}
+		for (unsigned fault=0;fault<5;++fault) {
+			touched={11,12,13,14};
+			if (fault==0) skipTile=attempts+4;
+			if (fault==1 || fault==2) corruptRead=fault;
+			if (fault==3) failFree=true;
+			if (fault==4) blocked=true;
+			assert(!copy(source,3,7,actual.size()) && actual==expected);
+			assert(touched.left==11 && touched.top==12 && touched.right==13 && touched.bottom==14);
+			blocked=false;
+			clean();
+		}
+		puts("PASS TL10 offscreen copy, 8 clipping/overlap cases, 5 atomic CPU fallbacks");
 	}
 	// A full logical surface requires 1140 private v1 tiles. Exhausting the
 	// real tag budget mid-way through the next frame must preserve pixels

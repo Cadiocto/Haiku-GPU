@@ -33,8 +33,68 @@ struct Test {
 	}
 };
 }
+namespace {
+void outputLifecycle()
+{
+	const BltRequest copy{1,2,1,1,1,256,256,0,0,kBacking,kBacking,0,0};
+	std::vector<uint8_t> src(kBacking,0x56),dst(kBacking,0xb4);
+	RenderOutput output;
+	unsigned runs=0;
+	const auto verified=[&](void* bits) {
+		assert(bits!=dst.data() && !memcmp(bits,dst.data(),kBacking));
+		memcpy(bits,src.data(),4);
+		++runs;
+		return S::Verified;
+	};
+	assert(output.execute(copy,dst.data()+1,dst.data(),verified)==S::Blocked);
+	assert(output.execute(copy,nullptr,dst.data(),verified)==S::Blocked && runs==0);
+	for (unsigned frame=0;frame<128;++frame) {
+		src[0]=uint8_t(frame);
+		assert(output.execute(copy,src.data(),dst.data(),verified)==S::Verified);
+		assert(!memcmp(src.data(),dst.data(),4) && dst[4]==0xb4 && dst.back()==0xb4);
+	}
+	assert(runs==128);
+	const auto previous=dst;
+	for (auto state:{S::Blocked,S::Cancelled,S::StageFailed,S::Mismatch,S::Busy,S::Exhausted}) {
+		assert(output.execute(copy,src.data(),dst.data(),[&](void* p) {
+			memset(p,0xff,kBacking);
+			return state;
+		})==state && previous==dst);
+	}
+	for (auto state:{S::CleanupPending,S::PublicationUncertain,S::Quarantine,S::Submitted}) {
+		void* held=nullptr;
+		const auto result=output.execute(copy,src.data(),dst.data(),[&](void* bits) {
+			held=bits;
+			return state;
+		});
+		assert(result==(state==S::Submitted ? S::Quarantine:state));
+		assert(held && held!=dst.data() && dst==previous);
+		memset(held,0xe3,kBacking); // synthetic late write after an unconfirmed close
+		assert(output.execute(copy,src.data(),dst.data(),verified)==S::Quarantine);
+		assert(runs==128 && dst==previous);
+		output.clearAfterRetirement(); // independent owner discharged
+	}
+
+	// Timed-out work plus an unsuccessful detach keeps the private storage.
+	Test late;
+	late.polled=S::Pending;
+	late.stopped=S::CleanupPending;
+	int64_t tick=0;
+	void* outstanding=nullptr;
+	const auto result=output.execute(copy,src.data(),dst.data(),[&](void* bits) {
+		outstanding=bits;
+		return renderTransaction(late,late.clock,1,copy,src.data(),bits,
+			[&] { tick+=50000; return tick; },[] { return false; },[] {});
+	});
+	assert(result==S::Quarantine && late.send && late.cancels==1 && outstanding);
+	assert(output.execute(copy,src.data(),dst.data(),verified)==S::Quarantine);
+	assert(runs==128 && dst==previous);
+}
+}
+
 int main()
 {
+	outputLifecycle();
 	for (auto bad:{-100LL,-1LL,0LL}) {
 		Test a;
 		assert(a.run({bad})==S::Blocked && !a.prepare);
@@ -102,5 +162,6 @@ int main()
 	Test late;
 	late.polled=S::CleanupPending;
 	assert(late.run()==S::CleanupPending && !late.cancels);
+	puts("PASS TL10 private render result, 128 repeated commits, late writes and failed detach retained");
 	puts("PASS TL09 render service signed clocks, rollback, shutdown, bounded polls, proof, client detach");
 }

@@ -44,11 +44,13 @@ diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing
 diff --git a/src/servers/app/drawing/BitmapDrawingEngine.h b/src/servers/app/drawing/BitmapDrawingEngine.h
 --- a/src/servers/app/drawing/BitmapDrawingEngine.h
 +++ b/src/servers/app/drawing/BitmapDrawingEngine.h
-@@ -17,5 +17,8 @@
+@@ -17,5 +17,10 @@
  virtual							~BitmapDrawingEngine();
  
 +			using DrawingEngine::FillRect;
 +			virtual	void			FillRect(BRect rect, const rgb_color& color) override;
++			virtual	BRect			CopyRect(BRect rect, int32 xOffset,
++									int32 yOffset) const override;
 +
  #if DEBUG
  	virtual	bool				IsParallelAccessLocked() const;
@@ -62,7 +64,7 @@ diff --git a/src/servers/app/drawing/BitmapDrawingEngine.cpp b/src/servers/app/d
  #include "ServerBitmap.h"
 +#include "N150RenderAdapter.h"
  #include <new>
-@@ -100,2 +101,19 @@
+@@ -100,2 +101,35 @@
  	return result;
  }
 +
@@ -70,10 +72,12 @@ diff --git a/src/servers/app/drawing/BitmapDrawingEngine.cpp b/src/servers/app/d
 +void
 +BitmapDrawingEngine::FillRect(BRect rect, const rgb_color& color)
 +{
-+	if (fBitmap.IsSet() && fColorSpace == B_RGB32) {
++	if (fBitmap.IsSet() && fHWInterface.IsSet() && fColorSpace == B_RGB32
++		&& fBitmap->BitsLength() > 0) {
 +		BRect clipped;
 +		if (GetSingleClippedFillRect(rect, fBitmap->Bounds(), clipped)
-+			&& n150_try_offscreen_solid_fill(fBitmap->Bits(), fBitmap->Width(),
++			&& n150_try_offscreen_solid_fill(fBitmap->Bits(), fBitmap->BitsLength(),
++				fBitmap->Width(),
 +				fBitmap->Height(), fBitmap->BytesPerRow(), fColorSpace, clipped,
 +				color))
 +			return;
@@ -81,6 +85,20 @@ diff --git a/src/servers/app/drawing/BitmapDrawingEngine.cpp b/src/servers/app/d
 +
 +	// Any unsupported or unqualified request retains the original CPU path.
 +	DrawingEngine::FillRect(rect, color);
++}
++
++
++BRect
++BitmapDrawingEngine::CopyRect(BRect rect, int32 xOffset, int32 yOffset) const
++{
++	BRect touched;
++	if (fBitmap.IsSet() && fHWInterface.IsSet() && fColorSpace == B_RGB32
++		&& fBitmap->BitsLength() > 0
++		&& n150_try_offscreen_copy(fBitmap->Bits(), fBitmap->BitsLength(),
++			fBitmap->Width(), fBitmap->Height(), fBitmap->BytesPerRow(),
++			fColorSpace, rect, xOffset, yOffset, touched))
++		return touched;
++	return DrawingEngine::CopyRect(rect, xOffset, yOffset);
 +}
 diff --git a/src/servers/app/drawing/Jamfile b/src/servers/app/drawing/Jamfile
 --- a/src/servers/app/drawing/Jamfile

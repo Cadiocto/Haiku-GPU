@@ -20,8 +20,27 @@ struct ScreenDamage::Data {
 	uint32_t tile[kRows*kCols];
 	uint32_t left=kWidth,top=kHeight,right=0,bottom=0;
 
-	bool marked(uint32_t x,uint32_t y) const {
-		return (dirty[y][x/64]>>(x%64))&1;
+	// Identity only. No caller buffer is retained or dereferenced between
+	// frames. A changed binding needs explicit damage for the whole panel.
+	uintptr_t source=0,front=0;
+	uint32_t pitch=0;
+	unsigned angle=0;
+	bool full() const {
+		if (left || top || right!=kWidth || bottom!=kHeight) return false;
+		for (const auto& row:dirty)
+			for (auto word:row) if (word!=UINT64_MAX) return false;
+		return true;
+	}
+	// Find the next set (or clear) bit, including runs straddling a word.
+	// Each row is an integral number of 64-bit words. Never scan past right.
+	uint32_t nextBit(uint32_t x,uint32_t y,bool set) const {
+		while (x<right) {
+			const auto word=dirty[y][x/64];
+			const auto bits=(set ? word:~word)&(UINT64_MAX<<(x%64));
+			if (bits) return std::min(right,(x/64)*64+uint32_t(__builtin_ctzll(bits)));
+			x=(x/64+1)*64;
+		}
+		return right;
 	}
 	// A single-word mask, valid even for the full [0,64) interval.
 	static uint64_t mask(uint32_t x,uint32_t end) {
@@ -98,21 +117,21 @@ Present ScreenDamage::present(Surface src,Surface dst,unsigned rotation,
 	const uintptr_t a=uintptr_t(src.pixels),b=uintptr_t(dst.pixels);
 	if (a<b+size_t(dst.pitch)*kWidth && b<a+size_t(src.pitch)*(kHeight-1)+kWidth*4)
 		return Present::Invalid;
-	fLast=nowUs;
 	auto& data=*fData;
+	if (data.angle && (data.source!=a || data.front!=b || data.pitch!=src.pitch
+			|| data.angle!=rotation) && !data.full())
+		return Present::Invalid;
+	fLast=nowUs;
 	if (data.top==kHeight) return Present::Empty;
 	if (nowUs<fDue) return Present::Deferred;
 	const auto next=Run002NextTimerFrame(fDue,nowUs,intervalUs);
 	if (!next) return Present::Invalid;
 	for (uint32_t y=data.top;y<data.bottom;++y) {
 		for (uint32_t x=data.left;x<data.right;) {
-			if (!data.dirty[y][x/64]) {
-				x=(x/64+1)*64;
-				continue;
-			}
-			if (!data.marked(x,y)) { ++x; continue; }
-			uint32_t stop=x+1,end=y+1;
-			while (stop<data.right && data.marked(stop,y)) ++stop;
+			x=data.nextBit(x,y,true);
+			if (x==data.right) break;
+			const uint32_t stop=data.nextBit(x+1,y,false);
+			uint32_t end=y+1;
 			while (end<data.bottom && data.contains(end,x,stop)) ++end;
 			data.rotate(src,dst,rotation==90,x,y,stop,end);
 			for (uint32_t j=y;j<end;++j) data.range(j,x,stop,false);
@@ -121,6 +140,7 @@ Present ScreenDamage::present(Surface src,Surface dst,unsigned rotation,
 		}
 	}
 	data.left=kWidth; data.top=kHeight; data.right=data.bottom=0;
+	data.source=a; data.front=b; data.pitch=src.pitch; data.angle=rotation;
 	fDue=next;
 	return Present::Published;
 }
