@@ -191,23 +191,28 @@ bool NativeGpuMmio::pteIndex(uint64_t at,size_t count,uint64_t& index) const
 // seven leased words as one bounded group, without walking the platform
 // ownership chain for each word. This complements, never replaces, the
 // exclusive writer contract. A later matching sample cannot repair a gap.
-bool NativeGpuMmio::stagedIntact(const char* phase)
+bool NativeGpuMmio::shadowIntact(const char* phase,PteState state)
 {
-	if (fMappingFault || !fInstalled || !fReserved || fClosing) return false;
+	if (fMappingFault || !fReserved || fClosing) return false;
 	const auto* view=static_cast<const volatile uint64_t*>(fPtes);
 	for (unsigned i=0;i<7;++i) {
 		const uint64_t at=i==0 ? fPlan.ring.offset : i==1 ? fPlan.hwsp.offset
 			: i==2 ? fPlan.evidence.offset : fPlan.context.offset+(i-3)*kGpuPage;
 		uint64_t index;
-		// During a reverse pass a zero is expected only for a slot
-		// already cleared and read back by this owner.
-		if ((!fRetiring && !fStaged[i]) || !pteIndex(at,1,index)
-			|| view[index]!=fStaged[i]) {
+		// Both directions can be partial. Zero belongs only to a slot
+		// never written or already cleared and read back by this owner.
+		if ((state==PteState::Installed && !fStaged[i])
+			|| (state==PteState::Cleared && fStaged[i])
+			|| !pteIndex(at,1,index) || view[index]!=fStaged[i]) {
 			fMappingFault=phase;
 			return false;
 		}
 	}
 	return true;
+}
+bool NativeGpuMmio::stagedIntact(const char* phase)
+{
+	return fInstalled && !fRetiring && shadowIntact(phase,PteState::Installed);
 }
 bool NativeGpuMmio::pteSlot(uint64_t at,unsigned& slot) const
 {
@@ -226,12 +231,12 @@ bool NativeGpuMmio::ioRead(void* c,uint64_t at,uint64_t& value)
 {
 	auto& d=*static_cast<NativeGpuMmio*>(c);
 	uint64_t index;
-	if (!d.pteIndex(at,1,index) || !d.live()) return false;
+	if (d.fMappingFault || !d.pteIndex(at,1,index) || !d.live()) return false;
 	value=static_cast<const volatile uint64_t*>(d.fPtes)[index];
-	if (d.fRetiring && d.fInstalled) {
+	if (d.fReserved) {
 		unsigned slot;
 		if (!d.pteSlot(at,slot) || value!=d.fStaged[slot]) {
-			d.fMappingFault="pte_restore";
+			d.fMappingFault=d.fRetiring ? "pte_restore":"pte_owner";
 			return false;
 		}
 	}
@@ -241,41 +246,44 @@ bool NativeGpuMmio::ioWrite(void* c,uint64_t at,uint64_t value)
 {
 	auto& d=*static_cast<NativeGpuMmio*>(c);
 	uint64_t index;
-	if (!d.pteIndex(at,1,index) || !d.live()) return false;
+	if (d.fMappingFault || !d.pteIndex(at,1,index) || !d.live()) return false;
 	unsigned slot;
 	if (!d.pteSlot(at,slot)) return false;
 	const uint64_t expected=d.fStaged[slot];
 	if (d.fRetiring ? (value || !expected) : (!value || expected)) return false;
+	// The reservation has checked all seven original zeroes and counted
+	// this attempt. Track partial setup even before install() returns.
+	d.fReserved=true;
 	return d.guarded(d.fRetiring,[&] {
 		// Reuse the pre-store read inside the guard. If the word changed
 		// since GgttReservation checked it, never overwrite the new value.
 		auto* word=static_cast<volatile uint64_t*>(d.fPtes)+index;
-		if (!d.live()) return false;
-		if (d.fRetiring && d.fInstalled && !d.stagedIntact("pte_restore")) return false;
+		const char* phase=d.fRetiring ? "pte_restore":"pte_owner";
+		if (!d.live() || !d.shadowIntact(phase,PteState::Mixed)) return false;
 		if (*word!=expected) {
-			if (d.fRetiring && d.fInstalled) d.fMappingFault="pte_restore";
+			d.fMappingFault=phase;
 			return false;
 		}
-		if (!d.fRetiring) d.fStaged[slot]=value;
 		*word=value;
-		// During our own transition the old shadow is still authoritative
-		// until the posted store has been observed under the lease.
-		if (!d.live()) return false;
-		if (*word!=value) {
-			if (d.fRetiring && d.fInstalled) d.fMappingFault="pte_restore";
+		// Never infer a successful store from a matching value on a
+		// later retry. The posted word needs a live readback now.
+		if (!d.live() || *word!=value || !d.live()) {
+			d.fMappingFault=phase;
 			return false;
 		}
-		if (!d.live()) return false;
-		if (d.fRetiring) d.fStaged[slot]=0;
+		d.fStaged[slot]=value;
 		return true;
 	});
 }
 bool NativeGpuMmio::ioInvalidate(void* c)
 {
 	auto& d=*static_cast<NativeGpuMmio*>(c);
-	if (!d.fFlush || !d.live()) return false;
+	if (!d.fFlush || d.fMappingFault) return false;
 	auto* p=static_cast<volatile uint32_t*>(d.fFlush)+(kTlb&4095U)/4;
 	return d.guarded(d.fRetiring,[&] {
+		if (!d.live() || !(d.fRetiring
+			? d.shadowIntact("pte_restore",PteState::Cleared)
+			: d.shadowIntact("pte_owner",PteState::Installed))) return false;
 		*p=1;
 		return *p!=UINT32_MAX && d.live();
 	});
@@ -368,6 +376,10 @@ GgttInstall NativeGpuMmio::reserve(const GgttPlan& plan,GgttSpan scanout,
 	fReserved=r!=GgttInstall::Refused;
 	fInstalled=r==GgttInstall::Installed;
 	fWriteStep=0;
+	if (fInstalled && !stagedIntact("pte_owner")) {
+		fInstalled=false;
+		return GgttInstall::CleanupRequired;
+	}
 	return r;
 }
 
@@ -590,8 +602,10 @@ bool NativeGpuMmio::restore()
 	if (fReserved) {
 		if (fMappingFault) return false;
 		fRetiring=true;
-		if (!fReservation.restore()) return false;
-		for (auto& word:fStaged) word=0;
+		// The reservation checks attempted slots one by one across
+		// callbacks. Finish with all seven together under the same lease.
+		if (!fReservation.restore() || !shadowIntact("pte_restore",PteState::Cleared))
+			return false;
 		fRetiring=fReserved=fInstalled=fAttemptedExec=fObservedRetired=fLoadConfirmed=false;
 		fWriteStep=0;
 	}

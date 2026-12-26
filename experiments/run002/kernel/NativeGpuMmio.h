@@ -71,6 +71,8 @@ private:
 	static bool bcsWrite(void*,uint32_t,uint32_t);
 	bool live() const;
 	bool pteSlot(uint64_t at,unsigned& slot) const;
+	enum class PteState { Mixed, Installed, Cleared };
+	bool shadowIntact(const char* phase,PteState state);
 	bool stagedIntact(const char* phase);
 	bool pteIndex(uint64_t at,size_t count,uint64_t& index) const;
 	bool coldInactive(GgttDiscovery* report=nullptr,bool after=false);

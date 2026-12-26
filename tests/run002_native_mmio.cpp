@@ -11,6 +11,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
 using namespace n150_copy;
@@ -175,12 +176,26 @@ static bool cacheResume(void*,uint64_t e)
 struct Window {
 	unsigned held=0,exclusive=0,loseAt=0,enters=0,leaves=0;
 	uint64_t* changed=nullptr;
+	uint64_t* revokeAfterStore=nullptr;
 	uint64_t changedValue=0x2000;
+	unsigned changeAt=0,refuseLeave=0,lateReads=0;
+	bool onLeave=false;
+	void change()
+	{
+		*changed=changedValue; // external word, never ours
+		changed=nullptr;
+	}
 	enum Action { Normal, BusyAfter, MissingAfter, LostAfter } action=Normal;
 
 	static bool powerOk(void* p,uint64_t epoch)
 	{
 		auto& w=*static_cast<Window*>(p);
+		if (w.revokeAfterStore && *w.revokeAfterStore==w.changedValue) {
+			w.revokeAfterStore=nullptr;
+			assert(mprotect(table,sizeof table,PROT_NONE)==0);
+			return false;
+		}
+		if (w.lateReads && w.leaves==w.changeAt && !--w.lateReads) w.change();
 		return ++w.held!=w.loseAt && awake(nullptr,epoch);
 	}
 	static bool bcsOk(void* p,uint64_t epoch)
@@ -200,10 +215,8 @@ struct Window {
 		auto& w=*static_cast<Window*>(p);
 		assert(epoch==17 && w.enters==w.leaves);
 		++w.enters;
-		if (w.changed) {
-			*w.changed=w.changedValue; // external word, never ours
-			w.changed=nullptr;
-		}
+		if (w.changed && !w.onLeave && !w.lateReads && (!w.changeAt || w.changeAt==w.enters))
+			w.change();
 		return true;
 	}
 	static bool unpin(void* p,uint64_t epoch,bool)
@@ -211,9 +224,151 @@ struct Window {
 		auto& w=*static_cast<Window*>(p);
 		assert(epoch==17 && w.enters==w.leaves+1);
 		++w.leaves;
-		return true;
+		if (w.onLeave && w.leaves==w.changeAt) w.change();
+		return w.leaves!=w.refuseLeave;
 	}
 };
+
+// The same MMIO methods operate on a split mapping and the last usable
+// word below 4 GiB. Keep deliberate retention isolated from the parent.
+static void faultTests(NativeGpuMmio& m,Window& w,const GgttPlan& plan,GgttSpan screen,
+	uint64_t* first,const unsigned (&positions)[7],const uint64_t (&words)[7])
+{
+	enum Fault { Install, PartialZero, PartialForeign, Hws, Cursor,
+		FirstPort, SecondPort, ThirdPort, FourthPort, Load, Retry, NoRead,
+		LastStore, BeforeFlush, AfterFlush, LateInstall, LostInstall, LostClear, End };
+	auto* r=reinterpret_cast<uint32_t*>(regs[0]);
+	auto& flush=reinterpret_cast<uint32_t*>(regs[1])[8/4];
+	constexpr unsigned ports[]={0x22518,0x2251c,0x22510,0x22514,0x22550};
+	const uint32_t values[]={0,0,uint32_t(plan.context.offset)|0x11d,0x60000020,1};
+	const auto b=m.broker();
+	for (unsigned fault=Install;fault<End;++fault) {
+		for (unsigned slot=0;slot<7;++slot) {
+			const auto child=fork(); assert(child>=0);
+			if (!child) {
+				w={};
+				flush=0;
+				auto& target=first[positions[slot]];
+				const auto reserve=[&] { return m.reserve(plan,screen,nullptr,0,words); };
+				const auto check=[&](unsigned n) {
+					for (unsigned i=0;i<7;++i)
+						assert(first[positions[i]]==(i<n ? words[i]:0));
+				};
+				const char* phase="pte_restore";
+				uint64_t previous=0;
+				if (fault==Install) {
+					// Before the second store, lose the ring or acquire a
+					// foreign word (even an exact copy of our intended PTE).
+					w.changed=&target; w.changeAt=2;
+					w.changedValue=slot ? words[slot]:0;
+					assert(reserve()==GgttInstall::CleanupRequired && w.enters==2 && !flush);
+					phase="pte_owner";
+					previous=slot ? 0:words[0];
+				} else if (fault<=PartialForeign) {
+					// A refused leave can follow a posted, verified store.
+					const unsigned n=fault==PartialZero ? slot+1:1;
+					w.refuseLeave=n;
+					assert(reserve()==GgttInstall::CleanupRequired && !flush);
+					check(n);
+					previous=target;
+					target=w.changedValue=fault==PartialZero ? 0:UINT64_MAX;
+					assert(!m.restore() && !flush);
+				} else if (fault==LateInstall) {
+					w.changed=&target; w.changedValue=0;
+					w.changeAt=8; w.lateReads=7*4;
+					assert(reserve()==GgttInstall::CleanupRequired && flush==1);
+					phase="pte_owner";
+					previous=words[slot];
+				} else if (fault==LostInstall || fault==LostClear) {
+					if (fault==LostClear) {
+						assert(reserve()==GgttInstall::Installed);
+						flush=0;
+					} else phase="pte_owner";
+					// The store reached the mapping but no readback was
+					// permitted. A later matching word proves no ownership.
+					w.revokeAfterStore=&target;
+					w.changedValue=fault==LostClear ? 0:words[slot];
+					if (fault==LostClear) assert(!m.restore());
+					else assert(reserve()==GgttInstall::CleanupRequired);
+					assert(!w.revokeAfterStore && !flush);
+					assert(mprotect(table,sizeof table,PROT_READ|PROT_WRITE)==0);
+					previous=w.changedValue;
+				} else {
+					assert(reserve()==GgttInstall::Installed && flush==1);
+					check(7);
+					w={}; flush=0;
+					if (fault<=Load) {
+						const auto old=r[0x80/4];
+						const auto cursor=r[0x3a0/4]&65535;
+						previous=target;
+						w.changed=&target;
+						w.changeAt=fault-Hws+1;
+						w.changedValue=UINT64_MAX;
+						if (fault<=Cursor) {
+							assert(!m.bindEngine() && m.detachEngine());
+							assert(r[0x80/4]==old && (r[0x3a0/4]&65535)==cursor);
+							phase="pte_bind";
+						} else {
+							assert(m.bindEngine());
+							for (unsigned port:ports) r[(port-0x22000)/4]=UINT32_MAX;
+							const unsigned last=fault-FirstPort;
+							for (unsigned j=0;j<=last;++j) {
+								assert(b.write32(b.cookie,ports[j],values[j])==(j<last));
+								assert(r[(ports[j]-0x22000)/4]==(j<last?values[j]:UINT32_MAX));
+							}
+							assert(!b.write32(b.cookie,ports[last],values[last]));
+							assert(r[0x550/4]==UINT32_MAX);
+							phase=fault==Load ? "pte_load":"pte_descriptor";
+						}
+					} else if (fault==Retry || fault==NoRead) {
+						// Only own, posted and checked zeroes allow a retry.
+						w.refuseLeave=slot+1;
+						assert(!m.restore() && !flush && !m.mappingFault());
+						check(6-slot);
+						if (fault==NoRead) {
+							w.loseAt=w.held+1;
+							assert(mprotect(table,sizeof table,PROT_NONE)==0);
+							assert(!m.restore() && !flush && m.close()==B_BUSY);
+							assert(mprotect(table,sizeof table,PROT_READ|PROT_WRITE)==0);
+							check(6-slot);
+						}
+						assert(m.restore() && flush==1 && w.enters==8 && w.leaves==8);
+						check(0);
+						assert(m.close()==B_OK && !liveMaps && !pciRefs);
+						_exit(0);
+					} else {
+						// A foreign writer has reintroduced an earlier PTE.
+						// A final invalidate cannot prove that the words stayed clear.
+						w.changed=&target; w.changedValue=words[slot];
+						w.changeAt=fault==LastStore ? 7:8;
+						w.onLeave=fault==LastStore;
+						// Four live checks per current() in the last verification
+						// pass. Mutate after the last volatile read, before return.
+						if (fault==AfterFlush) w.lateReads=7*4;
+						assert(!m.restore() && flush==unsigned(fault==AfterFlush));
+					}
+				}
+				assert(!w.changed && m.mappingFault() && !strcmp(m.mappingFault(),phase));
+				assert(target==w.changedValue);
+				target=previous; // a later matching value cannot repair a gap
+				const unsigned calls=w.enters;
+				assert(!m.restore() && !m.restore() && m.close()==B_BUSY);
+				assert(!strcmp(m.mappingFault(),phase) && w.enters==calls && w.leaves==calls);
+				assert(liveMaps==3 && pciRefs==1 && target==previous);
+				_exit(0);
+			}
+			int status=0;
+			assert(waitpid(child,&status,0)==child);
+			if (!WIFEXITED(status) || WEXITSTATUS(status)) {
+				fprintf(stderr,"TL04 MMIO fault=%u slot=%u GGTT=%llx failed\n",
+					fault,slot,(unsigned long long)plan.context.offset);
+				assert(false);
+			}
+		}
+	}
+	printf("PASS TL04 MMIO %u phases x 7 words, context=%llx, guarded ports, partial setup, rollback, final flush\n",
+		unsigned(End),(unsigned long long)plan.context.offset);
+}
 
 static void windowTests()
 {
@@ -333,6 +488,7 @@ static void windowTests()
 	first[511]=2;
 	assert(m.reserve(plan,screen,nullptr,0,words)==GgttInstall::Refused && !w.enters);
 	first[511]=0;
+	faultTests(m,w,plan,screen,first,available,words);
 	assert(m.reserve(plan,screen,nullptr,0,words)==GgttInstall::Installed);
 	for (unsigned i=0;i<7;++i) assert(first[available[i]]==words[i]);
 	assert(m.restore() && w.enters==16 && w.enters==w.leaves);
@@ -355,6 +511,13 @@ static void windowTests()
 		assert(m.close()==B_OK && !liveMaps && !pciRefs && maps==deletes);
 	}
 	assert(m.open(17,high)==B_OK && scan(high) && layout(high));
+	const unsigned edge[]={0,120,401,508,509,510,511};
+	for (unsigned i=0;i<512;++i) pte[i]=2;
+	for (unsigned i:edge) pte[i]=0;
+	assert(scan(high) && layout(high) && plan.context.offset+plan.context.bytes==end);
+	faultTests(m,w,plan,screen,pte,edge,words);
+	memset(table,0,sizeof table);
+	assert(scan(high) && layout(high));
 	// Interpose at the write guard itself, after reservation validated
 	// the word but before the volatile store. Neither a new claim nor an
 	// unrelated word observed in rollback may be overwritten.
