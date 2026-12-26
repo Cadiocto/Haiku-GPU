@@ -104,7 +104,10 @@ private:
 	friend class NativeCopySession;
 	// Only the serialized submit call can issue ELSQ writes. Carry the
 	// same absolute deadline through its broker and the inner guard.
-	void limitWrites(uint64_t until) { fWriteDeadline=until; fWriteClock=0; }
+	void limitWrites(uint64_t until,uint64_t floor=0) {
+		fWriteDeadline=until;
+		fWriteClock=floor;
+	}
 	uint64_t sampleClock();
 	uint64_t fWriteClock=0,fWriteDeadline=0;
 	bool reg(unsigned offset,uint32_t value);

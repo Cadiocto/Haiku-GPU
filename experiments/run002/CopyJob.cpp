@@ -216,14 +216,17 @@ JobStatus CopyJob::quarantine()
 	return JobStatus::Quarantine;
 }
 
-JobStatus CopyJob::poll(Check& out)
+JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 {
 	TryLock lock(fLock);
 	if (!lock) return JobStatus::Busy;
 	if (fLifetime.state() == BcsLifetime::Quarantined) return JobStatus::Quarantine;
 	if (fLifetime.state() != BcsLifetime::Published) return JobStatus::Blocked;
 	const auto now = fPlatform.broker.nowUs(fPlatform.broker.cookie);
-	if (now < fLastClock || now >= fDeadline
+	// Include the caller's first observed poll time in the monotonic chain.
+	// An expired sample cannot be made timely by a later clock rollback.
+	if ((entryClock && (*entryClock < fLastClock || *entryClock > now
+		|| *entryClock >= fDeadline)) || now < fLastClock || now >= fDeadline
 		|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return quarantine();
 	const auto r = fPlatform.observe(fPlatform.cookie,fProof,fPlan,fTicket);
 	const bool dmaStillUsable = fPlatform.dma.stillUsable(fPlatform.dma.cookie);

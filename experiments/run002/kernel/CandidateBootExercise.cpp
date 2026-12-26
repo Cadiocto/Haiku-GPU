@@ -96,16 +96,19 @@ JobStatus verifyPair(CandidateEngineOwner& owner,uint64_t client,Pattern p,Check
 	auto r=owner.prepare(client,p);
 	if (r!=JobStatus::Ready) return r;
 	const uint64_t start=times.submit=uint64_t(system_time());
-	if (start>UINT64_MAX-90000 || gKernelShutdown) {
+	if (times.prepare<times.start || start<times.prepare
+		|| start>UINT64_MAX-90000 || gKernelShutdown) {
 		owner.cancel(client);
 		return JobStatus::Cancelled;
 	}
-	r=owner.submit(client,start+90000);
+	r=owner.submit(client,start+90000,start);
 	if (r!=JobStatus::Submitted) return r;
 	submitted=true;
 	times.poll=uint64_t(system_time());
+	const uint64_t* entryClock=&times.poll;
 	for (unsigned i=0;i<1000;++i) {
-		r=owner.poll(evidence);
+		r=owner.poll(evidence,entryClock);
+		if (r!=JobStatus::Busy) entryClock=nullptr;
 		if (r!=JobStatus::Pending && r!=JobStatus::Busy) return r;
 		snooze(100);
 	}

@@ -129,13 +129,13 @@ JobStatus NativeCopySession::prepareBlt(uint64_t client,const BltRequest& reques
 		return fController.queue().prepareBlt(client,request,source,destination);
 	});
 }
-JobStatus NativeCopySession::submit(uint64_t client,uint64_t deadline)
+JobStatus NativeCopySession::submit(uint64_t client,uint64_t deadline,uint64_t clockFloor)
 {
 	if (!fReady || !fDma.enter(fEpoch,false)) {
 		fController.reject(JobRefusal::Lease,fReady ? "submit_enter":"submit_not_ready",B_NOT_ALLOWED);
 		return fReady ? cancel(client):JobStatus::Blocked;
 	}
-	fMmio.limitWrites(deadline);
+	fMmio.limitWrites(deadline,clockFloor);
 	const auto result=fController.queue().submit(client,deadline,fController.observer());
 	fMmio.limitWrites(0);
 	// Never hide a completed LOAD: even if leave observes poison the caller
@@ -143,12 +143,12 @@ JobStatus NativeCopySession::submit(uint64_t client,uint64_t deadline)
 	(void)fDma.leave(fEpoch,false);
 	return result;
 }
-JobStatus NativeCopySession::poll(Check& c)
+JobStatus NativeCopySession::poll(Check& c,const uint64_t* entryClock)
 {
 	// A refused stop() blocks new work, not retirement of an existing job.
 	if (!fEpoch || fDevicesReleased) return JobStatus::Blocked;
 	if (!fDma.enter(fEpoch,true)) return JobStatus::Quarantine;
-	const auto result=fController.queue().poll(c);
+	const auto result=fController.queue().poll(c,entryClock);
 	// A loss observed on exit cannot unretire an already checked pair.
 	// The DMA owner records custody loss separately and refuses stop().
 	if (!fDma.leave(fEpoch,true) && result!=JobStatus::Verified

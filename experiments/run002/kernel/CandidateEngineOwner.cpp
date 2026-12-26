@@ -45,8 +45,14 @@ JobStatus CandidateEngineOwner::prepareBlt(uint64_t client,const BltRequest& req
 {
 	return fSession.prepareBlt(client,request,source,destination);
 }
-JobStatus CandidateEngineOwner::submit(uint64_t client,uint64_t deadline) { return fSession.submit(client,deadline); }
-JobStatus CandidateEngineOwner::poll(Check& c) { return fSession.poll(c); }
+JobStatus CandidateEngineOwner::submit(uint64_t client,uint64_t deadline,uint64_t clockFloor)
+{
+	return fSession.submit(client,deadline,clockFloor);
+}
+JobStatus CandidateEngineOwner::poll(Check& c,const uint64_t* entryClock)
+{
+	return fSession.poll(c,entryClock);
+}
 JobStatus CandidateEngineOwner::cancel(uint64_t client) { return fSession.cancel(client); }
 int32_t CandidateEngineOwner::close() { return fSession.stop(); }
 }

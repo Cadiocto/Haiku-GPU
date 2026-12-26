@@ -69,7 +69,7 @@ public:
 	JobStatus prepare(uint64_t client, Pattern = {},const JobTrace& = {});
 	JobStatus prepareBlt(uint64_t client,const BltRequest&,const void* source,void* destination);
 	JobStatus submit(uint64_t client, uint64_t deadlineUs,const JobObserver& = {});
-	JobStatus poll(Check&);
+	JobStatus poll(Check&,const uint64_t* entryClock=nullptr);
 	JobStatus close(uint64_t client);
 	JobStatus retryCleanup();
 	bool hasBorrowedSurface() const { return fHasBlt && fBltDestination != nullptr; }
