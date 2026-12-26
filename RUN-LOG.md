@@ -1,3 +1,11 @@
+## 2026-12-26 22:21 +05 · RUN002 CP37-D · TL09 · Граница защитной позиции
+
+На Linux x86_64 проверены все 30 записей манифеста задания, 627 файлов Git, дерево и родитель. Контроль a9766200, bash tests/run002-vtd-native/check.sh --va-only и replay101.py --source с трассой, rc=0. Full и NonPresent дали одинаковые 26 полей отказа в трёх позициях. Это ограничивает выводы о содержимом PTE. Прошлый push №101 завершён, на двух последующих SHA нет push runs.
+
+Исправлены classify-candidate.py и live-capture-bcs0.sh. При максимуме подходящих позиций и занятом guard последняя серия нулей обязана закончиться до guard. python3 -B tests/run002-probe-stack/test-route-tl07.py <baseline.va>, rc=0. На обоих анализаторах 3583/510 отклонено, 3582/510 и 3583/511 приняты. Прямой git push требует авторизации, публикация через подключённый GitHub. Дальше — связать резервирование GGTT с остановкой движков и проверить N150_TL06_LOG=/tmp/tl09.va bash tests/run002-vtd-native/check.sh --va-only. Нового Live пока нет.
+
+Ветка fix/intel-extreme-n150. Проверенный родитель d7bb1ff8de32fc70abd4e42d3ef63afa1385cc3c. PHYSICAL HOLD.
+
 ## 2026-12-26 · RUN002 CP37-D · TL09 · Chuwi №101 BLOCKED до отправки BCS0
 
 Контрольный HEAD до записи a97662005f7faaceefa5a4c0f0c9f3cffac9e4a2, сборка 3192bac85c7ad7d50d2d746018a8ce70ced4dcfd. [Наблюдение владельца](experiments/run002/evidence/TL09-OWNER101.md) заменяет прежнее ожидание испытания. В одном полном сеансе с Chuwi получены no_context, inventory=60928, eligible=0, submitted=0, verified=0. Аппаратное исполнение не подтверждено. Повтор №101 не нужен.

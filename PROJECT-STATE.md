@@ -1,3 +1,11 @@
+## 2026-12-26 22:21 +05 · RUN002 CP37-D · TL09 · Граница защитной позиции
+
+На Linux x86_64 проверены все 30 записей манифеста задания, 627 файлов Git, дерево и родитель. Контроль a9766200, bash tests/run002-vtd-native/check.sh --va-only и replay101.py --source с трассой, rc=0. Full и NonPresent дали одинаковые 26 полей отказа в трёх позициях. Это ограничивает выводы о содержимом PTE. Прошлый push №101 завершён, на двух последующих SHA нет push runs.
+
+Исправлены classify-candidate.py и live-capture-bcs0.sh. При максимуме подходящих позиций и занятом guard последняя серия нулей обязана закончиться до guard. python3 -B tests/run002-probe-stack/test-route-tl07.py <baseline.va>, rc=0. На обоих анализаторах 3583/510 отклонено, 3582/510 и 3583/511 приняты. Прямой git push требует авторизации, публикация через подключённый GitHub. Дальше — связать резервирование GGTT с остановкой движков и проверить N150_TL06_LOG=/tmp/tl09.va bash tests/run002-vtd-native/check.sh --va-only. Нового Live пока нет.
+
+Ветка fix/intel-extreme-n150. Проверенный родитель d7bb1ff8de32fc70abd4e42d3ef63afa1385cc3c. PHYSICAL HOLD.
+
 ## 2026-12-26 · RUN002 CP37-D · TL09 · Chuwi №101 BLOCKED до отправки BCS0
 
 [№101 на Chuwi](experiments/run002/evidence/TL09-OWNER101.md) дошёл до рабочего стола и остановил упражнение до отправки. M1 открыта. Сейчас нужен механизм владения и выделения GGTT для BCS0. Дальнейшие цели по [M2–M8](experiments/run002/evidence/FULL-DRIVER-DELIVERY-ROADMAP.md) включают ускоренный 2D, композицию рабочего стола, RCS и Mesa Iris, VDBox и декодирование H.264, HEVC, VP9, AV1, плавное воспроизведение и комплексную проверку. Текущая сборка подтверждает только нативную сборку ограниченного пути BCS0.

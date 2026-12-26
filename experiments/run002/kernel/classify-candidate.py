@@ -414,6 +414,11 @@ def _placement(prepare, windows, grant, ranges, job, proof_index):
         # Discovery includes the guard, which firstFit never counts.
         zero = int(dict(item.split('=') for item in stats.split())['zero'])
         blocks = total // 512
+        if free == (blocks - 1) * 384 + zero:
+            # Final slot is occupied. No trailing run is possible.
+            peak = int(dict(item.split('=') for item in stats.split())['longest'])
+            _require(zero <= (512 - zero) * peak, "inconsistent occupied guard")
+
         _require((reason, preflight, mode) == ('ready', 'ready', 'ready')
                  and selected == str(proof_index) and allowed == tried == '1'
                  and skip == 'none' and reserve == 'released'

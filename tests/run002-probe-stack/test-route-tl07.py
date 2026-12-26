@@ -43,7 +43,7 @@ def render(label,lines,cli=terminal):
         try: f['validate_session_bundle'](r,e,t,lines); matched=True
         except ValueError: pass
         print(label, 'route_capture=complete' in t, matched)
-        expected=label in ('baseline','mixed')
+        expected=label in ('baseline','mixed','guard_valid')
         assert ('route_capture=complete' in t) == matched == expected, label
         return r,e,t
 orig=pre+body
@@ -85,3 +85,14 @@ for label,rf,tf in (
     except ValueError as exc:
         print(label, 'parser_rejected:',str(exc))
 print('PASS TL07 7 route captures and 6 post-copy mutations')
+
+
+# 8 preceding pages can contribute at most 8 * 384 eligible PTEs.
+# If the ninth supplies all 511 zeroes, its guard must be occupied.
+for accepted, count, peak in ((True,511,511),(False,511,510),(True,510,510),(False,511,255)):
+    sample=orig.replace('inventory=4608 eligible=7', f'inventory=4608 eligible={3072+count}').replace(
+        'zero=7 occupied=505','zero=511 occupied=1').replace(
+        'longest=7 metadata=505',f'longest={peak} metadata=1')
+    assert sample!=orig and sample.count(f'longest={peak} metadata=1')==2
+    render('guard_valid' if accepted else 'guard_contradiction',sample)
+print('PASS TL09 occupied guard and legacy zero-run boundary, shell + Python')

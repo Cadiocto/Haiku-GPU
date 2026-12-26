@@ -291,6 +291,10 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			# (no four consecutive in 511). Only discovery counts the guard.
 			set -- $prepare
 			raw_zero=${6#zero=}
+			if [ "$eligible" -eq "$(((inventory / 512 - 1) * 384 + raw_zero))" ]; then
+				peak=${10#longest=}
+				[ "$raw_zero" -le "$(((512 - raw_zero) * peak))" ] || return 1
+			fi
 			[ "$eligible" -ge "$((raw_zero - 1))" ] || return 1
 			[ "$raw_zero" -le 511 ] || raw_zero=511
 			[ "$eligible" -le "$(((inventory / 512 - 1) * 384 + raw_zero))" ] || return 1
