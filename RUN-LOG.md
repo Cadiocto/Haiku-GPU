@@ -1,3 +1,21 @@
+## 2026-12-26 · TL02 · №93 загружен, Copy + Fill заблокирован до отправки · TL03
+
+[Итог аппаратной попытки и поздний отчёт](experiments/run002/evidence/CP37D-RUN93-OWNER.md). SMAP включён, GOP 0/0, picture=equal. Поздний результат BLOCKED за 8,009491 с, startup=0, cleanup=OK. Отправка отсутствует, DMA не переключалась. V4 reason=none. Общий код MEMORY_POLICY_REJECTED скрывает точное место отказа. Следующий шаг — подготовка задания, GGTT и исправление автосбора. Допуск №93 использован.
+
+Проверка TL на Linux x86_64 с g++ и UBSan. База 959e5c04ea3e5e847d45f1e138446ed77ea8e3f1, код ea61158ef29da6b7bb40bfa09c5d893daecb6c65. Из пакета TL03 LATE выполнены python3 -B host/replay93.py "$PROJECT" и python3 -B host/late-joined.py "$PROJECT", код 0. Пройдено 5 сценариев автосбора и 7 сценариев с моделью платформы. Пять разных отказов дают все те же поля позднего отчёта, кроме времени. Топология модели выбрана по engine_mask, в макете использовано значение B_NOT_ALLOWED закреплённой ОС. Физическая причина не уникальна. Кандидат TL03-index.patch проверен отдельно на хосте, требует интеграции и нативной проверки.
+
+## 2026-12-26 · TL02 · Принят образ №93 для одной диагностической загрузки владельцем
+
+[Actions №93, попытка 1](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51857373426) · исходники `ea61158ef29da6b7bb40bfa09c5d893daecb6c65`. Допуск TL действует только для RenkuOS-N150-BCS0-Live.iso, 323813376 байт, SHA-256 `d77dd78a90f2d773b7d5900b7a03ed3b41f43d6f10607487ce3b94897ddad851`.
+
+Независимая проверка на Linux x86_64. Архив ревью SHA-256 `479631150d3ea1c72a20ec64ff99929ec8e05e4207413044164000725adc711f`. Проверены дерево сборки `517d1e312fbc9d33916d3644bdc00833ee2fff82` (518 файлов) и дерево журналов `aaf6fe435892cf8a4506a0ef65b62df6cbac03cd` на `959e5c04ea3e5e847d45f1e138446ed77ea8e3f1`. В GitHub успешны 16/16 шагов.
+
+Все следующие команды вернули 0. В каталоге ревью `sha256sum -c SHA256SUMS.txt` дал 59/59, `bash replay/recheck.sh "$LIVE_ZIP"` дал 105/105 по двум артефактам, совпали ESP, ядро из HPKG, GOP, 9 ELF, два ускорителя RC2 и статическая проверка стека. `bash replay/recheck-hooks.sh "$PROJECT"` подтвердил 8 сценариев. В дереве сборки `bash tests/run002-gop/run.sh` дал 27/27. В каталоге ревью `python3 -B replay/check-profile-refs.py "$PROJECT" "$MODULE_CPP" "$MODULE_H"` дал 248/248 на модели. Отдельно `python3 -B verify93.py "$ISO" "$DIAGNOSTICS"` перечитал сжатое содержимое HPKG напрямую и сверил полное ядро с ресурсами и байты 9 ELF.
+
+Для подтверждения аппаратного результата нужны согласованные статусы обеих операций, `candidate_execution=HARDWARE_PASSED`, `submitted_mask=3 verified_mask=3`, `picture=equal`, `dma_transition=RESTORED`, `gpu_submission=RETIRED`, `verification=COMPLETE`, `first_failure=NONE`, `cleanup_status=OK` и отсутствие ошибок запуска и завершения. Строка `capture=complete` подтверждает только сбор.
+
+На момент решения загрузок ISO, QEMU/OVMF и физических испытаний №93 нет. Проверка BCS0 может начаться до рабочего стола. Только отдельный Live USB на Chuwi MiniBook X N150 без установки, без изменения BIOS, SMAP и VT-d. Один запуск, остановка при первом сбое или неясном результате. Следующая точка — исходные RUN002, ROUTE при наличии и syslog либо фото первой ошибки от владельца. Отсутствие повторной паники №92, регистрация GOP, поворот, Copy, Fill и восстановление VT-d требуют проверки на ноутбуке. Подробности и критерии в RUN-LOG.md.
+
 ## 2026-12-26 · RUN002 / CP37-D · TL02 · BCS0 Live №93 собран, ожидается независимая проверка образа
 
 [CP37-D BCS0 Offline Pipeline №93, run 51857373426, attempt 1](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51857373426/attempts/1). Событие push в fix/intel-extreme-n150. 25.12.2026 22:27:09–22:38:04 UTC, 26.12.2026 по времени владельца. Единственный запуск TL02, 16/16 шагов success. Повторных сборок не потребовалось.
