@@ -43,6 +43,7 @@ static Drift drift;
 enum Expiry { NoExpiry, AtSubmit, LoadGuard, LoadBackstep, LoadExit,
 	PollEntry, PixelSync, PanelProof, BeforeLimit, ExpiryEnd };
 static Expiry expiry;
+static bool rollbackBeforeBroker;
 static uint64_t cutoff;
 static unsigned slot,mode;
 static const char* const reasons[]={nullptr,"pte_bind","pte_owner","pte_descriptor",
@@ -477,6 +478,15 @@ static void run(Scenario which)
 	}
 	assert(session.prepare(1,paired)==JobStatus::Ready && m.installed==7 && m.activations==1);
 	if (layout==1) assert(session.diagnostic().window.zero==512);
+	if (rollbackBeforeBroker) {
+		// Owner timestamp precedes the broker. Roll back 5 ms before
+		// dispatch without depending on an internal sample number.
+		const uint64_t stamp=m.tick+5001;
+		assert(session.submit(1,stamp+90000,stamp)==JobStatus::Cancelled);
+		assert(!m.loads && !m.writes && m.removed==7 && m.dataDeletes==1);
+		assert(session.stop()==B_OK && !m.active && !m.owner && m.releases==1);
+		return;
+	}
 	if (expiry) {
 		cutoff=m.tick+90000;
 		if (expiry==AtSubmit) m.tick=cutoff-1;
@@ -592,6 +602,14 @@ static void run(Scenario which)
 int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
+	{
+		const auto child=fork();
+		assert(child>=0);
+		if (!child) { rollbackBeforeBroker=true; run(Good); _exit(0); }
+		int status=0;
+		assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+		puts("PASS TL07 owner-to-broker rollback refused before writes, 0 LOAD, 7/7 restored");
+	}
 	for (unsigned i=1;i<ExpiryEnd;++i) {
 		const auto child=fork();
 		assert(child>=0);

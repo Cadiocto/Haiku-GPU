@@ -72,7 +72,7 @@ public:
 	JobStatus poll(Check&,const uint64_t* entryClock=nullptr);
 	// Serialized owner only. Zero until the ticket retires. The last proof
 	// survives cleanup and is reset before a new preparation.
-	uint64_t proofClock() const { return fProofClock; }
+	uint64_t proofClock() const { return fHaveProof ? fLastClock : 0; }
 	JobStatus close(uint64_t client);
 	JobStatus retryCleanup();
 	bool hasBorrowedSurface() const { return fHasBlt && fBltDestination != nullptr; }
@@ -87,12 +87,11 @@ private:
 	const JobPlatform fPlatform;
 	bool fLock = false;
 	bool fGgtt = false, fEverPublished = false, fSafeRetired = false;
-	bool fHasBlt=false;
+	bool fHasBlt=false, fHaveProof=false;
 	void* fBltDestination=nullptr;
-	uint32_t fBltDestinationBytes=0;
+	uint32_t fBltDestinationBytes=0, fNonce=0;
 	uint64_t fDeadline = 0, fClient = 0, fLastClock = 0;
-	uint64_t fSubmitClock=0, fProofClock=0;
-	uint32_t fNonce = 0;
+	uint64_t fSubmitClock=0;
 	JobProof fProof{};
 	GgttPlan fPlan{};
 	BcsLifetime fLifetime;

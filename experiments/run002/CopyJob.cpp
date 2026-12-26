@@ -68,7 +68,7 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	if (fLifetime.state() == BcsLifetime::Quarantined) return JobStatus::Quarantine;
 	if (!client || fClient || fMemory.area >= 0 || fMemory.owner.drop || fGgtt
 		|| fLifetime.state() != BcsLifetime::Idle) return JobStatus::Busy;
-	fProofClock=0;
+	fHaveProof=false;
 	const auto deny=[&](JobRefusal kind,const char* why) {
 		observer.fail(kind,why,B_NOT_ALLOWED);
 		return JobStatus::Blocked;
@@ -271,7 +271,10 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 	if (proved<ended || proved<=fSubmitClock || proved>=fDeadline) return quarantine();
 	out = verify;
 	if (!fLifetime.retire(fTicket,true,true,true,true)) return quarantine();
-	fProofClock=proved;
+	// Only successful retirement turns the last observation into a
+	// receipt. The queue is serialized and cannot poll a retired ticket.
+	fLastClock=proved;
+	fHaveProof=true;
 	fSafeRetired = fMemory.fRetired = true;
 	if (fHasBlt && verify.result==Result::Passed && fBltDestination
 		&& fBltDestinationBytes==kBacking)

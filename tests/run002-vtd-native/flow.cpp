@@ -2049,7 +2049,8 @@ int main()
 			if (!child) {
 				directSessionTest=true;
 				sidFault=i<=7 ? i:0;
-				assert(gN150BootExercise.info.ops(B_MODULE_INIT)==B_OK);
+				const auto initialized=gN150BootExercise.info.ops(B_MODULE_INIT);
+				assert(initialized==B_OK);
 				sidFault=i<=7 ? 0:i-7;
 				assert(gN150BootExercise.start_once()==B_BAD_DATA);
 				sidFault=0;
