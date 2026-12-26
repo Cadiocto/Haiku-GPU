@@ -1,0 +1,60 @@
+name: N150 isolated native components
+on:
+  push:
+    branches:
+      - fix/intel-extreme-n150
+    paths:
+      - experiments/run002/integration/**
+      - .github/workflows/n150-components.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: n150-build
+  cancel-in-progress: false
+
+jobs:
+  native-components:
+    if: github.ref == 'refs/heads/fix/intel-extreme-n150'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify clean input
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          mkdir -p out
+          printf 'CANDIDATE=%s\nTREE=%s\nRUN_ID=%s\nATTEMPT=%s\n' \
+            "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" \
+            >out/source.txt
+      - name: Checkout pinned reference system
+        uses: actions/checkout@v4
+        with:
+          repository: RenkuOS/Source
+          ref: 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+          path: os-full
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Compile isolated components without boot or packaging
+        run: |
+          set -euo pipefail
+          test "$(git -C os-full rev-parse HEAD)" = 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+          test -z "$(git -C os-full status --porcelain)"
+          bash experiments/run002/integration/build-native.sh "$PWD/os-full" "$PWD/out/native-components" 2>&1 | tee out/build.log
+      - name: Preserve build logs and native outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: N150-native-components-${{ github.run_number }}
+          path: out/
+          compression-level: 1
+          if-no-files-found: error

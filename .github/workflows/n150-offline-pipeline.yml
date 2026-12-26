@@ -13,6 +13,8 @@ on:
       - experiments/run002/QUALIFICATION.md
       - experiments/run002/evidence/**
       - experiments/run002/research/**
+      - experiments/run002/integration/**
+      - .github/workflows/n150-components.yml
       - .github/workflows/n150-offline-pipeline.yml
       - .github/workflows/n150-publish-run19-release.yml
 
