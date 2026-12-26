@@ -551,11 +551,13 @@ static void windowTests()
 // provider. No generic PTE mapping may precede the validated offer.
 static void windowAuthority()
 {
-	for (unsigned i=0;i<18;++i) {
+	for (unsigned i=0;i<22;++i) {
 		const pid_t child=fork();
 		assert(child>=0);
 		if (!child) {
 			static unsigned fault=i;
+			static uint64_t began;
+			static bool claimed;
 			static bool held=true;
 			const GgttSpan limit{127*kLeaseWindow,kLeaseWindow};
 			GgttSpan active{0,4800*1920}, span=limit;
@@ -567,6 +569,7 @@ static void windowAuthority()
 			GgttProvider grant{
 				[](uint64_t e,uint64_t bar,uint32_t ggc,GgttSpan,GgttSpan,GgttOffer& o) {
 					assert(e==17 && bar==kBar && ggc==64);
+					began=timeNow; // first sample immediately precedes offer()
 					o={17,2,{127,126}};
 					switch (fault) {
 						case 1: o.epoch=18; break;
@@ -585,7 +588,15 @@ static void windowAuthority()
 					return map_physical_memory("mock",at,4096,B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,
 						B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA,out);
 				},
-				[](uint64_t,GgttSpan,GgttSpan,const GgttPlan&) { return fault!=12; },
+				[](uint64_t,GgttSpan,GgttSpan,const GgttPlan&) {
+					claimed=fault!=12;
+					// The mock clock advances one microsecond on its next read.
+					if (fault==18) timeNow=began+399998;
+					if (fault==19) timeNow=began+399999;
+					if (fault==20) timeNow=began+409999;
+					if (fault==21) timeNow=began-1; // regression relative to last sample
+					return claimed;
+				},
 				[](uint64_t,GgttSpan,const GgttPlan&) { return held; }};
 			if (i==8) active={126*kLeaseWindow,4096}; // bad second entry invalidates whole list
 			if (i==9) ++span.offset;
@@ -602,6 +613,15 @@ static void windowAuthority()
 			const auto error=choose();
 			if (i<12) assert(error && !t.tried && maps==2 && !s.checked);
 			else if (i<14) assert(error && t.tried==1 && !t.selected && maps==3);
+			else if (i>=19) {
+				assert(claimed && t.tried==1 && t.selected==127 && maps==3 && !strcmp(t.skip,"none"));
+				assert(error && !strcmp(error,"search_deadline") && !strcmp(t.reserve,"held"));
+				assert(!m.originals(17));
+				auto b=m.broker();
+				BcsLease lease{};
+				lease.cookie=17;
+				assert(!b.stillOwned(b.cookie,lease,{},plan));
+			}
 			else {
 				assert(!error && maps==3 && t.selected==127 && s.checked==512);
 				assert(m.originals(17) && !m.originals(18));
@@ -609,7 +629,7 @@ static void windowAuthority()
 				BcsLease lease{};
 				lease.cookie=17;
 				assert(b.stillOwned(b.cookie,lease,{},plan));
-				if (i==14) held=false;
+				if (i==14 || i==18) held=false;
 				if (i==15) ++lease.cookie;
 				if (i==16) plan.hwsp.offset+=4096;
 				if (i==17) {
@@ -625,6 +645,7 @@ static void windowAuthority()
 		assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
 	}
 	puts("PASS TL05 MMIO 18/18 malformed grants, closed selection, generation and plan");
+	puts("PASS TL post-96 GGTT claim time 4/4 (399999, 400000, 410000 us, clock regression)");
 }
 
 int main()

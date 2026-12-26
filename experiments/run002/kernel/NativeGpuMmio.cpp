@@ -392,12 +392,17 @@ const char* NativeGpuMmio::chooseWindow(uint64_t e,GgttSpan& allowed,GgttSpan ac
 		const bool found=planGgtt(w,active,denied,n,clear,512,plan);
 		if (!searchTime()) return fail("deadline","search_deadline");
 		if (!live()) return fail("stale","stale_grant");
+		// Owner validation and claim can each wait for a kernel lock.
+		if (!searchTime()) return fail("deadline","search_deadline");
 		if (found) {
 			if (!rights->claim(e,w,active,plan)) return fail("denied","claim_denied");
-			fPlan=plan;
-			fProvider=rights;
+			// A late claim still belongs to this epoch. Report it for
+			// normal close/retention, but never expose it to the broker.
 			t.selected=id;
 			t.reserve="held";
+			if (!searchTime()) return "search_deadline";
+			fPlan=plan;
+			fProvider=rights;
 			return nullptr;
 		}
 		if (!i) t.skip=stats.reason==GgttProbe::Ready ? "protected":stats.name();
