@@ -21,6 +21,23 @@ def graph(lines):
 
 
 class NativeStack(unittest.TestCase):
+    def test_return_abi(self):
+        review = {"n150_copy::" + name: {} for name in (
+            "NativeGpuMmio::returnProof(unsigned long, n150_copy::BcsReturn&)",
+            "NativeGpuMmio::confirmPark(n150_copy::BcsReturn const&)",
+            "NativeGpuMmio::returnStopped() const",
+            "NativeTranslatedDma::beginReturn(n150_copy::BcsReturn const&)",
+            "NativeTranslatedDma::returnHeld(unsigned long)")}
+        park = "n150_copy::NativeEnginePark::begin(int, n150_copy::BcsReturn const*)"
+        self.assertEqual(len(audit.return_entries(review, {park: {}})), 6)
+        for missing in review:
+            with self.assertRaises(ValueError):
+                audit.return_entries(set(review) - {missing}, {park: {}})
+        for wrong in ("", "n150_copy::NativeEnginePark::begin(int)",
+                      park.replace("const*", "*")):
+            with self.assertRaises(ValueError):
+                audit.return_entries(review, {wrong: {}})
+
     def test_signed(self):
         for text, value in (("ffffffffffffff80", -128), ("ffffff80", -128),
                             ("00000080", 128), ("80", 128)):

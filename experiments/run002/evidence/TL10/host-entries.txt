@@ -1,0 +1,7 @@
+n150_copy::NativeGpuMmio::returnProof(unsigned long, n150_copy::BcsReturn&)
+n150_copy::NativeGpuMmio::confirmPark(n150_copy::BcsReturn const&)
+n150_copy::NativeGpuMmio::returnStopped() const
+n150_copy::NativeTranslatedDma::beginReturn(n150_copy::BcsReturn const&)
+n150_copy::NativeTranslatedDma::returnHeld(unsigned long)
+n150_copy::NativeEnginePark::begin(n150_copy::NativeScanoutInfo const&, unsigned long, bool (*)(unsigned long), n150_platform_status&, n150_copy::BcsReturn const*)
+Expected #102 rejection expected a unique n150_copy::NativeGpuMmio::returnProof symbol, found 0

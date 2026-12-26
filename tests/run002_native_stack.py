@@ -422,6 +422,23 @@ def check_limit(label, size, limit=CHAIN_LIMIT):
         raise ValueError(f"{label} exceeds {limit}: {size}")
 
 
+def return_entries(review, platform):
+    """Check linked code, not just v5 strings. Each entry must have a body."""
+    functions = []
+    for module, name, suffix in (
+            (review, "NativeGpuMmio::returnProof", ", n150_copy::BcsReturn&)"),
+            (review, "NativeGpuMmio::confirmPark", "(n150_copy::BcsReturn const&)"),
+            (review, "NativeGpuMmio::returnStopped", "() const"),
+            (review, "NativeTranslatedDma::beginReturn", "(n150_copy::BcsReturn const&)"),
+            (review, "NativeTranslatedDma::returnHeld", ")"),
+            (platform, "NativeEnginePark::begin", ", n150_copy::BcsReturn const*)")):
+        fn = symbol(module, "n150_copy::" + name)
+        if not fn.endswith(suffix):
+            raise ValueError(f"wrong return ABI for {fn}")
+        functions.append(fn)
+    return functions
+
+
 def main(root):
     modules = []
     for name in NAMES:
@@ -443,6 +460,8 @@ def main(root):
         print("  excluded_imports=" + ",".join(sorted(external)))
         check_limit(name, largest)
 
+    for fn in return_entries(modules[0], modules[3]):
+        print(f"  TL10_RETURN_ENTRY={fn}")
     probe = symbol(modules[0], "::probe")
     opened = symbol(modules[1], "::openProbe")
     peak = chain_size(modules[0], probe)
