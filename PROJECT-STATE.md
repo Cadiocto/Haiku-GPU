@@ -1,3 +1,9 @@
+## 2026-12-27 00:37 +05 · RUN002 CP37-D · TL10 · Live №103 собран и скачан
+
+Actions [51996289212](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51996289212) attempt 1 SUCCESS, job 160765794146, 16/16, n150-live.yml@bc9a915c99074d20b76657351d104057b7988ddb. Git tree 5e08093c05861bc33f51b4e3667e014e02d022e3. Получены [Live ZIP](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51996289212/artifacts/17930229327) и [диагностика](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51996289212/artifacts/17931605885). Linux x86_64, сверка размеров и SHA-256 по GitHub, unzip -tq обоих rc=0. Извлечённый ISO 323813376 байт, SHA-256 bd38c0cbf4ce95e1186bc2a52d49f816473f8187819608d704d4fe3f0fc4a972 совпадает с файлом runner. Суммы в evidence/TL10/live-103.sha256. Проверка патча, Git ancestry и исходников сборки rc=0. Далее сверить исполняемый код, состав образа и путь возврата. QEMU и физическая загрузка не выполнялись.
+
+Ветка fix/intel-extreme-n150. Проверенный родитель 430b6cdf77d58ca5d9fa877276a7a45b7b8f19a1. PHYSICAL HOLD.
+
 ## 2026-12-27 00:34 +05 · RUN002 CP37-D · TL10 · Регрессия реального capture №101 и повтор Full Host
 
 Linux x86_64. SHA-256 исходных журналов №101 4/4. python3 -B tests/run002-probe-stack/test-owner101.py . <private-dir> rc=0, /bin/sh и Bash, EARLY/RUN002 побайтово, ROUTE восстановлен, syslog совпадает, BLOCKED сохранён. Личные данные не публикуются. run-host-tests.sh на 9a53be8 rc=0, cmp всех 133 синтетических сессий с исходниками №103 rc=0. Хеши в evidence/TL10/qualification-extra.txt. В дорожной карте разделены M1–M8, модель и целевое устройство. Run 51996289212, bc9a915c99074d20b76657351d104057b7988ddb, прошёл host, CP35 и staging, началась нативная сборка. Проверить завершение и артефакты. №102 HOLD. Физических результатов TL10 нет.
