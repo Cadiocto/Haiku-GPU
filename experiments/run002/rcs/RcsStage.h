@@ -21,6 +21,10 @@ bool stageMappedRcs(const DmaPage (&pages)[kRcsVmPages], unsigned pat,
 // ordered 64-bit post-sync writes to the private proof page, never GGTT.
 bool stageRcsProof(const DmaPage (&pages)[kRcsVmPages],unsigned pat,unsigned variant,
 	const DmaRange* excluded,size_t count,uint32_t sequence,uint32_t nonce);
+// Read-only check of the inactive pinned image. Requires exclusive owner
+// custody through arm. Never accepts arbitrary client-supplied commands.
+bool validateRcsProofImage(const DmaPage (&pages)[kRcsVmPages],unsigned pat,
+	unsigned variant,uint32_t sequence,uint32_t nonce);
 RcsCheck checkRcsProof(const uint32_t* target,const volatile uint32_t* receipt,
 	unsigned variant,uint32_t sequence,uint32_t nonce,bool retired,bool cpuVisible);
 // Reads only the optional proof test target, not a framebuffer.

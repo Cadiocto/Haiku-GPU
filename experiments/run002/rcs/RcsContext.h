@@ -18,5 +18,8 @@ struct RcsContextProfile {
 // a positive profile must come from the resident owner on this 46D4.
 bool buildRcsContext(const RcsContextProfile&,GgttSpan ring,GgttSpan context,uint64_t batchVa,
 	const DmaPage (&global)[kRcsGlobalPages],const DmaPage (&ppgtt)[kRcsVmPages]);
+// Exact read-only image comparison while the context is still inactive.
+bool validateRcsContext(const RcsContextProfile&,GgttSpan ring,GgttSpan context,
+	const DmaPage (&global)[kRcsGlobalPages],const DmaPage (&ppgtt)[kRcsVmPages]);
 }
 #endif

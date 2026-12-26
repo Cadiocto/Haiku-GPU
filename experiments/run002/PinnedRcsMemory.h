@@ -45,8 +45,9 @@ private:
 	DmaPage fPages[kRcsVmPages]{};
 	DmaPage fGlobals[kRcsGlobalPages]{};
 	RcsGgttLease fGgtt{};
-	GgttSpan fContext{};
-	unsigned fVariant=0;
+	RcsContextProfile fProfile{};
+	GgttSpan fRing{},fContext{};
+	unsigned fPat=0,fVariant=0;
 	uint32_t fSequence=0,fNonce=0;
 	bool fStaged=false,fContextReady=false,fPublished=false,fRetired=false,fLost=false;
 };

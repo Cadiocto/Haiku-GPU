@@ -90,3 +90,7 @@ A dedicated full-driver workflow must contain these ordered, serialized gates: (
 - **PRODUCT:** integrated desktop/application/media use with measurements.
 
 Never collapse these into one generic PASS.
+
+## 2026-12-26 · TL09 isolated host milestones
+
+The RCS arm path now verifies the complete fixed inactive image and the receipt bounds. See [RCS lifecycle](../rcs/LIFECYCLE.md). BufferLab rejects inherited team access and supports explicit CPU unmap. The [surface queue](../media/SURFACE-QUEUE.md) checks visible NV12/P010 planes, holds display references over seek and prevents early recycling. Tests cover eight FFmpeg software decode cases. The native Iris backend, VDBox, player and real presentation are still open. CP37-D remains a separate BCS0 target.

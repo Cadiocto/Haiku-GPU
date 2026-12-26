@@ -23,6 +23,17 @@ bool buildRcsPpgtt(const DmaPage (&p)[kRcsVmPages], unsigned pat,
 	return buildPrivateWindow(p, kRcsBase, map, pat, excluded, count);
 }
 
+static void rcsVertices(uint32_t* dst,unsigned variant)
+{
+	static constexpr uint32_t corners[4][2] = {{0xbf400000, 0xbf400000},
+		{0x3f400000, 0xbf400000}, {0x3f400000, 0x3f400000}, {0xbf400000, 0x3f400000}};
+	for (unsigned i = 0; i < 3; i++) {
+		const unsigned c = (i + variant) & 3;
+		dst[i * 4] = corners[c][0]; dst[i * 4 + 1] = corners[c][1];
+		dst[i * 4 + 2] = 0x3f000000; dst[i * 4 + 3] = 0x3f800000;
+	}
+}
+
 bool stageRcs(const RcsPage (&pages)[kRcsPages], uint64_t base,
 	unsigned variant, const DmaRange* excluded, size_t count)
 {
@@ -45,8 +56,6 @@ bool stageRcs(const RcsPage (&pages)[kRcsPages], uint64_t base,
 	// Only a generation-exclusive owner may supply pages. Future RCS context/
 	// ring/CSB and all page-table backing must also be DMA-disjoint; this
 	// stage does not install mappings or publish a batch.
-	static constexpr uint32_t corners[4][2] = {{0xbf400000, 0xbf400000},
-		{0x3f400000, 0xbf400000}, {0x3f400000, 0x3f400000}, {0xbf400000, 0x3f400000}};
 	uint32_t* dst[kRcsPages];
 	for (unsigned i = 0; i < kRcsPages; i++) {
 		dst[i] = pages[i].cpu;
@@ -58,11 +67,7 @@ bool stageRcs(const RcsPage (&pages)[kRcsPages], uint64_t base,
 	copyWords(dst[2], Surface);
 	copyWords(dst[4], Vs);
 	copyWords(dst[5], Fs);
-	for (unsigned i = 0; i < 3; i++) {
-		const unsigned c = (i + variant) & 3;
-		dst[3][i * 4] = corners[c][0]; dst[3][i * 4 + 1] = corners[c][1];
-		dst[3][i * 4 + 2] = 0x3f000000; dst[3][i * 4 + 3] = 0x3f800000;
-	}
+	rcsVertices(dst[3],variant);
 	return true;
 }
 
@@ -76,8 +81,7 @@ bool stageMappedRcs(const DmaPage (&pages)[kRcsVmPages], unsigned pat,
 	return stageRcs(resource,kRcsBase,variant,excluded,count);
 }
 
-bool stageRcsProof(const DmaPage (&pages)[kRcsVmPages],unsigned pat,unsigned variant,
-	const DmaRange* excluded,size_t count,uint32_t sequence,uint32_t nonce)
+static bool proofBatch(uint32_t* gpuBatch,uint32_t sequence,uint32_t nonce,bool verify)
 {
 	using namespace NativeGpu::RcsDrawData;
 	constexpr size_t words = sizeof(Batch)/sizeof(Batch[0]);
@@ -89,19 +93,74 @@ bool stageRcsProof(const DmaPage (&pages)[kRcsVmPages],unsigned pat,unsigned var
 	static_assert(Batch[words-7] == pipe && Batch[words-6] == flags
 		&& Batch[words-5] == 0 && Batch[words-4] == 0 && Batch[words-3] == 0
 		&& Batch[words-2] == 0 && Batch[words-1] == end);
-	if (!sequence || sequence == UINT32_MAX || !nonce || nonce == UINT32_MAX
-		|| !stageMappedRcs(pages,pat,variant,excluded,count)) return false;
 	constexpr uint32_t privateProofVa = uint32_t(kRcsBase + 7*kGpuPage);
 	// i915 v6.6 intel_gpu_commands.h: QW_WRITE=1<<14. Preserve the
 	// generated stall and flush bits; clear the global-GTT bit.
 	constexpr uint32_t writeImmediate = UINT32_C(1) << 14;
 	const uint32_t withReceipt[]{pipe,flags | writeImmediate,privateProofVa+8,0,nonce,~nonce,
 		pipe,flags | writeImmediate,privateProofVa,0,sequence,~sequence,end};
-	auto* gpuBatch = reinterpret_cast<uint32_t*>(pages[8].cpu);
-	for (unsigned i=0;i<sizeof(withReceipt)/sizeof(withReceipt[0]);++i)
-		gpuBatch[words-7+i] = withReceipt[i];
+	if (!verify) {
+		copyWords(gpuBatch+words-7,withReceipt);
+		return true;
+	}
+	for (unsigned i=0;i<kGpuPage/4;++i) {
+		const uint32_t expected=i<words-7 ? Batch[i]
+			: i<words+6 ? withReceipt[i-(words-7)] : 0;
+		if (gpuBatch[i]!=expected) return false;
+	}
+	return true;
+}
+
+bool stageRcsProof(const DmaPage (&pages)[kRcsVmPages],unsigned pat,unsigned variant,
+	const DmaRange* excluded,size_t count,uint32_t sequence,uint32_t nonce)
+{
+	if (!sequence || sequence == UINT32_MAX || !nonce || nonce == UINT32_MAX
+		|| !stageMappedRcs(pages,pat,variant,excluded,count)) return false;
+	proofBatch(reinterpret_cast<uint32_t*>(pages[kRcsBatchPage].cpu),sequence,nonce,false);
 	auto* proof = reinterpret_cast<uint32_t*>(pages[15].cpu);
 	proof[0]=proof[1]=proof[2]=proof[3]=0;
+	return true;
+}
+
+bool validateRcsProofImage(const DmaPage (&p)[kRcsVmPages],unsigned pat,
+	unsigned variant,uint32_t sequence,uint32_t nonce)
+{
+	if (pat>3 || variant>3 || !sequence || sequence==UINT32_MAX
+		|| !nonce || nonce==UINT32_MAX) return false;
+	for (unsigned i=0;i<kRcsVmPages;++i) {
+		const auto at=reinterpret_cast<uintptr_t>(p[i].cpu);
+		if (!at || (at&4095) || at>UINTPTR_MAX-4095 || !validDmaPage(p[i].dma)) return false;
+		for (unsigned j=0;j<i;++j)
+			if (p[i].cpu==p[j].cpu || p[i].dma==p[j].dma) return false;
+	}
+	// Check the complete inactive tree, including every hole and scratch
+	// level. Following only the eight intended VAs could miss an extra alias.
+	const auto link=[&](unsigned i) { return p[i].dma|3; };
+	const auto scratch=leafEntry(p[7].dma,pat,false);
+	for (unsigned i=0;i<512;++i) {
+		const auto leaf=i<kRcsPages ? leafEntry(p[kRcsBatchPage+i].dma,pat,i>=6) : scratch;
+		if (p[0].cpu[i]!=link(i ? 4 : 1) || p[1].cpu[i]!=link(i ? 5 : 2)
+			|| p[2].cpu[i]!=link(i==(kRcsBase>>21) ? 3 : 6) || p[3].cpu[i]!=leaf
+			|| p[4].cpu[i]!=link(5) || p[5].cpu[i]!=link(6)
+			|| p[6].cpu[i]!=scratch || p[7].cpu[i]) return false;
+	}
+	using namespace NativeGpu::RcsDrawData;
+	const auto resource=[&](unsigned i) {
+		return reinterpret_cast<uint32_t*>(p[kRcsBatchPage+i].cpu);
+	};
+	const auto matches=[&](unsigned i,const auto& src) {
+		const auto* data=resource(i);
+		for (unsigned j=0;j<kGpuPage/4;++j)
+			if (data[j]!=(j<sizeof(src)/sizeof(src[0]) ? src[j] : 0)) return false;
+		return true;
+	};
+	uint32_t vertices[12];
+	rcsVertices(vertices,variant);
+	if (!proofBatch(resource(0),sequence,nonce,true) || !matches(1,Dynamic)
+		|| !matches(2,Surface) || !matches(3,vertices)
+		|| !matches(4,Vs) || !matches(5,Fs)) return false;
+	for (unsigned i=0;i<kGpuPage/4;++i)
+		if (resource(6)[i]!=kRcsPoison || resource(7)[i]) return false;
 	return true;
 }
 

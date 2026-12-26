@@ -126,3 +126,4 @@ tail -n 1 "$work/capture-refs.log"
 "$work/vtd-predecessor"
 "$cxx" "${flags[@]}" tests/run002_vtd_reserve.cpp -o "$work/vtd-reserve"
 "$work/vtd-reserve"
+bash tests/run002-buffer-lab/check.sh

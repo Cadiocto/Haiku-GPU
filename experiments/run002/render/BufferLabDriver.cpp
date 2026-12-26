@@ -90,7 +90,7 @@ status_t execute(Session& c,n150_buffer_lab& cmd)
 		return B_BAD_VALUE;
 	if (cmd.op==N150_LAB_QUERY) {
 		if (cmd.handle || cmd.size || cmd.offset) return B_BAD_VALUE;
-		cmd.capabilities=1; // CPU-owned staging only; no mapping or submission
+		cmd.capabilities=1; // CPU-owned staging only, including read-only views
 		memset(cmd.bytes,0,sizeof(cmd.bytes));
 		return B_OK;
 	}
@@ -135,20 +135,26 @@ status_t execute(Session& c,n150_buffer_lab& cmd)
 	return B_ENTRY_NOT_FOUND;
 }
 
-status_t mapCpu(Session& c,void* user,size_t size)
+status_t mapCpu(Session& c,void* user,size_t size,bool unmap)
 {
-	if (size!=sizeof(n150_buffer_cpu_map) || c.team!=team_get_current_team_id()) return B_BAD_VALUE;
+	if (size!=sizeof(n150_buffer_cpu_map)) return B_BAD_VALUE;
 	n150_buffer_cpu_map req{};
 	const auto st=user_memcpy(&req,user,sizeof(req));
 	if (st!=B_OK) return st;
-	if (req.version!=N150_LAB_MAP_VERSION || req.flags || !req.handle || req.address
-		|| req.area || req.length || req.reserved || req.padding) return B_BAD_VALUE;
+	if (req.version!=N150_LAB_MAP_VERSION || req.flags || !req.handle || req.reserved
+		|| req.padding || (!unmap && (req.address || req.area || req.length))) return B_BAD_VALUE;
 
 	mutex_lock(&c.lock);
 	const auto result=[&]() -> status_t {
 		if (c.closed) return B_FILE_ERROR;
 		for (auto& s:c.slots) {
 			if (s.area<0 || s.handle!=req.handle) continue;
+			if (unmap) {
+				if (s.view<0 || s.view!=req.area || s.bytes!=req.length
+					|| req.address!=reinterpret_cast<uintptr_t>(s.viewAddress))
+					return B_BAD_VALUE;
+				return revokeView(s,c.team);
+			}
 			if (s.view>=0) {
 				area_info info{};
 				if (get_area_info(s.view,&info)!=B_OK || info.team!=c.team
@@ -182,14 +188,18 @@ status_t mapCpu(Session& c,void* user,size_t size)
 
 status_t labControl(void* cookie,uint32 op,void* user,size_t size)
 {
-	if (op==N150_LAB_CPU_MAP) return mapCpu(*static_cast<Session*>(cookie),user,size);
+	auto& c=*static_cast<Session*>(cookie);
+	// A descriptor inherited by another team does not transfer ownership
+	// of BOs or the right to remove the original team's mappings.
+	if (c.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
+	if (op==N150_LAB_CPU_MAP || op==N150_LAB_CPU_UNMAP)
+		return mapCpu(c,user,size,op==N150_LAB_CPU_UNMAP);
 	if (op!=N150_LAB_CONTROL) return B_NOT_SUPPORTED;
 	if (size!=sizeof(n150_buffer_lab)) return B_BAD_VALUE;
 	auto* cmd=static_cast<n150_buffer_lab*>(malloc(sizeof(n150_buffer_lab)));
 	if (!cmd) return B_NO_MEMORY;
 	auto result=user_memcpy(cmd,user,sizeof(*cmd));
 	if (result==B_OK) {
-		auto& c=*static_cast<Session*>(cookie);
 		mutex_lock(&c.lock);
 		result=execute(c,*cmd);
 		if (result==B_OK && (cmd->op==N150_LAB_QUERY || cmd->op==N150_LAB_ALLOC

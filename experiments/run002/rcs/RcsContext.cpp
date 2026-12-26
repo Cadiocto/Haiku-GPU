@@ -17,13 +17,12 @@ template<size_t N> void regGroup(uint32_t* regs,unsigned at,uint32_t op,const ui
 	regs[at]=op;
 	for (unsigned i=0;i<N;++i) regs[at+1+2*i]=0x2000+off[i];
 }
-template<size_t N> void words(uint32_t* dst,const uint32_t(&src)[N])
+template<size_t N> uint32_t wordAt(const uint32_t(&src)[N],unsigned i)
 {
-	for (unsigned i=0;i<N;++i) dst[i]=src[i];
+	return i<N ? src[i] : 0;
 }
-}
-bool buildRcsContext(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint64_t batchVa,
-	const DmaPage (&g)[kRcsGlobalPages],const DmaPage (&vm)[kRcsVmPages])
+bool contextImage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint64_t batchVa,
+	const DmaPage (&g)[kRcsGlobalPages],const DmaPage (&vm)[kRcsVmPages],bool verify)
 {
 	if (p.device!=0x46d4 || p.subsystemVendor!=0x1e50 || p.subsystemDevice!=0x8039
 		|| p.revision || !p.graphics120 || !p.rcs0Primary || !p.restoreWaQualified
@@ -40,12 +39,10 @@ bool buildRcsContext(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint6
 		for (unsigned j=0;j<i;++j) if (collides(g[i],g[j])) return false;
 		for (const auto& page:vm) if (collides(page,g[i])) return false;
 	}
-	for (const auto& page:g) fillPage(page.cpu,0);
 	// MI_ARB_ON_OFF enables arbitration around the fixed PPGTT batch.
 	// The final disable and NOOP leave a qword-aligned tail.
 	const uint32_t packet[]{0x04000001,0x18800101,uint32_t(batchVa),0,0x04000000,0};
-	words(reinterpret_cast<uint32_t*>(g[0].cpu),packet);
-	auto* regs=reinterpret_cast<uint32_t*>(g[2].cpu);
+	uint32_t regs[0xba]{};
 	constexpr uint32_t first[]{0x244,0x034,0x030,0x038,0x03c,0x168,0x140,0x110,
 		0x1c0,0x1c4,0x1c8,0x180,0x2b4};
 	constexpr uint32_t second[]{0x3a8,0x28c,0x288,0x284,0x280,0x27c,0x278,0x274,0x270};
@@ -74,7 +71,6 @@ bool buildRcsContext(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint6
 	regs[0x13]=(context+15*4096)|5;
 	regs[0x15]=indirect|2;
 	regs[0x17]=0x0d<<6;
-	auto* wa=reinterpret_cast<uint32_t*>(g[15].cpu);
 	const uint32_t commands[]{
 		0x14c80002,0x600,context+4096+0x23*4,0,
 		0x150c0001,0x600,0x3a8,0x150c0001,0x600,0x3a8,
@@ -82,11 +78,35 @@ bool buildRcsContext(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint6
 		0x14c80002,0x600,context+4096+0x75*4,0,0x11020001,0x4208,1,
 		0x0e01c003,0,0x4208,0,0};
 	static_assert(sizeof(commands)<=128);
-	words(wa,commands);
 	const uint32_t predicate[]{0x10400002,indirect+4096-8,0,0,0x05008000,0x00800000,
 		0x10400002,indirect+4096-8,0,1,0x05000000};
-	words(wa+512,predicate);
-	reinterpret_cast<uint32_t*>(g[16].cpu)[0]=0x05000000;
+	// Build and verify from the same bounded image, including every
+	// reserved slot. Never regenerate over unexpected contents at arm.
+	for (unsigned i=0;i<kRcsGlobalPages;++i) {
+		auto* data=reinterpret_cast<uint32_t*>(g[i].cpu);
+		for (unsigned j=0;j<kGpuPage/4;++j) {
+			uint32_t expected=0;
+			if (i==0) expected=wordAt(packet,j);
+			if (i==2) expected=wordAt(regs,j);
+			if (i==15) expected=j<512 ? wordAt(commands,j) : wordAt(predicate,j-512);
+			if (i==16 && !j) expected=0x05000000;
+			if (!verify) data[j]=expected;
+			else if (data[j]!=expected) return false;
+		}
+	}
 	return true;
+}
+}
+
+bool buildRcsContext(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint64_t batchVa,
+	const DmaPage (&g)[kRcsGlobalPages],const DmaPage (&vm)[kRcsVmPages])
+{
+	return contextImage(p,ring,ctx,batchVa,g,vm,false);
+}
+
+bool validateRcsContext(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,
+	const DmaPage (&g)[kRcsGlobalPages],const DmaPage (&vm)[kRcsVmPages])
+{
+	return contextImage(p,ring,ctx,kRcsBase,g,vm,true);
 }
 }

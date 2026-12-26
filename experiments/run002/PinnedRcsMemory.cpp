@@ -32,7 +32,7 @@ int32_t PinnedRcsMemory::stage(DmaOwner owner,const CopyMemoryPolicy& policy,
 	}
 	if (!stageRcsProof(pages,pat,variant,policy.device.ranges,policy.device.count,sequence,nonce)
 		|| !owner.stillUsable(owner.cookie)) return fail(B_BAD_DATA);
-	fVariant=variant; fSequence=sequence; fNonce=nonce;
+	fPat=pat; fVariant=variant; fSequence=sequence; fNonce=nonce;
 	fStaged=true;
 	return B_OK;
 }
@@ -45,7 +45,7 @@ bool PinnedRcsMemory::stageContext(const RcsContextProfile& profile,GgttSpan rin
 		|| !buildRcsContext(profile,ring,context,kRcsBase,fGlobals,fPages)
 		|| !sync(fGlobals,kRcsGlobalPages) || !fOwner.stillUsable(fOwner.cookie)) return false;
 	fGgtt=lease;
-	fContext=context;
+	fProfile=profile; fRing=ring; fContext=context;
 	fContextReady=lease.install(lease.cookie,ring,context,fGlobals)
 		&& lease.live(lease.cookie) && fOwner.stillUsable(fOwner.cookie);
 	return fContextReady;
@@ -57,6 +57,12 @@ bool PinnedRcsMemory::arm(RcsNativeView& out,RcsPageSync sync)
 		|| !fGgtt.live(fGgtt.cookie) || !fOwner.stillUsable(fOwner.cookie)
 		|| !sync(fPages,kRcsVmPages) || !fGgtt.live(fGgtt.cookie)
 		|| !fOwner.stillUsable(fOwner.cookie)) return false;
+	// Sync is not command validation. Inspect the exact private mapping,
+	// executable, untouched output and global image before exposing a view.
+	if (!validateRcsProofImage(fPages,fPat,fVariant,fSequence,fNonce)
+		|| !validateRcsContext(fProfile,fRing,fContext,fGlobals,fPages)
+		|| !fGgtt.live(fGgtt.cookie)
+		|| !fOwner.stillUsable(fOwner.cookie)) return false;
 	fPublished=true;
 	out={fPages[0].dma,kRcsBase,fContext.offset};
 	return true;
@@ -67,12 +73,22 @@ RcsCheck PinnedRcsMemory::retire(bool idle,bool ordered,RcsPageSync sync)
 	if (!fPublished || fRetired || fLost || !sync) return RcsCheck::BadInput;
 	if (!fGgtt.live(fGgtt.cookie) || !fOwner.stillUsable(fOwner.cookie)) { fLost=true; return RcsCheck::BadInput; }
 	if (!idle || !ordered) return RcsCheck::Pending;
-	if (!sync(fPages+kRcsTargetPage,2) || !fOwner.stillUsable(fOwner.cookie)) {
+	if (!sync(fPages+kRcsTargetPage,2) || !fGgtt.live(fGgtt.cookie)
+		|| !fOwner.stillUsable(fOwner.cookie)) {
 		fLost=true;
 		return RcsCheck::BadInput;
 	}
+	// Every post-sync write in this fixed batch is confined to the first
+	// two qwords. An unexpected store invalidates evidence of isolation.
+	const auto* receipt=reinterpret_cast<const volatile uint32_t*>(fPages[kRcsReceiptPage].cpu);
+	for (unsigned i=4;i<kGpuPage/4;++i) {
+		if (receipt[i]) {
+			fLost=true;
+			return RcsCheck::BadInput;
+		}
+	}
 	const auto result=checkRcsProof(reinterpret_cast<const uint32_t*>(fPages[kRcsTargetPage].cpu),
-		reinterpret_cast<const volatile uint32_t*>(fPages[kRcsReceiptPage].cpu),
+		receipt,
 		fVariant,fSequence,fNonce,true,true);
 	if (!fGgtt.live(fGgtt.cookie) || !fOwner.stillUsable(fOwner.cookie)) { fLost=true; return RcsCheck::BadInput; }
 	if (result==RcsCheck::PixelMatch || result==RcsCheck::PixelMismatch) fRetired=true;
@@ -85,7 +101,7 @@ int32_t PinnedRcsMemory::clear()
 	fStaged=fContextReady=false;
 	if (fGgtt.revoke) {
 		if (!fGgtt.revoke(fGgtt.cookie)) return B_BUSY;
-		fGgtt={}; fContext={};
+		fGgtt={}; fProfile={}; fRing={}; fContext={};
 	}
 	if (fOwner.drop) {
 		if (!fOwner.drop(fOwner.cookie)) return B_BUSY;

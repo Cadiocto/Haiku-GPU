@@ -64,6 +64,23 @@ static bool sync(const DmaPage* pages,size_t count)
 	return refs && area;
 }
 
+// CPU-only reference. Rotate the first triangle about the 32x32 center.
+static void simulateResult(unsigned variant,uint32_t sequence,uint32_t nonce)
+{
+	auto* pixels=reinterpret_cast<uint32_t*>(bytes+kRcsTargetPage*kGpuPage);
+	for (unsigned y=4;y<28;++y) for (unsigned x=y+1;x<28;++x) {
+		unsigned u=x,v=y;
+		for (unsigned r=0;r<variant;++r) {
+			const auto old=u;
+			u=31-v;
+			v=old;
+		}
+		pixels[v*32+u]=kRcsColor;
+	}
+	const uint32_t receipt[]{sequence,~sequence,nonce,~nonce};
+	memcpy(bytes+kRcsReceiptPage*kGpuPage,receipt,sizeof(receipt));
+}
+
 int main()
 {
 	const DmaOwner owner{nullptr,hold,map,drop,live};
@@ -93,6 +110,27 @@ int main()
 		RcsNativeView view{};
 		assert(!memory.arm(view,sync));
 		assert(memory.stageContext(ctx,ring,context,lease,sync));
+		// Flip one word on every pinned page after staging, including
+		// scratch and hole entries. Rejection must leave the image intact.
+		const auto rejectFlip=[&](unsigned page,unsigned word,uint32_t mask) {
+			auto& value=reinterpret_cast<uint32_t*>(bytes+page*kGpuPage)[word];
+			const uint32_t saved=value;
+			value^=mask;
+			assert(!memory.arm(view,sync) && !view.root && !view.batchVa && !view.contextGgtt);
+			assert(value==(saved^mask));
+			value=saved;
+		};
+		for (unsigned i=0;i<kRcsVmPages+kRcsGlobalPages;++i) rejectFlip(i,1023,1);
+		rejectFlip(3,0,2); // writable batch PTE
+		rejectFlip(3,12,2); // read-only target PTE
+		rejectFlip(8,317,1u<<24); // altered post-sync flags
+		rejectFlip(8,324,8); // wrong receipt address
+		rejectFlip(8,326,1); // stale sequence
+		rejectFlip(11,0,1); // vertex
+		rejectFlip(15,0,1); // non-empty receipt
+		rejectFlip(16,2,4096); // ring batch address
+		rejectFlip(18,0x33,4096); // context root
+		rejectFlip(31,512,1); // workaround predicate
 		assert(!memory.arm(view,nullptr) && memory.arm(view,sync)
 			&& view.batchVa==kRcsBase && view.root==0x1c00000 && view.contextGgtt==context.offset);
 		assert(memory.retire(false,true,sync)==RcsCheck::Pending && memory.clear()==B_BUSY);
@@ -101,6 +139,19 @@ int main()
 		memcpy(bytes+kRcsReceiptPage*kGpuPage,withReceipt,sizeof(withReceipt));
 		assert(memory.retire(true,true,sync)==RcsCheck::PixelMismatch);
 		assert(memory.clear()==B_OK && !memory.staged() && !refs && !area);
+
+		// New generation with the same backing, stale marker and correct
+		// output. Only a fresh marker plus ordered, idle completion suffices.
+		assert(memory.stage(owner,policy,variant,variant,24,0xf1023b46)==B_OK);
+		assert(memory.stageContext(ctx,ring,context,lease,sync) && memory.arm(view,sync));
+		assert(!memory.arm(view,sync));
+		simulateResult(variant,23,0xf1023b45);
+		assert(memory.retire(true,true,sync)==RcsCheck::Pending && memory.clear()==B_BUSY);
+		simulateResult(variant,24,0xf1023b46);
+		assert(memory.retire(true,false,sync)==RcsCheck::Pending && memory.clear()==B_BUSY);
+		assert(memory.retire(true,true,sync)==RcsCheck::PixelMatch);
+		assert(memory.retire(true,true,sync)==RcsCheck::BadInput);
+		assert(memory.clear()==B_OK && !area && !mapped && !refs);
 	}
 	for (unsigned i=0;i<kRcsVmPages+kRcsGlobalPages;++i) {
 		failMap=i;
@@ -143,5 +194,17 @@ int main()
 	assert(memory.stage(owner,policy,3,0,23,0xf1023b45)==B_BUSY && area && refs);
 	blockDrop=false;
 	assert(memory.clear()==B_OK && !area && !refs);
-	puts("PASS: RCS native pinned staging fixture (four variants, 33 partial failures, GGTT revoked before DMA), no shader execution");
+	// Even a complete synthetic frame and fresh fence cannot override
+	// unexpected writes outside the post-sync receipt.
+	unusable=false;
+	failPublish=false;
+	assert(memory.stage(owner,policy,0,0,25,0xf1023b47)==B_OK);
+	assert(memory.stageContext(ctx,ring,context,lease,sync) && memory.arm(rejected,sync));
+	simulateResult(0,25,0xf1023b47);
+	bytes[kRcsReceiptPage*kGpuPage+16]=1;
+	assert(memory.retire(true,true,sync)==RcsCheck::BadInput);
+	bytes[kRcsReceiptPage*kGpuPage+16]=0;
+	assert(memory.retire(true,true,sync)==RcsCheck::BadInput);
+	assert(memory.clear()==B_BUSY && area && refs && mapped);
+	puts("PASS: RCS host fixture, 33-page preflight, four synthetic frames, stale fences, rollback and quarantine, no shader execution");
 }
