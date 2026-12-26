@@ -54,6 +54,8 @@ def inventory(generated, out):
         matches = [p for p in release.rglob(name) if p.is_file() and not p.is_symlink()]
         require(len(matches) == 1, f"expected one {name} under {release}, found {matches}")
         outputs[name] = matches[0]
+    for path in outputs.values():
+        (out / path.relative_to(generated)).parent.mkdir(parents=True, exist_ok=True)
     with (out / "OUTPUTS.sha256").open("x") as hashes:
         for name, path in outputs.items():
             data = path.read_bytes()
@@ -79,6 +81,10 @@ def inventory(generated, out):
                     f"wrong ELF architecture in {name}")
             (out / (name + ".headers")).write_text(info)
             (out / (name + ".symbols")).write_text(symbols)
+            # Preserve the exact bytes that passed validation, independently of
+            # the lifetime of the runner's disposable source checkout.
+            with (out / path.relative_to(generated)).open("xb") as target:
+                target.write(data)
             hashes.write(f"{hashlib.sha256(data).hexdigest()}  {path.relative_to(generated)}\n")
             print(f"Verified {name} ({len(data)} bytes)")
 

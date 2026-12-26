@@ -89,3 +89,4 @@ BUILD
 (cd "$os" && sha256sum --quiet -c "$out/STAGED.sha256")
 python3 -B "$here/verify.py" "$os/generated.x86_64" "$out"
 (cd "$os/generated.x86_64" && sha256sum --quiet -c "$out/OUTPUTS.sha256")
+(cd "$out" && sha256sum --quiet -c OUTPUTS.sha256)

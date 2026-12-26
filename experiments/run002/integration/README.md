@@ -22,7 +22,8 @@ runs the pinned RenkuOS cross-compiler image, checks the Jam dry run, builds
 eight targets, inspects the native archive members, symbols and ELF dependencies,
 and records hashes in `STAGED.sha256` and `OUTPUTS.sha256`. These manifests are
 relative to the second checkout and its `generated.x86_64/` directory respectively.
-The evidence directory includes the dry run, container output and `BUILD.txt`.
+The evidence directory includes the dry run, container output, `BUILD.txt` and the eight
+verified files under `objects/`. Replay `sha256sum -c OUTPUTS.sha256` in that directory.
 A successful build does not run the target binaries. No files are installed,
 copied into a package, or added to an image.
 
