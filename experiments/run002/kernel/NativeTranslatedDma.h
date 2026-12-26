@@ -48,6 +48,10 @@ public:
 	NativeTranslatedDma(NativeIdentityBackend&,NativeTranslatedHandoff);
 	NativeTranslatedDma(const NativeTranslatedDma&)=delete;
 	NativeTranslatedDma& operator=(const NativeTranslatedDma&)=delete;
+	void bindPreSwitch(void* cookie,bool (*valid)(void*,uint64_t)) {
+		fGuardCookie=cookie;
+		fBeforeSwitch=valid;
+	}
 	DmaLeaseResult acquire();
 	uint64_t epoch() const;
 	bool verify(uint64_t);
@@ -66,6 +70,8 @@ public:
 	bool cachePolicyParked();
 	bool unparkAfterCachePolicy();
 private:
+	void* fGuardCookie=nullptr;
+	bool (*fBeforeSwitch)(void*,uint64_t)=nullptr;
 	static VtdRegisterIo io(NativeTranslatedDma*);
 	bool workAllowed();
 	template<class F> bool guarded(bool recovery,F operation) {

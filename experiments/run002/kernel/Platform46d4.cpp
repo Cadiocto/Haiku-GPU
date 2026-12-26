@@ -216,19 +216,11 @@ status_t describe(Qualified46d4* p)
 	}
 	if (!sampled) return held!=B_OK ? held : sampledStatus;
 	sStatus.phase=N150_PROFILE;
-	// Preserve the firmware surface. Reserve a bounded candidate window
-	// in mappable GGTT, then require exactly zero PTEs for all seven slots.
-	uint64_t top=sScan.bar2.bytes;
-	if (top>UINT64_C(1)<<30) top=UINT64_C(1)<<30;
-	constexpr uint64_t window=2u<<20;
-	if (top<3*window)
+	// This value constrains the profile. Permit actual PTE pages only
+	// after SCREEN_CONFIRM, inside the retained work epoch.
+	GgttSpan allowed{};
+	if (!candidateCeiling(sScan,allowed))
 		return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_APERTURE_UNAVAILABLE,B_NOT_SUPPORTED);
-	GgttSpan allowed{top-window,window};
-	if (overlaps(allowed,sScan.active)) {
-		if (sScan.active.offset<2*window)
-			return refuse(N150_FAIL_STAGE_ACQUIRE_PROFILE,N150_FAIL_APERTURE_UNAVAILABLE,B_NOT_SUPPORTED);
-		allowed.offset=(sScan.active.offset-window)&~(window-1);
-	}
 	// The v6 display owner has verified exact 00:02.0/46D4/rev0 and
 	// subsystem against ECAM. Select its Gen12LP register/command formats.
 	// These selectors do not assert forcewake, idle or completed jobs.

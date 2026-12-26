@@ -20,6 +20,7 @@ struct PrepareDiagnostic {
 	const char* reason=nullptr;
 	const char* preflight="not_run";
 	GgttDiscovery window{};
+	WindowTrace windows{};
 };
 
 // Lives in the actual kernel owner, not one instance per fd or request.
@@ -31,6 +32,7 @@ public:
 		KernelBcsContextProfile,NativeCopyAuthority);
 	NativeCopyController(const NativeCopyController&)=delete;
 	NativeCopyController& operator=(const NativeCopyController&)=delete;
+	void bindWindowOwner(const GgttProvider* rights) { fRights=rights; }
 	JobTrace observer();
 	void traceBoot() { fTraceBoot=true; }
 	const PrepareDiagnostic& diagnostic() const { return fDiagnostic; }
@@ -49,6 +51,8 @@ private:
 	NativeCachePolicy& fCache;
 	NativeCopyStage fStage;
 	const NativeCopyAuthority fAuthority;
+	const GgttProvider* fRights=nullptr;
+	GgttPlan fChoice{};
 	bool fTraceBoot=false;
 	PrepareDiagnostic fDiagnostic{};
 	bool fClear[4096]{};

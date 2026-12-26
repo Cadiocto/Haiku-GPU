@@ -53,7 +53,7 @@ int main()
 	h.base_registers[0]=kBar0; h.base_register_sizes[0]=kGen12BarBytes;
 	h.base_registers[2]=kBar2; h.base_register_sizes[2]=0x10000000;
 	auto* plane=planes+0x180/4;
-	plane[0]=0x84000000; plane[2]=75; plane[4]=1919U<<16|1199U; plane[7]=kOffset;
+	plane[0]=0x84000000; plane[2]=75; plane[4]=1919U<<16|1199U; plane[7]=plane[11]=kOffset;
 	for (unsigned i=0;i<kScanoutPages;++i) ptes[i]=kPhys+i*4096+1;
 	const DmaRange stolen{kPhys,32u<<20};
 	NativeScanoutInfo a{},b{};
@@ -71,10 +71,36 @@ int main()
 	ptes[0]=kPhys+1;
 	changeOnUnmap=true;
 	assert(!sampleNativeScanout(p,17,stolen,64,b) && maps==deletes);
-	plane[7]=kOffset;
+	plane[7]=plane[11]=kOffset;
 	changeOnUnmap=false;
 	assert(sampleNativeScanout(p,17,stolen,64,b) && sameNativeScanout(a,b));
+	// Only the primary pipeline remains eligible. Both the programmed
+	// and the live surface must agree, even before the first PTE read.
+	assert(a.pipe==1 && a.ggc==64);
+	auto reject=[&](uint32_t& reg,uint32_t mask) {
+		const auto before=maps;
+		reg^=mask;
+		assert(!sampleNativeScanout(p,17,stolen,64,b) && maps==deletes && maps==before+1);
+		reg^=mask;
+	};
+	reject(plane[11],4096);
+	reject(plane[0],1u<<23); reject(plane[0],1u<<19); reject(plane[0],1u<<9);
+	for (unsigned i=0;i<4;++i) {
+		auto* c=planes+i*1024+0x80/4;
+		reject(c[0],0x22); reject(c[1],4096); reject(c[11],4096);
+		for (unsigned j=2;j<=5;++j) {
+			auto* s=c+j*64;
+			reject(s[0],0x80000000U); reject(s[7],4096); reject(s[11],4096);
+			s[7]=s[11]=4096;
+			assert(!sampleNativeScanout(p,17,stolen,64,b));
+			s[7]=s[11]=0;
+		}
+	}
+	assert(sampleNativeScanout(p,17,stolen,128,b) && !sameNativeScanout(a,b));
+	for (unsigned i=0;i<=11;++i) { plane[3072+i]=plane[i]; plane[i]=0; }
+	assert(sampleNativeScanout(p,17,stolen,64,b) && b.pipe==4 && !sameNativeScanout(a,b));
+	for (unsigned i=0;i<=11;++i) { plane[i]=plane[3072+i]; plane[3072+i]=0; }
 	ptes[0]=(kPhys+16*1024*1024)|1;
 	assert(sampleNativeScanout(p,17,stolen,64,b) && !sameNativeScanout(a,b));
-	puts("PASS: native scanout gate matches BAR2, exact stride, stable primary plane and stolen physical PTEs");
+	puts("PASS: native scanout gate matches BAR2, exact stride, unique live primary, four cursors, 16 sprite controls and stolen physical PTEs");
 }

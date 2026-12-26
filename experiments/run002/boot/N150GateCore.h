@@ -18,7 +18,19 @@ enum : uint64_t {
 constexpr uint64_t kHostLimit=UINT64_C(1)<<39;
 constexpr unsigned kSlots=8192;
 struct Region { uint64_t key, mask[8]; }; // 512 pages per 2 MiB region
+// Single-boot, append-only. A failed or returned lease never reopens a
+// sealed physical page to generic aliases. Screen and GGTT services have
+// the same resident state and one gate generation.
+constexpr unsigned kGgttSlots=8;
+struct Ggtt {
+    n150_gate_range table;
+    uint64_t pages[kGgttSlots],token;
+    uint32_t count,granted,consumed,opening,areas[kGgttSlots];
+    uintptr_t opener;
+    bool bound;
+};
 struct State {
+    Ggtt ggtt;
     uint64_t physical,bytes,word;
     int32_t gop,panel;
     uintptr_t writer;
@@ -148,7 +160,10 @@ inline bool observePhysical(uint64_t pa,uint64_t bytes)
 {
     if (!enabled()) return true;
     if (!bytes || !representable(pa,bytes) || overlaps(pa,bytes)) return false;
-    if (!__atomic_load_n(&state.bound,__ATOMIC_SEQ_CST)) {
+    const auto& g=state.ggtt;
+    if (!__atomic_load_n(&state.bound,__ATOMIC_SEQ_CST)
+        || !__atomic_load_n(&g.bound,__ATOMIC_SEQ_CST)
+        || intersects(g.table,pa,bytes)) {
 #ifdef N150_GATE_HOST_MARK
         N150_GATE_HOST_MARK(false);
 #endif
@@ -160,6 +175,9 @@ inline bool observePhysical(uint64_t pa,uint64_t bytes)
         // this second load observes its immutable backing inventory.
         if (!__atomic_load_n(&state.bound,__ATOMIC_SEQ_CST)) return true;
     }
+    const unsigned slots=__atomic_load_n(&g.count,__ATOMIC_SEQ_CST);
+    for (unsigned i=0;i<slots;++i)
+        if (intersects({g.pages[i],4096},pa,bytes)) return false;
     if (intersects(state.backing.aperture,pa,bytes)) return false;
     for (unsigned i=0;i<state.backing.count;++i)
         if (intersects(state.backing.ranges[i],pa,bytes)) return false;
@@ -177,14 +195,25 @@ inline bool init(uint64_t physical,uint64_t bytes)
     state.physical=physical;
     return true;
 }
+inline unsigned ggttSlot(int32_t id)
+{
+    const auto& g=state.ggtt;
+    if (id>=0) {
+        const unsigned count=get(g.count);
+        for (unsigned i=0;i<count;++i)
+            if (get(g.areas[i])==uint32_t(id)+1) return i;
+    }
+    return kGgttSlots;
+}
 inline bool known(int32_t id)
 {
-    return enabled() && id>=0 && (get(state.gop)==id || get(state.panel)==id);
+    return enabled() && id>=0 && (get(state.gop)==id || get(state.panel)==id
+        || ggttSlot(id)<kGgttSlots);
 }
 inline bool canClone(int32_t id)
 {
     if (!enabled() || id<0) return true;
-    if (get(state.gop)==id) return false;
+    if (get(state.gop)==id || ggttSlot(id)<kGgttSlots) return false;
     return get(state.panel)!=id || (sample()&(MayClone|Revoking))==MayClone;
 }
 // Under the source area cache lock, before detaching its clones. Keep
@@ -366,6 +395,137 @@ inline int32_t leave(uint64_t token,bool recovery)
         if (replace(w,w-unit)) return validate(w,token,recovery);
     }
 }
+// The same Checking lock also excludes finish(), and uses the *current*
+// screen token, not just an epoch supplied by a caller. No I/O while
+// acquiring the lock. A contender fails instead of spinning.
+class GgttLock {
+    bool fHeld;
+public:
+    explicit GgttLock(uint64_t e):fHeld(false) {
+        uint64_t w=sample();
+        if (!e || validate(w,w>>32,false)!=N150_GATE_OK || (w&Checking)
+            || !replace(w,w|Checking)) return;
+        fHeld=true;
+        if (state.epoch!=e) { clear(Checking); fHeld=false; }
+    }
+    bool live() const {
+        return fHeld && validate(sample(),get(state.ggtt.token),false)==N150_GATE_OK;
+    }
+    bool working() const {
+        const uint64_t pins=sample()&Pins;
+        return pins && pins<Restore && live();
+    }
+    bool held() const { return fHeld; }
+    ~GgttLock() { if (fHeld) clear(Checking); }
+    GgttLock(const GgttLock&)=delete;
+    GgttLock& operator=(const GgttLock&)=delete;
+};
+inline bool bindGgtt(uint64_t e,uint64_t bar,uint32_t ggc)
+{
+    GgttLock lock(e);
+    const uint64_t barSize=UINT64_C(16)<<20;
+    const unsigned ggms=(ggc>>6)&3;
+    if (!lock.held() || !bar || (bar&(barSize-1)) || bar>kHostLimit-barSize
+        || !ggms || ggc>=0xffff || intersects(state.backing.aperture,bar,barSize))
+        return false;
+    for (unsigned i=0;i<state.backing.count;++i)
+        if (intersects(state.backing.ranges[i],bar,barSize)) return false;
+    auto& g=state.ggtt;
+    const n150_gate_range r={bar+barSize/2,UINT64_C(1)<<(20+ggms)};
+    if (!__atomic_load_n(&g.bound,__ATOMIC_SEQ_CST)) {
+        g.table=r;
+        __atomic_store_n(&g.bound,true,__ATOMIC_SEQ_CST);
+    }
+    if (r.start!=g.table.start || r.bytes!=g.table.bytes || get(g.count)) return false;
+    set(g.token,sample()>>32);
+    return lock.live();
+}
+inline bool permitGgtt(uint64_t e,uint64_t pa)
+{
+    GgttLock lock(e);
+    auto& g=state.ggtt;
+    if (!lock.working() || !get(g.bound) || (pa&4095) || pa<g.table.start
+        || pa-g.table.start>=g.table.bytes) return false;
+    // A single PTE page corresponds to 512 4K translations. Independently
+    // constrain the owner's request to BAR2, outside the lower 16 MiB,
+    // the boot surface and a full adjacent 2 MiB guard on both sides.
+    // The owner additionally enforces its ordered list and PCI lease.
+    constexpr uint64_t window=UINT64_C(2)<<20;
+    const uint64_t first=(pa-g.table.start)*512;
+    const auto& a=state.backing.aperture;
+    const uint64_t active=state.physical-a.start;
+    if (first<8*window || first+window>a.bytes || first+window>(UINT64_C(1)<<30)
+        || (first<active+state.bytes+window && active<first+2*window))
+        return false;
+    const unsigned slot=get(g.count);
+    if (slot>=kGgttSlots || g.consumed) return false;
+    for (unsigned i=0;i<slot;++i) if (g.pages[i]==pa) return false;
+    // Publish before inspecting the monotonic alias history. Either a
+    // concurrent mapper marked the page first, or its post-mark check
+    // sees the seal. Denied slots confer no rights and cannot be retried.
+    g.pages[slot]=pa;
+    __atomic_store_n(&g.count,slot+1,__ATOMIC_SEQ_CST);
+    if (history(pa,4096,false) || __atomic_load_n(&state.overflow,__ATOMIC_SEQ_CST)
+        || !lock.working()) return false;
+    g.granted|=1u<<slot;
+    return true;
+}
+inline bool activeGgttSlot(unsigned slot,uint64_t pa)
+{
+    const auto& g=state.ggtt;
+    return slot<get(g.count) && get(g.opening)==slot+1 && get(g.opener)==thread()
+        && g.pages[slot]==pa
+        && (g.granted&g.consumed&(1u<<slot)) && !get(g.areas[slot])
+        && (sample()&Checking) && check(get(g.token),false)==N150_GATE_OK;
+}
+inline bool publishGgttArea(unsigned slot,int32_t id)
+{
+    if (slot>=kGgttSlots || id<0 || known(id) || get(state.ggtt.areas[slot])) return false;
+    set(state.ggtt.areas[slot],uint32_t(id)+1);
+    return true;
+}
+inline void removedGgttArea(int32_t id)
+{
+    const unsigned slot=ggttSlot(id);
+    if (slot<kGgttSlots) set(state.ggtt.areas[slot],0u);
+}
+#ifdef N150_GATE_KERNEL
+// Defined only inside vm.cpp. Ordinary physical maps have no slot.
+int32_t mapGgttPage(unsigned slot,uint64_t pa,void** cpu);
+#else
+static int32_t (*hostGgttPage)(uint64_t,void**)=nullptr;
+inline int32_t mapGgttPage(unsigned slot,uint64_t pa,void** cpu)
+{
+    if (!hostGgttPage || !activeGgttSlot(slot,pa)) return -1;
+    const auto id=hostGgttPage(pa,cpu);
+    if (id>=0 && !publishGgttArea(slot,id)) alias();
+    return id;
+}
+#endif
+inline int32_t mapGgtt(uint64_t e,uint64_t pa,void** cpu)
+{
+    if (!cpu) return -1;
+    *cpu=nullptr;
+    GgttLock lock(e);
+    if (!lock.working()) return -1;
+    auto& g=state.ggtt;
+    // Hand out at most one live PTE page, even to the same epoch.
+    for (unsigned i=0;i<get(g.count);++i) if (get(g.areas[i])) return -1;
+    for (unsigned i=0;i<get(g.count);++i) {
+        const auto bit=1u<<i;
+        if (g.pages[i]!=pa || !(g.granted&bit) || (g.consumed&bit)) continue;
+        g.consumed|=bit; // one attempt. On failure no second writable alias.
+        // Return a created ID even on late revocation, for cleanup.
+        set(g.opener,thread());
+        set(g.opening,i+1);
+        const auto id=mapGgttPage(i,pa,cpu);
+        set(g.opening,0u);
+        set(g.opener,uintptr_t(0));
+        if (id<0) *cpu=nullptr;
+        return id;
+    }
+    return -1;
+}
 inline int32_t finish(uint64_t token)
 {
     for (;;) {
@@ -373,8 +533,16 @@ inline int32_t finish(uint64_t token)
         int32_t r=validate(w,token,true);
         if (r) return r;
         if (w&(Pins|Checking)) return N150_GATE_BUSY;
-        if (replace(w,w&~(Held|Confirmed)))
+        // Acquire Checking before inspecting IDs. A complete map+publish
+        // cycle can otherwise leave the same word between load and CAS.
+        if (!replace(w,w|Checking)) continue;
+        for (unsigned i=0;i<get(state.ggtt.count);++i) {
+            if (get(state.ggtt.areas[i])) { clear(Checking); return N150_GATE_BUSY; }
+        }
+        w=sample();
+        if (!(w&(Pins|Unknown)) && replace(w,w&~(Held|Confirmed|Checking)))
             return (w&Revoked) ? N150_GATE_RETURNED_REVOKED : N150_GATE_OK;
+        clear(Checking);
     }
 }
 inline int32_t share(int32_t id)
@@ -391,6 +559,7 @@ inline int32_t share(int32_t id)
 }
 #if defined(N150_GATE_KERNEL) && !defined(N150_GATE_DEFINE)
 extern n150_scanout_gate sService;
+extern n150_ggtt_gate sGgttService;
 #else
 #ifdef N150_GATE_DEFINE
 State state={};
@@ -399,6 +568,12 @@ static
 #endif
 n150_scanout_gate sService __attribute__((unused))={
     3,sizeof(n150_scanout_gate),acquire,confirm,check,enter,leave,finish,share
+};
+#ifndef N150_GATE_DEFINE
+static
+#endif
+n150_ggtt_gate sGgttService __attribute__((unused))={
+    1,sizeof(n150_ggtt_gate),permitGgtt,mapGgtt,bindGgtt
 };
 #endif
 } // namespace n150_gate

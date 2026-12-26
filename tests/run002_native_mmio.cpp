@@ -547,6 +547,86 @@ static void windowTests()
 	puts("PASS TL03 3 failed maps, 3 partial closes, reopen, guarded install and recovery drift retained");
 }
 
+// Exercise managed mode on the real consumer independently of the
+// provider. No generic PTE mapping may precede the validated offer.
+static void windowAuthority()
+{
+	for (unsigned i=0;i<18;++i) {
+		const pid_t child=fork();
+		assert(child>=0);
+		if (!child) {
+			static unsigned fault=i;
+			static bool held=true;
+			const GgttSpan limit{127*kLeaseWindow,kLeaseWindow};
+			GgttSpan active{0,4800*1920}, span=limit;
+			const GgttSpan bad{UINT64_MAX,4096};
+			NativeGpuMmio m({nullptr,awake,awake,enter,leave});
+			m.requireWindowOwner();
+			assert(m.open(17,limit)==B_OK && maps==2);
+			assert(mapOffsets[0]==0x22000 && mapOffsets[1]==0x101000);
+			GgttProvider grant{
+				[](uint64_t e,uint64_t bar,uint32_t ggc,GgttSpan,GgttSpan,GgttOffer& o) {
+					assert(e==17 && bar==kBar && ggc==64);
+					o={17,2,{127,126}};
+					switch (fault) {
+						case 1: o.epoch=18; break;
+						case 2: o.count=0; break;
+						case 3: o.count=9; break;
+						case 4: o.index[1]=127; break;
+						case 5: o.index[0]=128; break;
+						case 6: o.index[1]=7; break;
+						case 7: o.index[1]=UINT16_MAX; break;
+					}
+					return true;
+				},
+				[](uint64_t e,GgttSpan w,uint64_t at,void** out) {
+					assert(e==17 && w.offset==127*kLeaseWindow);
+					assert(at==kBar+kGen12GttOffset+127*4096);
+					return map_physical_memory("mock",at,4096,B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,
+						B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA,out);
+				},
+				[](uint64_t,GgttSpan,GgttSpan,const GgttPlan&) { return fault!=12; },
+				[](uint64_t,GgttSpan,const GgttPlan&) { return held; }};
+			if (i==8) active={126*kLeaseWindow,4096}; // bad second entry invalidates whole list
+			if (i==9) ++span.offset;
+			if (i==10) --span.bytes;
+			if (i==13) nullMapOffset=kGen12GttOffset+127*4096;
+			WindowTrace t{};
+			GgttDiscovery s{};
+			GgttPlan plan{};
+			bool clear[4096]{};
+			const auto choose=[&] {
+				return m.chooseWindow(17,span,active,i==11?&bad:nullptr,i==11,
+					i?&grant:nullptr,clear,s,t,plan);
+			};
+			const auto error=choose();
+			if (i<12) assert(error && !t.tried && maps==2 && !s.checked);
+			else if (i<14) assert(error && t.tried==1 && !t.selected && maps==3);
+			else {
+				assert(!error && maps==3 && t.selected==127 && s.checked==512);
+				assert(m.originals(17) && !m.originals(18));
+				auto b=m.broker();
+				BcsLease lease{};
+				lease.cookie=17;
+				assert(b.stillOwned(b.cookie,lease,{},plan));
+				if (i==14) held=false;
+				if (i==15) ++lease.cookie;
+				if (i==16) plan.hwsp.offset+=4096;
+				if (i==17) {
+					assert(choose() && maps==3);
+					ggms=2;
+				}
+				assert(!b.stillOwned(b.cookie,lease,{},plan));
+			}
+			assert(!gate.installed && !gate.loads && m.close()==B_OK && maps==deletes && !pciRefs);
+			_exit(0);
+		}
+		int status=0;
+		assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+	}
+	puts("PASS TL05 MMIO 18/18 malformed grants, closed selection, generation and plan");
+}
+
 int main()
 {
 	NativeGpuMmio mmio({nullptr,awake,awake,enter,leave});
@@ -558,6 +638,7 @@ int main()
 	engine[0x29c/4]=8;
 	engine[0x080/4]=0x24000;
 	engine[0x3a0/4]=0x303;
+	windowAuthority();
 	NativeGpuMmio incomplete({nullptr,awake,awake});
 	assert(incomplete.open(17,allowed)==B_NOT_ALLOWED && !maps && !pciRefs);
 	foreign=true;

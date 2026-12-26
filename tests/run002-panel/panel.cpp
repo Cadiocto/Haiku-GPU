@@ -98,6 +98,10 @@ status_t put_module(const char* n)
     return B_OK;
 }
 const void* get_boot_item(const char* item,size_t* n) {
+    if (!strcmp(item,RENKU_GGTT_GATE_ITEM)) {
+        *n=sizeof(n150_ggtt_gate);
+        return &n150_gate::sGgttService;
+    }
     if (!strcmp(item,RENKU_SCANOUT_GATE_ITEM)) {
         *n=sizeof(n150_scanout_gate);
         if (injection("stock")) return nullptr;
@@ -242,7 +246,7 @@ void setup()
     fb.area=9; fb.frame_buffer=uintptr_t(gop); fb.physical_frame_buffer=phys;
     fb.width=1200; fb.height=1920; fb.bytes_per_row=4800; fb.depth=32;
     auto* p=plane+0x180/4;
-    p[0]=0x84000000; p[2]=75; p[4]=1919U<<16|1199U; p[7]=0x200000;
+    p[0]=0x84000000; p[2]=75; p[4]=1919U<<16|1199U; p[7]=p[11]=0x200000;
     for (unsigned i=0;i<2250;++i) gtt[i]=0x7c000001ull+i*4096+(i>=1024?0x400000:0);
     owner=reinterpret_cast<n150_display_owner_info*>(modules[0]);
     assert(owner->info.ops(B_MODULE_INIT)==B_OK);
@@ -434,6 +438,9 @@ void negative(const char* type)
         return;
     }
     if (injection("pitch")) fb.bytes_per_row=4864;
+    if (injection("flip")) plane[0x1ac/4]^=4096;
+    if (injection("sprite")) plane[0x3580/4]=0x80000000;
+    if (injection("cursor")) plane[0x1080/4]=0x22;
     if (injection("ggtt")) gtt[0]=0x31000001;
     if (injection("post")) {
         pixels[words]=0;
@@ -469,7 +476,7 @@ int main(int argc,char** argv)
 
 #ifdef RENKU_N150_PANEL_CUSTODY_VERSION
     for (const char* type:{"stock","old","alias","user","exec","writable","team","lock","id","short","offset","other",
-        "pitch","ggtt","backing","generation","lease","post","parallel","reopen","wc-conflict",
+        "pitch","flip","sprite","cursor","ggtt","backing","generation","lease","post","parallel","reopen","wc-conflict",
         "map","panel-null","attach","type","temp-null","temp-delete","gtt-null","gtt-delete","vendor",
         "length","clone","clone-null","copyout","clone-delete","revoke","panel-delete","unreserve"}) {
         const pid_t child=fork();
@@ -495,6 +502,15 @@ static void* published;
 static status_t bootRc;
 static status_t (*launchBoot)();
 #define BRIDGE extern "C" __attribute__((visibility("default")))
+BRIDGE const n150_ggtt_gate* panelGgtt(int32_t (*map)(uint64_t,void**))
+{
+    n150_gate::hostGgttPage=map;
+    return &n150_gate::sGgttService;
+}
+BRIDGE void panelGgttGone(int32_t id)
+{
+    n150_gate::removedGgttArea(id);
+}
 BRIDGE int panelOpen(n150_display_owner_info** api,status_t (*start)(),
     void (*step)(bool),const char* scenario)
 {

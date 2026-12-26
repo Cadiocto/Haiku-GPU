@@ -92,6 +92,8 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	}
 	if (!planGgtt(p.allowed,p.scanout,p.occupied,p.occupiedCount,p.clear,p.clearCount,fPlan))
 		return deny(JobRefusal::Window,"plan_ggtt");
+	// The cold broker compares this independently recomputed plan and
+	// epoch to the sole claimed window before allocating or mapping.
 	if (!fPlatform.broker.stillOwned(fPlatform.broker.cookie,p.lease,p.profile,fPlan))
 		return deny(JobRefusal::Lease,"broker_ownership");
 	if (fLifetime.prepareChecked(fTicket) != BcsLifetime::PrepareStatus::Ready) {

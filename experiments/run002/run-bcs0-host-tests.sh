@@ -12,7 +12,7 @@ for test in layout run002_copy run002_packet run002_ring run002_dmar \
 	run002_dmar_provider run002_vtd_slt run002_engine_topology \
 	run002_linear_surface run002_present_window run002_probe run002_probe_dmar \
 	run002_dma_admit run002_csb run002_display_fence run002_ggtt \
-	run002_scanout_ggtt run002_rotation run002_timer; do
+	run002_scanout_ggtt run002_rotation run002_timer run002_window95; do
 	"$cxx" "${flags[@]}" -Itests/run002-mock -Iexperiments/run002 \
 		"tests/$test.cpp" -o "$work/test"
 	"$work/test"

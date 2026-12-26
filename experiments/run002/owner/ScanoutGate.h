@@ -2,6 +2,15 @@
 #ifndef RENKU_CP37D_SCANOUT_GATE_H
 #define RENKU_CP37D_SCANOUT_GATE_H
 #include <stdint.h>
+// Separate kernel-private service. The scanout v3 and public result ABIs
+// do not carry a page address or a writable mapping.
+#define RENKU_GGTT_GATE_ITEM "renku/n150/ggtt-gate/v1"
+struct n150_ggtt_gate {
+    uint32_t version,size;
+    bool (*permit)(uint64_t epoch,uint64_t ptePhysical);
+    int32_t (*map)(uint64_t epoch,uint64_t ptePhysical,void** cpu);
+    bool (*bind)(uint64_t epoch,uint64_t bar0,uint32_t ggc)=nullptr;
+};
 #define RENKU_SCANOUT_GATE_ITEM "renku/n150/scanout-gate/v3"
 enum n150_gate_result : int32_t {
     N150_GATE_OK=0, N150_GATE_WRITER=1, N150_GATE_ALIAS=2,

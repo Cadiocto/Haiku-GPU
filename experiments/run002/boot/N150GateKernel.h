@@ -55,12 +55,21 @@ inline bool divert(const char* text)
 // through mapConsole(). No name match or driver-supplied "trusted" bit.
 class DeviceMap {
     bool fConsole, fReserved;
+    unsigned fSlot;
 public:
-    DeviceMap(): fConsole(false),fReserved(false) {}
+    DeviceMap(): fConsole(false),fReserved(false),fSlot(kGgttSlots) {}
     ~DeviceMap() { if (fReserved) clear(Changing); }
     bool allow(bool console,bool kernel,bool wired,uint64_t pa,uint64_t size,
-        uint32_t spec,uint32_t protection)
+        uint32_t spec,uint32_t protection,unsigned slot)
     {
+        if (slot!=kGgttSlots) {
+            if (console || !kernel || wired || size!=4096
+                || spec!=(B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY)
+                || protection!=uint32_t(B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA)
+                || !activeGgttSlot(slot,pa)) return false;
+            fSlot=slot;
+            return true;
+        }
         // vm_map_physical_memory adds the page offset *before* rounding.
         // An unaligned zero-length request can still map one whole page.
         if (!size && overlaps(pa,1)) return false;
@@ -74,7 +83,10 @@ public:
         if (console) return get(state.gop)<0 && get(state.panel)<0;
         return get(state.gop)>=0 && get(state.panel)<0;
     }
-    bool commit(int32_t id) { return !fReserved || mapped(fConsole,id); }
+    bool commit(int32_t id) {
+        if (fSlot!=kGgttSlots) return publishGgttArea(fSlot,id);
+        return !fReserved || mapped(fConsole,id);
+    }
 };
 } // namespace n150_gate
 #endif

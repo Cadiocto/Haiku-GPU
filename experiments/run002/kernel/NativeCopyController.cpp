@@ -116,14 +116,18 @@ Preflight NativeCopyController::inspect(void* c,JobProof& p)
 	p.nativeColorFill=p.nativeColorFill && d.fStage.colorBltVerified();
 	p.clear=nullptr;
 	p.clearCount=0;
-	const size_t count=p.allowed.bytes/4096;
 	auto& window=d.fDiagnostic.window;
-	if (!d.fMmio.discover(p.lease.cookie,p.allowed,d.fClear,count,&window)) {
+	const bool managed=d.fMmio.managed();
+	const char* failed=managed ? d.fMmio.chooseWindow(p.lease.cookie,p.allowed,p.scanout,
+		p.occupied,p.occupiedCount,d.fRights,d.fClear,window,d.fDiagnostic.windows,d.fChoice)
+		: nullptr;
+	const size_t count=p.allowed.bytes/4096;
+	if (failed || (!managed && !d.fMmio.discover(p.lease.cookie,p.allowed,d.fClear,count,&window))) {
 		const auto why=window.reason;
 		const bool engine=(why>=GgttProbe::EngineUnavailableBefore && why<=GgttProbe::EngineBusyBefore)
 			|| (why>=GgttProbe::EngineUnavailableAfter && why<=GgttProbe::EngineBusyAfter);
 		d.reject(why==GgttProbe::OwnerLost ? JobRefusal::Lease
-			: engine ? JobRefusal::Engine:JobRefusal::Window,"discover",B_NOT_ALLOWED);
+			: engine ? JobRefusal::Engine:JobRefusal::Window,failed ? failed:"discover",B_NOT_ALLOWED);
 		return Preflight::GgttUnverified;
 	}
 	p.clear=d.fClear;
@@ -140,6 +144,9 @@ bool NativeCopyController::stage(void* c,const JobProof& p,const GgttPlan& x,
 		return false;
 	};
 	if (!dma.stillUsable(dma.cookie)) return fail(JobRefusal::Lease,"stage_entry");
+	if (d.fMmio.managed() && (!sameGgttPlan(x,d.fChoice)
+		|| !d.fAuthority.scanoutUnchanged(d.fAuthority.cookie,p.lease.cookie)
+		|| !d.fMmio.originals(p.lease.cookie))) return fail(JobRefusal::Window,"stage_grant");
 	if (!d.fMmio.prepareEngine()) return fail(JobRefusal::Engine,"prepare_engine");
 	if (!dma.stillUsable(dma.cookie)) return fail(JobRefusal::Lease,"stage_ownership");
 	if (!d.fStage.stage(p,x,global,root,tails)) return fail(JobRefusal::Stage,"stage_context");

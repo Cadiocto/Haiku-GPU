@@ -25,6 +25,11 @@ public:
 	JobStatus poll(Check&);
 	JobStatus cancel(uint64_t client);
 	int32_t stop();
+	bool originals(uint64_t e) { return fMmio.originals(e); }
+	void requireWindowOwner(const GgttProvider* rights) {
+		fMmio.requireWindowOwner();
+		fController.bindWindowOwner(rights);
+	}
 	void traceBoot() { fController.traceBoot(); }
 	PrepareDiagnostic diagnostic() const {
 		auto result=fController.diagnostic();

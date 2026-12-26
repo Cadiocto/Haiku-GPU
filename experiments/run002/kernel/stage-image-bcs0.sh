@@ -86,6 +86,14 @@ if not re.search(r"(?m)^[ \t]*launch /bin/sh ~/config/settings/boot/UserBootscri
 
 packages=os/"build/jam/packages/Haiku"
 p=packages.read_text()
+# The pinned Intel aperture backend matches 461c:46d4 and its
+# intel_create_aperture() fills the GGTT after the stolen range. Keep
+# the bus manager required by driver.cpp. Exclude only the independent
+# writer in this disposable BCS0 package.
+gart = "AddFilesToPackage add-ons kernel busses agp_gart :\n\t<agp_gart>intel@x86,x86_64\n\t;\n"
+if p.count(gart)!=1 or p.count("<agp_gart>intel")!=1:
+    raise SystemExit("unexpected Intel aperture backend package layout")
+p=p.replace(gart,"")
 generic=re.search(r"(?m)^AddFilesToPackage add-ons kernel generic :\s*$",p)
 if not generic: raise SystemExit("Haiku generic kernel package anchor missing")
 for name in ("n150_offscreen_review","n150_display_owner","n150_platform_46d4_contract"):

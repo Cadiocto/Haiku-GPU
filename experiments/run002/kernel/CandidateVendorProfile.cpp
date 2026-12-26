@@ -3,6 +3,7 @@
 #include <kernel.h>
 #include <lock.h>
 #include "CandidateBootProfile.h"
+#include "GgttGate.h"
 #include "CandidatePlatformContract.h"
 #include "CandidateContractGate.h"
 
@@ -13,6 +14,15 @@ n150_platform_contract_info* sContract=nullptr;
 Qualified46d4 sProfile{};
 uint64_t sEpoch=0;
 bool sRevoked=false;
+// Only dropFirmware after MMIO close and VT-d cleanup may return a claim.
+struct WindowOwner {
+	GgttSpan active{},current{};
+	uint32_t ggc=0,next=0;
+	GgttOffer grant{};
+	GgttPlan plan{};
+	bool claimed=false;
+};
+WindowOwner sWindows{};
 
 bool own(uint64_t e)
 {
@@ -23,7 +33,11 @@ bool holdFirmware(void*,uint64_t e,const DmarLayout& d,const NativeScanoutInfo& 
 	mutex_lock(&sLock);
 	const bool ok=e && !sEpoch && !sRevoked && !gKernelShutdown && sContract
 		&& actual46d4(sProfile,d,scan) && sContract->retain(e,&sProfile)==B_OK;
-	if (ok) sEpoch=e;
+	if (ok) {
+		sEpoch=e;
+		sWindows.active=scan.active;
+		sWindows.ggc=scan.ggc;
+	}
 	mutex_unlock(&sLock);
 	return ok;
 }
@@ -40,7 +54,7 @@ bool dropFirmware(void*,uint64_t e)
 	mutex_lock(&sLock);
 	// A refused or revoked contract is never silently released/reused.
 	const bool ok=own(e) && sContract->check(e) && sContract->release(e)==B_OK;
-	if (ok) sEpoch=0;
+	if (ok) { sEpoch=0; sWindows=WindowOwner{}; }
 	else if (e && e==sEpoch) sRevoked=true;
 	mutex_unlock(&sLock);
 	return ok;
@@ -49,7 +63,88 @@ bool power(void* c,uint64_t e,DmaRange regs)
 {
 	return sameRange(regs,sProfile.bar0) && stillHeld(c,e);
 }
-Preflight inspect(void*,JobProof& p)
+// SCREEN_CONFIRM covers BAR2 and the backing inventory. Seal the
+// corresponding PTE pages separately using the kernel VM alias history.
+bool offerWindows(uint64_t e,uint64_t bar,uint32_t ggc,GgttSpan ceiling,
+	GgttSpan active,GgttOffer& out)
+{
+	mutex_lock(&sLock);
+	auto& o=sWindows.grant;
+	const unsigned ggms=(ggc>>6)&3;
+	const auto issue=[&] {
+		if (!own(e) || o.epoch || !sContract->check(e) || bar!=sProfile.bar0.start
+			|| ggc!=sWindows.ggc || !ggms || ggc>=0xffff
+			|| !sameSpan(ceiling,sProfile.ggttAllowed) || ceiling.bytes!=kLeaseWindow
+			|| ceiling.offset%kLeaseWindow || ceiling.offset>=(UINT64_C(1)<<30)
+			|| !sameSpan(active,sWindows.active) || !ggttSpan(active)) return false;
+		o.epoch=e;
+		const unsigned n=unsigned(ceiling.offset/kLeaseWindow)+1;
+		if (n<9 || n>(1u<<(8+ggms))) return false;
+		// Prefer a nearby alternative but sample separate bands too.
+		const unsigned ids[]={n-1,n-2,n-3,n-4,12*n/16,9*n/16,6*n/16,3*n/16};
+		for (unsigned id:ids) {
+			if (id<8 || (o.count && id>=o.index[o.count-1])) continue;
+			const GgttSpan guarded{(id-1)*kLeaseWindow,3*kLeaseWindow};
+			if (overlaps(guarded,active)) continue;
+			const uint64_t pa=bar+kGen12GttOffset+id*kGpuPage;
+			if (ggttPermit(e,pa)) o.index[o.count++]=uint16_t(id);
+		}
+		if (!sContract->check(e)) return false;
+		out=o;
+		return true;
+	}();
+	mutex_unlock(&sLock);
+	return issue;
+}
+int32_t mapWindow(uint64_t e,GgttSpan w,uint64_t pa,void** cpu)
+{
+	mutex_lock(&sLock);
+	auto& s=sWindows;
+	int32_t r=B_NOT_ALLOWED;
+	if (cpu && own(e) && s.grant.epoch==e && s.next<s.grant.count && !s.claimed
+		&& w.bytes==kLeaseWindow && w.offset==s.grant.index[s.next]*kLeaseWindow
+		&& pa==sProfile.bar0.start+kGen12GttOffset+w.offset/512 && sContract->check(e)) {
+		++s.next;
+		s.current={};
+		r=ggttMap(e,pa,cpu);
+		if (r>=0 && *cpu) s.current=w;
+	}
+	mutex_unlock(&sLock);
+	return r;
+}
+bool claimWindow(uint64_t e,GgttSpan w,GgttSpan active,const GgttPlan& plan)
+{
+	mutex_lock(&sLock);
+	auto& s=sWindows;
+	const auto commit=[&] {
+		if (!own(e) || s.claimed || s.grant.epoch!=e || !s.next
+			|| !sameSpan(w,s.current) || w.bytes!=kLeaseWindow
+			|| !sameSpan(active,s.active) || overlaps(w,active) || !sContract->check(e))
+			return false;
+		const GgttSpan uses[]={plan.context,plan.hwsp,plan.ring,plan.evidence};
+		for (unsigned i=0;i<4;++i) {
+			const auto x=uses[i];
+			if (!ggttSpan(x) || x.bytes!=(i ? 1:4)*kGpuPage || x.offset%kGpuPage
+				|| x.offset<w.offset || x.offset+x.bytes>w.offset+w.bytes-kGpuPage) return false;
+			for (unsigned j=0;j<i;++j) if (overlaps(x,uses[j])) return false;
+		}
+		s.plan=plan;
+		s.claimed=true;
+		return true;
+	}();
+	mutex_unlock(&sLock);
+	return commit;
+}
+bool holdsWindow(uint64_t e,GgttSpan w,const GgttPlan& plan)
+{
+	mutex_lock(&sLock);
+	const bool ok=own(e) && sWindows.grant.epoch==e && sWindows.claimed
+		&& sameSpan(w,sWindows.current) && sameGgttPlan(plan,sWindows.plan);
+	mutex_unlock(&sLock);
+	return ok;
+}
+const GgttProvider kWindows={offerWindows,mapWindow,claimWindow,holdsWindow};
+Preflight inspectQualified(void*,JobProof& p)
 {
 	mutex_lock(&sLock);
 	const bool ok=own(sEpoch) && sContract->check(sEpoch);
@@ -112,7 +207,7 @@ status_t qualified(CandidateBootProfile& out)
 		// the retained owner, actual ACKs, cache policy and parked GT.
 		const bool gen12=p.layout==EngineLayout::AdlNGen12Lp;
 		out.context={p.device,p.revision,gen12,gen12,gen12,gen12,gen12};
-		out.authority={nullptr,inspect,nullptr};
+		out.authority={&sWindows,inspectQualified,nullptr};
 		out.registers=p.bar0;
 		out.allowed=p.ggttAllowed;
 		out.wake={p.device,p.revision,gen12};
@@ -131,5 +226,11 @@ status_t ops(int32 op,...)
 	mutex_destroy(&sLock);
 	return B_OK;
 }
+}
+// Local linkage between the two parts of the same packaged ELF. A
+// replacement profile with an unrelated token cannot supply a grant.
+const GgttProvider* n150_copy::windowProvider(const NativeCopyAuthority& a)
+{
+	return a.cookie==&sWindows && a.inspect==inspectQualified ? &kWindows : nullptr;
 }
 n150_candidate_boot_profile gN150VendorProfile={{RENKU_N150_BOOT_PROFILE,0,ops},qualified};

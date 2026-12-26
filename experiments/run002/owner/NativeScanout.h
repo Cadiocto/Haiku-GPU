@@ -10,7 +10,8 @@ struct NativeScanoutInfo {
 	GgttSpan active;
 	ScanoutInventory backing;
 	uint32_t pciIdentity,pciSubsystem;
-	uint8_t revision;
+	uint8_t revision,pipe; // 1..4 for a verified primary, 0 if unknown
+	uint16_t ggc;
 };
 bool sampleNativeScanout(const pci_info&,int32_t panel,DmaRange stolen,uint32_t ggc,
 	NativeScanoutInfo&,int32_t* retainedArea=nullptr);

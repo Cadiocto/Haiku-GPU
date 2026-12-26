@@ -5,6 +5,7 @@
 #include "NativeVtdOwner.h"
 #include "NativeTranslatedDma.h"
 namespace n150_copy {
+const GgttProvider* windowProvider(const NativeCopyAuthority&);
 // The separately booted candidate may construct one resident instance
 // after platform qualification, never one owner per file descriptor.
 // Local callers serialize operations. No report, ioctl, fail-open defaults

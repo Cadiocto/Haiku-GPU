@@ -16,7 +16,9 @@ phases=[
     ('pte_postload','UNCERTAIN','GPU_SUBMISSION_UNCERTAIN'),
     ('pte_retirement','PUBLISHED','GPU_RETIREMENT_UNCERTAIN'),
     ('pte_restore','RETIRED','CLEANUP_FAILED')]
-chunks=trace.split('TL04_START ')[1:]
+mixed,*chunks=trace.split('TL04_START ')
+assert [s for s in mixed.splitlines() if s.startswith('n150_windows ')]==[
+    'n150_windows allowed=1 tried=1 first=127 selected=none skip=no_context reserve=none']
 assert len(chunks)==len(phases)
 for i,(chunk,expected) in enumerate(zip(chunks,phases),1):
     assert chunk.startswith(str(i)+'\n')
@@ -27,6 +29,8 @@ for i,(chunk,expected) in enumerate(zip(chunks,phases),1):
         d=dict(x.split('=',1) for x in lis[0])
         assert len(d)==len(lis[0])
         return d
+    assert extract('n150_windows')==dict(allowed='1',tried='1',first='127',selected='127',
+                                         skip='none',reserve='retained')
     final=extract('n150_final')
     prep=extract('n150_prepare')
     fail=extract('n150_platform_final')

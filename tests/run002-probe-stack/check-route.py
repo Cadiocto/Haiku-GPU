@@ -32,8 +32,17 @@ def reject(parser, text):
     raise AssertionError('unexpectedly accepted contradictory data')
 
 
+SECOND = 'allowed=8 tried=2 first=127 selected=126 skip=no_context reserve=released'
+FIRST = 'allowed=1 tried=1 first=511 selected=511 skip=none reserve=held'
+NONE = 'allowed=0 tried=0 first=none selected=none skip=no_grant reserve=none'
+FULL95 = 'allowed=1 tried=1 first=127 selected=none skip=no_context reserve=none'
+PREPARE95 = ('prepare reason=plan_ggtt preflight=ready ggtt=no_context checked=512 zero=0 '
+             'occupied=512 unstable=0 unavailable=0 longest=0 metadata=281')
+
+
 def test_capture(tmp, text, trace, *, foreign=False, fail=False, no_log=False,
-                 delayed=False, full=False, lost_early=False, partial=False, probe_failed=False):
+                 delayed=False, full=False, lost_early=False, partial=False, probe_failed=False,
+                 windows=(SECOND,), late_window=0):
     """Run the exact capture block under sh, substituting only fixture paths."""
     with tempfile.TemporaryDirectory(dir=tmp) as path:
         root = Path(path)
@@ -56,11 +65,40 @@ def test_capture(tmp, text, trace, *, foreign=False, fail=False, no_log=False,
                'if [ "$N150_EARLY_FD" = 3 ]; then echo candidate_early=NOT_RUN >&3; fi\n'
                + ('' if partial else 'cat result\n') + 'exit ' + str(rc))
         script('finddir', 'test "$1" = B_SYSTEM_LOG_DIRECTORY && pwd')
+        # A partial log may already contain everything except the windows
+        # record. Invalid records must neither end polling nor reach ROUTE.
+        delay = ('count=$(wc -l <waits)\n'
+                 'if [ "$count" -eq 1 ]; then cat markers >>syslog; fi\n'
+                 f'if [ "$count" -eq {1 + late_window} ]; then cat windows >>syslog; fi')
         script('sleep', 'test -f RENKU-N150-RUN002.txt || exit 1\n'
-               'echo wait >>waits\n' + ('cat markers >>syslog' if delayed else ':'))
+               'echo wait >>waits\n' + (delay if delayed else ':'))
+        malformed = (
+            SECOND + ' private=0xabcdef', SECOND + 'x'*256, SECOND.split(' reserve=')[0],
+            SECOND.replace('allowed=8', 'allowed=9'), SECOND.replace('allowed=8', 'allowed=1'),
+            SECOND.replace('tried=2', 'tried=02'), SECOND.replace('tried=2', 'tried=1'),
+            SECOND.replace('127', '0xabcdef'), SECOND.replace('127', '0'),
+            SECOND.replace('127', 'none'), SECOND.replace('126', '127'),
+            SECOND.replace('126', '512'), SECOND.replace('126', '-1'),
+            SECOND.replace('126', '0126'), SECOND.replace('126', 'none'),
+            SECOND.replace('no_context', 'none'), SECOND.replace('no_context', 'unstable'),
+            SECOND.replace('no_context', 'private'), SECOND.replace('released', 'denied'),
+            SECOND.replace('released', '*'), SECOND.replace('tried=', ' tried='),
+            FIRST.replace('selected=511', 'selected=510'), FIRST.replace('none', 'no_extras'),
+            NONE.replace('first=none', 'first=1'), NONE.replace('no_grant', 'no_context'),
+            FULL95.replace('no_context', 'none'), FULL95.replace('reserve=none', 'reserve=held'))
+
+        def lines(rows):
+            return ''.join(f'KERN: n150_windows {row}\n' for row in rows)
+
+        (root / 'windows').write_text(lines(windows))
         (root / 'markers').write_text(
-            'KERN: n150_prepare reason=window preflight=ready ggtt=busy checked=512 zero=0 '
+            f'KERN: n150_{PREPARE95}\n'
+            'KERN: n150_prepare reason=window preflight=ready ggtt=busy checked=512 zero=1 '
             'occupied=512 unstable=0 unavailable=0 longest=0 metadata=1\n'
+            'KERN: n150_prepare reason=window preflight=ready ggtt=busy checked=512 zero=0 '
+            'occupied=512 unstable=0 unavailable=0 longest=1 metadata=1\n'
+            'KERN: n150_prepare reason=window preflight=ready ggtt=busy checked=512 zero=512 '
+            'occupied=0 unstable=0 unavailable=0 longest=512 metadata=1\n'
             'KERN: n150_prepare reason=0xabcdef preflight=ready ggtt=busy checked=512 zero=0 '
             'occupied=512 unstable=0 unavailable=0 longest=0 metadata=1\n'
             'KERN: n150_final outcome=1 startup=0 teardown=0 elapsed_us=8009491 submitted=0 '
@@ -70,7 +108,8 @@ def test_capture(tmp, text, trace, *, foreign=False, fail=False, no_log=False,
             'KERN: n150_timing start_us=0xabcdef prepare_us=2 submit_us=0 poll_us=0 return_us=10 budget_us=90000\n'
             'KERN: n150_timing start_us=1 prepare_us=2 submit_us=0 poll_us=0 return_us=10 budget_us=99999\n'
             'KERN: n150_capture read=-3 put=-4 failed_puts=01\n'
-            'KERN: n150_capture read=private put=0 failed_puts=01\n')
+            'KERN: n150_capture read=private put=0 failed_puts=01\n'
+            + (lines(malformed) if late_window or not windows else ''))
         if lost_early:
             (root / 'RENKU-N150-EARLY.txt').mkdir()
         if not no_log:
@@ -111,6 +150,8 @@ echo '124 0xabcdef 0x111 0 0 /tmp/vesa.accelerant'""")
             saved = early.read_text()
             assert saved.startswith('capture_stage=early\n') and '\ncandidate_execution=' not in saved
             assert 'candidate_early=NOT_RUN' in saved
+            assert 'windows' not in saved
+        assert 'windows' not in actual
         if rc or partial or probe_failed or lost_early:
             assert f'candidate_report_exit={rc}\ncapture=failed' in actual, actual
             assert 'capture=complete' not in actual
@@ -138,13 +179,20 @@ echo '124 0xabcdef 0x111 0 0 /tmp/vesa.accelerant'""")
                     reject(parser, refused)
         context = side.read_text()
         assert context.endswith('route_context=end\n')
+        observations = windows if delayed and not no_log else ()
+        marker = ('unavailable' if no_log else 'missing' if not observations else
+                  'seen' if len(observations) == 1 else 'ambiguous')
+        rows = [line for line in context.splitlines() if line.startswith('windows')]
+        assert rows == (['windows ' + observations[0]] if marker == 'seen' else []) + [
+            'windows_marker=' + marker], context
         if delayed:
-            assert context.count('prepare reason=window') == 1
+            assert [line for line in context.splitlines() if line.startswith('prepare ')] == [PREPARE95]
             assert context.count('timing start_us=') == 1
             assert 'timing start_us=1 prepare_us=2 submit_us=0 poll_us=0 return_us=10 budget_us=90000' in context
             assert context.count('capture read=') == 1 and 'capture read=-3 put=-4 failed_puts=01' in context
             assert 'exercise_return_marker=nonzero' in context and 'final_marker=seen' in context
-            assert 'route_polls=2' in context and (root / 'waits').read_text() == 'wait\n'
+            polls = 4 if not windows else 2 + late_window
+            assert f'route_polls={polls}' in context and (root / 'waits').read_text() == 'wait\n'*(polls - 1)
         elif not no_log:
             assert 'exercise_return_marker=missing' in context and 'final_marker=missing' in context
             assert 'route_polls=4' in context and len((root / 'waits').read_text().splitlines()) == 3
@@ -226,6 +274,17 @@ with tempfile.TemporaryDirectory() as work:
     for options in ({}, {'delayed': True}, {'full': True}, {'lost_early': True},
                     {'partial': True}, {'probe_failed': True}):
         test_capture(work, late, pci_log, **options)
+    for late_window in (1, 2):
+        test_capture(work, late, pci_log, delayed=True, late_window=late_window)
+    for reason in ('stale', 'deadline', 'map_failed', 'denied'):
+        refused = FULL95.replace('no_context reserve=none', f'{reason} reserve=denied')
+        test_capture(work, late, pci_log, delayed=True, windows=(refused,))
+    for rows in ((), (FIRST, SECOND), (FIRST,), (FULL95,), (NONE,),
+                 (NONE.replace('no_grant', 'none'),),
+                 (SECOND.replace('no_context', 'protected').replace('released', 'retained'),),
+                 ('allowed=8 tried=8 first=8 selected=1 skip=no_extras reserve=released',)):
+        test_capture(work, late, pci_log, delayed=True, windows=rows)
+    print('PASS passive GGTT windows, late, unavailable, malformed and ambiguous syslog, per-window counts')
     elapsed, _ = execute('elapsed93', starts=1, samples=16)
     assert 'elapsed_us=8009491' in elapsed and 'samples=15 saw_running=1 last=BLOCKED' in elapsed
     assert ledger(elapsed) == 'BLOCKED'

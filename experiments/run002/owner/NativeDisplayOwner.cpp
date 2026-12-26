@@ -8,6 +8,7 @@
 #include "DisplayOwnerState.h"
 #include "NativePciLease.h"
 #include "NativeScanout.h"
+#include "GgttGate.h"
 
 namespace {
 mutex sLock;
@@ -214,7 +215,14 @@ int32_t screenLocked(uint64_t e,n150_screen_op op,bool recovery)
 			if (range.start<mem.start || range.bytes>mem.bytes
 				|| range.start-mem.start>mem.bytes-range.bytes) return N150_GATE_ALIAS;
 		}
-		return sGate->confirm(sGateToken,&sRuns);
+		const auto result=sGate->confirm(sGateToken,&sRuns);
+		if (result!=N150_GATE_OK) return result;
+		// Bind a verified, PCI-leased GTTMMADR only after the backing
+		// barrier is confirmed. No GGTT page is granted by this call.
+		const auto* gate=n150_copy::ggttGate();
+		if (!gate || !gate->bind) return N150_GATE_UNAVAILABLE;
+		return gate->bind(e,sBacking.bar0.start,sBacking.ggc)
+			? N150_GATE_OK : N150_GATE_ALIAS;
 	}
 	if (op==N150_SCREEN_CHECK) return sGate->check(sGateToken,recovery);
 	if (op==N150_SCREEN_ENTER) return sGate->enter(sGateToken,recovery);

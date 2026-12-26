@@ -37,6 +37,11 @@ struct GgttDiscovery {
 	const char* name() const;
 };
 
+struct WindowTrace {
+	unsigned allowed=0,tried=0,first=0,selected=0;
+	const char* skip="none";
+	const char* reserve="none";
+};
 class NativeGpuMmio {
 public:
 	explicit NativeGpuMmio(NativeHardwareFence f) : fFence(f),
@@ -45,6 +50,11 @@ public:
 	NativeGpuMmio(const NativeGpuMmio&) = delete;
 	NativeGpuMmio& operator=(const NativeGpuMmio&) = delete;
 	int32_t open(uint64_t epoch,GgttSpan allowed,bool allowColdMode=false);
+	void requireWindowOwner() { fManaged=true; }
+	bool managed() const { return fManaged; }
+	const char* chooseWindow(uint64_t,GgttSpan&,GgttSpan,const GgttSpan*,size_t,
+		const GgttProvider*,bool (&)[4096],GgttDiscovery&,WindowTrace&,GgttPlan&);
+	bool originals(uint64_t);
 	bool discover(uint64_t epoch,GgttSpan allowed,bool* clear,size_t count,
 		GgttDiscovery* report=nullptr);
 	GgttInstall reserve(const GgttPlan&,GgttSpan scanout,const GgttSpan* forbidden,
@@ -108,6 +118,10 @@ private:
 	GgttPlan fPlan{};
 	uint64_t fStaged[7]{};
 	const char* fMappingFault=nullptr; // sticky for this retained owner
+	bool searchTime();
+	bool fManaged=false,fSearched=false;
+	uint64_t fBegan=0,fLast=0;
+	const GgttProvider* fProvider=nullptr;
 	bool fClosing=false;
 	unsigned fWriteStep=0;
 	bool fAllowColdMode=false,fGfxAttempted=false,fStopAttempted=false;

@@ -13,6 +13,25 @@ inline EngineLayout engineLayout(const NativeScanoutInfo& live)
 	return live.pciIdentity==0x46d48086 && live.pciSubsystem==0x80391e50 && !live.revision
 		? EngineLayout::AdlNGen12Lp : EngineLayout::Unsupported;
 }
+// This ceiling is a device constraint, not permission to read even one
+// PTE. Reserve low firmware space and a full 2 MiB guard on either side
+// of the sole verified scanout.
+inline bool candidateCeiling(const NativeScanoutInfo& live,GgttSpan& out)
+{
+	const uint64_t bytes=live.bar2.bytes;
+	if (bytes<9*kLeaseWindow || bytes%kLeaseWindow || !ggttSpan(live.active)
+		|| live.active.bytes>bytes || live.active.offset>bytes-live.active.bytes
+		|| (live.active.offset|live.active.bytes)%kGpuPage) return false;
+	const uint64_t cap=UINT64_C(1)<<30;
+	uint64_t top=bytes>cap ? cap : bytes;
+	if (live.active.offset+live.active.bytes>top-2*kLeaseWindow
+		&& live.active.offset<top+kLeaseWindow) {
+		if (live.active.offset<10*kLeaseWindow) return false;
+		top=(live.active.offset/kLeaseWindow-1)*kLeaseWindow;
+	}
+	out={top-kLeaseWindow,kLeaseWindow};
+	return out.offset>=8*kLeaseWindow && out.offset<cap && !overlaps(out,live.active);
+}
 struct Qualified46d4 {
 	uint16_t device,subsystemVendor,subsystemDevice,segment;
 	uint8_t revision;

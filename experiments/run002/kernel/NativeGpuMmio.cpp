@@ -142,10 +142,14 @@ int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed,bool allowColdMode)
 		return map_physical_memory(n,at,size,B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,
 			B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA,cpu);
 	};
-	fPteArea=map("n150 leased GGTT UC",fBar+kGen12GttOffset+begin,bytes,&fPtes);
-	if (fPteArea<0) return fail(fPteArea);
-	if (!fPtes) return fail(B_BAD_DATA);
-	fMappedPteCount=bytes/sizeof(uint64_t);
+	// The cold candidate can only map through the sealed VM service
+	// at prepare. Other clients retain their original explicit span.
+	if (!fManaged) {
+		fPteArea=map("n150 leased GGTT UC",fBar+kGen12GttOffset+begin,bytes,&fPtes);
+		if (fPteArea<0) return fail(fPteArea);
+		if (!fPtes) return fail(B_BAD_DATA);
+		fMappedPteCount=bytes/sizeof(uint64_t);
+	}
 	fRegArea=map("n150 leased BCS0 UC",fBar+kEngine,4096,&fRegs);
 	if (fRegArea<0) return fail(fRegArea);
 	if (!fRegs) return fail(B_BAD_DATA);
@@ -168,6 +172,7 @@ bool NativeGpuMmio::live() const
 {
 	return !fClosing && fPci && fPciReleaseError==B_OK && fEpoch && (!gKernelShutdown || fRetiring)
 		&& fFence.heldAndPowered(fFence.cookie,fEpoch)
+		&& (!fProvider || fProvider->holds(fEpoch,fAllowed,fPlan))
 		&& exact(fPci) && bar(fPci)==fBar && cfg(fPci,0x50,2)==fGgc;
 }
 
@@ -318,6 +323,105 @@ bool NativeGpuMmio::prepareEngine()
 	return bcsIdle(this) || (fAllowColdMode && prepareColdMode());
 }
 
+bool NativeGpuMmio::searchTime()
+{
+	const uint64_t now=uint64_t(system_time());
+	if (!now || now>INT64_MAX || now<fLast || now-fBegan>=400000) {
+		fLast=UINT64_MAX;
+		return false;
+	}
+	fLast=now;
+	return true;
+}
+
+// The one-shot search runs inside prepareGuarded. No retry on an
+// inconclusive sample, ownership loss, mapping failure or timeout.
+const char* NativeGpuMmio::chooseWindow(uint64_t e,GgttSpan& allowed,GgttSpan active,
+	const GgttSpan* denied,size_t n,const GgttProvider* rights,bool (&clear)[4096],
+	GgttDiscovery& stats,WindowTrace& t,GgttPlan& plan)
+{
+	const auto fail=[&](const char* skip,const char* cause) {
+		if (t.tried<=1) t.skip=skip;
+		t.reserve="denied";
+		return cause;
+	};
+	if (!fManaged || fSearched || fProvider || fReserved || fPtes || fPteArea>=0
+		|| !same(fAllowed,allowed) || !e || e!=fEpoch || !live())
+		return fail("stale","stale_grant");
+	fSearched=true;
+	fLast=fBegan=uint64_t(system_time());
+	GgttOffer o{};
+	if (!rights || !rights->offer || !rights->map || !rights->claim || !rights->holds
+		|| !rights->offer(e,fBar,fGgc,allowed,active,o) || !o.count)
+		return fail("no_grant","no_grant");
+	if (!validOffer(o,e,allowed,active) || n>64 || (n && !denied))
+		return fail("invalid","grant_invalid");
+	for (size_t j=0;j<n;++j) if (!ggttSpan(denied[j]))
+		return fail("invalid","grant_invalid");
+	t.allowed=o.count;
+	for (unsigned i=0;i<o.count;++i) {
+		if (!searchTime()) return fail("deadline","search_deadline");
+		if (!live()) return fail("stale","stale_grant");
+		if (fPteArea>=0) {
+			if (delete_area(fPteArea)!=B_OK) return fail("cleanup","unmap_failed");
+			fPteArea=-1; fPtes=nullptr; fMappedPteCount=0;
+		}
+		const unsigned id=o.index[i];
+		const uint64_t at=fBar+kGen12GttOffset+id*kGpuPage;
+		const GgttSpan w{id*kLeaseWindow,kLeaseWindow};
+		if (!i) t.first=id;
+		++t.tried;
+		stats={};
+		if (!mmioWindow(at,kGpuPage)) return fail("invalid","grant_bounds");
+		fPteArea=rights->map(e,w,at,&fPtes);
+		if (fPteArea<0 || !fPtes || (uintptr_t(fPtes)&7))
+			return fail("map_failed","map_failed");
+		fFirstPte=w.offset/kGpuPage;
+		fMappedPteCount=512;
+		fAllowed=allowed=w;
+		if (!searchTime()) return fail("deadline","search_deadline");
+		if (!discover(e,w,clear,512,&stats)) {
+			if (fLast==UINT64_MAX) return fail("deadline","search_deadline");
+			return fail(stats.reason==GgttProbe::PteChanging ? "unstable"
+				: stats.reason==GgttProbe::PteUnavailable ? "unavailable"
+				: stats.reason==GgttProbe::OwnerLost ? "stale":"engine","discover");
+		}
+		// Leave a guard at the end even if the whole page sampled clear.
+		// Keep the raw counters unchanged for the selected/last window.
+		clear[511]=false;
+		const bool found=planGgtt(w,active,denied,n,clear,512,plan);
+		if (!searchTime()) return fail("deadline","search_deadline");
+		if (!live()) return fail("stale","stale_grant");
+		if (found) {
+			if (!rights->claim(e,w,active,plan)) return fail("denied","claim_denied");
+			fPlan=plan;
+			fProvider=rights;
+			t.selected=id;
+			t.reserve="held";
+			return nullptr;
+		}
+		if (!i) t.skip=stats.reason==GgttProbe::Ready ? "protected":stats.name();
+	}
+	// Preserve the original plan_ggtt refusal in CopyJob, including
+	// preflight=ready. No claim means broker.stillOwned also refuses.
+	return nullptr;
+}
+bool NativeGpuMmio::originals(uint64_t e)
+{
+	if (!fManaged || !fProvider || !e || e!=fEpoch || fReserved || !live()) return false;
+	const auto* cpu=static_cast<const volatile uint64_t*>(fPtes);
+	for (unsigned i=0;i<7;++i) {
+		const uint64_t at=i==0 ? fPlan.ring.offset : i==1 ? fPlan.hwsp.offset
+			: i==2 ? fPlan.evidence.offset : fPlan.context.offset+(i-3)*kGpuPage;
+		uint64_t index;
+		if (!pteIndex(at,1,index) || cpu[index] || cpu[index]) {
+			fMappingFault="pte_original";
+			return false;
+		}
+	}
+	return live();
+}
+
 bool NativeGpuMmio::discover(uint64_t epoch,GgttSpan allowed,bool* clear,size_t count,
 	GgttDiscovery* report)
 {
@@ -344,7 +448,7 @@ bool NativeGpuMmio::discover(uint64_t epoch,GgttSpan allowed,bool* clear,size_t 
 	const auto* first=static_cast<const volatile uint64_t*>(fPtes)+relative;
 	uint32_t run=0;
 	for (size_t i=0;i<count;) {
-		if (!live()) {
+		if ((fManaged && !searchTime()) || !live()) {
 			stats.reason=GgttProbe::OwnerLost;
 			return false;
 		}
@@ -370,7 +474,8 @@ GgttInstall NativeGpuMmio::reserve(const GgttPlan& plan,GgttSpan scanout,
 {
 	if (!fPtes || !fRegs || !fFlush || !live()) return GgttInstall::Refused;
 	if (fReserved) return GgttInstall::CleanupRequired;
-	if (!bcsIdle(this)) return GgttInstall::Refused;
+	if (!bcsIdle(this) || (fManaged && (!sameGgttPlan(fPlan,plan)
+		|| !originals(fEpoch)))) return GgttInstall::Refused;
 	fPlan=plan;
 	const auto r=fReservation.install(plan,scanout,forbidden,count,entries);
 	fReserved=r!=GgttInstall::Refused;
@@ -583,7 +688,9 @@ BcsBroker NativeGpuMmio::broker()
 		[](void* c,const BcsLease& lease,const BcsProfile&,const GgttPlan& plan) {
 			auto& d=*static_cast<NativeGpuMmio*>(c);
 			return lease.cookie==d.fEpoch && !d.fRetiring && d.guarded(false,[&] {
-				return d.live() && (!d.fReserved || (same(plan.ring,d.fPlan.ring)
+				return d.live() && (!d.fManaged || (d.fProvider && sameGgttPlan(plan,d.fPlan)
+					&& (d.fReserved || d.originals(lease.cookie))))
+					&& (!d.fReserved || (same(plan.ring,d.fPlan.ring)
 					&& same(plan.hwsp,d.fPlan.hwsp) && same(plan.evidence,d.fPlan.evidence)
 					&& same(plan.context,d.fPlan.context)
 					&& d.stagedIntact(d.fLoadConfirmed ? "pte_postload":"pte_owner")));
@@ -641,6 +748,7 @@ int32_t NativeGpuMmio::close()
 	fClosing=false;
 	fFirstPte=0;
 	fAllowed={};
+	fProvider=nullptr;
 	fEpoch=0;
 	return B_OK;
 }

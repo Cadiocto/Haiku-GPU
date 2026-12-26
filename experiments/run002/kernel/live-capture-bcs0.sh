@@ -8,6 +8,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		# Whitelist the fixed, address-free preparation schema. Ignore a
 		# truncated, translated, extended or otherwise unrecognised record.
 		n150_prepare_summary() (
+			LC_ALL=C
 			[ "${#1}" -le 256 ] || return 1
 			IFS=' '
 			set -- $1
@@ -20,13 +21,70 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 						case "$value" in ''|*[!a-z_0-9]*|*0x*|[0-9]*) return 1 ;; esac
 						[ "${#value}" -le 48 ] || return 1 ;;
 					*)
-						case "$value" in ''|*[!0-9]*) return 1 ;; esac
-						[ "${#value}" -le 3 ] && [ "$value" -le 512 ] || return 1 ;;
+						case "$value" in ''|*[!0-9]*|0?*) return 1 ;; esac
+						[ "${#value}" -le 3 ] && [ "$value" -le 512 ] || return 1
+						case "$key" in
+							checked) checked=$value ;;
+							zero) zero=$value ;;
+							occupied) occupied=$value ;;
+							unstable) unstable=$value ;;
+							unavailable) unavailable=$value ;;
+							longest) [ "$value" -le "$zero" ] || return 1 ;;
+							metadata) [ "$value" -le "$occupied" ] || return 1 ;;
+						esac ;;
 				esac
 				row="$row $key=$value"
 				shift
 			done
+			# One window's counters only. Never sum across skipped windows.
+			[ "$((zero + occupied + unstable + unavailable))" -eq "$checked" ] || return 1
 			printf '%s\n' "$row"
+		)
+		# These public indices describe one observation, never a lease.
+		# Whitelist the kernel format before testing any numeric relationship.
+		n150_windows_summary() (
+			LC_ALL=C
+			[ "${#1}" -le 128 ] || return 1
+			IFS=' '
+			input=$1
+			set -- $input
+			[ "$#" -eq 6 ] || return 1
+			allowed=${1#allowed=} tried=${2#tried=} first=${3#first=}
+			selected=${4#selected=} skip=${5#skip=} reserve=${6#reserve=}
+			row="allowed=$allowed tried=$tried first=$first selected=$selected skip=$skip reserve=$reserve"
+			[ "$input" = "$row" ] || return 1
+			case "$allowed:$tried" in [0-8]:[0-8]) ;; *) return 1 ;; esac
+			[ "$tried" -le "$allowed" ] || return 1
+			for index in "$first" "$selected"; do
+				case "$index" in
+					none) ;;
+					[1-9]|[1-9][0-9]|[1-9][0-9][0-9]) [ "$index" -le 511 ] || return 1 ;;
+					*) return 1 ;;
+				esac
+			done
+			case "$skip" in
+				no_context|no_extras|protected) [ "$tried" -gt 0 ] || return 1 ;;
+				none|no_grant|stale|deadline|map_failed|unavailable|unstable|engine|denied|invalid|cleanup)
+					[ "$tried" -le 1 ] || return 1 ;;
+				*) return 1 ;;
+			esac
+			if [ "$tried" -eq 0 ]; then
+				[ "$first" = none ] || return 1
+			else
+				[ "$first" != none ] || return 1
+			fi
+			if [ "$selected" = none ]; then
+				case "$reserve" in none|denied) ;; *) return 1 ;; esac
+				[ "$skip" != none ] || [ "$tried:$reserve" = 0:none ] || return 1
+			else
+				case "$reserve" in held|released|retained) ;; *) return 1 ;; esac
+				if [ "$tried" -eq 1 ]; then
+					[ "$selected:$skip" = "$first:none" ] || return 1
+				else
+					[ "$tried" -gt 1 ] && [ "$selected" != "$first" ] || return 1
+				fi
+			fi
+			printf 'windows %s\n' "$row"
 		)
 		# Passive context only. Reject opaque or extended syslog text.
 		n150_trace_summary() (
@@ -93,19 +151,23 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			while :; do
 				logdir=$(/system/bin/finddir B_SYSTEM_LOG_DIRECTORY 2>/dev/null) || logdir=
 				if [ -n "$logdir" ] && [ -f "$logdir/syslog" ] && [ -r "$logdir/syslog" ]; then
-					finished=0 prepared=0 terminal=0 timing=0
+					finished=0 prepared=0 terminal=0 timing=0 windows=0
 					while IFS= read -r line; do
 						case "$line" in
 							*'n150_final outcome='*) terminal=1 ;;
-							*'n150_timing start_us='*) timing=1 ;;
-							*'n150_prepare reason='*) prepared=1 ;;
+							*'n150_timing start_us='*)
+								n150_trace_summary timing "${line##*n150_timing }" >/dev/null && timing=1 ;;
+							*'n150_windows allowed='*)
+								n150_windows_summary "${line#*n150_windows }" >/dev/null && windows=1 ;;
+							*'n150_prepare reason='*)
+								n150_prepare_summary "${line##*n150_prepare }" >/dev/null && prepared=1 ;;
 							*'n150_route stage=exercise_return status='*)
 								status=${line##* status=}
 								case "${status#-}" in ''|*[!0-9]*) continue ;; esac
 								[ "${#status}" -le 11 ] && finished=1 ;;
 						esac
 					done <"$logdir/syslog"
-					[ "$finished:$terminal:$prepared:$timing" != 1:1:1:1 ] || break
+					[ "$finished:$terminal:$prepared:$timing:$windows" != 1:1:1:1:1 ] || break
 				fi
 				[ "$poll" -lt 3 ] || break
 				sleep 1 2>/dev/null || break
@@ -113,6 +175,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			done
 			final=missing
 			returned=missing
+			windows=missing
 			if [ -n "$logdir" ] && [ -f "$logdir/syslog" ] && [ -r "$logdir/syslog" ]; then
 				printf '%s\n' 'syslog=readable' 'syslog_scope=unverified_boot'
 				while IFS= read -r line; do
@@ -123,6 +186,16 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							final=seen ;;
 						*'n150_timing start_us='*)
 							n150_trace_summary timing "${line##*n150_timing }" || continue ;;
+						*'n150_windows allowed='*)
+							observation=$(n150_windows_summary "${line#*n150_windows }") || continue
+							# The log may contain multiple boots. Do not select one
+							# or combine their counters into a synthetic report.
+							if [ "$windows" = missing ]; then
+								windows=seen
+								window_row=$observation
+							else
+								windows=ambiguous
+							fi ;;
 						*'n150_capture read='*)
 							n150_trace_summary capture "${line##*n150_capture }" || continue ;;
 						*'n150_platform_final '*) printf '%s\n' 'platform_marker=seen' ;;
@@ -164,8 +237,11 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			else
 				final=unavailable
 				returned=unavailable
+				windows=unavailable
 				printf '%s\n' 'syslog=unavailable'
 			fi
+			if [ "$windows" = seen ]; then printf '%s\n' "$window_row" || return 1; fi
+			printf 'windows_marker=%s\n' "$windows" || return 1
 			printf 'route_polls=%u\nexercise_return_marker=%s\nfinal_marker=%s\n' \
 				"$((poll + 1))" "$returned" "$final" || return 1
 			printf '%s\n' 'route_context=end'

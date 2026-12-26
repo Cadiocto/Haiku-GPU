@@ -83,7 +83,7 @@ kernel_files=(
 	Run002ReportDriver.cpp Run002Module.bcs0.cpp n150-report.cpp n150-candidate-report.cpp
 )
 owner_files=(
-	ScanoutGate.h NativeDisplayOwner.h NativeDisplayOwner.cpp DisplayOwnerState.h DisplayPublisher.inc
+	ScanoutGate.h GgttGate.h NativeDisplayOwner.h NativeDisplayOwner.cpp DisplayOwnerState.h DisplayPublisher.inc
 	NativeScanout.h NativeScanout.cpp CandidateBootExercise.h CandidateBootResult.h
 	CandidateContractGate.h
 )

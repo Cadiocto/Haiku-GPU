@@ -164,6 +164,103 @@ static void raceBacking(bool after)
     assert(service->finish(token)==(after ? N150_GATE_RETURNED_REVOKED : 0));
 }
 
+static void ggttScenario(const char* which)
+{
+    constexpr uint64_t bar=0x90000000, table=bar+0x800000, first=table+127*page;
+    constexpr uint64_t second=first-page;
+    assert(reservation==&n150_gate::sGgttService && reservation->version==1);
+    auto& gate=*reservation;
+    inventory.aperture={kBase,256u<<20};
+    void* cpu=nullptr;
+    assert(!gate.bind(11,bar,64) && !gate.permit(11,first) && gate.map(11,first,&cpu)<0);
+    if (!strcmp(which,"ggtt-history")) assert(mapPanel(first,page,48)>0);
+    assert(take()==0 && !gate.bind(11,bar,64) && !gate.permit(11,first));
+    assert(service->confirm(token,&inventory)==0);
+    assert(!gate.bind(10,bar,64) && !gate.bind(11,bar+page,64));
+    assert(!gate.bind(11,bar,0) && !gate.bind(11,kBase,64));
+    if (!strcmp(which,"ggtt-before-bind")) assert(mapPanel(first,page,48)>0);
+    assert(gate.bind(11,bar,64) && !gate.bind(11,bar,128));
+    assert(!gate.permit(11,first) && service->enter(token,true)==0);
+    assert(!gate.permit(11,first) && service->leave(token,true)==0);
+    assert(service->enter(token,false)==0);
+    assert(!gate.permit(10,first) && !gate.permit(11,first+1));
+    assert(!gate.permit(11,table) && !gate.permit(11,table+page));
+    assert(!gate.permit(11,table-page) && !gate.permit(11,first+page));
+    assert(!gate.permit(11,table+(2u<<20)) && !gate.permit(11,UINT64_MAX-page+1));
+    assert(gate.map(11,first,&cpu)<0);
+    if (!strcmp(which,"ggtt-mark-first") || !strcmp(which,"ggtt-mark-last")) {
+        const bool after=!strcmp(which,"ggtt-mark-first");
+        stopAtMark=int(after);
+        int id=-1;
+        std::thread racing([&]{ id=mapPanel(first,page,48); });
+        {
+            std::unique_lock<std::mutex> l(eventLock);
+            changed.wait(l,[]{return blocked;});
+        }
+        assert(gate.permit(11,first)==!after);
+        {
+            std::lock_guard<std::mutex> l(eventLock); released=true; changed.notify_all();
+        }
+        racing.join();
+        assert(id==B_NOT_ALLOWED && service->leave(token,false)==0 && service->finish(token)==0);
+        return;
+    }
+    const bool prior=!strcmp(which,"ggtt-history") || !strcmp(which,"ggtt-before-bind")
+        || !strcmp(which,"ggtt-before-permit");
+    if (!strcmp(which,"ggtt-before-permit")) {
+        const int id=mapPanel(first,page,48);
+        assert(id>0 && vm_delete_area(1,id,true)==0);
+    }
+    assert(gate.permit(11,first)==!prior);
+    assert(!gate.permit(11,first) && !gate.bind(11,bar,64));
+    assert(gate.permit(11,second));
+    assert(!gate.permit(11,second) && gate.map(12,second,&cpu)<0);
+    if (prior) assert(gate.map(11,first,&cpu)<0);
+    if (!strcmp(which,"ggtt-cap")) {
+        for (unsigned i=2;i<n150_gate::kGgttSlots;++i) assert(gate.permit(11,first-i*page));
+        assert(!gate.permit(11,first-n150_gate::kGgttSlots*page));
+    }
+    if (!strcmp(which,"ggtt-revoke")) {
+        n150_gate::emergency();
+        assert(gate.map(11,second,&cpu)<0 && !gate.permit(11,second-page));
+        assert(service->leave(token,false)==N150_GATE_LOST);
+        assert(service->finish(token)==N150_GATE_RETURNED_REVOKED);
+        return;
+    }
+    if (!strcmp(which,"ggtt-failure")) {
+        failMapAfter=0;
+        assert(gate.map(11,second,&cpu)<0 && !cpu && !reservations && areas[areaCount].id==-1);
+        assert(gate.map(11,second,&cpu)<0 && service->leave(token,false)==0 && service->finish(token)==0);
+        return;
+    }
+    assert(service->leave(token,false)==0 && gate.map(11,second,&cpu)<0);
+    assert(service->enter(token,false)==0);
+    const int id=gate.map(11,second,&cpu);
+    assert(id>0 && cpu && areas[id].size==page && areas[id].type==B_UNCACHED_MEMORY);
+    assert(areas[id].protection==48 && areas[id].cache->base==second);
+    assert(gate.map(11,first,&cpu)<0 && service->leave(token,false)==0);
+    assert(gate.map(11,second,&cpu)<0 && !cpu && !gate.permit(11,second-page));
+    assert(service->finish(token)==N150_GATE_BUSY);
+    assert(vm_set_area_memory_type(id,second,B_WRITE_COMBINING_MEMORY)==B_NOT_ALLOWED);
+    assert(vm_change_clones_to_null_areas(id)==B_NOT_ALLOWED && clonePanel(id)==B_NOT_ALLOWED);
+    // Generic mapping, including exact kernel UC and vector aliases, must
+    // be rejected independently of name, access flags or alignment.
+    assert(map_physical_memory("n150 leased GGTT UC",second,page,
+        B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,48,&cpu)==B_NOT_ALLOWED);
+    assert(mapPanel(second-1,2,48)==B_NOT_ALLOWED && mapPanel(second+page-1,2,48)==B_NOT_ALLOWED);
+    generic_io_vec vec[2]={{second-page,page},{second,page}};
+    assert(vm_map_physical_memory_vecs(1,"vec",&cpu,4,nullptr,3,vec,2)==B_NOT_ALLOWED);
+    assert(vm_memset_physical(second,0,1)==B_NOT_ALLOWED);
+    assert(vm_memcpy_to_physical(second,pixels,page,false)==B_NOT_ALLOWED);
+    assert(vm_delete_area(1,id,false)!=B_OK && service->finish(token)==N150_GATE_BUSY);
+    assert(vm_delete_area(1,id,true)==0 && service->finish(token)==0);
+    assert(gate.map(11,second,&cpu)<0 && mapPanel(second,page,48)==B_NOT_ALLOWED);
+    // Even reusing the display epoch cannot replay a consumed grant.
+    hold();
+    assert(!gate.bind(11,bar,64) && !gate.permit(11,second-page));
+    assert(gate.map(11,first,&cpu)<0 && service->finish(token)==0);
+}
+
 int main(int argc,char** argv)
 {
     assert(argc==2);
@@ -186,7 +283,9 @@ int main(int argc,char** argv)
         std::puts("GOP no-service PASS missing boot item, GOP still fenced");
         return 0;
     }
-    if (!strcmp(which,"glyph")) {
+    if (!strncmp(which,"ggtt-",5)) {
+        ggttScenario(which);
+    } else if (!strcmp(which,"glyph")) {
         hold();
         uint8 before=pixels[0];
         console_put_glyph(0,0,'A',0x10);

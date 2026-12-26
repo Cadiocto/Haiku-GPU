@@ -252,6 +252,18 @@ void emitFinal()
 	if (t.firstRead || t.failedPuts)
 		dprintf("n150_capture read=%d put=%d failed_puts=%02x\n",
 			int(t.firstRead),int(t.firstPut),t.failedPuts);
+	const auto& w=p.windows;
+	// Indices are in 1..511. Do not log addresses or PTE contents.
+	const auto index=[](unsigned id,char (&out)[4]) -> const char* {
+		if (!id || id>511) return "none";
+		unsigned i=3;
+		out[i]=0;
+		do { out[--i]=char('0'+id%10); id/=10; } while (id);
+		return out+i;
+	};
+	char a[4],b[4];
+	dprintf("n150_windows allowed=%u tried=%u first=%s selected=%s skip=%s reserve=%s\n",
+		w.allowed,w.tried,index(w.first,a),index(w.selected,b),w.skip,w.reserve);
 }
 
 status_t launch()
@@ -361,6 +373,8 @@ status_t launch()
 	}
 	if (sOwner) {
 		const status_t localClose=sOwner->close();
+		if (prepare.windows.selected)
+			prepare.windows.reserve=localClose==B_OK ? "released":"retained";
 		result.teardown=n150_candidate_close_status(localClose,retained,B_BUSY);
 		retained=result.teardown!=B_OK;
 	} else {

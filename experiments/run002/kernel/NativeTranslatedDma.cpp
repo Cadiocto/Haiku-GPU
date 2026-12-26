@@ -610,6 +610,12 @@ bool NativeTranslatedDma::seal()
 	bool activated=false;
 	setDmaState(N150_DMA_ATTEMPTED);
 	const bool admitted=guarded(false,[&] {
+		// VM allocation, table sync and GT park can all outlast a
+		// sample. Recheck under the same pin before touching the root.
+		if (fBeforeSwitch && !fBeforeSwitch(fGuardCookie,e)) {
+			latchFailure(N150_FAIL_STAGE_ACQUIRE_POLICY,N150_FAIL_APERTURE_UNAVAILABLE,B_NOT_ALLOWED);
+			return false;
+		}
 		activated=fRegisters.activate(fImage.fRoot,fImage.fAw);
 		return activated;
 	});

@@ -9,6 +9,10 @@ CandidateEngineOwner::CandidateEngineOwner(NativeVtdPlatform vtd,NativePowerOwne
 	  fTranslated(fIdentity,handoff),
 	  fSession(dmaSession(fTranslated),power,fence,profile,gatedAuthority(this))
 {
+	fSession.requireWindowOwner(windowProvider(fPlatform));
+	fTranslated.bindPreSwitch(&fSession,[](void* session,uint64_t epoch) {
+		return static_cast<NativeCopySession*>(session)->originals(epoch);
+	});
 }
 NativeCopyAuthority CandidateEngineOwner::gatedAuthority(CandidateEngineOwner* self)
 {
@@ -18,7 +22,8 @@ NativeCopyAuthority CandidateEngineOwner::gatedAuthority(CandidateEngineOwner* s
 			if (!owner.fPlatform.inspect) return Preflight::NoOwner;
 			const auto r=owner.fPlatform.inspect(owner.fPlatform.cookie,proof);
 			if (r!=Preflight::Ready) return r;
-			proof.lease.cookie=owner.fIdentity.token();
+			if (!proof.lease.cookie || proof.lease.cookie!=owner.fIdentity.token())
+				return Preflight::NoOwner;
 			GgttSpan active{};
 			if (!owner.fIdentity.scanoutStillHeld(proof.lease.cookie,&active))
 				return Preflight::ScanoutUnverified;

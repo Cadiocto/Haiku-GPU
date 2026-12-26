@@ -111,6 +111,10 @@ def console(s):
 			&n150_gate::sService, sizeof(n150_gate::sService));
 		if (installed != B_OK)
 			return installed;
+		installed = add_boot_item(RENKU_GGTT_GATE_ITEM,
+			&n150_gate::sGgttService, sizeof(n150_gate::sGgttService));
+		if (installed != B_OK)
+			return installed;
 	}''')
     # This dedicated map was committed only after strong WC succeeded.
     # Do not request a second memory-type operation after module startup.
@@ -131,11 +135,11 @@ def vm(s):
     body = s[start:stop]
     signature = body[:body.index('\n{')]
     body = sub(body, signature, 'static ' + signature.replace(
-        'vm_map_physical_memory(', 'map_device_pages(')[:-1] + ', bool console)')
+        'vm_map_physical_memory(', 'map_device_pages(')[:-1] + ', bool console, unsigned ggttSlot)')
     body = sub(body, '\t// if the physical address is somewhat inside a page,',
                '''	n150_gate::DeviceMap gate;
 	if (!gate.allow(console, team == VMAddressSpace::KernelID(), alreadyWired,
-			physicalAddress, size, addressSpec, protection))
+			physicalAddress, size, addressSpec, protection, ggttSlot))
 		return B_NOT_ALLOWED;
 
 	// if the physical address is somewhat inside a page,''')
@@ -159,7 +163,7 @@ def vm(s):
     s = s[:start] + body + signature + '''
 {
 	return map_device_pages(team, name, _address, addressSpec, size,
-		protection, physicalAddress, alreadyWired, false);
+		protection, physicalAddress, alreadyWired, false, n150_gate::kGgttSlots);
 }
 
 
@@ -168,7 +172,16 @@ n150_gate::mapConsole(phys_addr_t start, size_t size, void** address)
 {
 	return map_device_pages(VMAddressSpace::KernelID(), "frame buffer",
 		address, B_ANY_KERNEL_ADDRESS | B_WRITE_COMBINING_MEMORY, size,
-		B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA, start, false, true);
+		B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA, start, false, true, n150_gate::kGgttSlots);
+}
+
+
+int32_t
+n150_gate::mapGgttPage(unsigned slot, uint64_t pa, void** cpu)
+{
+	return map_device_pages(VMAddressSpace::KernelID(), "n150 leased GGTT UC",
+		cpu, B_ANY_KERNEL_ADDRESS | B_UNCACHED_MEMORY, B_PAGE_SIZE,
+		B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA, pa, false, false, slot);
 }
 
 
@@ -263,7 +276,8 @@ n150_gate::mapConsole(phys_addr_t start, size_t size, void** address)
 			}""")
     s = sub(s, '\tVMCache* cache = vm_area_get_locked_cache(fromArea);',
             """	if (n150_gate::known(areaId)
-		&& (areaId == n150_gate::get(n150_gate::state.gop)
+		&& (n150_gate::ggttSlot(areaId) < n150_gate::kGgttSlots
+			|| areaId == n150_gate::get(n150_gate::state.gop)
 			|| toCache->type != CACHE_TYPE_NULL))
 		return B_NOT_ALLOWED;
 	VMCache* cache = vm_area_get_locked_cache(fromArea);""")
@@ -283,11 +297,16 @@ n150_gate::mapConsole(phys_addr_t start, size_t size, void** address)
         s = sub(s, anchor, indent + 'if (n150_gate::known(' + key + '))\n'
                 + indent + '\treturn B_NOT_ALLOWED;\n' + anchor)
     s = sub(s, '\tdelete_area(locker.AddressSpace(), area, false);\n\treturn B_OK;',
-            '''	const bool panel = n150_gate::known(id);
+            '''	const bool pte = n150_gate::ggttSlot(id) < n150_gate::kGgttSlots;
+	if (pte && !kernel)
+		return B_NOT_ALLOWED;
+	const bool panel = !pte && n150_gate::known(id);
 	if (panel && (!kernel || id == n150_gate::get(n150_gate::state.gop)
 		|| !n150_gate::beginChange(true)))
 		return B_NOT_ALLOWED;
 	delete_area(locker.AddressSpace(), area, false);
+	if (pte)
+		n150_gate::removedGgttArea(id);
 	if (panel) {
 		const bool removed = n150_gate::unmapped(id);
 		n150_gate::clear(n150_gate::Changing);

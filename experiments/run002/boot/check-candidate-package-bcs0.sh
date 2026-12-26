@@ -49,6 +49,14 @@ require_one() {
 	}
 }
 require_one kernel_x86_64
+require_one add-ons/kernel/bus_managers/agp_gart
+if grep -Eq '^add-ons/kernel/busses/agp_gart/.+' "$evidence/HPKG-PATHS.txt"; then
+	echo "competing aperture backend in candidate HPKG" >&2
+	exit 1
+else
+	test "$?" -eq 1
+fi
+printf 'BCS0_AGP_MANAGER=PRESENT\nBCS0_GART_BACKEND=ABSENT\n'
 for path in "$candidate" "$module" "$platform" "$display" "$report_driver" \
 	"$report_app" "$candidate_app" "$accelerant" "$n150_accelerant" "$app_server"; do
 	require_one "$path"

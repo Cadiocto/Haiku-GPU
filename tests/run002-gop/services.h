@@ -250,6 +250,7 @@ static void map_page(VMArea*,vm_page*,uint64_t,uint32,vm_page_reservation*) {}
 static bool wait_if_area_is_wired(VMArea*,AddressSpaceWriteLocker*,AreaCacheLocker*) { return false; }
 #if OLD
 #include "old-vm.inc"
+int32_t n150_gate::mapGgttPage(unsigned,uint64_t,void**) { return B_NOT_ALLOWED; }
 #elif BAD_MAP
 #include "bad-map.inc"
 #elif BAD_REVOKE
@@ -306,9 +307,13 @@ static bool debug_screen_output_enabled() { return false; }
 static bool failInstall;
 static void* fbRecord=nullptr;
 static n150_scanout_gate* service=nullptr;
+static n150_ggtt_gate* reservation=nullptr;
 static int add_boot_item(const char* name,void* p,size_t bytes)
 {
     if (!strcmp(name,FRAME_BUFFER_BOOT_INFO)) fbRecord=p;
+    if (!strcmp(name,RENKU_GGTT_GATE_ITEM)) {
+        assert(bytes==sizeof(*reservation)); reservation=(n150_ggtt_gate*)p;
+    }
     if (!strcmp(name,RENKU_SCANOUT_GATE_ITEM)) {
         if (failInstall) return B_ERROR;
         assert(bytes==sizeof(*service)); service=(n150_scanout_gate*)p;

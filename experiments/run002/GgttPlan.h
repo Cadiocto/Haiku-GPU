@@ -64,5 +64,41 @@ inline bool planGgtt(GgttSpan allowed, GgttSpan scanout,
 	out = {selected[1], selected[2], selected[3], selected[0]};
 	return true;
 }
+// Only the cold display owner may supply these operations. The array
+// carries indices, never CPU pointers or firmware-supplied physical bases.
+constexpr uint64_t kLeaseWindow=UINT64_C(2)<<20;
+struct GgttOffer {
+	uint64_t epoch=0;
+	uint16_t count=0, index[8]{};
+};
+inline bool sameSpan(GgttSpan x,GgttSpan y)
+{
+	return x.offset==y.offset && x.bytes==y.bytes;
+}
+inline bool sameGgttPlan(const GgttPlan& x,const GgttPlan& y)
+{
+	return sameSpan(x.context,y.context) && sameSpan(x.ring,y.ring)
+		&& sameSpan(x.hwsp,y.hwsp) && sameSpan(x.evidence,y.evidence);
+}
+inline bool validOffer(const GgttOffer& o,uint64_t epoch,GgttSpan limit,GgttSpan active)
+{
+	if (!epoch || epoch!=o.epoch || !o.count || o.count>8 || !ggttSpan(limit)
+		|| limit.bytes!=kLeaseWindow || limit.offset%kLeaseWindow
+		|| limit.offset>=(UINT64_C(1)<<30) || !ggttSpan(active)) return false;
+	for (unsigned i=0;i<o.count;++i) {
+		const GgttSpan w{o.index[i]*kLeaseWindow,kLeaseWindow};
+		if (o.index[i]<8 || w.offset>limit.offset || overlaps(w,active)
+			|| (i && o.index[i]>=o.index[i-1])) return false;
+	}
+	return true;
+}
+// Private operations shared in the offscreen driver, never in the
+// platform contract, probe or report ABI.
+struct GgttProvider {
+	bool (*offer)(uint64_t,uint64_t,uint32_t,GgttSpan,GgttSpan,GgttOffer&);
+	int32_t (*map)(uint64_t,GgttSpan,uint64_t,void**);
+	bool (*claim)(uint64_t,GgttSpan,GgttSpan,const GgttPlan&);
+	bool (*holds)(uint64_t,GgttSpan,const GgttPlan&);
+};
 } // namespace n150_copy
 #endif
