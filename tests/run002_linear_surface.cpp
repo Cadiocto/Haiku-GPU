@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "../experiments/run002/media/gmmlib/LinearSurface.h"
 #include "../experiments/run002/media/Run002SurfaceQueue.h"
+#include "run002_yuv_reference.h"
 #include <assert.h>
 #include <string.h>
 #include <initializer_list>
@@ -10,6 +11,86 @@ using n150_media::validLinearSurface;
 using n150_media::LinearStorage;
 using n150_media::matchesPlanar420;
 using Queue=n150_media::SurfaceQueue<3>;
+
+static void checkFence(const LinearStorage (&pool)[3],const uint8_t* ref,size_t bytes)
+{
+	using C=Queue::Completion;
+	using E=Queue::Event;
+	using S=Queue::Status;
+	using M=n150_media::SdrMatrix;
+	Queue queue,other;
+	struct Owner {
+		Queue::Ticket ticket;
+		S status;
+		const uint8_t* base;
+		unsigned observations;
+	} owner{{},S::Pending,pool[0].base,0};
+	const Queue::Producer producer{&owner,[](void* cookie,Queue::Ticket ticket,
+		const LinearStorage& storage) {
+		auto& f=*static_cast<Owner*>(cookie);
+		assert(ticket.owner==f.ticket.owner && ticket.serial==f.ticket.serial);
+		assert(storage.base==f.base);
+		++f.observations;
+		return f.status;
+	}};
+	auto& t=owner.ticket;
+	LinearStorage slot{};
+	Queue::Frame frame{};
+	int64_t wait=0;
+	assert(queue.configure(pool) && !queue.beginFenced(0,{},t,slot));
+	assert(queue.beginFenced(0,producer,t,slot));
+	const auto old=t;
+	assert(other.completeFenced(t,ref,bytes)==C::Invalid);
+	assert(queue.complete(t,ref,bytes)==C::Invalid && !queue.cancel(t));
+	assert(queue.poll(0,1000,false,wait,frame)==E::Pending);
+	assert(queue.completeFenced(t,nullptr,0)==C::Pending);
+	queue.seek();
+	owner.status=S(99);
+	assert(queue.completeFenced(t,nullptr,0)==C::Pending);
+	assert(!queue.close() && !queue.configure(pool) && !queue.cancel(t));
+	Queue::Ticket next;
+	assert(queue.begin(0,next,slot) && slot.base!=pool[0].base && queue.cancel(next));
+	owner.status=S::CpuVisible;
+	assert(queue.completeFenced(t,nullptr,0)==C::Discarded);
+	assert(queue.beginFenced(0,producer,t,slot));
+	assert(queue.completeFenced(old,ref,bytes)==C::Invalid);
+	owner.status=S::FailedAndRetired;
+	assert(queue.completeFenced(t,nullptr,0)==C::Failed && queue.idle());
+	assert(queue.begin(0,next,slot) && queue.beginFenced(0,producer,t,slot));
+	uint8_t saved[54];
+	memcpy(saved,slot.base,bytes);
+	memcpy(slot.base,ref,bytes);
+	assert(queue.complete(next,slot.base,bytes)==C::Mismatch);
+	memcpy(slot.base,saved,bytes);
+	owner.base=slot.base;
+	assert(queue.completeFenced(t,nullptr,0)==C::Failed);
+	owner.base=pool[0].base;
+	assert(queue.beginFenced(0,producer,t,slot));
+	owner.status=S::CpuVisible;
+	assert(queue.completeFenced(t,ref,bytes)==C::Ready);
+	assert(queue.completeFenced(t,ref,bytes)==C::Invalid && owner.observations==6);
+
+	uint8_t pixels[3*24];
+	memset(pixels,0xcc,sizeof(pixels));
+	assert(!queue.copyBgra(t,M::Limited709,pixels,sizeof(pixels),24));
+	assert(queue.poll(0,1000,false,wait,frame)==E::Display);
+	assert(!queue.copyBgra(t,M::Limited709,pixels,67,24));
+	assert(!queue.copyBgra(t,M::Limited709,pixels,sizeof(pixels),19));
+	assert(!queue.copyBgra(t,M(99),pixels,sizeof(pixels),24));
+	assert(!queue.copyBgra(t,M::Limited709,pool[2].base,pool[2].mapped,24));
+	assert(!queue.copyBgra(t,M::Limited709,slot.base,slot.mapped,24));
+	for (auto b:pixels) assert(b==0xcc);
+	for (auto matrix:{M::Limited601,M::Limited709}) {
+		assert(queue.copyBgra(t,matrix,pixels,68,24));
+		checkBgra(ref,slot.layout.p010,matrix==M::Limited709,5,3,pixels,24);
+		for (unsigned i=0;i<3;++i) for (unsigned j=20;j<24;++j)
+			assert(pixels[i*24+j]==0xcc);
+	}
+	queue.seek();
+	assert(!queue.copyBgra(t,M::Limited709,pixels,sizeof(pixels),24));
+	assert(!queue.close() && queue.release(t) && queue.close());
+	assert(!queue.copyBgra(t,M::Limited709,pixels,sizeof(pixels),24));
+}
 
 static void checkQueue(bool p010)
 {
@@ -37,6 +118,7 @@ static void checkQueue(bool p010)
 		}
 		assert(matchesPlanar420(pool[i],reference,bytes));
 	}
+	checkFence(pool,reference,bytes);
 	for (size_t sample=0;sample<27;++sample) {
 		reference[sample*component]^=1;
 		assert(!matchesPlanar420(pool[0],reference,bytes));
@@ -159,5 +241,5 @@ int main()
 			assert(!validLinearSurface(x));
 		}
 	}
-	puts("PASS: NV12/P010 bounds, rounded chroma, pitch, full pixel reference and queue lifetimes");
+	puts("PASS: NV12/P010 bounds, rounded chroma, pitch, producer fences, seek retention, BT.601/709 BGRA and queue lifetimes");
 }

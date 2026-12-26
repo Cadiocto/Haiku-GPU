@@ -1,0 +1,24 @@
+PASS: NV12/P010 bounds, rounded chroma, pitch, producer fences, seek retention, BT.601/709 BGRA and queue lifetimes
+PASS: AVFrame copyback, BGRA playback, clock resample, failed swap, seek and detach (OS mocks)
+PASS: nv12 planar + 6 BGRA frames BT.601/709
+PASS host software h264 profile=High 4:4:4 Predictive yuv420p nv12 96x64 6 frames
+PASS: nv12 planar + 6 BGRA frames BT.601/709
+PASS host software hevc profile=Main yuv420p nv12 96x64 6 frames
+PASS: nv12 planar + 6 BGRA frames BT.601/709
+PASS host software vp9 profile=Profile 0 yuv420p nv12 96x64 6 frames
+PASS: nv12 planar + 6 BGRA frames BT.601/709
+PASS host software av1 profile=Main yuv420p nv12 96x64 6 frames
+PASS: p010le planar + 6 BGRA frames BT.601/709
+PASS host software h264 profile=High 4:4:4 Predictive yuv420p10le p010le 96x64 6 frames
+PASS: p010le planar + 6 BGRA frames BT.601/709
+PASS host software hevc profile=Main 10 yuv420p10le p010le 96x64 6 frames
+PASS: p010le planar + 6 BGRA frames BT.601/709
+PASS host software vp9 profile=Profile 2 yuv420p10le p010le 96x64 6 frames
+PASS: p010le planar + 6 BGRA frames BT.601/709
+PASS host software av1 profile=Main yuv420p10le p010le 96x64 6 frames
+BufferLab client below uses host OS mocks, no GPU
+buffer_lab=PASS native_pinned_cpu_storage=1 cross_open=denied gpu_dma=0 submission=0
+PASS: BufferLab driver hooks, team and BO isolation, CPU leases, stale serials, copyout faults, dup and close (host OS mocks, no GPU)
+PASS host kernel interfaces: 11 objects, OS mocks
+PASS CPU only: synthetic RCS images, NV12/P010 queue, producer fence, BT.601/709 color, tiled copy, 90/270 damage
+PASS CPU only: synthetic RCS images, NV12/P010 queue, producer fence, BT.601/709 color, tiled copy, 90/270 damage

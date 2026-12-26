@@ -4,6 +4,7 @@
 
 #include "gmmlib/LinearSurface.h"
 #include "Run002PresentWindow.h"
+#include "Run002YuvDisplay.h"
 #include <stddef.h>
 
 namespace n150_media {
@@ -64,28 +65,41 @@ inline bool matchesPlanar420(const LinearStorage& s,const uint8_t* ref,size_t by
 	return true;
 }
 
+template<size_t Count> class CpuPlayback;
+
 // One serialized stream. The owner keeps distinct mappings alive until close()
 // or reconfiguration. Submit in presentation order (after decoder reordering). A seek drops
 // queued output but never revokes a writer or reader's outstanding storage.
 template<size_t Count>
 class SurfaceQueue {
 	static_assert(Count>0,"empty video pool");
-	enum class State { Free, Writing, Discard, Ready, Displayed };
+	friend class CpuPlayback<Count>;
+public:
+	struct Ticket { const SurfaceQueue* owner=nullptr; uint64_t serial=0; };
+	// The lifetime owner, never the submitter's label, supplies the observed
+	// status of this exact output. CPU visibility includes producer sync.
+	enum class Status { Pending, CpuVisible, FailedAndRetired };
+	struct Producer {
+		void* cookie=nullptr;
+		Status (*observe)(void*,Ticket,const LinearStorage&)=nullptr;
+	};
+private:
+	enum class State { Free, Writing, Discard, Ready, Displayed, Retained };
 	struct Slot {
 		LinearStorage storage{};
 		State state=State::Free;
 		uint64_t serial=0;
 		int64_t pts=0;
+		Producer producer{};
 	};
 public:
-	struct Ticket { const SurfaceQueue* owner=nullptr; uint64_t serial=0; };
 	struct Frame {
 		Ticket ticket;
 		const uint8_t* base;
 		LinearSurface layout;
 		int64_t pts;
 	};
-	enum class Completion { Ready, Invalid, Discarded, Mismatch };
+	enum class Completion { Ready, Invalid, Discarded, Mismatch, Pending, Failed };
 	enum class Event { Empty, Pending, Paused, Wait, Early, Late, Invalid, Display };
 
 	SurfaceQueue()=default;
@@ -135,6 +149,7 @@ public:
 		for (auto& s:fSlots) {
 			if (s.state!=State::Free) continue;
 			s.state=State::Writing;
+			s.producer={};
 			s.serial=++fSerial;
 			s.pts=fLastPts=pts;
 			output=s.storage;
@@ -144,29 +159,43 @@ public:
 		return false;
 	}
 
-	// Both calls require the producer to have stopped writing and synchronized
-	// CPU visibility. A timeout alone does not permit either call.
+	// Bind before the producer can start. Keep its cookie alive through
+	// completion and serialize callbacks with every operation on this queue.
+	bool beginFenced(int64_t pts,Producer producer,Ticket& ticket,LinearStorage& output)
+	{
+		if (!producer.observe || !begin(pts,ticket,output)) return false;
+		find(ticket)->producer=producer;
+		return true;
+	}
+
+	// A fenced slot cannot use the synchronous completion/cancellation path.
+	// An expired wait, unknown owner, or a seek never certifies retirement.
+	Completion completeFenced(Ticket ticket,const uint8_t* reference,size_t bytes)
+	{
+		auto* s=writer(ticket);
+		if (!s || !s->producer.observe) return Completion::Invalid;
+		const auto status=s->producer.observe(s->producer.cookie,ticket,s->storage);
+		if (status!=Status::CpuVisible && status!=Status::FailedAndRetired)
+			return Completion::Pending;
+		s->producer={};
+		if (status==Status::FailedAndRetired) {
+			s->state=State::Free;
+			return Completion::Failed;
+		}
+		return publish(*s,reference,bytes);
+	}
+
+	// Synchronous copies release the source before returning to the caller.
 	Completion complete(Ticket ticket,const uint8_t* reference,size_t bytes)
 	{
-		auto* s=find(ticket);
-		if (!s) return Completion::Invalid;
-		if (s->state==State::Discard) {
-			s->state=State::Free;
-			return Completion::Discarded;
-		}
-		if (s->state!=State::Writing) return Completion::Invalid;
-		if (!matchesPlanar420(s->storage,reference,bytes)) {
-			s->state=State::Free;
-			return Completion::Mismatch;
-		}
-		s->state=State::Ready;
-		return Completion::Ready;
+		auto* s=writer(ticket);
+		return s && !s->producer.observe ? publish(*s,reference,bytes) : Completion::Invalid;
 	}
 
 	bool cancel(Ticket ticket)
 	{
-		auto* s=find(ticket);
-		if (!s || (s->state!=State::Writing && s->state!=State::Discard)) return false;
+		auto* s=writer(ticket);
+		if (!s || s->producer.observe) return false;
 		s->state=State::Free;
 		return true;
 	}
@@ -199,10 +228,22 @@ public:
 		return Event::Display;
 	}
 
+	// Resolve layout from the active read lease rather than a copied Frame.
+	// The output may not alias any slot, including pending and future writers.
+	bool copyBgra(Ticket ticket,SdrMatrix matrix,uint8_t* dst,size_t mapped,uint32_t pitch)
+	{
+		auto* s=find(ticket);
+		if (!s || s->state!=State::Displayed || !validTarget(dst,mapped,pitch)
+			|| (matrix!=SdrMatrix::Limited601 && matrix!=SdrMatrix::Limited709))
+			return false;
+		detail::writeBgra(s->storage.base,s->storage.layout,matrix,dst,pitch);
+		return true;
+	}
+
 	bool release(Ticket ticket)
 	{
 		auto* s=find(ticket);
-		if (!s || s->state!=State::Displayed) return false;
+		if (!s || (s->state!=State::Displayed && s->state!=State::Retained)) return false;
 		s->state=State::Free;
 		return true;
 	}
@@ -214,11 +255,50 @@ public:
 		for (auto& s:fSlots) {
 			if (s.state==State::Writing) s.state=State::Discard;
 			else if (s.state==State::Ready) s.state=State::Free;
+			else if (s.state==State::Displayed) s.state=State::Retained;
 		}
 		fLastPts=-1;
 	}
 
 private:
+	bool outsidePool(const uint8_t* data,size_t mapped) const
+	{
+		if (!fConfigured || !validMapping(data,mapped)) return false;
+		const auto base=reinterpret_cast<uintptr_t>(data);
+		for (const auto& other:fSlots) {
+			const auto a=reinterpret_cast<uintptr_t>(other.storage.base);
+			if (base<a+other.storage.mapped && a<base+mapped) return false;
+		}
+		return true;
+	}
+
+	bool validTarget(uint8_t* dst,size_t mapped,uint32_t pitch) const
+	{
+		if (!outsidePool(dst,mapped)) return false;
+		const auto& x=fSlots[0].storage.layout;
+		const unsigned row=x.width*4;
+		return pitch>=row && uint64_t(x.height-1)*pitch+row<=mapped;
+	}
+
+	Completion publish(Slot& s,const uint8_t* reference,size_t bytes)
+	{
+		if (s.state==State::Discard) {
+			s.state=State::Free;
+			return Completion::Discarded;
+		}
+		// Even an unrelated writer may still be updating its slot.
+		if (!outsidePool(reference,bytes) || !matchesPlanar420(s.storage,reference,bytes)) {
+			s.state=State::Free;
+			return Completion::Mismatch;
+		}
+		s.state=State::Ready;
+		return Completion::Ready;
+	}
+	Slot* writer(Ticket ticket)
+	{
+		auto* s=find(ticket);
+		return s && (s->state==State::Writing || s->state==State::Discard) ? s : nullptr;
+	}
 	Slot* find(Ticket ticket)
 	{
 		if (ticket.owner!=this || !ticket.serial) return nullptr;

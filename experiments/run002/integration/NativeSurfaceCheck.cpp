@@ -25,8 +25,11 @@ bool checkImages()
 			|| !buildRcsContext(profile,ring,context,kRcsBase,global,vm)
 			|| !validateRcsContext(profile,ring,context,global,vm)
 			|| !validateRcsProofImage(vm,v,v,1+v,42)) return false;
+		vm[kRcsTargetPage].cpu[0]^=1;
+		if (!validateRcsFixedImage(vm,v,v,1+v,42)
+			|| validateRcsProofImage(vm,v,v,1+v,42)) return false;
 		vm[3].cpu[0]^=2;
-		if (validateRcsProofImage(vm,v,v,1+v,42)) return false;
+		if (validateRcsFixedImage(vm,v,v,1+v,42)) return false;
 	}
 	return true;
 }
@@ -47,7 +50,21 @@ bool checkSurface(bool p010,unsigned rotation)
 	Queue queue;
 	Queue::Ticket ticket;
 	LinearStorage slot{};
-	if (!queue.configure(pool) || !queue.begin(1000,ticket,slot)) return false;
+	struct Writer {
+		const Queue::Ticket* expected;
+		const uint8_t* base;
+		bool complete;
+	} writer{&ticket,backing,false};
+	const Queue::Producer producer{&writer,[](void* cookie,Queue::Ticket key,
+		const LinearStorage& storage) {
+		const auto& state=*static_cast<Writer*>(cookie);
+		return state.complete && key.serial==state.expected->serial
+			&& key.owner==state.expected->owner && storage.base==state.base
+			? Queue::Status::CpuVisible : Queue::Status::Pending;
+	}};
+	if (!queue.configure(pool) || !queue.beginFenced(1000,producer,ticket,slot)
+		|| queue.completeFenced(ticket,nullptr,0)!=Queue::Completion::Pending
+		|| queue.cancel(ticket)) return false;
 	memset(slot.base,0xdd,slot.mapped);
 	const auto sample=[&](unsigned i) { return (73*i+i/31+1)&(p010 ? 1023u : 255u); };
 	// Tight planar reference, padded semiplanar output, odd chroma edges.
@@ -61,21 +78,22 @@ bool checkSurface(bool p010,unsigned rotation)
 		dst[0]=uint8_t(p010 ? v<<6 : v);
 		if (p010) dst[1]=uint8_t(v>>2);
 	}
-	if (queue.complete(ticket,reference,(luma+2*cw*ch)*bytes)!=Queue::Completion::Ready)
+	writer.complete=true;
+	if (queue.completeFenced(ticket,reference,(luma+2*cw*ch)*bytes)!=Queue::Completion::Ready)
 		return false;
 	Queue::Frame frame{};
 	int64_t wait=0;
 	if (queue.poll(999,500,false,wait,frame)!=Queue::Event::Wait || wait!=1
 		|| queue.poll(1000,500,false,wait,frame)!=Queue::Event::Display) return false;
 
-	// Use a grayscale luma preview to check movement of samples and damage.
-	// This is not a color converter or a physical presentation.
+	const bool hd=rotation==270;
+	const auto matrix=hd ? SdrMatrix::Limited709 : SdrMatrix::Limited601;
 	uint32_t preview[height][width];
-	for (unsigned y=0;y<height;++y) for (unsigned x=0;x<width;++x) {
-		const auto gray=frame.base[y*pitch+x*bytes+bytes-1];
-		preview[y][x]=0xff000000u|gray*0x010101u;
-	}
-	if (!queue.release(frame.ticket) || !queue.close()) return false;
+	auto* pixels=reinterpret_cast<uint8_t*>(preview);
+	if (!queue.copyBgra(frame.ticket,matrix,pixels,sizeof(preview),width*4)) return false;
+	queue.seek();
+	if (queue.copyBgra(frame.ticket,matrix,pixels,sizeof(preview),width*4)
+		|| queue.close() || !queue.release(frame.ticket) || !queue.close()) return false;
 	memset(front,0,sizeof(front));
 	Surface src{reinterpret_cast<uint8_t*>(preview),sizeof(preview),width,height,width*4};
 	Surface screen{reinterpret_cast<uint8_t*>(logical),sizeof(logical),1920,1200,7680};
@@ -91,12 +109,25 @@ bool checkSurface(bool p010,unsigned rotation)
 	for (unsigned y=0;y<1920;++y) for (unsigned x=0;x<1200;++x) {
 		const unsigned u=(rotation==90 ? y : 1919-y)-left;
 		const unsigned v=(rotation==90 ? 1199-x : x)-top;
-		uint32_t expected=0;
-		if (u<width && v<height) {
-			const auto gray=sample(v*width+u)>>(p010 ? 2 : 0);
-			expected=0xff000000u|gray*0x010101u;
+		const uint32_t actual=front[y][x];
+		if (u>=width || v>=height) {
+			if (actual) return false;
+			continue;
 		}
-		if (front[y][x]!=expected) return false;
+		// Independent planar oracle at this inverse-rotated coordinate.
+		const double scale=p010 ? 4 : 1,kr=hd ? .2126 : .299,kb=hd ? .0722 : .114;
+		const unsigned pair=luma+(v/2)*cw+u/2;
+		const double level=(sample(v*width+u)/scale-16)*255/219;
+		const double blue=level+2*(1-kb)*(sample(pair)/scale-128)*255/224;
+		const double red=level+2*(1-kr)*(sample(pair+cw*ch)/scale-128)*255/224;
+		const double green=(level-kr*red-kb*blue)/(1-kr-kb);
+		const double bgr[]={blue,green,red};
+		for (unsigned i=0;i<3;++i) {
+			const auto ref=bgr[i]<0 ? 0 : bgr[i]>255 ? 255 : int(bgr[i]+0.5);
+			const int channel=(actual>>(8*i))&255;
+			if (channel<ref-1 || channel>ref+1) return false;
+		}
+		if ((actual>>24)!=255) return false;
 	}
 	return true;
 }
@@ -111,6 +142,6 @@ int main()
 			return 2;
 		}
 	}
-	puts("PASS CPU only: synthetic RCS images, NV12/P010 queue, tiled copy, 90/270 damage");
+	puts("PASS CPU only: synthetic RCS images, NV12/P010 queue, producer fence, BT.601/709 color, tiled copy, 90/270 damage");
 	return 0;
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "../experiments/run002/media/Run002CpuFrame.h"
 #include "../experiments/run002/media/Run002CopySurface.h"
+#include "run002_yuv_reference.h"
 #include <assert.h>
 #include <stdio.h>
 
@@ -114,6 +115,64 @@ static void checkStaging(AVFrame& frame)
 	assert(queue.poll(33,50,false,wait,result)==Queue::Event::Display);
 	assert(result.base==backing && result.base[64+5*component]==(p010 ? 0x40 : 0x81));
 	assert(queue.release(result.ticket) && queue.idle());
+
+	// Exercise playback with no planar input to the adapter. A separate
+	// test oracle verifies both channels of the last odd chroma pair.
+	using Player=CpuPlayback<1>;
+	using E=Player::Event;
+	using P=Player::Push;
+	Player player;
+	uint8_t bits[2][80]{};
+	const Player::Bitmap front{bits[0],80,24},back{bits[1],80,24};
+	int64_t clock=100;
+	int step=0;
+	auto now=[&] { const auto out=clock; clock+=step; return out; };
+	unsigned swaps=0;
+	bool accept=true;
+	auto swap=[&](Player::Bitmap bitmap,int64_t pts) {
+		assert(pts==(swaps ? 0 : 100));
+		assert(bitmap.bits==bits[swaps]);
+		if (!accept) return false;
+		++swaps;
+		return true;
+	};
+	auto show=[&](Player::Bitmap bitmap) {
+		return player.present(bitmap,now,50,false,wait,swap);
+	};
+	assert(player.configure(pool,SdrMatrix::Limited709));
+	assert(player.push(200,nullptr)==P::Invalid);
+	frame.data[1][16+5*component]=p010 ? 0x40 : 0x81;
+	assert(player.push(100,&frame)==P::Accepted);
+	frame.data[1][16+5*component]=0;
+	assert(player.push(100,&frame)==P::Full);
+	assert(show({backing,sizeof(backing),24})==E::Invalid);
+	assert(show({bits[0],67,24})==E::Invalid);
+	player.pause(true);
+	assert(show(front)==E::Paused);
+	player.pause(false);
+	step=-1;
+	assert(show(front)==E::Wait && wait==1 && !swaps);
+	step=0;
+	clock=100;
+	accept=false;
+	assert(show(front)==E::Invalid && !swaps);
+	accept=true;
+	assert(show(front)==E::Display && swaps==1);
+	checkBgra(reference,p010,true,5,3,front.bits,front.pitch);
+	assert(player.push(101,&frame)==P::Accepted);
+	player.seek();
+	assert(show(back)==E::Empty && player.push(0,&frame)==P::Accepted);
+	clock=0;
+	assert(show(front)==E::Invalid && show({bits[0]+1,79,24})==E::Invalid);
+	step=50;
+	assert(show(back)==E::Late && swaps==1);
+	assert(show(back)==E::Empty && player.push(0,&frame)==P::Accepted);
+	clock=step=0;
+	assert(show(back)==E::Display && swaps==2);
+	assert(!player.close([](Player::Bitmap) { return false; }));
+	assert(show(back)==E::Invalid && !player.configure(pool,SdrMatrix::Limited601));
+	assert(player.close([&](Player::Bitmap live) { return live.bits==bits[1]; }));
+	assert(player.push(0,&frame)==P::Invalid);
 }
 
 int main()
@@ -155,5 +214,5 @@ int main()
 	format=AV_PIX_FMT_P010LE; defect=7; unrefs=0;
 	assert(Run002EnsureCpuFrame(&a)==0 && !allocs && unrefs==1
 		&& a.data[0]==shared && a.data[1]==shared+64);
-	puts("PASS: AVFrame-to-queue copyback ownership, odd chroma, aligned 10-bit, no alias or pointer wrap");
+	puts("PASS: AVFrame copyback, BGRA playback, clock resample, failed swap, seek and detach (OS mocks)");
 }

@@ -2,6 +2,7 @@
 // Compare host FFmpeg's decoded, semiplanar rawvideo with the pre-encode
 // planar samples through the same bounded publication path as the unit tests.
 #include "../experiments/run002/media/Run002SurfaceQueue.h"
+#include "run002_yuv_reference.h"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -41,6 +42,12 @@ int main(int argc,char** argv)
 		Queue::Frame next{};
 		assert(queue.poll(pts,1000,false,wait,next)==Queue::Event::Display);
 		assert(!wait && next.pts==pts && next.base==slot.base);
+		uint8_t bgra[width*height*4];
+		for (unsigned hd=0;hd<2;++hd) {
+			const auto matrix=hd ? SdrMatrix::Limited709 : SdrMatrix::Limited601;
+			assert(queue.copyBgra(next.ticket,matrix,bgra,sizeof(bgra),width*4));
+			checkBgra(ref,p010,hd,width,height,bgra,width*4);
+		}
 		if (shown.base) assert(queue.release(shown.ticket));
 		shown=next;
 	}
@@ -49,4 +56,5 @@ int main(int argc,char** argv)
 	assert(fgetc(decoded)==EOF && feof(decoded) && !ferror(decoded));
 	fclose(source);
 	fclose(decoded);
+	printf("PASS: %s planar + 6 BGRA frames BT.601/709\n",argv[1]);
 }

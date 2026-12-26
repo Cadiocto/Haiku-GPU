@@ -37,5 +37,103 @@ inline bool copyCpuSurface(AVFrame* frame,const LinearStorage& dst)
 	return true;
 }
 
+// Serialized CPU playback, separate from the independent-reference test path.
+// Supply CPU AVFrames after decoder reordering and copyback. Only this adapter
+// owns the queue. It cannot admit pending asynchronous writes or report a
+// reference match. Bitmap storage belongs to the player and outlives its use
+// by the target. Neither callback may reenter the adapter.
+template<size_t Count>
+class CpuPlayback {
+	using Queue=SurfaceQueue<Count>;
+public:
+	using Event=typename Queue::Event;
+	enum class Push { Accepted, Full, Invalid };
+	struct Bitmap {
+		uint8_t* bits;
+		size_t length;
+		uint32_t pitch;
+	};
+
+	bool configure(const LinearStorage (&pool)[Count],SdrMatrix matrix)
+	{
+		if (fFront.bits || (matrix!=SdrMatrix::Limited601 && matrix!=SdrMatrix::Limited709)
+			|| !fQueue.configure(pool)) return false;
+		fMatrix=matrix;
+		return true;
+	}
+
+	Push push(int64_t pts,AVFrame* decoded)
+	{
+		const auto previous=fQueue.fLastPts;
+		if (!fQueue.fConfigured || pts<0 || pts<previous || fQueue.fSerial==UINT64_MAX)
+			return Push::Invalid;
+		typename Queue::Ticket ticket;
+		LinearStorage output{};
+		if (!fQueue.begin(pts,ticket,output)) return Push::Full;
+		if (!copyCpuSurface(decoded,output)) {
+			fQueue.cancel(ticket);
+			fQueue.fLastPts=previous;
+			return Push::Invalid;
+		}
+		fQueue.find(ticket)->state=Queue::State::Ready;
+		return Push::Accepted;
+	}
+
+	// Supply a spare B_RGB32 bitmap. A successful swap commits the new target
+	// and ends all reads from the old bitmap. Failed swaps leave it displayed.
+	template<class Clock,class Swap>
+	Event present(Bitmap back,Clock now,int64_t maxLate,bool offline,int64_t& wait,Swap swap)
+	{
+		wait=0;
+		if (!fQueue.validTarget(back.bits,back.length,back.pitch)) return Event::Invalid;
+		const auto a=reinterpret_cast<uintptr_t>(back.bits);
+		const auto b=reinterpret_cast<uintptr_t>(fFront.bits);
+		if (fFront.bits && a<b+fFront.length && b<a+back.length) return Event::Invalid;
+
+		typename Queue::Frame frame{};
+		const auto result=fQueue.poll(now(),maxLate,offline,wait,frame);
+		if (result!=Event::Display) return result;
+		auto* slot=fQueue.find(frame.ticket);
+		if (!fQueue.copyBgra(frame.ticket,fMatrix,back.bits,back.length,back.pitch)) {
+			slot->state=Queue::State::Ready;
+			return Event::Invalid;
+		}
+		// Conversion can make a frame late. A clock rollback or a failed
+		// target change keeps the same frame at the front for retry.
+		const auto timing=Run002PresentWindow(frame.pts,now(),maxLate,offline,wait);
+		if (timing==Run002PresentDecision::Late) {
+			fQueue.release(frame.ticket);
+			return Event::Late;
+		}
+		if (timing!=Run002PresentDecision::OnTime || !swap(back,frame.pts)) {
+			slot->state=Queue::State::Ready;
+			if (timing==Run002PresentDecision::Early) return Event::Early;
+			if (timing==Run002PresentDecision::Wait) return Event::Wait;
+			return Event::Invalid;
+		}
+		fFront=back;
+		fQueue.release(frame.ticket);
+		return Event::Display;
+	}
+
+	void pause(bool paused) { fQueue.pause(paused); }
+	void seek() { fQueue.seek(); }
+
+	// The player must detach its target before the backing store is released.
+	template<class Detach>
+	bool close(Detach detach)
+	{
+		if (fFront.bits && !detach(fFront)) return false;
+		fFront={};
+		fQueue.seek();
+		return fQueue.close();
+	}
+
+private:
+	Queue fQueue{};
+	Bitmap fFront{};
+	SdrMatrix fMatrix=SdrMatrix::Limited709;
+};
+
 }
 #endif
