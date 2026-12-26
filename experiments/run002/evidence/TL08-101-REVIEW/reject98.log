@@ -1,0 +1,7 @@
+EXPECTED_REJECTION_98 check-gop-kernel.py legacy GGTT markers
+EXPECTED_REJECTION_98 boot-edges.py legacy boot item
+EXPECTED_REJECTION_98 literals.py legacy GGTT boot item
+EXPECTED_REJECTION_98 abi07.py missing reachable call or tail jump
+EXPECTED_REJECTION_98 verify-live-extra.py n150_display_owner
+EXPECTED_REJECTION_98 verify-live-extra.py n150_offscreen_review
+TL08_LEGACY_CONTROLS=6/6 PASS

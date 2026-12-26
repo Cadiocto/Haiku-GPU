@@ -1,0 +1,5 @@
+v2 n150_va_ticket size 48 offsets {'epoch': 0, 'serial': 8, 'inventory': 16, 'eligible': 20, 'index': 24, 'slots': 26, 'status': 40}
+v2 n150_ggtt_gate size 64 offsets {'version': 0, 'size': 4, 'permit': 8, 'map': 16, 'bind': 24, 'allocate': 32, 'control': 40, 'attach': 48, 'detach': 56}
+v3 n150_va_ticket size 48 offsets {'epoch': 0, 'serial': 8, 'inventory': 16, 'eligible': 20, 'index': 24, 'slots': 26, 'status': 40, 'remainingUs': 44}
+v3 n150_ggtt_gate size 64 offsets {'version': 0, 'size': 4, 'permit': 8, 'map': 16, 'bind': 24, 'allocate': 32, 'control': 40, 'attach': 48, 'detach': 56}
+HOST_ABI_LAYOUT=PASS scanout header tail identical

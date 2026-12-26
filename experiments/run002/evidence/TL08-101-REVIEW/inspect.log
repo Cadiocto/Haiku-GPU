@@ -1,0 +1,240 @@
+ISO_SHA256=91bc346a4119a75105092686c5cd7bb9b41913a1c5e02a8695c799f1ccd47572
+BFS_OFFSET=6291456 BLOCK_SIZE=2048 ROOT_INODE=131072
+ISO_VOLUME=N150CandidateLab USER_BOOTSCRIPT_SHA256=c0a7b293804cf7c7349861ff2522918bc4c323d8ac65e5066e42047627dd038e
+CAPTURE_SOURCE_SHA256=cc28cfc6ecc8a40e1caf1947116e47bd8e747ab95db1290469f4e6c70d6bcc1d
+BFS_HPKG=/system/packages/haiku-r1~beta6_hrev60072_3340_dirty-1-x86_64.hpkg BYTES=26241073 SHA256=121db7d020c1e064f3646fad1a95ff53fa6524690c3db8baca02424fcd13ab3b
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=3536
+BFS_HPKG=/system/packages/coreutils-9.11-2-x86_64.hpkg BYTES=3474258 SHA256=5d7d6c9abfdda4eb5392963040ef2d31f3c09668308c14195bf21f7fef2c83dc
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=210
+BFS_HPKG=/system/packages/bash-5.3.015-1-x86_64.hpkg BYTES=2931822 SHA256=90fccfeba6ffb872f7d7cadd13de58466842921c5135e9b7adaaf406e3c79b9b
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=151
+CAPTURE_DEPENDENCY=bin/finddir mode=0o755 SHA256=7cc83e418ff2ec012d9664b9cbc00496cbd80e91b831773247d08f57aedad518
+CAPTURE_DEPENDENCY=bin/listimage mode=0o755 SHA256=335de41f60036e8307ae86e29450e5c315f5980e7e701b80d314632497c5504f
+CAPTURE_DEPENDENCY=bin/n150-report mode=0o755 SHA256=6d463ad79df402cb7e7145e042d8961584b5b13be32412c17e7cd25452b8f7fa
+CAPTURE_DEPENDENCY=bin/n150-candidate-report mode=0o755 SHA256=2f761075050d241b07f614b4fc88b9baec4459797e4c73c2691a157fa63016fb
+CAPTURE_DEPENDENCY=bin/sleep mode=0o755 SHA256=e3d9cbe31a038b08e6d3d60909040fd25a1a31cd1063ad4a0a860826446a42ec
+CAPTURE_DEPENDENCY=bin/mv mode=0o755 SHA256=0dffc8a0811ffe90d20dc8995c4b6d063a71cae032493190d5cc7bfc814940da
+CAPTURE_DEPENDENCY=bin/bash mode=0o755 SHA256=fed0be3871a6866d80221ac7d57695329ced1d885e956474568b4dbaad8563b2
+ISO_TL08_CAPTURE_HOOK=PASS
+USER_LAUNCH_HOOK=initial_volumes_mounted
+AGP_MANAGER_SHA256=78060ef7d234329d6f3579a3e0ed5a5a8bb5db7f4302a6da9044423532021642 INTEL_GART_BACKEND=ABSENT
+EXCLUSIVE_DRIVER_ALIAS=add-ons/kernel/drivers/dev/graphics/intel_extreme_n150_candidate -> ../../bin/intel_extreme_n150_candidate
+ISO_KERNEL_SHA256=5d66368620f479c31c0495a4e5b226835d5eddba9b24aad74603686af8b22cc2
+ISO_KERNEL_GOP_PT_LOAD_MARKERS=7
+KERNEL_DEFINITION=n150_gate::sService
+KERNEL_DEFINITION=n150_gate::sGgttService
+KERNEL_DEFINITION=n150_gate::state
+KERNEL_DEFINITION=n150_gate::bindGgtt
+KERNEL_DEFINITION=n150_gate::allocateGgtt
+KERNEL_DEFINITION=n150_gate::mapGgtt
+KERNEL_DEFINITION=n150_gate::attachGgtt
+KERNEL_DEFINITION=n150_gate::detachGgtt
+KERNEL_DEFINITION=n150_gate::controlGgtt
+KERNEL_DEFINITION=n150_gate::mapGgttPage
+KERNEL_DEFINITION=n150_gate::acquire
+KERNEL_DEFINITION=n150_gate::mapConsole
+KERNEL_DEFINITION=n150_gate::confirm
+KERNEL_DEFINITION=n150_gate::finish
+KERNEL_DEFINITION=frame_buffer_console_init_post_vm
+KERNEL_DEFINITION=frame_buffer_console_init_post_modules
+kernel_x86_64 5d66368620f479c31c0495a4e5b226835d5eddba9b24aad74603686af8b22cc2
+KERNEL_EFI_HANDOFF=inventory+readback importedGop v1 retained-length and poison stores
+KERNEL_GGTT_PUBLICATION=post_vm v3 bytes=64 permit=NULL map bind allocate control attach detach
+KERNEL_SID_PUBLICATION=v1 bytes=16 CPUID RDRAND add_boot_item
+n150_offscreen_review cf832975d4251d543169b3ee98e05d89ecc04373d615143f0f85c2df0b3ca4ec
+n150_display_owner 889b253eec5d10140534fb3883e0ca73272260bd00cbf9f56b6de5d0eec0d29a
+KERNEL_GGTT_CLIENT screenLocked slot_offset 24 v3 bytes=64
+KERNEL_GGTT_CLIENT offerWindows slot_offset 32 v3 bytes=64
+KERNEL_GGTT_CLIENT mapWindow slot_offset 48 v3 bytes=64
+KERNEL_GGTT_CLIENT detachWindow slot_offset 56 v3 bytes=64
+GGTT_V3=initial pc=0xffffffff800b3dc1 call ffffffff80191810 <system_time>
+GGTT_V3=close pc=0xffffffff800b3eb4 call ffffffff80149930 <delete_area>
+GGTT_V3=final pc=0xffffffff800b3eda call ffffffff80191810 <system_time>
+GGTT_V3=monotonic pc=0xffffffff800b3ef3 jb ffffffff800b3efe <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0x2ee>
+GGTT_V3=limit pc=0xffffffff800b3ef8 jb ffffffff800b3f9c <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0x38c>
+GGTT_V3=status pc=0xffffffff800b3f9c cmpl $0x9,0x28(%rbx)
+GGTT_V3=subtract pc=0xffffffff800b3fae sub %r13d,%esi
+GGTT_V3=ticket pc=0xffffffff800b3fb1 mov %esi,0x2c(%rbx)
+GGTT_V3=retain pc=0xffffffff800b3fd4 rep movsl %ds:(%rsi),%es:(%rdi)
+GGTT_V3=nonzero pc=0xffffffff800b2d2b test %ecx,%ecx
+GGTT_V3=exact pc=0xffffffff800b2d33 cmp 0x147113(%rip),%ecx # ffffffff801f9e4c <n150_gate::state+0xec>
+GGTT_V3=until pc=0x2396c mov 0x20(%rcx),%rsi
+GGTT_V3=saveUntil pc=0x23970 mov %rsi,0x12d91(%rip) # 36708 <(anonymous namespace)::sWindows+0x48>
+GGTT_V3=allocate pc=0x23977 call *0x20(%rax)
+GGTT_V3=read pc=0x239c5 mov 0x12d99(%rip),%eax # 36764 <(anonymous namespace)::sWindows+0xa4>
+GGTT_V3=forward pc=0x239cb mov %eax,0x12d33(%rip) # 36704 <(anonymous namespace)::sWindows+0x44>
+GGTT_V3=first pc=0x239db rep movsl %ds:(%rsi),%es:(%rdi)
+GGTT_V3=issued pc=0x239e5 cmpl $0x9,0x12d74(%rip) # 36760 <(anonymous namespace)::sWindows+0xa0>
+GGTT_V3=generation pc=0x239f2 cmpq $0x0,0x12d46(%rip) # 36740 <(anonymous namespace)::sWindows+0x80>
+GGTT_V3=owner pc=0x23a00 cmp 0x12d31(%rip),%rbx # 36738 <(anonymous namespace)::sWindows+0x78>
+GGTT_V3=slotStart pc=0x23a28 lea -0x28(%rax),%rdx
+GGTT_V3=slotRead pc=0x23a2c movzwl 0x92(%rdx),%esi
+GGTT_V3=slotWrite pc=0x23a37 mov %si,0x56(%rdx)
+GGTT_V3=slotLoop pc=0x23a3e jne 23a2c <(anonymous namespace)::offerWindows(unsigned long, unsigned long, unsigned int, n150_copy::GgttSpan, n150_copy::GgttSpan, n150_copy::GgttOffer&)+0x2bc>
+GGTT_V3=success pc=0x23a50 rep movsl %ds:(%rsi),%es:(%rdi)
+GGTT_V3=previous pc=0xd99f mov 0x338(%rbx),%rsi
+GGTT_V3=begin pc=0xd9c5 call 9340 <system_time@plt>
+GGTT_V3=savedOffer pc=0xd9fb mov %rdi,-0x90(%rbp)
+GGTT_V3=overflow pc=0xda12 cmp %rax,%rcx
+GGTT_V3=regression pc=0xda18 cmp %rsi,%rdx
+GGTT_V3=gate pc=0xda20 je da46 <n150_copy::NativeGpuMmio::chooseWindow(unsigned long, n150_copy::GgttSpan&, n150_copy::GgttSpan, n150_copy::GgttSpan const*, unsigned long, n150_copy::GgttProvider const*, bool (&) [4096], n150_copy::GgttDiscovery&, n150_copy::WindowTrace&, n150_copy::GgttPlan&)+0x1b6>
+GGTT_V3=offerPtr pc=0xdac3 mov -0x90(%rbp),%r9
+GGTT_V3=floorCheck pc=0xda52 cmp (%rax),%rdx
+GGTT_V3=floorSet pc=0xda57 mov %rdx,(%rax)
+GGTT_V3=budget pc=0xda61 add $0x61a80,%rax
+GGTT_V3=offer pc=0xdadc call *%rax
+GGTT_V3=echo pc=0xdb5b cmp %rdx,-0x60(%rbp)
+GGTT_V3=remaining pc=0xdb65 mov -0x64(%rbp),%edx
+GGTT_V3=bound pc=0xdb6b cmp $0x61a7f,%ecx
+GGTT_V3=newFloor pc=0xdb80 mov %rax,0x338(%rbx)
+GGTT_V3=resample pc=0xdcec call ce70 <n150_copy::NativeGpuMmio::searchTime()>
+GGTT_V3=writable pc=0xdded call *0x8(%rax)
+GGTT_V3=now pc=0xce7c call 9340 <system_time@plt>
+GGTT_V3=compare pc=0xce86 cmp 0x338(%rbx),%rax
+GGTT_V3=reject pc=0xce8d jb ced0 <n150_copy::NativeGpuMmio::searchTime()+0x60>
+GGTT_V3=cutoff pc=0xce99 cmp $0x61a7f,%rdx
+GGTT_V3=resumed pc=0xceae cmp (%rdx),%rax
+GGTT_V3=carried pc=0xceb3 mov %rax,(%rdx)
+GGTT_V3=fresh pc=0xcebb mov %rax,0x338(%rbx)
+GGTT_V3=matches pc=0x24289 call 9630 <n150_copy::PrepareDiagnostic::matchesGrant(n150_copy::GgttOffer const&, unsigned int) const@plt>
+GGTT_V3=valid pc=0x242b4 call 9570 <n150_copy::validOffer(n150_copy::GgttOffer const&, unsigned long, n150_copy::GgttSpan, n150_copy::GgttSpan)@plt>
+GGTT_V3=echoTicket pc=0x2434d cmp %eax,0x12411(%rip) # 36764 <(anonymous namespace)::sWindows+0xa4>
+GGTT_V3=slots pc=0x24361 movzwl 0x58(%rax),%ecx
+GGTT_V3=seventh pc=0x24379 jne 24361 <n150_copy::confirmBootGrant(n150_copy::PrepareDiagnostic const&)+0x181>
+GGTT_V3=holds pc=0x24380 call 22d00 <(anonymous namespace)::ticketControl(n150_va_op)>
+GGTT_V3=pages pc=0x24471 cmpl $0x7,0x58(%rbx)
+GGTT_V3=proofRemainder pc=0x24641 cmp $0x61a7f,%edx
+GGTT_V3=proofUntil pc=0x2464d cmp 0x20(%r14),%rax
+GGTT_V3=loads pc=0x24657 cmpl $0x1,0x190(%rbx)
+GGTT_V3=restored pc=0x24664 cmpl $0x7,0x194(%rbx)
+GGTT_V3=receiptIndex pc=0x24671 cmp 0x198(%rbx),%ecx
+GGTT_V3=receiptLimit pc=0x2467d cmp %r13d,0x19c(%rbx)
+GGTT_V3=indexBelow pc=0x2468b setb %al
+GGTT_V3=limitBound pc=0x24698 setbe %al
+GGTT_V3=result pc=0x2469b and %eax,%r12d
+GGTT_V3_CLOCK=PASS ticket=48 remainder=44 offer=80 remainder=28 deadline=32 static_only
+KERNEL_GGTT_CLIENT ticketControl slot_offset 40 v3 bytes=64
+KERNEL_GGTT_CONTROL=claim/holds/return exact selectors=0/1/2intel_extreme_n150_candidate e3a47d1d2d52a7eec44cdeac23ebcaf559ce947f46cf6be34f70e10835789c96
+REJECTED disassembly fixture entry panel SID gate or module status
+REJECTED disassembly fixture prefix missing once-only saved prefix
+REJECTED disassembly fixture arg unverified exercise object or release
+REJECTED disassembly fixture compare SID comparison loop
+REJECTED disassembly fixture length SID comparison loop
+REJECTED disassembly fixture tag tagged enter: got 0 sites
+REJECTED disassembly fixture refusal SID refusal: got 0 sites
+REJECTED disassembly fixture logger missing route or refusal log
+REJECTED disassembly fixture callback wrong exercise callback slot
+REJECTED disassembly fixture return exercise put absent
+REJECTED disassembly fixture module exercise lookup: got 0 sites
+BOOT_EDGES_NEGATIVE=11/11
+kernel_x86_64 5d66368620f479c31c0495a4e5b226835d5eddba9b24aad74603686af8b22cc2
+n150_offscreen_review cf832975d4251d543169b3ee98e05d89ecc04373d615143f0f85c2df0b3ca4ec
+n150_display_owner 889b253eec5d10140534fb3883e0ca73272260bd00cbf9f56b6de5d0eec0d29a
+REJECTED stale service table v3 slot/target mismatch or non-null permit
+REJECTED stale client guard screenLocked screenLocked ABI
+REJECTED stale client guard offerWindows offerWindows ABI
+REJECTED stale client guard mapWindow mapWindow ABI
+REJECTED stale client guard detachWindow detachWindow ABI
+REJECTED stale client guard ticketControl ticketControl ABI
+GGTT_V3_MIXED_ABI_NEGATIVE=6/6
+REJECTED clock fixture initial allocation clock count
+REJECTED clock fixture close inventory close: got 0 sites
+REJECTED clock fixture final allocation clock count
+REJECTED clock fixture monotonic last <= now < until or issued status
+REJECTED clock fixture limit last <= now < until or issued status
+REJECTED clock fixture status cmpl $0x9,0x28(%rbx): got 0 sites
+REJECTED clock fixture subtract ticket +44 residue or 48-byte kernel ticket copy
+REJECTED clock fixture ticket mov %esi,0x2c(%rbx): got 0 sites
+REJECTED clock fixture retain rep movsl %ds:(%rsi),%es:(%rdi): got 0 sites
+REJECTED clock fixture nonzero missing nonzero residue or exact ticket comparison
+REJECTED clock fixture exact issued.remainingUs comparison: got 0 sites
+REJECTED clock fixture until window offer +32 deadline or ticket argument
+REJECTED clock fixture saveUntil window offer +32 deadline or ticket argument
+REJECTED clock fixture allocate call *0x20(%rax): got 0 sites
+REJECTED clock fixture read ticket +44: got 0 sites
+REJECTED clock fixture forward offer +28: got 0 sites
+REJECTED clock fixture first provider offer source
+REJECTED clock fixture issued provider success without issued ticket, generation or owner
+REJECTED clock fixture generation provider success without issued ticket, generation or owner
+REJECTED clock fixture owner provider success without issued ticket, generation or owner
+REJECTED clock fixture slotStart ticket to offer seven-slot loop
+REJECTED clock fixture slotRead movzwl 0x92(%rdx),%esi: got 0 sites
+REJECTED clock fixture slotWrite ticket to offer seven-slot loop
+REJECTED clock fixture slotLoop ticket to offer seven-slot loop
+REJECTED clock fixture success provider offer source
+REJECTED clock fixture previous zero, overflow or elapsed clock regression
+REJECTED clock fixture begin search start: got 0 sites
+REJECTED clock fixture savedOffer search start, timeline or offer +32 deadline
+REJECTED clock fixture overflow zero, overflow or elapsed clock regression
+REJECTED clock fixture regression zero, overflow or elapsed clock regression
+REJECTED clock fixture gate zero, overflow or elapsed clock regression
+REJECTED clock fixture offerPtr search start, timeline or offer +32 deadline
+REJECTED clock fixture floorCheck search start, timeline or offer +32 deadline
+REJECTED clock fixture floorSet search start, timeline or offer +32 deadline
+REJECTED clock fixture budget search start, timeline or offer +32 deadline
+REJECTED clock fixture offer call *%rax: got 0 sites
+REJECTED clock fixture echo deadline equality, remainingUs bounds or fLast derivation
+REJECTED clock fixture remaining mov -0x64(%rbp),%edx: got 0 sites
+REJECTED clock fixture bound deadline equality, remainingUs bounds or fLast derivation
+REJECTED clock fixture newFloor stamp install: got 0 sites
+REJECTED clock fixture resample clock proof before writable map
+REJECTED clock fixture writable call *0x8(%rax): got 0 sites
+REJECTED clock fixture now consumer clock: got 0 sites
+REJECTED clock fixture compare search clock regression, expiration or shared timeline guard
+REJECTED clock fixture reject search clock regression, expiration or shared timeline guard
+REJECTED clock fixture cutoff search clock regression, expiration or shared timeline guard
+REJECTED clock fixture resumed search clock regression, expiration or shared timeline guard
+REJECTED clock fixture carried search clock regression, expiration or shared timeline guard
+REJECTED clock fixture fresh search clock regression, expiration or shared timeline guard
+REJECTED clock fixture matches n150_copy::PrepareDiagnostic::matchesGrant call site: got 0 sites
+REJECTED clock fixture valid n150_copy::validOffer call site: got 0 sites
+REJECTED clock fixture echoTicket attest remainingUs: got 0 sites
+REJECTED clock fixture slots movzwl 0x58(%rax),%ecx: got 0 sites
+REJECTED clock fixture seventh missing validation of all seven slots
+REJECTED clock fixture holds (anonymous namespace)::ticketControl call site: got 0 sites
+REJECTED clock fixture pages cmpl $0x7,0x58(%rbx): got 0 sites
+REJECTED clock fixture proofRemainder receipt remainder, restore or index limit
+REJECTED clock fixture proofUntil receipt remainder, restore or index limit
+REJECTED clock fixture loads cmpl $0x1,0x190(%rbx): got 0 sites
+REJECTED clock fixture restored receipt remainder, restore or index limit
+REJECTED clock fixture receiptIndex receipt remainder, restore or index limit
+REJECTED clock fixture receiptLimit receipt remainder, restore or index limit
+REJECTED clock fixture indexBelow receipt remainder, restore or index limit
+REJECTED clock fixture limitBound receipt remainder, restore or index limit
+REJECTED clock fixture result receipt remainder, restore or index limit
+GGTT_V3_CLOCK_NEGATIVE=65/65
+
+KERNEL_SID_CLIENT n150_offscreen_review (anonymous namespace)::exerciseOps v1 bytes=16
+KERNEL_SID_CLIENT n150_offscreen_review (anonymous namespace)::launch v1 bytes=16
+KERNEL_SID_CLIENT n150_offscreen_review (anonymous namespace)::report v1 bytes=16
+KERNEL_SID_REFUSALS=launch/profile/final
+intel_extreme_n150_candidate e3a47d1d2d52a7eec44cdeac23ebcaf559ce947f46cf6be34f70e10835789c96
+SID_PANEL_EDGE {'get': 628, 'enter': 749, 'log': 751, 'denied': 665, 'callback': 753, 'puts': [669]}
+KERNEL_SID_CLIENT intel_extreme_n150_candidate device_open v1 bytes=16
+n150_run002 9047bb9ea7be16dc7202fcc8fe5cebc4d58cd1336cc1bfd920844106327bfcee
+KERNEL_SID_CLIENT n150_run002 (anonymous namespace)::reportControl v1 bytes=16
+n150-candidate-report 2f761075050d241b07f614b4fc88b9baec4459797e4c73c2691a157fa63016fb
+SID_IOCTL=0x4e313508 abi=1 size=24 dispatch+copyout ledger_reads=2
+DEVICE_OPEN_BOOT_EXERCISE=v1 slot_offset=24
+BOOT_EDGES=PASS STATIC_ONLY
+APP_SERVER_SHA256=ada2634256b572e5aa2d057a4122059a40d0ab5fb8e5da91a5b96a790cd43dea
+ISO_NATIVE_MATCH=e3a47d1d2d52a7eec44cdeac23ebcaf559ce947f46cf6be34f70e10835789c96  add-ons/kernel/drivers/bin/intel_extreme_n150_candidate
+ISO_NATIVE_MATCH=9047bb9ea7be16dc7202fcc8fe5cebc4d58cd1336cc1bfd920844106327bfcee  add-ons/kernel/drivers/bin/n150_run002
+ISO_NATIVE_MATCH=cf832975d4251d543169b3ee98e05d89ecc04373d615143f0f85c2df0b3ca4ec  add-ons/kernel/generic/n150_offscreen_review
+ISO_NATIVE_MATCH=6e6679cb24aee664f990d6142e04b7206e09bb75d2331bf48c2a98358233e446  add-ons/kernel/generic/n150_platform_46d4_contract
+ISO_NATIVE_MATCH=889b253eec5d10140534fb3883e0ca73272260bd00cbf9f56b6de5d0eec0d29a  add-ons/kernel/generic/n150_display_owner
+ISO_NATIVE_MATCH=6d463ad79df402cb7e7145e042d8961584b5b13be32412c17e7cd25452b8f7fa  bin/n150-report
+ISO_NATIVE_MATCH=2f761075050d241b07f614b4fc88b9baec4459797e4c73c2691a157fa63016fb  bin/n150-candidate-report
+ISO_NATIVE_MATCH=6ba2e02dde047ccac5dee55b73acf85a7b796a5b412feba6409b74a4f2d095f7  add-ons/accelerants/intel_extreme.accelerant
+ISO_NATIVE_MATCH=6f279a1acce635da39331988c823aee0a705e9792f02d3ee63207db784820ef4  add-ons/accelerants/intel_extreme_n150.accelerant
+HPKG_UNIQUE_BYTES kernel_x86_64 0 2388377
+HPKG_UNIQUE_BYTES add-ons/kernel/drivers/bin/intel_extreme_n150_candidate 65079885 69467
+HPKG_UNIQUE_BYTES add-ons/kernel/drivers/bin/n150_run002 66296067 25555
+HPKG_UNIQUE_BYTES add-ons/kernel/generic/n150_offscreen_review 67075090 267091
+HPKG_UNIQUE_BYTES add-ons/kernel/generic/n150_platform_46d4_contract 66972550 51611
+HPKG_UNIQUE_BYTES add-ons/kernel/generic/n150_display_owner 67388988 23619
+HPKG_UNIQUE_BYTES bin/n150-report 79103158 13771
+HPKG_UNIQUE_BYTES bin/n150-candidate-report 74930546 45571
+HPKG_UNIQUE_BYTES add-ons/accelerants/intel_extreme.accelerant 51884595 245099
+HPKG_UNIQUE_BYTES add-ons/accelerants/intel_extreme_n150.accelerant 51825111 13083
+IMAGE_REEXTRACTION=PASS REAL_REGISTRATION=NOT_TESTED
