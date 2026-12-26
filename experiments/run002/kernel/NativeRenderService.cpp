@@ -7,11 +7,13 @@
 #include <new>
 #include <util/kernel_cpp.h>
 #include "NativeRenderService.h"
+#include "RenderTransaction.h"
 #include "CandidateBootProfile.h"
 
 using namespace n150_copy;
 namespace {
 mutex sLock;
+TransitionClock sClock;
 CandidateEngineOwner* sOwner=nullptr;
 n150_candidate_boot_profile* sProvider=nullptr;
 bool sAttempted=false,sQuarantined=false;
@@ -81,45 +83,19 @@ status_t execute(uint64_t client,const n150_render_blt* request,
 	if (gKernelShutdown) return finish(B_NOT_ALLOWED);
 	status_t result=ensureOwner();
 	if (result!=B_OK) return finish(result);
-	JobStatus state=sOwner->prepareBlt(client,blt,source,destination);
-	if (state!=JobStatus::Ready)
-		return finish(state==JobStatus::Busy ? B_BUSY : B_NOT_ALLOWED);
-	const uint64_t now=uint64_t(system_time());
-	if (now>UINT64_MAX-90000 || gKernelShutdown) {
-		sOwner->cancel(client);
-		return finish(B_NOT_ALLOWED);
-	}
-	state=sOwner->submit(client,now+90000);
-	if (state!=JobStatus::Submitted) {
-		if (state==JobStatus::PublicationUncertain || state==JobStatus::Quarantine) {
+	const auto state=renderTransaction(*sOwner,sClock,client,blt,source,destination,
+		[] { return system_time(); },[] { return gKernelShutdown; },[] { snooze(100); });
+	switch (state) {
+		case JobStatus::Verified: return finish(B_OK);
+		case JobStatus::Mismatch: return finish(B_BAD_DATA);
+		case JobStatus::Busy: return finish(B_BUSY);
+		case JobStatus::CleanupPending:
+		case JobStatus::PublicationUncertain:
+		case JobStatus::Quarantine:
 			sQuarantined=true;
-			sLastStatus=B_BUSY;
 			return finish(B_BUSY);
-		}
-		return finish(state==JobStatus::CleanupPending ? B_BUSY : B_NOT_ALLOWED);
+		default: return finish(B_NOT_ALLOWED);
 	}
-	Check evidence{Result::BadInput,0,0};
-	for (unsigned i=0;i<1000;++i) {
-		if (gKernelShutdown) {
-			sQuarantined=true; sLastStatus=B_BUSY;
-			return finish(B_BUSY);
-		}
-		state=sOwner->poll(evidence);
-		if (state==JobStatus::Pending || state==JobStatus::Busy) {
-			snooze(100);
-			continue;
-		}
-		if (state==JobStatus::Verified) return finish(B_OK);
-		if (state==JobStatus::Mismatch) return finish(B_BAD_DATA);
-		if (state==JobStatus::Quarantine || state==JobStatus::PublicationUncertain) {
-			sQuarantined=true; sLastStatus=B_BUSY;
-			return finish(B_BUSY);
-		}
-		return finish(state==JobStatus::CleanupPending ? B_BUSY : B_ERROR);
-	}
-	sQuarantined=true;
-	sLastStatus=B_BUSY;
-	return finish(B_BUSY);
 }
 
 status_t query(uint32_t* state,int32_t* nativeStatus)
@@ -149,7 +125,7 @@ status_t serviceOps(int32 op,...)
 	delete sOwner; sOwner=nullptr;
 	if (sProvider) put_module(RENKU_N150_BOOT_PROFILE);
 	sProvider=nullptr;
-	sAttempted=false; sQuarantined=false; sLastStatus=B_NOT_ALLOWED;
+	sAttempted=false; sQuarantined=false; sLastStatus=B_NOT_ALLOWED; sClock={};
 	mutex_unlock(&sLock);
 	mutex_destroy(&sLock);
 	return B_OK;

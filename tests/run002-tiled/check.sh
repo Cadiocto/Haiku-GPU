@@ -26,3 +26,5 @@ for mode in default scalar; do
         "$base"/app_server/{N150TiledRenderer,N150ScreenDamage}.cpp -o "$work/damage"
     "$work/damage"
 done
+"$cxx" "${flags[@]}" tests/run002-tiled/transaction.cpp -o "$work/transaction"
+"$work/transaction"
