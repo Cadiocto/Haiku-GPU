@@ -94,3 +94,10 @@ Never collapse these into one generic PASS.
 ## 2026-12-26 · TL09 isolated host milestones
 
 The RCS arm path now verifies the complete fixed inactive image and the receipt bounds. See [RCS lifecycle](../rcs/LIFECYCLE.md). BufferLab rejects inherited team access and supports explicit CPU unmap. The [surface queue](../media/SURFACE-QUEUE.md) checks visible NV12/P010 planes, holds display references over seek and prevents early recycling. Tests cover eight FFmpeg software decode cases. The native Iris backend, VDBox, player and real presentation are still open. CP37-D remains a separate BCS0 target.
+
+## 2026-12-26 · TL09 execution status
+
+- M1. Kernel v4 VA takeover, seven exact originals and the one-attempt paired BCS path passed Linux host tests through the native OS interfaces with modeled hardware. The candidate for Actions 51984804088 is 19c5c7390d9febb78b738943d5a328faaf4fa52a. The actual firmware PTE population, STOP and lease handoff, execution, restoration and display remain unqualified.
+- M2–M3. The separate renderer supports clipped/overlapping tiled Copy, Fill, verified readback, CPU fallback and merged damage rotation. It is not in the automatic BCS0 Live route. Native multi-job lifetime and scanout pacing remain open.
+- M4–M7. See research/TL09-MESA-MEDIA.md for component versions and ABI differences. RCS validation, buffer isolation and surface queue tests do not establish native Iris, iHD or codec support.
+- M8. integration/ stages eight separate build targets. The native archive has no boot registration. The second build uses its own RenkuOS checkout and the same n150-build lock. Host program results are separate from cross compilation and hardware execution.

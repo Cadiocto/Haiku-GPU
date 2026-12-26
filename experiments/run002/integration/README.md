@@ -1,0 +1,42 @@
+# Isolated native component compilation
+
+Use a second, disposable checkout of `RenkuOS/Source` at
+`1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d` with full history and tags.
+Keep the existing `n150-build` lock and run this step serially. The default
+Live checkout at `os/` is refused. The evidence directory must be new.
+
+From the candidate repository root on Linux with Docker, Python 3.12, Git
+and binutils available, run
+
+```bash
+bash experiments/run002/integration/check-host.sh
+bash experiments/run002/integration/build-native.sh "$PWD/os-full" "$PWD/out/native-components"
+```
+
+The first command works without a RenkuOS checkout or Docker. It checks the
+11 archive objects using the existing OS mocks and runs the surface test with
+host SIMD and scalar builds under UBSan. All generated test files are temporary.
+
+The second command stages the drawing patch and component sources only. It
+runs the pinned RenkuOS cross-compiler image, checks the Jam dry run, builds
+eight targets, inspects the native archive members, symbols and ELF dependencies,
+and records hashes in `STAGED.sha256` and `OUTPUTS.sha256`. These manifests are
+relative to the second checkout and its `generated.x86_64/` directory respectively.
+The evidence directory includes the dry run, container output and `BUILD.txt`.
+A successful build does not run the target binaries. No files are installed,
+copied into a package, or added to an image.
+
+| Targets | What the check covers |
+| --- | --- |
+| `libn150_components.a` | Kernel compilation of the native render service, BLT jobs, private PPGTT, pinned memory, RCS image and GGTT transaction. A static archive leaves the hardware owner unresolved and has no module registration. |
+| `n150_render`, `n150_buffer_lab` | Separately linked driver add-ons. The render service is looked up at runtime. |
+| `n150-render-client`, `n150-buffer-lab-smoke` | Existing user clients. No device is opened by the build. |
+| `libasdrawing.a`, `app_server` | Actual BitmapDrawingEngine adapter and tiled renderer. The damage helper is compiled into the archive. Desktop presentation is still unqualified. |
+| `n150-surface-check` | A CPU test linked with the actual drawing archive and a separate user compilation of the RCS image builder. |
+
+The CPU test checks a synthetic RCS profile, rejects a writable batch PTE and
+uses odd-sized, padded NV12 and P010 fixtures. A queued luma preview is copied
+through the tiled CPU path. It checks every output pixel for 90 and 270 degrees,
+including unchanged pixels outside the damage. All addresses, pixels and
+timings belong to this test. It provides no evidence of real DMA, GPU activity,
+Iris or VA-API support, media decoding, display timing, or panel ownership.

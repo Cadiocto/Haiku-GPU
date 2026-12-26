@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+SubDir HAIKU_TOP src add-ons kernel generic n150_components ;
+
+UsePrivateKernelHeaders ;
+
+# Compile against the kernel ABI. This archive deliberately has no module
+# registration, boot provider or hardware publication entry point.
+KernelStaticLibrary libn150_components.a :
+	NativeRenderService.cpp
+	CopyJob.cpp
+	BcsDispatch.cpp
+	PinnedCopyMemory.cpp
+	GgttReservation.cpp
+	PpgttAddressSpace.cpp
+	PinnedAddressSpace.cpp
+	NativeCache.cpp
+	PinnedRcsMemory.cpp
+	NativeRcsGgtt.cpp
+	Run002Rcs.cpp
+	;
+
+KernelAddon <driver>n150_render : NativeRenderDriver.cpp ;
+KernelAddon <driver>n150_buffer_lab : BufferLabDriver.cpp ;
+Application n150-render-client : n150-render-client.cpp : libroot.so ;
+Application n150-buffer-lab-smoke : buffer-lab-smoke.cpp : libbe.so ;
+
+# Link the renderer objects from the actual patched app_server drawing archive.
+# UserRcsImage is a separate user-mode compilation of the CPU image builder.
+Application n150-surface-check : NativeSurfaceCheck.cpp UserRcsImage.cpp
+	: libasdrawing.a libroot.so [ TargetLibstdc++ ] ;

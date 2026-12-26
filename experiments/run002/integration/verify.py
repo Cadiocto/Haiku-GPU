@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Inventory uninstalled RenkuOS outputs. This never runs target code."""
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+
+KERNEL = "libn150_components.a"
+DRAWING = "libasdrawing.a"
+DRIVERS = {"n150_render": b"misc/n150_render", "n150_buffer_lab": b"misc/n150_buffer_lab"}
+APPS = {"n150-render-client": b"/dev/misc/n150_render",
+        "n150-buffer-lab-smoke": b"/dev/misc/n150_buffer_lab",
+        "n150-surface-check": b"synthetic RCS images, NV12/P010 queue",
+        "app_server": b"/dev/misc/n150_render"}
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(message)
+
+
+def run(*args):
+    return subprocess.check_output(args, text=True, errors="replace", env={"LC_ALL": "C"})
+
+
+def archive(path, out):
+    name = path.name
+    members = run("ar", "t", path).splitlines()
+    count = len(members)
+    expected = (["NativeRenderService", "CopyJob", "BcsDispatch", "PinnedCopyMemory",
+                 "GgttReservation", "PpgttAddressSpace", "PinnedAddressSpace", "NativeCache",
+                 "PinnedRcsMemory", "NativeRcsGgtt", "Run002Rcs"] if name == KERNEL else
+                ["BitmapDrawingEngine", "DrawingEngine", "N150RenderAdapter",
+                 "N150TiledRenderer", "N150ScreenDamage"])
+    for unit in expected:
+        require(members.count(unit + ".o") == 1, f"{name}: missing or duplicate {unit}.o")
+    if name == KERNEL:
+        require(count == len(expected), f"unexpected kernel objects {members}")
+    symbols = run("nm", "-C", "--defined-only", path)
+    for fn in (["validateRcsProofImage(", "validateRcsContext(", "PinnedRcsMemory::arm(",
+                "PinnedAddressSpace::create(", "gN150RenderService"] if name == KERNEL else
+               ["n150_try_offscreen_solid_fill(", "TiledRenderer::copy(", "ScreenDamage::present("]):
+        require(fn in symbols, f"{name}: missing {fn}")
+    (out / (name + ".members")).write_text("\n".join(members) + "\n")
+    return count, symbols
+
+
+def inventory(generated, out):
+    release = generated / "objects/haiku/x86_64/release"
+    require(release.is_dir(), f"missing release tree {release}")
+    outputs = {}
+    for name in [KERNEL, DRAWING, *DRIVERS, *APPS]:
+        matches = [p for p in release.rglob(name) if p.is_file() and not p.is_symlink()]
+        require(len(matches) == 1, f"expected one {name} under {release}, found {matches}")
+        outputs[name] = matches[0]
+    with (out / "OUTPUTS.sha256").open("x") as hashes:
+        for name, path in outputs.items():
+            data = path.read_bytes()
+            info = run("readelf", "-h", path)
+            count = 1
+            if name in (KERNEL, DRAWING):
+                count, symbols = archive(path, out)
+            else:
+                symbols = run("readelf", "-Ws", path)
+                defined = {fields[7] for line in symbols.splitlines() if len(fields := line.split()) >= 8
+                           and fields[4] == "GLOBAL" and fields[6] != "UND"}
+                needed = run("readelf", "-d", path)
+                if name in DRIVERS:
+                    required = {"init_hardware", "init_driver", "uninit_driver", "publish_devices",
+                                "find_device", "api_version"}
+                    require(required <= defined, f"{name}: missing driver hooks {required - defined}")
+                    require(DRIVERS[name] in data, f"wrong driver {name}")
+                else:
+                    require("main" in defined and "[libroot.so]" in needed, f"wrong application ABI {name}")
+                    require(APPS[name] in data, f"missing payload in {name}")
+                (out / (name + ".dynamic")).write_text(needed)
+            require(info.count("ELF64") == count and info.count("X86-64") == count,
+                    f"wrong ELF architecture in {name}")
+            (out / (name + ".headers")).write_text(info)
+            (out / (name + ".symbols")).write_text(symbols)
+            hashes.write(f"{hashlib.sha256(data).hexdigest()}  {path.relative_to(generated)}\n")
+            print(f"Verified {name} ({len(data)} bytes)")
+
+
+if __name__ == "__main__":
+    inventory(Path(sys.argv[1]), Path(sys.argv[2]))
