@@ -23,3 +23,6 @@ printf 'ls /myfs/EFI/BOOT\ncp /myfs/EFI/BOOT/BOOTX64.EFI :%s/BOOTX64.EFI\nexit\n
 cmp "$out/BOOTX64.EFI" "$expected"
 printf 'PASS: EFI boot partition BOOTX64.EFI matches the compiled loader\n'
 sha256sum "$expected"
+LC_ALL=C grep -aFq '_boot_efi n150_gop_exit_v1' "$out/BOOTX64.EFI"
+# Validate all packages on the same pristine image as the ESP check.
+python3 -B "$(dirname "$0")/check-live-closure.py" "$iso"

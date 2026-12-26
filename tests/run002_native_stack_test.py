@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Linux host regression tests. Disassemble the test ELF, never load it."""
+import contextlib
+import io
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import run002_native_stack as audit
+
+
+def graph(lines):
+    """Instructions in binutils Intel syntax, one per mock address."""
+    text = "Disassembly of section .text:\n0000 <fixture>:\n"
+    text += "".join(f" {i:x}: {ins}\n" for i, ins in enumerate(lines))
+    labels, groups, slots = audit.parse(text)
+    return audit.analyse(0, groups[0], labels, slots, {}, None)
+
+
+class NativeStack(unittest.TestCase):
+    def test_signed(self):
+        for text, value in (("ffffffffffffff80", -128), ("ffffff80", -128),
+                            ("00000080", 128), ("80", 128)):
+            self.assertEqual(audit.signed_hex(text), value)
+        f = graph(["add rsp,0xffffffffffffff80", "sub rsp,0xffffffffffffff80", "ret"])
+        self.assertEqual(f["frame"], 128)
+
+    def test_cfg(self):
+        # The second branch executes with the original 8-byte frame,
+        # even though its predecessor in the listing returned earlier.
+        f = graph(["push rbp", "mov rbp,rsp", "je 5", "leave", "ret",
+                   "sub rsp,0x100", "leave", "ret", "sub rsp,0x8000"])
+        self.assertEqual(f["frame"], 264)
+        self.assertEqual(f["depths"][6], 264)
+        self.assertNotIn(8, f["depths"])
+
+    def test_join(self):
+        f = graph(["push rbp", "mov rbp,rsp", "jne 4", "jmp 4", "jne 2", "leave", "ret"])
+        self.assertEqual(f["frame"], 8)
+        with self.assertRaisesRegex(ValueError, "conflicting"):
+            graph(["je 2", "push rcx", "jmp 0"])
+
+    def test_restore(self):
+        f = graph(["push rbp", "mov rbp,rsp", "push rbx", "sub rsp,0x50",
+                   "lea rsp,[rbp-0x8]", "pop rbx", "pop rbp", "ret"])
+        self.assertEqual(f["frame"], 96)
+        f = graph(["push rbp", "mov rbp,rsp", "and rsp,0xffffffffffffffe0",
+                   "sub rsp,0x20", "mov rsp,rbp", "pop rbp", "ret"])
+        self.assertEqual(f["frame"], 8 + 31 + 32)
+
+    def test_reject(self):
+        for i in ("mov rsp,rax", "add rsp,rdx", "sub rsp,rcx",
+                  "lea rsp,[rbp-0x8]", "and rsp,0xff", "pop rdi", "pop rsp",
+                  "inc rsp", "jmp 7", "leave", "mov esp,eax", "enter 0x80,0x0",
+                  "push rbx", "xchg rax,rsp"):
+            with self.subTest(op=i), self.assertRaises(ValueError):
+                graph([i, "ret"])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            graph(["push rbx", "jmp rax"])
+        with self.assertRaisesRegex(ValueError, "unrecognised"):
+            graph(["add rax,rdx", "jmp rax"])
+
+    def test_dispatch_and_indirect_push(self):
+        code = {
+            0: ("cmp", "ecx,0x2", None), 1: ("ja", "9", None),
+            2: ("lea", "rdx,[rip+0x100]", 0x200),
+            3: ("movsxd", "rax,DWORD PTR [rdx+rcx*4]", None),
+            4: ("add", "rax,rdx", None), 5: ("jmp", "rax", None),
+        }
+        before = {i: i-1 for i in range(1, len(code))}
+
+        def targets(_, count):
+            self.assertEqual(count, 3)
+            return [-1, -2, -3]
+        self.assertEqual(audit.switch_targets(code, before, 5, "rax", targets), [511, 510, 509])
+        code[0] = ("cmp", "eax,0x2", None)
+        with self.assertRaisesRegex(ValueError, "unbounded"):
+            audit.switch_targets(code, before, 5, "rax", targets)
+        f = graph(["push rbp", "call rax", "pop rbp", "ret"])
+        self.assertEqual(f["frame"], 8)
+        self.assertEqual(audit.chain_size({"fixture": f}, "fixture"), 16)
+
+    def test_cold_and_duplicate_symbols(self):
+        text = """
+Disassembly of section .text:
+0001 <worker [clone .cold]>:
+ 1: push rbx
+ 2: pop rbx
+ 3: jmp a <worker+0x3>
+0007 <worker>:
+ 7: push rbp
+ 8: jne 1 <worker [clone .cold]>
+ 9: nop
+ a: pop rbp
+ b: ret
+000c <local>:
+ c: ret
+000d <local>:
+ d: ret
+"""
+        labels, groups, slots = audit.parse(text)
+        self.assertEqual(len(set(labels.values())), 3)
+        f = audit.analyse(7, groups[7], labels, slots, {}, None)
+        self.assertEqual(f["frame"], 16)
+
+    def test_limits_and_recursion(self):
+        audit.check_limit("frame", 4096, audit.FRAME_LIMIT)
+        audit.check_limit("chain", 12288)
+        with self.assertRaises(ValueError):
+            audit.check_limit("chain", 12289)
+        with self.assertRaises(ValueError):
+            audit.check_limit("frame", 4097, audit.FRAME_LIMIT)
+        funcs = {"root": {"frame": 32, "calls": [(10, "root", 32, False, "direct")]}}
+        with self.assertRaisesRegex(ValueError, "recursive"):
+            audit.chain_sizes(funcs)
+        walk = {audit.WALK: {"frame": 32, "calls": [(10, audit.WALK, 32, False, "direct")]}}
+        self.assertEqual(audit.chain_size(walk, audit.WALK), 32*4 + 8*3)
+
+    def test_route_wrapper(self):
+        names = [(0, "root"), (0, "helper"), (0, "leaf")]
+        mod = {"root()": {"calls": [(1, "leaf()", 48, False, "direct")]},
+               "leaf()": {"frame": 32}}
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(audit.route([mod], names, {}, {"helper"}), 88)
+            self.assertIn("no_separate_frame=helper", out.getvalue())
+            mod["helper()"] = {"calls": [(3, "leaf()", 64, False, "plt")]}
+            mod["root()"]["calls"].append((2, "helper()", 24, False, "direct"))
+            self.assertEqual(audit.route([mod], names, {}, {"helper"}), 136)
+            mod["root()"]["calls"].clear()
+            with self.assertRaisesRegex(ValueError, "missing stack route"):
+                audit.route([mod], names, {}, {"helper"})
+            with self.assertRaisesRegex(ValueError, "mandatory"):
+                audit.route([mod], names, {"helper": ""}, {"helper"})
+            with self.assertRaisesRegex(ValueError, "mandatory"):
+                audit.route([mod], names, {}, {"leaf"})
+
+    def test_elf(self):
+        # A local edge via PLT, a tail transfer, an import and a bounded
+        # switch dispatch to three executable blocks. Deepest local use is
+        # on the branch that returns without calling another function.
+        source = """
+.text
+.globl root, subordinate, tail, select_case, got_leaf, got_caller
+.type root, @function
+root:
+    push %rbp
+    mov %rsp,%rbp
+    test %edi,%edi
+    jnz .Lother
+    call subordinate@PLT
+    leave
+    ret
+.Lother:
+    sub $128,%rsp
+    leave
+    ret
+.type subordinate, @function
+subordinate:
+    sub $64,%rsp
+    add $64,%rsp
+    ret
+.type tail, @function
+tail:
+    jmp subordinate@PLT
+.type got_leaf, @function
+got_leaf:
+    push %rbp
+    pop %rbp
+    ret
+.type got_caller, @function
+got_caller:
+    sub $8,%rsp
+    call *got_leaf@GOTPCREL(%rip)
+    add $8,%rsp
+    ret
+.type select_case, @function
+select_case:
+    cmp $2,%edi
+    ja .Ldefault
+    lea .Ltargets(%rip),%rdx
+    movslq (%rdx,%rdi,4),%rax
+    add %rdx,%rax
+    jmp *%rax
+.Lbig:
+    sub $192,%rsp
+    add $192,%rsp
+    ret
+.Lsmall:
+    jmp subordinate@PLT
+.Ldefault:
+    ret
+.Lexternal:
+    jmp imported@PLT
+.section .rodata
+.Ltargets:
+    .long .Lsmall-.Ltargets,.Lbig-.Ltargets,.Lexternal-.Ltargets
+.section .note.GNU-stack,"",@progbits
+"""
+        with tempfile.TemporaryDirectory() as w:
+            p = Path(w) / "fixture.so"
+            subprocess.run(["gcc", "-m64", "-nostdlib", "-shared", "-x", "assembler",
+                            "-", "-o", p], input=source, text=True, check=True)
+            data = audit.inspect(p)
+        root = data["root"]
+        self.assertEqual(len(root["calls"]), 1)
+        self.assertEqual(root["calls"][0][1:], ("subordinate", 8, False, "plt"))
+        self.assertEqual(root["frame"], 136)
+        self.assertEqual(audit.chain_size(data, "root"), 136)
+        self.assertEqual(audit.chain_size(data, "tail"), 64)
+        self.assertEqual(data["got_caller"]["calls"][0][1:], ("got_leaf", 8, False, "got"))
+        self.assertEqual(audit.chain_size(data, "got_caller"), 24)
+        self.assertEqual(data["select_case"]["switches"], 1)
+        self.assertEqual(data["select_case"]["imports"], 1)
+        self.assertEqual(data["select_case"]["external"], {"imported"})
+        self.assertEqual(data["select_case"]["frame"], 192)
+        self.assertEqual(audit.chain_size(data, "select_case"), 192)
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        sys.exit("run without -O")
+    unittest.main(verbosity=2)
