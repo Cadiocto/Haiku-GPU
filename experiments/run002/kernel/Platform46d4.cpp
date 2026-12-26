@@ -25,6 +25,7 @@ mutex sLock;
 n150_platform_status sStatus{};
 n150_platform_status_v2 sStatusV2{};
 bool sCleanupReported=false;
+status_t sViewRelease=B_OK;
 CachePolicyReportState sCachePolicyReport;
 n150_display_owner_info* sDisplay=nullptr;
 uint64_t sEpoch=0;
@@ -511,9 +512,8 @@ void failure(void*,uint64_t e,uint32_t stage,uint32_t code,int32_t nativeStatus)
 		sCause=3; // map or remapper changed at confirmation
 	n150_latch_first_failure(sStatusV2,stage,code,nativeStatus);
 }
-void latchFailure(uint32_t stage,uint32_t code,int32_t nativeStatus)
+void latchLocked(uint32_t stage,uint32_t code,int32_t nativeStatus)
 {
-	MutexLocker guard(sLock);
 	// The boot exercise can fail before describe() is reached (for example,
 	// when its profile module is absent). Latching itself marks this one-shot
 	// attempt as tried; it does not grant or retain any hardware ownership.
@@ -527,6 +527,23 @@ void latchFailure(uint32_t stage,uint32_t code,int32_t nativeStatus)
 		recordCleanup(nativeStatus);
 		sPoison=true;
 	}
+}
+// reportOps runs under the loader lock. The ordinary owner path can call
+// put_module with sLock held, so never take sLock in reportOps. The contract
+// is B_KEEP_LOADED. Publish the first deferred error under the snapshot lock.
+void checkViewReleaseLocked()
+{
+	// Never revoke a live owner's recovery through a concurrent reader.
+	if (sEpoch || sDisplay) return;
+	const auto status=__atomic_exchange_n(&sViewRelease,status_t(B_OK),__ATOMIC_ACQUIRE);
+	if (status!=B_OK)
+		latchLocked(N150_FAIL_STAGE_CLEANUP,N150_FAIL_PLATFORM_RELEASE_FAILED,status);
+}
+void latchFailure(uint32_t stage,uint32_t code,int32_t nativeStatus)
+{
+	MutexLocker guard(sLock);
+	checkViewReleaseLocked();
+	latchLocked(stage,code,nativeStatus);
 }
 void cachePolicy(void*,uint64_t e,const CachePolicyDiagnostic& evidence)
 {
@@ -603,6 +620,7 @@ status_t diagnostics(n150_platform_status* out)
 {
 	if (!out) return B_BAD_VALUE;
 	MutexLocker guard(sLock);
+	checkViewReleaseLocked();
 	*out=sStatus;
 	out->version=1;
 	out->liveBoot=liveBoot();
@@ -621,6 +639,7 @@ status_t diagnosticsV2(n150_platform_status_v2* out)
 {
 	if (!out) return B_BAD_VALUE;
 	MutexLocker guard(sLock);
+	checkViewReleaseLocked();
 	if (sCleanupReported && sStatusV2.cleanupStatus==N150_NATIVE_STATUS_UNSET)
 		return B_BAD_DATA;
 	snapshotLocked(out);
@@ -628,6 +647,7 @@ status_t diagnosticsV2(n150_platform_status_v2* out)
 }
 void snapshotLockedV3(n150_platform_status_v3* out)
 {
+	checkViewReleaseLocked();
 	snapshotLocked(&out->snapshot);
 	out->version=3;
 	out->size=sizeof(*out);
@@ -658,7 +678,15 @@ status_t reportOps(int32 op,...)
 		module_info* owner=nullptr;
 		return get_module(RENKU_N150_PLATFORM_CONTRACT,&owner);
 	}
-	if (op==B_MODULE_UNINIT) return put_module(RENKU_N150_PLATFORM_CONTRACT);
+	if (op==B_MODULE_UNINIT) {
+		const auto status=put_module(RENKU_N150_PLATFORM_CONTRACT);
+		if (status!=B_OK) {
+			status_t expected=B_OK;
+			__atomic_compare_exchange_n(&sViewRelease,&expected,status,false,
+				__ATOMIC_RELEASE,__ATOMIC_RELAXED);
+		}
+		return status;
+	}
 	return B_BAD_VALUE;
 }
 status_t ops(int32 op,...)

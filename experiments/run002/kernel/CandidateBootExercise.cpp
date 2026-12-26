@@ -28,14 +28,29 @@ struct FinalTrace {
 	PrepareDiagnostic prepare{};
 	n150_platform_status_v4 platform{};
 	n150_scanout_detail scanout{};
-	bool haveV3=false,haveV4=false,haveScanout=false;
+	bool havePlatform=false,haveV4=false,haveScanout=false,cleanupReported=false;
+	status_t firstPut=B_OK,firstRead=B_OK;
+	unsigned failedPuts=0;
 };
 FinalTrace sTrace{};
 unsigned sPending=0;
 n150_candidate_boot_profile* sProvider=nullptr;
 CandidateEngineOwner* sOwner=nullptr;
 
-void latchCandidateFailure(uint32_t stage,uint32_t code,int32_t nativeStatus)
+// put_module consumes the caller's reference before uninit. Even an
+// unexpected error is not permission to try the same reference again.
+enum { kPutV4=1, kPutV3=2, kPutScanout=4, kPutLatch=8, kPutCleanup=16, kPutViewOwner=32,
+	kPutProof=64, kPutProfile=128 };
+bool checkDiagnosticPut(unsigned source,status_t status)
+{
+	if (status==B_OK) return true;
+	if (!sTrace.failedPuts) sTrace.firstPut=status;
+	sTrace.failedPuts|=source;
+	sPutLost=true;
+	return false;
+}
+void latchCandidateFailure(uint32_t stage,uint32_t code,int32_t nativeStatus,
+	FinalTrace* refresh=nullptr)
 {
 	n150_platform_contract_info* contract=nullptr;
 	if (get_module(RENKU_N150_PLATFORM_CONTRACT,
@@ -43,7 +58,18 @@ void latchCandidateFailure(uint32_t stage,uint32_t code,int32_t nativeStatus)
 		return;
 	if (contract && contract->latchFailure)
 		contract->latchFailure(stage,code,nativeStatus);
-	put_module(RENKU_N150_PLATFORM_CONTRACT);
+	// A late failure invalidates the previously clean view. Only use the
+	// provider's updated V2 while holding this independently acquired lease.
+	// Legacy V2 rejects an ambiguous real INT32_MIN cleanup failure.
+	bool valid=false;
+	if (refresh && contract && contract->diagnosticsV2) {
+		auto& v=refresh->platform.snapshot.snapshot;
+		valid=contract->diagnosticsV2(&v)==B_OK && n150_valid_platform_status_v1(v.v1)
+			&& n150_valid_platform_status_v2(v) && v.firstFailure;
+		refresh->cleanupReported=v.cleanupStatus!=N150_NATIVE_STATUS_UNSET;
+	}
+	if (checkDiagnosticPut(kPutLatch,put_module(RENKU_N150_PLATFORM_CONTRACT)) && refresh)
+		refresh->havePlatform=valid;
 }
 bool platformCleanupFailed()
 {
@@ -54,7 +80,8 @@ bool platformCleanupFailed()
 	n150_platform_status_v2 status{};
 	const status_t result=contract && contract->diagnosticsV2
 		? contract->diagnosticsV2(&status) : B_NOT_SUPPORTED;
-	put_module(RENKU_N150_PLATFORM_CONTRACT);
+	if (!checkDiagnosticPut(kPutCleanup,put_module(RENKU_N150_PLATFORM_CONTRACT)))
+		return true;
 	// In particular, legacy v2 refuses an ambiguous raw cleanup INT32_MIN.
 	if (result!=B_OK || status.version!=2 || status.size!=sizeof(status)) return true;
 	return status.cleanupStatus!=N150_NATIVE_STATUS_UNSET && status.cleanupStatus!=B_OK;
@@ -86,31 +113,88 @@ JobStatus verifyPair(CandidateEngineOwner& owner,uint64_t client,Pattern p,Check
 }
 // No exercise lock here. Each provider copies its saved state under its
 // own mutex. Never borrow CandidateVendorProfile's sContract after release.
-void captureFinal(FinalTrace& t)
+void captureFinal(FinalTrace& t,n150_candidate_result& result)
 {
+	// Profile and clean-proof failures were already latched before
+	// capture. A fresh V4 obtained afterwards describes that failure.
+	// Only a new loss during capture invalidates this newer snapshot.
+	const unsigned settled=t.failedPuts & (kPutProfile|kPutProof);
 	auto& x=t.platform;
 	auto& v3=x.snapshot;
+	auto read=[&](status_t status,bool valid) {
+		if (status==B_OK && valid) return true;
+		if (!t.firstRead) t.firstRead=status==B_OK ? B_BAD_DATA : status;
+		return false;
+	};
 	n150_platform_report_v4_info* v4=nullptr;
-	if (get_module(RENKU_N150_PLATFORM_REPORT_V4,reinterpret_cast<module_info**>(&v4))==B_OK) {
-		t.haveV4=v4 && v4->snapshot && v4->snapshot(&x)==B_OK
-			&& n150_valid_platform_status_v4(x);
-		put_module(RENKU_N150_PLATFORM_REPORT_V4);
-	}
-	t.haveV3=t.haveV4;
-	if (!t.haveV3) {
+	const auto opened=get_module(RENKU_N150_PLATFORM_REPORT_V4,reinterpret_cast<module_info**>(&v4));
+	if (opened==B_OK) {
+		const auto status=v4 && v4->snapshot ? v4->snapshot(&x) : B_NOT_SUPPORTED;
+		t.haveV4=read(status,n150_valid_platform_status_v4(x));
+		if (!checkDiagnosticPut(kPutV4,put_module(RENKU_N150_PLATFORM_REPORT_V4)))
+			t.haveV4=false;
+	} else if (opened!=B_ENTRY_NOT_FOUND && opened!=B_NOT_SUPPORTED)
+		read(opened,false);
+	// An absent optional V4 can fall back to V3. A malformed V4 or failed
+	// release is still an error, even if a separate V3 is readable.
+	t.havePlatform=t.haveV4;
+	if (!t.havePlatform) {
+		v3={};
 		n150_platform_report_info* prior=nullptr;
-		if (get_module(RENKU_N150_PLATFORM_REPORT_V3,reinterpret_cast<module_info**>(&prior))==B_OK) {
-			t.haveV3=prior && prior->snapshot && prior->snapshot(&v3)==B_OK
-				&& n150_valid_platform_status_v3(v3);
-			put_module(RENKU_N150_PLATFORM_REPORT_V3);
-		}
+		const auto got=get_module(RENKU_N150_PLATFORM_REPORT_V3,reinterpret_cast<module_info**>(&prior));
+		if (got==B_OK) {
+			const auto status=prior && prior->snapshot ? prior->snapshot(&v3) : B_NOT_SUPPORTED;
+			t.havePlatform=read(status,n150_valid_platform_status_v3(v3));
+			if (!checkDiagnosticPut(kPutV3,put_module(RENKU_N150_PLATFORM_REPORT_V3)))
+				t.havePlatform=false;
+		} else read(got,false);
 	}
+	t.cleanupReported=t.havePlatform && v3.cleanupReported;
 	n150_platform_contract_info* c=nullptr;
 	auto& detail=t.scanout;
-	if (get_module(RENKU_N150_PLATFORM_CONTRACT,reinterpret_cast<module_info**>(&c))==B_OK) {
-		t.haveScanout=c && c->scanoutDetail && c->scanoutDetail(&detail)==B_OK
-			&& detail.version==1 && detail.size==sizeof(detail) && !detail.reserved && detail.cause<=6;
-		put_module(RENKU_N150_PLATFORM_CONTRACT);
+	const auto got=get_module(RENKU_N150_PLATFORM_CONTRACT,reinterpret_cast<module_info**>(&c));
+	if (got==B_OK) {
+		const auto status=c && c->scanoutDetail ? c->scanoutDetail(&detail) : B_NOT_SUPPORTED;
+		t.haveScanout=read(status,status==B_OK && detail.version==1 && detail.size==sizeof(detail)
+			&& !detail.reserved && detail.cause<=6
+			&& (result.outcome!=N150_HARDWARE_PASSED || !detail.cause)
+			&& (!t.haveV4 || n150_valid_scanout_detail(detail,result,x)));
+		// The loader does not forward reportOps(UNINIT)'s return value.
+		// Check the owner again after both view releases, before certifying.
+		if (!result.teardown) {
+			n150_platform_status_v2 now{};
+			const auto rc=c && c->diagnosticsV2 ? c->diagnosticsV2(&now) : B_NOT_SUPPORTED;
+			if (rc==B_BAD_DATA) {
+				// An ambiguous V2 cleanup (e.g. actual INT32_MIN) cannot
+				// prove ownership was returned. Do not invent its value.
+				read(rc,false);
+				checkDiagnosticPut(kPutViewOwner,rc);
+			} else if (rc==B_OK && now.cleanupStatus!=N150_NATIVE_STATUS_UNSET && now.cleanupStatus!=B_OK)
+				checkDiagnosticPut(kPutViewOwner,now.cleanupStatus);
+			else if (result.outcome==N150_HARDWARE_PASSED && !t.failedPuts)
+				read(rc,t.havePlatform && n150_candidate_clean_return(now)
+					&& n150_same_platform_status_v2(v3.snapshot,now));
+		}
+		if (!checkDiagnosticPut(kPutScanout,put_module(RENKU_N150_PLATFORM_CONTRACT)))
+			t.haveScanout=false;
+	} else read(got,false);
+	if (result.outcome==N150_HARDWARE_PASSED && t.havePlatform && !t.firstRead && !t.failedPuts) {
+		auto& v=v3.snapshot;
+		read(B_OK,t.haveScanout && !detail.cause && n150_merge_candidate_report(v,result,t.cleanupReported)
+			&& (!t.haveV4 || n150_validate_candidate_report_v4(result,v.v1,x)));
+	}
+	if (t.failedPuts!=settled || (result.outcome==N150_HARDWARE_PASSED && t.firstRead)) {
+		// A failed get, snapshot or put must never turn into a terminal
+		// confirmation. Keep the two job verdicts and the first platform
+		// error. Never merge pre-failure cache/cleanup data as a new proof.
+		t.haveV4=t.havePlatform=false;
+		if (!t.failedPuts)
+			latchCandidateFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_HANDOFF_INCOMPLETE,t.firstRead,&t);
+		if (t.failedPuts) {
+			result.outcome=N150_QUARANTINED;
+			if (!result.teardown) result.teardown=B_BUSY;
+			latchCandidateFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_PLATFORM_RELEASE_FAILED,t.firstPut,&t);
+		} else result.outcome=N150_FAILED;
 	}
 }
 
@@ -136,9 +220,9 @@ void emitFinal()
 		p.preflight,g.name(),unsigned(g.checked),unsigned(g.zero),unsigned(g.occupied),
 		unsigned(g.unstable),unsigned(g.unavailable),unsigned(g.longest),unsigned(g.metadata));
 	const auto& x=t.platform;
-	if (t.haveV3) {
+	if (t.havePlatform) {
 		auto v=x.snapshot.snapshot;
-		const bool reported=x.snapshot.cleanupReported!=0;
+		const bool reported=t.cleanupReported;
 		const bool joined=n150_merge_candidate_report(v,r,reported);
 		dprintf("n150_platform_final first=%s stage=%s native=%d phase=%s dma=%s picture=%u\n",
 			n150_failure_name(v.firstFailure),n150_failure_stage_name(v.failureStage),
@@ -165,6 +249,9 @@ void emitFinal()
 		"return_us=%llu budget_us=90000\n",static_cast<unsigned long long>(m.start),
 		static_cast<unsigned long long>(m.prepare),static_cast<unsigned long long>(m.submit),
 		static_cast<unsigned long long>(m.poll),static_cast<unsigned long long>(m.returned));
+	if (t.firstRead || t.failedPuts)
+		dprintf("n150_capture read=%d put=%d failed_puts=%02x\n",
+			int(t.firstRead),int(t.firstPut),t.failedPuts);
 }
 
 status_t launch()
@@ -283,7 +370,7 @@ status_t launch()
 		delete sOwner; sOwner=nullptr;
 		if (sProvider) {
 			const auto put=put_module(RENKU_N150_BOOT_PROFILE);
-			if (put==B_OK) sProvider=nullptr;
+			if (checkDiagnosticPut(kPutProfile,put)) sProvider=nullptr;
 			else {
 				retained=true;
 				result.teardown=B_BUSY;
@@ -305,8 +392,7 @@ status_t launch()
 			clean=c && c->diagnosticsV2 && c->diagnosticsV2(&proof)==B_OK
 				&& n150_candidate_clean_return(proof);
 			const auto put=put_module(RENKU_N150_PLATFORM_CONTRACT);
-			if (put!=B_OK) {
-				sPutLost=true;
+			if (!checkDiagnosticPut(kPutProof,put)) {
 				result.outcome=N150_QUARANTINED;
 				result.teardown=B_BUSY;
 				latchCandidateFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_PLATFORM_RELEASE_FAILED,put);
@@ -314,7 +400,6 @@ status_t launch()
 		}
 		if (!clean && !sPutLost) {
 			result.outcome=N150_FAILED;
-			result.verified=0; // no end-to-end pass when the panel changed
 			latchCandidateFailure(N150_FAIL_STAGE_DMA_RESTORE,
 				N150_FAIL_SCANOUT_REVALIDATION,B_BAD_DATA);
 		}
@@ -322,7 +407,12 @@ status_t launch()
 	// Only the winning launch writes this storage, before publishing
 	// the terminal ledger. Never keep an owner or a provider pointer.
 	sTrace.prepare=prepare;
-	captureFinal(sTrace);
+	captureFinal(sTrace,result);
+	// An invalid final proof cannot certify an end-to-end pass. Wait
+	// until all references are settled: quarantine, like an earlier
+	// close failure, preserves the retired per-operation data checks.
+	if (result.outcome==N150_FAILED && result.verified==N150_EXEC_BOTH)
+		result.verified=0;
 	mutex_lock(&sLock);
 	sResult=result;
 	mutex_unlock(&sLock);

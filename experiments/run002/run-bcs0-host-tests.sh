@@ -121,6 +121,8 @@ python3 -B tests/run002_report_process.py "$work/report-process"
 "$cxx" "${flags[@]}" tests/run002_vtd_aw.cpp experiments/run002/VtdPredecessor.cpp -o "$work/vtd-aw"
 "$work/vtd-aw"
 bash tests/run002-vtd-native/check.sh --with-joined
+python3 -B tests/run002-vtd-native/check-capture-refs.py >"$work/capture-refs.log" 2>&1 || { cat "$work/capture-refs.log"; exit 1; }
+tail -n 1 "$work/capture-refs.log"
 "$cxx" "${flags[@]}" tests/run002_vtd_predecessor.cpp experiments/run002/VtdPredecessor.cpp -o "$work/vtd-predecessor"
 "$work/vtd-predecessor"
 "$cxx" "${flags[@]}" tests/run002_vtd_reserve.cpp -o "$work/vtd-reserve"
