@@ -67,6 +67,50 @@ extern "C" const AVPixFmtDescriptor* av_pix_fmt_desc_get(AVPixelFormat fmt)
 	if (fmt == AV_PIX_FMT_VAAPI) return &hw;
 	return fmt >= AV_PIX_FMT_NV12 && fmt <= AV_PIX_FMT_RGB24 ? &sw : nullptr;
 }
+static void checkPlanar(AVFrame& frame)
+{
+	using namespace n150_media;
+	const bool ten=frame.format==AV_PIX_FMT_YUV420P10LE;
+	const size_t component=ten ? 2 : 1;
+	uint8_t backing[96],ref[54]{};
+	memset(backing,0xcc,sizeof(backing));
+	const LinearStorage dst{backing,sizeof(backing),{96,4,48,5,3,12,16,ten}};
+	for (unsigned p=0;p<3;++p) memset(frame.data[p],0,64);
+	auto broken=frame;
+	AVBufferRef alias{backing,sizeof(backing)};
+	broken.buf[2]=&alias;
+	broken.data[2]=backing+64;
+	assert(Run002CpuPlanes(&broken) && !copyCpuSurface(&broken,dst));
+	broken=frame;
+	broken.format=AV_PIX_FMT_YUVJ420P;
+	assert(!copyCpuSurface(&broken,dst));
+	auto* u=frame.data[1]+16+2*component;
+	auto* v=frame.data[2]+16+2*component;
+	if (ten) {
+		v[1]=4;
+		assert(!copyCpuSurface(&frame,dst));
+		v[1]=3;
+		ref[53]=3;
+	}
+	for (auto b:backing) assert(b==0xcc);
+	ref[20*component]=u[0]=0x23;
+	ref[26*component]=v[0]=0x95;
+	assert(copyCpuSurface(&frame,dst));
+	assert(backing[0]==0xcc && backing[14]==0xcc && backing[47]==0xcc && backing[76]==0xcc);
+	assert(backing[64+4*component]==(ten ? 0xc0 : 0x23));
+	assert(backing[64+5*component]==(ten ? 0x40 : 0x95));
+	if (ten) assert(backing[73]==8 && backing[75]==0xe5);
+	SurfaceQueue<1> queue;
+	SurfaceQueue<1>::Ticket ticket;
+	LinearStorage slot{};
+	const LinearStorage inputs[]{dst};
+	assert(queue.configure(inputs) && queue.begin(11,ticket,slot));
+	assert(copyCpuSurface(&frame,slot));
+	assert(queue.complete(ticket,ref,27*component)==SurfaceQueue<1>::Completion::Ready);
+	queue.seek();
+	assert(queue.close());
+}
+
 static void checkStaging(AVFrame& frame)
 {
 	using namespace n150_media;
@@ -208,11 +252,12 @@ int main()
 		format = fmt; unrefs = 0;
 		assert(Run002EnsureCpuFrame(&b) == 0 && !allocs && unrefs == 1);
 		if (fmt==AV_PIX_FMT_P010LE || fmt==AV_PIX_FMT_NV12) checkStaging(b);
+		if (fmt==AV_PIX_FMT_YUV420P || fmt==AV_PIX_FMT_YUV420P10LE) checkPlanar(b);
 		assert(b.format == fmt && !b.hw_frames_ctx && b.data[1] == plane[1]
 			&& b.pts == 37 && b.best_effort_timestamp == 39);
 	}
 	format=AV_PIX_FMT_P010LE; defect=7; unrefs=0;
 	assert(Run002EnsureCpuFrame(&a)==0 && !allocs && unrefs==1
 		&& a.data[0]==shared && a.data[1]==shared+64);
-	puts("PASS: AVFrame copyback, BGRA playback, clock resample, failed swap, seek and detach (OS mocks)");
+	puts("PASS: planar and semiplanar AVFrame copyback, BGRA playback, clock resample, failed swap, seek and detach (OS mocks)");
 }

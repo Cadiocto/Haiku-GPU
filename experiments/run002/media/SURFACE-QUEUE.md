@@ -100,3 +100,14 @@ No hardware context or installed player is involved.
 The independent command `bash gmmlib/test-host.sh /absolute/path/to/gmmlib`
 uses a fresh export of the pinned Intel sources. It builds the Linux x86-64
 SSE4.1 metadata calculator without installing a shared library.
+
+### Three-plane SDR input
+
+The playback adapter also accepts YUV420P and YUV420P10LE on the same
+8-bit and 10-bit queues. The player supplies the matching limited-range
+matrix. YUVJ420P and mismatched formats are refused. For 10-bit planar
+input every sample must fit in the low ten bits before any output is
+written. Chroma uses rounded-up dimensions and independent U and V pitches.
+Input is repacked into NV12 or P010. The three source ranges are validated
+before writing either destination plane. The optional libavutil test above
+exercises both paths for every software stream and color matrix.

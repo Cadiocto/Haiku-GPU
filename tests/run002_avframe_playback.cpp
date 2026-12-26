@@ -10,8 +10,10 @@ int main(int argc,char** argv)
 {
 	using namespace n150_media;
 	using Player=CpuPlayback<2>;
-	if (argc!=4 || (strcmp(argv[1],"nv12") && strcmp(argv[1],"p010le"))) return 2;
-	const bool p010=!strcmp(argv[1],"p010le");
+	if (argc!=4) return 2;
+	const bool planar=!strcmp(argv[1],"yuv420p") || !strcmp(argv[1],"yuv420p10le");
+	if (!planar && strcmp(argv[1],"nv12") && strcmp(argv[1],"p010le")) return 2;
+	const bool p010=!strcmp(argv[1],"p010le") || !strcmp(argv[1],"yuv420p10le");
 	constexpr unsigned width=96,height=64,pitchOut=width*4+32;
 	const unsigned pitch=width*(p010 ? 2 : 1);
 	const unsigned bytes=pitch*height*3/2;
@@ -33,12 +35,14 @@ int main(int argc,char** argv)
 			frame->width=width;
 			frame->height=height;
 			frame->pts=int64_t(i)*1001000/30;
-			frame->format=p010 ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12;
+			frame->format=planar ? (p010 ? AV_PIX_FMT_YUV420P10LE : AV_PIX_FMT_YUV420P)
+				: (p010 ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12);
 			assert(av_frame_get_buffer(frame,128)==0);
-			for (unsigned p=0;p<2;++p) {
-				assert(frame->linesize[p]>int(pitch));
-				for (unsigned y=0;y<(height>>p);++y)
-					assert(fread(frame->data[p]+y*frame->linesize[p],1,pitch,decoded)==pitch);
+			for (unsigned p=0;p<(planar ? 3u:2u);++p) {
+				const unsigned row=p && planar ? pitch/2 : pitch;
+				assert(frame->linesize[p]>int(row));
+				for (unsigned y=0;y<(p ? height/2 : height);++y)
+					assert(fread(frame->data[p]+y*frame->linesize[p],1,row,decoded)==row);
 			}
 			assert(fread(ref,1,bytes,source)==bytes);
 			const int64_t pts=frame->pts;

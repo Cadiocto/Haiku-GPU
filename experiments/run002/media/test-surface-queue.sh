@@ -43,7 +43,12 @@ for bits in 8 10; do
 		"${ff[@]}" -hwaccel none -threads 1 -i clip.mkv -pix_fmt "$surface" \
 			-fps_mode passthrough -threads 1 -f rawvideo decoded.raw
 		./check "$surface" source.raw decoded.raw
-		if [[ -x ./play ]]; then ./play "$surface" source.raw decoded.raw; fi
+		if [[ -x ./play ]]; then
+			./play "$surface" source.raw decoded.raw
+			"${ff[@]}" -hwaccel none -threads 1 -i clip.mkv -pix_fmt "$planar" \
+				-fps_mode passthrough -threads 1 -f rawvideo planar.raw
+			./play "$planar" source.raw planar.raw
+		fi
 		printf 'PASS host software %s %s %s %s 96x64 6 frames\n' "$codec" \
 			"$(grep '^profile=' <<< "$probe")" "$planar" "$surface"
 	done

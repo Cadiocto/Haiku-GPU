@@ -1,0 +1,32 @@
+PASS: nv12 planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame nv12: 12 padded frames, freed before conversion, seek and detach
+PASS libavutil AVFrame yuv420p: 12 padded frames, freed before conversion, seek and detach
+PASS host software h264 profile=High 4:4:4 Predictive yuv420p nv12 96x64 6 frames
+PASS: nv12 planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame nv12: 12 padded frames, freed before conversion, seek and detach
+PASS libavutil AVFrame yuv420p: 12 padded frames, freed before conversion, seek and detach
+PASS host software hevc profile=Main yuv420p nv12 96x64 6 frames
+PASS: nv12 planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame nv12: 12 padded frames, freed before conversion, seek and detach
+PASS libavutil AVFrame yuv420p: 12 padded frames, freed before conversion, seek and detach
+PASS host software vp9 profile=Profile 0 yuv420p nv12 96x64 6 frames
+PASS: nv12 planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame nv12: 12 padded frames, freed before conversion, seek and detach
+PASS libavutil AVFrame yuv420p: 12 padded frames, freed before conversion, seek and detach
+PASS host software av1 profile=Main yuv420p nv12 96x64 6 frames
+PASS: p010le planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame p010le: 12 padded frames, freed before conversion, seek and detach
+PASS libavutil AVFrame yuv420p10le: 12 padded frames, freed before conversion, seek and detach
+PASS host software h264 profile=High 4:4:4 Predictive yuv420p10le p010le 96x64 6 frames
+PASS: p010le planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame p010le: 12 padded frames, freed before conversion, seek and detach
+PASS libavutil AVFrame yuv420p10le: 12 padded frames, freed before conversion, seek and detach
+PASS host software hevc profile=Main 10 yuv420p10le p010le 96x64 6 frames
+PASS: p010le planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame p010le: 12 padded frames, freed before conversion, seek and detach
+PASS libavutil AVFrame yuv420p10le: 12 padded frames, freed before conversion, seek and detach
+PASS host software vp9 profile=Profile 2 yuv420p10le p010le 96x64 6 frames
+PASS: p010le planar + 6 BGRA frames BT.601/709
+PASS libavutil AVFrame p010le: 12 padded frames, freed before conversion, seek and detach
+PASS libavutil AVFrame yuv420p10le: 12 padded frames, freed before conversion, seek and detach
+PASS host software av1 profile=Main yuv420p10le p010le 96x64 6 frames
