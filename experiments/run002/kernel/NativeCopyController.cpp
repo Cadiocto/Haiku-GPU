@@ -14,6 +14,10 @@ NativeCopyController::NativeCopyController(DmaSession dma,NativeGpuMmio& mmio,Na
 void NativeCopyController::reject(JobRefusal kind,const char* reason,int32_t status)
 {
 	if (!fTraceBoot || fDiagnostic.reason) return;
+	if (fMmio.mappingFault()) {
+		kind=JobRefusal::Window;
+		reason=fMmio.mappingFault();
+	}
 	fDiagnostic.reason=reason;
 	uint32_t stage=N150_FAIL_STAGE_ACQUIRE_PROFILE;
 	uint32_t code=N150_FAIL_PROFILE_MISMATCH;

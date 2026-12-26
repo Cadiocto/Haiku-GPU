@@ -56,6 +56,7 @@ public:
 	BcsMmioObservation observeEngine(BcsDeviceState&) const;
 	bool markRetired();
 	BcsBroker broker();
+	const char* mappingFault() const { return fMappingFault; }
 	// Idempotent only after the owner has proved retirement/visibility.
 	// An uncertain restore keeps all MMIO and parent resources resident.
 	bool restore();
@@ -69,6 +70,8 @@ private:
 	static bool bcsRead(void*,uint32_t,uint32_t&);
 	static bool bcsWrite(void*,uint32_t,uint32_t);
 	bool live() const;
+	bool pteSlot(uint64_t at,unsigned& slot) const;
+	bool stagedIntact(const char* phase);
 	bool pteIndex(uint64_t at,size_t count,uint64_t& index) const;
 	bool coldInactive(GgttDiscovery* report=nullptr,bool after=false);
 	BcsMmioObservation sampleEngine(BcsDeviceState&,bool& lost) const;
@@ -96,6 +99,7 @@ private:
 	GgttSpan fAllowed{};
 	GgttPlan fPlan{};
 	uint64_t fStaged[7]{};
+	const char* fMappingFault=nullptr; // sticky for this retained owner
 	bool fClosing=false;
 	unsigned fWriteStep=0;
 	bool fAllowColdMode=false,fGfxAttempted=false,fStopAttempted=false;

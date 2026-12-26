@@ -36,7 +36,25 @@ const char* names[]={
 	"area-retry","uncertain-put","confirmed-load"
 };
 static_assert(sizeof names/sizeof *names==Count);
+// Hardware-independent loss of an installed PTE with epoch and power
+// still valid. Each child owns its own emulated device and private mappings.
+enum Drift { NoDrift, Bind, Prepared, FirstPort, AtLoad, Posted, Receipt, Restore, BeforeRestore, DriftEnd };
+static Drift drift;
+static unsigned slot,mode;
+static const char* const reasons[]={nullptr,"pte_bind","pte_owner","pte_descriptor",
+	"pte_load","pte_postload","pte_retirement","pte_restore","pte_restore"};
 struct Model {
+	unsigned submitEntries=0;
+	uint64_t saved=0,changed=0;
+	void changePte() {
+		assert(!saved && slot<7 && installed==7 && ptes[slot] && ptes[slot]==prior[slot]);
+		saved=ptes[slot];
+		changed=mode==0 ? 0 : mode==1 ? UINT64_C(0x9000001) : UINT64_MAX;
+		assert(saved!=changed);
+		// prior[] only tracks driver writes in the simulator. The fault
+		// is external and must never be charged as a driver store.
+		ptes[slot]=prior[slot]=changed;
+	}
 	Scenario scenario=Good;
 	uint64_t tick=0;
 	CachePolicyDiagnostic diag{};
@@ -64,6 +82,14 @@ struct Model {
 		// port 0 high and precede the LOAD store's own guard.
 		if (!recovery && writes==4 && ++lastChecks==3 && scenario==BeforeLoad)
 			revoke();
+		if (!saved && !recovery && drift==Bind && installed==7 && reg(0x101008)==1)
+			changePte();
+		if (!saved && !recovery && drift==FirstPort && submitEntries && depth==1
+			&& ++submitEntries==5) changePte(); // 3 owner checks, first port guard
+		if (!saved && !recovery && drift==AtLoad && writes==4 && lastChecks==3)
+			changePte(); // inside the guard, after the last broker check
+		if (!saved && recovery && drift==Restore && confirmed && reg(0x22080)==0x24000
+			&& (reg(0x223a0)&65535)==0x303) changePte();
 		if (recovery ? !canRead : poison) return false;
 		++depth; ++entered;
 		if (recovery) ++recoveryDepth;
@@ -90,9 +116,12 @@ struct Model {
 				// Separate aliases. The driver cannot write these pages from
 				// LOAD onward, even if the device continues after revocation.
 				assert(mprotect(cpu,kBytes,PROT_READ)==0);
+				if (drift==Posted) changePte();
 				if (scenario==AfterLoad) revoke();
 			}
 		}
+		if (!saved && recovery && drift==BeforeRestore && confirmed && reg(0x22080)==0x24000
+			&& (reg(0x223a0)&65535)==0x303) changePte();
 		if (recovery) --recoveryDepth;
 		--depth; ++exited;
 		if (scenario==ConfirmedLoad && loads && !depth && !recovery) revoke();
@@ -240,6 +269,7 @@ Preflight inspectOwner(void*,JobProof& p) {
 }
 bool retirement(void*,uint64_t e) {
 	assert(e==kEpoch && m.recoveryDepth && m.canRead && m.receipt && m.syncs==3);
+	if (drift==Receipt) m.changePte();
 	if (m.scenario==DuringRetirement) m.revoke(false);
 	else m.confirmed=true;
 	return true;
@@ -390,6 +420,49 @@ static void run(Scenario which)
 			layout,d.reason,w.name(),w.checked);
 		return;
 	}
+	if (drift) {
+		const auto prepared=session.prepare(1,paired);
+		const auto deadline=m.tick+90000;
+		JobStatus result=prepared;
+		bool submitted=false;
+		if (drift!=Bind) {
+			assert(prepared==JobStatus::Ready && m.installed==7);
+			if (drift==Prepared) m.changePte();
+			m.submitEntries=1;
+			result=session.submit(1,deadline);
+			submitted=result==JobStatus::Submitted;
+			if (drift>=Receipt) {
+				assert(result==JobStatus::Submitted && m.loads==1);
+				Check proof{Result::BadInput,0,0};
+				assert(session.poll(proof)==JobStatus::Pending);
+				m.execute(session);
+				result=session.poll(proof);
+			}
+		}
+		const auto* reason=session.diagnostic().reason;
+		if (!slot && !mode)
+			printf("TL04 phase=%u result=%u submitted_status=%d verified_status=%d words=%u LOAD=%u reason=%s\n",
+				unsigned(drift),unsigned(result),submitted,result==JobStatus::Verified,
+				m.writes-m.loads,m.loads,reason?reason:"none");
+		assert(m.saved && m.ptes[slot]==m.changed);
+		assert(m.loads==unsigned(drift>=Posted));
+		assert(submitted==(drift>=Receipt));
+		assert(m.writes==(drift<AtLoad ? 0u : drift==AtLoad ? 4u : 5u));
+		if (drift==Bind) assert(m.reg(0x22080)==0x24000);
+		const auto want=drift==Receipt ? JobStatus::Quarantine :
+			drift>=FirstPort && drift<=Posted ? JobStatus::PublicationUncertain : JobStatus::CleanupPending;
+		assert(result==want && reason && !strcmp(reason,reasons[drift]));
+		assert(!m.removed && !m.dataDeletes && !m.mmioDeletes);
+		// Even an external return to the staged value cannot repair
+		// continuity of ownership for this attempt.
+		m.ptes[slot]=m.prior[slot]=m.saved;
+		const auto before=m.writes;
+		assert(session.stop()==B_BUSY && session.stop()==B_BUSY && session.resident());
+		assert(m.writes==before && m.owner && m.active && m.attached && m.cpu && m.pciRefs);
+		assert(!m.depth && m.entered==m.exited && !m.removed && !m.dataDeletes && !m.mmioDeletes);
+		assert(!m.releases && !m.restores);
+		return;
+	}
 	assert(session.prepare(1,paired)==JobStatus::Ready && m.installed==7 && m.activations==1);
 	if (layout==1) assert(session.diagnostic().window.zero==512);
 
@@ -475,6 +548,26 @@ static void run(Scenario which)
 int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
+	unsigned checked=0,failedPhases=0;
+	for (unsigned phase=Bind;phase<DriftEnd;++phase) {
+		bool failed=false;
+		for (unsigned i=0;i<7 && !failed;++i) for (unsigned j=0;j<3;++j) {
+			const auto child=fork(); assert(child>=0);
+			if (!child) { drift=Drift(phase); slot=i; mode=j; run(Good); _exit(0); }
+			int status=0;
+			assert(waitpid(child,&status,0)==child);
+			if (!WIFEXITED(status) || WEXITSTATUS(status)) {
+				printf("FAIL TL04 phase=%u slot=%u mode=%u\n",phase,i,j);
+				++failedPhases;
+				failed=true;
+				break;
+			}
+			++checked;
+		}
+	}
+	if (failedPhases) return 1;
+	assert(checked==168);
+	puts("PASS TL04 PTE continuity 168/168 (8 phases, 7 words, 3 faults), simulated only");
 	for (unsigned i=1;i<=9;++i) {
 		const pid_t child=fork();
 		assert(child>=0);

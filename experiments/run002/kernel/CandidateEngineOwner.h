@@ -22,7 +22,7 @@ public:
 	JobStatus poll(Check&);
 	JobStatus cancel(uint64_t client);
 	void traceBoot() { fSession.traceBoot(); }
-	const PrepareDiagnostic& diagnostic() const { return fSession.diagnostic(); }
+	PrepareDiagnostic diagnostic() const { return fSession.diagnostic(); }
 	bool topology(Topology46d4& out) { return fSession.topology(out); }
 	int32_t close(); // failed close keeps the whole owner resident
 private:

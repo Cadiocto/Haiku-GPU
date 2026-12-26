@@ -187,12 +187,54 @@ bool NativeGpuMmio::pteIndex(uint64_t at,size_t count,uint64_t& index) const
 	index=relative;
 	return true;
 }
+// Caller holds the existing device guard and a live mapping. Read the
+// seven leased words as one bounded group, without walking the platform
+// ownership chain for each word. This complements, never replaces, the
+// exclusive writer contract. A later matching sample cannot repair a gap.
+bool NativeGpuMmio::stagedIntact(const char* phase)
+{
+	if (fMappingFault || !fInstalled || !fReserved || fClosing) return false;
+	const auto* view=static_cast<const volatile uint64_t*>(fPtes);
+	for (unsigned i=0;i<7;++i) {
+		const uint64_t at=i==0 ? fPlan.ring.offset : i==1 ? fPlan.hwsp.offset
+			: i==2 ? fPlan.evidence.offset : fPlan.context.offset+(i-3)*kGpuPage;
+		uint64_t index;
+		// During a reverse pass a zero is expected only for a slot
+		// already cleared and read back by this owner.
+		if ((!fRetiring && !fStaged[i]) || !pteIndex(at,1,index)
+			|| view[index]!=fStaged[i]) {
+			fMappingFault=phase;
+			return false;
+		}
+	}
+	return true;
+}
+bool NativeGpuMmio::pteSlot(uint64_t at,unsigned& slot) const
+{
+	// The seven roles are fixed by GgttReservation::install. A requested
+	// encoding is not sufficient proof that this owner actually stored it.
+	const auto& p=fPlan;
+	if (at==p.ring.offset) slot=0;
+	else if (at==p.hwsp.offset) slot=1;
+	else if (at==p.evidence.offset) slot=2;
+	else if (at>=p.context.offset && (at-p.context.offset)/kGpuPage<4)
+		slot=3+unsigned((at-p.context.offset)/kGpuPage);
+	else return false;
+	return true;
+}
 bool NativeGpuMmio::ioRead(void* c,uint64_t at,uint64_t& value)
 {
 	auto& d=*static_cast<NativeGpuMmio*>(c);
 	uint64_t index;
 	if (!d.pteIndex(at,1,index) || !d.live()) return false;
 	value=static_cast<const volatile uint64_t*>(d.fPtes)[index];
+	if (d.fRetiring && d.fInstalled) {
+		unsigned slot;
+		if (!d.pteSlot(at,slot) || value!=d.fStaged[slot]) {
+			d.fMappingFault="pte_restore";
+			return false;
+		}
+	}
 	return value!=UINT64_MAX && d.live();
 }
 bool NativeGpuMmio::ioWrite(void* c,uint64_t at,uint64_t value)
@@ -200,27 +242,30 @@ bool NativeGpuMmio::ioWrite(void* c,uint64_t at,uint64_t value)
 	auto& d=*static_cast<NativeGpuMmio*>(c);
 	uint64_t index;
 	if (!d.pteIndex(at,1,index) || !d.live()) return false;
-	// The seven roles are fixed by GgttReservation::install. A requested
-	// encoding is not sufficient proof that this owner actually stored it.
-	const auto& p=d.fPlan;
 	unsigned slot;
-	if (at==p.ring.offset) slot=0;
-	else if (at==p.hwsp.offset) slot=1;
-	else if (at==p.evidence.offset) slot=2;
-	else if (at>=p.context.offset && (at-p.context.offset)/kGpuPage<4)
-		slot=3+unsigned((at-p.context.offset)/kGpuPage);
-	else return false;
+	if (!d.pteSlot(at,slot)) return false;
 	const uint64_t expected=d.fStaged[slot];
 	if (d.fRetiring ? (value || !expected) : (!value || expected)) return false;
 	return d.guarded(d.fRetiring,[&] {
 		// Reuse the pre-store read inside the guard. If the word changed
 		// since GgttReservation checked it, never overwrite the new value.
 		auto* word=static_cast<volatile uint64_t*>(d.fPtes)+index;
-		if (!d.live() || *word!=expected) return false;
+		if (!d.live()) return false;
+		if (d.fRetiring && d.fInstalled && !d.stagedIntact("pte_restore")) return false;
+		if (*word!=expected) {
+			if (d.fRetiring && d.fInstalled) d.fMappingFault="pte_restore";
+			return false;
+		}
 		if (!d.fRetiring) d.fStaged[slot]=value;
 		*word=value;
-		uint64_t check;
-		if (!ioRead(c,at,check) || check!=value) return false;
+		// During our own transition the old shadow is still authoritative
+		// until the posted store has been observed under the lease.
+		if (!d.live()) return false;
+		if (*word!=value) {
+			if (d.fRetiring && d.fInstalled) d.fMappingFault="pte_restore";
+			return false;
+		}
+		if (!d.live()) return false;
 		if (d.fRetiring) d.fStaged[slot]=0;
 		return true;
 	});
@@ -406,7 +451,9 @@ bool NativeGpuMmio::markRetired()
 		return false;
 	// Revocation can prohibit new work while still allowing completion
 	// checks. Revalidate recovery authority before accepting the receipt.
-	if (!guarded(true,[&] { return engineState(state) && state.execlistsIdle(); }))
+	if (!guarded(true,[&] {
+		return engineState(state) && state.execlistsIdle() && stagedIntact("pte_retirement");
+	}))
 		return false;
 	fObservedRetired=true;
 	return true;
@@ -446,6 +493,7 @@ bool NativeGpuMmio::bcsWrite(void* c,uint32_t reg,uint32_t v)
 		bool& attempted=reg==0x22080 ? d.fHwsWritten : d.fCursorWritten;
 		// The binder records an attempted call even if entry was refused.
 		// A refused call cannot authorize us to change that register later.
+		if (!d.fDetaching && !d.stagedIntact("pte_bind")) return false;
 		if (!d.fDetaching || attempted) {
 			attempted=true;
 			*word=v;
@@ -497,6 +545,7 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 	// assumed. A same-BAR posting read does not prove execution/retirement.
 	const bool ok=guarded(false,[&] {
 		auto* regs=static_cast<volatile uint32_t*>(fRegs);
+		if (!stagedIntact(offset==0x22550 ? "pte_load":"pte_descriptor")) return false;
 		fAttemptedExec=true;
 		regs[(offset-kEngine)/4]=value;
 		++fWriteStep;
@@ -513,7 +562,8 @@ BcsBroker NativeGpuMmio::broker()
 			return lease.cookie==d.fEpoch && !d.fRetiring && d.guarded(false,[&] {
 				return d.live() && (!d.fReserved || (same(plan.ring,d.fPlan.ring)
 					&& same(plan.hwsp,d.fPlan.hwsp) && same(plan.evidence,d.fPlan.evidence)
-					&& same(plan.context,d.fPlan.context)));
+					&& same(plan.context,d.fPlan.context)
+					&& d.stagedIntact(d.fLoadConfirmed ? "pte_postload":"pte_owner")));
 			});
 		},
 		[](void* c) {
@@ -527,6 +577,7 @@ bool NativeGpuMmio::restore()
 {
 	if (fHwsp.retained() || (fAttemptedExec && !fObservedRetired)) return false;
 	if (fReserved) {
+		if (fMappingFault) return false;
 		fRetiring=true;
 		if (!fReservation.restore()) return false;
 		for (auto& word:fStaged) word=0;

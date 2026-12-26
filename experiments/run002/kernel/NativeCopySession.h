@@ -26,7 +26,11 @@ public:
 	JobStatus cancel(uint64_t client);
 	int32_t stop();
 	void traceBoot() { fController.traceBoot(); }
-	const PrepareDiagnostic& diagnostic() const { return fController.diagnostic(); }
+	PrepareDiagnostic diagnostic() const {
+		auto result=fController.diagnostic();
+		if (!result.reason) result.reason=fMmio.mappingFault();
+		return result;
+	}
 	bool topology(Topology46d4& out) { return fTopology.read(out); }
 	bool resident() const { return fActive; }
 private:
