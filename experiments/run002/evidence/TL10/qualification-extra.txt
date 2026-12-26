@@ -1,0 +1,11 @@
+Linux x86_64 / model and fixture only. Source 9a53be813afac45e8f623d5c82adab09639af4d2.
+run-host-tests.sh rc=0. All 133 return sessions identical to the Live source model.
+ISO 101 private owner log regression. Input 4/4 SHA-256 verified. No owner data exported.
+session=matched capture=complete syslog=matched claim=BLOCKED (text consistency only, no hardware verdict)
+/bin/sh original EARLY/RUN002 bytes, reconstructed ROUTE and matching syslog. ISO 101 BLOCKED retained.
+/bin/bash original EARLY/RUN002 bytes, reconstructed ROUTE and matching syslog. ISO 101 BLOCKED retained.
+ece3ad0c505d3fa493049b7bfc8ed51cf34cae936a18db51054519aeb59fdc86  full-extension.log
+f0e58a14fe318005c8994378c64f8a1e9395ab644e719bc861dd9829e847ffa9  full-extension.va.return
+ad2a11fac74be2ca339a53925f5a76282a770d586d6d9b7de2fd3302b51b3942  planar-play.log
+f10aedeb87a8619d43f1f2041493cb6dfd7e293b94ce5a850c6f3981d82b27ae  planar-final.log
+00c1dbe91f7f3153ed7dd7cbd61d63dc90846f48e0af8997b71fa19b17a646c1  egl-host.log

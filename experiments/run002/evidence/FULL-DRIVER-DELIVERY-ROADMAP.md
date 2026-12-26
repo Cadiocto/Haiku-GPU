@@ -107,3 +107,19 @@ The RCS arm path now verifies the complete fixed inactive image and the receipt 
 M1 build [19c5c739](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51984804088) passed host, native and [static ISO qualification](TL09-102-REVIEW/README.md). Run 51986655624 from [8e4fa085](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51986655624) passed [eight separate native targets](TL09-COMPONENTS/README.md). The component tree is deliberately not selectable by the CP37-D boot exercise.
 
 The first unknown on the board is the new ggtt-gate/v4 takeover and allocation, followed by actual Copy/Fill, retirement, validated pixel results, restoration and safe release. Further hardware decisions require independent review of the exact ISO digest. M2 needs a qualified persistent engine owner separate from the single-attempt exercise. M3 needs an active compositor and frame timings. M4–M7 require RCS execution, Iris and a real media backend and player. M8 awaits joint integration. Do not equate any test using synthetic client memory, compiler output or software decoding with a hardware result.
+
+## 2026-12-27 · RUN002 TL10
+
+| Milestone | Implemented and checked | Remaining product evidence |
+| --- | --- | --- |
+| M1 | Retired BCS0 return barrier, stage-specific diagnostics, GGTT v4. One pair per boot. | Physical ownership and seven slots, native LOAD, Copy and Fill, CSB, exact release and predecessor restoration. |
+| M2 | Offscreen fill and clipped scroll use private staging. Actual calls checked in isolated app_server. | A renewable hardware queue distinct from the one-shot boot provider, repeated BLTs and timing. |
+| M3 | Dirty CPU composition compared with full redraw at both rotation angles. | GPU presentation, vblank and frame pacing on the panel. |
+| M4 | Private PPGTT and immutable resource verification before arm and on retirement. | Qualified RCS context, hardware publication, fence and reset path. |
+| M5 | CPU buffer ownership ABI and desktop OpenGL reference from the shared vertices via EGL llvmpipe. | Iris memory, context, submission and synchronization ABI, hardware rendering on RenkuOS. |
+| M6 | Four software codecs, Intel layout tests, CPU surface and frame checks. | VDBox submission and firmware path, iHD backend, verified hardware frames. |
+| M7 | Staged Media Kit code, AVFrame lifetime, planar and semiplanar conversion, seek and target handover. | Native player and sustained playback with presentation timing. |
+| M8 | [Eight isolated targets](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51994897048), the Live payload is restricted to M1. | Integrated image after separate hardware qualifications. |
+
+The GL reference and planar adapter extension are outside Live 103. The last
+owner capture remains 101 BLOCKED. The 102 HOLD regression is preserved.
