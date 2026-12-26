@@ -13,7 +13,9 @@ constexpr char kCandidateTag[]="intel_extreme_n150_candidate";
 // display open and the result of the exercise are independent.
 status_t panelTrace(const char* stage,status_t code)
 {
-	dprintf("n150_route stage=%s status=%d\n",stage,int(code));
+	n150_session_tag prefix;
+	const bool tagged=n150_session_prefix(prefix);
+	dprintf("%sn150_route stage=%s status=%d%s\n",prefix,stage,int(code),tagged ? " end":"");
 	return code;
 }
 
@@ -92,14 +94,16 @@ status_t cloneOwnedPanel(intel_info* info,void* buffer,size_t length)
 // touches the panel, reopens a device or attempts to start the exercise.
 inline void emitPanelFinal()
 {
+	n150_session_tag prefix;
+	n150_session_prefix(prefix);
 	n150_candidate_boot_trace* trace=nullptr;
 	if (get_module(RENKU_N150_BOOT_TRACE,reinterpret_cast<module_info**>(&trace))!=B_OK) {
-		dprintf("n150_trace unavailable=module\n");
+		dprintf("%sn150_trace unavailable=module\n",prefix);
 		return;
 	}
 	if (trace && trace->emit) trace->emit();
 	if (put_module(RENKU_N150_BOOT_TRACE)!=B_OK)
-		dprintf("n150_trace unavailable=release\n");
+		dprintf("%sn150_trace unavailable=release\n",prefix);
 }
 
 status_t openOwnedPanel(intel_info* p)
@@ -120,7 +124,10 @@ status_t openOwnedPanel(intel_info* p)
 			reinterpret_cast<module_info**>(&exercise));
 		if (panelTrace("exercise_module",loaded)==B_OK) {
 			// This existing call can initiate hardware work. Never retry it here.
-			dprintf("n150_route stage=exercise_enter\n");
+			n150_session_tag prefix;
+			if (n150_session_prefix(prefix))
+				dprintf("%sn150_route stage=exercise_enter end\n",prefix);
+			else dprintf("n150_route stage=exercise_enter\n");
 			const auto result=exercise->start_once();
 			panelTrace("exercise_return",result);
 			put_module(RENKU_N150_BOOT_EXERCISE);

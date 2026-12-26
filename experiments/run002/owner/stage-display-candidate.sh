@@ -37,6 +37,7 @@ p=d/'N150Panel.inc'
 s=p.read_text()
 replace('#include "N150Panel.h"','''#include "N150Panel.h"
 #include "NativeDisplayOwner.h"
+#include "CandidateBootExercise.h"
 static n150_panel_record* sPanel=nullptr;''')
 replace('if (!n150_layout(', 'if (fb->bytes_per_row != 4800 || !n150_layout(')
 replace('|| (addr_t)original.address', '''|| original.area != fb->area || original.team != B_SYSTEM_TEAM
@@ -75,7 +76,9 @@ replace('''status_t result = user_memcpy(buffer, &map, sizeof(map));
     if (result != B_OK && delete_area(map.area) != B_OK) {
         sPanel->orphan = map.area;
         sPanel->retained = true;
-        dprintf("n150_route stage=clone_rollback retained=1\\n");
+        n150_session_tag prefix;
+        const bool tagged = n150_session_prefix(prefix);
+        dprintf("%sn150_route stage=clone_rollback retained=1%s\\n", prefix, tagged ? " end" : "");
     }''')
 p.write_text(s)
 p=d/'driver.cpp'

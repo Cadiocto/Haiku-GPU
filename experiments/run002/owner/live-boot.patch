@@ -1,5 +1,5 @@
 diff --git a/src/system/kernel/fs/vfs_boot.cpp b/src/system/kernel/fs/vfs_boot.cpp
-index d7bcfafc..9ecb4bab 100644
+index d7bcfafc..f0831831 100644
 --- a/src/system/kernel/fs/vfs_boot.cpp
 +++ b/src/system/kernel/fs/vfs_boot.cpp
 @@ -19,0 +20 @@
@@ -7,7 +7,7 @@ index d7bcfafc..9ecb4bab 100644
 @@ -538 +539 @@ vfs_mount_boot_file_system(kernel_args* args)
 -	KPartition* bootPartition;
 +	KPartition* bootPartition = NULL;
-@@ -571,0 +573,11 @@ vfs_mount_boot_file_system(kernel_args* args)
+@@ -571,0 +573,36 @@ vfs_mount_boot_file_system(kernel_args* args)
 +		// Record the actually mounted packaged BFS candidate on USB.
 +		// A copied add-on on an installed volume must never start the job.
 +		KPath source;
@@ -16,6 +16,31 @@ index d7bcfafc..9ecb4bab 100644
 +			&& strcmp(info.volume_name, "N150CandidateLab")==0
 +			&& strcmp(bootPartition->ContentType(), kPartitionTypeBFS)==0
 +			&& bootVolume.GetBool(BOOT_VOLUME_PACKAGED, false)) {
++			// A correlation ID only. No time, pointer, device identifier
++			// or authority is encoded. Never invent a fallback on failure.
++#ifdef __x86_64__
++			unsigned a, b, c, d;
++			asm volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d)
++				: "a"(1u), "c"(0u));
++			if ((c & (1u << 30)) != 0) {
++				static uint64 session[2];
++				for (int i = 0; i < 2; i++) {
++					for (int retry = 0; retry < 10; retry++) {
++						uint64 word;
++						unsigned char ok;
++						asm volatile("rdrand %0; setc %1"
++							: "=r"(word), "=qm"(ok) : : "cc");
++						if (ok && word != 0 && word != ~(uint64)0
++							&& (i == 0 || word != session[0])) {
++							session[i] = word;
++							break;
++						}
++					}
++				}
++				if (session[0] && session[1])
++					add_boot_item("renku/n150/session/v1", session, sizeof(session));
++			}
++#endif
 +			static uint8 n150Live = 1;
 +			add_boot_item("renku/n150/live-boot/v1", &n150Live, sizeof(n150Live));
 +		}

@@ -31,9 +31,13 @@ public:
 		fController.bindWindowOwner(rights);
 	}
 	void traceBoot() { fController.traceBoot(); }
-	PrepareDiagnostic diagnostic() const {
-		auto result=fController.diagnostic();
+	void diagnostic(PrepareDiagnostic& result) const {
+		result=fController.diagnostic();
 		if (!result.reason) result.reason=fMmio.mappingFault();
+	}
+	PrepareDiagnostic diagnostic() const {
+		PrepareDiagnostic result{};
+		diagnostic(result);
 		return result;
 	}
 	bool topology(Topology46d4& out) { return fTopology.read(out); }

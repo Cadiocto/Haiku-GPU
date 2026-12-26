@@ -5,6 +5,44 @@
 #define RENKU_N150_READ_BOOT_RESULT UINT32_C(0x4e313502)
 #define RENKU_N150_BOOT_RESULT_VERSION UINT32_C(2)
 
+// Independent, read-only ABI. Existing ledger and platform layouts
+// remain unchanged. No token, lease or device address crosses the ABI.
+#define RENKU_N150_READ_SESSION UINT32_C(0x4e313508)
+#define RENKU_N150_SESSION_VERSION UINT32_C(1)
+#define RENKU_N150_SESSION_ITEM "renku/n150/session/v1"
+struct n150_capture_session {
+	uint32_t version,size;
+	uint8_t id[16];
+};
+#ifdef __cplusplus
+static_assert(sizeof(n150_capture_session)==24);
+inline bool n150_valid_session(const n150_capture_session& session)
+{
+	if (session.version!=RENKU_N150_SESSION_VERSION || session.size!=sizeof(session)) return false;
+	unsigned different=0;
+	for (unsigned half=0;half<16;half+=8) {
+		unsigned set=0,clear=0;
+		for (unsigned i=0;i<8;i++) {
+			const auto value=session.id[half+i];
+			set|=value;
+			clear|=value^255;
+			different|=value^session.id[i];
+		}
+		if (!set || !clear) return false;
+	}
+	return different!=0;
+}
+inline void n150_session_hex(const n150_capture_session& session,char* out)
+{
+	constexpr char digits[]="0123456789abcdef";
+	for (const auto byte : session.id) {
+		*out++=digits[byte>>4];
+		*out++=digits[byte&15];
+	}
+	*out=0;
+}
+#endif
+
 enum n150_execution_outcome {
 	N150_NOT_RUN=0, N150_BLOCKED, N150_RUNNING, N150_HARDWARE_PASSED,
 	N150_FAILED, N150_QUARANTINED

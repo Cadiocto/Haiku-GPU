@@ -4,6 +4,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 	&& [ -d /boot/home/Desktop ]; then
 	(
 		umask 077
+		LC_ALL=C
 		set -f
 		# Whitelist the fixed, address-free preparation schema. Ignore a
 		# truncated, translated, extended or otherwise unrecognised record.
@@ -19,7 +20,23 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				case "$key" in
 					reason|preflight|ggtt)
 						case "$value" in ''|*[!a-z_0-9]*|*0x*|[0-9]*) return 1 ;; esac
-						[ "${#value}" -le 48 ] || return 1 ;;
+						[ "${#value}" -le 48 ] || return 1
+						case "$key" in
+							ggtt) ggtt=$value ;;
+							preflight) case "$value" in
+								range|not_run|invalid|ready|no_owner|unsupported_device|dmar_unavailable|drhd_unresolved|translation|dma_ownership|scanout|ggtt|bcs_context|power_cache|retirement) ;;
+								*) return 1 ;;
+							esac ;;
+							reason) case "$value" in
+								range|ready|not_run|publication_uncertain|submit_cancelled|busy|unclassified|preflight|live_scanout|authority|memory_policy|private_pat) ;;
+								stale_grant|search_deadline|no_grant|grant_invalid|unmap_failed|grant_bounds|map_failed|discover|claim_denied|plan_ggtt) ;;
+								blt_request|native_color_fill|pair_shape|broker_ownership|ticket_exhausted|nonce_collision|allocate_pinned|pin_area|map_pinned|private_ppgtt) ;;
+								stage_pixels|csb_arm|ring_pack|dma_before_stage|cpu_sync|reserve_stage|dma_after_stage|stage_entry|stage_grant|stage_ownership|stage_context) ;;
+								prepare_engine|bind_engine|submit_client|dispatch_refused|prepare_enter|prepare_leave|session_not_ready|submit_enter|submit_not_ready) ;;
+								pte_bind|pte_descriptor|pte_load|pte_original|pte_owner|pte_postload|pte_restore|pte_retirement) ;;
+								*) return 1 ;;
+							esac ;;
+						esac ;;
 					*)
 						case "$value" in ''|*[!0-9]*|0?*) return 1 ;; esac
 						[ "${#value}" -le 3 ] && [ "$value" -le 512 ] || return 1
@@ -29,7 +46,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							occupied) occupied=$value ;;
 							unstable) unstable=$value ;;
 							unavailable) unavailable=$value ;;
-							longest) [ "$value" -le "$zero" ] || return 1 ;;
+							longest) longest=$value; [ "$longest" -le "$zero" ] || return 1 ;;
 							metadata) [ "$value" -le "$occupied" ] || return 1 ;;
 						esac ;;
 				esac
@@ -38,6 +55,22 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			done
 			# One window's counters only. Never sum across skipped windows.
 			[ "$((zero + occupied + unstable + unavailable))" -eq "$checked" ] || return 1
+			[ "$zero" = 0 ] || [ "$longest" -gt 0 ] || return 1
+			case "$ggtt" in
+				not_run|invalid|bounds|engine_unavailable_before|engine_changing_before|engine_busy_before)
+					[ "$checked" = 0 ] || return 1 ;;
+				pte_unavailable) [ "$unavailable:$unstable" = 1:0 ] || return 1 ;;
+				pte_changing) [ "$unavailable:$unstable" = 0:1 ] || return 1 ;;
+				owner_lost) [ "$unavailable:$unstable" = 0:0 ] || return 1 ;;
+				ready|no_context|no_extras|engine_unavailable_after|engine_changing_after|engine_busy_after)
+					[ "$checked:$unavailable:$unstable" = 512:0:0 ] || return 1
+					case "$ggtt" in
+						ready) [ "$longest" -ge 4 ] && [ "$zero" -ge 7 ] || return 1 ;;
+						no_context) [ "$longest" -lt 4 ] || return 1 ;;
+						no_extras) [ "$longest" -ge 4 ] && [ "$zero" -lt 7 ] || return 1 ;;
+					esac ;;
+				*) return 1 ;;
+			esac
 			printf '%s\n' "$row"
 		)
 		# These public indices describe one observation, never a lease.
@@ -97,6 +130,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				capture:3) fields='read put failed_puts' ;;
 				*) return 1 ;;
 			esac
+			previous=0
 			for key in $fields; do
 				case "$1" in "$key="*) value=${1#*=} ;; *) return 1 ;; esac
 				case "$key" in
@@ -105,18 +139,262 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 						case "${value#-}" in ''|*[!0-9]*) return 1 ;; esac
 						[ "${#value}" -le 11 ] || return 1 ;;
 					budget_us) [ "$value" = 90000 ] || return 1 ;;
-					*) case "$value" in ''|*[!0-9]*) return 1 ;; esac
-						[ "${#value}" -le 20 ] || return 1 ;;
+					*) case "$value" in ''|*[!0-9]*|0?*) return 1 ;; esac
+						[ "${#value}" -le 18 ] || return 1
+						if [ "$value" != 0 ]; then
+							[ "$value" -ge "$previous" ] || return 1
+							previous=$value
+						fi
+						case "$key" in
+							start_us) [ "$value" != 0 ] || return 1 ;;
+							prepare_us) prepared=$value ;;
+							submit_us) submitted=$value
+								[ "$value" = 0 ] || [ "$prepared" != 0 ] || return 1 ;;
+							poll_us) [ "$value" = 0 ] || [ "$submitted" != 0 ] || return 1 ;;
+							return_us) [ "$prepared" = 0 ] || [ "$value" != 0 ] || return 1 ;;
+						esac ;;
 				esac
 				row="$row $key=$value"
 				shift
 			done
 			printf '%s\n' "$row"
 		)
+		# This is an opaque correlation ID, never a capability. The ledger,
+		# the inherited early descriptor and every kernel record must agree.
+		n150_session_valid() (
+			case "$1" in *[!0-9a-f]*) return 1 ;; esac
+			[ "${#1}" -eq 32 ] || return 1
+			a=${1%????????????????} b=${1#????????????????}
+			[ "$a" != "$b" ] || return 1
+			for half in "$a" "$b"; do
+				case "$half" in 0000000000000000|ffffffffffffffff) return 1 ;; esac
+			done
+		)
+		# Match all public fields of the one-shot kernel result. A final
+		# marker alone, even from this boot, does not certify a report.
+		n150_expect_final() (
+			IFS=' '
+			set -- $1
+			[ "$#" = 10 ] || return 1
+			case "$1" in
+				candidate_execution=BLOCKED) outcome=1 ;;
+				candidate_execution=HARDWARE_PASSED) outcome=3 ;;
+				candidate_execution=FAILED) outcome=4 ;;
+				candidate_execution=QUARANTINED) outcome=5 ;;
+				*) return 1 ;;
+			esac
+			printf 'n150_final outcome=%s %s %s %s submitted=%s verified=%s copy=%s/%s fill=%s/%s\n' \
+				"$outcome" "$2" "$3" "${10}" "${8#submitted_mask=}" "${9#verified_mask=}" \
+				"${4#copy_status=}" "${5#copy_result=}" "${6#color_fill_status=}" "${7#color_fill_result=}"
+		)
+		# Compare the final phase, failure, cleanup, publication, policy and
+		# picture with the independently validated candidate report.
+		n150_expect_views() {
+			set -- $v2_line
+			case "${12}" in
+				v1_picture=not_checked) picture=0 ;;
+				v1_picture=equal) picture=1 ;;
+				v1_picture=changed_or_unreadable) picture=2 ;;
+				*) return 1 ;;
+			esac
+			phase=${7#v1_phase=}
+			set -- $v3_line
+			[ "$#" = 14 ] || return 1
+			platform="n150_platform_final first=${6#first_failure=} stage=${7#failure_stage=} native=${8#native_status=} phase=$phase dma=${11#dma_transition=} picture=$picture"
+			failure="failure_stage=${7#failure_stage=} first_failure=${6#first_failure=}"
+			case "$4" in
+				cleanup_reported=1) cleanup="n150_cleanup_final cleanupReported=1 status=${10#cleanup_native_status=}" ;;
+				cleanup_reported=0) cleanup="n150_cleanup_final cleanupReported=0 status=unavailable" ;;
+				*) return 1 ;;
+			esac
+			execution="n150_execution_final merged=1 gpu=${12#gpu_submission=} ${13}"
+			set -- $cache_line
+			policy="n150_cache_final v4=1 $7 $4 $5"
+			cause=0
+			for name in none writer unknown_alias ownership_lost read_error changed unavailable; do
+				if [ "$scan_line" = "scanout_detail_v1=valid version=1 cause=$name" ]; then
+					scanout="n150_scanout_final cause=$cause"
+					return 0
+				fi
+				cause=$((cause + 1))
+			done
+			return 1
+		}
+		n150_grant_summary() {
+			input=$1
+			set -- $input
+			[ "$#" = 6 ] || return 1
+			source=${1#source=} allocation=${2#allocation=} inventory=${3#inventory=}
+			eligible=${4#eligible=} pages=${5#pages=} ranges=${6#ranges=}
+			[ "$input" = "source=$source allocation=$allocation inventory=$inventory eligible=$eligible pages=$pages ranges=$ranges" ] || return 1
+			case "$source" in none|kernel) ;; *) return 1 ;; esac
+			for number in "$inventory" "$eligible"; do
+				case "$number" in ''|*[!0-9]*|0?*) return 1 ;; esac
+				[ "${#number}" -le 7 ] && [ "$number" -le 1048576 ] || return 1
+			done
+			[ "$eligible" -le "$inventory" ] || return 1
+			if [ "$source" = none ]; then
+				[ "$inventory:$eligible:$pages:$ranges" = 0:0:0:0 ] || return 1
+				case "$allocation" in none|no_owner) ;; *) return 1 ;; esac
+			fi
+			case "$allocation:$pages" in
+				issued:7) [ "$source" = kernel ] && [ "$eligible" -ge 7 ] || return 1 ;;
+				none:0|no_owner:0|reserved:0|unavailable:0|unstable:0|no_context:0|no_aux:0|budget:0|lost:0) ;;
+				*) return 1 ;;
+			esac
+			[ "$ranges" = "$tried" ] || return 1
+			if [ "$ranges" = 0 ]; then
+				case "$prepare" in *' ggtt=not_run checked=0 '*) ;; *) return 1 ;; esac
+			fi
+			if [ "$selected" != none ]; then
+				[ "$pages" = 7 ] || return 1
+				case "$prepare" in *' ggtt=ready checked=512 '*) ;; *) return 1 ;; esac
+			fi
+			if [ "$returned" = ok ]; then
+				[ "$pages:$reserve" = 7:released ] && [ -z "$capture_row" ] || return 1
+			fi
+		}
+		# Consume one open syslog stream per poll. Nothing survives into
+		# the next poll, including when rotation removes part of a session.
+		n150_snapshot() (
+			LC_ALL=C
+			IFS=' '
+			expected=
+			if [ "$bound" = 1 ]; then
+				expected=$(n150_expect_final "$ledger_line") || return 1
+				n150_expect_views || return 1
+			fi
+			state=enter panel_rows=0
+			rows= indices= returned= capture_row= count=0
+			while IFS= read -r line; do
+				case "$line" in
+					"n150_sid=$session "*|*" n150_sid=$session "*) ;;
+					*"n150_sid=$session"*) return 1 ;;
+					*) continue ;;
+				esac
+				case "$line" in *n150_sid=*n150_sid=*) return 1 ;; esac
+				body=${line#*"n150_sid=$session "}
+				[ "${#body}" -le 256 ] || return 1
+				case "$body" in *' end') body=${body% end} ;; *) return 1 ;; esac
+				case "$body" in
+					'n150_route stage=exercise_enter')
+						[ "$state" = enter ] || return 1
+						state=return ;;
+					'n150_route stage=exercise_return status='*)
+						[ "$state" = return ] || return 1
+						status=${body##*=}
+						[ "$body" = "n150_route stage=exercise_return status=$status" ] || return 1
+						case "$status" in
+							0) returned=ok ;;
+							-*) number=${status#-}
+								case "$number" in ''|0*|*[!0-9]*) return 1 ;; esac
+								[ "${#number}" -le 10 ] && [ "$number" -le 2147483648 ] || return 1
+								returned=nonzero ;;
+							*) return 1 ;;
+						esac
+						case "$expected:$returned" in
+							'n150_final outcome=3 '*:ok) ;;
+							'n150_final outcome=3 '*|*:ok) return 1 ;;
+						esac
+						case "$expected" in
+							'n150_final outcome=5 '*|*' startup=0 '*|*" startup=$status "*) ;;
+							*) return 1 ;;
+						esac
+						state=final ;;
+					'n150_route stage='*)
+						# Other panel operations may run concurrently, but
+						# cannot be used to establish a successful attempt.
+						panel_rows=$((panel_rows+1))
+						[ "$panel_rows" -le 32 ] || return 1
+						stage=${body#n150_route stage=}
+						stage=${stage%% *}
+						case "$stage" in
+							busy|owner_module|pci_reserve|n150_open|attach|detach|revoke|panel_delete|pci_release|owner_put|exercise_module)
+								code=${body##*=}
+								[ "$body" = "n150_route stage=$stage status=$code" ] || return 1
+								case "${code#-}" in ''|*[!0-9]*|0?*) return 1 ;; esac
+								[ "${#code}" -le 11 ] && [ "$code" -ge -2147483648 ] && [ "$code" -le 2147483647 ] || return 1
+								printf 'route=%s status=%s\n' "$stage" "$code" ;;
+							clone_rollback) [ "$body" = 'n150_route stage=clone_rollback retained=1' ] || return 1
+								printf '%s\n' 'route=clone_rollback retained=1' ;;
+							*) return 1 ;;
+						esac
+						continue ;;
+					"$expected") [ "$state" = final ] || return 1; state=prepare ;;
+					'n150_prepare '*)
+						[ "$state" = prepare ] || return 1
+						prepare=$(n150_prepare_summary "${body#n150_prepare }") || return 1
+						[ "n150_$prepare" = "$body" ] || return 1
+						state=platform ;;
+					"$platform") [ "$state" = platform ] || return 1; state=cleanup ;;
+					"$cleanup") [ "$state" = cleanup ] || return 1; state=execution ;;
+					"$execution") [ "$state" = execution ] || return 1; state=policy ;;
+					"$policy") [ "$state" = policy ] || return 1; state=scanout ;;
+					"$scanout") [ "$state" = scanout ] || return 1; state=timing ;;
+					'n150_timing '*)
+						[ "$state" = timing ] || return 1
+						timing=$(n150_trace_summary timing "${body#n150_timing }") || return 1
+						[ "n150_$timing" = "$body" ] || return 1
+						state=windows ;;
+					'n150_capture '*)
+						[ "$state" = windows ] && [ -z "$capture_row" ] || return 1
+						capture_row=$(n150_trace_summary capture "${body#n150_capture }") || return 1
+						[ "n150_$capture_row" = "$body" ] || return 1 ;;
+					'n150_windows '*)
+						[ "$state" = windows ] || return 1
+						window_row=$(n150_windows_summary "${body#n150_windows }") || return 1
+						set -- $window_row
+						tried=${3#tried=} first=${4#first=} selected=${5#selected=} reserve=${7#reserve=}
+						state=grant ;;
+					'n150_grant '*)
+						[ "$state" = grant ] || return 1
+						grant=${body#n150_grant }
+						n150_grant_summary "$grant" || return 1
+						state=range ;;
+					'n150_range '*)
+						[ "$state" = range ] && [ "$count" -lt "$ranges" ] || return 1
+						count=$((count + 1))
+						set -- $body
+						index=${3#index=}
+						case "$index" in
+							[1-9]|[1-9][0-9]|[1-9][0-9][0-9]) [ "$index" -le 511 ] || return 1 ;;
+							*) return 1 ;;
+						esac
+						case "$indices" in *" $index "*) return 1 ;; esac
+						indices="$indices $index "
+						[ "$count" != 1 ] || [ "$index" = "$first" ] || return 1
+						stats=${body#*" index=$index "}
+						checked=$(n150_prepare_summary "reason=range preflight=range $stats") || return 1
+						[ "$checked" = "prepare reason=range preflight=range $stats" ] || return 1
+						[ "$body" = "n150_range ordinal=$count index=$index $stats" ] || return 1
+						rows="$rows${body#n150_}
+"
+						if [ "$count" = "$ranges" ]; then
+							[ "$selected" = none ] || [ "$index" = "$selected" ] || return 1
+							[ "${prepare#* ggtt=}" = "${stats#ggtt=}" ] || return 1
+						fi ;;
+					*) return 1 ;;
+				esac
+			done
+			# A final line lacking its newline was not consumed by read.
+			case "$line" in *"n150_sid=$session"*) return 1 ;; esac
+			[ "$bound" = 1 ] && [ "$state" = range ] && [ "$count" = "$ranges" ] || return 1
+			if [ "$returned" = ok ]; then
+				case "$prepare" in 'prepare reason=ready preflight=ready ggtt=ready '*) ;; *) return 1 ;; esac
+				case "$timing" in *' submit_us=0 '*|*' poll_us=0 '*) return 1 ;; esac
+			fi
+			printf '%s\n' 'route=exercise_enter' "route=exercise_return status=$status" \
+				"${expected#n150_}" "$failure" "$prepare" "$timing" "$window_row" "grant $grant"
+			printf '%s' "$rows"
+			if [ -n "$capture_row" ]; then printf '%s\n' "$capture_row"; fi
+			printf '%s\n' 'platform_marker=seen' 'cache_marker=seen' 'windows_marker=seen' \
+				"exercise_return_marker=$returned" 'final_marker=seen'
+		)
+
 		n150_route_context() (
 			# CP37D_ROUTE_BEGIN
 			# Passive context only. No driver device, report utility, PCI or MMIO access.
-			printf '%s\n' 'format=renku_route_2' 'scope=observations_only'
+			printf '%s\n' 'format=renku_route_3' 'scope=observations_only'
 			# listimage prints addresses and other teams. Keep only known image names
 			# under a matching team heading. No match is inconclusive.
 			if [ -x /system/bin/listimage ]; then
@@ -145,105 +423,43 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			else
 				printf '%s\n' 'app_server_image=unknown'
 			fi
-			# The kernel and log daemon finish independently. Re-read only the log,
-			# never the device. Missing markers and a nonzero return are distinct.
 			poll=0
-			while :; do
-				logdir=$(/system/bin/finddir B_SYSTEM_LOG_DIRECTORY 2>/dev/null) || logdir=
-				if [ -n "$logdir" ] && [ -f "$logdir/syslog" ] && [ -r "$logdir/syslog" ]; then
-					finished=0 prepared=0 terminal=0 timing=0 windows=0
-					while IFS= read -r line; do
-						case "$line" in
-							*'n150_final outcome='*) terminal=1 ;;
-							*'n150_timing start_us='*)
-								n150_trace_summary timing "${line##*n150_timing }" >/dev/null && timing=1 ;;
-							*'n150_windows allowed='*)
-								n150_windows_summary "${line#*n150_windows }" >/dev/null && windows=1 ;;
-							*'n150_prepare reason='*)
-								n150_prepare_summary "${line##*n150_prepare }" >/dev/null && prepared=1 ;;
-							*'n150_route stage=exercise_return status='*)
-								status=${line##* status=}
-								case "${status#-}" in ''|*[!0-9]*) continue ;; esac
-								[ "${#status}" -le 11 ] && finished=1 ;;
-						esac
-					done <"$logdir/syslog"
-					[ "$finished:$terminal:$prepared:$timing:$windows" != 1:1:1:1:1 ] || break
-				fi
-				[ "$poll" -lt 3 ] || break
-				sleep 1 2>/dev/null || break
-				poll=$((poll + 1))
-			done
-			final=missing
-			returned=missing
-			windows=missing
-			if [ -n "$logdir" ] && [ -f "$logdir/syslog" ] && [ -r "$logdir/syslog" ]; then
-				printf '%s\n' 'syslog=readable' 'syslog_scope=unverified_boot'
-				while IFS= read -r line; do
-					case "$line" in
-						*'n150_final outcome='*)
-							# Log values are not a second candidate ledger. Keep a
-							# presence flag only. Do not copy opaque kernel messages.
-							final=seen ;;
-						*'n150_timing start_us='*)
-							n150_trace_summary timing "${line##*n150_timing }" || continue ;;
-						*'n150_windows allowed='*)
-							observation=$(n150_windows_summary "${line#*n150_windows }") || continue
-							# The log may contain multiple boots. Do not select one
-							# or combine their counters into a synthetic report.
-							if [ "$windows" = missing ]; then
-								windows=seen
-								window_row=$observation
-							else
-								windows=ambiguous
-							fi ;;
-						*'n150_capture read='*)
-							n150_trace_summary capture "${line##*n150_capture }" || continue ;;
-						*'n150_platform_final '*) printf '%s\n' 'platform_marker=seen' ;;
-						*'n150_cache_final '*) printf '%s\n' 'cache_marker=seen' ;;
-						*'n150_prepare reason='*)
-							n150_prepare_summary "${line##*n150_prepare }" || continue ;;
-						*'n150_route stage=exercise_enter') printf '%s\n' 'route=exercise_enter' ;;
-						*'n150_route stage='*' status='*)
-							item="${line##*n150_route stage=}"
-							stage="${item%% status=*}"
-							value="${item#* status=}"
-							case "$stage" in
-								busy|owner_module|pci_reserve|n150_open|attach|detach|panel_delete|pci_release|exercise_module|exercise_return) ;;
-								*) continue ;;
-							esac
-							number="${value#-}"
-							case "$number" in ''|*[!0-9]*) continue ;; esac
-							[ "${#number}" -le 10 ] || continue
-							if [ "$stage" = exercise_return ]; then
-								if [ "$value" = 0 ]; then returned=ok; else returned=nonzero; fi
-							fi
-							printf 'route=%s status=%s\n' "$stage" "$value" ;;
-						*'intel_extreme:'*'init_hardware()'*) printf '%s\n' 'intel=init_hardware' ;;
-						*'intel_extreme:'*'init_driver()'*) case "$line" in *'uninit_driver()'*) printf '%s\n' 'intel=uninit_driver' ;; *) printf '%s\n' 'intel=init_driver' ;; esac ;;
-						*'intel_extreme:'*'Intel gfx deviceID: 0x46d4'*) printf '%s\n' 'intel=matched_46d4' ;;
-						*'intel_extreme:'*'AGP GART module unavailable'*) printf '%s\n' 'intel=gart_unavailable' ;;
-						*'intel_extreme:'*'pci module unavailable'*) printf '%s\n' 'intel=pci_unavailable' ;;
-						*'intel_extreme:'*'publish_devices()'*) printf '%s\n' 'intel=publish_devices' ;;
-						*'intel_extreme:'*'device_open: initialization failed!'*) printf '%s\n' 'intel=open_failed' ;;
-						*'intel_extreme:'*'device_open('*) printf '%s\n' 'intel=device_open' ;;
-						*'intel_extreme:'*'N150: no valid boot framebuffer record'*) printf '%s\n' 'intel=no_boot_fb' ;;
-						*'intel_extreme:'*'N150: GOP '*) printf '%s\n' 'intel=gop' ;;
-						*'intel_extreme:'*'N150: unsupported boot layout'*) printf '%s\n' 'intel=layout_rejected' ;;
-						*'intel_extreme:'*'N150: boot mapping missing'*) printf '%s\n' 'intel=boot_area_rejected' ;;
-						*'intel_extreme:'*'N150: no unique compatible'*) printf '%s\n' 'intel=plane_rejected' ;;
-						*'intel_extreme:'*'N150: preserved Intel scanout'*) printf '%s\n' 'intel=scanout_mapped' ;;
-					esac
-				done <"$logdir/syslog" || return 1
-			else
-				final=unavailable
-				returned=unavailable
-				windows=unavailable
-				printf '%s\n' 'syslog=unavailable'
+			ready=incomplete
+			seen=unavailable
+			snapshot=
+			if [ "$identity" = 1 ]; then
+				printf 'candidate_session_v1=%s\n' "$session"
+				while :; do
+					snapshot=
+					logdir=$(/system/bin/finddir B_SYSTEM_LOG_DIRECTORY 2>/dev/null) || logdir=
+					if [ -n "$logdir" ] && [ -f "$logdir/syslog" ] && [ -r "$logdir/syslog" ]; then
+						seen=readable
+						if snapshot=$(n150_snapshot <"$logdir/syslog"); then
+							ready=complete
+							break
+						fi
+					else
+						seen=unavailable
+					fi
+					[ "$poll" -lt 3 ] || break
+					sleep 1 2>/dev/null || break
+					poll=$((poll + 1))
+				done
 			fi
-			if [ "$windows" = seen ]; then printf '%s\n' "$window_row" || return 1; fi
-			printf 'windows_marker=%s\n' "$windows" || return 1
-			printf 'route_polls=%u\nexercise_return_marker=%s\nfinal_marker=%s\n' \
-				"$((poll + 1))" "$returned" "$final" || return 1
+			printf 'syslog=%s\n' "$seen"
+			if [ "$ready" = complete ]; then
+				printf '%s\n' 'syslog_scope=current_session' "$snapshot"
+			else
+				# Only whitelisted panel status rows can be emitted before
+				# the complete frame check. They are never readiness flags.
+				if [ -n "$snapshot" ]; then printf '%s\n' "$snapshot"; fi
+				marker=missing
+				if [ "$seen" = unavailable ]; then marker=unavailable; fi
+				printf '%s\n' 'syslog_scope=unconfirmed' "windows_marker=$marker" \
+					"exercise_return_marker=$marker" "final_marker=$marker"
+			fi
+			printf 'route_polls=%u\nroute_capture=%s\n' "$((poll + 1))" "$ready"
+
 			printf '%s\n' 'route_context=end'
 			# CP37D_ROUTE_END
 		)
@@ -256,14 +472,14 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		[ ! -e "$result" ] && [ ! -L "$result" ] || exit 1
 		(set -C; : >"$report") 2>/dev/null || exit 1
 		[ ! -e "$result" ] && [ ! -L "$result" ] || exit 1
-		unset N150_OBSERVE_LEDGER N150_EARLY_FD N150_ALLOW_LEGACY_REPORT
+		unset N150_CAPTURE_SESSION N150_OBSERVE_LEDGER N150_EARLY_FD N150_ALLOW_LEGACY_REPORT
 		probe_status=0
 		/system/bin/n150-report >>"$report" 2>&1 || probe_status=$?
 		if [ "$probe_status" -eq 0 ]; then
 			while IFS= read -r line; do
 				case "$line" in
 					'pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0')
-						export N150_OBSERVE_LEDGER=1 ;;
+						export N150_OBSERVE_LEDGER=1 N150_CAPTURE_SESSION=1 ;;
 				esac
 			done <"$report"
 		fi
@@ -280,6 +496,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		}
 		candidate_status=0
 		early_status=not_requested
+		early_ids=0 early_samples=0 early_session= early_state=
 		if [ "${N150_OBSERVE_LEDGER:-0}" = 1 ] || [ "$probe_status" -ne 0 ]; then
 			early_status=unavailable
 			if (set -C; n150_early >"$early") 2>/dev/null; then
@@ -287,7 +504,8 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				n150_candidate 3>>"$early" || candidate_status=$?
 				while IFS= read -r line; do
 					case "$line" in
-						candidate_early=*) early_status=recorded ;;
+						candidate_session_v1=*) early_session=${line#*=}; early_ids=$((early_ids+1)) ;;
+						candidate_early=*) early_state=${line#*=}; early_samples=$((early_samples+1)) ;;
 					esac
 				done <"$early"
 			else
@@ -299,21 +517,45 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		fi
 		# Confirm that all expected output was actually written. A successful
 		# process exit does not cover ENOSPC in the shell's own output.
-		header=0 ledger=0 cache=0
+		header=0 ledger=0 cache=0 ids=0 observations=0 bound=0 identity=0
+		v1_count=0 v2_count=0 v3_count=0 scan_count=0
+		ledger_line= session= initial= v2_line= v3_line= cache_line= scan_line=
 		while IFS= read -r line; do
 			case "$line" in
 				'RENKU-N150 RUN002 read-only report v5') header=$((header + 1)) ;;
-				'candidate_execution='*) ledger=$((ledger + 1)) ;;
-				'cache_policy_v4=valid '*) cache=$((cache + 1)) ;;
+				'candidate_execution='*) ledger_line=$line; ledger=$((ledger + 1)) ;;
+				'candidate_session_v1='*) session=${line#*=}; ids=$((ids+1)) ;;
+				'candidate_observation=bounded first='*)
+					observations=$((observations+1))
+					initial=${line#* first=}
+					initial=${initial%% *}
+					case "$initial" in
+						BLOCKED|HARDWARE_PASSED|FAILED|QUARANTINED) initial=terminal ;;
+						NOT_RUN|RUNNING) ;;
+						*) initial=invalid ;;
+					esac ;;
+				'platform_v1=valid '*) v1_count=$((v1_count+1)) ;;
+				'platform_v2=valid '*) v2_line=$line; v2_count=$((v2_count+1)) ;;
+				'platform_v3=valid '*) v3_line=$line; v3_count=$((v3_count+1)) ;;
+				'scanout_detail_v1=valid '*) scan_line=$line; scan_count=$((scan_count+1)) ;;
+				'cache_policy_v4=valid '*) cache_line=$line; cache=$((cache + 1)) ;;
 			esac
 		done <"$report" || exit 1
 		if [ "$early_status" != not_requested ]; then
-			printf 'capture_stage=final early=%s\n' "$early_status" >>"$report" || exit 1
+			if [ "${N150_CAPTURE_SESSION:-0}" = 1 ] && [ "$ids:$early_ids:$early_samples:$observations" = 1:1:1:1 ] \
+				&& n150_session_valid "$session" && [ "$early_session" = "$session" ] \
+				&& [ "$initial" != invalid ] && [ "$early_state" = "$initial" ]; then
+				identity=1
+				early_status=recorded
+			fi
+			printf 'capture_stage=final early=%s session=v1\n' "$early_status" >>"$report" || exit 1
 		fi
 		printf 'n150_report_exit=%u\ncandidate_report_exit=%u\n' \
 			"$probe_status" "$candidate_status" >>"$report" || exit 1
 		if [ "$probe_status" -eq 0 ] && [ "$candidate_status" -eq 0 ] \
-			&& [ "$early_status" != unavailable ] && [ "$header:$ledger:$cache" = 1:1:1 ]; then
+			&& [ "$early_status" != unavailable ] && [ "$header:$ledger:$cache" = 1:1:1 ] \
+			&& { [ "$early_status" = not_requested ] || [ "$v1_count:$v2_count:$v3_count:$scan_count" = 1:1:1:1 ]; }; then
+			if [ "$early_status" = recorded ]; then bound=1; fi
 			printf 'capture=complete\n' >>"$report" || exit 1
 		else
 			printf 'capture=failed (diagnostics incomplete; no command is implied)\n' >>"$report" || exit 1

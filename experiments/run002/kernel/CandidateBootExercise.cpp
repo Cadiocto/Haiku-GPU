@@ -31,6 +31,8 @@ struct FinalTrace {
 	bool havePlatform=false,haveV4=false,haveScanout=false,cleanupReported=false;
 	status_t firstPut=B_OK,firstRead=B_OK;
 	unsigned failedPuts=0;
+	bool joined=false;
+	n150_session_tag prefix{};
 };
 FinalTrace sTrace{};
 unsigned sPending=0;
@@ -211,47 +213,50 @@ void emitFinal()
 	const auto& t=sTrace;
 	const auto& p=t.prepare;
 	const auto& g=p.window;
-	dprintf("n150_final outcome=%u startup=%d teardown=%d elapsed_us=%llu submitted=%u "
-		"verified=%u copy=%u/%u fill=%u/%u\n",unsigned(r.outcome),int(r.startup),int(r.teardown),
+	const char* prefix=t.prefix;
+	const bool tagged=prefix[0]!=0;
+	const char* end=tagged ? " end":"";
+	dprintf("%sn150_final outcome=%u startup=%d teardown=%d elapsed_us=%llu submitted=%u "
+		"verified=%u copy=%u/%u fill=%u/%u%s\n",prefix,unsigned(r.outcome),int(r.startup),int(r.teardown),
 		static_cast<unsigned long long>(r.elapsedUs),unsigned(r.submitted),unsigned(r.verified),
-		unsigned(r.copy),unsigned(r.copyResult),unsigned(r.fill),unsigned(r.fillResult));
-	dprintf("n150_prepare reason=%s preflight=%s ggtt=%s checked=%u zero=%u occupied=%u "
-		"unstable=%u unavailable=%u longest=%u metadata=%u\n",p.reason ? p.reason:"not_run",
+		unsigned(r.copy),unsigned(r.copyResult),unsigned(r.fill),unsigned(r.fillResult),end);
+	dprintf("%sn150_prepare reason=%s preflight=%s ggtt=%s checked=%u zero=%u occupied=%u "
+		"unstable=%u unavailable=%u longest=%u metadata=%u%s\n",prefix,p.reason ? p.reason:"not_run",
 		p.preflight,g.name(),unsigned(g.checked),unsigned(g.zero),unsigned(g.occupied),
-		unsigned(g.unstable),unsigned(g.unavailable),unsigned(g.longest),unsigned(g.metadata));
+		unsigned(g.unstable),unsigned(g.unavailable),unsigned(g.longest),unsigned(g.metadata),end);
 	const auto& x=t.platform;
 	if (t.havePlatform) {
-		auto v=x.snapshot.snapshot;
+		const auto& v=x.snapshot.snapshot;
 		const bool reported=t.cleanupReported;
-		const bool joined=n150_merge_candidate_report(v,r,reported);
-		dprintf("n150_platform_final first=%s stage=%s native=%d phase=%s dma=%s picture=%u\n",
+		const bool joined=t.joined;
+		dprintf("%sn150_platform_final first=%s stage=%s native=%d phase=%s dma=%s picture=%u%s\n",prefix,
 			n150_failure_name(v.firstFailure),n150_failure_stage_name(v.failureStage),
 			int(v.nativeStatus),n150_phase_name(v.v1.phase),n150_dma_transition_name(v.dmaTransition),
-			unsigned(v.v1.picture));
-		if (reported) dprintf("n150_cleanup_final cleanupReported=1 status=%d\n",int(v.cleanupStatus));
-		else dprintf("n150_cleanup_final cleanupReported=0 status=unavailable\n");
-		dprintf("n150_execution_final merged=%u gpu=%s verification=%s\n",unsigned(joined),
+			unsigned(v.v1.picture),end);
+		if (reported) dprintf("%sn150_cleanup_final cleanupReported=1 status=%d%s\n",prefix,int(v.cleanupStatus),end);
+		else dprintf("%sn150_cleanup_final cleanupReported=0 status=unavailable%s\n",prefix,end);
+		dprintf("%sn150_execution_final merged=%u gpu=%s verification=%s%s\n",prefix,unsigned(joined),
 			joined ? n150_gpu_submission_name(v.gpuSubmission):"unavailable",
-			joined ? n150_verification_name(v.verification):"unavailable");
+			joined ? n150_verification_name(v.verification):"unavailable",end);
 	} else {
-		dprintf("n150_platform_final unavailable=1\n");
-		dprintf("n150_cleanup_final cleanupReported=unavailable status=unavailable\n");
-		dprintf("n150_execution_final merged=0 gpu=unavailable verification=unavailable\n");
+		dprintf("%sn150_platform_final unavailable=1%s\n",prefix,end);
+		dprintf("%sn150_cleanup_final cleanupReported=unavailable status=unavailable%s\n",prefix,end);
+		dprintf("%sn150_execution_final merged=0 gpu=unavailable verification=unavailable%s\n",prefix,end);
 	}
 	if (t.haveV4)
-		dprintf("n150_cache_final v4=1 valid_flags=%08x reason=%s stage=%s\n",unsigned(x.cache.validFlags),
-			cachePolicyReasonName(x.cache.reason),cachePolicyStageName(x.cache.stage));
-	else dprintf("n150_cache_final v4=unavailable\n");
-	if (t.haveScanout) dprintf("n150_scanout_final cause=%u\n",unsigned(t.scanout.cause));
-	else dprintf("n150_scanout_final cause=unavailable\n");
+		dprintf("%sn150_cache_final v4=1 valid_flags=%08x reason=%s stage=%s%s\n",prefix,unsigned(x.cache.validFlags),
+			cachePolicyReasonName(x.cache.reason),cachePolicyStageName(x.cache.stage),end);
+	else dprintf("%sn150_cache_final v4=unavailable%s\n",prefix,end);
+	if (t.haveScanout) dprintf("%sn150_scanout_final cause=%u%s\n",prefix,unsigned(t.scanout.cause),end);
+	else dprintf("%sn150_scanout_final cause=unavailable%s\n",prefix,end);
 	const auto& m=t.times;
-	dprintf("n150_timing start_us=%llu prepare_us=%llu submit_us=%llu poll_us=%llu "
-		"return_us=%llu budget_us=90000\n",static_cast<unsigned long long>(m.start),
+	dprintf("%sn150_timing start_us=%llu prepare_us=%llu submit_us=%llu poll_us=%llu "
+		"return_us=%llu budget_us=90000%s\n",prefix,static_cast<unsigned long long>(m.start),
 		static_cast<unsigned long long>(m.prepare),static_cast<unsigned long long>(m.submit),
-		static_cast<unsigned long long>(m.poll),static_cast<unsigned long long>(m.returned));
+		static_cast<unsigned long long>(m.poll),static_cast<unsigned long long>(m.returned),end);
 	if (t.firstRead || t.failedPuts)
-		dprintf("n150_capture read=%d put=%d failed_puts=%02x\n",
-			int(t.firstRead),int(t.firstPut),t.failedPuts);
+		dprintf("%sn150_capture read=%d put=%d failed_puts=%02x%s\n",prefix,
+			int(t.firstRead),int(t.firstPut),t.failedPuts,end);
 	const auto& w=p.windows;
 	// Indices are in 1..511. Do not log addresses or PTE contents.
 	const auto index=[](unsigned id,char (&out)[4]) -> const char* {
@@ -262,8 +267,20 @@ void emitFinal()
 		return out+i;
 	};
 	char a[4],b[4];
-	dprintf("n150_windows allowed=%u tried=%u first=%s selected=%s skip=%s reserve=%s\n",
-		w.allowed,w.tried,index(w.first,a),index(w.selected,b),w.skip,w.reserve);
+	dprintf("%sn150_windows allowed=%u tried=%u first=%s selected=%s skip=%s reserve=%s%s\n",prefix,
+		w.allowed,w.tried,index(w.first,a),index(w.selected,b),w.skip,w.reserve,end);
+	if (!tagged) return; // Untagged history can never complete a live capture.
+	dprintf("%sn150_grant source=%s allocation=%s inventory=%u eligible=%u pages=%u ranges=%u end\n",
+		prefix,w.source,w.allocation,w.inventory,w.eligible,w.pages,w.ranges);
+	for (unsigned i=0;i<w.ranges && i<sizeof(w.observations)/sizeof(w.observations[0]);i++) {
+		const auto& entry=w.observations[i];
+		const auto& stats=entry.stats;
+		dprintf("%sn150_range ordinal=%u index=%u ggtt=%s checked=%u zero=%u occupied=%u "
+			"unstable=%u unavailable=%u longest=%u metadata=%u end\n",prefix,i+1,entry.index,
+			stats.name(),unsigned(stats.checked),unsigned(stats.zero),unsigned(stats.occupied),
+			unsigned(stats.unstable),unsigned(stats.unavailable),unsigned(stats.longest),
+			unsigned(stats.metadata));
+	}
 }
 
 status_t launch()
@@ -279,7 +296,7 @@ status_t launch()
 	n150_candidate_result result{};
 	result.version=RENKU_N150_BOOT_RESULT_VERSION;
 	result.size=sizeof(result);
-	PrepareDiagnostic prepare{};
+	auto& prepare=sTrace.prepare;
 	bool blocked=false,retained=false;
 	result.copy=result.fill=uint32_t(JobStatus::Blocked);
 	result.copyResult=result.fillResult=uint32_t(Result::BadInput);
@@ -322,7 +339,7 @@ status_t launch()
 		sOwner->traceBoot();
 		const auto pair=verifyPair(*sOwner,1,{false,0x71a4d639,true,true},evidence,submitted,sTrace.times);
 		sTrace.times.returned=uint64_t(system_time());
-		prepare=sOwner->diagnostic();
+		sOwner->diagnostic(prepare);
 		if (!prepare.reason) {
 			prepare.reason=pair==JobStatus::PublicationUncertain ? "publication_uncertain"
 				: pair==JobStatus::Cancelled ? "submit_cancelled"
@@ -420,13 +437,17 @@ status_t launch()
 	}
 	// Only the winning launch writes this storage, before publishing
 	// the terminal ledger. Never keep an owner or a provider pointer.
-	sTrace.prepare=prepare;
 	captureFinal(sTrace,result);
 	// An invalid final proof cannot certify an end-to-end pass. Wait
 	// until all references are settled: quarantine, like an earlier
 	// close failure, preserves the retired per-operation data checks.
 	if (result.outcome==N150_FAILED && result.verified==N150_EXEC_BOTH)
 		result.verified=0;
+	// Prepare the immutable trace in place. Its delayed emitter has
+	// no need for a platform copy, provider access or a boot-item lookup.
+	sTrace.joined=sTrace.havePlatform && n150_merge_candidate_report(
+		sTrace.platform.snapshot.snapshot,result,sTrace.cleanupReported);
+	n150_session_prefix(sTrace.prefix);
 	mutex_lock(&sLock);
 	sResult=result;
 	mutex_unlock(&sLock);

@@ -353,6 +353,21 @@ struct Views {
 
 static int inspectLedger(int fd,bool observe)
 {
+	n150_capture_session session{};
+	const bool bind=observe && enabled("N150_CAPTURE_SESSION");
+	if (bind) {
+		if (!query(fd,RENKU_N150_READ_SESSION,session,"session")
+			|| !n150_valid_session(session)) {
+			fprintf(stderr,"candidate_report=INVALID reason=incomplete field=session\n");
+			return 2;
+		}
+		char id[33],line[64];
+		n150_session_hex(session,id);
+		const int n=snprintf(line,sizeof(line),"candidate_session_v1=%s\n",id);
+		if (n<=0 || size_t(n)>=sizeof(line) || fputs(line,stdout)==EOF
+			|| fflush(stdout)!=0 || (enabled("N150_EARLY_FD","3")
+				&& (fd==3 || write(3,line,n)!=n))) return 3;
+	}
 	Observation watch{observe};
 	n150_candidate_result result{};
 	for (unsigned attempt=0;attempt<2;++attempt) {
@@ -393,6 +408,12 @@ static int inspectLedger(int fd,bool observe)
 			}
 			if (memcmp(&result,&after,sizeof(result))!=0)
 				return views.reject(result,"snapshot_mismatch","recheck");
+		}
+		if (bind) {
+			n150_capture_session after{};
+			if (!query(fd,RENKU_N150_READ_SESSION,after,"session")
+				|| memcmp(&session,&after,sizeof(session))!=0)
+				return views.reject(result,"snapshot_mismatch","session");
 		}
 		const int status=views.emit(result,haveResult,watch);
 		return status==0 && !watch.earlyOK ? 3 : status;

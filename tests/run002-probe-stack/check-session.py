@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""TL06. Feed the production observer the two sanitized #96 timelines.
+IDs, grant and per-range rows are synthetic fixtures for the new protocol.
+No claim about unreported PTEs, allocation or execution on the board.
+"""
+from pathlib import Path
+import itertools
+import shlex
+import subprocess as sp
+import tempfile
+
+repo = Path(__file__).resolve().parents[2]
+src = (repo/'experiments/run002/kernel/live-capture-bcs0.sh').read_text()
+block = src[src.index('n150_prepare_summary() ('):src.index('desktop=/boot/home/Desktop')]
+find = 'logdir=$(/system/bin/finddir B_SYSTEM_LOG_DIRECTORY 2>/dev/null) || logdir='
+assert block.count(find) == 1
+block = block.replace(find, 'logdir="$PWD"').replace('/system/bin/listimage', './absent-listimage')
+A = '0123456789abcdef0000000000000001'
+B = '0102030405060708090a0b0c0d0e0f10'
+stats = 'ggtt=no_context checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=0'
+ledger = ('candidate_execution=BLOCKED startup=0 teardown=0 copy_status=1 copy_result=1 '
+          'color_fill_status=1 color_fill_result=1 submitted_mask=0 verified_mask=0 elapsed_us=8128566')
+views = dict(
+    v2_line=('platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 '
+             'v1_phase=engine_restore v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 '
+             'v1_domain_restored=0 v1_picture=equal'),
+    v3_line=('platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 '
+             'first_failure=APERTURE_UNAVAILABLE failure_stage=acquire_policy native_status=-2147483633 '
+             'cleanup_status=OK cleanup_native_status=0 dma_transition=NOT_STARTED gpu_submission=NONE '
+             'verification=NONE outcome=BLOCKED'),
+    cache_line='cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff',
+    scan_line='scanout_detail_v1=valid version=1 cause=none')
+
+
+def episode(sid, elapsed, start, prepare, returned):
+    body = [
+        'route stage=exercise_enter',
+        'route stage=exercise_return status=-2147483633',
+        f'final outcome=1 startup=0 teardown=0 elapsed_us={elapsed} submitted=0 verified=0 copy=1/1 fill=1/1',
+        'prepare reason=plan_ggtt preflight=ready ' + stats,
+        'platform_final first=APERTURE_UNAVAILABLE stage=acquire_policy native=-2147483633 '
+        'phase=engine_restore dma=NOT_STARTED picture=1',
+        'cleanup_final cleanupReported=1 status=0',
+        'execution_final merged=1 gpu=NONE verification=NONE',
+        'cache_final v4=1 valid_flags=0001ffff reason=none stage=none',
+        'scanout_final cause=0',
+        f'timing start_us={start} prepare_us={prepare} submit_us=0 poll_us=0 return_us={returned} budget_us=90000',
+        'windows allowed=8 tried=8 first=127 selected=none skip=no_context reserve=none',
+        'grant source=kernel allocation=no_context inventory=65536 eligible=0 pages=0 ranges=8']
+    for i, index in enumerate((127, 126, 125, 124, 96, 72, 48, 24), 1):
+        body.append(f'range ordinal={i} index={index} ' + stats)
+    return [f'KERN: n150_sid={sid} n150_{row} end\n' for row in body]
+
+
+a = episode(A, 8115187, 7790370, 10358789, 10527748)
+b = episode(B, 8128566, 7610998, 10175946, 10345159)
+tests = 0
+
+
+def check(name, rows, complete=False, *, rotate=None, polls=None, sid=B, line=ledger,
+          shell='/bin/sh', evidence=views, count=8):
+    global tests
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d)
+        (path/'syslog').write_text(''.join(rows))
+        if rotate:
+            (path/'next').write_text(''.join(rotate))
+        cmd = ('set -f\nsleep(){ echo wait >>waits; if [ -f next ]; then mv next syslog; fi; }\n'
+               + block + '\n' + '\n'.join(f'{k}={shlex.quote(v)}' for k, v in
+                   dict(evidence, ledger_line=line, session=sid, bound='1', identity='1').items()) + '\nn150_route_context\n')
+        p = sp.run([shell], input=cmd, cwd=d, capture_output=True, check=True, text=True, timeout=8)
+        text = p.stdout
+        assert not p.stderr, (name, p.stderr)
+        waits = path/'waits'
+        nw = len(waits.read_text().splitlines()) if waits.is_file() else 0
+    tests += 1
+    polls = polls or (1 if complete else 4)
+    assert nw + 1 == polls and f'route_polls={polls}\n' in text, (name, text)
+    assert 'route_capture=' + ('complete' if complete else 'incomplete') + '\nroute_context=end\n' in text, (name, text)
+    assert '7790370' not in text and '8115187' not in text and A not in text, (name, text)
+    if complete:
+        assert text.count('timing start_us=') == 1 and 'timing start_us=7610998 ' in text
+        assert text.count('windows allowed=') == 1 and 'windows_marker=seen' in text
+        assert text.count('range ordinal=') == count and 'final_marker=seen' in text
+        returned = 'ok' if 'HARDWARE_PASSED' in line else 'nonzero'
+        assert f'exercise_return_marker={returned}' in text and 'elapsed_us=8128566' in text
+    else:
+        for forbidden in ('timing ', 'prepare ', 'final outcome=', 'grant ', 'range ', 'windows ', 'marker=seen'):
+            assert forbidden not in text, (name, text)
+    if tests <= 10:
+        print('TL06', name, 'polls', polls, 'complete' if complete else 'incomplete')
+
+
+# The ioctl and delayed output are exercised as production code. Compare
+# their canonical bytes with the independent B fixture consumed by sh.
+with tempfile.TemporaryDirectory() as work:
+    run = repo/'experiments/run002'
+    with (run/'boot/renku-efi-inventory.patch').open('rb') as patch:
+        sp.run(['git', 'apply', '--include=headers/private/kernel/boot/n150_efi_reservations.h', '-'],
+               stdin=patch, cwd=work, check=True)
+    inc = [Path(work)/'headers/private/kernel', repo/'tests/run002-vtd-native', repo/'tests/run002-mock',
+           run, *(run/folder for folder in ('boot', 'kernel', 'owner', 'acpi', 'pci'))]
+    sp.run(['g++', '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', '-fstack-usage',
+            '-ffunction-sections', '-fdata-sections', '-fsanitize=undefined', '-fno-sanitize-recover=all',
+            *['-I'+str(folder) for folder in inc], Path(__file__).with_name('session-host.cpp').resolve(),
+            run/'kernel/NativeGpuMmio.cpp', '-Wl,--wrap=geteuid,--gc-sections', '-o', 'sid'],
+           cwd=work, check=True)
+    trace = sp.run(['./sid'], check=True, capture_output=True, text=True, cwd=work).stdout
+    assert ['KERN: '+row for row in trace.splitlines(keepends=True)] == b[2:]
+    print('PASS TL06 real reportControl, deferred emitter, 18 framed records exactly once, synthetic B')
+
+check('B', b, True)
+check('A+B', a+b, True)
+check('B-no-windows', b[:10])
+check('A+B-no-windows', a+b[:10])
+check('B-enter-only', b[:1])
+check('A+B-enter-only', a+b[:1])
+check('A then B completes', a+b[:1], True, rotate=a+b, polls=2)
+check('old file rotated out', a+b[:10], True, rotate=b, polls=2)
+check('no cross-rotation join', b[:10], rotate=b[10:])
+check('interleaving', list(itertools.chain.from_iterable(zip(a, b))), True)
+check('B with A still being written', b+a[:8], True, shell='/bin/bash')
+check('complete A alone', a)
+check('A presented as B', [r.replace(A, B) for r in a])
+check('missing SID', [r.replace('n150_sid='+B+' ', '') for r in b])
+check('different terminal', b, line=ledger.replace('8128566', '8128567'))
+check('two attempts', b+b)
+check('unframed tail', b[:-1]+[b[-1].rstrip('\n')])
+check('truncated prefix', [b[0][15:]] + b[1:])
+check('truncated payload', b[:-1]+[b[-1][:-6]+'\n'])
+for n in range(len(b)):
+    check('duplicate', b[:n+1]+b[n:])
+    check('partial', b[:n]+b[n+1:])
+    check('wrong session', b[:n]+[b[n].replace(B, A)]+b[n+1:])
+for old, new in (('ordinal=2', 'ordinal=3'), ('index=126', 'index=127'), ('ranges=8', 'ranges=9'),
+                 ('inventory=65536', 'inventory=0x10000'), ('pages=0', 'pages=7'),
+                 ('allocation=no_context', 'allocation=unknown'), ('source=kernel', 'source=guest'),
+                 ('start_us=7610998', 'start_us=bad'), ('budget_us=90000', 'budget_us=99999'),
+                 ('gpu=NONE', 'gpu=RETIRED'), ('phase=engine_restore', 'phase=complete'),
+                 ('cleanupReported=1', 'cleanupReported=0'), ('cause=0', 'cause=5'),
+                 ('copy=1/1', 'copy=8/0'), ('fill=1/1', 'fill=8/0'),
+                 ('reason=plan_ggtt', 'reason=garbled'), ('preflight=ready', 'preflight=forged'),
+                 ('metadata=0', 'metadata=513'), ('checked=512', 'checked=511')):
+    broken = [r.replace(old, new) for r in b]
+    assert broken != b
+    check('damaged', broken)
+# The shipping path may issue one range, or fail before mapping any.
+# Exercise both wire cases independently of the eight-range replay.
+idle = b[:10] + [
+    f'KERN: n150_sid={B} n150_windows allowed=0 tried=0 first=none selected=none skip=no_grant reserve=denied end\n',
+    f'KERN: n150_sid={B} n150_grant source=kernel allocation=no_owner inventory=0 eligible=0 pages=0 ranges=0 end\n']
+idle[3] = (f'KERN: n150_sid={B} n150_prepare reason=no_grant preflight=ggtt ggtt=not_run checked=0 zero=0 '
+           'occupied=0 unstable=0 unavailable=0 longest=0 metadata=0 end\n')
+check('empty refusal', idle, True, count=0)
+check('no range with stale counters', idle[:3] + [b[3]] + idle[4:])
+check('empty without authority', [r.replace('source=kernel', 'source=none') for r in idle], True, count=0)
+check('corrupted trailing duplicate', b + [b[-1][:-1]])
+check('overlapping tags', [f'KERN: n150_sid={A} ' + r for r in b])
+check('range count mismatch', b[:-1])
+good_views = dict(views)
+good_views['v2_line'] = views['v2_line'].replace('engine_restore', 'complete').replace('domain_restored=0', 'domain_restored=1')
+good_views['v3_line'] = ('platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 '
+                         'first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK '
+                         'cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED '
+                         'verification=COMPLETE outcome=HARDWARE_PASSED')
+good_ledger = ('candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 '
+               'color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=8128566')
+ready = 'ggtt=ready checked=512 zero=7 occupied=505 unstable=0 unavailable=0 longest=4 metadata=0'
+success = [f'KERN: n150_sid={B} n150_{row} end\n' for row in (
+    'route stage=exercise_enter',
+    'route stage=exercise_return status=0',
+    'final outcome=3 startup=0 teardown=0 elapsed_us=8128566 submitted=3 verified=3 copy=8/0 fill=8/0',
+    'prepare reason=ready preflight=ready ' + ready,
+    'platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1',
+    'cleanup_final cleanupReported=1 status=0',
+    'execution_final merged=1 gpu=RETIRED verification=COMPLETE',
+    'cache_final v4=1 valid_flags=0001ffff reason=none stage=none',
+    'scanout_final cause=0',
+    'timing start_us=7610998 prepare_us=10175946 submit_us=10234566 poll_us=10234567 return_us=10345159 budget_us=90000',
+    'windows allowed=1 tried=1 first=64 selected=64 skip=none reserve=released',
+    'grant source=kernel allocation=issued inventory=512 eligible=7 pages=7 ranges=1',
+    'range ordinal=1 index=64 ' + ready)]
+check('synthetic success', success, True, line=good_ledger, evidence=good_views, count=1)
+for old, new in (('pages=7', 'pages=0'), ('eligible=7', 'eligible=6'), ('inventory=512', 'inventory=0'),
+                 ('allocation=issued', 'allocation=lost'), ('source=kernel', 'source=none'),
+                 ('index=64', 'index=65'), ('ready checked=512', 'ready checked=511'),
+                 ('reserve=released', 'reserve=retained'), ('submit_us=10234566', 'submit_us=0'),
+                 ('submit_us=10234566', 'submit_us=10345160'), ('poll_us=10234567', 'poll_us=0'),
+                 ('exercise_return status=0', 'exercise_return status=-1'), ('longest=4', 'longest=3'),
+                 ('reason=ready', 'reason=plan_ggtt'), ('verified=3', 'verified=1'), ('copy=8/0', 'copy=9/1')):
+    broken = [r.replace(old, new) for r in success]
+    assert broken != success
+    check('contradictory success', broken, line=good_ledger, evidence=good_views)
+print(f'PASS TL06 {tests} session checks, synthetic windows, no device access')
+
+
+def check_driver_log(path):
+    """Optional integration against N150_TL06_LOG from check.sh --va-only.
+    The host bridge suppresses panel logging. Rebuild only its two framing
+    rows from JOIN's real return code, keeping kernel and CLI records intact.
+    """
+    import runpy
+    classify = runpy.run_path(repo/'experiments/run002/kernel/classify-candidate.py')
+    episodes = path.read_text().split('TL06_CASE ')[1:]
+    assert len(episodes) == 46
+    outcomes = {}
+    for case in episodes:
+        lines = case.splitlines()
+
+        def one(prefix):
+            row, = [line for line in lines if line.startswith(prefix)]
+            return row
+
+        rc = one('JOIN end-touch rc=').split()[2].partition('=')[2]
+        body = [line for line in lines if line.startswith('n150_sid=')]
+        active = body[0].split()[0]
+        sid = active.partition('=')[2]
+        assert all(line.startswith(active+' ') for line in body)
+        rows = [active + ' n150_route stage=exercise_enter end',
+                active + f' n150_route stage=exercise_return status={rc} end', *body]
+        fields = dict(v2_line=one('platform_v2='), v3_line=one('platform_v3='),
+                      cache_line=one('cache_policy_v4='), scan_line=one('scanout_detail_v1='),
+                      ledger_line=one('candidate_execution='), session=sid, bound='1', identity='1')
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d)/'syslog').write_text(''.join(f'KERN: {r}\n' for r in rows))
+            cmd = ('set -f\nsleep(){ return 1; }\n' + block + '\n' +
+                   '\n'.join(f'{k}={shlex.quote(v)}' for k, v in fields.items()) + '\nn150_route_context\n')
+            route = sp.run(['/bin/sh'], cwd=d, text=True, input=cmd, check=True, capture_output=True).stdout
+        assert 'route_polls=1\nroute_capture=complete\n' in route, (lines[0], route)
+        outcome = fields['ledger_line'].split()[0].partition('=')[2]
+        outcomes[outcome] = outcomes.get(outcome, 0) + 1
+        # The host harness supplies the probe trailer and initial sample.
+        probe = ('RENKU-N150 RUN002 read-only report v5\n' + classify['EXACT'] +
+                 '\nprobe_only submission_enabled=0 see_candidate_execution=1 blocker_code=6\n')
+        tag = f'candidate_session_v1={sid}\n'
+        early = 'capture_stage=early\nn150_report_exit=0\n'+probe+tag+'candidate_early=terminal\n'
+        main = (probe + tag + f'candidate_observation=bounded first={outcome} samples=1 '
+                f'saw_running=0 last={outcome} end=terminal\n' + one('platform_v1=') + '\n'
+                + '\n'.join(list(fields.values())[:5]) + '\ncapture_stage=final early=recorded session=v1\n'
+                'n150_report_exit=0\ncandidate_report_exit=0\ncapture=complete\n')
+        classify['validate_session_bundle'](main, early, route)
+    print('PASS 46 TL06 driver traces + CLI in production shell and bundle validator, '
+          'synthetic panel delimiters and probe envelope, host only:', outcomes)
+
+
+if __name__ == '__main__':
+    import sys
+    if len(sys.argv) > 1:
+        check_driver_log(Path(sys.argv[1]))

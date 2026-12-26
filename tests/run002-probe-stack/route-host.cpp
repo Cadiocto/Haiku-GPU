@@ -122,6 +122,11 @@ status_t get_module(const char* name,module_info** out)
 status_t put_module(const char*) { assert(refs>0); --refs; return B_OK; }
 const void* get_boot_item(const char* name,size_t* size)
 {
+	if (!std::strcmp(name,RENKU_N150_SESSION_ITEM)) {
+		static const uint8_t bytes[]={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
+		*size=sizeof(bytes);
+		return bytes;
+	}
 	assert(!std::strcmp(name,FRAME_BUFFER_BOOT_INFO));
 	*size=sizeof(fb); return &fb;
 }
@@ -156,7 +161,7 @@ status_t delete_area(area_id id)
 }
 void dprintf(const char* fmt,...)
 {
-	if (std::strncmp(fmt,"n150_route ",11)) return;
+	if (!std::strstr(fmt,"n150_route ")) return;
 	va_list list; va_start(list,fmt); std::vfprintf(stderr,fmt,list); va_end(list);
 }
 namespace n150_copy { PinProof nativePinProof() { return PinProof::NativePass; } }
@@ -267,6 +272,18 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 		assert(fd==101); return send(n150_efi_inventory_status{1,1,11,3088});
 	}
 	assert(fd==102);
+	if (op==RENKU_N150_READ_SESSION) {
+		static unsigned queries=0;
+		const auto* fault=std::getenv("TEST_SESSION_FAULT");
+		n150_capture_session session{};
+		assert(n150_read_session(session) && ++queries<=2);
+		if (fault && !std::strcmp(fault,"missing")) return -1;
+		if (fault && !std::strcmp(fault,"version")) session.version++;
+		if (fault && !std::strcmp(fault,"size")) session.size--;
+		if (fault && !std::strcmp(fault,"zero")) std::memset(session.id,0,sizeof(session.id));
+		if (fault && !std::strcmp(fault,"changed") && queries==2) session.id[0]++;
+		return send(session);
+	}
 	if (op==RENKU_N150_READ_BOOT_RESULT) {
 		assert(++reads<=31);
 		if (is("ioerr") && reads==2) return -1;

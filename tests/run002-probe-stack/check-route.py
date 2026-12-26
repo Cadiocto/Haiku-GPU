@@ -16,9 +16,14 @@ assert not any(k in capture for k in ('/dev/graphics', 'start_once', 'CandidateB
 assert capture.count('/system/bin/n150-candidate-report >>') == 1
 assert capture.count('/system/bin/n150-report >') == 1
 parse = runpy.run_path(run / 'kernel/classify-report.py')['classify']
-ledger = runpy.run_path(run / 'kernel/classify-candidate.py')['classify']
+classifier = runpy.run_path(run / 'kernel/classify-candidate.py')
+ledger = classifier['classify']
+bundle = classifier['validate_session_bundle']
 guest = runpy.run_path(run / 'boot/verify-guest-report-bcs0.py')['verify']
+SID = '0102030405060708090a0b0c0d0e0f10'
 base_env = os.environ.copy()
+base_env.pop('N150_CAPTURE_SESSION', None)
+base_env.pop('TEST_SESSION_FAULT', None)
 base_env.pop('N150_OBSERVE_LEDGER', None)
 base_env.pop('N150_EARLY_FD', None)
 base_env.pop('N150_ALLOW_LEGACY_REPORT', None)
@@ -42,7 +47,7 @@ PREPARE95 = ('prepare reason=plan_ggtt preflight=ready ggtt=no_context checked=5
 
 def test_capture(tmp, text, trace, *, foreign=False, fail=False, no_log=False,
                  delayed=False, full=False, lost_early=False, partial=False, probe_failed=False,
-                 windows=(SECOND,), late_window=0):
+                 windows=(SECOND,), late_window=0, sid_fault=None):
     """Run the exact capture block under sh, substituting only fixture paths."""
     with tempfile.TemporaryDirectory(dir=tmp) as path:
         root = Path(path)
@@ -60,9 +65,18 @@ def test_capture(tmp, text, trace, *, foreign=False, fail=False, no_log=False,
 
         rc = 2 if fail else 4 if 'candidate_wait=' in rest else 0
         script('n150-report', 'echo probe >>calls\ncat probe\nexit ' + str(3 if probe_failed else 0))
+        final_id = '0'*32 if sid_fault == 'invalid' else SID
+        early_id = SID[::-1] if sid_fault == 'early' else final_id
+        early_state = 'RUNNING' if sid_fault == 'state' else 'NOT_RUN'
+        emit_sid = '' if sid_fault == 'missing' else f'echo candidate_session_v1={final_id}\n'
+        if sid_fault == 'duplicate':
+            emit_sid += emit_sid
         script('n150-candidate-report', 'echo ledger >>calls\n'
                'echo "$N150_OBSERVE_LEDGER" >mode\n'
-               'if [ "$N150_EARLY_FD" = 3 ]; then echo candidate_early=NOT_RUN >&3; fi\n'
+               'if [ "$N150_CAPTURE_SESSION" = 1 ]; then\n'
+               + emit_sid
+               + f'if [ "$N150_EARLY_FD" = 3 ]; then echo candidate_session_v1={early_id} >&3; fi\nfi\n'
+               f'if [ "$N150_EARLY_FD" = 3 ]; then echo candidate_early={early_state} >&3; fi\n'
                + ('' if partial else 'cat result\n') + 'exit ' + str(rc))
         script('finddir', 'test "$1" = B_SYSTEM_LOG_DIRECTORY && pwd')
         # A partial log may already contain everything except the windows
@@ -90,26 +104,67 @@ def test_capture(tmp, text, trace, *, foreign=False, fail=False, no_log=False,
         def lines(rows):
             return ''.join(f'KERN: n150_windows {row}\n' for row in rows)
 
-        (root / 'windows').write_text(lines(windows))
+        # TL05 negatives remain rejected on their own, independently of
+        # whether they have a session tag. Also test a damaged B below.
+        rejected = (
+            'reason=window preflight=ready ggtt=busy checked=512 zero=1 '
+            'occupied=512 unstable=0 unavailable=0 longest=0 metadata=1',
+            'reason=window preflight=ready ggtt=busy checked=512 zero=0 '
+            'occupied=512 unstable=0 unavailable=0 longest=1 metadata=1',
+            'reason=window preflight=ready ggtt=busy checked=512 zero=512 '
+            'occupied=0 unstable=0 unavailable=0 longest=512 metadata=1',
+            'reason=0xabcdef preflight=ready ggtt=busy checked=512 zero=0 '
+            'occupied=512 unstable=0 unavailable=0 longest=0 metadata=1')
+        if late_window == 1:
+            block = capture[capture.index('n150_prepare_summary() ('):capture.index('n150_route_context() (')]
+            for helper, failures in (
+                    ('n150_windows_summary', malformed), ('n150_prepare_summary', rejected),
+                    ('n150_trace_summary capture', ['read=private put=0 failed_puts=01']),
+                    ('n150_trace_summary timing', [
+                        'start_us=0xabcdef prepare_us=2 submit_us=0 poll_us=0 return_us=10 budget_us=90000',
+                        'start_us=1 prepare_us=2 submit_us=0 poll_us=0 return_us=10 budget_us=99999'])):
+                sp.run(['/bin/sh', '-c', 'set -f\n' + block + '\nfor row do\n'
+                        + helper + ' "$row" && exit 1\ndone\nexit 0', 'validate', *failures], check=True)
+
+        def tagged(row):
+            return f'KERN: n150_sid={SID} n150_{row} end\n'
+
+        ready = ('prepare reason=stage_grant preflight=ready ggtt=ready checked=512 zero=7 '
+                 'occupied=505 unstable=0 unavailable=0 longest=4 metadata=0')
+        empty = ('prepare reason=no_grant preflight=ggtt ggtt=not_run checked=0 zero=0 '
+                 'occupied=0 unstable=0 unavailable=0 longest=0 metadata=0')
+        summary = (empty if windows and 'tried=0 ' in windows[0] else
+                   ready if windows and 'selected=none' not in windows[0] else PREPARE95)
+
+        def window_rows(row):
+            f = dict(word.split('=') for word in row.split())
+            count = int(f['tried'])
+            indices = list(range(int(f['first']), int(f['first'])-count, -1)) if count else []
+            allocated = f['selected'] != 'none'
+            reason, pages = ('issued', 7) if allocated else ('no_context', 0)
+            rows = tagged('windows ' + row)
+            rows += tagged(f'grant source=kernel allocation={reason} inventory=65536 eligible=512 '
+                           f'pages={pages} ranges={count}')
+            for i, index in enumerate(indices, 1):
+                stats = (ready if allocated and i == count else PREPARE95).split(' preflight=ready ')[1]
+                rows += tagged(f'range ordinal={i} index={index} {stats}')
+            return rows
+
+        (root / 'windows').write_text(''.join(map(window_rows, windows)))
         (root / 'markers').write_text(
-            f'KERN: n150_{PREPARE95}\n'
-            'KERN: n150_prepare reason=window preflight=ready ggtt=busy checked=512 zero=1 '
-            'occupied=512 unstable=0 unavailable=0 longest=0 metadata=1\n'
-            'KERN: n150_prepare reason=window preflight=ready ggtt=busy checked=512 zero=0 '
-            'occupied=512 unstable=0 unavailable=0 longest=1 metadata=1\n'
-            'KERN: n150_prepare reason=window preflight=ready ggtt=busy checked=512 zero=512 '
-            'occupied=0 unstable=0 unavailable=0 longest=512 metadata=1\n'
-            'KERN: n150_prepare reason=0xabcdef preflight=ready ggtt=busy checked=512 zero=0 '
-            'occupied=512 unstable=0 unavailable=0 longest=0 metadata=1\n'
-            'KERN: n150_final outcome=1 startup=0 teardown=0 elapsed_us=8009491 submitted=0 '
-            'verified=0 copy=1/1 fill=1/1\n'
-            'KERN: n150_scanout_final cause=0\n'
-            'KERN: n150_timing start_us=1 prepare_us=2 submit_us=0 poll_us=0 return_us=10 budget_us=90000\n'
-            'KERN: n150_timing start_us=0xabcdef prepare_us=2 submit_us=0 poll_us=0 return_us=10 budget_us=90000\n'
-            'KERN: n150_timing start_us=1 prepare_us=2 submit_us=0 poll_us=0 return_us=10 budget_us=99999\n'
-            'KERN: n150_capture read=-3 put=-4 failed_puts=01\n'
-            'KERN: n150_capture read=private put=0 failed_puts=01\n'
+            tagged('final outcome=1 startup=-7 teardown=0 elapsed_us=125 submitted=0 '
+                   'verified=0 copy=1/1 fill=1/1')
+            + tagged(summary)
+            + tagged('platform_final first=TREE_CHANGED stage=prior_tree_recheck native=-7 '
+                     'phase=prior_tree dma=NOT_STARTED picture=0')
+            + tagged('cleanup_final cleanupReported=1 status=0')
+            + tagged('execution_final merged=1 gpu=NONE verification=NONE')
+            + tagged('cache_final v4=1 valid_flags=00000000 reason=none stage=none')
+            + tagged('scanout_final cause=0')
+            + tagged('timing start_us=1 prepare_us=2 submit_us=0 poll_us=0 return_us=10 budget_us=90000')
+            + tagged('capture read=-3 put=-4 failed_puts=01')
             + (lines(malformed) if late_window or not windows else ''))
+
         if lost_early:
             (root / 'RENKU-N150-EARLY.txt').mkdir()
         if not no_log:
@@ -123,7 +178,8 @@ echo '124 0xabcdef 0x111 0 0 /tmp/vesa.accelerant'""")
                 'KERN: intel_extreme: N150: preserved Intel scanout pipe=0, mode locked\n'
                 'KERN: n150_route stage=attach status=0 private address 0xabcdef\n'
                 'KERN: n150_route stage=bad_field status=-13\n' + trace
-                + ('KERN: n150_route stage=exercise_return status=-7\n' if delayed else ''))
+                + ((tagged('route stage=exercise_enter') + tagged('route stage=exercise_return status=-7'))
+                   if delayed else ''))
         code = capture.replace('/system/bin/', path + '/').replace('/boot/home/Desktop', path)
         if full:
             # Inject a full output device only at the mandatory trailer write.
@@ -149,10 +205,10 @@ echo '124 0xabcdef 0x111 0 0 /tmp/vesa.accelerant'""")
         if not lost_early:
             saved = early.read_text()
             assert saved.startswith('capture_stage=early\n') and '\ncandidate_execution=' not in saved
-            assert 'candidate_early=NOT_RUN' in saved
+            assert f'candidate_early={early_state}' in saved
             assert 'windows' not in saved
         assert 'windows' not in actual
-        if rc or partial or probe_failed or lost_early:
+        if rc or partial or probe_failed or lost_early or sid_fault:
             assert f'candidate_report_exit={rc}\ncapture=failed' in actual, actual
             assert 'capture=complete' not in actual
             for parser in (parse, ledger, guest):
@@ -160,8 +216,9 @@ echo '124 0xabcdef 0x111 0 0 /tmp/vesa.accelerant'""")
             if lost_early:
                 assert 'capture_stage=final early=unavailable' in actual
         else:
-            assert actual == text.replace('n150_report_exit=0',
-                                          'capture_stage=final early=recorded\nn150_report_exit=0')
+            expected = text.replace('candidate_observation=', f'candidate_session_v1={SID}\ncandidate_observation=')
+            assert actual == expected.replace('n150_report_exit=0',
+                                          'capture_stage=final early=recorded session=v1\nn150_report_exit=0'), actual
             assert 'REVIEW_SEPARATELY' in parse(actual)
             assert ledger(actual) == 'BLOCKED'
             mark = 'candidate_observation='
@@ -169,7 +226,11 @@ echo '124 0xabcdef 0x111 0 0 /tmp/vesa.accelerant'""")
             historical_error = actual.replace(mark, retry + mark)
             assert ledger(historical_error) == 'BLOCKED'
             assert 'REVIEW_SEPARATELY' in parse(historical_error)
-            for refused in (historical_error.replace('candidate_retry=state_changed\n', ''),
+            for refused in (actual.replace(SID, '0'*32), actual.replace(SID, SID[:-1]),
+                            actual.replace(SID, SID+'\ncandidate_session_v1='+SID),
+                            actual.replace('candidate_session_v1='+SID+'\n', ''),
+                            actual.replace(' session=v1', ''),
+                            historical_error.replace('candidate_retry=state_changed\n', ''),
                             historical_error.replace(mark, retry + mark),
                             actual.replace('capture_stage=final', 'capture_stage=early'),
                             actual.replace('gpu_submission=NONE', 'gpu_submission=RETIRED'),
@@ -179,33 +240,48 @@ echo '124 0xabcdef 0x111 0 0 /tmp/vesa.accelerant'""")
                     reject(parser, refused)
         context = side.read_text()
         assert context.endswith('route_context=end\n')
-        observations = windows if delayed and not no_log else ()
-        marker = ('unavailable' if no_log else 'missing' if not observations else
-                  'seen' if len(observations) == 1 else 'ambiguous')
+        complete = delayed and not rc and not sid_fault and len(windows) == 1
+        unbound = bool(lost_early or probe_failed or partial or sid_fault)
+        marker = 'unavailable' if no_log or unbound else 'seen' if complete else 'missing'
         rows = [line for line in context.splitlines() if line.startswith('windows')]
-        assert rows == (['windows ' + observations[0]] if marker == 'seen' else []) + [
+        assert rows == (['windows ' + windows[0]] if complete else []) + [
             'windows_marker=' + marker], context
-        if delayed:
-            assert [line for line in context.splitlines() if line.startswith('prepare ')] == [PREPARE95]
+        assert 'route_capture=' + ('complete' if complete else 'incomplete') in context
+        if complete:
+            assert [line for line in context.splitlines() if line.startswith('prepare ')] == [summary]
             assert context.count('timing start_us=') == 1
             assert 'timing start_us=1 prepare_us=2 submit_us=0 poll_us=0 return_us=10 budget_us=90000' in context
             assert context.count('capture read=') == 1 and 'capture read=-3 put=-4 failed_puts=01' in context
             assert 'exercise_return_marker=nonzero' in context and 'final_marker=seen' in context
-            polls = 4 if not windows else 2 + late_window
-            assert f'route_polls={polls}' in context and (root / 'waits').read_text() == 'wait\n'*(polls - 1)
+            assert 'failure_stage=prior_tree_recheck first_failure=TREE_CHANGED' in context
+            assert context.count('range ordinal=') == int(windows[0].split()[1].split('=')[1])
+            assert all(f'candidate_session_v1={SID}' in r for r in (context, actual, saved))
+            bundle(actual, saved, context)
+            reject(lambda data: bundle(actual, data, context), saved.replace(SID, SID[::-1]))
+            for tampered in (context.replace(SID, SID[::-1]), context.replace('elapsed_us=125', 'elapsed_us=126'),
+                             context.replace('route_capture=complete', 'route_capture=incomplete'),
+                             context.replace('failure_stage=prior_tree_recheck', 'failure_stage=none'),
+                             context.replace('grant source=', 'missing source='), context[:-1]):
+                reject(lambda data: bundle(actual, saved, data), tampered)
+        else:
+            assert 'timing start_us=' not in context and 'grant source=' not in context
+            assert f'final_marker={marker}' in context
+        if unbound:
+            assert 'candidate_session_v1=' not in context and 'route_capture=incomplete' in context
         elif not no_log:
-            assert 'exercise_return_marker=missing' in context and 'final_marker=missing' in context
-            assert 'route_polls=4' in context and len((root / 'waits').read_text().splitlines()) == 3
+            assert 'route=pci_reserve status=-1' in context
+        polls = 1 if unbound else (2 + late_window if complete else 4)
+        assert f'route_polls={polls}' in context, context
+        waits = root / 'waits'
+        assert (waits.read_text() if waits.exists() else '') == 'wait\n'*(polls - 1)
         if no_log:
-            assert 'final_marker=unavailable' in context
             assert 'syslog=unavailable' in context and 'app_server_image=unknown' in context
             return
-        for expected in ('app_server_image=framebuffer', 'intel=device_open',
-                         'intel=scanout_mapped', 'route=pci_reserve status=-1'):
-            assert expected in context, context
-        for private in ('0xabcdef', 'private', 'vesa', 'bad_field', 'route=attach', 'fixture='):
+        assert 'app_server_image=framebuffer' in context
+        # No unscoped messages or data from the previous boot.
+        for private in ('0xabcdef', 'private', 'vesa', 'bad_field', 'route=attach',
+                        'fixture=', 'intel=device_open', 'intel=scanout_mapped'):
             assert private not in context, context
-
 
 with tempfile.TemporaryDirectory() as work:
     sp.run(['bash', str(here / 'build-route-host.sh'), str(repo)], check=True, cwd=work)
@@ -242,6 +318,34 @@ with tempfile.TemporaryDirectory() as work:
         print('HOST', log.splitlines()[-1], 'observe=' + str(int(observe)))
         return out, log
 
+    # Assemble the exact x86_64 kernel fragment, without executing it or
+    # relying on a host source of entropy. Boot identity is not a GPU grant.
+    patch = (run / 'owner/live-boot.patch').read_text()
+    fragment = patch[patch.index('+#ifdef __x86_64__'):patch.index('+#endif')+7]
+    fragment = '\n'.join(line.removeprefix('+') for line in fragment.splitlines())
+    sp.run(['g++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', '-ffreestanding',
+            '-mno-red-zone', '-fno-exceptions', '-c', '-x', 'c++', '-', '-o', 'sid.o'],
+           cwd=work, input=('using uint64=unsigned long long;\n'
+                            'void add_boot_item(const char*,void*,unsigned long);\n'
+                            'void publish() {\n'+fragment+'\n}\n'), text=True, check=True)
+    for fault in ('', 'missing', 'size', 'version', 'zero', 'changed'):
+        env = dict(base_env, N150_OBSERVE_LEDGER='1', N150_CAPTURE_SESSION='1',
+                   N150_EARLY_FD='3', TEST_SESSION_FAULT=fault)
+        session = sp.run(['/bin/sh', '-c', 'exec ./route-host late 3>early'],
+                         cwd=work, text=True, capture_output=True, env=env, timeout=8)
+        out, log = session.stdout, session.stderr
+        assert 'probes=2 ' in log and session.returncode == (2 if fault else 0), (fault, log)
+        if fault:
+            assert 'candidate_report=INVALID' in log and 'field=session' in log
+            assert 'capture=complete' not in out and '\ncandidate_execution=' not in out
+        else:
+            assert out.count('candidate_session_v1=' + SID + '\n') == 1
+            assert (Path(work) / 'early').read_text() == (
+                f'candidate_session_v1={SID}\ncandidate_early=NOT_RUN\n')
+            for stage in ('exercise_enter', 'exercise_return'):
+                assert log.count(f'n150_sid={SID} n150_route stage={stage}') == 1
+            assert 'mock_starts=1' in log
+    print('PASS TL06 session ABI v1, 2 original opens, 1 mock launch, 5 session faults')
     initial, _ = execute('initial', observe=False, samples=1)
     assert 'observation=single_sample' in parse(initial)
     assert 'NO_START_OBSERVED' in parse(initial) and ledger(initial) == 'NOT_RUN'
@@ -274,6 +378,9 @@ with tempfile.TemporaryDirectory() as work:
     for options in ({}, {'delayed': True}, {'full': True}, {'lost_early': True},
                     {'partial': True}, {'probe_failed': True}):
         test_capture(work, late, pci_log, **options)
+    for fault in ('missing', 'invalid', 'early', 'duplicate', 'state'):
+        test_capture(work, late, pci_log, delayed=True, sid_fault=fault)
+    print('PASS TL06 rejects 5 missing, invalid, inconsistent or duplicate EARLY and RUN002 bindings')
     for late_window in (1, 2):
         test_capture(work, late, pci_log, delayed=True, late_window=late_window)
     for reason in ('stale', 'deadline', 'map_failed', 'denied'):
@@ -340,4 +447,5 @@ with tempfile.TemporaryDirectory() as work:
     for parser in (parse, ledger):
         reject(parser, truncated)
     print(f'PASS {total} host fixtures, {len(bad)+1} incomplete or contradictory idle reports rejected by both parsers')
+    runpy.run_path(str(here / 'check-session.py'))
     print('RUN30_HOST_ROUTE=PASS hardware=NOT_TESTED')

@@ -188,11 +188,21 @@ def validate_capture(lines):
            for r in lines):
         raise ValueError("incomplete or invalid capture")
     stages = [r for r in lines if r.startswith("capture_stage=")]
+    bound = stages == ["capture_stage=final early=recorded session=v1"]
+    sessions = [r for r in lines if r.startswith("candidate_session")]
+    if bound:
+        if len(sessions) != 1 or not re.fullmatch("candidate_session_v1=[a-f0-9]{32}", sessions[0]):
+            raise ValueError("missing or malformed kernel session")
+        sid = sessions[0].split("=")[1]
+        if sid[:16] == sid[16:] or {sid[:16], sid[16:]} & {"0"*16, "f"*16}:
+            raise ValueError("invalid kernel session")
+    elif sessions:
+        raise ValueError("unscoped kernel session")
     if not stages:
         if any(r.startswith(("candidate_ioctl=", "candidate_retry=")) for r in lines):
             raise ValueError("unscoped ioctl failures")
         return
-    if (stages != ["capture_stage=final early=recorded"] or len(lines) < 12
+    if ((not bound and stages != ["capture_stage=final early=recorded"]) or len(lines) < 12
             or lines[-4:] != [stages[0], "n150_report_exit=0", "candidate_report_exit=0", "capture=complete"]
             or [r for r in lines if r.startswith(("n150_report_exit=", "candidate_report_exit=", "capture="))]
             != lines[-3:] or [r for r in lines if r.startswith("pci_8086_46d4_1e50_8039=")] != [EXACT]):
@@ -239,10 +249,69 @@ def validate_capture(lines):
                 raise ValueError("invalid discarded sample error")
             after = err[1]
             prefix = prefix[:-1]
+    if bound:
+        if not prefix or prefix[-1] != sessions[0]:
+            raise ValueError("misplaced kernel session")
+        prefix = prefix[:-1]
     if not prefix or not prefix[-1].startswith("probe_only ") or any(
             r.startswith(("candidate_", "platform_v", "cache_policy_v4=", "scanout_detail_v1="))
             for r in prefix):
         raise ValueError("unexpected duplicate observation")
+
+
+def validate_session_bundle(report, early, route):
+    """Check that the three saved files belong together. No GPU verdict."""
+    if any(not text.endswith("\n") or re.search(r"[^ -~\n]", text)
+           for text in (report, early, route)):
+        raise ValueError("truncated capture or invalid character")
+    main, begin, trace = map(_bounded_ascii, (report, early, route))
+    validate_capture(main)
+    if _one(main, "capture_stage=") != "capture_stage=final early=recorded session=v1":
+        raise ValueError("expected a session-bound terminal capture")
+    sid = _one(main, "candidate_session_v1=")
+    first = _one(main, "candidate_observation=").split()[1].partition("=")[2]
+    first = first if first in ("NOT_RUN", "RUNNING") else "terminal"
+    if begin != ["capture_stage=early", "n150_report_exit=0", *main[:main.index(sid)],
+                 sid, "candidate_early=" + first]:
+        raise ValueError("EARLY does not match the probe, session and first observation")
+    if (trace[:2] != ["format=renku_route_3", "scope=observations_only"]
+            or _one(trace, "candidate_session") != sid
+            or _one(trace, "syslog=") != "syslog=readable"
+            or _one(trace, "syslog_scope=") != "syslog_scope=current_session"
+            or _one(trace, "route_capture=") != "route_capture=complete"
+            or trace[-2:] != ["route_capture=complete", "route_context=end"]
+            or _one(trace, "windows_marker=") != "windows_marker=seen"
+            or _one(trace, "final_marker=") != "final_marker=seen"):
+        raise ValueError("incomplete ROUTE or different session")
+    fields = dict(word.split("=") for word in _one(main, "candidate_execution=").split())
+    outcome = {"BLOCKED": 1, "HARDWARE_PASSED": 3, "FAILED": 4,
+               "QUARANTINED": 5}[fields["candidate_execution"]]
+    final = ("final outcome={outcome} startup={startup} teardown={teardown} elapsed_us={elapsed_us} "
+             "submitted={submitted_mask} verified={verified_mask} copy={copy_status}/{copy_result} "
+             "fill={color_fill_status}/{color_fill_result}").format(outcome=outcome, **fields)
+    returned = _one(trace, "route=exercise_return")
+    status = re.fullmatch(r"route=exercise_return status=(0|-[1-9][0-9]{0,9})", returned)
+    marker = "ok" if outcome == 3 else "nonzero"
+    if (not status or int(status[1]) < INT32_MIN or (status[1] == "0") != (outcome == 3)
+            or _one(trace, "exercise_return_marker=") != "exercise_return_marker=" + marker
+            or _one(trace, "route=exercise_enter") != "route=exercise_enter"):
+        raise ValueError("inconsistent attempt markers")
+    if _one(trace, "final ") != final:
+        raise ValueError("ROUTE and candidate results differ")
+    status = dict(word.split("=") for word in _one(main, "platform_v3=").split())
+    stage = "failure_stage={failure_stage} first_failure={first_failure}".format(**status)
+    if _one(trace, "failure_stage=") != stage:
+        raise ValueError("ROUTE and candidate failure stages differ")
+    grant = re.fullmatch(r"grant source=(kernel|none) allocation=([a-z_]+) inventory=(\d+) "
+                         r"eligible=(\d+) pages=([07]) ranges=([0-8])", _one(trace, "grant "))
+    ranges = [s for s in trace if s.startswith("range ")]
+    windows = _one(trace, "windows ")
+    if (not grant or int(grant[6]) != len(ranges) or f" tried={len(ranges)} " not in windows
+            or any(not row.startswith(f"range ordinal={i} index=") for i, row in enumerate(ranges, 1))
+            or fields["submitted_mask"] == "3" and grant.group(1, 2, 5) != ("kernel", "issued", "7")):
+        raise ValueError("incomplete allocation records")
+    _one(trace, "prepare ")
+    _one(trace, "timing ")
 
 
 def classify(report):
@@ -338,6 +407,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
     parser.add_argument("--late93", action="store_true", help="standalone pre-submit refusal, no boot trailer")
+    parser.add_argument("--early", type=Path, help="check the EARLY and ROUTE session binding")
+    parser.add_argument("--route", type=Path, help="requires --early, verifies text consistency only")
     args = parser.parse_args()
     try:
         with args.report.open("rb") as stream:
@@ -345,6 +416,14 @@ if __name__ == "__main__":
         if len(data) > MAX_REPORT_BYTES:
             raise ValueError("report exceeds bound")
         report_text = data.decode("ascii")
-        print("candidate_ledger=" + (late93 if args.late93 else classify)(report_text) + " (text consistency only)")
+        if args.early or args.route:
+            if not args.early or not args.route or args.late93:
+                raise ValueError("use --early and --route together for current captures")
+            with args.early.open("rb") as first, args.route.open("rb") as last:
+                validate_session_bundle(report_text, first.read(MAX_REPORT_BYTES+1).decode("ascii"),
+                                        last.read(MAX_REPORT_BYTES+1).decode("ascii"))
+            print("session=matched (text consistency only, no hardware verdict)")
+        else:
+            print("candidate_ledger=" + (late93 if args.late93 else classify)(report_text) + " (text consistency only)")
     except (OSError, UnicodeDecodeError, ValueError) as err:
         parser.exit(2, f"invalid candidate ledger: {err}\n")

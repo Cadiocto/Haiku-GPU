@@ -210,6 +210,12 @@ status_t reportControl(void* cookie,uint32 op,void* out,size_t bytes)
 {
 	if (geteuid()!=0 || !cookie || !out) return B_BAD_VALUE;
 	const auto& sample=*static_cast<const n150_probe_snapshot*>(cookie);
+	if (op==RENKU_N150_READ_SESSION) {
+		n150_capture_session session{};
+		if (bytes!=sizeof(session)) return B_BAD_VALUE;
+		if (!n150_read_session(session)) return B_BAD_DATA;
+		return user_memcpy(out,&session,bytes);
+	}
 	if (op==RENKU_N150_READ_SCANOUT) {
 		if (bytes!=sizeof(n150_scanout_detail)) return B_BAD_VALUE;
 		n150_platform_contract_info* api=nullptr;
