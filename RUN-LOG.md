@@ -1,3 +1,9 @@
+## 2026-12-26 23:43 +05 · RUN002 CP37-D · приёмка TL09 · №102 HOLD · следующий этап TL10
+
+[Решение TL и воспроизведение](experiments/run002/evidence/TL10-REVIEW102.md). Live №102 из 19c5c7390d9febb78b738943d5a328faaf4fa52a проверен, загружать нельзя. Итоговый код TL09 на a5e80f4a5ea618269be3b94c8c07c302f31680b4 сохранён. BCS0 Host, Full Host, CP35 и повтор проверки ISO прошли на Linux, rc=0. Дополнительные размещения GGTT прошли 96/96.
+
+В 2 из 2 опытов модели с сохранённым RING_VALID после одной отправки восстановлены 7/7 записей GGTT, но временный домен DMA остался активен, ENGINE_PARK_REJECTED и QUARANTINED. Все 4 контроля прошли. На Chuwi это состояние не измерялось. Дальше исправить возврат собственного контекста BCS0, стадию отказа и две проверки отчётов. Команда из комплекта TL10 — `bash replay-102.sh /путь/к/Haiku-GPU all`. M1 открыт. M2–M8 пока без аппаратного подтверждения.
+
 ## 2026-12-26 23:09 +05 · RUN002 CP37-D · TL09 · Live №102 · пакет для независимого ревью, физический HOLD
 
 Готовый кандидат M1 — [Actions №102](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51984804088), attempt 1, SHA 19c5c7390d9febb78b738943d5a328faaf4fa52a, дерево 00ab00a0cc0c660ff4a398810a067601c4a441e3. [Live ZIP](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51984804088/artifacts/17927021386) и [диагностика](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51984804088/artifacts/17926703723). Извлечённый ISO 323813376 байт, SHA-256 fccd25acabaae6d0f5c99f615c7bf956859a4eceb1210c4ffb1063851af1b082. Это единственный рассматриваемый кандидат. Лимит загрузки №101 исчерпан.
