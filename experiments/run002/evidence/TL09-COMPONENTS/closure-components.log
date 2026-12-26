@@ -1,0 +1,77 @@
+BFS_OFFSET=6291456 BLOCK_SIZE=2048 ROOT_INODE=131072
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=151
+PACKAGE bash-5.3.015-1-x86_64.hpkg 90fccfeba6ffb872f7d7cadd13de58466842921c5135e9b7adaaf406e3c79b9b
+HPKG_VERSION=2.0 COMPRESSION=1 PATHS=13
+PACKAGE bc-1.07.1-2-x86_64.hpkg 83dd898f73dba98e43aa56b4a34cda976ecd39f90e381c128b153b55e0618ecc
+HPKG_VERSION=2.1 COMPRESSION=1 PATHS=30
+PACKAGE bzip2-1.0.8-3-x86_64.hpkg 155cfee9c39192b64b9900636d56d78017e4c1425e9e78fc3ae797e5f5a75b4f
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=4
+PACKAGE ca_root_certificates-2026_07_16-1-any.hpkg ecbef09b5568aed8855321ebaf13bdb479f051a14b3d88ae8edaa452e513c321
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=210
+PACKAGE coreutils-9.11-2-x86_64.hpkg 5d7d6c9abfdda4eb5392963040ef2d31f3c09668308c14195bf21f7fef2c83dc
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=107
+PACKAGE fontconfig-2.18.2-2-x86_64.hpkg 53ad150fcc55095df9da5bab3b62c59b2965b9dd938c5fd96af3bdcae707c6c4
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=7
+PACKAGE freetype-2.14.3-1-x86_64.hpkg 293fc36d2ff1ac13c0a7cfd5d29e5c819392cabf0f3b4a0310bfd25543a5e68f
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=29
+PACKAGE gcc_syslibs-13.3.0_2023_08_10-6-x86_64.hpkg 446ee35e40cb1d09a2e0be69988c89561519c79a04d2bfd49ba67c0b024b9a8c
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=4
+PACKAGE gettext_libintl-1.0-1-x86_64.hpkg 6e6ea9e28eec81b74eba862bdc2cd9968cec9c1d410d4856d64e440f7f31df49
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=4
+PACKAGE graphite2-1.3.14-4-x86_64.hpkg 872c45321f5f8464ce9d097b068c4df4d556f13a636ac70d70c2dc6462029c4c
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=3536
+PACKAGE haiku-r1~beta6_hrev60072_3340_dirty-1-x86_64.hpkg 84ec4bc2de6a5c621cd877488d99e143615d097c8126418e104e9cb56b004ac0
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=79
+PACKAGE haiku_datatranslators-r1~beta6_hrev60072_3340_dirty-1-x86_64.hpkg 96f1ac4396ed8390e61605b172bab3f42d11fbfc9be0271a0c40f2459b3a3ab0
+HPKG_VERSION=2.1 COMPRESSION=0 PATHS=2
+PACKAGE haiku_loader-r1~beta6_hrev60072_3340_dirty-1-x86_64.hpkg 91467e070e2da5f01082fed5e2c856b934ad4a0c4b21eed0ba2d5e02cb5717d7
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=14
+PACKAGE harfbuzz-14.2.0-1-x86_64.hpkg 93b844cd7b6a9bef51b98e0dbed040553e8deeada8fc720c734c887a4382c08a
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=25
+PACKAGE icu74-74.1-6-x86_64.hpkg 0343d1b0592d5b8b25f0a845635c5f3999eff994f126226c5411e2a84b4f62f6
+HPKG_VERSION=2.1 COMPRESSION=1 PATHS=10
+PACKAGE libedit-20230828_3.1-1-x86_64.hpkg e2cb3bd7c289978f251a2b8fa575b310f98b85ea9ff71979b3b6ccca0139e605
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=15
+PACKAGE libiconv-1.18-1-x86_64.hpkg 7d4d895f03f6146d2b4b58d07d55e45b308756e6b22374db6b86ffddce69b2a0
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=8
+PACKAGE libpng16-1.6.53-1-x86_64.hpkg 7c2c31fd72ae128712c809323c4ffc355c9b3fa146b203512b2a0b70cb9ad531
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=12
+PACKAGE libxml2-2.15.3-1-x86_64.hpkg 4071cae96aaf3c26a96e459ae7cbc457aa8c7d3187ec6dd39e8931134d583722
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=2997
+PACKAGE ncurses6-6.6-1-x86_64.hpkg b4391bf2e1f79038469575fa5ec2b815a2bfcb52c80f93229eeee54345417872
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=104
+PACKAGE noto-20260201-1-any.hpkg e835cdf8436a5d2da8336f9406958b0926c1ada31d1db11698fb7a5d57851d5b
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=262
+PACKAGE openssl3-3.5.7-1-x86_64.hpkg 9c28d1fd4f81535c459e5c716e7c9f6caab471a3fe13150ff7c8e31e8fb07334
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=6
+PACKAGE readline-8.3.003-1-x86_64.hpkg 2d80d30e82922504ec33410de8a8e9b29742107e8024f418b65f247d869b4fdc
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=11
+PACKAGE wget-1.24.5-2-x86_64.hpkg a123613f26a9cc3b97cfffe0d056fd8088c21580dde3b318498073235707cee7
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=7
+PACKAGE zlib-1.3.2-1-x86_64.hpkg daaa0f4edf8759d4b03063da93c095708d4a687815a2bdfcad17cfd852fccd98
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=8
+PACKAGE zstd-1.5.6-2-x86_64.hpkg 4de7e10e7ca3a12209bf635d40a6e34809e1f02601e9789b09c1c18c32374638
+KERNEL_LINK_INPUT objects/haiku/x86_64/release/system/kernel/linkhack.so
+OBJECT add-ons/accelerants/intel_extreme.accelerant needed ['lib/libbe.so', 'lib/libgcc_s.so.1', 'lib/libroot.so'] closure 10 strong 43 scope strong 1308 unresolved []
+OBJECT add-ons/accelerants/intel_extreme_n150.accelerant needed ['lib/libbe.so', 'lib/libgcc_s.so.1', 'lib/libroot.so'] closure 10 strong 9 scope strong 1299 unresolved []
+OBJECT add-ons/kernel/drivers/bin/intel_extreme_n150_candidate needed ['kernel_x86_64'] closure 1 strong 45 scope strong 45 unresolved []
+OBJECT add-ons/kernel/drivers/bin/n150_run002 needed ['kernel_x86_64'] closure 1 strong 8 scope strong 8 unresolved []
+OBJECT add-ons/kernel/generic/n150_display_owner needed ['kernel_x86_64'] closure 1 strong 14 scope strong 14 unresolved []
+OBJECT add-ons/kernel/generic/n150_offscreen_review needed ['kernel_x86_64'] closure 1 strong 25 scope strong 25 unresolved []
+OBJECT add-ons/kernel/generic/n150_platform_46d4_contract needed ['kernel_x86_64'] closure 1 strong 19 scope strong 19 unresolved []
+OBJECT bin/bash needed ['lib/libhistory.so.8.3', 'lib/libintl.so.8.4.6', 'lib/libncursesw.so.6.6.0', 'lib/libreadline.so.8.3', 'lib/libroot.so'] closure 7 strong 377 scope strong 461 unresolved []
+OBJECT bin/finddir needed ['lib/libgcc_s.so.1', 'lib/libroot.so'] closure 2 strong 11 scope strong 33 unresolved []
+OBJECT bin/listimage needed ['lib/libgcc_s.so.1', 'lib/libroot.so'] closure 2 strong 15 scope strong 36 unresolved []
+OBJECT bin/mv needed ['lib/libbsd.so', 'lib/libroot.so'] closure 3 strong 123 scope strong 195 unresolved []
+OBJECT bin/n150-candidate-report needed ['lib/libgcc_s.so.1', 'lib/libroot.so'] closure 2 strong 24 scope strong 46 unresolved []
+OBJECT bin/n150-report needed ['lib/libbe.so', 'lib/libgcc_s.so.1', 'lib/libroot.so'] closure 10 strong 17 scope strong 1303 unresolved []
+OBJECT bin/sleep needed ['lib/libbsd.so', 'lib/libroot.so'] closure 3 strong 63 scope strong 151 unresolved []
+OBJECT external/app_server needed ['lib/libbe.so', 'lib/libbnetapi.so', 'lib/libfontconfig.so.1.16.1', 'lib/libfreetype.so.6.20.6', 'lib/libgcc_s.so.1', 'lib/libroot.so', 'lib/libstdc++.so.6.0.32', 'lib/libtextencoding.so', 'lib/libtranslation.so'] closure 24 strong 706 scope strong 2872 unresolved []
+OBJECT external/n150-buffer-lab-smoke needed ['lib/libbe.so', 'lib/libgcc_s.so.1', 'lib/libroot.so'] closure 10 strong 10 scope strong 1301 unresolved []
+OBJECT external/n150-render-client needed ['lib/libgcc_s.so.1', 'lib/libroot.so'] closure 2 strong 12 scope strong 34 unresolved []
+OBJECT external/n150-surface-check needed ['lib/libgcc_s.so.1', 'lib/libroot.so', 'lib/libstdc++.so.6.0.32'] closure 3 strong 22 scope strong 156 unresolved []
+OBJECT external/n150_buffer_lab needed ['kernel_x86_64'] closure 1 strong 18 scope strong 18 unresolved []
+OBJECT external/n150_render needed ['kernel_x86_64'] closure 1 strong 14 scope strong 14 unresolved []
+OBJECT kernel_x86_64 needed [] closure 0 strong 0 scope strong 0 unresolved []
+OBJECT servers/app_server needed ['lib/libbe.so', 'lib/libbnetapi.so', 'lib/libfontconfig.so.1.16.1', 'lib/libfreetype.so.6.20.6', 'lib/libgcc_s.so.1', 'lib/libroot.so', 'lib/libstdc++.so.6.0.32', 'lib/libtextencoding.so', 'lib/libtranslation.so'] closure 24 strong 706 scope strong 2872 unresolved []
+DEPENDENCY_CLOSURE PASS 22 roots 49 objects 26 packages; static only

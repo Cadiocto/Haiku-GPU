@@ -1,0 +1,8 @@
+252c73a7752286ccdf0575a2a65ae4a964d6caaea2c957b7fdd8a2fa6161b9c7  objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/libn150_components.a
+ab892e592c12823a66fdd53b22f1514753ab93e0994a6438b82c66f331a46b83  objects/haiku/x86_64/release/servers/app/drawing/libasdrawing.a
+78fbd62da258567ff3852ca232f6e7a6cef165339d422d7ed7baf6472e50b144  objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150_render
+e196f1749f45ceef19e485f3733590a92f683557d4edc1de797fa2b12165e00a  objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150_buffer_lab
+352304187f8073d9795d94cfdd977f412407eeb80039e006f6cea21138eda68a  objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150-render-client
+cb0105d61c9851c0df36ccb1ca0616dfe94963764a25499244b008d124319d54  objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150-buffer-lab-smoke
+2cd3bbbc5f99c0ba3d5bed6ac84a033fc0df5cc7d7bcb263498e2339159c9fce  objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150-surface-check
+4104ea600ed9eba430d2366cbe7860377dafc06c3e50c067b315d7afd01bd9d5  objects/haiku/x86_64/release/servers/app/app_server

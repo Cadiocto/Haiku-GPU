@@ -1,3 +1,11 @@
+## 2026-12-26 23:07 +05 · RUN002 CP37-D · TL09 · M2–M8 · нативная сборка №2 прошла
+
+[Actions 51986655624](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51986655624), attempt 1, SHA 8e4fa085eb6973f95e1eaaeee1c9ad825960022a, дерево 2219fe0b418d8ec5dbdaf1419f364e0fdfde626c. Исправление скрытых перегрузок подтверждено. [ZIP 17926483064](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51986655624/artifacts/17926483064) 1685424 байта, SHA-256 ebf8ac5d4294ea2b99fab8d5c5ed9f7cfcc29c4e22c94847157d1449a6eda6af, по метаданным доступен до 26 марта 2027, 18:01:55 UTC.
+
+Проверено повторным извлечением 8/8 нативных файлов. Через PLT реального app_server подтверждены clipping, вход в адаптер, вызов TiledRenderer::fill и резервный DrawingEngine::FillRect. Для шести отдельных ELF и провайдеров ISO статические импорты разрешаются. Две библиотеки проверены по объектам и символам. Подробности в experiments/run002/evidence/TL09-COMPONENTS. Модули не установлены, служба и приложения на устройстве не запускались. Следующий шаг — завершить отрицательные проверки связности №102 и сверку содержимого повторно извлечённого ISO.
+
+Ветка fix/intel-extreme-n150. Проверенный родитель 0863d0cdab72ef50f5f4de272ac2b0a00e1c811f. PHYSICAL HOLD.
+
 ## 2026-12-26 23:02 +05 · RUN002 CP37-D · TL09 · M2–M8 · нативные компоненты · Actions №2
 
 Запущен [GitHub Actions №2](https://github.com/Cadiocto/Haiku-GPU/actions/runs/51986655624). Run ID 51986655624, attempt 1, SHA 8e4fa085eb6973f95e1eaaeee1c9ad825960022a, дерево 2219fe0b418d8ec5dbdaf1419f364e0fdfde626c. Сверены событие push и ветка. На момент записи статус in_progress. Общая блокировка n150-build. Для продолжения проверить gh run view 51986655624 --repo Cadiocto/Haiku-GPU, при ошибке разобрать журнал первого отказа. До проверки конечных артефактов и независимой приёмки загрузки нет.

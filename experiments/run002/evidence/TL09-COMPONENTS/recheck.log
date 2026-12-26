@@ -1,0 +1,13 @@
+Verified libn150_components.a (86270 bytes)
+Verified libasdrawing.a (296452 bytes)
+Verified n150_render (16227 bytes)
+Verified n150_buffer_lab (15435 bytes)
+Verified n150-render-client (14475 bytes)
+Verified n150-buffer-lab-smoke (15275 bytes)
+Verified n150-surface-check (41123 bytes)
+Verified app_server (2299608 bytes)
+LOCAL PLT BitmapDrawingEngine::FillRect( 109233 => 000000000010c100 DrawingEngine::GetSingleClippedFillRect(BRect const&, BRect const&, BRect&) const
+LOCAL PLT BitmapDrawingEngine::FillRect( 109262 => 00000000001093d0 n150_try_offscreen_solid_fill(void*, unsigned int, unsigned int, unsigned int, color_space, BRect, rgb_color const&)
+LOCAL PLT BitmapDrawingEngine::FillRect( 1091ed => 000000000010f440 DrawingEngine::FillRect(BRect, rgb_color const&)
+LOCAL PLT n150_try_offscreen_solid_fill( 1097a6 => 000000000010a720 n150_render::TiledRenderer::fill(n150_render::Surface, n150_render::Rect, unsigned int, n150_render::ScreenDamage*)
+APP_SERVER_RENDER_LINKS=PASS STATIC_ONLY
