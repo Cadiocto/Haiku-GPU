@@ -2,6 +2,7 @@
 #ifndef RENKU_RUN002_NATIVE_TRANSLATED_DMA_H
 #define RENKU_RUN002_NATIVE_TRANSLATED_DMA_H
 #include "NativeIdentityBackend.h"
+#include "BcsDeviceState.h"
 #include "CachePolicyEvidence.h"
 #include "PlatformEvidence.h"
 #include "NativeVtdImage.h"
@@ -25,7 +26,7 @@ struct NativeTranslatedHandoff {
 	bool (*parked)(void*,uint64_t)=nullptr;
 	bool (*reserved)(void*,uint64_t,DmaRange,uint32_t)=nullptr;
 	// Both transitions are inside the GT/render forcewake lifetime.
-	bool (*park)(void*,uint64_t)=nullptr;
+	bool (*park)(void*,uint64_t,ParkPurpose,const BcsReturn*)=nullptr;
 	bool (*unpark)(void*,uint64_t)=nullptr;
 	void (*record)(void*,uint64_t,n150_phase,uint64_t,uint64_t,uint32_t,uint32_t)=nullptr;
 	void (*failure)(void*,uint64_t,uint32_t,uint32_t,int32_t)=nullptr;
@@ -68,6 +69,8 @@ public:
 	void reportCachePolicy(uint64_t epoch,const CachePolicyDiagnostic&);
 	bool enter(uint64_t,bool recovery);
 	bool leave(uint64_t,bool recovery);
+	bool beginReturn(const BcsReturn&);
+	bool returnHeld(uint64_t);
 	bool parkForCachePolicy();
 	bool cachePolicyParked();
 	bool unparkAfterCachePolicy();
@@ -120,6 +123,7 @@ private:
 	void* fRegistersCpu=nullptr;
 	unsigned fWorkDepth=0,fRecoveryDepth=0;
 	bool fRecoveryLost=false,fParkAttempted=false;
+	bool fRetiredPark=false,fReturnLost=false;
 	bool fCacheParkAttempted=false,fCacheParked=false;
 	bool fRetained=false,fReady=false,fAttached=false,fPriorLost=false;
 };

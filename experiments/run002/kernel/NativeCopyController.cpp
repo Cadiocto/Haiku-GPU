@@ -50,7 +50,7 @@ void NativeCopyController::reject(JobRefusal kind,const char* reason,int32_t sta
 
 JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 {
-	return {self,inspect,self->fDma.mapping,self->fMmio.broker(),stage,restore,observe,drained,
+	JobPlatform ops{self,inspect,self->fDma.mapping,self->fMmio.broker(),stage,restore,observe,drained,
 		[](void* c,const PinnedCopyMemory& mem,bool beforeGpu) {
 			auto& owner=*static_cast<NativeCopyController*>(c);
 			const auto dma=owner.fDma.mapping;
@@ -70,6 +70,16 @@ JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 			return owner.fAuthority.scanoutUnchanged(owner.fAuthority.cookie,epoch)
 				&& owner.fMmio.markRetired();
 		}};
+	if (self->fDma.beginReturn) ops.parkRetired=[](void* c,uint64_t epoch) {
+		auto& d=*static_cast<NativeCopyController*>(c);
+		auto& dma=d.fDma;
+		BcsReturn r{};
+		if (dma.returnHeld && d.fMmio.returnProof(epoch,r) && dma.beginReturn(dma.cookie,r)
+			&& dma.returnHeld(dma.cookie,epoch) && d.fMmio.confirmPark(r)) return true;
+		dma.reportFailure(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+		return false;
+	};
+	return ops;
 }
 JobTrace NativeCopyController::observer()
 {
@@ -150,7 +160,9 @@ bool NativeCopyController::stage(void* c,const JobProof& p,const GgttPlan& x,
 	if (!d.fMmio.prepareEngine()) return fail(JobRefusal::Engine,"prepare_engine");
 	if (!dma.stillUsable(dma.cookie)) return fail(JobRefusal::Lease,"stage_ownership");
 	if (!d.fStage.stage(p,x,global,root,tails)) return fail(JobRefusal::Stage,"stage_context");
-	if (!d.fMmio.bindEngine()) return fail(JobRefusal::Engine,"bind_engine");
+	if (d.fMmio.managed() && (!d.fDma.beginReturn || !d.fDma.returnHeld))
+		return fail(JobRefusal::Engine,"return_contract");
+	if (!d.fMmio.bindEngine(tails.normal)) return fail(JobRefusal::Engine,"bind_engine");
 	return true;
 }
 bool NativeCopyController::restore(void* c)

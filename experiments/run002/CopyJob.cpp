@@ -300,6 +300,30 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 	recordClock(proved);
 	fHaveProof=true;
 	fSafeRetired = fMemory.fRetired = true;
+	if (fPlatform.parkRetired) {
+		// The receipt authorizes a stop, never release by itself. After
+		// STOP, reread the coherent CSB, nonce and both checked surfaces.
+		// A refused stop cannot be retried by close() or retryCleanup().
+		const auto freeze=[&]() {
+			if (!fPlatform.parkRetired(fPlatform.cookie,fProof.lease.cookie)
+				|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)
+				|| (fPlatform.syncCpu && !fPlatform.syncCpu(fPlatform.cookie,fMemory,false)))
+				return false;
+			const auto stable=inspectPixels();
+			return stable.result==verify.result && stable.fillResult==verify.fillResult
+				&& stable.mismatches==verify.mismatches && stable.firstMismatch==verify.firstMismatch
+				&& hwsp[0x100/4]==c.sequence && evidence[0]==c.nonce
+				&& evidence[1]==c.complement
+				&& fCsb.observe(fMemory.global[1].cpu,fTicket)==BcsCsb::Result::SwitchedAway
+				&& fPlatform.dma.stillUsable(fPlatform.dma.cookie);
+		};
+		if (!freeze()) {
+			fReturnLost=true;
+			fHasBlt=false; fBltDestination=nullptr; fBltDestinationBytes=0;
+			fClient=0;
+			return JobStatus::CleanupPending;
+		}
+	}
 	if (fHasBlt && verify.result==Result::Passed && fBltDestination
 		&& fBltDestinationBytes==kBacking)
 		memcpy(fBltDestination,fMemory.privatePages[kDestinationPage].cpu,fBltDestinationBytes);
@@ -313,10 +337,16 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 
 JobStatus CopyJob::cleanup()
 {
-	if (fLifetime.state() == BcsLifetime::Quarantined || (fEverPublished && !fSafeRetired))
+	if (fReturnLost || fLifetime.state() == BcsLifetime::Quarantined || (fEverPublished && !fSafeRetired))
 		return JobStatus::Quarantine;
 	if (fGgtt) {
-		if (!fPlatform.releaseGgtt(fPlatform.cookie)) return JobStatus::CleanupPending;
+		if (!fPlatform.releaseGgtt(fPlatform.cookie)) {
+			// A partial detach after a managed LOAD must never be treated
+			// as fresh authority by owner.close(). Keep cold pre-LOAD
+			// rollback and independent unmap retries available.
+			if (fSafeRetired && fPlatform.parkRetired) fReturnLost=true;
+			return JobStatus::CleanupPending;
+		}
 		fGgtt = false;
 	}
 	const auto result = fEverPublished ? releaseRetiredCopy(fMemory)

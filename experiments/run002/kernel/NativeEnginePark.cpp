@@ -117,17 +117,30 @@ bool NativeEnginePark::quiescent(unsigned i,bool stopped) const
 	if (!ack(read(kEngines[i].ack),true)) return false;
 	const BcsDeviceState state{read(b+0x234),read(b+0x29c),read(b+0x9c),
 		read(b+0x3c),read(b+0xb0),read(b+0xb8)};
-	const uint32_t head=read(b+0x34),tail=read(b+0x30);
-	// No resident ring or pending work may be resumed when we unpark.
-	return state.inactive() && !(state.ringCtl&1) && head!=UINT32_MAX && tail!=UINT32_MAX
-		&& (head&0x1ffffc)==(tail&0x1ffff8) && (!stopped || (state.miMode&kStop))
-		&& read(b+0x9c)==state.miMode && read(b+0x234)==state.elsq;
+	const RingRegisters ring{read(b+0x38),read(b+0x34),read(b+0x30),state.ringCtl};
+	// A second independent sample is mandatory even on a previously
+	// stopped engine. Only the exact retired BCS0 may retain VALID.
+	const BcsDeviceState next{read(b+0x234),read(b+0x29c),read(b+0x9c),
+		read(b+0x3c),read(b+0xb0),read(b+0xb8)};
+	const RingRegisters other{read(b+0x38),read(b+0x34),read(b+0x30),next.ringCtl};
+	if (!state.same(next) || !ring.same(other) || !state.inactive()
+		|| (stopped && !(state.miMode&kStop))) return false;
+	if (i==0 && fRetired.epoch)
+		return fRetired.valid(fEpoch) && fRetired.matches(state,ring,fOriginalMode);
+	return ring.disabledEmpty();
 }
 bool NativeEnginePark::stop(unsigned i,bool set)
 {
 	const auto reg=kEngines[i].base+0x9c;
 	if (!safe() || !quiescent(i,!set)) return false;
-	if (set && (read(reg)&kStop)) return true; // preserve existing STOP
+	const uint32_t before=read(reg);
+	if (before==UINT32_MAX) return false;
+	if (set && (before&kStop)) {
+		// During the first return, STOP must be acquired here. It was
+		// necessarily clear while the owner was executing this context.
+		if (!i && fRetired.epoch && !fOriginalMode) return false;
+		return quiescent(i,true);
+	} // preserve existing STOP
 	ParkWait wait{fClock};
 	if (!wait.valid()) return false;
 	if (set) fStop|=1u<<i;
@@ -147,10 +160,15 @@ bool NativeEnginePark::stop(unsigned i,bool set)
 }
 
 bool NativeEnginePark::begin(const NativeScanoutInfo& scan,uint64_t epoch,bool (*owner)(uint64_t),
-	n150_platform_status& status)
+	n150_platform_status& status,const BcsReturn* retired)
 {
 	const auto bar=scan.bar0;
 	if (fCount || fLost || !owner || !epoch || !owner(epoch)) return false;
+	if (retired) {
+		if (fRetired.epoch || !retired->valid(epoch)) return false;
+		fRetired=*retired;
+	} else if (fRetired.epoch && (epoch!=fRetired.epoch || !fOriginalMode))
+		return false;
 	fHeld=owner; fEpoch=epoch; status.phase=N150_GT;
 	// A failed acquisition before STOP can be rolled back: finish() reverses
 	// any media wake requests already completed, then removes only mappings.
@@ -219,6 +237,20 @@ bool NativeEnginePark::held(bool includeCopy) const
 bool NativeEnginePark::finish()
 {
 	if (fLost || (fArmed && !held(true))) return false;
+	if (fArmed && fRetired.epoch && !fOriginalMode) {
+		// VT-d has already returned to its predecessor. Keep STOP across
+		// restoration of the pre-LOAD mode. Never enter legacy with VALID.
+		if (!fRetired.oldGraphics) {
+			if (fRetired.after.ctl&1 || !write(0x2229c,8u<<16)
+				|| read(0x2229c)==UINT32_MAX || (read(0x2229c)&8)) {
+				fLost=true;
+				return false;
+			}
+		}
+		fOriginalMode=true;
+		if (!held(true)) { fLost=true; return false; }
+		if (fRetired.oldStop) fStop&=~1u;
+	}
 	fArmed=false;
 	for (unsigned i=5;i-->0;)
 		if ((fStop&(1u<<i)) && !stop(i,false)) { fLost=true; return false; }
@@ -228,6 +260,11 @@ bool NativeEnginePark::finish()
 			fLost=true;
 			return false;
 		}
+	}
+	if (fRetired.epoch && fOriginalMode && (!safe() || !quiescent(0,fRetired.oldStop!=0)
+		|| (read(0x2209c)&kStop)!=fRetired.oldStop)) {
+		fLost=true;
+		return false;
 	}
 	while (fCount) {
 		if (delete_area(fPages[fCount-1].area)!=B_OK) return false;

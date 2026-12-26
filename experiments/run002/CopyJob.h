@@ -51,6 +51,8 @@ struct JobPlatform {
 	bool (*proveDrained)(void*, uint64_t);
 	bool (*syncCpu)(void*,const PinnedCopyMemory&,bool beforeGpu) = nullptr;
 	bool (*noteRetirement)(void*,uint64_t epoch) = nullptr;
+	// Invoked exactly once after retirement, with all mappings still live.
+	bool (*parkRetired)(void*,uint64_t epoch) = nullptr;
 };
 
 // Optional synchronous callback, never retained in the device queue.
@@ -90,7 +92,7 @@ private:
 	const JobPlatform fPlatform;
 	bool fLock = false;
 	bool fGgtt = false, fEverPublished = false, fSafeRetired = false;
-	bool fHasBlt=false, fHaveProof=false;
+	bool fHasBlt=false, fHaveProof=false, fReturnLost=false;
 	void* fBltDestination=nullptr;
 	uint32_t fBltDestinationBytes=0, fNonce=0;
 	uint64_t fDeadline = 0, fClient = 0, fLastClock = 0;

@@ -268,7 +268,8 @@ bool NativeGpuMmio::ioWrite(void* c,uint64_t at,uint64_t value)
 		// since GgttReservation checked it, never overwrite the new value.
 		auto* word=static_cast<volatile uint64_t*>(d.fPtes)+index;
 		const char* phase=d.fRetiring ? "pte_restore":"pte_owner";
-		if (!d.live() || !d.shadowIntact(phase,PteState::Mixed)) return false;
+		if (!d.live() || (d.fParkedReturn && !d.returnStopped())
+			|| !d.shadowIntact(phase,PteState::Mixed)) return false;
 		if (*word!=expected) {
 			d.fMappingFault=phase;
 			return false;
@@ -337,7 +338,19 @@ bool NativeGpuMmio::prepareEngine()
 {
 	if (fReserved || fHwsp.retained() || fGfxAttempted || fStopAttempted
 		|| !coldInactive()) return false;
-	return bcsIdle(this) || (fAllowColdMode && prepareColdMode());
+	if (!fManaged) return bcsIdle(this) || (fAllowColdMode && prepareColdMode());
+	BcsDeviceState state{};
+	if (fReturn.epoch || !engineState(state) || !state.inactive()) return false;
+	fReturn.before=ring();
+	if (!fReturn.before.disabledEmpty() || !fReturn.before.same(ring())) return false;
+	fReturn.oldGraphics=state.graphicsMode&8;
+	fReturn.oldStop=state.miMode&0x100;
+	if (!(bcsIdle(this) || (fAllowColdMode && prepareColdMode()))) return false;
+	if (!engineState(state) || !state.execlistsIdle() || !fReturn.before.same(ring())
+		|| fGfxAttempted!=(fReturn.oldGraphics==0) || fStopAttempted!=(fReturn.oldStop!=0))
+		return false;
+	fReturn.graphics=state.graphicsMode;
+	return true;
 }
 
 bool NativeGpuMmio::searchTime()
@@ -647,15 +660,62 @@ bool NativeGpuMmio::markRetired()
 	// Revocation can prohibit new work while still allowing completion
 	// checks. Revalidate recovery authority before accepting the receipt.
 	if (!guarded(true,[&] {
-		return engineState(state) && state.execlistsIdle() && stagedIntact("pte_retirement");
+		if (!engineState(state) || !state.execlistsIdle() || !stagedIntact("pte_retirement"))
+			return false;
+		if (fManaged) {
+			fReturn.after=ring();
+			fReturn.elsq=state.elsq;
+		}
+		return true;
 	}))
 		return false;
 	fObservedRetired=true;
 	return true;
 }
+RingRegisters NativeGpuMmio::ring() const
+{
+	const auto* b=static_cast<const volatile uint32_t*>(fRegs);
+	return {b[0x38/4],b[0x34/4],b[0x30/4],b[0x3c/4]};
+}
+bool NativeGpuMmio::returnProof(uint64_t e,BcsReturn& out)
+{
+	BcsDeviceState state{};
+	if (!e || e!=fEpoch || !fManaged || fParkedReturn || !fObservedRetired
+		|| !fLoadConfirmed || fWriteStep!=5 || fReceipt.loads!=1
+		|| !fHwsp.installed() || !fProvider
+		|| (fProvider->neighbours && !fProvider->neighbours(e)) || !bcsIdle(this)
+		|| !engineState(state) || !state.execlistsIdle() || !stagedIntact("pte_retirement"))
+		return false;
+	const auto* b=static_cast<const volatile uint32_t*>(fRegs);
+	if (b[0x80/4]!=fPlan.hwsp.offset) return false;
+	// Reconcile the snapshot taken during CSB retirement with the
+	// present values. Do not recapture a different yet plausible tuple.
+	fReturn.epoch=e;
+	if (!fReturn.valid(e) || !fReturn.matches(state,ring(),false)
+		|| b[0x80/4]!=fPlan.hwsp.offset || !live()) return false;
+	out=fReturn;
+	return true;
+}
+bool NativeGpuMmio::returnStopped() const
+{
+	BcsDeviceState state{};
+	return fParkedReturn && fReturn.valid(fEpoch)
+		&& fFence.exclusiveBcs0(fFence.cookie,fEpoch)
+		&& engineState(state) && (state.miMode&0x100)
+		&& fReturn.matches(state,ring(),false) && fReturn.matches(state,ring(),false);
+}
+bool NativeGpuMmio::confirmPark(const BcsReturn& r)
+{
+	if (!fManaged || !fObservedRetired || fParkedReturn || r.epoch!=fEpoch) return false;
+	fParkedReturn=true;
+	return returnStopped() && stagedIntact("pte_retirement")
+		&& static_cast<const volatile uint32_t*>(fRegs)[0x80/4]==fPlan.hwsp.offset
+		&& (!fProvider->neighbours || fProvider->neighbours(fEpoch)) && returnStopped();
+}
 bool NativeGpuMmio::bcsIdle(void* c)
 {
 	auto& d=*static_cast<NativeGpuMmio*>(c);
+	if (d.fParkedReturn) return d.returnStopped();
 	BcsDeviceState state{};
 	return d.fFence.exclusiveBcs0(d.fFence.cookie,d.fEpoch)
 		&& (!d.fAttemptedExec || d.fObservedRetired)
@@ -697,14 +757,22 @@ bool NativeGpuMmio::bcsWrite(void* c,uint32_t reg,uint32_t v)
 		return posted!=UINT32_MAX && (posted&mask)==(v&mask) && bcsIdle(c);
 	});
 }
-bool NativeGpuMmio::bindEngine()
+bool NativeGpuMmio::bindEngine(uint32_t tail)
 {
 	if (!fInstalled || fRetiring || fAttemptedExec || fHwsp.retained()
 		|| !bcsIdle(this)) return false;
+	if (fManaged) {
+		if (!tail || tail>=4096 || (tail&7) || !fReturn.before.same(ring())) return false;
+		fReturn.start=uint32_t(fPlan.ring.offset);
+		fReturn.tail=tail;
+	}
 	return fHwsp.bind(fPlan.hwsp.offset);
 }
 bool NativeGpuMmio::detachEngine()
 {
+	if (fManaged && fObservedRetired && (!returnStopped()
+		|| static_cast<const volatile uint32_t*>(fRegs)[0x80/4]!=fPlan.hwsp.offset))
+		return false;
 	if (!fHwsp.retained()) return true;
 	if (!bcsIdle(this)) return false;
 	fDetaching=true;
@@ -752,6 +820,8 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 		auto* regs=static_cast<volatile uint32_t*>(fRegs);
 		if (offset==0x22550 && fProvider && fProvider->neighbours && !fProvider->neighbours(fEpoch))
             return false;
+		if (fManaged && offset==0x22550 && (!fReturn.before.same(ring())
+			|| !fReturn.before.disabledEmpty())) return false;
         if (!stagedIntact(offset==0x22550 ? "pte_load":"pte_descriptor")) return false;
 		// enter(), liveness checks and the PTE reads consume budget too.
 		if (fWriteDeadline && sampleClock()>=fWriteDeadline) return false;
@@ -792,7 +862,8 @@ BcsBroker NativeGpuMmio::broker()
 
 bool NativeGpuMmio::restore()
 {
-	if (fHwsp.retained() || (fAttemptedExec && !fObservedRetired)) return false;
+	if (fHwsp.retained() || (fAttemptedExec && !fObservedRetired)
+		|| (fManaged && fObservedRetired && !returnStopped())) return false;
 	if (fReserved) {
 		if (fMappingFault) return false;
 		fRetiring=true;
@@ -806,6 +877,13 @@ bool NativeGpuMmio::restore()
 			fReceipt.restored=unsigned(sizeof(fStaged)/sizeof(fStaged[0]));
 		fRetiring=fReserved=fInstalled=fAttemptedExec=fObservedRetired=fLoadConfirmed=false;
 		fWriteStep=0;
+	}
+	if (fParkedReturn) {
+		if (!returnStopped()) return false;
+		// STOP remains owned by the platform until the old root and
+		// invalidations are confirmed. It restores the original mode.
+		fGfxAttempted=fStopAttempted=false;
+		return true;
 	}
 	// The DMA owner may switch TES back immediately after this call.
 	// Restore temporary STOP_RING/execlists writes first, including if

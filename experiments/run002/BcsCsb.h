@@ -79,7 +79,7 @@ private:
 	{
 		const auto to=(word>>15)&0x7ff, away=(word>>47)&0x7ff;
 		if (((word>>3)&7)!=3 || ((word>>6)&63)!=0) return false;
-		if (i==0) return to==fTag && away==0x7ff && ((word>>26)&63)==0;
+		if (i==0) return (word&1) && ((word>>32)&15)==0 && to==fTag && away==0x7ff && ((word>>26)&63)==0;
 		return to==0x7ff && away==fTag && ((word>>58)&63)==0
 			&& !(word&1) && ((word>>32)&15)==0;
 	}

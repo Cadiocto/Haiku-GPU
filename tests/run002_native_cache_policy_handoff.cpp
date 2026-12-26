@@ -98,7 +98,7 @@ int main()
 	// Missing cachePolicy handoff callback blocks the production grant.
 	NativeTranslatedHandoff handoff{};
 	handoff.grant=grant; handoff.parked=parked; handoff.reserved=reserved;
-	handoff.park=transition; handoff.unpark=transition; handoff.record=record;
+	handoff.park=[](void*,uint64_t,ParkPurpose,const BcsReturn*) { return true; }; handoff.unpark=transition; handoff.record=record;
 	handoff.failure=failure; handoff.dmaState=dmaState; handoff.cleanup=cleanup;
 	assert(!handoff.complete());
 	handoff.cachePolicy=cachePolicy;

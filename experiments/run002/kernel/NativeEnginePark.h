@@ -2,6 +2,7 @@
 #ifndef N150_NATIVE_ENGINE_PARK_H
 #define N150_NATIVE_ENGINE_PARK_H
 #include "PlatformEvidence.h"
+#include "BcsDeviceState.h"
 #include "EngineTopology46d4.h"
 #include "NativeScanout.h"
 #include "TransitionClock.h"
@@ -11,7 +12,8 @@ namespace n150_copy {
 class NativeEnginePark {
 public:
 	TransitionClock& clock() { return fClock; }
-	bool begin(const NativeScanoutInfo&,uint64_t epoch,bool (*held)(uint64_t),n150_platform_status&);
+	bool begin(const NativeScanoutInfo&,uint64_t epoch,bool (*held)(uint64_t),n150_platform_status&,
+		const BcsReturn* retired=nullptr);
 	bool held(bool includeCopy) const;
 	bool finish();
 	bool attempted() const { return fCount!=0 || fWake || fStop || fArmed || fLost; }
@@ -24,6 +26,9 @@ private:
 	bool (*fHeld)(uint64_t)=nullptr;
 	uint32_t fPresent=0,fWake=0,fStop=0;
 	bool fArmed=false,fLost=false;
+	// Remains valid for the subsequent cache rollback in this same epoch.
+	BcsReturn fRetired{};
+	bool fOriginalMode=false;
 	TopologyFuseWords fFuse{};
 	bool map(DmaRange,uint32_t,bool);
 	uint32_t read(uint32_t) const;

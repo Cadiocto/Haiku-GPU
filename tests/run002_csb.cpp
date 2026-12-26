@@ -7,7 +7,7 @@ int main()
 {
 	alignas(4096) uint64_t page[512]{};
 	const BcsLifetime::Ticket t{110,110,27};
-	const auto activate=(3ULL<<3)|(27ULL<<15)|(0x7ffULL<<47);
+	const auto activate=1ULL|(3ULL<<3)|(27ULL<<15)|(0x7ffULL<<47);
 	const auto away=(3ULL<<3)|(0x7ffULL<<15)|(27ULL<<47);
 	auto* p=reinterpret_cast<uint32_t*>(page);
 	for (unsigned fault=0;fault<9+kCsbEntries-2;++fault) {

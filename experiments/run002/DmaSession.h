@@ -8,6 +8,7 @@
 #include "CachePolicyEvidence.h"
 #endif
 namespace n150_copy {
+struct BcsReturn;
 enum class DmaLeaseResult { Ready, Busy, Unsupported, Stale, CleanupPending };
 // One trusted kernel route for one device lifetime. The copy pipeline must
 // not guess a DMA route from TES or fall back after a partial acquisition.
@@ -28,6 +29,10 @@ struct DmaSession {
 	bool (*cacheResumeFn)(void*)=nullptr;
 	bool (*enterFn)(void*,uint64_t,bool)=nullptr;
 	bool (*leaveFn)(void*,uint64_t,bool)=nullptr;
+	// Required for the managed boot queue. Other simulated/identity
+	// clients do not own the platform-wide VT-d transition.
+	bool (*beginReturn)(void*,const BcsReturn&)=nullptr;
+	bool (*returnHeld)(void*,uint64_t)=nullptr;
 	bool valid() const {
 		return acquireFn && epochFn && verifyFn && policyFn && releaseFn
 			&& mapping.hold && mapping.mapPinnedPage && mapping.drop && mapping.stillUsable

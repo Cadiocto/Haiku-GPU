@@ -39,6 +39,7 @@ static unsigned layout93;
 static constexpr unsigned kLayout95=7;
 static unsigned timing95,execution95,cleanup95;
 static char preparation[256];
+static char scan4Line[256],proofLine[256];
 static unsigned summaries,diagnostics,merges,missingCache;
 static bool omitTraceV4;
 static bool legacyTraceFormat;
@@ -65,6 +66,8 @@ void dprintf(const char* fmt,...)
 		memmove(line,line+42,strlen(line+42)+1);
 	}
 	const char* event=!strncmp(line,"n150_sid=",9) ? line+42:line;
+	if (!strncmp(event,"n150_scan4 ",11)) strcpy(scan4Line,event);
+	if (!strncmp(event,"n150_proof ",11)) strcpy(proofLine,event);
 	if (!strncmp(event,"n150_final ",11)) {
 		if (sessionChange) assert(!strncmp(line,"n150_sid=0102030405060708090a0b0c0d0e0f10 ",42));
 		++summaries;
@@ -138,10 +141,27 @@ static unsigned target, views, stopAt=3;
 enum Mode09 { Legacy, Inherited, Mixed, Alias09, NoTransfer, Foreign, Late, Neighbour };
 static Mode09 path;
 static bool nonzero() { return path!=Legacy; }
+enum Layout { Default, Sparse, Edge, Repeated };
+static Layout layout;
 static bool ro;
 enum Drift { Stable, LostZero, LostWithFreeGuard, NewZero, TwoNewZeros };
 static Drift drift;
 alignas(4096) static uint64_t table[128][512];
+}
+namespace ringTest {
+// Cases 0/1/2 preserve the independent reviewer's exact comparison.
+enum Case { Disabled=-1, OriginalModel, Valid, Cleared, InitialStop, LegacyCleared,
+	AtEntry, AtTransition, LegacyValid, ForeignStart, WrongSize, BadHead, BadTail, WrongEndpoint,
+	Pending, Active, QueueBusy,
+	Unreadable, Fault, MissingCsb, OtherTag, NoNewQueue, LostOwner, ForeignRcs,
+	ChangeOnStop, ChangeOnDetach, StopNoIdle, ClockBack, BadDrain,
+	CsbDrift, NonceDrift, CopyDrift, FillDrift };
+static Case trial=Disabled;
+static bool stopped, changedAtStop, changedAtDetach, clockInjected, invalidDrain;
+static bool detachedTooEarly, clearedTooEarly, resumedTooEarly;
+static unsigned contexts, drains;
+static uint8_t* lateByte;
+static bool positive() { return trial>=OriginalModel && trial<=LegacyCleared; }
 }
 namespace windows {
 enum Case { Off, First, Second, Last, Holes, Guard, Short, WrongCopy, WrongFill, Cleanup, PteHeld,
@@ -182,7 +202,10 @@ uint64_t base() { return uint64_t(vaTest::mode ? vaTest::target : ids[selected()
 unsigned slot(unsigned index)
 {
 	constexpr unsigned dense[]={4,5,6,0,1,2,3}, sparse[]={0,99,510,493,494,495,496};
+	constexpr unsigned edge[]={0,127,256,507,508,509,510};
 	assert(index<7);
+	if (vaTest::layout==vaTest::Sparse) return sparse[index];
+	if (vaTest::layout==vaTest::Edge) return edge[index];
 	return test==First ? dense[index]:sparse[index];
 }
 uint64_t address(unsigned index) { return base()+slot(index)*kGpuPage; }
@@ -191,7 +214,9 @@ void setup()
 	if (vaTest::mode) {
 		const auto m=vaTest::mode;
 		for (auto& row:vaTest::table) for (auto& x:row) x=1;
-		for (auto id:ids) assert(id!=vaTest::target);
+		if (!vaTest::layout) {
+			for (auto id:ids) assert(id!=vaTest::target);
+		} else assert(vaTest::target>=8 && vaTest::target<=126);
 		auto& row=vaTest::table[vaTest::target];
 		for (unsigned j=0;j<512;++j) {
 			row[j]=j<7 ? 0u:2u;
@@ -201,12 +226,15 @@ void setup()
 			if (m==vaTest::NonPresent) row[j]=2;
 			if (m==vaTest::Unavailable && j==450) row[j]=UINT64_MAX;
 			if (m==vaTest::Dense) row[j]=0;
-            if (vaTest::nonzero()) {
-                // Inert words and occupied entries. Include a nonzero guard.
-                row[j]=j<7 || j==511 ? UINT64_C(0xb110000000001000)+j*4096 : (j%2 ? 1:2);
-                if (vaTest::path==vaTest::Mixed && j==3) row[j]=0;
-                if (vaTest::path==vaTest::Alias09 && j<7) row[j]=0x7c000000+j*4096;
-            }
+			if (vaTest::nonzero()) {
+				// Inert words and occupied entries. Include a nonzero guard.
+				bool available=j==511;
+				for (unsigned k=0;k<7;++k) available|=slot(k)==j;
+				row[j]=available ? UINT64_C(0xb110000000001000)+j*4096 : (j%2 ? 1:2);
+				if (vaTest::layout==vaTest::Repeated) row[j]=0x1000;
+				if (vaTest::path==vaTest::Mixed && j==3) row[j]=0;
+				if (vaTest::path==vaTest::Alias09 && j<7) row[j]=0x7c000000+j*4096;
+			}
 		}
 		if (vaTest::drift==vaTest::LostZero || vaTest::drift==vaTest::LostWithFreeGuard)
 			row[8]=0;
@@ -342,6 +370,14 @@ static int32_t tracedScreen(uint64_t e,n150_screen_op op,bool recovery)
 }
 void modelPost()
 {
+	if (ringTest::trial==ringTest::ChangeOnDetach && ringTest::stopped
+		&& reg(0x22080)==0x24000 && !ringTest::changedAtDetach) {
+		assert(!ggttClear);
+		reg(0x22038)^=4096;
+		ringTest::changedAtDetach=true;
+	}
+	// Emulate GFX_MODE's upper write mask for the legacy-mode trials.
+	if (reg(0x2229c)&(8u<<16)) reg(0x2229c)&=~(8u<<16);
 	if (loss==Restore && !changed && publications && reg(0x22080)==0x24000)
 		changeContext();
 	for (auto b:{0x2000,0x22000,0x1c0000,0x1d0000,0x1c8000}) {
@@ -356,6 +392,23 @@ void modelPost()
 			// engines retain the normal synthetic hardware completion.
 			if (b==0x2000 && sLoseRcsStop) mode&=~0x200u;
 			else mode=(mode&0x100)|0x200;
+			// Change only the modeled observation at STOP, never before
+			// the driver has accepted the completed pair for recovery.
+			if (b==0x22000 && (mode&0x100) && publications
+				&& ringTest::trial!=ringTest::Disabled && !ringTest::stopped) {
+				ringTest::stopped=true;
+				if (ringTest::lateByte) {
+					// Observe the second CSB, nonce and pixel checks
+					// after retirement, before HWSP and PTE release.
+					*ringTest::lateByte^=1;
+					ringTest::changedAtStop=true;
+				}
+				if (ringTest::trial==ringTest::ChangeOnStop) {
+					reg(0x22038)^=4096;
+					ringTest::changedAtStop=true;
+				}
+				if (ringTest::trial==ringTest::StopNoIdle) mode&=~0x200u;
+			}
 		}
 	}
 	if (boot==BootPolicyStop) trace.sample();
@@ -434,9 +487,28 @@ struct Fixture {
 			if (!v) { assert(!ptesHeld && !gpuVisible); active=false; }
 			if (v==rtps && entered && mode==DuringReturn) changePrior();
 		}
-		if (get<uint64_t>(40)&busy) { ++commands; put(40,UINT64_C(1)<<59); }
+		if (get<uint64_t>(40)&busy) {
+			if (ringTest::trial!=ringTest::Disabled) {
+				assert(get<uint64_t>(40)==(busy|(UINT64_C(1)<<61)));
+				assert(ringTest::contexts==ringTest::drains);
+				++ringTest::contexts;
+			}
+			++commands; put(40,UINT64_C(1)<<59);
+		}
 		if (get<uint64_t>(tlbOffset)&busy) {
+			if (ringTest::trial!=ringTest::Disabled) {
+				assert(get<uint64_t>(tlbOffset)==(busy|(UINT64_C(1)<<60)|(UINT64_C(3)<<48)));
+				assert(ringTest::contexts==ringTest::drains+1);
+				++ringTest::drains;
+				assert(active==(ringTest::drains==2));
+				assert((get<uint64_t>(32)==fw)==(ringTest::drains==3));
+			}
 			++commands; put(tlbOffset,UINT64_C(1)<<57);
+			if (ringTest::trial==ringTest::BadDrain && active) {
+				// Command completed but the reported granularity is wrong.
+				put(tlbOffset,UINT64_C(2)<<57);
+				ringTest::invalidDrain=true;
+			}
 			if (mode==AfterTlb && !entered) put(32,fw+4096);
 		}
 		return power && display;
@@ -480,6 +552,28 @@ struct Fixture {
 		assert((data[3][6]&~UINT64_C(4095))==va+kDestinationPage*4096 && (data[3][6]&2));
 	}
 } f;
+
+static void checkReturnOrder()
+{
+	using namespace ringTest;
+	if (trial==Disabled || !publications) return;
+	// A second LOAD, even after the first one was consumed, is forbidden.
+	assert(!reg(0x22550));
+	if (stopped && drains<3 && !(reg(0x2209c)&0x100)) resumedTooEarly=true;
+	if (!f.active) return;
+	const bool idleStop=(reg(0x2209c)&0x300)==0x300;
+	const bool detached=reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==0x303;
+	if (reg(0x22080)==0x24000 && !idleStop) detachedTooEarly=true;
+	if (ggttClear && (!idleStop || !detached)) clearedTooEarly=true;
+	// Observe the disable request before the hardware model acknowledges it.
+	if (f.get<uint32_t>(24)==0) {
+		assert(f.slLive && f.dataLive && ggttClear==7 && contexts==2 && drains==2);
+		for (unsigned b:{0x2000,0x22000,0x1c0000,0x1d0000,0x1c8000}) {
+			if (b==0x1d0000 && (reg(0x9140)&4)) continue;
+			assert((reg(b+0x9c)&0x300)==0x300);
+		}
+	}
+}
 
 status_t snapshot(void* target,size_t cap,size_t* actual)
 {
@@ -559,7 +653,7 @@ NativeTranslatedHandoff handoff{&modelClock,
 			return vm_page_claim_range_inuse(r.start/kGpuPage,1)==B_OK;
 		}
 		return n150_efi::isReservedOrNvs(f.inv,r.start,r.bytes);
-	},[](void*,uint64_t e){return e==71 && f.power && f.display;},
+	},[](void*,uint64_t e,ParkPurpose,const BcsReturn*){return e==71 && f.power && f.display;},
 	[](void*,uint64_t e){return e==71 && f.power && f.display;},
 	[](void*,uint64_t,n150_phase,uint64_t,uint64_t,uint32_t,uint32_t){},
 	[](void*,uint64_t,uint32_t,uint32_t,int32_t){},
@@ -596,6 +690,7 @@ bool syncPinnedCpuPages(const DmaPage* pages,size_t count)
 bool syncPinnedVtdTables(void* p,size_t pages)
 {
 	assert(p==f.sl && f.slLive && pages==f.nTables);
+	if (ringTest::trial==ringTest::AtTransition) reg(0x2203c)=1;
 	if (windows::test>=windows::Drift0) {
 		// All seven slots have been selected. Model a foreign P=0 word
 		// appearing before the root switch. Re-seal the page immediately.
@@ -952,6 +1047,10 @@ status_t vm_page_claim_range_inuse(uint64_t startPage,uint64_t length)
 }
 static void advancePair();
 int64_t system_time() {
+	if (ringTest::trial==ringTest::ClockBack && ringTest::stopped && !ringTest::clockInjected) {
+		ringTest::clockInjected=true;
+		return 1;
+	}
 	if (grantClock::allocating) return grantClock::sample(++f.tick);
 	if (loss && !changed && nativeGtt[0]) {
 		if (loss==Prepared && reg(0x22080)==0xfe05000) changeContext();
@@ -1203,6 +1302,8 @@ struct Pair {
 			return x<y ? y-x>=bytes : x-y>=bytes;
 		};
 		assert(disjoint(src,dst) && disjoint(src,color) && disjoint(dst,color));
+		if (ringTest::trial==ringTest::CopyDrift) ringTest::lateByte=dst+bytes-1;
+		if (ringTest::trial==ringTest::FillDrift) ringTest::lateByte=color+bytes-1;
 		memcpy(dst,src,bytes);
 		if (actual) {
 			++copies;
@@ -1222,13 +1323,49 @@ struct Pair {
 		status[0x100/4]=batch[43]; receipt[0]=batch[3]; receipt[1]=batch[7];
 		if (f.mode!=PairNoReceipt && boot!=NoCsb) {
 			auto* csb=reinterpret_cast<uint64_t*>(hwsp)+kCsbRingOffset/8;
-			csb[0]=(3ULL<<3)|(uint64_t(tag)<<15)|(0x7ffULL<<47);
+			csb[0]=1ULL|(3ULL<<3)|(uint64_t(tag)<<15)|(0x7ffULL<<47);
 			csb[1]=(3ULL<<3)|(0x7ffULL<<15)|(uint64_t(tag)<<47);
 			hwsp[kCsbTailOffset/4]=1;
 		}
 		retired=true;
 	}
 };
+static void exposeCompletion(const Pair& job)
+{
+	using namespace ringTest;
+	if (trial==Disabled || trial==OriginalModel) return;
+	// Follow this ELSQ descriptor to the exact LRC selected by the broker.
+	// This emulates register visibility, never a driver MMIO write.
+	const auto* lrc=job.globalPage(uint64_t(job.contextAddress)+4096,false);
+	assert(lrc && lrc[4]==0x22034 && lrc[6]==0x22030 && lrc[8]==0x22038 && lrc[10]==0x2203c);
+	assert(lrc[7]==208 && lrc[9]==windows::address(0) && lrc[11]==1);
+	reg(0x22034)=reg(0x22030)=lrc[7];
+	reg(0x22038)=lrc[9];
+	reg(0x2203c)=lrc[11];
+	switch (trial) {
+		case LegacyCleared: case Cleared: reg(0x2203c)&=~1u; break;
+		case ForeignStart: reg(0x22038)^=4096; break;
+		case WrongSize: reg(0x2203c)|=4096; break;
+		case BadHead: reg(0x22034)-=8; break;
+		case BadTail: reg(0x22030)-=8; break;
+		case WrongEndpoint: reg(0x22030)=reg(0x22034)=200; break;
+		case Pending: reg(0x22234)=1u<<2; break;
+		case Active: reg(0x22234)=1u<<3; break;
+		case QueueBusy: reg(0x22234)=1u<<7; break;
+		case Unreadable: reg(0x2203c)=UINT32_MAX; break;
+		case Fault: reg(0x220b0)=1; break;
+		case MissingCsb: job.hwsp[kCsbTailOffset/4]=0; break;
+		case OtherTag: job.hwsp[kCsbRingOffset/4+3]^=1u<<15; break;
+		case NoNewQueue: job.hwsp[kCsbRingOffset/4]&=~1u; break;
+		case CsbDrift: lateByte=reinterpret_cast<uint8_t*>(job.hwsp)+kCsbRingOffset+8; break;
+		case NonceDrift: lateByte=reinterpret_cast<uint8_t*>(job.evidence); break;
+		case LostOwner: panelRevoke(2); break;
+		case ForeignRcs: reg(0x203c)=1; break;
+		default: break;
+	}
+	printf("TL10_RETIRE head=%u tail=%u ctl=%u own_start=%u context_ctl=%u\n",
+		reg(0x22034),reg(0x22030),reg(0x2203c),unsigned(reg(0x22038)==lrc[9]),lrc[11]);
+}
 static void advancePair()
 {
 	assert(f.active && f.slLive && f.dataLive && ++publications==1);
@@ -1253,6 +1390,7 @@ static void advancePair()
 	}
 	f.gpuVisible=true;
 	job.complete();
+	exposeCompletion(job);
 	if (loss==LossAtRetirement) changeContext();
 	f.gpuVisible=false;
 }
@@ -1505,6 +1643,88 @@ static void verifyWindows(const n150_platform_status_v2& proof)
 		names[test],maps,words,loads,ggttSet,ggttClear,unsigned(f.released));
 }
 static uint64_t before93[512]{};
+static void verifyReturn(int32_t rc,const n150_platform_status_v2& proof)
+{
+	using namespace ringTest;
+	printf("TL10_RETURN route=%u case=%d layout=%u window=%u stop=%u final_stopped=%u "
+		"pte=%u/%u active=%u released=%u flush=%u/%u early=%u/%u/%u\n",
+		unsigned(vaTest::path),int(trial),unsigned(vaTest::layout),vaTest::target,
+		unsigned(stopped),unsigned((reg(0x2209c)&0x300)==0x300),
+		ggttSet,ggttClear,unsigned(f.active),unsigned(f.released),contexts,drains,
+		unsigned(detachedTooEarly),unsigned(clearedTooEarly),unsigned(resumedTooEarly));
+	assert(merges==1 && !reg(0x22550));
+	if (trial==AtEntry || trial==AtTransition) {
+		assert(rc!=B_OK && !ledger.submitted && !ledger.verified && !proof.v1.restored);
+		assert(proof.firstFailure==N150_FAIL_ENGINE_PARK_REJECTED);
+		assert(proof.failureStage==N150_FAIL_STAGE_DMA_TRANSITION && proof.dmaTransition==N150_DMA_NOT_STARTED);
+		assert(!f.commands && !f.entered && !ggttSet && !ggttClear && !loads && !words);
+		assert(!publications && !copies && !fills && reg(0x2203c)==1 && !stopped);
+		assert(f.get<uint64_t>(32)==fw && !f.active);
+		assert(!vaTest::views || trial==AtTransition);
+		return;
+	}
+	assert(words==4 && loads==1 && publications==1 && copies==1 && fills==1);
+	assert(ggttSet==7 && ledger.submitted==N150_EXEC_BOTH && !ledger.startup);
+	const bool exact=!memcmp(windows::initial,windows::image,sizeof windows::image);
+	if (positive()) {
+		assert(rc==B_OK && ledger.outcome==N150_HARDWARE_PASSED && ledger.verified==N150_EXEC_BOTH);
+		assert(ledger.copyResult==N150_EXEC_DATA_PASSED && ledger.fillResult==N150_EXEC_DATA_PASSED);
+		assert(ggttClear==7 && exact && !windows::live && panelReturned() && !vaTest::ro);
+		assert(!ledger.teardown && !proof.firstFailure && !proof.cleanupStatus && proof.v1.picture==1);
+		assert(proof.v1.restored && proof.v1.phase==N150_COMPLETE && proof.dmaTransition==N150_DMA_RESTORED);
+		assert(f.commands==10 && !f.active && f.get<uint64_t>(32)==fw && f.get<uint32_t>(28)==rtps);
+		assert(contexts==3 && drains==3 && !f.dataLive && !f.slLive && !f.pictureLive);
+		assert(f.released && !f.power && !f.display && !f.oldViews && !f.registerViews);
+		assert(stopped && !detachedTooEarly && !clearedTooEarly && !resumedTooEarly);
+		assert(reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==0x303);
+		assert(reg(0x2229c)==(trial==LegacyCleared ? 0u:8u));
+		assert(reg(0x2209c)==(trial==InitialStop ? 0x300u:0x200u));
+		// With the queue drained, no synthetic write clears RING_VALID.
+		const bool visible=trial!=OriginalModel;
+		assert(reg(0x22030)==(visible?208u:0u) && reg(0x22034)==reg(0x22030));
+		assert(reg(0x22038)==(visible?windows::address(0):0u));
+		assert(reg(0x2203c)==unsigned(trial==Valid || trial==InitialStop));
+		char expected[96];
+		snprintf(expected,sizeof expected,"n150_proof load=1 restored=7 index=%u limit=127 ",vaTest::target);
+		assert(strstr(proofLine,expected));
+		if (vaTest::layout) {
+			assert(strstr(preparation,"checked=512 zero=0 occupied=512 "));
+			assert(strstr(scan4Line," saved=7 change=0 miss=0 "));
+			assert(strstr(scan4Line,vaTest::layout==vaTest::Repeated
+				? " free=511 span=511 ":" free=7 span=4 "));
+		}
+		return;
+	}
+	assert(rc==B_BUSY && ledger.outcome==N150_QUARANTINED && !ledger.verified && ledger.teardown);
+	assert(proof.firstFailure && proof.failureStage && proof.v1.phase!=N150_COMPLETE);
+	assert(proof.dmaTransition==N150_DMA_QUARANTINED && proof.cleanupStatus!=B_OK);
+	assert(f.active && !f.released && f.dataLive && f.slLive && f.power && f.display);
+	assert(f.get<uint64_t>(32)!=fw && f.get<uint32_t>(28)==(tes|rtps));
+	assert(windows::live && !panelReturned());
+	if (trial==BadDrain) {
+		assert(proof.failureStage==N150_FAIL_STAGE_DMA_RESTORE);
+		assert(proof.firstFailure==N150_FAIL_REGISTER_RESTORE_FAILED);
+		assert(invalidDrain && stopped && drains==2 && ggttClear==7 && exact);
+		assert(!detachedTooEarly && !clearedTooEarly && !resumedTooEarly);
+	} else {
+		assert(!ggttClear && !exact && drains==1);
+		if (trial>=Pending && trial<=LostOwner) {
+			assert(!stopped && proof.failureStage==N150_FAIL_STAGE_DMA_TRANSITION);
+			assert(proof.firstFailure==N150_FAIL_GPU_RETIREMENT_UNCERTAIN
+				|| (trial==LostOwner && proof.firstFailure==N150_FAIL_ROUTE_LEASE_LOST));
+		} else if (trial>=CsbDrift) {
+			assert(stopped && lateByte && changedAtStop);
+			assert(proof.firstFailure==N150_FAIL_CLEANUP_FAILED && proof.failureStage==N150_FAIL_STAGE_CLEANUP);
+		} else {
+			assert(proof.failureStage==N150_FAIL_STAGE_DMA_RESTORE);
+			assert(proof.firstFailure==N150_FAIL_ENGINE_PARK_REJECTED);
+			if (trial==ChangeOnStop) assert(changedAtStop);
+			if (trial==ChangeOnDetach) assert(changedAtDetach);
+			if (trial==StopNoIdle) assert(stopped);
+			if (trial==ClockBack) assert(clockInjected);
+		}
+	}
+}
 static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 {
 	const char* scenarios[]={"end-touch","bad-copy","bad-fill","revoke-in-pair",
@@ -1527,6 +1747,10 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
     }
 	va=kVaLimit-(2u<<20);
 	reg(0x2229c)=8; reg(0x223a0)=0x303; reg(0x22080)=0x24000;
+	if (ringTest::trial==ringTest::LegacyCleared || ringTest::trial==ringTest::LegacyValid)
+		reg(0x2229c)=0;
+	if (ringTest::trial==ringTest::AtEntry) reg(0x2203c)=1;
+	if (ringTest::trial==ringTest::InitialStop) reg(0x2209c)|=0x100;
 	// Detect both zero stores, too. No sentinel is used on real MMIO.
 	if (windows::test) windows::setup();
 	if (loss || windows::test || layout93==kLayout95) for (auto off:{0x22518,0x2251c,0x22510,0x22514}) reg(off)=UINT32_MAX;
@@ -1539,6 +1763,7 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		modelPost();
 		if (boot==MidRoot && f.get<uint64_t>(32)!=fw && !f.entered) panelRevoke(1);
 		if (windows::test) windows::sample();
+		checkReturnOrder();
 		if (vaTest::mode==vaTest::Unposted && __builtin_popcount(windows::installed)==3
 			&& !windows::injected) {
 			windows::injected=true;
@@ -1616,6 +1841,16 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		ledger.submitted,ledger.verified,cause.cause,n150_failure_name(proof.firstFailure),
 		proof.v1.phase,f.get<uint64_t>(32),f.active,ggttSet,ggttClear,publications,copies,fills);
 	assert(runReport(0)==0);
+	if (ringTest::trial!=ringTest::Disabled) {
+		verifyReturn(rc,proof);
+		if (!ringTest::positive()) {
+			const bool held=ledger.outcome==N150_QUARANTINED;
+			panelClose(held);
+			for (auto* info:{&gN150BootExercise.info,&c->info,&actual->info})
+				assert(info->ops(B_MODULE_UNINIT)==(held ? B_BUSY:B_OK));
+			return true;
+		}
+	}
 	if (loss) {
 		printf("TL04_JOIN phase=%u changed=%u merged=%u words=%u loads=%u pending=%u received=%u held=%u\n",
 			unsigned(loss),unsigned(changed),merges,words,loads,reg(0x22550),publications,unsigned(!f.released));
@@ -2250,9 +2485,50 @@ static void revokeTest(unsigned phase) {
     }
 }
 }
+static void runReturnTrials()
+{
+	using namespace ringTest;
+	const auto run=[](vaTest::Mode09 route,Case test,vaTest::Layout layout,
+		unsigned target,unsigned partial) {
+		const auto child=fork();
+		assert(child>=0);
+		if (!child) {
+			printf("TL10_BEGIN route=%u case=%d layout=%u window=%u partial=%u\n",
+				unsigned(route),int(test),unsigned(layout),target,partial);
+			vaTest::target=target;
+			vaTest::path=route;
+			vaTest::layout=layout;
+			vaTest::stopAt=partial;
+			vaTest::mode=partial ? vaTest::Partial:vaTest::Good;
+			windows::test=windows::First;
+			trial=test;
+			_exit(bootOwner(Joined)?0:1);
+		}
+		int status=0;
+		assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
+	};
+	// Put the failing historical CTL=1 case first for the negative control.
+	for (auto route:{vaTest::Inherited,vaTest::Mixed}) {
+		for (auto test:{Valid,Cleared,OriginalModel,InitialStop,LegacyCleared})
+			run(route,test,vaTest::Default,16,0);
+	}
+	puts("PASS TL10 10 returns, CTL=1/0, original model, initial STOP, legacy, nonzero/mixed GGTT");
+	for (int i=AtEntry;i<=FillDrift;++i)
+		run(vaTest::Inherited,Case(i),vaTest::Default,16,0);
+	printf("PASS TL10 %d refusals, ownership, CSB, MMIO, clock, STOP and IOTLB\n",FillDrift-AtEntry+1);
+	for (auto layout:{vaTest::Sparse,vaTest::Edge,vaTest::Repeated})
+		for (unsigned id:{8u,16u,83u,126u})
+			for (unsigned stop=0;stop<8;++stop)
+				run(vaTest::Inherited,stop ? Disabled:Valid,layout,id,stop);
+	puts("PASS TL10 96 placements, 12 returns with CTL=1 and 84 partial rollbacks without publication");
+}
 int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
+	if (getenv("TL10_RETURN")) {
+		runReturnTrials();
+		return 0;
+	}
 	if (getenv("TL09_COLD")) {
         using namespace vaTest;
         for (auto route:{Inherited,Mixed,Alias09,NoTransfer,Foreign,Late,Neighbour}) {

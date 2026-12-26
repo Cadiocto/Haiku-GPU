@@ -3,11 +3,24 @@
 #include "CandidateEngineOwner.h"
 
 namespace n150_copy {
+namespace {
+DmaSession translatedSession(NativeTranslatedDma& owner)
+{
+	auto s=dmaSession(owner);
+	s.beginReturn=[](void* p,const BcsReturn& r) {
+		return static_cast<NativeTranslatedDma*>(p)->beginReturn(r);
+	};
+	s.returnHeld=[](void* p,uint64_t e) {
+		return static_cast<NativeTranslatedDma*>(p)->returnHeld(e);
+	};
+	return s;
+}
+}
 CandidateEngineOwner::CandidateEngineOwner(NativeVtdPlatform vtd,NativePowerOwner power,
 	NativeHardwareFence fence,KernelBcsContextProfile profile,NativeCopyAuthority platform,NativeTranslatedHandoff handoff)
 	: fPlatform(platform), fVtd(vtd,handoff.cookie), fIdentity(fVtd.callbacks()),
 	  fTranslated(fIdentity,handoff),
-	  fSession(dmaSession(fTranslated),power,fence,profile,gatedAuthority(this))
+	  fSession(translatedSession(fTranslated),power,fence,profile,gatedAuthority(this))
 {
 	fSession.requireWindowOwner(windowProvider(fPlatform));
 	fTranslated.bindPreSwitch(&fSession,[](void* session,uint64_t epoch) {

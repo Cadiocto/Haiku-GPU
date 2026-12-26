@@ -272,7 +272,8 @@ bool NativeTranslatedDma::parkForCachePolicy()
 		return false;
 	return guarded(fRecoveryDepth!=0,[&] {
 		fCacheParkAttempted=true; // partial park needs an explicit resume
-		if (!fHandoff.park(fHandoff.cookie,e) || !fHandoff.parked(fHandoff.cookie,e))
+		const auto purpose=fRecoveryDepth ? ParkPurpose::CacheRestore : ParkPurpose::Cache;
+		if (!fHandoff.park(fHandoff.cookie,e,purpose,nullptr) || !fHandoff.parked(fHandoff.cookie,e))
 			return false;
 		fCacheParked=true;
 		return verify(e) && fScope.scanoutStillHeld(e) && matchPrior()
@@ -601,7 +602,7 @@ bool NativeTranslatedDma::seal()
 	// first remapper write. Even a partially completed stop must unwind.
 	if (!guarded(false,[&] {
 		fParkAttempted=true;
-		return fHandoff.park(fHandoff.cookie,e) && fScope.scanoutStillHeld(e)
+		return fHandoff.park(fHandoff.cookie,e,ParkPurpose::Activate,nullptr) && fScope.scanoutStillHeld(e)
 			&& matchPrior() && verify(e) && fHandoff.parked(fHandoff.cookie,e);
 	})) return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_NOT_ALLOWED),false;
 	if (!workAllowed()) return false;
@@ -656,10 +657,52 @@ bool NativeTranslatedDma::seal()
 	record(N150_ACTIVE);
 	return true;
 }
+// After a confirmed LOAD, take the second park while all seven PTEs,
+// private tables, CSB and HWS binding are still intact. No retry may
+// reconstruct a successful park from a partial transition.
+bool NativeTranslatedDma::beginReturn(const BcsReturn& r)
+{
+	const uint64_t e=epoch();
+	if (fReturnLost || !fRecoveryDepth || !fReady || !fAttached || !fImage.fPublished
+		|| fRegisters.state()!=VtdRegisterLease::Active || fDmaState!=N150_DMA_ACTIVE
+		|| fParkAttempted || fCacheParkAttempted || !r.valid(e)) return false;
+	record(N150_RETURN);
+	const bool ok=guarded(true,[&] {
+		if (!fScope.scanoutStillHeld(e) || !matchPrior() || !verify(e)) return false;
+		fParkAttempted=true;
+		return fHandoff.park(fHandoff.cookie,e,ParkPurpose::Restore,&r)
+			&& fHandoff.parked(fHandoff.cookie,e) && verify(e)
+			&& fScope.scanoutStillHeld(e) && matchPrior()
+			&& fHandoff.parked(fHandoff.cookie,e);
+	});
+	if (!ok) {
+		fReturnLost=true;
+		latchFailure(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+		setDmaState(N150_DMA_QUARANTINED);
+		return false;
+	}
+	fRetiredPark=true;
+	return true;
+}
+
+bool NativeTranslatedDma::returnHeld(uint64_t e)
+{
+	if (!fReturnLost && fRecoveryDepth && !fRecoveryLost && fRetiredPark
+		&& fParkAttempted && fAttached && fImage.fPublished && e==epoch()
+		&& fHandoff.parked(fHandoff.cookie,e) && verify(e)) return true;
+	fReturnLost=true;
+	latchFailure(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+	setDmaState(N150_DMA_QUARANTINED);
+	return false;
+}
+
 bool NativeTranslatedDma::drop()
 {
-	if (!fAttached || fPriorLost || fCacheParkAttempted) return false;
-	if (!guarded(true,[&] { return restoreMapping(); })) return false;
+	if (!fAttached || fPriorLost || fCacheParkAttempted || fReturnLost) return false;
+	if (!guarded(true,[&] { return restoreMapping(); })) {
+		fReturnLost=true;
+		return false;
+	}
 	if (fImage.discard()!=B_OK) return false;
 	fAttached=false;
 	return true;
@@ -668,8 +711,9 @@ bool NativeTranslatedDma::drop()
 bool NativeTranslatedDma::restoreMapping()
 {
 	if (fImage.fPublished) {
-		record(N150_RETURN);
+		if (!fRetiredPark) record(N150_RETURN);
 		const uint64_t e=fInfo.epoch;
+		if (fRetiredPark && !returnHeld(e)) return false;
 		// seal() resumes the GT after the new translation root is verified.
 		// Quiesce every affected engine again before restoring the predecessor.
 		if (!fParkAttempted) {
@@ -678,7 +722,7 @@ bool NativeTranslatedDma::restoreMapping()
 				return false;
 			}
 			fParkAttempted=true;
-			if (!fHandoff.park(fHandoff.cookie,e)) {
+			if (!fHandoff.park(fHandoff.cookie,e,ParkPurpose::Restore,nullptr)) {
 				setDmaState(N150_DMA_QUARANTINED);
 				latchFailure(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
 				return false;
@@ -708,6 +752,7 @@ bool NativeTranslatedDma::restoreMapping()
 			return false;
 		}
 		fParkAttempted=false;
+		fRetiredPark=false;
 	}
 	(void)workAllowed(); // record a post-retirement mismatch independently
 	return true;

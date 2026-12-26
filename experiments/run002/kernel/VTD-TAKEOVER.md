@@ -277,3 +277,17 @@ DMA. Prior identity-policy tests remain separate. The kernel's submodules
 are located through the prefix of the packaged ELF add-on
 `generic/n150_offscreen_review`; the v2 provider at R15 remained an independent,
 then-unimplemented authority. Its R16 implementation and limits are above.
+
+## TL10 · BCS0 return barrier
+
+Admission rejects an enabled ring. After one completed paired LOAD the
+platform accepts either the original disabled tuple or the owned ring with
+its exact encoded tail, drained head and a stable control word. See
+[Gen12 evidence and restrictions](../research/TL10-GEN12.md).
+The return token binds this evidence to the lease generation. With all
+clients stopped, STOP and idle become prerequisites for HWSP detach and
+GGTT rollback. The parked state must survive through VT-d restore including
+synchronous context and IOTLB invalidations with read and write drain.
+Disagreement retains the dependencies. There is no retry of the LOAD.
+The internal platform ABI is v5, profile v4. GGTT v4 and report V1–V4
+remain unchanged. The automatic exercise still allows only one pair.

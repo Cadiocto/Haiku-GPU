@@ -82,6 +82,17 @@ def session(trace, marker, key):
     return verify
 
 
+if sys.argv[1] == '--return':
+    keys = [x.splitlines()[0] for x in Path(sys.argv[2]).read_text().split('TL10_BEGIN ')[1:]]
+    assert len(set(keys)) == len(keys) == 133, len(keys)
+    for key in keys:
+        try:
+            session(sys.argv[2], 'TL10_BEGIN ', key)
+        except Exception as error:
+            raise RuntimeError(key) from error
+    print('PASS TL10 all 133 return sessions, CLI, V1-V4, shell capture and SID-joined syslog')
+    sys.exit(0)
+
 blocked = session(sys.argv[1], 'TL06_CASE ', '16 6')
 issued = session(sys.argv[2], 'TL09_CASE ', '1 0')
 blocked('all-present', True)

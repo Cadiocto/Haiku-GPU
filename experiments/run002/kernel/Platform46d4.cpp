@@ -35,6 +35,7 @@ DmarLayout sLayout{};
 NativeScanoutInfo sScan{};
 NativeEnginePark sEngines;
 bool sTried=false,sGranted=false,sParked=false,sPoison=false;
+uint32_t sParkStage=N150_FAIL_STAGE_DMA_TRANSITION;
 // The first successful park snapshot remains immutable until firmware
 // custody is released. Subsequent parks have a separate local snapshot.
 struct Frame {
@@ -146,7 +147,13 @@ bool leave(void*,uint64_t e,bool recovery)
 bool check(uint64_t e)
 {
 	MutexLocker guard(sLock);
-	const bool ok=raw(e) && (!sParked || sEngines.held(false));
+	bool ok=raw(e);
+	if (ok && sParked && !sEngines.held(true)) {
+		// Record the actual failure before a downstream power/route
+		// check sees poison and can only report a generic loss.
+		n150_latch_first_failure(sStatusV2,sParkStage,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+		ok=false;
+	}
 	if (e && e==sEpoch && !ok) sPoison=true;
 	return ok;
 }
@@ -424,17 +431,29 @@ status_t workStatus(void*,uint64_t e)
 	if (!raw(e) || !sGranted || !sGated || !sConfirmed) return B_NOT_ALLOWED;
 	return sStatusV2.firstFailure ? sStatusV2.nativeStatus : B_OK;
 }
-bool park(void*,uint64_t e)
+bool park(void*,uint64_t e,ParkPurpose purpose,const BcsReturn* retired)
 {
 	MutexLocker guard(sLock);
+	const bool returning=purpose==ParkPurpose::Restore;
+	const bool cleanup=purpose==ParkPurpose::CacheRestore;
+	const uint32_t failureStage=returning ? N150_FAIL_STAGE_DMA_RESTORE
+		: cleanup ? N150_FAIL_STAGE_CLEANUP : N150_FAIL_STAGE_DMA_TRANSITION;
+	// Explicit purpose survives phase changes during scanout and STOP.
+	if ((retired && (!returning || !retired->valid(e)))
+		|| (returning && (!sRecovery || sStatusV2.dmaTransition!=N150_DMA_ACTIVE))
+		|| (cleanup && !sRecovery)
+		|| (!returning && !cleanup && (sRecovery || !sWork))) {
+		refuse(failureStage,N150_FAIL_ENGINE_PARK_REJECTED,B_NOT_ALLOWED);
+		return false;
+	}
 	if (!raw(e)) {
-		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+		refuse(failureStage,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 		return false;
 	}
 	if (!sGated || !sConfirmed || (!sRecovery && (!sWork || !admissible(e)))) return false;
 	if (!sGranted || sParked || sCycle || sLocal.id>=0 || sEngines.attempted()
 		|| (sReference.id>=0 && !sReference.valid)) {
-		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+		refuse(failureStage,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
 		return false;
 	}
 	sStatus.phase=N150_PICTURE;
@@ -445,21 +464,22 @@ bool park(void*,uint64_t e)
 	const status_t captured=frame.id<0 ? frame.id : !frame.pixels ? B_BAD_DATA
 		: sDisplay->picture(e,frame.pixels,false);
 	if (captured!=B_OK) {
-		pictureFailure(e,N150_FAIL_STAGE_DMA_TRANSITION,captured,false);
+		pictureFailure(e,failureStage,captured,false);
 		return false;
 	}
 	frame.valid=true;
 	if (sCycle==&sLocal) compareFrame(e,sReference);
 	if (!sRecovery && !admissible(e)) return false;
-	sParked=sEngines.begin(sScan,e,raw,sStatus);
+	sParkStage=failureStage;
+	sParked=sEngines.begin(sScan,e,raw,sStatus,retired);
 	if (!sParked) {
-		refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_NOT_ALLOWED);
+		refuse(failureStage,N150_FAIL_ENGINE_PARK_REJECTED,B_NOT_ALLOWED);
 		return false;
 	}
 	// First cache-policy park, with TES off, AML and the display
 	// lease held. Reserve VA before releasing STOP. Later VT-d and
 	// cleanup parks cannot mint another reservation.
-	if (sCycle==&sReference && !sRecovery && sWork && admissible(e)
+	if (purpose==ParkPurpose::Cache && sCycle==&sReference && !sRecovery && sWork && admissible(e)
 		&& sEngines.held(true)) {
 		const auto* gate=ggttGate();
 		if (gate && gate->takeover)
@@ -472,8 +492,11 @@ bool park(void*,uint64_t e)
 bool parked(void*,uint64_t e)
 {
 	MutexLocker guard(sLock);
-	return sGranted && sGated && sParked && (sRecovery ? raw(e) : admissible(e))
-		&& sEngines.held(true);
+	if (!sGranted || !sGated || !sParked || !(sRecovery ? raw(e) : admissible(e))) return false;
+	if (sEngines.held(true)) return true;
+	n150_latch_first_failure(sStatusV2,sParkStage,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+	sPoison=true;
+	return false;
 }
 bool unpark(void*,uint64_t e)
 {

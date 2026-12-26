@@ -150,7 +150,7 @@ static void mockCompletion(bool stale, bool copy=true, bool fill=true)
 	g->hwsp[0x100/4] = g->ring[g->paired ? 43 : 29] - stale;
 	g->evidence[0] = g->ring[3]; g->evidence[1] = g->ring[7];
 	auto* words=reinterpret_cast<uint64_t*>(g->hwsp);
-	words[kCsbRingOffset/8]=(3ULL<<3)|(uint64_t(g->hwTag)<<15)|(0x7ffULL<<47);
+	words[kCsbRingOffset/8]=1ULL|(3ULL<<3)|(uint64_t(g->hwTag)<<15)|(0x7ffULL<<47);
 	words[kCsbRingOffset/8+1]=(3ULL<<3)|(0x7ffULL<<15)|(uint64_t(g->hwTag)<<47);
 	g->hwsp[kCsbTailOffset/4]=1;
 	g->done = true;

@@ -219,7 +219,13 @@ assert "check-candidate-package-bcs0.sh" in workflow and "check-guest-bcs0.sh" i
 assert "n150-render-appserver.patch" not in workflow
 assert "@nightly-anyboot" not in workflow
 assert "            intel_extreme\n" not in workflow
-offline_workflow = read(ROOT / ".github" / "workflows" / "n150-offline-pipeline.yml")
+caller = read(ROOT / ".github" / "workflows" / "n150-offline-pipeline.yml")
+assert "uses: ./.github/workflows/n150-live.yml" in caller and "  push:" in caller
+assert "workflow_call:" in workflow and "concurrency:" not in caller
+assert "github.event_name == 'workflow_dispatch'" in workflow.split("  offline-bcs0:", 1)[0]
+offline_workflow = workflow.split("  offline-bcs0:", 1)[1]
+assert "github.event_name == 'push'" in offline_workflow
+assert "QEMU USB boot control" not in offline_workflow
 stage4 = offline_workflow.split("      - name: Stage 4 — exact native BCS0 Jam targets and minimum-anyboot", 1)[1].split("      - name: Stage 5 — native output inventory and RC2 qualification", 1)[0]
 assert '-v "$PWD/os:/src"' in stage4
 assert '-v "$PWD/os:$PWD/os"' in stage4
@@ -379,7 +385,15 @@ assert "fParkAttempted=false;" in seal
 assert drop.index("fHandoff.park(") < drop.index("fRegisters.restore()")
 assert drop.index("fHandoff.parked(") < drop.index("fRegisters.restore()")
 assert drop.index("fRegisters.restore()") < drop.index("fHandoff.unpark(")
-assert "|| fCacheParkAttempted) return false;" in drop
+assert "|| fCacheParkAttempted || fReturnLost) return false;" in drop
+early_park = translated_dma.split("bool NativeTranslatedDma::beginReturn(", 1)[1].split(
+    "bool NativeTranslatedDma::returnHeld(", 1)[0]
+assert early_park.index("!r.valid(e)") < early_park.index("ParkPurpose::Restore,&r")
+assert early_park.index("fHandoff.parked(") < early_park.index("fRetiredPark=true")
+assert drop.index("fRetiredPark && !returnHeld(e)") < drop.index("fRegisters.restore()")
+job_return = read(RUN / "CopyJob.cpp").split("if (!fLifetime.retire(", 1)[1]
+assert job_return.index("fPlatform.parkRetired(") < job_return.index("fCsb.observe(") < job_return.index("if (cleanup()")
+assert "if (fReturnLost ||" in job_return
 assert "fCacheParkAttempted" in translated_dma.split(
     "bool NativeTranslatedDma::release()", 1
 )[1]
@@ -399,8 +413,8 @@ for part in ('apply-renku-gop.py','ScanoutGate.h','headers/private/kernel/Scanou
 for header, expected in (
         ('owner/ScanoutGate.h','renku/n150/scanout-gate/v3'),
         ('owner/NativeDisplayOwner.h','generic/n150_display_owner/v6'),
-        ('kernel/CandidatePlatformContract.h','generic/n150_platform_46d4_contract/v4'),
-        ('kernel/CandidateBootProfile.h','generic/n150_offscreen_review/candidate_46d4_profile/v3')):
+        ('kernel/CandidatePlatformContract.h','generic/n150_platform_46d4_contract/v5'),
+        ('kernel/CandidateBootProfile.h','generic/n150_offscreen_review/candidate_46d4_profile/v4')):
     assert '"'+expected+'"' in read(RUN/header)
     for script in ('verify-native-outputs-bcs0.sh','verify-native-outputs.sh'):
         assert "'"+expected+"'" in read(RUN/'kernel'/script)

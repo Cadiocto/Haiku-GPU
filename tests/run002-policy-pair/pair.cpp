@@ -256,7 +256,7 @@ struct Model {
 		const unsigned tag=(reg(0x22514)>>5)&0x7ff;
 		if (scenario!=BetweenNoReceipt) {
 			auto* csb=reinterpret_cast<uint64_t*>(hwsp)+kCsbRingOffset/8;
-			csb[0]=(3ULL<<3)|(uint64_t(tag)<<15)|(0x7ffULL<<47);
+			csb[0]=1ULL|(3ULL<<3)|(uint64_t(tag)<<15)|(0x7ffULL<<47);
 			csb[1]=(3ULL<<3)|(0x7ffULL<<15)|(uint64_t(tag)<<47);
 			hwsp[kCsbTailOffset/4]=1;
 			receipt=true;

@@ -99,11 +99,14 @@ public:
 	GgttInstall reserve(const GgttPlan&,GgttSpan scanout,const GgttSpan* forbidden,
 		size_t count,const uint64_t (&entries)[7]);
 	bool prepareEngine(); // called only after the DMA owner sealed its mappings
-	bool bindEngine(); // private mapped HWSP, no reset or mode change
+	bool bindEngine(uint32_t tail=0); // private mapped HWSP, no reset or mode change
 	bool detachEngine();
 	bool engineState(BcsDeviceState&) const;
 	BcsMmioObservation observeEngine(BcsDeviceState&) const;
 	bool markRetired();
+	bool returnProof(uint64_t,BcsReturn&);
+	bool confirmPark(const BcsReturn&);
+	bool returnStopped() const;
 	BcsBroker broker();
 	const char* mappingFault() const { return fMappingFault; }
 	// Idempotent only after the owner has proved retirement/visibility.
@@ -174,6 +177,9 @@ private:
 	bool fDetaching=false,fHwsWritten=false,fCursorWritten=false,fLoadConfirmed=false;
 	bool fReserved=false,fInstalled=false,fAttemptedExec=false,fRetiring=false,fObservedRetired=false;
 	TransitionClock* fTimeline=nullptr;
+	RingRegisters ring() const;
+	BcsReturn fReturn{};
+	bool fParkedReturn=false;
 };
 }
 #endif

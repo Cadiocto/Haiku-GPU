@@ -4,7 +4,7 @@
 #include <module.h>
 #include "Qualified46d4.h"
 #include "NativeTranslatedDma.h"
-#define RENKU_N150_PLATFORM_CONTRACT "generic/n150_platform_46d4_contract/v4"
+#define RENKU_N150_PLATFORM_CONTRACT "generic/n150_platform_46d4_contract/v5"
 
 // Provider is held by the profile module until close. On missing provider
 // report BLOCKED. retain() false takes no new authority; release() failures
