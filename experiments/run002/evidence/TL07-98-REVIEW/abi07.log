@@ -1,0 +1,20 @@
+TL07_ELF_SHA256=05967d684b4a51182a3dbecfd4fef26c770cf7ea15e3ffbbaa03691f4c56fe13
+TL07_METHOD address=0x1d660 n150_copy::CandidateEngineOwner::submit(unsigned long, unsigned long, unsigned long)
+TL07_METHOD address=0x1bca0 n150_copy::NativeCopySession::submit(unsigned long, unsigned long, unsigned long)
+TL07_METHOD address=0x27ad0 n150_copy::CopyJob::submit(unsigned long, unsigned long, n150_copy::JobObserver const&)
+TL07_METHOD address=0x1d670 n150_copy::CandidateEngineOwner::poll(n150_copy::Check&, unsigned long const*)
+TL07_METHOD address=0x1b890 n150_copy::NativeCopySession::poll(n150_copy::Check&, unsigned long const*)
+TL07_METHOD address=0x274a0 n150_copy::CopyJob::poll(n150_copy::Check&, unsigned long const*)
+TL07_EDGE pc=0x20731 kind=plt tail=0 (anonymous namespace)::launch() -> n150_copy::CandidateEngineOwner::submit(unsigned long, unsigned long, unsigned long)
+TL07_EDGE pc=0x1d667 kind=plt tail=1 n150_copy::CandidateEngineOwner::submit(unsigned long, unsigned long, unsigned long) -> n150_copy::NativeCopySession::submit(unsigned long, unsigned long, unsigned long)
+TL07_EDGE pc=0x1be2a kind=plt tail=0 n150_copy::NativeCopySession::submit(unsigned long, unsigned long, unsigned long) -> n150_copy::CopyJob::submit(unsigned long, unsigned long, n150_copy::JobObserver const&)
+TL07_EDGE pc=0x207cf kind=plt tail=0 (anonymous namespace)::launch() -> n150_copy::CandidateEngineOwner::poll(n150_copy::Check&, unsigned long const*)
+TL07_EDGE pc=0x1d677 kind=plt tail=1 n150_copy::CandidateEngineOwner::poll(n150_copy::Check&, unsigned long const*) -> n150_copy::NativeCopySession::poll(n150_copy::Check&, unsigned long const*)
+TL07_EDGE pc=0x1b9b8 kind=plt tail=0 n150_copy::NativeCopySession::poll(n150_copy::Check&, unsigned long const*) -> n150_copy::CopyJob::poll(n150_copy::Check&, unsigned long const*)
+TL07_INLINE not separately observable n150_copy::NativeGpuMmio::limitWrites(unsigned long, unsigned long)
+TL07_INLINE not separately observable n150_copy::CandidateEngineOwner::traceBoot(unsigned long)
+TL07_INLINE not separately observable n150_copy::NativeCopySession::traceBoot(unsigned long)
+TL07_INLINE not separately observable n150_copy::CandidateEngineOwner::proofClock() const
+TL07_INLINE not separately observable n150_copy::NativeCopySession::proofClock() const
+TL07_INLINE not separately observable n150_copy::CopyJob::proofClock() const
+TL07_CPP_ABI=PASS files=9 changed=5 unchanged_submit=1 static_only=1

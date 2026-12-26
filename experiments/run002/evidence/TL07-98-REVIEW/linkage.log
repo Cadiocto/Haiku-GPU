@@ -1,0 +1,51 @@
+ELF_FRAME=(anonymous namespace)::launch() frame=856 reachable_elf_chain=2208
+CALLBACK=launch() slot=0 target=0x1e240
+ELF_FRAME=(anonymous namespace)::report(n150_candidate_result*) frame=72 reachable_elf_chain=208
+CALLBACK=report(n150_candidate_result*) slot=1 target=0x1df70
+MODULE_SLOT=0 name=candidate_boot_exercise/v1 bytes=40 flags=1 ops=0x1def0
+ELF_FRAME=(anonymous namespace)::qualified(n150_copy::CandidateBootProfile&) frame=312 reachable_elf_chain=360
+CALLBACK=qualified(n150_copy::CandidateBootProfile&) slot=0 target=0x232c0
+MODULE_SLOT=1 name=candidate_46d4_profile/v3 bytes=32 flags=0 ops=0x22250
+ELF_FRAME=(anonymous namespace)::probe(n150_probe_snapshot*, unsigned long) frame=2840 reachable_elf_chain=4584
+CALLBACK=probe(n150_probe_snapshot*, unsigned long) slot=0 target=0x9f60
+MODULE_SLOT=2 name=v5 bytes=32 flags=0 ops=0x99f0
+ELF_FRAME=(anonymous namespace)::emitFinal() frame=168 reachable_elf_chain=176
+CALLBACK=emitFinal() slot=0 target=0x1d7a0
+MODULE_SLOT=3 name=candidate_final_trace/v1 bytes=32 flags=0 ops=0x1d790
+ELF_FRAME=(anonymous namespace)::offerWindows(unsigned long, unsigned long, unsigned int, n150_copy::GgttSpan, n150_copy::GgttSpan, n150_copy::GgttOffer&) frame=104 reachable_elf_chain=144
+GGTT_PROVIDER_SLOT=0 name=offerWindows target=0x22d70
+ELF_FRAME=(anonymous namespace)::mapWindow(unsigned long, n150_copy::GgttSpan, unsigned long, void**) frame=88 reachable_elf_chain=96
+GGTT_PROVIDER_SLOT=1 name=mapWindow target=0x22910
+ELF_FRAME=(anonymous namespace)::claimWindow(unsigned long, n150_copy::GgttSpan, n150_copy::GgttSpan, n150_copy::GgttPlan const&) frame=136 reachable_elf_chain=192
+GGTT_PROVIDER_SLOT=2 name=claimWindow target=0x22ad0
+ELF_FRAME=(anonymous namespace)::holdsWindow(unsigned long, n150_copy::GgttSpan, n150_copy::GgttPlan const&) frame=72 reachable_elf_chain=128
+GGTT_PROVIDER_SLOT=3 name=holdsWindow target=0x22650
+ELF_FRAME=(anonymous namespace)::detachWindow(unsigned long, int) frame=56 reachable_elf_chain=64
+GGTT_PROVIDER_SLOT=4 name=detachWindow target=0x22460
+ELF_EDGE (anonymous namespace)::launch -> CandidateEngineOwner::CandidateEngineOwner pc=0x1f294 kind=plt tail=0
+ELF_EDGE (anonymous namespace)::launch -> CandidateEngineOwner::start pc=0x1f2be kind=plt tail=0
+ELF_EDGE (anonymous namespace)::launch -> CandidateEngineOwner::prepare pc=0x1f634 kind=plt tail=0
+ELF_EDGE (anonymous namespace)::launch -> CandidateEngineOwner::submit pc=0x20731 kind=plt tail=0
+ELF_EDGE (anonymous namespace)::launch -> CandidateEngineOwner::poll pc=0x207cf kind=plt tail=0
+ELF_EDGE (anonymous namespace)::launch -> CandidateEngineOwner::close pc=0x1e479 kind=plt tail=0
+ELF_REF (anonymous namespace)::qualified -> (anonymous namespace)::inspectQualified(void*, n150_copy::JobProof&) pc=0x2363c address=0x227d0
+ELF_REF (anonymous namespace)::qualified -> (anonymous namespace)::dropFirmware(void*, unsigned long) pc=0x23532 address=0x22550
+ELF_REF (anonymous namespace)::qualified -> (anonymous namespace)::sWindows pc=0x23616 address=0x356e0
+ELF_REF ::windowProvider -> (anonymous namespace)::sWindows pc=0x237c2 address=0x356e0
+ELF_REF ::windowProvider -> (anonymous namespace)::kWindows pc=0x237d9 address=0x34a00
+ELF_REF ::windowProvider -> (anonymous namespace)::inspectQualified(void*, n150_copy::JobProof&) pc=0x237ce address=0x227d0
+ELF_EDGE CandidateEngineOwner::CandidateEngineOwner -> ::windowProvider pc=0x1d5be kind=plt tail=0
+ELF_EDGE CandidateEngineOwner::prepare -> NativeCopySession::prepare pc=0x1d649 kind=plt tail=1
+ELF_EDGE NativeCopySession::prepare -> CopyJob::prepare pc=0x1c332 kind=plt tail=0
+ELF_EDGE CopyJob::prepare -> CopyJob::prepareInternal pc=0x28e84 kind=direct tail=0
+ELF_EDGE NativeCopyController::inspect -> NativeGpuMmio::chooseWindow pc=0x1053e kind=plt tail=0
+ELF_EDGE NativeGpuMmio::chooseWindow -> NativeGpuMmio::discover pc=0xdc07 kind=direct tail=0
+ELF_EDGE NativeCopyController::stage -> NativeGpuMmio::originals pc=0x10738 kind=plt tail=0
+ELF_EDGE NativeGpuMmio::reserve -> NativeGpuMmio::originals pc=0xe636 kind=direct tail=0
+ELF_FRAME=n150_copy::NativeGpuMmio::chooseWindow(unsigned long, n150_copy::GgttSpan&, n150_copy::GgttSpan, n150_copy::GgttSpan const*, unsigned long, n150_copy::GgttProvider const*, bool (&) [4096], n150_copy::GgttDiscovery&, n150_copy::WindowTrace&, n150_copy::GgttPlan&) frame=280 reachable_elf_chain=1024
+ELF_FRAME=n150_copy::NativeGpuMmio::discover(unsigned long, n150_copy::GgttSpan, bool*, unsigned long, n150_copy::GgttDiscovery*) frame=392 reachable_elf_chain=752
+ELF_FRAME=n150_copy::NativeGpuMmio::originals(unsigned long) frame=40 reachable_elf_chain=128
+ELF_FRAME=n150_copy::NativeTranslatedDma::seal() frame=72 reachable_elf_chain=2528
+ELF_FRAME=n150_copy::NativeCopyController::inspect(void*, n150_copy::JobProof&) frame=152 reachable_elf_chain=1184
+ELF_FRAME=n150_copy::CopyJob::prepareInternal(unsigned long, n150_copy::Pattern, n150_copy::BltRequest const*, void const*, void*, n150_copy::JobTrace const&) frame=696 reachable_elf_chain=1424
+BCS0_MODULE_LINKAGE=PASS STATIC_ONLY local_PLT_GOT_resolved external_and_indirect_costs_excluded

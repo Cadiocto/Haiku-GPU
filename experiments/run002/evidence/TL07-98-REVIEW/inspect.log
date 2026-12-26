@@ -1,0 +1,98 @@
+intel_extreme_n150_candidate e3a47d1d2d52a7eec44cdeac23ebcaf559ce947f46cf6be34f70e10835789c96
+REJECTED disassembly fixture entry panel SID gate or module status
+REJECTED disassembly fixture prefix missing once-only saved prefix
+REJECTED disassembly fixture arg unverified exercise object or release
+REJECTED disassembly fixture compare SID comparison loop
+REJECTED disassembly fixture length SID comparison loop
+REJECTED disassembly fixture tag tagged enter: got 0 sites
+REJECTED disassembly fixture refusal SID refusal: got 0 sites
+REJECTED disassembly fixture logger missing route or refusal log
+REJECTED disassembly fixture callback wrong exercise callback slot
+REJECTED disassembly fixture return exercise put absent
+REJECTED disassembly fixture module exercise lookup: got 0 sites
+BOOT_EDGES_NEGATIVE=11/11
+ISO_SHA256=b83cdde6d482243ab3bfe26c02e7a400fd36100aba2cdd953f3fc995e6f5fb6b
+BFS_OFFSET=6291456 BLOCK_SIZE=2048 ROOT_INODE=131072
+ISO_VOLUME=N150CandidateLab USER_BOOTSCRIPT_SHA256=5022cc7fcabf13e7cebd17021a2d0017c53252d3c4304a2dff415a3aa45aa7b7
+CAPTURE_SOURCE_SHA256=074cfd3c7e63ee68a5d58f712125749f3fba829180617e627a1fc22be7ac0fc0
+BFS_HPKG=/system/packages/haiku-r1~beta6_hrev60072_3340_dirty-1-x86_64.hpkg BYTES=26221364 SHA256=0d6200fe9d7ecd69a89d7be337d0a1ec7ef738e02b8cec9307fb0d6aa7f959eb
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=3536
+BFS_HPKG=/system/packages/coreutils-9.11-2-x86_64.hpkg BYTES=3474258 SHA256=5d7d6c9abfdda4eb5392963040ef2d31f3c09668308c14195bf21f7fef2c83dc
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=210
+BFS_HPKG=/system/packages/bash-5.3.015-1-x86_64.hpkg BYTES=2931822 SHA256=90fccfeba6ffb872f7d7cadd13de58466842921c5135e9b7adaaf406e3c79b9b
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=151
+CAPTURE_DEPENDENCY=bin/finddir mode=0o755 SHA256=7cc83e418ff2ec012d9664b9cbc00496cbd80e91b831773247d08f57aedad518
+CAPTURE_DEPENDENCY=bin/listimage mode=0o755 SHA256=335de41f60036e8307ae86e29450e5c315f5980e7e701b80d314632497c5504f
+CAPTURE_DEPENDENCY=bin/n150-report mode=0o755 SHA256=6d463ad79df402cb7e7145e042d8961584b5b13be32412c17e7cd25452b8f7fa
+CAPTURE_DEPENDENCY=bin/n150-candidate-report mode=0o755 SHA256=2f761075050d241b07f614b4fc88b9baec4459797e4c73c2691a157fa63016fb
+CAPTURE_DEPENDENCY=bin/sleep mode=0o755 SHA256=e3d9cbe31a038b08e6d3d60909040fd25a1a31cd1063ad4a0a860826446a42ec
+CAPTURE_DEPENDENCY=bin/mv mode=0o755 SHA256=0dffc8a0811ffe90d20dc8995c4b6d063a71cae032493190d5cc7bfc814940da
+CAPTURE_DEPENDENCY=bin/bash mode=0o755 SHA256=fed0be3871a6866d80221ac7d57695329ced1d885e956474568b4dbaad8563b2
+ISO_TL07_CAPTURE_HOOK=PASS
+USER_LAUNCH_HOOK=initial_volumes_mounted
+AGP_MANAGER_SHA256=78060ef7d234329d6f3579a3e0ed5a5a8bb5db7f4302a6da9044423532021642 INTEL_GART_BACKEND=ABSENT
+EXCLUSIVE_DRIVER_ALIAS=add-ons/kernel/drivers/dev/graphics/intel_extreme_n150_candidate -> ../../bin/intel_extreme_n150_candidate
+ISO_KERNEL_SHA256=dc7eb88a0613382f741713c83051720c868175e1abc3698be7c5477137277701
+ISO_KERNEL_GOP_PT_LOAD_MARKERS=7
+KERNEL_DEFINITION=n150_gate::sService
+KERNEL_DEFINITION=n150_gate::sGgttService
+KERNEL_DEFINITION=n150_gate::state
+KERNEL_DEFINITION=n150_gate::bindGgtt
+KERNEL_DEFINITION=n150_gate::allocateGgtt
+KERNEL_DEFINITION=n150_gate::mapGgtt
+KERNEL_DEFINITION=n150_gate::attachGgtt
+KERNEL_DEFINITION=n150_gate::detachGgtt
+KERNEL_DEFINITION=n150_gate::controlGgtt
+KERNEL_DEFINITION=n150_gate::mapGgttPage
+KERNEL_DEFINITION=n150_gate::acquire
+KERNEL_DEFINITION=n150_gate::mapConsole
+KERNEL_DEFINITION=n150_gate::confirm
+KERNEL_DEFINITION=n150_gate::finish
+KERNEL_DEFINITION=frame_buffer_console_init_post_vm
+KERNEL_DEFINITION=frame_buffer_console_init_post_modules
+kernel_x86_64 dc7eb88a0613382f741713c83051720c868175e1abc3698be7c5477137277701
+KERNEL_EFI_HANDOFF=inventory+readback importedGop v1 retained-length and poison stores
+KERNEL_GGTT_PUBLICATION=post_vm v2 bytes=64 permit=NULL map bind allocate control attach detach
+KERNEL_SID_PUBLICATION=v1 bytes=16 CPUID RDRAND add_boot_item
+n150_offscreen_review 05967d684b4a51182a3dbecfd4fef26c770cf7ea15e3ffbbaa03691f4c56fe13
+n150_display_owner d84b93776cbef548abc0f35656a41bc89ef5f2e085c08bedc0ac6cd0e6e23f87
+KERNEL_GGTT_CLIENT screenLocked slot_offset 24 v2 bytes=64
+KERNEL_GGTT_CLIENT offerWindows slot_offset 32 v2 bytes=64
+KERNEL_GGTT_CLIENT mapWindow slot_offset 48 v2 bytes=64
+KERNEL_GGTT_CLIENT detachWindow slot_offset 56 v2 bytes=64
+KERNEL_GGTT_CLIENT ticketControl slot_offset 40 v2 bytes=64
+KERNEL_GGTT_CONTROL=claim/holds/return exact selectors=0/1/2
+KERNEL_SID_CLIENT n150_offscreen_review (anonymous namespace)::exerciseOps v1 bytes=16
+KERNEL_SID_CLIENT n150_offscreen_review (anonymous namespace)::launch v1 bytes=16
+KERNEL_SID_CLIENT n150_offscreen_review (anonymous namespace)::report v1 bytes=16
+KERNEL_SID_REFUSALS=launch/profile/final
+intel_extreme_n150_candidate e3a47d1d2d52a7eec44cdeac23ebcaf559ce947f46cf6be34f70e10835789c96
+SID_PANEL_EDGE {'get': 628, 'enter': 749, 'log': 751, 'denied': 665, 'callback': 753, 'puts': [669]}
+KERNEL_SID_CLIENT intel_extreme_n150_candidate device_open v1 bytes=16
+n150_run002 9de02b08a91925576fba633b041d5c80cfa2095c4d63c4060dbe9eeddf57f4b0
+KERNEL_SID_CLIENT n150_run002 (anonymous namespace)::reportControl v1 bytes=16
+n150-candidate-report 2f761075050d241b07f614b4fc88b9baec4459797e4c73c2691a157fa63016fb
+SID_IOCTL=0x4e313508 abi=1 size=24 dispatch+copyout ledger_reads=2
+DEVICE_OPEN_BOOT_EXERCISE=v1 slot_offset=24
+BOOT_EDGES=PASS STATIC_ONLY
+APP_SERVER_SHA256=ada2634256b572e5aa2d057a4122059a40d0ab5fb8e5da91a5b96a790cd43dea
+ISO_NATIVE_MATCH=e3a47d1d2d52a7eec44cdeac23ebcaf559ce947f46cf6be34f70e10835789c96  add-ons/kernel/drivers/bin/intel_extreme_n150_candidate
+ISO_NATIVE_MATCH=9de02b08a91925576fba633b041d5c80cfa2095c4d63c4060dbe9eeddf57f4b0  add-ons/kernel/drivers/bin/n150_run002
+ISO_NATIVE_MATCH=05967d684b4a51182a3dbecfd4fef26c770cf7ea15e3ffbbaa03691f4c56fe13  add-ons/kernel/generic/n150_offscreen_review
+ISO_NATIVE_MATCH=a1c6e6fcf0c5a676f235f714737a92aff569805f9f5747b2a31412a60ac9283d  add-ons/kernel/generic/n150_platform_46d4_contract
+ISO_NATIVE_MATCH=d84b93776cbef548abc0f35656a41bc89ef5f2e085c08bedc0ac6cd0e6e23f87  add-ons/kernel/generic/n150_display_owner
+ISO_NATIVE_MATCH=6d463ad79df402cb7e7145e042d8961584b5b13be32412c17e7cd25452b8f7fa  bin/n150-report
+ISO_NATIVE_MATCH=2f761075050d241b07f614b4fc88b9baec4459797e4c73c2691a157fa63016fb  bin/n150-candidate-report
+ISO_NATIVE_MATCH=6ba2e02dde047ccac5dee55b73acf85a7b796a5b412feba6409b74a4f2d095f7  add-ons/accelerants/intel_extreme.accelerant
+ISO_NATIVE_MATCH=6f279a1acce635da39331988c823aee0a705e9792f02d3ee63207db784820ef4  add-ons/accelerants/intel_extreme_n150.accelerant
+HPKG_UNIQUE_BYTES kernel_x86_64 0 2388377
+HPKG_UNIQUE_BYTES add-ons/kernel/drivers/bin/intel_extreme_n150_candidate 49492181 69467
+HPKG_UNIQUE_BYTES add-ons/kernel/drivers/bin/n150_run002 49562363 25555
+HPKG_UNIQUE_BYTES add-ons/kernel/generic/n150_offscreen_review 52687710 262683
+HPKG_UNIQUE_BYTES add-ons/kernel/generic/n150_platform_46d4_contract 52635736 51259
+HPKG_UNIQUE_BYTES add-ons/kernel/generic/n150_display_owner 52611402 23619
+HPKG_UNIQUE_BYTES bin/n150-report 68271771 13771
+HPKG_UNIQUE_BYTES bin/n150-candidate-report 58514836 45571
+HPKG_UNIQUE_BYTES add-ons/accelerants/intel_extreme.accelerant 40985573 245099
+HPKG_UNIQUE_BYTES add-ons/accelerants/intel_extreme_n150.accelerant 40871429 13083
+IMAGE_REEXTRACTION=PASS REAL_REGISTRATION=NOT_TESTED
