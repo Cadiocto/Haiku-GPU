@@ -152,13 +152,13 @@ int main()
 			case 14: d.windows.eligible=o.eligible=511; break;
 			case 15: d.windows.inventory=o.inventory=1024; break;
 			case 16: d.windows.selected=d.receipt.index=0; break;
-			case 17: d.windows={}; break;
+			case 17: d.windows=decltype(d.windows){}; break;
 			case 18: d.windows.observations[0].stats.metadata=1; break;
 			case 19: d.window.unstable=1; break;
 			case 20: d.windows.reserve="retained"; break;
 			case 21: o.epoch=0; break;
 			case 22: d.reason="stale_grant"; break;
-			case 23: d.receipt={}; break;
+			case 23: d.receipt=decltype(d.receipt){}; break;
 		}
 		assert(!d.matchesGrant(o,127));
 	}
