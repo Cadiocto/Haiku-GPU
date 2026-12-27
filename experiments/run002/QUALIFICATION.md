@@ -1,3 +1,9 @@
+## 2026-12-27 15:23 +05 · RUN002 CP37-D · TL12 · Нативные компоненты №5 в очереди Actions
+
+GitHub Actions 52094404096, attempt 1, SHA 0a32c73b0fc5848e1ca7516faa0fd77cd307d999, статус in_progress. https://github.com/Cadiocto/Haiku-GPU/actions/runs/52094404096 . Изолированная сборка без образа и запуска программ. Далее проверить реальные 8 целей и статус, параллельно тестируется возврат M1.
+
+Ветка fix/intel-extreme-n150. Проверенный родитель 0a32c73b0fc5848e1ca7516faa0fd77cd307d999. PHYSICAL HOLD.
+
 ## 2026-12-27 15:23 +05 · RUN002 CP37-D · TL12 · Нативная проверка вызова app_server
 
 В проверку изолированных компонентов добавлены objdump вызова DesktopQueue::presentCompleted и проверка наличия CPU fallback в AccelerantHWInterface::_CopyBackToFront. bash -n и Python AST rc=0. В #4 контрольный символ потребителя есть, нового пути ещё нет. Запускается только n150-components после проверки очереди. Далее сохранить идентификатор, сверить артефакты и исправить дефекты.
