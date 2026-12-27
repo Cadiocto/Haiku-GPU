@@ -1,3 +1,9 @@
+## 2026-12-27 16:36 +05 · RUN002 CP37-D · TL12 · Идёт основной Live №105
+
+GitHub Actions 52102619739/1, https://github.com/Cadiocto/Haiku-GPU/actions/runs/52102619739, SHA 1fc967a3e32f2faba25226fc45d267890d91b14f, дерево 704686aafebb71b0c0cb851e974ca28cc0f89cb0. Статус in_progress. Повторный запуск не нужен. Локально BCS0, Full Host, CP35 и staging rc=0. Далее сверить результат всех шагов, SHA исходного артефакта и извлечённого ISO, ABI и реальные связи. В случае падения проверить первую причину в журнале задания 161106868070. Это offline-bcs0, загрузка не выполняется.
+
+Ветка fix/intel-extreme-n150. Проверенный родитель 1fc967a3e32f2faba25226fc45d267890d91b14f. №104 HOLD. Физических действий нет.
+
 ## 2026-12-27 16:36 +05 · RUN002 CP37-D · TL12 · Полная проверка хоста пройдена, запуск нативного Live
 
 Проверенный HEAD 224aaafd3292afd232ad428ff846f11216d487ec. Последовательно прошли bash experiments/run002/run-bcs0-host-tests.sh, bash experiments/run002/run-host-tests.sh и replay-cp35.sh с комплектом из review, rc=0 для каждого. Локальные прогоны во время интеграции, включая пересмотренную модель возврата, 812, 133, 32, 624, два новых отказа и актуальный BufferLab. Внешние 400 и 248 с приёмки применимы, реализация возврата с 08bf17e не менялась. В чистом RenkuOS 1bc93cc8 bash experiments/run002/boot/stage-bcs0.sh и git diff --check rc=0. В итоговом SHA требуется повтор полной серии на runner.
