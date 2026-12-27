@@ -135,7 +135,8 @@ public:
 		if (fFront.bits && a<b+fFront.length && b<a+back.length) return Event::Invalid;
 
 		typename Queue::Frame frame{};
-		const auto result=fQueue.poll(now(),maxLate,offline,wait,frame);
+		const auto start=now();
+		const auto result=fQueue.poll(start,maxLate,offline,wait,frame);
 		if (result!=Event::Display) return result;
 		auto* slot=fQueue.find(frame.ticket);
 		if (!fQueue.copyBgra(frame.ticket,fMatrix,back.bits,back.length,back.pitch,back.rotation)) {
@@ -144,7 +145,12 @@ public:
 		}
 		// Conversion can make a frame late. A clock rollback or a failed
 		// target change keeps the same frame at the front for retry.
-		const auto timing=Run002PresentWindow(frame.pts,now(),maxLate,offline,wait);
+		const auto finish=now();
+		const auto timing=Run002PresentWindow(frame.pts,finish,maxLate,offline,wait);
+		if (!offline && finish<start && timing==Run002PresentDecision::OnTime) {
+			slot->state=Queue::State::Ready;
+			return Event::Invalid;
+		}
 		if (timing==Run002PresentDecision::Late) {
 			fQueue.release(frame.ticket);
 			return Event::Late;

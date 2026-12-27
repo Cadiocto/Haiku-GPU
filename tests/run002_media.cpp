@@ -196,6 +196,11 @@ static void checkStaging(AVFrame& frame)
 	player.pause(false);
 	step=-1;
 	assert(show(front)==E::Wait && wait==1 && !swaps);
+	// Both values are inside [PTS, PTS+50). A rollback during conversion
+	// still invalidates the sample and the frame must remain retryable.
+	clock=110;
+	step=-5;
+	assert(show(front)==E::Invalid && !wait && !swaps);
 	step=0;
 	clock=100;
 	accept=false;

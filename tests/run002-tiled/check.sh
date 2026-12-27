@@ -20,6 +20,7 @@ python3 -B tests/run002_app_server_adapter.py --emit-drawing "$work/drawing.inc"
     "$base"/app_server/{N150RenderAdapter,N150TiledRenderer,N150ScreenDamage}.cpp \
     -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=malloc -o "$work/renderer"
 "$work/renderer" --scroll
+"$work/renderer" --rotated-scroll
 "$work/renderer"
 if "$cxx" -dM -E -x c++ /dev/null | grep '^#define __SSE2__ ' >/dev/null; then
     "$cxx" "${flags[@]}" tests/run002-tiled/front-order.cpp \

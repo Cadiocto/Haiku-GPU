@@ -88,6 +88,7 @@ private:
 	struct Slot {
 		LinearStorage storage{};
 		State state=State::Free;
+		bool observing=false;
 		uint64_t serial=0;
 		int64_t pts=0;
 		Producer producer{};
@@ -173,7 +174,14 @@ public:
 	Completion completeFenced(Ticket ticket,const uint8_t* reference,size_t bytes)
 	{
 		auto* s=writer(ticket);
-		if (!s || !s->producer.observe) return Completion::Invalid;
+		if (!s || !s->producer.observe || s->observing) return Completion::Invalid;
+		// A synchronous callback may re-enter the queue. A nested poll
+		// must not retire this ticket ahead of the outer observation.
+		struct Scope {
+			bool& active;
+			~Scope() { active=false; }
+		} scope{s->observing};
+		s->observing=true;
 		const auto status=s->producer.observe(s->producer.cookie,ticket,s->storage);
 		if (status!=Status::CpuVisible && status!=Status::FailedAndRetired)
 			return Completion::Pending;

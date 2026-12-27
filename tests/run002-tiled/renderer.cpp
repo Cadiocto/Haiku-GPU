@@ -13,6 +13,7 @@
 
 using namespace n150_render;
 void testDesktopDrawing(bool&,bool&,bool&,const unsigned&,const unsigned&,const unsigned&);
+void testRotatedScroll(bool&,bool&,const unsigned&);
 namespace {
 constexpr int kFd=51;
 device_hooks* hooks=nullptr;
@@ -291,6 +292,11 @@ int main(int argc,char** argv)
 	g=&fake;
 	CopyJob job(platform());
 	g->job=&job;
+	if (argc==2 && !strcmp(argv[1],"--rotated-scroll")) {
+		testRotatedScroll(loseCopyAck,unknownCopy,attempts);
+		clean();
+		return 0;
+	}
 	if (argc==2 && !strcmp(argv[1],"--scroll")) {
 		scrollMatrix();
 		return 0;

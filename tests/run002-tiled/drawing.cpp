@@ -222,3 +222,75 @@ void testDesktopDrawing(bool& waiting,bool& loseAck,bool& unknown,const unsigned
 	puts("PASS TL13 patched DrawingEngine -> AccelerantHWInterface -> desktop queue -> render-v1"
 		" -> CopyJob, READY only, alpha, clipping, overlap, fallback without replay, model");
 }
+
+// Production DrawingEngine methods and render-v1 with a simulated CopyJob.
+// Compare every frame against independent clipping and a pre-scroll snapshot.
+// The compositor splits damage around a stationary 13 x 11 software cursor.
+void testRotatedScroll(bool& loseAck,bool& unknown,const unsigned& attempts)
+{
+	using namespace n150_render;
+	using Clock=std::chrono::steady_clock;
+	constexpr int width=1920,height=1200,w=192,h=112,frames=40;
+	const Rect region[]={{0,0,w,43},{0,43,61,11},{74,43,w-74,11},{0,54,w,h-54}};
+	for (unsigned rotation:{90,270}) {
+		AccelerantHWInterface hw;
+		hw.fRotation=rotation;
+		auto& queue=hw.fDesktopQueue;
+		const auto logical=desktop_view(&hw.back),front=desktop_view(&hw.front);
+		Painter painter;
+		DrawingEngine engine{&painter,&hw};
+		auto& back=hw.back.data;
+		for (int y=0;y<h;++y) for (int x=0;x<w;++x)
+			back[width*y+x]=0xff000000u|uint32_t(y*257+x);
+		auto expected=back,panel=hw.front.data;
+		std::vector<uint32_t> snapshot(w*h);
+		std::vector<int64_t> wall,publish;
+		for (int n=0;n<=frames;++n) {
+			const int dx=(n&1) ? 17:-13,dy=(n&2) ? 7:-9;
+			const rgb_color color{uint8_t(n),0x51,0xef,0xff};
+			painter.region.clip={4,2,56,28};
+			for (int y=2;y<=28;++y) for (int x=4;x<=56;++x)
+				expected[y*width+x]=0xff0051efu|(uint32_t(n)<<16);
+			for (int y=0;y<h;++y)
+				std::copy_n(expected.data()+y*width,w,snapshot.data()+y*w);
+			for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
+				const int sx=x-dx,sy=y-dy;
+				if (sx>=0 && sx<=169 && sy>=0 && sy<=99)
+					expected[y*width+x]=snapshot[sy*w+sx];
+				if (x>=61 && x<74 && y>=43 && y<54) continue;
+				const int at=rotation==90 ? x*height+height-1-y:(width-1-x)*height+y;
+				panel[at]=expected[y*width+x];
+			}
+
+			const auto before=attempts;
+			loseAck=n==frames;
+			const auto start=Clock::now();
+			engine.FillRect({-10,-9,73,39},color);
+			const auto touched=engine.CopyRect({-3,-4,169,99},dx,dy);
+			const auto drawn=Clock::now();
+			DesktopQueue::Receipt out{};
+			const auto result=queue.presentCompleted(logical,front,rotation,1,{1,true},region,4,out);
+			const auto finish=Clock::now();
+			assert(result==DesktopQueue::Transfer::Published && out.pixels==w*h-13*11);
+			assert(touched.right==169+dx && touched.bottom==99+dy && !engine.stock && !painter.stock);
+			assert(back==expected && hw.front.data==panel);
+			if (n==frames) {
+				assert(!queue.active() && unknown && !loseAck && attempts==before+2);
+				assert(queue.counts().backendFailures==1 && queue.counts().cpuTiles);
+				break;
+			}
+			assert(queue.active() && !unknown && !queue.counts().cpuTiles);
+			wall.push_back(std::chrono::duration_cast<std::chrono::nanoseconds>(finish-start).count());
+			publish.push_back(std::chrono::duration_cast<std::chrono::nanoseconds>(finish-drawn).count());
+		}
+		assert(queue.close());
+		unknown=false;
+		std::sort(wall.begin(),wall.end());
+		std::sort(publish.begin(),publish.end());
+		printf("PASS TL14 host model rotation=%u frames=40 + 1 lost ACK, clipped Fill/Copy,"
+			" cursor hole and exact full buffers, draw_to_front_us p50=%lld p95=%lld"
+			" front_only_us p50=%lld p95=%lld (no GPU or vblank)\n",rotation,
+			(long long)wall[19]/1000,(long long)wall[37]/1000,
+			(long long)publish[19]/1000,(long long)publish[37]/1000);
+	}
+}

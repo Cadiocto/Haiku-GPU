@@ -108,6 +108,43 @@ static void checkFence(const LinearStorage (&pool)[3],const uint8_t* ref,size_t 
 	assert(!queue.copyBgra(t,M::Limited709,pixels,sizeof(pixels),24));
 }
 
+// A producer may synchronously enter the callback chain again. A nested
+// observation must never publish storage that the outer observer still owns.
+static void checkReentry(const LinearStorage (&pool)[3],const uint8_t* ref,size_t bytes)
+{
+	using C=Queue::Completion;
+	using S=Queue::Status;
+	Queue queue;
+	struct Nested {
+		Queue& queue;
+		const uint8_t* ref;
+		size_t bytes;
+		unsigned calls=0;
+		C inner=C::Ready;
+	} owner{queue,ref,bytes};
+	const Queue::Producer producer{&owner,[](void* cookie,Queue::Ticket ticket,
+		const LinearStorage&) {
+		auto& f=*static_cast<Nested*>(cookie);
+		if (++f.calls==1) {
+			f.inner=f.queue.completeFenced(ticket,f.ref,f.bytes);
+			return S::Pending;
+		}
+		return S::CpuVisible;
+	}};
+	Queue::Ticket t;
+	LinearStorage slot{};
+	Queue::Frame frame{};
+	int64_t wait=0;
+	assert(queue.configure(pool) && queue.beginFenced(7,producer,t,slot));
+	assert(queue.completeFenced(t,ref,bytes)==C::Pending);
+	assert(owner.inner==C::Invalid && owner.calls==1);
+	assert(queue.poll(7,50,false,wait,frame)==Queue::Event::Pending && !frame.base);
+	assert(!queue.cancel(t) && !queue.close());
+	assert(queue.completeFenced(t,ref,bytes)==C::Ready && owner.calls==2);
+	assert(queue.poll(7,50,false,wait,frame)==Queue::Event::Display && frame.base==slot.base);
+	assert(queue.release(frame.ticket) && queue.close());
+}
+
 static void checkQueue(bool p010)
 {
 	// Odd size, two distinct pitches, nonzero offsets and untouched padding.
@@ -135,6 +172,7 @@ static void checkQueue(bool p010)
 		assert(matchesPlanar420(pool[i],reference,bytes));
 	}
 	checkFence(pool,reference,bytes);
+	checkReentry(pool,reference,bytes);
 	for (size_t sample=0;sample<27;++sample) {
 		reference[sample*component]^=1;
 		assert(!matchesPlanar420(pool[0],reference,bytes));
