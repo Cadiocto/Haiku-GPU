@@ -423,8 +423,10 @@ static void stream(char* path,const char* codec,bool ten)
 		av_frame_unref(raw);
 		driver.pending=true;
 		assert(n150_va_advance(&playback)==R::Pending && held->hw_frames_ctx && driver.reads==i);
+		assert(playback.lastTransfer()==Output::Transfer::None);
 		driver.pending=false;
 		assert(n150_va_advance(&playback)==R::Queued && !held->buf[0] && driver.reads==i+1);
+		assert(playback.lastTransfer()==Output::Transfer::Direct);
 		const auto rot=i%2 ? VideoRotation::Left : VideoRotation::Right;
 		Output::Bitmap back{bitmap[shown%2],sizeof(bitmap[0]),4*h,rot};
 		int64_t now=pts,wait=-1;
@@ -470,9 +472,9 @@ static void stream(char* path,const char* codec,bool ten)
 		&& !driver.bufferCount && !driver.mapped && !driver.image);
 	std::sort(elapsed,elapsed+frames);
 	printf("PASS synthetic VA %s %s VLD=%u slice_bytes=%u reorder_edges=%u displayed=%u "
-		"injected_late=%u surfaces=%u/%u worker_us_p50=%lld p95=%lld\n",codec,
+		"injected_late=%u surfaces=%u/%u worker_us_p50=%lld p95=%lld direct=%u\n",codec,
 		ten ? "P010" : "NV12",driver.issued,driver.sliceBytes,reordered,shown,dropped,
-		driver.freed,driver.allocated,(long long)elapsed[7],(long long)elapsed[15]);
+		driver.freed,driver.allocated,(long long)elapsed[7],(long long)elapsed[15],driver.reads);
 }
 
 static VAStatus stuck(VADriverContextP,VAConfigID) { return VA_STATUS_ERROR_OPERATION_FAILED; }

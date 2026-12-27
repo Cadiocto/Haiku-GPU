@@ -13,6 +13,7 @@ using namespace n150_media;
 using Player=VaPlayback<1>;
 using R=Player::Result;
 using E=Player::Event;
+using T=Player::Transfer;
 
 // Coded size 16x8, visible 5x3, deliberately padded transfers.
 struct Fixture {
@@ -238,6 +239,7 @@ static void run(bool ten)
 	assert(f.maps==0 && f.destroys==2);
 	enqueue(10);
 	assert(p.advance()==R::Queued && f.maps==1 && f.unmaps==1);
+	assert(p.lastTransfer()==T::Staged); // visible 5x3 differs from coded 16x8
 	acquire();
 	assert(!p.submit(9,src));
 	enqueue(12);
@@ -273,11 +275,64 @@ static void run(bool ten)
 	assert(!p.close([](Player::Bitmap) { return false; }));
 	assert(p.close(detach));
 	assert(p.configure(slots,matrix,pool) && p.close(detach));
+	assert(f.maps==f.unmaps && f.destroys==5);
+
+	// Match the entire coded allocation in a queue slot with distinct
+	// pitches, leading, interplane and trailing padding. No temporary
+	// image-sized CPU allocation or second CPU copy should be necessary.
+	alignas(16) uint8_t direct[640], rgb[16*8*4];
+	std::memset(direct,0xa5,sizeof(direct));
+	LinearStorage full[]={{direct,sizeof(direct),{624,16,368,16,8,40,64,ten}}};
+	assert(p.configure(full,matrix,pool));
+	auto next=[&](int64_t pts) {
+		acquire();
+		src->width=16;
+		src->height=8;
+		enqueue(pts);
+		assert(p.lastTransfer()==T::None);
+	};
+	// A failed direct writer must not become visible, claim a reference
+	// match, retry on a second transfer path or advance the PTS watermark.
+	for (f.fault=1;f.fault<=4;++f.fault) {
+		next(100-f.fault);
+		const auto before=f.syncs;
+		assert(p.advance()==R::CopyError && f.syncs==before+1 && held->hw_frames_ctx
+			&& p.lastTransfer()==T::None && !f.mapped && !f.image);
+		assert(!p.close(detach) && p.advance()==R::Discarded && !held->buf[0]);
+	}
+	f.fault=0;
+	next(30);
+	f.status=VA_STATUS_ERROR_TIMEDOUT;
+	assert(p.advance()==R::Pending && p.lastTransfer()==T::None);
+	for (auto v:direct) assert(v==0xa5);
+	f.status=VA_STATUS_SUCCESS;
+	const auto maps=f.maps;
+	assert(p.advance()==R::Queued && f.maps==maps+1 && p.lastTransfer()==T::Direct);
+	assert(!held->buf[0] && !held->hw_frames_ctx && !f.image && !f.mapped);
+	uint8_t expected[sizeof(direct)];
+	std::memset(expected,0xa5,sizeof(expected));
+	for (unsigned y=0;y<12;++y)
+		std::memcpy(expected+(y<8 ? 16+y*40 : 368+(y-8)*64),f.pixels+y*64,ten ? 32 : 16);
+	assert(!std::memcmp(expected,direct,sizeof(direct)));
+	next(31);
+	assert(p.advance()==R::Full && p.lastTransfer()==T::Staged && !held->hw_frames_ctx);
+	assert(p.advance()==R::Full && f.maps==maps+2 && !std::memcmp(expected,direct,sizeof(direct)));
+	assert(p.present({rgb,sizeof(rgb),16*4},[] { return 30; },5000,false,wait,
+		[](Player::Bitmap,int64_t stamp) { return stamp==30; })==E::Display);
+	assert(p.advance()==R::Queued && f.maps==maps+2 && p.lastTransfer()==T::Staged);
+	assert(p.close(detach));
+	// Visible spans fit, full final pitch does not. Use staging and keep
+	// the bytes beyond the owner's mapping untouched.
+	full[0].mapped=full[0].layout.bytes=600;
+	assert(p.configure(full,matrix,pool));
+	next(1);
+	assert(p.advance()==R::Queued && p.lastTransfer()==T::Staged);
+	assert(!std::memcmp(expected,direct,sizeof(direct)) && p.close(detach));
 	av_frame_free(&held);
 	av_frame_free(&src);
 	av_buffer_unref(&pool);
 	av_buffer_unref(&dev);
-	assert(!f.acquired && f.maps==f.unmaps && f.destroys==5);
+	assert(!f.acquired && f.maps==f.unmaps && f.destroys==10);
 	std::printf("PASS %s VA id=%u probes=%u maps=%u unmaps=%u images_destroyed=%u\n",
 		ten ? "P010" : "NV12",f.id(),f.probes,f.maps,f.unmaps,f.destroys);
 }

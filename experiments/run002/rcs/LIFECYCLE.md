@@ -121,6 +121,14 @@ private image after each of 64 GL reads. The mock test also injects
 bad PPGTT permissions, scratch and batch changes, modified output and
 receipt pages, failed control transfers, failed revocation and lost fences.
 
+TL14 also holds the active state across synchronous control callbacks.
+A nested finish during lease release previously consumed the lease and
+left the outer call requesting a retry with a stale ticket. The host test
+tries nested submit, finish and rollback at seven boundaries from map
+through failed and successful release. Each lease has one outer decision
+and a retry after successful fence observation never waits a second time.
+The caller still serializes operations across threads.
+
 This is a CPU copy into an OpenGL buffer on Mesa llvmpipe. No GPU binds
 the BufferLab area. No GEM, i915 or Iris ABI is advertised. The remaining
 native step is an owner-controlled BO binding with independent context

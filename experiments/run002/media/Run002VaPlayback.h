@@ -3,6 +3,7 @@
 #define RENKU_RUN002_VA_PLAYBACK_H
 
 #include "Run002CopySurface.h"
+#include <limits.h>
 extern "C" {
 #include <libavutil/hwcontext_vaapi.h>
 }
@@ -22,6 +23,7 @@ public:
 	enum class Result {
 		Empty, Pending, SyncError, Discarded, CopyError, Full, Invalid, Queued
 	};
+	enum class Transfer { None, Direct, Staged };
 
 	explicit VaPlayback(AVFrame& slot) : fSlot(slot) {}
 	~VaPlayback() { av_buffer_unref(&fPool); }
@@ -55,6 +57,10 @@ public:
 		}
 		fDisplay=device->display;
 		fStatus=VA_STATUS_ERROR_INVALID_SURFACE;
+		fTransfer=Transfer::None;
+		fDirect=frames->width==int(x.width) && frames->height==int(x.height);
+		for (const auto& dst:storage)
+			fDirect=fDirect && fitsTransfer(dst);
 		fLayout=x;
 		fMatrix=matrix;
 		return true;
@@ -89,6 +95,7 @@ public:
 			if (av_frame_ref(&fSlot,frame)<0) return false;
 			fSurface=VASurfaceID(id);
 			fStatus=VA_STATUS_ERROR_INVALID_SURFACE;
+			fTransfer=Transfer::None;
 			fPts=pts;
 			fDiscard=false;
 			return true;
@@ -110,6 +117,22 @@ public:
 				return Result::SyncError;
 			}
 			if (fDiscard) return finish(Result::Discarded);
+			// A synchronous VA download can fill a free playback slot
+			// directly. Do not retry an uncertain transfer via staging.
+			if (fDirect) {
+				const auto result=fPlayer.writeSlot(fPts,[&](const LinearStorage& dst) {
+					return download(dst);
+				});
+				if (result==Player::Push::Accepted) {
+					fLastPts=fPts;
+					fTransfer=Transfer::Direct;
+					return finish(Result::Queued);
+				}
+				if (result!=Player::Push::Full) {
+					fDiscard=true;
+					return Result::CopyError;
+				}
+			}
 			const auto format=fLayout.p010 ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12;
 			if (Run002EnsureCpuFrame(&fSlot,format)<0) {
 				// FFmpeg may have failed its own VA sync. Reconfirm
@@ -117,6 +140,7 @@ public:
 				fDiscard=true;
 				return Result::CopyError;
 			}
+			fTransfer=Transfer::Staged;
 		}
 		// On backpressure retain the transferred CPU frame, avoiding both
 		// another download and an unnecessary pin on the VA decoder pool.
@@ -128,6 +152,7 @@ public:
 	}
 
 	VAStatus lastSync() const { return fStatus; }
+	Transfer lastTransfer() const { return fTransfer; }
 	void pause(bool paused) { fPlayer.pause(paused); }
 	void seek()
 	{
@@ -155,6 +180,44 @@ public:
 	}
 
 private:
+	static bool fitsTransfer(const LinearStorage& dst)
+	{
+		// configure already checked both visible spans. FFmpeg uses signed
+		// linesizes and advances by the full pitch even on the final row.
+		const auto& x=dst.layout;
+		return x.yPitch<=INT_MAX && x.uvPitch<=INT_MAX
+			&& (!x.p010 || !(reinterpret_cast<uintptr_t>(dst.base)&1))
+			&& uint64_t(x.height)*x.yPitch<=x.uvOffset-x.yOffset
+			&& uint64_t((x.height+1)/2)*x.uvPitch<=x.bytes-x.uvOffset;
+	}
+
+	bool download(const LinearStorage& dst)
+	{
+		// FFmpeg 6.1.5 uses dst->buf[0] to distinguish caller-provided
+		// storage from an allocation request. The queue retains ownership
+		// during this call, including failure and destruction of the view.
+		const auto& x=dst.layout;
+		auto* view=av_frame_alloc();
+		if (!view) return false;
+		view->buf[0]=av_buffer_create(dst.base,x.bytes,[](void*,uint8_t*) {},nullptr,0);
+		view->format=x.p010 ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12;
+		view->width=x.width;
+		view->height=x.height;
+		view->data[0]=dst.base+x.yOffset;
+		view->data[1]=dst.base+x.uvOffset;
+		view->linesize[0]=int(x.yPitch);
+		view->linesize[1]=int(x.uvPitch);
+		const bool ok=view->buf[0] && Run002CpuPlanes(view)
+			&& av_hwframe_transfer_data(view,&fSlot,0)>=0
+			&& view->data[0]==dst.base+x.yOffset && view->data[1]==dst.base+x.uvOffset
+			&& view->linesize[0]==int(x.yPitch) && view->linesize[1]==int(x.uvPitch)
+			&& view->width==int(x.width) && view->height==int(x.height)
+			&& view->format==(x.p010 ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12)
+			&& !view->hw_frames_ctx && Run002CpuPlanes(view);
+		av_frame_free(&view);
+		return ok;
+	}
+
 	Result finish(Result result) { av_frame_unref(&fSlot); return result; }
 	Player fPlayer{};
 	AVFrame& fSlot;
@@ -162,10 +225,11 @@ private:
 	VADisplay fDisplay=nullptr;
 	VASurfaceID fSurface=VA_INVALID_SURFACE;
 	VAStatus fStatus=VA_STATUS_ERROR_INVALID_SURFACE;
+	Transfer fTransfer=Transfer::None;
 	LinearSurface fLayout{};
 	SdrMatrix fMatrix=SdrMatrix::Limited709;
 	int64_t fLastPts=-1, fPts=0;
-	bool fDiscard=false;
+	bool fDiscard=false, fDirect=false;
 };
 
 }

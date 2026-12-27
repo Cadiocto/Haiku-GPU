@@ -114,7 +114,7 @@ public:
 
 private:
 	static constexpr size_t kBytes=3*4*sizeof(uint32_t);
-	enum class State { Idle, Mapped, Sealed, Submitting, Waiting, Polling, Ready, Lost };
+	enum class State { Idle, Mapped, Sealed, Control, Submitting, Waiting, Polling, Ready, Lost };
 	State fState=State::Idle;
 	ReferenceLab fLab{};
 	n150_buffer_cpu_lease fLease{};
@@ -123,7 +123,14 @@ private:
 
 	template<class T> bool control(uint32_t op,T& arg)
 	{
-		return fLab.control(fLab.cookie,op,&arg,sizeof(arg))==0;
+		// Treat transport callbacks like draw and wait. A nested finish
+		// inside RELEASE must not consume the lease while the outer owner
+		// is still deciding whether it needs a retry.
+		const auto previous=fState;
+		fState=State::Control;
+		const auto result=fLab.control(fLab.cookie,op,&arg,sizeof(arg));
+		fState=previous;
+		return result==0;
 	}
 	bool release()
 	{

@@ -187,6 +187,29 @@ pixels and row padding, and check timeout, seek, copy failure, backpressure
 and close. The upstream VA API and FFmpeg sources retain their respective
 licenses. The build does not install or redistribute libraries.
 
+### TL14 direct download to the playback queue
+
+When the coded and visible extents match and every destination holds full
+strides, the serialized worker reserves a free CPU slot after successful
+VA synchronization. A short-lived AVFrame wraps its two mapped planes.
+[FFmpeg transfer](https://github.com/FFmpeg/FFmpeg/blob/a44ab44236a99ae26594fb3e14fe0c956210673d/libavutil/hwcontext.c)
+uses the provided buffer and the
+[VAAPI backend](https://github.com/FFmpeg/FFmpeg/blob/a44ab44236a99ae26594fb3e14fe0c956210673d/libavutil/hwcontext_vaapi.c)
+copies into that frame synchronously. The queue retains the mapping and
+publishes it only after successful transfer and layout validation.
+This avoids one additional full-frame CPU copy. The VA image download,
+SDR conversion and display bitmap still consume bandwidth.
+
+`lastTransfer()` distinguishes direct and staged downloads. The staged
+path handles oversized coded surfaces, incomplete final strides and full
+queues, freeing the VA reference while preserving the CPU frame on a
+full queue. A failed transfer cancels its writer and restores the previous
+timestamp. The source remains discard-only until synchronization succeeds.
+There is no second transfer attempt. The NV12 and P010 fixtures check
+padding, four injected transfer failures with decreasing retry timestamps,
+and transitions between direct and staged output. The seven compressed
+stream cases also require direct transfer on each synthetic VA frame.
+
 The synthetic driver generates test pixels. No compressed stream passes
 through a hardware decoder here. The next integration requires the native
 KMD, compatible iHD backend, verified per-profile capabilities and the

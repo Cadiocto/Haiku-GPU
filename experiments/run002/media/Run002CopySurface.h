@@ -63,6 +63,8 @@ inline bool copyCpuSurface(AVFrame* frame,const LinearStorage& dst)
 	return true;
 }
 
+template<size_t Count> class VaPlayback;
+
 // Serialized CPU playback, separate from the independent-reference test path.
 // Supply CPU AVFrames after decoder reordering and copyback. Only this adapter
 // owns the queue. It cannot admit pending asynchronous writes or report a
@@ -92,13 +94,26 @@ public:
 
 	Push push(int64_t pts,AVFrame* decoded)
 	{
+		return writeSlot(pts,[&](const LinearStorage& output) {
+			return copyCpuSurface(decoded,output);
+		});
+	}
+
+private:
+	friend class VaPlayback<Count>;
+
+	// Only the two synchronous producers may publish unchecked playback
+	// frames. A failed transfer must retire its ticket without advancing PTS.
+	template<class Writer>
+	Push writeSlot(int64_t pts,Writer write)
+	{
 		const auto previous=fQueue.fLastPts;
 		if (!fQueue.fConfigured || pts<0 || pts<previous || fQueue.fSerial==UINT64_MAX)
 			return Push::Invalid;
 		typename Queue::Ticket ticket;
 		LinearStorage output{};
 		if (!fQueue.begin(pts,ticket,output)) return Push::Full;
-		if (!copyCpuSurface(decoded,output)) {
+		if (!write(output)) {
 			fQueue.cancel(ticket);
 			fQueue.fLastPts=previous;
 			return Push::Invalid;
@@ -107,6 +122,7 @@ public:
 		return Push::Accepted;
 	}
 
+public:
 	// Supply a spare B_RGB32 bitmap. A successful swap commits the new target
 	// and ends all reads from the old bitmap. Failed swaps leave it displayed.
 	template<class Clock,class Swap>

@@ -31,6 +31,31 @@ struct FakeDraw {
 	}
 };
 
+struct NestedControl {
+	Lab& lab;
+	const ReferenceImage& image;
+	RcsReferenceUpload upload{};
+	ReferenceTicket ticket{};
+	unsigned calls=0;
+	bool inside=false;
+
+	static int32_t control(void* cookie,uint32_t op,void* arg,size_t size)
+	{
+		auto& self=*static_cast<NestedControl*>(cookie);
+		assert(!self.inside);
+		self.inside=true;
+		++self.calls;
+		ReferenceTicket other{};
+		const auto io=self.lab.transport();
+		assert(self.upload.finish(self.ticket)==UploadStatus::Stale);
+		assert(!self.upload.rollback());
+		assert(self.upload.submit(io,0,offset,self.image,nullptr,nullptr,other)==UploadStatus::Busy);
+		const auto result=io.control(io.cookie,op,arg,size);
+		self.inside=false;
+		return result;
+	}
+};
+
 int main()
 {
 	alignas(4096) static uint64_t storage[kRcsVmPages][512];
@@ -38,6 +63,26 @@ int main()
 	for (unsigned i=0;i<kRcsVmPages;++i) pages[i]={storage[i],0x800000+i*4096};
 	const ReferenceImage image{pages,3,2,511,79};
 	assert(stageRcsProof(pages,image.pat,image.variant,nullptr,0,image.sequence,image.nonce));
+	{
+		Lab a;
+		const auto bo=a.allocate();
+		assert(a.write(bo,2)==B_OK);
+		NestedControl owner{a,image};
+		FakeDraw fake;
+		fake.status=ReferenceWait::Signaled;
+		const ReferenceLab io{&owner,NestedControl::control};
+		assert(owner.upload.submit(io,bo,offset+4,image,FakeDraw::draw,&fake,owner.ticket)
+			==UploadStatus::Rejected && owner.calls==2 && !views);
+		assert(owner.upload.submit(io,bo,offset,image,FakeDraw::draw,&fake,owner.ticket)
+			==UploadStatus::Queued && owner.calls==5 && views==1);
+		revokeFault=true;
+		assert(owner.upload.finish(owner.ticket)==UploadStatus::RetryRelease
+			&& owner.calls==6 && views==1 && fake.waits==1);
+		revokeFault=false;
+		assert(owner.upload.finish(owner.ticket)==UploadStatus::Complete
+			&& owner.calls==7 && !views && fake.waits==1);
+		assert(owner.upload.finish(owner.ticket)==UploadStatus::Stale && a.drop(bo)==B_OK);
+	}
 	{
 		Lab a,b;
 		const auto bo=a.allocate();
@@ -116,5 +161,5 @@ int main()
 	}
 	assert(!views && !active);
 	puts("PASS BufferLab / RCS host upload, 5 image mutations, cross-open and bounds, "
-		"6 transfer faults, pending, stale, revoke retry, lost fences");
+		"6 transfer faults, pending, stale, revoke retry, lost fences, 7 nested controls");
 }
