@@ -1,0 +1,7 @@
+fixed13-reset exact rc=1 HOST MODEL ONLY total=34 positive_controls=8 negative=26 failed=25
+probe1-reset exact rc=0 HOST MODEL ONLY total=34 positive_controls=8 negative=26 failed=0
+probe2-reset exact rc=0 HOST MODEL ONLY total=34 positive_controls=8 negative=26 failed=0
+fixed13-late exact rc=1 HOST MODEL ONLY total=20 positive_controls=5 negative=15 failed=15
+probe1-late exact rc=1 HOST MODEL ONLY total=20 positive_controls=5 negative=15 failed=3
+probe2-late exact rc=0 HOST MODEL ONLY total=20 positive_controls=5 negative=15 failed=0
+40
