@@ -1,0 +1,38 @@
+probe LOAD controls 4/4. LOAD on changed state 40 /44
+probe 10 full traces matched expected observations
+trial LOAD controls 4/4. LOAD on changed state 0 /44
+trial 10 full traces matched expected observations
+continued LOAD controls 4/4. LOAD on changed state 0 /44
+44 rejected before LOAD, after four descriptor words. All 44 retained resources.
+Output host/prior103
+probe complete
+trial complete
+continued complete
+PASS TL10 all 133 return sessions, CLI, V1-V4, shell capture and SID-joined syslog
+probe LOAD controls 4/4. LOAD on changed state 40 /44
+probe 10 full traces matched expected observations
+trial LOAD controls 4/4. LOAD on changed state 0 /44
+trial 10 full traces matched expected observations
+continued LOAD controls 4/4. LOAD on changed state 0 /44
+44 rejected before LOAD, after four descriptor words. All 44 retained resources.
+1 HARDWARE_PASSED 82593b1e667f8d85f286ef7c72a8938c7da1e144188d067db9ee7a07c4541d55
+2 HARDWARE_PASSED 82593b1e667f8d85f286ef7c72a8938c7da1e144188d067db9ee7a07c4541d55
+0 HARDWARE_PASSED 82593b1e667f8d85f286ef7c72a8938c7da1e144188d067db9ee7a07c4541d55
+4 HARDWARE_PASSED 82593b1e667f8d85f286ef7c72a8938c7da1e144188d067db9ee7a07c4541d55
+7 QUARANTINED 9ec8987844726849d90607ffdfdf7d0cdaaec1d2f58869612a5419ad1412ea51
+8 QUARANTINED 9ec8987844726849d90607ffdfdf7d0cdaaec1d2f58869612a5419ad1412ea51
+9 QUARANTINED 9ec8987844726849d90607ffdfdf7d0cdaaec1d2f58869612a5419ad1412ea51
+10 QUARANTINED 9ec8987844726849d90607ffdfdf7d0cdaaec1d2f58869612a5419ad1412ea51
+11 QUARANTINED 9ec8987844726849d90607ffdfdf7d0cdaaec1d2f58869612a5419ad1412ea51
+12 QUARANTINED 9ec8987844726849d90607ffdfdf7d0cdaaec1d2f58869612a5419ad1412ea51
+Counter({'FAILED': 84, 'QUARANTINED': 26, 'HARDWARE_PASSED': 22, 'BLOCKED': 1})
+group (0, 1, 2, 4) different bundles 1
+group (7, 8, 9, 10, 11, 12) different bundles 1
+Original observations reproduced. No hardware authorization.
+cea1e430ae9d41fe81b9d339da04bfe4ccd2dfe25e8e1fec8572e73c3f4a06ff  prior103/continued.log
+dd5a728a1b56893f4cb303b3b1c6a7832d1d34a1061882678e29707f199cc65d  prior103/primary.log
+f0e58a14fe318005c8994378c64f8a1e9395ab644e719bc861dd9829e847ffa9  prior103/primary.return
+0f9a3c63860568e414ff6e89728110586bb7263523c41c0aec39cc75ff5e8df7  prior103/probe.log
+c3cbd5616a53de9107192676966ecdbbf4f51c4d9e5f4e207e3948763e21d400  prior103/trial.log
+82236a31f26fda13002a311e04a5d365256f33e206baa376c6e6a3792f4bd545  repro.log
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  repro.rc
