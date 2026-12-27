@@ -22,6 +22,8 @@ public:
 	BcsPollingBinding& operator=(const BcsPollingBinding&)=delete;
 	bool bind(uint64_t hwspGgtt);
 	bool restore(); // exceptional teardown still requires real idle/coherency proof
+	uint32_t savedHws() const { return fOldHws; }
+	uint32_t savedCursor() const { return fOldCursor; }
 	bool installed() const { return fInstalled; }
 	bool retained() const { return fHwsAttempted || fCursorAttempted; }
 private:

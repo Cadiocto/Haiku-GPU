@@ -55,13 +55,16 @@ BcsDispatchResult dispatchBcs(BcsLifetime& state, BcsLifetime::Ticket ticket,
 		profile.port1Low, profile.port1High, profile.port0Low, profile.port0High, profile.load
 	};
 	const uint32_t values[] = {0, 0, uint32_t(descriptor), uint32_t(descriptor >> 32), 1};
+	bool loadAccepted=false;
 	for (unsigned i = 0; i < 5; i++) {
 		if (!allowed())
 			break;
 		result.attemptedWrites++;
 		if (i == 4)
 			result.loadAttempted = true;
-		if (!broker.write32(broker.cookie, registers[i], values[i]) || !allowed())
+		if (!broker.write32(broker.cookie, registers[i], values[i])) break;
+		loadAccepted=i==4;
+		if (!allowed())
 			break;
 		if (i == 4) {
 			result.state = BcsDispatchState::Published;
@@ -69,8 +72,14 @@ BcsDispatchResult dispatchBcs(BcsLifetime& state, BcsLifetime::Ticket ticket,
 			return result;
 		}
 	}
-	// Once publication state has begun, failure is never interpreted as an
-	// idle engine. No speculative reuse or reconfiguration on this path.
+	// A refused write32 may have reached MMIO. Only its serialized
+	// provider knows whether the actual LOAD store was ever attempted.
+	// Keep every page pinned through a separate park and detach, even
+	// for a proven withdrawal. Never reconstruct a lost receipt.
+	if (!loadAccepted && state.withdraw(ticket,broker.cookie,broker.withdraw)) {
+		result.state=BcsDispatchState::Withdrawn;
+		return result;
+	}
 	state.timeout(ticket);
 	result.state = BcsDispatchState::Quarantined;
 	return result;

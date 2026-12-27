@@ -107,6 +107,7 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	fEverPublished = fSafeRetired = false;
 	// Multiplication by an odd number permutes the 32-bit sequence space.
 	// Skip sentinel collisions by consuming and cancelling those tickets.
+	fReceiptIssue=ReceiptIssue::None;
 	fNonce = fTicket.sequence * UINT32_C(0x9e3779b9);
 	const auto fail = [&](const char* where,int32_t status=B_BAD_DATA) {
 		observer.fail(JobRefusal::Stage,where,status);
@@ -188,6 +189,11 @@ JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs,const JobObserver
 		[](void* opaque,uint32_t reg,uint32_t data) {
 			const auto& p = static_cast<CopyJob*>(opaque)->fPlatform;
 			return p.broker.write32(p.broker.cookie,reg,data);
+		},[](void* opaque) {
+			auto& job=*static_cast<CopyJob*>(opaque);
+			const auto& p=job.fPlatform;
+			return p.broker.withdraw && p.dma.stillUsable(p.dma.cookie)
+				&& p.broker.withdraw(p.broker.cookie);
 		}};
 	const auto r = dispatchBcs(fLifetime,fTicket,fProof.lease,fProof.profile,
 		fPlan,guarded,deadlineUs,fLastClock);
@@ -207,8 +213,10 @@ JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs,const JobObserver
 		return JobStatus::PublicationUncertain;
 	}
 	observer.fail(JobRefusal::Submit,"dispatch_refused",B_NOT_ALLOWED);
-	fMemory.fMayBePublished = false; // no register write was attempted
-	fLifetime.cancelBeforePublish(fTicket);
+	// Withdrawn consumed the ticket, but has not released any resources.
+	if (r.state!=BcsDispatchState::Withdrawn && !fLifetime.cancelBeforePublish(fTicket))
+		return quarantine();
+	fMemory.fMayBePublished = false;
 	fClient = 0;
 	// No ring publication occurred. The caller may close/free its surface
 	// even when private DMA/GGTT cleanup must remain pending.
@@ -251,6 +259,7 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 	if (!r.cpuVisible) return JobStatus::Pending;
 	if (fPlatform.syncCpu && !fPlatform.syncCpu(fPlatform.cookie,fMemory,false))
 		return quarantine();
+	fReceiptIssue=ReceiptIssue::Csb;
 	const auto csb=fCsb.observe(fMemory.global[1].cpu,fTicket);
 	if (csb==BcsCsb::Result::Unsafe) return quarantine();
 	const auto pending=[&]() {
@@ -263,6 +272,7 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 		|| !r.switchedAway || !r.completedContext) return pending();
 	const auto* hwsp = reinterpret_cast<const volatile uint32_t*>(fMemory.global[1].cpu);
 	const auto* evidence = reinterpret_cast<const volatile uint32_t*>(fMemory.global[2].cpu);
+	fReceiptIssue=ReceiptIssue::Data;
 	const Completion c{fTicket.sequence,hwsp[0x100/4],evidence[0],evidence[1],true,true};
 	if (c.sequence != fTicket.sequence || c.nonce != fNonce || c.complement != ~fNonce)
 		return pending();
@@ -270,6 +280,7 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 	const auto inspectPixels=[&]() {
 		return fHasBlt ? checkPinnedBlt(fMemory,c) : checkPinnedCopy(fMemory,c);
 	};
+	fReceiptIssue=ReceiptIssue::None;
 	const Check verify=inspectPixels();
 	if (!fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return quarantine();
 	const auto ended=fPlatform.broker.nowUs(fPlatform.broker.cookie);

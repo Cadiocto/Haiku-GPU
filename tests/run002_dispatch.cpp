@@ -9,6 +9,8 @@ struct Mock {
 	unsigned n = 0;
 	unsigned fail = 6;
 	bool owned = true;
+	unsigned seals=0;
+	bool revoke=false;
 };
 static uint64_t now(void* p) { return ++static_cast<Mock*>(p)->time; }
 static bool owned(void* p, const BcsLease&, const BcsProfile&, const GgttPlan&)
@@ -18,6 +20,7 @@ static bool write(void* p, uint32_t offset, uint32_t)
 {
 	auto& m = *static_cast<Mock*>(p);
 	m.reg[m.n++] = offset;
+	if (m.revoke && m.n==5) m.owned=false;
 	return m.n != m.fail;
 }
 
@@ -62,6 +65,30 @@ int main()
 		if (fail >= 5) assert(m.reg[4] == profile.load);
 		if (fail == 6) assert(result.state == BcsDispatchState::Published);
 		else assert(life.state() == BcsLifetime::Quarantined);
+	}
+	// The provider can prove a refused callback stopped before MMIO.
+	// An accepted LOAD followed by lease loss bypasses even that callback.
+	for (unsigned at=1;at<=6;++at) {
+		BcsLifetime q;
+		Mock io;
+		io.fail=at;
+		io.revoke=at==6;
+		BcsBroker broker{&io,now,owned,visible,write,[](void* c) {
+			return ++static_cast<Mock*>(c)->seals==1;
+		}};
+		BcsLifetime::Ticket tag{};
+		assert(q.prepare(tag));
+		const auto result=dispatchBcs(q,tag,lease,profile,plan,broker,200);
+		assert(io.seals==unsigned(at<6));
+		assert(result.state==(at<6 ? BcsDispatchState::Withdrawn:BcsDispatchState::Quarantined));
+		assert(!q.withdraw(tag,&io,broker.withdraw) && io.seals==unsigned(at<6));
+		BcsLifetime::Ticket next{};
+		assert(q.prepare(next)==(at<6));
+		if (at<6) {
+			assert(next.tag!=tag.tag && q.publish(next));
+			assert(!q.withdraw(tag,&io,broker.withdraw) && io.seals==1);
+			assert(q.timeout(next) && !q.withdraw(next,&io,broker.withdraw));
+		}
 	}
 	BcsLifetime life;
 	Mock m;

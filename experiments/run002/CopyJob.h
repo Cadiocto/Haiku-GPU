@@ -74,6 +74,8 @@ public:
 	JobStatus poll(Check&,const uint64_t* entryClock=nullptr);
 	// Serialized owner only. Zero until the ticket retires. The last proof
 	// survives cleanup and is reset before a new preparation.
+	enum class ReceiptIssue { None, Csb, Data };
+	ReceiptIssue receiptIssue() const { return fReceiptIssue; }
 	uint64_t proofClock() const { return fHaveProof ? fLastClock : 0; }
 	JobStatus close(uint64_t client);
 	JobStatus retryCleanup();
@@ -92,6 +94,7 @@ private:
 	const JobPlatform fPlatform;
 	bool fLock = false;
 	bool fGgtt = false, fEverPublished = false, fSafeRetired = false;
+	ReceiptIssue fReceiptIssue=ReceiptIssue::None;
 	bool fHasBlt=false, fHaveProof=false, fReturnLost=false;
 	void* fBltDestination=nullptr;
 	uint32_t fBltDestinationBytes=0, fNonce=0;

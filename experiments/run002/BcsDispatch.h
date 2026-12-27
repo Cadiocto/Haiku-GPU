@@ -27,8 +27,11 @@ struct BcsBroker {
 	bool (*stillOwned)(void*, const BcsLease&, const BcsProfile&, const GgttPlan&);
 	bool (*makeVisible)(void*);
 	bool (*write32)(void*, uint32_t, uint32_t);
+	// Optional, synchronous proof from the exclusive MMIO writer. Must
+	// permanently close this attempt before allowing staged cleanup.
+	bool (*withdraw)(void*)=nullptr;
 };
-enum class BcsDispatchState { NotPublished, Published, Quarantined };
+enum class BcsDispatchState { NotPublished, Published, Quarantined, Withdrawn };
 struct BcsDispatchResult {
 	BcsDispatchState state;
 	unsigned attemptedWrites;

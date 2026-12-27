@@ -167,6 +167,13 @@ public:
 	}
 	bool cancelBeforePublish(Ticket t) { return transition(t, Prepared, Idle); }
 	bool publish(Ticket t) { return transition(t, Prepared, Published); }
+	// Only the matching live transaction can be withdrawn, before an
+	// uncertain publication ever enters quarantine. Consume its ticket.
+	bool withdraw(Ticket t,void* cookie,bool (*proveNoLoad)(void*)) {
+		return fState==Published && t.generation==fGeneration
+			&& t.sequence==uint32_t(fGeneration) && t.tag==fTag
+			&& proveNoLoad && proveNoLoad(cookie) && transition(t,Published,Idle);
+	}
 	bool timeout(Ticket t) { return transition(t, Published, Quarantined); }
 	bool retire(Ticket t, bool switchedAway, bool idle, bool cpuVisible, bool noFault)
 	{
