@@ -91,3 +91,7 @@ BUILD
 python3 -B "$here/verify.py" "$os/generated.x86_64" "$out"
 (cd "$os/generated.x86_64" && sha256sum --quiet -c "$out/OUTPUTS.sha256")
 (cd "$out" && sha256sum --quiet -c OUTPUTS.sha256)
+
+# Only after every isolated output passed its own unmodified checks.
+bash "$here/build-media.sh" "$os" "$out/media"
+printf 'NATIVE_MEDIA_LINK=PASS\n' >>"$out/BUILD.txt"
