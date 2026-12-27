@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 """Require real target definitions, dynamic dependencies and all VA decoder units."""
 from pathlib import Path
+import argparse
 import subprocess as sp
-import sys
 import re
 
 
@@ -16,7 +16,28 @@ def listing(command, *args):
     return sp.check_output([command, *args], text=True, env={"LC_ALL": "C"})
 
 
-def verify(folder):
+def verify_player(folder):
+    path = folder / "MediaPlayer"
+    info = listing("readelf", "-h", path)
+    require("ELF64" in info and "X86-64" in info, "MediaPlayer architecture")
+    dynamic = listing("readelf", "-d", path)
+    needed = re.findall(r"\(NEEDED\).*?\[(.*?)\]", dynamic)
+    require({"libroot.so", "libmedia.so", "libbe.so"} <= set(needed), ("MediaPlayer", needed))
+    definitions = listing("nm", "-C", "--defined-only", path)
+    imports = listing("nm", "-C", "--undefined-only", path)
+    for symbol in ("NodeManager::_StartNodes(", "VideoProducer::SetBufferGroup(",
+                   "VideoConsumer::BufferReceived(", "VideoConsumer::_HandleBuffer(",
+                   "VideoConsumer::_QueueBuffer(", "VideoConsumer::_DropBuffer("):
+        require(symbol in definitions, ("MediaPlayer definition", symbol))
+    for symbol in ("BTimeSource::Now(", "BTimedEventQueue::AddEvent(",
+                   "BMediaEventLooper::SchedulingLatency(", "BBufferGroup::RequestBuffer(BBuffer*"):
+        require(symbol in imports, ("MediaPlayer import", symbol))
+    (folder / "MediaPlayer.dynamic").write_text(dynamic)
+    (folder / "MediaPlayer.symbols").write_text(definitions + imports)
+    print("NATIVE_MEDIAPLAYER_LINK=PASS TARGET_EXECUTION=0 AUDIO_VIDEO_TIMING=UNTESTED")
+
+
+def verify(folder, player=False):
     config = (folder / "config_components.h").read_text().splitlines()
     require("#define HAVE_VAAPI_RENKU 1" in (folder / "config.h").read_text().splitlines(),
             "missing Renku transport")
@@ -43,12 +64,23 @@ def verify(folder):
         entries = [line.split() for line in listing("readelf", "-Ws", path).splitlines()]
         defined = {row[7].split("@")[0] for row in entries if len(row) >= 8 and row[6] != "UND"}
         undefined = {row[7].split("@")[0] for row in entries if len(row) >= 8 and row[6] == "UND"}
+        if player and name == "n150-va-worker.so":
+            definitions += ["n150_va_configure", "n150_va_release_probe", "n150_va_advance",
+                            "n150_va_seek", "n150_va_pause", "n150_va_present", "n150_va_close"]
+            imports += ["vaCreateSurfaces", "vaCreateContext", "vaDestroyContext",
+                        "vaDestroySurfaces", "vaSyncSurface2", "av_hwframe_transfer_data"]
         require(set(definitions) <= defined, (name, "missing definitions", set(definitions) - defined))
         require(set(imports) <= undefined, (name, "missing imports", set(imports) - undefined))
         require("ff_av1_framerate" not in undefined, name)
         print(name, "definitions", *definitions, "imports", *imports, "NEEDED", *needed)
+    if player:
+        verify_player(folder)
     print("NATIVE_MEDIA_LINK=PASS TARGET_EXECUTION=0 HARDWARE_DECODE=UNTESTED")
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--player", action="store_true", help="require TL13 MediaPlayer ELF")
+    args = parser.parse_args()
+    verify(args.folder, args.player)

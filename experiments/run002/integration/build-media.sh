@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Separate decode libraries for the disposable component build. Never boot or register.
+# Disposable decode libraries and the Media Kit client. Never boot or register.
 set -euo pipefail
 export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd -P)
@@ -24,6 +24,18 @@ source_at va intel/libva 217da1c28336d6a7e9c0c4cb8f1c303968a675f1
 source_at ff FFmpeg/FFmpeg a44ab44236a99ae26594fb3e14fe0c956210673d
 bash "$here/../media/libva/stage.sh" "$os" "$scratch/va"
 bash "$here/../media/ffmpeg-native/stage.sh" "$scratch/ff"
+
+# Apply the same MediaPlayer changes as stage-live.sh, confined to this second
+# tree. Keep the application sources and notices with the unstripped ELF.
+player=src/apps/mediaplayer/media_node_framework
+test ! -e "$os/$player/video/Run002PresentWindow.h"
+git -C "$os" apply --whitespace=error-all --check "$here/../media/present-window.patch"
+git -C "$os" apply --whitespace=error-all "$here/../media/present-window.patch"
+cp "$here/../media/Run002PresentWindow.h" "$os/$player/video/"
+git -C "$os" diff --check -- "$player"
+(cd "$os" && sha256sum "$player/NodeManager.cpp" "$player/video/"{VideoConsumer.cpp,VideoConsumer.h,VideoProducer.cpp,Run002PresentWindow.h}) >"$out/PLAYER-SOURCES.sha256"
+test -f "$os/data/system/data/licenses/Be Sample Code License"
+tar -C "$os" -czf "$out/MediaPlayer-source.tar.gz" src/apps/mediaplayer License.md data/system/data/licenses
 cp "$scratch/va/COPYING" "$out/libva-COPYING"
 cp "$scratch/ff/COPYING.LGPLv2.1" "$out/FFmpeg-COPYING.LGPLv2.1"
 mkdir -p "$scratch/worker/"{integration,media/gmmlib,render}
@@ -42,8 +54,11 @@ if ! command -v pkg-config; then
 	DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config
 fi
 pkg-config --version
-jam -q -j4 libva.so.2 n150-va-core-smoke haiku_devel.hpkg
+jam -q -j4 libva.so.2 n150-va-core-smoke MediaPlayer haiku_devel.hpkg
 base=/src/generated.x86_64/objects/haiku/x86_64
+mapfile -t player < <(find "$base/release" -type f -name MediaPlayer)
+test "${#player[@]}" -eq 1
+cp "${player[0]}" /result/MediaPlayer
 mkdir /tmp/current-sdk
 package extract -C /tmp/current-sdk "$base/packaging/packages/haiku_devel.hpkg"
 export N150_DEVELOP=/tmp/current-sdk/develop
@@ -73,5 +88,7 @@ done
 	-Wl,--no-undefined -Wl,-rpath-link,"$native" -L"$native" -Llibavcodec -Llibavutil \
 	-lavcodec -lavutil -l:libva.so.2 -o /result/n150-va-worker.so
 BUILD
-python3 -B "$here/verify-media.py" "$out" | tee "$out/verify.txt"
+(cd "$os" && sha256sum --quiet -c "$out/PLAYER-SOURCES.sha256")
+python3 -B "$here/verify-media.py" "$out" --player | tee "$out/verify.txt"
 (cd "$out" && sha256sum libva.so.2 n150-va-core-smoke libavutil.so libavcodec.so n150-va-worker.so >MEDIA.sha256)
+(cd "$out" && sha256sum MediaPlayer MediaPlayer-source.tar.gz PLAYER-SOURCES.sha256 >PLAYER.sha256)
