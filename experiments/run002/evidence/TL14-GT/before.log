@@ -1,0 +1,29 @@
+PASS TL09 signed AML clock, shared generation, rollback, stalled tick, ordered release and lost put
+control EDGE var=0 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+reset_ring EDGE var=1 rounds=1 bad_gdrst=0 switches=0 stores=0 loads=0 pair=0/0 verified=0 returned=0 held=1 outcome=5 QUARANTINED
+reset_gt EDGE var=2 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+switch_gt EDGE var=3 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+reset_csb0 EDGE var=4 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+reset_hws0 EDGE var=5 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+mode_f00f EDGE var=6 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+mode_f00e EDGE var=7 rounds=2 bad_gdrst=0 switches=1 stores=0 loads=0 pair=0/0 verified=0 returned=0 held=1 outcome=5 QUARANTINED
+el_18001 EDGE var=8 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+el_1c001 EDGE var=9 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+el_active EDGE var=10 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=0 returned=0 held=1 outcome=5 QUARANTINED
+el_valid EDGE var=11 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=0 returned=0 held=1 outcome=5 QUARANTINED
+gt_fault EDGE var=12 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+bad_x EDGE var=13 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=0 returned=0 held=1 outcome=5 QUARANTINED
+x2 EDGE var=14 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+el_x2 EDGE var=15 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+el_x0 EDGE var=16 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+mode_sq_valid EDGE var=17 rounds=2 bad_gdrst=0 switches=1 stores=0 loads=0 pair=0/0 verified=0 returned=0 held=1 outcome=5 QUARANTINED
+wait_sem EDGE var=18 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=0 returned=0 held=1 outcome=5 QUARANTINED
+no_invalid EDGE var=19 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=0 returned=0 held=1 outcome=5 QUARANTINED
+x_drift EDGE var=20 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=0 returned=0 held=1 outcome=5 QUARANTINED
+combined EDGE var=21 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+gt_no_valid EDGE var=22 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+gt_unreadable EDGE var=23 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+el_14001 EDGE var=24 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=3 returned=7 held=0 outcome=3 HARDWARE_PASSED
+el_missing EDGE var=25 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=0 returned=0 held=1 outcome=5 QUARANTINED
+eir EDGE var=26 rounds=2 bad_gdrst=0 switches=1 stores=4 loads=1 pair=1/1 verified=0 returned=0 held=1 outcome=5 QUARANTINED
+Host-only edge cases observed 27 observe

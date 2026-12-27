@@ -1,0 +1,5 @@
+gt_fault model PASS -> QUARANTINED, loads 1
+gt_unreadable model PASS -> QUARANTINED, loads 1
+reset_gt model PASS -> QUARANTINED, loads 0
+switch_gt model PASS -> QUARANTINED, loads 0
+PASS: 4 changed as expected, 23 unchanged. Linux model only.
