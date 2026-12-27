@@ -1,0 +1,18 @@
+PASS TL12 capture, re-entry, mask, stale epoch and terminal drift
+PASS TL12 8 refused samples, 24 active pre-bind or partial binding drifts, no LOAD
+PASS TL12 624 linked sessions, 28 clean, 592 retained on drift, 4 lost LOAD receipts
+PASS TL12 72 fault pairs, clean capture refusal, malformed codes and false PASS, longest kernel frame 254 bytes
+PASS TL12 8 refused samples with clean teardown and 24 retained binding drifts
+PASS TL12 13 malformed suffixes, mismatched witness, partial logs and SID checks
+PASS TL12 72 synthetic binding=2 pairs in shell, Python and kernel-only reports
+PASS TL12 624 joined CLI/EARLY/RUN002/ROUTE/syslog sessions, 60 boundary/channel pairs, first failure and cleanup distinct
+PASS TL11 812 model sessions, five guarded stores, CTL/STOP, legacy, cancellation and retention
+PASS TL11 812 semantic MMIO captures and matching SID, shell/Python bundles
+PASS TL10 all 133 return sessions, CLI, V1-V4, shell capture and SID-joined syslog
+PASS native provider case 1 (simulated platform)
+PASS native provider case 4 (simulated platform)
+PASS native provider case 6 (simulated platform)
+PASS native provider case 23 (simulated platform)
+PASS native provider case 63 (simulated platform)
+PASS native provider case 64 (simulated platform)
+CP37D_BCS0_HOST_QUALIFICATION=PASS

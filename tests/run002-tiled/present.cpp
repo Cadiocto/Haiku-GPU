@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <new>
 #include <sys/mman.h>
 #include <thread>
 #include <time.h>
@@ -128,6 +129,8 @@ void completed()
 	assert(q.presentCompleted(held,b.dst,90,2,{1,true},&first,1,out)==Transfer::Held);
 	assert(q.presentCompleted(held,b.dst,90,1,{1,true},&first,1,out)==Transfer::Held);
 	assert(q.presentCompleted(held,b.dst,180,2,{2,false},&first,1,out)==Transfer::Held);
+	assert(!q.canReadCompleted(held,b.dst,90,2,{2,false}));
+	assert(q.presentCompleted(held,b.dst,90,2,{2,false},nullptr,0,out)==Transfer::Held);
 	assert(!munmap(locked,bytes));
 	auto bad=b.dst;
 	bad.pixels=b.src.pixels;
@@ -157,9 +160,17 @@ void completed()
 			==Transfer::Held);
 		assert(b.front==expected);
 	}
+	// The first store overwrites both descriptors. The second piece must
+	// use its checked coordinates, never the overwritten bytes.
+	struct Pair { Rect part[2]; };
+	b.dst.pixels=b.front.data();
+	auto* list=new(b.dst.pixels) Pair{{{0,1192,1,8},{1,1199,1,1}}};
+	assert(q.presentCompleted(b.src,b.dst,90,4,{4,true},list->part,2,out)==Transfer::Published);
+	assert(out.pixels==9 && out.generation==4 && !out.ticket.owner);
+	assert(!memcmp(b.dst.pixels+stride,b.src.pixels+1199*pitch+4,4));
 	Ticket t;
-	assert(!q.begin(b.src,4,t) && !q.open() && q.close());
-	assert(q.presentCompleted(b.src,b.dst,270,3,{3,true},&first,1,out)==Transfer::Held);
+	assert(!q.begin(b.src,5,t) && !q.open() && q.close());
+	assert(q.presentCompleted(b.src,b.dst,90,4,{4,true},&first,1,out)==Transfer::Held);
 	puts("PASS TL12 external CPU completion, PROT_NONE unknown/stale, alias, atomic rejection,"
 		" cursor hole + overlapping damage and 90/270 generation changes");
 }
@@ -222,6 +233,70 @@ void transferTiming(unsigned rotation)
 		" stock_loop_us_p50=%lld p95=%lld completed_us_p50=%lld p95=%lld (no retrace)\n",
 		rotation,frames,frames,(long long)oldTimes[15]/1000,(long long)oldTimes[30]/1000,
 		(long long)newTimes[15]/1000,(long long)newTimes[30]/1000);
+}
+
+// Move, scroll and resize one window under a moving cursor. The reference
+// adapter still uses the general union by repeating a rectangle. Verify
+// against an independently updated expected front after each presentation.
+void windowTiming(unsigned rotation)
+{
+	Buffers b;
+	b.dst.pixels=b.front.data();
+	b.src.pitch=width*4;
+	b.src.pixels=b.logical.data();
+	auto expected=b.front,oldFront=b.front;
+	auto baseline=b.dst;
+	baseline.pixels=oldFront.data();
+	DesktopQueue oldQueue,newQueue;
+	TiledRenderer drawing;
+	constexpr unsigned frames=48;
+	std::vector<int64_t> oldTimes,newTimes;
+	const auto sample=[](auto fn) {
+		const auto start=Clock::now();
+		fn();
+		return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();
+	};
+	for (unsigned i=0;i<frames;++i) {
+		const unsigned w=590+i*11%333,h=332+i*17%310;
+		const unsigned x=13*i%997,y=27*i%552;
+		const unsigned u=65+i*53%(w-120),v=74+i*23%(h-128);
+		constexpr unsigned cw=19,ch=23;
+		const auto region=[](unsigned a,unsigned b,unsigned c,unsigned d) {
+			return Rect{int(a),int(b),c,d};
+		};
+		Rect pieces[]={region(x,y,w,v),region(x,y+v,u,ch),
+			region(x+u+cw,y+v,w-u-cw,ch),region(x,y+v+ch,w,h-v-ch),region(x,y,w,v)};
+		assert(drawing.fill(b.src,region(x,y,w,h),0xff632401+i));
+		assert(drawing.fill(b.src,region(x+13,y+9,w/2,h/2),0xffee8f52+i));
+		assert(drawing.copy(b.src,x+11,y+7,b.src,region(x,y,w-11,h-7)));
+		const auto transfer=[&](DesktopQueue& q,Surface front,size_t count,
+				std::vector<int64_t>& times) {
+			Receipt receipt{};
+			times.push_back(sample([&]{
+				assert(q.presentCompleted(b.src,front,rotation,1,{1,true},pieces,count,receipt)
+					==Transfer::Published);
+			}));
+			assert(receipt.result==Present::Published && receipt.pixels==w*h-cw*ch);
+		};
+		if (i%2) transfer(oldQueue,baseline,5,oldTimes);
+		transfer(newQueue,b.dst,4,newTimes);
+		if (!(i%2)) transfer(oldQueue,baseline,5,oldTimes);
+		for (unsigned j=y;j<y+h;++j) for (unsigned k=x;k<x+w;++k) {
+			if (k>=x+u && k<x+u+cw && j>=y+v && j<y+v+ch) continue;
+			const auto dst=rotation==90 ? k*height+height-1-j : (width-1-k)*height+j;
+			memcpy(expected.data()+dst*4,b.src.pixels+(j*width+k)*4,4);
+		}
+		assert(b.front==expected && oldFront==expected);
+	}
+	assert(!drawing.counts().verifiedTiles && drawing.close() && newQueue.close() && oldQueue.close());
+	std::sort(oldTimes.begin(),oldTimes.end());
+	std::sort(newTimes.begin(),newTimes.end());
+	const auto over=std::count_if(newTimes.begin(),newTimes.end(),[](int64_t n){return n>16667000;});
+	printf("PASS TL12 moving window CPU rotation=%u frames=%u exact=%u pitch=4800"
+		" union_us_p50=%lld p95=%lld disjoint_us_p50=%lld p95=%lld over_16667us=%u"
+		" (host RAM, presentation copy only)\n",rotation,frames,frames,
+		(long long)oldTimes[23]/1000,(long long)oldTimes[45]/1000,
+		(long long)newTimes[23]/1000,(long long)newTimes[45]/1000,unsigned(over));
 }
 
 void scrollTiming()
@@ -396,6 +471,8 @@ int main()
 	scrollTiming();
 	transferTiming(90);
 	transferTiming(270);
+	windowTiming(90);
+	windowTiming(270);
 	lifecycle();
 	raceCancel();
 	timed(90);

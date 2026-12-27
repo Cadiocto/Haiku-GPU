@@ -1,0 +1,3 @@
+PASS TL12 patched caller and consumer, 90/270 cursor hole, pending damage, stale/empty/direct cursor held, mismatched layout, lock failure, 3 stock routes (host)
+PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract
+PASS: BitmapDrawingEngine offscreen copy route and CPU fallback

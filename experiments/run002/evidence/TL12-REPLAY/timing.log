@@ -1,0 +1,10 @@
+PASS TL12 external CPU completion, PROT_NONE unknown/stale, alias, atomic rejection, cursor hole + overlapping damage and 90/270 generation changes
+PASS TL12 CPU scroll host RAM frames=32 exact=32 snapshot_bytes=9100204 -> 0 tiled_snapshot_us_p50=2491 p95=3250 directional_us_p50=356 p95=479
+PASS TL12 host RAM rotation=90 full frames=32 exact=32 stock_loop_us_p50=3531 p95=4158 completed_us_p50=1843 p95=2188 (no retrace)
+PASS TL12 host RAM rotation=270 full frames=32 exact=32 stock_loop_us_p50=3594 p95=5176 completed_us_p50=1810 p95=2283 (no retrace)
+PASS TL12 moving window CPU rotation=90 frames=48 exact=48 pitch=4800 union_us_p50=374 p95=557 disjoint_us_p50=329 p95=603 over_16667us=0 (host RAM, presentation copy only)
+PASS TL12 moving window CPU rotation=270 frames=48 exact=48 pitch=4800 union_us_p50=379 p95=648 disjoint_us_p50=296 p95=484 over_16667us=0 (host RAM, presentation copy only)
+PASS TL11 tickets, cancellation, deferred and empty frames, mapping generation, surface return and close
+PASS TL11 cancel vs display, 128 tickets, 65 canceled, 63 published, final image exact
+PASS TL11 host RAM 2 threads rotation=90 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=267 p95=4043 draw_plus_present_cpu_us_p50=254 p95=3679 over_16667us=0 (unpaced, no retrace)
+PASS TL11 host RAM 2 threads rotation=270 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=241 p95=4630 draw_plus_present_cpu_us_p50=238 p95=4616 over_16667us=0 (unpaced, no retrace)

@@ -84,6 +84,11 @@ def stage(os_tree, output):
             and desktop.count("result != Queue::Transfer::Fallback") == 1
             and desktop.count("return HWInterface::_CopyBackToFront(region);") == 1,
             "incomplete desktop queue handoff or CPU fallback")
+    base = (os_tree / DRAWING / "HWInterface.cpp").read_text()
+    require("status_t result = _CopyBackToFront(region);" in base
+            and "if (result == B_OK)\n\t\t\t_DrawCursor(area);" in base
+            and "fDesktopQueue.canReadCompleted(" in desktop,
+            "missing software cursor completion guard")
     engine = (os_tree / DRAWING / "BitmapDrawingEngine.h").read_text()
     require(engine.count("using DrawingEngine::FillRect;") == 1
             and engine.count("FillRect(BRect rect, const rgb_color& color) override;") == 1,
@@ -103,7 +108,7 @@ def stage(os_tree, output):
         out.write("\nSubInclude HAIKU_TOP src add-ons kernel generic n150_components ;\n")
     touched = set(files) | {parent, DRAWING / "Jamfile"}
     touched.update(local / f"AccelerantHWInterface.{suffix}" for suffix in ("h", "cpp"))
-    touched.update(DRAWING / f"{base}.{suffix}" for base in ("BitmapDrawingEngine", "DrawingEngine")
+    touched.update(DRAWING / f"{base}.{suffix}" for base in ("BitmapDrawingEngine", "DrawingEngine", "HWInterface")
                    for suffix in ("h", "cpp"))
     with (output / "STAGED.sha256").open("x") as out:
         for rel in sorted(touched):

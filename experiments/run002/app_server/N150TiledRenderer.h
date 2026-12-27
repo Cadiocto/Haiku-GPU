@@ -35,7 +35,7 @@ public:
 	// Mark the whole panel before replacing a buffer or changing rotation.
 	// The owner must also do so on address reuse after unmap/remap.
 	Present present(Surface logical,Surface front,unsigned rotation,
-		int64_t nowUs,int64_t intervalUs);
+		int64_t nowUs,int64_t intervalUs,const Rect* cursor=nullptr);
 	uint64_t publishedPixels() const { return fPublished; }
 private:
 	friend class DesktopQueue;
@@ -87,13 +87,28 @@ private:
 class DesktopQueue {
 public:
 	struct Ticket { const DesktopQueue* owner=nullptr; uint64_t serial=0; };
-	struct Receipt { Present result; uint64_t pixels; };
+	// End of a synchronous call. Counts separate fully verified private
+	// tiles from CPU work, including any fallback after a backend fault.
+	struct CommandReceipt {
+		Ticket ticket{};
+		uint64_t generation=0,ordinal=0;
+		Counts work{};
+	};
+	struct Receipt {
+		Present result;
+		uint64_t pixels;
+		Ticket ticket{};
+		uint64_t generation=0,commands=0;
+	};
 
 	// Alternative synchronous mode for the display owner. The CPU producer
 	// has already drawn the region, excluding any software cursor. Only
 	// Fallback permits the caller to read it via the stock copy routine.
 	struct Completion { uint64_t generation; bool cpuComplete; };
 	enum class Transfer { Held, Fallback, Published };
+	// Check a direct software cursor read under the same display lock.
+	bool canReadCompleted(Surface logical,Surface front,unsigned rotation,
+		uint64_t generation,Completion completion) const;
 	Transfer presentCompleted(Surface logical,Surface front,unsigned rotation,
 		uint64_t generation,Completion completion,const Rect* damage,size_t count,
 		Receipt& receipt);
@@ -103,9 +118,9 @@ public:
 	bool active() const { return fRenderer.active(); }
 	const Counts& counts() const { return fRenderer.counts(); }
 	bool begin(Surface logical,uint64_t generation,Ticket& ticket);
-	bool fill(Ticket ticket,Rect rect,uint32_t color);
+	bool fill(Ticket ticket,Rect rect,uint32_t color,CommandReceipt* done=nullptr);
 	bool copy(Ticket ticket,int32_t dx,int32_t dy,Surface source,Rect rect,
-		uint8_t opacity=255);
+		uint8_t opacity=255,CommandReceipt* done=nullptr);
 	bool submit(Ticket ticket);
 	bool cancel(Ticket ticket);
 	bool reclaim(Ticket ticket,Receipt& receipt);
@@ -113,17 +128,20 @@ public:
 
 	// Only the display owner supplies the front mapping, for this call only.
 	// Invalid and Deferred keep the same frame pending for retry or cancel.
+	// A clipped cursor rectangle belongs to the display owner. Its old
+	// pixels re-enter damage on movement or removal, even on an idle frame.
 	Present present(Surface front,uint64_t generation,unsigned rotation,
-		int64_t nowUs,int64_t intervalUs);
+		int64_t nowUs,int64_t intervalUs,const Rect* cursor=nullptr);
 private:
 	enum class State { Idle, Drawing, Ready, Presenting, Done, Closed };
 	bool current(Ticket ticket) const;
+	void complete(Ticket ticket,const Counts& before,CommandReceipt* done);
 	std::atomic<State> fState{State::Idle};
 	TiledRenderer fRenderer;
 	ScreenDamage fDamage;
 	Surface fLogical{};
 	Receipt fReceipt{};
-	uint64_t fSerial=0,fGeneration=0;
+	uint64_t fSerial=0,fGeneration=0,fCommands=0;
 	uintptr_t fSource=0,fFront=0;
 	uint32_t fPitch=0;
 	unsigned fRotation=0;

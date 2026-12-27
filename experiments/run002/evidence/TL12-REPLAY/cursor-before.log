@@ -1,0 +1,2 @@
+stale 90->270 same generation: status=0 extra cursor reads=1 stock=0 main copy unchanged=1
+cursor only stale: status=0 extra cursor reads=1 stock=1

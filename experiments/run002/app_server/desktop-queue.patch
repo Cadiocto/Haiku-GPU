@@ -1,3 +1,122 @@
+diff --git a/src/servers/app/drawing/HWInterface.cpp b/src/servers/app/drawing/HWInterface.cpp
+--- a/src/servers/app/drawing/HWInterface.cpp
++++ b/src/servers/app/drawing/HWInterface.cpp
+@@ -467,55 +467,55 @@
+ status_t
+ HWInterface::CopyBackToFront(const BRect& frame)
+ {
+-	RenderingBuffer* frontBuffer = FrontBuffer();
++	RenderingBuffer* frontBuffer = FrontBuffer();
+-	RenderingBuffer* backBuffer = BackBuffer();
++	RenderingBuffer* backBuffer = BackBuffer();
+
+-	if (!backBuffer || !frontBuffer)
++	if (!backBuffer || !frontBuffer)
+-		return B_NO_INIT;
++		return B_NO_INIT;
+
+-	// we need to mess with the area, but it is const
++	// we need to mess with the area, but it is const
+-	IntRect area(frame);
++	IntRect area(frame);
+-	IntRect bufferClip(backBuffer->Bounds());
++	IntRect bufferClip(backBuffer->Bounds());
+
+-	if (area.IsValid() && area.Intersects(bufferClip)) {
++	if (area.IsValid() && area.Intersects(bufferClip)) {
+
+-		// make sure we don't copy out of bounds
++		// make sure we don't copy out of bounds
+-		area = bufferClip & area;
++		area = bufferClip & area;
+
+-		bool cursorLocked = fFloatingOverlaysLock.Lock();
++		if (!fFloatingOverlaysLock.Lock())
++			return B_BUSY;
+
+-		BRegion region((BRect)area);
++		BRegion region((BRect)area);
+-		if (IsDoubleBuffered())
++		if (IsDoubleBuffered())
+-			region.Exclude((clipping_rect)_CursorFrame());
++			region.Exclude((clipping_rect)_CursorFrame());
+
+-		_CopyBackToFront(region);
+-
+-		_DrawCursor(area);
+-
+-		if (cursorLocked)
+-			fFloatingOverlaysLock.Unlock();
+-
+-		return B_OK;
++		// The software cursor reads the same back buffer as the copy.
++		status_t result = _CopyBackToFront(region);
++		if (result == B_OK)
++			_DrawCursor(area);
++		fFloatingOverlaysLock.Unlock();
++		return result;
+-	}
++	}
+-	return B_BAD_VALUE;
++	return B_BAD_VALUE;
+ }
+
+
+-void
++status_t
+ HWInterface::_CopyBackToFront(/*const*/ BRegion& region)
+ {
+-	RenderingBuffer* backBuffer = BackBuffer();
++	RenderingBuffer* backBuffer = BackBuffer();
+
+-	uint32 srcBPR = backBuffer->BytesPerRow();
++	uint32 srcBPR = backBuffer->BytesPerRow();
+-	uint8* src = (uint8*)backBuffer->Bits();
++	uint8* src = (uint8*)backBuffer->Bits();
+
+-	int32 count = region.CountRects();
++	int32 count = region.CountRects();
+-	for (int32 i = 0; i < count; i++) {
++	for (int32 i = 0; i < count; i++) {
+-		clipping_rect r = region.RectAtInt(i);
++		clipping_rect r = region.RectAtInt(i);
+-		// offset to left top pixel in source buffer (always B_RGBA32)
++		// offset to left top pixel in source buffer (always B_RGBA32)
+-		uint8* srcOffset = src + r.top * srcBPR + r.left * 4;
++		uint8* srcOffset = src + r.top * srcBPR + r.left * 4;
+-		_CopyToFront(srcOffset, srcBPR, r.left, r.top, r.right, r.bottom);
++		_CopyToFront(srcOffset, srcBPR, r.left, r.top, r.right, r.bottom);
+-	}
++	}
++	return B_OK;
+ }
+
+
+diff --git a/src/servers/app/drawing/HWInterface.h b/src/servers/app/drawing/HWInterface.h
+--- a/src/servers/app/drawing/HWInterface.h
++++ b/src/servers/app/drawing/HWInterface.h
+@@ -199,7 +199,7 @@
+ protected:
+-	virtual	void				_CopyBackToFront(/*const*/ BRegion& region);
++	virtual	status_t			_CopyBackToFront(/*const*/ BRegion& region);
+-	// Adds where the cursor was and is now, while a frame was pending, to
++	// Adds where the cursor was and is now, while a frame was pending, to
+-	// \a update. The floating overlays lock must be held.
++	// \a update. The floating overlays lock must be held.
+-			void				_TakeCursorDamage(BRegion& update);
++			void				_TakeCursorDamage(BRegion& update);
+
+ public:
+@@ -304,5 +304,5 @@
+-								fCursorAreaBackup;
++								fCursorAreaBackup;
+-	mutable	BLocker				fFloatingOverlaysLock;
++	mutable	BLocker				fFloatingOverlaysLock;
+-			bool				fFramePending;
++			bool				fFramePending;
+-			BRegion				fPendingCursorDamage;
++	mutable	BRegion				fPendingCursorDamage;
+
 diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
 --- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
 +++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
@@ -7,6 +126,11 @@ diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/s
 +#include "N150TiledRenderer.h"
 
  #include <AutoDeleter.h>
+@@ -94,3 +95,3 @@
+ protected:
+-	virtual	void				_CopyBackToFront(/*const*/ BRegion& region);
++	virtual	status_t			_CopyBackToFront(/*const*/ BRegion& region);
+
 @@ -199,4 +200,7 @@
 -	mutable	uint32				fBlitParamsCount;
 +	mutable	uint32				fBlitParamsCount;
@@ -21,14 +145,25 @@ diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b
 +++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
 @@ -809,3 +809,6 @@
 -	if (fRotation == 90 || fRotation == 270)
--		std::swap(width, height);
 +	if (fRotation == 90 || fRotation == 270)
+-		std::swap(width, height);
 +		std::swap(width, height);
 +	// Mode and rotation changes invalidate both bindings, even on address reuse.
 +	if (fDesktopGeneration != UINT64_MAX)
 +		++fDesktopGeneration;
 
-@@ -1641,4 +1644,37 @@
+@@ -1639,17 +1642,82 @@
+
+-void
++static n150_render::Surface
++desktop_view(RenderingBuffer* buffer)
++{
++	return {static_cast<uint8*>(buffer->Bits()), buffer->BitsLength(),
++		buffer->Width(), buffer->Height(), buffer->BytesPerRow()};
++}
++
++
++status_t
  AccelerantHWInterface::_CopyBackToFront(/*const*/ BRegion& region)
  {
 +	// CopyBackToFront already clipped the damage and excluded the cursor.
@@ -36,34 +171,71 @@ diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b
 +	RenderingBuffer* back = BackBuffer();
 +	RenderingBuffer* front = FrontBuffer();
 +	int32 count = region.CountRects();
-+	if (!fFlipping && fFloatingOverlaysLock.IsLocked()
-+		&& (fRotation == 90 || fRotation == 270) && count > 0 && count <= 4
-+		&& fDesktopGeneration != 0 && fDesktopGeneration != UINT64_MAX
-+		&& back != NULL && front != NULL && back->ColorSpace() == B_RGBA32
-+		&& (front->ColorSpace() == B_RGB32 || front->ColorSpace() == B_RGBA32)) {
-+		n150_render::Rect damage[4];
++	if (!fFlipping && (fRotation == 90 || fRotation == 270)) {
++		if (!fFloatingOverlaysLock.IsLocked() || fDesktopGeneration == 0
++			|| fDesktopGeneration == UINT64_MAX || back == NULL || front == NULL)
++			return B_BUSY;
++		// A pending frame also owns the pixels under the software cursor.
++		if (fFramePending) {
++			fPendingCursorDamage.Include(&region);
++			fPendingCursorDamage.Include((clipping_rect)_CursorFrame());
++			return B_BUSY;
++		}
++		if (count < 0 || count > 4 || back->ColorSpace() != B_RGBA32
++			|| (front->ColorSpace() != B_RGB32 && front->ColorSpace() != B_RGBA32))
++			return B_BAD_VALUE;
++		n150_render::Rect damage[4]{};
 +		for (int32 i = 0; i < count; ++i) {
 +			clipping_rect r = region.RectAtInt(i);
 +			if (r.left < 0 || r.top < 0 || r.right < r.left || r.bottom < r.top)
-+				return;
++				return B_BAD_VALUE;
 +			damage[i] = {r.left, r.top, uint32(r.right - r.left) + 1,
 +				uint32(r.bottom - r.top) + 1};
 +		}
 +
-+		const auto view = [](RenderingBuffer* b) {
-+			return n150_render::Surface{static_cast<uint8*>(b->Bits()), b->BitsLength(),
-+				b->Width(), b->Height(), b->BytesPerRow()};
-+		};
 +		// Only the synchronous MallocBuffer CPU path reaches this handoff.
 +		// A future asynchronous writer must provide a matching completion.
 +		using Queue = n150_render::DesktopQueue;
 +		Queue::Receipt receipt{};
-+		const auto result = fDesktopQueue.presentCompleted(view(back), view(front),
++		const auto result = fDesktopQueue.presentCompleted(
++			desktop_view(back), desktop_view(front),
 +			fRotation, fDesktopGeneration, {fDesktopGeneration, true}, damage,
 +			count, receipt);
 +		if (result != Queue::Transfer::Fallback)
-+			return;
++			return result == Queue::Transfer::Held ? B_BUSY : B_OK;
 +	}
 -	return HWInterface::_CopyBackToFront(region);
 +	return HWInterface::_CopyBackToFront(region);
+ }
+
+
+ // #pragma mark -
+
+
+ void
+ AccelerantHWInterface::_DrawCursor(IntRect area) const
+ {
+-	if (!fHardwareCursorEnabled)
+-		HWInterface::_DrawCursor(area);
++	if (fHardwareCursorEnabled)
++		return;
++	// Cursor shape and visibility also redraw directly, without a copy.
++	if (!fFlipping && (fRotation == 90 || fRotation == 270)) {
++		RenderingBuffer* back = BackBuffer();
++		RenderingBuffer* front = FrontBuffer();
++		if (!fFloatingOverlaysLock.IsLocked())
++			return;
++		if (fFramePending) {
++			fPendingCursorDamage.Include((clipping_rect)area);
++			return;
++		}
++		if (back == NULL
++			|| front == NULL || back->ColorSpace() != B_RGBA32
++			|| (front->ColorSpace() != B_RGB32 && front->ColorSpace() != B_RGBA32)
++			|| fDesktopGeneration == UINT64_MAX
++			|| !fDesktopQueue.canReadCompleted(desktop_view(back), desktop_view(front),
++				fRotation, fDesktopGeneration, {fDesktopGeneration, true}))
++			return;
++	}
++	HWInterface::_DrawCursor(area);
  }

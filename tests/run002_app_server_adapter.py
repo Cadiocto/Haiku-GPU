@@ -43,20 +43,25 @@ base=root/"experiments/run002"
 desktop=(base/"app_server/desktop-queue.patch").read_text()
 assert "++fDesktopGeneration;" in desktop
 assert "desktop-queue.patch" in (base/"integration/stage.py").read_text()
-method="AccelerantHWInterface::_CopyBackToFront("
-assert desktop.count(method)==1
-lines=desktop.split(method,1)[1].splitlines()
-implementation="void\n"+method+lines[0]+"\n"
-for line in lines[1:]:
-    assert line.startswith((" ","+","-"))
-    if not line.startswith("-"):
-        implementation+=line[1:]+"\n"
-    if line==" }":
-        break
+# Compile the actual caller, the override, and both cursor routes together.
+# The base copy target and cursor read are counted by the fixture.
+patched="\n".join(line[1:] for line in desktop.splitlines()
+                  if not line or line[0] in (" ", "+"))
+def method(signature):
+    assert patched.count(signature)==1, signature
+    start=patched.index(signature)
+    return patched[start:patched.index("\n}",start)+2]+"\n"
+implementation="".join(map(method,(
+    "status_t\nHWInterface::CopyBackToFront(",
+    "static n150_render::Surface\ndesktop_view(",
+    "status_t\nAccelerantHWInterface::_CopyBackToFront(",
+    "void\nAccelerantHWInterface::_DrawCursor(",
+)))
 with tempfile.TemporaryDirectory() as temp:
     work=Path(temp)
     (work/"desktop-method.inc").write_text(implementation)
     subprocess.run([os.environ.get("CXX","g++"),"-std=c++17","-O2","-Wall","-Wextra","-Werror",
+        "-fsanitize=undefined","-fno-sanitize-recover=all",
         "-I"+temp,"-I"+str(base/"app_server"),"-I"+str(base/"render"),
         root/"tests/run002-tiled/interface.cpp",base/"app_server/N150TiledRenderer.cpp",
         base/"app_server/N150ScreenDamage.cpp","-o",work/"desktop"],check=True)

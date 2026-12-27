@@ -414,6 +414,71 @@ int main()
 		clean();
 		puts("PASS TL11 queue, 12 frames, 1 model client, 17 verified tiles, 7 CPU tiles after failed Copy readback");
 	}
+	// Keep the software cursor isolated even when a private Copy loses
+	// its acknowledgement. No second device work or readback after that.
+	{
+		Bytes logical(1920*1200*4),front(logical.size(),0xda);
+		Surface src{logical.data(),logical.size(),1920,1200,7680};
+		Surface dst{front.data(),front.size(),1200,1920,4800};
+		DesktopQueue queue;
+		DesktopQueue::Ticket ticket;
+		DesktopQueue::Receipt frame{};
+		DesktopQueue::CommandReceipt command{};
+		const auto start=attempts;
+		const Rect cursor{9,9,13,12},moved{16,8,7,10},bad{-1,0,9,9};
+		const uint32_t color=0xff35cc21;
+		assert(queue.open() && queue.begin(src,42,ticket));
+		assert(queue.fill(ticket,{0,0,64,32},color,&command));
+		assert(command.ticket.owner==&queue && command.ticket.serial==ticket.serial
+			&& command.generation==42 && command.ordinal==1
+			&& command.work.verifiedPixels==2048 && !command.work.cpuPixels);
+		loseCopyAck=true;
+		assert(queue.copy(ticket,2,2,src,{0,0,64,32},255,&command));
+		assert(command.ordinal==2 && !command.work.verifiedPixels && !command.work.verifiedTiles
+			&& command.work.cpuPixels==2048 && command.work.backendFailures==1);
+		assert(!queue.active() && unknownCopy && !loseCopyAck && attempts==start+2);
+		assert(queue.submit(ticket) && !queue.fill(ticket,cursor,0,&command) && command.ordinal==2);
+		assert(queue.present(dst,42,270,100,10,&bad)==Present::Invalid);
+		assert(front==Bytes(front.size(),0xda) && !queue.reclaim(ticket,frame));
+		assert(queue.present(dst,42,270,100,10,&cursor)==Present::Published);
+		assert(queue.reclaim(ticket,frame) && frame.pixels==1920*1200-13*12
+			&& frame.generation==42 && frame.commands==2 && frame.ticket.owner==&queue
+			&& frame.ticket.serial==ticket.serial);
+		const auto verify=[&](Rect hole) {
+			for (unsigned y=0;y<1200;++y) for (unsigned x=0;x<1920;++x) {
+				const bool hidden=x>=unsigned(hole.x) && x<hole.x+hole.width
+					&& y>=unsigned(hole.y) && y<hole.y+hole.height;
+				const bool filled=(x<64 && y<32) || (x>=2 && x<66 && y>=2 && y<34);
+				const uint32_t value=hidden ? 0xdadadadau:filled ? color:0;
+				assert(!memcmp(dst.pixels+4800*(1919-x)+4*y,&value,4));
+			}
+		};
+		verify(cursor);
+		const auto previous=ticket;
+		assert(queue.begin(src,42,ticket) && !queue.fill(previous,cursor,0,&command));
+		assert(queue.submit(ticket) && queue.present(dst,42,270,109,10,&moved)==Present::Deferred);
+		verify(cursor);
+		assert(queue.cancel(ticket) && queue.begin(src,42,ticket) && queue.submit(ticket));
+		assert(queue.present(dst,42,270,110,10,&moved)==Present::Published);
+		assert(queue.reclaim(ticket,frame) && !frame.commands && frame.pixels==13*12-6*9);
+		// The seven-by-ten new cursor has a 6x9 overlap with the old one.
+		for (unsigned y=8;y<18;++y) for (unsigned x=16;x<23;++x)
+			memset(dst.pixels+4800*(1919-x)+4*y,0xda,4);
+		verify(moved);
+		assert(queue.begin(src,42,ticket) && queue.submit(ticket));
+		assert(queue.present(dst,42,270,120,10,&moved)==Present::Empty);
+		assert(queue.reclaim(ticket,frame) && !frame.pixels && !frame.commands);
+		verify(moved);
+		assert(queue.begin(src,42,ticket) && queue.submit(ticket));
+		assert(queue.present(dst,42,270,130,10)==Present::Published);
+		assert(queue.reclaim(ticket,frame) && frame.pixels==70 && !frame.commands);
+		verify({});
+		assert(queue.close() && attempts==start+2 && unknownCopy);
+		unknownCopy=false;
+		clean();
+		puts("PASS TL12 ticket+generation Copy/Fill receipts, lost Copy ACK -> CPU,"
+			" no second request or readback, moving cursor, cancellation, exact retired pixels");
+	}
 	// A full logical surface requires 1140 private v1 tiles. Exhausting the
 	// real tag budget mid-way through the next frame must preserve pixels
 	// without a second LOAD or an unproved tag reset.

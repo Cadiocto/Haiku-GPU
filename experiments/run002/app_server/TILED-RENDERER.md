@@ -32,11 +32,13 @@ This handoff synchronizes access to CPU-addressable memory. It issues no page fl
 Only `integration/stage.py` applies `desktop-queue.patch` to the pinned
 `AccelerantHWInterface`. The compositor still paces frames, notifies observers,
 clips the invalidated rectangle, subtracts the software cursor and redraws it
-after the transfer. With page flipping disabled, the locked
-`_CopyBackToFront` override passes one to four already clipped rectangles
+after a successful transfer. With page flipping disabled, the locked
+`_CopyBackToFront` override passes zero to four already clipped rectangles
 from the synchronous RGBA32 MallocBuffer to `DesktopQueue::presentCompleted`.
-It never opens render-v1. Other formats, page flips and unsupported geometry
-keep the stock route. The CP37-D Live staging remains unchanged.
+It never opens render-v1. Page flips and rotations other than quarter-turns
+keep the stock route. A different valid rotated resolution can use the stock
+routine. An inconsistent shape or format blocks the transfer.
+The CP37-D Live staging remains unchanged.
 
 The display owner serializes the whole call. A queue using this mode cannot
 also own a borrowed frame. Mode and rotation updates advance the mapping
@@ -44,8 +46,9 @@ generation even if both addresses repeat. The caller guarantees that CPU
 drawing for the specified region has completed. Only a completion matching
 the current generation is accepted. An unknown result, stale binding, alias
 or invalid rectangle holds the transfer without permitting a stock read.
-A supported single rectangle goes directly to the quarter-turn store loop.
-Multiple rectangles use the exact dirty union. The receipt covers only those
+Up to four pairwise disjoint rectangles go directly to the quarter-turn
+store loop after snapshotting the descriptors. Overlapping or larger lists
+use the exact dirty union. The receipt covers only those
 pixels, even after a binding change. A full automatic refresh here could
 read outside the finished region and erase the cursor. The display owner
 remains responsible for initializing a new screen.
@@ -57,24 +60,60 @@ operation still has its original source snapshot. Subsequent CPU scrolls
 avoid allocating or copying that snapshot again. Tile counters represent
 the equivalent 64 × 32 coverage.
 
-The missing step for hardware use is a qualified long-lived 2D owner with
-a per-command completion tied to the exact surface generation, retirement
-and recovery. The synchronous CPU completion used here cannot be reused
-as proof of GPU completion. An indeterminate device result must keep its
-private buffers isolated until safe retirement is established.
+### TL12 command completion and cursor ownership
+
+The pinned `HWInterface::CopyBackToFront` called `_DrawCursor` even if
+the accelerated override rejected the copy. A stale angle therefore still
+allowed a back-buffer read. A fully excluded clip also took the stock path
+without checking its binding. The component rebuilds both sides of the
+private virtual call with a status return. It propagates failure before
+drawing the software cursor, holds on lock failure, validates an empty clip
+and checks direct cursor redraws under the same lock. Cursor damage while
+a frame is pending is added to the existing pending region for the next
+present. Mode changes still advance the mapping generation.
+
+In the separate borrowed-surface mode, optional `CommandReceipt` outputs
+are written on successful synchronous Fill and Copy calls. They include
+the ticket, generation, per-ticket ordinal and per-call work counters.
+A verified tile requires readback. A lost acknowledgement on a private
+tile disables that client and records CPU work for the affected tile.
+Failure to accept a call leaves its output untouched. A frame receipt
+identifies the ticket, generation and number of successful commands on
+that ticket. Pending damage inherited from cancellation is still repainted.
+
+The display owner can pass a clipped cursor rectangle to `present` to
+keep its pixels out of the rotated stores. The complete footprint is
+retained for restoration on movement or removal. Invalid and early frames
+leave damage intact. The owner draws the cursor separately and must
+serialize front access. An Empty receipt can mean that the entire dirty
+area is under the cursor.
+
+The real desktop consumer continues to use the synchronous MallocBuffer
+path. The persistent render-v1 path still needs a qualified native 2D
+owner and hardware retirement and recovery. The host command receipts
+describe observed work at the client boundary. They cannot establish GPU
+retirement or scanout. An indeterminate device result must keep private
+DMA buffers isolated until safe retirement is established.
 
 ## Reproduction and limits
 
 From the repository root run `bash tests/run002-tiled/check.sh` and `python3 -B tests/run002_app_server_adapter.py`. The host target links the production ioctl driver, adapter and CopyJob. It substitutes OS hooks, the render service and the physical device. In particular the service model cannot demonstrate ownership transfer, repeated hardware dispatch or GPU activity. The real CP37-D one-attempt rule remains in force.
 
-The adapter test compiles the patched copy method against host buffer
-fixtures. The queue tests reject inaccessible unfinished surfaces and a
+The adapter test compiles the patched caller, local copy override and
+direct cursor guard against host buffer fixtures. The queue tests reject
+inaccessible unfinished surfaces and a
 stale completion, preserve cursor holes and compare all pixels of 32 packed
 full frames per angle against a host implementation of the pinned scalar
 tile loop. Another 32 overlapping CPU scrolls are compared with the
 previous snapshot and tile algorithm, including padding. Order alternates
 within each comparison. Wall time excludes the byte comparisons. The
 samples measure host RAM and cannot predict write-combined panel latency.
+A separate 48-frame test per angle moves, resizes and scrolls a window
+with an excluded cursor. It times only the presentation copy. Four disjoint
+pieces are compared with the general union forced by repeating the first
+piece as a fifth rectangle. Both outputs are checked independently against
+a per-pixel reference including the untouched area. The 16.667 ms counter
+is a host budget comparison only.
 The lost-acknowledgement case allows only handle release after the ioctl
 and verifies nine exact CPU copies without a second submission.
 

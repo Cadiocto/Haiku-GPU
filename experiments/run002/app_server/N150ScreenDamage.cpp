@@ -122,8 +122,12 @@ bool ScreenDamage::add(Rect r)
 }
 
 Present ScreenDamage::present(Surface src,Surface dst,unsigned rotation,
-	int64_t nowUs,int64_t intervalUs)
+	int64_t nowUs,int64_t intervalUs,const Rect* cursor)
 {
+	const Rect hole=cursor ? *cursor:Rect{};
+	if (cursor && (!hole.width || !hole.height || hole.x<0 || hole.y<0
+		|| int64_t(hole.x)+hole.width>kWidth
+		|| int64_t(hole.y)+hole.height>kHeight)) return Present::Invalid;
 	if (!fData || !validPair(src,dst) || !supported(src,dst,rotation)
 		|| nowUs<0 || nowUs<fLast
 		|| intervalUs<=0 || nowUs>INT64_MAX-intervalUs) return Present::Invalid;
@@ -133,14 +137,23 @@ Present ScreenDamage::present(Surface src,Surface dst,unsigned rotation,
 			|| data.angle!=rotation) && !data.full())
 		return Present::Invalid;
 	fLast=nowUs;
-	if (data.top==kHeight) return Present::Empty;
+	if (data.top==kHeight && !cursor) return Present::Empty;
 	if (nowUs<fDue) return Present::Deferred;
 	const auto next=Run002NextTimerFrame(fDue,nowUs,intervalUs);
 	if (!next) return Present::Invalid;
+	// All failure and deferral decisions precede any dirty bit changes.
+	if (cursor) {
+		for (uint32_t y=hole.y;y<hole.y+hole.height;++y)
+			data.range(y,hole.x,hole.x+hole.width,false);
+	}
+	const auto before=fPublished;
 	flush(src,dst,rotation);
+	// The display owner draws this cursor. Requeue the entire footprint,
+	// not only its intersection with what the producer changed.
+	if (cursor) add(hole);
 	data.source=a; data.front=b; data.pitch=src.pitch; data.angle=rotation;
 	fDue=next;
-	return Present::Published;
+	return before==fPublished ? Present::Empty : Present::Published;
 }
 
 void ScreenDamage::flush(Surface src,Surface dst,unsigned rotation)
@@ -162,6 +175,22 @@ void ScreenDamage::flush(Surface src,Surface dst,unsigned rotation)
 	data.left=kWidth; data.top=kHeight; data.right=data.bottom=0;
 }
 
+bool DesktopQueue::canReadCompleted(Surface logical,Surface front,unsigned rotation,
+	uint64_t generation,Completion completion) const
+{
+	if (!generation || generation<fGeneration || fSerial || fRenderer.active()
+		|| fState!=State::Idle || !completion.cpuComplete
+		|| completion.generation!=generation || !validPair(logical,front))
+		return false;
+	if ((rotation==90 || rotation==270)
+		&& (front.width!=logical.height || front.height!=logical.width)) return false;
+	// A change of shape can otherwise slip through as an unsupported layout
+	// and enable a stock copy against the old binding.
+	return generation!=fGeneration || !fFront || (supported(logical,front,rotation)
+		&& fFront==uintptr_t(front.pixels) && fRotation==rotation
+		&& fSource==uintptr_t(logical.pixels) && fPitch==logical.pitch);
+}
+
 DesktopQueue::Transfer DesktopQueue::presentCompleted(Surface logical,Surface front,
 	unsigned rotation,uint64_t generation,Completion completion,const Rect* rects,
 	size_t count,Receipt& receipt)
@@ -175,11 +204,15 @@ DesktopQueue::Transfer DesktopQueue::presentCompleted(Surface logical,Surface fr
 		fGeneration=generation;
 		fFront=0;
 	}
-	if (!completion.cpuComplete || completion.generation!=generation
-		|| !validPair(logical,front) || !count || !rects) return Transfer::Held;
-	if (fFront && (fFront!=uintptr_t(front.pixels) || fRotation!=rotation
-			|| fSource!=uintptr_t(logical.pixels) || fPitch!=logical.pitch))
-		return Transfer::Held;
+	if (!canReadCompleted(logical,front,rotation,generation,completion)
+		|| (count && !rects)) return Transfer::Held;
+	// Snapshot descriptors used across front stores. The general union
+	// consumes all descriptors before writing its first pixel.
+	Rect pieces[4];
+	if (count<=4) {
+		for (size_t i=0;i<count;++i) pieces[i]=rects[i];
+		rects=pieces;
+	}
 	// Validate the whole region before allowing either copy path. Coordinates
 	// are already clipped by CopyBackToFront, including the cursor hole.
 	for (size_t i=0;i<count;++i) {
@@ -193,17 +226,40 @@ DesktopQueue::Transfer DesktopQueue::presentCompleted(Surface logical,Surface fr
 	fPitch=logical.pitch;
 	fRotation=rotation;
 	// No second pacing clock. The compositor already waited for this frame.
-	// A single rectangle needs neither a bitset walk nor a redraw of holes.
-	if (count==1) {
-		const Rect r=*rects;
-		fDamage.fData->rotate(logical,front,rotation==90,r.x,r.y,r.x+r.width,r.y+r.height);
-		receipt={Present::Published,uint64_t(r.width)*r.height};
-		fDamage.fPublished+=receipt.pixels;
+	// The cursor may cover the whole clip. Bind and validate it above
+	// without reading anything or authorizing a fallback for stale data.
+	if (!count) {
+		receipt={Present::Empty,0,{},generation,0};
+		return Transfer::Published;
+	}
+	// A rectangle minus the cursor is at most four disjoint pieces. Avoid
+	// building a full bitset and scanning holes on this frequent path.
+	bool separate=count<=4;
+	for (size_t i=1;separate && i<count;++i) {
+		const auto& a=rects[i];
+		for (size_t j=0;j<i;++j) {
+			const auto& b=rects[j];
+			if (a.x<int64_t(b.x)+b.width && b.x<int64_t(a.x)+a.width
+				&& a.y<int64_t(b.y)+b.height && b.y<int64_t(a.y)+a.height) {
+				separate=false;
+				break;
+			}
+		}
+	}
+	if (separate) {
+		uint64_t pixels=0;
+		for (size_t i=0;i<count;++i) {
+			const Rect r=rects[i];
+			fDamage.fData->rotate(logical,front,rotation==90,r.x,r.y,r.x+r.width,r.y+r.height);
+			pixels+=uint64_t(r.width)*r.height;
+		}
+		receipt={Present::Published,pixels,{},generation,0};
+		fDamage.fPublished+=pixels;
 	} else {
 		const auto before=fDamage.publishedPixels();
 		for (size_t i=0;i<count;++i) fDamage.add(rects[i]);
 		fDamage.flush(logical,front,rotation);
-		receipt={Present::Published,fDamage.publishedPixels()-before};
+		receipt={Present::Published,fDamage.publishedPixels()-before,{},generation,0};
 	}
 	return Transfer::Published;
 }
@@ -235,22 +291,39 @@ bool DesktopQueue::begin(Surface logical,uint64_t generation,Ticket& ticket)
 		fFront=0;
 	}
 	fLogical=logical;
+	fCommands=0;
 	ticket={this,++fSerial};
 	fState=State::Drawing;
 	return true;
 }
 
-bool DesktopQueue::fill(Ticket ticket,Rect rect,uint32_t color)
+void DesktopQueue::complete(Ticket ticket,const Counts& before,CommandReceipt* done)
 {
-	return current(ticket) && fState==State::Drawing
-		&& fRenderer.fill(fLogical,rect,color,&fDamage);
+	++fCommands;
+	if (!done) return;
+	const auto& after=fRenderer.counts();
+	*done={ticket,fGeneration,fCommands,{after.verifiedTiles-before.verifiedTiles,
+		after.verifiedPixels-before.verifiedPixels,after.cpuTiles-before.cpuTiles,
+		after.cpuPixels-before.cpuPixels,after.backendFailures-before.backendFailures}};
+}
+
+bool DesktopQueue::fill(Ticket ticket,Rect rect,uint32_t color,CommandReceipt* done)
+{
+	if (!current(ticket) || fState!=State::Drawing || fCommands==UINT64_MAX) return false;
+	const auto before=fRenderer.counts();
+	if (!fRenderer.fill(fLogical,rect,color,&fDamage)) return false;
+	complete(ticket,before,done);
+	return true;
 }
 
 bool DesktopQueue::copy(Ticket ticket,int32_t dx,int32_t dy,Surface source,Rect rect,
-	uint8_t opacity)
+	uint8_t opacity,CommandReceipt* done)
 {
-	return current(ticket) && fState==State::Drawing
-		&& fRenderer.composite(fLogical,dx,dy,source,rect,opacity,&fDamage);
+	if (!current(ticket) || fState!=State::Drawing || fCommands==UINT64_MAX) return false;
+	const auto before=fRenderer.counts();
+	if (!fRenderer.composite(fLogical,dx,dy,source,rect,opacity,&fDamage)) return false;
+	complete(ticket,before,done);
+	return true;
 }
 
 bool DesktopQueue::submit(Ticket ticket)
@@ -277,7 +350,7 @@ bool DesktopQueue::cancel(Ticket ticket)
 }
 
 Present DesktopQueue::present(Surface front,uint64_t generation,unsigned rotation,
-	int64_t nowUs,int64_t intervalUs)
+	int64_t nowUs,int64_t intervalUs,const Rect* cursor)
 {
 	State expected=State::Ready;
 	if (!fState.compare_exchange_strong(expected,State::Presenting))
@@ -286,11 +359,11 @@ Present DesktopQueue::present(Surface front,uint64_t generation,unsigned rotatio
 	const uint64_t before=fDamage.publishedPixels();
 	if (generation==fGeneration && (!fFront
 			|| (fFront==uintptr_t(front.pixels) && fRotation==rotation)))
-		result=fDamage.present(fLogical,front,rotation,nowUs,intervalUs);
+		result=fDamage.present(fLogical,front,rotation,nowUs,intervalUs,cursor);
 	if (result==Present::Published || result==Present::Empty) {
 		fFront=uintptr_t(front.pixels);
 		fRotation=rotation;
-		fReceipt={result,fDamage.publishedPixels()-before};
+		fReceipt={result,fDamage.publishedPixels()-before,{this,fSerial},fGeneration,fCommands};
 		// Includes Run002FinishFrontTile for streamed stores. This is a
 		// CPU handoff only. It carries no scanout or GPU completion proof.
 		fState.store(State::Done,std::memory_order_release);
