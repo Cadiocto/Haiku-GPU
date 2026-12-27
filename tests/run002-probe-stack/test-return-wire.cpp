@@ -79,14 +79,23 @@ int main()
 	// activation. Neither an unacknowledged switch nor revocation can
 	// be decoded as a confirmed working mode.
 	r.ledger={2,sizeof(r.ledger),0,-1,N150_QUARANTINED,11,11,1,1,0,0,0,200};
-	for (auto reason:{T::Queue,T::RingMode,T::Binding,T::ModeChanged,T::Owner}) {
+	for (auto reason:{T::Queue,T::RingMode,T::Binding,T::ModeChanged,T::Owner,T::Clock}) {
 		x={};
 		x.sampled=1;
 		x.fail(T::Admission,reason);
 		x.returnFault(reason==T::Binding ? 92:95);
 		for (auto mode:{T::Legacy,T::LegacyIssued,T::LegacyExec,T::LegacyClosed0,T::LegacyClosed1}) {
 			x.mode=mode;
-			assert(n150_valid_submission(r)==(mode==(reason==T::Owner ? T::Legacy:T::LegacyIssued)));
+			// A loss can predate the first write or interrupt reset.
+			// After a store, retain custody and never claim confirmation.
+			const bool before=mode==T::Legacy && reason==T::Owner;
+			const bool issued=mode==T::LegacyIssued;
+			assert(n150_valid_submission(r)==(before || issued));
+			if (issued) {
+				r.ledger.outcome=N150_FAILED;
+				assert(!n150_valid_submission(r));
+				r.ledger.outcome=N150_QUARANTINED;
+			}
 		}
 	}
 	// Legacy capture stops before any binding. Only the admission
