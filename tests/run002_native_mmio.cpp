@@ -719,6 +719,8 @@ int main()
 	engine[0x234/4]=8;
 	assert(!mmio.markRetired());
 	engine[0x234/4]=0;
+	assert(!mmio.markRetired()); // idle indication without EQ-invalid is insufficient
+	engine[0x234/4]=1;
 	engine[0x0b0/4]=1;
 	assert(!mmio.markRetired() && !mmio.detachEngine());
 	engine[0x0b0/4]=0;
