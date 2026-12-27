@@ -97,9 +97,10 @@ The host generates three independent float vertices at byte offset 4080
 of a 4128-byte BO. The upload spans a 4 KiB boundary.
 
 `RcsReferenceUpload::submit` maps and publishes the BO through the existing
-CPU ABI. It checks the entire inactive PPGTT and fixed proof image after
-publication, compares all 48 leased bytes with the fixed vertex page, then
-passes only the leased bytes to the draw callback. The serialized caller
+CPU ABI. It takes a generation-checked copy under the BO lock, checks the
+entire inactive PPGTT and fixed proof image after publication, compares all
+48 copied bytes with the fixed vertex page, then passes that copy to the
+draw callback. The serialized caller
 owns the open, the private staging pages and the fence. It keeps the open
 alive until all readers stop. A successful draw returns a BO handle and
 lease serial as its ticket. Reusing an area ID and address cannot make an
@@ -125,3 +126,46 @@ the BufferLab area. No GEM, i915 or Iris ABI is advertised. The remaining
 native step is an owner-controlled BO binding with independent context
 retirement and cache visibility evidence before any native result is read.
 See [the earlier backend comparison](../research/TL09-MESA-MEDIA.md).
+
+## TL12 binding a published BO to a private RCS image
+
+The missing interface between the CPU producer and the existing pinned RCS
+context is a generation-checked BO import and a separate retirement ticket.
+The isolated implementation handles the four fixed proof triangles only.
+
+1. Publish a BO on its owning open. The new 72-byte `N150_LAB_CPU_VERTEX`
+   request identifies the handle, lease serial and aligned byte offset.
+   BufferLab validates them against the live read-only view and copies
+   48 bytes from its own kernel mapping under the session lock. An invalid
+   or superseded view, an inherited descriptor or a read into page padding
+   fails. The software GL reference uses this snapshot. No new GPU
+   capability is advertised in the original v1 query.
+2. On the private path the owner retains the open and calls
+   `stageBound` with `n150_lab_copy_vertex` in the producer team's context.
+   The same locked read supplies a kernel-local snapshot. Its twelve words
+   must exactly match the selected proof triangle before any DMA lease.
+   Only those words go to the private read-only vertex leaf at 0x403000.
+   The producer BO is never DMA mapped. Once the copy has returned its
+   mapping may be released, rewritten and closed independently.
+3. The bound path requires per-page access and a successful DMA seal.
+   Of the 33 private and global pages only the target, receipt and 16
+   context pages get device write access. The rest, including the ring and
+   page tables, request read-only mappings. The owner must independently
+   qualify this policy on the actual device before hardware use.
+4. The owner allocates strictly increasing sequences per retained
+   `PinnedRcsMemory` instance. It supplies the nonce and keeps each
+   context's tickets separate. The handle, serial, offset, sequence and
+   nonce must all match at `armBound` and `retireBound`. The unbound
+   calls reject such a job. A ticket is only a key. The existing independent
+   idle, writeback, receipt, image and pixel checks still govern retirement.
+   An uncertain publication or loss of integrity retains the native backing.
+
+Run `bash tests/run002-buffer-lab/check.sh` from the repository root.
+The linked host fixture combines real BufferLab hooks, pinned staging and
+private PPGTT code with simulated OS services, DMA, GGTT, pixels and receipts.
+It checks all 33 permissions, producer closure, 40 stale arm or retirement
+requests, 12 quarantine cases and cleanup retry. The native component
+build places the adapter in the isolated lab add-on and the consumer in
+the kernel archive. No native service connects them at runtime yet. There
+is no Iris KMD implementation, arbitrary batch submission, RCS publication,
+hardware fence provider, reset path or change to the BCS0 Live payload.

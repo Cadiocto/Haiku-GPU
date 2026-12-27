@@ -48,4 +48,19 @@ struct n150_buffer_cpu_lease {
 	uint64_t serial;
 };
 static_assert(sizeof(n150_buffer_cpu_lease)==48 && offsetof(n150_buffer_cpu_lease,serial)==40);
+// CPU-only snapshot of three vec4 vertices in an existing published BO.
+// This interface never takes a user pointer as its data source. The handle
+// and lease generation authorize an exact read under the per-open lock.
+enum : uint32_t {
+	N150_LAB_CPU_VERTEX=0x4e150006, N150_LAB_VERTEX_VERSION=1
+};
+struct n150_buffer_cpu_vertex {
+	uint32_t version,offset;
+	uint64_t handle,serial;
+	uint32_t words[12];
+};
+static_assert(sizeof(n150_buffer_cpu_vertex)==72
+	&& offsetof(n150_buffer_cpu_vertex,handle)==8
+	&& offsetof(n150_buffer_cpu_vertex,serial)==16
+	&& offsetof(n150_buffer_cpu_vertex,words)==24);
 #endif

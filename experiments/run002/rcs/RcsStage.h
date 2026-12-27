@@ -10,6 +10,8 @@ constexpr uint64_t kRcsBase = 0x400000;
 constexpr uint32_t kRcsPoison = 0x19537bad, kRcsColor = 0xffff4000;
 struct RcsPage { uint32_t* cpu; uint64_t dma; };
 enum class RcsCheck { PixelMatch, BadInput, Pending, PixelMismatch };
+// Only the four fixed proof triangles can be imported from a BO.
+bool matchesRcsVertices(const uint32_t (&words)[12],unsigned variant);
 bool buildRcsPpgtt(const DmaPage (&p)[kRcsVmPages], unsigned pat,
 	const DmaRange* excluded, size_t count);
 bool stageRcs(const RcsPage (&pages)[kRcsPages], uint64_t base,

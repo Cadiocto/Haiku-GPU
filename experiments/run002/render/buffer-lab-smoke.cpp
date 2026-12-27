@@ -43,8 +43,17 @@ static int run(int& a,int b)
 		const auto op=finish ? N150_LAB_CPU_RELEASE : N150_LAB_CPU_PUBLISH;
 		return ioctl(fd,op,&output,sizeof(output))==0;
 	};
+	c={N150_LAB_VERSION,N150_LAB_WRITE,4,4092,handle,0,0,{1,2,3,4}};
+	if (!request(a,c)) return 26;
 	n150_buffer_cpu_lease published{mapping,0};
 	if (!lease(a,published,false) || !published.serial || lease(b,published,true)) return 16;
+	n150_buffer_cpu_vertex snapshot{N150_LAB_VERTEX_VERSION,4096-44,handle,published.serial,{}};
+	if (ioctl(a,N150_LAB_CPU_VERTEX,&snapshot,sizeof(snapshot))==0) return 22;
+	snapshot.offset=4096-48;
+	if (ioctl(b,N150_LAB_CPU_VERTEX,&snapshot,sizeof(snapshot))==0
+		|| ioctl(a,N150_LAB_CPU_VERTEX,&snapshot,sizeof(snapshot))!=0) return 23;
+	for (unsigned i=0;i<12;++i)
+		if (snapshot.words[i]!=(i==11 ? UINT32_C(0x04030201) : 0)) return 24;
 	c.bytes[0]=99;
 	if (request(a,c) || view[4096]!=42
 		|| ioctl(a,N150_LAB_CPU_UNMAP,&mapping,sizeof(mapping))==0) return 17;
@@ -52,6 +61,7 @@ static int run(int& a,int b)
 	area_info info{};
 	if (request(a,c) || !lease(a,published,true) || lease(a,published,true)
 		|| get_area_info(mapping.area,&info)==B_OK) return 18;
+	if (ioctl(a,N150_LAB_CPU_VERTEX,&snapshot,sizeof(snapshot))==0) return 25;
 	auto old=mapping;
 	mapping={N150_LAB_MAP_VERSION,0,handle,0,0,0,0,0};
 	if (ioctl(a,N150_LAB_CPU_MAP,&mapping,sizeof(mapping))!=0 || !mapping.address
@@ -65,7 +75,7 @@ static int run(int& a,int b)
 		return 21;
 	if (!request(a,c) || request(a,c)) return 8;
 	if (get_area_info(mapping.area,&info)==B_OK) return 13;
-	printf("buffer_lab=PASS native_pinned_cpu_storage=1 cross_open=denied gpu_dma=0 submission=0\n");
+	printf("buffer_lab=PASS native_pinned_cpu_storage=1 vertex_snapshot=1 cross_open=denied gpu_dma=0 submission=0\n");
 	return 0;
 }
 int main()

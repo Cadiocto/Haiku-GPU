@@ -21,6 +21,19 @@ struct RcsGgttLease {
 	bool (*revoke)(void*);
 };
 
+// A trusted producer adapter, never a pointer obtained from userspace.
+struct RcsVertexSource {
+	void* cookie;
+	bool (*capture)(void*,uint64_t handle,uint64_t serial,uint32_t offset,uint32_t (&)[12]);
+};
+
+// A private owner allocates strictly increasing sequences per retained
+// context and chooses nonces. The client can select no DMA address or code.
+struct RcsBoTicket {
+	uint64_t handle,serial;
+	uint32_t offset,sequence,nonce;
+};
+
 // The provider owns context switches, TLB and GPU cache retirement. CPU
 // cache operations alone never establish safe release or completed pixels.
 class PinnedRcsMemory {
@@ -30,16 +43,28 @@ public:
 	PinnedRcsMemory& operator=(const PinnedRcsMemory&) = delete;
 	int32_t stage(DmaOwner,const CopyMemoryPolicy&,unsigned pat,unsigned variant,
 		uint32_t sequence,uint32_t nonce);
-	// Call only immediately before a potentially publishing register store;
-	// false takes no new reference and exposes no address. A lost result
-	// after arm() is quarantined, not treated as an unsubmitted job.
+	// Snapshot exactly one live generation into a private, read-only vertex
+	// leaf. Caller retains the producer open only for this synchronous copy.
+	// An independent native ticket authorizes arm and retirement thereafter.
+	int32_t stageBound(DmaOwner,const CopyMemoryPolicy&,unsigned pat,unsigned variant,
+		RcsVertexSource,RcsBoTicket);
 	bool stageContext(const RcsContextProfile&,GgttSpan ring,GgttSpan context,
 		RcsGgttLease,RcsPageSync);
+	// Call arm or armBound only immediately before a potentially publishing
+	// register store. A failed arm exposes no address. A lost result after
+	// arm is quarantined, never treated as an unsubmitted job.
 	bool arm(RcsNativeView&,RcsPageSync);
+	bool armBound(RcsBoTicket,RcsNativeView&,RcsPageSync);
+	RcsCheck retireBound(RcsBoTicket,bool switchedAwayAndIdle,bool orderedGpuWriteback,RcsPageSync);
 	RcsCheck retire(bool switchedAwayAndIdle,bool orderedGpuWriteback,RcsPageSync);
 	int32_t clear(); // only pre-publication or after verified retirement
 	bool staged() const { return fStaged; }
 private:
+	bool matches(RcsBoTicket) const;
+	bool armImage(RcsNativeView&,RcsPageSync);
+	RcsCheck retireImage(bool,bool,RcsPageSync);
+	RcsBoTicket fBound{};
+	uint32_t fLastBoundSequence=0;
 	int32_t fArea = -1;
 	DmaOwner fOwner{};
 	DmaPage fPages[kRcsVmPages]{};

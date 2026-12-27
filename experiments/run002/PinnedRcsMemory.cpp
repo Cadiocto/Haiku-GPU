@@ -3,6 +3,41 @@
 #include "MapPinnedPages.h"
 
 namespace n150_copy {
+int32_t PinnedRcsMemory::stageBound(DmaOwner owner,const CopyMemoryPolicy& policy,
+	unsigned pat,unsigned variant,RcsVertexSource source,RcsBoTicket ticket)
+{
+	if (fArea>=0 || fOwner.drop) return B_BUSY;
+	if (!source.cookie || !source.capture || !ticket.handle || !ticket.serial || (ticket.offset&3)
+		|| ticket.sequence<=fLastBoundSequence || ticket.sequence==UINT32_MAX
+		|| !ticket.nonce || ticket.nonce==UINT32_MAX || pat>3 || variant>3
+		|| !owner.mapPinnedPageAccess || !owner.seal) return B_BAD_VALUE;
+	uint32_t words[12]{};
+	if (!source.capture(source.cookie,ticket.handle,ticket.serial,ticket.offset,words)
+		|| !matchesRcsVertices(words,variant)) return B_BAD_DATA;
+
+	const auto result=stage(owner,policy,pat,variant,ticket.sequence,ticket.nonce);
+	if (result!=B_OK) return result;
+	// Bind only the captured words. The producer's pages and rounded tail
+	// never become addressable from the private VM. Verify all other bytes
+	// and every PTE again after the copy and again at arm.
+	auto* vertices=reinterpret_cast<uint32_t*>(fPages[kRcsBatchPage+3].cpu);
+	for (unsigned i=0;i<12;++i) vertices[i]=words[i];
+	if (!validateRcsProofImage(fPages,pat,variant,ticket.sequence,ticket.nonce)
+		|| !fOwner.stillUsable(fOwner.cookie)) {
+		const auto cleaned=clear();
+		return cleaned==B_OK ? B_BAD_DATA : cleaned;
+	}
+	fBound=ticket;
+	fLastBoundSequence=ticket.sequence;
+	return B_OK;
+}
+
+bool PinnedRcsMemory::matches(RcsBoTicket ticket) const
+{
+	return fBound.handle && ticket.handle==fBound.handle && ticket.serial==fBound.serial
+		&& ticket.offset==fBound.offset && ticket.sequence==fBound.sequence && ticket.nonce==fBound.nonce;
+}
+
 int32_t PinnedRcsMemory::stage(DmaOwner owner,const CopyMemoryPolicy& policy,
 	unsigned pat,unsigned variant,uint32_t sequence,uint32_t nonce)
 {
@@ -23,7 +58,11 @@ int32_t PinnedRcsMemory::stage(DmaOwner owner,const CopyMemoryPolicy& policy,
 	fArea = id;
 	constexpr unsigned total=kRcsVmPages+kRcsGlobalPages;
 	uint64_t addresses[total]{};
-	if (!mapPinnedPages(cpu,total,owner,policy,addresses)
+	// Deny second-level writes to the private VM tables, scratch, commands,
+	// vertices, shaders and global ring. The saved context includes ppHWSP.
+	if (!mapPinnedPages(cpu,total,owner,policy,addresses,[](unsigned index) {
+			return index==kRcsTargetPage || index==kRcsReceiptPage || index>kRcsVmPages;
+		})
 		|| !owner.stillUsable(owner.cookie)) return fail(B_BAD_DATA);
 	auto& pages=fPages;
 	for (unsigned i=0;i<total;++i) {
@@ -51,9 +90,20 @@ bool PinnedRcsMemory::stageContext(const RcsContextProfile& profile,GgttSpan rin
 	return fContextReady;
 }
 
+bool PinnedRcsMemory::armBound(RcsBoTicket ticket,RcsNativeView& out,RcsPageSync sync)
+{
+	out={};
+	return matches(ticket) && armImage(out,sync);
+}
+
 bool PinnedRcsMemory::arm(RcsNativeView& out,RcsPageSync sync)
 {
 	out={};
+	return !fBound.handle && armImage(out,sync);
+}
+
+bool PinnedRcsMemory::armImage(RcsNativeView& out,RcsPageSync sync)
+{
 	if (!fStaged || !fContextReady || fPublished || fLost || !sync
 		|| !fGgtt.live(fGgtt.cookie) || !fOwner.stillUsable(fOwner.cookie)
 		|| !sync(fPages,kRcsVmPages) || !fGgtt.live(fGgtt.cookie)
@@ -70,7 +120,17 @@ bool PinnedRcsMemory::arm(RcsNativeView& out,RcsPageSync sync)
 	return true;
 }
 
+RcsCheck PinnedRcsMemory::retireBound(RcsBoTicket ticket,bool idle,bool ordered,RcsPageSync sync)
+{
+	return matches(ticket) ? retireImage(idle,ordered,sync) : RcsCheck::BadInput;
+}
+
 RcsCheck PinnedRcsMemory::retire(bool idle,bool ordered,RcsPageSync sync)
+{
+	return fBound.handle ? RcsCheck::BadInput : retireImage(idle,ordered,sync);
+}
+
+RcsCheck PinnedRcsMemory::retireImage(bool idle,bool ordered,RcsPageSync sync)
 {
 	if (!fPublished || fRetired || fLost || !sync) return RcsCheck::BadInput;
 	if (!fGgtt.live(fGgtt.cookie) || !fOwner.stillUsable(fOwner.cookie)) { fLost=true; return RcsCheck::BadInput; }
@@ -121,6 +181,7 @@ int32_t PinnedRcsMemory::clear()
 	}
 	for (auto& page:fPages) page={};
 	for (auto& page:fGlobals) page={};
+	fBound={}; // Keep fLastBoundSequence across clear, including pre-arm cancellation.
 	fPublished=fRetired=fLost=false;
 	return B_OK;
 }

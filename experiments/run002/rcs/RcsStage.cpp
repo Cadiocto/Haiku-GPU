@@ -34,6 +34,16 @@ static void rcsVertices(uint32_t* dst,unsigned variant)
 	}
 }
 
+bool matchesRcsVertices(const uint32_t (&words)[12],unsigned variant)
+{
+	if (variant>3) return false;
+	uint32_t expected[12];
+	rcsVertices(expected,variant);
+	for (unsigned i=0;i<12;++i)
+		if (words[i]!=expected[i]) return false;
+	return true;
+}
+
 bool stageRcs(const RcsPage (&pages)[kRcsPages], uint64_t base,
 	unsigned variant, const DmaRange* excluded, size_t count)
 {

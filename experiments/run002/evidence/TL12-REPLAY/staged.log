@@ -1,0 +1,14 @@
+staged BufferLabAbi.h
+staged BufferLabDriver.cpp
+staged BufferLabVertex.h
+staged buffer-lab-smoke.cpp
+staged PinnedRcsMemory.cpp
+staged PinnedRcsMemory.h
+staged rcs/RcsStage.cpp
+staged rcs/RcsStage.h
+0000000000000f10 T n150_lab_copy_vertex(void*, unsigned long, unsigned long, unsigned int, unsigned int (&) [12])
+0000000000001010 T n150_copy::PinnedRcsMemory::stageBound(n150_copy::DmaOwner, n150_copy::CopyMemoryPolicy const&, unsigned int, unsigned int, n150_copy::RcsVertexSource, n150_copy::RcsBoTicket)
+0000000000000620 T n150_copy::PinnedRcsMemory::retireBound(n150_copy::RcsBoTicket, bool, bool, bool (*)(n150_copy::DmaPage const*, unsigned long))
+00000000000003d0 T n150_copy::PinnedRcsMemory::armBound(n150_copy::RcsBoTicket, n150_copy::RcsNativeView&, bool (*)(n150_copy::DmaPage const*, unsigned long))
+00000000000007c0 T n150_copy::matchesRcsVertices(unsigned int const (&) [12], unsigned int)
+Host compile of staged kernel sources with mocked headers complete

@@ -1,0 +1,5 @@
+BufferLab client below uses host OS mocks, no GPU
+buffer_lab=PASS native_pinned_cpu_storage=1 vertex_snapshot=1 cross_open=denied gpu_dma=0 submission=0
+PASS: BufferLab driver hooks, team and BO isolation, CPU leases, stale serials, copyout faults, dup and close (host OS mocks, no GPU)
+PASS BufferLab / RCS host upload, 5 image mutations, cross-open and bounds, 6 transfer faults, pending, stale, revoke retry, lost fences
+PASS bound RCS host model: 4 BO snapshots across 4K, 33 page permissions, producer close, 40 stale arm/retire tickets, 12 quarantine cases, no hardware submission

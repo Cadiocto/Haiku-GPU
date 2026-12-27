@@ -21,10 +21,11 @@ struct FakeDraw {
 	{
 		auto& self=*static_cast<FakeDraw*>(context);
 		assert(size==bytes && views==1);
-		bool mapped=false;
+		bool snapshot=false;
 		for (const auto& area:pool)
-			if (area.allocated && area.view>=0 && area.bytes+offset==data) mapped=true;
-		assert(mapped);
+			if (area.allocated && area.view>=0 && area.bytes+offset!=data
+				&& !memcmp(area.bytes+offset,data,size)) snapshot=true;
+		assert(snapshot);
 		++self.draws;
 		return {self.missing ? nullptr : context,wait};
 	}
@@ -56,9 +57,9 @@ int main()
 			assert(queue(a)==UploadStatus::Rejected && !views);
 			word^=2;
 		}
-		// Fail each MAP and PUBLISH transfer in turn. PUBLISH copyout
+		// Fail each MAP, PUBLISH and VERTEX transfer in turn. PUBLISH copyout
 		// burns a serial, but its failed output is never used as a lease.
-		for (unsigned fault=1;fault<=4;++fault) {
+		for (unsigned fault=1;fault<=6;++fault) {
 			copyFault=fault;
 			assert(queue(a)==UploadStatus::Rejected && !views && a.write(bo,2)==B_OK);
 		}
@@ -73,8 +74,8 @@ int main()
 		revokeFault=false;
 		assert(upload.rollback() && !views && a.write(bo,2)==B_OK);
 		// Five invalid images, a failed publish copyout and an incorrect
-		// vertex set consumed seven serials before this first valid draw.
-		assert(queue(a)==UploadStatus::Queued && ticket.handle==bo && ticket.serial==8);
+		// vertex set plus two snapshot faults consumed nine serials.
+		assert(queue(a)==UploadStatus::Queued && ticket.handle==bo && ticket.serial==10);
 		const auto first=ticket;
 		const auto reusedView=nextView-1;
 		assert(queue(a)==UploadStatus::Busy && !upload.rollback() && fake.draws==1);
@@ -115,5 +116,5 @@ int main()
 	}
 	assert(!views && !active);
 	puts("PASS BufferLab / RCS host upload, 5 image mutations, cross-open and bounds, "
-		"4 transfer faults, pending, stale, revoke retry, lost fences");
+		"6 transfer faults, pending, stale, revoke retry, lost fences");
 }

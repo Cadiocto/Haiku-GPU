@@ -9,6 +9,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "BufferLabAbi.h"
+#include "BufferLabVertex.h"
 
 namespace {
 constexpr char kName[]="misc/n150_buffer_lab";
@@ -230,12 +231,45 @@ status_t mapCpu(Session& c,void* user,size_t size,bool unmap)
 	return result;
 }
 
+// One authoritative read for both the CPU ioctl and a private owner
+// holding a reference to this open. The GPU never sees the BO or its view.
+status_t captureVertex(Session& c,uint64_t handle,uint64_t serial,uint32_t offset,
+	uint32_t (&words)[12])
+{
+	if (c.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
+	if (!handle || !serial || (offset&3)) return B_BAD_VALUE;
+	mutex_lock(&c.lock);
+	const auto result=[&]() -> status_t {
+		if (c.closed) return B_FILE_ERROR;
+		for (const auto& s:c.slots) {
+			if (s.area<0 || s.handle!=handle) continue;
+			if (!s.published || s.serial!=serial || offset>s.bytes || sizeof(words)>s.bytes-offset)
+				return B_BAD_VALUE;
+			if (!readableView(s,c.team)) return B_BAD_DATA;
+			memcpy(words,static_cast<const uint8_t*>(s.cpu)+offset,sizeof(words));
+			return B_OK;
+		}
+		return B_ENTRY_NOT_FOUND;
+	}();
+	mutex_unlock(&c.lock);
+	return result;
+}
+
 status_t labControl(void* cookie,uint32 op,void* user,size_t size)
 {
 	auto& c=*static_cast<Session*>(cookie);
 	// A descriptor inherited by another team does not transfer ownership
 	// of BOs or the right to remove the original team's mappings.
 	if (c.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
+	if (op==N150_LAB_CPU_VERTEX) {
+		if (size!=sizeof(n150_buffer_cpu_vertex)) return B_BAD_VALUE;
+		n150_buffer_cpu_vertex snapshot{};
+		auto result=user_memcpy(&snapshot,user,sizeof(snapshot));
+		if (result!=B_OK) return result;
+		if (snapshot.version!=N150_LAB_VERTEX_VERSION) return B_BAD_VALUE;
+		result=captureVertex(c,snapshot.handle,snapshot.serial,snapshot.offset,snapshot.words);
+		return result==B_OK ? user_memcpy(user,&snapshot,sizeof(snapshot)) : result;
+	}
 	if (op==N150_LAB_CPU_PUBLISH || op==N150_LAB_CPU_RELEASE)
 		return handoff(c,user,size,op==N150_LAB_CPU_RELEASE);
 	if (op==N150_LAB_CPU_MAP || op==N150_LAB_CPU_UNMAP)
@@ -286,6 +320,14 @@ status_t unsupportedRead(void*,off_t,void*,size_t* size) { *size=0; return B_NOT
 status_t unsupportedWrite(void*,off_t,const void*,size_t* size) { *size=0; return B_NOT_SUPPORTED; }
 device_hooks sHooks={openLab,labClose,labFree,labControl,unsupportedRead,unsupportedWrite,
 	nullptr,nullptr,nullptr,nullptr};
+}
+
+// Private synchronous adapter only. The caller retains the session until
+// return. No module registration, resource export or render ioctl.
+bool n150_lab_copy_vertex(void* cookie,uint64_t handle,uint64_t serial,uint32_t offset,
+	uint32_t (&words)[12])
+{
+	return cookie && captureVertex(*static_cast<Session*>(cookie),handle,serial,offset,words)==B_OK;
 }
 
 extern "C" {

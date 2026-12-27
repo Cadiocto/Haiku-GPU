@@ -65,7 +65,14 @@ public:
 		if (!published.serial || memcmp(&view,&published.view,sizeof(view))!=0)
 			return lose();
 		fLease=published;
-		const auto* bytes=reinterpret_cast<const void*>(uintptr_t(view.address)+offset);
+		// Read one generation under the driver's lock. Never follow a CPU
+		// address from the user mapping after an address-space transition.
+		fSnapshot={N150_LAB_VERTEX_VERSION,offset,handle,fLease.serial,{}};
+		if (!control(N150_LAB_CPU_VERTEX,fSnapshot)
+			|| fSnapshot.version!=N150_LAB_VERTEX_VERSION || fSnapshot.offset!=offset
+			|| fSnapshot.handle!=handle || fSnapshot.serial!=fLease.serial) return reject();
+		const auto* bytes=fSnapshot.words;
+		static_assert(sizeof(fSnapshot.words)==kBytes);
 		// Check the complete inactive tree after the final control callback.
 		// The caller holds the image exclusively until draw has returned.
 		if (!validateRcsProofImage(image.pages,image.pat,image.variant,image.sequence,image.nonce)
@@ -112,6 +119,7 @@ private:
 	ReferenceLab fLab{};
 	n150_buffer_cpu_lease fLease{};
 	ReferenceFence fFence{};
+	n150_buffer_cpu_vertex fSnapshot{};
 
 	template<class T> bool control(uint32_t op,T& arg)
 	{
@@ -123,7 +131,7 @@ private:
 		if (!(fState==State::Mapped ? control(N150_LAB_CPU_UNMAP,copy.view)
 			: control(N150_LAB_CPU_RELEASE,copy))) return false;
 		fState=State::Idle;
-		fLab={}; fLease={}; fFence={};
+		fLab={}; fLease={}; fFence={}; fSnapshot={};
 		return true;
 	}
 	ReferenceResult reject()
