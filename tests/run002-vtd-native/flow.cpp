@@ -180,6 +180,7 @@ static bool detachedTooEarly, clearedTooEarly, resumedTooEarly;
 static unsigned contexts, drains;
 static uint32_t entryCursor=0x303;
 static uint8_t* lateByte;
+static bool owner105;
 static bool legacy() { return trial==LegacyCleared || trial==LegacyValid; }
 static bool initialStop() { return trial==InitialStop || trial==InitialStopCleared; }
 static bool positive() { return (trial>=OriginalModel && trial<=InitialStop) || trial==InitialStopCleared; }
@@ -225,6 +226,10 @@ unsigned slot(unsigned index)
 	constexpr unsigned dense[]={4,5,6,0,1,2,3}, sparse[]={0,99,510,493,494,495,496};
 	constexpr unsigned edge[]={0,127,256,507,508,509,510};
 	assert(index<7);
+	if (ringTest::owner105) {
+		constexpr unsigned synthetic[]={4,7,10,0,1,2,3};
+		return synthetic[index];
+	}
 	if (vaTest::layout==vaTest::Sparse) return sparse[index];
 	if (vaTest::layout==vaTest::Edge) return edge[index];
 	return test==First ? dense[index]:sparse[index];
@@ -255,6 +260,17 @@ void setup()
 				if (vaTest::layout==vaTest::Repeated) row[j]=0x1000;
 				if (vaTest::path==vaTest::Mixed && j==3) row[j]=0;
 				if (vaTest::path==vaTest::Alias09 && j<7) row[j]=0x7c000000+j*4096;
+			}
+		}
+		if (ringTest::owner105) {
+			// Only the aggregate counters and window are public. This
+			// permutation is synthetic, as are HWS, CSB, SQ and EL_STATUS.
+			assert(vaTest::target==30);
+			for (unsigned id=8;id<=30;++id) for (unsigned j=0;j<512;++j) {
+				const unsigned n=(id-8)*512+j;
+				const bool available=id==30 && (j<5 || (j>=7 && j<=397 && (j-7)%3==0));
+				vaTest::table[id][j]=(UINT64_C(0xb110000000001000)+n*4096)
+					| (available ? 0u : (n<111 ? 2u:1u));
 			}
 		}
 		if (vaTest::drift==vaTest::LostZero || vaTest::drift==vaTest::LostWithFreeGuard)
@@ -2600,6 +2616,19 @@ static void runReturnTrials()
 int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
+	if (getenv("TL13_OWNER105")) {
+		vaTest::target=30;
+		vaTest::mode=vaTest::Good;
+		vaTest::path=vaTest::Inherited;
+		ringTest::owner105=true;
+		ringTest::trial=ringTest::LegacyValid;
+		windows::test=windows::First;
+		assert(bootOwner(Joined));
+		assert(strstr(scan4Line,"z=0 np=247 p=11529 guard=23 deny=11617 same=0 run=1 free=136 "
+			"span=5 saved=7 change=0 miss=0 last=0 tail=0 "));
+		puts("PASS TL13 owner105 synthetic inventory + legacy admission");
+		return 0;
+	}
 	if (getenv("TL12_CAPTURE")) {
 		capture12::run();
 		return 0;

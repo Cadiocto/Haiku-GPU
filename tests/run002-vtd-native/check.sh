@@ -35,9 +35,12 @@ fi
     "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsContext,GgttReservation,BcsPollingBinding}.cpp \
     "$vendor" "$tmp/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=geteuid -o "$tmp/flow"
 }
-unset TL11_SUBMIT TL12_RETURN TL12_CAPTURE TL10_RETURN TL09_COLD TL04_JOIN_ONLY TL05_WINDOW_ONLY TL06_VA_ONLY TL06_RECOVERY TL07_SESSION_ONLY TL08_GRANT_CLOCK TL08_GRANT_DRIFT
+unset TL13_OWNER105 TL11_SUBMIT TL12_RETURN TL12_CAPTURE TL10_RETURN TL09_COLD TL04_JOIN_ONLY TL05_WINDOW_ONLY TL06_VA_ONLY TL06_RECOVERY TL07_SESSION_ONLY TL08_GRANT_CLOCK TL08_GRANT_DRIFT
 if [[ ${1:-} == --with-joined || ${1:-} == --va-only || ${1:-} == --return-only || ${1:-} == --submit-only || ${1:-} == --late-only ]]; then
     build_flow production
+    TL13_OWNER105=1 "$tmp/flow" >"$tmp/owner105.log" 2>&1 || { cat "$tmp/owner105.log"; exit 1; }
+    grep "^PASS TL13 " "$tmp/owner105.log"
+    if [[ -n ${N150_TL06_LOG:-} ]]; then cp "$tmp/owner105.log" "$N150_TL06_LOG.owner105"; fi
     if [[ $1 == --with-joined || $1 == --late-only ]]; then
         rc=0
         TL12_CAPTURE=1 "$tmp/flow" >"$tmp/capture.log" 2>&1 || rc=$?
