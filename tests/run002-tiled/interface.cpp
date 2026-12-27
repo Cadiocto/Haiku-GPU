@@ -81,8 +81,28 @@ struct AccelerantHWInterface : HWInterface {
 	bool fFlipping=false;
 	uint64_t fDesktopGeneration=1;
 	n150_render::DesktopQueue fDesktopQueue;
+	LockGuard fFlipLock;
+	BRegion lastFrame;
+	status_t invalidated=B_OK;
+	void _TakeCursorDamage(BRegion& frame) {
+		assert(fFlipLock.held && fFloatingOverlaysLock.held);
+		frame.Include(&fPendingCursorDamage);
+		fPendingCursorDamage.parts.clear();
+		fFramePending=false;
+	}
+	status_t InvalidateRegion(const BRegion& frame) {
+		lastFrame=frame;
+		return invalidated;
+	}
+	status_t PresentRegion(const BRegion&);
 	status_t _CopyBackToFront(BRegion&) override;
 	void _DrawCursor(IntRect) const override;
+};
+struct BAutolock {
+	HWInterface::LockGuard& lock;
+	explicit BAutolock(HWInterface::LockGuard& l):lock(l) { lock.Lock(); }
+	bool IsLocked() const { return lock.IsLocked(); }
+	~BAutolock() { if (IsLocked()) lock.Unlock(); }
 };
 #include "desktop-method.inc"
 
@@ -151,6 +171,20 @@ int main()
 	assert(hw.CopyBackToFront(area)==B_BUSY);
 	directCursor();
 	assert(hw.cursorReads==reads && hw.stock==3 && !lock.held);
+	hw.fPendingCursorDamage.parts.clear();
+	hw.fPendingCursorDamage.Include(hw.cursor);
+	hw.fFramePending=true;
+	hw.fFlipLock.fail=true;
+	assert(hw.PresentRegion(BRegion(area))==B_BUSY && hw.fFramePending && !lock.held);
+	hw.fFlipLock.fail=false;
+	hw.invalidated=B_BUSY;
+	assert(hw.PresentRegion(BRegion(area))==B_BUSY && !hw.fFramePending);
+	assert(hw.fPendingCursorDamage.CountRects()==2 && !lock.held);
+	hw.invalidated=B_OK;
+	assert(hw.PresentRegion(BRegion())==B_OK && !hw.fPendingCursorDamage.CountRects());
+	assert(hw.lastFrame.CountRects()==2 && hw.lastFrame.parts[0].left==area.left
+		&& hw.lastFrame.parts[1].left==hw.cursor.left);
+	puts("PASS TL13 failed rotated present preserves frame and cursor damage for retry");
 	puts("PASS TL12 patched caller and consumer, 90/270 cursor hole, pending damage,"
 		" stale/empty/direct cursor held, mismatched layout, lock failure, 3 stock routes (host)");
 }

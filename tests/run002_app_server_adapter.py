@@ -37,12 +37,25 @@ print("PASS: BitmapDrawingEngine offscreen copy route and CPU fallback")
 # Exercise the patched method itself, including the distinction between an
 # unsafe read (hold) and unsupported CPU layout (stock copy).
 import os
+import runpy
 import subprocess
+import sys
 import tempfile
 base=root/"experiments/run002"
 desktop=(base/"app_server/desktop-queue.patch").read_text()
 assert "++fDesktopGeneration;" in desktop
 assert "desktop-queue.patch" in (base/"integration/stage.py").read_text()
+producer=runpy.run_path(str(base/"integration/verify.py"))["desktop_producer"]
+marker="100 <AccelerantHWInterface::TryDesktopBlt(RenderingBuffer*, BRect const&, int, int, rgb_color const*)>:"
+branch="  123: call 211 <n150_render::DesktopQueue::tryBlt(...)>"
+assert branch in producer(marker+"\n"+branch+"\n\n")
+for stripped in (branch, marker+"\n ret\n\n200 <other()>:\n"+branch,
+                 marker+"\n"+branch+"\n\n"+marker):
+    try:
+        producer(stripped)
+    except SystemExit:
+        continue
+    raise AssertionError("missing, detached or ambiguous route accepted")
 # Compile the actual caller, the override, and both cursor routes together.
 # The base copy target and cursor read are counted by the fixture.
 patched="\n".join(line[1:] for line in desktop.splitlines()
@@ -51,12 +64,30 @@ def method(signature):
     assert patched.count(signature)==1, signature
     start=patched.index(signature)
     return patched[start:patched.index("\n}",start)+2]+"\n"
+if len(sys.argv)==3 and sys.argv[1]=="--emit-drawing":
+    patched+="\n"+"\n".join(line[1:] for line in patch.splitlines()
+                            if not line or line[0] in (" ", "+"))
+    drawing="".join(map(method,(
+        "static n150_render::Surface\ndesktop_view(",
+        "bool\nAccelerantHWInterface::TryDesktopBlt(",
+        "bool\nDrawingEngine::GetSingleClippedFillRect(",
+        "void\nDrawingEngine::FillRect(BRect r, const rgb_color& color)",
+        "BRect\nDrawingEngine::CopyRect(",
+        "void\nDrawingEngine::SetRendererOffset(",
+    )))
+    Path(sys.argv[2]).write_text(drawing)
+    sys.exit(0)
 implementation="".join(map(method,(
     "status_t\nHWInterface::CopyBackToFront(",
     "static n150_render::Surface\ndesktop_view(",
     "status_t\nAccelerantHWInterface::_CopyBackToFront(",
     "void\nAccelerantHWInterface::_DrawCursor(",
 )))
+# Compile the exact non-flipping branch of PresentRegion. The fixture
+# deliberately provides no page-flipping accelerant.
+start=patched.index("status_t\nAccelerantHWInterface::PresentRegion(")
+end=patched.index("\n\t}\n",patched.index("if (!fFlipping) {",start))+4
+implementation+=patched[start:end]+"\treturn B_BAD_VALUE;\n}\n"
 with tempfile.TemporaryDirectory() as temp:
     work=Path(temp)
     (work/"desktop-method.inc").write_text(implementation)

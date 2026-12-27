@@ -11,13 +11,14 @@
 #include <vector>
 
 using namespace n150_render;
+void testDesktopDrawing(bool&,bool&,bool&,const unsigned&,const unsigned&,const unsigned&);
 namespace {
 constexpr int kFd=51;
 device_hooks* hooks=nullptr;
 void* session=nullptr;
 unsigned references=0,opens=0,closes=0,allocations=0,deletes=0,attempts=0;
 unsigned skipTile=0,corruptRead=0;
-bool denySecond=false,blocked=false,failFree=false;
+bool denySecond=false,blocked=false,failFree=false,waiting=false;
 bool loseCopyAck=false,unknownCopy=false;
 team_id currentTeam=53;
 uint8_t* areas[2]{};
@@ -57,7 +58,8 @@ status_t executeBlt(uint64_t client,const n150_render_blt* request,
 }
 status_t query(uint32_t* state,int32_t* status)
 {
-	*state=blocked ? N150_RENDER_BACKEND_BLOCKED:N150_RENDER_BACKEND_READY;
+	*state=blocked ? N150_RENDER_BACKEND_BLOCKED
+		: waiting ? N150_RENDER_BACKEND_NOT_STARTED:N150_RENDER_BACKEND_READY;
 	*status=blocked ? B_BUSY:B_OK;
 	return B_OK;
 }
@@ -479,6 +481,8 @@ int main()
 		puts("PASS TL12 ticket+generation Copy/Fill receipts, lost Copy ACK -> CPU,"
 			" no second request or readback, moving cursor, cancellation, exact retired pixels");
 	}
+	testDesktopDrawing(waiting,loseCopyAck,unknownCopy,opens,allocations,attempts);
+	clean();
 	// A full logical surface requires 1140 private v1 tiles. Exhausting the
 	// real tag budget mid-way through the next frame must preserve pixels
 	// without a second LOAD or an unproved tag reset.

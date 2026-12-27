@@ -1,3 +1,15 @@
+## 2026-12-27 18:48 +05 · RUN002 CP37-D TL13 · Обновление рабочего стола и владение GGTT RCS
+
+M2–M3. DrawingEngine и AccelerantHWInterface вызывают DesktopQueue для CopyRect/FillRect с clipping, проверкой поколения, alpha, перекрытия и READY. При потере подтверждения копирование завершается из снимка без повторной отправки. Сохраняется повреждённая область и курсор после ошибки обновления. Проверены tests/run002-tiled/check.sh (UBSan, SIMD/scalar, 2046 модельных LOAD), tests/run002_app_server_adapter.py, наложение патча на 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d, rc=0. Время CPU-копии 48 сдвигов при 90° p50/p95 10187/20271 мкс, 9 выше 16667 мкс. При 270° 11572/31025 мкс, 16 выше порога. Измерена память загруженного хоста без vblank.
+
+M4–M5. Второй клиент мог удалить 17 PTE первого после отклонённого stageContext. Введены поколения прав и взаимное исключение, повторная сверка при retirement и readBound для билета BO. GCC/UBSan tests/run002_pinned_rcs.cpp прошёл 17+17 отказов и 442 вложенных вызова. EGL 1.5 llvmpipe 64/64, четыре набора RCS. Сборка тела test-egl-reference.sh по пяти сверенным Git blob Khronos, rc=0. Шейдеры RCS и Iris на N150 не запускались. Исправления находятся в отдельной компонентной сборке. Маршрут Live и RC2 этот блок не меняет.
+
+Далее завершить контроль Legacy для M1, интегрировать изменения видео и проверить компоненты отдельной последовательной сборкой.
+
+Проверенная основа `00197c92e903036f7f259eb67e7c0cbaa2c9bc43`. Точный SHA этой записи даёт `git log -1 --fixed-strings --grep='TL13-B connect' --format=%H`. Linux x86_64. Физических запусков TL13 нет.
+
+Изменены четыре журнала и `experiments/run002/PinnedRcsMemory.cpp`, `experiments/run002/PinnedRcsMemory.h`, `experiments/run002/app_server/N150ScreenDamage.cpp`, `experiments/run002/app_server/N150TiledRenderer.cpp`, `experiments/run002/app_server/N150TiledRenderer.h`, `experiments/run002/app_server/TILED-RENDERER.md`, `experiments/run002/app_server/desktop-queue.patch`, `experiments/run002/integration/stage.py`, `experiments/run002/integration/verify.py`, `experiments/run002/kernel/NativeRcsGgtt.cpp`, `experiments/run002/kernel/NativeRcsGgtt.h`, `tests/run002-buffer-lab/check.sh`, `tests/run002-buffer-lab/rcs-bound.cpp`, `tests/run002-tiled/check.sh`, `tests/run002-tiled/drawing.cpp`, `tests/run002-tiled/interface.cpp`, `tests/run002-tiled/renderer.cpp`, `tests/run002_app_server_adapter.py`, `tests/run002_pinned_rcs.cpp`.
+
 ## 2026-12-27 18:38 +05 · RUN002 CP37-D TL13 · Воспроизведён отказ №105
 
 Сверены HEAD GitHub, дерево и два коммита после TL12. История сохранена. На GCC C++17 -O1 UBSan выполнен build_flow production из tests/run002-vtd-native/check.sh и TL13_OWNER105=1 flow, rc=0. Совпали 4/4 строки из experiments/run002/evidence/TL12-OWNER105.md. В модели GGTT v4 выдал окно 30, 11776/136, saved=7, затем legacy_unsupported при idle=1. Нет claim, PTE, DMA, LOAD. Раскладка слов, CSB и SQ синтетические. Разбор внешних источников в experiments/run002/research/TL13-LEGACY.md.

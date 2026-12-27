@@ -42,17 +42,19 @@ static bool map(void*,uint64_t phys,uint64_t& dma)
 }
 static bool drop(void*) { if (blockDrop) return false; assert(!mapped); refs=false; return true; }
 static bool live(void*) { return refs && !unusable; }
-static bool install(void*,GgttSpan ring,GgttSpan ctx,const DmaPage (&pages)[kRcsGlobalPages])
+static bool install(void*,GgttSpan ring,GgttSpan ctx,const DmaPage (&pages)[kRcsGlobalPages],uint64_t& generation)
 {
+	generation=13;
 	assert(ring.offset==0x10000 && ctx.offset==0x20000 && !mapped && area && refs);
 	for (unsigned i=0;i<kRcsGlobalPages;++i)
 		assert(pages[i].cpu==reinterpret_cast<uint64_t*>(bytes)+(kRcsVmPages+i)*512);
 	mapped=true; // exercise failed install that did retain some GPU backing
 	return !failPublish;
 }
-static bool gttLive(void*) { return mapped; }
-static bool revoke(void*)
+static bool gttLive(void*,uint64_t generation) { assert(generation==13); return mapped; }
+static bool revoke(void*,uint64_t generation)
 {
+	assert(generation==13);
 	assert(refs);
 	if (failRevoke) return false;
 	mapped=false;
@@ -174,7 +176,12 @@ int main()
 	failRevoke=false;
 	assert(memory.clear()==B_OK && !mapped && !refs && !area);
 	// Exercise the real GGTT transaction with an emulated PTE aperture.
-	struct PageTable { uint64_t ptes[32]{}; unsigned flush=0; } table;
+	struct PageTable {
+		uint64_t ptes[32]{};
+		unsigned flush=0, writes=0, failAt=0, nested=0;
+		const RcsGgttLease* lease=nullptr;
+		uint64_t active=0;
+	} table;
 	const GgttSpan allowed{0x10000,32*kGpuPage}, protectedPlane{0x90000,kGpuPage};
 	const GgttIo io{&table,[](void*) { return refs && area; },
 		[](void* c,uint64_t off,uint64_t& v) {
@@ -182,14 +189,79 @@ int main()
 			v=static_cast<PageTable*>(c)->ptes[(off-0x10000)/4096]; return true;
 		},[](void* c,uint64_t off,uint64_t v) {
 			if (off<0x10000 || off>=0x30000 || (off&4095)) return false;
-			static_cast<PageTable*>(c)->ptes[(off-0x10000)/4096]=v; return true;
+			auto& t=*static_cast<PageTable*>(c);
+			if (t.lease && t.active) {
+				// Trying to re-enter during an uncertain restore cannot
+				// touch an in-flight transaction, even with its own token.
+				++t.nested;
+				assert(!t.lease->live(t.lease->cookie,t.active));
+				assert(!t.lease->revoke(t.lease->cookie,t.active));
+			}
+			t.ptes[(off-0x10000)/4096]=v;
+			return ++t.writes!=t.failAt;
 		},[](void* c) { ++static_cast<PageTable*>(c)->flush; return true; }};
 	NativeRcsGgtt gtt(io,allowed,protectedPlane,nullptr,0);
 	assert(memory.stage(owner,policy,3,0,23,0xf1023b45)==B_OK);
 	assert(memory.stageContext(ctx,ring,context,gtt.callbacks(),sync));
 	assert(table.ptes[0]==0x1c10001 && table.ptes[16]==0x1c11001 && table.flush==1);
+	DmaPage other[kRcsGlobalPages];
+	for (unsigned i=0;i<kRcsGlobalPages;++i)
+		other[i]={reinterpret_cast<uint64_t*>(bytes+i*kGpuPage),0x3100000+i*kGpuPage};
+	const auto second=gtt.callbacks();
+	uint64_t denied=99;
+	assert(!second.install(second.cookie,ring,context,other,denied) && !denied);
+	assert(!second.revoke(second.cookie,denied) && !second.live(second.cookie,denied));
+	assert(table.ptes[0]==0x1c10001 && table.ptes[16]==0x1c11001 && table.flush==1);
 	assert(memory.clear()==B_OK && table.flush==2); // before arm: exact rollback
 	for (auto value:table.ptes) assert(value==0);
+
+	// Keep the first arm pending across another failed installation.
+	assert(memory.stage(owner,policy,3,0,26,0xf1023b48)==B_OK);
+	assert(memory.stageContext(ctx,ring,context,gtt.callbacks(),sync) && memory.arm(rejected,sync));
+	assert(!second.install(second.cookie,ring,context,other,denied) && !denied);
+	assert(!second.revoke(second.cookie,denied) && memory.clear()==B_BUSY);
+	assert(table.flush==3 && table.ptes[0]==0x1c10001 && table.ptes[16]==0x1c11001);
+	simulateResult(0,26,0xf1023b48);
+	assert(memory.retire(true,true,sync)==RcsCheck::PixelMatch);
+	assert(memory.clear()==B_OK && table.flush==4);
+	for (auto value:table.ptes) assert(value==0);
+
+	// Reuse the same 17 slots after each possible failed PTE posting.
+	// Keep the actual pages pinned throughout the direct callback tests.
+	assert(memory.stage(owner,policy,3,0,27,0xf1023b49)==B_OK);
+	for (unsigned i=0;i<kRcsGlobalPages;++i)
+		other[i]={reinterpret_cast<uint64_t*>(bytes)+(kRcsVmPages+i)*512,0x1c10000+i*kGpuPage};
+	uint64_t old=0;
+	table.lease=&second;
+	for (unsigned i=1;i<=kRcsGlobalPages;++i) {
+		uint64_t serial=0;
+		table.failAt=table.writes+i;
+		assert(!second.install(second.cookie,ring,context,other,serial) && serial>old);
+		assert(!second.live(second.cookie,serial));
+		assert(!second.revoke(second.cookie,old));
+		assert(!second.install(second.cookie,ring,context,other,denied) && !denied);
+		assert(!second.revoke(second.cookie,denied));
+		assert(table.ptes[0]==0x1c10001);
+		table.active=serial;
+		assert(second.revoke(second.cookie,serial));
+		table.active=0;
+		for (auto value:table.ptes) assert(value==0);
+		old=serial;
+		assert(second.install(second.cookie,ring,context,other,serial) && serial>old);
+		assert(second.live(second.cookie,serial) && !second.live(second.cookie,old));
+		assert(!second.revoke(second.cookie,old) && table.ptes[0]==0x1c10001);
+		table.active=serial;
+		table.failAt=table.writes+i;
+		assert(!second.revoke(second.cookie,serial));
+		assert(!second.install(second.cookie,ring,context,other,denied) && !denied);
+		assert(second.revoke(second.cookie,serial) && !second.revoke(second.cookie,serial));
+		table.active=0;
+		for (auto value:table.ptes) assert(value==0);
+		old=serial;
+	}
+	assert(table.nested==153+289 && memory.clear()==B_OK);
+	puts("PASS TL13 RCS GGTT: competing owner before/after arm, 17 failed installs, "
+		"17 failed restores, stale generations and 442 nested callbacks");
 	unusable=true;
 	blockDrop=true;
 	assert(memory.stage(owner,policy,3,0,23,0xf1023b45)==B_BUSY && !memory.staged() && area && refs);

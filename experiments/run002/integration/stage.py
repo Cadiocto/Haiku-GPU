@@ -84,6 +84,14 @@ def stage(os_tree, output):
             and desktop.count("result != Queue::Transfer::Fallback") == 1
             and desktop.count("return HWInterface::_CopyBackToFront(region);") == 1,
             "incomplete desktop queue handoff or CPU fallback")
+    producer = (os_tree / DRAWING / "DrawingEngine.cpp").read_text()
+    require(desktop.count("AccelerantHWInterface::TryDesktopBlt(") == 1
+            and desktop.count("fDesktopQueue.tryBlt(") == 1
+            and "fPendingCursorDamage.Include(&frame);" in desktop
+            and producer.count("fGraphicsCard->TryDesktopBlt(") == 2
+            and "fPainter->FillRect(r, color);" in producer
+            and "_CopyRect(bits, width, height, bytesPerRow, xOffset, yOffset);" in producer,
+            "incomplete desktop drawing route, CPU fallback or damage retry")
     base = (os_tree / DRAWING / "HWInterface.cpp").read_text()
     require("status_t result = _CopyBackToFront(region);" in base
             and "if (result == B_OK)\n\t\t\t_DrawCursor(area);" in base

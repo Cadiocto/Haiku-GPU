@@ -15,10 +15,11 @@ using RcsPageSync=bool (*)(const DmaPage*,size_t);
 struct RcsGgttLease {
 	void* cookie;
 	// Publish only tracked ring/context PTEs, not an engine descriptor.
-	// A failed install must leave enough state for idempotent revoke().
-	bool (*install)(void*,GgttSpan,GgttSpan,const DmaPage (&)[kRcsGlobalPages]);
-	bool (*live)(void*);
-	bool (*revoke)(void*);
+	// A refused install issues no generation. A partial install MUST
+	// return a generation even on failure. Only its client can revoke it.
+	bool (*install)(void*,GgttSpan,GgttSpan,const DmaPage (&)[kRcsGlobalPages],uint64_t&);
+	bool (*live)(void*,uint64_t);
+	bool (*revoke)(void*,uint64_t);
 };
 
 // A trusted producer adapter, never a pointer obtained from userspace.
@@ -57,19 +58,28 @@ public:
 	bool armBound(RcsBoTicket,RcsNativeView&,RcsPageSync);
 	RcsCheck retireBound(RcsBoTicket,bool switchedAwayAndIdle,bool orderedGpuWriteback,RcsPageSync);
 	RcsCheck retire(bool switchedAwayAndIdle,bool orderedGpuWriteback,RcsPageSync);
+	// Kernel-only readback to a distinct owner buffer. The successful
+	// retirement sync provider must stay resident until clear returns OK.
+	bool readBound(RcsBoTicket,uint32_t (&bgra)[1024]);
 	int32_t clear(); // only pre-publication or after verified retirement
 	bool staged() const { return fStaged; }
 private:
 	bool matches(RcsBoTicket) const;
+	bool leasesHeld() const;
+	RcsCheck refresh(RcsPageSync);
+	bool recheck();
 	bool armImage(RcsNativeView&,RcsPageSync);
 	RcsCheck retireImage(bool,bool,RcsPageSync);
 	RcsBoTicket fBound{};
+	RcsPageSync fRetireSync=nullptr;
+	RcsCheck fResult=RcsCheck::Pending;
 	uint32_t fLastBoundSequence=0;
 	int32_t fArea = -1;
 	DmaOwner fOwner{};
 	DmaPage fPages[kRcsVmPages]{};
 	DmaPage fGlobals[kRcsGlobalPages]{};
 	RcsGgttLease fGgtt{};
+	uint64_t fGeneration=0;
 	RcsContextProfile fProfile{};
 	GgttSpan fRing{},fContext{};
 	unsigned fPat=0,fVariant=0;

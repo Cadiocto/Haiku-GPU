@@ -178,7 +178,7 @@ void ScreenDamage::flush(Surface src,Surface dst,unsigned rotation)
 bool DesktopQueue::canReadCompleted(Surface logical,Surface front,unsigned rotation,
 	uint64_t generation,Completion completion) const
 {
-	if (!generation || generation<fGeneration || fSerial || fRenderer.active()
+	if (!generation || generation<fGeneration || fSerial || (!fExternal && fRenderer.active())
 		|| fState!=State::Idle || !completion.cpuComplete
 		|| completion.generation!=generation || !validPair(logical,front))
 		return false;
@@ -191,13 +191,47 @@ bool DesktopQueue::canReadCompleted(Surface logical,Surface front,unsigned rotat
 		&& fSource==uintptr_t(logical.pixels) && fPitch==logical.pitch);
 }
 
+bool DesktopQueue::tryBlt(Surface logical,Surface front,unsigned rotation,uint64_t generation,
+	Rect source,int32_t dx,int32_t dy,const uint32_t* color,int64_t nowUs)
+{
+	if (nowUs<0 || !supported(logical,front,rotation)
+		|| !canReadCompleted(logical,front,rotation,generation,{generation,true})
+		|| !source.width || !source.height || source.x<0 || source.y<0
+		|| int64_t(source.x)+source.width>logical.width
+		|| int64_t(source.y)+source.height>logical.height
+		|| dx<0 || dy<0 || int64_t(dx)+source.width>logical.width
+		|| int64_t(dy)+source.height>logical.height
+		|| (color && (dx!=source.x || dy!=source.y))) return false;
+
+	// The compositor owns damage and the frame lifetime. Do not mix this
+	// synchronous client with the borrowed-surface ticket protocol.
+	fExternal=true;
+	if (!fRenderer.active()) {
+		// Only a clean NOT_STARTED query can be repeated. Avoid probing
+		// on every rectangle while waiting for an explicit render client.
+		if (fLastProbe>=0 && nowUs-fLastProbe<1000000) return false;
+		fLastProbe=nowUs;
+		if (!fRenderer.openDevice(true)) return false;
+	}
+	fGeneration=generation;
+	fSource=uintptr_t(logical.pixels);
+	fPitch=logical.pitch;
+	fFront=uintptr_t(front.pixels);
+	fRotation=rotation;
+	// No ScreenDamage sink here. A failed snapshot precedes every store.
+	// After any device failure the renderer finishes the command on CPU
+	// using the original source snapshot, so the caller must not replay it.
+	return color ? fRenderer.fill(logical,source,*color)
+		: fRenderer.copy(logical,dx,dy,logical,source);
+}
+
 DesktopQueue::Transfer DesktopQueue::presentCompleted(Surface logical,Surface front,
 	unsigned rotation,uint64_t generation,Completion completion,const Rect* rects,
 	size_t count,Receipt& receipt)
 {
 	// Serialized by the display owner. Never mix externally completed
 	// regions with pending damage from a borrowed drawing surface.
-	if (!generation || generation<fGeneration || fSerial || fRenderer.active()
+	if (!generation || generation<fGeneration || fSerial || (!fExternal && fRenderer.active())
 		|| fState!=State::Idle) return Transfer::Held;
 	fExternal=true;
 	if (generation!=fGeneration) {

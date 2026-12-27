@@ -86,15 +86,17 @@ struct TiledRenderer::Device {
 		handle=command.destination;
 		return true;
 	}
-	bool initialize() {
+	bool initialize(bool readyOnly,bool& waiting) {
 		fd=::open(RENKU_N150_RENDER_DEVICE,O_RDWR);
 		if (fd<0) return false;
 		reset(N150_RENDER_QUERY);
 		constexpr uint32_t need=N150_RENDER_CAP_SURFACES|N150_RENDER_CAP_XRGB8888
 			|N150_RENDER_CAP_FILL|N150_RENDER_CAP_COPY;
-		if (!control() || (command.capabilities&need)!=need
-			|| (command.backendState!=N150_RENDER_BACKEND_NOT_STARTED
-				&& command.backendState!=N150_RENDER_BACKEND_READY)) return false;
+		if (!control() || (command.capabilities&need)!=need) return false;
+		if (command.backendState==N150_RENDER_BACKEND_NOT_STARTED) {
+			// A desktop repaint must never initiate device ownership.
+			if (readyOnly) { waiting=true; return false; }
+		} else if (command.backendState!=N150_RENDER_BACKEND_READY) return false;
 		if (!allocate(src) || !allocate(dst) || src==dst) return false;
 		usable=true;
 		return true;
@@ -159,16 +161,23 @@ bool TiledRenderer::active() const { return fDevice && fDevice->usable; }
 
 bool TiledRenderer::open()
 {
+	return openDevice(false);
+}
+
+bool TiledRenderer::openDevice(bool readyOnly)
+{
 	if (fClosed || fAttempted) return active();
 	fAttempted=true;
 	fDevice=new(std::nothrow) Device;
-	if (fDevice && fDevice->initialize()) return true;
-	++fCounts.backendFailures;
+	bool waiting=false;
+	if (fDevice && fDevice->initialize(readyOnly,waiting)) return true;
 	if (fDevice) {
 		fClean=fDevice->release();
 		delete fDevice;
 		fDevice=nullptr;
 	}
+	if (waiting && fClean) fAttempted=false;
+	else ++fCounts.backendFailures;
 	return false;
 }
 

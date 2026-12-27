@@ -88,16 +88,56 @@ leave damage intact. The owner draws the cursor separately and must
 serialize front access. An Empty receipt can mean that the entire dirty
 area is under the cursor.
 
-The real desktop consumer continues to use the synchronous MallocBuffer
-path. The persistent render-v1 path still needs a qualified native 2D
-owner and hardware retirement and recovery. The host command receipts
-describe observed work at the client boundary. They cannot establish GPU
-retirement or scanout. An indeterminate device result must keep private
-DMA buffers isolated until safe retirement is established.
+## TL13 synchronous desktop drawing
+
+The isolated component patch extends the real `DrawingEngine` caller and
+`AccelerantHWInterface`. The default virtual hook declines drawing on all
+other interfaces. The producer uses the existing back-buffer lock and
+the floating overlay lock, completes synchronously and preserves the
+normal drawing transaction, invalidation and cursor exclusion. Only the
+1920×1200 RGBA32 back buffer with a separate rotated 1200×1920 front and
+pitch 4800 qualifies. No framebuffer pointer crosses the render ioctl.
+
+The solid-color overload of `FillRect` uses Painter's aligned clip, requires
+a single clip box and an identity transform, and preserves BGRA including
+alpha. The sorted `CopyRegion` calls to `CopyRect` use the common clipped
+source and destination. An offset at least as large as the drawing surface
+in either axis leaves no shared pixels. Reject it before negating the
+offset or converting the clipped width to an unsigned size. This also fixes
+the case where a very wide source and its shifted copy each intersect the
+screen separately but have no common visible displacement. Renderer
+offsets, unsupported formats and page flipping keep the stock path.
+
+`DesktopQueue::tryBlt` checks the same binding as completed presentation.
+Only a render-v1 query reporting READY allows a desktop client to allocate
+two private handles. A clean NOT_STARTED result permits another query
+after one second. A repaint cannot start the engine. A failed operation
+permanently disables this client. Overlapping copies snapshot the clipped
+source before any store. A failed private tile is finished on CPU from
+that source and the stock scroll is never replayed. A return of false
+guarantees no destination pixel changed. Counters separate verified private
+tiles from fallback work. Ticket-based drawing stays mutually exclusive
+with this display-owned path. Software rotation still writes the front.
+
+The pinned `PresentRegion` consumed pending cursor damage before
+`InvalidateRegion`, which can stop at its first error. On a failed rotated
+presentation the full frame now rejoins pending damage. Retrying the
+presentation copies pixels again without repeating a drawing operation.
+Hardware retirement, recovery and a persistent qualified native 2D owner
+remain prerequisites for target use. A lost acknowledgement must keep
+private DMA buffers isolated until retirement. No CP37-D Live route changes.
 
 ## Reproduction and limits
 
 From the repository root run `bash tests/run002-tiled/check.sh` and `python3 -B tests/run002_app_server_adapter.py`. The host target links the production ioctl driver, adapter and CopyJob. It substitutes OS hooks, the render service and the physical device. In particular the service model cannot demonstrate ownership transfer, repeated hardware dispatch or GPU activity. The real CP37-D one-attempt rule remains in force.
+
+The drawing fixture compiles the patched methods directly from both
+patches. It times 40 host iterations of a 64×32 fill and overlapping copy,
+followed by a 101×51 completed transfer at 270 degrees. Its nearest-rank
+p50, p95 and count above 16,667 microseconds include simulated execution.
+Neither that count nor the separate full-buffer CPU timings measure
+missed hardware retraces. The native component verifier also requires
+the drawing override's actual queue call in the linked app_server.
 
 The adapter test compiles the patched caller, local copy override and
 direct cursor guard against host buffer fixtures. The queue tests reject

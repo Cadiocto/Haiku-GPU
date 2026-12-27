@@ -40,13 +40,25 @@ def archive(path, out):
     symbols = run("nm", "-C", "--defined-only", path)
     for fn in (["validateRcsRing(", "validateRcsFixedImage(", "validateRcsProofImage(", "validateRcsContext(", "PinnedRcsMemory::arm(",
                 "PinnedRcsMemory::stageBound(", "PinnedRcsMemory::armBound(", "PinnedRcsMemory::retireBound(",
+                "PinnedRcsMemory::readBound(", "NativeRcsGgtt::callbacks(",
                 "matchesRcsVertices(", "PinnedAddressSpace::create(", "gN150RenderService"] if name == KERNEL else
                ["BitmapDrawingEngine::CopyRect(", "n150_try_offscreen_copy(",
                 "n150_try_offscreen_solid_fill(", "TiledRenderer::copy(", "ScreenDamage::present(", "DesktopQueue::reclaim(", "DesktopQueue::present(",
-                "DesktopQueue::presentCompleted("]):
+                "DesktopQueue::presentCompleted(", "DesktopQueue::tryBlt("]):
         require(fn in symbols, f"{name}: missing {fn}")
     (out / (name + ".members")).write_text("\n".join(members) + "\n")
     return count, symbols
+
+
+def desktop_producer(listing):
+    # Match the complete method header without relying on target typedefs.
+    markers = [line for line in listing.splitlines()
+               if "<AccelerantHWInterface::TryDesktopBlt(" in line and line.endswith(")>:")]
+    require(len(markers) == 1, "missing or ambiguous desktop drawing override")
+    method = markers[0] + listing.split(markers[0], 1)[1].split("\n\n", 1)[0]
+    require(any(("call" in line or "jmp" in line) and "<n150_render::DesktopQueue::tryBlt("
+                in line for line in method.splitlines()), "missing desktop drawing queue call")
+    return method
 
 
 def inventory(generated, out):
@@ -88,6 +100,7 @@ def inventory(generated, out):
                                 in line for line in body.splitlines()), "missing desktop queue call")
                     require("<HWInterface::_CopyBackToFront(" in body, "missing desktop CPU fallback")
                     (out / "desktop-call.txt").write_text(marker + body + "\n")
+                    (out / "desktop-drawing.txt").write_text(desktop_producer(listing) + "\n")
                 (out / (name + ".dynamic")).write_text(needed)
             require(info.count("ELF64") == count and info.count("X86-64") == count,
                     f"wrong ELF architecture in {name}")

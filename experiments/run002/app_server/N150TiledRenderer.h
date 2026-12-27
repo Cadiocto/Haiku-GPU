@@ -72,7 +72,9 @@ public:
 	bool composite(Surface destination,int32_t dx,int32_t dy,Surface source,Rect rect,
 		uint8_t opacity,ScreenDamage* damage=nullptr);
 private:
+	friend class DesktopQueue;
 	struct Device;
+	bool openDevice(bool readyOnly);
 	bool draw(Surface destination,int32_t dx,int32_t dy,const Surface* source,Rect rect,
 		uint32_t color,uint8_t opacity,ScreenDamage* damage);
 	Device* fDevice=nullptr;
@@ -109,6 +111,11 @@ public:
 	// Check a direct software cursor read under the same display lock.
 	bool canReadCompleted(Surface logical,Surface front,unsigned rotation,
 		uint64_t generation,Completion completion) const;
+	// Synchronous desktop producer under the same lock as presentCompleted.
+	// A non-null color fills the rectangle. Copy takes a destination origin.
+	// False guarantees no destination write, so stock drawing can run once.
+	bool tryBlt(Surface logical,Surface front,unsigned rotation,uint64_t generation,
+		Rect source,int32_t dx,int32_t dy,const uint32_t* color,int64_t nowUs);
 	Transfer presentCompleted(Surface logical,Surface front,unsigned rotation,
 		uint64_t generation,Completion completion,const Rect* damage,size_t count,
 		Receipt& receipt);
@@ -146,6 +153,7 @@ private:
 	uint32_t fPitch=0;
 	unsigned fRotation=0;
 	bool fExternal=false;
+	int64_t fLastProbe=-1;
 };
 
 } // namespace n150_render

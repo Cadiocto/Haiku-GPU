@@ -14,7 +14,12 @@ public:
 	NativeRcsGgtt& operator=(const NativeRcsGgtt&)=delete;
 	RcsGgttLease callbacks();
 private:
-	bool install(GgttSpan,GgttSpan,const DmaPage (&)[kRcsGlobalPages]);
+	bool install(GgttSpan,GgttSpan,const DmaPage (&)[kRcsGlobalPages],uint64_t&);
+	bool check(uint64_t generation,bool revoke);
+	// A second claimant must not reach the same reservation, even from
+	// an MMIO callback nested inside install or a retry of restore.
+	uint64_t fGeneration=0,fIssued=0;
+	bool fBusy=false;
 	GgttReservation fGtt;
 	GgttSpan fAllowed,fScanout;
 	GgttSpan fForbidden[64]{};

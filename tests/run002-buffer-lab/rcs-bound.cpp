@@ -3,8 +3,10 @@
 // the completion evidence and the GPU's output are simulated.
 #include <KernelExport.h>
 #include "PinnedRcsMemory.h"
+#include "kernel/NativeRcsGgtt.h"
 #include "BufferLabVertex.h"
 #include <sys/wait.h>
+#include <initializer_list>
 
 // Dispatch the larger 33-page kernel allocation separately from the BOs.
 #define create_area createBoArea
@@ -49,20 +51,53 @@ bool drop(void*)
 	held=false;
 	return true;
 }
-bool install(void*,GgttSpan,GgttSpan,const DmaPage (&pages)[kRcsGlobalPages])
+// Actual 17-entry GGTT transaction with an emulated 32-slot aperture.
+uint64_t entries[32];
+bool corruptAtRingSync,failRingSync;
+unsigned flushes;
+bool locked(void*) { return held && pinned; }
+unsigned slot(uint64_t at)
 {
-	assert(!installed && held && pinned);
-	for (unsigned i=0;i<kRcsGlobalPages;++i)
-		assert(pages[i].cpu==image[kRcsVmPages+i]);
-	return installed=true;
+	assert(at>=0x10000 && at<0x30000 && !(at&4095));
+	unsigned i=unsigned((at-0x10000)/4096);
+	assert(!i || i>=16);
+	return i;
 }
-bool ggttLive(void*) { return installed; }
-bool revoke(void*) { assert(installed && held); installed=false; return true; }
-bool syncPages(const DmaPage*,size_t)
+bool readPte(void*,uint64_t at,uint64_t& word)
+{
+	word=entries[slot(at)];
+	return true;
+}
+bool writePte(void*,uint64_t at,uint64_t word)
+{
+	const unsigned i=slot(at);
+	const uint64_t expected=(device+(kRcsVmPages+(i ? i-15:0))*kGpuPage)|1;
+	assert((!word && entries[i]==expected) || (word==expected && !entries[i]));
+	entries[i]=word;
+	return true;
+}
+bool invalidate(void*)
+{
+	for (unsigned i=0;i<32;++i)
+		assert(bool(entries[i])==(!installed && (i==0 || i>=16)));
+	installed=!installed;
+	++flushes;
+	return true;
+}
+bool syncPages(const DmaPage*,size_t count)
 {
 	assert(held && pinned);
 	++syncs;
-	return true;
+	if (count==1 && corruptAtRingSync) image[3][3]|=2;
+	return count!=1 || !failRingSync;
+}
+template<class Test> void isolate(Test test)
+{
+	const auto child=fork();
+	assert(child>=0);
+	if (!child) { test(); _exit(0); }
+	int status=0;
+	assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
 }
 void simulateFrame(unsigned variant,RcsBoTicket key)
 {
@@ -112,7 +147,9 @@ int main()
 	const DmaRange denied{0x800000,4096};
 	const CopyMemoryPolicy policy{{&denied,1,kVaLimit},{&denied,1,kVaLimit}};
 	const DmaOwner owner{nullptr,acquire,map,drop,live,seal,mapAccess};
-	const RcsGgttLease lease{nullptr,install,ggttLive,revoke};
+	NativeRcsGgtt ggtt({nullptr,locked,readPte,writePte,invalidate},
+		{0x10000,32*kGpuPage},{0x90000,kGpuPage},nullptr,0);
+	const auto lease=ggtt.callbacks();
 	const RcsContextProfile profile{0x46d4,0x1e50,0x8039,0,true,true,true,true,true,0x80000000};
 	PinnedRcsMemory memory;
 	for (unsigned variant=0;variant<4;++variant) {
@@ -183,6 +220,8 @@ int main()
 		}
 		assert(!views && !active && pinned && held && !memcmp(image[11],expected.words,sizeof(expected.words)));
 		assert(memory.stageContext(profile,{0x10000,4096},{0x20000,65536},lease,syncPages));
+		uint32_t bgra[1024]{};
+		assert(!memory.readBound(key,bgra));
 		RcsNativeView view{1,1,1};
 		assert(!memory.arm(view,syncPages) && !view.root && !view.batchVa && !view.contextGgtt);
 		RcsBoTicket stale[]{key,key,key,key,key};
@@ -207,26 +246,52 @@ int main()
 		simulateFrame(variant,stale[3]);
 		assert(memory.retireBound(key,true,true,syncPages)==RcsCheck::Pending && memory.clear()==B_BUSY);
 		simulateFrame(variant,key);
-		for (unsigned i=0;i<3;++i) {
-			const auto child=fork();
-			assert(child>=0);
-			if (!child) {
-				if (i==0) image[3][3]|=2;
-				if (i==1) image[11][0]^=1;
-				if (i==2) revoked=true;
-				assert(memory.retireBound(key,true,true,syncPages)==RcsCheck::BadInput);
-				assert(memory.clear()==B_BUSY && installed && held && pinned);
-				_exit(0);
-			}
-			int status=0;
-			assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
-		}
+		assert(!memory.readBound(key,bgra)); // valid pixels and receipt alone
+		for (unsigned i=0;i<5;++i) isolate([&] {
+			if (i==0) image[3][3]|=2;
+			if (i==1) image[11][0]^=1;
+			if (i==2) revoked=true;
+			if (i==3) corruptAtRingSync=true;
+			if (i==4) failRingSync=true;
+			assert(memory.retireBound(key,true,true,syncPages)==RcsCheck::BadInput);
+			assert(memory.clear()==B_BUSY && installed && held && pinned);
+		});
+		isolate([&] {
+			image[kRcsTargetPage][0]^=1;
+			assert(memory.retireBound(key,true,true,syncPages)==RcsCheck::PixelMismatch);
+			assert(!memory.readBound(key,bgra) && memory.clear()==B_OK);
+		});
 		assert(memory.retireBound(key,true,true,syncPages)==RcsCheck::PixelMatch);
+		before=syncs;
+		for (auto bad:stale) assert(!memory.readBound(bad,bgra));
+		for (unsigned page=0;page<total;++page) {
+			void* alias=image[page];
+			assert(!memory.readBound(key,*static_cast<uint32_t (*)[1024]>(alias)));
+		}
+		assert(syncs==before && memory.readBound(key,bgra) && syncs==before+2);
+		assert(!memcmp(bgra,image[kRcsTargetPage],sizeof(bgra)));
+		for (unsigned i=0;i<9;++i) for (bool read:{false,true}) isolate([&] {
+			if (i==0) image[11][0]^=1;
+			if (i==1) image[kRcsTargetPage][0]^=1;
+			if (i==2) image[kRcsReceiptPage][1]^=1;
+			if (i==3) image[kRcsReceiptPage][511]^=1;
+			if (i==4) image[kRcsVmPages][0]^=1;
+			if (i==5) revoked=true;
+			if (i==6) entries[31]=0;
+			if (i==7) corruptAtRingSync=true;
+			if (i==8) failRingSync=true;
+			if (read) assert(!memory.readBound(key,bgra));
+			assert(memory.clear()==B_BUSY && installed && held && pinned);
+			assert(!memory.readBound(key,bgra));
+		});
 		denyDrop=true;
 		assert(memory.clear()==B_BUSY && !installed && held && pinned);
+		assert(!memory.readBound(key,bgra));
 		denyDrop=false;
-		assert(memory.clear()==B_OK && !pinned && !held);
+		assert(memory.clear()==B_OK && !pinned && !held && !memory.readBound(key,bgra));
+		assert(flushes==(variant+1)*2);
 	}
 	puts("PASS bound RCS host model: 4 BO snapshots across 4K, 33 page permissions, producer close, "
-		"40 stale arm/retire tickets, 12 quarantine cases, no hardware submission");
+		"40 stale arm/retire tickets, 17 native GGTT slots, 4 BGRA readbacks, 20 stale read tickets, "
+		"132 output aliases, 92 quarantine cases, no hardware submission");
 }

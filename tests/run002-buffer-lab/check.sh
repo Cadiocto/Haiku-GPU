@@ -16,4 +16,4 @@ build_buffer_lab_test() {
 }
 build_buffer_lab_test control
 build_buffer_lab_test rcs-upload experiments/run002/rcs/RcsStage.cpp
-build_buffer_lab_test rcs-bound experiments/run002/{PinnedRcsMemory,rcs/RcsStage,rcs/RcsContext}.cpp
+build_buffer_lab_test rcs-bound experiments/run002/{PinnedRcsMemory,rcs/RcsStage,rcs/RcsContext,GgttReservation,kernel/NativeRcsGgtt}.cpp

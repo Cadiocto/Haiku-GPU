@@ -14,7 +14,8 @@ cxx=${CXX:-g++}
 # allocator uses the existing run002_job-fixture.inc locked-area model.
 "$cxx" "${flags[@]}" -Dcreate_area=create_surface_area -Ddelete_area=delete_surface_area \
     -c "$base/kernel/NativeRenderDriver.cpp" -o "$work/driver.o"
-"$cxx" "${flags[@]}" tests/run002-tiled/renderer.cpp "$work/driver.o" \
+python3 -B tests/run002_app_server_adapter.py --emit-drawing "$work/drawing.inc"
+"$cxx" "${flags[@]}" -I"$work" tests/run002-tiled/{renderer,drawing}.cpp "$work/driver.o" \
     "$base"/{CopyJob,PinnedCopyMemory,BcsDispatch}.cpp \
     "$base"/app_server/{N150RenderAdapter,N150TiledRenderer,N150ScreenDamage}.cpp \
     -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/renderer"

@@ -95,7 +95,22 @@ diff --git a/src/servers/app/drawing/HWInterface.cpp b/src/servers/app/drawing/H
 diff --git a/src/servers/app/drawing/HWInterface.h b/src/servers/app/drawing/HWInterface.h
 --- a/src/servers/app/drawing/HWInterface.h
 +++ b/src/servers/app/drawing/HWInterface.h
-@@ -199,7 +199,7 @@
+@@ -176,6 +176,9 @@
+-	// frame buffer access (you need to ReadLock!)
++	// frame buffer access (you need to ReadLock!)
+-			RenderingBuffer*	DrawingBuffer() const;
++			RenderingBuffer*	DrawingBuffer() const;
+-	virtual	RenderingBuffer*	FrontBuffer() const = 0;
++	virtual	RenderingBuffer*	FrontBuffer() const = 0;
+-	virtual	RenderingBuffer*	BackBuffer() const = 0;
++	virtual	RenderingBuffer*	BackBuffer() const = 0;
+-	virtual	bool				IsDoubleBuffered() const = 0;
++	virtual	bool				IsDoubleBuffered() const = 0;
++	// Optional synchronous acceleration of the already clipped back buffer.
++	virtual	bool				TryDesktopBlt(RenderingBuffer*, const BRect&,
++									int32, int32, const rgb_color*) { return false; }
+
+@@ -199,7 +202,7 @@
  protected:
 -	virtual	void				_CopyBackToFront(/*const*/ BRegion& region);
 +	virtual	status_t			_CopyBackToFront(/*const*/ BRegion& region);
@@ -107,7 +122,7 @@ diff --git a/src/servers/app/drawing/HWInterface.h b/src/servers/app/drawing/HWI
 +			void				_TakeCursorDamage(BRegion& update);
 
  public:
-@@ -304,5 +304,5 @@
+@@ -304,5 +307,5 @@
 -								fCursorAreaBackup;
 +								fCursorAreaBackup;
 -	mutable	BLocker				fFloatingOverlaysLock;
@@ -126,12 +141,24 @@ diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/s
 +#include "N150TiledRenderer.h"
 
  #include <AutoDeleter.h>
-@@ -94,3 +95,3 @@
+@@ -85,5 +86,7 @@
+-	// frame buffer access
++	// frame buffer access
+-	virtual	RenderingBuffer*	FrontBuffer() const;
++	virtual	RenderingBuffer*	FrontBuffer() const;
+-	virtual	RenderingBuffer*	BackBuffer() const;
++	virtual	RenderingBuffer*	BackBuffer() const;
+-	virtual	bool				IsDoubleBuffered() const;
++	virtual	bool				IsDoubleBuffered() const;
++	virtual	bool				TryDesktopBlt(RenderingBuffer*, const BRect&,
++									int32, int32, const rgb_color*) override;
+
+@@ -94,3 +97,3 @@
  protected:
 -	virtual	void				_CopyBackToFront(/*const*/ BRegion& region);
 +	virtual	status_t			_CopyBackToFront(/*const*/ BRegion& region);
 
-@@ -199,4 +200,7 @@
+@@ -199,4 +202,7 @@
 -	mutable	uint32				fBlitParamsCount;
 +	mutable	uint32				fBlitParamsCount;
 +
@@ -152,7 +179,34 @@ diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b
 +	if (fDesktopGeneration != UINT64_MAX)
 +		++fDesktopGeneration;
 
-@@ -1639,17 +1642,82 @@
+@@ -1533,11 +1536,19 @@
+ status_t
+ AccelerantHWInterface::PresentRegion(const BRegion& region)
+ {
+-	// in the order the cursor code takes them
++	// in the order the cursor code takes them
+-	BAutolock overlays(fFloatingOverlaysLock);
++	BAutolock overlays(fFloatingOverlaysLock);
+-	BAutolock _(fFlipLock);
++	BAutolock _(fFlipLock);
++	if (!overlays.IsLocked() || !_.IsLocked())
++		return B_BUSY;
+-	BRegion frame(region);
++	BRegion frame(region);
+-	_TakeCursorDamage(frame);
++	_TakeCursorDamage(frame);
+-	if (!fFlipping)
+-		return InvalidateRegion(frame);
++	if (!fFlipping) {
++		status_t result = InvalidateRegion(frame);
++		// InvalidateRegion stops at the first rejection. Preserve the
++		// cursor and remaining damage for the next completed frame.
++		if (result != B_OK && (fRotation == 90 || fRotation == 270))
++			fPendingCursorDamage.Include(&frame);
++		return result;
++	}
+
+@@ -1639,17 +1650,118 @@
 
 -void
 +static n150_render::Surface
@@ -160,6 +214,42 @@ diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b
 +{
 +	return {static_cast<uint8*>(buffer->Bits()), buffer->BitsLength(),
 +		buffer->Width(), buffer->Height(), buffer->BytesPerRow()};
++}
++
++
++bool
++AccelerantHWInterface::TryDesktopBlt(RenderingBuffer* buffer, const BRect& r,
++	int32 xOffset, int32 yOffset, const rgb_color* color)
++{
++	BAutolock overlays(fFloatingOverlaysLock);
++	if (!overlays.IsLocked() || fFlipping || (fRotation != 90 && fRotation != 270)
++		|| fDesktopGeneration == 0 || fDesktopGeneration == UINT64_MAX
++		|| buffer == NULL || buffer != BackBuffer() || buffer->ColorSpace() != B_RGBA32
++		|| buffer->Width() != 1920 || buffer->Height() != 1200)
++		return false;
++	RenderingBuffer* front = FrontBuffer();
++	if (front == NULL || (front->ColorSpace() != B_RGB32 && front->ColorSpace() != B_RGBA32))
++		return false;
++
++	// BRect is inclusive. Reject NaNs, fractions and out-of-range values
++	// before narrowing. Painter stores all four bytes, including alpha.
++	if (!(r.left >= 0 && r.top >= 0 && r.left <= r.right && r.top <= r.bottom
++			&& r.right < 1920 && r.bottom < 1200)
++		|| r.left != int32(r.left) || r.top != int32(r.top)
++		|| r.right != int32(r.right) || r.bottom != int32(r.bottom))
++		return false;
++	n150_render::Rect source{int32(r.left), int32(r.top),
++		uint32(r.right - r.left) + 1, uint32(r.bottom - r.top) + 1};
++	int64_t dx = int64_t(source.x) + xOffset;
++	int64_t dy = int64_t(source.y) + yOffset;
++	if (dx < 0 || dy < 0 || dx >= 1920 || dy >= 1200)
++		return false;
++	uint32_t pixel = color == NULL ? 0 : uint32_t(color->blue)
++		| (uint32_t(color->green) << 8) | (uint32_t(color->red) << 16)
++		| (uint32_t(color->alpha) << 24);
++	return fDesktopQueue.tryBlt(desktop_view(buffer), desktop_view(front), fRotation,
++		fDesktopGeneration, source, int32(dx), int32(dy),
++		color != NULL ? &pixel : NULL, system_time());
 +}
 +
 +
@@ -239,3 +329,140 @@ diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b
 +	}
 +	HWInterface::_DrawCursor(area);
  }
+diff --git a/src/servers/app/drawing/DrawingEngine.h b/src/servers/app/drawing/DrawingEngine.h
+--- a/src/servers/app/drawing/DrawingEngine.h
++++ b/src/servers/app/drawing/DrawingEngine.h
+@@ -210,7 +210,8 @@
+-			ObjectDeleter<Painter>
++			ObjectDeleter<Painter>
+-							fPainter;
++							fPainter;
+-			HWInterface*	fGraphicsCard;
++			HWInterface*	fGraphicsCard;
+-			bool			fCopyToFront;
++			bool			fCopyToFront;
++			bool			fHasRendererOffset = false;
+ };
+
+ #endif // DRAWING_ENGINE_H_
+diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing/DrawingEngine.cpp
+--- a/src/servers/app/drawing/DrawingEngine.cpp
++++ b/src/servers/app/drawing/DrawingEngine.cpp
+@@ -857,17 +857,23 @@
+ void
+ DrawingEngine::FillRect(BRect r, const rgb_color& color)
+ {
+-	ASSERT_PARALLEL_LOCKED();
++	ASSERT_PARALLEL_LOCKED();
+
+-	make_rect_valid(r);
++	make_rect_valid(r);
+-	r = fPainter->ClipRect(r);
++	r = fPainter->ClipRect(r);
+-	DrawTransaction transaction(this, r);
++	DrawTransaction transaction(this, r);
+-	if (!transaction.IsDirty())
++	if (!transaction.IsDirty())
+-		return;
++		return;
+
++	BRect clipped;
++	if (!fHasRendererOffset && GetSingleClippedFillRect(r, fPainter->Bounds(), clipped)
++		&& fGraphicsCard->TryDesktopBlt(fGraphicsCard->DrawingBuffer(), clipped,
++			0, 0, &color))
++		return;
++
+-	fPainter->FillRect(r, color);
++	fPainter->FillRect(r, color);
+ }
+
+
+ void
+ DrawingEngine::FillRegion(BRegion& r, const rgb_color& color)
+@@ -1445,50 +1451,57 @@
+ BRect
+ DrawingEngine::CopyRect(BRect src, int32 xOffset, int32 yOffset) const
+ {
+-	// TODO: assumes drawing buffer is 32 bits (which it currently always is)
++	// TODO: assumes drawing buffer is 32 bits (which it currently always is)
+-	BRect dst;
++	BRect dst;
+-	RenderingBuffer* buffer = fGraphicsCard->DrawingBuffer();
++	RenderingBuffer* buffer = fGraphicsCard->DrawingBuffer();
+-	if (buffer) {
++	if (buffer != NULL && src.IsValid()
++		&& int64_t(xOffset) > -int64_t(buffer->Width()) && int64_t(xOffset) < buffer->Width()
++		&& int64_t(yOffset) > -int64_t(buffer->Height()) && int64_t(yOffset) < buffer->Height()) {
+-		BRect clip(0, 0, buffer->Width() - 1, buffer->Height() - 1);
++		BRect clip(0, 0, buffer->Width() - 1, buffer->Height() - 1);
+
+-		dst = src;
++		dst = src;
+-		dst.OffsetBy(xOffset, yOffset);
++		dst.OffsetBy(xOffset, yOffset);
+
+-		if (clip.Intersects(src) && clip.Intersects(dst)) {
++		if (clip.Intersects(src) && clip.Intersects(dst)) {
+-			uint32 bytesPerRow = buffer->BytesPerRow();
++			uint32 bytesPerRow = buffer->BytesPerRow();
+-			uint8* bits = (uint8*)buffer->Bits();
++			uint8* bits = (uint8*)buffer->Bits();
+
+-			// clip source rect
++			// clip source rect
+-			src = src & clip;
++			src = src & clip;
+-			// clip dest rect
++			// clip dest rect
+-			dst = dst & clip;
++			dst = dst & clip;
+-			// move dest back over source and clip source to dest
++			// move dest back over source and clip source to dest
+-			dst.OffsetBy(-xOffset, -yOffset);
++			dst.OffsetBy(-xOffset, -yOffset);
+-			src = src & dst;
++			src = src & dst;
++			if (!src.IsValid())
++				return BRect();
+
+-			// calc offset in buffer
++			// calc offset in buffer
+-			bits += (ssize_t)src.left * 4 + (ssize_t)src.top * bytesPerRow;
++			bits += (ssize_t)src.left * 4 + (ssize_t)src.top * bytesPerRow;
+
+-			uint32 width = src.IntegerWidth() + 1;
++			uint32 width = src.IntegerWidth() + 1;
+-			uint32 height = src.IntegerHeight() + 1;
++			uint32 height = src.IntegerHeight() + 1;
+
+-			_CopyRect(bits, width, height, bytesPerRow,
+-				xOffset, yOffset);
++			if (fHasRendererOffset || !fGraphicsCard->TryDesktopBlt(buffer,
++					src, xOffset, yOffset, NULL)) {
++				_CopyRect(bits, width, height, bytesPerRow, xOffset, yOffset);
++			}
+
+-			// offset dest again, because it is return value
++			// offset dest again, because it is return value
+-			dst.OffsetBy(xOffset, yOffset);
++			dst.OffsetBy(xOffset, yOffset);
+-		}
++		}
+-	}
++	}
+-	return dst;
++	return dst;
+ }
+
+
+ void
+ DrawingEngine::SetRendererOffset(int32 offsetX, int32 offsetY)
+ {
++	fHasRendererOffset = offsetX != 0 || offsetY != 0;
+-	fPainter->SetRendererOffset(offsetX, offsetY);
++	fPainter->SetRendererOffset(offsetX, offsetY);
+ }
+
+
+ void
+ DrawingEngine::_CopyRect(uint8* src, uint32 width, uint32 height,
