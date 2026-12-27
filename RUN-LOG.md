@@ -1,3 +1,11 @@
+## 2026-12-28 02:00 +05 · RUN002 CP37-D TL15 · C · границы очереди MediaPlayer и контрольная точка сборки
+
+На исходниках 1c27f76876d6bebe95b9ebdfbf89f17232224695 проходят 34/34 и 20/20 strict, 27/27 GT, CP35 и ASan+UBSan для общей модели с отдельной серией 134 RESET_CTL. Сборка [№114](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52169914533) запущена единожды. Готов отдельный эксперимент M7/M8 в experiments/run002/evidence/TL15-COMPONENTS. В Live он не входит. №113 HOLD.
+
+Linux x86-64, GCC 14.2.0. `ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 bash experiments/run002/evidence/TL15-COMPONENTS/check.sh` и сравнение с host.log, `git apply --whitespace=error-all --check` дали rc=0. LSan недоступен под ptrace. В 28 561 случаях нижняя граница пропустила 1 620 событий и при отказе изменились 3 103 результата. Прототип устранил оба эффекта. Восемь буферов возвращены однократно. Первый параллельный BCS0 Host локально rc=1, cc1plus получил Killed, повтор после освобождения места на tmpfs на том же снимке. Проверки не отключались.
+
+Основа `1c27f76876d6bebe95b9ebdfbf89f17232224695`. SHA и файлы этой записи через `git log -1 --name-status --format=%H --fixed-strings --grep='TL15-C'`.
+
 ## 2026-12-28 01:52 +05 · RUN002 CP37-D TL15 · B · два раунда сброса, публикация и закрытие под контролем RESET_CTL
 
 Интеграция для 46D4. Сохраняются первая ошибка CTL или GDRST и отдельная ошибка GT, в том числе при парке для кеша и перед снятием GT. Согласованы TL15, частные ABI v9/v8, проверки ELF, режимы чтения архивов TL13 и TL14. Исправлена потеря версии вместе со всей записью submission. См. experiments/run002/research/TL15-RESET.md. №113 остаётся на HOLD. Испытаний на ноутбуке нет.
