@@ -1,0 +1,58 @@
++ ulimit -c 0
++ cd repo
++ bash ../log12/iris/recheck.sh
+command uname -sm
+Linux x86_64
+rc=0
+command g++ --version
+g++ (Debian 14.2.0-19) 14.2.0
+Copyright (C) 2024 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+rc=0
+command bash tests/run002-buffer-lab/check.sh
+BufferLab client below uses host OS mocks, no GPU
+buffer_lab=PASS native_pinned_cpu_storage=1 cross_open=denied gpu_dma=0 submission=0
+PASS: BufferLab driver hooks, team and BO isolation, CPU leases, stale serials, copyout faults, dup and close (host OS mocks, no GPU)
+rc=0
+command bash experiments/run002/rcs/test-egl-reference.sh ../EGL ../OpenGL
+Headers aa39a34729e6d20b0b982e279c351976a5c91075
+Headers 6af574a14089ccfee87efe230ebcdd8742859813
+PASS BufferLab / RCS host upload, 5 image mutations, cross-open and bounds, 4 transfer faults, pending, stale, revoke retry, lost fences
+EGL 1.5 renderer=llvmpipe (LLVM 19.1.7, 256 bits) OpenGL=4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+PASS software GL 64 readbacks pitch 4800 with margins, four RCS vertex sets through BufferLab CPU leases, rejected 62 stale and 2 empty tickets, 192 stale-image controls, native RCS pending
+rc=0
+command g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all -Itests/run002-mock -Iexperiments/run002 tests/run002_rcs.cpp experiments/run002/rcs/RcsStage.cpp -o /tmp/tmp.YBWjTz7KXs/test
+rc=0
+command /tmp/tmp.YBWjTz7KXs/test
+PASS: RCS all four independent triangles, same mapped backing and completion gates
+rc=0
+command g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all -Itests/run002-mock -Iexperiments/run002 tests/run002_rcs_context.cpp experiments/run002/rcs/RcsContext.cpp -o /tmp/tmp.YBWjTz7KXs/test
+rc=0
+command /tmp/tmp.YBWjTz7KXs/test
+PASS: fixed Gen12 RCS context, private batch ring, 46D4 contract, no cross-address or CPU backing alias
+rc=0
+command g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all -Itests/run002-mock -Iexperiments/run002 tests/run002_ppgtt_space.cpp experiments/run002/PpgttAddressSpace.cpp -o /tmp/tmp.YBWjTz7KXs/test
+rc=0
+command /tmp/tmp.YBWjTz7KXs/test
+PASS: native-format multi-PD/PT PPGTT, guard holes, disjoint BOs, exhaustion and high VA boundaries
+rc=0
+command g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all -Itests/run002-mock -Iexperiments/run002 tests/run002_pinned_vm.cpp experiments/run002/PpgttAddressSpace.cpp experiments/run002/kernel/NativeCache.cpp experiments/run002/kernel/PinnedAddressSpace.cpp -o /tmp/tmp.YBWjTz7KXs/test
+rc=0
+command /tmp/tmp.YBWjTz7KXs/test
+PASS: native pinned multi-PD render VM, bounded upload, pin until retired, quarantine on loss
+rc=0
+command g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all -Itests/run002-mock -Iexperiments/run002 tests/run002_pinned_rcs.cpp experiments/run002/PinnedRcsMemory.cpp experiments/run002/rcs/RcsStage.cpp experiments/run002/rcs/RcsContext.cpp experiments/run002/GgttReservation.cpp experiments/run002/kernel/NativeRcsGgtt.cpp -o /tmp/tmp.YBWjTz7KXs/test
+rc=0
+command /tmp/tmp.YBWjTz7KXs/test
+PASS: RCS host fixture, 33-page preflight, 14 fixed pages and GGTT ring after retirement, four synthetic frames, stale fences, rollback and quarantine, no shader execution
+rc=0
+ASAN_OPTIONS=detect_leaks=0
+command g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all -Itests/run002-mock -Iexperiments/run002 -fsanitize=address -fno-omit-frame-pointer -Itests/run002-buffer-lab -Iexperiments/run002/rcs -Iexperiments/run002/render -Dgeteuid=lab_test_euid tests/run002-buffer-lab/rcs-upload.cpp experiments/run002/rcs/RcsStage.cpp experiments/run002/render/BufferLabDriver.cpp -o /tmp/tmp.YBWjTz7KXs/test
+rc=0
+command /tmp/tmp.YBWjTz7KXs/test
+PASS BufferLab / RCS host upload, 5 image mutations, cross-open and bounds, 4 transfer faults, pending, stale, revoke retry, lost fences
+rc=0
+command git diff --check -- experiments/run002/rcs tests/run002-buffer-lab
+rc=0

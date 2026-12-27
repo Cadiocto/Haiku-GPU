@@ -5,7 +5,7 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GL/glcorearb.h>
-#include "RcsStage.h"
+#include "reference-fixture.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -68,12 +68,39 @@ struct Readback {
 	GLuint buffer=0;
 	GLsync fence=nullptr;
 	unsigned variant=0;
+	uint32_t sequence=0,nonce=0;
+	DmaPage pages[kRcsVmPages]{};
+	uint64_t handle=0;
+	RcsReferenceUpload upload;
+	ReferenceTicket ticket{};
+
+	static ReferenceWait wait(void* token)
+	{
+		const auto status=glClientWaitSync(static_cast<GLsync>(token),
+			GL_SYNC_FLUSH_COMMANDS_BIT,1000000000ULL);
+		if (status==GL_TIMEOUT_EXPIRED) return ReferenceWait::Pending;
+		if (status==GL_ALREADY_SIGNALED || status==GL_CONDITION_SATISFIED)
+			return ReferenceWait::Signaled;
+		return ReferenceWait::Failed;
+	}
+
+	static ReferenceFence draw(void* context,const void* bytes,size_t size)
+	{
+		auto& slot=*static_cast<Readback*>(context);
+		glBufferData(GL_ARRAY_BUFFER,size,bytes,GL_STREAM_DRAW);
+		glClear(GL_COLOR_BUFFER_BIT);
+		glDrawArrays(GL_TRIANGLES,0,3);
+		glBindBuffer(GL_PIXEL_PACK_BUFFER,slot.buffer);
+		glReadPixels(0,0,32,32,GL_BGRA,GL_UNSIGNED_BYTE,nullptr);
+		slot.fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+		if (glGetError()!=GL_NO_ERROR || !slot.fence) return {};
+		return {slot.fence,wait};
+	}
 
 	void finish()
 	{
 		if (!fence) return;
-		const GLenum status=glClientWaitSync(fence,GL_SYNC_FLUSH_COMMANDS_BIT,1000000000ULL);
-		require(status==GL_ALREADY_SIGNALED || status==GL_CONDITION_SATISFIED,"wait");
+		require(upload.finish(ticket)==ReferenceResult::Complete,"wait and release BO");
 		glBindBuffer(GL_PIXEL_PACK_BUFFER,buffer);
 		const auto* p=static_cast<const uint32_t*>(
 			glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,stride*rows*4,GL_MAP_READ_BIT));
@@ -89,7 +116,8 @@ struct Readback {
 		for (unsigned other=0;other<4;++other) {
 			if (other!=variant) require(!match(pixels,other),"old image accepted");
 		}
-		require(checkRcsPixels(pixels,1024,variant,1,{})==RcsCheck::Pending,
+		require(validateRcsProofImage(pages,3,variant,sequence,nonce),"inactive image");
+		require(checkRcsPixels(pixels,1024,variant,nonce,{})==RcsCheck::Pending,
 			"GLsync cannot retire a native RCS job");
 		require(glUnmapBuffer(GL_PIXEL_PACK_BUFFER)==GL_TRUE,"unmap");
 		glDeleteSync(fence);
@@ -151,34 +179,41 @@ int main()
 	glPixelStorei(GL_PACK_ROW_LENGTH,stride);
 	glPixelStorei(GL_PACK_SKIP_ROWS,1);
 	glPixelStorei(GL_PACK_SKIP_PIXELS,left);
+	reference_test::Lab lab;
+	alignas(4096) static uint64_t storage[2][kRcsVmPages][512];
 	Readback readers[2];
-	for (auto& r:readers) {
+	for (unsigned i=0;i<2;++i) {
+		auto& r=readers[i];
+		for (unsigned p=0;p<kRcsVmPages;++p)
+			r.pages[p]={storage[i][p],0x800000+(i*kRcsVmPages+p)*kGpuPage};
+		r.handle=lab.allocate();
 		glGenBuffers(1,&r.buffer);
 		glBindBuffer(GL_PIXEL_PACK_BUFFER,r.buffer);
 		glBufferData(GL_PIXEL_PACK_BUFFER,sizeof(initial),initial,GL_STREAM_READ);
 	}
-	alignas(4096) static uint64_t storage[kRcsVmPages][512];
-	DmaPage pages[kRcsVmPages]{};
-	for (unsigned p=0;p<kRcsVmPages;++p) pages[p]={storage[p],0x800000+p*4096};
 	for (unsigned n=0;n<64;++n) {
 		auto& slot=readers[n%2];
 		slot.finish();
 		slot.variant=n%4;
-		require(stageMappedRcs(pages,3,slot.variant,nullptr,0),"stage vertices");
-		// Supply the very same vertex bytes. The rest of the CPU fixture,
-		// including the synthetic PPGTT, stays outside OpenGL.
-		glBufferData(GL_ARRAY_BUFFER,48,pages[kRcsBatchPage+3].cpu,GL_STREAM_DRAW);
-		glClear(GL_COLOR_BUFFER_BIT);
-		glDrawArrays(GL_TRIANGLES,0,3);
-		glBindBuffer(GL_PIXEL_PACK_BUFFER,slot.buffer);
-		glReadPixels(0,0,32,32,GL_BGRA,GL_UNSIGNED_BYTE,nullptr);
-		slot.fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
-		require(slot.fence && glGetError()==GL_NO_ERROR,"draw and enqueue");
+		slot.sequence=n+1;
+		slot.nonce=0x9d345600+n;
+		require(stageRcsProof(slot.pages,3,slot.variant,nullptr,0,slot.sequence,slot.nonce),
+			"stage image");
+		require(lab.write(slot.handle,slot.variant)==B_OK,"write vertex BO");
+		const auto previous=slot.ticket;
+		const ReferenceImage image{slot.pages,3,slot.variant,slot.sequence,slot.nonce};
+		require(slot.upload.submit(lab.transport(),slot.handle,reference_test::offset,
+			image,Readback::draw,&slot,slot.ticket)==ReferenceResult::Queued,"upload");
+		require(slot.upload.finish(previous)==ReferenceResult::Stale,"stale BO ticket");
+		require(lab.write(slot.handle,slot.variant+1)==B_BUSY && lab.drop(slot.handle)==B_BUSY,
+			"immutable pending BO");
 	}
 	for (auto& r:readers) {
 		r.finish();
+		require(lab.drop(r.handle)==B_OK,"release vertex BO");
 		glDeleteBuffers(1,&r.buffer);
 	}
+	require(!views && !active,"all CPU views and BOs released");
 	glDeleteBuffers(1,&vbo);
 	glDeleteVertexArrays(1,&vao);
 	glUseProgram(0);
@@ -187,5 +222,7 @@ int main()
 	require(eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
 		&& eglDestroyContext(display,ctx) && eglDestroySurface(display,surface)
 		&& eglTerminate(display) && eglReleaseThread(),"release EGL");
-	std::puts("PASS software GL 64 readbacks pitch 4800 with margins, four RCS vertex sets, 192 stale-image controls, native RCS pending");
+	std::puts("PASS software GL 64 readbacks pitch 4800 with margins, four RCS vertex sets "
+		"through BufferLab CPU leases, rejected 62 stale and 2 empty tickets, "
+		"192 stale-image controls, native RCS pending");
 }

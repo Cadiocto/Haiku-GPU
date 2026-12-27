@@ -16,7 +16,14 @@ extract_headers() {
 }
 extract_headers "$egl" aa39a34729e6d20b0b982e279c351976a5c91075 api/EGL api/KHR
 extract_headers "$gl" 6af574a14089ccfee87efe230ebcdd8742859813 api/GL/glcorearb.h
-"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined \
-	-fno-sanitize-recover=all -isystem api "$here"/{egl-reference,RcsStage}.cpp \
-	-l:libEGL.so.1 -l:libGL.so.1 -o reference
+lab=$here/../../../tests/run002-buffer-lab
+build() {
+	"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined \
+		-fno-sanitize-recover=all -isystem api -I"$here" -I"$lab" -I"$lab/../run002-mock" \
+		-I"$here/../render" -Dgeteuid=lab_test_euid "$here"/RcsStage.cpp \
+		"$here"/../render/BufferLabDriver.cpp "$@"
+}
+build "$lab"/rcs-upload.cpp -o upload
+./upload
+build "$here"/egl-reference.cpp -l:libEGL.so.1 -l:libGL.so.1 -o reference
 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_SHADER_CACHE_DISABLE=true ./reference

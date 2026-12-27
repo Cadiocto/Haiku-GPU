@@ -66,8 +66,8 @@ The script exports the required headers at the commits recorded in the
 script and uses the installed Mesa llvmpipe with EGL surfaceless pbuffers.
 It does not build or load a Haiku module.
 
-The reference uploads the 48 bytes of vertices from the RCS staging
-function, draws with a GLSL 330 vertex and fragment program, then waits
+The reference checks the uploaded 48 bytes of vertices against the RCS
+staging function, draws with a GLSL 330 vertex and fragment program, then waits
 on GLsync before mapping either pixel pack buffer for reuse. Every BGRA
 word is checked against an independent triangle edge test. On diagonal
 centers either triangle color or the untouched clear color is allowed.
@@ -86,3 +86,42 @@ No function here publishes an RCS descriptor.
 The independent software EGL reference packs a 32×32 BGRA rectangle into
 alternating buffers with 4800-byte stride, one guard row on either side
 and 73 pixels of left padding. GLsync authorizes only the GL readback.
+
+## TL12 BufferLab vertex upload and GL completion
+
+The same `test-egl-reference.sh` now builds the BufferLab driver with the
+host OS services used by the control tests. It runs a deterministic upload
+test before the EGL reference. Each of the two readback slots has a BO,
+a separate 16-page inactive RCS image, a GL pixel pack buffer and a fence.
+The host generates three independent float vertices at byte offset 4080
+of a 4128-byte BO. The upload spans a 4 KiB boundary.
+
+`RcsReferenceUpload::submit` maps and publishes the BO through the existing
+CPU ABI. It checks the entire inactive PPGTT and fixed proof image after
+publication, compares all 48 leased bytes with the fixed vertex page, then
+passes only the leased bytes to the draw callback. The serialized caller
+owns the open, the private staging pages and the fence. It keeps the open
+alive until all readers stop. A successful draw returns a BO handle and
+lease serial as its ticket. Reusing an area ID and address cannot make an
+old ticket valid again.
+
+| Result | Required action |
+| --- | --- |
+| `Rejected` | No draw was queued. The caller can correct the input. |
+| `RetryRelease` from submit | Retry `rollback()` for the unsubmitted map or lease. |
+| `Pending` | Keep the BO sealed and the GL pack buffer unread. Retry `finish(ticket)`. |
+| `RetryRelease` from finish | Retry `finish(ticket)`. The signaled fence is remembered and the original lease is reused. |
+| `Lost` | Keep the lease. A missing or failed fence gives no permission to reuse storage. The fake reader in the fault test stops before last close. |
+| `Complete` | The GL wait and CPU lease release succeeded. The caller can map the pack buffer and check the pixels. |
+
+The EGL test checks that writes and frees fail while the BO is sealed,
+rejects two empty and 62 previous tickets, and rechecks the untouched
+private image after each of 64 GL reads. The mock test also injects
+bad PPGTT permissions, scratch and batch changes, modified output and
+receipt pages, failed control transfers, failed revocation and lost fences.
+
+This is a CPU copy into an OpenGL buffer on Mesa llvmpipe. No GPU binds
+the BufferLab area. No GEM, i915 or Iris ABI is advertised. The remaining
+native step is an owner-controlled BO binding with independent context
+retirement and cache visibility evidence before any native result is read.
+See [the earlier backend comparison](../research/TL09-MESA-MEDIA.md).

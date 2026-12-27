@@ -1,0 +1,23 @@
++ ulimit -c 0
++ bash review12/components/check.sh
+PASS components 52094404096 sha256:b7154e8c8dd8fd32312cd3dd71174b25ceaa1620425617a57dbd459c7d7e30e7
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/libn150_components.a: OK
+objects/haiku/x86_64/release/servers/app/drawing/libasdrawing.a: OK
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150_render: OK
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150_buffer_lab: OK
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150-render-client: OK
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150-buffer-lab-smoke: OK
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150-surface-check: OK
+objects/haiku/x86_64/release/servers/app/app_server: OK
+Verified libn150_components.a (89552 bytes)
+Verified libasdrawing.a (306454 bytes)
+Verified n150_render (16227 bytes)
+Verified n150_buffer_lab (16563 bytes)
+Verified n150-render-client (14475 bytes)
+Verified n150-buffer-lab-smoke (16235 bytes)
+Verified n150-surface-check (56747 bytes)
+Verified app_server (2309424 bytes)
++ unzip -p review12/components/outputs.zip native-components/desktop-call.txt
++ grep -E 'presentCompleted|<HWInterface::_CopyBackToFront'
+   f84c6:	e9 55 09 f7 ff       	jmp    68e20 <HWInterface::_CopyBackToFront(BRegion&)@plt>
+   f8692:	e8 59 43 f7 ff       	call   6c9f0 <n150_render::DesktopQueue::presentCompleted(n150_render::Surface, n150_render::Surface, unsigned int, unsigned long, n150_render::DesktopQueue::Completion, n150_render::Rect const*, unsigned long, n150_render::DesktopQueue::Receipt&)@plt>
