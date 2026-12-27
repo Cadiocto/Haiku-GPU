@@ -1,0 +1,672 @@
+n150_offscreen_review 8c2b768d41323abdadc5c2218bf33d1523b168ef202783acb5d8e4fbc9ed807e
+n150_platform_46d4_contract a6625e688bee1b6cc0dd63e1517c2955f8c9c85fb25a9306cf9df69337bac342
+n150_offscreen_review 8c2b768d41323abdadc5c2218bf33d1523b168ef202783acb5d8e4fbc9ed807e
+n150_platform_46d4_contract a6625e688bee1b6cc0dd63e1517c2955f8c9c85fb25a9306cf9df69337bac342
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/attempt-0.0 pc=0x7ab0 cmpb $0x0,0x20c(%rdi)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/attempt-0.1 pc=0x7ab7 jne 7b90 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0xe0>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/single-use-11.0 pc=0x7ad4 cmpq $0x0,0x198(%rdi)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/single-use-11.1 pc=0x7adc jne 7b03 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/single-use-11.2 pc=0x7ade mov 0x150(%rdi),%r15
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/single-use-11.3 pc=0x7ae5 test %r15,%r15
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/single-use-11.4 pc=0x7ae8 jne 7b03 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/single-use-11.5 pc=0x7aea movb $0x1,0x20c(%rdi)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/single-use-11.6 pc=0x7af1 mov %rsi,%r14
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/single-use-11.7 pc=0x7af4 test %rsi,%rsi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/single-use-11.8 pc=0x7af7 jne 7b20 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x70>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/single-use-11.9 pc=0x7af9 mov 0x204(%rbx),%ecx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/single-use-11.10 pc=0x7aff test %ecx,%ecx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/single-use-11.11 pc=0x7b01 je 7b80 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0xd0>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/single-use-11.12 pc=0x7b03 xor %r9d,%r9d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-34.0 pc=0x7b20 cmp %rsi,0x130(%rdi)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-34.1 pc=0x7b27 jne 7af9 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x49>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-34.2 pc=0x7b29 cmpb $0x0,0x14c(%rdi)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-34.3 pc=0x7b30 je 7af9 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x49>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-safe-38 pc=0x7b32 call 6cb0 <n150_copy::NativeEnginePark::safe() const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-39.0 pc=0x7b37 test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-39.1 pc=0x7b39 je 7af9 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x49>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-39.2 pc=0x7b3b mov 0x140(%rbx),%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-39.3 pc=0x7b42 xor %r12d,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-39.4 pc=0x7b45 jmp 7b5a <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0xaa>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-45.0 pc=0x7b50 add $0x1,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-45.1 pc=0x7b54 cmp $0x5,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-45.2 pc=0x7b58 je 7b93 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0xe3>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-45.3 pc=0x7b5a bt %r12d,%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-45.4 pc=0x7b5e jae 7b50 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0xa0>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-45.5 pc=0x7b60 mov $0x1,%edx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-45.6 pc=0x7b65 mov %r12d,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-45.7 pc=0x7b68 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-quiescent-53 pc=0x7b6b call 6e90 <n150_copy::NativeEnginePark::quiescent(unsigned int, bool) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-54.0 pc=0x7b70 test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-54.1 pc=0x7b72 jne 7b50 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0xa0>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-held-54.2 pc=0x7b74 jmp 7af9 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x49>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-63.0 pc=0x7b93 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-safe-64 pc=0x7b96 call 6cb0 <n150_copy::NativeEnginePark::safe() const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-65.0 pc=0x7b9b test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-65.1 pc=0x7b9d je 7af9 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x49>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-65.2 pc=0x7ba3 xor %eax,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-65.3 pc=0x7ba5 mov $0xd,%ecx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-65.4 pc=0x7baa lea -0x98(%rbp),%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-65.5 pc=0x7bb1 mov $0x2229c,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-65.6 pc=0x7bb6 rep stos %rax,%es:(%rdi)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-65.7 pc=0x7bb9 mov 0x148(%rbx),%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-65.8 pc=0x7bbf mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-65.9 pc=0x7bc2 mov %r14,-0xa0(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-65.10 pc=0x7bc9 not %eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-65.11 pc=0x7bcb and $0x1,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-65.12 pc=0x7bce shl $0x8,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-65.13 pc=0x7bd1 mov %eax,-0x4c(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-read-79 pc=0x7bd4 call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-80.0 pc=0x7bd9 mov $0x22234,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-80.1 pc=0x7bde mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-80.2 pc=0x7be1 mov %eax,-0x50(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-80.3 pc=0x7be4 mov %eax,%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-read-84 pc=0x7be7 call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-85.0 pc=0x7bec mov $0x22038,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-85.1 pc=0x7bf1 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-85.2 pc=0x7bf4 mov %eax,-0x48(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-85.3 pc=0x7bf7 mov %eax,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-read-89 pc=0x7bfa call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-90.0 pc=0x7bff mov $0x22034,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-90.1 pc=0x7c04 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-90.2 pc=0x7c07 mov %eax,%r8d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-read-93 pc=0x7c0a call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-94.0 pc=0x7c0f mov $0x22030,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-94.1 pc=0x7c14 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-94.2 pc=0x7c17 mov %eax,%r11d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-read-97 pc=0x7c1a call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-98.0 pc=0x7c1f mov $0x2203c,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-98.1 pc=0x7c24 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-98.2 pc=0x7c27 mov %eax,%r9d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-read-101 pc=0x7c2a call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.0 pc=0x7c2f mov %r8d,-0x44(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.1 pc=0x7c33 mov %r11d,-0x40(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.2 pc=0x7c37 mov %r9d,-0x3c(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.3 pc=0x7c3b mov %eax,-0x38(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.4 pc=0x7c3e cmp $0xffffffff,%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.5 pc=0x7c42 je 7c78 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x1c8>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.6 pc=0x7c44 test $0x8,%r13b
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.7 pc=0x7c48 je 7c78 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x1c8>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.8 pc=0x7c4a cmp $0xffffffff,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.9 pc=0x7c4e je 7c78 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x1c8>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.10 pc=0x7c50 test $0x1,%r12b
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.11 pc=0x7c54 je 7c78 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x1c8>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.12 pc=0x7c56 cmp $0xffffffff,%r8d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.13 pc=0x7c5a not %eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.14 pc=0x7c5c setne %cl
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.15 pc=0x7c5f and %ecx,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.16 pc=0x7c61 cmp $0xffffffff,%r11d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.17 pc=0x7c65 setne %cl
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.18 pc=0x7c68 test %cl,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.19 pc=0x7c6a je 7c78 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x1c8>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.20 pc=0x7c6c cmp $0xffffffff,%r9d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/capture-102.21 pc=0x7c70 jne 7c95 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x1e5>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-130.0 pc=0x7c95 and $0x1ffffc,%r11d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-130.1 pc=0x7c9c and $0x1ffff8,%r9d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-130.2 pc=0x7ca3 cmp %r9d,%r11d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-130.3 pc=0x7ca6 jne 7c78 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x1c8>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-130.4 pc=0x7ca8 mov $0x22080,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-130.5 pc=0x7cad mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-read-136 pc=0x7cb0 call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-137.0 pc=0x7cb5 mov $0x223a0,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-137.1 pc=0x7cba mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-137.2 pc=0x7cbd mov %eax,%r10d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-137.3 pc=0x7cc0 mov %eax,-0xb8(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-137.4 pc=0x7cc6 mov %eax,-0x98(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-read-142 pc=0x7ccc call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.0 pc=0x7cd1 and $0xfff,%r10d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.1 pc=0x7cd8 movzwl %ax,%ecx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.2 pc=0x7cdb mov %ecx,-0xb4(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.3 pc=0x7ce1 mov %ecx,-0x94(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.4 pc=0x7ce7 je 7d05 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x255>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.5 pc=0x7ce9 cmpl $0x0,0x204(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.6 pc=0x7cf0 jne 7b03 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.7 pc=0x7cf6 movl $0xc,0x204(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.8 pc=0x7d00 jmp 7b03 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.9 pc=0x7d05 movzbl %al,%ecx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.10 pc=0x7d08 cmp $0xb,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.11 pc=0x7d0a ja 7d19 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x269>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.12 pc=0x7d0c mov -0xb4(%rbp),%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.13 pc=0x7d12 shr $0x8,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.14 pc=0x7d15 cmp %eax,%ecx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.15 pc=0x7d17 je 7d35 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x285>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.16 pc=0x7d19 cmpl $0x0,0x204(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.17 pc=0x7d20 jne 7b03 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.18 pc=0x7d26 movl $0xd,0x204(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/ring-hws-csb-143.19 pc=0x7d30 jmp 7b03 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-163.0 pc=0x7d35 lea -0xa0(%rbp),%rax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-163.1 pc=0x7d3c xor %r9d,%r9d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-163.2 pc=0x7d3f mov %rax,-0xc0(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-163.3 pc=0x7d46 lea 0x22510(,%r9,4),%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-163.4 pc=0x7d4e mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-read-168 pc=0x7d51 call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-169.0 pc=0x7d56 mov -0xc0(%rbp),%rcx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-169.1 pc=0x7d5d mov %eax,0x10(%rcx,%r9,4)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-169.2 pc=0x7d62 cmp $0xffffffff,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-169.3 pc=0x7d65 je 7e52 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x3a2>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-169.4 pc=0x7d6b test $0x1,%r9b
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-169.5 pc=0x7d6f jne 7d79 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x2c9>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-169.6 pc=0x7d71 test $0x1,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-169.7 pc=0x7d73 jne 7e52 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x3a2>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-169.8 pc=0x7d79 add $0x1,%r9
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-169.9 pc=0x7d7d cmp $0x10,%r9
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/first-sq-169.10 pc=0x7d81 jne 7d46 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x296>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-180.0 pc=0x7d83 mov $0x22038,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-180.1 pc=0x7d88 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-read-182 pc=0x7d8b call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-183.0 pc=0x7d90 mov $0x22034,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-183.1 pc=0x7d95 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-183.2 pc=0x7d98 mov %eax,-0xb0(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-read-186 pc=0x7d9e call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-187.0 pc=0x7da3 mov $0x22030,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-187.1 pc=0x7da8 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-187.2 pc=0x7dab mov %eax,-0xac(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-read-190 pc=0x7db1 call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-191.0 pc=0x7db6 mov $0x2203c,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-191.1 pc=0x7dbb mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-191.2 pc=0x7dbe mov %eax,-0xa8(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-read-194 pc=0x7dc4 call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-195.0 pc=0x7dc9 mov $0x1,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-195.1 pc=0x7dce mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-195.2 pc=0x7dd1 mov %eax,-0xa4(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-held-198 pc=0x7dd7 call 7a20 <n150_copy::NativeEnginePark::held(bool) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-199.0 pc=0x7ddc test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-199.1 pc=0x7dde je 7c78 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x1c8>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-199.2 pc=0x7de4 mov $0x2229c,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-199.3 pc=0x7de9 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-read-203 pc=0x7dec call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-204.0 pc=0x7df1 cmp %eax,%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-204.1 pc=0x7df4 jne 7c78 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x1c8>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-204.2 pc=0x7dfa mov $0x22234,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-204.3 pc=0x7dff mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-read-208 pc=0x7e02 call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-209.0 pc=0x7e07 cmp %eax,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-209.1 pc=0x7e0a jne 7c78 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x1c8>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-209.2 pc=0x7e10 lea -0xb0(%rbp),%rsi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-209.3 pc=0x7e17 lea -0x44(%rbp),%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-same-213 pc=0x7e1b call 14b0 <n150_copy::RingRegisters::same(n150_copy::RingRegisters const&) const@plt>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-214.0 pc=0x7e20 mov %eax,%r9d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-214.1 pc=0x7e23 test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-214.2 pc=0x7e25 je 7c78 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x1c8>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-214.3 pc=0x7e2b mov $0x22080,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-214.4 pc=0x7e30 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-read-219 pc=0x7e33 call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-220.0 pc=0x7e38 mov %eax,%edx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-220.1 pc=0x7e3a mov $0xc,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-220.2 pc=0x7e3f cmp %edx,-0xb8(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-220.3 pc=0x7e45 je 7e6e <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x3be>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-220.4 pc=0x7e47 mov %eax,0x204(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-220.5 pc=0x7e4d jmp 7b03 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-220.6 pc=0x7e52 cmpl $0x0,0x204(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-220.7 pc=0x7e59 jne 7b03 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-220.8 pc=0x7e5f movl $0xe,0x204(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/reread-220.9 pc=0x7e69 jmp 7b03 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-230.0 pc=0x7e6e mov $0x223a0,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-230.1 pc=0x7e73 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-read-232 pc=0x7e76 call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-233.0 pc=0x7e7b movzwl %ax,%edx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-233.1 pc=0x7e7e mov $0xd,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-233.2 pc=0x7e83 cmp %edx,-0xb4(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-233.3 pc=0x7e89 jne 7e47 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x397>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-233.4 pc=0x7e8b lea -0x90(%rbp),%r11
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-233.5 pc=0x7e92 jmp 7e9e <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x3ee>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-233.6 pc=0x7e94 add $0x4,%r15
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-233.7 pc=0x7e98 cmp $0x40,%r15
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-233.8 pc=0x7e9c je 7eba <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x40a>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-233.9 pc=0x7e9e lea 0x22510(%r15),%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-233.10 pc=0x7ea5 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-read-244 pc=0x7ea8 call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-245.0 pc=0x7ead cmp (%r11,%r15,1),%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-245.1 pc=0x7eb1 je 7e94 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x3e4>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-245.2 pc=0x7eb3 mov $0xe,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/second-sq-245.3 pc=0x7eb8 jmp 7e47 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x397>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/publish-249.0 pc=0x7eba xor %eax,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/publish-249.1 pc=0x7ebc mov -0xc0(%rbp),%rsi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/publish-249.2 pc=0x7ec3 mov $0x1c,%ecx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/publish-249.3 pc=0x7ec8 lea 0x198(%rbx),%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/publish-249.4 pc=0x7ecf mov %rax,-0xa0(%rbp)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/publish-249.5 pc=0x7ed6 rep movsl %ds:(%rsi),%es:(%rdi)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/publish-249.6 pc=0x7ed8 mov %r14,0x198(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/publish-249.7 pc=0x7edf movl $0x9,0x208(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::saveOriginal/publish-249.8 pc=0x7ee9 jmp 7b06 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x56>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/epoch-0.0 pc=0x7570 movl $0x5,0x208(%rdi)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/epoch-0.1 pc=0x757a test %rsi,%rsi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/epoch-0.2 pc=0x757d je 75d0 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x60>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/token-10.0 pc=0x758f cmp %rsi,0x130(%rdi)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/token-10.1 pc=0x7596 jne 75c3 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/token-10.2 pc=0x7598 cmpb $0x0,0x20d(%rdi)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/token-10.3 pc=0x759f jne 75c3 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/token-10.4 pc=0x75a1 lea 0x150(%rdi),%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/token-valid-15 pc=0x75a8 call 15c0 <n150_copy::BcsReturn::valid(unsigned long) const@plt>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/token-16.0 pc=0x75ad test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/token-16.1 pc=0x75af je 75c3 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/token-16.2 pc=0x75b1 cmpb $0x0,0x190(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/token-16.3 pc=0x75b8 jne 75c3 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/token-16.4 pc=0x75ba cmpb $0x0,0x14c(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/token-16.5 pc=0x75c1 jne 75d8 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x68>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/token-16.6 pc=0x75c3 add $0x8,%rsp
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/token-16.7 pc=0x75c7 xor %eax,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-32.0 pc=0x75d8 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-safe-33 pc=0x75db call 6cb0 <n150_copy::NativeEnginePark::safe() const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-34.0 pc=0x75e0 test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-34.1 pc=0x75e2 je 75c3 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-34.2 pc=0x75e4 mov 0x140(%rbx),%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-34.3 pc=0x75eb xor %r12d,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-34.4 pc=0x75ee jmp 75fa <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x8a>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-34.5 pc=0x75f0 add $0x1,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-34.6 pc=0x75f4 cmp $0x5,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-34.7 pc=0x75f8 je 7620 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0xb0>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-34.8 pc=0x75fa bt %r12d,%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-34.9 pc=0x75fe jae 75f0 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x80>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-34.10 pc=0x7600 mov $0x1,%edx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-34.11 pc=0x7605 mov %r12d,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-34.12 pc=0x7608 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-quiescent-47 pc=0x760b call 6e90 <n150_copy::NativeEnginePark::quiescent(unsigned int, bool) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-48.0 pc=0x7610 test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-48.1 pc=0x7612 jne 75f0 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x80>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-before-48.2 pc=0x7614 jmp 75c3 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/original-52.0 pc=0x7620 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/original-safe-53 pc=0x7623 call 6cb0 <n150_copy::NativeEnginePark::safe() const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/original-54.0 pc=0x7628 test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/original-54.1 pc=0x762a je 75c3 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/original-54.2 pc=0x762c mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/original-original-57 pc=0x762f call 6da0 <n150_copy::NativeEnginePark::original() const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/original-58.0 pc=0x7634 test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/original-58.1 pc=0x7636 je 75c3 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/original-58.2 pc=0x7638 cmpb $0x0,0x14c(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/original-58.3 pc=0x763f movb $0x1,0x20d(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-62.0 pc=0x7646 je 75c3 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-62.1 pc=0x764c mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-safe-64 pc=0x764f call 6cb0 <n150_copy::NativeEnginePark::safe() const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-65.0 pc=0x7654 test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-65.1 pc=0x7656 je 75c3 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-65.2 pc=0x765c mov 0x140(%rbx),%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-65.3 pc=0x7663 xor %r12d,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-65.4 pc=0x7666 jmp 767a <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x10a>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-71.0 pc=0x7670 add $0x1,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-71.1 pc=0x7674 cmp $0x5,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-71.2 pc=0x7678 je 7699 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x129>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-71.3 pc=0x767a bt %r12d,%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-71.4 pc=0x767e jae 7670 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x100>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-71.5 pc=0x7680 mov $0x1,%edx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-71.6 pc=0x7685 mov %r12d,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-71.7 pc=0x7688 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-quiescent-79 pc=0x768b call 6e90 <n150_copy::NativeEnginePark::quiescent(unsigned int, bool) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-80.0 pc=0x7690 test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-80.1 pc=0x7692 jne 7670 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x100>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-80.2 pc=0x7694 jmp 75c3 <n150_copy::NativeEnginePark::sealReturn(unsigned long)+0x53>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-80.3 pc=0x7699 add $0x8,%rsp
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-80.4 pc=0x769d mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-80.5 pc=0x76a0 pop %rbx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-80.6 pc=0x76a1 pop %r12
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-80.7 pc=0x76a3 pop %r13
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-80.8 pc=0x76a5 pop %rbp
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::sealReturn/held-after-safe-89 pc=0x76a6 jmp 6cb0 <n150_copy::NativeEnginePark::safe() const>
+TL12_SEAL_RETURN=single capture, SQ twice, epoch last, held, original, seal, held, restore VT-d, unpark
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/return-required-9.0 pc=0x1b4b4 cmpb $0x0,0x179(%rdi)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/return-required-9.1 pc=0x1b4bb je 1b6d0 <n150_copy::NativeTranslatedDma::restoreMapping()+0x230>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/return-required-9.2 pc=0x1b4c1 cmpb $0x0,0x426a(%rdi)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/return-required-9.3 pc=0x1b4c8 je 1b598 <n150_copy::NativeTranslatedDma::restoreMapping()+0xf8>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-13.0 pc=0x1b4ce mov 0x1408(%rdi),%r12
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-13.1 pc=0x1b4d5 mov %r12,%rsi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-13.2 pc=0x1b4d8 mov %rbx,%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-returnHeld-16 pc=0x1b4db call 1b370 <n150_copy::NativeTranslatedDma::returnHeld(unsigned long)>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-17.0 pc=0x1b4e0 test %al,%al
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-17.1 pc=0x1b4e2 je 1b58c <n150_copy::NativeTranslatedDma::restoreMapping()+0xec>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-17.2 pc=0x1b4e8 xor %ecx,%ecx
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-17.3 pc=0x1b4ea mov 0x40(%rbx),%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-17.4 pc=0x1b4ee mov $0x4,%edx
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-17.5 pc=0x1b4f3 mov %r12,%rsi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-17.6 pc=0x1b4f6 call *0x60(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-17.7 pc=0x1b4f9 test %al,%al
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-17.8 pc=0x1b4fb je 1b510 <n150_copy::NativeTranslatedDma::restoreMapping()+0x70>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-17.9 pc=0x1b4fd mov %r12,%rsi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-17.10 pc=0x1b500 mov %rbx,%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-returnHeld-28 pc=0x1b503 call 1b370 <n150_copy::NativeTranslatedDma::returnHeld(unsigned long)>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-29.0 pc=0x1b508 test %al,%al
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-29.1 pc=0x1b50a jne 1b5b6 <n150_copy::NativeTranslatedDma::restoreMapping()+0x116>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.0 pc=0x1b510 mov 0x1198(%rbx),%r9d
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.1 pc=0x1b517 movb $0x1,0x426b(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.2 pc=0x1b51e test %r9d,%r9d
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.3 pc=0x1b521 jne 1b564 <n150_copy::NativeTranslatedDma::restoreMapping()+0xc4>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.4 pc=0x1b523 movabs $0x1100000037,%rax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.5 pc=0x1b52d movl $0x8000000e,0x11a0(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.6 pc=0x1b537 mov %rax,0x1198(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.7 pc=0x1b53e mov 0x78(%rbx),%rax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.8 pc=0x1b542 test %rax,%rax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.9 pc=0x1b545 je 1b564 <n150_copy::NativeTranslatedDma::restoreMapping()+0xc4>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.10 pc=0x1b547 mov 0x190(%rbx),%rsi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.11 pc=0x1b54e mov 0x40(%rbx),%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.12 pc=0x1b552 mov $0x8000000e,%r8d
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.13 pc=0x1b558 mov $0x37,%ecx
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.14 pc=0x1b55d mov $0x11,%edx
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.15 pc=0x1b562 call *%rax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.16 pc=0x1b564 mov 0x80(%rbx),%rax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.17 pc=0x1b56b movl $0x4,0x11a4(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.18 pc=0x1b575 test %rax,%rax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.19 pc=0x1b578 je 1b58c <n150_copy::NativeTranslatedDma::restoreMapping()+0xec>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.20 pc=0x1b57a mov 0x190(%rbx),%rsi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.21 pc=0x1b581 mov 0x40(%rbx),%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.22 pc=0x1b585 mov $0x4,%edx
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.23 pc=0x1b58a call *%rax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.24 pc=0x1b58c xor %eax,%eax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/seal-refusal-31.25 pc=0x1b58e jmp 1b6e6 <n150_copy::NativeTranslatedDma::restoreMapping()+0x246>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-60.0 pc=0x1b5a2 cmpb $0x0,0x426a(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-60.1 pc=0x1b5a9 mov 0x1408(%rbx),%r12
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-60.2 pc=0x1b5b0 jne 1b4d5 <n150_copy::NativeTranslatedDma::restoreMapping()+0x35>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-60.3 pc=0x1b5b6 cmpb $0x0,0x4269(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-60.4 pc=0x1b5bd je 1b800 <n150_copy::NativeTranslatedDma::restoreMapping()+0x360>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-60.5 pc=0x1b5c3 mov 0x40(%rbx),%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-60.6 pc=0x1b5c7 mov %r12,%rsi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-60.7 pc=0x1b5ca call *0x50(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-60.8 pc=0x1b5cd test %al,%al
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-60.9 pc=0x1b5cf je 1b770 <n150_copy::NativeTranslatedDma::restoreMapping()+0x2d0>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-60.10 pc=0x1b5d5 mov 0x18(%rbx),%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-60.11 pc=0x1b5d9 xor %edx,%edx
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-60.12 pc=0x1b5db mov %r12,%rsi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-scanoutStillHeld-73 pc=0x1b5de call a960 <n150_copy::NativeIdentityBackend::scanoutStillHeld(unsigned long, n150_copy::GgttSpan*)@plt>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-74.0 pc=0x1b5e3 test %al,%al
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-74.1 pc=0x1b5e5 je 1b770 <n150_copy::NativeTranslatedDma::restoreMapping()+0x2d0>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-74.2 pc=0x1b5eb mov %rbx,%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-matchPrior-77 pc=0x1b5ee call 18330 <n150_copy::NativeTranslatedDma::matchPrior()>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-78.0 pc=0x1b5f3 test %al,%al
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/parked-78.1 pc=0x1b5f5 je 1b770 <n150_copy::NativeTranslatedDma::restoreMapping()+0x2d0>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-80.0 pc=0x1b5fb xor %r14d,%r14d
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-80.1 pc=0x1b5fe cmpb $0x0,0x426f(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-80.2 pc=0x1b605 je 1b60e <n150_copy::NativeTranslatedDma::restoreMapping()+0x16e>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-80.3 pc=0x1b607 mov 0x1408(%rbx),%r14
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-80.4 pc=0x1b60e mov $0x1,%edx
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-80.5 pc=0x1b613 mov %r14,%rsi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-80.6 pc=0x1b616 mov %rbx,%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-enter-87 pc=0x1b619 call 18ec0 <n150_copy::NativeTranslatedDma::enter(unsigned long, bool)>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-88.0 pc=0x1b61e test %al,%al
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-88.1 pc=0x1b620 je 1b770 <n150_copy::NativeTranslatedDma::restoreMapping()+0x2d0>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-88.2 pc=0x1b626 lea 0xc0(%rbx),%r13
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-88.3 pc=0x1b62d mov %r13,%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-restore-92 pc=0x1b630 call aac0 <n150_copy::VtdRegisterLease::restore()@plt>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-93.0 pc=0x1b635 mov $0x1,%edx
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-93.1 pc=0x1b63a mov %r14,%rsi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-93.2 pc=0x1b63d mov %rbx,%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-93.3 pc=0x1b640 mov %eax,%r15d
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-leave-97 pc=0x1b643 call 19010 <n150_copy::NativeTranslatedDma::leave(unsigned long, bool)>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-98.0 pc=0x1b648 test %al,%al
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-98.1 pc=0x1b64a je 1b770 <n150_copy::NativeTranslatedDma::restoreMapping()+0x2d0>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-98.2 pc=0x1b650 mov 0x124(%rbx),%eax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-98.3 pc=0x1b656 test %r15b,%r15b
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-98.4 pc=0x1b659 je 1b770 <n150_copy::NativeTranslatedDma::restoreMapping()+0x2d0>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-98.5 pc=0x1b65f cmp $0x3,%eax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-98.6 pc=0x1b662 je 1ba0a <n150_copy::NativeTranslatedDma::restoreMapping()+0x56a>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-98.7 pc=0x1b668 cmpb $0x0,0x179(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-restore-98.8 pc=0x1b66f jne 1b880 <n150_copy::NativeTranslatedDma::restoreMapping()+0x3e0>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-107.0 pc=0x1b675 mov 0x18(%rbx),%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-107.1 pc=0x1b679 xor %edx,%edx
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-107.2 pc=0x1b67b mov %r12,%rsi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-scanoutStillHeld-110 pc=0x1b67e call a960 <n150_copy::NativeIdentityBackend::scanoutStillHeld(unsigned long, n150_copy::GgttSpan*)@plt>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-111.0 pc=0x1b683 test %al,%al
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-111.1 pc=0x1b685 je 1b77d <n150_copy::NativeTranslatedDma::restoreMapping()+0x2dd>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-111.2 pc=0x1b68b mov %rbx,%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-matchPrior-114 pc=0x1b68e call 18330 <n150_copy::NativeTranslatedDma::matchPrior()>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-115.0 pc=0x1b693 test %al,%al
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-115.1 pc=0x1b695 je 1b77d <n150_copy::NativeTranslatedDma::restoreMapping()+0x2dd>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-115.2 pc=0x1b69b mov %r12,%rsi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-115.3 pc=0x1b69e mov %r13,%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-check-119 pc=0x1b6a1 call ac30 <n150_copy::VtdRegisterLease::check(unsigned long)@plt>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-120.0 pc=0x1b6a6 test %al,%al
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-120.1 pc=0x1b6a8 je 1b77d <n150_copy::NativeTranslatedDma::restoreMapping()+0x2dd>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-120.2 pc=0x1b6ae mov 0x40(%rbx),%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-120.3 pc=0x1b6b2 mov %r12,%rsi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-120.4 pc=0x1b6b5 call *0x50(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-120.5 pc=0x1b6b8 test %al,%al
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-120.6 pc=0x1b6ba je 1b77d <n150_copy::NativeTranslatedDma::restoreMapping()+0x2dd>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-120.7 pc=0x1b6c0 mov $0x15,%esi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-120.8 pc=0x1b6c5 mov %rbx,%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/lease-verify-record-129 pc=0x1b6c8 call 19c30 <n150_copy::NativeTranslatedDma::record(n150_phase)>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/restore-exit-131.0 pc=0x1b6d0 cmpb $0x0,0x4269(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/restore-exit-131.1 pc=0x1b6d7 jne 1b6f8 <n150_copy::NativeTranslatedDma::restoreMapping()+0x258>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/restore-exit-131.2 pc=0x1b6d9 mov %rbx,%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/restore-exit-workAllowed-134 pc=0x1b6dc call 18e10 <n150_copy::NativeTranslatedDma::workAllowed()>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/restore-exit-135.0 pc=0x1b6e1 mov $0x1,%eax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.0 pc=0x1b8f0 cmpq $0x0,0x20(%r13)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.1 pc=0x1b8f5 je 1b715 <n150_copy::NativeTranslatedDma::restoreMapping()+0x275>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.2 pc=0x1b8fb cmpb $0x0,0x660(%r13)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.3 pc=0x1b903 je 1b715 <n150_copy::NativeTranslatedDma::restoreMapping()+0x275>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.4 pc=0x1b909 mov 0x0(%r13),%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.5 pc=0x1b90d mov %r12,%rsi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.6 pc=0x1b910 call *0x10(%r13)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.7 pc=0x1b914 test %al,%al
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.8 pc=0x1b916 je 1b715 <n150_copy::NativeTranslatedDma::restoreMapping()+0x275>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.9 pc=0x1b91c mov 0x20(%r13),%rax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.10 pc=0x1b920 mov %r12,%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.11 pc=0x1b923 call *0x38(%rax)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.12 pc=0x1b926 test %al,%al
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.13 pc=0x1b928 je 1b715 <n150_copy::NativeTranslatedDma::restoreMapping()+0x275>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.14 pc=0x1b92e mov 0x1408(%rbx),%rsi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.15 pc=0x1b935 mov 0x40(%rbx),%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.16 pc=0x1b939 call *0x68(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.17 pc=0x1b93c test %al,%al
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.18 pc=0x1b93e je 1b9b0 <n150_copy::NativeTranslatedDma::restoreMapping()+0x510>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.19 pc=0x1b940 xor %eax,%eax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.20 pc=0x1b942 mov %ax,0x4269(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/unpark-244.21 pc=0x1b949 jmp 1b6d9 <n150_copy::NativeTranslatedDma::restoreMapping()+0x239>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/restored-306.0 pc=0x1ba0a mov 0x80(%rbx),%rax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/restored-306.1 pc=0x1ba11 movb $0x0,0x179(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/restored-306.2 pc=0x1ba18 movl $0x3,0x11a4(%rbx)
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/restored-306.3 pc=0x1ba22 test %rax,%rax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/restored-306.4 pc=0x1ba25 je 1b675 <n150_copy::NativeTranslatedDma::restoreMapping()+0x1d5>
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/restored-306.5 pc=0x1ba2b mov 0x190(%rbx),%rsi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/restored-306.6 pc=0x1ba32 mov 0x40(%rbx),%rdi
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/restored-306.7 pc=0x1ba36 mov $0x3,%edx
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/restored-306.8 pc=0x1ba3b call *%rax
+GGTT_V4=n150_offscreen_review/n150_copy::NativeTranslatedDma::restoreMapping/restored-306.9 pc=0x1ba3d jmp 1b668 <n150_copy::NativeTranslatedDma::restoreMapping()+0x1c8>
+TL12_SEAL_PATH_SITES 454
+TL12_FINISH_INLINE=2 held loops, seal before mode restore, STOP, IDLE, old STOP, refusal
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/lost-armed-6.0 pc=0x7efb movzbl 0x14d(%rdi),%r14d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/lost-armed-6.1 pc=0x7f03 test %r14b,%r14b
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/lost-armed-6.2 pc=0x7f06 jne 7f84 <n150_copy::NativeEnginePark::finish()+0x94>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/lost-armed-6.3 pc=0x7f08 movzbl 0x14c(%rdi),%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/lost-armed-6.4 pc=0x7f10 mov %rdi,%rbx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/lost-armed-6.5 pc=0x7f13 test %r13b,%r13b
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/lost-armed-6.6 pc=0x7f16 jne 8028 <n150_copy::NativeEnginePark::finish()+0x138>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/lost-armed-6.7 pc=0x7f1c mov 0x148(%rbx),%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/lost-armed-6.8 pc=0x7f22 mov $0x4,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/lost-armed-6.9 pc=0x7f28 movb $0x0,0x14c(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/lost-armed-6.10 pc=0x7f2f bt %r12d,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/lost-armed-6.11 pc=0x7f33 jb 7f4a <n150_copy::NativeEnginePark::finish()+0x5a>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-19.0 pc=0x7f38 sub $0x1,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-19.1 pc=0x7f3c jb 7f90 <n150_copy::NativeEnginePark::finish()+0xa0>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-19.2 pc=0x7f3e mov 0x148(%rbx),%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-19.3 pc=0x7f44 bt %r12d,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-19.4 pc=0x7f48 jae 7f38 <n150_copy::NativeEnginePark::finish()+0x48>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-19.5 pc=0x7f4a xor %edx,%edx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-19.6 pc=0x7f4c mov %r12d,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-19.7 pc=0x7f4f mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-stop-27 pc=0x7f52 call 76b0 <n150_copy::NativeEnginePark::stop(unsigned int, bool)>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-28.0 pc=0x7f57 test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-28.1 pc=0x7f59 jne 7f38 <n150_copy::NativeEnginePark::finish()+0x48>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-28.2 pc=0x7f5b test %r13b,%r13b
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-28.3 pc=0x7f5e je 7f7d <n150_copy::NativeEnginePark::finish()+0x8d>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-28.4 pc=0x7f60 mov 0x204(%rbx),%edx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-28.5 pc=0x7f66 mov 0x208(%rbx),%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-28.6 pc=0x7f6c test %edx,%edx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-28.7 pc=0x7f6e jne 7f7d <n150_copy::NativeEnginePark::finish()+0x8d>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-28.8 pc=0x7f70 lea (%rax,%rax,4),%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-28.9 pc=0x7f73 lea 0x8(%rax,%rax,1),%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-28.10 pc=0x7f77 mov %eax,0x204(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-28.11 pc=0x7f7d movb $0x1,0x14d(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-28.12 pc=0x7f84 pop %rbx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/stop-28.13 pc=0x7f85 xor %eax,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/check-stop-55.0 pc=0x7fac test %r13b,%r13b
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/check-stop-55.1 pc=0x7faf jne 81f0 <n150_copy::NativeEnginePark::finish()+0x300>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-safe-88 pc=0x8028 call 6cb0 <n150_copy::NativeEnginePark::safe() const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-89.0 pc=0x802d test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-89.1 pc=0x802f je 7f84 <n150_copy::NativeEnginePark::finish()+0x94>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-89.2 pc=0x8035 mov 0x140(%rbx),%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-89.3 pc=0x803c xor %r12d,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-89.4 pc=0x803f jmp 8052 <n150_copy::NativeEnginePark::finish()+0x162>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-95.0 pc=0x8048 add $0x1,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-95.1 pc=0x804c cmp $0x5,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-95.2 pc=0x8050 je 8078 <n150_copy::NativeEnginePark::finish()+0x188>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-95.3 pc=0x8052 bt %r12d,%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-95.4 pc=0x8056 jae 8048 <n150_copy::NativeEnginePark::finish()+0x158>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-95.5 pc=0x8058 mov $0x1,%edx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-95.6 pc=0x805d mov %r12d,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-95.7 pc=0x8060 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-quiescent-103 pc=0x8063 call 6e90 <n150_copy::NativeEnginePark::quiescent(unsigned int, bool) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-104.0 pc=0x8068 test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-104.1 pc=0x806a jne 8048 <n150_copy::NativeEnginePark::finish()+0x158>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-104.2 pc=0x806c jmp 7f84 <n150_copy::NativeEnginePark::finish()+0x94>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-108.0 pc=0x8078 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-safe-109 pc=0x807b call 6cb0 <n150_copy::NativeEnginePark::safe() const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-110.0 pc=0x8080 test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/pre-110.1 pc=0x8082 je 7f84 <n150_copy::NativeEnginePark::finish()+0x94>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.0 pc=0x8088 movzbl 0x14c(%rbx),%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.1 pc=0x8090 test %r13b,%r13b
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.2 pc=0x8093 je 7f1c <n150_copy::NativeEnginePark::finish()+0x2c>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.3 pc=0x8099 cmpq $0x0,0x198(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.4 pc=0x80a1 je 80b9 <n150_copy::NativeEnginePark::finish()+0x1c9>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.5 pc=0x80a3 cmpl $0x5,0x208(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.6 pc=0x80aa jne 80b6 <n150_copy::NativeEnginePark::finish()+0x1c6>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.7 pc=0x80ac movl $0x6,0x208(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.8 pc=0x80b6 mov %r13d,%r14d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.9 pc=0x80b9 cmpq $0x0,0x150(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.10 pc=0x80c1 je 81a8 <n150_copy::NativeEnginePark::finish()+0x2b8>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.11 pc=0x80c7 cmpb $0x0,0x190(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.12 pc=0x80ce jne 81a8 <n150_copy::NativeEnginePark::finish()+0x2b8>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.13 pc=0x80d4 cmpb $0x0,0x20d(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.14 pc=0x80db je 7f7d <n150_copy::NativeEnginePark::finish()+0x8d>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.15 pc=0x80e1 mov 0x184(%rbx),%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.16 pc=0x80e7 test %esi,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/sealed-112.17 pc=0x80e9 jne 8241 <n150_copy::NativeEnginePark::finish()+0x351>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-130.0 pc=0x80ef testb $0x1,0x17c(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-130.1 pc=0x80f6 jne 7f7d <n150_copy::NativeEnginePark::finish()+0x8d>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-130.2 pc=0x80fc mov $0x80000,%edx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-130.3 pc=0x8101 mov $0x2229c,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-130.4 pc=0x8106 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-write-135 pc=0x8109 call 7270 <n150_copy::NativeEnginePark::write(unsigned int, unsigned int)>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-136.0 pc=0x810e test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-136.1 pc=0x8110 je 7f7d <n150_copy::NativeEnginePark::finish()+0x8d>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-136.2 pc=0x8116 mov $0x2229c,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-136.3 pc=0x811b mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-read-140 pc=0x811e call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-141.0 pc=0x8123 cmp $0xffffffff,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-141.1 pc=0x8126 je 7f7d <n150_copy::NativeEnginePark::finish()+0x8d>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-141.2 pc=0x812c mov $0x2229c,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-141.3 pc=0x8131 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-read-145 pc=0x8134 call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-146.0 pc=0x8139 test $0x8,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-146.1 pc=0x813b jne 7f7d <n150_copy::NativeEnginePark::finish()+0x8d>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-146.2 pc=0x8141 cmpb $0x0,0x14c(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-146.3 pc=0x8148 movb $0x1,0x190(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-146.4 pc=0x814f je 7f7d <n150_copy::NativeEnginePark::finish()+0x8d>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-146.5 pc=0x8155 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-safe-152 pc=0x8158 call 6cb0 <n150_copy::NativeEnginePark::safe() const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-153.0 pc=0x815d test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-153.1 pc=0x815f je 7f7d <n150_copy::NativeEnginePark::finish()+0x8d>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-153.2 pc=0x8165 mov 0x140(%rbx),%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-153.3 pc=0x816c xor %r12d,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-153.4 pc=0x816f jmp 8186 <n150_copy::NativeEnginePark::finish()+0x296>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-159.0 pc=0x8178 add $0x1,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-159.1 pc=0x817c cmp $0x5,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-159.2 pc=0x8180 je 824d <n150_copy::NativeEnginePark::finish()+0x35d>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-159.3 pc=0x8186 bt %r12d,%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-159.4 pc=0x818a jae 8178 <n150_copy::NativeEnginePark::finish()+0x288>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-159.5 pc=0x818c mov $0x1,%edx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-159.6 pc=0x8191 mov %r12d,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-159.7 pc=0x8194 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-quiescent-167 pc=0x8197 call 6e90 <n150_copy::NativeEnginePark::quiescent(unsigned int, bool) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-168.0 pc=0x819c test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-168.1 pc=0x819e jne 8178 <n150_copy::NativeEnginePark::finish()+0x288>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/post-168.2 pc=0x81a0 jmp 7f7d <n150_copy::NativeEnginePark::finish()+0x8d>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-187.0 pc=0x81f0 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-safe-188 pc=0x81f3 call 6cb0 <n150_copy::NativeEnginePark::safe() const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-189.0 pc=0x81f8 test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-189.1 pc=0x81fa je 7f60 <n150_copy::NativeEnginePark::finish()+0x70>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-189.2 pc=0x8200 mov 0x1ec(%rbx),%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-189.3 pc=0x8207 xor %edx,%edx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-189.4 pc=0x8209 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-189.5 pc=0x820c test %r12d,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-189.6 pc=0x820f setne %dl
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-189.7 pc=0x8212 xor %esi,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-quiescent-197 pc=0x8214 call 6e90 <n150_copy::NativeEnginePark::quiescent(unsigned int, bool) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-198.0 pc=0x8219 test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-198.1 pc=0x821b je 7f60 <n150_copy::NativeEnginePark::finish()+0x70>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-198.2 pc=0x8221 mov $0x2209c,%esi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-198.3 pc=0x8226 mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-read-202 pc=0x8229 call 6c30 <n150_copy::NativeEnginePark::read(unsigned int) const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-203.0 pc=0x822e and $0x100,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-203.1 pc=0x8233 cmp %eax,%r12d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-203.2 pc=0x8236 jne 7f60 <n150_copy::NativeEnginePark::finish()+0x70>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/final-stop-203.3 pc=0x823c jmp 7fb5 <n150_copy::NativeEnginePark::finish()+0xc5>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-preserved-207.0 pc=0x8241 movb $0x1,0x190(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/mode-preserved-207.1 pc=0x8248 jmp 8155 <n150_copy::NativeEnginePark::finish()+0x265>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/old-stop-209.0 pc=0x824d mov %rbx,%rdi
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/old-stop-safe-210 pc=0x8250 call 6cb0 <n150_copy::NativeEnginePark::safe() const>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/old-stop-211.0 pc=0x8255 test %al,%al
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/old-stop-211.1 pc=0x8257 je 7f7d <n150_copy::NativeEnginePark::finish()+0x8d>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/old-stop-211.2 pc=0x825d mov 0x188(%rbx),%ecx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/old-stop-211.3 pc=0x8263 mov 0x148(%rbx),%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/old-stop-211.4 pc=0x8269 mov %r14d,%r13d
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/old-stop-211.5 pc=0x826c test %ecx,%ecx
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/old-stop-211.6 pc=0x826e je 7f22 <n150_copy::NativeEnginePark::finish()+0x32>
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/old-stop-211.7 pc=0x8274 and $0xfffffffe,%eax
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/old-stop-211.8 pc=0x8277 mov %eax,0x148(%rbx)
+GGTT_V4=n150_platform_46d4_contract/n150_copy::NativeEnginePark::finish/old-stop-211.9 pc=0x827d jmp 7f22 <n150_copy::NativeEnginePark::finish()+0x32>
+TL12_INLINE_FINISH_SITES 151
+n150_copy::NativeCopyController::makePlatform 0x14c9f indirect QWORD PTR [rbx+0xb0]
+n150_copy::NativeCopyController::makePlatform 0x14caf indirect QWORD PTR [rbx+0xb8]
+return callback 0x14c90 resolved returnProof
+return callback 0x14d22 resolved confirmPark
+n150_copy::NativeTranslatedDma::beginReturn 0x1b2e3 indirect QWORD PTR [rbx+0x60]
+n150_copy::NativeTranslatedDma::beginReturn 0x1b2f1 indirect QWORD PTR [rbx+0x50]
+n150_copy::NativeTranslatedDma::beginReturn 0x1b341 indirect QWORD PTR [rbx+0x50]
+n150_copy::NativeTranslatedDma::returnHeld 0x1b47c indirect QWORD PTR [rbx+0x50]
+NativeGpuMmio::releaseReady 0xf7a5 direct NativeGpuMmio::preimage
+NativeGpuMmio::returnStopped 0x10ec2 direct NativeGpuMmio::preimage
+NativeGpuMmio::pteReady 0x1129c direct NativeGpuMmio::preimage
+NativeGpuMmio::ioWrite 0x117d1 direct NativeGpuMmio::pteReady
+NativeGpuMmio::ioWrite 0x11878 direct NativeGpuMmio::pteReady
+NativeGpuMmio::ioInvalidate 0x114c1 direct NativeGpuMmio::pteReady
+NativeTranslatedDma::drop 0x1bad2 direct NativeTranslatedDma::restoreMapping
+NativeGpuMmio::confirmPark 0x1190a direct NativeGpuMmio::returnStopped
+NativeGpuMmio::confirmPark 0x11a11 direct NativeGpuMmio::returnStopped
+NativeGpuMmio::restore 0x132bc direct NativeGpuMmio::returnStopped
+NativeGpuMmio::restore 0x131fc direct NativeGpuMmio::returnStopped
+NativeGpuMmio::detachEngine 0x12c63 direct NativeGpuMmio::returnStopped
+NativeGpuMmio::detachEngine 0x12bc5 direct NativeGpuMmio::returnStopped
+NativeGpuMmio::returnProof 0x11e04 direct NativeGpuMmio::stagedIntact
+NativeTranslatedDma::beginReturn 0x1b2c4 direct NativeTranslatedDma::verify
+NativeTranslatedDma::beginReturn 0x1b313 direct NativeTranslatedDma::verify
+NativeTranslatedDma::returnHeld 0x1b48e direct NativeTranslatedDma::verify
+NativeTranslatedDma::restoreMapping 0x1b4db direct NativeTranslatedDma::returnHeld
+NativeTranslatedDma::restoreMapping 0x1b503 direct NativeTranslatedDma::returnHeld
+NativeGpuMmio::restore 0x1321b plt GgttReservation::restore
+CopyJob::poll 0x2ed65 direct CopyJob::cleanup
+NativeEnginePark::begin 0x87e2 direct NativeEnginePark::stop
+NativeEnginePark::begin 0x8807 direct NativeEnginePark::held
+NativeEnginePark::held 0x7a78 direct NativeEnginePark::quiescent
+NativeEnginePark::finish 0x7f52 direct NativeEnginePark::stop
+NativeEnginePark::finish 0x8214 direct NativeEnginePark::quiescent
+NativeEnginePark::finish 0x8000 direct NativeEnginePark::quiescent
+NativeEnginePark::finish 0x8063 direct NativeEnginePark::quiescent
+NativeEnginePark::finish 0x8197 direct NativeEnginePark::quiescent
+park 0x4355 plt n150_copy::NativeEnginePark::saveOriginal(unsigned long)
+park 0x3f77 plt n150_copy::NativeEnginePark::sealReturn(unsigned long)
+n150_copy::NativeTranslatedDma::restoreMapping 0x1b4f6 indirect QWORD PTR [rbx+0x60]
+n150_copy::NativeTranslatedDma::restoreMapping 0x1b978 indirect QWORD PTR [rbx+0x60]
+n150_copy::NativeTranslatedDma::restoreMapping 0x1b5ca indirect QWORD PTR [rbx+0x50]
+n150_copy::NativeTranslatedDma::restoreMapping 0x1b6b5 indirect QWORD PTR [rbx+0x50]
+n150_copy::NativeTranslatedDma::restoreMapping 0x1b939 indirect QWORD PTR [rbx+0x68]
+NativeGpuMmio::preimage 0xe009 direct NativeGpuMmio::preimage
+NativeEnginePark::sealReturn 0x75db direct NativeEnginePark::safe
+NativeEnginePark::sealReturn 0x7623 direct NativeEnginePark::safe
+NativeEnginePark::sealReturn 0x764f direct NativeEnginePark::safe
+NativeEnginePark::sealReturn 0x76a6 direct NativeEnginePark::safe
+NativeEnginePark::sealReturn 0x760b direct NativeEnginePark::quiescent
+NativeEnginePark::sealReturn 0x768b direct NativeEnginePark::quiescent
+NativeEnginePark::sealReturn 0x762f direct NativeEnginePark::original
+NativeEnginePark::finish 0x81f3 direct NativeEnginePark::safe
+NativeEnginePark::finish 0x8028 direct NativeEnginePark::safe
+NativeEnginePark::finish 0x807b direct NativeEnginePark::safe
+NativeEnginePark::finish 0x8158 direct NativeEnginePark::safe
+NativeEnginePark::finish 0x8250 direct NativeEnginePark::safe
+NativeTranslatedDma::restoreMapping 0x1b630 plt VtdRegisterLease::restore
+TL12_RETURN_ELF_SITES 58 NATIVE_STATIC_ONLY

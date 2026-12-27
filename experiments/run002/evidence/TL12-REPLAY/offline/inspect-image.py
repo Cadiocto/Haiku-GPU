@@ -251,7 +251,7 @@ class Package:
         return val if isinstance(val, bytes) else self.read(*val)
 
 
-def inspect(iso, z, keep=None):
+def inspect(iso, z, source, keep=None):
     with iso.open('rb') as image:
         require(iso.is_file() and image.seek(0, 2) > 1024, 'ISO path')
         image.seek(0)
@@ -286,7 +286,7 @@ def inspect(iso, z, keep=None):
                     and b'n150_trace_summary timing' in capture and b'n150_trace_summary capture' in capture
                     and b'n150_proof ' in capture and b'proof load=1 restored=7 index=' in capture
                     and b'n150_success_proof || return 1' in capture
-                    and b'capture_stage=final early=' in capture, 'TL08 report hooks')
+                    and b'capture_stage=final early=' in capture, 'TL12 report hooks')
             subprocess.run(['bash','-n'], check=True, input=capture)
             hpkg = Package(bfs.package())
             core = Package(bfs.package(r'coreutils-[0-9][a-zA-Z0-9._~+-]*\.hpkg'))
@@ -300,7 +300,7 @@ def inspect(iso, z, keep=None):
                 require(mode & 0o111, 'not executable '+name)
                 extra['check_elf'](data, (), name)
                 print('CAPTURE_DEPENDENCY='+name+' mode='+oct(mode)+' SHA256='+sha(data))
-            require(capture == (here.parent/'source/experiments/run002/kernel/live-capture-bcs0.sh').read_bytes(),
+            require(capture == (source/'experiments/run002/kernel/live-capture-bcs0.sh').read_bytes(),
                     'capture source bytes')
             print('ISO_TL12_CAPTURE_HOOK=PASS')
     launch = hpkg.file('data/user_launch/user')
@@ -354,7 +354,8 @@ def inspect(iso, z, keep=None):
         if keep is not None:
             import shutil
             shutil.copytree(work,keep)
-        require(keep is not None, 'pass --keep for separate native call-site inspection')
+        runpy.run_path(str(here/'boot-edges.py'))['verify'](Path(work))
+        subprocess.run([sys.executable, '-B', here/'test-boot-edges.py', work], check=True)
     server = hpkg.file('servers/app_server')
     extra['check_elf'](server, (), 'app_server')
     print('APP_SERVER_SHA256='+sha(server))
@@ -368,26 +369,36 @@ def inspect(iso, z, keep=None):
         print('ISO_NATIVE_MATCH='+sha(data)+'  '+member)
     # Also scan the entire decoded package data for a second exact copy.
     # A TOC match by itself would miss a duplicate under a different name.
-    with tempfile.TemporaryFile() as backing:
-        for i in range(len(hpkg.offsets)-1):
-            backing.write(hpkg.chunk(i))
-        require(backing.tell()==hpkg.length, 'decoded heap length')
-        backing.flush()
-        with mmap.mmap(backing.fileno(),0,access=mmap.ACCESS_READ) as heap:
-            for name in ['kernel_x86_64',*extra['TARGETS']]:
-                value=hpkg.file(name)
-                at=heap.find(value)
-                require(at>=0 and heap.find(value,at+1)==-1, 'unique heap contents '+name)
-                require(hpkg.entries[name][13]==(at,len(value)), 'HPKG contents offset '+name)
-                print('HPKG_UNIQUE_BYTES',name,at,len(value))
+    # Keep one overlap per scan, bounded by the largest target. Each match
+    # is counted only in the chunk that contains its final byte.
+    needles = {n: hpkg.file(n) for n in ('kernel_x86_64', *extra['TARGETS'])}
+    require(all(needles.values()), 'empty native target')
+    overlap = max(map(len, needles.values())) - 1
+    found = {}
+    tail = b''
+    offset = 0
+    for first in range(0, len(hpkg.offsets)-1, 64):
+        block = tail + b''.join(hpkg.chunk(k) for k in range(first, min(first+64, len(hpkg.offsets)-1)))
+        for name,value in needles.items():
+            pos = block.find(value, max(0, len(tail) - len(value) + 1))
+            if pos >= 0:
+                require(name not in found and block.find(value, pos+1) == -1, 'unique heap contents '+name)
+                found[name] = offset + pos - len(tail)
+        offset += len(block)-len(tail)
+        tail = block[-overlap:] if overlap else b''
+    require(offset == hpkg.length, 'decoded heap length')
+    for name,value in needles.items():
+        require(name in found and hpkg.entries[name][13]==(found[name],len(value)), 'HPKG contents offset '+name)
+        print('HPKG_UNIQUE_BYTES',name,found[name],len(value))
     print('IMAGE_REEXTRACTION=PASS REAL_REGISTRATION=NOT_TESTED')
 
 
 if __name__ == '__main__':
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument('iso', type=Path)
+    args.add_argument('--source',required=True,type=Path)
     args.add_argument('--keep',type=Path)
     args.add_argument('evidence', type=Path)
     opt = args.parse_args()
     with zipfile.ZipFile(opt.evidence) as archive:
-        inspect(opt.iso, archive, opt.keep)
+        inspect(opt.iso, archive, opt.source, opt.keep)

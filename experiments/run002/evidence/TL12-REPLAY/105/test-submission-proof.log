@@ -1,0 +1,41 @@
+REJECT preflight 0x12f50 reg 0x12f50 expected call 10650, got nop
+REJECT clock 0x1306f mismatched fixture/native ELF
+REJECT postread 0x1305d missing reg -> checkSq
+REJECT store 0x12fa1 reg 0x12fa1 expected mov DWORD PTR [rax],r12d, got nop
+REJECT admission_branch 0x12f57 reg 0x12f57 expected je 12e7c, got jne 12e7c <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x19c>
+REJECT deadline_branch 0x130ce reg 0x130ce expected jb 12f68, got jae 12f68 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x288>
+REJECT attempt_branch 0x12f8a reg 0x12f8a expected jne 1302b, got je 1302b <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x34b>
+REJECT attempt 0x12f90 reg 0x12f90 expected mov BYTE PTR [rbx+0x4f3],0x1, got nop
+REJECT park 0x11b2e not enough values to unpack (expected 1, got 0)
+REJECT held 0x11b45 not enough values to unpack (expected 1, got 0)
+REJECT confirm 0x11b9a missing parkWithdrawal -> confirmPark
+REJECT withdrawal 0x11b01 missing parkWithdrawal -> checkSubmission
+REJECT guc_status 0x10741 checkSubmission 0x10741 expected mov edx,DWORD PTR [rax], got nop
+REJECT guc_dma 0x10743 checkSubmission 0x10743 expected mov eax,DWORD PTR [rax+0x314], got nop
+REJECT guc_branch 0x10766 checkSubmission 0x10766 expected jne 10818, got je 10818 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x1c8>
+REJECT managed_branch 0x12e47 reg 0x12e47 expected jne 12f48, got je 12f48 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x268>
+REJECT clock_branch 0x12f62 reg 0x12f62 expected jne 1306f, got je 1306f <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x38f>
+REJECT descriptor 0x1302b review possible register stores [77729]
+REJECT readback 0x12fcc reg 0x12fcc expected mov eax,DWORD PTR [r15+0x9c], got nop
+REJECT sq_original 0xf99a saveSq 0xf99a expected cmp DWORD PTR [rdi+rcx*4+0x10],edx, got nop
+REJECT sq_match_branch 0xf99e saveSq 0xf99e expected jne f9f8, got je f9f8 <n150_copy::NativeGpuMmio::saveSq()+0xb8>
+REJECT sq_count 0xf9b6 saveSq 0xf9b6 expected cmp rax,0x10, got nop
+REJECT epoch_branch 0xd793 preimageBody 0xd793 expected jne d7b0, got je d7b0 <n150_copy::NativeGpuMmio::preimage(n150_copy::BcsOriginal::Phase) const [clone .part.0]+0x50>
+REJECT hws 0xd7b5 preimageBody 0xd7b5 expected mov ecx,DWORD PTR [r8+0x80], got nop
+REJECT csb 0xd7d0 preimageBody 0xd7d0 expected mov ecx,DWORD PTR [r8+0x3a0], got nop
+REJECT sq_read 0xd81b preimageBody 0xd81b expected mov ecx,DWORD PTR [rcx], got nop
+REJECT sq_read_branch 0xd81f preimageBody 0xd81f expected je d808, got jne d808 <n150_copy::NativeGpuMmio::preimage(n150_copy::BcsOriginal::Phase) const [clone .part.0]+0xa8>
+REJECT sq_loop_branch 0xd80f preimageBody 0xd80f expected je d7aa, got jne d7aa <n150_copy::NativeGpuMmio::preimage(n150_copy::BcsOriginal::Phase) const [clone .part.0]+0x4a>
+REJECT seal_purpose 0x1b4ee NativeTranslatedDma::restoreMapping 0x1b4ee expected mov edx,0x4, got nop
+REJECT seal_call 0x1b4f6 NativeTranslatedDma::restoreMapping 0x1b4f6 expected call QWORD PTR [rbx+0x60], got nop
+REJECT seal_branch 0x1b4fb NativeTranslatedDma::restoreMapping 0x1b4fb expected je 1b510, got jne 1b510 <n150_copy::NativeTranslatedDma::restoreMapping()+0x70>
+REJECT seal_loss 0x1b517 NativeTranslatedDma::restoreMapping 0x1b517 expected mov BYTE PTR [rbx+0x426b],0x1, got nop
+REJECT seal_after_branch 0x1b50a NativeTranslatedDma::restoreMapping 0x1b50a expected jne 1b5b6, got je 1b5b6 <n150_copy::NativeTranslatedDma::restoreMapping()+0x116>
+REJECT admit_image 0x123d2 missing prepareEngine -> preimageBody
+REJECT final_image 0xf7a5 conflicting stack states at n150_copy::NativeGpuMmio::releaseReady(unsigned long) const f63e
+REJECT detached_image 0x10ec2 missing returnStopped -> preimageBody
+REJECT pte_image 0x1129c conflicting stack states at n150_copy::NativeGpuMmio::pteReady() const 111f2
+REJECT install_recheck 0x117d1 missing ioWrite -> pteReady
+REJECT tlb_recheck 0x114c1 missing ioInvalidate -> pteReady
+REJECT seal_pre 0x1b4db NativeTranslatedDma::restoreMapping 0x1b4db expected call 1b370, got nop
+TL12_PUBLICATION_ELF_NEGATIVE=40/40
