@@ -5,6 +5,7 @@
 #include "CandidateReportState.h"
 #include "../run002-report-tl01/mutations.h"
 #include <cstdio>
+#include <cerrno>
 #include <cassert>
 #include <cstdarg>
 #include <unistd.h>
@@ -26,6 +27,8 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...) {
 	++queries;
 	const auto r=find_device("misc/n150_run002")->control(&sample,op,out,n);
 	if (r==B_OK) mutateReport(corrupt,op,out);
+	if (op==RENKU_N150_READ_SUBMISSION && r!=B_OK)
+		errno=r==B_NOT_SUPPORTED ? ENOTTY:EIO;
 	if (op==RENKU_N150_READ_PLATFORM_V4) {
 		assert(r==B_OK);
 		auto& v=*static_cast<n150_platform_status_v4*>(out);

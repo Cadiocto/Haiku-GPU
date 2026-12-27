@@ -219,6 +219,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				first_word) [ "$words" -le 1 ] && [ "$attempt" = 0 ] || return 1 ;;
 				descriptor) [ "$words" -ge 1 ] && [ "$attempt" = 0 ] || return 1 ;;
 				before_load) [ "$words:$attempt" = 4:0 ] || return 1 ;;
+				load) [ "$posted:$8" = 1:submitted_mask=0 ] || return 1 ;;
 				posting) [ "$attempt:$posted" = 1:0 ] || return 1 ;;
 				retirement) [ "$8" = submitted_mask=3 ] || return 1 ;;
 			esac

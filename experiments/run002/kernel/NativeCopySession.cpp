@@ -144,7 +144,8 @@ JobStatus NativeCopySession::submit(uint64_t client,uint64_t deadline,uint64_t c
 	fMmio.limitWrites(deadline,clockFloor);
 	const auto result=fController.queue().submit(client,deadline,fController.observer());
 	if (result==JobStatus::PublicationUncertain && !fMmio.fSubmit.reason)
-		fMmio.fSubmit.fail(fMmio.nextStage(),fMmio.mappingFault()
+		fMmio.fSubmit.fail(fMmio.fLoadConfirmed ? SubmissionTrace::Load : fMmio.nextStage(),
+			fMmio.mappingFault()
 			? SubmissionTrace::Pte : SubmissionTrace::Owner);
 	fMmio.limitWrites(0);
 	// Never hide a completed LOAD: even if leave observes poison the caller

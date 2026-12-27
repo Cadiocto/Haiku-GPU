@@ -116,6 +116,7 @@ inline bool n150_valid_submission(const n150_submission_record& r)
 	const bool before=x.stage==T::FirstWord || x.stage==T::Descriptor || x.stage==T::BeforeLoad;
 	if ((before && x.attempted) || (x.stage==T::FirstWord && x.words>1)
 		|| (x.stage==T::Descriptor && !x.words) || (x.stage==T::BeforeLoad && x.words!=4)
+		|| (x.stage==T::Load && (!x.confirmed || job.submitted))
 		|| (x.stage==T::Posting && (!x.attempted || x.confirmed))
 		|| (x.stage==T::Retirement && !job.submitted)
 		|| (x.sqRestored && !x.attempted && !x.cancelled && job.outcome!=N150_QUARANTINED)

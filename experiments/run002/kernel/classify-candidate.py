@@ -385,6 +385,7 @@ def _submission(fields, job, status):
     before = stage in ('first_word', 'descriptor', 'before_load')
     _require((not before or not attempt) and (stage != 'first_word' or words <= 1)
              and (stage != 'descriptor' or words) and (stage != 'before_load' or words == 4)
+             and (stage != 'load' or (posted and not submitted))
              and (stage != 'posting' or (attempt and not posted))
              and (stage != 'retirement' or submitted)
              and (not sq or attempt or cancel or job['candidate_execution'] == 'QUARANTINED')

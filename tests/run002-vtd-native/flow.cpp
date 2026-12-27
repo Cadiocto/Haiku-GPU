@@ -740,7 +740,12 @@ status_t get_module(const char* name,module_info** out)
 	else if (!strcmp(name,RENKU_N150_PLATFORM_CONTRACT)) *out=modules[0];
 	else if (!strcmp(name,RENKU_N150_PLATFORM_REPORT_V3)) *out=modules[1];
 	else if (!strcmp(name,RENKU_N150_BOOT_TRACE)) *out=&gN150BootTrace.info;
-	else if (!strcmp(name,RENKU_N150_BOOT_SUBMISSION)) *out=&gN150BootSubmission.info;
+	else if (!strcmp(name,RENKU_N150_BOOT_SUBMISSION)) {
+		// Policy-only sessions below expose a legacy ledger without a
+		// boot module. Never attach an unrelated, unsealed trace to it.
+		if (!isExercise()) return B_NOT_SUPPORTED;
+		*out=&gN150BootSubmission.info;
+	}
 	else if (!strcmp(name,RENKU_N150_PLATFORM_REPORT_V4)) {
 		if (omitTraceV4) return B_NOT_SUPPORTED;
 		*out=modules[2];
