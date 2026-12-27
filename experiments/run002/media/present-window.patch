@@ -1,5 +1,5 @@
 diff --git a/src/apps/mediaplayer/media_node_framework/NodeManager.cpp b/src/apps/mediaplayer/media_node_framework/NodeManager.cpp
-index 298427ba..fb0b4522 100644
+index 298427ba..8062f6df 100644
 --- a/src/apps/mediaplayer/media_node_framework/NodeManager.cpp
 +++ b/src/apps/mediaplayer/media_node_framework/NodeManager.cpp
 @@ -20,6 +20,7 @@
@@ -10,7 +10,27 @@ index 298427ba..fb0b4522 100644
  #include "VideoProducer.h"
  #include "VideoSupplier.h"
  
-@@ -140,12 +141,14 @@ NodeManager::FormatChanged(BRect videoBounds, float videoFrameRate,
+@@ -39,6 +40,8 @@
+ 
+ NodeManager::Connection::Connection()
+ 	:
++	producer(media_node::null),
++	consumer(media_node::null),
+ 	connected(false)
+ {
+ }
+@@ -63,6 +66,10 @@ NodeManager::NodeManager()
+ 	fAudioSupplier(NULL),
+ 	fVideoSupplier(NULL),
+ 	fVideoBounds(0, 0, -1, -1),
++	fRequestedVideoFormat(B_NO_COLOR_SPACE),
++	fRequestedOverlays(false),
++	fRequestedAudioRate(0),
++	fRequestedChannels(0),
+ 	fPeakListener(NULL)
+ {
+ }
+@@ -140,12 +147,18 @@ NodeManager::FormatChanged(BRect videoBounds, float videoFrameRate,
  {
  	TRACE("NodeManager::FormatChanged()\n");
  
@@ -22,7 +42,11 @@ index 298427ba..fb0b4522 100644
 +	if (!force && fStatus == B_OK && videoBounds == VideoBounds()
 +		&& videoFrameRate == FramesPerSecond()
 +		&& videoReady == (enabledNodes != AUDIO_ONLY)
-+		&& audioReady == (enabledNodes != VIDEO_ONLY)) {
++		&& audioReady == (enabledNodes != VIDEO_ONLY)
++		&& (!videoReady || (preferredVideoFormat == fRequestedVideoFormat
++			&& useOverlays == fRequestedOverlays))
++		&& (!audioReady || (audioFrameRate == fRequestedAudioRate
++			&& audioChannels == fRequestedChannels))) {
  		TRACE("   -> reusing existing nodes\n");
 -		// TODO: if enabledNodes would indicate that audio or video
 -		// is no longer needed, or, worse yet, suddenly needed when
@@ -30,7 +54,7 @@ index 298427ba..fb0b4522 100644
  		PlaybackManager::Init(videoFrameRate, false, LoopMode(),
  			IsLoopingEnabled(), Speed(), MODE_PLAYING_PAUSED_FORWARD,
  			CurrentFrame());
-@@ -163,10 +166,13 @@ NodeManager::FormatChanged(BRect videoBounds, float videoFrameRate,
+@@ -163,10 +176,20 @@ NodeManager::FormatChanged(BRect videoBounds, float videoFrameRate,
  	status_t ret = _SetUpNodes(preferredVideoFormat, enabledNodes,
  		useOverlays, audioFrameRate, audioChannels);
  	if (ret == B_OK)
@@ -43,16 +67,90 @@ index 298427ba..fb0b4522 100644
 +		fprintf(stderr, "unable to start nodes: %s\n", strerror(ret));
 +		_StopNodes();
 +		_TearDownNodes();
++	} else {
++		// Negotiated formats may differ from the requested preference.
++		// Cache the request only after every enabled node has started.
++		fRequestedVideoFormat = preferredVideoFormat;
++		fRequestedOverlays = useOverlays;
++		fRequestedAudioRate = audioFrameRate;
++		fRequestedChannels = audioChannels;
 +	}
 +	fStatus = ret;
  	return ret;
  }
  
-@@ -475,8 +481,12 @@ NodeManager::_SetUpAudioNodes(float audioFrameRate, uint32 audioChannels)
+@@ -174,31 +197,27 @@ NodeManager::FormatChanged(BRect videoBounds, float videoFrameRate,
+ bigtime_t
+ NodeManager::RealTimeForTime(bigtime_t time) const
+ {
+-	bigtime_t result = 0;
+-	if (fVideoProducer) {
+-		result = fVideoProducer->TimeSource()->RealTimeFor(
+-			fPerformanceTimeBase + time, 0);
+-	} else if (fAudioProducer) {
+-		result = fAudioProducer->TimeSource()->RealTimeFor(
+-			fPerformanceTimeBase + time, 0);
+-	}
+-//printf("NodeManager::RealTimeForTime(%lld) -> %lld\n", time, result);
+-	return result;
++	BTimeSource* clock = fVideoProducer ? fVideoProducer->TimeSource()
++		: (fAudioProducer ? fAudioProducer->TimeSource() : NULL);
++	if (!clock || (time > 0 && fPerformanceTimeBase > INT64_MAX - time)
++		|| (time < 0 && fPerformanceTimeBase < INT64_MIN - time))
++		return 0;
++	return clock->RealTimeFor(fPerformanceTimeBase + time, 0);
+ }
+ 
+ 
+ bigtime_t
+ NodeManager::TimeForRealTime(bigtime_t time) const
+ {
+-	bigtime_t result = 0;
+-	if (fVideoProducer) {
+-		result = fVideoProducer->TimeSource()->PerformanceTimeFor(time)
+-			- fPerformanceTimeBase;
+-	} else if (fAudioProducer) {
+-		result = fAudioProducer->TimeSource()->PerformanceTimeFor(time)
+-			- fPerformanceTimeBase;
+-	}
+-	return result;
++	BTimeSource* clock = fVideoProducer ? fVideoProducer->TimeSource()
++		: (fAudioProducer ? fAudioProducer->TimeSource() : NULL);
++	if (!clock)
++		return 0;
++	const bigtime_t perf = clock->PerformanceTimeFor(time);
++	if ((fPerformanceTimeBase > 0 && perf < INT64_MIN + fPerformanceTimeBase)
++		|| (fPerformanceTimeBase < 0 && perf > INT64_MAX + fPerformanceTimeBase))
++		return 0;
++	return perf - fPerformanceTimeBase;
+ }
+ 
+ 
+@@ -456,6 +475,10 @@ NodeManager::_SetUpVideoNodes(color_space preferredVideoFormat,
+ status_t
+ NodeManager::_SetUpAudioNodes(float audioFrameRate, uint32 audioChannels)
+ {
++	// Keep an unreleased mixer reference if the roster went away during
++	// the previous teardown. Never overwrite it with another acquisition.
++	if (fAudioConnection.consumer.node != media_node::null.node)
++		return B_BUSY;
+ 	fAudioProducer = new AudioProducer("MediaPlayer audio out", fAudioSupplier);
+ 	fAudioProducer->SetPeakListener(fPeakListener);
+ 	fStatus = fMediaRoster->RegisterNode(fAudioProducer);
+@@ -469,14 +492,20 @@ NodeManager::_SetUpAudioNodes(float audioFrameRate, uint32 audioChannels)
+ 	fAudioConnection.producer = fAudioProducer->Node();
+ 
+ 	// connect to the mixer
+-	fStatus = fMediaRoster->GetAudioMixer(&fAudioConnection.consumer);
++	media_node mixer;
++	fStatus = fMediaRoster->GetAudioMixer(&mixer);
+ 	if (fStatus != B_OK) {
+ 		print_error("unable to get the system mixer", fStatus);
  		return fStatus;
  	}
  
 -	fMediaRoster->SetTimeSourceFor(fAudioConnection.producer.node,
++	fAudioConnection.consumer = mixer;
 +	fStatus = fMediaRoster->SetTimeSourceFor(fAudioConnection.producer.node,
  		fTimeSource.node);
 +	if (fStatus != B_OK) {
@@ -62,7 +160,66 @@ index 298427ba..fb0b4522 100644
  
  	// got the nodes; now we find the endpoints of the connection
  	media_input mixerInput;
-@@ -619,6 +629,7 @@ NodeManager::_StartNodes()
+@@ -484,6 +513,8 @@ NodeManager::_SetUpAudioNodes(float audioFrameRate, uint32 audioChannels)
+ 	int32 count = 1;
+ 	fStatus = fMediaRoster->GetFreeOutputsFor(fAudioConnection.producer,
+ 		&soundOutput, 1, &count);
++	if (fStatus == B_OK && count < 1)
++		fStatus = B_RESOURCE_UNAVAILABLE;
+ 	if (fStatus != B_OK) {
+ 		print_error("unable to get a free output from the producer node",
+ 			fStatus);
+@@ -492,6 +523,8 @@ NodeManager::_SetUpAudioNodes(float audioFrameRate, uint32 audioChannels)
+ 	count = 1;
+ 	fStatus = fMediaRoster->GetFreeInputsFor(fAudioConnection.consumer,
+ 		&mixerInput, 1, &count);
++	if (fStatus == B_OK && count < 1)
++		fStatus = B_RESOURCE_UNAVAILABLE;
+ 	if (fStatus != B_OK) {
+ 		print_error("unable to get a free input to the mixer", fStatus);
+ 		return fStatus;
+@@ -575,11 +608,9 @@ NodeManager::_TearDownNodes(bool disconnect)
+ 			err = fMediaRoster->Disconnect(fAudioConnection.producer.node,
+ 				fAudioConnection.source, fAudioConnection.consumer.node,
+ 				fAudioConnection.destination);
+-			if (err < B_OK) {
++			if (err < B_OK)
+ 				print_error("unable to disconnect audio nodes", err);
+-				disconnect = false;
+-			}
+-		} else {
++		} else if (disconnect) {
+ 			fprintf(stderr, "NodeManager::_TearDownNodes() - cannot "
+ 				"disconnect audio nodes, no media server!\n");
+ 		}
+@@ -588,13 +619,20 @@ NodeManager::_TearDownNodes(bool disconnect)
+ 		fAudioProducer->Release();
+ 		fAudioProducer = NULL;
+ 		fAudioConnection.connected = false;
++	}
+ 
+-		if (fMediaRoster != NULL && disconnect) {
+-			TRACE("  releasing audio consumer...\n");
+-			fMediaRoster->ReleaseNode(fAudioConnection.consumer);
+-		} else {
+-			fprintf(stderr, "NodeManager::_TearDownNodes() - cannot release "
+-				"audio consumer (system mixer)!\n");
++	// GetAudioMixer acquires a reference before endpoint discovery or
++	// Connect. Release it exactly once even after a setup/disconnect error.
++	// GetTimeSource already drops its own reference inside MediaRoster.
++	if (fAudioConnection.consumer.node != media_node::null.node) {
++		if (!fMediaRoster)
++			return err != B_OK ? err : B_NO_INIT;
++		status_t release = fMediaRoster->ReleaseNode(fAudioConnection.consumer);
++		fAudioConnection.consumer = media_node::null;
++		if (release != B_OK) {
++			print_error("unable to release audio mixer", release);
++			if (err == B_OK)
++				err = release;
+ 		}
+ 	}
+ 
+@@ -619,6 +657,7 @@ NodeManager::_StartNodes()
  		if (status < B_OK) {
  			print_error("error getting latency for video producer",
  				status);
@@ -70,7 +227,7 @@ index 298427ba..fb0b4522 100644
  		} else
  			TRACE("video latency: %lld\n", latency);
  		status = fMediaRoster->SetProducerRunModeDelay(
-@@ -634,15 +645,18 @@ NodeManager::_StartNodes()
+@@ -634,15 +673,18 @@ NodeManager::_StartNodes()
  		if (status < B_OK) {
  			print_error("error getting initial latency for video producer",
  				status);
@@ -92,7 +249,7 @@ index 298427ba..fb0b4522 100644
  		TRACE("audio latency: %lld\n", audioLatency);
  	}
  
-@@ -654,6 +668,8 @@ NodeManager::_StartNodes()
+@@ -654,6 +696,8 @@ NodeManager::_StartNodes()
  		timeSource = fMediaRoster->MakeTimeSourceFor(
  			fAudioConnection.producer);
  	}
@@ -101,7 +258,7 @@ index 298427ba..fb0b4522 100644
  	bool running = timeSource->IsRunning();
  
  	// workaround for people without sound cards
-@@ -674,8 +690,15 @@ NodeManager::_StartNodes()
+@@ -674,8 +718,15 @@ NodeManager::_StartNodes()
  		}
  	}
  
@@ -119,8 +276,75 @@ index 298427ba..fb0b4522 100644
  
  	timeSource->Release();
  
+diff --git a/src/apps/mediaplayer/media_node_framework/NodeManager.h b/src/apps/mediaplayer/media_node_framework/NodeManager.h
+index 21b1dd47..a616aa36 100644
+--- a/src/apps/mediaplayer/media_node_framework/NodeManager.h
++++ b/src/apps/mediaplayer/media_node_framework/NodeManager.h
+@@ -121,6 +121,10 @@ private:
+ 			AudioSupplier*		fAudioSupplier;
+ 			VideoSupplier*		fVideoSupplier;
+ 			BRect				fVideoBounds;
++			color_space			fRequestedVideoFormat;
++			bool				fRequestedOverlays;
++			float				fRequestedAudioRate;
++			uint32				fRequestedChannels;
+ 
+ 			BHandler*			fPeakListener;
+ };
+diff --git a/src/apps/mediaplayer/media_node_framework/PlaybackManager.cpp b/src/apps/mediaplayer/media_node_framework/PlaybackManager.cpp
+index 86a861c3..fe098bf1 100644
+--- a/src/apps/mediaplayer/media_node_framework/PlaybackManager.cpp
++++ b/src/apps/mediaplayer/media_node_framework/PlaybackManager.cpp
+@@ -2,6 +2,7 @@
+ 
+ 
+ #include <algorithm>
++#include <stdint.h>
+ #include <stdio.h>
+ 
+ #include <Message.h>
+@@ -528,11 +529,16 @@ PlaybackManager::SetSpeed(float speed)
+ int64
+ PlaybackManager::NextFrame() const
+ {
+-	if (fNoAudio)
+-		return FrameForTime(fCurrentVideoTime - 1) + 1;
+-
+-	return FrameForTime(max((bigtime_t)fCurrentAudioTime,
+-		(bigtime_t)fCurrentVideoTime) - 1) + 1;
++	// INT64_MAX marks a stopped producer. It is not a timestamp and
++	// cannot survive the floating-point frame/time round trip.
++	const bigtime_t video = fCurrentVideoTime;
++	const bigtime_t audio = fNoAudio ? INT64_MAX : fCurrentAudioTime;
++	bigtime_t next = min(video, audio);
++	if (next == INT64_MAX)
++		next = fPerformanceTime;
++	else if (video != INT64_MAX && audio != INT64_MAX)
++		next = max(video, audio);
++	return FrameForTime(next - 1) + 1;
+ }
+ 
+ 
+@@ -1686,11 +1692,12 @@ PlaybackManager::_UpdateSpeedInfos()
+ bigtime_t
+ PlaybackManager::_TimeForLastFrame() const
+ {
+-	if (fNoAudio)
+-		return TimeForFrame(FrameForTime(fCurrentVideoTime));
+-
+-	return TimeForFrame(FrameForTime(min((bigtime_t)fCurrentAudioTime,
+-										 (bigtime_t)fCurrentVideoTime)));
++	bigtime_t last = fCurrentVideoTime;
++	if (!fNoAudio)
++		last = min(last, (bigtime_t)fCurrentAudioTime);
++	if (last == INT64_MAX)
++		last = fPerformanceTime;
++	return TimeForFrame(FrameForTime(last));
+ }
+ 
+ 
 diff --git a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
-index 7ad7505b..f75529d2 100644
+index 7ad7505b..0503e588 100644
 --- a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
 +++ b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
 @@ -6,6 +6,7 @@
@@ -131,7 +355,7 @@ index 7ad7505b..f75529d2 100644
  
  #include <fcntl.h>
  #include <stdio.h>
-@@ -56,7 +57,8 @@ VideoConsumer::VideoConsumer(const char* name, BMediaAddOn* addon,
+@@ -56,8 +57,10 @@ VideoConsumer::VideoConsumer(const char* name, BMediaAddOn* addon,
  	  fAddOn(addon),
  	  fConnectionActive(false),
  	  fMyLatency(3000),
@@ -139,9 +363,11 @@ index 7ad7505b..f75529d2 100644
 +	  fDisplayedBuffer(NULL),
 +	  fLastPresentedTime(-1),
  	  fBuffers(NULL),
++	  fGroupSent(false),
  	  fManager(manager),
  	  fTargetLock(),
-@@ -145,15 +147,13 @@ VideoConsumer::BufferReceived(BBuffer* buffer)
+ 	  fTarget(target),
+@@ -145,15 +148,13 @@ VideoConsumer::BufferReceived(BBuffer* buffer)
  {
  	LOOP("VideoConsumer::Buffer #%" B_PRId32 " received\n", buffer->ID());
  
@@ -160,7 +386,7 @@ index 7ad7505b..f75529d2 100644
  }
  
  
-@@ -265,14 +265,10 @@ void
+@@ -265,22 +266,20 @@ void
  VideoConsumer::DeleteBuffers()
  {
  	FUNCTION("VideoConsumer::DeleteBuffers\n");
@@ -178,7 +404,9 @@ index 7ad7505b..f75529d2 100644
  
  		delete fBuffers;
  		fBuffers = NULL;
-@@ -281,6 +277,7 @@ VideoConsumer::DeleteBuffers()
++		fGroupSent = false;
+ 
+ 		for (uint32 i = 0; i < kBufferCount; i++) {
  			snooze(20000);
  			delete fBitmap[i];
  			fBitmap[i] = NULL;
@@ -186,7 +414,17 @@ index 7ad7505b..f75529d2 100644
  		}
  	}
  	FUNCTION("VideoConsumer::DeleteBuffers - EXIT\n");
-@@ -358,25 +355,23 @@ VideoConsumer::Disconnected(const media_source& producer,
+@@ -330,6 +329,9 @@ VideoConsumer::Connected(const media_source& producer,
+ 		if (!fTryOverlay) {
+ 			ret = SetOutputBuffersFor(producer, fIn.destination, 
+ 				fBuffers, &userData, &changeTag, true);
++			// The producer may clone the group as soon as the command is
++			// queued. Never request a buffer from this group again.
++			fGroupSent = ret == B_OK;
+ 			if (ret != B_OK)
+ 				ERROR("SetOutputBuffersFor() failed: %s\n", strerror(ret));
+ 		}
+@@ -358,25 +360,23 @@ VideoConsumer::Disconnected(const media_source& producer,
  	if (where != fIn.destination || producer != fIn.source)
  		return;
  
@@ -219,7 +457,7 @@ index 7ad7505b..f75529d2 100644
  }
  
  
-@@ -481,7 +476,10 @@ VideoConsumer::GetLatencyFor(const media_destination& whom,
+@@ -481,7 +481,10 @@ VideoConsumer::GetLatencyFor(const media_destination& whom,
  		return B_MEDIA_BAD_DESTINATION;
  	
  	*_latency = fMyLatency;
@@ -231,7 +469,7 @@ index 7ad7505b..f75529d2 100644
  	return B_OK;
  }
  
-@@ -499,9 +497,13 @@ VideoConsumer::FormatChanged(const media_source& producer,
+@@ -499,9 +502,13 @@ VideoConsumer::FormatChanged(const media_source& producer,
  	if (producer != fIn.source)
  		return B_MEDIA_BAD_SOURCE;
  
@@ -248,7 +486,7 @@ index 7ad7505b..f75529d2 100644
  }
  
  
-@@ -519,6 +521,9 @@ VideoConsumer::HandleEvent(const media_timed_event* event, bigtime_t lateness,
+@@ -519,6 +526,9 @@ VideoConsumer::HandleEvent(const media_timed_event* event, bigtime_t lateness,
  		case BTimedEventQueue::B_WARP:
  		case BTimedEventQueue::B_SEEK:
  			PROGRESS("VideoConsumer::HandleEvent - WARP or SEEK\n");
@@ -258,7 +496,7 @@ index 7ad7505b..f75529d2 100644
  			_SetPerformanceTimeBase(event->bigdata);
  			break;
  
-@@ -531,7 +536,7 @@ VideoConsumer::HandleEvent(const media_timed_event* event, bigtime_t lateness,
+@@ -531,7 +541,7 @@ VideoConsumer::HandleEvent(const media_timed_event* event, bigtime_t lateness,
  
  		case BTimedEventQueue::B_HANDLE_BUFFER:
  			LOOP("VideoConsumer::HandleEvent - HANDLE BUFFER\n");
@@ -267,7 +505,7 @@ index 7ad7505b..f75529d2 100644
  			break;
  		default:
  			ERROR("VideoConsumer::HandleEvent - BAD EVENT\n");
-@@ -547,72 +552,125 @@ VideoConsumer::_SetPerformanceTimeBase(bigtime_t performanceTime)
+@@ -547,72 +557,126 @@ VideoConsumer::_SetPerformanceTimeBase(bigtime_t performanceTime)
  }
  
  
@@ -381,9 +619,10 @@ index 7ad7505b..f75529d2 100644
 +				++index;
 +			shared = index < kBufferCount;
 +			BBuffer* lease = shared ? buffer : NULL;
-+			if (!shared && fBuffers) {
-+				// A foreign frame can race a producer using this same
-+				// group. Reserve a free bitmap before writing into it.
++			if (!shared && fBuffers && !fGroupSent) {
++				// Only private groups can accept foreign frames. Concurrent
++				// requests on cloned groups deadlock inside SharedBufferList
++				// even when the caller uses a zero timeout.
 +				for (uint32 i = 0; i < kBufferCount; ++i) {
 +					index = (fLastBufferIndex + 1 + i) % kBufferCount;
 +					if (int32(index) != fLastBufferIndex && fBufferMap[index]
@@ -447,7 +686,7 @@ index 7ad7505b..f75529d2 100644
  }
  
  
-@@ -620,12 +678,12 @@ void
+@@ -620,12 +684,12 @@ void
  VideoConsumer::_UnsetTargetBuffer()
  {
  	fTargetLock.Lock();
@@ -468,7 +707,7 @@ index 7ad7505b..f75529d2 100644
  	fTargetLock.Unlock();
  }
 diff --git a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.h b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.h
-index e52f5c30..e4d8df47 100644
+index e52f5c30..03cb45dc 100644
 --- a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.h
 +++ b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.h
 @@ -96,7 +96,9 @@ public:
@@ -482,7 +721,7 @@ index e52f5c30..e4d8df47 100644
  			void				_UnsetTargetBuffer();
  
  private:
-@@ -109,7 +111,8 @@ private:
+@@ -109,8 +111,10 @@ private:
  			bigtime_t			fPerformanceTimeBase;
  
  			BBitmap*			fBitmap[kBufferCount];
@@ -490,10 +729,12 @@ index e52f5c30..e4d8df47 100644
 +			BBuffer*			fDisplayedBuffer;
 +			bigtime_t			fLastPresentedTime;
  			BBufferGroup*		fBuffers;
++			bool				fGroupSent;
  			BBuffer*			fBufferMap[kBufferCount];	
  
+ 			NodeManager*		fManager;
 diff --git a/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp b/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp
-index f0905096..83ae20db 100644
+index f0905096..42d0e1af 100644
 --- a/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp
 +++ b/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp
 @@ -297,7 +297,12 @@ VideoProducer::SetBufferGroup(const media_source& forSource,
@@ -510,7 +751,15 @@ index f0905096..83ae20db 100644
  
  	return B_OK;
  }
-@@ -657,9 +662,14 @@ VideoProducer::_FrameGeneratorThread()
+@@ -635,6 +640,7 @@ VideoProducer::_FrameGeneratorThread()
+ 	bool forceSendingBuffer = true;
+ 	int32 droppedFrames = 0;
+ 	const int32 kMaxDroppedFrames = 15;
++	status_t result = B_OK;
+ 	bool running = true;
+ 	while (running) {
+ 		TRACE("_FrameGeneratorThread: loop: %lld\n", fFrame);
+@@ -657,9 +663,16 @@ VideoProducer::_FrameGeneratorThread()
  				// get the times for the current and the next frame
  				performanceTime = fManager->TimeForFrame(fFrame);
  				nextPerformanceTime = fManager->TimeForFrame(fFrame + 1);
@@ -518,7 +767,9 @@ index f0905096..83ae20db 100644
 +				BTimeSource* clock = TimeSource();
 +				if (clock == NULL) {
 +					fManager->Unlock();
-+					return B_NO_INIT;
++					result = B_NO_INIT;
++					running = false;
++					break;
 +				}
 +				waitUntil = clock->RealTimeFor(fPerformanceTimeBase
  					+ performanceTime, fBufferLatency);
@@ -527,7 +778,16 @@ index f0905096..83ae20db 100644
  					+ nextPerformanceTime, fBufferLatency);
  				// get playing direction and playlist frame for the current
  				// frame
-@@ -722,12 +732,17 @@ VideoProducer::_FrameGeneratorThread()
+@@ -688,6 +701,8 @@ VideoProducer::_FrameGeneratorThread()
+ 				return B_OK;
+ 		}
+ 
++		if (!running)
++			break;
+ 		TRACE("_FrameGeneratorThread: waiting (%lld)...\n", waitUntil);
+ 		// wait until...
+ 		err = acquire_sem_etc(fFrameSync, 1, B_ABSOLUTE_TIMEOUT, waitUntil);
+@@ -722,12 +737,20 @@ VideoProducer::_FrameGeneratorThread()
  					// Send buffers only, if playing, the node is running and
  					// the output has been enabled
  					TRACE("_FrameGeneratorThread: produce frame\n");
@@ -538,8 +798,11 @@ index f0905096..83ae20db 100644
 +					if (!groupLock.IsLocked() || fUsedBufferGroup == NULL)
 +						break;
 +					BTimeSource* clock = TimeSource();
-+					if (clock == NULL)
-+						return B_NO_INIT;
++					if (clock == NULL) {
++						result = B_NO_INIT;
++						running = false;
++						break;
++					}
 +					// Do not block disconnect behind an indefinite wait
 +					// while all buffers are queued or held for display.
  					BBuffer* buffer = fUsedBufferGroup->RequestBuffer(
@@ -549,7 +812,7 @@ index f0905096..83ae20db 100644
  					if (buffer == NULL) {
  						// Wait until a buffer becomes available again
  						ERROR("_FrameGeneratorThread: no buffer!\n");
-@@ -736,7 +751,7 @@ VideoProducer::_FrameGeneratorThread()
+@@ -736,7 +759,7 @@ VideoProducer::_FrameGeneratorThread()
  					// Fill out the details about this buffer.
  					media_header* h = buffer->Header();
  					h->type = B_MEDIA_RAW_VIDEO;
@@ -558,3 +821,15 @@ index f0905096..83ae20db 100644
  					h->size_used = fConnectedFormat.display.bytes_per_row
  						* fConnectedFormat.display.line_count;
  					// For a buffer originating from a device, you might
+@@ -818,8 +841,10 @@ VideoProducer::_FrameGeneratorThread()
+ 				break;
+ 		}
+ 	}
++	// Also retire the last video timestamp on loss of the media clock,
++	// after leaving both the manager and the buffer group critical sections.
+ 	fManager->SetCurrentVideoTime(INT64_MAX);
+ 	TRACE("_FrameGeneratorThread: frame generator thread done.\n");
+-	return B_OK;
++	return result;
+ }
+ 

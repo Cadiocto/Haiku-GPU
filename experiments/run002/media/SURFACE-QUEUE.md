@@ -323,13 +323,29 @@ delta. Offline presentation bypasses the clock check.
 Both producers use the same start time with the larger reported pipeline
 latency. Audio clock selection and startup errors propagate to the caller.
 Seek, warp, stop, disconnect and buffer replacement drain pending frames.
-The displayed pointer is the actual buffer held. Foreign frames first
-reserve an idle bitmap through the buffer group, then check time again
-after copying. The producer uses a bounded request under its group lock.
+The displayed pointer is the actual buffer held. Once a buffer group is
+sent to the producer, only the producer may request from it. Concurrent
+requests on cloned groups can block in
+[SharedBufferList](https://github.com/RenkuOS/Source/blob/1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d/src/kits/media/SharedBufferList.cpp#L473-L505)
+even for a zero timeout. Drop unexpected foreign frames while retaining
+the displayed frame. A private group, including an overlay group, can
+still receive foreign copies after reserving an idle bitmap. Clock loss
+ends the producer loop and retires the last video timestamp after unlock.
+PlaybackManager excludes the retirement marker from frame calculations.
+It follows the remaining producer, or the playback cursor if both have
+stopped. This prevents a floating-point conversion beyond the signed
+64-bit range at end of playback.
+
+A mixer reference is acquired before connection. Errors selecting the
+clock, discovering endpoints or connecting must still release that
+reference. An empty input or output list fails before Connect. The
+[roster](https://github.com/RenkuOS/Source/blob/1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d/src/kits/media/MediaRoster.cpp#L774-L792)
+releases its own time source reference. Only a fully started set of nodes
+can be reused with identical active audio and video preferences.
 
 Run `bash experiments/run002/media/test-player.sh ../os` on Linux with
 the pinned OS sources and the same FFmpeg tools as the surface test.
-It verifies four input hashes, applies the patch to temporary copies and
+It verifies six input hashes, applies the patch to temporary copies and
 compiles the changed methods with simulated Media Kit services. The
 software streams add 48 kHz PCM and preserve an irregular video PTS gap.
 The clock offset statistics are modeled with 64-sample ticks. They cannot

@@ -14,17 +14,28 @@ using status_t=int;
 using int32=int32_t;
 using uint32=uint32_t;
 using media_destination=int;
-using media_format=int;
+struct media_format {
+	int tag;
+	struct { struct { struct { int bytes_per_row=0; } display; } raw_video; } u;
+	media_format(int v=0) : tag(v) {}
+	operator int() const { return tag; }
+};
 struct media_source {
 	int value;
 	static constexpr int null=-1;
 	media_source(int v=0) : value(v) {}
 	bool operator!=(const media_source& other) const { return value!=other.value; }
 };
+struct media_input {
+	media_source source{1};
+	int destination=2, node=0;
+	media_format format;
+	char name[32]{};
+};
 enum { B_OK=0, B_NO_INIT=-1, B_BAD_VALUE=-2, B_MEDIA_BAD_DESTINATION=-3,
 	B_MEDIA_BAD_SOURCE=-4, B_STARTED=1, B_STOPPED=2, B_OFFLINE=3 };
 #define TRACE(...) ((void)0)
-#define ERROR(...)
+#define ERROR(...) ((void)0)
 #define LOOP(...)
 #define FUNCTION(...)
 #define PROGRESS(...)
@@ -45,6 +56,7 @@ struct BTimeSource {
 	bool IsRunning() const { return running; }
 	void Release() { ++released; }
 	int64_t PerformanceTimeFor(int64_t t) const { return t-1000; }
+	int64_t RealTimeFor(int64_t t,int64_t latency) const { return t+1000-latency; }
 };
 struct Roster {
 	BTimeSource* clock;
@@ -71,7 +83,19 @@ struct PlaybackManager {
 struct NodeManager : PlaybackManager {
 	int drops=0;
 	bool busy=false;
-	bool fVideoProducer=true, fVideoConsumer=true, fAudioProducer=true;
+	struct ClockNode {
+		BTimeSource* clock=nullptr;
+		BTimeSource* TimeSource() const { return clock; }
+	} videoNode,audioNode;
+	ClockNode* fVideoProducer=&videoNode;
+	ClockNode* fAudioProducer=&audioNode;
+	bool fVideoConsumer=true;
+	color_space fRequestedVideoFormat=1;
+	bool fRequestedOverlays=false;
+	float fRequestedAudioRate=48000;
+	uint32 fRequestedChannels=2;
+	bigtime_t RealTimeForTime(bigtime_t) const;
+	bigtime_t TimeForRealTime(bigtime_t) const;
 	struct Connection { int producer,consumer; bool connected=true; };
 	Connection fAudioConnection{2,4},fVideoConnection{1,3};
 	int fTimeSource=clockId;
@@ -92,8 +116,9 @@ struct NodeManager : PlaybackManager {
 	void _TearDownNodes() { ++teardowns; }
 	status_t _SetUpNodes(color_space,uint32 enabled,bool,float,uint32) {
 		++setups;
-		fVideoProducer=fVideoConsumer=enabled!=AUDIO_ONLY;
-		fAudioProducer=enabled!=VIDEO_ONLY;
+		fVideoConsumer=enabled!=AUDIO_ONLY;
+		fVideoProducer=fVideoConsumer ? &videoNode : nullptr;
+		fAudioProducer=enabled!=VIDEO_ONLY ? &audioNode : nullptr;
 		return B_OK;
 	}
 	status_t FormatChanged(BRect,float,color_space,float,uint32,uint32,bool,bool);
@@ -105,6 +130,7 @@ struct BBitmap {
 	uint8_t bytes[frameBytes]{};
 	void* Bits() { return bytes; }
 	int BitsLength() const { return frameBytes; }
+	int BytesPerRow() const { return 96*4; }
 };
 struct BBuffer {
 	struct HeaderData { int64_t start_time; int time_source=clockId; int data_offset=0; };
@@ -129,9 +155,9 @@ struct BBuffer {
 };
 struct BBufferGroup {
 	int requests=0,reclaims=0;
-	bool busy=false;
+	bool busy=false, cloned=false;
 	status_t RequestBuffer(BBuffer* b,int64_t timeout) {
-		assert(timeout==0);
+		assert(timeout==0 && !cloned); // cloned request would deadlock on the last free slot
 		++requests;
 		if (b->held || busy) return B_NO_INIT;
 		b->held=true;
@@ -203,7 +229,9 @@ struct VideoConsumer {
 	TargetLock fTargetLock;
 	int fLastBufferIndex=-1;
 	int64_t fLastPresentedTime=-1;
-	struct { media_source source{1}; int destination=2,format=0; } fIn;
+	media_input fIn;
+	bool fTryOverlay=false, fGroupSent=false, failSend=false;
+	int Node() const { return 42; }
 	BBuffer* fDisplayedBuffer=nullptr;
 	BBufferGroup* fBuffers=nullptr;
 	BBitmap* fBitmap[kBufferCount]{};
@@ -216,8 +244,13 @@ struct VideoConsumer {
 	BTimeSource* TimeSource() { return clock; }
 	int RunMode() const { return mode; }
 	int RunState() const { return state; }
-	status_t SetOutputBuffersFor(media_source,int,void*,void*,int32*,bool) {
+	status_t SetOutputBuffersFor(media_source,int,BBufferGroup* group,void*,int32*,bool) {
 		assert(!target.current && pending.events.empty());
+		if (group) {
+			assert(group==fBuffers);
+			if (failSend) return B_NO_INIT;
+			group->cloned=true;
+		}
 		return B_OK;
 	}
 	status_t CreateBuffers(int format) {
@@ -252,6 +285,7 @@ struct VideoConsumer {
 	}
 	void BufferReceived(BBuffer*);
 	void DeleteBuffers();
+	status_t Connected(const media_source&,const media_destination&,const media_format&,media_input*);
 	void Disconnected(const media_source&,const media_destination&);
 	status_t FormatChanged(const media_source&,const media_destination&,int32,const media_format&);
 	void HandleEvent(const media_timed_event*,bigtime_t,bool);
@@ -305,6 +339,38 @@ static void startTests()
 	assert(producer.SetBufferGroup(1,new BBufferGroup)==B_OK);
 	assert(producer.SetBufferGroup(1,new BBufferGroup)==B_OK);
 	assert(producer.SetBufferGroup(1,nullptr)==B_OK && producer.fUsedBufferGroup==&own);
+}
+static void reconfigureTests()
+{
+	BTimeSource clock;
+	Roster roster{};
+	roster.clock=&clock;
+	NodeManager n;
+	n.fMediaRoster=&roster;
+	auto change=[&](float rate,uint32 channels,int format,bool overlay,int setups) {
+		assert(n.FormatChanged(0,30,format,rate,channels,BOTH,overlay,false)==B_OK);
+		assert(n.setups==setups);
+	};
+	change(48000,2,1,false,0);
+	change(44100,1,1,false,1);
+	change(44100,1,1,false,1);
+	change(44100,1,2,false,2);
+	change(44100,1,2,true,3);
+	change(44100,2,2,true,4);
+	change(48000,2,2,true,5);
+	change(48000,2,2,true,5);
+	n.fPerformanceTimeBase=7000;
+	assert(n.RealTimeForTime(100)==0 && n.TimeForRealTime(8100)==0);
+	n.videoNode.clock=&clock;
+	assert(n.RealTimeForTime(100)==8100 && n.TimeForRealTime(8100)==100);
+	assert(n.RealTimeForTime(INT64_MAX)==0);
+	n.fVideoProducer=nullptr;
+	assert(n.RealTimeForTime(100)==0 && n.TimeForRealTime(8100)==0);
+	n.audioNode.clock=&clock;
+	assert(n.RealTimeForTime(100)==8100 && n.TimeForRealTime(8100)==100);
+	n.fAudioProducer=nullptr;
+	assert(n.RealTimeForTime(100)==0 && n.TimeForRealTime(8100)==0);
+	puts("PASS rebuild on audio format, video format and overlay changes, conversion without clock");
 }
 static void lifecycleTests()
 {
@@ -366,6 +432,40 @@ static void lifecycleTests()
 	v.BufferReceived(a.claim(1,200000));
 	assert(!a.held);
 }
+static void clonedGroupTests()
+{
+	VideoConsumer v;
+	media_input negotiated;
+	BBuffer own,foreign;
+	assert(v.Connected(1,2,0,&negotiated)==B_OK && v.fGroupSent && v.fBuffers->cloned);
+	v.BufferReceived(own.claim(1,60000));
+	v.dispatch();
+	assert(v.fDisplayedBuffer==&own && own.held);
+	v.fTryOverlay=true; // changing a future preference does not unshare a live group
+	v.pool[1].held=v.pool[2].held=true;
+	v.BufferReceived(foreign.claim(20,80000));
+	v.dispatch();
+	assert(v.fBuffers->requests==0 && foreign.releases==1 && !foreign.held);
+	assert(v.target.shown==1 && v.manager.drops==1 && own.held && v.fDisplayedBuffer==&own);
+	v.pool[1].Recycle();
+	v.pool[2].Recycle();
+	v.Disconnected(1,2);
+	assert(!own.held && own.releases==1);
+	// An overlay uses a newly allocated private group. Foreign copies are
+	// safe here. A rejected transfer of a different group also stays local.
+	for (bool overlay:{true,false}) {
+		v.fTryOverlay=overlay;
+		v.failSend=!overlay;
+		assert(v.Connected(1,2,0,&negotiated)==B_OK && !v.fGroupSent && !v.fBuffers->cloned);
+		v.BufferReceived(foreign.claim(20,100000));
+		v.dispatch();
+		assert(v.fBuffers->requests==1 && !foreign.held && v.fDisplayedBuffer);
+		v.Disconnected(1,2);
+	}
+	assert(v.target.shown==3 && foreign.releases==3);
+	puts("PASS shared group has no consumer requests, private copy after reconnect and failed sharing");
+}
+
 static void rejectionTests()
 {
 	VideoConsumer v;
@@ -453,7 +553,9 @@ int main(int argc,char** argv)
 	else {
 		assert(argc==1);
 		startTests();
+		reconfigureTests();
 		lifecycleTests();
+		clonedGroupTests();
 		rejectionTests();
 		puts("PASS MediaPlayer extracted methods: audio startup, clock, retries, seek/stop, disconnect, leases, rejects");
 	}

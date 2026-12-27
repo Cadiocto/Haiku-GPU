@@ -33,7 +33,7 @@ git -C "$os" apply --whitespace=error-all --check "$here/../media/present-window
 git -C "$os" apply --whitespace=error-all "$here/../media/present-window.patch"
 cp "$here/../media/Run002PresentWindow.h" "$os/$player/video/"
 git -C "$os" diff --check -- "$player"
-(cd "$os" && sha256sum "$player/NodeManager.cpp" "$player/video/"{VideoConsumer.cpp,VideoConsumer.h,VideoProducer.cpp,Run002PresentWindow.h}) >"$out/PLAYER-SOURCES.sha256"
+(cd "$os" && sha256sum "$player/"{NodeManager.cpp,NodeManager.h,PlaybackManager.cpp} "$player/video/"{VideoConsumer.cpp,VideoConsumer.h,VideoProducer.cpp,Run002PresentWindow.h}) >"$out/PLAYER-SOURCES.sha256"
 test -f "$os/data/system/data/licenses/Be Sample Code License"
 tar -C "$os" -czf "$out/MediaPlayer-source.tar.gz" src/apps/mediaplayer License.md data/system/data/licenses
 cp "$scratch/va/COPYING" "$out/libva-COPYING"
