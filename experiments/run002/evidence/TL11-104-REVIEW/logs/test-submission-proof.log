@@ -1,0 +1,20 @@
+REJECT preflight 0x12380 reg 0x12380 expected call 10040, got nop
+REJECT clock 0x1249f missing checkSubmission -> firmwareIdle
+REJECT postread 0x1248d missing reg -> checkSq
+REJECT store 0x123d1 reg 0x123d1 expected mov DWORD PTR [rax],r12d, got nop
+REJECT admission_branch 0x12387 reg 0x12387 expected je 122ac, got jne 122ac <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x19c>
+REJECT deadline_branch 0x124fb reg 0x124fb expected jb 12398, got jae 12398 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x288>
+REJECT attempt_branch 0x123ba reg 0x123ba expected jne 1245b, got je 1245b <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x34b>
+REJECT attempt 0x123c0 reg 0x123c0 expected mov BYTE PTR [rbx+0x4eb],0x1, got nop
+REJECT park 0x110ce not enough values to unpack (expected 1, got 0)
+REJECT held 0x110e5 not enough values to unpack (expected 1, got 0)
+REJECT confirm 0x1113a missing parkWithdrawal -> confirmPark
+REJECT withdrawal 0x110a1 missing parkWithdrawal -> checkSubmission
+REJECT guc_status 0x10131 checkSubmission 0x10131 expected mov edx,DWORD PTR [rax], got nop
+REJECT guc_dma 0x10133 checkSubmission 0x10133 expected mov eax,DWORD PTR [rax+0x314], got nop
+REJECT guc_branch 0x10156 checkSubmission 0x10156 expected jne 10208, got je 10208 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x1c8>
+REJECT managed_branch 0x12277 reg 0x12277 expected jne 12378, got je 12378 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x268>
+REJECT clock_branch 0x12392 reg 0x12392 expected jne 1249f, got je 1249f <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x38f>
+REJECT descriptor 0x1245b review possible register stores [74705]
+REJECT readback 0x123fc reg 0x123fc expected mov eax,DWORD PTR [r15+0x9c], got nop
+TL11_PUBLICATION_ELF_NEGATIVE=19/19

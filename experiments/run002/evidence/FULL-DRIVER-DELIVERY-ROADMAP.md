@@ -123,3 +123,20 @@ The first unknown on the board is the new ggtt-gate/v4 takeover and allocation, 
 
 The GL reference and planar adapter extension are outside Live 103. The last
 owner capture remains 101 BLOCKED. The 102 HOLD regression is preserved.
+
+### TL11 · 27 December 2026 · CP37-D
+
+[Live 104 static review](TL11-104-REVIEW/README-RU.md) and [all 16 sections](TL11-104-REVIEW/SECTIONS-RU.md).
+M1 has one guarded BCS0 pair in the unbooted image. Initial legacy is
+unsupported, including the case where the ring would later clear. Verified
+pre-LOAD withdrawal requires a current recovery grant, the exact ticket
+and preserved state through parking and readback. An uncertain LOAD must
+never be retried. The physical result remains the owner capture for #101.
+No permission to boot follows from these checks.
+
+M2 and M3 have queue, frame ownership, rotation and cancellation exercises.
+M4 has a post-retirement check for the immutable ring. M5 uses pitched
+llvmpipe readbacks. M6 and M7 use software codec references and host color
+conversion. M8 has a separate eight-output native build. No end-user
+promotion of the experimental rendering or decoding paths is claimed.
+Hardware acceptance remains open across M1–M8.

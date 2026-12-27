@@ -1,0 +1,1022 @@
+n150_offscreen_review ab4db8032508716e65bb54051b5c5de41921004987f3b25b6cefdd411745a964
+STACK reg 88 464
+STACK prepareEngine 120 624
+STACK checkSubmission 104 368
+STACK saveSq 24 112
+STACK restoreSq 40 400
+STACK parkWithdrawal 40 528
+STACK withdraw 24 400
+STACK confirmPark 72 480
+STACK returnStopped 88 352
+STACK checkBinding 40 48
+checkSubmission mov rax,QWORD PTR [rbx+0x4d8] 0x10121
+checkSubmission test rax,rax 0x10128
+checkSubmission je 10208 0x1012b
+checkSubmission mov edx,DWORD PTR [rax] 0x10131
+checkSubmission mov eax,DWORD PTR [rax+0x314] 0x10133
+checkSubmission cmp edx,0xffffffff 0x10139
+checkSubmission je 10208 0x1013c
+checkSubmission cmp eax,0xffffffff 0x10142
+checkSubmission je 10208 0x10145
+checkSubmission and edx,0x1 0x1014b
+checkSubmission je 10208 0x1014e
+checkSubmission test al,0x1 0x10154
+checkSubmission jne 10208 0x10156
+reg call rax 0x12263
+reg test al,al 0x12265
+reg je 122bc 0x12267
+reg cmp BYTE PTR [rbx+0x368],0x0 0x12269
+reg mov r15,QWORD PTR [rbx+0x248] 0x12270
+reg jne 12378 0x12277
+reg xor edx,edx 0x12378
+reg mov esi,r14d 0x1237a
+reg mov rdi,rbx 0x1237d
+reg call 10040 0x12380
+reg test al,al 0x12385
+reg je 122ac 0x12387
+reg cmp QWORD PTR [rbx+0x8],0x0 0x1238d
+reg jne 1249f 0x12392
+reg mov rdx,QWORD PTR [rbx+0x8] 0x124bd
+reg test rdx,rdx 0x124c1
+reg je 124d2 0x124c4
+reg cmp rax,QWORD PTR [rbx] 0x124c6
+reg jae 124f5 0x124c9
+reg mov QWORD PTR [rbx],0xffffffffffffffff 0x124cb
+reg mov QWORD PTR [rbx],rax 0x124f5
+reg cmp rax,rdx 0x124f8
+reg jb 12398 0x124fb
+reg jmp 124d2 0x12501
+reg lea eax,[r13-0x22000] 0x12398
+reg mov BYTE PTR [rbx+0x3ba],0x1 0x1239f
+reg shr eax,0x2 0x123a6
+reg lea eax,[rax*4+0x0] 0x123a9
+reg add rax,r15 0x123b0
+reg cmp r13d,0x22550 0x123b3
+reg jne 1245b 0x123ba
+reg mov BYTE PTR [rbx+0x4eb],0x1 0x123c0
+reg mov DWORD PTR [rbx+0x420],0x1 0x123c7
+reg mov DWORD PTR [rax],r12d 0x123d1
+reg mov eax,DWORD PTR [r15+0x9c] 0x123fc
+reg add eax,0x1 0x12403
+reg je 122ac 0x12406
+prepareEngine -> saveSq 0x118fe
+saveSq -> checkSq 0xf430
+checkSubmission -> checkBinding 0x10164
+checkSubmission -> shadowIntact 0x10118
+checkSubmission -> sampleEngine 0x101a6
+checkSubmission -> checkEngine 0x10239
+checkEngine -> checkRing 0x1002b
+withdraw -> checkSubmission 0x10363
+parkWithdrawal -> withdraw 0x11010
+NativeCopyController::restore -> parkWithdrawal 0x13e7f
+NativeCopyController::restore -> detachEngine 0x13e56
+confirmPark -> restoreSq 0x10f9c
+restoreSq -> returnStopped 0x10a4c
+restoreSq -> returnStopped 0x10af8
+restoreSq -> checkBinding 0x10aac
+restoreSq -> shadowIntact 0x10a97
+checkSubmission -> checkSq 0x10177
+checkSubmission -> checkSq 0x1025a
+restoreSq -> checkSq 0x10a5d
+restoreSq -> checkSq 0x10aca
+restoreSq -> checkSq 0x10aec
+parkWithdrawal -> checkSubmission 0x110a1
+parkWithdrawal slot 0xb0 0x110ce
+parkWithdrawal slot 0xb8 0x110e5
+parkWithdrawal -> confirmPark 0x1113a
+reg -> checkSubmission 0x12380
+inline system_time 0x1249f
+reg -> checkSq 0x1248d
+MMIO store 0x123d1
+GUARD 0x12380 call 10040
+GUARD 0x12385 test al,al
+GUARD 0x12387 je 122ac
+GUARD 0x1238d cmp QWORD PTR [rbx+0x8],0x0
+GUARD 0x12392 jne 1249f
+GUARD 0x1249f call a430
+GUARD 0x1249f call a430
+GUARD 0x124a4 mov rdx,QWORD PTR [rbx+0x3c0]
+GUARD 0x124ab test rdx,rdx
+GUARD 0x124ae je 124bd
+GUARD 0x124b0 test rax,rax
+GUARD 0x124b3 jle 124d2
+GUARD 0x124b5 cmp rax,QWORD PTR [rdx]
+GUARD 0x124b8 jb 124d2
+GUARD 0x124ba mov QWORD PTR [rdx],rax
+GUARD 0x124bd mov rdx,QWORD PTR [rbx+0x8]
+GUARD 0x124c1 test rdx,rdx
+GUARD 0x124c4 je 124d2
+GUARD 0x124c6 cmp rax,QWORD PTR [rbx]
+GUARD 0x124c9 jae 124f5
+GUARD 0x124f5 mov QWORD PTR [rbx],rax
+GUARD 0x124f8 cmp rax,rdx
+GUARD 0x124fb jb 12398
+GUARD 0x12398 lea eax,[r13-0x22000]
+GUARD 0x1239f mov BYTE PTR [rbx+0x3ba],0x1
+GUARD 0x123a6 shr eax,0x2
+GUARD 0x123a9 lea eax,[rax*4+0x0]
+GUARD 0x123b0 add rax,r15
+GUARD 0x123b3 cmp r13d,0x22550
+GUARD 0x123ba jne 1245b
+GUARD 0x123c0 mov BYTE PTR [rbx+0x4eb],0x1
+GUARD 0x123c7 mov DWORD PTR [rbx+0x420],0x1
+GUARD 0x123d1 mov DWORD PTR [rax],r12d
+STORE ATTEMPT 0x1239f
+STORE ATTEMPT 0x123c0
+guard reject 0x12387
+expiry 0x124fb
+LOAD flag 0x123ba
+FUNCTION reg
+0x12110 movabs rax,0x2251c00022518
+0x1211a push rbp
+0x1211b mov rbp,rsp
+0x1211e push r15
+0x12120 push r14
+0x12122 push r13
+0x12124 push r12
+0x12126 push rbx
+0x12127 sub rsp,0x28
+0x1212b mov QWORD PTR [rbp-0x50],rax
+0x1212f cmp BYTE PTR [rdi+0x4e9],0x0
+0x12136 movabs rax,0x2251400022510
+0x12140 mov QWORD PTR [rbp-0x48],rax
+0x12144 mov DWORD PTR [rbp-0x40],0x22550
+0x1214b jne 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x1214d cmp BYTE PTR [rdi+0x4ea],0x0
+0x12154 mov rbx,rdi
+0x12157 jne 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x12159 cmp BYTE PTR [rdi+0x4eb],0x0
+0x12160 jne 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x12162 cmp BYTE PTR [rdi+0x368],0x0
+0x12169 mov r13d,esi
+0x1216c mov r12d,edx
+0x1216f je 1217b <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x6b>
+0x12171 mov eax,DWORD PTR [rdi+0x418]
+0x12177 test eax,eax
+0x12179 jne 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x1217b cmp QWORD PTR [rbx+0x248],0x0
+0x12183 je 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x12185 cmp BYTE PTR [rbx+0x3b9],0x0
+0x1218c je 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x1218e cmp BYTE PTR [rbx+0x232],0x0
+0x12195 je 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x12197 cmp BYTE PTR [rbx+0x3bb],0x0
+0x1219e je 121b8 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0xa8>
+0x121a0 xor r12d,r12d
+0x121a3 add rsp,0x28
+0x121a7 mov eax,r12d
+0x121aa pop rbx
+0x121ab pop r12
+0x121ad pop r13
+0x121af pop r14
+0x121b1 pop r15
+0x121b3 pop rbp
+0x121b4 ret
+0x121b8 mov rdi,rbx
+0x121bb call d5c0 <n150_copy::NativeGpuMmio::live() const>
+0x121c0 test al,al
+0x121c2 je 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x121c4 mov r14d,DWORD PTR [rbx+0x394]
+0x121cb cmp r14d,0x4
+0x121cf ja 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x121d1 mov eax,r14d
+0x121d4 cmp DWORD PTR [rbp+rax*4-0x50],r13d
+0x121d9 jne 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x121db cmp r13d,0x22518
+0x121e2 je 1235f <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x24f>
+0x121e8 ja 12321 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x211>
+0x121ee cmp r13d,0x22510
+0x121f5 je 12346 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x236>
+0x121fb cmp r13d,0x22514
+0x12202 jne 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x12204 mov eax,r12d
+0x12207 and eax,0xffff001f
+0x1220c cmp eax,0x60000000
+0x12211 jne 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x12213 mov eax,r12d
+0x12216 and eax,0xffe0
+0x1221b je 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x1221d cmp eax,0xffe0
+0x12222 je 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x12228 test r14d,r14d
+0x1222b je 1236d <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x25d>
+0x12231 cmp r14d,0x4
+0x12235 sete r14b
+0x12239 movzx r14d,r14b
+0x1223d add r14d,0x3
+0x12241 mov rsi,QWORD PTR [rbx+0x270]
+0x12248 test rsi,rsi
+0x1224b je 122bc <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x1ac>
+0x1224d mov rax,QWORD PTR [rbx+0x28]
+0x12251 test rax,rax
+0x12254 je 122bc <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x1ac>
+0x12256 cmp QWORD PTR [rbx+0x30],0x0
+0x1225b je 122bc <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x1ac>
+0x1225d xor edx,edx
+0x1225f mov rdi,QWORD PTR [rbx+0x10]
+0x12263 call rax
+0x12265 test al,al
+0x12267 je 122bc <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x1ac>
+0x12269 cmp BYTE PTR [rbx+0x368],0x0
+0x12270 mov r15,QWORD PTR [rbx+0x248]
+0x12277 jne 12378 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x268>
+0x1227d cmp r13d,0x22550
+0x12284 lea rsi,[rip+0x21aea]
+0x1228b lea rax,[rip+0x21ada]
+0x12292 cmove rsi,rax
+0x12296 cmp BYTE PTR [rbx+0x3b9],0x0
+0x1229d je 122ac <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x19c>
+0x1229f cmp BYTE PTR [rbx+0x3bb],0x0
+0x122a6 je 12503 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x3f3>
+0x122ac mov rsi,QWORD PTR [rbx+0x270]
+0x122b3 mov rdi,QWORD PTR [rbx+0x10]
+0x122b7 xor edx,edx
+0x122b9 call QWORD PTR [rbx+0x30]
+0x122bc cmp r13d,0x22550
+0x122c3 jne 122d6 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x1c6>
+0x122c5 mov BYTE PTR [rbx+0x3b7],0x0
+0x122cc mov DWORD PTR [rbx+0x424],0x0
+0x122d6 cmp BYTE PTR [rbx+0x368],0x0
+0x122dd je 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x122e3 cmp BYTE PTR [rbx+0x4eb],0x1
+0x122ea mov edx,0x6
+0x122ef sbb eax,eax
+0x122f1 and eax,0xffffffeb
+0x122f4 add eax,0x17
+0x122f7 cmp BYTE PTR [rbx+0x4eb],0x0
+0x122fe cmovne r14d,edx
+0x12302 cmp DWORD PTR [rbx+0x418],0x0
+0x12309 jne 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x1230f mov DWORD PTR [rbx+0x414],r14d
+0x12316 mov DWORD PTR [rbx+0x418],eax
+0x1231c jmp 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x12321 cmp r13d,0x2251c
+0x12328 je 1235f <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x24f>
+0x1232a cmp r13d,0x22550
+0x12331 jne 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x12337 cmp r12d,0x1
+0x1233b jne 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x12341 jmp 12228 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x118>
+0x12346 mov eax,DWORD PTR [rbx+0x2d8]
+0x1234c or eax,0x11d
+0x12351 cmp r12d,eax
+0x12354 jne 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x1235a jmp 12228 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x118>
+0x1235f test r12d,r12d
+0x12362 je 12228 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x118>
+0x12368 jmp 121a0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+0x1236d mov r14d,0x2
+0x12373 jmp 12241 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x131>
+0x12378 xor edx,edx
+0x1237a mov esi,r14d
+0x1237d mov rdi,rbx
+0x12380 call 10040 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)>
+0x12385 test al,al
+0x12387 je 122ac <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x19c>
+0x1238d cmp QWORD PTR [rbx+0x8],0x0
+0x12392 jne 1249f <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x38f>
+0x12398 lea eax,[r13-0x22000]
+0x1239f mov BYTE PTR [rbx+0x3ba],0x1
+0x123a6 shr eax,0x2
+0x123a9 lea eax,[rax*4+0x0]
+0x123b0 add rax,r15
+0x123b3 cmp r13d,0x22550
+0x123ba jne 1245b <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x34b>
+0x123c0 mov BYTE PTR [rbx+0x4eb],0x1
+0x123c7 mov DWORD PTR [rbx+0x420],0x1
+0x123d1 mov DWORD PTR [rax],r12d
+0x123d4 add DWORD PTR [rbx+0x394],0x1
+0x123db cmp BYTE PTR [rbx+0x368],0x0
+0x123e2 je 123fc <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x2ec>
+0x123e4 mov rax,QWORD PTR [rbx+0x2d8]
+0x123eb add DWORD PTR [rbx+0x398],0x1
+0x123f2 shr rax,0x15
+0x123f6 mov DWORD PTR [rbx+0x3a0],eax
+0x123fc mov eax,DWORD PTR [r15+0x9c]
+0x12403 add eax,0x1
+0x12406 je 122ac <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x19c>
+0x1240c mov rdi,rbx
+0x1240f call d5c0 <n150_copy::NativeGpuMmio::live() const>
+0x12414 xor edx,edx
+0x12416 mov rsi,QWORD PTR [rbx+0x270]
+0x1241d mov rdi,QWORD PTR [rbx+0x10]
+0x12421 mov r12d,eax
+0x12424 call QWORD PTR [rbx+0x30]
+0x12427 test al,al
+0x12429 je 122bc <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x1ac>
+0x1242f test r12b,r12b
+0x12432 je 122bc <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x1ac>
+0x12438 cmp r13d,0x22550
+0x1243f jne 121a3 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x93>
+0x12445 mov BYTE PTR [rbx+0x3b7],0x1
+0x1244c mov DWORD PTR [rbx+0x424],0x1
+0x12456 jmp 121a3 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x93>
+0x1245b mov DWORD PTR [rax],r12d
+0x1245e add DWORD PTR [rbx+0x394],0x1
+0x12465 cmp BYTE PTR [rbx+0x368],0x0
+0x1246c je 123fc <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x2ec>
+0x1246e lea eax,[r13-0x22510]
+0x12475 mov esi,r14d
+0x12478 mov rdi,rbx
+0x1247b shr eax,0x2
+0x1247e mov DWORD PTR [rbx+rax*4+0x490],r12d
+0x12486 add DWORD PTR [rbx+0x41c],0x1
+0x1248d call f310 <n150_copy::NativeGpuMmio::checkSq(n150_copy::SubmissionTrace::Stage)>
+0x12492 test al,al
+0x12494 jne 123fc <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x2ec>
+0x1249a jmp 122ac <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x19c>
+0x1249f call a430 <system_time@plt>
+0x124a4 mov rdx,QWORD PTR [rbx+0x3c0]
+0x124ab test rdx,rdx
+0x124ae je 124bd <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x3ad>
+0x124b0 test rax,rax
+0x124b3 jle 124d2 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x3c2>
+0x124b5 cmp rax,QWORD PTR [rdx]
+0x124b8 jb 124d2 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x3c2>
+0x124ba mov QWORD PTR [rdx],rax
+0x124bd mov rdx,QWORD PTR [rbx+0x8]
+0x124c1 test rdx,rdx
+0x124c4 je 124d2 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x3c2>
+0x124c6 cmp rax,QWORD PTR [rbx]
+0x124c9 jae 124f5 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x3e5>
+0x124cb mov QWORD PTR [rbx],0xffffffffffffffff
+0x124d2 cmp DWORD PTR [rbx+0x418],0x0
+0x124d9 jne 122ac <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x19c>
+0x124df mov DWORD PTR [rbx+0x414],r14d
+0x124e6 mov DWORD PTR [rbx+0x418],0x3
+0x124f0 jmp 122ac <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x19c>
+0x124f5 mov QWORD PTR [rbx],rax
+0x124f8 cmp rax,rdx
+0x124fb jb 12398 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x288>
+0x12501 jmp 124d2 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x3c2>
+0x12503 mov edx,0x1
+0x12508 mov rdi,rbx
+0x1250b call d810 <n150_copy::NativeGpuMmio::shadowIntact(char const*, n150_copy::NativeGpuMmio::PteState)>
+0x12510 test al,al
+0x12512 jne 1238d <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x27d>
+0x12518 jmp 122ac <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x19c>
+FUNCTION withdraw
+0x10260 push rbp
+0x10261 mov rbp,rsp
+0x10264 push r12
+0x10266 push rbx
+0x10267 cmp BYTE PTR [rdi+0x368],0x0
+0x1026e je 103c8 <n150_copy::NativeGpuMmio::withdraw()+0x168>
+0x10274 cmp BYTE PTR [rdi+0x4e9],0x0
+0x1027b mov rbx,rdi
+0x1027e jne 103c8 <n150_copy::NativeGpuMmio::withdraw()+0x168>
+0x10284 cmp BYTE PTR [rdi+0x4ea],0x0
+0x1028b jne 103c8 <n150_copy::NativeGpuMmio::withdraw()+0x168>
+0x10291 cmp BYTE PTR [rdi+0x4eb],0x0
+0x10298 jne 103c8 <n150_copy::NativeGpuMmio::withdraw()+0x168>
+0x1029e cmp BYTE PTR [rdi+0x3b7],0x0
+0x102a5 jne 103c8 <n150_copy::NativeGpuMmio::withdraw()+0x168>
+0x102ab mov edx,DWORD PTR [rdi+0x398]
+0x102b1 test edx,edx
+0x102b3 jne 103c8 <n150_copy::NativeGpuMmio::withdraw()+0x168>
+0x102b9 mov eax,DWORD PTR [rdi+0x394]
+0x102bf cmp eax,0x4
+0x102c2 ja 103c8 <n150_copy::NativeGpuMmio::withdraw()+0x168>
+0x102c8 cmp BYTE PTR [rdi+0x3bc],0x0
+0x102cf jne 103c8 <n150_copy::NativeGpuMmio::withdraw()+0x168>
+0x102d5 cmp BYTE PTR [rdi+0x408],0x0
+0x102dc jne 103c8 <n150_copy::NativeGpuMmio::withdraw()+0x168>
+0x102e2 mov edx,DWORD PTR [rdi+0x418]
+0x102e8 mov BYTE PTR [rdi+0x4ea],0x1
+0x102ef test edx,edx
+0x102f1 je 102fc <n150_copy::NativeGpuMmio::withdraw()+0x9c>
+0x102f3 cmp edx,0x3
+0x102f6 jne 103c8 <n150_copy::NativeGpuMmio::withdraw()+0x168>
+0x102fc cmp QWORD PTR [rbx],0xffffffffffffffff
+0x10300 je 103d3 <n150_copy::NativeGpuMmio::withdraw()+0x173>
+0x10306 mov rsi,QWORD PTR [rbx+0x270]
+0x1030d test rsi,rsi
+0x10310 je 103d3 <n150_copy::NativeGpuMmio::withdraw()+0x173>
+0x10316 mov rcx,QWORD PTR [rbx+0x28]
+0x1031a test rcx,rcx
+0x1031d je 103d3 <n150_copy::NativeGpuMmio::withdraw()+0x173>
+0x10323 cmp QWORD PTR [rbx+0x30],0x0
+0x10328 je 103d3 <n150_copy::NativeGpuMmio::withdraw()+0x173>
+0x1032e mov rdi,QWORD PTR [rbx+0x10]
+0x10332 mov edx,0x1
+0x10337 call rcx
+0x10339 test al,al
+0x1033b je 10387 <n150_copy::NativeGpuMmio::withdraw()+0x127>
+0x1033d mov esi,DWORD PTR [rbx+0x394]
+0x10343 test esi,esi
+0x10345 je 103fe <n150_copy::NativeGpuMmio::withdraw()+0x19e>
+0x1034b cmp esi,0x3
+0x1034e jbe 10408 <n150_copy::NativeGpuMmio::withdraw()+0x1a8>
+0x10354 cmp esi,0x4
+0x10357 je 1035e <n150_copy::NativeGpuMmio::withdraw()+0xfe>
+0x10359 mov esi,0x6
+0x1035e xor edx,edx
+0x10360 mov rdi,rbx
+0x10363 call 10040 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)>
+0x10368 mov rsi,QWORD PTR [rbx+0x270]
+0x1036f mov rdi,QWORD PTR [rbx+0x10]
+0x10373 mov edx,0x1
+0x10378 mov r12d,eax
+0x1037b call QWORD PTR [rbx+0x30]
+0x1037e test al,al
+0x10380 je 10387 <n150_copy::NativeGpuMmio::withdraw()+0x127>
+0x10382 test r12b,r12b
+0x10385 jne 103f0 <n150_copy::NativeGpuMmio::withdraw()+0x190>
+0x10387 mov eax,DWORD PTR [rbx+0x394]
+0x1038d mov edx,DWORD PTR [rbx+0x418]
+0x10393 mov ecx,0x2
+0x10398 test eax,eax
+0x1039a je 103b0 <n150_copy::NativeGpuMmio::withdraw()+0x150>
+0x1039c mov ecx,0x3
+0x103a1 cmp eax,0x3
+0x103a4 jbe 103b0 <n150_copy::NativeGpuMmio::withdraw()+0x150>
+0x103a6 cmp eax,0x4
+0x103a9 je 103e6 <n150_copy::NativeGpuMmio::withdraw()+0x186>
+0x103ab mov ecx,0x6
+0x103b0 test edx,edx
+0x103b2 jne 103c8 <n150_copy::NativeGpuMmio::withdraw()+0x168>
+0x103b4 mov DWORD PTR [rbx+0x414],ecx
+0x103ba mov DWORD PTR [rbx+0x418],0x2
+0x103c4 nop DWORD PTR [rax+0x0]
+0x103c8 xor r12d,r12d
+0x103cb mov eax,r12d
+0x103ce pop rbx
+0x103cf pop r12
+0x103d1 pop rbp
+0x103d2 ret
+0x103d3 mov ecx,0x2
+0x103d8 test eax,eax
+0x103da je 103b0 <n150_copy::NativeGpuMmio::withdraw()+0x150>
+0x103dc mov ecx,0x3
+0x103e1 cmp eax,0x4
+0x103e4 jne 103b0 <n150_copy::NativeGpuMmio::withdraw()+0x150>
+0x103e6 mov ecx,0x4
+0x103eb jmp 103b0 <n150_copy::NativeGpuMmio::withdraw()+0x150>
+0x103f0 mov eax,0x1
+0x103f5 mov WORD PTR [rbx+0x4e9],ax
+0x103fc jmp 103cb <n150_copy::NativeGpuMmio::withdraw()+0x16b>
+0x103fe mov esi,0x2
+0x10403 jmp 1035e <n150_copy::NativeGpuMmio::withdraw()+0xfe>
+0x10408 mov esi,0x3
+0x1040d jmp 1035e <n150_copy::NativeGpuMmio::withdraw()+0xfe>
+FUNCTION parkWithdrawal
+0x10fc0 push rbp
+0x10fc1 mov rbp,rsp
+0x10fc4 push r14
+0x10fc6 push r13
+0x10fc8 push r12
+0x10fca push rbx
+0x10fcb cmp BYTE PTR [rdi+0x4ea],0x0
+0x10fd2 jne 11000 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x40>
+0x10fd4 cmp BYTE PTR [rdi+0x408],0x0
+0x10fdb mov rbx,rdi
+0x10fde jne 11000 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x40>
+0x10fe0 cmp BYTE PTR [rdi+0x4e9],0x0
+0x10fe7 mov r12,rsi
+0x10fea jne 11019 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x59>
+0x10fec mov edx,DWORD PTR [rdi+0x394]
+0x10ff2 test edx,edx
+0x10ff4 je 11010 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x50>
+0x10ff6 cs nop WORD PTR [rax+rax*1+0x0]
+0x11000 xor r12d,r12d
+0x11003 pop rbx
+0x11004 mov eax,r12d
+0x11007 pop r12
+0x11009 pop r13
+0x1100b pop r14
+0x1100d pop rbp
+0x1100e ret
+0x11010 call 10260 <n150_copy::NativeGpuMmio::withdraw()>
+0x11015 test al,al
+0x11017 je 11000 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x40>
+0x11019 mov rsi,QWORD PTR [rbx+0x270]
+0x11020 mov eax,DWORD PTR [rbx+0x4d0]
+0x11026 mov BYTE PTR [rbx+0x4ea],0x1
+0x1102d movdqu xmm0,XMMWORD PTR [rbx+0x3d8]
+0x11035 mov QWORD PTR [rbx+0x3c8],rsi
+0x1103c mov DWORD PTR [rbx+0x404],eax
+0x11042 movups XMMWORD PTR [rbx+0x3e8],xmm0
+0x11049 cmp QWORD PTR [r12+0xb0],0x0
+0x11052 je 11110 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x150>
+0x11058 cmp QWORD PTR [r12+0xb8],0x0
+0x11061 je 11110 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x150>
+0x11067 test rsi,rsi
+0x1106a je 11110 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x150>
+0x11070 mov rax,QWORD PTR [rbx+0x28]
+0x11074 test rax,rax
+0x11077 je 11110 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x150>
+0x1107d cmp QWORD PTR [rbx+0x30],0x0
+0x11082 je 11110 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x150>
+0x11088 mov rdi,QWORD PTR [rbx+0x10]
+0x1108c mov edx,0x1
+0x11091 call rax
+0x11093 test al,al
+0x11095 je 11110 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x150>
+0x11097 xor edx,edx
+0x11099 mov esi,0x8
+0x1109e mov rdi,rbx
+0x110a1 call 10040 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)>
+0x110a6 test al,al
+0x110a8 je 110f8 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x138>
+0x110aa mov r13,QWORD PTR [rbx+0x270]
+0x110b1 lea r14,[rbx+0x3c8]
+0x110b8 mov rdi,r14
+0x110bb mov rsi,r13
+0x110be call a9f0 <n150_copy::BcsReturn::valid(unsigned long) const@plt>
+0x110c3 test al,al
+0x110c5 je 110ff <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x13f>
+0x110c7 mov rdi,QWORD PTR [r12]
+0x110cb mov rsi,r14
+0x110ce call QWORD PTR [r12+0xb0]
+0x110d6 test al,al
+0x110d8 je 110f8 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x138>
+0x110da mov rsi,QWORD PTR [rbx+0x270]
+0x110e1 mov rdi,QWORD PTR [r12]
+0x110e5 call QWORD PTR [r12+0xb8]
+0x110ed test al,al
+0x110ef jne 11134 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x174>
+0x110f1 nop DWORD PTR [rax+0x0]
+0x110f8 mov r13,QWORD PTR [rbx+0x270]
+0x110ff mov rdi,QWORD PTR [rbx+0x10]
+0x11103 mov edx,0x1
+0x11108 mov rsi,r13
+0x1110b call QWORD PTR [rbx+0x30]
+0x1110e xchg ax,ax
+0x11110 mov eax,DWORD PTR [rbx+0x418]
+0x11116 test eax,eax
+0x11118 jne 11000 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x40>
+0x1111e movabs rax,0x1900000008
+0x11128 mov QWORD PTR [rbx+0x414],rax
+0x1112f jmp 11000 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x40>
+0x11134 mov rsi,r14
+0x11137 mov rdi,rbx
+0x1113a call 10e40 <n150_copy::NativeGpuMmio::confirmPark(n150_copy::BcsReturn const&)>
+0x1113f mov rsi,QWORD PTR [rbx+0x270]
+0x11146 mov rdi,QWORD PTR [rbx+0x10]
+0x1114a mov edx,0x1
+0x1114f mov r12d,eax
+0x11152 call QWORD PTR [rbx+0x30]
+0x11155 test al,al
+0x11157 je 11110 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x150>
+0x11159 test r12b,r12b
+0x1115c je 11110 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x150>
+0x1115e mov BYTE PTR [rbx+0x4ea],0x0
+0x11165 mov DWORD PTR [rbx+0x43c],0x1
+0x1116f jmp 11003 <n150_copy::NativeGpuMmio::parkWithdrawal(n150_copy::DmaSession const&)+0x43>
+FUNCTION restoreSq
+0x10a10 push rbp
+0x10a11 mov rbp,rsp
+0x10a14 push r14
+0x10a16 lea r14,[rdi+0x4a0]
+0x10a1d push r13
+0x10a1f push r12
+0x10a21 lea r12,[rdi+0x490]
+0x10a28 push rbx
+0x10a29 mov rax,QWORD PTR [rdi+0x248]
+0x10a30 mov rbx,rdi
+0x10a33 lea r13,[rax+0x510]
+0x10a3a mov eax,DWORD PTR [r12-0x40]
+0x10a3f cmp DWORD PTR [r12],eax
+0x10a43 je 10ad3 <n150_copy::NativeGpuMmio::restoreSq()+0xc3>
+0x10a49 mov rdi,rbx
+0x10a4c call 106e0 <n150_copy::NativeGpuMmio::returnStopped() const>
+0x10a51 test al,al
+0x10a53 je 10a78 <n150_copy::NativeGpuMmio::restoreSq()+0x68>
+0x10a55 mov esi,0x8
+0x10a5a mov rdi,rbx
+0x10a5d call f310 <n150_copy::NativeGpuMmio::checkSq(n150_copy::SubmissionTrace::Stage)>
+0x10a62 test al,al
+0x10a64 je 10a78 <n150_copy::NativeGpuMmio::restoreSq()+0x68>
+0x10a66 cmp BYTE PTR [rbx+0x3b9],0x0
+0x10a6d je 10a78 <n150_copy::NativeGpuMmio::restoreSq()+0x68>
+0x10a6f cmp BYTE PTR [rbx+0x3bb],0x0
+0x10a76 je 10a88 <n150_copy::NativeGpuMmio::restoreSq()+0x78>
+0x10a78 pop rbx
+0x10a79 xor eax,eax
+0x10a7b pop r12
+0x10a7d pop r13
+0x10a7f pop r14
+0x10a81 pop rbp
+0x10a82 ret
+0x10a88 mov edx,0x1
+0x10a8d lea rsi,[rip+0x232f0]
+0x10a94 mov rdi,rbx
+0x10a97 call d810 <n150_copy::NativeGpuMmio::shadowIntact(char const*, n150_copy::NativeGpuMmio::PteState)>
+0x10a9c test al,al
+0x10a9e je 10a78 <n150_copy::NativeGpuMmio::restoreSq()+0x68>
+0x10aa0 movzx edx,BYTE PTR [rbx+0x4e9]
+0x10aa7 mov esi,0x8
+0x10aac call fba0 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)>
+0x10ab1 test al,al
+0x10ab3 je 10a78 <n150_copy::NativeGpuMmio::restoreSq()+0x68>
+0x10ab5 mov eax,DWORD PTR [r12-0x40]
+0x10aba mov esi,0x8
+0x10abf mov rdi,rbx
+0x10ac2 mov DWORD PTR [r13+0x0],eax
+0x10ac6 mov DWORD PTR [r12],eax
+0x10aca call f310 <n150_copy::NativeGpuMmio::checkSq(n150_copy::SubmissionTrace::Stage)>
+0x10acf test al,al
+0x10ad1 je 10a78 <n150_copy::NativeGpuMmio::restoreSq()+0x68>
+0x10ad3 add r12,0x4
+0x10ad7 add r13,0x4
+0x10adb cmp r12,r14
+0x10ade jne 10a3a <n150_copy::NativeGpuMmio::restoreSq()+0x2a>
+0x10ae4 mov esi,0x8
+0x10ae9 mov rdi,rbx
+0x10aec call f310 <n150_copy::NativeGpuMmio::checkSq(n150_copy::SubmissionTrace::Stage)>
+0x10af1 test al,al
+0x10af3 je 10a78 <n150_copy::NativeGpuMmio::restoreSq()+0x68>
+0x10af5 mov rdi,rbx
+0x10af8 call 106e0 <n150_copy::NativeGpuMmio::returnStopped() const>
+0x10afd test al,al
+0x10aff je 10a78 <n150_copy::NativeGpuMmio::restoreSq()+0x68>
+0x10b05 mov BYTE PTR [rbx+0x4ec],0x1
+0x10b0c mov DWORD PTR [rbx+0x440],0x1
+0x10b16 pop rbx
+0x10b17 pop r12
+0x10b19 pop r13
+0x10b1b pop r14
+0x10b1d pop rbp
+0x10b1e ret
+FUNCTION checkSubmission
+0x10040 push rbp
+0x10041 mov rbp,rsp
+0x10044 push r15
+0x10046 push r14
+0x10048 push r13
+0x1004a mov r13d,edx
+0x1004d push r12
+0x1004f mov r12d,esi
+0x10052 push rbx
+0x10053 mov rbx,rdi
+0x10056 sub rsp,0x38
+0x1005a call d5c0 <n150_copy::NativeGpuMmio::live() const>
+0x1005f test al,al
+0x10061 je 10075 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x35>
+0x10063 mov rsi,QWORD PTR [rbx+0x270]
+0x1006a mov rdi,QWORD PTR [rbx+0x10]
+0x1006e call QWORD PTR [rbx+0x20]
+0x10071 test al,al
+0x10073 jne 100a8 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x68>
+0x10075 mov eax,DWORD PTR [rbx+0x418]
+0x1007b test eax,eax
+0x1007d jne 10090 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x50>
+0x1007f mov DWORD PTR [rbx+0x414],r12d
+0x10086 mov DWORD PTR [rbx+0x418],0x2
+0x10090 add rsp,0x38
+0x10094 xor eax,eax
+0x10096 pop rbx
+0x10097 pop r12
+0x10099 pop r13
+0x1009b pop r14
+0x1009d pop r15
+0x1009f pop rbp
+0x100a0 ret
+0x100a8 mov rax,QWORD PTR [rbx+0x380]
+0x100af test rax,rax
+0x100b2 je 10075 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x35>
+0x100b4 mov rax,QWORD PTR [rax+0x28]
+0x100b8 test rax,rax
+0x100bb je 100ca <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x8a>
+0x100bd mov rdi,QWORD PTR [rbx+0x270]
+0x100c4 call rax
+0x100c6 test al,al
+0x100c8 je 100f2 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0xb2>
+0x100ca cmp r12d,0x4
+0x100ce lea rsi,[rip+0x23c97]
+0x100d5 lea rax,[rip+0x23c99]
+0x100dc cmovne rsi,rax
+0x100e0 cmp BYTE PTR [rbx+0x3b9],0x0
+0x100e7 je 100f2 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0xb2>
+0x100e9 cmp BYTE PTR [rbx+0x3bb],0x0
+0x100f0 je 10110 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0xd0>
+0x100f2 mov edx,DWORD PTR [rbx+0x418]
+0x100f8 test edx,edx
+0x100fa jne 10090 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x50>
+0x100fc mov DWORD PTR [rbx+0x414],r12d
+0x10103 mov DWORD PTR [rbx+0x418],0x14
+0x1010d jmp 10090 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x50>
+0x10110 mov edx,0x1
+0x10115 mov rdi,rbx
+0x10118 call d810 <n150_copy::NativeGpuMmio::shadowIntact(char const*, n150_copy::NativeGpuMmio::PteState)>
+0x1011d test al,al
+0x1011f je 100f2 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0xb2>
+0x10121 mov rax,QWORD PTR [rbx+0x4d8]
+0x10128 test rax,rax
+0x1012b je 10208 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x1c8>
+0x10131 mov edx,DWORD PTR [rax]
+0x10133 mov eax,DWORD PTR [rax+0x314]
+0x10139 cmp edx,0xffffffff
+0x1013c je 10208 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x1c8>
+0x10142 cmp eax,0xffffffff
+0x10145 je 10208 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x1c8>
+0x1014b and edx,0x1
+0x1014e je 10208 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x1c8>
+0x10154 test al,0x1
+0x10156 jne 10208 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x1c8>
+0x1015c mov edx,0x1
+0x10161 mov esi,r12d
+0x10164 call fba0 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)>
+0x10169 test al,al
+0x1016b je 10090 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x50>
+0x10171 mov esi,r12d
+0x10174 mov rdi,rbx
+0x10177 call f310 <n150_copy::NativeGpuMmio::checkSq(n150_copy::SubmissionTrace::Stage)>
+0x1017c test al,al
+0x1017e je 10090 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x50>
+0x10184 lea r14,[rbp-0x50]
+0x10188 pxor xmm0,xmm0
+0x1018c lea rdx,[rbp-0x51]
+0x10190 mov rdi,rbx
+0x10193 mov rsi,r14
+0x10196 mov QWORD PTR [rbp-0x40],0x0
+0x1019e mov BYTE PTR [rbp-0x51],0x0
+0x101a2 movaps XMMWORD PTR [rbp-0x50],xmm0
+0x101a6 call e0f0 <n150_copy::NativeGpuMmio::sampleEngine(n150_copy::BcsDeviceState&, bool&) const>
+0x101ab cmp BYTE PTR [rbp-0x51],0x0
+0x101af mov r15d,eax
+0x101b2 jne 10075 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x35>
+0x101b8 mov rsi,QWORD PTR [rbx+0x270]
+0x101bf mov rdi,QWORD PTR [rbx+0x10]
+0x101c3 call QWORD PTR [rbx+0x20]
+0x101c6 test al,al
+0x101c8 je 10075 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x35>
+0x101ce cmp r15d,0x2
+0x101d2 je 1022c <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x1ec>
+0x101d4 xor eax,eax
+0x101d6 sub r15d,0x1
+0x101da sete al
+0x101dd cmp DWORD PTR [rbx+0x418],0x0
+0x101e4 lea eax,[rax*8+0xe]
+0x101eb jne 10090 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x50>
+0x101f1 mov DWORD PTR [rbx+0x414],r12d
+0x101f8 mov DWORD PTR [rbx+0x418],eax
+0x101fe jmp 10090 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x50>
+0x10208 mov ecx,DWORD PTR [rbx+0x418]
+0x1020e test ecx,ecx
+0x10210 jne 10090 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x50>
+0x10216 mov DWORD PTR [rbx+0x414],r12d
+0x1021d mov DWORD PTR [rbx+0x418],0x16
+0x10227 jmp 10090 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x50>
+0x1022c movzx ecx,r13b
+0x10230 mov rdx,r14
+0x10233 mov esi,r12d
+0x10236 mov rdi,rbx
+0x10239 call fe00 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)>
+0x1023e test al,al
+0x10240 je 10090 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)+0x50>
+0x10246 add rsp,0x38
+0x1024a mov esi,r12d
+0x1024d mov rdi,rbx
+0x10250 pop rbx
+0x10251 pop r12
+0x10253 pop r13
+0x10255 pop r14
+0x10257 pop r15
+0x10259 pop rbp
+0x1025a jmp f310 <n150_copy::NativeGpuMmio::checkSq(n150_copy::SubmissionTrace::Stage)>
+FUNCTION checkEngine
+0xfe00 mov DWORD PTR [rdi+0x444],0x1
+0xfe0a mov rax,rdx
+0xfe0d mov edx,DWORD PTR [rdx+0x8]
+0xfe10 mov r8d,esi
+0xfe13 mov r9d,DWORD PTR [rdi+0x40c]
+0xfe1a shr edx,0x9
+0xfe1d and edx,0x1
+0xfe20 mov DWORD PTR [rdi+0x430],edx
+0xfe26 mov edx,DWORD PTR [rax+0x8]
+0xfe29 shr edx,0x8
+0xfe2c and edx,0x1
+0xfe2f mov DWORD PTR [rdi+0x42c],edx
+0xfe35 test r9d,r9d
+0xfe38 jne fe53 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x53>
+0xfe3a xor esi,esi
+0xfe3c test BYTE PTR [rax+0x4],0x8
+0xfe40 mov DWORD PTR [rdi+0x410],edx
+0xfe46 setne sil
+0xfe4a add esi,0x1
+0xfe4d mov DWORD PTR [rdi+0x40c],esi
+0xfe53 mov esi,DWORD PTR [rax+0x10]
+0xfe56 test esi,esi
+0xfe58 je fe80 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x80>
+0xfe5a mov ecx,DWORD PTR [rdi+0x418]
+0xfe60 test ecx,ecx
+0xfe62 jne fe75 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x75>
+0xfe64 mov DWORD PTR [rdi+0x414],r8d
+0xfe6b mov DWORD PTR [rdi+0x418],0xf
+0xfe75 xor eax,eax
+0xfe77 ret
+0xfe80 mov edx,DWORD PTR [rax+0x14]
+0xfe83 test edx,edx
+0xfe85 je feb0 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0xb0>
+0xfe87 mov r11d,DWORD PTR [rdi+0x418]
+0xfe8e test r11d,r11d
+0xfe91 jne fe75 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x75>
+0xfe93 mov DWORD PTR [rdi+0x414],r8d
+0xfe9a xor eax,eax
+0xfe9c mov DWORD PTR [rdi+0x418],0x10
+0xfea6 ret
+0xfeb0 mov edx,DWORD PTR [rax+0x4]
+0xfeb3 cmp edx,DWORD PTR [rdi+0x3f8]
+0xfeb9 je fee0 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0xe0>
+0xfebb mov r10d,DWORD PTR [rdi+0x418]
+0xfec2 test r10d,r10d
+0xfec5 jne fe75 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x75>
+0xfec7 mov DWORD PTR [rdi+0x414],r8d
+0xfece mov DWORD PTR [rdi+0x418],0x11
+0xfed8 jmp fe75 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x75>
+0xfee0 test dl,0x8
+0xfee3 je febb <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0xbb>
+0xfee5 mov esi,DWORD PTR [rax+0x8]
+0xfee8 test esi,0x200
+0xfeee jne ff20 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x120>
+0xfef0 mov r9d,DWORD PTR [rdi+0x418]
+0xfef7 test r9d,r9d
+0xfefa jne fe75 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x75>
+0xff00 mov DWORD PTR [rdi+0x414],r8d
+0xff07 mov DWORD PTR [rdi+0x418],0x12
+0xff11 jmp fe75 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x75>
+0xff20 mov r9d,esi
+0xff23 shr r9d,0x8
+0xff27 and r9d,0x1
+0xff2b cmp r9b,cl
+0xff2e je ff54 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x154>
+0xff30 mov esi,DWORD PTR [rdi+0x418]
+0xff36 test esi,esi
+0xff38 jne fe75 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x75>
+0xff3e mov DWORD PTR [rdi+0x414],r8d
+0xff45 mov DWORD PTR [rdi+0x418],0x13
+0xff4f jmp fe75 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x75>
+0xff54 mov ecx,DWORD PTR [rax]
+0xff56 test cl,0x80
+0xff59 jne ffa6 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x1a6>
+0xff5b cmp edx,0xffffffff
+0xff5e je ff82 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x182>
+0xff60 cmp esi,0xffffffff
+0xff63 je ff82 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x182>
+0xff65 mov eax,DWORD PTR [rax+0xc]
+0xff68 cmp eax,0xffffffff
+0xff6b je ff82 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x182>
+0xff6d test ecx,0x4006c09e
+0xff73 jne ff82 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x182>
+0xff75 test cl,0x1
+0xff78 je ff82 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x182>
+0xff7a cmp ecx,DWORD PTR [rdi+0x4d0]
+0xff80 je ffca <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x1ca>
+0xff82 mov edx,DWORD PTR [rdi+0x418]
+0xff88 test edx,edx
+0xff8a jne fe75 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x75>
+0xff90 mov DWORD PTR [rdi+0x414],r8d
+0xff97 mov DWORD PTR [rdi+0x418],0xc
+0xffa1 jmp fe75 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x75>
+0xffa6 mov ecx,DWORD PTR [rdi+0x418]
+0xffac test ecx,ecx
+0xffae jne fe75 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x75>
+0xffb4 mov DWORD PTR [rdi+0x414],r8d
+0xffbb mov DWORD PTR [rdi+0x418],0xd
+0xffc5 jmp fe75 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x75>
+0xffca test al,0x1
+0xffcc je fffb <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x1fb>
+0xffce cmp DWORD PTR [rdi+0x418],0x0
+0xffd5 mov DWORD PTR [rdi+0x448],0x2
+0xffdf jne fe75 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x75>
+0xffe5 mov DWORD PTR [rdi+0x414],r8d
+0xffec mov DWORD PTR [rdi+0x418],0x4
+0xfff6 jmp fe75 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)+0x75>
+0xfffb push rbp
+0xfffc mov rbp,rsp
+0xffff sub rsp,0x10
+0x10003 mov rax,QWORD PTR [rdi+0x248]
+0x1000a mov esi,DWORD PTR [rax+0x38]
+0x1000d mov ecx,DWORD PTR [rax+0x34]
+0x10010 mov edx,DWORD PTR [rax+0x30]
+0x10013 mov eax,DWORD PTR [rax+0x3c]
+0x10016 mov DWORD PTR [rbp-0x10],esi
+0x10019 mov esi,r8d
+0x1001c mov DWORD PTR [rbp-0xc],ecx
+0x1001f xor ecx,ecx
+0x10021 mov DWORD PTR [rbp-0x8],edx
+0x10024 lea rdx,[rbp-0x10]
+0x10028 mov DWORD PTR [rbp-0x4],eax
+0x1002b call f970 <n150_copy::NativeGpuMmio::checkRing(n150_copy::SubmissionTrace::Stage, n150_copy::RingRegisters const&, bool)>
+0x10030 leave
+0x10031 ret
+FUNCTION checkBinding
+0xfba0 push rbp
+0xfba1 mov rbp,rsp
+0xfba4 push r14
+0xfba6 push r13
+0xfba8 mov r13d,esi
+0xfbab push r12
+0xfbad push rbx
+0xfbae movzx r12d,BYTE PTR [rdi+0x232]
+0xfbb6 mov rbx,rdi
+0xfbb9 test r12b,r12b
+0xfbbc je fc30 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x90>
+0xfbbe mov rdi,QWORD PTR [rdi+0x4f8]
+0xfbc5 test rdi,rdi
+0xfbc8 je fc30 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x90>
+0xfbca mov r9,QWORD PTR [rbx+0x500]
+0xfbd1 test r9,r9
+0xfbd4 je fc30 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x90>
+0xfbd6 mov r14,QWORD PTR [rbx+0x248]
+0xfbdd mov r8,QWORD PTR [rbx+0x2b8]
+0xfbe4 mov esi,DWORD PTR [r14+0x80]
+0xfbeb cmp rsi,r8
+0xfbee je fc60 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0xc0>
+0xfbf0 mov DWORD PTR [rbx+0x44c],0x2
+0xfbfa mov esi,DWORD PTR [rbx+0x418]
+0xfc00 test esi,esi
+0xfc02 jne fc18 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x78>
+0xfc04 mov DWORD PTR [rbx+0x414],r13d
+0xfc0b mov DWORD PTR [rbx+0x418],0xa
+0xfc15 nop DWORD PTR [rax]
+0xfc18 xor r12d,r12d
+0xfc1b pop rbx
+0xfc1c mov eax,r12d
+0xfc1f pop r12
+0xfc21 pop r13
+0xfc23 pop r14
+0xfc25 pop rbp
+0xfc26 ret
+0xfc30 mov DWORD PTR [rbx+0x44c],0x2
+0xfc3a mov edx,DWORD PTR [rbx+0x418]
+0xfc40 test edx,edx
+0xfc42 jne fc18 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x78>
+0xfc44 mov DWORD PTR [rbx+0x414],r13d
+0xfc4b mov DWORD PTR [rbx+0x418],0x15
+0xfc55 jmp fc18 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x78>
+0xfc60 mov esi,DWORD PTR [r14+0x3a0]
+0xfc67 cmp sil,0xb
+0xfc6b ja fd30 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x190>
+0xfc71 mov ecx,esi
+0xfc73 cmp ch,0xb
+0xfc76 ja fd30 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x190>
+0xfc7c mov eax,edx
+0xfc7e test dl,dl
+0xfc80 je fd7c <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x1dc>
+0xfc86 cmp si,0xb0b
+0xfc8b jne fd30 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x190>
+0xfc91 add rdi,0x10
+0xfc95 mov esi,0x2
+0xfc9a call r9
+0xfc9d test al,al
+0xfc9f je fc30 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x90>
+0xfca1 mov rdx,QWORD PTR [rbx+0x4f8]
+0xfca8 mov rsi,QWORD PTR [rdx+0x10]
+0xfcac mov r8,QWORD PTR [rdx+0x20]
+0xfcb0 mov edx,DWORD PTR [rsi+0xbc]
+0xfcb6 cmp edx,0xb
+0xfcb9 jne fd30 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x190>
+0xfcbb lea rdx,[rsi+0x40]
+0xfcbf lea rdi,[rsi+0xa0]
+0xfcc6 cs nop WORD PTR [rax+rax*1+0x0]
+0xfcd0 mov rcx,QWORD PTR [rdx]
+0xfcd3 cmp rcx,0xffffffffffffffff
+0xfcd7 jne fd30 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x190>
+0xfcd9 add rdx,0x8
+0xfcdd cmp rdx,rdi
+0xfce0 jne fcd0 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x130>
+0xfce2 mov edx,DWORD PTR [rsi+0xbc]
+0xfce8 cmp edx,0xb
+0xfceb jne fd30 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x190>
+0xfced mov edx,DWORD PTR [rsi+0x100]
+0xfcf3 cmp edx,0x5a5a5a5a
+0xfcf9 je fd5e <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x1be>
+0xfcfb mov DWORD PTR [rbx+0x44c],0x2
+0xfd05 mov eax,DWORD PTR [rbx+0x418]
+0xfd0b test eax,eax
+0xfd0d jne fc18 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x78>
+0xfd13 mov DWORD PTR [rbx+0x414],r13d
+0xfd1a mov DWORD PTR [rbx+0x418],0x1f
+0xfd24 jmp fc18 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x78>
+0xfd30 mov DWORD PTR [rbx+0x44c],0x2
+0xfd3a mov ecx,DWORD PTR [rbx+0x418]
+0xfd40 test ecx,ecx
+0xfd42 jne fc18 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x78>
+0xfd48 mov DWORD PTR [rbx+0x414],r13d
+0xfd4f mov DWORD PTR [rbx+0x418],0xb
+0xfd59 jmp fc18 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x78>
+0xfd5e mov edx,DWORD PTR [r8]
+0xfd61 cmp edx,0x5a5a5a5a
+0xfd67 jne fcfb <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x15b>
+0xfd69 mov edx,DWORD PTR [r8+0x4]
+0xfd6d cmp edx,0x5a5a5a5a
+0xfd73 jne fcfb <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x15b>
+0xfd75 mov r8,QWORD PTR [rbx+0x2b8]
+0xfd7c mov edx,DWORD PTR [r14+0x80]
+0xfd83 cmp r8,rdx
+0xfd86 jne fbf0 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x50>
+0xfd8c mov edx,DWORD PTR [r14+0x3a0]
+0xfd93 cmp dl,0xb
+0xfd96 ja fd30 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x190>
+0xfd98 cmp dh,0xb
+0xfd9b ja fd30 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x190>
+0xfd9d test al,al
+0xfd9f je fda8 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x208>
+0xfda1 cmp dx,0xb0b
+0xfda6 jne fd30 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x190>
+0xfda8 mov DWORD PTR [rbx+0x44c],0x1
+0xfdb2 jmp fc1b <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool)+0x7b>
+TL11_PUBLICATION_STATIC=PASS reachable_sites=77 paths=managed_with_deadline
+Excludes external callee stack, asynchronous hardware behavior, and runtime identity of indirect targets.
