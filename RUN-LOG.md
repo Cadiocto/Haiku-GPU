@@ -1,3 +1,11 @@
+## 2026-12-27 22:14 +05 · RUN002 CP37-D TL14 · F1 · возврат к прерванной разработке
+
+Восстановлены 372 коммита до 41d36716 и девять файлов F. Сохранённый патч в evidence/TL14-RESUME остаётся эталоном. На соседнем 46D1 [Execution004 и 005](https://github.com/chevydan6/renkuos-native-alder-lake-n/blob/9fc9d65eaf65a80269180189d299a726644b8571/NATIVE_GPU_HANDOFF.md#L577-L588) дали записи HWSP в слотах 1 и 2. Требуется согласовать их с начальной позицией 0. Физических результатов TL14 на 46D4 нет.
+
+Linux amd64, GCC 14.2 UBSan. Проверены 67/67 SHA256SUMS, git fsck, restore.sh --apply 9/9, дерево 5eeb7b9f87936a3b582d693459901d57167b93d9. TL14_SAVE_LOG и bash verification/replay-62.sh, cmp с results/model/TL14 rc=0. python3 -B verification/session-version.py results/model/TL14 --strict rc=1 именно для 0x0707 missing-both. Из GitHub повторно скачан артефакт 17988191470, SHA-256 7f4f6aec3793dbc849af4089281f1255642a8d3dcf230fd21f73f84f305c7fd9. bash support/offline/replay.sh --components-only с путями по инструкции rc=0, test-symbols.py rc=0. До завершения проверки черновой reset в текущий коммит не включён.
+
+Основа `41d36716ff8a6cbc063bca2bee049ffd6bcb2131`. SHA и файлы этой записи через `git log -1 --name-status --format=%H --fixed-strings --grep='TL14-F1 replay'`.
+
 ## 2026-12-27 21:54 +05 · RUN002 CP37-D TL14 · передача F-WIP после остановки чата
 
 [Восстановление и результаты TL](experiments/run002/evidence/TL14-RESUME/README.md). База E `2a0cb0f941d619bf3a2eed05dbf60aec702e6ffe`. [Компоненты №10](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52137622452) успешно собраны на D. Новый Live TL14 не выпущен. При модельной потере обоих расширений у 0x0707 нужен отдельный признак ожидаемой версии. Физический результат №107 остаётся FAILED до смены режима.
