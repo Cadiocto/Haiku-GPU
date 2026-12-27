@@ -994,8 +994,14 @@ bool NativeGpuMmio::bcsWrite(void* c,uint32_t reg,uint32_t v)
 		// The binder records an attempted call even if entry was refused.
 		// A refused call cannot authorize us to change that register later.
 		if (!bcsIdle(c)) return false;
-		if (!d.fDetaching && !d.stagedIntact("pte_bind")) return false;
-		if (d.fParkedReturn && (!d.fSqReturned || !d.stagedIntact("pte_retirement")
+		if (!d.fDetaching && !d.stagedIntact("pte_bind"))
+			return d.fSubmit.fail(Trace::Admission,Trace::Pte);
+		// The first HWSP store may already have posted. A changed PTE
+		// before cursor restoration is a cleanup fault even if the
+		// reservation has not started writing the original words.
+		if (d.fParkedReturn && !d.stagedIntact("pte_restore"))
+			return d.fSubmit.fail(Trace::Detach,Trace::Pte);
+		if (d.fParkedReturn && (!d.fSqReturned
 			|| (reg==0x22080 && *word!=d.fPlan.hwsp.offset))) return false;
 		if (d.fManaged) {
 			// Compare against the actual binding preimage again *inside*
