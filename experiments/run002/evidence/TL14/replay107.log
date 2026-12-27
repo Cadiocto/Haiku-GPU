@@ -1,0 +1,6 @@
+MOCK capture=7007 csb_refusal=1 admission_callback=0 no_switch=1
+MOCK capture=0007 csb_refusal=1 admission_callback=0 no_switch=1
+MOCK capture=0707 csb_refusal=0 admission_callback=1 no_switch=1
+MOCK separate_bind=7007 accepted=0 writes=0
+MOCK separate_bind=0007 accepted=0 writes=0
+MOCK separate_bind=0707 accepted=1 writes=4
