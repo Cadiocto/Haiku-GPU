@@ -1,14 +1,63 @@
 --- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
 +++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
-@@ -433,6 +433,7 @@
- void
+@@ -17,6 +17,7 @@
+ #include "Run002CpuFrame.h"
+ #include "Run002Vaapi.h"
+ 
++#include <limits.h>
+ #include <new>
+ 
+ #include <assert.h>
+@@ -291,7 +292,8 @@
+ 	// Reset the FFmpeg codec to flush buffers, so we keep the sync
+ 	if (fCodecInitDone) {
+ 		avcodec_flush_buffers(fCodecContext);
+-		_ResetTempPacket();
++		if (!_ResetTempPacket())
++			return B_NO_MEMORY;
+ 	}
+ 
+ 	// Flush internal buffers as well.
+@@ -430,13 +432,15 @@
+ }
+ 
+ 
+-void
++bool
  AVCodecDecoder::_ResetTempPacket()
  {
 +	fRun002VideoPump.draining = false;
  	if (fTempPacket == NULL)
  		fTempPacket = av_packet_alloc();
- 	fTempPacket->size = 0;
-@@ -1387,60 +1388,31 @@
+-	fTempPacket->size = 0;
+-	fTempPacket->data = NULL;
++	else
++		av_packet_unref(fTempPacket);
++	return fTempPacket != NULL;
+ }
+ 
+ 
+@@ -480,7 +484,8 @@
+ 	fDecodedDataBufferOffset = 0;
+ 	fDecodedDataBufferSize = 0;
+ 
+-	_ResetTempPacket();
++	if (!_ResetTempPacket())
++		return B_NO_MEMORY;
+ 
+ 	status_t statusOfDecodingFirstFrameChunk = _DecodeNextAudioFrameChunk();
+ 	if (statusOfDecodingFirstFrameChunk != B_OK) {
+@@ -602,7 +607,8 @@
+ 	fChunkBuffer = NULL;
+ 	fChunkBufferSize = 0;
+ 
+-	_ResetTempPacket();
++	if (!_ResetTempPacket())
++		return B_NO_MEMORY;
+ 
+ 	status_t statusOfDecodingFirstFrame = _DecodeNextVideoFrame();
+ 	if (statusOfDecodingFirstFrame != B_OK) {
+@@ -1387,59 +1393,27 @@
  status_t
  AVCodecDecoder::_DecodeNextVideoFrame()
  {
@@ -49,18 +98,8 @@
 -			}
 -
 -			// Packet is consumed, clear it
-+	status_t chunkStatus = B_OK;
-+	const auto result = fRun002VideoPump.Pull(
-+		[&] { return avcodec_receive_frame(fCodecContext,fRawDecodedPicture); },
-+		[&] {
-+			chunkStatus = _LoadNextChunkIfNeededAndAssignStartTime();
-+			return chunkStatus == B_OK ? Run002Chunk::Packet
-+				: chunkStatus == B_LAST_BUFFER_ERROR ? Run002Chunk::End : Run002Chunk::Error;
-+		},
-+		[&](bool end) { return avcodec_send_packet(fCodecContext,end ? NULL : fTempPacket); },
-+		[&] {
- 			fTempPacket->data = NULL;
- 			fTempPacket->size = 0;
+-			fTempPacket->data = NULL;
+-			fTempPacket->size = 0;
 -
 -			error = avcodec_receive_frame(fCodecContext, fRawDecodedPicture);
 -			if (error == AVERROR_EOF)
@@ -71,7 +110,20 @@
 -			}
 -
 -		} while (error != 0);
-+		});
+-	}
+-
+-	if (error != 0)
+-		return B_ERROR;
++	status_t chunkStatus = B_OK;
++	const auto result = fRun002VideoPump.Pull(
++		[&] { return avcodec_receive_frame(fCodecContext,fRawDecodedPicture); },
++		[&] {
++			chunkStatus = _LoadNextChunkIfNeededAndAssignStartTime();
++			return chunkStatus == B_OK ? Run002Chunk::Packet
++				: chunkStatus == B_LAST_BUFFER_ERROR ? Run002Chunk::End : Run002Chunk::Error;
++		},
++		[&](bool end) { return avcodec_send_packet(fCodecContext,end ? NULL : fTempPacket); },
++		[&] { av_packet_unref(fTempPacket); });
 +	switch (result) {
 +		case Run002PumpResult::Frame: break;
 +		case Run002PumpResult::End: return B_LAST_BUFFER_ERROR;
@@ -79,15 +131,11 @@
 +		case Run002PumpResult::OutOfMemory: return B_NO_MEMORY;
 +		case Run002PumpResult::NoProgress: return B_WOULD_BLOCK;
 +		default: return B_ERROR;
- 	}
++	}
  
--	if (error != 0)
--		return B_ERROR;
--
  #if DO_PROFILING
  	bigtime_t formatConversionStart = system_time();
- #endif
-@@ -1463,7 +1435,7 @@
+@@ -1463,7 +1437,7 @@
  		profileCounter = 0;
  	}
  #endif
@@ -96,10 +144,26 @@
  }
  
  
-@@ -1683,42 +1655,6 @@
- }
+@@ -1541,6 +1515,12 @@
+ 	if (getNextChunkStatus != B_OK)
+ 		return getNextChunkStatus;
  
++	// A zero-length chunk is not an explicit end-of-stream marker.
++	if (!chunkBuffer || !chunkBufferSize
++		|| chunkBufferSize >= INT_MAX - AV_INPUT_BUFFER_PADDING_SIZE)
++		return B_BAD_DATA;
++	// Never carry packet metadata to a plain Media Kit chunk.
++	av_packet_unref(fTempPacket);
+ 	status_t chunkBufferPaddingStatus
+ 		= _CopyChunkToChunkBufferAndAddPadding(chunkBuffer, chunkBufferSize);
+ 	if (chunkBufferPaddingStatus != B_OK)
+@@ -1680,42 +1660,6 @@
+ 	fFrame++;
  
+ 	return B_OK;
+-}
+-
+-
 -/*! \brief Flushes one video frame - if any - still buffered by the decoder.
 -
 -	Some FFMPEG decoder are buffering video frames. To retrieve those buffered
@@ -133,11 +197,8 @@
 -		return received == AVERROR(ENOMEM) ? B_NO_MEMORY : B_ERROR;
 -
 -	return _HandleNewVideoFrameAndUpdateSystemState();
--}
--
--
- /*! \brief Updates relevant fields of the class member fHeader with the
- 		properties of the most recently decoded video frame.
+ }
+ 
  
 --- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.h
 +++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.h
@@ -148,6 +209,15 @@
 +#include "Run002VideoPump.h"
  #include "DecoderPlugin.h"
  #include "ReaderPlugin.h"
+ 
+@@ -67,7 +68,7 @@
+ 
+ 
+ private:
+-			void		_ResetTempPacket();
++			bool		_ResetTempPacket();
+ 
+ 			status_t	_NegotiateAudioOutputFormat(media_format* inOutFormat);
  
 @@ -100,7 +101,6 @@
  			status_t	_CopyChunkToChunkBufferAndAddPadding(const void* chunk,

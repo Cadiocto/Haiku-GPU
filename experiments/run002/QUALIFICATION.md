@@ -1,3 +1,10 @@
+## 2026-12-27 16:33 +05 · RUN002 CP37-D · TL12 · Пакеты Media Kit, VLD и время вывода
+
+Исправлена утечка метаданных предыдущего AVPacket в следующий фрагмент Media Kit. Восстановлены сборка av1_parse.o и линковка ff_av1_framerate в сокращённом FFmpeg n6.1.5. Добавлен VaDecoder для проверки формата, контекста, владения поверхностью и метки времени после перестановки. Новые проверки не подключены к BCS0 Live. Закреплённые версии и результаты записаны в experiments/run002/evidence/TL12-REPLAY. Изолированные компоненты №6 собраны до этого изменения. Выполняется Full Host, активных Actions нет.
+Linux, bash experiments/run002/media/test-va-playback.sh FF VA OS rc=0, 9 профилей и разрядностей, 7 потоков H.264, HEVC, VP9, AV1, 112 кадров VLD. bash experiments/run002/media/test-va-streams.sh OS VA WORK rc=0 с 18 дополнительными отказами. Синтетический драйвер штампует контрольные изображения, 105 выведены в RAM, 7 задержаны намеренно, 124/124 поверхности освобождены. Патчи проверены на исходниках через git apply --whitespace=error-all. Отдельно проверены CPU и раскладки NV12/P010. Нативный iHD и VCS не подключены. Далее завершить Full Host и квалификацию нового Live, нативные медиабиблиотеки проверять отдельно.
+
+Ветка fix/intel-extreme-n150. Проверенный родитель e091d79978a16b4d4f59b321ecff3b1f7050b2bb. №104 HOLD. Физических действий нет.
+
 ## 2026-12-27 16:33 +05 · RUN002 CP37-D · TL12 · Изолированная сборка №6 проверена
 
 GitHub Actions 52101728330/1 SUCCESS, c761d3b81b1aa8a0c5b7a3aad7caaa540f41bd49, архив 17973053279, SHA-256 b800705c99405c961481081de02a59a565ec1c4a3472562a5805f3b4f205a49d. Скачан и перепроверен через bash experiments/run002/evidence/TL12-REPLAY/verify-components-6.sh REPO ZIP, rc=0. Восемь нативных выходов совпадают. В app_server видны вызовы DesktopQueue::presentCompleted, canReadCompleted и исходная процедура CPU, в n150_buffer_lab определена n150_lab_copy_vertex. Вывод objdump в desktop-6.txt без концевых пробелов. Нет выполнения целевого кода. Идёт Full Host, очередь Actions свободна. Далее интеграция видео и подготовка основного Live.

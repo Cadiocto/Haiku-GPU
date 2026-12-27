@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_VA_DECODER_H
+#define RENKU_RUN002_VA_DECODER_H
+
+#include "Run002VaProfile.h"
+#include "Run002VaPlayback.h"
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavutil/mathematics.h>
+}
+
+namespace n150_media {
+
+// The decoder returns reordered timestamps in packet time base. Media Kit
+// uses microseconds, including when a gap or a repeated PTS is intentional.
+// Never substitute packet DTS, packet order or nominal FPS.
+inline bool decodedTime(const AVFrame& frame, AVRational base, int64_t& us)
+{
+	const int64_t stamp=frame.best_effort_timestamp==AV_NOPTS_VALUE
+		? frame.pts : frame.best_effort_timestamp;
+	if (stamp<0 || base.num<=0 || base.den<=0) return false;
+	const int64_t scale=int64_t(base.num)*1000000;
+	const int64_t part=av_rescale(stamp%base.den,scale,base.den);
+	if (part<0 || stamp/base.den>(INT64_MAX-part)/scale) return false;
+	us=stamp/base.den*scale+part;
+	return true;
+}
+
+// One dedicated, serialized FFmpeg worker. A newly allocated codec context
+// owns the initialized VA device. Its native owner supplies the validated
+// codec mask for *this* display. The worker reserves opaque and get_format
+// until avcodec_free_context. Do not copy, move or destroy this gate before
+// that point. On failure reopen a separate software decoder if required.
+class VaDecoder {
+public:
+	VaDecoder()=default;
+	VaDecoder(const VaDecoder&)=delete;
+	VaDecoder& operator=(const VaDecoder&)=delete;
+
+	bool attach(AVCodecContext& codec, uint32_t codecs)
+	{
+		const auto display=displayOf(codec.hw_device_ctx);
+		if (fOwner || !display || !codecs || codec.opaque || avcodec_is_open(&codec)
+			|| codec.hw_frames_ctx || codec.thread_count!=1
+			|| codec.get_format!=avcodec_default_get_format
+			|| (codec.hwaccel_flags&AV_HWACCEL_FLAG_ALLOW_PROFILE_MISMATCH)) return false;
+		fOwner=&codec;
+		fCodecs=codecs;
+		fDisplay=display;
+		codec.opaque=this;
+		codec.get_format=choose;
+		return true;
+	}
+
+	// A failed config destruction leaves a live object. Its display owner
+	// must resolve probe().retained before tearing down the display.
+	const VaProbe& probe() const { return fProbe; }
+
+	template<size_t Count>
+	bool submit(VaPlayback<Count>& out, const AVFrame& frame) const
+	{
+		if (!fOwner || !fProbe.advertised() || !fOwner->hw_frames_ctx
+			|| !frame.hw_frames_ctx || fOwner->hw_frames_ctx->buffer!=frame.hw_frames_ctx->buffer
+			|| fOwner->hw_frames_ctx->data!=frame.hw_frames_ctx->data
+			|| frame.hw_frames_ctx->size<sizeof(AVHWFramesContext)
+			|| !frame.hw_frames_ctx->data || displayOf(fOwner->hw_device_ctx)!=fDisplay)
+			return false;
+		const auto* pool=reinterpret_cast<const AVHWFramesContext*>(frame.hw_frames_ctx->data);
+		int64_t us;
+		return pool->device_ref && pool->device_ref->buffer==fOwner->hw_device_ctx->buffer
+			&& pool->device_ref->data==fOwner->hw_device_ctx->data
+			&& pool->sw_format==fExpected && pool->width==fWidth && pool->height==fHeight
+			&& decodedTime(frame,fOwner->pkt_timebase,us) && out.submit(us,&frame);
+	}
+
+private:
+	static VADisplay displayOf(const AVBufferRef* ref)
+	{
+		if (!ref || !ref->data || ref->size<sizeof(AVHWDeviceContext)) return nullptr;
+		const auto* device=reinterpret_cast<const AVHWDeviceContext*>(ref->data);
+		if (device->type!=AV_HWDEVICE_TYPE_VAAPI || !device->hwctx) return nullptr;
+		return static_cast<const AVVAAPIDeviceContext*>(device->hwctx)->display;
+	}
+
+	static VAProfile profile(AVCodecID codec, int id)
+	{
+		switch (codec) {
+			case AV_CODEC_ID_H264:
+				if (id==AV_PROFILE_H264_CONSTRAINED_BASELINE) return VAProfileH264ConstrainedBaseline;
+				if (id==AV_PROFILE_H264_MAIN) return VAProfileH264Main;
+				if (id==AV_PROFILE_H264_HIGH) return VAProfileH264High;
+				break;
+			case AV_CODEC_ID_HEVC:
+				if (id==AV_PROFILE_HEVC_MAIN) return VAProfileHEVCMain;
+				if (id==AV_PROFILE_HEVC_MAIN_10) return VAProfileHEVCMain10;
+				break;
+			case AV_CODEC_ID_VP9:
+				if (id==AV_PROFILE_VP9_0) return VAProfileVP9Profile0;
+				if (id==AV_PROFILE_VP9_2) return VAProfileVP9Profile2;
+				break;
+			case AV_CODEC_ID_AV1:
+				if (id==AV_PROFILE_AV1_MAIN) return VAProfileAV1Profile0;
+				break;
+			default: break;
+		}
+		return VAProfileNone;
+	}
+
+	static AVPixelFormat choose(AVCodecContext* codec, const AVPixelFormat* choices)
+	{
+		auto& gate=*static_cast<VaDecoder*>(codec->opaque);
+		// A new pool, including an implicit format retry after a libva
+		// failure, requires teardown and a fresh probe on another worker.
+		if (gate.fTried) {
+			gate.fExpected=AV_PIX_FMT_NONE;
+			return AV_PIX_FMT_NONE;
+		}
+		gate.fTried=true;
+		if (codec!=gate.fOwner || displayOf(codec->hw_device_ctx)!=gate.fDisplay
+			|| codec->hw_frames_ctx || codec->coded_width<=0 || codec->coded_height<=0
+			|| (codec->hwaccel_flags&AV_HWACCEL_FLAG_ALLOW_PROFILE_MISMATCH))
+			return AV_PIX_FMT_NONE;
+		while (*choices!=AV_PIX_FMT_NONE && *choices!=AV_PIX_FMT_VAAPI) ++choices;
+		if (*choices!=AV_PIX_FMT_VAAPI) return AV_PIX_FMT_NONE;
+		const bool ten=codec->sw_pix_fmt==AV_PIX_FMT_YUV420P10LE;
+		if (!ten && codec->sw_pix_fmt!=AV_PIX_FMT_YUV420P) return AV_PIX_FMT_NONE;
+		gate.fProbe=probeVaDecode(gate.fDisplay,gate.fCodecs,
+			profile(codec->codec_id,codec->profile),ten ? 10 : 8,
+			codec->coded_width,codec->coded_height);
+		if (!gate.fProbe.advertised()) return AV_PIX_FMT_NONE;
+		gate.fWidth=codec->coded_width;
+		gate.fHeight=codec->coded_height;
+		gate.fExpected=ten ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12;
+		return AV_PIX_FMT_VAAPI;
+	}
+
+	AVCodecContext* fOwner=nullptr;
+	uint32_t fCodecs=0;
+	int fWidth=0,fHeight=0;
+	AVPixelFormat fExpected=AV_PIX_FMT_NONE;
+	VADisplay fDisplay=nullptr;
+	VaProbe fProbe{VA_STATUS_ERROR_INVALID_CONFIG};
+	bool fTried=false;
+};
+
+}
+#endif

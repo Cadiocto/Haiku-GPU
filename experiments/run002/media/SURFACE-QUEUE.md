@@ -191,3 +191,87 @@ through a hardware decoder here. The next integration requires the native
 KMD, compatible iHD backend, verified per-profile capabilities and the
 player worker. Validate actual VCS retirement and compare decoded frames to
 independent references before claiming hardware playback.
+
+## TL12 compressed input and decoder negotiation
+
+[Run002VaDecoder.h](Run002VaDecoder.h) connects the existing VLD probe and
+playback adapters. It runs in a separate serialized decoder worker. The
+decoder owner supplies an initialized FFmpeg VA device and the codec mask
+previously checked on that native endpoint. Attach once to a new context
+with thread_count set to 1. The adapter reserves opaque and get_format for
+the lifetime of that context. Keep it alive until avcodec_free_context.
+
+The get_format callback checks the parsed stream profile, planar 4:2:0
+depth, coded size, offered formats and the exact device display. One pool
+per worker is supported. A changed format, a retry, unknown capabilities
+or a failed probe ends the hardware route. Inspect probe().retained and
+resolve outstanding config ownership before closing the display. Start
+a new worker for software fallback if necessary. After an accepted VA frame,
+configure VaPlayback with the decoder pool and call VaDecoder::submit.
+This checks the device, pool and allocation dimensions, then converts the
+reordered timestamp from packet units to microseconds with checked rounding.
+Missing best_effort_timestamp falls back to frame PTS. Negative, absent
+and overflowing times are rejected. The input owner retains failed frames.
+Only a successful handoff permits immediately dropping the input reference.
+Keep advancing the output and detach the front bitmap before shutdown.
+
+The isolated [Media Kit patch](video-pump.patch) now clears consumed packet
+metadata and resets drain state on seek. A plain chunk after a packet with
+metadata previously carried PTS 44000, flags 2, duration 24, position 210
+and stream 13 into a chunk with DTS 33000. The same extracted method now
+returns AV_NOPTS_VALUE, flags and duration zero, position −1 and stream zero.
+The unread packet remains intact on retry. An empty chunk, an impossible
+FFmpeg packet size and a failed packet allocation propagate an error.
+
+### Reproduce the worker test
+
+Use the same pinned FFmpeg and staged libva trees as above. The third
+argument adds compressed streams to the two-argument test. The host ffmpeg
+command must support libx264, libx265, libvpx-vp9 and libaom-av1.
+
+```sh
+bash experiments/run002/media/test-va-playback.sh ../ffmpeg ../os/src/libs/n150_va ../os
+bash experiments/run002/media/gmmlib/test-host.sh ../gmm
+bash experiments/run002/media/test-surface-queue.sh
+bash experiments/run002/media/test-surface-queue.sh --panel
+```
+
+The [stream harness](../../../tests/run002_va_streams.cpp) builds four
+patched AVCodecDecoder methods extracted from RenkuOS
+1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d. The chunk source uses libavformat.
+The output callback hands the frame to the VA worker in the harness.
+No Media Kit server or player is launched. The pinned FFmpeg build parses
+compressed Matroska streams and submits real picture and slice buffers to
+a synthetic libva driver. Its VLD callback records submissions. Its image
+callback stamps each surface with a synthetic pattern tied to submission
+order. It cannot verify decoded content or run a video engine.
+
+The Linux x86-64 run used FFmpeg 6.1.5, libva 2.22.0, GCC 14.2 and UBSan
+on the C++ harness. Seven 128×80 streams cover AVC High, HEVC Main/Main10,
+VP9 0/2 and AV1 Main 8/10. Each contains 16 pictures and a two-frame PTS gap.
+AVC and HEVC also exercise reordered pictures. The test counted 112 VLD
+submissions, 105 successful bitmap swaps in RAM, seven deliberately late
+drops and 124/124 returned decoder surfaces. Observed p95 for a worker
+iteration ranged from 204 to 977 µs across these small synthetic fixtures.
+Each iteration includes the packet pull, sync checks, transfer and timing
+decision. The sample includes one deliberately skipped conversion per
+stream. The clock for presentation decisions is simulated. Real-time
+playback, native VCS operation and panel latency remain unmeasured.
+
+### Surface budgets
+
+GmmLib 22.5.5 returned the following linear ADL-N allocations for 1920×1200
+on the Linux host. The last two columns project surface storage using the
+pool counts observed in this particular worker test.
+
+| Format | Y and UV pitch | UV offset | Bytes per allocation | 12 allocations | 20 allocations |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| NV12 | 1920 | 2304000 | 3457024 | 41484288 | 69140480 |
+| P010 | 3840 | 4608000 | 6914048 | 82968576 | 138280960 |
+
+These figures exclude tiled/CCS layout, AUX, work buffers, output queues
+and bitmap storage. Actual driver allocation must follow the negotiated
+pool and GMM layout. [Intel media-driver 24.4.4](https://github.com/intel/media-driver/blob/d3c30f6dddb43bd7b1b0a4d38a0d0ba47dda5726/media_driver/linux/gen12/ddi/media_sysinfo_g12.cpp#L539-L575)
+registers 46D4 under the ADL-N build flag. The native KMD, a compatible
+iHD transport and per-engine completion evidence are still required.
+The isolated worker does not change the Live image's hardware consumers.

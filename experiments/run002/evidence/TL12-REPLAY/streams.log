@@ -1,0 +1,12 @@
+#define CONFIG_H264_VAAPI_HWACCEL 1
+#define CONFIG_HEVC_VAAPI_HWACCEL 1
+#define CONFIG_VP9_VAAPI_HWACCEL 1
+#define CONFIG_AV1_VAAPI_HWACCEL 1
+PASS 18 gate cases: profile, mask, depth, bounds, thread, ownership, config cleanup failure, retries
+PASS synthetic VA h264 NV12 VLD=16 slice_bytes=8190 reorder_edges=5 displayed=15 injected_late=1 surfaces=20/20 worker_us_p50=76 p95=574
+PASS synthetic VA hevc NV12 VLD=16 slice_bytes=6364 reorder_edges=10 displayed=15 injected_late=1 surfaces=20/20 worker_us_p50=75 p95=359
+PASS synthetic VA vp9 NV12 VLD=16 slice_bytes=10227 reorder_edges=0 displayed=15 injected_late=1 surfaces=12/12 worker_us_p50=85 p95=209
+PASS synthetic VA av1 NV12 VLD=16 slice_bytes=8255 reorder_edges=0 displayed=15 injected_late=1 surfaces=20/20 worker_us_p50=77 p95=177
+PASS synthetic VA hevc P010 VLD=16 slice_bytes=6024 reorder_edges=10 displayed=15 injected_late=1 surfaces=20/20 worker_us_p50=100 p95=252
+PASS synthetic VA vp9 P010 VLD=16 slice_bytes=10177 reorder_edges=0 displayed=15 injected_late=1 surfaces=12/12 worker_us_p50=92 p95=375
+PASS synthetic VA av1 P010 VLD=16 slice_bytes=8222 reorder_edges=0 displayed=15 injected_late=1 surfaces=20/20 worker_us_p50=90 p95=226

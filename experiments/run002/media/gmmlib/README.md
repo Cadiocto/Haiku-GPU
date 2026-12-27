@@ -31,5 +31,5 @@ engines and backing, then qualify actual decoder output and fence ordering.
 Checkpoint 25 reads the Y and interleaved UV *lock* offsets and pitches for
 linear NV12/P010, not an estimated pitch-times-height total. It checks row
 extents, padding and non-overlap against the actual allocation size for 64×64,
-1918×1078, 1920×1080 and 3840×2160. This contract does not describe tiled/CCS
+1918×1078, 1920×1080, 1920×1200 and 3840×2160. This contract does not describe tiled/CCS
 surfaces, their GPU lifetime or iHD execution.

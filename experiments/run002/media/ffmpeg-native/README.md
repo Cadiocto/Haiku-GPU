@@ -26,3 +26,17 @@ mapping, cache, contexts, exec/retirement and media-engine support. Intel's
 specifies libva, libdrm and GmmLib for the upstream stack. Native RENKU transport
 is intentionally not advertised as Linux DRM; a stock iHD binary is not a
 compatible substitute.
+
+### Minimal AV1 link dependency
+
+The pinned [decoder](https://github.com/FFmpeg/FFmpeg/blob/a44ab44236a99ae26594fb3e14fe0c956210673d/libavcodec/av1dec.c)
+calls ff_av1_framerate. With the four decoders selected and unrelated
+parsers and filters disabled, the upstream Makefile omits av1_parse.o.
+The final executable link failed on that symbol. Building the missing unit
+also exposed an undeclared AVRational in av1_parse.h.
+[av1-minimal.patch](av1-minimal.patch) adds the object to the decoder and
+includes the defining rational header. The patch applies to disposable
+sources under the upstream FFmpeg license. Both stage.sh and the
+[compressed worker test](../SURFACE-QUEUE.md#reproduce-the-worker-test)
+apply it. The Linux test links and exercises the resulting codec library.
+A fresh target cross-link remains separate.

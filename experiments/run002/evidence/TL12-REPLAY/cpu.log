@@ -1,0 +1,16 @@
+PASS: nv12 probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=3439 (simulated clock, no display)
+PASS host software h264 profile=High 4:4:4 Predictive yuv420p nv12 96x64 frames=6
+PASS: nv12 probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=2914 (simulated clock, no display)
+PASS host software hevc profile=Main yuv420p nv12 96x64 frames=6
+PASS: nv12 probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=3359 (simulated clock, no display)
+PASS host software vp9 profile=Profile 0 yuv420p nv12 96x64 frames=6
+PASS: nv12 probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=1956 (simulated clock, no display)
+PASS host software av1 profile=Main yuv420p nv12 96x64 frames=6
+PASS: p010le probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=2064 (simulated clock, no display)
+PASS host software h264 profile=High 4:4:4 Predictive yuv420p10le p010le 96x64 frames=6
+PASS: p010le probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=2522 (simulated clock, no display)
+PASS host software hevc profile=Main 10 yuv420p10le p010le 96x64 frames=6
+PASS: p010le probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=3851 (simulated clock, no display)
+PASS host software vp9 profile=Profile 2 yuv420p10le p010le 96x64 frames=6
+PASS: p010le probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=3205 (simulated clock, no display)
+PASS host software av1 profile=Main yuv420p10le p010le 96x64 frames=6

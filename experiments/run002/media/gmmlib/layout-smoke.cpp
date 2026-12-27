@@ -25,7 +25,7 @@ int main()
 	auto* ctx=out.pGmmClientContext;
 	const GMM_RESOURCE_FORMAT formats[]{GMM_FORMAT_NV12,GMM_FORMAT_P010};
 	bool passed=true;
-	const unsigned sizes[][2]={{64,64},{1918,1078},{1920,1080},{3840,2160}};
+	const unsigned sizes[][2]={{64,64},{1918,1078},{1920,1080},{1920,1200},{3840,2160}};
 	for (unsigned i=0;i<2;++i) {
 		for (const auto& size:sizes) {
 			GMM_RESCREATE_PARAMS p{};
