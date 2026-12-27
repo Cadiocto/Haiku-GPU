@@ -1,0 +1,21 @@
+KERNEL_GGTT_CLIENT=ticketControl slot_offset=40 v4 bytes=72
+KERNEL_GGTT_CLIENT=park slot_offset=64 v4 bytes=72
+KERNEL_GGTT_CONTROL=claim/holds/return/neighbours selectors=0/1/2/3 provider=48
+PLATFORM_V6_CHAIN=qualified translation+56 handoff=128 park+32 original+120 engine begin held takeover+64
+TL12_SEAL=epoch-last capture, parked active one-shot, restore bracket, ack before unpark
+KERNEL_TAKEOVER=engine-mask GGC BAR0 BAR2 active stolen backing guards epoch token
+KERNEL_TICKET_PROOF=epoch owner remainder serial index counts scan slots original page=512
+GGTT_V4_CLOCK=PASS ticket=160 remainder=44 originals=48 scan=104 offer=192 remainder=28 deadline=32 originals=80 scan=136 grant_receipt=456 static_only
+GGTT_V4_INSTRUCTION_SITES=913
+HOST_FIXTURE_ONLY=PASS excludes ISO, panel open, SID, EFI, ioctl and runtime
+GGTT_V4_TABLE_NEGATIVE=19/19
+TL12_CONTRACT_NEGATIVE=6/6
+GGTT_V4_CLIENT_ABI_NEGATIVE=18/18
+GGTT_V4_INSTRUCTION_NEGATIVE=913/913
+GGTT_V4_LEGACY_NEGATIVE=12/12
+HOST_FIXTURE_NEGATIVE_ONLY=PASS
+TL12_PUBLICATION_STATIC=PASS reachable_sites=101 paths=managed_with_deadline
+TL12_PUBLICATION_ELF_NEGATIVE=33/33
+TL12_SEAL=epoch-last capture, parked active one-shot, restore bracket, ack before unpark
+TL12_SEAL_PATH_SITES 138
+TL12_RETURN_ELF_SITES 47 HOST_FIXTURE

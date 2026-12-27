@@ -1,0 +1,45 @@
+PASS TL12 patched caller and consumer, 90/270 cursor hole, pending damage, stale/empty/direct cursor held, mismatched layout, lock failure, 3 stock routes (host)
+PASS TL12 8 refused samples, 24 active pre-bind or partial binding drifts, no LOAD
+PASS TL12 624 linked sessions, 28 clean, 592 retained on drift, 4 lost LOAD receipts
+PASS TL12 72 fault pairs, clean capture refusal, malformed codes and false PASS, longest kernel frame 254 bytes
+PASS TL12 8 refused samples with clean teardown and 24 retained binding drifts
+PASS TL12 13 malformed suffixes, mismatched witness, partial logs and SID checks
+PASS TL12 72 synthetic binding=2 pairs in shell, Python and kernel-only reports
+PASS TL12 624 joined CLI/EARLY/RUN002/ROUTE/syslog sessions, 60 boundary/channel pairs, first failure and cleanup distinct
+PASS TL11 812 model sessions, five guarded stores, CTL/STOP, legacy, cancellation and retention
+PASS TL11 812 semantic MMIO captures and matching SID, shell/Python bundles
+PASS TL10 all 133 return sessions, CLI, V1-V4, shell capture and SID-joined syslog
+PASS native provider case 1 (simulated platform)
+PASS native provider case 4 (simulated platform)
+PASS native provider case 6 (simulated platform)
+PASS native provider case 23 (simulated platform)
+PASS native provider case 63 (simulated platform)
+PASS native provider case 64 (simulated platform)
+PASS bound RCS host model: 4 BO snapshots across 4K, 33 page permissions, producer close, 40 stale arm/retire tickets, 12 quarantine cases, no hardware submission
+PASS TL12 lost Copy acknowledgement, no read or retry, 9 exact CPU scrolls
+PASS TL12 ticket+generation Copy/Fill receipts, lost Copy ACK -> CPU, no second request or readback, moving cursor, cancellation, exact retired pixels
+PASS TL12 external CPU completion, PROT_NONE unknown/stale, alias, atomic rejection, cursor hole + overlapping damage and 90/270 generation changes
+PASS TL12 CPU scroll host RAM frames=32 exact=32 snapshot_bytes=9100204 -> 0 tiled_snapshot_us_p50=1413 p95=3423 directional_us_p50=356 p95=862
+PASS TL12 host RAM rotation=90 full frames=32 exact=32 stock_loop_us_p50=5347 p95=6870 completed_us_p50=2965 p95=3423 (no retrace)
+PASS TL12 host RAM rotation=270 full frames=32 exact=32 stock_loop_us_p50=5479 p95=9928 completed_us_p50=3706 p95=7919 (no retrace)
+PASS TL12 moving window CPU rotation=90 frames=48 exact=48 pitch=4800 union_us_p50=714 p95=1249 disjoint_us_p50=668 p95=1087 over_16667us=0 (host RAM, presentation copy only)
+PASS TL12 moving window CPU rotation=270 frames=48 exact=48 pitch=4800 union_us_p50=712 p95=1512 disjoint_us_p50=722 p95=1346 over_16667us=0 (host RAM, presentation copy only)
+PASS TL12 external CPU completion, PROT_NONE unknown/stale, alias, atomic rejection, cursor hole + overlapping damage and 90/270 generation changes
+PASS TL12 CPU scroll host RAM frames=32 exact=32 snapshot_bytes=9100204 -> 0 tiled_snapshot_us_p50=1566 p95=2430 directional_us_p50=363 p95=548
+PASS TL12 host RAM rotation=90 full frames=32 exact=32 stock_loop_us_p50=5083 p95=7901 completed_us_p50=3893 p95=6694 (no retrace)
+PASS TL12 host RAM rotation=270 full frames=32 exact=32 stock_loop_us_p50=5057 p95=6353 completed_us_p50=3859 p95=4419 (no retrace)
+PASS TL12 moving window CPU rotation=90 frames=48 exact=48 pitch=4800 union_us_p50=682 p95=916 disjoint_us_p50=610 p95=858 over_16667us=0 (host RAM, presentation copy only)
+PASS TL12 moving window CPU rotation=270 frames=48 exact=48 pitch=4800 union_us_p50=678 p95=945 disjoint_us_p50=598 p95=1041 over_16667us=0 (host RAM, presentation copy only)
+PASS: native reservation policy checks 17408 pages and rejects an interior allocator page
+combined host exit=0; all seven independent simulated refusals observed
+Linux host only. No target build, QEMU boot, laptop, firmware, or GPU activity.
+CP37D_BCS0_STAGING=PASS
+RENKUOS_SOURCE=1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+CP37D_BCS0_STAGE=1
+RENKUOS_SOURCE=1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+IMAGE_TARGET=@minimum-anyboot
+IMAGE_LABEL=N150CandidateLab
+OWNER=CandidateBootExercise
+SECONDARY_RENDER_OWNER=excluded
+RCS=excluded
+BUFFERLAB=excluded

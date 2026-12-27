@@ -423,7 +423,7 @@ def check_limit(label, size, limit=CHAIN_LIMIT):
 
 
 def return_entries(review, platform):
-    """Check linked code, not just v5 strings. Each entry must have a body."""
+    """Check linked code, not just module names. Each entry must have a body."""
     functions = []
     for module, name, suffix in (
             (review, "NativeGpuMmio::returnProof", ", n150_copy::BcsReturn&)"),
@@ -437,6 +437,38 @@ def return_entries(review, platform):
             raise ValueError(f"wrong return ABI for {fn}")
         functions.append(fn)
     return functions
+
+
+PLATFORM = b"generic/n150_platform_46d4_contract/v"
+PROFILE = b"generic/n150_offscreen_review/candidate_46d4_profile/v"
+
+
+def private_versions(review, platform):
+    """Match both ends. A valid marker alongside a stale fallback is a failure."""
+    for module, data, prefix, version in (
+            ("provider", platform, PLATFORM, b"6"),
+            ("consumer", review, PLATFORM, b"6"),
+            ("profile", review, PROFILE, b"5")):
+        found = [s.split(b"\0", 1)[0] for s in data.split(prefix)[1:]]
+        if not found or set(found) != {version} or prefix + version + b"\0" not in data:
+            raise ValueError(f"{module}: missing or mixed private ABI")
+
+
+def preimage_edges(platform):
+    """Prove reachable calls in park(), instead of accepting unused methods."""
+    park = symbol(platform, "(anonymous namespace)::park")
+    if not park.endswith("(void*, unsigned long, n150_copy::ParkPurpose, n150_copy::BcsReturn const*)"):
+        raise ValueError("unexpected park callback ABI")
+    result = []
+    for method in ("saveOriginal", "sealReturn"):
+        target = symbol(platform, "n150_copy::NativeEnginePark::" + method)
+        if not target.endswith("(unsigned long)"):
+            raise ValueError("unexpected epoch ABI " + method)
+        sites = [pc for pc, name, *_ in platform[park]["calls"] if name == target]
+        if len(sites) != 1:
+            raise ValueError("expected one reachable call to " + method)
+        result.append((method, sites[0]))
+    return result
 
 
 def main(root):
@@ -460,6 +492,9 @@ def main(root):
         print("  excluded_imports=" + ",".join(sorted(external)))
         check_limit(name, largest)
 
+    private_versions(*[(Path(root) / NAMES[i]).read_bytes() for i in (0, 3)])
+    for name, pc in preimage_edges(modules[3]):
+        print(f"  TL12_PREIMAGE_EDGE=park -> {name} pc={pc:#x}")
     for fn in return_entries(modules[0], modules[3]):
         print(f"  TL10_RETURN_ENTRY={fn}")
     probe = symbol(modules[0], "::probe")

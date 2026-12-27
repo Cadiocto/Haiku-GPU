@@ -21,6 +21,32 @@ def graph(lines):
 
 
 class NativeStack(unittest.TestCase):
+    def test_both_private_endpoints(self):
+        provider = audit.PLATFORM + b"6\0"
+        profile = audit.PROFILE + b"5\0"
+        audit.private_versions(provider + profile, provider)
+        for index, value in enumerate((provider, profile, provider)):
+            for bad in (b"", value[:-2] + b"4\0", value + value[:-2] + b"4\0",
+                        value[:-1] + b"0\0", value[:-1]):
+                with self.subTest(index=index, bad=bad), self.assertRaises(ValueError):
+                    parts = [provider, profile, provider]
+                    parts[index] = bad
+                    audit.private_versions(parts[0] + parts[1], parts[2])
+
+    def test_capture_and_seal_edges(self):
+        park = "(anonymous namespace)::park(void*, unsigned long, n150_copy::ParkPurpose, n150_copy::BcsReturn const*)"
+        targets = ["n150_copy::NativeEnginePark::" + x + "(unsigned long)"
+                   for x in ("saveOriginal", "sealReturn")]
+        calls = [(n, symbol, 8, False, "local") for n, symbol in enumerate(targets)]
+        graph = {name: {} for name in targets}
+        graph[park] = {"calls": calls}
+        self.assertEqual(audit.preimage_edges(graph), [("saveOriginal", 0), ("sealReturn", 1)])
+        for i in range(2):
+            for bad in (calls[i:i+1], calls + [calls[i]]):
+                graph[park] = {"calls": bad}
+                with self.assertRaises(ValueError):
+                    audit.preimage_edges(graph)
+
     def test_return_abi(self):
         review = {"n150_copy::" + name: {} for name in (
             "NativeGpuMmio::returnProof(unsigned long, n150_copy::BcsReturn&)",
