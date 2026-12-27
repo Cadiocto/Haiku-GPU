@@ -96,7 +96,7 @@ public:
 	NativeGpuMmio& operator=(const NativeGpuMmio&) = delete;
 	int32_t open(uint64_t epoch,GgttSpan allowed,bool allowColdMode=false);
 	void requireWindowOwner(const BcsOriginal* image=nullptr) { fManaged=true; fImage=image; }
-	bool releaseReady(uint64_t) const;
+	bool releaseReady(uint64_t);
 	bool managed() const { return fManaged; }
 	const char* chooseWindow(uint64_t,GgttSpan&,GgttSpan,const GgttSpan*,size_t,
 		const GgttProvider*,bool (&)[4096],GgttDiscovery&,WindowTrace&,GgttPlan&);
@@ -121,6 +121,8 @@ public:
 	bool restore();
 	int32_t close();
 private:
+	int32_t closeDevice(bool keepGt);
+	int32_t dropGt();
 	static bool ioHeld(void*);
 	static bool ioRead(void*,uint64_t,uint64_t&);
 	static bool ioWrite(void*,uint64_t,uint64_t);
@@ -195,7 +197,14 @@ private:
 	// These are kernel-private, stable until the running job is released.
 	// Neither diagnostics nor the client can supply addresses or a token.
 	using Trace=SubmissionTrace;
-	SubmissionTrace fSubmit{};
+	mutable SubmissionTrace fSubmit{};
+	GtFault::Phase fGtPhase=GtFault::Capture;
+	bool gtClean(GtFault::Phase,Trace::Stage store=Trace::None) const;
+	// A platform park can observe the shared fault before this view
+	// gets another read. Preserve the earlier reason on a failed retry.
+	bool failReturn(Trace::Stage stage,Trace::Reason fallback) {
+		return fSubmit.fail(stage,fImage && fImage->gt.failed() ? Trace::GtFault:fallback);
+	}
 	uint32_t fInitialSq[16]{},fExpectedSq[16]{};
 	uint32_t fEntryStatus=0;
 	void* fGuc=nullptr;

@@ -24,7 +24,7 @@ struct SubmissionTrace {
 		RingTail, RingControl, RingMode, Hwsp, Csb, Queue, Active, Unreadable,
 		Eir, Esr, ModeChanged, IdleLost, Stopped, Pte, Binding, Engine,
 		NoReceipt, RetireFailed, ParkFailed, DetachFailed, RestoreFailed,
-		ReleaseFailed, SqBusy, SqChanged, Content, RingEndpoint
+		ReleaseFailed, SqBusy, SqChanged, Content, RingEndpoint, GtFault
 	};
 	uint32_t mode=Unknown, initialStop=0, stage=None, reason=Ok;
 	uint32_t words=0, attempted=0, confirmed=0, retired=0;
@@ -73,9 +73,9 @@ inline const char* submissionReasonName(uint32_t reason)
 		"hwsp","csb","queue","active","unreadable","eir","esr","mode_changed",
 		"idle_lost","stopped","pte","binding","engine","no_receipt","retire_failed",
 		"park_failed","detach_failed","restore_failed","release_failed","sq_busy",
-		"sq_changed","content","ring_endpoint"};
-	static_assert(sizeof(names)/sizeof(*names)==SubmissionTrace::RingEndpoint+1);
-	return reason<=SubmissionTrace::RingEndpoint ? names[reason] : "invalid";
+		"sq_changed","content","ring_endpoint","gt_fault"};
+	static_assert(sizeof(names)/sizeof(*names)==SubmissionTrace::GtFault+1);
+	return reason<=SubmissionTrace::GtFault ? names[reason] : "invalid";
 }
 inline const char* submissionReturnPhase(uint32_t code)
 {

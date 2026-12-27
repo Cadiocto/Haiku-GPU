@@ -105,6 +105,10 @@ bool NativeEnginePark::powerState() const
 {
 	if (fLost || gKernelShutdown
 		|| !ack(read(0x130044),true) || !ack(read(0xd84),true)) return false;
+	// Gen12LP GEN12_RING_FAULT_REG is on the read-only GT page. No
+	// clearing of inherited or new faults, including during recovery.
+	const auto step=fGtPhase==GtFault::Park ? fImage.gt.returnStep:fGtPhase;
+	if (!fImage.gt.observe(step,read(GtFault::reg))) return false;
 	const uint32_t guc=read(0xc000),dma=read(0xc314);
 	return guc!=UINT32_MAX && (guc&1) && dma!=UINT32_MAX && !(dma&1)
 		&& read(0x913c)==fFuse.geometryDss && read(0x9140)==fFuse.mediaDisable;
@@ -178,10 +182,12 @@ bool NativeEnginePark::saveOriginal(uint64_t e)
 		return false;
 	}
 	if (cold && !adopt(next)) return fImage.reject(O::Activate,O::Engine);
+	next.gt=fImage.gt;
 	next.epoch=0;
 	fImage=next;
 	fImage.epoch=e;
 	fPhase=O::Activate;
+	fGtPhase=GtFault::Bind;
 	return true;
 }
 bool NativeEnginePark::resetIdle() const
@@ -200,6 +206,8 @@ bool NativeEnginePark::resetCopy(BcsOriginal& image,uint64_t startTime)
 	constexpr uint32_t prefetch=0x400,blt=4;
 	ParkWait wait{fClock,startTime};
 	const auto phase=[&](uint32_t n) {
+		fGtPhase=n<4 ? GtFault::Handshake : n==4 ? GtFault::Round1
+			: n==5 ? GtFault::Round2 : GtFault::Stabilize;
 		image.coldSnapshot=(image.coldSnapshot&0xfffff)|(n<<20);
 		fImage.coldSnapshot=image.coldSnapshot;
 	};
@@ -380,6 +388,7 @@ bool NativeEnginePark::resetCopy(BcsOriginal& image,uint64_t startTime)
 	if (!poll(mi,kStop|kIdle,kStop|kIdle,1000) || !permit() || *mode!=now
 		|| !resetIdle() || !unmodified()) return false;
 	phase(9);
+	fGtPhase=GtFault::Mode;
 	return true;
 }
 
@@ -442,6 +451,7 @@ bool NativeEnginePark::adopt(BcsOriginal& image)
 		|| !wait.sample() || !fAdmit(fEpoch) || !neighbours() || !unchanged()
 		|| read(0x22234)!=image.status || *mask!=image.workingMask || read(reg)!=image.graphics) {
 		fLost=true;
+		if (fImage.gt.failed()) return false;
 		fImage.switchFailure=O::Preimage;
 		return fImage.reject(O::Activate,O::Hws);
 	}
@@ -461,6 +471,7 @@ bool NativeEnginePark::adopt(BcsOriginal& image)
 	// Only the mode-change boundary can expose the wider reset pointer.
 	// An entry 0xf00f is still rejected. Pin all bits before the first seed.
 	if (!wait.sample() || !safe() || !neighbours()) { fLost=true; return false; }
+	fGtPhase=GtFault::Seed;
 	const auto resetPtr=image.cursor;
 	const auto switched=*csb&0xffff;
 	fImage.reset.modeCsb=switched;
@@ -535,6 +546,7 @@ bool NativeEnginePark::adopt(BcsOriginal& image)
 bool NativeEnginePark::sealReturn(uint64_t e)
 {
 	fPhase=BcsOriginal::Vtd;
+	fGtPhase=GtFault::Return;
 	if (!e || e!=fEpoch || fSealed || !fRetired.valid(e) || fOriginalMode
 		|| !held(true) || !original()) return false;
 	fSealed=true;
@@ -619,6 +631,9 @@ bool NativeEnginePark::begin(const NativeScanoutInfo& scan,uint64_t epoch,bool (
 	} else if (fRetired.epoch && (epoch!=fRetired.epoch || !fOriginalMode))
 		return false;
 	fHeld=owner; fEpoch=epoch; status.phase=N150_GT;
+	fGtPhase=fPhase==BcsOriginal::Cache ? GtFault::Close
+		: retired ? GtFault::Park : fPhase==BcsOriginal::Vtd ? GtFault::Return
+		: GtFault::Capture;
 	// A failed acquisition before STOP can be rolled back: finish() reverses
 	// any media wake requests already completed, then removes only mappings.
 	// Once a request/STOP becomes uncertain fLost prevents this cleanup.
@@ -689,7 +704,10 @@ bool NativeEnginePark::finish()
 {
 	if (fLost || (fArmed && !held(true))) return false;
 	const bool verifyStop=fArmed && fImage.epoch;
-	if (verifyStop && fPhase==BcsOriginal::Vtd) fPhase=BcsOriginal::Resume;
+	if (verifyStop && fPhase==BcsOriginal::Vtd) {
+		fPhase=BcsOriginal::Resume;
+		fGtPhase=GtFault::Return;
+	}
 	if (fArmed && fRetired.epoch && !fOriginalMode) {
 		if (!fSealed) { fLost=true; return false; }
 		// Neither CTL outcome authorizes a return to Legacy. oldGraphics

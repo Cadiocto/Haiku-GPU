@@ -192,7 +192,10 @@ int32_t NativeCopySession::stop()
 	fReady=false;
 	const auto retained=[&](status_t status) {
 		if (fMmio.fLoadConfirmed && !fMmio.fSubmit.retired) fMmio.pollFailure();
-		fMmio.fSubmit.fail(SubmissionTrace::Release,SubmissionTrace::ReleaseFailed);
+		if (fMmio.fImage && fMmio.fImage->gt.failed()
+			&& fMmio.fImage->gt.phase<=GtFault::Bind)
+			fMmio.fSubmit.fail(SubmissionTrace::Admission,SubmissionTrace::GtFault);
+		fMmio.failReturn(SubmissionTrace::Release,SubmissionTrace::ReleaseFailed);
 		fDma.reportFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_CLEANUP_FAILED,status);
 		fDma.reportCleanup(status);
 		return B_BUSY;
@@ -204,9 +207,15 @@ int32_t NativeCopySession::stop()
 		if (!fDma.enter(fEpoch,true)) return retained(B_BUSY);
 		status_t status=fController.queue().retryCleanup()==JobStatus::Ready ? B_OK:B_BUSY;
 		if (status==B_OK) status=fTopology.close();
-		if (status==B_OK) status=fMmio.close();
+		// No GT read is allowed after dropping the GT request. Carry
+		// only the read-only view through cache rollback. An early
+		// refusal before activation still permits a no-work unwind.
+		auto* gt=fMmio.fImage && fMmio.fImage->epoch ? &fMmio.fImage->gt:nullptr;
+		if (status==B_OK) status=fMmio.closeDevice(gt!=nullptr);
 		if (status==B_OK) status=fCache.close();
-		if (status==B_OK) status=fWake.release(fEpoch,true);
+		if (status==B_OK) status=fWake.release(fEpoch,true,
+			static_cast<const volatile uint32_t*>(fMmio.fGuc),gt);
+		if (status==B_OK) status=fMmio.dropGt();
 		const bool safe=fDma.leave(fEpoch,true);
 		if (status!=B_OK || !safe) return retained(status!=B_OK ? status:B_BUSY);
 		fDevicesReleased=true;

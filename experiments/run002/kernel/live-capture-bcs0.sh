@@ -161,6 +161,40 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			done
 			printf '%s\n' "$row"
 		)
+		# Match the fixed-width GT field against the independent submission.
+		# No numeric conversion of hex text or zero-prefixed decimal stages.
+		n150_gt_valid() (
+			[ "${#gt}" = 11 ] || return 1
+			case "$gt" in *[!0-9a-f]*) return 1 ;; esac
+			tag=${gt%????????}
+			step=${tag#?}
+			raw=${gt#???}
+			case "$gt" in
+				00000000000) [ "$sample:$attempt" = 0:0 ] || return 1 ;;
+				*)
+					case "$step" in 0[1-9]|1[0-8]) ;; *) return 1 ;; esac
+					case "$raw" in
+						ffffffff) kind=4 ;;
+						*[02468ace]) kind=1 ;;
+						*) if [ "$step" = 01 ]; then kind=2; else kind=3; fi ;;
+					esac
+					[ "$tag" = "$kind$step" ] || return 1 ;;
+			esac
+			case "$tag:$attempt" in
+				[234]0?:1|[234]1[01]:1|?1[23]:0) return 1 ;;
+			esac
+			case "$sample:$tag" in
+				1:[234]01|2:[234]0[1-7]) return 1 ;;
+			esac
+			# A failed cleanup prevents per-job verdicts. The subsequent
+			# owner close can still fail after both checks are recorded.
+			case "$claims:$tag:$stage" in
+				0:*|1:?18:*|1:117:release) ;;
+				*) return 1 ;;
+			esac
+			case "$reason:$tag" in gt_fault:[01]*) return 1 ;; esac
+			[ "$returned" != ok ] || [ "$tag" = 118 ]
+		)
 		# Compare the read-only, session-bound snapshot with the terminal
 		# kernel record. Whitelist both copies before printing anything.
 		n150_submission_summary() (
@@ -168,6 +202,9 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			[ "$submission_line" = "submission_v1=valid sid=$session $1" ] || return 1
 			IFS=' '
 			input=$1
+			# The first call validates the CLI before syslog is available.
+			# Only the kernel pass can cross-check the actual GT observation.
+			gt=${2-}
 			set -- $input
 			[ "$#" = 16 ] || return 1
 			mode=${1#mode=} init=${2#init_stop=} stage=${3#stage=} reason=${4#reason=}
@@ -192,7 +229,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			case "$reason" in
 				none|legacy_unsupported|owner|clock|ring_valid|ring_start|ring_head|ring_tail|ring_control|ring_mode|ring_endpoint) ;;
 				hwsp|csb|queue|active|unreadable|eir|esr|mode_changed|idle_lost|stopped|pte|binding|engine|no_receipt) ;;
-				retire_failed|park_failed|detach_failed|restore_failed|release_failed|sq_busy|sq_changed|content) ;;
+				retire_failed|park_failed|detach_failed|restore_failed|release_failed|sq_busy|sq_changed|content|gt_fault) ;;
 				*) return 1 ;;
 			esac
 			for flag in "$init" "$attempt" "$posted" "$retired" "$sampled" "$stop" "$idle" "$cancel" "$sq"; do
@@ -227,6 +264,20 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					[ "$posted" = 1 ] && { [ "$9" = verified_mask=0 ] || [ "$retired" = 1 ]; } || return 1 ;;
 				*) return 1 ;;
 			esac
+			claims=0
+			case "$4:$6:$9" in
+				copy_status=[89]:*|*:color_fill_status=[89]:*|*:*:verified_mask=[123])
+					claims=1
+					[ "$retired:$pte:$sq" = 1:7/7:1 ] || return 1
+					case "$mode" in execlists|leg_ok0|leg_ok1) ;; *) return 1 ;; esac
+					case "$stage" in none|release) ;; *) return 1 ;; esac
+					case "$v3_line" in *' dma_transition=RESTORED '*) ;; *) return 1 ;; esac ;;
+			esac
+			if [ -n "$gt" ]; then
+				n150_gt_valid || return 1
+			elif [ "$reason" = gt_fault ]; then
+				[ -n "$telemetry" ] || return 1
+			fi
 			case "$v3_line" in
 				*' dma_transition=NOT_STARTED '*) [ "$installed" = 0 ] || return 1 ;;
 				*) [ "$reason" != legacy_unsupported ] || return 1 ;;
@@ -248,7 +299,8 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				ring_start|ring_head|ring_tail|ring_control|ring_endpoint) [ "$ring" = 2 ] || return 1 ;;
 			esac
 			case "$mode:$stage:${fault-}:$reason" in
-				leg*:admission:activate.*:owner|leg*:admission:activate.*:clock) [ "$mode" = legacy ] || [ "$mode" = leg_init ] || return 1 ;;
+				leg*:admission:activate.*:owner|leg*:admission:activate.*:clock|leg*:admission:activate.*:gt_fault)
+					[ "$mode" = legacy ] || [ "$mode" = leg_init ] || return 1 ;;
 				leg*:admission:activate.*:queue|leg*:admission:activate.*:ring_mode|leg*:admission:activate.*:binding|leg*:admission:activate.*:mode_changed)
 					[ "$mode" = leg_init ] || return 1 ;;
 			esac
@@ -259,6 +311,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					case "$v3_line" in *' dma_transition=NOT_STARTED '*) ;; *) return 1 ;; esac
 					case "$reason:$fault" in
 						engine:capture.image|engine:*.hws|engine:*.csb|engine:*.sq|engine:*.engine|owner:activate.engine) ;;
+						gt_fault:capture.image|gt_fault:capture.engine|gt_fault:activate.engine) ;;
 						*) return 1 ;;
 					esac ;;
 			esac
@@ -270,7 +323,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					case "$v3_line" in *' dma_transition=NOT_STARTED '*) ;; *) return 1 ;; esac
 					case "$reason:${fault-}" in
 						binding:activate.hws|binding:activate.sq|binding:activate.csb) ;;
-						mode_changed:activate.engine|queue:activate.engine|ring_mode:activate.engine|owner:activate.engine|clock:activate.engine) ;;
+						mode_changed:activate.engine|queue:activate.engine|ring_mode:activate.engine|owner:activate.engine|clock:activate.engine|gt_fault:activate.engine) ;;
 						*) return 1 ;;
 					esac ;;
 				leg_exec)
@@ -535,7 +588,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				expected=$(n150_expect_final "$ledger_line") || return 1
 				n150_expect_views || return 1
 			fi
-			origin= sample= build=
+			origin= sample= build= gt=
 			if [ -n "$telemetry" ]; then
 				n150_telemetry_valid && [ -n "$submission_line" ] || return 1
 				build=${telemetry#candidate_telemetry=14 build=}
@@ -617,9 +670,9 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					'n150_origin '*)
 						[ "$state" = origin ] || return 1
 						set -- $body
-						[ "$#" = 5 ] || return 1
-						sample=${4#sample=} park=${5#park=}
-						[ "${#park}" = 20 ] || return 1
+						[ "$#" = 6 ] || return 1
+						sample=${4#sample=} park=${5#park=} gt=${6#gt=}
+						[ "${#park}" = 20 ] && [ "${#gt}" = 11 ] || return 1
 						case "$park" in *[!0-9a-f]*) return 1 ;; esac
 						case "$park" in
 							00000000000000000000|01?00000000000000000|03??0000000000000000|07??????000000000000|0f??????????????0000|1f*) ;;
@@ -636,12 +689,12 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							0:00*|1:*|2:1f[23][023]*) ;;
 							*) return 1 ;;
 						esac
-						origin="origin tl=14 build=$build sample=$sample park=$park"
+						origin="origin tl=14 build=$build sample=$sample park=$park gt=$gt"
 						[ "$body" = "n150_$origin" ] || return 1
 						state=submission ;;
 					'n150_submission '*)
 						[ "$state" = submission ] || return 1
-						submission=$(n150_submission_summary "${body#n150_submission }") || return 1
+						submission=$(n150_submission_summary "${body#n150_submission }" "$gt") || return 1
 						state=timing ;;
 					'n150_cold '*)
 						[ "$state" = timing ] && [ -z "$cold" ] || return 1

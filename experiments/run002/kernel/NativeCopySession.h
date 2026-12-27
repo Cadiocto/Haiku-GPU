@@ -27,7 +27,7 @@ public:
 	int32_t stop();
 	const LegacyEntry& legacyEntry() const { return fMmio.fLegacy; }
 	bool originals(uint64_t e) { return fMmio.originals(e); }
-	bool releaseReady(uint64_t e) const { return fMmio.releaseReady(e); }
+	bool releaseReady(uint64_t e) { return fMmio.releaseReady(e); }
 	void requireWindowOwner(const GgttProvider* rights,const BcsOriginal* original) {
 		fMmio.requireWindowOwner(original);
 		fController.bindWindowOwner(rights);
@@ -50,7 +50,13 @@ public:
 		if (fMmio.fImage) {
 			auto& x=result.submission;
 			const auto& image=*fMmio.fImage;
+			result.gt=image.gt;
 			x.returnFault(image.fault);
+			// A later recovery failure must not overwrite an earlier
+			// submission or return failure. Early park precedes the writer.
+			if (image.gt.failed() && image.gt.phase<=GtFault::Seed
+				&& (!image.fault || image.fault==11 || image.fault==15 || image.fault==95))
+				x.fail(SubmissionTrace::Admission,SubmissionTrace::GtFault);
 			if (x.mode==SubmissionTrace::Legacy) {
 				result.coldSnapshot=image.coldSnapshot;
 				result.reset=image.reset;
@@ -66,7 +72,8 @@ public:
 						// No proof that the mode store took effect.
 						// Activation precedes any publication or cleanup.
 						x.stage=SubmissionTrace::Admission;
-						x.reason=image.switchFailure==BcsOriginal::Expired ? SubmissionTrace::Clock
+						x.reason=image.gt.failed() && image.fault==95 ? SubmissionTrace::GtFault
+							: image.switchFailure==BcsOriginal::Expired ? SubmissionTrace::Clock
 							: image.switchFailure==BcsOriginal::Revoked ? SubmissionTrace::Owner
 							: image.switchFailure==BcsOriginal::Status ? SubmissionTrace::Queue
 							: image.switchFailure==BcsOriginal::Ring ? SubmissionTrace::RingMode

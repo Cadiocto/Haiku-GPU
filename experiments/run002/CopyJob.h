@@ -53,6 +53,8 @@ struct JobPlatform {
 	bool (*noteRetirement)(void*,uint64_t epoch) = nullptr;
 	// Invoked exactly once after retirement, with all mappings still live.
 	bool (*parkRetired)(void*,uint64_t epoch) = nullptr;
+	// Final bounded sample, under the poll pin after the last clock.
+	bool (*confirmRetirement)(void*) = nullptr;
 };
 
 // Optional synchronous callback, never retained in the device queue.

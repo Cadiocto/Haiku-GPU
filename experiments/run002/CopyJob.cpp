@@ -305,6 +305,8 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 	// A clock frozen across the whole dispatch and verification gives
 	// no evidence that the deadline has been respected.
 	if (proved<ended || proved<=fSubmitClock || proved>=fDeadline) return quarantine();
+	if (fPlatform.confirmRetirement && !fPlatform.confirmRetirement(fPlatform.cookie))
+		return quarantine();
 	out = verify;
 	if (!fLifetime.retire(fTicket,true,true,true,true)) return quarantine();
 	// Only successful retirement turns the last observation into a

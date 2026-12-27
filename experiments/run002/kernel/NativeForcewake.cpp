@@ -5,6 +5,7 @@
 #include <kernel.h>
 #include <vm/vm_page.h>
 #include "NativeForcewake.h"
+#include "BcsDeviceState.h"
 #include "ScanoutGgtt.h"
 #include "NativeMmioPage.h"
 
@@ -52,11 +53,20 @@ bool NativeForcewake::ack(unsigned i,bool& enabled)
 	return live();
 }
 
-bool NativeForcewake::step(unsigned i,bool set)
+bool NativeForcewake::step(unsigned i,bool set,const volatile uint32_t* gt,GtFault* fault)
 {
 	if (i>=2 || !live()) return false;
 	const uint64_t start=uint64_t(system_time());
 	if (!clock().observe(start) || start>uint64_t(INT64_MAX)-50000) return false;
+	// After the last clock and owner callbacks sample VALID under
+	// the GT ACK immediately before each release (Render, then GT).
+	if (!set && fault) {
+		uint32_t ackGt;
+		if (!gt || !live() || !readRegister(kAckPage[0],kAck[0],ackGt)
+			|| (ackGt&0x8001)!=1
+			|| !fault->observe(GtFault::Close,gt[(GtFault::reg-0xc000)/4])) return false;
+		if (!i) fault->finalAck=true;
+	}
 	if (set) ++fAttempts; // uncertain posted store cannot be treated as untouched
 	if (!writeRegister(0,kReq[i],set ? 0x10001 : 0x10000)) return false;
 	// Even a stopped timer or interrupted snooze cannot allow unlimited polling.
@@ -121,7 +131,8 @@ bool NativeForcewake::held(uint64_t epoch)
 	return true;
 }
 
-int32_t NativeForcewake::release(uint64_t epoch,bool knownIdle)
+int32_t NativeForcewake::release(uint64_t epoch,bool knownIdle,
+	const volatile uint32_t* gt,GtFault* fault)
 {
 	if (!fEpoch) return B_OK;
 	if (epoch!=fEpoch || fLost) return B_BUSY;
@@ -129,7 +140,10 @@ int32_t NativeForcewake::release(uint64_t epoch,bool knownIdle)
 	if (!knownIdle || !held(epoch)) return B_BUSY;
 	if (!clock().observe(uint64_t(system_time()))) { fLost=true; return B_TIMED_OUT; }
 	for (unsigned n=2;n>0;--n)
-		if (!step(n-1,false)) { fLost=true; return B_TIMED_OUT; }
+		if (!step(n-1,false,gt,fault)) {
+			fLost=true;
+			return fault && fault->failed() ? B_BUSY:B_TIMED_OUT;
+		}
 	for (unsigned i=0;i<2;++i) {
 		bool set;
 		if (!ack(i,set) || set) { fLost=true; return B_BUSY; }

@@ -289,8 +289,8 @@ bool NativeTranslatedDma::cachePolicyParked()
 	return e && fReady && fCacheParkAttempted && fCacheParked && !fAttached
 		&& (fRegisters.state()==VtdRegisterLease::Armed
 			|| (fRecoveryDepth && fRegisters.state()==VtdRegisterLease::Restored))
-		&& fScope.routeStillHeld(e) && fHandoff.parked(fHandoff.cookie,e)
-		&& (fRecoveryDepth || workAllowed());
+		&& fScope.routeStillHeld(e) && (fRecoveryDepth || workAllowed())
+		&& fHandoff.parked(fHandoff.cookie,e);
 }
 
 bool NativeTranslatedDma::unparkAfterCachePolicy()

@@ -45,6 +45,7 @@ private:
 	BcsOriginal fImage{};
 	BcsOriginal fFirmware{}; // immutable after the pre-reset capture, never restored
 	BcsOriginal::Phase fPhase=BcsOriginal::Capture;
+	GtFault::Phase fGtPhase=GtFault::Capture;
 	bool fSampled=false;
 	bool fSealed=false;
 	bool original() const;

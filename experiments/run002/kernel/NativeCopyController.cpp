@@ -81,6 +81,10 @@ JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 			return owner.fAuthority.scanoutUnchanged(owner.fAuthority.cookie,epoch)
 				&& owner.fMmio.markRetired();
 		}};
+	ops.confirmRetirement=[](void* c) {
+		auto& m=static_cast<NativeCopyController*>(c)->fMmio;
+		return m.gtClean(GtFault::Retire);
+	};
 	if (self->fDma.beginReturn) ops.parkRetired=[](void* c,uint64_t epoch) {
 		auto& d=*static_cast<NativeCopyController*>(c);
 		auto& dma=d.fDma;
@@ -90,7 +94,7 @@ JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 		BcsReturn r{};
 		if (dma.returnHeld && d.fMmio.returnProof(epoch,r) && dma.beginReturn(dma.cookie,r)
 			&& dma.returnHeld(dma.cookie,epoch) && d.fMmio.confirmPark(r)) return true;
-		d.fMmio.fSubmit.fail(SubmissionTrace::Park,SubmissionTrace::ParkFailed);
+		d.fMmio.failReturn(SubmissionTrace::Park,SubmissionTrace::ParkFailed);
 		dma.reportFailure(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
 		return false;
 	};
@@ -192,8 +196,8 @@ bool NativeCopyController::restore(void* c)
 	auto& m=d.fMmio;
 	if (m.fManaged && m.fHwsp.installed() && !m.fObservedRetired
 		&& !m.parkWithdrawal(d.fDma)) return false;
-	if (!m.detachEngine()) return m.fSubmit.fail(SubmissionTrace::Detach,SubmissionTrace::DetachFailed);
-	if (!d.fStage.restore()) return m.fSubmit.fail(SubmissionTrace::Restore,SubmissionTrace::RestoreFailed);
+	if (!m.detachEngine()) return m.failReturn(SubmissionTrace::Detach,SubmissionTrace::DetachFailed);
+	if (!d.fStage.restore()) return m.failReturn(SubmissionTrace::Restore,SubmissionTrace::RestoreFailed);
 	m.fGlobal=nullptr;
 	m.fRefresh=nullptr;
 	return true;

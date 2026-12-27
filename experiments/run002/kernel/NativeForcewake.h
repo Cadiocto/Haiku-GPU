@@ -4,6 +4,7 @@
 #include "PrivatePpgtt.h"
 #include "TransitionClock.h"
 namespace n150_copy {
+struct GtFault;
 struct NativePowerOwner {
 	TransitionClock* cookie;
 	// Separate PCI/PM owner of this BAR0 and epoch. Never derived from a
@@ -25,12 +26,13 @@ public:
 	NativeForcewake& operator=(const NativeForcewake&)=delete;
 	int32_t acquire(DmaRange regs,uint64_t epoch,NativeWakeProfile);
 	bool held(uint64_t epoch);
-	int32_t release(uint64_t epoch,bool knownIdle);
+	int32_t release(uint64_t epoch,bool knownIdle,
+		const volatile uint32_t* gt=nullptr,GtFault* fault=nullptr);
 	bool quarantined() const { return fLost; }
 	TransitionClock& clock() { return fOwner.cookie ? *fOwner.cookie : fLocal; }
 private:
 	bool live() const;
-	bool step(unsigned,bool);
+	bool step(unsigned,bool,const volatile uint32_t* gt=nullptr,GtFault* fault=nullptr);
 	bool ack(unsigned,bool&);
 	bool readRegister(unsigned,uint32_t,uint32_t&) const;
 	bool writeRegister(unsigned,uint32_t,uint32_t);

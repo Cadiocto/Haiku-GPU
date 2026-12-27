@@ -135,6 +135,12 @@ bool NativeCachePolicy::write32(volatile uint32_t* view,unsigned index,uint32_t 
 		|| !fOwner.quiesced(fOwner.cookie,fEpoch)
 		|| !fOwner.enter || !fOwner.leave
 		|| !fOwner.enter(fOwner.cookie,fEpoch,recovery)) return false;
+	// enter() can observe new platform state. Check STOP and the
+	// shared fault again inside this exact pin, before any store.
+	if (!fOwner.quiesced(fOwner.cookie,fEpoch)) {
+		if (!fOwner.leave(fOwner.cookie,fEpoch,recovery)) fLost=true;
+		return false;
+	}
 	// Admission is now pinned through the posted read. Refusal above has
 	// incurred no restore obligation. An ambiguous store below has.
 	if (!recovery) {

@@ -236,6 +236,8 @@ def validate_capture(lines):
             or status["dma_transition"] != "RESTORED" or status["v1_picture"] != "equal"):
         raise ValueError("unsupported pass claim")
     submission = _submission_row(lines, sid, job, status) if bound else None
+    _require(telemetry or not submission or ' reason=gt_fault ' not in submission,
+             'GT failure requires a versioned client')
     offset = -12 if submission else -11
     observation = lines[offset]
     outcome = records[-1].split()[0].split("=")[1]
@@ -366,6 +368,13 @@ def _match(pattern, line):
     return m.groups()
 
 
+def _data_checked(job):
+    # CleanupPending can carry raw pixel observations. Only the per-job
+    # Verified/Mismatch statuses or an explicit bit claim a final check.
+    return job['verified_mask'] != '0' or any(job[k] in ('8', '9')
+        for k in ('copy_status', 'color_fill_status'))
+
+
 def _submission(fields, job, status):
     """Check observable milestones. No stage is reconstructed from LOAD count."""
     mode, init, stage, reason, *numbers, return_fault = _match(
@@ -374,7 +383,7 @@ def _submission(fields, job, status):
         r"reason=(none|legacy_unsupported|owner|clock|ring_valid|ring_start|ring_head|ring_tail|ring_control|"
         r"ring_mode|ring_endpoint|hwsp|csb|queue|active|unreadable|eir|esr|mode_changed|idle_lost|stopped|"
         r"pte|binding|engine|no_receipt|retire_failed|park_failed|detach_failed|restore_failed|release_failed|"
-        r"sq_busy|sq_changed|content) words=([0-4]) attempt=([01]) posted=([01]) retired=([01]) "
+        r"sq_busy|sq_changed|content|gt_fault) words=([0-4]) attempt=([01]) posted=([01]) retired=([01]) "
         r"sampled=([01]) stop=([01]) idle=([01]) pte=([0-7])/([0-7]) cancel=([01]) sq_restored=([01]) "
         r"ring=([0-2]) binding=([0-2])"
         r"(\.(?:capture|bind|detach|ggtt|vtd|resume|cache|free|activate)"
@@ -387,8 +396,12 @@ def _submission(fields, job, status):
              and (not installed or status['dma_transition'] != 'NOT_STARTED'),
              'inconsistent submission snapshot')
     closed = mode in ('leg_ok0', 'leg_ok1')
+    if _data_checked(job):
+        _require(retired and installed == restored == 7 and sq
+                 and status['dma_transition'] == 'RESTORED' and (mode == 'execlists' or closed)
+                 and stage in ('none', 'release'), 'data verdict before resource return')
     if mode.startswith('leg') and stage == 'admission' and return_fault and return_fault.startswith('.activate.'):
-        if reason in ('owner', 'clock'):
+        if reason in ('owner', 'clock', 'gt_fault'):
             _require(mode in ('legacy', 'leg_init'), 'unconfirmed activation after revocation')
         if reason in ('queue', 'ring_mode', 'binding', 'mode_changed'):
             _require(mode == 'leg_init', 'ambiguous activation misreported')
@@ -401,11 +414,14 @@ def _submission(fields, job, status):
             _require(sampled and stage == 'admission' and not (ring or binding)
                      and status['dma_transition'] == 'NOT_STARTED'
                      and (return_fault == '.capture.image' or return_fault.endswith(('.hws', '.csb', '.sq', '.engine')))
-                     and (reason == 'engine' or (reason == 'owner' and return_fault == '.activate.engine')),
+                     and (reason == 'engine' or (reason == 'owner' and return_fault == '.activate.engine')
+                          or (reason == 'gt_fault' and return_fault in
+                              ('.capture.image', '.capture.engine', '.activate.engine'))),
                      'unreachable pre-adoption fault')
     if mode == 'leg_init':
         failure = (reason == 'binding' and return_fault in ('.activate.hws', '.activate.sq', '.activate.csb')
-                   or reason in ('mode_changed', 'queue', 'ring_mode', 'owner', 'clock') and return_fault == '.activate.engine')
+                   or reason in ('mode_changed', 'queue', 'ring_mode', 'owner', 'clock', 'gt_fault')
+                   and return_fault == '.activate.engine')
         _require(not (installed or cancel or attempt or sq or ring or binding) and failure
                  and stage == 'admission' and job['candidate_execution'] == 'QUARANTINED'
                  and status['dma_transition'] == 'NOT_STARTED', 'ambiguous mode write without custody')
@@ -459,16 +475,49 @@ def _client_build(tag, sid):
     return build
 
 
-def _check_origin(origin, submission, cold, csb, expected_build, historical_tl13):
+def _check_gt(kind, step, raw, sample, submission, job):
+    """Validate the last clean GT sample or the first failed read."""
+    at, value = int(step), int(raw, 16)
+    attempted = ' attempt=1 ' in submission
+    if kind == '0':
+        _require(at == value == 0 and sample == '0' and not attempted, 'missing or unexpected GT data')
+    else:
+        _require(1 <= at <= 18, 'invalid GT stage')
+        # All ones indicates an unreadable register even though VALID is set.
+        observed = ('4' if value == UINT32_MAX else '1' if not (value & 1)
+                    else '2' if at == 1 else '3')
+        _require(kind == observed, 'inconsistent GT sample')
+    failed = kind in ('2', '3', '4')
+    _require(not failed or (sample == '0' or at >= (8 if sample == '2' else 2)),
+             'GT failure before recorded cold snapshot')
+    _require(not (failed and at <= 11 and attempted)
+             and (at not in (12, 13) or attempted), 'GT stage contradicts LOAD')
+    # CopyJob publishes verdicts only after cleanup. A later owner-close
+    # fault can retain verified checks but cannot certify success.
+    if _data_checked(job):
+        _require(at == 18 or (at == 17 and not failed and ' stage=release ' in submission),
+                 'data verdict before GT return')
+    _require(failed or ' reason=gt_fault ' not in submission, 'unconfirmed GT fault')
+    _require(job['candidate_execution'] != 'HARDWARE_PASSED' or (kind == '1' and at == 18),
+             'missing clean final GT sample')
+
+
+def _check_origin(origin, submission, cold, csb, expected_build, historical_tl13, job):
     """No version inference from optional frames or cursor values."""
     if not origin:
         _require(expected_build is None and not csb and not (cold and ' reset=' in cold),
                  'missing kernel telemetry declaration')
+        _require(not submission or ' reason=gt_fault ' not in submission, 'missing GT evidence')
         _require(historical_tl13 or not (submission and (submission.startswith('submission mode=leg_')
                  or (submission.startswith('submission mode=execlists ') and ' attempt=1 ' in submission))),
                  'unversioned submission, use --historical-tl13 only for known historical reports')
         return
-    build, sample, park = _match(r'origin tl=14 build=([a-f0-9]{40}) sample=([012]) park=([0-9a-f]{20})', origin)
+    build, sample, park, kind, step, raw = _match(
+        r'origin tl=14 build=([a-f0-9]{40}) sample=([012]) park=([0-9a-f]{20}) '
+        r'gt=([0-4])([0-9]{2})([0-9a-f]{8})', origin)
+    _require(not historical_tl13 and build != '0'*40 and submission
+             and (expected_build is None or build == expected_build), 'unexpected telemetry build')
+    _check_gt(kind, step, raw, sample, submission, job)
     valid = int(park[:2], 16)
     _require(valid in (0, 1, 3, 7, 15, 31), 'invalid reset sample validity')
     for bit, (start, end) in enumerate(((2, 3), (3, 4), (4, 8), (8, 16), (16, 20))):
@@ -501,8 +550,6 @@ def _check_origin(origin, submission, cold, csb, expected_build, historical_tl13
         reset, switched = int(park[4:8], 16), int(park[16:], 16)
         _require(reset in (entry, 0, 0x7007) and switched in (reset, 0, 0xf00f),
                  'unexpected pointer transition')
-    _require(not historical_tl13 and build != '0'*40 and submission
-             and (expected_build is None or build == expected_build), 'unexpected telemetry build')
     _require((bool(cold), bool(csb)) == (sample != '0', sample == '2')
              and (not cold or ' reset=' in cold), 'missing or unexpected kernel sample')
 
@@ -531,9 +578,9 @@ def kernel_refusal(log, sid=None, *, expected_build=None, historical_tl13=False)
     origin = rows.pop(3) if len(rows) > 3 and rows[3].startswith('origin ') else ''
     _require(len(rows) == 4, 'incomplete or duplicate kernel refusal')
     final, platform, cleanup, submission = rows
-    outcome, startup, teardown, elapsed, submitted, verified = _match(
+    outcome, startup, teardown, elapsed, submitted, verified, copy, fill = _match(
         r'final outcome=([145]) startup=(-?\d+) teardown=(-?\d+) elapsed_us=(\d+) '
-        r'submitted=([03]) verified=([0-3]) copy=(?:[0-9]|1[0-2])/[0-6] fill=(?:[0-9]|1[0-2])/[0-6]', final)
+        r'submitted=([03]) verified=([0-3]) copy=([0-9]|1[0-2])/[0-6] fill=([0-9]|1[0-2])/[0-6]', final)
     _number(startup, INT32_MAX, INT32_MIN)
     _number(elapsed, (1 << 63)-1)
     _require(bool(_number(teardown, INT32_MAX, INT32_MIN)) == (outcome == '5')
@@ -543,7 +590,8 @@ def kernel_refusal(log, sid=None, *, expected_build=None, historical_tl13=False)
     if platform == 'platform_final unavailable=1':
         dma = 'unavailable'
     else:
-        dma, = _match(r'platform_final first=[A-Z0-9_]+ stage=[a-z0-9_]+ native=-?\d+ phase=[a-z0-9_]+ '
+        dma, = _match(r'platform_final first=[A-Z0-9_]+ stage=[a-z0-9_]+ native=-?\d+ '
+                      r'phase=(?:[a-z0-9_]+|DMAR|EFI_VM|DRHD|GT|GuC) '
                       r'dma=(NOT_STARTED|ATTEMPTED|ACTIVE|RESTORED|QUARANTINED) picture=[0-2]', platform)
     if cleanup in ('cleanup_final cleanupReported=0 status=unavailable',
                    'cleanup_final cleanupReported=unavailable status=unavailable'):
@@ -553,9 +601,10 @@ def kernel_refusal(log, sid=None, *, expected_build=None, historical_tl13=False)
         _number(result, INT32_MAX, INT32_MIN)
     _require(submission.startswith('submission '), 'missing submission frame')
     fields = submission.removeprefix('submission ')
-    _submission(fields, dict(submitted_mask=submitted, verified_mask=verified, candidate_execution=state),
-                dict(dma_transition=dma))
-    _check_origin(origin, submission, cold, csb, expected_build, historical_tl13)
+    job = dict(submitted_mask=submitted, verified_mask=verified, candidate_execution=state,
+               copy_status=copy, color_fill_status=fill)
+    _submission(fields, job, dict(dma_transition=dma))
+    _check_origin(origin, submission, cold, csb, expected_build, historical_tl13, job)
     _validate_cold(cold, submission, csb)
     # Export only validated fields. No raw syslog prefixes or unrelated rows.
     return ' '.join(x for x in (f'kernel_refusal sid={sid} outcome={state} {fields} dma={dma} cleanup={result}',
@@ -812,7 +861,7 @@ def validate_session_bundle(report, early, route, syslog=None, *, expected_build
     events = [event for event in (origin, submission) if event]
     cold = _one(trace, 'cold ', required=False)
     csb = _one(trace, 'csb ', required=False)
-    _check_origin(origin, submission, cold, csb, expected_build, historical_tl13)
+    _check_origin(origin, submission, cold, csb, expected_build, historical_tl13, job)
     _validate_cold(cold, submission, csb)
     if cold:
         events.append(cold)

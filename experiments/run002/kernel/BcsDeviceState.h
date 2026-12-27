@@ -71,6 +71,42 @@ struct ResetSamples {
 	// Bits 0..4 mark observed ctl1, ctl2, reset cursor, mask and mode cursor.
 	uint32_t valid=0,ctl1=0,ctl2=0,resetCsb=0,postMask=0,modeCsb=0;
 };
+// Shared GT indication, not engine attribution. One resident owner,
+// serialized through the same pinned work/recovery path as the image.
+// First bad sample is terminal even when the next UC read is clean.
+// Only bits of the fault register, never FAULT_TLB_DATA*, are recorded.
+struct GtFault {
+	enum Kind : uint32_t { Absent, Clean, Inherited, New, Unreadable };
+	enum Phase : uint32_t {
+		Entry=1, Capture, Handshake, Round1, Round2, Stabilize, Mode, Seed,
+		Bind, Sq, BeforeLoad, Posted, Retire, Park, Detach, Ggtt, Return, Close
+	};
+	static constexpr uint32_t reg=0xcec4;
+	uint32_t kind=Absent,phase=0,raw=0,seen=0;
+	// During the second park the platform can see the first fault
+	// inside a client callback, before the next direct client read.
+	Phase returnStep=Park;
+	bool finalAck=false;
+	bool failed() const { return kind>=Inherited; }
+	bool observe(Phase where,uint32_t value) {
+		if (failed()) return false;
+		phase=kind==Absent ? Entry : where;
+		raw=value;
+		if (value==UINT32_MAX) kind=Unreadable;
+		else if (value&1u) kind=kind==Absent ? Inherited:New;
+		else {
+			kind=Clean;
+			seen|=1u<<phase;
+		}
+		return kind==Clean;
+	}
+	bool complete(bool cold) const {
+		// 01, 02, 09..18 for either path. Cold adoption also needs
+		// every stage of the local BCS0 reset, mode switch and CSB seed.
+		const uint32_t need=cold ? 0x7fffeu : 0x7fe06u;
+		return finalAck && kind==Clean && phase==Close && !(raw&1u) && (seen&need)==need;
+	}
+};
 struct BcsOriginal {
 	enum Phase : uint32_t { Capture=1, Bind, Detach, Ggtt, Vtd, Resume, Cache, Free, Activate };
 	enum Fault : uint32_t { Image=1, Hws, Csb, Sq, Engine, Pte, Root, Stop };
@@ -80,6 +116,7 @@ struct BcsOriginal {
 	// Only the first return fault is recorded. This metadata never grants
 	// authority. A prior submission error remains in SubmissionTrace.
 	mutable uint32_t fault=0;
+	mutable GtFault gt{};
 	// Cold adoption is monotonic. graphics/status describe the *working*
 	// image. The B_KEEP_LOADED provider retains entry and retirement.
 	enum Adoption : uint32_t { None, Issued, Confirmed, Closed0, Closed1 };

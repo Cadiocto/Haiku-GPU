@@ -98,7 +98,7 @@ bool GgttDiscovery::sample(uint64_t a,uint64_t b,uint32_t& run,bool& clear)
 
 int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed,bool allowColdMode)
 {
-	if (fClosing || fPci || fRegArea>=0 || fFlushArea>=0 || fPteArea>=0) return B_BUSY;
+	if (fClosing || fPci || fGucArea>=0 || fRegArea>=0 || fFlushArea>=0 || fPteArea>=0) return B_BUSY;
 	if (!epoch || !fFence.enter || !fFence.leave || !fFence.heldAndPowered
 		|| !fFence.exclusiveBcs0 || !ggttSpan(allowed) || !allowed.offset || ((allowed.offset|allowed.bytes)&4095)
 		|| allowed.bytes>4096*kGpuPage || gKernelShutdown
@@ -158,6 +158,15 @@ int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed,bool allowColdMode)
 	fFlushArea=map("n150 leased GGTT flush UC",fBar+(kTlb&~4095U),4096,&fFlush);
 	if (fFlushArea<0) return fail(fFlushArea);
 	if (!fFlush) return fail(B_BAD_DATA);
+	// The production issuer supplies the shared image before open().
+	// Discovery-only clients without an image cannot reach prepareEngine.
+	if (fManaged && fImage) {
+		if (fGucArea>=0 || !mmioWindow(fBar+0xc000,4096) || !live())
+			return fail(B_BAD_DATA);
+		fGucArea=map_physical_memory("n150 GuC status UC",fBar+0xc000,4096,
+			B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,B_KERNEL_READ_AREA,&fGuc);
+		if (fGucArea<0 || !fGuc) return fail(B_BAD_DATA);
+	}
 	if (!live() || !fFence.exclusiveBcs0(fFence.cookie,epoch)) return fail(B_NOT_ALLOWED);
 	BcsDeviceState state{};
 	if (!engineState(state)) {
@@ -291,6 +300,7 @@ bool NativeGpuMmio::ioWrite(void* c,uint64_t at,uint64_t value)
 			d.fMappingFault=phase;
 			return false;
 		}
+		if (!d.gtClean(d.fGtPhase)) return false;
 		*word=value;
 		// Never infer a successful store from a matching value on a
 		// later retry. The posted word needs a live readback now.
@@ -402,8 +412,9 @@ bool NativeGpuMmio::pteReady() const
 	return preimage(fRetiring ? BcsOriginal::Ggtt:BcsOriginal::Bind);
 }
 
-bool NativeGpuMmio::releaseReady(uint64_t e) const
+bool NativeGpuMmio::releaseReady(uint64_t e)
 {
+	fGtPhase=GtFault::Return;
 	using O=BcsOriginal;
 	BcsDeviceState state{};
 	if (!fImage || e!=fEpoch || !live() || fReserved || fHwsp.retained()
@@ -413,7 +424,7 @@ bool NativeGpuMmio::releaseReady(uint64_t e) const
 			: state.graphicsMode!=fImage->graphics || state.elsq!=fImage->status
 				|| !fImage->ring.same(ring())))
 		return fImage && fImage->reject(O::Free,O::Engine);
-	return preimage(O::Free);
+	return preimage(O::Free) && gtClean(GtFault::Return);
 }
 
 bool NativeGpuMmio::prepareEngine()
@@ -430,9 +441,7 @@ bool NativeGpuMmio::prepareEngine()
 	if (!fImage || !fImage->sameEpoch(fEpoch,BcsOriginal::Bind)) return false;
 	unsigned slot;
 	if (pteSlot(fImage->hws,slot)) return fSubmit.fail(Trace::Admission,Trace::Hwsp);
-	if (fGucArea>=0 || !mmioWindow(fBar+0xc000,4096)) return false;
-	fGucArea=map_physical_memory("n150 GuC status UC",fBar+0xc000,4096,
-		B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,B_KERNEL_READ_AREA,&fGuc);
+	fGtPhase=GtFault::Bind;
 	if (fGucArea<0 || !firmwareIdle()) return fSubmit.fail(Trace::Admission,Trace::Engine);
 	if (!preimage(BcsOriginal::Bind) || state.graphicsMode!=fImage->graphics
 		|| state.elsq!=fImage->status || (state.miMode&0x100)!=fImage->stop
@@ -706,12 +715,15 @@ BcsMmioObservation NativeGpuMmio::sampleEngine(BcsDeviceState& out,bool& lost) c
 		return {bcs[0x234/4],bcs[0x29c/4],bcs[0x09c/4],bcs[0x03c/4],
 			bcs[0x0b0/4],bcs[0x0b8/4]};
 	};
+	if (!gtClean(fGtPhase)) return BcsMmioObservation::Unavailable;
 	const auto a=read(),b=read();
+	if (!gtClean(fGtPhase)) return BcsMmioObservation::Unavailable;
 	if (!a.accessible() || !b.accessible()) return BcsMmioObservation::Unavailable;
 	if (!live()) {
 		lost=true;
 		return BcsMmioObservation::Unavailable;
 	}
+	if (!gtClean(fGtPhase)) return BcsMmioObservation::Unavailable;
 	if (!a.noFault() || !b.noFault()) {
 		out=!a.noFault() ? a : b;
 		return BcsMmioObservation::Stable;
@@ -881,9 +893,27 @@ bool NativeGpuMmio::checkBinding(Trace::Stage where,bool pristine,bool refresh)
 	return true;
 }
 
+// Call under the live power/epoch pin. This is intentionally a bounded
+// UC load, including after the last callback in publicationIntact().
+bool NativeGpuMmio::gtClean(GtFault::Phase phase,Trace::Stage store) const
+{
+	if (!fManaged || !fImage) return true;
+	const auto* gt=static_cast<const volatile uint32_t*>(fGuc);
+	if (!gt || fGucArea<0 || fImage->gt.failed()) return false;
+	if (fImage->gt.observe(phase,gt[(GtFault::reg-0xc000)/4])) return true;
+	using G=GtFault;
+	const auto where=phase<=G::Bind ? Trace::Admission
+		: phase<=G::BeforeLoad ? (store==Trace::None ? nextStage():store)
+		: phase==G::Posted && !fLoadConfirmed ? Trace::Posting
+		: phase<=G::Retire ? Trace::Retirement
+		: phase==G::Park ? Trace::Park : phase==G::Detach ? Trace::Detach
+		: phase==G::Ggtt ? Trace::Restore : Trace::Release;
+	return fSubmit.fail(where,Trace::GtFault);
+}
+
 bool NativeGpuMmio::firmwareIdle() const
 {
-	if (!fGuc) return false;
+	if (!fGuc || !gtClean(fGtPhase)) return false;
 	const auto* p=static_cast<const volatile uint32_t*>(fGuc);
 	const uint32_t status=p[0],dma=p[0x314/4];
 	return status!=UINT32_MAX && (status&1) && dma!=UINT32_MAX && !(dma&1);
@@ -948,6 +978,7 @@ bool NativeGpuMmio::withdraw()
 
 bool NativeGpuMmio::parkWithdrawal(const DmaSession& dma)
 {
+	fGtPhase=GtFault::Park;
 	if (fWithdrawalLost || fParkedReturn || (!fWithdrawn && (fWriteStep || !withdraw())))
 		return false;
 	fWithdrawalLost=true;
@@ -958,7 +989,7 @@ bool NativeGpuMmio::parkWithdrawal(const DmaSession& dma)
 		return checkSubmission(Trace::Park) && fReturn.valid(fEpoch)
 			&& dma.beginReturn(dma.cookie,fReturn) && dma.returnHeld(dma.cookie,fEpoch)
 			&& confirmPark(fReturn);
-	})) return fSubmit.fail(Trace::Park,Trace::ParkFailed);
+	})) return failReturn(Trace::Park,Trace::ParkFailed);
 	fWithdrawalLost=false;
 	fSubmit.cancelled=1;
 	return true;
@@ -974,6 +1005,7 @@ bool NativeGpuMmio::restoreSq()
 		if (!returnStopped() || !checkSq(Trace::Park)
 			|| !stagedIntact("pte_retirement") || !checkBinding(Trace::Park,fWithdrawn))
 			return false;
+		if (!gtClean(fGtPhase)) return false;
 		sq[i]=fInitialSq[i];
 		fExpectedSq[i]=fInitialSq[i];
 		if (!checkSq(Trace::Park)) return false;
@@ -991,6 +1023,7 @@ void NativeGpuMmio::pollFailure()
 
 bool NativeGpuMmio::markRetired()
 {
+	fGtPhase=GtFault::Retire;
 	BcsDeviceState state{};
 	if (!fAttemptedExec || !fLoadConfirmed || fWriteStep!=5 || !fHwsp.installed())
 		return false;
@@ -1009,9 +1042,10 @@ bool NativeGpuMmio::markRetired()
 			if (!checkBinding(Trace::Retirement,false) || !checkSq(Trace::Retirement)) return false;
 			fReturn.elsq=state.elsq;
 		}
-		return true;
+		return gtClean(GtFault::Retire);
 	}))
 		return false;
+	if (!gtClean(GtFault::Retire)) return false;
 	fObservedRetired=true;
 	return true;
 }
@@ -1022,6 +1056,7 @@ RingRegisters NativeGpuMmio::ring() const
 }
 bool NativeGpuMmio::returnProof(uint64_t e,BcsReturn& out)
 {
+	fGtPhase=GtFault::Park;
 	BcsDeviceState state{};
 	if (!e || e!=fEpoch || !fManaged || fParkedReturn || !fObservedRetired
 		|| !fLoadConfirmed || fWriteStep!=5 || fReceipt.loads!=1
@@ -1035,7 +1070,7 @@ bool NativeGpuMmio::returnProof(uint64_t e,BcsReturn& out)
 	// present values. Do not recapture a different yet plausible tuple.
 	fReturn.epoch=e;
 	if (!checkRing(Trace::Retirement,fReturn.after,true) || !fReturn.valid(e) || !fReturn.matches(state,ring(),false)
-		|| b[0x80/4]!=fPlan.hwsp.offset || !live()) return false;
+		|| b[0x80/4]!=fPlan.hwsp.offset || !live() || !gtClean(fGtPhase)) return false;
 	out=fReturn;
 	return true;
 }
@@ -1138,6 +1173,7 @@ bool NativeGpuMmio::bcsWrite(void* c,uint32_t reg,uint32_t v)
 				return image->reject(phase,O::Hws);
 			if ((b[0x3a0/4]&0xffff)!=cursor) return image->reject(phase,O::Csb);
 		}
+		if (!d.gtClean(d.fGtPhase)) return false;
 		if (!d.fDetaching || attempted) {
 			attempted=true;
 			*word=v;
@@ -1172,6 +1208,8 @@ bool NativeGpuMmio::bindEngine(uint32_t tail)
 }
 bool NativeGpuMmio::detachEngine()
 {
+	fGtPhase=GtFault::Detach;
+	if (fImage && fParkedReturn) fImage->gt.returnStep=fGtPhase;
 	if (fDetachLost) return false;
 	if (fManaged && (fObservedRetired || fWithdrawn) && (!fSqReturned || !returnStopped()
 		|| static_cast<const volatile uint32_t*>(fRegs)[0x80/4]!=fPlan.hwsp.offset))
@@ -1217,7 +1255,7 @@ bool NativeGpuMmio::publicationIntact(Trace::Stage where)
 	const BcsDeviceState state{b[0x234/4],b[0x29c/4],b[0x9c/4],b[0x3c/4],b[0xb0/4],b[0xb8/4]};
 	if (!state.accessible()) return fSubmit.fail(where,Trace::Unreadable);
 	return checkEngine(where,state,false) && compareSq(where)
-		&& checkBinding(where,true,false);
+		&& checkBinding(where,true,false) && gtClean(fGtPhase);
 }
 bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 {
@@ -1243,6 +1281,7 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 	}
 	const auto where=nextStage();
 	const bool load=offset==0x22550;
+	fGtPhase=load ? GtFault::BeforeLoad:GtFault::Sq;
 	const bool ok=guarded(false,[&] {
 		auto* regs=static_cast<volatile uint32_t*>(fRegs);
 		if (fManaged) {
@@ -1273,7 +1312,9 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 			}
 		}
 		// Posting read only. Never use LOAD readback as completion.
-		return regs[0x09c/4]!=UINT32_MAX && live();
+		if (load) fGtPhase=GtFault::Posted;
+		return regs[0x09c/4]!=UINT32_MAX && gtClean(fGtPhase,where) && live()
+			&& gtClean(fGtPhase,where);
 	});
 	if (load) {
 		fLoadConfirmed=ok;
@@ -1307,6 +1348,8 @@ BcsBroker NativeGpuMmio::broker()
 
 bool NativeGpuMmio::restore()
 {
+	fGtPhase=GtFault::Ggtt;
+	if (fImage && fParkedReturn) fImage->gt.returnStep=fGtPhase;
 	if (fHwsp.retained() || fWithdrawalLost || (fAttemptedExec && !fObservedRetired && !fWithdrawn)
 		|| (fManaged && (fObservedRetired || fWithdrawn) && (!fSqReturned || !returnStopped()))) return false;
 	if (fReserved) {
@@ -1348,14 +1391,30 @@ bool NativeGpuMmio::restore()
 	// prepareEngine changed a mode but never installed any GGTT entry.
 	return restoreColdMode();
 }
-int32_t NativeGpuMmio::close()
+int32_t NativeGpuMmio::close() { return closeDevice(false); }
+int32_t NativeGpuMmio::dropGt()
+{
+	if (fGucArea>=0) {
+		const auto rc=delete_area(fGucArea);
+		if (rc!=B_OK) return rc;
+	}
+	fGucArea=-1;
+	fGuc=nullptr;
+	return B_OK;
+}
+int32_t NativeGpuMmio::closeDevice(bool keepGt)
 {
 	if (fReserved || fAttemptedExec || fHwsp.retained() || !restoreColdMode()) return B_BUSY;
+	// A failed open may have no live device and no hardware obligation.
+	// Once we installed a private mapping, require a clean final sample
+	// before dropping the view. Cache rollback has its own parked view.
+	if (!fClosing && fManaged && fImage && fGuc && fSubmit.installed
+		&& (!live() || !gtClean(GtFault::Close))) return B_BUSY;
 	// A partial unmap must not admit another operation or a new open.
 	fClosing=true;
 	int32_t* const all[]={&fGucArea,&fFlushArea,&fRegArea,&fPteArea};
 	void** const views[]={&fGuc,&fFlush,&fRegs,&fPtes};
-	for (unsigned i=0;i<sizeof(all)/sizeof(*all);++i) {
+	for (unsigned i=keepGt ? 1u:0u;i<sizeof(all)/sizeof(*all);++i) {
 		if (*all[i]>=0) {
 			const auto r=views[i]==&fPtes && fDetach
 				? fDetach(fEpoch,*all[i]):delete_area(*all[i]);

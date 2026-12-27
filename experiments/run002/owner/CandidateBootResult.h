@@ -98,7 +98,7 @@ inline bool n150_valid_submission(const n150_submission_record& r)
 	const auto& job=r.ledger;
 	if (r.version!=1 || r.size!=sizeof(r) || r.reserved || !n150_valid_session(r.session)
 		|| job.outcome==N150_RUNNING || job.outcome==N150_NOT_RUN
-		|| x.mode>T::LegacyClosed1 || x.stage>T::Release || x.reason>T::RingEndpoint
+		|| x.mode>T::LegacyClosed1 || x.stage>T::Release || x.reason>T::GtFault
 		|| (x.stage==T::None)!=(x.reason==T::Ok) || x.initialStop>1
 		|| (x.mode==T::Unknown && x.initialStop)
 		|| x.words>4 || x.attempted>1 || x.confirmed>x.attempted || x.retired>x.confirmed
@@ -112,13 +112,14 @@ inline bool n150_valid_submission(const n150_submission_record& r)
 	if (x.mode==T::Legacy && (fault/10==1 || fault/10==9)) {
 		if (!x.sampled || x.stage!=T::Admission || x.ring || x.bindingResult()
 			|| fault%10>5 || fault==91
-			|| (x.reason!=T::Engine && !(x.reason==T::Owner && fault==95))) return false;
+			|| (x.reason!=T::Engine && !(x.reason==T::GtFault && (fault==11 || fault==15 || fault==95))
+				&& !(x.reason==T::Owner && fault==95))) return false;
 	}
 	// For a captured Legacy engine a rejection during activation and
 	// an uncertain write are different outcomes, even before any PTE.
 	if ((x.mode==T::Legacy || x.mode>=T::LegacyIssued) && x.stage==T::Admission
 		&& x.returnCode()/10==9) {
-		if ((x.reason==T::Owner || x.reason==T::Clock)
+		if ((x.reason==T::Owner || x.reason==T::Clock || x.reason==T::GtFault)
 			&& x.mode!=T::Legacy && x.mode!=T::LegacyIssued) return false;
 		if ((x.reason==T::Queue || x.reason==T::RingMode || x.reason==T::Binding
 			|| x.reason==T::ModeChanged) && x.mode!=T::LegacyIssued) return false;
@@ -131,7 +132,8 @@ inline bool n150_valid_submission(const n150_submission_record& r)
 			|| x.returnCode()/10!=9 || job.outcome!=N150_QUARANTINED
 			|| (x.reason==T::Binding ? (x.returnCode()<92 || x.returnCode()>94)
 				: x.returnCode()!=95 || (x.reason!=T::ModeChanged
-					&& x.reason!=T::Queue && x.reason!=T::RingMode && x.reason!=T::Owner && x.reason!=T::Clock))))
+					&& x.reason!=T::Queue && x.reason!=T::RingMode && x.reason!=T::Owner && x.reason!=T::Clock
+					&& x.reason!=T::GtFault))))
 		|| (x.mode==T::LegacyExec && job.outcome==N150_BLOCKED)
 		|| (x.closedLegacy() && (x.installed!=7 || x.restored!=7 || !x.sqRestored
 			|| !(x.retired || x.cancelled) || (x.mode==T::LegacyClosed1 && !x.retired)))

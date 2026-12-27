@@ -280,10 +280,11 @@ void emitFinal()
 	if (tagged) {
 		const auto& obs=p.reset;
 		dprintf("%sn150_origin tl=14 build=" N150_TRACE_BUILD " sample=%u "
-			"park=%02x%x%x%04x%08x%04x end\n",prefix,
+			"park=%02x%x%x%04x%08x%04x gt=%u%02u%08x end\n",prefix,
 			!(p.coldSnapshot&(1u<<16)) ? 0u : (p.csb.seed==CsbSamples::none ? 1u:2u),
 			unsigned(obs.valid),unsigned(obs.ctl1),unsigned(obs.ctl2),unsigned(obs.resetCsb),
-			unsigned(obs.postMask),unsigned(obs.modeCsb));
+			unsigned(obs.postMask),unsigned(obs.modeCsb),
+			unsigned(p.gt.kind),unsigned(p.gt.phase),unsigned(p.gt.raw));
 	}
 #endif
 	if (tagged)
@@ -524,7 +525,8 @@ status_t launch()
 	result.elapsedUs=!badProof && started && stopped<=INT64_MAX && stopped>=started
 		? stopped-started : 0;
 	result.outcome=n150_finish_outcome(result,blocked,retained);
-	if (result.outcome==N150_HARDWARE_PASSED && !n150_complete_submission(prepare.submission)) {
+	if (result.outcome==N150_HARDWARE_PASSED && (!n150_complete_submission(prepare.submission)
+		|| !prepare.gt.complete(prepare.submission.closedLegacy()))) {
 		latchCandidateFailure(N150_FAIL_STAGE_GPU_VERIFICATION,
 			N150_FAIL_HANDOFF_INCOMPLETE,B_BAD_DATA);
 		sTrace.firstRead=B_BAD_DATA;

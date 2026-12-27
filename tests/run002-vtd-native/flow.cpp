@@ -38,7 +38,7 @@ extern int runReport(int);
 static unsigned layout93;
 static constexpr unsigned kLayout95=7;
 static unsigned timing95,execution95,cleanup95;
-static char preparation[256];
+static char preparation[256],origin14[256],submission14[256];
 static char scan4Line[256],proofLine[256];
 static unsigned summaries,diagnostics,merges,missingCache;
 static bool omitTraceV4;
@@ -66,6 +66,8 @@ void dprintf(const char* fmt,...)
 		memmove(line,line+42,strlen(line+42)+1);
 	}
 	const char* event=!strncmp(line,"n150_sid=",9) ? line+42:line;
+	if (!strncmp(event,"n150_origin ",12)) strcpy(origin14,event);
+	if (!strncmp(event,"n150_submission ",16)) strcpy(submission14,event);
 	if (!strncmp(event,"n150_scan4 ",11)) strcpy(scan4Line,event);
 	if (!strncmp(event,"n150_proof ",11)) strcpy(proofLine,event);
 	if (!strncmp(event,"n150_final ",11)) {
@@ -97,6 +99,15 @@ void dprintf(const char* fmt,...)
 #include <unistd.h>
 using namespace n150_copy;
 
+namespace gt14 {
+enum Case { Off, Clean, Prior, UnknownBefore, OldBits, Reset, Mode,
+	FirstWord, Descriptor, BeforeLoad, Pulse, AfterLoad, UnknownAfter,
+	AtStop, Third, Seventh, Copy, Fill, Cancel, Resumed, Cache, Power, Count };
+static Case test;
+static void change(Case);
+static void tick();
+static void leave();
+}
 namespace capture12 {
 static unsigned scenario,modified,expected;
 static void gate();
@@ -394,7 +405,10 @@ static void changeContext()
 }
 static int32_t tracedScreen(uint64_t e,n150_screen_op op,bool recovery)
 {
-	if (!recovery && op==N150_SCREEN_LEAVE) guard11::leave();
+	if (!recovery && op==N150_SCREEN_LEAVE) {
+		guard11::leave();
+		gt14::leave();
+	}
 	const auto r=actual->screen(e,op,recovery);
 	if (return12::enabled && recovery && r==N150_GATE_OK && op==N150_SCREEN_ENTER)
 		return12::observe(true);
@@ -486,6 +500,7 @@ void modelPost()
 			assert(reg(0x22234)==0);
 			reg(0x2229c)|=0x400;
 		}
+		gt14::change(gt14::Mode);
 		if (transition==StatusDrift) reg(0x22234)=1u<<30;
 		if (transition==ResetBadCursor) reg(0x223a0)=0x102;
 		if (owner107 && trial==LegacyCleared) reg(0x223a0)=0xf00f;
@@ -517,6 +532,7 @@ void modelPost()
 			if (b==0x22000 && (mode&0x100) && publications
 				&& ringTest::trial!=ringTest::Disabled && !ringTest::stopped) {
 				ringTest::stopped=true;
+				gt14::change(gt14::AtStop);
 				if (ringTest::transition==ringTest::CursorAtStop) reg(0x223a0)^=1u<<8;
 				if (ringTest::lateByte) {
 					// Observe the second CSB, nonce and pixel checks
@@ -842,6 +858,7 @@ status_t get_module(const char* name,module_info** out)
 				using namespace ringTest;
 				// Last callback before the second GDRST. The return
 				// value alone must not authorize the next store.
+				if (ok && resetRounds==1) gt14::change(gt14::Reset);
 				if (ok && resetRounds==1 && transition>=ResetWakeLost) {
 					if (transition==ResetWakeLost) reg(0x130044)=0;
 					if (transition==ResetGucLost) reg(0xc000)=0;
@@ -1212,6 +1229,7 @@ int64_t system_time() {
 		}
 	}
 	guard11::tick();
+	gt14::tick();
 	// The mode write can post before EQ becomes invalid. No work
 	// may be published on a reset queue without that acknowledgement.
 	if ((ringTest::transition==ringTest::EqReset || ringTest::transition==ringTest::EqTimeout)
@@ -1278,6 +1296,7 @@ area_id map_physical_memory(const char*,uint64_t pa,size_t n,unsigned,unsigned p
 	}
 	if (actual && pa==0x9087f000) { *out=nativeGtt; return 990; }
 	if (boot!=Other && pa>=0x90000000 && pa<0x901e0000) {
+		if (gt14::test && pa==0x9000c000) assert(prot==B_KERNEL_READ_AREA);
 		*out=&reg(pa-0x90000000); return 100+int((pa-0x90000000)>>12);
 	}
 	if (pa==unit || pa==shared) {
@@ -1599,6 +1618,8 @@ static void advancePair()
 	f.gpuVisible=true;
 	job.complete();
 	exposeCompletion(job);
+	gt14::change(gt14::AfterLoad);
+	gt14::change(gt14::UnknownAfter);
 	if (loss==LossAtRetirement) changeContext();
 	f.gpuVisible=false;
 }
@@ -1937,6 +1958,7 @@ bool bootOwner(ProviderCase kind);
 #include "tl11-submission.inc"
 #include "tl12-return.inc"
 #include "tl12-capture.inc"
+#include "tl14-gt.inc"
 
 static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 {
@@ -1961,6 +1983,9 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 	va=kVaLimit-(2u<<20);
 	reg(0x22234)=1; reg(0x2229c)=8; reg(0x223a0)=ringTest::entryCursor; reg(0x22080)=0x24000;
 	if (ringTest::legacy()) reg(0x2229c)=0;
+	gt14::change(gt14::Prior);
+	gt14::change(gt14::UnknownBefore);
+	gt14::change(gt14::OldBits);
 	if (ringTest::transition==ringTest::EqReset || ringTest::transition==ringTest::EqTimeout) {
 		reg(0x22234)=0;
 		reg(0x2229c)=0x400;
@@ -1987,6 +2012,8 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		modelPost();
 		if (boot==MidRoot && f.get<uint64_t>(32)!=fw && !f.entered) panelRevoke(1);
 		if (windows::test) windows::sample();
+		if (ggttClear==3) gt14::change(gt14::Third);
+		if (ggttClear==7 && gt14::test) gt14::returnStep();
 		if (return12::enabled) return12::observe(false);
 		checkReturnOrder();
 		if (vaTest::mode==vaTest::Unposted && __builtin_popcount(windows::installed)==3
@@ -2070,6 +2097,7 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		return capture12::verify(rc,proof);
 	}
 	assert(runReport(0)==0);
+	if (gt14::test) return gt14::verify(rc,proof);
 	if (ringTest::owner105) {
 		using namespace ringTest;
 		const bool revoked=transition==RevokeStop || transition==RevokeClock;
@@ -2859,12 +2887,24 @@ int main()
 				windows::test=windows::First;
 				printf("TL13_CASE case=%u state=%u injection=%s word=%u\n",
 					unsigned(mode),unsigned(state),inject ? inject->name:"none",step);
-				_exit(bootOwner(Joined)?0:1);
+				const auto kind=gt14::test==gt14::Copy ? BadCopy:gt14::test==gt14::Fill ? BadFill:Joined;
+				_exit(bootOwner(kind)?0:1);
 			}
 			int status=0;
 			assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
 			++count;
 		};
+		if (getenv("TL14_GT")) {
+			owner107=true;
+			entryCursor=0x7007;
+			for (unsigned i=1;i<gt14::Count;++i) {
+				gt14::test=gt14::Case(i);
+				one(LegacyValid,SwitchNormal,gt14::test==gt14::Cancel ? &return12::cancel:nullptr,4);
+			}
+			assert(count==21);
+			printf("PASS TL14 GT %u Linux model sessions, no target execution\n",count);
+			return 0;
+		}
 		if (getenv("TL14_OWNER107")) {
 			// #107 defines the low 16 bits and the observed aggregate
 			// inventory. Addresses, SQ contents and acknowledgements
