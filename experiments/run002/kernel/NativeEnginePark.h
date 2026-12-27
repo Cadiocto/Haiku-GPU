@@ -15,7 +15,9 @@ public:
 	bool begin(const NativeScanoutInfo&,uint64_t epoch,bool (*held)(uint64_t),n150_platform_status&,
 		const BcsReturn* retired=nullptr);
 	bool held(bool includeCopy) const;
+	const BcsOriginal& baseline() const { return fImage; }
 	bool saveOriginal(uint64_t);
+	void phase(BcsOriginal::Phase value) { fPhase=value; }
 	bool sealReturn(uint64_t);
 	bool finish();
 	bool attempted() const { return fCount!=0 || fWake || fStop || fArmed || fLost; }
@@ -31,8 +33,9 @@ private:
 	// Remains valid for the subsequent cache rollback in this same epoch.
 	BcsReturn fRetired{};
 	bool fOriginalMode=false;
-	uint64_t fOriginalEpoch=0;
-	uint32_t fHws=0,fCursor=0,fSq[16]{};
+	BcsOriginal fImage{};
+	BcsOriginal::Phase fPhase=BcsOriginal::Capture;
+	bool fSampled=false;
 	bool fSealed=false;
 	bool original() const;
 	TopologyFuseWords fFuse{};

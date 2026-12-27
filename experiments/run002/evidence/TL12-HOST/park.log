@@ -1,0 +1,6 @@
++ ulimit -c 0
++ cd repo
++ g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all -Itests/run002-mmio-mock -Iexperiments/run002 -Iexperiments/run002/owner -Iexperiments/run002/kernel tests/run002_native_engine_park.cpp experiments/run002/kernel/NativeEnginePark.cpp -o ../tmp12/park
++ ../tmp12/park
+PASS TL12 capture, re-entry, mask, stale epoch and terminal drift
+PASS NativeEnginePark production MMIO mapping, page bounds, STOP/wake, fused engines, timeout, rollback and quarantine

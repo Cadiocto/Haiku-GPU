@@ -26,8 +26,9 @@ public:
 	JobStatus cancel(uint64_t client);
 	int32_t stop();
 	bool originals(uint64_t e) { return fMmio.originals(e); }
-	void requireWindowOwner(const GgttProvider* rights) {
-		fMmio.requireWindowOwner();
+	bool releaseReady(uint64_t e) const { return fMmio.releaseReady(e); }
+	void requireWindowOwner(const GgttProvider* rights,const BcsOriginal* original) {
+		fMmio.requireWindowOwner(original);
 		fController.bindWindowOwner(rights);
 	}
 	void traceBoot(uint64_t prepare=0) {
@@ -45,6 +46,7 @@ public:
 		result=fController.diagnostic();
 		result.receipt=fMmio.fReceipt;
 		result.submission=fMmio.fSubmit;
+		if (fMmio.fImage) result.submission.returnFault(fMmio.fImage->fault);
 		if (!result.reason) result.reason=fMmio.mappingFault();
 	}
 	PrepareDiagnostic diagnostic() const {

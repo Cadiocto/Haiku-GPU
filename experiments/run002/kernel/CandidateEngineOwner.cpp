@@ -22,9 +22,11 @@ CandidateEngineOwner::CandidateEngineOwner(NativeVtdPlatform vtd,NativePowerOwne
 	  fTranslated(fIdentity,handoff),
 	  fSession(translatedSession(fTranslated),power,fence,profile,gatedAuthority(this))
 {
-	fSession.requireWindowOwner(windowProvider(fPlatform));
+	fSession.requireWindowOwner(windowProvider(fPlatform),handoff.original);
 	fTranslated.bindPreSwitch(&fSession,[](void* session,uint64_t epoch) {
 		return static_cast<NativeCopySession*>(session)->originals(epoch);
+	},[](void* session,uint64_t epoch) {
+		return static_cast<NativeCopySession*>(session)->releaseReady(epoch);
 	});
 }
 NativeCopyAuthority CandidateEngineOwner::gatedAuthority(CandidateEngineOwner* self)

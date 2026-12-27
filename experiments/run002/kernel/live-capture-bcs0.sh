@@ -197,6 +197,17 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			for flag in "$init" "$attempt" "$posted" "$retired" "$sampled" "$stop" "$idle" "$cancel" "$sq"; do
 				case "$flag" in 0|1) ;; *) return 1 ;; esac
 			done
+			# Keep the full row for comparison, emission and the exact success
+			# check. Only the leading digit belongs to the submission guard.
+			case "$binding" in
+				[0-2]) ;;
+				[0-2].*.*)
+					fault=${binding#*.}
+					case "${fault%%.*}" in capture|bind|detach|ggtt|vtd|resume|cache|free|activate) ;; *) return 1 ;; esac
+					case "${fault#*.}" in image|hws|csb|sq|engine|pte|root|stop) ;; *) return 1 ;; esac
+					binding=${binding%%.*} ;;
+				*) return 1 ;;
+			esac
 			case "$words:$pte:$ring:$binding" in [0-4]:[0-7]/[0-7]:[0-2]:[0-2]) ;; *) return 1 ;; esac
 			installed=${pte%/*} restored=${pte#*/}
 			[ "$restored" -le "$installed" ] && [ "$posted" -le "$attempt" ] &&

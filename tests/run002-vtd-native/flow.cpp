@@ -97,6 +97,15 @@ void dprintf(const char* fmt,...)
 #include <unistd.h>
 using namespace n150_copy;
 
+namespace capture12 {
+static unsigned scenario,modified,expected;
+static void gate();
+}
+namespace return12 {
+static bool enabled;
+static void observe(bool storeGuard);
+static void reference(const char* name,int delta);
+}
 namespace guard11 {
 static void enter();
 static void leave();
@@ -169,6 +178,7 @@ static Case trial=Disabled;
 static bool stopped, changedAtStop, changedAtDetach, clockInjected, invalidDrain;
 static bool detachedTooEarly, clearedTooEarly, resumedTooEarly;
 static unsigned contexts, drains;
+static uint32_t entryCursor=0x303;
 static uint8_t* lateByte;
 static bool legacy() { return trial==LegacyCleared || trial==LegacyValid; }
 static bool initialStop() { return trial==InitialStop || trial==InitialStopCleared; }
@@ -353,7 +363,10 @@ static int32_t tracedScreen(uint64_t e,n150_screen_op op,bool recovery)
 {
 	if (!recovery && op==N150_SCREEN_LEAVE) guard11::leave();
 	const auto r=actual->screen(e,op,recovery);
+	if (return12::enabled && recovery && r==N150_GATE_OK && op==N150_SCREEN_ENTER)
+		return12::observe(true);
 	if (r!=N150_GATE_OK || recovery) return r;
+	if (capture12::scenario && op==N150_SCREEN_ENTER) capture12::gate();
 	if (op==N150_SCREEN_ENTER && vaTest::mode==vaTest::Partial && ggttSet==vaTest::stopAt
 		&& !windows::injected) {
 		windows::injected=true;
@@ -561,7 +574,7 @@ static void checkReturnOrder()
 	if (stopped && drains<3 && !(reg(0x2209c)&0x100)) resumedTooEarly=true;
 	if (!f.active) return;
 	const bool idleStop=(reg(0x2209c)&0x300)==0x300;
-	const bool detached=reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==0x303;
+	const bool detached=reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==entryCursor;
 	if (reg(0x22080)==0x24000 && !idleStop) detachedTooEarly=true;
 	if (ggttClear && (!idleStop || !detached)) clearedTooEarly=true;
 	// Observe the disable request before the hardware model acknowledges it.
@@ -631,6 +644,7 @@ NativeVtdRetention retention{nullptr,
 		f.power=false; f.released=true; return true;
 	}};
 TransitionClock modelClock;
+static BcsOriginal mockOriginal;
 NativeTranslatedHandoff handoff{&modelClock,
 	[](void*,uint64_t e,const DmarLayout&,const NativeScanoutInfo&,DmaRange& aperture,unsigned& bits,uint16_t& domain){
 		assert(e==71 && f.power && f.display);
@@ -667,7 +681,7 @@ NativeTranslatedHandoff handoff{&modelClock,
 	[](void*,uint64_t e,bool){ return e==71 && f.power && f.display; },
 	[](void*,uint64_t e,const NativeScanoutInfo& scan){
 		return e==71 && f.power && f.display && scan.backing.pages==2250;
-	}};
+	},&mockOriginal};
 }
 namespace n150_copy {
 bool sameNativeScanout(const NativeScanoutInfo& a,const NativeScanoutInfo& b)
@@ -776,6 +790,7 @@ status_t get_module(const char* name,module_info** out)
 		}
 		return B_NOT_SUPPORTED;
 	}
+	if (return12::enabled) return12::reference(name,1);
 	return B_OK;
 }
 static unsigned deniedRefs=0, releasedDmar=0;
@@ -799,6 +814,7 @@ status_t put_module(const char* name)
 		assert(++deniedRefs==1);
 		return B_BUSY;
 	}
+	if (return12::enabled) return12::reference(name,-1);
 	return B_OK;
 }
 static int32_t mapGgtt(uint64_t pa,void** cpu)
@@ -1697,7 +1713,7 @@ static void verifyReturn(int32_t rc,const n150_platform_status_v2& proof)
 		assert(contexts==3 && drains==3 && !f.dataLive && !f.slLive && !f.pictureLive);
 		assert(f.released && !f.power && !f.display && !f.oldViews && !f.registerViews);
 		assert(stopped && !detachedTooEarly && !clearedTooEarly && !resumedTooEarly);
-		assert(reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==0x303);
+		assert(reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==entryCursor);
 		assert(reg(0x2229c)==8 && guard11::restored());
 		assert(reg(0x2209c)==(initialStop() ? 0x300u:0x200u));
 		// With the queue drained, no synthetic write clears RING_VALID.
@@ -1748,6 +1764,8 @@ static void verifyReturn(int32_t rc,const n150_platform_status_v2& proof)
 }
 bool bootOwner(ProviderCase kind);
 #include "tl11-submission.inc"
+#include "tl12-return.inc"
+#include "tl12-capture.inc"
 
 static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 {
@@ -1770,7 +1788,7 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
         nativeGtt[j]=before93[j]=value;
     }
 	va=kVaLimit-(2u<<20);
-	reg(0x22234)=1; reg(0x2229c)=8; reg(0x223a0)=0x303; reg(0x22080)=0x24000;
+	reg(0x22234)=1; reg(0x2229c)=8; reg(0x223a0)=ringTest::entryCursor; reg(0x22080)=0x24000;
 	if (ringTest::legacy()) reg(0x2229c)=0;
 	if (ringTest::trial==ringTest::AtEntry) reg(0x2203c)=1;
 	if (ringTest::initialStop()) reg(0x2209c)|=0x100;
@@ -1779,6 +1797,7 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 	if (loss || windows::test || layout93==kLayout95)
 		for (unsigned i=0;i<16;++i) reg(guard11::kQueueBase+4*i)=guard11::seed(i);
 	reg(0x400c)=0x31;
+	if (capture12::scenario) capture12::setup();
 	for (unsigned i=0;i<4;++i) reg(0x4800+i*4)=3;
 	reg(0xb024)=0x00170013;
 	auto step=[](bool live) {
@@ -1787,6 +1806,7 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		modelPost();
 		if (boot==MidRoot && f.get<uint64_t>(32)!=fw && !f.entered) panelRevoke(1);
 		if (windows::test) windows::sample();
+		if (return12::enabled) return12::observe(false);
 		checkReturnOrder();
 		if (vaTest::mode==vaTest::Unposted && __builtin_popcount(windows::installed)==3
 			&& !windows::injected) {
@@ -1864,9 +1884,14 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		scenario,rc,ledger.startup,ledger.teardown,ledger.outcome,ledger.copy,ledger.fill,
 		ledger.submitted,ledger.verified,cause.cause,n150_failure_name(proof.firstFailure),
 		proof.v1.phase,f.get<uint64_t>(32),f.active,ggttSet,ggttClear,publications,copies,fills);
+	if (capture12::scenario) {
+		assert(runReport(0)==0);
+		return capture12::verify(rc,proof);
+	}
 	assert(runReport(0)==0);
 	if (ringTest::trial!=ringTest::Disabled) {
-		if (guard11::sample) guard11::verify(rc,proof);
+		if (return12::enabled) return12::verify(rc,proof);
+		else if (guard11::sample) guard11::verify(rc,proof);
 		else verifyReturn(rc,proof);
 		if (guard11::sample || !ringTest::positive()) {
 			const bool held=ledger.outcome==N150_QUARANTINED;
@@ -2550,6 +2575,14 @@ static void runReturnTrials()
 int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
+	if (getenv("TL12_CAPTURE")) {
+		capture12::run();
+		return 0;
+	}
+	if (getenv("TL12_RETURN")) {
+		return12::run();
+		return 0;
+	}
 	if (getenv("TL11_SUBMIT")) {
 		guard11::run();
 		return 0;

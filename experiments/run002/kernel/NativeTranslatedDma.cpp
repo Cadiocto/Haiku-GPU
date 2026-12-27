@@ -76,6 +76,7 @@ VtdRegisterIo NativeTranslatedDma::io(NativeTranslatedDma* self)
 		},[](void* c,uint32_t reg,uint32_t value){
 			auto& d=*static_cast<NativeTranslatedDma*>(c);
 			return d.guarded(d.fRecoveryDepth!=0,[&] {
+				if (!d.fHandoff.parked(d.fHandoff.cookie,d.epoch())) return false;
 				auto* base=static_cast<uint8_t*>(d.fRegistersCpu);
 				*reinterpret_cast<volatile uint32_t*>(base+reg)=value;
 				return true; // enclosing transition retains custody through ACK
@@ -83,6 +84,7 @@ VtdRegisterIo NativeTranslatedDma::io(NativeTranslatedDma* self)
 		},[](void* c,uint32_t reg,uint64_t value){
 			auto& d=*static_cast<NativeTranslatedDma*>(c);
 			return d.guarded(d.fRecoveryDepth!=0,[&] {
+				if (!d.fHandoff.parked(d.fHandoff.cookie,d.epoch())) return false;
 				auto* base=static_cast<uint8_t*>(d.fRegistersCpu);
 				*reinterpret_cast<volatile uint64_t*>(base+reg)=value;
 				return true; // enclosing transition retains custody through ACK
@@ -699,7 +701,9 @@ bool NativeTranslatedDma::returnHeld(uint64_t e)
 bool NativeTranslatedDma::drop()
 {
 	if (!fAttached || fPriorLost || fCacheParkAttempted || fReturnLost) return false;
-	if (!guarded(true,[&] { return restoreMapping(); })) {
+	const bool returning=fImage.fPublished;
+	if (!guarded(true,[&] { return restoreMapping(); })
+		|| (returning && fBeforeFree && !fBeforeFree(fGuardCookie,epoch()))) {
 		fReturnLost=true;
 		return false;
 	}
@@ -739,17 +743,22 @@ bool NativeTranslatedDma::restoreMapping()
 				return false;
 			}
 		}
-		if (!fHandoff.parked(fHandoff.cookie,e)
-			|| !fScope.scanoutStillHeld(e) || !matchPrior()
-			|| !guarded(true,[&] { return fRegisters.restore(); })
-			|| !fScope.scanoutStillHeld(e) || !matchPrior() || !fRegisters.check(e)) {
-			if (fRegisters.state()==VtdRegisterLease::Quarantine)
-				setDmaState(N150_DMA_QUARANTINED);
+		const bool restored=fHandoff.parked(fHandoff.cookie,e)
+			&& fScope.scanoutStillHeld(e) && matchPrior()
+			&& guarded(true,[&] { return fRegisters.restore(); });
+		// A later failed pin leave, scanout check or STOP release cannot
+		// undo an acknowledged root switch and both invalidations.
+		if (fRegisters.state()==VtdRegisterLease::Restored) {
+			fImage.fPublished=false;
+			setDmaState(N150_DMA_RESTORED);
+		}
+		if (!restored || fImage.fPublished || !fScope.scanoutStillHeld(e)
+			|| !matchPrior() || !fRegisters.check(e) || !fHandoff.parked(fHandoff.cookie,e)) {
+			if (fImage.fPublished) setDmaState(N150_DMA_QUARANTINED);
+			fHandoff.original->reject(BcsOriginal::Vtd,BcsOriginal::Root);
 			latchFailure(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_REGISTER_RESTORE_FAILED,B_BUSY);
 			return false;
 		}
-		fImage.fPublished=false;
-		setDmaState(N150_DMA_RESTORED);
 		record(N150_RESTORED);
 	}
 	if (fParkAttempted) {

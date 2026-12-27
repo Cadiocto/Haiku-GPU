@@ -479,6 +479,7 @@ bool park(void*,uint64_t e,ParkPurpose purpose,const BcsReturn* retired)
 	if (sCycle==&sLocal) compareFrame(e,sReference);
 	if (!sRecovery && !admissible(e)) return false;
 	sParkStage=failureStage;
+	sEngines.phase(cleanup ? BcsOriginal::Cache : returning ? BcsOriginal::Vtd : BcsOriginal::Capture);
 	sParked=sEngines.begin(sScan,e,raw,sStatus,retired);
 	if (!sParked || (purpose==ParkPurpose::Activate && !sEngines.saveOriginal(e))) {
 		refuse(failureStage,N150_FAIL_ENGINE_PARK_REJECTED,B_NOT_ALLOWED);
@@ -641,7 +642,7 @@ status_t release(uint64_t e)
 status_t translation(NativeTranslatedHandoff* out)
 {
 	if (!out) return B_BAD_VALUE;
-	*out={&sEngines.clock(),grant,parked,reserved,park,unpark,record,failure,dmaState,cleanup,cachePolicy,workStatus,enter,leave,confirm};
+	*out={&sEngines.clock(),grant,parked,reserved,park,unpark,record,failure,dmaState,cleanup,cachePolicy,workStatus,enter,leave,confirm,&sEngines.baseline()};
 	return B_OK;
 }
 status_t scanoutDetail(n150_scanout_detail* out)

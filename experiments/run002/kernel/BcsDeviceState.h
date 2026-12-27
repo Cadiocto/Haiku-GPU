@@ -32,7 +32,7 @@ struct BcsDeviceState {
 	}
 };
 
-// Private platform contract v5. No address or ownership input from userland.
+// Private platform contract v6. No address or ownership input from userland.
 // Only the native queue can request a park, after verified retirement
 // or a closed SQ with no LOAD and the exact disabled entry ring. A nonzero START is never inferred from the current MMIO value.
 enum class ParkPurpose : uint32_t { Cache, Activate, Restore, CacheRestore, SealReturn };
@@ -45,6 +45,35 @@ struct RingRegisters {
 	bool disabledEmpty() const {
 		return !(ctl&1) && start!=UINT32_MAX && head!=UINT32_MAX && tail!=UINT32_MAX
 			&& (head&0x1ffffc)==(tail&0x1ffff8);
+	}
+};
+
+// Single platform writer under the park lock. The serialized BCS client
+// receives a read-only reference, valid for the lifetime of the owner.
+// Publish epoch last. A failed sample is never a new authority.
+struct BcsOriginal {
+	enum Phase : uint32_t { Capture=1, Bind, Detach, Ggtt, Vtd, Resume, Cache, Free, Activate };
+	enum Fault : uint32_t { Image=1, Hws, Csb, Sq, Engine, Pte, Root, Stop };
+	uint64_t epoch=0;
+	uint32_t hws=0,cursor=0,sq[16]{},graphics=0,stop=0,status=0;
+	RingRegisters ring{};
+	// Only the first return fault is recorded. This metadata never grants
+	// authority. A prior submission error remains in SubmissionTrace.
+	mutable uint32_t fault=0;
+	bool reject(Phase phase,Fault why) const {
+		if (!fault) fault=10*phase+why;
+		return false;
+	}
+	bool sameEpoch(uint64_t e,Phase phase) const {
+		return (epoch && epoch==e && !fault) || reject(phase,Image);
+	}
+	template<class Read> bool matches(uint64_t e,Phase phase,Read read) const {
+		if (!sameEpoch(e,phase)) return false;
+		if (read(0x22080)!=hws) return reject(phase,Hws);
+		if ((read(0x223a0)&0xffff)!=cursor) return reject(phase,Csb);
+		for (unsigned i=0;i<16;++i)
+			if (read(0x22510+4*i)!=sq[i]) return reject(phase,Sq);
+		return true;
 	}
 };
 

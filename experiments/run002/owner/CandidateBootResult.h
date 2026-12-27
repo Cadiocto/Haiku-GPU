@@ -86,7 +86,8 @@ inline bool n150_complete_submission(const n150_copy::SubmissionTrace& x)
 	using T=n150_copy::SubmissionTrace;
 	return x.mode==T::Execlists && x.stage==T::None && x.reason==T::Ok
 		&& x.words==4 && x.attempted==1 && x.confirmed==1 && x.retired==1
-		&& x.sampled==1 && x.stop==1 && x.idle==1 && x.ring==1 && x.binding==1
+		&& x.sampled==1 && x.stop==1 && x.idle==1 && x.ring==1
+		&& x.bindingResult()==1 && !x.returnCode()
 		&& x.installed==7 && x.restored==7 && !x.cancelled && x.sqRestored==1;
 }
 
@@ -103,7 +104,7 @@ inline bool n150_valid_submission(const n150_submission_record& r)
 		|| x.words>4 || x.attempted>1 || x.confirmed>x.attempted || x.retired>x.confirmed
 		|| x.sampled>1 || x.stop>x.sampled || x.idle>x.sampled
 		|| x.installed>7 || x.restored>x.installed || x.cancelled>1 || x.sqRestored>1
-		|| x.ring>2 || x.binding>2) return false;
+		|| x.ring>2 || x.bindingResult()>2 || !T::validReturnCode(x.returnCode())) return false;
 	if ((x.words && (x.mode!=T::Execlists || x.installed!=7))
 		|| (x.attempted && x.words!=4) || (job.submitted && !x.confirmed)
 		|| (job.verified && !x.retired) || (x.retired && !job.submitted)
@@ -122,7 +123,7 @@ inline bool n150_valid_submission(const n150_submission_record& r)
 		|| (x.sqRestored && !x.attempted && !x.cancelled && job.outcome!=N150_QUARANTINED)
 		|| (x.words && !x.attempted && !x.cancelled && job.outcome!=N150_QUARANTINED)
 		|| (before && (x.reason==T::Hwsp || x.reason==T::Csb || x.reason==T::Content
-			|| x.reason==T::Binding) && x.binding!=2)
+			|| x.reason==T::Binding) && x.bindingResult()!=2)
 		|| ((x.reason==T::RingStart || x.reason==T::RingHead || x.reason==T::RingTail
 			|| x.reason==T::RingEndpoint || x.reason==T::RingControl) && x.ring!=2))
 		return false;

@@ -54,9 +54,9 @@ assert "n150_valid_platform_status_v4(*out)" in diagnostics_v4
 assert "out.version=4;" in state and "out.size=sizeof(out);" in state
 
 # The only production NativeTranslatedHandoff aggregate carries cachePolicy.
-assert "bool complete() const" in handoff and "&& cachePolicy && workStatus && enter && leave && confirm;" in handoff
+assert "bool complete() const" in handoff and "&& cachePolicy && workStatus && enter && leave && confirm && original;" in handoff
 translation = platform[platform.index("status_t translation("):platform.index("status_t diagnostics(", platform.index("status_t translation("))]
-assert "*out={&sEngines.clock(),grant,parked,reserved,park,unpark,record,failure,dmaState,cleanup,cachePolicy,workStatus,enter,leave,confirm};" in translation
+assert "*out={&sEngines.clock(),grant,parked,reserved,park,unpark,record,failure,dmaState,cleanup,cachePolicy,workStatus,enter,leave,confirm,&sEngines.baseline()};" in translation
 assert "return cookie && grant" in handoff
 assert "fRegisters(io(this),p.cookie)" in translated
 assert "out.power={translated.cookie,power};" in (kernel / "CandidateVendorProfile.cpp").read_text()

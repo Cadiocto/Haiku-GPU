@@ -35,9 +35,22 @@ fi
     "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsContext,GgttReservation,BcsPollingBinding}.cpp \
     "$vendor" "$tmp/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=geteuid -o "$tmp/flow"
 }
-unset TL11_SUBMIT TL10_RETURN TL09_COLD TL04_JOIN_ONLY TL05_WINDOW_ONLY TL06_VA_ONLY TL06_RECOVERY TL07_SESSION_ONLY TL08_GRANT_CLOCK TL08_GRANT_DRIFT
-if [[ ${1:-} == --with-joined || ${1:-} == --va-only || ${1:-} == --return-only || ${1:-} == --submit-only ]]; then
+unset TL11_SUBMIT TL12_RETURN TL12_CAPTURE TL10_RETURN TL09_COLD TL04_JOIN_ONLY TL05_WINDOW_ONLY TL06_VA_ONLY TL06_RECOVERY TL07_SESSION_ONLY TL08_GRANT_CLOCK TL08_GRANT_DRIFT
+if [[ ${1:-} == --with-joined || ${1:-} == --va-only || ${1:-} == --return-only || ${1:-} == --submit-only || ${1:-} == --late-only ]]; then
     build_flow production
+    if [[ $1 == --with-joined || $1 == --late-only ]]; then
+        rc=0
+        TL12_CAPTURE=1 "$tmp/flow" >"$tmp/capture.log" 2>&1 || rc=$?
+        if [[ -n ${N150_TL06_LOG:-} ]]; then cp "$tmp/capture.log" "$N150_TL06_LOG.capture"; fi
+        if (( rc )); then tail -30 "$tmp/capture.log"; exit "$rc"; fi
+        grep '^PASS TL12 ' "$tmp/capture.log"
+        TL12_RETURN=1 "$tmp/flow" >"$tmp/late.log" 2>&1 || rc=$?
+        if [[ -n ${N150_TL06_LOG:-} ]]; then cp "$tmp/late.log" "$N150_TL06_LOG.late"; fi
+        if (( rc )); then tail -60 "$tmp/late.log"; exit "$rc"; fi
+        grep '^PASS TL12 ' "$tmp/late.log"
+        python3 -B tests/run002-probe-stack/test-route-tl12.py "$tmp/late.log" "$tmp/capture.log"
+        if [[ $1 == --late-only ]]; then exit 0; fi
+    fi
     if [[ $1 != --return-only ]]; then
         rc=0
         TL11_SUBMIT=1 "$tmp/flow" >"$tmp/submit.log" 2>&1 || rc=$?

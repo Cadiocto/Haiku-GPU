@@ -95,7 +95,8 @@ public:
 	NativeGpuMmio(const NativeGpuMmio&) = delete;
 	NativeGpuMmio& operator=(const NativeGpuMmio&) = delete;
 	int32_t open(uint64_t epoch,GgttSpan allowed,bool allowColdMode=false);
-	void requireWindowOwner() { fManaged=true; }
+	void requireWindowOwner(const BcsOriginal* image=nullptr) { fManaged=true; fImage=image; }
+	bool releaseReady(uint64_t) const;
 	bool managed() const { return fManaged; }
 	const char* chooseWindow(uint64_t,GgttSpan&,GgttSpan,const GgttSpan*,size_t,
 		const GgttProvider*,bool (&)[4096],GgttDiscovery&,WindowTrace&,GgttPlan&);
@@ -127,6 +128,9 @@ private:
 	static bool bcsIdle(void*);
 	static bool bcsRead(void*,uint32_t,uint32_t&);
 	static bool bcsWrite(void*,uint32_t,uint32_t);
+	const BcsOriginal* fImage=nullptr;
+	bool preimage(BcsOriginal::Phase) const;
+	bool pteReady() const;
 	bool live() const;
 	bool pteSlot(uint64_t at,unsigned& slot) const;
 	enum class PteState { Mixed, Installed, Cleared };

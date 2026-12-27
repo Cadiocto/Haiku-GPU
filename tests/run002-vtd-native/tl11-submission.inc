@@ -166,7 +166,7 @@ static void verify(int32_t rc,const n150_platform_status_v2& proof)
 		assert(f.tick>=deadline && !ledger.teardown && ledger.outcome==N150_FAILED);
 		assert(!proof.cleanupStatus && proof.v1.picture==1 && proof.dmaTransition==N150_DMA_RESTORED);
 		assert(restored() && ggttClear==7 && !memcmp(windows::initial,windows::image,sizeof windows::image));
-		assert(reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==0x303 && reg(0x2229c)==8);
+		assert(reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==ringTest::entryCursor && reg(0x2229c)==8);
 		assert(reg(0x2209c)==(ringTest::initialStop() ? 0x300u:0x200u));
 		assert(!f.active && f.released && !f.power && !f.display && !f.dataLive && !f.slLive && !f.pictureLive);
 		assert(f.get<uint64_t>(32)==fw && f.get<uint32_t>(28)==rtps && f.commands==10);

@@ -46,7 +46,11 @@ void modelDevice()
 		}
 	}
 }
-bool owner(uint64_t epoch) { return sOwnerHeld && epoch==kEpoch; }
+int sFlip=0;
+bool owner(uint64_t epoch) {
+	if (sFlip && !--sFlip) reg(0x22080)^=4096;
+	return sOwnerHeld && epoch==kEpoch;
+}
 void reset(uint32_t mediaDisable=0)
 {
 	memset(sBar,0,sizeof(sBar));
@@ -116,6 +120,48 @@ int main()
 
 	NativeScanoutInfo scan{}; n150_platform_status status{};
 
+	// A refused capture never becomes a usable baseline. Polling an
+	// invalid register set is unnecessary. Nothing has been activated.
+	for (unsigned variant=0;variant<9;++variant) {
+		reset(); initScan(scan);
+		reg(0x22234)=1;
+		reg(0x22080)=0x24000;
+		reg(0x223a0)=0xffff0b0b;
+		reg(0x2254c)=0x124;
+		NativeEnginePark p;
+		assert(p.begin(scan,kEpoch,owner,status));
+		switch (variant) {
+			case 0: reg(0x22080)=UINT32_MAX; break;
+			case 1: reg(0x22080)|=1; break;
+			case 2: reg(0x223a0)=0x302; break;
+			case 3: reg(0x223a0)=0xc0c; break;
+			case 4: reg(0x22510)=1; break;
+			case 5: reg(0x2254c)=UINT32_MAX; break;
+			case 6: sFlip=3; break; // second held() observes a different HWS
+			default: break;
+		}
+		assert(p.saveOriginal(kEpoch)==(variant>=7));
+		const auto& origin=p.baseline();
+		assert(!sFlip && bool(origin.epoch)==(variant>=7));
+		assert(!p.saveOriginal(kEpoch) && !p.saveOriginal(kEpoch+1));
+		if (variant<7) {
+			assert(origin.fault && p.finish() && !p.attempted() && !sLiveMappings);
+			assert(reg(0x2209c)==0x200);
+		} else {
+			assert(origin.cursor==0xb0b && origin.hws==0x24000 && origin.sq[15]==0x124);
+			reg(0x223a0)=0xb0b; // masked upper half never grants authority
+			assert(p.held(true));
+			if (variant==7) {
+				assert(p.finish() && !p.begin(scan,kEpoch+1,[](uint64_t){return true;},status));
+			} else {
+				reg(0x2254c)^=0x100;
+				assert(!p.finish() && sLiveMappings==10 && (reg(0x2209c)&256));
+				reg(0x2254c)^=0x100;
+				assert(!p.finish() && !p.held(true));
+			}
+		}
+	}
+	puts("PASS TL12 capture, re-entry, mask, stale epoch and terminal drift");
 	// Full fused platform: all five engine instances are mapped and parked.
 	reset(); initScan(scan);
 	NativeEnginePark full;

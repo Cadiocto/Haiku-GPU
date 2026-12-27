@@ -42,18 +42,21 @@ struct NativeTranslatedHandoff {
 	// The cold remapper must already have proved TES clear. Resolve the
 	// current GGTT runs to the host ranges covered by the same screen gate.
 	bool (*confirm)(void*,uint64_t,const NativeScanoutInfo&)=nullptr;
+	const BcsOriginal* original=nullptr;
 	bool complete() const { return cookie && grant && parked && reserved && park && unpark
-		&& record && failure && dmaState && cleanup && cachePolicy && workStatus && enter && leave && confirm; }
+		&& record && failure && dmaState && cleanup && cachePolicy && workStatus && enter && leave && confirm && original; }
 };
-static_assert(sizeof(NativeTranslatedHandoff)==15*sizeof(void*));
+static_assert(sizeof(NativeTranslatedHandoff)==16*sizeof(void*));
 class NativeTranslatedDma {
 public:
 	NativeTranslatedDma(NativeIdentityBackend&,NativeTranslatedHandoff);
 	NativeTranslatedDma(const NativeTranslatedDma&)=delete;
 	NativeTranslatedDma& operator=(const NativeTranslatedDma&)=delete;
-	void bindPreSwitch(void* cookie,bool (*valid)(void*,uint64_t)) {
+	void bindPreSwitch(void* cookie,bool (*valid)(void*,uint64_t),
+		bool (*released)(void*,uint64_t)) {
 		fGuardCookie=cookie;
 		fBeforeSwitch=valid;
+		fBeforeFree=released;
 	}
 	DmaLeaseResult acquire();
 	uint64_t epoch() const;
@@ -76,6 +79,7 @@ public:
 	bool unparkAfterCachePolicy();
 private:
 	void* fGuardCookie=nullptr;
+	bool (*fBeforeFree)(void*,uint64_t)=nullptr;
 	bool (*fBeforeSwitch)(void*,uint64_t)=nullptr;
 	static VtdRegisterIo io(NativeTranslatedDma*);
 	bool workAllowed();

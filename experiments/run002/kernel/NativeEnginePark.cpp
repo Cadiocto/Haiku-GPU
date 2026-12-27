@@ -6,6 +6,7 @@
 #include <kernel.h>
 #include <vm/vm_page.h>
 #include "NativeEnginePark.h"
+#include "BcsCsb.h"
 #include "BcsDeviceState.h"
 #include "NativeMmioPage.h"
 
@@ -77,6 +78,10 @@ bool NativeEnginePark::write(uint32_t reg,uint32_t value)
 	for (unsigned i=0;i<fCount;++i)
 		if (fPages[i].offset==page && fPages[i].area>=0
 			&& fPages[i].words && fPages[i].writable) {
+			// safe() consults the owner. It may have observed a loss after
+			// the initial check. No callbacks between this proof and store.
+			if (fImage.epoch && value==(kStop<<16) && reg==0x2209c
+				&& (!quiescent(0,true) || !original())) return false;
 			fPages[i].words[index]=value;
 			return true;
 		}
@@ -115,27 +120,48 @@ bool NativeEnginePark::wake(unsigned i,bool set)
 // module's mapping. Never take a replacement baseline on the way back.
 bool NativeEnginePark::original() const
 {
-	if (!fOriginalEpoch || fEpoch!=fOriginalEpoch || read(0x22080)!=fHws
-		|| (read(0x223a0)&0xffff)!=fCursor) return false;
-	for (unsigned i=0;i<16;++i)
-		if (read(0x22510+4*i)!=fSq[i]) return false;
-	return true;
+	return fImage.matches(fEpoch,fPhase,[this](uint32_t r){ return read(r); });
 }
 bool NativeEnginePark::saveOriginal(uint64_t e)
 {
-	if (!e || e!=fEpoch || fOriginalEpoch || fRetired.epoch || !held(true)) return false;
-	fHws=read(0x22080);
-	fCursor=read(0x223a0)&0xffff;
-	if (fHws==UINT32_MAX || fCursor==0xffff) return false;
+	using O=BcsOriginal;
+	if (fSampled || fImage.epoch || fRetired.epoch) return false;
+	fSampled=true;
+	if (!e || e!=fEpoch || !held(true)) return fImage.reject(O::Capture,O::Image);
+	BcsOriginal next{};
+	next.epoch=e;
+	next.stop=(fStop&1) ? 0u:kStop;
+	next.graphics=read(0x2229c);
+	next.status=read(0x22234);
+	next.ring={read(0x22038),read(0x22034),read(0x22030),read(0x2203c)};
+	if (next.graphics==UINT32_MAX || !(next.graphics&8) || next.status==UINT32_MAX
+		|| !(next.status&1) || !next.ring.disabledEmpty()) return fImage.reject(O::Capture,O::Engine);
+	next.hws=read(0x22080);
+	next.cursor=read(0x223a0)&0xffff;
+	if (next.hws&4095) return fImage.reject(O::Capture,O::Hws);
+	if ((next.cursor&255)>=kCsbEntries || (next.cursor&255)!=(next.cursor>>8))
+		return fImage.reject(O::Capture,O::Csb);
 	for (unsigned i=0;i<16;++i) {
-		fSq[i]=read(0x22510+4*i);
-		if (fSq[i]==UINT32_MAX) return false;
+		next.sq[i]=read(0x22510+4*i);
+		if (next.sq[i]==UINT32_MAX || (!(i&1) && (next.sq[i]&1)))
+			return fImage.reject(O::Capture,O::Sq);
 	}
-	fOriginalEpoch=e;
-	return held(true) && original();
+	const RingRegisters again{read(0x22038),read(0x22034),read(0x22030),read(0x2203c)};
+	if (!held(true) || next.graphics!=read(0x2229c) || next.status!=read(0x22234)
+		|| !next.ring.same(again)) return fImage.reject(O::Capture,O::Engine);
+	if (!next.matches(e,O::Capture,[this](uint32_t r){ return read(r); })) {
+		fImage.fault=next.fault;
+		return false;
+	}
+	next.epoch=0;
+	fImage=next;
+	fImage.epoch=e;
+	fPhase=O::Activate;
+	return true;
 }
 bool NativeEnginePark::sealReturn(uint64_t e)
 {
+	fPhase=BcsOriginal::Vtd;
 	if (!e || e!=fEpoch || fSealed || !fRetired.valid(e) || fOriginalMode
 		|| !held(true) || !original()) return false;
 	fSealed=true;
@@ -158,6 +184,9 @@ bool NativeEnginePark::quiescent(unsigned i,bool stopped) const
 	if (i==0 && fRetired.epoch)
 		return (!fSealed || original()) && fRetired.valid(fEpoch)
 			&& fRetired.matches(state,ring,fOriginalMode);
+	if (!i && fImage.epoch && (!original() || !fImage.ring.same(ring)
+		|| state.graphicsMode!=fImage.graphics || state.elsq!=fImage.status))
+		return fImage.reject(fPhase,BcsOriginal::Engine);
 	return ring.disabledEmpty();
 }
 bool NativeEnginePark::stop(unsigned i,bool set)
@@ -166,6 +195,13 @@ bool NativeEnginePark::stop(unsigned i,bool set)
 	if (!safe() || !quiescent(i,!set)) return false;
 	const uint32_t before=read(reg);
 	if (before==UINT32_MAX) return false;
+	if (set && !i && fImage.epoch) {
+		const auto expected=fRetired.epoch && !fOriginalMode ? 0u:fImage.stop;
+		if ((before&kStop)!=expected) {
+			fLost=true;
+			return fImage.reject(fPhase,BcsOriginal::Stop);
+		}
+	}
 	if (set && (before&kStop)) {
 		// During the first return, STOP must be acquired here. It was
 		// necessarily clear while the owner was executing this context.
@@ -174,6 +210,10 @@ bool NativeEnginePark::stop(unsigned i,bool set)
 	} // preserve existing STOP
 	ParkWait wait{fClock};
 	if (!wait.valid()) return false;
+	// The clock read may itself be the first boundary to expose drift.
+	// Keep every STOP we still own if BCS0 has lost its preimage.
+	if (!set && fImage.epoch && (!quiescent(0,true) || read(reg)!=before || !(before&kStop)))
+		return fImage.reject(fPhase,BcsOriginal::Stop);
 	if (set) fStop|=1u<<i;
 	if (!write(reg,(kStop<<16)|(set?kStop:0))) return false;
 	for (unsigned poll=0;poll<kPolls;++poll) {
@@ -194,9 +234,12 @@ bool NativeEnginePark::begin(const NativeScanoutInfo& scan,uint64_t epoch,bool (
 	n150_platform_status& status,const BcsReturn* retired)
 {
 	const auto bar=scan.bar0;
-	if (fCount || fLost || !owner || !epoch || !owner(epoch)) return false;
+	if (fCount || fLost || !owner || !epoch || !owner(epoch)
+		|| (fImage.epoch && epoch!=fImage.epoch)) return false;
 	if (retired) {
-		if (fRetired.epoch || !retired->valid(epoch)) return false;
+		if (fRetired.epoch || !retired->valid(epoch) || !fImage.sameEpoch(epoch,fPhase)
+			|| retired->oldGraphics!=(fImage.graphics&8) || retired->graphics!=fImage.graphics
+			|| retired->oldStop!=fImage.stop || !retired->before.same(fImage.ring)) return false;
 		fRetired=*retired;
 	} else if (fRetired.epoch && (epoch!=fRetired.epoch || !fOriginalMode))
 		return false;
@@ -268,6 +311,8 @@ bool NativeEnginePark::held(bool includeCopy) const
 bool NativeEnginePark::finish()
 {
 	if (fLost || (fArmed && !held(true))) return false;
+	const bool verifyStop=fArmed && fImage.epoch;
+	if (verifyStop && fPhase==BcsOriginal::Vtd) fPhase=BcsOriginal::Resume;
 	if (fArmed && fRetired.epoch && !fOriginalMode) {
 		if (!fSealed) { fLost=true; return false; }
 		// VT-d has already returned to its predecessor. Keep STOP across
@@ -285,7 +330,11 @@ bool NativeEnginePark::finish()
 	}
 	fArmed=false;
 	for (unsigned i=5;i-->0;)
-		if ((fStop&(1u<<i)) && !stop(i,false)) { fLost=true; return false; }
+		if ((fStop&(1u<<i)) && !stop(i,false)) {
+			if (verifyStop) fImage.reject(fPhase,BcsOriginal::Stop);
+			fLost=true;
+			return false;
+		}
 	for (unsigned n=5;n>2;--n) {
 		const unsigned i=n-1;
 		if ((fWake&(1u<<i)) && (!quiescent(i,false) || !wake(i,false))) {
@@ -293,8 +342,9 @@ bool NativeEnginePark::finish()
 			return false;
 		}
 	}
-	if (fRetired.epoch && fOriginalMode && (!safe() || !quiescent(0,fRetired.oldStop!=0)
-		|| (read(0x2209c)&kStop)!=fRetired.oldStop)) {
+	if (verifyStop && (!safe() || !quiescent(0,fImage.stop!=0)
+		|| (read(0x2209c)&kStop)!=fImage.stop)) {
+		fImage.reject(fPhase,BcsOriginal::Stop);
 		fLost=true;
 		return false;
 	}

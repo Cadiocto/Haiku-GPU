@@ -361,7 +361,7 @@ def _match(pattern, line):
 
 def _submission(fields, job, status):
     """Check observable milestones. No stage is reconstructed from LOAD count."""
-    mode, init, stage, reason, *numbers = _match(
+    mode, init, stage, reason, *numbers, return_fault = _match(
         r"mode=(unknown|legacy|execlists) init_stop=([01]) "
         r"stage=(none|admission|first_word|descriptor|before_load|load|posting|retirement|park|detach|restore|release) "
         r"reason=(none|legacy_unsupported|owner|clock|ring_valid|ring_start|ring_head|ring_tail|ring_control|"
@@ -369,7 +369,9 @@ def _submission(fields, job, status):
         r"pte|binding|engine|no_receipt|retire_failed|park_failed|detach_failed|restore_failed|release_failed|"
         r"sq_busy|sq_changed|content) words=([0-4]) attempt=([01]) posted=([01]) retired=([01]) "
         r"sampled=([01]) stop=([01]) idle=([01]) pte=([0-7])/([0-7]) cancel=([01]) sq_restored=([01]) "
-        r"ring=([0-2]) binding=([0-2])", fields)
+        r"ring=([0-2]) binding=([0-2])"
+        r"(\.(?:capture|bind|detach|ggtt|vtd|resume|cache|free|activate)"
+        r"\.(?:image|hws|csb|sq|engine|pte|root|stop))?", fields)
     words, attempt, posted, retired, sampled, stop, idle, installed, restored, cancel, sq, ring, binding = (
         int(value) for value in numbers)
     submitted = int(job['submitted_mask'])
@@ -400,7 +402,7 @@ def _submission(fields, job, status):
                  and not cancel and status['dma_transition'] == 'NOT_STARTED',
                  'legacy rejection after mutation')
     if job['candidate_execution'] == 'HARDWARE_PASSED':
-        _require(reason == 'none' and retired and stop and idle and restored == 7
+        _require(not return_fault and reason == 'none' and retired and stop and idle and restored == 7
                  and sq and ring == binding == 1, 'incomplete submission evidence')
 
 

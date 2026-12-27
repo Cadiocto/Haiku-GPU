@@ -277,8 +277,8 @@ bool NativeGpuMmio::ioWrite(void* c,uint64_t at,uint64_t value)
 		// since GgttReservation checked it, never overwrite the new value.
 		auto* word=static_cast<volatile uint64_t*>(d.fPtes)+index;
 		const char* phase=d.fRetiring ? "pte_restore":"pte_owner";
-		if (!d.live() || (d.fParkedReturn && !d.returnStopped())
-			|| !d.shadowIntact(phase,PteState::Mixed)) return false;
+		if (!d.live() || !d.shadowIntact(phase,PteState::Mixed)
+			|| !d.pteReady()) return false;
 		if (*word!=expected) {
 			d.fMappingFault=phase;
 			return false;
@@ -290,6 +290,7 @@ bool NativeGpuMmio::ioWrite(void* c,uint64_t at,uint64_t value)
 			d.fMappingFault=phase;
 			return false;
 		}
+		if (d.fRetiring && !d.pteReady()) return false;
 		d.fStaged[slot]=value;
         if (d.fRetiring) d.fWritten&=~(1u<<slot);
         else {
@@ -308,6 +309,7 @@ bool NativeGpuMmio::ioInvalidate(void* c)
 		if (!d.live() || !(d.fRetiring
 			? d.shadowIntact("pte_restore",PteState::Cleared)
 			: d.shadowIntact("pte_owner",PteState::Installed))) return false;
+		if (d.fRetiring && !d.pteReady()) return false;
 		// 46D4 uses aligned 64-bit UC GTTMMADR writes with automatic
 		// GGTT invalidation. Every write has already been read back.
 		// As on i915 Gen12 UC without GuC, avoid a legacy WB flush.
@@ -352,6 +354,51 @@ bool NativeGpuMmio::coldInactive(GgttDiscovery* report,bool after)
 	return true;
 }
 
+// Caller holds the power and epoch guard. Use UC reads from the client
+// mapping, never a pointer to the platform's temporary register mapping.
+bool NativeGpuMmio::preimage(BcsOriginal::Phase phase) const
+{
+	if (!fManaged) return true;
+	if (!fImage || !fRegs) return false;
+	const auto* b=static_cast<const volatile uint32_t*>(fRegs);
+	return fImage->matches(fEpoch,phase,[b](uint32_t r){ return b[(r-kEngine)/4]; });
+}
+
+bool NativeGpuMmio::pteReady() const
+{
+	if (!fManaged) return true;
+	if (fParkedReturn) {
+		if (!fSqReturned || fHwsp.retained() || !returnStopped())
+			return fImage && fImage->reject(BcsOriginal::Ggtt,BcsOriginal::Engine);
+	} else {
+		// Incomplete installation: no LOAD and no publication of a new
+		// ring. The cold ring and binding must still belong to this epoch.
+		BcsDeviceState state{};
+		if (fLoadStore || fHwsp.retained() || !fImage || !firmwareIdle()
+			|| !fFence.exclusiveBcs0(fFence.cookie,fEpoch)
+			|| !engineState(state) || !state.execlistsIdle()
+			|| state.graphicsMode!=fImage->graphics || state.elsq!=fImage->status
+			|| !fImage->ring.same(ring()))
+			return fImage && fImage->reject(fRetiring ? BcsOriginal::Ggtt:BcsOriginal::Bind,
+				BcsOriginal::Engine);
+	}
+	return preimage(fRetiring ? BcsOriginal::Ggtt:BcsOriginal::Bind);
+}
+
+bool NativeGpuMmio::releaseReady(uint64_t e) const
+{
+	using O=BcsOriginal;
+	BcsDeviceState state{};
+	if (!fImage || e!=fEpoch || !live() || fReserved || fHwsp.retained()
+		|| !fFence.exclusiveBcs0(fFence.cookie,e) || !engineState(state)
+		|| (state.miMode&0x100)!=fImage->stop || !state.inactive()
+		|| (fParkedReturn ? !fReturn.matches(state,ring(),true)
+			: state.graphicsMode!=fImage->graphics || state.elsq!=fImage->status
+				|| !fImage->ring.same(ring())))
+		return fImage && fImage->reject(O::Free,O::Engine);
+	return preimage(O::Free);
+}
+
 bool NativeGpuMmio::prepareEngine()
 {
 	if (fReserved || fHwsp.retained() || fGfxAttempted || fStopAttempted
@@ -361,10 +408,21 @@ bool NativeGpuMmio::prepareEngine()
 	if (fReturn.epoch || !engineState(state) || !state.inactive()) return false;
 	if (!(state.graphicsMode&8) || !(state.elsq&1))
 		return fSubmit.fail(Trace::Admission,Trace::Queue);
+	// An old (even idle) HWS must not point into any page we
+	// are about to replace. This check precedes the first GGTT write.
+	if (!fImage || !fImage->sameEpoch(fEpoch,BcsOriginal::Bind)) return false;
+	unsigned slot;
+	if (pteSlot(fImage->hws,slot)) return fSubmit.fail(Trace::Admission,Trace::Hwsp);
 	if (fGucArea>=0 || !mmioWindow(fBar+0xc000,4096)) return false;
 	fGucArea=map_physical_memory("n150 GuC status UC",fBar+0xc000,4096,
 		B_ANY_KERNEL_ADDRESS|B_UNCACHED_MEMORY,B_KERNEL_READ_AREA,&fGuc);
 	if (fGucArea<0 || !firmwareIdle()) return fSubmit.fail(Trace::Admission,Trace::Engine);
+	if (!preimage(BcsOriginal::Bind) || state.graphicsMode!=fImage->graphics
+		|| state.elsq!=fImage->status || (state.miMode&0x100)!=fImage->stop
+		|| !fImage->ring.same(ring())) {
+		if (fImage) fImage->reject(BcsOriginal::Bind,BcsOriginal::Engine);
+		return fSubmit.fail(Trace::Admission,Trace::Binding);
+	}
 	fEntryStatus=state.elsq;
 	if (!saveSq()) return false;
 	fReturn.before=ring();
@@ -652,6 +710,7 @@ bool NativeGpuMmio::modeWrite(unsigned offset,uint32_t value,bool recovery)
 		if (fManaged && (offset!=0x09c || !firmwareIdle() || !checkSq(Trace::Admission)
 			|| !engineState(state) || !state.inactive() || !(state.graphicsMode&8)
 			|| state.elsq!=fEntryStatus || !fReturn.before.same(ring()))) return false;
+		if (fManaged && !preimage(BcsOriginal::Bind)) return false;
 		if (!recovery) (offset==0x29c ? fGfxAttempted : fStopAttempted)=true;
 		regs[offset/4]=(mask<<16)|value;
 		const uint32_t after=regs[offset/4]; // post and confirm exact masked bit
@@ -704,6 +763,8 @@ bool NativeGpuMmio::saveSq()
 		const auto v=sq[i];
 		if (v==UINT32_MAX || (!(i&1) && (v&1)))
 			return fSubmit.fail(Trace::Admission,Trace::SqBusy);
+		if (!fImage || fImage->sq[i]!=v)
+			return fImage && fImage->reject(BcsOriginal::Bind,BcsOriginal::Sq);
 		fInitialSq[i]=fExpectedSq[i]=v;
 	}
 	fSqSaved=true;
@@ -715,7 +776,12 @@ bool NativeGpuMmio::checkSq(Trace::Stage where)
 	if (!fSqSaved || !live()) return fSubmit.fail(where,Trace::Owner);
 	const auto* sq=static_cast<const volatile uint32_t*>(fRegs)+0x510/4;
 	for (unsigned i=0;i<16;++i)
-		if (sq[i]!=fExpectedSq[i]) return fSubmit.fail(where,Trace::SqChanged);
+		if (sq[i]!=fExpectedSq[i]) {
+			if (fImage && (where==Trace::Admission || where==Trace::Detach))
+				fImage->reject(where==Trace::Detach ? BcsOriginal::Detach:BcsOriginal::Bind,
+					BcsOriginal::Sq);
+			return fSubmit.fail(where,Trace::SqChanged);
+		}
 	return true;
 }
 
@@ -939,12 +1005,12 @@ bool NativeGpuMmio::returnStopped() const
 		// During restore() the binder returns HWS first, then CSB. Only
 		// after both posting reads must the original pair remain stable.
 		if (!fHwsp.retained()) {
-			const auto* b=static_cast<const volatile uint32_t*>(fRegs);
-			if (b[0x80/4]!=fHwsp.savedHws() || (b[0x3a0/4]&0xffff)!=fHwsp.savedCursor())
-				return false;
+			if (!preimage(fRetiring ? BcsOriginal::Ggtt:BcsOriginal::Detach)) return false;
+		} else {
+			const auto* sq=static_cast<const volatile uint32_t*>(fRegs)+0x510/4;
+			for (unsigned i=0;i<16;++i)
+				if (sq[i]!=fInitialSq[i]) return fImage->reject(BcsOriginal::Detach,BcsOriginal::Sq);
 		}
-		const auto* sq=static_cast<const volatile uint32_t*>(fRegs)+0x510/4;
-		for (unsigned i=0;i<16;++i) if (sq[i]!=fInitialSq[i]) return false;
 	}
 	return fProvider
 		&& fFence.exclusiveBcs0(fFence.cookie,fEpoch)
@@ -1016,12 +1082,18 @@ bool NativeGpuMmio::bcsWrite(void* c,uint32_t reg,uint32_t v)
 			const auto* b=static_cast<const volatile uint32_t*>(d.fRegs);
 			if (!d.firmwareIdle() || !d.checkSq(d.fDetaching ? Trace::Detach:Trace::Admission))
 				return false;
+			using O=BcsOriginal;
+			const auto phase=d.fDetaching ? O::Detach:O::Bind;
+			const auto* image=d.fImage;
+			if (!image || !image->sameEpoch(d.fEpoch,phase)) return false;
+			if (d.fHwsp.savedHws()!=image->hws) return image->reject(phase,O::Hws);
+			if (d.fHwsp.savedCursor()!=image->cursor) return image->reject(phase,O::Csb);
 			const bool hwsBound=d.fHwsWritten && (!d.fDetaching || reg==0x22080);
 			const auto hws=hwsBound ? d.fPlan.hwsp.offset : d.fHwsp.savedHws();
 			const auto cursor=d.fParkedReturn ? d.fParkCursor : d.fCursorWritten
 				? kColdCsbTail|(kColdCsbTail<<8) : d.fHwsp.savedCursor();
-			if (b[0x80/4]!=hws || (b[0x3a0/4]&0xffff)!=cursor)
-				return d.fSubmit.fail(d.fDetaching ? Trace::Detach:Trace::Admission,Trace::Binding);
+			if (b[0x80/4]!=hws) return image->reject(phase,O::Hws);
+			if ((b[0x3a0/4]&0xffff)!=cursor) return image->reject(phase,O::Csb);
 		}
 		if (!d.fDetaching || attempted) {
 			attempted=true;
@@ -1160,12 +1232,22 @@ bool NativeGpuMmio::restore()
 	if (fHwsp.retained() || fWithdrawalLost || (fAttemptedExec && !fObservedRetired && !fWithdrawn)
 		|| (fManaged && (fObservedRetired || fWithdrawn) && (!fSqReturned || !returnStopped()))) return false;
 	if (fReserved) {
-		if (fMappingFault) return false;
+		if (fMappingFault) {
+			if (fImage) fImage->reject(BcsOriginal::Ggtt,BcsOriginal::Pte);
+			return false;
+		}
 		fRetiring=true;
 		// The reservation checks attempted slots one by one across
 		// callbacks. Finish with all seven together under the same lease.
-		if (!fReservation.restore() || !shadowIntact("pte_restore",PteState::Cleared))
+		if (!fReservation.restore() || !shadowIntact("pte_restore",PteState::Cleared)
+			|| !pteReady()) {
+			// An admission veto may prevent the first cleanup pin.
+			// The separate recovery pin can still return a partial
+			// install if no store or MMIO observation was uncertain.
+			if (fImage && (fMappingFault || fParkedReturn))
+				fImage->reject(BcsOriginal::Ggtt,BcsOriginal::Pte);
 			return false;
+		}
 		// Record all seven only after both restore() and shadowIntact()
 		// observed the original values and the pair was known retired.
 		if (fManaged && fObservedRetired && fLoadConfirmed && fWriteStep==5)

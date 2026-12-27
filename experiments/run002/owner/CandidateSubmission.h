@@ -25,7 +25,18 @@ struct SubmissionTrace {
 	uint32_t words=0, attempted=0, confirmed=0, retired=0;
 	uint32_t stop=0, idle=0, installed=0, restored=0;
 	uint32_t cancelled=0, sqRestored=0, sampled=0;
-	uint32_t ring=0, binding=0; // 0 unchecked, 1 passed, 2 rejected
+	uint32_t ring=0, binding=0; // ring and low two binding bits: 0 unchecked, 1 passed, 2 rejected
+	// The first return fault (10 * BcsOriginal::Phase + Fault) is
+	// independent of stage/reason. Old readers reject any extended value.
+	uint32_t bindingResult() const { return binding&3u; }
+	uint32_t returnCode() const { return binding>>2; }
+	static bool validReturnCode(uint32_t code) {
+		return !code || (code/10>=1 && code/10<=9 && code%10>=1 && code%10<=8);
+	}
+	void returnFault(uint32_t code) {
+		// Reserve 1 as invalid. Even oversized inputs must not wrap to a pass.
+		if (!returnCode()) binding|=(validReturnCode(code) ? code:1u)<<2;
+	}
 	bool fail(Stage where,Reason why) {
 		if (!reason && why!=Ok) {
 			stage=where;
@@ -60,18 +71,30 @@ inline const char* submissionReasonName(uint32_t reason)
 	static_assert(sizeof(names)/sizeof(*names)==SubmissionTrace::RingEndpoint+1);
 	return reason<=SubmissionTrace::RingEndpoint ? names[reason] : "invalid";
 }
+inline const char* submissionReturnPhase(uint32_t code)
+{
+	static const char* const names[]={"",".capture",".bind",".detach",".ggtt",".vtd",
+		".resume",".cache",".free",".activate"};
+	return SubmissionTrace::validReturnCode(code) ? names[code/10] : ".invalid";
+}
+inline const char* submissionReturnFault(uint32_t code)
+{
+	static const char* const names[]={"",".image",".hws",".csb",".sq",".engine",".pte",".root",".stop"};
+	return SubmissionTrace::validReturnCode(code) ? names[code%10] : "";
+}
 
 // A single canonical payload for the CLI and the kernel. A complete valid
 // framed record (including SID and newline) fits in a 256 byte log line.
 #define N150_SUBMISSION_FIELDS "mode=%s init_stop=%u stage=%s reason=%s words=%u " \
 	"attempt=%u posted=%u retired=%u sampled=%u stop=%u idle=%u pte=%u/%u " \
-	"cancel=%u sq_restored=%u ring=%u binding=%u"
+	"cancel=%u sq_restored=%u ring=%u binding=%u%s%s"
 #define N150_SUBMISSION_VALUES(x) n150_copy::submissionModeName((x).mode), \
 	unsigned((x).initialStop),n150_copy::submissionStageName((x).stage), \
 	n150_copy::submissionReasonName((x).reason),unsigned((x).words), \
 	unsigned((x).attempted),unsigned((x).confirmed),unsigned((x).retired), \
 	unsigned((x).sampled),unsigned((x).stop),unsigned((x).idle), \
 	unsigned((x).installed),unsigned((x).restored),unsigned((x).cancelled), \
-	unsigned((x).sqRestored),unsigned((x).ring),unsigned((x).binding)
+	unsigned((x).sqRestored),unsigned((x).ring),unsigned((x).bindingResult()), \
+	n150_copy::submissionReturnPhase((x).returnCode()),n150_copy::submissionReturnFault((x).returnCode())
 }
 #endif

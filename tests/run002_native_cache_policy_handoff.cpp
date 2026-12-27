@@ -113,6 +113,9 @@ int main()
 	assert(!handoff.complete()); // legacy provider has no shared observation
 	TransitionClock clock;
 	handoff.cookie=&clock;
+	assert(!handoff.complete()); // v5 is too short to convey a platform preimage
+	BcsOriginal image;
+	handoff.original=&image;
 	assert(handoff.complete());
 
 	// The production DmaSession factory must pass the owner epoch unchanged.

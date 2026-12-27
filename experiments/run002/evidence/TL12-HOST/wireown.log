@@ -1,0 +1,8 @@
++ ulimit -c 0
++ cd repo
++ python3 -B tests/run002-probe-stack/test-route-tl12.py ../log12/wirelate.log ../log12/capture3.log
+PASS TL12 72 fault pairs, clean capture refusal, malformed codes and false PASS, longest kernel frame 254 bytes
+PASS TL12 8 refused samples with clean teardown and 24 retained binding drifts
+PASS TL12 13 malformed suffixes, mismatched witness, partial logs and SID checks
+PASS TL12 72 synthetic binding=2 pairs in shell, Python and kernel-only reports
+PASS TL12 624 joined CLI/EARLY/RUN002/ROUTE/syslog sessions, 60 boundary/channel pairs, first failure and cleanup distinct
