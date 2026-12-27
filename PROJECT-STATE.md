@@ -1,3 +1,9 @@
+## 2026-12-27 13:47 +05 · RUN002 CP37-D · TL11 · GitHub Actions · N150 isolated native components №4
+
+Сборка 52083522927 attempt 1 на 38c7333f22e58243b2053b9a319a8a24ba3c51b7. https://github.com/Cadiocto/Haiku-GPU/actions/runs/52083522927 Статус при записи in_progress. Следующий шаг — проверить все задания, SHA дерева, скачать оригинальные артефакты и сопоставить их с журналами. Ограничение на одну сборку сохраняется. Аппаратных действий нет.
+
+Ветка fix/intel-extreme-n150. Проверенный родитель 38c7333f22e58243b2053b9a319a8a24ba3c51b7. PHYSICAL HOLD.
+
 ## 2026-12-27 13:46 +05 · RUN002 CP37-D · TL11 · Изолированные компоненты RenkuOS
 
 Сверка прямого поворота видео и поворота при выдаче, возврат DesktopQueue и порча адреса PPGTT в кольце добавлены к NativeSurfaceCheck. Проверяются символы архива. bash experiments/run002/integration/check-host.sh, Linux, rc=0, 11 объектов и две CPU конфигурации. Удалённая очередь свободна. Следующий шаг — n150-components.yml, без упаковки и загрузки.
