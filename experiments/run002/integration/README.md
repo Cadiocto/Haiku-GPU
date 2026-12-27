@@ -45,3 +45,21 @@ one code value after 90 and 270 degree rotation. Alpha and unchanged pixels
 outside the damage must match exactly. All addresses, pixels and
 timings belong to this test. It provides no evidence of real DMA, GPU activity,
 Iris or VA-API support, media decoding, display timing, or panel ownership.
+
+## Private VA worker and decode libraries
+
+After the component Jam build, use a fresh directory under the same evidence
+root for the media stage. The input is the already generated component tree.
+The stage fetches Intel libva and FFmpeg by commit on the runner. A temporary
+cross-compiler container links libva, the VA smoke application, libavutil,
+libavcodec and a small shared object that instantiates the actual decoder
+and frame-handling methods. It extracts the development package built in
+the same RenkuOS tree. The toolchain includes no active GPU device. When
+pkg-config is missing, the container installs the Debian package for that
+build only. No target binary is run.
+
+Use `python3 -B verify-media.py EVIDENCE/media` and check
+`sha256sum -c MEDIA.sha256` from the media output directory. The script
+checks the four compiled VA decode backends, dynamic dependencies, the
+AV1 framerate implementation and the Renku display API. The shared object
+is a link test. It does not register a player or load iHD.

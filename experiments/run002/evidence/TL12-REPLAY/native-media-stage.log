@@ -1,0 +1,8 @@
+1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+a44ab44236a99ae26594fb3e14fe0c956210673d
+1705:        display = vaGetDisplayRenkuN150(priv->drm_fd);
+                 U av_rescale
+                 U avcodec_is_open
+0000000000000000 T n150_va_attach
+00000000000000f0 T n150_va_frame
+PASS Linux host worker object and source staging. No target execution.
