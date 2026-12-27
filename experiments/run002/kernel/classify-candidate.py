@@ -380,6 +380,11 @@ def _submission(fields, job, status):
              and (not installed or status['dma_transition'] != 'NOT_STARTED'),
              'inconsistent submission snapshot')
     closed = mode in ('leg_ok0', 'leg_ok1')
+    if mode.startswith('leg') and stage == 'admission' and return_fault and return_fault.startswith('.activate.'):
+        if reason == 'owner':
+            _require(mode == 'legacy', 'unconfirmed activation after revocation')
+        if reason in ('queue', 'ring_mode', 'binding', 'mode_changed'):
+            _require(mode == 'leg_init', 'ambiguous activation misreported')
     if mode.startswith('leg_'):
         _require(sampled, 'missing initial mode')
     if mode == 'legacy':
@@ -391,9 +396,7 @@ def _submission(fields, job, status):
                  and stage == 'admission' and job['candidate_execution'] == 'QUARANTINED'
                  and status['dma_transition'] == 'NOT_STARTED', 'ambiguous mode write without custody')
     if mode == 'leg_exec':
-        _require(job['candidate_execution'] != 'BLOCKED' and not (stage == 'admission'
-                 and reason == 'mode_changed' and return_fault == '.activate.engine'),
-                 'unconfirmed working mode')
+        _require(job['candidate_execution'] != 'BLOCKED', 'unconfirmed working mode')
     if closed:
         _require(installed == restored == 7 and sq and (retired or cancel)
                  and (mode != 'leg_ok1' or retired), 'invalid native closure')
@@ -840,6 +843,22 @@ def classify(report):
     return state
 
 
+def native_mode_summary(validated):
+    """Expand only the already validated, bounded wire tags. No hardware verdict."""
+    result = re.search(r'(?:^| )mode=(leg_init|leg_exec|leg_ok[01]|legacy) ', validated)
+    if not result:
+        return None
+    tag = result[1]
+    working, disposition, ctl = {
+        'legacy': ('none', 'no_switch', 'unknown'),
+        'leg_init': ('unknown', 'activation_uncertain', 'unknown'),
+        'leg_exec': ('execlists', 'closure_unconfirmed', 'unknown'),
+        'leg_ok0': ('execlists', 'native_park_closed', '0'),
+        'leg_ok1': ('execlists', 'native_park_closed', '1'),
+    }[tag]
+    return f'initial=legacy working={working} disposition={disposition} final_ctl={ctl}'
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
@@ -849,6 +868,7 @@ if __name__ == "__main__":
     parser.add_argument("--syslog", type=Path, help="optionally compare against the original session log")
     parser.add_argument("--kernel-only", action="store_true", help="read a failed session from saved syslog only")
     parser.add_argument("--sid", help="kernel-only boot ID, mandatory for multiple session IDs")
+    parser.add_argument("--mode-detail", action="store_true", help="expand Legacy mode in a validated session")
     args = parser.parse_args()
     try:
         if args.kernel_only:
@@ -857,7 +877,10 @@ if __name__ == "__main__":
             with args.report.open('rb') as raw:
                 log = raw.read((16 << 20) + 1).decode('latin-1')
             _require(len(log) <= 16 << 20, 'syslog exceeds 16 MiB')
-            print(kernel_refusal(log, args.sid))
+            refused = kernel_refusal(log, args.sid)
+            print(refused)
+            if args.mode_detail and native_mode_summary(refused):
+                print(native_mode_summary(refused))
             sys.exit(0)
         _require(args.sid is None, '--sid requires --kernel-only')
         with args.report.open("rb") as stream:
@@ -879,6 +902,8 @@ if __name__ == "__main__":
             event = _one(report_text.splitlines(), 'submission_v', required=False)
             if event:
                 print(event)
+                if args.mode_detail and native_mode_summary(event):
+                    print(native_mode_summary(event))
             log_state = 'matched' if log is not None else 'not_supplied'
             print(f"session=matched capture=complete syslog={log_state} claim={state}"
                   " (text consistency only, no hardware verdict)")

@@ -146,8 +146,10 @@ area_id map_physical_memory(const char*,uint64 at,size_t n,unsigned spec,unsigne
         assert(n==sizeof gtt && !tempLive); tempLive=true;
         *out=injection("gtt-null") ? nullptr : gtt; return 3;
     }
-    assert(at==phys && n==bytes && !panelLive && !clones && (!starts || injection("reopen")));
-    if (spec==0x20000004 && mode==0x10)
+    assert(at==phys && n==bytes && !panelLive && !cloneLive);
+    assert((!clones && (!starts || injection("reopen")))
+        || (starts==1 && clones==1 && revokes==1 && reserved && owner->panel->nativeBcs));
+    if (spec==0x20000004 && mode==0x10 && !starts)
         printf("PRIMARY_MAP spec=%#x protection=%#x fixed=%#x user=0 clones=0 starts=0 before_read=1\n",spec,mode,fixed(mode));
     if (spec!=0x20000004 || mode!=0x10) {
         printf("PRIMARY_MAP spec=%#x protection=%#x fixed=%#x user=%u clones=%u starts=%u before_read=1\n",
@@ -609,7 +611,16 @@ BRIDGE void panelClose(bool retained)
         for (unsigned x=0;x<4;++x)
             assert(gop[(1916+y)*1200+x]==logical[x*1920+3-y]);
     }
-    assert(device_free(published)==B_OK && !panelLive && !reserved && !cloneLive && !refs);
+    const bool native=owner->panel->nativeBcs;
+    assert(device_free(published)==B_OK && !panelLive && reserved==native && !cloneLive && !refs);
+    if (native) {
+        assert(owner->info.ops(B_MODULE_UNINIT)==B_BUSY);
+        assert(device_open(name,0,&published)==B_OK && starts==1 && reserved);
+        uint64_t lease=0;
+        assert(owner->hold_display(&lease)==B_BUSY && !lease);
+        assert(device_free(published)==B_OK && reserved && !panelLive && !refs);
+        puts("TL13 PCI retained across display close and reopen without a second exercise");
+    }
     puts("PANEL returned -> separate RW clone -> rotated tile -> revoke and release");
 }
 #endif

@@ -75,6 +75,20 @@ int main()
 			assert(!n150_valid_submission(r));
 		}
 	}
+	// The initial observation is not a substitute for a posted
+	// activation. Neither an unacknowledged switch nor revocation can
+	// be decoded as a confirmed working mode.
+	r.ledger={2,sizeof(r.ledger),0,-1,N150_QUARANTINED,11,11,1,1,0,0,0,200};
+	for (auto reason:{T::Queue,T::RingMode,T::Binding,T::ModeChanged,T::Owner}) {
+		x={};
+		x.sampled=1;
+		x.fail(T::Admission,reason);
+		x.returnFault(reason==T::Binding ? 92:95);
+		for (auto mode:{T::Legacy,T::LegacyIssued,T::LegacyExec,T::LegacyClosed0,T::LegacyClosed1}) {
+			x.mode=mode;
+			assert(n150_valid_submission(r)==(mode==(reason==T::Owner ? T::Legacy:T::LegacyIssued)));
+		}
+	}
 	// A refused initial sample can still have clean teardown before DMA.
 	r.ledger={2,sizeof(r.ledger),0,0,N150_BLOCKED,1,1,1,1,0,0,0,100};
 	O capture{};

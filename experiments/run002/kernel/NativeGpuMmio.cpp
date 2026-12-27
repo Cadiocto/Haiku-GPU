@@ -833,10 +833,12 @@ bool NativeGpuMmio::checkBinding(Trace::Stage where,bool pristine)
 	if (!fHwsp.installed() || !fGlobal || !fRefresh) return reject(Trace::Binding);
 	const auto* b=static_cast<const volatile uint32_t*>(fRegs);
 	const auto registers=[&] {
-		if (b[0x80/4]!=fPlan.hwsp.offset) return reject(Trace::Hwsp);
+		if (b[0x80/4]!=fPlan.hwsp.offset
+			|| (fLegacy.epoch && b[0x98/4]!=UINT32_MAX)) return reject(Trace::Hwsp);
 		const auto cursor=b[0x3a0/4];
 		if ((cursor&255)>=kCsbEntries || ((cursor>>8)&255)>=kCsbEntries
-			|| (pristine && (cursor&0xffff)!=(kColdCsbTail|(kColdCsbTail<<8))))
+			|| (pristine ? (cursor&0xffff)!=(kColdCsbTail|(kColdCsbTail<<8))
+				: (cursor&255)!=1 || (cursor&0xffff)!=fParkCursor))
 			return reject(Trace::Csb);
 		return true;
 	};
@@ -980,6 +982,9 @@ bool NativeGpuMmio::markRetired()
 			snapshot(state);
 			fReturn.after=ring();
 			if (!(state.elsq&1) || !firmwareIdle()) return fSubmit.fail(Trace::Retirement,Trace::Queue);
+			// CSB already verified slots 0 and 1 in the coherent HWSP.
+			// Capture the matching MMIO pair here, never again after STOP.
+			fParkCursor=static_cast<const volatile uint32_t*>(fRegs)[0x3a0/4]&0xffff;
 			if (!checkBinding(Trace::Retirement,false) || !checkSq(Trace::Retirement)) return false;
 			fReturn.elsq=state.elsq;
 		}
@@ -1004,7 +1009,7 @@ bool NativeGpuMmio::returnProof(uint64_t e,BcsReturn& out)
 		|| !engineState(state) || !state.execlistsIdle() || !stagedIntact("pte_retirement"))
 		return false;
 	const auto* b=static_cast<const volatile uint32_t*>(fRegs);
-	if (b[0x80/4]!=fPlan.hwsp.offset) return false;
+	if (b[0x80/4]!=fPlan.hwsp.offset || !checkBinding(Trace::Retirement,false)) return false;
 	// Reconcile the snapshot taken during CSB retirement with the
 	// present values. Do not recapture a different yet plausible tuple.
 	fReturn.epoch=e;
@@ -1041,7 +1046,7 @@ bool NativeGpuMmio::confirmPark(const BcsReturn& r)
 	BcsDeviceState state{};
 	if (!returnStopped() || !engineState(state)) return false;
 	snapshot(state);
-	fParkCursor=static_cast<const volatile uint32_t*>(fRegs)[0x3a0/4]&0xffff;
+	if (fWithdrawn) fParkCursor=kColdCsbTail|(kColdCsbTail<<8);
 	return stagedIntact("pte_retirement") && checkBinding(Trace::Park,fWithdrawn)
 		&& (!fProvider->neighbours || fProvider->neighbours(fEpoch))
 		&& restoreSq() && returnStopped();
@@ -1108,7 +1113,8 @@ bool NativeGpuMmio::bcsWrite(void* c,uint32_t reg,uint32_t v)
 			const auto hws=hwsBound ? d.fPlan.hwsp.offset : d.fHwsp.savedHws();
 			const auto cursor=d.fParkedReturn ? d.fParkCursor : d.fCursorWritten
 				? kColdCsbTail|(kColdCsbTail<<8) : d.fHwsp.savedCursor();
-			if (b[0x80/4]!=hws) return image->reject(phase,O::Hws);
+			if (b[0x80/4]!=hws || (d.fLegacy.epoch && b[0x98/4]!=UINT32_MAX))
+				return image->reject(phase,O::Hws);
 			if ((b[0x3a0/4]&0xffff)!=cursor) return image->reject(phase,O::Csb);
 		}
 		if (!d.fDetaching || attempted) {

@@ -329,22 +329,6 @@ diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b
 +	}
 +	HWInterface::_DrawCursor(area);
  }
-diff --git a/src/servers/app/drawing/DrawingEngine.h b/src/servers/app/drawing/DrawingEngine.h
---- a/src/servers/app/drawing/DrawingEngine.h
-+++ b/src/servers/app/drawing/DrawingEngine.h
-@@ -210,7 +210,8 @@
--			ObjectDeleter<Painter>
-+			ObjectDeleter<Painter>
--							fPainter;
-+							fPainter;
--			HWInterface*	fGraphicsCard;
-+			HWInterface*	fGraphicsCard;
--			bool			fCopyToFront;
-+			bool			fCopyToFront;
-+			bool			fHasRendererOffset = false;
- };
-
- #endif // DRAWING_ENGINE_H_
 diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing/DrawingEngine.cpp
 --- a/src/servers/app/drawing/DrawingEngine.cpp
 +++ b/src/servers/app/drawing/DrawingEngine.cpp
@@ -379,7 +363,7 @@ diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing
 
  void
  DrawingEngine::FillRegion(BRegion& r, const rgb_color& color)
-@@ -1445,50 +1451,57 @@
+@@ -1445,39 +1451,45 @@
  BRect
  DrawingEngine::CopyRect(BRect src, int32 xOffset, int32 yOffset) const
  {
@@ -453,16 +437,3 @@ diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing
 -	return dst;
 +	return dst;
  }
-
-
- void
- DrawingEngine::SetRendererOffset(int32 offsetX, int32 offsetY)
- {
-+	fHasRendererOffset = offsetX != 0 || offsetY != 0;
--	fPainter->SetRendererOffset(offsetX, offsetY);
-+	fPainter->SetRendererOffset(offsetX, offsetY);
- }
-
-
- void
- DrawingEngine::_CopyRect(uint8* src, uint32 width, uint32 height,

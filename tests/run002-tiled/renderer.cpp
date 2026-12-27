@@ -39,11 +39,11 @@ status_t executeBlt(uint64_t client,const n150_render_blt* request,
 	assert(prepared==JobStatus::Ready);
 	const auto& ring=g->ring;
 	const bool copy=r.operation==N150_RENDER_BLT_COPY;
-	assert(ring[11]==(copy ? 0x50800008u:0x54300005u));
-	assert((ring[12]&0xffff)==r.destinationPitch && ring[14]==(r.height<<16|r.width));
-	assert(ring[15]==kCopyDestination.va+r.destinationOffset && !ring[16]);
-	if (copy) assert(ring[18]==r.sourcePitch && ring[19]==kCopySource.va+r.sourceOffset && !ring[20]);
-	else assert(ring[17]==r.color);
+	assert(ring[12]==(copy ? 0x50800008u:0x54300005u));
+	assert((ring[13]&0xffff)==r.destinationPitch && ring[15]==(r.height<<16|r.width));
+	assert(ring[16]==kCopyDestination.va+r.destinationOffset && !ring[17]);
+	if (copy) assert(ring[19]==r.sourcePitch && ring[20]==kCopySource.va+r.sourceOffset && !ring[21]);
+	else assert(ring[18]==r.color);
 	assert(job.submit(client,g->ticks+90000)==JobStatus::Submitted);
 	mockCompletion(false,skipTile!=attempts,skipTile!=attempts);
 	Check check{};
@@ -274,7 +274,7 @@ int main()
 		else corruptRead=fault;
 		reference(view(expected),9,7,view(expected),region,255);
 		assert(renderer.copy(view(actual),9,7,view(actual),region));
-		assert(!renderer.active() && !renderer.open() && actual==expected);
+		assert(!session && !renderer.active() && !renderer.open() && actual==expected);
 		assert(attempts==start+(fault ? 1:3) && renderer.counts().verifiedTiles==(fault ? 0u:2u));
 		assert(renderer.counts().backendFailures==1 && renderer.counts().cpuTiles>0);
 		assert(renderer.close());
@@ -408,6 +408,7 @@ int main()
 				assert(!memcmp(src.pixels+7680*y+4*x,&pixel,4));
 				assert(!memcmp(dst.pixels+4800*x+4*(1199-y),&pixel,4));
 			}
+			assert(bool(session)==(i<8));
 			assert(queue.active()==(i<8) && opens==prior+1 && allocations==slots+2);
 		}
 		assert(attempts==start+18 && !corruptRead);

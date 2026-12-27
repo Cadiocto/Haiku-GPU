@@ -247,6 +247,11 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					case "$stage" in first_word|descriptor|before_load) [ "$binding" = 2 ] || return 1 ;; esac ;;
 				ring_start|ring_head|ring_tail|ring_control|ring_endpoint) [ "$ring" = 2 ] || return 1 ;;
 			esac
+			case "$mode:$stage:${fault-}:$reason" in
+				leg*:admission:activate.*:owner) [ "$mode" = legacy ] || return 1 ;;
+				leg*:admission:activate.*:queue|leg*:admission:activate.*:ring_mode|leg*:admission:activate.*:binding|leg*:admission:activate.*:mode_changed)
+					[ "$mode" = leg_init ] || return 1 ;;
+			esac
 			case "$mode" in
 				legacy) [ "$installed:$cancel:$sq" = 0:0:0 ] || return 1 ;;
 				leg_init)
@@ -259,8 +264,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 						*) return 1 ;;
 					esac ;;
 				leg_exec)
-					[ "$1" != candidate_execution=BLOCKED ] || return 1
-					[ "$stage:$reason:${fault-}" != admission:mode_changed:activate.engine ] || return 1 ;;
+					[ "$1" != candidate_execution=BLOCKED ] || return 1 ;;
 				leg_ok0|leg_ok1)
 					[ "$pte:$sq" = 7/7:1 ] || return 1
 					[ "$retired" = 1 ] || [ "$mode:$cancel" = leg_ok0:1 ] || return 1 ;;

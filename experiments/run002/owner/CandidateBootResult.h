@@ -105,6 +105,14 @@ inline bool n150_valid_submission(const n150_submission_record& r)
 		|| x.sampled>1 || x.stop>x.sampled || x.idle>x.sampled
 		|| x.installed>7 || x.restored>x.installed || x.cancelled>1 || x.sqRestored>1
 		|| x.ring>2 || x.bindingResult()>2 || !T::validReturnCode(x.returnCode())) return false;
+	// For a captured Legacy engine a rejection during activation and
+	// an uncertain write are different outcomes, even before any PTE.
+	if ((x.mode==T::Legacy || x.mode>=T::LegacyIssued) && x.stage==T::Admission
+		&& x.returnCode()/10==9) {
+		if (x.reason==T::Owner && x.mode!=T::Legacy) return false;
+		if ((x.reason==T::Queue || x.reason==T::RingMode || x.reason==T::Binding
+			|| x.reason==T::ModeChanged) && x.mode!=T::LegacyIssued) return false;
+	}
 	if ((x.words && (!x.executingMode() || x.installed!=7))
 		|| (x.mode>=T::LegacyIssued && !x.sampled)
 		|| (x.mode==T::Legacy && (x.installed || x.cancelled || x.sqRestored))
@@ -114,8 +122,7 @@ inline bool n150_valid_submission(const n150_submission_record& r)
 			|| (x.reason==T::Binding ? (x.returnCode()<92 || x.returnCode()>94)
 				: x.returnCode()!=95 || (x.reason!=T::ModeChanged
 					&& x.reason!=T::Queue && x.reason!=T::RingMode))))
-		|| (x.mode==T::LegacyExec && (job.outcome==N150_BLOCKED
-			|| (x.returnCode()/10==9 && x.stage==T::Admission && x.reason==T::ModeChanged)))
+		|| (x.mode==T::LegacyExec && job.outcome==N150_BLOCKED)
 		|| (x.closedLegacy() && (x.installed!=7 || x.restored!=7 || !x.sqRestored
 			|| !(x.retired || x.cancelled) || (x.mode==T::LegacyClosed1 && !x.retired)))
 		|| (x.attempted && x.words!=4) || (job.submitted && !x.confirmed)

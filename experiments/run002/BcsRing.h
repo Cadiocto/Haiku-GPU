@@ -48,22 +48,24 @@ inline bool packBcsRing(RingInput in, uint32_t* words, size_t capacity,
 	uint32_t image[kRingWords+kPairExtraWords] = {
 		0x10400002, uint32_t(in.evidence), 0, in.nonce,
 		0x10400002, uint32_t(in.evidence + 4), 0, ~in.nonce,
-		0x11000001, 0x22204, 0x606,
+		// MI_NOOP immediately before MI_LOAD_REGISTER_IMM (i915
+		// intel_gpu_commands.h). Consume the former pre-flush padding.
+		0, 0x11000001, 0x22204, 0x606,
 	};
 	const bool blt=pattern.paired
 		? pattern.nativeSolid && !pattern.solid
 			&& packLinearCopy({kCopySource,kGuard,kPairedBytes,kPairedBytes/4,1},
-				{kCopyDestination,kGuard,kPairedBytes,kPairedBytes/4,1},image+11,10)
+				{kCopyDestination,kGuard,kPairedBytes,kPairedBytes/4,1},image+12,10)
 		: pattern.solid && pattern.nativeSolid
-		? packColor(kCopyDestination,pattern.pixel,image+11,10)
-		: packCopy(kCopySource,kCopyDestination,image+11,10);
+		? packColor(kCopyDestination,pattern.pixel,image+12,10)
+		: packCopy(kCopySource,kCopyDestination,image+12,10);
 	if (!blt) return false;
 	if (pattern.paired) {
 		// MI_FLUSH_DW separates BLT packets, then the ordinary ordered
 		// completion certificate follows both operations. No ring reload.
-		image[21]=0x13000002;
+		image[22]=0x13000002;
 		if (!packLinearColor({kCopyDestination,kFillOffset,kPairedBytes,kPairedBytes/4,1},
-			pattern.pixel,image+25,10)) return false;
+			pattern.pixel,image+26,10)) return false;
 	}
 	const size_t finishAt=22+(pattern.paired ? kPairExtraWords : 0);
 	const uint32_t finish[] = {
@@ -105,13 +107,13 @@ inline bool packBcsRing(RingInput in,uint32_t* words,size_t capacity,
 	image[2]=0; image[3]=in.nonce;
 	image[4]=0x10400002; image[5]=uint32_t(in.evidence+4);
 	image[6]=0; image[7]=~in.nonce;
-	image[8]=0x11000001; image[9]=0x22204; image[10]=0x606;
+	image[8]=0; image[9]=0x11000001; image[10]=0x22204; image[11]=0x606;
 	const LinearRect destination{kCopyDestination,request.destinationOffset,
 		request.destinationPitch,request.width,request.height};
 	const bool encoded=request.operation==uint32_t(BltOperation::Copy)
 		? packLinearCopy({kCopySource,request.sourceOffset,request.sourcePitch,
-			request.width,request.height},destination,image+11,10)
-		: packLinearColor(destination,request.color,image+11,10);
+			request.width,request.height},destination,image+12,10)
+		: packLinearColor(destination,request.color,image+12,10);
 	if(!encoded) return false;
 	const uint32_t finish[]={
 		0x13000002,0,0,0,

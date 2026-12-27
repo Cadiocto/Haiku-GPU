@@ -227,13 +227,13 @@ struct Model {
 		const auto* context=global((reg(0x22510)&0xfffff000u)+4096);
 		const uint64_t root=uint64_t(context[0x31])<<32|context[0x33];
 		const auto* ring=global(context[9]);
-		assert(context[7]==208 && ring[11]==0x50800008 && ring[21]==0x13000002
-			&& ring[25]==0x54300005 && ring[36]==0x13000002 && ring[40]==0x13004002);
+		assert(context[7]==208 && ring[12]==0x50800008 && ring[22]==0x13000002
+			&& ring[26]==0x54300005 && ring[36]==0x13000002 && ring[40]==0x13004002);
 		auto address=[&](unsigned i){return (uint64_t(ring[i+1])<<32)|ring[i];};
-		const auto* src=payload(root,address(19),false);
-		auto* dst=payload(root,address(15),true);
-		auto* color=payload(root,address(29),true);
-		assert(dst+kPairedBytes<color && (ring[14]&0xffff)*4==kPairedBytes && ring[14]==ring[28]);
+		const auto* src=payload(root,address(20),false);
+		auto* dst=payload(root,address(16),true);
+		auto* color=payload(root,address(30),true);
+		assert(dst+kPairedBytes<color && (ring[15]&0xffff)*4==kPairedBytes && ring[15]==ring[29]);
 		memcpy(dst,src,kPairedBytes);
 		++copies;
 		if (scenario==BadCopy || scenario==AfterRetirementMismatch) dst[19]^=1;
@@ -247,7 +247,7 @@ struct Model {
 		}
 		// The engine already sees BOTH packets. No second submit or invented
 		// ability to retract Fill after an intervening emergency.
-		for (size_t i=0;i<kPairedBytes;++i) color[i]=uint8_t(ring[31]>>(8*(i&3)));
+		for (size_t i=0;i<kPairedBytes;++i) color[i]=uint8_t(ring[32]>>(8*(i&3)));
 		++fills;
 		if (scenario==BadFill) color[27]^=1;
 		auto* evidence=global(ring[1]);

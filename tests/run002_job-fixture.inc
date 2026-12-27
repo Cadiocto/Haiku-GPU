@@ -145,7 +145,7 @@ static void mockCompletion(bool stale, bool copy=true, bool fill=true)
 			bytes + kSourcePage * kGpuPage + kGuard, g->paired ? kPairedBytes : kPayload);
 		if (g->paired && fill)
 			for (size_t i=0;i<kPairedBytes;++i)
-				bytes[kDestinationPage*kGpuPage+kFillOffset+i]=expectedByte(0,i,{true,g->ring[31]});
+				bytes[kDestinationPage*kGpuPage+kFillOffset+i]=expectedByte(0,i,{true,g->ring[32]});
 	}
 	g->hwsp[0x100/4] = g->ring[g->paired ? 43 : 29] - stale;
 	g->evidence[0] = g->ring[3]; g->evidence[1] = g->ring[7];

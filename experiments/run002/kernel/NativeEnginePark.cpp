@@ -135,6 +135,7 @@ bool NativeEnginePark::saveOriginal(uint64_t e)
 	next.status=read(0x22234);
 	next.ring={read(0x22038),read(0x22034),read(0x22030),read(0x2203c)};
 	next.entry=fImage.entry;
+	next.entryMask=read(0x22098);
 	const bool cold=next.entry.epoch!=0;
 	if (next.graphics==UINT32_MAX || next.status==UINT32_MAX || !next.ring.disabledEmpty()
 		|| (cold ? !next.entry.matches(e,next.graphics,next.status,next.stop,next.ring)
@@ -171,15 +172,18 @@ bool NativeEnginePark::adopt(BcsOriginal& image)
 {
 	using O=BcsOriginal;
 	constexpr uint32_t reg=0x2229c,enable=8;
-	volatile uint32_t* mode=nullptr;
+	volatile uint32_t *mode=nullptr,*mask=nullptr;
 	for (unsigned i=0;i<fCount;++i) {
 		const Page& p=fPages[i];
 		unsigned index=0;
 		if (p.area>=0 && p.words && p.writable
-			&& nativeMmioDwordIndex(p.offset,reg,B_PAGE_SIZE,index)) mode=p.words+index;
+			&& nativeMmioDwordIndex(p.offset,reg,B_PAGE_SIZE,index)) {
+			mode=p.words+index;
+			if (nativeMmioDwordIndex(p.offset,0x22098,B_PAGE_SIZE,index)) mask=p.words+index;
+		}
 	}
 	ParkWait wait{fClock};
-	if (!mode || !wait.valid() || !held(true)) return false;
+	if (!mode || !mask || !wait.valid() || !held(true)) return false;
 	const auto unchanged=[&] {
 		const RingRegisters r{read(0x22038),read(0x22034),read(0x22030),read(0x2203c)};
 		if (!image.ring.same(r)) { fImage.switchFailure=O::Ring; return false; }
@@ -190,11 +194,29 @@ bool NativeEnginePark::adopt(BcsOriginal& image)
 		}
 		return quiescent(0,true);
 	};
-	// Last ownership callback precedes the final UC comparisons.
+	// system_time and held() may observe revocation. Sample both
+	// before the final work permission. Only UC reads follow it.
+	if (!wait.sample() || !held(true)) return false;
 	if (!fAdmit || !fAdmit(fEpoch)) { fImage.switchFailure=O::Revoked; return false; }
-	if (!unchanged() || read(reg)!=image.graphics || read(0x22234)!=image.status)
-		return false;
+	const auto neighbours=[&] {
+		for (unsigned i=1;i<5;++i)
+			if ((fPresent&(1u<<i)) && !quiescent(i,true)) return false;
+		return true;
+	};
+	if (!neighbours() || !unchanged() || read(reg)!=image.graphics
+		|| read(0x22234)!=image.status || *mask!=image.entryMask) return false;
+	// Gen12 BCS_HWSTAM (not a masked-write register). Block interrupts
+	// from writing the inherited HWSP before enabling Execlists. All
+	// ones is a valid mask, corroborated by adjacent live UC reads.
 	fImage.adoption=O::Issued;
+	fImage.entryMask=image.entryMask;
+	if (image.entryMask!=UINT32_MAX) *mask=UINT32_MAX;
+	if (*mask!=UINT32_MAX || read(reg)!=image.graphics || !neighbours() || !unchanged()
+		|| read(0x22234)!=image.status || *mask!=UINT32_MAX) {
+		fLost=true;
+		fImage.switchFailure=O::Preimage;
+		return fImage.reject(O::Activate,O::Hws);
+	}
 	*mode=(enable<<16)|enable;
 	const uint32_t post=*mode;
 	if (post==UINT32_MAX || !(post&enable)) {
@@ -202,20 +224,25 @@ bool NativeEnginePark::adopt(BcsOriginal& image)
 		fLost=true;
 		return false;
 	}
+	image.adoption=O::Confirmed;
 	image.graphics|=enable;
 	// An EQ that was undefined/zero in Legacy must now be *invalid*
 	// (bit 0 set). No other new status bits are accepted.
 	image.status|=1;
 	for (unsigned i=0;i<kPolls;++i) {
 		if (!wait.sample() || !safe()) break;
+		if (*mask!=UINT32_MAX) {
+			fImage.switchFailure=O::Preimage;
+			fLost=true;
+			return fImage.reject(O::Activate,O::Hws);
+		}
 		if (read(reg)!=image.graphics) { fImage.switchFailure=O::NoAck; break; }
 		fImage.switchFailure=O::Status;
 		if (!unchanged() || !held(true)) break;
 		const auto eq=read(0x22234);
 		if (eq==image.status) {
 			if (!wait.sample() || !held(true) || !unchanged()
-				|| read(reg)!=image.graphics || read(0x22234)!=eq) break;
-			image.adoption=O::Confirmed;
+				|| read(reg)!=image.graphics || read(0x22234)!=eq || *mask!=UINT32_MAX) break;
 			return true;
 		}
 		if (eq!=image.entry.status || i+1==kPolls) break;
@@ -246,6 +273,8 @@ bool NativeEnginePark::quiescent(unsigned i,bool stopped) const
 	const RingRegisters other{read(b+0x38),read(b+0x34),read(b+0x30),next.ringCtl};
 	if (!state.same(next) || !ring.same(other) || !state.inactive()
 		|| (stopped && !(state.miMode&kStop))) return false;
+	if (!i && fImage.adoption>=BcsOriginal::Confirmed && read(0x22098)!=UINT32_MAX)
+		return fImage.reject(fPhase,BcsOriginal::Hws);
 	if (i==0 && fRetired.epoch)
 		return (!fSealed || original()) && fRetired.valid(fEpoch)
 			&& fRetired.matches(state,ring,fOriginalMode);

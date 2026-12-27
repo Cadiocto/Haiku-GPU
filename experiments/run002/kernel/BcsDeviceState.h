@@ -77,6 +77,7 @@ struct BcsOriginal {
 	// image. The B_KEEP_LOADED provider retains entry and retirement.
 	enum Adoption : uint32_t { None, Issued, Confirmed, Closed0, Closed1 };
 	LegacyEntry entry{};
+	uint32_t entryMask=0;
 	Adoption adoption=None;
 	enum SwitchFailure : uint32_t { NoFailure, NoAck, Status, Ring, Revoked, Preimage };
 	SwitchFailure switchFailure=NoFailure;
@@ -89,6 +90,8 @@ struct BcsOriginal {
 	}
 	template<class Read> bool matches(uint64_t e,Phase phase,Read read) const {
 		if (!sameEpoch(e,phase)) return false;
+		if (adoption>=Confirmed && read(0x22098)!=UINT32_MAX)
+			return reject(phase,Hws);
 		if (read(0x22080)!=hws) return reject(phase,Hws);
 		if ((read(0x223a0)&0xffff)!=cursor) return reject(phase,Csb);
 		for (unsigned i=0;i<16;++i)

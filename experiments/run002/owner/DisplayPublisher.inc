@@ -37,8 +37,16 @@ status_t claimPanelOwner(const pci_info& p)
 	}
 	// Reserve before reading display registers or mapping the GOP aperture.
 	// Use a resident module cookie, not a pointer to a disposable intel_info.
-	res=gPCI->reserve_device(p.bus,p.device,p.function,kCandidateTag,owner);
-	panelTrace("pci_reserve",res);
+	const bool resident=owner->panel->nativeBcs;
+	if (resident) {
+		// Same kernel-only B_KEEP_LOADED cookie. Never re-reserve or
+		// replace a live publisher, including after driver reload.
+		if (owner->panel->area>=0 || owner->panel->temporary>=0 || owner->panel->address)
+			res=B_BUSY;
+	} else {
+		res=gPCI->reserve_device(p.bus,p.device,p.function,kCandidateTag,owner);
+		panelTrace("pci_reserve",res);
+	}
 	if (res!=B_OK) {
 		put_module(RENKU_N150_DISPLAY_OWNER);
 		return res;
@@ -46,6 +54,7 @@ status_t claimPanelOwner(const pci_info& p)
 	sBoundOwner=owner;
 	sPanel=owner->panel;
 	*sPanel=n150_panel_record{};
+	sPanel->nativeBcs=resident;
 	return B_OK;
 }
 bool unbindPanelOwner(intel_info* info)
@@ -71,8 +80,10 @@ bool unbindPanelOwner(intel_info* info)
 		info->panel_area=sPanel->area=-1;
 		sPanel->address=nullptr;
 	}
-	const auto released=gPCI->unreserve_device(p.bus,p.device,p.function,kCandidateTag,sBoundOwner);
-	if (panelTrace("pci_release",released)!=B_OK) return retain();
+	if (!sPanel->nativeBcs) {
+		const auto released=gPCI->unreserve_device(p.bus,p.device,p.function,kCandidateTag,sBoundOwner);
+		if (panelTrace("pci_release",released)!=B_OK) return retain();
+	}
 	if (panelTrace("owner_put",put_module(RENKU_N150_DISPLAY_OWNER))!=B_OK)
 		return retain();
 	sPanel=nullptr;
@@ -119,7 +130,7 @@ status_t openOwnedPanel(intel_info* p)
 		panelTrace("attach",res);
 	}
 	if (res!=B_OK) unbindPanelOwner(p);
-	else if (!sExerciseChecked) {
+	else if (!sExerciseChecked && !sPanel->nativeBcs) {
 		// Serialized by gLock. Reopening the panel must not recycle a
 		// refused attempt even if the boot item later becomes readable.
 		sExerciseChecked=true;

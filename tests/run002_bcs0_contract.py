@@ -425,7 +425,7 @@ for part in ('apply-renku-gop.py','ScanoutGate.h','headers/private/kernel/Scanou
     assert part in source, part
 for header, expected in (
         ('owner/ScanoutGate.h','renku/n150/scanout-gate/v3'),
-        ('owner/NativeDisplayOwner.h','generic/n150_display_owner/v6'),
+        ('owner/NativeDisplayOwner.h','generic/n150_display_owner/v7'),
         ('kernel/CandidatePlatformContract.h','generic/n150_platform_46d4_contract/v7'),
         ('kernel/CandidateBootProfile.h','generic/n150_offscreen_review/candidate_46d4_profile/v6')):
     assert '"'+expected+'"' in read(RUN/header)

@@ -171,11 +171,7 @@ bool TiledRenderer::openDevice(bool readyOnly)
 	fDevice=new(std::nothrow) Device;
 	bool waiting=false;
 	if (fDevice && fDevice->initialize(readyOnly,waiting)) return true;
-	if (fDevice) {
-		fClean=fDevice->release();
-		delete fDevice;
-		fDevice=nullptr;
-	}
+	dropDevice();
 	if (waiting && fClean) fAttempted=false;
 	else ++fCounts.backendFailures;
 	return false;
@@ -184,12 +180,17 @@ bool TiledRenderer::openDevice(bool readyOnly)
 bool TiledRenderer::close()
 {
 	fClosed=true;
+	dropDevice();
+	return fClean;
+}
+
+void TiledRenderer::dropDevice()
+{
 	if (fDevice) {
 		fClean=fDevice->release();
 		delete fDevice;
 		fDevice=nullptr;
 	}
-	return fClean;
 }
 
 bool TiledRenderer::fill(Surface d,Rect r,uint32_t color,ScreenDamage* damage)
@@ -259,7 +260,9 @@ bool TiledRenderer::draw(Surface d,int32_t dx,int32_t dy,const Surface* input,Re
 			if (opacity==255 && active()) {
 				verified=fDevice->run(dst,d.pitch,src,s.pitch,w,h,color);
 				if (!verified) {
-					fDevice->usable=false;
+					// Release private slots immediately, leave CPU drawing
+					// available and never retry an uncertain submission.
+					dropDevice();
 					++fCounts.backendFailures;
 				}
 			}

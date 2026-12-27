@@ -87,7 +87,7 @@ require_string n150_offscreen_review 'generic/n150_offscreen_review/candidate_46
 require_string n150_offscreen_review 'generic/n150_platform_46d4_contract/v7'
 require_symbol n150_display_owner modules
 require_string n150_display_owner 'renku/n150/scanout-gate/v3'
-require_string n150_display_owner 'generic/n150_display_owner/v6'
+require_string n150_display_owner 'generic/n150_display_owner/v7'
 
 # The actual report driver: kernel driver entry points, not a surrogate app.
 for symbol in api_version init_hardware init_driver uninit_driver publish_devices find_device; do

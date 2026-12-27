@@ -1,10 +1,11 @@
 diff --git a/src/servers/app/drawing/DrawingEngine.h b/src/servers/app/drawing/DrawingEngine.h
 --- a/src/servers/app/drawing/DrawingEngine.h
 +++ b/src/servers/app/drawing/DrawingEngine.h
-@@ -201,5 +201,9 @@
+@@ -201,5 +201,10 @@
  			void			SetRendererOffset(int32 offsetX, int32 offsetY);
  
 +protected:
++			bool			fHasRendererOffset = false;
 +			bool			GetSingleClippedFillRect(const BRect& requested,
 +								const BRect& bounds, BRect& clipped) const;
 +
@@ -28,7 +29,7 @@ diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing
 +	const BRect& bounds, BRect& clipped) const
 +{
 +	const BRegion* region = fPainter->ClippingRegion();
-+	if (!fPainter->IsIdentityTransform()
++	if (fHasRendererOffset || !fPainter->IsIdentityTransform()
 +		|| !requested.IsValid() || !bounds.IsValid()
 +		|| region == NULL || region->CountRects() != 1)
 +		return false;
@@ -41,6 +42,14 @@ diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing
  void
  DrawingEngine::SetDrawState(const DrawState* state, int32 xOffset,
  	int32 yOffset)
+@@ -1486,5 +1501,6 @@
+ void
+ DrawingEngine::SetRendererOffset(int32 offsetX, int32 offsetY)
+ {
++	fHasRendererOffset = offsetX != 0 || offsetY != 0;
+-	fPainter->SetRendererOffset(offsetX, offsetY);
++	fPainter->SetRendererOffset(offsetX, offsetY);
+ }
 diff --git a/src/servers/app/drawing/BitmapDrawingEngine.h b/src/servers/app/drawing/BitmapDrawingEngine.h
 --- a/src/servers/app/drawing/BitmapDrawingEngine.h
 +++ b/src/servers/app/drawing/BitmapDrawingEngine.h
@@ -72,7 +81,7 @@ diff --git a/src/servers/app/drawing/BitmapDrawingEngine.cpp b/src/servers/app/d
 +void
 +BitmapDrawingEngine::FillRect(BRect rect, const rgb_color& color)
 +{
-+	if (fBitmap.IsSet() && fHWInterface.IsSet() && fColorSpace == B_RGB32
++	if (!fHasRendererOffset && fBitmap.IsSet() && fHWInterface.IsSet() && fColorSpace == B_RGB32
 +		&& fBitmap->BitsLength() > 0) {
 +		BRect clipped;
 +		if (GetSingleClippedFillRect(rect, fBitmap->Bounds(), clipped)
@@ -92,7 +101,7 @@ diff --git a/src/servers/app/drawing/BitmapDrawingEngine.cpp b/src/servers/app/d
 +BitmapDrawingEngine::CopyRect(BRect rect, int32 xOffset, int32 yOffset) const
 +{
 +	BRect touched;
-+	if (fBitmap.IsSet() && fHWInterface.IsSet() && fColorSpace == B_RGB32
++	if (!fHasRendererOffset && fBitmap.IsSet() && fHWInterface.IsSet() && fColorSpace == B_RGB32
 +		&& fBitmap->BitsLength() > 0
 +		&& n150_try_offscreen_copy(fBitmap->Bits(), fBitmap->BitsLength(),
 +			fBitmap->Width(), fBitmap->Height(), fBitmap->BytesPerRow(),

@@ -88,7 +88,7 @@ require_string n150_platform_46d4_contract 'generic/n150_platform_46d4_contract/
 require_string n150_platform_46d4_contract 'generic/n150_platform_46d4_contract/v7'
 require_string n150_offscreen_review 'generic/n150_offscreen_review/candidate_46d4_profile/v6'
 require_string n150_offscreen_review 'generic/n150_platform_46d4_contract/v7'
-require_string intel_extreme_n150_candidate 'generic/n150_display_owner/v6'
+require_string intel_extreme_n150_candidate 'generic/n150_display_owner/v7'
 require_symbol n150_display_owner modules
 require_string n150_display_owner 'renku/n150/scanout-gate/v3'
 require_string n150_display_owner 'renku/n150/ggtt-gate/v4'
@@ -116,7 +116,7 @@ require_string n150-candidate-report 'submission_v1=valid sid='
 require_string n150_offscreen_review 'n150_range ordinal='
 require_string n150-candidate-report 'candidate_session_v1='
 require_string n150_offscreen_review 'pte_original'
-require_string n150_display_owner 'generic/n150_display_owner/v6'
+require_string n150_display_owner 'generic/n150_display_owner/v7'
 for symbol in api_version init_hardware init_driver uninit_driver publish_devices find_device; do
   require_symbol n150_run002 "$symbol"
 done

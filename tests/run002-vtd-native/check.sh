@@ -35,9 +35,11 @@ fi
     "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsContext,GgttReservation,BcsPollingBinding}.cpp \
     "$vendor" "$tmp/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=geteuid -o "$tmp/flow"
 }
-unset TL13_OWNER105 TL11_SUBMIT TL12_RETURN TL12_CAPTURE TL10_RETURN TL09_COLD TL04_JOIN_ONLY TL05_WINDOW_ONLY TL06_VA_ONLY TL06_RECOVERY TL07_SESSION_ONLY TL08_GRANT_CLOCK TL08_GRANT_DRIFT
+unset TL13_OWNER105 TL13_CLOCK TL11_SUBMIT TL12_RETURN TL12_CAPTURE TL10_RETURN TL09_COLD TL04_JOIN_ONLY TL05_WINDOW_ONLY TL06_VA_ONLY TL06_RECOVERY TL07_SESSION_ONLY TL08_GRANT_CLOCK TL08_GRANT_DRIFT
 if [[ ${1:-} == --with-joined || ${1:-} == --va-only || ${1:-} == --return-only || ${1:-} == --submit-only || ${1:-} == --late-only ]]; then
     build_flow production
+    TL13_CLOCK=1 TL13_OWNER105=1 "$tmp/flow" >"$tmp/revoke.log" 2>&1 || { cat "$tmp/revoke.log"; exit 1; }
+    grep "^PASS TL13 clock revocation " "$tmp/revoke.log"
     TL13_OWNER105=1 "$tmp/flow" >"$tmp/owner105.log" 2>&1 || { cat "$tmp/owner105.log"; exit 1; }
     grep "^PASS TL13 " "$tmp/owner105.log"
     python3 -B tests/run002-probe-stack/test-route-tl13.py "$tmp/owner105.log"

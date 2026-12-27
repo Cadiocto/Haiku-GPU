@@ -225,6 +225,14 @@ int32_t screenLocked(uint64_t e,n150_screen_op op,bool recovery)
 		return gate->bind(e,sBacking.bar0.start,sBacking.ggc)
 			? N150_GATE_OK : N150_GATE_ALIAS;
 	}
+	if (op==N150_SCREEN_KEEP_PCI) {
+		// During the serialized first open only. A single resident
+		// publisher already has the reservation and the PCI config lease.
+		if (recovery || sShared || !current(e) || sPanel.nativeBcs
+			|| sGate->check(sGateToken,false)!=N150_GATE_OK) return N150_GATE_LOST;
+		sPanel.nativeBcs=true;
+		return N150_GATE_OK;
+	}
 	if (op==N150_SCREEN_CHECK) return sGate->check(sGateToken,recovery);
 	if (op==N150_SCREEN_ENTER) return sGate->enter(sGateToken,recovery);
 	if (op!=N150_SCREEN_FINISH || !current(e)) return N150_GATE_LOST;
@@ -281,7 +289,7 @@ status_t hold(uint64_t* lease)
 	if (!lease) return B_BAD_VALUE;
 	mutex_lock(&sLock);
 	const auto result=[&]() -> status_t {
-		if (!sState.display() || sState.renderBound() || sState.lost()
+		if (sPanel.nativeBcs || !sState.display() || sState.renderBound() || sState.lost()
 			|| sPciLease || !surface(sArea,sExpected)) return B_BUSY;
 		auto status=get_module(RENKU_N150_PCI_LEASE,
 			reinterpret_cast<module_info**>(&sPciLease));
@@ -338,7 +346,7 @@ status_t ops(int32 op,...)
 	if (op==B_MODULE_UNINIT) {
 		// Live/detaching clients retain their module reference. Do not
 		// unload on loss even if an erroneous caller drops its reference.
-		if (sState.display() || sState.renderBound() || sState.lost() || sPciLease || sGate || sPanel.retained) return B_BUSY;
+		if (sState.display() || sState.renderBound() || sState.lost() || sPciLease || sGate || sPanel.retained || sPanel.nativeBcs) return B_BUSY;
 		mutex_destroy(&sLock);
 		return B_OK;
 	}

@@ -123,7 +123,9 @@ void testDesktopDrawing(bool& waiting,bool& loseAck,bool& unknown,const unsigned
 	const rgb_color color{0x21,0x43,0x65,0x87};
 	auto expected=hw.back.data;
 	// Ineligible operations must leave both device and buffer alone.
-	engine.SetRendererOffset(1,0);
+	BRect clipped;
+	engine.SetRendererOffset(8,8);
+	assert(!engine.GetSingleClippedFillRect({16,16,23,23},full,clipped));
 	engine.FillRect(full,color);
 	engine.CopyRect(full,1,1);
 	engine.SetRendererOffset(0,0);

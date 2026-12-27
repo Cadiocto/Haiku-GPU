@@ -182,7 +182,7 @@ static uint32_t entryCursor=0x303;
 static uint8_t* lateByte;
 static bool owner105;
 static unsigned switchWrites;
-enum SwitchTest { SwitchNormal, EqReset, NoAck, StatusDrift, RingDrift, BindingDrift, BeforeChange, RevokeStop };
+enum SwitchTest { SwitchNormal, EqReset, NoAck, StatusDrift, RingDrift, BindingDrift, BeforeChange, RevokeStop, MaskLost, CursorLost, CursorAtStop, RevokeClock };
 static SwitchTest transition;
 static bool legacy() { return owner105 || trial==LegacyCleared || trial==LegacyValid; }
 static bool initialStop() { return trial==InitialStop || trial==InitialStopCleared; }
@@ -413,12 +413,16 @@ void modelPost()
 		assert(legacy() && reg(0x2229c)==((8u<<16)|8) && ++switchWrites==1);
 		for (auto b:{0x2000,0x22000,0x1c0000,0x1c8000})
 			assert((reg(b+0x9c)&0x300)==0x300);
-		assert(!reg(0x2203c) && !reg(0x22550));
+		assert(!reg(0x2203c) && !reg(0x22550) && reg(0x22098)==UINT32_MAX);
 		reg(0x2229c)=transition==NoAck ? 0u:8u;
-		if (transition==EqReset) reg(0x22234)=1;
+		if (transition==EqReset) {
+			reg(0x22234)=1;
+			reg(0x2229c)|=0x400;
+		}
 		if (transition==StatusDrift) reg(0x22234)=1u<<30;
 		if (transition==BindingDrift) reg(0x22080)^=4096;
 		if (transition==RingDrift) reg(0x22038)^=4096;
+		if (transition==MaskLost) reg(0x22098)=0;
 	}
 	if (loss==Restore && !changed && publications && reg(0x22080)==0x24000)
 		changeContext();
@@ -444,6 +448,7 @@ void modelPost()
 			if (b==0x22000 && (mode&0x100) && publications
 				&& ringTest::trial!=ringTest::Disabled && !ringTest::stopped) {
 				ringTest::stopped=true;
+				if (ringTest::transition==ringTest::CursorAtStop) reg(0x223a0)^=1u<<8;
 				if (ringTest::lateByte) {
 					// Observe the second CSB, nonce and pixel checks
 					// after retirement, before HWSP and PTE release.
@@ -1104,6 +1109,17 @@ status_t vm_page_claim_range_inuse(uint64_t startPage,uint64_t length)
 }
 static void advancePair();
 int64_t system_time() {
+	if (ringTest::transition==ringTest::RevokeClock && !trace.revoked && actual
+		&& actual->panel->nativeBcs && (reg(0x1c809c)&0x300)==0x300
+		&& (reg(0x2209c)&0x300)==0x300 && !reg(0x2229c)) {
+		// The last media STOP completes, ParkWait starts, then adopt
+		// reads its deadline immediately before the final work check.
+		static unsigned stoppedTime=0;
+		if (++stoppedTime==3) {
+			trace.revoked=true;
+			panelRevoke(1);
+		}
+	}
 	if (ringTest::trial==ringTest::ClockBack && ringTest::stopped && !ringTest::clockInjected) {
 		ringTest::clockInjected=true;
 		return 1;
@@ -1335,12 +1351,13 @@ struct Pair {
 		assert(batch && batch==ring && batch[0]==0x10400002 && batch[4]==0x10400002);
 		auto* receipt=globalPage(batch[1],true);
 		assert(receipt && receipt==evidence && !batch[2] && !batch[6] && batch[5]==batch[1]+4);
-		assert(batch[21]==0x13000002 && batch[36]==0x13000002 && batch[40]==0x13004002);
+		assert(!batch[8] && batch[9]==0x11000001 && batch[10]==0x22204 && batch[11]==0x606);
+		assert(batch[22]==0x13000002 && batch[36]==0x13000002 && batch[40]==0x13004002);
 		assert((batch[41]&4095)==0x104 && !batch[42]);
 		auto* status=globalPage(batch[41]&0xfffff000u,true);
 		assert(status && status==hwsp);
-		const auto* copy=batch+11;
-		const auto* fill=batch+25;
+		const auto* copy=batch+12;
+		const auto* fill=batch+26;
 		assert(copy[0]==0x50800008 && fill[0]==0x54300005);
 		assert(!copy[2] && !copy[6] && !fill[2] && (copy[3]>>16)==1 && fill[3]==copy[3]);
 		const size_t bytes=(copy[3]&65535)*4;
@@ -1383,6 +1400,8 @@ struct Pair {
 			csb[0]=1ULL|(3ULL<<3)|(uint64_t(tag)<<15)|(0x7ffULL<<47);
 			csb[1]=(3ULL<<3)|(0x7ffULL<<15)|(uint64_t(tag)<<47);
 			hwsp[kCsbTailOffset/4]=1;
+			if (actual) reg(0x223a0)=(reg(0x223a0)&~255u)
+				|(ringTest::transition==ringTest::CursorLost ? 2u:1u);
 		}
 		retired=true;
 	}
@@ -1734,7 +1753,7 @@ static void verifyReturn(int32_t rc,const n150_platform_status_v2& proof)
 		assert(f.released && !f.power && !f.display && !f.oldViews && !f.registerViews);
 		assert(stopped && !detachedTooEarly && !clearedTooEarly && !resumedTooEarly);
 		assert(reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==entryCursor);
-		assert(reg(0x2229c)==8 && guard11::restored());
+		assert(reg(0x2229c)==(transition==EqReset ? 0x408u:8u) && guard11::restored());
 		assert(reg(0x2209c)==(initialStop() ? 0x300u:0x200u));
 		// With the queue drained, no synthetic write clears RING_VALID.
 		const bool visible=trial!=OriginalModel;
@@ -1810,7 +1829,11 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 	va=kVaLimit-(2u<<20);
 	reg(0x22234)=1; reg(0x2229c)=8; reg(0x223a0)=ringTest::entryCursor; reg(0x22080)=0x24000;
 	if (ringTest::legacy()) reg(0x2229c)=0;
-	if (ringTest::transition==ringTest::EqReset) reg(0x22234)=0;
+	if (ringTest::transition==ringTest::EqReset) {
+		reg(0x22234)=0;
+		reg(0x2229c)=0x400;
+		reg(0x22098)=UINT32_MAX;
+	}
 	if (ringTest::trial==ringTest::AtEntry) reg(0x2203c)=1;
 	if (ringTest::initialStop()) reg(0x2209c)|=0x100;
 	// Detect both zero stores, too. No sentinel is used on real MMIO.
@@ -1912,18 +1935,28 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 	assert(runReport(0)==0);
 	if (ringTest::owner105) {
 		using namespace ringTest;
-		assert(switchWrites==unsigned(transition<BeforeChange));
+		const bool revoked=transition==RevokeStop || transition==RevokeClock;
+		const bool switched=transition!=BeforeChange && !revoked;
+		assert(switchWrites==unsigned(switched));
+		assert(actual->panel->nativeBcs==(transition!=BeforeChange));
 		assert(strstr(scan4Line,"z=0 np=247 p=11529 guard=23 deny=11617 same=0 run=1 free=136 "
 			"span=5 saved=7 change=0 miss=0 last=0 tail=0 "));
+		if (transition==CursorLost || transition==CursorAtStop) {
+			assert(loads==1 && publications==1 && ggttSet==7 && !ggttClear && !f.released);
+			assert(ledger.outcome==N150_QUARANTINED && proof.firstFailure);
+			assert(f.dataLive && f.slLive && f.power && !panelReturned());
+			panelClose(true);
+			return true;
+		}
 		if (transition>=NoAck) {
-			const bool held=transition<BeforeChange;
+			const bool held=switched;
 			assert(!f.commands && !f.active && !ggttSet && !loads && !words && !publications);
 			assert(!ledger.submitted && !ledger.verified && proof.firstFailure);
 			assert(ledger.outcome==(held ? N150_QUARANTINED :
-				transition==RevokeStop ? N150_FAILED : N150_BLOCKED));
+				revoked ? N150_FAILED : N150_BLOCKED));
 			assert(f.released!=held && panelReturned()!=held && f.power==held);
 			assert(f.dataLive==held && f.slLive==held);
-			if (transition==RevokeStop) assert(::trace.revoked && !reg(0x2229c));
+			if (revoked) assert(::trace.revoked && !reg(0x2229c) && !reg(0x22098));
 			else assert(held ? (reg(0x2209c)&0x100)!=0 : reg(0x2229c)==8);
 			panelClose(held);
 			return true;
@@ -1937,7 +1970,7 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 			const bool held=ledger.outcome==N150_QUARANTINED;
 			panelClose(held);
 			for (auto* info:{&gN150BootExercise.info,&c->info,&actual->info})
-				assert(info->ops(B_MODULE_UNINIT)==(held || (info==&c->info && ringTest::legacy()) ? B_BUSY:B_OK));
+				assert(info->ops(B_MODULE_UNINIT)==(held || (info!=&gN150BootExercise.info && actual->panel->nativeBcs) ? B_BUSY:B_OK));
 			return true;
 		}
 	}
@@ -2136,7 +2169,7 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 	panelClose(retain);
 	assert(gN150BootExercise.info.ops(B_MODULE_UNINIT)==(retain ? B_BUSY:B_OK));
 	assert(c->info.ops(B_MODULE_UNINIT)==(retain || ringTest::legacy() ? B_BUSY:B_OK));
-	assert(actual->info.ops(B_MODULE_UNINIT)==(retain ? B_BUSY:B_OK));
+	assert(actual->info.ops(B_MODULE_UNINIT)==(retain || actual->panel->nativeBcs ? B_BUSY:B_OK));
 	return true;
 }
 
@@ -2164,6 +2197,7 @@ bool bootOwner(ProviderCase kind)
 			case N150_SCREEN_ENTER: return n150_gate::enter(screenToken,recovery);
 			case N150_SCREEN_LEAVE: return n150_gate::leave(screenToken,recovery);
 			case N150_SCREEN_FINISH: return n150_gate::finish(screenToken);
+			case N150_SCREEN_KEEP_PCI: return n150_gate::check(screenToken,false);
 		}
 		abort();
 	};
@@ -2664,11 +2698,17 @@ int main()
 			assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
 			++count;
 		};
+		if (getenv("TL13_CLOCK")) {
+			one(LegacyValid,RevokeClock,nullptr,0);
+			puts("PASS TL13 clock revocation before HWSTAM and GFX_MODE, no work");
+			return 0;
+		}
 		for (auto mode:{LegacyValid,LegacyCleared,InitialStop,InitialStopCleared}) {
 			one(mode,SwitchNormal,nullptr,0);
 			one(mode,EqReset,nullptr,0);
 		}
-		for (auto state:{RevokeStop,BeforeChange,NoAck,StatusDrift,RingDrift,BindingDrift})
+		for (auto state:{RevokeStop,BeforeChange,NoAck,StatusDrift,RingDrift,BindingDrift,
+			MaskLost,CursorLost,CursorAtStop})
 			one(LegacyValid,state,nullptr,0);
 		for (auto mode:{LegacyValid,InitialStop}) for (unsigned i=0;i<5;++i) {
 			one(mode,SwitchNormal,&return12::cancel,i);

@@ -435,7 +435,8 @@ bool requestLegacy(void*,uint64_t e,const LegacyEntry& entry)
 {
 	MutexLocker guard(sLock);
 	return sWork && !sRecovery && !sParked && !sCycle && admissible(e)
-		&& sStatusV2.dmaTransition==N150_DMA_NOT_STARTED && sEngines.request(e,entry,admissible);
+		&& sStatusV2.dmaTransition==N150_DMA_NOT_STARTED && sEngines.request(e,entry,admissible)
+		&& gateResult(sDisplay->screen(e,N150_SCREEN_KEEP_PCI,false));
 }
 bool park(void*,uint64_t e,ParkPurpose purpose,const BcsReturn* retired)
 {

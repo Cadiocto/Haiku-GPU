@@ -5,7 +5,7 @@
 #include <PCI.h>
 #include <stdint.h>
 #include "ScanoutGate.h"
-#define RENKU_N150_DISPLAY_OWNER "generic/n150_display_owner/v6"
+#define RENKU_N150_DISPLAY_OWNER "generic/n150_display_owner/v7"
 #define RENKU_N150_PANEL_CUSTODY_VERSION 1
 namespace n150_copy { struct NativeScanoutInfo; }
 
@@ -17,10 +17,12 @@ struct n150_panel_record {
     uint64_t physical=0;
     uint32_t spec=0, protection=0, pitch=0;
     bool retained=false;
+    // Resident device reservation, distinct from retained panel mappings.
+    bool nativeBcs=false;
 };
 
 enum n150_screen_op { N150_SCREEN_TAKE, N150_SCREEN_CONFIRM, N150_SCREEN_CHECK, N150_SCREEN_ENTER,
-	N150_SCREEN_LEAVE, N150_SCREEN_FINISH };
+	N150_SCREEN_LEAVE, N150_SCREEN_FINISH, N150_SCREEN_KEEP_PCI };
 // Kernel-only coexistence protocol. No user pointer or GPU commands.
 struct n150_display_owner_info {
 	module_info info;

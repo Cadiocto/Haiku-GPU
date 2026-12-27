@@ -88,8 +88,8 @@ int main()
 	for (unsigned faults=0;faults<12;++faults) {
 		Fake f; g=&f; f.paired=true; CopyJob job(platform());
 		assert(job.prepare(47,paired)==JobStatus::Ready);
-		assert(f.ring[15]==kCopyDestination.va+kGuard && f.ring[21]==0x13000002
-			&& f.ring[29]==kCopyDestination.va+kFillOffset && f.ring[31]==paired.pixel);
+		assert(f.ring[16]==kCopyDestination.va+kGuard && f.ring[22]==0x13000002
+			&& f.ring[30]==kCopyDestination.va+kFillOffset && f.ring[32]==paired.pixel);
 		assert(job.submit(47,200)==JobStatus::Submitted && f.writes==5);
 		assert(job.close(47)==JobStatus::Pending);
 		assert(job.prepare(90,paired)==JobStatus::Busy);
@@ -193,8 +193,8 @@ int main()
 				source.data()+request.sourceOffset+y*request.sourcePitch,request.width*4);
 		f.bltRequest=request;
 		assert(job.prepareBlt(47,request,source.data(),destination.data())==JobStatus::Ready);
-		assert(f.ring[11]==0x50800008 && f.ring[12]==((3u<<24)|48)
-			&& f.ring[14]==((2u<<16)|3u));
+		assert(f.ring[12]==0x50800008 && f.ring[13]==((3u<<24)|48)
+			&& f.ring[15]==((2u<<16)|3u));
 		assert(job.submit(47,200)==JobStatus::Submitted);
 		mockCompletion(false);
 		assert(job.poll(c)==JobStatus::Verified);
@@ -216,8 +216,8 @@ int main()
 					&request.color,4);
 		f.bltRequest=request;
 		assert(job.prepareBlt(48,request,nullptr,destination.data())==JobStatus::Ready);
-		assert(f.ring[11]==0x54300005 && f.ring[12]==(0x03f00000u|32u)
-			&& f.ring[17]==request.color);
+		assert(f.ring[12]==0x54300005 && f.ring[13]==(0x03f00000u|32u)
+			&& f.ring[18]==request.color);
 		assert(job.submit(48,200)==JobStatus::Submitted);
 		mockCompletion(false);
 		assert(job.poll(c)==JobStatus::Verified && destination==expected);
