@@ -161,6 +161,41 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			done
 			printf '%s\n' "$row"
 		)
+		# The kernel final row must match the CLI, but they may both
+		# reproduce the same bad pair. Check verdicts before accepting GT.
+		n150_job_results() (
+			[ "$#" = 10 ] || return 1
+			copy=${4#copy_status=} fill=${6#color_fill_status=}
+			cr=${5#copy_result=} fr=${7#color_fill_result=}
+			[ "$4 $5 $6 $7" = "copy_status=$copy copy_result=$cr color_fill_status=$fill color_fill_result=$fr" ] || return 1
+			for pair in "$copy/$cr" "$fill/$fr"; do
+				case "$pair" in
+					8/0|9/[1-6]|[1-5]/1|12/1|0/[0-6]|1[01]/[0-6]) ;;
+					*) return 1 ;;
+				esac
+			done
+			case "$9:$execution" in
+				verified_mask=0:*' verification=NONE'|verified_mask=[12]:*' verification=PARTIAL'|verified_mask=3:*' verification=COMPLETE') ;;
+				*) return 1 ;;
+			esac
+			# CleanupPending (11) can hold raw pixel results. A raw
+			# zero does not prove execution until the job returns 8.
+			case "$8:$copy:$fill" in
+				submitted_mask=3:8:8)
+					# A final picture failure can revoke both verified bits.
+					case "$1:$9" in
+						candidate_execution=FAILED:verified_mask=0|candidate_execution=QUARANTINED:verified_mask=3|candidate_execution=HARDWARE_PASSED:verified_mask=3) ;;
+						*) return 1 ;;
+					esac ;;
+				submitted_mask=3:8:9) [ "$9" = verified_mask=1 ] ;;
+				submitted_mask=3:9:8) [ "$9" = verified_mask=2 ] ;;
+				submitted_mask=3:9:9|submitted_mask=3:10:10|submitted_mask=3:11:11)
+					[ "$9" = verified_mask=0 ] ;;
+				submitted_mask=0:[89]:*) return 1 ;;
+				submitted_mask=0:*) [ "$copy" = "$fill" ] && [ "$9" = verified_mask=0 ] ;;
+				*) return 1 ;;
+			esac
+		)
 		# Match the fixed-width GT field against the independent submission.
 		# No numeric conversion of hex text or zero-prefixed decimal stages.
 		n150_gt_valid() (
@@ -188,11 +223,21 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			esac
 			# A failed cleanup prevents per-job verdicts. The subsequent
 			# owner close can still fail after both checks are recorded.
-			case "$claims:$tag:$stage" in
-				0:*|1:?18:*|1:117:release) ;;
+			case "$claims:$tag:$stage:$1" in
+				0:*|1:118:*|1:117:release:*|1:[34]18:release:candidate_execution=QUARANTINED) ;;
 				*) return 1 ;;
 			esac
-			case "$reason:$tag" in gt_fault:[01]*) return 1 ;; esac
+			# A later GT observation must not overwrite an earlier,
+			# independent failure. Match phases only for a GT first cause.
+			if [ "$reason" = gt_fault ]; then
+				case "$tag" in [01]*) return 1 ;; esac
+				if [ "$mode:$stage" = leg_exec:admission ]; then [ "$step" = 09 ] || return 1; fi
+				case "$stage:$step" in
+					admission:0[1-9]|first_word:10|descriptor:10|before_load:1[01]) ;;
+					posting:12|retirement:1[23]|park:14|detach:15|restore:16|release:1[78]) ;;
+					*) return 1 ;;
+				esac
+			fi
 			[ "$returned" != ok ] || [ "$tag" = 118 ]
 		)
 		# Compare the read-only, session-bound snapshot with the terminal
@@ -274,7 +319,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					case "$v3_line" in *' dma_transition=RESTORED '*) ;; *) return 1 ;; esac ;;
 			esac
 			if [ -n "$gt" ]; then
-				n150_gt_valid || return 1
+				n150_job_results "$@" && n150_gt_valid "$1" || return 1
 			elif [ "$reason" = gt_fault ]; then
 				[ -n "$telemetry" ] || return 1
 			fi
@@ -299,6 +344,11 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				ring_start|ring_head|ring_tail|ring_control|ring_endpoint) [ "$ring" = 2 ] || return 1 ;;
 			esac
 			case "$mode:$stage:${fault-}:$reason" in
+				leg_exec:admission:activate.stop:gt_fault)
+					[ "$installed:$cancel:$sq:$ring:$binding" = 0:0:0:0:0 ] || return 1
+					[ "$1" = candidate_execution=QUARANTINED ] || return 1
+					case "$v3_line" in *' dma_transition=QUARANTINED '*) ;; *) return 1 ;; esac
+					case "$gt" in ''|[34]09????????) ;; *) return 1 ;; esac ;;
 				leg*:admission:activate.*:owner|leg*:admission:activate.*:clock|leg*:admission:activate.*:gt_fault)
 					[ "$mode" = legacy ] || [ "$mode" = leg_init ] || return 1 ;;
 				leg*:admission:activate.*:queue|leg*:admission:activate.*:ring_mode|leg*:admission:activate.*:binding|leg*:admission:activate.*:mode_changed)

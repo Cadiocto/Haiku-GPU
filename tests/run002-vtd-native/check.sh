@@ -45,7 +45,7 @@ if [[ ${1:-} == --with-joined || ${1:-} == --va-only || ${1:-} == --return-only 
     python3 -B tests/run002-probe-stack/test-route-tl14.py "$tmp/owner107.log"
     python3 -B tests/run002-probe-stack/session-version.py "$tmp/owner107.log" --strict
     TL14_GT=1 TL13_OWNER105=1 "$tmp/flow" >"$tmp/gt.log" 2>&1 || { tail -60 "$tmp/gt.log"; exit 1; }
-    grep "^PASS TL14 GT 21 " "$tmp/gt.log"
+    grep "^PASS TL14 GT 23 " "$tmp/gt.log"
     python3 -B tests/run002-probe-stack/test-gt-origin.py "$tmp/owner107.log" "$tmp/gt.log"
     TL13_WAIT=1 TL13_OWNER105=1 "$tmp/flow" >"$tmp/wait13.log" 2>&1 || { cat "$tmp/wait13.log"; exit 1; }
     python3 -B tests/run002-probe-stack/test-wait-tl13.py "$tmp/wait13.log"

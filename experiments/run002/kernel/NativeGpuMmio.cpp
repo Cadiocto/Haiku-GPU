@@ -429,6 +429,8 @@ bool NativeGpuMmio::releaseReady(uint64_t e)
 
 bool NativeGpuMmio::prepareEngine()
 {
+	if (fManaged && fImage && fEpoch && fImage->epoch==fEpoch && fGtPhase==GtFault::Capture)
+		fGtPhase=GtFault::Bind;
 	if (fReserved || fHwsp.retained() || fGfxAttempted || fStopAttempted
 		|| !coldInactive()) return false;
 	if (!fManaged) return bcsIdle(this) || (fAllowColdMode && prepareColdMode());
@@ -441,7 +443,6 @@ bool NativeGpuMmio::prepareEngine()
 	if (!fImage || !fImage->sameEpoch(fEpoch,BcsOriginal::Bind)) return false;
 	unsigned slot;
 	if (pteSlot(fImage->hws,slot)) return fSubmit.fail(Trace::Admission,Trace::Hwsp);
-	fGtPhase=GtFault::Bind;
 	if (fGucArea<0 || !firmwareIdle()) return fSubmit.fail(Trace::Admission,Trace::Engine);
 	if (!preimage(BcsOriginal::Bind) || state.graphicsMode!=fImage->graphics
 		|| state.elsq!=fImage->status || (state.miMode&0x100)!=fImage->stop
@@ -900,6 +901,10 @@ bool NativeGpuMmio::gtClean(GtFault::Phase phase,Trace::Stage store) const
 	if (!fManaged || !fImage) return true;
 	const auto* gt=static_cast<const volatile uint32_t*>(fGuc);
 	if (!gt || fGucArea<0 || fImage->gt.failed()) return false;
+	// EnginePark seals the image before the first post-activation
+	// callback. Even a read before prepareEngine now belongs to Bind.
+	if (phase==GtFault::Capture && fEpoch && fImage->epoch==fEpoch)
+		phase=GtFault::Bind;
 	if (fImage->gt.observe(phase,gt[(GtFault::reg-0xc000)/4])) return true;
 	using G=GtFault;
 	const auto where=phase<=G::Bind ? Trace::Admission
@@ -1382,7 +1387,11 @@ bool NativeGpuMmio::restore()
 		if (!returnStopped()) return false;
 		// STOP remains owned by the platform until the old root and
 		// invalidations are confirmed. It restores the original STOP.
-		// Native Execlists ownership survives this job.
+		// Native Execlists ownership survives this job. The next
+		// returnHeld callback precedes sealReturn, but already belongs
+		// to the VT-d return, after the last successful GGTT proof.
+		fGtPhase=GtFault::Return;
+		if (fImage) fImage->gt.returnStep=fGtPhase;
 		fGfxAttempted=fStopAttempted=false;
 		return true;
 	}

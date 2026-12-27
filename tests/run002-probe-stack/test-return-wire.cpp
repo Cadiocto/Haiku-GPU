@@ -19,6 +19,58 @@ static void emit(const char* sid,const T& x)
 	fputs(frame,stdout);
 }
 
+static void checkVerdicts(n150_submission_record r)
+{
+	auto& job=r.ledger;
+	auto& x=r.event;
+	const T clean=x;
+	for (unsigned matched=0;matched<=3;++matched) {
+		job.copy=(matched&1) ? 8:9;
+		job.copyResult=(matched&1) ? 0:6;
+		job.fill=(matched&2) ? 8:9;
+		job.fillResult=(matched&2) ? 0:6;
+		for (unsigned reported=0;reported<=3;++reported) {
+			job.verified=reported;
+			job.teardown=0;
+			job.outcome=N150_FAILED;
+			x=clean;
+			// Failure after two successful pixel checks clears both bits.
+			const bool failed=matched==3 ? reported==0 : reported==matched;
+			assert(n150_valid_outcome(job)==failed && n150_valid_submission(r)==failed);
+			// Quarantine after return preserves each verified operation.
+			job.teardown=-1;
+			job.outcome=N150_QUARANTINED;
+			x.fail(T::Release,T::GtFault);
+			assert(n150_valid_outcome(job)==(reported==matched));
+			assert(n150_valid_submission(r)==(reported==matched));
+		}
+		job.verified=matched;
+		x=clean;
+		x.fail(T::Restore,T::GtFault);
+		assert(!n150_valid_submission(r));
+		x.restored=3;
+		assert(!n150_valid_submission(r));
+		x=clean;
+		x.restored=6;
+		assert(!n150_valid_submission(r));
+		x=clean;
+		x.sqRestored=0;
+		assert(!n150_valid_submission(r));
+		x=clean;
+		x.mode=T::LegacyExec;
+		assert(!n150_valid_submission(r));
+		x.mode=T::LegacyClosed1;
+		assert(n150_valid_submission(r));
+		job.copyResult=job.copyResult ? 0:6;
+		assert(!n150_valid_outcome(job) && !n150_valid_submission(r));
+	}
+	x=clean;
+	x.fail(T::Restore,T::GtFault);
+	x.restored=3;
+	job={2,sizeof(job),0,-1,N150_QUARANTINED,11,11,0,6,3,0,0,200};
+	assert(n150_valid_submission(r)); // raw observations during retained cleanup
+}
+
 int main()
 {
 	n150_submission_record r{1,sizeof(r),{1,sizeof(r.session),{}},{},0,{}};
@@ -32,6 +84,7 @@ int main()
 	x=clean;
 	x.returnFault(0);
 	assert(n150_valid_outcome(r.ledger) && n150_valid_submission(r) && x.binding==1);
+	checkVerdicts(r);
 	for (auto phase:{O::Capture,O::Bind,O::Detach,O::Ggtt,O::Vtd,O::Resume,O::Cache,O::Free,O::Activate})
 	for (auto channel:{O::Image,O::Hws,O::Csb,O::Sq,O::Engine,O::Pte,O::Root,O::Stop}) {
 		O image{};

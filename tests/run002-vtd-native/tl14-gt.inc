@@ -9,10 +9,10 @@ static unsigned commandsAtFault;
 static const char* const names[]={"off","control","prior","unavailable_entry",
 	"no_valid","between_resets","mode","first_word","descriptor","before_load",
 	"pulse","after_load","unavailable_after","stop","return3","return7",
-	"bad_copy","bad_fill","cancel","resumed","cache","power"};
+	"bad_copy","bad_fill","cancel","resumed","cache","power","pre_bind","post_resume"};
 static_assert(sizeof names/sizeof *names==Count);
 // Fixed wire phase numbers. Do not copy the driver's enumeration.
-static constexpr unsigned phases[]={0,18,1,1,18,5,7,10,10,11,11,12,12,14,16,16,18,18,18,17,18,18};
+static constexpr unsigned phases[]={0,18,1,1,18,5,7,10,10,11,11,12,12,14,16,16,18,18,18,17,18,18,9,9};
 static_assert(sizeof phases/sizeof *phases==Count);
 
 static void change(Case point)
@@ -41,6 +41,12 @@ static void returnStep()
 // A clean check at entry alone cannot authorize any of these stores.
 static void tick()
 {
+	// The new root is live and the BCS stop request is withdrawn.
+	// No private HWS, PTE or SQ may have been installed yet.
+	if (test==PreBind && !changed && f.active && !(reg(0x2209c)&0x100)) {
+		assert(!ggttSet && !words && !loads);
+		change(PreBind);
+	}
 	if (test==Power && !changed && ggttClear==7 && !f.dataLive && !f.slLive
 		&& reg(0xa278)==0x10000 && !reg(0xd84) && reg(0x130044)==1) {
 		// First clock observes Render ACK clearing. The next one is
@@ -69,6 +75,7 @@ static bool verify(status_t rc,const n150_platform_status_v2& proof)
 	using namespace ringTest;
 	const bool before=test==Prior || test==UnknownBefore;
 	const bool broken=before || (test>=Reset && test<=Seventh) || test>=Resumed;
+	const bool bind=test==PreBind || test==PostResume;
 	const bool held=ledger.outcome==N150_QUARANTINED;
 	const auto* frame=strstr(origin14," gt=");
 	printf("TL14_GT case=%s signal=%08x cleared=%u rounds=%u switches=%u words=%u loads=%u "
@@ -97,6 +104,14 @@ static bool verify(status_t rc,const n150_platform_status_v2& proof)
 		assert(ggttClear==7 && !memcmp(windows::initial,windows::image,sizeof windows::image));
 		assert(panelReturned() && !f.active && f.released && !f.dataLive && !f.slLive);
 		assert(proof.dmaTransition==N150_DMA_RESTORED && guard11::restored());
+	} else if (bind) {
+		assert(rc!=B_OK && proof.firstFailure && held && !f.released);
+		assert(f.active && f.display && f.power && f.dataLive && f.slLive);
+		assert(!ledger.verified && !ledger.submitted && !panelReturned());
+		assert(resetRounds==2 && switchWrites==1 && f.commands==commandsAtFault);
+		assert(!ggttSet && !ggttClear && !words && !loads);
+		assert(strstr(submission14,"mode=leg_exec init_stop=0 stage=admission reason=gt_fault "));
+		if (test==PreBind) assert(strstr(submission14,"binding=0.activate.stop"));
 	} else {
 		assert(rc!=B_OK && proof.firstFailure);
 		assert(ledger.verified==(test>=Cache ? unsigned(N150_EXEC_BOTH):0u));

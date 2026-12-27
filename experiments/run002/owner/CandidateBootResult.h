@@ -81,6 +81,13 @@ struct n150_submission_record {
 };
 static_assert(sizeof(n150_submission_record)==160);
 
+inline bool n150_valid_outcome(const n150_candidate_result& r);
+
+inline bool n150_data_verdict(uint32_t status)
+{
+	return status==N150_EXEC_JOB_VERIFIED || status==N150_EXEC_JOB_MISMATCH;
+}
+
 inline bool n150_complete_submission(const n150_copy::SubmissionTrace& x)
 {
 	using T=n150_copy::SubmissionTrace;
@@ -97,6 +104,7 @@ inline bool n150_valid_submission(const n150_submission_record& r)
 	const auto& x=r.event;
 	const auto& job=r.ledger;
 	if (r.version!=1 || r.size!=sizeof(r) || r.reserved || !n150_valid_session(r.session)
+		|| !n150_valid_outcome(job)
 		|| job.outcome==N150_RUNNING || job.outcome==N150_NOT_RUN
 		|| x.mode>T::LegacyClosed1 || x.stage>T::Release || x.reason>T::GtFault
 		|| (x.stage==T::None)!=(x.reason==T::Ok) || x.initialStop>1
@@ -105,6 +113,16 @@ inline bool n150_valid_submission(const n150_submission_record& r)
 		|| x.sampled>1 || x.stop>x.sampled || x.idle>x.sampled
 		|| x.installed>7 || x.restored>x.installed || x.cancelled>1 || x.sqRestored>1
 		|| x.ring>2 || x.bindingResult()>2 || !T::validReturnCode(x.returnCode())) return false;
+	// CopyJob returns both verdicts only after the private mappings and
+	// queue have been restored. A subsequent owner close can still fail.
+	// CleanupPending can hold raw observations without either verdict.
+	if (n150_data_verdict(job.copy) || n150_data_verdict(job.fill)) {
+		if (!n150_data_verdict(job.copy) || !n150_data_verdict(job.fill)
+			|| job.startup || job.submitted!=N150_EXEC_BOTH || !x.retired
+			|| x.installed!=7 || x.restored!=7 || !x.sqRestored
+			|| (x.mode!=T::Execlists && !x.closedLegacy())
+			|| (x.stage!=T::None && x.stage!=T::Release)) return false;
+	}
 	// saveOriginal finishes capture before the first activation store.
 	// Revocation is reported only by the last activation permission check.
 	const auto fault=x.returnCode();
@@ -119,8 +137,13 @@ inline bool n150_valid_submission(const n150_submission_record& r)
 	// an uncertain write are different outcomes, even before any PTE.
 	if ((x.mode==T::Legacy || x.mode>=T::LegacyIssued) && x.stage==T::Admission
 		&& x.returnCode()/10==9) {
+		// The new working image is sealed before STOP is withdrawn.
+		// A GT fault there is post-adoption but still pre-bind.
+		const bool resumeFault=x.mode==T::LegacyExec && x.reason==T::GtFault && fault==98
+			&& !x.installed && !x.sqRestored && !x.cancelled && !x.ring && !x.bindingResult()
+			&& job.outcome==N150_QUARANTINED;
 		if ((x.reason==T::Owner || x.reason==T::Clock || x.reason==T::GtFault)
-			&& x.mode!=T::Legacy && x.mode!=T::LegacyIssued) return false;
+			&& x.mode!=T::Legacy && x.mode!=T::LegacyIssued && !resumeFault) return false;
 		if ((x.reason==T::Queue || x.reason==T::RingMode || x.reason==T::Binding
 			|| x.reason==T::ModeChanged) && x.mode!=T::LegacyIssued) return false;
 	}
@@ -184,8 +207,12 @@ inline bool n150_valid_job_evidence(const n150_candidate_result& r,
 	// Blocked through Cancelled leave Check at BadInput. Keep the zeroed
 	// NOT_RUN and historical unpopulated status fields distinct.
 	if (status>=1 && status<=5 && data!=1) return false;
-	if (status==N150_EXEC_JOB_VERIFIED)
-		return (r.submitted&bit) && data==N150_EXEC_DATA_PASSED;
+	if (status==N150_EXEC_JOB_VERIFIED) {
+		const bool invalidated=r.outcome==N150_FAILED && !r.verified
+			&& r.copy==N150_EXEC_JOB_VERIFIED && r.fill==N150_EXEC_JOB_VERIFIED;
+		return (r.submitted&bit) && data==N150_EXEC_DATA_PASSED
+			&& ((r.verified&bit) || invalidated);
+	}
 	if (r.verified&bit) return false;
 	if (status==N150_EXEC_JOB_MISMATCH)
 		return (r.submitted&bit) && data!=N150_EXEC_DATA_PASSED;

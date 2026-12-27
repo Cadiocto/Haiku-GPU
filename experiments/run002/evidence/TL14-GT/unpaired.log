@@ -1,0 +1,10 @@
+PASS TL09 signed AML clock, shared generation, rollback, stalled tick, ordered release and lost put
+PASS TL09 signed AML clock, shared generation, rollback, stalled tick, ordered release and lost put
+11 prior -> prior 1 matched
+11 prior -> current 1 refused: unpaired client and kernel telemetry
+11 current -> prior 1 refused: unpaired client and kernel telemetry
+11 current -> current 1 matched
+12 prior -> prior 32 matched
+12 prior -> current 32 refused: unpaired client and kernel telemetry
+12 current -> prior 32 refused: unpaired client and kernel telemetry
+12 current -> current 32 matched

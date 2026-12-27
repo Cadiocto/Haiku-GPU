@@ -292,21 +292,10 @@ def _number(raw, limit=UINT32_MAX, lower=0):
     return int(raw)
 
 
-def _terminal(v1, _v2, v3, cache, scan, job):
-    """Match the current per-operation and retirement contract, including retained work."""
+def _job_results(job):
+    """Apply the same data/verification rules even without a userspace ledger."""
     state = job['candidate_execution']
-    published = _number(job['submitted_mask'], 3)
     verified = _number(job['verified_mask'], 3)
-    gpu = v3['gpu_submission']
-    for fields, names in ((job, ('startup', 'teardown')), (v3, ('native_status', 'cleanup_native_status')),
-                          (cache, ('native_status', 'cleanup_status', 'cleanup_first_error',
-                                   'map_mocs_pat_status', 'map_l3cc_status'))):
-        for name in names:
-            _number(fields[name], INT32_MAX, INT32_MIN)
-    _number(job['elapsed_us'], (1 << 63)-1)
-    _require((job['teardown'] != '0') == (state == 'QUARANTINED')
-             and (v3['failure_stage'] == 'none') == (state == 'HARDWARE_PASSED')
-             and v3['dma_transition'] not in ('ACTIVE', 'ATTEMPTED'), "invalid terminal state")
     statuses = [_number(job[k+'_status'], 12) for k in ('copy', 'color_fill')]
     data = [_number(job[k+'_result'], 6) for k in ('copy', 'color_fill')]
     passed = 0
@@ -321,17 +310,38 @@ def _terminal(v1, _v2, v3, cache, scan, job):
     # Final panel failure can invalidate a previously verified pair.
     _require(verified == passed or (state == 'FAILED' and verified == 0 and passed == 3),
              "per-job and terminal verification differ")
-    if published:
-        _require(job['startup'] == '0' and
-                 ((gpu == 'RETIRED' and (set(statuses) <= {8, 9} or statuses == [11, 11]))
-                  or (gpu == 'PUBLISHED' and statuses == [10, 10])), "retirement mismatch")
+    _require(state != 'FAILED' or verified != 3, 'failure with complete verification')
+    if job['submitted_mask'] == '3':
+        _require(job['startup'] == '0' and (set(statuses) <= {8, 9} or statuses in ([10, 10], [11, 11])),
+                 "unpaired published jobs")
     else:
-        _require(statuses[0] == statuses[1] and statuses[0] not in (6, 7, 8, 9)
-                 and gpu == ('UNCERTAIN' if statuses[0] == 12 else 'NONE'), "publication mismatch")
+        _require(statuses[0] == statuses[1] and statuses[0] not in (6, 7, 8, 9),
+                 "unpaired unpublished jobs")
+    return statuses
+
+
+def _terminal(v1, _v2, v3, cache, scan, job):
+    """Match the current per-operation and retirement contract, including retained work."""
+    state = job['candidate_execution']
+    published = _number(job['submitted_mask'], 3)
+    gpu = v3['gpu_submission']
+    for fields, names in ((job, ('startup', 'teardown')), (v3, ('native_status', 'cleanup_native_status')),
+                          (cache, ('native_status', 'cleanup_status', 'cleanup_first_error',
+                                   'map_mocs_pat_status', 'map_l3cc_status'))):
+        for name in names:
+            _number(fields[name], INT32_MAX, INT32_MIN)
+    _number(job['elapsed_us'], (1 << 63)-1)
+    _require((job['teardown'] != '0') == (state == 'QUARANTINED')
+             and (v3['failure_stage'] == 'none') == (state == 'HARDWARE_PASSED')
+             and v3['dma_transition'] not in ('ACTIVE', 'ATTEMPTED'), "invalid terminal state")
+    statuses = _job_results(job)
+    if published:
+        _require(gpu == ('PUBLISHED' if statuses == [10, 10] else 'RETIRED'), "retirement mismatch")
+    else:
+        _require(gpu == ('UNCERTAIN' if statuses[0] == 12 else 'NONE'), "publication mismatch")
     if gpu in ('PUBLISHED', 'UNCERTAIN') or v3['dma_transition'] == 'QUARANTINED':
         _expect(v3, outcome='QUARANTINED', dma_transition='QUARANTINED', verification='NONE')
     if state != 'HARDWARE_PASSED':
-        _require(state != 'FAILED' or verified != 3, 'failure with complete verification')
         return
     _expect(job, startup=0, teardown=0, submitted_mask=3, verified_mask=3)
     _expect(v1, modules='7f', live_usb=1, phase='complete', failed_engine=0, parked=1,
@@ -402,7 +412,10 @@ def _submission(fields, job, status):
                  and stage in ('none', 'release'), 'data verdict before resource return')
     if mode.startswith('leg') and stage == 'admission' and return_fault and return_fault.startswith('.activate.'):
         if reason in ('owner', 'clock', 'gt_fault'):
-            _require(mode in ('legacy', 'leg_init'), 'unconfirmed activation after revocation')
+            resume = (mode == 'leg_exec' and reason == 'gt_fault' and return_fault == '.activate.stop'
+                      and not (installed or cancel or sq or ring or binding)
+                      and job['candidate_execution'] == 'QUARANTINED' and status['dma_transition'] == 'QUARANTINED')
+            _require(resume or mode in ('legacy', 'leg_init'), 'unconfirmed activation after revocation')
         if reason in ('queue', 'ring_mode', 'binding', 'mode_changed'):
             _require(mode == 'leg_init', 'ambiguous activation misreported')
     if mode.startswith('leg_'):
@@ -497,7 +510,18 @@ def _check_gt(kind, step, raw, sample, submission, job):
     if _data_checked(job):
         _require(at == 18 or (at == 17 and not failed and ' stage=release ' in submission),
                  'data verdict before GT return')
-    _require(failed or ' reason=gt_fault ' not in submission, 'unconfirmed GT fault')
+        _require(not failed or (job['candidate_execution'] == 'QUARANTINED'
+                 and ' stage=release ' in submission), 'unheld GT close failure')
+    if ' reason=gt_fault ' in submission:
+        # Only the first reason pins the stage. A later fault can still
+        # be sampled during recovery from another, already recorded error.
+        stage = submission.split(' stage=', 1)[1].split()[0]
+        phases = dict(admission=range(1, 10), first_word=(10,), descriptor=(10,),
+                      before_load=(10, 11), posting=(12,), retirement=(12, 13),
+                      park=(14,), detach=(15,), restore=(16,), release=(17, 18))
+        _require(failed and at in phases.get(stage, ()), 'unconfirmed GT fault or wrong stage')
+        if stage == 'admission' and submission.startswith('submission mode=leg_exec '):
+            _require(at == 9, 'wrong resume stage')
     _require(job['candidate_execution'] != 'HARDWARE_PASSED' or (kind == '1' and at == 18),
              'missing clean final GT sample')
 
@@ -570,17 +594,18 @@ def kernel_refusal(log, sid=None, *, expected_build=None, historical_tl13=False)
         head, _, row = line.partition(key)
         _require((not head or head.endswith(' ')) and line.count('n150_sid=') == 1
                  and row.startswith(' n150_') and row.endswith(' end\n'), 'damaged kernel frame')
-        if row.startswith((' n150_final ', ' n150_platform_final ', ' n150_cleanup_final ',
+        if row.startswith((' n150_final ', ' n150_platform_final ', ' n150_cleanup_final ', ' n150_execution_final',
                            ' n150_origin', ' n150_submission ', ' n150_cold ', ' n150_csb ')):
             rows.append(row[6:-5])
     csb = rows.pop() if rows and rows[-1].startswith('csb ') else ''
     cold = rows.pop() if rows and rows[-1].startswith('cold ') else ''
+    execution = rows.pop(3) if len(rows) > 3 and rows[3].startswith('execution_final ') else ''
     origin = rows.pop(3) if len(rows) > 3 and rows[3].startswith('origin ') else ''
     _require(len(rows) == 4, 'incomplete or duplicate kernel refusal')
     final, platform, cleanup, submission = rows
-    outcome, startup, teardown, elapsed, submitted, verified, copy, fill = _match(
+    outcome, startup, teardown, elapsed, submitted, verified, copy, cr, fill, fr = _match(
         r'final outcome=([145]) startup=(-?\d+) teardown=(-?\d+) elapsed_us=(\d+) '
-        r'submitted=([03]) verified=([0-3]) copy=([0-9]|1[0-2])/[0-6] fill=([0-9]|1[0-2])/[0-6]', final)
+        r'submitted=([03]) verified=([0-3]) copy=([0-9]|1[0-2])/([0-6]) fill=([0-9]|1[0-2])/([0-6])', final)
     _number(startup, INT32_MAX, INT32_MIN)
     _number(elapsed, (1 << 63)-1)
     _require(bool(_number(teardown, INT32_MAX, INT32_MIN)) == (outcome == '5')
@@ -598,11 +623,27 @@ def kernel_refusal(log, sid=None, *, expected_build=None, historical_tl13=False)
         result = 'unavailable'
     else:
         result, = _match(r'cleanup_final cleanupReported=1 status=(-?\d+)', cleanup)
-        _number(result, INT32_MAX, INT32_MIN)
+        _require(bool(_number(result, INT32_MAX, INT32_MIN)) == (outcome == '5'),
+                 'cleanup result contradicts teardown')
     _require(submission.startswith('submission '), 'missing submission frame')
     fields = submission.removeprefix('submission ')
     job = dict(submitted_mask=submitted, verified_mask=verified, candidate_execution=state,
-               copy_status=copy, color_fill_status=fill)
+               startup=startup, copy_status=copy, color_fill_status=fill, copy_result=cr, color_fill_result=fr)
+    statuses = _job_results(job)
+    if submitted == '3':
+        gpu = 'PUBLISHED' if statuses == [10, 10] else 'RETIRED'
+        _require((' retired=1 ' in submission) == (gpu == 'RETIRED'), 'unconfirmed retirement')
+    else:
+        gpu = 'UNCERTAIN' if statuses == [12, 12] else 'NONE'
+    # Keep short, older negative receipts readable. Never discard an
+    # actual execution witness or reconstruct a missing report as a pass.
+    if execution and execution != 'execution_final merged=0 gpu=unavailable verification=unavailable':
+        check = 'COMPLETE' if verified == '3' else 'NONE' if verified == '0' else 'PARTIAL'
+        _require(execution == f'execution_final merged=1 gpu={gpu} verification={check}'
+                 and dma not in ('unavailable', 'ACTIVE', 'ATTEMPTED'), 'invalid merged execution')
+    if gpu in ('PUBLISHED', 'UNCERTAIN') or dma == 'QUARANTINED':
+        _require(state == 'QUARANTINED' and dma == 'QUARANTINED' and verified == '0',
+                 'unconfirmed ownership after submission')
     _submission(fields, job, dict(dma_transition=dma))
     _check_origin(origin, submission, cold, csb, expected_build, historical_tl13, job)
     _validate_cold(cold, submission, csb)

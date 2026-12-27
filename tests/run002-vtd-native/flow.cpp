@@ -102,7 +102,7 @@ using namespace n150_copy;
 namespace gt14 {
 enum Case { Off, Clean, Prior, UnknownBefore, OldBits, Reset, Mode,
 	FirstWord, Descriptor, BeforeLoad, Pulse, AfterLoad, UnknownAfter,
-	AtStop, Third, Seventh, Copy, Fill, Cancel, Resumed, Cache, Power, Count };
+	AtStop, Third, Seventh, Copy, Fill, Cancel, Resumed, Cache, Power, PreBind, PostResume, Count };
 static Case test;
 static void change(Case);
 static void tick();
@@ -1346,6 +1346,11 @@ status_t delete_area(area_id id)
 		assert(windows::live&bit);
 		windows::live&=~bit;
 		return B_OK;
+	}
+	// Last page of the first engine park, after all STOP and media ACKs.
+	if (gt14::test==gt14::PostResume && id==100 && f.active && !ggttSet) {
+		assert(!(reg(0x2209c)&0x100) && !reg(0xd50));
+		gt14::change(gt14::PostResume);
 	}
 	if (boot==BootResume && id>=100 && takes) return B_BUSY;
 	if (boot!=Other && id>=100)
@@ -2901,7 +2906,7 @@ int main()
 				gt14::test=gt14::Case(i);
 				one(LegacyValid,SwitchNormal,gt14::test==gt14::Cancel ? &return12::cancel:nullptr,4);
 			}
-			assert(count==21);
+			assert(count==23);
 			printf("PASS TL14 GT %u Linux model sessions, no target execution\n",count);
 			return 0;
 		}

@@ -92,7 +92,39 @@ def check_injections(path):
             reject(lambda: validate(*copies, untagged, historical_tl13=True))
             reject(lambda: refusal(untagged, historical_tl13=True))
             counts[0] += 1
+        wrong = {
+            'cache': [('cleanupReported=1 status=-1', 'cleanupReported=1 status=0')],
+            'bad_fill': [('cleanupReported=1 status=0', 'cleanupReported=1 status=-1'),
+                         ('verification=PARTIAL', 'verification=COMPLETE'), ('gpu=RETIRED', 'gpu=NONE')],
+            'prior': [('dma=NOT_STARTED', 'dma=ACTIVE')],
+            'after_load': [('copy=10/1 fill=10/1', 'copy=11/0 fill=11/0')],
+        }
+        for old, new in wrong.get(name, ()):
+            assert raw.count(old) == 1
+            reject(refusal, raw.replace(old, new))
+            counts[0] += 1
+        if name in ('post_resume', 'pre_bind'):
+            check(verify, ' gt=30800000001')
+        if name in ('bad_copy', 'bad_fill'):
+            # Retired work with a mismatch is a clean return, not a held close.
+            for bad in ('31800000001', '418ffffffff'):
+                check(verify, ' gt='+bad)
+            mask = injected['verified']
+            for old, new in ((' verified='+mask+' ', ' verified='+str(3-int(mask))+' '),
+                             ('9/6', '9/0'), ('8/0', '8/6')):
+                assert raw.count(old) == 1
+                reject(refusal, raw.replace(old, new))
+                counts[0] += 1
+            invalid = ((' verified='+mask+' ', ' verified='+str(3-int(mask))+' '),
+                       ('verified_mask='+mask+' ', 'verified_mask='+str(3-int(mask))+' '))
+            check(verify, gt, changes=invalid)
+        if name in ('prior', 'between_resets', 'mode', 'pre_bind', 'first_word',
+                    'descriptor', 'before_load', 'after_load', 'stop', 'return3'):
+            # If GT was the first reason, its stage must identify that operation.
+            check(verify, ' gt=31800000001')
         if name in ('cache', 'power'):
+            reject(refusal, raw.replace('fill=8/0', 'fill=11/0'))
+            counts[0] += 1
             assert gt.startswith(' gt=318')
             assert injected['verified'] == '3' and injected['outcome'] == '5'
             for bad in ('31600000001', '31700000001', '417ffffffff'):

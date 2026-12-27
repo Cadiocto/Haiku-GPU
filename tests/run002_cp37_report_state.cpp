@@ -81,6 +81,17 @@ int main()
 	assert(mismatch.nativeStatus==-1);
 	assert(mismatch.verification==N150_VERIFY_NONE);
 
+	// A later close failure can retain the data checks only if DMA was
+	// restored. Raw CleanupPending observations above remain admissible.
+	auto retained=mismatch;
+	auto checked=candidate;
+	checked.teardown=retained.cleanupStatus=-11;
+	checked.outcome=N150_QUARANTINED;
+	assert(n150_merge_candidate_report(retained,checked));
+	retained.dmaTransition=N150_DMA_QUARANTINED;
+	assert(n150_valid_platform_status_v2(retained));
+	assert(!n150_merge_candidate_report(retained,checked));
+
 	// Only retirement + both verified results + restored DMA + cleanup passes.
 	auto pass=base();
 	pass.v1.parked=pass.v1.restored=pass.v1.picture=1;

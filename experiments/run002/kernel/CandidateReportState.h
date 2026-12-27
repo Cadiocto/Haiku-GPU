@@ -67,8 +67,8 @@ inline bool n150_candidate_result_matches_platform_v2(
 		&& (!mismatch || details.failureStage!=N150_FAIL_STAGE_GPU_VERIFICATION)) return false;
 	if (passed || mismatch) {
 		if (result.startup || details.gpuSubmission!=N150_GPU_RETIRED
-			|| (result.copy!=N150_EXEC_JOB_VERIFIED && result.copy!=N150_EXEC_JOB_MISMATCH)
-			|| (result.fill!=N150_EXEC_JOB_VERIFIED && result.fill!=N150_EXEC_JOB_MISMATCH))
+			|| details.dmaTransition!=N150_DMA_RESTORED
+			|| !n150_data_verdict(result.copy) || !n150_data_verdict(result.fill))
 			return false;
 		// The panel check can invalidate the pair after both data checks
 		// succeeded. It cannot erase just one bit or repair a mismatch.
