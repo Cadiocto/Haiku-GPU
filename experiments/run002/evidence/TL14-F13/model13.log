@@ -1,0 +1,14 @@
+PASS TL09 signed AML clock, shared generation, rollback, stalled tick, ordered release and lost put
+POSITIVE finished
+COLD finished
+CLOCK finished
+WAIT finished
+TL14 finished
+GT finished
+PASS TL13 44 sessions + TL12 control, 8 returns, 10 cancellations, 10 uncertain stores, 16 other refusals, 23 contradictions rejected
+PASS TL13 cold CSB 5 sessions, 2 invalid cursors left untouched, 98 contradictions rejected
+PASS TL13 45 final permission and state checks, all 5 guarded stores withheld, no LOAD or release
+PASS TL14 75 sessions, 12 positive, 5 clean cancellations, 51 retained, 10 post-seed failures, 28 corrupt reports rejected, Linux model only
+PASS TL14 version, build and SID, model only, 3 positive, 1 negative controls and 124 loss/mixing checks
+PASS TL14 GT 23 joined Linux fault and control sessions
+PASS TL14 GT shell, bundle and kernel-only controls, 17 accepted, 137 damaged or contradictory samples rejected, Linux model only

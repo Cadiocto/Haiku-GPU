@@ -1,0 +1,5 @@
+NATIVE_BCS0_STACK_AUDIT=FAIL: provider: missing or mixed private ABI
+NATIVE_BCS0_STACK_AUDIT=PASS
+  TL14_PRIVATE_ABI=n150_offscreen_review PASS
+  TL14_PRIVATE_ABI=n150_run002 PASS
+PASS #112 old refusal reproduced, current reader accepted unchanged native files and rejected all 36 mutations
