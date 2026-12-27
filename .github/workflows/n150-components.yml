@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   native-components:
-    if: github.ref == 'refs/heads/fix/intel-extreme-n150' && !startsWith(github.event.head_commit.message, 'RUN002 TL12 audit ')
+    if: github.ref == 'refs/heads/fix/intel-extreme-n150'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -56,44 +56,5 @@ jobs:
         with:
           name: N150-native-components-${{ github.run_number }}
           path: out/
-          compression-level: 1
-          if-no-files-found: error
-
-  review-artifacts:
-    permissions:
-      actions: read
-      contents: read
-    if: github.ref == 'refs/heads/fix/intel-extreme-n150' && startsWith(github.event.head_commit.message, 'RUN002 TL12 audit ')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - name: Checkout complete history for offline review
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Download original archives for this repository
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test "$GITHUB_REPOSITORY" = Cadiocto/Haiku-GPU
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test -z "$(git status --porcelain)"
-          bash experiments/run002/integration/review-download.sh "$RUNNER_TEMP/receipt"
-      - name: Inspect unmounted Live and replay native checks
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/tools"
-          source "$RUNNER_TEMP/tools/bin/activate"
-          python3 -m pip install zstandard==0.23.0
-          bash experiments/run002/integration/review-artifacts.sh "$RUNNER_TEMP/receipt"
-      - name: Preserve independent review kit after clean restore
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: RENKU-N150-CP37D-TL12-REVIEW-${{ github.run_number }}-RU
-          path: ${{ runner.temp }}/receipt/
           compression-level: 1
           if-no-files-found: error

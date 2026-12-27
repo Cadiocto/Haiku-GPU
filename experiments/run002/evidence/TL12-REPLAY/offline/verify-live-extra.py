@@ -224,6 +224,10 @@ def check_esp(z, iso, result):
 
 
 def check_stack(rows):
+    for target in ('saveOriginal', 'sealReturn'):
+        matches = [r for r in rows if re.fullmatch(
+            r'  TL12_PREIMAGE_EDGE=park -> ' + target + r' pc=0x[1-9a-f][0-9a-f]*', r)]
+        require(len(matches)==1, 'preimage call ' + target)
     for name in STACK:
         summaries = [r for r in rows if r.startswith(name + ':')]
         require(len(summaries) == 1, 'stack record ' + name)
@@ -244,6 +248,8 @@ def check_stack(rows):
 
 
 def check_elf(data, markers, name):
+    for prefix, version in ((b'n150_platform_46d4_contract/v', b'6'), (b'candidate_46d4_profile/v', b'5')):
+        require(all(v==version for v in re.findall(prefix+rb'(\d+)',data)), 'mixed private markers ' + name)
     require(all(b'renku/n150/ggtt-gate/' + v not in data for v in (b'v1', b'v2', b'v3')),
             'legacy GGTT markers ' + name)
     require(len(data) >= 64 and data[:7] == b'\x7fELF\x02\x01\x01', 'ELF64 LSB ' + name)

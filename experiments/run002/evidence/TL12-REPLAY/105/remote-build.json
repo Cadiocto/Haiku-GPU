@@ -1,0 +1,6 @@
+{
+  "sha": "1fc967a3e32f2faba25226fc45d267890d91b14f",
+  "tree": "704686aafebb71b0c0cb851e974ca28cc0f89cb0",
+  "parent": "224aaafd3292afd232ad428ff846f11216d487ec",
+  "message": "RUN002 TL12 require the paired v6/v5 ABI and compiled capture and SealReturn calls in Live qualification"
+}

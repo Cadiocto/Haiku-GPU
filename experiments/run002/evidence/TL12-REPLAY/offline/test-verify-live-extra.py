@@ -133,7 +133,7 @@ def fixture():
         'RC2-BASELINE-SOURCE.txt': 'RC2_BASELINE_RUN=50750119798\nRC2_BASELINE_ARTIFACT=renku-n150-24\nRC2_BASELINE_SHA256SUMS=PASS\nRC2_ACCELERANT_MANIFEST=2/2_IDENTICAL\nRENKUOS_SOURCE_SHA='+v.PIN+'\n',
         'native/BCS0-NATIVE-STACK.txt': ''.join(s+': functions=7 max_fixed_frame=512 bytes\n' for s in v.STACK)
             + '  probe_frame=512 bytes\n  probe_direct_in_module_chain_estimate=800 bytes\n  openProbe_frame=120 bytes\n'
-              '  open_to_probe_chain_estimate=928 bytes\nNATIVE_BCS0_STACK_AUDIT=PASS\n',
+              '  open_to_probe_chain_estimate=928 bytes\n  TL12_PREIMAGE_EDGE=park -> saveOriginal pc=0x88\n  TL12_PREIMAGE_EDGE=park -> sealReturn pc=0x99\nNATIVE_BCS0_STACK_AUDIT=PASS\n',
     }
     for path, tokens in v.TARGETS.items():
         name = path.split('/')[-1]
@@ -199,6 +199,8 @@ class Tests(unittest.TestCase):
 
     def test_controls(self):
         controls = [
+            ('native/BCS0-NATIVE-STACK.txt', 'sealReturn', 'sealClosed', 'preimage call'),
+            ('native/BCS0-NATIVE-STACK.txt', 'saveOriginal', 'savePrevious', 'preimage call'),
             ('package-static/HPKG-PATHS.txt', 'servers/app_server',
              'servers/app_server\nadd-ons/kernel/drivers/dev/graphics/intel_extreme_other', 'Intel driver'),
             ('package-static/HPKG-PATHS.txt', 'servers/app_server', 'servers/app_server\nn150_render', 'out-of-scope'),
