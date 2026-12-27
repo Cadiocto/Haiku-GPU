@@ -16,11 +16,11 @@ sid=final.split()[0].split('=')[1]
 assert re.fullmatch('[0-9a-f]{32}',sid)
 other=('1' if sid[0]!='1' else '2')+sid[1:]
 probe=('RENKU-N150 RUN002 read-only report v5\n'+f['EXACT']+'\nprobe_only submission_enabled=0 see_candidate_execution=1 blocker_code=6\n')
-terminal='\n'.join(row(prefix) for prefix in ['platform_v1','platform_v2','platform_v3','cache_policy_v4','scanout_detail_v1','candidate_execution='])+'\n'
+terminal='\n'.join(row(prefix) for prefix in ['submission_v1=', 'platform_v1','platform_v2','platform_v3','cache_policy_v4','scanout_detail_v1','candidate_execution='])+'\n'
 body=''.join('KERN: '+r+'\n' for r in case.splitlines() if r.startswith('n150_sid='))
 pre=f'KERN: n150_sid={sid} n150_route stage=exercise_enter end\nKERN: n150_sid={sid} n150_route stage=exercise_return status=0 end\n'
 tag=f'candidate_session_v1={sid}\n'
-obs='candidate_observation=bounded first=HARDWARE_PASSED samples=1 saw_running=0 last=HARDWARE_PASSED end=terminal\n'
+obs='candidate_observation=bounded first=HARDWARE_PASSED samples=1 saw_running=0 last=HARDWARE_PASSED end=terminal submission=v1\n'
 def render(label,lines,cli=terminal):
     with tempfile.TemporaryDirectory() as td:
         d=Path(td)
@@ -103,7 +103,7 @@ if len(sys.argv)>2:
     cold=Path(sys.argv[2]).read_text().split('TL09_CASE ')[1:]
     for mode,saved in ((1,7),(2,6)):
         case,=[x for x in cold if x.startswith(f'{mode} 0\n')]
-        cli='\n'.join(row(prefix) for prefix in ['platform_v1','platform_v2','platform_v3',
+        cli='\n'.join(row(prefix) for prefix in ['submission_v1=', 'platform_v1','platform_v2','platform_v3',
             'cache_policy_v4','scanout_detail_v1','candidate_execution='])+'\n'
         leased=pre+''.join('KERN: '+r+'\n' for r in case.splitlines() if r.startswith('n150_sid='))
         assert ' ggtt=leased ' in leased and value(leased,'saved')==saved

@@ -216,6 +216,21 @@ status_t reportControl(void* cookie,uint32 op,void* out,size_t bytes)
 		if (!n150_read_session(session)) return B_BAD_DATA;
 		return user_memcpy(out,&session,bytes);
 	}
+	if (op==RENKU_N150_READ_SUBMISSION) {
+		if (bytes!=sizeof(n150_submission_record)) return B_BAD_VALUE;
+		module_info* module=nullptr;
+		const auto acquired=get_module(RENKU_N150_BOOT_SUBMISSION,&module);
+		if (acquired!=B_OK) return acquired;
+		const auto* view=reinterpret_cast<n150_candidate_boot_submission*>(module);
+		n150_submission_record record{};
+		const auto read=view && view->snapshot ? view->snapshot(&record) : B_NOT_SUPPORTED;
+		const auto released=put_module(RENKU_N150_BOOT_SUBMISSION);
+		if (read!=B_OK) return read;
+		if (released!=B_OK) return released;
+		if (!n150_valid_outcome(record.ledger) || !n150_valid_submission(record))
+			return B_BAD_DATA;
+		return user_memcpy(out,&record,bytes);
+	}
 	if (op==RENKU_N150_READ_SCANOUT) {
 		if (bytes!=sizeof(n150_scanout_detail)) return B_BAD_VALUE;
 		n150_platform_contract_info* api=nullptr;

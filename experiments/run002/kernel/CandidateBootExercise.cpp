@@ -40,9 +40,10 @@ struct FinalTrace {
 	unsigned failedPuts=0;
 	bool joined=false;
 	n150_session_tag prefix{};
+	n150_capture_session session{};
 };
 FinalTrace sTrace{};
-unsigned sPending=0;
+unsigned sPending=0, sSealed=0;
 n150_candidate_boot_profile* sProvider=nullptr;
 CandidateEngineOwner* sOwner=nullptr;
 
@@ -271,6 +272,11 @@ void emitFinal()
 	else dprintf("%sn150_cache_final v4=unavailable%s\n",prefix,end);
 	if (t.haveScanout) dprintf("%sn150_scanout_final cause=%u%s\n",prefix,unsigned(t.scanout.cause),end);
 	else dprintf("%sn150_scanout_final cause=unavailable%s\n",prefix,end);
+	// The deferred emitter runs after the panel lock is released, even
+	// when clone_ready() remains false. It never consults live MMIO.
+	if (tagged)
+		dprintf("%sn150_submission " N150_SUBMISSION_FIELDS " end\n",
+			prefix,N150_SUBMISSION_VALUES(p.submission));
 	const auto& m=t.times;
 	dprintf("%sn150_timing start_us=%llu prepare_us=%llu submit_us=%llu poll_us=%llu "
 		"return_us=%llu budget_us=90000%s\n",prefix,static_cast<unsigned long long>(m.start),
@@ -458,6 +464,12 @@ status_t launch()
 	}
 	if (sOwner) {
 		const status_t localClose=sOwner->close();
+		// Copy the terminal return observations before dropping this owner.
+		// Keep the prepare verdict selected above, including the fallback
+		// strings used for a cancelled or uncertain publication.
+		const char* reason=prepare.reason;
+		sOwner->diagnostic(prepare);
+		if (reason) prepare.reason=reason;
 		// The platform may be unpinned below. Never keep its pointer.
 		lastOwnerTime=timeline->last();
 		if (prepare.windows.selected)
@@ -489,6 +501,11 @@ status_t launch()
 	result.elapsedUs=!badProof && started && stopped<=INT64_MAX && stopped>=started
 		? stopped-started : 0;
 	result.outcome=n150_finish_outcome(result,blocked,retained);
+	if (result.outcome==N150_HARDWARE_PASSED && !n150_complete_submission(prepare.submission)) {
+		latchCandidateFailure(N150_FAIL_STAGE_GPU_VERIFICATION,
+			N150_FAIL_HANDOFF_INCOMPLETE,B_BAD_DATA);
+		sTrace.firstRead=B_BAD_DATA;
+	}
 	if (result.outcome==N150_HARDWARE_PASSED && (badProof || sTrace.firstRead))
 		result.outcome=N150_FAILED;
 	// Both jobs may have retired before an emergency or the last panel
@@ -532,6 +549,7 @@ status_t launch()
 		sTrace.platform.snapshot.snapshot,result,sTrace.cleanupReported);
 	mutex_lock(&sLock);
 	sResult=result;
+	__atomic_store_n(&sSealed,1u,__ATOMIC_RELEASE);
 	mutex_unlock(&sLock);
 	__atomic_store_n(&sPending,1u,__ATOMIC_RELEASE);
 	if (result.outcome==N150_HARDWARE_PASSED) return B_OK;
@@ -551,13 +569,24 @@ status_t report(n150_candidate_result* out)
 		return B_BAD_DATA;
 	return B_OK;
 }
+status_t submissionSnapshot(n150_submission_record* out)
+{
+	// An independent read must not run the exercise or consume the delayed
+	// trace. Only a terminal B_KEEP_LOADED ledger may be read without sLock.
+	if (!out) return B_BAD_VALUE;
+	if (!__atomic_load_n(&sSealed,__ATOMIC_ACQUIRE)) return B_BUSY;
+	if (sResult.outcome==N150_HARDWARE_PASSED && !n150_session_matches(sTrace.prefix))
+		return B_BAD_DATA;
+	*out={1,sizeof(*out),sTrace.session,sTrace.prepare.submission,0,sResult};
+	return B_OK;
+}
 status_t exerciseOps(int32 op,...)
 {
 	if (op==B_MODULE_INIT) {
 		mutex_init(&sLock,"n150 boot exercise");
 		// B_KEEP_LOADED. Bind even an invalid first read to this instance.
 		// Never rewrite the prefix while publishing or emitting a result.
-		n150_session_prefix(sTrace.prefix);
+		n150_session_prefix(sTrace.prefix,&sTrace.session);
 		return B_OK;
 	}
 	if (op!=B_MODULE_UNINIT) return B_BAD_VALUE;
@@ -569,3 +598,5 @@ status_t exerciseOps(int32 op,...)
 n150_candidate_boot_exercise gN150BootExercise={{RENKU_N150_BOOT_EXERCISE,B_KEEP_LOADED,exerciseOps},
 	launch,report};
 n150_candidate_boot_trace gN150BootTrace={{RENKU_N150_BOOT_TRACE,0,traceOps},emitFinal};
+n150_candidate_boot_submission gN150BootSubmission={{RENKU_N150_BOOT_SUBMISSION,0,traceOps},
+	submissionSnapshot};

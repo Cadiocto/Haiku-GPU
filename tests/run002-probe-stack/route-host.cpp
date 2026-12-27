@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include <cerrno>
 // Host simulation. The production probe, panel checks, display publisher and two
 // CLIs run against arrays. There is NO engine, device access or DMA backend.
 #include <KernelExport.h>
@@ -29,6 +30,7 @@ extern "C" { extern module_info* modules[]; }
 n150_candidate_boot_exercise gN150BootExercise{};
 #ifdef RENKU_N150_BOOT_TRACE
 n150_candidate_boot_trace gN150BootTrace{};
+n150_candidate_boot_submission gN150BootSubmission{};
 #endif
 n150_candidate_boot_profile gN150VendorProfile{};
 extern int n150_report_main();
@@ -283,6 +285,31 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 		if (fault && !std::strcmp(fault,"zero")) std::memset(session.id,0,sizeof(session.id));
 		if (fault && !std::strcmp(fault,"changed") && queries==2) session.id[0]++;
 		return send(session);
+	}
+	if (op==RENKU_N150_READ_SUBMISSION) {
+		if (!std::getenv("N150_CAPTURE_SESSION")) { errno=ENOTTY; return -1; }
+		n150_submission_record record{1,sizeof(record),{},{},0,boot};
+		assert(n150_read_session(record.session));
+		const char* mutation=std::getenv("TEST_SUBMISSION_FAULT");
+		if (mutation) {
+			if (!strcmp(mutation,"missing")) { errno=ENOTTY; return -1; }
+			else if (!strcmp(mutation,"sid")) ++record.session.id[0];
+			else if (!strcmp(mutation,"ledger")) ++record.ledger.elapsedUs;
+			else if (!strcmp(mutation,"size")) --record.size;
+			else if (!strcmp(mutation,"version")) ++record.version;
+			else if (!strcmp(mutation,"reserved")) ++record.reserved;
+			else if (!strcmp(mutation,"stage")) ++record.event.stage;
+			else if (!strcmp(mutation,"reason")) record.event.reason=UINT32_MAX;
+			else if (!strcmp(mutation,"words")) record.event.words=5;
+			else if (!strcmp(mutation,"attempt")) record.event.attempted=1;
+			else if (!strcmp(mutation,"posted")) record.event.confirmed=1;
+			else if (!strcmp(mutation,"retired")) record.event.retired=1;
+			else if (!strcmp(mutation,"restored")) record.event.restored=1;
+			else if (!strcmp(mutation,"idle")) record.event.idle=1;
+			else if (!strcmp(mutation,"binding")) record.event.binding=3;
+			else assert(false);
+		}
+		return send(record);
 	}
 	if (op==RENKU_N150_READ_BOOT_RESULT) {
 		assert(++reads<=31);

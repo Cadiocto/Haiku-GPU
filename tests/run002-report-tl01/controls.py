@@ -55,7 +55,7 @@ variants = {
 for name, changes in variants.items():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for file in (cache, state, boot, base / "CopyCheck.h", base / "kernel/FirstFailure.h",
+        for file in (cache, state, boot, base / "owner/CandidateSubmission.h", base / "CopyCheck.h", base / "kernel/FirstFailure.h",
                      platform,
                      base / "kernel/n150-candidate-report.cpp"):
             (root / file).parent.mkdir(parents=True, exist_ok=True)

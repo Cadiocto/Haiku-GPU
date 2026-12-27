@@ -122,6 +122,7 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 		if (fault("lost_recheck") && scans) return fail(EBADF);
 		return send(ledger());
 	}
+	if (op==RENKU_N150_READ_SUBMISSION) return fail(ENOTTY); // pre-TL11 fixture
 	if (op==RENKU_N150_READ_SCANOUT) ++scans; else ++views;
 	// The separate display changes state exactly after V1 of the first join.
 	if (fault("race") && op==RENKU_N150_READ_PLATFORM_V2 && !crossed) {

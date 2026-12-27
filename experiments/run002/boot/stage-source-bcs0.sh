@@ -85,7 +85,7 @@ kernel_files=(
 )
 owner_files=(
 	ScanoutGate.h GgttGate.h NativeDisplayOwner.h NativeDisplayOwner.cpp DisplayOwnerState.h DisplayPublisher.inc
-	NativeScanout.h NativeScanout.cpp CandidateBootExercise.h CandidateBootResult.h
+	NativeScanout.h NativeScanout.cpp CandidateBootExercise.h CandidateBootResult.h CandidateSubmission.h
 	CandidateContractGate.h
 )
 

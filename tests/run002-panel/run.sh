@@ -10,7 +10,7 @@ trap 'rm -rf "$work"' EXIT
 cd "$work"
 bash "$repo/tests/run002-probe-stack/prepare-probe-mock.sh" "$repo"
 cp -R "$repo/src/add-ons/kernel/drivers/graphics/intel_extreme" candidate
-cp "$run"/owner/{ScanoutGate.h,NativeDisplayOwner.h,DisplayPublisher.inc,CandidateBootExercise.h,CandidateBootResult.h} candidate/
+cp "$run"/owner/{ScanoutGate.h,NativeDisplayOwner.h,DisplayPublisher.inc,CandidateBootExercise.h,CandidateBootResult.h,CandidateSubmission.h} candidate/
 python3 -B "$t/prepare.py" "$run/owner/stage-display-candidate.sh"
 cxx=( "${CXX:-g++}" -std=c++17 -pthread -O1 -g -Wall -Wextra -Werror
     -fsanitize=undefined -fno-sanitize-recover=all -fstack-usage

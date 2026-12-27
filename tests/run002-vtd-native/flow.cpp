@@ -97,6 +97,15 @@ void dprintf(const char* fmt,...)
 #include <unistd.h>
 using namespace n150_copy;
 
+namespace guard11 {
+static void enter();
+static void leave();
+static bool restored();
+static constexpr unsigned kQueueBase=0x22510;
+// Distinct, nonzero disabled dwords. Zero stores are visible, and every
+// unused SQ entry starts invalid, including the last entry at E7.
+static constexpr uint32_t seed(unsigned i) { return 0x00100000u+(i<<12); }
+}
 namespace {
 // Only the CAP/ECAP pair in FourOnly was seen on other N150 hosts.
 // The rest is synthetic, including the dormant tree and its ownership.
@@ -155,13 +164,15 @@ enum Case { Disabled=-1, OriginalModel, Valid, Cleared, InitialStop, LegacyClear
 	Pending, Active, QueueBusy,
 	Unreadable, Fault, MissingCsb, OtherTag, NoNewQueue, LostOwner, ForeignRcs,
 	ChangeOnStop, ChangeOnDetach, StopNoIdle, ClockBack, BadDrain,
-	CsbDrift, NonceDrift, CopyDrift, FillDrift };
+	CsbDrift, NonceDrift, CopyDrift, FillDrift, InitialStopCleared };
 static Case trial=Disabled;
 static bool stopped, changedAtStop, changedAtDetach, clockInjected, invalidDrain;
 static bool detachedTooEarly, clearedTooEarly, resumedTooEarly;
 static unsigned contexts, drains;
 static uint8_t* lateByte;
-static bool positive() { return trial>=OriginalModel && trial<=LegacyCleared; }
+static bool legacy() { return trial==LegacyCleared || trial==LegacyValid; }
+static bool initialStop() { return trial==InitialStop || trial==InitialStopCleared; }
+static bool positive() { return (trial>=OriginalModel && trial<=InitialStop) || trial==InitialStopCleared; }
 }
 namespace windows {
 enum Case { Off, First, Second, Last, Holes, Guard, Short, WrongCopy, WrongFill, Cleanup, PteHeld,
@@ -330,7 +341,7 @@ enum Loss { Intact, Bind, Prepared, Descriptor, Between, Load, PostLoad,
 static Loss loss;
 static bool changed;
 static uint64_t retainedGtt[512];
-static unsigned words,loads,submitChecks,loadChecks;
+static unsigned words,loads;
 static void changeContext()
 {
 	assert(!changed && ggttSet==7 && !ggttClear && nativeGtt[0]);
@@ -340,6 +351,7 @@ static void changeContext()
 }
 static int32_t tracedScreen(uint64_t e,n150_screen_op op,bool recovery)
 {
+	if (!recovery && op==N150_SCREEN_LEAVE) guard11::leave();
 	const auto r=actual->screen(e,op,recovery);
 	if (r!=N150_GATE_OK || recovery) return r;
 	if (op==N150_SCREEN_ENTER && vaTest::mode==vaTest::Partial && ggttSet==vaTest::stopAt
@@ -347,25 +359,12 @@ static int32_t tracedScreen(uint64_t e,n150_screen_op op,bool recovery)
 		windows::injected=true;
 		panelRevoke(1);
 	}
-	if (op==N150_SCREEN_ENTER && !changed) {
-		if (loss==Bind && ggttSet==7 && reg(0x101008)==1) changeContext();
-		// After the HWSP cursor, the outer submit pin contains the
-		// pre-visibility, post-visibility and first port checks.
-		if (loss==Descriptor && reg(0x223a0)!=0x303 && ++submitChecks==5)
-			changeContext();
-		// After port 0 high, ownership is checked twice. Change the
-		// word only on entry to the LOAD store's own hardware guard.
-		if (loss==Load && words==4 && ++loadChecks==3) changeContext();
+	if (op==N150_SCREEN_ENTER) {
+		if (!changed && loss==Bind && ggttSet==7 && reg(0x101008)==1) changeContext();
+		guard11::enter();
 	}
-	if (op==N150_SCREEN_LEAVE) {
-		constexpr unsigned ports[]={0x22518,0x2251c,0x22510,0x22514};
-		if (words<4 && reg(ports[words])!=UINT32_MAX) ++words;
-		if (reg(0x22550)==1 && !loads) {
-			assert(words==4);
-			++loads;
-		}
-		if (loss==Bind) assert(reg(0x22080)==0x24000 && reg(0x223a0)==0x303);
-	}
+	if (op==N150_SCREEN_LEAVE && loss==Bind)
+		assert(reg(0x22080)==0x24000 && reg(0x223a0)==0x303);
 	return r;
 }
 void modelPost()
@@ -741,6 +740,7 @@ status_t get_module(const char* name,module_info** out)
 	else if (!strcmp(name,RENKU_N150_PLATFORM_CONTRACT)) *out=modules[0];
 	else if (!strcmp(name,RENKU_N150_PLATFORM_REPORT_V3)) *out=modules[1];
 	else if (!strcmp(name,RENKU_N150_BOOT_TRACE)) *out=&gN150BootTrace.info;
+	else if (!strcmp(name,RENKU_N150_BOOT_SUBMISSION)) *out=&gN150BootSubmission.info;
 	else if (!strcmp(name,RENKU_N150_PLATFORM_REPORT_V4)) {
 		if (omitTraceV4) return B_NOT_SUPPORTED;
 		*out=modules[2];
@@ -1343,7 +1343,7 @@ static void exposeCompletion(const Pair& job)
 	reg(0x22038)=lrc[9];
 	reg(0x2203c)=lrc[11];
 	switch (trial) {
-		case LegacyCleared: case Cleared: reg(0x2203c)&=~1u; break;
+		case LegacyCleared: case Cleared: case InitialStopCleared: reg(0x2203c)&=~1u; break;
 		case ForeignStart: reg(0x22038)^=4096; break;
 		case WrongSize: reg(0x2203c)|=4096; break;
 		case BadHead: reg(0x22034)-=8; break;
@@ -1632,7 +1632,7 @@ static void verifyWindows(const n150_platform_status_v2& proof)
 	assert(loads==publications && loads==copies && loads==fills);
 	assert(!f.active && f.get<uint64_t>(32)==fw);
 	if (blocked()) {
-		for (auto off:{0x22518,0x2251c,0x22510,0x22514}) assert(reg(off)==UINT32_MAX);
+		assert(guard11::restored());
 		assert(!f.entered);
 	}
 	if (test!=Cleanup && test!=PteHeld) {
@@ -1653,6 +1653,22 @@ static void verifyReturn(int32_t rc,const n150_platform_status_v2& proof)
 		ggttSet,ggttClear,unsigned(f.active),unsigned(f.released),contexts,drains,
 		unsigned(detachedTooEarly),unsigned(clearedTooEarly),unsigned(resumedTooEarly));
 	assert(merges==1 && !reg(0x22550));
+	if (legacy()) {
+		// #103 LegacyCleared used to pass by depending on CTL clearing
+		// *after* LOAD. LegacyValid left a live ring and retained the screen.
+		// Neither outcome is knowable at admission. Exercise both fixtures.
+		assert(rc==B_NOT_ALLOWED && ledger.outcome==N150_BLOCKED && !ledger.teardown);
+		assert(!ledger.submitted && !ledger.verified && proof.firstFailure==N150_FAIL_ENGINE_PARK_REJECTED);
+		assert(proof.dmaTransition==N150_DMA_NOT_STARTED && !proof.cleanupStatus && proof.v1.picture==1);
+		assert(!f.commands && !f.entered && !ggttSet && !ggttClear && !words && !loads);
+		assert(!publications && !copies && !fills && !reg(0x2229c) && !reg(0x2203c));
+		assert(reg(0x22080)==0x24000 && reg(0x223a0)==0x303 && reg(0x2209c)==0x200);
+		assert(guard11::restored() && !memcmp(windows::initial,windows::image,sizeof windows::image));
+		assert(f.get<uint64_t>(32)==fw && !f.active && f.released && !f.power && !f.display);
+		assert(!windows::live && !vaTest::ro && panelReturned() && !f.oldViews && !f.registerViews);
+		assert(!f.dataLive && !f.slLive && !f.pictureLive);
+		return;
+	}
 	if (trial==AtEntry || trial==AtTransition) {
 		assert(rc!=B_OK && !ledger.submitted && !ledger.verified && !proof.v1.restored);
 		assert(proof.firstFailure==N150_FAIL_ENGINE_PARK_REJECTED);
@@ -1677,8 +1693,8 @@ static void verifyReturn(int32_t rc,const n150_platform_status_v2& proof)
 		assert(f.released && !f.power && !f.display && !f.oldViews && !f.registerViews);
 		assert(stopped && !detachedTooEarly && !clearedTooEarly && !resumedTooEarly);
 		assert(reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==0x303);
-		assert(reg(0x2229c)==(trial==LegacyCleared ? 0u:8u));
-		assert(reg(0x2209c)==(trial==InitialStop ? 0x300u:0x200u));
+		assert(reg(0x2229c)==8 && guard11::restored());
+		assert(reg(0x2209c)==(initialStop() ? 0x300u:0x200u));
 		// With the queue drained, no synthetic write clears RING_VALID.
 		const bool visible=trial!=OriginalModel;
 		assert(reg(0x22030)==(visible?208u:0u) && reg(0x22034)==reg(0x22030));
@@ -1725,6 +1741,9 @@ static void verifyReturn(int32_t rc,const n150_platform_status_v2& proof)
 		}
 	}
 }
+bool bootOwner(ProviderCase kind);
+#include "tl11-submission.inc"
+
 static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 {
 	const char* scenarios[]={"end-touch","bad-copy","bad-fill","revoke-in-pair",
@@ -1746,14 +1765,14 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
         nativeGtt[j]=before93[j]=value;
     }
 	va=kVaLimit-(2u<<20);
-	reg(0x2229c)=8; reg(0x223a0)=0x303; reg(0x22080)=0x24000;
-	if (ringTest::trial==ringTest::LegacyCleared || ringTest::trial==ringTest::LegacyValid)
-		reg(0x2229c)=0;
+	reg(0x22234)=1; reg(0x2229c)=8; reg(0x223a0)=0x303; reg(0x22080)=0x24000;
+	if (ringTest::legacy()) reg(0x2229c)=0;
 	if (ringTest::trial==ringTest::AtEntry) reg(0x2203c)=1;
-	if (ringTest::trial==ringTest::InitialStop) reg(0x2209c)|=0x100;
+	if (ringTest::initialStop()) reg(0x2209c)|=0x100;
 	// Detect both zero stores, too. No sentinel is used on real MMIO.
 	if (windows::test) windows::setup();
-	if (loss || windows::test || layout93==kLayout95) for (auto off:{0x22518,0x2251c,0x22510,0x22514}) reg(off)=UINT32_MAX;
+	if (loss || windows::test || layout93==kLayout95)
+		for (unsigned i=0;i<16;++i) reg(guard11::kQueueBase+4*i)=guard11::seed(i);
 	reg(0x400c)=0x31;
 	for (unsigned i=0;i<4;++i) reg(0x4800+i*4)=3;
 	reg(0xb024)=0x00170013;
@@ -1842,8 +1861,9 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		proof.v1.phase,f.get<uint64_t>(32),f.active,ggttSet,ggttClear,publications,copies,fills);
 	assert(runReport(0)==0);
 	if (ringTest::trial!=ringTest::Disabled) {
-		verifyReturn(rc,proof);
-		if (!ringTest::positive()) {
+		if (guard11::sample) guard11::verify(rc,proof);
+		else verifyReturn(rc,proof);
+		if (guard11::sample || !ringTest::positive()) {
 			const bool held=ledger.outcome==N150_QUARANTINED;
 			panelClose(held);
 			for (auto* info:{&gN150BootExercise.info,&c->info,&actual->info})
@@ -1965,7 +1985,7 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
             assert(proof.v1.phase==N150_UNPARK && proof.v1.picture==1 && !cause.cause);
             assert(ledger.copyResult==unsigned(Result::BadInput) && ledger.fillResult==unsigned(Result::BadInput));
             assert(timing95==1 && execution95==1 && cleanup95==1);
-            for (auto off:{0x22518,0x2251c,0x22510,0x22514}) assert(reg(off)==UINT32_MAX);
+            assert(guard11::restored());
             assert(!reg(0x22550) && !copies && !fills && f.get<uint64_t>(32)==fw);
         }
         panelClose(false);
@@ -2512,7 +2532,7 @@ static void runReturnTrials()
 		for (auto test:{Valid,Cleared,OriginalModel,InitialStop,LegacyCleared})
 			run(route,test,vaTest::Default,16,0);
 	}
-	puts("PASS TL10 10 returns, CTL=1/0, original model, initial STOP, legacy, nonzero/mixed GGTT");
+	puts("PASS TL10 8 returns at CTL=1/0, original model, initial STOP and 2 early LegacyCleared refusals");
 	for (int i=AtEntry;i<=FillDrift;++i)
 		run(vaTest::Inherited,Case(i),vaTest::Default,16,0);
 	printf("PASS TL10 %d refusals, ownership, CSB, MMIO, clock, STOP and IOTLB\n",FillDrift-AtEntry+1);
@@ -2525,6 +2545,10 @@ static void runReturnTrials()
 int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
+	if (getenv("TL11_SUBMIT")) {
+		guard11::run();
+		return 0;
+	}
 	if (getenv("TL10_RETURN")) {
 		runReturnTrials();
 		return 0;

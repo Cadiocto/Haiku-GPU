@@ -20,11 +20,12 @@ inline bool n150_read_session(n150_capture_session& out)
 	return n150_valid_session(out);
 }
 using n150_session_tag=char[sizeof("n150_sid=")+32+1];
-inline bool n150_session_prefix(n150_session_tag& prefix)
+inline bool n150_session_prefix(n150_session_tag& prefix,n150_capture_session* saved=nullptr)
 {
 	n150_capture_session session{};
 	prefix[0]=0;
 	if (!n150_read_session(session)) return false;
+	if (saved) *saved=session;
 	constexpr char key[]="n150_sid=";
 	for (unsigned i=0;i<sizeof(key)-1;i++) prefix[i]=key[i];
 	n150_session_hex(session,prefix+sizeof(key)-1);
@@ -53,4 +54,14 @@ struct n150_candidate_boot_trace {
 	void (*emit)();
 };
 extern n150_candidate_boot_trace gN150BootTrace;
+
+// Independent read-only endpoint. Its callback may only copy the terminal
+// one-shot snapshot. Exercise v1 and the delayed emitter remain unchanged.
+#define RENKU_N150_BOOT_SUBMISSION "generic/n150_offscreen_review/candidate_submission/v1"
+struct n150_submission_record;
+struct n150_candidate_boot_submission {
+	module_info info;
+	status_t (*snapshot)(n150_submission_record*);
+};
+extern n150_candidate_boot_submission gN150BootSubmission;
 #endif

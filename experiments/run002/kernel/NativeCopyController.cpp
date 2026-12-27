@@ -73,9 +73,13 @@ JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 	if (self->fDma.beginReturn) ops.parkRetired=[](void* c,uint64_t epoch) {
 		auto& d=*static_cast<NativeCopyController*>(c);
 		auto& dma=d.fDma;
+		// Executed only after CopyJob has accepted its final coherent sample
+		// and consumed the lifetime ticket.
+		d.fMmio.fSubmit.retired=1;
 		BcsReturn r{};
 		if (dma.returnHeld && d.fMmio.returnProof(epoch,r) && dma.beginReturn(dma.cookie,r)
 			&& dma.returnHeld(dma.cookie,epoch) && d.fMmio.confirmPark(r)) return true;
+		d.fMmio.fSubmit.fail(SubmissionTrace::Park,SubmissionTrace::ParkFailed);
 		dma.reportFailure(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
 		return false;
 	};
@@ -162,6 +166,10 @@ bool NativeCopyController::stage(void* c,const JobProof& p,const GgttPlan& x,
 	if (!d.fStage.stage(p,x,global,root,tails)) return fail(JobRefusal::Stage,"stage_context");
 	if (d.fMmio.managed() && (!d.fDma.beginReturn || !d.fDma.returnHeld))
 		return fail(JobRefusal::Engine,"return_contract");
+	if (d.fMmio.managed()) {
+		d.fMmio.fGlobal=global;
+		d.fMmio.fRefresh=syncPinnedCpuPages;
+	}
 	if (!d.fMmio.bindEngine(tails.normal)) return fail(JobRefusal::Engine,"bind_engine");
 	return true;
 }
@@ -170,22 +178,36 @@ bool NativeCopyController::restore(void* c)
 	auto& d=*static_cast<NativeCopyController*>(c);
 	// Retain the GGTT and DMA on an uncertain HWSP restore, including after
 	// a partially completed bind when LOAD has never been attempted.
-	return d.fMmio.detachEngine() && d.fStage.restore();
+	auto& m=d.fMmio;
+	if (m.fManaged && m.fHwsp.installed() && !m.fObservedRetired
+		&& !m.parkWithdrawal(d.fDma)) return false;
+	if (!m.detachEngine()) return m.fSubmit.fail(SubmissionTrace::Detach,SubmissionTrace::DetachFailed);
+	if (!d.fStage.restore()) return m.fSubmit.fail(SubmissionTrace::Restore,SubmissionTrace::RestoreFailed);
+	m.fGlobal=nullptr;
+	m.fRefresh=nullptr;
+	return true;
 }
 Retirement NativeCopyController::observe(void* c,const JobProof&,const GgttPlan&,
 	const BcsLifetime::Ticket&)
 {
 	auto& d=*static_cast<NativeCopyController*>(c);
 	BcsDeviceState hw{};
+	using T=SubmissionTrace;
+	d.fMmio.fPollReason=T::Unreadable;
 	switch (d.fMmio.observeEngine(hw)) {
 		case BcsMmioObservation::Unavailable: return {};
 		case BcsMmioObservation::Changing:
+			d.fMmio.fPollReason=T::Active;
 			// Active queue changes are normal. Nothing can be retired
 			// until the idle sample stabilizes and actual CSB is checked.
 			return {true,false,false,true,true,false,false};
 		case BcsMmioObservation::Stable:
 			break;
 	}
+	d.fMmio.snapshot(hw);
+	d.fMmio.fPollReason=hw.eir ? T::Eir : hw.esr ? T::Esr : hw.elsq&0x80 ? T::Active
+		: !(hw.miMode&0x200) ? T::IdleLost : !(hw.graphicsMode&8) ? T::ModeChanged
+		: hw.miMode&0x100 ? T::Stopped : !hw.inactive() ? T::Queue : T::RetireFailed;
 	if (!hw.noFault()) return {true,false,false,false,true,false,false};
 	const bool idle=hw.execlistsIdle();
 	// The native idle gate permits reading a retirement receipt. CopyJob

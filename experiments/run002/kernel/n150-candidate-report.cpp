@@ -220,13 +220,13 @@ struct Observation {
 		}
 	}
 
-	void print(uint32_t outcome) const
+	void print(uint32_t outcome,bool extended=false) const
 	{
 		if (!observe) return;
 		const bool pending=outcome==N150_NOT_RUN || outcome==N150_RUNNING;
 		printf("candidate_observation=bounded first=%s samples=%u saw_running=%u "
-			"last=%s end=%s\n",n150_outcome_name(first),samples,running?1u:0u,
-			n150_outcome_name(outcome),pending?"window":"terminal");
+			"last=%s end=%s%s\n",n150_outcome_name(first),samples,running?1u:0u,
+			n150_outcome_name(outcome),pending?"window":"terminal",extended?" submission=v1":"");
 	}
 };
 
@@ -237,6 +237,9 @@ struct Views {
 	n150_platform_status_v4 v4{};
 	bool haveV1=false,haveV2=false,haveV3=false,haveV4=false;
 	int v4Error=0;
+	n150_submission_record submission{};
+	bool haveSubmission=false;
+	int submissionError=0;
 #ifdef RENKU_N150_READ_SCANOUT
 	n150_scanout_detail scanout{};
 	bool haveScanout=false;
@@ -249,6 +252,8 @@ struct Views {
 		haveV2=query(fd,RENKU_N150_READ_PLATFORM_V2,v2,"v2");
 		haveV3=query(fd,RENKU_N150_READ_PLATFORM_V3,v3,"v3");
 		haveV4=query(fd,RENKU_N150_READ_PLATFORM_V4,v4,"v4",&v4Error);
+		haveSubmission=terminal && haveV4
+			&& query(fd,RENKU_N150_READ_SUBMISSION,submission,nullptr,&submissionError);
 #ifdef RENKU_N150_READ_SCANOUT
 		haveScanout=terminal && haveV4
 			&& query(fd,RENKU_N150_READ_SCANOUT,scanout,nullptr,&scanoutError);
@@ -278,7 +283,8 @@ struct Views {
 		return 2;
 	}
 
-	int emit(const n150_candidate_result& result,bool haveResult,const Observation& watch) const
+	int emit(const n150_candidate_result& result,bool haveResult,const Observation& watch,
+		const n150_capture_session* session) const
 	{
 		const bool observe=watch.observe;
 		// V2 cannot express an actual INT32_MIN cleanup error. Keep V3's
@@ -314,11 +320,31 @@ struct Views {
 #else
 		(void)observe;
 #endif
+		// Older unbound diagnostics have no submission endpoint. Bound Live
+		// captures always require the original terminal record, including
+		// a failed publication whose current boot ID might have changed.
+		if (haveSubmission) {
+			if (!n150_valid_submission(submission))
+				return reject(result,"semantic","submission");
+			if (memcmp(&result,&submission.ledger,sizeof(result))!=0
+				|| (session && memcmp(session,&submission.session,sizeof(*session))!=0))
+				return reject(result,"snapshot_mismatch","submission");
+		} else if (haveV4 && result.outcome!=N150_NOT_RUN && result.outcome!=N150_RUNNING
+			&& (session || submissionError!=ENOTTY)) {
+			fprintf(stderr,"candidate_ioctl=submission errno=%d\n",submissionError);
+			return reject(result,"partial","submission");
+		}
 		if (!haveV4 && result.outcome==N150_HARDWARE_PASSED)
 			return reject(result,"partial","v4");
 
 		// An incomplete report must never print an unconfirmed PASS even in the header.
-		watch.print(result.outcome);
+		watch.print(result.outcome,haveSubmission);
+		if (haveSubmission) {
+			char id[33];
+			n150_session_hex(submission.session,id);
+			printf("submission_v1=valid sid=%s " N150_SUBMISSION_FIELDS "\n",
+				id,N150_SUBMISSION_VALUES(submission.event));
+		}
 		printV1(v1);
 		if (haveV2) printV2(v2);
 		printV3(v3);
@@ -415,7 +441,7 @@ static int inspectLedger(int fd,bool observe)
 				|| memcmp(&session,&after,sizeof(session))!=0)
 				return views.reject(result,"snapshot_mismatch","session");
 		}
-		const int status=views.emit(result,haveResult,watch);
+		const int status=views.emit(result,haveResult,watch,bind ? &session : nullptr);
 		return status==0 && !watch.earlyOK ? 3 : status;
 	}
 	return 2;

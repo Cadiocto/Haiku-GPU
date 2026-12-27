@@ -39,7 +39,7 @@ int runReport(int invalid) {
 	corrupt=invalid; queries=0;
 	int result=candidate_main();
 #ifdef RENKU_N150_READ_SCANOUT
-	assert(queries==((invalid==5 || invalid==8) ? 5u : 6u));
+	assert(queries==((invalid==5 || invalid==8) ? 5u : 7u));
 #else
 	assert(queries==5);
 #endif

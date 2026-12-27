@@ -24,6 +24,7 @@ SID = '0102030405060708090a0b0c0d0e0f10'
 base_env = os.environ.copy()
 base_env.pop('N150_CAPTURE_SESSION', None)
 base_env.pop('TEST_SESSION_FAULT', None)
+base_env.pop('TEST_SUBMISSION_FAULT', None)
 base_env.pop('N150_OBSERVE_LEDGER', None)
 base_env.pop('N150_EARLY_FD', None)
 base_env.pop('N150_ALLOW_LEGACY_REPORT', None)
@@ -346,6 +347,20 @@ with tempfile.TemporaryDirectory() as work:
                 assert log.count(f'n150_sid={SID} n150_route stage={stage}') == 1
             assert 'mock_starts=1' in log
     print('PASS TL06 session ABI v1, 2 original opens, 1 mock launch, 5 session faults')
+    for fault in ('', 'missing', 'sid', 'ledger', 'size', 'version', 'reserved', 'stage',
+                  'reason', 'words', 'attempt', 'posted', 'retired', 'restored', 'idle', 'binding'):
+        env = dict(base_env, N150_OBSERVE_LEDGER='1', N150_CAPTURE_SESSION='1')
+        if fault:
+            env['TEST_SUBMISSION_FAULT'] = fault
+        p = sp.run(['./route-host', 'late'], cwd=work, text=True, capture_output=True, env=env, timeout=8)
+        assert p.returncode == (2 if fault else 0), (fault, p.stderr, p.stdout)
+        if fault:
+            assert 'candidate_report=INVALID' in p.stderr and 'field=submission' in p.stderr
+            assert '\nsubmission_v1=' not in p.stdout and '\ncandidate_execution=' not in p.stdout
+        else:
+            assert f'submission_v1=valid sid={SID} mode=unknown ' in p.stdout
+            assert 'end=terminal submission=v1\n' in p.stdout
+    print('PASS TL11 CLI, valid supplemental read and 15 rejected mutations, no extra device opens')
     initial, _ = execute('initial', observe=False, samples=1)
     assert 'observation=single_sample' in parse(initial)
     assert 'NO_START_OBSERVED' in parse(initial) and ledger(initial) == 'NOT_RUN'

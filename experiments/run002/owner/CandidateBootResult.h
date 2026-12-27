@@ -2,6 +2,9 @@
 #ifndef RENKU_RUN002_CANDIDATE_BOOT_RESULT_H
 #define RENKU_RUN002_CANDIDATE_BOOT_RESULT_H
 #include <stdint.h>
+#ifdef __cplusplus
+#include "CandidateSubmission.h"
+#endif
 #define RENKU_N150_READ_BOOT_RESULT UINT32_C(0x4e313502)
 #define RENKU_N150_BOOT_RESULT_VERSION UINT32_C(2)
 
@@ -65,6 +68,65 @@ struct n150_candidate_result {
 };
 #ifdef __cplusplus
 static_assert(sizeof(n150_candidate_result)==56);
+
+// Supplemental ABI only. Repeating the immutable ledger and the launch SID
+// lets a reader reject a torn snapshot even when the outcome didn't change.
+#define RENKU_N150_READ_SUBMISSION UINT32_C(0x4e313509)
+struct n150_submission_record {
+	uint32_t version,size;
+	n150_capture_session session;
+	n150_copy::SubmissionTrace event;
+	uint32_t reserved;
+	n150_candidate_result ledger;
+};
+static_assert(sizeof(n150_submission_record)==160);
+
+inline bool n150_complete_submission(const n150_copy::SubmissionTrace& x)
+{
+	using T=n150_copy::SubmissionTrace;
+	return x.mode==T::Execlists && x.stage==T::None && x.reason==T::Ok
+		&& x.words==4 && x.attempted==1 && x.confirmed==1 && x.retired==1
+		&& x.sampled==1 && x.stop==1 && x.idle==1 && x.ring==1 && x.binding==1
+		&& x.installed==7 && x.restored==7 && !x.cancelled && x.sqRestored==1;
+}
+
+inline bool n150_valid_submission(const n150_submission_record& r)
+{
+	using T=n150_copy::SubmissionTrace;
+	const auto& x=r.event;
+	const auto& job=r.ledger;
+	if (r.version!=1 || r.size!=sizeof(r) || r.reserved || !n150_valid_session(r.session)
+		|| job.outcome==N150_RUNNING || job.outcome==N150_NOT_RUN
+		|| x.mode>T::Execlists || x.stage>T::Release || x.reason>T::RingEndpoint
+		|| (x.stage==T::None)!=(x.reason==T::Ok) || x.initialStop>1
+		|| (x.mode==T::Unknown && x.initialStop)
+		|| x.words>4 || x.attempted>1 || x.confirmed>x.attempted || x.retired>x.confirmed
+		|| x.sampled>1 || x.stop>x.sampled || x.idle>x.sampled
+		|| x.installed>7 || x.restored>x.installed || x.cancelled>1 || x.sqRestored>1
+		|| x.ring>2 || x.binding>2) return false;
+	if ((x.words && (x.mode!=T::Execlists || x.installed!=7))
+		|| (x.attempted && x.words!=4) || (job.submitted && !x.confirmed)
+		|| (job.verified && !x.retired) || (x.retired && !job.submitted)
+		|| (x.attempted && (x.cancelled || (x.sqRestored && !x.retired)))
+		|| (x.cancelled && x.words && !x.sqRestored)
+		|| (x.reason==T::LegacyUnsupported && (x.stage!=T::Admission
+			|| x.mode!=T::Legacy || x.installed || x.words || x.cancelled))) return false;
+	// The first failed write may itself have landed before its guard
+	// reported loss. The word count is an observation, never a retry token.
+	const bool before=x.stage==T::FirstWord || x.stage==T::Descriptor || x.stage==T::BeforeLoad;
+	if ((before && x.attempted) || (x.stage==T::FirstWord && x.words>1)
+		|| (x.stage==T::Descriptor && !x.words) || (x.stage==T::BeforeLoad && x.words!=4)
+		|| (x.stage==T::Posting && (!x.attempted || x.confirmed))
+		|| (x.stage==T::Retirement && !job.submitted)
+		|| (x.sqRestored && !x.attempted && !x.cancelled && job.outcome!=N150_QUARANTINED)
+		|| (x.words && !x.attempted && !x.cancelled && job.outcome!=N150_QUARANTINED)
+		|| (before && (x.reason==T::Hwsp || x.reason==T::Csb || x.reason==T::Content
+			|| x.reason==T::Binding) && x.binding!=2)
+		|| ((x.reason==T::RingStart || x.reason==T::RingHead || x.reason==T::RingTail
+			|| x.reason==T::RingEndpoint || x.reason==T::RingControl) && x.ring!=2))
+		return false;
+	return job.outcome!=N150_HARDWARE_PASSED || n150_complete_submission(x);
+}
 
 // verified bits can only be recorded after real submit, engine retirement,
 // CPU-visible data verification, and the per-job completion returned Verified.

@@ -11,8 +11,32 @@ static bool privileged=false;
 static unsigned bootBytes=16;
 static uint8_t id[16]={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
 extern "C" uid_t __wrap_geteuid() { return privileged ? 0:1; }
-status_t get_module(const char*,module_info**) { std::abort(); }
-status_t put_module(const char*) { std::abort(); }
+static unsigned held, gets, putsTried;
+static bool absent, missing, malformed, putError;
+status_t get_module(const char* name,module_info** out)
+{
+	assert(!strcmp(name,RENKU_N150_BOOT_SUBMISSION) && !held);
+	if (absent) return B_ENTRY_NOT_FOUND;
+	++held;
+	++gets;
+	static n150_candidate_boot_submission view;
+	view=gN150BootSubmission;
+	if (missing) view.snapshot=nullptr;
+	if (malformed) view.snapshot=[](n150_submission_record* record)->status_t {
+		assert(gN150BootSubmission.snapshot(record)==B_OK);
+		++record->reserved;
+		return B_OK;
+	};
+	*out=&view.info;
+	return B_OK;
+}
+status_t put_module(const char* name)
+{
+	assert(!strcmp(name,RENKU_N150_BOOT_SUBMISSION) && held==1);
+	--held;
+	++putsTried;
+	return putError ? B_ERROR:B_OK;
+}
 const void* get_boot_item(const char* item,size_t* n)
 {
 	assert(!strcmp(item,RENKU_N150_SESSION_ITEM));
@@ -40,15 +64,29 @@ int main()
 	const auto read=[&](size_t size=sizeof(n150_capture_session)) {
 		return reportControl(&sample,RENKU_N150_READ_SESSION,&session,size);
 	};
+	n150_submission_record submission{};
+	const auto event=[&](size_t size=sizeof(n150_submission_record)) {
+		return reportControl(&sample,RENKU_N150_READ_SUBMISSION,&submission,size);
+	};
+	assert(event()==B_BAD_VALUE && !gets && !putsTried);
 	assert(read()==B_BAD_VALUE);
 	privileged=true;
 	assert(read(23)==B_BAD_VALUE && read(25)==B_BAD_VALUE);
+	assert(event(159)==B_BAD_VALUE && event(161)==B_BAD_VALUE && !gets);
+	assert(gN150BootSubmission.snapshot(nullptr)==B_BAD_VALUE);
+	absent=true;
+	assert(event()==B_ENTRY_NOT_FOUND && !gets && !putsTried);
+	absent=false;
+	missing=true;
+	assert(event()==B_NOT_SUPPORTED && gets==1 && gets==putsTried);
+	missing=false;
+	assert(event()==B_BUSY && !submission.version && gets==2 && gets==putsTried);
 	for (bootBytes=0;bootBytes<16;bootBytes++) assert(read()==B_BAD_DATA);
 	bootBytes=17;
 	assert(read()==B_BAD_DATA);
 	bootBytes=16;
 	assert(read()==B_OK && n150_valid_session(session) && !memcmp(session.id,id,16));
-	assert(n150_session_prefix(sTrace.prefix));
+	assert(n150_session_prefix(sTrace.prefix,&sTrace.session));
 	char hex[33];
 	n150_session_hex(session,hex);
 	assert(sTrace.prefix[41]==' ' && !sTrace.prefix[42]);
@@ -63,6 +101,8 @@ int main()
 	// Publication consumes the saved ID. A later emitter must never
 	// re-read the item or touch a module after the launch has returned.
 	bootBytes=0;
+	sResult.version=RENKU_N150_BOOT_RESULT_VERSION;
+	sResult.size=sizeof(sResult);
 	sResult.outcome=N150_BLOCKED;
 	sResult.copy=sResult.fill=sResult.copyResult=sResult.fillResult=1;
 	sResult.elapsedUs=8128566;
@@ -92,9 +132,47 @@ int main()
 	for (unsigned i=0;i<8;i++) w.observations[i]={indices[i],p.window};
 	emitFinal();
 	assert(!emitted);
+	assert(event()==B_BUSY && !submission.version);
+	__atomic_store_n(&sSealed,1u,__ATOMIC_RELEASE);
+	putError=true;
+	assert(event()==B_ERROR && !submission.version);
+	putError=false;
+	malformed=true;
+	assert(event()==B_BAD_DATA && !submission.version);
+	malformed=false;
+	// Even without a readable current boot item, a failed ledger stays
+	// with its own immutable ID. A later bound capture must match that ID.
+	assert(event()==B_OK && n150_valid_submission(submission));
+	assert(!memcmp(&session,&submission.session,sizeof(session)));
+	assert(!memcmp(&sResult,&submission.ledger,sizeof(sResult)));
+	assert(gets==putsTried && !held && !emitted);
 	__atomic_store_n(&sPending,1u,__ATOMIC_RELEASE);
 	emitFinal();
-	assert(emitted==18);
+	assert(emitted==19);
 	emitFinal();
-	assert(emitted==18);
+	assert(emitted==19);
+	n150_submission_record first=submission;
+	assert(event()==B_OK && !memcmp(&first,&submission,sizeof(first)));
+	assert(gets==putsTried && !held && !sPending);
+	using T=SubmissionTrace;
+	auto& x=first.event;
+	assert(!x.fail(T::Admission,T::LegacyUnsupported));
+	assert(!x.fail(T::Restore,T::RestoreFailed));
+	assert(x.stage==T::Admission && x.reason==T::LegacyUnsupported);
+	assert(!n150_valid_submission(first)); // missing initial mode
+	x.mode=T::Legacy;
+	assert(n150_valid_submission(first));
+	x.installed=1;
+	assert(!n150_valid_submission(first));
+	x={};
+	x.mode=T::Execlists;
+	x.installed=7;
+	x.words=4;
+	x.cancelled=1;
+	x.fail(T::BeforeLoad,T::Clock);
+	assert(!n150_valid_submission(first));
+	x.sqRestored=1;
+	assert(n150_valid_submission(first));
+	x.attempted=1;
+	assert(!n150_valid_submission(first));
 }

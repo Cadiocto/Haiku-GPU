@@ -17,6 +17,9 @@ bash tests/run002-panel/run.sh --bridge "$tmp/panel.so"
 ( cd "$tmp" && git apply --include=headers/private/kernel/boot/n150_efi_reservations.h - ) < "$base/boot/renku-efi-inventory.patch"
 test -s "$tmp/headers/private/kernel/boot/n150_efi_reservations.h"
 "${cxx[@]}" -Dmain=candidate_main -c "$base/kernel/n150-candidate-report.cpp" -o "$tmp/cli.o"
+# Keep production source untouched. Interpose a host-only observer on
+# broker.write32, so the real dispatch identifies each guarded write.
+"${cxx[@]}" -DdispatchBcs=realDispatchBcs -c "$base/BcsDispatch.cpp" -o "$tmp/dispatch.o"
 build_flow() {
 local vendor="$base/kernel/CandidateVendorProfile.cpp"
 if [[ $1 == regression ]]; then
@@ -26,15 +29,24 @@ if [[ $1 == regression ]]; then
         "$vendor" > "$tmp/provider.cpp"
     vendor="$tmp/provider.cpp"
 fi
-"${cxx[@]}" "$h/flow.cpp" "$h/report-host.cpp" "$tmp/cli.o" \
+"${cxx[@]}" "$h/flow.cpp" "$h/report-host.cpp" "$tmp/cli.o" "$tmp/dispatch.o" \
     "$base/kernel/"{NativeTranslatedDma,NativeVtdImage,NativeIdentityBackend,NativeEnginePark,Platform46d4}.cpp \
     "$base/kernel/"{CandidateBootExercise,CandidateEngineOwner,NativeVtdOwner,NativeCopySession,NativeCopyController,NativeCopyStage,NativeGpuMmio,NativeForcewake,NativeEngineTopology,NativeCachePolicy,Run002ReportDriver}.cpp \
-    "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsDispatch,BcsContext,GgttReservation,BcsPollingBinding}.cpp \
+    "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsContext,GgttReservation,BcsPollingBinding}.cpp \
     "$vendor" "$tmp/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=geteuid -o "$tmp/flow"
 }
-unset TL10_RETURN TL09_COLD TL04_JOIN_ONLY TL05_WINDOW_ONLY TL06_VA_ONLY TL06_RECOVERY TL07_SESSION_ONLY TL08_GRANT_CLOCK TL08_GRANT_DRIFT
-if [[ ${1:-} == --with-joined || ${1:-} == --va-only || ${1:-} == --return-only ]]; then
+unset TL11_SUBMIT TL10_RETURN TL09_COLD TL04_JOIN_ONLY TL05_WINDOW_ONLY TL06_VA_ONLY TL06_RECOVERY TL07_SESSION_ONLY TL08_GRANT_CLOCK TL08_GRANT_DRIFT
+if [[ ${1:-} == --with-joined || ${1:-} == --va-only || ${1:-} == --return-only || ${1:-} == --submit-only ]]; then
     build_flow production
+    if [[ $1 != --return-only ]]; then
+        rc=0
+        TL11_SUBMIT=1 "$tmp/flow" >"$tmp/submit.log" 2>&1 || rc=$?
+        if [[ -n ${N150_TL06_LOG:-} ]]; then cp "$tmp/submit.log" "$N150_TL06_LOG.submit"; fi
+        if (( rc )); then tail -60 "$tmp/submit.log"; exit "$rc"; fi
+        grep '^PASS TL11 ' "$tmp/submit.log"
+        python3 -B "$h/check-submission.py" "$tmp/submit.log"
+        if [[ $1 == --submit-only ]]; then exit 0; fi
+    fi
     rc=0
     TL10_RETURN=1 "$tmp/flow" >"$tmp/return.log" 2>&1 || rc=$?
     if [[ -n ${N150_TL06_LOG:-} ]]; then cp "$tmp/return.log" "$N150_TL06_LOG.return"; fi

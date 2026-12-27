@@ -233,6 +233,8 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 	};
 	switch (op) {
 		case RENKU_N150_READ_BOOT_RESULT: return send(r);
+		// These are the historical V1..V4 fixtures.
+		case RENKU_N150_READ_SUBMISSION: errno=ENOTTY; return -1;
 		case RENKU_N150_READ_PLATFORM: return send(v.v1);
 		case RENKU_N150_READ_PLATFORM_V2: return send(v);
 		case RENKU_N150_READ_PLATFORM_V3: return send(x.snapshot);

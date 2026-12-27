@@ -198,6 +198,8 @@ def validate_capture(lines):
             raise ValueError("invalid kernel session")
     elif sessions:
         raise ValueError("unscoped kernel session")
+    if not bound and any(r.startswith("submission_v") for r in lines):
+        raise ValueError("unscoped submission")
     if not stages:
         if any(r.startswith(("candidate_ioctl=", "candidate_retry=")) for r in lines):
             raise ValueError("unscoped ioctl failures")
@@ -230,17 +232,20 @@ def validate_capture(lines):
             verified != 3 or scan["cause"] != "none" or cache["reason"] != "none"
             or status["dma_transition"] != "RESTORED" or status["v1_picture"] != "equal"):
         raise ValueError("unsupported pass claim")
-    observation = lines[-11]
+    submission = _submission_row(lines, sid, job, status) if bound else None
+    offset = -12 if submission else -11
+    observation = lines[offset]
     outcome = records[-1].split()[0].split("=")[1]
     details = re.fullmatch(r"candidate_observation=bounded first=(NOT_RUN|RUNNING|" + outcome
-                           + r") samples=([1-9]\d?) saw_running=([01]) last=" + outcome + " end=terminal", observation)
+                           + r") samples=([1-9]\d?) saw_running=([01]) last=" + outcome + " end=terminal"
+                           + (" submission=v1" if submission else ""), observation)
     if (not details or int(details[2]) > 65 or (details[1] == outcome) != (details[2] == "1")
             or (details[1] == "RUNNING" and details[3] != "1")
             or (details[1] == outcome and details[3] != "0")):
         raise ValueError("observation and terminal result differ")
     # The first idle join may fail while RUNNING starts. Only a proven
     # state change on the same descriptor permits one discarded join.
-    prefix = lines[:-11]
+    prefix = lines[:offset]
     if prefix[-1] == "candidate_retry=state_changed":
         if " first=NOT_RUN " not in observation:
             raise ValueError("invalid transition marker")
@@ -349,8 +354,114 @@ def _terminal(v1, _v2, v3, cache, scan, job):
 
 def _match(pattern, line):
     m = re.fullmatch(pattern, line, re.ASCII)
-    _require(m, 'malformed ' + line.partition(' ')[0][:24])
+    # This can also be an arbitrary damaged syslog record. Never echo it.
+    _require(m, 'malformed diagnostic record')
     return m.groups()
+
+
+def _submission(fields, job, status):
+    """Check observable milestones. No stage is reconstructed from LOAD count."""
+    mode, init, stage, reason, *numbers = _match(
+        r"mode=(unknown|legacy|execlists) init_stop=([01]) "
+        r"stage=(none|admission|first_word|descriptor|before_load|load|posting|retirement|park|detach|restore|release) "
+        r"reason=(none|legacy_unsupported|owner|clock|ring_valid|ring_start|ring_head|ring_tail|ring_control|"
+        r"ring_mode|ring_endpoint|hwsp|csb|queue|active|unreadable|eir|esr|mode_changed|idle_lost|stopped|"
+        r"pte|binding|engine|no_receipt|retire_failed|park_failed|detach_failed|restore_failed|release_failed|"
+        r"sq_busy|sq_changed|content) words=([0-4]) attempt=([01]) posted=([01]) retired=([01]) "
+        r"sampled=([01]) stop=([01]) idle=([01]) pte=([0-7])/([0-7]) cancel=([01]) sq_restored=([01]) "
+        r"ring=([0-2]) binding=([0-2])", fields)
+    words, attempt, posted, retired, sampled, stop, idle, installed, restored, cancel, sq, ring, binding = (
+        int(value) for value in numbers)
+    submitted = int(job['submitted_mask'])
+    _require((stage == 'none') == (reason == 'none') and (mode != 'unknown' or init == '0')
+             and max(stop, idle) <= sampled and restored <= installed
+             and (not installed or status['dma_transition'] != 'NOT_STARTED'),
+             'inconsistent submission snapshot')
+    _require((not words or (mode == 'execlists' and installed == 7))
+             and (not attempt or (words == 4 and not cancel and sq <= retired))
+             and retired <= posted <= attempt and (not submitted or posted)
+             and (job['verified_mask'] == '0' or retired) and (not retired or submitted)
+             and (not cancel or not words or sq), 'inconsistent publication or cancellation')
+    before = stage in ('first_word', 'descriptor', 'before_load')
+    _require((not before or not attempt) and (stage != 'first_word' or words <= 1)
+             and (stage != 'descriptor' or words) and (stage != 'before_load' or words == 4)
+             and (stage != 'posting' or (attempt and not posted))
+             and (stage != 'retirement' or submitted)
+             and (not sq or attempt or cancel or job['candidate_execution'] == 'QUARANTINED')
+             and (not words or attempt or cancel or job['candidate_execution'] == 'QUARANTINED'),
+             'inconsistent first failure stage')
+    if before and reason in ('hwsp', 'csb', 'binding', 'content'):
+        _require(binding == 2, 'missing binding failure')
+    if reason in ('ring_start', 'ring_head', 'ring_tail', 'ring_endpoint', 'ring_control'):
+        _require(ring == 2, 'missing ring rejection')
+    if reason == 'legacy_unsupported':
+        _require(stage == 'admission' and mode == 'legacy' and not installed and not words
+                 and not cancel and status['dma_transition'] == 'NOT_STARTED',
+                 'legacy rejection after mutation')
+    if job['candidate_execution'] == 'HARDWARE_PASSED':
+        _require(reason == 'none' and retired and stop and idle and restored == 7
+                 and sq and ring == binding == 1, 'incomplete submission evidence')
+
+
+def _submission_row(lines, session, job, status):
+    line = _one(lines, 'submission_v', required=False)
+    if line is None:
+        return None
+    header = 'submission_v1=valid sid=' + session + ' '
+    _require(len(lines) >= 12 and line == lines[-11] and line.startswith(header),
+             'misplaced submission or mismatched SID')
+    fields = line[len(header):]
+    _submission(fields, job, status)
+    return 'submission ' + fields
+
+
+def kernel_refusal(log, sid=None):
+    """Extract a negative diagnostic from the kernel alone, never a successful receipt."""
+    if sid is None:
+        ids = set(re.findall(r'(?:^| )n150_sid=([0-9a-f]{32}) n150_', log, re.M))
+        _require(len(ids) == 1, 'select one kernel session with --sid')
+        sid = ids.pop()
+    _require(re.fullmatch('[a-f0-9]{32}', sid) and sid[:16] != sid[16:]
+             and not {sid[:16], sid[16:]} & {'0'*16, 'f'*16}, 'invalid SID')
+    key = 'n150_sid=' + sid
+    rows = []
+    for line in log.splitlines(keepends=True):
+        if key not in line:
+            continue
+        head, _, row = line.partition(key)
+        _require((not head or head.endswith(' ')) and line.count('n150_sid=') == 1
+                 and row.startswith(' n150_') and row.endswith(' end\n'), 'damaged kernel frame')
+        if row.startswith((' n150_final ', ' n150_platform_final ', ' n150_cleanup_final ',
+                           ' n150_submission ')):
+            rows.append(row[6:-5])
+    _require(len(rows) == 4, 'incomplete or duplicate kernel refusal')
+    final, platform, cleanup, submission = rows
+    outcome, startup, teardown, elapsed, submitted, verified = _match(
+        r'final outcome=([145]) startup=(-?\d+) teardown=(-?\d+) elapsed_us=(\d+) '
+        r'submitted=([03]) verified=([0-3]) copy=(?:[0-9]|1[0-2])/[0-6] fill=(?:[0-9]|1[0-2])/[0-6]', final)
+    _number(startup, INT32_MAX, INT32_MIN)
+    _number(elapsed, (1 << 63)-1)
+    _require(bool(_number(teardown, INT32_MAX, INT32_MIN)) == (outcome == '5')
+             and (submitted == '3' or verified == '0') and (outcome != '1' or submitted == '0'),
+             'bad terminal state')
+    state = {'1': 'BLOCKED', '4': 'FAILED', '5': 'QUARANTINED'}[outcome]
+    if platform == 'platform_final unavailable=1':
+        dma = 'unavailable'
+    else:
+        dma, = _match(r'platform_final first=[A-Z0-9_]+ stage=[a-z0-9_]+ native=-?\d+ phase=[a-z0-9_]+ '
+                      r'dma=(NOT_STARTED|ATTEMPTED|ACTIVE|RESTORED|QUARANTINED) picture=[0-2]', platform)
+    if cleanup in ('cleanup_final cleanupReported=0 status=unavailable',
+                   'cleanup_final cleanupReported=unavailable status=unavailable'):
+        result = 'unavailable'
+    else:
+        result, = _match(r'cleanup_final cleanupReported=1 status=(-?\d+)', cleanup)
+        _number(result, INT32_MAX, INT32_MIN)
+    _require(submission.startswith('submission '), 'missing submission frame')
+    fields = submission.removeprefix('submission ')
+    _submission(fields, dict(submitted_mask=submitted, verified_mask=verified, candidate_execution=state),
+                dict(dma_transition=dma))
+    # Export only validated fields. No raw syslog prefixes or unrelated rows.
+    return f'kernel_refusal sid={sid} outcome={state} {fields} dma={dma} cleanup={result}'
 
 
 def _stats(record):
@@ -529,6 +640,8 @@ def validate_session_bundle(report, early, route, syslog=None):
     _require(begin == ['capture_stage=early', 'n150_report_exit=0', *main[:main.index(sid)],
                        sid, 'candidate_early=' + first], 'EARLY does not match probe, SID and observation')
     v1, _, v3, cache, scan, job = _joined(main[-10:-4])
+    submission = _submission_row(main, sid.partition('=')[2], job, v3)
+    events = [submission] if submission else []
     outcome = {'BLOCKED': 1, 'HARDWARE_PASSED': 3, 'FAILED': 4, 'QUARANTINED': 5}[job['candidate_execution']]
     success = outcome == 3
     images = [s for s in trace if s.startswith('app_server_image=')]
@@ -589,9 +702,10 @@ def validate_session_bundle(report, early, route, syslog=None):
     proofs = [proof] if proof else []
     diagnostic = [capture] if capture else []
     marker = 'ok' if success else 'nonzero'
-    _require(trace == ['format=renku_route_3', 'scope=observations_only', *images, sid,
+    route_format = 'renku_route_4' if submission else 'renku_route_3'
+    _require(trace == ['format=' + route_format, 'scope=observations_only', *images, sid,
                        'syslog=readable', 'syslog_scope=current_session', *panel,
-                       'route=exercise_enter', returned, final, stage, prepare, timing, *proofs,
+                       'route=exercise_enter', returned, final, stage, prepare, *events, timing, *proofs,
                        windows, grant, *scans, *ranges, *diagnostic, 'platform_marker=seen', 'cache_marker=seen',
                        'windows_marker=seen', 'exercise_return_marker='+marker, 'final_marker=seen',
                        polls, 'route_capture=complete', 'route_context=end'],
@@ -608,7 +722,7 @@ def validate_session_bundle(report, early, route, syslog=None):
             f"cleanup_final cleanupReported={v3['cleanup_reported']} status={cleanup}",
             'execution_final merged=1 gpu={gpu_submission} verification={verification}'.format(**v3),
             'cache_final v4=1 valid_flags={valid_flags} reason={reason} stage={stage}'.format(**cache),
-            f'scanout_final cause={cause}', timing, *proofs, *diagnostic, windows, grant, *scans, *ranges])
+            f'scanout_final cause={cause}', *events, timing, *proofs, *diagnostic, windows, grant, *scans, *ranges])
     return job['candidate_execution']
 
 
@@ -712,8 +826,19 @@ if __name__ == "__main__":
     parser.add_argument("--early", type=Path, help="check the EARLY and ROUTE session binding")
     parser.add_argument("--route", type=Path, help="requires --early, verifies text consistency only")
     parser.add_argument("--syslog", type=Path, help="optionally compare against the original session log")
+    parser.add_argument("--kernel-only", action="store_true", help="read a failed session from saved syslog only")
+    parser.add_argument("--sid", help="kernel-only boot ID, mandatory for multiple session IDs")
     args = parser.parse_args()
     try:
+        if args.kernel_only:
+            _require(not (args.early or args.route or args.syslog or args.late93),
+                     'use --kernel-only with a saved syslog and optional --sid')
+            with args.report.open('rb') as raw:
+                log = raw.read((16 << 20) + 1).decode('latin-1')
+            _require(len(log) <= 16 << 20, 'syslog exceeds 16 MiB')
+            print(kernel_refusal(log, args.sid))
+            sys.exit(0)
+        _require(args.sid is None, '--sid requires --kernel-only')
         with args.report.open("rb") as stream:
             data = stream.read(MAX_REPORT_BYTES + 1)
         if len(data) > MAX_REPORT_BYTES:
@@ -730,6 +855,9 @@ if __name__ == "__main__":
             with args.early.open("rb") as first, args.route.open("rb") as last:
                 state = validate_session_bundle(report_text, first.read(MAX_REPORT_BYTES+1).decode("ascii"),
                                                 last.read(MAX_REPORT_BYTES+1).decode("ascii"), log)
+            event = _one(report_text.splitlines(), 'submission_v', required=False)
+            if event:
+                print(event)
             log_state = 'matched' if log is not None else 'not_supplied'
             print(f"session=matched capture=complete syslog={log_state} claim={state}"
                   " (text consistency only, no hardware verdict)")

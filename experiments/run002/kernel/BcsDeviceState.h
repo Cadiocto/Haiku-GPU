@@ -15,7 +15,10 @@ struct BcsDeviceState {
 	bool noFault() const { return accessible() && !eir && !esr; }
 	bool inactive() const
 	{
-		constexpr uint32_t queuedOrActive=(1U<<7)|(7U<<2)|(3U<<14)|(3U<<17);
+		// Gen12 EL_STATUS_LO includes both pending indicators, not
+		// just the selected/valid EQ and preemption bits. Retain the
+		// conservative switch-reason exclusions on this cold profile.
+		constexpr uint32_t queuedOrActive=(1U<<30)|(1U<<7)|(15U<<1)|(3U<<14)|(3U<<17);
 		return noFault() && (miMode&(1u<<9)) && !(elsq&queuedOrActive);
 	}
 	bool execlistsIdle() const
@@ -30,8 +33,8 @@ struct BcsDeviceState {
 };
 
 // Private platform contract v5. No address or ownership input from userland.
-// Only the native queue can make the return request, after tag/CSB and data
-// retirement. A nonzero START is never inferred from the current MMIO value.
+// Only the native queue can request a park, after verified retirement
+// or a closed SQ with no LOAD and the exact disabled entry ring. A nonzero START is never inferred from the current MMIO value.
 enum class ParkPurpose : uint32_t { Cache, Activate, Restore, CacheRestore };
 
 struct RingRegisters {

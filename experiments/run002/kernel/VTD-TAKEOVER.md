@@ -291,3 +291,35 @@ synchronous context and IOTLB invalidations with read and write drain.
 Disagreement retains the dependencies. There is no retry of the LOAD.
 The internal platform ABI is v5, profile v4. GGTT v4 and report V1–V4
 remain unchanged. The automatic exercise still allows only one pair.
+
+## TL11 publication and withdrawal
+
+For the one-shot candidate, reject a legacy initial GFX_MODE before
+publishing the translated root. Neither possible post-LOAD value of
+RING_CTL is a precondition the owner can establish in advance. The
+original BootReceipt still requires a retired LOAD for restored=7.
+
+The additional SubmissionTrace records actual stores, binding checks,
+SQ restoration and cancellation separately. It is never an authority.
+The managed MMIO owner retains all 16 initial SQ dwords, requiring eight
+invalid entries. Guarded writes match a shadow image, HWS_PGA, empty
+CSB and evidence, firmware reset, ring, idle and PTEs through LOAD.
+The final time sample follows those checks. Each attempt remains under
+the resident owner, the screen epoch and its power and translation
+leases. Multiple reads cannot establish exclusion by themselves.
+
+Only a still-owned attempt with no LOAD store and an unchanged idle
+device may close by withdrawal. A failed proof is final. A positive
+proof consumes the dispatch ticket but leaves the DMA mapping pinned.
+Park using the exact disabled entry ring under recovery authority.
+After verified STOP, remove the driver's Valid bit first and restore
+only the dwords actually changed. Recheck all 16, restore HWSP and CSB,
+restore and invalidate GGTT, return the previous translation root and
+its invalidations, and release the screen last. Successful completion
+uses the same stopped SQ return after the independent CSB, nonce and
+pixel proof. A failed park, lost writer or ambiguous LOAD retains custody.
+
+See ../research/TL11-PUBLICATION.md for register evidence. Exercise the
+current tree with bash tests/run002-vtd-native/check.sh --with-joined.
+The test-only host interposition marks the actual write32 call and the
+accepted pin inside it. The former third-ENTER trigger has been removed.

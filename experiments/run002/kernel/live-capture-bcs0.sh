@@ -32,7 +32,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 								stale_grant|search_deadline|no_grant|grant_invalid|unmap_failed|grant_bounds|map_failed|discover|claim_denied|plan_ggtt) ;;
 								blt_request|native_color_fill|pair_shape|broker_ownership|ticket_exhausted|nonce_collision|allocate_pinned|pin_area|map_pinned|private_ppgtt) ;;
 								stage_pixels|csb_arm|ring_pack|dma_before_stage|cpu_sync|reserve_stage|dma_after_stage|stage_entry|stage_grant|stage_ownership|stage_context) ;;
-								prepare_engine|bind_engine|submit_client|dispatch_refused|prepare_enter|prepare_leave|session_not_ready|submit_enter|submit_not_ready) ;;
+								prepare_engine|bind_engine|return_contract|submit_client|dispatch_refused|prepare_enter|prepare_leave|session_not_ready|submit_enter|submit_not_ready) ;;
 								pte_bind|pte_descriptor|pte_load|pte_original|pte_owner|pte_postload|pte_restore|pte_retirement) ;;
 								*) return 1 ;;
 							esac ;;
@@ -160,6 +160,83 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				shift
 			done
 			printf '%s\n' "$row"
+		)
+		# Compare the read-only, session-bound snapshot with the terminal
+		# kernel record. Whitelist both copies before printing anything.
+		n150_submission_summary() (
+			[ "${#1}" -le 200 ] || return 1
+			[ "$submission_line" = "submission_v1=valid sid=$session $1" ] || return 1
+			IFS=' '
+			input=$1
+			set -- $input
+			[ "$#" = 16 ] || return 1
+			mode=${1#mode=} init=${2#init_stop=} stage=${3#stage=} reason=${4#reason=}
+			words=${5#words=} attempt=${6#attempt=} posted=${7#posted=} retired=${8#retired=}
+			shift 8
+			sampled=${1#sampled=} stop=${2#stop=} idle=${3#idle=} pte=${4#pte=}
+			cancel=${5#cancel=} sq=${6#sq_restored=} ring=${7#ring=} binding=${8#binding=}
+			row="mode=$mode init_stop=$init stage=$stage reason=$reason words=$words attempt=$attempt posted=$posted retired=$retired sampled=$sampled stop=$stop idle=$idle pte=$pte cancel=$cancel sq_restored=$sq ring=$ring binding=$binding"
+			[ "$input" = "$row" ] || return 1
+			case "$mode" in
+				unknown) [ "$init" = 0 ] || return 1 ;;
+				legacy|execlists) ;;
+				*) return 1 ;;
+			esac
+			case "$stage" in
+				none) [ "$reason" = none ] || return 1 ;;
+				admission|first_word|descriptor|before_load|load|posting|retirement|park|detach|restore|release)
+					[ "$reason" != none ] || return 1 ;;
+				*) return 1 ;;
+			esac
+			case "$reason" in
+				none|legacy_unsupported|owner|clock|ring_valid|ring_start|ring_head|ring_tail|ring_control|ring_mode|ring_endpoint) ;;
+				hwsp|csb|queue|active|unreadable|eir|esr|mode_changed|idle_lost|stopped|pte|binding|engine|no_receipt) ;;
+				retire_failed|park_failed|detach_failed|restore_failed|release_failed|sq_busy|sq_changed|content) ;;
+				*) return 1 ;;
+			esac
+			for flag in "$init" "$attempt" "$posted" "$retired" "$sampled" "$stop" "$idle" "$cancel" "$sq"; do
+				case "$flag" in 0|1) ;; *) return 1 ;; esac
+			done
+			case "$words:$pte:$ring:$binding" in [0-4]:[0-7]/[0-7]:[0-2]:[0-2]) ;; *) return 1 ;; esac
+			installed=${pte%/*} restored=${pte#*/}
+			[ "$restored" -le "$installed" ] && [ "$posted" -le "$attempt" ] &&
+				[ "$retired" -le "$posted" ] && [ "$stop" -le "$sampled" ] && [ "$idle" -le "$sampled" ] || return 1
+			[ "$words" = 0 ] || [ "$mode:$installed" = execlists:7 ] || return 1
+			[ "$attempt" = 0 ] || { [ "$words:$cancel" = 4:0 ] && [ "$sq" -le "$retired" ]; } || return 1
+			[ "$cancel" = 0 ] || [ "$words" = 0 ] || [ "$sq" = 1 ] || return 1
+			set -- $ledger_line
+			case "$8:$9" in
+				submitted_mask=0:verified_mask=0) [ "$retired" = 0 ] || return 1 ;;
+				submitted_mask=3:verified_mask=[0-3])
+					[ "$posted" = 1 ] && { [ "$9" = verified_mask=0 ] || [ "$retired" = 1 ]; } || return 1 ;;
+				*) return 1 ;;
+			esac
+			case "$v3_line" in
+				*' dma_transition=NOT_STARTED '*) [ "$installed" = 0 ] || return 1 ;;
+				*) [ "$reason" != legacy_unsupported ] || return 1 ;;
+			esac
+			case "$stage" in
+				first_word) [ "$words" -le 1 ] && [ "$attempt" = 0 ] || return 1 ;;
+				descriptor) [ "$words" -ge 1 ] && [ "$attempt" = 0 ] || return 1 ;;
+				before_load) [ "$words:$attempt" = 4:0 ] || return 1 ;;
+				posting) [ "$attempt:$posted" = 1:0 ] || return 1 ;;
+				retirement) [ "$8" = submitted_mask=3 ] || return 1 ;;
+			esac
+			if [ "$attempt:$cancel" = 0:0 ]; then
+				[ "$words:$sq" = 0:0 ] || [ "$1" = candidate_execution=QUARANTINED ] || return 1
+			fi
+			case "$reason" in
+				hwsp|csb|binding|content)
+					case "$stage" in first_word|descriptor|before_load) [ "$binding" = 2 ] || return 1 ;; esac ;;
+				ring_start|ring_head|ring_tail|ring_control|ring_endpoint) [ "$ring" = 2 ] || return 1 ;;
+			esac
+			if [ "$reason" = legacy_unsupported ]; then
+				[ "$stage:$mode:$words:$cancel" = admission:legacy:0:0 ] || return 1
+			fi
+			if [ "$1" = candidate_execution=HARDWARE_PASSED ]; then
+				[ "$row" = "mode=execlists init_stop=$init stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1" ] || return 1
+			fi
+			printf 'submission %s\n' "$row"
 		)
 		# This is an opaque correlation ID, never a capability. The ledger,
 		# the inherited early descriptor and every kernel record must agree.
@@ -401,7 +478,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				expected=$(n150_expect_final "$ledger_line") || return 1
 				n150_expect_views || return 1
 			fi
-			state=enter panel_rows=0 panel_problem=0 proof=
+			state=enter panel_rows=0 panel_problem=0 proof= submission=
 			rows= indices= returned= capture_row= count=0 v4=0 scan4=
 			while IFS= read -r line; do
 				case "$line" in
@@ -469,7 +546,14 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					"$cleanup") [ "$state" = cleanup ] || return 1; state=execution ;;
 					"$execution") [ "$state" = execution ] || return 1; state=policy ;;
 					"$policy") [ "$state" = policy ] || return 1; state=scanout ;;
-					"$scanout") [ "$state" = scanout ] || return 1; state=timing ;;
+					"$scanout")
+						[ "$state" = scanout ] || return 1
+						state=timing
+						if [ -n "$submission_line" ]; then state=submission; fi ;;
+					'n150_submission '*)
+						[ "$state" = submission ] || return 1
+						submission=$(n150_submission_summary "${body#n150_submission }") || return 1
+						state=timing ;;
 					'n150_timing '*)
 						[ "$state" = timing ] || return 1
 						timing=$(n150_trace_summary timing "${body#n150_timing }") || return 1
@@ -535,7 +619,9 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				n150_success_proof || return 1
 			fi
 			printf '%s\n' 'route=exercise_enter' "route=exercise_return status=$status" \
-				"${expected#n150_}" "$failure" "$prepare" "$timing"
+				"${expected#n150_}" "$failure" "$prepare"
+			if [ -n "$submission" ]; then printf '%s\n' "$submission"; fi
+			printf '%s\n' "$timing"
 			if [ -n "$proof" ]; then printf '%s\n' "$proof"; fi
 			printf '%s\n' "$window_row" "grant $grant"
 			if [ -n "$scan4" ]; then printf '%s\n' "$scan4"; fi
@@ -548,7 +634,9 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		n150_route_context() (
 			# CP37D_ROUTE_BEGIN
 			# Passive context only. No driver device, report utility, PCI or MMIO access.
-			printf '%s\n' 'format=renku_route_3' 'scope=observations_only'
+			format=renku_route_3
+			if [ -n "$submission_line" ]; then format=renku_route_4; fi
+			printf '%s\n' "format=$format" 'scope=observations_only'
 			# listimage prints addresses and other teams. Keep only known image names
 			# under a matching team heading. No match is inconclusive.
 			if [ -x /system/bin/listimage ]; then
@@ -672,7 +760,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		# Confirm that all expected output was actually written. A successful
 		# process exit does not cover ENOSPC in the shell's own output.
 		header=0 ledger=0 cache=0 ids=0 observations=0 bound=0 identity=0
-		v1_count=0 v2_count=0 v3_count=0 scan_count=0
+		v1_count=0 v2_count=0 v3_count=0 scan_count=0 submission_count=0 extended=0 submission_line=
 		ledger_line= session= initial= v2_line= v3_line= cache_line= scan_line=
 		while IFS= read -r line; do
 			case "$line" in
@@ -681,6 +769,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				'candidate_session_v1='*) session=${line#*=}; ids=$((ids+1)) ;;
 				'candidate_observation=bounded first='*)
 					observations=$((observations+1))
+					case "$line" in *' end=terminal submission=v1') extended=1 ;; esac
 					initial=${line#* first=}
 					initial=${initial%% *}
 					case "$initial" in
@@ -688,6 +777,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 						NOT_RUN|RUNNING) ;;
 						*) initial=invalid ;;
 					esac ;;
+				'submission_v'*) submission_line=$line; submission_count=$((submission_count+1)) ;;
 				'platform_v1=valid '*) v1_count=$((v1_count+1)) ;;
 				'platform_v2=valid '*) v2_line=$line; v2_count=$((v2_count+1)) ;;
 				'platform_v3=valid '*) v3_line=$line; v3_count=$((v3_count+1)) ;;
@@ -695,6 +785,12 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				'cache_policy_v4=valid '*) cache_line=$line; cache=$((cache + 1)) ;;
 			esac
 		done <"$report" || exit 1
+		submission_ok=0
+		if [ "$submission_count:$extended" = 0:0 ]; then
+			submission_ok=1
+		elif [ "$submission_count:$extended" = 1:1 ] && n150_submission_summary "${submission_line#* sid=* }" >/dev/null; then
+			submission_ok=1
+		fi
 		if [ "$early_status" != not_requested ]; then
 			if [ "${N150_CAPTURE_SESSION:-0}" = 1 ] && [ "$ids:$early_ids:$early_samples:$observations" = 1:1:1:1 ] \
 				&& n150_session_valid "$session" && [ "$early_session" = "$session" ] \
@@ -707,7 +803,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		printf 'n150_report_exit=%u\ncandidate_report_exit=%u\n' \
 			"$probe_status" "$candidate_status" >>"$report" || exit 1
 		if [ "$probe_status" -eq 0 ] && [ "$candidate_status" -eq 0 ] \
-			&& [ "$early_status" != unavailable ] && [ "$header:$ledger:$cache" = 1:1:1 ] \
+			&& [ "$submission_ok" = 1 ] && [ "$early_status" != unavailable ] && [ "$header:$ledger:$cache" = 1:1:1 ] \
 			&& { [ "$early_status" = not_requested ] || [ "$v1_count:$v2_count:$v3_count:$scan_count" = 1:1:1:1 ]; }; then
 			if [ "$early_status" = recorded ]; then bound=1; fi
 			printf 'capture=complete\n' >>"$report" || exit 1

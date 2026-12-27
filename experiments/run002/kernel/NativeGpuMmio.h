@@ -5,6 +5,12 @@
 #include "TransitionClock.h"
 #include "BcsDeviceState.h"
 #include "BcsPollingBinding.h"
+#include "PrivatePpgtt.h"
+#if __has_include("owner/CandidateSubmission.h")
+# include "owner/CandidateSubmission.h"
+#else
+# include "CandidateSubmission.h"
+#endif
 #include "GgttReservation.h"
 
 namespace n150_copy {
@@ -139,6 +145,7 @@ private:
 		return fFence.leave(fFence.cookie,fEpoch,recovery) && ok;
 	}
 	friend class NativeCopySession;
+	friend class NativeCopyController;
 	// Only the serialized submit call can issue ELSQ writes. Carry the
 	// same absolute deadline through its broker and the inner guard.
 	void limitWrites(uint64_t until,uint64_t floor=0) {
@@ -180,6 +187,36 @@ private:
 	RingRegisters ring() const;
 	BcsReturn fReturn{};
 	bool fParkedReturn=false;
+	// These are kernel-private, stable until the running job is released.
+	// Neither diagnostics nor the client can supply addresses or a token.
+	using Trace=SubmissionTrace;
+	SubmissionTrace fSubmit{};
+	uint32_t fInitialSq[16]{},fExpectedSq[16]{};
+	uint32_t fEntryStatus=0;
+	void* fGuc=nullptr;
+	int32_t fGucArea=-1;
+	bool firmwareIdle() const;
+	Trace::Reason fPollReason=Trace::RetireFailed;
+	bool fSqSaved=false,fWithdrawn=false,fWithdrawalLost=false;
+	bool fLoadStore=false,fSqReturned=false,fDetachLost=false;
+	uint32_t fParkCursor=0;
+	const DmaPage* fGlobal=nullptr;
+	bool (*fRefresh)(const DmaPage*,size_t)=nullptr;
+	bool saveSq();
+	bool checkSq(Trace::Stage where);
+	bool checkBinding(Trace::Stage where,bool pristine);
+	bool checkRing(Trace::Stage where,const RingRegisters& current,bool after);
+	bool checkSubmission(Trace::Stage where,bool stopped=false);
+	bool checkEngine(Trace::Stage where,const BcsDeviceState&,bool stopped);
+	bool restoreSq();
+	bool withdraw();
+	bool parkWithdrawal(const struct DmaSession&);
+	void snapshot(const BcsDeviceState&);
+	void pollFailure();
+	Trace::Stage nextStage() const {
+		return !fWriteStep ? Trace::FirstWord : fWriteStep<4 ? Trace::Descriptor
+			: fWriteStep==4 ? Trace::BeforeLoad:Trace::Posting;
+	}
 };
 }
 #endif

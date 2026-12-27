@@ -22,6 +22,7 @@ struct PrepareDiagnostic {
 	GgttDiscovery window{};
 	WindowTrace windows{};
 	BootReceipt receipt{};
+	SubmissionTrace submission{};
 	// Only the kernel issuer can attest the grant. Cross-check the
 	// independently counted LOAD/restore before the owner can disappear.
 	bool matchesGrant(const GgttOffer& o,unsigned limit) const {

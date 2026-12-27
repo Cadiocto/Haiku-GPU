@@ -106,9 +106,13 @@ with tempfile.TemporaryDirectory() as work:
             *['-I'+str(folder) for folder in inc], Path(__file__).with_name('session-host.cpp').resolve(),
             run/'kernel/NativeGpuMmio.cpp', '-Wl,--wrap=geteuid,--gc-sections', '-o', 'sid'],
            cwd=work, check=True)
-    trace = sp.run(['./sid'], check=True, capture_output=True, text=True, cwd=work).stdout
-    assert ['KERN: '+row for row in trace.splitlines(keepends=True)] == b[2:]
-    print('PASS TL06 real reportControl, deferred emitter, 18 framed records exactly once, synthetic B')
+    trace = sp.run(['./sid'], check=True, stdout=sp.PIPE, text=True, cwd=work).stdout
+    records = ['KERN: '+row for row in trace.splitlines(keepends=True)]
+    assert records.pop(7) == (f'KERN: n150_sid={B} n150_submission mode=unknown init_stop=0 stage=none '
+        'reason=none words=0 attempt=0 posted=0 retired=0 sampled=0 stop=0 idle=0 pte=0/0 cancel=0 '
+        'sq_restored=0 ring=0 binding=0 end\n')
+    assert records == b[2:]
+    print('PASS TL06 real reportControl, deferred emitter, 18 legacy rows + one submission exactly once, synthetic B')
 
 check('B', b, True)
 check('A+B', a+b, True)
@@ -278,7 +282,8 @@ def check_driver_log(path, kind="va"):
                 active + f' n150_route stage=exercise_return status={rc} end', *body]
         fields = dict(v2_line=one('platform_v2='), v3_line=one('platform_v3='),
                       cache_line=one('cache_policy_v4='), scan_line=one('scanout_detail_v1='),
-                      ledger_line=one('candidate_execution='), session=sid, bound='1', identity='1')
+                      ledger_line=one('candidate_execution='), submission_line=one('submission_v1='),
+                      session=sid, bound='1', identity='1')
         with tempfile.TemporaryDirectory() as d:
             (Path(d)/'syslog').write_text(''.join(f'KERN: {r}\n' for r in rows))
             cmd = ('set -f\nsleep(){ return 1; }\n' + block + '\n' +
@@ -293,7 +298,8 @@ def check_driver_log(path, kind="va"):
         tag = f'candidate_session_v1={sid}\n'
         early = 'capture_stage=early\nn150_report_exit=0\n'+probe+tag+'candidate_early=terminal\n'
         main = (probe + tag + f'candidate_observation=bounded first={outcome} samples=1 '
-                f'saw_running=0 last={outcome} end=terminal\n' + one('platform_v1=') + '\n'
+                f'saw_running=0 last={outcome} end=terminal submission=v1\n'
+                + fields['submission_line'] + '\n' + one('platform_v1=') + '\n'
                 + '\n'.join(list(fields.values())[:5]) + '\ncapture_stage=final early=recorded session=v1\n'
                 'n150_report_exit=0\ncandidate_report_exit=0\ncapture=complete\n')
         classify['validate_session_bundle'](main, early, route)

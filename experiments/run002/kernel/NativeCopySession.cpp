@@ -143,6 +143,9 @@ JobStatus NativeCopySession::submit(uint64_t client,uint64_t deadline,uint64_t c
 	}
 	fMmio.limitWrites(deadline,clockFloor);
 	const auto result=fController.queue().submit(client,deadline,fController.observer());
+	if (result==JobStatus::PublicationUncertain && !fMmio.fSubmit.reason)
+		fMmio.fSubmit.fail(fMmio.nextStage(),fMmio.mappingFault()
+			? SubmissionTrace::Pte : SubmissionTrace::Owner);
 	fMmio.limitWrites(0);
 	// Never hide a completed LOAD: even if leave observes poison the caller
 	// must poll a confirmed submission, or retain an uncertain one.
@@ -159,6 +162,14 @@ JobStatus NativeCopySession::poll(Check& c,const uint64_t* entryClock)
 		return JobStatus::Quarantine;
 	if (!fDma.enter(fEpoch,true)) return JobStatus::Quarantine;
 	const auto result=fController.queue().poll(c,entryClock);
+	if (fMmio.fPollReason==SubmissionTrace::RetireFailed) {
+		const auto issue=fController.queue().receiptIssue();
+		if (issue==CopyJob::ReceiptIssue::Csb) fMmio.fPollReason=SubmissionTrace::Csb;
+		if (issue==CopyJob::ReceiptIssue::Data) fMmio.fPollReason=SubmissionTrace::Content;
+	}
+	if (result==JobStatus::Quarantine) fMmio.pollFailure();
+	if (result==JobStatus::CleanupPending && fMmio.fSubmit.sqRestored && !fMmio.fSubmit.restored)
+		fMmio.fSubmit.fail(SubmissionTrace::Park,SubmissionTrace::Content);
 	// A loss observed on exit cannot unretire an already checked pair.
 	// The DMA owner records custody loss separately and refuses stop().
 	if (!fDma.leave(fEpoch,true) && result!=JobStatus::Verified
@@ -179,6 +190,8 @@ int32_t NativeCopySession::stop()
 	if (!fActive) return B_OK;
 	fReady=false;
 	const auto retained=[&](status_t status) {
+		if (fMmio.fLoadConfirmed && !fMmio.fSubmit.retired) fMmio.pollFailure();
+		fMmio.fSubmit.fail(SubmissionTrace::Release,SubmissionTrace::ReleaseFailed);
 		fDma.reportFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_CLEANUP_FAILED,status);
 		fDma.reportCleanup(status);
 		return B_BUSY;

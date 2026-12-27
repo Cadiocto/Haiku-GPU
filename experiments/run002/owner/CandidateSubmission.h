@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_CANDIDATE_SUBMISSION_H
+#define RENKU_RUN002_CANDIDATE_SUBMISSION_H
+
+#include <stdint.h>
+
+namespace n150_copy {
+// Immutable once the one-shot ledger is sealed. No addresses, descriptor
+// contents, PTE values or ownership tokens. These observations confer no
+// permission to submit, retry, detach, or release a quarantined resource.
+struct SubmissionTrace {
+	enum Mode : uint32_t { Unknown, Legacy, Execlists };
+	enum Stage : uint32_t {
+		None, Admission, FirstWord, Descriptor, BeforeLoad, Load, Posting,
+		Retirement, Park, Detach, Restore, Release
+	};
+	enum Reason : uint32_t {
+		Ok, LegacyUnsupported, Owner, Clock, RingValid, RingStart, RingHead,
+		RingTail, RingControl, RingMode, Hwsp, Csb, Queue, Active, Unreadable,
+		Eir, Esr, ModeChanged, IdleLost, Stopped, Pte, Binding, Engine,
+		NoReceipt, RetireFailed, ParkFailed, DetachFailed, RestoreFailed,
+		ReleaseFailed, SqBusy, SqChanged, Content, RingEndpoint
+	};
+	uint32_t mode=Unknown, initialStop=0, stage=None, reason=Ok;
+	uint32_t words=0, attempted=0, confirmed=0, retired=0;
+	uint32_t stop=0, idle=0, installed=0, restored=0;
+	uint32_t cancelled=0, sqRestored=0, sampled=0;
+	uint32_t ring=0, binding=0; // 0 unchecked, 1 passed, 2 rejected
+	bool fail(Stage where,Reason why) {
+		if (!reason && why!=Ok) {
+			stage=where;
+			reason=why;
+		}
+		return false;
+	}
+};
+static_assert(sizeof(SubmissionTrace)==68);
+
+inline const char* submissionModeName(uint32_t mode)
+{
+	static const char* const names[]={"unknown","legacy","execlists"};
+	static_assert(sizeof(names)/sizeof(*names)==SubmissionTrace::Execlists+1);
+	return mode<=SubmissionTrace::Execlists ? names[mode] : "invalid";
+}
+inline const char* submissionStageName(uint32_t stage)
+{
+	static const char* const names[]={"none","admission","first_word","descriptor",
+		"before_load","load","posting","retirement","park","detach","restore","release"};
+	static_assert(sizeof(names)/sizeof(*names)==SubmissionTrace::Release+1);
+	return stage<=SubmissionTrace::Release ? names[stage] : "invalid";
+}
+inline const char* submissionReasonName(uint32_t reason)
+{
+	static const char* const names[]={"none","legacy_unsupported","owner","clock",
+		"ring_valid","ring_start","ring_head","ring_tail","ring_control","ring_mode",
+		"hwsp","csb","queue","active","unreadable","eir","esr","mode_changed",
+		"idle_lost","stopped","pte","binding","engine","no_receipt","retire_failed",
+		"park_failed","detach_failed","restore_failed","release_failed","sq_busy",
+		"sq_changed","content","ring_endpoint"};
+	static_assert(sizeof(names)/sizeof(*names)==SubmissionTrace::RingEndpoint+1);
+	return reason<=SubmissionTrace::RingEndpoint ? names[reason] : "invalid";
+}
+
+// A single canonical payload for the CLI and the kernel. A complete valid
+// framed record (including SID and newline) fits in a 256 byte log line.
+#define N150_SUBMISSION_FIELDS "mode=%s init_stop=%u stage=%s reason=%s words=%u " \
+	"attempt=%u posted=%u retired=%u sampled=%u stop=%u idle=%u pte=%u/%u " \
+	"cancel=%u sq_restored=%u ring=%u binding=%u"
+#define N150_SUBMISSION_VALUES(x) n150_copy::submissionModeName((x).mode), \
+	unsigned((x).initialStop),n150_copy::submissionStageName((x).stage), \
+	n150_copy::submissionReasonName((x).reason),unsigned((x).words), \
+	unsigned((x).attempted),unsigned((x).confirmed),unsigned((x).retired), \
+	unsigned((x).sampled),unsigned((x).stop),unsigned((x).idle), \
+	unsigned((x).installed),unsigned((x).restored),unsigned((x).cancelled), \
+	unsigned((x).sqRestored),unsigned((x).ring),unsigned((x).binding)
+}
+#endif

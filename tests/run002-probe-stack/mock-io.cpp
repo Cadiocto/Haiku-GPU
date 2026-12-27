@@ -22,6 +22,7 @@ extern "C" { extern module_info* modules[]; }
 n150_candidate_boot_exercise gN150BootExercise{};
 #ifdef RENKU_N150_BOOT_TRACE
 n150_candidate_boot_trace gN150BootTrace{};
+n150_candidate_boot_submission gN150BootSubmission{};
 #endif
 n150_candidate_boot_profile gN150VendorProfile{};
 n150_render_service_info gN150RenderService{};

@@ -25,6 +25,15 @@ for block, (page, mode) in zip(events, order):
     grant, window = row('n150_grant'), row('n150_windows')
     final = row('n150_final')
     selected = mode in (1, 14, 15)
+    event = row('n150_submission')
+    cli = row('submission_v1=valid', False)
+    assert cli.pop('sid') == sid[9:-1] and cli == event
+    assert int(event['words']) == selected * 4 and event['pte'] == ('7/7' if selected else '0/0')
+    assert all(int(event[k]) == selected for k in ('attempt', 'posted', 'retired', 'sq_restored'))
+    assert not int(event['cancel'])
+    if selected:
+        assert event['mode'] == 'execlists' and event['ring'] == event['binding'] == '1'
+        assert event['sampled'] == event['stop'] == event['idle'] == '1'
     issued = selected or mode == 13
     assert grant['source'] == 'kernel' and grant['allocation'] == statuses[mode], (mode, grant)
     assert int(grant['pages']) == 7 * issued and int(grant['ranges']) == int(issued)

@@ -44,6 +44,7 @@ public:
 	void diagnostic(PrepareDiagnostic& result) const {
 		result=fController.diagnostic();
 		result.receipt=fMmio.fReceipt;
+		result.submission=fMmio.fSubmit;
 		if (!result.reason) result.reason=fMmio.mappingFault();
 	}
 	PrepareDiagnostic diagnostic() const {
