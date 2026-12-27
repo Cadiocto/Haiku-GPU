@@ -138,10 +138,11 @@ Live staging. Use them on a serialized decoder worker with the
    coded allocation dimensions to `probeVaDecode` in
    [Run002VaProfile.h](Run002VaProfile.h). It tries a temporary VLD config
    for the exact 4:2:0 render target and requires an explicit settable
-   NV12/P010 format plus both width and height limits. It refuses missing,
-   ambiguous or oversized attribute lists. Check `advertised()`. The
-   original query and config destruction statuses are separate. A failed
-   destroy returns the unresolved config ID to its display owner.
+   NV12/P010 format and both maximum dimensions. TL13 checks explicit
+   minima when available and handles the Gen12 VLD layout below. A partial,
+   ambiguous or oversized attribute list fails. Check `advertised()`.
+   The query and cleanup statuses are separate. Failed cleanup preserves
+   the unresolved handles in the original result.
 2. With the decoder's initialized fixed-size AVHWFramesContext, supply
    `VaPlayback<N>` in [Run002VaPlayback.h](Run002VaPlayback.h) a fresh
    `av_frame_alloc()` slot, a mapped linear output pool and a limited-range
@@ -204,8 +205,8 @@ the lifetime of that context. Keep it alive until avcodec_free_context.
 The get_format callback checks the parsed stream profile, planar 4:2:0
 depth, coded size, offered formats and the exact device display. One pool
 per worker is supported. A changed format, a retry, unknown capabilities
-or a failed probe ends the hardware route. Inspect probe().retained and
-resolve outstanding config ownership before closing the display. Start
+or a failed probe ends the hardware route. Inspect `probe().cleanup` and
+resolve outstanding objects with `releaseProbe()` before closing the display. Start
 a new worker for software fallback if necessary. After an accepted VA frame,
 configure VaPlayback with the decoder pool and call VaDecoder::submit.
 This checks the device, pool and allocation dimensions, then converts the
@@ -275,3 +276,67 @@ pool and GMM layout. [Intel media-driver 24.4.4](https://github.com/intel/media-
 registers 46D4 under the ADL-N build flag. The native KMD, a compatible
 iHD transport and per-engine completion evidence are still required.
 The isolated worker does not change the Live image's hardware consumers.
+
+## TL13 VLD and MediaPlayer
+
+### Decode setup
+
+[Gen12 iHD VLD attributes](https://github.com/intel/media-driver/blob/8d86c52ce485cf134c6a6da919743273d1e34cdb/media_driver/linux/gen12/ddi/media_libva_caps_g12.cpp#L1400-L1710)
+include pixel formats, both maximum dimensions and memory types. Both
+minimum dimensions can be absent. Rejecting that layout excluded this
+iHD path before any decoder could open. When both minima are absent,
+require explicit VA-managed memory support and try exactly one target
+with the selected FOURCC and coded dimensions, then a progressive VLD
+context of that size. No picture is sent. Context, target and configuration
+are released in that order. On any failure keep the unresolved IDs,
+including ID zero, together with the original display. Retry cleanup only
+on the owning worker. Even a successful retry leaves that probe failed.
+
+Use [test-va-vld.sh](test-va-vld.sh) with the staged libva 2.22 include
+root and optionally its host library directory. The test uses libva's
+dispatcher with a synthetic driver. It covers nine combinations of profile
+and bit depth, both complete and Gen12-style limits, malformed reports,
+allocation errors, failed cleanup and retries.
+
+The private [worker](../integration/NativeVaWorker.cpp) exposes all
+steps from configuration to detach. Keep the FFmpeg frame slot, decoder,
+display and mapped storage live until cleanup succeeds. Call advance on
+the decoder worker only. Even [vaSyncSurface2](https://github.com/intel/media-driver/blob/8d86c52ce485cf134c6a6da919743273d1e34cdb/media_driver/linux/common/ddi/media_libva.cpp#L4195-L4266)
+with a zero BO timeout can first wait on the current-frame semaphore.
+A seek does not establish completion. The native KMD, a compatible
+renku_iHD implementation and actual VDBox retirement remain prerequisites
+for hardware playback.
+
+### Media clock and buffer ownership
+
+[MediaEventLooper](https://github.com/RenkuOS/Source/blob/1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d/src/kits/media/MediaEventLooper.cpp#L251-L270)
+subtracts scheduling and event latency when dispatching performance
+events. The previous consumer discarded frames dispatched over 3 ms early.
+The updated queue key compensates for that lead while preserving the
+producer's original timestamp. Early callbacks can requeue the same
+reference twice. This avoids sleeping in the control loop. A stalled or
+wrong clock, invalid size, expired deadline, failed insertion or missing
+bitmap results in a drop. The real-time queue horizon is under 2^23
+microseconds, leaving headroom for the drifting time source's 24-bit
+delta. Offline presentation bypasses the clock check.
+
+Both producers use the same start time with the larger reported pipeline
+latency. Audio clock selection and startup errors propagate to the caller.
+Seek, warp, stop, disconnect and buffer replacement drain pending frames.
+The displayed pointer is the actual buffer held. Foreign frames first
+reserve an idle bitmap through the buffer group, then check time again
+after copying. The producer uses a bounded request under its group lock.
+
+Run `bash experiments/run002/media/test-player.sh ../os` on Linux with
+the pinned OS sources and the same FFmpeg tools as the surface test.
+It verifies four input hashes, applies the patch to temporary copies and
+compiles the changed methods with simulated Media Kit services. The
+software streams add 48 kHz PCM and preserve an irregular video PTS gap.
+The clock offset statistics are modeled with 64-sample ticks. They cannot
+measure speaker latency, screen delivery, sustained CPU usage or smoothness.
+
+The separate native component build applies the player patch, builds
+MediaPlayer, verifies its Media Kit imports and retains source and license
+files alongside the ELF. The VA worker remains isolated from MediaPlayer.
+Neither component changes the BCS0 Live route. Original notices and
+redistribution terms are in [MediaPlayer-NOTICES.txt](MediaPlayer-NOTICES.txt).

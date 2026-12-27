@@ -24,6 +24,8 @@ static int check(char** argv)
 	Queue queue;
 	assert(queue.configure(pool));
 
+	FILE* output=argv[6] ? fopen(argv[6],"wb") : nullptr;
+	assert(!argv[6] || output);
 	FILE* source=fopen(argv[2],"rb");
 	FILE* decoded=fopen(argv[3],"rb");
 	FILE* stamps=fopen(argv[4],"r");
@@ -73,6 +75,10 @@ static int check(char** argv)
 				assert(queue.copyBgra(next.ticket,matrix,bgra,rows*stride-padding,stride,angle));
 				elapsed+=std::chrono::duration_cast<std::chrono::nanoseconds>(Timer::now()-start);
 				checkBgra(ref,p010,hd,width,height,bgra,stride,unsigned(angle));
+				if (output && hd && angle==R::None) {
+					for (unsigned y=0;y<rows;++y)
+						assert(fwrite(bgra+y*stride,1,line,output)==line);
+				}
 				for (unsigned y=0;y<rows;++y) for (unsigned x=line;x<stride;++x)
 					assert(bgra[y*stride+x]==0xcc);
 			}
@@ -85,6 +91,7 @@ static int check(char** argv)
 	assert(fgetc(decoded)==EOF && feof(decoded) && !ferror(decoded));
 	long extra;
 	assert(fscanf(stamps,"%ld",&extra)==EOF && feof(stamps) && !ferror(stamps));
+	if (output) assert(fclose(output)==0);
 	fclose(stamps);
 	fclose(source);
 	fclose(decoded);
@@ -97,7 +104,7 @@ static int check(char** argv)
 
 int main(int argc,char** argv)
 {
-	if (argc!=6 || (strcmp(argv[1],"nv12") && strcmp(argv[1],"p010le"))) return 2;
+	if ((argc!=6 && argc!=7) || (strcmp(argv[1],"nv12") && strcmp(argv[1],"p010le"))) return 2;
 	if (!strcmp(argv[5],"96x64")) return check<96,64,6,16>(argv);
 	if (!strcmp(argv[5],"1920x1200")) return check<1920,1200,1,0>(argv);
 	return 2;

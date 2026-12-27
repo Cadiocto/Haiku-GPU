@@ -1,5 +1,126 @@
+diff --git a/src/apps/mediaplayer/media_node_framework/NodeManager.cpp b/src/apps/mediaplayer/media_node_framework/NodeManager.cpp
+index 298427ba..fb0b4522 100644
+--- a/src/apps/mediaplayer/media_node_framework/NodeManager.cpp
++++ b/src/apps/mediaplayer/media_node_framework/NodeManager.cpp
+@@ -20,6 +20,7 @@
+ #include "AudioProducer.h"
+ #include "AudioSupplier.h"
+ #include "VideoConsumer.h"
++#include "video/Run002PresentWindow.h"
+ #include "VideoProducer.h"
+ #include "VideoSupplier.h"
+ 
+@@ -140,12 +141,14 @@ NodeManager::FormatChanged(BRect videoBounds, float videoFrameRate,
+ {
+ 	TRACE("NodeManager::FormatChanged()\n");
+ 
+-	if (!force && videoBounds == VideoBounds()
+-		&& videoFrameRate == FramesPerSecond()) {
++	const bool videoReady = fVideoProducer && fVideoConsumer
++		&& fVideoConnection.connected;
++	const bool audioReady = fAudioProducer && fAudioConnection.connected;
++	if (!force && fStatus == B_OK && videoBounds == VideoBounds()
++		&& videoFrameRate == FramesPerSecond()
++		&& videoReady == (enabledNodes != AUDIO_ONLY)
++		&& audioReady == (enabledNodes != VIDEO_ONLY)) {
+ 		TRACE("   -> reusing existing nodes\n");
+-		// TODO: if enabledNodes would indicate that audio or video
+-		// is no longer needed, or, worse yet, suddenly needed when
+-		// it wasn't before, then we should not return here!
+ 		PlaybackManager::Init(videoFrameRate, false, LoopMode(),
+ 			IsLoopingEnabled(), Speed(), MODE_PLAYING_PAUSED_FORWARD,
+ 			CurrentFrame());
+@@ -163,10 +166,13 @@ NodeManager::FormatChanged(BRect videoBounds, float videoFrameRate,
+ 	status_t ret = _SetUpNodes(preferredVideoFormat, enabledNodes,
+ 		useOverlays, audioFrameRate, audioChannels);
+ 	if (ret == B_OK)
+-		_StartNodes();
+-	else
+-		fprintf(stderr, "unable to setup nodes: %s\n", strerror(ret));
+-
++		ret = _StartNodes();
++	if (ret != B_OK) {
++		fprintf(stderr, "unable to start nodes: %s\n", strerror(ret));
++		_StopNodes();
++		_TearDownNodes();
++	}
++	fStatus = ret;
+ 	return ret;
+ }
+ 
+@@ -475,8 +481,12 @@ NodeManager::_SetUpAudioNodes(float audioFrameRate, uint32 audioChannels)
+ 		return fStatus;
+ 	}
+ 
+-	fMediaRoster->SetTimeSourceFor(fAudioConnection.producer.node,
++	fStatus = fMediaRoster->SetTimeSourceFor(fAudioConnection.producer.node,
+ 		fTimeSource.node);
++	if (fStatus != B_OK) {
++		print_error("Can't set the timesource for the audio source", fStatus);
++		return fStatus;
++	}
+ 
+ 	// got the nodes; now we find the endpoints of the connection
+ 	media_input mixerInput;
+@@ -619,6 +629,7 @@ NodeManager::_StartNodes()
+ 		if (status < B_OK) {
+ 			print_error("error getting latency for video producer",
+ 				status);
++			return status;
+ 		} else
+ 			TRACE("video latency: %lld\n", latency);
+ 		status = fMediaRoster->SetProducerRunModeDelay(
+@@ -634,15 +645,18 @@ NodeManager::_StartNodes()
+ 		if (status < B_OK) {
+ 			print_error("error getting initial latency for video producer",
+ 				status);
++			return status;
+ 		}
+ 	}
+-	initLatency += estimate_max_scheduling_latency();
++	bigtime_t audioLatency = 0;
+ 
+ 	if (fAudioProducer) {
+-		// TODO: was this supposed to be added to initLatency?!?
+-		bigtime_t audioLatency = 0;
+ 		status = fMediaRoster->GetLatencyFor(fAudioConnection.producer,
+ 			&audioLatency);
++		if (status != B_OK) {
++			print_error("error getting latency for audio producer", status);
++			return status;
++		}
+ 		TRACE("audio latency: %lld\n", audioLatency);
+ 	}
+ 
+@@ -654,6 +668,8 @@ NodeManager::_StartNodes()
+ 		timeSource = fMediaRoster->MakeTimeSourceFor(
+ 			fAudioConnection.producer);
+ 	}
++	if (timeSource == NULL)
++		return B_NO_INIT;
+ 	bool running = timeSource->IsRunning();
+ 
+ 	// workaround for people without sound cards
+@@ -674,8 +690,15 @@ NodeManager::_StartNodes()
+ 		}
+ 	}
+ 
+-	bigtime_t perf = timeSource->PerformanceTimeFor(real + latency
+-		+ initLatency);
++	// Both streams start on the same media clock. Account for the
++	// slower producer once, without shifting one stream relative to the other.
++	int64_t start;
++	if (!Run002StartTime(real, latency, audioLatency, initLatency,
++		estimate_max_scheduling_latency(), start)) {
++		timeSource->Release();
++		return B_BAD_VALUE;
++	}
++	bigtime_t perf = timeSource->PerformanceTimeFor(start);
+ 
+ 	timeSource->Release();
+ 
 diff --git a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
-index 7ad7505b..f420599a 100644
+index 7ad7505b..f75529d2 100644
 --- a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
 +++ b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
 @@ -6,6 +6,7 @@
@@ -10,7 +131,17 @@ index 7ad7505b..f420599a 100644
  
  #include <fcntl.h>
  #include <stdio.h>
-@@ -145,7 +146,7 @@ VideoConsumer::BufferReceived(BBuffer* buffer)
+@@ -56,7 +57,8 @@ VideoConsumer::VideoConsumer(const char* name, BMediaAddOn* addon,
+ 	  fAddOn(addon),
+ 	  fConnectionActive(false),
+ 	  fMyLatency(3000),
+-	  fOurBuffers(false),
++	  fDisplayedBuffer(NULL),
++	  fLastPresentedTime(-1),
+ 	  fBuffers(NULL),
+ 	  fManager(manager),
+ 	  fTargetLock(),
+@@ -145,15 +147,13 @@ VideoConsumer::BufferReceived(BBuffer* buffer)
  {
  	LOOP("VideoConsumer::Buffer #%" B_PRId32 " received\n", buffer->ID());
  
@@ -19,19 +150,23 @@ index 7ad7505b..f420599a 100644
  		buffer->Recycle();
  		return;
  	}
-@@ -153,7 +154,8 @@ VideoConsumer::BufferReceived(BBuffer* buffer)
- 	media_timed_event event(buffer->Header()->start_time,
- 		BTimedEventQueue::B_HANDLE_BUFFER, buffer,
- 		BTimedEventQueue::B_RECYCLE_BUFFER);
+ 
+-	media_timed_event event(buffer->Header()->start_time,
+-		BTimedEventQueue::B_HANDLE_BUFFER, buffer,
+-		BTimedEventQueue::B_RECYCLE_BUFFER);
 -	EventQueue()->AddEvent(event);
-+	if (EventQueue()->AddEvent(event) != B_OK)
-+		buffer->Recycle();
++	if (!_QueueBuffer(buffer, 0))
++		_DropBuffer(buffer);
  }
  
  
-@@ -266,13 +268,7 @@ VideoConsumer::DeleteBuffers()
+@@ -265,14 +265,10 @@ void
+ VideoConsumer::DeleteBuffers()
  {
  	FUNCTION("VideoConsumer::DeleteBuffers\n");
++	EventQueue()->FlushEvents(0, BTimedEventQueue::B_ALWAYS, true,
++		BTimedEventQueue::B_HANDLE_BUFFER);
++	_UnsetTargetBuffer();
  	if (fBuffers) {
 -		fTargetLock.Lock();
 -		if (fLastBufferIndex >= 0) {
@@ -40,26 +175,33 @@ index 7ad7505b..f420599a 100644
 -			fLastBufferIndex = -1;
 -		}
 -		fTargetLock.Unlock();
-+		_UnsetTargetBuffer();
  
  		delete fBuffers;
  		fBuffers = NULL;
-@@ -358,25 +354,23 @@ VideoConsumer::Disconnected(const media_source& producer,
+@@ -281,6 +277,7 @@ VideoConsumer::DeleteBuffers()
+ 			snooze(20000);
+ 			delete fBitmap[i];
+ 			fBitmap[i] = NULL;
++			fBufferMap[i] = NULL;
+ 		}
+ 	}
+ 	FUNCTION("VideoConsumer::DeleteBuffers - EXIT\n");
+@@ -358,25 +355,23 @@ VideoConsumer::Disconnected(const media_source& producer,
  	if (where != fIn.destination || producer != fIn.source)
  		return;
  
 -	// reclaim our buffers
 +	// Recycle queued and displayed buffers before ReclaimAllBuffers waits
 +	// for them. Do not retain a frame across a disconnect/reconnect.
-+	const bool reclaim=fOurBuffers;
 +	fConnectionActive = false;
-+	EventQueue()->FlushEvents(0, BTimedEventQueue::B_ALWAYS, true, BTimedEventQueue::B_HANDLE_BUFFER);
++	EventQueue()->FlushEvents(0, BTimedEventQueue::B_ALWAYS, true,
++		BTimedEventQueue::B_HANDLE_BUFFER);
 +	_UnsetTargetBuffer();
  	int32 changeTag = 0;
  	SetOutputBuffersFor(producer, fIn.destination, NULL, NULL, &changeTag,
  		false);
 -	if (fOurBuffers) {
-+	if (reclaim && fBuffers) {
++	if (fBuffers) {
  		status_t reclaimError = fBuffers->ReclaimAllBuffers();
  		if (reclaimError != B_OK) {
  			fprintf(stderr, "VideoConsumer::Disconnected() - Failed to "
@@ -77,7 +219,98 @@ index 7ad7505b..f420599a 100644
  }
  
  
-@@ -556,60 +550,53 @@ VideoConsumer::_HandleBuffer(BBuffer* buffer)
+@@ -481,7 +476,10 @@ VideoConsumer::GetLatencyFor(const media_destination& whom,
+ 		return B_MEDIA_BAD_DESTINATION;
+ 	
+ 	*_latency = fMyLatency;
+-	*_timeSource = TimeSource()->ID();
++	BTimeSource* clock = TimeSource();
++	if (clock == NULL)
++		return B_NO_INIT;
++	*_timeSource = clock->ID();
+ 	return B_OK;
+ }
+ 
+@@ -499,9 +497,13 @@ VideoConsumer::FormatChanged(const media_source& producer,
+ 	if (producer != fIn.source)
+ 		return B_MEDIA_BAD_SOURCE;
+ 
+-	fIn.format = format;
+-	
+-	return CreateBuffers(format);
++	fConnectionActive = false;
++	status_t status = CreateBuffers(format);
++	if (status == B_OK) {
++		fIn.format = format;
++		fConnectionActive = true;
++	}
++	return status;
+ }
+ 
+ 
+@@ -519,6 +521,9 @@ VideoConsumer::HandleEvent(const media_timed_event* event, bigtime_t lateness,
+ 		case BTimedEventQueue::B_WARP:
+ 		case BTimedEventQueue::B_SEEK:
+ 			PROGRESS("VideoConsumer::HandleEvent - WARP or SEEK\n");
++			EventQueue()->FlushEvents(0, BTimedEventQueue::B_ALWAYS, true,
++				BTimedEventQueue::B_HANDLE_BUFFER);
++			_UnsetTargetBuffer();
+ 			_SetPerformanceTimeBase(event->bigdata);
+ 			break;
+ 
+@@ -531,7 +536,7 @@ VideoConsumer::HandleEvent(const media_timed_event* event, bigtime_t lateness,
+ 
+ 		case BTimedEventQueue::B_HANDLE_BUFFER:
+ 			LOOP("VideoConsumer::HandleEvent - HANDLE BUFFER\n");
+-			_HandleBuffer(static_cast<BBuffer*>(event->pointer));
++			_HandleBuffer(static_cast<BBuffer*>(event->pointer), event->data);
+ 			break;
+ 		default:
+ 			ERROR("VideoConsumer::HandleEvent - BAD EVENT\n");
+@@ -547,72 +552,125 @@ VideoConsumer::_SetPerformanceTimeBase(bigtime_t performanceTime)
+ }
+ 
+ 
++bool
++VideoConsumer::_QueueBuffer(BBuffer* buffer, int32 retry)
++{
++	// MediaEventLooper wakes *before* a performance event. Compensate
++	// only the wakeup, never change the timestamp shared with audio.
++	const bigtime_t at = buffer->Header()->start_time;
++	int64_t wake = at;
++	if (RunMode() != B_OFFLINE) {
++		BTimeSource* clock = TimeSource();
++		if (clock == NULL || clock->ID() != buffer->Header()->time_source
++			|| !Run002QueueTime(at, clock->Now(), EventLatency(),
++				SchedulingLatency(), wake))
++			return false;
++	}
++	media_timed_event event(wake, BTimedEventQueue::B_HANDLE_BUFFER,
++		buffer, BTimedEventQueue::B_RECYCLE_BUFFER);
++	event.data = retry;
++	return EventQueue()->AddEvent(event) == B_OK;
++}
++
++
+ void
+-VideoConsumer::_HandleBuffer(BBuffer* buffer)
++VideoConsumer::_DropBuffer(BBuffer* buffer)
++{
++	buffer->Recycle();
++	// Never stall the media event loop waiting for feedback delivery.
++	if (fManager->LockWithTimeout(0) == B_OK) {
++		fManager->FrameDropped();
++		fManager->Unlock();
++	}
++}
++
++
++void
++VideoConsumer::_HandleBuffer(BBuffer* buffer, int32 retry)
+ {
+ 	if (RunState() != B_STARTED || !fConnectionActive) {
+-		TRACE("RunState() != B_STARTED\n");
+ 		buffer->Recycle();
  		return;
  	}
  
@@ -97,17 +330,8 @@ index 7ad7505b..f420599a 100644
 -		// received before shutting down.
 -		fOurBuffers = false;
 -		index = (fLastBufferIndex + 1) % kBufferCount;
-+	const auto at=buffer->Header()->start_time;
-+	const bool offline=RunMode()==B_OFFLINE;
-+	int64_t wait=0;
-+	auto timing=Run002PresentWindow(at,TimeSource()->Now(),kMaxBufferLateness,offline,wait);
-+	if (timing==Run002PresentDecision::Wait) {
-+		snooze(wait);
-+		// Resample media time after the wait; early/late clocks are not
-+		// interpolated from wall time or mistaken for actual display time.
-+		timing=Run002PresentWindow(at,TimeSource()->Now(),kMaxBufferLateness,offline,wait);
- 	}
- 
+-	}
+-
 -	bool recycle = true;
 -	bigtime_t now = TimeSource()->Now();
 -	if (RunMode() == B_OFFLINE
@@ -122,66 +346,215 @@ index 7ad7505b..f420599a 100644
 -		if (tooEarly > 3000)
 -			snooze(tooEarly);
 -
--		fTargetLock.Lock();
++	const bigtime_t at = buffer->Header()->start_time;
++	const bool offline = RunMode() == B_OFFLINE;
++	const auto sample = [&]() {
++		int64_t wait;
++		if (offline)
++			return Run002PresentDecision::OnTime;
++		BTimeSource* clock = TimeSource();
++		if (clock == NULL || clock->ID() != buffer->Header()->time_source
++			|| at < fLastPresentedTime)
++			return Run002PresentDecision::Invalid;
++		return Run002PresentWindow(at, clock->Now(), kMaxBufferLateness,
++			false, wait);
++	};
++
++	auto timing = sample();
++	bool presented = false;
++	bool shared = false;
++	if (timing == Run002PresentDecision::OnTime && buffer->Data()
++		&& buffer->Header()->data_offset == 0
++		&& buffer->SizeUsed() <= buffer->SizeAvailable()) {
+ 		fTargetLock.Lock();
 -		if (fTarget) {
 -			fTarget->SetBitmap(fBitmap[index]);
 -			if (fOurBuffers) {
 -				// recycle the previous but not the current buffer
 -				if (fLastBufferIndex >= 0)
-+	bool recycle=true;
-+	fTargetLock.Lock();
-+	if (fTarget && fConnectionActive && RunState()==B_STARTED
-+		&& timing==Run002PresentDecision::OnTime) {
-+		uint32 index=0;
-+		while (index<kBufferCount && (!fBufferMap[index] || buffer->ID()!=fBufferMap[index]->ID()))
-+			++index;
-+		const bool ourBuffer=index<kBufferCount;
-+		if (!ourBuffer)
-+			index=(fLastBufferIndex+1)%kBufferCount;
-+		if (fBitmap[index] && (ourBuffer
-+			|| (fBitmap[index]->BitsLength()>0
-+				&& size_t(fBitmap[index]->BitsLength())<=buffer->SizeUsed()
-+				&& size_t(fBitmap[index]->BitsLength())<=buffer->SizeAvailable()))) {
-+			if (!ourBuffer)
-+				memcpy(fBitmap[index]->Bits(),buffer->Data(),fBitmap[index]->BitsLength());
-+			// A copy from a foreign buffer may itself make the frame late.
-+			timing=Run002PresentWindow(at,TimeSource()->Now(),kMaxBufferLateness,offline,wait);
-+			if (timing==Run002PresentDecision::OnTime) {
-+				fTarget->SetBitmap(fBitmap[index]);
-+				if (fOurBuffers && fLastBufferIndex>=0 && fLastBufferIndex!=int32(index))
- 					fBufferMap[fLastBufferIndex]->Recycle();
+-					fBufferMap[fLastBufferIndex]->Recycle();
 -				recycle = false;
-+				fOurBuffers=ourBuffer; // ownership of the displayed frame only
-+				fLastBufferIndex=index;
-+				recycle=!ourBuffer;
++		if (fTarget && fConnectionActive && RunState() == B_STARTED) {
++			uint32 index = 0;
++			while (index < kBufferCount && (!fBufferMap[index]
++				|| buffer->ID() != fBufferMap[index]->ID()))
++				++index;
++			shared = index < kBufferCount;
++			BBuffer* lease = shared ? buffer : NULL;
++			if (!shared && fBuffers) {
++				// A foreign frame can race a producer using this same
++				// group. Reserve a free bitmap before writing into it.
++				for (uint32 i = 0; i < kBufferCount; ++i) {
++					index = (fLastBufferIndex + 1 + i) % kBufferCount;
++					if (int32(index) != fLastBufferIndex && fBufferMap[index]
++						&& fBuffers->RequestBuffer(fBufferMap[index], 0) == B_OK) {
++						lease = fBufferMap[index];
++						break;
++					}
++				}
  			}
 -			fLastBufferIndex = index;
++			if (lease && fBitmap[index] && fBitmap[index]->Bits()
++				&& fBitmap[index]->BitsLength() > 0
++				&& size_t(fBitmap[index]->BitsLength()) <= buffer->SizeUsed()) {
++				if (!shared) {
++					memcpy(fBitmap[index]->Bits(), buffer->Data(),
++						fBitmap[index]->BitsLength());
++				}
++				// Copy or target lock contention can span the deadline.
++				timing = sample();
++				if (timing == Run002PresentDecision::OnTime) {
++					fTarget->SetBitmap(fBitmap[index]);
++					if (fDisplayedBuffer)
++						fDisplayedBuffer->Recycle();
++					fDisplayedBuffer = lease;
++					fLastBufferIndex = index;
++					fLastPresentedTime = offline ? -1 : at;
++					presented = true;
++				}
++			}
++			if (!presented && !shared && lease)
++				lease->Recycle();
  		}
--		fTargetLock.Unlock();
+ 		fTargetLock.Unlock();
 -	} else {
 -		// Drop the buffer if it's too late.
 -		if (fManager->LockWithTimeout(10000) == B_OK) {
-+	}
-+	fTargetLock.Unlock();
-+	if (timing!=Run002PresentDecision::OnTime) {
-+		if (fManager->LockWithTimeout(10000)==B_OK) {
- 			fManager->FrameDropped();
- 			fManager->Unlock();
- 		}
+-			fManager->FrameDropped();
+-			fManager->Unlock();
+-		}
 -		PROGRESS("VideoConsumer::HandleEvent - DROPPED FRAME\n"
 -			"   start_time: %" B_PRIdBIGTIME ", current: %" B_PRIdBIGTIME ", "
 -			"latency: %" B_PRIdBIGTIME "\n",  buffer->Header()->start_time,
 -			TimeSource()->Now(), SchedulingLatency());
-+		PROGRESS("VideoConsumer RUN002 dropped %s frame, start_time=%" B_PRIdBIGTIME "\n",
-+			timing==Run002PresentDecision::Late ? "late" : "early/invalid", at);
  	}
- 	if (recycle)
- 		buffer->Recycle();
-@@ -626,6 +613,7 @@ VideoConsumer::_UnsetTargetBuffer()
- 		if (fOurBuffers)
- 			fBufferMap[fLastBufferIndex]->Recycle();
- 		fLastBufferIndex = -1;
-+		fOurBuffers = false;
- 	}
+-	if (recycle)
+-		buffer->Recycle();
++	if (presented) {
++		if (!shared)
++			buffer->Recycle();
++		return;
++	}
++
++	// Drift or a latency change can still produce an early dispatch.
++	// Retain the original buffer until its PTS, without sleeping while
++	// STOP, SEEK and disconnect need the control thread. Bound retries.
++	if ((timing == Run002PresentDecision::Early
++			|| timing == Run002PresentDecision::Wait)
++		&& retry < 2 && _QueueBuffer(buffer, retry + 1))
++		return;
++	_DropBuffer(buffer);
+ }
+ 
+ 
+@@ -620,12 +678,12 @@ void
+ VideoConsumer::_UnsetTargetBuffer()
+ {
+ 	fTargetLock.Lock();
+-	if (fLastBufferIndex >= 0) {
+-		if (fTarget)
+-			fTarget->SetBitmap(NULL);
+-		if (fOurBuffers)
+-			fBufferMap[fLastBufferIndex]->Recycle();
+-		fLastBufferIndex = -1;
+-	}
++	if (fLastBufferIndex >= 0 && fTarget)
++		fTarget->SetBitmap(NULL);
++	if (fDisplayedBuffer)
++		fDisplayedBuffer->Recycle();
++	fDisplayedBuffer = NULL;
++	fLastBufferIndex = -1;
++	fLastPresentedTime = -1;
  	fTargetLock.Unlock();
  }
+diff --git a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.h b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.h
+index e52f5c30..e4d8df47 100644
+--- a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.h
++++ b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.h
+@@ -96,7 +96,9 @@ public:
+ private:
+ 			void				_SetPerformanceTimeBase(
+ 									bigtime_t performanceTime);
+-			void				_HandleBuffer(BBuffer* buffer);
++			bool				_QueueBuffer(BBuffer* buffer, int32 retry);
++			void				_HandleBuffer(BBuffer* buffer, int32 retry);
++			void				_DropBuffer(BBuffer* buffer);
+ 			void				_UnsetTargetBuffer();
+ 
+ private:
+@@ -109,7 +111,8 @@ private:
+ 			bigtime_t			fPerformanceTimeBase;
+ 
+ 			BBitmap*			fBitmap[kBufferCount];
+-			bool				fOurBuffers;
++			BBuffer*			fDisplayedBuffer;
++			bigtime_t			fLastPresentedTime;
+ 			BBufferGroup*		fBuffers;
+ 			BBuffer*			fBufferMap[kBufferCount];	
+ 
+diff --git a/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp b/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp
+index f0905096..83ae20db 100644
+--- a/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp
++++ b/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp
+@@ -297,7 +297,12 @@ VideoProducer::SetBufferGroup(const media_source& forSource,
+ 
+ 	TRACE("VideoProducer::SetBufferGroup() - using buffer group of "
+ 		"consumer.\n");
+-	fUsedBufferGroup = group;
++	BAutolock lock(fLock);
++	if (!lock.IsLocked())
++		return B_NO_INIT;
++	if (fUsedBufferGroup != group && fUsedBufferGroup != fBufferGroup)
++		delete fUsedBufferGroup;
++	fUsedBufferGroup = group ? group : fBufferGroup;
+ 
+ 	return B_OK;
+ }
+@@ -657,9 +662,14 @@ VideoProducer::_FrameGeneratorThread()
+ 				// get the times for the current and the next frame
+ 				performanceTime = fManager->TimeForFrame(fFrame);
+ 				nextPerformanceTime = fManager->TimeForFrame(fFrame + 1);
+-				waitUntil = TimeSource()->RealTimeFor(fPerformanceTimeBase
++				BTimeSource* clock = TimeSource();
++				if (clock == NULL) {
++					fManager->Unlock();
++					return B_NO_INIT;
++				}
++				waitUntil = clock->RealTimeFor(fPerformanceTimeBase
+ 					+ performanceTime, fBufferLatency);
+-				nextWaitUntil = TimeSource()->RealTimeFor(fPerformanceTimeBase
++				nextWaitUntil = clock->RealTimeFor(fPerformanceTimeBase
+ 					+ nextPerformanceTime, fBufferLatency);
+ 				// get playing direction and playlist frame for the current
+ 				// frame
+@@ -722,12 +732,17 @@ VideoProducer::_FrameGeneratorThread()
+ 					// Send buffers only, if playing, the node is running and
+ 					// the output has been enabled
+ 					TRACE("_FrameGeneratorThread: produce frame\n");
+-					BAutolock _(fLock);
+-					// Fetch a buffer from the buffer group
+-					fUsedBufferGroup->WaitForBuffers();
++					BAutolock groupLock(fLock);
++					if (!groupLock.IsLocked() || fUsedBufferGroup == NULL)
++						break;
++					BTimeSource* clock = TimeSource();
++					if (clock == NULL)
++						return B_NO_INIT;
++					// Do not block disconnect behind an indefinite wait
++					// while all buffers are queued or held for display.
+ 					BBuffer* buffer = fUsedBufferGroup->RequestBuffer(
+ 						fConnectedFormat.display.bytes_per_row
+-						* fConnectedFormat.display.line_count, 0LL);
++						* fConnectedFormat.display.line_count, 5000);
+ 					if (buffer == NULL) {
+ 						// Wait until a buffer becomes available again
+ 						ERROR("_FrameGeneratorThread: no buffer!\n");
+@@ -736,7 +751,7 @@ VideoProducer::_FrameGeneratorThread()
+ 					// Fill out the details about this buffer.
+ 					media_header* h = buffer->Header();
+ 					h->type = B_MEDIA_RAW_VIDEO;
+-					h->time_source = TimeSource()->ID();
++					h->time_source = clock->ID();
+ 					h->size_used = fConnectedFormat.display.bytes_per_row
+ 						* fConnectedFormat.display.line_count;
+ 					// For a buffer originating from a device, you might

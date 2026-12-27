@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Real codec parsers, VA parameter packing and Media Kit packet methods.
 // The vtable below does NOT decode. It stamps each target with a test image.
-#include "../experiments/run002/media/Run002VaDecoder.h"
+#include "../experiments/run002/media/Run002VaWorker.h"
 #include "../experiments/run002/media/Run002VideoPump.h"
 #include <va/va_backend.h>
 extern "C" {
@@ -387,12 +387,15 @@ static void stream(char* path,const char* codec,bool ten)
 	auto* api=reinterpret_cast<AVHWDeviceContext*>(ctx->hw_device_ctx->data);
 	static_cast<AVVAAPIDeviceContext*>(api->hwctx)->display=&driver.display;
 	assert(!av_hwdevice_ctx_init(ctx->hw_device_ctx));
-	assert(!gate.attach(*ctx,0) && gate.attach(*ctx,mask) && !gate.attach(*ctx,mask));
+	assert(!n150_va_attach(&gate,ctx,0) && n150_va_attach(&gate,ctx,mask)
+		&& !n150_va_attach(&gate,ctx,mask));
 	assert(avcodec_open2(ctx,implementation,nullptr)==0);
-	uint8_t storage[w*h*3]{},bitmap[2][4*w*h]{};
+	uint8_t storage[3][w*h*3]{},bitmap[2][4*w*h]{};
 	const unsigned pitch=w*(ten ? 2 : 1);
-	LinearStorage slots[]={{storage,sizeof(storage),{pitch*h*3/2,0,pitch*h,w,h,pitch,pitch,ten}}};
-	using Output=VaPlayback<1>;
+	WorkerStorage slots{};
+	for (unsigned j=0;j<3;++j)
+		slots[j]={storage[j],sizeof(storage[j]),{pitch*h*3/2,0,pitch*h,w,h,pitch,pitch,ten}};
+	using Output=WorkerPlayback;
 	using R=Output::Result;
 	using E=Output::Event;
 	auto* held=av_frame_alloc();
@@ -405,7 +408,10 @@ static void stream(char* path,const char* codec,bool ten)
 		assert(decoder._DecodeNextVideoFrame()==B_OK);
 		auto* raw=decoder.fRawDecodedPicture;
 		assert(raw->format==AV_PIX_FMT_VAAPI && gate.probe().advertised());
-		if (!i) assert(playback.configure(slots,SdrMatrix::Limited709,raw->hw_frames_ctx));
+		if (!i) {
+			assert(n150_va_configure(&playback,&slots,SdrMatrix::Limited709,raw->hw_frames_ctx));
+			assert(n150_va_pause(&playback,true) && n150_va_pause(&playback,false));
+		}
 		const int64_t pts=int64_t(((i+(i>=8 ? 2 : 0))*1000+15)/30)*1000;
 		assert(raw->best_effort_timestamp==pts);
 		const auto id=VASurfaceID(reinterpret_cast<uintptr_t>(raw->data[3]));
@@ -413,19 +419,22 @@ static void stream(char* path,const char* codec,bool ten)
 		assert(tag);
 		reordered+=tag<previous;
 		previous=tag;
-		assert(gate.submit(playback,*raw) && !gate.submit(playback,*raw));
+		assert(n150_va_frame(&gate,&playback,raw) && !n150_va_frame(&gate,&playback,raw));
 		av_frame_unref(raw);
 		driver.pending=true;
-		assert(playback.advance()==R::Pending && held->hw_frames_ctx && driver.reads==i);
+		assert(n150_va_advance(&playback)==R::Pending && held->hw_frames_ctx && driver.reads==i);
 		driver.pending=false;
-		assert(playback.advance()==R::Queued && !held->buf[0] && driver.reads==i+1);
+		assert(n150_va_advance(&playback)==R::Queued && !held->buf[0] && driver.reads==i+1);
 		const auto rot=i%2 ? VideoRotation::Left : VideoRotation::Right;
 		Output::Bitmap back{bitmap[shown%2],sizeof(bitmap[0]),4*h,rot};
 		int64_t now=pts,wait=-1;
+		struct Clock { int64_t& now; int64_t pts; uint8_t* bits; } clock{now,pts,back.bits};
 		auto present=[&] {
-			return playback.present(back,[&] { return now; },3000,false,wait,
-				[&](Output::Bitmap target,int64_t stamp) {
-					assert(stamp==pts && target.bits==back.bits);
+			return n150_va_present(&playback,&back,3000,&wait,&clock,
+				[](void* p) { return static_cast<Clock*>(p)->now; },
+				[](void* p,Output::Bitmap target,int64_t stamp) {
+					const auto& c=*static_cast<Clock*>(p);
+					assert(stamp==c.pts && target.bits==c.bits);
 					return true;
 				});
 		};
@@ -451,8 +460,10 @@ static void stream(char* path,const char* codec,bool ten)
 		&& driver.probes==1 && driver.waits==2*frames && driver.sliceBytes);
 	if (mask==RENKU_N150_CODEC_H264 || mask==RENKU_N150_CODEC_HEVC) assert(reordered);
 	assert(shown==frames-1 && dropped==1);
-	assert(!playback.close([](Output::Bitmap){ return false; }));
-	assert(playback.close([](Output::Bitmap){ return true; }));
+	assert(n150_va_seek(&playback));
+	assert(!n150_va_close(&playback,nullptr,[](void*,Output::Bitmap){ return false; }));
+	assert(n150_va_close(&playback,nullptr,[](void*,Output::Bitmap){ return true; }));
+	assert(n150_va_release_probe(&gate)==VA_STATUS_SUCCESS);
 	av_frame_free(&held);
 	avcodec_free_context(&ctx);
 	assert(!driver.configs && !driver.context && driver.allocated==driver.freed
@@ -517,7 +528,8 @@ static void gateControls()
 			if(i==13) {
 				assert(!gate.probe().advertised() && gate.probe().retained==41 && driver.configs==1);
 				driver.va.vaDestroyConfig=destroy;
-				assert(!vaDestroyConfig(&driver.display,gate.probe().retained));
+				assert(n150_va_release_probe(&gate)==VA_STATUS_SUCCESS);
+				assert(!gate.probe().advertised() && gate.probe().retained==VA_INVALID_ID);
 			}
 		}
 		assert(!driver.configs && !driver.context && !driver.issued && !driver.allocated);

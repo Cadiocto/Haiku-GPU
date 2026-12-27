@@ -7,12 +7,20 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined \
 	-fno-sanitize-recover=all "$here/../../../tests/run002_media_frames.cpp" -o "$work/check"
-width=96 height=64 frames=6
+width=96 height=64 frames=6 player=
+audio=()
+output=()
 # --panel exercises the exact portrait target geometry with one full frame
 # per stream. The optional libavutil check uses the small padded fixtures.
 if [[ ${1:-} == --panel ]]; then
 	test "$#" -eq 1
 	width=1920 height=1200 frames=1
+elif [[ ${1:-} == --player ]]; then
+	test "$#" -eq 2
+	player=$(realpath "$2")
+	test -x "$player"
+	audio=(-f lavfi -i sine=sample_rate=48000:duration=0.4 -c:a pcm_s16le)
+	output=(rgb32.raw)
 elif [[ $# -gt 0 ]]; then
 	# Optionally supply the FFmpeg n6.1.5 source tree with libavutil built.
 	sdk=$(realpath "$1")
@@ -41,7 +49,7 @@ for bits in 8 10; do
 			av1) encoder=(libaom-av1 -crf 0 -b:v 0 -cpu-used 8) ;;
 		esac
 		"${ff[@]}" -f rawvideo -video_size "$size" -framerate 30000/1001 -pixel_format "$planar" \
-			-i source.raw -vf 'setpts=PTS+2*gte(N\,3)' -fps_mode passthrough \
+			-i source.raw "${audio[@]}" -vf 'setpts=PTS+2*gte(N\,3)' -fps_mode passthrough \
 			-c:v "${encoder[@]}" -threads 1 -pix_fmt "$planar" clip.mkv
 		probe=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile,pix_fmt,width,height,time_base \
 			-of default=nw=1 clip.mkv)
@@ -54,7 +62,12 @@ for bits in 8 10; do
 		# two-frame gap inserted above. No fixed-rate reconstruction.
 		ffprobe -v error -select_streams v:0 -show_entries frame=best_effort_timestamp \
 			-of default=nw=1 clip.mkv | sed -n 's/^best_effort_timestamp=//p' > pts.ms
-		./check "$surface" source.raw decoded.raw pts.ms "$size"
+		./check "$surface" source.raw decoded.raw pts.ms "$size" "${output[@]}"
+		if [[ -n $player ]]; then
+			ffprobe -v error -select_streams a:0 -show_entries frame=best_effort_timestamp,nb_samples \
+				-of csv=p=0 clip.mkv | tr ',' ' ' >audio.ms
+			"$player" pts.ms audio.ms rgb32.raw
+		fi
 		if [[ -x ./play ]]; then
 			./play "$surface" source.raw decoded.raw
 			"${ff[@]}" -hwaccel none -threads 1 -i clip.mkv -pix_fmt "$planar" \

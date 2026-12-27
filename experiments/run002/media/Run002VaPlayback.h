@@ -25,6 +25,8 @@ public:
 
 	explicit VaPlayback(AVFrame& slot) : fSlot(slot) {}
 	~VaPlayback() { av_buffer_unref(&fPool); }
+	VaPlayback(const VaPlayback&)=delete;
+	VaPlayback& operator=(const VaPlayback&)=delete;
 
 	// The driver may allocate a larger aligned coded surface. Conversion
 	// uses the visible dimensions only. A changed pool requires close/open.
@@ -94,8 +96,9 @@ public:
 		return false;
 	}
 
-	// Only the readiness probe is nonblocking. FFmpeg copyback performs a
-	// second sync and a synchronous image transfer. Call on the decoder worker.
+	// Even a zero-timeout iHD BO wait can first wait on the current-frame
+	// semaphore. FFmpeg performs another sync and a synchronous transfer.
+	// Call only on the decoder worker, never on a Media Kit control thread.
 	Result advance()
 	{
 		if (!fPool || !fSlot.buf[0]) return Result::Empty;

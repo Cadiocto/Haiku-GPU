@@ -52,9 +52,10 @@ public:
 		return true;
 	}
 
-	// A failed config destruction leaves a live object. Its display owner
-	// must resolve probe().retained before tearing down the display.
+	// Resolve any failed context, target and configuration cleanup on the
+	// same serialized worker before tearing down the display.
 	const VaProbe& probe() const { return fProbe; }
+	VAStatus releaseProbe() { return fProbe.releaseRetained(); }
 
 	template<size_t Count>
 	bool submit(VaPlayback<Count>& out, const AVFrame& frame) const
@@ -124,9 +125,10 @@ private:
 		if (*choices!=AV_PIX_FMT_VAAPI) return AV_PIX_FMT_NONE;
 		const bool ten=codec->sw_pix_fmt==AV_PIX_FMT_YUV420P10LE;
 		if (!ten && codec->sw_pix_fmt!=AV_PIX_FMT_YUV420P) return AV_PIX_FMT_NONE;
-		gate.fProbe=probeVaDecode(gate.fDisplay,gate.fCodecs,
+		auto report=probeVaDecode(gate.fDisplay,gate.fCodecs,
 			profile(codec->codec_id,codec->profile),ten ? 10 : 8,
 			codec->coded_width,codec->coded_height);
+		gate.fProbe.take(report);
 		if (!gate.fProbe.advertised()) return AV_PIX_FMT_NONE;
 		gate.fWidth=codec->coded_width;
 		gate.fHeight=codec->coded_height;

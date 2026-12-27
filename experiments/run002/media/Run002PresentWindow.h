@@ -18,4 +18,27 @@ inline Run002PresentDecision Run002PresentWindow(int64_t at,int64_t now,int64_t 
 	if (wait>3000) return Run002PresentDecision::Early;
 	return Run002PresentDecision::Wait;
 }
+
+// MediaEventLooper subtracts both latencies in RealTimeFor(). Compensate
+// in the queue key only. Keep real-time input within half of the 24-bit
+// delta supported by a drifting BTimeSource (the other half is headroom
+// for the age of the last clock publication). Offline bypasses this path.
+inline bool Run002QueueTime(int64_t at, int64_t now, int64_t event,
+	int64_t scheduling, int64_t& wake)
+{
+	if (at<0 || now<0 || event<0 || scheduling<0
+		|| event>INT64_MAX-at || scheduling>=INT64_MAX-at-event)
+		return false;
+	wake=at+event+scheduling;
+	return wake-now<(int64_t(1)<<23);
+}
+
+inline bool Run002StartTime(int64_t real, int64_t video, int64_t audio,
+	int64_t initial, int64_t scheduling, int64_t& start)
+{
+	if (real<0 || audio<0 || video<0 || initial<0 || scheduling<0)
+		return false;
+	return Run002QueueTime(real,real,video>audio ? video : audio,initial,start)
+		&& Run002QueueTime(start,real,0,scheduling,start);
+}
 #endif

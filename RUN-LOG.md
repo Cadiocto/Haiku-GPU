@@ -1,3 +1,13 @@
+## 2026-12-27 18:53 +05 · RUN002 CP37-D TL13 · Видеоповерхности и синхронизация MediaPlayer
+
+Исправлена проверка атрибутов iHD Gen12, когда нет обоих минимумов размера. Проверяются точная поверхность и контекст VLD, освобождение в обратном порядке и повторная очистка после ошибки. Исправлены старт аудио и видео, управление BBuffer, очередью PTS, перемоткой, паузой, ожиданием производителя и отклонением кадров в патче MediaPlayer. Тесты на закреплённых исходниках ОС через media/test-player.sh, ASan/UBSan с отключённым LeakSanitizer из-за ptrace, и media/test-va-vld.sh, rc=0. Точные исходники сверены, git apply --whitespace=error-all и git diff --check на применённом дереве прошли. Пробелы строк контекста вложенного patch обязательны.
+
+Пройдено 153 сценария диспетчера libva с тестовой таблицей функций. Программные H.264, HEVC, VP9 и AV1, по 8 и 10 бит, 8 потоков, 48 кадров, 384 преобразования. Для моделируемых часов с PCM p50/p95 отклонения 333/1000 мкс, выпадений 0. iHD и VDBox физически не работали. Далее связать exports NativeVaWorker и MediaPlayer в компонентной сборке. BCS0 и Full Host выполняются отдельно.
+
+Проверенная основа `05c24b6d1cd98fe21d29a47cafe65a3588c90003`. Точный SHA этой записи даёт `git log -1 --fixed-strings --grep='TL13-D validate' --format=%H`. Linux x86_64. Физических запусков TL13 нет.
+
+Изменены четыре журнала и `experiments/run002/media/MediaPlayer-NOTICES.txt`, `experiments/run002/media/Run002PresentWindow.h`, `experiments/run002/media/Run002VaDecoder.h`, `experiments/run002/media/Run002VaPlayback.h`, `experiments/run002/media/Run002VaProfile.h`, `experiments/run002/media/Run002VaWorker.h`, `experiments/run002/media/SURFACE-QUEUE.md`, `experiments/run002/media/present-window.patch`, `experiments/run002/media/test-player.sh`, `experiments/run002/media/test-surface-queue.sh`, `experiments/run002/media/test-va-playback.sh`, `experiments/run002/media/test-va-streams.sh`, `experiments/run002/media/test-va-vld.sh`, `tests/run002_media_frames.cpp`, `tests/run002_present_window.cpp`, `tests/run002_va_streams.cpp`, `tests/run002_va_vld.cpp`, `tests/run002_video_consumer.cpp`.
+
 ## 2026-12-27 18:51 +05 · RUN002 CP37-D TL13 · Модель №105 проходит через одну отправку из Legacy
 
 Базовый отказ воспроизведён в 00197c92e903036f7f259eb67e7c0cbaa2c9bc43. Внедрён подтверждаемый переход BCS0 в Execlists с проверкой права работы после STOP, сохранением состояния и запретом повторной выдачи. Платформа v7, профиль v6, критерии ABI, CLI, shell и Python обновлены. Описание и расшифровка mode в experiments/run002/research/TL13-LEGACY.md. Исключено ошибочное признание всех тестов окна 30 положительными. Исправлено различение чужого кольца, ошибки режима, очереди и HWS.

@@ -28,6 +28,7 @@ cd "$work"
 	-I"$va" -I"$va/va" "$va"/{va.c,va_compat.c,va_str.c,va_trace.c,va_renku.c} \
 	-Wl,-soname,libva.so.2 -Wl,--version-script,"$va/va/libva.syms" -ldl -o libva.so.2
 ln -s libva.so.2 libva.so
+bash "$here/test-va-vld.sh" "$va" "$work"
 cat >libva.pc <<PC
 Name: libva
 Description: private RUN002 libva

@@ -39,7 +39,7 @@ for codec in H264 HEVC VP9 AV1; do
 done
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined \
 	-fno-sanitize-recover=all -I. -isystem "$work/build" -isystem "$va" \
-	"$here/../../../tests/run002_va_streams.cpp" \
+	"$here/../../../tests/run002_va_streams.cpp" "$here/../integration/NativeVaWorker.cpp" \
 	"$work"/build/{libavformat/libavformat,libavcodec/libavcodec,libavutil/libavutil}.a \
 	"$work/libva.so.2" -Wl,-rpath,"$work" -lm -pthread -ldl -o streams
 ./streams
