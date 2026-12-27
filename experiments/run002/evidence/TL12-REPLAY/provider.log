@@ -1,0 +1,35 @@
+c97a442 Linux GCC 14.2.0 UBSan -O2 default BCS0 suite, rc=1
+FAIL native provider case 1 (simulated platform)
+flow: tests/run002-vtd-native/flow.cpp:2389: bool bootOwner({anonymous}::ProviderCase): Assertion `rc==B_OK && f.active' failed.
+FAIL native provider case 4 (simulated platform)
+FAIL native provider case 6 (simulated platform)
+FAIL native provider case 23 (simulated platform)
+Isolated change to fixture initial state in temporary copy -O1 UBSan
+PASS TL09 signed AML clock, shared generation, rollback, stalled tick, ordered release and lost put
+BCS0 initial EL_STATUS=0 GFX_MODE=0
+case 1 status 256
+BCS0 initial EL_STATUS=0 GFX_MODE=0
+flow: ../focus/flow.cpp:2391: bool bootOwner({anonymous}::ProviderCase): Assertion `rc==B_OK && f.active' failed.
+case 4 status 6
+BCS0 initial EL_STATUS=0 GFX_MODE=0
+case 6 status 256
+BCS0 initial EL_STATUS=0 GFX_MODE=0
+case 23 status 256
+normal rc=1
+BCS0 initial EL_STATUS=0 GFX_MODE=0
+case 1 status 0
+BCS0 initial EL_STATUS=0 GFX_MODE=0
+case 4 status 0
+BCS0 initial EL_STATUS=0 GFX_MODE=0
+case 6 status 0
+BCS0 initial EL_STATUS=0 GFX_MODE=0
+gap mutation: takes=2 compares=5 picture=2 restored=1 released=1
+case 23 status 0
+valid rc=0
+Fixed regression harness -O1 UBSan rc=0
+PASS native provider case 1 (simulated platform)
+PASS native provider case 4 (simulated platform)
+PASS native provider case 6 (simulated platform)
+PASS native provider case 23 (simulated platform)
+PASS native provider case 63 (simulated platform)
+PASS native provider case 64 (simulated platform)

@@ -138,7 +138,7 @@ enum ProviderCase { Other, Cold, Installed, GuC, LostPark, WakeTimeout, ChangedP
 	MapFail, MapNull, RouteLost, VmRoot, UnmapFail, InteriorRmrr, GrantNoEfi, GrantInvalidEfi, Gap, FirstCompare, NextCapture, PictureDelete, PictureNull,
 	PolicyRefuse, PolicyCleanup, Writer, LeaseLoss, PolicyCompare, BootRefuse, BootCleanup, BootCompare, BootWriter, BootPolicyStop, BootPrior, BootResume,
 	Joined, BadCopy, BadFill, InPair, LostInPair, LatePixel, PriorAlias, NoCsb, FinalLoss,
-	BeforeRoot, MidRoot, Uncertain, Mirror, DropDisplay, DropAml, DropScope, DropPci, DropProfile, DropProof, ProbeDisplay, ProbeDmar, ScopeDmar, ProviderEnd };
+	BeforeRoot, MidRoot, Uncertain, Mirror, DropDisplay, DropAml, DropScope, DropPci, DropProfile, DropProof, ProbeDisplay, ProbeDmar, ScopeDmar, ProviderEnd, ProviderLegacy, ProviderNoQueue };
 ProviderCase boot=Other;
 static area_id rejectCleanup=-1;
 static unsigned cleanupErrors=0;
@@ -2146,6 +2146,14 @@ bool bootOwner(ProviderCase kind)
 	if (kind==VmRoot) f.vmPages[0].state=PAGE_STATE_WIRED;
 	if (kind==InteriorRmrr) f.mode=InteriorVm;
 	for (auto b:{0x2000,0x22000,0x1c0000,0x1d0000,0x1c8000}) reg(b+0x9c)=0x200;
+	// These low-level provider tests bypass joined(), which supplies the
+	// cold BCS image for real profile tests. Start from idle execlists and
+	// an empty queue so each test reaches its intended VT-d boundary.
+	if (kind==Cold || kind==LostPark || kind==ChangedPicture || kind==Gap
+		|| kind==ProviderLegacy || kind==ProviderNoQueue) {
+		reg(0x22234)=kind==ProviderNoQueue ? 0:1;
+		reg(0x2229c)=kind==ProviderLegacy ? 0:8;
+	}
 	reg(0x913c)=1; reg(0x9140)=vaTest::mode && vaTest::target!=83 ? 4:0;
 	reg(0x130044)=reg(0xd84)=1; reg(0xc000)=kind==GuC ? 0:1;
 	auto* c=reinterpret_cast<n150_platform_contract_info*>(modules[0]);
@@ -2379,6 +2387,20 @@ bool bootOwner(ProviderCase kind)
 			&& after.v1.picture==2 && after.firstFailure==N150_FAIL_SCANOUT_REVALIDATION
 			&& !session.mapping.hold(session.mapping.cookie) && session.release();
 	}
+	if (kind==ProviderLegacy || kind==ProviderNoQueue) {
+		PinnedCopyMemory mem;
+		const auto rc=allocatePinnedCopy(mem,session.mapping,0,session.policy(71),true);
+		n150_platform_status_v2 proof{};
+		assert(c->diagnosticsV2(&proof)==B_OK && n150_valid_platform_status_v2(proof));
+		return rc!=B_OK && !f.active && !f.entered && !f.commands && !f.dataLive && !f.slLive
+			&& !publications && !ggttSet && !callbacks.original->epoch
+			&& callbacks.original->fault==10*BcsOriginal::Capture+BcsOriginal::Engine
+			&& proof.firstFailure==N150_FAIL_ENGINE_PARK_REJECTED
+			&& proof.dmaTransition==N150_DMA_NOT_STARTED && proof.gpuSubmission==N150_GPU_NONE
+			&& reg(0x2209c)==0x200 && reg(0x22234)==(kind==ProviderNoQueue ? 0u:1u)
+			&& reg(0x2229c)==(kind==ProviderLegacy ? 0u:8u)
+			&& session.release() && f.released && !f.power && !f.display;
+	}
 	if (kind==GuC || kind==WakeTimeout || kind==LostPark || kind==NoWriter) {
 		PinnedCopyMemory mem;
 		if (kind==NoWriter) gKernelShutdown=true;
@@ -2404,6 +2426,9 @@ bool bootOwner(ProviderCase kind)
 			&& proof.firstFailure==N150_FAIL_SCANOUT_REVALIDATION && session.release();
 	}
 	if (!runPair(session,PairOk)) return false;
+	if (callbacks.original->epoch!=71 || callbacks.original->fault
+		|| callbacks.original->graphics!=8 || callbacks.original->status!=1
+		|| reg(0x2229c)!=8 || reg(0x22234)!=1 || reg(0x2209c)!=0x200) return false;
 	n150_platform_status detail{};
 	assert(c->diagnostics(&detail)==B_OK);
 	if (kind==Gap) {
@@ -2796,7 +2821,8 @@ int main()
 	if (!coverageMatrix()) ok=false;
 	for (unsigned p=0;p<ProfileCount;++p)
 		if (!runProfile(Profile(p))) ok=false;
-	for (unsigned i=Cold;i<ProviderEnd;++i) {
+	for (unsigned i=Cold;i<=ProviderNoQueue;++i) {
+		if (i==ProviderEnd) continue;
 
 		const pid_t child=fork();
 		assert(child>=0);
