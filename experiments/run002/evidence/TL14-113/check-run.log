@@ -1,0 +1,17 @@
+TL13_LINKED_HOST_SESSIONS BCS0-host-tests.log 44 PASS TL13 44 sessions + TL12 control, 8 returns, 10 cancellations, 10 uncertain stores, 16 other refusals, 23 contradictions rejected
+TL14_CSB_HOST BCS0-host-tests.log 75 12 5 51 10 28 PASS TL14 version, build and SID, model only, 3 positive, 1 negative controls and 124 loss/mixing checks
+TL14_GT_HOST BCS0-host-tests.log 23 17 137
+TL13_K BCS0-host-tests.log PASS TL13 45 final permission and state checks, all 5 guarded stores withheld, no LOAD or release
+TL13_K BCS0-host-tests.log PASS TL13 EQ stayed pending, no LOAD or release
+TL13_K BCS0-host-tests.log PASS TL13 clock revocation before HWSTAM and GFX_MODE, no work
+TL13_K BCS0-host-tests.log PASS TL13 cold CSB 5 sessions, 2 invalid cursors left untouched, 98 contradictions rejected
+HOST_LOG BCS0-host-tests.log GGTT deadlines capture PASS
+TL13_LINKED_HOST_SESSIONS FULL-PROJECT-host-tests.log 44 PASS TL13 44 sessions + TL12 control, 8 returns, 10 cancellations, 10 uncertain stores, 16 other refusals, 23 contradictions rejected
+TL14_CSB_HOST FULL-PROJECT-host-tests.log 75 12 5 51 10 28 PASS TL14 version, build and SID, model only, 3 positive, 1 negative controls and 124 loss/mixing checks
+TL14_GT_HOST FULL-PROJECT-host-tests.log 23 17 137
+TL13_K FULL-PROJECT-host-tests.log PASS TL13 45 final permission and state checks, all 5 guarded stores withheld, no LOAD or release
+TL13_K FULL-PROJECT-host-tests.log PASS TL13 EQ stayed pending, no LOAD or release
+TL13_K FULL-PROJECT-host-tests.log PASS TL13 clock revocation before HWSTAM and GFX_MODE, no work
+TL13_K FULL-PROJECT-host-tests.log PASS TL13 cold CSB 5 sessions, 2 invalid cursors left untouched, 98 contradictions rejected
+HOST_LOG FULL-PROJECT-host-tests.log GGTT deadlines capture PASS
+RUN 52160273884 ATTEMPT 1 STEPS 16 ARTIFACTS 2 SOURCE 87e605b28c70a213e09511fd8c963a53cd8a0220 PASS
