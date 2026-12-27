@@ -51,12 +51,15 @@ public:
 			auto& x=result.submission;
 			const auto& image=*fMmio.fImage;
 			result.gt=image.gt;
+			result.ctl=image.ctl;
 			x.returnFault(image.fault);
 			// A later recovery failure must not overwrite an earlier
 			// submission or return failure. Early park precedes the writer.
 			if (image.gt.failed() && image.gt.phase<=GtFault::Seed
 				&& (!image.fault || image.fault==11 || image.fault==15 || image.fault==95))
 				x.fail(SubmissionTrace::Admission,SubmissionTrace::GtFault);
+			if (image.ctl.failed() && image.ctl.phase<=GtFault::Bind)
+				x.fail(SubmissionTrace::Admission,SubmissionTrace::Engine);
 			if (x.mode==SubmissionTrace::Legacy) {
 				result.coldSnapshot=image.coldSnapshot;
 				result.reset=image.reset;
@@ -74,6 +77,7 @@ public:
 						x.stage=SubmissionTrace::Admission;
 						x.reason=image.gt.failed() && image.fault==95 ? SubmissionTrace::GtFault
 							: image.switchFailure==BcsOriginal::Expired ? SubmissionTrace::Clock
+							: image.ctl.failed() && image.fault==95 ? SubmissionTrace::Engine
 							: image.switchFailure==BcsOriginal::Revoked ? SubmissionTrace::Owner
 							: image.switchFailure==BcsOriginal::Status ? SubmissionTrace::Queue
 							: image.switchFailure==BcsOriginal::Ring ? SubmissionTrace::RingMode
@@ -122,7 +126,7 @@ private:
 	NativeGpuMmio fMmio;
 	NativeCopyController fController;
 	uint64_t fEpoch=0;
-	bool fActive=false,fReady=false,fDevicesReleased=false;
+	bool fActive=false,fReady=false,fDevicesReleased=false,fClientClosed=false;
 };
 }
 #endif

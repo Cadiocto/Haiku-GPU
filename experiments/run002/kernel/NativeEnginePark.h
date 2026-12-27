@@ -52,6 +52,12 @@ private:
 	bool adopt(BcsOriginal&);
 	bool resetCopy(BcsOriginal&,uint64_t);
 	bool resetIdle() const;
+	bool resetState(GtFault::Phase) const;
+	bool fBcsMapped=false;
+	mutable bool fOwnsRequest=false;
+	mutable bool fDomainPending=false;
+	mutable bool fAwaitReady=false;
+	bool fClearing=false;
 	TopologyFuseWords fFuse{};
 	bool map(DmaRange,uint32_t,bool);
 	uint32_t read(uint32_t) const;

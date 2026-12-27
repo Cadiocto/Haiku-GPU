@@ -4,7 +4,15 @@
 #include "PrivatePpgtt.h"
 #include "TransitionClock.h"
 namespace n150_copy {
-struct GtFault;
+struct BcsOriginal;
+// The session owns all three read-only regions until release returns.
+// A null image is permitted only for an unactivated, no-work lease.
+struct ClosingView {
+	const BcsOriginal* image=nullptr;
+	const volatile uint32_t* gt=nullptr;
+	const volatile uint32_t* bcs=nullptr;
+	const volatile uint32_t* domain=nullptr;
+};
 struct NativePowerOwner {
 	TransitionClock* cookie;
 	// Separate PCI/PM owner of this BAR0 and epoch. Never derived from a
@@ -27,12 +35,12 @@ public:
 	int32_t acquire(DmaRange regs,uint64_t epoch,NativeWakeProfile);
 	bool held(uint64_t epoch);
 	int32_t release(uint64_t epoch,bool knownIdle,
-		const volatile uint32_t* gt=nullptr,GtFault* fault=nullptr);
+		ClosingView view={});
 	bool quarantined() const { return fLost; }
 	TransitionClock& clock() { return fOwner.cookie ? *fOwner.cookie : fLocal; }
 private:
 	bool live() const;
-	bool step(unsigned,bool,const volatile uint32_t* gt=nullptr,GtFault* fault=nullptr);
+	bool step(unsigned,bool,ClosingView view={});
 	bool ack(unsigned,bool&);
 	bool readRegister(unsigned,uint32_t,uint32_t&) const;
 	bool writeRegister(unsigned,uint32_t,uint32_t);

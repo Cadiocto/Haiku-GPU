@@ -85,11 +85,15 @@ def check(name, rows, complete=False, *, rotate=None, polls=None, sid=B, line=le
         assert text.count('range ordinal=') == count and 'final_marker=seen' in text
         returned = 'ok' if 'HARDWARE_PASSED' in line else 'nonzero'
         assert f'exercise_return_marker={returned}' in text and 'elapsed_us=8128566' in text
+        if returned == 'ok':
+            assert 'format=renku_route_4\n' in text and evidence['telemetry']+'\n' in text
+            assert '\norigin tl=15 ' in text and '\nsubmission mode=execlists ' in text
     else:
         for forbidden in ('timing ', 'prepare ', 'final outcome=', 'grant ', 'range ', 'windows ', 'marker=seen'):
             assert forbidden not in text, (name, text)
     if tests <= 10:
         print('TL06', name, 'polls', polls, 'complete' if complete else 'incomplete')
+    return text
 
 
 # The ioctl and delayed output are exercised as production code. Compare
@@ -186,7 +190,19 @@ success = [f'KERN: n150_sid={B} n150_{row} end\n' for row in (
     'windows allowed=1 tried=1 first=64 selected=64 skip=none reserve=released',
     'grant source=kernel allocation=issued inventory=512 eligible=7 pages=7 ranges=1',
     'range ordinal=1 index=64 ' + ready)]
-check('synthetic success', success, True, line=good_ledger, evidence=good_views, count=1)
+# Keep the original TL06 synthetic success as a negative control. Despite
+# a complete proof row, missing both telemetry witnesses cannot certify it.
+check('unversioned success', success, line=good_ledger, evidence=good_views, count=1)
+build = '0123456789abcdef0123456789abcdef01234567'
+submission = ('mode=execlists init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 '
+              'sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1')
+origin = f'origin tl=15 build={build} sample=0 park={"0"*20} gt=11800000000 ctl=11800000000'
+good_views.update(telemetry=f'candidate_telemetry=15 build={build} sid={B}',
+                  submission_line=f'submission_v1=valid sid={B} {submission}')
+check('missing kernel witness', success, line=good_ledger, evidence=good_views, count=1)
+success[9:9] = [f'KERN: n150_sid={B} n150_{row} end\n' for row in (origin, 'submission '+submission)]
+route = check('synthetic success', success, True, line=good_ledger, evidence=good_views, count=1)
+assert origin+'\nsubmission '+submission+'\n' in route
 for old, new in (('pages=7', 'pages=0'), ('eligible=7', 'eligible=6'), ('inventory=512', 'inventory=0'),
                  ('allocation=issued', 'allocation=lost'), ('source=kernel', 'source=none'),
                  ('index=64', 'index=65'), ('ready checked=512', 'ready checked=511'),
@@ -202,15 +218,16 @@ print(f'PASS TL06 {tests} session checks, synthetic windows, no device access')
 prior=tests
 def proof_case(rows, valid=False, line=good_ledger, evidence=good_views):
     check('TL07 receipt', rows, valid, line=line, evidence=evidence, count=1)
-proof_case(success[:10]+success[11:])
-proof_case(success[:10]+success[10:11]+success[10:])
+proof, = [i for i, row in enumerate(success) if ' n150_proof ' in row]
+proof_case(success[:proof]+success[proof+1:])
+proof_case(success[:proof]+success[proof:proof+1]+success[proof:])
 proof_case(success+[f'KERN: n150_sid={B} n150_route stage=attach status=-3 end\n'])
 for old,new in (('load=1','load=0'),('load=1','load=2'),('restored=7','restored=6'),
                 ('limit=127','limit=64'), ('limit=127','limit=512'),('index=64','index=63'),
                 ('proved_us=10234568','proved_us=10234566'),('proved_us=10234568','proved_us=0'),
                 ('proved_us=10234568','proved_us=0x456'),('proved_us=10234568','proved_us=1 extra=1')):
     mutated = success.copy()
-    mutated[10] = mutated[10].replace(old,new)
+    mutated[proof] = mutated[proof].replace(old,new)
     assert mutated != success
     proof_case(mutated)
 for delta in (89999,90000,90001):

@@ -51,7 +51,7 @@ for case in Path(sys.argv[1]).read_text().split('TL13_CASE ')[1:]:
     row = f'cold csb_lo={lo} csb_hi={hi} eq_invalid={eq} mask_all={mask}'
     row += ' reset=0' if state in (12, 13) else ' reset=9'
     if state in (0, 1):
-        row += ' v=14'
+        row += ' v=15'
     assert route.splitlines().count(row) == raw.count(' n150_' + row + ' end') == 1
     if state in (12, 13):
         assert 'mode=legacy ' in ledger and 'binding=0.capture.csb' in ledger

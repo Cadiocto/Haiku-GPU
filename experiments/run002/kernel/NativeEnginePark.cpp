@@ -108,7 +108,11 @@ bool NativeEnginePark::powerState() const
 	// Gen12LP GEN12_RING_FAULT_REG is on the read-only GT page. No
 	// clearing of inherited or new faults, including during recovery.
 	const auto step=fGtPhase==GtFault::Park ? fImage.gt.returnStep:fGtPhase;
-	if (!fImage.gt.observe(step,read(GtFault::reg))) return false;
+	const bool gt=fImage.gt.observe(step,read(GtFault::reg));
+	// The initial cache park precedes the client BAR and activation.
+	// Sample both witnesses even if the other faults in the same interval.
+	const bool ctl=!fBcsMapped || resetState(step);
+	if (!gt || !ctl) return false;
 	const uint32_t guc=read(0xc000),dma=read(0xc314);
 	return guc!=UINT32_MAX && (guc&1) && dma!=UINT32_MAX && !(dma&1)
 		&& read(0x913c)==fFuse.geometryDss && read(0x9140)==fFuse.mediaDisable;
@@ -183,6 +187,7 @@ bool NativeEnginePark::saveOriginal(uint64_t e)
 	}
 	if (cold && !adopt(next)) return fImage.reject(O::Activate,O::Engine);
 	next.gt=fImage.gt;
+	next.ctl=fImage.ctl;
 	next.epoch=0;
 	fImage=next;
 	fImage.epoch=e;
@@ -190,10 +195,27 @@ bool NativeEnginePark::saveOriginal(uint64_t e)
 	fGtPhase=GtFault::Bind;
 	return true;
 }
+// Only under live forcewake and a mapped BCS0 page. Advance ownership
+// at *each* observation, before consulting time or another callback.
+// The right to clear bit 0 is lost as soon as it is observed deasserted.
+bool NativeEnginePark::resetState(GtFault::Phase step) const
+{
+	auto& guard=fImage.ctl;
+	const auto value=read(ResetGuard::reg);
+	if (!guard.observe(step,value,fOwnsRequest)) return false;
+	if (!(value&1u)) fOwnsRequest=false;
+	if (value&2u) fAwaitReady=false;
+	if ((value&3u)==1 && !fAwaitReady && !fClearing)
+		return guard.reject(step,ResetGuard::Unstable,value);
+	const auto domain=read(ResetGuard::domain);
+	if (!domain) { fDomainPending=false; return true; }
+	return (fDomainPending && domain==4)
+		|| guard.reject(step,ResetGuard::Domain,domain);
+}
 bool NativeEnginePark::resetIdle() const
 {
 	const auto msg=read(0x800c);
-	return !read(0x941c) && !(read(0x220d0)&5) && msg!=UINT32_MAX
+	return resetState(fGtPhase) && !fOwnsRequest && msg!=UINT32_MAX
 		&& !(msg&(msg>>16)&0x3e00);
 }
 // 46D4 BCS0 only, before any private translation. Linux i915
@@ -239,24 +261,42 @@ bool NativeEnginePark::resetCopy(BcsOriginal& image,uint64_t startTime)
 	};
 	// Once REQUEST has been observed clear, no later observation may
 	// restore our ownership. Never clear another actor's request.
-	bool ownsRequest=false;
+	auto& guard=fImage.ctl;
+	const auto stable=[&](uint32_t bits) {
+		if (!resetState(fGtPhase)) return false;
+		return (guard.raw&7)==bits || guard.reject(fGtPhase,ResetGuard::Unstable,guard.raw);
+	};
 	const auto poll=[&](uint32_t reg,uint32_t mask,uint32_t expected,unsigned us) {
 		const auto start=fClock.last();
 		for (unsigned i=0;i<kPolls;++i) {
 			if (!powered()) return false;
-			const uint32_t v=read(reg);
-			if (!wait.sample() || fClock.last()-start>=us) {
+			// powered() includes a checked CTL read. Never use a second
+			// unclassified read as the basis for cancellation.
+			const uint32_t v=reg==ctl ? guard.raw:read(reg);
+			if (reg==gdrst && v && (!fDomainPending || v!=blt))
+				return guard.reject(fGtPhase,ResetGuard::Domain,v);
+			if (v==UINT32_MAX) return false;
+			if (reg==gdrst && !v) fDomainPending=false;
+			if (reg==ctl && expected==2 && (v&2)) fAwaitReady=false;
+			const bool timely=wait.sample() && fClock.last()-start<us;
+			// Observe again immediately after the clock callback, including
+			// the completion of BOTH GDRST rounds and deadline crossings.
+			if (!powerState()) return false;
+			if (!timely) {
+				if (reg==gdrst && fDomainPending)
+					guard.reject(fGtPhase,ResetGuard::Domain,blt);
 				fImage.switchFailure=O::Expired;
 				return false;
 			}
-			if (v==UINT32_MAX || (reg==ctl && (v&4)) || (reg==gdrst && (v&~blt))) return false;
-			if (reg==ctl && expected==2) {
-				if (!ownsRequest && (v&1)) return false;
-				ownsRequest=bool(v&1);
+			if ((v&mask)==expected) {
+				if (reg==ctl && (guard.raw&mask)!=expected)
+					return guard.reject(fGtPhase,ResetGuard::Unstable,guard.raw);
+				return true;
 			}
-			if ((v&mask)==expected) return true;
 			snooze(kDelayUs);
 		}
+		if (reg==gdrst && fDomainPending)
+			guard.reject(fGtPhase,ResetGuard::Domain,blt);
 		fImage.switchFailure=O::Expired;
 		return false;
 	};
@@ -273,29 +313,32 @@ bool NativeEnginePark::resetCopy(BcsOriginal& image,uint64_t startTime)
 	}
 	phase(1);
 	if (!mode || !stop || !request || !domain || !permit()
-		|| !unmodified() || *mode!=image.graphics || (*request&5) || *domain || !quiet()) return false;
+		|| !unmodified() || *mode!=image.graphics || !resetIdle()) return false;
 	fImage.adoption=O::Issued;
 	fImage.switchFailure=O::Status;
 	phase(2);
 	if (!(image.graphics&prefetch)) *mode=(prefetch<<16)|prefetch;
 	const auto halted=image.graphics|prefetch;
 	if (!poll(gfx,UINT32_MAX,halted,1000) || !permit() || !unmodified()
-		|| *mode!=halted || !quiet() || *domain || (*request&5)) return false;
+		|| *mode!=halted || !resetIdle()) return false;
 	phase(3);
 	// READY is the acknowledgement. Never take over a pending request.
-	const auto initial=*request&7;
-	if (initial&5) return false;
-	ownsRequest=!(initial&2);
-	if (ownsRequest) *request=0x10001;
+	if (!resetIdle()) return false;
+	fOwnsRequest=!(guard.raw&2);
+	fAwaitReady=fOwnsRequest;
+	if (fOwnsRequest) *request=0x10001;
 	if (!poll(ctl,6,2,700)) {
 		// Cancel only our still-pending, unambiguous timed-out handshake.
 		// No GDRST was posted. Keep the primary failure and quarantine.
 		const auto first=fImage.switchFailure;
-		if (ownsRequest && first==O::Expired && permit() && quiet() && unmodified()
-			&& *mode==halted && !*domain && (*request&7)==1) {
+		const auto last=guard.raw;
+		if (fAwaitReady && fOwnsRequest && first==O::Expired && permit()
+			&& quiet() && unmodified() && *mode==halted && stable(1) && fOwnsRequest) {
+			fClearing=true;
 			*request=0x10000;
 			(void)poll(ctl,5,0,700);
 		}
+		if (first==O::Expired) guard.reject(fGtPhase,ResetGuard::Unstable,last);
 		fImage.switchFailure=first;
 		return false;
 	}
@@ -338,37 +381,47 @@ bool NativeEnginePark::resetCopy(BcsOriginal& image,uint64_t startTime)
 	// Only the confirmed first reset may also have cleared READY.
 	for (unsigned round=0;round<2;++round) {
 		phase(4+round);
-		if (!permit() || !quiet() || *domain) return false;
+		if (!permit() || !quiet() || !resetState(fGtPhase)) return false;
 		if (!round) {
 			if (!unmodified() || *mode!=halted) return false;
 		} else {
 			if (!resetImage(false)) return false;
 		}
-		const auto bits=*request&7;
+		if (!resetState(fGtPhase)) return false;
+		const auto bits=guard.raw&7;
 		auto& obs=fImage.reset;
 		(round ? obs.ctl2:obs.ctl1)=bits;
 		obs.valid|=1u<<round;
-		if ((bits!=3 && bits!=2 && !(round && !bits)) || (!ownsRequest && (bits&1))
-			|| !quiet() || *domain || (*request&7)!=bits) return false;
-		ownsRequest=bool(bits&1);
+		if (bits!=3 && bits!=2 && !(round && !bits))
+			return guard.reject(fGtPhase,ResetGuard::Unstable,guard.raw);
+		if (!quiet() || !stable(bits)) return false;
+		fDomainPending=true;
 		*domain=blt;
-		if (!poll(gdrst,UINT32_MAX,0,2000)) return false;
-		const auto ack=*request&7;
-		if (!ownsRequest && (ack&1)) return false;
-		ownsRequest=bool(ack&1);
+		if (!poll(gdrst,UINT32_MAX,0,2000) || fDomainPending
+			|| !resetState(fGtPhase)) return false;
 	}
 	phase(6);
 	const auto since=fClock.last();
 	for (unsigned n=0;fClock.last()-since<50;++n) {
 		if (n==128 || !wait.sample()) { fImage.switchFailure=O::Expired; return false; }
+		if (!powerState()) return false;
 		snooze(kDelayUs);
 	}
-	if (!permit() || *domain || !quiet()) return false;
-	const auto finalCtl=*request&7;
-	if ((finalCtl&4) || (!ownsRequest && (finalCtl&1)) || (*request&7)!=finalCtl) return false;
+	if (!permit() || !quiet() || !resetState(fGtPhase)) return false;
+	const auto finalCtl=guard.raw&7;
+	if (!stable(finalCtl)) return false;
 	phase(7);
-	if (finalCtl&1) *request=0x10000;
-	if (!poll(ctl,5,0,700) || !permit() || !resetIdle() || !quiescent(0,false)) return false;
+	if (fOwnsRequest) {
+		fClearing=true;
+		*request=0x10000;
+	}
+	if (!poll(ctl,5,0,700)) {
+		if (fImage.switchFailure==O::Expired)
+			guard.reject(fGtPhase,ResetGuard::Unstable,guard.raw);
+		return false;
+	}
+	fClearing=false;
+	if (!permit() || !resetIdle() || !quiescent(0,false)) return false;
 	// Only confirmed reset may clear the inherited disabled objects.
 	// Keep the firmware snapshot separate. Never adopt another nonzero
 	// HWS, SQ, ring base or arbitrary cursor. Pin before reasserting STOP.
@@ -451,7 +504,7 @@ bool NativeEnginePark::adopt(BcsOriginal& image)
 		|| !wait.sample() || !fAdmit(fEpoch) || !neighbours() || !unchanged()
 		|| read(0x22234)!=image.status || *mask!=image.workingMask || read(reg)!=image.graphics) {
 		fLost=true;
-		if (fImage.gt.failed()) return false;
+		if (fImage.gt.failed() || fImage.ctl.failed()) return false;
 		fImage.switchFailure=O::Preimage;
 		return fImage.reject(O::Activate,O::Hws);
 	}
@@ -654,11 +707,13 @@ bool NativeEnginePark::begin(const NativeScanoutInfo& scan,uint64_t epoch,bool (
 	fPresent=7u|(topo.vcsPresent(2)?8u:0)|(topo.vecsPhysical?16u:0);
 	status.engines=fPresent;
 	status.phase=N150_GUC;
+	if (!map(bar,kEngines[0].base,true)) return fail();
+	fBcsMapped=true;
 	if (!safe()) return fail();
 	for (unsigned i=0;i<5;++i) {
 		if (!(fPresent&(1u<<i))) continue;
 		status.failedEngine=i+1;
-		if (!map(bar,kEngines[i].base,true)) return fail();
+		if (i && !map(bar,kEngines[i].base,true)) return fail();
 		if (i>=2) {
 			status.phase=N150_MEDIA_WAKE;
 			if (!ack(read(kEngines[i].ack),false)) return fail();
@@ -739,6 +794,7 @@ bool NativeEnginePark::finish()
 	}
 	while (fCount) {
 		if (delete_area(fPages[fCount-1].area)!=B_OK) return false;
+		if (fPages[fCount-1].offset==0x22000) fBcsMapped=false;
 		--fCount;
 	}
 	if (verifyStop && fSealed && fOriginalMode && fImage.adoption==BcsOriginal::Confirmed)

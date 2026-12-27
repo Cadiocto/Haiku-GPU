@@ -38,11 +38,11 @@ for case in options.trace.read_text().split('TL13_CASE ')[1:]:
     ledger, raw, main, early, route = verify.data
     tag = row(main, 'candidate_telemetry=')
     sid = tag.partition(' sid=')[2].strip()
-    assert tag == f'candidate_telemetry=14 build={build} sid={sid}\n'
+    assert tag == f'candidate_telemetry=15 build={build} sid={sid}\n'
     origin = row(raw, ' n150_origin ')
-    assert f'n150_origin tl=14 build={build} sample=2 park=1f' in origin and origin.endswith(' end\n')
+    assert f'n150_origin tl=15 build={build} sample=2 park=1f' in origin and origin.endswith(' end\n')
     cold, csb = row(raw, ' n150_cold '), row(raw, ' n150_csb ')
-    assert ' reset=9 v=14 ' in cold
+    assert ' reset=9 v=15 ' in cold
     expected = 'HARDWARE_PASSED' if good else 'QUARANTINED'
     assert validate(main, early, route, raw, expected_build=build) == expected
     reject(lambda: validate(main, early, route, raw, expected_build=other))
@@ -59,10 +59,10 @@ for case in options.trace.read_text().split('TL13_CASE ')[1:]:
         return frame.split(' n150_sid=')[1].split(' n150_', 1)[1].removesuffix(' end\n')+'\n'
 
     changes = [
-        [(csb, '')], [(cold, cold.replace(' reset=9 v=14 ', ' '))],
-        [(csb, ''), (cold, cold.replace(' reset=9 v=14 ', ' '))],
+        [(csb, '')], [(cold, cold.replace(' reset=9 v=15 ', ' '))],
+        [(csb, ''), (cold, cold.replace(' reset=9 v=15 ', ' '))],
         [(cold, '')], [(cold, ''), (csb, '')], [(origin, '')],
-        [(origin, origin*2)], [(origin, origin.replace('tl=14', 'tl=13'))],
+        [(origin, origin*2)], [(origin, origin.replace('tl=15', 'tl=13'))],
         [(origin, origin.replace('sample=2', 'sample=1'))],
         [(origin, origin.replace(build, other))],
         [(origin, origin.replace(sid, sid[::-1]))], [(csb, csb.replace(sid, sid[::-1]))],
@@ -84,7 +84,7 @@ for case in options.trace.read_text().split('TL13_CASE ')[1:]:
             reject(lambda: refusal(log, sid, expected_build=build))
         checks += 1
     for altered in ('', tag*2, tag.replace(sid, sid[::-1]), tag.replace(build, other),
-                    tag.replace('=14 ', '=13 '), tag.replace(build, '0'*40)):
+                    tag.replace('=15 ', '=13 '), tag.replace(build, '0'*40)):
         for early_copy, final_copy in ((tag, altered), (altered, tag), (altered, altered)):
             report, first, witness = verify.capture(raw, early_tag=early_copy, final_tag=final_copy)
             assert 'route_capture=incomplete' in witness
@@ -93,8 +93,8 @@ for case in options.trace.read_text().split('TL13_CASE ')[1:]:
     if good and cursor == 0x707:
         # Construct the exact pre-TL14 text. Unknown provenance is not
         # evidence of historical origin, even after simultaneous loss.
-        old = raw.replace(origin, '').replace(csb, '').replace(' reset=9 v=14 ', ' ')
-        witness = route.replace(replica(origin), '').replace(replica(csb), '').replace(' reset=9 v=14\n', '\n')
+        old = raw.replace(origin, '').replace(csb, '').replace(' reset=9 v=15 ', ' ')
+        witness = route.replace(replica(origin), '').replace(replica(csb), '').replace(' reset=9 v=15\n', '\n')
         copies = [x.replace(tag, '') for x in (main, early, witness)]
         reject(validate, *copies, old)
         assert 'route_capture=incomplete' in verify.capture(old, early_tag='', final_tag='')[2]
@@ -104,5 +104,5 @@ for case in options.trace.read_text().split('TL13_CASE ')[1:]:
 
 if options.strict:
     assert positive == {0x7007, 0x0707, 7} and negative
-print('PASS TL14 version, build and SID, model only,', len(positive), 'positive,',
+print('PASS TL15 version, build and SID, model only,', len(positive), 'positive,',
       len(negative), 'negative controls and', checks, 'loss/mixing checks')

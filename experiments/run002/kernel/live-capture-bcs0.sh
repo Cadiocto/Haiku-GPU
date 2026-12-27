@@ -240,6 +240,41 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			fi
 			[ "$returned" != ok ] || [ "$tag" = 118 ]
 		)
+		# Fixed-width RESET_CTL. Kind 7 reports the independent GDRST word.
+		n150_ctl_valid() (
+			[ "${#ctl}" = 11 ] || return 1
+			case "$ctl" in *[!0-9a-f]*) return 1 ;; esac
+			tag=${ctl%????????}
+			step=${tag#?}
+			raw=${ctl#???}
+			case "$ctl" in
+				00000000000) [ "$sample:$attempt" = 0:0 ] || return 1 ;;
+				*)
+					case "$step" in 0[1-9]|1[0-8]) ;; *) return 1 ;; esac
+					case "$tag:$raw" in
+						7??:00000000) return 1 ;;
+						7??:*|5??:00000000|60[3-6]:*[012389ab]) ;;
+						4??:ffffffff) ;;
+						???:ffffffff) return 1 ;;
+						2??:*[4567cdef]|3??:*[139b]|1??:*[028a]|10[3-6]:*[139b]) ;;
+						*) return 1 ;;
+					esac ;;
+			esac
+			case "$tag:$attempt" in
+				[2-7]0?:1|[2-7]1[01]:1|?1[23]:0) return 1 ;;
+			esac
+			case "$sample:$tag" in
+				1:[2-7]01|2:[2-7]0[1-7]) return 1 ;;
+			esac
+			case "$claims:$tag:$stage:$1" in
+				0:*|1:118:*|1:117:release:*|1:[2-7]18:release:candidate_execution=QUARANTINED) ;;
+				*) return 1 ;;
+			esac
+			if [ "$mode:$reason" = leg_init:engine ]; then
+				case "$tag" in [2-7]0[1-8]) ;; *) return 1 ;; esac
+			fi
+			[ "$returned" != ok ] || [ "$tag" = 118 ]
+		)
 		# Compare the read-only, session-bound snapshot with the terminal
 		# kernel record. Whitelist both copies before printing anything.
 		n150_submission_summary() (
@@ -248,8 +283,8 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			IFS=' '
 			input=$1
 			# The first call validates the CLI before syslog is available.
-			# Only the kernel pass can cross-check the actual GT observation.
-			gt=${2-}
+			# Only the kernel pass can cross-check the GT and RESET_CTL observations.
+			gt=${2-} ctl=${3-}
 			set -- $input
 			[ "$#" = 16 ] || return 1
 			mode=${1#mode=} init=${2#init_stop=} stage=${3#stage=} reason=${4#reason=}
@@ -319,7 +354,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					case "$v3_line" in *' dma_transition=RESTORED '*) ;; *) return 1 ;; esac ;;
 			esac
 			if [ -n "$gt" ]; then
-				n150_job_results "$@" && n150_gt_valid "$1" || return 1
+				n150_job_results "$@" && n150_gt_valid "$1" && n150_ctl_valid "$1" || return 1
 			elif [ "$reason" = gt_fault ]; then
 				[ -n "$telemetry" ] || return 1
 			fi
@@ -373,7 +408,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					case "$v3_line" in *' dma_transition=NOT_STARTED '*) ;; *) return 1 ;; esac
 					case "$reason:${fault-}" in
 						binding:activate.hws|binding:activate.sq|binding:activate.csb) ;;
-						mode_changed:activate.engine|queue:activate.engine|ring_mode:activate.engine|owner:activate.engine|clock:activate.engine|gt_fault:activate.engine) ;;
+						mode_changed:activate.engine|queue:activate.engine|ring_mode:activate.engine|owner:activate.engine|clock:activate.engine|gt_fault:activate.engine|engine:activate.engine) ;;
 						*) return 1 ;;
 					esac ;;
 				leg_exec)
@@ -404,10 +439,10 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		)
 		# Validate the producer expectation independently of any CSB rows.
 		n150_telemetry_valid() (
-			build=${telemetry#candidate_telemetry=14 build=}
+			build=${telemetry#candidate_telemetry=15 build=}
 			build=${build%% *}
 			case "$build" in *[!0-9a-f]*|0000000000000000000000000000000000000000) return 1 ;; esac
-			[ "${#build}" = 40 ] && [ "$telemetry" = "candidate_telemetry=14 build=$build sid=$session" ]
+			[ "${#build}" = 40 ] && [ "$telemetry" = "candidate_telemetry=15 build=$build sid=$session" ]
 		)
 		# Match all public fields of the one-shot kernel result. A final
 		# marker alone, even from this boot, does not certify a report.
@@ -638,10 +673,10 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				expected=$(n150_expect_final "$ledger_line") || return 1
 				n150_expect_views || return 1
 			fi
-			origin= sample= build= gt=
+			origin= sample= build= gt= ctl=
 			if [ -n "$telemetry" ]; then
 				n150_telemetry_valid && [ -n "$submission_line" ] || return 1
-				build=${telemetry#candidate_telemetry=14 build=}
+				build=${telemetry#candidate_telemetry=15 build=}
 				build=${build%% *}
 			fi
 			state=enter panel_rows=0 panel_problem=0 proof= submission= cold= csb=
@@ -720,8 +755,8 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					'n150_origin '*)
 						[ "$state" = origin ] || return 1
 						set -- $body
-						[ "$#" = 6 ] || return 1
-						sample=${4#sample=} park=${5#park=} gt=${6#gt=}
+						[ "$#" = 7 ] || return 1
+						sample=${4#sample=} park=${5#park=} gt=${6#gt=} ctl=${7#ctl=}
 						[ "${#park}" = 20 ] && [ "${#gt}" = 11 ] || return 1
 						case "$park" in *[!0-9a-f]*) return 1 ;; esac
 						case "$park" in
@@ -739,12 +774,12 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							0:00*|1:*|2:1f[23][023]*) ;;
 							*) return 1 ;;
 						esac
-						origin="origin tl=14 build=$build sample=$sample park=$park gt=$gt"
+						origin="origin tl=15 build=$build sample=$sample park=$park gt=$gt ctl=$ctl"
 						[ "$body" = "n150_$origin" ] || return 1
 						state=submission ;;
 					'n150_submission '*)
 						[ "$state" = submission ] || return 1
-						submission=$(n150_submission_summary "${body#n150_submission }" "$gt") || return 1
+						submission=$(n150_submission_summary "${body#n150_submission }" "$gt" "$ctl") || return 1
 						state=timing ;;
 					'n150_cold '*)
 						[ "$state" = timing ] && [ -z "$cold" ] || return 1
@@ -756,10 +791,10 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 						esac
 						set -- $body
 						ver= reset_phase=
-						if [ "$#" = 7 ] && [ "$7" = v=14 ]; then
+						if [ "$#" = 7 ] && [ "$7" = v=15 ]; then
 							case "$submission" in 'submission mode=leg_'*) ;; *) return 1 ;; esac
 							[ "$sample" = 2 ] && [ "$6" = reset=9 ] || return 1
-							ver=' v=14'
+							ver=' v=15'
 							reset_phase=' reset=9'
 							state=csb
 						elif [ "$#" = 6 ]; then
@@ -925,7 +960,9 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			[ "$bound" = 1 ] && [ "$state" = range ] && [ "$count" = "$ranges" ] || return 1
 			if [ "$returned" = ok ]; then
 				case "$prepare" in 'prepare reason=ready preflight=ready ggtt=ready '*|'prepare reason=ready preflight=ready ggtt=leased '*) ;; *) return 1 ;; esac
-				n150_success_proof || return 1
+				# Removing both telemetry declarations and the complete submission
+				# must not turn a damaged positive receipt into a legacy success.
+				[ -n "$origin" ] && n150_success_proof || return 1
 			fi
 			printf '%s\n' 'route=exercise_enter' "route=exercise_return status=$status" \
 				"${expected#n150_}" "$failure" "$prepare"

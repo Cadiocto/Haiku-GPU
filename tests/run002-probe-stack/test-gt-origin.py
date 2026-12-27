@@ -24,7 +24,7 @@ def case(state):
 
 def field(text):
     row, = [line for line in text.splitlines() if ' n150_origin ' in line]
-    return re.search(r' gt=[0-9a-f]{11}(?= end$)', row)[0]
+    return re.search(r' gt=[0-9a-f]{11}(?= ctl=)', row)[0]
 
 
 def check(session, fragment, valid=False, *, change=None, changes=()):

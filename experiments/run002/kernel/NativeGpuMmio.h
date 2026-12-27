@@ -203,10 +203,15 @@ private:
 	// A platform park can observe the shared fault before this view
 	// gets another read. Preserve the earlier reason on a failed retry.
 	bool failReturn(Trace::Stage stage,Trace::Reason fallback) {
-		return fSubmit.fail(stage,fImage && fImage->gt.failed() ? Trace::GtFault:fallback);
+		return fSubmit.fail(stage,fImage && fImage->gt.failed() ? Trace::GtFault
+			: fImage && fImage->ctl.failed() ? Trace::Engine:fallback);
 	}
 	uint32_t fInitialSq[16]{},fExpectedSq[16]{};
 	uint32_t fEntryStatus=0;
+	// Only read-only UC observers survive client close and cache rollback.
+	void* fWatch=nullptr;
+	void* fDomain=nullptr;
+	int32_t fWatchArea=-1,fDomainArea=-1;
 	void* fGuc=nullptr;
 	int32_t fGucArea=-1;
 	bool firmwareIdle() const;

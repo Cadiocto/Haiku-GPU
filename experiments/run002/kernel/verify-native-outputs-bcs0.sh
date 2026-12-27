@@ -85,9 +85,9 @@ if grep -Eq 'render_service/v1|misc/n150_render|NativeRenderService|RcsStage|Run
 fi
 require_symbol n150_platform_46d4_contract modules
 require_string n150_platform_46d4_contract 'generic/n150_platform_46d4_contract/report/v3'
-require_string n150_platform_46d4_contract 'generic/n150_platform_46d4_contract/v8'
-require_string n150_offscreen_review 'generic/n150_offscreen_review/candidate_46d4_profile/v7'
-require_string n150_offscreen_review 'generic/n150_platform_46d4_contract/v8'
+require_string n150_platform_46d4_contract 'generic/n150_platform_46d4_contract/v9'
+require_string n150_offscreen_review 'generic/n150_offscreen_review/candidate_46d4_profile/v8'
+require_string n150_offscreen_review 'generic/n150_platform_46d4_contract/v9'
 require_string intel_extreme_n150_candidate 'generic/n150_display_owner/v7'
 require_symbol n150_display_owner modules
 require_string n150_display_owner 'renku/n150/scanout-gate/v3'
@@ -110,11 +110,11 @@ require_string n150_offscreen_review 'n150_scan4 z='
 require_string n150_offscreen_review 'n150_proof load='
 source_sha=$(git -C "$repo" rev-parse --verify 'HEAD^{commit}')
 test "${GITHUB_SHA:-$source_sha}" = "$source_sha"
-require_string n150_offscreen_review "n150_origin tl=14 build=$source_sha sample="
-require_string n150_offscreen_review 'gt=%u%02u%08x end'
+require_string n150_offscreen_review "n150_origin tl=15 build=$source_sha sample="
+require_string n150_offscreen_review 'gt=%u%02u%08x ctl=%u%02u%08x end'
 require_string n150_offscreen_review 'gt_fault'
 require_string n150-candidate-report 'gt_fault'
-require_string n150-candidate-report "candidate_telemetry=14 build=$source_sha sid="
+require_string n150-candidate-report "candidate_telemetry=15 build=$source_sha sid="
 require_string n150_offscreen_review 'n150_submission mode='
 require_string n150_offscreen_review 'legacy_unsupported'
 require_string n150_offscreen_review 'generic/n150_offscreen_review/candidate_submission/v1'

@@ -107,6 +107,49 @@ struct GtFault {
 		return finalAck && kind==Clean && phase==Close && !(raw&1u) && (seen&need)==need;
 	}
 };
+// Independent, sticky BCS0 reset record. No MMIO addresses or tickets
+// survive in this wire diagnostic. Only NativeEnginePark owns REQUEST.
+// A clean reading cannot undo a prior failure (even during recovery).
+struct ResetGuard {
+	using Phase=GtFault::Phase;
+	enum Kind : uint32_t { Absent, Clean, Cat, Foreign, Unreadable,
+		Unavailable, Unstable, Domain };
+	static constexpr uint32_t reg=0x220d0,domain=0x941c;
+	uint32_t kind=Absent,phase=0,raw=0,seen=0;
+	bool finalAck=false;
+	bool failed() const { return kind>=Cat; }
+	bool reject(Phase where,Kind reason,uint32_t value) {
+		if (!failed()) {
+			kind=reason;
+			phase=where;
+			raw=value;
+		}
+		return false;
+	}
+	bool observe(Phase where,uint32_t value,bool owned=false) {
+		if (failed()) return false;
+		if (kind==Absent) where=GtFault::Entry;
+		if (value==UINT32_MAX) return reject(where,Unreadable,value);
+		if (value&4u) return reject(where,Cat,value);
+		if ((value&1u) && !owned) return reject(where,Foreign,value);
+		kind=Clean;
+		phase=where;
+		raw=value;
+		seen|=1u<<where;
+		return true;
+	}
+	bool idle(Phase where,const volatile uint32_t* bcs,const volatile uint32_t* reset) {
+		if (!bcs || !reset) return reject(where,Unavailable,0);
+		if (!observe(where,bcs[(reg-0x22000)/4])) return false;
+		const auto v=reset[(domain-0x9000)/4];
+		return !v || reject(where,Domain,v);
+	}
+	bool complete(bool cold) const {
+		const uint32_t need=cold ? 0x7fffeu : 0x7fe06u;
+		return finalAck && kind==Clean && phase==GtFault::Close
+			&& !(raw&5u) && (seen&need)==need;
+	}
+};
 struct BcsOriginal {
 	enum Phase : uint32_t { Capture=1, Bind, Detach, Ggtt, Vtd, Resume, Cache, Free, Activate };
 	enum Fault : uint32_t { Image=1, Hws, Csb, Sq, Engine, Pte, Root, Stop };
@@ -117,6 +160,7 @@ struct BcsOriginal {
 	// authority. A prior submission error remains in SubmissionTrace.
 	mutable uint32_t fault=0;
 	mutable GtFault gt{};
+	mutable ResetGuard ctl{};
 	// Cold adoption is monotonic. graphics/status describe the *working*
 	// image. The B_KEEP_LOADED provider retains entry and retirement.
 	enum Adoption : uint32_t { None, Issued, Confirmed, Closed0, Closed1 };

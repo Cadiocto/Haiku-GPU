@@ -99,6 +99,22 @@ void dprintf(const char* fmt,...)
 #include <unistd.h>
 using namespace n150_copy;
 
+namespace ctl15 {
+static bool enabled;
+static bool externalReset();
+static bool watchMap(unsigned,void**,area_id&);
+static bool dropWatch();
+static void tick();
+static void leave();
+static void pin(bool);
+static void exclusive();
+static void step();
+static void mode();
+static void stop();
+static bool pending();
+static void complete();
+static void entry();
+}
 namespace gt14 {
 enum Case { Off, Clean, Prior, UnknownBefore, OldBits, Reset, Mode,
 	FirstWord, Descriptor, BeforeLoad, Pulse, AfterLoad, UnknownAfter,
@@ -408,8 +424,10 @@ static int32_t tracedScreen(uint64_t e,n150_screen_op op,bool recovery)
 	if (!recovery && op==N150_SCREEN_LEAVE) {
 		guard11::leave();
 		gt14::leave();
+		if (ctl15::enabled) ctl15::leave();
 	}
 	const auto r=actual->screen(e,op,recovery);
+	if (ctl15::enabled && r==N150_GATE_OK && op==N150_SCREEN_ENTER) ctl15::pin(recovery);
 	if (return12::enabled && recovery && r==N150_GATE_OK && op==N150_SCREEN_ENTER)
 		return12::observe(true);
 	if (r!=N150_GATE_OK || recovery) return r;
@@ -446,10 +464,11 @@ void modelPost()
 			assert(!resets && reg(0x2229c)==0x400 && (reg(0x2209c)&0x300)==0x300);
 			reg(0x220d0)=transition==ResetReady ? 1u:3u;
 		}
-		if (reg(0x941c) && transition!=ResetForeign) {
+		if (reg(0x941c) && transition!=ResetForeign && !ctl15::externalReset()) {
 			static bool stuck;
 			if (transition==ResetForeignLate && resets==1 && reg(0x941c)==8) return;
 			assert(reg(0x941c)==4);
+			if (ctl15::enabled && ctl15::pending()) return;
 			assert(reg(0x220d0)==3 || (owner107 && resets==1 &&
 				(((trial==LegacyCleared || transition==ResetRequestFinal) && !reg(0x220d0)) || (trial==InitialStop && reg(0x220d0)==2))));
 			if (stuck) return;
@@ -501,6 +520,7 @@ void modelPost()
 			reg(0x2229c)|=0x400;
 		}
 		gt14::change(gt14::Mode);
+		if (ctl15::enabled) ctl15::mode();
 		if (transition==StatusDrift) reg(0x22234)=1u<<30;
 		if (transition==ResetBadCursor) reg(0x223a0)=0x102;
 		if (owner107 && trial==LegacyCleared) reg(0x223a0)=0xf00f;
@@ -533,6 +553,7 @@ void modelPost()
 				&& ringTest::trial!=ringTest::Disabled && !ringTest::stopped) {
 				ringTest::stopped=true;
 				gt14::change(gt14::AtStop);
+				if (ctl15::enabled) ctl15::stop();
 				if (ringTest::transition==ringTest::CursorAtStop) reg(0x223a0)^=1u<<8;
 				if (ringTest::lateByte) {
 					// Observe the second CSB, nonce and pixel checks
@@ -859,6 +880,7 @@ status_t get_module(const char* name,module_info** out)
 				// Last callback before the second GDRST. The return
 				// value alone must not authorize the next store.
 				if (ok && resetRounds==1) gt14::change(gt14::Reset);
+				if (ok && ctl15::enabled) ctl15::exclusive();
 				if (ok && resetRounds==1 && transition>=ResetWakeLost) {
 					if (transition==ResetWakeLost) reg(0x130044)=0;
 					if (transition==ResetGucLost) reg(0xc000)=0;
@@ -1230,6 +1252,7 @@ int64_t system_time() {
 	}
 	guard11::tick();
 	gt14::tick();
+	if (ctl15::enabled) ctl15::tick();
 	// The mode write can post before EQ becomes invalid. No work
 	// may be published on a reset queue without that acknowledgement.
 	if ((ringTest::transition==ringTest::EqReset || ringTest::transition==ringTest::EqTimeout)
@@ -1296,6 +1319,10 @@ area_id map_physical_memory(const char*,uint64_t pa,size_t n,unsigned,unsigned p
 	}
 	if (actual && pa==0x9087f000) { *out=nativeGtt; return 990; }
 	if (boot!=Other && pa>=0x90000000 && pa<0x901e0000) {
+		if (ctl15::enabled && pa==0x90022000 && prot==B_KERNEL_READ_AREA) {
+			area_id result;
+			if (ctl15::watchMap(prot,out,result)) return result;
+		}
 		if (gt14::test && pa==0x9000c000) assert(prot==B_KERNEL_READ_AREA);
 		*out=&reg(pa-0x90000000); return 100+int((pa-0x90000000)>>12);
 	}
@@ -1335,6 +1362,7 @@ area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsig
 }
 status_t delete_area(area_id id)
 {
+	if (ctl15::enabled && id==995 && ctl15::dropWatch()) return B_BUSY;
 	if (actual && publications && !f.active && id==rejectCleanup) {
 		++cleanupErrors;
 		return B_BUSY;
@@ -1625,6 +1653,7 @@ static void advancePair()
 	exposeCompletion(job);
 	gt14::change(gt14::AfterLoad);
 	gt14::change(gt14::UnknownAfter);
+	if (ctl15::enabled) ctl15::complete();
 	if (loss==LossAtRetirement) changeContext();
 	f.gpuVisible=false;
 }
@@ -1964,6 +1993,7 @@ bool bootOwner(ProviderCase kind);
 #include "tl12-return.inc"
 #include "tl12-capture.inc"
 #include "tl14-gt.inc"
+#include "tl15-ctl.inc"
 
 static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 {
@@ -1991,6 +2021,7 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 	gt14::change(gt14::Prior);
 	gt14::change(gt14::UnknownBefore);
 	gt14::change(gt14::OldBits);
+	if (ctl15::enabled) ctl15::entry();
 	if (ringTest::transition==ringTest::EqReset || ringTest::transition==ringTest::EqTimeout) {
 		reg(0x22234)=0;
 		reg(0x2229c)=0x400;
@@ -2019,6 +2050,7 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		if (windows::test) windows::sample();
 		if (ggttClear==3) gt14::change(gt14::Third);
 		if (ggttClear==7 && gt14::test) gt14::returnStep();
+		if (ctl15::enabled) ctl15::step();
 		if (return12::enabled) return12::observe(false);
 		checkReturnOrder();
 		if (vaTest::mode==vaTest::Unposted && __builtin_popcount(windows::installed)==3
@@ -2103,9 +2135,21 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 	}
 	assert(runReport(0)==0);
 	if (gt14::test) return gt14::verify(rc,proof);
+	if (ctl15::enabled) return ctl15::verify(rc,proof);
 	if (ringTest::owner105) {
 		using namespace ringTest;
 		const bool revoked=transition==RevokeStop || transition==RevokeClock;
+		// Inherited faults now stop the first cache park, before discovery.
+		if (transition==ResetForeign || transition==ResetCat) {
+			assert(!actual->panel->nativeBcs && !f.commands && !f.active && !f.entered);
+			assert(!loads && !words && !publications && !ggttSet && !ggttClear && !reg(0x22550));
+			assert(!resetRounds && !switchWrites && !ledger.submitted && !ledger.verified);
+			assert(ledger.outcome==N150_BLOCKED && proof.firstFailure && f.released);
+			assert(!f.dataLive && !f.slLive && !reg(0x130044) && !reg(0xd84));
+			assert(transition==ResetForeign ? reg(0x941c)==8 : reg(0x220d0)==4);
+			panelClose(false);
+			return true;
+		}
 		const bool capturedBad=transition==ColdInvalid || transition==ColdMismatch;
 		const bool switched=transition!=BeforeChange && !revoked && !capturedBad && transition<ResetPending;
 		assert(switchWrites==unsigned(switched || transition==ResetBadCursor));
@@ -2874,6 +2918,7 @@ static void runReturnTrials()
 int main()
 {
 	setvbuf(stdout,nullptr,_IONBF,0);
+	if (getenv("TL15_CTL")) return ctl15::run();
 	if (getenv("TL13_OWNER105")) {
 		using namespace ringTest;
 		unsigned count=0;

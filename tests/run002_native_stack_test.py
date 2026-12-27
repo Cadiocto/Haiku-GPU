@@ -32,8 +32,8 @@ class NativeStack(unittest.TestCase):
             return value.encode("ascii") + b"\0"
         provider = declaration("CandidatePlatformContract.h", "RENKU_N150_PLATFORM_CONTRACT")
         profile = declaration("CandidateBootProfile.h", "RENKU_N150_BOOT_PROFILE")
-        self.assertEqual(provider, audit.PLATFORM + b"8\0")
-        self.assertEqual(profile, audit.PROFILE + b"7\0")
+        self.assertEqual(provider, audit.PLATFORM + b"9\0")
+        self.assertEqual(profile, audit.PROFILE + b"8\0")
         audit.private_versions(provider + profile, provider)
         for index, value in enumerate((provider, profile, provider)):
             previous = value[:-2] + bytes([value[-2] - 1, 0])

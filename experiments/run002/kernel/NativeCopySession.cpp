@@ -195,6 +195,9 @@ int32_t NativeCopySession::stop()
 		if (fMmio.fImage && fMmio.fImage->gt.failed()
 			&& fMmio.fImage->gt.phase<=GtFault::Bind)
 			fMmio.fSubmit.fail(SubmissionTrace::Admission,SubmissionTrace::GtFault);
+		if (fMmio.fImage && fMmio.fImage->ctl.failed()
+			&& fMmio.fImage->ctl.phase<=GtFault::Bind)
+			fMmio.fSubmit.fail(SubmissionTrace::Admission,SubmissionTrace::Engine);
 		fMmio.failReturn(SubmissionTrace::Release,SubmissionTrace::ReleaseFailed);
 		fDma.reportFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_CLEANUP_FAILED,status);
 		fDma.reportCleanup(status);
@@ -210,11 +213,16 @@ int32_t NativeCopySession::stop()
 		// No GT read is allowed after dropping the GT request. Carry
 		// only the read-only view through cache rollback. An early
 		// refusal before activation still permits a no-work unwind.
-		auto* gt=fMmio.fImage && fMmio.fImage->epoch ? &fMmio.fImage->gt:nullptr;
-		if (status==B_OK) status=fMmio.closeDevice(gt!=nullptr);
+		const auto* image=fMmio.fImage && fMmio.fImage->epoch ? fMmio.fImage:nullptr;
+		if (status==B_OK && !fClientClosed) {
+			status=fMmio.closeDevice(image!=nullptr);
+			fClientClosed=status==B_OK;
+		}
 		if (status==B_OK) status=fCache.close();
-		if (status==B_OK) status=fWake.release(fEpoch,true,
-			static_cast<const volatile uint32_t*>(fMmio.fGuc),gt);
+		if (status==B_OK) status=fWake.release(fEpoch,true,{image,
+			static_cast<const volatile uint32_t*>(fMmio.fGuc),
+			static_cast<const volatile uint32_t*>(fMmio.fWatch),
+			static_cast<const volatile uint32_t*>(fMmio.fDomain)});
 		if (status==B_OK) status=fMmio.dropGt();
 		const bool safe=fDma.leave(fEpoch,true);
 		if (status!=B_OK || !safe) return retained(status!=B_OK ? status:B_BUSY);
@@ -223,7 +231,7 @@ int32_t NativeCopySession::stop()
 	// Release the platform last and only once the final pin is discharged.
 	if (!fDma.release()) return retained(B_BUSY);
 	fDma.reportCleanup(B_OK);
-	fEpoch=0; fActive=false; fDevicesReleased=false;
+	fEpoch=0; fActive=false; fDevicesReleased=false; fClientClosed=false;
 	return B_OK;
 }
 }

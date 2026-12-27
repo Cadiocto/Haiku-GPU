@@ -34,13 +34,13 @@ def model_session(case):
     frames.extend(r for r in rows if r.startswith('n150_sid='))
     syslog = ''.join('KERN: ' + r + '\n' for r in frames)
 
-    extension = ' submission=v1' if ledger.startswith('submission_v1=') else ''
-
     # Use the independent CLI declaration emitted by the model binary,
     # never infer a build or protocol version from the log under test.
     client = ''.join(r + '\n' for r in rows if r.startswith('candidate_telemetry='))
 
-    def capture(raw, cli=ledger, *, early_tag=client, final_tag=client):
+    def capture(raw, cli=ledger, *, early_tag=client, final_tag=client,
+                extended=ledger.startswith('submission_v1=')):
+        extension = ' submission=v1' if extended else ''
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
             for name, body in [('n150-report', 'cat probe'),

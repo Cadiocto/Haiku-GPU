@@ -37,13 +37,17 @@ fi
     "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsContext,GgttReservation,BcsPollingBinding}.cpp \
     "$vendor" "$tmp/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=geteuid -o "$tmp/flow"
 }
-unset TL13_OWNER105 TL14_GT TL14_OWNER107 TL13_CLOCK TL13_COLD TL13_WAIT TL11_SUBMIT TL12_RETURN TL12_CAPTURE TL10_RETURN TL09_COLD TL04_JOIN_ONLY TL05_WINDOW_ONLY TL06_VA_ONLY TL06_RECOVERY TL07_SESSION_ONLY TL08_GRANT_CLOCK TL08_GRANT_DRIFT
-if [[ ${1:-} == --with-joined || ${1:-} == --va-only || ${1:-} == --return-only || ${1:-} == --submit-only || ${1:-} == --late-only ]]; then
+unset TL13_OWNER105 TL15_CTL TL14_GT TL14_OWNER107 TL13_CLOCK TL13_COLD TL13_WAIT TL11_SUBMIT TL12_RETURN TL12_CAPTURE TL10_RETURN TL09_COLD TL04_JOIN_ONLY TL05_WINDOW_ONLY TL06_VA_ONLY TL06_RECOVERY TL07_SESSION_ONLY TL08_GRANT_CLOCK TL08_GRANT_DRIFT
+if [[ ${1:-} == --with-joined || ${1:-} == --va-only || ${1:-} == --return-only || ${1:-} == --submit-only || ${1:-} == --late-only || ${1:-} == --ctl-only ]]; then
     build_flow production
     TL14_OWNER107=1 TL13_OWNER105=1 "$tmp/flow" >"$tmp/owner107.log" 2>&1 || { tail -60 "$tmp/owner107.log"; exit 1; }
     grep "^PASS TL14 75 " "$tmp/owner107.log"
     python3 -B tests/run002-probe-stack/test-route-tl14.py "$tmp/owner107.log"
     python3 -B tests/run002-probe-stack/session-version.py "$tmp/owner107.log" --strict
+    TL15_CTL=1 "$tmp/flow" >"$tmp/ctl15.log" 2>&1 || { tail -60 "$tmp/ctl15.log"; exit 1; }
+    grep "^PASS TL15 CTL " "$tmp/ctl15.log"
+    python3 -B tests/run002-probe-stack/test-reset-origin.py "$tmp/owner107.log" "$tmp/ctl15.log"
+    if [[ ${1:-} == --ctl-only ]]; then exit 0; fi
     TL14_GT=1 TL13_OWNER105=1 "$tmp/flow" >"$tmp/gt.log" 2>&1 || { tail -60 "$tmp/gt.log"; exit 1; }
     grep "^PASS TL14 GT 23 " "$tmp/gt.log"
     python3 -B tests/run002-probe-stack/test-gt-origin.py "$tmp/owner107.log" "$tmp/gt.log"

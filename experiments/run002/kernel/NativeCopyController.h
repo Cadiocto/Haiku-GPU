@@ -26,6 +26,7 @@ struct PrepareDiagnostic {
 	uint32_t coldSnapshot=0;
 	ResetSamples reset{};
 	GtFault gt{};
+	ResetGuard ctl{};
 	CsbSamples csb{};
 	// Only the kernel issuer can attest the grant. Cross-check the
 	// independently counted LOAD/restore before the owner can disappear.

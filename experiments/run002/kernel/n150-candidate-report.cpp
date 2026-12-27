@@ -344,7 +344,7 @@ struct Views {
 			n150_session_hex(submission.session,id);
 #ifdef N150_TRACE_BUILD
 			if (!session)
-				printf("candidate_telemetry=14 build=" N150_TRACE_BUILD " sid=%s\n",id);
+				printf("candidate_telemetry=15 build=" N150_TRACE_BUILD " sid=%s\n",id);
 #endif
 			printf("submission_v1=valid sid=%s " N150_SUBMISSION_FIELDS "\n",
 				id,N150_SUBMISSION_VALUES(submission.event));
@@ -398,7 +398,7 @@ static int inspectLedger(int fd,bool observe)
 		// Only the kernel may state which samples were actually acquired.
 		char origin[128];
 		const int len=snprintf(origin,sizeof(origin),
-			"candidate_telemetry=14 build=" N150_TRACE_BUILD " sid=%s\n",id);
+			"candidate_telemetry=15 build=" N150_TRACE_BUILD " sid=%s\n",id);
 		if (len<=0 || size_t(len)>=sizeof(origin) || fputs(origin,stdout)==EOF
 			|| (enabled("N150_EARLY_FD","3") && (fd==3 || write(3,origin,len)!=len))) return 3;
 #endif

@@ -44,6 +44,13 @@ for block in blocks:
         print(key, block[:1600])
         raise
     ledger, raw, main, early, route = verify.data
+    if state in (26, 27):
+        assert 'candidate_execution=BLOCKED' in main and 'dma_transition=NOT_STARTED' in main
+        assert 'mode=unknown ' in route and ' reason=engine ' in route
+        assert 'sample=0 park=' + '0'*20 in route and 'cold ' not in route
+        assert 'LOAD=0 Copy=0 Fill=0' in block and 'pte=0/0' in route and 'reserve=none' in route
+        assert ('ctl=70200000008' if state == 26 else 'ctl=20100000004') in parser['kernel_refusal'](raw)
+        continue
     assert 'grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4' in route
     assert 'scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7' in route
     assert 'ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253' in route
@@ -60,7 +67,7 @@ for block in blocks:
         row, = [l for l in route.splitlines() if l.startswith('csb ')]
         entry = int(row.split()[1][4:])
         assert entry in (0x7007, 7, 0x0707)
-        assert f'cold csb_lo=7 csb_hi={entry>>8} eq_invalid=1 mask_all=0 reset=9 v=14' in route
+        assert f'cold csb_lo=7 csb_hi={entry>>8} eq_invalid=1 mask_all=0 reset=9 v=15' in route
         done = 8194 if case == 4 else 2
         assert row == f'csb raw={entry} seed=0 bind=0 load=0 done={done} tail=2 stop={done} exit=0 mask=0'
         positive.add((entry, case))
@@ -112,7 +119,12 @@ for block in blocks:
         if 'candidate_execution=QUARANTINED' in main:
             held += 1
         if state >= 25:
-            step = [1, 1, 1, 2, 3, 4, 5, 7, 8, 8, 5, 5, 5, 5, 5, 5, 5, 5, 5, 7, 9, 5, 5, 5, 6, 8][state - 25]
+            step = [1, 1, 1, 2, 3, 4, 5, 7, 8, 8, 5, 5, 5, 4, 4, 5, 5, 5, 5, 7, 9, 5, 5, 5, 6, 8][state - 25]
+            if state in (30, 31):
+                assert ("ctl=70400000004" if state == 30 else "ctl=70500000004") in route
+            if state in (38, 39):
+                # READY loss and CAT now stop on the first ACK, before round 2.
+                assert ("ctl=60400000001" if state == 38 else "ctl=20400000004") in route
             assert f' reset={step}\n' in route and 'attempt=0' in route and 'pte=0/0' in route
             assert 'dma_transition=NOT_STARTED' in main and 'LOAD=0 Copy=0 Fill=0' in block
             assert ('candidate_execution=QUARANTINED' in main) == (step != 1)
