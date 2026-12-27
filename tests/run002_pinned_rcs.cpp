@@ -179,6 +179,8 @@ int main()
 	struct PageTable {
 		uint64_t ptes[32]{};
 		unsigned flush=0, writes=0, failAt=0, nested=0;
+		PinnedRcsMemory* holder=nullptr;
+		unsigned guarded=0;
 		const RcsGgttLease* lease=nullptr;
 		uint64_t active=0;
 	} table;
@@ -198,9 +200,16 @@ int main()
 				assert(!t.lease->revoke(t.lease->cookie,t.active));
 			}
 			t.ptes[(off-0x10000)/4096]=v;
+			// On the very first write the GGTT generation has not reached
+			// PinnedRcsMemory yet. The pages must stay pinned all the same.
+			if (t.holder) {
+				assert(t.holder->clear()==B_BUSY && area && refs);
+				++t.guarded;
+			}
 			return ++t.writes!=t.failAt;
 		},[](void* c) { ++static_cast<PageTable*>(c)->flush; return true; }};
 	NativeRcsGgtt gtt(io,allowed,protectedPlane,nullptr,0);
+	table.holder=&memory;
 	assert(memory.stage(owner,policy,3,0,23,0xf1023b45)==B_OK);
 	assert(memory.stageContext(ctx,ring,context,gtt.callbacks(),sync));
 	assert(table.ptes[0]==0x1c10001 && table.ptes[16]==0x1c11001 && table.flush==1);
@@ -224,7 +233,25 @@ int main()
 	simulateResult(0,26,0xf1023b48);
 	assert(memory.retire(true,true,sync)==RcsCheck::PixelMatch);
 	assert(memory.clear()==B_OK && table.flush==4);
+	assert(table.guarded==4*kRcsGlobalPages && !area && !refs);
 	for (auto value:table.ptes) assert(value==0);
+
+	// Lose the post acknowledgment of both a PTE and its first restore.
+	// Keep the same pins until the owner verifies the entire rollback.
+	for (unsigned i=1;i<=kRcsGlobalPages;++i) {
+		assert(memory.stage(owner,policy,3,0,26+i,0xf1023b48+i)==B_OK);
+		table.failAt=table.writes+i;
+		assert(!memory.stageContext(ctx,ring,context,gtt.callbacks(),sync));
+		assert(table.ptes[0]==0x1c10001 && area && refs && !memory.arm(rejected,sync));
+		table.failAt=table.writes+1;
+		assert(memory.clear()==B_BUSY && area && refs && !memory.staged());
+		assert(memory.clear()==B_OK && !area && !refs && table.flush==4+i);
+		for (auto value:table.ptes) assert(value==0);
+	}
+	assert(table.guarded==4*kRcsGlobalPages+kRcsGlobalPages*(kRcsGlobalPages+1));
+	printf("PASS TL13 RCS: %u nested unpins rejected through 17 partial install/restore pairs\n",
+		table.guarded);
+	table.holder=nullptr;
 
 	// Reuse the same 17 slots after each possible failed PTE posting.
 	// Keep the actual pages pinned throughout the direct callback tests.

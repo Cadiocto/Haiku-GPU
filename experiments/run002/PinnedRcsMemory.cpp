@@ -3,10 +3,17 @@
 #include "MapPinnedPages.h"
 
 namespace n150_copy {
+bool PinnedRcsMemory::staged() const
+{
+	rcs_detail::Transaction lock(fBusy);
+	return lock.acquired && fStaged;
+}
+
 int32_t PinnedRcsMemory::stageBound(DmaOwner owner,const CopyMemoryPolicy& policy,
 	unsigned pat,unsigned variant,RcsVertexSource source,RcsBoTicket ticket)
 {
-	if (fArea>=0 || fOwner.drop) return B_BUSY;
+	rcs_detail::Transaction lock(fBusy);
+	if (!lock.acquired || fArea>=0 || fOwner.drop) return B_BUSY;
 	if (!source.cookie || !source.capture || !ticket.handle || !ticket.serial || (ticket.offset&3)
 		|| ticket.sequence<=fLastBoundSequence || ticket.sequence==UINT32_MAX
 		|| !ticket.nonce || ticket.nonce==UINT32_MAX || pat>3 || variant>3
@@ -15,7 +22,7 @@ int32_t PinnedRcsMemory::stageBound(DmaOwner owner,const CopyMemoryPolicy& polic
 	if (!source.capture(source.cookie,ticket.handle,ticket.serial,ticket.offset,words)
 		|| !matchesRcsVertices(words,variant)) return B_BAD_DATA;
 
-	const auto result=stage(owner,policy,pat,variant,ticket.sequence,ticket.nonce);
+	const auto result=stageImage(owner,policy,pat,variant,ticket.sequence,ticket.nonce);
 	if (result!=B_OK) return result;
 	// Bind only the captured words. The producer's pages and rounded tail
 	// never become addressable from the private VM. Verify all other bytes
@@ -24,7 +31,7 @@ int32_t PinnedRcsMemory::stageBound(DmaOwner owner,const CopyMemoryPolicy& polic
 	for (unsigned i=0;i<12;++i) vertices[i]=words[i];
 	if (!validateRcsProofImage(fPages,pat,variant,ticket.sequence,ticket.nonce)
 		|| !fOwner.stillUsable(fOwner.cookie)) {
-		const auto cleaned=clear();
+		const auto cleaned=clearImage();
 		return cleaned==B_OK ? B_BAD_DATA : cleaned;
 	}
 	fBound=ticket;
@@ -41,6 +48,14 @@ bool PinnedRcsMemory::matches(RcsBoTicket ticket) const
 int32_t PinnedRcsMemory::stage(DmaOwner owner,const CopyMemoryPolicy& policy,
 	unsigned pat,unsigned variant,uint32_t sequence,uint32_t nonce)
 {
+	rcs_detail::Transaction lock(fBusy);
+	if (!lock.acquired) return B_BUSY;
+	return stageImage(owner,policy,pat,variant,sequence,nonce);
+}
+
+int32_t PinnedRcsMemory::stageImage(DmaOwner owner,const CopyMemoryPolicy& policy,
+	unsigned pat,unsigned variant,uint32_t sequence,uint32_t nonce)
+{
 	if (fArea >= 0 || fOwner.drop) return B_BUSY;
 	if (pat > 3 || variant > 3 || !sequence || sequence == UINT32_MAX
 		|| !nonce || nonce == UINT32_MAX || !owner.hold || !owner.drop || !owner.stillUsable
@@ -51,7 +66,7 @@ int32_t PinnedRcsMemory::stage(DmaOwner owner,const CopyMemoryPolicy& policy,
 	const auto id = create_area("N150 RCS private image",&cpu,B_ANY_KERNEL_ADDRESS,
 		(kRcsVmPages+kRcsGlobalPages)*kGpuPage,B_FULL_LOCK,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA);
 	const auto fail = [&](status_t reason) {
-		const auto cleaned = clear();
+		const auto cleaned = clearImage();
 		return cleaned == B_OK ? reason : cleaned;
 	};
 	if (id < B_OK) return fail(id);
@@ -79,7 +94,8 @@ int32_t PinnedRcsMemory::stage(DmaOwner owner,const CopyMemoryPolicy& policy,
 bool PinnedRcsMemory::stageContext(const RcsContextProfile& profile,GgttSpan ring,
 	GgttSpan context,RcsGgttLease lease,RcsPageSync sync)
 {
-	if (!fStaged || fPublished || fLost || !sync || fGgtt.revoke || !lease.install
+	rcs_detail::Transaction lock(fBusy);
+	if (!lock.acquired || !fStaged || fPublished || fLost || !sync || fGgtt.revoke || !lease.install
 		|| !lease.live || !lease.revoke || !fOwner.stillUsable(fOwner.cookie)
 		|| !buildRcsContext(profile,ring,context,kRcsBase,fGlobals,fPages)
 		|| !sync(fGlobals,kRcsGlobalPages) || !fOwner.stillUsable(fOwner.cookie)) return false;
@@ -100,13 +116,15 @@ bool PinnedRcsMemory::stageContext(const RcsContextProfile& profile,GgttSpan rin
 bool PinnedRcsMemory::armBound(RcsBoTicket ticket,RcsNativeView& out,RcsPageSync sync)
 {
 	out={};
-	return matches(ticket) && armImage(out,sync);
+	rcs_detail::Transaction lock(fBusy);
+	return lock.acquired && matches(ticket) && armImage(out,sync);
 }
 
 bool PinnedRcsMemory::arm(RcsNativeView& out,RcsPageSync sync)
 {
 	out={};
-	return !fBound.handle && armImage(out,sync);
+	rcs_detail::Transaction lock(fBusy);
+	return lock.acquired && !fBound.handle && armImage(out,sync);
 }
 
 bool PinnedRcsMemory::leasesHeld() const
@@ -132,12 +150,14 @@ bool PinnedRcsMemory::armImage(RcsNativeView& out,RcsPageSync sync)
 
 RcsCheck PinnedRcsMemory::retireBound(RcsBoTicket ticket,bool idle,bool ordered,RcsPageSync sync)
 {
-	return matches(ticket) ? retireImage(idle,ordered,sync) : RcsCheck::BadInput;
+	rcs_detail::Transaction lock(fBusy);
+	return lock.acquired && matches(ticket) ? retireImage(idle,ordered,sync) : RcsCheck::BadInput;
 }
 
 RcsCheck PinnedRcsMemory::retire(bool idle,bool ordered,RcsPageSync sync)
 {
-	return fBound.handle ? RcsCheck::BadInput : retireImage(idle,ordered,sync);
+	rcs_detail::Transaction lock(fBusy);
+	return !lock.acquired || fBound.handle ? RcsCheck::BadInput : retireImage(idle,ordered,sync);
 }
 
 RcsCheck PinnedRcsMemory::retireImage(bool idle,bool ordered,RcsPageSync sync)
@@ -182,7 +202,8 @@ bool PinnedRcsMemory::recheck()
 
 bool PinnedRcsMemory::readBound(RcsBoTicket ticket,uint32_t (&out)[1024])
 {
-	if (!matches(ticket) || !fStaged || !fRetired || fLost
+	rcs_detail::Transaction lock(fBusy);
+	if (!lock.acquired || !matches(ticket) || !fStaged || !fRetired || fLost
 		|| fResult!=RcsCheck::PixelMatch) return false;
 	static_assert(sizeof(out)==kGpuPage);
 	const auto dest=reinterpret_cast<uintptr_t>(out);
@@ -207,6 +228,12 @@ bool PinnedRcsMemory::readBound(RcsBoTicket ticket,uint32_t (&out)[1024])
 }
 
 int32_t PinnedRcsMemory::clear()
+{
+	rcs_detail::Transaction lock(fBusy);
+	return lock.acquired ? clearImage() : B_BUSY;
+}
+
+int32_t PinnedRcsMemory::clearImage()
 {
 	if (fLost || (fPublished && !fRetired)) return B_BUSY;
 	// Check once while every mapping still belongs to this generation.

@@ -5,6 +5,21 @@
 #include "rcs/RcsContext.h"
 namespace n150_copy {
 
+// Use independent nonblocking guards for the pinned client and the GGTT
+// provider. In particular a write callback can run before install returns
+// its generation. It must not be able to clear the client's DMA backing.
+namespace rcs_detail {
+struct Transaction {
+	explicit Transaction(bool& flag)
+		: busy(flag),acquired(!__atomic_test_and_set(&flag,__ATOMIC_ACQUIRE)) {}
+	~Transaction() { if (acquired) __atomic_clear(&busy,__ATOMIC_RELEASE); }
+	Transaction(const Transaction&)=delete;
+	Transaction& operator=(const Transaction&)=delete;
+	bool& busy;
+	const bool acquired;
+};
+}
+
 // Real native pinned staging of the RCS datapath's disjoint private PPGTT.
 // No public DMA address/command hook. There is deliberately no RCS
 // publication path until actual render context, CSB and retirement qualify.
@@ -62,8 +77,12 @@ public:
 	// retirement sync provider must stay resident until clear returns OK.
 	bool readBound(RcsBoTicket,uint32_t (&bgra)[1024]);
 	int32_t clear(); // only pre-publication or after verified retirement
-	bool staged() const { return fStaged; }
+	// A busy transaction cannot provide a stable staged snapshot.
+	bool staged() const;
 private:
+	mutable bool fBusy=false;
+	int32_t stageImage(DmaOwner,const CopyMemoryPolicy&,unsigned,unsigned,uint32_t,uint32_t);
+	int32_t clearImage();
 	bool matches(RcsBoTicket) const;
 	bool leasesHeld() const;
 	RcsCheck refresh(RcsPageSync);

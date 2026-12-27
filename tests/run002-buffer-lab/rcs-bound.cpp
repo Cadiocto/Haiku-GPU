@@ -27,8 +27,32 @@ unsigned holds,maps,syncs;
 bool pinned,held,installed,denyDrop,denySeal,revoked;
 bool writeAccess[total];
 
+// Attempt to re-enter with the same ticket while the producer, DMA owner,
+// GGTT or cache sync provider has control of the pinned image.
+PinnedRcsMemory* holder;
+RcsBoTicket activeKey;
+unsigned nested;
+void reenter()
+{
+	++nested;
+	assert(holder->clear()==B_BUSY && !holder->staged());
+	assert(holder->stage({},{},0,0,1,1)==B_BUSY);
+	assert(holder->stageBound({},{},0,0,{},activeKey)==B_BUSY);
+	const auto noSync=[](const DmaPage*,size_t) { assert(false); return false; };
+	assert(!holder->stageContext({},{},{},{},noSync));
+	RcsNativeView view{1,1,1};
+	assert(!holder->armBound(activeKey,view,noSync) && !view.root && !view.batchVa && !view.contextGgtt);
+	view={1,1,1};
+	assert(!holder->arm(view,noSync) && !view.root && !view.batchVa && !view.contextGgtt);
+	assert(holder->retireBound(activeKey,true,true,noSync)==RcsCheck::BadInput);
+	assert(holder->retire(true,true,noSync)==RcsCheck::BadInput);
+	uint32_t out[1024]={1};
+	assert(!holder->readBound(activeKey,out) && out[0]==1);
+}
+
 bool acquire(void*)
 {
+	reenter();
 	assert(!held && !pinned);
 	++holds;
 	maps=0;
@@ -37,6 +61,7 @@ bool acquire(void*)
 bool map(void*,uint64_t,uint64_t&) { assert(false); return false; }
 bool mapAccess(void*,uint64_t address,uint64_t& dma,bool writable)
 {
+	reenter();
 	assert(pinned && held && maps<total && address==physical+maps*kGpuPage);
 	writeAccess[maps]=writable;
 	dma=device+maps++*kGpuPage;
@@ -46,6 +71,7 @@ bool seal(void*) { return maps==total && !denySeal; }
 bool live(void*) { return held && !revoked; }
 bool drop(void*)
 {
+	reenter();
 	assert(held && !installed);
 	if (denyDrop) return false;
 	held=false;
@@ -73,6 +99,7 @@ bool writePte(void*,uint64_t at,uint64_t word)
 	const unsigned i=slot(at);
 	const uint64_t expected=(device+(kRcsVmPages+(i ? i-15:0))*kGpuPage)|1;
 	assert((!word && entries[i]==expected) || (word==expected && !entries[i]));
+	reenter();
 	entries[i]=word;
 	return true;
 }
@@ -87,6 +114,7 @@ bool invalidate(void*)
 bool syncPages(const DmaPage*,size_t count)
 {
 	assert(held && pinned);
+	reenter();
 	++syncs;
 	if (count==1 && corruptAtRingSync) image[3][3]|=2;
 	return count!=1 || !failRingSync;
@@ -129,6 +157,7 @@ area_id create_area(const char* name,void** out,unsigned where,size_t size,unsig
 status_t delete_area(area_id id)
 {
 	if (id!=imageId) return deleteBoArea(id);
+	reenter();
 	assert(!held && pinned && !installed);
 	pinned=false;
 	return B_OK;
@@ -152,6 +181,7 @@ int main()
 	const auto lease=ggtt.callbacks();
 	const RcsContextProfile profile{0x46d4,0x1e50,0x8039,0,true,true,true,true,true,0x80000000};
 	PinnedRcsMemory memory;
+	holder=&memory;
 	for (unsigned variant=0;variant<4;++variant) {
 		RcsBoTicket key{};
 		n150_buffer_cpu_vertex expected{};
@@ -173,7 +203,12 @@ int main()
 			assert(a.hooks->control(a.session,N150_LAB_CPU_VERTEX,&expected,sizeof(expected)-1)==B_BAD_VALUE);
 			assert(request(b,N150_LAB_CPU_VERTEX,expected)==B_ENTRY_NOT_FOUND);
 			key={bo,token.serial,offset,variant+7,0xa5df0001+variant};
-			const RcsVertexSource source{a.session,n150_lab_copy_vertex};
+			activeKey=key;
+			const RcsVertexSource source{a.session,[](void* session,uint64_t bo,uint64_t serial,
+				uint32_t at,uint32_t (&words)[12]) {
+				reenter();
+				return n150_lab_copy_vertex(session,bo,serial,at,words);
+			}};
 			auto bind=[&](RcsBoTicket ticket) { return memory.stageBound(owner,policy,3,variant,source,ticket); };
 			const unsigned before=holds;
 			assert(memory.stageBound(owner,policy,3,variant,{b.session,n150_lab_copy_vertex},key)==B_BAD_DATA);
@@ -291,6 +326,8 @@ int main()
 		assert(memory.clear()==B_OK && !pinned && !held && !memory.readBound(key,bgra));
 		assert(flushes==(variant+1)*2);
 	}
+	assert(nested>4*(2*total+2*kRcsGlobalPages));
+	printf("PASS TL13 RCS: %u nested client callbacks rejected from capture through unpin\n",nested);
 	puts("PASS bound RCS host model: 4 BO snapshots across 4K, 33 page permissions, producer close, "
 		"40 stale arm/retire tickets, 17 native GGTT slots, 4 BGRA readbacks, 20 stale read tickets, "
 		"132 output aliases, 92 quarantine cases, no hardware submission");

@@ -16,17 +16,6 @@ NativeRcsGgtt::NativeRcsGgtt(GgttIo io,GgttSpan allowed,GgttSpan scanout,
 	fCount=count;
 	fValid=true;
 }
-namespace {
-struct Transaction {
-	explicit Transaction(bool& flag)
-		: busy(flag),acquired(!__atomic_test_and_set(&flag,__ATOMIC_ACQUIRE)) {}
-	~Transaction() { if (acquired) __atomic_clear(&busy,__ATOMIC_RELEASE); }
-	Transaction(const Transaction&)=delete;
-	Transaction& operator=(const Transaction&)=delete;
-	bool& busy;
-	const bool acquired;
-};
-}
 RcsGgttLease NativeRcsGgtt::callbacks()
 {
 	return {this,[](void* c,GgttSpan ring,GgttSpan ctx,
@@ -40,7 +29,7 @@ RcsGgttLease NativeRcsGgtt::callbacks()
 }
 bool NativeRcsGgtt::check(uint64_t generation,bool revoke)
 {
-	Transaction lock(fBusy);
+	rcs_detail::Transaction lock(fBusy);
 	if (!lock.acquired || !generation || generation!=fGeneration) return false;
 	if (!revoke) return fGtt.intact();
 	if (!fGtt.restore()) return false;
@@ -51,7 +40,7 @@ bool NativeRcsGgtt::install(GgttSpan ring,GgttSpan ctx,
 	const DmaPage (&g)[kRcsGlobalPages],uint64_t& generation)
 {
 	generation=0;
-	Transaction lock(fBusy);
+	rcs_detail::Transaction lock(fBusy);
 	if (!lock.acquired || fGeneration || fIssued==UINT64_MAX) return false;
 	static_assert(kRcsGlobalPages==GgttReservation::kRcsPteCount);
 	const auto permitted=[&](GgttSpan region) {
