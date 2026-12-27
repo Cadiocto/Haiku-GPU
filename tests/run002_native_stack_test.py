@@ -22,12 +22,24 @@ def graph(lines):
 
 class NativeStack(unittest.TestCase):
     def test_both_private_endpoints(self):
-        provider = audit.PLATFORM + b"7\0"
-        profile = audit.PROFILE + b"6\0"
+        # Pin the endpoints independently, and also exercise the production
+        # declarations. Matching stale versions in two tests must not pass.
+        kernel = Path(__file__).resolve().parents[1] / "experiments/run002/kernel"
+        def declaration(header, name):
+            prefix = '#define ' + name + ' "'
+            value, = [line[len(prefix):-1] for line in (kernel / header).read_text().splitlines()
+                      if line.startswith(prefix) and line.endswith('"')]
+            return value.encode("ascii") + b"\0"
+        provider = declaration("CandidatePlatformContract.h", "RENKU_N150_PLATFORM_CONTRACT")
+        profile = declaration("CandidateBootProfile.h", "RENKU_N150_BOOT_PROFILE")
+        self.assertEqual(provider, audit.PLATFORM + b"8\0")
+        self.assertEqual(profile, audit.PROFILE + b"7\0")
         audit.private_versions(provider + profile, provider)
         for index, value in enumerate((provider, profile, provider)):
+            previous = value[:-2] + bytes([value[-2] - 1, 0])
             for bad in (b"", value[:-2] + b"4\0", value + value[:-2] + b"4\0",
-                        value[:-1] + b"0\0", value[:-1]):
+                        value[:-1] + b"0\0", value[:-1], previous, value + previous,
+                        previous + value, value + value[:-1]):
                 with self.subTest(index=index, bad=bad), self.assertRaises(ValueError):
                     parts = [provider, profile, provider]
                     parts[index] = bad

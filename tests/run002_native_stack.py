@@ -446,11 +446,11 @@ PROFILE = b"generic/n150_offscreen_review/candidate_46d4_profile/v"
 def private_versions(review, platform):
     """Match both ends. A valid marker alongside a stale fallback is a failure."""
     for module, data, prefix, version in (
-            ("provider", platform, PLATFORM, b"7"),
-            ("consumer", review, PLATFORM, b"7"),
-            ("profile", review, PROFILE, b"6")):
-        found = [s.split(b"\0", 1)[0] for s in data.split(prefix)[1:]]
-        if not found or set(found) != {version} or prefix + version + b"\0" not in data:
+            ("provider", platform, PLATFORM, b"8"),
+            ("consumer", review, PLATFORM, b"8"),
+            ("profile", review, PROFILE, b"7")):
+        found = data.split(prefix)[1:]
+        if not found or not all(s.startswith(version + b"\0") for s in found):
             raise ValueError(f"{module}: missing or mixed private ABI")
 
 
@@ -492,7 +492,10 @@ def main(root):
         print("  excluded_imports=" + ",".join(sorted(external)))
         check_limit(name, largest)
 
-    private_versions(*[(Path(root) / NAMES[i]).read_bytes() for i in (0, 3)])
+    platform = (Path(root) / NAMES[3]).read_bytes()
+    for consumer in NAMES[:2]:
+        private_versions((Path(root) / consumer).read_bytes(), platform)
+        print(f"  TL14_PRIVATE_ABI={consumer} PASS")
     for name, pc in preimage_edges(modules[3]):
         print(f"  TL12_PREIMAGE_EDGE=park -> {name} pc={pc:#x}")
     for fn in return_entries(modules[0], modules[3]):
