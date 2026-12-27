@@ -1,0 +1,166 @@
+ELF_SHA256 b1a0d385d13e9483eed2720417fce0751ced9e55da1fb0277ec835b537bafd26
+SITE preflight 0x136d0 call 10a50 <n150_copy::NativeGpuMmio::checkSubmission(n150_copy::SubmissionTrace::Stage, bool)>
+REJECT preflight 0x136d0 omit
+SITE preflight_branch 0x136d7 je 135fc <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x19c>
+REJECT preflight_branch 0x136d7 invert
+SITE managed_first 0x135c7 jne 136c8 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x268>
+REJECT managed_first 0x135c7 invert
+SITE deadline_nonzero 0x136e2 jne 13834 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x3d4>
+REJECT deadline_nonzero 0x136e2 invert
+SITE clock 0x13834 call a970 <system_time@plt>
+REJECT clock 0x13834 omit
+SITE expiry 0x13893 jb 136e8 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x288>
+REJECT expiry 0x13893 invert
+REJECT expiry 0x13893 deadline_equal
+SITE managed_again 0x136ef jne 1389b <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x43b>
+REJECT managed_again 0x136ef invert
+SITE publication 0x138a1 call 13240 <n150_copy::NativeGpuMmio::publicationIntact(n150_copy::SubmissionTrace::Stage)>
+REJECT publication 0x138a1 omit
+SITE publication_branch 0x138a8 jne 136f5 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x295>
+REJECT publication_branch 0x138a8 invert
+SITE address 0x136f5 lea eax,[r13-0x22000]
+REJECT address 0x136f5 omit
+SITE load_selector 0x13717 jne 137b8 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x358>
+REJECT load_selector 0x13717 invert
+SITE load_latch 0x1371d mov BYTE PTR [rbx+0x51b],0x1
+REJECT load_latch 0x1371d omit
+SITE load_attempt 0x13724 mov DWORD PTR [rbx+0x450],0x1
+REJECT load_attempt 0x13724 omit
+SITE SQ 0x137b8 mov DWORD PTR [rax],r12d
+REJECT SQ 0x137b8 omit
+SITE LOAD 0x1372e mov DWORD PTR [rax],r12d
+REJECT LOAD 0x1372e omit
+SITE posting_read 0x13759 mov eax,DWORD PTR [r15+0x9c]
+REJECT posting_read 0x13759 omit
+REJECT callback_after_publication 0x136fc
+SITE index_limit 0x1351f ja 134f0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+REJECT index_limit 0x1351f invert
+SITE index_match 0x13529 jne 134f0 <n150_copy::NativeGpuMmio::reg(unsigned int, unsigned int)+0x90>
+REJECT index_match 0x13529 invert
+SITE LOAD_offset 0x13494 mov DWORD PTR [rbp-0x40],0x22550
+REJECT LOAD_offset 0x13494 omit
+SITE SQ_pair_0 0x13460 movabs rax,0x2251c00022518
+REJECT SQ_pair_0 0x13460 omit
+SITE SQ_copy_0 0x1347b mov QWORD PTR [rbp-0x50],rax
+REJECT SQ_copy_0 0x1347b omit
+SITE SQ_pair_1 0x13486 movabs rax,0x2251400022510
+REJECT SQ_pair_1 0x13486 omit
+SITE SQ_copy_1 0x13490 mov QWORD PTR [rbp-0x48],rax
+REJECT SQ_copy_1 0x13490 omit
+SITE VA_HOLDS 0x29f1e mov edi,0x1
+REJECT VA_HOLDS 0x29f1e omit
+SITE ticketControl 0x29f23 call 299c0 <(anonymous namespace)::ticketControl(n150_va_op)>
+REJECT ticketControl 0x29f23 omit
+SITE VA_NEIGHBOURS 0x29adc mov edi,0x3
+REJECT VA_NEIGHBOURS 0x29adc omit
+REJECT VA_NEIGHBOURS 0x29adc holds_instead_of_neighbours
+SITE neighbour_ticketControl 0x29ae1 call 299c0 <(anonymous namespace)::ticketControl(n150_va_op)>
+REJECT neighbour_ticketControl 0x29ae1 omit
+SITE held_powered 0xdc3d call QWORD PTR [rbx+0x48]
+REJECT held_powered 0xdc3d omit
+SITE power_gate 0xdc42 je dd60 <n150_copy::NativeGpuMmio::live() const+0x180>
+REJECT power_gate 0xdc42 invert
+SITE provider_load 0xdc48 mov rax,QWORD PTR [rbx+0x3b0]
+REJECT provider_load 0xdc48 omit
+SITE provider_test 0xdc4f test rax,rax
+REJECT provider_test 0xdc4f omit
+SITE provider_guard 0xdc52 je dc7b <n150_copy::NativeGpuMmio::live() const+0x9b>
+REJECT provider_guard 0xdc52 invert
+SITE ticket 0xdc70 call QWORD PTR [rax+0x18]
+REJECT ticket 0xdc70 omit
+REJECT ticket 0xdc70 claim_instead_of_holds
+SITE gate_ticket 0xdc75 je dd60 <n150_copy::NativeGpuMmio::live() const+0x180>
+REJECT gate_ticket 0xdc75 invert
+SITE pci 0xdcb4 cmp eax,0x46d48086
+REJECT pci 0xdcb4 omit
+SITE subsystem 0xdcd8 cmp eax,0x80391e50
+REJECT subsystem 0xdcd8 omit
+SITE ggc 0xdd45 cmp DWORD PTR [rbx+0x2c0],eax
+REJECT ggc 0xdd45 omit
+SITE live 0x1325b call dbe0 <n150_copy::NativeGpuMmio::live() const>
+REJECT live 0x1325b omit
+SITE pte 0x13310 call de30 <n150_copy::NativeGpuMmio::shadowIntact(char const*, n150_copy::NativeGpuMmio::PteState)>
+REJECT pte 0x13310 omit
+SITE firmware 0x1332b mov eax,DWORD PTR [rax+0x314]
+REJECT firmware 0x1332b omit
+SITE engine 0x13420 call 10810 <n150_copy::NativeGpuMmio::checkEngine(n150_copy::SubmissionTrace::Stage, n150_copy::BcsDeviceState const&, bool)>
+REJECT engine 0x13420 omit
+SITE compare_sq 0x13433 call fb70 <n150_copy::NativeGpuMmio::compareSq(n150_copy::SubmissionTrace::Stage)>
+REJECT compare_sq 0x13433 omit
+SITE binding 0x1344f jmp 10530 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)>
+REJECT binding 0x1344f omit
+SITE provider_required 0x13251 cmp QWORD PTR [rdi+0x3b0],0x0
+REJECT provider_required 0x13251 omit
+SITE provider_required_gate 0x13259 je 13264 <n150_copy::NativeGpuMmio::publicationIntact(n150_copy::SubmissionTrace::Stage)+0x24>
+REJECT provider_required_gate 0x13259 invert
+SITE live_gate 0x13262 jne 13290 <n150_copy::NativeGpuMmio::publicationIntact(n150_copy::SubmissionTrace::Stage)+0x50>
+REJECT live_gate 0x13262 invert
+SITE exclusive 0x1329b call QWORD PTR [rbx+0x50]
+REJECT exclusive 0x1329b omit
+SITE exclusive_gate 0x132a0 je 13264 <n150_copy::NativeGpuMmio::publicationIntact(n150_copy::SubmissionTrace::Stage)+0x24>
+REJECT exclusive_gate 0x132a0 invert
+SITE provider_reload 0x132a2 mov rax,QWORD PTR [rbx+0x3b0]
+REJECT provider_reload 0x132a2 omit
+SITE neighbours_slot 0x132a9 mov rax,QWORD PTR [rax+0x28]
+REJECT neighbours_slot 0x132a9 omit
+REJECT neighbours_slot 0x132a9 wrong_slot
+SITE neighbours_test 0x132ad test rax,rax
+REJECT neighbours_test 0x132ad omit
+SITE neighbours_guard 0x132b0 je 132e0 <n150_copy::NativeGpuMmio::publicationIntact(n150_copy::SubmissionTrace::Stage)+0xa0>
+REJECT neighbours_guard 0x132b0 invert
+SITE neighbours_epoch 0x132b2 mov rdi,QWORD PTR [rbx+0x2a0]
+REJECT neighbours_epoch 0x132b2 omit
+SITE neighbours_call 0x132b9 call rax
+REJECT neighbours_call 0x132b9 omit
+SITE neighbours_gate 0x132bd jne 132e0 <n150_copy::NativeGpuMmio::publicationIntact(n150_copy::SubmissionTrace::Stage)+0xa0>
+REJECT neighbours_gate 0x132bd invert
+SITE gate_0x13310 0x13317 je 132bf <n150_copy::NativeGpuMmio::publicationIntact(n150_copy::SubmissionTrace::Stage)+0x7f>
+REJECT gate_0x13310 0x13317 invert
+SITE gate_0x13420 0x13427 je 1327f <n150_copy::NativeGpuMmio::publicationIntact(n150_copy::SubmissionTrace::Stage)+0x3f>
+REJECT gate_0x13420 0x13427 invert
+SITE gate_0x13433 0x1343a je 1327f <n150_copy::NativeGpuMmio::publicationIntact(n150_copy::SubmissionTrace::Stage)+0x3f>
+REJECT gate_0x13433 0x1343a invert
+SITE reg_234 0x1335b mov edi,DWORD PTR [rax+0x234]
+REJECT reg_234 0x1335b omit
+SITE reg_29c 0x13361 mov r8d,DWORD PTR [rax+0x29c]
+REJECT reg_29c 0x13361 omit
+SITE reg_9c 0x13368 mov esi,DWORD PTR [rax+0x9c]
+REJECT reg_9c 0x13368 omit
+SITE reg_3c 0x1336e mov ecx,DWORD PTR [rax+0x3c]
+REJECT reg_3c 0x1336e omit
+SITE reg_b0 0x13375 mov edx,DWORD PTR [rax+0xb0]
+REJECT reg_b0 0x13375 omit
+SITE reg_b8 0x1337b mov r9d,DWORD PTR [rax+0xb8]
+REJECT reg_b8 0x1337b omit
+SITE pristine 0x13446 mov edx,0x1
+REJECT pristine 0x13446 omit
+SITE no_refresh 0x13444 xor ecx,ecx
+REJECT no_refresh 0x13444 omit
+REJECT no_refresh 0x13444 reenter_refresh
+SITE csb_tail_1 0x1068f mov eax,DWORD PTR [rsi+0xbc]
+REJECT csb_tail_1 0x1068f omit
+SITE csb_tail_2 0x106be mov eax,DWORD PTR [rsi+0xbc]
+REJECT csb_tail_2 0x106be omit
+SITE hwsp_c8 0x106cd mov eax,DWORD PTR [rsi+0xc8]
+REJECT hwsp_c8 0x106cd omit
+REJECT hwsp_c8 0x106cd wrong_preempt_word
+SITE preempt_test 0x106d3 test eax,eax
+REJECT preempt_test 0x106d3 omit
+SITE nonzero_reject 0x106d5 jne 106e8 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)+0x1b8>
+REJECT nonzero_reject 0x106d5 invert
+SITE poison 0x106dd cmp eax,0x5a5a5a5a
+REJECT poison 0x106dd omit
+SITE content_failure 0x10707 mov DWORD PTR [rbx+0x448],0x1f
+REJECT content_failure 0x10707 omit
+SITE cold_present 0x24903 jne 24ae0 <(anonymous namespace)::emitFinal()+0x930>
+REJECT cold_present 0x24903 invert
+SITE cold_eq 0x24af0 shr r8d,0x11
+REJECT cold_eq 0x24af0 omit
+SITE cold_mask 0x24aec shr r9d,0x12
+REJECT cold_mask 0x24aec omit
+REJECT cold_mask 0x24aec alias_eq_bit
+SITE cold_format 0x24b01 lea rdi,[rip+0x12610]
+REJECT cold_format 0x24b01 omit
+SITE cold_log 0x24b08 call ae10 <dprintf@plt>
+REJECT cold_log 0x24b08 omit
+TL13_K_STATIC=PASS NATIVE_ELF mutations=86 scope=managed_with_deadline NO_TARGET_EXECUTION NO_HARDWARE

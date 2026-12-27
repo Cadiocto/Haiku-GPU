@@ -1,0 +1,26 @@
+ISO ffea62f1776dcf78ce17def33ab5ae309adf9eddd197de98e21bf1e99c89f1a1 BYTE_EQUAL
+EXTRACTED_FULL_DIFF=0
+BYTE_EQUAL abi07.log
+BYTE_EQUAL boot-edges.log
+BYTE_EQUAL check-live-closure.log
+BYTE_EQUAL check-loader.log
+BYTE_EQUAL check-run.log
+BYTE_EQUAL closure.log
+BYTE_EQUAL component-closure.log
+BYTE_EQUAL component-edges.log
+BYTE_EQUAL component-elf.log
+BYTE_EQUAL component-identity.log
+BYTE_EQUAL identity.log
+BYTE_EQUAL inspect-image.log
+BYTE_EQUAL layout.log
+BYTE_EQUAL linkage.log
+BYTE_EQUAL literals.log
+BYTE_EQUAL readers.log
+BYTE_EQUAL route.log
+BYTE_EQUAL seal.log
+BYTE_EQUAL stores.log
+BYTE_EQUAL switch-controls.log
+SAME_EXCEPT_ELAPSED_SECONDS test-verify-live-extra.log
+BYTE_EQUAL verify-live-extra.log
+BYTE_EQUAL verify-live.log
+BYTE_EQUAL verify-native.log

@@ -1,0 +1,25 @@
+{
+  "total_count": 1,
+  "artifacts": [
+    {
+      "id": 17981790585,
+      "node_id": "MDg6QXJ0aWZhY3QxNzk4MTc5MDU4NQ==",
+      "name": "N150-native-components-9",
+      "size_in_bytes": 4404395,
+      "url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/artifacts/17981790585",
+      "archive_download_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/artifacts/17981790585/zip",
+      "expired": false,
+      "digest": "sha256:669b86176ad4132d28857384b54a26c7e03c1ed50a1e982afbb3d3c56e08aa82",
+      "created_at": "2026-12-27T14:25:43Z",
+      "updated_at": "2026-12-27T14:25:43Z",
+      "expires_at": "2027-03-27T14:13:48Z",
+      "workflow_run": {
+        "id": 52121059206,
+        "repository_id": 1503343420,
+        "head_repository_id": 1503343420,
+        "head_branch": "fix/intel-extreme-n150",
+        "head_sha": "9c111ce9d01673c9e28aae90a2f31b160dfc3f8d"
+      }
+    }
+  ]
+}

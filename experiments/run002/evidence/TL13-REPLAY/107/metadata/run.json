@@ -1,0 +1,31 @@
+{
+  "id": 52126885866,
+  "name": "CP37-D BCS0 Offline Pipeline",
+  "head_branch": "fix/intel-extreme-n150",
+  "head_sha": "f777182339ceba76d58944814a0417a4d15b6550",
+  "run_number": 107,
+  "run_attempt": 1,
+  "event": "push",
+  "status": "completed",
+  "conclusion": "success",
+  "run_started_at": "2026-12-27T15:01:38Z",
+  "created_at": "2026-12-27T15:01:38Z",
+  "updated_at": "2026-12-27T15:28:13Z",
+  "html_url": "https://github.com/Cadiocto/Haiku-GPU/actions/runs/52126885866",
+  "path": ".github/workflows/n150-offline-pipeline.yml",
+  "referenced_workflows": [
+    {
+      "path": "Cadiocto/Haiku-GPU/.github/workflows/n150-live.yml@f777182339ceba76d58944814a0417a4d15b6550",
+      "sha": "f777182339ceba76d58944814a0417a4d15b6550",
+      "ref": "refs/heads/fix/intel-extreme-n150"
+    }
+  ],
+  "repository": {
+    "id": 1503343420,
+    "full_name": "Cadiocto/Haiku-GPU"
+  },
+  "head_repository": {
+    "id": 1503343420,
+    "full_name": "Cadiocto/Haiku-GPU"
+  }
+}

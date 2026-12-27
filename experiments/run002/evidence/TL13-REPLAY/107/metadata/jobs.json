@@ -1,0 +1,154 @@
+{
+  "total_count": 2,
+  "jobs": [
+    {
+      "id": 161184392757,
+      "run_id": 52126885866,
+      "run_attempt": 1,
+      "head_sha": "f777182339ceba76d58944814a0417a4d15b6550",
+      "name": "live / offline-bcs0",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-27T15:01:42Z",
+          "completed_at": "2026-12-27T15:01:43Z"
+        },
+        {
+          "name": "Checkout candidate branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-27T15:01:43Z",
+          "completed_at": "2026-12-27T15:01:45Z"
+        },
+        {
+          "name": "Stage 0 \u2014 repository integrity",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-27T15:01:45Z",
+          "completed_at": "2026-12-27T15:01:46Z"
+        },
+        {
+          "name": "Checkout pinned RenkuOS source",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-27T15:01:46Z",
+          "completed_at": "2026-12-27T15:02:11Z"
+        },
+        {
+          "name": "Verify pinned RenkuOS checkout",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-27T15:02:11Z",
+          "completed_at": "2026-12-27T15:02:11Z"
+        },
+        {
+          "name": "Stage 1 \u2014 CP37-D BCS0 host qualification",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-27T15:02:11Z",
+          "completed_at": "2026-12-27T15:16:53Z"
+        },
+        {
+          "name": "Stage 2 \u2014 CP35 immutable baseline replay",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-27T15:16:53Z",
+          "completed_at": "2026-12-27T15:17:33Z"
+        },
+        {
+          "name": "Stage 3 \u2014 BCS0-only disposable source and image staging",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-27T15:17:33Z",
+          "completed_at": "2026-12-27T15:17:34Z"
+        },
+        {
+          "name": "Stage 4 \u2014 exact native BCS0 Jam targets and minimum-anyboot",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-27T15:17:34Z",
+          "completed_at": "2026-12-27T15:27:55Z"
+        },
+        {
+          "name": "Stage 5 \u2014 native output inventory and RC2 qualification",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-27T15:27:55Z",
+          "completed_at": "2026-12-27T15:27:57Z"
+        },
+        {
+          "name": "Stage 6 \u2014 HPKG, EFI/ESP and unbooted BCS0 Live ISO",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-27T15:27:57Z",
+          "completed_at": "2026-12-27T15:28:03Z"
+        },
+        {
+          "name": "Upload qualified unbooted BCS0 Live ISO",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-27T15:28:03Z",
+          "completed_at": "2026-12-27T15:28:07Z"
+        },
+        {
+          "name": "Upload offline qualification diagnostics",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-27T15:28:07Z",
+          "completed_at": "2026-12-27T15:28:09Z"
+        },
+        {
+          "name": "Post Checkout pinned RenkuOS source",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 25,
+          "started_at": "2026-12-27T15:28:09Z",
+          "completed_at": "2026-12-27T15:28:09Z"
+        },
+        {
+          "name": "Post Checkout candidate branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 26,
+          "started_at": "2026-12-27T15:28:09Z",
+          "completed_at": "2026-12-27T15:28:10Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 27,
+          "started_at": "2026-12-27T15:28:10Z",
+          "completed_at": "2026-12-27T15:28:10Z"
+        }
+      ]
+    },
+    {
+      "id": 161184394350,
+      "run_id": 52126885866,
+      "run_attempt": 1,
+      "head_sha": "f777182339ceba76d58944814a0417a4d15b6550",
+      "name": "live / bcs0-live",
+      "status": "completed",
+      "conclusion": "skipped",
+      "steps": []
+    }
+  ]
+}

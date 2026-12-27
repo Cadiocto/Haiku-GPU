@@ -1,0 +1,45 @@
+{
+  "total_count": 2,
+  "artifacts": [
+    {
+      "id": 17984810365,
+      "node_id": "MDg6QXJ0aWZhY3QxNzk4NDgxMDM2NQ==",
+      "name": "CP37D-BCS0-offline-evidence-107",
+      "size_in_bytes": 1354815,
+      "url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/artifacts/17984810365",
+      "archive_download_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/artifacts/17984810365/zip",
+      "expired": false,
+      "digest": "sha256:25a506307205d547679dd6b817d991dac80d582e5ae8f4ff3afb9bc7a3171909",
+      "created_at": "2026-12-27T15:28:09Z",
+      "updated_at": "2026-12-27T15:28:09Z",
+      "expires_at": "2027-03-27T15:01:38Z",
+      "workflow_run": {
+        "id": 52126885866,
+        "repository_id": 1503343420,
+        "head_repository_id": 1503343420,
+        "head_branch": "fix/intel-extreme-n150",
+        "head_sha": "f777182339ceba76d58944814a0417a4d15b6550"
+      }
+    },
+    {
+      "id": 17983449405,
+      "node_id": "MDg6QXJ0aWZhY3QxNzk4MzQ0OTQwNQ==",
+      "name": "RenkuOS-N150-BCS0-Live-107",
+      "size_in_bytes": 323826183,
+      "url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/artifacts/17983449405",
+      "archive_download_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/artifacts/17983449405/zip",
+      "expired": false,
+      "digest": "sha256:eae2c6cf6fc62bf49463081b80f53961d87750ac387f59af2f53ec56868aa50a",
+      "created_at": "2026-12-27T15:28:07Z",
+      "updated_at": "2026-12-27T15:28:07Z",
+      "expires_at": "2027-03-27T15:01:38Z",
+      "workflow_run": {
+        "id": 52126885866,
+        "repository_id": 1503343420,
+        "head_repository_id": 1503343420,
+        "head_branch": "fix/intel-extreme-n150",
+        "head_sha": "f777182339ceba76d58944814a0417a4d15b6550"
+      }
+    }
+  ]
+}

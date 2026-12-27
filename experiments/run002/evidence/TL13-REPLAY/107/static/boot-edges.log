@@ -1,0 +1,808 @@
+kernel_x86_64 1ffe7964f010ad9a174feaa0d2130d607ac39e1c3930d6d44d3146ceb3eca61a
+KERNEL_GGTT_PUBLICATION=post_vm v4 bytes=72 permit=NULL map bind allocate control attach detach takeover
+KERNEL_EFI_HANDOFF=inventory+readback importedGop v1 retained-length and poison stores
+KERNEL_SID_PUBLICATION=v1 bytes=16 CPUID RDRAND add_boot_item
+n150_offscreen_review b1a0d385d13e9483eed2720417fce0751ced9e55da1fb0277ec835b537bafd26
+n150_platform_46d4_contract e04bfe0ca8df034af848b74fc453913e068e472a69b5726a374f899d4fd536ea
+n150_display_owner 7861835e5da5ede2089fd78ba7a4133a7952a621261d51ccf37e1f27a3e52cc9
+DISPLAY_SWITCH=7 CONFIRM=1 KEEP_PCI=6 0x1470 0x17d6 0x17c9 0x17bc 0x1470 0x1772 0x1719
+KERNEL_GGTT_CLIENT=screenLocked slot_offset=24 v4 bytes=72
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/lookup-v4 pc=0x187f call ac0 <get_boot_item@plt>
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/abi.0 pc=0x1884 test %rax,%rax
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/abi.1 pc=0x1887 je 18f6 <(anonymous namespace)::screenLocked(unsigned long, n150_screen_op, bool)+0x4d6>
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/abi.2 pc=0x1889 cmpq $0x48,-0x90(%rbp)
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/abi.3 pc=0x1891 jne 18f6 <(anonymous namespace)::screenLocked(unsigned long, n150_screen_op, bool)+0x4d6>
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/abi.4 pc=0x1893 cmpl $0x4,(%rax)
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/abi.5 pc=0x1896 jne 18f6 <(anonymous namespace)::screenLocked(unsigned long, n150_screen_op, bool)+0x4d6>
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/abi.6 pc=0x1898 cmpl $0x48,0x4(%rax)
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/abi.7 pc=0x189c jne 18f6 <(anonymous namespace)::screenLocked(unsigned long, n150_screen_op, bool)+0x4d6>
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/abi.8 pc=0x189e cmpq $0x0,0x10(%rax)
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/abi.9 pc=0x18a3 je 18f6 <(anonymous namespace)::screenLocked(unsigned long, n150_screen_op, bool)+0x4d6>
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/slot32 pc=0x18ae cmpq $0x0,0x20(%rax)
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/reject32.0 pc=0x18b3 je 18f6 <(anonymous namespace)::screenLocked(unsigned long, n150_screen_op, bool)+0x4d6>
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/slot40 pc=0x18b5 cmpq $0x0,0x28(%rax)
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/reject40.0 pc=0x18ba je 18f6 <(anonymous namespace)::screenLocked(unsigned long, n150_screen_op, bool)+0x4d6>
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/slot48 pc=0x18bc cmpq $0x0,0x30(%rax)
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/reject48.0 pc=0x18c1 je 18f6 <(anonymous namespace)::screenLocked(unsigned long, n150_screen_op, bool)+0x4d6>
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/slot56 pc=0x18c3 cmpq $0x0,0x38(%rax)
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/reject56.0 pc=0x18c8 je 18f6 <(anonymous namespace)::screenLocked(unsigned long, n150_screen_op, bool)+0x4d6>
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/load-slot pc=0x18a5 mov 0x18(%rax),%rcx
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/check-slot.0 pc=0x18a9 test %rcx,%rcx
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/check-slot.1 pc=0x18ac je 18f6 <(anonymous namespace)::screenLocked(unsigned long, n150_screen_op, bool)+0x4d6>
+GGTT_V4=n150_display_owner/(anonymous namespace)::screenLocked/transfer pc=0x18db call *%rcx
+KERNEL_GGTT_CLIENT=offerWindows slot_offset=32 v4 bytes=72
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/lookup-v4 pc=0x2a668 call a980 <get_boot_item@plt>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/abi.0 pc=0x2a66d test %rax,%rax
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/abi.1 pc=0x2a670 je 2a532 <(anonymous namespace)::offerWindows(unsigned long, unsigned long, unsigned int, n150_copy::GgttSpan, n150_copy::GgttSpan, n150_copy::GgttOffer&)+0x52>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/abi.2 pc=0x2a676 cmpq $0x48,-0x38(%rbp)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/abi.3 pc=0x2a67b jne 2a532 <(anonymous namespace)::offerWindows(unsigned long, unsigned long, unsigned int, n150_copy::GgttSpan, n150_copy::GgttSpan, n150_copy::GgttOffer&)+0x52>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/abi.4 pc=0x2a681 cmpl $0x4,(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/abi.5 pc=0x2a684 jne 2a532 <(anonymous namespace)::offerWindows(unsigned long, unsigned long, unsigned int, n150_copy::GgttSpan, n150_copy::GgttSpan, n150_copy::GgttOffer&)+0x52>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/abi.6 pc=0x2a68a cmpl $0x48,0x4(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/abi.7 pc=0x2a68e jne 2a532 <(anonymous namespace)::offerWindows(unsigned long, unsigned long, unsigned int, n150_copy::GgttSpan, n150_copy::GgttSpan, n150_copy::GgttOffer&)+0x52>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/abi.8 pc=0x2a694 cmpq $0x0,0x10(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/abi.9 pc=0x2a699 je 2a532 <(anonymous namespace)::offerWindows(unsigned long, unsigned long, unsigned int, n150_copy::GgttSpan, n150_copy::GgttSpan, n150_copy::GgttOffer&)+0x52>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/slot32 pc=0x2a69f cmpq $0x0,0x20(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/reject32.0 pc=0x2a6a4 je 2a532 <(anonymous namespace)::offerWindows(unsigned long, unsigned long, unsigned int, n150_copy::GgttSpan, n150_copy::GgttSpan, n150_copy::GgttOffer&)+0x52>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/slot40 pc=0x2a6aa cmpq $0x0,0x28(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/reject40.0 pc=0x2a6af je 2a532 <(anonymous namespace)::offerWindows(unsigned long, unsigned long, unsigned int, n150_copy::GgttSpan, n150_copy::GgttSpan, n150_copy::GgttOffer&)+0x52>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/slot48 pc=0x2a6b5 cmpq $0x0,0x30(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/reject48.0 pc=0x2a6ba je 2a532 <(anonymous namespace)::offerWindows(unsigned long, unsigned long, unsigned int, n150_copy::GgttSpan, n150_copy::GgttSpan, n150_copy::GgttOffer&)+0x52>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/slot56 pc=0x2a6c0 cmpq $0x0,0x38(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/reject56.0 pc=0x2a6c5 je 2a532 <(anonymous namespace)::offerWindows(unsigned long, unsigned long, unsigned int, n150_copy::GgttSpan, n150_copy::GgttSpan, n150_copy::GgttOffer&)+0x52>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/issuer-save pc=0x2a6cf mov %rax,0x141d2(%rip) # 3e8a8 <(anonymous namespace)::sWindows+0x188>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/transfer pc=0x2a6eb call *0x20(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::offerWindows/ticket pc=0x2a6d6 lea 0x1412b(%rip),%rdx # 3e808 <(anonymous namespace)::sWindows+0xe8>
+KERNEL_GGTT_CLIENT=mapWindow slot_offset=48 v4 bytes=72
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/lookup-v4 pc=0x2a1aa call a980 <get_boot_item@plt>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/abi.0 pc=0x2a1af test %rax,%rax
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/abi.1 pc=0x2a1b2 je 2a0c8 <(anonymous namespace)::mapWindow(unsigned long, n150_copy::GgttSpan, unsigned long, void**)+0x48>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/abi.2 pc=0x2a1b8 cmpq $0x48,-0x38(%rbp)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/abi.3 pc=0x2a1bd jne 2a0c8 <(anonymous namespace)::mapWindow(unsigned long, n150_copy::GgttSpan, unsigned long, void**)+0x48>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/abi.4 pc=0x2a1c3 cmpl $0x4,(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/abi.5 pc=0x2a1c6 jne 2a0c8 <(anonymous namespace)::mapWindow(unsigned long, n150_copy::GgttSpan, unsigned long, void**)+0x48>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/abi.6 pc=0x2a1cc cmpl $0x48,0x4(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/abi.7 pc=0x2a1d0 jne 2a0c8 <(anonymous namespace)::mapWindow(unsigned long, n150_copy::GgttSpan, unsigned long, void**)+0x48>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/abi.8 pc=0x2a1d6 cmpq $0x0,0x10(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/abi.9 pc=0x2a1db je 2a0c8 <(anonymous namespace)::mapWindow(unsigned long, n150_copy::GgttSpan, unsigned long, void**)+0x48>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/issuer-load pc=0x2a187 mov 0x1471a(%rip),%r14 # 3e8a8 <(anonymous namespace)::sWindows+0x188>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/issuer-presence pc=0x2a18e test %r14,%r14
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/issuer-null.0 pc=0x2a191 je 2a0c8 <(anonymous namespace)::mapWindow(unsigned long, n150_copy::GgttSpan, unsigned long, void**)+0x48>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/issuer-compare pc=0x2a1e1 cmp %rax,%r14
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/issuer-refusal.0 pc=0x2a1e4 jne 2a0c8 <(anonymous namespace)::mapWindow(unsigned long, n150_copy::GgttSpan, unsigned long, void**)+0x48>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/issuer-reload pc=0x2a1ea mov 0x146b7(%rip),%rax # 3e8a8 <(anonymous namespace)::sWindows+0x188>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/transfer pc=0x2a20d call *0x30(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::mapWindow/ticket pc=0x2a206 lea 0x145fb(%rip),%rdi # 3e808 <(anonymous namespace)::sWindows+0xe8>
+KERNEL_GGTT_CLIENT=detachWindow slot_offset=56 v4 bytes=72
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/lookup-v4 pc=0x29c67 call a980 <get_boot_item@plt>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/abi.0 pc=0x29c6c test %rax,%rax
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/abi.1 pc=0x29c6f je 29c00 <(anonymous namespace)::detachWindow(unsigned long, int)+0x30>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/abi.2 pc=0x29c71 cmpq $0x48,-0x28(%rbp)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/abi.3 pc=0x29c76 jne 29c00 <(anonymous namespace)::detachWindow(unsigned long, int)+0x30>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/abi.4 pc=0x29c78 cmpl $0x4,(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/abi.5 pc=0x29c7b jne 29c00 <(anonymous namespace)::detachWindow(unsigned long, int)+0x30>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/abi.6 pc=0x29c7d cmpl $0x48,0x4(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/abi.7 pc=0x29c81 jne 29c00 <(anonymous namespace)::detachWindow(unsigned long, int)+0x30>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/abi.8 pc=0x29c87 cmpq $0x0,0x10(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/abi.9 pc=0x29c8c je 29c00 <(anonymous namespace)::detachWindow(unsigned long, int)+0x30>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/issuer-load pc=0x29c48 mov 0x14c59(%rip),%rbx # 3e8a8 <(anonymous namespace)::sWindows+0x188>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/issuer-presence pc=0x29c4f test %rbx,%rbx
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/issuer-null.0 pc=0x29c52 je 29c00 <(anonymous namespace)::detachWindow(unsigned long, int)+0x30>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/issuer-compare pc=0x29c92 cmp %rax,%rbx
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/issuer-refusal.0 pc=0x29c95 jne 29c00 <(anonymous namespace)::detachWindow(unsigned long, int)+0x30>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/issuer-reload pc=0x29c9b mov 0x14c06(%rip),%rax # 3e8a8 <(anonymous namespace)::sWindows+0x188>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/transfer pc=0x29cac call *0x38(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::detachWindow/ticket pc=0x29ca5 lea 0x14b5c(%rip),%rdi # 3e808 <(anonymous namespace)::sWindows+0xe8>
+KERNEL_GGTT_CLIENT=ticketControl slot_offset=40 v4 bytes=72
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/lookup-v4 pc=0x299ec call a980 <get_boot_item@plt>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/abi.0 pc=0x299f1 test %rax,%rax
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/abi.1 pc=0x299f4 je 29a38 <(anonymous namespace)::ticketControl(n150_va_op)+0x78>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/abi.2 pc=0x299f6 cmpq $0x48,-0x18(%rbp)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/abi.3 pc=0x299fb jne 29a38 <(anonymous namespace)::ticketControl(n150_va_op)+0x78>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/abi.4 pc=0x299fd cmpl $0x4,(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/abi.5 pc=0x29a00 jne 29a38 <(anonymous namespace)::ticketControl(n150_va_op)+0x78>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/abi.6 pc=0x29a02 cmpl $0x48,0x4(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/abi.7 pc=0x29a06 jne 29a38 <(anonymous namespace)::ticketControl(n150_va_op)+0x78>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/abi.8 pc=0x29a08 cmpq $0x0,0x10(%rax)
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/abi.9 pc=0x29a0d je 29a38 <(anonymous namespace)::ticketControl(n150_va_op)+0x78>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/issuer-load pc=0x299cb mov 0x14ed6(%rip),%r12 # 3e8a8 <(anonymous namespace)::sWindows+0x188>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/issuer-presence pc=0x299d2 test %r12,%r12
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/issuer-null.0 pc=0x299d5 je 29a38 <(anonymous namespace)::ticketControl(n150_va_op)+0x78>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/issuer-compare pc=0x29a0f cmp %rax,%r12
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/issuer-refusal.0 pc=0x29a12 jne 29a38 <(anonymous namespace)::ticketControl(n150_va_op)+0x78>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/control-slot pc=0x29a14 mov 0x28(%r12),%rax
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/control-check.0 pc=0x29a19 test %rax,%rax
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/control-check.1 pc=0x29a1c je 29a38 <(anonymous namespace)::ticketControl(n150_va_op)+0x78>
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/transfer pc=0x29a2f jmp *%rax
+GGTT_V4=n150_offscreen_review/(anonymous namespace)::ticketControl/ticket pc=0x29a24 lea 0x14ddd(%rip),%rdi # 3e808 <(anonymous namespace)::sWindows+0xe8>
+KERNEL_GGTT_CLIENT=park slot_offset=64 v4 bytes=72
+GGTT_V4=n150_platform_46d4_contract/(anonymous namespace)::park/lookup-v4 pc=0x4377 call 1500 <get_boot_item@plt>
+GGTT_V4=n150_platform_46d4_contract/(anonymous namespace)::park/abi.0 pc=0x437c test %rax,%rax
+GGTT_V4=n150_platform_46d4_contract/(anonymous namespace)::park/abi.1 pc=0x437f je 4144 <(anonymous namespace)::park(void*, unsigned long, n150_copy::ParkPurpose, n150_copy::BcsReturn const*)+0x284>
+GGTT_V4=n150_platform_46d4_contract/(anonymous namespace)::park/abi.2 pc=0x4385 cmpq $0x48,-0x38(%rbp)
+GGTT_V4=n150_platform_46d4_contract/(anonymous namespace)::park/abi.3 pc=0x438a jne 4144 <(anonymous namespace)::park(void*, unsigned long, n150_copy::ParkPurpose, n150_copy::BcsReturn const*)+0x284>
+GGTT_V4=n150_platform_46d4_contract/(anonymous namespace)::park/abi.4 pc=0x4390 cmpl $0x4,(%rax)
+GGTT_V4=n150_platform_46d4_contract/(anonymous namespace)::park/abi.5 pc=0x4393 jne 4144 <(anonymous namespace)::park(void*, unsigned long, n150_copy::ParkPurpose, n150_copy::BcsReturn const*)+0x284>
+GGTT_V4=n150_platform_46d4_contract/(anonymous namespace)::park/abi.6 pc=0x4399 cmpl $0x48,0x4(%rax)
+GGTT_V4=n150_platform_46d4_contract/(anonymous namespace)::park/abi.7 pc=0x439d jne 4144 <(anonymous namespace)::park(void*, unsigned long, n150_copy::ParkPurpose, n150_copy::BcsReturn const*)+0x284>
+GGTT_V4=n150_platform_46d4_contract/(anonymous namespace)::park/abi.8 pc=0x43a3 cmpq $0x0,0x10(%rax)
+GGTT_V4=n150_platform_46d4_contract/(anonymous namespace)::park/abi.9 pc=0x43a8 je 4144 <(anonymous namespace)::park(void*, unsigned long, n150_copy::ParkPurpose, n150_copy::BcsReturn const*)+0x284>
+GGTT_V4=n150_platform_46d4_contract/(anonymous namespace)::park/load-slot pc=0x43ae mov 0x40(%rax),%r11
+GGTT_V4=n150_platform_46d4_contract/(anonymous namespace)::park/check-slot.0 pc=0x43b2 test %r11,%r11
+GGTT_V4=n150_platform_46d4_contract/(anonymous namespace)::park/check-slot.1 pc=0x43b5 je 4144 <(anonymous namespace)::park(void*, unsigned long, n150_copy::ParkPurpose, n150_copy::BcsReturn const*)+0x284>
+GGTT_V4=n150_platform_46d4_contract/(anonymous namespace)::park/transfer pc=0x4403 call *%r11
+KERNEL_TAKEOVER=lease engines GGC BAR0 BAR2 active stolen backing guards epoch token
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/epoch.0 pc=0xffffffff800b2e6d mov %rdi,%rbx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/ranges.0 pc=0xffffffff800b2e74 mov 0x10(%rbp),%r12
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/ranges.1 pc=0xffffffff800b2e78 mov 0x18(%rbp),%r13
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/ranges.2 pc=0xffffffff800b2e7c movb $0x0,-0x31(%rbp)
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/ranges.3 pc=0xffffffff800b2e80 mov 0x20(%rbp),%rdi
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/ranges.4 pc=0xffffffff800b2e84 mov 0x28(%rbp),%r10
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/lock.0 pc=0xffffffff800b2f30 movzbl -0x31(%rbp),%eax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/lock.1 pc=0xffffffff800b2f34 test %al,%al
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/lock.2 pc=0xffffffff800b2f36 je ffffffff800b2eff <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x9f>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/lock.3 pc=0xffffffff800b2f38 mov 0x146e71(%rip),%r11 # ffffffff801f9db0 <n150_gate::state+0x50>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/live.0 pc=0xffffffff800b2f4e mov 0x147fbb(%rip),%rax # ffffffff801faf10 <n150_gate::state+0x11b0>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/live.1 pc=0xffffffff800b2f55 test %r11,%r11
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/live.2 pc=0xffffffff800b2f58 je ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/live.3 pc=0xffffffff800b2f5a mov %rax,%r14
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/live.4 pc=0xffffffff800b2f5d shr $0x20,%r14
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/live.5 pc=0xffffffff800b2f61 cmp %r14,%r11
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/live.6 pc=0xffffffff800b2f64 jne ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/live.7 pc=0xffffffff800b2f66 test $0x4,%al
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/live.8 pc=0xffffffff800b2f68 je ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/live.9 pc=0xffffffff800b2f6a test $0x10,%al
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/live.10 pc=0xffffffff800b2f6c jne ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/live.11 pc=0xffffffff800b2f6e and $0x88,%eax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/live.12 pc=0xffffffff800b2f73 cmp $0x80,%rax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/live.13 pc=0xffffffff800b2f79 jne ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/custody.0 pc=0xffffffff800b2f7f cmpb $0x0,0x146e93(%rip) # ffffffff801f9e19 <n150_gate::state+0xb9>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/custody.1 pc=0xffffffff800b2f86 je ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/custody.2 pc=0xffffffff800b2f8c movzbl 0x146e85(%rip),%eax # ffffffff801f9e18 <n150_gate::state+0xb8>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/custody.3 pc=0xffffffff800b2f93 test %al,%al
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/custody.4 pc=0xffffffff800b2f95 je ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/custody.5 pc=0xffffffff800b2f9b cmpq $0x0,0x146f3d(%rip) # ffffffff801f9ee0 <n150_gate::state+0x180>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/custody.6 pc=0xffffffff800b2fa3 jne ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/custody.7 pc=0xffffffff800b2fa9 cmpb $0x0,0x146e6a(%rip) # ffffffff801f9e1a <n150_gate::state+0xba>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/custody.8 pc=0xffffffff800b2fb0 jne ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/custody.9 pc=0xffffffff800b2fb6 mov 0x146dfc(%rip),%eax # ffffffff801f9db8 <n150_gate::state+0x58>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/custody.10 pc=0xffffffff800b2fbc or 0x147f36(%rip),%eax # ffffffff801faef8 <n150_gate::state+0x1198>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/custody.11 pc=0xffffffff800b2fc2 jne ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/engines.0 pc=0xffffffff800b2fc8 mov %r9d,%eax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/engines.1 pc=0xffffffff800b2fcb not %eax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/engines.2 pc=0xffffffff800b2fcd test $0x7,%al
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/engines.3 pc=0xffffffff800b2fcf jne ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/engines.4 pc=0xffffffff800b2fd5 cmp $0x1f,%r9d
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/engines.5 pc=0xffffffff800b2fd9 ja ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/ggc.0 pc=0xffffffff800b2fdf cmp $0xfffe,%edx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/ggc.1 pc=0xffffffff800b2fe5 ja ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/ggc.2 pc=0xffffffff800b2feb not %edx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/ggc.3 pc=0xffffffff800b2fed and $0xc0,%edx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/ggc.4 pc=0xffffffff800b2ff3 jne ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/bar0.0 pc=0xffffffff800b2ff9 mov 0x146d60(%rip),%rax # ffffffff801f9d60 <n150_gate::state>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/bar0.1 pc=0xffffffff800b3000 sub $0x800000,%rax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/bar0.2 pc=0xffffffff800b3006 cmp %rsi,%rax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/bar0.3 pc=0xffffffff800b3009 jne ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/bar0.4 pc=0xffffffff800b300f movzbl 0x146de2(%rip),%eax # ffffffff801f9df8 <n150_gate::state+0x98>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/bar0.5 pc=0xffffffff800b3016 test %al,%al
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/bar0.6 pc=0xffffffff800b3018 je ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/bar2.0 pc=0xffffffff800b301e mov 0x148673(%rip),%rdx # ffffffff801fb698 <n150_gate::state+0x1938>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/bar2.1 pc=0xffffffff800b3025 cmp %rcx,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/bar2.2 pc=0xffffffff800b3028 jne ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/bar2.3 pc=0xffffffff800b302e mov 0x14866b(%rip),%r9 # ffffffff801fb6a0 <n150_gate::state+0x1940>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/bar2.4 pc=0xffffffff800b3035 cmp %r8,%r9
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/bar2.5 pc=0xffffffff800b3038 jne ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/bar2.6 pc=0xffffffff800b303e cmp $0x7ffffff,%r9
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/bar2.7 pc=0xffffffff800b3045 jbe ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/active.0 pc=0xffffffff800b304b mov 0x147eae(%rip),%rax # ffffffff801faf00 <n150_gate::state+0x11a0>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/active.1 pc=0xffffffff800b3052 sub %rcx,%rax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/active.2 pc=0xffffffff800b3055 cmp %rdi,%rax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/active.3 pc=0xffffffff800b3058 jne ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/active.4 pc=0xffffffff800b305e cmp %r10,0x147ea3(%rip) # ffffffff801faf08 <n150_gate::state+0x11a8>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/active.5 pc=0xffffffff800b3065 setne %al
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/active.6 pc=0xffffffff800b3068 test %r12,%r12
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/active.7 pc=0xffffffff800b306b sete %cl
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/active.8 pc=0xffffffff800b306e or %cl,%al
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/active.9 pc=0xffffffff800b3070 jne ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.0 pc=0xffffffff800b3076 lea -0x1(%r13),%rax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.1 pc=0xffffffff800b307a cmp $0x1fffffff,%rax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.2 pc=0xffffffff800b3080 ja ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.3 pc=0xffffffff800b3086 mov %rdx,%rcx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.4 pc=0xffffffff800b3089 lea -0x1(%r9),%rax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.5 pc=0xffffffff800b308d or %r9,%rcx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.6 pc=0xffffffff800b3090 and %rcx,%rax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.7 pc=0xffffffff800b3093 mov %r13,%rcx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.8 pc=0xffffffff800b3096 or %r12,%rcx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.9 pc=0xffffffff800b3099 and $0xfff,%ecx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.10 pc=0xffffffff800b309f or %rcx,%rax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.11 pc=0xffffffff800b30a2 jne ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.12 pc=0xffffffff800b30a8 mov $0x1,%ecx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.13 pc=0xffffffff800b30ad shl $0x27,%rcx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.14 pc=0xffffffff800b30b1 sub %r13,%rcx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.15 pc=0xffffffff800b30b4 cmp %r12,%rcx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/stolen.16 pc=0xffffffff800b30b7 jb ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/no-alias.0 pc=0xffffffff800b30bd lea 0x0(%r13,%r12,1),%rcx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/no-alias.1 pc=0xffffffff800b30c2 cmp %rcx,%rsi
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/no-alias.2 pc=0xffffffff800b30c5 jae ffffffff800b30d7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x277>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/no-alias.3 pc=0xffffffff800b30c7 add $0x1000000,%rsi
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/no-alias.4 pc=0xffffffff800b30ce cmp %rsi,%r12
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/no-alias.5 pc=0xffffffff800b30d1 jb ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/no-alias.6 pc=0xffffffff800b30d7 cmp %rcx,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/no-alias.7 pc=0xffffffff800b30da jae ffffffff800b30e8 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x288>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/no-alias.8 pc=0xffffffff800b30dc add %r9,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/no-alias.9 pc=0xffffffff800b30df cmp %rdx,%r12
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/no-alias.10 pc=0xffffffff800b30e2 jb ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/inventory.0 pc=0xffffffff800b30e8 movzbl 0x1485ba(%rip),%edx # ffffffff801fb6a9 <n150_gate::state+0x1949>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/inventory.1 pc=0xffffffff800b30ef test %dl,%dl
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/inventory.2 pc=0xffffffff800b30f1 jne ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/inventory.3 pc=0xffffffff800b30f7 mov 0x1481f3(%rip),%ecx # ffffffff801fb2f0 <n150_gate::state+0x1590>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/inventory.4 pc=0xffffffff800b30fd shl $0x4,%rcx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/inventory.5 pc=0xffffffff800b3101 jmp ffffffff800b3139 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x2d9>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/backing.0 pc=0xffffffff800b3103 mov -0x7fe04d08(%rax),%rdx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/backing.1 pc=0xffffffff800b310a cmp %r12,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/backing.2 pc=0xffffffff800b310d jb ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/backing.3 pc=0xffffffff800b3113 mov -0x7fe04d00(%rax),%rsi
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/backing.4 pc=0xffffffff800b311a cmp %rsi,%r13
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/backing.5 pc=0xffffffff800b311d jb ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/backing.6 pc=0xffffffff800b3123 mov %r13,%r8
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/backing.7 pc=0xffffffff800b3126 sub %r12,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/backing.8 pc=0xffffffff800b3129 add $0x10,%rax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/backing.9 pc=0xffffffff800b312d sub %rsi,%r8
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/backing.10 pc=0xffffffff800b3130 cmp %rdx,%r8
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/backing.11 pc=0xffffffff800b3133 jb ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/backing.12 pc=0xffffffff800b3139 cmp %rcx,%rax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/backing.13 pc=0xffffffff800b313c jne ffffffff800b3103 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x2a3>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.0 pc=0xffffffff800b313e mov 0x146cc3(%rip),%r14 # ffffffff801f9e08 <n150_gate::state+0xa8>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.1 pc=0xffffffff800b3145 sub 0x146c14(%rip),%r14 # ffffffff801f9d60 <n150_gate::state>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.2 pc=0xffffffff800b314c shl $0x9,%r14
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.3 pc=0xffffffff800b3150 mov 0x146cb9(%rip),%r15 # ffffffff801f9e10 <n150_gate::state+0xb0>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.4 pc=0xffffffff800b3157 cmp $0xffffff,%r14
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.5 pc=0xffffffff800b315e jbe ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.6 pc=0xffffffff800b3164 mov 0x146c95(%rip),%rax # ffffffff801f9e00 <n150_gate::state+0xa0>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.7 pc=0xffffffff800b316b shl $0x9,%r15
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.8 pc=0xffffffff800b316f add %rdi,%rax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.9 pc=0xffffffff800b3172 add $0x200000,%rax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.10 pc=0xffffffff800b3178 cmp %rax,%r14
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.11 pc=0xffffffff800b317b jb ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.12 pc=0xffffffff800b3181 test %r15,%r15
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.13 pc=0xffffffff800b3184 je ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.14 pc=0xffffffff800b318a lea 0x200000(%r14,%r15,1),%rax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.15 pc=0xffffffff800b3192 cmp %rax,0x148507(%rip) # ffffffff801fb6a0 <n150_gate::state+0x1940>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/owned.16 pc=0xffffffff800b3199 jb ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/final-live pc=0xffffffff800b31a3 call ffffffff800b2dc0 <n150_gate::GgttLock::working() const>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/commit.0 pc=0xffffffff800b31a8 test %al,%al
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/commit.1 pc=0xffffffff800b31aa je ffffffff800b2ef7 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x97>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/commit.2 pc=0xffffffff800b31b0 mov %r14,0x146d19(%rip) # ffffffff801f9ed0 <n150_gate::state+0x170>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/commit.3 pc=0xffffffff800b31b7 mov %r15,0x146d1a(%rip) # ffffffff801f9ed8 <n150_gate::state+0x178>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/commit.4 pc=0xffffffff800b31be mov %r12,0x146cfb(%rip) # ffffffff801f9ec0 <n150_gate::state+0x160>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/commit.5 pc=0xffffffff800b31c5 mov %r13,0x146cfc(%rip) # ffffffff801f9ec8 <n150_gate::state+0x168>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/commit.6 pc=0xffffffff800b31cc mov 0x146bdd(%rip),%rdx # ffffffff801f9db0 <n150_gate::state+0x50>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/commit.7 pc=0xffffffff800b31d3 mov %rdx,0x146d06(%rip) # ffffffff801f9ee0 <n150_gate::state+0x180>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/commit.8 pc=0xffffffff800b31da mov %rbx,0x146d07(%rip) # ffffffff801f9ee8 <n150_gate::state+0x188>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/lease.0 pc=0xffffffff800b31f0 test $0x110,%eax
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/lease.1 pc=0xffffffff800b31f5 jne ffffffff800b2ed0 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x70>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/lease.2 pc=0xffffffff800b31fb mov %rax,%r11
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/lease.3 pc=0xffffffff800b31fe or $0x100,%r11
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/lease.4 pc=0xffffffff800b3205 lock cmpxchg %r11,0x147d02(%rip) # ffffffff801faf10 <n150_gate::state+0x11b0>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/lease.5 pc=0xffffffff800b320e jne ffffffff800b2ed0 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x70>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/lease.6 pc=0xffffffff800b3214 cmp 0x147d15(%rip),%rbx # ffffffff801faf30 <n150_gate::state+0x11d0>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/lease.7 pc=0xffffffff800b321b movb $0x1,-0x31(%rbp)
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/lease.8 pc=0xffffffff800b321f je ffffffff800b2ed0 <n150_gate::takeoverGgtt(unsigned long, unsigned long, unsigned int, n150_gate_range, n150_gate_range, n150_gate_range, unsigned int)+0x70>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/lease.9 pc=0xffffffff800b3225 lock andq $0xfffffffffffffeff,0x147cdf(%rip) # ffffffff801faf10 <n150_gate::state+0x11b0>
+GGTT_V4=kernel_x86_64/n150_gate::takeoverGgtt/lease.10 pc=0xffffffff800b3231 movb $0x0,-0x31(%rbp)
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/ticket.0 pc=0xffffffff800b476e mov %rdi,%r8
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/ticket.1 pc=0xffffffff800b4771 mov $0x14,%ecx
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/ticket.2 pc=0xffffffff800b4776 mov %rdx,%rdi
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/deadline-arg.0 pc=0xffffffff800b4782 mov %rsi,%r12
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/ticket-arg.0 pc=0xffffffff800b4786 mov %rdx,%rbx
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/ticket-zero.0 pc=0xffffffff800b4791 rep stos %rax,%es:(%rdi)
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/ticket-zero.1 pc=0xffffffff800b4794 movl $0x1,0x28(%rdx)
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/once.0 pc=0xffffffff800b48b0 movzbl 0x145541(%rip),%eax # ffffffff801f9df8 <n150_gate::state+0x98>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/once.1 pc=0xffffffff800b48b7 test %al,%al
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/once.2 pc=0xffffffff800b48b9 je ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/once.3 pc=0xffffffff800b48bf cmpq $0x0,0x145539(%rip) # ffffffff801f9e00 <n150_gate::state+0xa0>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/once.4 pc=0xffffffff800b48c7 je ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/once.5 pc=0xffffffff800b48cd cmpb $0x0,0x145546(%rip) # ffffffff801f9e1a <n150_gate::state+0xba>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/once.6 pc=0xffffffff800b48d4 jne ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/once.7 pc=0xffffffff800b48da mov 0x1454d8(%rip),%eax # ffffffff801f9db8 <n150_gate::state+0x58>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/once.8 pc=0xffffffff800b48e0 or 0x146612(%rip),%eax # ffffffff801faef8 <n150_gate::state+0x1198>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/once.9 pc=0xffffffff800b48e6 jne ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/once.10 pc=0xffffffff800b48ec movb $0x1,0x145527(%rip) # ffffffff801f9e1a <n150_gate::state+0xba>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/once.11 pc=0xffffffff800b48f3 mov %r8,(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/once.12 pc=0xffffffff800b48f6 movl $0x2,0x28(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/once.13 pc=0xffffffff800b48fd cmpb $0x0,0x145515(%rip) # ffffffff801f9e19 <n150_gate::state+0xb9>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/once.14 pc=0xffffffff800b4904 je ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/ownership.0 pc=0xffffffff800b4911 cmp %r8,0x1455d0(%rip) # ffffffff801f9ee8 <n150_gate::state+0x188>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/ownership.1 pc=0xffffffff800b4918 jne ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/ownership.2 pc=0xffffffff800b491e mov 0x1455bb(%rip),%rax # ffffffff801f9ee0 <n150_gate::state+0x180>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/ownership.3 pc=0xffffffff800b4925 test %rax,%rax
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/ownership.4 pc=0xffffffff800b4928 je ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/ownership.5 pc=0xffffffff800b492e mov 0x14547b(%rip),%rdx # ffffffff801f9db0 <n150_gate::state+0x50>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/ownership.6 pc=0xffffffff800b4935 cmp %rdx,%rax
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/ownership.7 pc=0xffffffff800b4938 jne ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/ownership.8 pc=0xffffffff800b493e movl $0x7,0x28(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/initial pc=0xffffffff800b4945 call ffffffff80192390 <system_time>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/initial-range.0 pc=0xffffffff800b494a mov %rax,-0x30(%rbp)
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/initial-range.1 pc=0xffffffff800b494e cmp %r12,%rax
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/initial-range.2 pc=0xffffffff800b4951 jae ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/initial-range.3 pc=0xffffffff800b4957 test %rax,%rax
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/initial-range.4 pc=0xffffffff800b495a je ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/initial-range.5 pc=0xffffffff800b4960 mov %r12,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/initial-range.6 pc=0xffffffff800b4963 sub %rax,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/initial-range.7 pc=0xffffffff800b4966 cmp $0x61a80,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/initial-range.8 pc=0xffffffff800b496d ja ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/initial-range.9 pc=0xffffffff800b4973 test %r12,%r12
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/initial-range.10 pc=0xffffffff800b4976 js ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/inventory.0 pc=0xffffffff800b497c mov 0x145485(%rip),%rax # ffffffff801f9e08 <n150_gate::state+0xa8>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/inventory.1 pc=0xffffffff800b4983 mov %rax,0x1453e6(%rip) # ffffffff801f9d70 <n150_gate::state+0x10>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/inventory.2 pc=0xffffffff800b498a movabs $0x100000001,%rax
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/inventory.3 pc=0xffffffff800b4994 mov %rax,0x145421(%rip) # ffffffff801f9dbc <n150_gate::state+0x5c>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/inventory.4 pc=0xffffffff800b499b xor %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/inventory.5 pc=0xffffffff800b499d movl $0x1,0x145411(%rip) # ffffffff801f9db8 <n150_gate::state+0x58>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/read-only-map pc=0xffffffff800b49dd call ffffffff80151c10 <n150_gate::mapGgttPage(unsigned int, unsigned long, void**)>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/mapped.0 pc=0xffffffff800b4a01 test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/mapped.1 pc=0xffffffff800b4a03 js ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/close pc=0xffffffff800b4a36 call ffffffff8014a4b0 <delete_area>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/closed.0 pc=0xffffffff800b4a3b movq $0x0,0x1453aa(%rip) # ffffffff801f9df0 <n150_gate::state+0x90>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/closed.1 pc=0xffffffff800b4a46 test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/closed.2 pc=0xffffffff800b4a48 jne ffffffff800b4ad6 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0x376>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/closed.3 pc=0xffffffff800b4a4e mov 0x145374(%rip),%eax # ffffffff801f9dc8 <n150_gate::state+0x68>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/closed.4 pc=0xffffffff800b4a54 test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/closed.5 pc=0xffffffff800b4a56 jne ffffffff800b4ad6 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0x376>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/final pc=0xffffffff800b4a58 call ffffffff80192390 <system_time>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/sample.0 pc=0xffffffff800b4a61 mov %rax,%r13
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/still-held pc=0xffffffff800b4a64 call ffffffff800b2dc0 <n150_gate::GgttLock::working() const>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/budget.0 pc=0xffffffff800b4a69 test %al,%al
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/budget.1 pc=0xffffffff800b4a6b je ffffffff800b4adf <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0x37f>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/budget.2 pc=0xffffffff800b4a6d cmp -0x30(%rbp),%r13
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/budget.3 pc=0xffffffff800b4a71 jb ffffffff800b4a7c <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0x31c>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/budget.4 pc=0xffffffff800b4a73 cmp %r12,%r13
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/budget.5 pc=0xffffffff800b4a76 jb ffffffff800b4b1c <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0x3bc>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/residue.0 pc=0xffffffff800b4b1c cmpl $0x9,0x28(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/residue.1 pc=0xffffffff800b4b20 jne ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/residue.2 pc=0xffffffff800b4b26 sub %r13d,%r12d
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/residue.3 pc=0xffffffff800b4b29 mov $0x28,%ecx
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/residue.4 pc=0xffffffff800b4b2e mov %rbx,%rsi
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/residue.5 pc=0xffffffff800b4b31 mov %r12d,0x2c(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/residue.6 pc=0xffffffff800b4b35 mov 0x145274(%rip),%rdx # ffffffff801f9db0 <n150_gate::state+0x50>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/residue.7 pc=0xffffffff800b4b3c shl $0x20,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/residue.8 pc=0xffffffff800b4b40 or $0x1,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/residue.9 pc=0xffffffff800b4b44 mov %rdx,0x8(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/residue.10 pc=0xffffffff800b4b48 mov $0xffffffff801f9e20,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/residue.11 pc=0xffffffff800b4b4f mov %rdx,%rdi
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/residue.12 pc=0xffffffff800b4b52 rep movsl %ds:(%rsi),%es:(%rdi)
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/residue.13 pc=0xffffffff800b4b54 movl $0x1,0x14639a(%rip) # ffffffff801faef8 <n150_gate::state+0x1198>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/page.0 pc=0xffffffff800b4b5e movzwl 0x18(%rbx),%edx
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/page.1 pc=0xffffffff800b4b62 orl $0x2,0x145253(%rip) # ffffffff801f9dbc <n150_gate::state+0x5c>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/page.2 pc=0xffffffff800b4b69 shl $0xc,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/page.3 pc=0xffffffff800b4b6d add 0x1451ec(%rip),%rdx # ffffffff801f9d60 <n150_gate::state>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/page.4 pc=0xffffffff800b4b74 mov %rdx,0x1451fd(%rip) # ffffffff801f9d78 <n150_gate::state+0x18>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/page.5 pc=0xffffffff800b4b7b movl $0x2,0x145233(%rip) # ffffffff801f9db8 <n150_gate::state+0x58>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/late.0 pc=0xffffffff800b4a7c movl $0x7,0x28(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/late.1 pc=0xffffffff800b4a83 jmp ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/lost.0 pc=0xffffffff800b4ad6 lock orq $0x18,0x146431(%rip) # ffffffff801faf10 <n150_gate::state+0x11b0>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/lost.1 pc=0xffffffff800b4adf movl $0x8,0x28(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/lost.2 pc=0xffffffff800b4ae6 jmp ffffffff800b4837 <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0xd7>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/scan-args.0 pc=0xffffffff800b4aeb mov 0x1452d7(%rip),%eax # ffffffff801f9dc8 <n150_gate::state+0x68>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/scan-args.1 pc=0xffffffff800b4af1 lea 0x1(%r14),%edx
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/scan-args.2 pc=0xffffffff800b4af5 cmp %eax,%edx
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/scan-args.3 pc=0xffffffff800b4af7 jne ffffffff800b4a1a <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0x2ba>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/scan-args.4 pc=0xffffffff800b4afd mov -0x28(%rbp),%rsi
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/scan-args.5 pc=0xffffffff800b4b01 mov %rbx,%r8
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/scan-args.6 pc=0xffffffff800b4b04 mov %r12,%rcx
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/scan-args.7 pc=0xffffffff800b4b07 lea -0x30(%rbp),%rdx
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/scan-args.8 pc=0xffffffff800b4b0b lea -0x31(%rbp),%rdi
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/scan pc=0xffffffff800b4b0f call ffffffff800b41f0 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)>
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/scan-status.0 pc=0xffffffff800b4b14 mov %eax,0x28(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::allocateGgtt/scan-status.1 pc=0xffffffff800b4b17 jmp ffffffff800b4a1a <n150_gate::allocateGgtt(unsigned long, unsigned long, n150_va_ticket*)+0x2ba>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/double-read.0 pc=0xffffffff800b4318 mov (%rdx),%rax
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/double-read.1 pc=0xffffffff800b431b mov (%rdx),%rdx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/double-read.2 pc=0xffffffff800b431e addl $0x1,0x10(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/double-read.3 pc=0xffffffff800b4322 cmp $0x1ff,%r12
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/double-read.4 pc=0xffffffff800b4329 je ffffffff800b44d0 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x2e0>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/double-read.5 pc=0xffffffff800b432f cmp $0xffffffffffffffff,%rax
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/double-read.6 pc=0xffffffff800b4333 je ffffffff800b46c0 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x4d0>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/double-read.7 pc=0xffffffff800b4339 cmp $0xffffffffffffffff,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/double-read.8 pc=0xffffffff800b433d je ffffffff800b46c0 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x4d0>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/double-read.9 pc=0xffffffff800b4343 cmp %rdx,%rax
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/double-read.10 pc=0xffffffff800b4346 jne ffffffff800b46d8 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x4e8>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/double-read.11 pc=0xffffffff800b434c mov %rax,-0x7fe06110(,%r12,8)
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/filters.0 pc=0xffffffff800b43a4 cmp $0x1ff,%r12
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/filters.1 pc=0xffffffff800b43ab je ffffffff800b44e0 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x2f0>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/filters.2 pc=0xffffffff800b43b1 test $0x3,%al
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/filters.3 pc=0xffffffff800b43b3 jne ffffffff800b44b0 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x2c0>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/filters.4 pc=0xffffffff800b43b9 mov 0x145b00(%rip),%rcx # ffffffff801f9ec0 <n150_gate::state+0x160>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/filters.5 pc=0xffffffff800b43c0 mov 0x145b01(%rip),%r8 # ffffffff801f9ec8 <n150_gate::state+0x168>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/filters.6 pc=0xffffffff800b43c7 movabs $0x7ffffff000,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/filters.7 pc=0xffffffff800b43d1 and %rax,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/filters.8 pc=0xffffffff800b43d4 add %rcx,%r8
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/filters.9 pc=0xffffffff800b43d7 cmp %r8,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/filters.10 pc=0xffffffff800b43da jae ffffffff800b43ec <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x1fc>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/filters.11 pc=0xffffffff800b43dc add $0x1000,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/filters.12 pc=0xffffffff800b43e3 cmp %rdx,%rcx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/filters.13 pc=0xffffffff800b43e6 jb ffffffff800b44b0 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x2c0>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/eligible.0 pc=0xffffffff800b4401 addl $0x1,0x14(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/eligible.1 pc=0xffffffff800b4405 add $0x1,%r13d
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/eligible.2 pc=0xffffffff800b4409 or %r8,-0x70(%rbp,%rdx,8)
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/context.0 pc=0xffffffff800b4424 cmp $0x4,%r13d
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/context.1 pc=0xffffffff800b4428 jne ffffffff800b443d <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x24d>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/context.2 pc=0xffffffff800b442a cmp $0x200,%edi
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/context.3 pc=0xffffffff800b4430 sete %dl
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/context.4 pc=0xffffffff800b4433 sub $0x3,%r15d
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/context.5 pc=0xffffffff800b4437 test %dl,%dl
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/context.6 pc=0xffffffff800b4439 cmovne %r15d,%edi
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/cadence.0 pc=0xffffffff800b4447 test $0x1f,%r12b
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/cadence.1 pc=0xffffffff800b444b jne ffffffff800b4310 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x120>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/minimum.0 pc=0xffffffff800b44e0 cmp $0x200,%edi
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/minimum.1 pc=0xffffffff800b44e6 je ffffffff800b4710 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x520>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/minimum.2 pc=0xffffffff800b44ec cmp $0x6,%esi
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/minimum.3 pc=0xffffffff800b44ef jbe ffffffff800b4701 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x511>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/minimum.4 pc=0xffffffff800b44f5 mov %edi,%eax
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/minimum.5 pc=0xffffffff800b44f7 mov %di,0x20(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/contiguous-1.0 pc=0xffffffff800b4510 mov %ax,0x22(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/contiguous-2.0 pc=0xffffffff800b4519 mov %ax,0x24(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/contiguous-3.0 pc=0xffffffff800b4522 mov %ax,0x26(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/auxiliary.0 pc=0xffffffff800b4552 mov %ax,0x1a(%rbx,%rdx,2)
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/auxiliary.1 pc=0xffffffff800b4557 add $0x1,%eax
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/auxiliary.2 pc=0xffffffff800b455a cmp $0x1fe,%eax
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/auxiliary.3 pc=0xffffffff800b455f jbe ffffffff800b4530 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x340>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/auxiliary.4 pc=0xffffffff800b4561 cmp $0x3,%ecx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/auxiliary.5 pc=0xffffffff800b4564 jne ffffffff800b447c <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x28c>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.0 pc=0xffffffff800b457b mov %ax,0x18(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.1 pc=0xffffffff800b457f xor %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.2 pc=0xffffffff800b4581 movzwl 0x1a(%rbx,%rax,1),%edx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.3 pc=0xffffffff800b4586 mov %rdx,%rcx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.4 pc=0xffffffff800b4589 mov -0x7fe06110(,%rdx,8),%rdx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.5 pc=0xffffffff800b4591 mov %rdx,0x30(%rbx,%rax,4)
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.6 pc=0xffffffff800b4596 test %rdx,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.7 pc=0xffffffff800b4599 je ffffffff800b45a2 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x3b2>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.8 pc=0xffffffff800b459b addl $0x1,0x8c(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.9 pc=0xffffffff800b45a2 add %esi,%ecx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.10 pc=0xffffffff800b45a4 mov %ecx,%ecx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.11 pc=0xffffffff800b45a6 lea 0x0(%r13,%rcx,8),%rcx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.12 pc=0xffffffff800b45ab mov (%rcx),%rcx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.13 pc=0xffffffff800b45ae cmp %rcx,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.14 pc=0xffffffff800b45b1 jne ffffffff800b447c <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x28c>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.15 pc=0xffffffff800b45b7 add $0x2,%rax
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.16 pc=0xffffffff800b45bb cmp $0xe,%rax
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.17 pc=0xffffffff800b45bf jne ffffffff800b4581 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x391>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/originals.18 pc=0xffffffff800b45c1 mov $0x9,%eax
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/inventory-live.0 pc=0xffffffff800b465c mov 0x145766(%rip),%eax # ffffffff801f9dc8 <n150_gate::state+0x68>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/inventory-live.1 pc=0xffffffff800b4662 test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/inventory-live.2 pc=0xffffffff800b4664 je ffffffff800b447c <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x28c>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/sample pc=0xffffffff800b466a call ffffffff80192390 <system_time>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/scan-clock.0 pc=0xffffffff800b466f mov -0x80(%rbp),%r11
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/scan-clock.1 pc=0xffffffff800b4673 cmp (%r11),%rax
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/scan-clock.2 pc=0xffffffff800b4676 jb ffffffff800b46e9 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x4f9>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/scan-clock.3 pc=0xffffffff800b4678 mov -0x78(%rbp),%rsi
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/scan-clock.4 pc=0xffffffff800b467c cmp %rsi,%rax
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/scan-clock.5 pc=0xffffffff800b467f jae ffffffff800b46e9 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x4f9>
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/advance.0 pc=0xffffffff800b468f mov %rax,(%r11)
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/budget.0 pc=0xffffffff800b46e9 mov $0x7,%eax
+GGTT_V4=kernel_x86_64/n150_gate::firstFit/budget.1 pc=0xffffffff800b46ee jmp ffffffff800b4237 <n150_gate::firstFit(n150_gate::GgttLock const&, unsigned long const volatile*, unsigned long&, unsigned long, n150_va_ticket&)+0x47>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/serial-epoch.0 pc=0xffffffff800b3b32 mov 0x8(%r12),%rax
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/serial-epoch.1 pc=0xffffffff800b3b37 test %rax,%rax
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/serial-epoch.2 pc=0xffffffff800b3b3a je ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/serial-epoch.3 pc=0xffffffff800b3b40 cmpl $0x9,0x28(%r12)
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/serial-epoch.4 pc=0xffffffff800b3b46 jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/serial-epoch.5 pc=0xffffffff800b3b4c mov 0x1462cd(%rip),%rsi # ffffffff801f9e20 <n150_gate::state+0xc0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/serial-epoch.6 pc=0xffffffff800b3b53 cmp %rsi,(%r12)
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/serial-epoch.7 pc=0xffffffff800b3b57 jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/residue.0 pc=0xffffffff800b3b5d mov 0x2c(%r12),%edx
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/residue.1 pc=0xffffffff800b3b62 test %edx,%edx
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/residue.2 pc=0xffffffff800b3b64 je ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/residue.3 pc=0xffffffff800b3b6a cmp 0x1462dc(%rip),%edx # ffffffff801f9e4c <n150_gate::state+0xec>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/residue.4 pc=0xffffffff800b3b70 jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/residue.5 pc=0xffffffff800b3b76 cmp 0x1462ab(%rip),%rax # ffffffff801f9e28 <n150_gate::state+0xc8>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/residue.6 pc=0xffffffff800b3b7d jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/residue.7 pc=0xffffffff800b3b83 movzwl 0x1462ae(%rip),%eax # ffffffff801f9e38 <n150_gate::state+0xd8>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/residue.8 pc=0xffffffff800b3b8a cmp %ax,0x18(%r12)
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/residue.9 pc=0xffffffff800b3b90 jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/counts.0 pc=0xffffffff800b3b96 mov 0x14622c(%rip),%eax # ffffffff801f9dc8 <n150_gate::state+0x68>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/counts.1 pc=0xffffffff800b3b9c test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/counts.2 pc=0xffffffff800b3b9e jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/counts.3 pc=0xffffffff800b3ba4 mov 0x146285(%rip),%rax # ffffffff801f9e30 <n150_gate::state+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/counts.4 pc=0xffffffff800b3bab cmp %rax,0x10(%r12)
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/counts.5 pc=0xffffffff800b3bb0 jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/counts.6 pc=0xffffffff800b3bb6 mov (%r12),%rax
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/counts.7 pc=0xffffffff800b3bba cmp %rax,0x146327(%rip) # ffffffff801f9ee8 <n150_gate::state+0x188>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/counts.8 pc=0xffffffff800b3bc1 jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/owner.0 pc=0xffffffff800b3bc7 mov 0x146312(%rip),%rdx # ffffffff801f9ee0 <n150_gate::state+0x180>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/owner.1 pc=0xffffffff800b3bce mov 0x1461db(%rip),%rax # ffffffff801f9db0 <n150_gate::state+0x50>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/owner.2 pc=0xffffffff800b3bd5 cmp %rax,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/owner.3 pc=0xffffffff800b3bd8 jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/owner.4 pc=0xffffffff800b3bde mov 0x1462fb(%rip),%rax # ffffffff801f9ee0 <n150_gate::state+0x180>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/owner.5 pc=0xffffffff800b3be5 shl $0x20,%rax
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/owner.6 pc=0xffffffff800b3be9 or $0x1,%rax
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/owner.7 pc=0xffffffff800b3bed cmp %rax,0x8(%r12)
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/owner.8 pc=0xffffffff800b3bf2 jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/scan-args.0 pc=0xffffffff800b3bf8 lea 0x68(%r12),%rdi
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/scan-args.1 pc=0xffffffff800b3bfd mov $0x38,%edx
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/scan-args.2 pc=0xffffffff800b3c02 mov $0xffffffff801f9e88,%rsi
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/scan-compare pc=0xffffffff800b3c09 call ffffffff801999f0 <memcmp>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/seven-words.0 pc=0xffffffff800b3c0e test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/seven-words.1 pc=0xffffffff800b3c10 jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/seven-words.2 pc=0xffffffff800b3c16 xor %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/seven-words.3 pc=0xffffffff800b3c18 movzwl -0x7fe061c6(%rax),%esi
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/seven-words.4 pc=0xffffffff800b3c1f cmp %si,0x1a(%r12,%rax,1)
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/seven-words.5 pc=0xffffffff800b3c25 jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/seven-words.6 pc=0xffffffff800b3c2b mov -0x7fe061b0(,%rax,4),%rsi
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/seven-words.7 pc=0xffffffff800b3c33 cmp %rsi,0x30(%r12,%rax,4)
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/seven-words.8 pc=0xffffffff800b3c38 jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/seven-words.9 pc=0xffffffff800b3c3e add $0x2,%rax
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/seven-words.10 pc=0xffffffff800b3c42 cmp $0xe,%rax
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/seven-words.11 pc=0xffffffff800b3c46 jne ffffffff800b3c18 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0x2a8>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/ticket-dispatch.0 pc=0xffffffff800b3b29 test %r12,%r12
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/ticket-dispatch.1 pc=0xffffffff800b3b2c je ffffffff800b3a20 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xb0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/public-map.0 pc=0xffffffff800b3a20 cmpb $0x0,0x1463f3(%rip) # ffffffff801f9e1a <n150_gate::state+0xba>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/public-map.1 pc=0xffffffff800b3a27 jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/public-map.2 pc=0xffffffff800b3a29 movzbl 0x1463e8(%rip),%eax # ffffffff801f9e18 <n150_gate::state+0xb8>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/public-map.3 pc=0xffffffff800b3a30 test %al,%al
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/public-map.4 pc=0xffffffff800b3a32 je ffffffff800b3c73 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0x303>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/reserved.0 pc=0xffffffff800b3c48 cmpl $0x1,0x1472a9(%rip) # ffffffff801faef8 <n150_gate::state+0x1198>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/reserved.1 pc=0xffffffff800b3c4f jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/reserved.2 pc=0xffffffff800b3c55 cmpl $0x1,0x146164(%rip) # ffffffff801f9dc0 <n150_gate::state+0x60>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/reserved.3 pc=0xffffffff800b3c5c jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/reserved.4 pc=0xffffffff800b3c62 movzwl 0x18(%r12),%esi
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/reserved.5 pc=0xffffffff800b3c68 shl $0xc,%rsi
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/reserved.6 pc=0xffffffff800b3c6c add 0x1460ed(%rip),%rsi # ffffffff801f9d60 <n150_gate::state>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/area-check.0 pc=0xffffffff800b3c80 mov %eax,%edx
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/area-check.1 pc=0xffffffff800b3c82 add $0x1a,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/area-check.2 pc=0xffffffff800b3c86 mov -0x7fe062a0(,%rdx,4),%edx
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/area-check.3 pc=0xffffffff800b3c8d test %edx,%edx
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/area-check.4 pc=0xffffffff800b3c8f jne ffffffff800b3a40 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/area-check.5 pc=0xffffffff800b3c95 add $0x1,%eax
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/area-check.6 pc=0xffffffff800b3c98 mov 0x14611a(%rip),%edx # ffffffff801f9db8 <n150_gate::state+0x58>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/area-check.7 pc=0xffffffff800b3c9e cmp %edx,%eax
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/area-check.8 pc=0xffffffff800b3ca0 jb ffffffff800b3c80 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0x310>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/consume.0 pc=0xffffffff800b3cba cmp %rsi,-0x7fe06290(,%rax,8)
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/consume.1 pc=0xffffffff800b3cc2 jne ffffffff800b3d70 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0x400>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/consume.2 pc=0xffffffff800b3cc8 mov %r8d,%edx
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/consume.3 pc=0xffffffff800b3ccb shl %cl,%edx
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/consume.4 pc=0xffffffff800b3ccd mov %edx,%edi
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/consume.5 pc=0xffffffff800b3ccf and 0x1460e7(%rip),%edi # ffffffff801f9dbc <n150_gate::state+0x5c>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/consume.6 pc=0xffffffff800b3cd5 je ffffffff800b3d70 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0x400>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/consume.7 pc=0xffffffff800b3cdb mov 0x1460df(%rip),%edi # ffffffff801f9dc0 <n150_gate::state+0x60>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/consume.8 pc=0xffffffff800b3ce1 test %edx,%edi
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/consume.9 pc=0xffffffff800b3ce3 jne ffffffff800b3d70 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0x400>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/consume.10 pc=0xffffffff800b3ce9 or %edx,%edi
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/once.0 pc=0xffffffff800b3cf2 mov %edi,0x1460c8(%rip) # ffffffff801f9dc0 <n150_gate::state+0x60>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/writable-map pc=0xffffffff800b3d18 call ffffffff80151c10 <n150_gate::mapGgttPage(unsigned int, unsigned long, void**)>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/save.0 pc=0xffffffff800b3d32 test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/save.1 pc=0xffffffff800b3d34 js ffffffff800b3d90 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0x420>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/save.2 pc=0xffffffff800b3d36 test %r12,%r12
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/save.3 pc=0xffffffff800b3d39 je ffffffff800b3a45 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd5>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/save.4 pc=0xffffffff800b3d3f mov (%rbx),%rdx
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/save.5 pc=0xffffffff800b3d42 test %rdx,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/save.6 pc=0xffffffff800b3d45 je ffffffff800b3a45 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd5>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/save.7 pc=0xffffffff800b3d4b test $0x7,%dl
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/save.8 pc=0xffffffff800b3d4e jne ffffffff800b3a45 <n150_gate::mapTicket(unsigned long, unsigned long, void**, n150_va_ticket const*)+0xd5>
+GGTT_V4=kernel_x86_64/n150_gate::mapTicket/save.9 pc=0xffffffff800b3d54 mov %rdx,0x147195(%rip) # ffffffff801faef0 <n150_gate::state+0x1190>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/serial-epoch.0 pc=0xffffffff800b33cf mov 0x8(%rbx),%rax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/serial-epoch.1 pc=0xffffffff800b33d3 test %rax,%rax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/serial-epoch.2 pc=0xffffffff800b33d6 je ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/serial-epoch.3 pc=0xffffffff800b33dc cmpl $0x9,0x28(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/serial-epoch.4 pc=0xffffffff800b33e0 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/serial-epoch.5 pc=0xffffffff800b33e6 mov 0x146a33(%rip),%rdx # ffffffff801f9e20 <n150_gate::state+0xc0>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/serial-epoch.6 pc=0xffffffff800b33ed cmp %rdx,(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/serial-epoch.7 pc=0xffffffff800b33f0 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/residue.0 pc=0xffffffff800b33f6 mov 0x2c(%rbx),%edx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/residue.1 pc=0xffffffff800b33f9 test %edx,%edx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/residue.2 pc=0xffffffff800b33fb je ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/residue.3 pc=0xffffffff800b3401 cmp 0x146a45(%rip),%edx # ffffffff801f9e4c <n150_gate::state+0xec>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/residue.4 pc=0xffffffff800b3407 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/residue.5 pc=0xffffffff800b340d cmp 0x146a14(%rip),%rax # ffffffff801f9e28 <n150_gate::state+0xc8>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/residue.6 pc=0xffffffff800b3414 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/residue.7 pc=0xffffffff800b341a movzwl 0x146a17(%rip),%eax # ffffffff801f9e38 <n150_gate::state+0xd8>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/residue.8 pc=0xffffffff800b3421 cmp %ax,0x18(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/residue.9 pc=0xffffffff800b3425 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/counts.0 pc=0xffffffff800b342b mov 0x146997(%rip),%eax # ffffffff801f9dc8 <n150_gate::state+0x68>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/counts.1 pc=0xffffffff800b3431 test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/counts.2 pc=0xffffffff800b3433 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/counts.3 pc=0xffffffff800b3439 mov 0x1469f0(%rip),%rax # ffffffff801f9e30 <n150_gate::state+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/counts.4 pc=0xffffffff800b3440 cmp %rax,0x10(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/counts.5 pc=0xffffffff800b3444 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/counts.6 pc=0xffffffff800b344a mov (%rbx),%rax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/counts.7 pc=0xffffffff800b344d cmp %rax,0x146a94(%rip) # ffffffff801f9ee8 <n150_gate::state+0x188>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/counts.8 pc=0xffffffff800b3454 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/owner.0 pc=0xffffffff800b345a mov 0x146a7f(%rip),%rdx # ffffffff801f9ee0 <n150_gate::state+0x180>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/owner.1 pc=0xffffffff800b3461 mov 0x146948(%rip),%rax # ffffffff801f9db0 <n150_gate::state+0x50>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/owner.2 pc=0xffffffff800b3468 cmp %rax,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/owner.3 pc=0xffffffff800b346b jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/owner.4 pc=0xffffffff800b3471 mov 0x146a68(%rip),%rax # ffffffff801f9ee0 <n150_gate::state+0x180>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/owner.5 pc=0xffffffff800b3478 shl $0x20,%rax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/owner.6 pc=0xffffffff800b347c or $0x1,%rax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/owner.7 pc=0xffffffff800b3480 cmp %rax,0x8(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/owner.8 pc=0xffffffff800b3484 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/scan-args.0 pc=0xffffffff800b348a lea 0x68(%rbx),%rdi
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/scan-args.1 pc=0xffffffff800b348e mov $0x38,%edx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/scan-args.2 pc=0xffffffff800b3493 mov $0xffffffff801f9e88,%rsi
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/scan-compare pc=0xffffffff800b349a call ffffffff801999f0 <memcmp>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-words.0 pc=0xffffffff800b349f test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-words.1 pc=0xffffffff800b34a1 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-words.2 pc=0xffffffff800b34a7 xor %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-words.3 pc=0xffffffff800b34a9 movzwl -0x7fe061c6(%rax),%edx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-words.4 pc=0xffffffff800b34b0 cmp %dx,0x1a(%rbx,%rax,1)
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-words.5 pc=0xffffffff800b34b5 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-words.6 pc=0xffffffff800b34bb mov -0x7fe061b0(,%rax,4),%rdx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-words.7 pc=0xffffffff800b34c3 cmp %rdx,0x30(%rbx,%rax,4)
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-words.8 pc=0xffffffff800b34c8 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-words.9 pc=0xffffffff800b34ce add $0x2,%rax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-words.10 pc=0xffffffff800b34d2 cmp $0xe,%rax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-words.11 pc=0xffffffff800b34d6 jne ffffffff800b34a9 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x229>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/selectors.0 pc=0xffffffff800b34d8 cmp $0x2,%r12d
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/selectors.1 pc=0xffffffff800b34dc je ffffffff800b3750 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x4d0>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/selectors.2 pc=0xffffffff800b34e2 mov 0x1468e4(%rip),%eax # ffffffff801f9dcc <n150_gate::state+0x6c>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/selectors.3 pc=0xffffffff800b34e8 test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/selectors.4 pc=0xffffffff800b34ea je ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/selectors.5 pc=0xffffffff800b34f0 cmp $0x3,%r12d
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/selectors.6 pc=0xffffffff800b34f4 je ffffffff800b3660 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x3e0>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/selectors.7 pc=0xffffffff800b34fa cmp $0x1,%r12d
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/selectors.8 pc=0xffffffff800b34fe je ffffffff800b37e8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x568>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/selectors.9 pc=0xffffffff800b3504 test %r12d,%r12d
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/selectors.10 pc=0xffffffff800b3507 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/selectors.11 pc=0xffffffff800b350d cmpl $0x1,0x1479e4(%rip) # ffffffff801faef8 <n150_gate::state+0x1198>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/selectors.12 pc=0xffffffff800b3514 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/strict.0 pc=0xffffffff800b35aa cmpq $0x0,0x14793e(%rip) # ffffffff801faef0 <n150_gate::state+0x1190>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/strict.1 pc=0xffffffff800b35b2 je ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/strict.2 pc=0xffffffff800b35b8 mov 0x14680e(%rip),%eax # ffffffff801f9dcc <n150_gate::state+0x6c>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/strict.3 pc=0xffffffff800b35be test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/strict.4 pc=0xffffffff800b35c0 je ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/strict.5 pc=0xffffffff800b35c6 mov 0x147923(%rip),%rax # ffffffff801faef0 <n150_gate::state+0x1190>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/strict.6 pc=0xffffffff800b35cd lea (%rax,%rdx,1),%rcx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/strict.7 pc=0xffffffff800b35d1 mov (%rcx),%rcx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/strict.8 pc=0xffffffff800b35d4 cmp -0x7fe06110(%rdx),%rcx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/strict.9 pc=0xffffffff800b35db jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/strict.10 pc=0xffffffff800b35e1 add $0x8,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/strict.11 pc=0xffffffff800b35e5 cmp $0x1000,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/strict.12 pc=0xffffffff800b35ec jne ffffffff800b35cd <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x34d>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/recheck pc=0xffffffff800b35f2 call ffffffff800b2dc0 <n150_gate::GgttLock::working() const>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/claimed.0 pc=0xffffffff800b35f7 test %al,%al
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/claimed.1 pc=0xffffffff800b35f9 je ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/claimed.2 pc=0xffffffff800b35ff movl $0x2,0x1478ef(%rip) # ffffffff801faef8 <n150_gate::state+0x1198>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/neighbours.0 pc=0xffffffff800b3660 cmpl $0x2,0x147891(%rip) # ffffffff801faef8 <n150_gate::state+0x1198>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/neighbours.1 pc=0xffffffff800b3667 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/page.0 pc=0xffffffff800b3699 cmpq $0x0,0x14784f(%rip) # ffffffff801faef0 <n150_gate::state+0x1190>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/page.1 pc=0xffffffff800b36a1 je ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/page.2 pc=0xffffffff800b36a3 mov 0x146723(%rip),%eax # ffffffff801f9dcc <n150_gate::state+0x6c>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/page.3 pc=0xffffffff800b36a9 xor %edx,%edx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/page.4 pc=0xffffffff800b36ab mov 0x14783e(%rip),%rsi # ffffffff801faef0 <n150_gate::state+0x1190>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/page.5 pc=0xffffffff800b36b2 test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/page.6 pc=0xffffffff800b36b4 je ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/baseline.0 pc=0xffffffff800b36c0 mov (%rsi),%rax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/baseline.1 pc=0xffffffff800b36c3 cmp -0x7fe06110(,%rdx,8),%rax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/baseline.2 pc=0xffffffff800b36cb je ffffffff800b37b0 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x530>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/baseline.3 pc=0xffffffff800b36d1 xor %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-exceptions.0 pc=0xffffffff800b36d8 movzwl -0x7fe061c6(%rax,%rax,1),%ecx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-exceptions.1 pc=0xffffffff800b36e0 cmp %edx,%ecx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-exceptions.2 pc=0xffffffff800b36e2 je ffffffff800b37b0 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x530>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-exceptions.3 pc=0xffffffff800b36e8 add $0x1,%rax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-exceptions.4 pc=0xffffffff800b36ec cmp $0x7,%rax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/seven-exceptions.5 pc=0xffffffff800b36f0 jne ffffffff800b36d8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x458>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/refusal.0 pc=0xffffffff800b36f8 xor %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/return-guard.0 pc=0xffffffff800b3750 mov 0x146676(%rip),%eax # ffffffff801f9dcc <n150_gate::state+0x6c>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/return-guard.1 pc=0xffffffff800b3756 test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/return-guard.2 pc=0xffffffff800b3758 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/return.0 pc=0xffffffff800b3769 mov 0x1477a0(%rip),%rax # ffffffff801faf10 <n150_gate::state+0x11b0>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/return.1 pc=0xffffffff800b3770 test $0xfffff800,%eax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/return.2 pc=0xffffffff800b3775 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/return.3 pc=0xffffffff800b3777 mov 0x14777b(%rip),%eax # ffffffff801faef8 <n150_gate::state+0x1198>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/return.4 pc=0xffffffff800b377d sub $0x1,%eax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/return.5 pc=0xffffffff800b3780 cmp $0x1,%eax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/return.6 pc=0xffffffff800b3783 ja ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/return.7 pc=0xffffffff800b3789 movl $0x3,0x147765(%rip) # ffffffff801faef8 <n150_gate::state+0x1198>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/all-512.0 pc=0xffffffff800b37b0 add $0x1,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/all-512.1 pc=0xffffffff800b37b4 add $0x8,%rsi
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/all-512.2 pc=0xffffffff800b37b8 cmp $0x200,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/all-512.3 pc=0xffffffff800b37bf jne ffffffff800b36c0 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x440>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/hold.0 pc=0xffffffff800b37e8 cmpl $0x2,0x147709(%rip) # ffffffff801faef8 <n150_gate::state+0x1198>
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/hold.1 pc=0xffffffff800b37ef movzbl -0x21(%rbp),%eax
+GGTT_V4=kernel_x86_64/n150_gate::controlGgtt/hold.2 pc=0xffffffff800b37f3 jne ffffffff800b36f8 <n150_gate::controlGgtt(n150_va_ticket const*, n150_va_op)+0x478>
+KERNEL_TICKET_PROOF=map/control/detach inline exact grants x3, seven originals, neighbours and full-page restoration checks
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/serial-epoch.0 pc=0xffffffff800b2128 mov 0x8(%rbx),%rax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/serial-epoch.1 pc=0xffffffff800b212c test %rax,%rax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/serial-epoch.2 pc=0xffffffff800b212f je ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/serial-epoch.3 pc=0xffffffff800b2135 cmpl $0x9,0x28(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/serial-epoch.4 pc=0xffffffff800b2139 jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/serial-epoch.5 pc=0xffffffff800b213f mov 0x147cda(%rip),%rdi # ffffffff801f9e20 <n150_gate::state+0xc0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/serial-epoch.6 pc=0xffffffff800b2146 cmp %rdi,(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/serial-epoch.7 pc=0xffffffff800b2149 jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/residue.0 pc=0xffffffff800b214f mov 0x2c(%rbx),%edx
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/residue.1 pc=0xffffffff800b2152 test %edx,%edx
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/residue.2 pc=0xffffffff800b2154 je ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/residue.3 pc=0xffffffff800b215a cmp 0x147cec(%rip),%edx # ffffffff801f9e4c <n150_gate::state+0xec>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/residue.4 pc=0xffffffff800b2160 jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/residue.5 pc=0xffffffff800b2166 cmp 0x147cbb(%rip),%rax # ffffffff801f9e28 <n150_gate::state+0xc8>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/residue.6 pc=0xffffffff800b216d jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/residue.7 pc=0xffffffff800b2173 movzwl 0x147cbe(%rip),%eax # ffffffff801f9e38 <n150_gate::state+0xd8>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/residue.8 pc=0xffffffff800b217a cmp %ax,0x18(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/residue.9 pc=0xffffffff800b217e jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/counts.0 pc=0xffffffff800b2184 mov 0x147c3e(%rip),%eax # ffffffff801f9dc8 <n150_gate::state+0x68>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/counts.1 pc=0xffffffff800b218a test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/counts.2 pc=0xffffffff800b218c jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/counts.3 pc=0xffffffff800b2192 mov 0x147c97(%rip),%rax # ffffffff801f9e30 <n150_gate::state+0xd0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/counts.4 pc=0xffffffff800b2199 cmp %rax,0x10(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/counts.5 pc=0xffffffff800b219d jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/counts.6 pc=0xffffffff800b21a3 mov (%rbx),%rax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/counts.7 pc=0xffffffff800b21a6 cmp %rax,0x147d3b(%rip) # ffffffff801f9ee8 <n150_gate::state+0x188>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/counts.8 pc=0xffffffff800b21ad jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/owner.0 pc=0xffffffff800b21b3 mov 0x147d26(%rip),%rdx # ffffffff801f9ee0 <n150_gate::state+0x180>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/owner.1 pc=0xffffffff800b21ba mov 0x147bef(%rip),%rax # ffffffff801f9db0 <n150_gate::state+0x50>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/owner.2 pc=0xffffffff800b21c1 cmp %rax,%rdx
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/owner.3 pc=0xffffffff800b21c4 jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/owner.4 pc=0xffffffff800b21ca mov 0x147d0f(%rip),%rax # ffffffff801f9ee0 <n150_gate::state+0x180>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/owner.5 pc=0xffffffff800b21d1 shl $0x20,%rax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/owner.6 pc=0xffffffff800b21d5 or $0x1,%rax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/owner.7 pc=0xffffffff800b21d9 cmp %rax,0x8(%rbx)
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/owner.8 pc=0xffffffff800b21dd jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/scan-args.0 pc=0xffffffff800b21e3 lea 0x68(%rbx),%rdi
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/scan-args.1 pc=0xffffffff800b21e7 mov $0x38,%edx
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/scan-args.2 pc=0xffffffff800b21ec mov $0xffffffff801f9e88,%rsi
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/scan-compare pc=0xffffffff800b21f3 call ffffffff801999f0 <memcmp>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/seven-words.0 pc=0xffffffff800b21f8 test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/seven-words.1 pc=0xffffffff800b21fa jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/seven-words.2 pc=0xffffffff800b2200 xor %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/seven-words.3 pc=0xffffffff800b2202 movzwl -0x7fe061c6(%rax),%edi
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/seven-words.4 pc=0xffffffff800b2209 cmp %di,0x1a(%rbx,%rax,1)
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/seven-words.5 pc=0xffffffff800b220e jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/seven-words.6 pc=0xffffffff800b2214 mov -0x7fe061b0(,%rax,4),%rdi
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/seven-words.7 pc=0xffffffff800b221c cmp %rdi,0x30(%rbx,%rax,4)
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/seven-words.8 pc=0xffffffff800b2221 jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/seven-words.9 pc=0xffffffff800b2227 add $0x2,%rax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/seven-words.10 pc=0xffffffff800b222b cmp $0xe,%rax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/seven-words.11 pc=0xffffffff800b222f jne ffffffff800b2202 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x1b2>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/detach.0 pc=0xffffffff800b2240 mov 0x148cc9(%rip),%rax # ffffffff801faf10 <n150_gate::state+0x11b0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/detach.1 pc=0xffffffff800b2247 and $0xfffff800,%eax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/detach.2 pc=0xffffffff800b224c cmp $0x200000,%rax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/detach.3 pc=0xffffffff800b2252 jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/detach.4 pc=0xffffffff800b2258 mov 0x147b6e(%rip),%eax # ffffffff801f9dcc <n150_gate::state+0x6c>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/detach.5 pc=0xffffffff800b225e lea 0x1(%r12),%edx
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/detach.6 pc=0xffffffff800b2263 cmp %eax,%edx
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/detach.7 pc=0xffffffff800b2265 jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/detach.8 pc=0xffffffff800b226b mov 0x148c87(%rip),%eax # ffffffff801faef8 <n150_gate::state+0x1198>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/detach.9 pc=0xffffffff800b2271 lea -0x1(%rax),%edx
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/detach.10 pc=0xffffffff800b2274 cmp $0x1,%edx
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/detach.11 pc=0xffffffff800b2277 ja ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/detach.12 pc=0xffffffff800b227d cmp $0x2,%eax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/detach.13 pc=0xffffffff800b2280 je ffffffff800b235e <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x30e>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/close pc=0xffffffff800b22a5 call ffffffff8014a4b0 <delete_area>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/clear.0 pc=0xffffffff800b22aa movq $0x0,0x147b3b(%rip) # ffffffff801f9df0 <n150_gate::state+0x90>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/clear.1 pc=0xffffffff800b22b5 test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/clear.2 pc=0xffffffff800b22b7 jne ffffffff800b22ce <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x27e>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/clear.3 pc=0xffffffff800b22b9 movq $0x0,0x148c2c(%rip) # ffffffff801faef0 <n150_gate::state+0x1190>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/clear.4 pc=0xffffffff800b22c4 mov 0x147b02(%rip),%eax # ffffffff801f9dcc <n150_gate::state+0x6c>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/restore.0 pc=0xffffffff800b235e cmpq $0x0,0x148b8a(%rip) # ffffffff801faef0 <n150_gate::state+0x1190>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/restore.1 pc=0xffffffff800b2366 je ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/restore.2 pc=0xffffffff800b2368 mov 0x147a5e(%rip),%eax # ffffffff801f9dcc <n150_gate::state+0x6c>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/restore.3 pc=0xffffffff800b236e test %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/restore.4 pc=0xffffffff800b2370 je ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/restore.5 pc=0xffffffff800b2372 mov 0x148b77(%rip),%rcx # ffffffff801faef0 <n150_gate::state+0x1190>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/restore.6 pc=0xffffffff800b2379 xor %eax,%eax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/restore.7 pc=0xffffffff800b237b lea (%rcx,%rax,1),%rdx
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/restore.8 pc=0xffffffff800b237f mov (%rdx),%rdx
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/restore.9 pc=0xffffffff800b2382 cmp -0x7fe06110(%rax),%rdx
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/restore.10 pc=0xffffffff800b2389 jne ffffffff800b2320 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x2d0>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/restore.11 pc=0xffffffff800b238b add $0x8,%rax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/restore.12 pc=0xffffffff800b238f cmp $0x1000,%rax
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/restore.13 pc=0xffffffff800b2395 jne ffffffff800b237b <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x32b>
+GGTT_V4=kernel_x86_64/n150_gate::detachGgtt/restore.14 pc=0xffffffff800b2397 jmp ffffffff800b2286 <n150_gate::detachGgtt(n150_va_ticket const*, int)+0x236>
+GGTT_V4_INSTRUCTION_SITES=772
+KERNEL_SID_CLIENT n150_offscreen_review (anonymous namespace)::exerciseOps v1 bytes=16
+KERNEL_SID_CLIENT n150_offscreen_review (anonymous namespace)::launch v1 bytes=16
+KERNEL_SID_CLIENT n150_offscreen_review (anonymous namespace)::report v1 bytes=16
+KERNEL_SID_REFUSALS=launch/profile/final
+intel_extreme_n150_candidate 0ec4ac2f4646bebb934ebe43c505591b331dff464bc46b756c1ccab0d9ac6455
+REJECT decoded panel inversion 0x67c7
+REJECT decoded panel inversion 0x6995
+REJECT decoded panel inversion 0x6517
+REJECT decoded panel inversion 0x6524
+REJECT decoded panel inversion 0x6ce7
+SID_PANEL_EDGE {'get': 677, 'sid': [593, 693], 'latch': 588, 'resident': 467, 'enter': 878, 'log': 880, 'denied': 778, 'callback': 882, 'puts': [782]}
+SID panel: checked both inline 16-byte reads and 43-byte prefix
+n150_run002 000f569cbc8731f6f3283b31c725c0cc099b1477268ba36adbc197b1a9d8de7f
+KERNEL_SID_CLIENT n150_run002 (anonymous namespace)::reportControl v1 bytes=16
+n150-candidate-report 0aabac461ecaa4da3cf42c2bfe8edbeb4b53b153bd5af6fb150c79a197aebb82
+SUBMISSION_IOCTL=0x4e313509 abi=1 size=160 dispatch+copyout
+SID_IOCTL=0x4e313508 abi=1 size=24 dispatch+copyout ledger_reads=2
+DEVICE_OPEN_BOOT_EXERCISE=v1 slot_offset=24
+BOOT_EDGES=PASS STATIC_ONLY

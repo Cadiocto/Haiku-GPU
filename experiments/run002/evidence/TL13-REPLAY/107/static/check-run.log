@@ -1,0 +1,13 @@
+TL13_LINKED_HOST_SESSIONS BCS0-host-tests.log 44 PASS TL13 44 sessions + TL12 control, 8 returns, 10 cancellations, 10 uncertain stores, 16 other refusals, 23 contradictions rejected
+TL13_K BCS0-host-tests.log PASS TL13 45 final permission and state checks, all 5 guarded stores withheld, no LOAD or release
+TL13_K BCS0-host-tests.log PASS TL13 EQ stayed pending, no LOAD or release
+TL13_K BCS0-host-tests.log PASS TL13 clock revocation before HWSTAM and GFX_MODE, no work
+TL13_K BCS0-host-tests.log PASS TL13 cold CSB 5 sessions, 2 invalid cursors left untouched, 98 contradictions rejected
+HOST_LOG BCS0-host-tests.log GGTT deadlines capture PASS
+TL13_LINKED_HOST_SESSIONS FULL-PROJECT-host-tests.log 44 PASS TL13 44 sessions + TL12 control, 8 returns, 10 cancellations, 10 uncertain stores, 16 other refusals, 23 contradictions rejected
+TL13_K FULL-PROJECT-host-tests.log PASS TL13 45 final permission and state checks, all 5 guarded stores withheld, no LOAD or release
+TL13_K FULL-PROJECT-host-tests.log PASS TL13 EQ stayed pending, no LOAD or release
+TL13_K FULL-PROJECT-host-tests.log PASS TL13 clock revocation before HWSTAM and GFX_MODE, no work
+TL13_K FULL-PROJECT-host-tests.log PASS TL13 cold CSB 5 sessions, 2 invalid cursors left untouched, 98 contradictions rejected
+HOST_LOG FULL-PROJECT-host-tests.log GGTT deadlines capture PASS
+RUN 52126885866 ATTEMPT 1 STEPS 16 ARTIFACTS 2 SOURCE f777182339ceba76d58944814a0417a4d15b6550 PASS
