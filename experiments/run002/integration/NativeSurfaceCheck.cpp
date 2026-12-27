@@ -8,6 +8,70 @@
 #include <string.h>
 
 namespace {
+static uint32_t logical[1200][1920],front[1920][1200];
+
+// Use a CPU oracle for the four triangles, with independent stale
+// receipt and visibility controls, then pass the same pixels through
+// the desktop queue. This test never submits the prepared RCS batch.
+bool checkReadback(const n150_copy::DmaPage (&vm)[n150_copy::kRcsVmPages],unsigned v)
+{
+	using namespace n150_copy;
+	using namespace n150_render;
+	auto* target=reinterpret_cast<uint32_t*>(vm[kRcsTargetPage].cpu);
+	auto* proof=reinterpret_cast<uint32_t*>(vm[kRcsReceiptPage].cpu);
+	const uint32_t seq=1+v;
+	const auto checked=[&](bool retired,bool visible) {
+		return checkRcsProof(target,proof,v,seq,42,retired,visible);
+	};
+	uint32_t expected[1024];
+	for (auto& pixel:expected) pixel=kRcsPoison;
+	for (unsigned y=4;y<28;++y) for (unsigned x=4;x<28;++x) {
+		// Reflect around the center of the square in each axis.
+		const unsigned a=(v==2 || v==3) ? 31-x:x;
+		const unsigned b=(v==1 || v==2) ? 31-y:y;
+		if (a>b) expected[y*32+x]=kRcsColor;
+	}
+	memcpy(target,expected,sizeof expected);
+	proof[0]=seq; proof[1]=~seq; proof[2]=42; proof[3]=~42u;
+	if (checked(false,true)!=RcsCheck::Pending || checked(true,false)!=RcsCheck::Pending)
+		return false;
+	for (unsigned word=0;word<4;++word) {
+		proof[word]^=1;
+		if (checked(true,true)!=RcsCheck::Pending) return false;
+		proof[word]^=1;
+	}
+	target[0]^=1;
+	if (checked(true,true)!=RcsCheck::PixelMismatch) return false;
+	target[0]^=1;
+	if (checked(true,true)!=RcsCheck::PixelMatch
+		|| !validateRcsFixedImage(vm,v,v,seq,42) || validateRcsProofImage(vm,v,v,seq,42)) return false;
+	// Use the panel geometry required by the actual desktop producer.
+	Surface from{reinterpret_cast<uint8_t*>(target),4096,32,32,128};
+	Surface screen{reinterpret_cast<uint8_t*>(logical),sizeof(logical),1920,1200,7680};
+	Surface rotated{reinterpret_cast<uint8_t*>(front),sizeof(front),1200,1920,4800};
+	for (unsigned angle=90;angle<=270;angle+=180) {
+		memset(logical,0,sizeof(logical));
+		memset(front,0xcc,sizeof(front));
+		DesktopQueue queue;
+		DesktopQueue::Ticket key{};
+		DesktopQueue::Receipt receipt{};
+		if (queue.begin(from,seq,key) || !queue.begin(screen,seq,key) || !queue.copy(key,7,3,from,{0,0,32,32})
+			|| !queue.submit(key) || queue.reclaim(key,receipt)
+			|| queue.present(rotated,seq,angle,1000,100)!=Present::Published
+			|| !queue.reclaim(key,receipt) || receipt.pixels!=1920*1200
+			|| receipt.ticket.owner!=&queue || receipt.ticket.serial!=key.serial
+			|| receipt.generation!=seq || receipt.commands!=1 || receipt.result!=Present::Published
+			|| queue.reclaim(key,receipt) || !queue.close() || memcmp(target,expected,sizeof expected)) return false;
+		for (unsigned y=0;y<1920;++y) for (unsigned x=0;x<1200;++x) {
+			const auto u=(angle==90 ? y : 1919-y)-7;
+			const auto w=(angle==90 ? 1199-x : x)-3;
+			const auto ref=u<32 && w<32 ? expected[32*w+u] : 0;
+			if (front[y][x]!=ref) return false;
+		}
+	}
+	return true;
+}
+
 bool checkImages()
 {
 	using namespace n150_copy;
@@ -29,7 +93,7 @@ bool checkImages()
 		global[0].cpu[1]^=1;
 		if (validateRcsRing(global[0])) return false;
 		global[0].cpu[1]^=1;
-		vm[kRcsTargetPage].cpu[0]^=1;
+		if (!checkReadback(vm,v)) return false;
 		if (!validateRcsFixedImage(vm,v,v,1+v,42)
 			|| validateRcsProofImage(vm,v,v,1+v,42)) return false;
 		vm[3].cpu[0]^=2;
@@ -40,7 +104,6 @@ bool checkImages()
 
 constexpr unsigned width=67,height=35,cw=(width+1)/2,ch=(height+1)/2;
 constexpr unsigned luma=width*height,left=61,top=23;
-static uint32_t logical[1200][1920],front[1920][1200];
 
 bool checkSurface(bool p010,unsigned rotation)
 {
@@ -57,18 +120,24 @@ bool checkSurface(bool p010,unsigned rotation)
 	struct Writer {
 		const Queue::Ticket* expected;
 		const uint8_t* base;
-		bool complete;
-	} writer{&ticket,backing,false};
+		Queue* queue;
+		bool complete,inside,denied;
+	} writer{&ticket,backing,&queue,false,false,false};
 	const Queue::Producer producer{&writer,[](void* cookie,Queue::Ticket key,
 		const LinearStorage& storage) {
-		const auto& state=*static_cast<Writer*>(cookie);
+		auto& state=*static_cast<Writer*>(cookie);
+		if (!state.inside) {
+			state.inside=true;
+			state.denied=state.queue->completeFenced(key,nullptr,0)==Queue::Completion::Invalid;
+			state.inside=false;
+		}
 		return state.complete && key.serial==state.expected->serial
 			&& key.owner==state.expected->owner && storage.base==state.base
 			? Queue::Status::CpuVisible : Queue::Status::Pending;
 	}};
 	if (!queue.configure(pool) || !queue.beginFenced(1000,producer,ticket,slot)
 		|| queue.completeFenced(ticket,nullptr,0)!=Queue::Completion::Pending
-		|| queue.cancel(ticket)) return false;
+		|| !writer.denied || queue.cancel(ticket)) return false;
 	memset(slot.base,0xdd,slot.mapped);
 	const auto sample=[&](unsigned i) { return (73*i+i/31+1)&(p010 ? 1023u : 255u); };
 	// Tight planar reference, padded semiplanar output, odd chroma edges.
@@ -83,7 +152,8 @@ bool checkSurface(bool p010,unsigned rotation)
 		if (p010) dst[1]=uint8_t(v>>2);
 	}
 	writer.complete=true;
-	if (queue.completeFenced(ticket,reference,(luma+2*cw*ch)*bytes)!=Queue::Completion::Ready)
+	writer.denied=false;
+	if (queue.completeFenced(ticket,reference,(luma+2*cw*ch)*bytes)!=Queue::Completion::Ready || !writer.denied)
 		return false;
 	Queue::Frame frame{};
 	int64_t wait=0;
@@ -159,6 +229,7 @@ int main()
 			return 2;
 		}
 	}
+	puts("CPU RCS readback, dual rotation and nested producer checks passed");
 	puts("PASS CPU only: synthetic RCS images, NV12/P010 queue, producer fence, BT.601/709 color, tiled copy, 90/270 damage");
 	return 0;
 }

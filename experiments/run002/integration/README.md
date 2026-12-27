@@ -63,3 +63,18 @@ Use `python3 -B verify-media.py EVIDENCE/media` and check
 checks the four compiled VA decode backends, dynamic dependencies, the
 AV1 framerate implementation and the Renku display API. The shared object
 is a link test. It does not register a player or load iHD.
+
+## TL14 isolated display checks
+
+`check-host.sh` now passes a synthetic, verified 32×32 RCS result through the
+desktop queue on a 1920×1200 logical screen. The independent CPU reference
+retains a private copy of the pixels across presentation. The test checks all
+1200×1920 front pixels at 90 and 270 degrees, the reclaimed generation and
+command count, and refusal of a second claim. Stale or partially visible
+receipts and source mutations must fail before presentation. The NV12 and
+P010 cases also try to complete the same ticket from its observer.
+
+`qualify-host.sh` includes the SIMD and scalar tests as SURFACE_HOST in the
+component build. The ELF audit checks calls to the RCS proof reader and
+desktop presenter. Only the Linux host runs the exercise. Neither library
+linkage nor the CPU oracle establishes an RCS hardware result.

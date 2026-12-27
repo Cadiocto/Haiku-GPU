@@ -91,6 +91,13 @@ def inventory(generated, out):
                 else:
                     require("main" in defined and "[libroot.so]" in needed, f"wrong application ABI {name}")
                     require(APPS[name] in data, f"missing payload in {name}")
+                if name == "n150-surface-check":
+                    require(b"CPU RCS readback, dual rotation and nested producer checks passed" in data,
+                            "missing updated isolated surface checks")
+                    listing = run("objdump", "-dC", path)
+                    for callee in ("n150_copy::checkRcsProof(", "n150_render::DesktopQueue::present("):
+                        require(any("call" in line and "<"+callee in line for line in listing.splitlines()),
+                                "missing isolated call " + callee)
                 if name == "app_server":
                     listing = run("objdump", "-dC", path)
                     marker = "<AccelerantHWInterface::_CopyBackToFront(BRegion&)>:"
