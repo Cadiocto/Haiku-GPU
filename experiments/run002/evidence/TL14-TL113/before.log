@@ -1,0 +1,36 @@
+PASS TL09 signed AML clock, shared generation, rollback, stalled tick, ordered release and lost put
+OK TL15 normal ctl=00000000 final=00000000 samples=0 at=0/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+OK TL15 cat_persistent ctl=00000007 final=00000007 samples=2 at=0/0/0 rounds=1 mode=0 words=0 loads=0 verified=0 pte=0/0 released=0 held=1 outcome=5 QUARANTINED
+FAIL TL15 cat_ack1 ctl=00000007 final=00000000 samples=2 at=0/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 unreadable_ack1 ctl=ffffffff final=00000000 samples=2 at=0/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 cat_ack2 ctl=00000007 final=00000000 samples=2 at=0/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 unreadable_ack2 ctl=ffffffff final=00000000 samples=2 at=0/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 cat_first_pte ctl=00000004 final=00000004 samples=1 at=0/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 request_first_pte ctl=00000001 final=00000001 samples=1 at=0/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 unreadable_first_pte ctl=ffffffff final=ffffffff samples=1 at=0/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+OK TL15 ready_first_pte ctl=00000002 final=00000002 samples=1 at=0/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 cat_sq0 ctl=00000004 final=00000004 samples=1 at=7/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 request_sq0 ctl=00000001 final=00000001 samples=1 at=7/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 unreadable_sq0 ctl=ffffffff final=ffffffff samples=1 at=7/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+OK TL15 ready_sq0 ctl=00000002 final=00000002 samples=1 at=7/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 cat_sq1 ctl=00000004 final=00000004 samples=1 at=7/1/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 request_sq1 ctl=00000001 final=00000001 samples=1 at=7/1/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 unreadable_sq1 ctl=ffffffff final=ffffffff samples=1 at=7/1/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+OK TL15 ready_sq1 ctl=00000002 final=00000002 samples=1 at=7/1/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 cat_sq2 ctl=00000004 final=00000004 samples=1 at=7/2/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 request_sq2 ctl=00000001 final=00000001 samples=1 at=7/2/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 unreadable_sq2 ctl=ffffffff final=ffffffff samples=1 at=7/2/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+OK TL15 ready_sq2 ctl=00000002 final=00000002 samples=1 at=7/2/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 cat_sq3 ctl=00000004 final=00000004 samples=1 at=7/3/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 request_sq3 ctl=00000001 final=00000001 samples=1 at=7/3/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 unreadable_sq3 ctl=ffffffff final=ffffffff samples=1 at=7/3/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+OK TL15 ready_sq3 ctl=00000002 final=00000002 samples=1 at=7/3/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 cat_load ctl=00000004 final=00000004 samples=1 at=7/4/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 request_load ctl=00000001 final=00000001 samples=1 at=7/4/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 unreadable_load ctl=ffffffff final=ffffffff samples=1 at=7/4/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+OK TL15 ready_load ctl=00000002 final=00000002 samples=1 at=7/4/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 cat_posted ctl=00000004 final=00000004 samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 request_posted ctl=00000001 final=00000001 samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+FAIL TL15 unreadable_posted ctl=ffffffff final=ffffffff samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+OK TL15 ready_posted ctl=00000002 final=00000002 samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+HOST MODEL ONLY total=34 positive_controls=8 negative=26 failed=25
