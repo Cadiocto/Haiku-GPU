@@ -1,0 +1,226 @@
+{
+  "id": 52084185169,
+  "name": "CP37-D BCS0 Offline Pipeline",
+  "node_id": "WFR_kwLOWZszPM8AAAAMIHWYUQ",
+  "head_branch": "fix/intel-extreme-n150",
+  "head_sha": "31749a4b5234735be26c9b12354eae5a533e6e64",
+  "path": ".github/workflows/n150-offline-pipeline.yml",
+  "display_title": "RUN002 TL11 classify restored HWSP boundary and qualify guarded BCS0 …",
+  "run_number": 104,
+  "event": "push",
+  "status": "completed",
+  "conclusion": "success",
+  "workflow_id": 463897457,
+  "check_suite_id": 140816042485,
+  "check_suite_node_id": "CS_kwDOWZszPM8AAAAgyUpJ9Q",
+  "url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/runs/52084185169",
+  "html_url": "https://github.com/Cadiocto/Haiku-GPU/actions/runs/52084185169",
+  "pull_requests": [],
+  "created_at": "2026-12-27T08:53:12Z",
+  "updated_at": "2026-12-27T09:07:57Z",
+  "run_attempt": 1,
+  "referenced_workflows": [
+    {
+      "path": "Cadiocto/Haiku-GPU/.github/workflows/n150-live.yml@31749a4b5234735be26c9b12354eae5a533e6e64",
+      "sha": "31749a4b5234735be26c9b12354eae5a533e6e64",
+      "ref": "refs/heads/fix/intel-extreme-n150"
+    }
+  ],
+  "run_started_at": "2026-12-27T08:53:12Z",
+  "jobs_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/runs/52084185169/jobs",
+  "logs_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/runs/52084185169/logs",
+  "check_suite_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/check-suites/140816042485",
+  "artifacts_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/runs/52084185169/artifacts",
+  "cancel_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/runs/52084185169/cancel",
+  "rerun_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/runs/52084185169/rerun",
+  "previous_attempt_url": null,
+  "workflow_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/workflows/463897457",
+  "repository": {
+    "full_name": "Cadiocto/Haiku-GPU"
+  },
+  "jobs": [
+    {
+      "id": 161047711769,
+      "run_id": 52084185169,
+      "workflow_name": "CP37-D BCS0 Offline Pipeline",
+      "head_branch": "fix/intel-extreme-n150",
+      "run_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/runs/52084185169",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOWZszPM8AAAAlfzEQGQ",
+      "head_sha": "31749a4b5234735be26c9b12354eae5a533e6e64",
+      "url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/jobs/161047711769",
+      "html_url": "https://github.com/Cadiocto/Haiku-GPU/actions/runs/52084185169/job/161047711769",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-27T08:53:12Z",
+      "started_at": "2026-12-27T08:53:15Z",
+      "completed_at": "2026-12-27T09:07:57Z",
+      "name": "live / offline-bcs0",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-27T08:53:16Z",
+          "completed_at": "2026-12-27T08:53:17Z"
+        },
+        {
+          "name": "Checkout candidate branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-27T08:53:17Z",
+          "completed_at": "2026-12-27T08:53:20Z"
+        },
+        {
+          "name": "Stage 0 — repository integrity",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-27T08:53:20Z",
+          "completed_at": "2026-12-27T08:53:20Z"
+        },
+        {
+          "name": "Checkout pinned RenkuOS source",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-27T08:53:20Z",
+          "completed_at": "2026-12-27T08:53:40Z"
+        },
+        {
+          "name": "Verify pinned RenkuOS checkout",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-27T08:53:40Z",
+          "completed_at": "2026-12-27T08:53:40Z"
+        },
+        {
+          "name": "Stage 1 — CP37-D BCS0 host qualification",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-27T08:53:40Z",
+          "completed_at": "2026-12-27T09:00:37Z"
+        },
+        {
+          "name": "Stage 2 — CP35 immutable baseline replay",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-27T09:00:37Z",
+          "completed_at": "2026-12-27T09:01:05Z"
+        },
+        {
+          "name": "Stage 3 — BCS0-only disposable source and image staging",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-27T09:01:05Z",
+          "completed_at": "2026-12-27T09:01:06Z"
+        },
+        {
+          "name": "Stage 4 — exact native BCS0 Jam targets and minimum-anyboot",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-27T09:01:06Z",
+          "completed_at": "2026-12-27T09:07:39Z"
+        },
+        {
+          "name": "Stage 5 — native output inventory and RC2 qualification",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-27T09:07:39Z",
+          "completed_at": "2026-12-27T09:07:42Z"
+        },
+        {
+          "name": "Stage 6 — HPKG, EFI/ESP and unbooted BCS0 Live ISO",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-27T09:07:42Z",
+          "completed_at": "2026-12-27T09:07:46Z"
+        },
+        {
+          "name": "Upload qualified unbooted BCS0 Live ISO",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-27T09:07:46Z",
+          "completed_at": "2026-12-27T09:07:51Z"
+        },
+        {
+          "name": "Upload offline qualification diagnostics",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-27T09:07:51Z",
+          "completed_at": "2026-12-27T09:07:53Z"
+        },
+        {
+          "name": "Post Checkout pinned RenkuOS source",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 25,
+          "started_at": "2026-12-27T09:07:53Z",
+          "completed_at": "2026-12-27T09:07:53Z"
+        },
+        {
+          "name": "Post Checkout candidate branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 26,
+          "started_at": "2026-12-27T09:07:53Z",
+          "completed_at": "2026-12-27T09:07:54Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 27,
+          "started_at": "2026-12-27T09:07:54Z",
+          "completed_at": "2026-12-27T09:07:54Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/check-runs/161047711769",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "runner_id": 1000000957,
+      "runner_name": "GitHub Actions 1000000957",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 161047713742,
+      "run_id": 52084185169,
+      "workflow_name": "CP37-D BCS0 Offline Pipeline",
+      "head_branch": "fix/intel-extreme-n150",
+      "run_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/runs/52084185169",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOWZszPM8AAAAlfzEXzg",
+      "head_sha": "31749a4b5234735be26c9b12354eae5a533e6e64",
+      "url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/actions/jobs/161047713742",
+      "html_url": "https://github.com/Cadiocto/Haiku-GPU/actions/runs/52084185169/job/161047713742",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-27T08:53:13Z",
+      "started_at": "2026-12-27T08:53:13Z",
+      "completed_at": "2026-12-27T08:53:12Z",
+      "name": "live / bcs0-live",
+      "steps": [],
+      "check_run_url": "https://api.github.com/repos/Cadiocto/Haiku-GPU/check-runs/161047713742",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "runner_id": null,
+      "runner_name": null,
+      "runner_group_id": null,
+      "runner_group_name": null
+    }
+  ]
+}
