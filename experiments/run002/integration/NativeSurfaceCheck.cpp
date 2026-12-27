@@ -25,6 +25,10 @@ bool checkImages()
 			|| !buildRcsContext(profile,ring,context,kRcsBase,global,vm)
 			|| !validateRcsContext(profile,ring,context,global,vm)
 			|| !validateRcsProofImage(vm,v,v,1+v,42)) return false;
+		if (!validateRcsRing(global[0])) return false;
+		global[0].cpu[1]^=1;
+		if (validateRcsRing(global[0])) return false;
+		global[0].cpu[1]^=1;
 		vm[kRcsTargetPage].cpu[0]^=1;
 		if (!validateRcsFixedImage(vm,v,v,1+v,42)
 			|| validateRcsProofImage(vm,v,v,1+v,42)) return false;
@@ -91,6 +95,9 @@ bool checkSurface(bool p010,unsigned rotation)
 	uint32_t preview[height][width];
 	auto* pixels=reinterpret_cast<uint8_t*>(preview);
 	if (!queue.copyBgra(frame.ticket,matrix,pixels,sizeof(preview),width*4)) return false;
+	uint32_t portrait[width][height];
+	if (!queue.copyBgra(frame.ticket,matrix,reinterpret_cast<uint8_t*>(portrait),
+		sizeof(portrait),height*4,hd ? VideoRotation::Left : VideoRotation::Right)) return false;
 	queue.seek();
 	if (queue.copyBgra(frame.ticket,matrix,pixels,sizeof(preview),width*4)
 		|| queue.close() || !queue.release(frame.ticket) || !queue.close()) return false;
@@ -115,6 +122,8 @@ bool checkSurface(bool p010,unsigned rotation)
 			continue;
 		}
 		// Independent planar oracle at this inverse-rotated coordinate.
+		const auto direct=hd ? portrait[width-1-u][v] : portrait[u][height-1-v];
+		if (actual!=direct) return false;
 		const double scale=p010 ? 4 : 1,kr=hd ? .2126 : .299,kb=hd ? .0722 : .114;
 		const unsigned pair=luma+(v/2)*cw+u/2;
 		const double level=(sample(v*width+u)/scale-16)*255/219;
@@ -129,6 +138,14 @@ bool checkSurface(bool p010,unsigned rotation)
 		}
 		if ((actual>>24)!=255) return false;
 	}
+	DesktopQueue desktop;
+	DesktopQueue::Ticket key{};
+	DesktopQueue::Receipt done{};
+	if (!desktop.begin(screen,1,key) || !desktop.copy(key,left,top,src,{0,0,width,height})
+		|| !desktop.submit(key) || desktop.reclaim(key,done)
+		|| desktop.present(output,1,rotation,1000,100)!=Present::Published
+		|| !desktop.reclaim(key,done) || done.pixels!=1920*1200
+		|| desktop.reclaim(key,done) || !desktop.close()) return false;
 	return true;
 }
 }
