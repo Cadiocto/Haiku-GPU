@@ -1,0 +1,643 @@
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 normal point=0 reg=000220d0 val=00000001 final=00000000 sampled=0 at=0/0/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=0/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 ready_lost point=1 reg=000220d0 val=00000001 final=00000000 sampled=2 at=0/0/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=0/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 ready_lost point=2 reg=000220d0 val=00000001 final=00000000 sampled=2 at=0/0/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=0/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 foreign_gdrst point=3 reg=0000941c val=00000004 final=00000004 sampled=1 at=0/0/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=4/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 foreign_gdrst point=4 reg=0000941c val=00000004 final=00000004 sampled=1 at=7/0/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=4/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 foreign_gdrst point=5 reg=0000941c val=00000004 final=00000004 sampled=1 at=7/1/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=4/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 foreign_gdrst point=6 reg=0000941c val=00000004 final=00000004 sampled=1 at=7/2/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=4/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 foreign_gdrst point=7 reg=0000941c val=00000004 final=00000004 sampled=1 at=7/3/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=4/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 foreign_gdrst point=8 reg=0000941c val=00000004 final=00000004 sampled=1 at=7/4/0/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=4/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 foreign_gdrst point=9 reg=0000941c val=00000004 final=00000004 sampled=1 at=7/4/1/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=4/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 foreign_gdrst point=10 reg=0000941c val=00000004 final=00000004 sampled=1 at=7/4/1/0 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=0/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 foreign_gdrst point=11 reg=0000941c val=00000004 final=00000004 sampled=1 at=7/4/1/3 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=0/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 foreign_gdrst point=12 reg=0000941c val=00000004 final=00000004 sampled=1 at=7/4/1/7 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=0/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 foreign_gdrst point=13 reg=0000941c val=00000004 final=00000004 sampled=1 at=7/4/1/7 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=0/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 foreign_gdrst point=14 reg=0000941c val=00000004 final=00000004 sampled=1 at=7/4/1/7 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=0/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 foreign_gdrst point=15 reg=0000941c val=00000004 final=00000004 sampled=1 at=7/4/1/7 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=10/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 foreign_gdrst point=16 reg=0000941c val=00000004 final=00000004 sampled=1 at=7/4/1/7 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=0/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=3 startup=0 teardown=0 elapsed_us=720 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=NONE stage=none native=0 phase=complete dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=0001ffff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_proof load=1 restored=7 index=30 limit=127 proved_us=610 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=released end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=0 startup=0 teardown=0 outcome=3 job=8/8 submitted=3 verified=3 cause=0 first=NONE phase=23 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=NONE primary=0 policy=0 cleanup=0 cache_cleanup=0 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=complete engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=complete v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=OK cleanup_native_status=0 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=HARDWARE_PASSED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=0001ffff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=0 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=HARDWARE_PASSED startup=0 teardown=0 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=720
+candidate CLI rc=0
+REVIEW_15 late_control point=15 reg=000220d0 val=00000004 final=00000004 sampled=1 at=7/4/1/7 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 data=0 sl=0 outcome=3 cmds=10/10
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+TL13_CASE case=7 state=0 injection=none word=0
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=208 tail=208 ctl=1 own_start=1 context_ctl=1
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_final outcome=5 startup=0 teardown=-1 elapsed_us=679 submitted=3 verified=3 copy=8/0 fill=8/0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_prepare reason=ready preflight=ready ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_platform_final first=CLEANUP_FAILED stage=cleanup native=-1 phase=engine_restore dma=RESTORED picture=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cleanup_final cleanupReported=1 status=-1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_execution_final merged=1 gpu=RETIRED verification=COMPLETE end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cache_final v4=1 valid_flags=00019fff reason=none stage=none end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scanout_final cause=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_origin tl=14 build=0123456789abcdef0123456789abcdef01234567 sample=2 park=1f337007ffffffff7007 gt=11800000000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_submission mode=leg_ok1 init_stop=0 stage=release reason=engine words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_cold csb_lo=7 csb_hi=112 eq_invalid=1 mask_all=0 reset=9 v=14 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_csb raw=28679 seed=0 bind=0 load=0 done=2 tail=2 stop=2 exit=0 mask=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_timing start_us=1 prepare_us=44 submit_us=574 poll_us=606 return_us=679 budget_us=90000 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_windows allowed=1 tried=1 first=30 selected=30 skip=none reserve=retained end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_grant source=kernel allocation=issued inventory=11776 eligible=138 pages=7 ranges=1 v=4 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_scan4 z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 end
+n150_sid=0102030405060708090a0b0c0d0e0f10 n150_range ordinal=1 index=30 ggtt=leased checked=512 zero=0 occupied=512 unstable=0 unavailable=0 longest=0 metadata=253 end
+JOIN end-touch rc=-1 startup=0 teardown=-1 outcome=5 job=8/8 submitted=3 verified=3 cause=0 first=CLEANUP_FAILED phase=22 root=0x1000000 active=0 gtt=7/7 LOAD=1 Copy=1 Fill=1
+IOCTL first=CLEANUP_FAILED primary=-1 policy=0 cleanup=-1 cache_cleanup=-2147483648 injected_contradiction=0
+candidate_telemetry=14 build=0123456789abcdef0123456789abcdef01234567 sid=0102030405060708090a0b0c0d0e0f10
+submission_v1=valid sid=0102030405060708090a0b0c0d0e0f10 mode=leg_ok1 init_stop=0 stage=release reason=engine words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1
+platform_v1=valid version=1 modules=7f live_usb=1 phase=engine_restore engine_mask=17 failed_engine=0 parked=1 domain_restored=1 picture=equal cap=01c0000c40660462 ecap=0000029a00f0505e prior_aw=2 selected_aw=2 format_known=1
+platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=engine_restore v1_engine_mask=17 v1_failed_engine=0 v1_parked=1 v1_domain_restored=1 v1_picture=equal v1_cap=01c0000c40660462 v1_ecap=0000029a00f0505e v1_prior_aw=2 v1_selected_aw=2 v1_format_known=1 first_failure=CLEANUP_FAILED failure_stage=cleanup native_status=-1 cleanup_status=FAILED cleanup_native_status=-1 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=QUARANTINED
+platform_v3=valid version=3 size=128 cleanup_reported=1 reserved=0 first_failure=CLEANUP_FAILED failure_stage=cleanup native_status=-1 cleanup_status=FAILED cleanup_native_status=-1 dma_transition=RESTORED gpu_submission=RETIRED verification=COMPLETE outcome=QUARANTINED
+cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=00019fff native_status=0 map_mocs_pat_status=0 map_l3cc_status=0 owner_state=1 sample_stability=1 selected_pat=3 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000005 sample1_mocs3=00000005 sample0_pat=00000003/00000001/00000002/00000000 sample1_pat=00000003/00000001/00000002/00000000 sample0_l3_pair=00100030 sample1_l3_pair=00100030 cleanup_status=-2147483648 cleanup_first_error=-2147483648
+scanout_detail_v1=valid version=1 cause=none
+candidate_execution=QUARANTINED startup=0 teardown=-1 copy_status=8 copy_result=0 color_fill_status=8 color_fill_result=0 submitted_mask=3 verified_mask=3 elapsed_us=679
+candidate CLI rc=0
+REVIEW_15 late_control point=16 reg=000220d0 val=00000004 final=00000004 sampled=1 at=7/4/1/7 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=0 data=0 sl=0 outcome=5 cmds=0/10

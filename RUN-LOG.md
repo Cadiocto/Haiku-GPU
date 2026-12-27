@@ -1,3 +1,11 @@
+## 2026-12-28 02:04 +05 · RUN002 CP37-D TL15 · D · контроль потери READY, внешнего GDRST и ошибок при закрытии
+
+На модели дополнительно проверены 19 запусков на эксперименте v2 от 87e605b и на 1c27f76876d6bebe95b9ebdfbf89f17232224695. Среди 18 отказов было 17 ложных успехов в v2. В TL15 все 18 отказов дают QUARANTINED, обычный случай сохраняет 2 раунда, 4 слова, 1 LOAD, verified=3 и возврат 7/7. Эти проверки пересекаются со штатной серией 134.
+
+Linux x86-64, GCC 14.2.0, UBSan. `bash experiments/run002/evidence/TL15-D/replay.sh` rc=0, временные git archive, протоколы побайтно совпали. При адаптации стенда исправлено выпадение вызова ctl15::externalReset для новой версии модели, -Werror оставлен включённым. Контрольная сверка данных в check-independent.py rc=0. В комплекте RAW.sha256 для общего прогона ASan+UBSan и команды в README.
+
+Основа `b01b8222eda9fb08728d07a55b637c1d738af922`. SHA и файлы этой записи через `git log -1 --name-status --format=%H --fixed-strings --grep='TL15-D'`.
+
 ## 2026-12-28 02:00 +05 · RUN002 CP37-D TL15 · C · границы очереди MediaPlayer и контрольная точка сборки
 
 На исходниках 1c27f76876d6bebe95b9ebdfbf89f17232224695 проходят 34/34 и 20/20 strict, 27/27 GT, CP35 и ASan+UBSan для общей модели с отдельной серией 134 RESET_CTL. Сборка [№114](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52169914533) запущена единожды. Готов отдельный эксперимент M7/M8 в experiments/run002/evidence/TL15-COMPONENTS. В Live он не входит. №113 HOLD.
