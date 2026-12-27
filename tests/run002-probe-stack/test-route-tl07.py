@@ -19,7 +19,7 @@ probe=('RENKU-N150 RUN002 read-only report v5\n'+f['EXACT']+'\nprobe_only submis
 terminal='\n'.join(row(prefix) for prefix in ['submission_v1=', 'platform_v1','platform_v2','platform_v3','cache_policy_v4','scanout_detail_v1','candidate_execution='])+'\n'
 body=''.join('KERN: '+r+'\n' for r in case.splitlines() if r.startswith('n150_sid='))
 pre=f'KERN: n150_sid={sid} n150_route stage=exercise_enter end\nKERN: n150_sid={sid} n150_route stage=exercise_return status=0 end\n'
-tag=f'candidate_session_v1={sid}\n'
+tag=row('candidate_telemetry=')+f'\ncandidate_session_v1={sid}\n'
 obs='candidate_observation=bounded first=HARDWARE_PASSED samples=1 saw_running=0 last=HARDWARE_PASSED end=terminal submission=v1\n'
 def render(label,lines,cli=terminal):
     with tempfile.TemporaryDirectory() as td:

@@ -190,6 +190,9 @@ def validate_capture(lines):
     stages = [r for r in lines if r.startswith("capture_stage=")]
     bound = stages == ["capture_stage=final early=recorded session=v1"]
     sessions = [r for r in lines if r.startswith("candidate_session")]
+    telemetry = _one(lines, 'candidate_telemetry', required=False)
+    if telemetry and not bound:
+        raise ValueError("unscoped telemetry")
     if bound:
         if len(sessions) != 1 or not re.fullmatch("candidate_session_v1=[a-f0-9]{32}", sessions[0]):
             raise ValueError("missing or malformed kernel session")
@@ -261,6 +264,10 @@ def validate_capture(lines):
         if not prefix or prefix[-1] != sessions[0]:
             raise ValueError("misplaced kernel session")
         prefix = prefix[:-1]
+        if telemetry:
+            _require(submission and prefix and prefix[-1] == telemetry, 'misplaced telemetry')
+            _client_build(telemetry, sid)
+            prefix = prefix[:-1]
     if not prefix or not prefix[-1].startswith("probe_only ") or any(
             r.startswith(("candidate_", "platform_v", "cache_policy_v4=", "scanout_detail_v1="))
             for r in prefix):
@@ -446,7 +453,56 @@ def _submission_row(lines, session, job, status):
     return 'submission ' + fields
 
 
-def kernel_refusal(log, sid=None):
+def _client_build(tag, sid):
+    build, session = _match(r'candidate_telemetry=14 build=([a-f0-9]{40}) sid=([a-f0-9]{32})', tag)
+    _require(session == sid and build != '0'*40, 'invalid telemetry SID or build')
+    return build
+
+
+def _check_origin(origin, submission, cold, csb, expected_build, historical_tl13):
+    """No version inference from optional frames or cursor values."""
+    if not origin:
+        _require(expected_build is None and not csb and not (cold and ' reset=' in cold),
+                 'missing kernel telemetry declaration')
+        _require(historical_tl13 or not (submission and submission.startswith('submission mode=leg_')),
+                 'unversioned adoption, use --historical-tl13 only for known historical reports')
+        return
+    build, sample, park = _match(r'origin tl=14 build=([a-f0-9]{40}) sample=([012]) park=([0-9a-f]{20})', origin)
+    valid = int(park[:2], 16)
+    _require(valid in (0, 1, 3, 7, 15, 31), 'invalid reset sample validity')
+    for bit, (start, end) in enumerate(((2, 3), (3, 4), (4, 8), (8, 16), (16, 20))):
+        _require(valid & (1 << bit) or not int(park[start:end], 16), 'unobserved reset data')
+    if sample == '0':
+        _require(not valid, 'unexpected reset data')
+    elif sample == '1':
+        # A failed reset can stop on either side of each CTL sample.
+        # Validate completed handshakes, but preserve the failed reading.
+        lo, hi, phase = _match(r'cold csb_lo=(\d+) csb_hi=(\d+) .* reset=([0-9])', cold or '')
+        phase = int(phase)
+        flags = ((0,),) * 4 + ((0, 1), (1, 3), (3,), (3,), (7,), (7, 15, 31))
+        _require(valid in flags[phase] and park[2] in '01234567' and park[3] in '01234567'
+                 and (phase < 5 or park[2] in '23') and (phase < 6 or park[3] in '023'),
+                 'inconsistent reset phase and samples')
+        # A bad reset cursor itself is valid failure evidence at phase 8.
+        if phase == 9:
+            entry = _number(lo, 255) + 256 * _number(hi, 255)
+            _require(int(park[4:8], 16) in (entry, 0, 0x7007), 'unconfirmed reset cursor')
+    if valid == 31:
+        # Reading the mode cursor implies the HWSTAM check already passed.
+        _require((int(park[8:16], 16) & 0x199) == 0x199, 'unconfirmed interrupt mask')
+    if sample == '2':
+        _require(valid == 31 and park[2] in '23' and park[3] in '023', 'unconfirmed reset')
+        entry = int(csb.split()[1][4:]) if csb and csb.startswith('csb raw=') else -1
+        reset, switched = int(park[4:8], 16), int(park[16:], 16)
+        _require(reset in (entry, 0, 0x7007) and switched in (reset, 0, 0xf00f),
+                 'unexpected pointer transition')
+    _require(not historical_tl13 and build != '0'*40 and submission
+             and (expected_build is None or build == expected_build), 'unexpected telemetry build')
+    _require((bool(cold), bool(csb)) == (sample != '0', sample == '2')
+             and (not cold or ' reset=' in cold), 'missing or unexpected kernel sample')
+
+
+def kernel_refusal(log, sid=None, *, expected_build=None, historical_tl13=False):
     """Extract a negative diagnostic from the kernel alone, never a successful receipt."""
     if sid is None:
         ids = set(re.findall(r'(?:^| )n150_sid=([0-9a-f]{32}) n150_', log, re.M))
@@ -463,10 +519,11 @@ def kernel_refusal(log, sid=None):
         _require((not head or head.endswith(' ')) and line.count('n150_sid=') == 1
                  and row.startswith(' n150_') and row.endswith(' end\n'), 'damaged kernel frame')
         if row.startswith((' n150_final ', ' n150_platform_final ', ' n150_cleanup_final ',
-                           ' n150_submission ', ' n150_cold ', ' n150_csb ')):
+                           ' n150_origin', ' n150_submission ', ' n150_cold ', ' n150_csb ')):
             rows.append(row[6:-5])
     csb = rows.pop() if rows and rows[-1].startswith('csb ') else ''
     cold = rows.pop() if rows and rows[-1].startswith('cold ') else ''
+    origin = rows.pop(3) if len(rows) > 3 and rows[3].startswith('origin ') else ''
     _require(len(rows) == 4, 'incomplete or duplicate kernel refusal')
     final, platform, cleanup, submission = rows
     outcome, startup, teardown, elapsed, submitted, verified = _match(
@@ -493,9 +550,11 @@ def kernel_refusal(log, sid=None):
     fields = submission.removeprefix('submission ')
     _submission(fields, dict(submitted_mask=submitted, verified_mask=verified, candidate_execution=state),
                 dict(dma_transition=dma))
+    _check_origin(origin, submission, cold, csb, expected_build, historical_tl13)
     _validate_cold(cold, submission, csb)
     # Export only validated fields. No raw syslog prefixes or unrelated rows.
-    return f'kernel_refusal sid={sid} outcome={state} {fields} dma={dma} cleanup={result}' + (' ' + cold if cold else '') + (' ' + csb if csb else '')
+    return ' '.join(x for x in (f'kernel_refusal sid={sid} outcome={state} {fields} dma={dma} cleanup={result}',
+                               origin, cold, csb) if x)
 
 
 def _stats(record):
@@ -649,13 +708,23 @@ def _validate_cold(cold, submission, csb=''):
         _require(not captured and not (submission and submission.startswith('submission mode=leg_')),
                  'missing adoption sample')
         return
-    lo, hi, eq, _ = _match(r'cold csb_lo=(\d+) csb_hi=(\d+) eq_invalid=([01]) mask_all=([01])', cold.removesuffix(' v=14'))
+    lo, hi, eq, _, reset = _match(r'cold csb_lo=(\d+) csb_hi=(\d+) eq_invalid=([01]) '
+                                 r'mask_all=([01])(?: reset=([0-9]))?', cold.removesuffix(' v=14'))
     low, high = _number(lo, 255), _number(hi, 255)
     _require(submission and submission.startswith('submission mode=leg'), 'unexpected cold sample')
     if legacy:
         _require(captured or submission.endswith('.capture.engine'), 'unreachable cold sample')
     raw = low + 256 * high
     init = submission.startswith('submission mode=leg_init ')
+    if reset is not None:
+        if legacy:
+            _require(reset == '0' or (reset == '1' and '.activate.' in submission), 'invalid reset refusal')
+        elif init:
+            _require(int(reset) >= 2 and (not extended or reset == '9'), 'invalid reset phase')
+        else:
+            _require(reset == '9' and extended, 'adoption without BCS0 reset')
+    else:
+        _require(not extended, 'missing BCS0 reset phase')
     if low != high or low >= 12:
         _require((legacy and submission.endswith(('.capture.hws', '.capture.csb')))
                  or (raw in (7, 0x7007) and eq == '1' and (extended or legacy or init)),
@@ -673,19 +742,19 @@ def _validate_cold(cold, submission, csb=''):
         _require(all(v == absent for v in (bind, load, done, tail, stop, exit_value, mask)),
                  'binding before adoption')
         return
-    _require(seed in (11, 0xb0b) or (raw == 0x7007 and seed in (0x700b, 0x7b0b)),
+    _require(seed == 0,
              'invalid CSB seed')
     fields = dict(x.split('=') for x in submission.split()[1:])
     if fields['words'] != '0' or fields['attempt'] == '1' or fields['mode'].startswith('leg_ok'):
         _require(bind == seed and mask < absent, 'missing private HWSP')
     if fields['attempt'] == '1':
-        _require(load == seed, 'unseeded LOAD')
+        _require(load == seed and not (mask & 0x83), 'unseeded or masked LOAD')
     else:
         _require(done == tail == absent, 'unexpected CSB retirement')
     if fields['mode'].startswith('leg_ok'):
         _require(exit_value == seed, 'incomplete CSB release')
         if fields['retired'] == '1':
-            _require(done == stop == seed - 10 and tail == 1, 'invalid completed CSB')
+            _require(done == stop and done in (2, 0x2002) and tail == 2, 'invalid completed CSB')
         else:
             _require(stop == seed, 'invalid cancelled CSB')
 
@@ -709,7 +778,7 @@ def _compare_syslog(log, tag, panel, expected):
     _require(stages == panel and rows == expected, 'syslog and bundle disagree')
 
 
-def validate_session_bundle(report, early, route, syslog=None):
+def validate_session_bundle(report, early, route, syslog=None, *, expected_build=None, historical_tl13=False):
     """Validate captured statements. An optional raw log supplies a separate witness."""
     if any(not isinstance(text, str) or not text.endswith("\n") or re.search(r"[^ -~\n]", text)
            for text in (report, early, route)):
@@ -728,9 +797,17 @@ def validate_session_bundle(report, early, route, syslog=None):
                        sid, 'candidate_early=' + first], 'EARLY does not match probe, SID and observation')
     v1, _, v3, cache, scan, job = _joined(main[-10:-4])
     submission = _submission_row(main, sid.partition('=')[2], job, v3)
-    events = [submission] if submission else []
+    telemetry = _one(main, 'candidate_telemetry', required=False)
+    origin = _one(trace, 'origin ', required=False)
+    _require(bool(telemetry) == bool(origin), 'unpaired client and kernel telemetry')
+    if telemetry:
+        build = _client_build(telemetry, sid.partition('=')[2])
+        _require(expected_build is None or build == expected_build, 'unexpected client build')
+        expected_build = build
+    events = [event for event in (origin, submission) if event]
     cold = _one(trace, 'cold ', required=False)
     csb = _one(trace, 'csb ', required=False)
+    _check_origin(origin, submission, cold, csb, expected_build, historical_tl13)
     _validate_cold(cold, submission, csb)
     if cold:
         events.append(cold)
@@ -797,7 +874,8 @@ def validate_session_bundle(report, early, route, syslog=None):
     diagnostic = [capture] if capture else []
     marker = 'ok' if success else 'nonzero'
     route_format = 'renku_route_4' if submission else 'renku_route_3'
-    _require(trace == ['format=' + route_format, 'scope=observations_only', *images, sid,
+    tags = [telemetry] if telemetry else []
+    _require(trace == ['format=' + route_format, 'scope=observations_only', *images, *tags, sid,
                        'syslog=readable', 'syslog_scope=current_session', *panel,
                        'route=exercise_enter', returned, final, stage, prepare, *events, timing, *proofs,
                        windows, grant, *scans, *ranges, *diagnostic, 'platform_marker=seen', 'cache_marker=seen',
@@ -939,15 +1017,21 @@ if __name__ == "__main__":
     parser.add_argument("--kernel-only", action="store_true", help="read a failed session from saved syslog only")
     parser.add_argument("--sid", help="kernel-only boot ID, mandatory for multiple session IDs")
     parser.add_argument("--mode-detail", action="store_true", help="expand Legacy mode in a validated session")
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument("--expected-build", help="require TL14 telemetry from this source SHA")
+    profile.add_argument("--historical-tl13", action="store_true", help="read known TL13 adoption without a build stamp")
     args = parser.parse_args()
     try:
+        options = dict(expected_build=args.expected_build, historical_tl13=args.historical_tl13)
+        _require(not (args.expected_build is not None or args.historical_tl13) or args.kernel_only or args.route,
+                 'build/version checks require --kernel-only or a session bundle')
         if args.kernel_only:
             _require(not (args.early or args.route or args.syslog or args.late93),
                      'use --kernel-only with a saved syslog and optional --sid')
             with args.report.open('rb') as raw:
                 log = raw.read((16 << 20) + 1).decode('latin-1')
             _require(len(log) <= 16 << 20, 'syslog exceeds 16 MiB')
-            refused = kernel_refusal(log, args.sid)
+            refused = kernel_refusal(log, args.sid, **options)
             print(refused)
             if args.mode_detail and native_mode_summary(refused):
                 print(native_mode_summary(refused))
@@ -968,7 +1052,7 @@ if __name__ == "__main__":
                 _require(len(log) <= 16 << 20, 'syslog exceeds 16 MiB')
             with args.early.open("rb") as first, args.route.open("rb") as last:
                 state = validate_session_bundle(report_text, first.read(MAX_REPORT_BYTES+1).decode("ascii"),
-                                                last.read(MAX_REPORT_BYTES+1).decode("ascii"), log)
+                                                last.read(MAX_REPORT_BYTES+1).decode("ascii"), log, **options)
             event = _one(report_text.splitlines(), 'submission_v', required=False)
             if event:
                 print(event)

@@ -10,7 +10,7 @@ namespace n150_copy {
 constexpr unsigned kCsbEntries=12;
 constexpr unsigned kCsbRingOffset=0x40;
 constexpr unsigned kCsbTailOffset=0xbc;
-constexpr unsigned kColdCsbTail=kCsbEntries-1;
+constexpr unsigned kColdCsbTail=0;
 
 // Gen11+ MMIO and the HWSP cursor have different formats. Keep all
 // 16 observed bits. R is not our software consumer. Legacy data never proves idle.
@@ -24,14 +24,14 @@ struct CsbCursor {
 		// #107 and zero-extension control only. Keep warm takeover strict.
 		return matched(raw) || (cold && invalidEq && (raw==0x7007 || raw==7));
 	}
-	static constexpr bool seeded(uint32_t raw,uint32_t entry) {
-		// Require W=11. Never write the unexplained 0x7000 back. If it
-		// persists it must be from the firmware sample and stay frozen.
-		return raw==reset || raw==kColdCsbTail
-			|| (entry==0x7007 && (raw==0x7b0b || raw==0x700b));
+	// Align MMIO, HWSP and software on slot zero. No shifted pair.
+	static constexpr bool seeded(uint32_t raw,uint32_t) {
+		return raw==0;
 	}
-	static constexpr uint32_t completed(uint32_t seed) {
-		return (seed&0xfff0u)|1u;
+	static constexpr bool completed(uint32_t raw) {
+		// Require W=2 and zero or a mirror in the undocumented nibble.
+		// Pin the entire word across STOP. Both HWSP events are mandatory.
+		return raw==2 || raw==0x2002;
 	}
 };
 inline void csbReadBarrier()
@@ -85,22 +85,24 @@ public:
 		csbReadBarrier();
 		const unsigned available=(a+kCsbEntries-kColdCsbTail)%kCsbEntries;
 		if (available>2 || available<fSeen) return bad();
-		// Gen12 starts at slot zero after reset (i915 reset_csb_pointers).
-		// The cursor is modulo the ring size. Reject an extra event even
-		// when a full wrap could make the final cursor look correct again.
-		for (unsigned i=2;i<kCsbEntries;++i)
-			if (page[kCsbRingOffset/8+i]!=UINT64_MAX) return bad();
+		// The 46D1 execution004/005 traces have two entries at 1 and 2.
+		// Slot 0 and slots 3..11 remain poisoned, including after STOP.
+		for (unsigned i=0;i<kCsbEntries;++i)
+			if (i!=1 && i!=2 && page[kCsbRingOffset/8+i]!=UINT64_MAX) return bad();
 		uint64_t current[2]{};
 		for (unsigned i=0;i<available;++i)
-			current[i]=page[kCsbRingOffset/8+i];
-		csbReadBarrier();
-		if (cursor!=a) return Result::Pending;
-		csbReadBarrier();
-		for (unsigned i=0;i<available;++i)
-			if (page[kCsbRingOffset/8+i]!=current[i]) return Result::Pending;
-		fSeen=available;
+			current[i]=page[kCsbRingOffset/8+1+i];
 		for (unsigned i=0;i<fConsumed;++i)
 			if (current[i]!=fEvent[i]) return bad();
+		csbReadBarrier();
+		const unsigned second=cursor;
+		if (second<a || second>2) return bad();
+		fSeen=second;
+		csbReadBarrier();
+		for (unsigned i=0;i<available;++i)
+			if (page[kCsbRingOffset/8+1+i]!=current[i])
+				return i<fConsumed ? bad():Result::Pending;
+		if (second!=a) return Result::Pending;
 		for (unsigned i=fConsumed;i<available;++i) {
 			// A tail update may precede either half of the DMA write.
 			if (uint32_t(current[i])==UINT32_MAX || (current[i]>>32)==UINT32_MAX)

@@ -16,7 +16,9 @@ if [[ ${1:-} == --aml-only ]]; then exit 0; fi
 bash tests/run002-panel/run.sh --bridge "$tmp/panel.so"
 ( cd "$tmp" && git apply --include=headers/private/kernel/boot/n150_efi_reservations.h - ) < "$base/boot/renku-efi-inventory.patch"
 test -s "$tmp/headers/private/kernel/boot/n150_efi_reservations.h"
-"${cxx[@]}" -Dmain=candidate_main -c "$base/kernel/n150-candidate-report.cpp" -o "$tmp/cli.o"
+# Synthetic host build identity, distinct from every staged Live source.
+trace_define='-DN150_TRACE_BUILD="0123456789abcdef0123456789abcdef01234567"'
+"${cxx[@]}" "$trace_define" -Dmain=candidate_main -c "$base/kernel/n150-candidate-report.cpp" -o "$tmp/cli.o"
 # Keep production source untouched. Interpose a host-only observer on
 # broker.write32, so the real dispatch identifies each guarded write.
 "${cxx[@]}" -DdispatchBcs=realDispatchBcs -c "$base/BcsDispatch.cpp" -o "$tmp/dispatch.o"
@@ -29,7 +31,7 @@ if [[ $1 == regression ]]; then
         "$vendor" > "$tmp/provider.cpp"
     vendor="$tmp/provider.cpp"
 fi
-"${cxx[@]}" "$h/flow.cpp" "$h/report-host.cpp" "$tmp/cli.o" "$tmp/dispatch.o" \
+"${cxx[@]}" "$trace_define" "$h/flow.cpp" "$h/report-host.cpp" "$tmp/cli.o" "$tmp/dispatch.o" \
     "$base/kernel/"{NativeTranslatedDma,NativeVtdImage,NativeIdentityBackend,NativeEnginePark,Platform46d4}.cpp \
     "$base/kernel/"{CandidateBootExercise,CandidateEngineOwner,NativeVtdOwner,NativeCopySession,NativeCopyController,NativeCopyStage,NativeGpuMmio,NativeForcewake,NativeEngineTopology,NativeCachePolicy,Run002ReportDriver}.cpp \
     "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsContext,GgttReservation,BcsPollingBinding}.cpp \
@@ -39,8 +41,9 @@ unset TL13_OWNER105 TL14_OWNER107 TL13_CLOCK TL13_COLD TL13_WAIT TL11_SUBMIT TL1
 if [[ ${1:-} == --with-joined || ${1:-} == --va-only || ${1:-} == --return-only || ${1:-} == --submit-only || ${1:-} == --late-only ]]; then
     build_flow production
     TL14_OWNER107=1 TL13_OWNER105=1 "$tmp/flow" >"$tmp/owner107.log" 2>&1 || { tail -60 "$tmp/owner107.log"; exit 1; }
-    grep "^PASS TL14 49 " "$tmp/owner107.log"
+    grep "^PASS TL14 75 " "$tmp/owner107.log"
     python3 -B tests/run002-probe-stack/test-route-tl14.py "$tmp/owner107.log"
+    python3 -B tests/run002-probe-stack/session-version.py "$tmp/owner107.log" --strict
     TL13_WAIT=1 TL13_OWNER105=1 "$tmp/flow" >"$tmp/wait13.log" 2>&1 || { cat "$tmp/wait13.log"; exit 1; }
     python3 -B tests/run002-probe-stack/test-wait-tl13.py "$tmp/wait13.log"
     TL13_COLD=1 TL13_OWNER105=1 "$tmp/flow" >"$tmp/cold13.log" 2>&1 || { cat "$tmp/cold13.log"; exit 1; }

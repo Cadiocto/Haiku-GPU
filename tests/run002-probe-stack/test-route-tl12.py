@@ -74,10 +74,10 @@ def damaged(verify, binding):
     reject(fixture['parser']['validate_session_bundle'], main, early, route, changed)
     _, _, observed = verify.capture(changed, ledger)
     assert 'route_capture=incomplete' in observed and '\nsubmission ' not in observed
-    # The kernel-only explanation uses just the four complete, SID-bound
+    # The kernel-only explanation uses the complete, SID-bound
     # records even when panel access or the rest of the capture was lost.
     minimal = ''.join(line for line in raw.splitlines(True) if line.split()[2] in (
-        'n150_final', 'n150_platform_final', 'n150_cleanup_final', 'n150_submission'))
+        'n150_final', 'n150_platform_final', 'n150_cleanup_final', 'n150_origin', 'n150_submission'))
     sid = ledger.split()[1].partition('=')[2]
     mixed = minimal.replace(sid, sid[::-1]) + minimal
     assert refusal(minimal) == refusal(raw) == refusal(mixed, sid)

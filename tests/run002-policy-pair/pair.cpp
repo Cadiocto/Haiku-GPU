@@ -256,12 +256,12 @@ struct Model {
 		const unsigned tag=(reg(0x22514)>>5)&0x7ff;
 		if (scenario!=BetweenNoReceipt) {
 			auto* csb=reinterpret_cast<uint64_t*>(hwsp)+kCsbRingOffset/8;
-			csb[0]=1ULL|(3ULL<<3)|(uint64_t(tag)<<15)|(0x7ffULL<<47);
-			csb[1]=(3ULL<<3)|(0x7ffULL<<15)|(uint64_t(tag)<<47);
-			hwsp[kCsbTailOffset/4]=1;
+			csb[1]=1ULL|(3ULL<<3)|(uint64_t(tag)<<15)|(0x7ffULL<<47);
+			csb[2]=(3ULL<<3)|(0x7ffULL<<15)|(uint64_t(tag)<<47);
+			hwsp[kCsbTailOffset/4]=2;
 			receipt=true;
 		}
-		reg(0x22234)=0;
+		reg(0x22234)=1;
 	}
 } m;
 
@@ -365,7 +365,7 @@ namespace n150_copy {
 bool syncPinnedCpuPages(const DmaPage* pages,size_t count) {
 	assert(pages && count && m.cpu && m.active && m.canRead);
 	if (m.loads) {
-		assert(!m.reg(0x22234) && m.recoveryDepth && m.fills==1);
+		assert(m.reg(0x22234)==1 && m.recoveryDepth && m.fills==1);
 		++m.syncs;
 		if (expiry==PixelSync && m.syncs==3) m.tick=cutoff-1;
 	}
@@ -552,6 +552,13 @@ static void run(Scenario which)
 		}
 		m.execute(session);
 		assert(m.copies==1 && m.fills==1 && m.loads==1);
+		if (which==Good) {
+			// A posted pair and CSB do not imply EQ invalid. Wait for
+			// acknowledgement without retiring or repeating LOAD.
+			m.reg(0x22234)=0;
+			assert(session.poll(proof)==JobStatus::Pending && !m.confirmed && !m.removed);
+			m.reg(0x22234)=1;
+		}
 		result=session.poll(proof);
 		if (which==BetweenNoReceipt) {
 			assert(result==JobStatus::Pending && !m.confirmed && !m.dataDeletes);

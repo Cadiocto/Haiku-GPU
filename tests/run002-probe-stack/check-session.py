@@ -283,7 +283,8 @@ def check_driver_log(path, kind="va"):
         fields = dict(v2_line=one('platform_v2='), v3_line=one('platform_v3='),
                       cache_line=one('cache_policy_v4='), scan_line=one('scanout_detail_v1='),
                       ledger_line=one('candidate_execution='), submission_line=one('submission_v1='),
-                      session=sid, bound='1', identity='1')
+                      session=sid, bound='1', identity='1',
+                      telemetry=one('candidate_telemetry='))
         with tempfile.TemporaryDirectory() as d:
             (Path(d)/'syslog').write_text(''.join(f'KERN: {r}\n' for r in rows))
             cmd = ('set -f\nsleep(){ return 1; }\n' + block + '\n' +
@@ -295,7 +296,7 @@ def check_driver_log(path, kind="va"):
         # The host harness supplies the probe trailer and initial sample.
         probe = ('RENKU-N150 RUN002 read-only report v5\n' + classify['EXACT'] +
                  '\nprobe_only submission_enabled=0 see_candidate_execution=1 blocker_code=6\n')
-        tag = f'candidate_session_v1={sid}\n'
+        tag = fields['telemetry'] + f'\ncandidate_session_v1={sid}\n'
         early = 'capture_stage=early\nn150_report_exit=0\n'+probe+tag+'candidate_early=terminal\n'
         main = (probe + tag + f'candidate_observation=bounded first={outcome} samples=1 '
                 f'saw_running=0 last={outcome} end=terminal submission=v1\n'

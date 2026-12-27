@@ -299,6 +299,13 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				case "$half" in 0000000000000000|ffffffffffffffff) return 1 ;; esac
 			done
 		)
+		# Validate the producer expectation independently of any CSB rows.
+		n150_telemetry_valid() (
+			build=${telemetry#candidate_telemetry=14 build=}
+			build=${build%% *}
+			case "$build" in *[!0-9a-f]*|0000000000000000000000000000000000000000) return 1 ;; esac
+			[ "${#build}" = 40 ] && [ "$telemetry" = "candidate_telemetry=14 build=$build sid=$session" ]
+		)
 		# Match all public fields of the one-shot kernel result. A final
 		# marker alone, even from this boot, does not certify a report.
 		n150_expect_final() (
@@ -528,6 +535,12 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				expected=$(n150_expect_final "$ledger_line") || return 1
 				n150_expect_views || return 1
 			fi
+			origin= sample= build=
+			if [ -n "$telemetry" ]; then
+				n150_telemetry_valid && [ -n "$submission_line" ] || return 1
+				build=${telemetry#candidate_telemetry=14 build=}
+				build=${build%% *}
+			fi
 			state=enter panel_rows=0 panel_problem=0 proof= submission= cold= csb=
 			rows= indices= returned= capture_row= count=0 v4=0 scan4=
 			while IFS= read -r line; do
@@ -599,7 +612,32 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					"$scanout")
 						[ "$state" = scanout ] || return 1
 						state=timing
-						if [ -n "$submission_line" ]; then state=submission; fi ;;
+						if [ -n "$submission_line" ]; then state=submission; fi
+						if [ -n "$build" ]; then state=origin; fi ;;
+					'n150_origin '*)
+						[ "$state" = origin ] || return 1
+						set -- $body
+						[ "$#" = 5 ] || return 1
+						sample=${4#sample=} park=${5#park=}
+						[ "${#park}" = 20 ] || return 1
+						case "$park" in *[!0-9a-f]*) return 1 ;; esac
+						case "$park" in
+							00000000000000000000|01?00000000000000000|03??0000000000000000|07??????000000000000|0f??????????????0000|1f*) ;;
+							*) return 1 ;;
+						esac
+						# Sampling the mode cursor requires a confirmed HWSTAM.
+						case "$park" in 1f*)
+							hw=${park%????}
+							hw=${hw#????????}
+							[ "$((0x$hw & 409))" = 409 ] || return 1 ;;
+						esac
+						case "$sample:$park" in
+							0:00*|1:*|2:1f[23][023]*) ;;
+							*) return 1 ;;
+						esac
+						origin="origin tl=14 build=$build sample=$sample park=$park"
+						[ "$body" = "n150_$origin" ] || return 1
+						state=submission ;;
 					'n150_submission '*)
 						[ "$state" = submission ] || return 1
 						submission=$(n150_submission_summary "${body#n150_submission }") || return 1
@@ -613,13 +651,30 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							*) return 1 ;;
 						esac
 						set -- $body
-						ver=
-						if [ "$#" = 6 ] && [ "$6" = v=14 ]; then
+						ver= reset_phase=
+						if [ "$#" = 7 ] && [ "$7" = v=14 ]; then
 							case "$submission" in 'submission mode=leg_'*) ;; *) return 1 ;; esac
+							[ "$sample" = 2 ] && [ "$6" = reset=9 ] || return 1
 							ver=' v=14'
+							reset_phase=' reset=9'
 							state=csb
+						elif [ "$#" = 6 ]; then
+							[ "$sample" = 1 ] || return 1
+							# resetCopy records CTL immediately before testing it.
+							# Only completed rounds imply a valid handshake.
+							case "$6:$park" in
+								reset=[0-3]:00*|reset=4:00*|reset=4:01[0-7]*) ;;
+								reset=5:0[13][23][0-7]*|reset=[67]:03[23][023]*) ;;
+								reset=8:07[23][023]*|reset=9:07[23][023]*|reset=9:[01]f[23][023]*) ;;
+								*) return 1 ;;
+							esac
+							case "$6:$submission" in
+								reset=0:'submission mode=legacy '*|reset=1:'submission mode=legacy '*.activate.*|reset=[2-9]:'submission mode=leg_init '*) ;;
+								*) return 1 ;;
+							esac
+							reset_phase=" $6"
 						else
-							[ "$#" = 5 ] || return 1
+							[ "$#" = 5 ] && [ -z "$sample" ] || return 1
 						fi
 						lo=${2#csb_lo=} hi=${3#csb_hi=} eq=${4#eq_invalid=} mask=${5#mask_all=}
 						for byte in "$lo" "$hi"; do
@@ -627,6 +682,12 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							[ "$byte" -le 255 ] || return 1
 						done
 						case "$eq:$mask" in [01]:[01]) ;; *) return 1 ;; esac
+						if [ "$sample" = 1 ] && [ "$6" = reset=9 ]; then
+							# The phase-8 cursor check already succeeded.
+							rp=${park#????}
+							rp=${rp%????????????}
+							case "$((0x$rp))" in 0|28679|"$((lo+256*hi))") ;; *) return 1 ;; esac
+						fi
 						case "$submission" in
 							'submission mode=legacy '*.capture.csb|'submission mode=legacy '*.capture.hws) ;;
 							*) if [ "$lo" != "$hi" ] || [ "$lo" -ge 12 ]; then
@@ -637,7 +698,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 								esac
 							fi ;;
 						esac
-						cold="cold csb_lo=$lo csb_hi=$hi eq_invalid=$eq mask_all=$mask$ver"
+						cold="cold csb_lo=$lo csb_hi=$hi eq_invalid=$eq mask_all=$mask$reset_phase$ver"
 						[ "n150_$cold" = "$body" ] || return 1 ;;
 					'n150_csb '*)
 						[ "$state" = csb ] && [ -z "$csb" ] || return 1
@@ -649,13 +710,19 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							case "$num" in ''|*[!0-9]*|0?*|??????*) return 1 ;; esac
 							[ "$num" -le 65536 ] || return 1
 						done
+						rp=${park#????}
+						rp=${rp%????????????}
+						mp=${park#????????????????}
+						rp=$((0x$rp)) mp=$((0x$mp))
+						case "$rp" in 0|28679|"$raw") ;; *) return 1 ;; esac
+						case "$mp" in 0|61455|"$rp") ;; *) return 1 ;; esac
 						[ "$raw" = "$((lo+256*hi))" ] && [ "$seed" -lt 65536 ] || return 1
 						case "$submission" in
 							'submission mode=leg_init '*)
 								for num in "$bound_csb" "$load_csb" "$done_csb" "$tail_csb" "$stop_csb" "$exit_csb" "$irq"; do
 									[ "$num" = 65536 ] || return 1
 								done ;;
-							*) case "$seed:$raw" in 11:*|2827:*|28683:28679|31499:28679) ;; *) return 1 ;; esac ;;
+							*) [ "$seed" = 0 ] || return 1 ;;
 						esac
 						case "$submission" in
 							*' words=0 attempt=0 '*) case "$submission" in
@@ -664,14 +731,14 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							*) [ "$bound_csb" = "$seed" ] && [ "$irq" -lt 65536 ] || return 1 ;;
 						esac
 						case "$submission" in
-							*' attempt=1 '*) [ "$load_csb" = "$seed" ] || return 1 ;;
+							*' attempt=1 '*) [ "$load_csb" = "$seed" ] && [ "$((irq & 131))" = 0 ] || return 1 ;;
 							*) [ "$done_csb:$tail_csb" = 65536:65536 ] || return 1 ;;
 						esac
 						case "$submission" in
 							'submission mode=leg_ok'*)
 								[ "$exit_csb" = "$seed" ] || return 1
 								case "$submission" in
-									*' retired=1 '*) [ "$tail_csb" = 1 ] && [ "$done_csb" = "$((seed-10))" ] && [ "$stop_csb" = "$done_csb" ] || return 1 ;;
+									*' retired=1 '*) [ "$tail_csb" = 2 ] && { [ "$done_csb" = 2 ] || [ "$done_csb" = 8194 ]; } && [ "$stop_csb" = "$done_csb" ] || return 1 ;;
 									*) [ "$stop_csb" = "$seed" ] || return 1 ;;
 								esac ;;
 						esac
@@ -680,6 +747,12 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 						state=timing ;;
 					'n150_timing '*)
 						[ "$state" = timing ] || return 1
+						case "$sample" in
+							0) [ -z "$cold$csb" ] || return 1 ;;
+							1) [ -n "$cold" ] && [ -z "$csb" ] || return 1 ;;
+							2) [ -n "$cold" ] && [ -n "$csb" ] || return 1 ;;
+							'') case "$submission" in 'submission mode=leg_'*) return 1 ;; esac ;;
+						esac
 						case "$submission" in
 							'submission mode=leg_'*|'submission mode=legacy '*.activate.*|\
 							'submission mode=legacy '*.capture.hws|'submission mode=legacy '*.capture.csb|\
@@ -749,6 +822,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			fi
 			printf '%s\n' 'route=exercise_enter' "route=exercise_return status=$status" \
 				"${expected#n150_}" "$failure" "$prepare"
+			if [ -n "$origin" ]; then printf '%s\n' "$origin"; fi
 			if [ -n "$submission" ]; then printf '%s\n' "$submission"; fi
 			if [ -n "$cold" ]; then printf '%s\n' "$cold"; fi
 			if [ -n "$csb" ]; then printf '%s\n' "$csb"; fi
@@ -801,6 +875,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			seen=unavailable
 			snapshot=
 			if [ "$identity" = 1 ]; then
+				if [ -n "$telemetry" ]; then printf '%s\n' "$telemetry"; fi
 				printf 'candidate_session_v1=%s\n' "$session"
 				while :; do
 					snapshot=
@@ -869,6 +944,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		}
 		candidate_status=0
 		early_status=not_requested
+		early_tags=0 tags=0 telemetry= early_tag=
 		early_ids=0 early_samples=0 early_session= early_state=
 		if [ "${N150_OBSERVE_LEDGER:-0}" = 1 ] || [ "$probe_status" -ne 0 ]; then
 			early_status=unavailable
@@ -877,6 +953,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				n150_candidate 3>>"$early" || candidate_status=$?
 				while IFS= read -r line; do
 					case "$line" in
+						candidate_telemetry*) early_tag=$line; early_tags=$((early_tags+1)) ;;
 						candidate_session_v1=*) early_session=${line#*=}; early_ids=$((early_ids+1)) ;;
 						candidate_early=*) early_state=${line#*=}; early_samples=$((early_samples+1)) ;;
 					esac
@@ -897,6 +974,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			case "$line" in
 				'RENKU-N150 RUN002 read-only report v5') header=$((header + 1)) ;;
 				'candidate_execution='*) ledger_line=$line; ledger=$((ledger + 1)) ;;
+				candidate_telemetry*) telemetry=$line; tags=$((tags+1)) ;;
 				'candidate_session_v1='*) session=${line#*=}; ids=$((ids+1)) ;;
 				'candidate_observation=bounded first='*)
 					observations=$((observations+1))
@@ -924,6 +1002,8 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		fi
 		if [ "$early_status" != not_requested ]; then
 			if [ "${N150_CAPTURE_SESSION:-0}" = 1 ] && [ "$ids:$early_ids:$early_samples:$observations" = 1:1:1:1 ] \
+				&& { [ "$tags:$early_tags" = 0:0 ] || { [ "$tags:$early_tags" = 1:1 ] \
+					&& [ "$telemetry" = "$early_tag" ] && n150_telemetry_valid; }; } \
 				&& n150_session_valid "$session" && [ "$early_session" = "$session" ] \
 				&& [ "$initial" != invalid ] && [ "$early_state" = "$initial" ]; then
 				identity=1

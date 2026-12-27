@@ -89,7 +89,21 @@ bool NativeEnginePark::write(uint32_t reg,uint32_t value)
 }
 bool NativeEnginePark::safe() const
 {
-	if (fLost || !fHeld || !fHeld(fEpoch) || gKernelShutdown
+	return !fLost && fHeld && fHeld(fEpoch) && powerState();
+}
+// This final gate runs after the last callback, right up to a UC store.
+bool NativeEnginePark::peersStopped() const
+{
+	if (!powerState()) return false;
+	for (unsigned i=1;i<5;++i) {
+		if (!(fPresent&(1u<<i))) continue;
+		if ((i>=2 && !ack(read(kEngines[i].ack),true)) || !quiescent(i,true)) return false;
+	}
+	return true;
+}
+bool NativeEnginePark::powerState() const
+{
+	if (fLost || gKernelShutdown
 		|| !ack(read(0x130044),true) || !ack(read(0xd84),true)) return false;
 	const uint32_t guc=read(0xc000),dma=read(0xc314);
 	return guc!=UINT32_MAX && (guc&1) && dma!=UINT32_MAX && !(dma&1)
@@ -170,7 +184,206 @@ bool NativeEnginePark::saveOriginal(uint64_t e)
 	fPhase=O::Activate;
 	return true;
 }
-// One masked GFX_MODE store on BCS0 only, with every present engine
+bool NativeEnginePark::resetIdle() const
+{
+	const auto msg=read(0x800c);
+	return !read(0x941c) && !(read(0x220d0)&5) && msg!=UINT32_MAX
+		&& !(msg&(msg>>16)&0x3e00);
+}
+// 46D4 BCS0 only, before any private translation. Linux i915
+// Wa_22011802037, gen8_engine_reset_prepare(), gen6_hw_domain_reset().
+// No global GT reset, ring enable, or retry of an uncertain store.
+bool NativeEnginePark::resetCopy(BcsOriginal& image,uint64_t startTime)
+{
+	using O=BcsOriginal;
+	constexpr uint32_t gfx=0x2229c,mi=0x2209c,ctl=0x220d0,gdrst=0x941c;
+	constexpr uint32_t prefetch=0x400,blt=4;
+	ParkWait wait{fClock,startTime};
+	const auto phase=[&](uint32_t n) {
+		image.coldSnapshot=(image.coldSnapshot&0xfffff)|(n<<20);
+		fImage.coldSnapshot=image.coldSnapshot;
+	};
+	const auto powered=[&] { return safe() && peersStopped(); };
+	const auto permit=[&] {
+		if (!wait.sample()) { fImage.switchFailure=O::Expired; return false; }
+		if (!powered()) return false;
+		if (!wait.sample()) { fImage.switchFailure=O::Expired; return false; }
+		if (!fAdmit(fEpoch)) { fImage.switchFailure=O::Revoked; return false; }
+		return peersStopped();
+	};
+	const auto quiet=[&] {
+		const uint32_t msg=read(0x800c);
+		return msg!=UINT32_MAX && !(msg&(msg>>16)&0x3e00);
+	};
+	const auto unmodified=[&](bool stopped=true) {
+		const RingRegisters r{read(0x22038),read(0x22034),read(0x22030),read(0x2203c)};
+		if (!image.ring.same(r)) { fImage.switchFailure=O::Ring; return false; }
+		if (!image.matches(fEpoch,O::Activate,[this](uint32_t off){ return read(off); })) {
+			fImage.switchFailure=O::Preimage;
+			fImage.fault=image.fault;
+			return false;
+		}
+		if (read(0x22098)!=image.entryMask) {
+			fImage.switchFailure=O::Preimage;
+			return fImage.reject(O::Activate,O::Hws);
+		}
+		return quiescent(0,stopped) && read(0x22234)==image.status;
+	};
+	// Once REQUEST has been observed clear, no later observation may
+	// restore our ownership. Never clear another actor's request.
+	bool ownsRequest=false;
+	const auto poll=[&](uint32_t reg,uint32_t mask,uint32_t expected,unsigned us) {
+		const auto start=fClock.last();
+		for (unsigned i=0;i<kPolls;++i) {
+			if (!powered()) return false;
+			const uint32_t v=read(reg);
+			if (!wait.sample() || fClock.last()-start>=us) {
+				fImage.switchFailure=O::Expired;
+				return false;
+			}
+			if (v==UINT32_MAX || (reg==ctl && (v&4)) || (reg==gdrst && (v&~blt))) return false;
+			if (reg==ctl && expected==2) {
+				if (!ownsRequest && (v&1)) return false;
+				ownsRequest=bool(v&1);
+			}
+			if ((v&mask)==expected) return true;
+			snooze(kDelayUs);
+		}
+		fImage.switchFailure=O::Expired;
+		return false;
+	};
+	// Resolve exactly the four UC destinations in the owner's private mappings.
+	volatile uint32_t *mode=nullptr,*stop=nullptr,*request=nullptr,*domain=nullptr;
+	for (unsigned i=0;i<fCount;++i) {
+		const Page& p=fPages[i];
+		if (p.area<0 || !p.words || !p.writable) continue;
+		unsigned at=0;
+		if (nativeMmioDwordIndex(p.offset,gfx,B_PAGE_SIZE,at)) mode=p.words+at;
+		if (nativeMmioDwordIndex(p.offset,mi,B_PAGE_SIZE,at)) stop=p.words+at;
+		if (nativeMmioDwordIndex(p.offset,ctl,B_PAGE_SIZE,at)) request=p.words+at;
+		if (nativeMmioDwordIndex(p.offset,gdrst,B_PAGE_SIZE,at)) domain=p.words+at;
+	}
+	phase(1);
+	if (!mode || !stop || !request || !domain || !permit()
+		|| !unmodified() || *mode!=image.graphics || (*request&5) || *domain || !quiet()) return false;
+	fImage.adoption=O::Issued;
+	fImage.switchFailure=O::Status;
+	phase(2);
+	if (!(image.graphics&prefetch)) *mode=(prefetch<<16)|prefetch;
+	const auto halted=image.graphics|prefetch;
+	if (!poll(gfx,UINT32_MAX,halted,1000) || !permit() || !unmodified()
+		|| *mode!=halted || !quiet() || *domain || (*request&5)) return false;
+	phase(3);
+	// READY is the acknowledgement. Never take over a pending request.
+	const auto initial=*request&7;
+	if (initial&5) return false;
+	ownsRequest=!(initial&2);
+	if (ownsRequest) *request=0x10001;
+	if (!poll(ctl,6,2,700)) {
+		// Cancel only our still-pending, unambiguous timed-out handshake.
+		// No GDRST was posted. Keep the primary failure and quarantine.
+		const auto first=fImage.switchFailure;
+		if (ownsRequest && first==O::Expired && permit() && quiet() && unmodified()
+			&& *mode==halted && !*domain && (*request&7)==1) {
+			*request=0x10000;
+			(void)poll(ctl,5,0,700);
+		}
+		fImage.switchFailure=first;
+		return false;
+	}
+	const auto resetImage=[&](bool pin) {
+		// A fully cleared tuple is a possible domain reset result.
+		// A disabled but different ring or a partially replaced SQ
+		// is not. Do not mask an intermediate change with reset #2.
+		const RingRegisters first{read(0x22038),read(0x22034),read(0x22030),read(0x2203c)};
+		const auto gfx1=*mode,eq=read(0x22234),hws=read(0x22080);
+		const auto ptr=read(0x223a0)&0xffff,mask=read(0x22098);
+		if (!quiescent(0,false) || (!first.same(image.ring) && !first.same({}))
+			|| ((gfx1&~prefetch) && (gfx1&~prefetch)!=(image.graphics&~prefetch))
+			|| (eq!=image.status && eq!=0 && eq!=1)
+			|| (hws && hws!=image.hws) || (mask && mask!=image.entryMask)
+			|| (ptr && ptr!=0x7007 && ptr!=image.cursor)) return false;
+		bool same=true,zero=true;
+		for (unsigned i=0;i<16;++i) {
+			const auto v=read(0x22510+4*i);
+			same&=v==image.sq[i];
+			zero&=!v;
+		}
+		if (!same && !zero) return false;
+		for (unsigned i=0;i<16;++i)
+			if (read(0x22510+4*i)!=(same ? image.sq[i]:0)) return false;
+		if (!first.same({read(0x22038),read(0x22034),read(0x22030),read(0x2203c)})
+			|| *mode!=gfx1 || read(0x22234)!=eq || read(0x22080)!=hws
+			|| (read(0x223a0)&0xffff)!=ptr || read(0x22098)!=mask) return false;
+		if (pin) {
+			image.ring=first;
+			image.graphics=gfx1;
+			image.status=eq;
+			image.hws=hws;
+			image.entryMask=mask;
+			image.cursor=ptr;
+			if (zero) for (auto& word:image.sq) word=0;
+		}
+		return true;
+	};
+	// The single READY handshake covers both pre-MTL domain cycles.
+	// Only the confirmed first reset may also have cleared READY.
+	for (unsigned round=0;round<2;++round) {
+		phase(4+round);
+		if (!permit() || !quiet() || *domain) return false;
+		if (!round) {
+			if (!unmodified() || *mode!=halted) return false;
+		} else {
+			if (!resetImage(false)) return false;
+		}
+		const auto bits=*request&7;
+		auto& obs=fImage.reset;
+		(round ? obs.ctl2:obs.ctl1)=bits;
+		obs.valid|=1u<<round;
+		if ((bits!=3 && bits!=2 && !(round && !bits)) || (!ownsRequest && (bits&1))
+			|| !quiet() || *domain || (*request&7)!=bits) return false;
+		ownsRequest=bool(bits&1);
+		*domain=blt;
+		if (!poll(gdrst,UINT32_MAX,0,2000)) return false;
+		const auto ack=*request&7;
+		if (!ownsRequest && (ack&1)) return false;
+		ownsRequest=bool(ack&1);
+	}
+	phase(6);
+	const auto since=fClock.last();
+	for (unsigned n=0;fClock.last()-since<50;++n) {
+		if (n==128 || !wait.sample()) { fImage.switchFailure=O::Expired; return false; }
+		snooze(kDelayUs);
+	}
+	if (!permit() || *domain || !quiet()) return false;
+	const auto finalCtl=*request&7;
+	if ((finalCtl&4) || (!ownsRequest && (finalCtl&1)) || (*request&7)!=finalCtl) return false;
+	phase(7);
+	if (finalCtl&1) *request=0x10000;
+	if (!poll(ctl,5,0,700) || !permit() || !resetIdle() || !quiescent(0,false)) return false;
+	// Only confirmed reset may clear the inherited disabled objects.
+	// Keep the firmware snapshot separate. Never adopt another nonzero
+	// HWS, SQ, ring base or arbitrary cursor. Pin before reasserting STOP.
+	phase(8);
+	const auto cursor=read(0x223a0)&0xffff;
+	fImage.reset.resetCsb=cursor;
+	fImage.reset.valid|=4;
+	if (cursor!=image.cursor && cursor!=0 && cursor!=0x7007) {
+		fImage.switchFailure=O::Preimage;
+		return fImage.reject(O::Activate,O::Csb);
+	}
+	if (!resetImage(true) || image.cursor!=cursor) return false;
+	const auto now=image.graphics,eq=image.status;
+	if (!permit() || !resetIdle() || *mode!=now || read(0x22234)!=eq
+		|| !quiescent(0,false) || !unmodified(false)) return false;
+	if (!(*stop&kStop)) *stop=(kStop<<16)|kStop;
+	if (!poll(mi,kStop|kIdle,kStop|kIdle,1000) || !permit() || *mode!=now
+		|| !resetIdle() || !unmodified()) return false;
+	phase(9);
+	return true;
+}
+
+// One masked GFX_MODE enable on BCS0 only, with every present engine
 // stopped. Do not retry an uncertain post, clear CTL, or switch back to
 // Legacy. The provider keeps the idle Execlists engine until shutdown.
 bool NativeEnginePark::adopt(BcsOriginal& image)
@@ -204,21 +417,30 @@ bool NativeEnginePark::adopt(BcsOriginal& image)
 	// before the final work permission. Only UC reads follow it.
 	if (!wait.sample() || !held(true)) return false;
 	if (!fAdmit || !fAdmit(fEpoch)) { fImage.switchFailure=O::Revoked; return false; }
-	const auto neighbours=[&] {
-		for (unsigned i=1;i<5;++i)
-			if ((fPresent&(1u<<i)) && !quiescent(i,true)) return false;
-		return true;
-	};
-	if (!neighbours() || !unchanged() || read(reg)!=image.graphics
+	const auto neighbours=[&] { return peersStopped() && resetIdle(); };
+	if (!peersStopped() || !unchanged() || read(reg)!=image.graphics
 		|| read(0x22234)!=image.status || *mask!=image.entryMask) return false;
 	// Gen12 BCS_HWSTAM (not a masked-write register). Block interrupts
 	// from writing the inherited HWSP before enabling Execlists. All
 	// ones is a valid mask, corroborated by adjacent live UC reads.
-	fImage.adoption=O::Issued;
+	fFirmware=image;
 	fImage.entryMask=image.entryMask;
+	if (!resetCopy(image,wait.start)) {
+		if (fImage.adoption==O::Issued) fLost=true;
+		return false;
+	}
+	if (!wait.sample() || !held(true) || !fAdmit(fEpoch) || !neighbours() || !unchanged()
+		|| read(reg)!=image.graphics || read(0x22234)!=image.status || *mask!=image.entryMask) {
+		fLost=true;
+		return false;
+	}
 	if (image.entryMask!=UINT32_MAX) *mask=UINT32_MAX;
-	if (*mask!=UINT32_MAX || read(reg)!=image.graphics || !neighbours() || !unchanged()
-		|| read(0x22234)!=image.status || *mask!=UINT32_MAX) {
+	image.workingMask=*mask;
+	fImage.reset.postMask=image.workingMask;
+	fImage.reset.valid|=8;
+	if (!O::masked(image.entryMask,image.workingMask) || read(reg)!=image.graphics
+		|| !wait.sample() || !fAdmit(fEpoch) || !neighbours() || !unchanged()
+		|| read(0x22234)!=image.status || *mask!=image.workingMask || read(reg)!=image.graphics) {
 		fLost=true;
 		fImage.switchFailure=O::Preimage;
 		return fImage.reject(O::Activate,O::Hws);
@@ -234,21 +456,45 @@ bool NativeEnginePark::adopt(BcsOriginal& image)
 	image.graphics|=enable;
 	// An EQ that was undefined/zero in Legacy must now be *invalid*
 	// (bit 0 set). No other new status bits are accepted.
+	const auto priorEq=image.status;
 	image.status|=1;
+	// Only the mode-change boundary can expose the wider reset pointer.
+	// An entry 0xf00f is still rejected. Pin all bits before the first seed.
+	if (!wait.sample() || !safe() || !neighbours()) { fLost=true; return false; }
+	const auto resetPtr=image.cursor;
+	const auto switched=*csb&0xffff;
+	fImage.reset.modeCsb=switched;
+	fImage.reset.valid|=16;
+	if (switched!=image.cursor && switched!=0xf00f && switched!=0) {
+		fLost=true;
+		fImage.switchFailure=O::Preimage;
+		return fImage.reject(O::Activate,O::Csb);
+	}
+	image.cursor=switched;
 	for (unsigned i=0;i<kPolls;++i) {
 		if (!wait.sample() || !safe()) break;
-		if (*mask!=UINT32_MAX) {
+		if (*mask!=image.workingMask) {
 			fImage.switchFailure=O::Preimage;
 			fLost=true;
 			return fImage.reject(O::Activate,O::Hws);
 		}
 		if (read(reg)!=image.graphics) { fImage.switchFailure=O::NoAck; break; }
 		fImage.switchFailure=O::Status;
+		const auto ptr=*csb&0xffff;
+		if (ptr!=image.cursor) {
+			fImage.reset.modeCsb=ptr;
+			if (image.cursor!=resetPtr || (ptr!=0 && ptr!=0xf00f)) {
+				fImage.switchFailure=O::Preimage;
+				fLost=true;
+				return fImage.reject(O::Activate,O::Csb);
+			}
+			image.cursor=ptr;
+		}
 		if (!unchanged() || !held(true)) break;
 		const auto eq=read(0x22234);
 		if (eq==image.status) {
 			// Exclusive cold adoption only. The firmware cursor was
-			// sampled before GFX_MODE and is still unchanged. Initialize
+			// kept separately from the stopped post-mode sample. Initialize
 			// the owner's baseline while all engines remain stopped.
 			const auto ready=[&] {
 				if (!wait.sample()) { fImage.switchFailure=O::Expired; return false; }
@@ -258,9 +504,9 @@ bool NativeEnginePark::adopt(BcsOriginal& image)
 				if (read(reg)!=image.graphics) { fImage.switchFailure=O::NoAck; return false; }
 				if (read(0x22234)!=eq) return false;
 				const auto maskPost=*mask;
-				if (maskPost!=UINT32_MAX || (*csb&0xffff)!=image.cursor) {
+				if (maskPost!=image.workingMask || (*csb&0xffff)!=image.cursor) {
 					fImage.switchFailure=O::Preimage;
-					return fImage.reject(O::Activate,maskPost!=UINT32_MAX ? O::Hws:O::Csb);
+					return fImage.reject(O::Activate,maskPost!=image.workingMask ? O::Hws:O::Csb);
 				}
 				return true;
 			};
@@ -277,9 +523,10 @@ bool NativeEnginePark::adopt(BcsOriginal& image)
 			image.cursor=seed;
 			image.coldSnapshot|=O::seedSample;
 			if (!ready()) break;
+			image.reset=fImage.reset;
 			return true;
 		}
-		if (eq!=image.entry.status || i+1==kPolls) break;
+		if ((eq && eq!=priorEq) || i+1==kPolls) break;
 		snooze(kDelayUs);
 	}
 	fLost=true;
@@ -305,9 +552,9 @@ bool NativeEnginePark::quiescent(unsigned i,bool stopped) const
 	const BcsDeviceState next{read(b+0x234),read(b+0x29c),read(b+0x9c),
 		read(b+0x3c),read(b+0xb0),read(b+0xb8)};
 	const RingRegisters other{read(b+0x38),read(b+0x34),read(b+0x30),next.ringCtl};
-	if (!state.same(next) || !ring.same(other) || !state.inactive()
+	if (!state.same(next) || !ring.same(other) || !state.inactive(i==0 && fRetired.epoch)
 		|| (stopped && !(state.miMode&kStop))) return false;
-	if (!i && fImage.adoption>=BcsOriginal::Confirmed && read(0x22098)!=UINT32_MAX)
+	if (!i && fImage.adoption>=BcsOriginal::Confirmed && read(0x22098)!=fImage.workingMask)
 		return fImage.reject(fPhase,BcsOriginal::Hws);
 	if (i==0 && fRetired.epoch)
 		return (!fSealed || original()) && fRetired.valid(fEpoch)
@@ -378,7 +625,9 @@ bool NativeEnginePark::begin(const NativeScanoutInfo& scan,uint64_t epoch,bool (
 	const auto fail=[this]() { (void)finish(); return false; };
 	// 0xD84/0xD50/0xD58/0xD70 are in BAR page zero (0x0000-0x0fff),
 	// not page 0xD000. The separate 0x130044 acknowledgement is on 0x130000.
-	if (!map(bar,0,false) || !map(bar,0x130000,false) || !map(bar,0x9000,false)
+	const bool cold=fImage.entry.epoch && !fSampled && !retired;
+	if (!map(bar,0,false) || !map(bar,0x130000,false) || !map(bar,0x9000,cold)
+		|| (cold && !map(bar,0x8000,false))
 		|| !map(bar,0xc000,false) || !map(bar,0xa000,true)
 		|| !ack(read(0x130044),true) || !ack(read(0xd84),true)) return fail();
 	fFuse={read(0x913c),read(0x9140)};

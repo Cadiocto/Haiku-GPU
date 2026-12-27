@@ -108,6 +108,10 @@ done
 require_string n150_offscreen_review 'n150_grant source='
 require_string n150_offscreen_review 'n150_scan4 z='
 require_string n150_offscreen_review 'n150_proof load='
+source_sha=$(git -C "$repo" rev-parse --verify 'HEAD^{commit}')
+test "${GITHUB_SHA:-$source_sha}" = "$source_sha"
+require_string n150_offscreen_review "n150_origin tl=14 build=$source_sha sample="
+require_string n150-candidate-report "candidate_telemetry=14 build=$source_sha sid="
 require_string n150_offscreen_review 'n150_submission mode='
 require_string n150_offscreen_review 'legacy_unsupported'
 require_string n150_offscreen_review 'generic/n150_offscreen_review/candidate_submission/v1'

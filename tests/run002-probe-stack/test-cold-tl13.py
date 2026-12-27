@@ -22,10 +22,11 @@ def witnesses(check, changes, present=True, allowed=False):
         frame, = [line for line in raw.splitlines(True) if ' n150_cold ' in line]
         row, = [line for line in route.splitlines(True) if line.startswith('cold ')]
         raw, route = raw.replace(frame, ''), route.replace(row, '')
+        raw, route = (x.replace(' sample=1', ' sample=0') for x in (raw, route))
     elif 'mode=legacy ' in ledger:
         # A valid first cursor can still drift in the second UC sample.
         original, = [line for line in route.splitlines() if line.startswith('cold ')]
-        stable = 'cold csb_lo=3 csb_hi=3 eq_invalid=1 mask_all=0'
+        stable = 'cold csb_lo=3 csb_hi=3 eq_invalid=1 mask_all=0 reset=0'
         raw, route = raw.replace(original, stable), route.replace(original, stable)
     _, _, captured = check.capture(raw, ledger)
     if allowed:
@@ -48,6 +49,7 @@ for case in Path(sys.argv[1]).read_text().split('TL13_CASE ')[1:]:
     check = tools['model_session'](case)
     ledger, raw, main, early, route = check.data
     row = f'cold csb_lo={lo} csb_hi={hi} eq_invalid={eq} mask_all={mask}'
+    row += ' reset=0' if state in (12, 13) else ' reset=9'
     if state in (0, 1):
         row += ' v=14'
     assert route.splitlines().count(row) == raw.count(' n150_' + row + ' end') == 1

@@ -408,7 +408,7 @@ bool NativeGpuMmio::releaseReady(uint64_t e) const
 	BcsDeviceState state{};
 	if (!fImage || e!=fEpoch || !live() || fReserved || fHwsp.retained()
 		|| !fFence.exclusiveBcs0(fFence.cookie,e) || !engineState(state)
-		|| (state.miMode&0x100)!=fImage->stop || !state.inactive()
+		|| (state.miMode&0x100)!=fImage->stop || !state.inactive(fParkedReturn && !fWithdrawn)
 		|| (fParkedReturn ? !fReturn.matches(state,ring(),true)
 			: state.graphicsMode!=fImage->graphics || state.elsq!=fImage->status
 				|| !fImage->ring.same(ring())))
@@ -440,6 +440,11 @@ bool NativeGpuMmio::prepareEngine()
 		if (fImage) fImage->reject(BcsOriginal::Bind,BcsOriginal::Engine);
 		return fSubmit.fail(Trace::Admission,Trace::Binding);
 	}
+	// Read-only CSB interrupt mask, before any private PTE or HWSP.
+	const auto* bcs=static_cast<const volatile uint32_t*>(fRegs);
+	fCsbSamples.mask=bcs[0x218/4]&0xffff;
+	if ((fCsbSamples.mask&0x83) || (bcs[0x218/4]&0xffff)!=fCsbSamples.mask)
+		return fSubmit.fail(Trace::Admission,Trace::Csb);
 	fEntryStatus=state.elsq;
 	if (!saveSq()) return false;
 	fReturn.before=ring();
@@ -839,14 +844,17 @@ bool NativeGpuMmio::checkBinding(Trace::Stage where,bool pristine,bool refresh)
 	const auto* b=static_cast<const volatile uint32_t*>(fRegs);
 	const auto registers=[&] {
 		if (b[0x80/4]!=fPlan.hwsp.offset
-			|| (fLegacy.epoch && b[0x98/4]!=UINT32_MAX)) return reject(Trace::Hwsp);
+			|| (fLegacy.epoch && (!fImage || b[0x98/4]!=fImage->workingMask))) return reject(Trace::Hwsp);
+		// Do not publish into a suppressed or changing event stream.
+		if (fManaged && ((fCsbSamples.mask&0x83)
+			|| (b[0x218/4]&0xffff)!=fCsbSamples.mask)) return reject(Trace::Csb);
 		const auto cursor=b[0x3a0/4]&0xffff;
 		if (where==Trace::BeforeLoad) fCsbSamples.load=cursor;
 		if (where==Trace::Park) fCsbSamples.stop=cursor;
 		if (where==Trace::Retirement) fCsbSamples.done=cursor;
 		const auto seed=fLegacy.epoch ? fHwsp.savedCursor():CsbCursor::reset;
 		if (pristine ? cursor!=seed
-			: cursor!=CsbCursor::completed(seed) || cursor!=fParkCursor)
+			: !CsbCursor::completed(cursor) || cursor!=fParkCursor)
 			return reject(Trace::Csb);
 		return true;
 	};
@@ -989,13 +997,13 @@ bool NativeGpuMmio::markRetired()
 	// Revocation can prohibit new work while still allowing completion
 	// checks. Revalidate recovery authority before accepting the receipt.
 	if (!guarded(true,[&] {
-		if (!engineState(state) || !state.execlistsIdle() || !stagedIntact("pte_retirement"))
+		if (!engineState(state) || !state.execlistsIdle(true) || !stagedIntact("pte_retirement"))
 			return false;
 		if (fManaged) {
 			snapshot(state);
 			fReturn.after=ring();
 			if (!(state.elsq&1) || !firmwareIdle()) return fSubmit.fail(Trace::Retirement,Trace::Queue);
-			// CSB already verified slots 0 and 1 in the coherent HWSP.
+			// CSB already verified slots 1 and 2 in the coherent HWSP.
 			// Capture the matching MMIO pair here, never again after STOP.
 			fParkCursor=static_cast<const volatile uint32_t*>(fRegs)[0x3a0/4]&0xffff;
 			if (!checkBinding(Trace::Retirement,false) || !checkSq(Trace::Retirement)) return false;
@@ -1019,7 +1027,7 @@ bool NativeGpuMmio::returnProof(uint64_t e,BcsReturn& out)
 		|| !fLoadConfirmed || fWriteStep!=5 || fReceipt.loads!=1
 		|| !fHwsp.installed() || !fProvider
 		|| (fProvider->neighbours && !fProvider->neighbours(e)) || !bcsIdle(this)
-		|| !engineState(state) || !state.execlistsIdle() || !stagedIntact("pte_retirement"))
+		|| !engineState(state) || !state.execlistsIdle(true) || !stagedIntact("pte_retirement"))
 		return false;
 	const auto* b=static_cast<const volatile uint32_t*>(fRegs);
 	if (b[0x80/4]!=fPlan.hwsp.offset || !checkBinding(Trace::Retirement,false)) return false;
@@ -1071,7 +1079,7 @@ bool NativeGpuMmio::bcsIdle(void* c)
 	BcsDeviceState state{};
 	return d.fFence.exclusiveBcs0(d.fFence.cookie,d.fEpoch)
 		&& (!d.fAttemptedExec || d.fObservedRetired)
-		&& d.engineState(state) && state.execlistsIdle();
+		&& d.engineState(state) && state.execlistsIdle(d.fObservedRetired);
 }
 bool NativeGpuMmio::bcsRead(void* c,uint32_t reg,uint32_t& out)
 {
@@ -1126,7 +1134,7 @@ bool NativeGpuMmio::bcsWrite(void* c,uint32_t reg,uint32_t v)
 			const auto hws=hwsBound ? d.fPlan.hwsp.offset : d.fHwsp.savedHws();
 			const auto cursor=d.fParkedReturn ? d.fParkCursor : d.fCursorWritten && !d.fLegacy.epoch
 				? CsbCursor::reset : d.fHwsp.savedCursor();
-			if (b[0x80/4]!=hws || (d.fLegacy.epoch && b[0x98/4]!=UINT32_MAX))
+			if (b[0x80/4]!=hws || (d.fLegacy.epoch && b[0x98/4]!=image->workingMask))
 				return image->reject(phase,O::Hws);
 			if ((b[0x3a0/4]&0xffff)!=cursor) return image->reject(phase,O::Csb);
 		}
@@ -1148,6 +1156,8 @@ bool NativeGpuMmio::bindEngine(uint32_t tail)
 	if (!fInstalled || fRetiring || fAttemptedExec || fHwsp.retained()
 		|| !bcsIdle(this)) return false;
 	if (fManaged) {
+		if ((static_cast<const volatile uint32_t*>(fRegs)[0x218/4]&0xffff)!=fCsbSamples.mask)
+			return fSubmit.fail(Trace::Admission,Trace::Csb);
 		if (!tail || tail>=4096 || (tail&7) || !fReturn.before.same(ring())) return false;
 		fReturn.start=uint32_t(fPlan.ring.offset);
 		fReturn.tail=tail;
@@ -1156,9 +1166,6 @@ bool NativeGpuMmio::bindEngine(uint32_t tail)
 		if (!fManaged || !fImage || fImage->adoption!=BcsOriginal::Confirmed
 			|| !(fImage->coldSnapshot&BcsOriginal::seedSample)
 			|| !preimage(BcsOriginal::Bind)) return false;
-		// Read-only. This is separate from HWSTAM. Keep the low 16
-		// bits to diagnose suppressed context reports on this stepping.
-		fCsbSamples.mask=static_cast<const volatile uint32_t*>(fRegs)[0x218/4]&0xffff;
 		return fHwsp.bind(fPlan.hwsp.offset,fImage->cursor,fImage->coldSnapshot&0xffff);
 	}
 	return fHwsp.bind(fPlan.hwsp.offset);

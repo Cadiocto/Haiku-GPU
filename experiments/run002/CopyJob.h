@@ -41,7 +41,7 @@ struct JobPlatform {
 	// The attempted reservation is recorded even on failure. releaseGgtt
 	// must be safe and retryable after a partial reservation or staging failure.
 	// No command publication is allowed inside either callback.
-	// The provider must program an exclusive cold CSB cursor (11),
+	// The provider must program an exclusive cold CSB cursor (0),
 	// matching the already initialized private HWSP.
 	bool (*reserveAndStage)(void*, const JobProof&, const GgttPlan&,
 		const DmaPage (&)[kGlobalPages], uint64_t root, RingTails);

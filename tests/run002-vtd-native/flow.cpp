@@ -184,12 +184,18 @@ static uint8_t* lateByte;
 static bool owner105,owner107;
 static unsigned switchWrites;
 enum SwitchTest { SwitchNormal, EqReset, NoAck, StatusDrift, RingDrift, BindingDrift, BeforeChange, RevokeStop, MaskLost, CursorLost, CursorAtStop, RevokeClock, ColdInvalid, ColdMismatch, EqTimeout,
-	SeedDeadline, SeedRevoke, SeedGuc, SeedMode, SeedStop, SeedHws, SeedCursor, SeedMask, SeedEq, SeedSq };
+	SeedDeadline, SeedRevoke, SeedGuc, SeedMode, SeedStop, SeedHws, SeedCursor, SeedMask, SeedEq, SeedSq,
+	ResetPending, ResetForeign, ResetCat, ResetPrefetch, ResetReady, ResetFirst,
+	ResetSecond, ResetCancel, ResetStop, ResetMoved, ResetWakeLost, ResetGucLost, ResetPeerLost,
+	ResetCtlLost, ResetCatLate, ResetBadSq, ResetForeignLate, ResetRingLate,
+	ResetWait, ResetWakeAfter, ResetBadCursor, ResetStartLate, ResetRevokeLate,
+	ResetRequestAgain, ResetRequestFinal, ResetLateHws };
+static unsigned resetRounds;
 static bool seededFault;
 static SwitchTest transition;
 static bool legacy() { return owner105 || trial==LegacyCleared || trial==LegacyValid; }
 static bool initialStop() { return trial==InitialStop || trial==InitialStopCleared; }
-static uint32_t parkedCursor() { return legacy() ? 0xb0bu:entryCursor; }
+static uint32_t parkedCursor() { return legacy() ? 0u:entryCursor; }
 static bool positive() { return trial==LegacyValid || trial==LegacyCleared || (trial>=OriginalModel && trial<=InitialStop) || trial==InitialStopCleared; }
 }
 namespace windows {
@@ -415,6 +421,59 @@ void modelPost()
 		reg(0x22038)^=4096;
 		ringTest::changedAtDetach=true;
 	}
+	if (ringTest::legacy()) {
+		using namespace ringTest;
+		auto& resets=resetRounds;
+		if (reg(0x2229c)==0x04000400) {
+			assert(!resets && !ggttSet && !publications && (reg(0x2209c)&0x300)==0x300);
+			reg(0x2229c)=transition==ResetPrefetch ? 0u:0x400u;
+		}
+		if (reg(0x220d0)==0x10001) {
+			assert(!resets && reg(0x2229c)==0x400 && (reg(0x2209c)&0x300)==0x300);
+			reg(0x220d0)=transition==ResetReady ? 1u:3u;
+		}
+		if (reg(0x941c) && transition!=ResetForeign) {
+			static bool stuck;
+			if (transition==ResetForeignLate && resets==1 && reg(0x941c)==8) return;
+			assert(reg(0x941c)==4);
+			assert(reg(0x220d0)==3 || (owner107 && resets==1 &&
+				(((trial==LegacyCleared || transition==ResetRequestFinal) && !reg(0x220d0)) || (trial==InitialStop && reg(0x220d0)==2))));
+			if (stuck) return;
+			assert(++resets<=2);
+			if ((transition==ResetFirst && resets==1) || (transition==ResetSecond && resets==2)) {
+				stuck=true;
+				return;
+			}
+			assert(!ggttSet && !publications && !reg(0x22550));
+			for (auto b:{0x2000,0x1c0000,0x1c8000}) assert((reg(b+0x9c)&0x300)==0x300);
+			reg(0x941c)=0;
+			if (resets==1 && owner107) {
+				if (trial==LegacyCleared || transition==ResetRequestAgain || transition==ResetRequestFinal)
+					reg(0x220d0)=0;
+				if (trial==InitialStop) reg(0x220d0)=2;
+				if (transition==ResetCtlLost) reg(0x220d0)=1;
+				if (transition==ResetCatLate) reg(0x220d0)=4;
+				if (transition==ResetBadSq) reg(0x22510)=1;
+				if (transition==ResetRingLate) reg(0x2203c)=1;
+				if (transition==ResetStartLate) reg(0x22038)^=4096;
+				if (transition==ResetWait) reg(0x22234)=1u<<19;
+			}
+			if (owner107 && trial==LegacyCleared) reg(0x223a0)=0;
+			reg(0x2209c)=owner107 && trial==InitialStop ? 0x300:0x200;
+			reg(0x2229c)=ringTest::transition==ringTest::EqReset || ringTest::transition==ringTest::EqTimeout ? 0x400:0;
+		}
+		if (reg(0x220d0)==0x10000) {
+			if (transition==ResetReady) assert(!resets);
+			else assert(resets==2);
+			reg(0x220d0)=transition==ResetCancel ? 1u:0u;
+			if (transition==ResetMoved) reg(0x223a0)^=256;
+			if (transition==ResetLateHws) reg(0x22080)^=4096;
+			if (transition==ResetWakeAfter) reg(0x800c)=0x02000200;
+		}
+		if (transition==ResetStop && resets==2 && (reg(0x2209c)&0x1000000))
+			reg(0x2209c)=0x200;
+		if (reg(0x2229c)&(8u<<16)) assert(resets==2 && !(reg(0x220d0)&5));
+	}
 	// Emulate GFX_MODE's upper write mask for the legacy-mode trials.
 	if (reg(0x2229c)&(8u<<16)) {
 		using namespace ringTest;
@@ -428,6 +487,8 @@ void modelPost()
 			reg(0x2229c)|=0x400;
 		}
 		if (transition==StatusDrift) reg(0x22234)=1u<<30;
+		if (transition==ResetBadCursor) reg(0x223a0)=0x102;
+		if (owner107 && trial==LegacyCleared) reg(0x223a0)=0xf00f;
 		if (transition==BindingDrift) reg(0x22080)^=4096;
 		if (transition==RingDrift) reg(0x22038)^=4096;
 		if (transition==MaskLost) reg(0x22098)=0;
@@ -776,6 +837,20 @@ status_t get_module(const char* name,module_info** out)
 		if (actual && (loss || windows::test)) {
 			static n150_display_owner_info tapped=*actual;
 			tapped.screen=tracedScreen;
+			tapped.exclusive=[](uint64_t e) {
+				const bool ok=actual->exclusive(e);
+				using namespace ringTest;
+				// Last callback before the second GDRST. The return
+				// value alone must not authorize the next store.
+				if (ok && resetRounds==1 && transition>=ResetWakeLost) {
+					if (transition==ResetWakeLost) reg(0x130044)=0;
+					if (transition==ResetGucLost) reg(0xc000)=0;
+					if (transition==ResetPeerLost) reg(0x209c)=0x200;
+					if (transition==ResetForeignLate) reg(0x941c)=8;
+					if (transition==ResetRequestAgain) reg(0x220d0)=3;
+				}
+				return ok;
+			};
 			*out=&tapped.info;
 		} else *out=actual ? &actual->info : &display.info;
 	}
@@ -1118,7 +1193,7 @@ status_t vm_page_claim_range_inuse(uint64_t startPage,uint64_t length)
 static void advancePair();
 int64_t system_time() {
 	if (ringTest::owner107 && !ringTest::seededFault && !ggttSet
-		&& ringTest::transition>=ringTest::SeedDeadline && reg(0x223a0)==0xffff0b0b) {
+		&& ringTest::transition<ringTest::ResetPending && ringTest::transition>=ringTest::SeedDeadline && reg(0x223a0)==0xffff0000) {
 		using namespace ringTest;
 		assert((reg(0x2229c)&8) && (reg(0x2209c)&0x300)==0x300);
 		seededFault=true;
@@ -1145,6 +1220,21 @@ int64_t system_time() {
 		assert(reg(0x2229c)==0x408 && !reg(0x22550) && !words && !loads);
 		if (++ticks==7 && ringTest::transition==ringTest::EqReset)
 			reg(0x22234)=1;
+	}
+	if (ringTest::transition==ringTest::ResetRequestFinal && ringTest::resetRounds==2
+		&& !reg(0x941c)) {
+		static unsigned ticks=0;
+		if (++ticks==2) reg(0x220d0)=3; // reappears during the settling delay
+	}
+	// After the self-clear: completion sample, then the two permit samples.
+	// Revoke on the last clock callback before domain write number two.
+	if (ringTest::transition==ringTest::ResetRevokeLate && !trace.revoked
+		&& ringTest::resetRounds==1 && reg(0x941c)==0) {
+		static unsigned postResetTicks=0;
+		if (++postResetTicks==3) {
+			trace.revoked=true;
+			panelRevoke(1);
+		}
 	}
 	if (ringTest::transition==ringTest::RevokeClock && !trace.revoked && actual
 		&& actual->panel->nativeBcs && (reg(0x1c809c)&0x300)==0x300
@@ -1434,11 +1524,11 @@ struct Pair {
 		status[0x100/4]=batch[43]; receipt[0]=batch[3]; receipt[1]=batch[7];
 		if (f.mode!=PairNoReceipt && boot!=NoCsb) {
 			auto* csb=reinterpret_cast<uint64_t*>(hwsp)+kCsbRingOffset/8;
-			csb[0]=1ULL|(3ULL<<3)|(uint64_t(tag)<<15)|(0x7ffULL<<47);
-			csb[1]=(3ULL<<3)|(0x7ffULL<<15)|(uint64_t(tag)<<47);
-			hwsp[kCsbTailOffset/4]=1;
+			csb[1]=1ULL|(3ULL<<3)|(uint64_t(tag)<<15)|(0x7ffULL<<47);
+			csb[2]=(3ULL<<3)|(0x7ffULL<<15)|(uint64_t(tag)<<47);
+			hwsp[kCsbTailOffset/4]=2;
 			if (actual) reg(0x223a0)=(reg(0x223a0)&~255u)
-				|(ringTest::transition==ringTest::CursorLost ? 2u:1u);
+				|(ringTest::transition==ringTest::CursorLost ? 3u:(ringTest::owner107 && ringTest::trial==ringTest::LegacyCleared) ? 0x2002u:2u);
 		}
 		retired=true;
 	}
@@ -1455,6 +1545,11 @@ static void exposeCompletion(const Pair& job)
 	reg(0x22034)=reg(0x22030)=lrc[7];
 	reg(0x22038)=lrc[9];
 	reg(0x2203c)=lrc[11];
+	if (owner107 && transition==SwitchNormal) {
+		if (trial==LegacyCleared) reg(0x22234)=0x0801c001;
+		if (trial==InitialStop) reg(0x22234)=0x18001;
+		if (trial==InitialStopCleared) reg(0x22234)=0x8001;
+	}
 	switch (trial) {
 		case LegacyCleared: case Cleared: case InitialStopCleared: reg(0x2203c)&=~1u; break;
 		case ForeignStart: reg(0x22038)^=4096; break;
@@ -1468,9 +1563,9 @@ static void exposeCompletion(const Pair& job)
 		case Unreadable: reg(0x2203c)=UINT32_MAX; break;
 		case ringTest::Fault: reg(0x220b0)=1; break;
 		case MissingCsb: job.hwsp[kCsbTailOffset/4]=0; break;
-		case OtherTag: job.hwsp[kCsbRingOffset/4+3]^=1u<<15; break;
-		case NoNewQueue: job.hwsp[kCsbRingOffset/4]&=~1u; break;
-		case CsbDrift: lateByte=reinterpret_cast<uint8_t*>(job.hwsp)+kCsbRingOffset+8; break;
+		case OtherTag: job.hwsp[kCsbRingOffset/4+5]^=1u<<15; break;
+		case NoNewQueue: job.hwsp[kCsbRingOffset/4+2]&=~1u; break;
+		case CsbDrift: lateByte=reinterpret_cast<uint8_t*>(job.hwsp)+kCsbRingOffset+16; break;
 		case NonceDrift: lateByte=reinterpret_cast<uint8_t*>(job.evidence); break;
 		case LostOwner: panelRevoke(2); break;
 		case ForeignRcs: reg(0x203c)=1; break;
@@ -1871,6 +1966,9 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		reg(0x2229c)=0x400;
 		reg(0x22098)=UINT32_MAX;
 	}
+	if (ringTest::transition==ringTest::ResetPending) reg(0x800c)=0x02000200;
+	if (ringTest::transition==ringTest::ResetForeign) reg(0x941c)=8;
+	if (ringTest::transition==ringTest::ResetCat) reg(0x220d0)=4;
 	if (ringTest::transition==ringTest::ColdInvalid) reg(0x223a0)=0xf00f;
 	if (ringTest::transition==ringTest::ColdMismatch) reg(0x223a0)=0x102;
 	if (ringTest::trial==ringTest::AtEntry) reg(0x2203c)=1;
@@ -1976,8 +2074,8 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		using namespace ringTest;
 		const bool revoked=transition==RevokeStop || transition==RevokeClock;
 		const bool capturedBad=transition==ColdInvalid || transition==ColdMismatch;
-		const bool switched=transition!=BeforeChange && !revoked && !capturedBad;
-		assert(switchWrites==unsigned(switched));
+		const bool switched=transition!=BeforeChange && !revoked && !capturedBad && transition<ResetPending;
+		assert(switchWrites==unsigned(switched || transition==ResetBadCursor));
 		assert(actual->panel->nativeBcs==(transition!=BeforeChange));
 		assert(strstr(scan4Line,owner107
 			? "z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 "
@@ -1989,6 +2087,22 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 			assert(ledger.outcome==N150_QUARANTINED && proof.firstFailure);
 			assert(f.dataLive && f.slLive && f.power && !panelReturned());
 			panelClose(true);
+			return true;
+		}
+		if (transition>=ResetPending) {
+			const bool held=transition>ResetCat;
+			const bool once=transition==ResetFirst || (transition>=ResetWakeLost && transition<=ResetWait)
+				|| transition==ResetStartLate || transition==ResetRevokeLate || transition==ResetRequestAgain;
+			assert(resetRounds==(transition<ResetFirst ? 0u:once ? 1u:2u));
+			if (transition==ResetRevokeLate) assert(::trace.revoked && !reg(0x941c));
+			if (transition==ResetRequestAgain || transition==ResetRequestFinal)
+				assert(reg(0x220d0)==3 && !reg(0x941c));
+			assert(!loads && !words && !publications && !ggttSet && !ggttClear && !reg(0x22550));
+			assert(!f.commands && !f.active && !ledger.submitted && !ledger.verified && proof.firstFailure);
+			assert(ledger.outcome==(held ? N150_QUARANTINED:N150_FAILED));
+			assert(f.released!=held && f.dataLive==held && f.slLive==held);
+			if (transition==ResetForeign) assert(reg(0x941c)==8);
+			panelClose(held);
 			return true;
 		}
 		if (transition>=SeedDeadline) {
@@ -2774,7 +2888,13 @@ int main()
 			for (auto state:{SeedDeadline,SeedRevoke,SeedGuc,SeedMode,SeedStop,SeedHws,
 					SeedCursor,SeedMask,SeedEq,SeedSq})
 				one(LegacyValid,state,nullptr,0);
-			assert(count==49);
+			for (auto state:{ResetPending,ResetForeign,ResetCat,ResetPrefetch,ResetReady,ResetFirst,
+					ResetSecond,ResetCancel,ResetStop,ResetMoved,ResetWakeLost,ResetGucLost,ResetPeerLost,
+					ResetCtlLost,ResetCatLate,ResetBadSq,ResetForeignLate,ResetRingLate,
+					ResetWait,ResetWakeAfter,ResetBadCursor,ResetStartLate,ResetRevokeLate,
+					ResetRequestAgain,ResetRequestFinal,ResetLateHws})
+				one(LegacyValid,state,nullptr,0);
+			assert(count==75);
 			printf("PASS TL14 %u owner107 and control sessions\n",count);
 			return 0;
 		}

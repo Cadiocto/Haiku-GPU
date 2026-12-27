@@ -24,6 +24,13 @@ test ! -e "$os/src/add-ons/kernel/drivers/graphics/intel_extreme_n150_candidate"
 test ! -e "$os/src/add-ons/kernel/bus_managers/acpi/Run002DmarProvider.inc"
 test ! -e "$os/src/add-ons/kernel/bus_managers/pci/NativePciLease.inc"
 
+# Pin both producers to the project checkout, independently of the OS pin.
+# Only the disposable BCS0 source copies receive the definition.
+source_sha=$(git -C "$repo" rev-parse --verify 'HEAD^{commit}')
+[[ "$source_sha" =~ ^[0-9a-f]{40}$ ]]
+test "${GITHUB_SHA:-$source_sha}" = "$source_sha"
+test -z "$(git -C "$repo" status --porcelain --untracked-files=all -- experiments/run002 src headers)"
+
 # 1–3. Copy project source and headers into the disposable pinned checkout.
 cp -r "$repo/src" "$repo/headers" "$os/"
 python3 -B "$run/boot/instrument-fs-shell-host-path.py" "$os"
@@ -98,6 +105,10 @@ for name in "${kernel_files[@]}"; do
 		cp "$run/kernel/$name" "$dst/"
 	fi
 done
+for unit in CandidateBootExercise.cpp n150-candidate-report.cpp; do
+	sed -i "1i#define N150_TRACE_BUILD \"$source_sha\"" "$dst/$unit"
+done
+printf 'BCS0_TRACE_BUILD=%s\n' "$source_sha"
 for name in "${owner_files[@]}"; do cp "$run/owner/$name" "$dst/"; done
 cp "$run/pci/NativePciLease.h" "$dst/"
 cp "$run/acpi/Run002DmarSnapshot.h" "$run/acpi/VtdAmlFence.h" "$run/acpi/NativeAmlVtd.h" "$dst/"

@@ -24,6 +24,7 @@ struct PrepareDiagnostic {
 	BootReceipt receipt{};
 	SubmissionTrace submission{};
 	uint32_t coldSnapshot=0;
+	ResetSamples reset{};
 	CsbSamples csb{};
 	// Only the kernel issuer can attest the grant. Cross-check the
 	// independently counted LOAD/restore before the owner can disappear.

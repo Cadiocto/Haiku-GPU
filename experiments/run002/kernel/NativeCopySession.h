@@ -53,6 +53,7 @@ public:
 			x.returnFault(image.fault);
 			if (x.mode==SubmissionTrace::Legacy) {
 				result.coldSnapshot=image.coldSnapshot;
+				result.reset=image.reset;
 				result.csb=fMmio.fCsbSamples;
 				if (image.coldSnapshot&BcsOriginal::seedSample) result.csb.seed=image.cursor;
 				switch (image.adoption) {

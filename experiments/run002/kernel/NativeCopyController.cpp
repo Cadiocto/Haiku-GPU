@@ -218,9 +218,9 @@ Retirement NativeCopyController::observe(void* c,const JobProof&,const GgttPlan&
 	d.fMmio.snapshot(hw);
 	d.fMmio.fPollReason=hw.eir ? T::Eir : hw.esr ? T::Esr : hw.elsq&0x80 ? T::Active
 		: !(hw.miMode&0x200) ? T::IdleLost : !(hw.graphicsMode&8) ? T::ModeChanged
-		: hw.miMode&0x100 ? T::Stopped : !hw.inactive() ? T::Queue : T::RetireFailed;
+		: hw.miMode&0x100 ? T::Stopped : !hw.inactive(true) ? T::Queue : T::RetireFailed;
 	if (!hw.noFault()) return {true,false,false,false,true,false,false};
-	const bool idle=hw.execlistsIdle();
+	const bool idle=hw.execlistsIdle(true);
 	// The native idle gate permits reading a retirement receipt. CopyJob
 	// still requires actual CSB, ordered breadcrumb, WB invalidate and
 	// all pixels before it ever calls markRetired().

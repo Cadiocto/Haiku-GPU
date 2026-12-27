@@ -48,7 +48,7 @@ static void inject()
 {
 	assert(!injected && !observed && !publications && !loads && !reg(0x22550));
 	assert(f.active && f.slLive && f.dataLive && ggttSet==7 && !ggttClear && words==target);
-	assert(reg(0x22080)==windows::address(1) && (reg(0x223a0)&0xffff)==0xb0b);
+	assert(reg(0x22080)==windows::address(1) && (reg(0x223a0)&0xffff)==0);
 	assert(reg(0x2229c)==8 && reg(0x2209c)==0x200 && reg(0x22234)==1);
 	assert(!reg(0x2203c) && !reg(0x220b0) && !reg(0x220b8));
 	auto* hwsp=f.data[kPageCount+1];
@@ -71,7 +71,7 @@ static void inject()
 			windows::last[i]=page[i];
 			break;
 		}
-		case CsbTail: tail=0; break;
+		case CsbTail: tail=1; break;
 		case CsbEntry: entry^=1; break;
 		case Nonce: evidence[0]^=1; break;
 		case LateWait: case Semaphore: {

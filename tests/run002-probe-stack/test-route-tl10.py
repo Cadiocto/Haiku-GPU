@@ -36,7 +36,11 @@ def model_session(case):
 
     extension = ' submission=v1' if ledger.startswith('submission_v1=') else ''
 
-    def capture(raw, cli=ledger):
+    # Use the independent CLI declaration emitted by the model binary,
+    # never infer a build or protocol version from the log under test.
+    client = ''.join(r + '\n' for r in rows if r.startswith('candidate_telemetry='))
+
+    def capture(raw, cli=ledger, *, early_tag=client, final_tag=client):
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
             for name, body in [('n150-report', 'cat probe'),
@@ -48,8 +52,8 @@ def model_session(case):
             tag = f'candidate_session_v1={sid}\n'
             (folder/'probe').write_text('RENKU-N150 RUN002 read-only report v5\n' + parser['EXACT']
                 + '\nprobe_only submission_enabled=0 see_candidate_execution=1 blocker_code=6\n')
-            (folder/'early').write_text(tag + 'candidate_early=terminal\n')
-            (folder/'ledger').write_text(tag + f'candidate_observation=bounded first={state} samples=1 '
+            (folder/'early').write_text(early_tag + tag + 'candidate_early=terminal\n')
+            (folder/'ledger').write_text(final_tag + tag + f'candidate_observation=bounded first={state} samples=1 '
                 f'saw_running=0 last={state} end=terminal{extension}\n' + cli)
             (folder/'syslog').write_text(raw)
             fixture = observer.replace('/boot/home/Desktop', work).replace('/system/bin/', work+'/')

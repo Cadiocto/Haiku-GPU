@@ -12,6 +12,28 @@ parser = tools['parser']
 blocks = Path(sys.argv[1]).read_text().split('TL13_CASE ')[1:]
 positive = set()
 changes = cancelled = held = seed_failures = 0
+park_checks = set()
+
+
+def check_park(verify, phase, bad, *, original=None):
+    """Keep the raw log and ROUTE identical so a mismatch cannot explain rejection."""
+    _, raw, main, early, route = verify.data
+    if original is not None:
+        # A stop during the settle interval has both CTL samples, like phase 7.
+        raw, route = (s.replace(f' reset={original}', f' reset={phase}') for s in (raw, route))
+        assert 'route_capture=complete' in verify.capture(raw)[2]
+        assert parser['validate_session_bundle'](main, early, route, raw) == 'QUARANTINED'
+        assert f' reset={phase}' in parser['kernel_refusal'](raw)
+    old, = [word for word in route.split() if word.startswith('park=')]
+    log, trace = (s.replace(old, 'park=' + bad) for s in (raw, route))
+    assert log != raw and trace != route
+    assert 'route_capture=incomplete' in verify.capture(log)[2]
+    tools['_rejected'](parser['validate_session_bundle'], main, early, trace, log)
+    tools['_rejected'](parser['validate_session_bundle'], main, early, trace)
+    tools['_rejected'](parser['kernel_refusal'], log)
+    park_checks.add(phase)
+
+
 for block in blocks:
     key = block.splitlines()[0]
     fields = dict(p.split('=') for p in key.split())
@@ -38,15 +60,16 @@ for block in blocks:
         row, = [l for l in route.splitlines() if l.startswith('csb ')]
         entry = int(row.split()[1][4:])
         assert entry in (0x7007, 7, 0x0707)
-        assert f'cold csb_lo=7 csb_hi={entry>>8} eq_invalid=1 mask_all=0 v=14' in route
-        assert row == f'csb raw={entry} seed=2827 bind=2827 load=2827 done=2817 tail=1 stop=2817 exit=2827 mask=0'
+        assert f'cold csb_lo=7 csb_hi={entry>>8} eq_invalid=1 mask_all=0 reset=9 v=14' in route
+        done = 8194 if case == 4 else 2
+        assert row == f'csb raw={entry} seed=0 bind=0 load=0 done={done} tail=2 stop={done} exit=0 mask=0'
         positive.add((entry, case))
         if case == 7 and entry == 0x7007:
             frame, = [l for l in raw.splitlines(True) if ' n150_csb ' in l]
             for bad in ['', row+'\n'+row+'\n'] + [
                     row.replace(part, part.split('=')[0]+'='+value)+'\n'
-                    for part in row.split()[1:] for value in ('2', '65537', '02')
-                    if part != 'mask=0' or value != '2']:
+                    for part in row.split()[1:] for value in ('3', '65537', '02')
+                    if part != 'mask=0' or value != '3']:
                 log = raw.replace(frame, ''.join(frame.replace(row, line) for line in bad.splitlines()))
                 assert 'route_capture=incomplete' in verify.capture(log)[2]
                 tools['_rejected'](parser['validate_session_bundle'], main, early, route.replace(row+'\n', bad), log)
@@ -54,16 +77,39 @@ for block in blocks:
     else:
         assert 'candidate_execution=HARDWARE_PASSED' not in main
         assert 'mode=leg' in parser['kernel_refusal'](raw)
+        if ' sample=1 park=' in route:
+            phase = int(route.split(' reset=')[1].split()[0])
+            if phase not in park_checks:
+                # Well-formed observations from the wrong phase. In particular
+                # states 2, 7 and 25 must reject dropped or premature samples.
+                bad = ('1f330000ffffffff0000',) * 4 + (
+                    '03330000000000000000', '0'*20, '01300000000000000000',
+                    '01300000000000000000', '03330000000000000000', '0'*20)
+                check_park(verify, phase, bad[phase])
+                if phase == 7 and 6 not in park_checks:
+                    check_park(verify, 6, bad[6], original=7)
+                if phase == 9:
+                    check_park(verify, phase, '1f310000ffffffff0000')
+                    check_park(verify, phase, '1f330000000000000000')
+                    check_park(verify, phase, '07337107000000000000')
         if 'cancel=1 ' in route:
             assert 'attempt=0' in route and 'pte=7/7' in route
             cancelled += 1
         if 'candidate_execution=QUARANTINED' in main:
             held += 1
-        if state >= 15:
+        if state >= 25:
+            step = [1, 1, 1, 2, 3, 4, 5, 7, 8, 8, 5, 5, 5, 5, 5, 5, 5, 5, 5, 7, 9, 5, 5, 5, 6, 8][state - 25]
+            assert f' reset={step}\n' in route and 'attempt=0' in route and 'pte=0/0' in route
+            assert 'dma_transition=NOT_STARTED' in main and 'LOAD=0 Copy=0 Fill=0' in block
+            assert ('candidate_execution=QUARANTINED' in main) == (step != 1)
+            if state == 34:
+                assert 'binding=0.activate.csb' in route and 'reason=binding' in route
+        elif state >= 15:
             assert 'mode=leg_init' in route and 'candidate_execution=QUARANTINED' in main
             assert 'attempt=0' in route and 'pte=0/0' in route
-            assert 'dma_transition=NOT_STARTED' in main and 'seed=2827 bind=65536' in route
+            assert 'dma_transition=NOT_STARTED' in main and 'seed=0 bind=65536' in route
             seed_failures += 1
-assert (len(blocks), len(positive), cancelled, seed_failures, changes) == (49, 12, 5, 10, 28)
-print(f'PASS TL14 49 sessions, 12 positive, 5 clean cancellations, {held} retained, '
+assert park_checks == set(range(10))
+assert (len(blocks), len(positive), cancelled, seed_failures, changes) == (75, 12, 5, 10, 28)
+print(f'PASS TL14 75 sessions, 12 positive, 5 clean cancellations, {held} retained, '
       f'{seed_failures} post-seed failures, {changes} corrupt reports rejected, Linux model only')

@@ -505,7 +505,7 @@ index 7ad7505b..0503e588 100644
  			break;
  		default:
  			ERROR("VideoConsumer::HandleEvent - BAD EVENT\n");
-@@ -547,72 +557,126 @@ VideoConsumer::_SetPerformanceTimeBase(bigtime_t performanceTime)
+@@ -547,72 +557,131 @@ VideoConsumer::_SetPerformanceTimeBase(bigtime_t performanceTime)
  }
  
  
@@ -586,6 +586,7 @@ index 7ad7505b..0503e588 100644
 -
 +	const bigtime_t at = buffer->Header()->start_time;
 +	const bool offline = RunMode() == B_OFFLINE;
++	bigtime_t previous = -1;
 +	const auto sample = [&]() {
 +		int64_t wait;
 +		if (offline)
@@ -594,7 +595,11 @@ index 7ad7505b..0503e588 100644
 +		if (clock == NULL || clock->ID() != buffer->Header()->time_source
 +			|| at < fLastPresentedTime)
 +			return Run002PresentDecision::Invalid;
-+		return Run002PresentWindow(at, clock->Now(), kMaxBufferLateness,
++		const bigtime_t stamp = clock->Now();
++		if (stamp < previous)
++			return Run002PresentDecision::Invalid;
++		previous = stamp;
++		return Run002PresentWindow(at, stamp, kMaxBufferLateness,
 +			false, wait);
 +	};
 +
@@ -686,7 +691,7 @@ index 7ad7505b..0503e588 100644
  }
  
  
-@@ -620,12 +684,12 @@ void
+@@ -620,12 +689,12 @@ void
  VideoConsumer::_UnsetTargetBuffer()
  {
  	fTargetLock.Lock();

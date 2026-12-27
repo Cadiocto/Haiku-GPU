@@ -274,6 +274,18 @@ void emitFinal()
 	else dprintf("%sn150_scanout_final cause=unavailable%s\n",prefix,end);
 	// The deferred emitter runs after the panel lock is released, even
 	// when clone_ready() remains false. It never consults live MMIO.
+#ifdef N150_TRACE_BUILD
+	// Describe the expected frames independently of the lossy cold/CSB
+	// pair. Neither an unobserved pointer nor a missing log implies zero.
+	if (tagged) {
+		const auto& obs=p.reset;
+		dprintf("%sn150_origin tl=14 build=" N150_TRACE_BUILD " sample=%u "
+			"park=%02x%x%x%04x%08x%04x end\n",prefix,
+			!(p.coldSnapshot&(1u<<16)) ? 0u : (p.csb.seed==CsbSamples::none ? 1u:2u),
+			unsigned(obs.valid),unsigned(obs.ctl1),unsigned(obs.ctl2),unsigned(obs.resetCsb),
+			unsigned(obs.postMask),unsigned(obs.modeCsb));
+	}
+#endif
 	if (tagged)
 		dprintf("%sn150_submission " N150_SUBMISSION_FIELDS " end\n",
 			prefix,N150_SUBMISSION_VALUES(p.submission));
@@ -281,8 +293,8 @@ void emitFinal()
 		const unsigned v=unsigned(p.coldSnapshot);
 		const auto& c=p.csb;
 		const bool seeded=c.seed!=CsbSamples::none;
-		dprintf("%sn150_cold csb_lo=%u csb_hi=%u eq_invalid=%u mask_all=%u%s end\n",
-			prefix,v&255u,(v>>8)&255u,(v>>17)&1u,(v>>18)&1u,seeded ? " v=14":"");
+		dprintf("%sn150_cold csb_lo=%u csb_hi=%u eq_invalid=%u mask_all=%u reset=%u%s end\n",
+			prefix,v&255u,(v>>8)&255u,(v>>17)&1u,(v>>18)&1u,(v>>20)&15u,seeded ? " v=14":"");
 		if (seeded)
 			dprintf("%sn150_csb raw=%u seed=%u bind=%u load=%u done=%u tail=%u stop=%u exit=%u mask=%u end\n",
 				prefix,v&65535u,unsigned(c.seed),unsigned(c.bind),unsigned(c.load),unsigned(c.done),

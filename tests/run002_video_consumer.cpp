@@ -374,6 +374,16 @@ static void reconfigureTests()
 }
 static void lifecycleTests()
 {
+	for (int id:{1,9}) {
+		VideoConsumer v;
+		BBuffer a;
+		v.BufferReceived(a.claim(id,100000));
+		v.source.step=-5;
+		v.dispatch(10); // Both samples in-window, second precedes the first.
+		assert(!a.held && a.releases==1 && !v.target.shown && v.manager.drops==1);
+		assert(!v.fDisplayedBuffer && v.pending.events.empty());
+		for (auto& b:v.pool) assert(!b.held);
+	}
 	using Q=BTimedEventQueue;
 	VideoConsumer v;
 	BBuffer a,b,c;

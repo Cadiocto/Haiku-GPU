@@ -13,17 +13,20 @@ struct BcsDeviceState {
 			&& ringCtl!=UINT32_MAX && eir!=UINT32_MAX && esr!=UINT32_MAX;
 	}
 	bool noFault() const { return accessible() && !eir && !esr; }
-	bool inactive() const
+	bool inactive(bool afterLoad=false) const
 	{
-		// Gen12 EL_STATUS_LO includes both pending indicators, not
-		// just the selected/valid EQ and preemption bits. Retain the
-		// conservative switch-reason exclusions on this cold profile.
-		constexpr uint32_t queuedOrActive=(1U<<30)|(1U<<7)|(15U<<1)|(3U<<14)|(3U<<17);
-		return noFault() && (miMode&(1u<<9)) && !(elsq&queuedOrActive);
+		// EL_STATUS[26:12] is the last switch reason. Element switch /
+		// active-to-idle is legitimate after our LOAD, never an idle
+		// receipt by itself. Reject all waits and pending/active bits.
+		constexpr uint32_t busy=(1U<<30)|(1U<<7)|(15U<<1)|(15U<<17);
+		if (!noFault() || !(miMode&(1u<<9)) || (elsq&busy)) return false;
+		if (afterLoad && !(elsq&1)) return false;
+		if (!(elsq&(3U<<14))) return true;
+		return afterLoad && (elsq&1) && !(elsq&(3U<<12)) && (elsq&(3U<<15));
 	}
-	bool execlistsIdle() const
+	bool execlistsIdle(bool afterLoad=false) const
 	{
-		return inactive() && (graphicsMode&(1u<<3)) && !(miMode&(1u<<8));
+		return inactive(afterLoad) && (graphicsMode&(1u<<3)) && !(miMode&(1u<<8));
 	}
 	bool same(const BcsDeviceState& b) const
 	{
@@ -64,6 +67,10 @@ struct LegacyEntry {
 // Single platform writer under the park lock. The serialized BCS client
 // receives a read-only reference, valid for the lifetime of the owner.
 // Publish epoch last. A failed sample is never a new authority.
+struct ResetSamples {
+	// Bits 0..4 mark observed ctl1, ctl2, reset cursor, mask and mode cursor.
+	uint32_t valid=0,ctl1=0,ctl2=0,resetCsb=0,postMask=0,modeCsb=0;
+};
 struct BcsOriginal {
 	enum Phase : uint32_t { Capture=1, Bind, Detach, Ggtt, Vtd, Resume, Cache, Free, Activate };
 	enum Fault : uint32_t { Image=1, Hws, Csb, Sq, Engine, Pte, Root, Stop };
@@ -77,13 +84,20 @@ struct BcsOriginal {
 	// image. The B_KEEP_LOADED provider retains entry and retirement.
 	enum Adoption : uint32_t { None, Issued, Confirmed, Closed0, Closed1 };
 	LegacyEntry entry{};
-	uint32_t entryMask=0;
+	uint32_t entryMask=0,workingMask=0;
+	// BCS interrupt vector (TGL PRM vol.8). Reserved HWSTAM bits may be RO.
+	static constexpr uint32_t bcsInterrupts=0x199;
+	static bool masked(uint32_t before,uint32_t post) {
+		const auto required=before|bcsInterrupts;
+		return (post&required)==required;
+	}
 	// Diagnostic only. Neither an MMIO pointer nor a second authority.
 	// Retain the first CSB cursor even if capture rejects it.
 	// After seedSample the live cursor is the acknowledged working
 	// value. No transition back to firmware Legacy is permitted.
 	static constexpr uint32_t seedSample=1u<<19;
 	uint32_t coldSnapshot=0;
+	ResetSamples reset{};
 	Adoption adoption=None;
 	enum SwitchFailure : uint32_t { NoFailure, NoAck, Status, Ring, Revoked, Preimage, Expired };
 	SwitchFailure switchFailure=NoFailure;
@@ -96,7 +110,7 @@ struct BcsOriginal {
 	}
 	template<class Read> bool matches(uint64_t e,Phase phase,Read read) const {
 		if (!sameEpoch(e,phase)) return false;
-		if (adoption>=Confirmed && read(0x22098)!=UINT32_MAX)
+		if (adoption>=Confirmed && read(0x22098)!=workingMask)
 			return reject(phase,Hws);
 		if (read(0x22080)!=hws) return reject(phase,Hws);
 		if ((read(0x223a0)&0xffff)!=cursor) return reject(phase,Csb);
@@ -130,7 +144,7 @@ struct BcsReturn {
 	}
 	bool matches(const BcsDeviceState& state,const RingRegisters& ring,
 		bool originalMode) const {
-		return state.inactive() && state.elsq==elsq && state.ringCtl==after.ctl
+		return state.inactive(true) && state.elsq==elsq && state.ringCtl==after.ctl
 			&& state.graphicsMode==(originalMode ? ((graphics&~8u)|oldGraphics) : graphics)
 			&& after.same(ring);
 	}

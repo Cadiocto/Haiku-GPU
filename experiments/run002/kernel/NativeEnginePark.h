@@ -7,7 +7,7 @@
 #include "NativeScanout.h"
 #include "TransitionClock.h"
 namespace n150_copy {
-// One cold boot only. No engine reset, no display, PCI or DRHD writes here.
+// One cold boot only. Only the cold owner can reset BCS0. No display, PCI or DRHD writes.
 // The caller owns GT + render forcewake until finish() has succeeded.
 class NativeEnginePark {
 public:
@@ -43,16 +43,21 @@ private:
 	BcsReturn fRetired{};
 	bool fOriginalMode=false;
 	BcsOriginal fImage{};
+	BcsOriginal fFirmware{}; // immutable after the pre-reset capture, never restored
 	BcsOriginal::Phase fPhase=BcsOriginal::Capture;
 	bool fSampled=false;
 	bool fSealed=false;
 	bool original() const;
 	bool adopt(BcsOriginal&);
+	bool resetCopy(BcsOriginal&,uint64_t);
+	bool resetIdle() const;
 	TopologyFuseWords fFuse{};
 	bool map(DmaRange,uint32_t,bool);
 	uint32_t read(uint32_t) const;
 	bool write(uint32_t,uint32_t);
 	bool safe() const;
+	bool powerState() const;
+	bool peersStopped() const;
 	bool wake(unsigned,bool);
 	bool quiescent(unsigned,bool) const;
 	bool stop(unsigned,bool);

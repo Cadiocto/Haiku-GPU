@@ -342,6 +342,10 @@ struct Views {
 		if (haveSubmission) {
 			char id[33];
 			n150_session_hex(submission.session,id);
+#ifdef N150_TRACE_BUILD
+			if (!session)
+				printf("candidate_telemetry=14 build=" N150_TRACE_BUILD " sid=%s\n",id);
+#endif
 			printf("submission_v1=valid sid=%s " N150_SUBMISSION_FIELDS "\n",
 				id,N150_SUBMISSION_VALUES(submission.event));
 		}
@@ -389,6 +393,15 @@ static int inspectLedger(int fd,bool observe)
 		}
 		char id[33],line[64];
 		n150_session_hex(session,id);
+#ifdef N150_TRACE_BUILD
+		// Record the client expectation in both files before the wait.
+		// Only the kernel may state which samples were actually acquired.
+		char origin[128];
+		const int len=snprintf(origin,sizeof(origin),
+			"candidate_telemetry=14 build=" N150_TRACE_BUILD " sid=%s\n",id);
+		if (len<=0 || size_t(len)>=sizeof(origin) || fputs(origin,stdout)==EOF
+			|| (enabled("N150_EARLY_FD","3") && (fd==3 || write(3,origin,len)!=len))) return 3;
+#endif
 		const int n=snprintf(line,sizeof(line),"candidate_session_v1=%s\n",id);
 		if (n<=0 || size_t(n)>=sizeof(line) || fputs(line,stdout)==EOF
 			|| fflush(stdout)!=0 || (enabled("N150_EARLY_FD","3")
