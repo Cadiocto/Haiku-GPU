@@ -1,0 +1,23 @@
+components6.zip: OK
+CANDIDATE=c761d3b81b1aa8a0c5b7a3aad7caaa540f41bd49
+TREE=4c139bc9c325d90121e20e543b058ff9545268b6
+RUN_ID=52101728330
+ATTEMPT=1
+NATIVE_COMPONENTS=PASS
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/libn150_components.a: OK
+objects/haiku/x86_64/release/servers/app/drawing/libasdrawing.a: OK
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150_render: OK
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150_buffer_lab: OK
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150-render-client: OK
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150-buffer-lab-smoke: OK
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150-surface-check: OK
+objects/haiku/x86_64/release/servers/app/app_server: OK
+Verified libn150_components.a (92584 bytes)
+Verified libasdrawing.a (309406 bytes)
+Verified n150_render (16227 bytes)
+Verified n150_buffer_lab (16867 bytes)
+Verified n150-render-client (14475 bytes)
+Verified n150-buffer-lab-smoke (16747 bytes)
+Verified n150-surface-check (60019 bytes)
+Verified app_server (2313720 bytes)
+PASS isolated native components #6 only, no execution

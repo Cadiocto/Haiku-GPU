@@ -1,0 +1,1 @@
+   f8a84:	e8 87 1d f7 ff       	call   6a810 <n150_render::DesktopQueue::canReadCompleted(n150_render::Surface, n150_render::Surface, unsigned int, unsigned long, n150_render::DesktopQueue::Completion) const@plt>

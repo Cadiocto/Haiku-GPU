@@ -1,3 +1,9 @@
+## 2026-12-27 16:33 +05 · RUN002 CP37-D · TL12 · Изолированная сборка №6 проверена
+
+GitHub Actions 52101728330/1 SUCCESS, c761d3b81b1aa8a0c5b7a3aad7caaa540f41bd49, архив 17973053279, SHA-256 b800705c99405c961481081de02a59a565ec1c4a3472562a5805f3b4f205a49d. Скачан и перепроверен через bash experiments/run002/evidence/TL12-REPLAY/verify-components-6.sh REPO ZIP, rc=0. Восемь нативных выходов совпадают. В app_server видны вызовы DesktopQueue::presentCompleted, canReadCompleted и исходная процедура CPU, в n150_buffer_lab определена n150_lab_copy_vertex. Вывод objdump в desktop-6.txt без концевых пробелов. Нет выполнения целевого кода. Идёт Full Host, очередь Actions свободна. Далее интеграция видео и подготовка основного Live.
+
+Ветка fix/intel-extreme-n150. Проверенный родитель c761d3b81b1aa8a0c5b7a3aad7caaa540f41bd49. №104 HOLD. Физических действий нет.
+
 ## 2026-12-27 16:28 +05 · RUN002 CP37-D · TL12 · Проверка изолированных нативных компонентов
 
 В проверку библиотеки добавлены обязательные символы stageBound, armBound, retireBound и matchesRcsVertices. Хостовая проверка bash experiments/run002/integration/check-host.sh на объединённых исходниках rc=0. Проверены подготовка 106 файлов и 11 объектов ядра с заглушками. Запрашивается только n150-components, очередь свободна. Идёт локальный Full Host. Далее скачать артефакт с подтверждённым номером и SHA, повторить verify.py и сверить исполняемые файлы. Нативные компоненты изолированы от Live, аппаратного запуска нет.
