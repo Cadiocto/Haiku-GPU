@@ -1,0 +1,54 @@
+work/review-native/late.log
+TL11_GUARD step=4 check=late_neighbour wrote=1 words=4 loads=1
+logs/K/wait-before
+TL11_GUARD step=0 check=late_neighbour wrote=1 words=1 loads=0
+work/kcold/DROP_WAKE=1.log
+TL11_GUARD step=4 check=late_dma wrote=1 words=4 loads=1
+work/kcold/DROP_TES=1.log
+TL11_GUARD step=4 check=late_dma wrote=1 words=4 loads=1
+logs/K/WAIT
+TL11_GUARD step=0 check=late_wait wrote=0 words=0 loads=0
+TL11_GUARD step=1 check=late_wait wrote=0 words=1 loads=0
+TL11_GUARD step=2 check=late_wait wrote=0 words=2 loads=0
+TL11_GUARD step=3 check=late_wait wrote=0 words=3 loads=0
+TL11_GUARD step=4 check=late_wait wrote=0 words=4 loads=0
+TL11_GUARD step=0 check=late_owner wrote=0 words=0 loads=0
+TL11_GUARD step=1 check=late_owner wrote=0 words=1 loads=0
+TL11_GUARD step=2 check=late_owner wrote=0 words=2 loads=0
+TL11_GUARD step=3 check=late_owner wrote=0 words=3 loads=0
+TL11_GUARD step=4 check=late_owner wrote=0 words=4 loads=0
+TL11_GUARD step=0 check=late_sq wrote=0 words=0 loads=0
+TL11_GUARD step=1 check=late_sq wrote=0 words=1 loads=0
+TL11_GUARD step=2 check=late_sq wrote=0 words=2 loads=0
+TL11_GUARD step=3 check=late_sq wrote=0 words=3 loads=0
+TL11_GUARD step=4 check=late_sq wrote=0 words=4 loads=0
+TL11_GUARD step=0 check=late_pte wrote=0 words=0 loads=0
+TL11_GUARD step=1 check=late_pte wrote=0 words=1 loads=0
+TL11_GUARD step=2 check=late_pte wrote=0 words=2 loads=0
+TL11_GUARD step=3 check=late_pte wrote=0 words=3 loads=0
+TL11_GUARD step=4 check=late_pte wrote=0 words=4 loads=0
+TL11_GUARD step=0 check=late_stop wrote=0 words=0 loads=0
+TL11_GUARD step=1 check=late_stop wrote=0 words=1 loads=0
+TL11_GUARD step=2 check=late_stop wrote=0 words=2 loads=0
+TL11_GUARD step=3 check=late_stop wrote=0 words=3 loads=0
+TL11_GUARD step=4 check=late_stop wrote=0 words=4 loads=0
+TL11_GUARD step=0 check=late_neighbour wrote=0 words=0 loads=0
+TL11_GUARD step=1 check=late_neighbour wrote=0 words=1 loads=0
+TL11_GUARD step=2 check=late_neighbour wrote=0 words=2 loads=0
+TL11_GUARD step=3 check=late_neighbour wrote=0 words=3 loads=0
+TL11_GUARD step=4 check=late_neighbour wrote=0 words=4 loads=0
+TL11_GUARD step=0 check=late_wake wrote=0 words=0 loads=0
+TL11_GUARD step=1 check=late_wake wrote=0 words=1 loads=0
+TL11_GUARD step=2 check=late_wake wrote=0 words=2 loads=0
+TL11_GUARD step=3 check=late_wake wrote=0 words=3 loads=0
+TL11_GUARD step=4 check=late_wake wrote=0 words=4 loads=0
+TL11_GUARD step=0 check=late_tes wrote=0 words=0 loads=0
+TL11_GUARD step=1 check=late_tes wrote=0 words=1 loads=0
+TL11_GUARD step=2 check=late_tes wrote=0 words=2 loads=0
+TL11_GUARD step=3 check=late_tes wrote=0 words=3 loads=0
+TL11_GUARD step=4 check=late_tes wrote=0 words=4 loads=0
+TL11_GUARD step=0 check=preempt wrote=0 words=0 loads=0
+TL11_GUARD step=1 check=preempt wrote=0 words=1 loads=0
+TL11_GUARD step=2 check=preempt wrote=0 words=2 loads=0
+TL11_GUARD step=3 check=preempt wrote=0 words=3 loads=0
+TL11_GUARD step=4 check=preempt wrote=0 words=4 loads=0

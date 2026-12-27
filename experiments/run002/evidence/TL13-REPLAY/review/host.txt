@@ -1,0 +1,16 @@
+PASS TL13 45 final permission and state checks, all 5 guarded stores withheld, no LOAD or release
+PASS TL13 clock revocation before HWSTAM and GFX_MODE, no work
+PASS TL13 EQ stayed pending, no LOAD or release
+PASS TL13 cold CSB 5 sessions, 2 invalid cursors left untouched, 98 contradictions rejected
+PASS TL13 44 sessions + TL12 control, 8 returns, 10 cancellations, 10 uncertain stores, 16 other refusals, 23 contradictions rejected
+PASS TL11 cases 7..12 distinct in CLI/syslog/ROUTE and 33 mutations rejected
+PASS TL10 all 133 return sessions, CLI, V1-V4, shell capture and SID-joined syslog
+PASS TL12 72 fault pairs, clean capture refusal, malformed codes and false PASS, longest kernel frame 254 bytes
+PASS TL11 cases 7..12 distinct in CLI/syslog/ROUTE and 33 mutations rejected
+PASS TL10 all 133 return sessions, CLI, V1-V4, shell capture and SID-joined syslog
+/bin/sh Python + sh accepted 1743 independent model scan aggregates [('budget', 341), ('issued', 101), ('lost', 215), ('no_aux', 71), ('no_context', 30), ('unavailable', 485), ('unstable', 500)]
+/bin/bash Python + sh accepted 1743 independent model scan aggregates [('budget', 341), ('issued', 101), ('lost', 215), ('no_aux', 71), ('no_context', 30), ('unavailable', 485), ('unstable', 500)]
+CP35_PATHS_OK manifest_entries=221 review_inputs=5
+Linux host only. No target build, QEMU boot, laptop, firmware, or GPU activity.
+PASS 248 pinned module reference checks (Linux host model)
+TOTAL 400 {'control': 80, 'retained': 320} unexpected 0
