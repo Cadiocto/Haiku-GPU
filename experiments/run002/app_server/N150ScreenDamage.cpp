@@ -24,6 +24,17 @@ bool supported(Surface src,Surface dst,unsigned rotation)
 	return (rotation==90 || rotation==270) && src.width==kWidth && src.height==kHeight
 		&& dst.width==kHeight && dst.height==kWidth && dst.pitch==4800;
 }
+
+void finishFront()
+{
+	// Even a short memcpy can write a WC front mapping. Order the whole
+	// disjoint batch before publishing its receipt or redrawing the cursor.
+#if defined(__SSE2__)
+	Run002FinishFrontTile(true);
+#else
+	std::atomic_thread_fence(std::memory_order_seq_cst);
+#endif
+}
 }
 
 // Exact union in logical coordinates. A bounding box would overwrite clean
@@ -85,7 +96,6 @@ struct ScreenDamage::Data {
 		const ptrdiff_t rowStep=clockwise ? 4:-4;
 		const auto* origin=src.pixels+size_t(clockwise ? y1-1:y0)*src.pitch
 			+size_t(clockwise ? x0:x1-1)*4;
-		bool streamed=false;
 		for (uint32_t r=0;r<x1-x0;r+=kRows) {
 			const uint32_t rows=std::min(kRows,x1-x0-r);
 			for (uint32_t c=0;c<y1-y0;c+=kCols) {
@@ -93,11 +103,10 @@ struct ScreenDamage::Data {
 				Run002StageQuarterTurn(origin+ptrdiff_t(c)*colStep+ptrdiff_t(r)*rowStep,
 					colStep,rowStep,cols,rows,tile,kCols);
 				for (uint32_t i=0;i<rows;++i)
-					streamed|=Run002StoreFrontRow(dst.pixels+size_t(dy+r+i)*dst.pitch+(dx+c)*4,
+					Run002StoreFrontRow(dst.pixels+size_t(dy+r+i)*dst.pitch+(dx+c)*4,
 						tile+i*kCols,cols);
 			}
 		}
-		Run002FinishFrontTile(streamed);
 	}
 };
 
@@ -159,6 +168,7 @@ Present ScreenDamage::present(Surface src,Surface dst,unsigned rotation,
 void ScreenDamage::flush(Surface src,Surface dst,unsigned rotation)
 {
 	auto& data=*fData;
+	uint64_t pixels=0;
 	for (uint32_t y=data.top;y<data.bottom;++y) {
 		for (uint32_t x=data.left;x<data.right;) {
 			x=data.nextBit(x,y,true);
@@ -168,9 +178,13 @@ void ScreenDamage::flush(Surface src,Surface dst,unsigned rotation)
 			while (end<data.bottom && data.contains(end,x,stop)) ++end;
 			data.rotate(src,dst,rotation==90,x,y,stop,end);
 			for (uint32_t j=y;j<end;++j) data.range(j,x,stop,false);
-			fPublished+=uint64_t(stop-x)*(end-y);
+			pixels+=uint64_t(stop-x)*(end-y);
 			x=stop;
 		}
+	}
+	if (pixels) {
+		finishFront();
+		fPublished+=pixels;
 	}
 	data.left=kWidth; data.top=kHeight; data.right=data.bottom=0;
 }
@@ -218,9 +232,9 @@ bool DesktopQueue::tryBlt(Surface logical,Surface front,unsigned rotation,uint64
 	fPitch=logical.pitch;
 	fFront=uintptr_t(front.pixels);
 	fRotation=rotation;
-	// No ScreenDamage sink here. A failed snapshot precedes every store.
-	// After any device failure the renderer finishes the command on CPU
-	// using the original source snapshot, so the caller must not replay it.
+	// No ScreenDamage sink here. On a private tile failure the renderer
+	// finishes from still-unread source pixels in scroll order on CPU.
+	// The caller must not replay a partially verified scroll.
 	return color ? fRenderer.fill(logical,source,*color)
 		: fRenderer.copy(logical,dx,dy,logical,source);
 }
@@ -287,6 +301,7 @@ DesktopQueue::Transfer DesktopQueue::presentCompleted(Surface logical,Surface fr
 			fDamage.fData->rotate(logical,front,rotation==90,r.x,r.y,r.x+r.width,r.y+r.height);
 			pixels+=uint64_t(r.width)*r.height;
 		}
+		finishFront();
 		receipt={Present::Published,pixels,{},generation,0};
 		fDamage.fPublished+=pixels;
 	} else {
@@ -398,7 +413,7 @@ Present DesktopQueue::present(Surface front,uint64_t generation,unsigned rotatio
 		fFront=uintptr_t(front.pixels);
 		fRotation=rotation;
 		fReceipt={result,fDamage.publishedPixels()-before,{this,fSerial},fGeneration,fCommands};
-		// Includes Run002FinishFrontTile for streamed stores. This is a
+		// Includes the front fence even for small WC stores. This is a
 		// CPU handoff only. It carries no scanout or GPU completion proof.
 		fState.store(State::Done,std::memory_order_release);
 	} else fState.store(State::Ready,std::memory_order_release);

@@ -18,8 +18,14 @@ python3 -B tests/run002_app_server_adapter.py --emit-drawing "$work/drawing.inc"
 "$cxx" "${flags[@]}" -I"$work" tests/run002-tiled/{renderer,drawing}.cpp "$work/driver.o" \
     "$base"/{CopyJob,PinnedCopyMemory,BcsDispatch}.cpp \
     "$base"/app_server/{N150RenderAdapter,N150TiledRenderer,N150ScreenDamage}.cpp \
-    -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/renderer"
+    -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=malloc -o "$work/renderer"
+"$work/renderer" --scroll
 "$work/renderer"
+if "$cxx" -dM -E -x c++ /dev/null | grep '^#define __SSE2__ ' >/dev/null; then
+    "$cxx" "${flags[@]}" tests/run002-tiled/front-order.cpp \
+        "$base/app_server/N150TiledRenderer.cpp" -o "$work/front-order"
+    "$work/front-order"
+fi
 for mode in default scalar; do
     options=()
     if [[ $mode == scalar ]]; then options+=(-U__SSE2__); fi

@@ -6,6 +6,7 @@
 #include <Drivers.h>
 #include <team.h>
 #include <cstdarg>
+#include <cstdlib>
 #include <fcntl.h>
 #include <limits>
 #include <vector>
@@ -20,6 +21,8 @@ unsigned references=0,opens=0,closes=0,allocations=0,deletes=0,attempts=0;
 unsigned skipTile=0,corruptRead=0;
 bool denySecond=false,blocked=false,failFree=false,waiting=false;
 bool loseCopyAck=false,unknownCopy=false;
+unsigned loseAt=0,deniedAllocations=0;
+bool denySnapshot=false;
 team_id currentTeam=53;
 uint8_t* areas[2]{};
 uint64_t handles[2]{};
@@ -103,6 +106,15 @@ status_t put_module(const char* name)
 team_id team_get_current_team_id() { return currentTeam; }
 status_t user_memcpy(void* dst,const void* src,size_t size) { memcpy(dst,src,size); return B_OK; }
 
+extern "C" void* __real_malloc(size_t);
+extern "C" void* __wrap_malloc(size_t n)
+{
+	// The ioctl driver allocates a fixed-size command for every control.
+	if (!denySnapshot || n==sizeof(n150_render_command)) return __real_malloc(n);
+	++deniedAllocations;
+	return nullptr;
+}
+
 extern "C" int __wrap_open(const char* name,int flags,...)
 {
 	assert(!session && !strcmp(name,RENKU_N150_RENDER_DEVICE) && flags==O_RDWR);
@@ -129,7 +141,8 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 	va_end(args);
 	if (unknownCopy) assert(c->operation==N150_RENDER_FREE);
 	const auto result=hooks->control(session,op,c,size);
-	if (result==B_OK && loseCopyAck && c->operation==N150_RENDER_COPY) {
+	if (result==B_OK && (loseCopyAck || (loseAt && attempts==loseAt))
+		&& c->operation==N150_RENDER_COPY) {
 		loseCopyAck=false;
 		unknownCopy=true;
 		return -1;
@@ -177,6 +190,59 @@ void clean()
 	assert(!session && !areas[0] && !areas[1] && !references && opens==closes && allocations==deletes);
 }
 
+void scrollMatrix()
+{
+	// Nine shifts per dimension include both sides of each 64x32 tile
+	// boundary. Check the entire odd-pitched allocation, including padding.
+	unsigned ok=0,lost=0;
+	const Rect all{0,0,width,height};
+	for (int dx:{-65,-64,-63,-1,0,1,63,64,65}) {
+		for (int dy:{-33,-32,-31,-1,0,1,31,32,33}) {
+			const unsigned w=width-unsigned(std::abs(dx)),h=height-unsigned(std::abs(dy));
+			const unsigned tiles=((w+63)/64)*((h+31)/32);
+			Bytes expected=pattern();
+			reference(view(expected),dx,dy,view(expected),all,255);
+			for (unsigned fault=0;fault<=tiles;++fault) {
+				Bytes actual=pattern();
+				TiledRenderer renderer;
+				assert(renderer.open());
+				const auto start=attempts;
+				loseAt=fault ? start+fault:0;
+				denySnapshot=true;
+				assert(renderer.copy(view(actual),dx,dy,view(actual),all));
+				denySnapshot=false;
+				const auto& c=renderer.counts();
+				assert(!deniedAllocations && actual==expected);
+				assert(attempts==start+(fault ? fault:tiles));
+				assert(c.verifiedTiles==(fault ? fault-1:tiles));
+				assert(c.verifiedTiles+c.cpuTiles==tiles && c.verifiedPixels+c.cpuPixels==w*h);
+				assert(c.backendFailures==bool(fault) && unknownCopy==bool(fault));
+				assert(renderer.active()==!fault && renderer.close());
+				unknownCopy=false;
+				loseAt=0;
+				clean();
+				if (fault) ++lost;
+				else ++ok;
+			}
+		}
+	}
+	assert(ok==81 && lost==441 && attempts==1962 && g->writes==5*attempts);
+	// Positive control for the allocation guard. Non-pixel aliases must
+	// still snapshot the original bytes or leave the destination untouched.
+	Bytes actual=pattern();
+	TiledRenderer renderer;
+	assert(renderer.open());
+	Surface alias=view(actual);
+	alias.pixels+=3; alias.bytes-=3;
+	denySnapshot=true;
+	assert(!renderer.copy(view(actual),1,1,alias,all));
+	denySnapshot=false;
+	assert(deniedAllocations==1 && actual==pattern() && attempts==1962 && renderer.close());
+	clean();
+	puts("PASS TL14 host scroll 81 shifts, 441 lost acknowledgements, 1962 model loads,"
+		" exact pixels and padding, no full snapshot or replay, alias allocation failure atomic");
+}
+
 void clients()
 {
 	const char* name=RENKU_N150_RENDER_DEVICE+5;
@@ -219,12 +285,17 @@ void clients()
 }
 }
 
-int main()
+int main(int argc,char** argv)
 {
 	Fake fake;
 	g=&fake;
 	CopyJob job(platform());
 	g->job=&job;
+	if (argc==2 && !strcmp(argv[1],"--scroll")) {
+		scrollMatrix();
+		return 0;
+	}
+	assert(argc==1);
 	const Rect region{-3,4,154,89};
 	{
 		TiledRenderer renderer;

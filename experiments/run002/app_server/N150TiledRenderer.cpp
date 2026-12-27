@@ -234,11 +234,16 @@ bool TiledRenderer::draw(Surface d,int32_t dx,int32_t dy,const Surface* input,Re
 		return !damage || damage->add({int32_t(x),int32_t(y),width,height});
 	}
 
-	// Overlapping views can have different pitches, origins or directions.
-	// Snapshot just the clipped source before the first destination store.
-	// An allocation failure leaves both destination and damage unchanged.
+	// On the same pixel grid a scroll can traverse each axis opposite
+	// to its displacement. A destination pixel then aliases only source
+	// in this tile or a tile already consumed. Device::run reads the
+	// complete tile before committing any verified pixels to the bitmap.
+	const bool scroll=input && opacity==255 && s.pixels==d.pixels && s.pitch==d.pitch;
+	const bool reverseX=scroll && x>sx,reverseY=scroll && y>sy;
+	// Other aliases (including non-pixel offsets and differing strides)
+	// and intermediate opacity retain the snapshot-before-write contract.
 	uint8_t* saved=nullptr;
-	if (input) {
+	if (input && !scroll) {
 		const auto a=uintptr_t(pixel(s,sx,sy)),b=uintptr_t(pixel(d,x,y));
 		const size_t row=size_t(width)*4;
 		if (a<b+size_t(height-1)*d.pitch+row && b<a+size_t(height-1)*s.pitch+row) {
@@ -252,10 +257,12 @@ bool TiledRenderer::draw(Surface d,int32_t dx,int32_t dy,const Surface* input,Re
 	}
 	for (uint32_t j=0;j<height;) {
 		const auto h=std::min(height-j,kHeight);
+		const auto ty=reverseY ? height-j-h:j;
 		for (uint32_t i=0;i<width;) {
 			const auto w=std::min(width-i,kWidth);
-			auto* dst=pixel(d,x+i,y+j);
-			const auto* src=input ? pixel(s,sx+i,sy+j):nullptr;
+			const auto tx=reverseX ? width-i-w:i;
+			auto* dst=pixel(d,x+tx,y+ty);
+			const auto* src=input ? pixel(s,sx+tx,sy+ty):nullptr;
 			bool verified=false;
 			if (opacity==255 && active()) {
 				verified=fDevice->run(dst,d.pitch,src,s.pitch,w,h,color);
@@ -270,8 +277,13 @@ bool TiledRenderer::draw(Surface d,int32_t dx,int32_t dy,const Surface* input,Re
 				++fCounts.verifiedTiles;
 				fCounts.verifiedPixels+=w*h;
 			} else {
-				for (uint32_t k=0;k<h;++k)
-					paint(dst+size_t(k)*d.pitch,src ? src+size_t(k)*s.pitch:nullptr,w,color,opacity);
+				// A rejected or unacknowledged private tile has not touched
+				// the caller's bitmap. Finish in the same order, including
+				// within the current tile. paint uses memmove for each row.
+				for (uint32_t k=0;k<h;++k) {
+					const size_t row=reverseY ? h-1-k:k;
+					paint(dst+row*d.pitch,src ? src+row*s.pitch:nullptr,w,color,opacity);
+				}
 				++fCounts.cpuTiles;
 				fCounts.cpuPixels+=w*h;
 			}

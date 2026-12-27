@@ -4,7 +4,7 @@ The full development build stages `N150TiledRenderer.cpp` and `N150ScreenDamage.
 
 ## M2
 
-`TiledRenderer` accepts borrowed linear XRGB8888 surfaces with explicit byte bounds and pitch. The caller serializes access and keeps both surfaces alive until the synchronous return. Copy clipping advances both origins by the same amount. The opaque CPU path uses directional row memmove for equal pitches, including overlapping views. Other potentially overlapping views take a snapshot of the clipped source before any destination store. Snapshot allocation failure returns before drawing.
+`TiledRenderer` accepts borrowed linear XRGB8888 surfaces with explicit byte bounds and pitch. The caller serializes access and keeps both surfaces alive until the synchronous return. Copy clipping advances both origins by the same amount. The opaque CPU path uses directional row memmove for equal pitches, including overlapping views. The device path traverses the same bitmap in directional tiles for opaque scrolls. Other potentially overlapping views take a snapshot of the clipped source before any destination store. Snapshot allocation failure returns before drawing.
 
 An explicit open creates one file descriptor and two private render-v1 handles. They persist across tiles and operations until close. Arbitrary logical rectangles become packed 64×32 or smaller operations with zero offsets. The client poisons the target and checks the complete output, source and padding after a successful synchronous control call. Only readback reaches the caller as verified pixels. The first failure disables further submissions by that client. CPU fallback uses separate caller-owned memory and increments distinct counters. Neither CPU composition nor CPU fallback contributes to verified tiles. A close error remains visible on later close calls.
 
@@ -126,6 +126,42 @@ presentation copies pixels again without repeating a drawing operation.
 Hardware retirement, recovery and a persistent qualified native 2D owner
 remain prerequisites for target use. A lost acknowledgement must keep
 private DMA buffers isolated until retirement. No CP37-D Live route changes.
+
+## TL14 desktop scroll and front publication
+
+The synchronous desktop and borrowed queue now share in-place scrolling
+without a full rectangle snapshot on render-v1. Identical pixel origins,
+pitch and opaque Copy establish one grid. A positive vertical displacement
+consumes tile bands from the bottom. A positive horizontal displacement
+consumes each band from the right. Both directions matter for diagonal
+scrolling. Inside a band the destination can cover source bytes in the
+same tile or in earlier tiles only. The client already stages the whole
+tile before writing the bitmap. If a device acknowledgement or readback
+fails, CPU fallback starts on the still-untouched tile with the same row
+order and memmove, then finishes the remaining tiles. No second submission
+or stock replay occurs. Offset views, differing pitches and intermediate
+opacity retain the prior overlap protections.
+
+The previous presentation routine only issued an x86 store fence if it
+explicitly used streaming instructions. A short memcpy can also write a
+write-combined front mapping. Both the exact union and the disjoint path
+now fence once per nonempty batch before publishing its receipt. A batch
+never reads the front, and the rotated writes concern disjoint pixels.
+This orders CPU stores before the receipt. It gives no vblank or physical
+scanout evidence. See [write-combined framebuffers](https://docs.kernel.org/driver-api/device-io.html#ioremap-wc)
+and [SFENCE](https://www.felixcloutier.com/x86/sfence).
+
+`tests/run002-tiled/check.sh` starts the scroll matrix in a separate host
+process with its own 2,046-tag budget. It checks 81 shifts including both
+sides of each tile boundary and 441 lost acknowledgements covering every
+tile position. The 1,962 modeled operations stay within one tag budget.
+The host rejects allocation of any full snapshot and checks the rejection
+with a misaligned alias. Every byte, including padding, is compared to an
+independent snapshot reference. A second fixture on SSE2 hosts counts
+row stores and real fences for both rotations, including a one-pixel
+transfer, cursor exclusion, deferred and empty frames, duplicated damage
+and mixed small and streaming rows. These checks cover only the isolated
+component. The CP37-D Live route stays unchanged.
 
 ## Reproduction and limits
 
