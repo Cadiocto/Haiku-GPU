@@ -217,6 +217,39 @@ static void checkStaging(AVFrame& frame)
 	assert(show(back)==E::Invalid && !player.configure(pool,SdrMatrix::Limited601));
 	assert(player.close([&](Player::Bitmap live) { return live.bits==bits[1]; }));
 	assert(player.push(0,&frame)==P::Invalid);
+
+	// Change orientation on a spare bitmap. Invalid sizes and turns must
+	// fail before polling (even a late frame must stay available for retry).
+	using R=VideoRotation;
+	assert(player.configure(pool,SdrMatrix::Limited709));
+	frame.data[1][16+5*component]=p010 ? 0x40 : 0x81;
+	assert(player.push(200,&frame)==P::Accepted);
+	frame.data[1][16+5*component]=0;
+	memset(bits,0x55,sizeof(bits));
+	clock=250;
+	swaps=0;
+	assert(show({bits[0],75,16,R::Right})==E::Invalid);
+	assert(show({bits[0],80,24,R(45)})==E::Invalid);
+	for (auto b:bits[0]) assert(b==0x55);
+	const Player::Bitmap portrait{bits[0],80,16,R::Right};
+	unsigned attempts=0;
+	auto rotate=[&](Player::Bitmap bitmap,int64_t pts) {
+		assert(bitmap.rotation==R::Right && bitmap.bits==bits[0] && pts==200);
+		checkBgra(reference,p010,true,5,3,bitmap.bits,bitmap.pitch,90);
+		return ++attempts==2;
+	};
+	clock=200;
+	assert(player.present(portrait,now,50,false,wait,rotate)==E::Invalid);
+	assert(player.present(portrait,now,50,false,wait,rotate)==E::Display);
+	player.seek();
+	assert(player.push(0,&frame)==P::Accepted);
+	assert(show(front)==E::Invalid); // same front, different intended orientation
+	clock=0;
+	step=50;
+	assert(show({bits[1],80,16,R::Left})==E::Late && !swaps);
+	assert(player.close([&](Player::Bitmap live) {
+		return live.bits==bits[0] && live.rotation==R::Right && attempts==2;
+	}));
 }
 
 int main()

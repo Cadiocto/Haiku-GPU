@@ -11,10 +11,15 @@ namespace n150_media {
 // be handed to the application's converter. No HDR transfer or tone mapping.
 enum class SdrMatrix { Limited601, Limited709 };
 
+// Clockwise orientation of the output bitmap, independent of desktop
+// rotation. Leave this at None when the compositor already applies the turn.
+enum class VideoRotation { None=0, Right=90, Half=180, Left=270 };
+
 namespace detail {
 // Called with already validated, disjoint mapped planes and B_RGB32 rows.
 // Fixed-point coefficients derive from Kr/Kb = .299/.114 or .2126/.0722,
 // 219 luma and 224 chroma code intervals. Keep ten bits through rounding.
+template<VideoRotation Rotation>
 inline void writeBgra(const uint8_t* src,const LinearSurface& layout,
 	SdrMatrix matrix,uint8_t* dst,uint32_t pitch)
 {
@@ -32,20 +37,31 @@ inline void writeBgra(const uint8_t* src,const LinearSurface& layout,
 		const int rounded=(v+divisor/2)/divisor;
 		return uint8_t(rounded>255 ? 255 : rounded);
 	};
-	for (unsigned y=0;y<layout.height;++y) {
-		const auto* luma=src+layout.yOffset+size_t(y)*layout.yPitch;
-		const auto* uv=src+layout.uvOffset+size_t(y/2)*layout.uvPitch;
-		auto* row=dst+size_t(y)*pitch;
-		for (unsigned x=0;x<layout.width;x+=2) {
-			const auto* pair=uv+x*stride;
-			const int u=sample(pair)-128*scale, v=sample(pair+stride)-128*scale;
-			const int red=rv*v, blue=bu*u, green=-gu*u-gv*v;
-			for (unsigned i=x;i<x+2 && i<layout.width;++i) {
-				const int level=76309*(sample(luma+i*stride)-16*scale);
-				row[4*i]=channel(level+blue);
-				row[4*i+1]=channel(level+green);
-				row[4*i+2]=channel(level+red);
-				row[4*i+3]=255;
+	// Write directly into the target. For quarter turns, work on a small
+	// band of output rows at a time instead of striding over a whole frame.
+	constexpr bool quarter=Rotation==VideoRotation::Right || Rotation==VideoRotation::Left;
+	const unsigned band=quarter ? 32 : layout.width;
+	for (unsigned left=0;left<layout.width;left+=band) {
+		const unsigned end=left+band<layout.width ? left+band : layout.width;
+		for (unsigned y=0;y<layout.height;++y) {
+			const auto* luma=src+layout.yOffset+size_t(y)*layout.yPitch;
+			const auto* uv=src+layout.uvOffset+size_t(y/2)*layout.uvPitch;
+			const unsigned v=Rotation==VideoRotation::Right || Rotation==VideoRotation::Half
+				? layout.height-1-y : y;
+			for (unsigned x=left;x<end;x+=2) {
+				const auto* pair=uv+x*stride;
+				const int cb=sample(pair)-128*scale, cr=sample(pair+stride)-128*scale;
+				const int red=rv*cr, blue=bu*cb, green=-gu*cb-gv*cr;
+				for (unsigned i=x;i<x+2 && i<end;++i) {
+					const int level=76309*(sample(luma+i*stride)-16*scale);
+					const unsigned u=Rotation==VideoRotation::Left || Rotation==VideoRotation::Half
+						? layout.width-1-i : i;
+					auto* pixel=dst+size_t(quarter ? u : v)*pitch+4*(quarter ? v : u);
+					pixel[0]=channel(level+blue);
+					pixel[1]=channel(level+green);
+					pixel[2]=channel(level+red);
+					pixel[3]=255;
+				}
 			}
 		}
 	}

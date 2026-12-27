@@ -111,3 +111,18 @@ written. Chroma uses rounded-up dimensions and independent U and V pitches.
 Input is repacked into NV12 or P010. The three source ranges are validated
 before writing either destination plane. The optional libavutil test above
 exercises both paths for every software stream and color matrix.
+
+## TL11 output orientation
+
+VideoRotation defaults to None for a rotated desktop. For an explicitly
+portrait destination, supply Right or Left with swapped output dimensions.
+The converter writes each B_RGB32 pixel at its rotated coordinate in one
+pass. It checks bounds and overlap before writing, including the last
+active row, and keeps the reader lease until conversion and presentation
+checks finish. The front bitmap is never an implicit conversion target.
+
+Run bash experiments/run002/media/test-surface-queue.sh --panel from the
+repository root to verify 1920×1200 and 1200×1920 with 4800-byte portrait
+pitch. The source frames are decoded on the CPU. PTS are taken from the
+file. The playback clock is modeled. Neither conversion timing nor a
+successful decode proves hardware acceleration or delivery at vblank.

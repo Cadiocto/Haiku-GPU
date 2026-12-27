@@ -78,6 +78,8 @@ public:
 		uint8_t* bits;
 		size_t length;
 		uint32_t pitch;
+		// Right and Left require height x width, in pixels.
+		VideoRotation rotation=VideoRotation::None;
 	};
 
 	bool configure(const LinearStorage (&pool)[Count],SdrMatrix matrix)
@@ -111,7 +113,7 @@ public:
 	Event present(Bitmap back,Clock now,int64_t maxLate,bool offline,int64_t& wait,Swap swap)
 	{
 		wait=0;
-		if (!fQueue.validTarget(back.bits,back.length,back.pitch)) return Event::Invalid;
+		if (!fQueue.validTarget(back.bits,back.length,back.pitch,back.rotation)) return Event::Invalid;
 		const auto a=reinterpret_cast<uintptr_t>(back.bits);
 		const auto b=reinterpret_cast<uintptr_t>(fFront.bits);
 		if (fFront.bits && a<b+fFront.length && b<a+back.length) return Event::Invalid;
@@ -120,7 +122,7 @@ public:
 		const auto result=fQueue.poll(now(),maxLate,offline,wait,frame);
 		if (result!=Event::Display) return result;
 		auto* slot=fQueue.find(frame.ticket);
-		if (!fQueue.copyBgra(frame.ticket,fMatrix,back.bits,back.length,back.pitch)) {
+		if (!fQueue.copyBgra(frame.ticket,fMatrix,back.bits,back.length,back.pitch,back.rotation)) {
 			slot->state=Queue::State::Ready;
 			return Event::Invalid;
 		}

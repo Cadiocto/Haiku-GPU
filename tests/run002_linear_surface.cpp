@@ -86,7 +86,23 @@ static void checkFence(const LinearStorage (&pool)[3],const uint8_t* ref,size_t 
 		for (unsigned i=0;i<3;++i) for (unsigned j=20;j<24;++j)
 			assert(pixels[i*24+j]==0xcc);
 	}
+	using R=n150_media::VideoRotation;
+	uint8_t portrait[5*16];
+	memset(portrait,0xa5,sizeof(portrait));
+	assert(!queue.copyBgra(t,M::Limited709,portrait,75,16,R::Right));
+	assert(!queue.copyBgra(t,M::Limited709,portrait,80,11,R::Left));
+	assert(!queue.copyBgra(t,M::Limited709,portrait,80,24,R(45)));
+	assert(!queue.copyBgra(t,M::Limited709,portrait,80,UINT32_MAX,R::Right));
+	assert(!queue.copyBgra(t,M::Limited709,pool[1].base,pool[1].mapped,16,R::Left));
+	for (auto b:portrait) assert(b==0xa5);
+	for (auto angle:{R::Right,R::Left}) {
+		assert(queue.copyBgra(t,M::Limited709,portrait,76,16,angle));
+		checkBgra(ref,slot.layout.p010,true,5,3,portrait,16,unsigned(angle));
+		for (unsigned i=0;i<5;++i) for (unsigned j=12;j<16;++j)
+			assert(portrait[i*16+j]==0xa5);
+	}
 	queue.seek();
+	assert(!queue.copyBgra(t,M::Limited709,portrait,76,16,R::Right));
 	assert(!queue.copyBgra(t,M::Limited709,pixels,sizeof(pixels),24));
 	assert(!queue.close() && queue.release(t) && queue.close());
 	assert(!queue.copyBgra(t,M::Limited709,pixels,sizeof(pixels),24));

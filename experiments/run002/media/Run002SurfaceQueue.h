@@ -230,13 +230,22 @@ public:
 
 	// Resolve layout from the active read lease rather than a copied Frame.
 	// The output may not alias any slot, including pending and future writers.
-	bool copyBgra(Ticket ticket,SdrMatrix matrix,uint8_t* dst,size_t mapped,uint32_t pitch)
+	bool copyBgra(Ticket ticket,SdrMatrix matrix,uint8_t* dst,size_t mapped,uint32_t pitch,
+		VideoRotation rotation=VideoRotation::None)
 	{
 		auto* s=find(ticket);
-		if (!s || s->state!=State::Displayed || !validTarget(dst,mapped,pitch)
+		if (!s || s->state!=State::Displayed || !validTarget(dst,mapped,pitch,rotation)
 			|| (matrix!=SdrMatrix::Limited601 && matrix!=SdrMatrix::Limited709))
 			return false;
-		detail::writeBgra(s->storage.base,s->storage.layout,matrix,dst,pitch);
+		const auto& source=s->storage;
+		using R=VideoRotation;
+		switch (rotation) {
+			case R::None: detail::writeBgra<R::None>(source.base,source.layout,matrix,dst,pitch); break;
+			case R::Right: detail::writeBgra<R::Right>(source.base,source.layout,matrix,dst,pitch); break;
+			case R::Half: detail::writeBgra<R::Half>(source.base,source.layout,matrix,dst,pitch); break;
+			case R::Left: detail::writeBgra<R::Left>(source.base,source.layout,matrix,dst,pitch); break;
+			default: return false;
+		}
 		return true;
 	}
 
@@ -272,12 +281,16 @@ private:
 		return true;
 	}
 
-	bool validTarget(uint8_t* dst,size_t mapped,uint32_t pitch) const
+	bool validTarget(uint8_t* dst,size_t mapped,uint32_t pitch,VideoRotation rotation) const
 	{
 		if (!outsidePool(dst,mapped)) return false;
 		const auto& x=fSlots[0].storage.layout;
-		const unsigned row=x.width*4;
-		return pitch>=row && uint64_t(x.height-1)*pitch+row<=mapped;
+		const bool quarter=rotation==VideoRotation::Right || rotation==VideoRotation::Left;
+		if (!quarter && rotation!=VideoRotation::None && rotation!=VideoRotation::Half)
+			return false;
+		const unsigned row=(quarter ? x.height : x.width)*4;
+		const unsigned rows=quarter ? x.width : x.height;
+		return pitch>=row && uint64_t(rows-1)*pitch+row<=mapped;
 	}
 
 	Completion publish(Slot& s,const uint8_t* reference,size_t bytes)
