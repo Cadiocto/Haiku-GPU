@@ -1,0 +1,26 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Supplement the component link with the pinned module implementation.
+# No target execution. Worktrees are not reused for native test fixtures.
+set -euo pipefail
+export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
+unset PYTHONOPTIMIZE
+here=$(cd "$(dirname "$0")" && pwd -P)
+os=$(realpath -e "${1:?RenkuOS pin}")
+out=$(realpath -e "${2:?evidence directory}")
+cd "$here/../../.."
+test "$(git -C "$os" rev-parse HEAD)" = 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+run_host() {
+	local name=$1
+	shift
+	local rc=0
+	"$@" >"$out/$name.log" 2>&1 || rc=$?
+	printf '%s=%d\n' "$name" "$rc" | tee -a "$out/HOST.txt"
+	if (( rc )); then tail -n 40 "$out/$name.log"; return "$rc"; fi
+	tail -1 "$out/$name.log"
+}
+run_host TL12_RETURN_EXTRA python3 -B "$here/return-matrix.py" --fixed
+run_host MODULE_REFS python3 -B "$here/check-profile-refs.py" . \
+	"$os/src/system/kernel/module.cpp" "$os/headers/os/drivers/module.h"
+run_host FULL_HOST bash experiments/run002/run-host-tests.sh
+(cd "$out" && sha256sum TL12_RETURN_EXTRA.log MODULE_REFS.log FULL_HOST.log HOST.txt > HOST.sha256)

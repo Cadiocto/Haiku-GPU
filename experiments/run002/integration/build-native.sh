@@ -59,6 +59,8 @@ test -z "$changes"
 printf 'RENKUOS_SOURCE_SHA=%s\nRENKUOS_WORKTREE=clean\n' "$pin" >>"$out/BUILD.txt"
 test ! -e "$os/generated.x86_64"
 for tool in docker python3 readelf ar nm objdump; do command -v "$tool" >/dev/null; done
+# Run the additional CPU checks against the clean pinned inputs.
+bash "$here/qualify-host.sh" "$os" "$out"
 python3 -B "$here/stage.py" "$os" "$out"
 git -C "$os" diff --check
 git -C "$os" diff --stat >"$out/source-diff.txt"
