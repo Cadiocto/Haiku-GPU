@@ -1,0 +1,126 @@
+{
+  "id": 52105653423,
+  "name": "N150 isolated native components",
+  "head_branch": "fix/intel-extreme-n150",
+  "head_sha": "9f9f70d29a0f0574b4690e1c3d573a9acf834785",
+  "run_number": 7,
+  "run_attempt": 1,
+  "event": "push",
+  "status": "completed",
+  "conclusion": "success",
+  "created_at": "2026-12-27T12:03:35Z",
+  "updated_at": "2026-12-27T12:07:07Z",
+  "html_url": "https://github.com/Cadiocto/Haiku-GPU/actions/runs/52105653423",
+  "run_started_at": "2026-12-27T12:03:35Z",
+  "path": ".github/workflows/n150-components.yml",
+  "referenced_workflows": [],
+  "jobs": [
+    {
+      "run_id": 52105653423,
+      "name": "native-components",
+      "id": 161116660467,
+      "node_id": "CR_kwDOWZszPM8AAAAlg00i8w",
+      "head_sha": "9f9f70d29a0f0574b4690e1c3d573a9acf834785",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-27T12:03:37Z",
+      "completed_at": "2026-12-27T12:07:07Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-27T12:03:38Z",
+          "completed_at": "2026-12-27T12:03:39Z"
+        },
+        {
+          "name": "Checkout candidate",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-27T12:03:39Z",
+          "completed_at": "2026-12-27T12:03:42Z"
+        },
+        {
+          "name": "Verify clean input",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-27T12:03:42Z",
+          "completed_at": "2026-12-27T12:03:43Z"
+        },
+        {
+          "name": "Checkout pinned reference system",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-27T12:03:43Z",
+          "completed_at": "2026-12-27T12:04:02Z"
+        },
+        {
+          "name": "Compile isolated components without boot or packaging",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-27T12:04:02Z",
+          "completed_at": "2026-12-27T12:07:04Z"
+        },
+        {
+          "name": "Preserve build logs and native outputs",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-27T12:07:04Z",
+          "completed_at": "2026-12-27T12:07:05Z"
+        },
+        {
+          "name": "Post Checkout pinned reference system",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-27T12:07:05Z",
+          "completed_at": "2026-12-27T12:07:05Z"
+        },
+        {
+          "name": "Post Checkout candidate",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-27T12:07:05Z",
+          "completed_at": "2026-12-27T12:07:05Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-27T12:07:05Z",
+          "completed_at": "2026-12-27T12:07:05Z"
+        }
+      ]
+    },
+    {
+      "run_id": 52105653423,
+      "name": "review-artifacts",
+      "id": 161116662585,
+      "node_id": "CR_kwDOWZszPM8AAAAlg00rOQ",
+      "head_sha": "9f9f70d29a0f0574b4690e1c3d573a9acf834785",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-27T12:03:36Z",
+      "completed_at": "2026-12-27T12:03:35Z",
+      "steps": []
+    }
+  ],
+  "repository": {
+    "id": 1503343420,
+    "full_name": "Cadiocto/Haiku-GPU"
+  },
+  "head_repository": {
+    "id": 1503343420,
+    "full_name": "Cadiocto/Haiku-GPU"
+  }
+}

@@ -1,0 +1,39 @@
+/dev/shm/tl12-c25d/review/artifacts/components7.zip: OK
+CANDIDATE=9f9f70d29a0f0574b4690e1c3d573a9acf834785
+TREE=9c3024bed4ec0b6dc1d114e0a3f10a6ef6f3d5b7
+RUN_ID=52105653423
+ATTEMPT=1
+NATIVE_COMPONENTS=PASS
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/libn150_components.a: OK
+objects/haiku/x86_64/release/servers/app/drawing/libasdrawing.a: OK
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150_render: OK
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150_buffer_lab: OK
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150-render-client: OK
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150-buffer-lab-smoke: OK
+objects/haiku/x86_64/release/add-ons/kernel/generic/n150_components/n150-surface-check: OK
+objects/haiku/x86_64/release/servers/app/app_server: OK
+Verified libn150_components.a (92584 bytes)
+Verified libasdrawing.a (309406 bytes)
+Verified n150_render (16227 bytes)
+Verified n150_buffer_lab (16867 bytes)
+Verified n150-render-client (14475 bytes)
+Verified n150-buffer-lab-smoke (16747 bytes)
+Verified n150-surface-check (60019 bytes)
+Verified app_server (2313720 bytes)
+NATIVE_MEDIA_LINK=PASS
+TARGET_PROGRAMS_EXECUTED=0
+IMAGE=EXCLUDED
+libva.so.2: OK
+n150-va-core-smoke: OK
+libavutil.so: OK
+libavcodec.so: OK
+n150-va-worker.so: OK
+libva.so.2 definitions vaGetDisplayRenkuN150 vaInitialize vaSyncSurface imports NEEDED libroot.so libgcc_s.so.1
+n150-va-core-smoke definitions main imports vaGetDisplayRenkuN150 NEEDED libva.so.2 libroot.so libgcc_s.so.1
+libavutil.so definitions av_hwdevice_ctx_create av_hwframe_transfer_data imports vaGetDisplayRenkuN150 NEEDED libva.so.2 libroot.so
+libavcodec.so definitions avcodec_receive_frame avcodec_send_packet ff_av1_framerate ff_h264_vaapi_hwaccel ff_hevc_vaapi_hwaccel ff_vp9_vaapi_hwaccel ff_av1_vaapi_hwaccel imports vaBeginPicture vaRenderPicture vaEndPicture NEEDED libavutil.so.58 libva.so.2 libroot.so
+n150-va-worker.so definitions n150_va_attach n150_va_frame imports avcodec_is_open av_rescale NEEDED libavcodec.so.60 libavutil.so.58 libva.so.2 libstdc++.so.6 libroot.so
+NATIVE_MEDIA_LINK=PASS TARGET_EXECUTION=0 HARDWARE_DECODE=UNTESTED
+intel/libva=217da1c28336d6a7e9c0c4cb8f1c303968a675f1
+FFmpeg/FFmpeg=a44ab44236a99ae26594fb3e14fe0c956210673d
+PASS isolated native components #7 and media, no execution
