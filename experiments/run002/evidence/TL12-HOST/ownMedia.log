@@ -1,0 +1,16 @@
++ ulimit -c 0
++ cd repo
++ bash experiments/run002/media/test-va-playback.sh ../ffmpeg ../os/src/libs/n150_va
+#define CONFIG_VAAPI 1
+libavutil/eval.c: In function ‘make_eval_expr’:
+libavutil/eval.c:522:5: warning: ISO C90 forbids mixed declarations and code [-Wdeclaration-after-statement]
+  522 |     AVExpr *e = av_mallocz(sizeof(AVExpr));
+      |     ^~~~~~
+libavutil/hwcontext_vaapi.c: In function ‘vaapi_device_create’:
+libavutil/hwcontext_vaapi.c:1678:38: warning: variable ‘try_all’ set but not used [-Wunused-but-set-variable]
+ 1678 |     int try_drm, try_x11, try_win32, try_all;
+      |                                      ^~~~~~~
+PASS 9 VLD profiles/depth combinations, codec masks, size bounds, 12 VA fault scenarios each
+PASS NV12 VA id=0 probes=18 maps=3 unmaps=3 images_destroyed=5
+PASS P010 VA id=73 probes=18 maps=3 unmaps=3 images_destroyed=5
+PASS FFmpeg VAAPI + libva dispatch, synthetic driver, no device or hardware decode

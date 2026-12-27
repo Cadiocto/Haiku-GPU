@@ -209,6 +209,21 @@ bool TiledRenderer::draw(Surface d,int32_t dx,int32_t dy,const Surface* input,Re
 	if (!opacity || !clip(dx,r.x,r.width,d.width,s.width,x,sx,width)
 		|| !clip(dy,r.y,r.height,d.height,s.height,y,sy,height)) return true;
 
+	// With equal pitch, every byte in an opaque scroll moves by the same
+	// displacement. Process rows in memmove order, including for offset
+	// views. No full-size snapshot or per-tile calls on the CPU path.
+	if (!active() && opacity==255 && (!input || s.pitch==d.pitch)) {
+		const bool reverse=input && uintptr_t(pixel(d,x,y))>uintptr_t(pixel(s,sx,sy));
+		for (uint32_t j=0;j<height;++j) {
+			const auto k=reverse ? height-1-j:j;
+			paint(pixel(d,x,y+k),input ? pixel(s,sx,sy+k):nullptr,width,color,255);
+		}
+		// Count the same logical tile coverage as the device path.
+		fCounts.cpuTiles+=uint64_t(1+(width-1)/kWidth)*(1+(height-1)/kHeight);
+		fCounts.cpuPixels+=uint64_t(width)*height;
+		return !damage || damage->add({int32_t(x),int32_t(y),width,height});
+	}
+
 	// Overlapping views can have different pitches, origins or directions.
 	// Snapshot just the clipped source before the first destination store.
 	// An allocation failure leaves both destination and damage unchanged.

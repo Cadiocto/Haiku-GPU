@@ -5,7 +5,9 @@
 #include <cassert>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <sys/mman.h>
 #include <thread>
 #include <time.h>
 #include <vector>
@@ -109,6 +111,164 @@ void lifecycle()
 }
 
 using Clock=std::chrono::steady_clock;
+using Transfer=DesktopQueue::Transfer;
+void completed()
+{
+	Buffers b;
+	DesktopQueue q;
+	Receipt out{Present::Invalid,721};
+	const Rect first{0,0,width,height};
+	const Rect damage[]={{5,8,121,13},{64,8,121,13},{5,21,10,7},{175,21,10,7}};
+	// An uncertain producer must never trigger even a stock CPU read.
+	auto* locked=mmap(nullptr,bytes,PROT_NONE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+	assert(locked!=MAP_FAILED);
+	Surface held{static_cast<uint8_t*>(locked),bytes,width,height,width*4};
+	const auto original=b.front;
+	assert(q.presentCompleted(held,b.dst,90,1,{1,false},&first,1,out)==Transfer::Held);
+	assert(q.presentCompleted(held,b.dst,90,2,{1,true},&first,1,out)==Transfer::Held);
+	assert(q.presentCompleted(held,b.dst,90,1,{1,true},&first,1,out)==Transfer::Held);
+	assert(q.presentCompleted(held,b.dst,180,2,{2,false},&first,1,out)==Transfer::Held);
+	assert(!munmap(locked,bytes));
+	auto bad=b.dst;
+	bad.pixels=b.src.pixels;
+	assert(q.presentCompleted(b.src,bad,90,2,{2,true},&first,1,out)==Transfer::Held);
+	assert(q.presentCompleted(b.src,b.dst,180,2,{2,true},&first,1,out)==Transfer::Fallback);
+	const Rect invalid[]={{2,2,2,2},{1919,1199,2,1}};
+	assert(q.presentCompleted(b.src,b.dst,90,2,{2,true},invalid,2,out)==Transfer::Held);
+	assert(q.presentCompleted(b.src,b.dst,180,2,{2,true},invalid,2,out)==Transfer::Held);
+	assert(b.front==original && out.pixels==721);
+	for (unsigned rotation:{90,270}) {
+		const uint64_t gen=rotation==90 ? 2:3;
+		auto expected=original;
+		b.front=original;
+		b.dst.pixels=b.front.data()+7;
+		// First update in a new binding has a software cursor hole.
+		// It is unsafe to expand this to the full screen.
+		assert(q.presentCompleted(b.src,b.dst,rotation,gen,{gen,true},damage,4,out)
+			==Transfer::Published);
+		assert(out.pixels==180*13+2*10*7);
+		for (unsigned y=8;y<28;++y) for (unsigned x=5;x<185;++x) {
+			if (y>=21 && x>=15 && x<175) continue;
+			const auto dx=rotation==90 ? height-1-y:y,dy=rotation==90 ? x:width-1-x;
+			memcpy(expected.data()+7+stride*dy+dx*4,b.src.pixels+pitch*y+x*4,4);
+		}
+		assert(b.front==expected);
+		assert(q.presentCompleted(b.src,b.dst,360-rotation,gen,{gen,true},&first,1,out)
+			==Transfer::Held);
+		assert(b.front==expected);
+	}
+	Ticket t;
+	assert(!q.begin(b.src,4,t) && !q.open() && q.close());
+	assert(q.presentCompleted(b.src,b.dst,270,3,{3,true},&first,1,out)==Transfer::Held);
+	puts("PASS TL12 external CPU completion, PROT_NONE unknown/stale, alias, atomic rejection,"
+		" cursor hole + overlapping damage and 90/270 generation changes");
+}
+
+// Reference the pinned HWInterface::_CopyToFrontRotated traversal for a
+// full-screen frame. Use memcpy for the potentially unaligned host fixture.
+void stock(Surface src,Surface dst,unsigned rotation)
+{
+	uint32_t tile[16][256];
+	for (unsigned top=0;top<width;top+=16) for (unsigned left=0;left<height;left+=256) {
+		const unsigned count=std::min(256u,height-left);
+		for (unsigned i=0;i<16;++i) {
+			const auto x=rotation==90 ? top+i:width-1-top-i;
+			const auto y=rotation==90 ? height-1-left:left;
+			const auto* line=src.pixels+y*src.pitch+x*4;
+			const auto step=rotation==90 ? -ptrdiff_t(src.pitch):ptrdiff_t(src.pitch);
+			for (unsigned j=0;j<count;++j) memcpy(&tile[i][j],line+j*step,4);
+		}
+		for (unsigned i=0;i<16;++i)
+			memcpy(dst.pixels+(top+i)*stride+left*4,tile[i],count*4);
+	}
+}
+
+void transferTiming(unsigned rotation)
+{
+	Buffers b;
+	Bytes expected=b.front;
+	b.dst.pixels=b.front.data();
+	auto baseline=b.dst;
+	baseline.pixels=expected.data();
+	// Match the packed logical pitch of MallocBuffer and aligned pixels.
+	b.src.pitch=width*4;
+	b.src.pixels=b.logical.data();
+	for (size_t i=0;i<bytes;++i) b.src.pixels[i]=uint8_t(i*17+(i>>13)+(i>>7));
+	DesktopQueue q;
+	Receipt out{};
+	const Rect all{0,0,width,height};
+	constexpr unsigned frames=32;
+	std::vector<int64_t> oldTimes,newTimes;
+	const auto sample=[](auto fn) {
+		const auto start=Clock::now();
+		fn();
+		return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();
+	};
+	for (unsigned i=0;i<frames;++i) {
+		b.src.pixels[(i*79337)%bytes]^=0x75;
+		const auto before=[&] { stock(b.src,baseline,rotation); };
+		if (i%2) oldTimes.push_back(sample(before));
+		newTimes.push_back(sample([&] {
+			assert(q.presentCompleted(b.src,b.dst,rotation,1,{1,true},&all,1,out)
+				==Transfer::Published);
+		}));
+		if (!(i%2)) oldTimes.push_back(sample(before));
+		assert(out.pixels==pixels && expected==b.front);
+	}
+	assert(q.close());
+	std::sort(oldTimes.begin(),oldTimes.end());
+	std::sort(newTimes.begin(),newTimes.end());
+	printf("PASS TL12 host RAM rotation=%u full frames=%u exact=%u"
+		" stock_loop_us_p50=%lld p95=%lld completed_us_p50=%lld p95=%lld (no retrace)\n",
+		rotation,frames,frames,(long long)oldTimes[15]/1000,(long long)oldTimes[30]/1000,
+		(long long)newTimes[15]/1000,(long long)newTimes[30]/1000);
+}
+
+void scrollTiming()
+{
+	// Compare overlapping scrolls against the prior snapshot + 64x32 tile
+	// fallback. Use an odd pitch and compare the entire backing including
+	// all padding. The timed operation includes snapshot allocation.
+	constexpr unsigned frames=32,w=width-13,h=height-7;
+	Buffers b;
+	for (size_t i=0;i<b.logical.size();++i) b.logical[i]=uint8_t(i*17+(i>>13)+(i>>7));
+	auto expected=b.logical;
+	std::vector<int64_t> oldTimes,newTimes;
+	TiledRenderer renderer;
+	for (unsigned i=0;i<frames;++i) {
+		const unsigned x=(i&1) ? 13:0,y=(i&2) ? 7:0;
+		const auto baseline=[&] {
+			const auto start=Clock::now();
+			auto* tmp=static_cast<uint8_t*>(malloc(w*h*4));
+			assert(tmp);
+			for (unsigned row=0;row<h;++row)
+				memcpy(tmp+row*w*4,expected.data()+3+(row+7-y)*pitch+(13-x)*4,w*4);
+			for (unsigned top=0;top<h;top+=32) for (unsigned left=0;left<w;left+=64)
+				for (unsigned row=top;row<std::min(h,top+32);++row)
+					memcpy(expected.data()+3+(row+y)*pitch+(left+x)*4,
+						tmp+(row*w+left)*4,std::min(w-left,64u)*4);
+			free(tmp);
+			oldTimes.push_back(std::chrono::duration_cast<std::chrono::nanoseconds>(
+				Clock::now()-start).count());
+		};
+		if (i%2) baseline();
+		const auto start=Clock::now();
+		assert(renderer.copy(b.src,x,y,b.src,{int(13-x),int(7-y),w,h}));
+		newTimes.push_back(std::chrono::duration_cast<std::chrono::nanoseconds>(
+			Clock::now()-start).count());
+		if (!(i%2)) baseline();
+		assert(expected==b.logical);
+	}
+	assert(renderer.counts().cpuPixels==uint64_t(w)*h*frames && !renderer.counts().verifiedTiles);
+	assert(renderer.counts().cpuTiles==uint64_t((w+63)/64)*((h+31)/32)*frames);
+	std::sort(oldTimes.begin(),oldTimes.end());
+	std::sort(newTimes.begin(),newTimes.end());
+	printf("PASS TL12 CPU scroll host RAM frames=%u exact=%u snapshot_bytes=%u -> 0"
+		" tiled_snapshot_us_p50=%lld p95=%lld directional_us_p50=%lld p95=%lld\n",
+		frames,frames,w*h*4,(long long)oldTimes[15]/1000,(long long)oldTimes[30]/1000,
+		(long long)newTimes[15]/1000,(long long)newTimes[30]/1000);
+}
+
 void raceCancel()
 {
 	// Each round has exactly one attempt by the display owner. Cancellation
@@ -232,6 +392,10 @@ void timed(unsigned rotation)
 }
 int main()
 {
+	completed();
+	scrollTiming();
+	transferTiming(90);
+	transferTiming(270);
 	lifecycle();
 	raceCancel();
 	timed(90);

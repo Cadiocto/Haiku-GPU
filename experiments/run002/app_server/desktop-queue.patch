@@ -1,0 +1,69 @@
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+@@ -13,4 +13,5 @@
+
+ #include "HWInterface.h"
++#include "N150TiledRenderer.h"
+
+ #include <AutoDeleter.h>
+@@ -199,4 +200,7 @@
+-	mutable	uint32				fBlitParamsCount;
++	mutable	uint32				fBlitParamsCount;
++
++			n150_render::DesktopQueue fDesktopQueue;
++			uint64				fDesktopGeneration = 0;
+ };
+
+ #endif // ACCELERANT_HW_INTERFACE_H
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+@@ -809,3 +809,6 @@
+-	if (fRotation == 90 || fRotation == 270)
+-		std::swap(width, height);
++	if (fRotation == 90 || fRotation == 270)
++		std::swap(width, height);
++	// Mode and rotation changes invalidate both bindings, even on address reuse.
++	if (fDesktopGeneration != UINT64_MAX)
++		++fDesktopGeneration;
+
+@@ -1641,4 +1644,37 @@
+ AccelerantHWInterface::_CopyBackToFront(/*const*/ BRegion& region)
+ {
++	// CopyBackToFront already clipped the damage and excluded the cursor.
++	// Keep the caller's lock, cursor redraw and observer notifications.
++	RenderingBuffer* back = BackBuffer();
++	RenderingBuffer* front = FrontBuffer();
++	int32 count = region.CountRects();
++	if (!fFlipping && fFloatingOverlaysLock.IsLocked()
++		&& (fRotation == 90 || fRotation == 270) && count > 0 && count <= 4
++		&& fDesktopGeneration != 0 && fDesktopGeneration != UINT64_MAX
++		&& back != NULL && front != NULL && back->ColorSpace() == B_RGBA32
++		&& (front->ColorSpace() == B_RGB32 || front->ColorSpace() == B_RGBA32)) {
++		n150_render::Rect damage[4];
++		for (int32 i = 0; i < count; ++i) {
++			clipping_rect r = region.RectAtInt(i);
++			if (r.left < 0 || r.top < 0 || r.right < r.left || r.bottom < r.top)
++				return;
++			damage[i] = {r.left, r.top, uint32(r.right - r.left) + 1,
++				uint32(r.bottom - r.top) + 1};
++		}
++
++		const auto view = [](RenderingBuffer* b) {
++			return n150_render::Surface{static_cast<uint8*>(b->Bits()), b->BitsLength(),
++				b->Width(), b->Height(), b->BytesPerRow()};
++		};
++		// Only the synchronous MallocBuffer CPU path reaches this handoff.
++		// A future asynchronous writer must provide a matching completion.
++		using Queue = n150_render::DesktopQueue;
++		Queue::Receipt receipt{};
++		const auto result = fDesktopQueue.presentCompleted(view(back), view(front),
++			fRotation, fDesktopGeneration, {fDesktopGeneration, true}, damage,
++			count, receipt);
++		if (result != Queue::Transfer::Fallback)
++			return;
++	}
+-	return HWInterface::_CopyBackToFront(region);
++	return HWInterface::_CopyBackToFront(region);
+ }

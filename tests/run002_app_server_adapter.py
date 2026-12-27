@@ -33,3 +33,31 @@ assert "n150_try_offscreen_copy(" in patch and "DrawingEngine::CopyRect(rect, xO
 assert "fBitmap->BitsLength()" in patch and "renderer.copy(" in adapter
 assert "renderer.close() && copied" in adapter
 print("PASS: BitmapDrawingEngine offscreen copy route and CPU fallback")
+
+# Exercise the patched method itself, including the distinction between an
+# unsafe read (hold) and unsupported CPU layout (stock copy).
+import os
+import subprocess
+import tempfile
+base=root/"experiments/run002"
+desktop=(base/"app_server/desktop-queue.patch").read_text()
+assert "++fDesktopGeneration;" in desktop
+assert "desktop-queue.patch" in (base/"integration/stage.py").read_text()
+method="AccelerantHWInterface::_CopyBackToFront("
+assert desktop.count(method)==1
+lines=desktop.split(method,1)[1].splitlines()
+implementation="void\n"+method+lines[0]+"\n"
+for line in lines[1:]:
+    assert line.startswith((" ","+","-"))
+    if not line.startswith("-"):
+        implementation+=line[1:]+"\n"
+    if line==" }":
+        break
+with tempfile.TemporaryDirectory() as temp:
+    work=Path(temp)
+    (work/"desktop-method.inc").write_text(implementation)
+    subprocess.run([os.environ.get("CXX","g++"),"-std=c++17","-O2","-Wall","-Wextra","-Werror",
+        "-I"+temp,"-I"+str(base/"app_server"),"-I"+str(base/"render"),
+        root/"tests/run002-tiled/interface.cpp",base/"app_server/N150TiledRenderer.cpp",
+        base/"app_server/N150ScreenDamage.cpp","-o",work/"desktop"],check=True)
+    subprocess.run([work/"desktop"],check=True)

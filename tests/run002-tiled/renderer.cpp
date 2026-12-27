@@ -18,6 +18,7 @@ void* session=nullptr;
 unsigned references=0,opens=0,closes=0,allocations=0,deletes=0,attempts=0;
 unsigned skipTile=0,corruptRead=0;
 bool denySecond=false,blocked=false,failFree=false;
+bool loseCopyAck=false,unknownCopy=false;
 team_id currentTeam=53;
 uint8_t* areas[2]{};
 uint64_t handles[2]{};
@@ -124,7 +125,13 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 	auto* c=va_arg(args,n150_render_command*);
 	const size_t size=va_arg(args,size_t);
 	va_end(args);
+	if (unknownCopy) assert(c->operation==N150_RENDER_FREE);
 	const auto result=hooks->control(session,op,c,size);
+	if (result==B_OK && loseCopyAck && c->operation==N150_RENDER_COPY) {
+		loseCopyAck=false;
+		unknownCopy=true;
+		return -1;
+	}
 	if (result==B_OK && c->operation==N150_RENDER_ALLOC)
 		handles[areas[1]!=nullptr]=c->destination;
 	if (result==B_OK && corruptRead && c->operation==N150_RENDER_READ
@@ -270,6 +277,29 @@ int main()
 		assert(renderer.counts().backendFailures==1 && renderer.counts().cpuTiles>0);
 		assert(renderer.close());
 		clean();
+	}
+	// Simulate a lost ioctl acknowledgement after the driver accepted
+	// the command. Do not query or read either private surface again.
+	{
+		Bytes actual=pattern(),expected=actual;
+		TiledRenderer renderer;
+		assert(renderer.open());
+		loseCopyAck=true;
+		const auto start=attempts;
+		for (int dx:{-26,0,9}) for (int dy:{-15,0,17}) {
+			Surface s=view(actual),ref=view(expected);
+			// Offset the alias by a non-pixel amount, with equal pitch.
+			s.pixels+=3; s.bytes-=3;
+			ref.pixels+=3; ref.bytes-=3;
+			reference(view(expected),dx,dy,ref,region,255);
+			assert(renderer.copy(view(actual),dx,dy,s,region));
+			assert(actual==expected && unknownCopy && !renderer.active());
+		}
+		assert(attempts==start+1 && renderer.counts().backendFailures==1);
+		assert(!renderer.counts().verifiedTiles && renderer.close());
+		unknownCopy=false;
+		clean();
+		puts("PASS TL12 lost Copy acknowledgement, no read or retry, 9 exact CPU scrolls");
 	}
 	for (unsigned fault=0;fault<3;++fault) {
 		TiledRenderer renderer;

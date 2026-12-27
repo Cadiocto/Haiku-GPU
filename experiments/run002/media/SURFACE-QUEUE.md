@@ -55,8 +55,8 @@ ends all reads or the detach callback succeeds on close. Keep bitmap storage
 alive and serialize these callbacks with seek, pause and close.
 
 The adapter and observer have host tests. The native component test uses a
-synthetic producer. The MediaPlayer process, a real VCS producer and
-`vaSyncSurface2` are not wired to this queue. See the
+synthetic producer. The separate VA adapter below calls `vaSyncSurface2`. MediaPlayer and
+a real VCS producer remain disconnected. See the
 [libva synchronization API](https://intel.github.io/libva/group__api__core.html),
 [FFmpeg coefficient tables](https://ffmpeg.org/doxygen/6.1/yuv2rgb_8c_source.html)
 and the [Iris and iHD source comparison](../research/TL09-MESA-MEDIA.md).
@@ -126,3 +126,68 @@ repository root to verify 1920×1200 and 1200×1920 with 4800-byte portrait
 pitch. The source frames are decoded on the CPU. PTS are taken from the
 file. The playback clock is modeled. Neither conversion timing nor a
 successful decode proves hardware acceleration or delivery at vblank.
+
+## TL12 VA decode configuration and playback
+
+The two C++17 adapters are isolated from the installed Media Kit plug-in and
+Live staging. Use them on a serialized decoder worker with the
+[staged native libva](libva/stage.sh) and the [pinned FFmpeg ABI](ffmpeg-native/README.md).
+
+1. Before opening the decoder, pass the initialized display, the validated
+   codec mask from that same native endpoint, the stream profile, depth and
+   coded allocation dimensions to `probeVaDecode` in
+   [Run002VaProfile.h](Run002VaProfile.h). It tries a temporary VLD config
+   for the exact 4:2:0 render target and requires an explicit settable
+   NV12/P010 format plus both width and height limits. It refuses missing,
+   ambiguous or oversized attribute lists. Check `advertised()`. The
+   original query and config destruction statuses are separate. A failed
+   destroy returns the unresolved config ID to its display owner.
+2. With the decoder's initialized fixed-size AVHWFramesContext, supply
+   `VaPlayback<N>` in [Run002VaPlayback.h](Run002VaPlayback.h) a fresh
+   `av_frame_alloc()` slot, a mapped linear output pool and a limited-range
+   SDR matrix. Preserve exclusive access to that slot until close succeeds.
+   Configure again after a pool or format change. A successful `submit`
+   keeps its own reference to the exact pool and surface and accepts a
+   presentation timestamp in microseconds. The caller can release its
+   frame. Unsupported color metadata, frame flags or cropping require a
+   different conversion path.
+3. Call `advance()` once per scheduling opportunity. `Pending` preserves
+   the VA reference and does no copy. Only a successful zero-timeout
+   `vaSyncSurface2` permits FFmpeg transfer. FFmpeg 6.1.5 performs its own
+   synchronous wait, image read and map. The overall call can block.
+   `Full` retains the downloaded CPU frame for retry without another VA
+   read. `Queued` makes it eligible for the existing clock and bitmap
+   checks. Use `present`, `pause` and `seek` as for CPU playback.
+4. A seek drops copied output and marks pending VA work for discard.
+   A sync or copy error also makes the frame discard-only. A later
+   successful synchronization is required to release it. Stop accepting
+   new frames on persistent errors. The caller retains the unresolved slot
+   and its device references if the driver cannot establish completion.
+   Never spin indefinitely, free the slot on timeout or use destruction
+   as a substitute for `close` and bitmap detach.
+
+### Host reproduction
+
+Run the following from the project root using disposable pinned sources.
+Skip staging if the second command already has its staged input.
+
+```sh
+bash experiments/run002/media/libva/stage.sh ../os ../va
+bash experiments/run002/media/test-va-playback.sh ../ffmpeg ../os/src/libs/n150_va
+```
+
+The test builds a temporary libva core and VA-enabled libavutil from the
+pinned FFmpeg Git tree. The [fixture](../../../tests/run002_va_playback.cpp)
+provides the driver vtable. FFmpeg manages real VA frame pools, references,
+copyback and release through libva. The fixture tests nine VLD combinations
+across H.264, HEVC, VP9 and AV1, with twelve fault scenarios per combination.
+Separate NV12 and P010 runs use surface IDs zero and 73, compare rotated
+pixels and row padding, and check timeout, seek, copy failure, backpressure
+and close. The upstream VA API and FFmpeg sources retain their respective
+licenses. The build does not install or redistribute libraries.
+
+The synthetic driver generates test pixels. No compressed stream passes
+through a hardware decoder here. The next integration requires the native
+KMD, compatible iHD backend, verified per-profile capabilities and the
+player worker. Validate actual VCS retirement and compare decoded frames to
+independent references before claiming hardware playback.

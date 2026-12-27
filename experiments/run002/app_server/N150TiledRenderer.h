@@ -38,6 +38,8 @@ public:
 		int64_t nowUs,int64_t intervalUs);
 	uint64_t publishedPixels() const { return fPublished; }
 private:
+	friend class DesktopQueue;
+	void flush(Surface logical,Surface front,unsigned rotation);
 	struct Data;
 	Data* fData;
 	int64_t fLast=-1,fDue=0;
@@ -87,6 +89,15 @@ public:
 	struct Ticket { const DesktopQueue* owner=nullptr; uint64_t serial=0; };
 	struct Receipt { Present result; uint64_t pixels; };
 
+	// Alternative synchronous mode for the display owner. The CPU producer
+	// has already drawn the region, excluding any software cursor. Only
+	// Fallback permits the caller to read it via the stock copy routine.
+	struct Completion { uint64_t generation; bool cpuComplete; };
+	enum class Transfer { Held, Fallback, Published };
+	Transfer presentCompleted(Surface logical,Surface front,unsigned rotation,
+		uint64_t generation,Completion completion,const Rect* damage,size_t count,
+		Receipt& receipt);
+
 	// Optional, explicit render-v1 opt-in before the first frame.
 	bool open();
 	bool active() const { return fRenderer.active(); }
@@ -116,6 +127,7 @@ private:
 	uintptr_t fSource=0,fFront=0;
 	uint32_t fPitch=0;
 	unsigned fRotation=0;
+	bool fExternal=false;
 };
 
 } // namespace n150_render

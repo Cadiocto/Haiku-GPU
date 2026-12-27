@@ -10,6 +10,20 @@ namespace n150_render {
 namespace {
 constexpr uint32_t kWidth=1920,kHeight=1200,kCols=256,kRows=16;
 static_assert(kWidth%64==0,"whole logical row");
+
+bool validPair(Surface src,Surface dst)
+{
+	if (!src.valid() || !dst.valid()) return false;
+	const uintptr_t a=uintptr_t(src.pixels),b=uintptr_t(dst.pixels);
+	return a>=b+size_t(dst.pitch)*(dst.height-1)+size_t(dst.width)*4
+		|| b>=a+size_t(src.pitch)*(src.height-1)+size_t(src.width)*4;
+}
+
+bool supported(Surface src,Surface dst,unsigned rotation)
+{
+	return (rotation==90 || rotation==270) && src.width==kWidth && src.height==kHeight
+		&& dst.width==kHeight && dst.height==kWidth && dst.pitch==4800;
+}
 }
 
 // Exact union in logical coordinates. A bounding box would overwrite clean
@@ -110,13 +124,10 @@ bool ScreenDamage::add(Rect r)
 Present ScreenDamage::present(Surface src,Surface dst,unsigned rotation,
 	int64_t nowUs,int64_t intervalUs)
 {
-	if (!fData || !src.valid() || !dst.valid() || (rotation!=90 && rotation!=270)
-		|| src.width!=kWidth || src.height!=kHeight || dst.width!=kHeight
-		|| dst.height!=kWidth || dst.pitch!=4800 || nowUs<0 || nowUs<fLast
+	if (!fData || !validPair(src,dst) || !supported(src,dst,rotation)
+		|| nowUs<0 || nowUs<fLast
 		|| intervalUs<=0 || nowUs>INT64_MAX-intervalUs) return Present::Invalid;
 	const uintptr_t a=uintptr_t(src.pixels),b=uintptr_t(dst.pixels);
-	if (a<b+size_t(dst.pitch)*kWidth && b<a+size_t(src.pitch)*(kHeight-1)+kWidth*4)
-		return Present::Invalid;
 	auto& data=*fData;
 	if (data.angle && (data.source!=a || data.front!=b || data.pitch!=src.pitch
 			|| data.angle!=rotation) && !data.full())
@@ -126,6 +137,15 @@ Present ScreenDamage::present(Surface src,Surface dst,unsigned rotation,
 	if (nowUs<fDue) return Present::Deferred;
 	const auto next=Run002NextTimerFrame(fDue,nowUs,intervalUs);
 	if (!next) return Present::Invalid;
+	flush(src,dst,rotation);
+	data.source=a; data.front=b; data.pitch=src.pitch; data.angle=rotation;
+	fDue=next;
+	return Present::Published;
+}
+
+void ScreenDamage::flush(Surface src,Surface dst,unsigned rotation)
+{
+	auto& data=*fData;
 	for (uint32_t y=data.top;y<data.bottom;++y) {
 		for (uint32_t x=data.left;x<data.right;) {
 			x=data.nextBit(x,y,true);
@@ -140,14 +160,57 @@ Present ScreenDamage::present(Surface src,Surface dst,unsigned rotation,
 		}
 	}
 	data.left=kWidth; data.top=kHeight; data.right=data.bottom=0;
-	data.source=a; data.front=b; data.pitch=src.pitch; data.angle=rotation;
-	fDue=next;
-	return Present::Published;
+}
+
+DesktopQueue::Transfer DesktopQueue::presentCompleted(Surface logical,Surface front,
+	unsigned rotation,uint64_t generation,Completion completion,const Rect* rects,
+	size_t count,Receipt& receipt)
+{
+	// Serialized by the display owner. Never mix externally completed
+	// regions with pending damage from a borrowed drawing surface.
+	if (!generation || generation<fGeneration || fSerial || fRenderer.active()
+		|| fState!=State::Idle) return Transfer::Held;
+	fExternal=true;
+	if (generation!=fGeneration) {
+		fGeneration=generation;
+		fFront=0;
+	}
+	if (!completion.cpuComplete || completion.generation!=generation
+		|| !validPair(logical,front) || !count || !rects) return Transfer::Held;
+	if (fFront && (fFront!=uintptr_t(front.pixels) || fRotation!=rotation
+			|| fSource!=uintptr_t(logical.pixels) || fPitch!=logical.pitch))
+		return Transfer::Held;
+	// Validate the whole region before allowing either copy path. Coordinates
+	// are already clipped by CopyBackToFront, including the cursor hole.
+	for (size_t i=0;i<count;++i) {
+		const auto& r=rects[i];
+		if (!r.width || !r.height || r.x<0 || r.y<0 || int64_t(r.x)+r.width>logical.width
+			|| int64_t(r.y)+r.height>logical.height) return Transfer::Held;
+	}
+	if (!fDamage.ready() || !supported(logical,front,rotation)) return Transfer::Fallback;
+	fFront=uintptr_t(front.pixels);
+	fSource=uintptr_t(logical.pixels);
+	fPitch=logical.pitch;
+	fRotation=rotation;
+	// No second pacing clock. The compositor already waited for this frame.
+	// A single rectangle needs neither a bitset walk nor a redraw of holes.
+	if (count==1) {
+		const Rect r=*rects;
+		fDamage.fData->rotate(logical,front,rotation==90,r.x,r.y,r.x+r.width,r.y+r.height);
+		receipt={Present::Published,uint64_t(r.width)*r.height};
+		fDamage.fPublished+=receipt.pixels;
+	} else {
+		const auto before=fDamage.publishedPixels();
+		for (size_t i=0;i<count;++i) fDamage.add(rects[i]);
+		fDamage.flush(logical,front,rotation);
+		receipt={Present::Published,fDamage.publishedPixels()-before};
+	}
+	return Transfer::Published;
 }
 
 bool DesktopQueue::open()
 {
-	return !fSerial && fState==State::Idle && fRenderer.open();
+	return !fExternal && !fSerial && fState==State::Idle && fRenderer.open();
 }
 
 bool DesktopQueue::current(Ticket ticket) const
@@ -157,7 +220,7 @@ bool DesktopQueue::current(Ticket ticket) const
 
 bool DesktopQueue::begin(Surface logical,uint64_t generation,Ticket& ticket)
 {
-	if (fState!=State::Idle || !fDamage.ready() || fSerial==UINT64_MAX
+	if (fExternal || fState!=State::Idle || !fDamage.ready() || fSerial==UINT64_MAX
 		|| !generation || generation<fGeneration || !logical.valid()
 		|| logical.width!=kWidth || logical.height!=kHeight) return false;
 	if (generation==fGeneration) {

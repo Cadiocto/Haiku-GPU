@@ -4,7 +4,7 @@ The full development build stages `N150TiledRenderer.cpp` and `N150ScreenDamage.
 
 ## M2
 
-`TiledRenderer` accepts borrowed linear XRGB8888 surfaces with explicit byte bounds and pitch. The caller serializes access and keeps both surfaces alive until the synchronous return. Copy clipping advances both origins by the same amount. Views that might overlap take a snapshot of the clipped source before any destination store, including views with different origins or pitches. Snapshot allocation failure returns before drawing.
+`TiledRenderer` accepts borrowed linear XRGB8888 surfaces with explicit byte bounds and pitch. The caller serializes access and keeps both surfaces alive until the synchronous return. Copy clipping advances both origins by the same amount. The opaque CPU path uses directional row memmove for equal pitches, including overlapping views. Other potentially overlapping views take a snapshot of the clipped source before any destination store. Snapshot allocation failure returns before drawing.
 
 An explicit open creates one file descriptor and two private render-v1 handles. They persist across tiles and operations until close. Arbitrary logical rectangles become packed 64×32 or smaller operations with zero offsets. The client poisons the target and checks the complete output, source and padding after a successful synchronous control call. Only readback reaches the caller as verified pixels. The first failure disables further submissions by that client. CPU fallback uses separate caller-owned memory and increments distinct counters. Neither CPU composition nor CPU fallback contributes to verified tiles. A close error remains visible on later close calls.
 
@@ -18,7 +18,7 @@ The caller supplies monotonic timestamps and an observed frame interval. A defer
 
 ## TL11 desktop handoff
 
-`DesktopQueue` connects one drawing thread to one display thread. It limits work in flight to one borrowed logical bitmap. The default path is CPU-only. An explicit `open()` before drawing requests a persistent render-v1 client for Fill and opaque Copy. Compositing with intermediate opacity stays on the CPU. The isolated component supplies this API. The running desktop has no queue consumer yet, and Live never opens this client.
+`DesktopQueue` connects one drawing thread to one display thread. It limits work in flight to one borrowed logical bitmap. The default path is CPU-only. An explicit `open()` before drawing requests a persistent render-v1 client for Fill and opaque Copy. Compositing with intermediate opacity stays on the CPU. The isolated component supplies this API. Live never opens this client.
 
 1. The drawing thread calls `begin()` with an initialized 1920×1200 bitmap, a nonzero generation and a ticket to fill. Increment the generation after replacing or remapping either surface, changing logical pitch or rotating. A new generation forces a full redraw even when both virtual addresses repeat. Within a generation preserve the logical contents and modify them only through the queue's Fill and Copy calls. The display owner keeps front contents intact between updates.
 2. Drawing and any verified readback complete synchronously. `submit()` publishes the damage and pixels with release ordering. The producer must keep the logical mapping alive and stop writing to it.
@@ -27,9 +27,56 @@ The caller supplies monotonic timestamps and an observed frame interval. A defer
 
 This handoff synchronizes access to CPU-addressable memory. It issues no page flip and provides no GPU fence or evidence of panel scanout. The private render-v1 staging handles and the application bitmap have separate lifetimes.
 
+## TL12 isolated desktop transfer
+
+Only `integration/stage.py` applies `desktop-queue.patch` to the pinned
+`AccelerantHWInterface`. The compositor still paces frames, notifies observers,
+clips the invalidated rectangle, subtracts the software cursor and redraws it
+after the transfer. With page flipping disabled, the locked
+`_CopyBackToFront` override passes one to four already clipped rectangles
+from the synchronous RGBA32 MallocBuffer to `DesktopQueue::presentCompleted`.
+It never opens render-v1. Other formats, page flips and unsupported geometry
+keep the stock route. The CP37-D Live staging remains unchanged.
+
+The display owner serializes the whole call. A queue using this mode cannot
+also own a borrowed frame. Mode and rotation updates advance the mapping
+generation even if both addresses repeat. The caller guarantees that CPU
+drawing for the specified region has completed. Only a completion matching
+the current generation is accepted. An unknown result, stale binding, alias
+or invalid rectangle holds the transfer without permitting a stock read.
+A supported single rectangle goes directly to the quarter-turn store loop.
+Multiple rectangles use the exact dirty union. The receipt covers only those
+pixels, even after a binding change. A full automatic refresh here could
+read outside the finished region and erase the cursor. The display owner
+remains responsible for initializing a new screen.
+
+For opaque equal-pitch CPU scrolls the source-to-destination displacement
+is constant. Copying in address order opposite to that displacement protects
+unread rows, and memmove protects overlaps within a row. A failed device
+operation still has its original source snapshot. Subsequent CPU scrolls
+avoid allocating or copying that snapshot again. Tile counters represent
+the equivalent 64 × 32 coverage.
+
+The missing step for hardware use is a qualified long-lived 2D owner with
+a per-command completion tied to the exact surface generation, retirement
+and recovery. The synchronous CPU completion used here cannot be reused
+as proof of GPU completion. An indeterminate device result must keep its
+private buffers isolated until safe retirement is established.
+
 ## Reproduction and limits
 
 From the repository root run `bash tests/run002-tiled/check.sh` and `python3 -B tests/run002_app_server_adapter.py`. The host target links the production ioctl driver, adapter and CopyJob. It substitutes OS hooks, the render service and the physical device. In particular the service model cannot demonstrate ownership transfer, repeated hardware dispatch or GPU activity. The real CP37-D one-attempt rule remains in force.
+
+The adapter test compiles the patched copy method against host buffer
+fixtures. The queue tests reject inaccessible unfinished surfaces and a
+stale completion, preserve cursor holes and compare all pixels of 32 packed
+full frames per angle against a host implementation of the pinned scalar
+tile loop. Another 32 overlapping CPU scrolls are compared with the
+previous snapshot and tile algorithm, including padding. Order alternates
+within each comparison. Wall time excludes the byte comparisons. The
+samples measure host RAM and cannot predict write-combined panel latency.
+The lost-acknowledgement case allows only handle release after the ioctl
+and verifies nine exact CPU copies without a second submission.
 
 The queue test exercises twelve frames through one modeled client and corrupts a Copy readback. The threaded CPU test races cancellation against presentation for 128 tickets. It then verifies 48 frames per angle, including 12 full redraws and 36 partial updates. Wall time runs from begin through reclaim. The CPU sample adds the drawing thread's work through the final draw and the display thread's successful present. Verification runs outside both intervals. The 16.667 ms comparison counts host work over a reference budget. The unpaced test cannot measure dropped display frames.
 

@@ -16,6 +16,7 @@ DRAWING = Path("src/servers/app/drawing")
 ROOTS = [SOURCE / d for d in ("", "kernel", "render", "owner", "acpi",
                               "media", "app_server", "integration")]
 PATCH = SOURCE / "boot/n150-render-appserver.patch"
+DESKTOP_PATCH = SOURCE / "app_server/desktop-queue.patch"
 DRAWING_INPUTS = ("N150RenderAdapter.cpp", "N150RenderAdapter.h", "RenderAbi.h",
                   "N150TiledRenderer.cpp", "N150TiledRenderer.h", "N150ScreenDamage.cpp",
                   "Run002FrameClock.h", "Run002StageTile.h")
@@ -73,10 +74,16 @@ def stage(os_tree, output):
     require(not (os_tree / "generated.x86_64").exists(), "requires a fresh checkout")
     require(not any(os_tree.glob(".cp37d*")), "refusing CP37-D staging tree")
     require(not any((os_tree / rel).exists() for rel in files), "staged source collision")
-    # Apply only the five drawing changes. Neither EFI nor a package is patched.
+    # Only the component checkout gets the desktop consumer, never the Live.
     patch = ["git", "apply", "--whitespace=error-all", "--include=src/servers/app/drawing/*"]
-    subprocess.run([*patch, "--check", PATCH], cwd=os_tree, check=True)
-    subprocess.run([*patch, PATCH], cwd=os_tree, check=True)
+    subprocess.run([*patch, "--check", PATCH, DESKTOP_PATCH], cwd=os_tree, check=True)
+    subprocess.run([*patch, PATCH, DESKTOP_PATCH], cwd=os_tree, check=True)
+    local = DRAWING / "interface/local"
+    desktop = (os_tree / local / "AccelerantHWInterface.cpp").read_text()
+    require(desktop.count("fDesktopQueue.presentCompleted(") == 1
+            and desktop.count("result != Queue::Transfer::Fallback") == 1
+            and desktop.count("return HWInterface::_CopyBackToFront(region);") == 1,
+            "incomplete desktop queue handoff or CPU fallback")
     engine = (os_tree / DRAWING / "BitmapDrawingEngine.h").read_text()
     require(engine.count("using DrawingEngine::FillRect;") == 1
             and engine.count("FillRect(BRect rect, const rgb_color& color) override;") == 1,
@@ -95,6 +102,7 @@ def stage(os_tree, output):
     with (os_tree / parent).open("a") as out:
         out.write("\nSubInclude HAIKU_TOP src add-ons kernel generic n150_components ;\n")
     touched = set(files) | {parent, DRAWING / "Jamfile"}
+    touched.update(local / f"AccelerantHWInterface.{suffix}" for suffix in ("h", "cpp"))
     touched.update(DRAWING / f"{base}.{suffix}" for base in ("BitmapDrawingEngine", "DrawingEngine")
                    for suffix in ("h", "cpp"))
     with (output / "STAGED.sha256").open("x") as out:
