@@ -1,0 +1,37 @@
+Linux x86-64, GCC 14.2.0. No GPU. ASan+UBSan without leak checks under ptrace.
+1c27f76876d6bebe95b9ebdfbf89f17232224695 bdda828993f3d2db3789f4728d136109eed78899
+b-bcs0 exit=1 bash experiments/run002/run-bcs0-host-tests.sh
+2026-12-28T01:53:14+05:00
+2026-12-28T01:54:31+05:00
+b2-bcs0 exit=0 bash experiments/run002/run-bcs0-host-tests.sh
+2026-12-28T01:58:05+05:00
+2026-12-28T02:11:29+05:00
+b-host exit=0 bash experiments/run002/run-host-tests.sh
+2026-12-28T01:53:14+05:00
+2026-12-28T02:07:13+05:00
+b-cp35 exit=0 bash ../review/verification/cp35.sh
+2026-12-28T01:53:14+05:00
+2026-12-28T01:54:44+05:00
+b-asan exit=0 bash ../inspect15/model-inputs.sh ../models15
+2026-12-28T01:54:24+05:00
+2026-12-28T01:57:47+05:00
+b-gt27 exit=0 python3 -B experiments/run002/evidence/TL14-GT/check-f6.py strict
+2026-12-28T01:53:14+05:00
+2026-12-28T01:53:57+05:00
+b-compare exit=0 python3 -B experiments/run002/evidence/TL14-GT/compare.py experiments/run002/evidence/TL14-GT/before.log ../log15/b-gt27.log
+2026-12-28T01:54:24+05:00
+2026-12-28T01:54:24+05:00
+ind-final exit=0 bash experiments/run002/evidence/TL15-D/replay.sh
+2026-12-28T02:02:57+05:00
+2026-12-28T02:04:05+05:00
+negative113 exit=0 bash ../inspect15/negative113.sh . ../review15/receipts/113/diagnostics.zip 1c27f76
+2026-12-28T02:03:25+05:00
+2026-12-28T02:03:26+05:00
+cleanfixture exit=0 bash ../inspect15/fixture-test.sh . /mnt/data/work15/fixture4
+2026-12-28T02:07:20+05:00
+2026-12-28T02:07:36+05:00
+comp15 exit=0 bash ../inspect15/replay.sh /workspace/scratch/a64dfab896f4/repo ../in15 /mnt/data/work15/comp15 --components-only
+2026-12-28T02:04:37+05:00
+2026-12-28T02:04:39+05:00
+fixed15-reset HOST MODEL ONLY total=34 positive_controls=8 negative=26 failed=0
+fixed15-late HOST MODEL ONLY total=20 positive_controls=5 negative=15 failed=0
