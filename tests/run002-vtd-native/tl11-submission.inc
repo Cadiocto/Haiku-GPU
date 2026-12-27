@@ -2,7 +2,7 @@
 // Included only by the Linux model. Child isolation gives every mutation
 // a fresh screen, pin, aperture, clock, and exactly one boot exercise.
 namespace guard11 {
-enum Kind { Register, Pte, CsbTail, CsbEntry, Nonce, Owner, Leave, Deadline, Control, Legacy };
+enum Kind { Register, Pte, CsbTail, CsbEntry, Nonce, Owner, Leave, Deadline, Control };
 struct Sample {
 	const char* name;
 	Kind kind;
@@ -29,7 +29,7 @@ static constexpr Sample faults[]={
 	{"pte_ctx0",Pte,3}, {"pte_ctx1",Pte,4}, {"pte_ctx2",Pte,5}, {"pte_ctx3",Pte,6},
 	{"neighbour",Pte,511}, {"owner",Owner}, {"leave",Leave}, {"clock",Deadline}
 };
-static constexpr Sample control{"control",Control},legacy{"legacy",Legacy};
+static constexpr Sample control{"control",Control};
 static constexpr uint32_t ports[]={0x22518,0x2251c,0x22510,0x22514,0x22550};
 static const Sample* sample;
 static const BcsBroker* source;
@@ -82,7 +82,6 @@ static void inject()
 			f.tick=deadline-1;
 			break;
 		case Leave: case Control: break;
-		case Legacy: assert(false);
 	}
 	memcpy(retainedGtt,page,sizeof page);
 	injected=true;
@@ -152,8 +151,8 @@ static void verify(int32_t rc,const n150_platform_status_v2& proof)
 		unsigned(f.active),unsigned(f.released),unsigned(panelReturned()));
 	assert(!port && !source && !inside && merges==1);
 	const auto k=sample->kind;
-	if (k==Legacy || k==Control) {
-		assert(attempts==(k==Control ? 5u:0u) && injected==(k==Control) && observed==injected);
+	if (k==Control) {
+		assert(attempts==5 && injected && observed);
 		verifyReturn(rc,proof);
 		return;
 	}
@@ -206,7 +205,7 @@ static void run()
 	using namespace ringTest;
 	for (auto route:{vaTest::Inherited,vaTest::Mixed}) {
 		for (auto mode:{Valid,Cleared,InitialStop,InitialStopCleared}) one(route,mode,4,control);
-		for (auto mode:{LegacyCleared,LegacyValid}) one(route,mode,0,legacy);
+		for (auto mode:{LegacyCleared,LegacyValid}) one(route,mode,4,control);
 		for (auto mode:{Valid,InitialStop})
 			for (unsigned step=0;step<5;++step)
 				for (const auto& d:faults) one(route,mode,step,d);

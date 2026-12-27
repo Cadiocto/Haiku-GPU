@@ -22,8 +22,8 @@ def graph(lines):
 
 class NativeStack(unittest.TestCase):
     def test_both_private_endpoints(self):
-        provider = audit.PLATFORM + b"6\0"
-        profile = audit.PROFILE + b"5\0"
+        provider = audit.PLATFORM + b"7\0"
+        profile = audit.PROFILE + b"6\0"
         audit.private_versions(provider + profile, provider)
         for index, value in enumerate((provider, profile, provider)):
             for bad in (b"", value[:-2] + b"4\0", value + value[:-2] + b"4\0",

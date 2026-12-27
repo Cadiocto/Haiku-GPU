@@ -84,7 +84,7 @@ static_assert(sizeof(n150_submission_record)==160);
 inline bool n150_complete_submission(const n150_copy::SubmissionTrace& x)
 {
 	using T=n150_copy::SubmissionTrace;
-	return x.mode==T::Execlists && x.stage==T::None && x.reason==T::Ok
+	return (x.mode==T::Execlists || x.closedLegacy()) && x.stage==T::None && x.reason==T::Ok
 		&& x.words==4 && x.attempted==1 && x.confirmed==1 && x.retired==1
 		&& x.sampled==1 && x.stop==1 && x.idle==1 && x.ring==1
 		&& x.bindingResult()==1 && !x.returnCode()
@@ -98,14 +98,26 @@ inline bool n150_valid_submission(const n150_submission_record& r)
 	const auto& job=r.ledger;
 	if (r.version!=1 || r.size!=sizeof(r) || r.reserved || !n150_valid_session(r.session)
 		|| job.outcome==N150_RUNNING || job.outcome==N150_NOT_RUN
-		|| x.mode>T::Execlists || x.stage>T::Release || x.reason>T::RingEndpoint
+		|| x.mode>T::LegacyClosed1 || x.stage>T::Release || x.reason>T::RingEndpoint
 		|| (x.stage==T::None)!=(x.reason==T::Ok) || x.initialStop>1
 		|| (x.mode==T::Unknown && x.initialStop)
 		|| x.words>4 || x.attempted>1 || x.confirmed>x.attempted || x.retired>x.confirmed
 		|| x.sampled>1 || x.stop>x.sampled || x.idle>x.sampled
 		|| x.installed>7 || x.restored>x.installed || x.cancelled>1 || x.sqRestored>1
 		|| x.ring>2 || x.bindingResult()>2 || !T::validReturnCode(x.returnCode())) return false;
-	if ((x.words && (x.mode!=T::Execlists || x.installed!=7))
+	if ((x.words && (!x.executingMode() || x.installed!=7))
+		|| (x.mode>=T::LegacyIssued && !x.sampled)
+		|| (x.mode==T::Legacy && (x.installed || x.cancelled || x.sqRestored))
+		|| (x.mode==T::LegacyIssued && (x.installed || x.cancelled || x.attempted
+			|| x.sqRestored || x.ring || x.bindingResult() || x.stage!=T::Admission
+			|| x.returnCode()/10!=9 || job.outcome!=N150_QUARANTINED
+			|| (x.reason==T::Binding ? (x.returnCode()<92 || x.returnCode()>94)
+				: x.returnCode()!=95 || (x.reason!=T::ModeChanged
+					&& x.reason!=T::Queue && x.reason!=T::RingMode))))
+		|| (x.mode==T::LegacyExec && (job.outcome==N150_BLOCKED
+			|| (x.returnCode()/10==9 && x.stage==T::Admission && x.reason==T::ModeChanged)))
+		|| (x.closedLegacy() && (x.installed!=7 || x.restored!=7 || !x.sqRestored
+			|| !(x.retired || x.cancelled) || (x.mode==T::LegacyClosed1 && !x.retired)))
 		|| (x.attempted && x.words!=4) || (job.submitted && !x.confirmed)
 		|| (job.verified && !x.retired) || (x.retired && !job.submitted)
 		|| (x.attempted && (x.cancelled || (x.sqRestored && !x.retired)))

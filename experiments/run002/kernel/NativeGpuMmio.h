@@ -129,6 +129,7 @@ private:
 	static bool bcsRead(void*,uint32_t,uint32_t&);
 	static bool bcsWrite(void*,uint32_t,uint32_t);
 	const BcsOriginal* fImage=nullptr;
+	LegacyEntry fLegacy{};
 	bool preimage(BcsOriginal::Phase) const;
 	bool pteReady() const;
 	bool live() const;

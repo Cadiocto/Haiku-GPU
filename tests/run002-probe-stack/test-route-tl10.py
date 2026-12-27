@@ -168,7 +168,7 @@ def check_guard_reports(blocks):
     print(f'PASS TL11 {len(checks)} guarded boundaries and {total} damaged copies in shell + Python')
 
 
-def check_return_reports(path, historical):
+def check_return_reports(path, historical, replay105=False):
     blocks = Path(path).read_text().split('TL10_BEGIN ')[1:]
     keys = [x.splitlines()[0] for x in blocks]
     assert len(set(keys)) == len(keys) == 133, len(keys)
@@ -186,7 +186,15 @@ def check_return_reports(path, historical):
             assert ledger.startswith('submission_v1=valid sid=') and 'renku_route_4' in route
             meta = dict(part.split('=') for part in key.split())
             case = int(meta['case'])
-            if case in causes:
+            if case in (4, 7) and not replay105:
+                mode = 'leg_ok0' if case == 4 else 'leg_ok1'
+                assert all('mode=' + mode + ' ' in text for text in (ledger, raw, main, route))
+                assert 'candidate_execution=HARDWARE_PASSED' in main and 'pte=7/7' in main
+                if case == 7:
+                    seen.add(('adopted', mode))
+                    total += mutate_submission(verify, [('mode='+mode, 'mode='+bad)
+                                                        for bad in ('legacy','leg_init','leg_exec')])
+            elif case in causes:
                 legacy = case in (4, 7)
                 pair = ('admission' if legacy else 'retirement', causes[case])
                 stage = 'stage=%s reason=%s ' % pair
@@ -223,11 +231,11 @@ def check_return_reports(path, historical):
     print('PASS TL10 all 133 return sessions, CLI, V1-V4, shell capture and SID-joined syslog')
 
 
-if __name__ == '__main__' and sys.argv[1] in ('--return', '--legacy-return', '--submit'):
+if __name__ == '__main__' and sys.argv[1] in ('--return', '--legacy-return', '--tl12-return', '--submit'):
     if sys.argv[1] == '--submit':
         check_guard_reports(Path(sys.argv[2]).read_text().split('TL11_CASE ')[1:])
     else:
-        check_return_reports(sys.argv[2], sys.argv[1] == '--legacy-return')
+        check_return_reports(sys.argv[2], sys.argv[1] == '--legacy-return', sys.argv[1] == '--tl12-return')
     sys.exit(0)
 
 if __name__ == '__main__':

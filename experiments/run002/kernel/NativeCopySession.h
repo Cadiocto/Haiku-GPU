@@ -25,6 +25,7 @@ public:
 	JobStatus poll(Check&,const uint64_t* entryClock=nullptr);
 	JobStatus cancel(uint64_t client);
 	int32_t stop();
+	const LegacyEntry& legacyEntry() const { return fMmio.fLegacy; }
 	bool originals(uint64_t e) { return fMmio.originals(e); }
 	bool releaseReady(uint64_t e) const { return fMmio.releaseReady(e); }
 	void requireWindowOwner(const GgttProvider* rights,const BcsOriginal* original) {
@@ -46,7 +47,32 @@ public:
 		result=fController.diagnostic();
 		result.receipt=fMmio.fReceipt;
 		result.submission=fMmio.fSubmit;
-		if (fMmio.fImage) result.submission.returnFault(fMmio.fImage->fault);
+		if (fMmio.fImage) {
+			auto& x=result.submission;
+			const auto& image=*fMmio.fImage;
+			x.returnFault(image.fault);
+			if (x.mode==SubmissionTrace::Legacy) {
+				switch (image.adoption) {
+					case BcsOriginal::None:
+						if (image.fault) x.fail(SubmissionTrace::Admission,
+							image.switchFailure==BcsOriginal::Revoked ? SubmissionTrace::Owner:SubmissionTrace::Engine);
+						break;
+					case BcsOriginal::Issued:
+						x.mode=SubmissionTrace::LegacyIssued;
+						// No proof that the mode store took effect.
+						// Activation precedes any publication or cleanup.
+						x.stage=SubmissionTrace::Admission;
+						x.reason=image.switchFailure==BcsOriginal::Status ? SubmissionTrace::Queue
+							: image.switchFailure==BcsOriginal::Ring ? SubmissionTrace::RingMode
+							: image.switchFailure==BcsOriginal::Preimage ? SubmissionTrace::Binding
+							: SubmissionTrace::ModeChanged;
+						break;
+					case BcsOriginal::Confirmed: x.mode=SubmissionTrace::LegacyExec; break;
+					case BcsOriginal::Closed0: x.mode=SubmissionTrace::LegacyClosed0; break;
+					case BcsOriginal::Closed1: x.mode=SubmissionTrace::LegacyClosed1; break;
+				}
+			}
+		}
 		if (!result.reason) result.reason=fMmio.mappingFault();
 	}
 	PrepareDiagnostic diagnostic() const {

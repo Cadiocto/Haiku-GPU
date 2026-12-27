@@ -174,6 +174,13 @@ int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed,bool allowColdMode)
 		return fail(B_NOT_ALLOWED);
 	// Opening the BARs is read-only. Do not clear STOP_RING or change
 	// execlists mode before the retained platform/VT-d switch.
+	if (fManaged && !(state.graphicsMode&8)) {
+		fLegacy={epoch,state.graphicsMode,state.elsq,state.miMode&0x100u,ring()};
+		if (!fLegacy.ring.disabledEmpty() || !fLegacy.ring.same(ring())) {
+			fSubmit.fail(Trace::Admission,Trace::Engine);
+			return fail(B_NOT_ALLOWED);
+		}
+	}
 	fAllowColdMode=allowColdMode;
 	return B_OK;
 }
@@ -343,9 +350,18 @@ bool NativeGpuMmio::coldInactive(GgttDiscovery* report,bool after)
 		return fail(after ? GgttProbe::EngineUnavailableAfter : GgttProbe::EngineUnavailableBefore);
 	if (observed==BcsMmioObservation::Changing)
 		return fail(after ? GgttProbe::EngineChangingAfter : GgttProbe::EngineChangingBefore);
-	if (fManaged && (!(state.graphicsMode&8) || fSubmit.mode==Trace::Legacy)) {
-		fSubmit.fail(Trace::Admission,Trace::LegacyUnsupported);
-		return fail(after ? GgttProbe::EngineBusyAfter : GgttProbe::EngineBusyBefore);
+	if (fManaged) {
+		const bool legacy=fSubmit.mode==Trace::Legacy;
+		const bool switched=fImage && fImage->epoch==fEpoch
+			&& fImage->adoption==BcsOriginal::Confirmed;
+		const bool stable=legacy && !switched
+			? fAllowColdMode && fImage && !fImage->epoch && report
+				&& fLegacy.matches(fEpoch,state.graphicsMode,state.elsq,state.miMode&0x100,ring())
+			: (state.graphicsMode&8) && legacy==switched;
+		if (!stable) {
+			fSubmit.fail(Trace::Admission,Trace::ModeChanged);
+			return fail(after ? GgttProbe::EngineChangingAfter : GgttProbe::EngineChangingBefore);
+		}
 	}
 	if (!state.inactive() || (state.ringCtl&1) || !(state.execlistsIdle() || fAllowColdMode)) {
 		if (fManaged) fSubmit.fail(Trace::Admission,(state.ringCtl&1) ? Trace::RingValid:Trace::Engine);

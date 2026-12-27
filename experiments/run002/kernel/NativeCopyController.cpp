@@ -32,9 +32,15 @@ void NativeCopyController::reject(JobRefusal kind,const char* reason,int32_t sta
 		case JobRefusal::Window:
 			stage=N150_FAIL_STAGE_ACQUIRE_POLICY; code=N150_FAIL_APERTURE_UNAVAILABLE;
 			break;
-		case JobRefusal::Engine:
-			stage=N150_FAIL_STAGE_DMA_TRANSITION; code=N150_FAIL_ENGINE_PARK_REJECTED;
+		case JobRefusal::Engine: {
+			const auto& trace=fMmio.fSubmit;
+			if (trace.stage==SubmissionTrace::Admission && trace.reason==SubmissionTrace::ModeChanged) {
+				stage=N150_FAIL_STAGE_ACQUIRE_PROFILE; code=N150_FAIL_PROFILE_MISMATCH;
+			} else {
+				stage=N150_FAIL_STAGE_DMA_TRANSITION; code=N150_FAIL_ENGINE_PARK_REJECTED;
+			}
 			break;
+		}
 		case JobRefusal::Allocate:
 			stage=N150_FAIL_STAGE_DMA_TRANSITION; code=N150_FAIL_TABLE_IMAGE_PREPARE;
 			break;

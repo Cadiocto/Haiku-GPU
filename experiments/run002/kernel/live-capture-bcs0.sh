@@ -180,6 +180,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			case "$mode" in
 				unknown) [ "$init" = 0 ] || return 1 ;;
 				legacy|execlists) ;;
+				leg_init|leg_exec|leg_ok0|leg_ok1) [ "$sampled" = 1 ] || return 1 ;;
 				*) return 1 ;;
 			esac
 			case "$stage" in
@@ -199,6 +200,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			done
 			# Keep the full row for comparison, emission and the exact success
 			# check. Only the leading digit belongs to the submission guard.
+			fault=
 			case "$binding" in
 				[0-2]) ;;
 				[0-2].*.*)
@@ -212,7 +214,10 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			installed=${pte%/*} restored=${pte#*/}
 			[ "$restored" -le "$installed" ] && [ "$posted" -le "$attempt" ] &&
 				[ "$retired" -le "$posted" ] && [ "$stop" -le "$sampled" ] && [ "$idle" -le "$sampled" ] || return 1
-			[ "$words" = 0 ] || [ "$mode:$installed" = execlists:7 ] || return 1
+			case "$mode" in
+				execlists|leg_exec|leg_ok0|leg_ok1) [ "$words" = 0 ] || [ "$installed" = 7 ] || return 1 ;;
+				*) [ "$words" = 0 ] || return 1 ;;
+			esac
 			[ "$attempt" = 0 ] || { [ "$words:$cancel" = 4:0 ] && [ "$sq" -le "$retired" ]; } || return 1
 			[ "$cancel" = 0 ] || [ "$words" = 0 ] || [ "$sq" = 1 ] || return 1
 			set -- $ledger_line
@@ -242,11 +247,30 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					case "$stage" in first_word|descriptor|before_load) [ "$binding" = 2 ] || return 1 ;; esac ;;
 				ring_start|ring_head|ring_tail|ring_control|ring_endpoint) [ "$ring" = 2 ] || return 1 ;;
 			esac
+			case "$mode" in
+				legacy) [ "$installed:$cancel:$sq" = 0:0:0 ] || return 1 ;;
+				leg_init)
+					[ "$installed:$cancel:$attempt:$sq:$ring:$binding" = 0:0:0:0:0:0 ] || return 1
+					[ "$stage:$1" = admission:candidate_execution=QUARANTINED ] || return 1
+					case "$v3_line" in *' dma_transition=NOT_STARTED '*) ;; *) return 1 ;; esac
+					case "$reason:${fault-}" in
+						binding:activate.hws|binding:activate.sq|binding:activate.csb) ;;
+						mode_changed:activate.engine|queue:activate.engine|ring_mode:activate.engine) ;;
+						*) return 1 ;;
+					esac ;;
+				leg_exec)
+					[ "$1" != candidate_execution=BLOCKED ] || return 1
+					[ "$stage:$reason:${fault-}" != admission:mode_changed:activate.engine ] || return 1 ;;
+				leg_ok0|leg_ok1)
+					[ "$pte:$sq" = 7/7:1 ] || return 1
+					[ "$retired" = 1 ] || [ "$mode:$cancel" = leg_ok0:1 ] || return 1 ;;
+			esac
 			if [ "$reason" = legacy_unsupported ]; then
 				[ "$stage:$mode:$words:$cancel" = admission:legacy:0:0 ] || return 1
 			fi
 			if [ "$1" = candidate_execution=HARDWARE_PASSED ]; then
-				[ "$row" = "mode=execlists init_stop=$init stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1" ] || return 1
+				case "$mode" in execlists|leg_ok0|leg_ok1) ;; *) return 1 ;; esac
+				[ "$row" = "mode=$mode init_stop=$init stage=none reason=none words=4 attempt=1 posted=1 retired=1 sampled=1 stop=1 idle=1 pte=7/7 cancel=0 sq_restored=1 ring=1 binding=1" ] || return 1
 			fi
 			printf 'submission %s\n' "$row"
 		)

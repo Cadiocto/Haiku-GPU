@@ -27,7 +27,7 @@ CandidateEngineOwner::CandidateEngineOwner(NativeVtdPlatform vtd,NativePowerOwne
 		return static_cast<NativeCopySession*>(session)->originals(epoch);
 	},[](void* session,uint64_t epoch) {
 		return static_cast<NativeCopySession*>(session)->releaseReady(epoch);
-	});
+	},&fSession.legacyEntry());
 }
 NativeCopyAuthority CandidateEngineOwner::gatedAuthority(CandidateEngineOwner* self)
 {

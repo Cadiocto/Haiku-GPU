@@ -116,6 +116,8 @@ int main()
 	assert(!handoff.complete()); // v5 is too short to convey a platform preimage
 	BcsOriginal image;
 	handoff.original=&image;
+	assert(!handoff.complete());
+	handoff.requestLegacy=[](void*,uint64_t,const LegacyEntry&) { return false; };
 	assert(handoff.complete());
 
 	// The production DmaSession factory must pass the owner epoch unchanged.

@@ -16,6 +16,14 @@ public:
 		const BcsReturn* retired=nullptr);
 	bool held(bool includeCopy) const;
 	const BcsOriginal& baseline() const { return fImage; }
+	bool request(uint64_t e,const LegacyEntry& entry,bool (*admit)(uint64_t)) {
+		if (!e || e!=entry.epoch || fSampled || fImage.entry.epoch
+			|| fImage.epoch || fLost || attempted()) return false;
+		if (!admit) return false;
+		fAdmit=admit;
+		fImage.entry=entry;
+		return true;
+	}
 	bool saveOriginal(uint64_t);
 	void phase(BcsOriginal::Phase value) { fPhase=value; }
 	bool sealReturn(uint64_t);
@@ -28,6 +36,7 @@ private:
 	unsigned fCount=0;
 	uint64_t fEpoch=0;
 	bool (*fHeld)(uint64_t)=nullptr;
+	bool (*fAdmit)(uint64_t)=nullptr;
 	uint32_t fPresent=0,fWake=0,fStop=0;
 	bool fArmed=false,fLost=false;
 	// Remains valid for the subsequent cache rollback in this same epoch.
@@ -38,6 +47,7 @@ private:
 	bool fSampled=false;
 	bool fSealed=false;
 	bool original() const;
+	bool adopt(BcsOriginal&);
 	TopologyFuseWords fFuse{};
 	bool map(DmaRange,uint32_t,bool);
 	uint32_t read(uint32_t) const;

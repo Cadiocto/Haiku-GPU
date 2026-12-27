@@ -43,17 +43,19 @@ struct NativeTranslatedHandoff {
 	// current GGTT runs to the host ranges covered by the same screen gate.
 	bool (*confirm)(void*,uint64_t,const NativeScanoutInfo&)=nullptr;
 	const BcsOriginal* original=nullptr;
+	bool (*requestLegacy)(void*,uint64_t,const LegacyEntry&)=nullptr;
 	bool complete() const { return cookie && grant && parked && reserved && park && unpark
-		&& record && failure && dmaState && cleanup && cachePolicy && workStatus && enter && leave && confirm && original; }
+		&& record && failure && dmaState && cleanup && cachePolicy && workStatus && enter && leave && confirm && original && requestLegacy; }
 };
-static_assert(sizeof(NativeTranslatedHandoff)==16*sizeof(void*));
+static_assert(sizeof(NativeTranslatedHandoff)==17*sizeof(void*));
 class NativeTranslatedDma {
 public:
 	NativeTranslatedDma(NativeIdentityBackend&,NativeTranslatedHandoff);
 	NativeTranslatedDma(const NativeTranslatedDma&)=delete;
 	NativeTranslatedDma& operator=(const NativeTranslatedDma&)=delete;
 	void bindPreSwitch(void* cookie,bool (*valid)(void*,uint64_t),
-		bool (*released)(void*,uint64_t)) {
+		bool (*released)(void*,uint64_t),const LegacyEntry* entry=nullptr) {
+		fEntry=entry;
 		fGuardCookie=cookie;
 		fBeforeSwitch=valid;
 		fBeforeFree=released;
@@ -80,6 +82,7 @@ public:
 private:
 	void* fGuardCookie=nullptr;
 	bool (*fBeforeFree)(void*,uint64_t)=nullptr;
+	const LegacyEntry* fEntry=nullptr;
 	bool (*fBeforeSwitch)(void*,uint64_t)=nullptr;
 	static VtdRegisterIo io(NativeTranslatedDma*);
 	bool workAllowed();

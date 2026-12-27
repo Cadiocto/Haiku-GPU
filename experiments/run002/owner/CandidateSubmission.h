@@ -9,7 +9,12 @@ namespace n150_copy {
 // contents, PTE values or ownership tokens. These observations confer no
 // permission to submit, retry, detach, or release a quarantined resource.
 struct SubmissionTrace {
-	enum Mode : uint32_t { Unknown, Legacy, Execlists };
+	// V1 wire extension, fail closed in old readers. The four new
+	// tags encode (entry, working mode, final disposition, final CTL).
+	enum Mode : uint32_t { Unknown, Legacy, Execlists, LegacyIssued,
+		LegacyExec, LegacyClosed0, LegacyClosed1 };
+	bool closedLegacy() const { return mode==LegacyClosed0 || mode==LegacyClosed1; }
+	bool executingMode() const { return mode==Execlists || mode==LegacyExec || closedLegacy(); }
 	enum Stage : uint32_t {
 		None, Admission, FirstWord, Descriptor, BeforeLoad, Load, Posting,
 		Retirement, Park, Detach, Restore, Release
@@ -49,9 +54,10 @@ static_assert(sizeof(SubmissionTrace)==68);
 
 inline const char* submissionModeName(uint32_t mode)
 {
-	static const char* const names[]={"unknown","legacy","execlists"};
-	static_assert(sizeof(names)/sizeof(*names)==SubmissionTrace::Execlists+1);
-	return mode<=SubmissionTrace::Execlists ? names[mode] : "invalid";
+	static const char* const names[]={"unknown","legacy","execlists",
+		"leg_init","leg_exec","leg_ok0","leg_ok1"};
+	static_assert(sizeof(names)/sizeof(*names)==SubmissionTrace::LegacyClosed1+1);
+	return mode<=SubmissionTrace::LegacyClosed1 ? names[mode] : "invalid";
 }
 inline const char* submissionStageName(uint32_t stage)
 {

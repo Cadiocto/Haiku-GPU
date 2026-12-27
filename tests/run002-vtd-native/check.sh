@@ -40,6 +40,7 @@ if [[ ${1:-} == --with-joined || ${1:-} == --va-only || ${1:-} == --return-only 
     build_flow production
     TL13_OWNER105=1 "$tmp/flow" >"$tmp/owner105.log" 2>&1 || { cat "$tmp/owner105.log"; exit 1; }
     grep "^PASS TL13 " "$tmp/owner105.log"
+    python3 -B tests/run002-probe-stack/test-route-tl13.py "$tmp/owner105.log"
     if [[ -n ${N150_TL06_LOG:-} ]]; then cp "$tmp/owner105.log" "$N150_TL06_LOG.owner105"; fi
     if [[ $1 == --with-joined || $1 == --late-only ]]; then
         rc=0

@@ -431,6 +431,12 @@ status_t workStatus(void*,uint64_t e)
 	if (!raw(e) || !sGranted || !sGated || !sConfirmed) return B_NOT_ALLOWED;
 	return sStatusV2.firstFailure ? sStatusV2.nativeStatus : B_OK;
 }
+bool requestLegacy(void*,uint64_t e,const LegacyEntry& entry)
+{
+	MutexLocker guard(sLock);
+	return sWork && !sRecovery && !sParked && !sCycle && admissible(e)
+		&& sStatusV2.dmaTransition==N150_DMA_NOT_STARTED && sEngines.request(e,entry,admissible);
+}
 bool park(void*,uint64_t e,ParkPurpose purpose,const BcsReturn* retired)
 {
 	MutexLocker guard(sLock);
@@ -642,7 +648,7 @@ status_t release(uint64_t e)
 status_t translation(NativeTranslatedHandoff* out)
 {
 	if (!out) return B_BAD_VALUE;
-	*out={&sEngines.clock(),grant,parked,reserved,park,unpark,record,failure,dmaState,cleanup,cachePolicy,workStatus,enter,leave,confirm,&sEngines.baseline()};
+	*out={&sEngines.clock(),grant,parked,reserved,park,unpark,record,failure,dmaState,cleanup,cachePolicy,workStatus,enter,leave,confirm,&sEngines.baseline(),requestLegacy};
 	return B_OK;
 }
 status_t scanoutDetail(n150_scanout_detail* out)
@@ -738,7 +744,10 @@ status_t ops(int32 op,...)
 		return B_OK;
 	}
 	if (op!=B_MODULE_UNINIT) return B_BAD_VALUE;
-	if (sEpoch || sPoison || sDisplay) return B_BUSY;
+	// Fusion, GGTT and the panel are not a scheduling interface. On
+	// cold adoption this resident owner keeps the retired engine closed
+	// to all new leases, even on a manual module-unload request.
+	if (sEpoch || sPoison || sDisplay || sEngines.baseline().adoption) return B_BUSY;
 	mutex_destroy(&sLock);
 	return B_OK;
 }

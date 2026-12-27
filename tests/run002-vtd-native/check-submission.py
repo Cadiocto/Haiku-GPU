@@ -23,7 +23,7 @@ faults = {
 }
 expected = {(r,m,i,f) for r in (1,2) for m in (1,3) for i in range(5) for f in faults}
 expected.update((r,m,4,'control') for r in (1,2) for m in (1,2,3,32))
-expected.update((r,m,0,'legacy') for r in (1,2) for m in (4,7))
+expected.update((r,m,4,'control') for r in (1,2) for m in (4,7))
 count = len(expected)
 blocks = Path(sys.argv[1]).read_text().split('TL11_CASE ')[1:]
 for block in blocks:
@@ -33,21 +33,18 @@ for block in blocks:
     (sid, body), = re.findall(r'^n150_sid=([a-f0-9]{32}) n150_submission (.+) end$', block, re.M)
     assert re.findall('^submission_v1=valid (.+)$', block, re.M) == ['sid='+sid+' '+body], key
     x = dict(w.split('=') for w in body.split())
-    pos, cancel, legacy = name=='control', name=='clock', name=='legacy'
+    pos, cancel, legacy = name=='control', name=='clock', m in (4,7)
     words = i+int(name=='leave' and i!=4)
     load = int(pos or (i==4 and name=='leave'))
-    assert x['init_stop']==str(int(m in (3,32))) and x['mode']==('legacy' if legacy else 'execlists'), key
+    assert x['init_stop']==str(int(m in (3,32))) and x['mode']==('leg_ok0' if m==4 else 'leg_ok1' if m==7 else 'execlists'), key
     assert (x['words'], x['attempt'], x['posted'], x['retired'])==tuple(map(str,(words,load,int(pos),int(pos)))), key
-    assert x['pte']==('0/0' if legacy else '7/7' if pos or cancel else '7/0'), key
+    assert x['pte']==('7/7' if pos or cancel else '7/0'), key
     assert x['cancel']==str(int(cancel)) and x['sq_restored']==str(int(pos or cancel)), key
-    if legacy:
-        assert 'TL11_GUARD' not in block and x['reason']=='legacy_unsupported' and x['stage']=='admission', key
-    else:
-        wrote=int(pos or name=='leave')
-        assert f'TL11_GUARD step={i} check={name} wrote={wrote} words={words} loads={load}\n' in block, key
-        stage='none' if pos else 'posting' if load else 'before_load' if i==4 else 'descriptor' if i else 'first_word'
-        reason='none' if pos else 'no_receipt' if load else faults[name]
-        assert (x['stage'],x['reason'])==(stage,reason), (key,x)
+    wrote=int(pos or name=='leave')
+    assert f'TL11_GUARD step={i} check={name} wrote={wrote} words={words} loads={load}\n' in block, key
+    stage='none' if pos else 'posting' if load else 'before_load' if i==4 else 'descriptor' if i else 'first_word'
+    reason='none' if pos else 'no_receipt' if load else faults[name]
+    assert (x['stage'],x['reason'])==(stage,reason), (key,x)
     if pos or cancel:
         assert x['stop']==x['idle']==x['ring']==x['binding']=='1', key
 assert not expected, expected

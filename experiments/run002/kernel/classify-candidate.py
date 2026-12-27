@@ -362,7 +362,7 @@ def _match(pattern, line):
 def _submission(fields, job, status):
     """Check observable milestones. No stage is reconstructed from LOAD count."""
     mode, init, stage, reason, *numbers, return_fault = _match(
-        r"mode=(unknown|legacy|execlists) init_stop=([01]) "
+        r"mode=(unknown|legacy|execlists|leg_init|leg_exec|leg_ok[01]) init_stop=([01]) "
         r"stage=(none|admission|first_word|descriptor|before_load|load|posting|retirement|park|detach|restore|release) "
         r"reason=(none|legacy_unsupported|owner|clock|ring_valid|ring_start|ring_head|ring_tail|ring_control|"
         r"ring_mode|ring_endpoint|hwsp|csb|queue|active|unreadable|eir|esr|mode_changed|idle_lost|stopped|"
@@ -379,7 +379,25 @@ def _submission(fields, job, status):
              and max(stop, idle) <= sampled and restored <= installed
              and (not installed or status['dma_transition'] != 'NOT_STARTED'),
              'inconsistent submission snapshot')
-    _require((not words or (mode == 'execlists' and installed == 7))
+    closed = mode in ('leg_ok0', 'leg_ok1')
+    if mode.startswith('leg_'):
+        _require(sampled, 'missing initial mode')
+    if mode == 'legacy':
+        _require(not (installed or cancel or sq), 'mutation without working mode')
+    if mode == 'leg_init':
+        failure = (reason == 'binding' and return_fault in ('.activate.hws', '.activate.sq', '.activate.csb')
+                   or reason in ('mode_changed', 'queue', 'ring_mode') and return_fault == '.activate.engine')
+        _require(not (installed or cancel or attempt or sq or ring or binding) and failure
+                 and stage == 'admission' and job['candidate_execution'] == 'QUARANTINED'
+                 and status['dma_transition'] == 'NOT_STARTED', 'ambiguous mode write without custody')
+    if mode == 'leg_exec':
+        _require(job['candidate_execution'] != 'BLOCKED' and not (stage == 'admission'
+                 and reason == 'mode_changed' and return_fault == '.activate.engine'),
+                 'unconfirmed working mode')
+    if closed:
+        _require(installed == restored == 7 and sq and (retired or cancel)
+                 and (mode != 'leg_ok1' or retired), 'invalid native closure')
+    _require((not words or ((mode in ('execlists', 'leg_exec') or closed) and installed == 7))
              and (not attempt or (words == 4 and not cancel and sq <= retired))
              and retired <= posted <= attempt and (not submitted or posted)
              and (job['verified_mask'] == '0' or retired) and (not retired or submitted)
@@ -402,7 +420,7 @@ def _submission(fields, job, status):
                  and not cancel and status['dma_transition'] == 'NOT_STARTED',
                  'legacy rejection after mutation')
     if job['candidate_execution'] == 'HARDWARE_PASSED':
-        _require(not return_fault and reason == 'none' and retired and stop and idle and restored == 7
+        _require((mode == 'execlists' or closed) and not return_fault and reason == 'none' and retired and stop and idle and restored == 7
                  and sq and ring == binding == 1, 'incomplete submission evidence')
 
 

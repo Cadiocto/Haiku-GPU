@@ -446,9 +446,9 @@ PROFILE = b"generic/n150_offscreen_review/candidate_46d4_profile/v"
 def private_versions(review, platform):
     """Match both ends. A valid marker alongside a stale fallback is a failure."""
     for module, data, prefix, version in (
-            ("provider", platform, PLATFORM, b"6"),
-            ("consumer", review, PLATFORM, b"6"),
-            ("profile", review, PROFILE, b"5")):
+            ("provider", platform, PLATFORM, b"7"),
+            ("consumer", review, PLATFORM, b"7"),
+            ("profile", review, PROFILE, b"6")):
         found = [s.split(b"\0", 1)[0] for s in data.split(prefix)[1:]]
         if not found or set(found) != {version} or prefix + version + b"\0" not in data:
             raise ValueError(f"{module}: missing or mixed private ABI")

@@ -603,6 +603,13 @@ bool NativeTranslatedDma::seal()
 	// All pins and tables are ready. Stop command processors before the
 	// first remapper write. Even a partially completed stop must unwind.
 	if (!guarded(false,[&] {
+		if (fEntry && fEntry->epoch) {
+			// A real seven-word claim, validated after all potentially
+			// blocking VM work, is a prerequisite even for the mode store.
+			if (!fBeforeSwitch || !fBeforeFree || !fBeforeSwitch(fGuardCookie,e)
+				|| !fHandoff.requestLegacy(fHandoff.cookie,e,*fEntry))
+				return false;
+		}
 		fParkAttempted=true;
 		return fHandoff.park(fHandoff.cookie,e,ParkPurpose::Activate,nullptr) && fScope.scanoutStillHeld(e)
 			&& matchPrior() && verify(e) && fHandoff.parked(fHandoff.cookie,e);

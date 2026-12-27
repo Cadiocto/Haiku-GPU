@@ -134,8 +134,12 @@ bool NativeEnginePark::saveOriginal(uint64_t e)
 	next.graphics=read(0x2229c);
 	next.status=read(0x22234);
 	next.ring={read(0x22038),read(0x22034),read(0x22030),read(0x2203c)};
-	if (next.graphics==UINT32_MAX || !(next.graphics&8) || next.status==UINT32_MAX
-		|| !(next.status&1) || !next.ring.disabledEmpty()) return fImage.reject(O::Capture,O::Engine);
+	next.entry=fImage.entry;
+	const bool cold=next.entry.epoch!=0;
+	if (next.graphics==UINT32_MAX || next.status==UINT32_MAX || !next.ring.disabledEmpty()
+		|| (cold ? !next.entry.matches(e,next.graphics,next.status,next.stop,next.ring)
+			: !(next.graphics&8) || !(next.status&1)))
+		return fImage.reject(O::Capture,O::Engine);
 	next.hws=read(0x22080);
 	next.cursor=read(0x223a0)&0xffff;
 	if (next.hws&4095) return fImage.reject(O::Capture,O::Hws);
@@ -153,11 +157,72 @@ bool NativeEnginePark::saveOriginal(uint64_t e)
 		fImage.fault=next.fault;
 		return false;
 	}
+	if (cold && !adopt(next)) return fImage.reject(O::Activate,O::Engine);
 	next.epoch=0;
 	fImage=next;
 	fImage.epoch=e;
 	fPhase=O::Activate;
 	return true;
+}
+// One masked GFX_MODE store on BCS0 only, with every present engine
+// stopped. Do not retry an uncertain post, clear CTL, or switch back to
+// Legacy. The provider keeps the idle Execlists engine until shutdown.
+bool NativeEnginePark::adopt(BcsOriginal& image)
+{
+	using O=BcsOriginal;
+	constexpr uint32_t reg=0x2229c,enable=8;
+	volatile uint32_t* mode=nullptr;
+	for (unsigned i=0;i<fCount;++i) {
+		const Page& p=fPages[i];
+		unsigned index=0;
+		if (p.area>=0 && p.words && p.writable
+			&& nativeMmioDwordIndex(p.offset,reg,B_PAGE_SIZE,index)) mode=p.words+index;
+	}
+	ParkWait wait{fClock};
+	if (!mode || !wait.valid() || !held(true)) return false;
+	const auto unchanged=[&] {
+		const RingRegisters r{read(0x22038),read(0x22034),read(0x22030),read(0x2203c)};
+		if (!image.ring.same(r)) { fImage.switchFailure=O::Ring; return false; }
+		if (!image.matches(fEpoch,O::Activate,[this](uint32_t off){ return read(off); })) {
+			fImage.fault=image.fault;
+			fImage.switchFailure=O::Preimage;
+			return false;
+		}
+		return quiescent(0,true);
+	};
+	// Last ownership callback precedes the final UC comparisons.
+	if (!fAdmit || !fAdmit(fEpoch)) { fImage.switchFailure=O::Revoked; return false; }
+	if (!unchanged() || read(reg)!=image.graphics || read(0x22234)!=image.status)
+		return false;
+	fImage.adoption=O::Issued;
+	*mode=(enable<<16)|enable;
+	const uint32_t post=*mode;
+	if (post==UINT32_MAX || !(post&enable)) {
+		fImage.switchFailure=O::NoAck;
+		fLost=true;
+		return false;
+	}
+	image.graphics|=enable;
+	// An EQ that was undefined/zero in Legacy must now be *invalid*
+	// (bit 0 set). No other new status bits are accepted.
+	image.status|=1;
+	for (unsigned i=0;i<kPolls;++i) {
+		if (!wait.sample() || !safe()) break;
+		if (read(reg)!=image.graphics) { fImage.switchFailure=O::NoAck; break; }
+		fImage.switchFailure=O::Status;
+		if (!unchanged() || !held(true)) break;
+		const auto eq=read(0x22234);
+		if (eq==image.status) {
+			if (!wait.sample() || !held(true) || !unchanged()
+				|| read(reg)!=image.graphics || read(0x22234)!=eq) break;
+			image.adoption=O::Confirmed;
+			return true;
+		}
+		if (eq!=image.entry.status || i+1==kPolls) break;
+		snooze(kDelayUs);
+	}
+	fLost=true;
+	return false;
 }
 bool NativeEnginePark::sealReturn(uint64_t e)
 {
@@ -315,15 +380,9 @@ bool NativeEnginePark::finish()
 	if (verifyStop && fPhase==BcsOriginal::Vtd) fPhase=BcsOriginal::Resume;
 	if (fArmed && fRetired.epoch && !fOriginalMode) {
 		if (!fSealed) { fLost=true; return false; }
-		// VT-d has already returned to its predecessor. Keep STOP across
-		// restoration of the pre-LOAD mode. Never enter legacy with VALID.
-		if (!fRetired.oldGraphics) {
-			if (fRetired.after.ctl&1 || !write(0x2229c,8u<<16)
-				|| read(0x2229c)==UINT32_MAX || (read(0x2229c)&8)) {
-				fLost=true;
-				return false;
-			}
-		}
+		// Neither CTL outcome authorizes a return to Legacy. oldGraphics
+		// is the adopted working baseline, not the pre-adoption sample.
+		if (fRetired.oldGraphics!=8) { fLost=true; return false; }
 		fOriginalMode=true;
 		if (!held(true)) { fLost=true; return false; }
 		if (fRetired.oldStop) fStop&=~1u;
@@ -352,6 +411,8 @@ bool NativeEnginePark::finish()
 		if (delete_area(fPages[fCount-1].area)!=B_OK) return false;
 		--fCount;
 	}
+	if (verifyStop && fSealed && fOriginalMode && fImage.adoption==BcsOriginal::Confirmed)
+		fImage.adoption=(fRetired.after.ctl&1) ? BcsOriginal::Closed1:BcsOriginal::Closed0;
 	fHeld=nullptr; fEpoch=0; fPresent=0;
 	return true;
 }
