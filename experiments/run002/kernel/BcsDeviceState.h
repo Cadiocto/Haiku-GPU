@@ -35,7 +35,7 @@ struct BcsDeviceState {
 	}
 };
 
-// Private platform contract v7. No address or ownership input from userland.
+// Private platform contract (see CandidatePlatformContract.h). No address or ownership input from userland.
 // Only the native queue can request a park, after verified retirement
 // or a closed SQ with no LOAD and the exact disabled entry ring. A nonzero START is never inferred from the current MMIO value.
 enum class ParkPurpose : uint32_t { Cache, Activate, Restore, CacheRestore, SealReturn };

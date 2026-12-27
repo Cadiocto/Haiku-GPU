@@ -74,6 +74,7 @@ if [[ "$mode" != --components-only ]]; then
     step stores python3 -B "$here/stores.py" replay "$out/extracted"
     step csb14 python3 -B "$here/csb14.py" replay "$out/extracted" --commit "$sha"
     step gt14 python3 -B "$here/gt14.py" replay "$out/extracted"
+    step pixels python3 -B "$here/pixels.py" replay "$out/extracted"
     cat "$out/ISO.sha256"
 fi
 echo "TL14 STATIC REPLAY PASS ($mode). NO GUEST EXECUTION. NO HARDWARE RESULT." | tee "$out/RESULT.txt"

@@ -27,7 +27,7 @@ REPO указывает на корень полного клона. Запус�
 bash replay.sh REPO DIR OUT1
 bash replay.sh REPO DIR OUT2
 cmp OUT1/ISO.sha256 OUT2/ISO.sha256
-for log in route stores csb14 gt14; do cmp OUT1/$log.log OUT2/$log.log; done
+for log in route stores csb14 gt14 pixels; do cmp OUT1/$log.log OUT2/$log.log; done
 diff -qr OUT1/extracted OUT2/extracted
 bash negative.sh REPO DIAGNOSTICS_105_ZIP LIVE_SOURCE_SHA
 ```
@@ -42,6 +42,7 @@ python3 -B route.py READERS OUT1/extracted
 python3 -B stores.py READERS OUT1/extracted
 python3 -B csb14.py READERS OUT1/extracted --commit LIVE_SOURCE_SHA
 python3 -B gt14.py READERS OUT1/extracted
+python3 -B pixels.py READERS OUT1/extracted
 ```
 
 ## Границы проверки
@@ -105,3 +106,7 @@ python3 -B "$OFFLINE/audit-model.py" "$OUT" >"$OUT/cases.csv"
 Сборка Linux с ASan и UBSan использует исходный build_flow production. В среде с ptrace, где LeakSanitizer не поддерживается, использован ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 для запуска bash. Проверки утечек в этом протоколе нет. Наборы POSITIVE, COLD, CLOCK, WAIT, TL14 и GT дают суммарно 194 строки с повторами между сериями. Положительные строки принадлежат модели. В столбце model_pte_writes указаны счётчики записей наблюдателя GT, в pte — результат подтверждения драйвером. При отказах return3 и return7 восстановление не подтверждено и освобождение запрещено. Финальные ошибки cache и power удерживают ресурсы даже при обоих проверенных результатах.
 
 В GT проверяется машинный код обеих форм компиляции. Для Haiku это одна общая запись raw с выбором фазы CMOV, различение 2/3 через SBB и отдельный выход для всех единиц. На Linux проверяются два раздельных пути. По нативному пути сброса CSB проверяются адреса с вычитанием начала UC-страницы, счётчик двух раундов, состояния RESET_CTL, право на запрос, сверка перед GDRST и общий участок записи отказов 92 и 93.
+
+## Независимые результаты Copy и Fill
+
+Дополнительный разбор pixels.py проверяет нативный x86-64 ELF. Размер каждого участка составляет 1 984 байта, Copy использует смещения [32, 2016), Fill использует [2112, 4096). Остаётся 96 байт между ними. Сверяются отдельные поля результата, проверки охранных байтов до 8 192 байтов и служебной страницы, четыре вызова наблюдателя CSB, повторная сверка HWSP и двух слов результата до и после парковки. Проверяется, что при отказе освобождения GGTT путь к освобождению памяти недостижим. Выбор целевого адреса косвенного вызова в данной сессии, согласованность DMA и состояние устройства статическая проверка установить не может. Изменения в контрольных случаях выполняются только в декодированном представлении.
