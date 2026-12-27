@@ -39,7 +39,8 @@ def archive(path, out):
         require(count == len(expected), f"unexpected kernel objects {members}")
     symbols = run("nm", "-C", "--defined-only", path)
     for fn in (["validateRcsRing(", "validateRcsFixedImage(", "validateRcsProofImage(", "validateRcsContext(", "PinnedRcsMemory::arm(",
-                "PinnedAddressSpace::create(", "gN150RenderService"] if name == KERNEL else
+                "PinnedRcsMemory::stageBound(", "PinnedRcsMemory::armBound(", "PinnedRcsMemory::retireBound(",
+                "matchesRcsVertices(", "PinnedAddressSpace::create(", "gN150RenderService"] if name == KERNEL else
                ["BitmapDrawingEngine::CopyRect(", "n150_try_offscreen_copy(",
                 "n150_try_offscreen_solid_fill(", "TiledRenderer::copy(", "ScreenDamage::present(", "DesktopQueue::reclaim(", "DesktopQueue::present(",
                 "DesktopQueue::presentCompleted("]):
