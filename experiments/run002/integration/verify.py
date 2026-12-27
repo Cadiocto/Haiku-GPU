@@ -41,7 +41,8 @@ def archive(path, out):
     for fn in (["validateRcsRing(", "validateRcsFixedImage(", "validateRcsProofImage(", "validateRcsContext(", "PinnedRcsMemory::arm(",
                 "PinnedAddressSpace::create(", "gN150RenderService"] if name == KERNEL else
                ["BitmapDrawingEngine::CopyRect(", "n150_try_offscreen_copy(",
-                "n150_try_offscreen_solid_fill(", "TiledRenderer::copy(", "ScreenDamage::present(", "DesktopQueue::reclaim(", "DesktopQueue::present("]):
+                "n150_try_offscreen_solid_fill(", "TiledRenderer::copy(", "ScreenDamage::present(", "DesktopQueue::reclaim(", "DesktopQueue::present(",
+                "DesktopQueue::presentCompleted("]):
         require(fn in symbols, f"{name}: missing {fn}")
     (out / (name + ".members")).write_text("\n".join(members) + "\n")
     return count, symbols
@@ -77,6 +78,15 @@ def inventory(generated, out):
                 else:
                     require("main" in defined and "[libroot.so]" in needed, f"wrong application ABI {name}")
                     require(APPS[name] in data, f"missing payload in {name}")
+                if name == "app_server":
+                    listing = run("objdump", "-dC", path)
+                    marker = "<AccelerantHWInterface::_CopyBackToFront(BRegion&)>:"
+                    require(listing.count(marker) == 1, "missing accelerated desktop consumer")
+                    body = listing.split(marker)[1].split("\n\n", 1)[0]
+                    require(any("call" in line and "<n150_render::DesktopQueue::presentCompleted("
+                                in line for line in body.splitlines()), "missing desktop queue call")
+                    require("<HWInterface::_CopyBackToFront(" in body, "missing desktop CPU fallback")
+                    (out / "desktop-call.txt").write_text(marker + body + "\n")
                 (out / (name + ".dynamic")).write_text(needed)
             require(info.count("ELF64") == count and info.count("X86-64") == count,
                     f"wrong ELF architecture in {name}")
