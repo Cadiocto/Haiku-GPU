@@ -22,9 +22,11 @@ cxx=${CXX:-g++}
 for mode in default scalar; do
     options=()
     if [[ $mode == scalar ]]; then options+=(-U__SSE2__); fi
-    "$cxx" "${flags[@]}" "${options[@]}" tests/run002-tiled/damage.cpp \
-        "$base"/app_server/{N150TiledRenderer,N150ScreenDamage}.cpp -o "$work/damage"
-    "$work/damage"
+    for test in damage present; do
+        "$cxx" "${flags[@]}" "${options[@]}" "tests/run002-tiled/$test.cpp" \
+            "$base"/app_server/{N150TiledRenderer,N150ScreenDamage}.cpp -o "$work/$test"
+        "$work/$test"
+    done
 done
 "$cxx" "${flags[@]}" tests/run002-tiled/transaction.cpp -o "$work/transaction"
 "$work/transaction"

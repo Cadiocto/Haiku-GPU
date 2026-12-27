@@ -144,4 +144,111 @@ Present ScreenDamage::present(Surface src,Surface dst,unsigned rotation,
 	fDue=next;
 	return Present::Published;
 }
+
+bool DesktopQueue::open()
+{
+	return !fSerial && fState==State::Idle && fRenderer.open();
+}
+
+bool DesktopQueue::current(Ticket ticket) const
+{
+	return ticket.owner==this && ticket.serial && ticket.serial==fSerial;
+}
+
+bool DesktopQueue::begin(Surface logical,uint64_t generation,Ticket& ticket)
+{
+	if (fState!=State::Idle || !fDamage.ready() || fSerial==UINT64_MAX
+		|| !generation || generation<fGeneration || !logical.valid()
+		|| logical.width!=kWidth || logical.height!=kHeight) return false;
+	if (generation==fGeneration) {
+		if (fSource!=uintptr_t(logical.pixels) || fPitch!=logical.pitch) return false;
+	} else {
+		// Even a remap to the very same virtual addresses invalidates the
+		// previous front contents. Initialize every visible pixel once.
+		if (!fDamage.add({0,0,kWidth,kHeight})) return false;
+		fGeneration=generation;
+		fSource=uintptr_t(logical.pixels);
+		fPitch=logical.pitch;
+		fFront=0;
+	}
+	fLogical=logical;
+	ticket={this,++fSerial};
+	fState=State::Drawing;
+	return true;
+}
+
+bool DesktopQueue::fill(Ticket ticket,Rect rect,uint32_t color)
+{
+	return current(ticket) && fState==State::Drawing
+		&& fRenderer.fill(fLogical,rect,color,&fDamage);
+}
+
+bool DesktopQueue::copy(Ticket ticket,int32_t dx,int32_t dy,Surface source,Rect rect,
+	uint8_t opacity)
+{
+	return current(ticket) && fState==State::Drawing
+		&& fRenderer.composite(fLogical,dx,dy,source,rect,opacity,&fDamage);
+}
+
+bool DesktopQueue::submit(Ticket ticket)
+{
+	if (!current(ticket) || fState!=State::Drawing) return false;
+	// All drawing, including any verified readback or CPU fallback, is
+	// synchronous. The consumer acquires this exact set of pixel stores.
+	fState.store(State::Ready,std::memory_order_release);
+	return true;
+}
+
+bool DesktopQueue::cancel(Ticket ticket)
+{
+	if (!current(ticket)) return false;
+	// Race for exclusive access with the display thread. Never revoke a
+	// live reader. The next frame inherits any unpresented damage.
+	State expected=State::Ready;
+	if (!fState.compare_exchange_strong(expected,State::Idle)) {
+		if (expected!=State::Drawing) return false;
+		fState=State::Idle;
+	}
+	fLogical={};
+	return true;
+}
+
+Present DesktopQueue::present(Surface front,uint64_t generation,unsigned rotation,
+	int64_t nowUs,int64_t intervalUs)
+{
+	State expected=State::Ready;
+	if (!fState.compare_exchange_strong(expected,State::Presenting))
+		return Present::Empty;
+	Present result=Present::Invalid;
+	const uint64_t before=fDamage.publishedPixels();
+	if (generation==fGeneration && (!fFront
+			|| (fFront==uintptr_t(front.pixels) && fRotation==rotation)))
+		result=fDamage.present(fLogical,front,rotation,nowUs,intervalUs);
+	if (result==Present::Published || result==Present::Empty) {
+		fFront=uintptr_t(front.pixels);
+		fRotation=rotation;
+		fReceipt={result,fDamage.publishedPixels()-before};
+		// Includes Run002FinishFrontTile for streamed stores. This is a
+		// CPU handoff only. It carries no scanout or GPU completion proof.
+		fState.store(State::Done,std::memory_order_release);
+	} else fState.store(State::Ready,std::memory_order_release);
+	return result;
+}
+
+bool DesktopQueue::reclaim(Ticket ticket,Receipt& receipt)
+{
+	if (!current(ticket) || fState.load(std::memory_order_acquire)!=State::Done)
+		return false;
+	receipt=fReceipt;
+	fLogical={};
+	fState=State::Idle;
+	return true;
+}
+
+bool DesktopQueue::close()
+{
+	if (fState!=State::Idle && fState!=State::Closed) return false;
+	fState=State::Closed;
+	return fRenderer.close();
+}
 } // namespace n150_render

@@ -2,6 +2,7 @@
 #ifndef RENKU_N150_TILED_RENDERER_H
 #define RENKU_N150_TILED_RENDERER_H
 
+#include <atomic>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -75,6 +76,46 @@ private:
 	Device* fDevice=nullptr;
 	bool fAttempted=false,fClosed=false,fClean=true;
 	Counts fCounts{};
+};
+
+// One drawing thread and one display thread, one borrowed logical surface in
+// flight. The producer owns every call except present(). Keep the mapping
+// alive until reclaim() or cancel() succeeds. Stop both threads before
+// destruction. A new generation is mandatory after remap or rotation.
+class DesktopQueue {
+public:
+	struct Ticket { const DesktopQueue* owner=nullptr; uint64_t serial=0; };
+	struct Receipt { Present result; uint64_t pixels; };
+
+	// Optional, explicit render-v1 opt-in before the first frame.
+	bool open();
+	bool active() const { return fRenderer.active(); }
+	const Counts& counts() const { return fRenderer.counts(); }
+	bool begin(Surface logical,uint64_t generation,Ticket& ticket);
+	bool fill(Ticket ticket,Rect rect,uint32_t color);
+	bool copy(Ticket ticket,int32_t dx,int32_t dy,Surface source,Rect rect,
+		uint8_t opacity=255);
+	bool submit(Ticket ticket);
+	bool cancel(Ticket ticket);
+	bool reclaim(Ticket ticket,Receipt& receipt);
+	bool close();
+
+	// Only the display owner supplies the front mapping, for this call only.
+	// Invalid and Deferred keep the same frame pending for retry or cancel.
+	Present present(Surface front,uint64_t generation,unsigned rotation,
+		int64_t nowUs,int64_t intervalUs);
+private:
+	enum class State { Idle, Drawing, Ready, Presenting, Done, Closed };
+	bool current(Ticket ticket) const;
+	std::atomic<State> fState{State::Idle};
+	TiledRenderer fRenderer;
+	ScreenDamage fDamage;
+	Surface fLogical{};
+	Receipt fReceipt{};
+	uint64_t fSerial=0,fGeneration=0;
+	uintptr_t fSource=0,fFront=0;
+	uint32_t fPitch=0;
+	unsigned fRotation=0;
 };
 
 } // namespace n150_render

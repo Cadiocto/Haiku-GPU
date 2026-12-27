@@ -349,6 +349,41 @@ int main()
 		}
 		puts("PASS TL10 offscreen copy, 8 clipping/overlap cases, 5 atomic CPU fallbacks");
 	}
+	// Exercise the queue through the real render-v1 driver with a modeled
+	// backend. Hold one client across frames and lose readback on a Copy.
+	{
+		Bytes logical(1920*1200*4),front(logical.size(),0xda);
+		Surface src{logical.data(),logical.size(),1920,1200,7680};
+		Surface dst{front.data(),front.size(),1200,1920,4800};
+		DesktopQueue queue;
+		DesktopQueue::Ticket ticket;
+		DesktopQueue::Receipt receipt{};
+		const auto start=attempts,prior=opens,slots=allocations;
+		assert(queue.open() && queue.active());
+		for (unsigned i=0;i<12;++i) {
+			const uint32_t color=0xff539100+i;
+			assert(queue.begin(src,1,ticket));
+			assert(queue.fill(ticket,{-8,4,72,32},color));
+			if (i==8) corruptRead=1;
+			assert(queue.copy(ticket,1,7,src,{0,4,64,32}));
+			assert(queue.submit(ticket) && !queue.close());
+			assert(queue.present(dst,1,90,100*i,100)==Present::Published);
+			assert(queue.reclaim(ticket,receipt) && receipt.result==Present::Published);
+			assert(receipt.pixels==(i ? 2*64*32-63*29 : 1920*1200));
+			for (unsigned y=0;y<40;++y) for (unsigned x=0;x<66;++x) {
+				const bool filled=(x<64 && y>=4 && y<36) || (x>=1 && x<65 && y>=7 && y<39);
+				const uint32_t pixel=filled ? color:0;
+				assert(!memcmp(src.pixels+7680*y+4*x,&pixel,4));
+				assert(!memcmp(dst.pixels+4800*x+4*(1199-y),&pixel,4));
+			}
+			assert(queue.active()==(i<8) && opens==prior+1 && allocations==slots+2);
+		}
+		assert(attempts==start+18 && !corruptRead);
+		assert(queue.counts().verifiedTiles==17 && queue.counts().cpuTiles==7);
+		assert(queue.counts().backendFailures==1 && queue.close());
+		clean();
+		puts("PASS TL11 queue, 12 frames, 1 model client, 17 verified tiles, 7 CPU tiles after failed Copy readback");
+	}
 	// A full logical surface requires 1140 private v1 tiles. Exhausting the
 	// real tag budget mid-way through the next frame must preserve pixels
 	// without a second LOAD or an unproved tag reset.
