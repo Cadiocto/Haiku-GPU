@@ -220,6 +220,7 @@ private:
 	bool parkWithdrawal(const struct DmaSession&);
 	void snapshot(const BcsDeviceState&);
 	void pollFailure();
+	CsbSamples fCsbSamples{};
 	Trace::Stage nextStage() const {
 		return !fWriteStep ? Trace::FirstWord : fWriteStep<4 ? Trace::Descriptor
 			: fWriteStep==4 ? Trace::BeforeLoad:Trace::Posting;

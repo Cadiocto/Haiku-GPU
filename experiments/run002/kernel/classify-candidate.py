@@ -381,8 +381,8 @@ def _submission(fields, job, status):
              'inconsistent submission snapshot')
     closed = mode in ('leg_ok0', 'leg_ok1')
     if mode.startswith('leg') and stage == 'admission' and return_fault and return_fault.startswith('.activate.'):
-        if reason == 'owner':
-            _require(mode == 'legacy', 'unconfirmed activation after revocation')
+        if reason in ('owner', 'clock'):
+            _require(mode in ('legacy', 'leg_init'), 'unconfirmed activation after revocation')
         if reason in ('queue', 'ring_mode', 'binding', 'mode_changed'):
             _require(mode == 'leg_init', 'ambiguous activation misreported')
     if mode.startswith('leg_'):
@@ -398,7 +398,7 @@ def _submission(fields, job, status):
                      'unreachable pre-adoption fault')
     if mode == 'leg_init':
         failure = (reason == 'binding' and return_fault in ('.activate.hws', '.activate.sq', '.activate.csb')
-                   or reason in ('mode_changed', 'queue', 'ring_mode') and return_fault == '.activate.engine')
+                   or reason in ('mode_changed', 'queue', 'ring_mode', 'owner', 'clock') and return_fault == '.activate.engine')
         _require(not (installed or cancel or attempt or sq or ring or binding) and failure
                  and stage == 'admission' and job['candidate_execution'] == 'QUARANTINED'
                  and status['dma_transition'] == 'NOT_STARTED', 'ambiguous mode write without custody')
@@ -463,8 +463,9 @@ def kernel_refusal(log, sid=None):
         _require((not head or head.endswith(' ')) and line.count('n150_sid=') == 1
                  and row.startswith(' n150_') and row.endswith(' end\n'), 'damaged kernel frame')
         if row.startswith((' n150_final ', ' n150_platform_final ', ' n150_cleanup_final ',
-                           ' n150_submission ', ' n150_cold ')):
+                           ' n150_submission ', ' n150_cold ', ' n150_csb ')):
             rows.append(row[6:-5])
+    csb = rows.pop() if rows and rows[-1].startswith('csb ') else ''
     cold = rows.pop() if rows and rows[-1].startswith('cold ') else ''
     _require(len(rows) == 4, 'incomplete or duplicate kernel refusal')
     final, platform, cleanup, submission = rows
@@ -492,9 +493,9 @@ def kernel_refusal(log, sid=None):
     fields = submission.removeprefix('submission ')
     _submission(fields, dict(submitted_mask=submitted, verified_mask=verified, candidate_execution=state),
                 dict(dma_transition=dma))
-    _validate_cold(cold, submission)
+    _validate_cold(cold, submission, csb)
     # Export only validated fields. No raw syslog prefixes or unrelated rows.
-    return f'kernel_refusal sid={sid} outcome={state} {fields} dma={dma} cleanup={result}' + (' ' + cold if cold else '')
+    return f'kernel_refusal sid={sid} outcome={state} {fields} dma={dma} cleanup={result}' + (' ' + cold if cold else '') + (' ' + csb if csb else '')
 
 
 def _stats(record):
@@ -636,7 +637,9 @@ def _placement(prepare, windows, grant, ranges, job, proof_index, scan4=None):
                  'insufficient GGTT grant or return proof')
 
 
-def _validate_cold(cold, submission):
+def _validate_cold(cold, submission, csb=''):
+    extended = bool(cold and cold.endswith(' v=14'))
+    _require(extended == bool(csb), 'unpaired CSB telemetry')
     # Capture.Engine can precede the snapshot or follow it on a second
     # register sample. All activation checks require a saved cursor.
     legacy = submission and submission.startswith('submission mode=legacy ')
@@ -646,14 +649,45 @@ def _validate_cold(cold, submission):
         _require(not captured and not (submission and submission.startswith('submission mode=leg_')),
                  'missing adoption sample')
         return
-    lo, hi, _, _ = _match(r'cold csb_lo=(\d+) csb_hi=(\d+) eq_invalid=([01]) mask_all=([01])', cold)
+    lo, hi, eq, _ = _match(r'cold csb_lo=(\d+) csb_hi=(\d+) eq_invalid=([01]) mask_all=([01])', cold.removesuffix(' v=14'))
     low, high = _number(lo, 255), _number(hi, 255)
     _require(submission and submission.startswith('submission mode=leg'), 'unexpected cold sample')
     if legacy:
         _require(captured or submission.endswith('.capture.engine'), 'unreachable cold sample')
+    raw = low + 256 * high
+    init = submission.startswith('submission mode=leg_init ')
     if low != high or low >= 12:
-        _require(submission.startswith('submission mode=legacy ')
-                 and submission.endswith(('.capture.hws', '.capture.csb')), 'invalid CSB on adopted engine')
+        _require((legacy and submission.endswith(('.capture.hws', '.capture.csb')))
+                 or (raw in (7, 0x7007) and eq == '1' and (extended or legacy or init)),
+                 'invalid CSB on adopted engine')
+    if not extended:
+        return
+    _require(not legacy, 'seed without mode change')
+    sample = _match('csb ' + ' '.join(key + r'=(\d+)' for key in
+        'raw seed bind load done tail stop exit mask'.split()), csb)
+    absent = 65536
+    entry, seed, bind, load, done, tail, stop, exit_value, mask = [
+        _number(n, absent) for n in sample]
+    _require(raw == entry and seed < absent, 'invalid CSB snapshot')
+    if init:
+        _require(all(v == absent for v in (bind, load, done, tail, stop, exit_value, mask)),
+                 'binding before adoption')
+        return
+    _require(seed in (11, 0xb0b) or (raw == 0x7007 and seed in (0x700b, 0x7b0b)),
+             'invalid CSB seed')
+    fields = dict(x.split('=') for x in submission.split()[1:])
+    if fields['words'] != '0' or fields['attempt'] == '1' or fields['mode'].startswith('leg_ok'):
+        _require(bind == seed and mask < absent, 'missing private HWSP')
+    if fields['attempt'] == '1':
+        _require(load == seed, 'unseeded LOAD')
+    else:
+        _require(done == tail == absent, 'unexpected CSB retirement')
+    if fields['mode'].startswith('leg_ok'):
+        _require(exit_value == seed, 'incomplete CSB release')
+        if fields['retired'] == '1':
+            _require(done == stop == seed - 10 and tail == 1, 'invalid completed CSB')
+        else:
+            _require(stop == seed, 'invalid cancelled CSB')
 
 
 def _compare_syslog(log, tag, panel, expected):
@@ -696,9 +730,12 @@ def validate_session_bundle(report, early, route, syslog=None):
     submission = _submission_row(main, sid.partition('=')[2], job, v3)
     events = [submission] if submission else []
     cold = _one(trace, 'cold ', required=False)
-    _validate_cold(cold, submission)
+    csb = _one(trace, 'csb ', required=False)
+    _validate_cold(cold, submission, csb)
     if cold:
         events.append(cold)
+    if csb:
+        events.append(csb)
     outcome = {'BLOCKED': 1, 'HARDWARE_PASSED': 3, 'FAILED': 4, 'QUARANTINED': 5}[job['candidate_execution']]
     success = outcome == 3
     images = [s for s in trace if s.startswith('app_server_image=')]

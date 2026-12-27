@@ -279,8 +279,14 @@ void emitFinal()
 			prefix,N150_SUBMISSION_VALUES(p.submission));
 	if (tagged && (p.coldSnapshot&(1u<<16))) {
 		const unsigned v=unsigned(p.coldSnapshot);
-		dprintf("%sn150_cold csb_lo=%u csb_hi=%u eq_invalid=%u mask_all=%u end\n",
-			prefix,v&255u,(v>>8)&255u,(v>>17)&1u,(v>>18)&1u);
+		const auto& c=p.csb;
+		const bool seeded=c.seed!=CsbSamples::none;
+		dprintf("%sn150_cold csb_lo=%u csb_hi=%u eq_invalid=%u mask_all=%u%s end\n",
+			prefix,v&255u,(v>>8)&255u,(v>>17)&1u,(v>>18)&1u,seeded ? " v=14":"");
+		if (seeded)
+			dprintf("%sn150_csb raw=%u seed=%u bind=%u load=%u done=%u tail=%u stop=%u exit=%u mask=%u end\n",
+				prefix,v&65535u,unsigned(c.seed),unsigned(c.bind),unsigned(c.load),unsigned(c.done),
+				unsigned(c.tail),unsigned(c.stop),unsigned(c.exit),unsigned(c.mask));
 	}
 	const auto& m=t.times;
 	dprintf("%sn150_timing start_us=%llu prepare_us=%llu submit_us=%llu poll_us=%llu "

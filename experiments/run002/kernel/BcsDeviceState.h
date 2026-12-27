@@ -80,9 +80,12 @@ struct BcsOriginal {
 	uint32_t entryMask=0;
 	// Diagnostic only. Neither an MMIO pointer nor a second authority.
 	// Retain the first CSB cursor even if capture rejects it.
+	// After seedSample the live cursor is the acknowledged working
+	// value. No transition back to firmware Legacy is permitted.
+	static constexpr uint32_t seedSample=1u<<19;
 	uint32_t coldSnapshot=0;
 	Adoption adoption=None;
-	enum SwitchFailure : uint32_t { NoFailure, NoAck, Status, Ring, Revoked, Preimage };
+	enum SwitchFailure : uint32_t { NoFailure, NoAck, Status, Ring, Revoked, Preimage, Expired };
 	SwitchFailure switchFailure=NoFailure;
 	bool reject(Phase phase,Fault why) const {
 		if (!fault) fault=10*phase+why;
@@ -101,6 +104,13 @@ struct BcsOriginal {
 			if (read(0x22510+4*i)!=sq[i]) return reject(phase,Sq);
 		return true;
 	}
+};
+
+// Observation only. 65536 distinguishes absence from a real all-ones
+// sample. No live register reads are made by the deferred reporter.
+struct CsbSamples {
+	static constexpr uint32_t none=65536;
+	uint32_t seed=none,bind=none,load=none,done=none,tail=none,stop=none,exit=none,mask=none;
 };
 
 struct BcsReturn {

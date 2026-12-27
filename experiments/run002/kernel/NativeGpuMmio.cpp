@@ -840,10 +840,13 @@ bool NativeGpuMmio::checkBinding(Trace::Stage where,bool pristine,bool refresh)
 	const auto registers=[&] {
 		if (b[0x80/4]!=fPlan.hwsp.offset
 			|| (fLegacy.epoch && b[0x98/4]!=UINT32_MAX)) return reject(Trace::Hwsp);
-		const auto cursor=b[0x3a0/4];
-		if ((cursor&255)>=kCsbEntries || ((cursor>>8)&255)>=kCsbEntries
-			|| (pristine ? (cursor&0xffff)!=(kColdCsbTail|(kColdCsbTail<<8))
-				: (cursor&255)!=1 || (cursor&0xffff)!=fParkCursor))
+		const auto cursor=b[0x3a0/4]&0xffff;
+		if (where==Trace::BeforeLoad) fCsbSamples.load=cursor;
+		if (where==Trace::Park) fCsbSamples.stop=cursor;
+		if (where==Trace::Retirement) fCsbSamples.done=cursor;
+		const auto seed=fLegacy.epoch ? fHwsp.savedCursor():CsbCursor::reset;
+		if (pristine ? cursor!=seed
+			: cursor!=CsbCursor::completed(seed) || cursor!=fParkCursor)
 			return reject(Trace::Csb);
 		return true;
 	};
@@ -854,6 +857,7 @@ bool NativeGpuMmio::checkBinding(Trace::Stage where,bool pristine,bool refresh)
 		const auto* hw=reinterpret_cast<const volatile uint32_t*>(csb);
 		const auto* evidence=reinterpret_cast<const volatile uint32_t*>(fGlobal[2].cpu);
 		if (hw[kCsbTailOffset/4]!=kColdCsbTail) return reject(Trace::Csb);
+		csbReadBarrier();
 		for (unsigned i=0;i<kCsbEntries;++i)
 			if (csb[kCsbRingOffset/8+i]!=UINT64_MAX) return reject(Trace::Csb);
 		if (hw[kCsbTailOffset/4]!=kColdCsbTail) return reject(Trace::Csb);
@@ -1055,7 +1059,7 @@ bool NativeGpuMmio::confirmPark(const BcsReturn& r)
 	BcsDeviceState state{};
 	if (!returnStopped() || !engineState(state)) return false;
 	snapshot(state);
-	if (fWithdrawn) fParkCursor=kColdCsbTail|(kColdCsbTail<<8);
+	if (fWithdrawn) fParkCursor=fLegacy.epoch ? fHwsp.savedCursor():CsbCursor::reset;
 	return stagedIntact("pte_retirement") && checkBinding(Trace::Park,fWithdrawn)
 		&& (!fProvider->neighbours || fProvider->neighbours(fEpoch))
 		&& restoreSq() && returnStopped();
@@ -1086,8 +1090,8 @@ bool NativeGpuMmio::bcsWrite(void* c,uint32_t reg,uint32_t v)
 	if (reg==0x22080) {
 		if (v&4095) return false;
 	} else if (reg==0x223a0) {
-		const unsigned lower=v&255,upper=(v>>8)&255;
-		if ((v>>16)!=0xffff || lower!=upper || lower>=kCsbEntries) return false;
+		if ((v>>16)!=0xffff || !CsbCursor::matched(v&0xffff)
+			|| (d.fLegacy.epoch && v!=CsbCursor::command)) return false;
 	} else return false;
 	if (!bcsIdle(c)) return false;
 	return d.guarded(d.fDetaching,[&] {
@@ -1120,8 +1124,8 @@ bool NativeGpuMmio::bcsWrite(void* c,uint32_t reg,uint32_t v)
 			if (d.fHwsp.savedCursor()!=image->cursor) return image->reject(phase,O::Csb);
 			const bool hwsBound=d.fHwsWritten && (!d.fDetaching || reg==0x22080);
 			const auto hws=hwsBound ? d.fPlan.hwsp.offset : d.fHwsp.savedHws();
-			const auto cursor=d.fParkedReturn ? d.fParkCursor : d.fCursorWritten
-				? kColdCsbTail|(kColdCsbTail<<8) : d.fHwsp.savedCursor();
+			const auto cursor=d.fParkedReturn ? d.fParkCursor : d.fCursorWritten && !d.fLegacy.epoch
+				? CsbCursor::reset : d.fHwsp.savedCursor();
 			if (b[0x80/4]!=hws || (d.fLegacy.epoch && b[0x98/4]!=UINT32_MAX))
 				return image->reject(phase,O::Hws);
 			if ((b[0x3a0/4]&0xffff)!=cursor) return image->reject(phase,O::Csb);
@@ -1131,7 +1135,12 @@ bool NativeGpuMmio::bcsWrite(void* c,uint32_t reg,uint32_t v)
 			*word=v;
 		}
 		const uint32_t posted=*word;
-		return posted!=UINT32_MAX && (posted&mask)==(v&mask) && bcsIdle(c);
+		if (reg==0x223a0) {
+			auto& sample=d.fDetaching ? d.fCsbSamples.exit:d.fCsbSamples.bind;
+			sample=posted&0xffff;
+		}
+		const auto expect=reg==0x223a0 && d.fLegacy.epoch ? d.fHwsp.savedCursor():(v&mask);
+		return posted!=UINT32_MAX && (posted&mask)==expect && bcsIdle(c);
 	});
 }
 bool NativeGpuMmio::bindEngine(uint32_t tail)
@@ -1142,6 +1151,15 @@ bool NativeGpuMmio::bindEngine(uint32_t tail)
 		if (!tail || tail>=4096 || (tail&7) || !fReturn.before.same(ring())) return false;
 		fReturn.start=uint32_t(fPlan.ring.offset);
 		fReturn.tail=tail;
+	}
+	if (fLegacy.epoch) {
+		if (!fManaged || !fImage || fImage->adoption!=BcsOriginal::Confirmed
+			|| !(fImage->coldSnapshot&BcsOriginal::seedSample)
+			|| !preimage(BcsOriginal::Bind)) return false;
+		// Read-only. This is separate from HWSTAM. Keep the low 16
+		// bits to diagnose suppressed context reports on this stepping.
+		fCsbSamples.mask=static_cast<const volatile uint32_t*>(fRegs)[0x218/4]&0xffff;
+		return fHwsp.bind(fPlan.hwsp.offset,fImage->cursor,fImage->coldSnapshot&0xffff);
 	}
 	return fHwsp.bind(fPlan.hwsp.offset);
 }

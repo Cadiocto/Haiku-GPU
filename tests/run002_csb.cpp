@@ -10,6 +10,27 @@ int main()
 	const auto activate=1ULL|(3ULL<<3)|(27ULL<<15)|(0x7ffULL<<47);
 	const auto away=(3ULL<<3)|(0x7ffULL<<15)|(27ULL<<47);
 	auto* p=reinterpret_cast<uint32_t*>(page);
+	for (unsigned raw=0;raw<65536;++raw) {
+		const bool matched=raw/256<12 && raw%256==raw/256;
+		assert(CsbCursor::capture(raw,true,true)==(matched || raw==28679 || raw==7));
+		assert(CsbCursor::capture(raw,true,false)==matched);
+		assert(CsbCursor::capture(raw,false,true)==matched);
+		assert(CsbCursor::seeded(raw,0x7007)==(raw==11 || raw==2827 || raw==28683 || raw==31499));
+		assert(CsbCursor::seeded(raw,7)==(raw==11 || raw==2827));
+	}
+	for (unsigned part=0;part<4;++part) {
+		BcsCsb csb;
+		assert(csb.arm(page,t));
+		p[kCsbTailOffset/4]=1;
+		page[kCsbRingOffset/8]=activate;
+		page[kCsbRingOffset/8+1]=away;
+		auto& half=p[kCsbRingOffset/4+part];
+		const auto saved=half;
+		half=UINT32_MAX;
+		assert(csb.observe(page,t)==BcsCsb::Result::Pending);
+		half=saved;
+		assert(csb.observe(page,t)==BcsCsb::Result::SwitchedAway);
+	}
 	for (unsigned fault=0;fault<9+kCsbEntries-2;++fault) {
 		BcsCsb csb;
 		assert(csb.arm(page,t));

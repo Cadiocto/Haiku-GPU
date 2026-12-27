@@ -45,7 +45,7 @@ static void witness(Point p)
 	seen|=1u<<p;
 	assert(bound && f.entered && !f.released && f.display && f.power && f.pictureLive);
 	assert(ggttClear==(p<Pte7 ? unsigned(p):7u) && guard11::restored());
-	assert(reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==ringTest::entryCursor);
+	assert(reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==ringTest::parkedCursor());
 	assert((reg(0x2209c)&0x300)==(p==AfterStop && !ringTest::initialStop() ? 0x200u:0x300u));
 	if (p!=target) return;
 	assert(!injected && !reg(0x22550));
@@ -90,7 +90,7 @@ static void observe(bool storeGuard)
 		bound=true;
 		return;
 	}
-	if (!bound || reg(0x22080)!=0x24000 || (reg(0x223a0)&0xffff)!=entryCursor) return;
+	if (!bound || reg(0x22080)!=0x24000 || (reg(0x223a0)&0xffff)!=parkedCursor()) return;
 	// The binder posts HWS then CSB. The next accepted recovery pin
 	// is inside the first actual PTE write. Repeat for each remaining
 	// word, then sample the posted seventh before the VT-d handoff.

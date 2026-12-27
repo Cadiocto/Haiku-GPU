@@ -24,6 +24,7 @@ struct PrepareDiagnostic {
 	BootReceipt receipt{};
 	SubmissionTrace submission{};
 	uint32_t coldSnapshot=0;
+	CsbSamples csb{};
 	// Only the kernel issuer can attest the grant. Cross-check the
 	// independently counted LOAD/restore before the owner can disappear.
 	bool matchesGrant(const GgttOffer& o,unsigned limit) const {

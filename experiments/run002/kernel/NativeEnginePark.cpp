@@ -149,7 +149,7 @@ bool NativeEnginePark::saveOriginal(uint64_t e)
 		fImage.coldSnapshot=next.coldSnapshot;
 	}
 	if (next.hws&4095) return fImage.reject(O::Capture,O::Hws);
-	if ((next.cursor&255)>=kCsbEntries || (next.cursor&255)!=(next.cursor>>8))
+	if (!CsbCursor::capture(next.cursor,cold,next.status&1))
 		return fImage.reject(O::Capture,O::Csb);
 	for (unsigned i=0;i<16;++i) {
 		next.sq[i]=read(0x22510+4*i);
@@ -177,7 +177,7 @@ bool NativeEnginePark::adopt(BcsOriginal& image)
 {
 	using O=BcsOriginal;
 	constexpr uint32_t reg=0x2229c,enable=8;
-	volatile uint32_t *mode=nullptr,*mask=nullptr;
+	volatile uint32_t *mode=nullptr,*mask=nullptr,*csb=nullptr;
 	for (unsigned i=0;i<fCount;++i) {
 		const Page& p=fPages[i];
 		unsigned index=0;
@@ -185,10 +185,11 @@ bool NativeEnginePark::adopt(BcsOriginal& image)
 			&& nativeMmioDwordIndex(p.offset,reg,B_PAGE_SIZE,index)) {
 			mode=p.words+index;
 			if (nativeMmioDwordIndex(p.offset,0x22098,B_PAGE_SIZE,index)) mask=p.words+index;
+			if (nativeMmioDwordIndex(p.offset,0x223a0,B_PAGE_SIZE,index)) csb=p.words+index;
 		}
 	}
 	ParkWait wait{fClock};
-	if (!mode || !mask || !wait.valid() || !held(true)) return false;
+	if (!mode || !mask || !csb || !wait.valid() || !held(true)) return false;
 	const auto unchanged=[&] {
 		const RingRegisters r{read(0x22038),read(0x22034),read(0x22030),read(0x2203c)};
 		if (!image.ring.same(r)) { fImage.switchFailure=O::Ring; return false; }
@@ -246,8 +247,36 @@ bool NativeEnginePark::adopt(BcsOriginal& image)
 		if (!unchanged() || !held(true)) break;
 		const auto eq=read(0x22234);
 		if (eq==image.status) {
-			if (!wait.sample() || !held(true) || !unchanged()
-				|| read(reg)!=image.graphics || read(0x22234)!=eq || *mask!=UINT32_MAX) break;
+			// Exclusive cold adoption only. The firmware cursor was
+			// sampled before GFX_MODE and is still unchanged. Initialize
+			// the owner's baseline while all engines remain stopped.
+			const auto ready=[&] {
+				if (!wait.sample()) { fImage.switchFailure=O::Expired; return false; }
+				if (!held(true)) return false;
+				if (!fAdmit(fEpoch)) { fImage.switchFailure=O::Revoked; return false; }
+				if (!neighbours() || !unchanged()) return false;
+				if (read(reg)!=image.graphics) { fImage.switchFailure=O::NoAck; return false; }
+				if (read(0x22234)!=eq) return false;
+				const auto maskPost=*mask;
+				if (maskPost!=UINT32_MAX || (*csb&0xffff)!=image.cursor) {
+					fImage.switchFailure=O::Preimage;
+					return fImage.reject(O::Activate,maskPost!=UINT32_MAX ? O::Hws:O::Csb);
+				}
+				return true;
+			};
+			if (!ready()) break;
+			*csb=CsbCursor::command;
+			const uint32_t seed=*csb&0xffff;
+			fImage.cursor=seed;
+			fImage.coldSnapshot|=O::seedSample;
+			if (!CsbCursor::seeded(seed,image.cursor)) {
+				fImage.switchFailure=O::Preimage;
+				fLost=true;
+				return fImage.reject(O::Activate,O::Csb);
+			}
+			image.cursor=seed;
+			image.coldSnapshot|=O::seedSample;
+			if (!ready()) break;
 			return true;
 		}
 		if (eq!=image.entry.status || i+1==kPolls) break;

@@ -20,7 +20,8 @@ public:
 	explicit BcsPollingBinding(BcsPollingIo io) : fIo(io) {}
 	BcsPollingBinding(const BcsPollingBinding&)=delete;
 	BcsPollingBinding& operator=(const BcsPollingBinding&)=delete;
-	bool bind(uint64_t hwspGgtt);
+	// The optional seed must come from the stopped platform owner.
+	bool bind(uint64_t hwspGgtt,uint32_t seed=UINT32_MAX,uint32_t entry=UINT32_MAX);
 	bool restore(); // exceptional teardown still requires real idle/coherency proof
 	uint32_t savedHws() const { return fOldHws; }
 	uint32_t savedCursor() const { return fOldCursor; }
@@ -28,10 +29,10 @@ public:
 	bool retained() const { return fHwsAttempted || fCursorAttempted; }
 private:
 	bool read(uint32_t,uint32_t&);
-	bool writeAndCheck(uint32_t,uint32_t,uint32_t);
+	bool writeAndCheck(uint32_t,uint32_t,uint32_t,uint32_t);
 	const BcsPollingIo fIo;
 	uint32_t fOldHws=0,fOldCursor=0;
-	bool fHwsAttempted=false,fCursorAttempted=false,fInstalled=false;
+	bool fHwsAttempted=false,fCursorAttempted=false,fInstalled=false,fResident=false;
 };
 }
 #endif

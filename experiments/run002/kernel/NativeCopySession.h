@@ -53,6 +53,8 @@ public:
 			x.returnFault(image.fault);
 			if (x.mode==SubmissionTrace::Legacy) {
 				result.coldSnapshot=image.coldSnapshot;
+				result.csb=fMmio.fCsbSamples;
+				if (image.coldSnapshot&BcsOriginal::seedSample) result.csb.seed=image.cursor;
 				switch (image.adoption) {
 					case BcsOriginal::None:
 						if (image.fault) x.fail(SubmissionTrace::Admission,
@@ -63,7 +65,9 @@ public:
 						// No proof that the mode store took effect.
 						// Activation precedes any publication or cleanup.
 						x.stage=SubmissionTrace::Admission;
-						x.reason=image.switchFailure==BcsOriginal::Status ? SubmissionTrace::Queue
+						x.reason=image.switchFailure==BcsOriginal::Expired ? SubmissionTrace::Clock
+							: image.switchFailure==BcsOriginal::Revoked ? SubmissionTrace::Owner
+							: image.switchFailure==BcsOriginal::Status ? SubmissionTrace::Queue
 							: image.switchFailure==BcsOriginal::Ring ? SubmissionTrace::RingMode
 							: image.switchFailure==BcsOriginal::Preimage ? SubmissionTrace::Binding
 							: SubmissionTrace::ModeChanged;

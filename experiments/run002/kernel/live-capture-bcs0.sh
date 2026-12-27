@@ -248,7 +248,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				ring_start|ring_head|ring_tail|ring_control|ring_endpoint) [ "$ring" = 2 ] || return 1 ;;
 			esac
 			case "$mode:$stage:${fault-}:$reason" in
-				leg*:admission:activate.*:owner) [ "$mode" = legacy ] || return 1 ;;
+				leg*:admission:activate.*:owner|leg*:admission:activate.*:clock) [ "$mode" = legacy ] || [ "$mode" = leg_init ] || return 1 ;;
 				leg*:admission:activate.*:queue|leg*:admission:activate.*:ring_mode|leg*:admission:activate.*:binding|leg*:admission:activate.*:mode_changed)
 					[ "$mode" = leg_init ] || return 1 ;;
 			esac
@@ -270,7 +270,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					case "$v3_line" in *' dma_transition=NOT_STARTED '*) ;; *) return 1 ;; esac
 					case "$reason:${fault-}" in
 						binding:activate.hws|binding:activate.sq|binding:activate.csb) ;;
-						mode_changed:activate.engine|queue:activate.engine|ring_mode:activate.engine) ;;
+						mode_changed:activate.engine|queue:activate.engine|ring_mode:activate.engine|owner:activate.engine|clock:activate.engine) ;;
 						*) return 1 ;;
 					esac ;;
 				leg_exec)
@@ -528,7 +528,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				expected=$(n150_expect_final "$ledger_line") || return 1
 				n150_expect_views || return 1
 			fi
-			state=enter panel_rows=0 panel_problem=0 proof= submission= cold=
+			state=enter panel_rows=0 panel_problem=0 proof= submission= cold= csb=
 			rows= indices= returned= capture_row= count=0 v4=0 scan4=
 			while IFS= read -r line; do
 				case "$line" in
@@ -613,7 +613,14 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							*) return 1 ;;
 						esac
 						set -- $body
-						[ "$#" = 5 ] || return 1
+						ver=
+						if [ "$#" = 6 ] && [ "$6" = v=14 ]; then
+							case "$submission" in 'submission mode=leg_'*) ;; *) return 1 ;; esac
+							ver=' v=14'
+							state=csb
+						else
+							[ "$#" = 5 ] || return 1
+						fi
 						lo=${2#csb_lo=} hi=${3#csb_hi=} eq=${4#eq_invalid=} mask=${5#mask_all=}
 						for byte in "$lo" "$hi"; do
 							case "$byte" in ''|*[!0-9]*|0?*|????*) return 1 ;; esac
@@ -622,10 +629,55 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 						case "$eq:$mask" in [01]:[01]) ;; *) return 1 ;; esac
 						case "$submission" in
 							'submission mode=legacy '*.capture.csb|'submission mode=legacy '*.capture.hws) ;;
-							*) [ "$lo" = "$hi" ] && [ "$lo" -lt 12 ] || return 1 ;;
+							*) if [ "$lo" != "$hi" ] || [ "$lo" -ge 12 ]; then
+								case "$lo:$hi:$eq" in 7:0:1|7:112:1) ;; *) return 1 ;; esac
+								case "$submission" in
+									'submission mode=legacy '*|'submission mode=leg_init '*) ;;
+									*) [ -n "$ver" ] || return 1 ;;
+								esac
+							fi ;;
 						esac
-						cold="cold csb_lo=$lo csb_hi=$hi eq_invalid=$eq mask_all=$mask"
+						cold="cold csb_lo=$lo csb_hi=$hi eq_invalid=$eq mask_all=$mask$ver"
 						[ "n150_$cold" = "$body" ] || return 1 ;;
+					'n150_csb '*)
+						[ "$state" = csb ] && [ -z "$csb" ] || return 1
+						set -- $body
+						[ "$#" = 10 ] || return 1
+						raw=${2#raw=} seed=${3#seed=} bound_csb=${4#bind=} load_csb=${5#load=}
+						done_csb=${6#done=} tail_csb=${7#tail=} stop_csb=${8#stop=} exit_csb=${9#exit=} irq=${10#mask=}
+						for num in "$raw" "$seed" "$bound_csb" "$load_csb" "$done_csb" "$tail_csb" "$stop_csb" "$exit_csb" "$irq"; do
+							case "$num" in ''|*[!0-9]*|0?*|??????*) return 1 ;; esac
+							[ "$num" -le 65536 ] || return 1
+						done
+						[ "$raw" = "$((lo+256*hi))" ] && [ "$seed" -lt 65536 ] || return 1
+						case "$submission" in
+							'submission mode=leg_init '*)
+								for num in "$bound_csb" "$load_csb" "$done_csb" "$tail_csb" "$stop_csb" "$exit_csb" "$irq"; do
+									[ "$num" = 65536 ] || return 1
+								done ;;
+							*) case "$seed:$raw" in 11:*|2827:*|28683:28679|31499:28679) ;; *) return 1 ;; esac ;;
+						esac
+						case "$submission" in
+							*' words=0 attempt=0 '*) case "$submission" in
+								'submission mode=leg_ok'*) [ "$bound_csb" = "$seed" ] && [ "$irq" -lt 65536 ] || return 1 ;;
+							esac ;;
+							*) [ "$bound_csb" = "$seed" ] && [ "$irq" -lt 65536 ] || return 1 ;;
+						esac
+						case "$submission" in
+							*' attempt=1 '*) [ "$load_csb" = "$seed" ] || return 1 ;;
+							*) [ "$done_csb:$tail_csb" = 65536:65536 ] || return 1 ;;
+						esac
+						case "$submission" in
+							'submission mode=leg_ok'*)
+								[ "$exit_csb" = "$seed" ] || return 1
+								case "$submission" in
+									*' retired=1 '*) [ "$tail_csb" = 1 ] && [ "$done_csb" = "$((seed-10))" ] && [ "$stop_csb" = "$done_csb" ] || return 1 ;;
+									*) [ "$stop_csb" = "$seed" ] || return 1 ;;
+								esac ;;
+						esac
+						csb="csb raw=$raw seed=$seed bind=$bound_csb load=$load_csb done=$done_csb tail=$tail_csb stop=$stop_csb exit=$exit_csb mask=$irq"
+						[ "n150_$csb" = "$body" ] || return 1
+						state=timing ;;
 					'n150_timing '*)
 						[ "$state" = timing ] || return 1
 						case "$submission" in
@@ -699,6 +751,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				"${expected#n150_}" "$failure" "$prepare"
 			if [ -n "$submission" ]; then printf '%s\n' "$submission"; fi
 			if [ -n "$cold" ]; then printf '%s\n' "$cold"; fi
+			if [ -n "$csb" ]; then printf '%s\n' "$csb"; fi
 			printf '%s\n' "$timing"
 			if [ -n "$proof" ]; then printf '%s\n' "$proof"; fi
 			printf '%s\n' "$window_row" "grant $grant"

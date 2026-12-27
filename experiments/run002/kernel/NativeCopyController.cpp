@@ -68,7 +68,12 @@ JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 				: syncPinnedCpuPages(mem.global+1,2)
 					&& syncPinnedCpuPages(mem.privatePages+kCopyScratchPage,1+kBacking/kGpuPage)
 					&& syncPinnedCpuPages(mem.privatePages+kDestinationPage,kBacking/kGpuPage);
-			return ok && dma.stillUsable(dma.cookie);
+			if (!ok || !dma.stillUsable(dma.cookie)) return false;
+			if (!beforeGpu && owner.fMmio.fLegacy.epoch) {
+				const auto* h=reinterpret_cast<const volatile uint32_t*>(mem.global[1].cpu);
+				owner.fMmio.fCsbSamples.tail=h[kCsbTailOffset/4]&0xffff;
+			}
+			return true;
 		},[](void* c,uint64_t epoch) {
 			auto& owner=*static_cast<NativeCopyController*>(c);
 			// One full scanout walk at retirement, not every poll. Check

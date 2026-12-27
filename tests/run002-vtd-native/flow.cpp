@@ -181,12 +181,15 @@ static bool detachedTooEarly, clearedTooEarly, resumedTooEarly;
 static unsigned contexts, drains;
 static uint32_t entryCursor=0x303;
 static uint8_t* lateByte;
-static bool owner105;
+static bool owner105,owner107;
 static unsigned switchWrites;
-enum SwitchTest { SwitchNormal, EqReset, NoAck, StatusDrift, RingDrift, BindingDrift, BeforeChange, RevokeStop, MaskLost, CursorLost, CursorAtStop, RevokeClock, ColdInvalid, ColdMismatch, EqTimeout };
+enum SwitchTest { SwitchNormal, EqReset, NoAck, StatusDrift, RingDrift, BindingDrift, BeforeChange, RevokeStop, MaskLost, CursorLost, CursorAtStop, RevokeClock, ColdInvalid, ColdMismatch, EqTimeout,
+	SeedDeadline, SeedRevoke, SeedGuc, SeedMode, SeedStop, SeedHws, SeedCursor, SeedMask, SeedEq, SeedSq };
+static bool seededFault;
 static SwitchTest transition;
 static bool legacy() { return owner105 || trial==LegacyCleared || trial==LegacyValid; }
 static bool initialStop() { return trial==InitialStop || trial==InitialStopCleared; }
+static uint32_t parkedCursor() { return legacy() ? 0xb0bu:entryCursor; }
 static bool positive() { return trial==LegacyValid || trial==LegacyCleared || (trial>=OriginalModel && trial<=InitialStop) || trial==InitialStopCleared; }
 }
 namespace windows {
@@ -272,9 +275,13 @@ void setup()
 			assert(vaTest::target==30);
 			for (unsigned id=8;id<=30;++id) for (unsigned j=0;j<512;++j) {
 				const unsigned n=(id-8)*512+j;
-				const bool available=id==30 && (j<5 || (j>=7 && j<=397 && (j-7)%3==0));
+				const bool available=id==30 && (j<5 || (j>=7 && j<=(ringTest::owner107 ? 403u:397u) && (j-7)%3==0));
+				// For #107 all 253 non-present words were in window 30.
+				// Their actual payloads are unknown. Synthesize 115 LM vetoes
+				// outside the free slots, including neither the guard nor a run.
+				const bool veto=ringTest::owner107 ? id==30 && j>=5 && j<177 && !available : n<111;
 				vaTest::table[id][j]=(UINT64_C(0xb110000000001000)+n*4096)
-					| (available ? 0u : (n<111 ? 2u:1u));
+					| (available ? 0u : (veto ? 2u:1u));
 			}
 		}
 		if (vaTest::drift==vaTest::LostZero || vaTest::drift==vaTest::LostWithFreeGuard)
@@ -615,7 +622,7 @@ static void checkReturnOrder()
 	if (stopped && drains<3 && !(reg(0x2209c)&0x100)) resumedTooEarly=true;
 	if (!f.active) return;
 	const bool idleStop=(reg(0x2209c)&0x300)==0x300;
-	const bool detached=reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==entryCursor;
+	const bool detached=reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==parkedCursor();
 	if (reg(0x22080)==0x24000 && !idleStop) detachedTooEarly=true;
 	if (ggttClear && (!idleStop || !detached)) clearedTooEarly=true;
 	// Observe the disable request before the hardware model acknowledges it.
@@ -1110,6 +1117,25 @@ status_t vm_page_claim_range_inuse(uint64_t startPage,uint64_t length)
 }
 static void advancePair();
 int64_t system_time() {
+	if (ringTest::owner107 && !ringTest::seededFault && !ggttSet
+		&& ringTest::transition>=ringTest::SeedDeadline && reg(0x223a0)==0xffff0b0b) {
+		using namespace ringTest;
+		assert((reg(0x2229c)&8) && (reg(0x2209c)&0x300)==0x300);
+		seededFault=true;
+		switch (transition) {
+			case SeedDeadline: f.tick+=20001; break;
+			case SeedRevoke: panelRevoke(1); break;
+			case SeedGuc: reg(0xc000)=0; break;
+			case SeedMode: reg(0x2229c)=0; break;
+			case SeedStop: reg(0x2209c)=0x200; break;
+			case SeedHws: reg(0x22080)^=4096; break;
+			case SeedCursor: reg(0x223a0)^=256; break;
+			case SeedMask: reg(0x22098)=0; break;
+			case SeedEq: reg(0x22234)=4; break;
+			case SeedSq: reg(0x22510)=1; break;
+			default: assert(false);
+		}
+	}
 	guard11::tick();
 	// The mode write can post before EQ becomes invalid. No work
 	// may be published on a reset queue without that acknowledgement.
@@ -1763,7 +1789,7 @@ static void verifyReturn(int32_t rc,const n150_platform_status_v2& proof)
 		assert(contexts==3 && drains==3 && !f.dataLive && !f.slLive && !f.pictureLive);
 		assert(f.released && !f.power && !f.display && !f.oldViews && !f.registerViews);
 		assert(stopped && !detachedTooEarly && !clearedTooEarly && !resumedTooEarly);
-		assert(reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==entryCursor);
+		assert(reg(0x22080)==0x24000 && (reg(0x223a0)&0xffff)==parkedCursor());
 		assert(reg(0x2229c)==(transition==EqReset ? 0x408u:8u) && guard11::restored());
 		assert(reg(0x2209c)==(initialStop() ? 0x300u:0x200u));
 		// With the queue drained, no synthetic write clears RING_VALID.
@@ -1953,12 +1979,22 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		const bool switched=transition!=BeforeChange && !revoked && !capturedBad;
 		assert(switchWrites==unsigned(switched));
 		assert(actual->panel->nativeBcs==(transition!=BeforeChange));
-		assert(strstr(scan4Line,"z=0 np=247 p=11529 guard=23 deny=11617 same=0 run=1 free=136 "
-			"span=5 saved=7 change=0 miss=0 last=0 tail=0 "));
+		assert(strstr(scan4Line,owner107
+			? "z=0 np=253 p=11523 guard=23 deny=11615 same=0 run=1 free=138 span=5 saved=7 change=0 miss=0 last=0 tail=0 "
+			: "z=0 np=247 p=11529 guard=23 deny=11617 same=0 run=1 free=136 span=5 saved=7 change=0 miss=0 last=0 tail=0 "));
+		if (owner107) assert(strstr(preparation,"ggtt=leased checked=512 zero=0 occupied=512 "
+			"unstable=0 unavailable=0 longest=0 metadata=253"));
 		if (transition==CursorLost || transition==CursorAtStop) {
 			assert(loads==1 && publications==1 && ggttSet==7 && !ggttClear && !f.released);
 			assert(ledger.outcome==N150_QUARANTINED && proof.firstFailure);
 			assert(f.dataLive && f.slLive && f.power && !panelReturned());
+			panelClose(true);
+			return true;
+		}
+		if (transition>=SeedDeadline) {
+			assert(seededFault && !loads && !words && !publications && !ggttSet && !ggttClear);
+			assert(!f.commands && !f.active && !ledger.submitted && !ledger.verified && proof.firstFailure);
+			assert(ledger.outcome==N150_QUARANTINED && !f.released && f.dataLive && f.slLive);
 			panelClose(true);
 			return true;
 		}
@@ -2715,6 +2751,33 @@ int main()
 			assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
 			++count;
 		};
+		if (getenv("TL14_OWNER107")) {
+			// #107 defines the low 16 bits and the observed aggregate
+			// inventory. Addresses, SQ contents and acknowledgements
+			// are model inputs. No example is a physical result.
+			owner107=true;
+			for (auto cursor:{0x7007u,0x0007u,0x0707u}) {
+				entryCursor=cursor;
+				for (auto mode:{LegacyValid,LegacyCleared,InitialStop,InitialStopCleared})
+					one(mode,SwitchNormal,nullptr,0);
+			}
+			entryCursor=0x7007;
+			for (auto state:{NoAck,StatusDrift,RingDrift,BindingDrift,RevokeStop,
+					MaskLost,CursorLost,CursorAtStop,RevokeClock,ColdInvalid,ColdMismatch})
+				one(LegacyValid,state,nullptr,0);
+			for (auto mode:{MissingCsb,OtherTag,NoNewQueue,CsbDrift,CopyDrift,FillDrift})
+				one(mode,SwitchNormal,nullptr,0);
+			for (unsigned i=0;i<5;++i) {
+				one(LegacyValid,SwitchNormal,&return12::cancel,i);
+				one(LegacyValid,SwitchNormal,&return12::lost,i);
+			}
+			for (auto state:{SeedDeadline,SeedRevoke,SeedGuc,SeedMode,SeedStop,SeedHws,
+					SeedCursor,SeedMask,SeedEq,SeedSq})
+				one(LegacyValid,state,nullptr,0);
+			assert(count==49);
+			printf("PASS TL14 %u owner107 and control sessions\n",count);
+			return 0;
+		}
 		if (getenv("TL13_WAIT")) {
 			const guard11::Sample checks[]={{"late_wait",guard11::LateWait},
 				{"late_owner",guard11::LateOwner},{"late_sq",guard11::LateSq},

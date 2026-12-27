@@ -118,7 +118,8 @@ inline bool n150_valid_submission(const n150_submission_record& r)
 	// an uncertain write are different outcomes, even before any PTE.
 	if ((x.mode==T::Legacy || x.mode>=T::LegacyIssued) && x.stage==T::Admission
 		&& x.returnCode()/10==9) {
-		if (x.reason==T::Owner && x.mode!=T::Legacy) return false;
+		if ((x.reason==T::Owner || x.reason==T::Clock)
+			&& x.mode!=T::Legacy && x.mode!=T::LegacyIssued) return false;
 		if ((x.reason==T::Queue || x.reason==T::RingMode || x.reason==T::Binding
 			|| x.reason==T::ModeChanged) && x.mode!=T::LegacyIssued) return false;
 	}
@@ -130,7 +131,7 @@ inline bool n150_valid_submission(const n150_submission_record& r)
 			|| x.returnCode()/10!=9 || job.outcome!=N150_QUARANTINED
 			|| (x.reason==T::Binding ? (x.returnCode()<92 || x.returnCode()>94)
 				: x.returnCode()!=95 || (x.reason!=T::ModeChanged
-					&& x.reason!=T::Queue && x.reason!=T::RingMode))))
+					&& x.reason!=T::Queue && x.reason!=T::RingMode && x.reason!=T::Owner && x.reason!=T::Clock))))
 		|| (x.mode==T::LegacyExec && job.outcome==N150_BLOCKED)
 		|| (x.closedLegacy() && (x.installed!=7 || x.restored!=7 || !x.sqRestored
 			|| !(x.retired || x.cancelled) || (x.mode==T::LegacyClosed1 && !x.retired)))
