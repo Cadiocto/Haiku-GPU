@@ -1,0 +1,14 @@
++ git init -q ffmpeg
++ git -C ffmpeg -c http.sslcainfo=/opt/codex/browser-runtime/acs-proxy-ca-bundle.pem fetch -q --depth=1 https://github.com/FFmpeg/FFmpeg.git a44ab44236a99ae26594fb3e14fe0c956210673d
++ git -C ffmpeg checkout -q --detach a44ab44236a99ae26594fb3e14fe0c956210673d
+++ git -C ffmpeg rev-parse HEAD
++ test a44ab44236a99ae26594fb3e14fe0c956210673d = a44ab44236a99ae26594fb3e14fe0c956210673d
++ cd ffmpeg
++ ./configure --disable-x86asm --disable-everything --disable-programs --disable-autodetect --disable-network --disable-doc --disable-debug --disable-stripping
++ cd ..
++ mkdir -p tmp11/sdk/develop/headers
++ cp -R ffmpeg/libavcodec ffmpeg/libavutil ffmpeg/libavformat ffmpeg/libavfilter ffmpeg/libavdevice tmp11/sdk/develop/headers/
++ bash exact/experiments/run002/media/test-vaapi.sh tmp11/sdk
+PASS: optional VAAPI adapter, stock-absent backend, release on failure, four supported codec negotiation paths (no device)
++ bash exact/experiments/run002/media/test-video-pump.sh tmp11/sdk
+PASS: packet preserved on EAGAIN, single drain/null packet, codec failures and bounded no-progress

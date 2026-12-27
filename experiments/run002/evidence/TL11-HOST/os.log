@@ -1,0 +1,7 @@
++ git init -q os
++ git -C os -c http.sslcainfo=/opt/codex/browser-runtime/acs-proxy-ca-bundle.pem fetch -q --depth=1 https://github.com/RenkuOS/Source.git 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
++ git -C os checkout -q --detach 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+++ git -C os rev-parse HEAD
++ test 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d = 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
++ bash exact/experiments/run002/media/test-frame-publication.sh os
+PASS: native Media Kit methods with mock FFmpeg: only a complete decoded/converted frame is published

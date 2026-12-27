@@ -1,0 +1,4 @@
++ python3 -B review11/checks/sessions.py exact log11/bcs-exact-va --full
+submit 812 Linux model only Counter({'QUARANTINED': 780, 'FAILED': 20, 'HARDWARE_PASSED': 8, 'BLOCKED': 4})
+return 133 Linux model only Counter({'FAILED': 84, 'QUARANTINED': 25, 'HARDWARE_PASSED': 20, 'BLOCKED': 4})
+PASS all kernel rejections, no positive hardware verdict from kernel-only output

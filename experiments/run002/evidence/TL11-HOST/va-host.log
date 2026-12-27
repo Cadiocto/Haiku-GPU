@@ -1,0 +1,3 @@
++ bash exact/experiments/run002/media/libva/stage.sh os va
++ bash exact/experiments/run002/media/libva/test-host.sh os/src/libs/n150_va
+va_core=PASS va_api=1.22.0 backend=not_selected gpu_decode=not_tested
