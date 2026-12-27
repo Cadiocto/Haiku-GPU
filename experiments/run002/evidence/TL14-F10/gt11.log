@@ -1,0 +1,26 @@
+compiling tests/run002-vtd-native/flow.cpp
+compiling experiments/run002/kernel/NativeGpuMmio.cpp
+TL14_GT case=control signal=00000000 cleared=0 rounds=2 switches=1 words=4 loads=1 copy=1 fill=1 verified=3 pte=7/7 released=1 outcome=3
+TL14_GT case=prior signal=5a000201 cleared=0 rounds=0 switches=0 words=0 loads=0 copy=0 fill=0 verified=0 pte=0/0 released=1 outcome=1
+TL14_GT case=unavailable_entry signal=ffffffff cleared=0 rounds=0 switches=0 words=0 loads=0 copy=0 fill=0 verified=0 pte=0/0 released=1 outcome=1
+TL14_GT case=no_valid signal=fffffffe cleared=0 rounds=2 switches=1 words=4 loads=1 copy=1 fill=1 verified=3 pte=7/7 released=1 outcome=3
+TL14_GT case=between_resets signal=5a000501 cleared=0 rounds=1 switches=0 words=0 loads=0 copy=0 fill=0 verified=0 pte=0/0 released=0 outcome=5
+TL14_GT case=mode signal=5a000601 cleared=0 rounds=2 switches=1 words=0 loads=0 copy=0 fill=0 verified=0 pte=0/0 released=0 outcome=5
+TL14_GT case=first_word signal=5a000701 cleared=0 rounds=2 switches=1 words=0 loads=0 copy=0 fill=0 verified=0 pte=7/0 released=0 outcome=5
+TL14_GT case=descriptor signal=5a000801 cleared=0 rounds=2 switches=1 words=2 loads=0 copy=0 fill=0 verified=0 pte=7/0 released=0 outcome=5
+TL14_GT case=before_load signal=5a000901 cleared=0 rounds=2 switches=1 words=4 loads=0 copy=0 fill=0 verified=0 pte=7/0 released=0 outcome=5
+TL14_GT case=pulse signal=5a000a01 cleared=1 rounds=2 switches=1 words=4 loads=0 copy=0 fill=0 verified=0 pte=7/0 released=0 outcome=5
+TL14_GT case=after_load signal=5a000b01 cleared=0 rounds=2 switches=1 words=4 loads=1 copy=1 fill=1 verified=0 pte=7/0 released=0 outcome=5
+TL14_GT case=unavailable_after signal=ffffffff cleared=0 rounds=2 switches=1 words=4 loads=1 copy=1 fill=1 verified=0 pte=7/0 released=0 outcome=5
+TL14_GT case=stop signal=5a000d01 cleared=0 rounds=2 switches=1 words=4 loads=1 copy=1 fill=1 verified=0 pte=7/0 released=0 outcome=5
+TL14_GT case=return3 signal=5a000e01 cleared=0 rounds=2 switches=1 words=4 loads=1 copy=1 fill=1 verified=0 pte=7/3 released=0 outcome=5
+TL14_GT case=return7 signal=5a000f01 cleared=0 rounds=2 switches=1 words=4 loads=1 copy=1 fill=1 verified=0 pte=7/7 released=0 outcome=5
+TL14_GT case=bad_copy signal=00000000 cleared=0 rounds=2 switches=1 words=4 loads=1 copy=1 fill=1 verified=2 pte=7/7 released=1 outcome=4
+TL14_GT case=bad_fill signal=00000000 cleared=0 rounds=2 switches=1 words=4 loads=1 copy=1 fill=1 verified=1 pte=7/7 released=1 outcome=4
+TL14_GT case=cancel signal=00000000 cleared=0 rounds=2 switches=1 words=4 loads=0 copy=0 fill=0 verified=0 pte=7/7 released=1 outcome=4
+TL14_GT case=resumed signal=5a001301 cleared=0 rounds=2 switches=1 words=4 loads=1 copy=1 fill=1 verified=0 pte=7/7 released=0 outcome=5
+TL14_GT case=cache signal=5a001401 cleared=0 rounds=2 switches=1 words=4 loads=1 copy=1 fill=1 verified=3 pte=7/7 released=0 outcome=5
+TL14_GT case=power signal=5a001501 cleared=0 rounds=2 switches=1 words=4 loads=1 copy=1 fill=1 verified=3 pte=7/7 released=0 outcome=5
+TL14_GT case=pre_bind signal=5a001601 cleared=0 rounds=2 switches=1 words=0 loads=0 copy=0 fill=0 verified=0 pte=0/0 released=0 outcome=5
+TL14_GT case=post_resume signal=5a001701 cleared=0 rounds=2 switches=1 words=0 loads=0 copy=0 fill=0 verified=0 pte=0/0 released=0 outcome=5
+PASS TL14 GT 23 Linux model sessions, no target execution

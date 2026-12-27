@@ -1,0 +1,2 @@
+PASS TL14 GT 23 joined Linux fault and control sessions
+PASS TL14 GT shell, bundle and kernel-only controls, 17 accepted, 137 damaged or contradictory samples rejected, Linux model only

@@ -1,0 +1,13 @@
+PASS TL14 75 owner107 and control sessions
+PASS TL14 75 sessions, 12 positive, 5 clean cancellations, 51 retained, 10 post-seed failures, 28 corrupt reports rejected, Linux model only
+MODEL 0x7007 missing-csb sh_complete=False bundle=rejected
+MODEL 0x7007 missing-extension sh_complete=False bundle=rejected
+MODEL 0x7007 missing-both sh_complete=False bundle=rejected
+MODEL 0x7 missing-csb sh_complete=False bundle=rejected
+MODEL 0x7 missing-extension sh_complete=False bundle=rejected
+MODEL 0x7 missing-both sh_complete=False bundle=rejected
+MODEL 0x707 missing-csb sh_complete=False bundle=rejected
+MODEL 0x707 missing-extension sh_complete=False bundle=rejected
+MODEL 0x707 missing-both sh_complete=False bundle=rejected
+TL14 expected. Historical compatibility requires a separate version signal. Cases to resolve: 0
+PASS TL14 version, build and SID, model only, 3 positive, 1 negative controls and 124 loss/mixing checks
