@@ -21,6 +21,8 @@ template<size_t N> uint32_t wordAt(const uint32_t(&src)[N],unsigned i)
 {
 	return i<N ? src[i] : 0;
 }
+// Only the one fixed PPGTT batch has a qualified packet image here.
+constexpr uint32_t kRingPacket[]{0x04000001,0x18800101,uint32_t(kRcsBase),0,0x04000000,0};
 bool contextImage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint64_t batchVa,
 	const DmaPage (&g)[kRcsGlobalPages],const DmaPage (&vm)[kRcsVmPages],bool verify)
 {
@@ -41,7 +43,6 @@ bool contextImage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint64_t
 	}
 	// MI_ARB_ON_OFF enables arbitration around the fixed PPGTT batch.
 	// The final disable and NOOP leave a qword-aligned tail.
-	const uint32_t packet[]{0x04000001,0x18800101,uint32_t(batchVa),0,0x04000000,0};
 	uint32_t regs[0xba]{};
 	constexpr uint32_t first[]{0x244,0x034,0x030,0x038,0x03c,0x168,0x140,0x110,
 		0x1c0,0x1c4,0x1c8,0x180,0x2b4};
@@ -60,7 +61,7 @@ bool contextImage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint64_t
 	regGroup(regs,0x51,0x11081065,other);
 	regs[0xb9]=0x05000001;
 	regs[3]=0x00090009;
-	regs[7]=sizeof(packet);
+	regs[7]=sizeof(kRingPacket);
 	regs[9]=uint32_t(ring.offset);
 	regs[11]=1;
 	regs[0x31]=uint32_t(vm[0].dma>>32);
@@ -86,7 +87,7 @@ bool contextImage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint64_t
 		auto* data=reinterpret_cast<uint32_t*>(g[i].cpu);
 		for (unsigned j=0;j<kGpuPage/4;++j) {
 			uint32_t expected=0;
-			if (i==0) expected=wordAt(packet,j);
+			if (i==0) expected=wordAt(kRingPacket,j);
 			if (i==2) expected=wordAt(regs,j);
 			if (i==15) expected=j<512 ? wordAt(commands,j) : wordAt(predicate,j-512);
 			if (i==16 && !j) expected=0x05000000;
@@ -102,6 +103,15 @@ bool buildRcsContext(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint6
 	const DmaPage (&g)[kRcsGlobalPages],const DmaPage (&vm)[kRcsVmPages])
 {
 	return contextImage(p,ring,ctx,batchVa,g,vm,false);
+}
+
+bool validateRcsRing(const DmaPage& ring)
+{
+	if (!available(ring)) return false;
+	const auto* words=reinterpret_cast<const volatile uint32_t*>(ring.cpu);
+	for (unsigned j=0;j<kGpuPage/4;++j)
+		if (words[j]!=wordAt(kRingPacket,j)) return false;
+	return true;
 }
 
 bool validateRcsContext(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,

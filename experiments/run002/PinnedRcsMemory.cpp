@@ -57,7 +57,8 @@ bool PinnedRcsMemory::arm(RcsNativeView& out,RcsPageSync sync)
 	if (!fStaged || !fContextReady || fPublished || fLost || !sync
 		|| !fGgtt.live(fGgtt.cookie) || !fOwner.stillUsable(fOwner.cookie)
 		|| !sync(fPages,kRcsVmPages) || !fGgtt.live(fGgtt.cookie)
-		|| !fOwner.stillUsable(fOwner.cookie)) return false;
+		|| !fOwner.stillUsable(fOwner.cookie) || !sync(fGlobals,kRcsGlobalPages)
+		|| !fGgtt.live(fGgtt.cookie) || !fOwner.stillUsable(fOwner.cookie)) return false;
 	// Sync is not command validation. Inspect the exact private mapping,
 	// executable, untouched output and global image before exposing a view.
 	if (!validateRcsProofImage(fPages,fPat,fVariant,fSequence,fNonce)
@@ -78,7 +79,9 @@ RcsCheck PinnedRcsMemory::retire(bool idle,bool ordered,RcsPageSync sync)
 	// read-only commands survived the draw. Do not compare saved LRCA state.
 	if (!sync(fPages,kRcsVmPages) || !fGgtt.live(fGgtt.cookie)
 		|| !fOwner.stillUsable(fOwner.cookie)
-		|| !validateRcsFixedImage(fPages,fPat,fVariant,fSequence,fNonce)) {
+		|| !validateRcsFixedImage(fPages,fPat,fVariant,fSequence,fNonce)
+		|| !sync(fGlobals,1) || !fGgtt.live(fGgtt.cookie)
+		|| !fOwner.stillUsable(fOwner.cookie) || !validateRcsRing(fGlobals[0])) {
 		fLost=true;
 		return RcsCheck::BadInput;
 	}

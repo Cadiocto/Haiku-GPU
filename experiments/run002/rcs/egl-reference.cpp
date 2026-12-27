@@ -60,6 +60,10 @@ bool match(const uint32_t* pixels,unsigned variant)
 	return edges==24;
 }
 
+// Exercise the real 4800-byte portrait pitch too. Guard both rows
+// outside the 32x32 rectangle and both sides of every scanline.
+constexpr unsigned stride=4800/4, rows=34, left=73;
+constexpr uint32_t untouched=0x5c33a176;
 struct Readback {
 	GLuint buffer=0;
 	GLsync fence=nullptr;
@@ -71,9 +75,17 @@ struct Readback {
 		const GLenum status=glClientWaitSync(fence,GL_SYNC_FLUSH_COMMANDS_BIT,1000000000ULL);
 		require(status==GL_ALREADY_SIGNALED || status==GL_CONDITION_SATISFIED,"wait");
 		glBindBuffer(GL_PIXEL_PACK_BUFFER,buffer);
-		auto* pixels=static_cast<const uint32_t*>(
-			glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,4096,GL_MAP_READ_BIT));
-		require(pixels && match(pixels,variant),"BGRA reference");
+		const auto* p=static_cast<const uint32_t*>(
+			glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,stride*rows*4,GL_MAP_READ_BIT));
+		require(p!=nullptr,"pitched mapping");
+		uint32_t pixels[1024];
+		for (unsigned y=0;y<rows;++y) for (unsigned x=0;x<stride;++x) {
+			const auto v=p[y*stride+x];
+			if (y && y<=32 && x>=left && x<left+32)
+				pixels[(y-1)*32+x-left]=v;
+			else require(v==untouched,"pack padding");
+		}
+		require(match(pixels,variant),"BGRA reference");
 		for (unsigned other=0;other<4;++other) {
 			if (other!=variant) require(!match(pixels,other),"old image accepted");
 		}
@@ -134,11 +146,16 @@ int main()
 	glDisable(GL_MULTISAMPLE);
 	glViewport(0,0,32,32);
 	glClearColor(83/255.f,123/255.f,173/255.f,25/255.f);
+	static uint32_t initial[stride*rows];
+	for (auto& pixel:initial) pixel=untouched;
+	glPixelStorei(GL_PACK_ROW_LENGTH,stride);
+	glPixelStorei(GL_PACK_SKIP_ROWS,1);
+	glPixelStorei(GL_PACK_SKIP_PIXELS,left);
 	Readback readers[2];
 	for (auto& r:readers) {
 		glGenBuffers(1,&r.buffer);
 		glBindBuffer(GL_PIXEL_PACK_BUFFER,r.buffer);
-		glBufferData(GL_PIXEL_PACK_BUFFER,4096,nullptr,GL_STREAM_READ);
+		glBufferData(GL_PIXEL_PACK_BUFFER,sizeof(initial),initial,GL_STREAM_READ);
 	}
 	alignas(4096) static uint64_t storage[kRcsVmPages][512];
 	DmaPage pages[kRcsVmPages]{};
@@ -170,5 +187,5 @@ int main()
 	require(eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
 		&& eglDestroyContext(display,ctx) && eglDestroySurface(display,surface)
 		&& eglTerminate(display) && eglReleaseThread(),"release EGL");
-	std::puts("PASS software GL 64 readbacks, four RCS vertex sets, 192 stale-image controls, native RCS pending");
+	std::puts("PASS software GL 64 readbacks pitch 4800 with margins, four RCS vertex sets, 192 stale-image controls, native RCS pending");
 }

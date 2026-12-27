@@ -18,6 +18,9 @@ struct RcsContextProfile {
 // a positive profile must come from the resident owner on this 46D4.
 bool buildRcsContext(const RcsContextProfile&,GgttSpan ring,GgttSpan context,uint64_t batchVa,
 	const DmaPage (&global)[kRcsGlobalPages],const DmaPage (&ppgtt)[kRcsVmPages]);
+// Only the ring is immutable across execution. The context contains
+// hardware-owned state and must never be compared to its preimage then.
+bool validateRcsRing(const DmaPage& ring);
 // Exact read-only image comparison while the context is still inactive.
 bool validateRcsContext(const RcsContextProfile&,GgttSpan ring,GgttSpan context,
 	const DmaPage (&global)[kRcsGlobalPages],const DmaPage (&ppgtt)[kRcsVmPages]);

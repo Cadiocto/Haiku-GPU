@@ -60,9 +60,9 @@ static bool revoke(void*)
 }
 static bool sync(const DmaPage* pages,size_t count)
 {
-	assert(count==kRcsVmPages || count==kRcsGlobalPages);
+	assert(count==1 || count==kRcsVmPages || count==kRcsGlobalPages);
 	assert(reinterpret_cast<const uint8_t*>(pages[0].cpu)==bytes
-		+(count==kRcsGlobalPages ? kRcsVmPages*kGpuPage : 0));
+		+(count!=kRcsVmPages ? kRcsVmPages*kGpuPage : 0));
 	return refs && area;
 }
 
@@ -205,11 +205,13 @@ int main()
 	simulateResult(0,25,0xf1023b47);
 	// Isolate each destructive case. A quarantined fixture must never be
 	// cleaned up and recycled for the next page by the driver.
-	for (unsigned i=0;i<kRcsTargetPage;++i) {
+	for (unsigned i=0;i<kRcsTargetPage+2;++i) {
 		const pid_t child=fork();
 		assert(child>=0);
 		if (!child) {
-			auto& byte=bytes[i*kGpuPage+(i==3 ? 0 : kGpuPage-1)];
+			const unsigned offset=i<kRcsTargetPage ? i*kGpuPage+(i==3 ? 0 : kGpuPage-1)
+				: kRcsVmPages*kGpuPage+(i==kRcsTargetPage ? 8 : kGpuPage-1);
+			auto& byte=bytes[offset];
 			byte^=2;
 			assert(memory.retire(true,true,sync)==RcsCheck::BadInput);
 			byte^=2;
@@ -225,5 +227,5 @@ int main()
 	bytes[kRcsReceiptPage*kGpuPage+16]=0;
 	assert(memory.retire(true,true,sync)==RcsCheck::BadInput);
 	assert(memory.clear()==B_BUSY && area && refs && mapped);
-	puts("PASS: RCS host fixture, 33-page preflight, 14 fixed pages after retirement, four synthetic frames, stale fences, rollback and quarantine, no shader execution");
+	puts("PASS: RCS host fixture, 33-page preflight, 14 fixed pages and GGTT ring after retirement, four synthetic frames, stale fences, rollback and quarantine, no shader execution");
 }

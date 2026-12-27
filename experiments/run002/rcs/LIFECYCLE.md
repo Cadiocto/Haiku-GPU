@@ -73,3 +73,16 @@ word is checked against an independent triangle edge test. On diagonal
 centers either triangle color or the untouched clear color is allowed.
 A GL fence supplies no proof of completion for a native RCS job. In this
 test the native status must remain Pending for every frame.
+
+## TL11 ring and readback
+
+Arm synchronizes and compares the global image again after the private VM
+sync. At retirement the CPU refreshes and checks the immutable GGTT ring
+including the batch address and all unused words. The saved context and
+status pages have legitimate writers and are excluded from this immutable
+comparison. A discrepancy retains the entire allocation and both leases.
+No function here publishes an RCS descriptor.
+
+The independent software EGL reference packs a 32×32 BGRA rectangle into
+alternating buffers with 4800-byte stride, one guard row on either side
+and 73 pixels of left padding. GLsync authorizes only the GL readback.

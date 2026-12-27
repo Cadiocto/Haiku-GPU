@@ -1,3 +1,9 @@
+## 2026-12-27 13:45 +05 · RUN002 CP37-D · TL11 · M4–M5 · кольцо RCS и EGL
+
+При arm независимо синхронизируются VM и глобальные страницы. При завершении проверяется всё неизменяемое кольцо, включая адрес пакета и заполнение. Изменяемый контекст исключён. Исправлена пропущенная ссылка sizeof(packet) при компиляции. Linux, tests/run002_pinned_rcs.cpp GCC 17-режим UBSan и bash experiments/run002/rcs/test-egl-reference.sh с закреплёнными Khronos EGL/OpenGL registry, rc=0. EGL 1.5, OpenGL 4.5 Mesa 25.0.7 llvmpipe, 64 выдачи с шагом 4800, 192 отрицательных контроля. Iris не загружен, RCS и аппаратное 3D не публиковались. Далее собрать изолированные компоненты RenkuOS.
+
+Ветка fix/intel-extreme-n150. Проверенный родитель f31cf79f33d95edf5ff11289aa5564f926160c65. PHYSICAL HOLD.
+
 ## 2026-12-27 13:43 +05 · RUN002 CP37-D · TL11 · M6–M7 · поворот NV12 и P010 при выдаче
 
 Прямое преобразование CPU в B_RGB32 с поворотом 0/90/180/270 и проверками границ и владения. Linux, FFmpeg 7.1.6, bash experiments/run002/media/test-surface-queue.sh и --panel, затем bash experiments/run002/integration/check-host.sh, rc=0. 48 декодированных кадров с PTS, 384 конверсии и дополнительно 64 полноразмерных, H.264, HEVC, VP9, AV1, BT.601/709, pitch 4800. Проверены 11 объектов host, обе реализации вывода. LeakSanitizer под ptrace отказал, ASan/UBSan с detect_leaks=0 прошли, утечки этой проверкой не исключены. iHD и VDBox пока не активны. Далее добавить в кросс-сборку проверку нового интерфейса и согласования PPGTT.
