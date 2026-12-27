@@ -78,6 +78,9 @@ struct BcsOriginal {
 	enum Adoption : uint32_t { None, Issued, Confirmed, Closed0, Closed1 };
 	LegacyEntry entry{};
 	uint32_t entryMask=0;
+	// Diagnostic only. Neither an MMIO pointer nor a second authority.
+	// Retain the first CSB cursor even if capture rejects it.
+	uint32_t coldSnapshot=0;
 	Adoption adoption=None;
 	enum SwitchFailure : uint32_t { NoFailure, NoAck, Status, Ring, Revoked, Preimage };
 	SwitchFailure switchFailure=NoFailure;

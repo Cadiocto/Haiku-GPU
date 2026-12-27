@@ -184,7 +184,8 @@ JobStatus CopyJob::submit(uint64_t client, uint64_t deadlineUs,const JobObserver
 			return (!p.syncCpu || p.syncCpu(p.cookie,job.fMemory,true))
 				&& p.broker.makeVisible(p.broker.cookie)
 				&& stagedCopyIntact(m) && job.fCsb.pristine(m.global[1].cpu,job.fTicket)
-				&& hwsp[0x100/4]==kPoison && evidence[0]==kPoison && evidence[1]==kPoison;
+				&& !hwsp[kBcsPreemptOffset/4] && hwsp[0x100/4]==kPoison
+				&& evidence[0]==kPoison && evidence[1]==kPoison;
 		},
 		[](void* opaque,uint32_t reg,uint32_t data) {
 			const auto& p = static_cast<CopyJob*>(opaque)->fPlatform;

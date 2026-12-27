@@ -518,7 +518,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				expected=$(n150_expect_final "$ledger_line") || return 1
 				n150_expect_views || return 1
 			fi
-			state=enter panel_rows=0 panel_problem=0 proof= submission=
+			state=enter panel_rows=0 panel_problem=0 proof= submission= cold=
 			rows= indices= returned= capture_row= count=0 v4=0 scan4=
 			while IFS= read -r line; do
 				case "$line" in
@@ -594,8 +594,33 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 						[ "$state" = submission ] || return 1
 						submission=$(n150_submission_summary "${body#n150_submission }") || return 1
 						state=timing ;;
+					'n150_cold '*)
+						[ "$state" = timing ] && [ -z "$cold" ] || return 1
+						case "$submission" in
+							*' reason=legacy_unsupported '*) return 1 ;;
+							'submission mode=legacy '*' stage=admission '*'.capture.'*|'submission mode=legacy '*' stage=admission '*'.activate.'*) ;;
+							'submission mode=leg_'*) ;;
+							*) return 1 ;;
+						esac
+						set -- $body
+						[ "$#" = 5 ] || return 1
+						lo=${2#csb_lo=} hi=${3#csb_hi=} eq=${4#eq_invalid=} mask=${5#mask_all=}
+						for byte in "$lo" "$hi"; do
+							case "$byte" in ''|*[!0-9]*|0?*|????*) return 1 ;; esac
+							[ "$byte" -le 255 ] || return 1
+						done
+						case "$eq:$mask" in [01]:[01]) ;; *) return 1 ;; esac
+						case "$submission" in
+							'submission mode=legacy '*.capture.csb|'submission mode=legacy '*.capture.hws) ;;
+							*) [ "$lo" = "$hi" ] && [ "$lo" -lt 12 ] || return 1 ;;
+						esac
+						cold="cold csb_lo=$lo csb_hi=$hi eq_invalid=$eq mask_all=$mask"
+						[ "n150_$cold" = "$body" ] || return 1 ;;
 					'n150_timing '*)
 						[ "$state" = timing ] || return 1
+						case "$submission" in
+							'submission mode=leg_'*) [ -n "$cold" ] || return 1 ;;
+						esac
 						timing=$(n150_trace_summary timing "${body#n150_timing }") || return 1
 						[ "n150_$timing" = "$body" ] || return 1
 						state=windows
@@ -661,6 +686,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			printf '%s\n' 'route=exercise_enter' "route=exercise_return status=$status" \
 				"${expected#n150_}" "$failure" "$prepare"
 			if [ -n "$submission" ]; then printf '%s\n' "$submission"; fi
+			if [ -n "$cold" ]; then printf '%s\n' "$cold"; fi
 			printf '%s\n' "$timing"
 			if [ -n "$proof" ]; then printf '%s\n' "$proof"; fi
 			printf '%s\n' "$window_row" "grant $grant"

@@ -456,8 +456,9 @@ def kernel_refusal(log, sid=None):
         _require((not head or head.endswith(' ')) and line.count('n150_sid=') == 1
                  and row.startswith(' n150_') and row.endswith(' end\n'), 'damaged kernel frame')
         if row.startswith((' n150_final ', ' n150_platform_final ', ' n150_cleanup_final ',
-                           ' n150_submission ')):
+                           ' n150_submission ', ' n150_cold ')):
             rows.append(row[6:-5])
+    cold = rows.pop() if rows and rows[-1].startswith('cold ') else ''
     _require(len(rows) == 4, 'incomplete or duplicate kernel refusal')
     final, platform, cleanup, submission = rows
     outcome, startup, teardown, elapsed, submitted, verified = _match(
@@ -484,8 +485,9 @@ def kernel_refusal(log, sid=None):
     fields = submission.removeprefix('submission ')
     _submission(fields, dict(submitted_mask=submitted, verified_mask=verified, candidate_execution=state),
                 dict(dma_transition=dma))
+    _validate_cold(cold, submission)
     # Export only validated fields. No raw syslog prefixes or unrelated rows.
-    return f'kernel_refusal sid={sid} outcome={state} {fields} dma={dma} cleanup={result}'
+    return f'kernel_refusal sid={sid} outcome={state} {fields} dma={dma} cleanup={result}' + (' ' + cold if cold else '')
 
 
 def _stats(record):
@@ -627,6 +629,22 @@ def _placement(prepare, windows, grant, ranges, job, proof_index, scan4=None):
                  'insufficient GGTT grant or return proof')
 
 
+def _validate_cold(cold, submission):
+    if not cold:
+        _require(not (submission and submission.startswith('submission mode=leg_')),
+                 'missing adoption sample')
+        return
+    lo, hi, _, _ = _match(r'cold csb_lo=(\d+) csb_hi=(\d+) eq_invalid=([01]) mask_all=([01])', cold)
+    low, high = _number(lo, 255), _number(hi, 255)
+    _require(submission and submission.startswith('submission mode=leg'), 'unexpected cold sample')
+    if submission.startswith('submission mode=legacy '):
+        _require('reason=legacy_unsupported ' not in submission and 'stage=admission ' in submission
+                 and ('.capture.' in submission or '.activate.' in submission), 'unreachable cold sample')
+    if low != high or low >= 12:
+        _require(submission.startswith('submission mode=legacy ')
+                 and submission.endswith(('.capture.hws', '.capture.csb')), 'invalid CSB on adopted engine')
+
+
 def _compare_syslog(log, tag, panel, expected):
     """Match one complete stream. Other session IDs do not fill holes in this one."""
     rows, stages = [], []
@@ -666,6 +684,10 @@ def validate_session_bundle(report, early, route, syslog=None):
     v1, _, v3, cache, scan, job = _joined(main[-10:-4])
     submission = _submission_row(main, sid.partition('=')[2], job, v3)
     events = [submission] if submission else []
+    cold = _one(trace, 'cold ', required=False)
+    _validate_cold(cold, submission)
+    if cold:
+        events.append(cold)
     outcome = {'BLOCKED': 1, 'HARDWARE_PASSED': 3, 'FAILED': 4, 'QUARANTINED': 5}[job['candidate_execution']]
     success = outcome == 3
     images = [s for s in trace if s.startswith('app_server_image=')]

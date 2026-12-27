@@ -9,6 +9,9 @@
 #include "PrivatePpgtt.h"
 
 namespace n150_copy {
+// MI_SEMAPHORE_WAIT_TOKEN checks this GGTT word for zero before the
+// normal tail. No preemption producer is allowed in the one-shot owner.
+constexpr unsigned kBcsPreemptOffset=0xc8;
 struct RingInput {
 	// All are exclusive, lease-checked GGTT offsets, not DMA addresses.
 	uint64_t ring, hwsp, evidence, context;
@@ -72,7 +75,7 @@ inline bool packBcsRing(RingInput in, uint32_t* words, size_t capacity,
 		0x13000002, 0, 0, 0,
 		0x13004002, uint32_t(in.hwsp + 0x100) | 4, 0, in.sequence,
 		0, 0x04000001, 0x02800000, 0x0e40c003, 0,
-		uint32_t(in.hwsp + 0xc8), 0, 0, 0x02800000, 0
+		uint32_t(in.hwsp + kBcsPreemptOffset), 0, 0, 0x02800000, 0
 	};
 	static_assert(sizeof(finish) / sizeof(finish[0]) + 22 == kRingWords);
 	for (unsigned i = 0; i < sizeof(finish) / sizeof(finish[0]); i++)
@@ -119,7 +122,7 @@ inline bool packBcsRing(RingInput in,uint32_t* words,size_t capacity,
 		0x13000002,0,0,0,
 		0x13004002,uint32_t(in.hwsp+0x100)|4,0,in.sequence,
 		0,0x04000001,0x02800000,0x0e40c003,0,
-		uint32_t(in.hwsp+0xc8),0,0,0x02800000,0
+		uint32_t(in.hwsp+kBcsPreemptOffset),0,0,0x02800000,0
 	};
 	static_assert(sizeof(finish)/sizeof(finish[0])+22==kRingWords);
 	for(unsigned i=0;i<sizeof(finish)/sizeof(finish[0]);++i)

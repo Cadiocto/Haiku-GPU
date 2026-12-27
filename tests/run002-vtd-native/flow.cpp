@@ -107,6 +107,7 @@ static void observe(bool storeGuard);
 static void reference(const char* name,int delta);
 }
 namespace guard11 {
+static void tick();
 static void enter();
 static void leave();
 static bool restored();
@@ -182,7 +183,7 @@ static uint32_t entryCursor=0x303;
 static uint8_t* lateByte;
 static bool owner105;
 static unsigned switchWrites;
-enum SwitchTest { SwitchNormal, EqReset, NoAck, StatusDrift, RingDrift, BindingDrift, BeforeChange, RevokeStop, MaskLost, CursorLost, CursorAtStop, RevokeClock };
+enum SwitchTest { SwitchNormal, EqReset, NoAck, StatusDrift, RingDrift, BindingDrift, BeforeChange, RevokeStop, MaskLost, CursorLost, CursorAtStop, RevokeClock, ColdInvalid, ColdMismatch };
 static SwitchTest transition;
 static bool legacy() { return owner105 || trial==LegacyCleared || trial==LegacyValid; }
 static bool initialStop() { return trial==InitialStop || trial==InitialStopCleared; }
@@ -1109,6 +1110,7 @@ status_t vm_page_claim_range_inuse(uint64_t startPage,uint64_t length)
 }
 static void advancePair();
 int64_t system_time() {
+	guard11::tick();
 	if (ringTest::transition==ringTest::RevokeClock && !trace.revoked && actual
 		&& actual->panel->nativeBcs && (reg(0x1c809c)&0x300)==0x300
 		&& (reg(0x2209c)&0x300)==0x300 && !reg(0x2229c)) {
@@ -1834,6 +1836,8 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 		reg(0x2229c)=0x400;
 		reg(0x22098)=UINT32_MAX;
 	}
+	if (ringTest::transition==ringTest::ColdInvalid) reg(0x223a0)=0xf00f;
+	if (ringTest::transition==ringTest::ColdMismatch) reg(0x223a0)=0x102;
 	if (ringTest::trial==ringTest::AtEntry) reg(0x2203c)=1;
 	if (ringTest::initialStop()) reg(0x2209c)|=0x100;
 	// Detect both zero stores, too. No sentinel is used on real MMIO.
@@ -1936,7 +1940,8 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 	if (ringTest::owner105) {
 		using namespace ringTest;
 		const bool revoked=transition==RevokeStop || transition==RevokeClock;
-		const bool switched=transition!=BeforeChange && !revoked;
+		const bool capturedBad=transition==ColdInvalid || transition==ColdMismatch;
+		const bool switched=transition!=BeforeChange && !revoked && !capturedBad;
 		assert(switchWrites==unsigned(switched));
 		assert(actual->panel->nativeBcs==(transition!=BeforeChange));
 		assert(strstr(scan4Line,"z=0 np=247 p=11529 guard=23 deny=11617 same=0 run=1 free=136 "
@@ -1953,10 +1958,13 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 			assert(!f.commands && !f.active && !ggttSet && !loads && !words && !publications);
 			assert(!ledger.submitted && !ledger.verified && proof.firstFailure);
 			assert(ledger.outcome==(held ? N150_QUARANTINED :
-				revoked ? N150_FAILED : N150_BLOCKED));
+				(revoked || capturedBad) ? N150_FAILED : N150_BLOCKED));
 			assert(f.released!=held && panelReturned()!=held && f.power==held);
 			assert(f.dataLive==held && f.slLive==held);
-			if (revoked) assert(::trace.revoked && !reg(0x2229c) && !reg(0x22098));
+			if (capturedBad) {
+				assert(!reg(0x2229c) && !reg(0x22098));
+				assert(reg(0x223a0)==(transition==ColdInvalid ? 0xf00fu:0x102u));
+			} else if (revoked) assert(::trace.revoked && !reg(0x2229c) && !reg(0x22098));
 			else assert(held ? (reg(0x2209c)&0x100)!=0 : reg(0x2229c)==8);
 			panelClose(held);
 			return true;
@@ -2698,6 +2706,20 @@ int main()
 			assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
 			++count;
 		};
+		if (getenv("TL13_WAIT")) {
+			const guard11::Sample checks[]={{"late_wait",guard11::LateWait},
+				{"late_owner",guard11::LateOwner},{"late_sq",guard11::LateSq},
+				{"late_pte",guard11::LatePte},{"late_stop",guard11::LateStop},
+				{"preempt",guard11::Semaphore}};
+			for (const auto& test:checks) for (unsigned step=0;step<5;++step)
+				one(LegacyValid,SwitchNormal,&test,step);
+			return 0;
+		}
+		if (getenv("TL13_COLD")) {
+			for (auto state:{ColdInvalid,ColdMismatch,NoAck,SwitchNormal,EqReset})
+				one(LegacyValid,state,nullptr,0);
+			return 0;
+		}
 		if (getenv("TL13_CLOCK")) {
 			one(LegacyValid,RevokeClock,nullptr,0);
 			puts("PASS TL13 clock revocation before HWSTAM and GFX_MODE, no work");

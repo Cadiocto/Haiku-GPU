@@ -2,7 +2,7 @@
 // Included only by the Linux model. Child isolation gives every mutation
 // a fresh screen, pin, aperture, clock, and exactly one boot exercise.
 namespace guard11 {
-enum Kind { Register, Pte, CsbTail, CsbEntry, Nonce, Owner, Leave, Deadline, Control };
+enum Kind { Register, Pte, CsbTail, CsbEntry, Nonce, Semaphore, Owner, Leave, Deadline, Control, LateWait, LateOwner, LateSq, LatePte, LateStop };
 struct Sample {
 	const char* name;
 	Kind kind;
@@ -63,7 +63,7 @@ static void inject()
 			assert(reg(d.offset)!=d.value);
 			reg(d.offset)=d.value;
 			break;
-		case Pte: {
+		case LatePte: case Pte: {
 			const auto i=d.offset==511 ? 511:windows::slot(d.offset);
 			assert(windows::last[i]==page[i]);
 			// Don't count the *foreign* change as a driver PTE store.
@@ -74,7 +74,16 @@ static void inject()
 		case CsbTail: tail=0; break;
 		case CsbEntry: entry^=1; break;
 		case Nonce: evidence[0]^=1; break;
+		case LateWait: case Semaphore: {
+			auto& token=reinterpret_cast<uint32_t*>(hwsp)[kBcsPreemptOffset/4];
+			assert(!token);
+			token=1;
+			break;
+		}
 		case Owner: panelRevoke(2); break;
+		case LateOwner: panelRevoke(1); break;
+		case LateSq: reg(kQueueBase+60)^=0x1000; break;
+		case LateStop: reg(0x2209c)|=0x100; break;
 		case Deadline:
 			assert(f.tick<deadline);
 			// Monotonic expiry inside the register's own guard. No clock
@@ -90,6 +99,14 @@ static void inject()
 // The callback names the attempted register. Only an accepted screen pin
 // *inside this call* is the intervention point. No guard count or timing
 // assumption about dispatch's independent stillOwned checks is involved.
+static void tick()
+{
+	if (sample && sample->kind>=LateWait && inside && port==ports[target] && !injected) {
+		inject();
+		for (unsigned i=0;i<16;++i) before[i]=reg(kQueueBase+4*i);
+	}
+}
+
 static void enter()
 {
 	if (!port) return;
@@ -97,7 +114,7 @@ static void enter()
 	inside=true;
 	if ((loss==Descriptor && port==ports[0]) || (loss==Load && port==ports[4]))
 		changeContext();
-	if (sample && port==ports[target]) inject();
+	if (sample && port==ports[target] && sample->kind<LateWait) inject();
 	for (unsigned i=0;i<16;++i) before[i]=reg(kQueueBase+4*i);
 }
 

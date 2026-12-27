@@ -277,6 +277,11 @@ void emitFinal()
 	if (tagged)
 		dprintf("%sn150_submission " N150_SUBMISSION_FIELDS " end\n",
 			prefix,N150_SUBMISSION_VALUES(p.submission));
+	if (tagged && (p.coldSnapshot&(1u<<16))) {
+		const unsigned v=unsigned(p.coldSnapshot);
+		dprintf("%sn150_cold csb_lo=%u csb_hi=%u eq_invalid=%u mask_all=%u end\n",
+			prefix,v&255u,(v>>8)&255u,(v>>17)&1u,(v>>18)&1u);
+	}
 	const auto& m=t.times;
 	dprintf("%sn150_timing start_us=%llu prepare_us=%llu submit_us=%llu poll_us=%llu "
 		"return_us=%llu budget_us=90000%s\n",prefix,static_cast<unsigned long long>(m.start),

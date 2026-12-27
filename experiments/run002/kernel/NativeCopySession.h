@@ -52,6 +52,7 @@ public:
 			const auto& image=*fMmio.fImage;
 			x.returnFault(image.fault);
 			if (x.mode==SubmissionTrace::Legacy) {
+				result.coldSnapshot=image.coldSnapshot;
 				switch (image.adoption) {
 					case BcsOriginal::None:
 						if (image.fault) x.fail(SubmissionTrace::Admission,

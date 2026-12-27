@@ -16,6 +16,8 @@ int main()
 	assert(buffer[8]==0 && buffer[9]==0x11000001 && buffer[10]==0x22204 && buffer[11]==0x606);
 	assert(buffer[12] == 0x50800008 && buffer[16] == kCopyDestination.va + kGuard
 		&& buffer[20] == kCopySource.va + kGuard);
+	assert(buffer[33]==0x0e40c003 && !buffer[34] && buffer[35]==in.hwsp+0xc8
+		&& !buffer[36] && !buffer[37]);
 	assert(buffer[26] == 0x13004002 && buffer[27] == (in.hwsp + 0x104)
 		&& buffer[29] == in.sequence && buffer[40] == 0x87654321);
 	// Parameterized production ring encoder with separate source/destination

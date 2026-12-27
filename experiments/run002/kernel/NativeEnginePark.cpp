@@ -143,6 +143,11 @@ bool NativeEnginePark::saveOriginal(uint64_t e)
 		return fImage.reject(O::Capture,O::Engine);
 	next.hws=read(0x22080);
 	next.cursor=read(0x223a0)&0xffff;
+	if (cold) {
+		next.coldSnapshot=next.cursor | (1u<<16) | ((next.status&1u)<<17)
+			| (uint32_t(next.entryMask==UINT32_MAX)<<18);
+		fImage.coldSnapshot=next.coldSnapshot;
+	}
 	if (next.hws&4095) return fImage.reject(O::Capture,O::Hws);
 	if ((next.cursor&255)>=kCsbEntries || (next.cursor&255)!=(next.cursor>>8))
 		return fImage.reject(O::Capture,O::Csb);

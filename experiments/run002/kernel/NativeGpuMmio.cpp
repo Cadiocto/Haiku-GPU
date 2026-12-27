@@ -173,7 +173,8 @@ int32_t NativeGpuMmio::open(uint64_t epoch,GgttSpan allowed,bool allowColdMode)
 	if (!state.execlistsIdle() && !allowColdMode)
 		return fail(B_NOT_ALLOWED);
 	// Opening the BARs is read-only. Do not clear STOP_RING or change
-	// execlists mode before the retained platform/VT-d switch.
+	// GFX_MODE here. The platform owns cold adoption under all-engine
+	// STOP, before the VT-d switch.
 	if (fManaged && !(state.graphicsMode&8)) {
 		fLegacy={epoch,state.graphicsMode,state.elsq,state.miMode&0x100u,ring()};
 		if (!fLegacy.ring.disabledEmpty() || !fLegacy.ring.same(ring())) {
@@ -790,6 +791,10 @@ bool NativeGpuMmio::saveSq()
 bool NativeGpuMmio::checkSq(Trace::Stage where)
 {
 	if (!fSqSaved || !live()) return fSubmit.fail(where,Trace::Owner);
+	return compareSq(where);
+}
+bool NativeGpuMmio::compareSq(Trace::Stage where)
+{
 	const auto* sq=static_cast<const volatile uint32_t*>(fRegs)+0x510/4;
 	for (unsigned i=0;i<16;++i)
 		if (sq[i]!=fExpectedSq[i]) {
@@ -824,7 +829,7 @@ bool NativeGpuMmio::checkRing(Trace::Stage where,const RingRegisters& r,bool aft
 	return true;
 }
 
-bool NativeGpuMmio::checkBinding(Trace::Stage where,bool pristine)
+bool NativeGpuMmio::checkBinding(Trace::Stage where,bool pristine,bool refresh)
 {
 	const auto reject=[&](Trace::Reason why) {
 		fSubmit.binding=2;
@@ -844,7 +849,7 @@ bool NativeGpuMmio::checkBinding(Trace::Stage where,bool pristine)
 	};
 	if (!registers()) return false;
 	if (pristine) {
-		if (!fRefresh(fGlobal+1,2)) return reject(Trace::Binding);
+		if (refresh && !fRefresh(fGlobal+1,2)) return reject(Trace::Binding);
 		const volatile uint64_t* csb=fGlobal[1].cpu;
 		const auto* hw=reinterpret_cast<const volatile uint32_t*>(csb);
 		const auto* evidence=reinterpret_cast<const volatile uint32_t*>(fGlobal[2].cpu);
@@ -852,7 +857,11 @@ bool NativeGpuMmio::checkBinding(Trace::Stage where,bool pristine)
 		for (unsigned i=0;i<kCsbEntries;++i)
 			if (csb[kCsbRingOffset/8+i]!=UINT64_MAX) return reject(Trace::Csb);
 		if (hw[kCsbTailOffset/4]!=kColdCsbTail) return reject(Trace::Csb);
-		if (hw[0x100/4]!=kPoison || evidence[0]!=kPoison || evidence[1]!=kPoison)
+		// The tail waits for zero using the private HWSP GGTT address.
+		// A nonzero word could strand the ring after both BLTs. Check
+		// it under each publication pin, including the final LOAD.
+		if (hw[kBcsPreemptOffset/4] || hw[0x100/4]!=kPoison
+			|| evidence[0]!=kPoison || evidence[1]!=kPoison)
 			return reject(Trace::Content);
 	}
 	if (!registers()) return false;
@@ -1166,6 +1175,22 @@ uint64_t NativeGpuMmio::sampleClock()
 	fWriteClock=now<fWriteClock ? UINT64_MAX:now;
 	return fWriteClock;
 }
+// Still inside the same submission pin. The full check has synchronized
+// both pages. After the clock read use only the kernel ticket lookup and
+// bounded local observations. No callback after this ownership check.
+bool NativeGpuMmio::publicationIntact(Trace::Stage where)
+{
+	if (!fProvider || !fProvider->holds(fEpoch,fAllowed,fPlan))
+		return fSubmit.fail(where,Trace::Owner);
+	if (!stagedIntact(where==Trace::BeforeLoad ? "pte_load":"pte_descriptor"))
+		return fSubmit.fail(where,Trace::Pte);
+	if (!firmwareIdle()) return fSubmit.fail(where,Trace::Engine);
+	const auto* b=static_cast<const volatile uint32_t*>(fRegs);
+	const BcsDeviceState state{b[0x234/4],b[0x29c/4],b[0x9c/4],b[0x3c/4],b[0xb0/4],b[0xb8/4]};
+	if (!state.accessible()) return fSubmit.fail(where,Trace::Unreadable);
+	return checkEngine(where,state,false) && compareSq(where)
+		&& checkBinding(where,true,false);
+}
 bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 {
 	constexpr unsigned order[]{0x22518,0x2251c,0x22510,0x22514,0x22550};
@@ -1199,6 +1224,7 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 		// the final engine samples. No expensive call between here and MMIO.
 		if (fWriteDeadline && sampleClock()>=fWriteDeadline)
 			return fSubmit.fail(where,Trace::Clock);
+		if (fManaged && !publicationIntact(where)) return false;
 		fAttemptedExec=true;
 		if (load) {
 			fLoadStore=true;
@@ -1282,7 +1308,8 @@ bool NativeGpuMmio::restore()
 	if (fParkedReturn) {
 		if (!returnStopped()) return false;
 		// STOP remains owned by the platform until the old root and
-		// invalidations are confirmed. It restores the original mode.
+		// invalidations are confirmed. It restores the original STOP.
+		// Native Execlists ownership survives this job.
 		fGfxAttempted=fStopAttempted=false;
 		return true;
 	}

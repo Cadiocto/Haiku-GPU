@@ -209,7 +209,9 @@ private:
 	bool (*fRefresh)(const DmaPage*,size_t)=nullptr;
 	bool saveSq();
 	bool checkSq(Trace::Stage where);
-	bool checkBinding(Trace::Stage where,bool pristine);
+	bool compareSq(Trace::Stage where);
+	bool checkBinding(Trace::Stage where,bool pristine,bool refresh=true);
+	bool publicationIntact(Trace::Stage where);
 	bool checkRing(Trace::Stage where,const RingRegisters& current,bool after);
 	bool checkSubmission(Trace::Stage where,bool stopped=false);
 	bool checkEngine(Trace::Stage where,const BcsDeviceState&,bool stopped);
