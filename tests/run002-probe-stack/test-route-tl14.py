@@ -65,6 +65,17 @@ for block in blocks:
         assert row == f'csb raw={entry} seed=0 bind=0 load=0 done={done} tail=2 stop={done} exit=0 mask=0'
         positive.add((entry, case))
         if case == 7 and entry == 0x7007:
+            # Keep raw and normalized reports identical. Only the invalid
+            # REQUEST history distinguishes the negative case.
+            assert 'park=1f33' in raw
+            for ctl in ('20', '22', '23', '30', '32', '33'):
+                changed, trace = (x.replace('park=1f33', 'park=1f'+ctl) for x in (raw, route))
+                assert ('route_capture=complete' in verify.capture(changed)[2]) == (ctl != '23')
+                if ctl == '23':
+                    tools['_rejected'](parser['validate_session_bundle'], main, early, trace, changed)
+                    tools['_rejected'](parser['validate_session_bundle'], main, early, trace)
+                else:
+                    assert parser['validate_session_bundle'](main, early, trace, changed) == 'HARDWARE_PASSED'
             frame, = [l for l in raw.splitlines(True) if ' n150_csb ' in l]
             for bad in ['', row+'\n'+row+'\n'] + [
                     row.replace(part, part.split('=')[0]+'='+value)+'\n'
@@ -86,6 +97,9 @@ for block in blocks:
                     '03330000000000000000', '0'*20, '01300000000000000000',
                     '01300000000000000000', '03330000000000000000', '0'*20)
                 check_park(verify, phase, bad[phase])
+                if phase >= 6:
+                    park, = [word[5:] for word in route.split() if word.startswith('park=')]
+                    check_park(verify, phase, park[:2]+'23'+park[4:])
                 if phase == 7 and 6 not in park_checks:
                     check_park(verify, 6, bad[6], original=7)
                 if phase == 9:

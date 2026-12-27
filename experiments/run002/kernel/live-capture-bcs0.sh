@@ -632,6 +632,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							[ "$((0x$hw & 409))" = 409 ] || return 1 ;;
 						esac
 						case "$sample:$park" in
+							2:1f23*) return 1 ;;
 							0:00*|1:*|2:1f[23][023]*) ;;
 							*) return 1 ;;
 						esac
@@ -663,6 +664,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							# resetCopy records CTL immediately before testing it.
 							# Only completed rounds imply a valid handshake.
 							case "$6:$park" in
+								reset=[6-9]:??23*) return 1 ;;
 								reset=[0-3]:00*|reset=4:00*|reset=4:01[0-7]*) ;;
 								reset=5:0[13][23][0-7]*|reset=[67]:03[23][023]*) ;;
 								reset=8:07[23][023]*|reset=9:07[23][023]*|reset=9:[01]f[23][023]*) ;;
@@ -751,7 +753,9 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 							0) [ -z "$cold$csb" ] || return 1 ;;
 							1) [ -n "$cold" ] && [ -z "$csb" ] || return 1 ;;
 							2) [ -n "$cold" ] && [ -n "$csb" ] || return 1 ;;
-							'') case "$submission" in 'submission mode=leg_'*) return 1 ;; esac ;;
+							'') case "$submission" in
+								'submission mode=leg_'*|'submission mode=execlists '*' attempt=1 '*) return 1 ;;
+							esac ;;
 						esac
 						case "$submission" in
 							'submission mode=leg_'*|'submission mode=legacy '*.activate.*|\

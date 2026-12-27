@@ -243,6 +243,19 @@ if __name__ == '__main__' and sys.argv[1] in ('--return', '--legacy-return', '--
     sys.exit(0)
 
 if __name__ == '__main__':
+    warm = session(sys.argv[1], 'TL06_CASE ', '16 1')
+    _, raw, main, early, route = warm.data
+    assert 'submission mode=execlists ' in raw and ' attempt=1 ' in raw
+    assert 'candidate_execution=HARDWARE_PASSED' in main
+    def unversioned(text):
+        return ''.join(x for x in text.splitlines(True) if 'origin tl=' not in x
+                       and not x.startswith('candidate_telemetry='))
+    old = [unversioned(x) for x in (main, early, route, raw)]
+    assert 'route_capture=incomplete' in warm.capture(old[-1], early_tag='', final_tag='')[2]
+    _rejected(parser['validate_session_bundle'], *old)
+    _rejected(parser['validate_session_bundle'], *old[:3])
+    assert parser['validate_session_bundle'](*old, historical_tl13=True) == 'HARDWARE_PASSED'
+    print('PASS TL14 unversioned warm execution refused, explicit archive mode preserved')
     blocked = session(sys.argv[1], 'TL06_CASE ', '16 6')
     issued = session(sys.argv[2], 'TL09_CASE ', '1 0')
     blocked('all-present', True)

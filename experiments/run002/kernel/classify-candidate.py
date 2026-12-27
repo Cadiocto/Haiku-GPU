@@ -464,8 +464,9 @@ def _check_origin(origin, submission, cold, csb, expected_build, historical_tl13
     if not origin:
         _require(expected_build is None and not csb and not (cold and ' reset=' in cold),
                  'missing kernel telemetry declaration')
-        _require(historical_tl13 or not (submission and submission.startswith('submission mode=leg_')),
-                 'unversioned adoption, use --historical-tl13 only for known historical reports')
+        _require(historical_tl13 or not (submission and (submission.startswith('submission mode=leg_')
+                 or (submission.startswith('submission mode=execlists ') and ' attempt=1 ' in submission))),
+                 'unversioned submission, use --historical-tl13 only for known historical reports')
         return
     build, sample, park = _match(r'origin tl=14 build=([a-f0-9]{40}) sample=([012]) park=([0-9a-f]{20})', origin)
     valid = int(park[:2], 16)
@@ -487,6 +488,10 @@ def _check_origin(origin, submission, cold, csb, expected_build, historical_tl13
         if phase == 9:
             entry = _number(lo, 255) + 256 * _number(hi, 255)
             _require(int(park[4:8], 16) in (entry, 0, 0x7007), 'unconfirmed reset cursor')
+    # A sampled READY without REQUEST cannot authorize its reappearance.
+    # Preserve 2 -> 3 only at the failed second admission, before GDRST #2.
+    if sample == '2' or (sample == '1' and phase >= 6):
+        _require(park[2:4] != '23', 'REQUEST reappeared after loss')
     if valid == 31:
         # Reading the mode cursor implies the HWSTAM check already passed.
         _require((int(park[8:16], 16) & 0x199) == 0x199, 'unconfirmed interrupt mask')
