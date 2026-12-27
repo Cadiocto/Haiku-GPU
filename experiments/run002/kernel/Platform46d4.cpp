@@ -434,6 +434,14 @@ status_t workStatus(void*,uint64_t e)
 bool park(void*,uint64_t e,ParkPurpose purpose,const BcsReturn* retired)
 {
 	MutexLocker guard(sLock);
+	// Reuse the existing parked transaction. No new frame or STOP.
+	if (purpose==ParkPurpose::SealReturn) {
+		if (!retired && sRecovery && sParked && sGranted && sGated && raw(e)
+			&& sStatusV2.dmaTransition==N150_DMA_ACTIVE && sEngines.sealReturn(e)) return true;
+		n150_latch_first_failure(sStatusV2,N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+		sPoison=true;
+		return false;
+	}
 	const bool returning=purpose==ParkPurpose::Restore;
 	const bool cleanup=purpose==ParkPurpose::CacheRestore;
 	const uint32_t failureStage=returning ? N150_FAIL_STAGE_DMA_RESTORE
@@ -472,7 +480,7 @@ bool park(void*,uint64_t e,ParkPurpose purpose,const BcsReturn* retired)
 	if (!sRecovery && !admissible(e)) return false;
 	sParkStage=failureStage;
 	sParked=sEngines.begin(sScan,e,raw,sStatus,retired);
-	if (!sParked) {
+	if (!sParked || (purpose==ParkPurpose::Activate && !sEngines.saveOriginal(e))) {
 		refuse(failureStage,N150_FAIL_ENGINE_PARK_REJECTED,B_NOT_ALLOWED);
 		return false;
 	}

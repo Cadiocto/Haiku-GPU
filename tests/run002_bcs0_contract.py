@@ -390,7 +390,20 @@ early_park = translated_dma.split("bool NativeTranslatedDma::beginReturn(", 1)[1
     "bool NativeTranslatedDma::returnHeld(", 1)[0]
 assert early_park.index("!r.valid(e)") < early_park.index("ParkPurpose::Restore,&r")
 assert early_park.index("fHandoff.parked(") < early_park.index("fRetiredPark=true")
-assert drop.index("fRetiredPark && !returnHeld(e)") < drop.index("fRegisters.restore()")
+# TL12: both checks must bracket the one-way transition to the
+# restored register image before switching the translation root.
+retire_check = re.search(
+    r"if\s*\(fRetiredPark\)\s*\{\s*if\s*\(!returnHeld\(e\)\)\s*return false;"
+    r"\s*if\s*\(!fHandoff\.park\(fHandoff\.cookie,e,ParkPurpose::SealReturn,nullptr\)"
+    r"\s*\|\|\s*!returnHeld\(e\)\)\s*\{\s*fReturnLost=true;[^{}]*return false;\s*\}\s*\}",
+    re.sub(r"//[^\n]*", "", drop))
+assert retire_check, "missing held checks, parked return seal or failure latch"
+assert drop.index("ParkPurpose::SealReturn") < drop.index("fRegisters.restore()")
+assert drop.count("ParkPurpose::SealReturn") == 1
+assert "ParkPurpose::Restore,nullptr" in drop
+park12 = read(RUN / "kernel" / "NativeEnginePark.cpp")
+assert "(!fSealed || original())" in park12
+assert "if (!fSealed) { fLost=true; return false; }" in park12
 job_return = read(RUN / "CopyJob.cpp").split("if (!fLifetime.retire(", 1)[1]
 assert job_return.index("fPlatform.parkRetired(") < job_return.index("fCsb.observe(") < job_return.index("if (cleanup()")
 assert "if (fReturnLost ||" in job_return

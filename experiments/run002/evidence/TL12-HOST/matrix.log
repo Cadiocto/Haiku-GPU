@@ -1,0 +1,9 @@
++ ulimit -c 0
++ cd tl12
++ bash replay.sh restore
+PASS: TL11 history, review tree and patch applicability
++ bash replay.sh matrix
+TOTAL 400 {'control': 80, 'false_pass': 104, 'unsafe_cancel': 104, 'retained': 112} unexpected 0
+PASS: CP37-D BFS extraction validates host output prerequisites and keeps HPKG plus --after-boot copies in single relative-path bfs_shell sessions
+PASS CP37-D GOP service, display, platform and profile dependencies
+TOTAL 400 {'control': 80, 'retained': 320} unexpected 0

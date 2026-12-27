@@ -713,7 +713,18 @@ bool NativeTranslatedDma::restoreMapping()
 	if (fImage.fPublished) {
 		if (!fRetiredPark) record(N150_RETURN);
 		const uint64_t e=fInfo.epoch;
-		if (fRetiredPark && !returnHeld(e)) return false;
+		if (fRetiredPark) {
+			if (!returnHeld(e)) return false;
+			// The binder and all seven PTEs are back. Make the initial
+			// register image mandatory for parked() through finish().
+			if (!fHandoff.park(fHandoff.cookie,e,ParkPurpose::SealReturn,nullptr)
+				|| !returnHeld(e)) {
+				fReturnLost=true;
+				latchFailure(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+				setDmaState(N150_DMA_QUARANTINED);
+				return false;
+			}
+		}
 		// seal() resumes the GT after the new translation root is verified.
 		// Quiesce every affected engine again before restoring the predecessor.
 		if (!fParkAttempted) {

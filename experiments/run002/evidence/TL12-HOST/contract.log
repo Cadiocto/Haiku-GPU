@@ -1,0 +1,8 @@
+control PASS
+REJECT first held
+REJECT phase
+REJECT second held
+REJECT failure latch
+REJECT register comparison
+REJECT finish gate
+PASS 6/6 missing invariants in disposable source copies

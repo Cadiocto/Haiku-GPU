@@ -936,6 +936,13 @@ bool NativeGpuMmio::returnStopped() const
 	BcsDeviceState state{};
 	if (!fParkedReturn || !fReturn.valid(fEpoch) || !live() || !firmwareIdle()) return false;
 	if (fSqReturned) {
+		// During restore() the binder returns HWS first, then CSB. Only
+		// after both posting reads must the original pair remain stable.
+		if (!fHwsp.retained()) {
+			const auto* b=static_cast<const volatile uint32_t*>(fRegs);
+			if (b[0x80/4]!=fHwsp.savedHws() || (b[0x3a0/4]&0xffff)!=fHwsp.savedCursor())
+				return false;
+		}
 		const auto* sq=static_cast<const volatile uint32_t*>(fRegs)+0x510/4;
 		for (unsigned i=0;i<16;++i) if (sq[i]!=fInitialSq[i]) return false;
 	}
@@ -1046,6 +1053,10 @@ bool NativeGpuMmio::detachEngine()
 	fDetaching=true;
 	const bool ok=fHwsp.restore();
 	fDetaching=false;
+	if (ok && fParkedReturn && !returnStopped()) {
+		fDetachLost=true;
+		return false;
+	}
 	if (ok) fHwsWritten=fCursorWritten=false;
 	else if (fManaged) fDetachLost=true;
 	return ok;

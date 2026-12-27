@@ -15,6 +15,8 @@ public:
 	bool begin(const NativeScanoutInfo&,uint64_t epoch,bool (*held)(uint64_t),n150_platform_status&,
 		const BcsReturn* retired=nullptr);
 	bool held(bool includeCopy) const;
+	bool saveOriginal(uint64_t);
+	bool sealReturn(uint64_t);
 	bool finish();
 	bool attempted() const { return fCount!=0 || fWake || fStop || fArmed || fLost; }
 private:
@@ -29,6 +31,10 @@ private:
 	// Remains valid for the subsequent cache rollback in this same epoch.
 	BcsReturn fRetired{};
 	bool fOriginalMode=false;
+	uint64_t fOriginalEpoch=0;
+	uint32_t fHws=0,fCursor=0,fSq[16]{};
+	bool fSealed=false;
+	bool original() const;
 	TopologyFuseWords fFuse{};
 	bool map(DmaRange,uint32_t,bool);
 	uint32_t read(uint32_t) const;

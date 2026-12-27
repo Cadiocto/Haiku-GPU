@@ -111,6 +111,36 @@ bool NativeEnginePark::wake(unsigned i,bool set)
 	}
 	return false;
 }
+// Read through the parked platform mapping, independent of the copy
+// module's mapping. Never take a replacement baseline on the way back.
+bool NativeEnginePark::original() const
+{
+	if (!fOriginalEpoch || fEpoch!=fOriginalEpoch || read(0x22080)!=fHws
+		|| (read(0x223a0)&0xffff)!=fCursor) return false;
+	for (unsigned i=0;i<16;++i)
+		if (read(0x22510+4*i)!=fSq[i]) return false;
+	return true;
+}
+bool NativeEnginePark::saveOriginal(uint64_t e)
+{
+	if (!e || e!=fEpoch || fOriginalEpoch || fRetired.epoch || !held(true)) return false;
+	fHws=read(0x22080);
+	fCursor=read(0x223a0)&0xffff;
+	if (fHws==UINT32_MAX || fCursor==0xffff) return false;
+	for (unsigned i=0;i<16;++i) {
+		fSq[i]=read(0x22510+4*i);
+		if (fSq[i]==UINT32_MAX) return false;
+	}
+	fOriginalEpoch=e;
+	return held(true) && original();
+}
+bool NativeEnginePark::sealReturn(uint64_t e)
+{
+	if (!e || e!=fEpoch || fSealed || !fRetired.valid(e) || fOriginalMode
+		|| !held(true) || !original()) return false;
+	fSealed=true;
+	return held(true);
+}
 bool NativeEnginePark::quiescent(unsigned i,bool stopped) const
 {
 	const auto b=kEngines[i].base;
@@ -126,7 +156,8 @@ bool NativeEnginePark::quiescent(unsigned i,bool stopped) const
 	if (!state.same(next) || !ring.same(other) || !state.inactive()
 		|| (stopped && !(state.miMode&kStop))) return false;
 	if (i==0 && fRetired.epoch)
-		return fRetired.valid(fEpoch) && fRetired.matches(state,ring,fOriginalMode);
+		return (!fSealed || original()) && fRetired.valid(fEpoch)
+			&& fRetired.matches(state,ring,fOriginalMode);
 	return ring.disabledEmpty();
 }
 bool NativeEnginePark::stop(unsigned i,bool set)
@@ -238,6 +269,7 @@ bool NativeEnginePark::finish()
 {
 	if (fLost || (fArmed && !held(true))) return false;
 	if (fArmed && fRetired.epoch && !fOriginalMode) {
+		if (!fSealed) { fLost=true; return false; }
 		// VT-d has already returned to its predecessor. Keep STOP across
 		// restoration of the pre-LOAD mode. Never enter legacy with VALID.
 		if (!fRetired.oldGraphics) {
