@@ -1176,13 +1176,16 @@ uint64_t NativeGpuMmio::sampleClock()
 	return fWriteClock;
 }
 // Still inside the same submission pin. The full check has synchronized
-// both pages. After the clock read use only the kernel ticket lookup and
-// bounded local observations. No callback after this ownership check.
+// both pages. Revalidate VT-d, power, cache policy and the exclusive
+// lease after the clock callback. HOLDS alone says nothing about the
+// other 505 entries. The issuer rechecks the full page under the same
+// pin, followed only by bounded local observations.
 bool NativeGpuMmio::publicationIntact(Trace::Stage where)
 {
-	if (!fProvider || !fProvider->holds(fEpoch,fAllowed,fPlan))
+	if (!fProvider || !live() || !fFence.exclusiveBcs0(fFence.cookie,fEpoch))
 		return fSubmit.fail(where,Trace::Owner);
-	if (!stagedIntact(where==Trace::BeforeLoad ? "pte_load":"pte_descriptor"))
+	if ((fProvider->neighbours && !fProvider->neighbours(fEpoch))
+		|| !stagedIntact(where==Trace::BeforeLoad ? "pte_load":"pte_descriptor"))
 		return fSubmit.fail(where,Trace::Pte);
 	if (!firmwareIdle()) return fSubmit.fail(where,Trace::Engine);
 	const auto* b=static_cast<const volatile uint32_t*>(fRegs);
@@ -1221,7 +1224,9 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 			if (!checkSubmission(where)) return false;
 		} else if (!stagedIntact(load ? "pte_load":"pte_descriptor")) return false;
 		// The deadline includes synchronization, the full SQ, PTEs and
-		// the final engine samples. No expensive call between here and MMIO.
+		// prior engine samples. Recheck the page under the same pin.
+		// Elapsed time across this last check and the store is also
+		// sampled by dispatch. Never retry a late or uncertain store.
 		if (fWriteDeadline && sampleClock()>=fWriteDeadline)
 			return fSubmit.fail(where,Trace::Clock);
 		if (fManaged && !publicationIntact(where)) return false;

@@ -2,7 +2,7 @@
 // Included only by the Linux model. Child isolation gives every mutation
 // a fresh screen, pin, aperture, clock, and exactly one boot exercise.
 namespace guard11 {
-enum Kind { Register, Pte, CsbTail, CsbEntry, Nonce, Semaphore, Owner, Leave, Deadline, Control, LateWait, LateOwner, LateSq, LatePte, LateStop };
+enum Kind { Register, Pte, CsbTail, CsbEntry, Nonce, Semaphore, Owner, Leave, Deadline, Control, LateWait, LateOwner, LateSq, LatePte, LateStop, LateWake, LateTes };
 struct Sample {
 	const char* name;
 	Kind kind;
@@ -82,6 +82,11 @@ static void inject()
 		}
 		case Owner: panelRevoke(2); break;
 		case LateOwner: panelRevoke(1); break;
+		case LateWake: assert(reg(0x130044)&1); reg(0x130044)=reg(0xa188)=0; break;
+		case LateTes:
+			assert(f.get<uint32_t>(28)==(tes|rtps));
+			f.put(28,rtps);
+			break;
 		case LateSq: reg(kQueueBase+60)^=0x1000; break;
 		case LateStop: reg(0x2209c)|=0x100; break;
 		case Deadline:
@@ -193,7 +198,7 @@ static void verify(int32_t rc,const n150_platform_status_v2& proof)
 	assert(rc==B_BUSY && ledger.outcome==N150_QUARANTINED && ledger.teardown && proof.cleanupStatus);
 	assert(proof.dmaTransition==N150_DMA_QUARANTINED && !ggttClear);
 	assert(f.active && !f.released && f.dataLive && f.slLive && f.power && f.display);
-	assert(f.get<uint64_t>(32)!=fw && f.get<uint32_t>(28)==(tes|rtps) && ringTest::drains==1);
+	assert(f.get<uint64_t>(32)!=fw && f.get<uint32_t>(28)==(k==LateTes ? rtps:(tes|rtps)) && ringTest::drains==1);
 	assert(windows::live && !panelReturned());
 	assert(!memcmp(retainedGtt,windows::image[windows::selected()],sizeof retainedGtt));
 }

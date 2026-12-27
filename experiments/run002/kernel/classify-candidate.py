@@ -387,8 +387,15 @@ def _submission(fields, job, status):
             _require(mode == 'leg_init', 'ambiguous activation misreported')
     if mode.startswith('leg_'):
         _require(sampled, 'missing initial mode')
+        _require(not (return_fault and return_fault.startswith('.capture.')), 'capture fault after adoption')
     if mode == 'legacy':
         _require(not (installed or cancel or sq), 'mutation without working mode')
+        if return_fault and return_fault.startswith(('.capture.', '.activate.')):
+            _require(sampled and stage == 'admission' and not (ring or binding)
+                     and status['dma_transition'] == 'NOT_STARTED'
+                     and (return_fault == '.capture.image' or return_fault.endswith(('.hws', '.csb', '.sq', '.engine')))
+                     and (reason == 'engine' or (reason == 'owner' and return_fault == '.activate.engine')),
+                     'unreachable pre-adoption fault')
     if mode == 'leg_init':
         failure = (reason == 'binding' and return_fault in ('.activate.hws', '.activate.sq', '.activate.csb')
                    or reason in ('mode_changed', 'queue', 'ring_mode') and return_fault == '.activate.engine')
@@ -630,16 +637,20 @@ def _placement(prepare, windows, grant, ranges, job, proof_index, scan4=None):
 
 
 def _validate_cold(cold, submission):
+    # Capture.Engine can precede the snapshot or follow it on a second
+    # register sample. All activation checks require a saved cursor.
+    legacy = submission and submission.startswith('submission mode=legacy ')
+    captured = legacy and (submission.endswith(('.capture.hws', '.capture.csb', '.capture.sq'))
+                           or '.activate.' in submission)
     if not cold:
-        _require(not (submission and submission.startswith('submission mode=leg_')),
+        _require(not captured and not (submission and submission.startswith('submission mode=leg_')),
                  'missing adoption sample')
         return
     lo, hi, _, _ = _match(r'cold csb_lo=(\d+) csb_hi=(\d+) eq_invalid=([01]) mask_all=([01])', cold)
     low, high = _number(lo, 255), _number(hi, 255)
     _require(submission and submission.startswith('submission mode=leg'), 'unexpected cold sample')
-    if submission.startswith('submission mode=legacy '):
-        _require('reason=legacy_unsupported ' not in submission and 'stage=admission ' in submission
-                 and ('.capture.' in submission or '.activate.' in submission), 'unreachable cold sample')
+    if legacy:
+        _require(captured or submission.endswith('.capture.engine'), 'unreachable cold sample')
     if low != high or low >= 12:
         _require(submission.startswith('submission mode=legacy ')
                  and submission.endswith(('.capture.hws', '.capture.csb')), 'invalid CSB on adopted engine')

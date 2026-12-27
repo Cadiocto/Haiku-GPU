@@ -252,6 +252,16 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				leg*:admission:activate.*:queue|leg*:admission:activate.*:ring_mode|leg*:admission:activate.*:binding|leg*:admission:activate.*:mode_changed)
 					[ "$mode" = leg_init ] || return 1 ;;
 			esac
+			case "$mode:$fault" in
+				leg_*:capture.*) return 1 ;;
+				legacy:capture.*|legacy:activate.*)
+					[ "$sampled:$stage:$ring:$binding" = 1:admission:0:0 ] || return 1
+					case "$v3_line" in *' dma_transition=NOT_STARTED '*) ;; *) return 1 ;; esac
+					case "$reason:$fault" in
+						engine:capture.image|engine:*.hws|engine:*.csb|engine:*.sq|engine:*.engine|owner:activate.engine) ;;
+						*) return 1 ;;
+					esac ;;
+			esac
 			case "$mode" in
 				legacy) [ "$installed:$cancel:$sq" = 0:0:0 ] || return 1 ;;
 				leg_init)
@@ -597,7 +607,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					'n150_cold '*)
 						[ "$state" = timing ] && [ -z "$cold" ] || return 1
 						case "$submission" in
-							*' reason=legacy_unsupported '*) return 1 ;;
+							'submission mode=legacy '*.capture.image) return 1 ;;
 							'submission mode=legacy '*' stage=admission '*'.capture.'*|'submission mode=legacy '*' stage=admission '*'.activate.'*) ;;
 							'submission mode=leg_'*) ;;
 							*) return 1 ;;
@@ -619,7 +629,9 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					'n150_timing '*)
 						[ "$state" = timing ] || return 1
 						case "$submission" in
-							'submission mode=leg_'*) [ -n "$cold" ] || return 1 ;;
+							'submission mode=leg_'*|'submission mode=legacy '*.activate.*|\
+							'submission mode=legacy '*.capture.hws|'submission mode=legacy '*.capture.csb|\
+							'submission mode=legacy '*.capture.sq) [ -n "$cold" ] || return 1 ;;
 						esac
 						timing=$(n150_trace_summary timing "${body#n150_timing }") || return 1
 						[ "n150_$timing" = "$body" ] || return 1

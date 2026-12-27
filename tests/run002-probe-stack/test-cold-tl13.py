@@ -9,6 +9,35 @@ if not __debug__:
     raise RuntimeError('Assertions required')
 tools = runpy.run_path(str(Path(__file__).with_name('test-route-tl10.py')))
 parser = tools['parser']
+channels = 'image hws csb sq engine pte root stop'.split()
+
+
+def witnesses(check, changes, present=True, allowed=False):
+    """Keep CLI, raw and ROUTE consistent, testing the observation order itself."""
+    ledger, raw, main, early, route = check.data
+    for before, after in changes:
+        assert all(s.count(before) == 1 for s in (ledger, raw, main, route))
+        ledger, raw, main, route = (s.replace(before, after) for s in (ledger, raw, main, route))
+    if not present:
+        frame, = [line for line in raw.splitlines(True) if ' n150_cold ' in line]
+        row, = [line for line in route.splitlines(True) if line.startswith('cold ')]
+        raw, route = raw.replace(frame, ''), route.replace(row, '')
+    elif 'mode=legacy ' in ledger:
+        # A valid first cursor can still drift in the second UC sample.
+        original, = [line for line in route.splitlines() if line.startswith('cold ')]
+        stable = 'cold csb_lo=3 csb_hi=3 eq_invalid=1 mask_all=0'
+        raw, route = raw.replace(original, stable), route.replace(original, stable)
+    _, _, captured = check.capture(raw, ledger)
+    if allowed:
+        assert captured == route and 'route_capture=complete' in route
+        assert parser['validate_session_bundle'](main, early, route, raw) == 'FAILED'
+        assert 'mode=legacy ' in parser['kernel_refusal'](raw)
+    else:
+        assert 'route_capture=incomplete' in captured
+        tools['_rejected'](parser['validate_session_bundle'], main, early, route, raw)
+        tools['_rejected'](parser['kernel_refusal'], raw)
+
+
 expect = {0: (3, 3, 1, 0), 1: (3, 3, 0, 1), 2: (3, 3, 1, 0),
           12: (15, 240, 1, 0), 13: (2, 1, 1, 0)}
 count = 0
@@ -37,7 +66,7 @@ for case in Path(sys.argv[1]).read_text().split('TL13_CASE ')[1:]:
         changes.extend([row.replace('csb_lo=3', 'csb_lo=4'),
                         row.replace('csb_lo=3 csb_hi=3', 'csb_lo=12 csb_hi=12')])
     frame, = [line for line in raw.splitlines(True) if ' n150_cold ' in line]
-    for copies in ([2] if state in (12, 13) else [0, 2]):
+    for copies in (0, 2):
         tampered = raw.replace(frame, frame * copies)
         _, _, captured = check.capture(tampered)
         assert 'route_capture=incomplete' in captured
@@ -46,6 +75,20 @@ for case in Path(sys.argv[1]).read_text().split('TL13_CASE ')[1:]:
         if state in (12, 13, 2):
             tools['_rejected'](parser['kernel_refusal'], tampered)
         count += 1
+    if state == 12:
+        # Capture.Image precedes the sample. Capture.Engine has two
+        # sites straddling it. Only Activate.Engine can report revocation.
+        for phase in ('capture', 'activate'):
+            for why in channels:
+                for present in (False, True):
+                    for reason in ('engine', 'owner'):
+                        fault = phase + '.' + why
+                        valid = ((present and why in ('hws', 'csb', 'sq', 'engine'))
+                                 or (not present and fault in ('capture.image', 'capture.engine')))
+                        valid &= reason == 'engine' or fault == 'activate.engine'
+                        witnesses(check, [('binding=0.capture.csb', 'binding=0.' + fault),
+                                          ('reason=engine ', 'reason=' + reason + ' ')], present, valid)
+                        count += not valid
     for changed in changes:
         tampered = raw.replace(row, changed)
         _, _, captured = check.capture(tampered)
@@ -64,5 +107,12 @@ tools['_rejected'](parser['kernel_refusal'], tampered)
 tools['_rejected'](parser['validate_session_bundle'], main, early,
                    route.replace('\ntiming ', '\n'+fake+'\ntiming '), tampered)
 count += 1
-assert not expect and count == 35
+late, = [case for case in Path(sys.argv[2]).read_text().split('TL13_CASE ')[1:]
+         if case.startswith('case=7 state=0 injection=late_wait word=0\n')]
+guard = tools['model_session'](late)
+assert 'mode=leg_exec ' in guard.data[0] and 'pte=7/0 ' in guard.data[0]
+for why in channels:
+    witnesses(guard, [('binding=2', 'binding=2.capture.' + why)])
+    count += 1
+assert not expect and count == 98
 print(f'PASS TL13 cold CSB 5 sessions, 2 invalid cursors left untouched, {count} contradictions rejected')

@@ -89,6 +89,30 @@ int main()
 			assert(n150_valid_submission(r)==(mode==(reason==T::Owner ? T::Legacy:T::LegacyIssued)));
 		}
 	}
+	// Legacy capture stops before any binding. Only the admission
+	// permission check reports owner loss during adoption.
+	for (auto phase:{O::Capture,O::Activate})
+	for (auto channel:{O::Image,O::Hws,O::Csb,O::Sq,O::Engine,O::Pte,O::Root,O::Stop}) {
+		const auto code=10*phase+channel;
+		x={};
+		x.mode=T::Legacy;
+		x.sampled=1;
+		x.fail(T::Admission,T::Engine);
+		x.returnFault(code);
+		const bool captured=channel==O::Hws || channel==O::Csb || channel==O::Sq || channel==O::Engine;
+		assert(n150_valid_submission(r)==(captured || (phase==O::Capture && channel==O::Image)));
+		x.reason=T::Owner;
+		assert(n150_valid_submission(r)==(phase==O::Activate && channel==O::Engine));
+		x.reason=T::Engine;
+		x.sampled=0;
+		assert(!n150_valid_submission(r));
+		if (phase==O::Capture) {
+			x={T::LegacyExec,0,T::FirstWord,T::Content,0,0,0,0,0,1,7,0,0,0,1,1,2};
+			assert(n150_valid_submission(r));
+			x.returnFault(code);
+			assert(!n150_valid_submission(r));
+		}
+	}
 	// A refused initial sample can still have clean teardown before DMA.
 	r.ledger={2,sizeof(r.ledger),0,0,N150_BLOCKED,1,1,1,1,0,0,0,100};
 	O capture{};

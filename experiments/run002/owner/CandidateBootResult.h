@@ -105,6 +105,15 @@ inline bool n150_valid_submission(const n150_submission_record& r)
 		|| x.sampled>1 || x.stop>x.sampled || x.idle>x.sampled
 		|| x.installed>7 || x.restored>x.installed || x.cancelled>1 || x.sqRestored>1
 		|| x.ring>2 || x.bindingResult()>2 || !T::validReturnCode(x.returnCode())) return false;
+	// saveOriginal finishes capture before the first activation store.
+	// Revocation is reported only by the last activation permission check.
+	const auto fault=x.returnCode();
+	if (x.mode>=T::LegacyIssued && fault/10==1) return false;
+	if (x.mode==T::Legacy && (fault/10==1 || fault/10==9)) {
+		if (!x.sampled || x.stage!=T::Admission || x.ring || x.bindingResult()
+			|| fault%10>5 || fault==91
+			|| (x.reason!=T::Engine && !(x.reason==T::Owner && fault==95))) return false;
+	}
 	// For a captured Legacy engine a rejection during activation and
 	// an uncertain write are different outcomes, even before any PTE.
 	if ((x.mode==T::Legacy || x.mode>=T::LegacyIssued) && x.stage==T::Admission

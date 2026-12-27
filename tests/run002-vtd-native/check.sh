@@ -41,9 +41,11 @@ if [[ ${1:-} == --with-joined || ${1:-} == --va-only || ${1:-} == --return-only 
     TL13_WAIT=1 TL13_OWNER105=1 "$tmp/flow" >"$tmp/wait13.log" 2>&1 || { cat "$tmp/wait13.log"; exit 1; }
     python3 -B tests/run002-probe-stack/test-wait-tl13.py "$tmp/wait13.log"
     TL13_COLD=1 TL13_OWNER105=1 "$tmp/flow" >"$tmp/cold13.log" 2>&1 || { cat "$tmp/cold13.log"; exit 1; }
-    python3 -B tests/run002-probe-stack/test-cold-tl13.py "$tmp/cold13.log"
+    python3 -B tests/run002-probe-stack/test-cold-tl13.py "$tmp/cold13.log" "$tmp/wait13.log"
     TL13_CLOCK=1 TL13_OWNER105=1 "$tmp/flow" >"$tmp/revoke.log" 2>&1 || { cat "$tmp/revoke.log"; exit 1; }
     grep "^PASS TL13 clock revocation " "$tmp/revoke.log"
+    grep "^PASS TL13 EQ stayed pending" "$tmp/revoke.log"
+    grep -q 'n150_submission mode=leg_init init_stop=0 stage=admission reason=queue words=0 attempt=0 posted=0 retired=0 ' "$tmp/revoke.log"
     TL13_OWNER105=1 "$tmp/flow" >"$tmp/owner105.log" 2>&1 || { cat "$tmp/owner105.log"; exit 1; }
     grep "^PASS TL13 " "$tmp/owner105.log"
     python3 -B tests/run002-probe-stack/test-route-tl13.py "$tmp/owner105.log"

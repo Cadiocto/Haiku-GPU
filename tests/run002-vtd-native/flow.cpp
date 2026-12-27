@@ -183,7 +183,7 @@ static uint32_t entryCursor=0x303;
 static uint8_t* lateByte;
 static bool owner105;
 static unsigned switchWrites;
-enum SwitchTest { SwitchNormal, EqReset, NoAck, StatusDrift, RingDrift, BindingDrift, BeforeChange, RevokeStop, MaskLost, CursorLost, CursorAtStop, RevokeClock, ColdInvalid, ColdMismatch };
+enum SwitchTest { SwitchNormal, EqReset, NoAck, StatusDrift, RingDrift, BindingDrift, BeforeChange, RevokeStop, MaskLost, CursorLost, CursorAtStop, RevokeClock, ColdInvalid, ColdMismatch, EqTimeout };
 static SwitchTest transition;
 static bool legacy() { return owner105 || trial==LegacyCleared || trial==LegacyValid; }
 static bool initialStop() { return trial==InitialStop || trial==InitialStopCleared; }
@@ -416,8 +416,8 @@ void modelPost()
 			assert((reg(b+0x9c)&0x300)==0x300);
 		assert(!reg(0x2203c) && !reg(0x22550) && reg(0x22098)==UINT32_MAX);
 		reg(0x2229c)=transition==NoAck ? 0u:8u;
-		if (transition==EqReset) {
-			reg(0x22234)=1;
+		if (transition==EqReset || transition==EqTimeout) {
+			assert(reg(0x22234)==0);
 			reg(0x2229c)|=0x400;
 		}
 		if (transition==StatusDrift) reg(0x22234)=1u<<30;
@@ -1111,6 +1111,15 @@ status_t vm_page_claim_range_inuse(uint64_t startPage,uint64_t length)
 static void advancePair();
 int64_t system_time() {
 	guard11::tick();
+	// The mode write can post before EQ becomes invalid. No work
+	// may be published on a reset queue without that acknowledgement.
+	if ((ringTest::transition==ringTest::EqReset || ringTest::transition==ringTest::EqTimeout)
+		&& ringTest::switchWrites && !reg(0x22234)) {
+		static unsigned ticks=0;
+		assert(reg(0x2229c)==0x408 && !reg(0x22550) && !words && !loads);
+		if (++ticks==7 && ringTest::transition==ringTest::EqReset)
+			reg(0x22234)=1;
+	}
 	if (ringTest::transition==ringTest::RevokeClock && !trace.revoked && actual
 		&& actual->panel->nativeBcs && (reg(0x1c809c)&0x300)==0x300
 		&& (reg(0x2209c)&0x300)==0x300 && !reg(0x2229c)) {
@@ -1831,7 +1840,7 @@ static bool joined(n150_platform_contract_info* c,ProviderCase kind)
 	va=kVaLimit-(2u<<20);
 	reg(0x22234)=1; reg(0x2229c)=8; reg(0x223a0)=ringTest::entryCursor; reg(0x22080)=0x24000;
 	if (ringTest::legacy()) reg(0x2229c)=0;
-	if (ringTest::transition==ringTest::EqReset) {
+	if (ringTest::transition==ringTest::EqReset || ringTest::transition==ringTest::EqTimeout) {
 		reg(0x22234)=0;
 		reg(0x2229c)=0x400;
 		reg(0x22098)=UINT32_MAX;
@@ -2710,6 +2719,8 @@ int main()
 			const guard11::Sample checks[]={{"late_wait",guard11::LateWait},
 				{"late_owner",guard11::LateOwner},{"late_sq",guard11::LateSq},
 				{"late_pte",guard11::LatePte},{"late_stop",guard11::LateStop},
+				{"late_neighbour",guard11::LatePte,511},
+				{"late_wake",guard11::LateWake},{"late_tes",guard11::LateTes},
 				{"preempt",guard11::Semaphore}};
 			for (const auto& test:checks) for (unsigned step=0;step<5;++step)
 				one(LegacyValid,SwitchNormal,&test,step);
@@ -2723,6 +2734,8 @@ int main()
 		if (getenv("TL13_CLOCK")) {
 			one(LegacyValid,RevokeClock,nullptr,0);
 			puts("PASS TL13 clock revocation before HWSTAM and GFX_MODE, no work");
+			one(LegacyValid,EqTimeout,nullptr,0);
+			puts("PASS TL13 EQ stayed pending, no LOAD or release");
 			return 0;
 		}
 		for (auto mode:{LegacyValid,LegacyCleared,InitialStop,InitialStopCleared}) {
