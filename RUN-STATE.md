@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-IPC · Декодирование и композиция в разных процессах
+
+№120 на AO. Следующая проверка закрепления полноразмерных буферов и жизни владельца через FrameDmaPlan.h. Транспорт Haiku в разработке.
+
+[Материалы](experiments/run002/evidence/TL17-IPC/) · [Родитель 6b34c142](https://github.com/Cadiocto/Haiku-GPU/commit/6b34c142b788804dd6337f1f9a68d3f39adecd48)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AU · Сверка отчёта, ранней загрузки, маршрута и syslog
 
 Live №120 на AO. Проверять командой python3 -B tests/run002-tl17/session.py "$CAPTURE" --profile joined --expected-build "$BUILD" только для соответствующего профиля. Дальше проверка обмена YUV.

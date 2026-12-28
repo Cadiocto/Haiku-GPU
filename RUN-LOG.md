@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-IPC · Декодирование и композиция в разных процессах
+
+Linux x86_64. CPATH="$H/khronos" ASAN_OPTIONS=detect_leaks=0 N150_IPC_ASAN=1 bash experiments/run002/research/tl17-window/present/ipc/check.sh "$H/ff-sdk", rc 0. Семь потоков, 112 кадров, совпали 258048000 пикселей. Отклонено 139 некорректных сообщений.
+
+[Материалы](experiments/run002/evidence/TL17-IPC/) · [Родитель 6b34c142](https://github.com/Cadiocto/Haiku-GPU/commit/6b34c142b788804dd6337f1f9a68d3f39adecd48)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AU · Сверка отчёта, ранней загрузки, маршрута и syslog
 
 Linux x86_64. python3 -B tests/run002-tl17/session-test.py "$tmp/joined.log" "$tmp/bcs0.log", rc 0. Оба профиля прошли по 8 модельных загрузок. Сверх проверки 399 искажений отклонены 68 противоречий и три ошибочных вызова.

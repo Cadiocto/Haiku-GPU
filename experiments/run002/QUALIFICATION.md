@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-IPC · Декодирование и композиция в разных процессах
+
+Linux CPU и llvmpipe PASS, Haiku Native, QEMU, физический Live, установка NOT_RUN.
+
+[Материалы](evidence/TL17-IPC/) · [Родитель 6b34c142](https://github.com/Cadiocto/Haiku-GPU/commit/6b34c142b788804dd6337f1f9a68d3f39adecd48)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AU · Сверка отчёта, ранней загрузки, маршрута и syslog
 
 Два модельных профиля PASS. Новые нативные логи, QEMU, физический Live и установка для joined NOT_RUN.

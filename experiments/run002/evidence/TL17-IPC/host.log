@@ -1,0 +1,19 @@
+ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+AVFRAME decoder=h264 frames=16
+AVFRAME decoder=hevc frames=16
+AVFRAME decoder=vp9 frames=16
+AVFRAME decoder=libdav1d frames=16
+AVFRAME decoder=hevc frames=16
+AVFRAME decoder=vp9 frames=16
+AVFRAME decoder=libdav1d frames=16
+PASS IPC controls lost_ack duplicate serial_gap previous_PTS repeated_PTS stale_release
+IPC driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+PASS IPC clip=h2648 generation=1 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=hevc8 generation=2 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=vp98 generation=3 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=av18 generation=4 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=hevc10 generation=5 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=vp910 generation=6 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=av110 generation=7 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+IPC output=pbuffer frames=112 rejected_messages=139 YUV_bytes=2457600 RGB_pixels=258048000
+PASS IPC processes=2 fences=112 CPU_decode=FFmpeg GL=llvmpipe VCS=NOT_RUN PANEL=NOT_RUN
