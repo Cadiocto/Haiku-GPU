@@ -11,6 +11,7 @@
 #include <string.h>
 #include <new>
 #include "rcs/IrisReceipts.h"
+#include "CopyPacket.h"
 
 namespace n150_copy {
 // Layouts and ioctl values checked with the pinned Haiku libdrm by
@@ -159,7 +160,11 @@ private:
 	static constexpr unsigned kObjects=256,kFences=128,kContexts=32;
 	static constexpr uint64_t kMaxBytes=128u<<20;
 	static constexpr unsigned kHandleBits=19;
-	static constexpr uint64_t kVmBytes=UINT64_C(1)<<47;
+	static constexpr uint64_t kVmBytes=kVaLimit;
+	// Iris queries context 0, duplicates its FD, and assigns this VM to
+	// each non-engine context before the first EXECBUFFER2. Keep VM 1
+	// local to that open and alive until release, even with no contexts.
+	static constexpr uint32_t kDefaultVm=1;
 	struct Bo {
 		uint32_t id=0,bytes=0;
 		void* cpu=nullptr;
@@ -170,7 +175,9 @@ private:
 	struct Sync { uint32_t id=0; bool signaled=false; };
 	NativeRcsFile(const RcsFileProvider* engine,team_id team,uint32_t serial,
 		const rcs_file::Hardware& hardware)
-		: fEngine(engine),fHardware(hardware),fTeam(team),fGeneration(serial) {}
+		: fEngine(engine),fHardware(hardware),fTeam(team),fGeneration(serial) {
+		fVms[0].id=kDefaultVm;
+	}
 	template<class T,size_t N>
 	static T* find(T (&items)[N],uint32_t id) {
 		for (auto& item:items) if (item.id==id) return &item;
@@ -456,7 +463,7 @@ private:
 		int32_t value=0;
 		switch (p.key) {
 			case 4: value=d.id; break;
-			case 25: case 26: case 48: case 49: case 50: value=1; break;
+			case 25: case 26: case 37: case 48: case 49: case 50: value=1; break;
 			case 32: value=d.revision; break;
 			case 40: value=4; break;
 			case 51: value=int32_t(fHardware.timestampHz); break;
@@ -527,6 +534,7 @@ private:
 			Vm v{};
 			if (!load(v,user) || v.extensions || v.flags) return B_BAD_VALUE;
 			if (op==VmDestroy) {
+				if (v.id==kDefaultVm) return B_NOT_ALLOWED;
 				auto* id=find(fVms,v.id);
 				if (!v.id || !id) return B_BAD_VALUE;
 				for (const auto& c:fContexts) if (c.vm==v.id) return B_BUSY;
@@ -555,8 +563,8 @@ private:
 		if (op==SetParam || op==GetParam) {
 			Param p{};
 			if (!load(p,user) || p.size) return B_BAD_VALUE;
-			if (op==GetParam && !p.id && p.param==3) {
-				p.value=kVmBytes;
+			if (op==GetParam && !p.id && (p.param==3 || p.param==9)) {
+				p.value=p.param==3 ? kVmBytes:kDefaultVm;
 				return reply(user,p);
 			}
 			if (!p.id) return B_BAD_VALUE;
@@ -609,7 +617,7 @@ private:
 	const RcsFileProvider* fEngine;
 	const rcs_file::Hardware fHardware;
 	team_id fTeam;
-	uint32_t fGeneration,fNext=0,fNextBo=0,fNextVm=0,fFenceCount=0;
+	uint32_t fGeneration,fNext=0,fNextBo=0,fNextVm=kDefaultVm,fFenceCount=0;
 	uint64_t fSubmitted=0,fCompleted=0,fBytes=0;
 	bool fLost=false;
 	rcs_file::Ticket fPending{};

@@ -121,7 +121,7 @@ int main() {
 	get.key=999;
 	assert(run(GetI915,get)==B_NOT_SUPPORTED);
 	Param gtt{0,0,3,0};
-	assert(run(GetParam,gtt)==B_OK && gtt.value==(UINT64_C(1)<<47));
+	assert(run(GetParam,gtt)==B_OK && gtt.value==(UINT64_C(1)<<39));
 	Topology topo{};
 	Item item{1,0,0,0};
 	Items items{1,0,uintptr_t(&item)};
@@ -140,7 +140,22 @@ int main() {
 	item.id=4;
 	assert(run(QueryI915,items)==B_NOT_SUPPORTED);
 	Vm vm{};
-	assert(run(VmCreate,vm)==B_OK);
+	assert(run(VmCreate,vm)==B_OK && vm.id>1);
+	// Pinned Iris i915/iris_bufmgr.c queries the context-0 VM, then
+	// i915/iris_batch.c uses the legacy context path on a single RCS.
+	Param global{0,0,9,0};
+	assert(run(GetParam,global)==B_OK && global.value==1);
+	Vm reserved{0,0,uint32_t(global.value)};
+	assert(run(VmDestroy,reserved)==B_NOT_ALLOWED && run(SetParam,global)==B_BAD_VALUE);
+	Pair legacy{};
+	assert(run(ContextCreate,legacy)==B_OK);
+	Param set{legacy.id,0,8,0};
+	assert(run(SetParam,set)==B_OK);
+	set.param=9;
+	set.value=global.value;
+	assert(run(SetParam,set)==B_OK);
+	set.value=0;
+	assert(run(GetParam,set)==B_OK && set.value==global.value);
 	Extension ex[3]{};
 	uint32_t map[3]{};
 	ex[0].next=uintptr_t(&ex[1]);
@@ -196,6 +211,8 @@ int main() {
 	Pair signal{fence.id,2};
 	Object objects[]={{a.handle,0,0,0,0x10000,0x58,{}},{b.handle,0,0,0,0x20000,0x5c,{}}};
 	ExecBuffer exec{uintptr_t(objects),2,0,8,0,0,1,uintptr_t(&signal),0xc1801,ctx.id,0};
+	objects[1].va=gtt.value-4096;
+	assert(run(Exec,exec)==B_BAD_VALUE);
 	objects[1].va=objects[0].va;
 	assert(run(Exec,exec)==B_BAD_VALUE);
 	objects[1].va=0x20000;
@@ -208,6 +225,7 @@ int main() {
 	n150_gl::RcsFrames frames;
 	assert(frames.begin(receipt));
 	for (unsigned i=1;i<=32;++i) {
+		exec.context=(i&1) ? legacy.id:ctx.id;
 		assert(run(Exec,exec)==B_OK);
 		assert(run(Query,receipt)==B_OK && receipt.submitted==i && receipt.completed==i-1);
 		assert(run(Wait,w)==-ETIME && NativeRcsFile::release(file)==B_BUSY);
@@ -236,9 +254,11 @@ int main() {
 	Pair close{a.handle,0},destroy{ctx.id,0};
 	assert(run(Close,close)==B_OK && run(Close,close)==B_BAD_VALUE);
 	assert(run(ContextDestroy,destroy)==B_OK && run(VmDestroy,vm)==B_OK);
+	assert(run(ContextDestroy,legacy)==B_OK && run(VmDestroy,reserved)==B_NOT_ALLOWED);
+	assert(run(GetParam,global)==B_OK && global.value==reserved.id);
 	deny=true;
 	assert(run(Query,receipt)==B_NOT_ALLOWED);
 	assert(NativeRcsFile::release(file)==B_OK && NativeRcsFile::release(other)==B_OK);
 	for (auto* ptr:areas) assert(!ptr);
-	printf("PASS RCS file %zu bytes off stack, device, topology, VM, context chain, GEM, CPU map, EXECBUFFER2, syncobj, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN\n",sizeof(NativeRcsFile));
+	printf("PASS RCS file %zu bytes off stack, device, topology, 39-bit VM, legacy Iris and context chain, GEM, CPU map, EXECBUFFER2, syncobj, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN\n",sizeof(NativeRcsFile));
 }

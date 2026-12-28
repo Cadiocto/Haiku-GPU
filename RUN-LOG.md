@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-R · Пространство адресов Iris на открытом дескрипторе
+
+В iris_bufmgr.c запрашивается VM context 0, прежний GetParam отклонял ключ 9. Покрыты legacy и extension, запрет VM_DESTROY(1), граница softpin, точная ABI. ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh "$I/libdrm/include/drm" "$T/iris-ref" и git diff --check rc=0.
+
+База [1a8fe7a0](https://github.com/Cadiocto/Haiku-GPU/commit/1a8fe7a00ff13836783a260c080aa5695f52ddcd), дерево `94c942bae14c62f415041680a9082592c3383bbf`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-Q · нативные цели и совместимость Mesa и FFmpeg
 
 Проверка 3 + 14 + 24 опций по pinned Meson, bash -n, сравнение знаков EIO и ENOMEM по Errors.h, test_private_mesa.py с N150_NATIVE_MESA=1, check-direct-native.sh с дополнительными pinned sources, run002-stream/check.sh $H --headers-ffmpeg6 $FF6 rc=0. 33 заголовка сверены с a44ab442. См. evidence/TL18-PROFILE. №125 52365861034 пока in_progress, оконный стенд №13 52365860927 SUCCESS.
