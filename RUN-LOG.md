@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL17-W · Сверка исполняемого образа RCS с Mesa Gen12
+
+Перед L3ALLOC добавлен MI_NOOP по рекомендации i915. Повторно выполнены bash tests/run002-rcs-mesa/check.sh MESA_SOURCE и bash experiments/run002/evidence/TL17-N/check-local.sh с кодом 0.
+
+[Протокол](experiments/run002/evidence/TL17-W/README.md) · База 107d34a6df1656aa96342f26561cc311e2fef696 · дерево b11b851bafb064a5facc534daff23ac863af1e2f. В работе Live №118 (52307367994) и очередь компонентов №15 (52308566481). Физического запуска нет.
+
 ## 2026-12-28 · RUN002 CP37-D TL17-V · Сокращены повторные проверки BCS0
 
 Перенесена проверка действующего маршрута на границу уже выполняемого quiet, объединены соседние проверки владельца между ACK. Прогоны profile.py, current-vtd.sh, --with-joined, M2 Live, длительная очередь и packed rc=0.

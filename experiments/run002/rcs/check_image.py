@@ -2,8 +2,17 @@
 # SPDX-License-Identifier: MIT
 """Independently decode packed words through the pinned Mesa XML, not pack macros."""
 from pathlib import Path
-import argparse, hashlib, json, re, struct, sys
-p=argparse.ArgumentParser();p.add_argument('mesa_source',type=Path);p.add_argument('--header',type=Path,default=Path(__file__).with_name('RcsDrawGenerated.h'));p.add_argument('--shader-artifacts',type=Path,required=True);a=p.parse_args()
+import argparse, hashlib, re, struct, sys
+if not __debug__:
+ raise SystemExit('This checker requires enabled Python assertions')
+p=argparse.ArgumentParser()
+p.add_argument('mesa_source',type=Path)
+p.add_argument('--header',type=Path,default=Path(__file__).with_name('RcsDrawGenerated.h'))
+mode=p.add_mutually_exclusive_group(required=True)
+mode.add_argument('--shader-artifacts',type=Path)
+mode.add_argument('--proof',nargs=4,metavar=('IMAGE','VARIANT','SEQUENCE','NONCE'),
+                  help='check the inactive 8-page runtime image against the pinned header')
+a=p.parse_args()
 sys.path.insert(0,str(a.mesa_source/'src/intel/genxml'))
 from intel_genxml import GenXml
 xml=GenXml(a.mesa_source/'src/intel/genxml/gen120.xml',import_xml=True).et.getroot()
@@ -23,7 +32,29 @@ def match(n,w):
  return True
 s=a.header.read_text();arrays={name:[int(w,16) for w in re.findall(r'0x([0-9a-f]+)U',body)] for name,body in re.findall(r'uint32_t (\w+)\[[^]]*\] = \{(.*?)\};',s,re.S)}
 inst=[n.attrib['name'] for n in xml if n.tag=='instruction']
-batch=arrays['Batch']; cmds={}; pos=0
+batch=arrays['Batch']
+if a.proof:
+ assert hashlib.sha256(a.header.read_bytes()).hexdigest()==(
+  '3ecf84c03d987878d169a00ba05d00419cc220c7c16d524ec88c422fcf2a203e')
+ # The raw stage dumps the eight resources in increasing private VA order.
+ image=Path(a.proof[0]).read_bytes()
+ variant,sequence,nonce=(int(arg,0) for arg in a.proof[1:])
+ assert len(image)==8*4096 and 0<=variant<4
+ assert 0<sequence<0xffffffff and 0<nonce<0xffffffff
+ def page(index):
+  return list(struct.unpack_from('<1024I',image,index*4096))
+ for index,name in [(1,'Dynamic'),(2,'Surface'),(4,'Vs'),(5,'Fs')]:
+  assert page(index)==arrays[name]+[0]*(1024-len(arrays[name])),name
+ corners=[(-.75,-.75),(.75,-.75),(.75,.75),(-.75,.75)]
+ vertices=b''.join(struct.pack('<4f',*corners[(variant+i)%4],.5,1) for i in range(3))
+ assert image[3*4096:4*4096]==vertices.ljust(4096,bytes(1))
+ assert page(6)==[0x19537bad]*1024 and page(7)==[0]*1024
+ raw=page(0)
+ # Other than the inserted NOOP and the two post-sync writes, every
+ # command word must be byte-identical to the pinned emitter's output.
+ assert raw[:317]==batch[:7]+[0]+batch[7:-7] and not any(raw[330:])
+ batch=raw[:330]
+cmds={}; order=[]; pos=0
 while pos<len(batch):
  candidates=[n for n in inst if match(n,batch[pos])]
  assert len(candidates)==1,(pos,hex(batch[pos]),candidates)
@@ -32,12 +63,36 @@ while pos<len(batch):
  if any(f.attrib['name']=='DWord Length' for f in fields(name)):
   length=get(name,[batch[pos]],'DWord Length')+int(node.attrib['bias'])
  assert length>0 and pos+length<=len(batch),(name,pos,length)
+ order.append(name)
  cmds.setdefault(name,[]).append(batch[pos:pos+length]);pos+=length
-assert list(cmds)[-1]=='MI_BATCH_BUFFER_END' and batch[-1]==0x05000000
+assert order[-1]=='MI_BATCH_BUFFER_END' and batch[-1]==0x05000000
+assert len(cmds['MI_BATCH_BUFFER_END'])==1
 assert len(cmds['3DPRIMITIVE'])==1
 
 def check(n,f,value):
  words=cmds[n][0];actual=get(n,words,f);assert actual==value,(n,f,actual,value)
+if a.proof:
+ assert order[:4]==['PIPE_CONTROL','PIPELINE_SELECT','MI_NOOP','MI_LOAD_REGISTER_IMM']
+ assert order[-4:]==['3DPRIMITIVE','PIPE_CONTROL','PIPE_CONTROL','MI_BATCH_BUFFER_END']
+ for name in ['MI_NOOP','MI_LOAD_REGISTER_IMM']:
+  assert len(cmds[name])==1,name
+ check('MI_LOAD_REGISTER_IMM','Register Offset',int(nodes['L3ALLOC'].attrib['num'],0))
+ check('MI_LOAD_REGISTER_IMM','Data DWord',0xb0000040)
+ def ticket(value):
+  return value | ((value^0xffffffff)<<32)
+ writes=[(0x407000,0),(0x407000,0),(0x407008,0),
+         (0x407008,ticket(nonce)),(0x407000,ticket(sequence))]
+ assert len(cmds['PIPE_CONTROL'])==len(writes)
+ for i,(word,(address,value)) in enumerate(zip(cmds['PIPE_CONTROL'],writes)):
+  for field,expected in [('Destination Address Type',0),('Post Sync Operation',1),
+                         ('Command Streamer Stall Enable',1),('Store Data Index',0),
+                         ('LRI Post Sync Operation',0),('Address',address),('Immediate Data',value)]:
+   assert get('PIPE_CONTROL',word,field)==expected,(i,field)
+  if i>=3:
+   assert get('PIPE_CONTROL',word,'Render Target Cache Flush Enable')==1
+   assert get('PIPE_CONTROL',word,'DC Flush Enable')==1
+   assert word[:4]==[0x7a000004,0x00105020,address,0]
+ print('Runtime image matches fixed state and shaders, NOOP before L3ALLOC, five PPGTT writes')
 check('3DSTATE_VS','Enable',1);check('3DSTATE_VS','SIMD8 Dispatch Enable',1)
 check('3DSTATE_VS','Kernel Start Pointer',0x4000);check('3DSTATE_VS','Vertex URB Entry Read Length',0)
 check('3DSTATE_VS','Dispatch GRF Start Register For URB Data',2)
@@ -93,6 +148,7 @@ assert get('VERTEX_BUFFER_STATE',vb,'Buffer Starting Address')==0x403000
 assert get('VERTEX_BUFFER_STATE',vb,'Buffer Size')==48
 assert get('VERTEX_BUFFER_STATE',vb,'Buffer Pitch')==16
 assert len(batch)<=1024 and len(arrays['Vs'])*4==128 and len(arrays['Fs'])*4==208
-for name in ['vs','fs']:
- assert struct.pack('<'+'I'*len(arrays[name.title()]),*arrays[name.title()])==(a.shader_artifacts/f'{name}.bin').read_bytes()
+if a.shader_artifacts:
+ for name in ['vs','fs']:
+  assert struct.pack('<'+'I'*len(arrays[name.title()]),*arrays[name.title()])==(a.shader_artifacts/f'{name}.bin').read_bytes()
 print(f'XML decoded {sum(map(len,cmds.values()))} commands / {len(batch)} dwords: enabled VS+PS, TRILIST, fixed bounded resources; CPU checks only')

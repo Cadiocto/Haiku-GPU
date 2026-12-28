@@ -102,8 +102,10 @@ int main()
 		for (unsigned p=0;p<1024;++p) assert(output[p]==kRcsPoison);
 		const auto* batch=reinterpret_cast<const uint32_t*>(bytes+8*kGpuPage);
 		const auto* marker=reinterpret_cast<const uint32_t*>(bytes+15*kGpuPage);
-		assert(batch[318]==0x407008 && batch[320]==0xf1023b45 && batch[324]==0x407000
-			&& batch[326]==23 && batch[328]==0x05000000);
+		assert(batch[7]==0 && batch[8]==0x11000001 && batch[9]==0xb134
+			&& batch[10]==0xb0000040);
+		assert(batch[319]==0x407008 && batch[321]==0xf1023b45 && batch[325]==0x407000
+			&& batch[327]==23 && batch[329]==0x05000000 && !batch[330]);
 		assert(checkRcsProof(output,marker,variant,23,0xf1023b45,false,false)==RcsCheck::Pending);
 		uint32_t withReceipt[]{23,~23U,0xf1023b45,~0xf1023b45U};
 		assert(checkRcsProof(output,withReceipt,variant,23,0xf1023b45,true,false)==RcsCheck::Pending);
@@ -127,9 +129,14 @@ int main()
 		for (unsigned i=0;i<kRcsVmPages+kRcsGlobalPages;++i) rejectFlip(i,1023,1);
 		rejectFlip(3,0,2); // writable batch PTE
 		rejectFlip(3,12,2); // read-only target PTE
-		rejectFlip(8,317,1u<<24); // altered post-sync flags
-		rejectFlip(8,324,8); // wrong receipt address
-		rejectFlip(8,326,1); // stale sequence
+		rejectFlip(8,7,0x11000001); // former LRI position, missing MI_NOOP
+		rejectFlip(8,8,1); // LRI length
+		rejectFlip(8,9,4); // L3ALLOC register offset
+		rejectFlip(8,10,2); // L3 allocation
+		rejectFlip(8,318,1u<<24); // post-sync redirected to GGTT
+		rejectFlip(8,321,1); // stale nonce
+		rejectFlip(8,325,8); // wrong receipt address
+		rejectFlip(8,327,1); // stale sequence
 		rejectFlip(11,0,1); // vertex
 		rejectFlip(15,0,1); // non-empty receipt
 		rejectFlip(16,2,4096); // ring batch address

@@ -285,3 +285,28 @@ Register and format references are pinned to Linux v6.6 in
 and [intel_execlists_submission.c](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_execlists_submission.c#L1666-L1690).
 The two-event, zero-cursor restriction and the observed tail are
 conservative acceptance conditions for this fixture.
+
+## Gen12 fixed draw packet check
+
+The pinned Mesa 26.3.0 source image still contains 323 dwords.
+`stageRcsProof` inserts one `MI_NOOP` before the L3ALLOC register load.
+This follows the LRI precaution in
+[Linux v6.6 intel_gpu_commands.h](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_gpu_commands.h#L148-L155).
+The runtime batch includes two 64-bit post-sync tickets, ending at
+dword 329. The GGTT ring still points to VA 0x400000 in the private
+PPGTT. Arm and retirement compare the entire batch page.
+
+From the repository root run
+`bash tests/run002-rcs-mesa/check.sh /path/to/mesa-26.3.0`.
+A full Mesa build is unnecessary for this check. The required files
+and hashes are in `tests/run002-rcs-mesa/mesa.sha256`. The test generates
+`gen120_pack.h` from the XML, independently packs the ring, the command
+prefix and the draw through the end of the batch, then compares them to
+the driver's staged bytes. The middle 299 dwords and shader bytes are
+the pinned emitter output. The XML pass independently decodes all
+71 commands and checks all eight inactive resource pages. For a fresh
+shader compile, keep using `build.sh`, `generate.py` and
+`check_image.py --shader-artifacts`.
+
+No platform RCS owner, Iris winsys or renderer is attached by this
+test. The LRI precaution has no physical measurement on 46D4.

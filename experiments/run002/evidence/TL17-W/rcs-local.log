@@ -1,0 +1,53 @@
+++ mktemp -d
++ tmp=/tmp/tmp.lDzvPFPSZY
++ trap 'rm -rf "$tmp"' EXIT
++ base=experiments/run002
++ flags=(-std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined -fno-sanitize-recover=all -Itests/run002-mock -I"$base")
++ g++ -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined -fno-sanitize-recover=all -Itests/run002-mock -Iexperiments/run002 tests/run002_pinned_rcs.cpp experiments/run002/PinnedRcsMemory.cpp experiments/run002/rcs/RcsStage.cpp experiments/run002/rcs/RcsContext.cpp experiments/run002/GgttReservation.cpp experiments/run002/kernel/NativeRcsGgtt.cpp -o /tmp/tmp.lDzvPFPSZY/rcs
++ /tmp/tmp.lDzvPFPSZY/rcs
+PASS TL13 RCS: 374 nested unpins rejected through 17 partial install/restore pairs
+PASS TL13 RCS GGTT: competing owner before/after arm, 17 failed installs, 17 failed restores, stale generations and 442 nested callbacks
+PASS: RCS host fixture, 33-page preflight, 14 fixed pages and GGTT ring after retirement, four synthetic frames, stale fences, rollback and quarantine, no shader execution
++ g++ -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined -fno-sanitize-recover=all -Itests/run002-mock -Iexperiments/run002 tests/run002_rcs_context.cpp experiments/run002/rcs/RcsContext.cpp -o /tmp/tmp.lDzvPFPSZY/ctx
++ /tmp/tmp.lDzvPFPSZY/ctx
+PASS: fixed Gen12 RCS context, private batch ring, 46D4 contract, no cross-address or CPU backing alias
++ g++ -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined -fno-sanitize-recover=all -Itests/run002-mock -Iexperiments/run002 -D__HAIKU__ -c experiments/run002/PinnedRcsMemory.cpp -o /tmp/tmp.lDzvPFPSZY/pinned.o
++ nm -C /tmp/tmp.lDzvPFPSZY/pinned.o
++ grep ' T .*RcsExeclist::'
+00000000000043d0 T n150_copy::RcsExeclist::poll(unsigned int (&) [1024])
+0000000000006940 T n150_copy::RcsExeclist::detach(unsigned long)
+00000000000058a0 T n150_copy::RcsExeclist::status()
+0000000000004080 T n150_copy::RcsExeclist::submit(n150_copy::RcsResources const&, n150_copy::RcsVertexSource, n150_copy::RcsBoTicket, unsigned int, long)
+0000000000006650 T n150_copy::RcsExeclist::observe(n150_copy::RcsObservation&)
+0000000000005430 T n150_copy::RcsExeclist::publish(n150_copy::RcsDispatch const&)
+0000000000004870 T n150_copy::RcsExeclist::idle(bool, bool) const
+00000000000046f0 T n150_copy::RcsExeclist::basic() const
+0000000000004b80 T n150_copy::RcsExeclist::queue(unsigned int) const
+0000000000005290 T n150_copy::RcsExeclist::ready(unsigned int) const
+0000000000004db0 T n150_copy::RcsExeclist::intact() const
+0000000000006000 T n150_copy::RcsExeclist::parked() const
+0000000000004530 T n150_copy::RcsExeclist::current() const
++ bash tests/run002-buffer-lab/check.sh
+BufferLab client below uses host OS mocks, no GPU
+buffer_lab=PASS native_pinned_cpu_storage=1 vertex_snapshot=1 cross_open=denied gpu_dma=0 submission=0
+PASS: BufferLab driver hooks, team and BO isolation, CPU leases, stale serials, copyout faults, dup and close (host OS mocks, no GPU)
+PASS BufferLab / RCS host upload, 5 image mutations, cross-open and bounds, 6 transfer faults, pending, stale, revoke retry, lost fences, 7 nested controls
+PASS TL13 RCS: 504 nested client callbacks rejected from capture through unpin
+PASS TL16 RCS: 20 lease losses and 32 late pixel/receipt changes, 16 late PPGTT/ring changes, 68 unchanged destinations, all 68 retained
+PASS bound RCS host model: 4 BO snapshots across 4K, 33 page permissions, producer close, 40 stale arm/retire tickets, 17 native GGTT slots, 4 BGRA readbacks, 20 stale read tickets, 132 output aliases, 92 quarantine cases, no hardware submission
+PASS MODEL RCS0 ELSQ: 4 BufferLab draws, 20 posted stores, 8 HWSP events, 4096 pixels, 44 publication faults, 88 poll faults, 8 output aliases, 4 mismatches, 12 detach faults, 4 late PTE changes, 4 DMA retries, synthetic registers and pixels, hw=0
+MODEL RCS source=BufferLab variant=0 seq=1 nonce=33b10007 epoch=1 matched=1024 hw=0
+MODEL RCS source=BufferLab variant=1 seq=2 nonce=33b10008 epoch=2 matched=1024 hw=0
+MODEL RCS source=BufferLab variant=2 seq=3 nonce=33b10009 epoch=3 matched=1024 hw=0
+MODEL RCS source=BufferLab variant=3 seq=4 nonce=33b1000a epoch=4 matched=1024 hw=0
+PASS TL17 RCS owner model: 4 BO submissions, 68 quarantines, 4 lost acknowledgments, 4 pixel mismatches, BCS exclusion, retry gate after DMA, no GPU
+MODEL RCS source=Render variant=0 seq=1 nonce=33b10007 epoch=1 matched=1024 hw=0
+MODEL RCS source=Render variant=1 seq=2 nonce=33b10008 epoch=2 matched=1024 hw=0
+MODEL RCS source=Render variant=2 seq=3 nonce=33b10009 epoch=3 matched=1024 hw=0
+MODEL RCS source=Render variant=3 seq=4 nonce=33b1000a epoch=4 matched=1024 hw=0
+PASS TL17 RCS owner model: 4 BO submissions, 68 quarantines, 4 lost acknowledgments, 4 pixel mismatches, BCS exclusion, retry gate after DMA, no GPU
++ cat
++ g++ -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined -fno-sanitize-recover=all -Itests/run002-mock -Iexperiments/run002 -D__HAIKU__ -fsyntax-only /tmp/tmp.lDzvPFPSZY/access.cpp
++ echo 'PASS simulated __HAIKU__ interface on Linux, synthetic transport inaccessible'
+PASS simulated __HAIKU__ interface on Linux, synthetic transport inaccessible
++ rm -rf /tmp/tmp.lDzvPFPSZY

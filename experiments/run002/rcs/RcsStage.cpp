@@ -97,9 +97,15 @@ static bool proofBatch(uint32_t* gpuBatch,uint32_t sequence,uint32_t nonce,bool 
 	constexpr size_t words = sizeof(Batch)/sizeof(Batch[0]);
 	constexpr uint32_t pipe = UINT32_C(0x7a000004), flags = UINT32_C(0x00101020);
 	constexpr uint32_t end = UINT32_C(0x05000000);
+	// Keep the generated Mesa baseline unchanged. In the native proof
+	// image only, precede the sole L3ALLOC LRI with MI_NOOP per i915
+	// v6.6 intel_gpu_commands.h. Do not patch a different preamble.
+	constexpr size_t lri = 7;
+	static_assert(words == 323 && Batch[lri-1] == 0x69040300
+		&& Batch[lri] == 0x11000001 && Batch[lri+1] == 0x0000b134
+		&& Batch[lri+2] == 0xb0000040);
 	// The pinned baseline ends in a CS stall + RT/data-cache flush.
 	// Refuse to silently patch a different generated tail.
-	static_assert(words >= 7 && words + 6 <= kGpuPage/4);
 	static_assert(Batch[words-7] == pipe && Batch[words-6] == flags
 		&& Batch[words-5] == 0 && Batch[words-4] == 0 && Batch[words-3] == 0
 		&& Batch[words-2] == 0 && Batch[words-1] == end);
@@ -109,14 +115,14 @@ static bool proofBatch(uint32_t* gpuBatch,uint32_t sequence,uint32_t nonce,bool 
 	constexpr uint32_t writeImmediate = UINT32_C(1) << 14;
 	const uint32_t withReceipt[]{pipe,flags | writeImmediate,privateProofVa+8,0,nonce,~nonce,
 		pipe,flags | writeImmediate,privateProofVa,0,sequence,~sequence,end};
-	if (!verify) {
-		copyWords(gpuBatch+words-7,withReceipt);
-		return true;
-	}
-	for (unsigned i=0;i<kGpuPage/4;++i) {
-		const uint32_t expected=i<words-7 ? Batch[i]
-			: i<words+6 ? withReceipt[i-(words-7)] : 0;
-		if (gpuBatch[i]!=expected) return false;
+	constexpr size_t post = words - 7 + 1; // account for the inserted NOOP
+	constexpr size_t total = post + sizeof(withReceipt)/sizeof(withReceipt[0]);
+	static_assert(total <= kGpuPage/4);
+	for (size_t i=0;i<kGpuPage/4;++i) {
+		const uint32_t expected = i<lri ? Batch[i] : i==lri ? 0
+			: i<post ? Batch[i-1] : i<total ? withReceipt[i-post] : 0;
+		if (!verify) gpuBatch[i]=expected;
+		else if (gpuBatch[i]!=expected) return false;
 	}
 	return true;
 }
@@ -126,8 +132,9 @@ bool stageRcsProof(const DmaPage (&pages)[kRcsVmPages],unsigned pat,unsigned var
 {
 	if (!sequence || sequence == UINT32_MAX || !nonce || nonce == UINT32_MAX
 		|| !stageMappedRcs(pages,pat,variant,excluded,count)) return false;
-	proofBatch(reinterpret_cast<uint32_t*>(pages[kRcsBatchPage].cpu),sequence,nonce,false);
-	auto* proof = reinterpret_cast<uint32_t*>(pages[15].cpu);
+	if (!proofBatch(reinterpret_cast<uint32_t*>(pages[kRcsBatchPage].cpu),
+		sequence,nonce,false)) return false;
+	auto* proof = reinterpret_cast<uint32_t*>(pages[kRcsReceiptPage].cpu);
 	proof[0]=proof[1]=proof[2]=proof[3]=0;
 	return true;
 }

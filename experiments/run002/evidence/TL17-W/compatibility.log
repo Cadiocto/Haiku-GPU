@@ -1,0 +1,6 @@
+Compatibility-only test. Shader files copied from previously pinned fixture, no BRW compilation.
+cf08637755fa472911ca133f49e64693b5d1f460f2963dd5ec5e44dbb3cdab58  vs.bin
+b9f73778f45cfbd379a7f7d960fc047b5e75505231cc1356c718ff46b1b3e18b  fs.bin
+XML decoded 69 commands / 323 dwords: enabled VS+PS, TRILIST, fixed bounded resources; CPU checks only
+PASS original mode rejects invalid shader artifact
+PASS disabled Python assertions rejected.
