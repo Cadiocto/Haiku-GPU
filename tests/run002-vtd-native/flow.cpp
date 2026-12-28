@@ -2437,6 +2437,11 @@ bool bootOwner(ProviderCase kind)
 				return take();
 			}
 			case N150_SCREEN_CONFIRM: return n150_gate::confirm(screenToken,&b);
+			case N150_SCREEN_AUDIT:
+				if (recovery || !display.check_display(e)
+					|| n150_gate::check(screenToken,true)!=N150_GATE_OK) return N150_GATE_LOST;
+				return n150_gate::check(screenToken,false)==N150_GATE_OK
+					? N150_GATE_OK : N150_SCREEN_RECOVERY_ONLY;
 			case N150_SCREEN_CHECK: return n150_gate::check(screenToken,recovery);
 			case N150_SCREEN_ENTER: return n150_gate::enter(screenToken,recovery);
 			case N150_SCREEN_LEAVE: return n150_gate::leave(screenToken,recovery);

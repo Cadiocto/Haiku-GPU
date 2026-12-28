@@ -175,7 +175,10 @@ int32_t screenLocked(uint64_t e,n150_screen_op op,bool recovery)
 	if (op==N150_SCREEN_LEAVE && sGate && e==sGateEpoch)
 		return sGate->leave(sGateToken,recovery);
 	if (!sState.held(e) || !sPciLease) return N150_GATE_LOST;
-	if (!sPciLease->check(sConfigEpoch)) {
+	// One fresh double hardware sample per confirmed observation. No
+	// borrowing across calls, even with an unchanged lease generation.
+	if ((op==N150_SCREEN_AUDIT && !surface(sArea,sExpected,false))
+		|| !sPciLease->check(sConfigEpoch)) {
 		sState.drop(e,false);
 		return N150_GATE_LOST;
 	}
@@ -233,6 +236,12 @@ int32_t screenLocked(uint64_t e,n150_screen_op op,bool recovery)
 		sPanel.nativeBcs=true;
 		return N150_GATE_OK;
 	}
+	if (op==N150_SCREEN_AUDIT) {
+		if (recovery || sGate->check(sGateToken,true)!=N150_GATE_OK)
+			return N150_GATE_LOST;
+		return sGate->check(sGateToken,false)==N150_GATE_OK
+			? N150_GATE_OK : N150_SCREEN_RECOVERY_ONLY;
+	}
 	if (op==N150_SCREEN_CHECK) return sGate->check(sGateToken,recovery);
 	if (op==N150_SCREEN_ENTER) return sGate->enter(sGateToken,recovery);
 	if (op!=N150_SCREEN_FINISH || !current(e)) return N150_GATE_LOST;
@@ -245,8 +254,21 @@ int32_t screenLocked(uint64_t e,n150_screen_op op,bool recovery)
 int32_t screen(uint64_t e,n150_screen_op op,bool recovery)
 {
 	mutex_lock(&sLock);
+#ifdef __HAIKU__
+	static unsigned long long audits,elapsed;
+	const auto start=system_time();
+#endif
 	const int32_t r=screenLocked(e,op,recovery);
+#ifdef __HAIKU__
+	if (op==N150_SCREEN_AUDIT) { ++audits; elapsed+=system_time()-start; }
+	const auto count=audits,us=elapsed;
+	if (op==N150_SCREEN_FINISH) audits=elapsed=0;
+#endif
 	mutex_unlock(&sLock);
+#ifdef __HAIKU__
+	if (op==N150_SCREEN_FINISH)
+		dprintf("tl17_owner audits=%llu inclusive_us=%llu\n",count,us);
+#endif
 	return r;
 }
 bool exclusive(uint64_t e)

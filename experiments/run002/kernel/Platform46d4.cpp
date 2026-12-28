@@ -99,9 +99,27 @@ bool gateResult(int32_t r,bool initial=false)
 		: N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 	return false;
 }
+#ifdef __HAIKU__
+struct TimeScope {
+	unsigned long long& total;
+	bigtime_t start=system_time();
+	~TimeScope() { total+=system_time()-start; }
+};
+unsigned long long rawCount,rawTime,parkTime,unparkTime;
+#endif
 bool raw(uint64_t e)
 {
+#ifdef __HAIKU__
+	++rawCount;
+	TimeScope timer{rawTime};
+#endif
 	if (!e || e!=sEpoch || sPoison || !sDisplay) return false;
+	if (!gKernelShutdown && sGated && sConfirmed) {
+		const auto result=sDisplay->screen(e,N150_SCREEN_AUDIT,false);
+		if (result!=N150_SCREEN_RECOVERY_ONLY) return gateResult(result);
+		gateResult(N150_GATE_LOST);
+		return true; // recovery only, firstFailure now blocks admission
+	}
 	if (gKernelShutdown || !sDisplay->check_display(e)) {
 		if (sGated && sConfirmed && sStatus.formatKnown) gateResult(N150_GATE_LOST);
 		return false;
@@ -441,6 +459,9 @@ bool requestLegacy(void*,uint64_t e,const LegacyEntry& entry)
 bool park(void*,uint64_t e,ParkPurpose purpose,const BcsReturn* retired)
 {
 	MutexLocker guard(sLock);
+#ifdef __HAIKU__
+	TimeScope timer{parkTime};
+#endif
 	// Reuse the existing parked transaction. No new frame or STOP.
 	if (purpose==ParkPurpose::SealReturn) {
 		if (!retired && sRecovery && sParked && sGranted && sGated && raw(e)
@@ -517,6 +538,9 @@ bool parked(void*,uint64_t e)
 bool unpark(void*,uint64_t e)
 {
 	MutexLocker guard(sLock);
+#ifdef __HAIKU__
+	TimeScope timer{unparkTime};
+#endif
 	if (!sRecovery || !raw(e) || !sGranted) {
 		sPoison=true; cleanupRefusal(B_BUSY); return false;
 	}
@@ -642,6 +666,10 @@ status_t release(uint64_t e)
 		cleanupRefusal(put);
 		return B_BUSY;
 	}
+#ifdef __HAIKU__
+	dprintf("tl17_platform raw=%llu raw_us=%llu park_us=%llu unpark_us=%llu\n",
+		rawCount,rawTime,parkTime,unparkTime);
+#endif
 	sEpoch=0; sInventory=nullptr; sGranted=false;
 	sDisplay=nullptr;
 	return B_OK;

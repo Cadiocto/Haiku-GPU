@@ -1,0 +1,29 @@
+MODEL one successful check: ReadConfig=24 ECAM=26 FindCapability=2 FindDevice=2 ResolveVirtualBus=2
+PASS changed configuration stays rejected. Local RAM only.
+Four profiles on successful Linux jobs. Calls per phase, not time.
+job phase                 PCI.check areaInfo display.check recovery.check normal.check raw cfg
+1   prepare-submit        9599..9910 9508..9817 9469..9778 6966..7191 7031..7257 6966..7191 2051..2121
+1   submit-visible        39 35 35 26 28 26 7
+1   visible-descriptor    106 102 102 72 74 72 21
+1   descriptor-load       1642 1616 1616 1184 1197 1184 280
+1   load-poll             150 148 148 109 110 109 28
+1   poll-proof            155 153 151 103 103 103 35
+1   proof-readback        226 226 226 154 154 154 42
+1   submit-poll           1937 1901 1901 1391 1409 1391 336
+2   prepare-submit        574 566 562 400 404 400 91
+2   submit-visible        39 35 35 26 28 26 7
+2   visible-descriptor    106 102 102 72 74 72 21
+2   descriptor-load       1642 1616 1616 1184 1197 1184 280
+2   load-poll             150 148 148 109 110 109 28
+2   poll-proof            155 153 151 103 103 103 35
+2   proof-readback        226 226 226 154 154 154 42
+2   submit-poll           1937 1901 1901 1391 1409 1391 336
+3   prepare-submit        574 566 562 400 404 400 91
+3   submit-visible        39 35 35 26 28 26 7
+3   visible-descriptor    106 102 102 72 74 72 21
+3   descriptor-load       1642 1616 1616 1184 1197 1184 280
+3   load-poll             150 148 148 109 110 109 28
+3   poll-proof            155 153 151 103 103 103 35
+3   proof-readback        20099..20102 20075..20078 20043..20046 17731..17734 17731..17734 17731..17734 1876
+3   submit-poll           1937 1901 1901 1391 1409 1391 336
+PASS 4 x 3 x 7 intervals, 3 negative controls, stock boot and capture checks.

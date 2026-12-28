@@ -42,6 +42,13 @@ status_t n150MapEcam()
 	return B_OK;
 }
 
+#ifdef __HAIKU__
+// All updates under sN150ConfigLock. Emit only after leaving the spin lock.
+struct N150ConfigCounts {
+	unsigned long long checks,reads,ecam,us;
+};
+N150ConfigCounts sConfigCounts{};
+#endif
 bool n150ConfigTarget(uint8 domain,uint8 bus,uint8 device,uint8 function)
 {
 	return domain==0 && bus==0 && device==2 && !function;
@@ -58,11 +65,21 @@ bool n150SampleConfig(n150_copy::PciConfig& out)
 	if (!dev || !dev->parent || dev->parent->parent
 		|| gPCI->FindCapability(dev,PCI_cap_id_pm,&pm)!=B_OK
 		|| pm<0x40 || pm>0xf8 || (pm&3)) return false;
-	const auto read=[&](uint16 off,uint8 size) { return gPCI->ReadConfig(dev,off,size); };
+	const auto read=[&](uint16 off,uint8 size) {
+#ifdef __HAIKU__
+		++sConfigCounts.reads;
+#endif
+		return gPCI->ReadConfig(dev,off,size);
+	};
 	out={read(0,4),read(0x2c,4),read(8,4),read(PCI_command,2),
 		read(pm+PCI_pm_status,2),read(0x10,4),read(0x14,4),read(0x18,4),
 		read(0x1c,4),read(0x50,2),read(0xc0,4),read(0xc4,4)};
-	const auto reg=[&](unsigned off) { return sN150Ecam[off/4]; };
+	const auto reg=[&](unsigned off) {
+#ifdef __HAIKU__
+		++sConfigCounts.ecam;
+#endif
+		return sN150Ecam[off/4];
+	};
 	const auto word=[&](unsigned off) { return (reg(off)>>(8*(off&2)))&65535; };
 	const n150_copy::PciConfig raw{reg(0),reg(0x2c),reg(8),word(PCI_command),
 		word(pm+PCI_pm_status),reg(0x10),reg(0x14),reg(0x18),reg(0x1c),word(0x50),
@@ -85,18 +102,38 @@ status_t n150AcquireConfig(uint64_t* serial)
 bool n150CheckConfig(uint64_t serial)
 {
 	InterruptsSpinLocker _(sN150ConfigLock);
+#ifdef __HAIKU__
+	++sConfigCounts.checks;
+	const auto start=system_time();
+#endif
 	n150_copy::PciConfig a{},b{};
 	if (!sN150Config.writeBlocked()) return false;
 	if (!n150SampleConfig(a) || !n150SampleConfig(b)) a={};
-	return sN150Config.check(serial,a,b);
+	const bool result=sN150Config.check(serial,a,b);
+#ifdef __HAIKU__
+	sConfigCounts.us+=system_time()-start;
+#endif
+	return result;
 }
 status_t n150ReleaseConfig(uint64_t serial)
 {
+#ifdef __HAIKU__
+	N150ConfigCounts summary{};
+	{
+#endif
 	InterruptsSpinLocker _(sN150ConfigLock);
 	n150_copy::PciConfig a{},b{};
 	if (!sN150Config.writeBlocked()) return B_BUSY;
 	if (!n150SampleConfig(a) || !n150SampleConfig(b)) a={};
-	return sN150Config.check(serial,a,b) && sN150Config.release(serial) ? B_OK : B_BUSY;
+	if (!sN150Config.check(serial,a,b) || !sN150Config.release(serial)) return B_BUSY;
+#ifdef __HAIKU__
+	summary=sConfigCounts;
+	sConfigCounts={};
+	}
+	dprintf("tl17_pci checks=%llu direct=%llu ecam=%llu check_us=%llu\n",
+		summary.checks,summary.reads,summary.ecam,summary.us);
+#endif
+	return B_OK;
 }
 status_t n150ReadStolen(uint64_t serial,uint64_t* base,uint64_t* bytes,uint32_t* ggc,uint64_t* ecamPage)
 {

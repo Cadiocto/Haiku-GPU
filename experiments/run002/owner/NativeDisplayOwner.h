@@ -22,7 +22,9 @@ struct n150_panel_record {
 };
 
 enum n150_screen_op { N150_SCREEN_TAKE, N150_SCREEN_CONFIRM, N150_SCREEN_CHECK, N150_SCREEN_ENTER,
-	N150_SCREEN_LEAVE, N150_SCREEN_FINISH, N150_SCREEN_KEEP_PCI };
+	N150_SCREEN_LEAVE, N150_SCREEN_FINISH, N150_SCREEN_KEEP_PCI, N150_SCREEN_AUDIT };
+// Audit can authorize recovery while refusing all normal work.
+constexpr int32_t N150_SCREEN_RECOVERY_ONLY = -17001;
 // Kernel-only coexistence protocol. No user pointer or GPU commands.
 struct n150_display_owner_info {
 	module_info info;

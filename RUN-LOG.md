@@ -1,3 +1,13 @@
+## 2026-12-28 · RUN002 CP37-D TL17-A · Стоимость проверки дисплея и PCI
+
+Контроль №115 сохранён. На четырёх успешных конфигурациях по три задания один raw под защитой владельца проверяет поверхность, свежую пару снимков PCI и оба режима допуска. За descriptor → load число pciLease.check снизилось с 4010 до 1642, за submit → poll с 4719 до 1937. Отдельные проверки PTE, питания, допуска перед записью и предел 90 000 мкс сохранены. Время на N150 ещё не измерено.
+
+Далее — совместить пакетный BLT, длинную серию и возврат. RC2, поворот и VT-d остаются обязательными.
+
+Основание f3083bac9cb388bb18098cb19c8fac7a3a04d347, дерево c0cda47ad42e58edd1163525db15b5f820188dca, предыдущий физический BUILD 9ad0f05dcd3e12467e18aa602063db869a74b940. Linux x86_64, GCC 14.2, Python 3.12. sha256sum -c SHA256SUMS.txt и python3 -B tools/check_snapshot.py в комплекте TL17, затем bash experiments/run002/evidence/TL17-START/check.sh на f3083bac, bash experiments/run002/evidence/TL17-START/profile/config.sh и python3 -B tests/run002-tl17/profile.py на этом дереве. Все rc=0.
+
+[Протокол и проверки](experiments/run002/evidence/TL17-A/README.md)
+
 ## 2026-12-28 · RUN002 CP37-D TL17 · четыре стенда и единое задание исполнителю
 
 [Проверки тимлида](experiments/run002/evidence/TL17-START/README.md) · [16 разделов](experiments/run002/evidence/TL17-START/01-AGENT-RU.md) · [Результат №115](experiments/run002/evidence/TL16-OWNER115.md). База 09d0af8ef4e8bedf26f6568d8dc284f172f2b4cc. На N150 подтверждены три операции BCS0 вне экрана. Допуск №115 использован.
