@@ -530,9 +530,25 @@ def m2_direct_chain(functions, request="BltRequest"):
     return path[0]
 
 
+def kernel_targets(root):
+    """Include the render driver exactly when both ends use the joined ABI."""
+    prefix = b"generic/n150_offscreen_review/render_service/v"
+    driver = Path(root) / "n150_render"
+    review = (Path(root) / NAMES[0]).read_bytes()
+    if prefix not in review and not driver.exists():
+        return NAMES
+    if not driver.is_file() or driver.is_symlink():
+        raise ValueError("joined render driver required")
+    for data in (review, driver.read_bytes()):
+        records = data.split(prefix)[1:]
+        if not records or any(not item.startswith(b"3\0") for item in records):
+            raise ValueError("missing or mixed render service v3")
+    return NAMES + (driver.name,)
+
+
 def main(root):
     modules = []
-    for name in NAMES:
+    for name in kernel_targets(root):
         functions = inspect(Path(root) / name)
         modules.append(functions)
         maximum = max(d["frame"] for d in functions.values())

@@ -1,0 +1,4 @@
+Jam targets 10 reported 9 9/9
+Stack modules 5 n150_render in scope False
+LIVE_RENDER=single boot owner, service v3, exclusive M2, desktop CPU fallback
+FAIL stale RenderTransaction.h accepted by stage

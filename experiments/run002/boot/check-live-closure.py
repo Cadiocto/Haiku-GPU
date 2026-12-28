@@ -165,14 +165,19 @@ def read_image(data, path, temp):
 
 
 ISC = 'data/licenses/ISC'
+SPEEX = 'data/licenses/Speex'
+NOTICE_PATHS = {
+    ISC: {'haiku': None, 'libass': 'libass-0.17.5-2-x86_64.hpkg'},
+    SPEEX: {'speex': 'speex-1.2.1-2-x86_64.hpkg',
+            'speexdsp': 'speexdsp-1.2.1-1-x86_64.hpkg'},
+}
 
 
 class Tree:
     def __init__(self):
         self.files = {}
         self.file_owner = {}
-        self.isc = None
-        self.notices = {}
+        self.notices = {path: {} for path in NOTICE_PATHS}
         self.links = {}
         self.packages = set()
         self.images = {}
@@ -180,42 +185,43 @@ class Tree:
         self.kernel_count = 0
         self.development_alias = None
 
-    def record_isc(self, package_name, key, meta, package):
-        # The two package-specific copyright notices may differ. Neither
-        # can act as a provider, boot script, directory or executable.
+    def record_notice(self, path, package_name, key, meta, package):
+        # Limit the exception to exact data files and their known owners.
+        group = self.notices[path]
+        expected = NOTICE_PATHS[path]
+        label = path.rsplit('/', 1)[1]
+        require(package_name in expected and package_name not in group and
+                expected[package_name] in (None, key), 'ambiguous overlay ' + path + ' ' + key)
         require(meta.get(1, 0) == 0 and meta.get(2, 0o644) == 0o644
-                and 13 in meta and 14 not in meta, 'invalid ISC member ' + key)
-        data = package.file(ISC)
+                and 13 in meta and 14 not in meta, 'invalid notice ' + key)
+        data = package.file(path)
         require(0 < len(data) <= 65536 and not data.startswith(b'#!')
                 and data.strip() and all(c.isprintable() or c in '\t\r\n'
                                          for c in data.decode('utf-8')),
-                'invalid ISC text ' + key)
+                'invalid notice text ' + key)
         digest = sha(data)
-        print('ISC_MEMBER=' + key, 'SHA256=' + digest, 'PATH=' + ISC,
+        print(label + '_MEMBER=' + key, 'SHA256=' + digest, 'PATH=' + path,
               'TYPE=file MODE=0644 BYTES=' + str(len(data)))
-        if self.isc is not None:
-            prior_name, owner, previous = self.isc
-            require({prior_name, package_name} == {'haiku', 'libass'}
-                    and 'libass-0.17.5-2-x86_64.hpkg' in (owner, key),
-                    'ambiguous overlay ' + ISC + ' ' + owner + ' ' + key)
-            print('ISC_OVERLAY=' + ('SAME' if previous == digest else 'DIFFERENT'),
-                  owner, previous, key, digest)
-        else:
-            self.isc = (package_name, key, digest)
-        self.notices[package_name] = data
-        return len(self.notices) == 2
+        if group:
+            owner, prior = next(iter(group.values()))
+            print(label + '_OVERLAY=' + ('SAME' if prior == data else 'DIFFERENT'),
+                  owner, sha(prior), key, digest)
+        group[package_name] = (key, data)
+        return len(group) == 2
 
     def verify_notices(self, output=None):
-        # The FFmpeg Live includes both notices in separate HPKGs, even
-        # though packagefs can only expose one file at their shared path.
-        require(self.notices.keys() == {'haiku', 'libass'}, 'missing ISC notice')
+        for path, group in self.notices.items():
+            label = path.rsplit('/', 1)[1]
+            if path == ISC or group or self.packages.intersection(NOTICE_PATHS[path]):
+                require(group.keys() == NOTICE_PATHS[path].keys(), 'missing ' + label + ' notice')
         if output is not None:
             output.mkdir()
-            for owner, data in self.notices.items():
-                target = output / ('ISC.' + owner)
-                with target.open('xb') as f:
-                    f.write(data)
-                require(target.read_bytes() == data, 'ISC copy differs ' + owner)
+            for path, group in self.notices.items():
+                for owner, (_, data) in group.items():
+                    target = output / (path.rsplit('/', 1)[1] + '.' + owner)
+                    with target.open('xb') as f:
+                        f.write(data)
+                    require(target.read_bytes() == data, 'notice copy differs ' + owner)
 
     def add(self, key, package, temp):
         info = package.file('.PackageInfo').decode()
@@ -231,10 +237,10 @@ class Tree:
             original = name
             kind = meta.get(1, 0)
             require(kind in (0, 1, 2), 'unknown HPKG file type')
-            require(not name.startswith(ISC + '/')
+            require(not any(name.startswith(p + '/') for p in NOTICE_PATHS)
                     and (name not in ('data', 'data/licenses') or kind == 1),
                     'invalid license path ' + name)
-            if name == ISC and self.record_isc(package_name, key, meta, package):
+            if name in NOTICE_PATHS and self.record_notice(name, package_name, key, meta, package):
                 continue
             if kind == 1:
                 continue

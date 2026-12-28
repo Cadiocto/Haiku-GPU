@@ -1,0 +1,18 @@
+PASS joined Live 10 Jam targets match the native ELF inventory, joined package and both ISC checks selected
+PASS: CP37-D BFS extraction validates host output prerequisites and keeps HPKG plus --after-boot copies in single relative-path bfs_shell sessions
+PASS CP37-D GOP service, display, platform and profile dependencies
+PASS TL17 no native timer callback across last authorization, MMIO store and posting read
+----------------------------------------------------------------------
+Ran 14 tests in 0.024s
+
+OK
+PASS: strict BCS0 guest-report regression fixtures
+PASS: M2 foreign VGA, strict build-bound NOT_RUN, 40 negative mutations
+BCS0_IMAGE_MEMBERSHIP=PASS
+PASS Linux flat staging 4 units, service v3, render stack frame=360 chain=1232
+PASS desktop manifest preserved, media inputs staged, duplicate and two drifts refused
+LIVE_RENDER=single boot owner, service v3, exclusive M2, desktop CPU fallback
+PASS single service, one binding, stale client, four shared headers and duplicates refused
+PASS workflow YAML and 9 shell scripts
+Ran 18 tests in 0.011s
+OK

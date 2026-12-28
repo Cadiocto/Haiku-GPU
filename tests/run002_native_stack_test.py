@@ -21,6 +21,25 @@ def graph(lines):
 
 
 class NativeStack(unittest.TestCase):
+    def test_joined_kernel_modules(self):
+        prefix = b"generic/n150_offscreen_review/render_service/v"
+        marker = prefix + b"3\0"
+        with tempfile.TemporaryDirectory() as work:
+            review, driver = (Path(work) / name for name in (audit.NAMES[0], "n150_render"))
+            review.write_bytes(b"control")
+            self.assertEqual(audit.kernel_targets(work), audit.NAMES)
+            review.write_bytes(marker)
+            with self.assertRaises(ValueError):
+                audit.kernel_targets(work)
+            driver.write_bytes(marker)
+            self.assertEqual(audit.kernel_targets(work), audit.NAMES + ("n150_render",))
+            for file in (driver, review):
+                for bad in (b"", prefix + b"30\0", marker + prefix + b"2\0", prefix + b"4\0"):
+                    file.write_bytes(bad)
+                    with self.assertRaises(ValueError):
+                        audit.kernel_targets(work)
+                    file.write_bytes(marker)
+
     def test_both_private_endpoints(self):
         # Pin the endpoints independently, and also exercise the production
         # declarations. Matching stale versions in two tests must not pass.

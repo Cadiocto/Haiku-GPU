@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AZ · Сборка №120 и объединённый профиль из десяти целей
+
+№120 на AO. Host, Full Host, CP35, Native и RC2 PASS. ESP FAIL, QEMU, физический Live, установка NOT_RUN. На AZ локальные проверки профиля PASS, новая сборка ожидается.
+
+[Материалы](evidence/TL17-AZ/) · [Родитель e5c08e7f](https://github.com/Cadiocto/Haiku-GPU/commit/e5c08e7ff8a35c5d04c92c0ab42c3002b3c46d87)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AY · Области Haiku и порты для обмена кадрами
 
 Linux с заголовками Haiku PASS. Нативный ELF запрошен в компонентной сборке. QEMU, физический Live, установка и вывод GPU NOT_RUN.

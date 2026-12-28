@@ -38,6 +38,44 @@ class LicenseOverlay(unittest.TestCase):
 
         tree.add(f'{name}-{version}-x86_64.hpkg', Package(), None)
 
+    def test_speex_pair(self):
+        path = 'data/licenses/Speex'
+        pair = [('speex', '1.2.1-2'), ('speexdsp', '1.2.1-1')]
+        for order in (pair, pair[::-1]):
+            for same in (True, False):
+                tree = Tree()
+                self.add(tree)
+                self.add(tree, 'libass')
+                self.add(tree, order[0][0], b'A', path=path, version=order[0][1])
+                with self.assertRaises(ValueError):
+                    tree.verify_notices()
+                data = b'A' if same else b'B'
+                self.add(tree, order[1][0], data, path=path, version=order[1][1])
+                with tempfile.TemporaryDirectory() as work:
+                    out = Path(work) / 'notices'
+                    tree.verify_notices(out)
+                    self.assertEqual((out / ('Speex.' + order[0][0])).read_bytes(), b'A')
+                    self.assertEqual((out / ('Speex.' + order[1][0])).read_bytes(), data)
+                with self.assertRaises(ValueError):
+                    self.add(tree, 'other', path=path)
+            for bad in ({1: 2, 14: 'other'}, {1: 1}, {2: 0o755}, {2: 0o600},
+                        {13: None}, {14: 'x'}):
+                with self.assertRaises(ValueError):
+                    self.add(Tree(), order[0][0], None if 13 in bad else b'A',
+                             meta={} if 13 in bad else bad, path=path, version=order[0][1])
+            for bad in (b'#!x', b'', b'\0binary', b'\x7fELF', b'\xff'):
+                with self.assertRaises(ValueError):
+                    self.add(Tree(), order[0][0], bad, path=path, version=order[0][1])
+            for path2 in (path + '.more', 'bin/Speex', 'data/licenses/Unknown'):
+                tree = Tree()
+                self.add(tree, order[0][0], path=path2, version=order[0][1])
+                with self.assertRaises(ValueError):
+                    self.add(tree, order[1][0], path=path2, version=order[1][1])
+            with self.assertRaises(ValueError):
+                self.add(Tree(), order[0][0], path=path, version='1.2.1-3')
+            with self.assertRaises(ValueError):
+                self.add(Tree(), order[0][0], path=path+'/sub', version=order[0][1])
+
     def test_allowed_pair_both_orders_and_content_audit(self):
         for pair in (('haiku', 'libass'), ('libass', 'haiku')):
             for data, result in ((b'License text\n', 'SAME'), (b'Other text\n', 'DIFFERENT')):

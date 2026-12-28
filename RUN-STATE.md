@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AZ · Сборка №120 и объединённый профиль из десяти целей
+
+№120 завершён с ошибкой. Следующая публикация объединяет AP–AZ. Сверить push-запуски по SHA, затем BCS0-ESP-VERIFY.log и четыре файла package-static/ISC. Для повтора python3 -B tests/run002_live_closure.py.
+
+[Материалы](experiments/run002/evidence/TL17-AZ/) · [Родитель e5c08e7f](https://github.com/Cadiocto/Haiku-GPU/commit/e5c08e7ff8a35c5d04c92c0ab42c3002b3c46d87)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AY · Области Haiku и порты для обмена кадрами
 
 На №120 пройдены нативные этапы 4 и 5. Ожидается результат упаковки и QEMU. Для объединённого запуска проверить tests/run002-tl17/live-inputs.py и отчёты стека.

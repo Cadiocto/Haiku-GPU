@@ -66,14 +66,16 @@ with tempfile.TemporaryDirectory() as work:
     # The control checkout is extended only after the clean membership gate.
     stage=runpy.run_path(str(boot/'stage-live-service.py'))
     mod=osdir/stage['MODULE']
-    mod.mkdir()
-    shutil.copyfile(kernel/'Jamfile.bcs0',mod/'Jamfile')
-    shutil.copyfile(kernel/'Run002Module.bcs0.cpp',mod/'Run002Module.cpp')
-    for src in [kernel/'CandidateBootProfile.h',kernel/'CandidateEngineOwner.h',
-                base/'CopyPacket.h',kernel/'RenderTransaction.h']:
-        shutil.copyfile(src,mod/src.name)
-    (mod/'CandidateBootExercise.cpp').write_text('#define N150_TL17_LIVE 1\n'+
-        (kernel/'CandidateBootExercise.cpp').read_text())
+    # Execute the production file selection and per-unit defines. In the
+    # Live build each kernel translation unit sees the staged directory only.
+    text=(boot/'stage-source-bcs0.sh').read_text()
+    start='parent="$os/src/add-ons/kernel/generic"'
+    end='cp "$run/kernel/Jamfile.bcs0" "$dst/Jamfile"'
+    assert text.count(start)==text.count(end)==1
+    assert mod.parent.is_dir()
+    run('bash','-euo','pipefail','-s',input=text[text.index(start):text.index(end)+len(end)],
+        text=True,env=dict(os.environ, os=str(osdir), repo=str(root), run=str(base),
+                           source_sha='0123456789abcdef0123456789abcdef01234567'))
     out=Path(work)/'joined'
     client=osdir/'src/servers/app/drawing/RenderAbi.h'
     abi=client.read_bytes()
@@ -86,6 +88,16 @@ with tempfile.TemporaryDirectory() as work:
         raise AssertionError('stale or duplicate service allowed')
     refuse_service()
     client.write_bytes(abi)
+    for name in ('RenderTransaction.h','CopyPacket.h','CandidateBootProfile.h','CandidateEngineOwner.h'):
+        path=mod/name
+        data=path.read_bytes()
+        path.write_bytes(b'#error stale shared header\n')
+        refuse_service()
+        path.write_bytes(data)
+    duplicate=mod/'RenderMediaAbi.h'
+    duplicate.touch()
+    refuse_service()
+    duplicate.unlink()
     stage['stage'](osdir,out)
     run('sha256sum','-c','--quiet',out,cwd=osdir)
     out.unlink()
@@ -93,4 +105,5 @@ with tempfile.TemporaryDirectory() as work:
     assert (mod/'Run002Module.cpp').read_text().count('&gN150RenderService.info')==1
     assert (mod/'Jamfile').read_text().count('NativeRenderService.cpp')==1
     assert (osdir/'build/jam/packages/Haiku').read_text().count('<driver>n150_render')==1
-    print('PASS single service, driver, one binding, stale client and duplicate refused')
+    print('PASS single service, one binding, stale client, four shared headers and duplicates refused')
+    run('bash',root/'tests/run002-tl17/joined-objects.sh',mod)

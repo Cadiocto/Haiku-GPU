@@ -1,0 +1,75 @@
+test_activation (__main__.Closure.test_activation) ... ok
+test_app_local_shadow (__main__.Closure.test_app_local_shadow) ... ok
+test_cycle (__main__.Closure.test_cycle) ... ok
+test_missing_launch_and_capture (__main__.Closure.test_missing_launch_and_capture) ... ok
+test_no_basename_fallback_to_unsearched_directory (__main__.Closure.test_no_basename_fallback_to_unsearched_directory) ... ok
+test_pin_and_optional_jobs (__main__.Closure.test_pin_and_optional_jobs) ... ok
+test_real_host_for_app_import (__main__.Closure.test_real_host_for_app_import) ... ok
+test_runpath (__main__.Closure.test_runpath) ... ok
+test_transitive (__main__.Closure.test_transitive) ... ok
+test_transitive_relocation_in_process (__main__.Closure.test_transitive_relocation_in_process) ... ok
+test_wrong_soname (__main__.Closure.test_wrong_soname) ... ok
+test_wrong_version (__main__.Closure.test_wrong_version) ... ok
+test_allowed_pair_both_orders_and_content_audit (__main__.LicenseOverlay.test_allowed_pair_both_orders_and_content_audit) ... ok
+test_invalid_isc_members_both_orders (__main__.LicenseOverlay.test_invalid_isc_members_both_orders) ... ok
+test_isc_conflicting_path_components (__main__.LicenseOverlay.test_isc_conflicting_path_components) ... ok
+test_missing_data_or_third_owner (__main__.LicenseOverlay.test_missing_data_or_third_owner) ... ok
+test_overlay_scope (__main__.LicenseOverlay.test_overlay_scope) ... ok
+test_preserve_both_packages_and_require_both_notices (__main__.LicenseOverlay.test_preserve_both_packages_and_require_both_notices) ... ok
+test_speex_pair (__main__.LicenseOverlay.test_speex_pair) ... ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=1
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=1
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=1
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=1
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=1
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=1
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=1
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=1
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=1
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=1
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=1
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=1
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=1
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=13
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=13
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=13
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=13
+ISC_MEMBER=libass-0.17.5-2-x86_64.hpkg SHA256=6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=13
+ISC_OVERLAY=SAME haiku-test-1-x86_64.hpkg 6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f libass-0.17.5-2-x86_64.hpkg 6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=13
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=13
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=cdbe2f91977a7ed7200542a41072651f70af2673cea4e9a9f68692284c073ed7 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=7
+ISC_MEMBER=libass-0.17.5-2-x86_64.hpkg SHA256=761d1fb145ca8c7130231412276df60f34dd34554c4d174b973a45e3222475a9 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=5
+ISC_OVERLAY=DIFFERENT haiku-test-1-x86_64.hpkg cdbe2f91977a7ed7200542a41072651f70af2673cea4e9a9f68692284c073ed7 libass-0.17.5-2-x86_64.hpkg 761d1fb145ca8c7130231412276df60f34dd34554c4d174b973a45e3222475a9
+ISC_MEMBER=libass-0.17.5-2-x86_64.hpkg SHA256=cdbe2f91977a7ed7200542a41072651f70af2673cea4e9a9f68692284c073ed7 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=7
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=761d1fb145ca8c7130231412276df60f34dd34554c4d174b973a45e3222475a9 PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=5
+ISC_OVERLAY=DIFFERENT libass-0.17.5-2-x86_64.hpkg cdbe2f91977a7ed7200542a41072651f70af2673cea4e9a9f68692284c073ed7 haiku-test-1-x86_64.hpkg 761d1fb145ca8c7130231412276df60f34dd34554c4d174b973a45e3222475a9
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=13
+ISC_MEMBER=libass-0.17.5-2-x86_64.hpkg SHA256=6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=13
+ISC_OVERLAY=SAME haiku-test-1-x86_64.hpkg 6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f libass-0.17.5-2-x86_64.hpkg 6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f
+Speex_MEMBER=speex-1.2.1-2-x86_64.hpkg SHA256=559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd PATH=data/licenses/Speex TYPE=file MODE=0644 BYTES=1
+Speex_MEMBER=speexdsp-1.2.1-1-x86_64.hpkg SHA256=559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd PATH=data/licenses/Speex TYPE=file MODE=0644 BYTES=1
+Speex_OVERLAY=SAME speex-1.2.1-2-x86_64.hpkg 559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd speexdsp-1.2.1-1-x86_64.hpkg 559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=13
+ISC_MEMBER=libass-0.17.5-2-x86_64.hpkg SHA256=6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=13
+ISC_OVERLAY=SAME haiku-test-1-x86_64.hpkg 6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f libass-0.17.5-2-x86_64.hpkg 6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f
+Speex_MEMBER=speex-1.2.1-2-x86_64.hpkg SHA256=559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd PATH=data/licenses/Speex TYPE=file MODE=0644 BYTES=1
+Speex_MEMBER=speexdsp-1.2.1-1-x86_64.hpkg SHA256=df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c PATH=data/licenses/Speex TYPE=file MODE=0644 BYTES=1
+Speex_OVERLAY=DIFFERENT speex-1.2.1-2-x86_64.hpkg 559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd speexdsp-1.2.1-1-x86_64.hpkg df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=13
+ISC_MEMBER=libass-0.17.5-2-x86_64.hpkg SHA256=6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=13
+ISC_OVERLAY=SAME haiku-test-1-x86_64.hpkg 6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f libass-0.17.5-2-x86_64.hpkg 6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f
+Speex_MEMBER=speexdsp-1.2.1-1-x86_64.hpkg SHA256=559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd PATH=data/licenses/Speex TYPE=file MODE=0644 BYTES=1
+Speex_MEMBER=speex-1.2.1-2-x86_64.hpkg SHA256=559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd PATH=data/licenses/Speex TYPE=file MODE=0644 BYTES=1
+Speex_OVERLAY=SAME speexdsp-1.2.1-1-x86_64.hpkg 559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd speex-1.2.1-2-x86_64.hpkg 559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd
+ISC_MEMBER=haiku-test-1-x86_64.hpkg SHA256=6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=13
+ISC_MEMBER=libass-0.17.5-2-x86_64.hpkg SHA256=6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f PATH=data/licenses/ISC TYPE=file MODE=0644 BYTES=13
+ISC_OVERLAY=SAME haiku-test-1-x86_64.hpkg 6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f libass-0.17.5-2-x86_64.hpkg 6fe83152c19e720dcf3af4e369d7c6da6d504c18cbe203d5cf006621e95dda5f
+Speex_MEMBER=speexdsp-1.2.1-1-x86_64.hpkg SHA256=559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffdok
+
+----------------------------------------------------------------------
+Ran 19 tests in 0.007s
+
+OK
+ PATH=data/licenses/Speex TYPE=file MODE=0644 BYTES=1
+Speex_MEMBER=speex-1.2.1-2-x86_64.hpkg SHA256=df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c PATH=data/licenses/Speex TYPE=file MODE=0644 BYTES=1
+Speex_OVERLAY=DIFFERENT speexdsp-1.2.1-1-x86_64.hpkg 559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd speex-1.2.1-2-x86_64.hpkg df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c

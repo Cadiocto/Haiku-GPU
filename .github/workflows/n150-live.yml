@@ -376,6 +376,7 @@ jobs:
             >>out/BCS0-HOST-STATUS.txt
 
           bash tests/run002-m2-live/check.sh --joined 2>&1 | tee out/JOINED-host-tests.log
+          python3 -B tests/run002-tl17/live-inputs.py os 2>&1 | tee out/JOINED-staging-tests.log
           # Run the complete repository host qualification as a distinct
           # evidence class, including the RCS/media/renderer host models. It
           # does not convert the native BCS0-only image stages into a full
@@ -498,6 +499,7 @@ jobs:
             n150-candidate-report
           )
           mkdir -p ../out-cp37d
+          printf '%s\n' "${targets[@]}" | sed 's/^<driver>//' | LC_ALL=C sort >../out-cp37d/jam-targets.txt
           jam -n "${targets[@]}" >../out-cp37d/bcs0-native-dryrun.log 2>&1
           grep -Fq 'Run002ReportDriver.cpp' ../out-cp37d/bcs0-native-dryrun.log
           grep -Fq 'NativeRenderDriver.cpp' ../out-cp37d/bcs0-native-dryrun.log
@@ -532,6 +534,10 @@ jobs:
           cp os/out-cp37d/bcs0-native-build.log out/BCS0-NATIVE-JAM-INNER.log
           test -s os/out-cp37d/minimum-anyboot-build.log
           cp os/out-cp37d/minimum-anyboot-build.log out/BCS0-MINIMUM-ANYBOOT-INNER.log
+          cp os/out-cp37d/jam-targets.txt out/JAM-TARGETS.txt
+          target_count=$(wc -l <out/JAM-TARGETS.txt)
+          test "$target_count" = 10
+          LC_ALL=C sort -cu out/JAM-TARGETS.txt
           printf 'NATIVE_BCS0_BUILD=PASS\nMINIMUM_ANYBOOT_BUILD=PASS\n' \
             >>out/BCS0-BUILD-STATUS.txt
           {
@@ -541,7 +547,7 @@ jobs:
             printf 'CROSS_COMPILER_IMAGE=%s\n' "$image"
             printf 'RUN_ID=%s\nRUN_NUMBER=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_NUMBER"
             printf 'RUN_ATTEMPT=%s\nSOURCE_TREE=%s\n' "$GITHUB_RUN_ATTEMPT" "$(git rev-parse "$GITHUB_SHA^{tree}")"
-            printf 'NATIVE_TARGETS=9\nIMAGE_TARGET=@minimum-anyboot\n'
+            printf 'NATIVE_TARGETS=%s\nIMAGE_TARGET=@minimum-anyboot\n' "$target_count"
           } >out/BCS0-BUILD.txt
 
       - name: Stage 5 — native output inventory and RC2 qualification
@@ -555,6 +561,11 @@ jobs:
             set -euo pipefail
             TL17_JOINED=1 bash experiments/run002/kernel/verify-native-outputs-bcs0.sh \
               "$PWD/os/generated.x86_64" out/native
+            inventory=out/native/BCS0-NATIVE-INVENTORY.txt
+            awk '$1=="ELF64_X86_64" && $2=="PASS" {print $3}' "$inventory" | LC_ALL=C sort >out/ELF-TARGETS.txt
+            cmp out/JAM-TARGETS.txt out/ELF-TARGETS.txt
+            grep -Fxq "NATIVE_TARGET_COUNT=$(wc -l <out/ELF-TARGETS.txt)" "$inventory"
+            grep -Eq '^n150_render: functions=[1-9]' out/native/BCS0-NATIVE-STACK.txt
             mkdir -p "$RUNNER_TEMP/renku-n150-24"
             gh run download 50750119798 --repo Cadiocto/Haiku-GPU \
               --name renku-n150-24 --dir "$RUNNER_TEMP/renku-n150-24"
@@ -579,7 +590,8 @@ jobs:
             exit "$status"
           fi
           grep -Fqx 'CP37D_BCS0_NATIVE_OUTPUTS=PASS' out/BCS0-NATIVE-RC2-VERIFY.log
-          printf 'NATIVE_OUTPUT_RC2=PASS\nELF64_X86_64=9/9\nRC2_ACCELERANTS=2/2\n' \
+          printf 'NATIVE_OUTPUT_RC2=PASS\nELF64_X86_64=%s/%s\nRC2_ACCELERANTS=2/2\n' \
+            "$(wc -l <out/ELF-TARGETS.txt)" "$(wc -l <out/JAM-TARGETS.txt)" \
             >>out/BCS0-NATIVE-RC2-STATUS.txt
 
       - name: Install TCG, OVMF and VGA firmware for a disposable copy
@@ -666,9 +678,11 @@ jobs:
               "$RUNNER_TEMP/cp37d-pristine/haiku.hpkg" "${packages[0]}" out/native \
               "$RUNNER_TEMP/renku-n150-24" "$PWD/out/package-static" \
               2>&1 | tee out/BCS0-PACKAGE-VERIFY.log
+            export TL17_NOTICES="$PWD/out/package-static/ISC"
             bash experiments/run002/boot/check-esp.sh \
               "$iso" "${fats[0]}" "${efi_loaders[0]}" \
               2>&1 | tee out/BCS0-ESP-VERIFY.log
+            (cd "$TL17_NOTICES" && sha256sum ISC.haiku ISC.libass Speex.speex Speex.speexdsp >SHA256SUMS)
             # Exercise only a disposable byte-identical copy, with std VGA.
             # Bind the readable negative result to this M2 client and BUILD.
             guest="$RUNNER_TEMP/cp37d-m2-foreign"

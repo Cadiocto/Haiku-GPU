@@ -34,6 +34,13 @@ def stage(tree, manifest):
     if re.search(r'n150[_-](?:render|buffer|media)', pkg, re.I):
         raise ValueError('duplicate render payload')
     entries = {}
+    # These four dependencies already belong to the flat control stage.
+    # Only an exact source match may stop the recursive include walk.
+    shared = {
+        'CandidateBootProfile.h', 'CandidateEngineOwner.h',
+        'RenderTransaction.h', 'CopyPacket.h',
+    }
+    checked = set()
     pending = ['NativeRenderDriver.cpp', 'NativeRenderService.cpp',
                'LiveRender.h', 'LiveRender.inc']
     while pending:
@@ -43,14 +50,17 @@ def stage(tree, manifest):
         if not re.fullmatch(r'[A-Za-z0-9_]+\.(h|inc|cpp)', name):
             raise ValueError('bad include ' + name)
         dest = target / name
-        if dest.exists():
-            if name in ('NativeRenderService.cpp', 'NativeRenderDriver.cpp',
-                        'NativeRenderService.h', 'LiveRender.h', 'LiveRender.inc'):
-                raise ValueError('stale service ' + name)
-            continue
         options = [d/name for d in (BASE/'kernel', BASE/'render', BASE) if (d/name).is_file()]
         if len(options) != 1:
             raise ValueError('unknown service dependency ' + name)
+        if name in shared:
+            if (dest.is_symlink() or not dest.is_file()
+                    or dest.read_bytes() != options[0].read_bytes()):
+                raise ValueError('missing or stale shared dependency ' + name)
+            checked.add(name)
+            continue
+        if dest.exists() or dest.is_symlink():
+            raise ValueError('stale service ' + name)
         body = options[0].read_text()
         entries[name] = body
         pending.extend(re.findall(r'^\s*#\s*include\s+"([^"]+)"', body, re.M))
@@ -69,7 +79,7 @@ def stage(tree, manifest):
         for name, body in sorted(entries.items()):
             (target/name).write_text(body)
         package.write_text(pkg)
-        for file in [package, *(target/name for name in sorted(entries))]:
+        for file in [package, *(target/name for name in sorted(entries.keys() | checked))]:
             print(hashlib.sha256(file.read_bytes()).hexdigest(), file.relative_to(tree), sep='  ', file=out)
     print('LIVE_RENDER=single boot owner, service v3, exclusive M2, desktop CPU fallback')
 

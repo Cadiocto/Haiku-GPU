@@ -3,6 +3,7 @@
 """Static CP37-D BCS0 source/staging/report contract; no hardware execution."""
 from pathlib import Path
 import re
+import shlex
 
 ROOT = Path(__file__).resolve().parents[1]
 RUN = ROOT / "experiments" / "run002"
@@ -237,6 +238,17 @@ assert 'RENKU_N150_READ_M2' in report_driver and 'n150_valid_m2' in report_drive
 assert 'candidate_m2_v3=NOT_RUN' in parser and 'expected_sha' in guest
 assert 'vfio' not in guest.lower() and 'accel=tcg' in guest and '-nic none' in guest
 stage4 = offline_workflow.split("      - name: Stage 4 — exact native BCS0 Jam targets and minimum-anyboot", 1)[1].split("      - name: Stage 5 — native output inventory and RC2 qualification", 1)[0]
+joined_jam = shlex.split(re.search(r'targets=\((.*?)\)', stage4, re.S).group(1))
+joined_elf = shlex.split(targets) + ['n150_render']
+assert 'targets+=(n150_render)' in native
+assert len(joined_jam) == len(set(joined_elf)) == 10
+assert sorted(name.removeprefix('<driver>') for name in joined_jam) == sorted(joined_elf)
+assert "NATIVE_TARGETS=%s" in stage4 and "ELF64_X86_64=%s/%s" in offline_workflow
+assert "cmp out/JAM-TARGETS.txt out/ELF-TARGETS.txt" in offline_workflow
+assert "TL17_JOINED=1 bash experiments/run002/kernel/verify-native-outputs-bcs0.sh" in offline_workflow
+assert "TL17_JOINED=1 TL17_DESKTOP=1 bash experiments/run002/boot/check-candidate-package-bcs0.sh" in offline_workflow
+assert "sha256sum ISC.haiku ISC.libass Speex.speex Speex.speexdsp" in offline_workflow
+print("PASS joined Live 10 Jam targets match the native ELF inventory, joined package and both ISC checks selected")
 assert '-v "$PWD/os:/src"' in stage4
 assert '-v "$PWD/os:$PWD/os"' in stage4
 assert '-e CP37D_HOST_REPO_PATH="$PWD"' in stage4

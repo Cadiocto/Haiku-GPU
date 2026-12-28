@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AZ · Сборка №120 и объединённый профиль из десяти целей
+
+GitHub Actions 52329209164, attempt 1, e6db546671934ae180305effc87a01b15d74fff9, дерево e5bfa751447c99138baa49ae260a2993414618e7. Нативная сверка RC2 прошла. Обе записи ISC проверены. Отказ Stage 6 на паре Speex. Диагностика 18066111355, 1435491 байт, SHA-256 0ccfeddd1b65e294105538695a9a8ed539df1d723c6b64800ca88694297204ba. python3 -B tests/run002_live_closure.py сначала rc 1, после правки 19 тестов rc 0. Пройдены четыре плоских единицы сборки, стек сервиса и 40 отказов QEMU-фикстур.
+
+[Материалы](experiments/run002/evidence/TL17-AZ/) · [Родитель e5c08e7f](https://github.com/Cadiocto/Haiku-GPU/commit/e5c08e7ff8a35c5d04c92c0ab42c3002b3c46d87)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AY · Области Haiku и порты для обмена кадрами
 
 Linux x86_64, заголовки RenkuOS. ASAN_OPTIONS=detect_leaks=0 N150_IPC_ASAN=1 bash tests/run002-area-ipc/check.sh "$OS" "$H/ff-sdk", rc 0. Два процесса, шесть кадров 1920×1088, 25 отказов, 7 потоков и 112 кадров с GL. bash experiments/run002/integration/check-host.sh, rc 0. В нативную сборку добавлена цель n150-area-check с проверкой ELF.
