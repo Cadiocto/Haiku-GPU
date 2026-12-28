@@ -1,0 +1,113 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+export LC_ALL=C
+tests=$(cd "$(dirname "$0")" && pwd)
+here=$(cd "$tests/../../experiments/run002/media" && pwd)
+host=$(realpath -e "${1:?TL18 kit/reference/host}")
+source_root=
+if [[ -n ${2:-} ]]; then source_root=$(realpath -e "$2"); fi
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+cp -r "$host/renku-media" os
+cp "$host/os-parts/src/apps/mediaplayer/Jamfile" os/src/apps/mediaplayer/
+pin=1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+for rel in src/add-ons/media/plugins/ffmpeg/AVFormatReader.cpp \
+    src/apps/mediaplayer/supplier/{ProxyVideoSupplier,MediaTrackVideoSupplier}.cpp; do
+    mkdir -p "os/$(dirname "$rel")"
+    if [[ -n $source_root ]]; then
+        cp "$source_root/$rel" "os/$rel"
+    else
+        curl -fsSL "https://raw.githubusercontent.com/RenkuOS/Source/$pin/$rel" -o "os/$rel"
+    fi
+done
+bash "$here/../boot/stage-live-media.sh" os > base.log
+python3 -B "$here/../boot/media/stage-direct-video.py" os
+if python3 -B "$here/../boot/media/stage-direct-video.py" os 2> repeat.log; then exit 1; fi
+grep -q 'unexpected staged blob' repeat.log
+src=os/src/add-ons/media/plugins/ffmpeg
+player=os/src/apps/mediaplayer/media_node_framework/video
+python3 - "$src" "$tests/../run002_va_streams.cpp" "$player" <<'PY'
+from pathlib import Path
+import sys
+d=Path(sys.argv[1])
+s=(d/'AVCodecDecoder.cpp').read_text()
+with open('decoder.inc','w') as stream:
+    for m in ('_ResetTempPacket', '_LoadNextChunkIfNeededAndAssignStartTime',
+              '_CopyChunkToChunkBufferAndAddPadding', '_DecodeNextVideoFrame','_OpenVideoCodec',
+              '_HandleNewVideoFrameAndUpdateSystemState', '_DecodeVideo'):
+        at=s.index('\nAVCodecDecoder::'+m+'(')
+        print(s[s.rindex('\n',0,at)+1:s.index('\n}',at)+2],file=stream)
+u=(d/'Utilities.h').read_text()
+start=u.index('struct avpacket_user_data {')
+Path('metadata.inc').write_text(u[start:u.index('\n};',start)+3]+'\n')
+u=Path(sys.argv[2]).read_text()
+s=u[u.index('#include "metadata.inc"'):u.index('static void packetCases()')]
+s=s.replace('struct media_header {','struct media_header { size_t size_used=0;')
+s=s.replace('status_t _HandleNewVideoFrameAndUpdateSystemState() { return B_OK; }','''
+    enum { B_MEDIA_ENCODED_VIDEO=23,B_CODEC_TYPE_INFO=11 };
+    struct Format { unsigned user_data_type=B_CODEC_TYPE_INFO;
+        unsigned type=B_MEDIA_ENCODED_VIDEO;
+        unsigned char user_data[48]{};
+    } fInputFormat;
+    n150_stream::Client fRun002Stream;
+    const AVCodec *fCodec=nullptr,*fContextCodec=nullptr;
+    status_t _OpenVideoCodec();
+    status_t _HandleNewVideoFrameAndUpdateSystemState();
+    status_t _DecodeVideo(void*,int64_t*,media_header*,media_decode_info*);
+    status_t _AllocateCodecContext(const AVCodec*) { abort(); }
+    void _ApplyEssentialVideoContainerPropertiesToContext() { abort(); }
+    int fOutputWidth=0,fOutputHeight=0,fFrame=0;
+    media_header fHeader{};
+    AVPixelFormat fRun002InputPixelFormat=AV_PIX_FMT_NONE;
+    int fDecodedDataSizeInBytes=0;
+    uint8_t* fConvertTarget=nullptr;
+    uint8_t* fDecodedData=nullptr;
+    bool fConvertedToTarget=false;
+    void _UpdateMediaHeaderForVideoFrame() {
+        fHeader.start_time=fRawDecodedPicture->best_effort_timestamp;
+        fHeader.size_used=fOutputWidth*fOutputHeight*4;
+    }
+    status_t _DeinterlaceAndColorConvertVideoFrame() {
+        assert(!fRun002Stream.pending() && fRawDecodedPicture->data[0]);
+        return B_OK;
+    }''')
+Path('harness.inc').write_text(s)
+s=(Path(sys.argv[3])/'VideoProducer.cpp').read_text()
+at=s.index('bool wasCached = false;')
+Path('producer.inc').write_text(s[at:s.index('// Only if everything went fine',at)])
+with open('supplier.inc','w') as stream:
+    for name,method in [('MediaTrackVideoSupplier','ReadFrame'),('ProxyVideoSupplier','FillBuffer')]:
+        u=(Path(sys.argv[3]).parents[1]/'supplier'/(name+'.cpp')).read_text()
+        start=u.index('status_t\n'+name+'::'+method+'(')
+        print(u[start:u.index('\n}\n\n',start)+2],file=stream)
+u=(d/'AVFormatReader.cpp').read_text()
+start=u.index('const char* privateVa = getenv("RENKU_N150_PRIVATE_VA");')
+Path('colors.inc').write_text('constexpr auto B_MEDIA_ENCODED_VIDEO=AVCodecDecoder::B_MEDIA_ENCODED_VIDEO;\n'+u[start:u.index('\n\t}',start)])
+PY
+flags=(-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti -O2
+    -fsanitize=undefined -fno-sanitize-recover=all -I. -I"$tests/.."
+    -isystem "$host/ff-sdk" -isystem "$host/libva" -isystem "$host/khronos")
+if [[ ${N150_GL_ASAN:-0} == 1 ]]; then flags+=(-fsanitize=address -fno-omit-frame-pointer); fi
+libs=(-l:libavformat.so.61 -l:libavcodec.so.61 -l:libavutil.so.59 -ldl)
+"${CXX:-g++}" "${flags[@]}" -fPIC -shared -Wno-unused-parameter -I"$src" \
+    -DN150_TEST_STREAM_PROGRAM="\"$work/worker\"" "$tests/direct-plugin.cpp" "${libs[@]}" -o plugin.so
+for executable in player unexported; do
+    export_arg=()
+    if [[ $executable == player ]]; then export_arg=(-Wl,--export-dynamic-symbol=n150_player_claim_v2); fi
+    "${CXX:-g++}" "${flags[@]}" -no-pie -I"$player" "$tests/direct-player.cpp" \
+        "${export_arg[@]}" ./plugin.so -o "$executable"
+done
+flags+=(-idirafter "$tests/../run002-mock" -I"$here/../app_server" -I"$here/../rcs"
+    -I"$here" -I"$here/libva" -I"$here/../render")
+"${CXX:-g++}" "${flags[@]}" -fPIC -shared "$here/libva/renku_iHD.cpp" -Wl,--wrap=ioctl -o renku_iHD_drv_video.so
+"${CXX:-g++}" "${flags[@]}" -no-pie "$tests/direct-worker.cpp" \
+    "$here/../app_server/"{N150TiledRenderer,N150ScreenDamage}.cpp \
+    -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create ./renku_iHD_drv_video.so \
+    "${libs[@]}" -l:libva.so.2 -o worker
+run002_consume_clip() {
+    if [[ $codec == h264 ]]; then UNEXPORTED=1 ./unexported clip.mkv "$codec" "$bits"; fi
+    ./player clip.mkv "$codec" "$bits"
+}
+source "$here/generate-clips.sh"

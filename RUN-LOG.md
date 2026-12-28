@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-N · прямая передача между MediaPlayer и декодером
+
+ASAN_OPTIONS=detect_leaks=0 N150_GL_ASAN=1 bash tests/run002-tl18-desktop/check-direct.sh $H $S rc=0 на закреплённых исходниках. Устранены пропуск цветовых параметров VP9 и сброс промежуточного кадра после перемотки. 7 вариантов, 308 кадров, 35 отмен, 709632000 проверенных пикселей. Регрессия v1 прошла 16 кадров. evidence/TL18-VCS/direct-player.log. Полные локальные bcs0, full и CP35 завершены rc=0. №125 52365861034 пока не завершён.
+
+База [8627b99f](https://github.com/Cadiocto/Haiku-GPU/commit/8627b99fe286a8e220e9393dbaea8c55c5574f47), дерево `3f3f86561f4233f5d80d98d0f74faab4307b77d1`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-M · единый домен кадров, RCS и VCS
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined N150_OS_PARTS=$H/os-parts N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh rc=0. Повтор N150_CHECK_DESKTOP=1 live-inputs.py rc=0 после добавления деклараций ядра в стенд. Обе ветки профиля и run002_bcs0_contract.py PASS, bash -n всех шагов PASS. Подтверждена ABI со сверкой настоящих заголовков libdrm. evidence/TL18-PROFILE/joint-asan.log и TL18-IRIS/file-hw-asan.log. №125 52365861034 продолжает сборку более раннего 9e6e5df4.

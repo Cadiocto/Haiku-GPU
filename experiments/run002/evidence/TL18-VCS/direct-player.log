@@ -1,0 +1,37 @@
+TL18_DIRECT=opt_in default=unchanged native_worker=not_installed
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=245760 close=OK
+DIRECT codec=h264 bits=8 seek=3 canceled=1 preroll=4 frames=44 RGB_send=0 VCS=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+DIRECT codec=hevc bits=8 seek=3 canceled=1 preroll=4 frames=44 RGB_send=0 VCS=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+DIRECT codec=vp9 bits=8 seek=3 canceled=1 preroll=4 frames=44 RGB_send=0 VCS=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+DIRECT codec=av1 bits=8 seek=3 canceled=1 preroll=4 frames=44 RGB_send=0 VCS=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+DIRECT codec=hevc bits=10 seek=3 canceled=1 preroll=4 frames=44 RGB_send=0 VCS=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+DIRECT codec=vp9 bits=10 seek=3 canceled=1 preroll=4 frames=44 RGB_send=0 VCS=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=0 close=OK
+DIRECT codec=av1 bits=10 seek=3 canceled=1 preroll=4 frames=44 RGB_send=0 VCS=NOT_RUN

@@ -1,0 +1,169 @@
+--- a/src/add-ons/media/plugins/ffmpeg/Run002StreamClient.h
++++ b/src/add-ons/media/plugins/ffmpeg/Run002StreamClient.h
+@@ -4,0 +5,2 @@
++#include "N150DirectProtocol.h"
++#include <dlfcn.h>
+@@ -25 +27,14 @@
+-	bool launch(const AVCodecContext& context)
++	bool pending() const { return active() && held; }
++	bool present(void* buffer,int64_t stamp)
++	{
++		Request q{};
++		q.pts=stamp;
++		if (!pending() || !claim) return false;
++		const auto action=claim(buffer,&q.duration);
++		if (action!=n150_direct::Deliver && action!=n150_direct::Skip) return false;
++		q.op=action==n150_direct::Deliver ? n150_direct::present:n150_direct::discard;
++		if (exchange(q,nullptr,nullptr)!=0) return false;
++		held=false;
++		return true;
++	}
++	bool launch(const AVCodecContext& context,bool direct=false)
+@@ -32,0 +48,4 @@
++		held=false;
++		claim=direct ? reinterpret_cast<n150_direct::Claim>(
++			dlsym(RTLD_DEFAULT,"n150_player_claim_v2")):nullptr;
++		if (direct && !claim) return false;
+@@ -43 +62,3 @@
+-			char path[]="/boot/system/data/n150-va/n150-va-link-check";
++			char v1[]="/boot/system/data/n150-va/n150-va-link-check";
++			char v2[]="/boot/system/data/n150-va/n150-va-direct";
++			char* path=direct ? v2:v1;
+@@ -45 +66,2 @@
+-			char option[]="--decode";
++			char mode1[]="--decode",mode2[]="--direct";
++			char* option=direct ? mode2:mode1;
+@@ -114 +136,2 @@
+-		seekFailed=!(stop() && launch(context));
++		const bool direct=claim!=nullptr;
++		seekFailed=!(stop() && launch(context,direct));
+@@ -154 +177,3 @@
+-		q.abi=version;
++		if (held && q.op!=Close && q.op!=n150_direct::present
++			&& q.op!=n150_direct::discard) return fail();
++		q.abi=claim ? n150_direct::version:version;
+@@ -158,0 +184,2 @@
++		const n150_direct::Track track{uint32_t(matrix),uint32_t(range),uint32_t(primaries),
++			uint32_t(transfer),uint32_t(chroma),0};
+@@ -159,0 +187 @@
++			|| (claim && q.op==Open && (!track.valid() || !socket.transmit(&track,sizeof(track),emit)))
+@@ -161 +189 @@
+-			|| r.abi!=version || r.serial!=serial) return fail();
++			|| r.abi!=q.abi || r.serial!=serial) return fail();
+@@ -171 +199 @@
+-		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || !r.surface
++		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || (claim ? r.surface!=0 : !r.surface)
+@@ -175,0 +204,11 @@
++		if (claim) {
++			if (r.bytes) return fail();
++			// Metadata for negotiation only. This AVFrame has no pixel
++			// storage. Consume the lease only through the player's scope.
++			out->width=int(r.width);
++			out->height=int(r.height);
++			out->best_effort_timestamp=out->pts=r.stamp;
++			++received;
++			held=true;
++			return 0;
++		}
+@@ -206,0 +246,2 @@
++	n150_direct::Claim claim=nullptr;
++	bool held=false;
+--- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
++++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
+@@ -419,2 +419,5 @@
+-	if (privateVa && !strcmp(privateVa, "1") && n150_stream::codecBit(fCodec->id))
+-		return fContextCodec == fCodec && fRun002Stream.launch(*fCodecContext)
++	const bool direct = privateVa && !strcmp(privateVa, "direct");
++	if (direct && fInputFormat.user_data_type == B_CODEC_TYPE_INFO)
++		n150_direct::restore(fInputFormat.user_data, *fCodecContext);
++	if (privateVa && (direct || !strcmp(privateVa, "1")) && n150_stream::codecBit(fCodec->id))
++		return fContextCodec == fCodec && fRun002Stream.launch(*fCodecContext, direct)
+@@ -775 +778 @@
+-	bool decodeNow = fDecodedDataSizeInBytes == 0;
++	bool decodeNow = fDecodedDataSizeInBytes == 0 && !fRun002Stream.pending();
+@@ -786,0 +790,10 @@
++	if (fRun002Stream.pending()) {
++		// No pixel buffer crosses the worker socket. A non-player reader
++		// has no synchronous claim and must never get a fake RGB frame.
++		if (!fRun002Stream.present(outBuffer, fHeader.start_time))
++			return B_ERROR;
++		*mediaHeader = fHeader;
++		mediaHeader->size_used = 0;
++		*outFrameCount = 1;
++		return B_OK;
++	}
+@@ -1655,0 +1669,10 @@
++	if (fRun002Stream.pending()) {
++		if ((fOutputWidth && fOutputWidth != fRawDecodedPicture->width)
++			|| (fOutputHeight && fOutputHeight != fRawDecodedPicture->height))
++			return B_LAST_BUFFER_ERROR;
++		fOutputWidth = fRawDecodedPicture->width;
++		fOutputHeight = fRawDecodedPicture->height;
++		_UpdateMediaHeaderForVideoFrame();
++		fFrame++;
++		return B_OK;
++	}
+--- a/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp
++++ b/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp
+@@ -21,0 +22,3 @@
++
++#define N150_DIRECT_PRODUCER 1
++#include "N150DirectSlot.h"
+@@ -784,3 +787,10 @@
+-					err = fSupplier->FillBuffer(playlistFrame,
+-						buffer->Data(), fConnectedFormat, forceSendingBuffer,
+-						wasCached);
++					bool claimed = false;
++					{
++						n150_direct::Scope target(buffer->Data(), clock,
++							clock->RealTimeFor(h->start_time, 0),
++							[](void*) -> int64_t { return system_time(); });
++						err = fSupplier->FillBuffer(playlistFrame,
++							buffer->Data(), fConnectedFormat, forceSendingBuffer,
++							wasCached);
++						claimed = target.claimed();
++					}
+@@ -796 +806,5 @@
+-					if (err != B_OK && err != B_LAST_BUFFER_ERROR) {
++					if (claimed) {
++						// No RGB payload exists for a claimed direct buffer.
++						// Preserve delivery failures and recycle even on error.
++						wasCached = true;
++					} else if (err != B_OK && err != B_LAST_BUFFER_ERROR) {
+--- a/src/apps/mediaplayer/Jamfile
++++ b/src/apps/mediaplayer/Jamfile
+@@ -27,0 +28,2 @@
++		LINKFLAGS on [ MultiArchDefaultGristFiles MediaPlayer ] +=
++			-Wl,--export-dynamic-symbol=n150_player_claim_v2 ;
+--- a/src/apps/mediaplayer/supplier/ProxyVideoSupplier.cpp
++++ b/src/apps/mediaplayer/supplier/ProxyVideoSupplier.cpp
+@@ -15,0 +16 @@
++#include "../media_node_framework/video/N150DirectSlot.h"
+@@ -69,0 +71 @@
++			n150_direct::Preroll discard;
+--- a/src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp
++++ b/src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp
+@@ -13,0 +14 @@
++#include "../media_node_framework/video/N150DirectSlot.h"
+@@ -200,0 +202 @@
++	n150_direct::TrackRead read(buffer, target);
+@@ -201,0 +204,10 @@
++	if (read.claimed()) {
++		// No pixel data exists to copy, clear or cache on this path.
++		if (ret == B_OK) {
++			fPerformanceTime = mediaHeader.start_time;
++			if (performanceTime != NULL)
++				*performanceTime = fPerformanceTime;
++		}
++		fCurrentFrame = fVideoTrack->CurrentFrame();
++		return ret;
++	}
+--- a/src/add-ons/media/plugins/ffmpeg/AVFormatReader.cpp
++++ b/src/add-ons/media/plugins/ffmpeg/AVFormatReader.cpp
+@@ -31,0 +32 @@
++#include "N150DirectProtocol.h"
+@@ -1096,0 +1098,4 @@
++		const char* privateVa = getenv("RENKU_N150_PRIVATE_VA");
++		if (format->type == B_MEDIA_ENCODED_VIDEO && privateVa
++			&& !strcmp(privateVa, "direct") && n150_stream::codecBit(codecParams->codec_id))
++			n150_direct::remember(format->user_data, *codecParams);
