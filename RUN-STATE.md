@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL17-P · Совместная нативная проверка компонентов
+
+Live №118 в работе. После публикации проверить очередь n150-build для компонентов, дождаться итогов, сверить DSO, app_server, статический архив, журнал и манифесты. Команда для хоста — python3 -B experiments/run002/evidence/TL17-P/check.py.
+
+[Протокол](experiments/run002/evidence/TL17-P/README.md) · База b121e0131b4cb60a8b7fbcb09c6898adb560b493 · дерево 94283b57688a97d205ceaee6740d10792a32abad. [Live №118](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52307367994) на 35b4b2c7. Физического допуска нет.
+
 ## 2026-12-28 · RUN002 CP37-D TL17-O · Транспорт VLD и исправления FFmpeg и libva
 
 Live №118 в работе. Следом опубликовать нативную сборку компонентов и проверить verify-media.py с параметрами --player --vld. Команда и ссылки в протоколе.

@@ -1,0 +1,4 @@
+reference=6ad37a384037100e5f5d0fbecedf7a82af5bf10c input=directory
+frozen input blobs matched: 221
+baseline host exit=0
+combined host exit=0; all seven independent simulated refusals observed

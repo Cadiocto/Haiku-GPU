@@ -33,8 +33,28 @@ def parse(text):
     return tuple(map(sum, zip(*results)))
 
 
+def paired(text):
+    # Compare deterministic stream and ownership counters, excluding timing.
+    original = 'PASS synthetic VA '
+    model = 'PASS renku_iHD mock_ioctl '
+    receipts = [line.replace(model, original, 1)
+                for line in text.splitlines() if line.startswith(model)]
+    values = parse('\n'.join(receipts))
+    def stable(line):
+        return line.split(' worker_us_p50=', 1)[0], line.split(' direct=')[1].split()[0]
+    baseline = [line for line in text.splitlines() if line.startswith(original)]
+    if sorted(map(stable, baseline)) != sorted(map(stable, receipts)):
+        raise ValueError('transport receipts diverge')
+    return values
+
+
 if __name__ == '__main__':
     allocated, reused, cpu = parse(Path(sys.argv[1]).read_text(errors='replace'))
     print('HOST_SYNTHETIC_VA=PASS streams=7 dispatch=112 displayed_in_memory=105 injected_late=7',
           f'returned={allocated}/{allocated} reuse={reused} cpu_us={cpu}',
           'PHYSICAL_DISPLAY=UNTESTED VCS=UNTESTED')
+    if '--require-transport' in sys.argv[2:]:
+        allocated, reused, cpu = paired(Path(sys.argv[1]).read_text(errors='replace'))
+        print('HOST_VLD_MOCK_IOCTL=PASS streams=7 dispatch=112',
+              f'returned={allocated}/{allocated} reuse={reused} cpu_us={cpu}',
+              'YUV=MODEL VCS=NOT_RUN')

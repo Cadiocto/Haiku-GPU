@@ -1,0 +1,2 @@
+HOST_SYNTHETIC_VA=PASS streams=7 dispatch=112 displayed_in_memory=105 injected_late=7 returned=124/124 reuse=69 cpu_us=19440 PHYSICAL_DISPLAY=UNTESTED VCS=UNTESTED
+HOST_VLD_MOCK_IOCTL=PASS streams=7 dispatch=112 returned=124/124 reuse=69 cpu_us=17896 YUV=MODEL VCS=NOT_RUN

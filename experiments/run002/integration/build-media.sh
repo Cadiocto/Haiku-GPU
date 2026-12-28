@@ -28,7 +28,7 @@ bash "$here/../media/libva/stage.sh" "$os" "$scratch/va"
 ffmpeg -version >"$out/host-encoder.txt"
 JOBS=4 bash "$here/../media/test-va-playback.sh" "$scratch/ff" "$os/src/libs/n150_va" "$os" \
 	2>&1 | tee "$out/va-playback-host.log"
-python3 -B "$here/check-streams.py" "$out/va-playback-host.log" | tee "$out/va-streams.txt"
+python3 -B "$here/check-streams.py" "$out/va-playback-host.log" --require-transport | tee "$out/va-streams.txt"
 (cd "$out" && sha256sum va-streams.txt va-playback-host.log host-encoder.txt >STREAMS.sha256)
 bash "$here/../media/ffmpeg-native/stage.sh" "$scratch/ff"
 
@@ -46,6 +46,7 @@ tar -C "$os" -czf "$out/MediaPlayer-source.tar.gz" src/apps/mediaplayer License.
 cp "$scratch/va/COPYING" "$out/libva-COPYING"
 cp "$scratch/ff/COPYING.LGPLv2.1" "$out/FFmpeg-COPYING.LGPLv2.1"
 mkdir -p "$scratch/worker/"{integration,media/gmmlib,render}
+cp "$here/../media/libva/renku_iHD.cpp" "$here/../render/RenderMediaVld.h" "$scratch/worker/"
 cp "$here/NativeVaWorker.cpp" "$scratch/worker/integration/"
 cp "$here/../media/"*.h "$scratch/worker/media/"
 cp "$here/../media/gmmlib/LinearSurface.h" "$scratch/worker/media/gmmlib/"
@@ -94,8 +95,13 @@ done
 	-I. -I/ff -I/src/src/libs/n150_va /worker/integration/NativeVaWorker.cpp \
 	-Wl,--no-undefined -Wl,-rpath-link,"$native" -L"$native" -Llibavcodec -Llibavutil \
 	-lavcodec -lavutil -l:libva.so.2 -o /result/n150-va-worker.so
+"${prefix}g++" -std=c++17 -fno-exceptions -fno-rtti -O2 -fPIC -shared \
+	-B"$N150_DEVELOP/lib/" -L"$base/release/system/libroot" \
+	-I"$N150_DEVELOP"/headers{,/glibc,/posix,/os,/os/kernel,/os/support} \
+	-I/src/src/libs/n150_va /worker/renku_iHD.cpp -Wl,--no-undefined \
+	-o /result/renku_iHD_drv_video.so
 BUILD
 (cd "$os" && sha256sum --quiet -c "$out/PLAYER-SOURCES.sha256")
-python3 -B "$here/verify-media.py" "$out" --player | tee "$out/verify.txt"
-(cd "$out" && sha256sum libva.so.2 n150-va-core-smoke libavutil.so libavcodec.so n150-va-worker.so >MEDIA.sha256)
+python3 -B "$here/verify-media.py" "$out" --player --vld | tee "$out/verify.txt"
+(cd "$out" && sha256sum libva.so.2 n150-va-core-smoke libavutil.so libavcodec.so n150-va-worker.so renku_iHD_drv_video.so >MEDIA.sha256)
 (cd "$out" && sha256sum MediaPlayer MediaPlayer-source.tar.gz PLAYER-SOURCES.sha256 >PLAYER.sha256)

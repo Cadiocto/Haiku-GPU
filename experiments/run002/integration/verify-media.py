@@ -39,7 +39,7 @@ def verify_player(folder):
     print("NATIVE_MEDIAPLAYER_LINK=PASS TARGET_EXECUTION=0 AUDIO_VIDEO_TIMING=UNTESTED")
 
 
-def verify(folder, player=False):
+def verify(folder, player=False, vld=False):
     config = (folder / "config_components.h").read_text().splitlines()
     require("#define HAVE_VAAPI_RENKU 1" in (folder / "config.h").read_text().splitlines(),
             "missing Renku transport")
@@ -47,6 +47,7 @@ def verify(folder, player=False):
     for code in codes:
         require(f"#define CONFIG_{code.upper()}_VAAPI_HWACCEL 1" in config, code)
     for name, definitions, imports, libraries in (
+            *((("renku_iHD_drv_video.so", ["__vaDriverInit_1_22"], ["__ioctl"], ["libroot"]),) if vld else ()),
             ("libva.so.2", ["vaGetDisplayRenkuN150", "vaInitialize", "vaSyncSurface"], [], ["libroot"]),
             ("n150-va-core-smoke", ["main"], ["vaGetDisplayRenkuN150"], ["libva", "libroot"]),
             ("libavutil.so", ["av_hwdevice_ctx_create", "av_hwframe_transfer_data"],
@@ -84,5 +85,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("folder", type=Path)
     parser.add_argument("--player", action="store_true", help="require TL13 MediaPlayer ELF")
+    parser.add_argument("--vld", action="store_true", help="require the native N150 VLD transport DSO")
     args = parser.parse_args()
-    verify(args.folder, args.player)
+    verify(args.folder, args.player, args.vld)
