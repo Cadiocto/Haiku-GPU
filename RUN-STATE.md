@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL17-R · Оконная проверка поворота и передачи кадра
+
+Проверить последний N150 software window reference, SHA, source.txt, window.log и composite.log. Команда на рабочем X11-стенде — bash experiments/run002/research/tl17-window/check.sh.
+
+[Протокол](experiments/run002/evidence/TL17-R/README.md) · База c55a03ac87ae0e1f355e98ad643df7d7bc92b6fa · дерево a4648cd3a253066b16d0df0efee2131b9179080d. В работе Live №118 (52307367994) и очередь компонентов №15 (52308566481). Физического запуска нет.
+
 ## 2026-12-28 · RUN002 CP37-D TL17-Q · Обмен текстурами EGL с поворотом через GLsync
 
 Следующая проверка — bash experiments/run002/rcs/test-gl-exchange.sh --window в Xvfb. Для Iris по-прежнему требуется нативная связь задания и поверхности с RCS.
