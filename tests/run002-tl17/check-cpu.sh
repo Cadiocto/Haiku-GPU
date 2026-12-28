@@ -26,3 +26,22 @@ for mode in vector scalar; do
         printf 'PASS CPU scene %s %s rc=%s\n' "$mode" "$target" "$rc"
     done
 done
+cat > "$d/frame.cpp" <<'END'
+#include "CandidateFrameScene.h"
+int main(){ return n150_frame_ram() ? 0 : 1; }
+END
+for mode in normal direction color guard; do
+    src="$base/kernel/CandidateFrameScene.h"
+    case $mode in
+        normal) cp "$src" "$d/" ;;
+        direction) sed 's/src+(y-y0)\*w/src+y*w/' "$src" >"$d/CandidateFrameScene.h" ;;
+        color) sed 's/row\[x\]=p\[6\]/row[x]=p[6]^1/' "$src" >"$d/CandidateFrameScene.h" ;;
+        guard) sed 's/bool ok=src/dst[n]^=1; bool ok=src/' "$src" >"$d/CandidateFrameScene.h" ;;
+    esac
+    "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined \
+        -fno-sanitize-recover=all -I"$base" "$d/frame.cpp" -o "$d/frame"
+    rc=0
+    "$d/frame" || rc=$?
+    if [[ $mode == normal ]]; then test "$rc" = 0; else test "$rc" = 1; fi
+    printf 'PASS RAM frame %s rc=%s\n' "$mode" "$rc"
+done

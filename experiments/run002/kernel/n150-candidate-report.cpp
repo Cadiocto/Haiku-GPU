@@ -13,6 +13,7 @@
 #include "CandidateM2.h"
 #ifdef N150_TL17_LIVE
 #include "CandidateCpuScene.h"
+#include "CandidateFrameScene.h"
 #endif
 #endif
 #include "CandidateReportState.h"
@@ -186,9 +187,11 @@ static bool emitM2(int fd,const n150_candidate_result& ledger,
 #ifdef N150_TL17_LIVE
 	const char* scene=ledger.outcome==N150_HARDWARE_PASSED
 		? (n150_cpu_scene() ? "PASS":"FAIL") : "NOT_RUN";
+	const char* frame=ledger.outcome==N150_HARDWARE_PASSED && strcmp(scene,"PASS")==0
+		? (n150_frame_ram() ? "PASS":"FAIL") : "NOT_RUN";
 	printf(N150_M2_HEADER "=valid build=" N150_TRACE_BUILD " sid=%s "
-		"attempted=%u submitted=%u proved=%u verified=%u pixels=%u cpu_scene=%s\n",
-		id,d.attempted,d.submitted,d.proved,d.verified,d.pixels,scene);
+		"attempted=%u submitted=%u proved=%u verified=%u pixels=%u cpu_scene=%s frame_ram=%s\n",
+		id,d.attempted,d.submitted,d.proved,d.verified,d.pixels,scene,frame);
 #else
 	printf(N150_M2_HEADER "=valid build=" N150_TRACE_BUILD " sid=%s "
 		"attempted=%u submitted=%u proved=%u verified=%u pixels=%u\n",

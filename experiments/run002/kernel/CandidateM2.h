@@ -8,7 +8,8 @@
 // monotonic microseconds. A missing measurement on a failure is zero.
 #ifdef N150_TL17_LIVE
 #define RENKU_N150_READ_M2 UINT32_C(0x4e31350b)
-#define N150_M2_HEADER "candidate_m2_v2"
+// v3 is the CLI receipt. The kernel ioctl still carries the v2 record.
+#define N150_M2_HEADER "candidate_m2_v3"
 constexpr unsigned kM2Version=2,kM2Jobs=4;
 #else
 #define RENKU_N150_READ_M2 UINT32_C(0x4e31350a)

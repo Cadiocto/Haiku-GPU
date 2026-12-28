@@ -1,0 +1,7 @@
+live:0
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+PASS M2 boot model: 4 sessions, 28 ordered BLTs, one release per session
+PASS M2 ioctl + shell + classifier: 8 modeled boots, 399 corruptions rejected
+old:0
+PASS M2 boot model: 4 sessions, 12 ordered BLTs, one release per session
+PASS M2 ioctl + shell + classifier: 7 modeled boots, 279 corruptions rejected

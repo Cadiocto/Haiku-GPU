@@ -1,0 +1,15 @@
+PASS: CP37-D BFS extraction validates host output prerequisites and keeps HPKG plus --after-boot copies in single relative-path bfs_shell sessions
+PASS CP37-D GOP service, display, platform and profile dependencies
+PASS TL17 no native timer callback across last authorization, MMIO store and posting read
+PASS: strict BCS0 guest-report regression fixtures
+PASS: M2 foreign VGA, strict build-bound NOT_RUN, 40 negative mutations
+PASS CPU scene vector good rc=0
+PASS CPU scene vector chroma rc=1
+PASS CPU scene vector angle rc=1
+PASS CPU scene scalar good rc=0
+PASS CPU scene scalar chroma rc=1
+PASS CPU scene scalar angle rc=1
+PASS RAM frame normal rc=0
+PASS RAM frame direction rc=1
+PASS RAM frame color rc=1
+PASS RAM frame guard rc=1

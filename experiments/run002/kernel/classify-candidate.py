@@ -923,9 +923,9 @@ def _compare_syslog(log, tag, panel, expected):
 def _read_m2(rows, expected_build, sid, tl17=False, success=False):
     """Validate the fixed ioctl transcript independently of terminal v1."""
     jobs = 4 if tl17 else 3
-    header = 'candidate_m2_v2' if tl17 else 'candidate_m2_v1'
+    header = 'candidate_m2_v3' if tl17 else 'candidate_m2_v1'
     _require(len(rows) == jobs+1, 'unexpected M2 transcript length')
-    suffix = (' cpu_scene=PASS' if success else ' cpu_scene=NOT_RUN') if tl17 else ''
+    suffix = (' cpu_scene=PASS frame_ram=PASS' if success else ' cpu_scene=NOT_RUN frame_ram=NOT_RUN') if tl17 else ''
     build, session, *counts = _match(
         header + r'=valid build=([a-f0-9]{40}) sid=([a-f0-9]{32}) '
         r'attempted=([0-4]) submitted=([0-4]) proved=([0-4]) verified=([0-4]) pixels=([0-3])' + suffix,
@@ -1272,6 +1272,7 @@ if __name__ == "__main__":
                     if args.tl17:
                         print('stage=BCS0 PASS scope=offscreen jobs=4 blt=7 load=4')
                         print('stage=CPU_scene PASS scope=RAM NV12 P010 BT601 BT709 rotation=90,270')
+                        print('stage=frame_ram PASS scope=CPU 1920x1200 scroll=1919x1199 commands=3 device_loads=0')
                         print('stage=renewal NOT_RUN reason=bounded_boot')
                         print('stage=desktop_GPU NOT_RUN reason=exclusive_offscreen_owner')
                         print('stage=RCS NOT_RUN reason=no_native_submit_provider')

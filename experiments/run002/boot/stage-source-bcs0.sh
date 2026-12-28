@@ -65,7 +65,7 @@ mkdir "$dst"
 mkdir "$dst/gmmlib"
 cp "$run/media/gmmlib/LinearSurface.h" "$dst/gmmlib/"
 cp "$run/media/Run002YuvDisplay.h" "$run/app_server/Run002StageTile.h" "$dst/"
-cp "$run/kernel/CandidateCpuScene.h" "$dst/"
+cp "$run/kernel/CandidateCpuScene.h" "$run/kernel/CandidateFrameScene.h" "$run/LargeBlt.h" "$dst/"
 
 root_headers=(
 	BcsContext.h BcsCsb.h BcsDispatch.h BcsPollingBinding.h BcsRing.h

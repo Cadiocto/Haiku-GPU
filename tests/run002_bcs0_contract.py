@@ -234,7 +234,7 @@ assert 'copy_a_b' in cli and 'batch4' in cli and 'N150_M2_HEADER' in cli and 'n1
 assert 'CandidateM2.cpp' in jam and 'CandidateM2.cpp' in source
 assert 'N150_M2_LIVE 1' in source and '&gN150BootM2.info' in module
 assert 'RENKU_N150_READ_M2' in report_driver and 'n150_valid_m2' in report_driver
-assert 'candidate_m2_v2=NOT_RUN' in parser and 'expected_sha' in guest
+assert 'candidate_m2_v3=NOT_RUN' in parser and 'expected_sha' in guest
 assert 'vfio' not in guest.lower() and 'accel=tcg' in guest and '-nic none' in guest
 stage4 = offline_workflow.split("      - name: Stage 4 — exact native BCS0 Jam targets and minimum-anyboot", 1)[1].split("      - name: Stage 5 — native output inventory and RC2 qualification", 1)[0]
 assert '-v "$PWD/os:/src"' in stage4

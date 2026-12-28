@@ -81,7 +81,7 @@ def verify(report: str, expected_build=None) -> bool:
     if expected_build is not None:
         if not re.fullmatch('[a-f0-9]{40}', expected_build) or expected_build == '0'*40:
             raise ValueError("invalid expected build")
-        if len(lines) != 21 or lines[12] != "candidate_m2_v2=NOT_RUN build=" + expected_build:
+        if len(lines) != 21 or lines[12] != "candidate_m2_v3=NOT_RUN build=" + expected_build:
             raise ValueError("missing or stale M2 client, or candidate activity on foreign VGA")
         del lines[12]
     if not lines or lines[0] != "RENKU-N150 RUN002 read-only report v5":

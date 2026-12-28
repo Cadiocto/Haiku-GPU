@@ -102,6 +102,13 @@ for case in cases:
         raise
     refuse(bundle, False)
     refuse(bundle, True, build[::-1])
+    if tl17:
+        suffix = 'frame_ram=PASS' if good else 'frame_ram=NOT_RUN'
+        assert suffix in report and 'candidate_m2_v3=' in report
+        for invalid in ('frame_ram=FAIL', 'frame_ram=PASS' if not good else 'frame_ram=NOT_RUN',
+                        '', suffix+' '+suffix):
+            refuse((report.replace(suffix,invalid),early,route,raw))
+        refuse((report.replace('candidate_m2_v3=', 'candidate_m2_v2='),early,route,raw))
     if not good:
         fault = int(case.splitlines()[0].split("fault=")[1])
         if fault > 1:
