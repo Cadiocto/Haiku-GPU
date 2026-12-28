@@ -1,0 +1,23 @@
+PCM 48000 Hz mono 400 Hz square wave WAV SHA256 87ee85a7aeeb5ea2053354222d3c1a3c29444b0d266e8a4664a4c12ed5e2181b
+PASS DSO PCM+video CPU wall_ns=15267186968 process_cpu_ns=15168071000
+PASS clips=7 loops=120 decoded=13440 shown_ram=12880 intentional_late=560 bursts=280 max_run=2
+PASS 840 seeks, pauses, failed swap retries, queue saturation, blocked detach, clean closes
+PASS 24192000 PCM samples, 128x80 BT.709 NV12/P010, rotation=90/270, RGB tolerance 1, guards exact
+decode_ns n=13440 p50=114021 p95=323457 p99=573623
+upload_ns n=13440 p50=18388 p95=148383 p99=178669
+residence_ns n=13440 p50=1237199 p95=1836434 p99=2872624
+convert_ns n=12880 p50=92238 p95=132600 p99=180511
+stage_ns n=12880 p50=791 p95=4016 p99=5449
+model_audio_minus_pts_us n=12880 p50=3000 p95=7000 p99=7000
+av1-10 CPU decode_ns n=1920 p50=191048 p95=370758 p99=437078
+av1-8 CPU decode_ns n=1920 p50=180540 p95=344519 p99=718584
+h264-8 CPU decode_ns n=1920 p50=72289 p95=347502 p99=463508
+hevc-10 CPU decode_ns n=1920 p50=95724 p95=429876 p99=619282
+hevc-8 CPU decode_ns n=1920 p50=83095 p95=463817 p99=616969
+vp9-10 CPU decode_ns n=1920 p50=109084 p95=267772 p99=326621
+vp9-8 CPU decode_ns n=1920 p50=102223 p95=260132 p99=305740
+Offline accelerated-time RAM test only. Audio consumption and clock modeled. No sound device, panel, GPU or VCS.
+PASS 13440 rows, 12880 RAM swaps, 560 intentional late frames, 10 altered logs rejected
+stage_ns shared=1 n=6440 p50=61 p95=521 p99=752
+stage_ns shared=0 n=6440 p50=2253 p95=4527 p99=7140
+checks 131891200 RGB pixels, synthetic time only

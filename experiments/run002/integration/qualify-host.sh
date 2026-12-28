@@ -23,6 +23,7 @@ run_host TL12_RETURN_EXTRA python3 -B "$here/return-matrix.py" --fixed
 run_host MODULE_REFS python3 -B "$here/check-profile-refs.py" . \
 	"$os/src/system/kernel/module.cpp" "$os/headers/os/drivers/module.h"
 run_host SURFACE_HOST bash "$here/check-host.sh" "$os"
+bash "$here/check-desktop-routes.sh"
 run_host DESKTOP_PINNED bash tests/run002-m2-desktop/check.sh "$os"
 run_host M2_BOOT bash tests/run002-m2-live/check.sh
 run_host FULL_HOST bash experiments/run002/run-host-tests.sh

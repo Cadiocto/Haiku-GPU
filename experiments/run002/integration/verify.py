@@ -62,6 +62,22 @@ def desktop_producer(listing):
     return method
 
 
+def desktop_routes(listing):
+    # Only direct calls and tail calls inside the queue producer count.
+    # An unused batch implementation in the static archive is insufficient.
+    name = "<n150_render::DesktopQueue::tryBlt("
+    labels = [line for line in listing.splitlines()
+              if name in line and line.endswith(")>:")]
+    require(len(labels) == 1, "desktop queue method is missing or ambiguous")
+    body = labels[0] + listing.split(labels[0], 1)[1].split("\n\n", 1)[0]
+    for route in ("batch", "draw", "copy", "fill"):
+        callee = "<n150_render::TiledRenderer::" + route + "("
+        require(any(callee in line and any(op in line.split() for op in ("call", "jmp"))
+                    and "+0x" not in line.partition(callee)[2]
+                    for line in body.splitlines()), "missing desktop route " + route)
+    return body
+
+
 def inventory(generated, out):
     release = generated / "objects/haiku/x86_64/release"
     require(release.is_dir(), f"missing release tree {release}")
@@ -120,6 +136,7 @@ def inventory(generated, out):
                     require("<HWInterface::_CopyBackToFront(" in body, "missing desktop CPU fallback")
                     (out / "desktop-call.txt").write_text(marker + body + "\n")
                     (out / "desktop-drawing.txt").write_text(desktop_producer(listing) + "\n")
+                    (out / "desktop-routes.txt").write_text(desktop_routes(listing) + "\n")
                 (out / (name + ".dynamic")).write_text(needed)
             require(info.count("ELF64") == count and info.count("X86-64") == count,
                     f"wrong ELF architecture in {name}")
