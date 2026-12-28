@@ -1,0 +1,2 @@
+                 U __ioctl
+PASS two missing declarations reproduced, C++ SDK wrapper emits __ioctl, host object only

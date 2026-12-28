@@ -9,6 +9,7 @@
 #include <string.h>
 #include <new>
 #include <sys/ioctl.h>
+#include <unistd.h> // RenkuOS declares the C++ ioctl wrapper here.
 
 namespace {
 using C=VADriverContextP;

@@ -1,0 +1,8 @@
+/worker/renku_iHD.cpp: In member function 'bool {anonymous}::Driver::call(unsigned int, renku_vld_control&)':
+/worker/renku_iHD.cpp:98:29: error: 'ioctl' was not declared in this scope
+   98 |                 if (lost || ioctl(fd,RENKU_N150_MEDIA_VLD,&q,sizeof(q))!=0
+      |                             ^~~~~
+/worker/renku_iHD.cpp: In function 'VAStatus __vaDriverInit_1_22(VADriverContextP)':
+/worker/renku_iHD.cpp:560:23: error: 'ioctl' was not declared in this scope
+  560 |         if (t.fd<0 || ioctl(t.fd,RENKU_N150_MEDIA_QUERY,&caps,sizeof(caps))!=0
+      |                       ^~~~~
