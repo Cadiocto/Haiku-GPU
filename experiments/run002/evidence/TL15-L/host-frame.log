@@ -1,0 +1,6 @@
+HOST_RAM 90 all exact 480 us_p50/p95/p99 316/4671/5841 draw+publish_cpu_us 312/4670/5822 over_16667us 0
+HOST_RAM 90 full exact 120 us_p50/p95/p99 4478/5535/6766 draw+publish_cpu_us 4474/5482/6765 over_16667us 0
+HOST_RAM 90 partial exact 360 us_p50/p95/p99 308/407/1514 draw+publish_cpu_us 305/375/751 over_16667us 0
+HOST_RAM 270 all exact 480 us_p50/p95/p99 311/4122/7120 draw+publish_cpu_us 305/4109/6751 over_16667us 0
+HOST_RAM 270 full exact 120 us_p50/p95/p99 3628/6650/10116 draw+publish_cpu_us 3624/5575/10603 over_16667us 0
+HOST_RAM 270 partial exact 360 us_p50/p95/p99 297/406/1023 draw+publish_cpu_us 294/389/675 over_16667us 0

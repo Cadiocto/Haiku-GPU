@@ -1,0 +1,3 @@
+run-bcs0-host-tests rc=0
+run-host-tests rc=0
+cp35 rc=0

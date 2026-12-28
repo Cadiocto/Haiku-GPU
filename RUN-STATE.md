@@ -1,3 +1,9 @@
+## 2026-12-28 13:37 +0500 · RUN002 CP37-D TL15-L · локальная квалификация завершена, ожидается приёмка №114
+
+[Live №114](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52169914533) передан. SHA-256 ISO `3345e62157603c23be6b1425f3e28e7f8b7a506bfe4d6c715e8d24c48f05878e`. Автотест при загрузке, физического допуска нет. Отдельная [сборка компонентов №11](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52255424291) прошла проверку. [Протокол](experiments/run002/evidence/TL15-L/README.md).
+
+Первая команда `python3 -B experiments/run002/evidence/TL15-L/verify-host.py`. Дополнительные прогоны №114 и №11 сейчас не требуются. Решение по образу за независимым тимлидом и владельцем. Если получены физические отчёты, разобрать одну сессию анализатором BUILD 1c27f76876d6bebe95b9ebdfbf89f17232224695 по команде из протокола. Точный SHA этой записи через `git log -1 --format=%H -- experiments/run002/evidence/TL15-L`.
+
 ## 2026-12-28 13:31 +0500 · RUN002 CP37-D TL15-K · сборка компонентов №11 успешно проверена
 
 [№11](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52255424291) · попытка 1 · job 161596259926 · 8651ed25e5712256636a782c7545c795909b6afa. Скачан и проверен ZIP 18033458308, SHA-256 `4c1e08288cc0266e4a47ca76da648ac8580e437ee4f91d877a7051a6aedeb5ad`. [Протокол](experiments/run002/evidence/TL15-K/README.md).
