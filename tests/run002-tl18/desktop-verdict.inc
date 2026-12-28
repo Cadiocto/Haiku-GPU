@@ -15,6 +15,9 @@
 	handoffDesktop();
 	assert(service.query(&phase,&status)==B_OK && phase==N150_RENDER_BACKEND_READY && !status);
 	const unsigned initial=loads;
+	extern void testDesktopPeers();
+	testDesktopPeers();
+	assert(peerStops==2 && !peerWindow);
 	desktopClient();
 	assert(loads-initial==3 && publications==loads && copies+fills==19 && !references);
 	{

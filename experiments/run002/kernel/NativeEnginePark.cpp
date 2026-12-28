@@ -82,6 +82,10 @@ bool NativeEnginePark::write(uint32_t reg,uint32_t value)
 			// the initial check. No callbacks between this proof and store.
 			if (fImage.epoch && value==(kStop<<16) && reg==0x2209c
 				&& (!quiescent(0,true) || !original())) return false;
+#ifdef N150_DESKTOP_SESSION
+			if (fPause.retired.epoch && value==(kStop<<16)
+				&& (!quiescent(0,true) || !powerState())) return false;
+#endif
 			fPages[i].words[index]=value;
 			return true;
 		}
@@ -617,8 +621,18 @@ bool NativeEnginePark::quiescent(unsigned i,bool stopped) const
 	const BcsDeviceState next{read(b+0x234),read(b+0x29c),read(b+0x9c),
 		read(b+0x3c),read(b+0xb0),read(b+0xb8)};
 	const RingRegisters other{read(b+0x38),read(b+0x34),read(b+0x30),next.ringCtl};
-	if (!state.same(next) || !ring.same(other) || !state.inactive(i==0 && fRetired.epoch)
+	if (!state.same(next) || !ring.same(other) || !state.inactive(i==0 && (fRetired.epoch
+#ifdef N150_DESKTOP_SESSION
+		|| fPause.retired.epoch
+#endif
+		))
 		|| (stopped && !(state.miMode&kStop))) return false;
+#ifdef N150_DESKTOP_SESSION
+	if (!i && fPause.retired.epoch)
+		return !fImage.epoch && !fRetired.epoch
+			&& fPause.retired.matches(state,ring,false)
+			&& fPause.matches(fEpoch,[this](uint32_t r){return read(r);});
+#endif
 	if (!i && fImage.adoption>=BcsOriginal::Confirmed && read(0x22098)!=fImage.workingMask)
 		return fImage.reject(fPhase,BcsOriginal::Hws);
 	if (i==0 && fRetired.epoch)
@@ -748,6 +762,42 @@ bool NativeEnginePark::begin(const NativeScanoutInfo& scan,uint64_t epoch,bool (
 	status.phase=N150_PARKED;
 	return true;
 }
+#ifdef N150_DESKTOP_SESSION
+bool NativeEnginePark::pause(const NativeScanoutInfo& scan,uint64_t epoch,
+	bool (*owner)(uint64_t),const BcsPause& receipt)
+{
+	if (attempted() || fPause.retired.epoch || fImage.epoch || fRetired.epoch
+		|| !receipt.retired.valid(epoch)) return false;
+	n150_platform_status unused{};
+	fPause=receipt;
+	if (!begin(scan,epoch,owner,unused)) return false;
+	// BCS0 was running with STOP clear. Only our own STOP may release it.
+	return (fStop&1) && held(true);
+}
+bool NativeEnginePark::peersHeld(unsigned index) const
+{
+	if ((index!=1 && index!=2) || !fPause.retired.epoch || !fArmed
+		|| !(fStop&1) || !(fPresent&(1u<<index)) || !safe()
+		|| (index==2 && !(fWake&4))) return false;
+	for (unsigned i=0;i<5;++i)
+		if (i!=index && (fPresent&(1u<<i)) && !quiescent(i,true)) return false;
+	return safe() && ack(read(kEngines[index].ack),true);
+}
+volatile uint32_t* NativeEnginePark::peer(unsigned index)
+{
+	if (!peersHeld(index) || !quiescent(index,true)) return nullptr;
+	for (unsigned i=0;i<fCount;++i)
+		if (fPages[i].offset==kEngines[index].base && fPages[i].writable
+			&& fPages[i].area>=0) return fPages[i].words;
+	return nullptr;
+}
+bool NativeEnginePark::resume()
+{
+	if (!fPause.retired.epoch || !(fStop&1) || !held(true) || !finish()) return false;
+	fPause={};
+	return true;
+}
+#endif
 bool NativeEnginePark::held(bool includeCopy) const
 {
 	if (!fArmed || !safe()) return false;
@@ -792,6 +842,10 @@ bool NativeEnginePark::finish()
 		fLost=true;
 		return false;
 	}
+#ifdef N150_DESKTOP_SESSION
+	if (fPause.retired.epoch && fBcsMapped && (!safe() || !quiescent(0,false)
+		|| (read(0x2209c)&kStop))) { fLost=true; return false; }
+#endif
 	while (fCount) {
 		if (delete_area(fPages[fCount-1].area)!=B_OK) return false;
 		if (fPages[fCount-1].offset==0x22000) fBcsMapped=false;

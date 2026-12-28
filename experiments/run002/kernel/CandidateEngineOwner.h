@@ -4,6 +4,9 @@
 #include "NativeCopySession.h"
 #include "NativeVtdOwner.h"
 #include "NativeTranslatedDma.h"
+#ifdef N150_DESKTOP_SESSION
+struct n150_peer_control;
+#endif
 namespace n150_copy {
 const GgttProvider* windowProvider(const NativeCopyAuthority&);
 // The separately booted candidate may construct one resident instance
@@ -18,6 +21,11 @@ public:
 	CandidateEngineOwner& operator=(const CandidateEngineOwner&)=delete;
 	int32_t start(DmaRange regs,GgttSpan allowed,NativeWakeProfile wake);
 #ifdef N150_DESKTOP_SESSION
+	// Serialized by the service with all BCS submissions and shutdown.
+	volatile uint32_t* pausePeer(uint64_t,unsigned);
+	bool peerHeld(uint64_t,unsigned);
+	bool resumePeer(uint64_t,unsigned);
+	bool paused() const { return fPeer!=0; }
 	uint64_t present(uint64_t serial) {
 		return fSession.proofClock() && fIdentity.present(serial) ? fIdentity.token():0;
 	}
@@ -56,6 +64,11 @@ private:
 	NativeIdentityBackend fIdentity;
 	NativeTranslatedDma fTranslated;
 	NativeCopySession fSession;
+#ifdef N150_DESKTOP_SESSION
+	n150_peer_control* fControl=nullptr;
+	unsigned fPeer=0;
+	BcsPause fPause{};
+#endif
 };
 }
 #endif

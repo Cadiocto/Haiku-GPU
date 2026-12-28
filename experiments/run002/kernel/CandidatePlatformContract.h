@@ -24,6 +24,15 @@ struct n150_platform_contract_info {
 	status_t (*scanoutDetail)(n150_scanout_detail*)=nullptr;
 };
 
+#ifdef N150_DESKTOP_SESSION
+#define RENKU_N150_PEER_CONTROL "generic/n150_platform_46d4_contract/peer/v1"
+struct n150_peer_control {
+	module_info info;
+	volatile uint32_t* (*pause)(uint64_t,unsigned,const n150_copy::BcsPause&);
+	bool (*held)(uint64_t,unsigned);
+	bool (*resume)(uint64_t,unsigned);
+};
+#endif
 // Separate read-only module. It cannot grant an engine lease or submit work.
 #define RENKU_N150_PLATFORM_REPORT_V3 "generic/n150_platform_46d4_contract/report/v3"
 struct n150_platform_report_info {

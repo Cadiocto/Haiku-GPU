@@ -1,0 +1,7 @@
+M2 case=0 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+desktop before clone phase=2 status=-6 loads=1
+test: tests/run002-tl18/peer.cpp:14: void testDesktopPeers(): Assertion `page && (page[0x9c/4]&0x300u)==0x300u' failed.
+test: /tmp/tmp.SXL62NTsfU/desktop-entry.inc:19: runCases(const char*)::<lambda(C, {anonymous}::ringTest::Case)>: Assertion `waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status)' failed.
+tests/run002-tl18/check.sh: line 67:   103 Aborted                 "$work/test" "$@"

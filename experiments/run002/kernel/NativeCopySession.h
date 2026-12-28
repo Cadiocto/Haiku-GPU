@@ -120,6 +120,26 @@ public:
 	}
 	bool topology(Topology46d4& out) { return fTopology.read(out); }
 	bool resident() const { return fActive; }
+#ifdef N150_DESKTOP_SESSION
+	bool peerPower(uint64_t e) { return fReady && !fClientClosed && e==fEpoch && live(e); }
+	bool receipt(uint64_t e,BcsPause& out) {
+		auto& m=fMmio;
+		if (!peerPower(e) || !m.fBetween || m.fTransfer || !m.fSubmit.retired
+			|| m.fSubmit.reason || !m.fLoadStore || m.fWithdrawn || m.fWithdrawalLost
+			|| m.fSubmit.restored || m.fReceipt.restored || !m.fImage
+			|| !m.fProvider || !m.fProvider->holds(e,m.fAllowed,m.fPlan)
+			|| !m.firmwareIdle() || !m.returnProof(e,out.retired)
+			|| !m.checkSq(SubmissionTrace::Retirement) || !m.gtClean(GtFault::Retire))
+			return false;
+		out.hws=m.fPlan.hwsp.offset;
+		const auto* b=static_cast<const volatile uint32_t*>(m.fRegs);
+		out.mask=b[0x98/4];
+		out.irq=m.fCsbSamples.mask;
+		out.cursor=m.fParkCursor;
+		for (unsigned i=0;i<16;++i) out.sq[i]=m.fExpectedSq[i];
+		return out.matches(e,[b](uint32_t r){return b[(r-0x22000)/4];}) && peerPower(e);
+	}
+#endif
 private:
 	static NativeHardwareFence makeFence(NativeCopySession*);
 	bool live(uint64_t);

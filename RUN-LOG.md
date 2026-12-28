@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-S · Передача управления после BCS
+
+Чистое 60c968ef, run-bcs0-host-tests.sh, run-host-tests.sh и live-inputs.py rc=0. Сжатые журналы и SHA-256 в evidence/TL18-PEERS. Первая новая проверка rc=134 ошибочно запрещала маску HWSTAM 0xffffffff, затем модель принимала промежуточный STOP за окончательный. Сверяем маску с состоянием проверенной очереди. ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh rc=0 после исправлений.
+
+База [0012e2aa](https://github.com/Cadiocto/Haiku-GPU/commit/0012e2aaf40d4af4bd47e3891dbec2e4839c3d51), дерево `d2f01e97aee624c7a1547d1b03e9f1c58f1407f6`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-R · Пространство адресов Iris на открытом дескрипторе
 
 В iris_bufmgr.c запрашивается VM context 0, прежний GetParam отклонял ключ 9. Покрыты legacy и extension, запрет VM_DESTROY(1), граница softpin, точная ABI. ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh "$I/libdrm/include/drm" "$T/iris-ref" и git diff --check rc=0.

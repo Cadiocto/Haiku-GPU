@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include <KernelExport.h>
 #include "CandidateEngineOwner.h"
+#ifdef N150_DESKTOP_SESSION
+#include "CandidatePlatformContract.h"
+#endif
 
 namespace n150_copy {
 namespace {
@@ -54,32 +57,100 @@ int32_t CandidateEngineOwner::start(DmaRange regs,GgttSpan allowed,NativeWakePro
 	if (!fPlatform.inspect) return B_NOT_ALLOWED;
 	return fSession.start(regs,allowed,wake);
 }
-JobStatus CandidateEngineOwner::prepare(uint64_t client,Pattern p) { return fSession.prepare(client,p); }
+JobStatus CandidateEngineOwner::prepare(uint64_t client,Pattern p) {
+#ifdef N150_DESKTOP_SESSION
+	if (fPeer) return JobStatus::Busy;
+#endif
+	return fSession.prepare(client,p);
+}
 JobStatus CandidateEngineOwner::prepareBlt(uint64_t client,const BltRequest& request,
 	const void* source,void* destination)
 {
+#ifdef N150_DESKTOP_SESSION
+	if (fPeer) return JobStatus::Busy;
+#endif
 	return fSession.prepareBlt(client,request,source,destination);
 }
 JobStatus CandidateEngineOwner::prepareBlt(uint64_t client,const BltBatch& request,
 	const void* source,void* destination)
 {
+#ifdef N150_DESKTOP_SESSION
+	if (fPeer) return JobStatus::Busy;
+#endif
 	return fSession.prepareBlt(client,request,source,destination);
 }
 #ifdef N150_DESKTOP_SESSION
 JobStatus CandidateEngineOwner::prepareBlt(uint64_t client,const FrameList& request,
 	const void* source,void* destination)
 {
+#ifdef N150_DESKTOP_SESSION
+	if (fPeer) return JobStatus::Busy;
+#endif
 	return fSession.prepareBlt(client,request,source,destination);
 }
 #endif
 JobStatus CandidateEngineOwner::submit(uint64_t client,uint64_t deadline,uint64_t clockFloor)
 {
+#ifdef N150_DESKTOP_SESSION
+	if (fPeer) return JobStatus::Busy;
+#endif
 	return fSession.submit(client,deadline,clockFloor);
 }
 JobStatus CandidateEngineOwner::poll(Check& c,const uint64_t* entryClock)
 {
+#ifdef N150_DESKTOP_SESSION
+	if (fPeer) return JobStatus::Busy;
+#endif
 	return fSession.poll(c,entryClock);
 }
-JobStatus CandidateEngineOwner::cancel(uint64_t client) { return fSession.cancel(client); }
-int32_t CandidateEngineOwner::close() { return fSession.stop(); }
+JobStatus CandidateEngineOwner::cancel(uint64_t client) {
+#ifdef N150_DESKTOP_SESSION
+	if (fPeer) return JobStatus::Busy;
+#endif
+	return fSession.cancel(client);
 }
+int32_t CandidateEngineOwner::close() {
+#ifdef N150_DESKTOP_SESSION
+	if (fPeer) return B_BUSY;
+#endif
+	return fSession.stop();
+}
+}
+#ifdef N150_DESKTOP_SESSION
+namespace n150_copy {
+volatile uint32_t* CandidateEngineOwner::pausePeer(uint64_t e,unsigned i)
+{
+	if (fPeer || (i!=1 && i!=2) || !active(e) || !fTranslated.enter(e,false)) return nullptr;
+	module_info* m=nullptr;
+	if (get_module(RENKU_N150_PEER_CONTROL,&m)!=B_OK) {
+		if (!fTranslated.leave(e,false)) fPeer=i;
+		return nullptr;
+	}
+	fControl=reinterpret_cast<n150_peer_control*>(m);
+	fPeer=i;
+	if (!fControl || !fControl->pause || !fControl->held || !fControl->resume
+		|| !fSession.receipt(e,fPause)) return nullptr;
+	auto* regs=fControl->pause(e,i,fPause);
+	return regs && peerHeld(e,i) ? regs:nullptr;
+}
+bool CandidateEngineOwner::peerHeld(uint64_t e,unsigned i)
+{
+	return i && fPeer==i && fControl && fPause.retired.epoch==e && active(e)
+		&& fSession.peerPower(e) && fControl->held(e,i);
+}
+bool CandidateEngineOwner::resumePeer(uint64_t e,unsigned i)
+{
+	if (!peerHeld(e,i) || !fControl->resume(e,i)) return false;
+	BcsPause after{};
+	if (!fSession.receipt(e,after) || after.hws!=fPause.hws || after.mask!=fPause.mask
+		|| after.irq!=fPause.irq || after.cursor!=fPause.cursor
+		|| !after.retired.after.same(fPause.retired.after)) return false;
+	fControl=nullptr;
+	const auto result=put_module(RENKU_N150_PEER_CONTROL);
+	if (!fTranslated.leave(e,false) || result!=B_OK) return false;
+	fPeer=0;
+	fPause={};
+	return active(e);
+}
+}
+#endif

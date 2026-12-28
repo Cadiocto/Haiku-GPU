@@ -158,3 +158,34 @@ status_t vm_change_clones_to_null_areas(area_id) { abort(); }
 status_t vm_delete_area(team_id,area_id,bool) { abort(); }
 #endif
 ''')
+
+s=splice(s,'uint32_t regs[0x1e0000/4]{};', 'alignas(4096) uint32_t regs[0x1e0000/4]{};')
+s=splice(s,'else if (!strcmp(name,RENKU_N150_PLATFORM_CONTRACT)) *out=modules[0];',
+         '''else if (!strcmp(name,RENKU_N150_PEER_CONTROL)) {
+		*out=modules[3];
+		return B_OK;
+	}
+	else if (!strcmp(name,RENKU_N150_PLATFORM_CONTRACT)) *out=modules[0];''')
+s=splice(s,'status_t put_module(const char* name)\n{','''status_t put_module(const char* name)
+{
+	if (!strcmp(name,RENKU_N150_PEER_CONTROL)) return B_OK;''')
+(out/'model.cpp').write_text(s)
+# Intermediate STOP under the same active VT-d root is distinct from the
+# final park at which the model injects withdrawal and cleanup faults.
+s=splice(s,'alignas(4096) uint32_t regs[0x1e0000/4]{};',
+         'static unsigned peerStops=0;\nstatic bool peerWindow=false;\nalignas(4096) uint32_t regs[0x1e0000/4]{};')
+s=splice(s,'*out=modules[3];','assert(!peerWindow && !ringTest::stopped && !ggttClear && f.active); peerWindow=true; *out=modules[3];')
+s=splice(s,'if (!strcmp(name,RENKU_N150_PEER_CONTROL)) return B_OK;',
+         '''if (!strcmp(name,RENKU_N150_PEER_CONTROL)) {
+		assert(peerWindow && !ringTest::stopped && !ggttClear && f.active
+			&& (reg(0x2209c)&0x300)==0x200);
+		peerWindow=false;
+		return B_OK;
+	}''')
+s=splice(s,'if (b==0x22000 && (mode&0x100) && publications',
+         '''if (b==0x22000 && (mode&0x100) && peerWindow) {
+				assert(publications && !ggttClear && reg(0x22080)!=0x24000);
+				++peerStops;
+			}
+			if (b==0x22000 && (mode&0x100) && publications && !peerWindow''')
+(out/'model.cpp').write_text(s)

@@ -34,6 +34,10 @@ Qualified46d4 sProfile{};
 DmarLayout sLayout{};
 NativeScanoutInfo sScan{};
 NativeEnginePark sEngines;
+#ifdef N150_DESKTOP_SESSION
+NativeEnginePark sPause;
+unsigned sPeer=0;
+#endif
 bool sTried=false,sGranted=false,sParked=false,sPoison=false;
 uint32_t sParkStage=N150_FAIL_STAGE_DMA_TRANSITION;
 // The first successful park snapshot remains immutable until firmware
@@ -168,6 +172,13 @@ bool check(uint64_t e)
 {
 	MutexLocker guard(sLock);
 	bool ok=raw(e);
+#ifdef N150_DESKTOP_SESSION
+	if (ok && sPeer && (!sWork || sParked || !sPause.peersHeld(sPeer))) {
+		n150_latch_first_failure(sStatusV2,N150_FAIL_STAGE_DMA_TRANSITION,
+			N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+		ok=false;
+	}
+#endif
 	if (ok && sParked && !sEngines.held(true)) {
 		// Record the actual failure before a downstream power/route
 		// check sees poison and can only report a generic loss.
@@ -473,6 +484,9 @@ bool park(void*,uint64_t e,ParkPurpose purpose,const BcsReturn* retired)
 #ifdef __HAIKU__
 	TimeScope timer{parkTime};
 #endif
+#ifdef N150_DESKTOP_SESSION
+	if (sPeer || sPause.attempted()) return false;
+#endif
 	// Reuse the existing parked transaction. No new frame or STOP.
 	if (purpose==ParkPurpose::SealReturn) {
 		if (!retired && sRecovery && sParked && sGranted && sGated && raw(e)
@@ -551,6 +565,9 @@ bool unpark(void*,uint64_t e)
 	MutexLocker guard(sLock);
 #ifdef __HAIKU__
 	TimeScope timer{unparkTime};
+#endif
+#ifdef N150_DESKTOP_SESSION
+	if (sPeer || sPause.attempted()) return false;
 #endif
 	if (!sRecovery || !raw(e) || !sGranted) {
 		sPoison=true; cleanupRefusal(B_BUSY); return false;
@@ -791,11 +808,56 @@ status_t ops(int32 op,...)
 	mutex_destroy(&sLock);
 	return B_OK;
 }
+#ifdef N150_DESKTOP_SESSION
+bool canLend(uint64_t e)
+{
+	return sWork && !sRecovery && !sParked && !sCycle && !sEngines.attempted()
+		&& sStatusV2.dmaTransition==N150_DMA_ACTIVE && admissible(e);
+}
+volatile uint32_t* pausePeer(uint64_t e,unsigned i,const BcsPause& receipt)
+{
+	MutexLocker guard(sLock);
+	const auto& image=sEngines.baseline();
+	if (sPeer || sPause.attempted() || (i!=1 && i!=2) || !canLend(e)
+		|| !receipt.retired.valid(e) || image.epoch!=e || image.fault
+		|| image.gt.failed() || image.ctl.failed() || receipt.retired.oldStop!=image.stop
+		|| receipt.retired.graphics!=image.graphics || !receipt.retired.before.same(image.ring))
+		return nullptr;
+	sPeer=i;
+	if (sPause.pause(sScan,e,raw,receipt) && canLend(e)) {
+		auto* page=sPause.peer(i);
+		if (page && !(uintptr_t(page)&4095)) return page;
+	}
+	refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+	sPoison=true;
+	return nullptr;
+}
+bool peerHeld(uint64_t e,unsigned i)
+{
+	MutexLocker guard(sLock);
+	return i && i==sPeer && canLend(e) && sPause.peersHeld(i);
+}
+bool resumePeer(uint64_t e,unsigned i)
+{
+	MutexLocker guard(sLock);
+	if (!i || i!=sPeer || !canLend(e)) return false;
+	if (sPause.resume() && canLend(e)) { sPeer=0; return true; }
+	refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+	sPoison=true;
+	return false;
+}
+n150_peer_control sPeerControl={{RENKU_N150_PEER_CONTROL,0,reportOps},
+	pausePeer,peerHeld,resumePeer};
+#endif
 n150_platform_report_info sReport={{RENKU_N150_PLATFORM_REPORT_V3,0,reportOps},diagnosticsV3};
 n150_platform_report_v4_info sReportV4={{RENKU_N150_PLATFORM_REPORT_V4,0,reportOps},diagnosticsV4};
 n150_platform_contract_info sContract={{RENKU_N150_PLATFORM_CONTRACT,B_KEEP_LOADED,ops},
 	describe,retain,check,release,translation,diagnostics,diagnosticsV2,latchFailure,scanoutDetail};
 }
 extern "C" {
-module_info* modules[]={&sContract.info,&sReport.info,&sReportV4.info,nullptr};
+module_info* modules[]={&sContract.info,&sReport.info,&sReportV4.info,
+#ifdef N150_DESKTOP_SESSION
+	&sPeerControl.info,
+#endif
+	nullptr};
 }

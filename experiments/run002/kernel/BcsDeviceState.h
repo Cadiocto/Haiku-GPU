@@ -231,5 +231,23 @@ struct BcsReturn {
 	}
 };
 static_assert(sizeof(BcsReturn)==64);
+#ifdef N150_DESKTOP_SESSION
+// Kept entirely in the kernel. A submitted but not yet retired BCS0,
+// or a stale MMIO snapshot, cannot be used to admit another engine.
+struct BcsPause {
+	BcsReturn retired{};
+	uint32_t hws=0, mask=0, irq=0, cursor=0, sq[16]{};
+	template<class Read> bool matches(uint64_t e,Read read) const {
+		if (!retired.valid(e) || !hws || (hws&4095)
+			|| (irq&0x83) || irq>65535 || cursor>65535
+			|| read(0x22080)!=hws || read(0x22098)!=mask
+			|| (read(0x22218)&0xffff)!=irq || (read(0x223a0)&0xffff)!=cursor)
+			return false;
+		for (unsigned i=0;i<16;++i)
+			if (read(0x22510+4*i)!=sq[i]) return false;
+		return true;
+	}
+};
+#endif
 }
 #endif

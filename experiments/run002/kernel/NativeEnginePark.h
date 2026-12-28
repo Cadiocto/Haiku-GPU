@@ -15,6 +15,13 @@ public:
 	bool begin(const NativeScanoutInfo&,uint64_t epoch,bool (*held)(uint64_t),n150_platform_status&,
 		const BcsReturn* retired=nullptr);
 	bool held(bool includeCopy) const;
+#ifdef N150_DESKTOP_SESSION
+	// Separate instance, never the owner of the cache or VT-d transition.
+	bool pause(const NativeScanoutInfo&,uint64_t,bool (*)(uint64_t),const BcsPause&);
+	volatile uint32_t* peer(unsigned index);
+	bool peersHeld(unsigned index) const;
+	bool resume();
+#endif
 	const BcsOriginal& baseline() const { return fImage; }
 	bool request(uint64_t e,const LegacyEntry& entry,bool (*admit)(uint64_t)) {
 		if (!e || e!=entry.epoch || fSampled || fImage.entry.epoch
@@ -32,6 +39,9 @@ public:
 private:
 	struct Page { uint32_t offset; int32_t area; volatile uint32_t* words; bool writable; };
 	Page fPages[12]{};
+#ifdef N150_DESKTOP_SESSION
+	BcsPause fPause{};
+#endif
 	TransitionClock fClock{};
 	unsigned fCount=0;
 	uint64_t fEpoch=0;
