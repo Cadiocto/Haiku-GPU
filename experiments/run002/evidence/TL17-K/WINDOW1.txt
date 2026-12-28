@@ -1,0 +1,8 @@
+EGL 1.5 renderer=llvmpipe (LLVM 20.1.2, 256 bits) OpenGL=4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5
+PASS TL17 software EGL: 64 independent context refusals, 64 shared PBO texture blits to 96x64 pbuffer with flips and margin checks, no window or GPU
+PASS TL16 Mesa software device, 3 adapter mismatches rejected, BufferLab CPU v1, unknown ABI rejected, 64 shared-context fence waits
+PASS software GL 64 readbacks pitch 4800 with margins, four RCS vertex sets through BufferLab CPU leases, rejected 62 stale and 2 empty tickets, 192 stale-image controls, native RCS pending
+EGL 1.5 renderer=llvmpipe (LLVM 20.1.2, 256 bits) OpenGL=4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5
+PASS TL17 X11 software EGL 64 swaps, 393216 RGB checks after swap, 96x64 Xvfb window, CPU llvmpipe, no GPU
+PASS TL16 Mesa software device, 3 adapter mismatches rejected, BufferLab CPU v1, unknown ABI rejected, 64 shared-context fence waits
+PASS software GL 64 readbacks pitch 4800 with margins, four RCS vertex sets through BufferLab CPU leases, rejected 62 stale and 2 empty tickets, 192 stale-image controls, native RCS pending

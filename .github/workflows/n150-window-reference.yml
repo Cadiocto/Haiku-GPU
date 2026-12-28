@@ -27,11 +27,18 @@ jobs:
             >out/source.txt
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-            xvfb xauth libegl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri
-          dpkg-query -W xvfb xauth libegl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri >out/inputs.txt
+            xvfb xauth libegl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri ffmpeg
+          dpkg-query -W xvfb xauth libegl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri ffmpeg >out/inputs.txt
           bash experiments/run002/research/tl17-window/check.sh 2>&1 | tee out/window.log
           grep -Fx 'PASS TL17 X11 software EGL 64 swaps, 393216 RGB checks after swap, 96x64 Xvfb window, CPU llvmpipe, no GPU' out/window.log
-          (cd out && sha256sum source.txt inputs.txt window.log >SHA256SUMS)
+          mkdir out/clips
+          ref=experiments/run002/research/tl17-window
+          bash "$ref/clips.sh" "$PWD/out/clips" 2>&1 | tee out/encode.log
+          export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_SHADER_CACHE_DISABLE=true
+          TL17_XVFB=1 xvfb-run -a -s '-screen 0 1200x1920x24 -nolisten tcp' \
+            python3 -B "$ref/composite.py" "$PWD/out/clips" "$PWD/out/gl.csv" 2>&1 | tee out/composite.log
+          grep -Fx 'COMPOSITE PASS frames=112 swaps=224 X11=1 visible_rgb=516096000 model_only=1' out/composite.log
+          (cd out && sha256sum source.txt inputs.txt window.log clips/SHA256SUMS encode.log gl.csv composite.log >SHA256SUMS)
       - name: Preserve reference evidence
         if: always()
         uses: actions/upload-artifact@v4

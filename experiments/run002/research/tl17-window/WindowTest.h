@@ -26,7 +26,7 @@ unsigned long window=0;
 uint32_t expectedWindow[64][96];
 unsigned long visual=0;
 
-void openWindow()
+inline void openWindow()
 {
     x11=XOpenDisplay(nullptr);
     require(x11,"XOpenDisplay");
@@ -38,7 +38,7 @@ void openWindow()
     XSync(x11,0);
 }
 
-void checkWindow()
+inline void checkWindow()
 {
     require(eglWaitClient(),"finish before X read");
     XSync(x11,0);
