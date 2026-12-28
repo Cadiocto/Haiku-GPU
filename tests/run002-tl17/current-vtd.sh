@@ -3,13 +3,13 @@
 # Independent regression on the current provider. TL17-RESUME remains pinned separately.
 set -euo pipefail
 export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
-d=$(cd "$(dirname "$0")" && pwd -P)
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 # Compare the four unchanged historical fixtures. The fifth is the system under test.
 ref=experiments/run002/evidence/TL17-RESUME/vtd/INPUTS.sha256
 test "$(wc -l < "$ref")" -eq 5
-grep -v "  experiments/run002/kernel/NativeTranslatedDma.cpp$" "$ref" >"$tmp/fixed"
+grep -Fv "  experiments/run002/kernel/NativeTranslatedDma.cpp" "$ref" >"$tmp/fixed"
 test "$(wc -l < "$tmp/fixed")" -eq 4
 sha256sum --quiet -c "$tmp/fixed"
 sha256sum experiments/run002/kernel/{NativeTranslatedDma,NativeForcewake}.cpp
