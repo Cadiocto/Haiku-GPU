@@ -1,0 +1,7 @@
+PASS Mesa 236dab66 Haiku EGL staged, duplicate rejected
+PASS DEVICE_INFO 44 bytes, current screen only, 16 bad records, missing context/driver/fd, 19 mock ioctls, hardware=0
+UNSUPPORTED requested EGL adapter or render node
+PASS isolated GL dispatch and incomplete EGL rejected
+PASS adapter=llvmpipe cycles=2 contexts=4 frames=32 exact_pixels=32768 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN
+UNSUPPORTED requested EGL adapter or render node
+PASS llvmpipe refused as Iris, rc=77

@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AV · Изолированный EGL-клиент для нативной сборки
+
+Linux GL PASS. Native CI назначен следующему общему SHA. QEMU, физический Live, установка и Iris NOT_RUN.
+
+[Материалы](evidence/TL17-AV/) · [Родитель b8ca0d5d](https://github.com/Cadiocto/Haiku-GPU/commit/b8ca0d5d7d82d0a7cd11a81b6ec0d4c0cd6c6543)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-IPC · Декодирование и композиция в разных процессах
 
 Linux CPU и llvmpipe PASS, Haiku Native, QEMU, физический Live, установка NOT_RUN.

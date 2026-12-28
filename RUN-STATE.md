@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AV · Изолированный EGL-клиент для нативной сборки
+
+Live №120 на AO. Для компонента нативный шаг bash experiments/run002/rcs/build-iris-client.sh "$PWD/os-full" "$PWD/out/native-iris" после build-native.sh. Дальше проверка памяти двух кадров.
+
+[Материалы](experiments/run002/evidence/TL17-AV/) · [Родитель b8ca0d5d](https://github.com/Cadiocto/Haiku-GPU/commit/b8ca0d5d7d82d0a7cd11a81b6ec0d4c0cd6c6543)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-IPC · Декодирование и композиция в разных процессах
 
 №120 на AO. Следующая проверка закрепления полноразмерных буферов и жизни владельца через FrameDmaPlan.h. Транспорт Haiku в разработке.

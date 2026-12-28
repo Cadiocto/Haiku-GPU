@@ -35,7 +35,13 @@ if [[ $# -eq 2 ]]; then
     "${cxx[@]}" "${flags[@]}" "$t/node.cpp" "$w/entry.o" -Wl,--wrap=ioctl -o "$w/node"
     "$w/node"
 fi
-"${cxx[@]}" "$d/iris-client.cpp" -l:libEGL.so.1 -l:libGL.so.1 -o "$w/client"
+"${cxx[@]}" "$d/iris-client.cpp" -ldl -o "$w/client"
+if readelf -Wd "$w/client" | grep -E 'NEEDED.*\[lib(EGL|GL)'; then exit 1; fi
+printf 'void absent(void) {}\n' | "${CC:-cc}" -shared -fPIC -x c - -o "$w/libEGL.so.1"
+code=0
+LD_LIBRARY_PATH="$w" "$w/client" --software || code=$?
+test "$code" = 77
+echo 'PASS isolated GL dispatch and incomplete EGL rejected'
 export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_SHADER_CACHE_DISABLE=true
 "$w/client" --software
 code=0

@@ -25,10 +25,12 @@ DEVICE_INFO из [libdrm](https://github.com/airos-works/libdrm/tree/9f0c5d5f31e
 
 Использованы исходные файлы по указанным ревизиям. LIBDRM_HEADERS содержит
 drm.h, drm_mode.h и drm_haiku.h из include/drm, MESA содержит исходную
-структуру src/egl. KIT указывает на распакованный комплект TL17.
+структуру src/egl и include. Перечни Git blob находятся в rcs/mesa.git и
+tests/run002-iris/libdrm.git. Повтор с KHRONOS_HEADERS из комплекта TL17
+также поддерживается.
 
 ```sh
-export KHRONOS_HEADERS="$KIT/reference/host/khronos"
+export KHRONOS_HEADERS="$MESA/include"
 bash tests/run002-iris/check.sh "$LIBDRM_HEADERS" "$MESA"
 bash experiments/run002/rcs/test-gl-exchange.sh
 bash tests/run002-mesa-present/check.sh
@@ -49,17 +51,43 @@ bash tests/run002-mesa-present/check.sh --scalar
   и present-scalar.log фиксируют по 24 кадра обмена BO и 12 выводов CPU.
   Все четыре команды завершились с кодом 0.
 
-## Нативная граница
+## Автономный клиент в сборке компонентов
 
-Для отдельной чистой копии Mesa указанной ревизии подготовка выполняется
-командой `python3 -B experiments/run002/rcs/stage-iris.py "$MESA"`.
-При конфигурации целевой сборки нужны Haiku, явное -Degl=enabled,
-Gallium iris, libdrm и драйвер программного резервирования. Клиент собирается
-с заголовками Khronos и целевыми libEGL и libGL.
+Обычная libGL Haiku может пользоваться диспетчером BGLView. Поэтому клиент
+загружает отдельную libEGL_n150.so.1 и разрешает 50 функций GL через её
+eglGetProcAddress. В Linux применяется обычная libEGL.so.1. Прямых зависимостей
+от libGL и libEGL в ELF нет. Замена библиотеки неполной версией проверена
+отдельно. Все 10 файлов для проверки получены из GitHub по указанным ревизиям.
+После успешной integration/build-native.sh выполняется отдельная команда.
 
 ```sh
-c++ -std=c++17 -O2 experiments/run002/rcs/iris-client.cpp -lEGL -lGL -o iris-client
+bash experiments/run002/rcs/build-iris-client.sh "$PWD/os-full" "$PWD/out/native-iris"
+(cd out/native-iris && sha256sum -c IRIS.sha256)
 ```
+
+Контейнер использует SDK из haiku_devel.hpkg и libroot той же сборки.
+Целевой ELF не запускается. Контейнер и нативный SDK локально отсутствуют.
+Для локальной проверки использованы синтаксический разбор shell, YAML,
+компиляция на Linux с целевыми заголовками Khronos и проверка Git blob.
+
+## Отдельная сборка Mesa в Haiku
+
+На машине сборки Haiku x86_64 нужны Meson от 1.4, Ninja, компиляторы C11 и
+C++17, заголовки Haiku, Python с Mako и PyYAML, pkg-config, zlib, expat,
+flex, bison, Git, binutils, sha256sum и собранные для этой машины mesa_clc
+и vtn_bindgen2 той же версии. Хеши обеих программ сохраняются в inputs.txt.
+Оба проекта объявляют MIT. Для распространения нужны исходные уведомления,
+индивидуальные лицензии файлов и каталог licenses дерева Mesa. Скрипт
+сохраняет оба исходных дерева и устанавливает файлы в отдельный prefix
+нового каталога. Системные файлы и драйвер ядра он не меняет.
+
+```sh
+bash experiments/run002/rcs/build-iris-native.sh "$PWD/isolated-haiku-iris"
+```
+
+Проверен отказ на Linux с кодом 77, до создания каталогов. Полная команда
+на Haiku не выполнялась. Вызов клиента на Haiku требует доступности
+libEGL_n150.so.1 и той же libdrm.so.2 из частного prefix.
 
 Запуск --require-iris на ноутбуке отложен до независимой приёмки и решения
 владельца. Для рабочего Iris ещё необходим единый поставщик i915 DRM,

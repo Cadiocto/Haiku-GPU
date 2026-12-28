@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AV · Изолированный EGL-клиент для нативной сборки
+
+Linux x86_64. bash tests/run002-iris/check.sh "$LIBDRM_HEADERS" "$MESA", rc 0. Повторно проверены 32 кадра, загрузка функций, отказ неполного EGL и подмены Iris. bash -n experiments/run002/rcs/build-iris-client.sh и YAML проверены. Устранена зависимость от несовместимого диспетчера GL.
+
+[Материалы](experiments/run002/evidence/TL17-AV/) · [Родитель b8ca0d5d](https://github.com/Cadiocto/Haiku-GPU/commit/b8ca0d5d7d82d0a7cd11a81b6ec0d4c0cd6c6543)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-IPC · Декодирование и композиция в разных процессах
 
 Linux x86_64. CPATH="$H/khronos" ASAN_OPTIONS=detect_leaks=0 N150_IPC_ASAN=1 bash experiments/run002/research/tl17-window/present/ipc/check.sh "$H/ff-sdk", rc 0. Семь потоков, 112 кадров, совпали 258048000 пикселей. Отклонено 139 некорректных сообщений.

@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: MIT
 // A native offscreen Mesa application. No X11, BufferLab or fake GPU.
 // GL completion is not an independent hardware RCS receipt or scanout.
+#include "IrisClientApi.h"
 #include "RcsGlExchange.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
+namespace n150_gl {
 namespace {
-using namespace n150_gl;
 void check(bool ok,const char* stage)
 {
 	if (!ok) {
-		std::fprintf(stderr,"FAIL %s EGL=%#x GL=%#x\n",stage,eglGetError(),glGetError());
+		std::fprintf(stderr,"FAIL %s EGL=%#x GL=%#x\n",stage,eglGetError(),
+			glGetError && eglGetCurrentContext()!=EGL_NO_CONTEXT ? glGetError() : 0u);
 		std::exit(1);
 	}
 }
@@ -101,7 +103,7 @@ bool cycle(bool software,unsigned first)
 	};
 	check(surface && writer && reader,"create EGL");
 	use(reader);
-	if (!adapter(software)) { close(); return false; }
+	if (!loadGl() || !adapter(software)) { close(); return false; }
 	GLuint sink=0,pbo=0;
 	glGenFramebuffers(1,&sink);
 	glBindFramebuffer(GL_READ_FRAMEBUFFER,sink);
@@ -174,12 +176,14 @@ bool cycle(bool software,unsigned first)
 	return true;
 }
 }
+}
 
 int main(int argc,char** argv)
 {
+	using namespace n150_gl;
 	const bool sw=argc==2 && !std::strcmp(argv[1],"--software");
 	if (argc!=2 || (!sw && std::strcmp(argv[1],"--require-iris"))) return 2;
-	if (!cycle(sw,1)) {
+	if (!loadEgl() || !cycle(sw,1)) {
 		std::puts("UNSUPPORTED requested EGL adapter or render node");
 		return 77;
 	}

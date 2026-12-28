@@ -5,6 +5,11 @@ on:
       - fix/intel-extreme-n150
     paths:
       - experiments/run002/integration/**
+      - experiments/run002/rcs/*iris*
+      - experiments/run002/rcs/Iris*.h
+      - experiments/run002/rcs/RcsGlExchange.h
+      - experiments/run002/rcs/mesa.git
+      - tests/run002-iris/**
       - .github/workflows/n150-components.yml
 
 permissions:
@@ -58,6 +63,13 @@ jobs:
           test "$(git -C os-full rev-parse HEAD)" = 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
           test -z "$(git -C os-full status --porcelain)"
           bash experiments/run002/integration/build-native.sh "$PWD/os-full" "$PWD/out/native-components" 2>&1 | tee out/build.log
+      - name: Build isolated EGL client against the same Haiku SDK
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
+          bash experiments/run002/rcs/build-iris-client.sh "$PWD/os-full" "$PWD/out/native-iris" 2>&1 | tee out/iris.log
+          (cd out/native-iris && sha256sum --quiet -c IRIS.sha256)
       - name: Preserve build logs and native outputs
         if: always()
         uses: actions/upload-artifact@v4
