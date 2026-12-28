@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AW · Закрепление двух кадров и исправление сборки BufferLab
+
+Linux x86_64. ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-frame-native/check.sh, rc 0. 30 случаев, 4517 страниц и 19 дополнительных, 3 и 4 уровня VT-d, без переключений. bash experiments/run002/integration/check-host.sh проверил 17 объектов, rc 0. Full Host остановился на отсутствии заголовка в BufferLab, rc 1. После исправления bash tests/run002-buffer-lab/check.sh дал rc 0. Повтор полного набора в работе.
+
+[Материалы](experiments/run002/evidence/TL17-AW/) · [Родитель 6b74819b](https://github.com/Cadiocto/Haiku-GPU/commit/6b74819bb8d201cd23582e37355d4d40587114af)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AV · Изолированный EGL-клиент для нативной сборки
 
 Linux x86_64. bash tests/run002-iris/check.sh "$LIBDRM_HEADERS" "$MESA", rc 0. Повторно проверены 32 кадра, загрузка функций, отказ неполного EGL и подмены Iris. bash -n experiments/run002/rcs/build-iris-client.sh и YAML проверены. Устранена зависимость от несовместимого диспетчера GL.

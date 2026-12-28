@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AW · Закрепление двух кадров и исправление сборки BufferLab
+
+Live №120 на AO. Повтор локальной квалификации через bash experiments/run002/run-host-tests.sh и bash experiments/run002/run-bcs0-host-tests.sh. Следующая проверка tests/run002-tl17/metrics-test.py.
+
+[Материалы](experiments/run002/evidence/TL17-AW/) · [Родитель 6b74819b](https://github.com/Cadiocto/Haiku-GPU/commit/6b74819bb8d201cd23582e37355d4d40587114af)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AV · Изолированный EGL-клиент для нативной сборки
 
 Live №120 на AO. Для компонента нативный шаг bash experiments/run002/rcs/build-iris-client.sh "$PWD/os-full" "$PWD/out/native-iris" после build-native.sh. Дальше проверка памяти двух кадров.

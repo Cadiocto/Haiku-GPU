@@ -105,6 +105,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_app_server_adapter.py
 "$work/frame-ring"
 "$cxx" "${flags[@]}" tests/run002_frame_dma.cpp -o "$work/frame-dma"
 "$work/frame-dma"
+bash tests/run002-frame-native/check.sh
 PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_candidate_ledger.py
 PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_candidate_ledger_r17.py
 "$cxx" "${flags[@]}" tests/run002_platform_evidence.cpp -o "$work/platform-evidence"

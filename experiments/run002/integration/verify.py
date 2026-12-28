@@ -30,7 +30,7 @@ def archive(path, out):
     count = len(members)
     expected = (["NativeRenderService", "CopyJob", "BcsDispatch", "PinnedCopyMemory",
                  "GgttReservation", "PpgttAddressSpace", "PinnedAddressSpace", "NativeCache",
-                 "PinnedRcsMemory", "FrameRing", "NativeRcsGgtt", "NativeRcsDma", "NativeRcsWindow", "Run002Rcs"] if name == KERNEL else
+                 "PinnedRcsMemory", "FrameRing", "NativeFrameArena", "NativeFrameRoute", "NativeVtdImage", "NativeRcsGgtt", "NativeRcsDma", "NativeRcsWindow", "Run002Rcs"] if name == KERNEL else
                 ["BitmapDrawingEngine", "DrawingEngine", "N150RenderAdapter",
                  "N150TiledRenderer", "N150ScreenDamage"])
     for unit in expected:
@@ -45,6 +45,7 @@ def archive(path, out):
                 "PinnedRcsMemory::readBound(", "NativeRcsGgtt::callbacks(",
                 "NativeRcsDma::prepare(", "NativeRcsDma::refreshStatus(", "NativeRcsDma::drop(",
                 "FrameRing::stage(", "FrameRing::observe(", "FrameRing::uncertain(",
+                "NativeFrameArena::prepare(", "NativeFrameArena::stage(", "NativeFrameArena::close(", "NativeVtdImage::prepare(",
                 "NativeRcsWindow::callbacks(", "planRcsWindow(",
                 "matchesRcsVertices(", "PinnedAddressSpace::create(", "gN150RenderService"] if name == KERNEL else
                ["BitmapDrawingEngine::CopyRect(", "n150_try_offscreen_copy(",

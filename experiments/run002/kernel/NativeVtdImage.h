@@ -15,7 +15,8 @@ public:
 	NativeVtdImage(const NativeVtdImage&)=delete;
 	NativeVtdImage& operator=(const NativeVtdImage&)=delete;
 	status_t prepare(const VtdSlMap*,size_t,unsigned hostBits,uint16_t domain, uint64_t keepPage=0,
-		const VtdPredecessor* predecessor=nullptr,VtdAw aw=VtdAw::Three);
+		const VtdPredecessor* predecessor=nullptr,VtdAw aw=VtdAw::Three,
+		const DmaRange* denied=nullptr,size_t exclusions=0);
 	status_t discard();
 private:
 	friend class NativeTranslatedDma;

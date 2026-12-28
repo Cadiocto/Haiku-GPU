@@ -1,0 +1,6 @@
+PASS BufferLab / RCS host upload, 5 image mutations, cross-open and bounds, 6 transfer faults, pending, stale, revoke retry, lost fences, 7 nested controls
+In file included from experiments/run002/kernel/NativeRenderDriver.cpp:12:
+experiments/run002/render/RenderMediaSession.h:4:10: fatal error: NativeRenderService.h: No such file or directory
+    4 | #include "NativeRenderService.h"
+      |          ^~~~~~~~~~~~~~~~~~~~~~~
+compilation terminated.

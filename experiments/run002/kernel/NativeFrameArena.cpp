@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: MIT
+#include "NativeFrameArena.h"
+#include "VtdPredecessor.h"
+#include <string.h>
+
+namespace n150_copy {
+namespace {
+constexpr unsigned pages=kFrameTables+2*kFramePages;
+constexpr uint64_t chunk=UINT64_C(2)<<20;
+constexpr uint64_t bytes=((pages+4)*kGpuPage+chunk-1)&~(chunk-1);
+static_assert(pages==4517 && bytes==9*chunk && kGpuPage==B_PAGE_SIZE);
+}
+bool NativeFrameArena::current() const
+{
+	return fDomain.current && fDomain.current(fDomain.owner.cookie,fDomain.epoch);
+}
+status_t NativeFrameArena::pin(unsigned i)
+{
+	const unsigned n=i ? kFramePages:kFrameTables;
+	void* cpu=nullptr;
+	auto& a=fAreas[i];
+	a=create_area("N150 detached frame",&cpu,B_ANY_KERNEL_ADDRESS,n*kGpuPage,
+		B_FULL_LOCK,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA);
+	if (a<0) return a;
+	if (!cpu || (uintptr_t(cpu)&4095) || uintptr_t(cpu)>UINTPTR_MAX-n*kGpuPage)
+		return B_BAD_DATA;
+	auto& b=fBuffers[i];
+	b={static_cast<uint64_t*>(cpu),fRuns+fCount,0};
+	for (unsigned j=0;j<n;++j) {
+		physical_entry entry{};
+		if (get_memory_map(b.cpu+j*512,kGpuPage,&entry,1)!=B_OK
+			|| entry.size!=kGpuPage || !entry.address || (entry.address&4095)
+			|| entry.address>=fDomain.policy.host.limit
+			|| entry.address==fDomain.root || fDomain.prior->contains(entry.address)
+			|| intersectsDmaPage(entry.address,fDomain.boot)) return B_BAD_DATA;
+		if (b.count) {
+			auto& last=fRuns[fCount-1];
+			if (last.host+last.pages*kGpuPage==entry.address) {
+				++last.pages;
+				continue;
+			}
+		}
+		if (fCount>=VtdMapPlan::kCapacity) return B_NO_MEMORY;
+		fRuns[fCount++]={entry.address,1};
+		++b.count;
+	}
+	return B_OK;
+}
+bool NativeFrameArena::combine(DmaRange grant)
+{
+	const auto& p=*fDomain.pending;
+	const auto& kept=*fDomain.identity;
+	if (p.count!=kept.count+kGlobalPages+kPageCount || p.count>VtdMapPlan::kCapacity)
+		return false;
+	size_t preserved=0;
+	unsigned seen=0;
+	for (size_t i=0;i<p.count;++i) {
+		const auto& m=p.maps[i];
+		if (m.iova==m.physical) {
+			if (preserved>=kept.count) return false;
+			const auto& k=kept.maps[preserved++];
+			if (k.iova!=m.iova || k.pageCount!=m.pageCount || k.access!=m.access) return false;
+			continue;
+		}
+		const auto range=fDomain.boot;
+		if (m.pageCount!=1 || m.iova<range.start || m.iova>=range.start+range.bytes
+			|| intersectsDmaPage(m.physical,grant)) return false;
+		unsigned j=0;
+		for (;j<kPageCount+kGlobalPages;++j) {
+			const auto& page=j<kPageCount ? fCopy.privatePages[j]:fCopy.global[j-kPageCount];
+			if (page.dma==m.iova) break;
+		}
+		if (j==kPageCount+kGlobalPages || (seen&(1u<<j))) return false;
+		const bool input=j>=kSourcePage && j<kSourcePage+kBacking/kGpuPage;
+		if (m.access!=(input ? VtdAccess::Read:VtdAccess::ReadWrite)
+			|| !appendVtdPrivate(fPlan.maps,m.iova,m.physical,m.access)) return false;
+		seen|=1u<<j;
+	}
+	return preserved==kept.count && seen==(1u<<(kPageCount+kGlobalPages))-1;
+}
+status_t NativeFrameArena::prepare(const FrameDomain& d,unsigned pat,RingInput in,FrameSummary& out)
+{
+	out={};
+	if (fUsed) return B_BUSY;
+	if (!d.epoch || d.domain<2 || !d.owner.cookie || !d.current || !d.prior
+		|| d.prior->count>VtdPredecessor::maximum || !d.identity || !d.pending
+		|| d.identity==d.pending || !d.owner.mapPinnedPageAccess || !d.owner.seal
+		|| !validCopyMemoryPolicy(d.policy) || d.policy.host.limit!=kVaLimit
+		|| d.policy.device.limit!=kVaLimit || !vtdRange(d.boot,kVaLimit)
+		|| (d.walk!=VtdAw::Three && d.walk!=VtdAw::Four) || pat>3 || !fQueue.bind(d.epoch,in)) return B_BAD_VALUE;
+	fUsed=true;
+	fDomain=d;
+	if (!current()) return B_NOT_ALLOWED;
+	// Never install the regular small image. A separate, non-publishable
+	// root below must cover the whole union, including all seven GGTT pages.
+	auto deferred=d.owner;
+	deferred.seal=nullptr;
+	const auto first=allocatePinnedCopy(fCopy,deferred,pat,d.policy,true);
+	if (first!=B_OK) return first;
+	auto fail=[&](status_t rc) { return close()==B_OK ? rc:status_t(B_BUSY); };
+	if (!current()) return fail(B_NOT_ALLOWED);
+	const auto& h=d.policy.host;
+	const auto& v=d.policy.device;
+	DmaRange grant{};
+	for (unsigned i=1;i<=128;++i) {
+		const DmaRange r{kVaLimit-i*bytes,bytes};
+		bool clear=!vtdOverlap(r,d.boot);
+		for (size_t j=0;j<h.count;++j) if (vtdOverlap(r,h.ranges[j])) clear=false;
+		for (size_t j=0;j<v.count;++j) if (vtdOverlap(r,v.ranges[j])) clear=false;
+		if (clear) { grant=r; break; }
+	}
+	if (!grant.bytes) return fail(B_NO_MEMORY);
+	for (unsigned i=0;i<3;++i) {
+		const auto rc=pin(i);
+		if (rc!=B_OK) return fail(rc);
+		if (!current()) return fail(B_NOT_ALLOWED);
+	}
+	if (!planFrames(*d.identity,grant,fBuffers,h.ranges,unsigned(h.count),39,d.walk,pat,fPlan)
+		|| !combine(grant)) return fail(B_BAD_DATA);
+	for (unsigned i=1;i<3;++i) memset(fBuffers[i].cpu,0,kFrameBytes);
+	const auto& maps=fPlan.maps;
+	const auto count=vtdSlTableCount(maps.maps,maps.count,39,d.walk);
+	if (!count || !current()) return fail(B_BAD_DATA);
+	const auto rc=fImage.prepare(maps.maps,maps.count,39,d.domain,d.root,d.prior,d.walk,h.ranges,h.count);
+	if (rc!=B_OK) return fail(rc);
+	if (!current()) return fail(B_NOT_ALLOWED);
+	fReady=true;
+	out={1,pages,fCount,uint32_t(count),d.epoch,grant.bytes};
+	return B_OK;
+}
+status_t NativeFrameArena::stage(uint64_t e,const FrameList& list,FrameKey& key,RingTails& tails)
+{
+	key={}; tails={};
+	if (!fReady || fStaged || e!=fDomain.epoch) return B_NOT_ALLOWED;
+	if (!current()) { fReady=false; return B_NOT_ALLOWED; }
+	auto* ring=reinterpret_cast<uint32_t*>(fCopy.global[0].cpu);
+	if (!fQueue.stage(e,0,list,ring,kGpuPage/4,tails,key)) return B_BAD_VALUE;
+	fStaged=true;
+	if (current()) return B_OK;
+	fReady=false;
+	cancel(key);
+	key={}; tails={};
+	return B_NOT_ALLOWED;
+}
+bool NativeFrameArena::cancel(FrameKey key)
+{
+	if (!fStaged || !fQueue.cancel(key)) return false;
+	memset(fCopy.global[0].cpu,0,kGpuPage);
+	fStaged=false;
+	return true;
+}
+status_t NativeFrameArena::close()
+{
+	if (fStaged) return B_BUSY;
+	fReady=false;
+	if (fImage.discard()!=B_OK) return B_BUSY;
+	for (unsigned i=3;i>0;--i) {
+		auto& a=fAreas[i-1];
+		if (a<0) continue;
+		if (delete_area(a)!=B_OK) return B_BUSY;
+		a=-1;
+	}
+	return releaseUnpublishedCopy(fCopy);
+}
+}

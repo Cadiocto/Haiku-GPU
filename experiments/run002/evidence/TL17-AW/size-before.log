@@ -1,0 +1,4 @@
+<staged>/src/add-ons/kernel/generic/n150_components/NativeFrameArena.cpp:11:35: error: static assertion failed
+   11 | static_assert(pages==4517 && bytes==10*chunk && kGpuPage==B_PAGE_SIZE);
+      |                              ~~~~~^~~~~~~~~~
+<staged>/src/add-ons/kernel/generic/n150_components/NativeFrameArena.cpp:11:35: note: the comparison reduces to ‘(18874368 == 20971520)’

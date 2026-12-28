@@ -78,7 +78,7 @@ cd generated.x86_64
 	--distro-compatibility default
 jam -n "$@" >component-dryrun.log 2>&1 || { tail -100 component-dryrun.log; exit 1; }
 for unit in NativeRenderService NativeRenderDriver BufferLabDriver CopyJob \
-	Run002Rcs FrameRing NativeRcsGgtt NativeRcsDma NativeRcsWindow PinnedRcsMemory PinnedAddressSpace PpgttAddressSpace \
+	Run002Rcs FrameRing NativeFrameArena NativeFrameRoute NativeVtdImage NativeRcsGgtt NativeRcsDma NativeRcsWindow PinnedRcsMemory PinnedAddressSpace PpgttAddressSpace \
 	N150RenderAdapter N150TiledRenderer N150ScreenDamage NativeSurfaceCheck UserRcsImage; do
 	grep -Fq "$unit.cpp" component-dryrun.log || { echo "missing dry-run unit $unit"; exit 1; }
 done

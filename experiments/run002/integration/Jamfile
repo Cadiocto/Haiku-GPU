@@ -10,6 +10,9 @@ KernelStaticLibrary libn150_components.a :
 	CopyJob.cpp
 	BcsDispatch.cpp
 	FrameRing.cpp
+	NativeFrameArena.cpp
+	NativeFrameRoute.cpp
+	NativeVtdImage.cpp
 	PinnedCopyMemory.cpp
 	GgttReservation.cpp
 	PpgttAddressSpace.cpp

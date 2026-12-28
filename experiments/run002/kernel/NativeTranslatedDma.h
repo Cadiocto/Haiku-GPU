@@ -49,6 +49,7 @@ struct NativeTranslatedHandoff {
 };
 static_assert(sizeof(NativeTranslatedHandoff)==17*sizeof(void*));
 class NativeTranslatedDma {
+	friend class NativeFrameArena;
 public:
 	NativeTranslatedDma(NativeIdentityBackend&,NativeTranslatedHandoff);
 	NativeTranslatedDma(const NativeTranslatedDma&)=delete;

@@ -19,7 +19,7 @@ build_buffer_lab_test rcs-upload experiments/run002/rcs/RcsStage.cpp
 # Link both real driver hooks without colliding module entry points.
 "${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
 	-fno-sanitize-recover=all -Itests/run002-buffer-lab -Itests/run002-mock \
-	-Itests/run002-tiled -Iexperiments/run002 -Iexperiments/run002/render \
+	-Itests/run002-tiled -Iexperiments/run002 -Iexperiments/run002/render -Iexperiments/run002/kernel \
 	-Dfind_device=render_find_device -Dpublish_devices=render_publish_devices \
 	-Dinit_driver=render_init_driver -Duninit_driver=render_uninit_driver \
 	-Dinit_hardware=render_init_hardware -Dapi_version=render_api_version \

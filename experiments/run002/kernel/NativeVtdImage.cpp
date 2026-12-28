@@ -5,13 +5,18 @@
 namespace n150_copy {
 status_t NativeVtdImage::prepare(const VtdSlMap* maps,size_t count,
 	unsigned hostBits,uint16_t domain,uint64_t keepPage,const VtdPredecessor* predecessor,
-	VtdAw aw)
+	VtdAw aw,const DmaRange* denied,size_t exclusions)
 {
 	static_assert(B_PAGE_SIZE==4096);
 	if (fArea>=0) return B_BUSY;
 	if (domain<2) return B_BAD_VALUE;
 	const size_t capacity=vtdSlTableCount(maps,count,hostBits,aw);
-	if (!capacity) return B_BAD_VALUE;
+	if (!capacity || exclusions>64 || (exclusions && !denied)) return B_BAD_VALUE;
+	for (size_t j=0;j<exclusions;++j) {
+		const auto& r=denied[j];
+		const auto limit=UINT64_C(1)<<hostBits;
+		if (!r.bytes || r.start>=limit || r.bytes>limit-r.start) return B_BAD_VALUE;
+	}
 	void* cpu=nullptr;
 	const size_t total=capacity+2;
 	const area_id a=create_area("N150 detached VT-d page tables",&cpu,B_ANY_KERNEL_ADDRESS,
@@ -29,6 +34,8 @@ status_t NativeVtdImage::prepare(const VtdSlMap* maps,size_t count,
 			|| !entry.address || entry.address==keepPage || (entry.address&4095)
 			|| (predecessor && predecessor->contains(entry.address))
 			|| entry.address>=(UINT64_C(1)<<hostBits)) return fail();
+		for (size_t j=0;j<exclusions;++j)
+			if (intersectsDmaPage(entry.address,denied[j])) return fail();
 		for (size_t j=0;j<i;++j)
 			if (tables[j].physical==entry.address) return fail();
 		if (i>=capacity)
