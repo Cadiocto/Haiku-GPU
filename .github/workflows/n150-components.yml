@@ -49,6 +49,9 @@ jobs:
           fi
           ffmpeg -version
       - name: Compile isolated components without boot or packaging
+        id: base
+        env:
+          N150_MEDIAKIT_STREAM: ${{ (contains(github.event.head_commit.message, '[desktop check]') || contains(github.event.head_commit.message, '[desktop session]')) && '1' || '0' }}
         run: |
           set -euo pipefail
           test "$(git -C os-full rev-parse HEAD)" = 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
@@ -66,6 +69,19 @@ jobs:
           set -euo pipefail
           bash experiments/run002/rcs/ci-iris-cross.sh "$PWD/os-full" "$PWD/out/native-mesa" --ubuntu-deps 2>&1 | tee out/iris-native.log
           (cd out/native-mesa && sha256sum --quiet -c MESA.sha256)
+      # Collect independent compiler failures without changing any failed
+      # result, without parallel production jobs and without creating an ISO.
+      - name: Compile the retained desktop in a separate clean checkout
+        if: ${{ !cancelled() && steps.base.outcome == 'success' && (contains(github.event.head_commit.message, '[desktop check]') || contains(github.event.head_commit.message, '[desktop session]')) }}
+        run: |
+          set -euo pipefail
+          bash experiments/run002/integration/build-desktop.sh "$PWD/os-full" "$PWD/out/native-desktop" 2>&1 | tee out/desktop.log
+      - name: Compile optional Direct player and Media Kit without packaging
+        if: ${{ !cancelled() && steps.base.outcome == 'success' && (contains(github.event.head_commit.message, '[desktop check]') || contains(github.event.head_commit.message, '[desktop session]')) }}
+        run: |
+          set -euo pipefail
+          bash experiments/run002/integration/build-direct.sh "$PWD/os-full" "$PWD/out/native-components/media" "$PWD/out/native-direct" 2>&1 | tee out/direct.log
+          (cd out/native-direct && sha256sum --quiet -c DIRECT.sha256)
       - name: Preserve build logs and native outputs
         if: always()
         uses: actions/upload-artifact@v4

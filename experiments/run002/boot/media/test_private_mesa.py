@@ -74,10 +74,16 @@ def fixtures(work):
         void drmIoctl(void) {}
         void drmGetVersion(void) {}
         void drmFreeVersion(void) {}
+        void drmHaikuMmap(void) {}
+        void drmHaikuMunmap(void) {}
     ''', [va.ROOT])
     egl = compile_library(work, mesa.EGL, '''
-        extern void drmIoctl(void);
-        void eglGetProcAddress(void) { drmIoctl(); }
+        extern void drmGetVersion(void), drmFreeVersion(void);
+        extern void drmHaikuMmap(void), drmHaikuMunmap(void);
+        void eglGetProcAddress(void) {
+            drmGetVersion(); drmFreeVersion();
+            drmHaikuMmap(); drmHaikuMunmap();
+        }
         void eglGetPlatformDisplay(void) {}
         void eglInitialize(void) {}
         void eglCreateContext(void) {}
@@ -150,8 +156,12 @@ def exercise(root, tag, clients, work):
         tree.images[path] = mesa.verify_elf(data, name, work/'elf', va)
         owners[path] = 'haiku'
         tree.files[path] = 0o755
-        for bad in (data[:18]+b'xx'+data[20:], data.replace(b'libroot.so', b'libfake.so'),
-                    data.replace(b'drmIoctl', b'fakeIoct')):
+        for bad in (data[:18]+b'xx'+data[20:], data.replace(b'libroot.so', b'libfake.so')):
+            reject(mesa.verify_elf, bad, name, work/'bad', va)
+        for symbol in mesa.DRM_IMPORTS | ({'drmIoctl'} if name == mesa.DRM else set()):
+            original = symbol.encode()
+            bad = data.replace(original, b'X'+original[1:])
+            assert bad != data
             reject(mesa.verify_elf, bad, name, work/'bad', va)
     for link, dest in va.aliases(payload).items():
         tree.links['/boot/system/'+link] = dest

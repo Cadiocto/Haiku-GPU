@@ -65,8 +65,15 @@ for tool in meson ninja python3 pkg-config c++ readelf sha256sum docker; do
     command -v "$tool"
 done
 meson --version
-llvm-config --version
+# Meson scans every suffixed llvm-config and picks the highest version,
+# even if the unsuffixed executable comes first on PATH. The LLVM translator
+# used by Mesa CLC must match the selected LLVM major *and* minor version.
+llvm=$(command -v llvm-config)
+printf "[binaries]\nllvm-config = '%s'\n" "$llvm" >host.ini
+"$llvm" --version
 pkg-config --modversion LLVMSPIRVLib libclc SPIRV-Tools
+test "$("$llvm" --version | cut -d. -f1-2)" = "$(pkg-config --modversion LLVMSPIRVLib | cut -d. -f1-2)"
+pkg-config --atleast-version=2024.1 SPIRV-Tools
 source_at() {
     local project=$1 commit=$2
     git init -q "$project"
@@ -122,6 +129,10 @@ done
 cross=$scratch/sdk/tools/bin/x86_64-unknown-haiku-
 "${cross}gcc" --version
 test "$("${cross}gcc" -dumpmachine)" = x86_64-unknown-haiku
+# Explicit static lookup in libdrm 2.4.134 uses the compiler search dirs,
+# which include -B but omit -L. The HPKG development links may be dangling.
+mapper=$("${cross}gcc" -B"$PWD/libs/" -B"$dev/lib/" -print-file-name=libposix_error_mapper.a)
+test "$mapper" -ef "$PWD/libs/libposix_error_mapper.a"
 prefix=$scratch/prefix
 python3 - "$cross" "$dev" "$PWD/libs" "$prefix" <<'PY' >haiku.ini
 import sys
@@ -130,7 +141,7 @@ headers=['','/glibc','/posix','/os','/os/kernel','/os/support','/os/app','/os/de
          '/os/game','/os/interface','/os/locale','/os/media','/os/midi','/os/midi2',
          '/os/net','/os/opengl','/os/storage','/os/translation','/os/add-ons/graphics',
          '/os/drivers','/os/add-ons','/os/services','/os/mail','/os/kit']
-opts=['-B'+dev+'/lib/','-L'+libs,'-L'+dev+'/lib','-Wl,-rpath-link,'+libs,'-Wno-multichar']
+opts=['-B'+libs+'/','-B'+dev+'/lib/','-L'+libs,'-L'+dev+'/lib','-Wl,-rpath-link,'+libs,'-Wno-multichar']
 for h in headers: opts += ['-isystem',dev+'/headers'+h]
 print('[binaries]')
 for role,cmd in [('c','gcc'),('cpp','g++'),('ar','ar'),('strip','strip'),('ranlib','ranlib')]:
@@ -144,29 +155,40 @@ cpu = 'x86_64'
 endian = 'little'""")
 PY
 cp haiku.ini "$out/"
-common=(--prefix "$prefix" --libdir lib --buildtype release --wrap-mode nodownload --cross-file "$scratch/haiku.ini")
+common=(--prefix "$prefix" --libdir lib --buildtype release --wrap-mode nodownload --cross-file "$scratch/haiku.ini" -Dpkg_config_path=)
 jobs=${JOBS:-4}
 # Fail fast on a broken target sysroot before building host CLC.
 meson setup build-drm libdrm "${common[@]}" -Dauto_features=disabled -Dintel=enabled -Dtests=false
 meson compile -C build-drm -j "$jobs"
 meson install -C build-drm --no-rebuild
-test "$(PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" pkg-config --modversion libdrm)" = 2.4.134
+(
+    export PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
+    test "$(pkg-config --modversion libdrm)" = 2.4.134
+    test "$(pkg-config --variable=prefix libdrm)" = "$prefix"
+    pkg-config --cflags --libs libdrm
+)
 while read -r hash path; do
     test "$(git hash-object "$prefix/include/libdrm/$path")" = "$hash"
 done < "$repo/tests/run002-iris/libdrm.git"
 # Build host generators from exactly the same tree. No host LLVM, Mesa,
 # libdrm or C runtime is linked into a target object.
-meson setup build-clc mesa --buildtype release -Doptimization=1 --wrap-mode nodownload \
+meson setup build-clc mesa --native-file "$scratch/host.ini" --buildtype release -Doptimization=1 --wrap-mode nodownload \
     -Dplatforms= -Dgallium-drivers= -Dvulkan-drivers= -Dopengl=false \
     -Dgles1=disabled -Dgles2=disabled -Dglx=disabled -Degl=disabled -Dgbm=disabled \
     -Dllvm=enabled -Dshared-llvm=enabled -Dmesa-clc=enabled -Dinstall-mesa-clc=true
 meson compile -C build-clc -j "$jobs" mesa_clc vtn_bindgen2
+test -x build-clc/src/compiler/clc/mesa_clc
+test -x build-clc/src/compiler/spirv/vtn_bindgen2
 export PATH="$PWD/build-clc/src/compiler/clc:$PWD/build-clc/src/compiler/spirv:$PATH"
 sha256sum "$(command -v mesa_clc)" "$(command -v vtn_bindgen2)" >>"$out/inputs.txt"
+# Iris returns -errno after a failed i915 submission and tests ret < 0.
+# Use the same error ABI as libdrm in Mesa too. libdrm's mapper is hidden.
 meson setup build-mesa mesa "${common[@]}" -Dplatforms=haiku -Degl=enabled \
+    -Dc_args=-DB_USE_POSITIVE_POSIX_ERRORS -Dcpp_args=-DB_USE_POSITIVE_POSIX_ERRORS \
+    -Dc_link_args=-lposix_error_mapper -Dcpp_link_args=-lposix_error_mapper \
     -Degl-lib-suffix=_n150 -Dglvnd=disabled -Dglx=disabled -Dopengl=true \
     -Dgles1=disabled -Dgles2=disabled -Dgallium-drivers=iris,softpipe \
-    -Dgallium-va=disabled -Dvulkan-drivers= -Dgbm=disabled -Dllvm=disabled -Dmesa-clc=system \
+    -Dgallium-va=disabled -Dvulkan-drivers= -Dgbm=disabled -Dllvm=disabled -Dmesa-clc=system -Dspirv-tools=disabled \
     -Dexpat=disabled -Dxmlconfig=disabled -Dzlib=disabled -Dzstd=disabled -Dshader-cache=disabled
 meson compile -C build-mesa -j "$jobs" EGL_n150
 mkdir "$out/lib"
@@ -185,7 +207,7 @@ for lib in lib/libEGL_n150.so.1 lib/libdrm.so.2; do
 done
 readelf -W -h -d --dyn-syms lib/libEGL_n150.so.1 lib/libdrm.so.2 >elf.txt
 nm -C lib/libEGL_n150.so.1 >symbols.txt
-for sym in iris_haiku_screen_create iris_screen_create renku_iris_current_device_v1 renku_iris_rcs_receipt_v1; do
+for sym in _errnop iris_haiku_screen_create iris_screen_create renku_iris_current_device_v1 renku_iris_rcs_receipt_v1; do
     grep -Eq " [tT] $sym$" symbols.txt
 done
 grep -aFq 'eglRenkuIrisCurrentDeviceV1' lib/libEGL_n150.so.1

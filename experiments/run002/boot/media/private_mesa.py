@@ -14,6 +14,9 @@ MESA = '236dab66a36e8976c4774f49ebf828bec17f6df1'
 LIBDRM = '9f0c5d5f31e45fe6e41f219dee4e6b399b8877f6'
 EGL, DRM = 'libEGL_n150.so.1', 'libdrm.so.2'
 LIBS = (EGL, DRM)
+# intel_ioctl dispatches directly through ioctl. These are libdrm entry
+# points actually used by egl_haiku and the Haiku Iris i915 winsys.
+DRM_IMPORTS = {'drmGetVersion', 'drmFreeVersion', 'drmHaikuMmap', 'drmHaikuMunmap'}
 HEADERS = ('IrisNode.h', 'IrisReceipts.h')
 ARCHIVES = {
     'mesa-licenses.tar.gz': (MESA, ('mesa/licenses/MIT', 'mesa/docs/license.rst')),
@@ -47,10 +50,10 @@ def verify_elf(data, leaf, temp, va):
                    'eglCreateContext', 'eglMakeCurrent', 'eglReleaseThread'}
         for symbol in (b'eglRenkuIrisCurrentDeviceV1', b'eglRenkuIrisRcsReceiptV1'):
             va.require(symbol+b'\0' in data, 'missing private EGL query')
-        va.require('drmIoctl' in {s.partition('@')[0] for s in image.imports},
-                   'missing Mesa DRM backend')
+        imports = {s.partition('@')[0] for s in image.imports}
+        va.require(DRM_IMPORTS <= imports, ('missing Mesa DRM backend', DRM_IMPORTS-imports))
     else:
-        exports = {'drmIoctl', 'drmGetVersion', 'drmFreeVersion'}
+        exports = {'drmIoctl'} | DRM_IMPORTS
     va.require(image.soname == leaf and not image.search and required <= needed <= allowed
                and len(needed) == len(image.needed), (leaf, 'dependency mismatch', image.needed))
     va.require(exports <= image.exports, (leaf, 'missing exports', exports-image.exports))

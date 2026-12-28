@@ -1,0 +1,70 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Exercise staging and the symbol policy locally. No container or target ELF.
+set -euo pipefail
+export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
+root=$(cd "$(dirname "$0")/../../experiments/run002" && pwd -P)
+check=$root/integration
+os=$(cd "${1:?RenkuOS with stage-live-media.sh already applied}" && pwd -P)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+bash "$check/build-direct.sh" --stage-only "$os" "$tmp/ok"
+grep -Fxq 'DIRECT_STAGING=PASS NATIVE_COMPILE=NOT_RUN' ok/stage-only.txt
+test ! -e ok/DIRECT.sha256
+(cd "$os" && sha256sum --quiet -c "$tmp/ok/original-sources.sha256")
+for tree in src/apps/mediaplayer src/add-ons/media/plugins/ffmpeg; do
+	mkdir -p "copy/$(dirname "$tree")"
+	cp -R "$os/$tree" "copy/$tree"
+done
+python3 -B "$root/boot/media/stage-direct-video.py" copy >/dev/null
+(cd copy && sha256sum --quiet -c "$tmp/ok/DIRECT-SOURCES.sha256")
+reject() {
+	if bash "$check/build-direct.sh" --stage-only "$1" "$2" >reject.log 2>&1; then
+		echo "unexpected staging success: $1 $2" >&2
+		exit 1
+	fi
+	test ! -e "$2/DIRECT.sha256"
+}
+reject copy "$tmp/reapply"
+grep -q 'unexpected staged blob' reject.log
+reject copy "$tmp/copy/nested"
+test ! -e copy/nested
+reject "$os" "$tmp/ok"
+ln -s "$os/src/apps/mediaplayer/Jamfile" copy/src/apps/mediaplayer/bad-link
+reject copy "$tmp/symlink"
+test ! -e symlink/staging.log
+(cd "$os" && sha256sum --quiet -c "$tmp/ok/original-sources.sha256")
+
+# Check an actual exported claim and an otherwise identical non-exporting
+# executable. Neither is a Haiku program and neither may pass full validation.
+cat > owner.cpp <<'CPP'
+#define N150_DIRECT_PRODUCER 1
+#include "N150DirectSlot.h"
+int main() { return 0; }
+CPP
+flags=(-Icopy/src/apps/mediaplayer/media_node_framework/video -std=c++17 -Wall -Wextra -Werror -O2)
+"${CXX:-g++}" "${flags[@]}" -Wl,--export-dynamic-symbol=n150_player_claim_v2 owner.cpp -o ok/MediaPlayer
+"${CXX:-g++}" "${flags[@]}" owner.cpp -o unexported
+python3 -B - "$check/verify-direct.py" <<'PY'
+from pathlib import Path
+import runpy
+import sys
+v=runpy.run_path(sys.argv[1])
+v['exports'](Path('ok/MediaPlayer'))
+try:
+    v['exports'](Path('unexported'))
+except ValueError as e:
+    if 'missing MediaPlayer dynamic export' not in str(e):
+        raise
+else:
+    raise SystemExit('unexported claim accepted')
+try:
+    v['verify'](Path('ok'), Path('copy'))
+except ValueError as e:
+    if 'MediaPlayer' not in str(e):
+        raise
+else:
+    raise SystemExit('Linux ELF accepted')
+PY
+echo 'DIRECT_NATIVE_STAGING=PASS IMMUTABLE=PASS ELF_POLICY=PASS HOST_ONLY=1 NATIVE_COMPILE=NOT_RUN'

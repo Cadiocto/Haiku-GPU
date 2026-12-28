@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-Q · нативные цели и совместимость Mesa и FFmpeg
+
+Проверка 3 + 14 + 24 опций по pinned Meson, bash -n, сравнение знаков EIO и ENOMEM по Errors.h, test_private_mesa.py с N150_NATIVE_MESA=1, check-direct-native.sh с дополнительными pinned sources, run002-stream/check.sh $H --headers-ffmpeg6 $FF6 rc=0. 33 заголовка сверены с a44ab442. См. evidence/TL18-PROFILE. №125 52365861034 пока in_progress, оконный стенд №13 52365860927 SUCCESS.
+
+База [60c968ef](https://github.com/Cadiocto/Haiku-GPU/commit/60c968ef899aad62dc3be98414242822eb728d7b), дерево `e910b7384c614f1beb254f28e1024ad89eeff07e`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-P · повторное использование теневых буферов
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined N150_OS_PARTS=$H/os-parts N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh rc=0, 64 штатных операции и 24 частичных копии. N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh --long rc=0, 2049 заданий. См. evidence/TL18-PROFILE/reuse-*.log. Сборка №125 ещё не завершена.

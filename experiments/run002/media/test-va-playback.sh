@@ -56,4 +56,10 @@ LD_LIBRARY_PATH="$work" "$work/test"
 if [[ -n $os ]]; then
 	grep -Fx '#define HAVE_VAAPI_RENKU 1' config.h
 	bash "$here/test-va-streams.sh" "$os" "$va" "$work"
+	# The TL18 component run uses the same pinned private 6.1.5 build
+	# for both processes. Keep the system FFmpeg command as encoder only.
+	if [[ ${N150_MEDIAKIT_STREAM:-${TL18_PROFILE:-0}} == 1 ]]; then
+		bash "$here/../../../tests/run002-stream/check.sh" --private-ffmpeg6 "$os" "$va" "$work"
+		bash "$here/test-avc-idr.sh" "$va" "$work"
+	fi
 fi

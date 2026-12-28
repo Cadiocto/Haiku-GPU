@@ -1,0 +1,5 @@
+#define AV_HAVE_BIGENDIAN 0
+#define AV_HAVE_FAST_UNALIGNED 1
+PASS Linux FFmpeg 6.1.5 VA 1.22 client.cpp compile_only=1 VCS=NOT_RUN
+PASS Linux FFmpeg 6.1.5 VA 1.22 NativeVaWorker.cpp compile_only=1 VCS=NOT_RUN
+PASS Linux FFmpeg 6.1.5 VA 1.22 run002_avc_idr.cpp compile_only=1 VCS=NOT_RUN

@@ -1,0 +1,79 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Compile the actual Live desktop units even if the independent Mesa build
+# failed. No packaging, boot, target execution, install or device discovery.
+set -euo pipefail
+export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
+here=$(cd "$(dirname "$0")" && pwd -P)
+repo=$(cd "$here/../../.." && pwd -P)
+pin=1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+image=ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767
+test "$#" = 2
+base=$(cd "$1" && pwd -P)
+out=$(realpath -m "$2")
+test "$(git -C "$base" rev-parse HEAD)" = "$pin"
+test ! -e "$out" && test ! -L "$2" && [[ "$out" != "$base/"* ]] || exit 2
+mkdir "$out"
+work=$(mktemp -d)
+os="$work/source"
+finish() {
+    local rc=$?
+    trap - EXIT
+    printf 'DESKTOP_COMPILE_RC=%d\nHW=NOT_RUN\n' "$rc" >"$out/result.txt"
+    rm -rf "$work"
+    exit "$rc"
+}
+trap finish EXIT
+# Reuse Git objects only. Never copy a changed OS checkout or generated
+# components, and never write back through a linked worktree.
+git clone -q --local --no-checkout "$base" "$os"
+git -C "$os" checkout -q --detach "$pin"
+git -C "$os" remote remove origin
+test -z "$(git -C "$os" status --porcelain)"
+{
+    printf 'SOURCE=%s\nRENKUOS=%s\nCOMPILER=%s\n' "$(git -C "$repo" rev-parse HEAD)" "$pin" "$image"
+    printf 'PROFILE=N150_DESKTOP_SESSION\nIMAGE=EXCLUDED\nEXECUTION=NOT_RUN\n'
+} >"$out/inputs.txt"
+run=$repo/experiments/run002
+bash "$run/boot/stage-bcs0.sh" "$os"
+python3 -B "$run/boot/stage-live-desktop.py" "$os" "$out/desktop.sha256"
+python3 -B "$run/app_server/stage-desktop-session.py" "$os" "$out/desktop.sha256"
+python3 -B "$run/boot/stage-live-service.py" "$os" "$out/service.sha256" --desktop
+python3 -B "$run/boot/stage-rcs-grant.py" "$os"
+python3 -B "$run/media/stage-vcs-grant.py" "$os"
+(cd "$os" && sha256sum --quiet -c "$out/desktop.sha256" "$out/service.sha256")
+git -C "$os" diff --check
+docker run --rm -i -v "$os:/src" -w /src -e HOME=/tmp -e TERM=dumb \
+    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
+    "$image" bash -euo pipefail -s <<'BUILD' 2>&1 | tee "$out/container.log"
+mkdir generated.x86_64
+cd generated.x86_64
+../configure --cross-tools-prefix /tools/cross-tools-x86_64/bin/x86_64-unknown-haiku- --distro-compatibility default
+targets=(intel_extreme_n150_candidate n150_display_owner n150_platform_46d4_contract
+    n150_offscreen_review '<driver>n150_render' app_server)
+jam -n "${targets[@]}" >desktop-units.log 2>&1 || { tail -100 desktop-units.log; exit 1; }
+for unit in N150FrameClient NativeFrameArena FrameRing NativeVcsEngine NativeRenderDriver NativeRenderService; do
+    grep -Fq "$unit.cpp" desktop-units.log || { echo "missing unit $unit"; exit 1; }
+done
+jam -j4 "${targets[@]}"
+BUILD
+(cd "$os" && sha256sum --quiet -c "$out/desktop.sha256" "$out/service.sha256")
+root=$os/generated.x86_64/objects/haiku/x86_64/release
+for name in intel_extreme_n150_candidate n150_display_owner n150_platform_46d4_contract n150_offscreen_review n150_render app_server; do
+    mapfile -t files < <(find "$root" -name "$name" -type f)
+    test "${#files[@]}" -eq 1
+    readelf -h -d "${files[0]}" >"$out/$name.elf"
+    grep -q 'Advanced Micro Devices X86-64' "$out/$name.elf"
+    if grep -Eq 'NEEDED.*\[(libc\.so|libpthread\.so|ld-linux)' "$out/$name.elf"; then exit 1; fi
+    cp "${files[0]}" "$out/$name"
+    (cd "$out" && sha256sum "$name") >>"$out/desktop-elf.sha256"
+done
+for name in n150_offscreen_review n150_render intel_extreme_n150_candidate; do
+    grep -aFq 'generic/n150_offscreen_review/render_service/v5' "$out/$name"
+    if grep -aFq 'generic/n150_offscreen_review/render_service/v3' "$out/$name"; then exit 1; fi
+done
+grep -aFq 'N150 CPU frame verification' "$out/n150_offscreen_review"
+grep -aFq 'renku/n150/scanout-gate/v4' "$out/n150_display_owner"
+python3 -B "$run/app_server/verify-desktop-session.py" "$out/app_server" | tee "$out/client.txt"
+(cd "$out" && sha256sum --quiet -c desktop-elf.sha256)
+printf 'NATIVE_DESKTOP_COMPONENTS=PASS GPU=NOT_RUN\n'
