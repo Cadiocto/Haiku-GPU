@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL17-L · Побайтовая проверка Live №117
+
+Run 52293817883, BUILD a8926e805e5b8804ea036a076e5a69f46060e57b. ZIP 323826609 байт, SHA-256 66ad91aa57ddd830ffe3e5e74fd33db3fd33df1064b2a82bd5cf860798504920. ISO 323813376 байт, SHA-256 4fb52d9813f137f4f782cd0bb9a2e5bd31ad0743f8dd94773a62c008ee251856. Проверено по байтам.
+
+[Протокол](evidence/TL17-L/README.md) · База 93b13829809a27d677a638ad5dade1b60e2a7f6b · дерево e2706b485ec35892062b75727e454b312e8ba2b8. Профиль TL17_M2_BATCH4. Допуска на загрузку нет.
+
 ## 2026-12-28 · RUN002 CP37-D TL17 · Продолжение после K · №117, компоненты №14 и окно №2 успешно
 
 [Точка восстановления](evidence/TL17-RESUME/README.md) · [16 разделов исполнителю](evidence/TL17-RESUME/01-AGENT-RU.md) · [Live №117](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52293817883) · [Компоненты №14](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52296141984) · [Xvfb №2](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52301284564)

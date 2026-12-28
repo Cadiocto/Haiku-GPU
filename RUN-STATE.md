@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL17-L · Побайтовая проверка Live №117
+
+Действующих новых сборок на 93b1382 нет. Далее интегрировать очередь app_server и проверить изолированные компоненты. Повторить bash tests/run002-m2/check.sh --all.
+
+[Протокол](experiments/run002/evidence/TL17-L/README.md) · База 93b13829809a27d677a638ad5dade1b60e2a7f6b · дерево e2706b485ec35892062b75727e454b312e8ba2b8. Профиль TL17_M2_BATCH4. Допуска на загрузку нет.
+
 ## 2026-12-28 · RUN002 CP37-D TL17 · Продолжение после K · №117, компоненты №14 и окно №2 успешно
 
 [Точка восстановления](experiments/run002/evidence/TL17-RESUME/README.md) · [16 разделов исполнителю](experiments/run002/evidence/TL17-RESUME/01-AGENT-RU.md) · [Live №117](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52293817883) · [Компоненты №14](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52296141984) · [Xvfb №2](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52301284564)
