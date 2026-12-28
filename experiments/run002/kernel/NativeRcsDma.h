@@ -41,6 +41,8 @@ public:
 	// owns rollback. Caller still holds the outer platform and VT-d leases.
 	bool cancel();
 	bool refreshStatus(uint64_t epoch);
+	// A plan is an exact capability for one still-unclaimed backing.
+	bool prepared(uint64_t epoch,const RcsDmaPlan&);
 private:
 	enum class State { Fresh, Prepared, Mapping, Active, Cleanup, Done };
 	bool exclusive() const;
@@ -56,6 +58,7 @@ private:
 	const RcsDmaGuard fGuard;
 	uint64_t fEpoch=0,fPhysical=0;
 	DmaPage fStatus{};
+	RcsDmaPlan fPlan{};
 	area_id fArea=-1;
 	State fState=State::Fresh;
 	unsigned fMapped=0;

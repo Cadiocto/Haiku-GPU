@@ -1,0 +1,18 @@
+BufferLab client below uses host OS mocks, no GPU
+buffer_lab=PASS native_pinned_cpu_storage=1 vertex_snapshot=1 cross_open=denied gpu_dma=0 submission=0
+PASS: BufferLab driver hooks, team and BO isolation, CPU leases, stale serials, copyout faults, dup and close (host OS mocks, no GPU)
+PASS BufferLab / RCS host upload, 5 image mutations, cross-open and bounds, 6 transfer faults, pending, stale, revoke retry, lost fences, 7 nested controls
+PASS TL13 RCS: 504 nested client callbacks rejected from capture through unpin
+PASS TL16 RCS: 20 lease losses and 32 late pixel/receipt changes, 16 late PPGTT/ring changes, 68 unchanged destinations, all 68 retained
+PASS bound RCS host model: 4 BO snapshots across 4K, 33 page permissions, producer close, 40 stale arm/retire tickets, 17 native GGTT slots, 4 BGRA readbacks, 20 stale read tickets, 132 output aliases, 92 quarantine cases, no hardware submission
+PASS MODEL RCS0 ELSQ: 4 BufferLab draws, alternating HWSP, 8 bind refusals, 20 posted stores, 8 HWSP events, 4096 pixels, 44 publication faults, 88 poll faults, 8 output aliases, 4 mismatches, 12 detach faults, 4 late PTE changes, 4 DMA retries, synthetic registers and pixels, hw=0
+MODEL RCS source=BufferLab variant=0 seq=1 nonce=33b10007 epoch=1 matched=1024 hw=0
+MODEL RCS source=BufferLab variant=1 seq=2 nonce=33b10008 epoch=2 matched=1024 hw=0
+MODEL RCS source=BufferLab variant=2 seq=3 nonce=33b10009 epoch=3 matched=1024 hw=0
+MODEL RCS source=BufferLab variant=3 seq=4 nonce=33b1000a epoch=4 matched=1024 hw=0
+PASS TL17 RCS owner model: 4 BO submissions, 68 quarantines, 4 lost acknowledgments, 4 pixel mismatches, BCS exclusion, retry gate after DMA, no GPU
+MODEL RCS source=Render variant=0 seq=1 nonce=33b10007 epoch=1 matched=1024 hw=0
+MODEL RCS source=Render variant=1 seq=2 nonce=33b10008 epoch=2 matched=1024 hw=0
+MODEL RCS source=Render variant=2 seq=3 nonce=33b10009 epoch=3 matched=1024 hw=0
+MODEL RCS source=Render variant=3 seq=4 nonce=33b1000a epoch=4 matched=1024 hw=0
+PASS TL17 RCS owner model: 4 BO submissions, 68 quarantines, 4 lost acknowledgments, 4 pixel mismatches, BCS exclusion, retry gate after DMA, no GPU

@@ -3,6 +3,7 @@
 #define RENKU_RUN002_NATIVE_RCS_WINDOW_H
 #include "NativeRcsDma.h"
 #include "NativeRcsGgtt.h"
+#include "RcsExeclist.h"
 
 namespace n150_copy {
 struct RcsWindowLayout {
@@ -44,6 +45,7 @@ public:
 	RcsGgttLease callbacks();
 	bool detached(uint64_t epoch);
 private:
+	friend class NativeRcsLaunch;
 	static constexpr unsigned kPages=kRcsGlobalPages+1;
 	static constexpr unsigned kStatus=kRcsGlobalPages;
 	static_assert(kPages==18);
@@ -65,6 +67,46 @@ private:
 	uint64_t fOriginal[512]{},fEntries[kPages]{},fPrimaryGeneration=0;
 	bool fAttempted[kPages]{},fPosted[kPages]{},fClearing[kPages]{};
 	bool fBusy=false,fValid=false,fStarted=false,fComplete=false,fRecovery=false,fDone=false;
+};
+
+// Already retained by the single platform owner. exclusive covers the
+// engine, BCS exclusion, power and display even before VT-d activation
+// and after its rollback. bind must pin, set and verify the given HWS
+// address with a cold CSB. unbind also handles an interrupted bind.
+// The owner supplies a monotonic clock. No external CSB or IOVA is accepted.
+struct RcsPlatformLease {
+	void* cookie;
+	volatile uint32_t* regs;
+	bool (*exclusive)(void*,uint64_t);
+	bool (*enter)(void*,uint64_t);
+	bool (*leave)(void*,uint64_t);
+	bool (*bind)(void*,uint64_t,GgttSpan);
+	bool (*park)(void*,uint64_t);
+	bool (*unbind)(void*,uint64_t);
+	int64_t (*clock)(void*);
+};
+
+// One shot, resident under the retained platform grant. Reuse the same
+// RcsExeclist across all launches to preserve the tag and epoch history.
+// On every result close the queue before dropping the outer platform
+// grant. A failed close requires retention. If no acquisition occurred
+// the caller still owns the original DMA plan and must cancel it.
+class NativeRcsLaunch {
+public:
+	NativeRcsLaunch(NativeRcsWindow& window,NativeRcsDma& dma,RcsPlatformLease engine)
+		: fWindow(window),fDma(dma),fEngine(engine) {}
+	NativeRcsLaunch(const NativeRcsLaunch&)=delete;
+	NativeRcsLaunch& operator=(const NativeRcsLaunch&)=delete;
+	RcsExeclist::Result submit(RcsExeclist&,const RcsContextProfile&,unsigned pat,
+		RcsVertexSource,RcsBoTicket,unsigned variant,int64_t deadline);
+private:
+	static NativeRcsLaunch& self(void* p) { return *static_cast<NativeRcsLaunch*>(p); }
+	bool exclusive(uint64_t epoch) const;
+	bool bind(uint64_t epoch,GgttSpan status);
+	NativeRcsWindow& fWindow;
+	NativeRcsDma& fDma;
+	const RcsPlatformLease fEngine;
+	bool fBusy=false,fClaimed=false;
 };
 }
 #endif

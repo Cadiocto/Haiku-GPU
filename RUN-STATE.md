@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AS · Жизненный цикл страницы статуса RCS0
+
+В работе Live №120 с AO. Следующий шаг проверяет область изображения в AvPlaneUpload.h через тесты media. Для RCS0 требуется подтверждённое нативное окно на 18 PTE.
+
+[Материалы](experiments/run002/evidence/TL17-AS/) · [Родитель 2b093bee](https://github.com/Cadiocto/Haiku-GPU/commit/2b093beee32c651c405577e66eb2e6265502e82d)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AR · Диспетчер VLD и проверка MFX AVC
 
 №120 проверяет упаковку AO. Следующая проверка RCS0 через bash tests/run002-rcs-window/check.sh. Для VCS требуется реальный владелец, см. render/RenderMediaSession.h.

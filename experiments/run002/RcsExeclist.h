@@ -29,17 +29,26 @@ struct RcsKernelBinding {
 	bool (*unbind)(void*,uint64_t);
 	bool (*release)(void*,uint64_t);
 	int64_t (*clock)(void*);
+	// Called with the 18 PTEs live, before arm. Own the preparation pin
+	// through posting and readback. unbind handles a partial bind as well
+	// as rejection before this callback, always under the same epoch.
+	bool (*bindStatus)(void*,uint64_t,GgttSpan);
 };
 
 // Resident and noncopyable. One draw outstanding, never recycle a hardware
-// tag within this binding. No default provider or registration in BCS Live.
+// tag across changes in HWSP. Only replace the binding when idle, after the
+// previous epoch completed its entire return. No default platform provider.
 class RcsExeclist {
 public:
 	using Result=RcsEngineOwner::Result;
-	explicit RcsExeclist(RcsKernelBinding b):fIo(b) {}
-	Result submit(const RcsResources&,RcsVertexSource,RcsBoTicket,unsigned,int64_t);
+	Result submit(RcsKernelBinding,const RcsResources&,RcsVertexSource,RcsBoTicket,unsigned,int64_t);
 	Result poll(uint32_t (&pixels)[1024]);
-	bool close() { return fOwner.close(); }
+	bool close() {
+		rcs_detail::Transaction lock(fBusy);
+		if (!lock.acquired || !fOwner.close()) return false;
+		fIo={};
+		return true;
+	}
 private:
 	bool publish(const RcsDispatch&);
 	RcsPoll observe(RcsObservation&);
@@ -57,7 +66,8 @@ private:
 		const bool ok=check();
 		return fIo.leave(fIo.cookie,fJob.epoch) && ok && current();
 	}
-	const RcsKernelBinding fIo;
+	bool fBusy=false;
+	RcsKernelBinding fIo{};
 	RcsEngineOwner fOwner;
 	RcsDispatch fJob{};
 	uint32_t fTag=0;

@@ -310,3 +310,27 @@ shader compile, keep using `build.sh`, `generate.py` and
 
 No platform RCS owner, Iris winsys or renderer is attached by this
 test. The LRI precaution has no physical measurement on 46D4.
+
+## TL17-AS · One RCS queue across native DMA transactions
+
+Keep one resident RcsExeclist per engine. Under a qualified, exclusive
+platform epoch, prepare the separate NativeRcsDma plan, obtain a distinct
+18-page RcsWindowTicket from that same owner and construct a resident
+NativeRcsWindow. The issuer must support pre-activation verification by
+owns() and unbound(). Its GGTT I/O still requires the live remapper.
+NativeRcsLaunch::submit now derives resources, engine status address and
+CPU page visibility from those exact objects. Never substitute a BCS grant.
+
+The platform binds HWS only *after* the 18 PTEs are installed and before
+arm. Every attempt, including a partial bind, requires positive unbind on
+close. An uncertain LOAD or failed detach keeps everything resident. The
+queue's tag, last epoch and image serial survive a change of status page.
+Poll the same queue. Only the owning epoch may close it. After a successful
+close call NativeRcsDma::cancel (idempotent if already dropped), release
+the original translation lease and finally return the outer grant. A busy
+submission without acquisition retains its own prepared plan for cancel.
+A failed close, a lost publication or a failed release forbids reuse.
+
+The Live owner still lacks a separate RCS aperture grant and a qualified
+RCS register binding. The integration test operates on RAM and never
+claims physical completion. A fixed draw is not an Iris KMD backend.

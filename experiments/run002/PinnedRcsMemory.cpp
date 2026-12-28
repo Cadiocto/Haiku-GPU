@@ -319,7 +319,8 @@ RcsEngineOwner::Result RcsEngineOwner::start(RcsTransport link,const RcsResource
 	if (!validWindow()
 		|| fImage.stageBound(r.dma,r.policy,r.pat,variant,source,ticket)!=B_OK
 		|| !fImage.stageContext(r.profile,r.ring,r.context,r.ggtt,r.sync)
-		|| !validWindow() || !fImage.armBound(ticket,fRequest.view,fSync))
+		|| !validWindow() || (link.bindStatus && (!link.bindStatus(link.cookie,epoch)
+			|| !validWindow())) || !fImage.armBound(ticket,fRequest.view,fSync))
 		return fState=Result::Rejected;
 	if (!link.publish(link.cookie,fRequest)) return fState=Result::Quarantine;
 	return fState=Result::Waiting;
@@ -379,16 +380,18 @@ bool RcsEngineOwner::close()
 // intel_engine_regs.h and intel_execlists_submission.c. RCS0 is class 0,
 // instance 0. CSB entries from the copy engine cannot prove a render draw.
 namespace n150_copy {
-RcsExeclist::Result RcsExeclist::submit(const RcsResources& r,RcsVertexSource src,
+RcsExeclist::Result RcsExeclist::submit(RcsKernelBinding b,const RcsResources& r,RcsVertexSource src,
 	RcsBoTicket ticket,unsigned variant,int64_t until)
 {
-	const auto& b=fIo;
-	if (!b.regs || !b.hwsp || !b.clock || !b.enter || !b.leave || !b.park || !b.unbind
+	rcs_detail::Transaction lock(fBusy);
+	if (!lock.acquired || fJob.epoch) return Result::Busy;
+	if (!b.bindStatus || !b.regs || !b.hwsp || !b.clock || !b.enter || !b.leave || !b.park || !b.unbind
 		|| !b.acquire || !b.exclusive || !b.release || !b.refreshStatus
 		|| (uintptr_t(b.regs)|uintptr_t(b.hwsp))%kGpuPage || uintptr_t(b.regs)==uintptr_t(b.hwsp)
 		|| !validDmaPage(b.statusDma) || !ggttSpan(b.status) || !b.status.offset || b.status.offset%kGpuPage
 		|| b.status.bytes!=kGpuPage || !ggttSpan(r.context) || !ggttSpan(r.ring)
 		|| overlaps(b.status,r.context) || overlaps(b.status,r.ring)) return Result::Rejected;
+	fIo=b;
 	const RcsTransport link{this,
 		[](void* p)->uint64_t {
 			auto& q=*static_cast<RcsExeclist*>(p);
@@ -427,12 +430,21 @@ RcsExeclist::Result RcsExeclist::submit(const RcsResources& r,RcsVertexSource sr
 				return q.fIo.refreshStatus(q.fIo.cookie,epoch) && q.current()
 					&& q.status()==RcsPoll::Completed && q.parked() && q.queue(4);
 			});
+		},
+		[](void* p,uint64_t epoch) {
+			auto& q=*static_cast<RcsExeclist*>(p);
+			return q.fJob.epoch==epoch && q.current()
+				&& q.fIo.bindStatus(q.fIo.cookie,epoch,q.fIo.status) && q.current();
 		}};
-	return fOwner.start(link,r,src,ticket,variant,until);
+	const auto result=fOwner.start(link,r,src,ticket,variant,until);
+	if (!fJob.epoch) fIo={};
+	return result;
 }
 
 RcsExeclist::Result RcsExeclist::poll(uint32_t (&pixels)[1024])
 {
+	rcs_detail::Transaction lock(fBusy);
+	if (!lock.acquired) return Result::Busy;
 	const auto at=uintptr_t(pixels);
 	const auto aliases=[&](uintptr_t base,size_t bytes) {
 		return at>=base ? at-base<bytes : base-at<sizeof(pixels);

@@ -151,6 +151,9 @@ struct RcsTransport {
 	// Park and cut the hardware reference BEFORE any PTE or pin is removed.
 	bool (*detach)(void*,uint64_t)=nullptr;
 	bool (*confirm)(void*,uint64_t)=nullptr;
+	// Bind the separate engine status page after all PTEs are installed.
+	// An unsuccessful attempt still requires detach before any PTE removal.
+	bool (*bindStatus)(void*,uint64_t)=nullptr;
 };
 
 struct RcsResources {

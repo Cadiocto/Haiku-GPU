@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Host fixture, no RCS publication, no synthesized GPU events or pixels.
+// Host fixture, memory-only register writes, no synthesized GPU events or pixels.
 #include "fixture.inc"
 #include "NativeRcsWindow.h"
 #include <type_traits>
@@ -11,7 +11,8 @@ constexpr GgttSpan window{126*kLeaseWindow,kLeaseWindow};
 constexpr GgttSpan page(unsigned i) { return {window.offset+i*kGpuPage,kGpuPage}; }
 constexpr GgttSpan forbidden=page(0);
 enum Mode { NormalWindow, Refuse, WrongTicket, StalePlan, Alias, Foreign, Neighbour,
-	Guard, NoUnbind, LostEpoch, OccupiedStatus, ShortWrite, LostPost, LostRestore, MidLease, LostFlush };
+	Guard, NoUnbind, LostEpoch, OccupiedStatus, ShortWrite, LostPost, LostRestore, MidLease, LostFlush,
+	PlanDrift, StaleGrant, InvalidVertex, DeniedHws, PartialHws, UnbindFailed, LostLoad, Silent };
 
 struct Window {
 	RcsWindowTicket issued{};
@@ -49,7 +50,8 @@ struct Window {
 			auto& w=get(p);
 			return w.active && w.same(t) && (recovery || !w.recoverOnly)
 				&& plan.hwsp==w.plan.hwsp && plan.statusDma==w.plan.statusDma
-				&& plan.image.cookie==w.plan.image.cookie && f.active && f.slLive;
+				&& plan.image.cookie==w.plan.image.cookie
+				&& ((f.active && f.slLive) || (!w.attempts && !f.active && hwspLive));
 		},[](void* p,const RcsWindowTicket& t) { return get(p).same(t) && get(p).canUnbind; }};
 	}
 	unsigned index(uint64_t at) const {
@@ -89,6 +91,110 @@ struct Window {
 	}
 };
 
+// This process owns an in-memory page that cannot communicate with the
+// GPU. Check sequencing, descriptor, rollback and lost-LOAD quarantine
+// with the production VT-d, eighteen-PTE and RCS owner paths together.
+// Never write a fake CSB entry, receipt or output pixel.
+struct Engine {
+	Window& w;
+	alignas(4096) uint32_t regs[1024]{};
+	unsigned entries=0,binds=0,unbinds=0;
+	int64_t time=1;
+	bool pin=false;
+	static Engine& get(void* p) { return *static_cast<Engine*>(p); }
+	RcsPlatformLease lease() {
+		return {this,regs,
+			[](void* p,uint64_t epoch) {
+				return get(p).w.active && epoch==71 && exclusiveRcs && f.power && f.display;
+			},
+			[](void* p,uint64_t e) {
+				auto& q=get(p);
+				assert(!q.pin && !q.w.canUnbind && e==71 && f.active && hwspLive && vmLive);
+				++q.entries;
+				return q.pin=true;
+			},
+			[](void* p,uint64_t e) {
+				auto& q=get(p);
+				assert(q.pin && e==71);
+				q.pin=false;
+				return q.w.fault!=LostLoad || !q.regs[0x550/4];
+			},
+			[](void* p,uint64_t e,GgttSpan status) {
+				auto& q=get(p);
+				auto& w=q.w;
+				assert(e==71 && f.active && w.sets==18 && w.flush==2 && !w.clears);
+				assert(sameSpan(status,w.issued.layout.hwsp) && w.current[214]==(va|1));
+				assert(vmLive && hwspLive && w.canUnbind && !q.binds);
+				++q.binds;
+				if (w.fault==DeniedHws) return false;
+				q.regs[0x80/4]=status.offset;
+				q.regs[0x9c/4]=0x200;
+				q.regs[0x29c/4]=8;
+				w.canUnbind=detached=false;
+				return w.fault!=PartialHws && w.fault!=UnbindFailed;
+			},
+			[](void*,uint64_t) { assert(false); return false; },
+			[](void* p,uint64_t e) {
+				auto& q=get(p);
+				assert(!q.pin && e==71 && !q.regs[0x550/4] && !q.w.clears);
+				++q.unbinds;
+				if (q.w.fault==UnbindFailed) return false;
+				q.regs[0x80/4]=0;
+				return q.w.canUnbind=detached=true;
+			},
+			[](void* p) { return get(p).time; }};
+	}
+};
+
+void launch(Window& w,NativeTranslatedDma& native,NativeRcsDma& dma,NativeRcsWindow& ggtt)
+{
+	using Result=RcsExeclist::Result;
+	const auto mode=w.fault;
+	Engine engine{w};
+	RcsExeclist queue;
+	NativeRcsLaunch draw(ggtt,dma,engine.lease());
+	const RcsContextProfile ctx{0x46d4,0x1e50,0x8039,0,true,true,true,true,true,0x80000000};
+	if (mode==InvalidVertex) scenario=RejectVertex;
+	const auto submit=[&] {
+		return draw.submit(queue,ctx,3,{&f,vertex},{17,33,0,1,0x32543628},2,100);
+	};
+	assert(!dma.prepared(72,w.plan) && dma.prepared(71,w.plan));
+	const auto result=submit();
+	if (mode==PlanDrift || mode==StaleGrant) {
+		assert(result==Result::Rejected && !engine.binds && !engine.unbinds && !f.commands);
+		assert(queue.close() && dma.cancel() && native.release());
+	} else if (mode==InvalidVertex) {
+		assert(result==Result::Rejected && !engine.binds && !f.commands && hwspLive);
+		assert(queue.close() && !hwspLive && engine.unbinds==1 && native.release());
+	} else {
+		assert(engine.binds==1 && w.sets==18 && !w.clears && !engine.pin);
+		assert(!dma.prepared(71,w.plan) && submit()==Result::Busy);
+		if (mode==LostLoad || mode==Silent) {
+			assert(engine.regs[0x550/4]==1 && engine.entries==5);
+			assert(engine.regs[0x510/4]==(page(495).offset|0x11d) && engine.regs[0x514/4]==32);
+			uint32_t out[1024];
+			for (auto& pixel:out) pixel=0x5ca7a7c5;
+			if (mode==Silent) {
+				assert(result==Result::Waiting && queue.poll(out)==Result::Waiting);
+				engine.time=100;
+			} else assert(result==Result::Quarantine);
+			assert(queue.poll(out)==Result::Quarantine && !queue.close() && !queue.close());
+			for (auto pixel:out) assert(pixel==0x5ca7a7c5);
+			assert(!engine.unbinds && !w.clears && hwspLive && vmLive && f.active);
+		} else {
+			assert(result==Result::Rejected && !engine.regs[0x550/4] && !engine.entries);
+			if (mode==UnbindFailed) {
+				assert(!queue.close() && !queue.close() && engine.unbinds==1);
+				assert(!w.clears && hwspLive && vmLive && f.active && !dma.cancel());
+			} else {
+				assert(queue.close() && queue.close() && engine.unbinds==1 && w.clears==18);
+				assert(!hwspLive && !vmLive && !f.active && w.detachedSeen && native.release());
+			}
+		}
+	}
+	assert(!loads && !publications);
+}
+
 void one(Mode mode,unsigned target)
 {
 	scenario=Clean;
@@ -118,10 +224,12 @@ void one(Mode mode,unsigned target)
 	auto copy=w.plan;
 	if (mode==StalePlan) copy.statusDma+=4096;
 	auto ticket=w.issued;
-	if (mode==WrongTicket) ++ticket.serial;
+	if (mode==WrongTicket || mode==StaleGrant) ++ticket.serial;
+	if (mode==PlanDrift) copy.policy.device.limit/=2;
 	if (mode==Alias) ticket.layout.hwsp=ticket.layout.ring;
 	NativeRcsWindow ggtt(ticket,w.authority(),w.table(),copy,screen,&forbidden,1);
 	w.lease=&ggtt;
+	if (mode>=PlanDrift) return launch(w,native,dma,ggtt);
 	PinnedRcsMemory vm;
 	assert(vm.stageBound(w.plan.image,w.plan.policy,3,2,{&f,vertex},{17,33,0,1,0x32543628})==B_OK);
 	assert(f.active && hwspLive && vmLive && w.plan.statusDma==va);
@@ -205,8 +313,8 @@ int main()
 	using namespace rcs_window;
 	planner();
 	unsigned total=0;
-	for (unsigned m=NormalWindow;m<=LostFlush;++m) {
-		const unsigned count=m==LostFlush ? 4 : m>=ShortWrite ? 18 : 1;
+	for (unsigned m=NormalWindow;m<=Silent;++m) {
+		const unsigned count=m==LostFlush ? 4 : m>=ShortWrite && m<LostFlush ? 18 : 1;
 		for (unsigned n=1;n<=count;++n) {
 			const auto child=fork();
 			assert(child>=0);
@@ -222,5 +330,5 @@ int main()
 	}
 	printf("PASS RCS GGTT: %u Linux host trials, 18 issued slots including separate HWSP, "
 		"54 lost/refused stores, 18 mid-write lease losses, 4 invalidation failures, "
-		"512-word return, gpu_submit=0\n",total);
+		"512-word return, 8 integrated launch cases including 2 in-memory LOADs, no CSB or pixels, gpu_submit=0\n",total);
 }

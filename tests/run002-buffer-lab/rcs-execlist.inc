@@ -3,7 +3,8 @@
 // has no observation callback. The production code reads both CSB events.
 struct ModelWindow {
 	alignas(4096) uint32_t regs[1024]{};
-	alignas(4096) uint64_t hwsp[512]{};
+	alignas(4096) uint64_t pages[2][512]{};
+	uint64_t* hwsp=pages[0];
 	uint64_t epoch=0;
 	int64_t time=1;
 	unsigned enters=0,parks=0,leaves=0,unbindings=0,cut=0;
@@ -13,9 +14,10 @@ struct ModelWindow {
 	void reset() {
 		assert(!gate && !held && !pinned && !installed);
 		memset(regs,0,sizeof(regs));
-		memset(hwsp,0,sizeof(hwsp));
+		hwsp=pages[epoch%2];
+		memset(hwsp,0,sizeof(pages[0]));
 		for (unsigned i=8;i<20;++i) hwsp[i]=UINT64_MAX;
-		regs[0x80/4]=0x60000;
+		regs[0x80/4]=0;
 		regs[0x9c/4]=0x200;
 		regs[0x29c/4]=8;
 		enters=leaves=0;
@@ -33,7 +35,7 @@ struct ModelWindow {
 		tail()=2;
 	}
 	RcsKernelBinding binding() {
-		return {this,regs,hwsp,{0x60000,4096},0x41000000,
+		return {this,regs,hwsp,{0x60000+4096*(epoch%2),4096},0x41000000+4096*(epoch%2),
 			[](void* p)->uint64_t {
 				auto& w=get(p);
 				if (w.bcs || w.gate) return 0;
@@ -79,6 +81,7 @@ struct ModelWindow {
 					assert(pinned && held && installed && (w.regs[0x9c/4]&0x100));
 					for (unsigned i=0;i<16;++i) assert(!w.regs[0x510/4+i]);
 				}
+				w.regs[0x80/4]=0;
 				++w.unbindings;
 				return !w.loseUnbind;
 			},
@@ -88,7 +91,14 @@ struct ModelWindow {
 				w.gate=false;
 				return w.released=true;
 			},
-			[](void* p) { return get(p).time; }};
+			[](void* p) { return get(p).time; },
+			[](void* p,uint64_t e,GgttSpan status) {
+				auto& w=get(p);
+				assert(w.epoch==e && w.gate && !w.inPin && pinned && installed && held);
+				reenter();
+				if (!w.regs[0x80/4]) w.regs[0x80/4]=status.offset;
+				return true;
+			}};
 	}
 };
 
@@ -96,7 +106,7 @@ void testExeclist(const RcsResources& resources)
 {
 	using Result=RcsExeclist::Result;
 	ModelWindow w;
-	RcsExeclist queue(w.binding());
+	RcsExeclist queue;
 	execlist=&queue;
 	for (unsigned i=0;i<4;++i) {
 		w.reset();
@@ -117,14 +127,29 @@ void testExeclist(const RcsResources& resources)
 			assert(lab.hooks->control(lab.session,N150_LAB_CPU_PUBLISH,&token,sizeof(token))==B_OK);
 			key={bo,token.serial,offset,tag+211,0xab010432+i};
 			const RcsVertexSource src{lab.session,n150_lab_copy_vertex};
-			auto start=[&] { return queue.submit(resources,src,key,i,100); };
+			auto start=[&] { return queue.submit(w.binding(),resources,src,key,i,100); };
+			auto noBinding=w.binding();
+			noBinding.bindStatus=nullptr;
+			assert(queue.submit(noBinding,resources,src,key,i,100)==Result::Rejected && !w.gate);
+			isolate([&] {
+				auto denied=w.binding();
+				denied.bindStatus=[](void* p,uint64_t e,GgttSpan status) {
+					auto& d=ModelWindow::get(p);
+					assert(d.epoch==e && pinned && held && installed);
+					d.regs[0x80/4]=status.offset;
+					return false;
+				};
+				assert(queue.submit(denied,resources,src,key,i,100)==Result::Rejected);
+				assert(!w.regs[0x550/4] && w.gate && installed && held && pinned);
+				assert(queue.close() && w.released && !installed && !held && !pinned);
+			});
 			w.bcs=true;
 			assert(start()==Result::Busy && !w.gate && !held);
 			w.bcs=false;
 			isolate([&] {
 				auto bad=resources;
 				bad.profile.rpcsQualified=false;
-				assert(queue.submit(bad,src,key,i,100)==Result::Rejected);
+				assert(queue.submit(w.binding(),bad,src,key,i,100)==Result::Rejected);
 				assert(queue.close() && !pinned && !held && !w.gate && w.released);
 			});
 			for (unsigned fault=0;fault<11;++fault) isolate([&] {
@@ -225,7 +250,7 @@ void testExeclist(const RcsResources& resources)
 		assert(queue.close() && w.unbindings==tag && w.released && !pinned && !held);
 	}
 	execlist=nullptr;
-	puts("PASS MODEL RCS0 ELSQ: 4 BufferLab draws, 20 posted stores, 8 HWSP events, "
+	puts("PASS MODEL RCS0 ELSQ: 4 BufferLab draws, alternating HWSP, 8 bind refusals, 20 posted stores, 8 HWSP events, "
 		"4096 pixels, 44 publication faults, 88 poll faults, 8 output aliases, 4 mismatches, "
 		"12 detach faults, 4 late PTE changes, 4 DMA retries, synthetic registers and pixels, hw=0");
 }

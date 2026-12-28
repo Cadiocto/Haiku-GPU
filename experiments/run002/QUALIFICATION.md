@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AS · Жизненный цикл страницы статуса RCS0
+
+Модель и сверка Mesa XML PASS. Native, QEMU, физический Live, установленная система NOT_RUN на AS. Тестовые поставщики не доказывают выполнение RCS0.
+
+[Материалы](evidence/TL17-AS/) · [Родитель 2b093bee](https://github.com/Cadiocto/Haiku-GPU/commit/2b093beee32c651c405577e66eb2e6265502e82d)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AR · Диспетчер VLD и проверка MFX AVC
 
 Модель диспетчера с тестовым владельцем PASS, сверка CPU NV12 PASS. Native, QEMU, физический Live, установка для этого изменения NOT_RUN. Ни один кодек VCS не квалифицирован.

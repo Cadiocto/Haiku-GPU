@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AS · Жизненный цикл страницы статуса RCS0
+
+Linux x86_64. bash tests/run002-rcs-window/check.sh и bash tests/run002-rcs-mesa/check.sh "$H/mesa" завершились с rc 0. Проверены привязка HWS и обратное освобождение. Устранено повторное принятие старого тега при смене страницы. Сверены 71 команда и 330 слов.
+
+[Материалы](experiments/run002/evidence/TL17-AS/) · [Родитель 2b093bee](https://github.com/Cadiocto/Haiku-GPU/commit/2b093beee32c651c405577e66eb2e6265502e82d)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AR · Диспетчер VLD и проверка MFX AVC
 
 Linux x86_64. Для ошибки put_module воспроизведено повторное освобождение, rc 134. После исправления ASAN_OPTIONS=detect_leaks=0 RUN002_AVC_ASAN=1 bash experiments/run002/media/test-avc-idr.sh "$H/libva" --host-ffmpeg7 "$H/ff-sdk" с N150_INTEL_MFX, rc 0. Все 85 команд, 1005 слов совпали с конструкторами Intel 24.4.4. Исправлен DW14 при POC type 2.

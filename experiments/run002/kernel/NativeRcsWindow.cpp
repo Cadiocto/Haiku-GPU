@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "NativeRcsWindow.h"
+#include "NativeCache.h"
 
 namespace n150_copy {
 namespace {
@@ -211,5 +212,70 @@ bool NativeRcsWindow::detached(uint64_t epoch)
 {
 	rcs_detail::Transaction lock(fBusy);
 	return lock.acquired && epoch==fTicket.epoch && fDone && quiet() && compare(true);
+}
+
+bool NativeRcsLaunch::exclusive(uint64_t e) const
+{
+	return e==fWindow.fTicket.epoch && fEngine.exclusive(fEngine.cookie,e);
+}
+
+bool NativeRcsLaunch::bind(uint64_t e,GgttSpan status)
+{
+	const auto& t=fWindow.fTicket;
+	return exclusive(e) && sameSpan(status,t.layout.hwsp) && fWindow.live(t.serial)
+		&& fWindow.quiet() && fDma.refreshStatus(e) && exclusive(e)
+		&& fEngine.bind(fEngine.cookie,e,status) && exclusive(e)
+		&& fWindow.live(t.serial) && fDma.refreshStatus(e);
+}
+
+RcsExeclist::Result NativeRcsLaunch::submit(RcsExeclist& queue,const RcsContextProfile& profile,
+	unsigned pat,RcsVertexSource source,RcsBoTicket bo,unsigned variant,int64_t deadline)
+{
+	using Result=RcsExeclist::Result;
+	rcs_detail::Transaction lock(fBusy);
+	if (!lock.acquired || fClaimed) return Result::Busy;
+	const auto& e=fEngine;
+	const auto& t=fWindow.fTicket;
+	const auto& p=fWindow.fDma;
+	const auto& a=fWindow.fAuthority;
+	if (!e.cookie || !e.regs || !e.exclusive || !e.enter || !e.leave || !e.clock
+		|| !e.park || !e.bind || !e.unbind || !fWindow.fValid || !exclusive(t.epoch)
+		|| !fDma.prepared(t.epoch,p) || !a.owns(a.cookie,t,p,false)
+		|| !a.unbound(a.cookie,t) || !exclusive(t.epoch)) return Result::Rejected;
+
+	const RcsResources resources{p.image,p.policy,pat,profile,t.layout.ring,t.layout.context,
+		fWindow.callbacks(),syncPinnedCpuPages};
+	const RcsKernelBinding binding{this,e.regs,p.hwsp,t.layout.hwsp,p.statusDma,
+		[](void* p)->uint64_t {
+			auto& l=self(p);
+			const auto& w=l.fWindow;
+			const auto& t=w.fTicket;
+			const auto& a=w.fAuthority;
+			if (!l.exclusive(t.epoch) || !l.fDma.prepared(t.epoch,w.fDma)
+				|| !a.owns(a.cookie,t,w.fDma,false) || !a.unbound(a.cookie,t)
+				|| !l.exclusive(t.epoch)) return 0;
+			l.fClaimed=true;
+			return t.epoch;
+		},
+		[](void* p,uint64_t e) { return self(p).exclusive(e); },
+		[](void* p,uint64_t e) { const auto& a=self(p).fEngine; return a.enter(a.cookie,e); },
+		[](void* p,uint64_t e) { const auto& a=self(p).fEngine; return a.leave(a.cookie,e); },
+		[](void* p,uint64_t e) { return self(p).fDma.refreshStatus(e); },
+		[](void* p,uint64_t e) { const auto& a=self(p).fEngine; return a.park(a.cookie,e); },
+		[](void* p,uint64_t e) {
+			auto& l=self(p);
+			const auto& a=l.fWindow.fAuthority;
+			return l.exclusive(e) && l.fEngine.unbind(l.fEngine.cookie,e)
+				&& a.unbound(a.cookie,l.fWindow.fTicket) && l.exclusive(e);
+		},
+		[](void* p,uint64_t e) {
+			// A bad vertex capture rejects before stageBound can claim
+			// the DMA backing. Cancel that remaining HWSP hold as well.
+			auto& l=self(p);
+			return l.exclusive(e) && l.fDma.cancel() && l.exclusive(e);
+		},
+		[](void* p) { const auto& a=self(p).fEngine; return a.clock(a.cookie); },
+		[](void* p,uint64_t e,GgttSpan status) { return self(p).bind(e,status); }};
+	return queue.submit(binding,resources,source,bo,variant,deadline);
 }
 }

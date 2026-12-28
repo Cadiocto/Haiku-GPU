@@ -80,7 +80,25 @@ status_t NativeRcsDma::prepare(uint64_t epoch,RcsDmaPlan& out)
 		[](void* p,uint64_t pa,uint64_t& va,bool writable) {
 			return static_cast<NativeRcsDma*>(p)->map(pa,va,writable);
 		}},policy,fStatus.cpu,fStatus.dma};
+	fPlan=out;
 	return B_OK;
+}
+
+bool NativeRcsDma::prepared(uint64_t epoch,const RcsDmaPlan& p)
+{
+	rcs_detail::Transaction lock(fBusy);
+	if (!lock.acquired || fState!=State::Prepared || epoch!=fEpoch || !exclusive())
+		return false;
+	const auto same=[](AddressRestrictions a,AddressRestrictions b) {
+		return a.ranges==b.ranges && a.count==b.count && a.limit==b.limit;
+	};
+	const auto& a=fPlan.image;
+	const auto& b=p.image;
+	return p.hwsp==fStatus.cpu && p.statusDma==fStatus.dma && a.cookie==b.cookie
+		&& a.hold==b.hold && a.drop==b.drop && a.stillUsable==b.stillUsable
+		&& a.mapPinnedPage==b.mapPinnedPage && a.mapPinnedPageAccess==b.mapPinnedPageAccess
+		&& a.seal==b.seal && same(p.policy.host,fPlan.policy.host)
+		&& same(p.policy.device,fPlan.policy.device) && ready();
 }
 
 bool NativeRcsDma::claim()
@@ -152,6 +170,7 @@ bool NativeRcsDma::unwind()
 	if (fArea>=0 && delete_area(fArea)!=B_OK) return false;
 	fArea=-1;
 	fStatus={};
+	fPlan={};
 	fClaimed=false;
 	fState=State::Done;
 	return true;
