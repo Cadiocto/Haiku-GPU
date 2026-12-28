@@ -111,7 +111,10 @@ for unit in CandidateBootExercise.cpp Run002Module.cpp Run002ReportDriver.cpp n1
 	sed -i '1i#define N150_M2_LIVE 1' "$dst/$unit"
 	test "$(grep -Fxc '#define N150_M2_LIVE 1' "$dst/$unit")" -eq 1
 done
-printf 'BCS0_BOOT_PROFILE=M2_FILL_COPY_FILL\n'
+for unit in CandidateM2.cpp CandidateVendorProfile.cpp CandidateBootExercise.cpp Run002Module.cpp Run002ReportDriver.cpp n150-candidate-report.cpp; do
+	sed -i '1i#define N150_TL17_LIVE 1' "$dst/$unit"
+done
+printf 'BCS0_BOOT_PROFILE=TL17_M2_BATCH4\n'
 for unit in CandidateBootExercise.cpp n150-candidate-report.cpp; do
 	sed -i "1i#define N150_TRACE_BUILD \"$source_sha\"" "$dst/$unit"
 done

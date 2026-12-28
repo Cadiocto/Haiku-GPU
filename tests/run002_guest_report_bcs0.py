@@ -77,11 +77,11 @@ print("PASS: strict BCS0 guest-report regression fixtures")
 
 # TL16 must reject the old 20-line report as a substitute for this client.
 build = '0123456789abcdef0123456789abcdef01234567'
-stamp = 'candidate_m2_v1=NOT_RUN build=' + build + '\n'
+stamp = 'candidate_m2_v2=NOT_RUN build=' + build + '\n'
 stamped = base.replace('platform_v1=', stamp + 'platform_v1=')
 assert verify(stamped, build)
 m2_bad = [base, stamped.replace(stamp, stamp*2), stamped.replace(build, build[::-1]),
-          stamped.replace('m2_v1=NOT_RUN', 'm2_v1=valid'), stamped.replace(stamp, stamp + 'm2_job=1\n')]
+          stamped.replace('m2_v2=NOT_RUN', 'm2_v2=valid'), stamped.replace(stamp, stamp + 'm2_job=1\n')]
 m2_bad.extend(sample.replace('platform_v1=', stamp + 'platform_v1=') for sample in bad_cases)
 for sample in m2_bad:
     try:

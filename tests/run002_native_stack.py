@@ -359,8 +359,16 @@ def chain_size(functions, root):
     return chain_sizes(functions)[root][0]
 
 
-def symbol(functions, needle, optional=False):
+def symbol(functions, needle, optional=False, request=None):
     matches = [name for name in functions if needle + "(" in name and "[clone" not in name and "{lambda" not in name]
+    if request and needle.endswith("::prepareBlt"):
+        # Keep the actual ELF symbol as the graph key. Never credit an
+        # edge to the other overload or silently pick the first match.
+        if request not in ("BltRequest", "BltBatch"):
+            raise ValueError(f"unknown BLT route type {request}")
+        signature = f"{needle}(unsigned long, n150_copy::{request} const&, void const*, void*"
+        signature += ", n150_copy::JobTrace const&)" if needle == "CopyJob::prepareBlt" else ")"
+        matches = [fn for fn in matches if fn.split(" [address ")[0] == "n150_copy::" + signature]
     if not matches and optional:
         return None
     if len(matches) != 1:
@@ -368,7 +376,7 @@ def symbol(functions, needle, optional=False):
     return matches[0]
 
 
-def route(modules, names, callbacks, inline=()):
+def route(modules, names, callbacks, inline=(), request=None):
     """Maximum compiled path, permitting a missing wrapper only on a real edge.
 
     A compiler may inline a wrapper even when an out-of-line copy exists.
@@ -380,7 +388,7 @@ def route(modules, names, callbacks, inline=()):
         if name in inline and (index == 0 or index == len(names)-1
                 or name in callbacks or names[index-1][1] in callbacks):
             raise ValueError(f"mandatory stack route point {name}")
-    symbols = [symbol(modules[m], name, name in inline) for m, name in names]
+    symbols = [symbol(modules[m], name, name in inline, request) for m, name in names]
     paths = {len(names)-1: (modules[names[-1][0]][symbols[-1]]["frame"], [])}
     for i in reversed(range(len(names)-1)):
         a, frm = names[i]
@@ -471,7 +479,18 @@ def preimage_edges(platform):
     return result
 
 
-def m2_direct_chain(functions):
+def m2_version(image):
+    marker = b"generic/n150_offscreen_review/candidate_m2/v"
+    records = image.split(marker)[1:]
+    if not records:
+        return 0
+    versions = {s[:2] for s in records}
+    if len(versions) != 1 or not versions <= {b"1\0", b"2\0"}:
+        raise ValueError("mixed or unknown candidate_m2 ABI")
+    return int(versions.pop()[:1])
+
+
+def m2_direct_chain(functions, request="BltRequest"):
     """Count all intervening wrappers, including compiler-generated lambdas.
 
     Only direct, relocation-resolved paths from the sole boot launcher count.
@@ -480,7 +499,7 @@ def m2_direct_chain(functions):
     from functools import lru_cache
 
     launch = symbol(functions, "::launch")
-    target = symbol(functions, "CandidateEngineOwner::prepareBlt")
+    target = symbol(functions, "CandidateEngineOwner::prepareBlt", request=request)
     seal = symbol(functions, "n150_seal_m2")
 
     @lru_cache(maxsize=None)
@@ -558,7 +577,7 @@ def main(root):
     print(f"  open_to_decodeLayout_path={through_decode} bytes")
     check_limit("decodeLayout route", through_decode, total)
     check_limit("openProbe -> probe", total)
-    m2 = b"generic/n150_offscreen_review/candidate_m2/v1\0" in (Path(root) / NAMES[0]).read_bytes()
+    m2 = m2_version((Path(root) / NAMES[0]).read_bytes())
     method = "prepareBlt" if m2 else "prepare"
     prepare = ["CandidateEngineOwner::" + method, "NativeCopySession::" + method, "CopyJob::" + method]
     names = [(0, fn) for fn in prepare] + [
@@ -569,9 +588,23 @@ def main(root):
     if m2:
         opened = route(modules, prefix, {"device_open": "+0x18]"})
         entry = modules[0][symbol(modules[0], "::launch")]["frame"]
-        through_discover = opened - entry + m2_direct_chain(modules[0])
-        through_discover += route(modules, names, {"CopyJob::preflight": ""},
-            {*prepare[1:], "CopyJob::prepareInternal", "NativeGpuMmio::chooseWindow"})
+        requests = ("BltRequest", "BltBatch") if m2 == 2 else ("BltRequest",)
+        sizes = []
+        leaf = symbol(modules[0], names[-1][1])
+        downstream = chain_size(modules[0], leaf) - modules[0][leaf]["frame"]
+        for request in requests:
+            # Pair prefix and suffix of the same overload. A large caller
+            # on one path and a large callee on the other are independent.
+            size = opened - entry + m2_direct_chain(modules[0], request)
+            size += route(modules, names, {"CopyJob::preflight": ""},
+                {*prepare[1:], "CopyJob::prepareInternal", "NativeGpuMmio::chooseWindow"},
+                request=request)
+            if m2 == 2:
+                print(f"  TL17_M2_ROUTE={request} open_to_discover={size} "
+                      f"with_internal_callees={size + downstream} bytes")
+            check_limit(f"device_open -> {request} -> discover", size + downstream)
+            sizes.append(size)
+        through_discover = max(sizes)
         print("  M2_LAUNCH_TO_PREPARE_BLT=PASS M1_REACHABLE=no")
     else:
         through_discover = route(

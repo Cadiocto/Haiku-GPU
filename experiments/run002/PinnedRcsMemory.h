@@ -110,5 +110,68 @@ private:
 	uint32_t fReadback[kGpuPage/sizeof(uint32_t)]{};
 };
 
+// Kernel-only bridge for ONE fixed triangle. The transport must be a resident
+// owner. No userspace callback, raw command or address is accepted. A gate
+// spans BCS exclusion, DMA acquisition, publication and teardown, in order.
+// No device transport is registered by the Live driver until qualified.
+struct RcsDispatch {
+	RcsBoTicket ticket;
+	RcsNativeView view;
+	uint64_t epoch;
+	unsigned variant;
+};
+
+struct RcsObservation {
+	RcsDispatch completed;
+	bool switchedAwayAndIdle, orderedWriteback;
+};
+
+enum class RcsPoll { Pending, Completed, Lost };
+struct RcsTransport {
+	void* cookie;
+	// Zero means contention, with no side effects. Generations never repeat.
+	uint64_t (*acquire)(void*);
+	bool (*exclusive)(void*,uint64_t);
+	// Check the gate at the publication point. Failure may follow a store.
+	bool (*publish)(void*,const RcsDispatch&);
+	// Independently identify a retired submission from the engine timeline.
+	// Keep the record until release, even if visibility is still pending.
+	RcsPoll (*observe)(void*,RcsObservation&);
+	bool (*release)(void*,uint64_t);
+	int64_t (*clock)(void*);
+};
+
+struct RcsResources {
+	DmaOwner dma;
+	CopyMemoryPolicy policy;
+	unsigned pat;
+	RcsContextProfile profile;
+	GgttSpan ring,context;
+	RcsGgttLease ggtt;
+	RcsPageSync sync;
+};
+
+// Allocate off-stack. Keep this object and all providers resident until
+// close() succeeds. Quarantine requires separate hardware recovery.
+class RcsEngineOwner {
+public:
+	enum class Result { Idle, Busy, Rejected, Waiting, Verified, Mismatch, Quarantine };
+	Result start(RcsTransport,const RcsResources&,RcsVertexSource,RcsBoTicket,
+		unsigned variant,int64_t deadline);
+	// Only the Waiting -> Verified transition copies an image to the caller.
+	Result poll(uint32_t (&out)[1024]);
+	bool close();
+private:
+	bool validWindow();
+	bool fBusy=false;
+	Result fState=Result::Idle;
+	RcsTransport fLink{};
+	RcsDispatch fRequest{};
+	RcsPageSync fSync=nullptr;
+	int64_t fLast=0,fDeadline=0;
+	uint64_t fLastEpoch=0;
+	PinnedRcsMemory fImage;
+};
+
 } // namespace n150_copy
 #endif

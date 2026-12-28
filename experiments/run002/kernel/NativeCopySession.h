@@ -23,9 +23,13 @@ public:
 		return fReady && fMmio.managed() && !fMmio.fSearched && fController.queue().beginSeries(count);
 	}
 	bool beginRenewableSeries() {
-		return fReady && fMmio.managed() && !fMmio.fSearched
-			&& fController.queue().beginSeries(kBcsMaxTag,true);
+		if (!fReady || !fMmio.managed() || fMmio.fSearched
+			|| !fController.queue().beginSeries(kBcsMaxTag,true)) return false;
+		// Record native refusals without enabling the boot-exercise clock.
+		fController.traceBoot();
+		return true;
 	}
+	void reportRenderFailure(JobStatus);
 	uint32_t currentTag() const { return fController.queue().currentTag(); }
 	void milestones(uint64_t& visible,uint64_t& descriptor,uint64_t& load) const {
 		visible=fMmio.fVisibleAt;

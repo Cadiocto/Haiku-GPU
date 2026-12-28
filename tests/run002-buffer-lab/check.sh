@@ -16,4 +16,12 @@ build_buffer_lab_test() {
 }
 build_buffer_lab_test control
 build_buffer_lab_test rcs-upload experiments/run002/rcs/RcsStage.cpp
-build_buffer_lab_test rcs-bound experiments/run002/{PinnedRcsMemory,rcs/RcsStage,rcs/RcsContext,GgttReservation,kernel/NativeRcsGgtt}.cpp
+# Link both real driver hooks without colliding module entry points.
+"${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
+	-fno-sanitize-recover=all -Itests/run002-buffer-lab -Itests/run002-mock \
+	-Itests/run002-tiled -Iexperiments/run002 -Iexperiments/run002/render \
+	-Dfind_device=render_find_device -Dpublish_devices=render_publish_devices \
+	-Dinit_driver=render_init_driver -Duninit_driver=render_uninit_driver \
+	-Dinit_hardware=render_init_hardware -Dapi_version=render_api_version \
+	-c experiments/run002/kernel/NativeRenderDriver.cpp -o "$work/render.o"
+build_buffer_lab_test rcs-bound -Itests/run002-tiled "$work/render.o" experiments/run002/{PinnedRcsMemory,rcs/RcsStage,rcs/RcsContext,GgttReservation,kernel/NativeRcsGgtt}.cpp

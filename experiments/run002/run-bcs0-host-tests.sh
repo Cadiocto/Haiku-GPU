@@ -151,4 +151,5 @@ bash tests/run002-probe-stack/check-probe.sh "$work/probe-stack-old" "$PWD"
 bash tests/run002-probe-stack/check-diagnostic-opens.sh
 python3 -W error::SyntaxWarning -B tests/run002-probe-stack/check-route.py
 bash tests/run002-m2-live/check.sh
+bash tests/run002-m2-live/check.sh --tl17
 printf 'CP37D_BCS0_HOST_QUALIFICATION=PASS\n'

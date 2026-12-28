@@ -60,6 +60,8 @@ private:
 struct RenderTimes {
 	uint64_t prepare=0,submit=0,poll=0,proof=0;
 	bool submitted=false;
+	unsigned polls=0,waits=0;
+	uint64_t waitUs=0;
 };
 // Serialized render service only. The caller owns the client buffers up to
 // this synchronous return. No transition can re-submit a published ticket.
@@ -116,9 +118,19 @@ JobStatus renderTransaction(Owner& owner,TransitionClock& clock,uint64_t client,
 		if (stopping() || !observe() || clock.last()>=deadline) return retain();
 		const uint64_t entry=clock.last();
 		if (times && !i) times->poll=entry;
+		if (times) ++times->polls;
 		const auto state=owner.poll(evidence,&entry);
 		if (state==JobStatus::Busy || state==JobStatus::Pending) {
-			if (i!=999) wait();
+			if (i!=999) {
+				if (times) ++times->waits;
+#ifdef __HAIKU__
+				const auto began=times ? system_time() : 0;
+#endif
+				wait();
+#ifdef __HAIKU__
+				if (times) times->waitUs+=system_time()-began;
+#endif
+			}
 			continue;
 		}
 		if (state==JobStatus::Verified || state==JobStatus::Mismatch) {

@@ -93,6 +93,7 @@ status_t run(uint64_t client,const Wire* request,
 		return renderTransaction(*sOwner,sClock,client,blt,source,resultBits,
 			[] { return system_time(); },[] { return gKernelShutdown; },[] { snooze(100); });
 	});
+	if (state!=JobStatus::Verified) sOwner->reportRenderFailure(state);
 	switch (state) {
 		case JobStatus::Verified: return finish(B_OK);
 		case JobStatus::Mismatch: return finish(B_BAD_DATA);

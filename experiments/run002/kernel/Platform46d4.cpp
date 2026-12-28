@@ -114,7 +114,9 @@ bool raw(uint64_t e)
 	TimeScope timer{rawTime};
 #endif
 	if (!e || e!=sEpoch || sPoison || !sDisplay) return false;
-	if (!gKernelShutdown && sGated && sConfirmed) {
+	// Before ARMED a failing table read owns the precise fault code.
+	// Keep the original display/return observations until format is known.
+	if (!gKernelShutdown && sGated && sConfirmed && sStatus.formatKnown) {
 		const auto result=sDisplay->screen(e,N150_SCREEN_AUDIT,false);
 		if (result!=N150_SCREEN_RECOVERY_ONLY) return gateResult(result);
 		gateResult(N150_GATE_LOST);

@@ -15,7 +15,8 @@ if (badJob) {
 	return true;
 }
 assert(rc==B_OK && ledger.outcome==N150_HARDWARE_PASSED && n150_valid_m2(first));
-assert(words==12 && loads==3 && publications==3 && copies==1 && fills==2);
+assert(words==4*kM2Jobs && loads==kM2Jobs && publications==kM2Jobs
+	&& copies==(kM2Jobs==4 ? 3u:1u) && fills==copies+1);
 assert(acquisitions==1 && !references && ggttSet==7 && ggttClear==7);
 assert(!proof.firstFailure && !proof.cleanupStatus && proof.v1.picture==1
 	&& proof.dmaTransition==N150_DMA_RESTORED);
@@ -31,7 +32,7 @@ sidFault=0;
 gN150M2={}; // mutation of the retired producer must not change the report
 n150_seal_m2(first.session,ledger);
 assert(gN150BootM2.snapshot(&second)==B_OK && !memcmp(&first,&second,sizeof(first)));
-for (unsigned i=0;i<3;i++) {
+for (unsigned i=0;i<kM2Jobs;i++) {
 	auto bad=first;
 	bad.data.jobs[i].tag=0;
 	assert(!n150_valid_m2(bad));

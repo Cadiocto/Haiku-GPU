@@ -227,6 +227,9 @@ bool DesktopQueue::tryBlt(Surface logical,Surface front,unsigned rotation,uint64
 		if (!fProbesLeft || (fLastProbe>=0 && nowUs-fLastProbe<1000000)) return false;
 		--fProbesLeft;
 		fLastProbe=nowUs;
+		// Reuse a verified readback only inside this locked draw.
+		if (fRenderer.fUpload==TiledRenderer::Upload::Reuse)
+			fRenderer.fUpload=TiledRenderer::Upload::Packed;
 		if (!fRenderer.openDevice(true)) return false;
 	}
 	fGeneration=generation;

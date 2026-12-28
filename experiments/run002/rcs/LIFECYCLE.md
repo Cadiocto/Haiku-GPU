@@ -204,3 +204,36 @@ GL context waits on the producer's flushed fence and checks all 64
 readbacks including the margins. These observations cover software GL on
 the host. Iris still needs a compatible kernel interface, independently
 observed RCS retirement and comparison of a hardware-rendered image.
+
+## TL17 kernel ownership and presentation controls
+
+`RcsEngineOwner` serializes one fixed draw. The owner takes a shared-engine
+gate before pinning and keeps it through GGTT restoration and DMA teardown.
+A busy BCS owner prevents acquisition. The kernel transport must keep the
+same gate exclusive throughout publication, and supply its own monotonic
+generation, clock, observed completion and ordered writeback. It must bind
+the engine timeline to the retained submission and keep that record available
+until release. The receipt and the 32×32 target provide separate evidence.
+An ambiguous store, expired deadline, lost gate, stale context, changed ticket
+or unprovable visibility leaves the resources pinned. There is no inferred
+retirement or automatic reset. Call close after pre-arm refusal or definitive
+retirement, retrying partial teardown with the same resident owner.
+
+The last DMA lease check now runs before the final immutable image and
+context validation. An old callback could change a private PTE after the
+image had already been accepted. The fixed path rejects a changed PTE,
+ring, target and receipt, including receipt padding.
+
+The kernel may capture the fixed vertices from a retained render session
+using `n150_render_vertex_serial` and `n150_render_copy_vertex`. A serial
+is invalidated on writes and even uncertain BLTs. Capture checks ownership
+and bounds under the session mutex. Only the 48-byte snapshot enters the
+private image. No new public render ioctl or arbitrary command is exposed.
+
+The BufferLab suite exercises both actual driver hooks, a modeled shared
+gate and a synthetic engine timeline. Its image writes and observations
+are test fixtures. No RCS MMIO publication or physical CSB reader is
+registered. The Mesa control uses a third, unshared context for isolation
+and copies the verified shared PBO through a texture into a second pbuffer.
+The software path checks all pixels and margins in both orientations. No
+Iris loader, hardware renderer, native window or physical scanout was tested.

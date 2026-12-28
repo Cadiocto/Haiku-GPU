@@ -47,7 +47,7 @@ struct PrepareDiagnostic {
 			&& o.epoch && o.serial && o.count==1 && o.index[0]==w.selected
 			&& o.inventory==w.inventory && o.eligible==w.eligible
 			&& o.remainingUs && o.remainingUs<=400000 && o.until>o.remainingUs
-			&& (expected==1 || expected==3) && r.loads==expected && r.restored==7 && r.index==w.selected
+			&& (expected==1 || expected==3 || expected==4) && r.loads==expected && r.restored==7 && r.index==w.selected
 			&& r.limit==limit && r.index<limit && limit<=511;
 	}
 };

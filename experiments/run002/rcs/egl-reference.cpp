@@ -103,6 +103,41 @@ bool match(const uint32_t* pixels,unsigned variant)
 // outside the 32x32 rectangle and both sides of every scanline.
 constexpr unsigned stride=4800/4, rows=34, left=73;
 constexpr uint32_t untouched=0x5c33a176;
+// A second pbuffer with margins. No native window or physical presentation.
+void presentPbuffer(GLuint pack,const uint32_t (&pixels)[1024],bool flip)
+{
+	GLuint texture=0,framebuffer=0;
+	glGenTextures(1,&texture);
+	glBindTexture(GL_TEXTURE_2D,texture);
+	glBindBuffer(GL_PIXEL_UNPACK_BUFFER,pack);
+	glPixelStorei(GL_UNPACK_ROW_LENGTH,stride);
+	glPixelStorei(GL_UNPACK_SKIP_ROWS,1);
+	glPixelStorei(GL_UNPACK_SKIP_PIXELS,left);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,32,32,0,GL_BGRA,GL_UNSIGNED_BYTE,nullptr);
+	glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
+	glGenFramebuffers(1,&framebuffer);
+	glBindFramebuffer(GL_READ_FRAMEBUFFER,framebuffer);
+	glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,texture,0);
+	require(glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,
+		"shared pack to presentation texture");
+	glDisable(GL_DITHER);
+	glClearColor(0,0,0,1);
+	glClear(GL_COLOR_BUFFER_BIT);
+	glBlitFramebuffer(0,0,32,32,11,flip?50:18,43,flip?18:50,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+	glBindFramebuffer(GL_READ_FRAMEBUFFER,0);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
+	uint32_t canvas[64][96];
+	glReadPixels(0,0,96,64,GL_BGRA,GL_UNSIGNED_BYTE,canvas);
+	for (int y=0;y<64;++y) for (int x=0;x<96;++x) {
+		const bool inside=x>=11 && x<43 && y>=18 && y<50;
+		const auto expected=inside ? pixels[(flip ? 49-y : y-18)*32+x-11]:0xff000000u;
+		require(canvas[y][x]==expected,"presentation pixel or margin");
+	}
+	glDeleteFramebuffers(1,&framebuffer);
+	glDeleteTextures(1,&texture);
+	require(glGetError()==GL_NO_ERROR,"present and release GL resources");
+}
+
 struct Readback {
 	GLuint buffer=0;
 	GLsync fence=nullptr;
@@ -159,6 +194,7 @@ struct Readback {
 		require(checkRcsPixels(pixels,1024,variant,nonce,{})==RcsCheck::Pending,
 			"GLsync cannot retire a native RCS job");
 		require(glUnmapBuffer(GL_PIXEL_PACK_BUFFER)==GL_TRUE,"unmap");
+		presentPbuffer(buffer,pixels,(sequence&4)!=0);
 		glDeleteSync(fence);
 		fence=nullptr;
 		require(glGetError()==GL_NO_ERROR,"retire readback");
@@ -186,7 +222,11 @@ int main()
 		&& eglMakeCurrent(display,surface,surface,ctx),"current");
 	checkAdapter(display);
 	EGLContext reader=eglCreateContext(display,config,ctx,profile);
-	require(reader!=EGL_NO_CONTEXT,"shared readback context");
+	EGLContext isolated=eglCreateContext(display,config,EGL_NO_CONTEXT,profile);
+	const EGLint outputSize[]={EGL_WIDTH,96,EGL_HEIGHT,64,EGL_NONE};
+	EGLSurface output=eglCreatePbufferSurface(display,config,outputSize);
+	require(reader!=EGL_NO_CONTEXT && isolated!=EGL_NO_CONTEXT && output!=EGL_NO_SURFACE,
+		"shared reader, independent context and second drawable");
 	const auto* renderer=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
 	std::printf("EGL %d.%d renderer=%s OpenGL=%s\n",major,minor,renderer,glGetString(GL_VERSION));
 
@@ -233,9 +273,14 @@ int main()
 		if (!slot.fence) return;
 		// Waiting from another context cannot flush the producer for us.
 		glFlush();
-		require(eglMakeCurrent(display,surface,surface,reader),"switch to reader");
+		require(eglMakeCurrent(display,output,output,isolated),"isolated context");
+		require(!glIsBuffer(slot.buffer) && !glIsProgram(program),"reject foreign objects");
+		glUseProgram(program);
+		require(glGetError()==GL_INVALID_VALUE,"reject unshared program");
+		require(eglMakeCurrent(display,output,output,reader),"switch to reader");
 		require(glIsSync(slot.fence) && glIsBuffer(slot.buffer),"shared fence and pack buffer");
 		slot.finish();
+		require(eglSwapBuffers(display,output),"pbuffer swap");
 		++completed;
 		require(eglMakeCurrent(display,surface,surface,ctx),"restore producer");
 	};
@@ -279,9 +324,12 @@ int main()
 	glDeleteProgram(program);
 	require(glGetError()==GL_NO_ERROR,"release GL");
 	require(eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
+		&& eglDestroyContext(display,isolated) && eglDestroySurface(display,output)
 		&& eglDestroyContext(display,reader) && eglDestroyContext(display,ctx)
 		&& eglDestroySurface(display,surface)
 		&& eglTerminate(display) && eglReleaseThread(),"release EGL");
+	std::puts("PASS TL17 software EGL: 64 independent context refusals, 64 shared PBO texture "
+		"blits to 96x64 pbuffer with flips and margin checks, no window or GPU");
 	std::puts("PASS TL16 Mesa software device, 3 adapter mismatches rejected, BufferLab CPU v1, "
 		"unknown ABI rejected, 64 shared-context fence waits");
 	std::puts("PASS software GL 64 readbacks pitch 4800 with margins, four RCS vertex sets "

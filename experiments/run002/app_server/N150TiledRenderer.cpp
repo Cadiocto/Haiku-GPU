@@ -63,9 +63,11 @@ bool Surface::valid() const
 // The caller's bitmap is never DMA mapped. Only verified readback is copied
 // to it, and every failed tile is completed via an explicitly counted CPU path.
 struct TiledRenderer::Device {
-	Device(Traffic& stats,Upload policy):traffic(stats),reuse(policy==Upload::Reuse) {}
+	Device(Traffic& stats,Upload policy):traffic(stats),reuse(policy!=Upload::Full),
+		replicate(policy==Upload::Packed) {}
 	Traffic& traffic;
-	const bool reuse;
+	const bool reuse,replicate;
+	bool batches=false;
 	int fd=-1;
 	uint64_t src=0,dst=0;
 	bool usable=false;
@@ -84,8 +86,10 @@ struct TiledRenderer::Device {
 	}
 	bool control() {
 		++traffic.controls;
-		if (command.operation==N150_RENDER_COPY || command.operation==N150_RENDER_FILL)
+		if (command.operation==N150_RENDER_COPY || command.operation==N150_RENDER_FILL) {
 			++traffic.blits;
+			++traffic.packets;
+		}
 		if (command.operation==N150_RENDER_WRITE) traffic.upload+=command.size;
 		if (command.operation==N150_RENDER_READ) traffic.download+=command.size;
 		return ioctl(fd,N150_RENDER_CONTROL,&command,sizeof(command))==0;
@@ -110,6 +114,7 @@ struct TiledRenderer::Device {
 			// A desktop repaint must never initiate device ownership.
 			if (readyOnly) { waiting=true; return false; }
 		} else if (command.backendState!=N150_RENDER_BACKEND_READY) return false;
+		batches=(command.capabilities&N150_RENDER_CAP_BATCH)!=0;
 		if (!allocate(src) || !allocate(dst) || src==dst) return false;
 		usable=true;
 		return true;
@@ -149,6 +154,34 @@ struct TiledRenderer::Device {
 		}
 		return true;
 	}
+	// Verify both entire staging buffers before scattering even one row.
+	bool submitGroup(const n150_render_batch& group,bool copy) {
+		auto* source=inputs[next];
+		if ((copy && !transfer(src,N150_RENDER_WRITE,source,haveSource ? inputs[next^1]:nullptr))
+			|| !transfer(dst,N150_RENDER_WRITE,poison,haveResult ? result:nullptr)) return false;
+		if (group.count==1) {
+			reset(copy ? N150_RENDER_COPY:N150_RENDER_FILL);
+			command.blt=group.jobs[0];
+		} else {
+			reset(N150_RENDER_BATCH);
+			command.version=N150_RENDER_BATCH_VERSION;
+			command.size=sizeof(group);
+			memcpy(command.data,&group,sizeof(group));
+			++traffic.blits;
+			traffic.packets+=group.count;
+		}
+		command.source=copy ? src:0;
+		command.destination=dst;
+		if (!control() || !transfer(dst,N150_RENDER_READ,result)
+			|| memcmp(result,expected,kBytes)
+			|| (copy && !transfer(src,N150_RENDER_READ,source,nullptr,true))) return false;
+		haveResult=true;
+		if (copy) {
+			haveSource=true;
+			next^=1;
+		}
+		return true;
+	}
 	bool run(uint8_t* output,uint32_t outPitch,const uint8_t* input,uint32_t inPitch,
 		uint32_t width,uint32_t height,uint32_t color) {
 		auto* source=inputs[next];
@@ -161,22 +194,12 @@ struct TiledRenderer::Device {
 			paint(expected+at,input ? source+at:nullptr,width,color,255);
 			for (uint32_t i=at;i<at+width*4;++i) poison[i]=expected[i]^0xff;
 		}
-		if ((input && !transfer(src,N150_RENDER_WRITE,source,haveSource ? inputs[next^1]:nullptr))
-			|| !transfer(dst,N150_RENDER_WRITE,poison,haveResult ? result:nullptr)) return false;
-		reset(input ? N150_RENDER_COPY:N150_RENDER_FILL);
-		command.source=input ? src:0;
-		command.destination=dst;
-		command.blt={N150_RENDER_VERSION,input ? N150_RENDER_BLT_COPY:N150_RENDER_BLT_FILL,
+		n150_render_batch group{};
+		group.count=1;
+		group.jobs[0]={N150_RENDER_VERSION,input ? N150_RENDER_BLT_COPY:N150_RENDER_BLT_FILL,
 			N150_RENDER_FORMAT_XRGB8888,width,height,input ? kPitch:0u,kPitch,0,0,
 			input ? kBytes:0u,kBytes,color,0};
-		if (!control() || !transfer(dst,N150_RENDER_READ,result)
-			|| memcmp(result,expected,kBytes)
-			|| (input && !transfer(src,N150_RENDER_READ,source,nullptr,true))) return false;
-		haveResult=true;
-		if (input) {
-			haveSource=true;
-			next^=1;
-		}
+		if (!submitGroup(group,input!=nullptr)) return false;
 		for (uint32_t y=0;y<height;++y)
 			memcpy(output+size_t(y)*outPitch,result+y*kPitch,width*4);
 		return true;
@@ -236,6 +259,121 @@ bool TiledRenderer::composite(Surface d,int32_t dx,int32_t dy,Surface s,Rect r,
 	return draw(d,dx,dy,&s,r,0,opacity,damage);
 }
 
+// Pack independent, clipped operations into contiguous runs on one
+// private 64x32 surface. A colour or operation transition starts a new
+// BLT. A dependency, a full list or a full surface starts a new LOAD.
+bool TiledRenderer::batch(Surface s,const Op* list,size_t length)
+{
+	if (fClosed || !s.valid() || (length && !list)) return false;
+	for (size_t i=0;i<length;++i) {
+		const auto& op=list[i];
+		if (!op.copy && (op.x!=op.from.x || op.y!=op.from.y)) return false;
+	}
+	struct Piece { uint32_t x,y,sx,sy,w,h,at; bool copy; };
+	Piece pieces[64];
+	n150_render_batch group{};
+	unsigned used=0,count=0;
+	bool copy=false;
+	const auto flush=[&]() {
+		if (!count) return;
+		auto& device=*fDevice;
+		auto* input=device.inputs[device.next];
+		memset(input,0x35,kBytes);
+		memset(device.expected,0x6a,kBytes);
+		memset(device.poison,0x6a,kBytes);
+		// Freeze all inputs before committing any destination pixel.
+		for (unsigned i=0;i<count;++i) {
+			const auto& p=pieces[i];
+			if (!p.copy) continue;
+			for (unsigned y=0;y<p.h;++y)
+				memcpy(input+(p.at+y*p.w)*4,pixel(s,p.sx,p.sy+y),p.w*4);
+		}
+		for (unsigned i=0;i<group.count;++i) {
+			const auto& b=group.jobs[i];
+			for (unsigned y=0;y<b.height;++y) {
+				const auto at=b.destinationOffset+y*kPitch;
+				paint(device.expected+at,b.operation==N150_RENDER_BLT_COPY ? input+at:nullptr,
+					b.width,b.color,255);
+				for (unsigned j=at;j<at+b.width*4;++j)
+					device.poison[j]=device.expected[j]^0xff;
+			}
+		}
+		fTraffic.groupedOps+=count;
+		if (device.submitGroup(group,copy)) {
+			++fCounts.verifiedTiles;
+			for (unsigned i=0;i<count;++i) {
+				const auto& p=pieces[i];
+				fCounts.verifiedPixels+=p.w*p.h;
+				for (unsigned y=0;y<p.h;++y)
+					memcpy(pixel(s,p.x,p.y+y),device.result+(p.at+y*p.w)*4,p.w*4);
+			}
+		} else {
+			// Only private surfaces were touched. Discard the uncertain
+			// output, never retry the ioctl, commit each logical op once.
+			++fCounts.backendFailures;
+			for (unsigned i=0;i<count;++i) {
+				const auto& p=pieces[i];
+				for (unsigned y=0;y<p.h;++y)
+					memcpy(pixel(s,p.x,p.y+y),device.expected+(p.at+y*p.w)*4,p.w*4);
+				fCounts.cpuPixels+=p.w*p.h;
+			}
+			++fCounts.cpuTiles;
+			dropDevice();
+		}
+		count=used=0;
+		copy=false;
+		group={};
+	};
+	const auto overlap=[](const Piece& a,bool srcA,const Piece& b,bool srcB) {
+		const uint64_t ax=srcA?a.sx:a.x,ay=srcA?a.sy:a.y;
+		const uint64_t bx=srcB?b.sx:b.x,by=srcB?b.sy:b.y;
+		return ax<bx+b.w && bx<ax+a.w && ay<by+b.h && by<ay+a.h;
+	};
+	for (size_t j=0;j<length;++j) {
+		const auto& op=list[j];
+		Piece p{};
+		p.copy=op.copy;
+		if (!clip(op.x,op.from.x,op.from.width,s.width,s.width,p.x,p.sx,p.w)
+			|| !clip(op.y,op.from.y,op.from.height,s.height,s.height,p.y,p.sy,p.h)) continue;
+		const uint64_t n=uint64_t(p.w)*p.h;
+		const auto kind=op.copy ? N150_RENDER_BLT_COPY:N150_RENDER_BLT_FILL;
+		bool same=false;
+		if (count) {
+			const auto& last=group.jobs[group.count-1];
+			same=kind==last.operation && (op.copy || last.color==op.color);
+			bool barrier=count==64 || (same ? used:((used+63u)&~63u))+n>kWidth*kHeight
+				|| (!same && (!fDevice->batches || group.count==N150_RENDER_MAX_BATCH));
+			for (unsigned i=0;!barrier && i<count;++i) {
+				const auto& prev=pieces[i];
+				barrier=overlap(prev,false,p,false) || (p.copy && overlap(prev,false,p,true))
+					|| (prev.copy && overlap(prev,true,p,false));
+			}
+			if (barrier) { flush(); same=false; }
+		}
+		if (!active() || n>kWidth*kHeight) {
+			if (!draw(s,op.x,op.y,op.copy ? &s:nullptr,op.from,op.color,255,nullptr))
+				return false;
+			continue;
+		}
+		if (!same) {
+			used=(used+63u)&~63u;
+			group.jobs[group.count++]={N150_RENDER_VERSION,kind,N150_RENDER_FORMAT_XRGB8888,
+				0,0,op.copy ? kPitch:0u,kPitch,op.copy ? used*4:0u,used*4,
+				op.copy ? kBytes:0u,kBytes,op.copy ? 0u:op.color,0};
+		}
+		auto& b=group.jobs[group.count-1];
+		p.at=used;
+		pieces[count++]=p;
+		copy=copy || op.copy;
+		used+=uint32_t(n);
+		const auto run=used-b.destinationOffset/4;
+		b.width=std::min(run,kWidth);
+		b.height=(run+kWidth-1)/kWidth;
+	}
+	flush();
+	return true;
+}
+
 bool TiledRenderer::draw(Surface d,int32_t dx,int32_t dy,const Surface* input,Rect r,
 	uint32_t color,uint8_t opacity,ScreenDamage* damage)
 {
@@ -282,6 +420,10 @@ bool TiledRenderer::draw(Surface d,int32_t dx,int32_t dy,const Surface* input,Re
 			sx=sy=0;
 		}
 	}
+	// The previous readback is private to this operation. Only exact
+	// source identity or the same fill can reuse it. Count the replicated
+	// pixels as CPU work, never as commands or fresh GPU evidence.
+	uint32_t lastW=0,lastH=0;
 	for (uint32_t j=0;j<height;) {
 		const auto h=std::min(height-j,kHeight);
 		const auto ty=reverseY ? height-j-h:j;
@@ -292,7 +434,22 @@ bool TiledRenderer::draw(Surface d,int32_t dx,int32_t dy,const Surface* input,Re
 			const auto* src=input ? pixel(s,sx+tx,sy+ty):nullptr;
 			bool verified=false;
 			if (opacity==255 && active()) {
+				bool identical=fDevice->replicate && w==lastW && h==lastH;
+				if (src) for (uint32_t k=0;identical && k<h;++k)
+					identical=!memcmp(src+size_t(k)*s.pitch,fDevice->result+k*kPitch,w*4);
+				if (identical) {
+					for (uint32_t k=0;k<h;++k)
+						memcpy(dst+size_t(k)*d.pitch,fDevice->result+k*kPitch,w*4);
+					++fTraffic.replicatedTiles;
+					fTraffic.replicatedPixels+=w*h;
+					++fCounts.cpuTiles;
+					fCounts.cpuPixels+=w*h;
+					i+=w;
+					continue;
+				}
 				verified=fDevice->run(dst,d.pitch,src,s.pitch,w,h,color);
+				lastW=w;
+				lastH=h;
 				if (!verified) {
 					// Release private slots immediately, leave CPU drawing
 					// available and never retry an uncertain submission.

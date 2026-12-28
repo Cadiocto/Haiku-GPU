@@ -30,7 +30,7 @@ void n150_seal_m2(const n150_capture_session& session,const n150_candidate_resul
 	unsigned empty=0;
 	if (!__atomic_compare_exchange_n(&sReady,&empty,1u,false,__ATOMIC_ACQ_REL,
 			__ATOMIC_ACQUIRE)) return;
-	sRecord.version=1;
+	sRecord.version=kM2Version;
 	sRecord.size=sizeof(sRecord);
 	sRecord.session=session;
 	sRecord.data=gN150M2;

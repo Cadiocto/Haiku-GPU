@@ -193,6 +193,22 @@ JobStatus NativeCopySession::cancel(uint64_t client)
 	if (!fDma.leave(fEpoch,true)) return JobStatus::CleanupPending;
 	return result;
 }
+// The render service has no boot-exercise wrapper. Record the first
+// operational failure while its custody state is still distinguishable.
+// stop() independently reports cleanup and must never mask that cause.
+void NativeCopySession::reportRenderFailure(JobStatus state)
+{
+	if (state==JobStatus::Mismatch)
+		fDma.reportFailure(N150_FAIL_STAGE_GPU_VERIFICATION,N150_FAIL_GPU_DATA_MISMATCH,B_BAD_DATA);
+	else if (state==JobStatus::PublicationUncertain)
+		fDma.reportFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_GPU_SUBMISSION_UNCERTAIN,B_BUSY);
+	else if (state==JobStatus::Quarantine) {
+		const bool outstanding=fMmio.fLoadConfirmed && !fMmio.fSubmit.retired;
+		fDma.reportFailure(N150_FAIL_STAGE_DMA_TRANSITION,outstanding
+			? N150_FAIL_GPU_RETIREMENT_UNCERTAIN : N150_FAIL_REGISTER_TRANSITION_REFUSED,B_BUSY);
+	}
+}
+
 int32_t NativeCopySession::stop()
 {
 	if (!fActive) return B_OK;

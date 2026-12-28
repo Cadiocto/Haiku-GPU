@@ -137,12 +137,13 @@ bool PinnedRcsMemory::armImage(RcsNativeView& out,RcsPageSync sync)
 {
 	if (!fStaged || !fContextReady || fPublished || fLost || !sync || !leasesHeld()
 		|| !sync(fPages,kRcsVmPages) || !leasesHeld()
-		|| !sync(fGlobals,kRcsGlobalPages) || !leasesHeld()) return false;
+		|| !sync(fGlobals,kRcsGlobalPages)) return false;
 	// Sync is not command validation. Inspect the exact private mapping,
 	// executable, untouched output and global image before exposing a view.
-	if (!validateRcsProofImage(fPages,fPat,fVariant,fSequence,fNonce)
-		|| !validateRcsContext(fProfile,fRing,fContext,fGlobals,fPages)
-		|| !leasesHeld()) return false;
+	// A lease check is an external callback and can make a late change
+	// visible. No callback may intervene between validation and arm.
+	if (!leasesHeld() || !validateRcsProofImage(fPages,fPat,fVariant,fSequence,fNonce)
+		|| !validateRcsContext(fProfile,fRing,fContext,fGlobals,fPages)) return false;
 	fPublished=true;
 	out={fPages[0].dma,kRcsBase,fContext.offset};
 	return true;
@@ -268,5 +269,86 @@ int32_t PinnedRcsMemory::clearImage()
 	fRetireSync=nullptr; fResult=RcsCheck::Pending;
 	fPublished=fRetired=fLost=false;
 	return B_OK;
+}
+bool RcsEngineOwner::validWindow()
+{
+	const auto now=fLink.clock(fLink.cookie);
+	if (now<fLast || now>=fDeadline) return false;
+	fLast=now;
+	return fLink.exclusive(fLink.cookie,fRequest.epoch);
+}
+
+RcsEngineOwner::Result RcsEngineOwner::start(RcsTransport link,const RcsResources& r,
+	RcsVertexSource source,RcsBoTicket ticket,unsigned variant,int64_t deadline)
+{
+	rcs_detail::Transaction lock(fBusy);
+	if (!lock.acquired || fState!=Result::Idle) return Result::Busy;
+	if (!link.acquire || !link.exclusive || !link.publish || !link.observe
+		|| !link.release || !link.clock || !r.sync || variant>3 || deadline<=0)
+		return Result::Rejected;
+	const auto now=link.clock(link.cookie);
+	if (now<0 || now>=deadline) return Result::Rejected;
+	const auto epoch=link.acquire(link.cookie);
+	if (!epoch) return Result::Busy;
+	fRequest={ticket,{},epoch,variant};
+	fLink=link;
+	fLast=now;
+	fDeadline=deadline;
+	fSync=r.sync;
+	if (epoch<=fLastEpoch) return fState=Result::Quarantine;
+	fLastEpoch=epoch;
+	// Rejection before arm permits rollback via close(). Once armed,
+	// any ambiguous outcome must retain the gate, VM and pinned pages.
+	if (!validWindow()
+		|| fImage.stageBound(r.dma,r.policy,r.pat,variant,source,ticket)!=B_OK
+		|| !fImage.stageContext(r.profile,r.ring,r.context,r.ggtt,r.sync)
+		|| !validWindow() || !fImage.armBound(ticket,fRequest.view,fSync))
+		return fState=Result::Rejected;
+	if (!link.publish(link.cookie,fRequest)) return fState=Result::Quarantine;
+	return fState=Result::Waiting;
+}
+
+RcsEngineOwner::Result RcsEngineOwner::poll(uint32_t (&out)[1024])
+{
+	rcs_detail::Transaction lock(fBusy);
+	if (!lock.acquired) return Result::Busy;
+	if (fState!=Result::Waiting)
+		return fState==Result::Quarantine ? fState : Result::Rejected;
+	if (!validWindow()) return fState=Result::Quarantine;
+	RcsObservation record{};
+	const auto event=fLink.observe(fLink.cookie,record);
+	if (!validWindow()) return fState=Result::Quarantine;
+	if (event==RcsPoll::Pending) return Result::Waiting;
+	const auto& a=record.completed;
+	const auto& b=fRequest;
+	if (event!=RcsPoll::Completed || a.epoch!=b.epoch || a.variant!=b.variant
+		|| a.ticket.handle!=b.ticket.handle || a.ticket.serial!=b.ticket.serial
+		|| a.ticket.offset!=b.ticket.offset || a.ticket.sequence!=b.ticket.sequence
+		|| a.ticket.nonce!=b.ticket.nonce || a.view.root!=b.view.root
+		|| a.view.batchVa!=b.view.batchVa || a.view.contextGgtt!=b.view.contextGgtt)
+		return fState=Result::Quarantine;
+	const auto result=fImage.retireBound(b.ticket,record.switchedAwayAndIdle,
+		record.orderedWriteback,fSync);
+	if (result==RcsCheck::Pending) return Result::Waiting;
+	if (result==RcsCheck::PixelMismatch) return fState=Result::Mismatch;
+	if (result!=RcsCheck::PixelMatch || !validWindow() || !fImage.readBound(b.ticket,out))
+		return fState=Result::Quarantine;
+	return fState=Result::Verified;
+}
+
+bool RcsEngineOwner::close()
+{
+	rcs_detail::Transaction lock(fBusy);
+	if (!lock.acquired || fState==Result::Waiting || fState==Result::Quarantine)
+		return false;
+	if (fState==Result::Idle) return true;
+	// Do not make the gate available to BCS during partial GGTT teardown.
+	if (!fLink.exclusive(fLink.cookie,fRequest.epoch) || fImage.clear()!=B_OK
+		|| !fLink.release(fLink.cookie,fRequest.epoch)) return false;
+	fRequest={};
+	fLink={};
+	fSync=nullptr;
+	fState=Result::Idle;
+	return true;
 }
 } // namespace n150_copy

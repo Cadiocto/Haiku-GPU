@@ -1417,6 +1417,9 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 	const bool load=offset==0x22550;
 	if (!fWriteStep) fDescriptorAt=fWriteClock;
 	fGtPhase=load ? GtFault::BeforeLoad:GtFault::Sq;
+#ifdef __HAIKU__
+	const auto auditStart=system_time();
+#endif
 	const bool guardedWrite=guarded(false,[&] {
 		auto* regs=static_cast<volatile uint32_t*>(fRegs);
 		if (fManaged) {
@@ -1434,7 +1437,16 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 			fLoadStore=true;
 			fSubmit.attempted=1;
 		}
+#ifdef __HAIKU__
+		const auto storeStart=system_time();
+#endif
 		regs[(offset-kEngine)/4]=value;
+#ifdef __HAIKU__
+		const auto storeEnd=system_time();
+		fStoreUs+=storeEnd-storeStart;
+		fMeterUs+=system_time()-storeEnd;
+		++fAuditWrites;
+#endif
 		++fWriteStep;
 		if (fManaged) {
 			if (load) {
@@ -1462,6 +1474,9 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 		fLoadConfirmed=ok;
 		fSubmit.confirmed=ok;
 	}
+#ifdef __HAIKU__
+	fGuardUs+=system_time()-auditStart;
+#endif
 	if (!ok && fManaged) fSubmit.fail(fLoadStore ? Trace::Posting:where,
 		fLoadStore ? Trace::NoReceipt:Trace::Owner);
 	return ok;
@@ -1563,6 +1578,13 @@ int32_t NativeGpuMmio::dropGt()
 }
 int32_t NativeGpuMmio::closeDevice(bool keepGt)
 {
+#ifdef __HAIKU__
+	if (fAuditWrites) {
+		dprintf("tl17_mmio stores=%llu guarded_us=%llu store_us=%llu meter_us=%llu\n",
+			fAuditWrites,fGuardUs,fStoreUs,fMeterUs);
+		fAuditWrites=fGuardUs=fStoreUs=fMeterUs=0;
+	}
+#endif
 	if (fReserved || fAttemptedExec || fHwsp.retained() || !restoreColdMode()) return B_BUSY;
 	// A failed open may have no live device and no hardware obligation.
 	// Once we installed a private mapping, require a clean final sample

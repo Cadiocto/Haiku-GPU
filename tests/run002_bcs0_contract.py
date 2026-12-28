@@ -230,11 +230,11 @@ assert offline_workflow.index('bash experiments/run002/boot/check-esp.sh') < off
     'bash experiments/run002/boot/check-guest-bcs0.sh') < offline_workflow.index('QEMU_OVMF=PASS')
 assert 'cmp "$RUNNER_TEMP/cp37d-pristine/haiku.hpkg" "$guest/haiku.hpkg"' in offline_workflow
 assert 'DISPOSABLE_COPY_ONLY' in offline_workflow and 'PHYSICAL_GPU=NOT_RUN' in offline_workflow
-assert 'copy_a_b' in cli and 'candidate_m2_v1=valid' in cli and 'n150_valid_m2' in cli
+assert 'copy_a_b' in cli and 'batch4' in cli and 'N150_M2_HEADER' in cli and 'n150_valid_m2' in cli
 assert 'CandidateM2.cpp' in jam and 'CandidateM2.cpp' in source
 assert 'N150_M2_LIVE 1' in source and '&gN150BootM2.info' in module
 assert 'RENKU_N150_READ_M2' in report_driver and 'n150_valid_m2' in report_driver
-assert 'candidate_m2_v1=NOT_RUN' in parser and 'expected_sha' in guest
+assert 'candidate_m2_v2=NOT_RUN' in parser and 'expected_sha' in guest
 assert 'vfio' not in guest.lower() and 'accel=tcg' in guest and '-nic none' in guest
 stage4 = offline_workflow.split("      - name: Stage 4 — exact native BCS0 Jam targets and minimum-anyboot", 1)[1].split("      - name: Stage 5 — native output inventory and RC2 qualification", 1)[0]
 assert '-v "$PWD/os:/src"' in stage4

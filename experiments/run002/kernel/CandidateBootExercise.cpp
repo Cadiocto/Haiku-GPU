@@ -144,19 +144,23 @@ JobStatus verifyPair(Owner& owner,uint64_t client,Pattern p,Check& evidence,
 // Sole boot client. These resident arrays never alias the panel, a caller
 // allocation or DMA. Every row and all untouched bytes have an oracle.
 RenderOutput sOutput;
+#ifdef N150_TL17_LIVE
+// Resident scratch. Do not put an ABI-sized 16-entry list on kernel stack.
+BltBatch sPacked{};
+#endif
 uint8_t sSurface[2][kBacking],sExpected[2][kBacking];
 
 JobStatus verifySeries(CandidateEngineOwner& owner,Check& evidence,
 	bool& submitted,PhaseTimes& times)
 {
-	if (!owner.beginSeries(3)) return JobStatus::Blocked;
+	if (!owner.beginSeries(kM2Jobs)) return JobStatus::Blocked;
 	for (unsigned j=0;j<2;++j)
 		for (unsigned i=0;i<kBacking;++i)
 			sSurface[j][i]=sExpected[j][i]=uint8_t(i*(j ? 19:7)+(j ? 3:1));
 	TransitionClock clock;
 	if (!clock.observe(times.start)) return JobStatus::Blocked;
 	auto& d=gN150M2;
-	for (unsigned i=0;i<3;++i) {
+	for (unsigned i=0;i<kM2Jobs;++i) {
 		const bool copy=i==1;
 		const uint32_t color=i==0 ? 0xff932414u:0xff03a8e1u;
 		const uint32_t offset=copy ? 608:288;
@@ -169,13 +173,35 @@ JobStatus verifySeries(CandidateEngineOwner& owner,Check& evidence,
 		if (!clock.observe(j.start)) return JobStatus::Blocked;
 		if (!i) owner.traceBoot(j.start);
 		RenderTimes t{};
-		const auto state=sOutput.execute(request,source,sSurface[copy ? 1:0],
+		const auto execute=[&](const auto& commands,const void* from,void* to) {
+			return sOutput.execute(commands,from,to,
 			[&](void* target) {
-				return renderTransaction(owner,clock,1,request,source,target,
+				return renderTransaction(owner,clock,1,commands,from,target,
 					[] { return system_time(); },[] { return gKernelShutdown; },
 					[] { snooze(100); },&t);
 			});
+		};
+#ifdef N150_TL17_LIVE
+		if (i==3) {
+			sPacked.count=4;
+			for (uint32_t n=0;n<4;++n) {
+				const auto at=(1+8*n)*256+32;
+				const bool move=n&1;
+				sPacked.jobs[n]={1,move ? 2u:1u,1,32,6,move ? 256u:0u,256,
+					move ? at:0u,at,move ? uint32_t(kBacking):0u,kBacking,
+					move ? 0u:(n ? 0xff67e123u:0xff3271cau),0};
+			}
+		}
+		const auto state=i==3 ? execute(sPacked,sSurface[0],sSurface[1]) :
+#else
+		const auto state=
+#endif
+			execute(request,source,sSurface[copy ? 1:0]);
 		j.readback=uint64_t(system_time());
+#ifdef __HAIKU__
+		dprintf("tl17_poll job=%u polls=%u waits=%u wait_us=%llu\n",
+			i+1,t.polls,t.waits,static_cast<unsigned long long>(t.waitUs));
+#endif
 		j.status=uint32_t(state);
 		j.prepare=t.prepare;
 		j.submit=t.submit;
@@ -196,6 +222,21 @@ JobStatus verifySeries(CandidateEngineOwner& owner,Check& evidence,
 		j.returned=j.readback;
 		if (state!=JobStatus::Verified) return state;
 		if (!clock.observe(j.readback)) return JobStatus::Quarantine;
+#ifdef N150_TL17_LIVE
+		if (i==3) {
+			// Independent oracle for all four regions, including unchanged
+			// bytes outside x=8..39 and the two-row gaps between regions.
+			for (unsigned row=1;row<=30;++row) {
+				if ((row-1)%8>=6) continue;
+				const uint32_t fill=row<8 ? 0xff3271cau:0xff67e123u;
+				const unsigned at=row*256+32;
+				if ((row>=9 && row<=14) || row>=25)
+					memcpy(sExpected[1]+at,sExpected[0]+at,128);
+				else for (unsigned x=0;x<128;x+=4)
+					memcpy(sExpected[1]+at+x,&fill,4);
+			}
+		} else
+#endif
 		for (unsigned y=0;y<22;++y) {
 			const auto p=y*256;
 			if (copy) memcpy(sExpected[1]+offset+p,sExpected[0]+288+p,128);

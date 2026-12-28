@@ -130,3 +130,5 @@ bash tests/run002-buffer-lab/check.sh
 bash tests/run002-tiled/check.sh
 bash tests/run002-m2-desktop/check.sh
 bash tests/run002-m2/check.sh --all
+bash tests/run002-m2-packed/check.sh
+bash experiments/run002/media/test-media-query.sh

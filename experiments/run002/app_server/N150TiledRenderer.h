@@ -55,6 +55,7 @@ struct Counts {
 // never to the address or generation of a borrowed bitmap.
 struct Traffic {
 	uint64_t controls=0,blits=0,upload=0,download=0,reused=0;
+	uint64_t packets=0,groupedOps=0,replicatedTiles=0,replicatedPixels=0;
 };
 
 // One serialized client owns a pair of private render-v1 surfaces. Rendering
@@ -62,7 +63,13 @@ struct Traffic {
 // device requests for this object. Close is terminal and discharges both slots.
 class TiledRenderer {
 public:
-	enum class Upload { Full, Reuse };
+	enum class Upload { Full, Reuse, Packed };
+	struct Op {
+		bool copy;
+		int32_t x,y;
+		Rect from;
+		uint32_t color;
+	};
 	TiledRenderer()=default;
 	explicit TiledRenderer(Upload policy):fUpload(policy) {}
 	~TiledRenderer();
@@ -75,6 +82,10 @@ public:
 	const Counts& counts() const { return fCounts; }
 	const Traffic& traffic() const { return fTraffic; }
 
+	// Exclusive access for the entire synchronous list. The operation
+	// array is immutable and disjoint from the destination. On failure
+	// discard the frame; never replay a potentially completed prefix.
+	bool batch(Surface bitmap,const Op* list,size_t length);
 	bool fill(Surface destination,Rect rect,uint32_t color,ScreenDamage* damage=nullptr);
 	bool copy(Surface destination,int32_t dx,int32_t dy,Surface source,Rect rect,
 		ScreenDamage* damage=nullptr);

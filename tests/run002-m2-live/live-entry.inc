@@ -22,7 +22,7 @@ static int runCases(const char*)
 		assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
 	};
 	for (auto mode:{LegacyValid,InitialStop,LegacyCleared,InitialStopCleared}) run(mode,0);
-	for (unsigned at=1;at<=3;at++) run(LegacyValid,at);
-	puts("PASS M2 boot model: 4 sessions, 12 ordered BLTs, one release per session");
+	for (unsigned at=1;at<=kM2Jobs;at++) run(LegacyValid,at);
+	printf("PASS M2 boot model: 4 sessions, %u ordered BLTs, one release per session\n",kM2Jobs==4 ? 28:12);
 	return 0;
 }

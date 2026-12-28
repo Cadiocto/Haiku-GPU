@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include "RenderAbi.h"
 #include "RenderMediaAbi.h"
+#include "RcsRenderVertex.h"
 #include "NativeRenderService.h"
 #include "CopyPacket.h"
 
@@ -23,6 +24,7 @@ struct Slot {
 	void* cpu;
 	uint32_t bytes,width,height,pitch,format;
 	uint64_t handle;
+	uint64_t writeSerial;
 };
 struct Session {
 	mutex lock;
@@ -42,7 +44,7 @@ status_t release(Slot& slot)
 {
 	if(slot.area<0) return B_OK;
 	const status_t result=delete_area(slot.area);
-	if(result==B_OK) slot={-1,nullptr,0,0,0,0,0,0};
+	if(result==B_OK) slot={-1,nullptr,0,0,0,0,0,0,0};
 	return result;
 }
 Slot* find(Session& session,uint64_t handle)
@@ -75,7 +77,7 @@ status_t allocate(Session& session,n150_render_command& command)
 		memset(cpu,0,N150_RENDER_SURFACE_BYTES);
 		const uint64_t handle=(uint64_t(session.ownerSerial)<<32)|++session.nextHandle;
 		slot={area,cpu,N150_RENDER_SURFACE_BYTES,desc.width,desc.height,
-			desc.destinationPitch,desc.format,handle};
+			desc.destinationPitch,desc.format,handle,0};
 		command.destination=handle;
 		return B_OK;
 	}
@@ -120,6 +122,7 @@ status_t executeBatch(Session& session,const n150_render_command& command)
 	// The service validates every packet including disjointness before ownership.
 	const uint64_t client=nextClient(session);
 	if (!client) return finish(B_BUSY);
+	if(dest->writeSerial<UINT64_MAX) ++dest->writeSerial;
 	return finish(session.service->executeBatch(client,batch,src ? src->cpu : nullptr,dest->cpu));
 }
 
@@ -160,8 +163,10 @@ status_t execute(Session& session,n150_render_command& command)
 		if(command.offset>slot->bytes || command.size>slot->bytes-command.offset)
 			return B_BAD_VALUE;
 		auto* data=static_cast<uint8_t*>(slot->cpu)+command.offset;
-		if(command.operation==N150_RENDER_WRITE) memcpy(data,command.data,command.size);
-		else { memset(command.data,0,sizeof(command.data)); memcpy(command.data,data,command.size); }
+		if(command.operation==N150_RENDER_WRITE) {
+			if(slot->writeSerial<UINT64_MAX) ++slot->writeSerial;
+			memcpy(data,command.data,command.size);
+		} else { memset(command.data,0,sizeof(command.data)); memcpy(command.data,data,command.size); }
 		return B_OK;
 	}
 	if(command.operation!=N150_RENDER_FILL && command.operation!=N150_RENDER_COPY)
@@ -196,6 +201,8 @@ status_t execute(Session& session,n150_render_command& command)
 	}
 	const uint64_t client=nextClient(session);
 	if(!client) return B_BUSY;
+	// Invalidate snapshots before even a potentially failed BLT.
+	if(destination->writeSerial<UINT64_MAX) ++destination->writeSerial;
 	return session.service->execute(client,&command.blt,
 		source ? source->cpu : nullptr,destination->cpu);
 }
@@ -322,6 +329,33 @@ status_t unsupportedWrite(void*,off_t,const void*,size_t* size) { *size=0; retur
 device_hooks sHooks={openRender,closeRender,freeRender,renderControl,unsupportedRead,unsupportedWrite,
 	nullptr,nullptr,nullptr,nullptr};
 }
+uint64_t n150_render_vertex_serial(void* cookie,uint64_t handle)
+{
+	if(!cookie) return 0;
+	auto& session=*static_cast<Session*>(cookie);
+	if(session.team!=team_get_current_team_id()) return 0;
+	mutex_lock(&session.lock);
+	const auto* slot=session.closed ? nullptr : find(session,handle);
+	const uint64_t serial=slot && slot->writeSerial!=UINT64_MAX ? slot->writeSerial:0;
+	mutex_unlock(&session.lock);
+	return serial;
+}
+
+bool n150_render_copy_vertex(void* cookie,uint64_t handle,uint64_t serial,
+	uint32_t offset,uint32_t (&words)[12])
+{
+	if(!cookie || !serial || serial==UINT64_MAX || (offset&3)) return false;
+	auto& session=*static_cast<Session*>(cookie);
+	if(session.team!=team_get_current_team_id()) return false;
+	mutex_lock(&session.lock);
+	const auto* slot=session.closed ? nullptr : find(session,handle);
+	const bool valid=slot && slot->writeSerial==serial && offset<=slot->bytes
+		&& sizeof(words)<=slot->bytes-offset;
+	if(valid) memcpy(words,static_cast<const uint8_t*>(slot->cpu)+offset,sizeof(words));
+	mutex_unlock(&session.lock);
+	return valid;
+}
+
 extern "C" {
 int32 api_version=B_CUR_DRIVER_API_VERSION;
 status_t init_hardware() { return B_OK; }

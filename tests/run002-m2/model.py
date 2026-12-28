@@ -19,7 +19,7 @@ static unsigned references,acquisitions;
 ''')
 s=splice(s,'assert(!directSessionTest);','''if (!strcmp(name,RENKU_N150_RENDER_SERVICE)) {
         if (scenario16==Case16::NoService) return B_ENTRY_NOT_FOUND;
-        ++references;
+        __atomic_add_fetch(&references,1u,__ATOMIC_SEQ_CST);
         *out=&gN150RenderService.info;
         return B_OK;
     }
@@ -29,7 +29,7 @@ s=splice(s,'assert(!directSessionTest);','''if (!strcmp(name,RENKU_N150_RENDER_S
     }
     assert(!directSessionTest);''')
 s=splice(s,'if (sessionChange==ReturnId && publications','''if (!strcmp(name,RENKU_N150_RENDER_SERVICE)) {
-        assert(references); --references; return B_OK;
+        assert(__atomic_fetch_sub(&references,1u,__ATOMIC_SEQ_CST)); return B_OK;
     }
     if (sessionChange==ReturnId && publications''')
 s=splice(s,'static void exposeCompletion(const Pair& job)', '''#include "single.inc"
@@ -69,12 +69,10 @@ s=splice(s,'single(job);\n\texposeCompletion(job);','''single(job);
     exposeCompletion(job);
     // A previous series produced exactly the same CSB hardware tag.
     // Reproduce that receipt, or either stale component, after the new LOAD.
-    if (scenario16==Case16::ReplayReceipt || scenario16==Case16::ReplaySequence)
-        job.hwsp[0x100/4]=publications-2046;
-    if (scenario16==Case16::ReplayReceipt || scenario16==Case16::ReplayNonce) {
-        job.evidence[0]=(publications-2046)*0x9e3779b9u;
-        job.evidence[1]=~job.evidence[0];
-    }
+    const unsigned replay=replayMask(scenario16);
+    if (replay&1) job.hwsp[0x100/4]=publications-2046;
+    if (replay&2) job.evidence[0]=(publications-2046)*0x9e3779b9u;
+    if (replay&4) job.evidence[1]=~((publications-2046)*0x9e3779b9u);
     if (publications==2) {
         auto* csb=reinterpret_cast<uint64_t*>(job.hwsp)+kCsbRingOffset/8;
         switch (scenario16) {

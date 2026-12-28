@@ -5,6 +5,8 @@
 #include "PinnedRcsMemory.h"
 #include "kernel/NativeRcsGgtt.h"
 #include "BufferLabVertex.h"
+#include "RcsRenderVertex.h"
+#include "kernel/NativeRenderService.h"
 #include <sys/wait.h>
 #include <initializer_list>
 
@@ -18,6 +20,19 @@
 using namespace n150_copy;
 using namespace reference_test;
 
+extern "C" device_hooks* render_find_device(const char*);
+status_t get_module(const char* name,module_info** out)
+{
+	assert(!strcmp(name,RENKU_N150_RENDER_SERVICE));
+	static n150_render_service_info service{{RENKU_N150_RENDER_SERVICE,0,nullptr},
+		[](uint64_t,const n150_render_blt*,const void*,void*)->status_t { return B_BUSY; },
+		[](uint32_t*,int32_t*)->status_t { return B_NOT_SUPPORTED; }};
+	*out=&service.info;
+	return B_OK;
+}
+status_t put_module(const char*) { return B_OK; }
+
+
 namespace {
 constexpr unsigned total=kRcsVmPages+kRcsGlobalPages;
 alignas(4096) uint64_t image[total][512];
@@ -30,11 +45,18 @@ bool writeAccess[total];
 // Attempt to re-enter with the same ticket while the producer, DMA owner,
 // GGTT or cache sync provider has control of the pinned image.
 PinnedRcsMemory* holder;
+RcsEngineOwner* running;
 RcsBoTicket activeKey;
 unsigned nested;
 void reenter()
 {
 	++nested;
+	if (running) {
+		uint32_t out[1024]={1};
+		assert(!running->close());
+		assert(running->poll(out)==RcsEngineOwner::Result::Busy && out[0]==1);
+		return;
+	}
 	assert(holder->clear()==B_BUSY && !holder->staged());
 	assert(holder->stage({},{},0,0,1,1)==B_BUSY);
 	assert(holder->stageBound({},{},0,0,{},activeKey)==B_BUSY);
@@ -157,6 +179,211 @@ void simulateFrame(unsigned variant,RcsBoTicket key)
 	const uint32_t receipt[]{key.sequence,~key.sequence,key.nonce,~key.nonce};
 	memcpy(image[kRcsReceiptPage],receipt,sizeof(receipt));
 }
+
+void testOwner(const RcsResources& resources,bool render)
+{
+	using Result=RcsEngineOwner::Result;
+	struct MockTimeline {
+		uint64_t epoch=0;
+		int64_t now=50;
+		bool exclusive=false,bcs=false,refuseRelease=false,loseAck=false;
+		unsigned submits=0;
+		RcsPoll event=RcsPoll::Pending;
+		RcsObservation obs{};
+	};
+	MockTimeline bus;
+	const RcsTransport link{&bus,
+		[](void* p)->uint64_t {
+			auto& b=*static_cast<MockTimeline*>(p);
+			reenter();
+			if (b.exclusive || b.bcs) return 0;
+			b.exclusive=true;
+			return ++b.epoch;
+		},
+		[](void* p,uint64_t epoch) {
+			auto& b=*static_cast<MockTimeline*>(p);
+			return b.exclusive && b.epoch==epoch && !b.bcs;
+		},
+		[](void* p,const RcsDispatch& packet) {
+			reenter();
+			auto& b=*static_cast<MockTimeline*>(p);
+			assert(b.exclusive && !b.bcs && b.epoch==packet.epoch);
+			assert(pinned && held && installed && packet.view.root==device
+				&& packet.view.contextGgtt==0x20000 && packet.view.batchVa==kRcsBase);
+			b.obs={packet,false,false};
+			b.event=RcsPoll::Pending;
+			++b.submits;
+			return !b.loseAck;
+		},
+		[](void* p,RcsObservation& record) {
+			reenter();
+			auto& b=*static_cast<MockTimeline*>(p);
+			record=b.obs;
+			return b.event;
+		},
+		[](void* p,uint64_t epoch) {
+			auto& b=*static_cast<MockTimeline*>(p);
+			reenter();
+			assert(!pinned && !held && !installed && b.exclusive && b.epoch==epoch);
+			if (b.refuseRelease) return false;
+			b.exclusive=false;
+			return true;
+		},
+		[](void* p) { return static_cast<MockTimeline*>(p)->now; }};
+	RcsEngineOwner engine;
+	running=&engine;
+	for (unsigned variant=0;variant<4;++variant) {
+		uint32_t out[1024];
+		for (auto& pixel:out) pixel=0x5ca7a7c5;
+		RcsBoTicket key{};
+		{
+			Lab producer;
+			const auto bo=producer.allocate();
+			assert(producer.write(bo,variant)==B_OK);
+			n150_buffer_cpu_lease token{{N150_LAB_MAP_VERSION,0,bo,0,0,0,0,0},0};
+			assert(producer.hooks->control(producer.session,N150_LAB_CPU_MAP,
+				&token.view,sizeof(token.view))==B_OK);
+			assert(producer.hooks->control(producer.session,N150_LAB_CPU_PUBLISH,
+				&token,sizeof(token))==B_OK);
+			key={bo,token.serial,offset,variant+1,0x33b10007+variant};
+			RcsVertexSource source{producer.session,n150_lab_copy_vertex};
+			auto* hooks=render_find_device("misc/n150_render");
+			void* session=nullptr;
+			uint32_t snapshot[12]{};
+			if (render) {
+				assert(hooks && hooks->open("misc/n150_render",O_RDWR,&session)==B_OK);
+				const auto control=[&](n150_render_command& cmd) {
+					return hooks->control(session,N150_RENDER_CONTROL,&cmd,sizeof(cmd));
+				};
+				n150_render_command alloc{};
+				alloc.version=N150_RENDER_VERSION;
+				alloc.operation=N150_RENDER_ALLOC;
+				alloc.size=N150_RENDER_SURFACE_BYTES;
+				auto& d=alloc.blt;
+				d.version=N150_RENDER_VERSION;
+				d.width=64;
+				d.height=32;
+				d.destinationPitch=256;
+				d.destinationBytes=alloc.size;
+				d.format=N150_RENDER_FORMAT_XRGB8888;
+				assert(control(alloc)==B_OK && alloc.destination);
+				const auto handle=alloc.destination;
+				assert(!n150_render_vertex_serial(session,handle));
+				assert(source.capture(source.cookie,bo,token.serial,offset,snapshot));
+				n150_render_command write{};
+				write.version=N150_RENDER_VERSION;
+				write.operation=N150_RENDER_WRITE;
+				write.destination=handle;
+				write.offset=offset;
+				write.size=sizeof(snapshot);
+				memcpy(write.data,snapshot,sizeof(snapshot));
+				assert(control(write)==B_OK);
+				const auto old=n150_render_vertex_serial(session,handle);
+				assert(old && control(write)==B_OK);
+				assert(!n150_render_copy_vertex(session,handle,old,offset,snapshot));
+				key.handle=handle;
+				key.serial=n150_render_vertex_serial(session,handle);
+				assert(key.serial>old);
+				source={session,n150_render_copy_vertex};
+				assert(!source.capture(session,handle,key.serial,UINT32_MAX-3,snapshot));
+				assert(!source.capture(session,handle,key.serial,offset+1,snapshot));
+				++team;
+				assert(!n150_render_vertex_serial(session,handle));
+				assert(!source.capture(session,handle,key.serial,offset,snapshot));
+				--team;
+			}
+			auto start=[&] { return engine.start(link,resources,source,key,variant,100); };
+			bus.bcs=true;
+			assert(start()==Result::Busy && !bus.exclusive && !pinned);
+			bus.bcs=false;
+			assert(engine.start({},resources,source,key,variant,100)==Result::Rejected);
+			assert(engine.start(link,resources,source,key,variant,50)==Result::Rejected);
+			isolate([&] {
+				auto invalid=resources;
+				invalid.profile.rcs0Primary=false;
+				assert(engine.start(link,invalid,source,key,variant,100)==Result::Rejected);
+				assert(engine.close() && !bus.exclusive && !pinned && !held && !installed);
+			});
+			isolate([&] {
+				bus.loseAck=true;
+				assert(start()==Result::Quarantine && !engine.close());
+				assert(bus.exclusive && pinned && held && installed);
+			});
+			if (variant) isolate([&] {
+				--bus.epoch;
+				assert(start()==Result::Quarantine && !engine.close() && !pinned);
+			});
+			assert(start()==Result::Waiting && start()==Result::Busy && !engine.close());
+			if (render) {
+				assert(hooks->close(session)==B_OK);
+				assert(!source.capture(session,key.handle,key.serial,offset,snapshot));
+				assert(hooks->free(session)==B_OK);
+			}
+			assert(producer.hooks->control(producer.session,N150_LAB_CPU_RELEASE,
+				&token,sizeof(token))==B_OK);
+			assert(producer.drop(bo)==B_OK);
+		}
+		assert(!views && !active && bus.submits==variant+1 && bus.exclusive);
+		simulateFrame(variant,key);
+		assert(engine.poll(out)==Result::Waiting);
+		bus.event=RcsPoll::Completed;
+		assert(engine.poll(out)==Result::Waiting);
+		bus.obs.switchedAwayAndIdle=true;
+		assert(engine.poll(out)==Result::Waiting);
+		bus.obs.orderedWriteback=true;
+		auto& packet=bus.obs.completed;
+		for (unsigned fault=0;fault<17;++fault) isolate([&] {
+			switch (fault) {
+				case 0: ++packet.ticket.handle; break;
+				case 1: ++packet.ticket.serial; break;
+				case 2: packet.ticket.offset-=4; break;
+				case 3: --packet.ticket.sequence; break;
+				case 4: ++packet.ticket.nonce; break;
+				case 5: --packet.epoch; break;
+				case 6: packet.variant^=1; break;
+				case 7: packet.view.root^=kGpuPage; break;
+				case 8: packet.view.batchVa^=kGpuPage; break;
+				case 9: packet.view.contextGgtt^=kGpuPage; break;
+				case 10: bus.event=RcsPoll::Lost; break;
+				case 11: bus.now=100; break;
+				case 12: bus.now=49; break;
+				case 13: bus.bcs=true; break;
+				case 14: failRingSync=true; break;
+				case 15: image[11][0]^=1; break;
+				case 16:
+					image[kRcsReceiptPage][1]^=1;
+					assert(engine.poll(out)==Result::Waiting);
+					bus.now=101;
+					break;
+			}
+			assert(engine.poll(out)==Result::Quarantine && !engine.close());
+			for (auto pixel:out) assert(pixel==0x5ca7a7c5);
+			assert(bus.exclusive && held && pinned && installed);
+		});
+		isolate([&] {
+			image[kRcsTargetPage][0]^=1;
+			assert(engine.poll(out)==Result::Mismatch);
+			for (auto pixel:out) assert(pixel==0x5ca7a7c5);
+			assert(engine.close() && !bus.exclusive);
+		});
+		assert(engine.poll(out)==Result::Verified);
+		assert(!memcmp(out,image[kRcsTargetPage],sizeof(out)));
+		printf("MODEL RCS source=%s variant=%u seq=%u nonce=%08x epoch=%llu matched=1024 hw=0\n",
+			render ? "Render":"BufferLab",variant,key.sequence,key.nonce,(unsigned long long)bus.epoch);
+		assert(engine.poll(out)==Result::Rejected);
+		denyDrop=true;
+		assert(!engine.close() && bus.exclusive && pinned && held && !installed);
+		denyDrop=false;
+		bus.refuseRelease=true;
+		assert(!engine.close() && bus.exclusive && !pinned && !held);
+		bus.refuseRelease=false;
+		assert(engine.close() && engine.close() && !bus.exclusive);
+	}
+	running=nullptr;
+	puts("PASS TL17 RCS owner model: 4 BO submissions, 68 quarantines, 4 lost acknowledgments, "
+		"4 pixel mismatches, BCS exclusion, retry gate after DMA, no GPU");
+}
+
 }
 
 area_id create_area(const char* name,void** out,unsigned where,size_t size,unsigned lock,unsigned flags)
@@ -284,6 +511,15 @@ int main()
 			view={1,1,1};
 			assert(!memory.armBound(bad,view,syncPages) && !view.root && !view.batchVa && !view.contextGgtt);
 		}
+		// Expose one last change from the final owner callback.
+		for (unsigned i=1;i<=6;++i) isolate([&] {
+			leaseChecks=0;
+			interruptAt=3;
+			change=i;
+			assert(!memory.armBound(key,view,syncPages) && leaseChecks==3);
+			assert(!view.root && !view.batchVa && !view.contextGgtt);
+			assert(memory.clear()==B_OK && !pinned && !held && !installed);
+		});
 		assert(memory.armBound(key,view,syncPages) && view.root==device && view.batchVa==kRcsBase);
 		assert(!memory.armBound(key,view,syncPages) && !view.root && !view.batchVa && !view.contextGgtt);
 		auto before=syncs;
@@ -364,4 +600,6 @@ int main()
 	puts("PASS bound RCS host model: 4 BO snapshots across 4K, 33 page permissions, producer close, "
 		"40 stale arm/retire tickets, 17 native GGTT slots, 4 BGRA readbacks, 20 stale read tickets, "
 		"132 output aliases, 92 quarantine cases, no hardware submission");
+	for (bool render:{false,true})
+		testOwner({owner,policy,3,profile,{0x10000,4096},{0x20000,65536},lease,syncPages},render);
 }

@@ -296,7 +296,11 @@ bool n150_copy::confirmBootGrant(const PrepareDiagnostic& d)
 bool n150_copy::confirmSeriesGrant(const PrepareDiagnostic& d)
 {
 	mutex_lock(&sLock);
+#ifdef N150_TL17_LIVE
+	const bool ok=attest(d,4);
+#else
 	const bool ok=attest(d,3);
+#endif
 	mutex_unlock(&sLock);
 	return ok;
 }

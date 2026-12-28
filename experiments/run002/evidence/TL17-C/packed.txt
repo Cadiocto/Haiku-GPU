@@ -1,0 +1,19 @@
+TL17 model 1920x1200 copy mode=baseline submissions=1140 replicated_cpu=0 upload=11681792 download=18677760 wall_ns=7109356377 private_readback=1 full_compare=1 physical=0
+TL17 model 1920x1200 copy mode=packed submissions=304 replicated_cpu=836 upload=4923392 download=4980736 wall_ns=1989808099 private_readback=1 full_compare=1 physical=0
+TL17 model 1920x1200 fill mode=packed submissions=2 replicated_cpu=1138 upload=16384 download=16384 wall_ns=13455115 private_readback=1 full_compare=1 physical=0
+TL17 direct ops=256 submissions=256 packets=256 controls=1410 upload=1581056 download=3145728 cpuTiles=0 wall_ns=1576213243 exact=1
+TL17 packed ops=256 submissions=4 packets=4 controls=28 upload=49152 download=49152 cpuTiles=0 wall_ns=25433650 exact=1
+TL17 piece-limit ops=65 submissions=2 packets=2 controls=9 upload=12288 download=16384 cpuTiles=0 wall_ns=11730301 exact=1
+TL17 pixel-limit ops=2 submissions=2 packets=2 controls=10 upload=16384 download=16384 cpuTiles=0 wall_ns=12803275 exact=1
+TL17 RAW ops=2 submissions=2 packets=2 controls=16 upload=24576 download=32768 cpuTiles=0 wall_ns=11606294 exact=1
+TL17 WAR ops=2 submissions=2 packets=2 controls=16 upload=24576 download=32768 cpuTiles=0 wall_ns=11584853 exact=1
+TL17 WAW ops=2 submissions=2 packets=2 controls=16 upload=24576 download=32768 cpuTiles=0 wall_ns=11756000 exact=1
+TL17 scroll ops=2 submissions=1 packets=1 controls=9 upload=16384 download=16384 cpuTiles=0 wall_ns=6300035 exact=1
+TL17 clip ops=5 submissions=2 packets=2 controls=16 upload=24576 download=32768 cpuTiles=0 wall_ns=11984984 exact=1
+TL17 colors ops=2 submissions=1 packets=2 controls=5 upload=8192 download=8192 cpuTiles=0 wall_ns=5846903 exact=1
+TL17 large-scroll ops=1 submissions=4 packets=4 controls=34 upload=57344 download=65536 cpuTiles=0 wall_ns=24464573 exact=1
+TL17 lost-reply ops=3 submissions=1 packets=1 controls=7 upload=16384 download=0 cpuTiles=2 wall_ns=6426946 exact=1
+TL17 mixed16x2 ops=32 submissions=2 packets=32 controls=15 upload=20480 download=32768 cpuTiles=0 wall_ns=12868383 exact=1
+TL17 mixed-lost ops=32 submissions=1 packets=16 controls=7 upload=16384 download=0 cpuTiles=17 wall_ns=6510010 exact=1
+TL17 PASS CPU-only differential, 32 frames of 64 mixed commands, full output after each frame.
+TL17 PASS invalid inputs, full buffers, padding and guards. Linux model only.

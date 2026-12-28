@@ -639,6 +639,9 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			if [ "${m2_headers-0}:${m2_rows-0}" = 1:3 ]; then
 				[ "$m2_line" = "candidate_m2_v1=valid build=$build sid=$session attempted=3 submitted=3 proved=3 verified=3 pixels=3" ] || return 1
 				loads=3
+			elif [ "${m2_headers-0}:${m2_rows-0}" = 1:4 ]; then
+				[ "$m2_line" = "candidate_m2_v2=valid build=$build sid=$session attempted=4 submitted=4 proved=4 verified=4 pixels=3" ] || return 1
+				loads=4
 			elif [ "${m2_headers-0}:${m2_rows-0}" != 0:0 ]; then
 				return 1
 			fi
@@ -1153,7 +1156,8 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		# individual receipt, timings, SID and SHA against the other files.
 		case "$m2_headers:$m2_rows" in
 			0:0) ;;
-			1:0) case "$m2_line" in 'candidate_m2_v1=NOT_RUN build='*) ;; *) candidate_status=2 ;; esac ;;
+			1:0) case "$m2_line" in 'candidate_m2_v1=NOT_RUN build='*|'candidate_m2_v2=NOT_RUN build='*) ;; *) candidate_status=2 ;; esac ;;
+			1:4) case "$m2_line" in 'candidate_m2_v2=valid build='*) ;; *) candidate_status=2 ;; esac ;;
 			1:3) case "$m2_line" in 'candidate_m2_v1=valid build='*) ;; *) candidate_status=2 ;; esac ;;
 			*) candidate_status=2 ;;
 		esac

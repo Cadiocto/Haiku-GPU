@@ -4,11 +4,18 @@ enum class Case16 {
 	Normal, Before, Client, Long, Desktop, NoService, NoProfile, Shutdown,
 	NoReceipt, OldReceipt, BadPixels, Clock, LostOwner, Restore, BeforeLoad,
 	Live, AfterLoad, StaleTable, LateReceipt, Duplicate, NoCursor, Handoff, NoPeer, Interrupted, Batch, PackedClient,
-	LateSq, LateCsb, DuringRearm, ReplayReceipt, ReplaySequence, ReplayNonce
+	LateSq, LateCsb, DuringRearm,
+	ReplaySequence, ReplayNonce, ReplaySequenceNonce, ReplayComplement,
+	ReplaySequenceComplement, ReplayNonceComplement, ReplayReceipt
 };
 extern Case16 scenario16;
 int m2Client();
 void assertHeld(unsigned loadsExpected);
+inline unsigned replayMask(Case16 c)
+{
+	return c<Case16::ReplaySequence || c>Case16::ReplayReceipt
+		? 0 : unsigned(c)-unsigned(Case16::ReplaySequence)+1;
+}
 inline bool quarantineCase(Case16 c)
 {
 	using C=Case16;

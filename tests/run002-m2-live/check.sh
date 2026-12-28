@@ -13,6 +13,11 @@ cxx=("${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined
     -I"$base" -I"$base/boot" -I"$base/kernel" -I"$base/owner" -I"$base/acpi" -I"$base/pci"
     -Itests/run002-m2 -I"$live" -DN150_M2_LIVE
     '-DN150_TRACE_BUILD="0123456789abcdef0123456789abcdef01234567"')
+case "${1:-}" in
+    --tl17) cxx+=(-DN150_TL17_LIVE) ;;
+    "") ;;
+    *) exit 2 ;;
+esac
 bash tests/run002-panel/run.sh --bridge "$work/panel.so"
 ( cd "$work" && git apply --include=headers/private/kernel/boot/n150_efi_reservations.h - ) < "$base/boot/renku-efi-inventory.patch"
 python3 -B "$live/fixture.py" "$work"
@@ -24,4 +29,4 @@ python3 -B "$live/fixture.py" "$work"
     "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsContext,GgttReservation,BcsPollingBinding}.cpp \
     "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=geteuid -o "$work/flow"
 "$work/flow" 2>&1 | tee "$work/live.log"
-python3 -B "$live/capture.py" "$work/live.log"
+python3 -B "$live/capture.py" "$work/live.log" "$@"

@@ -180,11 +180,11 @@ static bool emitM2(int fd,const n150_candidate_result& ledger,
 	char id[33];
 	n150_session_hex(record.session,id);
 	const auto& d=record.data;
-	printf("candidate_m2_v1=valid build=" N150_TRACE_BUILD " sid=%s "
+	printf(N150_M2_HEADER "=valid build=" N150_TRACE_BUILD " sid=%s "
 		"attempted=%u submitted=%u proved=%u verified=%u pixels=%u\n",
 		id,d.attempted,d.submitted,d.proved,d.verified,d.pixels);
-	static const char* const op[]={"fill_a_x","copy_a_b","fill_a_y"};
-	for (unsigned i=0;i<3;i++) {
+	static const char* const op[]={"fill_a_x","copy_a_b","fill_a_y","batch4"};
+	for (unsigned i=0;i<kM2Jobs;i++) {
 		const auto& j=d.jobs[i];
 		printf("m2_job=%u op=%s status=%u tag=%u start_us=%" PRIu64
 			" prepare_us=%" PRIu64 " submit_us=%" PRIu64 " visible_us=%" PRIu64
@@ -491,7 +491,7 @@ static int inspectLedger(int fd,bool observe)
 		if (terminal && !emitM2(fd,result,bind ? &session : nullptr))
 			return views.reject(result,"snapshot_mismatch","m2");
 		if (haveResult && result.outcome==N150_NOT_RUN)
-			puts("candidate_m2_v1=NOT_RUN build=" N150_TRACE_BUILD);
+			puts(N150_M2_HEADER "=NOT_RUN build=" N150_TRACE_BUILD);
 #endif
 		const int status=views.emit(result,haveResult,watch,bind ? &session : nullptr);
 		return status==0 && !watch.earlyOK ? 3 : status;

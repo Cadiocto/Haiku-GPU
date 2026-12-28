@@ -185,6 +185,9 @@ private:
 	int32_t (*fDetach)(uint64_t,int32_t)=nullptr;
 	bool fClosing=false;
 	unsigned fWriteStep=0;
+#ifdef __HAIKU__
+	unsigned long long fAuditWrites=0,fGuardUs=0,fStoreUs=0,fMeterUs=0;
+#endif
 	BootReceipt fReceipt{};
 	// Only the series path can advance this monotonic frontier.
 	unsigned fPriorLoads=0;

@@ -6,7 +6,15 @@
 // This supplemental copy-only ABI contains no surface, address or executable
 // packet. Fixed order: Fill A with X, Copy A to B, Fill A with Y. Times are
 // monotonic microseconds. A missing measurement on a failure is zero.
+#ifdef N150_TL17_LIVE
+#define RENKU_N150_READ_M2 UINT32_C(0x4e31350b)
+#define N150_M2_HEADER "candidate_m2_v2"
+constexpr unsigned kM2Version=2,kM2Jobs=4;
+#else
 #define RENKU_N150_READ_M2 UINT32_C(0x4e31350a)
+#define N150_M2_HEADER "candidate_m2_v1"
+constexpr unsigned kM2Version=1,kM2Jobs=3;
+#endif
 struct n150_m2_job {
 	uint32_t status,tag;
 	uint64_t start,prepare,submit,visible,descriptor,load,poll,proof,readback,returned;
@@ -14,7 +22,7 @@ struct n150_m2_job {
 
 struct n150_m2_data {
 	uint32_t attempted,submitted,proved,verified,pixels,reserved;
-	n150_m2_job jobs[3];
+	n150_m2_job jobs[kM2Jobs];
 };
 
 struct n150_m2_record {
@@ -24,7 +32,7 @@ struct n150_m2_record {
 	n150_candidate_result ledger;
 };
 static_assert(sizeof(n150_m2_job)==88);
-static_assert(sizeof(n150_m2_record)==376);
+static_assert(sizeof(n150_m2_record)==112+88*kM2Jobs);
 
 // Only the selected, serialized exercise may mutate this state. Seal once,
 // after the terminal screen, ownership and teardown decisions.
@@ -33,13 +41,13 @@ void n150_seal_m2(const n150_capture_session&,const n150_candidate_result&);
 
 inline bool n150_complete_m2(const n150_m2_data& d)
 {
-	if (d.attempted!=3 || d.submitted!=3 || d.proved!=3 || d.verified!=3
+	if (d.attempted!=kM2Jobs || d.submitted!=kM2Jobs || d.proved!=kM2Jobs || d.verified!=kM2Jobs
 		|| d.pixels!=3 || d.reserved) return false;
 	uint64_t floor=1;
-	for (unsigned i=0;i<3;i++) {
+	for (unsigned i=0;i<kM2Jobs;i++) {
 		const auto& j=d.jobs[i];
 		if (j.status!=N150_EXEC_JOB_VERIFIED || !j.tag || j.tag>2046
-			|| (i && j.tag<=d.jobs[i-1].tag)
+			|| j.tag!=i+1
 			|| j.start<floor || j.prepare<j.start || j.submit<j.prepare
 			|| j.visible<j.submit || j.descriptor<j.visible || j.load<j.descriptor
 			|| j.poll<j.load || j.proof<j.poll || j.proof<=j.submit
@@ -53,15 +61,15 @@ inline bool n150_complete_m2(const n150_m2_data& d)
 inline bool n150_valid_m2(const n150_m2_record& r)
 {
 	const auto& d=r.data;
-	if (r.version!=1 || r.size!=sizeof(r) || !n150_valid_session(r.session)
+	if (r.version!=kM2Version || r.size!=sizeof(r) || !n150_valid_session(r.session)
 		|| !n150_valid_outcome(r.ledger) || r.ledger.outcome==N150_RUNNING
-		|| r.ledger.outcome==N150_NOT_RUN || d.attempted>3 || d.submitted>d.attempted
+		|| r.ledger.outcome==N150_NOT_RUN || d.attempted>kM2Jobs || d.submitted>d.attempted
 		|| d.proved>d.submitted || d.verified>d.proved || d.pixels>3
 		|| d.reserved) return false;
 	for (const auto& j:d.jobs)
 		if (j.tag>2046 || j.status>N150_EXEC_JOB_PUBLICATION_UNCERTAIN) return false;
 	// Incomplete attempts remain inspectable on negative outcomes. A clean
-	// ledger without three complete, ordered receipts cannot qualify M2.
+	// ledger without all complete, ordered receipts cannot qualify M2.
 	return r.ledger.outcome!=N150_HARDWARE_PASSED || n150_complete_m2(d);
 }
 #endif

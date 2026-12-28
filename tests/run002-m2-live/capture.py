@@ -15,7 +15,9 @@ parser = runpy.run_path(str(kernel / 'classify-candidate.py'))
 observer = (kernel / 'live-capture-bcs0.sh').read_text()
 build = '0123456789abcdef0123456789abcdef01234567'
 cases = Path(sys.argv[1]).read_text().split('M2_LIVE_MODEL ')[1:]
-assert len(cases) == 7
+tl17 = sys.argv[2:] == ['--tl17']
+jobs = 4 if tl17 else 3
+assert len(cases) == jobs+4
 
 
 def capture(case):
@@ -29,7 +31,7 @@ def capture(case):
     cli = ''.join(line+'\n' for line in lines if line.startswith((
         'submission_v1=', 'platform_v1=', 'platform_v2=', 'platform_v3=', 'cache_policy_v4=',
         'scanout_detail_v1=', 'candidate_execution=')))
-    m2 = ''.join(line+'\n' for line in lines if line.startswith(('candidate_m2_v1=', 'm2_job=')))
+    m2 = ''.join(line+'\n' for line in lines if line.startswith(('candidate_m2_', 'm2_job=')))
     joined, = [line for line in lines if line.startswith('JOIN ')]
     rc = int(joined.partition(' rc=')[2].split()[0])
     state = cli.partition('candidate_execution=')[2].split()[0]
@@ -61,9 +63,9 @@ def capture(case):
             sys.executable, '-B', str(kernel/'classify-candidate.py'),
             str(root/'RENKU-N150-RUN002.txt'), '--early', str(root/'RENKU-N150-EARLY.txt'),
             '--route', str(root/'RENKU-N150-ROUTE.txt'), '--syslog', str(root/'syslog'),
-            '--m2', '--expected-build', build], text=True, capture_output=True, check=True)
+            '--tl17' if tl17 else '--m2', '--expected-build', build], text=True, capture_output=True, check=True)
         measured = [line for line in result.stdout.splitlines() if line.startswith('m2_latency=')]
-        assert len(measured) == (3 if state == 'HARDWARE_PASSED' else 0)
+        assert len(measured) == (jobs if state == 'HARDWARE_PASSED' else 0)
         for value, job in zip(measured, m2.splitlines()[1:]):
             data = dict(item.split('=') for item in value.split())
             original = dict(item.split('=') for item in job.split())
@@ -73,7 +75,7 @@ def capture(case):
 
 
 def validate(bundle, m2=True, sha=build):
-    return parser['validate_session_bundle'](*bundle, m2=m2, expected_build=sha)
+    return parser['validate_session_bundle'](*bundle, m2=m2 and not tl17, tl17=m2 and tl17, expected_build=sha)
 
 
 count = 0
@@ -106,15 +108,15 @@ for case in cases:
         refuse((report.replace('candidate_execution=FAILED','candidate_execution=HARDWARE_PASSED'),
                 early, route, raw))
         continue
-    refuse((report, early, route.replace('load=3 restored=', 'load=1 restored='),
-            raw.replace('load=3 restored=', 'load=1 restored=')))
-    m2 = [x for x in report.splitlines(True) if x.startswith(('candidate_m2_v1=', 'm2_job='))]
-    assert len(m2) == 4
+    refuse((report, early, route.replace(f'load={jobs} restored=', 'load=1 restored='),
+            raw.replace(f'load={jobs} restored=', 'load=1 restored=')))
+    m2 = [x for x in report.splitlines(True) if x.startswith(('candidate_m2_', 'm2_job='))]
+    assert len(m2) == jobs+1
     # Fresh epoch, fixed three commands. A monotone but skipped last tag
     # and an in-order timestamp disagreeing with the kernel are both invalid.
     last=m2[-1]
-    assert ' tag=3 ' in last
-    refuse((report.replace(last,last.replace(' tag=3 ',' tag=4 ')),early,route,raw))
+    assert f' tag={jobs} ' in last
+    refuse((report.replace(last,last.replace(f' tag={jobs} ',f' tag={jobs+1} ')),early,route,raw))
     stamps=dict(item.split('=',1) for item in last.split())
     assert stamps['start_us'] != stamps['prepare_us']
     wrong=last.replace('prepare_us='+stamps['prepare_us'],'prepare_us='+stamps['start_us'])

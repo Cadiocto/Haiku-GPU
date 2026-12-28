@@ -19,6 +19,7 @@ public:
 	int32_t start(DmaRange regs,GgttSpan allowed,NativeWakeProfile wake);
 	bool beginSeries(unsigned count) { return fSession.beginSeries(count); }
 	bool beginRenewableSeries() { return fSession.beginRenewableSeries(); }
+	void reportRenderFailure(JobStatus state) { fSession.reportRenderFailure(state); }
 	uint32_t currentTag() const { return fSession.currentTag(); }
 	void milestones(uint64_t& v,uint64_t& d,uint64_t& l) const { fSession.milestones(v,d,l); }
 	JobStatus prepare(uint64_t client,Pattern);

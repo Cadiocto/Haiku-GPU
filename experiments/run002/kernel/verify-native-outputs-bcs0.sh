@@ -115,12 +115,12 @@ require_string n150_offscreen_review 'gt=%u%02u%08x ctl=%u%02u%08x end'
 require_string n150_offscreen_review 'gt_fault'
 require_string n150-candidate-report 'gt_fault'
 require_string n150-candidate-report "candidate_telemetry=15 build=$source_sha sid="
-require_string n150_offscreen_review 'generic/n150_offscreen_review/candidate_m2/v1'
-require_string n150_run002 'generic/n150_offscreen_review/candidate_m2/v1'
-require_string n150-candidate-report "candidate_m2_v1=valid build=$source_sha sid="
-require_string n150-candidate-report "candidate_m2_v1=NOT_RUN build=$source_sha"
+require_string n150_offscreen_review 'generic/n150_offscreen_review/candidate_m2/v2'
+require_string n150_run002 'generic/n150_offscreen_review/candidate_m2/v2'
+require_string n150-candidate-report "candidate_m2_v2=valid build=$source_sha sid="
+require_string n150-candidate-report "candidate_m2_v2=NOT_RUN build=$source_sha"
 require_string n150-candidate-report 'm2_job='
-for op in fill_a_x copy_a_b fill_a_y; do
+for op in fill_a_x copy_a_b fill_a_y batch4; do
   require_string n150-candidate-report "$op"
 done
 require_string n150_offscreen_review 'n150_submission mode='

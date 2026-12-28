@@ -11,6 +11,8 @@ static Timing timing;
 void betweenJobs();
 #include <unistd.h>
 #include <sys/wait.h>
+#include <thread>
+#include <atomic>
 static int windowWait(unsigned);
 #define usleep windowWait
 #define main stockRenderClient
@@ -66,9 +68,18 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 	const size_t size=va_arg(args,size_t);
 	va_end(args);
 	++timing.calls;
-	const bool blt=c->operation==N150_RENDER_FILL || c->operation==N150_RENDER_COPY;
+	const bool blt=c->operation==N150_RENDER_FILL || c->operation==N150_RENDER_COPY
+		|| c->operation==N150_RENDER_BATCH;
 	const auto began=blt ? timing.now():0;
 	lastStatus=hooks->control(sessions[fd-kFd],op,c,size);
+#ifdef M2_PACKED
+	extern bool tl17LoseReply;
+	if (tl17LoseReply && lastStatus==B_OK && blt) {
+		++timing.failed;
+		tl17LoseReply=false;
+		return -1;
+	}
+#endif
 	if (blt) {
 		if (lastStatus!=B_OK) ++timing.failed;
 		else {
@@ -132,6 +143,38 @@ static int handoff()
 	return 0;
 }
 
+// Keep both real surface owners alive while six peers race through the
+// native hooks. Bypass the test wrapper's shared fd allocator and status
+// variable, neither of which is part of the production driver.
+static void concurrentOpens()
+{
+	void* cookies[6]{};
+	std::thread peers[6];
+	const auto phase=[&](bool opening) {
+		std::atomic<unsigned> ready{0};
+		for (unsigned i=0;i<6;++i) peers[i]=std::thread([&,i] {
+			++ready;
+			while (ready.load()!=6) std::this_thread::yield();
+			if (opening) {
+				assert(hooks->open(RENKU_N150_RENDER_DEVICE+5,O_RDWR,&cookies[i])==B_OK);
+				assert(cookies[i]);
+			} else {
+				assert(hooks->close(cookies[i])==B_OK);
+				assert(hooks->free(cookies[i])==B_OK);
+			}
+		});
+		for (auto& peer:peers) peer.join();
+	};
+	phase(true);
+	void* overflow=nullptr;
+	assert(hooks->open(RENKU_N150_RENDER_DEVICE+5,O_RDWR,&overflow)==B_BUSY && !overflow);
+	assert(gN150RenderService.info.ops(B_MODULE_UNINIT)==B_BUSY);
+	phase(false);
+	assert(gN150RenderService.info.ops(B_MODULE_UNINIT)==B_BUSY);
+	assertHeld(1);
+	printf("PASS concurrent opens=6 retained=2 ninth=busy unload=busy\n");
+}
+
 int m2Client()
 {
 	using C=Case16;
@@ -175,7 +218,7 @@ int m2Client()
 	bool rejected=false;
 	unsigned verified=0;
 	for (unsigned i=0;i<limit;++i) {
-		const bool copy=i==1;
+		const bool copy=i%3==1;
 		const unsigned pitch=256,offset=288,target=608,w=32,h=22;
 		const uint32_t color=i==0?0xff932414u:0xff03a8e1u+i-2;
 		const n150_render_blt req{1,copy?2u:1u,1,w,h,copy?pitch:0,pitch,copy?offset:0,
@@ -185,13 +228,13 @@ int m2Client()
 			// Fork the actual retired owner, never forge a ticket to reach
 			// the boundary. Children must retain all uncertain mappings.
 			for (auto fault:{C::StaleTable,C::LateReceipt,C::LateCsb,C::LateSq,C::NoCursor,
-				C::DuringRearm,C::ReplaySequence,C::ReplayNonce,C::ReplayReceipt}) {
+				C::DuringRearm,C::ReplaySequence,C::ReplayNonce,C::ReplaySequenceNonce,
+				C::ReplayComplement,C::ReplaySequenceComplement,C::ReplayNonceComplement,C::ReplayReceipt}) {
 				const pid_t pid=fork();
 				assert(pid>=0);
 				if (!pid) {
 					scenario16=fault;
-					const bool after=fault==C::ReplayReceipt || fault==C::ReplayNonce
-						|| fault==C::ReplaySequence;
+					const bool after=replayMask(fault)!=0;
 					printf("M2 boundary=%u fault=%u after=%d\n",i+1,unsigned(fault),after);
 					betweenJobs();
 					assert(gN150RenderService.info.ops(B_MODULE_UNINIT)==B_BUSY);
@@ -209,7 +252,7 @@ int m2Client()
 				int status=0;
 				assert(waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status));
 			}
-			printf("PASS boundary=%u pre=6 post=3 retry=blocked cleanup=held\n",i+1);
+			printf("PASS boundary=%u pre=6 post=7 retry=blocked cleanup=held\n",i+1);
 		}
 		const bool ok=draw(fd,copy?N150_RENDER_COPY:N150_RENDER_FILL,copy?a:0,copy?b:a,req);
 		uint32_t state;
@@ -244,6 +287,7 @@ int m2Client()
 		}
 		check();
 		++verified;
+		if (test==C::Normal && !i) concurrentOpens();
 	}
 	if (test==C::Batch) {
 		for (unsigned count : {4u,16u,2u}) {

@@ -27,7 +27,9 @@ for source in "${sources[@]}"; do
     "${cxx[@]}" -c "$source" -o "$work/$(basename "${source%.cpp}").o"
 done
 desktop=()
-if [[ ${1:-} == --desktop || ${1:-} == --all ]]; then
+if [[ ${N150_PACKED_DESKTOP:-0} == 1 ]]; then
+    desktop=(-DM2_SERVICE_DESKTOP -DM2_PACKED "$base/app_server/"{N150TiledRenderer,N150ScreenDamage}.cpp tests/run002-m2-packed/scene.cpp)
+elif [[ ${1:-} == --desktop || ${1:-} == --all ]]; then
     python3 -B tests/run002-m2-desktop/emit.py "$work"
     desktop=(-I"$work" -DM2_SERVICE_DESKTOP "$base/app_server/"{N150TiledRenderer,N150ScreenDamage}.cpp tests/run002-m2-desktop/service.cpp)
 fi

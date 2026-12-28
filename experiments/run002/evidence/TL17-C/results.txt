@@ -1,0 +1,19 @@
+PASS M2 Linux model service runs=4
+PASS M2 Linux model --client runs=4
+PASS M2 Linux model --batch runs=2
+PASS M2 Linux model --faults runs=15
+PASS boundary=2047 pre=6 post=7 retry=blocked cleanup=held
+PASS boundary=4093 pre=6 post=7 retry=blocked cleanup=held
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=24552 loads=6138 published=6138 copy=2046 fill=4092 pte=7/7 released=1 picture=1 dma=3
+PASS M2 Linux model --long runs=1
+PASS M2 Linux model --desktop runs=1
+PASS M2 boot model: 4 sessions, 28 ordered BLTs, one release per session
+PASS M2 ioctl + shell + classifier: 8 modeled boots, 348 corruptions rejected
+PASS M2 boot model: 4 sessions, 12 ordered BLTs, one release per session
+PASS M2 ioctl + shell + classifier: 7 modeled boots, 277 corruptions rejected
+PASS TL17 RCS owner model: 4 BO submissions, 68 quarantines, 4 lost acknowledgments, 4 pixel mismatches, BCS exclusion, retry gate after DMA, no GPU
+PASS TL17 RCS owner model: 4 BO submissions, 68 quarantines, 4 lost acknowledgments, 4 pixel mismatches, BCS exclusion, retry gate after DMA, no GPU
+EGL 1.5 renderer=llvmpipe (LLVM 19.1.7, 256 bits) OpenGL=4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+PASS TL17 software EGL: 64 independent context refusals, 64 shared PBO texture blits to 96x64 pbuffer with flips and margin checks, no window or GPU
+PASS software GL 64 readbacks pitch 4800 with margins, four RCS vertex sets through BufferLab CPU leases, rejected 62 stale and 2 empty tickets, 192 stale-image controls, native RCS pending
+PASS prior fixture 9 first_failure=TABLE_ROUTE_LOST expected=TABLE_ROUTE_LOST failure_stage=prior_table_read expected_stage=prior_table_read result=CLEANUP_PENDING cleanup=-1 retained=1 display=1 power=1 old_views=0 register_views=3 phase=9 format_known=0 selected_aw=2 phase_ok=1 failure_ok=1 publication_ok=1 resources_ok=1\nPASS native provider case 17 (simulated platform)
