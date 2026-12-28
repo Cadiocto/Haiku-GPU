@@ -1,0 +1,118 @@
+RenkuOS/Source 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d, selected headers (Git blob IDs)
+ffeec8ea71742592677083b760517bce01cd032d  headers/config/HaikuConfig.h
+5ef3beb3a0e45fc29eab7a294d0ef73aaa97e67a  headers/config/HaikuVersion.h
+6bec3b5fae281ee0477ca5f952b93185e3bab0be  headers/config/types.h
+ee5e327b5784aba2fde16a78c7bc8ed47606159c  headers/os/BeBuild.h
+8428679c3d17f282b2d241a5413a1159235aa344  headers/os/kernel/OS.h
+29fae21c04c69f0e265b2462efeb09523d75259a  headers/os/storage/StorageDefs.h
+e4fb4ed82b98cc42cfdd49eaf08e87b64b674c94  headers/os/support/Errors.h
+ac2be17a3b33377edb5d7621378801bcad63d818  headers/os/support/SupportDefs.h
+
+Linux x86_64
+g++ (Debian 14.2.0-19) 14.2.0
+PASS Linux -fsyntax-only NativeAreaCheck.cpp -std=c++11
+PASS Linux -fsyntax-only NativeAreaCheck.cpp -std=c++14
+PASS Linux -fsyntax-only NativeAreaCheck.cpp -std=c++17
+
+Mode = RenkuOS calls via Linux mock, UBSan
+8428679c3d17f282b2d241a5413a1159235aa344
+Linux mock OS.h calls. Real fork, SOCK_SEQPACKET, mmap, mprotect.
+PASS N150 area IPC teams=2 generations=2 frames=6 NV12=3 P010=3 storage=1920x1088 crop=1912x1080 GPU=NOT_RUN
+PASS reject port-owner
+PASS reject port-sender
+PASS reject port-uid
+PASS reject port-size
+PASS reject port-code
+PASS reject read-size
+PASS reject session
+PASS reject generation
+PASS reject serial-gap
+PASS reject short-pitch
+PASS reject bad-crop
+PASS reject format
+PASS reject reservation
+PASS reject header
+PASS reject clone-ack
+PASS reject detached-ack
+PASS reject release-ack
+PASS reject lost-release
+PASS reject area-owner
+PASS reject area-size
+PASS reject area-writable
+PASS reject area-executable
+PASS reject clone-writable
+PASS reject clone-error
+PASS reject still-mapped
+ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+IPC driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+PASS IPC clip=h2648 generation=1 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=hevc8 generation=2 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=vp98 generation=3 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=av18 generation=4 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=hevc10 generation=5 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=vp910 generation=6 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=av110 generation=7 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+IPC output=pbuffer frames=112 rejected_messages=0 YUV_bytes=2457600 RGB_pixels=258048000
+PASS IPC processes=2 fences=112 CPU_decode=FFmpeg GL=llvmpipe VCS=NOT_RUN PANEL=NOT_RUN
+
+Mode = RenkuOS calls via Linux mock, ASan + UBSan (detect_leaks=0)
+8428679c3d17f282b2d241a5413a1159235aa344
+Linux mock OS.h calls. Real fork, SOCK_SEQPACKET, mmap, mprotect.
+PASS N150 area IPC teams=2 generations=2 frames=6 NV12=3 P010=3 storage=1920x1088 crop=1912x1080 GPU=NOT_RUN
+PASS reject port-owner
+PASS reject port-sender
+PASS reject port-uid
+PASS reject port-size
+PASS reject port-code
+PASS reject read-size
+PASS reject session
+PASS reject generation
+PASS reject serial-gap
+PASS reject short-pitch
+PASS reject bad-crop
+PASS reject format
+PASS reject reservation
+PASS reject header
+PASS reject clone-ack
+PASS reject detached-ack
+PASS reject release-ack
+PASS reject lost-release
+PASS reject area-owner
+PASS reject area-size
+PASS reject area-writable
+PASS reject area-executable
+PASS reject clone-writable
+PASS reject clone-error
+PASS reject still-mapped
+ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+IPC driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+PASS IPC clip=h2648 generation=1 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=hevc8 generation=2 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=vp98 generation=3 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=av18 generation=4 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=hevc10 generation=5 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=vp910 generation=6 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=av110 generation=7 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+IPC output=pbuffer frames=112 rejected_messages=0 YUV_bytes=2457600 RGB_pixels=258048000
+PASS IPC processes=2 fences=112 CPU_decode=FFmpeg GL=llvmpipe VCS=NOT_RUN PANEL=NOT_RUN
+
+Regression = Linux sealed memfd + SCM_RIGHTS, UBSan
+ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+AVFRAME decoder=h264 frames=16
+AVFRAME decoder=hevc frames=16
+AVFRAME decoder=vp9 frames=16
+AVFRAME decoder=libdav1d frames=16
+AVFRAME decoder=hevc frames=16
+AVFRAME decoder=vp9 frames=16
+AVFRAME decoder=libdav1d frames=16
+PASS IPC controls lost_ack duplicate serial_gap previous_PTS repeated_PTS stale_release
+IPC driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+PASS IPC clip=h2648 generation=1 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=hevc8 generation=2 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=vp98 generation=3 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=av18 generation=4 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=hevc10 generation=5 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=vp910 generation=6 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+PASS IPC clip=av110 generation=7 frames=16 90=8 270=8 fullscreen=4 YUV=EXACT
+IPC output=pbuffer frames=112 rejected_messages=139 YUV_bytes=2457600 RGB_pixels=258048000
+PASS IPC processes=2 fences=112 CPU_decode=FFmpeg GL=llvmpipe VCS=NOT_RUN PANEL=NOT_RUN

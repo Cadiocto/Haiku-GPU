@@ -44,6 +44,7 @@ targets=(
 	libasdrawing.a
 	app_server
 	n150-surface-check
+	n150-area-check
 )
 candidate=$(git -C "$repo" rev-parse HEAD)
 {
@@ -79,7 +80,7 @@ cd generated.x86_64
 jam -n "$@" >component-dryrun.log 2>&1 || { tail -100 component-dryrun.log; exit 1; }
 for unit in NativeRenderService NativeRenderDriver BufferLabDriver CopyJob \
 	Run002Rcs FrameRing NativeFrameArena NativeFrameRoute NativeVtdImage NativeRcsGgtt NativeRcsDma NativeRcsWindow PinnedRcsMemory PinnedAddressSpace PpgttAddressSpace \
-	N150RenderAdapter N150TiledRenderer N150ScreenDamage NativeSurfaceCheck UserRcsImage; do
+	N150RenderAdapter N150TiledRenderer N150ScreenDamage NativeAreaCheck NativeSurfaceCheck UserRcsImage; do
 	grep -Fq "$unit.cpp" component-dryrun.log || { echo "missing dry-run unit $unit"; exit 1; }
 done
 if grep -E 'CandidateBootExercise\.cpp|Run002Module\.cpp|Run002ReportDriver\.cpp|@minimum-anyboot' component-dryrun.log; then

@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AY · Области Haiku и порты для обмена кадрами
+
+Linux x86_64, заголовки RenkuOS. ASAN_OPTIONS=detect_leaks=0 N150_IPC_ASAN=1 bash tests/run002-area-ipc/check.sh "$OS" "$H/ff-sdk", rc 0. Два процесса, шесть кадров 1920×1088, 25 отказов, 7 потоков и 112 кадров с GL. bash experiments/run002/integration/check-host.sh, rc 0. В нативную сборку добавлена цель n150-area-check с проверкой ELF.
+
+[Материалы](experiments/run002/evidence/TL17-AY/) · [Родитель 478d68e5](https://github.com/Cadiocto/Haiku-GPU/commit/478d68e5461c7374603b5b5e94d6bfd86412816c)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AX · Анализ времени показа, задержек и перекрытий
 
 Linux x86_64. TL17_DUMP_BATCHES=1 bash tests/run002-m2-desktop/check.sh "$PINNED_OS" и python3 -B tests/run002-tl17/metrics-test.py --app-log "$LOG", rc 0. Распознаны 240 возвратов, 4410 кадров из сохранённого прогона AN и 4 модельные пары CPU/GPU, 28 противоречий отклонены.

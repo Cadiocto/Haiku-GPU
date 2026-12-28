@@ -28,6 +28,7 @@ KernelStaticLibrary libn150_components.a :
 KernelAddon <driver>n150_render : NativeRenderDriver.cpp ;
 KernelAddon <driver>n150_buffer_lab : BufferLabDriver.cpp ;
 Application n150-render-client : n150-render-client.cpp : libroot.so ;
+Application n150-area-check : NativeAreaCheck.cpp : libroot.so [ TargetLibstdc++ ] ;
 Application n150-buffer-lab-smoke : buffer-lab-smoke.cpp : libbe.so ;
 
 # Link the renderer objects from the actual patched app_server drawing archive.

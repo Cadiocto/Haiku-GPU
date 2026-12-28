@@ -3,7 +3,7 @@
 // on an inherited SOCK_SEQPACKET pair. Metadata and both YUV planes live
 // in the same immutable object. No process-specific addresses or GL names.
 #pragma once
-#include "../PlaneUpload.h"
+#include "../../../../media/Run002PlaneProtocol.h"
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
@@ -13,62 +13,7 @@
 #include <unistd.h>
 
 namespace n150_ipc {
-constexpr uint32_t version=1, nv12=0x3231564e, p010=0x30313050;
 constexpr int seals=F_SEAL_SHRINK|F_SEAL_GROW|F_SEAL_WRITE|F_SEAL_SEAL;
-struct Tag {
-    uint64_t generation,serial,ptsUs;
-    bool equals(const Tag& t) const {
-        return generation==t.generation && serial==t.serial && ptsUs==t.ptsUs;
-    }
-};
-struct Frame {
-    Tag tag;
-    uint32_t abi,format,matrix,bytes;
-    uint32_t width,height,yPitch,uvPitch;
-    uint32_t left,top,right,bottom;
-    uint32_t reserved[6];
-    bool layout(n150_media::LinearSurface& s) const {
-        for (auto v:reserved) if (v) return false;
-        if (abi!=version || !tag.generation || !tag.serial || tag.ptsUs>INT64_MAX
-            || (format!=nv12 && format!=p010) || (matrix!=601 && matrix!=709)
-            || !width || !height || width>4096 || height>4096 || width%2 || height%2
-            || left>=width || right>=width-left || top>=height || bottom>=height-top
-            || yPitch>16384 || uvPitch>16384) return false;
-        const uint64_t uv=sizeof(Frame)+uint64_t(yPitch)*height;
-        if (uv+uint64_t(uvPitch)*(height/2)!=bytes) return false;
-        s={bytes,sizeof(Frame),uv,width,height,yPitch,uvPitch,format==p010};
-        return n150_media::validLinearSurface(s);
-    }
-};
-static_assert(sizeof(Tag)==24 && sizeof(Frame)==96);
-
-// Both ends own independent copies. A socket failure or an uncertain
-// return leaves the slot busy. Generation changes require explicit drain.
-class Order {
-    Tag last{};
-    bool held=false;
-public:
-    bool begin(uint64_t generation) {
-        if (held || !generation || generation!=last.generation+1) return false;
-        last={generation,0,0};
-        return true;
-    }
-    bool take(const Tag& t) {
-        if (held || !last.generation || t.generation!=last.generation
-            || !t.serial || t.serial!=last.serial+1 || t.ptsUs>INT64_MAX
-            || (last.serial && t.ptsUs<=last.ptsUs)) return false;
-        last=t;
-        held=true;
-        return true;
-    }
-    bool release(const Tag& t) {
-        if (!held || !last.equals(t)) return false;
-        held=false;
-        return true;
-    }
-    bool busy() const { return held; }
-    bool owns(const Tag& t) const { return held && t.equals(last); }
-};
 
 inline bool sendObject(int socket,const Frame& frame,int fd)
 {
@@ -165,16 +110,5 @@ public:
     const uint8_t* pixels() const { return data==MAP_FAILED ? nullptr : static_cast<const uint8_t*>(data); }
     const n150_media::LinearSurface& layout() const { return storage; }
     int descriptor() const { return fd; }
-    bool stage(const Order& order,n150_gl::PlaneUpload& upload,n150_gl::VideoView& view) const {
-        view.planes={};
-        view.picture={};
-        if (!pixels() || !order.owns(head.tag) || view.generation!=head.tag.generation) return false;
-        const auto matrix=head.matrix==709 ? n150_media::SdrMatrix::Limited709 :
-            n150_media::SdrMatrix::Limited601;
-        if (!upload.stage(pixels(),head.bytes,storage,matrix,view.planes)) return false;
-        view.picture={int(head.left),int(head.top),int(head.width-head.left-head.right),
-                      int(head.height-head.top-head.bottom)};
-        return true;
-    }
 };
 }

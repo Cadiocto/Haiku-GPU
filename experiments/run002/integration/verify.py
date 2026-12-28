@@ -11,6 +11,7 @@ DRAWING = "libasdrawing.a"
 DRIVERS = {"n150_render": b"misc/n150_render", "n150_buffer_lab": b"misc/n150_buffer_lab"}
 APPS = {"n150-render-client": b"/dev/misc/n150_render",
         "n150-buffer-lab-smoke": b"/dev/misc/n150_buffer_lab",
+        "n150-area-check": b"PASS N150 area IPC",
         "n150-surface-check": b"synthetic RCS images, NV12/P010 queue",
         "app_server": b"/dev/misc/n150_render"}
 

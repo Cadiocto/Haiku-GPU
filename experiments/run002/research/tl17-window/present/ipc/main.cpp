@@ -2,6 +2,13 @@
 // Run the FFmpeg producer and the EGL compositor in separate processes.
 // The oracle reads an independent CLI decode and the final EGL surface.
 #include "FramePublisher.h"
+#include "../PlaneUpload.h"
+#include <cerrno>
+#ifdef N150_TEST_AREAS
+#include "../../../../media/Run002ForkAreas.h"
+#else
+#include "PlaneChannel.h"
+#endif
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -25,6 +32,13 @@ constexpr int W=1920,H=1200;
 constexpr const char* clips[]={"h2648","hevc8","vp98","av18","hevc10","vp910","av110"};
 constexpr unsigned groups=sizeof(clips)/sizeof(clips[0]);
 
+#ifdef N150_TEST_AREAS
+using Channel=area::Endpoint;
+using PlaneObject=area::Object;
+constexpr unsigned expectedRejections=0; // Inject OS faults in the separate component test.
+#else
+using Channel=int;
+constexpr unsigned expectedRejections=139;
 static void testDisconnect()
 {
     int fd[2];
@@ -55,10 +69,14 @@ static void testDisconnect()
     puts("PASS IPC controls lost_ack duplicate serial_gap previous_PTS repeated_PTS stale_release");
 }
 
-void produce(int socket)
+#endif
+
+void produce(const Channel& socket)
 {
     Order order;
+#ifndef N150_TEST_AREAS
     PlaneObject old;
+#endif
     for (unsigned g=1;g<=groups;++g) {
         require(order.begin(g),"producer generation");
         char name[64];
@@ -77,7 +95,12 @@ void produce(int socket)
             invalid=*frame;
             invalid.flags|=AV_FRAME_FLAG_CORRUPT;
             require(!pack(object,&invalid,tag),"corrupt");
-            require(pack(object,frame,tag),"seal decoded frame");
+            require(pack(object,frame,tag),"pack decoded frame");
+#ifdef N150_TEST_AREAS
+            av_frame_unref(frame);
+            require(object.publish(socket,order,system_time()+10000000)
+                && !order.busy() && !order.take(tag),"area publish and release");
+#else
             if (g==1 && !index) require(pack(old,frame,tag),"keep old production");
             av_frame_unref(frame);
             const int fd=object.descriptor();
@@ -106,10 +129,13 @@ void produce(int socket)
             auto stale=ack;
             --stale.serial;
             require(!order.release(stale) && order.release(ack) && !order.release(ack),"ack identity");
+#endif
         };
         require(decodeDesktopClip(name,issue)==16 && !order.busy(),"decode complete");
     }
+#ifndef N150_TEST_AREAS
     require(!close(socket),"producer close");
+#endif
 }
 
 // Compare against a separately decoded compact NV12/P010 stream. The
@@ -146,7 +172,7 @@ void clear(unsigned pixel)
     glClear(GL_COLOR_BUFFER_BIT);
 }
 
-void compose(int socket)
+void compose(const Channel& socket)
 {
     const auto d=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,EGL_DEFAULT_DISPLAY,nullptr);
     require(d && eglInitialize(d,nullptr,nullptr) && eglBindAPI(EGL_OPENGL_API),"EGL");
@@ -189,19 +215,27 @@ void compose(int socket)
         write();
         require(desk.create(reader,W,H),"desktop");
         glDisable(GL_DITHER);
+#ifndef N150_TEST_AREAS
         auto reject=[&] {
             PlaneObject invalid;
             require(!invalid.receive(socket,order) && !invalid.pixels(),"bad frame rejected");
             ++rejected;
         };
         for (unsigned i=0;i<3+(g>1);++i) reject();
+#endif
         for (unsigned i=0;i<16;++i) {
             PlaneObject object;
+#ifdef N150_TEST_AREAS
+            require(object.acquire(socket,order,system_time()+10000000) && order.busy(),"area acquire");
+#else
             require(object.receive(socket,order) && order.busy(),"frame receive");
+#endif
             const auto& f=object.frame();
             ref.read(raw,object,g,i);
             yuv+=ref.bytes.size();
+#ifndef N150_TEST_AREAS
             reject();
+#endif
             require(order.owns(f.tag) && !order.begin(g+1),"retain frame across duplicate");
             const int angle=i%2 ? 270 : 90;
             const int left=300+int(i)*31,span=80+int(i)*5;
@@ -224,13 +258,13 @@ void compose(int socket)
             read();
             VideoView view{};
             view.generation=g-1;
-            require(!object.stage(order,upload,view),"stale upload");
+            require(!stageFrame(object,order,upload,view),"stale upload");
             view.generation=g;
             view.target={0,top,W,height};
             view.visible[0]={0,top,fullscreen?W:left,height};
             view.visible[1]={left+span,top,W-left-span,height};
             view.count=fullscreen ? 1 : 2;
-            require(object.stage(order,upload,view),"Y + UV texture upload");
+            require(stageFrame(object,order,upload,view),"Y + UV texture upload");
             const auto& a=view.picture;
             require(a.x==int(f.left) && a.y==int(f.top) && a.w==int(f.width-f.left-f.right)
                 && a.h==int(f.height-f.top-f.bottom),"crop");
@@ -260,8 +294,13 @@ void compose(int socket)
                 std::this_thread::yield();
             }
             read();
-            require(order.release(f.tag) && !object.stage(order,upload,view),"consumed object");
+#ifdef N150_TEST_AREAS
+            require(object.release(order,f.tag,system_time()+10000000),"area reader release");
+#else
+            require(order.release(f.tag),"consumed object");
             require(send(socket,&f.tag,sizeof(f.tag),MSG_NOSIGNAL)==ssize_t(sizeof(f.tag)),"frame release");
+#endif
+            require(!stageFrame(object,order,upload,view),"consumed object");
             ++total;
         }
         require(fgetc(raw)==EOF && feof(raw) && !ferror(raw) && !fclose(raw),"oracle end");
@@ -272,13 +311,15 @@ void compose(int socket)
         printf("PASS IPC clip=%s generation=%u frames=16 90=8 270=8 fullscreen=4 YUV=EXACT\n",
             clips[g-1],g);
     }
+#ifndef N150_TEST_AREAS
     uint8_t byte=0;
     require(recv(socket,&byte,1,0)==0 && !close(socket),"end of stream");
+#endif
     require(eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
         && eglDestroyContext(d,reader) && eglDestroyContext(d,writer)
         && eglDestroySurface(d,output) && eglDestroySurface(d,scratch)
         && eglTerminate(d) && eglReleaseThread(),"shutdown");
-    require(total==112 && rejected==139 && yuv==2457600,"totals");
+    require(total==112 && rejected==expectedRejections && yuv==2457600,"totals");
     printf("IPC output=pbuffer frames=%u rejected_messages=%u YUV_bytes=%llu RGB_pixels=%u\n",
         total,rejected,static_cast<unsigned long long>(yuv),W*H*total);
 }
@@ -286,6 +327,10 @@ void compose(int socket)
 
 int main()
 {
+#ifdef N150_TEST_AREAS
+    require(n150_ipc::area::runPair([](const Channel& port) { produce(port); return true; },
+        [](const Channel& port) { compose(port); return true; }),"area workers");
+#else
     int pair[2];
     require(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair)==0,"socket pair");
     // Fork before initializing EGL or FFmpeg. Each endpoint exclusively
@@ -302,5 +347,6 @@ int main()
     compose(pair[0]);
     int status=0;
     require(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0,"decoder exit");
+#endif
     puts("PASS IPC processes=2 fences=112 CPU_decode=FFmpeg GL=llvmpipe VCS=NOT_RUN PANEL=NOT_RUN");
 }

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "PlaneChannel.h"
+#include "../../../../media/Run002PlaneProtocol.h"
+#include <cstring>
 #include "../../../../media/Run002VideoConvert.h"
 
 namespace n150_ipc {
-// Software decode -> sealed semiplanar storage. No intermediate RGB.
+// Software decode -> semiplanar storage. No intermediate RGB.
 // The caller supplies PTS in microseconds on the current stream timeline.
-inline bool pack(PlaneObject& object,AVFrame* frame,Tag tag)
+template<class Object>
+bool pack(Object& object,AVFrame* frame,Tag tag)
 {
     if (!frame || frame->hw_frames_ctx || frame->decode_error_flags
         || frame->flags&(AV_FRAME_FLAG_DISCARD|AV_FRAME_FLAG_CORRUPT|AV_FRAME_FLAG_INTERLACED)
