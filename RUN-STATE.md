@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-BG · Live №121 и контроль защиты стека
+
+Live №121 завершён с ошибкой. Для повтора выполнить python3 -B tests/run002-tl17/live-inputs.py os и проверить следующие стадии CI.
+
+[Материалы](experiments/run002/evidence/TL17-BG/) · [Родитель 15b3c6cb](https://github.com/Cadiocto/Haiku-GPU/commit/15b3c6cb5675e1cbfb16283b308b95409be93101)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-BF · Сверка компонентов №18 и запрос семи профилей VA
 
 Live №121 продолжает проверку a983ff87. В следующем запуске обязательны VA-ISO.log и VA-QUERY-ELF.log. Для промежуточного контроля python3 -B experiments/run002/boot/media/query_elf.py "$C" "$SHA".

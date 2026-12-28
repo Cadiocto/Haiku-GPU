@@ -1,0 +1,10 @@
+g++ (Debian 14.2.0-19) 14.2.0
+51f05746ddd3eb22d13d2ac03681a673a55ecf7448c4406b04485cc4c4522ad9  /tmp/renku121-stack.elf
+000000000000a090  0000000d00000007 R_X86_64_JUMP_SLOT     0000000000000000 __stack_chk_fail@GLIBC_2.4 + 0
+    70e4:	cmp    QWORD PTR [rsp],r8
+    70e8:	jne    7091 <n150_media::MediaSession::dispatch(renku_vld_control&, unsigned long)+0x5e1>
+    70ea:	mov    eax,DWORD PTR [rbx+0x4c]
+    70ed:	mov    DWORD PTR [rbx+0x7c],eax
+    70f0:	jmp    6b96 <n150_media::MediaSession::dispatch(renku_vld_control&, unsigned long)+0xe6>
+    70f5:	call   2150 <__stack_chk_fail@plt>
+    70fa:	nop    WORD PTR [rax+rax*1+0x0]

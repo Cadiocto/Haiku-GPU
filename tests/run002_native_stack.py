@@ -238,7 +238,10 @@ def analyse(entry, code, labels, slots, reloc, words):
             if not address:
                 imports.append(symbol_name)
                 outbound = max(outbound, depth + (0 if tail else 8))
-                return
+                # GCC host stack-protector emits a final, non-returning
+                # libc call followed by alignment padding. Require its
+                # exact versioned dynamic relocation, never the PLT label.
+                return not tail and symbol_name == "__stack_chk_fail@GLIBC_2.4"
         if address in labels:
             calls.append((pc, labels[address], depth, tail, kind))
         else:
@@ -275,11 +278,13 @@ def analyse(entry, code, labels, slots, reloc, words):
                 else:
                     if branch and depth:
                         raise ValueError(f"tail transfer with live frame in {name} at {pc:x}")
-                    edge(dest, branch, "direct")
+                    if edge(dest, branch, "direct"):
+                        continue
             elif rip in reloc:
                 if branch and depth:
                     raise ValueError(f"unbalanced tail call in {name}")
-                edge(rip, branch, "got")
+                if edge(rip, branch, "got"):
+                    continue
             else:
                 targets = switch_targets(code, before, pc, args, words) if op == "jmp" else None
                 if targets:

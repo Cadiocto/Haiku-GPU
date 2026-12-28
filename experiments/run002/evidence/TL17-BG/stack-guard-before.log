@@ -1,0 +1,34 @@
+test_both_private_endpoints (__main__.NativeStack.test_both_private_endpoints) ... ok
+test_capture_and_seal_edges (__main__.NativeStack.test_capture_and_seal_edges) ... ok
+test_cfg (__main__.NativeStack.test_cfg) ... ok
+test_cold_and_duplicate_symbols (__main__.NativeStack.test_cold_and_duplicate_symbols) ... ok
+test_dispatch_and_indirect_push (__main__.NativeStack.test_dispatch_and_indirect_push) ... ok
+test_elf (__main__.NativeStack.test_elf) ... ok
+test_join (__main__.NativeStack.test_join) ... ok
+test_joined_kernel_modules (__main__.NativeStack.test_joined_kernel_modules) ... ok
+test_limits_and_recursion (__main__.NativeStack.test_limits_and_recursion) ... ok
+test_reject (__main__.NativeStack.test_reject) ... ok
+test_restore (__main__.NativeStack.test_restore) ... ok
+test_return_abi (__main__.NativeStack.test_return_abi) ... ok
+test_route_wrapper (__main__.NativeStack.test_route_wrapper) ... ok
+test_signed (__main__.NativeStack.test_signed) ... ok
+test_stack_protector_no_return (__main__.NativeStack.test_stack_protector_no_return) ... ERROR
+
+======================================================================
+ERROR: test_stack_protector_no_return (__main__.NativeStack.test_stack_protector_no_return)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/facb67892842/project/tests/run002_native_stack_test.py", line 141, in test_stack_protector_no_return
+    f = check()
+        ^^^^^^^
+  File "/workspace/scratch/facb67892842/project/tests/run002_native_stack_test.py", line 139, in check
+    return audit.analyse(0, code, {0: "caller", 300: "local"},
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/facb67892842/project/tests/run002_native_stack.py", line 296, in analyse
+    raise ValueError(f"unexpected fall-through in {name} at {pc:x}")
+ValueError: unexpected fall-through in caller at 5
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.023s
+
+FAILED (errors=1)

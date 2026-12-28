@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-BG · Live №121 и контроль защиты стека
+
+GitHub 52333700363 остановлен в joined-objects. Повтор CXX с защитой стека в tests/run002-tl17/live-inputs.py дал rc=1 до исправления и rc=0 после. python3 -B tests/run002_native_stack_test.py прошёл 15/15, включая отказы подменённого вызова и неверного перехода.
+
+[Материалы](experiments/run002/evidence/TL17-BG/) · [Родитель 15b3c6cb](https://github.com/Cadiocto/Haiku-GPU/commit/15b3c6cb5675e1cbfb16283b308b95409be93101)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-BF · Сверка компонентов №18 и запрос семи профилей VA
 
 Запуск 52333700327, попытка 1, архив 18064999812, 4942647 байт, SHA-256 e12398ba6fa284eddeaa05189c06d7feb0a53d81623b10d72b60836dc6999b0e. Сборка a983ff879a1ba32b473c983e5f48787da7524d53, дерево 4d92d6b1ebe035f5e6ec76d5259072f1880671f3. Повтор review-components.py, проверка 18 экспортов query_elf.py и ASAN_OPTIONS=detect_leaks=0 N150_QUERY_ASAN=1 bash tests/run002-va-query/check.sh "$SDK" "$VA", rc 0. При отсутствии возможностей не вызываются VLD и рабочий процесс.

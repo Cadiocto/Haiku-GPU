@@ -125,6 +125,32 @@ class NativeStack(unittest.TestCase):
                    "sub rsp,0x20", "mov rsp,rbp", "pop rbp", "ret"])
         self.assertEqual(f["frame"], 8 + 31 + 32)
 
+    def test_stack_protector_no_return(self):
+        # objdump on an Ubuntu-style hardened host DSO. The last call
+        # terminates only this path. Padding has no implied return.
+        symbol = "__stack_chk_fail@GLIBC_2.4"
+        for plt in (True, False):
+            last = ("call", "80 <__stack_chk_fail@plt>", None) if plt else (
+                "call", "QWORD PTR [rip+0x100]", 512)
+            code = {0: ("push", "rbp", None), 1: ("jne", "4", None),
+                    2: ("pop", "rbp", None), 3: ("ret", "", None),
+                    4: last, 5: ("nop", "", None)}
+            def check(sym=symbol, target=0):
+                return audit.analyse(0, code, {0: "caller", 300: "local"},
+                                     {128: 512}, {512: (target, sym)}, None)
+            f = check()
+            self.assertEqual((f["frame"], f["outbound"], f["imports"]), (8, 16, 1))
+            self.assertEqual(f["external"], {symbol})
+            self.assertEqual(set(f["depths"]), set(range(5)))
+            for other in ("returning", "__stack_chk_fail", symbol+"0", "alias_"+symbol):
+                with self.assertRaisesRegex(ValueError, "fall-through"):
+                    check(other)
+            with self.assertRaisesRegex(ValueError, "fall-through"):
+                check(target=300)
+            code[1] = ("jne", "5", None)
+            with self.assertRaisesRegex(ValueError, "fall-through"):
+                check()
+
     def test_reject(self):
         for i in ("mov rsp,rax", "add rsp,rdx", "sub rsp,rcx",
                   "lea rsp,[rbp-0x8]", "and rsp,0xff", "pop rdi", "pop rsp",
