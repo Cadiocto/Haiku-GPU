@@ -1,0 +1,16 @@
+intel_extreme.accelerant 6ba2e02dde047ccac5dee55b73acf85a7b796a5b412feba6409b74a4f2d095f7
+intel_extreme_n150.accelerant 6f279a1acce635da39331988c823aee0a705e9792f02d3ee63207db784820ef4
+n150_offscreen_review 6d5578ab06fe8265a4fabe566765d51214f58197c40876db3ddd594e56db6a58
+::launch() 0000000000027380 13268
+::sExpected 00000000000427a0 16384
+::sSurface 00000000000467a0 16384
+NativeGpuMmio::rearm(unsigned long, unsigned int) 00000000000132c0 716
+NativeGpuMmio::retainResult(unsigned long, unsigned int) 0000000000013590 274
+CALL CopyJob::beginSeries( 288d8
+CALL CandidateEngineOwner::prepareBlt( 2a17c
+CALL CandidateEngineOwner::submit( 2a212
+CALL CandidateEngineOwner::poll( 2a3a7,2a69d
+CALL CandidateEngineOwner::close( 274f6
+CALL n150_seal_m2( 280f9
+CALL <memcmp@plt> 28c89,28cb2
+PASS ELF #115 launch, beginSeries(3), both colors, offsets, buffer and budget constants. Static evidence only.

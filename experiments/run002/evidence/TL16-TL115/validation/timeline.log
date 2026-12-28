@@ -1,0 +1,6 @@
+PASS M2 ioctl + shell + classifier: 7 modeled boots, 269 corruptions rejected
+PASS TL16-J 4 successful, 3 failed samples. All Linux model only.
+PASS additional full-bundle refusals 476
+PASS synthetic receipt boundary checks: 0/90000/90001 rejected and 1/89999 accepted (us)
+boundary_reject=36 boundary_valid=24 counters=80 overlap=8 poll_mismatch=4 prepare_mismatch=4 proof_mismatch=4 route_or_log=24 status=156 submit_mismatch=4 tags=72 time_max=12 time_reversal=108
+Use TL16-E or later: TL16-B accepted third tag 4 or 2046 and earlier prepare. TL16-J rejected all three across four controls.

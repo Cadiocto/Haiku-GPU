@@ -1,0 +1,7 @@
+PASS step=1 surface=A 32/32 mismatches detected, no further LOAD, PTE 7/7, DMA RESTORED
+PASS step=2 surface=A 32/32 mismatches detected, no further LOAD, PTE 7/7, DMA RESTORED
+PASS step=3 surface=A 32/32 mismatches detected, no further LOAD, PTE 7/7, DMA RESTORED
+PASS step=1 surface=B 32/32 mismatches detected, no further LOAD, PTE 7/7, DMA RESTORED
+PASS step=2 surface=B 32/32 mismatches detected, no further LOAD, PTE 7/7, DMA RESTORED
+PASS step=3 surface=B 32/32 mismatches detected, no further LOAD, PTE 7/7, DMA RESTORED
+PASS 4/4 valid + 192/192 invalid. CPU oracle for 2 x 8192 bytes after every modeled operation. No device.

@@ -1,0 +1,25 @@
+REJECTED head_branch
+REJECTED run_number
+REJECTED conclusion
+REJECTED run_attempt
+REJECTED referenced_workflows
+REJECTED stage 6 skipped
+REJECTED artifact expired
+REJECTED artifact workflow_run
+REJECTED artifact digest
+REJECTED guest 9ad0f05dcd3e12467e18aa602063db869a74b940
+REJECTED guest live_usb=1
+REJECTED guest matches=0
+REJECTED guest gpu_submission=NONE
+REJECTED guest dma_transition=NOT_STARTED
+REJECTED guest candidate_m2_v1=NOT_RUN build=9ad0f05dcd3e12467e18aa602063db869a74b940
+REJECTED guest capture=complete
+REJECTED add-ons/kernel/generic/n150_offscreen_review candidate_m2/v1
+REJECTED add-ons/kernel/drivers/bin/n150_run002 candidate_m2/v1
+REJECTED bin/n150-candidate-report candidate_m2_v1=NOT_RUN
+REJECTED bin/n150-candidate-report candidate_m2_v1=valid
+REJECTED bin/n150-candidate-report fill_a_x
+REJECTED bin/n150-candidate-report copy_a_b
+REJECTED bin/n150-candidate-report fill_a_y
+REJECTED bin/n150-candidate-report m2_job=
+PASS 24 controls on copies, no target execution

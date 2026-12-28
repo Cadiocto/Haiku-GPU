@@ -1,0 +1,57 @@
+[restore]
+PASS SHA256SUMS 88
+PASS live 9ad0f05dcd3e12467e18aa602063db869a74b940
+PASS components 85d560de8085e3ed60722968228dd74438a4fa63
+PASS ISO 075fd3925cd67ca3216fa1adfc0cfdaf507c2585e2a612d2c7e2bc5c4916bc7f
+PASS Git fe33757a46c2840ad3184c4727b1ffd1469a8720
+[before--before]
+M2 prepareBlt chooseWindow=2 reason=stale_grant
+M2 prepareBlt chooseWindow=2 reason=stale_grant
+M2 prepareBlt chooseWindow=2 reason=stale_grant
+M2 prepareBlt chooseWindow=2 reason=stale_grant
+PASS M2 Linux model --before runs=4
+[buildbasic]
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=12 loads=3 published=3 copy=1 fill=2 pte=7/7 released=1 picture=1 dma=3
+M2 result=0 trial=3 acquire=1 first=NONE native=0 words=12 loads=3 published=3 copy=1 fill=2 pte=7/7 released=1 picture=1 dma=3
+M2 result=0 trial=4 acquire=1 first=NONE native=0 words=12 loads=3 published=3 copy=1 fill=2 pte=7/7 released=1 picture=1 dma=3
+M2 result=0 trial=32 acquire=1 first=NONE native=0 words=12 loads=3 published=3 copy=1 fill=2 pte=7/7 released=1 picture=1 dma=3
+PASS M2 Linux model service runs=4
+PASS M2 Linux model --client runs=1
+PASS M2 Linux model --faults runs=15
+[build--long]
+M2 op=2046 ok=1 ioctl=0 backend=2 service=-6
+M2 op=2047 ok=0 ioctl=-6 backend=2 service=-6
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=8184 loads=2046 published=2046 copy=1 fill=2045 pte=7/7 released=1 picture=1 dma=3
+PASS M2 Linux model --long runs=1
+[boot]
+PASS M2 boot model: 4 sessions, 12 ordered BLTs, one release per session
+PASS M2 ioctl + shell + classifier: 7 modeled boots, 269 corruptions rejected
+[reparse]
+PASS M2 ioctl + shell + classifier: 7 modeled boots, 277 corruptions rejected
+[head--all]
+PASS M2 Linux model service runs=4
+PASS M2 Linux model --client runs=4
+PASS M2 Linux model --faults runs=15
+M2 op=2046 ok=1 ioctl=0 backend=2 service=-6
+M2 op=2047 ok=0 ioctl=-6 backend=2 service=-6
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=8184 loads=2046 published=2046 copy=1 fill=2045 pte=7/7 released=1 picture=1 dma=3
+PASS M2 Linux model --long runs=1
+PASS render-v1 model: commands=240 presented=41 cancelled=7 generations=4 written=2109832 published=9906331 physicalGPU=0
+PASS DrawingEngine + AccelerantHWInterface, 16 verified model BLTs, stale/incomplete frames held, 90/270 cursor hole, full-buffer comparison
+M2 ioctl=13423 upload=22839296 download=24739840 attempted=1783 failed=0
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=7132 loads=1783 published=1783 copy=1229 fill=554 pte=7/7 released=1 picture=1 dma=3
+PASS M2 Linux model --desktop runs=1
+[pin]
+Component staging complete. 109 files inventoried.
+[desktop2]
+PASS TL16 compositor 50/60 Hz and unknown, clock and mode reset, timeout separate, 120-batch percentiles, CPU damage to return only
+Component staging complete. 109 files inventoried.
+PASS pinned Compositor::_Run, _WaitForFrame, ReportDesktopTraffic, 240 fixture frames, two mode samples, 160 deferred presents, 80 direct updates
+PASS render-v1 model: commands=240 presented=41 cancelled=7 generations=4 written=2109832 published=9906331 physicalGPU=0
+PASS DrawingEngine + AccelerantHWInterface, 16 verified model BLTs, stale/incomplete frames held, 90/270 cursor hole, full-buffer comparison
+PASS desktop NOT_STARTED 4 queries in 256 probes, 0 startup BLTs, 4 cached-slot/read corruptions detected, no replay
+[cp35]
+frozen input blobs matched: 221
+combined host exit=0; all seven independent simulated refusals observed
+[route2]
+RUN30_HOST_ROUTE=PASS hardware=NOT_TESTED
