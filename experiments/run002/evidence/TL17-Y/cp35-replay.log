@@ -1,0 +1,350 @@
+reference=6ad37a384037100e5f5d0fbecedf7a82af5bf10c input=directory
+Python 3.12.16
+git version 2.56.1
+g++ (Debian 14.2.0-19) 14.2.0
+frozen input blobs matched: 221
+--- baseline / no patch ---
+PASS: copy verifier with simulated readback; no GPU or DMA exercised
+PASS: fixed BCS packet layout and boundary checks; no submission
+PASS: PPGTT image, scratch hierarchy, DMA deny ranges and no write on rejection
+PASS: BCS ring layout, ordered breadcrumb, ownership and timeout quarantine
+PASS: bounded DRHD/RMRR decoding and fail-closed malformed input
+PASS: mock ACPICA DMAR and MCFG snapshots, extent, uniqueness, balanced references and errors
+PASS: detached VT-d SLPT leaf permissions, PA/IOVA separation, aperture, atomic rejection and no aliases
+PASS: ADL-N independent physical VCS2 mask, fused-off geometry/VECS, stale and foreign fuse samples
+PASS: NV12/P010 bounds, rounded chroma extents, pitch and plane overlap
+PASS: MediaPlayer early/on-time/late decisions, resampling bounds and offline mode
+PASS: probe ABI, balanced VT-d sampling policy and bounded MMIO exclusions (synthetic data)
+PASS: probe-only DMAR rev2, standard rev1, 136 truncations, malformed layouts, unchanged output on errors
+PASS: fail-closed VT-d inventory, scope, coverage, duplicate and status admission
+PASS: cold BCS CSB ordering, uncertainty latch, late writes, eight rejection cases
+PASS: one display publisher, one live epoch, stale token rejection, permanent loss latch
+PASS: fenced GGTT slot planning and staged-ring integration
+PASS: native scanout GGTT window bounds, 2250-page backing, unknown flags/aliases/fragmentation
+PASS: copyback copy/ownership, odd chroma, aligned 10-bit, no alias or pointer wrap
+PASS: rotated row publication (16384 aligned/unaligned windows, guard bytes unchanged)
+PASS: 8192 quarter-turn tiles, both angles, pitches, ragged edges and untouched padding
+PASS: software timer phase (3600 jittered frames), missed intervals, timeout and retrace fallback
+PASS: physical exclusions, duplicate and width checks before DMA and IOVA checks before PTE stores
+PASS: mock kernel pinned allocator, partial failure and cleanup retry
+PASS: fixed BCS dispatch register order, negative admission and ambiguous LOAD quarantine
+PASS: rotated row publication (16384 aligned/unaligned windows, guard bytes unchanged)
+PASS: 8192 quarter-turn tiles, both angles, pitches, ragged edges and untouched padding
+PASS: RCS all four independent triangles, same mapped backing and completion gates
+PASS: fixed mode, bounds, 1000 repeats, failures, clone and cleanup (mock OS)
+Offline regression targets. Expected failures refer to review criteria; no real GPU, DMA or FFmpeg decoder.
+RCS simulated 4 variants. PixelMatch counts: reference=4 empty=0 stale=0 one_pixel=0 wrong_half=0 out_of_bounds_of_triangle=0
+PASS RCS reference interior and exterior accepted
+PASS RCS empty and stale result rejected
+PASS TL01 reject one coloured pixel
+PASS TL01 reject two identical wrong half-screen variants
+PASS TL01 reject an extra coloured pixel at (30,30)
+BCS mock: prepared=2046 published=2046 rejected_after_prepare=0
+PASS BCS initial 2046 tickets work in mock
+PASS BCS no out-of-range tags published
+PASS TL02 prepare respects bounded dispatch tag space
+PASS BCS lifetime stays quarantined at five simulated interruptions
+FFmpeg mock 4x4 NV12 missingUV=0 return=0 unrefs=1
+PASS NV12 control retains both planes and PTS
+FFmpeg mock 4x4 NV12 missingUV=1 return=-22 unrefs=0
+PASS TL03 incomplete NV12 rejected and original kept
+Unmet checks=0
+PASS: fixed BCS job, concurrency, closure, quarantine and cleanup counters (mock device)
+Host-only mock device. No GPU or physical clock used.
+PASS 4092 simulated jobs across two series, full owner cleanup
+PASS RCS 8192 mutations, 4000 strict + 96 diagonal positions across four triangles
+start clock=100, next=1, simulated writes=0
+PASS clock rollback on entry to dispatch prevents all publication
+last dispatch clock=26, poll=5, Verified=0, deletes=0
+PASS clock rollback at first poll preserves quarantine
+second inspection omitted exclusions, total allocations=1
+PASS a partial owner report cannot borrow an earlier exclusion list
+Unmet checks=0
+PASS: v3 report classifier (synthetic mixed/off/unknown VT-d, stale and inconsistent reports)
+PASS: held identity epoch; segment, complete scanout, MMIO/RMRR exclusions, TES changes, conflict and teardown
+PASS: transactional GGTT writes, all 7 BCS and 17 RCS uncertain points, revocation, conflict, exact restore and TLB failures
+PASS: RCS native pinned staging fixture (four variants, 33 partial failures, GGTT revoked before DMA), no shader execution
+PASS: fixed BCS0 context image, disjoint noncontiguous CPU pages, qualification gate
+PASS: native MMIO callbacks with emulated BAR, no foreign MMIO, exact ELSQ order, retained stale/unretired domains
+PASS: native-format multi-PD/PT PPGTT, guard holes, disjoint BOs, exhaustion and high VA boundaries
+PASS: cold BCS HWSP/CSB bind, exact restore and uncertain-write retention; no physical access
+PASS: PCI config epoch, D0 validation, stale-token refusal and sticky pin on drift
+PASS: native scanout gate matches BAR2, exact stride, stable primary plane and stolen physical PTEs
+PASS: fixed Gen12 RCS context, private batch ring, 46D4 contract, no cross-address or CPU backing alias
+PASS: native pinned multi-PD render VM, bounded upload, pin until retired, quarantine on loss
+PASS: native AML writer exclusion, in-flight drain, wrap/cross-page access, terminal revocation
+PASS: missing profile/partial execution/timing/cleanup cannot report HARDWARE_PASSED
+PASS: qualified profile validation rejects foreign device, aperture, remapper and scanout substitutions
+PASS: packet offsets, unequal pitches, BO guards, and no overlapping 2D copy
+PASS: synthetic candidate ledger rejects missing board, duplicate, contradictory and partial evidence
+PASS: native VM adapter for detached legacy VT-d root/context/SLPT; map failures retain on failed discard
+PASS: run boundaries, sparse leaves, access, overflows, 128-table cap, 41 interior collisions incl. root/context
+PASS: IGD-only register activation/drain/restore, foreign root/fault/epoch quarantine, contiguous RMRR and PA != IOVA
+VT-d synthetic transitions: 233/233 passed, 0 failed
+PASS: four-level VT-d, exact 39-bit limit, table budget, no partial writes, AW/legacy tree validation
+PASS profile=3-only     success                cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=3-only     no grant               cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=3-only     no inventory           cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=3-only     interior VM            cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=3-only     not parked             cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=3-only     prior at table sync    cmds=0 TES-ever=0 tables-held=1 released=0
+PASS profile=3-only     prior during enable    cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=3-only     prior before return    cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=3-only     prior during return    cmds=10 TES-ever=1 tables-held=1 released=0
+PASS profile=3-only     display lost           cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=3-only     RTADDR after IOTLB     cmds=3 TES-ever=0 tables-held=1 released=0
+PASS profile=3-only     BCS pair retire        cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=3-only     BCS no fill            cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=3-only     BCS no receipt         cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=3-only     BCS loses DMA          cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=3-only     BCS cancel before LOAD cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=3-only     BCS GGTT restore failure cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=3-only     missing park callback  cmds=0 TES-ever=0 tables-held=0 released=0
+Translated integration, simulated kernel services (3-only): 18/18 passed
+PASS profile=4-only     success                cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=4-only     no grant               cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=4-only     no inventory           cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=4-only     interior VM            cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=4-only     not parked             cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=4-only     prior at table sync    cmds=0 TES-ever=0 tables-held=1 released=0
+PASS profile=4-only     prior during enable    cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=4-only     prior before return    cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=4-only     prior during return    cmds=10 TES-ever=1 tables-held=1 released=0
+PASS profile=4-only     display lost           cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=4-only     RTADDR after IOTLB     cmds=3 TES-ever=0 tables-held=1 released=0
+PASS profile=4-only     BCS pair retire        cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=4-only     BCS no fill            cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=4-only     BCS no receipt         cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=4-only     BCS loses DMA          cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=4-only     BCS cancel before LOAD cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=4-only     BCS GGTT restore failure cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=4-only     missing park callback  cmds=0 TES-ever=0 tables-held=0 released=0
+Translated integration, simulated kernel services (4-only): 18/18 passed
+PASS profile=both-old4  success                cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=both-old4  no grant               cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=both-old4  no inventory           cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=both-old4  interior VM            cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=both-old4  not parked             cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=both-old4  prior at table sync    cmds=0 TES-ever=0 tables-held=1 released=0
+PASS profile=both-old4  prior during enable    cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=both-old4  prior before return    cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=both-old4  prior during return    cmds=10 TES-ever=1 tables-held=1 released=0
+PASS profile=both-old4  display lost           cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=both-old4  RTADDR after IOTLB     cmds=3 TES-ever=0 tables-held=1 released=0
+PASS profile=both-old4  BCS pair retire        cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=both-old4  BCS no fill            cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=both-old4  BCS no receipt         cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=both-old4  BCS loses DMA          cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=both-old4  BCS cancel before LOAD cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=both-old4  BCS GGTT restore failure cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=both-old4  missing park callback  cmds=0 TES-ever=0 tables-held=0 released=0
+Translated integration, simulated kernel services (both-old4): 18/18 passed
+PASS profile=bad-old-aw success                cmds=0 TES-ever=0 tables-held=0 released=1
+Translated integration, simulated kernel services (bad-old-aw): 1/1 passed
+PASS profile=high-pml4  success                cmds=0 TES-ever=0 tables-held=0 released=1
+Translated integration, simulated kernel services (high-pml4): 1/1 passed
+PASS profile=mgaw38     success                cmds=0 TES-ever=0 tables-held=0 released=1
+Translated integration, simulated kernel services (mgaw38): 1/1 passed
+PASS profile=5-only     success                cmds=0 TES-ever=0 tables-held=0 released=1
+Translated integration, simulated kernel services (5-only): 1/1 passed
+PASS profile=no-old-ctx success                cmds=10 TES-ever=1 tables-held=0 released=1
+Translated integration, simulated kernel services (no-old-ctx): 1/1 passed
+PASS native provider case 1 (simulated platform)
+PASS native provider case 2 (simulated platform)
+PASS native provider case 3 (simulated platform)
+PASS native provider case 4 (simulated platform)
+PASS native provider case 5 (simulated platform)
+PASS native provider case 6 (simulated platform)
+PASS native provider case 7 (simulated platform)
+PASS: dormant exact IGD legacy predecessor, five retained dependencies, drift/cycle/huge/foreign rejection
+PASS: native reservation policy checks 17408 pages and rejects an interior allocator page
+baseline host exit=0
+--- only the new ledger tests against old classifier ---
+R17 ledger: rejected 0/13 inconsistent records, 20 consistent synthetic controls, QEMU report NOT_RUN. No GPU execution.
+--- local trial / both TL patches ---
+R17 ledger: rejected 13/13 inconsistent records, 20 consistent synthetic controls, QEMU report NOT_RUN. No GPU execution.
+candidate_ledger=NOT_RUN (consistency only)
+PASS: copy verifier with simulated readback; no GPU or DMA exercised
+PASS: fixed BCS packet layout and boundary checks; no submission
+PASS: PPGTT image, scratch hierarchy, DMA deny ranges and no write on rejection
+PASS: BCS ring layout, ordered breadcrumb, ownership and timeout quarantine
+PASS: bounded DRHD/RMRR decoding and fail-closed malformed input
+PASS: mock ACPICA DMAR and MCFG snapshots, extent, uniqueness, balanced references and errors
+PASS: detached VT-d SLPT leaf permissions, PA/IOVA separation, aperture, atomic rejection and no aliases
+PASS: ADL-N independent physical VCS2 mask, fused-off geometry/VECS, stale and foreign fuse samples
+PASS: NV12/P010 bounds, rounded chroma extents, pitch and plane overlap
+PASS: MediaPlayer early/on-time/late decisions, resampling bounds and offline mode
+PASS: probe ABI, balanced VT-d sampling policy and bounded MMIO exclusions (synthetic data)
+PASS: probe-only DMAR rev2, standard rev1, 136 truncations, malformed layouts, unchanged output on errors
+PASS: fail-closed VT-d inventory, scope, coverage, duplicate and status admission
+PASS: cold BCS CSB ordering, uncertainty latch, late writes, eight rejection cases
+PASS: one display publisher, one live epoch, stale token rejection, permanent loss latch
+PASS: fenced GGTT slot planning and staged-ring integration
+PASS: native scanout GGTT window bounds, 2250-page backing, unknown flags/aliases/fragmentation
+PASS: copyback copy/ownership, odd chroma, aligned 10-bit, no alias or pointer wrap
+PASS: rotated row publication (16384 aligned/unaligned windows, guard bytes unchanged)
+PASS: 8192 quarter-turn tiles, both angles, pitches, ragged edges and untouched padding
+PASS: software timer phase (3600 jittered frames), missed intervals, timeout and retrace fallback
+PASS: physical exclusions, duplicate and width checks before DMA and IOVA checks before PTE stores
+PASS: mock kernel pinned allocator, partial failure and cleanup retry
+PASS: fixed BCS dispatch register order, negative admission and ambiguous LOAD quarantine
+PASS: rotated row publication (16384 aligned/unaligned windows, guard bytes unchanged)
+PASS: 8192 quarter-turn tiles, both angles, pitches, ragged edges and untouched padding
+PASS: RCS all four independent triangles, same mapped backing and completion gates
+PASS: fixed mode, bounds, 1000 repeats, failures, clone and cleanup (mock OS)
+Offline regression targets. Expected failures refer to review criteria; no real GPU, DMA or FFmpeg decoder.
+RCS simulated 4 variants. PixelMatch counts: reference=4 empty=0 stale=0 one_pixel=0 wrong_half=0 out_of_bounds_of_triangle=0
+PASS RCS reference interior and exterior accepted
+PASS RCS empty and stale result rejected
+PASS TL01 reject one coloured pixel
+PASS TL01 reject two identical wrong half-screen variants
+PASS TL01 reject an extra coloured pixel at (30,30)
+BCS mock: prepared=2046 published=2046 rejected_after_prepare=0
+PASS BCS initial 2046 tickets work in mock
+PASS BCS no out-of-range tags published
+PASS TL02 prepare respects bounded dispatch tag space
+PASS BCS lifetime stays quarantined at five simulated interruptions
+FFmpeg mock 4x4 NV12 missingUV=0 return=0 unrefs=1
+PASS NV12 control retains both planes and PTS
+FFmpeg mock 4x4 NV12 missingUV=1 return=-22 unrefs=0
+PASS TL03 incomplete NV12 rejected and original kept
+Unmet checks=0
+PASS: fixed BCS job, concurrency, closure, quarantine and cleanup counters (mock device)
+Host-only mock device. No GPU or physical clock used.
+PASS 4092 simulated jobs across two series, full owner cleanup
+PASS RCS 8192 mutations, 4000 strict + 96 diagonal positions across four triangles
+start clock=100, next=1, simulated writes=0
+PASS clock rollback on entry to dispatch prevents all publication
+last dispatch clock=26, poll=5, Verified=0, deletes=0
+PASS clock rollback at first poll preserves quarantine
+second inspection omitted exclusions, total allocations=1
+PASS a partial owner report cannot borrow an earlier exclusion list
+Unmet checks=0
+PASS: v3 report classifier (synthetic mixed/off/unknown VT-d, stale and inconsistent reports)
+PASS: held identity epoch; segment, complete scanout, MMIO/RMRR exclusions, TES changes, conflict and teardown
+PASS: transactional GGTT writes, all 7 BCS and 17 RCS uncertain points, revocation, conflict, exact restore and TLB failures
+PASS: RCS native pinned staging fixture (four variants, 33 partial failures, GGTT revoked before DMA), no shader execution
+PASS: fixed BCS0 context image, disjoint noncontiguous CPU pages, qualification gate
+PASS: native MMIO callbacks with emulated BAR, no foreign MMIO, exact ELSQ order, retained stale/unretired domains
+PASS: native-format multi-PD/PT PPGTT, guard holes, disjoint BOs, exhaustion and high VA boundaries
+PASS: cold BCS HWSP/CSB bind, exact restore and uncertain-write retention; no physical access
+PASS: PCI config epoch, D0 validation, stale-token refusal and sticky pin on drift
+PASS: native scanout gate matches BAR2, exact stride, stable primary plane and stolen physical PTEs
+PASS: fixed Gen12 RCS context, private batch ring, 46D4 contract, no cross-address or CPU backing alias
+PASS: native pinned multi-PD render VM, bounded upload, pin until retired, quarantine on loss
+PASS: native AML writer exclusion, in-flight drain, wrap/cross-page access, terminal revocation
+PASS: missing profile/partial execution/timing/cleanup cannot report HARDWARE_PASSED
+PASS: qualified profile validation rejects foreign device, aperture, remapper and scanout substitutions
+PASS: packet offsets, unequal pitches, BO guards, and no overlapping 2D copy
+PASS: synthetic candidate ledger rejects missing board, duplicate, contradictory and partial evidence
+REJECT board contradiction
+REJECT ambiguous capture
+REJECT BCS but missing RCS and VCS0
+REJECT undefined engine bit
+REJECT old AW unsupported
+REJECT wrong preferred AW
+REJECT missing read drain
+REJECT missing write drain
+REJECT reserved ND
+REJECT invalid ECAP
+REJECT IOTLB offset too low
+REJECT IOTLB offset out of map
+REJECT overflow of elapsed_us
+R17 ledger: rejected 13/13 inconsistent records, 20 consistent synthetic controls, QEMU report NOT_RUN. No GPU execution.
+PASS: native VM adapter for detached legacy VT-d root/context/SLPT; map failures retain on failed discard
+PASS: run boundaries, sparse leaves, access, overflows, 128-table cap, 41 interior collisions incl. root/context
+PASS: IGD-only register activation/drain/restore, foreign root/fault/epoch quarantine, contiguous RMRR and PA != IOVA
+VT-d synthetic transitions: 233/233 passed, 0 failed
+PASS: four-level VT-d, exact 39-bit limit, table budget, no partial writes, AW/legacy tree validation
+PASS profile=3-only     success                cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=3-only     no grant               cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=3-only     no inventory           cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=3-only     interior VM            cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=3-only     not parked             cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=3-only     prior at table sync    cmds=0 TES-ever=0 tables-held=1 released=0
+PASS profile=3-only     prior during enable    cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=3-only     prior before return    cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=3-only     prior during return    cmds=10 TES-ever=1 tables-held=1 released=0
+PASS profile=3-only     display lost           cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=3-only     RTADDR after IOTLB     cmds=3 TES-ever=0 tables-held=1 released=0
+PASS profile=3-only     BCS pair retire        cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=3-only     BCS no fill            cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=3-only     BCS no receipt         cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=3-only     BCS loses DMA          cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=3-only     BCS cancel before LOAD cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=3-only     BCS GGTT restore failure cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=3-only     missing park callback  cmds=0 TES-ever=0 tables-held=0 released=0
+Translated integration, simulated kernel services (3-only): 18/18 passed
+PASS profile=4-only     success                cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=4-only     no grant               cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=4-only     no inventory           cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=4-only     interior VM            cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=4-only     not parked             cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=4-only     prior at table sync    cmds=0 TES-ever=0 tables-held=1 released=0
+PASS profile=4-only     prior during enable    cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=4-only     prior before return    cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=4-only     prior during return    cmds=10 TES-ever=1 tables-held=1 released=0
+PASS profile=4-only     display lost           cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=4-only     RTADDR after IOTLB     cmds=3 TES-ever=0 tables-held=1 released=0
+PASS profile=4-only     BCS pair retire        cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=4-only     BCS no fill            cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=4-only     BCS no receipt         cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=4-only     BCS loses DMA          cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=4-only     BCS cancel before LOAD cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=4-only     BCS GGTT restore failure cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=4-only     missing park callback  cmds=0 TES-ever=0 tables-held=0 released=0
+Translated integration, simulated kernel services (4-only): 18/18 passed
+PASS profile=both-old4  success                cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=both-old4  no grant               cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=both-old4  no inventory           cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=both-old4  interior VM            cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=both-old4  not parked             cmds=0 TES-ever=0 tables-held=0 released=1
+PASS profile=both-old4  prior at table sync    cmds=0 TES-ever=0 tables-held=1 released=0
+PASS profile=both-old4  prior during enable    cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=both-old4  prior before return    cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=both-old4  prior during return    cmds=10 TES-ever=1 tables-held=1 released=0
+PASS profile=both-old4  display lost           cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=both-old4  RTADDR after IOTLB     cmds=3 TES-ever=0 tables-held=1 released=0
+PASS profile=both-old4  BCS pair retire        cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=both-old4  BCS no fill            cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=both-old4  BCS no receipt         cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=both-old4  BCS loses DMA          cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=both-old4  BCS cancel before LOAD cmds=10 TES-ever=1 tables-held=0 released=1
+PASS profile=both-old4  BCS GGTT restore failure cmds=4 TES-ever=1 tables-held=1 released=0
+PASS profile=both-old4  missing park callback  cmds=0 TES-ever=0 tables-held=0 released=0
+Translated integration, simulated kernel services (both-old4): 18/18 passed
+PASS profile=bad-old-aw success                cmds=0 TES-ever=0 tables-held=0 released=1
+Translated integration, simulated kernel services (bad-old-aw): 1/1 passed
+PASS profile=high-pml4  success                cmds=0 TES-ever=0 tables-held=0 released=1
+Translated integration, simulated kernel services (high-pml4): 1/1 passed
+PASS profile=mgaw38     success                cmds=0 TES-ever=0 tables-held=0 released=1
+Translated integration, simulated kernel services (mgaw38): 1/1 passed
+PASS profile=5-only     success                cmds=0 TES-ever=0 tables-held=0 released=1
+Translated integration, simulated kernel services (5-only): 1/1 passed
+PASS profile=no-old-ctx success                cmds=10 TES-ever=1 tables-held=0 released=1
+Translated integration, simulated kernel services (no-old-ctx): 1/1 passed
+PASS native provider case 1 (simulated platform)
+PASS native provider case 2 (simulated platform)
+PASS native provider case 3 (simulated platform)
+PASS native provider case 4 (simulated platform)
+PASS native provider case 5 (simulated platform)
+PASS native provider case 6 (simulated platform)
+PASS native provider case 7 (simulated platform)
+PASS mock=root_not_in_inventory phase=prior_tree selected_AW=2 formatKnown=0 commands=0 released=1
+PASS native provider case 8 (simulated platform)
+PASS mock=root_rmrr_overlap phase=prior_tree selected_AW=2 formatKnown=0 commands=0 released=1
+PASS native provider case 9 (simulated platform)
+PASS mock=child_not_in_inventory phase=prior_tree selected_AW=2 formatKnown=0 commands=0 released=1
+PASS native provider case 10 (simulated platform)
+PASS mock=foreign_root_slot phase=prior_tree selected_AW=2 formatKnown=0 commands=0 released=1
+PASS native provider case 11 (simulated platform)
+PASS mock=unsupported_old_walk phase=prior_tree selected_AW=2 formatKnown=0 commands=0 released=1
+PASS native provider case 12 (simulated platform)
+PASS mock=large_leaf phase=prior_tree selected_AW=2 formatKnown=0 commands=0 released=1
+PASS native provider case 13 (simulated platform)
+PASS mock=reread_changed phase=prior_tree selected_AW=2 formatKnown=0 commands=0 released=1
+PASS native provider case 14 (simulated platform)
+PASS: dormant exact IGD legacy predecessor, five retained dependencies, drift/cycle/huge/foreign rejection
+PASS: native reservation policy checks 17408 pages and rejects an interior allocator page
+combined host exit=0; all seven independent simulated refusals observed
+Linux host only. No target build, QEMU boot, laptop, firmware, or GPU activity.

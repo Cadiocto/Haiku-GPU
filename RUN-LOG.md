@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL17-Y · Проверен Live №118 с новым app_server
+
+BUILD 35b4b2c7. Скачаны оба оригинальных ZIP. check-disks.py проверил 111 сумм, HPKG, девять ELF, EFI и сценарий запуска. Локальные Full Host и повтор CP35 rc=0.
+
+[Протокол](experiments/run002/evidence/TL17-Y/README.md) · База 948f265fecd96cbdd9e3321671bc52ef4fd15988 · дерево 505598b0aa7c8457ba2bfd459188fdf307f836ac. Перед физическим запуском необходимы отдельная приёмка и решение владельца.
+
 ## 2026-12-28 · RUN002 CP37-D TL17-X · Закрытые полноразмерные поверхности и пакеты Copy/Fill
 
 Добавлены LargeBlt.h и tests/run002_large_blt.cpp в BCS0 и Full Host. Включены 17 страниц таблиц, 4 500 листьев на двух поверхностях. Проверки UBSan и ASan/UBSan rc=0.
