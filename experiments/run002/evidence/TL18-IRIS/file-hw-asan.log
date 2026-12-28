@@ -1,0 +1,2 @@
+PASS Haiku libdrm 9f0c5d5f i915 UAPI and receipt
+PASS RCS file 33904 bytes off stack, device, topology, VM, context chain, GEM, CPU map, EXECBUFFER2, syncobj, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN

@@ -19,6 +19,7 @@ def replace_once(body, before, after):
 def desktop_stage(tree, target, entries, checked):
     """Extend a pinned, disposable stage including the panel and kernel gate."""
     define = '#define N150_DESKTOP_SESSION 1\n'
+    engines = '#define N150_DESKTOP_RCS 1\n#define N150_DESKTOP_VCS 1\n'
     panel = tree/'src/add-ons/kernel/drivers/graphics/intel_extreme_n150_candidate'
     inc = tree/'headers/private/kernel'
     draw = tree/'src/servers/app/drawing'
@@ -58,7 +59,7 @@ def desktop_stage(tree, target, entries, checked):
         if name.endswith('.cpp'):
             if '#define N150_JOINED_LIVE' in body or '#define N150_DESKTOP_SESSION' in body:
                 raise ValueError('mixed owners in '+name)
-            entries[name] = define + body
+            entries[name] = define + engines + body
     for name in ['ScanoutGate.h','NativeDisplayOwner.h','NativeDisplayOwner.cpp']:
         ref = (BASE/'owner'/name).read_text()
         if (target/name).read_text()!=ref:
@@ -91,17 +92,32 @@ def stage(tree, manifest, desktop=False):
         'CandidateBootProfile.h', 'CandidateEngineOwner.h',
         'RenderTransaction.h', 'CopyPacket.h',
     }
+    # Only these nested headers may be staged below the otherwise flat
+    # module. Preserve their directory so that ../ resolves in the module.
+    nested = {'rcs/RcsContext.h','rcs/RcsStage.h','rcs/IrisReceipts.h'}
     checked = set()
     pending = ['NativeRenderDriver.cpp', 'NativeRenderService.cpp',
                'LiveRender.h', 'LiveRender.inc']
     if desktop:
         pending = ['NativeRenderDriver.cpp','NativeRenderService.cpp','NativeFrameArena.cpp',
                    'NativeVcsEngine.cpp','FrameRing.cpp']
+        if (target/'rcs').exists() or (target/'rcs').is_symlink():
+            raise ValueError('unexpected RCS stage')
+        shared.update({'MapPinnedPages.h','BcsCsb.h','GgttPlan.h'})
         shared.update({'NativeCache.h','PrivatePpgtt.h','NativeTranslatedDma.h','VtdPredecessor.h',
                        'NativeVtdImage.h','PinnedCopyMemory.h','BcsRing.h','LargeBlt.h','VtdMapPlan.h'})
     while pending:
         name = pending.pop()
         if name in entries:
+            continue
+        if name=='NativeRcsFile.h' and not desktop:
+            continue
+        if desktop and name in nested:
+            entries[name]=(BASE/name).read_text()
+            if name=='rcs/RcsContext.h':
+                pending.extend(['GgttPlan.h','rcs/RcsStage.h'])
+            if name=='rcs/RcsStage.h':
+                pending.append('PrivatePpgtt.h')
             continue
         if not re.fullmatch(r'[A-Za-z0-9_]+\.(h|inc|cpp)', name):
             raise ValueError('bad include ' + name)
@@ -133,7 +149,11 @@ def stage(tree, manifest, desktop=False):
     if (tree/'src/servers/app/drawing/RenderAbi.h').read_bytes() != entries['RenderAbi.h'].encode():
         raise ValueError('client/driver ABI drift')
     extra = desktop_stage(tree,target,entries,checked) if desktop else {}
+    if desktop and not nested <= entries.keys():
+        raise ValueError('missing RCS ABI input')
     with manifest.open('x') as out:
+        if desktop:
+            (target/'rcs').mkdir()
         for path, body in extra.items():
             path.write_text(body)
         for name, body in sorted(entries.items()):

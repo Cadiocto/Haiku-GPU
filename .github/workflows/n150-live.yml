@@ -379,7 +379,10 @@ jobs:
 
           bash tests/run002-m2-live/check.sh --joined 2>&1 | tee out/JOINED-host-tests.log
           if [[ "$TL18_PROFILE" == 1 ]]; then
-            N150_OS_PARTS="$PWD/os" bash tests/run002-tl18/check.sh 2>&1 | tee out/FRAME-host-tests.log
+            ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-vcs-owner/check.sh | tee out/VCS-host-tests.log
+            ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-rcs-owner/check.sh | tee out/RCS-host-tests.log
+            bash tests/run002-iris/check-file.sh | tee out/GEM-host-tests.log
+            N150_TEST_ENGINES=1 N150_OS_PARTS="$PWD/os" bash tests/run002-tl18/check.sh 2>&1 | tee out/FRAME-host-tests.log
           fi
           N150_CHECK_DESKTOP="$TL18_PROFILE" python3 -B tests/run002-tl17/live-inputs.py os 2>&1 | tee out/JOINED-staging-tests.log
           # Run the complete repository host qualification as a distinct
@@ -474,6 +477,11 @@ jobs:
               "$RUNNER_TEMP/n150-components" "$GITHUB_SHA" os out/VA-STAGED.json | tee out/VA-STAGE.log
             python3 -B experiments/run002/boot/stage-live-service.py os out/SERVICE-STAGED.sha256 "${profile[@]}"
             (cd os && sha256sum --quiet -c ../out/SERVICE-STAGED.sha256)
+            if [[ "$TL18_PROFILE" == 1 ]]; then
+              python3 -B experiments/run002/boot/stage-rcs-grant.py os
+              (cd os && sha256sum headers/private/kernel/{N150GateKernel,N150RcsGateCore,NativeRcsGrant}.h \
+                src/system/kernel/debug/frame_buffer_console.cpp) >out/RCS-STAGED.sha256
+            fi
             git -C os diff --check
             test -s os/src/servers/app/drawing/N150ScreenDamage.cpp
             {

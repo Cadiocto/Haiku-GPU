@@ -6,6 +6,13 @@ using uint32=uint32_t;
 using uint64=uint64_t;
 enum { B_CUR_DRIVER_API_VERSION=2 };
 inline status_t user_memcpy(void* p,const void* from,size_t n) {
+#ifdef N150_TEST_USER_COPY
+	extern int tl18CopyFault;
+	if (tl18CopyFault && !--tl18CopyFault) {
+		memcpy(p,from,n/2);
+		return B_BAD_VALUE;
+	}
+#endif
 	memcpy(p,from,n); return B_OK;
 }
 struct device_hooks {

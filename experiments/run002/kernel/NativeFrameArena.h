@@ -8,6 +8,12 @@
 
 #ifdef N150_DESKTOP_SESSION
 #include "DesktopFrames.h"
+#ifdef N150_DESKTOP_RCS
+#include "NativeRcsBacking.h"
+#endif
+#ifdef N150_DESKTOP_VCS
+#include "NativeVcsBacking.h"
+#endif
 #endif
 namespace n150_copy {
 class NativeTranslatedDma;
@@ -51,6 +57,12 @@ private:
 	bool extend(NativeTranslatedDma&,PinnedCopyMemory&,unsigned);
 	area_id fShadow=-1;
 	DesktopFrames fDesktop{};
+#ifdef N150_DESKTOP_RCS
+	NativeRcsBacking fRcs;
+#endif
+#ifdef N150_DESKTOP_VCS
+	n150_media::NativeVcsBacking fVcs;
+#endif
 #endif
 	FrameDomain fDomain{};
 	PinnedCopyMemory fCopy;

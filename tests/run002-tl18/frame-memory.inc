@@ -4,6 +4,35 @@ namespace frameMock {
 void* mailbox=nullptr;
 constexpr uint64_t base=0x20000000, stride=0x2000000;
 void* mem[4]{};
+#ifdef N150_DESKTOP_RCS
+// Physical memory and VM hooks only. Production code builds the shared
+// VT-d tables and is responsible for the entire pin/restore lifetime.
+constexpr unsigned extraCount=2+n150_media::AvcLayout::Count;
+void* extra[extraCount]{};
+size_t length[extraCount]{};
+unsigned nExtra=0;
+area_id reserve(void** out,size_t n,bool rcs)
+{
+	assert(nExtra<extraCount && rcs==(!nExtra) && n && n<stride && !(n&4095));
+	if (rcs) assert(n==34*4096);
+	*out=extra[nExtra]=aligned_alloc(4096,n);
+	assert(*out);
+	memset(*out,0xdc,n);
+	length[nExtra]=n;
+	return 70+nExtra++;
+}
+bool mapped(const void* ptr,uint64_t& pa)
+{
+	for (unsigned i=0;i<nExtra;++i) {
+		const auto off=uintptr_t(ptr)-uintptr_t(extra[i]);
+		if (extra[i] && off<length[i] && !(off&4095)) {
+			pa=base+(i+8)*stride+off;
+			return true;
+		}
+	}
+	return false;
+}
+#endif
 constexpr size_t sizes[]={kFrameTables*kGpuPage,kFrameBytes,kFrameBytes,DesktopFrames::storage};
 area_id make(void** out,size_t bytes,bool shadow)
 {

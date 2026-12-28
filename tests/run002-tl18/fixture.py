@@ -37,6 +37,13 @@ p=splice(p,'int m2Client()','''void desktopClient()
     assert(stockRenderClient(2,args)==0);
     const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
     assert(fd>=0 && queryState(fd)==N150_RENDER_BACKEND_READY);
+#ifdef N150_DESKTOP_RCS
+    uint64_t info[6]{};
+    assert(hooks->control(sessions[fd-kFd],0x803064f9u,info,0)==B_NOT_SUPPORTED);
+    ++team;
+    assert(hooks->control(sessions[fd-kFd],0x803064f9u,info,0)==B_NOT_ALLOWED);
+    --team;
+#endif
     uint64_t handle=0;
     assert(surface(fd,64,32,handle));
     ++team;
@@ -64,6 +71,12 @@ s=splice(s,'namespace ctl15 {','#include "frame-memory.inc"\nnamespace ctl15 {')
 s=splice(s,'area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsigned)',
          'area_id create_area(const char* label,void** out,unsigned,size_t n,unsigned lock,unsigned)')
 s=splice(s,'assert(lock==B_FULL_LOCK && f.power);','''assert(lock==B_FULL_LOCK && f.power);
+#ifdef N150_DESKTOP_RCS
+	if (!strcmp(label,"N150 desktop RCS") || !strcmp(label,"N150 VCS private")) {
+		assert(!f.active && f.dataLive && !f.slLive);
+		return frameMock::reserve(out,n,!strcmp(label,"N150 desktop RCS"));
+	}
+#endif
 	if (!strcmp(label,"N150 detached frame") || !strcmp(label,"N150 CPU frame verification")) {
 		assert(!f.active && f.dataLive && !f.slLive);
 		return frameMock::make(out,n,strstr(label,"CPU")!=nullptr);
@@ -79,6 +92,13 @@ s=splice(s,'status_t delete_area(area_id id)\n{','''status_t delete_area(area_id
 	}''')
 s=splice(s,'assert(n==4096 && count==1);','''assert(n==4096 && count==1);
 	uint64_t pa=0;
+#ifdef N150_DESKTOP_RCS
+	if (frameMock::mapped(ptr,pa)) {
+		assert(!f.active && f.dataLive && !f.slLive);
+		*out={pa,n};
+		return B_OK;
+	}
+#endif
 	if (frameMock::find(ptr,n,pa)<3) {
 		assert(!f.active && f.dataLive);
 		*out={pa,n};
@@ -99,7 +119,17 @@ s=splice(s,'if (!strcmp(label,"N150 detached frame")','''if (!strcmp(label,"N150
 		return 65;
 	}
 	if (!strcmp(label,"N150 detached frame")''')
-s=splice(s,'if (id>=60 && id<=63)', '''if (id==65) {
+s=splice(s,'if (id>=60 && id<=63)', '''
+#ifdef N150_DESKTOP_RCS
+	if (id>=70 && unsigned(id)<70+frameMock::extraCount) {
+		auto& p=frameMock::extra[id-70];
+		assert(p && !f.active && !f.slLive && f.dataLive && ggttClear==ggttSet);
+		free(p);
+		p=nullptr;
+		return B_OK;
+	}
+#endif
+	if (id==65) {
 		assert(frameMock::mailbox && !f.active);
 		free(frameMock::mailbox);
 		frameMock::mailbox=nullptr;
@@ -128,3 +158,15 @@ p=splice(p,'assert(fd>=kFd && fd<kFd+8 && sessions[fd-kFd] && op==N150_RENDER_CO
 	}
 	assert(op==N150_RENDER_CONTROL);''')
 (out/'client.cpp').write_text(p+'\n#include "frame-negative.inc"\n')
+
+with (out/'client.cpp').open('a') as f:
+    f.write('''
+#ifdef N150_DESKTOP_RCS
+#include <vm/vm.h>
+// No provider is registered for the combined negative test.
+area_id vm_clone_area(team_id,const char*,void**,unsigned,unsigned,unsigned,area_id,bool) { abort(); }
+status_t get_area_info(area_id,area_info*) { abort(); }
+status_t vm_change_clones_to_null_areas(area_id) { abort(); }
+status_t vm_delete_area(team_id,area_id,bool) { abort(); }
+#endif
+''')

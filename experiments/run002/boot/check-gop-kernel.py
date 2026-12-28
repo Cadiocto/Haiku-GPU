@@ -40,6 +40,11 @@ def verify(kernel, manifest):
     before, after = b'renku/n150/scanout-gate/v3\0', b'renku/n150/scanout-gate/v4\0'
     require((before if desktop else after) not in data, 'mixed scanout ABI')
     markers = tuple(after if desktop and m==before else m for m in MARKERS)
+    rcs = b'renku/n150/rcs-grant/v1\0'
+    if desktop:
+        markers += (rcs,)
+    else:
+        require(rcs not in data, 'unexpected RCS grant in the M2 control')
     pending = set(markers)
     executable = False
     for i in range(count):

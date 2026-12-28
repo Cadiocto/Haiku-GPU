@@ -118,3 +118,29 @@ void tl18DesktopScene()
 	tl18DesktopScene(90);
 	tl18DesktopScene(270);
 }
+
+// Break each user/kernel transfer in turn, including partial copies to user
+// buffers after execution. Neither logical nor front may be committed.
+int tl18CopyFault=0;
+void tl18FaultScene()
+{
+	using namespace n150_render;
+	for (int fault=1;fault<=6;++fault) {
+		AccelerantHWInterface hw;
+		hw.fRotation=90;
+		const auto before=hw.back.data,screen=hw.front.data;
+		auto logical=desktop_view(&hw.back),front=desktop_view(&hw.front);
+		const n150_frame_rect box{0,0,1919,1199,0,0,0xff556677,N150_FRAME_FILL};
+		tl18CopyFault=fault;
+		auto attempt=[&] {
+			return hw.fFrameClient.submit(hw.fDesktopQueue,logical,front,90,1,&box,1,1);
+		};
+		assert(!attempt() && tl18CopyFault==0);
+		const auto& t=hw.fFrameClient.traffic();
+		assert(!t.verified && !t.committed && !t.completed && t.issued==unsigned(fault>=3));
+		const auto controls=t.controls;
+		assert(!attempt() && t.controls==controls);
+		assert(hw.back.data==before && hw.front.data==screen);
+	}
+	puts("PASS 6 partial user copies, both surfaces intact, no immediate retry or false completion");
+}

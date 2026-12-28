@@ -715,6 +715,12 @@ bool NativeTranslatedDma::returnHeld(uint64_t e)
 bool NativeTranslatedDma::drop()
 {
 	if (!fAttached || fPriorLost || fCacheParkAttempted || fReturnLost) return false;
+#ifdef N150_DESKTOP_RCS
+	if (!fFrames.fRcs.releasable()) return false;
+#endif
+#ifdef N150_DESKTOP_VCS
+	if (!fFrames.fVcs.releasable()) return false;
+#endif
 	const bool returning=fImage.fPublished;
 	if (!guarded(true,[&] { return restoreMapping(); })
 		|| (returning && fBeforeFree && !fBeforeFree(fGuardCookie,epoch()))) {

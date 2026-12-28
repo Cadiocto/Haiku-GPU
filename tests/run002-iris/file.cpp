@@ -19,6 +19,8 @@ bool identify(void*,Device& d) {
 	d={128,2,0,0,2,0,0,0x8086,0x46d4,0x1e50,0x8039,0x30000,{},{uint32_t(badInfo),0}};
 	return true;
 }
+Hardware fixture{19200000,6,{0xfff,0xfff},true};
+bool hardware(void*,Hardware& h) { h=fixture; return true; }
 Event submit(void*,const Job& job,Ticket& out) {
 	assert(job.generation==7 && job.sequence==submitted+1 && job.count==2);
 	assert(job.context && job.vm && job.objects[1].writable && !job.objects[0].writable);
@@ -34,7 +36,7 @@ Event observe(void*,const Ticket& in,int64_t,Ticket& out) {
 	if (stale) ++out.generation;
 	return Event::Completed;
 }
-RcsFileProvider provider{&current,ready,identify,submit,observe};
+RcsFileProvider provider{&current,ready,identify,hardware,submit,observe};
 NativeRcsFile *file,*other;
 template<class T> status_t run(uint32_t op,T& req) {
 	return NativeRcsFile::control(file,&provider,19,7,op,&req,sizeof(req));
@@ -81,9 +83,17 @@ int main() {
 	n150_gl::RcsReceipt receipt{};
 	assert(NativeRcsFile::control(file,nullptr,19,7,Query,&receipt,0)==B_NOT_SUPPORTED && !file);
 	assert(NativeRcsFile::control(file,&provider,19,7,Query,&receipt,1)==B_BAD_VALUE && !file);
+	fixture.contextIsolation=false;
+	assert(run(Query,receipt)==B_NOT_SUPPORTED && !file);
+	fixture.contextIsolation=true;
+	fixture.dss=7;
+	assert(run(Query,receipt)==B_NOT_SUPPORTED && !file);
+	fixture.dss=6;
 	assert(NativeRcsFile::control(file,&provider,19,7,Query,&receipt,0)==B_OK && receipt.valid());
 	assert(receipt.openGeneration==7 && !receipt.submitted && !receipt.completed);
 	assert(NativeRcsFile::control(file,&provider,19,9,Query,&receipt,0)==B_NOT_ALLOWED);
+	assert(NativeRcsFile::control(file,&provider,19,7,Query,
+		reinterpret_cast<void*>((UINT64_C(1)<<47)-1),0)==B_BAD_VALUE);
 	current=20;
 	assert(run(Query,receipt)==B_NOT_ALLOWED);
 	current=19;
@@ -92,6 +102,43 @@ int main() {
 	badInfo=true;
 	assert(run(Info,d)==B_NOT_ALLOWED);
 	badInfo=false;
+	Version version{};
+	assert(run(VersionOp,version)==B_OK && version.nameLen==4);
+	char name[5]{},desc[32]{};
+	version.name=uintptr_t(name);
+	version.desc=uintptr_t(desc);
+	assert(run(VersionOp,version)==B_OK && !strcmp(name,"i915") && *desc);
+	Cap cap{0x13,0};
+	assert(run(GetCap,cap)==B_OK && cap.value==1);
+	int32_t response=0;
+	Get get{51,0,uintptr_t(&response)};
+	assert(run(GetI915,get)==B_OK && response==19200000);
+	get.key=50;
+	assert(run(GetI915,get)==B_OK && response==1);
+	get.value=UINT64_C(1)<<47;
+	assert(run(GetI915,get)==B_BAD_VALUE);
+	get.value=uintptr_t(&response);
+	get.key=999;
+	assert(run(GetI915,get)==B_NOT_SUPPORTED);
+	Param gtt{0,0,3,0};
+	assert(run(GetParam,gtt)==B_OK && gtt.value==(UINT64_C(1)<<47));
+	Topology topo{};
+	Item item{1,0,0,0};
+	Items items{1,0,uintptr_t(&item)};
+	assert(run(QueryI915,items)==B_OK && item.size==sizeof(topo));
+	item.data=uintptr_t(&topo);
+	--item.size;
+	assert(run(QueryI915,items)==B_BAD_VALUE);
+	++item.size;
+	assert(run(QueryI915,items)==B_OK && topo.sliceMask==1 && topo.subMask==3
+		&& topo.euMasks[0]==0xfff && topo.euMasks[1]==0xfff && !topo.euMasks[2]);
+	Engines engines{};
+	item={2,sizeof(engines),0,uintptr_t(&engines)};
+	assert(run(QueryI915,items)==B_OK && engines.count==1 && !engines.engineClass && !engines.instance);
+	item.data=1;
+	assert(run(QueryI915,items)==B_BAD_VALUE);
+	item.id=4;
+	assert(run(QueryI915,items)==B_NOT_SUPPORTED);
 	Vm vm{};
 	assert(run(VmCreate,vm)==B_OK);
 	Extension ex[3]{};
@@ -117,6 +164,16 @@ int main() {
 	assert(run(Create,a)==B_BAD_DATA && !areas[0]);
 	copyFault=nullptr;
 	assert(run(Create,a)==B_OK && run(Create,b)==B_OK);
+	Aperture ap{};
+	assert(run(ApertureOp,ap)==B_OK && ap.size-ap.available==a.size+b.size);
+	Advice advice{a.handle,1,0};
+	assert(run(Advise,advice)==B_OK && advice.retained==1);
+	Domain dom{a.handle,1,0};
+	assert(run(SetDomain,dom)==B_OK);
+	dom.reads=0x40;
+	assert(run(SetDomain,dom)==B_NOT_SUPPORTED);
+	Pair cache{a.handle,1};
+	assert(run(SetCaching,cache)==B_OK);
 	uint32_t word=0x12345678;
 	Transfer t{a.handle,0,4093,4,uintptr_t(&word)};
 	assert(run(Write,t)==B_BAD_VALUE);
@@ -124,6 +181,9 @@ int main() {
 	assert(run(Write,t)==B_OK);
 	word=0;
 	assert(run(Read,t)==B_OK && word==0x12345678);
+	t.data=UINT64_C(1)<<47;
+	assert(run(Write,t)==B_BAD_VALUE && run(Read,t)==B_BAD_VALUE);
+	t.data=uintptr_t(&word);
 	Offset o{a.handle,0,0,2,0};
 	assert(run(MmapOffset,o)==B_OK);
 	CpuMap m{o.offset,a.size,1,0,0};
@@ -171,6 +231,7 @@ int main() {
 	}
 	assert(frames.end() && frames.frames()==32);
 	SyncArray reset{uintptr_t(&fence.id),1,0};
+	assert(run(Reset,reset)==B_OK && run(Signal,reset)==B_OK && run(Wait,w)==B_OK);
 	assert(run(Reset,reset)==B_OK && run(Wait,w)==-ETIME && run(SyncDestroy,fence)==B_OK);
 	Pair close{a.handle,0},destroy{ctx.id,0};
 	assert(run(Close,close)==B_OK && run(Close,close)==B_BAD_VALUE);
@@ -179,5 +240,5 @@ int main() {
 	assert(run(Query,receipt)==B_NOT_ALLOWED);
 	assert(NativeRcsFile::release(file)==B_OK && NativeRcsFile::release(other)==B_OK);
 	for (auto* ptr:areas) assert(!ptr);
-	printf("PASS RCS file %zu bytes off stack, VM, context chain, GEM, CPU map, EXECBUFFER2, syncobj, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN\n",sizeof(NativeRcsFile));
+	printf("PASS RCS file %zu bytes off stack, device, topology, VM, context chain, GEM, CPU map, EXECBUFFER2, syncobj, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN\n",sizeof(NativeRcsFile));
 }

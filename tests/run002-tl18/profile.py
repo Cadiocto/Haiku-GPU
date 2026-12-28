@@ -57,6 +57,11 @@ with tempfile.TemporaryDirectory() as work:
     assert all(f.read_text().startswith('#define N150_DESKTOP_SESSION 1\n')
                and '#define N150_JOINED_LIVE' not in f.read_text()
                for f in [*mod.glob('*.cpp'),panel/'device.cpp',inc/'ScanoutGate.h'])
+    for name in ['RcsContext.h','RcsStage.h','IrisReceipts.h']:
+        assert (mod/'rcs'/name).read_bytes()==(base/'rcs'/name).read_bytes()
+    for path in mod.glob('*.cpp'):
+        assert path.read_text().count('#define N150_DESKTOP_RCS 1')==1
+        assert path.read_text().count('#define N150_DESKTOP_VCS 1')==1
     assert (mod/'Jamfile').read_text().count('NativeFrameArena.cpp')==1
     assert (panel/'NativeRenderService.h').read_bytes()==(mod/'NativeRenderService.h').read_bytes()
     run('bash',root/'tests/run002-tl17/joined-objects.sh',mod,'--desktop')

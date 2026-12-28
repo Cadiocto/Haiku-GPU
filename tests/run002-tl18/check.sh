@@ -10,11 +10,17 @@ base=experiments/run002
 h=tests/run002-vtd-native
 m=tests/run002-m2
 t=tests/run002-tl18
-cxx=("${CXX:-g++}" -DN150_DESKTOP_SESSION -I"$t" -std=c++17 -O1 -Wall -Wextra -Werror -pthread -fsanitize=undefined
+cxx=("${CXX:-g++}" -DN150_DESKTOP_SESSION -I"$t" -std=c++17 -O1 -Wall -Wextra -Werror -pthread -fsanitize="${SANITIZE:-undefined}"
     -fno-sanitize-recover=all -I"$work/headers/private/kernel" -I"$h" -Itests/run002-mock
     -I"$base" -I"$base/boot" -I"$base/kernel" -I"$base/owner" -I"$base/acpi" -I"$base/pci"
     -I"$base/render" -I"$base/app_server" -I"$m" -Itests/run002-buffer-lab -Itests/run002-tiled
     '-DN150_TRACE_BUILD="0123456789abcdef0123456789abcdef01234567"')
+if [[ ${N150_TEST_ENGINES:-0} == 1 ]]; then
+    cxx+=(-DN150_DESKTOP_RCS -DN150_DESKTOP_VCS)
+fi
+if [[ -n ${N150_OS_PARTS:-} ]]; then
+    cxx+=(-DN150_TEST_USER_COPY)
+fi
 python3 -B "$t/fixture.py" "$work"
 (
 repo=$(cd "$(dirname "$0")/../.." && pwd)
@@ -26,7 +32,7 @@ cp -R "$repo/src/add-ons/kernel/drivers/graphics/intel_extreme" candidate
 cp "$run"/owner/{ScanoutGate.h,NativeDisplayOwner.h,DisplayPublisher.inc,CandidateBootExercise.h,CandidateBootResult.h,CandidateSubmission.h} candidate/
 python3 -B "$t/prepare.py" "$run/owner/stage-display-candidate.sh"
 cxx=( "${CXX:-g++}" -std=c++17 -pthread -O1 -g -Wall -Wextra -Werror
-    -fsanitize=undefined -fno-sanitize-recover=all -fstack-usage
+    -fsanitize="${SANITIZE:-undefined}" -fno-sanitize-recover=all -fstack-usage
     -Imock -I"$repo/headers/private/graphics/intel_extreme" -I"$run" -I"$run/pci"
     -I"$run/boot" -I"$run/owner" -I"$run/kernel" -Icandidate -I"$t" )
 cxx+=(-fPIC -fvisibility=hidden -DTL_PANEL_BRIDGE -DN150_DESKTOP_SESSION -I"$run/render")
@@ -54,4 +60,8 @@ sources=(
 )
 "${cxx[@]}" "$work/model.cpp" "$work/client.cpp" "$base/kernel/NativeRenderService.cpp" "${sources[@]}" \
     "${extra[@]}" "$work"/{driver,dispatch}.o "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/test"
-stdbuf -oL "$work/test" "$@"
+if [[ ${SANITIZE:-} == *address* ]]; then
+    "$work/test" "$@"
+else
+    stdbuf -oL "$work/test" "$@"
+fi

@@ -6,6 +6,7 @@
 #include <team.h>
 #include <vm/vm.h>
 #include <errno.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <new>
@@ -16,12 +17,45 @@ namespace n150_copy {
 // tests/run002-iris/file-abi.cpp. Keep Linux headers out of the kernel.
 namespace rcs_file {
 enum : uint32_t {
+	VersionOp=0xc0406400,GetCap=0xc010640c,GetI915=0xc0106446,QueryI915=0xc0106479,
+	ApertureOp=0x80106463,SetDomain=0x400c645f,SetCaching=0x4008646f,
+	Advise=0xc00c6466,Signal=0xc01064c5,
 	Create=0xc010645b,Read=0x4020645c,Write=0x4020645d,MmapOffset=0xc0206464,
 	ContextCreate=0xc008646d,ContextExt=0xc010646d,ContextDestroy=0x4008646e,
 	SetParam=0xc0186475,GetParam=0xc0186474,VmCreate=0xc010647a,VmDestroy=0x4010647b,
 	Exec=0x40406469,ExecWr=0xc0406469,SyncCreate=0xc00864bf,SyncDestroy=0xc00864c0,
 	Wait=0xc02864c3,Reset=0xc01064c4,Close=0x40086409,Map=0xc02064f0,
 	Unmap=0x400864f1,Info=0x802c64f2,Query=0x803064f9
+};
+struct Version {
+	int32_t major,minor,patch;
+	uint32_t pad;
+	uint64_t nameLen,name,dateLen,date,descLen,desc;
+};
+struct Cap { uint64_t key,value; };
+struct Get { int32_t key; uint32_t pad; uint64_t value; };
+struct Items { uint32_t count,flags; uint64_t items; };
+struct Item { uint64_t id; int32_t size; uint32_t flags; uint64_t data; };
+struct Topology {
+	uint16_t flags,slices,subslices,eus,subOffset,subStride,euOffset,euStride;
+	uint8_t sliceMask,subMask;
+	uint16_t euMasks[6];
+};
+struct Engines {
+	uint32_t count,reserved[3];
+	uint16_t engineClass,instance;
+	uint32_t reserved0;
+	uint64_t flags,capabilities,reserved1[4];
+};
+struct Aperture { uint64_t size,available; };
+struct Domain { uint32_t handle,reads,write; };
+struct Advice { uint32_t handle,advice,retained; };
+// Supplied from the qualified device, not synthesized from the PCI ID.
+// Gen12 LP reports one slice with at most six dual subslices.
+struct Hardware {
+	uint32_t timestampHz,dss;
+	uint16_t euMasks[6];
+	bool contextIsolation;
 };
 struct Gem { uint64_t size; uint32_t handle,pad; };
 struct Transfer { uint32_t handle,pad; uint64_t offset,size,data; };
@@ -69,6 +103,7 @@ struct RcsFileProvider {
 	void* cookie;
 	bool (*ready)(void*,uint64_t generation);
 	bool (*identify)(void*,rcs_file::Device&);
+	bool (*hardware)(void*,rcs_file::Hardware&);
 	rcs_file::Event (*submit)(void*,const rcs_file::Job&,rcs_file::Ticket&);
 	rcs_file::Event (*observe)(void*,const rcs_file::Ticket&,int64_t absoluteNs,
 		rcs_file::Ticket&);
@@ -83,15 +118,28 @@ public:
 		team_id team,uint32_t serial,uint32_t op,void* user,size_t size) {
 		if (!team || !serial || team!=team_get_current_team_id()) return B_NOT_ALLOWED;
 		if (!handles(op) || !engine || !engine->cookie || !engine->ready || !engine->submit
-			|| !engine->observe || !engine->identify) return B_NOT_SUPPORTED;
+			|| !engine->observe || !engine->identify || !engine->hardware) return B_NOT_SUPPORTED;
 		// Haiku's three-argument ioctl from libdrm and intel_ioctl supplies
 		// size=0. Only exact, known opcode constants select a wire layout.
-		if (!user || (size && size!=((op>>16)&0x3fff))) return B_BAD_VALUE;
+		const size_t wireBytes=(op>>16)&0x3fff;
+		if (!userRange(uintptr_t(user),wireBytes) || (size && size!=wireBytes)) return B_BAD_VALUE;
 		if (!file) {
 			if (!engine->ready(engine->cookie,serial)) return B_NOT_SUPPORTED;
+			rcs_file::Hardware hw{};
+			rcs_file::Device dev{};
+			if (!identify(*engine,dev) || !engine->hardware(engine->cookie,hw)
+				|| !hw.contextIsolation || !hw.timestampHz || hw.timestampHz>INT32_MAX
+				|| !hw.dss || hw.dss>6 || !engine->ready(engine->cookie,serial))
+				return B_NOT_SUPPORTED;
+			uint16_t enabled=0;
+			for (unsigned i=0;i<6;++i) {
+				if (i>=hw.dss && hw.euMasks[i]) return B_BAD_DATA;
+				enabled|=hw.euMasks[i];
+			}
+			if (!enabled) return B_BAD_DATA;
 			auto* storage=malloc(sizeof(NativeRcsFile));
 			if (!storage) return B_NO_MEMORY;
-			file=new(storage) NativeRcsFile(engine,team,serial);
+			file=new(storage) NativeRcsFile(engine,team,serial,hw);
 		}
 		if (file->fTeam!=team || file->fEngine!=engine || file->fGeneration!=serial)
 			return B_NOT_ALLOWED;
@@ -110,6 +158,8 @@ public:
 private:
 	static constexpr unsigned kObjects=256,kFences=128,kContexts=32;
 	static constexpr uint64_t kMaxBytes=128u<<20;
+	static constexpr unsigned kHandleBits=19;
+	static constexpr uint64_t kVmBytes=UINT64_C(1)<<47;
 	struct Bo {
 		uint32_t id=0,bytes=0;
 		void* cpu=nullptr;
@@ -118,22 +168,27 @@ private:
 	};
 	struct Context { uint32_t id=0,vm=0; };
 	struct Sync { uint32_t id=0; bool signaled=false; };
-	NativeRcsFile(const RcsFileProvider* engine,team_id team,uint32_t serial)
-		: fEngine(engine),fTeam(team),fGeneration(serial) {}
+	NativeRcsFile(const RcsFileProvider* engine,team_id team,uint32_t serial,
+		const rcs_file::Hardware& hardware)
+		: fEngine(engine),fHardware(hardware),fTeam(team),fGeneration(serial) {}
 	template<class T,size_t N>
 	static T* find(T (&items)[N],uint32_t id) {
 		for (auto& item:items) if (item.id==id) return &item;
 		return nullptr;
 	}
+	static bool userRange(uint64_t at,uint64_t bytes) {
+		constexpr uint64_t limit=UINT64_C(1)<<47;
+		return bytes && at>=4096 && at<limit && bytes<=limit-at;
+	}
 	template<class T> static bool load(T& to,const void* user) {
-		return user_memcpy(&to,user,sizeof(T))==B_OK;
+		return userRange(uintptr_t(user),sizeof(T)) && user_memcpy(&to,user,sizeof(T))==B_OK;
 	}
 	template<class T> static status_t reply(void* user,const T& from) {
 		return user_memcpy(user,&from,sizeof(T));
 	}
 	template<class T,size_t N>
 	static bool array(T (&items)[N],uint64_t ptr,uint32_t n) {
-		return ptr && !(ptr%alignof(T)) && n && n<=N && ptr<=UINTPTR_MAX-n*sizeof(T)
+		return ptr && !(ptr%alignof(T)) && n && n<=N && userRange(ptr,n*sizeof(T))
 			&& user_memcpy(items,reinterpret_cast<const void*>(ptr),n*sizeof(T))==B_OK;
 	}
 	bool ready() const { return !fLost && fEngine->ready(fEngine->cookie,fGeneration); }
@@ -176,7 +231,7 @@ private:
 	status_t create(void* user) {
 		rcs_file::Gem req{};
 		if (!load(req,user) || req.handle || req.pad || !req.size
-			|| req.size>kMaxBytes-fBytes || fNext==UINT32_MAX) return B_BAD_VALUE;
+			|| req.size>kMaxBytes-fBytes || fNextBo>=(1u<<kHandleBits)-1) return B_BAD_VALUE;
 		auto* b=find(fBo,0);
 		if (!b) return B_BUSY;
 		req.size=(req.size+4095)&~UINT64_C(4095);
@@ -184,7 +239,7 @@ private:
 		const auto id=create_area("N150 GEM staging",&cpu,B_ANY_KERNEL_ADDRESS,req.size,
 			B_FULL_LOCK,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA);
 		if (id<0) return id;
-		req.handle=++fNext;
+		req.handle=++fNextBo;
 		*b={req.handle,uint32_t(req.size),cpu,id,-1,nullptr};
 		fBytes+=req.size;
 		if (!cpu) return drop(*b)==B_OK ? B_BAD_DATA:B_BUSY;
@@ -193,7 +248,7 @@ private:
 		if (rc!=B_OK && drop(*b)!=B_OK) { fLost=true; return B_BUSY; }
 		return rc;
 	}
-	uint64_t offset(const Bo& b) const { return ((uint64_t(fGeneration)<<32)|b.id); }
+	uint64_t offset(const Bo& b) const { return ((uint64_t(fGeneration)<<kHandleBits)|b.id); }
 	status_t map(void* user) {
 		rcs_file::CpuMap req{};
 		if (!load(req,user) || req.area || req.address || (req.flags&~1u)) return B_BAD_VALUE;
@@ -250,7 +305,7 @@ private:
 			const auto& o=fObjects[i];
 			const auto* b=find(fBo,o.handle);
 			if (!o.handle || !b || o.relocs || o.ptr || o.alignment || o.reserved[0]
-				|| o.reserved[1] || !o.va || o.va%4096 || o.va>(UINT64_C(1)<<47)-b->bytes
+				|| o.reserved[1] || !o.va || o.va%4096 || o.va>kVmBytes-b->bytes
 				|| (o.flags&~UINT64_C(0xc4))!=0x18 || (!i && ((o.flags&4) || req.bytes>b->bytes)))
 				return B_BAD_VALUE;
 			for (unsigned j=0;j<i;++j) {
@@ -316,18 +371,104 @@ private:
 		}
 		return !ptr;
 	}
-	status_t run(uint32_t op,void* user) {
+	static bool identify(const RcsFileProvider& engine,rcs_file::Device& d) {
+		return engine.identify(engine.cookie,d) && d.minor>=128 && d.minor<=255 && d.type==2
+			&& !d.domain && !d.bus && d.device==2 && !d.function && !d.revision && d.vendor==0x8086
+			&& d.id==0x46d4 && d.subvendor==0x1e50 && d.subdevice==0x8039 && d.category==0x30000
+			&& !d.reserved[0] && !d.reserved[1];
+	}
+	static bool text(uint64_t address,uint64_t& capacity,const char* value) {
+		const auto length=strlen(value);
+		const auto bytes=capacity<length ? capacity:length;
+		capacity=length;
+		return !bytes || (userRange(address,bytes)
+			&& user_memcpy(reinterpret_cast<void*>(address),value,bytes)==B_OK);
+	}
+	status_t version(void* user) {
+		rcs_file::Version v{};
+		if (!load(v,user)) return B_BAD_VALUE;
+		v.major=1;
+		v.minor=v.patch=v.pad=0;
+		if (!text(v.name,v.nameLen,"i915") || !text(v.date,v.dateLen,"")
+			|| !text(v.desc,v.descLen,"RenkuOS N150 RCS0")) return B_BAD_VALUE;
+		return reply(user,v);
+	}
+	status_t query(void* user) {
 		using namespace rcs_file;
+		Items req{};
+		Item records[1]{};
+		if (!load(req,user) || req.flags || !array(records,req.items,req.count)) return B_BAD_VALUE;
+		auto& item=records[0];
+		if (item.flags || item.size<0) return B_BAD_VALUE;
+		Topology topology{};
+		Engines engines{};
+		const void* output=nullptr;
+		unsigned bytes=0;
+		switch (item.id) {
+			case 1:
+				topology.slices=topology.sliceMask=1;
+				topology.subslices=uint16_t(fHardware.dss);
+				topology.eus=16;
+				topology.subOffset=topology.subStride=1;
+				topology.euOffset=topology.euStride=2;
+				for (unsigned i=0;i<fHardware.dss;++i) {
+					topology.euMasks[i]=fHardware.euMasks[i];
+					if (topology.euMasks[i]) topology.subMask|=1u<<i;
+				}
+				output=&topology;
+				bytes=offsetof(Topology,euMasks)+fHardware.dss*sizeof(uint16_t);
+				break;
+			case 2:
+				// Expose RCS0 only. No unqualified blitter or media engine.
+				engines.count=1;
+				output=&engines;
+				bytes=sizeof(engines);
+				break;
+			default:
+				return B_NOT_SUPPORTED;
+		}
+		if (item.size && (unsigned(item.size)<bytes || !userRange(item.data,bytes)
+			|| user_memcpy(reinterpret_cast<void*>(item.data),output,bytes)!=B_OK)) return B_BAD_VALUE;
+		item.size=int32_t(bytes);
+		return reply(reinterpret_cast<void*>(req.items),item);
+	}
+	status_t info(uint32_t op,void* user) {
+		using namespace rcs_file;
+		Device d{};
+		if (!identify(*fEngine,d) || !ready()) return B_NOT_ALLOWED;
 		if (op==Info) {
-			Device d{};
-			if (!fEngine->identify(fEngine->cookie,d) || d.minor<128 || d.minor>255 || d.type!=2
-				|| d.domain || d.bus || d.device!=2 || d.function || d.revision || d.vendor!=0x8086
-				|| d.id!=0x46d4 || d.subvendor!=0x1e50 || d.subdevice!=0x8039 || d.category!=0x30000
-				|| d.reserved[0] || d.reserved[1] || !ready()) return B_NOT_ALLOWED;
 			d.file[0]=fGeneration;
 			d.file[1]=0;
 			return reply(user,d);
 		}
+		if (op==VersionOp) return version(user);
+		if (op==GetCap) {
+			Cap c{};
+			if (!load(c,user)) return B_BAD_VALUE;
+			if (c.key!=0x13 && c.key!=0x14) return B_NOT_SUPPORTED;
+			c.value=c.key==0x13;
+			return reply(user,c);
+		}
+		if (op==ApertureOp) return reply(user,Aperture{kMaxBytes,kMaxBytes-fBytes});
+		if (op==QueryI915) return query(user);
+		Get p{};
+		if (!load(p,user) || !userRange(p.value,sizeof(int32_t))) return B_BAD_VALUE;
+		int32_t value=0;
+		switch (p.key) {
+			case 4: value=d.id; break;
+			case 25: case 26: case 48: case 49: case 50: value=1; break;
+			case 32: value=d.revision; break;
+			case 40: value=4; break;
+			case 51: value=int32_t(fHardware.timestampHz); break;
+			case 56: break; // no userptr
+			default: return B_NOT_SUPPORTED;
+		}
+		return reply(reinterpret_cast<void*>(p.value),value);
+	}
+	status_t run(uint32_t op,void* user) {
+		using namespace rcs_file;
+		if (op==Info || op==VersionOp || op==GetCap || op==ApertureOp
+			|| op==QueryI915 || op==GetI915) return info(op,user);
 		if (op==Wait) return wait(user);
 		const bool idle=progress(0);
 		if (fLost) return B_BAD_DATA;
@@ -339,6 +480,24 @@ private:
 		if (op==Exec || op==ExecWr) return exec(user);
 		if (op==Create) return create(user);
 		if (op==Map) return map(user);
+		if (op==Advise) {
+			Advice a{};
+			if (!load(a,user) || !a.handle || !find(fBo,a.handle) || a.advice>1) return B_BAD_VALUE;
+			// GEM staging remains locked until close. Nothing was purged.
+			a.retained=1;
+			return reply(user,a);
+		}
+		if (op==SetCaching) {
+			Pair c{};
+			if (!load(c,user) || !c.id || !find(fBo,c.id)) return B_BAD_VALUE;
+			return c.flags==1 ? B_OK:B_NOT_SUPPORTED;
+		}
+		if (op==SetDomain) {
+			Domain d{};
+			if (!load(d,user) || !d.handle || !find(fBo,d.handle)) return B_BAD_VALUE;
+			// Completed work has already copied back into this CPU-only BO.
+			return d.reads==1 && d.write<=1 ? B_OK:B_NOT_SUPPORTED;
+		}
 		if (op==Unmap) {
 			uint64_t address=0;
 			if (!load(address,user) || !address) return B_BAD_VALUE;
@@ -357,8 +516,7 @@ private:
 		}
 		if (op==Read || op==Write) {
 			Transfer x{};
-			if (!load(x,user) || !x.handle || x.pad || !x.size || !x.data
-				|| x.data>UINTPTR_MAX-x.size) return B_BAD_VALUE;
+			if (!load(x,user) || !x.handle || x.pad || !userRange(x.data,x.size)) return B_BAD_VALUE;
 			auto* b=find(fBo,x.handle);
 			if (!b || x.size>b->bytes || x.offset>b->bytes-x.size) return B_BAD_VALUE;
 			auto* data=static_cast<uint8_t*>(b->cpu)+x.offset;
@@ -376,8 +534,8 @@ private:
 				return B_OK;
 			}
 			auto* id=find(fVms,0);
-			if (v.id || !id || fNext==UINT32_MAX) return B_BAD_VALUE;
-			v.id=++fNext;
+			if (v.id || !id || fNextVm==UINT32_MAX) return B_BAD_VALUE;
+			v.id=++fNextVm;
 			auto rc=reply(user,v);
 			if (rc==B_OK) id->id=v.id;
 			return rc;
@@ -396,20 +554,28 @@ private:
 		}
 		if (op==SetParam || op==GetParam) {
 			Param p{};
-			if (!load(p,user) || !p.id || p.size || p.param!=9) return B_BAD_VALUE;
+			if (!load(p,user) || p.size) return B_BAD_VALUE;
+			if (op==GetParam && !p.id && p.param==3) {
+				p.value=kVmBytes;
+				return reply(user,p);
+			}
+			if (!p.id) return B_BAD_VALUE;
 			auto* c=find(fContexts,p.id);
 			if (!c) return B_BAD_VALUE;
+			// No restart or priority override on a lost RCS context.
+			if (op==SetParam && !p.value && (p.param==6 || p.param==8)) return B_OK;
+			if (p.param!=9) return B_NOT_SUPPORTED;
 			if (op==GetParam) { p.value=c->vm; return reply(user,p); }
 			if (!p.value || p.value>UINT32_MAX || !find(fVms,uint32_t(p.value))) return B_BAD_VALUE;
 			c->vm=uint32_t(p.value);
 			return B_OK;
 		}
-		if (op==Reset) {
+		if (op==Reset || op==Signal) {
 			SyncArray a{};
 			if (!load(a,user) || a.pad || !array(fIds,a.ids,a.count)) return B_BAD_VALUE;
 			for (unsigned i=0;i<a.count;++i)
 				if (!fIds[i] || !find(fSync,fIds[i])) return B_BAD_VALUE;
-			for (unsigned i=0;i<a.count;++i) find(fSync,fIds[i])->signaled=false;
+			for (unsigned i=0;i<a.count;++i) find(fSync,fIds[i])->signaled=op==Signal;
 			return B_OK;
 		}
 		if (op!=Close && op!=ContextDestroy && op!=SyncCreate && op!=SyncDestroy)
@@ -441,8 +607,9 @@ private:
 		return B_OK;
 	}
 	const RcsFileProvider* fEngine;
+	const rcs_file::Hardware fHardware;
 	team_id fTeam;
-	uint32_t fGeneration,fNext=0,fFenceCount=0;
+	uint32_t fGeneration,fNext=0,fNextBo=0,fNextVm=0,fFenceCount=0;
 	uint64_t fSubmitted=0,fCompleted=0,fBytes=0;
 	bool fLost=false;
 	rcs_file::Ticket fPending{};

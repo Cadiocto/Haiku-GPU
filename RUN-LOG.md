@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-M · единый домен кадров, RCS и VCS
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined N150_OS_PARTS=$H/os-parts N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh rc=0. Повтор N150_CHECK_DESKTOP=1 live-inputs.py rc=0 после добавления деклараций ядра в стенд. Обе ветки профиля и run002_bcs0_contract.py PASS, bash -n всех шагов PASS. Подтверждена ABI со сверкой настоящих заголовков libdrm. evidence/TL18-PROFILE/joint-asan.log и TL18-IRIS/file-hw-asan.log. №125 52365861034 продолжает сборку более раннего 9e6e5df4.
+
+База [1b7d73e0](https://github.com/Cadiocto/Haiku-GPU/commit/1b7d73e0d4a667c8c920d2da1d46420fd1e17ec6), дерево `2ae03ca149b9fad959094d328857ca72e6b80e22`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-L · очередь VCS0 и привязка RCS0
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-vcs-owner/check.sh и tests/run002-rcs-owner/check.sh rc=0. VCS 50 проверок памяти, 21 проверка очереди. Неверный IDR отклонён, ошибки Y 6912, UV 3456. RCS 15 отказов, 3 возврата, 9 прерванных записей, 6 потерь охраны. Логи в TL18-VCS и TL18-IRIS. №125 52365861034 продолжается.

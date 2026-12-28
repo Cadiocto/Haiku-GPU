@@ -15,6 +15,10 @@ flags=(-std=c++17 -O2 -Wall -Wextra -Werror -fPIC -fno-exceptions -fno-rtti
     -fno-strict-aliasing -mno-red-zone -I"$mod")
 cxx=${CXX:-g++}
 if [[ ${2:-} == --desktop ]]; then
+    cat >>mock/KernelExport.h <<'HEADER'
+constexpr unsigned B_FULL_LOCK=2;
+area_id create_area(const char*,void**,unsigned,size_t,unsigned,unsigned);
+HEADER
     cat >mock/Drivers.h <<'HEADER'
 #pragma once
 #include <KernelExport.h>

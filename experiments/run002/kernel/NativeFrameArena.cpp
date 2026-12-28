@@ -185,6 +185,34 @@ bool NativeFrameArena::extend(NativeTranslatedDma& route,PinnedCopyMemory& copy,
 	// The existing seal() builds the only VT-d image and rechecks the
 	// predecessor after it has synchronized the union. No activation here.
 	route.fPending=fPlan.maps;
+#ifdef N150_DESKTOP_RCS
+	// Use the remainder of the small lease. map() rechecks the pinned
+	// page, prior and address exclusions on each append before seal.
+	const auto rcs=fRcs.reserve(e,route.callbacks(),policy);
+	if (rcs!=B_OK) return fail(rcs);
+	if (!current() || !route.matchPrior() || !vtdSlTableCount(route.fPending.maps,
+			route.fPending.count,39,fDomain.walk)) return fail(B_BAD_DATA);
+#endif
+#ifdef N150_DESKTOP_VCS
+	const auto online=[](void* cookie,uint64_t epoch) {
+		auto& r=*static_cast<NativeTranslatedDma*>(cookie);
+		return r.fAttached && r.epoch()==epoch && r.workAllowed()
+			&& r.fRegisters.state()==VtdRegisterLease::Active && r.verify(epoch)
+			&& r.fScope.scanoutStillHeld(epoch) && !r.fRecoveryLost && !r.fRecoveryDepth;
+	};
+	const auto restored=[](void* cookie,uint64_t epoch) {
+		auto& r=*static_cast<NativeTranslatedDma*>(cookie);
+		// drop() has already confirmed restoration, checked the outer
+		// owner's release gate and discarded its second-level image.
+		return r.fAttached && r.epoch()==epoch && !r.fReturnLost && !r.fPriorLost
+			&& !r.fRecoveryLost && (r.fRegisters.state()==VtdRegisterLease::Armed
+				|| r.fRegisters.state()==VtdRegisterLease::Restored);
+	};
+	const auto vcs=fVcs.extend({&route,e,route.fOriginalRoot,fDomain.walk,policy,
+		route.fPrior,route.fAperture,valid,online,restored},route.fPending,pat);
+	if (vcs!=B_OK) return fail(vcs);
+	if (!current() || !route.matchPrior()) return fail(B_NOT_ALLOWED);
+#endif
 	copy.frames=&fDesktop;
 	return true;
 }
@@ -215,6 +243,12 @@ status_t NativeFrameArena::close()
 	if (fStaged) return B_BUSY;
 	fReady=false;
 #ifdef N150_DESKTOP_SESSION
+#ifdef N150_DESKTOP_VCS
+	if (fVcs.discard()!=B_OK) return B_BUSY;
+#endif
+#ifdef N150_DESKTOP_RCS
+	if (fRcs.discard()!=B_OK) return B_BUSY;
+#endif
 	if (fShadow>=0) {
 		if (delete_area(fShadow)!=B_OK) return B_BUSY;
 		fShadow=-1;

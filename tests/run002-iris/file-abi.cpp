@@ -23,3 +23,16 @@ static_assert(SyncCreate==DRM_IOCTL_SYNCOBJ_CREATE && SyncDestroy==DRM_IOCTL_SYN
 	&& Wait==DRM_IOCTL_SYNCOBJ_WAIT && Reset==DRM_IOCTL_SYNCOBJ_RESET);
 static_assert(MmapOffset==DRM_IOCTL_I915_GEM_MMAP_OFFSET && Info==DRM_HAIKU_IOCTL_DEVICE_INFO
 	&& Map==DRM_HAIKU_IOCTL_MAP && Unmap==DRM_HAIKU_IOCTL_UNMAP);
+static_assert(VersionOp==DRM_IOCTL_VERSION && GetCap==DRM_IOCTL_GET_CAP
+	&& QueryI915==DRM_IOCTL_I915_QUERY && GetI915==DRM_IOCTL_I915_GETPARAM
+	&& ApertureOp==DRM_IOCTL_I915_GEM_GET_APERTURE && Signal==DRM_IOCTL_SYNCOBJ_SIGNAL
+	&& SetDomain==DRM_IOCTL_I915_GEM_SET_DOMAIN && Advise==DRM_IOCTL_I915_GEM_MADVISE
+	&& SetCaching==DRM_IOCTL_I915_GEM_SET_CACHING);
+static_assert(sizeof(Version)==sizeof(drm_version) && offsetof(Version,name)==offsetof(drm_version,name)
+	&& sizeof(Cap)==sizeof(drm_get_cap) && sizeof(Get)==sizeof(drm_i915_getparam)
+	&& sizeof(Items)==sizeof(drm_i915_query) && sizeof(Item)==sizeof(drm_i915_query_item)
+	&& sizeof(Engines)==sizeof(drm_i915_query_engine_info)+sizeof(drm_i915_engine_info)
+	&& offsetof(Topology,sliceMask)==sizeof(drm_i915_query_topology_info));
+static_assert(I915_PARAM_CS_TIMESTAMP_FREQUENCY==51 && I915_PARAM_HAS_CONTEXT_ISOLATION==50
+	&& I915_PARAM_MMAP_GTT_VERSION==40 && I915_CONTEXT_PARAM_PRIORITY==6
+	&& I915_CONTEXT_PARAM_RECOVERABLE==8 && I915_CONTEXT_PARAM_GTT_SIZE==3);

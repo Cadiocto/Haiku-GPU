@@ -13,6 +13,9 @@
 #include "RcsRenderVertex.h"
 #include "NativeRenderService.h"
 #include "CopyPacket.h"
+#ifdef N150_DESKTOP_RCS
+#include "NativeRcsFile.h"
+#endif
 
 namespace {
 constexpr char kName[]="misc/n150_render";
@@ -34,6 +37,9 @@ struct Session {
 	bool closed;
 #ifdef N150_DESKTOP_SESSION
 	bool frameFailed;
+#ifdef N150_DESKTOP_RCS
+	n150_copy::NativeRcsFile* rcs;
+#endif
 #endif
 	uint32_t ownerSerial,nextHandle,nextRequest;
 	team_id team;
@@ -332,6 +338,17 @@ status_t renderControl(void* cookie,uint32 operation,void* user,size_t size)
 	auto& session=*static_cast<Session*>(cookie);
 #ifdef N150_DESKTOP_SESSION
 	if(operation==N150_FRAME_CONTROL) return frameControl(session,user,size);
+#ifdef N150_DESKTOP_RCS
+	if (n150_copy::NativeRcsFile::handles(operation)) {
+		if (session.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
+		mutex_lock(&session.lock);
+		const auto rc=session.closed ? B_FILE_ERROR :
+			n150_copy::NativeRcsFile::control(session.rcs,session.service->rcs,
+				session.team,session.ownerSerial,operation,user,size);
+		mutex_unlock(&session.lock);
+		return rc;
+	}
+#endif
 #endif
 	if(operation==RENKU_N150_MEDIA_QUERY) return mediaQuery(session,user,size);
 	if(operation==RENKU_N150_MEDIA_VLD) {
@@ -386,6 +403,12 @@ status_t freeRender(void* cookie)
 	// Final VFS reclamation can run in a different team. It cannot
 	// issue work, read results or transfer the original client's binding.
 	mutex_lock(&session->lock);
+#ifdef N150_DESKTOP_RCS
+	if (n150_copy::NativeRcsFile::release(session->rcs)!=B_OK) {
+		mutex_unlock(&session->lock);
+		return B_BUSY;
+	}
+#endif
 	const auto mediaResult=n150_media::MediaSession::release(session->media);
 	bool released=!session->media;
 	for(auto& slot:session->slots) released=(release(slot)==B_OK) && released;

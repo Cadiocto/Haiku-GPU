@@ -33,6 +33,9 @@
 		assert(loads-initial==19 && publications==loads && copies+fills==39 && !references);
 		desktopClient();
 		assert(loads-initial==22 && publications==loads && copies+fills==57 && !references);
+		extern void tl18FaultScene();
+		tl18FaultScene();
+		assert(loads-initial==24 && publications==loads && copies+fills==59 && !references);
 		puts("PASS DrawingEngine -> driver control -> BCS model: 16 verified frames, small/large/small");
 	}
 #endif
@@ -43,6 +46,11 @@
 	assert(proof.dmaTransition==N150_DMA_RESTORED && !f.active && f.released);
 	assert(!frameMock::mailbox);
 	for (auto* p:frameMock::mem) assert(!p);
+#ifdef N150_DESKTOP_RCS
+	for (auto* p:frameMock::extra) assert(!p);
+	assert(frameMock::nExtra==frameMock::extraCount);
+	puts("PASS joint frame + RCS34 + VCS pins, VT-d restored, unbound RCS refused");
+#endif
 	assert(!f.dataLive && !f.slLive && panelReturned() && ggttSet==7 && ggttClear==7);
 	puts("PASS Desktop model handoff canary=1 returned=7 VT-d=restored");
 	return true;

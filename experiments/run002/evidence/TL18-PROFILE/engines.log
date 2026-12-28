@@ -1,0 +1,8 @@
+TL18_DESKTOP_STAGED 23 frame ABI opt-in, GPU=NOT_RUN
+LIVE_RENDER=desktop owner v8, service v5, frame ABI v1, VCS unbound, GPU=NOT_RUN
+PASS Linux flat staging, render driver, render stack frame=632 chain=1232
+PASS desktop profile staging and mock compilation, four drifts rejected
+PASS Linux flat staging, render driver, render stack frame=360 chain=1232
+PASS desktop manifest preserved, media inputs staged, duplicate and two drifts refused
+LIVE_RENDER=single boot owner, service v3, exclusive M2, desktop CPU fallback
+PASS single service, one binding, stale client, four shared headers and duplicates refused
