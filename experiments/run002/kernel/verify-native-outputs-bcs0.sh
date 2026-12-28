@@ -120,6 +120,10 @@ require_string n150_run002 'generic/n150_offscreen_review/candidate_m2/v2'
 require_string n150-candidate-report "candidate_m2_v2=valid build=$source_sha sid="
 require_string n150-candidate-report "candidate_m2_v2=NOT_RUN build=$source_sha"
 require_string n150-candidate-report 'm2_job='
+require_string n150-candidate-report 'cpu_scene=%s'
+require_string n150_offscreen_review 'publication_post_check_us='
+require_string n150_offscreen_review "tl17_scope begin build=$source_sha session="
+require_string n150_offscreen_review "tl17_scope end build=$source_sha session="
 for op in fill_a_x copy_a_b fill_a_y batch4; do
   require_string n150-candidate-report "$op"
 done

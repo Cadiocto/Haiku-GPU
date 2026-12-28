@@ -1419,6 +1419,8 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 	fGtPhase=load ? GtFault::BeforeLoad:GtFault::Sq;
 #ifdef __HAIKU__
 	const auto auditStart=system_time();
+	uint64_t finalCheckAt=0;
+	const auto writesBefore=fAuditWrites;
 #endif
 	const bool guardedWrite=guarded(false,[&] {
 		auto* regs=static_cast<volatile uint32_t*>(fRegs);
@@ -1431,20 +1433,21 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 		// sampled by dispatch. Never retry a late or uncertain store.
 		if (fWriteDeadline && sampleClock()>=fWriteDeadline)
 			return fSubmit.fail(where,Trace::Clock);
+#ifdef __HAIKU__
+		// The guarded sample immediately before publicationIntact
+		// already checked the deadline. Record it without a callback.
+		if (fWriteDeadline) finalCheckAt=fWriteClock;
+#endif
 		if (fManaged && !publicationIntact(where)) return false;
 		fAttemptedExec=true;
 		if (load) {
 			fLoadStore=true;
 			fSubmit.attempted=1;
 		}
-#ifdef __HAIKU__
-		const auto storeStart=system_time();
-#endif
+		// No timing callbacks between the last publication check and
+		// the actual write, or between the write and its posting read.
 		regs[(offset-kEngine)/4]=value;
 #ifdef __HAIKU__
-		const auto storeEnd=system_time();
-		fStoreUs+=storeEnd-storeStart;
-		fMeterUs+=system_time()-storeEnd;
 		++fAuditWrites;
 #endif
 		++fWriteStep;
@@ -1475,7 +1478,12 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 		fSubmit.confirmed=ok;
 	}
 #ifdef __HAIKU__
-	fGuardUs+=system_time()-auditStart;
+	const auto auditEnd=system_time();
+	if (auditEnd>=auditStart) fGuardUs+=auditEnd-auditStart;
+	if (fAuditWrites!=writesBefore && finalCheckAt && auditEnd>0 && uint64_t(auditEnd)>=finalCheckAt)
+		fPublishUs+=uint64_t(auditEnd)-finalCheckAt;
+	const auto meterEnd=system_time();
+	if (meterEnd>=auditEnd) fMeterUs+=meterEnd-auditEnd;
 #endif
 	if (!ok && fManaged) fSubmit.fail(fLoadStore ? Trace::Posting:where,
 		fLoadStore ? Trace::NoReceipt:Trace::Owner);
@@ -1580,9 +1588,9 @@ int32_t NativeGpuMmio::closeDevice(bool keepGt)
 {
 #ifdef __HAIKU__
 	if (fAuditWrites) {
-		dprintf("tl17_mmio stores=%llu guarded_us=%llu store_us=%llu meter_us=%llu\n",
-			fAuditWrites,fGuardUs,fStoreUs,fMeterUs);
-		fAuditWrites=fGuardUs=fStoreUs=fMeterUs=0;
+		dprintf("tl17_mmio stores=%llu guarded_us=%llu publication_post_check_us=%llu meter_us=%llu\n",
+			fAuditWrites,fGuardUs,fPublishUs,fMeterUs);
+		fAuditWrites=fGuardUs=fPublishUs=fMeterUs=0;
 	}
 #endif
 	if (fReserved || fAttemptedExec || fHwsp.retained() || !restoreColdMode()) return B_BUSY;

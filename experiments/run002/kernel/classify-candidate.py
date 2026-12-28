@@ -920,19 +920,21 @@ def _compare_syslog(log, tag, panel, expected):
     _require(stages == panel and rows == expected, 'syslog and bundle disagree')
 
 
-def _read_m2(rows, expected_build, sid, tl17=False):
+def _read_m2(rows, expected_build, sid, tl17=False, success=False):
     """Validate the fixed ioctl transcript independently of terminal v1."""
     jobs = 4 if tl17 else 3
     header = 'candidate_m2_v2' if tl17 else 'candidate_m2_v1'
     _require(len(rows) == jobs+1, 'unexpected M2 transcript length')
+    suffix = (' cpu_scene=PASS' if success else ' cpu_scene=NOT_RUN') if tl17 else ''
     build, session, *counts = _match(
         header + r'=valid build=([a-f0-9]{40}) sid=([a-f0-9]{32}) '
-        r'attempted=([0-4]) submitted=([0-4]) proved=([0-4]) verified=([0-4]) pixels=([0-3])',
+        r'attempted=([0-4]) submitted=([0-4]) proved=([0-4]) verified=([0-4]) pixels=([0-3])' + suffix,
         rows[0])
     _require(build == expected_build and session == sid and build != '0'*40,
              'M2 client identity differs')
     tried, sent, proved, verified, pixels = map(int, counts)
     _require(jobs >= tried >= sent >= proved >= verified, 'M2 counters out of order')
+    _require(tried <= verified + 1, 'M2 continued after unverified predecessor')
     timing = ' '.join(name + r'_us=(\d+)' for name in
                       'start prepare submit visible descriptor load poll proof readback return'.split())
     samples = []
@@ -1005,7 +1007,7 @@ def validate_session_bundle(report, early, route, syslog=None, *, expected_build
     success = outcome == 3
     if m2:
         _require(telemetry and submission and origin, 'missing M2 identity or submission')
-        verified, pixels, samples = _read_m2(m2_rows, expected_build, sid.partition('=')[2], tl17)
+        verified, pixels, samples = _read_m2(m2_rows, expected_build, sid.partition('=')[2], tl17, success)
         _require(not success or (verified == jobs and pixels == 3), 'incomplete M2 result')
     images = [s for s in trace if s.startswith('app_server_image=')]
     _require(images and all(re.fullmatch('app_server_image=(intel_extreme_n150|intel_extreme|'
@@ -1267,7 +1269,16 @@ if __name__ == "__main__":
                     if line.startswith(('candidate_m2_', 'm2_job=')):
                         print(line)
                 if state == 'HARDWARE_PASSED':
-                    # Three measured jobs are not a latency distribution.
+                    if args.tl17:
+                        print('stage=BCS0 PASS scope=offscreen jobs=4 blt=7 load=4')
+                        print('stage=CPU_scene PASS scope=RAM NV12 P010 BT601 BT709 rotation=90,270')
+                        print('stage=renewal NOT_RUN reason=bounded_boot')
+                        print('stage=desktop_GPU NOT_RUN reason=exclusive_offscreen_owner')
+                        print('stage=RCS NOT_RUN reason=no_native_submit_provider')
+                        print('stage=Iris NOT_RUN reason=no_Mesa_transport')
+                        print('stage=VCS NOT_RUN reason=no_video_owner')
+                        print('stage=MediaPlayer_GPU NOT_RUN reason=no_VCS_frames')
+                    # The bounded series does not establish a frame rate.
                     for row in report_text.splitlines():
                         if not row.startswith('m2_job='):
                             continue

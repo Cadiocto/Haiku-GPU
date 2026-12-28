@@ -98,8 +98,12 @@ int main()
 	// The private job now owns an additional park callback. Its size is
 	// host build metadata, never a byte of the public probe response.
 	std::fprintf(stderr,"private sizeof CopyJob=%zu\n",sizeof(CopyJob));
-	std::printf("sizeof PinnedCopyMemory=%zu buffer=%zu JobProof=%zu snapshot=%zu report=%zu\n",
-		sizeof(PinnedCopyMemory),size_t(kBacking),sizeof(JobProof),
+	// PinnedCopyMemory now stores the private descriptor array. Check
+	// its size separately from all public bytes and fixed ABI sizes.
+	static_assert(sizeof(PinnedCopyMemory)==EXPECTED_PRIVATE_COPY_BYTES);
+	std::fprintf(stderr,"private sizeof PinnedCopyMemory=%zu\n",sizeof(PinnedCopyMemory));
+	std::printf("buffer=%zu JobProof=%zu snapshot=%zu report=%zu\n",
+		size_t(kBacking),sizeof(JobProof),
 		sizeof(n150_probe_snapshot),sizeof(n150_probe_report));
 	n150_probe_snapshot s{};
 	s.cap=7;

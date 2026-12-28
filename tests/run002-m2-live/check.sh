@@ -14,7 +14,7 @@ cxx=("${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined
     -Itests/run002-m2 -I"$live" -DN150_M2_LIVE
     '-DN150_TRACE_BUILD="0123456789abcdef0123456789abcdef01234567"')
 case "${1:-}" in
-    --tl17) cxx+=(-DN150_TL17_LIVE) ;;
+    --tl17) cxx+=(-DN150_TL17_LIVE -I"$base/media" -I"$base/app_server") ;;
     "") ;;
     *) exit 2 ;;
 esac

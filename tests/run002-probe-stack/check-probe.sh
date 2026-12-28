@@ -39,7 +39,9 @@ for rev in old new; do
         fi
         objects=("$o.o")
         if [[ $rev == old ]]; then objects+=("$run/CopyJob.cpp"); fi
-        g++ "${flags[@]}" "${inc[@]}" "$here/mock-io.cpp" "${objects[@]}" -Wl,--gc-sections -o "$o.bin"
+        private_size=16848
+        if [[ $rev == new ]]; then private_size=17688; fi
+        g++ "${flags[@]}" "${inc[@]}" -DEXPECTED_PRIVATE_COPY_BYTES=$private_size "$here/mock-io.cpp" "${objects[@]}" -Wl,--gc-sections -o "$o.bin"
         "./$o.bin" >"$o.out"
         head -1 "$o.out"
         if [[ $rev == new ]]; then

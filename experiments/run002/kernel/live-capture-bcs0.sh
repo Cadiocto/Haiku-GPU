@@ -640,7 +640,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				[ "$m2_line" = "candidate_m2_v1=valid build=$build sid=$session attempted=3 submitted=3 proved=3 verified=3 pixels=3" ] || return 1
 				loads=3
 			elif [ "${m2_headers-0}:${m2_rows-0}" = 1:4 ]; then
-				[ "$m2_line" = "candidate_m2_v2=valid build=$build sid=$session attempted=4 submitted=4 proved=4 verified=4 pixels=3" ] || return 1
+				[ "$m2_line" = "candidate_m2_v2=valid build=$build sid=$session attempted=4 submitted=4 proved=4 verified=4 pixels=3 cpu_scene=PASS" ] || return 1
 				loads=4
 			elif [ "${m2_headers-0}:${m2_rows-0}" != 0:0 ]; then
 				return 1

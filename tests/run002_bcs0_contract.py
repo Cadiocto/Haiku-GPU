@@ -446,3 +446,14 @@ assert 'gate->version!=3' in read(RUN/'owner/NativeDisplayOwner.cpp')
 assert '3,sizeof(n150_scanout_gate)' in read(RUN/'boot/N150GateCore.h')
 assert 'ScanoutGate.h' in read(RUN/'owner/stage-display-candidate.sh')
 print("PASS CP37-D GOP service, display, platform and profile dependencies")
+
+# TL17 native-only telemetry does not run in the Linux model. The same
+# final owner/PTE/engine check must still be the last call before MMIO.
+reg = read(RUN / "kernel" / "NativeGpuMmio.cpp").split(
+    "bool NativeGpuMmio::reg(unsigned offset,uint32_t value)", 1)[1]
+reg = reg.split("BcsBroker NativeGpuMmio::broker()", 1)[0]
+before, after = reg.split("regs[(offset-kEngine)/4]=value;")
+assert before.index("sampleClock()>=fWriteDeadline") < before.index("!publicationIntact(where)")
+assert "system_time(" not in before.split("!publicationIntact(where)", 1)[1]
+assert "system_time(" not in after.split("return regs[0x09c/4]", 1)[0]
+print("PASS TL17 no native timer callback across last authorization, MMIO store and posting read")

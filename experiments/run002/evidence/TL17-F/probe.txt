@@ -1,0 +1,18 @@
+private sizeof PinnedCopyMemory=16848
+private sizeof PinnedCopyMemory=16848
+new Run002Module.bcs0.cpp:309:10:status_t {anonymous}::probe(n150_probe_snapshot*, size_t)	2720	dynamic,bounded
+private sizeof PinnedCopyMemory=17688
+PASS: Run002Module.bcs0 3 invalid arguments, 6 platform scenarios x 2 display states, v5 report bytes plus CAP/ECAP
+new Run002Module.cpp:307:10:status_t {anonymous}::probe(n150_probe_snapshot*, size_t)	2720	dynamic,bounded
+private sizeof PinnedCopyMemory=17688
+PASS: Run002Module 3 invalid arguments, 6 platform scenarios x 2 display states, v5 report bytes plus CAP/ECAP
+RUN19_PROBE_STACK_REGRESSION=PASS
+PASS M2 ioctl + shell + classifier: 7 modeled boots, 279 corruptions rejected
+PASS M2 ioctl + shell + classifier: 8 modeled boots, 355 corruptions rejected
+CP37D_BCS0_HOST_QUALIFICATION=PASS
+PASS CPU scene vector good rc=0
+PASS CPU scene vector chroma rc=1
+PASS CPU scene vector angle rc=1
+PASS CPU scene scalar good rc=0
+PASS CPU scene scalar chroma rc=1
+PASS CPU scene scalar angle rc=1

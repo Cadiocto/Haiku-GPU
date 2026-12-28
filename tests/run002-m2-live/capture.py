@@ -103,6 +103,11 @@ for case in cases:
     refuse(bundle, False)
     refuse(bundle, True, build[::-1])
     if not good:
+        fault = int(case.splitlines()[0].split("fault=")[1])
+        if fault > 1:
+            mutated = report.replace(f"verified={fault-1} pixels=", "verified=0 pixels=")
+            assert mutated != report
+            refuse((mutated, early, route, raw))
         # A negative capture cannot be promoted just by replacing its
         # outcome in the public ledger.
         refuse((report.replace('candidate_execution=FAILED','candidate_execution=HARDWARE_PASSED'),

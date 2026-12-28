@@ -7,6 +7,12 @@ if (badJob) {
 	assert(publications==badJob && loads==badJob && first.data.submitted==badJob
 		&& first.data.verified==badJob-1 && first.data.jobs[badJob-1].status==9);
 	assert(proof.firstFailure==N150_FAIL_GPU_DATA_MISMATCH);
+	assert(!first.data.pixels && n150_valid_m2(first));
+	if (badJob>1) {
+		auto impossible=first;
+		impossible.data.verified=0;
+		assert(!n150_valid_m2(impossible));
+	}
 	assert(!proof.cleanupStatus && proof.v1.picture==1 && proof.dmaTransition==N150_DMA_RESTORED);
 	assert(ggttSet==7 && ggttClear==7 && panelReturned() && !f.active && f.released);
 	assert(!memcmp(windows::initial,windows::image,sizeof windows::image));

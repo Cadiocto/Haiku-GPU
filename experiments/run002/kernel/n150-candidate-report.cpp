@@ -11,6 +11,9 @@
 #include "CandidateBootResult.h"
 #ifdef N150_M2_LIVE
 #include "CandidateM2.h"
+#ifdef N150_TL17_LIVE
+#include "CandidateCpuScene.h"
+#endif
 #endif
 #include "CandidateReportState.h"
 #include "PlatformEvidence.h"
@@ -180,9 +183,17 @@ static bool emitM2(int fd,const n150_candidate_result& ledger,
 	char id[33];
 	n150_session_hex(record.session,id);
 	const auto& d=record.data;
+#ifdef N150_TL17_LIVE
+	const char* scene=ledger.outcome==N150_HARDWARE_PASSED
+		? (n150_cpu_scene() ? "PASS":"FAIL") : "NOT_RUN";
+	printf(N150_M2_HEADER "=valid build=" N150_TRACE_BUILD " sid=%s "
+		"attempted=%u submitted=%u proved=%u verified=%u pixels=%u cpu_scene=%s\n",
+		id,d.attempted,d.submitted,d.proved,d.verified,d.pixels,scene);
+#else
 	printf(N150_M2_HEADER "=valid build=" N150_TRACE_BUILD " sid=%s "
 		"attempted=%u submitted=%u proved=%u verified=%u pixels=%u\n",
 		id,d.attempted,d.submitted,d.proved,d.verified,d.pixels);
+#endif
 	static const char* const op[]={"fill_a_x","copy_a_b","fill_a_y","batch4"};
 	for (unsigned i=0;i<kM2Jobs;i++) {
 		const auto& j=d.jobs[i];

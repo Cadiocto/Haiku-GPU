@@ -169,6 +169,8 @@ JobStatus verifySeries(CandidateEngineOwner& owner,Check& evidence,
 		const void* source=copy ? sSurface[0]:nullptr;
 		auto& j=d.jobs[i];
 		++d.attempted;
+		// Never report the previous job's oracle on an incomplete attempt.
+		d.pixels=0;
 		j.start=uint64_t(system_time());
 		if (!clock.observe(j.start)) return JobStatus::Blocked;
 		if (!i) owner.traceBoot(j.start);
@@ -243,7 +245,6 @@ JobStatus verifySeries(CandidateEngineOwner& owner,Check& evidence,
 			else for (unsigned x=0;x<32;++x)
 				memcpy(sExpected[0]+offset+p+4*x,&color,4);
 		}
-		d.pixels=0;
 		for (unsigned k=0;k<2;++k)
 			if (!memcmp(sSurface[k],sExpected[k],kBacking)) d.pixels|=1u<<k;
 		if (d.pixels!=3) {
@@ -501,6 +502,11 @@ status_t launch()
 		dprintf("n150_session_refused stage=launch reason=invalid_or_changed\n");
 		return result.startup;
 	}
+#if defined(N150_TL17_LIVE) && defined(N150_TRACE_BUILD)
+	char metricId[33];
+	n150_session_hex(sTrace.session,metricId);
+	dprintf("tl17_scope begin build=" N150_TRACE_BUILD " session=%s\n",metricId);
+#endif
 	const uint64_t started=sTrace.times.start=uint64_t(system_time());
 	CandidateBootProfile profile{};
 	result.startup=started && started<=uint64_t(INT64_MAX)
@@ -694,6 +700,10 @@ status_t launch()
 	// Only the winning launch writes this storage, before publishing
 	// the terminal ledger. Never keep an owner or a provider pointer.
 	captureFinal(sTrace,result);
+#if defined(N150_TL17_LIVE) && defined(N150_TRACE_BUILD)
+	dprintf("tl17_scope end build=" N150_TRACE_BUILD " session=%s elapsed_us=%llu\n",
+		metricId,static_cast<unsigned long long>(result.elapsedUs));
+#endif
 	// An invalid final proof cannot certify an end-to-end pass. Wait
 	// until all references are settled: quarantine, like an earlier
 	// close failure, preserves the retired per-operation data checks.

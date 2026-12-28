@@ -186,7 +186,7 @@ private:
 	bool fClosing=false;
 	unsigned fWriteStep=0;
 #ifdef __HAIKU__
-	unsigned long long fAuditWrites=0,fGuardUs=0,fStoreUs=0,fMeterUs=0;
+	unsigned long long fAuditWrites=0,fGuardUs=0,fPublishUs=0,fMeterUs=0;
 #endif
 	BootReceipt fReceipt{};
 	// Only the series path can advance this monotonic frontier.

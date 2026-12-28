@@ -61,6 +61,11 @@ cmp "$run/owner/ScanoutGate.h" "$os/headers/private/kernel/ScanoutGate.h"
 parent="$os/src/add-ons/kernel/generic"
 dst="$parent/n150_offscreen_review"
 mkdir "$dst"
+# CLI-only CPU reference paths. No extra module, driver or screen owner.
+mkdir "$dst/gmmlib"
+cp "$run/media/gmmlib/LinearSurface.h" "$dst/gmmlib/"
+cp "$run/media/Run002YuvDisplay.h" "$run/app_server/Run002StageTile.h" "$dst/"
+cp "$run/kernel/CandidateCpuScene.h" "$dst/"
 
 root_headers=(
 	BcsContext.h BcsCsb.h BcsDispatch.h BcsPollingBinding.h BcsRing.h

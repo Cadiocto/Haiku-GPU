@@ -65,6 +65,9 @@ inline bool n150_valid_m2(const n150_m2_record& r)
 		|| !n150_valid_outcome(r.ledger) || r.ledger.outcome==N150_RUNNING
 		|| r.ledger.outcome==N150_NOT_RUN || d.attempted>kM2Jobs || d.submitted>d.attempted
 		|| d.proved>d.submitted || d.verified>d.proved || d.pixels>3
+		// verifySeries halts on the first failure. Later work requires
+		// all preceding jobs to have passed the full-buffer oracle.
+		|| d.attempted>d.verified+1
 		|| d.reserved) return false;
 	for (const auto& j:d.jobs)
 		if (j.tag>2046 || j.status>N150_EXEC_JOB_PUBLICATION_UNCERTAIN) return false;
