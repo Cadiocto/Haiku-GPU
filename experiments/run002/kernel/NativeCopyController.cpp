@@ -87,6 +87,9 @@ JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 	ops.rearm=[](void* c,uint64_t epoch,uint32_t tag) {
 		return static_cast<NativeCopyController*>(c)->fMmio.rearm(epoch,tag);
 	};
+	ops.issue=[](void* c,uint64_t epoch,uint64_t context,const BcsLifetime::Ticket& t) {
+		return static_cast<NativeCopyController*>(c)->fMmio.issue(epoch,context,t);
+	};
 	ops.confirmRetirement=[](void* c) {
 		auto& m=static_cast<NativeCopyController*>(c)->fMmio;
 		return m.gtClean(GtFault::Retire);
@@ -196,11 +199,13 @@ bool NativeCopyController::stage(void* c,const JobProof& p,const GgttPlan& x,
 	if (!dma.stillUsable(dma.cookie)) return fail(JobRefusal::Lease,"stage_entry");
 	if (d.fMmio.fPriorLoads) {
 		auto& m=d.fMmio;
-		if (m.fGlobal!=global || m.fReturn.tail!=tails.normal || !sameGgttPlan(x,d.fChoice)
+		if (m.fGlobal!=global || !m.fReturn.valid(m.fEpoch) || !sameGgttPlan(x,d.fChoice)
 			|| !d.fAuthority.scanoutUnchanged(d.fAuthority.cookie,p.lease.cookie)
 			|| !m.stagedIntact("pte_restage") || !d.fStage.rebuild(p,x,global,root,tails)
 			|| !m.checkSubmission(SubmissionTrace::Admission))
 			return fail(JobRefusal::Stage,"restage_context");
+		// Pre-LOAD validation still needs the old ring endpoint.
+		m.fNextTail=tails.normal;
 		return true;
 	}
 	if (d.fMmio.managed() && (!sameGgttPlan(x,d.fChoice)
@@ -260,8 +265,17 @@ Retirement NativeCopyController::observe(void* c,const JobProof&,const GgttPlan&
 	// all pixels before it ever calls markRetired().
 	return {true,idle,idle,true,true,idle,idle};
 }
-bool NativeCopyController::drained(void*,uint64_t)
+bool NativeCopyController::drained(void* c,uint64_t generation)
 {
-	return false; // no hardware tag reuse in the candidate profile
+	auto& d=*static_cast<NativeCopyController*>(c);
+	auto& m=d.fMmio;
+	const auto dma=d.fDma.mapping;
+	const uint64_t e=m.fEpoch;
+	// A tag rollover transfers these same seven PTEs; it cannot search
+	// for another window or manufacture another boot/DMA lease.
+	return e && m.fBetween && m.fProvider && m.fProvider==d.fRights
+		&& sameGgttPlan(m.fPlan,d.fChoice) && dma.stillUsable(dma.cookie)
+		&& d.fAuthority.scanoutUnchanged(d.fAuthority.cookie,e)
+		&& m.drain(e,generation) && dma.stillUsable(dma.cookie);
 }
 }

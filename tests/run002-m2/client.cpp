@@ -2,6 +2,7 @@
 #include <Drivers.h>
 #include <team.h>
 #include <cassert>
+#include <initializer_list>
 #include <cstdarg>
 #include "NativeRenderService.h"
 #include "probe.h"
@@ -9,6 +10,7 @@
 static Timing timing;
 void betweenJobs();
 #include <unistd.h>
+#include <sys/wait.h>
 static int windowWait(unsigned);
 #define usleep windowWait
 #define main stockRenderClient
@@ -70,7 +72,7 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 	if (blt) {
 		if (lastStatus!=B_OK) ++timing.failed;
 		else {
-			assert(timing.blts<2048);
+			assert(timing.blts<sizeof(timing.samples)/sizeof(timing.samples[0]));
 			timing.samples[timing.blts++]=timing.now()-began;
 		}
 	}
@@ -134,6 +136,13 @@ int m2Client()
 {
 	using C=Case16;
 	const auto test=scenario16;
+	if (test==C::PackedClient) {
+		char name[]="n150-render-client",option[]="--batch";
+		char* args[]={name,option,nullptr};
+		assert(stockRenderClient(2,args)==0);
+		for (auto* p:areas) assert(!p);
+		return 0;
+	}
 	if (test==C::Client || test==C::Handoff || test==C::NoPeer || test==C::Interrupted)
 		return handoff();
 	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
@@ -162,7 +171,7 @@ int m2Client()
 		assert(transfer(fd,N150_RENDER_READ,b,actual) && same(actual,pb,n));
 		assert(transfer(other,N150_RENDER_READ,c,actual) && same(actual,pc,n));
 	};
-	const unsigned limit=test==C::Long ? 2047:3;
+	const unsigned limit=test==C::Long ? 6138:3;
 	bool rejected=false;
 	unsigned verified=0;
 	for (unsigned i=0;i<limit;++i) {
@@ -172,18 +181,48 @@ int m2Client()
 		const n150_render_blt req{1,copy?2u:1u,1,w,h,copy?pitch:0,pitch,copy?offset:0,
 			copy?target:offset,copy?n:0,n,copy?0:color,0};
 		if (i==1) betweenJobs();
+		if (test==C::Long && i && i%2046==0) {
+			// Fork the actual retired owner, never forge a ticket to reach
+			// the boundary. Children must retain all uncertain mappings.
+			for (auto fault:{C::StaleTable,C::LateReceipt,C::LateCsb,C::LateSq,C::NoCursor,
+				C::DuringRearm,C::ReplaySequence,C::ReplayNonce,C::ReplayReceipt}) {
+				const pid_t pid=fork();
+				assert(pid>=0);
+				if (!pid) {
+					scenario16=fault;
+					const bool after=fault==C::ReplayReceipt || fault==C::ReplayNonce
+						|| fault==C::ReplaySequence;
+					printf("M2 boundary=%u fault=%u after=%d\n",i+1,unsigned(fault),after);
+					betweenJobs();
+					assert(gN150RenderService.info.ops(B_MODULE_UNINIT)==B_BUSY);
+					for (unsigned attempt=0;attempt<2;++attempt) {
+						assert(!draw(fd,N150_RENDER_FILL,0,a,req) && lastStatus==B_BUSY);
+						assert(queryState(fd)==N150_RENDER_BACKEND_QUARANTINED);
+						check();
+						assertHeld(i+unsigned(after));
+					}
+					assert(close(other)==0 && close(fd)<0 && freeResult==B_BUSY);
+					assert(gN150RenderService.info.ops(B_MODULE_UNINIT)==B_BUSY);
+					assertHeld(i+unsigned(after));
+					_exit(0);
+				}
+				int status=0;
+				assert(waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status));
+			}
+			printf("PASS boundary=%u pre=6 post=3 retry=blocked cleanup=held\n",i+1);
+		}
 		const bool ok=draw(fd,copy?N150_RENDER_COPY:N150_RENDER_FILL,copy?a:0,copy?b:a,req);
 		uint32_t state;
 		int32_t status;
 		assert(gN150RenderService.query(&state,&status)==B_OK);
-		if (i<3 || i>=2045)
+		if (i<3 || (i+2)%2046<3)
 			printf("M2 op=%u ok=%d ioctl=%d backend=%u service=%d\n",i+1,ok,lastStatus,state,status);
 		if (!ok) {
 			rejected=true;
 			const bool quarantine=test!=C::Shutdown && quarantineCase(test);
 			const int want=quarantine?B_BUSY:test==C::NoProfile?int(B_ENTRY_NOT_FOUND):
 				test==C::BadPixels?B_BAD_DATA:B_NOT_ALLOWED;
-			assert(i==(test==C::NoProfile?0u:test==C::Long?2046u:1u));
+			assert(i==(test==C::NoProfile?0u:1u));
 			assert(lastStatus==want && status==want);
 			assert(state==(quarantine?N150_RENDER_BACKEND_QUARANTINED:N150_RENDER_BACKEND_BLOCKED));
 			check();
@@ -197,8 +236,7 @@ int m2Client()
 			}
 			break;
 		}
-		if (i==2045) assert(status==B_NOT_ALLOWED && state==N150_RENDER_BACKEND_BLOCKED);
-		else assert(!status && state==N150_RENDER_BACKEND_READY);
+		assert(!status && state==N150_RENDER_BACKEND_READY);
 		for (unsigned y=0;y<h;++y) for (unsigned x=0;x<w;++x) {
 			const unsigned j=y*pitch+x*4;
 			if (copy) memcpy(pb+target+j,pa+offset+j,4);
@@ -207,7 +245,46 @@ int m2Client()
 		check();
 		++verified;
 	}
-	assert(rejected==(test!=C::Normal && test!=C::Desktop && test!=C::Restore));
+	if (test==C::Batch) {
+		for (unsigned count : {4u,16u,2u}) {
+			n150_render_batch batch{};
+			batch.count=count;
+			for (unsigned i=0;i<count;++i) {
+				const bool copy=count!=2 && i%2;
+				const unsigned h=count==4 ? 6:1,off=(count==4 ? 1+i*8:i*2)*256+32;
+				const unsigned color=0xffcc4400+i;
+				batch.jobs[i]={1,copy?2u:1u,1,32,h,copy?256u:0u,256,copy?off:0,
+					off,copy?n:0,n,copy?0:color,0};
+			}
+			auto bad=batch;
+			bad.jobs[count-1].destinationOffset=batch.jobs[0].destinationOffset;
+			assert(!drawBatch(fd,count==2 ? 0:a,b,bad) && lastStatus==B_BAD_VALUE);
+			bad=batch;
+			bad.jobs[count-1].reserved=1;
+			assert(!drawBatch(fd,count==2 ? 0:a,b,bad) && lastStatus==B_BAD_VALUE);
+			bad=batch;
+			bad.count=17;
+			assert(!drawBatch(fd,a,b,bad) && lastStatus==B_BAD_VALUE);
+			assert(!drawBatch(fd,c,b,batch) && lastStatus==B_ENTRY_NOT_FOUND);
+			assert(!drawBatch(fd,b,b,batch) && lastStatus==B_BAD_VALUE);
+			check();
+			assert(drawBatch(fd,count==2 ? 0:a,b,batch));
+			for (unsigned i=0;i<count;++i) {
+				const auto& r=batch.jobs[i];
+				for (unsigned y=0;y<r.height;++y) for (unsigned x=0;x<r.width;++x) {
+					const auto at=r.destinationOffset+y*256+x*4;
+					if (r.operation==2) memcpy(pb+at,pa+at,4);
+					else memcpy(pb+at,&r.color,4);
+				}
+			}
+			check();
+		}
+		const n150_render_blt fill{1,1,1,1,1,0,256,0,0,0,n,0xff121212,0};
+		assert(draw(fd,N150_RENDER_FILL,0,b,fill));
+		memcpy(pb,&fill.color,4);
+		check();
+	}
+	assert(rejected==(test!=C::Batch && test!=C::Long && test!=C::Normal && test!=C::Desktop && test!=C::Restore));
 	printf("M2 compared A+B+other, bytes=%u verified=%u\n",3*n,verified);
 #ifdef M2_SERVICE_DESKTOP
 	if (test==C::Desktop) {

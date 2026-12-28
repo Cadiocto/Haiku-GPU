@@ -61,6 +61,18 @@ static bool draw(int fd,uint32_t operation,uint64_t source,uint64_t destination,
 	command.blt=blt;
 	return control(fd,command);
 }
+static bool drawBatch(int fd,uint64_t source,uint64_t destination,const n150_render_batch& batch)
+{
+	n150_render_command c{};
+	c.version=N150_RENDER_BATCH_VERSION;
+	c.operation=N150_RENDER_BATCH;
+	c.size=sizeof(batch);
+	c.source=source;
+	c.destination=destination;
+	memcpy(c.data,&batch,sizeof(batch));
+	return control(fd,c);
+}
+
 static bool same(const uint8_t* a,const uint8_t* b,size_t bytes)
 {
 	return memcmp(a,b,bytes)==0;
@@ -90,8 +102,9 @@ static bool readyWindow(int fd,uint32_t required)
 int main(int argc,char** argv)
 {
 	const bool hold=argc==2 && !strcmp(argv[1],"--desktop-window");
-	if (argc!=1 && !hold) {
-		fputs("usage: n150-render-client [--desktop-window]\n",stderr);
+	const bool packed=argc==2 && !strcmp(argv[1],"--batch");
+	if (argc!=1 && !hold && !packed) {
+		fputs("usage: n150-render-client [--desktop-window|--batch]\n",stderr);
 		return 64;
 	}
 	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
@@ -111,7 +124,7 @@ int main(int argc,char** argv)
 		close(fd); puts("render_backend=BLOCKED"); return 77;
 	}
 
-	if((query.capabilities&required)!=required) {
+	if((query.capabilities&required)!=required || (packed && !(query.capabilities&N150_RENDER_CAP_BATCH))) {
 		close(fd); puts("render_api=FAIL capabilities"); return 2;
 	}
 	uint64_t sourceHandle=0,destinationHandle=0;
@@ -199,6 +212,33 @@ int main(int argc,char** argv)
 		puts("render_positive_copy=FAIL source_or_destination"); return 8;
 	}
 	puts("render_positive_copy=PASS unequal_pitches=1 source_preserved=1 full_buffer=verified");
+
+	if (packed) {
+		n150_render_batch batch{};
+		batch.count=16;
+		for (unsigned i=0;i<batch.count;++i) {
+			const bool isCopy=i%2;
+			const unsigned dst=(i/4)*6*256+(i%4)*32;
+			const unsigned src=(i/4)*6*192+(i%4)*32;
+			const unsigned tint=0xff712354u+i;
+			batch.jobs[i]={1,isCopy ? 2u:1u,1,8,6,isCopy ? 192u:0u,256,isCopy ? src:0u,
+				dst,isCopy ? 8192u:0u,8192,isCopy ? 0u:tint,0};
+			for (unsigned y=0;y<6;++y) for (unsigned x=0;x<8;++x) {
+				auto* p=expected+dst+y*256+x*4;
+				if (isCopy) memcpy(p,source+src+y*192+x*4,4);
+				else memcpy(p,&tint,4);
+			}
+		}
+		if (!drawBatch(fd,sourceHandle,destinationHandle,batch)
+			|| !transfer(fd,N150_RENDER_READ,destinationHandle,destinationRead)
+			|| !transfer(fd,N150_RENDER_READ,sourceHandle,sourceRead)
+			|| !same(destinationRead,expected,sizeof(expected))
+			|| !same(sourceRead,source,sizeof(source))) {
+			release(fd,sourceHandle); release(fd,destinationHandle); close(fd);
+			puts("render_batch=FAIL"); return 10;
+		}
+		puts("render_batch=PASS packets=16 copy=8 fill=8 full_buffer=verified");
+	}
 
 	const bool freed=release(fd,sourceHandle);
 	n150_render_command stale{};

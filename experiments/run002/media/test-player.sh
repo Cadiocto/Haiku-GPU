@@ -58,9 +58,20 @@ with open("playback.inc","w") as out:
         at=playback.index("\nPlaybackManager::"+method+"(")
         print(playback[playback.rindex("\n",0,at)+1:playback.index("\n}\n\n",at)+2],file=out)
 PY
+worker_flags=()
+if [[ -n ${RUN002_TEST_WORKER_DSO:-} ]]; then
+	test -f "$RUN002_TEST_WORKER_DSO"
+	worker_flags=(-DRUN002_PLAYER_TEST_DSO -ldl)
+fi
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -Wno-unused-parameter -O1 -g \
     -fsanitize=address,undefined -fno-sanitize-recover=all -fno-pie -no-pie \
-    -I. "$here/../../../tests/run002_video_consumer.cpp" -o player
+    -I. "$here/../../../tests/run002_video_consumer.cpp" "${worker_flags[@]}" -o player
+if [[ -n ${RUN002_TEST_WORKER_DSO:-} ]]; then
+	RUN002_EXPECT_FALLBACK=1 ./player
+	printf 'int other_worker(void) { return 0; }\n' | "${CXX:-g++}" -shared -fPIC -x c++ - -o n150-va-worker.so
+	RUN002_EXPECT_FALLBACK=1 ./player
+	cp "$RUN002_TEST_WORKER_DSO" n150-va-worker.so
+fi
 ./player
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O1 -g \
     -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all -fno-pie -no-pie \

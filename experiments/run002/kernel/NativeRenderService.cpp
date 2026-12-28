@@ -48,7 +48,7 @@ status_t ensureOwner()
 		return sLastStatus;
 	}
 	result=owner->start(profile.registers,profile.allowed,profile.wake);
-	if (result==B_OK && !owner->beginSeries(kBcsMaxTag)) result=B_NOT_ALLOWED;
+	if (result==B_OK && !owner->beginRenewableSeries()) result=B_NOT_ALLOWED;
 	if (result!=B_OK) {
 		const status_t cleanup=owner->close();
 		if (cleanup==B_OK) {
@@ -68,23 +68,21 @@ status_t ensureOwner()
 	return B_OK;
 }
 
-status_t execute(uint64_t client,const n150_render_blt* request,
+template<class Request,class Wire>
+status_t run(uint64_t client,const Wire* request,
 	const void* source,void* destination)
 {
 	if (!client || !request || !destination) return B_BAD_VALUE;
-	BltRequest blt{};
+	Request blt{};
 	static_assert(sizeof(blt)==sizeof(*request));
 	memcpy(&blt,request,sizeof(blt));
-	if (!validBltRequest(blt)
-		|| (blt.operation==uint32_t(BltOperation::Copy) && !source)
-		|| (blt.operation==uint32_t(BltOperation::Fill) && source))
+	if (!validBltRequest(blt) || needsSource(blt)!=(source!=nullptr))
 		return B_BAD_VALUE;
 
 	mutex_lock(&sLock);
 	const auto finish=[&](status_t value) {
 		if (!sFinished) sLastStatus=value;
-		if (value!=B_OK || (sOwner && sOwner->currentTag()==kBcsMaxTag))
-			sFinished=true;
+		if (value!=B_OK) sFinished=true;
 		mutex_unlock(&sLock);
 		return value;
 	};
@@ -106,6 +104,18 @@ status_t execute(uint64_t client,const n150_render_blt* request,
 			return finish(B_BUSY);
 		default: return finish(B_NOT_ALLOWED);
 	}
+}
+
+status_t execute(uint64_t client,const n150_render_blt* request,
+	const void* source,void* destination)
+{
+	return run<BltRequest>(client,request,source,destination);
+}
+
+status_t executeBatch(uint64_t client,const n150_render_batch* request,
+	const void* source,void* destination)
+{
+	return run<BltBatch>(client,request,source,destination);
 }
 
 status_t query(uint32_t* state,int32_t* nativeStatus)
@@ -172,5 +182,5 @@ status_t serviceOps(int32 op,...)
 }
 }
 n150_render_service_info gN150RenderService={
-	{RENKU_N150_RENDER_SERVICE,B_KEEP_LOADED,serviceOps},execute,query,reference
+	{RENKU_N150_RENDER_SERVICE,B_KEEP_LOADED,serviceOps},execute,query,reference,executeBatch
 };

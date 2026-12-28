@@ -8,7 +8,7 @@ struct Timing {
 	using Clock=std::chrono::steady_clock;
 	unsigned calls=0,blts=0,failed=0;
 	uint64_t reads=0,writes=0;
-	uint64_t samples[2048]{};
+	uint64_t samples[6144]{};
 	static uint64_t now() {
 		return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
 			Clock::now().time_since_epoch()).count());

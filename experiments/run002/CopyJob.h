@@ -58,6 +58,8 @@ struct JobPlatform {
 	// Managed M2 only. The old receipt is still intact on entry.
 	bool (*retainRetired)(void*,uint64_t epoch,uint32_t tag)=nullptr;
 	bool (*rearm)(void*,uint64_t epoch,uint32_t tag)=nullptr;
+	// Bind this staged ticket to the independently advanced MMIO grant.
+	bool (*issue)(void*,uint64_t epoch,uint64_t context,const BcsLifetime::Ticket&)=nullptr;
 };
 
 // Optional synchronous callback, never retained in the device queue.
@@ -76,7 +78,9 @@ public:
 	JobStatus prepare(uint64_t client, Pattern = {},const JobTrace& = {});
 	JobStatus prepareBlt(uint64_t client,const BltRequest&,const void* source,void* destination,
 		const JobTrace& = {});
-	bool beginSeries(unsigned count);
+	JobStatus prepareBlt(uint64_t client,const BltBatch&,const void* source,void* destination,
+		const JobTrace& = {});
+	bool beginSeries(unsigned count,bool renewable=false);
 	uint32_t currentTag() const { return fTicket.tag; }
 	JobStatus submit(uint64_t client, uint64_t deadlineUs,const JobObserver& = {});
 	JobStatus poll(Check&,const uint64_t* entryClock=nullptr);
@@ -93,7 +97,8 @@ public:
 	JobStatus renew();
 	Preflight preflight(JobProof& out) const;
 private:
-	JobStatus prepareInternal(uint64_t,Pattern,const BltRequest*,const void*,void*,const JobTrace&);
+	JobStatus prepareInternal(uint64_t,Pattern,const BltRequest*,const void*,void*,const JobTrace&,
+		const BltBatch* batch=nullptr);
 	JobStatus cleanup();
 	JobStatus quarantine();
 	void recordClock(uint64_t value) {
@@ -102,7 +107,7 @@ private:
 	const JobPlatform fPlatform;
 	bool fLock = false;
 	unsigned fLimit=0;
-	bool fHeld=false;
+	bool fHeld=false, fRenewable=false;
 	bool retainedReceipt();
 	uint64_t fPageTables[7][512]{}; // private snapshot, never on a kernel stack
 	bool fGgtt = false, fEverPublished = false, fSafeRetired = false;

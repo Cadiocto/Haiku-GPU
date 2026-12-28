@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <vector>
@@ -597,6 +598,19 @@ int main(int argc,char** argv)
 	if (argc==4) play(argv);
 	else {
 		assert(argc==1);
+#ifdef RUN002_PLAYER_TEST_DSO
+		const auto stage=Run002BitmapWorker();
+		const bool fallback=std::getenv("RUN002_EXPECT_FALLBACK")!=nullptr;
+		assert((stage==Run002CpuBitmapStage)==fallback);
+		unsigned char bitmap[]={1,2,3,4,5}, source[]={9,8,7,6};
+		assert(!stage(nullptr,4,source,4,0));
+		assert(!stage(bitmap,4,source,3,0));
+		assert(!stage(bitmap,4,bitmap+1,4,0));
+		assert(!stage(bitmap,4,source,4,2));
+		assert(stage(bitmap,4,source,4,1) && bitmap[0]==1);
+		assert(stage(bitmap,4,source,4,0) && !std::memcmp(bitmap,source,4) && bitmap[4]==5);
+		puts(fallback ? "PASS CPU bitmap fallback" : "PASS loaded NativeVaWorker bitmap DSO");
+#endif
 		startTests();
 		reconfigureTests();
 		lifecycleTests();

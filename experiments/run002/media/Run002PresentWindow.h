@@ -2,6 +2,71 @@
 #ifndef RENKU_RUN002_PRESENT_WINDOW_H
 #define RENKU_RUN002_PRESENT_WINDOW_H
 #include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+// The consumer owns both leases until this synchronous call returns.
+// shared=1 means the Media Kit buffer id matches the bitmap's buffer.
+// Distinct mappings of that same buffer need not have equal addresses.
+using Run002BitmapStage = int (*)(void*, size_t, const void*, size_t, int);
+
+inline int Run002CpuBitmapStage(void* dest, size_t bytes, const void* src,
+	size_t used, int shared)
+{
+	if (!dest || !src || !bytes || used < bytes || bytes > PTRDIFF_MAX)
+		return 0;
+	if (shared == 1)
+		return 1;
+	const uintptr_t a = reinterpret_cast<uintptr_t>(dest);
+	const uintptr_t b = reinterpret_cast<uintptr_t>(src);
+	if (shared != 0 || bytes > UINTPTR_MAX - a || bytes > UINTPTR_MAX - b
+		|| (a < b + bytes && b < a + bytes))
+		return 0;
+	memcpy(dest, src, bytes);
+	return 1;
+}
+
+#if defined(RUN002_PLAYER_CONSUMER) || defined(RUN002_PLAYER_TEST_DSO)
+#include <dlfcn.h>
+#if defined(RUN002_PLAYER_CONSUMER)
+#include <FindDirectory.h>
+#include <Path.h>
+#endif
+
+inline Run002BitmapStage Run002FindBitmapStage()
+{
+#if defined(RUN002_PLAYER_CONSUMER)
+	BPath path;
+	if (find_directory(B_SYSTEM_LIB_DIRECTORY, &path) != B_OK
+		|| path.Append("n150-va-worker.so") != B_OK)
+		return Run002CpuBitmapStage;
+	const char* name = path.Path();
+#else
+	// Isolated Linux test directory, never used in MediaPlayer.
+	const char* name = "./n150-va-worker.so";
+#endif
+	void* image = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+	if (!image)
+		return Run002CpuBitmapStage;
+	auto stage = reinterpret_cast<Run002BitmapStage>(
+		dlsym(image, "n150_va_stage_bitmap_v1"));
+	if (!stage) {
+		dlclose(image);
+		return Run002CpuBitmapStage;
+	}
+	// Keep the successful image loaded for the lifetime of the process.
+	return stage;
+}
+
+inline Run002BitmapStage Run002BitmapWorker()
+{
+	// Resolve during Connected(), before accepting buffers.
+	static const Run002BitmapStage stage = Run002FindBitmapStage();
+	return stage;
+}
+#else
+inline Run002BitmapStage Run002BitmapWorker() { return Run002CpuBitmapStage; }
+#endif
 
 enum class Run002PresentDecision { OnTime, Wait, Early, Late, Invalid };
 inline Run002PresentDecision Run002PresentWindow(int64_t at,int64_t now,int64_t maxLate,

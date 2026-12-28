@@ -60,6 +60,11 @@ JobStatus CandidateEngineOwner::prepareBlt(uint64_t client,const BltRequest& req
 {
 	return fSession.prepareBlt(client,request,source,destination);
 }
+JobStatus CandidateEngineOwner::prepareBlt(uint64_t client,const BltBatch& request,
+	const void* source,void* destination)
+{
+	return fSession.prepareBlt(client,request,source,destination);
+}
 JobStatus CandidateEngineOwner::submit(uint64_t client,uint64_t deadline,uint64_t clockFloor)
 {
 	return fSession.submit(client,deadline,clockFloor);

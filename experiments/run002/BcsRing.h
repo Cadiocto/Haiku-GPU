@@ -132,6 +132,28 @@ inline bool packBcsRing(RingInput in,uint32_t* words,size_t capacity,
 	return true;
 }
 
+// One nonce, one SQ publication and one ordered breadcrumb for 2..16 BLTs.
+// Use exactly the inter-packet MI_FLUSH_DW of the qualified paired profile.
+inline bool packBcsRing(RingInput in,uint32_t* words,size_t capacity,
+	RingTails& tails,const BltBatch& batch)
+{
+	static_assert(kRingWords+(kMaxBltBatch-1)*kPairExtraWords<=kGpuPage/4);
+	if (!words || !validBltRequest(batch)) return false;
+	const size_t count=kRingWords+(batch.count-1)*kPairExtraWords;
+	if (capacity<count) return false;
+	uint32_t packet[kRingWords];
+	RingTails unused{};
+	for (unsigned i=0;i<batch.count;++i) {
+		if (!packBcsRing(in,packet,kRingWords,unused,batch.jobs[i])) return false;
+		const size_t offset=i*kPairExtraWords;
+		const size_t start=i ? 12 : 0;
+		const size_t end=i+1==batch.count ? kRingWords : 26;
+		for (size_t j=start;j<end;++j) words[offset+j]=packet[j];
+	}
+	tails={uint32_t((count-2)*4),uint32_t(count*4)};
+	return true;
+}
+
 // The device owner must serialize calls under its own mutex. Completion and
 // clearing a wedged context must be observed by trusted kernel code.
 class BcsLifetime {
@@ -140,21 +162,38 @@ public:
 	BcsLifetime(const BcsLifetime&) = delete;
 	BcsLifetime& operator=(const BcsLifetime&) = delete;
 	enum State { Idle, Prepared, Published, Quarantined };
-	struct Ticket { uint64_t generation; uint32_t sequence; uint32_t tag; };
+	struct Ticket {
+		uint64_t generation;
+		uint32_t sequence, tag;
+		uint32_t series=1;
+	};
+	static constexpr uint32_t nonceFor(uint32_t sequence) {
+		return sequence * UINT32_C(0x9e3779b9);
+	}
+	// The sequence and its two ordered evidence words must all differ
+	// from the staging poison. Never cancel a tag merely to skip a hole.
+	static uint32_t nextSequence(uint32_t previous) {
+		while (previous!=UINT32_MAX) {
+			++previous;
+			const uint32_t nonce=nonceFor(previous);
+			if (previous!=kPoison && nonce!=kPoison && ~nonce!=kPoison)
+				return previous;
+		}
+		return 0;
+	}
 	enum class PrepareStatus { Ready, Busy, Exhausted };
 	State state() const { return fState; }
 	PrepareStatus prepareChecked(Ticket& ticket)
 	{
-		if (fState != Idle)
+		if (fState != Idle || fRenewing)
 			return PrepareStatus::Busy;
-		if (fTag >= kBcsMaxTag || fGeneration >= UINT32_MAX)
+		const uint32_t next=nextSequence(uint32_t(fGeneration));
+		if (fTag >= kBcsMaxTag || !next)
 			return PrepareStatus::Exhausted;
-		++fGeneration;
-		if (fGeneration == kPoison)
-			++fGeneration;
+		fGeneration=next;
 		++fTag;
 		fState = Prepared;
-		ticket = {fGeneration, uint32_t(fGeneration), fTag};
+		ticket = {fGeneration, next, fTag, fSeries};
 		return PrepareStatus::Ready;
 	}
 	bool prepare(Ticket& ticket) { return prepareChecked(ticket) == PrepareStatus::Ready; }
@@ -165,8 +204,13 @@ public:
 	bool renewTags(void* owner, bool (*proveDrained)(void*, uint64_t))
 	{
 		if (fState != Idle || fTag != kBcsMaxTag || fGeneration >= UINT32_MAX
-			|| !proveDrained || !proveDrained(owner, fGeneration))
+			|| fSeries==UINT32_MAX || fRenewing || !proveDrained)
 			return false;
+		fRenewing=true;
+		const bool drained=proveDrained(owner,fGeneration);
+		fRenewing=false;
+		if (!drained) return false;
+		++fSeries;
 		fTag = 0;
 		return true;
 	}
@@ -175,7 +219,7 @@ public:
 	// Only the matching live transaction can be withdrawn, before an
 	// uncertain publication ever enters quarantine. Consume its ticket.
 	bool withdraw(Ticket t,void* cookie,bool (*proveNoLoad)(void*)) {
-		return fState==Published && t.generation==fGeneration
+		return fState==Published && t.series==fSeries && t.generation==fGeneration
 			&& t.sequence==uint32_t(fGeneration) && t.tag==fTag
 			&& proveNoLoad && proveNoLoad(cookie) && transition(t,Published,Idle);
 	}
@@ -190,7 +234,7 @@ public:
 private:
 	bool transition(Ticket t, State before, State after)
 	{
-		if (fState != before || t.generation != fGeneration
+		if (fState != before || t.series != fSeries || t.generation != fGeneration
 			|| t.sequence != uint32_t(fGeneration) || t.tag != fTag)
 			return false;
 		fState = after;
@@ -198,7 +242,8 @@ private:
 	}
 	State fState = Idle;
 	uint64_t fGeneration = 0;
-	uint32_t fTag = 0;
+	uint32_t fTag = 0, fSeries = 1;
+	bool fRenewing=false;
 };
 } // namespace n150_copy
 #endif

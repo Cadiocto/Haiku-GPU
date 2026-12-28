@@ -18,10 +18,12 @@ public:
 	CandidateEngineOwner& operator=(const CandidateEngineOwner&)=delete;
 	int32_t start(DmaRange regs,GgttSpan allowed,NativeWakeProfile wake);
 	bool beginSeries(unsigned count) { return fSession.beginSeries(count); }
+	bool beginRenewableSeries() { return fSession.beginRenewableSeries(); }
 	uint32_t currentTag() const { return fSession.currentTag(); }
 	void milestones(uint64_t& v,uint64_t& d,uint64_t& l) const { fSession.milestones(v,d,l); }
 	JobStatus prepare(uint64_t client,Pattern);
 	JobStatus prepareBlt(uint64_t client,const BltRequest&,const void* source,void* destination);
+	JobStatus prepareBlt(uint64_t client,const BltBatch&,const void* source,void* destination);
 	JobStatus submit(uint64_t client,uint64_t deadlineUs,uint64_t clockFloor=0);
 	JobStatus poll(Check&,const uint64_t* entryClock=nullptr);
 	JobStatus cancel(uint64_t client);

@@ -188,7 +188,16 @@ private:
 	BootReceipt fReceipt{};
 	// Only the series path can advance this monotonic frontier.
 	unsigned fPriorLoads=0;
-	bool fBetween=false;
+	// This subgrant is local to one exclusive DMA epoch and one bound
+	// context. Only an observed drain and acknowledged rearm can advance
+	// the grant's serial. The LOAD count never resets.
+	uint64_t fSeriesOwner=0,fSeriesContext=0;
+	uint32_t fSeriesCookie=1,fSeriesBase=0,fIssuedLoad=0;
+	BcsLifetime::Ticket fIssued{};
+	bool fBetween=false,fTransfer=false;
+	bool issue(uint64_t,uint64_t,const BcsLifetime::Ticket&);
+	bool authorized(uint64_t,uint32_t) const;
+	bool drain(uint64_t,uint64_t);
 	bool retainResult(uint64_t,uint32_t);
 	bool rearm(uint64_t,uint32_t);
 	uint64_t fVisibleAt=0,fDescriptorAt=0,fLoadAt=0;
@@ -199,6 +208,7 @@ private:
 	TransitionClock* fTimeline=nullptr;
 	RingRegisters ring() const;
 	BcsReturn fReturn{};
+	uint32_t fNextTail=0;
 	bool fParkedReturn=false;
 	// These are kernel-private, stable until the running job is released.
 	// Neither diagnostics nor the client can supply addresses or a token.

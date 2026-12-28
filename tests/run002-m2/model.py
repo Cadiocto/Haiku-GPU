@@ -34,7 +34,7 @@ s=splice(s,'if (sessionChange==ReturnId && publications','''if (!strcmp(name,REN
     if (sessionChange==ReturnId && publications''')
 s=splice(s,'static void exposeCompletion(const Pair& job)', '''#include "single.inc"
 static void exposeCompletion(const Pair& job)''')
-s=splice(s,'lrc[7]==208','lrc[7]==152')
+s=splice(s,'lrc[7]==208','lrc[7]>=152 && lrc[7]<=992 && !((lrc[7]-152)%56)')
 s=splice(s,'++publications==1','++publications==loads')
 s=splice(s,'job.complete();\n\texposeCompletion(job);','single(job);\n\texposeCompletion(job);')
 s=splice(s,'const auto rc=panelOpen(&actual,gN150BootExercise.start_once,step,scenario);',
@@ -67,6 +67,14 @@ guard=splice(guard,'assert(words==4 && !loads); ++loads;', '''assert(words==4*(l
             if (loads==2 && scenario16==Case16::AfterLoad) panelRevoke(2);''')
 s=splice(s,'single(job);\n\texposeCompletion(job);','''single(job);
     exposeCompletion(job);
+    // A previous series produced exactly the same CSB hardware tag.
+    // Reproduce that receipt, or either stale component, after the new LOAD.
+    if (scenario16==Case16::ReplayReceipt || scenario16==Case16::ReplaySequence)
+        job.hwsp[0x100/4]=publications-2046;
+    if (scenario16==Case16::ReplayReceipt || scenario16==Case16::ReplayNonce) {
+        job.evidence[0]=(publications-2046)*0x9e3779b9u;
+        job.evidence[1]=~job.evidence[0];
+    }
     if (publications==2) {
         auto* csb=reinterpret_cast<uint64_t*>(job.hwsp)+kCsbRingOffset/8;
         switch (scenario16) {
@@ -84,9 +92,11 @@ s=splice(s,'single(job);\n\texposeCompletion(job);','''single(job);
     }
     if (publications==3 && scenario16==Case16::Restore) {
         ringTest::lateByte=reinterpret_cast<uint8_t*>(job.evidence); }''')
-s=splice(s,'void modelPost()\n{','''void modelPost()
+s=splice(s,'void modelPost()\n{','''static volatile uint64_t* pendingLateWord17;
+void modelPost()
 {
     if (publications && reg(0x223a0)==0xffff0000) {
+        if (pendingLateWord17) { *pendingLateWord17^=1; pendingLateWord17=nullptr; }
         reg(0x223a0)=scenario16==Case16::NoCursor ? 2:0; }''')
 (out/'tl11-submission.inc').write_text(guard)
 (out/'model.cpp').write_text(s)

@@ -12,11 +12,11 @@ namespace n150_copy {
 // can be borrowed across submit/poll. Never place this object on kernel stack.
 class RenderOutput {
 public:
-	template<class Run> JobStatus execute(const BltRequest& blt,
+	template<class Request=BltRequest,class Run> JobStatus execute(const Request& blt,
 		const void* source,void* destination,Run run)
 	{
 		if (fRetained) return JobStatus::Quarantine;
-		const bool copy=blt.operation==uint32_t(BltOperation::Copy);
+		const bool copy=needsSource(blt);
 		const auto from=uintptr_t(source),to=uintptr_t(destination);
 		if (!validBltRequest(blt) || !to || to>UINTPTR_MAX-kBacking
 			|| (copy ? (!from || from>UINTPTR_MAX-kBacking
@@ -63,9 +63,9 @@ struct RenderTimes {
 };
 // Serialized render service only. The caller owns the client buffers up to
 // this synchronous return. No transition can re-submit a published ticket.
-template<class Owner,class Sample,class Stopping,class Wait>
+template<class Owner,class Sample,class Stopping,class Wait,class Request=BltRequest>
 JobStatus renderTransaction(Owner& owner,TransitionClock& clock,uint64_t client,
-	const BltRequest& blt,const void* source,void* destination,
+	const Request& blt,const void* source,void* destination,
 	Sample sample,Stopping stopping,Wait wait,RenderTimes* times=nullptr)
 {
 	constexpr uint64_t budget=90000;

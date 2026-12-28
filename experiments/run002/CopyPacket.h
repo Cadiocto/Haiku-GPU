@@ -72,6 +72,46 @@ inline bool validBltRequest(const BltRequest& r)
 			&& validBltRect(r.sourceOffset,r.sourcePitch,r.width,r.height,r.sourceBytes);
 	return false;
 }
+// All jobs use one immutable source (if needed) and one destination.
+// No caller-supplied GPU addresses or commands cross the ABI.
+constexpr unsigned kMaxBltBatch=16;
+struct BltBatch {
+	uint32_t count;
+	BltRequest jobs[kMaxBltBatch];
+};
+inline bool needsSource(const BltRequest& r)
+{
+	return r.operation==uint32_t(BltOperation::Copy);
+}
+inline bool needsSource(const BltBatch& b)
+{
+	if (b.count>kMaxBltBatch) return false;
+	for (unsigned i=0;i<b.count;++i)
+		if (needsSource(b.jobs[i])) return true;
+	return false;
+}
+inline bool validBltRequest(const BltBatch& b)
+{
+	if (b.count<2 || b.count>kMaxBltBatch) return false;
+	for (unsigned i=0;i<b.count;++i) {
+		const auto& a=b.jobs[i];
+		const auto pitch=a.destinationPitch;
+		if (!validBltRequest(a) || pitch!=b.jobs[0].destinationPitch
+			|| a.destinationOffset%pitch+a.width*4>pitch
+			|| (needsSource(a) && a.sourceOffset%a.sourcePitch+a.width*4>a.sourcePitch))
+			return false;
+		// Disjoint writes make every BLT independently verifiable.
+		const auto x=a.destinationOffset%pitch,y=a.destinationOffset/pitch;
+		for (unsigned j=0;j<i;++j) {
+			const auto& r=b.jobs[j];
+			const auto u=r.destinationOffset%pitch,v=r.destinationOffset/pitch;
+			if (x<u+r.width*4 && u<x+a.width*4 && y<v+r.height && v<y+a.height)
+				return false;
+		}
+	}
+	return true;
+}
+
 inline bool linearRect(LinearRect r)
 {
 	// A deliberately narrow linear 32-bpp profile. The native VM must

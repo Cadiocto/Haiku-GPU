@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: MIT
-// Link check for the private worker, never registered or installed.
+// The player imports only the synchronous raw-bitmap entry point.
+// VA decoder entry points below still require a separately qualified VCS owner.
 #include "../media/Run002VaWorker.h"
 
 using namespace n150_media;
+
+extern "C" int n150_va_stage_bitmap_v1(void* dest, size_t bytes, const void* src,
+	size_t used, int shared)
+{
+	return Run002CpuBitmapStage(dest,bytes,src,used,shared);
+}
 
 extern "C" bool n150_va_attach(VaDecoder* gate, AVCodecContext* codec, uint32_t mask)
 {

@@ -69,6 +69,7 @@ struct PinnedCopyMemory {
 	uint32_t stagedNonce = 0;
 	Pattern stagedPattern{};
 	BltRequest stagedBlt{};
+	BltBatch stagedBatch{};
 	bool hasBlt = false;
 	uint8_t bltSourceExpected[kBacking]{};
 	uint8_t bltDestinationExpected[kBacking]{};
@@ -97,6 +98,7 @@ int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
 // These functions require CPU ownership/visibility; they cannot establish it.
 bool stagePinnedCopy(PinnedCopyMemory& memory, uint32_t nonce,
 	Pattern pattern = {});
+bool stagePinnedBatch(PinnedCopyMemory&,uint32_t,const BltBatch&,const void*,const void*);
 bool stagePinnedBlt(PinnedCopyMemory& memory,uint32_t nonce,const BltRequest&,
 	const void* source,const void* destination);
 // After CPU synchronization, before any descriptor write. No pixel may

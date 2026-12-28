@@ -1097,10 +1097,67 @@ bool NativeGpuMmio::returnProof(uint64_t e,BcsReturn& out)
 	out=fReturn;
 	return true;
 }
+bool NativeGpuMmio::issue(uint64_t e,uint64_t context,const BcsLifetime::Ticket& t)
+{
+	if (!fManaged || !e || e!=fEpoch || !context || context!=fPlan.context.offset
+		|| fBetween || fTransfer || fWriteStep || fLoadStore || fObservedRetired
+		|| !fHwsp.installed() || !fGlobal || fSubmit.reason || !live()
+		|| fReceipt.loads==UINT32_MAX || fReceipt.loads!=fPriorLoads
+		|| fIssuedLoad!=fPriorLoads || fPriorLoads<fSeriesBase
+		|| !t.tag || t.tag>kBcsMaxTag || t.tag!=fPriorLoads-fSeriesBase+1
+		|| !t.sequence || t.generation!=t.sequence
+		|| t.sequence!=BcsLifetime::nextSequence(fIssued.sequence)
+		|| !fSeriesCookie || t.series!=fSeriesCookie) return false;
+	if (fPriorLoads) {
+		if (fSeriesOwner!=e || fSeriesContext!=context) return false;
+	} else {
+		fSeriesOwner=e;
+		fSeriesContext=context;
+	}
+	fIssued=t;
+	fIssuedLoad=fPriorLoads+1;
+	return true;
+}
+
+bool NativeGpuMmio::authorized(uint64_t e,uint32_t tag) const
+{
+	return e && e==fEpoch && e==fSeriesOwner && fSeriesContext==fPlan.context.offset
+		&& fSeriesCookie && fIssued.series==fSeriesCookie && fIssued.sequence
+		&& fIssued.sequence==fIssued.generation && fIssuedLoad && fIssuedLoad==fPriorLoads+1
+		&& fIssuedLoad>fSeriesBase && fIssuedLoad-fSeriesBase==tag && tag==fIssued.tag;
+}
+
+// Only the serialized owner can request this one-use transition. The
+// previous descriptor is readable even when its LOAD has drained. Require
+// exactly the descriptor that ran, every other SQ word unchanged, an idle
+// engine at the recorded endpoint and the matching completed MMIO cursor.
+// CopyJob checks the coherent CSB, ordered evidence and backing pages on
+// both sides of this check, before any old receipt can be overwritten.
+bool NativeGpuMmio::drain(uint64_t e,uint64_t generation)
+{
+	if (!fBetween || fTransfer || !authorized(e,kBcsMaxTag)
+		|| generation!=fIssued.generation || generation>=UINT32_MAX
+		|| fSeriesCookie==UINT32_MAX || fReceipt.loads!=fIssuedLoad
+		|| fSubmit.reason || !fSubmit.retired || !fLoadStore || fParkedReturn
+		|| !fImage || !fImage->sameEpoch(e,BcsOriginal::Bind)
+		|| fExpectedSq[0]!=uint32_t(fSeriesContext|0x11d)
+		|| fExpectedSq[1]!=(0x60000000u|(kBcsMaxTag<<5))) return false;
+	if (!guarded(false,[&] {
+		BcsReturn r{};
+		return fProvider && fProvider->holds(e,fAllowed,fPlan) && firmwareIdle()
+			&& returnProof(e,r) && checkSq(Trace::Retirement)
+			&& stagedIntact("pte_drain") && checkBinding(Trace::Retirement,false)
+			&& gtClean(GtFault::Retire);
+	})) return false;
+	fTransfer=true;
+	return true;
+}
+
 bool NativeGpuMmio::retainResult(uint64_t e,uint32_t tag)
 {
 	BcsReturn r{};
-	if (fBetween || !tag || tag!=fReceipt.loads || fSubmit.reason || fSubmit.words!=4
+	if (fBetween || !tag || fReceipt.loads<=fSeriesBase || tag!=fReceipt.loads-fSeriesBase
+		|| (fSeriesOwner && !authorized(e,tag)) || fSubmit.reason || fSubmit.words!=4
 		|| !fSubmit.confirmed || !fLoadStore || fWithdrawn || fWithdrawalLost
 		|| fSubmit.restored || fReceipt.restored || !returnProof(e,r)
 		|| !checkSq(Trace::Retirement) || !gtClean(GtFault::Retire))
@@ -1112,7 +1169,9 @@ bool NativeGpuMmio::retainResult(uint64_t e,uint32_t tag)
 
 bool NativeGpuMmio::rearm(uint64_t e,uint32_t tag)
 {
-	if (!fBetween || !tag || tag>=kBcsMaxTag || tag!=fReceipt.loads
+	if (!fBetween || !tag || tag>kBcsMaxTag || fReceipt.loads<=fSeriesBase
+		|| tag!=fReceipt.loads-fSeriesBase || (tag==kBcsMaxTag)!=fTransfer
+		|| ((fSeriesOwner || fTransfer) && !authorized(e,tag))
 		|| fSubmit.reason || !fSubmit.retired || !fLoadStore || fParkedReturn
 		|| !fImage || !fImage->sameEpoch(e,BcsOriginal::Bind)) return false;
 	// Never resume a parked return. Under the original exclusive epoch,
@@ -1132,7 +1191,12 @@ bool NativeGpuMmio::rearm(uint64_t e,uint32_t tag)
 			&& checkSq(Trace::Retirement) && gtClean(GtFault::Bind);
 	})) return false;
 	fEntryStatus=fReturn.elsq;
-	fPriorLoads=tag;
+	fPriorLoads=fReceipt.loads;
+	if (fTransfer) {
+		++fSeriesCookie;
+		fSeriesBase=fPriorLoads;
+		fTransfer=false;
+	}
 	fBetween=false;
 	fWriteStep=0;
 	fLoadStore=fLoadConfirmed=fObservedRetired=fAttemptedExec=false;
@@ -1264,7 +1328,7 @@ bool NativeGpuMmio::bindEngine(uint32_t tail)
 			return fSubmit.fail(Trace::Admission,Trace::Csb);
 		if (!tail || tail>=4096 || (tail&7) || !fReturn.before.same(ring())) return false;
 		fReturn.start=uint32_t(fPlan.ring.offset);
-		fReturn.tail=tail;
+		fReturn.tail=fNextTail=tail;
 	}
 	if (fLegacy.epoch) {
 		if (!fManaged || !fImage || fImage->adoption!=BcsOriginal::Confirmed
@@ -1330,7 +1394,8 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 	constexpr unsigned order[]{0x22518,0x2251c,0x22510,0x22514,0x22550};
 	if (fBetween || fWithdrawn || fWithdrawalLost || fLoadStore || (fManaged && fSubmit.reason)
 		|| !fRegs || !fInstalled || !fHwsp.installed() || fRetiring || !live() || fWriteStep>=5
-		|| offset!=order[fWriteStep]) return false;
+		|| offset!=order[fWriteStep] || fTransfer || fReceipt.loads==UINT32_MAX
+		|| (fSeriesOwner && !authorized(fEpoch,fIssued.tag))) return false;
 	switch (offset) {
 		case 0x22518: case 0x2251c:
 			if (value) return false;
@@ -1340,7 +1405,7 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 			break;
 		case 0x22514:
 			if ((value&~UINT32_C(0x0000ffe0))!=UINT32_C(0x60000000)
-				|| (fPriorLoads && ((value>>5)&0x7ff)!=fPriorLoads+1)
+				|| ((fSeriesOwner || fPriorLoads) && ((value>>5)&0x7ff)!=fPriorLoads-fSeriesBase+1)
 				|| !((value>>5)&0x7ff) || ((value>>5)&0x7ff)>kBcsMaxTag) return false;
 			break;
 		case 0x22550:
@@ -1373,6 +1438,7 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 		++fWriteStep;
 		if (fManaged) {
 			if (load) {
+				fReturn.tail=fNextTail;
 				++fReceipt.loads;
 				fReceipt.index=unsigned(fPlan.context.offset/kLeaseWindow);
 			} else {

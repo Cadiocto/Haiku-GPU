@@ -66,6 +66,7 @@ fi
 	"$here/../../../tests/run002_va_streams.cpp" "$here/../integration/NativeVaWorker.cpp" \
 	"${libs[@]}" -lm -pthread -ldl -o streams
 ./streams
+ffmpeg -version | sed -n 1p
 for bits in 8 10; do
 	fmt=yuv420p
 	if [[ $bits == 10 ]]; then fmt=yuv420p10le; fi
@@ -81,7 +82,9 @@ for bits in 8 10; do
 			-i "testsrc2=size=128x80:rate=30,format=$fmt" -frames:v 16 \
 			-vf 'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,setpts=PTS+2*gte(N\,8)' -fps_mode passthrough -c:v "${encoder[@]}" \
 			-threads 1 -pix_fmt "$fmt" -color_range tv -colorspace bt709 \
-			-color_primaries bt709 -color_trc bt709 clip.mkv
+			-color_primaries bt709 -color_trc bt709 -fflags +bitexact clip.mkv
 		./streams clip.mkv "$codec" "$bits"
+		python3 -B "$here/verify-clip.py" clip.mkv "$codec" "$bits"
 	done
 done
+python3 -B "$here/verify-clip.py" --controls

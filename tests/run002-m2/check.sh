@@ -40,12 +40,13 @@ case "${1:-}" in
     ""|--all)
         "$work/m2"
         "$work/m2" --client
+        "$work/m2" --batch
         "$work/m2" --faults
         if [[ ${1:-} == --all ]]; then
             "$work/m2" --long
             "$work/m2" --desktop
         fi
         ;;
-    --client|--faults|--long|--desktop|--before) "$work/m2" "$1" ;;
+    --batch|--client|--faults|--long|--desktop|--before) "$work/m2" "$1" ;;
     *) echo "unsupported mode" >&2; exit 2 ;;
 esac

@@ -92,7 +92,7 @@ def inventory(generated, out):
                     require("main" in defined and "[libroot.so]" in needed, f"wrong application ABI {name}")
                     require(APPS[name] in data, f"missing payload in {name}")
                 if name == "n150_render":
-                    require(b"generic/n150_offscreen_review/render_service/v2" in data,
+                    require(b"generic/n150_offscreen_review/render_service/v3" in data,
                             "driver does not reference the owner-lifetime interface")
                 if name == "n150-render-client":
                     require(b"--desktop-window" in data and b"render_window=READY" in data,

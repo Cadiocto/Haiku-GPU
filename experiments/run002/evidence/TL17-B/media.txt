@@ -1,0 +1,35 @@
+PASS 9 VLD profiles/depth combinations, codec masks, size bounds, 12 VA fault scenarios each
+PASS NV12 VA id=0 probes=32 maps=6 unmaps=6 images_destroyed=10
+PASS P010 VA id=73 probes=32 maps=6 unmaps=6 images_destroyed=10
+PASS two VA displays id=0 seek pending, old frame rejected, restart PTS=0
+PASS FFmpeg VAAPI + libva dispatch, synthetic driver, no device or hardware decode
+PASS 18 gate cases: profile, mask, depth, bounds, thread, ownership, config cleanup failure, retries
+PASS synthetic VA h264 NV12 VLD=16 slice_bytes=8190 reorder_edges=5 displayed=15 injected_late=1 surfaces=20/20 reuse=11 worker_us_p50=76 p95=675 direct=16 host_cpu_us=2398
+PASS synthetic VA hevc NV12 VLD=16 slice_bytes=6364 reorder_edges=10 displayed=15 injected_late=1 surfaces=20/20 reuse=10 worker_us_p50=136 p95=395 direct=16 host_cpu_us=3038
+PASS synthetic VA vp9 NV12 VLD=16 slice_bytes=10227 reorder_edges=0 displayed=15 injected_late=1 surfaces=12/12 reuse=12 worker_us_p50=133 p95=414 direct=16 host_cpu_us=3051
+PASS synthetic VA av1 NV12 VLD=16 slice_bytes=8255 reorder_edges=0 displayed=15 injected_late=1 surfaces=20/20 reuse=7 worker_us_p50=147 p95=419 direct=16 host_cpu_us=3391
+PASS synthetic VA hevc P010 VLD=16 slice_bytes=6024 reorder_edges=10 displayed=15 injected_late=1 surfaces=20/20 reuse=10 worker_us_p50=89 p95=281 direct=16 host_cpu_us=2020
+PASS synthetic VA vp9 P010 VLD=16 slice_bytes=10177 reorder_edges=0 displayed=15 injected_late=1 surfaces=12/12 reuse=12 worker_us_p50=89 p95=274 direct=16 host_cpu_us=2142
+PASS synthetic VA av1 P010 VLD=16 slice_bytes=8222 reorder_edges=0 displayed=15 injected_late=1 surfaces=20/20 reuse=7 worker_us_p50=136 p95=397 direct=16 host_cpu_us=3002
+PASS CPU bitmap fallback
+PASS rebuild on audio format, video format and overlay changes, conversion without clock
+PASS shared group has no consumer requests, private copy after reconnect and failed sharing
+PASS MediaPlayer queue horizon, 4 drops, 3 seek flushes, offline, 8/8 recycled once
+PASS MediaPlayer extracted methods: audio startup, clock, retries, seek/stop, disconnect, leases, rejects
+PASS CPU bitmap fallback
+PASS rebuild on audio format, video format and overlay changes, conversion without clock
+PASS shared group has no consumer requests, private copy after reconnect and failed sharing
+PASS MediaPlayer queue horizon, 4 drops, 3 seek flushes, offline, 8/8 recycled once
+PASS MediaPlayer extracted methods: audio startup, clock, retries, seek/stop, disconnect, leases, rejects
+PASS loaded NativeVaWorker bitmap DSO
+PASS rebuild on audio format, video format and overlay changes, conversion without clock
+PASS shared group has no consumer requests, private copy after reconnect and failed sharing
+PASS MediaPlayer queue horizon, 4 drops, 3 seek flushes, offline, 8/8 recycled once
+PASS MediaPlayer extracted methods: audio startup, clock, retries, seek/stop, disconnect, leases, rejects
+PASS retired producer time excluded from frame conversion at 24/30/59.94/60 fps
+PASS producer missing clock before wait or before request, one end event after unlock
+PASS mixer reference counts, empty ports, setup failures, roster loss, reconnect and cleanup
+PASS 8 seek/fence, 8 late, 8 mismatches, 128 RCS negatives, 64 held partial updates
+PASS 8 seek/fence, 8 late, 8 mismatches, 128 RCS negatives, 64 held partial updates
+PASS render media discovery BCS_ONLY codecs=0 vcs_submit=0 malformed=32 team closed copyin copyout ready cold quarantine backend_error
+PASS FFmpeg-6.1.5 headers syntax-only worker playback stream

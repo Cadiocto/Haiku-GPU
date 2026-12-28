@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Execute only the 38-dword single-BLT ring through the driver's own tables.
+// Decode each BLT in a single or bounded multi-packet ring through the real tables.
 struct Packet16 {
 	bool copy;
 	uint32_t width,height,dPitch;
@@ -57,33 +57,45 @@ static void rejectMalformed(const uint32_t* b)
 static void single(Pair& job)
 {
 	assert(f.gpuVisible && job.stores==5 && job.tag && job.tag<=2046);
-	assert(job.tag==publications && (reg(0x223a0)&0xffff)==0);
+	assert(publications && job.tag==(publications-1)%2046+1 && (reg(0x223a0)&0xffff)==0);
 	const auto* lrc=job.globalPage(uint64_t(job.contextAddress)+4096,false);
-	assert(lrc && lrc[7]==152 && lrc[0x30]==0x22274 && lrc[0x32]==0x22270);
+	assert(lrc && lrc[7]>=152 && lrc[7]<=992 && !((lrc[7]-152)%56) && lrc[0x30]==0x22274 && lrc[0x32]==0x22270);
 	const uint64_t root=(uint64_t(lrc[0x31])<<32)|lrc[0x33];
 	const auto* b=job.globalPage(lrc[9],false);
 	assert(b && b==job.ring);
-	Packet16 parsed{};
-	assert(decodeSingle(b,lrc[7],parsed));
-	if (publications<=2) rejectMalformed(b);
-	const auto [copy,w,h,dPitch,d,s]=parsed;
+	const unsigned count=1+(lrc[7]-152)/56,extra=14*(count-1);
 	auto* receipt=job.globalPage(b[1],true);
-	auto* status=job.globalPage(b[27]&0xfffff000u,true);
-	assert(receipt && receipt==job.evidence && status && status==job.hwsp && b[29]==publications);
-	const auto* p=b+12;
-	for (unsigned y=0;y<h;++y) for (unsigned x=0;x<w;++x) {
-		auto* dst=job.privateRange(root,d+y*dPitch+x*4,4,true);
-		assert(dst);
-		if (copy) {
-			const auto at=s+y*p[7]+x*4;
-			const auto* src=job.privateRange(root,at,4,false);
-			assert(src && !job.privateRange(root,at,4,true));
-			memcpy(dst,src,4);
-		} else memcpy(dst,p+6,4);
+	assert(b[3]==publications*0x9e3779b9u);
+	auto* status=job.globalPage(b[27+extra]&0xfffff000u,true);
+	assert(receipt && receipt==job.evidence && status && status==job.hwsp && b[29+extra]==publications);
+	uint64_t lastDestination=0;
+	for (unsigned i=0;i<count;++i) {
+		uint32_t packet[38];
+		memcpy(packet,b,48);
+		memcpy(packet+12,b+12+14*i,40);
+		memcpy(packet+22,b+22+extra,64);
+		const auto* p=b+12+14*i;
+		if (i+1<count) assert(p[10]==0x13000002 && !p[11] && !p[12] && !p[13]);
+		Packet16 parsed{};
+		assert(decodeSingle(packet,152,parsed));
+		if (publications<=2) rejectMalformed(packet);
+		const auto [copy,w,h,dPitch,d,s]=parsed;
+		lastDestination=d;
+		for (unsigned y=0;y<h;++y) for (unsigned x=0;x<w;++x) {
+			auto* dst=job.privateRange(root,d+y*dPitch+x*4,4,true);
+			assert(dst);
+			if (copy) {
+				const auto at=s+y*p[7]+x*4;
+				const auto* src=job.privateRange(root,at,4,false);
+				assert(src && !job.privateRange(root,at,4,true));
+				memcpy(dst,src,4);
+			} else memcpy(dst,p+6,4);
+		}
+		if (copy) ++copies;
+		else ++fills;
 	}
-	if (copy) ++copies;
-	else ++fills;
-	status[0x100/4]=b[29]; receipt[0]=b[3]; receipt[1]=b[7];
+	[[maybe_unused]] const uint64_t d=lastDestination;
+	status[0x100/4]=b[29+extra]; receipt[0]=b[3]; receipt[1]=b[7];
 	auto* csb=reinterpret_cast<uint64_t*>(status)+kCsbRingOffset/8;
 	csb[1]=1ULL|(3ULL<<3)|(uint64_t(job.tag)<<15)|(0x7ffULL<<47);
 	csb[2]=(3ULL<<3)|(0x7ffULL<<15)|(uint64_t(job.tag)<<47);

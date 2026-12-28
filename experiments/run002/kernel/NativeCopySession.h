@@ -22,6 +22,10 @@ public:
 	bool beginSeries(unsigned count) {
 		return fReady && fMmio.managed() && !fMmio.fSearched && fController.queue().beginSeries(count);
 	}
+	bool beginRenewableSeries() {
+		return fReady && fMmio.managed() && !fMmio.fSearched
+			&& fController.queue().beginSeries(kBcsMaxTag,true);
+	}
 	uint32_t currentTag() const { return fController.queue().currentTag(); }
 	void milestones(uint64_t& visible,uint64_t& descriptor,uint64_t& load) const {
 		visible=fMmio.fVisibleAt;
@@ -30,6 +34,7 @@ public:
 	}
 	JobStatus prepare(uint64_t client,Pattern);
 	JobStatus prepareBlt(uint64_t client,const BltRequest&,const void* source,void* destination);
+	JobStatus prepareBlt(uint64_t client,const BltBatch&,const void* source,void* destination);
 	JobStatus submit(uint64_t client,uint64_t deadlineUs,uint64_t clockFloor=0);
 	JobStatus poll(Check&,const uint64_t* entryClock=nullptr);
 	JobStatus cancel(uint64_t client);

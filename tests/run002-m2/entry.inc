@@ -31,6 +31,7 @@ static int runCases(const char* mode)
 		++runs;
 	};
 	if (!strcmp(mode,"--desktop")) one(C::Desktop);
+	else if (!strcmp(mode,"--batch")) { one(C::Batch); one(C::PackedClient); }
 	else if (!strcmp(mode,"--long")) one(C::Long);
 	else if (!strcmp(mode,"--client")) {
 		for (auto c:{C::Client,C::Handoff,C::NoPeer,C::Interrupted}) one(c);
@@ -54,6 +55,16 @@ void betweenJobs()
 		case Case16::Shutdown: gKernelShutdown=true; break;
 		case Case16::StaleTable: f.data[3][6]^=0x1000; break;
 		case Case16::LateReceipt: f.data[kPageCount+2][0]^=1; break;
+		case Case16::DuringRearm: pendingLateWord17=&f.data[kPageCount+2][0]; break;
+		case Case16::LateSq: reg(0x22510+15*4)^=1; break;
+		case Case16::LateCsb: f.data[kPageCount+1][kCsbRingOffset/8+3]=0; break;
 		default: break;
 	}
+}
+
+void assertHeld(unsigned expected)
+{
+	assert(publications==expected && loads==expected && words==4*expected);
+	assert(acquisitions==1 && ggttSet==7 && ggttClear==0);
+	assert(f.active && f.slLive && f.dataLive && !f.released && !panelReturned());
 }

@@ -20,6 +20,7 @@ static int32_t freeCopy(PinnedCopyMemory& memory)
 	memory.stagedNonce = 0;
 	memory.stagedPattern = {};
 	memory.stagedBlt = {};
+	memory.stagedBatch = {};
 	memory.hasBlt = false;
 	memset(memory.bltSourceExpected,0,sizeof(memory.bltSourceExpected));
 	memset(memory.bltDestinationExpected,0,sizeof(memory.bltDestinationExpected));
@@ -146,6 +147,29 @@ Check checkPinnedCopy(const PinnedCopyMemory& memory, const Completion& c)
 	return result;
 }
 
+static void poisonRect(PinnedCopyMemory& memory,const BltRequest& request,uint8_t* stagedDestination)
+{
+	const bool copy=needsSource(request);
+	if (copy) {
+		for (uint32_t y=0;y<request.height;++y)
+			memcpy(memory.bltDestinationExpected+request.destinationOffset+y*request.destinationPitch,
+				memory.bltSourceExpected+request.sourceOffset+y*request.sourcePitch,
+				size_t(request.width)*4);
+	} else {
+		for (uint32_t y=0;y<request.height;++y)
+			for (uint32_t x=0;x<request.width;++x)
+				memcpy(memory.bltDestinationExpected+request.destinationOffset+y*request.destinationPitch+x*4,
+					&request.color,sizeof(request.color));
+	}
+	// A full overwrite is required. Poison only the private rectangle,
+	// preserving pitch padding and every caller-owned byte.
+	for (uint32_t y=0;y<request.height;++y) {
+		const size_t start=request.destinationOffset+size_t(y)*request.destinationPitch;
+		for (size_t i=start;i<start+size_t(request.width)*4;++i)
+			stagedDestination[i]=memory.bltDestinationExpected[i]^UINT8_C(0xff);
+	}
+}
+
 bool stagePinnedBlt(PinnedCopyMemory& memory,uint32_t nonce,const BltRequest& request,
 	const void* source,const void* destination)
 {
@@ -178,28 +202,26 @@ bool stagePinnedBlt(PinnedCopyMemory& memory,uint32_t nonce,const BltRequest& re
 	memcpy(stagedDestination,destination,kBacking);
 	memcpy(memory.bltSourceExpected,stagedSource,kBacking);
 	memcpy(memory.bltDestinationExpected,stagedDestination,kBacking);
-	if (copy) {
-		for (uint32_t y=0;y<request.height;++y)
-			memcpy(memory.bltDestinationExpected+request.destinationOffset+y*request.destinationPitch,
-				memory.bltSourceExpected+request.sourceOffset+y*request.sourcePitch,
-				size_t(request.width)*4);
-	} else {
-		for (uint32_t y=0;y<request.height;++y)
-			for (uint32_t x=0;x<request.width;++x)
-				memcpy(memory.bltDestinationExpected+request.destinationOffset+y*request.destinationPitch+x*4,
-					&request.color,sizeof(request.color));
-	}
-	// A full overwrite is required. Poison only the private rectangle,
-	// preserving pitch padding and every caller-owned byte.
-	for (uint32_t y=0;y<request.height;++y) {
-		const size_t start=request.destinationOffset+size_t(y)*request.destinationPitch;
-		for (size_t i=start;i<start+size_t(request.width)*4;++i)
-			stagedDestination[i]=memory.bltDestinationExpected[i]^UINT8_C(0xff);
-	}
+	poisonRect(memory,request,stagedDestination);
+	memory.stagedBatch.count=0;
 	memory.stagedBlt=request;
 	memory.hasBlt=true;
 	memory.stagedPattern={};
 	memory.stagedNonce=nonce;
+	return true;
+}
+
+bool stagePinnedBatch(PinnedCopyMemory& memory,uint32_t nonce,const BltBatch& batch,
+	const void* source,const void* destination)
+{
+	if (!validBltRequest(batch) || needsSource(batch)!=(source!=nullptr)) return false;
+	unsigned first=0;
+	if (source) while (!needsSource(batch.jobs[first])) ++first;
+	if (!stagePinnedBlt(memory,nonce,batch.jobs[first],source,destination)) return false;
+	auto* out=static_cast<uint8_t*>(memory.cpu)+kDestinationPage*kGpuPage;
+	for (unsigned i=0;i<batch.count;++i)
+		if (i!=first) poisonRect(memory,batch.jobs[i],out);
+	memory.stagedBatch=batch;
 	return true;
 }
 
@@ -208,6 +230,20 @@ static bool insideDestination(const BltRequest& r,size_t i)
 	if (i<r.destinationOffset) return false;
 	const auto offset=i-r.destinationOffset;
 	return offset/r.destinationPitch<r.height && offset%r.destinationPitch<size_t(r.width)*4;
+}
+
+static bool validStaged(const PinnedCopyMemory& memory)
+{
+	return memory.stagedBatch.count ? validBltRequest(memory.stagedBatch)
+		: validBltRequest(memory.stagedBlt);
+}
+
+static bool touched(const PinnedCopyMemory& m,size_t i)
+{
+	if (!m.stagedBatch.count) return insideDestination(m.stagedBlt,i);
+	for (unsigned j=0;j<m.stagedBatch.count;++j)
+		if (insideDestination(m.stagedBatch.jobs[j],i)) return true;
+	return false;
 }
 
 bool stagedCopyIntact(const PinnedCopyMemory& memory)
@@ -221,9 +257,9 @@ bool stagedCopyIntact(const PinnedCopyMemory& memory)
 		return false;
 	if (!memory.hasBlt)
 		return !memcmp(destination,memory.bltDestinationExpected,kBacking);
-	if (!validBltRequest(memory.stagedBlt)) return false;
+	if (!validStaged(memory)) return false;
 	for (size_t i=0;i<kBacking;++i) {
-		const auto mask=insideDestination(memory.stagedBlt,i) ? UINT8_C(0xff):0;
+		const auto mask=touched(memory,i) ? UINT8_C(0xff):0;
 		if (destination[i]!=(memory.bltDestinationExpected[i]^mask)) return false;
 	}
 	return true;
@@ -232,7 +268,7 @@ bool stagedCopyIntact(const PinnedCopyMemory& memory)
 Check checkPinnedBlt(const PinnedCopyMemory& memory,const Completion& c)
 {
 	if (!memory.cpu || !memory.root || memory.mapped<kPageCount
-		|| !memory.stagedNonce || !memory.hasBlt || !validBltRequest(memory.stagedBlt))
+		|| !memory.stagedNonce || !memory.hasBlt || !validStaged(memory))
 		return {Result::BadInput,0,kBacking};
 	if (!c.retired || !c.expectedSequence || c.sequence!=c.expectedSequence
 		|| c.nonce!=memory.stagedNonce || c.complement!=~memory.stagedNonce)
@@ -246,10 +282,9 @@ Check checkPinnedBlt(const PinnedCopyMemory& memory,const Completion& c)
 		if (source[i]!=memory.bltSourceExpected[i])
 			return {Result::SourceChanged,0,i};
 	size_t mismatch=0,first=kBacking;
-	const auto& request=memory.stagedBlt;
 	for (size_t i=0;i<kBacking;++i) {
 		if (destination[i]==memory.bltDestinationExpected[i]) continue;
-		if (!insideDestination(request,i)) return {Result::GuardChanged,0,i};
+		if (!touched(memory,i)) return {Result::GuardChanged,0,i};
 		if (mismatch++==0) first=i;
 	}
 	return {mismatch ? Result::WrongDestination : Result::Passed,mismatch,first,Result::Passed};

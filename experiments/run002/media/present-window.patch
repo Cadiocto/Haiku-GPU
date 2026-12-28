@@ -344,18 +344,19 @@ index 86a861c3..fe098bf1 100644
  
  
 diff --git a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
-index 7ad7505b..0503e588 100644
+index 7ad7505b..d9513ff6 100644
 --- a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
 +++ b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
-@@ -6,6 +6,7 @@
+@@ -6,6 +6,8 @@
   *	All Rights Reserved. Distributed under the terms of the MIT license.
   */
  #include "VideoConsumer.h"
++#define RUN002_PLAYER_CONSUMER 1
 +#include "Run002PresentWindow.h"
  
  #include <fcntl.h>
  #include <stdio.h>
-@@ -56,8 +57,10 @@ VideoConsumer::VideoConsumer(const char* name, BMediaAddOn* addon,
+@@ -56,8 +58,10 @@ VideoConsumer::VideoConsumer(const char* name, BMediaAddOn* addon,
  	  fAddOn(addon),
  	  fConnectionActive(false),
  	  fMyLatency(3000),
@@ -367,7 +368,7 @@ index 7ad7505b..0503e588 100644
  	  fManager(manager),
  	  fTargetLock(),
  	  fTarget(target),
-@@ -145,15 +148,13 @@ VideoConsumer::BufferReceived(BBuffer* buffer)
+@@ -145,15 +149,13 @@ VideoConsumer::BufferReceived(BBuffer* buffer)
  {
  	LOOP("VideoConsumer::Buffer #%" B_PRId32 " received\n", buffer->ID());
  
@@ -386,7 +387,7 @@ index 7ad7505b..0503e588 100644
  }
  
  
-@@ -265,22 +266,20 @@ void
+@@ -265,22 +267,20 @@ void
  VideoConsumer::DeleteBuffers()
  {
  	FUNCTION("VideoConsumer::DeleteBuffers\n");
@@ -414,7 +415,8 @@ index 7ad7505b..0503e588 100644
  		}
  	}
  	FUNCTION("VideoConsumer::DeleteBuffers - EXIT\n");
-@@ -330,6 +329,9 @@ VideoConsumer::Connected(const media_source& producer,
+@@ -330,6 +330,10 @@ VideoConsumer::Connected(const media_source& producer,
++		(void)Run002BitmapWorker();
  		if (!fTryOverlay) {
  			ret = SetOutputBuffersFor(producer, fIn.destination, 
  				fBuffers, &userData, &changeTag, true);
@@ -424,7 +426,7 @@ index 7ad7505b..0503e588 100644
  			if (ret != B_OK)
  				ERROR("SetOutputBuffersFor() failed: %s\n", strerror(ret));
  		}
-@@ -358,25 +360,23 @@ VideoConsumer::Disconnected(const media_source& producer,
+@@ -358,25 +362,23 @@ VideoConsumer::Disconnected(const media_source& producer,
  	if (where != fIn.destination || producer != fIn.source)
  		return;
  
@@ -457,7 +459,7 @@ index 7ad7505b..0503e588 100644
  }
  
  
-@@ -481,7 +481,10 @@ VideoConsumer::GetLatencyFor(const media_destination& whom,
+@@ -481,7 +483,10 @@ VideoConsumer::GetLatencyFor(const media_destination& whom,
  		return B_MEDIA_BAD_DESTINATION;
  	
  	*_latency = fMyLatency;
@@ -469,7 +471,7 @@ index 7ad7505b..0503e588 100644
  	return B_OK;
  }
  
-@@ -499,9 +502,13 @@ VideoConsumer::FormatChanged(const media_source& producer,
+@@ -499,9 +504,13 @@ VideoConsumer::FormatChanged(const media_source& producer,
  	if (producer != fIn.source)
  		return B_MEDIA_BAD_SOURCE;
  
@@ -486,7 +488,7 @@ index 7ad7505b..0503e588 100644
  }
  
  
-@@ -519,6 +526,9 @@ VideoConsumer::HandleEvent(const media_timed_event* event, bigtime_t lateness,
+@@ -519,6 +528,9 @@ VideoConsumer::HandleEvent(const media_timed_event* event, bigtime_t lateness,
  		case BTimedEventQueue::B_WARP:
  		case BTimedEventQueue::B_SEEK:
  			PROGRESS("VideoConsumer::HandleEvent - WARP or SEEK\n");
@@ -496,7 +498,7 @@ index 7ad7505b..0503e588 100644
  			_SetPerformanceTimeBase(event->bigdata);
  			break;
  
-@@ -531,7 +541,7 @@ VideoConsumer::HandleEvent(const media_timed_event* event, bigtime_t lateness,
+@@ -531,7 +543,7 @@ VideoConsumer::HandleEvent(const media_timed_event* event, bigtime_t lateness,
  
  		case BTimedEventQueue::B_HANDLE_BUFFER:
  			LOOP("VideoConsumer::HandleEvent - HANDLE BUFFER\n");
@@ -505,7 +507,7 @@ index 7ad7505b..0503e588 100644
  			break;
  		default:
  			ERROR("VideoConsumer::HandleEvent - BAD EVENT\n");
-@@ -547,72 +557,131 @@ VideoConsumer::_SetPerformanceTimeBase(bigtime_t performanceTime)
+@@ -547,72 +559,129 @@ VideoConsumer::_SetPerformanceTimeBase(bigtime_t performanceTime)
  }
  
  
@@ -640,11 +642,9 @@ index 7ad7505b..0503e588 100644
 -			fLastBufferIndex = index;
 +			if (lease && fBitmap[index] && fBitmap[index]->Bits()
 +				&& fBitmap[index]->BitsLength() > 0
-+				&& size_t(fBitmap[index]->BitsLength()) <= buffer->SizeUsed()) {
-+				if (!shared) {
-+					memcpy(fBitmap[index]->Bits(), buffer->Data(),
-+						fBitmap[index]->BitsLength());
-+				}
++				&& Run002BitmapWorker()(fBitmap[index]->Bits(),
++					size_t(fBitmap[index]->BitsLength()), buffer->Data(),
++					buffer->SizeUsed(), shared ? 1 : 0)) {
 +				// Copy or target lock contention can span the deadline.
 +				timing = sample();
 +				if (timing == Run002PresentDecision::OnTime) {

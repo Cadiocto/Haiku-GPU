@@ -8,6 +8,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "RenderAbi.h"
+#include "RenderMediaAbi.h"
 #include "NativeRenderService.h"
 #include "CopyPacket.h"
 
@@ -81,9 +82,51 @@ status_t allocate(Session& session,n150_render_command& command)
 	return B_BUSY;
 }
 
+status_t executeBatch(Session& session,const n150_render_command& command)
+{
+	if (!session.service->executeBatch) return B_NOT_SUPPORTED;
+	if (command.version!=N150_RENDER_BATCH_VERSION || command.offset || command.reserved
+		|| command.size!=sizeof(n150_render_batch) || command.capabilities
+		|| command.backendState || !emptyBlt(command.blt)
+		|| command.source==command.destination) return B_BAD_VALUE;
+	Slot* dest=find(session,command.destination);
+	Slot* src=find(session,command.source);
+	if (!dest || (command.source && !src)) return B_ENTRY_NOT_FOUND;
+	if (src && dest->cpu==src->cpu) return B_BAD_VALUE;
+	// Scratch on the heap. This function runs inside the session lock.
+	auto* batch=static_cast<n150_render_batch*>(malloc(sizeof(n150_render_batch)));
+	if (!batch) return B_NO_MEMORY;
+	const auto finish=[&](status_t rc) { free(batch); return rc; };
+	memcpy(batch,command.data,sizeof(*batch));
+	if (batch->count<2 || batch->count>N150_RENDER_MAX_BATCH) return finish(B_BAD_VALUE);
+	bool copy=false;
+	for (unsigned i=0;i<N150_RENDER_MAX_BATCH;++i) {
+		const auto& b=batch->jobs[i];
+		if (i>=batch->count) {
+			if (!emptyBlt(b)) return finish(B_BAD_VALUE);
+			continue;
+		}
+		if (b.destinationPitch!=dest->pitch || !n150_render_rect_fits(b.destinationOffset,
+			b.destinationPitch,b.width,b.height,dest->width,dest->height))
+			return finish(B_BAD_VALUE);
+		if (b.operation==N150_RENDER_BLT_COPY) {
+			copy=true;
+			if (!src || b.sourcePitch!=src->pitch || !n150_render_rect_fits(b.sourceOffset,
+				b.sourcePitch,b.width,b.height,src->width,src->height))
+				return finish(B_BAD_VALUE);
+		}
+	}
+	if (copy!=(src!=nullptr)) return finish(B_BAD_VALUE);
+	// The service validates every packet including disjointness before ownership.
+	const uint64_t client=nextClient(session);
+	if (!client) return finish(B_BUSY);
+	return finish(session.service->executeBatch(client,batch,src ? src->cpu : nullptr,dest->cpu));
+}
+
 status_t execute(Session& session,n150_render_command& command)
 {
 	if(session.closed) return B_FILE_ERROR;
+	if(command.operation==N150_RENDER_BATCH) return executeBatch(session,command);
 	if(command.version!=N150_RENDER_VERSION || command.reserved) return B_BAD_VALUE;
 	if(command.operation==N150_RENDER_QUERY) {
 		if(command.size || command.offset || command.source || command.destination
@@ -91,6 +134,7 @@ status_t execute(Session& session,n150_render_command& command)
 			return B_BAD_VALUE;
 		command.capabilities=N150_RENDER_CAP_SURFACES|N150_RENDER_CAP_FILL
 			|N150_RENDER_CAP_COPY|N150_RENDER_CAP_XRGB8888;
+		if (session.service->executeBatch) command.capabilities|=N150_RENDER_CAP_BATCH;
 		int32_t status=0;
 		const auto result=session.service->query(&command.backendState,&status);
 		if (result==B_OK && command.backendState!=N150_RENDER_BACKEND_READY
@@ -190,9 +234,40 @@ status_t openRender(const char*,uint32 flags,void** out)
 	return B_OK;
 }
 
+// Discovery must not start an engine, allocate DMA, or consume a client id.
+// v2 exposes BCS only. No VCS owner has proved device identity, media VM
+// mappings or retirement. A valid discovery reply therefore has no features,
+// even when the independent copy backend is READY.
+status_t mediaQuery(Session& session,void* user,size_t size)
+{
+	if(session.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
+	renku_n150_media_caps request{};
+	if(size!=sizeof(request)) return B_BAD_VALUE;
+	status_t result=user_memcpy(&request,user,sizeof(request));
+	if(result!=B_OK) return result;
+	renku_n150_media_caps reply{};
+	reply.version=RENKU_N150_MEDIA_VERSION;
+	reply.size=sizeof(reply);
+	if(memcmp(&request,&reply,sizeof(reply))!=0) return B_BAD_VALUE;
+	mutex_lock(&session.lock);
+	uint32_t state=0;
+	int32_t nativeStatus=0;
+	result=session.closed ? B_FILE_ERROR : session.service->query(&state,&nativeStatus);
+	if(result==B_OK) {
+		if(state==N150_RENDER_BACKEND_NOT_STARTED
+			|| (state==N150_RENDER_BACKEND_READY && nativeStatus==B_OK))
+			result=user_memcpy(user,&reply,sizeof(reply));
+		else
+			result=nativeStatus<0 ? nativeStatus : B_NOT_ALLOWED;
+	}
+	mutex_unlock(&session.lock);
+	return result;
+}
+
 status_t renderControl(void* cookie,uint32 operation,void* user,size_t size)
 {
 	auto& session=*static_cast<Session*>(cookie);
+	if(operation==RENKU_N150_MEDIA_QUERY) return mediaQuery(session,user,size);
 	if(operation!=N150_RENDER_CONTROL) return B_NOT_SUPPORTED;
 	if(size!=sizeof(n150_render_command)) return B_BAD_VALUE;
 	if(session.team!=team_get_current_team_id()) return B_NOT_ALLOWED;

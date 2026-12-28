@@ -29,9 +29,11 @@ def verify_player(folder):
                    "VideoConsumer::BufferReceived(", "VideoConsumer::_HandleBuffer(",
                    "VideoConsumer::_QueueBuffer(", "VideoConsumer::_DropBuffer("):
         require(symbol in definitions, ("MediaPlayer definition", symbol))
-    for symbol in ("BTimeSource::Now(", "BTimedEventQueue::AddEvent(",
+    for symbol in ("dlopen", "dlsym", "dlclose", "find_directory", "BTimeSource::Now(", "BTimedEventQueue::AddEvent(",
                    "BMediaEventLooper::SchedulingLatency(", "BBufferGroup::RequestBuffer(BBuffer*"):
         require(symbol in imports, ("MediaPlayer import", symbol))
+    for token in (b"n150-va-worker.so\0", b"n150_va_stage_bitmap_v1\0"):
+        require(token in path.read_bytes(), ("MediaPlayer worker lookup", token))
     (folder / "MediaPlayer.dynamic").write_text(dynamic)
     (folder / "MediaPlayer.symbols").write_text(definitions + imports)
     print("NATIVE_MEDIAPLAYER_LINK=PASS TARGET_EXECUTION=0 AUDIO_VIDEO_TIMING=UNTESTED")
@@ -65,7 +67,7 @@ def verify(folder, player=False):
         defined = {row[7].split("@")[0] for row in entries if len(row) >= 8 and row[6] != "UND"}
         undefined = {row[7].split("@")[0] for row in entries if len(row) >= 8 and row[6] == "UND"}
         if player and name == "n150-va-worker.so":
-            definitions += ["n150_va_configure", "n150_va_release_probe", "n150_va_advance",
+            definitions += ["n150_va_stage_bitmap_v1", "n150_va_configure", "n150_va_release_probe", "n150_va_advance",
                             "n150_va_seek", "n150_va_pause", "n150_va_present", "n150_va_close"]
             imports += ["vaCreateSurfaces", "vaCreateContext", "vaDestroyContext",
                         "vaDestroySurfaces", "vaSyncSurface2", "av_hwframe_transfer_data", "av_buffer_create", "av_buffer_alloc"]

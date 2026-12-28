@@ -50,14 +50,16 @@ JobStatus CopyJob::prepare(uint64_t client,Pattern pattern,const JobTrace& obser
 	return prepareInternal(client,pattern,nullptr,nullptr,nullptr,observer);
 }
 
-bool CopyJob::beginSeries(unsigned count)
+bool CopyJob::beginSeries(unsigned count,bool renewable)
 {
 	TryLock lock(fLock);
 	if (!lock || !count || count>kBcsMaxTag || fTicket.generation || fLimit
 		|| fMemory.area>=0 || fClient || fGgtt || !fPlatform.parkRetired
-		|| !fPlatform.retainRetired || !fPlatform.rearm || !fPlatform.syncCpu)
+		|| !fPlatform.retainRetired || !fPlatform.rearm || !fPlatform.syncCpu
+		|| (renewable && (count!=kBcsMaxTag || !fPlatform.proveDrained || !fPlatform.issue)))
 		return false;
 	fLimit=count;
+	fRenewable=renewable;
 	return true;
 }
 
@@ -89,8 +91,17 @@ JobStatus CopyJob::prepareBlt(uint64_t client,const BltRequest& request,
 	return prepareInternal(client,{},&request,source,destination,observer);
 }
 
+JobStatus CopyJob::prepareBlt(uint64_t client,const BltBatch& batch,
+	const void* source,void* destination,const JobTrace& observer)
+{
+	if (!validBltRequest(batch) || !destination || needsSource(batch)!=(source!=nullptr))
+		return JobStatus::Blocked;
+	return prepareInternal(client,{},batch.jobs,source,destination,observer,&batch);
+}
+
 JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
-	const BltRequest* blt,const void* source,void* destination,const JobTrace& observer)
+	const BltRequest* blt,const void* source,void* destination,const JobTrace& observer,
+	const BltBatch* batch)
 {
 	TryLock lock(fLock);
 	if (!lock) return JobStatus::Busy;
@@ -98,7 +109,9 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	if (!client || fClient || (!fHeld && (fMemory.area>=0 || fMemory.owner.drop || fGgtt))
 		|| fLifetime.state()!=BcsLifetime::Idle) return JobStatus::Busy;
 	if (fReturnLost) return JobStatus::Quarantine;
-	if (fLimit && (!blt || fTicket.tag>=fLimit || (fTicket.tag && !fHeld)))
+	const bool rollover=fRenewable && fTicket.tag==kBcsMaxTag;
+	if (fLimit && (!blt || (fTicket.tag>=fLimit && !rollover)
+		|| (fTicket.tag && !fHeld) || fTicket.sequence==UINT32_MAX))
 		return JobStatus::Exhausted;
 	const bool reuse=fHeld;
 	if (!reuse) fHaveProof=false;
@@ -119,7 +132,7 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 		if (!validBltRequest(*blt) || !destination
 			|| (blt->operation==uint32_t(BltOperation::Copy) && !source))
 			return deny(JobRefusal::Profile,"blt_request");
-		if (blt->operation==uint32_t(BltOperation::Fill) && !p.nativeColorFill)
+		if ((batch || blt->operation==uint32_t(BltOperation::Fill)) && !p.nativeColorFill)
 			return deny(JobRefusal::Profile,"native_color_fill");
 	} else {
 		if ((pattern.paired && (pattern.solid || !pattern.nativeSolid))
@@ -140,7 +153,15 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	if (reuse) {
 		if (fProof.lease.cookie!=p.lease.cookie || fProof.pat!=p.pat
 			|| fProof.scanout.offset!=p.scanout.offset || fProof.scanout.bytes!=p.scanout.bytes
-			|| !retainedReceipt() || !fPlatform.rearm(fPlatform.cookie,p.lease.cookie,fTicket.tag)) {
+			|| !retainedReceipt()
+			// Keep the old ticket and coherent pages intact until both
+			// sides of the transfer have checked them. A failed transfer
+			// cannot be retried by another client or by close().
+			|| (rollover && (!fLifetime.renewTags(fPlatform.cookie,fPlatform.proveDrained)
+				|| !retainedReceipt()))
+			|| !fPlatform.rearm(fPlatform.cookie,p.lease.cookie,fTicket.tag)
+			|| (rollover && !retainedReceipt())) {
+			observer.fail(JobRefusal::Lease,rollover ? "series_drain":"series_rearm",B_NOT_ALLOWED);
 			fReturnLost=true;
 			return JobStatus::Quarantine;
 		}
@@ -156,10 +177,8 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	}
 	fClient = client;
 	fEverPublished = fSafeRetired = false;
-	// Multiplication by an odd number permutes the 32-bit sequence space.
-	// Skip sentinel collisions by consuming and cancelling those tickets.
 	fReceiptIssue=ReceiptIssue::None;
-	fNonce = fTicket.sequence * UINT32_C(0x9e3779b9);
+	fNonce = BcsLifetime::nonceFor(fTicket.sequence);
 	const auto fail = [&](const char* where,int32_t status=B_BAD_DATA) {
 		observer.fail(JobRefusal::Stage,where,status);
 		fLifetime.cancelBeforePublish(fTicket);
@@ -171,7 +190,7 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 		true,observer);
 	if (allocation!=B_OK) return fail("allocate_pinned",allocation);
 	if (fLimit && !reuse) memcpy(fPageTables,fMemory.cpu,sizeof(fPageTables));
-	const bool staged=blt
+	const bool staged=batch ? stagePinnedBatch(fMemory,fNonce,*batch,source,destination) : blt
 		? stagePinnedBlt(fMemory,fNonce,*blt,source,destination)
 		: stagePinnedCopy(fMemory,fNonce,pattern);
 	if (!staged) return fail("stage_pixels");
@@ -184,7 +203,7 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	const RingInput in{fPlan.ring.offset,fPlan.hwsp.offset,fPlan.evidence.offset,
 		fPlan.context.offset,fTicket.sequence,fNonce};
 	RingTails tails{};
-	const bool packed=blt
+	const bool packed=batch ? packBcsRing(in,ring,kGpuPage/4,tails,*batch) : blt
 		? packBcsRing(in,ring,kGpuPage/4,tails,*blt)
 		: packBcsRing(in,ring,kGpuPage/4,tails,pattern);
 	if (!fCsb.arm(fMemory.global[1].cpu,fTicket)) return fail("csb_arm");
@@ -196,6 +215,8 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	if (!fPlatform.reserveAndStage(fPlatform.cookie,p,fPlan,fMemory.global,fMemory.root,tails))
 		return fail("reserve_stage");
 	if (!fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return fail("dma_after_stage");
+	if (fRenewable && !fPlatform.issue(fPlatform.cookie,p.lease.cookie,fPlan.context.offset,fTicket))
+		return fail("series_grant");
 	fHasBlt=blt!=nullptr;
 	fBltDestination=blt ? destination : nullptr;
 	fBltDestinationBytes=blt ? blt->destinationBytes : 0;
@@ -366,7 +387,8 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 	recordClock(proved);
 	fHaveProof=true;
 	fSafeRetired = fMemory.fRetired = true;
-	const bool keep=fLimit && fTicket.tag<fLimit && fHasBlt && fBltDestination
+	const bool keep=fLimit && (fTicket.tag<fLimit || fRenewable)
+		&& fTicket.sequence!=UINT32_MAX && fHasBlt && fBltDestination
 		&& verify.result==Result::Passed;
 	if (fPlatform.parkRetired) {
 		// The receipt authorizes a stop, never release by itself. After
@@ -476,6 +498,9 @@ JobStatus CopyJob::renew()
 	TryLock lock(fLock);
 	if (!lock || fGgtt || fMemory.area >= 0 || fMemory.owner.drop || fClient)
 		return JobStatus::Busy;
+	// Explicitly bounded series have surrendered their mappings. Only
+	// the retained owner handoff inside prepareInternal can renew a series.
+	if (fLimit) return JobStatus::Exhausted;
 	return fLifetime.renewTags(fPlatform.cookie,fPlatform.proveDrained)
 		? JobStatus::Ready : JobStatus::Exhausted;
 }

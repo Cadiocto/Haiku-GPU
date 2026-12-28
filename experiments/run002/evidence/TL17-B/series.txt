@@ -1,0 +1,18 @@
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=12 loads=3 published=3 copy=1 fill=2 pte=7/7 released=1 picture=1 dma=3
+M2 result=0 trial=3 acquire=1 first=NONE native=0 words=12 loads=3 published=3 copy=1 fill=2 pte=7/7 released=1 picture=1 dma=3
+M2 result=0 trial=4 acquire=1 first=NONE native=0 words=12 loads=3 published=3 copy=1 fill=2 pte=7/7 released=1 picture=1 dma=3
+M2 result=0 trial=32 acquire=1 first=NONE native=0 words=12 loads=3 published=3 copy=1 fill=2 pte=7/7 released=1 picture=1 dma=3
+PASS M2 Linux model service runs=4
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=12 loads=3 published=3 copy=1 fill=2 pte=7/7 released=1 picture=1 dma=3
+PASS M2 Linux model --client runs=4
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=28 loads=7 published=7 copy=11 fill=15 pte=7/7 released=1 picture=1 dma=3
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=12 loads=3 published=3 copy=9 fill=9 pte=7/7 released=1 picture=1 dma=3
+PASS M2 Linux model --batch runs=2
+M2 result=0 trial=7 acquire=1 first=CLEANUP_FAILED native=-1 words=12 loads=3 published=3 copy=1 fill=2 pte=7/0 released=0 picture=1 dma=4
+PASS M2 Linux model --faults runs=15
+PASS boundary=2047 pre=6 post=3 retry=blocked cleanup=held
+PASS boundary=4093 pre=6 post=3 retry=blocked cleanup=held
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=24552 loads=6138 published=6138 copy=1 fill=6137 pte=7/7 released=1 picture=1 dma=3
+PASS M2 Linux model --long runs=1
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=7132 loads=1783 published=1783 copy=1229 fill=554 pte=7/7 released=1 picture=1 dma=3
+PASS M2 Linux model --desktop runs=1
