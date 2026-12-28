@@ -1,0 +1,2 @@
+#!/bin/bash
+exec g++ -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2 "$@"

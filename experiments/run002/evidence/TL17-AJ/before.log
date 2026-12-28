@@ -1,0 +1,7 @@
+./conversion.inc: In member function ‘status_t AVCodecDecoder::_DeinterlaceAndColorConvertVideoFrame()’:
+./conversion.inc:62:31: error: ignoring return value of ‘int posix_memalign(void**, size_t, size_t)’ declared with attribute ‘warn_unused_result’ [-Werror=unused-result]
+   62 |                 posix_memalign(reinterpret_cast<void**>(&fDecodedData),
+      |                 ~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   63 |                         kOptimalAlignmentForColorConversion, size_t(outputBytes) + 63);
+      |                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cc1plus: all warnings being treated as errors

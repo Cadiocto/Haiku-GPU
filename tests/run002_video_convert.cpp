@@ -13,6 +13,7 @@ extern "C" {
 }
 #include <cstdio>
 #include <cstdlib>
+#include <cerrno>
 #include <cstring>
 #include <vector>
 
@@ -67,7 +68,16 @@ struct AVCodecDecoder {
 	status_t _ScaleFrameThreaded(int,int) { ++threaded; return B_ERROR; }
 };
 
+// Retain the Linux runner's unused-result diagnostic on every host.
+static bool refuseScratch;
+[[nodiscard]] static int scratchAllocation(void** ptr,size_t alignment,size_t bytes)
+{
+	if (refuseScratch) return ENOMEM;
+	return posix_memalign(ptr,alignment,bytes);
+}
+#define posix_memalign scratchAllocation
 #include "conversion.inc"
+#undef posix_memalign
 
 static AVFrame* makeFrame(const uint8_t* planar,int w,int h,bool ten,bool split,bool hd)
 {
@@ -203,6 +213,13 @@ static void controls()
 		assert((d.fDecodedDataSizeInBytes!=0)==(result==B_OK));
 		assert(calls==before+int(scaler) && !d.fConvertedToTarget);
 	};
+	refuseScratch=true;
+	trial(B_NO_MEMORY,false);
+	assert(!d.fDecodedData && !d.fPostProcessedDecodedPicture->data[0]);
+	refuseScratch=false;
+	trial(B_OK,false);
+	assert(d.fDecodedData && !(reinterpret_cast<uintptr_t>(d.fDecodedData)&63));
+	puts("PASS aligned scratch allocation refusal, no publication and successful retry");
 	const AVFrame original=*f;
 	auto fallback=[&] { trial(B_OK,true); *f=original; };
 	auto reject=[&] { trial(B_BAD_DATA,false); *f=original; };
