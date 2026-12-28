@@ -1,0 +1,8 @@
+REJECT truncate ValueError: frame count
+REJECT missing-corruption ValueError: ('hevc_10', 'damaged key recovery')
+REJECT matrix ValueError: matrix regression
+REJECT duplicate-PTS ValueError: ('h264_8', 0, 10)
+REJECT discard-pause ValueError: ('h264_8', 0, 45)
+REJECT damaged-sample ValueError: (('h264_8', 2, 0), 'replay pixels')
+REJECT false-drop ValueError: ('h264_8', 2, 0)
+REJECT forced-stall ValueError: ('h264_8', 1, 135)

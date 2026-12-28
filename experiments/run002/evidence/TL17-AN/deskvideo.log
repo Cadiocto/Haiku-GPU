@@ -1,0 +1,3 @@
+PASS DESKVIDEO frames=22 RGB=50688000 negative=166 X11=0 native_N150_unverified=1
+PASS software rejected as Iris
+PASS DESKVIDEO frames=22 RGB=50688000 negative=166 X11=1 native_N150_unverified=1

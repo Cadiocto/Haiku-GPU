@@ -43,7 +43,7 @@ inline void convertPlanes(const AVFrame& frame,SdrMatrix matrix,uint8_t* dst,uin
 
 // Called only for a negotiated unscaled B_RGB32 frame. The compositor owns
 // screen rotation. Keep the original scaler for deinterlacing, other formats,
-// unknown metadata, HDR and layouts outside the four-pixel SIMD contract.
+// unknown matrix/range, HDR and layouts outside the four-pixel SIMD contract.
 #if defined(__GNUC__)
 // Keep the plugin entry point identifiable in the native link audit.
 __attribute__((noinline))
@@ -82,13 +82,21 @@ inline Conversion convertVideoBgra(AVFrame* frame,uint8_t* dst,size_t bytes,uint
 		|| (frame->chroma_location!=AVCHROMA_LOC_UNSPECIFIED
 			&& frame->chroma_location!=AVCHROMA_LOC_CENTER && frame->chroma_location!=AVCHROMA_LOC_LEFT))
 		return Conversion::UseScaler;
+	// Matrix and quantization range describe this YCbCr-to-R'G'B' step.
+	// Missing transfer/primaries do not invalidate an explicit SDR matrix.
+	// A default swscale context may otherwise apply 601 to tagged 709.
+	// Do not infer a missing matrix, convert primaries or tone-map HDR.
+	const auto transfer=frame->color_trc;
+	const auto primaries=frame->color_primaries;
+	const bool standard=transfer==AVCOL_TRC_BT709 || transfer==AVCOL_TRC_UNSPECIFIED;
+	const bool unspecified=primaries==AVCOL_PRI_UNSPECIFIED;
 	SdrMatrix matrix;
-	if (frame->colorspace==AVCOL_SPC_BT709 && frame->color_trc==AVCOL_TRC_BT709
-		&& frame->color_primaries==AVCOL_PRI_BT709) {
+	if (frame->colorspace==AVCOL_SPC_BT709 && standard
+		&& (unspecified || primaries==AVCOL_PRI_BT709)) {
 		matrix=SdrMatrix::Limited709;
 	} else if ((frame->colorspace==AVCOL_SPC_BT470BG || frame->colorspace==AVCOL_SPC_SMPTE170M)
-		&& (frame->color_trc==AVCOL_TRC_BT709 || frame->color_trc==AVCOL_TRC_SMPTE170M)
-		&& (frame->color_primaries==AVCOL_PRI_BT470BG || frame->color_primaries==AVCOL_PRI_SMPTE170M)) {
+		&& (standard || transfer==AVCOL_TRC_SMPTE170M)
+		&& (unspecified || primaries==AVCOL_PRI_BT470BG || primaries==AVCOL_PRI_SMPTE170M)) {
 		matrix=SdrMatrix::Limited601;
 	} else return Conversion::UseScaler;
 	if (ten && planar && !detail::validPlanarTen(*frame)) return Conversion::Invalid;

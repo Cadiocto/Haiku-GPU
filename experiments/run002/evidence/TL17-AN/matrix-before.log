@@ -1,0 +1,2 @@
+MATRIX bits=8 swscale_calls=1 channel_max=40 over_3=149/432 context_coeff=104597 expected_coeff=117489
+MATRIX bits=10 swscale_calls=1 channel_max=115 over_3=151/432 context_coeff=104597 expected_coeff=117489

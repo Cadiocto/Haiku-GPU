@@ -13,6 +13,26 @@ enum class Run002PumpResult { Frame, End, NoProgress, CodecError, OutOfMemory, S
 enum class Run002Chunk { Packet, End, Error };
 struct Run002VideoPump {
 	bool draining=false;
+	bool awaitingKey=false;
+
+	// An invalid random-access packet can lose the entire reference chain.
+	// HEVC may then return dependent pictures with no decode error flags.
+	// Only use this gate when the demuxer marks the failed key explicitly.
+	// Return INVALIDDATA for discarded packets so Pull consumes each once.
+	int SendPacket(AVCodecContext* codec,const AVPacket* packet)
+	{
+		if (!packet) return avcodec_send_packet(codec,nullptr);
+		const bool key=packet->flags&AV_PKT_FLAG_KEY;
+		if (awaitingKey && !key) return AVERROR_INVALIDDATA;
+		const int status=(packet->flags&AV_PKT_FLAG_CORRUPT)
+			? AVERROR_INVALIDDATA : avcodec_send_packet(codec,packet);
+		if (key && status==AVERROR_INVALIDDATA) {
+			avcodec_flush_buffers(codec);
+			awaitingKey=true;
+		} else if (key && status==0) awaitingKey=false;
+		return status;
+	}
+
 	template<class Receive,class Load,class Send,class Accept>
 	Run002PumpResult Pull(Receive receive,Load load,Send send,Accept accept)
 	{

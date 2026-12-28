@@ -1,0 +1,31 @@
+MATRIX bits=8 swscale_calls=0 channel_max=0 over_3=0/432 context_coeff=104597 expected_coeff=117489
+MATRIX bits=10 swscale_calls=0 channel_max=0 over_3=0/432 context_coeff=104597 expected_coeff=117489
+CORRUPT h264_8 resumed_pts=1000000 key=1 sample=3169764211 pcm_samples=387200
+PLAY h264_8 round=0 first=0 frames=240 shown_in_ram=231 late=9 injected=0 scaler=0
+PLAY h264_8 round=1 first=90 frames=150 shown_in_ram=141 late=9 injected=1 scaler=0
+PLAY h264_8 round=2 first=0 frames=240 shown_in_ram=236 late=4 injected=0 scaler=0
+CORRUPT hevc_10 resumed_pts=1000000 key=1 sample=1239473560 pcm_samples=387200
+PLAY hevc_10 round=0 first=0 frames=240 shown_in_ram=218 late=22 injected=0 scaler=0
+PLAY hevc_10 round=1 first=90 frames=150 shown_in_ram=141 late=9 injected=1 scaler=0
+PLAY hevc_10 round=2 first=0 frames=240 shown_in_ram=231 late=9 injected=0 scaler=0
+CORRUPT vp9_8 resumed_pts=1000000 key=1 sample=1462081144 pcm_samples=387200
+PLAY vp9_8 round=0 first=0 frames=240 shown_in_ram=232 late=8 injected=0 scaler=0
+PLAY vp9_8 round=1 first=90 frames=150 shown_in_ram=144 late=6 injected=1 scaler=0
+PLAY vp9_8 round=2 first=0 frames=240 shown_in_ram=231 late=9 injected=0 scaler=0
+CORRUPT av1_10 resumed_pts=1000000 key=1 sample=3438597652 pcm_samples=387200
+PLAY av1_10 round=0 first=0 frames=240 shown_in_ram=234 late=6 injected=0 scaler=0
+PLAY av1_10 round=1 first=90 frames=150 shown_in_ram=139 late=11 injected=1 scaler=0
+PLAY av1_10 round=2 first=0 frames=240 shown_in_ram=234 late=6 injected=0 scaler=0
+CORRUPT hevc_8 resumed_pts=1000000 key=1 sample=1080939839 pcm_samples=387200
+PLAY hevc_8 round=0 first=0 frames=240 shown_in_ram=229 late=11 injected=0 scaler=0
+PLAY hevc_8 round=1 first=90 frames=150 shown_in_ram=136 late=14 injected=1 scaler=0
+PLAY hevc_8 round=2 first=0 frames=240 shown_in_ram=225 late=15 injected=0 scaler=0
+CORRUPT vp9_10 resumed_pts=1000000 key=1 sample=702402421 pcm_samples=387200
+PLAY vp9_10 round=0 first=0 frames=240 shown_in_ram=239 late=1 injected=0 scaler=0
+PLAY vp9_10 round=1 first=90 frames=150 shown_in_ram=128 late=22 injected=1 scaler=0
+PLAY vp9_10 round=2 first=0 frames=240 shown_in_ram=226 late=14 injected=0 scaler=0
+CORRUPT av1_8 resumed_pts=1000000 key=1 sample=4267321471 pcm_samples=387200
+PLAY av1_8 round=0 first=0 frames=240 shown_in_ram=214 late=26 injected=0 scaler=0
+PLAY av1_8 round=1 first=90 frames=150 shown_in_ram=111 late=39 injected=1 scaler=0
+PLAY av1_8 round=2 first=0 frames=240 shown_in_ram=205 late=35 injected=0 scaler=0
+PASS mode=realtime tracks=7 switches=6 actual=host_cpu_and_monotonic_clock audio_clock=projected display=NOT_RUN sound=NOT_RUN VCS=NOT_RUN

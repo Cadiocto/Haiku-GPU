@@ -1,0 +1,45 @@
+MATRIX bits=8 swscale_calls=0 channel_max=0 over_3=0/432 context_coeff=104597 expected_coeff=117489
+MATRIX bits=10 swscale_calls=0 channel_max=0 over_3=0/432 context_coeff=104597 expected_coeff=117489
+send idr rc=-1094995529 flags=1 invalid=1
+hash=3169764211 RECOVERY h264_8 count=1 pts=1000000 flags=2 errors=0
+CORRUPT h264_8 status=0 next_pts=1000000 rejected_first=1 pcm_samples=387200
+PLAY h264_8 round=0 first=0 frames=4 shown_in_ram=4 late=0 injected=0 scaler=0
+PLAY h264_8 round=1 first=90 frames=4 shown_in_ram=3 late=1 injected=1 scaler=0
+PLAY h264_8 round=2 first=0 frames=4 shown_in_ram=4 late=0 injected=0 scaler=0
+send idr rc=-1094995529 flags=1 invalid=1
+hash=32466320 RECOVERY hevc_10 count=1 pts=33000 flags=0 errors=0
+CORRUPT hevc_10 status=0 next_pts=33000 rejected_first=1 pcm_samples=387200
+PLAY hevc_10 round=0 first=0 frames=4 shown_in_ram=4 late=0 injected=0 scaler=0
+PLAY hevc_10 round=1 first=90 frames=4 shown_in_ram=2 late=2 injected=1 scaler=0
+PLAY hevc_10 round=2 first=0 frames=4 shown_in_ram=0 late=4 injected=0 scaler=0
+send idr rc=-1094995529 flags=1 invalid=1
+hash=1462081144 RECOVERY vp9_8 count=1 pts=1000000 flags=2 errors=0
+CORRUPT vp9_8 status=0 next_pts=1000000 rejected_first=1 pcm_samples=387200
+PLAY vp9_8 round=0 first=0 frames=4 shown_in_ram=4 late=0 injected=0 scaler=0
+PLAY vp9_8 round=1 first=90 frames=4 shown_in_ram=2 late=2 injected=1 scaler=0
+PLAY vp9_8 round=2 first=0 frames=4 shown_in_ram=4 late=0 injected=0 scaler=0
+send idr rc=0 flags=1 invalid=0
+hash=3438597652 RECOVERY av1_10 count=1 pts=1000000 flags=2 errors=0
+CORRUPT av1_10 status=0 next_pts=1000000 rejected_first=1 pcm_samples=387200
+PLAY av1_10 round=0 first=0 frames=4 shown_in_ram=4 late=0 injected=0 scaler=0
+PLAY av1_10 round=1 first=90 frames=4 shown_in_ram=3 late=1 injected=1 scaler=0
+PLAY av1_10 round=2 first=0 frames=4 shown_in_ram=4 late=0 injected=0 scaler=0
+send idr rc=-1094995529 flags=1 invalid=1
+hash=277883158 RECOVERY hevc_8 count=1 pts=33000 flags=0 errors=0
+CORRUPT hevc_8 status=0 next_pts=33000 rejected_first=1 pcm_samples=387200
+PLAY hevc_8 round=0 first=0 frames=4 shown_in_ram=4 late=0 injected=0 scaler=0
+PLAY hevc_8 round=1 first=90 frames=4 shown_in_ram=3 late=1 injected=1 scaler=0
+PLAY hevc_8 round=2 first=0 frames=4 shown_in_ram=4 late=0 injected=0 scaler=0
+send idr rc=-1094995529 flags=1 invalid=1
+hash=702402421 RECOVERY vp9_10 count=1 pts=1000000 flags=2 errors=0
+CORRUPT vp9_10 status=0 next_pts=1000000 rejected_first=1 pcm_samples=387200
+PLAY vp9_10 round=0 first=0 frames=4 shown_in_ram=3 late=1 injected=0 scaler=0
+PLAY vp9_10 round=1 first=90 frames=4 shown_in_ram=3 late=1 injected=1 scaler=0
+PLAY vp9_10 round=2 first=0 frames=4 shown_in_ram=4 late=0 injected=0 scaler=0
+send idr rc=0 flags=1 invalid=0
+hash=4267321471 RECOVERY av1_8 count=1 pts=1000000 flags=2 errors=0
+CORRUPT av1_8 status=0 next_pts=1000000 rejected_first=1 pcm_samples=387200
+PLAY av1_8 round=0 first=0 frames=4 shown_in_ram=4 late=0 injected=0 scaler=0
+PLAY av1_8 round=1 first=90 frames=4 shown_in_ram=3 late=1 injected=1 scaler=0
+PLAY av1_8 round=2 first=0 frames=4 shown_in_ram=4 late=0 injected=0 scaler=0
+PASS mode=smoke tracks=7 switches=6 actual=host_cpu_and_monotonic_clock audio_clock=projected display=NOT_RUN sound=NOT_RUN VCS=NOT_RUN
