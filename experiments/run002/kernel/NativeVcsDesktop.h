@@ -47,7 +47,7 @@ public:
 		}
 		fBacking=&b;
 		fLease=lease;
-		const auto result=attachVcsOwner({this,lease.epoch,held,reserve,publish,poll,release});
+		const auto result=attachVcsOwner({this,lease.epoch,held,reserve,publish,poll,release,true});
 		if (result!=B_OK) {
 			fBacking=nullptr;
 			fLease={};

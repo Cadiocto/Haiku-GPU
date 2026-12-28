@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-T · Завершение VCS0 и возврат шести страниц
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-vcs-owner/check.sh rc=0. В evidence/TL18-PEERS/vcs-stop-asan.log сохранены 79 сценариев VD0, 8 закрытия, 23 очереди, 50 памяти, 512 искажений выдачи. Пустая картинка отклонена по 6912 Y и 3456 UV. CI №125 (52365861034) не включает этот блок.
+
+База [265aa48b](https://github.com/Cadiocto/Haiku-GPU/commit/265aa48b48dc208f880e744b1238e3854e1b2970), дерево `27ec50dac18145de80996687ba4ac9acec6bfd5f`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-S · Передача управления после BCS
 
 Чистое 60c968ef, run-bcs0-host-tests.sh, run-host-tests.sh и live-inputs.py rc=0. Сжатые журналы и SHA-256 в evidence/TL18-PEERS. Первая новая проверка rc=134 ошибочно запрещала маску HWSTAM 0xffffffff, затем модель принимала промежуточный STOP за окончательный. Сверяем маску с состоянием проверенной очереди. ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh rc=0 после исправлений.

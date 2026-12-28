@@ -21,7 +21,7 @@ struct VcsColdOwner {
 	bool (*held)(void*,uint64_t);
 	bool (*enter)(void*,uint64_t);
 	bool (*leave)(void*,uint64_t);
-	bool (*evict)(void*,uint64_t,const VcsGlobals&);
+	bool (*evict)(void*,uint64_t,const VcsGlobals&,const VcsEviction&);
 	int64_t (*clockUs)(void*);
 	void (*pauseUs)(void*,unsigned);
 };
@@ -52,7 +52,7 @@ private:
 	{
 		return e && e==owner.epoch && !lost && owner.held(owner.cookie,e);
 	}
-	static bool held(void* p,uint64_t e) { return get(p).live(e); }
+	static bool held(void* p,uint64_t e) { return !get(p).spent && get(p).live(e); }
 	static int64_t clockUs(void* p)
 	{
 		auto& o=get(p).owner;
@@ -97,7 +97,10 @@ private:
 	}
 	bool cold() const
 	{
-		return idle(true) && empty() && !owner.vd0[0x80/4] && !(owner.vd0[0x3a0/4]&0xffff);
+		const auto* r=owner.vd0;
+		const auto status=r[0x234/4];
+		return !(status&(3u<<14)) && idle(true) && empty() && !r[0x80/4]
+			&& !(r[0x3a0/4]&0xffff) && idle(true) && r[0x234/4]==status;
 	}
 	static bool evicted(void* p,uint64_t e)
 	{
@@ -107,7 +110,7 @@ private:
 	static uint32_t claim(void* p,uint64_t e)
 	{
 		auto& d=get(p);
-		if (!evicted(p,e) || d.ticket.serial) return 0;
+		if (!evicted(p,e) || d.spent || d.ticket.serial) return 0;
 		const int64_t now=clockUs(p);
 		if (now<=0 || now>INT64_MAX-90000 || !d.live(e)
 			|| !d.grant.claim(e,uint64_t(now)+90000,&d.ticket)) return 0;
@@ -175,7 +178,17 @@ private:
 		d.started=false;
 		return true;
 	}
-	static bool unbind(void* p,uint64_t e,const VcsGlobals& g)
+	// A completed, disabled logical ring may leave its original pointers
+	// behind. Do not rewrite HEAD/TAIL/START to invent a cold receipt.
+	bool returned(const VcsGlobals& g,const VcsEviction& proof) const
+	{
+		if (!proof.loaded) return empty();
+		auto* r=owner.vd0;
+		for (unsigned i=0;i<16;++i) if (r[0x510/4+i]) return false;
+		return r[0x38/4]==g.base && r[0x30/4]==VcsContext::tail
+			&& r[0x34/4]==VcsContext::tail && !r[0x3c/4] && r[0x234/4]==proof.status;
+	}
+	static bool unbind(void* p,uint64_t e,const VcsGlobals& g,const VcsEviction& proof)
 	{
 		auto& d=get(p);
 		if (!d.live(e) || !d.ticket.serial || g.base!=d.ticket.base
@@ -185,20 +198,21 @@ private:
 			auto* r=d.owner.vd0;
 			if (!bound(p,e,g) || !d.idle(true) || r[0x80/4]!=g.hwsp()) return false;
 			for (unsigned i=0;i<16;++i) if (r[0x510/4+i]) return false;
-			if (!d.owner.evict(d.owner.cookie,e,g) || !bound(p,e,g) || !d.idle(true)
-				|| !d.empty() || r[0x80/4]!=g.hwsp()) return false;
+			if (!d.owner.evict(d.owner.cookie,e,g,proof) || !bound(p,e,g) || !d.idle(true)
+				|| !d.returned(g,proof) || r[0x80/4]!=g.hwsp()) return false;
 			const auto cursor=r[0x3a0/4]&0xffff;
-			if (cursor && cursor!=2 && cursor!=0x2002) return false;
+			if (cursor!=proof.cursor || (cursor && cursor!=2 && cursor!=0x2002)) return false;
 			r[0x80/4]=0;
-			if (r[0x80/4] || !bound(p,e,g) || !d.idle(true) || !d.empty()) return false;
+			if (r[0x80/4] || !bound(p,e,g) || !d.idle(true) || !d.returned(g,proof)) return false;
 			if (cursor) {
 				if ((r[0x3a0/4]&0xffff)!=cursor) return false;
 				r[0x3a0/4]=0xffff0000;
 			}
-			return d.cold();
+			return d.idle(true) && d.returned(g,proof) && !r[0x80/4] && !(r[0x3a0/4]&0xffff);
 		})) return false;
 		d.hws=false;
 		if (!d.live(e) || !d.grant.release(&d.ticket)) return false;
+		d.spent=proof.loaded;
 		d.installed=false;
 		d.ticket={};
 		d.image={};
@@ -208,7 +222,7 @@ private:
 	n150_vcs_grant grant{};
 	n150_vcs_ticket ticket{};
 	VcsGlobals image{};
-	bool installed=false,hws=false,started=false,lost=false;
+	bool installed=false,hws=false,started=false,lost=false,spent=false;
 };
 
 // Resident kernel-only binding. The display owner serializes start and

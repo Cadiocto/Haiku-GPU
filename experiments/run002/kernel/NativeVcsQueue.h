@@ -6,6 +6,14 @@
 
 namespace n150_media {
 
+// Exact completion sampled by the queue on both sides of STOP. An empty
+// receipt means that no LOAD was ever attempted, never an unknown result.
+struct VcsEviction {
+	uint64_t serial;
+	uint32_t id,cursor,status,error,conceal;
+	bool loaded;
+};
+
 // Kernel-only. The parent owns a UC page at BAR0+0x1c0000 on 8086:46D4
 // revision 0, VCS0 forcewake, GT reset/fault interlocks, MOCS3, the verified
 // non-flat CCS XCS profile, and exclusion of every other engine. No warm
@@ -24,7 +32,7 @@ struct VcsPlatformLease {
 	bool (*enter)(void*,uint64_t);
 	bool (*leave)(void*,uint64_t);
 	bool (*stop)(void*,uint64_t);
-	bool (*unbind)(void*,uint64_t,const VcsGlobals&);
+	bool (*unbind)(void*,uint64_t,const VcsGlobals&,const VcsEviction&);
 	int64_t (*clockUs)(void*);
 	void (*pauseUs)(void*,unsigned);
 	// A wrapped platform still carries the original retained DMA cookie.
@@ -310,7 +318,9 @@ private:
 					return true;
 				})) return fail();
 		}
-		if (!f.unbind(f.cookie,f.epoch,g) || !f.evicted(f.cookie,f.epoch)) return fail();
+		const auto proof=fLoaded ? VcsEviction{fSerial,fId,fCursor,fStatus,fError,fMbs,true}
+			:VcsEviction{};
+		if (!f.unbind(f.cookie,f.epoch,g,proof) || !f.evicted(f.cookie,f.epoch)) return fail();
 		fClaimed=fArmed=fLoaded=fStopped=false;
 		g={};
 		return B_OK;

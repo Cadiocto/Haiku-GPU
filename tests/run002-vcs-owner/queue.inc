@@ -102,8 +102,10 @@ VcsPlatformLease platform()
 			if (model.scenario==M::BadStop) model.status()[0x104/4]^=1;
 			return true;
 		},
-		[](void*,uint64_t e,const VcsGlobals& g){
+		[](void*,uint64_t e,const VcsGlobals& g,const VcsEviction& proof){
 			assert(e==epoch && model.attached && model.g.cpu==g.cpu && !model.pinned);
+			assert(proof.loaded==model.issued && (!proof.loaded ||
+				(proof.id==1 && proof.serial==1 && proof.cursor==2 && proof.status==1)));
 			++model.unbinds;
 			if (model.issued)
 				assert(model.stopped && model.signaled && !regs[0x510/4] && !regs[0x514/4]);

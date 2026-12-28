@@ -11,3 +11,5 @@ trap 'rm -rf "$tmp"' EXIT
  -DB_MODULE_INIT=1 -DB_MODULE_UNINIT=2 -DB_KEEP_LOADED=1 \
  tests/run002-vcs-owner/main.cpp "$d/kernel/"{NativeVtdImage,NativeVcsEngine,NativeCache}.cpp -o "$tmp/test"
 "$tmp/test"
+for scenario in 1 2 3 4 5 6 7 8; do "$tmp/test" "$scenario"; done
+echo 'PASS VD0 close scenarios=8 no-LOAD, drift, revoked lease, pin refusal, release failure VCS=NOT_RUN'

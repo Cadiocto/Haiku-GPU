@@ -37,6 +37,9 @@ struct VcsOwner {
 	// Recover even when admission was revoked. Wait for retirement, evict
 	// context, restore GGTT and VT-d, scrub private data, then release pins.
 	status_t (*retireAndDrop)(void*,uint64_t);
+	// A cold VD0 lease must preserve the first batch and its PPGTT
+	// receipt until the queue has retired and released the context.
+	bool single=false;
 };
 status_t attachVcsOwner(const VcsOwner&);
 status_t detachVcsOwner(void*,uint64_t);

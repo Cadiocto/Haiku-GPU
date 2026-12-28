@@ -4,7 +4,7 @@
 #include "NativeVcsEngine.h"
 #ifdef N150_DESKTOP_SESSION
 #include <boot_item.h>
-#include "NativeVcsPlatform.h"
+#include "NativeVcsPark.h"
 #endif
 #include "NativeCache.h"
 
@@ -96,7 +96,7 @@ status_t bind(uint64_t g,const AvcIdrQueue::Binding& b)
 status_t submit(uint64_t g,const AvcIdrQueue::Frame& f,const AvcMfx& state,const uint8_t* nal)
 {
 	Guard lock;
-	if (s.state!=State::Reserved && s.state!=State::Visible) return B_BUSY;
+	if (s.state!=State::Reserved && (sOwner.single || s.state!=State::Visible)) return B_BUSY;
 	if (f.owner!=s.tag.owner || f.context!=s.tag.context || f.target!=s.tag.target
 		|| g!=sOwner.epoch) return B_NOT_ALLOWED;
 	if (!nal || !f.sequence || f.sequence!=s.tag.sequence+1 || sSerial==UINT64_MAX)

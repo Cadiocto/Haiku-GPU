@@ -4,6 +4,7 @@
 #include <KernelExport.h>
 #include "PinnedCopyMemory.h"
 #include "NativeVcsContext.h"
+#include "NativeCache.h"
 #include "VtdMapPlan.h"
 #include "VtdPredecessor.h"
 
@@ -151,6 +152,19 @@ public:
 		if (!held(e,&fCurrent)) return false;
 		out=g;
 		return true;
+	}
+	// Also required on close without a user WAIT. A CSB tagged by the
+	// ring alone cannot prove execution of the intended PPGTT batch.
+	bool stamped(uint64_t e,uint64_t serial) const
+	{
+		if (!serial || !held(e,&fCurrent)) return false;
+		const auto& a=fCurrent.object[L::Stamp];
+		physical_entry page{};
+		if (!a.cpu || a.bytes!=4096 || !a.writable
+			|| get_memory_map(a.cpu,4096,&page,1)!=B_OK || page.size!=4096
+			|| !matches(a.iova,page.address,true)
+			|| !n150_copy::syncPinnedVtdTables(a.cpu,1)) return false;
+		return *reinterpret_cast<const volatile uint64_t*>(a.cpu)==serial && held(e,&fCurrent);
 	}
 	bool held(uint64_t e,const AvcMemory* mem) const
 	{

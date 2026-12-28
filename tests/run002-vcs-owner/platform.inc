@@ -93,7 +93,7 @@ static void finishGate()
 	assert(gates::finish(token)==N150_GATE_RETURNED_REVOKED && opens==2);
 	puts("PASS desktop gate BCS7/RCS18/VCS6 mutually exclusive, 512 drifts, revocation, exact return");
 }
-VcsColdOwner cold()
+VcsParkLease cold()
 {
 	memset(regs,0,sizeof(regs));
 	regs[0x9c/4]=0x300;
@@ -117,16 +117,14 @@ VcsColdOwner cold()
 				assert(model.enters==7 && !regs[0x518/4] && !regs[0x51c/4]);
 				model.issued=true;
 			}
+			if (model.attached && model.stopped && !regs[0x80/4]) {
+				assert(regs[0x9c/4]==0x300 && regs[0x38/4]==model.g.base);
+				assert(regs[0x34/4]==176 && regs[0x30/4]==176 && !regs[0x3c/4]);
+				assert(!regs[0x510/4] && !regs[0x514/4]);
+				model.attached=false;
+				++model.unbinds;
+			}
 			return !gates::leave(token,false);
-		},
-		[](void*,uint64_t e,const VcsGlobals& g){
-			assert(e==epoch && model.attached && model.pinned && model.issued && model.stopped);
-			assert(regs[0x9c/4]==0x300 && regs[0x80/4]==g.hwsp() && regs[0x38/4]==g.base);
-			assert(!regs[0x510/4] && !regs[0x514/4]);
-			regs[0x38/4]=regs[0x34/4]=regs[0x30/4]=0;
-			model.attached=false;
-			++model.unbinds;
-			return true;
 		},
 		[](void*){ return model.now; },
 		[](void*,unsigned us){

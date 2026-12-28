@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // No device. Feed BCS + RCS and display maps into the real VCS preseal
 // builder, then build *one* real detached VT-d image for the merged plan.
-#include "NativeVcsPlatform.h"
+#include "NativeVcsPark.h"
 #include "N150AvcIdrProbe.h"
 #include "NativeVtdImage.h"
 #include <cassert>
@@ -44,45 +44,111 @@ status_t query(uint32_t* state,int32_t* status)
 }
 #include "queue.inc"
 #include "platform.inc"
+#include "park.inc"
+unsigned closeCase;
+void checkClose(NativeVcsBacking& b)
+{
+	// Fresh process and immutable module epoch for every no-LOAD trial.
+	// An uncertain stop must never result in a release certificate.
+	assert(gN150VideoEngine.info.ops(B_MODULE_INIT)==B_OK);
+	NativeVcsPark park;
+	bootBytes=sizeof(n150_vcs_grant);
+	model={};
+	auto ctl=cold();
+	ctl.enter=[](void*,uint64_t e){
+		assert(e==epoch && !model.pinned);
+		if (closeCase==7 && model.enters==1 && !model.blocked) {
+			model.blocked=true;
+			return false;
+		}
+		model.pinned=true;
+		++model.enters;
+		return true;
+	};
+	ctl.leave=[](void*,uint64_t e){
+		assert(e==epoch && model.pinned);
+		model.pinned=false;
+		return ++model.leaves!=2 || closeCase!=6;
+	};
+	VcsParkReturn proof{};
+	if (closeCase==8) {
+		regs[0x234/4]=0x8001;
+		assert(park.start(b,ctl)==B_NOT_ALLOWED && park.stop()==B_OK && !references);
+	} else {
+		assert(park.start(b,ctl)==B_OK && references==1 && !park.receipt(proof));
+		if (closeCase==2) regs[0x9c/4]^=0x100;
+		if (closeCase==3) regs[0x510/4+15]=1;
+		if (closeCase==4) regs[0x3c/4]=1;
+		if (closeCase==5) dropped=true;
+		const auto rc=park.stop();
+		assert(rc==(closeCase==1 ? B_OK:B_BUSY));
+		dropped=false;
+		assert(!references && model.enters==model.leaves);
+		assert(!regs[0x550/4] && !regs[0x80/4]);
+		// Revocation, lost pin and observed drift must stay latched.
+		// A refused pin with an intact epoch can be acquired on retry.
+		cold();
+		assert(park.stop()==(closeCase==1 || closeCase==7 ? B_OK:B_BUSY));
+	}
+	assert(!park.receipt(proof) && !proof.epoch && !model.pinned);
+	assert(gN150VideoEngine.info.ops(B_MODULE_UNINIT)==B_OK);
+}
 void integration(NativeVcsBacking& b)
 {
-	NativeVcsBinding desktop;
+	if (closeCase) { checkClose(b); return; }
+	NativeVcsPark desktop;
+	VcsParkReturn receipt{epoch,0x2200000,176,1};
+	assert(!desktop.receipt(receipt) && !receipt.epoch);
 	assert(gN150VideoEngine.info.ops(B_MODULE_INIT)==B_OK);
 	model={};
 	initGate();
-	NativeVcsPlatform hardware;
 	auto ctl=cold();
 	auto bad=ctl;
 	bad.domain=&model;
-	assert(!hardware.prepare(b,bad,gates::sVcsGrant).cookie);
+	assert(desktop.start(b,bad)==B_NOT_ALLOWED);
 	bad=ctl;
-	bad.evict=nullptr;
-	assert(!hardware.prepare(b,bad,gates::sVcsGrant).cookie);
-	NativeVcsPlatform stale;
+	bad.leave=nullptr;
+	assert(desktop.start(b,bad)==B_NOT_ALLOWED);
+	NativeVcsPark missing,shortItem,stale;
+	assert(missing.start(b,ctl)==B_NOT_SUPPORTED && !references && missing.stop()==B_OK);
+	bootBytes=sizeof(n150_vcs_grant)-1;
+	assert(shortItem.start(b,ctl)==B_NOT_SUPPORTED && !references && shortItem.stop()==B_OK);
+	bootBytes=sizeof(n150_vcs_grant);
 	regs[0x80/4]=0x12345000;
-	assert(!stale.prepare(b,ctl,gates::sVcsGrant).cookie && regs[0x80/4]==0x12345000);
+	assert(stale.start(b,ctl)==B_NOT_ALLOWED && regs[0x80/4]==0x12345000 && stale.stop()==B_OK);
 	assert(model.leaves==1 && model.enters==1 && !gates::vcs::grant.ticket.serial);
 	model={};
 	ctl=cold();
-	assert(desktop.start(b,ctl)==B_NOT_SUPPORTED && !references);
-	bootBytes=sizeof(n150_vcs_grant)-1;
-	assert(desktop.start(b,ctl)==B_NOT_SUPPORTED && !references);
-	bootBytes=sizeof(n150_vcs_grant);
 	assert(desktop.start(b,ctl)==B_OK && references==1);
+	assert(!desktop.receipt(receipt) && desktop.start(b,ctl)==B_BUSY);
 	MediaSession* session=nullptr;
 	AvcIdrProbe probe;
 	const auto result=probe.run([&](renku_vld_control& q) {
 		const auto rc=MediaSession::control(session,&gN150RenderService,7,&q,sizeof(q));
 		if (q.in.op==RENKU_VLD_SUBMIT)
-			assert(!b.releasable() && desktop.stop()==B_BUSY);
+			assert(!b.releasable() && desktop.stop()==B_BUSY && !b.stamped(epoch,1));
+		if (q.in.op==RENKU_VLD_WAIT) {
+			assert(rc==B_OK && q.out.result==RENKU_VLD_VISIBLE && b.stamped(epoch,1));
+			assert(!b.stamped(epoch+1,1) && !b.stamped(epoch,0) && !b.stamped(epoch,2));
+			AvcIdrQueue::Frame another{};
+			AvcMfx commands{};
+			assert(gN150VideoEngine.submit(epoch,another,commands,nullptr)==B_BUSY);
+			assert(b.stamped(epoch,1));
+		}
 		return rc==B_OK;
 	});
 	// Completion and zero MFX status on a queue model cannot satisfy
 	// physical acceptance. A blank image must fail every sample.
 	assert(result==AvcIdrProbe::Pixels && probe.errorsY==6912 && probe.errorsUv==3456);
 	assert(b.releasable() && references==2 && !model.attached && model.unbinds==1);
+	assert(!b.stamped(epoch,1));
+	assert(!gN150VideoEngine.generation(&gN150RenderService));
 	assert(MediaSession::release(session)==B_OK && !session && references==1);
+	assert(!desktop.receipt(receipt));
 	assert(desktop.stop()==B_OK && !references && desktop.stop()==B_OK);
+	assert(desktop.receipt(receipt) && receipt.valid(epoch) && !receipt.valid(epoch+1));
+	assert(receipt.start==model.g.base && receipt.tail==176 && receipt.status==1);
+	assert(desktop.start(b,ctl)==B_BUSY);
 	assert(gN150VideoEngine.info.ops(B_MODULE_UNINIT)==B_OK);
 	assert(model.enters==model.leaves && !regs[0x80/4] && !(regs[0x3a0/4]&0xffff));
 	finishGate();
@@ -246,8 +312,16 @@ int32_t get_memory_map(const void* ptr,size_t bytes,physical_entry* out,int32_t 
 	}
 	return B_BAD_DATA;
 }
-int main()
+int main(int argc,char** argv)
 {
+	if (argc==2) {
+		closeCase=std::atoi(argv[1]);
+		assert(closeCase>=1 && closeCase<=8);
+		trial(VtdAw::Three,Good);
+		return 0;
+	}
+	assert(argc==1);
+	parked::test();
 	const VtdAw walks[]={VtdAw::Three,VtdAw::Four};
 	const Fault failures[]={Good,Prior,Boot,Forbidden,Zero,Short,Fragment,Alias,Overlap,Late,
 		WrongPin,Disallow,RefuseDelete};

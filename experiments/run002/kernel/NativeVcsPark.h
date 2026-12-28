@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_NATIVE_VCS_PARK_H
+#define RENKU_RUN002_NATIVE_VCS_PARK_H
+#include "NativeVcsParkLease.h"
+#include "NativeVcsPlatform.h"
+
+namespace n150_media {
+
+// The caller owns an active platform pin. Exclusive STOP and matching
+// queue receipts are prerequisites, not instructions to reset any ring.
+// This observer performs no MMIO store. If VALID remains set, all GGTT,
+// VT-d and HWSP backing stays pinned even after a matching CSB and stamp.
+struct VcsEvict {
+	using C=VcsContext;
+	static bool stopped(const volatile uint32_t* r,uint32_t hws,uint32_t cursor,
+		uint32_t start,const VcsEviction& proof,bool allowValid)
+	{
+		const auto mi=r[0x9c/4],gfx=r[0x29c/4],status=r[0x234/4];
+		constexpr uint32_t busy=(1u<<30)|(1u<<7)|(15u<<1)|(15u<<17);
+		if (mi==UINT32_MAX || (mi&0x300u)!=0x300u || gfx==UINT32_MAX || !(gfx&8)
+			|| (status&busy) || r[0xb0/4] || r[0xb8/4] || (r[0xd0/4]&5)
+			|| r[0x80/4]!=hws || (r[0x3a0/4]&0xffff)!=cursor) return false;
+		for (unsigned i=0;i<16;++i) if (r[0x510/4+i]) return false;
+		if (proof.loaded) {
+			if (!proof.id || proof.id>2046 || !proof.serial || !start
+				|| (proof.cursor!=2 && proof.cursor!=0x2002)
+				|| proof.error==C::poison || proof.conceal==C::poison
+				|| status!=proof.status || !(status&1)
+				|| ((status&(3u<<14)) && ((status&(3u<<12)) || !(status&(1u<<15)))))
+				return false;
+		} else if (proof.serial || proof.id || proof.cursor || proof.status || proof.error
+			|| proof.conceal || start || (status&(3u<<14))) return false;
+		const auto tail=proof.loaded ? C::tail:0;
+		return r[0x30/4]==tail && r[0x34/4]==tail && r[0x38/4]==start
+			&& r[0x3c/4]<=unsigned(allowValid && proof.loaded)
+			&& r[0x9c/4]==mi && r[0x29c/4]==gfx && r[0x234/4]==status;
+	}
+	static bool receipt(const VcsGlobals& g,const VcsEviction& proof)
+	{
+		const volatile uint64_t* page=g.status();
+		const auto* s=reinterpret_cast<const volatile uint32_t*>(page);
+		const auto id=proof.id;
+		if (s[0xbc/4]!=(proof.loaded ? 2u:0u) || s[0xc8/4]) return false;
+		__atomic_thread_fence(__ATOMIC_SEQ_CST);
+		for (unsigned i=0;i<12;++i) {
+			uint64_t word=UINT64_MAX;
+			if (proof.loaded && i==1)
+				word=(UINT64_C(0x7ff)<<47)|(uint64_t(id)<<15)|9;
+			if (proof.loaded && i==2)
+				word=(uint64_t(id)<<47)|(UINT64_C(0x7ff)<<15)|8;
+			if (page[0x40/8+i]!=word) return false;
+		}
+		const volatile uint32_t* ring=g.ring();
+		if (proof.loaded && (ring[4]!=id || ring[35]!=id)) return false;
+		const auto breadcrumb=proof.loaded ? id:C::poison;
+		if (s[C::pre/4]!=breadcrumb || s[C::done/4]!=breadcrumb
+			|| s[C::errors/4]!=(proof.loaded ? proof.error:C::poison)
+			|| s[C::conceal/4]!=(proof.loaded ? proof.conceal:C::poison)) return false;
+		__atomic_thread_fence(__ATOMIC_SEQ_CST);
+		return s[0xbc/4]==(proof.loaded ? 2u:0u);
+	}
+	static bool observe(const VcsParkLease& l,const VcsGlobals& g,const VcsEviction& p)
+	{
+		if (!g.valid() || !l.epoch || !l.cookie || !l.held || !l.vd0 || uintptr_t(l.vd0)%4096
+			|| !l.clockUs || !l.pauseUs || uintptr_t(l.vd0)-uintptr_t(g.cpu)<g.pages*4096)
+			return false;
+		const auto start=l.clockUs(l.cookie);
+		if (start<=0 || start>INT64_MAX-20000) return false;
+		auto last=start;
+		const auto within=[&] {
+			const auto now=l.clockUs(l.cookie);
+			if (now<last || now-start>=20000) return false;
+			last=now;
+			return true;
+		};
+		const auto sample=[&](bool wait) {
+			return within() && l.held(l.cookie,l.epoch) && within()
+				&& stopped(l.vd0,g.hwsp(),p.cursor,p.loaded ? g.base:0,p,wait) && within();
+		};
+		for (unsigned i=0;i<4000;++i) {
+			if (!sample(true)) return false;
+			if (!l.vd0[0x3c/4]) {
+				// Separate cache synchronizations across independent samples.
+				for (unsigned j=0;j<2;++j) {
+					if (!sample(false) || !n150_copy::syncPinnedVtdTables(g.cpu,2)
+						|| !receipt(g,p) || !sample(false)) return false;
+				}
+				return true;
+			}
+			if (i+1<4000) l.pauseUs(l.cookie,5);
+		}
+		return false;
+	}
+};
+
+// Single physical IDR qualification. The parent retains the mapping,
+// display lease and every backing allocation until stop() succeeds.
+class NativeVcsPark {
+public:
+	NativeVcsPark()=default;
+	NativeVcsPark(const NativeVcsPark&)=delete;
+	NativeVcsPark& operator=(const NativeVcsPark&)=delete;
+	status_t start(NativeVcsBacking& b,const VcsParkLease& l)
+	{
+		if (lease.epoch) return B_BUSY;
+		if (!l.epoch || !l.cookie || !l.domain || !l.vd0 || uintptr_t(l.vd0)%4096 || !l.held
+			|| !l.enter || !l.leave || !l.clockUs || !l.pauseUs || !b.domain(l.domain,l.epoch)
+			|| !b.releasable() || !b.held(l.epoch,nullptr) || !l.held(l.cookie,l.epoch))
+			return B_NOT_ALLOWED;
+		lease=l;
+		backing=&b;
+		const auto rc=binding.start(b,{this,l.domain,l.epoch,l.vd0,held,enter,leave,
+			evict,clockUs,pauseUs});
+		active=rc==B_OK;
+		return rc;
+	}
+	bool receipt(VcsParkReturn& out) const
+	{
+		out={};
+		if (!closed || !retired.loaded || lost || pinned) return false;
+		const VcsParkReturn proof{lease.epoch,retiredBase,VcsContext::tail,retired.status};
+		if (!proof.valid(lease.epoch)) return false;
+		out=proof;
+		return true;
+	}
+	status_t stop()
+	{
+		if (!lease.epoch || closed) return B_OK;
+		if (!active) return pinned || lost ? B_BUSY:B_OK;
+		// First serialize against all callers by detaching the provider.
+		const auto rc=binding.stop();
+		if (rc!=B_OK) return rc;
+		if (lost || pinned || !backing->releasable()) return B_BUSY;
+		if (!held(this,lease.epoch) || !backing->held(lease.epoch,nullptr)) {
+			lost=true;
+			return B_BUSY;
+		}
+		if (!enter(this,lease.epoch)) return B_BUSY;
+		const auto checked=[&] {
+			return held(this,lease.epoch)
+				&& VcsEvict::stopped(lease.vd0,0,0,retiredBase,retired,false);
+		};
+		const bool stable=checked() && checked();
+		const bool left=leave(this,lease.epoch);
+		if (!stable || !left) { lost=true; return B_BUSY; }
+		closed=true;
+		return B_OK;
+	}
+private:
+	static NativeVcsPark& self(void* p) { return *static_cast<NativeVcsPark*>(p); }
+	static bool held(void* p,uint64_t e)
+	{
+		auto& d=self(p);
+		return !d.closed && !d.lost && e && e==d.lease.epoch && d.lease.held(d.lease.cookie,e);
+	}
+	static bool enter(void* p,uint64_t e)
+	{
+		auto& d=self(p);
+		if (d.pinned || !held(p,e) || !d.lease.enter(d.lease.cookie,e)) return false;
+		d.pinned=true;
+		return true;
+	}
+	static bool leave(void* p,uint64_t e)
+	{
+		auto& d=self(p);
+		if (!d.pinned || !e || e!=d.lease.epoch) { d.lost=true; return false; }
+		d.pinned=false;
+		if (!d.lease.leave(d.lease.cookie,e)) d.lost=true;
+		return held(p,e);
+	}
+	static bool evict(void* p,uint64_t e,const VcsGlobals& g,const VcsEviction& proof)
+	{
+		auto& d=self(p);
+		const auto command=[&] { return !proof.loaded || d.backing->stamped(e,proof.serial); };
+		if (!d.pinned || d.retired.loaded || !held(p,e) || !command()
+			|| !VcsEvict::observe(d.lease,g,proof) || !command() || !held(p,e)) {
+			d.lost=true;
+			return false;
+		}
+		d.retired=proof;
+		d.retiredBase=proof.loaded ? g.base:0;
+		return true;
+	}
+	static int64_t clockUs(void* p)
+	{
+		auto& l=self(p).lease;
+		return l.clockUs(l.cookie);
+	}
+	static void pauseUs(void* p,unsigned us)
+	{
+		auto& l=self(p).lease;
+		l.pauseUs(l.cookie,us);
+	}
+	VcsParkLease lease{};
+	NativeVcsBacking* backing=nullptr;
+	NativeVcsBinding binding;
+	VcsEviction retired{};
+	uint32_t retiredBase=0;
+	bool active=false,closed=false,pinned=false,lost=false;
+};
+}
+#endif
