@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL16 · №115 HARDWARE_PASSED · три последовательных задания BCS0
+
+[Протокол испытания владельца](experiments/run002/evidence/TL16-OWNER115.md). BUILD 9ad0f05dcd3e12467e18aa602063db869a74b940. Fill A → Copy A в B → Fill A вторым цветом, 3/3, PTE 7/7, DMA восстановлен, изображение совпало. Разовый допуск использован.
+
+Впервые на N150 подтверждены повторные задания BCS0 в одном сеансе. Композиция рабочего стола отключена. Полноценные 2D, аппаратные 3D, видео и плавность на экране остаются открытыми.
+
 ## 2026-12-28 · RUN002 CP37-D TL16 · №115 принят для одной диагностики, физический M2 ожидается
 
 [Решение тимлида](experiments/run002/evidence/TL16-TL115/README.md) · [владельцу](experiments/run002/evidence/TL16-TL115/owner/START-RU.txt). GO на одну загрузку Live USB с включённым VT-d на Chuwi MiniBook X N150 без установки. BUILD 9ad0f05dcd3e12467e18aa602063db869a74b940. SHA-256 ISO 075fd3925cd67ca3216fa1adfc0cfdaf507c2585e2a612d2c7e2bc5c4916bc7f.

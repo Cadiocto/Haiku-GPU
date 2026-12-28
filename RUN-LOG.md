@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL16 · №115 HARDWARE_PASSED · три последовательных задания BCS0
+
+[Протокол испытания владельца](experiments/run002/evidence/TL16-OWNER115.md). BUILD 9ad0f05dcd3e12467e18aa602063db869a74b940. Fill A → Copy A в B → Fill A вторым цветом, 3/3, PTE 7/7, DMA восстановлен, изображение совпало. Разовый допуск использован.
+
+Основание 55f99b170d4a05965cce039210c0b1d3cdc6ef0c. Четыре файла владельца, CRC OK, Linux x86-64, Python 3.12.16, classify-candidate.py --m2 с точным BUILD и полным syslog, rc=0. Повторная сверка дала один сеанс, 24 строки ядра, 12 совпадений с ROUTE, одну серию из трёх LOAD. Команда и обезличенные данные в протоколе. Среднее submit → proof 76,487 мс, из них 58,761 мс между descriptor и load. Следующий шаг — профилирование публикации и пакетная обработка. Новых сборок и изменений драйвера нет.
+
 ## 2026-12-28 · RUN002 CP37-D TL16 · №115 принят для одной диагностики, физический M2 ожидается
 
 [Решение тимлида](experiments/run002/evidence/TL16-TL115/README.md) · [владельцу](experiments/run002/evidence/TL16-TL115/owner/START-RU.txt). GO на одну загрузку Live USB с включённым VT-d на Chuwi MiniBook X N150 без установки. BUILD 9ad0f05dcd3e12467e18aa602063db869a74b940. SHA-256 ISO 075fd3925cd67ca3216fa1adfc0cfdaf507c2585e2a612d2c7e2bc5c4916bc7f.
