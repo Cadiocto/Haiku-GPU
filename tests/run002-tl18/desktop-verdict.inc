@@ -44,7 +44,6 @@
 	assert(c->diagnosticsV2(&proof)==B_OK);
 	assert(!proof.firstFailure && !proof.cleanupStatus && proof.v1.picture==3);
 	assert(proof.dmaTransition==N150_DMA_RESTORED && !f.active && f.released);
-	assert(!frameMock::mailbox);
 	for (auto* p:frameMock::mem) assert(!p);
 #ifdef N150_DESKTOP_RCS
 	for (auto* p:frameMock::extra) assert(!p);

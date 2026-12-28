@@ -92,7 +92,10 @@ if [[ ${TL17_JOINED:-0} == 1 ]]; then
         exit 1
       fi
     done
-    require_string n150_offscreen_review 'N150 CPU frame mailbox'
+    if grep -Fq 'N150 CPU frame mailbox' "$OUT/n150_offscreen_review.strings"; then
+      echo 'obsolete duplicate desktop snapshot' >&2
+      exit 1
+    fi
     require_string n150_offscreen_review 'N150 CPU frame verification'
     require_string n150_offscreen_review 'generic/n150_offscreen_review/vcs_avc_idr/v1'
     require_string intel_extreme_n150_candidate 'desktop_start'

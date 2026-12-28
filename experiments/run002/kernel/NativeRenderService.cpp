@@ -161,10 +161,8 @@ bool take(uint64_t request)
 	++c->last;
 	return true;
 }
-// The single resident mailbox is CPU-only. CopyJob may retain its
-// destination if execution becomes uncertain, even after the fd closes.
-area_id sFrameArea=-1;
-void* sMailbox=nullptr;
+// sLock serializes use of the existing CPU-only input snapshot through
+// the last output copy. A retained job keeps its arena, including shadow.
 FrameList sFrameList{};
 FramePackets sValidated{};
 status_t runFrame(uint32_t serial,n150_frame_command& q)
@@ -179,12 +177,7 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 	if (q.operation==N150_FRAME_ACQUIRE) {
 		const n150_frame_command empty{};
 		if (c->frames || memcmp(&q.count,&empty.count,sizeof(q)-8)) return B_BAD_VALUE;
-		if (sFrameArea<0) {
-			sFrameArea=create_area("N150 CPU frame mailbox",&sMailbox,B_ANY_KERNEL_ADDRESS,
-				kFrameBytes,B_FULL_LOCK,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA);
-			if (sFrameArea<0) return sFrameArea;
-		}
-		if (!sMailbox || !online()) return B_NOT_ALLOWED;
+		if (!sOwner->frameSnapshot(sEpoch) || !online()) return B_NOT_ALLOWED;
 		q.client=serial;
 		q.generation=sEpoch;
 		q.source=source;
@@ -206,13 +199,16 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		} else list.rect[i]={r.x,r.y,r.w,r.h,r.fromX,r.fromY,r.color,BltOperation(r.op)};
 	}
 	if (!packFrame(list,sValidated)) return B_BAD_VALUE;
-	// Input is consumed synchronously, before the result reuses this
-	// same mailbox. No user address is handed to the queue or mapped.
-	auto rc=user_memcpy(sMailbox,reinterpret_cast<void*>(q.input),kFrameBytes);
+	// The retained source is never used for user copy-in. CopyJob will
+	// return data there only after the next job's post-STOP validation.
+	void* snapshot=sOwner->frameSnapshot(sEpoch);
+	void* output=sOwner->frameSnapshot(sEpoch,true);
+	if (!snapshot || !output || snapshot==output) return B_NOT_ALLOWED;
+	auto rc=user_memcpy(snapshot,reinterpret_cast<void*>(q.input),kFrameBytes);
 	if (rc!=B_OK) return rc;
 	if (!online()) return B_NOT_ALLOWED;
 	const uint64_t ticket=client|++c->last;
-	const auto result=renderTransaction(*sOwner,sClock,ticket,list,sMailbox,sMailbox,
+	const auto result=renderTransaction(*sOwner,sClock,ticket,list,snapshot,output,
 		[] { return system_time(); },[] { return gKernelShutdown; },[] { snooze(100); });
 	if (result!=JobStatus::Verified) {
 		sOwner->reportRenderFailure(result);
@@ -222,8 +218,10 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		sLastStatus=sQuarantined ? B_BUSY:B_BAD_DATA;
 		return sLastStatus;
 	}
-	if (!online()) return B_NOT_ALLOWED;
-	rc=user_memcpy(reinterpret_cast<void*>(q.output),sMailbox,kFrameBytes);
+	// A terminal job may have dropped the entire arena before returning.
+	// Recheck ownership and the same allocation before reading any byte.
+	if (!online() || sOwner->frameSnapshot(sEpoch)!=output) return B_NOT_ALLOWED;
+	rc=user_memcpy(reinterpret_cast<void*>(q.output),output,kFrameBytes);
 	if (rc!=B_OK) return rc;
 	if (!online()) return B_NOT_ALLOWED;
 	q.completed=c->completed=q.submitted;
@@ -328,16 +326,6 @@ status_t releaseOwner()
 		sQuarantined=sFinished=true;
 		return B_BUSY;
 	}
-#ifdef N150_DESKTOP_SESSION
-	if (sFrameArea>=0) {
-		if (delete_area(sFrameArea)!=B_OK) {
-			sQuarantined=sFinished=true;
-			return B_BUSY;
-		}
-		sFrameArea=-1;
-		sMailbox=nullptr;
-	}
-#endif
 	delete sOwner; sOwner=nullptr;
 	sOutput.clearAfterRetirement();
 	auto* held=sProvider;

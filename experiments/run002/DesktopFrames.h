@@ -11,34 +11,44 @@ struct DesktopFrames {
 	FramePool pool{};
 	uint8_t* shadow=nullptr;
 	static constexpr size_t storage=3*kFrameBytes+kFrameTables*kGpuPage;
+	// Keep the previous source and expected output until retainedReceipt()
+	// accepts them. Only the now-unused poison is available for copy-in.
+	bool second=false;
+	uint8_t* reference() const { return shadow ? shadow+(second?2:0)*kFrameBytes:nullptr; }
+	uint8_t* spare() const { return shadow ? shadow+(second?0:2)*kFrameBytes:nullptr; }
 	bool match(bool before) const {
 		return shadow && !memcmp(pool.tables.cpu,shadow+3*kFrameBytes,kFrameTables*kGpuPage)
-			&& !memcmp(pool.source.cpu,shadow,kFrameBytes)
-			&& !memcmp(pool.destination.cpu,shadow+(before?2:1)*kFrameBytes,kFrameBytes);
+			&& !memcmp(pool.source.cpu,reference(),kFrameBytes)
+			&& !memcmp(pool.destination.cpu,before ? spare():shadow+kFrameBytes,kFrameBytes);
 	}
 	bool stage(const FrameList& list,const void* input) {
 		if (!input || !shadow || !list.count || list.count>kMaxBltBatch
 			|| memcmp(pool.tables.cpu,shadow+3*kFrameBytes,kFrameTables*kGpuPage)) return false;
 		// packFrame must have checked geometry and disjointness already.
-		memcpy(shadow,input,kFrameBytes);
-		memcpy(pool.source.cpu,shadow,kFrameBytes);
-		memcpy(shadow+kFrameBytes,shadow,kFrameBytes);
-		memcpy(shadow+2*kFrameBytes,shadow,kFrameBytes);
+		// CopyJob has now rechecked and retired the previous proof. Swap
+		// roles only here, after all preflight and rearm checks. A partial
+		// user copy never reaches this point and cannot erase a receipt.
+		if (input==spare()) second=!second;
+		else if (input!=reference()) memcpy(reference(),input,kFrameBytes);
+		const auto* srcPixels=reference();
+		memcpy(pool.source.cpu,srcPixels,kFrameBytes);
+		memcpy(shadow+kFrameBytes,srcPixels,kFrameBytes);
+		memcpy(spare(),srcPixels,kFrameBytes);
 		for (unsigned i=0;i<list.count;++i) {
 			const auto& r=list.rect[i];
 			for (unsigned y=0;y<r.h;++y) {
 				const auto dst=4*((r.y+y)*list.width+r.x);
 				const auto src=4*((r.fromY+y)*list.width+r.fromX);
 				auto* expected=reinterpret_cast<uint32_t*>(shadow+kFrameBytes+dst);
-				auto* poison=reinterpret_cast<uint32_t*>(shadow+2*kFrameBytes+dst);
-				if (r.op==BltOperation::Copy) memcpy(expected,shadow+src,r.w*4);
+				auto* poison=reinterpret_cast<uint32_t*>(spare()+dst);
+				if (r.op==BltOperation::Copy) memcpy(expected,srcPixels+src,r.w*4);
 				for (unsigned x=0;x<r.w;++x) {
 					if (r.op==BltOperation::Fill) expected[x]=r.color;
 					poison[x]=~expected[x];
 				}
 			}
 		}
-		memcpy(pool.destination.cpu,shadow+2*kFrameBytes,kFrameBytes);
+		memcpy(pool.destination.cpu,spare(),kFrameBytes);
 		return true;
 	}
 };

@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-P · повторное использование теневых буферов
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined N150_OS_PARTS=$H/os-parts N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh rc=0, 64 штатных операции и 24 частичных копии. N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh --long rc=0, 2049 заданий. См. evidence/TL18-PROFILE/reuse-*.log. Сборка №125 ещё не завершена.
+
+База [14db87ce](https://github.com/Cadiocto/Haiku-GPU/commit/14db87ce9d6b3adb020a99a7d347e0d4b9f764dd), дерево `5b144aef8582a9ee75f961605417f10d7e15f501`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-O · раздельная выдача мест для VCS0, RCS0 и BCS0
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-vcs-owner/check.sh rc=0. 512 искажений GGTT, 23 случая очереди, 50 случаев памяти. tests/run002-vcs-owner/stage.py $I/renku и tests/run002-tl18/grants.py rc=0. Контроль ELF v3 и v4 проверяет оба загрузочных элемента внутри сегмента PT_LOAD. №125 52365861034 in_progress, шаг получения RenkuOS. См. evidence/TL18-VCS/platform.log и vcs-grant.log.

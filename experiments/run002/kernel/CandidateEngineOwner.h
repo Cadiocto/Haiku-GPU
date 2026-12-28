@@ -21,6 +21,9 @@ public:
 	uint64_t present(uint64_t serial) {
 		return fSession.proofClock() && fIdentity.present(serial) ? fIdentity.token():0;
 	}
+	void* frameSnapshot(uint64_t e,bool output=false) {
+		return e && e==fIdentity.token() ? fTranslated.frameSnapshot(e,output):nullptr;
+	}
 	bool active(uint64_t e) {
 		return e && e==fIdentity.token() && fIdentity.routeStillHeld(e)
 			&& fTranslated.callbacks().stillUsable(&fTranslated);

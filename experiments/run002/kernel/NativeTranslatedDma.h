@@ -70,6 +70,16 @@ public:
 	CopyMemoryPolicy policy(uint64_t);
 	bool release();
 	DmaOwner callbacks();
+#ifdef N150_DESKTOP_SESSION
+	// Only the serialized desktop session may borrow this CPU allocation.
+	// The former reference becomes the output after rearm.
+	void* frameSnapshot(uint64_t e,bool output=false) {
+		return e && e==epoch() && fAttached && fImage.fPublished && fFrames.fShadow>=0
+			&& fFrames.fDomain.epoch==e && fRegisters.state()==VtdRegisterLease::Active
+			&& !fPriorLost && !fReturnLost && !fRecoveryLost && !fRecoveryDepth
+			? (output ? fFrames.fDesktop.reference():fFrames.fDesktop.spare()) : nullptr;
+	}
+#endif
 	int32_t nativeStatus() const { return fNativeStatus; }
 	void reportFailure(uint32_t stage,uint32_t failure,int32_t status) {
 		latchFailure(stage,failure,status);

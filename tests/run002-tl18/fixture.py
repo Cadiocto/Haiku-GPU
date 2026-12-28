@@ -113,12 +113,6 @@ s=splice(s,'assert(p==f.sl && f.slLive && pages==f.nTables);','''uint64_t pa=0;
 s=splice(s,'if ((iova&4095) || iova<va || iova>=va+jobs*4096) return nullptr;', '''if ((iova&4095) || iova>=kVaLimit) return nullptr;
 		if (iova<va || iova>=va+jobs*4096) return frameMock::translate(f.leaf(iova),write);''')
 (out/'model.cpp').write_text(s)
-s=splice(s,'if (!strcmp(label,"N150 detached frame")','''if (!strcmp(label,"N150 CPU frame mailbox")) {
-		assert(f.active && !frameMock::mailbox && n==kFrameBytes);
-		*out=frameMock::mailbox=aligned_alloc(4096,n);
-		return 65;
-	}
-	if (!strcmp(label,"N150 detached frame")''')
 s=splice(s,'if (id>=60 && id<=63)', '''
 #ifdef N150_DESKTOP_RCS
 	if (id>=70 && unsigned(id)<70+frameMock::extraCount) {
@@ -129,12 +123,6 @@ s=splice(s,'if (id>=60 && id<=63)', '''
 		return B_OK;
 	}
 #endif
-	if (id==65) {
-		assert(frameMock::mailbox && !f.active);
-		free(frameMock::mailbox);
-		frameMock::mailbox=nullptr;
-		return B_OK;
-	}
 	if (id>=60 && id<=63)''')
 s=splice(s,'#include "single.inc"','#include "frame-packet.inc"\n#include "single.inc"')
 (out/'model.cpp').write_text(s)
