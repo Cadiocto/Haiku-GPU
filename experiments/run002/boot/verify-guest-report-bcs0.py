@@ -69,7 +69,7 @@ def one(lines, prefix, pattern):
         raise ValueError(f"{prefix}: malformed record")
     return match
 
-def verify(report: str) -> bool:
+def verify(report: str, expected_build=None) -> bool:
     if not isinstance(report, str):
         raise ValueError("report is not text")
     raw = report.encode("ascii")
@@ -78,6 +78,12 @@ def verify(report: str) -> bool:
     if any(ord(c) < 32 and c != "\n" for c in report):
         raise ValueError("unexpected control character in guest capture")
     lines = report.splitlines()
+    if expected_build is not None:
+        if not re.fullmatch('[a-f0-9]{40}', expected_build) or expected_build == '0'*40:
+            raise ValueError("invalid expected build")
+        if len(lines) != 21 or lines[12] != "candidate_m2_v1=NOT_RUN build=" + expected_build:
+            raise ValueError("missing or stale M2 client, or candidate activity on foreign VGA")
+        del lines[12]
     if not lines or lines[0] != "RENKU-N150 RUN002 read-only report v5":
         raise ValueError("missing or unsupported report header")
     if lines[-1] != "capture=complete":
@@ -153,11 +159,11 @@ def verify(report: str) -> bool:
     return True
 
 def main(argv):
-    if len(argv) != 2:
-        print("usage: verify-guest-report-bcs0.py REPORT", file=sys.stderr)
+    if len(argv) not in (2, 3):
+        print("usage: verify-guest-report-bcs0.py REPORT [M2_BUILD]", file=sys.stderr)
         return 64
     try:
-        verify(Path(argv[1]).read_bytes().decode("ascii"))
+        verify(Path(argv[1]).read_bytes().decode("ascii"), *argv[2:])
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         print(f"BCS0_GUEST_REPORT=FAIL: {exc}", file=sys.stderr)
         return 1

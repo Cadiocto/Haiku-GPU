@@ -85,8 +85,8 @@ bool holdsWindow(uint64_t e,GgttSpan w,const GgttPlan& plan)
 const GgttProvider kWindows={offerWindows,mapWindow,claimWindow,holdsWindow};
 // Only for the historical provider compiled by check.sh in its own ELF.
 // No v3 boot item or seven-slot ticket existed in that model.
-bool attest(const PrepareDiagnostic& d)
+bool attest(const PrepareDiagnostic& d,unsigned loads=1)
 {
-	return sWindows.claimed && d.windows.selected && d.receipt.index==d.windows.selected
+	return loads==1 && sWindows.claimed && d.windows.selected && d.receipt.index==d.windows.selected
 		&& d.receipt.loads==1 && d.receipt.restored==7;
 }

@@ -22,6 +22,7 @@ KernelAddon n150_offscreen_review :
 	NativeCopySession.cpp
 	CandidateEngineOwner.cpp
 	CandidateBootExercise.cpp
+	CandidateM2.cpp
 	CandidateVendorProfile.cpp
 	NativeForcewake.cpp
 	NativeCache.cpp

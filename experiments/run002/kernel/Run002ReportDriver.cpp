@@ -9,6 +9,9 @@
 #include <boot/n150_efi_reservations.h>
 #include <boot_item.h>
 #include "CandidateBootExercise.h"
+#ifdef N150_M2_LIVE
+#include "CandidateM2Module.h"
+#endif
 #include "CandidateBootResult.h"
 #include "CandidatePlatformContract.h"
 #include "CandidateReportState.h"
@@ -216,6 +219,22 @@ status_t reportControl(void* cookie,uint32 op,void* out,size_t bytes)
 		if (!n150_read_session(session)) return B_BAD_DATA;
 		return user_memcpy(out,&session,bytes);
 	}
+#ifdef N150_M2_LIVE
+	if (op==RENKU_N150_READ_M2) {
+		if (bytes!=sizeof(n150_m2_record)) return B_BAD_VALUE;
+		module_info* module=nullptr;
+		const auto acquired=get_module(RENKU_N150_BOOT_M2,&module);
+		if (acquired!=B_OK) return acquired;
+		const auto* view=reinterpret_cast<n150_candidate_boot_m2*>(module);
+		n150_m2_record record{};
+		const auto read=view && view->snapshot ? view->snapshot(&record) : B_NOT_SUPPORTED;
+		const auto released=put_module(RENKU_N150_BOOT_M2);
+		if (read!=B_OK) return read;
+		if (released!=B_OK) return released;
+		if (!n150_valid_m2(record)) return B_BAD_DATA;
+		return user_memcpy(out,&record,bytes);
+	}
+#endif
 	if (op==RENKU_N150_READ_SUBMISSION) {
 		if (bytes!=sizeof(n150_submission_record)) return B_BAD_VALUE;
 		module_info* module=nullptr;

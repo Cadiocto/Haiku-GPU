@@ -471,6 +471,46 @@ def preimage_edges(platform):
     return result
 
 
+def m2_direct_chain(functions):
+    """Count all intervening wrappers, including compiler-generated lambdas.
+
+    Only direct, relocation-resolved paths from the sole boot launcher count.
+    Finding a string or the unused entry point elsewhere is insufficient.
+    """
+    from functools import lru_cache
+
+    launch = symbol(functions, "::launch")
+    target = symbol(functions, "CandidateEngineOwner::prepareBlt")
+    seal = symbol(functions, "n150_seal_m2")
+
+    @lru_cache(maxsize=None)
+    def visit(name, terminal):
+        if name == terminal:
+            return 0, []
+        edges = []
+        for pc, dest, depth, tail, kind in functions[name]["calls"]:
+            # chain_sizes() above already rejected any unbounded recursion.
+            if dest == name == WALK:
+                continue
+            path = visit(dest, terminal)
+            if path is not None:
+                caller = depth + (0 if tail else 8)
+                row = f"  direct={name} -> {dest} site={pc:x} kind={kind} caller_bytes={caller}"
+                edges.append((caller + path[0], [row] + path[1]))
+        return max(edges) if edges else None
+
+    for fn in functions:
+        if "CandidateEngineOwner::prepare(" in fn and visit(launch, fn) is not None:
+            raise ValueError("M1 submission reachable from M2 boot")
+    for endpoint in (seal, target):
+        path = visit(launch, endpoint)
+        if path is None:
+            raise ValueError("no direct M2 route to " + endpoint)
+        for detail in path[1]:
+            print(detail)
+    return path[0]
+
+
 def main(root):
     modules = []
     for name in NAMES:
@@ -518,15 +558,25 @@ def main(root):
     print(f"  open_to_decodeLayout_path={through_decode} bytes")
     check_limit("decodeLayout route", through_decode, total)
     check_limit("openProbe -> probe", total)
-    names = [(4, "device_open"), (0, "::launch"), (0, "CandidateEngineOwner::prepare"),
-             (0, "NativeCopySession::prepare"), (0, "CopyJob::prepare"),
+    m2 = b"generic/n150_offscreen_review/candidate_m2/v1\0" in (Path(root) / NAMES[0]).read_bytes()
+    method = "prepareBlt" if m2 else "prepare"
+    prepare = ["CandidateEngineOwner::" + method, "NativeCopySession::" + method, "CopyJob::" + method]
+    names = [(0, fn) for fn in prepare] + [
              (0, "CopyJob::prepareInternal"), (0, "CopyJob::preflight"),
              (0, "NativeCopyController::inspect"), (0, "NativeGpuMmio::chooseWindow"),
              (0, "NativeGpuMmio::discover")]
-    through_discover = route(
-        modules, names, {"device_open": "+0x18]", "CopyJob::preflight": ""},
-        {"CandidateEngineOwner::prepare", "NativeCopySession::prepare", "CopyJob::prepare",
-         "CopyJob::prepareInternal", "NativeGpuMmio::chooseWindow"})
+    prefix = [(4, "device_open"), (0, "::launch")]
+    if m2:
+        opened = route(modules, prefix, {"device_open": "+0x18]"})
+        entry = modules[0][symbol(modules[0], "::launch")]["frame"]
+        through_discover = opened - entry + m2_direct_chain(modules[0])
+        through_discover += route(modules, names, {"CopyJob::preflight": ""},
+            {*prepare[1:], "CopyJob::prepareInternal", "NativeGpuMmio::chooseWindow"})
+        print("  M2_LAUNCH_TO_PREPARE_BLT=PASS M1_REACHABLE=no")
+    else:
+        through_discover = route(
+            modules, prefix + names, {"device_open": "+0x18]", "CopyJob::preflight": ""},
+            {*prepare, "CopyJob::prepareInternal", "NativeGpuMmio::chooseWindow"})
     leaf = symbol(modules[0], names[-1][1])
     with_descendants = through_discover - modules[0][leaf]["frame"] + chain_size(modules[0], leaf)
     print(f"  open_to_discover_path={through_discover} bytes")

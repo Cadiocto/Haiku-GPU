@@ -13,14 +13,14 @@ static bool control(int fd,n150_render_command& command)
 {
 	return ioctl(fd,N150_RENDER_CONTROL,&command,sizeof(command))==0;
 }
-static bool surface(int fd,uint32_t width,uint32_t height,uint64_t& handle)
+static bool surface(int fd,uint32_t width,uint32_t height,uint64_t& handle,uint32_t pitch=N150_RENDER_MAX_PITCH)
 {
 	n150_render_command command{};
 	command.version=N150_RENDER_VERSION;
 	command.operation=N150_RENDER_ALLOC;
 	command.size=N150_RENDER_SURFACE_BYTES;
 	command.blt={N150_RENDER_VERSION,0,N150_RENDER_FORMAT_XRGB8888,width,height,
-		0,N150_RENDER_MAX_PITCH,0,0,0,N150_RENDER_SURFACE_BYTES,0,0};
+		0,pitch,0,0,0,N150_RENDER_SURFACE_BYTES,0,0};
 	if(!control(fd,command) || !command.destination) return false;
 	handle=command.destination;
 	return true;
@@ -86,7 +86,7 @@ int main()
 	}
 
 	uint64_t sourceHandle=0,destinationHandle=0;
-	if(!surface(fd,48,32,sourceHandle)
+	if(!surface(fd,48,32,sourceHandle,192)
 		|| !surface(fd,32,24,destinationHandle)
 		|| sourceHandle==destinationHandle) {
 		if(sourceHandle) release(fd,sourceHandle);

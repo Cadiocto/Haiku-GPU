@@ -4,6 +4,10 @@
 #include <lock.h>
 #include "CandidateBootExercise.h"
 #include "CandidateBootProfile.h"
+#ifdef N150_M2_LIVE
+#include "CandidateM2.h"
+#include "RenderTransaction.h"
+#endif
 #include "CandidatePlatformContract.h"
 #include "CandidateBootLifecycle.h"
 #include "CandidateReportState.h"
@@ -136,6 +140,84 @@ JobStatus verifyPair(Owner& owner,uint64_t client,Pattern p,Check& evidence,
 	// pair as cancelled if the clock stopped advancing.
 	return JobStatus::Quarantine;
 }
+#ifdef N150_M2_LIVE
+// Sole boot client. These resident arrays never alias the panel, a caller
+// allocation or DMA. Every row and all untouched bytes have an oracle.
+RenderOutput sOutput;
+uint8_t sSurface[2][kBacking],sExpected[2][kBacking];
+
+JobStatus verifySeries(CandidateEngineOwner& owner,Check& evidence,
+	bool& submitted,PhaseTimes& times)
+{
+	if (!owner.beginSeries(3)) return JobStatus::Blocked;
+	for (unsigned j=0;j<2;++j)
+		for (unsigned i=0;i<kBacking;++i)
+			sSurface[j][i]=sExpected[j][i]=uint8_t(i*(j ? 19:7)+(j ? 3:1));
+	TransitionClock clock;
+	if (!clock.observe(times.start)) return JobStatus::Blocked;
+	auto& d=gN150M2;
+	for (unsigned i=0;i<3;++i) {
+		const bool copy=i==1;
+		const uint32_t color=i==0 ? 0xff932414u:0xff03a8e1u;
+		const uint32_t offset=copy ? 608:288;
+		const BltRequest request{1,copy ? 2u:1u,1,32,22,copy ? 256u:0u,256,
+			copy ? 288u:0u,offset,copy ? uint32_t(kBacking):0u,kBacking,copy ? 0:color,0};
+		const void* source=copy ? sSurface[0]:nullptr;
+		auto& j=d.jobs[i];
+		++d.attempted;
+		j.start=uint64_t(system_time());
+		if (!clock.observe(j.start)) return JobStatus::Blocked;
+		if (!i) owner.traceBoot(j.start);
+		RenderTimes t{};
+		const auto state=sOutput.execute(request,source,sSurface[copy ? 1:0],
+			[&](void* target) {
+				return renderTransaction(owner,clock,1,request,source,target,
+					[] { return system_time(); },[] { return gKernelShutdown; },
+					[] { snooze(100); },&t);
+			});
+		j.readback=uint64_t(system_time());
+		j.status=uint32_t(state);
+		j.prepare=t.prepare;
+		j.submit=t.submit;
+		j.poll=t.poll;
+		j.proof=t.proof;
+		if (t.submit) {
+			j.tag=owner.currentTag();
+			owner.milestones(j.visible,j.descriptor,j.load);
+		}
+		if (t.submitted) ++d.submitted;
+		if (t.proof) ++d.proved;
+		// V1 is an atomic verdict on the terminal transaction. The M2
+		// ledger preserves every earlier publication, including a partial series.
+		submitted=t.submitted;
+		times.prepare=j.prepare;
+		times.submit=j.submit;
+		times.poll=j.poll;
+		j.returned=j.readback;
+		if (state!=JobStatus::Verified) return state;
+		if (!clock.observe(j.readback)) return JobStatus::Quarantine;
+		for (unsigned y=0;y<22;++y) {
+			const auto p=y*256;
+			if (copy) memcpy(sExpected[1]+offset+p,sExpected[0]+288+p,128);
+			else for (unsigned x=0;x<32;++x)
+				memcpy(sExpected[0]+offset+p+4*x,&color,4);
+		}
+		d.pixels=0;
+		for (unsigned k=0;k<2;++k)
+			if (!memcmp(sSurface[k],sExpected[k],kBacking)) d.pixels|=1u<<k;
+		if (d.pixels!=3) {
+			j.status=uint32_t(JobStatus::Mismatch);
+			return JobStatus::Mismatch;
+		}
+		++d.verified;
+		j.returned=uint64_t(system_time());
+		if (!clock.observe(j.returned)) return JobStatus::Quarantine;
+	}
+	if (!n150_complete_m2(d)) return JobStatus::Quarantine;
+	evidence={Result::Passed,0,0,Result::Passed};
+	return JobStatus::Verified;
+}
+#endif
 // No exercise lock here. Each provider copies its saved state under its
 // own mutex. Never borrow CandidateVendorProfile's sContract after release.
 void captureFinal(FinalTrace& t,n150_candidate_result& result)
@@ -424,7 +506,13 @@ status_t launch()
 	if (result.startup==B_OK) {
 		Check evidence{Result::BadInput,0,0};
 		bool submitted=false;
+#ifdef N150_M2_LIVE
+		const auto pair=verifySeries(*sOwner,evidence,submitted,sTrace.times);
+		const auto grant=confirmSeriesGrant;
+#else
 		const auto pair=verifyPair(*sOwner,1,{false,0x71a4d639,true,true},evidence,submitted,sTrace.times);
+		const auto grant=confirmBootGrant;
+#endif
 		sTrace.times.returned=uint64_t(system_time());
 		sTrace.times.proved=sOwner->proofClock();
 		badReturnClock=!timeline->observe(sTrace.times.returned);
@@ -434,7 +522,7 @@ status_t launch()
 		}
 		sOwner->diagnostic(prepare);
 		// No missing selected index or page count can skip the proof.
-		if (pair==JobStatus::Verified && (!submitted || !confirmBootGrant(prepare))) {
+		if (pair==JobStatus::Verified && (!submitted || !grant(prepare))) {
 			latchCandidateFailure(N150_FAIL_STAGE_GPU_VERIFICATION,
 				N150_FAIL_HANDOFF_INCOMPLETE,B_BAD_DATA);
 			sTrace.firstRead=B_BAD_DATA;
@@ -576,6 +664,9 @@ status_t launch()
 		sTrace.platform.snapshot.snapshot,result,sTrace.cleanupReported);
 	mutex_lock(&sLock);
 	sResult=result;
+#ifdef N150_M2_LIVE
+	n150_seal_m2(sTrace.session,result);
+#endif
 	__atomic_store_n(&sSealed,1u,__ATOMIC_RELEASE);
 	mutex_unlock(&sLock);
 	__atomic_store_n(&sPending,1u,__ATOMIC_RELEASE);

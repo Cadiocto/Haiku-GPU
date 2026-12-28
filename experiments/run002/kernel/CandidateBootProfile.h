@@ -6,6 +6,7 @@
 #define RENKU_N150_BOOT_PROFILE "generic/n150_offscreen_review/candidate_46d4_profile/v8"
 namespace n150_copy {
 bool confirmBootGrant(const PrepareDiagnostic&);
+bool confirmSeriesGrant(const PrepareDiagnostic&);
 struct CandidateBootProfile {
 	NativeVtdPlatform vtd;
 	NativeTranslatedHandoff translated;

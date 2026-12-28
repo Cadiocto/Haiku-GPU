@@ -40,6 +40,7 @@ hpkg_bytes=$(stat -c '%s' "$out/haiku.hpkg")
 printf 'CP37D_HOST_HPKG_EXTRACTION=PASS path=%s size=%s\n' "$out/haiku.hpkg" "$hpkg_bytes"
 if [[ ${4:-} == --after-boot ]]; then
 	test ! -e "$out/RENKU-N150-RUN002.txt"
+	: > "$out/RENKU-N150-RUN002.txt"
 	printf 'cd :%s\nls /myfs/home/Desktop\ncp /myfs/home/Desktop/RENKU-N150-RUN002.txt :RENKU-N150-RUN002.txt\nexit\n' "$out" | shell
 	test -s "$out/RENKU-N150-RUN002.txt"
 report_bytes=$(stat -c '%s' "$out/RENKU-N150-RUN002.txt")

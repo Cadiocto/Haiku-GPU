@@ -5,6 +5,9 @@
 #include <cstdarg>
 #include "NativeRenderService.h"
 #include "probe.h"
+#include "timing.h"
+static Timing timing;
+void betweenJobs();
 #define main stockRenderClient
 #include "n150-render-client.cpp"
 #undef main
@@ -12,7 +15,8 @@ extern "C" device_hooks* find_device(const char*);
 static uint8_t* areas[32]{};
 static void* sessions[8]{};
 static constexpr int kFd=51;
-static status_t lastStatus;
+static status_t lastStatus,freeResult;
+static team_id team=53;
 static device_hooks* hooks;
 area_id create_surface_area(const char*,void** p,unsigned,size_t n,unsigned,unsigned)
 {
@@ -28,7 +32,7 @@ status_t delete_surface_area(area_id id)
 	assert(id>=0 && id<32 && areas[id]);
 	delete[] areas[id]; areas[id]=nullptr; return B_OK;
 }
-team_id team_get_current_team_id() { return 53; }
+team_id team_get_current_team_id() { return team; }
 extern "C" int __wrap_open(const char* name,int flags,...)
 {
 	assert(!strcmp(name,RENKU_N150_RENDER_DEVICE) && flags==O_RDWR);
@@ -43,8 +47,9 @@ extern "C" int __wrap_close(int fd)
 {
 	assert(fd>=kFd && fd<kFd+8);
 	auto& p=sessions[fd-kFd];
-	assert(p && hooks->close(p)==B_OK && hooks->free(p)==B_OK);
-	p=nullptr; return 0;
+	assert(p && hooks->close(p)==B_OK);
+	freeResult=hooks->free(p);
+	p=nullptr; return freeResult==B_OK?0:-1;
 }
 extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 {
@@ -54,60 +59,134 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 	auto* c=va_arg(args,n150_render_command*);
 	const size_t size=va_arg(args,size_t);
 	va_end(args);
+	++timing.calls;
+	const bool blt=c->operation==N150_RENDER_FILL || c->operation==N150_RENDER_COPY;
+	const auto began=blt ? timing.now():0;
 	lastStatus=hooks->control(sessions[fd-kFd],op,c,size);
+	if (blt) {
+		if (lastStatus!=B_OK) ++timing.failed;
+		else {
+			assert(timing.blts<2048);
+			timing.samples[timing.blts++]=timing.now()-began;
+		}
+	}
+	if (lastStatus==B_OK && c->operation==N150_RENDER_READ) timing.reads+=c->size;
+	if (lastStatus==B_OK && c->operation==N150_RENDER_WRITE) timing.writes+=c->size;
 	return lastStatus==B_OK ? 0:-1;
 }
-int m2Client()
+
+static uint32_t queryState(int fd)
 {
-	using C=Case16;
-	if (scenario16==C::Client) return stockRenderClient();
-	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
-	assert(fd>=0);
 	n150_render_command query{};
 	query.version=N150_RENDER_VERSION;
 	query.operation=N150_RENDER_QUERY;
-	assert(control(fd,query) && query.backendState==N150_RENDER_BACKEND_NOT_STARTED);
-	uint64_t a=0,b=0;
+	assert(control(fd,query));
+	return query.backendState;
+}
+
+int m2Client()
+{
+	using C=Case16;
+	const auto test=scenario16;
+	if (test==C::Client) return stockRenderClient();
+	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+	if (test==C::NoService) {
+		assert(fd<0 && lastStatus==B_ENTRY_NOT_FOUND);
+		return 0;
+	}
+	assert(fd>=0 && queryState(fd)==N150_RENDER_BACKEND_NOT_STARTED);
+	uint64_t a=0,b=0,c=0;
 	assert(surface(fd,64,32,a) && surface(fd,64,32,b) && a!=b);
 	constexpr unsigned n=N150_RENDER_SURFACE_BYTES;
-	uint8_t pa[n],pb[n],actual[n];
-	for (unsigned i=0;i<n;++i) { pa[i]=uint8_t(i*7+1); pb[i]=uint8_t(i*19+3); }
+	uint8_t pa[n],pb[n],pc[n],actual[n];
+	for (unsigned i=0;i<n;++i) {
+		pa[i]=uint8_t(i*7+1); pb[i]=uint8_t(i*19+3); pc[i]=uint8_t(i*53+7);
+	}
 	assert(transfer(fd,N150_RENDER_WRITE,a,pa) && transfer(fd,N150_RENDER_WRITE,b,pb));
-	int result=0;
-	for (unsigned i=0;i<3;++i) {
+	const int other=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+	assert(other>=0 && surface(other,64,32,c) && c!=a && c!=b);
+	assert(transfer(other,N150_RENDER_WRITE,c,pc));
+	assert(!transfer(fd,N150_RENDER_READ,c,actual) && lastStatus==B_ENTRY_NOT_FOUND);
+	++team;
+	assert(!transfer(fd,N150_RENDER_READ,a,actual) && lastStatus==B_NOT_ALLOWED);
+	--team;
+	const auto check=[&] {
+		assert(transfer(fd,N150_RENDER_READ,a,actual) && same(actual,pa,n));
+		assert(transfer(fd,N150_RENDER_READ,b,actual) && same(actual,pb,n));
+		assert(transfer(other,N150_RENDER_READ,c,actual) && same(actual,pc,n));
+	};
+	const unsigned limit=test==C::Long ? 2047:3;
+	bool rejected=false;
+	unsigned verified=0;
+	for (unsigned i=0;i<limit;++i) {
 		const bool copy=i==1;
 		const unsigned pitch=256,offset=288,target=608,w=32,h=22;
-		const uint32_t color=i==0?0xff932414u:0xff03a8e1u;
+		const uint32_t color=i==0?0xff932414u:0xff03a8e1u+i-2;
 		const n150_render_blt req{1,copy?2u:1u,1,w,h,copy?pitch:0,pitch,copy?offset:0,
 			copy?target:offset,copy?n:0,n,copy?0:color,0};
+		if (i==1) betweenJobs();
 		const bool ok=draw(fd,copy?N150_RENDER_COPY:N150_RENDER_FILL,copy?a:0,copy?b:a,req);
 		uint32_t state;
 		int32_t status;
 		assert(gN150RenderService.query(&state,&status)==B_OK);
-		printf("M2 op=%u ok=%d ioctl=%d backend=%u service=%d\n",i+1,ok,lastStatus,state,status);
+		if (i<3 || i>=2045)
+			printf("M2 op=%u ok=%d ioctl=%d backend=%u service=%d\n",i+1,ok,lastStatus,state,status);
 		if (!ok) {
-			if (scenario16==C::Before && i==1) {
-				assert(lastStatus==B_NOT_ALLOWED && status==lastStatus && state==N150_RENDER_BACKEND_BLOCKED);
-				break;
+			rejected=true;
+			const bool quarantine=test!=C::Shutdown && quarantineCase(test);
+			const int want=quarantine?B_BUSY:test==C::NoProfile?int(B_ENTRY_NOT_FOUND):
+				test==C::BadPixels?B_BAD_DATA:B_NOT_ALLOWED;
+			assert(i==(test==C::NoProfile?0u:test==C::Long?2046u:1u));
+			assert(lastStatus==want && status==want);
+			assert(state==(quarantine?N150_RENDER_BACKEND_QUARANTINED:N150_RENDER_BACKEND_BLOCKED));
+			check();
+			if (test!=C::Before && test!=C::Long) {
+				const n150_render_blt again{1,1,1,1,1,0,pitch,0,0,0,n,0xffeeeeeeu,0};
+				assert(!draw(fd,N150_RENDER_FILL,0,a,again) && lastStatus==want);
+				uint32_t next;
+				int32_t last;
+				assert(gN150RenderService.query(&next,&last)==B_OK && next==state && last==status);
+				check();
 			}
-			result=1+i; break;
+			break;
 		}
-		assert(state==N150_RENDER_BACKEND_READY && !status);
+		if (i==2045) assert(status==B_NOT_ALLOWED && state==N150_RENDER_BACKEND_BLOCKED);
+		else assert(!status && state==N150_RENDER_BACKEND_READY);
 		for (unsigned y=0;y<h;++y) for (unsigned x=0;x<w;++x) {
 			const unsigned j=y*pitch+x*4;
 			if (copy) memcpy(pb+target+j,pa+offset+j,4);
 			else memcpy(pa+offset+j,&color,4);
 		}
-		assert(transfer(fd,N150_RENDER_READ,a,actual) && same(actual,pa,n));
-		assert(transfer(fd,N150_RENDER_READ,b,actual) && same(actual,pb,n));
+		check();
+		++verified;
 	}
-	#ifdef M2_SERVICE_DESKTOP
-	if (!result && scenario16==C::Desktop) {
+	assert(rejected==(test!=C::Normal && test!=C::Desktop && test!=C::Restore));
+	printf("M2 compared A+B+other, bytes=%u verified=%u\n",3*n,verified);
+#ifdef M2_SERVICE_DESKTOP
+	if (test==C::Desktop) {
 		extern void m2_run_desktop();
 		m2_run_desktop();
+		check();
 	}
 #endif
-	assert(release(fd,a) && release(fd,b) && close(fd)==0);
-	return result;
+	assert(release(other,c) && close(other)==0);
+	if (test==C::Normal) assert(queryState(fd)==N150_RENDER_BACKEND_READY);
+	assert(release(fd,a) && release(fd,b));
+	const auto closed=close(fd);
+	printf("M2 close fd=%d free=%d\n",closed,freeResult);
+	assert(quarantineCase(test) ? closed<0 && freeResult==B_BUSY:closed==0);
+	for (auto* p:areas) assert(!p);
+	if (test==C::Normal) {
+		const int reopened=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+		assert(reopened>=0 && queryState(reopened)==N150_RENDER_BACKEND_BLOCKED);
+		assert(!transfer(reopened,N150_RENDER_READ,a,actual) && lastStatus==B_ENTRY_NOT_FOUND);
+		assert(surface(reopened,64,32,c) && c!=a && c!=b);
+		const n150_render_blt fill{1,1,1,1,1,0,256,0,0,0,n,0xffeeeeeeu,0};
+		assert(!draw(reopened,N150_RENDER_FILL,0,c,fill) && lastStatus==B_NOT_ALLOWED);
+		assert(close(reopened)==0);
+	}
+	if (test==C::Long || test==C::Desktop) timing.print();
+	return 0;
 }
+// Unreachable M1 report path retained by the shared Linux fixture.
 int runReport(int) { abort(); }

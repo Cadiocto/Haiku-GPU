@@ -1,0 +1,20 @@
+M2 case=3 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=3 ok=1 ioctl=0 backend=1 service=0
+M2 op=2046 ok=1 ioctl=0 backend=2 service=-6
+M2 op=2047 ok=0 ioctl=-6 backend=2 service=-6
+M2 compared A+B+other, bytes=24576 verified=2046
+M2 close fd=0 free=0
+M2 ioctl=14344 upload=24576 download=50307072 attempted=2047 failed=1
+M2 Linux wall ns, successes only, model, synchronous ioctl incl CPU device simulation. clock_pair_p50=20 cold=155120661 repeated=2045 p50=12431850 p95=29348240 p99=45859923 max=98174545
+M2 client=0 close=0 tick=80474
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=8184 loads=2046 published=2046 copy=1 fill=2045 pte=7/7 released=1 picture=1 dma=3
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+PASS M2 Linux model --long runs=1

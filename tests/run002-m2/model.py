@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Adapt only the Linux joined fixture. No driver or service source rewriting."""
 from pathlib import Path
 import sys
@@ -17,11 +18,15 @@ static int32_t runService();
 static unsigned references,acquisitions;
 ''')
 s=splice(s,'assert(!directSessionTest);','''if (!strcmp(name,RENKU_N150_RENDER_SERVICE)) {
+        if (scenario16==Case16::NoService) return B_ENTRY_NOT_FOUND;
         ++references;
         *out=&gN150RenderService.info;
         return B_OK;
     }
-    if (!strcmp(name,RENKU_N150_BOOT_PROFILE)) ++acquisitions;
+    if (!strcmp(name,RENKU_N150_BOOT_PROFILE)) {
+        ++acquisitions;
+        if (scenario16==Case16::NoProfile) return B_ENTRY_NOT_FOUND;
+    }
     assert(!directSessionTest);''')
 s=splice(s,'if (sessionChange==ReturnId && publications','''if (!strcmp(name,RENKU_N150_RENDER_SERVICE)) {
         assert(references); --references; return B_OK;
@@ -52,10 +57,36 @@ guard=splice(guard,'assert(!inside && !loads && !publications && !reg(0x22550));
 guard=splice(guard,'assert(inside && !publications);','assert(inside && loads==publications);')
 guard=splice(guard,'const bool wrote=isLoad ? reg(port)!=0 : reg(port)!=before[(port-kQueueBase)/4];',
     'const bool wrote=isLoad ? reg(port)!=0 : reg(port)==value;')
-guard=splice(guard,'assert(words==4 && !loads); ++loads;', 'assert(words==4*(loads+1)); ++loads;')
-guard=splice(guard,'assert(source && cookie==source->cookie && !port && attempts<5',
-    '''assert(source && cookie==source->cookie && !port && attempts<5''')
 guard=splice(guard,'guard11::source=&broker;', '''guard11::attempts=0;
     guard11::source=&broker;''')
+# Faults are injected on the second request at observable device transitions.
+guard=splice(guard,'inside=true;', '''inside=true;
+    if (publications==1 && port==ports[4] && scenario16==Case16::BeforeLoad) {
+        panelRevoke(2); }''')
+guard=splice(guard,'assert(words==4 && !loads); ++loads;', '''assert(words==4*(loads+1)); ++loads;
+            if (loads==2 && scenario16==Case16::AfterLoad) panelRevoke(2);''')
+s=splice(s,'single(job);\n\texposeCompletion(job);','''single(job);
+    exposeCompletion(job);
+    if (publications==2) {
+        auto* csb=reinterpret_cast<uint64_t*>(job.hwsp)+kCsbRingOffset/8;
+        switch (scenario16) {
+            case Case16::NoReceipt: job.hwsp[kCsbTailOffset/4]=0; break;
+            case Case16::OldReceipt: csb[2]^=3ULL<<47; break;
+            case Case16::Duplicate:
+                csb[3]=csb[2]; job.hwsp[kCsbTailOffset/4]=3;
+                reg(0x223a0)=3; break;
+            case Case16::Clock: f.tick+=90001; break;
+            case Case16::LostOwner: panelRevoke(2); break;
+            case Case16::BadPixels:
+                reinterpret_cast<uint8_t*>(f.data[kDestinationPage])[608]^=1; break;
+            default: break;
+        }
+    }
+    if (publications==3 && scenario16==Case16::Restore) {
+        ringTest::lateByte=reinterpret_cast<uint8_t*>(job.evidence); }''')
+s=splice(s,'void modelPost()\n{','''void modelPost()
+{
+    if (publications && reg(0x223a0)==0xffff0000) {
+        reg(0x223a0)=scenario16==Case16::NoCursor ? 2:0; }''')
 (out/'tl11-submission.inc').write_text(guard)
 (out/'model.cpp').write_text(s)

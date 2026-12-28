@@ -30,7 +30,7 @@ struct PrepareDiagnostic {
 	CsbSamples csb{};
 	// Only the kernel issuer can attest the grant. Cross-check the
 	// independently counted LOAD/restore before the owner can disappear.
-	bool matchesGrant(const GgttOffer& o,unsigned limit) const {
+	bool matchesGrant(const GgttOffer& o,unsigned limit,unsigned expected=1) const {
 		const auto& w=windows;
 		const auto& r=receipt;
 		const auto& seen=w.observations[0];
@@ -47,7 +47,7 @@ struct PrepareDiagnostic {
 			&& o.epoch && o.serial && o.count==1 && o.index[0]==w.selected
 			&& o.inventory==w.inventory && o.eligible==w.eligible
 			&& o.remainingUs && o.remainingUs<=400000 && o.until>o.remainingUs
-			&& r.loads==1 && r.restored==7 && r.index==w.selected
+			&& (expected==1 || expected==3) && r.loads==expected && r.restored==7 && r.index==w.selected
 			&& r.limit==limit && r.index<limit && limit<=511;
 	}
 };

@@ -178,12 +178,12 @@ int32_t detachWindow(uint64_t e,int32_t id)
 	mutex_unlock(&sLock);
 	return rc;
 }
-bool attest(const PrepareDiagnostic& d)
+bool attest(const PrepareDiagnostic& d,unsigned loads=1)
 {
 	const auto& o=sWindows.grant;
 	const auto& t=sWindows.ticket;
 	if (!own(o.epoch) || !sWindows.claimed || sWindows.next!=1
-		|| !d.matchesGrant(o,unsigned(sProfile.ggttAllowed.offset/kLeaseWindow))
+		|| !d.matchesGrant(o,unsigned(sProfile.ggttAllowed.offset/kLeaseWindow),loads)
 		|| !validOffer(o,sEpoch,sProfile.ggttAllowed,sWindows.active)
 		|| !sameSpan(sWindows.current,{o.index[0]*kLeaseWindow,kLeaseWindow})
 		|| t.epoch!=o.epoch || t.serial!=o.serial || t.status!=N150_VA_ISSUED
@@ -290,6 +290,13 @@ bool n150_copy::confirmBootGrant(const PrepareDiagnostic& d)
 {
 	mutex_lock(&sLock);
 	const bool ok=attest(d);
+	mutex_unlock(&sLock);
+	return ok;
+}
+bool n150_copy::confirmSeriesGrant(const PrepareDiagnostic& d)
+{
+	mutex_lock(&sLock);
+	const bool ok=attest(d,3);
 	mutex_unlock(&sLock);
 	return ok;
 }

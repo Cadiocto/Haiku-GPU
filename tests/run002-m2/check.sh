@@ -27,7 +27,7 @@ for source in "${sources[@]}"; do
     "${cxx[@]}" -c "$source" -o "$work/$(basename "${source%.cpp}").o"
 done
 desktop=()
-if [[ ${1:-} == --desktop ]]; then
+if [[ ${1:-} == --desktop || ${1:-} == --all ]]; then
     python3 -B tests/run002-m2-desktop/emit.py "$work"
     desktop=(-I"$work" -DM2_SERVICE_DESKTOP "$base/app_server/"{N150TiledRenderer,N150ScreenDamage}.cpp tests/run002-m2-desktop/service.cpp)
 fi
@@ -36,4 +36,16 @@ symbol=$(nm -u "$work/NativeCopyController.o" | awk '/NativeGpuMmio12chooseWindo
 [[ "$symbol" == _ZN* && $symbol != *$'\n'* ]]
 "${cxx[@]}" -DM2_WINDOW_SYMBOL=\"$symbol\" "$m/observe.cpp" -Wl,--wrap="$symbol" "$work/model.cpp" "$m/client.cpp" "$base/kernel/NativeRenderService.cpp" "${desktop[@]}" \
     "$work"/*.o "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/m2"
-"$work/m2" "${1:-}"
+case "${1:-}" in
+    ""|--all)
+        "$work/m2"
+        "$work/m2" --client
+        "$work/m2" --faults
+        if [[ ${1:-} == --all ]]; then
+            "$work/m2" --long
+            "$work/m2" --desktop
+        fi
+        ;;
+    --client|--faults|--long|--desktop|--before) "$work/m2" "$1" ;;
+    *) echo "unsupported mode" >&2; exit 2 ;;
+esac

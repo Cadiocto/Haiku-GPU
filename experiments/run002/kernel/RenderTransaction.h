@@ -57,12 +57,16 @@ private:
 	bool fRetained=false;
 };
 
+struct RenderTimes {
+	uint64_t prepare=0,submit=0,poll=0,proof=0;
+	bool submitted=false;
+};
 // Serialized render service only. The caller owns the client buffers up to
 // this synchronous return. No transition can re-submit a published ticket.
 template<class Owner,class Sample,class Stopping,class Wait>
 JobStatus renderTransaction(Owner& owner,TransitionClock& clock,uint64_t client,
 	const BltRequest& blt,const void* source,void* destination,
-	Sample sample,Stopping stopping,Wait wait)
+	Sample sample,Stopping stopping,Wait wait,RenderTimes* times=nullptr)
 {
 	constexpr uint64_t budget=90000;
 	const auto observe=[&]() {
@@ -70,6 +74,7 @@ JobStatus renderTransaction(Owner& owner,TransitionClock& clock,uint64_t client,
 		return tick>0 && clock.observe(uint64_t(tick));
 	};
 	if (stopping() || !observe()) return JobStatus::Blocked;
+	if (times) times->prepare=clock.last();
 	const auto ready=owner.prepareBlt(client,blt,source,destination);
 	switch (ready) {
 		case JobStatus::Ready: break;
@@ -87,11 +92,12 @@ JobStatus renderTransaction(Owner& owner,TransitionClock& clock,uint64_t client,
 	if (!observe() || clock.last()>uint64_t(INT64_MAX)-budget || stopping())
 		return cancelPrepared();
 	const uint64_t start=clock.last(),deadline=start+budget;
+	if (times) times->submit=start;
 	const auto submitted=owner.submit(client,deadline,start);
 	if (submitted==JobStatus::Busy || submitted==JobStatus::Blocked)
 		return cancelPrepared();
 	switch (submitted) {
-		case JobStatus::Submitted: break;
+		case JobStatus::Submitted: if (times) times->submitted=true; break;
 		case JobStatus::Cancelled:
 		case JobStatus::PublicationUncertain:
 		case JobStatus::CleanupPending: return submitted;
@@ -109,6 +115,7 @@ JobStatus renderTransaction(Owner& owner,TransitionClock& clock,uint64_t client,
 	for (unsigned i=0;i<1000;++i) {
 		if (stopping() || !observe() || clock.last()>=deadline) return retain();
 		const uint64_t entry=clock.last();
+		if (times && !i) times->poll=entry;
 		const auto state=owner.poll(evidence,&entry);
 		if (state==JobStatus::Busy || state==JobStatus::Pending) {
 			if (i!=999) wait();
@@ -118,6 +125,7 @@ JobStatus renderTransaction(Owner& owner,TransitionClock& clock,uint64_t client,
 			const auto proof=owner.proofClock();
 			if (proof<=start || proof>=deadline || !clock.observe(proof)
 				|| !observe() || stopping()) return JobStatus::Quarantine;
+			if (times) times->proof=proof;
 			return state;
 		}
 		if (state==JobStatus::CleanupPending) return state;

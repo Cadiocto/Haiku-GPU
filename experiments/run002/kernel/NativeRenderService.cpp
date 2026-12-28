@@ -115,7 +115,8 @@ status_t query(uint32_t* state,int32_t* nativeStatus)
 	*state=sQuarantined ? N150_RENDER_BACKEND_QUARANTINED
 		: sOwner && !sFinished && !gKernelShutdown && sLastStatus==B_OK ? N150_RENDER_BACKEND_READY
 		: sAttempted ? N150_RENDER_BACKEND_BLOCKED : N150_RENDER_BACKEND_NOT_STARTED;
-	*nativeStatus=sLastStatus;
+	*nativeStatus=*state==N150_RENDER_BACKEND_READY ? B_OK
+		: sLastStatus!=B_OK ? sLastStatus : sQuarantined ? B_BUSY:B_NOT_ALLOWED;
 	mutex_unlock(&sLock);
 	return B_OK;
 }

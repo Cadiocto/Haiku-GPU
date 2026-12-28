@@ -571,6 +571,14 @@ jobs:
           printf 'NATIVE_OUTPUT_RC2=PASS\nELF64_X86_64=9/9\nRC2_ACCELERANTS=2/2\n' \
             >>out/BCS0-NATIVE-RC2-STATUS.txt
 
+      - name: Install TCG, OVMF and VGA firmware for a disposable copy
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y -qq qemu-system-x86 ovmf seabios
+          qemu-system-x86_64 --version
+
       - name: Stage 6 — HPKG, EFI/ESP and unbooted BCS0 Live ISO
         shell: bash
         run: |
@@ -650,13 +658,25 @@ jobs:
             bash experiments/run002/boot/check-esp.sh \
               "$iso" "${fats[0]}" "${efi_loaders[0]}" \
               2>&1 | tee out/BCS0-ESP-VERIFY.log
+            # Exercise only a disposable byte-identical copy, with std VGA.
+            # Bind the readable negative result to this M2 client and BUILD.
+            guest="$RUNNER_TEMP/cp37d-m2-foreign"
+            mkdir "$guest"
+            bash experiments/run002/boot/check-guest-bcs0.sh \
+              "$iso" / "${bfs[0]}" valid "$guest" usb \
+              2>&1 | tee out/BCS0-QEMU-VERIFY.log
+            cmp "$RUNNER_TEMP/cp37d-pristine/haiku.hpkg" "$guest/haiku.hpkg"
+            sha256sum -c out/RenkuOS-N150-BCS0-Live.iso.sha256
+            cp "$guest/RENKU-N150-RUN002.txt" out/BCS0-QEMU-GUEST-REPORT.txt
+            cp "$guest/qemu.log" out/BCS0-QEMU-HOST.log
+            cp "$guest/serial.log" out/BCS0-QEMU-SERIAL.log
             {
               printf 'OFFLINE_BCS0_PIPELINE=PASS\n'
               printf 'HOST_QUALIFICATION=PASS\nCP35_BASELINE_REPLAY=PASS\n'
               printf 'BCS0_SOURCE_STAGING=PASS\nNATIVE_BCS0_BUILD=PASS\n'
               printf 'NATIVE_OUTPUT_RC2=PASS\nSTATIC_HPKG=PASS\nEFI_ESP=PASS\n'
               printf 'LIVE_ISO_GENERATION=PASS\n'
-              printf 'ISO_BOOT=NOT_RUN\nQEMU_OVMF=NOT_RUN\nPHYSICAL_GPU=NOT_RUN\n'
+              printf 'BOOT_PROFILE=M2_FILL_COPY_FILL\nISO_BOOT=DISPOSABLE_COPY_ONLY\nQEMU_OVMF=PASS\nFOREIGN_VGA=NOT_RUN\nPHYSICAL_GPU=NOT_RUN\n'
               printf 'HARDWARE_ACCEPTANCE=NOT_CLAIMED\n'
               printf 'ISO_STATE=GENERATED_FOR_SEPARATE_HARDWARE_REVIEW\n'
               printf 'OWNER_APPROVAL=REQUIRED_FOR_ANY_PHYSICAL_ATTEMPT\n'
@@ -671,6 +691,11 @@ jobs:
           set -e
           printf 'OFFLINE_FINALIZATION_EXIT_CODE=%s\n' "$status" >out/BCS0-OFFLINE-STATUS.txt
           if [[ "$status" -ne 0 ]]; then
+            for name in serial.log qemu.log RENKU-N150-RUN002.txt; do
+              if [[ -f "$RUNNER_TEMP/cp37d-m2-foreign/$name" ]]; then
+                cp "$RUNNER_TEMP/cp37d-m2-foreign/$name" "out/BCS0-QEMU-FAILED-$name"
+              fi
+            done
             printf 'OFFLINE_BCS0_PIPELINE=FAIL\n' >>out/BCS0-OFFLINE-STATUS.txt
             exit "$status"
           fi

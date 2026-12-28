@@ -31,11 +31,17 @@ cp --reflink=auto "$iso" "$out/guest.img"
 cp "$qroot/usr/share/OVMF/OVMF_VARS_4M.fd" "$out/vars.fd"
 mkfifo "$out/ctl"
 exec 8<>"$out/ctl"
-export LD_LIBRARY_PATH="$qroot/usr/lib/x86_64-linux-gnu"
+# The runner's bfs_shell needs its own libroot_build after the VM exits.
+# Never propagate guest host library paths to the filesystem utility.
+export LC_ALL=C
+expected_sha=${GITHUB_SHA:-$(git -C "$here" rev-parse --verify 'HEAD^{commit}')}
+[[ "$expected_sha" =~ ^[0-9a-f]{40}$ ]]
+sha256sum "$iso" >"$out/ISO-SHA256.txt"
+cmp "$iso" "$out/guest.img"
 
 # q35 standard VGA is deliberately foreign to Intel 46D4. No IGD device,
 # PCI passthrough, or fabricated 8086:46D4 identity is supplied.
-"$qroot/usr/bin/qemu-system-x86_64" -L "$out/roms" \
+LD_LIBRARY_PATH="$qroot/usr/lib/x86_64-linux-gnu" "$qroot/usr/bin/qemu-system-x86_64" -L "$out/roms" \
 	-machine q35,accel=tcg -cpu qemu64 -m 2048 -smp 2 -vga std \
 	-drive "if=pflash,format=raw,readonly=on,file=$qroot/usr/share/OVMF/OVMF_CODE_4M.fd" \
 	-drive "if=pflash,format=raw,file=$out/vars.fd" \
@@ -47,7 +53,9 @@ export LD_LIBRARY_PATH="$qroot/usr/lib/x86_64-linux-gnu"
 vm=$!
 trap 'kill "$vm" 2>/dev/null || true' EXIT
 
-for i in {1..75}; do
+# TCG and delayed BFS flushes can take several minutes under load.
+# Raw strings are only a wakeup hint. The final gate rereads the file via BFS.
+for i in {1..180}; do
 	kill -0 "$vm"
 	if grep -aFq "efi_boot_inventory=valid records=" "$out/guest.img" \
 		&& grep -aFxq "capture=complete" "$out/guest.img"; then
@@ -55,17 +63,18 @@ for i in {1..75}; do
 	fi
 	sleep 2
 done
-grep -aFq "efi_boot_inventory=valid records=" "$out/guest.img"
-grep -aFxq "capture=complete" "$out/guest.img"
 sleep 8
 printf 'system_powerdown\n' >&8
 for i in {1..20}; do kill -0 "$vm" 2>/dev/null || break; sleep 1; done
 if kill -0 "$vm" 2>/dev/null; then printf 'quit\n' >&8; fi
 wait "$vm" || true
+trap - EXIT
+sha256sum -c "$out/ISO-SHA256.txt"
 
 bash "$here/../kernel/extract-anyboot-test.sh" "$out/guest.img" "$bfs" "$out" --after-boot
 report="$out/RENKU-N150-RUN002.txt"
-python3 "$here/verify-guest-report-bcs0.py" "$report"
+python3 "$here/verify-guest-report-bcs0.py" "$report" "$expected_sha"
 cp "$report" "$out/BCS0-GUEST-REPORT.txt"
-sha256sum "$iso" | tee "$out/ISO-SHA256.txt"
+sha256sum "$report"
+printf 'M2_GUEST_BUILD=%s\n' "$expected_sha"
 printf 'CP37D_QEMU_OVMF_USB_FOREIGN_GPU=PASS\n'

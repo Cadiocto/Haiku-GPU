@@ -84,6 +84,7 @@ kernel_files=(
 	BootReservationCheck.h NativeEngineTopology.h NativeEngineTopology.cpp
 	CandidateEngineOwner.h CandidateEngineOwner.cpp CandidateBootProfile.h CandidateBootLifecycle.h
 	CandidateBootExercise.cpp CandidateVendorProfile.cpp CandidatePlatformContract.h
+	CandidateM2.h CandidateM2Module.h CandidateM2.cpp RenderTransaction.h
 	CandidateReportState.h FirstFailure.h PlatformEvidence.h Qualified46d4.h
 	NativeEnginePark.h NativeEnginePark.cpp NativeMmioPage.h NativeForcewake.h NativeForcewake.cpp
 	NativeCache.h NativeCache.cpp CachePolicyEvidence.h CachePolicyReportState.h PlatformReportAccess.h NativeCachePolicy.h NativeCachePolicy.cpp
@@ -105,6 +106,12 @@ for name in "${kernel_files[@]}"; do
 		cp "$run/kernel/$name" "$dst/"
 	fi
 done
+# Select exactly one serial offscreen exercise. M1 remains a host control.
+for unit in CandidateBootExercise.cpp Run002Module.cpp Run002ReportDriver.cpp n150-candidate-report.cpp; do
+	sed -i '1i#define N150_M2_LIVE 1' "$dst/$unit"
+	test "$(grep -Fxc '#define N150_M2_LIVE 1' "$dst/$unit")" -eq 1
+done
+printf 'BCS0_BOOT_PROFILE=M2_FILL_COPY_FILL\n'
 for unit in CandidateBootExercise.cpp n150-candidate-report.cpp; do
 	sed -i "1i#define N150_TRACE_BUILD \"$source_sha\"" "$dst/$unit"
 done

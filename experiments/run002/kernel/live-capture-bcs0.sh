@@ -635,7 +635,14 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 			set -- $proof
 			[ "$#" = 6 ] || return 1
 			limit=${5#limit=} proved=${6#proved_us=}
-			[ "$proof" = "proof load=1 restored=7 index=$selected limit=$limit proved_us=$proved" ] || return 1
+			loads=1
+			if [ "${m2_headers-0}:${m2_rows-0}" = 1:3 ]; then
+				[ "$m2_line" = "candidate_m2_v1=valid build=$build sid=$session attempted=3 submitted=3 proved=3 verified=3 pixels=3" ] || return 1
+				loads=3
+			elif [ "${m2_headers-0}:${m2_rows-0}" != 0:0 ]; then
+				return 1
+			fi
+			[ "$proof" = "proof load=$loads restored=7 index=$selected limit=$limit proved_us=$proved" ] || return 1
 			for n in "$proved" "$limit"; do
 				case "$n" in ''|*[!0-9]*|0*) return 1 ;; esac
 				[ "${#n}" -le 18 ] || return 1
@@ -1112,12 +1119,15 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		# Confirm that all expected output was actually written. A successful
 		# process exit does not cover ENOSPC in the shell's own output.
 		header=0 ledger=0 cache=0 ids=0 observations=0 bound=0 identity=0
+		m2_headers=0 m2_rows=0 m2_line=
 		v1_count=0 v2_count=0 v3_count=0 scan_count=0 submission_count=0 extended=0 submission_line=
 		ledger_line= session= initial= v2_line= v3_line= cache_line= scan_line=
 		while IFS= read -r line; do
 			case "$line" in
 				'RENKU-N150 RUN002 read-only report v5') header=$((header + 1)) ;;
 				'candidate_execution='*) ledger_line=$line; ledger=$((ledger + 1)) ;;
+				'candidate_m2_'*) m2_line=$line; m2_headers=$((m2_headers+1)) ;;
+				'm2_job='*) m2_rows=$((m2_rows+1)) ;;
 				candidate_telemetry*) telemetry=$line; tags=$((tags+1)) ;;
 				'candidate_session_v1='*) session=${line#*=}; ids=$((ids+1)) ;;
 				'candidate_observation=bounded first='*)
@@ -1138,6 +1148,15 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				'cache_policy_v4=valid '*) cache_line=$line; cache=$((cache + 1)) ;;
 			esac
 		done <"$report" || exit 1
+		# Legacy readers have no extension. Foreign M2 has one immutable
+		# NOT_RUN build stamp and no rows. The Python reviewer checks each
+		# individual receipt, timings, SID and SHA against the other files.
+		case "$m2_headers:$m2_rows" in
+			0:0) ;;
+			1:0) case "$m2_line" in 'candidate_m2_v1=NOT_RUN build='*) ;; *) candidate_status=2 ;; esac ;;
+			1:3) case "$m2_line" in 'candidate_m2_v1=valid build='*) ;; *) candidate_status=2 ;; esac ;;
+			*) candidate_status=2 ;;
+		esac
 		submission_ok=0
 		if [ "$submission_count:$extended" = 0:0 ]; then
 			submission_ok=1

@@ -920,12 +920,53 @@ def _compare_syslog(log, tag, panel, expected):
     _require(stages == panel and rows == expected, 'syslog and bundle disagree')
 
 
-def validate_session_bundle(report, early, route, syslog=None, *, expected_build=None, historical_tl13=False, historical_tl14=False):
+def _read_m2(rows, expected_build, sid):
+    """Validate the fixed ioctl transcript independently of terminal v1."""
+    _require(len(rows) == 4, 'expected exactly three M2 records and one header')
+    build, session, *counts = _match(
+        r'candidate_m2_v1=valid build=([a-f0-9]{40}) sid=([a-f0-9]{32}) '
+        r'attempted=([0-3]) submitted=([0-3]) proved=([0-3]) verified=([0-3]) pixels=([0-3])',
+        rows[0])
+    _require(build == expected_build and session == sid and build != '0'*40,
+             'M2 client identity differs')
+    tried, sent, proved, verified, pixels = map(int, counts)
+    _require(tried >= sent >= proved >= verified, 'M2 counters out of order')
+    timing = ' '.join(name + r'_us=(\d+)' for name in
+                      'start prepare submit visible descriptor load poll proof readback return'.split())
+    samples = []
+    floor, previous_tag = 1, 0
+    for i, op in enumerate(('fill_a_x', 'copy_a_b', 'fill_a_y')):
+        code, tag, *stamps = _match(
+            f'm2_job={i + 1} op={op} ' + r'status=(\d+) tag=(\d+) ' + timing, rows[i+1])
+        code, tag = _number(code, 12), _number(tag, 2046)
+        values = [_number(x, UINT64_MAX) for x in stamps]
+        samples.append(values)
+        if i >= tried:
+            _require(not (code or tag or any(values)), 'unexpected unattempted job')
+        if i < verified:
+            _require(code == 8 and tag > previous_tag and values[0] >= floor
+                     and values == sorted(values) and values[-1] < 1 << 63
+                     and 0 < values[7] - values[2] < 90000, 'invalid M2 retirement')
+            floor, previous_tag = values[-1], tag
+    return verified, pixels, samples
+
+
+def validate_session_bundle(report, early, route, syslog=None, *, expected_build=None, historical_tl13=False, historical_tl14=False, m2=False):
     """Validate captured statements. An optional raw log supplies a separate witness."""
     if any(not isinstance(text, str) or not text.endswith("\n") or re.search(r"[^ -~\n]", text)
            for text in (report, early, route)):
         raise ValueError("truncated capture or invalid character")
     main, begin, trace = map(_bounded_ascii, (report, early, route))
+    if m2:
+        _require(expected_build and not historical_tl13 and not historical_tl14,
+                 'M2 requires the exact source SHA')
+        offset = len(main) - 16
+        _require(offset > 0 and main[offset + 4].startswith('candidate_observation='),
+                 'missing or misplaced M2 transcript')
+        m2_rows = main[offset:offset+4]
+        main = main[:offset] + main[offset+4:]
+    _require(not any(x.startswith(('m2_', 'candidate_m2')) for x in main),
+             'unexpected M2 transcript, use --m2 with --expected-build')
     validate_capture(main, historical_tl14=historical_tl14)
     _require(_one(main, 'capture_stage=') == 'capture_stage=final early=recorded session=v1'
              and main[0] == _one(main, 'RENKU-N150 ') == 'RENKU-N150 RUN002 read-only report v5',
@@ -957,6 +998,10 @@ def validate_session_bundle(report, early, route, syslog=None, *, expected_build
         events.append(csb)
     outcome = {'BLOCKED': 1, 'HARDWARE_PASSED': 3, 'FAILED': 4, 'QUARANTINED': 5}[job['candidate_execution']]
     success = outcome == 3
+    if m2:
+        _require(telemetry and submission and origin, 'missing M2 identity or submission')
+        verified, pixels, samples = _read_m2(m2_rows, expected_build, sid.partition('=')[2])
+        _require(not success or (verified == 3 and pixels == 3), 'incomplete M2 result')
     images = [s for s in trace if s.startswith('app_server_image=')]
     _require(images and all(re.fullmatch('app_server_image=(intel_extreme_n150|intel_extreme|'
                                          'framebuffer|vesa|unknown)', s) for s in images), 'bad image rows')
@@ -992,7 +1037,13 @@ def validate_session_bundle(report, early, route, syslog=None, *, expected_build
     proof = _one(trace, 'proof ', required=success)
     index = None
     if success:
-        ix, limit, proved = _match(r"proof load=1 restored=7 index=(\d+) limit=(\d+) proved_us=(\d+)", proof)
+        loads = '3' if m2 else '1'
+        ix, limit, proved = _match("proof load=" + loads + r" restored=7 index=(\d+) limit=(\d+) proved_us=(\d+)", proof)
+        if m2:
+            last = samples[-1]
+            _require(start <= samples[0][0] and last[-1] <= returned_us and
+                     (last[2], last[6], last[7]) == (submit, poll, int(proved)),
+                     'M2 witness and third receipt disagree')
         index = _number(ix, 510, 8)
         _require(index < _number(limit, 511) and poll <= _number(proved, (1 << 63)-1) <= returned_us
                  and 0 < int(proved) - submit < 90000 and submit + 90000 < 1 << 63,
@@ -1158,6 +1209,7 @@ if __name__ == "__main__":
     parser.add_argument("--syslog", type=Path, help="optionally compare against the original session log")
     parser.add_argument("--kernel-only", action="store_true", help="read a failed session from saved syslog only")
     parser.add_argument("--sid", help="kernel-only boot ID, mandatory for multiple session IDs")
+    parser.add_argument("--m2", action="store_true", help="require TL16 M2 records with --expected-build")
     parser.add_argument("--mode-detail", action="store_true", help="expand Legacy mode in a validated session")
     profile = parser.add_mutually_exclusive_group()
     profile.add_argument("--expected-build", help="require TL15 telemetry from this source SHA")
@@ -1169,6 +1221,8 @@ if __name__ == "__main__":
                        historical_tl14=args.historical_tl14)
         _require(not (args.expected_build is not None or args.historical_tl13 or args.historical_tl14) or args.kernel_only or args.route,
                  'build/version checks require --kernel-only or a session bundle')
+        _require(not args.m2 or (args.expected_build and args.early and args.route and not args.kernel_only),
+                 'M2 requires --early --route --expected-build')
         if args.kernel_only:
             _require(not (args.early or args.route or args.syslog or args.late93),
                      'use --kernel-only with a saved syslog and optional --sid')
@@ -1196,12 +1250,16 @@ if __name__ == "__main__":
                 _require(len(log) <= 16 << 20, 'syslog exceeds 16 MiB')
             with args.early.open("rb") as first, args.route.open("rb") as last:
                 state = validate_session_bundle(report_text, first.read(MAX_REPORT_BYTES+1).decode("ascii"),
-                                                last.read(MAX_REPORT_BYTES+1).decode("ascii"), log, **options)
+                                                last.read(MAX_REPORT_BYTES+1).decode("ascii"), log, m2=args.m2, **options)
             event = _one(report_text.splitlines(), 'submission_v', required=False)
             if event:
                 print(event)
                 if args.mode_detail and native_mode_summary(event):
                     print(native_mode_summary(event))
+            if args.m2:
+                for line in report_text.splitlines():
+                    if line.startswith(('candidate_m2_', 'm2_job=')):
+                        print(line)
             log_state = 'matched' if log is not None else 'not_supplied'
             scope = "historical_claim" if args.historical_tl13 or args.historical_tl14 else "claim"
             print(f"session=matched capture=complete syslog={log_state} {scope}={state}"

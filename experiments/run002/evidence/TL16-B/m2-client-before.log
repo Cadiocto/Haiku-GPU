@@ -1,0 +1,12 @@
+M2 case=2 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+render_api=v1 capabilities=0xf backend_state=0
+render_negative_out_of_range=PASS
+render_negative_cross_open=PASS
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+render_positive_fill=PASS retired=1 pixels=verified
+render_positive_copy=FAIL source_or_destination
+M2 client=8 close=0 tick=719
+M2 result=8 trial=7 acquire=1 first=NONE native=0 words=4 loads=1 published=1 copy=0 fill=1 pte=7/7 released=1 picture=1 dma=3
+long: tests/run002-m2/entry.inc:30: runCases(const char*)::<lambda(C, {anonymous}::ringTest::Case)>: Assertion `waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status)' failed.

@@ -6,6 +6,7 @@ static int32_t runService()
 	const auto rc=m2Client();
 	const auto closed=service.info.ops(B_MODULE_UNINIT);
 	printf("M2 client=%d close=%d tick=%llu\n",rc,closed,(unsigned long long)f.tick);
+	if (quarantineCase(scenario16)) { assert(closed==B_BUSY); return rc; }
 	return rc ? rc:closed;
 }
 static int runCases(const char* mode)
@@ -32,6 +33,11 @@ static int runCases(const char* mode)
 	if (!strcmp(mode,"--desktop")) one(C::Desktop);
 	else if (!strcmp(mode,"--long")) one(C::Long);
 	else if (!strcmp(mode,"--client")) one(C::Client);
+	else if (!strcmp(mode,"--faults")) {
+		for (auto c:{C::NoService,C::NoProfile,C::Shutdown,C::NoReceipt,C::OldReceipt,C::BadPixels,
+			C::Clock,C::LostOwner,C::Restore,C::BeforeLoad,C::AfterLoad,C::StaleTable,C::LateReceipt,
+			C::Duplicate,C::NoCursor}) one(c);
+	}
 	else {
 		assert(!*mode || !strcmp(mode,"--before"));
 		for (auto entry:{LegacyValid,InitialStop,LegacyCleared,InitialStopCleared})
@@ -39,4 +45,13 @@ static int runCases(const char* mode)
 	}
 	printf("PASS M2 Linux model %s runs=%u\n",*mode?mode:"service",runs);
 	return 0;
+}
+void betweenJobs()
+{
+	switch (scenario16) {
+		case Case16::Shutdown: gKernelShutdown=true; break;
+		case Case16::StaleTable: f.data[3][6]^=0x1000; break;
+		case Case16::LateReceipt: f.data[kPageCount+2][0]^=1; break;
+		default: break;
+	}
 }

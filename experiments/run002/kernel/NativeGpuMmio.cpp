@@ -968,7 +968,10 @@ bool NativeGpuMmio::checkSubmission(Trace::Stage where,bool stopped)
 		|| !stagedIntact(where==Trace::BeforeLoad ? "pte_load":"pte_descriptor"))
 		return fSubmit.fail(where,Trace::Pte);
 	if (!firmwareIdle()) return fSubmit.fail(where,Trace::Engine);
-	if (!checkBinding(where,true) || !checkSq(where)) return false;
+	// This work pin already brackets the binding and SQ samples with
+	// live() above and sampleEngine's entry/exit. Compare the 16 UC
+	// words locally. The independent pre-store proof remains mandatory.
+	if (!fSqSaved || !checkBinding(where,true) || !compareSq(where)) return false;
 	BcsDeviceState s{};
 	bool lost=false;
 	const auto observed=sampleEngine(s,lost);
@@ -976,7 +979,7 @@ bool NativeGpuMmio::checkSubmission(Trace::Stage where,bool stopped)
 		return fSubmit.fail(where,Trace::Owner);
 	if (observed!=BcsMmioObservation::Stable)
 		return fSubmit.fail(where,observed==BcsMmioObservation::Changing ? Trace::Engine:Trace::Unreadable);
-	return checkEngine(where,s,stopped) && checkSq(where);
+	return checkEngine(where,s,stopped) && compareSq(where);
 }
 
 // Seal this ticket even if the final proof fails. The store flag is
@@ -1375,7 +1378,9 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 			} else {
 				fExpectedSq[(offset-0x22510)/4]=value;
 				++fSubmit.words;
-				if (!checkSq(where)) return false;
+				// Full SQ readback inside the same writer pin, followed
+				// immediately by the posting read and live owner check.
+				if (!fSqSaved || !compareSq(where)) return false;
 			}
 		}
 		// Posting read only. Never use LOAD readback as completion.

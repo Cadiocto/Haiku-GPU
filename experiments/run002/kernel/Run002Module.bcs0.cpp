@@ -16,6 +16,9 @@
 #include "NativeDisplayOwner.h"
 #include "NativePinProof.h"
 #include "CandidateBootExercise.h"
+#ifdef N150_M2_LIVE
+#include "CandidateM2Module.h"
+#endif
 #include "CandidateBootProfile.h"
 extern n150_candidate_boot_exercise gN150BootExercise;
 extern n150_candidate_boot_profile gN150VendorProfile;
@@ -339,5 +342,9 @@ n150_probe_module_info sInfo = {{RENKU_N150_NO_SUBMIT_MODULE,0,ops},probe};
 }
 extern "C" {
 module_info* modules[] = {&gN150BootExercise.info,&gN150VendorProfile.info,
-	&sInfo.info,&gN150BootTrace.info,&gN150BootSubmission.info,nullptr};
+	&sInfo.info,&gN150BootTrace.info,&gN150BootSubmission.info,
+#ifdef N150_M2_LIVE
+	&gN150BootM2.info,
+#endif
+	nullptr};
 }

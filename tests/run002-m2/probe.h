@@ -3,7 +3,14 @@
 enum class Case16 {
 	Normal, Before, Client, Long, Desktop, NoService, NoProfile, Shutdown,
 	NoReceipt, OldReceipt, BadPixels, Clock, LostOwner, Restore, BeforeLoad,
-	Live
+	Live, AfterLoad, StaleTable, LateReceipt, Duplicate, NoCursor
 };
 extern Case16 scenario16;
 int m2Client();
+inline bool quarantineCase(Case16 c)
+{
+	using C=Case16;
+	return c==C::Shutdown || c==C::NoReceipt || c==C::OldReceipt || c==C::Clock || c==C::LostOwner
+		|| c==C::Restore || c==C::BeforeLoad || c==C::AfterLoad || c==C::StaleTable
+		|| c==C::LateReceipt || c==C::Duplicate || c==C::NoCursor;
+}
