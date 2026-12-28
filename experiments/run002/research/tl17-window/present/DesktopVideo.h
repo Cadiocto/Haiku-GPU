@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: MIT
+// GL 3.3 desktop and SDR video. Dedicated reader context, top logical row at texture y=0.
+// The display owner supplies the exact visible rectangles, excluding foreground windows.
+// No swap or host pixel read in this class. Only the owner may present a successful draw.
+#pragma once
+#include "../../../rcs/RcsGlExchange.h"
+#include "../../../media/Run002YuvDisplay.h"
+
+namespace n150_gl {
+struct Box { GLint x,y,w,h; };
+struct Planes {
+    GLuint y,uv;
+    GLsizei width,height;
+    bool ten;
+    n150_media::SdrMatrix matrix;
+};
+struct VideoView {
+    Planes planes;
+    Box target;
+    Box visible[16];
+    unsigned count;
+    uint64_t generation;
+};
+class DesktopVideo {
+public:
+    DesktopVideo()=default;
+    DesktopVideo(const DesktopVideo&)=delete;
+    DesktopVideo& operator=(const DesktopVideo&)=delete;
+
+    // Use a fresh instance when the output or EGL context changes.
+    bool init(uint64_t generation, Adapter required=Adapter::Iris)
+    {
+        const char *driver,*renderer;
+        if (!generation || context || required==Adapter::Unknown
+            || currentAdapter(driver,renderer)!=required) return false;
+        context=eglGetCurrentContext();
+        surface=eglGetCurrentSurface(EGL_DRAW);
+        binding=generation;
+        static constexpr auto vs=R"GL(#version 330 core
+void main() {
+    vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+    gl_Position=vec4(p*2.-1.,0.,1.);
+})GL";
+        static constexpr auto fs=R"GL(#version 330 core
+uniform sampler2D desk;
+uniform usampler2D luma,chroma;
+uniform ivec4 target,visible[16];
+uniform int count,angle,shift,hd;
+out vec4 color;
+void main() {
+    ivec2 d=ivec2(gl_FragCoord.xy);
+    // Convert physical coordinates to top-origin logical coordinates.
+    ivec2 p=angle==90?ivec2(1919-d.y,1199-d.x):ivec2(d.y,d.x);
+    for(int i=0;i<count;++i) {
+        ivec2 q=p-visible[i].xy;
+        if(any(lessThan(q,ivec2(0))) || any(greaterThanEqual(q,visible[i].zw))) continue;
+        ivec2 at=((p-target.xy)*2+1)*textureSize(luma,0)/(2*target.zw);
+        int k=shift==6?4:1;
+        int y=int(texelFetch(luma,at,0).r>>uint(shift))-16*k;
+        ivec2 uv=ivec2(texelFetch(chroma,at/2,0).rg>>uint(shift))-128*k;
+        ivec3 rgb=hd!=0?ivec3(117489*uv.y,-13975*uv.x-34925*uv.y,138438*uv.x)
+            :ivec3(104597*uv.y,-25675*uv.x-53279*uv.y,132201*uv.x);
+        rgb=clamp((max(rgb+76309*y,ivec3(0))+32768*k)/(65536*k),0,255);
+        color=vec4(vec3(rgb)/255.,1.);
+        return;
+    }
+    color=vec4(texelFetch(desk,p,0).rgb,1.);
+})GL";
+        program=glCreateProgram();
+        if (!program || !surface || !attach(GL_VERTEX_SHADER,vs) || !attach(GL_FRAGMENT_SHADER,fs))
+            return failInit();
+        glLinkProgram(program);
+        GLint ok=0;
+        glGetProgramiv(program,GL_LINK_STATUS,&ok);
+        if (!ok) return failInit();
+        glUseProgram(program);
+        glUniform1i(loc("desk"),0);
+        glUniform1i(loc("luma"),1);
+        glUniform1i(loc("chroma"),2);
+        glGenVertexArrays(1,&vao);
+        glGenSamplers(1,&nearest);
+        glSamplerParameteri(nearest,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+        glSamplerParameteri(nearest,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+        if (!vao || !nearest || glGetError()!=GL_NO_ERROR) return failInit();
+        return true;
+    }
+
+    // Video textures are owned and ordered on this context. For imported textures
+    // the caller must insert the producer wait and retain them through consumption.
+    bool draw(Exchange& source,Ticket ticket,uint64_t generation,int angle,const VideoView* video)
+    {
+        if (!context || eglGetCurrentContext()!=context || eglGetCurrentSurface(EGL_DRAW)!=surface
+            || binding!=generation || (angle!=90 && angle!=270) || !ticket.serial
+            || source.state()!=State::Ready || glGetError()!=GL_NO_ERROR) return false;
+        EGLint w=0,h=0;
+        const auto display=eglGetCurrentDisplay();
+        if (!eglQuerySurface(display,surface,EGL_WIDTH,&w) || !eglQuerySurface(display,surface,EGL_HEIGHT,&h)
+            || w!=1200 || h!=1920) return false;
+        if (video && !valid(*video,generation)) return false;
+        glUseProgram(program);
+        glUniform1i(loc("angle"),angle);
+        glUniform1i(loc("count"),video ? GLint(video->count) : 0);
+        if (video) {
+            const auto& f=video->planes;
+            if (f.y==ticket.texture || f.uv==ticket.texture
+                || !plane(1,f.y,f.width,f.height,f.ten?GL_R16UI:GL_R8UI)
+                || !plane(2,f.uv,(f.width+1)/2,(f.height+1)/2,f.ten?GL_RG16UI:GL_RG8UI)) return false;
+            const auto& b=video->target;
+            glUniform4i(loc("target"),b.x,b.y,b.w,b.h);
+            glUniform1i(loc("hd"),f.matrix==n150_media::SdrMatrix::Limited709);
+            glUniform1i(loc("shift"),f.ten?6:0);
+            GLint clips[64]{};
+            for (unsigned i=0;i<video->count;++i) {
+                const auto& r=video->visible[i];
+                auto* p=clips+4*i;
+                p[0]=r.x; p[1]=r.y; p[2]=r.w; p[3]=r.h;
+            }
+            glUniform4iv(loc("visible[0]"),video->count,clips);
+        }
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
+        glViewport(0,0,1200,1920);
+        glBindVertexArray(vao);
+        for (GLenum cap : {GL_DEPTH_TEST,GL_STENCIL_TEST,GL_BLEND,GL_SCISSOR_TEST,
+            GL_CULL_FACE,GL_DITHER,GL_FRAMEBUFFER_SRGB,GL_RASTERIZER_DISCARD,GL_COLOR_LOGIC_OP})
+            glDisable(cap);
+        glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+        glActiveTexture(GL_TEXTURE0);
+        glBindSampler(0,nearest);
+        if (glGetError()!=GL_NO_ERROR || !source.read(ticket)) return false;
+        GLint width=0,height=0;
+        glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH,&width);
+        glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_HEIGHT,&height);
+        const bool ready=width==1920 && height==1200 && glGetError()==GL_NO_ERROR;
+        if (ready) glDrawArrays(GL_TRIANGLES,0,3);
+        // Consume even a mismatched producer size. Never swap on failure.
+        return source.finish(ticket) && ready;
+    }
+    bool close()
+    {
+        if (!context || eglGetCurrentContext()!=context) return false;
+        glUseProgram(0);
+        if (program) glDeleteProgram(program);
+        if (vao) glDeleteVertexArrays(1,&vao);
+        if (nearest) glDeleteSamplers(1,&nearest);
+        context=EGL_NO_CONTEXT;
+        program=vao=nearest=0;
+        return glGetError()==GL_NO_ERROR;
+    }
+private:
+    EGLContext context=EGL_NO_CONTEXT;
+    EGLSurface surface=EGL_NO_SURFACE;
+    uint64_t binding=0;
+    GLuint program=0,vao=0,nearest=0;
+    bool failInit() { close(); return false; }
+    GLint loc(const char* name) const { return glGetUniformLocation(program,name); }
+    bool attach(GLenum stage,const char* code) {
+        const auto shader=glCreateShader(stage);
+        if (!shader) return false;
+        glShaderSource(shader,1,&code,nullptr);
+        glCompileShader(shader);
+        GLint ok=0;
+        glGetShaderiv(shader,GL_COMPILE_STATUS,&ok);
+        if (ok) glAttachShader(program,shader);
+        glDeleteShader(shader);
+        return ok!=0;
+    }
+    bool plane(unsigned unit,GLuint id,GLint width,GLint height,GLint format) const {
+        if (!glIsTexture(id)) return false;
+        glActiveTexture(GL_TEXTURE0+unit);
+        glBindTexture(GL_TEXTURE_2D,id);
+        glBindSampler(unit,nearest);
+        GLint w=0,h=0,f=0,level=-1;
+        glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH,&w);
+        glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_HEIGHT,&h);
+        glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_INTERNAL_FORMAT,&f);
+        glGetTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_BASE_LEVEL,&level);
+        return glGetError()==GL_NO_ERROR && w==width && h==height && f==format && !level;
+    }
+    static bool valid(const VideoView& v,uint64_t generation) {
+        const auto& f=v.planes;
+        const auto& b=v.target;
+        if (generation!=v.generation || !f.y || !f.uv || f.y==f.uv
+            || f.width<=0 || f.height<=0 || f.width>16384 || f.height>16384
+            || (f.matrix!=n150_media::SdrMatrix::Limited601 && f.matrix!=n150_media::SdrMatrix::Limited709)
+            || b.x< -16384 || b.y< -16384 || b.x>=1920 || b.y>=1200
+            || b.w<1 || b.h<1 || b.w>16384 || b.h>16384 || v.count>16) return false;
+        for (unsigned i=0;i<v.count;++i) {
+            const auto& r=v.visible[i];
+            if (r.x<0 || r.y<0 || r.x>=1920 || r.y>=1200 || r.w<=0 || r.h<=0
+                || r.w>1920-r.x || r.h>1200-r.y || r.x<b.x || r.y<b.y
+                || r.x+r.w>b.x+b.w || r.y+r.h>b.y+b.h) return false;
+        }
+        return true;
+    }
+};
+}

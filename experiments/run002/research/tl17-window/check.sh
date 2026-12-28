@@ -24,3 +24,4 @@ if [[ ${1:-} == --compile-window-only ]]; then
 fi
 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' "$work/window"
 bash "$here/../../rcs/test-gl-exchange.sh" --window
+bash "$here/present/check.sh" --window
