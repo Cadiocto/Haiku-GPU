@@ -110,7 +110,7 @@ def stage(tree, manifest, desktop=False):
         name = pending.pop()
         if name in entries:
             continue
-        if name=='NativeRcsFile.h' and not desktop:
+        if name in ('NativeRcsFile.h','NativePeerSession.h') and not desktop:
             continue
         if desktop and name in nested:
             entries[name]=(BASE/name).read_text()
@@ -123,6 +123,8 @@ def stage(tree, manifest, desktop=False):
             raise ValueError('bad include ' + name)
         dest = target / name
         options = [d/name for d in (BASE/'kernel', BASE/'render', BASE) if (d/name).is_file()]
+        if desktop and name=='N150AvcIdrProbe.h':
+            options=[BASE/'media'/name]
         if len(options) != 1:
             raise ValueError('unknown service dependency ' + name)
         if name in shared:

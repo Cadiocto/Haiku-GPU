@@ -16,7 +16,7 @@ cxx=("${CXX:-g++}" -DN150_DESKTOP_SESSION -I"$t" -std=c++17 -O1 -Wall -Wextra -W
     -I"$base/render" -I"$base/app_server" -I"$m" -Itests/run002-buffer-lab -Itests/run002-tiled
     '-DN150_TRACE_BUILD="0123456789abcdef0123456789abcdef01234567"')
 if [[ ${N150_TEST_ENGINES:-0} == 1 ]]; then
-    cxx+=(-DN150_DESKTOP_RCS -DN150_DESKTOP_VCS)
+    cxx+=(-DN150_DESKTOP_RCS -DN150_DESKTOP_VCS -I"$base/media")
 fi
 if [[ -n ${N150_OS_PARTS:-} ]]; then
     cxx+=(-DN150_TEST_USER_COPY)
@@ -58,6 +58,9 @@ sources=(
     "$base/kernel/"{CandidateBootExercise,CandidateEngineOwner,NativeVtdOwner,NativeCopySession,NativeCopyController,NativeCopyStage,NativeGpuMmio,NativeForcewake,NativeEngineTopology,NativeCachePolicy,CandidateVendorProfile}.cpp
     "$base/"{FrameRing,VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsContext,GgttReservation,BcsPollingBinding}.cpp
 )
+if [[ ${N150_TEST_ENGINES:-0} == 1 ]]; then
+    sources+=("$base/kernel/NativeVcsEngine.cpp")
+fi
 "${cxx[@]}" "$work/model.cpp" "$work/client.cpp" "$t/peer.cpp" "${sources[@]}" \
     "${extra[@]}" "$work"/{driver,dispatch}.o "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/test"
 if [[ ${SANITIZE:-} == *address* ]]; then

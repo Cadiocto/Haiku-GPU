@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-W · Фиксированный H.264 High IDR из сессии рабочего стола
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-vcs-owner/check.sh rc=0, 15 сценариев картинки. Ранний старт теста во время изменения скрипта rc=127, повтор на финальном тексте успешен. Сервис сначала зависел от fd и B_FILE_ERROR, интерфейс VideoEngine выделен отдельно. N150_CHECK_DESKTOP=1 live-inputs.py rc=0, N150_TEST_ENGINES=1 N150_OS_PARTS=$H/os-parts ASan+UBSan tests/run002-tl18/check.sh rc=0. В CI №125 этих изменений нет.
+
+База [21daa5dc](https://github.com/Cadiocto/Haiku-GPU/commit/21daa5dcaa8a1d99c0940676be8b3dca68351758), дерево `2a6094c5bde38c369bf087e8acd5e59b0e75ed7b`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-V · Синхронизация и срок жизни GEM
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh $I/libdrm/include/drm $T/iris-ref и bash tests/run002-rcs-owner/check.sh rc=0. Устранено преждевременное освобождение при GEM_CLOSE и SYNCOBJ_DESTROY. Сборка №125 запущена на 9e6e5df4, остаётся в работе.

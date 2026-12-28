@@ -2,6 +2,8 @@
 // No device. Feed BCS + RCS and display maps into the real VCS preseal
 // builder, then build *one* real detached VT-d image for the merged plan.
 #include "NativeVcsPark.h"
+#include "NativeVcsPicture.h"
+#include "RenderMediaSession.h"
 #include "N150AvcIdrProbe.h"
 #include "NativeVtdImage.h"
 #include <cassert>
@@ -43,9 +45,11 @@ status_t query(uint32_t* state,int32_t* status)
 	return B_OK;
 }
 #include "queue.inc"
+void (*fillVideo)()=nullptr;
 #include "platform.inc"
 #include "park.inc"
 unsigned closeCase;
+#include "picture.inc"
 void checkClose(NativeVcsBacking& b)
 {
 	// Fresh process and immutable module epoch for every no-LOAD trial.
@@ -95,6 +99,7 @@ void checkClose(NativeVcsBacking& b)
 }
 void integration(NativeVcsBacking& b)
 {
+	if (closeCase>=picture::Good) { picture::test(b); return; }
 	if (closeCase) { checkClose(b); return; }
 	NativeVcsPark desktop;
 	VcsParkReturn receipt{epoch,0x2200000,176,1};
@@ -251,6 +256,7 @@ n150_render_service_info gN150RenderService{{RENKU_N150_RENDER_SERVICE,0,nullptr
 	nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr};
 status_t user_memcpy(void* p,const void* q,size_t n)
 {
+	assert(!closeCase);
 	memcpy(p,q,n);
 	return B_OK;
 }
@@ -316,7 +322,7 @@ int main(int argc,char** argv)
 {
 	if (argc==2) {
 		closeCase=std::atoi(argv[1]);
-		assert(closeCase>=1 && closeCase<=8);
+		assert(closeCase>=1 && closeCase<picture::Count);
 		trial(VtdAw::Three,Good);
 		return 0;
 	}

@@ -138,9 +138,9 @@ bool CandidateEngineOwner::peerHeld(uint64_t e,unsigned i)
 	return i && fPeer==i && fControl && fPause.retired.epoch==e && active(e)
 		&& fSession.peerPower(e) && fControl->held(e,i);
 }
-bool CandidateEngineOwner::resumePeer(uint64_t e,unsigned i)
+bool CandidateEngineOwner::resumePeer(uint64_t e,unsigned i,const n150_media::VcsParkReturn* proof)
 {
-	if (!peerHeld(e,i) || !fControl->resume(e,i)) return false;
+	if (!peerHeld(e,i) || !fControl->resume(e,i,proof)) return false;
 	BcsPause after{};
 	if (!fSession.receipt(e,after) || after.hws!=fPause.hws || after.mask!=fPause.mask
 		|| after.irq!=fPause.irq || after.cursor!=fPause.cursor

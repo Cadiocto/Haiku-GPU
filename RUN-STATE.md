@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-W · Фиксированный H.264 High IDR из сессии рабочего стола
+
+Добавлена цепочка NativePeerSession → NativeVcsPark → runVcsPicture → gN150VideoEngine → сверка Y и UV → unbind → stop → возобновление BCS. Сохранено подтверждение завершения VD0 для итогового парка. Ожидается явный вызов из app_server. Профили общего декодирования по-прежнему закрыты.
+
+База [21daa5dc](https://github.com/Cadiocto/Haiku-GPU/commit/21daa5dcaa8a1d99c0940676be8b3dca68351758), дерево `2a6094c5bde38c369bf087e8acd5e59b0e75ed7b`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-V · Синхронизация и срок жизни GEM
 
 Добавлены GEM_BUSY, GEM_WAIT, GET_RESET_STATS по callback владельца, REG_READ только для RCS_TIMESTAMP|1, сверка старшего слова дважды. До завершения хранилище закрытого буфера удерживается. Повторный syncobj не получает чужой сигнал.

@@ -9,6 +9,8 @@ enum : uint32_t {
 	N150_FRAME_VERSION=1,
 	N150_FRAME_ACQUIRE=1,
 	N150_FRAME_EXEC=2,
+	N150_FRAME_VCS_IDR=0x10001,
+	N150_FRAME_RCS_DRAW=0x10002,
 	N150_FRAME_FILL=1,
 	N150_FRAME_COPY=2,
 	N150_FRAME_WIDTH=1920,
@@ -32,6 +34,9 @@ struct n150_frame_rect {
 // never maps them for GPU access. All addresses are process-relative.
 // Success echoes the request with completed=submitted and verified=1.
 // A failed or ambiguous operation invalidates the client's stream.
+// VCS_IDR and RCS_DRAW are private one-shot qualifications on an acquired
+// frame fd. Supply version, operation, generation, client, handles and last
+// completed. All other fields must be zero. Success sets only verified.
 // close(fd) releases the pair. This interface has no address selectors
 // for MMIO, physical memory, command buffers or device virtual memory.
 struct n150_frame_command {

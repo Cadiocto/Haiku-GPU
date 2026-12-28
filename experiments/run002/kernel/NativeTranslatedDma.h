@@ -71,6 +71,11 @@ public:
 	bool release();
 	DmaOwner callbacks();
 #ifdef N150_DESKTOP_SESSION
+#ifdef N150_DESKTOP_VCS
+	n150_media::NativeVcsBacking* vcs(uint64_t e) {
+		return frameSnapshot(e) && fFrames.fVcs.domain(this,e) ? &fFrames.fVcs:nullptr;
+	}
+#endif
 	// Only the serialized desktop session may borrow this CPU allocation.
 	// The former reference becomes the output after rearm.
 	void* frameSnapshot(uint64_t e,bool output=false) {

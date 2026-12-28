@@ -76,7 +76,7 @@ static void initGate()
 	assert(gate.release(&v) && !gate.release(&v) && !memcmp(table,baseline,sizeof(baseline)));
 	assert(gates::controlGgtt(&bcs,N150_VA_NEIGHBOURS));
 }
-static void finishGate()
+static void finishGate(bool verbose=true)
 {
 	assert(!memcmp(table,baseline,sizeof(baseline)) && opens==2);
 	n150_vcs_ticket t{};
@@ -91,7 +91,7 @@ static void finishGate()
 	assert(!gates::detachGgtt(&bcs,4) && !gates::leave(token,true));
 	assert(gates::controlGgtt(&bcs,N150_VA_RETURN));
 	assert(gates::finish(token)==N150_GATE_RETURNED_REVOKED && opens==2);
-	puts("PASS desktop gate BCS7/RCS18/VCS6 mutually exclusive, 512 drifts, revocation, exact return");
+	if (verbose) puts("PASS desktop gate BCS7/RCS18/VCS6 mutually exclusive, 512 drifts, revocation, exact return");
 }
 VcsParkLease cold()
 {
@@ -143,6 +143,9 @@ VcsParkLease cold()
 				assert(model.pinned && model.attached && model.signaled);
 				model.stopped=true;
 				mi=0x300;
-			} else model.complete();
+			} else {
+				model.complete();
+				if (fillVideo) fillVideo();
+			}
 		}};
 }

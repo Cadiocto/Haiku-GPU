@@ -15,6 +15,7 @@
 #endif
 #ifdef N150_DESKTOP_SESSION
 #include <team.h>
+#include "NativePeerSession.h"
 #include <Drivers.h>
 #ifdef N150_JOINED_LIVE
 #error "desktop and diagnostic boot owners cannot coexist"
@@ -163,6 +164,7 @@ bool take(uint64_t request)
 }
 // sLock serializes use of the existing CPU-only input snapshot through
 // the last output copy. A retained job keeps its arena, including shadow.
+[[maybe_unused]] NativePeerSession sPeerSession;
 FrameList sFrameList{};
 FramePackets sValidated{};
 status_t runFrame(uint32_t serial,n150_frame_command& q)
@@ -183,6 +185,27 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		q.source=source;
 		q.destination=destination;
 		c->frames=true;
+		return B_OK;
+	}
+	if (q.operation==N150_FRAME_VCS_IDR || q.operation==N150_FRAME_RCS_DRAW) {
+		if (!c->frames || q.client!=serial || q.generation!=sEpoch || q.source!=source
+			|| q.destination!=destination || q.completed!=c->completed || q.verified
+			|| q.count || q.submitted || q.input || q.output) return B_BAD_VALUE;
+		static const n150_frame_rect empty[N150_FRAME_MAX]{};
+		if (memcmp(q.rect,empty,sizeof(empty))) return B_BAD_VALUE;
+		status_t rc=B_NOT_SUPPORTED;
+#ifdef N150_DESKTOP_VCS
+		if (q.operation==N150_FRAME_VCS_IDR) rc=sPeerSession.video(*sOwner,sEpoch,serial);
+#endif
+		if (sOwner->paused()) {
+			sQuarantined=true;
+			sLastStatus=B_BUSY;
+			sPhase=Phase::Lost;
+			return B_BUSY;
+		}
+		if (rc!=B_OK) return rc;
+		if (!online()) return B_NOT_ALLOWED;
+		q.verified=1;
 		return B_OK;
 	}
 	if (q.operation!=N150_FRAME_EXEC || !c->frames || q.client!=serial || q.generation!=sEpoch

@@ -1,57 +1,14 @@
 // SPDX-License-Identifier: MIT
 #ifndef RENKU_RUN002_RENDER_MEDIA_SESSION_H
 #define RENKU_RUN002_RENDER_MEDIA_SESSION_H
-#include "NativeRenderService.h"
-#include "RenderAvcMfx.h"
+#include "RenderVideoEngine.h"
 #include <new>
 #ifdef __HAIKU__
 #include <util/kernel_cpp.h>
 #endif
 #include <stdlib.h>
 
-// Private IDR qualification only. Do not set MEDIA_QUERY H264 on the
-// strength of a single-picture subset. Full playback requires a DPB.
-#define RENKU_N150_VCS_IDR "generic/n150_offscreen_review/vcs_avc_idr/v1"
 namespace n150_media {
-
-struct VideoTag {
-	uint64_t owner,context,sequence;
-	uint32_t target;
-	bool equals(const VideoTag& t) const
-	{
-		return owner==t.owner && context==t.context && sequence==t.sequence && target==t.target;
-	}
-};
-struct VideoCompletion {
-	VideoTag tag;
-	uint32_t result;
-};
-struct VideoView {
-	VideoTag tag;
-	const uint8_t* base;
-	size_t bytes,uv;
-	uint32_t pitch;
-	bool tileY=false;
-};
-
-// Owned by the same module as render_service. The provider must revalidate
-// the binding and VT-d lease on every call. No user pointer crosses this
-// interface. The provider copies all input synchronously into its own VM,
-// and pins the completed NV12 view through its next operation on
-// that context. unbind is idempotent and can only succeed after retirement.
-struct VideoEngine {
-	module_info info;
-	// Discovery cannot arm the GPU. Only a qualified 46D4 owner may
-	// return a nonzero, stable lifetime token for this exact service.
-	uint64_t (*generation)(const n150_render_service_info*);
-	status_t (*bind)(uint64_t generation,const AvcIdrQueue::Binding&);
-	status_t (*submit)(uint64_t generation,const AvcIdrQueue::Frame&,
-		const AvcMfx&,const uint8_t* nal);
-	status_t (*wait)(uint64_t generation,const VideoTag&,uint64_t ns,VideoCompletion&);
-	status_t (*view)(uint64_t generation,const VideoTag&,VideoView&);
-	status_t (*unbind)(uint64_t generation,uint64_t owner,uint64_t context);
-};
-
 class MediaSession {
 public:
 	// Serialized by the render session lock. Only LIMITS acquires a
@@ -269,11 +226,7 @@ private:
 		for (size_t y=0;y<h+h/2;++y) {
 			const auto* plane=v.base+(y<h ? 0:v.uv);
 			const size_t line=y<h ? y:y-h;
-			if (v.tileY) {
-				const auto* tileRow=plane+line/32*pitch*32+(line%32)*16;
-				for (size_t x=0;x<w;x+=16)
-					memcpy(row+x,tileRow+(x/16)*512,16);
-			}
+			if (v.tileY) v.unpackYTileLine(row,w,line,y>=h);
 			const auto r=user_memcpy(reinterpret_cast<void*>(x.address+w*y),
 				v.tileY ? row:plane+line*pitch,w);
 			if (r!=B_OK) { free(row); lost=true; return r; }

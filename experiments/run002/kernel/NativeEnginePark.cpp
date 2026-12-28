@@ -621,13 +621,23 @@ bool NativeEnginePark::quiescent(unsigned i,bool stopped) const
 	const BcsDeviceState next{read(b+0x234),read(b+0x29c),read(b+0x9c),
 		read(b+0x3c),read(b+0xb0),read(b+0xb8)};
 	const RingRegisters other{read(b+0x38),read(b+0x34),read(b+0x30),next.ringCtl};
-	if (!state.same(next) || !ring.same(other) || !state.inactive(i==0 && (fRetired.epoch
+	bool submitted=i==0 && fRetired.epoch;
 #ifdef N150_DESKTOP_SESSION
-		|| fPause.retired.epoch
+	submitted=submitted || (i==0 && fPause.retired.epoch) || (i==2 && fVideo.epoch);
 #endif
-		))
+	if (!state.same(next) || !ring.same(other) || !state.inactive(submitted)
 		|| (stopped && !(state.miMode&kStop))) return false;
 #ifdef N150_DESKTOP_SESSION
+	if (i==2 && fVideo.epoch) {
+		// EL_STATUS can retain an active-to-idle reason after the VD0
+		// context was evicted. Never infer that proof from a live ring.
+		if (!fVideo.valid(fEpoch) || state.elsq!=fVideo.status || !(state.graphicsMode&8)
+			|| ring.ctl || ring.start!=fVideo.start || ring.head!=fVideo.tail
+			|| ring.tail!=fVideo.tail || read(b+0x80) || (read(b+0x3a0)&0xffff)
+			|| (read(b+0xd0)&5)) return false;
+		for (unsigned j=0;j<16;++j) if (read(b+0x510+4*j)) return false;
+		return true;
+	}
 	if (!i && fPause.retired.epoch)
 		return !fImage.epoch && !fRetired.epoch
 			&& fPause.retired.matches(state,ring,false)

@@ -2,7 +2,7 @@
 #ifndef RENKU_RUN002_NATIVE_VCS_ENGINE_H
 #define RENKU_RUN002_NATIVE_VCS_ENGINE_H
 #include <Drivers.h>
-#include "RenderMediaSession.h"
+#include "RenderVideoEngine.h"
 #include "RenderAvcBatch.h"
 
 namespace n150_media {

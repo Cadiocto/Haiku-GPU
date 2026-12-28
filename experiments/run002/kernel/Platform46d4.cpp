@@ -837,11 +837,15 @@ bool peerHeld(uint64_t e,unsigned i)
 	MutexLocker guard(sLock);
 	return i && i==sPeer && canLend(e) && sPause.peersHeld(i);
 }
-bool resumePeer(uint64_t e,unsigned i)
+bool resumePeer(uint64_t e,unsigned i,const n150_media::VcsParkReturn* proof)
 {
 	MutexLocker guard(sLock);
 	if (!i || i!=sPeer || !canLend(e)) return false;
-	if (sPause.resume() && canLend(e)) { sPeer=0; return true; }
+	if (proof && (i!=2 || !sPause.rememberVcs(e,*proof))) return false;
+	if (sPause.resume() && canLend(e) && (!proof || sEngines.rememberVcs(e,*proof))) {
+		sPeer=0;
+		return true;
+	}
 	refuse(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
 	sPoison=true;
 	return false;

@@ -5,6 +5,9 @@
 #include "BcsDeviceState.h"
 #include "EngineTopology46d4.h"
 #include "NativeScanout.h"
+#ifdef N150_DESKTOP_SESSION
+#include "NativeVcsParkLease.h"
+#endif
 #include "TransitionClock.h"
 namespace n150_copy {
 // One cold boot only. Only the cold owner can reset BCS0. No display, PCI or DRHD writes.
@@ -21,6 +24,11 @@ public:
 	volatile uint32_t* peer(unsigned index);
 	bool peersHeld(unsigned index) const;
 	bool resume();
+	bool rememberVcs(uint64_t e,const n150_media::VcsParkReturn& proof) {
+		if (!proof.valid(e) || fVideo.epoch || (fEpoch && e!=fEpoch)) return false;
+		fVideo=proof;
+		return true;
+	}
 #endif
 	const BcsOriginal& baseline() const { return fImage; }
 	bool request(uint64_t e,const LegacyEntry& entry,bool (*admit)(uint64_t)) {
@@ -41,6 +49,7 @@ private:
 	Page fPages[12]{};
 #ifdef N150_DESKTOP_SESSION
 	BcsPause fPause{};
+	n150_media::VcsParkReturn fVideo{};
 #endif
 	TransitionClock fClock{};
 	unsigned fCount=0;

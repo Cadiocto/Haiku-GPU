@@ -5,11 +5,30 @@ cd "$(dirname "$0")/../.."
 d=experiments/run002
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -g -fsanitize="${SANITIZE:-undefined}" \
- -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie -Itests/run002-vcs-owner -Itests/run002-mock -I"$d" -DN150_DESKTOP_SESSION -I"$d/boot" -I"$d/owner" \
- -I"$d/kernel" -I"$d/render" -I"$d/media" -Itests/run002-buffer-lab -Itests/run002-tiled \
- -DB_MODULE_INIT=1 -DB_MODULE_UNINIT=2 -DB_KEEP_LOADED=1 \
+flags=(-std=c++17 -Wall -Wextra -Werror -O2 -Itests/run002-vcs-owner -Itests/run002-mock
+ -I"$d" -DN150_DESKTOP_SESSION -I"$d/boot" -I"$d/owner" -I"$d/kernel" -I"$d/render" -I"$d/media"
+ -Itests/run002-buffer-lab -Itests/run002-tiled -DB_MODULE_INIT=1 -DB_MODULE_UNINIT=2 -DB_KEEP_LOADED=1)
+# The in-kernel picture must compile separately from the fd session,
+# including with the host's reduced freestanding C library headers.
+"${CXX:-g++}" "${flags[@]}" -ffreestanding -fno-exceptions -fno-rtti -mno-red-zone \
+ -Wframe-larger-than=768 -DN150_DESKTOP_VCS -x c++ -c -o "$tmp/picture.o" - <<'CPP'
+#include "NativeVcsPicture.h"
+extern "C" status_t test_picture(uint64_t e,uint32_t serial,uint32_t& y,uint32_t& uv)
+{
+	return n150_media::runVcsPicture(e,serial,y,uv);
+}
+CPP
+nm -u "$tmp/picture.o" > "$tmp/symbols"
+if grep -E 'user_memcpy|get_module|put_module|malloc|free' "$tmp/symbols"; then
+    echo 'Unexpected user copy, extra owner or C heap dependency in direct IDR object' >&2
+    exit 1
+fi
+echo 'PASS freestanding kernel IDR object, no user copy or module lookup'
+"${CXX:-g++}" "${flags[@]}" -g -fsanitize="${SANITIZE:-undefined}" \
+ -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie \
  tests/run002-vcs-owner/main.cpp "$d/kernel/"{NativeVtdImage,NativeVcsEngine,NativeCache}.cpp -o "$tmp/test"
 "$tmp/test"
 for scenario in 1 2 3 4 5 6 7 8; do "$tmp/test" "$scenario"; done
 echo 'PASS VD0 close scenarios=8 no-LOAD, drift, revoked lease, pin refusal, release failure VCS=NOT_RUN'
+for scenario in {9..23}; do "$tmp/test" "$scenario"; done
+echo 'PASS kernel IDR scenarios=15 Work=retained WAIT=bounded CPU_TileY=fixture Y=6912 UV=3456 unbind=checked VCS=NOT_RUN'
