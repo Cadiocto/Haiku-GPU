@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-AA · Сверка IDR и исправление старой поставки
+
+До исправления ошибка NativeRenderDriver.cpp:12 RenderMediaSession.h missing. После исправления ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-vcs-owner/check.sh, подготовка Live и host VLD rc=0. Команды для проверки пары syslog и ответа утилиты в media/libva/RENKU-VLD.md. №125 по-прежнему на этапе checkout.
+
+База [2b6cfe46](https://github.com/Cadiocto/Haiku-GPU/commit/2b6cfe46cc6906030847eb8b4649b6af16c59af9), дерево `6aeca5b667062f223160da37e3c28be63ba9a09f`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-Z · Переход Iris на следующий буфер
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh $I/libdrm/include/drm $T/iris-ref rc=0. Добавлен немедленный второй EXECBUFFER2. Чистое дерево 0d1c15e1 передано в длительный повтор квалификации. №125 52365861034 пока остаётся на Checkout pinned reference system.

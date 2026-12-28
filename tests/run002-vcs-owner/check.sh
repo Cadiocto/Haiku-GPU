@@ -32,3 +32,5 @@ for scenario in 1 2 3 4 5 6 7 8; do "$tmp/test" "$scenario"; done
 echo 'PASS VD0 close scenarios=8 no-LOAD, drift, revoked lease, pin refusal, release failure VCS=NOT_RUN'
 for scenario in {9..23}; do "$tmp/test" "$scenario"; done
 echo 'PASS kernel IDR scenarios=15 Work=retained WAIT=bounded CPU_TileY=fixture Y=6912 UV=3456 unbind=checked VCS=NOT_RUN'
+python3 -B tests/run002-vcs-owner/receipt.py
+python3 -B tests/run002-vcs-owner/legacy.py
