@@ -1,0 +1,1 @@
+media16-test: m2-media/tests/run002_va_playback.cpp:180: run(bool)::<lambda(auto:1&, auto:2)> [with auto:1 = unsigned int; auto:2 = unsigned int]: Assertion `!p.configure(slots,matrix,pool) && av_buffer_get_ref_count(pool)==nRefs' failed.

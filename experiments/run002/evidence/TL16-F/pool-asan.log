@@ -1,0 +1,5 @@
+PASS 9 VLD profiles/depth combinations, codec masks, size bounds, 12 VA fault scenarios each
+PASS NV12 VA id=0 probes=32 maps=6 unmaps=6 images_destroyed=10
+PASS P010 VA id=73 probes=32 maps=6 unmaps=6 images_destroyed=10
+PASS two VA displays id=0 seek pending, old frame rejected, restart PTS=0
+PASS FFmpeg VAAPI + libva dispatch, synthetic driver, no device or hardware decode

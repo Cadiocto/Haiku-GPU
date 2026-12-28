@@ -1,0 +1,3 @@
+PASS 18 gate cases: profile, mask, depth, bounds, thread, ownership, config cleanup failure, retries
+streams: tests/run002_va_streams.cpp:128: Driver::Driver(VAProfile, bool)::<lambda(VADriverContextP, VAConfigID, int, int, int, VASurfaceID*, int, VAContextID*)>: Assertion `n>1 && unsigned(n)==f.allocated' failed.
+tmp/media16-streams.sh: line 45:    41 Aborted                 ./streams clip.mkv "$codec" "$bits"

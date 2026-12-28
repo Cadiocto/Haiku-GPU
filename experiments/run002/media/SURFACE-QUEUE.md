@@ -397,3 +397,41 @@ git archive 91520a3bfbbbc1c817cd31cc2e864ec1a26c94ab | tar -xf - -C "$d"
 p=experiments/run002/evidence/TL15-COMPONENTS
 (cd "$d" && bash "$p/check.sh" | diff -u "$p/host.log" -)
 ```
+
+## TL16 · Fixed decode pools and stream changes
+
+A fixed pool must expose distinct VA IDs and the same FFmpeg owner, device,
+display, coded size, formats and list of targets from registration through
+retirement. ID zero is valid on multiple displays. The serialized worker
+copies the ID list once at registration and checks it on submission and on
+every sync attempt. A change while pending prevents polling the wrong display
+and keeps the frame referenced. After restoration the original owner must
+still confirm retirement. The worker discards that frame. A permanent loss
+of the owner still requires recovery outside this worker.
+
+FFmpeg 6.1.5 remains the native baseline. In an additional Linux build,
+FFmpeg 7.1.6 with VA-API 1.x requested a dynamic pool with zero initial
+targets. For libavcodec 61 and newer the format callback now requests
+the FFmpeg frame parameters and initializes a fixed pool. For dynamic
+defaults it reserves four working surfaces and eight VP9 or sixteen
+H.264, HEVC or AV1 references, plus requested extra surfaces. The single
+decoder thread restriction is unchanged.
+
+Run the additional compatibility check from the repository root with
+Linux FFmpeg 7.1.6 libraries, matching headers, libva 2.22, and the same
+RenkuOS source revision as the native build. The three plugin files may
+also come from a source export, verified individually by Git blob ID.
+
+```bash
+bash experiments/run002/media/test-va-streams.sh "$RENKU_SRC" "$VA" --host-ffmpeg7 "$FF7_HEADERS"
+```
+
+The test uses the real Matroska parser, patched packet methods, FFmpeg
+VA parameter generation, sync and transfer code with a synthetic VA
+driver. It checks every reused surface against the previous read and
+rejects stale frames after a seek between two distinct displays sharing
+the same numeric ID. The CPU metric covers the process during each
+16-frame loop including verification and drain. Timing and drops use
+a simulated presentation clock with one deliberate late frame per clip.
+Physical VCS output, audio clock drift and real-time playback remain
+unmeasured here.

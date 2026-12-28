@@ -1,0 +1,14 @@
+PASS 9 VLD profiles/depth combinations, codec masks, size bounds, 12 VA fault scenarios each
+PASS NV12 VA id=0 probes=32 maps=6 unmaps=6 images_destroyed=10
+PASS P010 VA id=73 probes=32 maps=6 unmaps=6 images_destroyed=10
+PASS two VA displays id=0 seek pending, old frame rejected, restart PTS=0
+PASS FFmpeg VAAPI + libva dispatch, synthetic driver, no device or hardware decode
+PASS 18 gate cases: profile, mask, depth, bounds, thread, ownership, config cleanup failure, retries
+PASS synthetic VA h264 NV12 VLD=16 slice_bytes=8190 reorder_edges=5 displayed=15 injected_late=1 surfaces=20/20 reuse=11 worker_us_p50=121 p95=654 direct=16 host_cpu_us=3081
+PASS synthetic VA hevc NV12 VLD=16 slice_bytes=6364 reorder_edges=10 displayed=15 injected_late=1 surfaces=20/20 reuse=10 worker_us_p50=105 p95=334 direct=16 host_cpu_us=2383
+PASS synthetic VA vp9 NV12 VLD=16 slice_bytes=10227 reorder_edges=0 displayed=15 injected_late=1 surfaces=12/12 reuse=12 worker_us_p50=127 p95=800 direct=16 host_cpu_us=3584
+PASS synthetic VA av1 NV12 VLD=16 slice_bytes=8255 reorder_edges=0 displayed=15 injected_late=1 surfaces=20/20 reuse=7 worker_us_p50=130 p95=687 direct=16 host_cpu_us=3465
+PASS synthetic VA hevc P010 VLD=16 slice_bytes=6024 reorder_edges=10 displayed=15 injected_late=1 surfaces=20/20 reuse=10 worker_us_p50=91 p95=332 direct=16 host_cpu_us=2301
+PASS synthetic VA vp9 P010 VLD=16 slice_bytes=10177 reorder_edges=0 displayed=15 injected_late=1 surfaces=12/12 reuse=12 worker_us_p50=97 p95=358 direct=16 host_cpu_us=2716
+PASS synthetic VA av1 P010 VLD=16 slice_bytes=8222 reorder_edges=0 displayed=15 injected_late=1 surfaces=20/20 reuse=7 worker_us_p50=88 p95=231 direct=16 host_cpu_us=2020
+PASS Gen12 VLD shape, 9 profile/depth cases x 17 scenarios = 153, libva synthetic dispatch, hardware=0

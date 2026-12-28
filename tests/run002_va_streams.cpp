@@ -14,6 +14,7 @@ extern "C" {
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 
 using namespace n150_media;
 using Timer=std::chrono::steady_clock;
@@ -28,7 +29,8 @@ struct Driver {
 	bool context=false, image=false, mapped=false, pending=false;
 	unsigned configs=0,probes=0,allocated=0,freed=0,issued=0,reads=0,waits=0;
 	unsigned bufferCount=0,rendered=0,sliceBytes=0,active=0;
-	struct Surface { bool live=false; unsigned tag=0; } surfaces[64]{};
+	unsigned reuse=0;
+	struct Surface { bool live=false; unsigned tag=0, read=0; } surfaces[64]{};
 	struct Buffer { VABufferType type{}; unsigned size=0; bool sent=false; } buffers[64]{};
 	uint8_t pixels[3*w*h]{};
 	unsigned fourcc() const { return ten ? VA_FOURCC_P010 : VA_FOURCC_NV12; }
@@ -148,7 +150,11 @@ struct Driver {
 		va.vaBeginPicture=[](VADriverContextP d,VAContextID id,VASurfaceID target) {
 			auto& f=get(d);
 			assert(f.context && id==37 && !f.active && !f.rendered);
-			f.surface(target);
+			// Every picture in these clips has one visible output. Never
+			// overwrite an outstanding picture, including reordered frames.
+			const auto& surface=f.surface(target);
+			assert(surface.read==surface.tag);
+			if (surface.read) ++f.reuse;
 			f.active=target;
 			return VA_STATUS_SUCCESS;
 		};
@@ -219,7 +225,10 @@ struct Driver {
 			unsigned height,VAImageID image) {
 			auto& f=get(d);
 			assert(f.image && !x && !y && width==w && height==h && image==71);
-			const auto tag=f.surface(id).tag;
+			auto& surface=f.surface(id);
+			const auto tag=surface.tag;
+			assert(tag && tag!=surface.read);
+			surface.read=tag;
 			for (unsigned i=0;i<w*h*3/2;++i) {
 				uint8_t v=i>=w*h ? 128 : ((i%w+3*(i/w)+tag)%17<8 ? 235 : 16);
 				if (f.ten) { f.pixels[2*i]=0; f.pixels[2*i+1]=v; }
@@ -403,6 +412,7 @@ static void stream(char* path,const char* codec,bool ten)
 	Output playback(*held);
 	unsigned shown=0,dropped=0,previous=0,reordered=0;
 	int64_t elapsed[frames]{};
+	const auto cpuStart=std::clock();
 	for (unsigned i=0;i<frames;++i) {
 		const auto start=Timer::now();
 		assert(decoder._DecodeNextVideoFrame()==B_OK);
@@ -458,6 +468,9 @@ static void stream(char* path,const char* codec,bool ten)
 		}
 	}
 	assert(decoder._DecodeNextVideoFrame()==B_LAST_BUFFER_ERROR);
+	const auto cpuEnd=std::clock();
+	assert(cpuStart!=std::clock_t(-1) && cpuEnd>=cpuStart);
+	const double cpuUs=1.e6*(cpuEnd-cpuStart)/CLOCKS_PER_SEC;
 	assert(decoder.fRun002VideoPump.draining && driver.issued==frames && driver.reads==frames
 		&& driver.probes==1 && driver.waits==2*frames && driver.sliceBytes);
 	if (mask==RENKU_N150_CODEC_H264 || mask==RENKU_N150_CODEC_HEVC) assert(reordered);
@@ -472,9 +485,11 @@ static void stream(char* path,const char* codec,bool ten)
 		&& !driver.bufferCount && !driver.mapped && !driver.image);
 	std::sort(elapsed,elapsed+frames);
 	printf("PASS synthetic VA %s %s VLD=%u slice_bytes=%u reorder_edges=%u displayed=%u "
-		"injected_late=%u surfaces=%u/%u worker_us_p50=%lld p95=%lld direct=%u\n",codec,
+		"injected_late=%u surfaces=%u/%u reuse=%u worker_us_p50=%lld p95=%lld direct=%u "
+		"host_cpu_us=%.0f\n",codec,
 		ten ? "P010" : "NV12",driver.issued,driver.sliceBytes,reordered,shown,dropped,
-		driver.freed,driver.allocated,(long long)elapsed[7],(long long)elapsed[15],driver.reads);
+		driver.freed,driver.allocated,driver.reuse,(long long)elapsed[7],(long long)elapsed[15],
+		driver.reads,cpuUs);
 }
 
 static VAStatus stuck(VADriverContextP,VAConfigID) { return VA_STATUS_ERROR_OPERATION_FAILED; }
@@ -521,8 +536,16 @@ static void gateControls()
 			assert(attach);
 			if(i==16) c->hwaccel_flags|=AV_HWACCEL_FLAG_ALLOW_PROFILE_MISMATCH;
 			if(i==17) {
+#if LIBAVCODEC_VERSION_MAJOR >= 61
+				assert(!avcodec_open2(c,c->codec,nullptr));
+				c->sw_pix_fmt=AV_PIX_FMT_YUV420P;
+#endif
 				assert(c->get_format(c,list)==AV_PIX_FMT_VAAPI);
 				assert(driver.probes==1);
+#if LIBAVCODEC_VERSION_MAJOR >= 61
+				assert(c->hw_frames_ctx && driver.allocated==20);
+				av_buffer_unref(&c->hw_frames_ctx);
+#endif
 			}
 			assert(c->get_format(c,list)==AV_PIX_FMT_NONE);
 			auto count=driver.probes;
@@ -534,7 +557,8 @@ static void gateControls()
 				assert(!gate.probe().advertised() && gate.probe().retained==VA_INVALID_ID);
 			}
 		}
-		assert(!driver.configs && !driver.context && !driver.issued && !driver.allocated);
+		assert(!driver.configs && !driver.context && !driver.issued && driver.allocated==driver.freed);
+		if (i!=17) assert(!driver.allocated);
 		avcodec_free_context(&c);
 	}
 	puts("PASS 18 gate cases: profile, mask, depth, bounds, thread, ownership, config cleanup failure, retries");
@@ -542,6 +566,8 @@ static void gateControls()
 
 int main(int argc,char** argv)
 {
+	assert(avutil_version()==LIBAVUTIL_VERSION_INT && avcodec_version()==LIBAVCODEC_VERSION_INT
+		&& avformat_version()==LIBAVFORMAT_VERSION_INT);
 	if (argc==1) { gateControls(); return 0; }
 	assert(argc==4);
 	packetCases();

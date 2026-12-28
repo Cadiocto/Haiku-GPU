@@ -133,8 +133,41 @@ private:
 		gate.fWidth=codec->coded_width;
 		gate.fHeight=codec->coded_height;
 		gate.fExpected=ten ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12;
+#if LIBAVCODEC_VERSION_MAJOR >= 61
+		// With VA-API 1.x FFmpeg 7 can select a dynamic pool with no
+		// enumerable target IDs. This worker admits only fixed pools.
+		// Reserve the same reference and working sets as FFmpeg 6.1.
+		if (!avcodec_is_open(codec) || !gate.preparePool(codec)) {
+			gate.fExpected=AV_PIX_FMT_NONE;
+			return AV_PIX_FMT_NONE;
+		}
+#endif
 		return AV_PIX_FMT_VAAPI;
 	}
+
+#if LIBAVCODEC_VERSION_MAJOR >= 61
+	bool preparePool(AVCodecContext* codec) const
+	{
+		const int reference=codec->codec_id==AV_CODEC_ID_VP9 ? 8 : 16;
+		const int extra=codec->extra_hw_frames>0 ? codec->extra_hw_frames : 0;
+		if (extra>INT_MAX-4-reference) return false;
+		AVBufferRef* pool=nullptr;
+		if (avcodec_get_hw_frames_parameters(codec,codec->hw_device_ctx,
+			AV_PIX_FMT_VAAPI,&pool)<0) return false;
+		auto* frames=reinterpret_cast<AVHWFramesContext*>(pool->data);
+		bool ok=frames->format==AV_PIX_FMT_VAAPI && frames->sw_format==fExpected
+			&& frames->width==fWidth && frames->height==fHeight
+			&& frames->initial_pool_size>=0 && frames->initial_pool_size<=INT_MAX-3;
+		if (ok) {
+			frames->initial_pool_size=frames->initial_pool_size
+				? frames->initial_pool_size+3 : reference+4+extra;
+			ok=av_hwframe_ctx_init(pool)>=0;
+		}
+		if (!ok) av_buffer_unref(&pool);
+		else codec->hw_frames_ctx=pool;
+		return ok;
+	}
+#endif
 
 	AVCodecContext* fOwner=nullptr;
 	uint32_t fCodecs=0;

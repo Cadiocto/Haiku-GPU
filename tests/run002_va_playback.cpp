@@ -171,6 +171,27 @@ static void run(bool ten)
 	slots[0].layout.p010=!ten;
 	assert(!p.configure(slots,matrix,pool));
 	slots[0].layout.p010=ten;
+	auto* va=static_cast<AVVAAPIFramesContext*>(ctx->hwctx);
+	auto* endpoint=static_cast<AVVAAPIDeviceContext*>(device->hwctx);
+	const auto nRefs=av_buffer_get_ref_count(pool);
+	auto malformed=[&](auto& field,auto bad) {
+		const auto good=field;
+		field=bad;
+		assert(!p.configure(slots,matrix,pool) && av_buffer_get_ref_count(pool)==nRefs);
+		field=good;
+	};
+	malformed(va->surface_ids[0],VA_INVALID_SURFACE);
+	malformed(va->nb_surfaces,0);
+	malformed(ctx->device_ref,nullptr);
+	malformed(ctx->device_ref->size,sizeof(AVHWDeviceContext)-1);
+	// Two VA targets cannot share the same ID in a fixed decoder pool.
+	auto* ids=va->surface_ids;
+	VASurfaceID duplicate[]={f.id(),f.id()};
+	va->surface_ids=duplicate;
+	ctx->initial_pool_size=va->nb_surfaces=2;
+	assert(!p.configure(slots,matrix,pool) && av_buffer_get_ref_count(pool)==nRefs);
+	ctx->initial_pool_size=va->nb_surfaces=1;
+	va->surface_ids=ids;
 	assert(p.configure(slots,matrix,pool) && !p.configure(slots,matrix,pool));
 	assert(!p.submit(-1,src) && !p.submit(0,nullptr));
 	auto reject=[&](auto& field,auto bad) {
@@ -191,6 +212,22 @@ static void run(bool ten)
 	reject(src->flags,AV_FRAME_FLAG_CORRUPT);
 	reject(src->flags,AV_FRAME_FLAG_DISCARD);
 	reject(src->hw_frames_ctx,dev);
+	reject(src->hw_frames_ctx->size,sizeof(AVHWFramesContext)-1);
+	reject(ctx->device_ref,nullptr);
+	reject(ctx->device_ref->size,sizeof(AVHWDeviceContext)-1);
+	reject(ctx->width,32);
+	reject(ctx->height,16);
+	reject(ctx->format,AV_PIX_FMT_NV12);
+	reject(ctx->sw_format,ten ? AV_PIX_FMT_NV12 : AV_PIX_FMT_P010LE);
+	reject(va->nb_surfaces,2);
+	reject(va->surface_ids,nullptr);
+	reject(va->surface_ids,&duplicate[0]);
+	Fixture foreign(ten);
+	reject(endpoint->display,&foreign.display);
+	const auto saved=src->data[3];
+	src->buf[0]->data=src->data[3]=reinterpret_cast<uint8_t*>(123);
+	reject(va->surface_ids[0],123);
+	src->buf[0]->data=src->data[3]=saved;
 	reject(src->data[3],reinterpret_cast<uint8_t*>(123));
 	auto* original=src->data[3];
 	for (uintptr_t invalid:{uintptr_t(123),uintptr_t(VA_INVALID_ID),uintptr_t(1)<<35}) {
@@ -210,6 +247,17 @@ static void run(bool ten)
 	};
 	enqueue(20);
 	assert(p.advance()==R::Pending && p.lastSync()==VA_STATUS_ERROR_TIMEDOUT);
+	// A seek during a lost display binding cannot release a still-busy
+	// surface or schedule download on another display with the same ID.
+	const auto waits=f.probes;
+	endpoint->display=&foreign.display;
+	assert(p.advance()==R::SyncError && p.lastSync()==VA_STATUS_ERROR_INVALID_SURFACE);
+	p.seek();
+	assert(!p.close(detach) && held->hw_frames_ctx && f.probes==waits && !foreign.probes);
+	endpoint->display=&f.display;
+	va->surface_ids[0]=VA_INVALID_SURFACE;
+	assert(p.advance()==R::SyncError && held->hw_frames_ctx && f.probes==waits);
+	va->surface_ids[0]=f.id();
 	assert(!p.close(detach) && p.advance()==R::Pending);
 	p.seek();
 	assert(p.advance()==R::Pending && f.syncs==0 && f.reads==0);
@@ -276,6 +324,18 @@ static void run(bool ten)
 	assert(p.close(detach));
 	assert(p.configure(slots,matrix,pool) && p.close(detach));
 	assert(f.maps==f.unmaps && f.destroys==5);
+	// Recheck after a timeout even when no seek has been requested.
+	assert(p.configure(slots,matrix,pool));
+	enqueue(100);
+	f.status=VA_STATUS_ERROR_TIMEDOUT;
+	assert(p.advance()==R::Pending);
+	const auto before=f.probes;
+	f.status=VA_STATUS_SUCCESS;
+	ctx->height=16;
+	assert(p.advance()==R::SyncError && !p.close(detach) && f.probes==before);
+	ctx->height=8;
+	assert(p.advance()==R::Discarded && f.probes==before+1 && f.destroys==5);
+	assert(p.close(detach));
 
 	// Match the entire coded allocation in a queue slot with distinct
 	// pitches, leading, interplane and trailing padding. No temporary
@@ -335,6 +395,62 @@ static void run(bool ten)
 	assert(!f.acquired && f.maps==f.unmaps && f.destroys==10);
 	std::printf("PASS %s VA id=%u probes=%u maps=%u unmaps=%u images_destroyed=%u\n",
 		ten ? "P010" : "NV12",f.id(),f.probes,f.maps,f.unmaps,f.destroys);
+}
+
+// Two live VA displays can legitimately assign the same ID. Switch streams
+// while the old producer is busy and verify that no stale reference crosses.
+static void switchStreams()
+{
+	Fixture first(false),second(false);
+	auto source=[](Fixture& owner) {
+		auto* dev=av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_VAAPI);
+		assert(dev);
+		auto* device=reinterpret_cast<AVHWDeviceContext*>(dev->data);
+		static_cast<AVVAAPIDeviceContext*>(device->hwctx)->display=&owner.display;
+		assert(av_hwdevice_ctx_init(dev)==0);
+		auto* pool=av_hwframe_ctx_alloc(dev);
+		av_buffer_unref(&dev);
+		assert(pool);
+		auto* frames=reinterpret_cast<AVHWFramesContext*>(pool->data);
+		frames->format=AV_PIX_FMT_VAAPI;
+		frames->sw_format=AV_PIX_FMT_NV12;
+		frames->width=16;
+		frames->height=8;
+		frames->initial_pool_size=1;
+		auto* src=av_frame_alloc();
+		assert(src && av_hwframe_ctx_init(pool)==0 && av_hwframe_get_buffer(pool,src,0)==0);
+		av_buffer_unref(&pool);
+		src->color_range=AVCOL_RANGE_MPEG;
+		src->color_trc=AVCOL_TRC_BT709;
+		src->colorspace=AVCOL_SPC_BT709;
+		return src;
+	};
+	auto* a=source(first);
+	auto* b=source(second);
+	auto* held=av_frame_alloc();
+	assert(held && a->data[3]==b->data[3]);
+	uint8_t storage[192]{};
+	LinearStorage slots[]={{storage,sizeof(storage),{192,0,128,16,8,16,16,false}}};
+	Player p(*held);
+	const auto matrix=SdrMatrix::Limited709;
+	auto detach=[](Player::Bitmap) { return true; };
+	assert(p.configure(slots,matrix,a->hw_frames_ctx) && p.submit(50000,a));
+	assert(p.advance()==R::Pending);
+	p.seek();
+	assert(!p.close(detach) && !p.configure(slots,matrix,b->hw_frames_ctx));
+	first.status=VA_STATUS_SUCCESS;
+	assert(p.advance()==R::Discarded && p.close(detach) && !first.reads);
+	assert(p.configure(slots,matrix,b->hw_frames_ctx));
+	assert(!p.submit(0,a) && p.submit(0,b));
+	second.status=VA_STATUS_SUCCESS;
+	assert(p.advance()==R::Queued && p.lastTransfer()==T::Direct);
+	assert(first.probes==2 && !first.reads && second.probes==1 && second.reads==1);
+	assert(p.close(detach));
+	av_frame_free(&held);
+	av_frame_free(&a);
+	av_frame_free(&b);
+	assert(!first.acquired && !second.acquired);
+	std::puts("PASS two VA displays id=0 seek pending, old frame rejected, restart PTS=0");
 }
 
 static void profiles()
@@ -443,5 +559,6 @@ int main()
 	profiles();
 	run(false);
 	run(true);
+	switchStreams();
 	std::puts("PASS FFmpeg VAAPI + libva dispatch, synthetic driver, no device or hardware decode");
 }
