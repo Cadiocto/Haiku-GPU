@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <vector>
@@ -87,8 +88,24 @@ static void report(const char* label,unsigned angle,unsigned pad,const std::vect
 		U(move[15]),U(rotate[15]),U(total[15]),U(total[30]),U(total[31]),100.0*cpu/wall);
 }
 
+static void paired(const std::vector<Sample>& a,const std::vector<Sample>& b)
+{
+	std::vector<int64_t> delta;
+	unsigned wins=0;
+	for (size_t i=1;i<a.size();++i) {
+		const int64_t old=a[i].move+a[i].rotate;
+		const int64_t current=b[i].move+b[i].rotate;
+		assert(old>0 && current>0);
+		wins+=current<old;
+		delta.push_back((current-old)*10000/old);
+	}
+	std::sort(delta.begin(),delta.end());
+	printf("PAIRED unseen=32 faster=%u median_delta_pct=%.2f\n",wins,delta[15]/100.0);
+}
+
 int main()
 {
+	const bool unseen=std::getenv("DOPT_FIRST")!=nullptr;
 	for (unsigned pad:{0u,11u}) for (unsigned angle:{90u,270u}) {
 		const unsigned pitch=4*W+pad,phase=pad ? 3:0;
 		const size_t length=pitch*H;
@@ -102,8 +119,22 @@ int main()
 		memcpy(newBack.data,logical.data,length);
 		std::vector<Sample> old,newer;
 		for (unsigned n=0;n<=32;++n) {
+			// Start each measured shift from distinct values, with no
+			// previous display or queue feedback. Balance initialization
+			// order independently of call order and direction.
+			if (n && unseen) {
+				for (unsigned y=0;y<H;++y) for (unsigned x=0;x<W;++x) {
+					const auto v=0x80000000u|(n<<22)|(y*W+x);
+					memcpy(logical.data+y*pitch+4*x,&v,4);
+				}
+				auto reset=[&](Buffer& b) { memcpy(b.data,logical.data,length); };
+				if (n&4) { reset(oldBack); reset(newBack); }
+				else { reset(newBack); reset(oldBack); }
+			}
+			// In the unseen series flip the high byte on the third move.
+			// Changing a low coordinate bit could duplicate a source pixel.
 			if (n==3) for (auto off:{0u,37*pitch+133*4,(H-2)*pitch+(W-2)*4})
-				for (auto* p:{logical.data,oldBack.data,newBack.data}) p[off]^=0x40;
+				for (auto* p:{logical.data,oldBack.data,newBack.data}) p[off+(unseen ? 3:0)]^=0x40;
 			// Alternate the order independently of scroll direction.
 			auto first=[&] { old.push_back(before(oldBack.data,oldFront.data,pitch,angle,n)); };
 			auto second=[&] { newer.push_back(after(newBack.data,newFront.data,pitch,angle,n)); };
@@ -123,6 +154,7 @@ int main()
 		}
 		report("before",angle,pad,old);
 		report("after",angle,pad,newer);
+		if (unseen) paired(old,newer);
 	}
 	puts("PASS both implementations, all bytes including pitch, holes and 64 byte guards");
 }

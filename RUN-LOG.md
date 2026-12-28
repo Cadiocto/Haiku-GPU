@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-DOPT · Поворот прокрутки без лишней копии выровненных строк
+
+Проверка 1919×1199 на Linux EPYC, DOPT_FIRST=1 bash tests/run002-m2-desktop/compare-scroll.sh OLD_APP, rc=0. В 182/192 парах время сократилось. При 90° в одной серии p95 вырос с 4,161 до 6,885 мс. bash tests/run002-tiled/check.sh прошёл 3840 комбинаций 90° и 270° с одним барьером, rc=0.
+
+[Материалы](experiments/run002/evidence/TL17-DOPT/) · [Родитель 314aea39](https://github.com/Cadiocto/Haiku-GPU/commit/314aea39231e1c430dbb0bfb5957dde9a4a615da)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-BH · Программы проверки поверхностей, IPC и выбора Iris
 
 В архиве №18 проверены три ELF. test_probes.py дал rc=0, 10 подмен отклонены. integration/check-host.sh с UBSan подтвердил ноль запросов из проверки поверхностей в двух режимах. 19 проверок VA и оба режима заголовков прошли, подробные команды в материалах.

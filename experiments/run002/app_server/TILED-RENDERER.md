@@ -361,3 +361,17 @@ ScreenDamage uses an 8 KiB tile with a specialized SSE2 transpose for
 complete 8 by 256 regions and the existing helper for edges. Front stores
 and their final fence are unchanged. See [the paired comparison and
 limitations](../evidence/TL17-BD/README-RU.md).
+
+## TL17-DOPT. Stream aligned quarter turns from SSE2 registers
+
+For a complete group of eight output rows, at least 256 pixels per row
+and a pixel-aligned front address, ScreenDamage writes the interior
+directly from the transposed registers. It finishes four output rows
+per block before starting four more. Only full 64-byte lines within
+the exact damage are eligible. Partial edges still use the tile.
+The fixed 4800-byte front pitch and the single final fence remain
+mandatory. All other layouts keep the previous staging path.
+
+Large synchronous scrolls still use overlap-safe CPU moves. No new
+GPU submission or device probe occurs. See [measurements on first-use
+images and limitations](../evidence/TL17-DOPT/README-RU.md).

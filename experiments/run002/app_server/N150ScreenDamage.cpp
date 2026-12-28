@@ -90,31 +90,52 @@ struct ScreenDamage::Data {
 		return true;
 	}
 #if defined(__SSE2__)
-	// Eight adjacent source pixels per row. Consume both four-pixel
-	// halves before moving to the next four source lines. For 270 degrees
-	// load from the left edge and reverse *output rows*, avoiding shuffles.
+	// A 4x4 transpose. For 270 degrees load from the left edge and
+	// reverse the output rows. Only the aligned full-line path streams.
+	template<bool clockwise,bool direct>
+	static inline void quad(const uint8_t* src,ptrdiff_t colStep,uint8_t* out,
+		unsigned r,unsigned c) {
+		const auto* s=src+ptrdiff_t(c)*colStep+4*r;
+		const auto load=[&](unsigned i) {
+			return _mm_loadu_si128(reinterpret_cast<const __m128i*>(s+ptrdiff_t(i)*colStep));
+		};
+		const auto a=load(0),b=load(1),d=load(2),e=load(3);
+		const auto l0=_mm_unpacklo_epi32(a,b),h0=_mm_unpackhi_epi32(a,b);
+		const auto l1=_mm_unpacklo_epi32(d,e),h1=_mm_unpackhi_epi32(d,e);
+		const auto store=[&](__m128i v,unsigned i) {
+			const auto y=clockwise ? r+i:kRows-1-r-i;
+			const auto pitch=direct ? kHeight:kCols;
+			auto* dst=reinterpret_cast<__m128i*>(out+4*(y*pitch+c));
+			if (direct) _mm_stream_si128(dst,v);
+			else _mm_storeu_si128(dst,v);
+		};
+		store(_mm_unpacklo_epi64(l0,l1),0);
+		store(_mm_unpackhi_epi64(l0,l1),1);
+		store(_mm_unpacklo_epi64(h0,h1),2);
+		store(_mm_unpackhi_epi64(h0,h1),3);
+	}
+
 	template<bool clockwise>
 	static void transpose(const uint8_t* src,ptrdiff_t colStep,uint32_t* out) {
 		static_assert(kRows==8 && kCols==256,"whole 8x256 tile");
 		if (!clockwise) src-=4*(kRows-1);
-		for (unsigned c=0;c<kCols;c+=4) {
-			for (unsigned r=0;r<kRows;r+=4) {
-				const auto* s=src+ptrdiff_t(c)*colStep+4*r;
-				const auto load=[&](unsigned i) {
-					return _mm_loadu_si128(reinterpret_cast<const __m128i*>(s+ptrdiff_t(i)*colStep));
-				};
-				const auto a=load(0),b=load(1),d=load(2),e=load(3);
-				const auto l0=_mm_unpacklo_epi32(a,b),h0=_mm_unpackhi_epi32(a,b);
-				const auto l1=_mm_unpacklo_epi32(d,e),h1=_mm_unpackhi_epi32(d,e);
-				const auto store=[&](__m128i v,unsigned i) {
-					const auto y=clockwise ? r+i:kRows-1-r-i;
-					_mm_storeu_si128(reinterpret_cast<__m128i*>(out+y*kCols+c),v);
-				};
-				store(_mm_unpacklo_epi64(l0,l1),0);
-				store(_mm_unpackhi_epi64(l0,l1),1);
-				store(_mm_unpacklo_epi64(h0,h1),2);
-				store(_mm_unpackhi_epi64(h0,h1),3);
-			}
+		for (unsigned c=0;c<kCols;c+=4)
+			for (unsigned r=0;r<kRows;r+=4)
+				quad<clockwise,false>(src,colStep,reinterpret_cast<uint8_t*>(out),r,c);
+	}
+
+	// supported() requires exactly 1200 pixels per front row. Complete
+	// four adjacent rows before starting four more write-combining streams.
+	// Keep the single publication fence in finishFront() after all rectangles.
+	template<bool clockwise>
+	static void streamRows(const uint8_t* src,ptrdiff_t colStep,uint8_t* dst,uint32_t span) {
+		static_assert(kHeight%16==0 && kCols%16==0,"whole cache lines");
+		if (!clockwise) src-=4*(kRows-1);
+		for (uint32_t k=0;k<span;k+=kCols) {
+			const auto end=std::min(span,k+kCols);
+			for (unsigned r=0;r<kRows;r+=4)
+				for (uint32_t c=k;c<end;c+=4)
+					quad<clockwise,true>(src,colStep,dst,r,c);
 		}
 	}
 #endif
@@ -133,6 +154,30 @@ struct ScreenDamage::Data {
 		const uint32_t first=kCols-((base&3) ? 0u:uint32_t((base>>2)&15));
 		for (uint32_t r=0;r<x1-x0;r+=kRows) {
 			const uint32_t rows=std::min(kRows,x1-x0-r);
+#if defined(__SSE2__)
+			if (rows==kRows && y1-y0>=kCols && !(base&3)) {
+				// Only the interior consists of full aligned cache lines.
+				// Stage both edges normally. Never expand damage or touch
+				// a neighboring window, even by one pixel.
+				const uint32_t prefix=((64-(base&63))&63)/4;
+				const uint32_t span=(y1-y0-prefix)&~15u;
+				const auto* line=origin+ptrdiff_t(r)*rowStep;
+				auto* target=dst.pixels+size_t(dy+r)*dst.pitch+dx*4;
+				const auto edge=[&](uint32_t offset,uint32_t count) {
+					if (!count) return;
+					Run002StageQuarterTurn(line+ptrdiff_t(offset)*colStep,
+						colStep,rowStep,count,kRows,tile,kCols);
+					for (uint32_t i=0;i<kRows;++i)
+						Run002StoreFrontRow(target+size_t(i)*dst.pitch+offset*4,tile+i*kCols,count);
+				};
+				edge(0,prefix);
+				const auto* src0=line+ptrdiff_t(prefix)*colStep;
+				if (clockwise) streamRows<true>(src0,colStep,target+prefix*4,span);
+				else streamRows<false>(src0,colStep,target+prefix*4,span);
+				edge(prefix+span,y1-y0-prefix-span);
+				continue;
+			}
+#endif
 			for (uint32_t c=0;c<y1-y0;) {
 				const uint32_t cols=!c && y1-y0>kCols ? first:std::min(kCols,y1-y0-c);
 				const auto* src0=origin+ptrdiff_t(c)*colStep+ptrdiff_t(r)*rowStep;

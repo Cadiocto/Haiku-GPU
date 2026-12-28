@@ -1,0 +1,60 @@
+Linux x86_64 / GCC 14.2 / RAM only / physical GPU and panel NOT RUN
+--- ASan and UBSan, leak detection disabled, direct front ordering, unique-image comparison rc=0 ---
+PASS aligned front stores, 3840 clips, all 64 phases, 90/270, exactly one fence, guards
+PASS TL14 host front order 90/270, one fence per nonempty disjoint or union batch, small rows, streaming stores, retained cursor and deferral
+PASS both implementations, all bytes including pitch, holes and 64 byte guards
+--- run002-tiled/check.sh rc=0 selected lines ---
+PASS TL14 host scroll 81 shifts, 441 lost acknowledgements, 1962 model loads, exact pixels and padding, no full snapshot or replay, alias allocation failure atomic
+PASS TL14 host model rotation=90 frames=40 + 1 lost ACK, clipped Fill/Copy, cursor hole and exact full buffers, draw_to_front_us p50=1799 p95=1969 front_only_us p50=63 p95=84 (no GPU or vblank)
+PASS TL14 host model rotation=270 frames=40 + 1 lost ACK, clipped Fill/Copy, cursor hole and exact full buffers, draw_to_front_us p50=994 p95=1301 front_only_us p50=28 p95=47 (no GPU or vblank)
+PASS TL12 lost Copy acknowledgement, no read or retry, 9 exact CPU scrolls
+PASS TL10 offscreen copy, 8 clipping/overlap cases, 5 atomic CPU fallbacks
+PASS TL09 M2 render-v1 -> native driver -> CopyJob, 2046 simulated loads, CPU fallback, clipping, overlap, two clients and close
+PASS aligned front stores, 3840 clips, all 64 phases, 90/270, exactly one fence, guards
+PASS TL14 host front order 90/270, one fence per nonempty disjoint or union batch, small rows, streaming stores, retained cursor and deferral
+PASS TL12 moving window CPU rotation=90 frames=48 exact=48 pitch=4800 union_us_p50=567 p95=873 disjoint_us_p50=491 p95=764 over_16667us=0 (host RAM, presentation copy only)
+PASS TL12 moving window CPU rotation=270 frames=48 exact=48 pitch=4800 union_us_p50=592 p95=834 disjoint_us_p50=539 p95=790 over_16667us=0 (host RAM, presentation copy only)
+PASS TL11 host RAM 2 threads rotation=90 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=957 p95=21314 draw_plus_present_cpu_us_p50=767 p95=12593 over_16667us=3 (unpaced, no retrace)
+PASS TL11 host RAM 2 threads rotation=270 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=499 p95=6849 draw_plus_present_cpu_us_p50=498 p95=6849 over_16667us=0 (unpaced, no retrace)
+PASS TL12 moving window CPU rotation=90 frames=48 exact=48 pitch=4800 union_us_p50=1147 p95=1590 disjoint_us_p50=1046 p95=1485 over_16667us=0 (host RAM, presentation copy only)
+PASS TL12 moving window CPU rotation=270 frames=48 exact=48 pitch=4800 union_us_p50=1289 p95=1804 disjoint_us_p50=1216 p95=1755 over_16667us=0 (host RAM, presentation copy only)
+PASS TL11 host RAM 2 threads rotation=90 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=593 p95=16333 draw_plus_present_cpu_us_p50=589 p95=16137 over_16667us=2 (unpaced, no retrace)
+PASS TL11 host RAM 2 threads rotation=270 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=579 p95=16464 draw_plus_present_cpu_us_p50=569 p95=16465 over_16667us=2 (unpaced, no retrace)
+--- checked staged app_server, run002-m2-desktop rc=0 selected lines ---
+PASS byte-identical CopyRect and TryDesktopBlt on staged RenkuOS pin
+PASS pinned Compositor::_Run, _WaitForFrame, ReportDesktopTraffic, 240 fixture frames, two mode samples, 160 deferred presents, 80 direct updates
+WIRED cold model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1460117 rotate_ns=4898158 cpu_pct=99.69
+WIRED return model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1249800 rotate_ns=2637879 cpu_pct=99.72
+WIRED sparse model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1369710 rotate_ns=4278787 cpu_pct=99.78
+WIRED stripe_sparse model=1 angle=90 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=3 cpu_px=1916 cached_px=1916 move_ns=223886 rotate_ns=78268 cpu_pct=97.85
+CLIP angle=90 unchanged=1 stationary_blt=0 verified_px=0 missing_source_valid=0 missing_dest_valid=0
+WIRED cold model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1238343 rotate_ns=10242858 cpu_pct=99.96
+WIRED return model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=16912412 rotate_ns=33997772 cpu_pct=99.96
+WIRED sparse model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1323916 rotate_ns=2596486 cpu_pct=99.78
+WIRED stripe_sparse model=1 angle=270 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=3 cpu_px=1916 cached_px=1916 move_ns=188423 rotate_ns=648115 cpu_pct=99.19
+CLIP angle=270 unchanged=1 stationary_blt=0 verified_px=0 missing_source_valid=0 missing_dest_valid=0
+PASS DrawingEngine + AccelerantHWInterface, 10 verified model BLTs and 6 CPU replicas, stale/incomplete frames held, 90/270 cursor hole, full-buffer comparison
+PASS sync 129x65 overlapping Copy 9 -> 5 LOAD, all 5 lost replies, no replay
+PASS prepared scroll, stale/moving/cancelled/lost-reply held, no caller write or retry
+PASS wired stripe lost reply, unchanged back/front, no replay, 90/270
+PASS overlap angle=90 1024x2 offsets +4,-4,+4 fresh 2048,3,0 cached 0,2045,2048, failed sparse ack leaves all bytes intact
+PASS overlap angle=270 1024x2 offsets +4,-4,+4 fresh 2048,3,0 cached 0,2045,2048, failed sparse ack leaves all bytes intact
+--- run002-m2/check.sh --desktop rc=0 ---
+M2 ioctl=13459 upload=22896640 download=24788992 attempted=1783 failed=0
+M2 Linux wall ns, successes only, model, synchronous ioctl incl CPU device simulation. clock_pair_p50=30 cold=112406218 repeated=1782 p50=4800255 p95=7550118 p99=16720903 max=139293318
+M2 client=0 close=0 tick=59519
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=7132 loads=1783 published=1783 copy=1235 fill=548 pte=7/7 released=1 picture=1 dma=3
+M2 cleanup=0 stage=0
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+PASS M2 Linux model --desktop runs=1
+--- app_server adapter, routes, live inputs rc=0 ---
+PASS TL13 failed rotated present preserves frame and cursor damage for retry
+PASS TL12 patched caller and consumer, 90/270 cursor hole, pending damage, stale/empty/direct cursor held, mismatched layout, lock failure, 3 stock routes (host)
+PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract
+PASS: BitmapDrawingEngine offscreen copy route and CPU fallback
+PASS desktop_routes, linked Linux DSO and 4 detached callees rejected
+PASS Linux flat staging 4 units, service v3, render stack frame=360 chain=1232
+PASS desktop manifest preserved, media inputs staged, duplicate and two drifts refused
+LIVE_RENDER=single boot owner, service v3, exclusive M2, desktop CPU fallback
+PASS single service, one binding, stale client, four shared headers and duplicates refused

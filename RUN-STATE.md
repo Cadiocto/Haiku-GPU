@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-DOPT · Поворот прокрутки без лишней копии выровненных строк
+
+Повторить bash tests/run002-tiled/check.sh и проверку нативного app_server в Live. Отдельно измерить записи в реальный framebuffer после разрешения.
+
+[Материалы](experiments/run002/evidence/TL17-DOPT/) · [Родитель 314aea39](https://github.com/Cadiocto/Haiku-GPU/commit/314aea39231e1c430dbb0bfb5957dde9a4a615da)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-BH · Программы проверки поверхностей, IPC и выбора Iris
 
 Далее запускать в дополнительной копии QEMU и сравнивать с неизменённой гостевой системой. Локально bash experiments/run002/integration/check-host.sh.

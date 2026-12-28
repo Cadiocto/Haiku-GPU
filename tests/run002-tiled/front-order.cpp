@@ -8,7 +8,22 @@
 
 namespace {
 using Queue=n150_render::DesktopQueue;
-unsigned pending=0,ordered=0,fences=0;
+unsigned pending=0,ordered=0,fences=0,direct=0;
+uintptr_t streamBase=0;
+unsigned streamCols=0,streamRows=0;
+bool seen[16][300];
+
+void stream(__m128i* address,__m128i value)
+{
+	const uintptr_t p=uintptr_t(address);
+	assert(streamBase && !(streamBase&63) && !(p&15) && p>=streamBase);
+	const auto row=(p-streamBase)/4800,word=(p-streamBase)%4800/16;
+	assert(row<streamRows && word<streamCols/4 && !seen[row][word]);
+	seen[row][word]=true;
+	direct+=4;
+	pending+=4;
+	_mm_stream_si128(address,value);
+}
 const Queue::Receipt* receipt=nullptr;
 
 bool storeRow(uint8_t* dst,const uint32_t* src,unsigned columns)
@@ -27,17 +42,80 @@ void finishRows(bool needed)
 }
 }
 
+// Only direct stores in N150ScreenDamage.cpp are interposed here.
+// The row helper above was already compiled from the unmodified header.
+#define _mm_stream_si128 stream
 #define Run002StoreFrontRow storeRow
 #define Run002FinishFrontTile finishRows
 #include "N150ScreenDamage.cpp"
+#undef _mm_stream_si128
 #undef Run002StoreFrontRow
 #undef Run002FinishFrontTile
+
+static void checkDirect()
+{
+	using namespace n150_render;
+	// Use a non-pixel source address and pitch, with unique values.
+	constexpr unsigned pitch=4*1920+7;
+	std::vector<uint8_t> input(1200*pitch+3,0xbc);
+	const Surface src{input.data()+3,1200*pitch,1920,1200,pitch};
+	for (unsigned j=0;j<1200;++j) for (unsigned i=0;i<1920;++i) {
+		uint32_t pixel=j*1920+i;
+		memcpy(src.pixels+j*pitch+i*4,&pixel,4);
+	}
+	std::vector<uint8_t> bytes(4*1920*1200+128);
+	auto* aligned=bytes.data()+((64-(uintptr_t(bytes.data())&63))&63);
+	Queue q;
+	Queue::Receipt out{};
+	receipt=&out;
+	uint64_t generation=0;
+	for (unsigned angle:{90,270}) for (unsigned phase=0;phase<64;++phase)
+	for (unsigned width:{7,8,9,16,17}) for (unsigned height:{255,256,257,511,1199,1200}) {
+		auto* base=aligned+phase;
+		const Surface dst{base,4*1920*1200,1200,1920,4800};
+		const Rect damage{64,0,width,height};
+		const unsigned y=angle==90 ? 64:1920-64-width;
+		const unsigned x=angle==90 ? 1200-height:0;
+		auto* start=base+y*4800;
+		memset(start-64,0xcd,width*4800+128);
+		const auto first=uintptr_t(start)+x*4;
+		streamBase=(first+63)&~uintptr_t(63);
+		const auto end=(first+height*4)&~uintptr_t(63);
+		streamCols=height>=256 && !(phase&3) ? (end-streamBase)/4:0;
+		streamRows=width&~7u;
+		memset(seen,0,sizeof(seen));
+		out={};
+		ordered=fences=direct=0;
+		++generation;
+		assert(q.presentCompleted(src,dst,angle,generation,{generation,false},&damage,1,out)
+			==Queue::Transfer::Held);
+		assert(!pending && !fences && !direct);
+		assert(q.presentCompleted(src,dst,angle,generation,{generation,true},&damage,1,out)
+			==Queue::Transfer::Published);
+		assert(!pending && fences==1 && ordered==width*height && out.pixels==ordered);
+		assert(direct==streamRows*streamCols);
+		for (unsigned row=0;row<width;++row) for (unsigned i=0;i<1200;++i) {
+			uint32_t pixel;
+			memcpy(&pixel,start+row*4800+i*4,4);
+			const auto sx=angle==90 ? y+row:1919-y-row;
+			const auto sy=angle==90 ? 1199-i:i;
+			assert(pixel==(i>=x && i<x+height ? sy*1920+sx:0xcdcdcdcdu));
+		}
+		for (int i=0;i<64;++i)
+			assert(start[i-64]==0xcd && start[width*4800+i]==0xcd);
+	}
+	receipt=nullptr;
+	streamBase=0;
+	assert(q.close());
+	puts("PASS aligned front stores, 3840 clips, all 64 phases, 90/270, exactly one fence, guards");
+}
 
 int main()
 {
 	using namespace n150_render;
 	std::vector<uint8_t> logical(1920*1200*4,0x33),front(logical.size());
 	const Surface src{logical.data(),logical.size(),1920,1200,7680};
+	checkDirect();
 	const Surface dst{front.data(),front.size(),1200,1920,4800};
 	for (unsigned angle:{90,270}) {
 		Queue q;

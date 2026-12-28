@@ -1,0 +1,42 @@
+DOPT_FIRST=1 taskset -c 3
+CPU_RAM before angle=90 pad=0 full_ns=2877125 first_ns=4362503 edits3_ns=4359490 n=32 move50_ns=1188604 rotation50_ns=2604768 total50_ns=3972759 total95_ns=4773561 worst_ns=4965198 active_cpu_pct=99.88 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+CPU_RAM after angle=90 pad=0 full_ns=1723806 first_ns=3267322 edits3_ns=2947692 n=32 move50_ns=1212559 rotation50_ns=1410716 total50_ns=2565609 total95_ns=3628033 worst_ns=4183806 active_cpu_pct=99.86 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+PAIRED unseen=32 faster=30 median_delta_pct=-29.61
+CPU_RAM before angle=270 pad=0 full_ns=2705158 first_ns=3029745 edits3_ns=3633982 n=32 move50_ns=1095222 rotation50_ns=2384177 total50_ns=3477897 total95_ns=7528814 worst_ns=8748794 active_cpu_pct=99.91 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+CPU_RAM after angle=270 pad=0 full_ns=1380180 first_ns=2391007 edits3_ns=2498939 n=32 move50_ns=1151267 rotation50_ns=1388814 total50_ns=2498939 total95_ns=4844798 worst_ns=6033201 active_cpu_pct=99.70 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+PAIRED unseen=32 faster=31 median_delta_pct=-30.94
+CPU_RAM before angle=90 pad=11 full_ns=3761953 first_ns=3260120 edits3_ns=4171308 n=32 move50_ns=1224046 rotation50_ns=2619249 total50_ns=4162454 total95_ns=10208258 worst_ns=10709506 active_cpu_pct=99.89 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+CPU_RAM after angle=90 pad=11 full_ns=3143125 first_ns=3991698 edits3_ns=4108683 n=32 move50_ns=1175794 rotation50_ns=2712489 total50_ns=3876375 total95_ns=10614573 worst_ns=10922105 active_cpu_pct=99.87 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+PAIRED unseen=32 faster=20 median_delta_pct=-4.92
+CPU_RAM before angle=270 pad=11 full_ns=2406400 first_ns=4032315 edits3_ns=3578348 n=32 move50_ns=1268213 rotation50_ns=2558649 total50_ns=3832770 total95_ns=11785895 worst_ns=13019722 active_cpu_pct=99.90 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+CPU_RAM after angle=270 pad=11 full_ns=1861112 first_ns=3633471 edits3_ns=5786821 n=32 move50_ns=1165999 rotation50_ns=2199891 total50_ns=3443896 total95_ns=7868644 worst_ns=9084157 active_cpu_pct=99.88 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+PAIRED unseen=32 faster=24 median_delta_pct=-9.89
+PASS both implementations, all bytes including pitch, holes and 64 byte guards
+DOPT_FIRST=1 taskset -c 5
+CPU_RAM before angle=90 pad=0 full_ns=1991118 first_ns=4320185 edits3_ns=3426320 n=32 move50_ns=956421 rotation50_ns=2029306 total50_ns=2844724 total95_ns=4320185 worst_ns=5619081 active_cpu_pct=99.83 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+CPU_RAM after angle=90 pad=0 full_ns=998394 first_ns=3811299 edits3_ns=2929301 n=32 move50_ns=863761 rotation50_ns=1059595 total50_ns=1997628 total95_ns=2976942 worst_ns=3811299 active_cpu_pct=99.53 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+PAIRED unseen=32 faster=29 median_delta_pct=-30.67
+CPU_RAM before angle=270 pad=0 full_ns=1964949 first_ns=3197435 edits3_ns=3311216 n=32 move50_ns=861928 rotation50_ns=1973832 total50_ns=2904203 total95_ns=3998601 worst_ns=4819177 active_cpu_pct=99.84 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+CPU_RAM after angle=270 pad=0 full_ns=1073366 first_ns=2279343 edits3_ns=2220173 n=32 move50_ns=868608 rotation50_ns=1119155 total50_ns=2007624 total95_ns=2830332 worst_ns=3589826 active_cpu_pct=99.80 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+PAIRED unseen=32 faster=30 median_delta_pct=-28.76
+CPU_RAM before angle=90 pad=11 full_ns=2920077 first_ns=2696130 edits3_ns=2751653 n=32 move50_ns=1227108 rotation50_ns=2459123 total50_ns=3704908 total95_ns=4493326 worst_ns=4617864 active_cpu_pct=99.86 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+CPU_RAM after angle=90 pad=11 full_ns=2429178 first_ns=3294301 edits3_ns=2559063 n=32 move50_ns=1186736 rotation50_ns=2238701 total50_ns=3446660 total95_ns=5188664 worst_ns=19135404 active_cpu_pct=97.72 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+PAIRED unseen=32 faster=20 median_delta_pct=-6.99
+CPU_RAM before angle=270 pad=11 full_ns=2616309 first_ns=3094188 edits3_ns=4965817 n=32 move50_ns=1108289 rotation50_ns=2374074 total50_ns=3604278 total95_ns=9584602 worst_ns=11711686 active_cpu_pct=99.86 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+CPU_RAM after angle=270 pad=11 full_ns=2452803 first_ns=3473280 edits3_ns=6743119 n=32 move50_ns=1040166 rotation50_ns=1974553 total50_ns=3316464 total95_ns=9898756 worst_ns=15976737 active_cpu_pct=99.84 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+PAIRED unseen=32 faster=20 median_delta_pct=-8.56
+PASS both implementations, all bytes including pitch, holes and 64 byte guards
+DOPT_FIRST=1 taskset -c 7
+CPU_RAM before angle=90 pad=0 full_ns=2740010 first_ns=2596180 edits3_ns=3305955 n=32 move50_ns=1125491 rotation50_ns=2077606 total50_ns=3222678 total95_ns=4161243 worst_ns=71541525 active_cpu_pct=99.93 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+CPU_RAM after angle=90 pad=0 full_ns=1378628 first_ns=2321189 edits3_ns=2727851 n=32 move50_ns=1108535 rotation50_ns=1127714 total50_ns=2321189 total95_ns=6885188 worst_ns=7850595 active_cpu_pct=99.55 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+PAIRED unseen=32 faster=30 median_delta_pct=-31.61
+CPU_RAM before angle=270 pad=0 full_ns=2535237 first_ns=3474984 edits3_ns=3380940 n=32 move50_ns=1146693 rotation50_ns=2259685 total50_ns=3411888 total95_ns=4009371 worst_ns=7788189 active_cpu_pct=99.32 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+CPU_RAM after angle=270 pad=0 full_ns=1313298 first_ns=2491830 edits3_ns=2250380 n=32 move50_ns=1145041 rotation50_ns=1315762 total50_ns=2414411 total95_ns=2942820 worst_ns=3004614 active_cpu_pct=99.84 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+PAIRED unseen=32 faster=32 median_delta_pct=-32.68
+CPU_RAM before angle=90 pad=11 full_ns=3270390 first_ns=2981469 edits3_ns=4788242 n=32 move50_ns=1212254 rotation50_ns=2699508 total50_ns=4017443 total95_ns=4788242 worst_ns=4834202 active_cpu_pct=99.86 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+CPU_RAM after angle=90 pad=11 full_ns=2515797 first_ns=4156035 edits3_ns=3958993 n=32 move50_ns=1215169 rotation50_ns=2447122 total50_ns=3713018 total95_ns=4640717 worst_ns=4836566 active_cpu_pct=99.49 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+PAIRED unseen=32 faster=22 median_delta_pct=-10.15
+CPU_RAM before angle=270 pad=11 full_ns=13658526 first_ns=2020430 edits3_ns=3350554 n=32 move50_ns=1054392 rotation50_ns=2090567 total50_ns=3350554 total95_ns=5990001 worst_ns=8535411 active_cpu_pct=97.63 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+CPU_RAM after angle=270 pad=11 full_ns=2462025 first_ns=3111669 edits3_ns=3135204 n=32 move50_ns=1093472 rotation50_ns=1914083 total50_ns=3111669 total95_ns=6070000 worst_ns=7382861 active_cpu_pct=98.69 cpu_px=2300881 cached_px=0 BLT=LOAD=ioctl=upload_B=read_B=0
+PAIRED unseen=32 faster=22 median_delta_pct=-4.09
+PASS both implementations, all bytes including pitch, holes and 64 byte guards
