@@ -1,0 +1,9 @@
+COMPOSITE renderer=llvmpipe (LLVM 20.1.2, 256 bits) version=4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5
+COMPOSITE PASS frames=112 swaps=224 X11=1 visible_rgb=516096000 model_only=1
+PASS 7 clips, 112 CPU frames, 112 GL overlays, 1792 modeled BLTs in 112 LOADs, 224 RAM rotations and 448 held presents
+Each frame has two rotation records. Shared decode and list samples counted once. YUV includes GL comparison. No VCS, physical GPU, actual retrace or audio.
+yuv us n=112 p50=570 p95=655 p99=46425
+prepare us n=112 p50=10253 p95=10529 p99=10809
+scalar us n=112 p50=1 p95=2 p99=2
+model_blt us n=112 p50=4649 p95=4762 p99=4927
+rotate us n=224 p50=4227 p95=4687 p99=4767

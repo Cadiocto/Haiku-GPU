@@ -1,0 +1,39 @@
+PASS TL17 2..16 ring capacities and tails, malformed bounds, all 16 partial writes, guard, source and stale proof
+M2 case=4 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=3 ok=1 ioctl=0 backend=1 service=0
+M2 compared A+B+other, bytes=24576 verified=3
+TL17 model 1920x1200 copy mode=baseline submissions=1140 replicated_cpu=0 upload=11681792 download=18677760 wall_ns=5552758654 private_readback=1 full_compare=1 physical=0
+TL17 model 1920x1200 copy mode=packed submissions=304 replicated_cpu=836 upload=4923392 download=4980736 wall_ns=1325919997 private_readback=1 full_compare=1 physical=0
+TL17 model 1920x1200 fill mode=packed submissions=1 replicated_cpu=1139 upload=8192 download=8192 wall_ns=3833677 private_readback=1 full_compare=1 physical=0
+TL17 direct ops=256 submissions=256 packets=256 controls=1410 upload=1581056 download=3145728 cpuTiles=0 wall_ns=892279538 exact=1
+TL17 packed ops=256 submissions=4 packets=4 controls=28 upload=49152 download=49152 cpuTiles=0 wall_ns=16487506 exact=1
+TL17 piece-limit ops=65 submissions=2 packets=2 controls=9 upload=12288 download=16384 cpuTiles=0 wall_ns=9882869 exact=1
+TL17 pixel-limit ops=2 submissions=2 packets=2 controls=10 upload=16384 download=16384 cpuTiles=0 wall_ns=10241438 exact=1
+TL17 RAW ops=2 submissions=2 packets=2 controls=16 upload=24576 download=32768 cpuTiles=0 wall_ns=10304824 exact=1
+TL17 WAR ops=2 submissions=2 packets=2 controls=16 upload=24576 download=32768 cpuTiles=0 wall_ns=10162609 exact=1
+TL17 WAW ops=2 submissions=2 packets=2 controls=16 upload=24576 download=32768 cpuTiles=0 wall_ns=9855307 exact=1
+TL17 scroll ops=2 submissions=1 packets=1 controls=9 upload=16384 download=16384 cpuTiles=0 wall_ns=5141956 exact=1
+TL17 clip ops=5 submissions=2 packets=2 controls=16 upload=24576 download=32768 cpuTiles=0 wall_ns=9880225 exact=1
+TL17 colors ops=2 submissions=1 packets=2 controls=5 upload=8192 download=8192 cpuTiles=0 wall_ns=5216838 exact=1
+TL17 large-scroll ops=1 submissions=4 packets=4 controls=34 upload=57344 download=65536 cpuTiles=0 wall_ns=21375029 exact=1
+TL17 lost-reply ops=3 submissions=1 packets=1 controls=7 upload=16384 download=0 cpuTiles=2 wall_ns=5616299 exact=1
+TL17 mixed16x2 ops=32 submissions=2 packets=32 controls=15 upload=20480 download=32768 cpuTiles=0 wall_ns=11811790 exact=1
+TL17 mixed-lost ops=32 submissions=1 packets=16 controls=7 upload=16384 download=0 cpuTiles=17 wall_ns=5709510 exact=1
+TL17 PASS CPU-only differential, 32 frames of 64 mixed commands, full output after each frame.
+TL17 PASS invalid inputs, full buffers, padding and guards. Linux model only.
+M2 close fd=0 free=0
+M2 ioctl=13000 upload=18530304 download=27246592 attempted=1730 failed=2
+M2 Linux wall ns, successes only, model, synchronous ioctl incl CPU device simulation. clock_pair_p50=30 cold=128903573 repeated=1727 p50=4892320 p95=6215181 p99=7758593 max=15560640
+M2 client=0 close=0 tick=68150
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=6920 loads=1730 published=1730 copy=1613 fill=163 pte=7/7 released=1 picture=1 dma=3
+M2 cleanup=0 stage=0
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+PASS M2 Linux model --desktop runs=1

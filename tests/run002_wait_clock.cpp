@@ -97,7 +97,14 @@ bool owner(uint64_t e)
 	}
 	return e==epoch;
 }
-bool power(void*,uint64_t e,DmaRange span) { return span.start==bar && owner(e); }
+unsigned samples,denySample,damageAt,damageValue;
+bool power(void*,uint64_t e,DmaRange span)
+{
+	if (span.start!=bar || !owner(e)) return false;
+	++samples;
+	if (samples==damageAt) reg(samples==1 ? 0x130044 : 0xd84)=damageValue;
+	return samples!=denySample;
+}
 VtdRegisterIo bus(NativeEnginePark& park)
 {
 	return {&park,
@@ -221,6 +228,29 @@ status_t snooze(int64_t) { m.pause(); return B_BUSY; } // no timer progress
 
 int main()
 {
+	for (unsigned at=0;at<=3;++at) {
+		Rig r;
+		assert(r.acquire());
+		denySample=at;
+		samples=0;
+		assert(!r.wake.held(epoch+1) && samples==0);
+		assert(r.wake.held(epoch)==(at==0));
+		assert(samples==(at ? at : 3));
+		denySample=0;
+		if (at) assert(!r.wake.held(epoch) && r.wake.quarantined());
+		else assert(r.release());
+	}
+	for (unsigned at:{1u,2u}) for (unsigned ack:{0u,0x8001u,UINT32_MAX}) {
+		Rig r;
+		assert(r.acquire());
+		samples=0;
+		damageAt=at;
+		damageValue=ack;
+		assert(!r.wake.held(epoch) && samples==at);
+		damageAt=0;
+		assert(!r.wake.held(epoch) && r.wake.quarantined());
+	}
+	std::puts("PASS TL17 3 ownership samples around 2 ACKs, 3 revocations, 6 bad ACKs, sticky loss");
 	scenario(None,Ok);
 	for (Op op:{Gt,Render,Media,Stop,Root,Activate,Restore,Resume,SleepMedia,SleepRender,SleepGt}) {
 		for (Fault f:{JustInTime,Expired,Backward,Error}) scenario(op,f);

@@ -1,0 +1,2 @@
+PASS TL17 3 ownership samples around 2 ACKs, 3 revocations, 6 bad ACKs, sticky loss
+PASS TL08 90 wait checks: GT/render, media, STOP, VT-d, clock boundaries, freezes, interruptions, release and handoff

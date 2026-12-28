@@ -1,0 +1,27 @@
+Four profiles on successful Linux jobs. Calls per phase, not time.
+job phase                 PCI.check areaInfo display.check recovery.check normal.check raw cfg
+1   prepare-submit        7411..7638 7320..7545 7281..7506 5483..5652 5548..5718 5483..5652 2051..2121
+1   submit-visible        31 27 27 21 23 21 7
+1   visible-descriptor    80 76 76 56 58 56 21
+1   descriptor-load       1218 1192 1192 904 917 904 280
+1   load-poll             112 110 110 84 85 84 28
+1   poll-proof            113 111 109 77 77 77 35
+1   proof-readback        162 162 162 114 114 114 42
+1   submit-poll           1441 1405 1405 1065 1083 1065 336
+2   prepare-submit        426 418 414 306 310 306 91
+2   submit-visible        31 27 27 21 23 21 7
+2   visible-descriptor    80 76 76 56 58 56 21
+2   descriptor-load       1218 1192 1192 904 917 904 280
+2   load-poll             112 110 110 84 85 84 28
+2   poll-proof            113 111 109 77 77 77 35
+2   proof-readback        162 162 162 114 114 114 42
+2   submit-poll           1441 1405 1405 1065 1083 1065 336
+3   prepare-submit        426 418 414 306 310 306 91
+3   submit-visible        31 27 27 21 23 21 7
+3   visible-descriptor    80 76 76 56 58 56 21
+3   descriptor-load       1218 1192 1192 904 917 904 280
+3   load-poll             112 110 110 84 85 84 28
+3   poll-proof            113 111 109 77 77 77 35
+3   proof-readback        15141..15144 15117..15120 15085..15088 13492..13495 13492..13495 13492..13495 1876
+3   submit-poll           1441 1405 1405 1065 1083 1065 336
+PASS 4 x 3 x 7 intervals, 3 negative controls, stock boot and capture checks.

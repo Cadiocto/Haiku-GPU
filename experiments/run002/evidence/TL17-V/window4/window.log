@@ -1,0 +1,150 @@
+EGL 1.5 renderer=llvmpipe (LLVM 20.1.2, 256 bits) OpenGL=4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5
+PASS TL17 software EGL: 64 independent context refusals, 64 shared PBO texture blits to 96x64 pbuffer with flips and margin checks, no window or GPU
+PASS TL16 Mesa software device, 3 adapter mismatches rejected, BufferLab CPU v1, unknown ABI rejected, 64 shared-context fence waits
+PASS software GL 64 readbacks pitch 4800 with margins, four RCS vertex sets through BufferLab CPU leases, rejected 62 stale and 2 empty tickets, 192 stale-image controls, native RCS pending
+EGL 1.5 renderer=llvmpipe (LLVM 20.1.2, 256 bits) OpenGL=4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5
+PASS TL17 X11 software EGL 64 swaps, 393216 RGB checks after swap, 96x64 Xvfb window, CPU llvmpipe, no GPU
+PASS TL16 Mesa software device, 3 adapter mismatches rejected, BufferLab CPU v1, unknown ABI rejected, 64 shared-context fence waits
+PASS software GL 64 readbacks pitch 4800 with margins, four RCS vertex sets through BufferLab CPU leases, rejected 62 stale and 2 empty tickets, 192 stale-image controls, native RCS pending
+EGL 1.5 Mesa driver=swrast renderer=llvmpipe (LLVM 20.1.2, 256 bits)
+GL EXCHANGE PASS frames=96 slots=3 swaps=96 quarter_turns=90/270 rgb=589824 X11=0 source_readbacks=0 diagnostic_bytes=2359296 native_rcs=NOT_RUN
+EGL 1.5 Mesa driver=swrast renderer=llvmpipe (LLVM 20.1.2, 256 bits)
+GL batch=1 frames=3 wall_us=83773
+GL batch=2 frames=3 wall_us=543
+GL batch=3 frames=3 wall_us=545
+GL batch=4 frames=3 wall_us=503
+GL batch=5 frames=3 wall_us=522
+GL batch=6 frames=3 wall_us=485
+GL batch=7 frames=3 wall_us=523
+GL batch=8 frames=3 wall_us=505
+GL batch=9 frames=3 wall_us=529
+GL batch=10 frames=3 wall_us=535
+GL batch=11 frames=3 wall_us=538
+GL batch=12 frames=3 wall_us=532
+GL batch=13 frames=3 wall_us=549
+GL batch=14 frames=3 wall_us=510
+GL batch=15 frames=3 wall_us=513
+GL batch=16 frames=3 wall_us=483
+GL batch=17 frames=3 wall_us=510
+GL batch=18 frames=3 wall_us=502
+GL batch=19 frames=3 wall_us=518
+GL batch=20 frames=3 wall_us=497
+GL batch=21 frames=3 wall_us=504
+GL batch=22 frames=3 wall_us=471
+GL batch=23 frames=3 wall_us=500
+GL batch=24 frames=3 wall_us=495
+GL batch=25 frames=3 wall_us=513
+GL batch=26 frames=3 wall_us=471
+GL batch=27 frames=3 wall_us=528
+GL batch=28 frames=3 wall_us=523
+GL batch=29 frames=3 wall_us=519
+GL batch=30 frames=3 wall_us=481
+GL batch=31 frames=3 wall_us=505
+GL batch=32 frames=3 wall_us=507
+GL batch=33 frames=3 wall_us=522
+GL batch=34 frames=3 wall_us=484
+GL batch=35 frames=3 wall_us=511
+GL batch=36 frames=3 wall_us=464
+GL batch=37 frames=3 wall_us=524
+GL batch=38 frames=3 wall_us=482
+GL batch=39 frames=3 wall_us=537
+GL batch=40 frames=3 wall_us=485
+GL batch=41 frames=3 wall_us=478
+GL batch=42 frames=3 wall_us=481
+GL batch=43 frames=3 wall_us=506
+GL batch=44 frames=3 wall_us=484
+GL batch=45 frames=3 wall_us=530
+GL batch=46 frames=3 wall_us=518
+GL batch=47 frames=3 wall_us=487
+GL batch=48 frames=3 wall_us=485
+GL batch=49 frames=3 wall_us=491
+GL batch=50 frames=3 wall_us=475
+GL batch=51 frames=3 wall_us=505
+GL batch=52 frames=3 wall_us=466
+GL batch=53 frames=3 wall_us=537
+GL batch=54 frames=3 wall_us=468
+GL batch=55 frames=3 wall_us=523
+GL batch=56 frames=3 wall_us=479
+GL batch=57 frames=3 wall_us=540
+GL batch=58 frames=3 wall_us=582
+GL batch=59 frames=3 wall_us=504
+GL batch=60 frames=3 wall_us=571
+GL batch=61 frames=3 wall_us=471
+GL batch=62 frames=3 wall_us=495
+GL batch=63 frames=3 wall_us=491
+GL batch=64 frames=3 wall_us=490
+GL pipeline policy=yield batches=64 wall_us=115749 process_cpu_us=142505 pending_polls=17 batch_us_p50=505 p95=549 p99=83773 physical_present=NOT_RUN
+GL EXCHANGE PASS frames=192 slots=3 swaps=192 quarter_turns=90/270 rgb=0 X11=0 source_readbacks=0 diagnostic_bytes=0 native_rcs=NOT_RUN
+EGL 1.5 Mesa driver=swrast renderer=llvmpipe (LLVM 20.1.2, 256 bits)
+GL batch=1 frames=3 wall_us=86720
+GL batch=2 frames=3 wall_us=567
+GL batch=3 frames=3 wall_us=503
+GL batch=4 frames=3 wall_us=519
+GL batch=5 frames=3 wall_us=516
+GL batch=6 frames=3 wall_us=523
+GL batch=7 frames=3 wall_us=479
+GL batch=8 frames=3 wall_us=521
+GL batch=9 frames=3 wall_us=559
+GL batch=10 frames=3 wall_us=523
+GL batch=11 frames=3 wall_us=523
+GL batch=12 frames=3 wall_us=614
+GL batch=13 frames=3 wall_us=521
+GL batch=14 frames=3 wall_us=481
+GL batch=15 frames=3 wall_us=517
+GL batch=16 frames=3 wall_us=524
+GL batch=17 frames=3 wall_us=520
+GL batch=18 frames=3 wall_us=631
+GL batch=19 frames=3 wall_us=504
+GL batch=20 frames=3 wall_us=477
+GL batch=21 frames=3 wall_us=633
+GL batch=22 frames=3 wall_us=616
+GL batch=23 frames=3 wall_us=518
+GL batch=24 frames=3 wall_us=505
+GL batch=25 frames=3 wall_us=476
+GL batch=26 frames=3 wall_us=500
+GL batch=27 frames=3 wall_us=468
+GL batch=28 frames=3 wall_us=538
+GL batch=29 frames=3 wall_us=647
+GL batch=30 frames=3 wall_us=515
+GL batch=31 frames=3 wall_us=490
+GL batch=32 frames=3 wall_us=500
+GL batch=33 frames=3 wall_us=487
+GL batch=34 frames=3 wall_us=492
+GL batch=35 frames=3 wall_us=490
+GL batch=36 frames=3 wall_us=518
+GL batch=37 frames=3 wall_us=482
+GL batch=38 frames=3 wall_us=507
+GL batch=39 frames=3 wall_us=485
+GL batch=40 frames=3 wall_us=503
+GL batch=41 frames=3 wall_us=486
+GL batch=42 frames=3 wall_us=515
+GL batch=43 frames=3 wall_us=488
+GL batch=44 frames=3 wall_us=505
+GL batch=45 frames=3 wall_us=501
+GL batch=46 frames=3 wall_us=498
+GL batch=47 frames=3 wall_us=512
+GL batch=48 frames=3 wall_us=491
+GL batch=49 frames=3 wall_us=522
+GL batch=50 frames=3 wall_us=517
+GL batch=51 frames=3 wall_us=460
+GL batch=52 frames=3 wall_us=498
+GL batch=53 frames=3 wall_us=513
+GL batch=54 frames=3 wall_us=503
+GL batch=55 frames=3 wall_us=492
+GL batch=56 frames=3 wall_us=512
+GL batch=57 frames=3 wall_us=615
+GL batch=58 frames=3 wall_us=505
+GL batch=59 frames=3 wall_us=487
+GL batch=60 frames=3 wall_us=505
+GL batch=61 frames=3 wall_us=506
+GL batch=62 frames=3 wall_us=502
+GL batch=63 frames=3 wall_us=488
+GL batch=64 frames=3 wall_us=564
+GL pipeline policy=sleep100us batches=64 wall_us=119330 process_cpu_us=145869 pending_polls=4 batch_us_p50=505 p95=631 p99=86720 physical_present=NOT_RUN
+GL EXCHANGE PASS frames=192 slots=3 swaps=192 quarter_turns=90/270 rgb=0 X11=0 source_readbacks=0 diagnostic_bytes=0 native_rcs=NOT_RUN
+EGL 1.5 Mesa driver=swrast renderer=llvmpipe (LLVM 20.1.2, 256 bits)
+UNSUPPORTED Iris, no native execution evidence
+PASS software renderer refused as Iris (77)
+EGL 1.5 Mesa driver=swrast renderer=llvmpipe (LLVM 20.1.2, 256 bits)
+GL EXCHANGE PASS frames=96 slots=3 swaps=96 quarter_turns=90/270 rgb=589824 X11=1 source_readbacks=0 diagnostic_bytes=2359296 native_rcs=NOT_RUN
+PASS 128 batches, two polling policies, adapter, swaps, 8 negative controls

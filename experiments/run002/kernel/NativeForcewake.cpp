@@ -130,9 +130,17 @@ int32_t NativeForcewake::acquire(DmaRange regs,uint64_t epoch,NativeWakeProfile 
 bool NativeForcewake::held(uint64_t epoch)
 {
 	if (!epoch || epoch!=fEpoch || !fHeld || fLost) return false;
+	// The exit observation of GT ACK is also the entry observation of
+	// render ACK. No clock, callback, MMIO or state change in between.
+	// Keep both volatile loads bracketed, including the final observation.
+	if (!live()) { fLost=true; return false; }
 	for (unsigned i=0;i<2;++i) {
-		bool set;
-		if (!ack(i,set) || !set) { fLost=true; return false; }
+		uint32_t value=UINT32_MAX;
+		if (!readRegister(kAckPage[i],kAck[i],value)
+			|| (value&0x8001)!=1 || !live()) {
+			fLost=true;
+			return false;
+		}
 	}
 	return true;
 }

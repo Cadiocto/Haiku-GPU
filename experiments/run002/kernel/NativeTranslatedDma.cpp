@@ -510,7 +510,14 @@ DmaLeaseResult NativeTranslatedDma::acquire()
 uint64_t NativeTranslatedDma::epoch() const { return fReady ? fInfo.epoch:0; }
 bool NativeTranslatedDma::verify(uint64_t e)
 {
-	return e && !fPriorLost && e==epoch() && fScope.routeStillHeld(e) && fRegisters.check(e);
+	// Active check() calls quiet() with routeStillHeld() immediately
+	// before the first register read and after the last. Do not take
+	// an identical third sample directly before the entry check.
+	// Keep the pre-activation and post-restore error paths unchanged.
+	if (!e || fPriorLost || e!=epoch()) return false;
+	if (fRegisters.state()!=VtdRegisterLease::Active && !fScope.routeStillHeld(e))
+		return false;
+	return fRegisters.check(e);
 }
 CopyMemoryPolicy NativeTranslatedDma::policy(uint64_t e)
 {
