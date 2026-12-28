@@ -23,6 +23,13 @@ source_at() {
 source_at va intel/libva 217da1c28336d6a7e9c0c4cb8f1c303968a675f1
 source_at ff FFmpeg/FFmpeg a44ab44236a99ae26594fb3e14fe0c956210673d
 bash "$here/../media/libva/stage.sh" "$os" "$scratch/va"
+# Use an archive of the exact source for the Linux packet/VA model first.
+# The separate native build below receives the original unconfigured checkout.
+ffmpeg -version >"$out/host-encoder.txt"
+JOBS=4 bash "$here/../media/test-va-playback.sh" "$scratch/ff" "$os/src/libs/n150_va" "$os" \
+	2>&1 | tee "$out/va-playback-host.log"
+python3 -B "$here/check-streams.py" "$out/va-playback-host.log" | tee "$out/va-streams.txt"
+(cd "$out" && sha256sum va-streams.txt va-playback-host.log host-encoder.txt >STREAMS.sha256)
 bash "$here/../media/ffmpeg-native/stage.sh" "$scratch/ff"
 
 # Apply the same MediaPlayer changes as stage-live.sh, confined to this second

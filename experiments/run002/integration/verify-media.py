@@ -68,7 +68,7 @@ def verify(folder, player=False):
             definitions += ["n150_va_configure", "n150_va_release_probe", "n150_va_advance",
                             "n150_va_seek", "n150_va_pause", "n150_va_present", "n150_va_close"]
             imports += ["vaCreateSurfaces", "vaCreateContext", "vaDestroyContext",
-                        "vaDestroySurfaces", "vaSyncSurface2", "av_hwframe_transfer_data", "av_buffer_create"]
+                        "vaDestroySurfaces", "vaSyncSurface2", "av_hwframe_transfer_data", "av_buffer_create", "av_buffer_alloc"]
         require(set(definitions) <= defined, (name, "missing definitions", set(definitions) - defined))
         require(set(imports) <= undefined, (name, "missing imports", set(imports) - undefined))
         require("ff_av1_framerate" not in undefined, name)
