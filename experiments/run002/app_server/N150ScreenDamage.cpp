@@ -9,7 +9,7 @@
 
 namespace n150_render {
 namespace {
-constexpr uint32_t kWidth=1920,kHeight=1200,kCols=256,kRows=16;
+constexpr uint32_t kWidth=1920,kHeight=1200,kCols=256,kRows=8;
 static_assert(kWidth%64==0,"whole logical row");
 
 bool validPair(Surface src,Surface dst)
@@ -40,7 +40,7 @@ void finishFront()
 
 // Exact union in logical coordinates. A bounding box would overwrite clean
 // pixels in the holes between windows. The bitset and tile are heap-resident,
-// fixed at 288000 bytes and 16384 bytes regardless of rectangle count.
+// fixed at 288000 bytes and 8192 bytes regardless of rectangle count.
 struct ScreenDamage::Data {
 	uint64_t dirty[kHeight][kWidth/64]{};
 	uint32_t tile[kRows*kCols];
@@ -89,6 +89,35 @@ struct ScreenDamage::Data {
 		}
 		return true;
 	}
+#if defined(__SSE2__)
+	// Eight adjacent source pixels per row. Consume both four-pixel
+	// halves before moving to the next four source lines. For 270 degrees
+	// load from the left edge and reverse *output rows*, avoiding shuffles.
+	template<bool clockwise>
+	static void transpose(const uint8_t* src,ptrdiff_t colStep,uint32_t* out) {
+		static_assert(kRows==8 && kCols==256,"whole 8x256 tile");
+		if (!clockwise) src-=4*(kRows-1);
+		for (unsigned c=0;c<kCols;c+=4) {
+			for (unsigned r=0;r<kRows;r+=4) {
+				const auto* s=src+ptrdiff_t(c)*colStep+4*r;
+				const auto load=[&](unsigned i) {
+					return _mm_loadu_si128(reinterpret_cast<const __m128i*>(s+ptrdiff_t(i)*colStep));
+				};
+				const auto a=load(0),b=load(1),d=load(2),e=load(3);
+				const auto l0=_mm_unpacklo_epi32(a,b),h0=_mm_unpackhi_epi32(a,b);
+				const auto l1=_mm_unpacklo_epi32(d,e),h1=_mm_unpackhi_epi32(d,e);
+				const auto store=[&](__m128i v,unsigned i) {
+					const auto y=clockwise ? r+i:kRows-1-r-i;
+					_mm_storeu_si128(reinterpret_cast<__m128i*>(out+y*kCols+c),v);
+				};
+				store(_mm_unpacklo_epi64(l0,l1),0);
+				store(_mm_unpackhi_epi64(l0,l1),1);
+				store(_mm_unpacklo_epi64(h0,h1),2);
+				store(_mm_unpackhi_epi64(h0,h1),3);
+			}
+		}
+	}
+#endif
 	void rotate(Surface src,Surface dst,bool clockwise,uint32_t x0,uint32_t y0,
 		uint32_t x1,uint32_t y1) {
 		// 90: (x,y) -> (1199-y,x). 270: (x,y) -> (y,1919-x).
@@ -97,15 +126,27 @@ struct ScreenDamage::Data {
 		const ptrdiff_t rowStep=clockwise ? 4:-4;
 		const auto* origin=src.pixels+size_t(clockwise ? y1-1:y0)*src.pitch
 			+size_t(clockwise ? x0:x1-1)*4;
+		// Supported front pitch is a multiple of 64. End the first
+		// fragment on a cache line so every interior streaming store
+		// covers a full line. A non-pixel alignment keeps the old split.
+		const auto base=uintptr_t(dst.pixels)+size_t(dx)*4;
+		const uint32_t first=kCols-((base&3) ? 0u:uint32_t((base>>2)&15));
 		for (uint32_t r=0;r<x1-x0;r+=kRows) {
 			const uint32_t rows=std::min(kRows,x1-x0-r);
-			for (uint32_t c=0;c<y1-y0;c+=kCols) {
-				const uint32_t cols=std::min(kCols,y1-y0-c);
-				Run002StageQuarterTurn(origin+ptrdiff_t(c)*colStep+ptrdiff_t(r)*rowStep,
-					colStep,rowStep,cols,rows,tile,kCols);
+			for (uint32_t c=0;c<y1-y0;) {
+				const uint32_t cols=!c && y1-y0>kCols ? first:std::min(kCols,y1-y0-c);
+				const auto* src0=origin+ptrdiff_t(c)*colStep+ptrdiff_t(r)*rowStep;
+#if defined(__SSE2__)
+				if (cols==kCols && rows==kRows) {
+					if (clockwise) transpose<true>(src0,colStep,tile);
+					else transpose<false>(src0,colStep,tile);
+				} else
+#endif
+					Run002StageQuarterTurn(src0,colStep,rowStep,cols,rows,tile,kCols);
 				for (uint32_t i=0;i<rows;++i)
 					Run002StoreFrontRow(dst.pixels+size_t(dy+r+i)*dst.pitch+(dx+c)*4,
 						tile+i*kCols,cols);
+				c+=cols;
 			}
 		}
 	}
@@ -457,18 +498,27 @@ bool DesktopQueue::tryBlt(Surface logical,Surface front,unsigned rotation,uint64
 	fPitch=logical.pitch;
 	fFront=uintptr_t(front.pixels);
 	fRotation=rotation;
+	// Count CPU work for every committed copy, including a tile
+	// replicated in RAM or a suffix after a missed reply. Fills and
+	// prepared cache hits have separate accounting. Stock drawing is
+	// outside this queue and never inferred from a declined command.
+	const auto cpuBefore=fRenderer.fCounts.cpuPixels;
+	const auto finish=[&](bool done) {
+		if (done && !color)
+			fRenderer.fTraffic.cpuScrollPixels+=fRenderer.fCounts.cpuPixels-cpuBefore;
+		return done;
+	};
 	if (linear) {
 		// Freeze the whole stripe before scatter, including self-overlap.
 		const TiledRenderer::Op op{!color,dx,dy,source,color ? *color:0};
-		return fRenderer.batch(logical,&op,1);
+		return finish(fRenderer.batch(logical,&op,1));
 	}
 	if (large) {
 		// No command has been attempted. This client stays usable for
 		// the next small job. Charge the row moves to CPU work.
 		const bool done=fRenderer.draw(logical,dx,dy,color ? nullptr:&logical,source,
 			color ? *color:0,255,nullptr,true);
-		if (done && !color) fRenderer.fTraffic.cpuScrollPixels+=source.width*source.height;
-		return done;
+		return finish(done);
 	}
 	// The ordinary Painter route cannot defer the drawing operation.
 	// Pack ragged rectangles only when this saves at least two LOADs.
@@ -497,13 +547,13 @@ bool DesktopQueue::tryBlt(Surface logical,Surface front,unsigned rotation,uint64
 		for (uint32_t y=0;y<source.height;++y)
 			memcpy(logical.pixels+size_t(dy+y)*logical.pitch+dx*4,
 				fPacked+y*source.width,source.width*4);
-		return true;
+		return finish(true);
 	}
 	// No ScreenDamage sink here. On a private tile failure the renderer
 	// finishes from still-unread source pixels in scroll order on CPU.
 	// The caller must not replay a partially verified scroll.
 	return color ? fRenderer.fill(logical,source,*color)
-		: fRenderer.copy(logical,dx,dy,logical,source);
+		: finish(fRenderer.copy(logical,dx,dy,logical,source));
 }
 
 DesktopQueue::Transfer DesktopQueue::presentCompleted(Surface logical,Surface front,

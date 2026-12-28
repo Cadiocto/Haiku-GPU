@@ -45,13 +45,15 @@ static void preparedDesktop()
 		const auto start=Clock::now();
 		const auto cpuStart=cpu();
 		assert(q.prepareScroll(back,front,angle,generation,r,dx,dy,0,t,DesktopQueue::ScrollMode::Exhaustive));
+		const auto captureCpu=cpu()-cpuStart;
 		const auto captured=Clock::now();
 		assert(!q.close() && !q.cancelScroll(old));
 		assert(q.advanceScroll(old)==Progress::Rejected);
 		assert(!q.tryBlt(back,front,angle,generation,r,dx,dy,nullptr,1,&t));
 		assert(!q.prepareScroll(back,front,angle,generation,r,dx,dy,1,t));
-		uint64_t workerCpu=0;
+		uint64_t workerCpu=0,workerWall=0;
 		std::thread worker([&]{
+			const auto dispatch=Clock::now();
 			const auto began=cpu();
 			Progress state;
 			do {
@@ -61,26 +63,33 @@ static void preparedDesktop()
 			} while (state==Progress::More);
 			assert(state==Progress::Ready);
 			workerCpu=cpu()-began;
+			workerWall=nanos(Clock::now()-dispatch);
 		});
 		const Rect damage{dx,dy,r.width,r.height};
 		assert(q.presentCompleted(back,front,angle,generation,{generation,true},&damage,1,out)
 			==DesktopQueue::Transfer::Held);
 		assert(q.counts().verifiedPixels==counts.verifiedPixels && q.traffic().controls==traffic.controls);
 		worker.join();
-		const auto ready=Clock::now();
 		assert(q.advanceScroll(t)==Progress::Rejected);
 		assert(!q.tryBlt(back,front,angle,generation+1,r,dx,dy,nullptr,2,&t));
 		assert(!q.tryBlt(back,front,angle,generation,r,dx+1,dy,nullptr,2,&t));
 		assert(!q.tryBlt(back,front,angle,generation,r,dx,dy,nullptr,2,&old));
 		assert(logical==frozen && panel==rotated);
 		const auto commit=Clock::now();
+		const auto commitCpu=cpu();
 		assert(q.tryBlt(back,front,angle,generation,r,dx,dy,nullptr,3,&t));
+		const auto publishCpu=cpu()-commitCpu;
 		const auto published=Clock::now();
 		assert(!q.tryBlt(back,front,angle,generation,r,dx,dy,nullptr,3,&t));
+		const auto rotation=Clock::now();
+		const auto rotationCpu=cpu();
 		assert(q.presentCompleted(back,front,angle,generation,{generation,true},&damage,1,out)
 			==DesktopQueue::Transfer::Published);
+		const auto used=captureCpu+workerCpu+publishCpu+(cpu()-rotationCpu);
 		const auto end=Clock::now();
-		const auto used=cpu()-cpuStart+workerCpu;
+		// Exclude negative controls, oracle reads and thread construction
+		// from both CPU and wall time. This is active time, not UI latency.
+		const auto active=nanos(captured-start)+workerWall+nanos(published-commit)+nanos(end-rotation);
 		const auto covered=r.width*r.height;
 		assert(out.pixels==covered && q.active() && attempts-prior==wanted);
 		assert(q.counts().verifiedPixels-counts.verifiedPixels==fresh);
@@ -113,8 +122,8 @@ static void preparedDesktop()
 			"cpu_copy_ns=%llu measured_cpu_pct=%.2f\n",label,angle,covered,wanted,
 			U(total.controls-meter.controls),U(total.upload-meter.upload),
 			U(total.download-meter.download),fresh,covered-fresh,U(nanos(captured-start)),
-			U(nanos(ready-captured)),U(nanos(published-commit)),U(nanos(end-published)),
-			U(cost),100.0*used/nanos(end-start));
+			U(workerWall),U(nanos(published-commit)),U(nanos(end-rotation)),
+			U(cost),100.0*used/active);
 	};
 	run("cold",all,1,1,270,1,1124,2300881);
 	run("return",reverse,0,0,270,1,0,0);
@@ -163,6 +172,13 @@ static void preparedDesktop()
 		assert(logical==expected && panel==rotated && attempts-before==(lost ? lost:5));
 		assert(sync.counts().verifiedPixels+sync.counts().cpuPixels==129*65);
 		assert(sync.counts().verifiedTiles==(lost ? lost-1:5));
+		const uint64_t fallback=lost ? 129*65-2048*(lost-1):0;
+		assert(sync.counts().cpuPixels==fallback);
+		printf("OVERLAP 129x65 lost=%u blt=%u cpu_px=%llu cpu_scroll_px=%llu verified=%llu\n",
+			lost,attempts-before,(unsigned long long)fallback,
+			(unsigned long long)sync.traffic().cpuScrollPixels,
+			(unsigned long long)sync.counts().verifiedPixels);
+		assert(sync.traffic().cpuScrollPixels==fallback);
 		assert(sync.active()==!lost && unknownCopy==bool(lost) && sync.close());
 		unknownCopy=false;
 		loseAt=0;

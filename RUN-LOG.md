@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-BD · Повтор прокрутки и сбои на границах повреждений
+
+Linux. ASAN_OPTIONS=detect_leaks=0 BD_SAN=1 bash tests/run002-m2-desktop/compare-scroll.sh "$OLD_APP", rc 0. Повтор с исходниками закреплённого app_server и TL17_DUMP_BATCHES=1, проверка метрик и bash tests/run002-tiled/check.sh прошли. Исправлены сдвиг на ноль, ложное повреждение за границей, недоучёт CPU после потери ответа. Для 1024×2 зарегистрировано 2048, 3 и 0 свежих пикселей. Строгий повтор обеих ориентаций без переотправки.
+
+[Материалы](experiments/run002/evidence/TL17-BD/) · [Родитель 9b791c08](https://github.com/Cadiocto/Haiku-GPU/commit/9b791c083af7a8227a6be0993142261857d57540)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-BB · Повторная сверка оригинальных архивов Live и Xvfb
 
 Linux x86_64. Оконная проверка №9, run 52333700195, артефакт 18064658893, попытка 1, SHA-256 401db77289e18e9096847dbaaab29795f887cdd93d58dd11a7d841a87f907738. audit-frames.py с --controls, rc 0. На скачанном образе №118 проверен старый и новый разбор, rc 0. test-review.py отклоняет несовпадающий набор целей, BUILD, run, attempt, дерево и дубликаты.

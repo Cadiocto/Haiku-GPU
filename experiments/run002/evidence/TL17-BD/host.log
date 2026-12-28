@@ -1,0 +1,112 @@
+Linux x86_64 GCC 14.2 host, device simulated. Physical NOT RUN.
+--- check.sh pinned, then --m2-desktop / --m2-faults after timer separation, rc=0 ---
+PASS TL16 compositor 50/60 Hz and unknown, clock and mode reset, timeout separate, 120-batch percentiles, CPU damage to return only
+PASS byte-identical CopyRect and TryDesktopBlt on staged RenkuOS pin
+PASS pinned Compositor::_Run, _WaitForFrame, ReportDesktopTraffic, 240 fixture frames, two mode samples, 160 deferred presents, 80 direct updates
+default PASS host CPU only: commands=240 presented=41 cancelled=7 generations=4 written=2109832 published=9906331 verifiedGPU=0
+scalar PASS host CPU only: commands=240 presented=41 cancelled=7 generations=4 written=2109832 published=9906331 verifiedGPU=0
+PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract
+PASS: BitmapDrawingEngine offscreen copy route and CPU fallback
+PASS render-v1 model: commands=240 presented=41 cancelled=7 generations=4 written=2109832 published=9906331 physicalGPU=0
+WIRED cold model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1318343 rotate_ns=6852196 cpu_pct=99.82
+WIRED return model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=956939 rotate_ns=5026340 cpu_pct=99.90
+WIRED sparse model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1402249 rotate_ns=5511149 cpu_pct=99.87
+WIRED packed_up model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=942578 rotate_ns=4428971 cpu_pct=99.86
+WIRED packed_down model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=1016238 rotate_ns=4174900 cpu_pct=99.87
+WIRED stripe model=1 angle=90 prepared=1 BLT=LOAD=1 controls=12 upload_B=16384 read_B=16384 verified_px=1919 cpu_px=0 cached_px=0 move_ns=257127 rotate_ns=85659 cpu_pct=98.82
+WIRED stripe_return model=1 angle=90 prepared=1 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=1919 cached_px=1919 move_ns=18558 rotate_ns=62173 cpu_pct=97.42
+WIRED stripe_sparse model=1 angle=90 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=3 cpu_px=1916 cached_px=1916 move_ns=200171 rotate_ns=56465 cpu_pct=98.64
+WIRED remap model=1 angle=90 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=2048 cpu_px=0 cached_px=0 move_ns=192780 rotate_ns=33330 cpu_pct=97.86
+WIRED active_large model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1267376 rotate_ns=6406045 cpu_pct=99.93
+CLIP angle=90 unchanged=1 stationary_blt=0 verified_px=0 missing_source_valid=0 missing_dest_valid=0
+WIRED cold model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1213675 rotate_ns=3860096 cpu_pct=99.82
+WIRED return model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=956659 rotate_ns=3105340 cpu_pct=99.81
+WIRED sparse model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1251302 rotate_ns=3162948 cpu_pct=99.82
+WIRED packed_up model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=976158 rotate_ns=3359222 cpu_pct=99.89
+WIRED packed_down model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=823298 rotate_ns=3213714 cpu_pct=99.87
+WIRED stripe model=1 angle=270 prepared=1 BLT=LOAD=1 controls=12 upload_B=16384 read_B=16384 verified_px=1919 cpu_px=0 cached_px=0 move_ns=226641 rotate_ns=61913 cpu_pct=98.66
+WIRED stripe_return model=1 angle=270 prepared=1 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=1919 cached_px=1919 move_ns=22023 rotate_ns=58147 cpu_pct=95.43
+WIRED stripe_sparse model=1 angle=270 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=3 cpu_px=1916 cached_px=1916 move_ns=169865 rotate_ns=52489 cpu_pct=98.48
+WIRED remap model=1 angle=270 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=2048 cpu_px=0 cached_px=0 move_ns=173681 rotate_ns=33280 cpu_pct=98.84
+WIRED active_large model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1266735 rotate_ns=3827877 cpu_pct=99.87
+CLIP angle=270 unchanged=1 stationary_blt=0 verified_px=0 missing_source_valid=0 missing_dest_valid=0
+PASS DrawingEngine + AccelerantHWInterface, 10 verified model BLTs and 6 CPU replicas, stale/incomplete frames held, 90/270 cursor hole, full-buffer comparison
+PASS tiled model LOADs=1780
+PASS offscreen 1919x1199 Copy and 1920x1200 Fill to stock, 0 opens, 0 controls, 16 tiles accepted and 17 declined
+PASS TL17 desktop 90 deg, stripes 30+38+16 -> 3 LOAD, distinct scroll 2x1140 -> 0 (CPU), ragged fill 1 + CPU, lost stripe no replay, entire buffers equal
+PASS TL17 desktop 270 deg, stripes 30+38+16 -> 3 LOAD, distinct scroll 2x1140 -> 0 (CPU), ragged fill 1 + CPU, lost stripe no replay, entire buffers equal
+SCROLL cold angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=1124 controls=10119 upload_B=18415616 read_B=18415616 fresh=2300881 cpu_reuse=0 snapshot_ns=34061751 worker_wall_ns=168496395 commit_ns=2016879 rotate_ns=5995037 cpu_copy_ns=1141817 measured_cpu_pct=99.93
+SCROLL return angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 fresh=0 cpu_reuse=2300881 snapshot_ns=4265525 worker_wall_ns=626472 commit_ns=1931035 rotate_ns=3650741 cpu_copy_ns=1088378 measured_cpu_pct=99.88
+SCROLL sparse angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=1 controls=7 upload_B=8192 read_B=16384 fresh=3 cpu_reuse=2300878 snapshot_ns=1292825 worker_wall_ns=1215047 commit_ns=1613196 rotate_ns=3113923 cpu_copy_ns=1261527 measured_cpu_pct=99.79
+SCROLL remap angle=90 model_only=1 exact=1 px=7770 BLT=LOAD=4 controls=36 upload_B=65536 read_B=65536 fresh=7770 cpu_reuse=0 snapshot_ns=22174 worker_wall_ns=400402 commit_ns=15002 rotate_ns=26040 cpu_copy_ns=15403 measured_cpu_pct=97.56
+OVERLAP 129x65 lost=0 blt=5 cpu_px=0 cpu_scroll_px=0 verified=8385
+OVERLAP 129x65 lost=1 blt=1 cpu_px=8385 cpu_scroll_px=8385 verified=0
+OVERLAP 129x65 lost=2 blt=2 cpu_px=6337 cpu_scroll_px=6337 verified=2048
+OVERLAP 129x65 lost=3 blt=3 cpu_px=4289 cpu_scroll_px=4289 verified=4096
+OVERLAP 129x65 lost=4 blt=4 cpu_px=2241 cpu_scroll_px=2241 verified=6144
+OVERLAP 129x65 lost=5 blt=5 cpu_px=193 cpu_scroll_px=193 verified=8192
+PASS sync 129x65 overlapping Copy 9 -> 5 LOAD, all 5 lost replies, no replay
+PASS prepared scroll, stale/moving/cancelled/lost-reply held, no caller write or retry
+PASS wired stripe lost reply, unchanged back/front, no replay, 90/270
+PASS overlap angle=90 1024x2 offsets +4,-4,+4 fresh 2048,3,0 cached 0,2045,2048, failed sparse ack leaves all bytes intact
+PASS overlap angle=270 1024x2 offsets +4,-4,+4 fresh 2048,3,0 cached 0,2045,2048, failed sparse ack leaves all bytes intact
+PASS desktop NOT_STARTED 4 queries in 256 probes, 0 startup BLTs, 4 cached-slot/read corruptions detected, no replay
+BENCH cpu full frames=1 ops=1 ioctls=0 blt_load_poll=0 upload_B=0 read_B=0 reused_B=0 front_B=9216000 verified_px=0 cpu_px=2304000 cpu_pct=99.93 layout_us=1011 ioctl_us=0 blt_us=0 present_us=7325 cold_ns=8337673 p50_ns=8337673 p95_ns=8337673 p99_ns=8337673 max_ns=8337673 budget_us=16667 over=0 interval95_ns=0 gaps=0 sleep_us=0
+BENCH simple full frames=1 ops=1 ioctls=10260 blt_load_poll=1140 upload_B=18677760 read_B=18677760 reused_B=0 front_B=9216000 verified_px=2304000 cpu_px=0 cpu_pct=99.89 layout_us=19051 ioctl_us=160940 blt_us=158497 present_us=2605 cold_ns=182597261 p50_ns=182597261 p95_ns=182597261 p99_ns=182597261 max_ns=182597261 budget_us=16667 over=1 interval95_ns=0 gaps=0 sleep_us=0
+BENCH reuse full frames=1 ops=1 ioctls=8552 blt_load_poll=1140 upload_B=11681792 read_B=18677760 reused_B=6995968 front_B=9216000 verified_px=2304000 cpu_px=0 cpu_pct=99.90 layout_us=19856 ioctl_us=203360 blt_us=201259 present_us=2730 cold_ns=225947884 p50_ns=225947884 p95_ns=225947884 p99_ns=225947884 max_ns=225947884 budget_us=16667 over=1 interval95_ns=0 gaps=0 sleep_us=0
+BENCH cpu mixed frames=128 ops=512 ioctls=0 blt_load_poll=0 upload_B=0 read_B=0 reused_B=0 front_B=2023844 verified_px=0 cpu_px=1327910 cpu_pct=94.86 layout_us=12600 ioctl_us=0 blt_us=0 present_us=7997 cold_ns=38508 p50_ns=69805 p95_ns=120011 p99_ns=1020275 max_ns=10643753 budget_us=16667 over=0 interval95_ns=17022679 gaps=2 sleep_us=1666172
+BENCH simple mixed frames=128 ops=512 ioctls=5502 blt_load_poll=998 upload_B=9224192 read_B=9224192 reused_B=0 front_B=2023844 verified_px=1020710 cpu_px=307200 cpu_pct=99.59 layout_us=16397 ioctl_us=120770 blt_us=118692 present_us=3165 cold_ns=1093004 p50_ns=901516 p95_ns=1963233 p99_ns=3410531 max_ns=4430735 budget_us=16667 over=0 interval95_ns=18004567 gaps=1 sleep_us=1501609
+BENCH reuse mixed frames=128 ops=512 ioctls=5323 blt_load_poll=998 upload_B=8491008 read_B=9224192 reused_B=733184 front_B=2023844 verified_px=1020710 cpu_px=307200 cpu_pct=99.73 layout_us=15467 ioctl_us=122694 blt_us=120689 present_us=2792 cold_ns=1223100 p50_ns=941526 p95_ns=2030509 p99_ns=3520432 max_ns=5500285 budget_us=16667 over=0 interval95_ns=18540378 gaps=2 sleep_us=1451324
+--- run002-tiled/check.sh rc=0 ---
+PASS TL14 host scroll 81 shifts, 441 lost acknowledgements, 1962 model loads, exact pixels and padding, no full snapshot or replay, alias allocation failure atomic
+PASS TL14 host model rotation=90 frames=40 + 1 lost ACK, clipped Fill/Copy, cursor hole and exact full buffers, draw_to_front_us p50=977 p95=1402 front_only_us p50=34 p95=64 (no GPU or vblank)
+PASS TL14 host model rotation=270 frames=40 + 1 lost ACK, clipped Fill/Copy, cursor hole and exact full buffers, draw_to_front_us p50=1037 p95=1938 front_only_us p50=34 p95=65 (no GPU or vblank)
+PASS TL12 lost Copy acknowledgement, no read or retry, 9 exact CPU scrolls
+PASS TL10 offscreen copy, 8 clipping/overlap cases, 5 atomic CPU fallbacks
+PASS TL11 queue, 12 frames, 1 model client, 17 verified tiles, 7 CPU tiles after failed Copy readback
+PASS TL12 ticket+generation Copy/Fill receipts, lost Copy ACK -> CPU, no second request or readback, moving cursor, cancellation, exact retired pixels
+PASS TL14 host front order 90/270, one fence per nonempty disjoint or union batch, small rows, streaming stores, retained cursor and deferral
+PASS TL10 CPU presentation initial=90 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=45437 p95=64572 dirty_us_p50=360 p95=8453 (host RAM, synthetic schedule, no retrace)
+PASS TL10 CPU presentation initial=270 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=27027 p95=69272 dirty_us_p50=311 p95=8891 (host RAM, synthetic schedule, no retrace)
+PASS TL12 external CPU completion, PROT_NONE unknown/stale, alias, atomic rejection, cursor hole + overlapping damage and 90/270 generation changes
+PASS TL12 CPU scroll host RAM frames=32 exact=32 snapshot_bytes=9100204 -> 0 tiled_snapshot_us_p50=3390 p95=4165 directional_us_p50=1002 p95=1303
+PASS TL12 host RAM rotation=90 full frames=32 exact=32 stock_loop_us_p50=6598 p95=9294 completed_us_p50=2819 p95=5998 (no retrace)
+PASS TL12 host RAM rotation=270 full frames=32 exact=32 stock_loop_us_p50=6858 p95=9602 completed_us_p50=2361 p95=3591 (no retrace)
+PASS TL12 moving window CPU rotation=90 frames=48 exact=48 pitch=4800 union_us_p50=530 p95=2347 disjoint_us_p50=496 p95=4559 over_16667us=0 (host RAM, presentation copy only)
+PASS TL12 moving window CPU rotation=270 frames=48 exact=48 pitch=4800 union_us_p50=578 p95=1163 disjoint_us_p50=498 p95=1059 over_16667us=0 (host RAM, presentation copy only)
+PASS TL11 tickets, cancellation, deferred and empty frames, mapping generation, surface return and close
+PASS TL11 host RAM 2 threads rotation=90 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=495 p95=7121 draw_plus_present_cpu_us_p50=492 p95=7120 over_16667us=0 (unpaced, no retrace)
+PASS TL11 host RAM 2 threads rotation=270 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=917 p95=14960 draw_plus_present_cpu_us_p50=767 p95=13369 over_16667us=0 (unpaced, no retrace)
+PASS TL10 CPU presentation initial=90 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=29159 p95=51982 dirty_us_p50=438 p95=11279 (host RAM, synthetic schedule, no retrace)
+PASS TL10 CPU presentation initial=270 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=21103 p95=30972 dirty_us_p50=379 p95=7844 (host RAM, synthetic schedule, no retrace)
+PASS TL12 external CPU completion, PROT_NONE unknown/stale, alias, atomic rejection, cursor hole + overlapping damage and 90/270 generation changes
+PASS TL12 CPU scroll host RAM frames=32 exact=32 snapshot_bytes=9100204 -> 0 tiled_snapshot_us_p50=3010 p95=3352 directional_us_p50=957 p95=1263
+PASS TL12 host RAM rotation=90 full frames=32 exact=32 stock_loop_us_p50=6808 p95=9795 completed_us_p50=7361 p95=8083 (no retrace)
+PASS TL12 host RAM rotation=270 full frames=32 exact=32 stock_loop_us_p50=8009 p95=28772 completed_us_p50=5993 p95=13951 (no retrace)
+PASS TL12 moving window CPU rotation=90 frames=48 exact=48 pitch=4800 union_us_p50=1104 p95=1597 disjoint_us_p50=1026 p95=1433 over_16667us=0 (host RAM, presentation copy only)
+PASS TL12 moving window CPU rotation=270 frames=48 exact=48 pitch=4800 union_us_p50=1133 p95=2079 disjoint_us_p50=1063 p95=1864 over_16667us=0 (host RAM, presentation copy only)
+PASS TL11 tickets, cancellation, deferred and empty frames, mapping generation, surface return and close
+PASS TL11 host RAM 2 threads rotation=90 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=554 p95=9245 draw_plus_present_cpu_us_p50=552 p95=9244 over_16667us=0 (unpaced, no retrace)
+PASS TL11 host RAM 2 threads rotation=270 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=602 p95=10813 draw_plus_present_cpu_us_p50=591 p95=10813 over_16667us=0 (unpaced, no retrace)
+PASS TL10 private render result, 128 repeated commits, late writes and failed detach retained
+--- run002-m2/check.sh --desktop rc=0 ---
+M2 close fd=0 free=0
+M2 ioctl=13459 upload=22896640 download=24788992 attempted=1783 failed=0
+M2 Linux wall ns, successes only, model, synchronous ioctl incl CPU device simulation. clock_pair_p50=20 cold=96517627 repeated=1782 p50=3542695 p95=5225515 p99=8184388 max=27994214
+M2 client=0 close=0 tick=70217
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=7132 loads=1783 published=1783 copy=1235 fill=548 pte=7/7 released=1 picture=1 dma=3
+M2 cleanup=0 stage=0
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+PASS M2 Linux model --desktop runs=1
+--- tests/run002_app_server_adapter.py, check-desktop-routes.sh rc=0 ---
+PASS TL13 failed rotated present preserves frame and cursor damage for retry
+PASS TL12 patched caller and consumer, 90/270 cursor hole, pending damage, stale/empty/direct cursor held, mismatched layout, lock failure, 3 stock routes (host)
+PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract
+PASS: BitmapDrawingEngine offscreen copy route and CPU fallback
+PASS desktop_routes, linked Linux DSO and 4 detached callees rejected
+--- live-inputs.py rc=0 ---
+TL17_LIVE_MEDIA=MediaPlayer+MediaKit+ffmpeg6 CPU path, no VCS provider
+PASS desktop manifest preserved, media inputs staged, duplicate and two drifts refused
+--- paired ASan UBSan detect_leaks=0 rc=0 ---
+PASS both implementations, all bytes including pitch, holes and 64 byte guards

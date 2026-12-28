@@ -3,6 +3,7 @@
 #include "scroll.inc"
 // Access the private handles only inside the driver fixture.
 extern void wiredLostReply(bool&,bool&,const unsigned&);
+extern void wiredOverlap(bool&,bool&,const unsigned&);
 static void m2Faults()
 {
 	Bytes logical(1920*1200*4,0x33),panel(logical.size(),0xda);
@@ -77,6 +78,8 @@ static void m2Faults()
 	boundedDesktop();
 	preparedDesktop();
 	wiredLostReply(loseCopyAck,unknownCopy,attempts);
+	clean();
+	wiredOverlap(loseCopyAck,unknownCopy,attempts);
 	clean();
 	puts("PASS desktop NOT_STARTED 4 queries in 256 probes, 0 startup BLTs, "
 		"4 cached-slot/read corruptions detected, no replay");

@@ -344,3 +344,20 @@ Telemetry adds committed prepared scrolls, exact CPU cache hits in pixels,
 direct CPU scroll pixels and discarded tickets. CPU work outside the queue
 is excluded. Neither rotation nor direct large moves use a GPU frame
 mapping. See [measurements and limitations](../evidence/TL17-AQ/README-RU.md).
+
+## TL17-BD. CPU scroll totals and quarter turns
+
+The actual CopyRect now reports an empty result if either endpoint is
+entirely outside the bitmap. Zero displacement preserves its clipped
+return rectangle without probing or submitting a private copy.
+
+For an accepted synchronous Copy, cpu_scroll_px now includes CPU replicas
+and recovery of a partially completed scroll. A discarded ticket contributes
+no committed pixels. Prepared hits remain in cached_px. Both counters
+are subsets of cpu_px. The stock path after a rejected request is outside
+this queue. The compositor thread reports CPU time separately.
+
+ScreenDamage uses an 8 KiB tile with a specialized SSE2 transpose for
+complete 8 by 256 regions and the existing helper for edges. Front stores
+and their final fence are unchanged. See [the paired comparison and
+limitations](../evidence/TL17-BD/README-RU.md).

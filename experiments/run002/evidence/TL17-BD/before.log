@@ -1,0 +1,35 @@
+WIRED cold model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1270291 rotate_ns=9465473 cpu_pct=99.87
+WIRED return model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1072634 rotate_ns=5311092 cpu_pct=99.88
+WIRED sparse model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1290282 rotate_ns=8558167 cpu_pct=99.93
+WIRED packed_up model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=1016369 rotate_ns=4845111 cpu_pct=99.84
+WIRED packed_down model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=1190301 rotate_ns=4825761 cpu_pct=99.82
+WIRED stripe model=1 angle=90 prepared=1 BLT=LOAD=1 controls=12 upload_B=16384 read_B=16384 verified_px=1919 cpu_px=0 cached_px=0 move_ns=245249 rotate_ns=77527 cpu_pct=97.84
+WIRED stripe_return model=1 angle=90 prepared=1 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=1919 cached_px=1919 move_ns=28974 rotate_ns=69394 cpu_pct=93.47
+WIRED stripe_sparse model=1 angle=90 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=3 cpu_px=1916 cached_px=1916 move_ns=183807 rotate_ns=61432 cpu_pct=97.23
+WIRED remap model=1 angle=90 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=2048 cpu_px=0 cached_px=0 move_ns=237207 rotate_ns=42254 cpu_pct=98.15
+WIRED active_large model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1275209 rotate_ns=8512839 cpu_pct=99.92
+CLIP angle=90 unchanged=1 stationary_blt=1 verified_px=441 missing_source_valid=1 missing_dest_valid=1
+WIRED cold model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1329391 rotate_ns=5481528 cpu_pct=99.91
+WIRED return model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1113806 rotate_ns=5911504 cpu_pct=99.86
+WIRED sparse model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1604965 rotate_ns=3990104 cpu_pct=99.90
+WIRED packed_up model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=969189 rotate_ns=5907168 cpu_pct=99.86
+WIRED packed_down model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=1209230 rotate_ns=5394457 cpu_pct=99.81
+WIRED stripe model=1 angle=270 prepared=1 BLT=LOAD=1 controls=12 upload_B=16384 read_B=16384 verified_px=1919 cpu_px=0 cached_px=0 move_ns=208564 rotate_ns=70215 cpu_pct=97.84
+WIRED stripe_return model=1 angle=270 prepared=1 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=1919 cached_px=1919 move_ns=26290 rotate_ns=66099 cpu_pct=93.79
+WIRED stripe_sparse model=1 angle=270 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=3 cpu_px=1916 cached_px=1916 move_ns=211799 rotate_ns=63345 cpu_pct=98.09
+WIRED remap model=1 angle=270 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=2048 cpu_px=0 cached_px=0 move_ns=244739 rotate_ns=45068 cpu_pct=97.64
+WIRED active_large model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1329260 rotate_ns=5459916 cpu_pct=99.85
+CLIP angle=270 unchanged=1 stationary_blt=1 verified_px=441 missing_source_valid=1 missing_dest_valid=1
+SCROLL cold angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=1124 controls=10119 upload_B=18415616 read_B=18415616 fresh=2300881 cpu_reuse=0 snapshot_ns=24290230 worker_wall_ns=177502898 commit_ns=2439551 rotate_ns=6368042 cpu_copy_ns=1246004 measured_cpu_pct=99.77
+SCROLL return angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 fresh=0 cpu_reuse=2300881 snapshot_ns=4551889 worker_wall_ns=1214177 commit_ns=2499141 rotate_ns=6429484 cpu_copy_ns=991592 measured_cpu_pct=99.25
+SCROLL sparse angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=1 controls=7 upload_B=8192 read_B=16384 fresh=3 cpu_reuse=2300878 snapshot_ns=1330652 worker_wall_ns=1549562 commit_ns=2022042 rotate_ns=5814870 cpu_copy_ns=813925 measured_cpu_pct=99.30
+SCROLL remap angle=90 model_only=1 exact=1 px=7770 BLT=LOAD=4 controls=36 upload_B=65536 read_B=65536 fresh=7770 cpu_reuse=0 snapshot_ns=39429 worker_wall_ns=600854 commit_ns=6971 rotate_ns=17486 cpu_copy_ns=9044 measured_cpu_pct=94.87
+OVERLAP 129x65 lost=0 blt=5 cpu_px=0 cpu_scroll_px=0 verified=8385
+OVERLAP 129x65 lost=1 blt=1 cpu_px=8385 cpu_scroll_px=0 verified=0
+OVERLAP 129x65 lost=2 blt=2 cpu_px=6337 cpu_scroll_px=0 verified=2048
+OVERLAP 129x65 lost=3 blt=3 cpu_px=4289 cpu_scroll_px=0 verified=4096
+OVERLAP 129x65 lost=4 blt=4 cpu_px=2241 cpu_scroll_px=0 verified=6144
+OVERLAP 129x65 lost=5 blt=5 cpu_px=193 cpu_scroll_px=0 verified=8192
+PASS sync 129x65 overlapping Copy 9 -> 5 LOAD, all 5 lost replies, no replay
+PASS prepared scroll, stale/moving/cancelled/lost-reply held, no caller write or retry
+PASS wired stripe lost reply, unchanged back/front, no replay, 90/270

@@ -382,7 +382,7 @@ diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing
 
  void
  DrawingEngine::FillRegion(BRegion& r, const rgb_color& color)
-@@ -1445,39 +1451,45 @@
+@@ -1445,39 +1451,49 @@
  BRect
  DrawingEngine::CopyRect(BRect src, int32 xOffset, int32 yOffset) const
  {
@@ -405,7 +405,9 @@ diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing
 +		dst.OffsetBy(xOffset, yOffset);
 
 -		if (clip.Intersects(src) && clip.Intersects(dst)) {
-+		if (clip.Intersects(src) && clip.Intersects(dst)) {
++		if (!clip.Intersects(src) || !clip.Intersects(dst))
++			return BRect();
++		{
 -			uint32 bytesPerRow = buffer->BytesPerRow();
 +			uint32 bytesPerRow = buffer->BytesPerRow();
 -			uint8* bits = (uint8*)buffer->Bits();
@@ -427,6 +429,8 @@ diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing
 +			src = src & dst;
 +			if (!src.IsValid())
 +				return BRect();
++			if (!xOffset && !yOffset)
++				return src;
 
 -			// calc offset in buffer
 +			// calc offset in buffer

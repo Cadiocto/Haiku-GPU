@@ -5,6 +5,11 @@ on:
       - fix/intel-extreme-n150
     paths:
       - experiments/run002/research/tl17-window/**
+      - experiments/run002/app_server/**
+      - experiments/run002/boot/media/**
+      - experiments/run002/media/**
+      - experiments/run002/rcs/**
+      - .github/workflows/n150-window-reference.yml
 permissions:
   contents: read
 jobs:

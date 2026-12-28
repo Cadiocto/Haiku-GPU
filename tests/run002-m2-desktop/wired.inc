@@ -88,5 +88,20 @@ static void wiredScroll(unsigned angle)
 	++hw.fDesktopGeneration;
 	run("remap",{0,0,1024,2},1,1,true,2048);
 	run("active_large",large,1,1,false,0);
+	const auto old=q.traffic();
+	const auto counts=q.counts();
+	const auto noop=engine.CopyRect({10,11,30,31},0,0);
+	const auto miss=engine.CopyRect({-30,10,-10,31},40,0);
+	const auto outside=engine.CopyRect({1900,10,1919,31},40,0);
+	printf("CLIP angle=%u unchanged=%d stationary_blt=%llu verified_px=%llu "
+		"missing_source_valid=%d missing_dest_valid=%d\n",angle,
+		int(hw.back.data==expected && hw.front.data==panel),
+		(unsigned long long)(q.traffic().blits-old.blits),
+		(unsigned long long)(q.counts().verifiedPixels-counts.verifiedPixels),
+		int(miss.IsValid()),int(outside.IsValid()));
+	assert(noop.left==10 && noop.top==11 && noop.right==30 && noop.bottom==31);
+	assert(!miss.IsValid() && !outside.IsValid() && !engine.stock);
+	assert(q.traffic().controls==old.controls && q.counts().verifiedPixels==counts.verifiedPixels
+		&& q.counts().cpuPixels==counts.cpuPixels && hw.back.data==expected && hw.front.data==panel);
 	assert(q.close());
 }

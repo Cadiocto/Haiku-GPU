@@ -56,8 +56,11 @@ static void boundedDesktop()
 		assert(q.counts().verifiedPixels==verified+2048
 			&& q.counts().cpuPixels==cpu+area.width*area.height-2048);
 		const auto grouped=q.traffic().groupedOps;
+		const auto movedCpu=q.traffic().cpuScrollPixels;
+		assert(movedCpu==cpu); // count neither fill replicas nor failed private work
 		loseCopyAck=true;
 		run({0,0,1,h-1},0,1,1);
+		assert(q.traffic().cpuScrollPixels==movedCpu+h-1);
 		assert(q.traffic().groupedOps==grouped+1 && unknownCopy && !q.active()
 			&& q.counts().backendFailures==1 && q.close());
 		unknownCopy=false;
