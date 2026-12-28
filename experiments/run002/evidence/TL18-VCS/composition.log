@@ -1,0 +1,30 @@
+GL_IMPORT codec=h264 bits=8 mode=textures EGLImage=0 shared=16 VLD_READ=0 upload=0 synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN
+GL_PIXELS checked=36864000 PASS
+GL_IMPORT codec=h264 bits=8 mode=images EGLImage=32 shared=16 VLD_READ=0 upload=0 synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN
+GL_DESKTOP rotate=90,270 full=2 dirty=4 video_only=16 bytes=23379824 front_CPU_writes=0
+GL_UPLOAD NV12/P010 BT601/709 full/limited alpha=0..240 odd_crop=16 GPU=NOT_RUN
+GL_PIXELS checked=87552000 PASS
+GL_IMPORT codec=hevc bits=8 mode=textures EGLImage=0 shared=16 VLD_READ=0 upload=0 synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN
+GL_PIXELS checked=36864000 PASS
+GL_IMPORT codec=hevc bits=8 mode=images EGLImage=32 shared=16 VLD_READ=0 upload=0 synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN
+GL_PIXELS checked=36864000 PASS
+GL_IMPORT codec=vp9 bits=8 mode=textures EGLImage=0 shared=16 VLD_READ=0 upload=0 synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN
+GL_PIXELS checked=36864000 PASS
+GL_IMPORT codec=vp9 bits=8 mode=images EGLImage=32 shared=16 VLD_READ=0 upload=0 synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN
+GL_PIXELS checked=36864000 PASS
+GL_IMPORT codec=av1 bits=8 mode=textures EGLImage=0 shared=16 VLD_READ=0 upload=0 synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN
+GL_PIXELS checked=36864000 PASS
+GL_IMPORT codec=av1 bits=8 mode=images EGLImage=32 shared=16 VLD_READ=0 upload=0 synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN
+GL_PIXELS checked=36864000 PASS
+GL_IMPORT codec=hevc bits=10 mode=textures EGLImage=0 shared=16 VLD_READ=0 upload=0 synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN
+GL_PIXELS checked=36864000 PASS
+GL_IMPORT codec=hevc bits=10 mode=images EGLImage=32 shared=16 VLD_READ=0 upload=0 synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN
+GL_PIXELS checked=36864000 PASS
+GL_IMPORT codec=vp9 bits=10 mode=textures EGLImage=0 shared=16 VLD_READ=0 upload=0 synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN
+GL_PIXELS checked=36864000 PASS
+GL_IMPORT codec=vp9 bits=10 mode=images EGLImage=32 shared=16 VLD_READ=0 upload=0 synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN
+GL_PIXELS checked=36864000 PASS
+GL_IMPORT codec=av1 bits=10 mode=textures EGLImage=0 shared=16 VLD_READ=0 upload=0 synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN
+GL_PIXELS checked=36864000 PASS
+GL_IMPORT codec=av1 bits=10 mode=images EGLImage=32 shared=16 VLD_READ=0 upload=0 synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN
+GL_PIXELS checked=36864000 PASS

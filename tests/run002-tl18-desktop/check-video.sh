@@ -24,6 +24,7 @@ if readelf -d video | grep -E '\[lib(EGL|GL|GLX|OpenGL)\.'; then
     exit 1
 fi
 run002_consume_clip() {
-    ./video clip.mkv "$codec" "$bits"
+    ./video clip.mkv "$codec" "$bits" textures
+    ./video clip.mkv "$codec" "$bits" images
 }
 source "$here/generate-clips.sh"

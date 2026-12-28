@@ -10,7 +10,8 @@ namespace n150_gl {
 // Neither FFmpeg nor a CPU readback is used to create storage here.
 class VideoImages {
 public:
-	VideoImages()=default;
+	enum class Sharing { Textures, Images };
+	explicit VideoImages(Sharing path=Sharing::Textures):sharing(path) {}
 	VideoImages(const VideoImages&)=delete;
 	VideoImages& operator=(const VideoImages&)=delete;
 
@@ -45,12 +46,15 @@ public:
 		}
 		if (at<0) return false;
 		if (!held) {
-			const auto* extensions=eglQueryString(display,EGL_EXTENSIONS);
-			if (!hasExtension(extensions,"EGL_KHR_image_base")
-				|| !hasExtension(extensions,"EGL_KHR_gl_texture_2D_image")) return false;
-			create=reinterpret_cast<PFNEGLCREATEIMAGEKHRPROC>(eglGetProcAddress("eglCreateImageKHR"));
-			destroy=reinterpret_cast<PFNEGLDESTROYIMAGEKHRPROC>(eglGetProcAddress("eglDestroyImageKHR"));
-			if (!create || !destroy || !(held=av_buffer_ref(pool))) return false;
+			if (sharing==Sharing::Images) {
+				const auto* extensions=eglQueryString(display,EGL_EXTENSIONS);
+				if (!hasExtension(extensions,"EGL_KHR_image_base")
+					|| !hasExtension(extensions,"EGL_KHR_gl_texture_2D_image")) return false;
+				create=reinterpret_cast<PFNEGLCREATEIMAGEKHRPROC>(eglGetProcAddress("eglCreateImageKHR"));
+				destroy=reinterpret_cast<PFNEGLDESTROYIMAGEKHRPROC>(eglGetProcAddress("eglDestroyImageKHR"));
+				if (!create || !destroy) return false;
+			}
+			if (!(held=av_buffer_ref(pool))) return false;
 			va=decoder;
 			egl=display;
 			writer=context;
@@ -76,6 +80,10 @@ public:
 			const auto& s=slots[i];
 			if (s.surface!=id) continue;
 			if (cfg->surface_ids[i]!=id || !glIsTexture(s.y) || !glIsTexture(s.uv)) return false;
+			if (sharing==Sharing::Textures) {
+				out=active={va,egl,held->buffer,id,tag,++sequence,nullptr,nullptr,s.y,s.uv};
+				return true;
+			}
 			const EGLint attrs[]={EGL_IMAGE_PRESERVED_KHR,EGL_TRUE,EGL_NONE};
 			auto image=[&](GLuint name) {
 				return create(egl,writer,EGL_GL_TEXTURE_2D_KHR,
@@ -98,11 +106,14 @@ public:
 	{
 		if (!current() || !active.lease || r.lease!=active.lease || !r.tag.equals(active.tag)
 			|| r.decoder!=va || r.display!=egl || r.pool!=held->buffer
-			|| r.surface!=active.surface || r.y!=active.y || r.uv!=active.uv) return false;
-		const auto y=destroy(egl,r.y),uv=destroy(egl,r.uv);
-		if (!y || !uv) {
-			lost=true;
-			return false;
+			|| r.surface!=active.surface || r.y!=active.y || r.uv!=active.uv
+			|| r.textureY!=active.textureY || r.textureUV!=active.textureUV) return false;
+		if (sharing==Sharing::Images) {
+			const auto y=destroy(egl,r.y),uv=destroy(egl,r.uv);
+			if (!y || !uv) {
+				lost=true;
+				return false;
+			}
 		}
 		active={};
 		return true;
@@ -119,6 +130,7 @@ private:
 		return held && !lost && writer==eglGetCurrentContext() && egl==eglGetCurrentDisplay();
 	}
 	struct Slot { VASurfaceID surface; GLuint y,uv; };
+	const Sharing sharing;
 	Slot slots[64]{};
 	AVBufferRef* held=nullptr;
 	ImageLease active{};

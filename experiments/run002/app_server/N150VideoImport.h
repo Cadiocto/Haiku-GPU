@@ -22,6 +22,7 @@ struct ImageLease {
 	n150_ipc::Tag tag{};
 	uint64_t lease=0;
 	EGLImageKHR y=EGL_NO_IMAGE_KHR,uv=EGL_NO_IMAGE_KHR;
+	GLuint textureY=0,textureUV=0; // Mutually exclusive with EGLImage siblings.
 };
 
 // Source::acquire(display,frame,tag,lease) borrows both *already completed*
@@ -69,8 +70,7 @@ public:
 			return false;
 		n150_media::SdrMatrix matrix;
 		if (!AvPlaneUpload::describe(input,matrix,true)) return false;
-		const auto bind=resolve();
-		if (!bind || glGetError()!=GL_NO_ERROR) return false;
+		if (glGetError()!=GL_NO_ERROR) return false;
 		const Box crop{int(input.crop_left),int(input.crop_top),
 			int(input.width-input.crop_left-input.crop_right),
 			int(input.height-input.crop_top-input.crop_bottom)};
@@ -85,14 +85,28 @@ public:
 		}
 		if (images.decoder!=display || images.display!=eglGetCurrentDisplay()
 			|| images.pool!=input.hw_frames_ctx->buffer || !images.tag.equals(next)
-			|| images.surface!=uintptr_t(input.data[3]) || !images.lease
-			|| !images.y || !images.uv || images.y==images.uv) return reject();
-		glGenTextures(2,ids);
+			|| images.surface!=uintptr_t(input.data[3]) || !images.lease) return reject();
+		// The pinned Haiku EGL driver has no CreateImage hook. When the
+		// owner exports both names in the same GL share group, keep them
+		// borrowed and never delete them. No fallback after an import error.
+		const bool direct=images.textureY || images.textureUV;
+		if (direct) {
+			if (images.y || images.uv || images.textureY==images.textureUV
+				|| !glIsTexture(images.textureY) || !glIsTexture(images.textureUV))
+				return reject();
+			ids[0]=images.textureY;
+			ids[1]=images.textureUV;
+		} else {
+			if (!images.y || !images.uv || images.y==images.uv) return reject();
+			glGenTextures(2,ids);
+		}
+		const auto bind=direct ? nullptr:resolve();
+		if (!direct && !bind) return reject();
 		for (unsigned i=0;i<2;++i) {
 			if (!ids[i]) return reject();
 			glActiveTexture(GL_TEXTURE1+i);
 			glBindTexture(GL_TEXTURE_2D,ids[i]);
-			bind(GL_TEXTURE_2D,i?images.uv:images.y,nullptr);
+			if (bind) bind(GL_TEXTURE_2D,i?images.uv:images.y,nullptr);
 			GLint width=0,height=0,format=0,immutable=0;
 			glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH,&width);
 			glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_HEIGHT,&height);
@@ -147,7 +161,7 @@ private:
 	bool drop(bool used)
 	{
 		glActiveTexture(GL_TEXTURE0);
-		glDeleteTextures(2,ids);
+		if (!images.textureY && !images.textureUV) glDeleteTextures(2,ids);
 		if (glGetError()!=GL_NO_ERROR || !source.release(images)) {
 			failed=true;
 			return false;

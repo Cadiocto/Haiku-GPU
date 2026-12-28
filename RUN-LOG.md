@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-G · импорт текстур и EGLImage
+
+ASAN_OPTIONS=detect_leaks=0 N150_GL_ASAN=1 bash tests/run002-tl18-desktop/check-video.sh "$H" rc=0, повтор UBSan rc=0. См. evidence/TL18-VCS/composition.log. В обеих сериях по 7 профилей × 16 кадров. Сборка 52362122439 продолжается. Контракт BCS обнаружил старую проверку literal v3, исправление следующим блоком.
+
+База [7076c016](https://github.com/Cadiocto/Haiku-GPU/commit/7076c016f30192e42e061597ade721e4ad66643d), дерево `ab167b4df2dd542e0ff1cd855cc1893a136cd03e`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-F · провайдер VCS IDR и композиция
 
 Linux x86_64. Устранены ложный успех аварийного AV1, потеря дочернего процесса при 200 EINTR и несоответствие POC. С ASAN_OPTIONS=detect_leaks=0 тесты N150_STREAM_ASAN=1 bash tests/run002-stream/check.sh $H, N150_GL_ASAN=1 bash tests/run002-tl18-desktop/check-video.sh $H и SANITIZE=address,undefined bash tests/run002-vcs-owner/check.sh вернули 0. Промежуточный изменяемый стенд texture вернул 134 из-за числа аргументов, заново проверена точная копия публикуемого индекса. bash experiments/run002/media/test-avc-idr.sh $H/libva --host-ffmpeg7 $H/ff-sdk завершён с кодом 0. 42 сценария провайдера по 6 входам, 48 проверок памяти, неверный пустой кадр отвергнут.

@@ -141,7 +141,11 @@ struct Pattern {
 	VASurfaceID last=0;
 	unsigned seq=0,leases=0;
 	TransportDriver& driver;
-	explicit Pattern(TransportDriver& d):driver(d) { glGenFramebuffers(1,&fbo); }
+	Pattern(TransportDriver& d,bool direct):
+		images(direct?VideoImages::Sharing::Textures:VideoImages::Sharing::Images),driver(d)
+	{
+		glGenFramebuffers(1,&fbo);
+	}
 	bool acquire(VADisplay d,const AVFrame& f,n150_ipc::Tag tag,ImageLease& lease)
 	{
 		const auto id=VASurfaceID(uintptr_t(f.data[3]));
@@ -190,6 +194,9 @@ struct Pattern {
 		assert(last==lease.surface && driver.surface(last).tag==seq);
 		auto bad=lease;
 		++bad.tag.serial;
+		assert(!images.release(bad));
+		bad=lease;
+		++bad.textureUV;
 		assert(!images.release(bad));
 		assert(images.release(lease) && !images.release(lease));
 		// The fixture reuses the same retirement marker for both routes.
@@ -374,14 +381,16 @@ static void cpuCases(Context& c)
 
 int exercise(int argc,char** argv)
 {
-	assert(argc==4);
+	assert(argc==5);
+	const bool direct=!strcmp(argv[4],"textures");
+	assert(direct || !strcmp(argv[4],"images"));
 	const bool ten=atoi(argv[3])==10;
 	const bool avc=!strcmp(argv[2],"h264");
 	auto profile=avc ? VAProfileH264High :
 		!strcmp(argv[2],"hevc") ? (ten ? VAProfileHEVCMain10 : VAProfileHEVCMain) :
 		!strcmp(argv[2],"vp9") ? (ten ? VAProfileVP9Profile2 : VAProfileVP9Profile0) :
 		VAProfileAV1Profile0;
-	if (avc) transportControls();
+	if (avc && !direct) transportControls();
 	AVFormatContext* input=nullptr;
 	assert(!avformat_open_input(&input,argv[1],nullptr,nullptr));
 	assert(!avformat_find_stream_info(input,nullptr) && input->nb_streams==1);
@@ -390,7 +399,7 @@ int exercise(int argc,char** argv)
 	original->pkt_timebase={1,1000000};
 	TransportDriver driver(profile,ten);
 	Context c;
-	Pattern pattern(driver);
+	Pattern pattern(driver,direct);
 	VideoImport<Pattern> view(c.session,pattern);
 	n150_stream::Decoder decoder;
 	assert(view.begin(1) && !view.begin(1));
@@ -426,9 +435,9 @@ int exercise(int argc,char** argv)
 	assert(count==16 && driver.issued==count && !driver.reads && driver.waits==count
 		&& t.shared==count && !t.uploadBytes && !t.downloadBytes && t.draws==count
 		&& t.swaps==count && t.acknowledged==count && t.released==count);
-	printf("GL_IMPORT codec=%s bits=%s EGLImage=%u shared=%u VLD_READ=0 upload=0 "
-		"synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN\n",argv[2],argv[3],2*count,count);
-	if (avc) cpuCases(c);
+	printf("GL_IMPORT codec=%s bits=%s mode=%s EGLImage=%u shared=%u VLD_READ=0 upload=0 "
+		"synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN\n",argv[2],argv[3],argv[4],direct?0:2*count,count);
+	if (avc && !direct) cpuCases(c);
 	printf("GL_PIXELS checked=%llu PASS\n",(unsigned long long)checked);
 	av_packet_free(&packet);
 	avcodec_free_context(&original);
