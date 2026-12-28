@@ -1,0 +1,175 @@
+diff --git a/experiments/run002/boot/check-live-closure.py b/experiments/run002/boot/check-live-closure.py
+index 6f62fd777612c6316b2e611e97d3d05d78cde2da..1bb67a5dc385caa1efcaadfa8c39f76f6cbb4c15 100644
+--- a/experiments/run002/boot/check-live-closure.py
++++ b/experiments/run002/boot/check-live-closure.py
+@@ -163,9 +163,14 @@ def read_image(data, path, temp):
+     return image
+
+
++ISC = 'data/licenses/ISC'
++
++
+ class Tree:
+     def __init__(self):
+         self.files = {}
++        self.file_owner = {}
++        self.isc = None
+         self.links = {}
+         self.packages = set()
+         self.images = {}
+@@ -173,6 +178,29 @@ class Tree:
+         self.kernel_count = 0
+         self.development_alias = None
+
++    def record_isc(self, package_name, key, meta, package):
++        # The two package-specific copyright notices may differ. Neither
++        # can act as a provider, boot script, directory or executable.
++        require(meta.get(1, 0) == 0 and meta.get(2, 0o644) == 0o644
++                and 13 in meta and 14 not in meta, 'invalid ISC member ' + key)
++        data = package.file(ISC)
++        require(0 < len(data) <= 65536 and not data.startswith(b'#!')
++                and data.strip() and all(c.isprintable() or c in '\t\r\n'
++                                         for c in data.decode('utf-8')),
++                'invalid ISC text ' + key)
++        digest = sha(data)
++        print('ISC_MEMBER=' + key, 'SHA256=' + digest)
++        if self.isc is not None:
++            prior_name, owner, previous = self.isc
++            require({prior_name, package_name} == {'haiku', 'libass'}
++                    and 'libass-0.17.5-2-x86_64.hpkg' in (owner, key),
++                    'ambiguous overlay ' + ISC + ' ' + owner + ' ' + key)
++            print('ISC_OVERLAY=' + ('SAME' if previous == digest else 'DIFFERENT'),
++                  owner, previous, key, digest)
++            return True
++        self.isc = (package_name, key, digest)
++        return False
++
+     def add(self, key, package, temp):
+         info = package.file('.PackageInfo').decode()
+         package_name = re.search(r'(?m)^name\s+(\S+)', info).group(1)
+@@ -187,6 +215,11 @@ class Tree:
+             original = name
+             kind = meta.get(1, 0)
+             require(kind in (0, 1, 2), 'unknown HPKG file type')
++            require(not name.startswith(ISC + '/')
++                    and (name not in ('data', 'data/licenses') or kind == 1),
++                    'invalid license path ' + name)
++            if name == ISC and self.record_isc(package_name, key, meta, package):
++                continue
+             if kind == 1:
+                 continue
+             if name in self.files:
+@@ -197,10 +230,12 @@ class Tree:
+                 elif name in ('.PackageInfo', 'data/licenses/Zlib', 'documentation/info/dir'):
+                     continue
+                 else:
+-                    raise ValueError('ambiguous overlay ' + name)
++                    raise ValueError('ambiguous overlay ' + name + ' '
++                                     + self.file_owner.get(name, '?') + ' ' + key)
+             require(not name.startswith(('settings/launch/', 'settings/user_launch/', 'settings/packages/')),
+                     'package startup override ' + name)
+             self.files[name] = meta.get(2, 0o644)
++            self.file_owner[name] = key
+             if kind == 2:
+                 require(not name.startswith(('data/launch/', 'data/user_launch/', 'boot/first-login/')),
+                         'symlinked launch configuration ' + name)
+diff --git a/tests/run002_live_closure.py b/tests/run002_live_closure.py
+index c9b28c96d1e281fcfaf123f5fa776fd48daf77e2..a6ebba525ba5326b55e0ee798f6696345644e93a 100644
+--- a/tests/run002_live_closure.py
++++ b/tests/run002_live_closure.py
+@@ -1,6 +1,8 @@
+ #!/usr/bin/env python3
+ # SPDX-License-Identifier: MIT
+ """TL06 minimum Live. Host fixtures only, no guest execution or mounts."""
++from contextlib import redirect_stdout
++import io
+ from pathlib import Path
+ import runpy
+ import sys
+@@ -18,6 +20,86 @@ Image = audit['Image']
+ active_packages = audit['active_packages']
+
+
++class LicenseOverlay(unittest.TestCase):
++    path = 'data/licenses/ISC'
++
++    def add(self, tree, name='haiku', data=b'License text\n', meta=None,
++            path=None, version=None):
++        version = version or ('0.17.5-2' if name == 'libass' else 'test-1')
++        path = path or self.path
++
++        class Package:
++            entries = {path: {**({13: data} if data is not None else {}), **(meta or {})}}
++
++            def file(self, member):
++                if member == '.PackageInfo':
++                    return f'name {name}\nversion {version}\n'.encode()
++                return data
++
++        tree.add(f'{name}-{version}-x86_64.hpkg', Package(), None)
++
++    def test_allowed_pair_both_orders_and_content_audit(self):
++        for pair in (('haiku', 'libass'), ('libass', 'haiku')):
++            for data, result in ((b'License text\n', 'SAME'), (b'Other text\n', 'DIFFERENT')):
++                with self.subTest(pair=pair, result=result):
++                    tree = Tree()
++                    with redirect_stdout(io.StringIO()) as output:
++                        self.add(tree, pair[0])
++                        self.add(tree, pair[1], data)
++                    self.assertIn('ISC_OVERLAY=' + result, output.getvalue())
++                    self.assertIn(audit['sha'](data), output.getvalue())
++                    self.assertIn(audit['sha'](b'License text\n'), output.getvalue())
++                    self.assertEqual(tree.files, {self.path: 0o644})
++                    self.assertFalse(tree.images)
++
++    def test_invalid_isc_members_both_orders(self):
++        for bad in ({1: 1}, {1: 2, 14: '/boot/system/bin/sh'}, {14: 'ISC'},
++                    {2: 0o755}, {2: 0o666}, {2: 0o4644}, {13: b''}, {13: b'  \n'},
++                    {13: b'\x7fELF'}, {13: b'\0'}, {13: b'\xff'},
++                    {13: b'#! /bin/sh\n'}, {13: b'x' * 65537}):
++            for first in (True, False):
++                with self.subTest(case=list(bad), first=first), self.assertRaises(ValueError):
++                    tree = Tree()
++                    self.add(tree, 'haiku', bad.get(13, b'x') if first else b'x',
++                             bad if first else None)
++                    self.add(tree, 'libass', b'x' if first else bad.get(13, b'x'),
++                             None if first else bad)
++
++    def test_missing_data_or_third_owner(self):
++        for who in ('haiku', 'libass'):
++            with self.assertRaises(ValueError):
++                self.add(Tree(), who, data=None)
++        tree = Tree()
++        self.add(tree)
++        self.add(tree, 'libass')
++        with self.assertRaisesRegex(ValueError, 'ambiguous overlay'):
++            self.add(tree, 'another')
++
++    def test_overlay_scope(self):
++        for who, version in (('other', None), ('libass', '0.17.5-3')):
++            tree = Tree()
++            self.add(tree)
++            with self.assertRaises(ValueError):
++                self.add(tree, who, version=version)
++        for path in ('data/licenses/ISC.more', 'lib/ISC', 'lib/libfoo.so',
++                     'apps/MediaPlayerHelper', 'data/launch/system', 'bin/n150-report'):
++            tree = Tree()
++            self.add(tree, path=path)
++            with self.assertRaisesRegex(ValueError, 'ambiguous overlay'):
++                self.add(tree, 'libass', path=path)
++
++    def test_isc_conflicting_path_components(self):
++        for path in ('data', 'data/licenses', self.path + '/child'):
++            for first in (True, False):
++                tree = Tree()
++                with self.subTest(path=path, first=first), self.assertRaises(ValueError):
++                    if first:
++                        self.add(tree)
++                    self.add(tree, 'other', meta={1: 2, 14: 'bin'}, path=path)
++                    if not first:
++                        self.add(tree)
++
++
+ class Closure(unittest.TestCase):
+     def setUp(self):
+         tree = self.tree = Tree()

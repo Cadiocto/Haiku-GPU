@@ -1,3 +1,11 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17 NEXT · Передача исполнителю
+
+Возобновить с вершины fix/intel-extreme-n150. Первый шаг из корня проекта в чистой копии — `git apply --check experiments/run002/evidence/TL17-NEXT/isc/TL17-LIVE119-ISC.patch›. Проверить и интегрировать исправление упаковки, повторить `python3 -B tests/run002_live_closure.py -b› и довести новый Live до конца. Параллельно обеспечить реальный старт и удержание n150_render, полноразмерные поверхности в app_server, RCS0/Iris и VCS/Media Kit.
+
+[№119](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52314545429) завершился на ISC, готовый образ не выдан. [№17](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52317349844) завершился успешно. Артефакты сверены. Оба задания закончены. Не повторять те же ревизии без изменений. В проверенном срезе нет нового физического запуска. При дальнейшем продвижении вести все четыре журнала, сохраняя актуальные команды, SHA и run ID.
+
+[Протокол и продолжение](experiments/run002/evidence/TL17-NEXT/README-RU.md) · [16 разделов](experiments/run002/evidence/TL17-NEXT/01-AGENT-RU.md) · [Версии](experiments/run002/evidence/TL17-NEXT/02-STATE-RU.md) · База [0b9d4b10](https://github.com/Cadiocto/Haiku-GPU/commit/0b9d4b107419c7660adef28c8452b86b92690216), дерево `99f9bff7984a5f2e9d742aac0011fe2850674c0b›.
+
 ## 2026-12-28 · RUN002 CP37-D TL17 · После показа в Xvfb сверены 44 кадра рабочего стола и видео
 
 Следующая проверка по задаче владельца — реальный сеанс n150_render до первого запроса app_server, полноразмерные поверхности, нативный Iris и VCS. Сохранить изменения AL, AM и обработку обрезки caf00efd.

@@ -1,0 +1,29 @@
+PASS private frame PPGTT tables=17 leaves=4500 PAT=4 scratch=RO excluded=panel 15 invalid pools unchanged
+PASS fill 1920x1200 BLT=1 packet_bytes=40 prepare_ns=561 emulator_us=6145 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS unique 1920x1200 BLT=1 packet_bytes=40 prepare_ns=732 emulator_us=1691 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS scroll-down 1920x1200 BLT=1 packet_bytes=40 prepare_ns=741 emulator_us=2018 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS scroll-up 1920x1200 BLT=1 packet_bytes=40 prepare_ns=589080 emulator_us=829 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS mixed 1920x1200 BLT=16 packet_bytes=640 prepare_ns=1342 emulator_us=3 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS fill 1200x1920 BLT=1 packet_bytes=40 prepare_ns=872 emulator_us=5296 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS unique 1200x1920 BLT=1 packet_bytes=40 prepare_ns=852 emulator_us=2384 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS scroll-down 1200x1920 BLT=1 packet_bytes=40 prepare_ns=942 emulator_us=1590 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS scroll-up 1200x1920 BLT=1 packet_bytes=40 prepare_ns=691 emulator_us=744 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS mixed 1200x1920 BLT=16 packet_bytes=640 prepare_ns=1662 emulator_us=3 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS 10 full comparisons, 32 rejected lists, no partial packet publication. Linux CPU only
+PASS host large_blt
+PASS AW=3 two nested walks PPGTT=4500 VT-d=4517 private_runs=6 preserved=2 second_level_tables=18
+PASS AW=4 two nested walks PPGTT=4500 VT-d=4517 private_runs=6 preserved=2 second_level_tables=19
+PASS 13 denials including the 2 MiB boot grant. No active mappings, no device access.
+PASS host frame_dma
+PASS 1920x1200: 6141 ring comparisons, 3 tag renewals, 73692 malformed proofs, stale/late, cancel and uncertain publication. Host model only, LOAD=0.
+PASS 1200x1920: 6141 ring comparisons, 3 tag renewals, 73692 malformed proofs, stale/late, cancel and uncertain publication. Host model only, LOAD=0.
+PASS host frame_ring
+PASS host tests/run002-tl17/current-vtd.sh
+PASS host tests/run002-m2-desktop/check.sh
+SCROLL cold angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=1124 controls=10119 upload_B=18415616 read_B=18415616 fresh=2300881
+SCROLL return angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 fresh=0
+SCROLL sparse angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=1 controls=7 upload_B=8192 read_B=16384 fresh=3
+SCROLL remap angle=90 model_only=1 exact=1 px=7770 BLT=LOAD=4 controls=36 upload_B=65536 read_B=65536 fresh=7770
+PASS host experiments/run002/integration/check-desktop-routes.sh
+PASS host tests/run002-rcs-window/check.sh
+PASS host regressions. Physical GPU, presentation and VCS are untested.

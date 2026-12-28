@@ -1,0 +1,12 @@
+RcsDrawGenerated.h: OK
+PASS Mesa Gen12 ring + prefix + draw + receipts + END, 64 image pairs, 1024 rejected word mutations. Host only, no GPU submission.
+8918f25bb5326a3ee0e3eff3a3d217cb027460536be9a73e0d3b84d5b336b69b  gen120_pack.h
+f8670599c1f127530fa2cf5a2facd11c4c2e79616a40b281ecc72375f607a51f  image.bin
+Runtime image matches fixed state and shaders, NOOP before L3ALLOC, five PPGTT writes
+XML decoded 71 commands / 330 dwords: enabled VS+PS, TRILIST, fixed bounded resources; CPU checks only
+PASS rejected noop
+PASS rejected ggtt
+PASS rejected nonce
+PASS rejected shader
+PASS rejected receipt
+PASS rejected padding

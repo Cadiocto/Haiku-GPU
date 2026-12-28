@@ -1,0 +1,58 @@
+test_allowed_pair_both_orders_and_content_audit (__main__.LicenseOverlay.test_allowed_pair_both_orders_and_content_audit) ...
+  test_allowed_pair_both_orders_and_content_audit (__main__.LicenseOverlay.test_allowed_pair_both_orders_and_content_audit) (pair=('haiku', 'libass'), result='SAME') ... ERROR
+  test_allowed_pair_both_orders_and_content_audit (__main__.LicenseOverlay.test_allowed_pair_both_orders_and_content_audit) (pair=('haiku', 'libass'), result='DIFFERENT') ... ERROR
+  test_allowed_pair_both_orders_and_content_audit (__main__.LicenseOverlay.test_allowed_pair_both_orders_and_content_audit) (pair=('libass', 'haiku'), result='SAME') ... ERROR
+  test_allowed_pair_both_orders_and_content_audit (__main__.LicenseOverlay.test_allowed_pair_both_orders_and_content_audit) (pair=('libass', 'haiku'), result='DIFFERENT') ... ERROR
+
+======================================================================
+ERROR: test_allowed_pair_both_orders_and_content_audit (__main__.LicenseOverlay.test_allowed_pair_both_orders_and_content_audit) (pair=('haiku', 'libass'), result='SAME')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "tests/run002_live_closure.py", line 48, in test_allowed_pair_both_orders_and_content_audit
+    self.add(tree, pair[1], data)
+  File "tests/run002_live_closure.py", line 39, in add
+    tree.add(f'{name}-{version}-x86_64.hpkg', Package(), None)
+  File "experiments/run002/boot/check-live-closure.py", line 200, in add
+    raise ValueError('ambiguous overlay ' + name)
+ValueError: ambiguous overlay data/licenses/ISC
+
+======================================================================
+ERROR: test_allowed_pair_both_orders_and_content_audit (__main__.LicenseOverlay.test_allowed_pair_both_orders_and_content_audit) (pair=('haiku', 'libass'), result='DIFFERENT')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "tests/run002_live_closure.py", line 48, in test_allowed_pair_both_orders_and_content_audit
+    self.add(tree, pair[1], data)
+  File "tests/run002_live_closure.py", line 39, in add
+    tree.add(f'{name}-{version}-x86_64.hpkg', Package(), None)
+  File "experiments/run002/boot/check-live-closure.py", line 200, in add
+    raise ValueError('ambiguous overlay ' + name)
+ValueError: ambiguous overlay data/licenses/ISC
+
+======================================================================
+ERROR: test_allowed_pair_both_orders_and_content_audit (__main__.LicenseOverlay.test_allowed_pair_both_orders_and_content_audit) (pair=('libass', 'haiku'), result='SAME')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "tests/run002_live_closure.py", line 48, in test_allowed_pair_both_orders_and_content_audit
+    self.add(tree, pair[1], data)
+  File "tests/run002_live_closure.py", line 39, in add
+    tree.add(f'{name}-{version}-x86_64.hpkg', Package(), None)
+  File "experiments/run002/boot/check-live-closure.py", line 200, in add
+    raise ValueError('ambiguous overlay ' + name)
+ValueError: ambiguous overlay data/licenses/ISC
+
+======================================================================
+ERROR: test_allowed_pair_both_orders_and_content_audit (__main__.LicenseOverlay.test_allowed_pair_both_orders_and_content_audit) (pair=('libass', 'haiku'), result='DIFFERENT')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "tests/run002_live_closure.py", line 48, in test_allowed_pair_both_orders_and_content_audit
+    self.add(tree, pair[1], data)
+  File "tests/run002_live_closure.py", line 39, in add
+    tree.add(f'{name}-{version}-x86_64.hpkg', Package(), None)
+  File "experiments/run002/boot/check-live-closure.py", line 200, in add
+    raise ValueError('ambiguous overlay ' + name)
+ValueError: ambiguous overlay data/licenses/ISC
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+FAILED (errors=4)

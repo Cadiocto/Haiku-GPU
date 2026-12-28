@@ -1,3 +1,11 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17 NEXT · Передача исполнителю
+
+Восстановлен срез после [TL17-AN](https://github.com/Cadiocto/Haiku-GPU/commit/2d957aadefbbe428186b747d90102951a28324cc) и сверки Xvfb №8. Технический тимлид проверил совпадение полного дерева из 1941 файла. Debian 13 amd64, GCC 14.2.0. В отдельной копии восстановлены 43a09ab4 для git archive и 6ad37a38 для CP35. Прежний отказ rc=2 при отсутствии .git устранён в автономном стенде без правки исходных тестов. Выполнены `bash experiments/run002/run-bcs0-host-tests.sh›, `bash experiments/run002/run-host-tests.sh› и `CP35_REFERENCE_KIT="$KIT35" bash experiments/run002/review/replay-cp35.sh›. Коды 0/0/0. Прямые проверки прокрутки, RCS DMA, окна GGTT, обмена Mesa и медиапути описаны в протоколе.
+
+Разобраны [Live №119, задание 161793308013](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52314545429/job/161793308013) и [компоненты №17](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52317349844). Первый отказ №119 — `RUNTIME_CLOSURE=FAIL ambiguous overlay data/licenses/ISC›, rc=2. В отдельной копии воспроизведены 4 отказа, проверены 17/17 тестов с пробным патчем и статический повтор №118. Для №17 повторены verify.py, verify-media.py, check-streams.py и сверка манифестов. Нативных программ на хосте не запускали. Изменены четыре журнала и каталог доказательств TL17-NEXT. Производственный профиль и бинарники RC2 сохранены.
+
+[Протокол и продолжение](experiments/run002/evidence/TL17-NEXT/README-RU.md) · [16 разделов](experiments/run002/evidence/TL17-NEXT/01-AGENT-RU.md) · [Версии](experiments/run002/evidence/TL17-NEXT/02-STATE-RU.md) · База [0b9d4b10](https://github.com/Cadiocto/Haiku-GPU/commit/0b9d4b107419c7660adef28c8452b86b92690216), дерево `99f9bff7984a5f2e9d742aac0011fe2850674c0b›.
+
 ## 2026-12-28 · RUN002 CP37-D TL17 · После показа в Xvfb сверены 44 кадра рабочего стола и видео
 
 Код caf00efdbcb72b470fe958119b5106c94dce1bec, дерево 4fec67d8ba585c02560f903adca14570f27e9776. GitHub ubuntu-24.04, запуск 52318908160, попытка 1, архив 18058988095. Проверены контрольная сумма скачанного ZIP и python3 -B experiments/run002/evidence/TL17-DESKVIDEO/verify-window8.py window8.zip на Linux x86-64, rc=0.
