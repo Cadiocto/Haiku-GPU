@@ -1,0 +1,70 @@
+BUILD 85d560de8085e3ed60722968228dd74438a4fa63 d3c1fe6e316e605264fd22bf983f6badc4edefb2 run 52275652519 attempt 1 job 161669425442 artifact 18043567596 sha256:d5039e7aafad3d5a3bd2ad279de868ac60861f5f43a035c1be33a0c1b1fee2b3
+HOST.sha256 7
+OUTPUTS.sha256 8
+STREAMS.sha256 3
+MEDIA.sha256 5
+PLAYER.sha256 3
+PLAYER-SOURCES.sha256 7
+STAGED direct sources 97 total with patched OS 109
+Verified libn150_components.a (101092 bytes)
+Verified libasdrawing.a (315302 bytes)
+Verified n150_render (16227 bytes)
+Verified n150_buffer_lab (16867 bytes)
+Verified n150-render-client (15779 bytes)
+Verified n150-buffer-lab-smoke (16747 bytes)
+Verified n150-surface-check (66267 bytes)
+Verified app_server (2323280 bytes)
+HOST_SYNTHETIC_VA=PASS streams=7 dispatch=112 displayed_in_memory=105 injected_late=7 returned=124/124 reuse=69 cpu_us=12412 PHYSICAL_DISPLAY=UNTESTED VCS=UNTESTED
+ELF_SHA256 app_server 467fa11881e502f40b4c359c14d4009a316ebeaba154f27a943fdf1baebf56cf
+STATIC_EDGE AccelerantHWInterface::TryDesktopBlt -> n150_render::DesktopQueue::tryBlt f6b1a
+STATIC_EDGE AccelerantHWInterface::_CopyBackToFront -> n150_render::DesktopQueue::presentCompleted f9d93
+STATIC_EDGE AccelerantHWInterface::_CopyBackToFront -> HWInterface::_CopyBackToFront f9aff
+STATIC_EDGE n150_render::DesktopQueue::tryBlt -> n150_render::TiledRenderer::copy 10f859
+STATIC_EDGE n150_render::DesktopQueue::tryBlt -> n150_render::TiledRenderer::fill 10f790
+STATIC_EDGE n150_render::DesktopQueue::tryBlt -> n150_render::DesktopQueue::canReadCompleted 10f628
+STATIC_EDGE n150_render::DesktopQueue::presentCompleted -> n150_render::ScreenDamage::flush 10fd3d
+STATIC_EDGE n150_render::DesktopQueue::presentCompleted -> n150_render::DesktopQueue::canReadCompleted 10f9dd
+STATIC_COMPONENT_EDGES app_server 8
+ELF_SHA256 MediaPlayer 7b4e4ad06f4e5fd05e9727264851fded808bdb2d853e643a2c5f2417a8e4f952
+STATIC_EDGE VideoConsumer::BufferReceived -> VideoConsumer::_QueueBuffer 70ad8
+STATIC_EDGE VideoConsumer::BufferReceived -> VideoConsumer::_DropBuffer 70afa
+STATIC_EDGE VideoConsumer::BufferReceived -> BBuffer::Recycle 70ac7
+STATIC_EDGE VideoConsumer::_QueueBuffer -> BTimedEventQueue::AddEvent 70a15
+STATIC_EDGE VideoConsumer::HandleEvent -> VideoConsumer::_HandleBuffer 71b78
+STATIC_EDGE VideoConsumer::HandleEvent -> BTimedEventQueue::FlushEvents 71ae7 71b1a
+STATIC_EDGE VideoConsumer::_HandleBuffer -> BTimeSource::Now 70c1e 70fa2
+STATIC_EDGE VideoConsumer::_HandleBuffer -> VideoConsumer::_DropBuffer 70bcb
+STATIC_EDGE VideoConsumer::_HandleBuffer -> VideoConsumer::_QueueBuffer 70c5b
+STATIC_EDGE VideoConsumer::_HandleBuffer -> BBuffer::Recycle 70b52 70ec0 7107b 71120
+STATIC_COMPONENT_EDGES MediaPlayer 10
+ELF_SHA256 n150-va-worker.so 565abd8ef823d4b5d6e1069e803385a3f72c5577dfd3173b2f2738fd2164d608
+STATIC_EDGE n150_media::VaPlayback<3ul>::download -> av_frame_alloc 4118
+STATIC_EDGE n150_media::VaPlayback<3ul>::download -> av_buffer_create 413c
+STATIC_EDGE n150_media::VaPlayback<3ul>::download -> av_hwframe_transfer_data 41bd
+STATIC_EDGE n150_media::VaPlayback<3ul>::download -> av_frame_free 419b
+STATIC_EDGE n150_va_attach -> avcodec_is_open 1b11
+STATIC_EDGE n150_va_configure -> n150_media::VaPlayback<3ul>::configure 1ed8
+STATIC_EDGE n150_media::VaPlayback<3ul>::configure -> av_buffer_alloc 3aa2
+STATIC_EDGE n150_media::VaPlayback<3ul>::configure -> av_buffer_ref 3acc
+STATIC_EDGE n150_media::VaPlayback<3ul>::configure -> av_buffer_unref 3c10 3c1c
+STATIC_EDGE n150_va_advance -> n150_media::VaPlayback<3ul>::advance 1f15
+STATIC_EDGE n150_media::VaPlayback<3ul>::advance -> n150_media::VaPlayback<3ul>::download 457c
+STATIC_EDGE n150_media::VaPlayback<3ul>::advance -> vaSyncSurface2 4286
+STATIC_EDGE n150_media::VaPlayback<3ul>::advance -> Run002EnsureCpuFrame 42d6
+STATIC_EDGE n150_media::VaPlayback<3ul>::advance -> n150_media::copyCpuSurface 43ab
+STATIC_EDGE n150_media::VaPlayback<3ul>::advance -> av_frame_unref 43f0 444e 45ca 45df
+STATIC_EDGE Run002EnsureCpuFrame -> av_hwframe_transfer_data 31b4
+STATIC_EDGE Run002EnsureCpuFrame -> av_frame_move_ref 3263
+STATIC_EDGE n150_va_seek -> av_frame_unref 1cf9
+STATIC_EDGE n150_va_close -> av_buffer_unref 1e51 1e5d
+STATIC_EDGE n150_media::probeVaDecode -> vaGetConfigAttributes 2828
+STATIC_EDGE n150_media::probeVaDecode -> vaCreateConfig 295e
+STATIC_EDGE n150_media::probeVaDecode -> vaQuerySurfaceAttributes 29c7
+STATIC_EDGE n150_media::probeVaDecode -> vaCreateSurfaces 2b39
+STATIC_EDGE n150_media::probeVaDecode -> vaCreateContext 2b88
+STATIC_EDGE n150_media::probeVaDecode -> vaDestroyContext 2bb5
+STATIC_EDGE n150_media::probeVaDecode -> vaDestroySurfaces 2bf3
+STATIC_EDGE n150_media::probeVaDecode -> vaDestroyConfig 2a35
+STATIC_COMPONENT_EDGES n150-va-worker.so 27
+COMPONENT_EDGES=PASS STATIC_ONLY LIVE_INCLUSION_UNTESTED HARDWARE_UNTESTED
+COMPONENTS_VERIFIED HOST_AND_ELF_ONLY TARGET_EXECUTION=0

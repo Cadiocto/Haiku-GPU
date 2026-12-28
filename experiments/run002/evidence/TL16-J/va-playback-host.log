@@ -1,0 +1,159 @@
+PASS Gen12 VLD shape, 9 profile/depth cases x 17 scenarios = 153, libva synthetic dispatch, hardware=0
+#define CONFIG_VAAPI 1
+libavutil/eval.c: In function 'make_eval_expr':
+libavutil/eval.c:522:5: warning: ISO C90 forbids mixed declarations and code [-Wdeclaration-after-statement]
+  522 |     AVExpr *e = av_mallocz(sizeof(AVExpr));
+      |     ^~~~~~
+libavutil/hwcontext_vaapi.c: In function 'vaapi_device_create':
+libavutil/hwcontext_vaapi.c:1682:38: warning: variable 'try_all' set but not used [-Wunused-but-set-variable]
+ 1682 |     int try_drm, try_x11, try_win32, try_all;
+      |                                      ^~~~~~~
+libavcodec/hevcdec.c: In function 'pred_weight_table':
+libavcodec/hevcdec.c:176:32: warning: writing 1 byte into a region of size 0 [-Wstringop-overflow=]
+  176 |         luma_weight_l0_flag[i] = get_bits1(gb);
+      |         ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~
+libavcodec/hevcdec.c:154:13: note: at offset 16 into destination object 'luma_weight_l0_flag' of size 16
+  154 |     uint8_t luma_weight_l0_flag[16];
+      |             ^~~~~~~~~~~~~~~~~~~
+libavcodec/hevcdec.c:184:38: warning: writing 1 byte into a region of size 0 [-Wstringop-overflow=]
+  184 |             chroma_weight_l0_flag[i] = get_bits1(gb);
+      |             ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~
+libavcodec/hevcdec.c:155:13: note: at offset 16 into destination object 'chroma_weight_l0_flag' of size 16
+  155 |     uint8_t chroma_weight_l0_flag[16];
+      |             ^~~~~~~~~~~~~~~~~~~~~
+libavcodec/hevcdec.c:220:36: warning: writing 1 byte into a region of size 0 [-Wstringop-overflow=]
+  220 |             luma_weight_l1_flag[i] = get_bits1(gb);
+      |             ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~
+libavcodec/hevcdec.c:156:13: note: at offset 16 into destination object 'luma_weight_l1_flag' of size 16
+  156 |     uint8_t luma_weight_l1_flag[16];
+      |             ^~~~~~~~~~~~~~~~~~~
+libavcodec/hevcdec.c:228:42: warning: writing 1 byte into a region of size 0 [-Wstringop-overflow=]
+  228 |                 chroma_weight_l1_flag[i] = get_bits1(gb);
+      |                 ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~
+libavcodec/hevcdec.c:157:13: note: at offset 16 into destination object 'chroma_weight_l1_flag' of size 16
+  157 |     uint8_t chroma_weight_l1_flag[16];
+      |             ^~~~~~~~~~~~~~~~~~~~~
+libavcodec/jrevdct.c:215:28: warning: argument 1 of type 'int16_t[64]' {aka 'short int[64]'} with mismatched bound [-Warray-parameter=]
+  215 | void ff_j_rev_dct(DCTBLOCK data)
+      |                   ~~~~~~~~~^~~~
+In file included from libavcodec/jrevdct.c:70:
+libavcodec/dct.h:30:28: note: previously declared as 'int16_t *' {aka 'short int *'}
+   30 | void ff_j_rev_dct(int16_t *data);
+      |                   ~~~~~~~~~^~~~
+libavcodec/jrevdct.c:953:29: warning: argument 1 of type 'int16_t[64]' {aka 'short int[64]'} with mismatched bound [-Warray-parameter=]
+  953 | void ff_j_rev_dct4(DCTBLOCK data)
+      |                    ~~~~~~~~~^~~~
+libavcodec/dct.h:31:29: note: previously declared as 'int16_t *' {aka 'short int *'}
+   31 | void ff_j_rev_dct4(int16_t *data);
+      |                    ~~~~~~~~~^~~~
+libavcodec/jrevdct.c:1140:29: warning: argument 1 of type 'int16_t[64]' {aka 'short int[64]'} with mismatched bound [-Warray-parameter=]
+ 1140 | void ff_j_rev_dct2(DCTBLOCK data){
+      |                    ~~~~~~~~~^~~~
+libavcodec/dct.h:32:29: note: previously declared as 'int16_t *' {aka 'short int *'}
+   32 | void ff_j_rev_dct2(int16_t *data);
+      |                    ~~~~~~~~~^~~~
+libavcodec/jrevdct.c:1155:29: warning: argument 1 of type 'int16_t[64]' {aka 'short int[64]'} with mismatched bound [-Warray-parameter=]
+ 1155 | void ff_j_rev_dct1(DCTBLOCK data){
+      |                    ~~~~~~~~~^~~~
+libavcodec/dct.h:33:29: note: previously declared as 'int16_t *' {aka 'short int *'}
+   33 | void ff_j_rev_dct1(int16_t *data);
+      |                    ~~~~~~~~~^~~~
+In file included from libavcodec/vlc.c:33:
+In function 'add_level',
+    inlined from 'add_level' at libavcodec/vlc.c:389:17,
+    inlined from 'add_level' at libavcodec/vlc.c:389:17,
+    inlined from 'add_level' at libavcodec/vlc.c:389:17,
+    inlined from 'add_level' at libavcodec/vlc.c:389:17,
+    inlined from 'vlc_multi_gen' at libavcodec/vlc.c:437:5,
+    inlined from 'ff_vlc_init_multi_from_lengths' at libavcodec/vlc.c:493:11:
+./libavutil/intreadwrite.h:223:63: warning: array subscript 4 is outside array bounds of 'VLC_MULTI_ELEM[1]' [-Warray-bounds=]
+  223 | #   define AV_WN(s, p, v) ((((union unaligned_##s *) (p))->l) = (v))
+      |                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~
+./libavutil/intreadwrite.h:370:26: note: in expansion of macro 'AV_WN'
+  370 | #   define AV_WN16(p, v) AV_WN(16, p, v)
+      |                          ^~~~~
+libavcodec/vlc.c:375:26: note: in expansion of macro 'AV_WN16'
+  375 |             if (is16bit) AV_WN16(info.val+2*curlevel, sym);
+      |                          ^~~~~~~
+libavcodec/vlc.c: In function 'ff_vlc_init_multi_from_lengths':
+libavcodec/vlc.c:446:5: note: at offset 8 into object 'info' of size 8
+  446 | int ff_vlc_init_multi_from_lengths(VLC *vlc, VLC_MULTI *multi, int nb_bits, int nb_elems,
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In function 'add_level',
+    inlined from 'add_level' at libavcodec/vlc.c:389:17,
+    inlined from 'add_level' at libavcodec/vlc.c:389:17,
+    inlined from 'add_level' at libavcodec/vlc.c:389:17,
+    inlined from 'add_level' at libavcodec/vlc.c:389:17,
+    inlined from 'add_level' at libavcodec/vlc.c:389:17,
+    inlined from 'vlc_multi_gen' at libavcodec/vlc.c:437:5,
+    inlined from 'ff_vlc_init_multi_from_lengths' at libavcodec/vlc.c:493:11:
+./libavutil/intreadwrite.h:223:63: warning: array subscript 5 is outside array bounds of 'VLC_MULTI_ELEM[1]' [-Warray-bounds=]
+  223 | #   define AV_WN(s, p, v) ((((union unaligned_##s *) (p))->l) = (v))
+      |                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~
+./libavutil/intreadwrite.h:370:26: note: in expansion of macro 'AV_WN'
+  370 | #   define AV_WN16(p, v) AV_WN(16, p, v)
+      |                          ^~~~~
+libavcodec/vlc.c:375:26: note: in expansion of macro 'AV_WN16'
+  375 |             if (is16bit) AV_WN16(info.val+2*curlevel, sym);
+      |                          ^~~~~~~
+libavcodec/vlc.c: In function 'ff_vlc_init_multi_from_lengths':
+libavcodec/vlc.c:446:5: note: at offset 10 into object 'info' of size 8
+  446 | int ff_vlc_init_multi_from_lengths(VLC *vlc, VLC_MULTI *multi, int nb_bits, int nb_elems,
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+libavformat/file.c:195:12: warning: 'fd_dup' defined but not used [-Wunused-function]
+  195 | static int fd_dup(URLContext *h, int oldfd)
+      |            ^~~~~~
+libavformat/vorbiscomment.c: In function 'ff_vorbiscomment_write':
+libavformat/vorbiscomment.c:103:63: warning: '%03d' directive output may be truncated writing between 3 and 10 bytes into a region of size 4 [-Wformat-truncation=]
+  103 |             snprintf(chapter_number, sizeof(chapter_number), "%03d", i);
+      |                                                               ^~~~
+libavformat/vorbiscomment.c:103:62: note: directive argument in the range [0, 2147483647]
+  103 |             snprintf(chapter_number, sizeof(chapter_number), "%03d", i);
+      |                                                              ^~~~~~
+In file included from /usr/include/stdio.h:980,
+                 from libavformat/avio.h:30,
+                 from libavformat/vorbiscomment.c:22:
+In function 'snprintf',
+    inlined from 'ff_vorbiscomment_write' at libavformat/vorbiscomment.c:103:13:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:54:10: note: '__builtin___snprintf_chk' output between 4 and 11 bytes into a destination of size 4
+   54 |   return __builtin___snprintf_chk (__s, __n, __USE_FORTIFY_LEVEL - 1,
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   55 |                                    __glibc_objsize (__s), __fmt,
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   56 |                                    __va_arg_pack ());
+      |                                    ~~~~~~~~~~~~~~~~~
+libavformat/vorbiscomment.c: In function 'ff_vorbiscomment_write':
+libavformat/vorbiscomment.c:104:69: warning: '%02d' directive output may be truncated writing between 2 and 3 bytes into a region of size between 1 and 7 [-Wformat-truncation=]
+  104 |             snprintf(chapter_time, sizeof(chapter_time), "%02d:%02d:%02d.%03d", h, m, s, ms);
+      |                                                                     ^~~~
+libavformat/vorbiscomment.c:104:58: note: directive argument in the range [-59, 59]
+  104 |             snprintf(chapter_time, sizeof(chapter_time), "%02d:%02d:%02d.%03d", h, m, s, ms);
+      |                                                          ^~~~~~~~~~~~~~~~~~~~~
+libavformat/vorbiscomment.c:104:58: note: directive argument in the range [-999, 999]
+In function 'snprintf',
+    inlined from 'ff_vorbiscomment_write' at libavformat/vorbiscomment.c:104:13:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:54:10: note: '__builtin___snprintf_chk' output between 13 and 21 bytes into a destination of size 13
+   54 |   return __builtin___snprintf_chk (__s, __n, __USE_FORTIFY_LEVEL - 1,
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   55 |                                    __glibc_objsize (__s), __fmt,
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   56 |                                    __va_arg_pack ());
+      |                                    ~~~~~~~~~~~~~~~~~
+PASS 9 VLD profiles/depth combinations, codec masks, size bounds, 12 VA fault scenarios each
+PASS NV12 VA id=0 probes=32 maps=6 unmaps=6 images_destroyed=10
+PASS P010 VA id=73 probes=32 maps=6 unmaps=6 images_destroyed=10
+PASS two VA displays id=0 seek pending, old frame rejected, restart PTS=0
+PASS FFmpeg VAAPI + libva dispatch, synthetic driver, no device or hardware decode
+#define HAVE_VAAPI_RENKU 1
+#define CONFIG_H264_VAAPI_HWACCEL 1
+#define CONFIG_HEVC_VAAPI_HWACCEL 1
+#define CONFIG_VP9_VAAPI_HWACCEL 1
+#define CONFIG_AV1_VAAPI_HWACCEL 1
+PASS 18 gate cases: profile, mask, depth, bounds, thread, ownership, config cleanup failure, retries
+PASS synthetic VA h264 NV12 VLD=16 slice_bytes=8190 reorder_edges=5 displayed=15 injected_late=1 surfaces=20/20 reuse=11 worker_us_p50=76 p95=323 direct=16 host_cpu_us=1818
+PASS synthetic VA hevc NV12 VLD=16 slice_bytes=6364 reorder_edges=10 displayed=15 injected_late=1 surfaces=20/20 reuse=10 worker_us_p50=75 p95=173 direct=16 host_cpu_us=1648
+PASS synthetic VA vp9 NV12 VLD=16 slice_bytes=10227 reorder_edges=0 displayed=15 injected_late=1 surfaces=12/12 reuse=12 worker_us_p50=78 p95=181 direct=16 host_cpu_us=1707
+PASS synthetic VA av1 NV12 VLD=16 slice_bytes=8255 reorder_edges=0 displayed=15 injected_late=1 surfaces=20/20 reuse=7 worker_us_p50=75 p95=137 direct=16 host_cpu_us=1608
+PASS synthetic VA hevc P010 VLD=16 slice_bytes=6024 reorder_edges=10 displayed=15 injected_late=1 surfaces=20/20 reuse=10 worker_us_p50=89 p95=194 direct=16 host_cpu_us=1875
+PASS synthetic VA vp9 P010 VLD=16 slice_bytes=10177 reorder_edges=0 displayed=15 injected_late=1 surfaces=12/12 reuse=12 worker_us_p50=92 p95=217 direct=16 host_cpu_us=1912
+PASS synthetic VA av1 P010 VLD=16 slice_bytes=8222 reorder_edges=0 displayed=15 injected_late=1 surfaces=20/20 reuse=7 worker_us_p50=88 p95=148 direct=16 host_cpu_us=1844
