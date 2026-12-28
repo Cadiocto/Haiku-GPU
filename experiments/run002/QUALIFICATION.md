@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AVCROP · Обрезка кадра NV12 и P010
+
+Модель и программный GL PASS. Native, QEMU, физический Live и установка для этой правки NOT_RUN.
+
+[Материалы](evidence/TL17-AVCROP/) · [Родитель 50af6348](https://github.com/Cadiocto/Haiku-GPU/commit/50af6348cf99278cccedf423fddf3d83538b3892)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AS · Жизненный цикл страницы статуса RCS0
 
 Модель и сверка Mesa XML PASS. Native, QEMU, физический Live, установленная система NOT_RUN на AS. Тестовые поставщики не доказывают выполнение RCS0.

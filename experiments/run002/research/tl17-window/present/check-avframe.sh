@@ -8,7 +8,11 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 sdk=$(realpath -e "${1:?FFmpeg 7.1.6 headers}")
 cd "$tmp"
-"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined \
+flags=()
+if [[ ${N150_AV_ASAN:-0} == 1 ]]; then
+    flags+=(-fsanitize=address -fno-omit-frame-pointer -no-pie)
+fi
+"${CXX:-g++}" "${flags[@]}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined \
     -fno-sanitize-recover=all -DN150_AVFRAME -isystem "$sdk" "$base/scene.cpp" \
     -l:libEGL.so.1 -l:libGL.so.1 -l:libX11.so.6 -l:libavformat.so.61 -l:libavcodec.so.61 -l:libavutil.so.59 -o test
 run002_consume_clip() { cp clip.mkv "$codec$bits.mkv"; }

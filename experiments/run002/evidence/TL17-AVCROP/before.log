@@ -1,0 +1,4 @@
+ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+failure: upload cropped AVFrame, GL=0 EGL=3000
+DESKVIDEO driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+rc=1

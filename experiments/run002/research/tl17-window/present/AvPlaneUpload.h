@@ -13,14 +13,38 @@ public:
     AvPlaneUpload()=default;
     AvPlaneUpload(const AvPlaneUpload&)=delete;
     AvPlaneUpload& operator=(const AvPlaneUpload&)=delete;
+    // A caller which cannot carry a picture rectangle must still
+    // reject cropped input. Never silently show coded padding.
     bool stage(AVFrame* frame,Planes& output)
     {
         output={};
+        if (!frame || frame->crop_left || frame->crop_right || frame->crop_top
+            || frame->crop_bottom) return false;
+        return upload(frame,output);
+    }
+    bool stage(AVFrame* frame,VideoView& output)
+    {
+        output.planes={};
+        output.picture={};
+        if (!frame || frame->width<=0 || frame->height<=0) return false;
+        const size_t width=frame->width,height=frame->height;
+        // AVFrame crop fields are size_t and can overflow in a sum.
+        // Leave chroma at the original origin, including for odd crops.
+        if (frame->crop_left>=width || frame->crop_right>=width-frame->crop_left
+            || frame->crop_top>=height || frame->crop_bottom>=height-frame->crop_top
+            || !upload(frame,output.planes)) return false;
+        output.picture={int(frame->crop_left),int(frame->crop_top),
+            int(width-frame->crop_left-frame->crop_right),
+            int(height-frame->crop_top-frame->crop_bottom)};
+        return true;
+    }
+private:
+    bool upload(AVFrame* frame,Planes& output)
+    {
         const auto ctx=eglGetCurrentContext();
         if (!ctx || (context && ctx!=context) || !frame || frame->hw_frames_ctx
             || frame->width<4 || frame->height<4 || frame->width>16384 || frame->height>16384
-            || frame->width%4 || frame->height%4 || frame->crop_left || frame->crop_right
-            || frame->crop_top || frame->crop_bottom || frame->decode_error_flags
+            || frame->width%4 || frame->height%4 || frame->decode_error_flags
             || frame->flags&(AV_FRAME_FLAG_DISCARD|AV_FRAME_FLAG_CORRUPT|AV_FRAME_FLAG_INTERLACED)
             || frame->color_range!=AVCOL_RANGE_MPEG
             || (frame->chroma_location!=AVCHROMA_LOC_UNSPECIFIED
@@ -68,6 +92,7 @@ public:
         output={ids[0],ids[1],w,h,high,matrix,planar?ids[2]:0};
         return true;
     }
+public:
     bool close()
     {
         if (!context || eglGetCurrentContext()!=context) return false;

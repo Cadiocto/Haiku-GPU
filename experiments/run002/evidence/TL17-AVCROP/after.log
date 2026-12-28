@@ -1,0 +1,12 @@
+ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+DESKVIDEO driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+AVFRAME decoder=h264 frames=16
+AVFRAME decoder=hevc frames=16
+AVFRAME decoder=vp9 frames=16
+AVFRAME decoder=libdav1d frames=16
+AVFRAME decoder=hevc frames=16
+AVFRAME decoder=vp9 frames=16
+AVFRAME decoder=libdav1d frames=16
+PASS AVFRAME_CROP NV12=64 P010=48 cases=112 invalid=784
+PASS AVFRAME_GL frames=224 RGB=516096000 negative=1456 X11=0 VCS=NOT_RUN
+PASS DESKVIDEO frames=18 RGB=41472000 negative=134 X11=0 native_N150_unverified=1

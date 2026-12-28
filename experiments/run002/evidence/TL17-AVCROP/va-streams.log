@@ -1,0 +1,22 @@
+PASS renku_iHD mock_ioctl h264 NV12 VLD=16 slice_bytes=8190 reorder_edges=5 displayed=15 injected_late=1 surfaces=20/20 reuse=11 worker_us_p50=43 p95=504 direct=16 host_cpu_us=1586
+PASS direct CPU AVFrames decoder=h264 depth=8 frames=16 RGB32=48 scaler=0
+PASS AVCodecDecoder CPU h264 8 decoded=16 layouts=2 RGB32=96 scaler=0 GPU=UNTESTED
+PASS renku_iHD mock_ioctl hevc NV12 VLD=16 slice_bytes=6364 reorder_edges=10 displayed=15 injected_late=1 surfaces=20/20 reuse=10 worker_us_p50=75 p95=339 direct=16 host_cpu_us=2126
+PASS direct CPU AVFrames decoder=hevc depth=8 frames=16 RGB32=48 scaler=0
+PASS AVCodecDecoder CPU hevc 8 decoded=16 layouts=2 RGB32=96 scaler=0 GPU=UNTESTED
+PASS renku_iHD mock_ioctl vp9 NV12 VLD=16 slice_bytes=10227 reorder_edges=0 displayed=15 injected_late=1 surfaces=12/12 reuse=12 worker_us_p50=42 p95=413 direct=16 host_cpu_us=1394
+PASS direct CPU AVFrames decoder=vp9 depth=8 frames=16 RGB32=48 scaler=0
+PASS AVCodecDecoder CPU vp9 8 decoded=16 layouts=2 RGB32=96 scaler=0 GPU=UNTESTED
+PASS renku_iHD mock_ioctl av1 NV12 VLD=16 slice_bytes=8255 reorder_edges=0 displayed=15 injected_late=1 surfaces=20/20 reuse=7 worker_us_p50=43 p95=211 direct=16 host_cpu_us=1327
+PASS direct CPU AVFrames decoder=libdav1d depth=8 frames=16 RGB32=48 scaler=0
+PASS AVCodecDecoder CPU av1 8 decoded=16 layouts=2 RGB32=96 scaler=0 GPU=UNTESTED
+PASS renku_iHD mock_ioctl hevc P010 VLD=16 slice_bytes=6024 reorder_edges=10 displayed=15 injected_late=1 surfaces=20/20 reuse=10 worker_us_p50=59 p95=281 direct=16 host_cpu_us=1520
+PASS direct CPU AVFrames decoder=hevc depth=10 frames=16 RGB32=48 scaler=0
+PASS AVCodecDecoder CPU hevc 10 decoded=16 layouts=2 RGB32=96 scaler=0 GPU=UNTESTED
+PASS renku_iHD mock_ioctl vp9 P010 VLD=16 slice_bytes=10177 reorder_edges=0 displayed=15 injected_late=1 surfaces=12/12 reuse=12 worker_us_p50=98 p95=435 direct=16 host_cpu_us=2642
+PASS direct CPU AVFrames decoder=vp9 depth=10 frames=16 RGB32=48 scaler=0
+PASS AVCodecDecoder CPU vp9 10 decoded=16 layouts=2 RGB32=96 scaler=0 GPU=UNTESTED
+PASS renku_iHD mock_ioctl av1 P010 VLD=16 slice_bytes=8222 reorder_edges=0 displayed=15 injected_late=1 surfaces=20/20 reuse=7 worker_us_p50=86 p95=353 direct=16 host_cpu_us=2463
+PASS direct CPU AVFrames decoder=libdav1d depth=10 frames=16 RGB32=48 scaler=0
+PASS AVCodecDecoder CPU av1 10 decoded=16 layouts=2 RGB32=96 scaler=0 GPU=UNTESTED
+CPU_CONTROLS resize=128x80->96x64 frames=6 vp8=3 nv12_sha256=20e6c278df159515041e5a40fc5fda86f70f6b4e407739bad0aeeb91c8afb9ea damaged_h264=REJECTED vcs=NOT_RUN
