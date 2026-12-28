@@ -26,17 +26,12 @@ mkdir -p "$src"
 if [[ $3 == --host-ffmpeg7 ]]; then
 	# An export of the three exact upstream blobs is sufficient here.
 	cp "$os/$src/"{AVCodecDecoder.cpp,AVCodecDecoder.h,Utilities.h} "$src/"
-	test "$(git hash-object "$src/AVCodecDecoder.cpp")" = ba255872c8687fc3ee80a1d6fe21dc180e4560fa
-	test "$(git hash-object "$src/AVCodecDecoder.h")" = 9708f0d0fb0c43a0ad9485519829e8c97c6acaec
-	test "$(git hash-object "$src/Utilities.h")" = 790f95ead346c7ccaf9d64f41135884d1e2fcba2
 else
 	for f in AVCodecDecoder.cpp AVCodecDecoder.h Utilities.h; do
 		git -C "$os" show "$rev:$src/$f" >"$src/$f"
 	done
 fi
-for patch in cpu-transfer frame-publication vaapi-opt-in video-pump; do
-	git apply --whitespace=error-all "$here/$patch.patch"
-done
+bash "$here/stage-decoder.sh" "$scratch"
 python3 - "$src" >decoder.inc <<'PY'
 from pathlib import Path
 import sys
@@ -46,6 +41,10 @@ for method in ('_ResetTempPacket', '_LoadNextChunkIfNeededAndAssignStartTime',
                '_CopyChunkToChunkBufferAndAddPadding', '_DecodeNextVideoFrame'):
     at=s.index('\nAVCodecDecoder::'+method+'(')
     print(s[s.rindex('\n',0,at)+1:s.index('\n}',at)+2])
+with open('conversion.inc','w') as stream:
+    for method in ('_DeinterlaceAndColorConvertVideoFrame', '_DecodeVideo'):
+        at=s.index('\nAVCodecDecoder::'+method+'(')
+        print(s[s.rindex('\n',0,at)+1:s.index('\n}',at)+2],file=stream)
 u=(d/'Utilities.h').read_text()
 with open('metadata.inc','w') as stream:
     start=u.index('struct avpacket_user_data {')
@@ -73,26 +72,18 @@ fi
 	"$here/../../../tests/run002_va_streams.cpp" "$here/../integration/NativeVaWorker.cpp" \
 	-Wl,--export-dynamic-symbol=__wrap_ioctl ./renku_iHD_drv_video.so "${libs[@]}" -lm -pthread -ldl -o transport
 ./transport
-ffmpeg -version | sed -n 1p
-for bits in 8 10; do
-	fmt=yuv420p
-	if [[ $bits == 10 ]]; then fmt=yuv420p10le; fi
-	for codec in h264 hevc vp9 av1; do
-		case "$codec" in
-			h264) if [[ $bits == 10 ]]; then continue; fi
-				encoder=(libx264 -profile:v high -bf 2 -x264-params b-adapt=0) ;;
-			hevc) encoder=(libx265 -x265-params pools=none:frame-threads=1:log-level=error:bframes=2:b-adapt=0) ;;
-			vp9) encoder=(libvpx-vp9 -lag-in-frames 0 -auto-alt-ref 0) ;;
-			av1) encoder=(libaom-av1 -cpu-used 8 -lag-in-frames 0 -auto-alt-ref 0) ;;
-		esac
-		ffmpeg -nostdin -loglevel error -y -filter_threads 1 -f lavfi \
-			-i "testsrc2=size=128x80:rate=30,format=$fmt" -frames:v 16 \
-			-vf 'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,setpts=PTS+2*gte(N\,8)' -fps_mode passthrough -c:v "${encoder[@]}" \
-			-threads 1 -pix_fmt "$fmt" -color_range tv -colorspace bt709 \
-			-color_primaries bt709 -color_trc bt709 -fflags +bitexact clip.mkv
-		./streams clip.mkv "$codec" "$bits"
-		./transport clip.mkv "$codec" "$bits"
-		python3 -B "$here/verify-clip.py" clip.mkv "$codec" "$bits"
-	done
-done
+direct=()
+if [[ $3 == --host-ffmpeg7 ]]; then direct=(-DRUN002_HOST_DECODE); fi
+"${CXX:-g++}" "${flags[@]}" "${direct[@]}" -I"$src" -Wno-unused-parameter "$here/../../../tests/run002_video_convert.cpp" \
+	"${libs[@]}" -lm -pthread -ldl -o convert
+./convert
+mode=$3
+run002_consume_clip() {
+	./streams clip.mkv "$codec" "$bits"
+	./transport clip.mkv "$codec" "$bits"
+	if [[ $mode == --host-ffmpeg7 ]]; then ./convert --direct clip.mkv "$bits"; fi
+	ffmpeg -nostdin -loglevel error -hwaccel none -threads 1 -i clip.mkv -fps_mode passthrough \
+		-pix_fmt "$fmt" -threads 1 -f rawvideo - | ./convert "$codec" "$bits"
+}
+source "$here/generate-clips.sh"
 python3 -B "$here/verify-clip.py" --controls

@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL17-Z · Встроено преобразование YUV в AVCodecDecoder Media Kit
+
+Добавлены пять согласованных патчей и проверка экспортированных методов декодера. Проверки test-va-streams.sh --host-ffmpeg7 и check-streams.py --require-transport --require-conversion rc=0. Цикл генерации общих фикстур отделён от их потребителей.
+
+[Протокол](experiments/run002/evidence/TL17-Z/README.md) · База 07d1a22ff53cdb60c6b61dc2b546c840dd112921 · дерево d0e6a741db0249ee745f2480c41ea5037c1c3ce0. Live №118 принят по программным проверкам. №15 (52308566481) на более раннем SHA в работе. На N150 запусков нет.
+
 ## 2026-12-28 · RUN002 CP37-D TL17-Y · Проверен Live №118 с новым app_server
 
 BUILD 35b4b2c7. Скачаны оба оригинальных ZIP. check-disks.py проверил 111 сумм, HPKG, девять ELF, EFI и сценарий запуска. Локальные Full Host и повтор CP35 rc=0.

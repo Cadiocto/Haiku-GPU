@@ -15,18 +15,13 @@ cp "$d/gl_probe.cpp" "$d/media/codec-capabilities.cpp" "$d/media/media-smoke.cpp
 python3 "$d/media/write-smoke-fixtures.py" "$dst/Run002SmokeFixtures.h"
 cat "$self/live-tools.jam" >>"$dst/Jamfile"
 app="$os/src/servers/app"
-ff="$os/src/add-ons/media/plugins/ffmpeg"
 for patch in quarter-turn pacing frame-metrics timer-phase; do
 	git -C "$os" apply --check "$d/app_server/$patch.patch"
 	git -C "$os" apply "$d/app_server/$patch.patch"
 done
 cp "$d/app_server/Run002StageTile.h" "$app/drawing/"
 cp "$d/app_server/Run002FrameClock.h" "$app/"
-for patch in cpu-transfer frame-publication vaapi-opt-in video-pump; do
-	git -C "$os" apply --check "$d/media/$patch.patch"
-	git -C "$os" apply "$d/media/$patch.patch"
-done
-cp "$d/media/Run002CpuFrame.h" "$d/media/Run002Vaapi.h" "$d/media/Run002VideoPump.h" "$ff/"
+bash "$d/media/stage-decoder.sh" "$os"
 git -C "$os" apply --check "$d/media/present-window.patch"
 git -C "$os" apply "$d/media/present-window.patch"
 cp "$d/media/Run002PresentWindow.h" "$os/src/apps/mediaplayer/media_node_framework/video/"

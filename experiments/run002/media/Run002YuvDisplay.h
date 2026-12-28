@@ -74,9 +74,12 @@ inline void writeBgraScalar(const uint8_t* src,const LinearSurface& layout,
 // Four 4:2:0 pixels per vector. Split the exact 16.16 coefficients at
 // multiples of 2^16 so signed pmaddwd can retain all low bits. The largest
 // intermediate for a 10-bit component fits a signed 32-bit lane.
-template<VideoRotation Rotation,bool Ten>
-inline void writeBgraBlocks(const uint8_t* src,const LinearSurface& layout,
-	SdrMatrix matrix,uint8_t* dst,uint32_t pitch)
+// Use independent pointers and pitches for FFmpeg's separately referenced
+// planes. Ten-bit planar samples use bits 9:0, P010 uses bits 15:6.
+template<VideoRotation Rotation,bool Ten,bool Planar>
+inline void writeBgraPlanes(const uint8_t* yPlane,const uint8_t* uPlane,
+	const uint8_t* vPlane,unsigned width,unsigned height,unsigned yPitch,
+	unsigned uPitch,unsigned vPitch,SdrMatrix matrix,uint8_t* dst,uint32_t pitch)
 {
 	constexpr bool quarter=Rotation==VideoRotation::Right || Rotation==VideoRotation::Left;
 	constexpr unsigned step=Ten ? 2 : 1, scale=Ten ? 4 : 1;
@@ -89,28 +92,40 @@ inline void writeBgraBlocks(const uint8_t* src,const LinearSurface& layout,
 	const auto gCoeff=_mm_set1_epi32(((65536-gv)<<16)|((-gu)&65535));
 	const auto read=[](const uint8_t* p) {
 		if (Ten) {
-			return _mm_srli_epi16(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(p)),6);
+			const auto words=_mm_loadl_epi64(reinterpret_cast<const __m128i*>(p));
+			return Planar ? words : _mm_srli_epi16(words,6);
 		} else {
 			int bytes;
 			memcpy(&bytes,p,sizeof(bytes));
 			return _mm_unpacklo_epi8(_mm_cvtsi32_si128(bytes),_mm_setzero_si128());
 		}
 	};
-	const unsigned span=quarter ? 32 : layout.width;
-	for (unsigned left=0;left<layout.width;left+=span) {
-		const unsigned end=left+span<layout.width ? left+span : layout.width;
-		for (unsigned y=0;y<layout.height;y+=4) for (unsigned x=left;x<end;x+=4) {
+	const unsigned span=quarter ? 32 : width;
+	for (unsigned left=0;left<width;left+=span) {
+		const unsigned end=left+span<width ? left+span : width;
+		for (unsigned y=0;y<height;y+=4) for (unsigned x=left;x<end;x+=4) {
 			__m128i rows[4];
 			for (unsigned pair=0;pair<4;pair+=2) {
-				const auto* uvRow=src+layout.uvOffset+size_t((y+pair)/2)*layout.uvPitch;
-				const auto c=_mm_sub_epi16(read(uvRow+x*step),_mm_set1_epi16(128*scale));
+				const size_t rowIndex=(y+pair)/2;
+				const auto* uvRow=uPlane+rowIndex*uPitch;
+				__m128i chroma;
+				if (Planar) {
+					// Read exactly two samples per component at the right edge.
+					unsigned u=0,v=0;
+					memcpy(&u,uvRow+(x/2)*step,2*step);
+					memcpy(&v,vPlane+rowIndex*vPitch+(x/2)*step,2*step);
+					const auto a=_mm_cvtsi32_si128(u), b=_mm_cvtsi32_si128(v);
+					chroma=Ten ? _mm_unpacklo_epi16(a,b)
+						: _mm_unpacklo_epi8(_mm_unpacklo_epi8(a,b),zero);
+				} else chroma=read(uvRow+x*step);
+				const auto c=_mm_sub_epi16(chroma,_mm_set1_epi16(128*scale));
 				const auto uv=_mm_unpacklo_epi32(c,c);
 				const auto v=_mm_srli_epi32(uv,16);
 				const auto b=_mm_add_epi32(_mm_slli_epi32(uv,17),_mm_madd_epi16(uv,bCoeff));
 				const auto r=_mm_add_epi32(_mm_slli_epi32(v,17),_mm_madd_epi16(v,rCoeff));
 				const auto g=_mm_sub_epi32(_mm_madd_epi16(uv,gCoeff),_mm_slli_epi32(v,16));
 				for (unsigned line=pair;line<pair+2;++line) {
-					const auto* row=src+layout.yOffset+size_t(y+line)*layout.yPitch;
+					const auto* row=yPlane+size_t(y+line)*yPitch;
 					const auto l=_mm_sub_epi16(read(row+x*step),_mm_set1_epi16(16*scale));
 					const auto ll=_mm_unpacklo_epi16(l,zero);
 					const auto level=_mm_add_epi32(_mm_slli_epi32(ll,16),_mm_add_epi32(
@@ -136,10 +151,10 @@ inline void writeBgraBlocks(const uint8_t* src,const LinearSurface& layout,
 				rows[3]=_mm_unpackhi_epi64(b,d);
 			}
 			for (unsigned i=0;i<4;++i) {
-				const unsigned u=Rotation==VideoRotation::Left ? layout.width-1-x-i : x+i;
-				const unsigned v=Rotation==VideoRotation::Half ? layout.height-1-y-i : y+i;
-				const unsigned col=quarter ? (Rotation==VideoRotation::Right ? layout.height-y-4 : y)
-					: (Rotation==VideoRotation::Half ? layout.width-x-4 : x);
+				const unsigned u=Rotation==VideoRotation::Left ? width-1-x-i : x+i;
+				const unsigned v=Rotation==VideoRotation::Half ? height-1-y-i : y+i;
+				const unsigned col=quarter ? (Rotation==VideoRotation::Right ? height-y-4 : y)
+					: (Rotation==VideoRotation::Half ? width-x-4 : x);
 				auto* p=dst+size_t(quarter ? u : v)*pitch+col*4;
 				const auto pixels=Rotation==VideoRotation::Half
 					? _mm_shuffle_epi32(rows[i],_MM_SHUFFLE(0,1,2,3)) : rows[i];
@@ -147,6 +162,14 @@ inline void writeBgraBlocks(const uint8_t* src,const LinearSurface& layout,
 			}
 		}
 	}
+}
+
+template<VideoRotation Rotation,bool Ten>
+inline void writeBgraBlocks(const uint8_t* src,const LinearSurface& layout,
+	SdrMatrix matrix,uint8_t* dst,uint32_t pitch)
+{
+	writeBgraPlanes<Rotation,Ten,false>(src+layout.yOffset,src+layout.uvOffset,
+		nullptr,layout.width,layout.height,layout.yPitch,layout.uvPitch,0,matrix,dst,pitch);
 }
 #endif
 

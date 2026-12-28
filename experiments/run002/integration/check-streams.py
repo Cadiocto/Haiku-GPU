@@ -48,6 +48,20 @@ def paired(text):
     return values
 
 
+def conversion(text):
+    expected = {(c, b) for c in ('h264', 'hevc', 'vp9', 'av1') for b in ('8', '10')
+                if (c, b) != ('h264', '10')}
+    for line in text.splitlines():
+        if line.startswith('PASS AVCodecDecoder CPU '):
+            row = re.fullmatch(r'PASS AVCodecDecoder CPU (\w+) (\d+) decoded=16 layouts=2 '
+                               r'RGB32=96 scaler=0 GPU=UNTESTED', line)
+            if not row or row.group(1, 2) not in expected:
+                raise ValueError('invalid or duplicate decoder conversion receipt')
+            expected.remove(row.group(1, 2))
+    if expected:
+        raise ValueError(f'missing decoder conversions {sorted(expected)}')
+
+
 if __name__ == '__main__':
     allocated, reused, cpu = parse(Path(sys.argv[1]).read_text(errors='replace'))
     print('HOST_SYNTHETIC_VA=PASS streams=7 dispatch=112 displayed_in_memory=105 injected_late=7',
@@ -58,3 +72,7 @@ if __name__ == '__main__':
         print('HOST_VLD_MOCK_IOCTL=PASS streams=7 dispatch=112',
               f'returned={allocated}/{allocated} reuse={reused} cpu_us={cpu}',
               'YUV=MODEL VCS=NOT_RUN')
+    if '--require-conversion' in sys.argv[2:]:
+        conversion(Path(sys.argv[1]).read_text(errors='replace'))
+        print('HOST_MEDIAKIT_DECODER_METHODS=PASS streams=7 cpu_frames=112 layouts=2',
+              'rgb32_checks=672 scaler=PROBE VCS=NOT_RUN')

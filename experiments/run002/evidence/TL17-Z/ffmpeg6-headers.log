@@ -1,0 +1,8 @@
+0000000000000000 W n150_media::convertVideoBgra(AVFrame*, unsigned char*, unsigned long, unsigned int)
+0000000000000000 W void n150_media::detail::writeBgraPlanes<(n150_media::VideoRotation)0, false, true>(unsigned char const*, unsigned char const*, unsigned char const*, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, n150_media::SdrMatrix, unsigned char*, unsigned int)
+0000000000000000 W void n150_media::detail::writeBgraPlanes<(n150_media::VideoRotation)0, true, true>(unsigned char const*, unsigned char const*, unsigned char const*, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, n150_media::SdrMatrix, unsigned char*, unsigned int)
+00000000000003b0 T AVCodecDecoder::_DeinterlaceAndColorConvertVideoFrame()
+ 156:	66 0f f5 df          	pmaddwd %xmm7,%xmm3
+ 167:	66 0f f5 d6          	pmaddwd %xmm6,%xmm2
+ 171:	66 0f f5 cd          	pmaddwd %xmm5,%xmm1
+PASS FFmpeg 6.1.5 headers target-independent C++ syntax -U__SSE2__, host x86-64 SSE2 object verified

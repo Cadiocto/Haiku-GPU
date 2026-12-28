@@ -1,0 +1,33 @@
+--- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
++++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
+@@ -16,3 +16,4 @@
+ #include "AVCodecDecoder.h"
+ #include "Run002CpuFrame.h"
++#include "Run002VideoConvert.h"
+ #include "Run002Vaapi.h"
+@@ -600,2 +601,8 @@
+ #endif
++
++	// A renegotiated format can exceed the old scratch allocation.
++	free(fDecodedData);
++	fDecodedData = NULL;
++	fDecodedDataSizeInBytes = 0;
++	fConvertedToTarget = false;
+
+@@ -1829,3 +1836,15 @@
+ #if USE_SWS_FOR_COLOR_SPACE_CONVERSION
+-	if (fSwsContext != NULL) {
++	// Convert the validated CPU frame in place of swscale when possible.
++	// Keep the same negotiation buffer, aligned caller path and publication.
++	using n150_media::Conversion;
++	Conversion conversion = Conversion::UseScaler;
++	if (!useDeinterlacedPicture && fOutputColorSpace == B_RGB32) {
++		conversion = n150_media::convertVideoBgra(fRawDecodedPicture, target,
++			outputBytes, bytesPerRow);
++		if (conversion == Conversion::Invalid)
++			return B_BAD_DATA;
++	}
++	if (conversion == Conversion::Complete) {
++		convertedRows = displayHeight;
++	} else if (fSwsContext != NULL) {
+ #else
