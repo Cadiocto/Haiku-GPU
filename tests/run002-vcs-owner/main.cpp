@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: MIT
 // No device. Feed BCS + RCS and display maps into the real VCS preseal
 // builder, then build *one* real detached VT-d image for the merged plan.
-#include "NativeVcsQueue.h"
+#include "NativeVcsPlatform.h"
 #include "N150AvcIdrProbe.h"
 #include "NativeVtdImage.h"
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
+#include <initializer_list>
+#include "N150VcsGateCore.h"
+#include "N150RcsGateCore.h"
 
 using namespace n150_copy;
 using namespace n150_media;
@@ -31,6 +35,7 @@ bool online(void*,uint64_t e) { return e==epoch && active && !dropped; }
 bool ready(void*,uint64_t e) { return e==epoch && !active && dropped; }
 bool retired(void*,uint64_t e) { return e==epoch && evicted; }
 unsigned references=0;
+size_t bootBytes=0;
 status_t query(uint32_t* state,int32_t* status)
 {
 	*state=N150_RENDER_BACKEND_READY;
@@ -38,22 +43,38 @@ status_t query(uint32_t* state,int32_t* status)
 	return B_OK;
 }
 #include "queue.inc"
+#include "platform.inc"
 void integration(NativeVcsBacking& b)
 {
-	NativeVcsProvider desktop;
+	NativeVcsBinding desktop;
 	assert(gN150VideoEngine.info.ops(B_MODULE_INIT)==B_OK);
 	model={};
-	auto lease=platform();
-	model.attached=true;
-	assert(desktop.attach(b,lease)==B_NOT_ALLOWED && !references);
-	model.attached=false;
-	assert(desktop.attach(b,lease)==B_OK && references==1);
+	initGate();
+	NativeVcsPlatform hardware;
+	auto ctl=cold();
+	auto bad=ctl;
+	bad.domain=&model;
+	assert(!hardware.prepare(b,bad,gates::sVcsGrant).cookie);
+	bad=ctl;
+	bad.evict=nullptr;
+	assert(!hardware.prepare(b,bad,gates::sVcsGrant).cookie);
+	NativeVcsPlatform stale;
+	regs[0x80/4]=0x12345000;
+	assert(!stale.prepare(b,ctl,gates::sVcsGrant).cookie && regs[0x80/4]==0x12345000);
+	assert(model.leaves==1 && model.enters==1 && !gates::vcs::grant.ticket.serial);
+	model={};
+	ctl=cold();
+	assert(desktop.start(b,ctl)==B_NOT_SUPPORTED && !references);
+	bootBytes=sizeof(n150_vcs_grant)-1;
+	assert(desktop.start(b,ctl)==B_NOT_SUPPORTED && !references);
+	bootBytes=sizeof(n150_vcs_grant);
+	assert(desktop.start(b,ctl)==B_OK && references==1);
 	MediaSession* session=nullptr;
 	AvcIdrProbe probe;
 	const auto result=probe.run([&](renku_vld_control& q) {
 		const auto rc=MediaSession::control(session,&gN150RenderService,7,&q,sizeof(q));
 		if (q.in.op==RENKU_VLD_SUBMIT)
-			assert(!b.releasable() && desktop.detach()==B_BUSY);
+			assert(!b.releasable() && desktop.stop()==B_BUSY);
 		return rc==B_OK;
 	});
 	// Completion and zero MFX status on a queue model cannot satisfy
@@ -61,8 +82,10 @@ void integration(NativeVcsBacking& b)
 	assert(result==AvcIdrProbe::Pixels && probe.errorsY==6912 && probe.errorsUv==3456);
 	assert(b.releasable() && references==2 && !model.attached && model.unbinds==1);
 	assert(MediaSession::release(session)==B_OK && !session && references==1);
-	assert(desktop.detach()==B_OK && !references && desktop.detach()==B_OK);
+	assert(desktop.stop()==B_OK && !references && desktop.stop()==B_OK);
 	assert(gN150VideoEngine.info.ops(B_MODULE_UNINIT)==B_OK);
+	assert(model.enters==model.leaves && !regs[0x80/4] && !(regs[0x3a0/4]&0xffff));
+	finishGate();
 	puts("PASS VCS queue fixture blank=REJECTED Y_errors=6912 UV_errors=3456 VCS=NOT_RUN");
 }
 void trial(VtdAw aw,Fault test,unsigned failed=0)
@@ -152,7 +175,14 @@ void trial(VtdAw aw,Fault test,unsigned failed=0)
 	for (auto& area:areas) assert(!area.cpu);
 }
 }
-n150_render_service_info gN150RenderService{{RENKU_N150_RENDER_SERVICE,0,nullptr},nullptr,query};
+const void* get_boot_item(const char* item,size_t* bytes)
+{
+	assert(!strcmp(item,RENKU_VCS_GRANT_ITEM));
+	*bytes=bootBytes;
+	return bootBytes ? &gates::sVcsGrant:nullptr;
+}
+n150_render_service_info gN150RenderService{{RENKU_N150_RENDER_SERVICE,0,nullptr},nullptr,query,
+	nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr};
 status_t user_memcpy(void* p,const void* q,size_t n)
 {
 	memcpy(p,q,n);

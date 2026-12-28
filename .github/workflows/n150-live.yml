@@ -379,6 +379,8 @@ jobs:
 
           bash tests/run002-m2-live/check.sh --joined 2>&1 | tee out/JOINED-host-tests.log
           if [[ "$TL18_PROFILE" == 1 ]]; then
+            python3 -B tests/run002-tl18/grants.py
+            python3 -B tests/run002-vcs-owner/stage.py os
             ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-vcs-owner/check.sh | tee out/VCS-host-tests.log
             ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-rcs-owner/check.sh | tee out/RCS-host-tests.log
             bash tests/run002-iris/check-file.sh | tee out/GEM-host-tests.log
@@ -479,8 +481,9 @@ jobs:
             (cd os && sha256sum --quiet -c ../out/SERVICE-STAGED.sha256)
             if [[ "$TL18_PROFILE" == 1 ]]; then
               python3 -B experiments/run002/boot/stage-rcs-grant.py os
-              (cd os && sha256sum headers/private/kernel/{N150GateKernel,N150RcsGateCore,NativeRcsGrant}.h \
-                src/system/kernel/debug/frame_buffer_console.cpp) >out/RCS-STAGED.sha256
+              python3 -B experiments/run002/media/stage-vcs-grant.py os
+              (cd os && sha256sum headers/private/kernel/{N150GateKernel,N150RcsGateCore,NativeRcsGrant,N150VcsGateCore,NativeVcsGrant}.h \
+                src/system/kernel/debug/frame_buffer_console.cpp) >out/ENGINES-STAGED.sha256
             fi
             git -C os diff --check
             test -s os/src/servers/app/drawing/N150ScreenDamage.cpp

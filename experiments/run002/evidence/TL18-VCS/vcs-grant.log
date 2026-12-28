@@ -1,0 +1,2 @@
+PASS pinned GOP VCS grant standalone and after RCS, six stale inputs and two duplicates refused
+PASS ELF gate membership, controls=2 negative=10, no kernel loaded

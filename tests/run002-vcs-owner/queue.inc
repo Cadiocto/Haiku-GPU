@@ -5,10 +5,10 @@ alignas(4096) uint32_t regs[1024];
 struct QueueModel {
 	enum Case { Good, Error, Conceal, NoPre, NoDone, NoError, NoMbs, NoStop, BadStop,
 		Tag, BadEngine, ExtraEvent, Tail, Stale, NoLoad, LostLoad, Slow, Wedged, Flush,
-		RefuseBind, RefuseReturn, Count };
+		RefuseBind, RefuseReturn, BadWithdrawal, DelayedStop, Count };
 	Case scenario=Good;
 	VcsGlobals g{};
-	bool attached=false,pinned=false,issued=false,stopped=false,signaled=false;
+	bool attached=false,pinned=false,issued=false,stopped=false,signaled=false,blocked=false;
 	unsigned enters=0,leaves=0,pauses=0,unbinds=0;
 	int64_t now=500;
 	uint32_t* status() { return reinterpret_cast<uint32_t*>(g.status()); }
@@ -69,7 +69,12 @@ VcsPlatformLease platform()
 		},
 		[](void*,uint64_t e){
 			assert(e==epoch && model.attached && !model.pinned);
-			if (model.scenario==M::NoLoad && model.enters==4) return false;
+			if (!model.blocked && model.enters==4 && (model.scenario==M::NoLoad
+				|| model.scenario==M::BadWithdrawal)) {
+				model.blocked=true;
+				if (model.scenario==M::BadWithdrawal) regs[0x510/4]^=4096;
+				return false;
+			}
 			model.pinned=true;
 			++model.enters;
 			return true;
@@ -88,7 +93,9 @@ VcsPlatformLease platform()
 			return true;
 		},
 		[](void*,uint64_t e){
-			assert(e==epoch && model.issued && !model.stopped && !model.pinned && model.signaled);
+			assert(e==epoch && !model.stopped && !model.pinned);
+			assert((model.issued && model.signaled) || model.scenario==M::NoLoad);
+			if (model.scenario==M::DelayedStop) model.now+=1000;
 			if (model.scenario==M::NoStop) return false;
 			model.stopped=true;
 			regs[0x9c/4]=0x300;
@@ -145,6 +152,12 @@ void exerciseQueue(NativeVcsBacking& b,const AvcMemory& image)
 			assert(rc!=B_OK && !model.issued && q.park(q.cookie,epoch)==B_OK && model.unbinds==1);
 			continue;
 		}
+		if (i==M::BadWithdrawal) {
+			const auto low=regs[0x510/4];
+			assert(rc!=B_OK && !model.issued && q.park(q.cookie,epoch)!=B_OK
+				&& !model.unbinds && low && low==regs[0x510/4]);
+			continue;
+		}
 		if (i==M::LostLoad) {
 			assert(rc!=B_OK && model.issued && q.park(q.cookie,epoch)==B_BUSY && !model.unbinds);
 			continue;
@@ -158,6 +171,12 @@ void exerciseQueue(NativeVcsBacking& b,const AvcMemory& image)
 			continue;
 		}
 		const auto wait=q.poll(q.cookie,epoch,tag,1,10000,out);
+		if (i==M::DelayedStop) {
+			assert(wait==B_OK && !out.complete && model.stopped);
+			assert(q.poll(q.cookie,epoch,tag,1,10000,out)==B_OK && out.complete);
+			assert(q.park(q.cookie,epoch)==B_OK && model.unbinds==1);
+			continue;
+		}
 		if (i==M::Good || i==M::Error || i==M::Conceal || i==M::RefuseReturn) {
 			const auto err=i==M::Error ? 1u:i==M::Conceal ? 12u<<16:0;
 			assert(wait==B_OK && out.complete && out.idle && out.statusRead && out.mfxErrors==err);

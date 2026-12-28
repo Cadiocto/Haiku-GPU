@@ -3,11 +3,28 @@
 #include <lock.h>
 #include "NativeVcsEngine.h"
 #ifdef N150_DESKTOP_SESSION
-#include "NativeVcsQueue.h"
+#include <boot_item.h>
+#include "NativeVcsPlatform.h"
 #endif
 #include "NativeCache.h"
 
 namespace n150_media {
+#ifdef N150_DESKTOP_SESSION
+status_t NativeVcsBinding::start(NativeVcsBacking& b,const VcsColdOwner& cold)
+{
+	size_t bytes=0;
+	const void* item=get_boot_item(RENKU_VCS_GRANT_ITEM,&bytes);
+	if (!item || bytes!=sizeof(n150_vcs_grant)) return B_NOT_SUPPORTED;
+	n150_vcs_grant gate{};
+	memcpy(&gate,item,sizeof(gate));
+	const auto lease=fHardware.prepare(b,cold,gate);
+	return lease.cookie ? fProvider.attach(b,lease):B_NOT_ALLOWED;
+}
+status_t NativeVcsBinding::stop()
+{
+	return fProvider.detach();
+}
+#endif
 namespace {
 mutex sLock;
 struct Guard {

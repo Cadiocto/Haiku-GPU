@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-O · раздельная выдача мест для VCS0, RCS0 и BCS0
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-vcs-owner/check.sh rc=0. 512 искажений GGTT, 23 случая очереди, 50 случаев памяти. tests/run002-vcs-owner/stage.py $I/renku и tests/run002-tl18/grants.py rc=0. Контроль ELF v3 и v4 проверяет оба загрузочных элемента внутри сегмента PT_LOAD. №125 52365861034 in_progress, шаг получения RenkuOS. См. evidence/TL18-VCS/platform.log и vcs-grant.log.
+
+База [e2aa0b8a](https://github.com/Cadiocto/Haiku-GPU/commit/e2aa0b8a0e614a526c2683ff5ac3b5a01fcc0e28), дерево `89d30f61808fd95faea02f913f25aac5bd422fc9`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-N · прямая передача между MediaPlayer и декодером
 
 ASAN_OPTIONS=detect_leaks=0 N150_GL_ASAN=1 bash tests/run002-tl18-desktop/check-direct.sh $H $S rc=0 на закреплённых исходниках. Устранены пропуск цветовых параметров VP9 и сброс промежуточного кадра после перемотки. 7 вариантов, 308 кадров, 35 отмен, 709632000 проверенных пикселей. Регрессия v1 прошла 16 кадров. evidence/TL18-VCS/direct-player.log. Полные локальные bcs0, full и CP35 завершены rc=0. №125 52365861034 пока не завершён.

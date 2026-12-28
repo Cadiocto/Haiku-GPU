@@ -27,6 +27,10 @@ struct VcsPlatformLease {
 	bool (*unbind)(void*,uint64_t,const VcsGlobals&);
 	int64_t (*clockUs)(void*);
 	void (*pauseUs)(void*,unsigned);
+	// A wrapped platform still carries the original retained DMA cookie.
+	// Dynamic grants are taken only for an actual frame, never at discovery.
+	void* domain=nullptr;
+	uint32_t (*claim)(void*,uint64_t)=nullptr;
 };
 
 // Serialized by NativeVcsEngine. A queue remains resident while attached
@@ -39,14 +43,15 @@ public:
 	NativeVcsQueue& operator=(const NativeVcsQueue&)=delete;
 	VcsQueueLease prepare(NativeVcsBacking& b,const VcsPlatformLease& l)
 	{
+		void* domain=l.domain ? l.domain:l.cookie;
 		if (fBacking || !l.epoch || !l.cookie || !l.regs || uintptr_t(l.regs)%4096
-			|| !l.base || l.base%4096 || !l.exclusive || !l.evicted || !l.bind || !l.bound
+			|| (bool(l.base)==bool(l.claim)) || l.base%4096 || !l.exclusive || !l.evicted || !l.bind || !l.bound
 			|| !l.enter || !l.leave || !l.stop || !l.unbind || !l.clockUs || !l.pauseUs
-			|| !b.domain(l.cookie,l.epoch) || !b.releasable() || !b.held(l.epoch,nullptr)
+			|| !b.domain(domain,l.epoch) || !b.releasable() || !b.held(l.epoch,nullptr)
 			|| !l.exclusive(l.cookie,l.epoch) || !l.evicted(l.cookie,l.epoch)) return {};
 		fBacking=&b;
 		f=l;
-		return {this,l.epoch,held,absent,enqueue,poll,park,l.cookie};
+		return {this,l.epoch,held,absent,enqueue,poll,park,domain};
 	}
 private:
 	static NativeVcsQueue& self(void* p) { return *static_cast<NativeVcsQueue*>(p); }
@@ -121,18 +126,24 @@ private:
 	}
 	status_t issue(const VideoTag& tag,uint64_t serial,uint64_t root,uint32_t va)
 	{
+		if (f.claim) {
+			f.base=f.claim(f.cookie,f.epoch);
+			if (!f.base) return B_BUSY;
+			fClaimed=true;
+			g={nullptr,0,f.base};
+		}
 		if (!fBacking->globals(f.epoch,root,f.base,g)
 			|| uintptr_t(f.regs)-uintptr_t(g.cpu)<g.pages*4096
-			|| !live() || !absent(this,f.epoch)) return B_NOT_ALLOWED;
+			|| !live() || !f.evicted(f.cookie,f.epoch)) return B_NOT_ALLOWED;
 		const int64_t start=f.clockUs(f.cookie);
 		if (start<=0 || start>INT64_MAX-90000) return B_BAD_DATA;
 		fLast=start;
 		fSerial=serial;
 		fTag=tag;
-		fConsumed=fSeen=0;
+		fWritten=fConsumed=fSeen=0;
 		if (!VcsContext::build(g,root,va,++fId)
 			|| !n150_copy::syncPinnedVtdTables(g.cpu,g.pages) || !live()
-			|| !absent(this,f.epoch)) return B_BAD_DATA;
+			|| !f.evicted(f.cookie,f.epoch)) return B_BAD_DATA;
 		fClaimed=true; // bind itself can have a partial effect
 		if (!f.bind(f.cookie,f.epoch,g)) return B_NOT_ALLOWED;
 		fArmed=true;
@@ -144,6 +155,7 @@ private:
 					|| !live() || !ready(i)) return false;
 				// No callback between final local proof, UC store and posting read.
 				if (i==4) fLoaded=true;
+				fWritten=i+1;
 				f.regs[port[i]/4]=value[i];
 				const auto posted=f.regs[0x9c/4];
 				return posted!=UINT32_MAX && basic() && queue(i+1);
@@ -247,10 +259,12 @@ private:
 			const auto result=sample();
 			if (result==Sample::Invalid || !advance(INT64_MAX)) return fail();
 			if (result==Sample::Complete) {
+				if (ns && fLast>deadline) return B_OK;
 				if (!fStopped) {
 					if (!f.stop(f.cookie,f.epoch)) return fail();
 					fStopped=true;
-					if (sample()!=Sample::Complete) return fail();
+					if (sample()!=Sample::Complete || !advance(INT64_MAX)) return fail();
+					if (ns && fLast>deadline) return B_OK;
 				}
 				out.mfxErrors=(fError&C::errorMask)|((fMbs&C::concealMask)<<16);
 				out.complete=out.idle=out.statusRead=true;
@@ -283,8 +297,19 @@ private:
 				return true;
 			})) return fail();
 		}
-		// Before LOAD, unbind also withdraws any partial descriptor after
-		// confirming STOP and absence of execution. A failure is terminal.
+		// Pre-LOAD withdrawal is possible only when the exact partial
+		// descriptor and the cold ring survive STOP. Never clear a foreign word.
+		if (!fLoaded && fArmed && fWritten>=3) {
+			if (!pin([&] { return ready(fWritten); }) || !f.stop(f.cookie,f.epoch)
+				|| !pin([&] {
+					if (!basic() || !idle(false,true) || !queue(fWritten)) return false;
+					for (unsigned n=fWritten;n>2;--n) {
+						f.regs[0x510/4+n-3]=0;
+						if (!basic() || !idle(false,true) || !queue(n-1)) return false;
+					}
+					return true;
+				})) return fail();
+		}
 		if (!f.unbind(f.cookie,f.epoch,g) || !f.evicted(f.cookie,f.epoch)) return fail();
 		fClaimed=fArmed=fLoaded=fStopped=false;
 		g={};
@@ -296,7 +321,7 @@ private:
 	VideoTag fTag{};
 	uint64_t fSerial=0,fEvents[2]{};
 	int64_t fLast=0;
-	unsigned fId=0,fConsumed=0,fSeen=0;
+	unsigned fId=0,fConsumed=0,fSeen=0,fWritten=0;
 	uint32_t fCursor=0,fStatus=0,fError=0,fMbs=0;
 	bool fClaimed=false,fArmed=false,fLoaded=false,fStopped=false,fLost=false;
 };

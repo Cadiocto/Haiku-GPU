@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-O · раздельная выдача мест для VCS0, RCS0 и BCS0
+
+Обработчик VCS0 работает только с уже удерживаемыми регистрами и подтверждёнными правами. NativeEnginePark::finish пока отпускает питание VD0 между этапами. Нужен отдельный согласованный период владения на время выполнения. Чужое отображение регистров не используется.
+
+База [e2aa0b8a](https://github.com/Cadiocto/Haiku-GPU/commit/e2aa0b8a0e614a526c2683ff5ac3b5a01fcc0e28), дерево `89d30f61808fd95faea02f913f25aac5bd422fc9`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-N · прямая передача между MediaPlayer и декодером
 
 Привязаны исходники VideoProducer, ProxyVideoSupplier, MediaTrackVideoSupplier, AVFormatReader и AVCodecDecoder. Стадия stage-direct-video.py проверяет восемь исходных файлов. Нужен нативный поставщик плоскостей iHD и синхронизации отображения.
