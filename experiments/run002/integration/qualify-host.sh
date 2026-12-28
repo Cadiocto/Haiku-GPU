@@ -26,5 +26,7 @@ run_host SURFACE_HOST bash "$here/check-host.sh" "$os"
 bash "$here/check-desktop-routes.sh"
 run_host DESKTOP_PINNED bash tests/run002-m2-desktop/check.sh "$os"
 run_host M2_BOOT bash tests/run002-m2-live/check.sh
+run_host RCS_DMA bash tests/run002-rcs-dma/check.sh
+run_host RCS_WINDOW bash tests/run002-rcs-window/check.sh
 run_host FULL_HOST bash experiments/run002/run-host-tests.sh
-(cd "$out" && sha256sum TL12_RETURN_EXTRA.log MODULE_REFS.log SURFACE_HOST.log DESKTOP_PINNED.log M2_BOOT.log FULL_HOST.log HOST.txt > HOST.sha256)
+(cd "$out" && sha256sum TL12_RETURN_EXTRA.log MODULE_REFS.log SURFACE_HOST.log DESKTOP_PINNED.log M2_BOOT.log RCS_DMA.log RCS_WINDOW.log FULL_HOST.log HOST.txt > HOST.sha256)

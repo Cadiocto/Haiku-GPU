@@ -9,6 +9,7 @@ KernelStaticLibrary libn150_components.a :
 	NativeRenderService.cpp
 	CopyJob.cpp
 	BcsDispatch.cpp
+	FrameRing.cpp
 	PinnedCopyMemory.cpp
 	GgttReservation.cpp
 	PpgttAddressSpace.cpp
@@ -16,6 +17,8 @@ KernelStaticLibrary libn150_components.a :
 	NativeCache.cpp
 	PinnedRcsMemory.cpp
 	NativeRcsGgtt.cpp
+	NativeRcsDma.cpp
+	NativeRcsWindow.cpp
 	Run002Rcs.cpp
 	;
 

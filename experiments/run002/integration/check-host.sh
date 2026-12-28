@@ -21,7 +21,7 @@ drawing="$work/src/servers/app/drawing"
 cxx=("${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined
 	-fno-sanitize-recover=all -I"$comp" -I"$drawing")
 # Compile the static archive from its Jam source list. This does not link a
-# kernel module. Check the same eleven object names and symbols as the cross build.
+# kernel module. Check the same fourteen object names and symbols as the cross build.
 mapfile -t units < <(awk '/^KernelStaticLibrary /{active=1; next}
 	active && /;/{exit} active && /\.cpp$/{print $1}' "$comp/Jamfile")
 for unit in "${units[@]}"; do
