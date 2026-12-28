@@ -1,0 +1,3 @@
+/usr/bin/ld: <temp-object>.o: in function `n150_copy::NativeTranslatedDma::callbacks()::{lambda(void*, n150_copy::PinnedCopyMemory&, unsigned int)#1}::operator()(void*, n150_copy::PinnedCopyMemory&, unsigned int) const':
+NativeTranslatedDma.cpp:(.text+0xc8): undefined reference to `n150_copy::NativeFrameArena::extend(n150_copy::NativeTranslatedDma&, n150_copy::PinnedCopyMemory&, unsigned int)'
+collect2: error: ld returned 1 exit status

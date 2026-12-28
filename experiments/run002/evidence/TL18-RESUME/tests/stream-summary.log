@@ -1,0 +1,8 @@
+PASS parent=402 codec=h264 bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+PASS parent=445 codec=hevc bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+PASS parent=483 codec=vp9 bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+PASS parent=521 codec=av1 bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+PASS parent=570 codec=hevc bits=10 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+PASS parent=614 codec=vp9 bits=10 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+PASS parent=656 codec=av1 bits=10 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+      2 player: tests/run002-stream/client.cpp:42: int child(): Assertion `driver.issued==16 && driver.reads==16 && driver.waits>=16' failed.

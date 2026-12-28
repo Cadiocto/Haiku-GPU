@@ -1,0 +1,1 @@
+player: tests/run002-stream/client.cpp:39: pid_t __wrap_waitpid(pid_t, int*, int): Assertion `WIFEXITED(*status)' failed.

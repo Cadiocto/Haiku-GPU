@@ -1,0 +1,1 @@
+PASS desktop gate BCS7/RCS18 exclusive, one UC writer, 22 corrupt grants, 494 excluded slots, 4 drifts, 4096 reopens, revocation and exact return, GPU=NOT_RUN

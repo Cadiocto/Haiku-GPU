@@ -1,0 +1,14 @@
+DAMAGED output=0 exit=1 close=0 result=-5
+PASS parent=170 codec=h264 bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+DAMAGED output=0 exit=1 close=0 result=-5
+PASS parent=209 codec=hevc bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+DAMAGED output=0 exit=1 close=0 result=-5
+PASS parent=243 codec=vp9 bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+DAMAGED output=0 exit=0 close=1 result=-11
+PASS parent=277 codec=av1 bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+DAMAGED output=0 exit=1 close=0 result=-5
+PASS parent=312 codec=hevc bits=10 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+DAMAGED output=0 exit=1 close=0 result=-5
+PASS parent=346 codec=vp9 bits=10 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+DAMAGED output=0 exit=0 close=1 result=-11
+PASS parent=380 codec=av1 bits=10 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN

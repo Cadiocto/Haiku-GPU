@@ -1,0 +1,13 @@
+From https://github.com/airos-works/libdrm
+ * branch            9f0c5d5f31e45fe6e41f219dee4e6b399b8877f6 -> FETCH_HEAD
+From https://github.com/airos-works/mesa
+ * branch            236dab66a36e8976c4774f49ebf828bec17f6df1 -> FETCH_HEAD
+cp: cannot stat '/home/runner/work/Haiku-GPU/Haiku-GPU/experiments/run002/rcs/IrisReceipts.h': No such file or directory
+NATIVE_MESA_BUILD=FAIL
+EXIT_CODE=1
+IRIS_HW=NOT_RUN
+Local cp IrisNode.h IrisReceipts.h /tmp/<isolated>/ from snapshots, return code:
+3fca18f4 1
+4c157540 0
+cc770a0b 0
+Full native build on new HEAD: NOT_RUN

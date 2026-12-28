@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18 RESUME · передача новому исполнителю
+
+Текущая исходная база cc770a0bb2d9780a59a5709b2c605f938c22e3bf. По состоянию «ХАЙКУ КОД 8» восстановлено 27 незаконченных файлов из трёх рабочих деревьев. Они сохранены в wip.patch.xz отдельно от действующего кода. Перед продолжением сопоставь более новые изменения и в чистой копии выполни `python3 -B experiments/run002/evidence/TL18-RESUME/recover.py .`. Начни с tests/run002-tl18/check.sh, проверь link-only.patch.xz, реализуй NativeFrameArena::extend, затем N150_FRAME_CONTROL. Одновременно продолжай RCS, Iris, VCS и композицию.
+
+[Восстановление и проверки](experiments/run002/evidence/TL18-RESUME/README-RU.md) · [16 разделов задания](experiments/run002/evidence/TL18-RESUME/01-AGENT-RU.md) · [Результаты](experiments/run002/evidence/TL18-RESUME/tests/results.tsv)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-VIDEO · Рабочий процесс VA для Media Kit
 
 Собрать и проверить закрытый процесс с FFmpeg 6 в Haiku. Передача с чтением в оперативную память учитывается отдельно. Дальше нужен защищённый VCS.
