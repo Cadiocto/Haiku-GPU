@@ -1,0 +1,25 @@
+{
+  "id": 52137622452,
+  "name": "N150 isolated native components",
+  "head_branch": "fix/intel-extreme-n150",
+  "head_sha": "85d9fb05033a3eac6c7affdb2fb9611f76644d0f",
+  "run_number": 10,
+  "run_attempt": 1,
+  "event": "push",
+  "status": "completed",
+  "conclusion": "success",
+  "run_started_at": "2026-12-27T16:27:46Z",
+  "created_at": "2026-12-27T16:27:46Z",
+  "updated_at": "2026-12-27T16:40:14Z",
+  "html_url": "https://github.com/Cadiocto/Haiku-GPU/actions/runs/52137622452",
+  "path": ".github/workflows/n150-components.yml",
+  "referenced_workflows": [],
+  "repository": {
+    "id": 1503343420,
+    "full_name": "Cadiocto/Haiku-GPU"
+  },
+  "head_repository": {
+    "id": 1503343420,
+    "full_name": "Cadiocto/Haiku-GPU"
+  }
+}

@@ -1,0 +1,669 @@
+platform SHA256 c96c62f9037535113507227fc81df64400928d89136760bd2aaca2a9bdf14398
+client SHA256 77e7bc5c3542c9a9c58396224581a1eb161db62cc03683189310bb8849686816
+TELEMETRY 1c27f76876d6bebe95b9ebdfbf89f17232224695 0x25c27 0x25c39 REPORT_SHA256 72bd15107dcffe51e40e73d459959acdfe42ee6220ecdac0058f081ff279f5a2
+REJECT mismatched telemetry kernel SHA and TL
+REJECT mismatched telemetry reporter SHA
+REJECT mismatched telemetry reporter SHA
+ELF_SUBROUTINE n150_copy::NativeEnginePark::adopt 0xa4fe n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const
+ELF_SUBROUTINE n150_copy::NativeEnginePark::adopt 0xa598 n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const
+ELF_SUBROUTINE n150_copy::NativeEnginePark::resetCopy 0x891f n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const
+ELF_SUBROUTINE n150_copy::NativeEnginePark::resetCopy 0x8a96 n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const
+ELF_SUBROUTINE n150_copy::NativeEnginePark::resetCopy 0x8bf4 n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const
+ELF_SUBROUTINE n150_copy::NativeEnginePark::resetCopy 0x8df6 n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const
+ELF_SUBROUTINE n150_copy::NativeEnginePark::resetCopy 0x9060 n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const
+ELF_SUBROUTINE n150_copy::NativeEnginePark::resetCopy 0x8ec5 n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const
+ELF_SUBROUTINE n150_copy::NativeGpuMmio::checkBinding 0xeeee n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)::{lambda()#1}::operator()() const
+ELF_SUBROUTINE n150_copy::NativeGpuMmio::checkBinding 0xf05b n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)::{lambda()#1}::operator()() const
+SITE (anonymous namespace)::emitFinal trace_r15d 0x25bb2 mov r15d,DWORD PTR [rip+0x1abcf]
+REJECT trace_r15d 0x25bb2 nop
+SITE (anonymous namespace)::emitFinal trace_r14d 0x25bb9 mov r14d,DWORD PTR [rip+0x1abc4]
+REJECT trace_r14d 0x25bb9 nop
+SITE (anonymous namespace)::emitFinal trace_r13d 0x25bc0 mov r13d,DWORD PTR [rip+0x1abb9]
+REJECT trace_r13d 0x25bc0 nop
+SITE (anonymous namespace)::emitFinal trace_r11d 0x25bd0 mov r11d,DWORD PTR [rip+0x1ab99]
+REJECT trace_r11d 0x25bd0 nop
+SITE (anonymous namespace)::emitFinal trace_r10d 0x25bd7 mov r10d,DWORD PTR [rip+0x1ab8e]
+REJECT trace_r10d 0x25bd7 nop
+SITE (anonymous namespace)::emitFinal trace_edi 0x25bc7 mov edi,DWORD PTR [rip+0x1ab9b]
+REJECT trace_edi 0x25bc7 nop
+SITE (anonymous namespace)::emitFinal args0 0x25c1c push r15
+REJECT args0 0x25c1c nop
+SITE (anonymous namespace)::emitFinal args1 0x25c1e push r14
+REJECT args1 0x25c1e nop
+SITE (anonymous namespace)::emitFinal args2 0x25c20 push r13
+REJECT args2 0x25c20 nop
+SITE (anonymous namespace)::emitFinal args3 0x25c22 push r11
+REJECT args3 0x25c22 nop
+SITE (anonymous namespace)::emitFinal args4 0x25c24 push r10
+REJECT args4 0x25c24 nop
+SITE (anonymous namespace)::emitFinal args5 0x25c26 push rdi
+REJECT args5 0x25c26 nop
+SITE (anonymous namespace)::emitFinal tail0 0x25c2e push rsi
+REJECT tail0 0x25c2e nop
+SITE (anonymous namespace)::emitFinal tail1 0x25c2f mov rsi,rbx
+REJECT tail1 0x25c2f nop
+SITE (anonymous namespace)::emitFinal tail2 0x25c32 push rax
+REJECT tail2 0x25c32 nop
+SITE (anonymous namespace)::emitFinal tail3 0x25c33 mov eax,DWORD PTR [rbp-0x48]
+REJECT tail3 0x25c33 nop
+SITE (anonymous namespace)::emitFinal tail4 0x25c36 push rax
+REJECT tail4 0x25c36 nop
+SITE (anonymous namespace)::emitFinal tail5 0x25c37 xor eax,eax
+REJECT tail5 0x25c37 nop
+SITE (anonymous namespace)::emitFinal origin_ref 0x25c27 lea rdi,[rip+0x12d22]
+REJECT origin_ref 0x25c27 nop
+SITE (anonymous namespace)::emitFinal emit 0x25c39 call b0a0 <dprintf@plt>
+REJECT emit 0x25c39 nop
+SITE n150_copy::NativeEnginePark::resetCopy prefetch 0x88ea mov DWORD PTR [r14],0x4000400
+REJECT prefetch 0x88ea nop
+SITE n150_copy::NativeEnginePark::resetCopy request 0x8a73 mov DWORD PTR [r15],0x10001
+REJECT request 0x8a73 nop
+SITE n150_copy::NativeEnginePark::resetCopy bcs0 0x8bee mov DWORD PTR [rax],0x4
+REJECT bcs0 0x8bee mov DWORD PTR [rax],0x1
+SITE n150_copy::NativeEnginePark::resetCopy clear 0x8dd6 mov DWORD PTR [r15],0x10000
+REJECT clear 0x8dd6 nop
+SITE n150_copy::NativeEnginePark::resetCopy cancel 0x8eb3 mov DWORD PTR [r15],0x10000
+REJECT cancel 0x8eb3 nop
+SITE n150_copy::NativeEnginePark::resetCopy stop 0x903c mov DWORD PTR [r13+0x0],0x1000100
+REJECT stop 0x903c nop
+SITE n150_copy::NativeEnginePark::resetCopy ctl_address0 0x8599 shr r8d,0x2
+REJECT ctl_address0 0x8599 nop
+SITE n150_copy::NativeEnginePark::resetCopy ctl_address1 0x859d lea r15d,[r8*4+0x0]
+REJECT ctl_address1 0x859d nop
+SITE n150_copy::NativeEnginePark::resetCopy ctl_address2 0x85a5 add r15,rcx
+REJECT ctl_address2 0x85a5 nop
+SITE n150_copy::NativeEnginePark::resetCopy request_address0 0x8583 mov r8d,0x220d0
+REJECT request_address0 0x8583 nop
+SITE n150_copy::NativeEnginePark::resetCopy request_subtract0 0x858f sub r8d,edx
+REJECT request_subtract0 0x858f nop
+SITE n150_copy::NativeEnginePark::resetCopy request_address1 0x86fa mov r8d,0x220d0
+REJECT request_address1 0x86fa nop
+SITE n150_copy::NativeEnginePark::resetCopy request_subtract1 0x8708 sub r8d,edx
+REJECT request_subtract1 0x8708 nop
+SITE n150_copy::NativeEnginePark::resetCopy request_address2 0x883c mov r8d,0x220d0
+REJECT request_address2 0x883c nop
+SITE n150_copy::NativeEnginePark::resetCopy request_subtract2 0x8845 sub r8d,edx
+REJECT request_subtract2 0x8845 nop
+SITE n150_copy::NativeEnginePark::resetCopy domain_address 0x8517 mov r11d,0x941c
+REJECT domain_address 0x8517 nop
+SITE n150_copy::NativeEnginePark::resetCopy domain0 0x8724 mov esi,r11d
+REJECT domain0 0x8724 nop
+SITE n150_copy::NativeEnginePark::resetCopy domain1 0x8727 sub esi,edx
+REJECT domain1 0x8727 nop
+SITE n150_copy::NativeEnginePark::resetCopy domain2 0x8729 cmp esi,0xffc
+REJECT domain2 0x8729 nop
+SITE n150_copy::NativeEnginePark::resetCopy domain_guard 0x872f ja 85b0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x160>
+REJECT domain_guard 0x872f jbe 85b0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x160>
+SITE n150_copy::NativeEnginePark::resetCopy domain_scale0 0x8735 shr esi,0x2
+REJECT domain_scale0 0x8735 nop
+SITE n150_copy::NativeEnginePark::resetCopy domain_scale1 0x8738 lea edx,[rsi*4+0x0]
+REJECT domain_scale1 0x8738 nop
+SITE n150_copy::NativeEnginePark::resetCopy domain_scale2 0x873f add rcx,rdx
+REJECT domain_scale2 0x873f nop
+SITE n150_copy::NativeEnginePark::resetCopy domain_spill 0x8742 mov QWORD PTR [rbp-0xd8],rcx
+REJECT domain_spill 0x8742 nop
+SITE n150_copy::NativeEnginePark::resetCopy domain_load 0x8bd9 mov rax,QWORD PTR [rbp-0xd8]
+REJECT domain_load 0x8bd9 nop
+SITE n150_copy::NativeEnginePark::resetCopy ready0_call 0x8a96 call 81f0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT ready0_call 0x8a96 nop
+SITE n150_copy::NativeEnginePark::resetCopy ready0_register 0x8a91 mov esi,0x220d0
+REJECT ready0_register 0x8a91 nop
+SITE n150_copy::NativeEnginePark::resetCopy ready0_mask 0x8a85 mov edx,0x6
+REJECT ready0_mask 0x8a85 nop
+SITE n150_copy::NativeEnginePark::resetCopy ready0_expect 0x8a80 mov ecx,0x2
+REJECT ready0_expect 0x8a80 nop
+SITE n150_copy::NativeEnginePark::resetCopy ready0_deadline 0x8a7a mov r8d,0x2bc
+REJECT ready0_deadline 0x8a7a nop
+SITE n150_copy::NativeEnginePark::resetCopy clear0_call 0x8df6 call 81f0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT clear0_call 0x8df6 nop
+SITE n150_copy::NativeEnginePark::resetCopy clear0_register 0x8df1 mov esi,0x220d0
+REJECT clear0_register 0x8df1 nop
+SITE n150_copy::NativeEnginePark::resetCopy clear0_mask 0x8dec mov edx,0x5
+REJECT clear0_mask 0x8dec nop
+SITE n150_copy::NativeEnginePark::resetCopy clear0_expect 0x8de4 xor ecx,ecx
+REJECT clear0_expect 0x8de4 nop
+SITE n150_copy::NativeEnginePark::resetCopy clear0_deadline 0x8de6 mov r8d,0x2bc
+REJECT clear0_deadline 0x8de6 nop
+SITE n150_copy::NativeEnginePark::resetCopy clear1_call 0x8ec5 call 81f0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT clear1_call 0x8ec5 nop
+SITE n150_copy::NativeEnginePark::resetCopy clear1_register 0x8ec0 mov esi,0x220d0
+REJECT clear1_register 0x8ec0 nop
+SITE n150_copy::NativeEnginePark::resetCopy clear1_mask 0x8eae mov edx,0x5
+REJECT clear1_mask 0x8eae nop
+SITE n150_copy::NativeEnginePark::resetCopy clear1_expect 0x8eac xor ecx,ecx
+REJECT clear1_expect 0x8eac nop
+SITE n150_copy::NativeEnginePark::resetCopy clear1_deadline 0x8eba mov r8d,0x2bc
+REJECT clear1_deadline 0x8eba nop
+SITE n150_copy::NativeEnginePark::resetCopy gdrst0_call 0x8bf4 call 81f0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT gdrst0_call 0x8bf4 nop
+SITE n150_copy::NativeEnginePark::resetCopy gdrst0_register 0x8bd4 mov esi,0x941c
+REJECT gdrst0_register 0x8bd4 nop
+SITE n150_copy::NativeEnginePark::resetCopy gdrst0_mask 0x8bcb or edx,0xffffffff
+REJECT gdrst0_mask 0x8bcb nop
+SITE n150_copy::NativeEnginePark::resetCopy gdrst0_expect 0x8bc9 xor ecx,ecx
+REJECT gdrst0_expect 0x8bc9 nop
+SITE n150_copy::NativeEnginePark::resetCopy gdrst0_deadline 0x8bce mov r8d,0x7d0
+REJECT gdrst0_deadline 0x8bce nop
+SITE n150_copy::NativeEnginePark::resetCopy stopped0_call 0x9060 call 81f0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT stopped0_call 0x9060 nop
+SITE n150_copy::NativeEnginePark::resetCopy stopped0_register 0x905b mov esi,0x2209c
+REJECT stopped0_register 0x905b nop
+SITE n150_copy::NativeEnginePark::resetCopy stopped0_mask 0x904f mov edx,0x300
+REJECT stopped0_mask 0x904f nop
+SITE n150_copy::NativeEnginePark::resetCopy stopped0_expect 0x904a mov ecx,0x300
+REJECT stopped0_expect 0x904a nop
+SITE n150_copy::NativeEnginePark::resetCopy stopped0_deadline 0x9044 mov r8d,0x3e8
+REJECT stopped0_deadline 0x9044 nop
+SITE n150_copy::NativeEnginePark::resetCopy ready_test0 0x8a9b test al,al
+REJECT ready_test0 0x8a9b nop
+SITE n150_copy::NativeEnginePark::resetCopy ready_ok0 0x8a9d je 8ccf <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x87f>
+REJECT ready_ok0 0x8a9d jne 8ccf <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x87f>
+SITE n150_copy::NativeEnginePark::resetCopy inherited0 0x8a5b test BYTE PTR [rbx+0x230],0x2
+REJECT inherited0 0x8a5b nop
+SITE n150_copy::NativeEnginePark::resetCopy inherited1 0x8a62 sete al
+REJECT inherited1 0x8a62 nop
+SITE n150_copy::NativeEnginePark::resetCopy inherited2 0x8a65 mov BYTE PTR [rbx+0x39b],al
+REJECT inherited2 0x8a65 nop
+SITE n150_copy::NativeEnginePark::resetCopy inherited3 0x8a6b mov BYTE PTR [rbx+0x39d],al
+REJECT inherited3 0x8a6b nop
+SITE n150_copy::NativeEnginePark::resetCopy skip_request 0x8a71 jne 8a7a <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x62a>
+REJECT skip_request 0x8a71 je 8a7a <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x62a>
+SITE n150_copy::NativeEnginePark::resetCopy cancel_owned 0x8e91 cmp BYTE PTR [rbx+0x39b],0x0
+REJECT cancel_owned 0x8e91 nop
+SITE n150_copy::NativeEnginePark::resetCopy cancel_owner_ok 0x8e98 je 8d15 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x8c5>
+REJECT cancel_owner_ok 0x8e98 jne 8d15 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x8c5>
+SITE n150_copy::NativeEnginePark::resetCopy release_owned 0x8dc0 cmp BYTE PTR [rbx+0x39b],0x0
+REJECT release_owned 0x8dc0 nop
+SITE n150_copy::NativeEnginePark::resetCopy release_owner_ok 0x8dcd je 8ddd <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x98d>
+REJECT release_owner_ok 0x8dcd jne 8ddd <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x98d>
+SITE n150_copy::NativeEnginePark::resetCopy ack 0x8c17 call 71b0 <n150_copy::NativeEnginePark::resetState(n150_copy::GtFault::Phase) const>
+REJECT ack 0x8c17 nop
+SITE n150_copy::NativeEnginePark::resetCopy pending_zero 0x8c01 cmp BYTE PTR [rbx+0x39c],0x0
+REJECT pending_zero 0x8c01 nop
+SITE n150_copy::NativeEnginePark::resetCopy pending_ok 0x8c08 jne 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+REJECT pending_ok 0x8c08 je 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+SITE n150_copy::NativeEnginePark::resetCopy ack_ok 0x8c1e je 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+REJECT ack_ok 0x8c1e jne 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+SITE n150_copy::NativeEnginePark::resetCopy phase_table 0x8ad5 lea rax,[rip+0x3c14]
+REJECT phase_table 0x8ad5 nop
+SITE n150_copy::NativeEnginePark::resetCopy phase0 0x8adc mov edx,r14d
+REJECT phase0 0x8adc nop
+SITE n150_copy::NativeEnginePark::resetCopy phase1 0x8adf mov rdi,QWORD PTR [rbp-0xf0]
+REJECT phase1 0x8adf nop
+SITE n150_copy::NativeEnginePark::resetCopy phase2 0x8ae6 mov eax,DWORD PTR [rax+r14*4]
+REJECT phase2 0x8ae6 nop
+SITE n150_copy::NativeEnginePark::resetCopy phase3 0x8aea shl edx,0x14
+REJECT phase3 0x8aea nop
+SITE n150_copy::NativeEnginePark::resetCopy phase4 0x8aed add edx,0x400000
+REJECT phase4 0x8aed nop
+SITE n150_copy::NativeEnginePark::resetCopy phase5 0x8af3 mov DWORD PTR [rbx+0x394],eax
+REJECT phase5 0x8af3 nop
+SITE n150_copy::NativeEnginePark::resetCopy phase6 0x8af9 mov eax,DWORD PTR [r12+0xd0]
+REJECT phase6 0x8af9 nop
+SITE n150_copy::NativeEnginePark::resetCopy phase7 0x8b01 and eax,0xfffff
+REJECT phase7 0x8b01 nop
+SITE n150_copy::NativeEnginePark::resetCopy phase8 0x8b06 or eax,edx
+REJECT phase8 0x8b06 nop
+SITE n150_copy::NativeEnginePark::resetCopy phase9 0x8b08 mov DWORD PTR [r12+0xd0],eax
+REJECT phase9 0x8b08 nop
+SITE n150_copy::NativeEnginePark::resetCopy phase10 0x8b10 mov DWORD PTR [rbx+0x270],eax
+REJECT phase10 0x8b10 nop
+SITE n150_copy::NativeEnginePark::resetCopy entry 0x8b3c call 71b0 <n150_copy::NativeEnginePark::resetState(n150_copy::GtFault::Phase) const>
+REJECT entry 0x8b3c nop
+SITE n150_copy::NativeEnginePark::resetCopy entry_ok 0x8b43 je 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+REJECT entry_ok 0x8b43 jne 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+SITE n150_copy::NativeEnginePark::resetCopy round1_checked 0x8c75 call 71b0 <n150_copy::NativeEnginePark::resetState(n150_copy::GtFault::Phase) const>
+REJECT round1_checked 0x8c75 nop
+SITE n150_copy::NativeEnginePark::resetCopy round1_valid 0x8c7c je 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+REJECT round1_valid 0x8c7c jne 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+SITE n150_copy::NativeEnginePark::resetCopy round1_0 0x8c82 mov esi,DWORD PTR [rbx+0x230]
+REJECT round1_0 0x8c82 nop
+SITE n150_copy::NativeEnginePark::resetCopy round1_1 0x8c88 or DWORD PTR [rbx+0x274],0x1
+REJECT round1_1 0x8c88 nop
+SITE n150_copy::NativeEnginePark::resetCopy round1_2 0x8c8f and esi,0x7
+REJECT round1_2 0x8c8f nop
+SITE n150_copy::NativeEnginePark::resetCopy round1_3 0x8c92 lea eax,[rsi-0x2]
+REJECT round1_3 0x8c92 nop
+SITE n150_copy::NativeEnginePark::resetCopy round1_4 0x8c95 mov DWORD PTR [rbx+0x278],esi
+REJECT round1_4 0x8c95 nop
+SITE n150_copy::NativeEnginePark::resetCopy round1_5 0x8c9b cmp eax,0x1
+REJECT round1_5 0x8c9b nop
+SITE n150_copy::NativeEnginePark::resetCopy round1_pair 0x8c9e jbe 8ba5 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x755>
+REJECT round1_pair 0x8c9e ja 8ba5 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x755>
+SITE n150_copy::NativeEnginePark::resetCopy round2_checked 0x8b72 call 71b0 <n150_copy::NativeEnginePark::resetState(n150_copy::GtFault::Phase) const>
+REJECT round2_checked 0x8b72 nop
+SITE n150_copy::NativeEnginePark::resetCopy round2_valid 0x8b79 je 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+REJECT round2_valid 0x8b79 jne 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+SITE n150_copy::NativeEnginePark::resetCopy round2_0 0x8b7f mov esi,DWORD PTR [rbx+0x230]
+REJECT round2_0 0x8b7f nop
+SITE n150_copy::NativeEnginePark::resetCopy round2_1 0x8b85 or DWORD PTR [rbx+0x274],0x2
+REJECT round2_1 0x8b85 nop
+SITE n150_copy::NativeEnginePark::resetCopy round2_2 0x8b8c and esi,0x7
+REJECT round2_2 0x8b8c nop
+SITE n150_copy::NativeEnginePark::resetCopy round2_3 0x8b8f lea eax,[rsi-0x2]
+REJECT round2_3 0x8b8f nop
+SITE n150_copy::NativeEnginePark::resetCopy round2_4 0x8b92 mov DWORD PTR [rbx+0x27c],esi
+REJECT round2_4 0x8b92 nop
+SITE n150_copy::NativeEnginePark::resetCopy round2_5 0x8b98 cmp eax,0x1
+REJECT round2_5 0x8b98 nop
+SITE n150_copy::NativeEnginePark::resetCopy round2_pair 0x8b9b jbe 8ba5 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x755>
+REJECT round2_pair 0x8b9b ja 8ba5 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x755>
+SITE n150_copy::NativeEnginePark::resetCopy second_zero 0x8b9d test esi,esi
+REJECT second_zero 0x8b9d nop
+SITE n150_copy::NativeEnginePark::resetCopy second_zero_ok 0x8b9f jne 8ca4 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x854>
+REJECT second_zero_ok 0x8b9f je 8ca4 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x854>
+SITE n150_copy::NativeEnginePark::resetCopy stable 0x8bbc call 7370 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int)
+REJECT stable 0x8bbc nop
+SITE n150_copy::NativeEnginePark::resetCopy stable_ok 0x8bc3 je 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+REJECT stable_ok 0x8bc3 jne 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+SITE n150_copy::NativeEnginePark::resetCopy pending 0x8be0 mov BYTE PTR [rbx+0x39c],0x1
+REJECT pending 0x8be0 nop
+SITE n150_copy::NativeEnginePark::resetCopy round_zero 0x8aae xor r14d,r14d
+REJECT round_zero 0x8aae nop
+SITE n150_copy::NativeEnginePark::resetCopy round_split 0x8b49 test r14,r14
+REJECT round_split 0x8b49 nop
+SITE n150_copy::NativeEnginePark::resetCopy split_branch 0x8b4c je 8c38 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x7e8>
+REJECT split_branch 0x8b4c jne 8c38 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x7e8>
+SITE n150_copy::NativeEnginePark::resetCopy round_test 0x8c24 test r14,r14
+REJECT round_test 0x8c24 nop
+SITE n150_copy::NativeEnginePark::resetCopy exit 0x8c27 jne 874e <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x2fe>
+REJECT exit 0x8c27 je 874e <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x2fe>
+SITE n150_copy::NativeEnginePark::resetCopy next_round 0x8c2d mov r14d,0x1
+REJECT next_round 0x8c2d nop
+SITE n150_copy::NativeEnginePark::resetCopy repeat 0x8c33 jmp 8ad5 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x685>
+REJECT repeat 0x8c33 nop
+SITE n150_copy::NativeEnginePark::resetCopy release_test 0x8dfb test al,al
+REJECT release_test 0x8dfb nop
+SITE n150_copy::NativeEnginePark::resetCopy release_ok 0x8dfd jne 8ecf <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0xa7f>
+REJECT release_ok 0x8dfd je 8ecf <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0xa7f>
+SITE n150_copy::NativeEnginePark::resetCopy stop_test 0x9065 test al,al
+REJECT stop_test 0x9065 nop
+SITE n150_copy::NativeEnginePark::resetCopy stop_ok 0x9067 je 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+REJECT stop_ok 0x9067 jne 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+SITE n150_copy::NativeEnginePark::resetCopy reset_cursor 0x8f63 cmp r14d,0x7007
+REJECT reset_cursor 0x8f63 nop
+SITE n150_copy::NativeEnginePark::resetCopy cursor_ok 0x8f6a je 8f92 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0xb42>
+REJECT cursor_ok 0x8f6a jne 8f92 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0xb42>
+SITE n150_copy::NativeEnginePark::resetCopy settle 0x87a5 call 73d0 <n150_copy::NativeEnginePark::powerState() const>
+REJECT settle 0x87a5 nop
+SITE n150_copy::NativeEnginePark::resetCopy settle_ok 0x87ac je 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+REJECT settle_ok 0x87ac jne 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+SITE n150_copy::NativeEnginePark::resetCopy idle0 0x8898 call 75f0 <n150_copy::NativeEnginePark::resetIdle() const>
+REJECT idle0 0x8898 nop
+SITE n150_copy::NativeEnginePark::resetCopy idle_ok0 0x889f je 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+REJECT idle_ok0 0x889f jne 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+SITE n150_copy::NativeEnginePark::resetCopy idle1 0x8a14 call 75f0 <n150_copy::NativeEnginePark::resetIdle() const>
+REJECT idle1 0x8a14 nop
+SITE n150_copy::NativeEnginePark::resetCopy idle_ok1 0x8a1b je 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+REJECT idle_ok1 0x8a1b jne 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+SITE n150_copy::NativeEnginePark::resetCopy idle2 0x8a4e call 75f0 <n150_copy::NativeEnginePark::resetIdle() const>
+REJECT idle2 0x8a4e nop
+SITE n150_copy::NativeEnginePark::resetCopy idle_ok2 0x8a55 je 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+REJECT idle_ok2 0x8a55 jne 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+SITE n150_copy::NativeEnginePark::resetCopy idle3 0x8eed call 75f0 <n150_copy::NativeEnginePark::resetIdle() const>
+REJECT idle3 0x8eed nop
+SITE n150_copy::NativeEnginePark::resetCopy idle_ok3 0x8ef4 je 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+REJECT idle_ok3 0x8ef4 jne 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+SITE n150_copy::NativeEnginePark::resetCopy idle4 0x8fd4 call 75f0 <n150_copy::NativeEnginePark::resetIdle() const>
+REJECT idle4 0x8fd4 nop
+SITE n150_copy::NativeEnginePark::resetCopy idle_ok4 0x8fdb je 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+REJECT idle_ok4 0x8fdb jne 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+SITE n150_copy::NativeEnginePark::resetCopy idle5 0x9096 call 75f0 <n150_copy::NativeEnginePark::resetIdle() const>
+REJECT idle5 0x9096 nop
+SITE n150_copy::NativeEnginePark::resetCopy idle_ok5 0x909d je 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+REJECT idle_ok5 0x909d jne 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+SITE n150_copy::NativeEnginePark::resetCopy poll_ok 0x8bfb je 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+REJECT poll_ok 0x8bfb jne 86d0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x280>
+SITE n150_copy::NativeEnginePark::resetCopy delay 0x87c6 cmp rax,0x31
+REJECT delay 0x87c6 cmp rax,0x30
+SITE n150_copy::NativeEnginePark::resetCopy delay_loop 0x87ca ja 8d45 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x8f5>
+REJECT delay_loop 0x87ca jbe 8d45 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)+0x8f5>
+SITE n150_copy::NativeEnginePark::resetCopy complete 0x90d4 or edx,0x900000
+REJECT complete 0x90d4 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const read 0x8341 call 7030 <n150_copy::NativeEnginePark::read(unsigned int) const>
+REJECT read 0x8341 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const peers 0x8253 call 8050 <n150_copy::NativeEnginePark::peersStopped() const>
+REJECT peers 0x8253 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const safe 0x822f call 75a0 <n150_copy::NativeEnginePark::safe() const>
+REJECT safe 0x822f nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const ctl 0x825c cmp r13d,0x220d0
+REJECT ctl 0x825c nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const use_ctl 0x8263 jne 8338 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT use_ctl 0x8263 je 8338 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const raw 0x826d mov r15d,DWORD PTR [rax+0x8]
+REJECT raw 0x826d nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const safe_ok 0x8236 jne 8250 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT safe_ok 0x8236 je 8250 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const peers_ok 0x825a je 8238 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT peers_ok 0x825a jne 8238 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const pending 0x8364 cmp BYTE PTR [r8+0x39c],0x1
+REJECT pending 0x8364 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const owned 0x836c jne 83b0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT owned 0x836c je 83b0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const blt 0x836e cmp r15d,0x4
+REJECT blt 0x836e nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const permitted 0x8372 jne 83b0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT permitted 0x8372 je 83b0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const domain 0x83c4 mov DWORD PTR [rax],0x7
+REJECT domain 0x83c4 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const latch 0x83cd mov DWORD PTR [rax+0x8],r15d
+REJECT latch 0x83cd nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const clear 0x843d mov BYTE PTR [r8+0x39c],0x0
+REJECT clear 0x843d nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const power 0x82ce call 73d0 <n150_copy::NativeEnginePark::powerState() const>
+REJECT power 0x82ce nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const expired 0x830b call 73d0 <n150_copy::NativeEnginePark::powerState() const>
+REJECT expired 0x830b nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const power_ok 0x82d5 je 8238 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT power_ok 0x82d5 jne 8238 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const clock 0x8294 call 1690 <system_time@plt>
+REJECT clock 0x8294 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const global_timer 0x82b0 cmp rax,0x4e1f
+REJECT global_timer 0x82b0 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const deadline 0x82c9 cmp rax,rcx
+REJECT deadline 0x82c9 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const deadline_recheck 0x82cc jae 830b <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT deadline_recheck 0x82cc nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const limit 0x81ff mov r12d,0xfa0
+REJECT limit 0x81ff nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const mask 0x82e1 and edx,r15d
+REJECT mask 0x82e1 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const accepted 0x82e4 cmp edx,ecx
+REJECT accepted 0x82e4 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const ack 0x82e6 je 83e0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT ack 0x82e6 jne 83e0 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const confirm 0x83e0 cmp r13d,0x220d0
+REJECT confirm 0x83e0 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const postmask 0x83f5 and r15d,DWORD PTR [rdx+0x8]
+REJECT postmask 0x83f5 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const post 0x83f9 cmp r15d,ecx
+REJECT post 0x83f9 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const unstable 0x8414 mov DWORD PTR [rdx],0x6
+REJECT unstable 0x8414 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const post_ctl 0x83e7 jne 823a <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT post_ctl 0x83e7 je 823a <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const post_guard 0x83fc je 823a <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT post_guard 0x83fc jne 823a <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const raw_domain0 0x8346 cmp r13d,0x941c
+REJECT raw_domain0 0x8346 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const raw_domain1 0x834d mov r15d,eax
+REJECT raw_domain1 0x834d nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const raw_domain2 0x8350 sete al
+REJECT raw_domain2 0x8350 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const raw_domain3 0x8353 test r15d,r15d
+REJECT raw_domain3 0x8353 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const self_clear0 0x8435 test al,al
+REJECT self_clear0 0x8435 nop
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const self_clear1 0x8437 je 8290 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+REJECT self_clear1 0x8437 jne 8290 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)
+SITE n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)::{lambda(unsigned int, unsigned int, unsigned int, unsigned int)#1}::operator()(unsigned int, unsigned int, unsigned int, unsigned int) const self_clear2 0x843d mov BYTE PTR [r8+0x39c],0x0
+REJECT self_clear2 0x843d nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const admit 0x9651 call QWORD PTR [rax+0x140]
+REJECT admit 0x9651 nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const authorized 0x9659 jne 9698 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()
+REJECT authorized 0x9659 je 9698 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const peers 0x96a0 call 8050 <n150_copy::NativeEnginePark::peersStopped() const>
+REJECT peers 0x96a0 nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const peer_ok 0x96a7 je 968f <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()
+REJECT peer_ok 0x96a7 jne 968f <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const idle 0x96ac call 75f0 <n150_copy::NativeEnginePark::resetIdle() const>
+REJECT idle 0x96ac nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const reset_ok 0x96b3 je 968f <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()
+REJECT reset_ok 0x96b3 jne 968f <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const hwstam 0x9710 cmp DWORD PTR [r10+0xcc],eax
+REJECT hwstam 0x9710 nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const masked 0x9717 je 9759 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()
+REJECT masked 0x9717 jne 9759 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const mode 0x96cb mov esi,0x2229c
+REJECT mode 0x96cb nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const eq 0x96f0 mov esi,0x22234
+REJECT eq 0x96f0 nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const compare 0x9766 cmp edx,DWORD PTR [r10+0xc]
+REJECT compare 0x9766 nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const unequal 0x976a jne 9719 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()
+REJECT unequal 0x976a je 9719 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const reject0 0x9719 mov DWORD PTR [r9+0x290],0x5
+REJECT reject0 0x9719 nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const reject1 0x9724 mov rcx,QWORD PTR [r12+0x20]
+REJECT reject1 0x9724 nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const reject2 0x9729 mov rdx,QWORD PTR [r12+0x8]
+REJECT reject2 0x9729 nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const reject3 0x972e cmp DWORD PTR [rcx+0xcc],eax
+REJECT reject3 0x972e nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const reject4 0x9734 sete al
+REJECT reject4 0x9734 nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const reject5 0x9737 mov ecx,DWORD PTR [rdx+0x20c]
+REJECT reject5 0x9737 nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const reject6 0x973d movzx eax,al
+REJECT reject6 0x973d nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const reject7 0x9740 add eax,0x2
+REJECT reject7 0x9740 nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const reject8 0x9743 test ecx,ecx
+REJECT reject8 0x9743 nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const reason0 0x974b add eax,0x5a
+REJECT reason0 0x974b nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const reason1 0x974e mov DWORD PTR [rdx+0x20c],eax
+REJECT reason1 0x974e nop
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const sticky 0x9745 jne 968f <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()
+REJECT sticky 0x9745 je 968f <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()
+SITE n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()#3}::operator()() const refused 0x968f xor r8d,r8d
+REJECT refused 0x968f nop
+SITE n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)::{lambda()#1}::operator()() const mask0 0xdc38 and esi,0xdfff
+REJECT mask0 0xdc38 nop
+SITE n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)::{lambda()#1}::operator()() const writer0 0xdc3e cmp esi,0x2
+REJECT writer0 0xdc3e nop
+SITE n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)::{lambda()#1}::operator()() const same_word 0xdc4c cmp DWORD PTR [rcx+0x538],edi
+REJECT same_word 0xdc4c nop
+SITE n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)::{lambda()#1}::operator()() const done_ok 0xdc41 jne db80 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)::{lambda()
+REJECT done_ok 0xdc41 je db80 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)::{lambda()
+SITE n150_copy::NativeEnginePark::saveOriginal raw 0xa9ba cmp edi,0x7007
+REJECT raw 0xa9ba cmp edi,0x707
+SITE n150_copy::NativeEnginePark::saveOriginal sample_branch 0xa9c0 je a9cb <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x3fb>
+REJECT sample_branch 0xa9c0 jne a9cb <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x3fb>
+SITE n150_copy::NativeEnginePark::saveOriginal control 0xa9c2 cmp edi,0x7
+REJECT control 0xa9c2 nop
+SITE n150_copy::NativeEnginePark::saveOriginal control_branch 0xa9c5 jne aaf4 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x524>
+REJECT control_branch 0xa9c5 je aaf4 <n150_copy::NativeEnginePark::saveOriginal(unsigned long)+0x524>
+SITE n150_copy::NativeEnginePark::saveOriginal reread_at 0xab64 mov esi,0x223a0
+REJECT reread_at 0xab64 nop
+SITE n150_copy::NativeEnginePark::saveOriginal reread 0xab73 call 7030 <n150_copy::NativeEnginePark::read(unsigned int) const>
+REJECT reread 0xab73 nop
+SITE n150_copy::NativeEnginePark::saveOriginal adopt 0xac36 call 9dc0 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)>
+REJECT adopt 0xac36 nop
+SITE n150_copy::NativeEnginePark::adopt reset 0xa0e1 call 8450 <n150_copy::NativeEnginePark::resetCopy(n150_copy::BcsOriginal&, unsigned long)>
+REJECT reset 0xa0e1 nop
+SITE n150_copy::NativeEnginePark::adopt reset_ok 0xa0e8 jne a118 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)+0x358>
+REJECT reset_ok 0xa0e8 je a118 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)+0x358>
+SITE n150_copy::NativeEnginePark::adopt mode 0xa2d7 mov DWORD PTR [r15],0x80008
+REJECT mode 0xa2d7 nop
+SITE n150_copy::NativeEnginePark::adopt ready 0xa4fe call 95a0 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()
+REJECT ready 0xa4fe nop
+SITE n150_copy::NativeEnginePark::adopt switched 0xa37d cmp eax,0xf00f
+REJECT switched 0xa37d nop
+SITE n150_copy::NativeEnginePark::adopt late 0xa447 cmp eax,0xf00f
+REJECT late 0xa447 nop
+SITE n150_copy::NativeEnginePark::adopt hwstam 0xa1ea or eax,0x199
+REJECT hwstam 0xa1ea or eax,0x99
+SITE n150_copy::NativeEnginePark::adopt combine 0xa1ef and edx,eax
+REJECT combine 0xa1ef nop
+SITE n150_copy::NativeEnginePark::adopt mask_cmp 0xa1f1 cmp eax,edx
+REJECT mask_cmp 0xa1f1 nop
+SITE n150_copy::NativeEnginePark::adopt masked 0xa1f3 je a242 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)+0x482>
+REJECT masked 0xa1f3 jne a242 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)+0x482>
+SITE n150_copy::NativeEnginePark::adopt stable 0xa2b5 cmp eax,DWORD PTR [rbx+0xcc]
+REJECT stable 0xa2b5 nop
+SITE n150_copy::NativeEnginePark::adopt mask_stable 0xa2bb jne a1f5 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)+0x435>
+REJECT mask_stable 0xa2bb je a1f5 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)+0x435>
+SITE n150_copy::NativeEnginePark::adopt owner_ok 0xa505 je a0f8 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)+0x338>
+REJECT owner_ok 0xa505 jne a0f8 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)+0x338>
+SITE n150_copy::NativeEnginePark::adopt seed 0xa512 mov DWORD PTR [rax],0xffff0000
+REJECT seed 0xa512 mov DWORD PTR [rax],0xffff0b0b
+SITE n150_copy::NativeEnginePark::adopt posted 0xa51f mov eax,DWORD PTR [rax]
+REJECT posted 0xa51f nop
+SITE n150_copy::NativeEnginePark::adopt zero 0xa536 test eax,eax
+REJECT zero 0xa536 nop
+SITE n150_copy::NativeEnginePark::adopt seed_guard 0xa538 je a586 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)+0x7c6>
+REJECT seed_guard 0xa538 jne a586 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)+0x7c6>
+SITE n150_copy::NativeEnginePark::adopt published 0xa586 or DWORD PTR [rbx+0xd0],0x80000
+REJECT published 0xa586 nop
+SITE n150_copy::NativeEnginePark::adopt post_ready 0xa598 call 95a0 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)::{lambda()
+REJECT post_ready 0xa598 nop
+SITE n150_copy::NativeEnginePark::adopt preload 0xa50b mov rax,QWORD PTR [rbp-0xa0]
+REJECT preload 0xa50b nop
+SITE n150_copy::NativeEnginePark::adopt reload 0xa518 mov rax,QWORD PTR [rbp-0xa0]
+REJECT reload 0xa518 nop
+SITE n150_copy::NativeEnginePark::adopt address0 0x9e72 mov edi,0x223a0
+REJECT address0 0x9e72 nop
+SITE n150_copy::NativeEnginePark::adopt address1 0x9e77 sub rdi,rsi
+REJECT address1 0x9e77 nop
+SITE n150_copy::NativeEnginePark::adopt address2 0x9e7a mov rsi,rdi
+REJECT address2 0x9e7a nop
+SITE n150_copy::NativeEnginePark::adopt address3 0x9e7d and esi,0xfffffffc
+REJECT address3 0x9e7d nop
+SITE n150_copy::NativeEnginePark::adopt address4 0x9e80 add rdx,rsi
+REJECT address4 0x9e80 nop
+SITE n150_copy::NativeEnginePark::adopt address_spill 0x9e83 mov QWORD PTR [rbp-0xa0],rdx
+REJECT address_spill 0x9e83 nop
+SITE n150_copy::NativeEnginePark::adopt address_guard 0x9ec6 cmp QWORD PTR [rbp-0xa0],0x0
+REJECT address_guard 0x9ec6 nop
+SITE n150_copy::NativeEnginePark::adopt address_valid 0x9ece je 9ef8 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)+0x138>
+REJECT address_valid 0x9ece jne 9ef8 <n150_copy::NativeEnginePark::adopt(n150_copy::BcsOriginal&)+0x138>
+SITE n150_copy::NativeGpuMmio::bindEngine mode 0x13b69 cmp DWORD PTR [rax+0xec],0x2
+REJECT mode 0x13b69 nop
+SITE n150_copy::NativeGpuMmio::bindEngine adopted 0x13b70 jne 13ad8 <n150_copy::NativeGpuMmio::bindEngine(unsigned int)+0x88>
+REJECT adopted 0x13b70 je 13ad8 <n150_copy::NativeGpuMmio::bindEngine(unsigned int)+0x88>
+SITE n150_copy::NativeGpuMmio::bindEngine flag 0x13b76 test BYTE PTR [rax+0xd2],0x8
+REJECT flag 0x13b76 nop
+SITE n150_copy::NativeGpuMmio::bindEngine seeded 0x13b7d je 13ad8 <n150_copy::NativeGpuMmio::bindEngine(unsigned int)+0x88>
+REJECT seeded 0x13b7d jne 13ad8 <n150_copy::NativeGpuMmio::bindEngine(unsigned int)+0x88>
+SITE n150_copy::NativeGpuMmio::bindEngine proof 0x13b8c call dd10 <n150_copy::NativeGpuMmio::preimage(n150_copy::BcsOriginal::Phase) const [clone .part.0]>
+REJECT proof 0x13b8c nop
+SITE n150_copy::NativeGpuMmio::bindEngine intact 0x13b93 je 13ad8 <n150_copy::NativeGpuMmio::bindEngine(unsigned int)+0x88>
+REJECT intact 0x13b93 jne 13ad8 <n150_copy::NativeGpuMmio::bindEngine(unsigned int)+0x88>
+SITE n150_copy::NativeGpuMmio::bindEngine raw 0x13bae movzx ecx,WORD PTR [rax+0xd0]
+REJECT raw 0x13bae nop
+SITE n150_copy::NativeGpuMmio::bindEngine cursor 0x13bb5 mov edx,DWORD PTR [rax+0xc]
+REJECT cursor 0x13bb5 nop
+SITE n150_copy::NativeGpuMmio::bindEngine bind 0x13bb9 jmp abb0 <n150_copy::BcsPollingBinding::bind(unsigned long, unsigned int, unsigned int)@plt>
+REJECT bind 0x13bb9 nop
+SITE n150_copy::BcsPollingBinding::bind hws_arg 0x33d54 mov esi,0x22080
+REJECT hws_arg 0x33d54 nop
+SITE n150_copy::BcsPollingBinding::bind hws 0x33d60 call 33b90 <n150_copy::BcsPollingBinding::writeAndCheck(unsigned int, unsigned int, unsigned int, unsigned int)>
+REJECT hws 0x33d60 nop
+SITE n150_copy::BcsPollingBinding::bind hws_ok 0x33d67 je 33c6b <n150_copy::BcsPollingBinding::bind(unsigned long, unsigned int, unsigned int)+0x4b>
+REJECT hws_ok 0x33d67 jne 33c6b <n150_copy::BcsPollingBinding::bind(unsigned long, unsigned int, unsigned int)+0x4b>
+SITE n150_copy::BcsPollingBinding::bind csb_arg 0x33d7d mov esi,0x223a0
+REJECT csb_arg 0x33d7d nop
+SITE n150_copy::BcsPollingBinding::bind seed 0x33d78 mov edx,0xffff0000
+REJECT seed 0x33d78 mov edx,0xffff0b0b
+SITE n150_copy::BcsPollingBinding::bind mask 0x33d73 mov ecx,0xffff
+REJECT mask 0x33d73 nop
+SITE n150_copy::BcsPollingBinding::bind csb 0x33d91 call 33b90 <n150_copy::BcsPollingBinding::writeAndCheck(unsigned int, unsigned int, unsigned int, unsigned int)>
+REJECT csb 0x33d91 nop
+SITE n150_copy::BcsPollingBinding::bind sentinel 0x33d22 cmp r13d,0xffffffff
+REJECT sentinel 0x33d22 nop
+SITE n150_copy::BcsPollingBinding::bind zero 0x33d2f test r13d,r13d
+REJECT zero 0x33d2f nop
+SITE n150_copy::BcsPollingBinding::bind managed_zero 0x33d32 jne 33c6b <n150_copy::BcsPollingBinding::bind(unsigned long, unsigned int, unsigned int)+0x4b>
+REJECT managed_zero 0x33d32 je 33c6b <n150_copy::BcsPollingBinding::bind(unsigned long, unsigned int, unsigned int)+0x4b>
+SITE n150_copy::BcsPollingBinding::bind sample 0x33d38 cmp edx,r13d
+REJECT sample 0x33d38 nop
+SITE n150_copy::BcsPollingBinding::bind authorized 0x33d3b jne 33c6b <n150_copy::BcsPollingBinding::bind(unsigned long, unsigned int, unsigned int)+0x4b>
+REJECT authorized 0x33d3b je 33c6b <n150_copy::BcsPollingBinding::bind(unsigned long, unsigned int, unsigned int)+0x4b>
+SITE n150_copy::BcsPollingBinding::restore hws_arg 0x33e38 mov esi,0x22080
+REJECT hws_arg 0x33e38 nop
+SITE n150_copy::BcsPollingBinding::restore hws 0x33e40 call 33b90 <n150_copy::BcsPollingBinding::writeAndCheck(unsigned int, unsigned int, unsigned int, unsigned int)>
+REJECT hws 0x33e40 nop
+SITE n150_copy::BcsPollingBinding::restore hws_ok 0x33e47 jne 33de6 <n150_copy::BcsPollingBinding::restore()+0x16>
+REJECT hws_ok 0x33e47 je 33de6 <n150_copy::BcsPollingBinding::restore()+0x16>
+SITE n150_copy::BcsPollingBinding::restore csb_arg 0x33e09 mov esi,0x223a0
+REJECT csb_arg 0x33e09 nop
+SITE n150_copy::BcsPollingBinding::restore seed 0x33df4 mov edx,0xffff0000
+REJECT seed 0x33df4 mov edx,0xffff0b0b
+SITE n150_copy::BcsPollingBinding::restore mask 0x33e04 mov ecx,0xffff
+REJECT mask 0x33e04 nop
+SITE n150_copy::BcsPollingBinding::restore csb 0x33e11 call 33b90 <n150_copy::BcsPollingBinding::writeAndCheck(unsigned int, unsigned int, unsigned int, unsigned int)>
+REJECT csb 0x33e11 nop
+SITE n150_copy::NativeGpuMmio::bcsWrite command 0x135bb cmp r13d,0xffff0000
+REJECT command 0x135bb nop
+SITE n150_copy::NativeGpuMmio::bcsWrite permit 0x135c2 je 135d8 <n150_copy::NativeGpuMmio::bcsWrite(void*, unsigned int, unsigned int)+0x88>
+REJECT permit 0x135c2 jne 135d8 <n150_copy::NativeGpuMmio::bcsWrite(void*, unsigned int, unsigned int)+0x88>
+SITE n150_copy::NativeGpuMmio::bcsWrite idle 0x135db call 129b0 <n150_copy::NativeGpuMmio::bcsIdle(void*)>
+REJECT idle 0x135db nop
+SITE n150_copy::NativeGpuMmio::bcsWrite prior 0x13803 mov esi,DWORD PTR [rcx+0x3a0]
+REJECT prior 0x13803 nop
+SITE n150_copy::NativeGpuMmio::checkBinding first 0xef37 mov eax,DWORD PTR [rsi+0xbc]
+REJECT first 0xef37 nop
+SITE n150_copy::NativeGpuMmio::checkBinding fence 0xef45 lfence
+REJECT fence 0xef45 nop
+SITE n150_copy::NativeGpuMmio::checkBinding begin 0xef48 lea rax,[rsi+0x40]
+REJECT begin 0xef48 nop
+SITE n150_copy::NativeGpuMmio::checkBinding limit 0xef4c lea rcx,[rsi+0xa0]
+REJECT limit 0xef4c nop
+SITE n150_copy::NativeGpuMmio::checkBinding last 0xef6e mov eax,DWORD PTR [rsi+0xbc]
+REJECT last 0xef6e nop
+SITE n150_copy::NativeGpuMmio::checkBinding zero0 0xef3d test eax,eax
+REJECT zero0 0xef3d nop
+SITE n150_copy::NativeGpuMmio::checkBinding zero_ok0 0xef3f jne f008 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)+0x198>
+REJECT zero_ok0 0xef3f je f008 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)+0x198>
+SITE n150_copy::NativeGpuMmio::checkBinding zero1 0xef74 test eax,eax
+REJECT zero1 0xef74 nop
+SITE n150_copy::NativeGpuMmio::checkBinding zero_ok1 0xef76 jne f008 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)+0x198>
+REJECT zero_ok1 0xef76 je f008 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)+0x198>
+SITE n150_copy::NativeGpuMmio::checkBinding before 0xeeee call dae0 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)::{lambda()
+REJECT before 0xeeee nop
+SITE n150_copy::NativeGpuMmio::checkBinding after 0xf05b call dae0 <n150_copy::NativeGpuMmio::checkBinding(n150_copy::SubmissionTrace::Stage, bool, bool)::{lambda()
+REJECT after 0xf05b nop
+SITE n150_copy::BcsCsb::observe poison 0x32fc1 lea rdi,[rsi+0x40]
+REJECT poison 0x32fc1 nop
+SITE n150_copy::BcsCsb::observe unowned 0x32fdc mov r9,QWORD PTR [rdi]
+REJECT unowned 0x32fdc nop
+SITE n150_copy::BcsCsb::observe limit 0x32ff0 cmp edx,0xb
+REJECT limit 0x32ff0 nop
+SITE n150_copy::BcsCsb::observe cursor0 0x32f7d mov r8d,DWORD PTR [rsi+0xbc]
+REJECT cursor0 0x32f7d nop
+SITE n150_copy::BcsCsb::observe fence0 0x32f8e lfence
+REJECT fence0 0x32f8e nop
+SITE n150_copy::BcsCsb::observe enter0 0x33001 mov rdx,QWORD PTR [rsi+0x48]
+REJECT enter0 0x33001 nop
+SITE n150_copy::BcsCsb::observe away0 0x3300e mov rdx,QWORD PTR [rsi+0x50]
+REJECT away0 0x3300e nop
+SITE n150_copy::BcsCsb::observe fence1 0x3303e lfence
+REJECT fence1 0x3303e nop
+SITE n150_copy::BcsCsb::observe cursor1 0x33041 mov edx,DWORD PTR [rsi+0xbc]
+REJECT cursor1 0x33041 nop
+SITE n150_copy::BcsCsb::observe fence2 0x3305c lfence
+REJECT fence2 0x3305c nop
+SITE n150_copy::BcsCsb::observe enter1 0x33067 mov rdi,QWORD PTR [rsi+0x48]
+REJECT enter1 0x33067 nop
+SITE n150_copy::BcsCsb::observe away1 0x3307a mov rsi,QWORD PTR [rsi+0x50]
+REJECT away1 0x3307a nop
+SITE n150_copy::BcsCsb::observe to 0x330f2 shr rdi,0xf
+REJECT to 0x330f2 nop
+SITE n150_copy::BcsCsb::observe away 0x330f6 shr r9,0x2f
+REJECT away 0x330f6 nop
+SITE n150_copy::BcsCsb::observe enter_test0 0x32ffd test ecx,ecx
+REJECT enter_test0 0x32ffd nop
+SITE n150_copy::BcsCsb::observe enter_skip0 0x32fff je 33016 <n150_copy::BcsCsb::observe(unsigned long const volatile*, n150_copy::BcsLifetime::Ticket const&)+0xd6>
+REJECT enter_skip0 0x32fff jne 33016 <n150_copy::BcsCsb::observe(unsigned long const volatile*, n150_copy::BcsLifetime::Ticket const&)+0xd6>
+SITE n150_copy::BcsCsb::observe enter_test1 0x3305f test ecx,ecx
+REJECT enter_test1 0x3305f nop
+SITE n150_copy::BcsCsb::observe enter_skip1 0x33061 je 33167 <n150_copy::BcsCsb::observe(unsigned long const volatile*, n150_copy::BcsLifetime::Ticket const&)+0x227>
+REJECT enter_skip1 0x33061 jne 33167 <n150_copy::BcsCsb::observe(unsigned long const volatile*, n150_copy::BcsLifetime::Ticket const&)+0x227>
+SITE n150_copy::BcsCsb::observe away_test0 0x33009 cmp ecx,0x2
+REJECT away_test0 0x33009 nop
+SITE n150_copy::BcsCsb::observe away_skip0 0x3300c jne 33016 <n150_copy::BcsCsb::observe(unsigned long const volatile*, n150_copy::BcsLifetime::Ticket const&)+0xd6>
+REJECT away_skip0 0x3300c je 33016 <n150_copy::BcsCsb::observe(unsigned long const volatile*, n150_copy::BcsLifetime::Ticket const&)+0xd6>
+SITE n150_copy::BcsCsb::observe away_test1 0x33075 cmp ecx,0x2
+REJECT away_test1 0x33075 nop
+SITE n150_copy::BcsCsb::observe away_skip1 0x33078 jne 33088 <n150_copy::BcsCsb::observe(unsigned long const volatile*, n150_copy::BcsLifetime::Ticket const&)+0x148>
+REJECT away_skip1 0x33078 je 33088 <n150_copy::BcsCsb::observe(unsigned long const volatile*, n150_copy::BcsLifetime::Ticket const&)+0x148>
+SITE n150_copy::BcsCsb::observe back 0x33047 cmp edx,r8d
+REJECT back 0x33047 nop
+SITE n150_copy::BcsCsb::observe regressed 0x3304a jb 33158 <n150_copy::BcsCsb::observe(unsigned long const volatile*, n150_copy::BcsLifetime::Ticket const&)+0x218>
+REJECT regressed 0x3304a nop
+SITE n150_copy::BcsCsb::observe upper 0x33050 cmp edx,0x2
+REJECT upper 0x33050 nop
+SITE n150_copy::BcsCsb::observe outside 0x33053 ja 33158 <n150_copy::BcsCsb::observe(unsigned long const volatile*, n150_copy::BcsLifetime::Ticket const&)+0x218>
+REJECT outside 0x33053 jbe 33158 <n150_copy::BcsCsb::observe(unsigned long const volatile*, n150_copy::BcsLifetime::Ticket const&)+0x218>
+TL15_CSB_STATIC=PASS NATIVE_ELF mutations=326 NO_TARGET_EXECUTION NO_HARDWARE

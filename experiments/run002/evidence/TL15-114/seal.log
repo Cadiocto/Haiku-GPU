@@ -1,0 +1,17 @@
+n150_offscreen_review 77e7bc5c3542c9a9c58396224581a1eb161db62cc03683189310bb8849686816
+n150_platform_46d4_contract c96c62f9037535113507227fc81df64400928d89136760bd2aaca2a9bdf14398
+park -> saveOriginal 0x46b5
+park -> sealReturn 0x42d7
+n150_copy::NativeTranslatedDma::restoreMapping NativeTranslatedDma::returnHeld 0x1d16b 0x1d193
+n150_copy::NativeTranslatedDma::restoreMapping VtdRegisterLease::restore 0x1d2c8
+n150_copy::NativeGpuMmio::confirmPark NativeGpuMmio::returnStopped 0x126b2 0x127c8
+n150_copy::NativeGpuMmio::restore GgttReservation::restore 0x145fb
+n150_copy::NativeTranslatedDma::beginReturn NativeTranslatedDma::verify 0x1cf47 0x1cf96
+n150_copy::NativeTranslatedDma::returnHeld NativeTranslatedDma::verify 0x1d116
+HELD SEAL HELD RESTORE 0x1d16b 0x1d186 0x1d193 0x1d2c8
+REJECT decoded mutation 0x1d17e
+REJECT decoded mutation 0x1d186
+REJECT decoded mutation 0x1d172
+REJECT decoded mutation 0x1d18b
+REJECT decoded mutation 0x1d19a
+TL12_SEAL_STATIC=PASS mutations=5 indirect target identity and hardware excluded

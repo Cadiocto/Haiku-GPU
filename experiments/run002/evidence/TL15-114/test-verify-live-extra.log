@@ -1,0 +1,12 @@
+test_controls (__main__.Tests.test_controls) ... ok
+test_extracted (__main__.Tests.test_extracted) ... ok
+test_fat_controls (__main__.Tests.test_fat_controls) ... ok
+test_fat_types (__main__.Tests.test_fat_types) ... ok
+test_github (__main__.Tests.test_github) ... ok
+test_prompt (__main__.Tests.test_prompt) ... ok
+test_reference (__main__.Tests.test_reference) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.232s
+
+OK

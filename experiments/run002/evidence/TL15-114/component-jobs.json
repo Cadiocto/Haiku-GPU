@@ -1,0 +1,88 @@
+{
+  "total_count": 1,
+  "jobs": [
+    {
+      "id": 161218844666,
+      "run_id": 52137622452,
+      "run_attempt": 1,
+      "head_sha": "85d9fb05033a3eac6c7affdb2fb9611f76644d0f",
+      "name": "native-components",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-27T16:27:50Z",
+          "completed_at": "2026-12-27T16:27:52Z"
+        },
+        {
+          "name": "Checkout candidate",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-27T16:27:52Z",
+          "completed_at": "2026-12-27T16:27:53Z"
+        },
+        {
+          "name": "Verify clean input",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-27T16:27:53Z",
+          "completed_at": "2026-12-27T16:27:53Z"
+        },
+        {
+          "name": "Checkout pinned reference system",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-27T16:27:53Z",
+          "completed_at": "2026-12-27T16:28:17Z"
+        },
+        {
+          "name": "Compile isolated components without boot or packaging",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-27T16:28:17Z",
+          "completed_at": "2026-12-27T16:40:08Z"
+        },
+        {
+          "name": "Preserve build logs and native outputs",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-27T16:40:08Z",
+          "completed_at": "2026-12-27T16:40:10Z"
+        },
+        {
+          "name": "Post Checkout pinned reference system",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-27T16:40:10Z",
+          "completed_at": "2026-12-27T16:40:10Z"
+        },
+        {
+          "name": "Post Checkout candidate",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-27T16:40:10Z",
+          "completed_at": "2026-12-27T16:40:11Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-27T16:40:11Z",
+          "completed_at": "2026-12-27T16:40:11Z"
+        }
+      ]
+    }
+  ]
+}

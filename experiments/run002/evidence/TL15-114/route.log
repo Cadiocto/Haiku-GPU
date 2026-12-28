@@ -1,0 +1,133 @@
+n150_offscreen_review 77e7bc5c3542c9a9c58396224581a1eb161db62cc03683189310bb8849686816
+SUBMISSION_TABLE n150_offscreen_review Mode 7 0x3fb00
+SUBMISSION_TABLE n150_offscreen_review Stage 12 0x3faa0
+SUBMISSION_TABLE n150_offscreen_review Reason 34 0x3f980
+n150-candidate-report 72bd15107dcffe51e40e73d459959acdfe42ee6220ecdac0058f081ff279f5a2
+SUBMISSION_TABLE n150-candidate-report Mode 7 0xb940
+SUBMISSION_TABLE n150-candidate-report Stage 12 0xb8e0
+SUBMISSION_TABLE n150-candidate-report Reason 34 0xb7c0
+n150_platform_46d4_contract c96c62f9037535113507227fc81df64400928d89136760bd2aaca2a9bdf14398
+n150_offscreen_review 77e7bc5c3542c9a9c58396224581a1eb161db62cc03683189310bb8849686816
+PRIVATE_PLATFORM=v9 KEEP_LOADED=1 PROFILE=v8
+n150_display_owner 7861835e5da5ede2089fd78ba7a4133a7952a621261d51ccf37e1f27a3e52cc9
+ELF_EDGE (anonymous namespace)::screen -> (anonymous namespace)::screenLocked pc=0x192b kind=direct tail=0
+RESIDENT_PCI 0x228a 0x22c1 0x1766
+REJECT decoded mutation custody 0x228a
+REJECT decoded mutation custody 0x22c1
+REJECT decoded mutation <lambda> 0x1766
+ELF_EDGE (anonymous namespace)::requestLegacy -> (anonymous namespace)::admissible pc=0x2216 kind=direct tail=0
+ELF_EDGE (anonymous namespace)::park -> n150_copy::NativeEnginePark::saveOriginal pc=0x46b5 kind=plt tail=0
+ELF_EDGE (anonymous namespace)::park -> n150_copy::NativeEnginePark::sealReturn pc=0x42d7 kind=plt tail=0
+ELF_EDGE n150_copy::NativeEnginePark::saveOriginal -> n150_copy::NativeEnginePark::adopt pc=0xac36 kind=direct tail=0
+ELF_EDGE n150_copy::NativeEnginePark::adopt -> n150_copy::NativeEnginePark::resetCopy pc=0xa0e1 kind=direct tail=0
+ELF_EDGE n150_copy::NativeEnginePark::adopt -> n150_copy::NativeEnginePark::held pc=0xa133 kind=direct tail=0
+ELF_EDGE n150_copy::NativeEnginePark::adopt -> n150_copy::NativeEnginePark::held pc=0xa46d kind=direct tail=0
+ELF_EDGE n150_copy::NativeEnginePark::finish -> n150_copy::NativeEnginePark::stop pc=0xacc2 kind=direct tail=0
+ELF_EDGE n150_copy::NativeEnginePark::finish -> n150_copy::NativeEnginePark::quiescent pc=0xaf44 kind=direct tail=0
+ELF_EDGE n150_copy::NativeEnginePark::finish -> n150_copy::NativeEnginePark::quiescent pc=0xad88 kind=direct tail=0
+ELF_EDGE n150_copy::NativeEnginePark::finish -> n150_copy::NativeEnginePark::quiescent pc=0xadeb kind=direct tail=0
+ELF_EDGE n150_copy::NativeEnginePark::finish -> n150_copy::NativeEnginePark::quiescent pc=0xaebf kind=direct tail=0
+ELF_EDGE n150_copy::NativeGpuMmio::reg -> n150_copy::NativeGpuMmio::checkSubmission pc=0x1422d kind=direct tail=0
+ELF_EDGE n150_copy::NativeGpuMmio::checkSubmission -> n150_copy::NativeGpuMmio::checkSq pc=0x11447 kind=direct tail=1
+ELF_EDGE n150_copy::NativeGpuMmio::markRetired -> n150_copy::NativeGpuMmio::shadowIntact pc=0x117c8 kind=direct tail=0
+ELF_EDGE n150_copy::NativeGpuMmio::markRetired -> n150_copy::NativeGpuMmio::firmwareIdle pc=0x11844 kind=direct tail=0
+ELF_EDGE n150_copy::NativeGpuMmio::markRetired -> n150_copy::NativeGpuMmio::live pc=0x11878 kind=direct tail=0
+ELF_EDGE n150_copy::NativeGpuMmio::markRetired -> n150_copy::NativeGpuMmio::compareSq pc=0x1188d kind=direct tail=0
+RETIRE_PTE_CSB_SQ 0x117a7 0x117ae 0x117b0 0x117b7 0x117b9 0x117c8 0x11844 0x11910 0x11916 0x1191b 0x11921 0x1188d 0x1192e 0x11935 0x11878 0x117cd 0x117cf 0x11849 0x1184b 0x11926 0x11928 0x11892 0x11894 0x1187d 0x1187f 0x118ee
+REJECT decoded mutation check 0x117a7
+REJECT decoded mutation check 0x117ae
+REJECT decoded mutation check 0x117b0
+REJECT decoded mutation check 0x117b7
+REJECT decoded mutation check 0x117b9
+REJECT decoded mutation check 0x117c8
+REJECT decoded mutation check 0x11844
+REJECT decoded mutation check 0x11910
+REJECT decoded mutation check 0x11916
+REJECT decoded mutation check 0x1191b
+REJECT decoded mutation check 0x11921
+REJECT decoded mutation check 0x1188d
+REJECT decoded mutation check 0x1192e
+REJECT decoded mutation check 0x11935
+REJECT decoded mutation check 0x11878
+REJECT decoded mutation check 0x117cd
+REJECT decoded mutation check 0x117cf
+REJECT decoded mutation check 0x11849
+REJECT decoded mutation check 0x1184b
+REJECT decoded mutation check 0x11926
+REJECT decoded mutation check 0x11928
+REJECT decoded mutation check 0x11892
+REJECT decoded mutation check 0x11894
+REJECT decoded mutation check 0x1187d
+REJECT decoded mutation check 0x1187f
+REJECT decoded mutation check 0x118ee
+REQUEST_PUBLICATION 0x19c8 0x19cf
+REQUEST_TO_ACTIVATE 0x1ca5e 0x1ca66 0x1ca7d
+MODE_POSTING 0xa1ba 0xa2d7 0xa2de
+REJECT decoded mutation <lambda> 0x19c8
+REJECT decoded mutation <lambda> 0x19cf
+REJECT decoded mutation handoff 0x1ca5e
+REJECT decoded mutation handoff 0x1ca66
+REJECT decoded mutation handoff 0x1ca7d
+REJECT decoded mutation mode 0xa1ba
+REJECT decoded mutation mode 0xa2d7
+REJECT decoded mutation mode 0xa2de
+ELF_EDGE n150_copy::NativeTranslatedDma::seal -> VtdRegisterLease::activate pc=0x1cbc0 kind=plt tail=0
+RETURN_EDGE n150_copy::NativeCopyController::makePlatform 0x1674e QWORD PTR [rbx+0xb0] indirect
+RETURN_EDGE n150_copy::NativeCopyController::makePlatform 0x1675e QWORD PTR [rbx+0xb8] indirect
+RETURN_EDGE return callback 0x166d0 returnProof resolved
+RETURN_EDGE return callback 0x16776 confirmPark resolved
+RETURN_EDGE n150_copy::NativeTranslatedDma::beginReturn 0x1cf66 QWORD PTR [rbx+0x68] indirect
+RETURN_EDGE n150_copy::NativeTranslatedDma::beginReturn 0x1cf74 QWORD PTR [rbx+0x58] indirect
+RETURN_EDGE n150_copy::NativeTranslatedDma::beginReturn 0x1cfc4 QWORD PTR [rbx+0x58] indirect
+RETURN_EDGE n150_copy::NativeTranslatedDma::returnHeld 0x1d104 QWORD PTR [rbx+0x58] indirect
+RETURN_EDGE NativeGpuMmio::releaseReady 0x10972 NativeGpuMmio::preimage direct
+RETURN_EDGE NativeGpuMmio::returnStopped 0x11b39 NativeGpuMmio::preimage direct
+RETURN_EDGE NativeGpuMmio::pteReady 0x11ff8 NativeGpuMmio::preimage direct
+RETURN_EDGE NativeGpuMmio::ioWrite 0x12541 NativeGpuMmio::pteReady direct
+RETURN_EDGE NativeGpuMmio::ioWrite 0x12610 NativeGpuMmio::pteReady direct
+RETURN_EDGE NativeGpuMmio::ioInvalidate 0x121f1 NativeGpuMmio::pteReady direct
+RETURN_EDGE NativeTranslatedDma::drop 0x1d782 NativeTranslatedDma::restoreMapping direct
+RETURN_EDGE NativeGpuMmio::confirmPark 0x126b2 NativeGpuMmio::returnStopped direct
+RETURN_EDGE NativeGpuMmio::confirmPark 0x127c8 NativeGpuMmio::returnStopped direct
+RETURN_EDGE NativeGpuMmio::restore 0x1469c NativeGpuMmio::returnStopped direct
+RETURN_EDGE NativeGpuMmio::restore 0x145dc NativeGpuMmio::returnStopped direct
+RETURN_EDGE NativeGpuMmio::detachEngine 0x13ce3 NativeGpuMmio::returnStopped direct
+RETURN_EDGE NativeGpuMmio::detachEngine 0x13c4d NativeGpuMmio::returnStopped direct
+RETURN_EDGE NativeGpuMmio::returnProof 0x12c4b NativeGpuMmio::stagedIntact direct
+RETURN_EDGE NativeTranslatedDma::beginReturn 0x1cf47 NativeTranslatedDma::verify direct
+RETURN_EDGE NativeTranslatedDma::beginReturn 0x1cf96 NativeTranslatedDma::verify direct
+RETURN_EDGE NativeTranslatedDma::returnHeld 0x1d116 NativeTranslatedDma::verify direct
+RETURN_EDGE NativeTranslatedDma::restoreMapping 0x1d16b NativeTranslatedDma::returnHeld direct
+RETURN_EDGE NativeTranslatedDma::restoreMapping 0x1d193 NativeTranslatedDma::returnHeld direct
+RETURN_EDGE NativeGpuMmio::restore 0x145fb GgttReservation::restore plt
+RETURN_EDGE CopyJob::poll 0x312c3 CopyJob::cleanup direct
+RETURN_EDGE NativeEnginePark::begin 0xb6c2 NativeEnginePark::stop direct
+RETURN_EDGE NativeEnginePark::begin 0xb6e6 NativeEnginePark::held direct
+RETURN_EDGE NativeEnginePark::held 0x9d88 NativeEnginePark::quiescent direct
+RETURN_EDGE NativeEnginePark::finish 0xacc2 NativeEnginePark::stop direct
+RETURN_EDGE NativeEnginePark::finish 0xaf44 NativeEnginePark::quiescent direct
+RETURN_EDGE NativeEnginePark::finish 0xad88 NativeEnginePark::quiescent direct
+RETURN_EDGE NativeEnginePark::finish 0xadeb NativeEnginePark::quiescent direct
+RETURN_EDGE NativeEnginePark::finish 0xaebf NativeEnginePark::quiescent direct
+RETURN_EDGE park 0x46b5 n150_copy::NativeEnginePark::saveOriginal(unsigned long) plt
+RETURN_EDGE park 0x42d7 n150_copy::NativeEnginePark::sealReturn(unsigned long) plt
+RETURN_EDGE n150_copy::NativeTranslatedDma::restoreMapping 0x1d186 QWORD PTR [rbx+0x68] indirect
+RETURN_EDGE n150_copy::NativeTranslatedDma::restoreMapping 0x1d628 QWORD PTR [rbx+0x68] indirect
+RETURN_EDGE n150_copy::NativeTranslatedDma::restoreMapping 0x1d262 QWORD PTR [rbx+0x58] indirect
+RETURN_EDGE n150_copy::NativeTranslatedDma::restoreMapping 0x1d34d QWORD PTR [rbx+0x58] indirect
+RETURN_EDGE n150_copy::NativeTranslatedDma::restoreMapping 0x1d5e9 QWORD PTR [rbx+0x70] indirect
+RETURN_EDGE NativeGpuMmio::preimage 0xe5c9 NativeGpuMmio::preimage direct
+RETURN_EDGE NativeEnginePark::sealReturn 0x98f4 NativeEnginePark::safe direct
+RETURN_EDGE NativeEnginePark::sealReturn 0x9943 NativeEnginePark::safe direct
+RETURN_EDGE NativeEnginePark::sealReturn 0x9977 NativeEnginePark::safe direct
+RETURN_EDGE NativeEnginePark::sealReturn 0x99c4 NativeEnginePark::safe direct
+RETURN_EDGE NativeEnginePark::sealReturn 0x992b NativeEnginePark::quiescent direct
+RETURN_EDGE NativeEnginePark::sealReturn 0x99ab NativeEnginePark::quiescent direct
+RETURN_EDGE NativeEnginePark::sealReturn 0x9953 NativeEnginePark::original direct
+RETURN_EDGE NativeEnginePark::finish 0xaf23 NativeEnginePark::safe direct
+RETURN_EDGE NativeEnginePark::finish 0xadb0 NativeEnginePark::safe direct
+RETURN_EDGE NativeEnginePark::finish 0xae03 NativeEnginePark::safe direct
+RETURN_EDGE NativeEnginePark::finish 0xae7f NativeEnginePark::safe direct
+RETURN_EDGE NativeEnginePark::finish 0xafb4 NativeEnginePark::safe direct
+RETURN_EDGE NativeTranslatedDma::restoreMapping 0x1d2c8 VtdRegisterLease::restore plt
+TL15_ELF_STATIC=PASS CALL_SITES_ONLY NO_RUNTIME_TARGET_IDENTITY NO_HARDWARE
