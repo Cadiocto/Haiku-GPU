@@ -40,6 +40,7 @@ candidate_app=bin/n150-candidate-report
 accelerant=add-ons/accelerants/intel_extreme.accelerant
 n150_accelerant=add-ons/accelerants/intel_extreme_n150.accelerant
 app_server=servers/app_server
+desktop_run=bin/n150_desktop_run
 
 require_one() {
 	local path="$1"
@@ -90,6 +91,11 @@ fi
 render=add-ons/kernel/drivers/bin/n150_render
 render_alias=add-ons/kernel/drivers/dev/misc/n150_render
 while IFS= read -r path; do
+    if [[ ${path,,} =~ n150[_-]desktop[_-]run ]]; then
+        if [[ ${N150_CHECK_DESKTOP:-0} == 1 && $path == "$desktop_run" ]]; then continue; fi
+        echo "unexpected desktop command: $path" >&2
+        exit 1
+    fi
     if [[ ${TL17_JOINED:-0} == 1 && ( $path == "$render" || $path == "$render_alias" ) ]]; then
         continue
     fi
@@ -106,6 +112,11 @@ if [[ ${TL17_JOINED:-0} == 1 ]]; then
     require_one "$render_alias"
     files+=("$render" "$render_alias")
 fi
+if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
+    require_one apps/Terminal
+    require_one "$desktop_run"
+    files+=("$desktop_run")
+fi
 "$package" extract -C "$out" "$hpkg" "${files[@]}"
 if [[ ${TL17_JOINED:-0} == 1 ]]; then
     test -f "$out/$render" && test ! -L "$out/$render" || exit 1
@@ -113,7 +124,11 @@ if [[ ${TL17_JOINED:-0} == 1 ]]; then
     [[ "$(readlink "$out/$render_alias")" != /* ]]
     test "$(realpath -e "$out/$render_alias")" = "$out/$render"
     cmp "$native/n150_render" "$out/$render"
-    echo "LIVE_RENDER_DRIVER=V3_MATCH"
+    if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
+        echo "LIVE_RENDER_DRIVER=V5_MATCH"
+    else
+        echo "LIVE_RENDER_DRIVER=V3_MATCH"
+    fi
 fi
 test -f "$out/$candidate"
 test ! -L "$out/$candidate"
@@ -159,8 +174,18 @@ if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
     test "${TL17_JOINED:-0}" == 1
     test "${TL17_DESKTOP:-0}" == 1
     python3 -B "$here/../app_server/verify-desktop-session.py" "$out/$app_server" | tee "$evidence/DESKTOP-ELF.txt"
+    (cd "$out" && sha256sum --quiet -c "$native/DESKTOP-RUN.sha256")
+    cmp "$native/n150_desktop_run" "$out/$desktop_run"
+    python3 -B "$here/../app_server/verify-desktop-run.py" "$out/$desktop_run" "$out/$app_server" \
+        --hpkg "$hpkg" | tee "$evidence/DESKTOP-RUN-ELF.txt"
+    (cd "$out" && sha256sum "$desktop_run" "$app_server") >"$evidence/DESKTOP-RUN.sha256"
+    cmp "$native/DESKTOP-RUN.sha256" "$evidence/DESKTOP-RUN.sha256"
     printf 'APP_SERVER=TL18_FRAME_CLIENT GPU=NOT_RUN\n'
 elif [[ ${TL17_DESKTOP:-0} == 1 ]]; then
+    if grep -aFq '/boot/system/bin/n150_desktop_run' "$out/$app_server"; then
+        echo 'desktop request handler in diagnostic app_server' >&2
+        exit 1
+    fi
     python3 -B "$here/verify-live-desktop.py" "$out/$app_server" | tee "$evidence/DESKTOP-ELF.txt"
     printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\n'
 else

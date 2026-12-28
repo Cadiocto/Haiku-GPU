@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-AD · Ручной клиент в Live и сопоставление результатов трёх очередей
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-tl18-desktop/check-run.sh "$H/os-parts", python3 -B tests/run002-vcs-owner/receipt.py, N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py "$H/os-parts" "$H/renku-media" и проверка Bash-блоков YAML прошли, rc=0. Логи id-desktop2, id-rcsvcs и stageAD в evidence/TL18-PEERS. Устранено ошибочное отклонение импорта __ioctl. №125 остаётся на шаге получения RenkuOS.
+
+База [b761e639](https://github.com/Cadiocto/Haiku-GPU/commit/b761e639b9e6693fd60be40f4e73e346f6504fee), дерево `6a411cc207e7472fe2d8b3bb75cec2a47284b1cf`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-AC · Сверка полноразмерного кадра за один проход
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined N150_OS_PARTS=$H/os-parts N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh и N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh --long вернули 0. Повтор python3 -B tests/run002_platform_provider_v4.py вернул 0. Следующий шаг — сверить полные регрессии и связать две квитанции с тем же кадром клиента.

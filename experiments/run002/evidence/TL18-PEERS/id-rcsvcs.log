@@ -1,0 +1,2 @@
+PASS VCS syslog cross-check synthetic=6 negative=162 VCS=NOT_RUN hardware_verdict=NONE
+PASS RCS syslog cross-check synthetic=6 negative=156 RCS=NOT_RUN hardware_verdict=NONE

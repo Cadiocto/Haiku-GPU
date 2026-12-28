@@ -385,6 +385,7 @@ jobs:
             ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-rcs-owner/check.sh | tee out/RCS-host-tests.log
             bash tests/run002-iris/check-file.sh | tee out/GEM-host-tests.log
             N150_TEST_ENGINES=1 N150_OS_PARTS="$PWD/os" bash tests/run002-tl18/check.sh 2>&1 | tee out/FRAME-host-tests.log
+            ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-tl18-desktop/check-run.sh os 2>&1 | tee out/DESKTOP-RUN-host-tests.log
           fi
           N150_CHECK_DESKTOP="$TL18_PROFILE" python3 -B tests/run002-tl17/live-inputs.py os 2>&1 | tee out/JOINED-staging-tests.log
           # Run the complete repository host qualification as a distinct
@@ -472,6 +473,7 @@ jobs:
             profile=()
             if [[ "$TL18_PROFILE" == 1 ]]; then
               python3 -B experiments/run002/app_server/stage-desktop-session.py os out/DESKTOP-STAGED.sha256
+              python3 -B experiments/run002/app_server/stage-desktop-run.py os out/DESKTOP-STAGED.sha256
               profile=(--desktop)
             fi
             (cd os && sha256sum --quiet -c ../out/DESKTOP-STAGED.sha256)
@@ -543,12 +545,21 @@ jobs:
             n150-report
             n150-candidate-report
           )
+          if [[ "$TL18_PROFILE" == 1 ]]; then
+            targets+=(n150_desktop_run)
+          fi
           mkdir -p ../out-cp37d
           printf '%s\n' "${targets[@]}" | sed 's/^<driver>//' | LC_ALL=C sort >../out-cp37d/jam-targets.txt
           jam -n "${targets[@]}" >../out-cp37d/bcs0-native-dryrun.log 2>&1
           grep -Fq 'Run002ReportDriver.cpp' ../out-cp37d/bcs0-native-dryrun.log
           grep -Fq 'NativeRenderDriver.cpp' ../out-cp37d/bcs0-native-dryrun.log
           grep -Fq 'NativeRenderService.cpp' ../out-cp37d/bcs0-native-dryrun.log
+          if [[ "$TL18_PROFILE" == 1 ]]; then
+            grep -Fq 'N150DesktopRun.cpp' ../out-cp37d/bcs0-native-dryrun.log
+          elif grep -Fq 'N150DesktopRun.cpp' ../out-cp37d/bcs0-native-dryrun.log; then
+            echo 'n150_desktop_run in diagnostic M2' >&2
+            exit 1
+          fi
           profile_log=../out-cp37d/bcs0-native-dryrun.log
           if [[ "$TL18_PROFILE" == 1 ]]; then
             for unit in NativeRcsGgtt PinnedRcsMemory NativeRcsWindow RcsContext RcsStage NativeVcsEngine; do
@@ -590,7 +601,12 @@ jobs:
           cp os/out-cp37d/minimum-anyboot-build.log out/BCS0-MINIMUM-ANYBOOT-INNER.log
           cp os/out-cp37d/jam-targets.txt out/JAM-TARGETS.txt
           target_count=$(wc -l <out/JAM-TARGETS.txt)
-          test "$target_count" = 10
+          if [[ "$TL18_PROFILE" == 1 ]]; then
+            test "$target_count" = 11
+            grep -Fxq n150_desktop_run out/JAM-TARGETS.txt
+          else
+            test "$target_count" = 10
+          fi
           LC_ALL=C sort -cu out/JAM-TARGETS.txt
           printf 'NATIVE_BCS0_BUILD=PASS\nMINIMUM_ANYBOOT_BUILD=PASS\n' \
             >>out/BCS0-BUILD-STATUS.txt
@@ -774,6 +790,8 @@ jobs:
               printf 'NATIVE_OUTPUT_RC2=PASS\nSTATIC_HPKG=PASS\nEFI_ESP=PASS\n'
               if [[ "$TL18_PROFILE" == 1 ]]; then
                 printf 'APP_SERVER=TL18_FRAME_CLIENT\nDESKTOP_GPU=NOT_RUN\nKERNEL_RENDER_SERVICE=V5_DESKTOP\n'
+                printf 'DESKTOP_RUN=MANUAL_ONLY\n'
+                cat out/package-static/DESKTOP-RUN.sha256
               else
                 printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\nDESKTOP_GPU=NOT_RUN\nKERNEL_RENDER_SERVICE=V3_BOOT_EXCLUSIVE\n'
               fi

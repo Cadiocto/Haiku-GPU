@@ -90,6 +90,27 @@ def stage(tree, manifest, desktop=False):
             or manifest.exists()):
         raise ValueError('not a clean staged M2 + app_server tree')
     pkg = package.read_text()
+    if re.search(r'n150[_-]desktop[_-]run', pkg, re.I):
+        raise ValueError('duplicate n150_desktop_run package entry')
+    app = tree/'src/servers/app'
+    if not desktop and ((app/'N150DesktopRun.cpp').exists() or (app/'drawing/N150Qualification.h').exists()):
+        raise ValueError('desktop tool in diagnostic build')
+    if desktop:
+        # private_va must first see the exact original BCS0 package. Include
+        # the manual tool here so SERVICE-STAGED binds the final package Jam.
+        for name in ['N150DesktopRun.cpp', 'N150DesktopRun.h', 'drawing/N150Qualification.h',
+                     'drawing/N150FrameClient.h']:
+            path = app/name
+            expected = (BASE/'app_server'/path.name).read_bytes()
+            if path.name == 'N150FrameClient.h':
+                expected = b'#define N150_DESKTOP_QUALIFY 1\n' + expected
+            if path.is_symlink() or not path.is_file() or path.read_bytes() != expected:
+                raise ValueError('missing or stale tool binding '+name)
+        rule = 'Application n150_desktop_run : N150DesktopRun.cpp : libbe.so [ TargetLibstdc++ ] ;'
+        if (app/'Jamfile').read_text().splitlines().count(rule) != 1:
+            raise ValueError('missing or duplicate manual command in app Jamfile')
+        pkg = replace_once(pkg, '\t$(SYSTEM_BIN)\n\tconsoled\n',
+                           '\t$(SYSTEM_BIN)\n\tn150_desktop_run\n\tconsoled\n')
     if re.search(r'n150[_-](?:render|buffer|media)', pkg, re.I):
         raise ValueError('duplicate render payload')
     entries = {}

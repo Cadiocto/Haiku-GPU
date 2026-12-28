@@ -21,6 +21,12 @@ with tempfile.TemporaryDirectory() as work:
     draw=tmp/'draw.sha256'
     shutil.copyfile(manifest,draw)
     run(sys.executable,'-B',base/'app_server/stage-desktop-session.py',os,draw)
+    app=os/'src/servers/app'
+    pkg=os/'build/jam/packages/Haiku'
+    original=pkg.read_bytes()
+    run(sys.executable,'-B',base/'app_server/stage-desktop-run.py',os,draw)
+    assert pkg.read_bytes()==original and len(draw.read_text().splitlines())==27
+    assert (app/'Jamfile').read_text().count('Application n150_desktop_run :')==1
     run('sha256sum','-c','--quiet',draw,cwd=os)
     inc=os/'headers/private/kernel'
     inc.mkdir(parents=True,exist_ok=True)
@@ -37,8 +43,16 @@ with tempfile.TemporaryDirectory() as work:
     stage=runpy.run_path(str(boot/'stage-live-service.py'))
     mod=os/stage['MODULE']
     output=tmp/'desktop.sha256'
+    try:
+        stage['stage'](os,output,False)
+    except ValueError as exc:
+        assert 'desktop tool in diagnostic build' in str(exc), exc
+    else:
+        raise AssertionError('desktop tool leaked into TL17')
+    assert not output.exists()
     for f in [panel/'NativeDisplayOwner.h',inc/'ScanoutGate.h',mod/'PrivatePpgtt.h',
-              os/'src/servers/app/drawing/RenderFrameAbi.h']:
+              app/'drawing/RenderFrameAbi.h',app/'drawing/N150FrameClient.h',
+              app/'drawing/N150Qualification.h',app/'N150DesktopRun.cpp',app/'N150DesktopRun.h']:
         data=f.read_bytes()
         f.write_bytes(data+b'\n')
         try:
@@ -49,8 +63,24 @@ with tempfile.TemporaryDirectory() as work:
             raise AssertionError('stale input '+str(f))
         f.write_bytes(data)
         assert not output.exists()
+    for file,extra in [(pkg, b'AddFilesToPackage bin : n150_desktop_run ;\n'),
+                       (app/'Jamfile', b'Application n150_desktop_run : N150DesktopRun.cpp : libbe.so [ TargetLibstdc++ ] ;\n')]:
+        saved=file.read_bytes()
+        file.write_bytes(saved+extra)
+        try:
+            stage['stage'](os,output,True)
+        except ValueError as exc:
+            assert 'duplicate' in str(exc), exc
+        else:
+            raise AssertionError('duplicate tool '+str(file))
+        assert not output.exists()
+        file.write_bytes(saved)
     run(sys.executable,'-B',boot/'stage-live-service.py',os,output,'--desktop')
     run('sha256sum','-c','--quiet',output,cwd=os)
+    run('sha256sum','-c','--quiet',draw,cwd=os)
+    assert pkg.read_bytes().count(b'n150_desktop_run')==1
+    assert pkg.read_bytes().replace(b'\tn150_desktop_run\n',b'').replace(
+        b'\t<driver>n150_render\n',b'')==original
     module=(mod/'Run002Module.cpp').read_text()
     assert '&gN150BootExercise.info' not in module
     assert module.count('&gN150RenderService.info')==module.count('&gN150VideoEngine.info')==1
@@ -65,4 +95,4 @@ with tempfile.TemporaryDirectory() as work:
     assert (mod/'Jamfile').read_text().count('NativeFrameArena.cpp')==1
     assert (panel/'NativeRenderService.h').read_bytes()==(mod/'NativeRenderService.h').read_bytes()
     run('bash',root/'tests/run002-tl17/joined-objects.sh',mod,'--desktop')
-    print('PASS desktop profile staging and mock compilation, four drifts rejected')
+    print('PASS desktop profile staging and mock compilation, manual command only, eight drifts and two duplicates rejected')

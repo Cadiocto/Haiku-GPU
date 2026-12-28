@@ -195,10 +195,10 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		if (memcmp(q.rect,empty,sizeof(empty))) return B_BAD_VALUE;
 		status_t rc=B_NOT_SUPPORTED;
 #ifdef N150_DESKTOP_VCS
-		if (q.operation==N150_FRAME_VCS_IDR) rc=sPeerSession.video(*sOwner,sEpoch,serial);
+		if (q.operation==N150_FRAME_VCS_IDR) rc=sPeerSession.video(*sOwner,sEpoch,serial,c->completed);
 #endif
 #ifdef N150_DESKTOP_RCS
-		if (q.operation==N150_FRAME_RCS_DRAW) rc=sPeerSession.draw(*sOwner,sEpoch);
+		if (q.operation==N150_FRAME_RCS_DRAW) rc=sPeerSession.draw(*sOwner,sEpoch,serial,c->completed);
 #endif
 		if (sOwner->paused()) {
 			sQuarantined=true;

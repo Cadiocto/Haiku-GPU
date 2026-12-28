@@ -29,8 +29,8 @@ public:
 			[](void*) -> int64_t { return system_time(); },
 			[](void*,unsigned us){ snooze(us); }};
 	}
-	status_t draw(CandidateEngineOwner& owner,uint64_t epoch) {
-		if (!epoch || fRenderTried || owner.paused()) return B_NOT_ALLOWED;
+	status_t draw(CandidateEngineOwner& owner,uint64_t epoch,uint32_t serial,uint64_t completed) {
+		if (!epoch || !serial || fRenderTried || owner.paused()) return B_NOT_ALLOWED;
 		size_t bytes=0;
 		const auto* item=get_boot_item(RENKU_RCS_GRANT_ITEM,&bytes);
 		if (!item || bytes!=sizeof(n150_rcs_grant)) return B_NOT_SUPPORTED;
@@ -67,15 +67,18 @@ public:
 		const bool returned=!fRender.retained()
 			&& owner.resumePeer(epoch,1,nullptr,proof.epoch ? &proof:nullptr);
 #ifdef __HAIKU__
-		dprintf("N150_RCS_DRAW rc=%ld loaded=%u pixels=%u returned=%u\n",
-			long(rc),unsigned(proof.valid(epoch)),unsigned(rc==B_OK ? 1024:0),unsigned(returned));
+		dprintf("N150_RCS_DRAW rc=%ld loaded=%u pixels=%u returned=%u gen=%llu client=%llu completed_before=%llu\n",
+			long(rc),unsigned(proof.valid(epoch)),unsigned(rc==B_OK ? 1024:0),unsigned(returned),
+			(unsigned long long)epoch,(unsigned long long)serial,(unsigned long long)completed);
+#else
+		(void)completed;
 #endif
 		if (!returned) return B_BUSY;
 		return rc!=B_OK ? rc:proof.valid(epoch) ? B_OK:B_BAD_DATA;
 	}
 #endif
 #ifdef N150_DESKTOP_VCS
-	status_t video(CandidateEngineOwner& owner,uint64_t epoch,uint32_t serial) {
+	status_t video(CandidateEngineOwner& owner,uint64_t epoch,uint32_t serial,uint64_t completed) {
 		if (!serial || !epoch || fVideoTried || owner.paused()) return B_NOT_ALLOWED;
 		size_t bytes=0;
 		const auto* item=get_boot_item(RENKU_VCS_GRANT_ITEM,&bytes);
@@ -102,9 +105,12 @@ public:
 		const bool loaded=stopped==B_OK && fVideo.receipt(proof);
 		const bool returned=stopped==B_OK && owner.resumePeer(epoch,2,loaded ? &proof:nullptr);
 #ifdef __HAIKU__
-		dprintf("N150_VCS_IDR rc=%ld loaded=%u y_errors=%lu uv_errors=%lu stop=%ld returned=%u\n",
+		dprintf("N150_VCS_IDR rc=%ld loaded=%u y_errors=%lu uv_errors=%lu stop=%ld returned=%u gen=%llu client=%llu completed_before=%llu\n",
 			long(rc),unsigned(loaded),static_cast<unsigned long>(y),static_cast<unsigned long>(uv),
-			long(stopped),unsigned(returned));
+			long(stopped),unsigned(returned),
+			(unsigned long long)epoch,(unsigned long long)serial,(unsigned long long)completed);
+#else
+		(void)completed;
 #endif
 		if (!returned) return B_BUSY;
 		if (rc!=B_OK) return rc;

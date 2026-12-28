@@ -25,6 +25,9 @@ targets=(
 if [[ ${TL17_JOINED:-0} == 1 ]]; then
   targets+=(n150_render)
 fi
+if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
+  targets+=(n150_desktop_run)
+fi
 
 require_symbol() {
   local name="$1" symbol="$2"
@@ -56,7 +59,9 @@ cat "$OUT/KERNEL-SHA256"
 native_tree="$GENERATED/objects/haiku/x86_64/release/add-ons"
 test -d "$native_tree"
 for name in "${targets[@]}"; do
-  mapfile -t matches < <(find "$native_tree" -type f -name "$name" -print | sort)
+  tree=$native_tree
+  if [[ $name == n150_desktop_run ]]; then tree=$release/servers/app; fi
+  mapfile -t matches < <(find "$tree" -type f -name "$name" -print | sort)
   if [[ ${#matches[@]} -ne 1 ]]; then
     echo "EXPECTED_EXACTLY_ONE_OUTPUT name=$name count=${#matches[@]}" >&2
     printf '%s\n' "${matches[@]}" >&2
@@ -197,6 +202,16 @@ require_needed n150-report libbe.so
 require_symbol n150-candidate-report main
 require_string n150-candidate-report '/dev/misc/n150_run002'
 require_needed n150-candidate-report libroot.so
+if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
+  require_symbol n150_desktop_run main
+  require_needed n150_desktop_run libbe.so
+  require_needed n150_desktop_run libroot.so
+  python3 -B "$self/../app_server/verify-desktop-run.py" "$OUT/n150_desktop_run" \
+    "$release/servers/app/app_server" | tee "$OUT/DESKTOP-RUN-ELF.txt"
+  # Bind both sides of the temporary port protocol to their final HPKG paths.
+  (cd "$release/servers/app" && sha256sum n150_desktop_run app_server) \
+    | awk '{ print $1 "  " ($2 == "app_server" ? "servers/" : "bin/") $2 }' >"$OUT/DESKTOP-RUN.sha256"
+fi
 
 # The untouched RC2 accelerant payloads must be byte-identical.
 expected="$repo/experiments/run002/evidence/RC2-image.sha256"

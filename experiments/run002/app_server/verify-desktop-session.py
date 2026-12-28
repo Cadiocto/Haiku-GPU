@@ -44,7 +44,8 @@ for route in ('TryDesktopBlt', 'TryDesktopBatch'):
 submit = body(client+'submit')
 require(calls(submit, '<n150_render::DesktopQueue::canReadCompleted('), 'desktop binding')
 require('4e150011' in submit, 'missing frame control')
-ioctl_name = '__wrap_ioctl' if args.wrapped_model else 'ioctl'
+# The pinned RenkuOS C++ unistd.h implements ioctl as an inline __ioctl call.
+ioctl_name = '__wrap_ioctl' if args.wrapped_model else '__ioctl'
 require(any(re.search(r'\bcall\s.*<'+ioctl_name+r'(?:@[^>]*)?>', line)
             for line in submit.splitlines()), 'frame ioctl call')
 print('FRAME_CLIENT_ELF='+hashlib.sha256(data).hexdigest())

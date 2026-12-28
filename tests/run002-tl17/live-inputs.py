@@ -19,6 +19,8 @@ pins=runpy.run_path(str(boot/'minimum_live.py'))
 player=Path('src/apps/mediaplayer/media_node_framework')
 plugin=Path('src/add-ons/media/plugins/ffmpeg')
 names=set(map(Path,pins['INPUTS']))
+if os.environ.get('N150_CHECK_DESKTOP')=='1':
+    names.add(Path('src/servers/app/Jamfile'))
 for row in (root/'tests/run002-m2-desktop/pinned.git').read_text().splitlines():
     names.add(Path(row.split(' ',1)[1]))
 names.update(plugin/name for name in ['AVCodecDecoder.cpp','AVCodecDecoder.h','Utilities.h'])
@@ -107,5 +109,7 @@ with tempfile.TemporaryDirectory() as work:
     assert (mod/'Run002Module.cpp').read_text().count('&gN150RenderService.info')==1
     assert (mod/'Jamfile').read_text().count('NativeRenderService.cpp')==1
     assert (osdir/'build/jam/packages/Haiku').read_text().count('<driver>n150_render')==1
+    assert 'n150_desktop_run' not in (osdir/'build/jam/packages/Haiku').read_text()
+    assert not (osdir/'src/servers/app/N150DesktopRun.cpp').exists()
     print('PASS single service, one binding, stale client, four shared headers and duplicates refused')
     run('bash',root/'tests/run002-tl17/joined-objects.sh',mod)

@@ -46,3 +46,4 @@ if CORRUPT_DESKTOP=1 ./run --server window 480 > bad 2>&1; then exit 1; fi
 grep -q 'pixel mismatch' bad
 if ./run --server window 4097 >/dev/null; then exit 1; fi
 echo 'PASS staged workload and synthetic logs, host Interface Kit fixture only, GPU=NOT_RUN'
+python3 -B "$d/live-run.py" "$work/run"

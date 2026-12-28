@@ -3,7 +3,7 @@
 #include <cstdio>
 struct Service {
 	unsigned calls=0,last=0;
-	uint64_t completed=72;
+	uint64_t completed=72,generation=99,client=31;
 	const Service& traffic() const { return *this; }
 	bool qualify(unsigned op) { ++calls; last=op; return true; }
 };
@@ -39,7 +39,7 @@ int main()
 				if (test==14) {
 					reply.message.sender_team=99;
 					assert(cmd.poll(r)==-1);
-				} else assert(cmd.poll(r)==1 && r.ok && r.completed==72);
+				} else assert(cmd.poll(r)==1 && r.ok && r.completed==72 && r.generation==99 && r.client==31);
 			} else {
 				assert(client.calls==before && cmd.poll(r)<=0);
 			}

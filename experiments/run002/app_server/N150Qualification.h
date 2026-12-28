@@ -25,8 +25,9 @@ struct Response {
 	uint64_t completed;
 	int64_t elapsed;
 	uint32_t ok,reserved;
+	uint64_t generation,client;
 };
-static_assert(sizeof(Request)==16 && sizeof(Response)==40,"TL18 local message");
+static_assert(sizeof(Request)==16 && sizeof(Response)==56,"TL18 local message");
 
 inline const char* name(uint32_t op) {
 	return op==N150_FRAME_VCS_IDR ? "n150.tl18.vcs":
@@ -94,7 +95,8 @@ void service(Client& client)
 			|| !owner(q.reply,pi.team) || !owner(port,pi.team)) continue;
 		const auto start=system_time();
 		if (start<0 || q.expiry<=start || q.expiry-start>lifetime) continue;
-		Response result{q,client.traffic().completed,0,0,0};
+		const auto& traffic=client.traffic();
+		Response result{q,traffic.completed,0,0,0,traffic.generation,traffic.client};
 		result.ok=client.qualify(op);
 		result.elapsed=system_time()-start;
 		if (owner(q.reply,pi.team))
@@ -133,6 +135,7 @@ public:
 			|| !packaged(message.sender_team,server)
 			|| !consume(request.reply,message.sender_team,replyCode,response)
 			|| memcmp(&response.request,&request,sizeof(request)) || response.ok>1
+			|| !response.generation || !response.client || response.client>UINT32_MAX
 			|| response.reserved || response.elapsed<0 || response.elapsed>lifetime) return -1;
 		return 1;
 	}

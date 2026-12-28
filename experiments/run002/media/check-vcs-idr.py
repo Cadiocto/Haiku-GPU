@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Read-only cross-check of one TL18 VCS IDR request and its desktop interval.
+"""Read-only cross-check of one TL18 VCS IDR or RCS draw and its desktop interval.
 
 RenkuOS/Source 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d formats KERN rows
 in src/servers/syslog_daemon/syslog_output.cpp. Both debug_printf and dprintf
@@ -17,16 +17,20 @@ import sys
 
 LIMIT = 16 << 20
 NUMBER = rb"(0|[1-9][0-9]{0,19})"
-CLIENT = re.compile(rb"TL18_QUAL op=65537 ok=1 completed=" + NUMBER + rb" elapsed_us=" + NUMBER + rb"\n")
+CLIENT = re.compile(rb"TL18_QUAL op=(65537|65538) ok=1 completed=" + NUMBER + rb" elapsed_us=" + NUMBER
+                    + rb" gen=" + NUMBER + rb" client=" + NUMBER + rb" completed_before=" + NUMBER + rb"\n")
 KERNEL = re.compile(rb"(?:(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) )?KERN: ([ -~]+)")
-IDR = b"N150_VCS_IDR rc=0 loaded=1 y_errors=0 uv_errors=0 stop=0 returned=1"
+OPERATIONS = {
+    "vcs": (65537, b"N150_VCS", b"N150_VCS_IDR rc=0 loaded=1 y_errors=0 uv_errors=0 stop=0 returned=1"),
+    "rcs": (65538, b"N150_RCS", b"N150_RCS_DRAW rc=0 loaded=1 pixels=1024 returned=1"),
+}
 TOTAL = b"app_server TL18 frame_total "
 CLOCK = b"app_server TL18 frame_clock "
 COUNTERS = ("gen client src dst submit complete ctl exec verified fill copy batch pixels "
             "upload_B read_B commit_B requests declined invalid offline failed").split()
 IDENTITY = ("gen", "client", "src", "dst")
 TIME = ("at_us", "angle", "requests", "complete")
-FOREIGN = (b"N150_RCS", b"TL18_QUAL", b"VCS=", b"GPU=NOT_RUN", b"<DROP>",
+FOREIGN = (b"TL18_QUAL", b"VCS=", b"RCS=", b"GPU=NOT_RUN", b"<DROP>",
            b"LAST MESSAGE REPEATED", b"CANDIDATE_EXECUTION=", b"N150_SESSION_REFUSED",
            b"VT-D FAULT", b"DMAR FAULT", b"KERNEL PANIC")
 
@@ -86,17 +90,23 @@ def snapshot(total, clock):
     return dict(f, at_us=t["at_us"], angle=t["angle"])
 
 
-def check(before, after, client, status):
+def check(before, after, client, status, engine="vcs"):
+    require(engine in OPERATIONS, "unknown engine")
+    opcode, marker, success = OPERATIONS[engine]
     require(status == b"0\n", "command did not exit successfully")
     reply = CLIENT.fullmatch(client)
     require(reply, "wrong command, refusal or incomplete client result")
-    completed, elapsed = map(int, reply.groups())
-    require(completed < 1 << 64 and 0 < elapsed <= 15000000, "invalid reply counter or latency")
+    op, completed, elapsed, gen, serial, completed_before = map(int, reply.groups())
+    require(op == opcode and 0 < gen < 1 << 64 and 0 < serial < 1 << 32,
+            "wrong operation or invalid binding")
+    require(completed_before == completed < 1 << 64 and 0 < elapsed <= 15000000,
+            "invalid reply counter or latency")
+    expected = success + b" gen=%d client=%d completed_before=%d" % (gen, serial, completed)
     require(after.startswith(before) and len(after) > len(before), "syslog changed, rotated or stale")
-    require(not re.search(rb"N150_VCS|TL18_QUAL", before, re.I), "prior qualification in syslog")
+    require(not re.search(marker + rb"|TL18_QUAL", before, re.I), "prior qualification in syslog")
 
-    # The kernel row has no request ID. Require two complete app_server
-    # snapshots around it and exactly one control beyond the verified EXECs.
+    # The operation, epoch, file serial and pre-command completion must
+    # agree exactly. Independent desktop snapshots bracket this request.
     start = before.rfind(TOTAL)
     require(start >= 0, "missing pre-command desktop snapshot")
     initial = before[before.rfind(b"\n", 0, start) + 1:]
@@ -107,9 +117,9 @@ def check(before, after, client, status):
         for line in data.split(b"\n"):
             upper = line.upper()
             require(not any(marker in upper for marker in FOREIGN), "foreign, dropped or repeated result")
-            if b"N150_VCS" in upper:
-                require(not prior and not count and not pending and kernel(line) == IDR,
-                        "duplicate, unrelated or failed VCS result")
+            if b"N150_VCS" in upper or b"N150_RCS" in upper or b"COMPLETED_BEFORE=" in upper:
+                require(not prior and not count and not pending and kernel(line) == expected,
+                        "duplicate, unrelated, failed or mismatched kernel result")
                 count = 1
             elif b"APP_SERVER TL18 FRAME_TOTAL" in upper:
                 body = kernel(line)
@@ -119,6 +129,7 @@ def check(before, after, client, status):
                 body = kernel(line)
                 require(pending and body.startswith(CLOCK), "orphan frame clock")
                 f = snapshot(pending, body[len(CLOCK):])
+                require(f["gen"] == gen and f["client"] == serial, "desktop and request bindings differ")
                 pending = None
                 if current is not None:
                     require(all(current[k] == f[k] for k in IDENTITY + ("angle",))
@@ -131,28 +142,34 @@ def check(before, after, client, status):
                     if count and not compared:
                         require(current["complete"] <= completed < f["complete"]
                                 and elapsed <= f["at_us"] - current["at_us"],
-                                "client result outside IDR interval")
+                                "client result outside qualification interval")
                         compared = True
                 current = f
         require(current and not pending, "incomplete frame snapshot")
     require(count and compared, "missing kernel result or post-command frame")
-    return dict(capture="consistent", operation="AVC_HIGH_IDR_144x48", completed=completed,
-                elapsed_us=elapsed, rotation=current["angle"], y_errors=0, uv_errors=0,
-                hardware_verdict=None, playback_tested=False)
+    result = dict(capture="consistent", op=op, gen=gen, client=serial, completed_before=completed_before,
+                  completed=completed, elapsed_us=elapsed, rotation=current["angle"], hardware_verdict=None)
+    if engine == "vcs":
+        result.update(operation="AVC_HIGH_IDR_144x48", y_errors=0, uv_errors=0, playback_tested=False)
+    else:
+        result.update(operation="RCS_DRAW_32x32", pixels=1024, opengl_tested=False)
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine", choices=tuple(OPERATIONS), default="vcs",
+                        help="require exactly this operation (default vcs)")
     for name in ("before", "after", "client", "status"):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
     try:
         result = check(read(args.before, LIMIT), read(args.after, LIMIT), read(args.client, 256),
-                       read(args.status, 8))
+                       read(args.status, 8), args.engine)
     except (OSError, ValueError) as error:
         # Never copy a line or an arbitrary path from the system log.
         reason = "unreadable input" if isinstance(error, OSError) else str(error)
-        print(f"VCS IDR capture rejected ({reason})", file=sys.stderr)
+        print(f"{args.engine.upper()} capture rejected ({reason})", file=sys.stderr)
         return 1
     print(json.dumps(result, sort_keys=True))
     return 0

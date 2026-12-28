@@ -175,9 +175,10 @@ public:
 		}
 		done=true;
 		if (status>0) {
-			printf("TL18_QUAL op=%u ok=%u completed=%llu elapsed_us=%lld\n",
+			printf("TL18_QUAL op=%u ok=%u completed=%llu elapsed_us=%lld gen=%llu client=%llu completed_before=%llu\n",
 				answer.request.op,answer.ok,(unsigned long long)answer.completed,
-				(long long)answer.elapsed);
+				(long long)answer.elapsed,(unsigned long long)answer.generation,
+				(unsigned long long)answer.client,(unsigned long long)answer.completed);
 			if (answer.ok) exitCode=0;
 		} else fprintf(stderr,"TL18_QUAL reply missing or invalid\n");
 		Window()->PostMessage(B_QUIT_REQUESTED);
