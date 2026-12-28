@@ -1,0 +1,10 @@
+Debian 13, Linux amd64, Python 3, 2026-12-28
+Input logs (simulated hardware, real candidate CLI and shell)
+ecf37c37a7712aabc3199a30b2086edcc051c969728cfbdba3e29bf287facaed  joined.log
+8d6cfbd557c007e75b3906c5598ed9502cbf3cce944ae974ae98392b93757f14  session-bcs0.log
+python3 -B tests/run002-tl17/session-test.py joined.log session-bcs0.log rc=0
+PASS M2 ioctl + shell + classifier: 8 modeled boots, 399 corruptions rejected
+PASS joined 4 offscreen model successes, 4 failures, service and time deltas checked
+PASS M2 ioctl + shell + classifier: 8 modeled boots, 399 corruptions rejected
+PASS bcs0 4 offscreen model successes, 4 failures, service and time deltas checked
+PASS additional negative cases=68, CLI input failures=3, hardware verdicts=0

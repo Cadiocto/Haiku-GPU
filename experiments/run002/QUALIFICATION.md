@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AU · Сверка отчёта, ранней загрузки, маршрута и syslog
+
+Два модельных профиля PASS. Новые нативные логи, QEMU, физический Live и установка для joined NOT_RUN.
+
+[Материалы](evidence/TL17-AU/) · [Родитель ee1b1577](https://github.com/Cadiocto/Haiku-GPU/commit/ee1b15776ee9e2328f057f64650dd8a6d55deb76)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AT · Реальная идентификация экрана EGL и контрольная сцена GL
 
 Модель ioctl и контрольный GL PASS. Iris, Native, QEMU, физический Live и установленная система на AT NOT_RUN.

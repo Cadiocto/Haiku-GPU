@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AU · Сверка отчёта, ранней загрузки, маршрута и syslog
+
+Linux x86_64. python3 -B tests/run002-tl17/session-test.py "$tmp/joined.log" "$tmp/bcs0.log", rc 0. Оба профиля прошли по 8 модельных загрузок. Сверх проверки 399 искажений отклонены 68 противоречий и три ошибочных вызова.
+
+[Материалы](experiments/run002/evidence/TL17-AU/) · [Родитель ee1b1577](https://github.com/Cadiocto/Haiku-GPU/commit/ee1b15776ee9e2328f057f64650dd8a6d55deb76)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AT · Реальная идентификация экрана EGL и контрольная сцена GL
 
 Linux x86_64. bash tests/run002-iris/check.sh "$LIBDRM_HEADERS" "$MESA" и bash experiments/run002/rcs/test-gl-exchange.sh, rc 0. На llvmpipe 4 контекста и 32 кадра, совпали 32768 пикселей. Строгий запуск с требованием Iris отказал с rc 77. Исправлен недоступный запрос имени драйвера через патч порта Mesa. Сверены входные Git blob.
