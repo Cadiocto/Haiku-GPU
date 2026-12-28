@@ -1,0 +1,43 @@
+RenkuOS N150 private media components
+====================================
+
+For an isolated worker process only. No startup hook. Do not copy these
+libraries to /system/lib or load them into MediaPlayer or Media Kit.
+The only public add-on is /system/add-ons/va/renku_iHD_drv_video.so,
+the native Renku transport, separate from Intel's Linux media-driver.
+Hardware decode requires a separately qualified kernel owner.
+
+FFmpeg n6.1.5 libavcodec and libavutil are a minimal shared build under
+LGPL v2.1 or later. See FFmpeg-COPYING.LGPLv2.1. Local changes add the
+Renku VAAPI device and the minimal AV1 parser dependency. The system
+FFmpeg package remains independent. The private libraries may be replaced
+in your own rebuild. Full upstream sources, local changes and build scripts
+are in FFmpeg.tar.gz, libva.tar.gz and Haiku-GPU.tar.gz alongside this notice.
+See versions.txt and experiments/run002/integration/build-media.sh in
+Haiku-GPU.tar.gz. The FFmpeg changes are in media/ffmpeg-native/*.patch,
+applied by stage.sh before build-objects.sh. The libva changes are applied
+by media/libva/stage.sh. This directory also includes both FFmpeg config
+headers from the component build.
+
+Intel libva 2.22.0 includes work by Intel Corporation, Precision Insight
+and other contributors. See libva-COPYING and the notices in libva.tar.gz.
+The Renku transport, worker and smoke test carry SPDX-License-Identifier MIT.
+All source notices are preserved with the corresponding code.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

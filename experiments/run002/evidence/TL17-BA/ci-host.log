@@ -1,0 +1,41 @@
+COMPONENT_RUN=114 ARTIFACT=4096 ZIP_SHA256=48d5b02d994cd32645bdd233ac5d19d28ed02ae8b34d844b313719bf075afd1e
+ELF ec607703172dc2473b2bf09ad3ef8c26f3b804f2f1017cd048fd97405f8d7b3f data/n150-va/libva.so.2 SONAME=libva.so.2 NEEDED=libroot.so,libgcc_s.so.1 RELOCATED_IMPORTS=51
+ELF 757fe5f619ad3ddf8c26bed2857b343a1206e202b5e5b8b8b3d4f6204b89f58d data/n150-va/libavutil.so.58 SONAME=libavutil.so.58 NEEDED=libva.so.2,libroot.so RELOCATED_IMPORTS=94
+ELF 5aa88e5a6969d21a0edd715787cfec3bd0c98a88673f2debc764bf54cc01f7d2 data/n150-va/libavcodec.so.60 SONAME=libavcodec.so.60 NEEDED=libavutil.so.58,libva.so.2,libroot.so RELOCATED_IMPORTS=171
+ELF ecbf0633e45bf6d0e2c96989d802d0c3b5a5b7929d4ecb9c1ad48153fc38f982 data/n150-va/n150-va-worker.so SONAME= NEEDED=libavcodec.so.60,libavutil.so.58,libva.so.2,libstdc++.so.6,libroot.so RELOCATED_IMPORTS=27
+ELF 500f32b34962cef5b803d5c614c5dbd1adbb4219b72bfc0644fd5362a7f5e766 add-ons/va/renku_iHD_drv_video.so SONAME= NEEDED=libstdc++.so.6,libroot.so RELOCATED_IMPORTS=9
+ELF 6f7e75af343a8f565a6ac0692ba7607a2595a328443e77d290e0b5dc9f8df496 data/n150-va/n150-va-core-smoke SONAME=_APP_ NEEDED=libva.so.2,libroot.so,libgcc_s.so.1 RELOCATED_IMPORTS=12
+SYSTEM_PLUGIN_DIRECT_CODEC_IMPORTS=57 SHARED_SYMBOLS=57 PRIVATE_DECODERS=4 PRIVATE_ENCODERS=0
+PRIVATE_ELF=PASS SOURCE=ef86779c5d4745d4b69f1915fcad26a8b819fe33 SYSTEM_LIBS=DEFERRED_TO_ISO EXECUTED=0
+PASS current-run artifact, 11 refusals before extraction
+REJECT zip digest
+COMPONENT_ZIP_SHA256=48d5b02d994cd32645bdd233ac5d19d28ed02ae8b34d844b313719bf075afd1e
+ELF ec607703172dc2473b2bf09ad3ef8c26f3b804f2f1017cd048fd97405f8d7b3f data/n150-va/libva.so.2 SONAME=libva.so.2 NEEDED=libroot.so,libgcc_s.so.1 RELOCATED_IMPORTS=51
+ELF 757fe5f619ad3ddf8c26bed2857b343a1206e202b5e5b8b8b3d4f6204b89f58d data/n150-va/libavutil.so.58 SONAME=libavutil.so.58 NEEDED=libva.so.2,libroot.so RELOCATED_IMPORTS=94
+ELF 5aa88e5a6969d21a0edd715787cfec3bd0c98a88673f2debc764bf54cc01f7d2 data/n150-va/libavcodec.so.60 SONAME=libavcodec.so.60 NEEDED=libavutil.so.58,libva.so.2,libroot.so RELOCATED_IMPORTS=171
+ELF ecbf0633e45bf6d0e2c96989d802d0c3b5a5b7929d4ecb9c1ad48153fc38f982 data/n150-va/n150-va-worker.so SONAME= NEEDED=libavcodec.so.60,libavutil.so.58,libva.so.2,libstdc++.so.6,libroot.so RELOCATED_IMPORTS=27
+ELF 500f32b34962cef5b803d5c614c5dbd1adbb4219b72bfc0644fd5362a7f5e766 add-ons/va/renku_iHD_drv_video.so SONAME= NEEDED=libstdc++.so.6,libroot.so RELOCATED_IMPORTS=9
+ELF 6f7e75af343a8f565a6ac0692ba7607a2595a328443e77d290e0b5dc9f8df496 data/n150-va/n150-va-core-smoke SONAME=_APP_ NEEDED=libva.so.2,libroot.so,libgcc_s.so.1 RELOCATED_IMPORTS=12
+SYSTEM_PLUGIN_DIRECT_CODEC_IMPORTS=57 SHARED_SYMBOLS=57 PRIVATE_DECODERS=4 PRIVATE_ENCODERS=0
+PRIVATE_ELF=PASS SOURCE=ef86779c5d4745d4b69f1915fcad26a8b819fe33 SYSTEM_LIBS=DEFERRED_TO_ISO EXECUTED=0
+REJECT candidate mismatch
+REJECT system plugin must not see libavutil.so.58
+REJECT system plugin must not see libavcodec.so.60
+REJECT wrong SONAME alias
+REJECT missing private alias
+HOST_PACKAGE_EDIT=PASS BINARIES=6 ALIASES=3 SOURCES=NOT_FETCHED JAM=NOT_RUN
+REJECT second staging
+REJECT archive revision
+PROJECT_SOURCE_ARCHIVE_TEST=PASS
+REJECT architecture
+REJECT dependency
+REJECT checksum
+REJECT license
+PRIVATE_VA_HOST=PASS TARGET_EXECUTION=0 ISO=NOT_RUN
+PASS joined Live 10 Jam targets match the native ELF inventory, joined package and both ISC checks selected
+PASS: CP37-D BFS extraction validates host output prerequisites and keeps HPKG plus --after-boot copies in single relative-path bfs_shell sessions
+PASS CP37-D GOP service, display, platform and profile dependencies
+PASS TL17 no native timer callback across last authorization, MMIO store and posting read
+PASS workflow n150-offline-pipeline 0
+PASS workflow n150-components 4
+PASS workflow n150-live 20

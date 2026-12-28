@@ -1,16 +1,7 @@
 name: N150 isolated native components
 on:
-  push:
-    branches:
-      - fix/intel-extreme-n150
-    paths:
-      - experiments/run002/integration/**
-      - experiments/run002/rcs/*iris*
-      - experiments/run002/rcs/Iris*.h
-      - experiments/run002/rcs/RcsGlExchange.h
-      - experiments/run002/rcs/mesa.git
-      - tests/run002-iris/**
-      - .github/workflows/n150-components.yml
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read

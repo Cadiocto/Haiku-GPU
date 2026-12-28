@@ -13,9 +13,6 @@ on:
       - experiments/run002/QUALIFICATION.md
       - experiments/run002/evidence/**
       - experiments/run002/research/**
-      - experiments/run002/integration/**
-      - .github/workflows/n150-components.yml
-      - .github/workflows/n150-offline-pipeline.yml
       - .github/workflows/n150-publish-run19-release.yml
 
 permissions:
@@ -23,7 +20,10 @@ permissions:
   actions: read
 
 # The local reusable workflow is resolved at exactly the invoking SHA.
-# Acquire n150-build once, inside the callee, never on this wrapper.
+# Each callee releases the common runner group before the next stage.
 jobs:
+  components:
+    uses: ./.github/workflows/n150-components.yml
   live:
+    needs: components
     uses: ./.github/workflows/n150-live.yml

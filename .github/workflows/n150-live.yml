@@ -424,6 +424,17 @@ jobs:
           fi
           printf 'CP35_BASELINE_REPLAY=PASS\n' >>out/CP35-BASELINE-STATUS.txt
 
+      - name: Verify the native components from this run before Live staging
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          m=experiments/run002/boot/media
+          c="$RUNNER_TEMP/n150-components"
+          python3 -B "$m/download.py" "$GITHUB_SHA" "$c" --current-run | tee out/VA-COMPONENTS.log
+          python3 -B "$m/test_private_va.py" "$c" "$GITHUB_SHA" os | tee out/VA-HOST.log
+
       - name: Stage 3 — single owner, render service and desktop staging
         shell: bash
         run: |
@@ -442,6 +453,8 @@ jobs:
             test -s os/src/add-ons/kernel/generic/n150_offscreen_review/Jamfile
             test ! -e os/src/servers/app/drawing/N150RenderAdapter.cpp
             python3 -B experiments/run002/boot/stage-live-desktop.py os out/DESKTOP-STAGED.sha256
+            python3 -B experiments/run002/boot/media/private_va.py stage \
+              "$RUNNER_TEMP/n150-components" "$GITHUB_SHA" os out/VA-STAGED.json | tee out/VA-STAGE.log
             python3 -B experiments/run002/boot/stage-live-service.py os out/SERVICE-STAGED.sha256
             (cd os && sha256sum --quiet -c ../out/SERVICE-STAGED.sha256)
             git -C os diff --check
@@ -683,6 +696,8 @@ jobs:
               "$iso" "${fats[0]}" "${efi_loaders[0]}" \
               2>&1 | tee out/BCS0-ESP-VERIFY.log
             (cd "$TL17_NOTICES" && sha256sum ISC.haiku ISC.libass Speex.speex Speex.speexdsp >SHA256SUMS)
+            python3 -B experiments/run002/boot/media/private_va.py verify \
+              "$RUNNER_TEMP/n150-components" "$GITHUB_SHA" "$iso" out/VA-STAGED.json | tee out/VA-ISO.log
             # Exercise only a disposable byte-identical copy, with std VGA.
             # Bind the readable negative result to this M2 client and BUILD.
             guest="$RUNNER_TEMP/cp37d-m2-foreign"
@@ -702,6 +717,7 @@ jobs:
               printf 'NATIVE_OUTPUT_RC2=PASS\nSTATIC_HPKG=PASS\nEFI_ESP=PASS\n'
               printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\nDESKTOP_GPU=NOT_RUN\nKERNEL_RENDER_SERVICE=V3_BOOT_EXCLUSIVE\n'
               printf 'MEDIAKIT=FFMPEG6_CPU\nMEDIAPLAYER=INCLUDED\nVCS=NOT_RUN\nRCS=NOT_RUN\nM2_TEXT=v3\n'
+              printf 'PRIVATE_VA_ISO=PASS\nVCS_EXECUTION=NOT_RUN\n'
               printf 'LIVE_ISO_GENERATION=PASS\n'
               printf 'BOOT_PROFILE=TL17_M2_BATCH4\nISO_BOOT=DISPOSABLE_COPY_ONLY\nQEMU_OVMF=PASS\nFOREIGN_VGA=NOT_RUN\nPHYSICAL_GPU=NOT_RUN\n'
               printf 'HARDWARE_ACCEPTANCE=NOT_CLAIMED\n'
@@ -751,6 +767,7 @@ jobs:
             out/*.log
             out/*.txt
             out/*.sha256
+            out/VA-STAGED.json
             out/native/**
             out/package-static/**
           compression-level: 1

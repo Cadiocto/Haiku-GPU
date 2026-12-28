@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-BA · Приватные библиотеки VA из того же запуска
+
+Linux x86_64. python3 -B experiments/run002/boot/media/test_private_va.py и test_current_run.py на архиве №17 с его оригинальным SHA, версии в README-RU, rc 0. Пройдены 12 отрицательных проверок профиля и 11 отказов загрузки. У частной FFmpeg и системной совпадают SONAME, проверены раздельные маршруты. YAML и bash -n всех шагов rc 0. Предыдущий Full Host завершён за 807 с, rc 0.
+
+[Материалы](experiments/run002/evidence/TL17-BA/) · [Родитель bbb929ed](https://github.com/Cadiocto/Haiku-GPU/commit/bbb929ed4eca084db115d255c12e1f70c65bef96)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-BE · Сопоставление целей Jam и компонентов
 
 Linux x86_64. ASAN_OPTIONS=detect_leaks=0 N150_IPC_ASAN=1 bash tests/run002-area-ipc/check.sh "$OS" и bash experiments/run002/integration/check-host.sh завершились с rc 0. Подтверждены 17 объектов и обязательные импорты области и порта. 11 пропусков отклонены. Исторический архив №17 прошёл проверку своей версии и отклонён как поставщик нового профиля.

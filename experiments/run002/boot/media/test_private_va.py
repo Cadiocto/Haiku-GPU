@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Host checks using real native outputs. Never execute a target image."""
+from pathlib import Path
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+
+import private_va as v
+from download import extract
+
+
+def reject(label, operation, message):
+    try:
+        operation()
+    except ValueError as exc:
+        v.require(message in str(exc), (label, str(exc)))
+        print('REJECT', label)
+    else:
+        raise AssertionError('accepted '+label)
+
+
+def precursor(path):
+    # Reproduce just the package changes from minimum_live.py and
+    # kernel/stage-image-bcs0.sh. Validate the exact output digest as well.
+    original = v.regular(path/v.PACKAGE)
+    s = original.decode()
+    s = s.replace('AddSymlinkToPackage bin : less : more ;\n', '')
+    s = s.replace('AddFilesToPackage add-ons kernel busses agp_gart :\n'
+                  '\t<agp_gart>intel@x86,x86_64\n\t;\n', '')
+    s = s.replace('AddFilesToPackage add-ons kernel generic :\n',
+                  'AddFilesToPackage add-ons kernel generic :\n\tn150_offscreen_review\n'
+                  '\tn150_display_owner\n\tn150_platform_46d4_contract\n')
+    s = s.replace('AddDriversToPackage misc :\n',
+                  'AddDriversToPackage misc :\n\t<driver>n150_run002\n')
+    v.require(v.sha(s.encode()) == v.STAGED[v.PACKAGE], 'staging precursor mismatch')
+    return s
+
+
+def exercise(components, candidate, upstream):
+    payload, tree = v.inspect(components, candidate)
+    v.require(len(payload) == 12, 'payload count')
+    reject('candidate mismatch', lambda: v.inspect(components, '0'*40), 'CANDIDATE_SHA')
+    for name in (v.UTIL, v.CODEC):
+        # The same two major SONAMEs are requested by the system plugin.
+        # With private files alone, its dependency must remain unresolved.
+        reject('system plugin must not see '+name,
+               lambda: tree.provider(v.DECODER, name, v.DECODER), 'unresolved')
+    link = '/boot/system/'+v.BASE+'lib/'+v.UTIL
+    tree.links[link] = '../'+v.CODEC
+    reject('wrong SONAME alias', lambda: v.private_edges(tree), 'wrong SONAME')
+    del tree.files[v.BASE+'lib/'+v.UTIL]
+    del tree.links[link]
+    reject('missing private alias', lambda: v.private_edges(tree), 'unresolved')
+    with tempfile.TemporaryDirectory() as work:
+        root = Path(work).resolve()
+        src = root/'src/bin'
+        src.mkdir(parents=True)
+        shutil.copyfile(upstream/'src/bin/Jamfile', src/'Jamfile')
+        (root/v.PACKAGE).parent.mkdir(parents=True)
+        (root/v.PACKAGE).write_text(precursor(upstream))
+        (root/'data/system/data').mkdir(parents=True)
+        # Test Jam injection separately from network collection. The
+        # production stage always requires all three full source archives.
+        v.install(root, payload)
+        text = (root/v.PACKAGE).read_text()
+        v.require(text.replace(v.package_jam(payload), '') == precursor(upstream), 'package drift')
+        v.require(text.count('AddSymlinkToPackage data n150-va lib') == 3, 'missing private aliases')
+        for file, data in payload.items():
+            dest = root/'data/system/data/n150-va-files'/Path(file).name
+            v.require(v.regular(dest) == data, 'staged bytes '+file)
+        print('HOST_PACKAGE_EDIT=PASS BINARIES=6 ALIASES=3 SOURCES=NOT_FETCHED JAM=NOT_RUN')
+        reject('second staging', lambda: v.install(root, payload), 'staged BCS0 package')
+        # Exercise the archive checker on the actual local project sources
+        # even when the host only has an export of the original Git tree.
+        local = root/'source'
+        for part in ('media', 'integration', 'render', 'boot/media'):
+            rel = 'experiments/run002/'+part
+            shutil.copytree(v.REPO/rel, local/rel)
+        (local/'tests').mkdir()
+        shutil.copyfile(Path(__file__), local/'tests/test_private_va.py')
+        sp.run(['git', 'init', '-q', local], check=True)
+        sp.run(['git', '-C', local, 'add', '.'], check=True)
+        sp.run(['git', '-C', local, '-c', 'user.name=local', '-c', 'user.email=test@invalid',
+                'commit', '-qm', 'Temporary source archive check'], check=True)
+        commit = sp.check_output(['git', '-C', local, 'rev-parse', 'HEAD'], text=True).strip()
+        packed = v.archive(local, 'Haiku-GPU', commit)
+        reject('archive revision', lambda: v.verify_archive(packed, 'Haiku-GPU', '0'*40), 'source commit')
+        print('PROJECT_SOURCE_ARCHIVE_TEST=PASS')
+        dso = payload[v.BASE+v.WORKER]
+        reject('architecture', lambda: v.inspect_elf(dso[:18]+b'xx'+dso[20:], v.WORKER, root/'elf'),
+               'machine')
+        reject('dependency', lambda: v.inspect_elf(dso.replace(b'libva.so.2', b'libva.so.1'),
+               v.WORKER, root/'elf'), 'DT_NEEDED')
+        bad = root/'bad'
+        bad.mkdir()
+        shutil.copyfile(components/'BUILD.txt', bad/'BUILD.txt')
+        shutil.copytree(components/'media', bad/'media')
+        worker = bad/'media'/v.WORKER
+        worker.write_bytes(dso+b'X')
+        reject('checksum', lambda: v.inspect(bad, candidate), 'checksum mismatch')
+        worker.write_bytes(dso)
+        (bad/'media/libva-COPYING').write_bytes(b'changed')
+        reject('license', lambda: v.inspect(bad, candidate), 'license drift')
+    print('PRIVATE_VA_HOST=PASS TARGET_EXECUTION=0 ISO=NOT_RUN')
+
+
+if __name__ == '__main__':
+    source = Path(sys.argv[1]).resolve()
+    upstream = Path(sys.argv[3]).resolve()
+    if source.is_file():
+        with tempfile.TemporaryDirectory() as work:
+            output = Path(work)/'components'
+            data = v.regular(source)
+            reject('zip digest', lambda: extract(data, '0'*64, output), 'ZIP SHA-256')
+            extract(data, sys.argv[4], output)
+            print('COMPONENT_ZIP_SHA256='+v.sha(data))
+            exercise(output, sys.argv[2], upstream)
+    else:
+        exercise(source, sys.argv[2], upstream)

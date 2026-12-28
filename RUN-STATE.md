@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-BA · Приватные библиотеки VA из того же запуска
+
+№18 выполняется, №121 ждёт компонентную сборку исходной ревизии a983ff87. Для BA повторить push-квалификацию после завершения текущей очереди. Проверить out/VA-STAGED.json и VA-ISO.log и запустить проверку полученного ISO.
+
+[Материалы](experiments/run002/evidence/TL17-BA/) · [Родитель bbb929ed](https://github.com/Cadiocto/Haiku-GPU/commit/bbb929ed4eca084db115d255c12e1f70c65bef96)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-BE · Сопоставление целей Jam и компонентов
 
 №18 продолжает сборку. Для нового архива применять python3 -B experiments/run002/integration/review-components.py "$DIR" "$SHA" "$TREE". Дальше изолированные библиотеки VA.
