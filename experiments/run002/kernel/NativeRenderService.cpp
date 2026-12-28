@@ -13,6 +13,12 @@
 #ifdef N150_JOINED_LIVE
 #include "LiveRender.h"
 #endif
+#ifdef N150_DESKTOP_SESSION
+#include <team.h>
+#ifdef N150_JOINED_LIVE
+#error "desktop and diagnostic boot owners cannot coexist"
+#endif
+#endif
 using namespace n150_copy;
 namespace {
 mutex sLock;
@@ -89,6 +95,71 @@ status_t ensureOwner()
 
 #endif
 
+#ifdef N150_DESKTOP_SESSION
+struct DesktopClient {
+	uint32_t id,last;
+	team_id team;
+};
+enum class Phase { Cold, Starting, Published, Online, Closing, Closed, Lost };
+Phase sPhase=Phase::Cold;
+uint64_t sPublisher=0,sEpoch=0;
+team_id sTeam=-1;
+DesktopClient sClients[8]{};
+uint32_t sNext=0;
+struct SessionGuard {
+	SessionGuard() { mutex_lock(&sLock); }
+	~SessionGuard() { mutex_unlock(&sLock); }
+};
+bool live()
+{
+	if (sQuarantined || sFinished || gKernelShutdown || sLastStatus!=B_OK
+		|| !sOwner || !sEpoch || !sOwner->active(sEpoch)) {
+		if (sPhase==Phase::Online || sPhase==Phase::Published) {
+			sPhase=Phase::Lost;
+			sFinished=true;
+			if (sLastStatus==B_OK) sLastStatus=B_NOT_ALLOWED;
+		}
+		return false;
+	}
+	return true;
+}
+bool online()
+{
+	return sPhase==Phase::Online && sTeam>0 && sTeam==team_get_current_team_id() && live();
+}
+DesktopClient* lookup(uint32_t id)
+{
+	for (auto& c:sClients) if (id && c.id==id) return &c;
+	return nullptr;
+}
+status_t clientBinding(bool opening,uint32_t* serial)
+{
+	if (!serial) return B_BAD_VALUE;
+	SessionGuard guard;
+	if (!opening) {
+		auto* c=lookup(*serial);
+		if (!c) return B_BAD_VALUE;
+		*c={};
+		return B_OK;
+	}
+	if (!online() || *serial || sNext==UINT32_MAX) return B_NOT_ALLOWED;
+	for (auto& c:sClients) if (!c.id) {
+		*serial=++sNext;
+		c={*serial,0,sTeam};
+		return B_OK;
+	}
+	return B_BUSY;
+}
+bool take(uint64_t request)
+{
+	auto* c=lookup(uint32_t(request>>32));
+	if (!c || !online() || c->team!=sTeam || c->last==UINT32_MAX
+		|| uint32_t(request)!=c->last+1) return false;
+	++c->last;
+	return true;
+}
+#endif
+
 template<class Request,class Wire>
 status_t run(uint64_t client,const Wire* request,
 	const void* source,void* destination)
@@ -106,6 +177,12 @@ status_t run(uint64_t client,const Wire* request,
 	return B_NOT_ALLOWED;
 #else
 	mutex_lock(&sLock);
+#ifdef N150_DESKTOP_SESSION
+	if (!take(client)) {
+		mutex_unlock(&sLock);
+		return B_NOT_ALLOWED;
+	}
+#endif
 	const auto finish=[&](status_t value) {
 		if (!sFinished) sLastStatus=value;
 		if (value!=B_OK) sFinished=true;
@@ -121,7 +198,11 @@ status_t run(uint64_t client,const Wire* request,
 	});
 	if (state!=JobStatus::Verified) sOwner->reportRenderFailure(state);
 	switch (state) {
-		case JobStatus::Verified: return finish(B_OK);
+		case JobStatus::Verified:
+#ifdef N150_DESKTOP_SESSION
+			if (!live()) return finish(B_NOT_ALLOWED);
+#endif
+			return finish(B_OK);
 		case JobStatus::Mismatch: return finish(B_BAD_DATA);
 		case JobStatus::Busy: return finish(B_BUSY);
 		case JobStatus::CleanupPending:
@@ -151,7 +232,9 @@ status_t query(uint32_t* state,int32_t* nativeStatus)
 	if (!state || !nativeStatus) return B_BAD_VALUE;
 	mutex_lock(&sLock);
 	*state=sQuarantined ? N150_RENDER_BACKEND_QUARANTINED
-#ifndef N150_JOINED_LIVE
+#ifdef N150_DESKTOP_SESSION
+		: online() ? N150_RENDER_BACKEND_READY
+#elif !defined(N150_JOINED_LIVE)
 		: sOwner && !sFinished && !gKernelShutdown && sLastStatus==B_OK ? N150_RENDER_BACKEND_READY
 #endif
 		: sAttempted ? N150_RENDER_BACKEND_BLOCKED : N150_RENDER_BACKEND_NOT_STARTED;
@@ -189,6 +272,66 @@ status_t releaseOwner()
 #endif
 }
 
+#ifdef N150_DESKTOP_SESSION
+// Only the locked display driver starts the owner. A successful offscreen
+// canary proves activation and retirement before the first panel clone.
+// Client counters start at zero and never include this private ticket.
+status_t startDesktop(uint64_t publisher)
+{
+	SessionGuard guard;
+	if (!publisher || sPhase!=Phase::Cold || sAttempted || gKernelShutdown) return B_NOT_ALLOWED;
+	sPhase=Phase::Starting;
+	sPublisher=publisher;
+	auto rc=ensureOwner();
+	if (rc==B_OK) {
+		const BltRequest test{1,uint32_t(BltOperation::Fill),1,64,32,0,256,0,0,0,kBacking,0xff854cb7,0};
+		static uint32_t pixels[kBacking/4];
+		const auto result=sOutput.execute(test,nullptr,pixels,[&](void* target) {
+			return renderTransaction(*sOwner,sClock,UINT64_MAX,test,nullptr,target,
+				[] { return system_time(); },[] { return gKernelShutdown; },[] { snooze(100); });
+		});
+		if (result!=JobStatus::Verified) {
+			sOwner->reportRenderFailure(result);
+			rc=B_NOT_ALLOWED;
+		}
+		for (auto p:pixels) if (p!=test.color) rc=B_BAD_DATA;
+		if (rc==B_OK && !gKernelShutdown) sEpoch=sOwner->present(publisher);
+		if (!sEpoch || !live()) rc=B_NOT_ALLOWED;
+	}
+	if (rc!=B_OK) {
+		sFinished=true;
+		sLastStatus=rc;
+		sPhase=Phase::Lost;
+		return releaseOwner()==B_OK ? rc:B_BUSY;
+	}
+	sPhase=Phase::Published;
+	return B_OK;
+}
+status_t cloned(uint64_t publisher)
+{
+	SessionGuard guard;
+	const auto team=team_get_current_team_id();
+	if (!publisher || publisher!=sPublisher || team<=0
+		|| (sPhase!=Phase::Published && sPhase!=Phase::Online)
+		|| (sTeam>0 && sTeam!=team) || !live()) return B_NOT_ALLOWED;
+	sTeam=team;
+	sPhase=Phase::Online;
+	return B_OK;
+}
+status_t stopDesktop(uint64_t publisher)
+{
+	SessionGuard guard;
+	if (!publisher || publisher!=sPublisher || !sOwner || sPhase==Phase::Closing
+		|| sPhase==Phase::Closed) return B_NOT_ALLOWED;
+	sPhase=Phase::Closing;
+	sFinished=true;
+	sTeam=-1;
+	const auto rc=releaseOwner();
+	sPhase=rc==B_OK ? Phase::Closed:Phase::Lost;
+	return rc;
+}
+#endif
+
 status_t reference(bool opening)
 {
 	mutex_lock(&sLock);
@@ -196,7 +339,11 @@ status_t reference(bool opening)
 	if (opening && sReferences==UINT32_MAX) result=B_BUSY;
 	else if (opening) ++sReferences;
 	else if (!sReferences) result=B_BAD_VALUE;
+#ifdef N150_DESKTOP_SESSION
+	else --sReferences;
+#else
 	else if (!--sReferences) result=releaseOwner();
+#endif
 	mutex_unlock(&sLock);
 	return result;
 }
@@ -210,7 +357,7 @@ status_t serviceOps(int32 op,...)
 	if (op!=B_MODULE_UNINIT) return B_BAD_VALUE;
 	mutex_lock(&sLock);
 	if (sReferences || sQuarantined
-#ifdef N150_JOINED_LIVE
+#if defined(N150_JOINED_LIVE) || defined(N150_DESKTOP_SESSION)
 		|| sOwner
 #endif
 		|| releaseOwner()!=B_OK) {
@@ -228,6 +375,9 @@ status_t serviceOps(int32 op,...)
 }
 n150_render_service_info gN150RenderService={
 	{RENKU_N150_RENDER_SERVICE,B_KEEP_LOADED,serviceOps},execute,query,reference,executeBatch
+#ifdef N150_DESKTOP_SESSION
+	,startDesktop,cloned,stopDesktop,clientBinding
+#endif
 };
 #ifdef N150_JOINED_LIVE
 #include "LiveRender.inc"

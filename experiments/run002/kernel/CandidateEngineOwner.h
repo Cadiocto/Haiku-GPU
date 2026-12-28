@@ -17,6 +17,15 @@ public:
 	CandidateEngineOwner(const CandidateEngineOwner&)=delete;
 	CandidateEngineOwner& operator=(const CandidateEngineOwner&)=delete;
 	int32_t start(DmaRange regs,GgttSpan allowed,NativeWakeProfile wake);
+#ifdef N150_DESKTOP_SESSION
+	uint64_t present(uint64_t serial) {
+		return fSession.proofClock() && fIdentity.present(serial) ? fIdentity.token():0;
+	}
+	bool active(uint64_t e) {
+		return e && e==fIdentity.token() && fIdentity.routeStillHeld(e)
+			&& fTranslated.callbacks().stillUsable(&fTranslated);
+	}
+#endif
 	bool beginSeries(unsigned count) { return fSession.beginSeries(count); }
 	bool beginRenewableSeries() { return fSession.beginRenewableSeries(); }
 	void reportRenderFailure(JobStatus state) { fSession.reportRenderFailure(state); }

@@ -37,7 +37,7 @@ struct Ggtt {
     n150_gate_range stolen,owned;
     uint64_t ownerToken,ownerEpoch,baseline[512];
     const volatile uint64_t* writable;
-    enum Phase : uint32_t { Idle, Reserved, Claimed, Returning, Returned };
+    enum Phase : uint32_t { Idle, Reserved, Claimed, Returning, Returned, RcsOwned };
     Phase phase;
 };
 struct State {
@@ -395,6 +395,9 @@ inline int32_t validate(uint64_t w,uint64_t token,bool recovery)
 {
     if (!token || (w>>32)!=token || !(w&Held)) return N150_GATE_LOST;
     if (w&Unknown) return N150_GATE_ALIAS;
+#ifdef N150_DESKTOP_SESSION
+    if (!recovery && (w&Revoking)) return N150_GATE_LOST;
+#endif
     return !recovery && ((w&Revoked) || !(w&Confirmed)) ? N150_GATE_LOST : N150_GATE_OK;
 }
 inline int32_t check(uint64_t token,bool recovery) { return validate(sample(),token,recovery); }
@@ -899,6 +902,22 @@ inline int32_t share(int32_t id)
         if (replace(w,w|Shared|MayClone)) return N150_GATE_OK;
     }
 }
+#ifdef N150_DESKTOP_SESSION
+// A fresh desktop owner qualified BEFORE any clone. No transition back
+// to exclusive admission, including after final return or clone failure.
+inline int32_t present(uint64_t publisher,uint64_t epoch,uint64_t token,int32_t id)
+{
+    GgttLock lock(epoch);
+    uint64_t w=sample();
+    auto& g=state.ggtt;
+    if (!lock.live() || validate(w,token,false)!=N150_GATE_OK || !publisher
+        || publisher!=state.publisher || id<0 || id!=get(state.panel)
+        || w&(Pins|Revoking|Changing|Shared|MayClone) || g.phase!=Ggtt::Claimed
+        || g.ownerEpoch!=epoch || g.ownerToken!=token || !get(g.areas[1])
+        || !pageMatches(g,true)) return N150_GATE_LOST;
+    return replace(w,w|Shared|MayClone) ? N150_GATE_OK:N150_GATE_BUSY;
+}
+#endif
 #if defined(N150_GATE_KERNEL) && !defined(N150_GATE_DEFINE)
 extern n150_scanout_gate sService;
 extern n150_ggtt_gate sGgttService;
@@ -909,7 +928,10 @@ State state={};
 static
 #endif
 n150_scanout_gate sService __attribute__((unused))={
-    3,sizeof(n150_scanout_gate),acquire,confirm,check,enter,leave,finish,share
+    kN150ScanoutVersion,sizeof(n150_scanout_gate),acquire,confirm,check,enter,leave,finish,share
+#ifdef N150_DESKTOP_SESSION
+    ,present
+#endif
 };
 #ifndef N150_GATE_DEFINE
 static

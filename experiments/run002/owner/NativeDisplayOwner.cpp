@@ -40,7 +40,7 @@ const n150_scanout_gate* gateService()
 {
 	size_t n=0;
 	auto* gate=static_cast<const n150_scanout_gate*>(get_boot_item(RENKU_SCANOUT_GATE_ITEM,&n));
-	if (!gate || n!=sizeof(*gate) || gate->version!=3 || gate->size!=n || !gate->acquire
+	if (!gate || n!=sizeof(*gate) || gate->version!=kN150ScanoutVersion || gate->size!=n || !gate->acquire
 		|| !gate->confirm || !gate->check || !gate->enter || !gate->leave || !gate->finish || !gate->share)
 		return nullptr;
 	return gate;
@@ -154,9 +154,37 @@ bool current(uint64_t lease)
 	return ok;
 }
 
+#ifdef N150_DESKTOP_SESSION
+bool present(uint64_t serial,uint64_t epoch)
+{
+	mutex_lock(&sLock);
+	const bool ok=serial && serial==sState.display() && epoch && epoch==sGateEpoch
+		&& sCaptured && !sShared && sGate && sGate->present && !sPanel.retained
+		&& current(epoch) && sGate->present(serial,epoch,sGateToken,sArea)==N150_GATE_OK;
+	if (ok) sShared=true;
+	mutex_unlock(&sLock);
+	return ok;
+}
+bool mutablePanel(uint64_t epoch)
+{
+	mutex_lock(&sLock);
+	const bool result=sShared && sGate && epoch==sGateEpoch && current(epoch)
+		&& sGate->check(sGateToken,true)==N150_GATE_OK;
+	mutex_unlock(&sLock);
+	return result;
+}
+#endif
 bool cloneReady(uint64_t serial)
 {
 	mutex_lock(&sLock);
+#ifdef N150_DESKTOP_SESSION
+	if (sGate && sShared) {
+		const bool ok=serial && serial==sState.display() && !sPanel.retained
+			&& current(sGateEpoch) && sGate->check(sGateToken,false)==N150_GATE_OK;
+		mutex_unlock(&sLock);
+		return ok;
+	}
+#endif
 	const auto* gate=gateService();
 	const bool ok=serial && serial==sState.display() && !sState.lost()
 		&& !sState.renderBound() && !sPciLease && !sGate && surface(sArea,sExpected)
@@ -375,7 +403,11 @@ status_t ops(int32 op,...)
 	return B_BAD_VALUE;
 }
 n150_display_owner_info sOwner={{RENKU_N150_DISPLAY_OWNER,B_KEEP_LOADED,ops},
-	attach,detach,observe,hold,check,release,scanout,picture,&sPanel,exclusive,cloneReady,screen};
+	attach,detach,observe,hold,check,release,scanout,picture,&sPanel,exclusive,cloneReady,screen
+#ifdef N150_DESKTOP_SESSION
+	,present,mutablePanel
+#endif
+};
 }
 extern "C" {
 module_info* modules[]={&sOwner.info,nullptr};

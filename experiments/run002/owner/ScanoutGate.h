@@ -43,7 +43,13 @@ struct n150_ggtt_gate {
 };
 static_assert(sizeof(n150_ggtt_gate)==72);
 static_assert(__builtin_offsetof(n150_ggtt_gate,allocate)==32);
+#ifdef N150_DESKTOP_SESSION
+#define RENKU_SCANOUT_GATE_ITEM "renku/n150/scanout-gate/v4"
+constexpr uint32_t kN150ScanoutVersion=4;
+#else
 #define RENKU_SCANOUT_GATE_ITEM "renku/n150/scanout-gate/v3"
+constexpr uint32_t kN150ScanoutVersion=3;
+#endif
 enum n150_gate_result : int32_t {
     N150_GATE_OK=0, N150_GATE_WRITER=1, N150_GATE_ALIAS=2,
     N150_GATE_LOST=3, N150_GATE_UNAVAILABLE=4, N150_GATE_BUSY=5, N150_GATE_RETURNED_REVOKED=6
@@ -70,5 +76,8 @@ struct n150_scanout_gate {
     int32_t (*leave)(uint64_t token,bool recovery);
     int32_t (*finish)(uint64_t token);
     int32_t (*share)(int32_t panelArea);
+#ifdef N150_DESKTOP_SESSION
+    int32_t (*present)(uint64_t publisher,uint64_t epoch,uint64_t token,int32_t panel);
+#endif
 };
 #endif

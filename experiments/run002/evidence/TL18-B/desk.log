@@ -1,0 +1,61 @@
+M2 case=0 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+desktop before clone phase=2 status=-6 loads=1
+render_api=v1 capabilities=0x1f backend_state=1
+render_negative_out_of_range=PASS
+render_negative_cross_open=PASS
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+render_positive_fill=PASS retired=1 pixels=verified
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+render_positive_copy=PASS unequal_pitches=1 source_preserved=1 full_buffer=verified
+render_batch=PASS packets=16 copy=8 fill=8 full_buffer=verified
+render_negative_stale_handle=PASS double_free=PASS
+render_negative_reopen_generation=PASS
+PASS Desktop model handoff canary=1 client=3 BLTs=18 returned=7 VT-d=restored
+M2 case=0 entry=3
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+desktop before clone phase=2 status=-6 loads=1
+render_api=v1 capabilities=0x1f backend_state=1
+render_negative_out_of_range=PASS
+render_negative_cross_open=PASS
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+render_positive_fill=PASS retired=1 pixels=verified
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+render_positive_copy=PASS unequal_pitches=1 source_preserved=1 full_buffer=verified
+render_batch=PASS packets=16 copy=8 fill=8 full_buffer=verified
+render_negative_stale_handle=PASS double_free=PASS
+render_negative_reopen_generation=PASS
+PASS Desktop model handoff canary=1 client=3 BLTs=18 returned=7 VT-d=restored
+M2 case=0 entry=4
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+desktop before clone phase=2 status=-6 loads=1
+render_api=v1 capabilities=0x1f backend_state=1
+render_negative_out_of_range=PASS
+render_negative_cross_open=PASS
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+render_positive_fill=PASS retired=1 pixels=verified
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+render_positive_copy=PASS unequal_pitches=1 source_preserved=1 full_buffer=verified
+render_batch=PASS packets=16 copy=8 fill=8 full_buffer=verified
+render_negative_stale_handle=PASS double_free=PASS
+render_negative_reopen_generation=PASS
+PASS Desktop model handoff canary=1 client=3 BLTs=18 returned=7 VT-d=restored
+M2 case=0 entry=32
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+desktop before clone phase=2 status=-6 loads=1
+render_api=v1 capabilities=0x1f backend_state=1
+render_negative_out_of_range=PASS
+render_negative_cross_open=PASS
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+render_positive_fill=PASS retired=1 pixels=verified
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+render_positive_copy=PASS unequal_pitches=1 source_preserved=1 full_buffer=verified
+render_batch=PASS packets=16 copy=8 fill=8 full_buffer=verified
+render_negative_stale_handle=PASS double_free=PASS
+render_negative_reopen_generation=PASS
+PASS Desktop model handoff canary=1 client=3 BLTs=18 returned=7 VT-d=restored
+PASS M2 Linux model service runs=4

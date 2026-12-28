@@ -3,6 +3,10 @@
 // Calls are serialized by the legacy driver's gLock.
 #include "NativeDisplayOwner.h"
 #include "CandidateBootExercise.h"
+#ifdef N150_DESKTOP_SESSION
+#include "NativeRenderService.h"
+static n150_render_service_info* sDesktop=nullptr;
+#endif
 namespace {
 n150_display_owner_info* sBoundOwner=nullptr;
 uint64_t sPublisher=0;
@@ -61,6 +65,16 @@ bool unbindPanelOwner(intel_info* info)
 {
 	if (!sBoundOwner || sRetained) return false;
 	const pci_info& p=*info->pci;
+#ifdef N150_DESKTOP_SESSION
+	if (sDesktop) {
+		if (!sPublisher || sDesktop->stop(sPublisher)!=B_OK
+			|| put_module(RENKU_N150_RENDER_SERVICE)!=B_OK) {
+			sRetained=sPanel->retained=true;
+			return false;
+		}
+		sDesktop=nullptr;
+	}
+#endif
 	// gLock -> owner mutex. Detach first drains picture() and revokes
 	// new leases. The reservation and module ref are still ours.
 	const bool detached=!sPublisher
@@ -98,6 +112,10 @@ status_t cloneOwnedPanel(intel_info* info,void* buffer,size_t length)
 		&& !sRetained && sPanel && !sPanel->retained && info->panel_area==sPanel->area
 		&& sBoundOwner->clone_ready && sBoundOwner->clone_ready(sPublisher)
 		? n150_clone(info,buffer,length) : B_NOT_ALLOWED;
+#ifdef N150_DESKTOP_SESSION
+	// Authorization follows verified clone and copyout, never clone_ready.
+	if (result==B_OK && sDesktop) panelTrace("desktop_bind",sDesktop->cloned(sPublisher));
+#endif
 	mutex_unlock(&gLock);
 	return result;
 }
@@ -136,6 +154,17 @@ status_t openOwnedPanel(intel_info* p)
 		sExerciseChecked=true;
 		n150_session_tag prefix;
 		const bool haveSession=n150_session_prefix(prefix);
+#ifdef N150_DESKTOP_SESSION
+		n150_render_service_info* desktop=nullptr;
+		if (haveSession && n150_session_matches(prefix)
+			&& get_module(RENKU_N150_RENDER_SERVICE,reinterpret_cast<module_info**>(&desktop))==B_OK) {
+			const auto rc=desktop && desktop->start && desktop->cloned && desktop->stop
+				? desktop->start(sPublisher):B_NOT_SUPPORTED;
+			panelTrace("desktop_start",rc);
+			if (rc==B_OK) sDesktop=desktop;
+			else if (put_module(RENKU_N150_RENDER_SERVICE)!=B_OK) sPanel->retained=true;
+		}
+#else
 		n150_candidate_boot_exercise* exercise=nullptr;
 		const auto loaded=get_module(RENKU_N150_BOOT_EXERCISE,
 			reinterpret_cast<module_info**>(&exercise));
@@ -151,6 +180,7 @@ status_t openOwnedPanel(intel_info* p)
 			if (put_module(RENKU_N150_BOOT_EXERCISE)!=B_OK)
 				dprintf("%sn150_trace unavailable=exercise_release\n",prefix);
 		}
+#endif
 	}
 	return res;
 }

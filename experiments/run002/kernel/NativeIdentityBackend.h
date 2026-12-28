@@ -21,6 +21,11 @@ public:
 	NativeIdentityBackend& operator=(const NativeIdentityBackend&)=delete;
 	IdentityBackend callbacks();
 	uint64_t token() const { return fEpoch; }
+#ifdef N150_DESKTOP_SESSION
+	bool present(uint64_t serial) {
+		return scanoutStillHeld(fEpoch) && fDisplay->present && fDisplay->present(serial,fEpoch);
+	}
+#endif
 	bool releaseLost() const { return fPutLost; }
 	bool scanoutStillHeld(uint64_t,GgttSpan* active=nullptr);
 	bool routeStillHeld(uint64_t e) {

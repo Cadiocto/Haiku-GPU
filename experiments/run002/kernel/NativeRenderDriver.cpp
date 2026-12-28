@@ -18,7 +18,9 @@ namespace {
 constexpr char kName[]="misc/n150_render";
 constexpr unsigned kSlots=4,kMaxOpens=8;
 int32 sOpens=0;
+#ifndef N150_DESKTOP_SESSION
 uint32_t sSerial=0;
+#endif
 
 struct Slot {
 	area_id area;
@@ -217,10 +219,12 @@ status_t openRender(const char*,uint32 flags,void** out)
 	}
 	auto* session=static_cast<Session*>(calloc(1,sizeof(Session)));
 	if(!session) { atomic_add(&sOpens,-1); return B_NO_MEMORY; }
+#ifndef N150_DESKTOP_SESSION
 	uint32_t old=__atomic_load_n(&sSerial,__ATOMIC_RELAXED);
 	while(old!=UINT32_MAX && !__atomic_compare_exchange_n(&sSerial,&old,old+1,false,
 		__ATOMIC_RELAXED,__ATOMIC_RELAXED)) {}
 	if(old==UINT32_MAX) { free(session); atomic_add(&sOpens,-1); return B_BUSY; }
+#endif
 	n150_render_service_info* service=nullptr;
 	const status_t loaded=get_module(RENKU_N150_RENDER_SERVICE,
 		reinterpret_cast<module_info**>(&service));
@@ -234,7 +238,17 @@ status_t openRender(const char*,uint32 flags,void** out)
 		free(session); atomic_add(&sOpens,-1);
 		return B_BUSY;
 	}
+#ifdef N150_DESKTOP_SESSION
+	const status_t bound=service->client ? service->client(true,&session->ownerSerial):B_NOT_ALLOWED;
+	if (bound!=B_OK) {
+		if (service->reference) service->reference(false);
+		put_module(RENKU_N150_RENDER_SERVICE);
+		free(session); atomic_add(&sOpens,-1);
+		return bound;
+	}
+#else
 	session->ownerSerial=old+1;
+#endif
 	session->team=team_get_current_team_id();
 	session->service=service;
 	for(auto& slot:session->slots) slot.area=-1;
@@ -328,6 +342,9 @@ status_t freeRender(void* cookie)
 	for(auto& slot:session->slots) released=(release(slot)==B_OK) && released;
 	mutex_unlock(&session->lock);
 	if(!released) return B_BUSY;
+#ifdef N150_DESKTOP_SESSION
+	if (session->service->client(false,&session->ownerSerial)!=B_OK) return B_BUSY;
+#endif
 	const auto result=session->service->reference ? session->service->reference(false):B_OK;
 	const auto unloaded=put_module(RENKU_N150_RENDER_SERVICE);
 	mutex_destroy(&session->lock);

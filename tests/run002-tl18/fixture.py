@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+"""Adapt the simulated machine and module loader only. Build the production driver unchanged."""
+from pathlib import Path
+import runpy,sys
+out=Path(sys.argv[1])
+m=Path('tests/run002-m2')
+splice=runpy.run_path(str(m/'model.py'))['splice']
+p=Path('tests/run002-panel/panel.cpp').read_text()
+p=splice(p,'#include "NativeDisplayOwner.h"','''#include "NativeDisplayOwner.h"
+#include "NativeRenderService.h"
+static n150_render_service_info* provider;''')
+p=splice(p,'    else std::abort();\n    ++refs;', '''    else if (!strcmp(n,RENKU_N150_RENDER_SERVICE)) {
+        assert(provider && !starts++ && !clones && reserved);
+        *out=&provider->info;
+    } else std::abort();
+    ++refs;''')
+p=splice(p,'BRIDGE int panelOpen(','''BRIDGE void connectDesktop(n150_render_service_info* service) { provider=service; }
+BRIDGE void handoffDesktop() {
+    n150_mapping d{};
+    assert(held && !clones && n150_gate::canClone(17) && !n150_gate::canClone(9));
+    assert(device_ioctl(published,N150_CLONE_PANEL,&d,sizeof d)==B_OK);
+    assert(d.area==30 && d.stride==4800 && client!=primary && held && clones==1);
+    client[words-1]^=1;
+}
+BRIDGE int stopDisplay() { return device_free(published); }
+BRIDGE int panelOpen(''')
+p=splice(p,'assert(held && panelLive && !clones && !n150_gate::canClone(17));','assert(held && panelLive);')
+(out/'panel.cpp').write_text(p)
+p=(m/'client.cpp').read_text()
+p=splice(p,'int m2Client()','''void desktopClient()
+{
+    ++team;
+    assert(open(RENKU_N150_RENDER_DEVICE,O_RDWR)<0);
+    --team;
+    char name[]="n150-render-client",option[]="--batch";
+    char* args[]={name,option,nullptr};
+    assert(stockRenderClient(2,args)==0);
+    const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+    assert(fd>=0 && queryState(fd)==N150_RENDER_BACKEND_READY);
+    uint64_t handle=0;
+    assert(surface(fd,64,32,handle));
+    ++team;
+    uint8_t bytes[8192]{};
+    assert(!transfer(fd,N150_RENDER_READ,handle,bytes) && lastStatus==B_NOT_ALLOWED);
+    --team;
+    assert(close(fd)==0);
+    const int other=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+    assert(other>=0 && !transfer(other,N150_RENDER_READ,handle,bytes) && lastStatus==B_ENTRY_NOT_FOUND);
+    assert(close(other)==0);
+}
+int m2Client()''')
+(out/'client.cpp').write_text(p)
+s=(out/'model.cpp').read_text()
+s=splice(s,'static int32_t runService();','''extern "C" void connectDesktop(n150_render_service_info*);
+extern "C" void handoffDesktop();
+extern "C" int stopDisplay();
+void desktopClient();
+static int32_t runService() { abort(); }''')
+s=splice(s,'#include "verdict.inc"','#include "desktop-verdict.inc"')
+s=splice(s,'#include "entry.inc"','#include "desktop-entry.inc"')
+(out/'model.cpp').write_text(s)
+(out/'desktop-entry.inc').write_text('static int runCases'+(m/'entry.inc').read_text().split('static int runCases',1)[1])

@@ -1,0 +1,3 @@
+PASS panel host
+PASS primary mutation direct rejected rc=92 before first read
+PASS primary mutation indirect rejected rc=92 before first read

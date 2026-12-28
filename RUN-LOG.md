@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-B · Отдельная сессия владельца рабочего стола
+
+Linux x86_64 GCC/UBSan, tests/run002-tl18/check.sh, tests/run002-panel/run.sh, probe122.py дали код 0. На четырёх моделях после клонирования прошли 12 внешних команд. До клонирования отказ, в старом режиме отказ 12/12.
+
+[Материалы](experiments/run002/evidence/TL18-B/) · [Родитель 3fca18f4](https://github.com/Cadiocto/Haiku-GPU/commit/3fca18f4de6bea806373979363118707c1864586)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-A · Проверка №122 и сборка полного EGL
 
 Linux x86_64, verify.sh, probe122.py, test-media-query.sh, bash -n и разбор YAML дали код 0. Прежняя модель отклоняет 12 из 12 команд. Добавлена отдельная кросс-сборка libdrm и Mesa Iris в Actions.

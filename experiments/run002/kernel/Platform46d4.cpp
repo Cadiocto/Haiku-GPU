@@ -427,6 +427,15 @@ void pictureFailure(uint64_t e,uint32_t stage,status_t status,bool compare)
 void compareFrame(uint64_t e,const Frame& frame)
 {
 	if (!frame.valid) return;
+#ifdef N150_DESKTOP_SESSION
+	// An approved WC clone may have drawn into the same scanout since
+	// capture. Verify its live PCI, mapping and exact backing inventory.
+	// Record a distinct result; never promote it to boot picture equality.
+	if (sDisplay->mutablePanel && sDisplay->mutablePanel(e)) {
+		if (sStatus.picture!=2) sStatus.picture=3;
+		return;
+	}
+#endif
 	const status_t r=sDisplay->picture(e,frame.pixels,true);
 	if (r!=B_OK) pictureFailure(e,N150_FAIL_STAGE_DMA_RESTORE,r,true);
 	else if (sStatus.picture!=2) sStatus.picture=1;

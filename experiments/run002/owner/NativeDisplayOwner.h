@@ -5,7 +5,11 @@
 #include <PCI.h>
 #include <stdint.h>
 #include "ScanoutGate.h"
+#ifdef N150_DESKTOP_SESSION
+#define RENKU_N150_DISPLAY_OWNER "generic/n150_display_owner/v8"
+#else
 #define RENKU_N150_DISPLAY_OWNER "generic/n150_display_owner/v7"
+#endif
 #define RENKU_N150_PANEL_CUSTODY_VERSION 1
 namespace n150_copy { struct NativeScanoutInfo; }
 
@@ -46,5 +50,9 @@ struct n150_display_owner_info {
     bool (*exclusive)(uint64_t lease)=nullptr;
     bool (*clone_ready)(uint64_t publisher)=nullptr;
     int32_t (*screen)(uint64_t epoch,n150_screen_op op,bool recovery)=nullptr;
+#ifdef N150_DESKTOP_SESSION
+	bool (*present)(uint64_t publisher,uint64_t epoch)=nullptr;
+	bool (*mutablePanel)(uint64_t epoch)=nullptr;
+#endif
 };
 #endif

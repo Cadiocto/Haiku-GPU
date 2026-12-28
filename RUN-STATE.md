@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-B · Отдельная сессия владельца рабочего стола
+
+Service v4, gate v4 и display v8 только для N150_DESKTOP_SESSION. Дальше объединить полноразмерные карты и проверить настоящий DrawingEngine через тот же ioctl.
+
+[Материалы](experiments/run002/evidence/TL18-B/) · [Родитель 3fca18f4](https://github.com/Cadiocto/Haiku-GPU/commit/3fca18f4de6bea806373979363118707c1864586)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-A · Проверка №122 и сборка полного EGL
 
 Дерево 6f8274c2 проверено. Следом проверить первый сбой или ELF в native-mesa. Параллельно реализуется отдельный сеанс для app_server.

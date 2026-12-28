@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Exercise the real render service, transaction, driver and user API on a model.
+set -euo pipefail
+ulimit -c 0
+cd "$(dirname "$0")/../.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+base=experiments/run002
+h=tests/run002-vtd-native
+m=tests/run002-m2
+t=tests/run002-tl18
+cxx=("${CXX:-g++}" -DN150_DESKTOP_SESSION -I"$t" -std=c++17 -O1 -Wall -Wextra -Werror -pthread -fsanitize=undefined
+    -fno-sanitize-recover=all -I"$work/headers/private/kernel" -I"$h" -Itests/run002-mock
+    -I"$base" -I"$base/boot" -I"$base/kernel" -I"$base/owner" -I"$base/acpi" -I"$base/pci"
+    -I"$base/render" -I"$base/app_server" -I"$m" -Itests/run002-buffer-lab -Itests/run002-tiled
+    '-DN150_TRACE_BUILD="0123456789abcdef0123456789abcdef01234567"')
+python3 -B "$t/fixture.py" "$work"
+(
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+run=$repo/experiments/run002
+t=$repo/tests/run002-panel
+cd "$work"
+bash "$repo/tests/run002-probe-stack/prepare-probe-mock.sh" "$repo"
+cp -R "$repo/src/add-ons/kernel/drivers/graphics/intel_extreme" candidate
+cp "$run"/owner/{ScanoutGate.h,NativeDisplayOwner.h,DisplayPublisher.inc,CandidateBootExercise.h,CandidateBootResult.h,CandidateSubmission.h} candidate/
+python3 -B "$t/prepare.py" "$run/owner/stage-display-candidate.sh"
+cxx=( "${CXX:-g++}" -std=c++17 -pthread -O1 -g -Wall -Wextra -Werror
+    -fsanitize=undefined -fno-sanitize-recover=all -fstack-usage
+    -Imock -I"$repo/headers/private/graphics/intel_extreme" -I"$run" -I"$run/pci"
+    -I"$run/boot" -I"$run/owner" -I"$run/kernel" -Icandidate -I"$t" )
+cxx+=(-fPIC -fvisibility=hidden -DTL_PANEL_BRIDGE -DN150_DESKTOP_SESSION -I"$run/render")
+"${cxx[@]}" -c "$run/owner/NativeDisplayOwner.cpp" -o owner.o
+"${cxx[@]}" -c "$run/owner/NativeScanout.cpp" -o scan.o
+"${cxx[@]}" -c panel.cpp -o panel.o
+"${cxx[@]}" -shared -Wl,-Bsymbolic panel.o owner.o scan.o -o panel.so
+)
+( cd "$work" && git apply --include=headers/private/kernel/boot/n150_efi_reservations.h - ) < "$base/boot/renku-efi-inventory.patch"
+"${cxx[@]}" -DdispatchBcs=realDispatchBcs -c "$base/BcsDispatch.cpp" -o "$work/dispatch.o"
+"${cxx[@]}" -Dcreate_area=create_surface_area -Ddelete_area=delete_surface_area \
+    -include "$m/driver.h" -c "$base/kernel/NativeRenderDriver.cpp" -o "$work/driver.o"
+sources=(
+    "$base/kernel/"{NativeTranslatedDma,NativeVtdImage,NativeIdentityBackend,NativeEnginePark,Platform46d4}.cpp
+    "$base/kernel/"{CandidateBootExercise,CandidateEngineOwner,NativeVtdOwner,NativeCopySession,NativeCopyController,NativeCopyStage,NativeGpuMmio,NativeForcewake,NativeEngineTopology,NativeCachePolicy,CandidateVendorProfile}.cpp
+    "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsContext,GgttReservation,BcsPollingBinding}.cpp
+)
+"${cxx[@]}" "$work/model.cpp" "$work/client.cpp" "$base/kernel/NativeRenderService.cpp" "${sources[@]}" \
+    "$work"/{driver,dispatch}.o "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/test"
+stdbuf -oL "$work/test" "$@"

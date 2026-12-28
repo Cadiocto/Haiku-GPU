@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT
+{
+	auto& service=gN150RenderService;
+	assert(service.info.ops(B_MODULE_INIT)==B_OK);
+	connectDesktop(&service);
+	assert(panelOpen(&actual,runService,step,scenario)==B_OK);
+	uint32_t phase=0,id=0;
+	int32_t status=0;
+	assert(service.query(&phase,&status)==B_OK);
+	printf("desktop before clone phase=%u status=%d loads=%u\n",phase,status,loads);
+	assert(phase==N150_RENDER_BACKEND_BLOCKED && service.start(0)==B_NOT_ALLOWED);
+	assert(loads==1 && f.active && !panelReturned() && acquisitions==1);
+	assert(service.client(true,&id)==B_NOT_ALLOWED && !id);
+	assert(service.cloned(UINT64_MAX)==B_NOT_ALLOWED);
+	handoffDesktop();
+	assert(service.query(&phase,&status)==B_OK && phase==N150_RENDER_BACKEND_READY && !status);
+	const unsigned initial=loads;
+	desktopClient();
+	assert(loads-initial==3 && publications==loads && copies+fills==19 && !references);
+	assert(stopDisplay()==B_OK && service.info.ops(B_MODULE_UNINIT)==B_OK);
+	n150_platform_status_v2 proof{};
+	assert(c->diagnosticsV2(&proof)==B_OK);
+	assert(!proof.firstFailure && !proof.cleanupStatus && proof.v1.picture==3);
+	assert(proof.dmaTransition==N150_DMA_RESTORED && !f.active && f.released);
+	assert(!f.dataLive && !f.slLive && panelReturned() && ggttSet==7 && ggttClear==7);
+	puts("PASS Desktop model handoff canary=1 client=3 BLTs=18 returned=7 VT-d=restored");
+	return true;
+}
+const auto rc=B_BAD_VALUE;

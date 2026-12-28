@@ -4,7 +4,11 @@
 #include <module.h>
 #include "RenderAbi.h"
 
+#ifdef N150_DESKTOP_SESSION
+#define RENKU_N150_RENDER_SERVICE "generic/n150_offscreen_review/render_service/v4"
+#else
 #define RENKU_N150_RENDER_SERVICE "generic/n150_offscreen_review/render_service/v3"
+#endif
 struct n150_render_service_info {
 	module_info info;
 	status_t (*execute)(uint64_t client,const n150_render_blt* request,
@@ -13,6 +17,14 @@ struct n150_render_service_info {
 	status_t (*reference)(bool opening)=nullptr;
 	status_t (*executeBatch)(uint64_t client,const n150_render_batch* request,
 		const void* source,void* destination)=nullptr;
+#ifdef N150_DESKTOP_SESSION
+	// Only the display publisher owns the session. File descriptors hold
+	// revocable client IDs, never the device or a second epoch.
+	status_t (*start)(uint64_t publisher);
+	status_t (*cloned)(uint64_t publisher);
+	status_t (*stop)(uint64_t publisher);
+	status_t (*client)(bool opening,uint32_t* serial);
+#endif
 };
 extern n150_render_service_info gN150RenderService;
 #endif
