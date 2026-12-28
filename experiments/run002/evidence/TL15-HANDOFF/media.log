@@ -1,0 +1,8 @@
+experiments/run002/media/Run002PresentWindow.h: OK
+experiments/run002/media/present-window.patch: OK
+tests/run002_video_consumer.cpp: OK
+tests/run002_present_window.cpp: OK
+original
+==19==LeakSanitizer has encountered a fatal error.
+==19==HINT: For debugging, try setting environment variable LSAN_OPTIONS=verbosity=1:log_threads=1
+==19==HINT: LeakSanitizer does not work under ptrace (strace, gdb, etc)
