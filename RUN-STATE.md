@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AX · Анализ времени показа, задержек и перекрытий
+
+Для локального повтора использовать tests/run002-tl17/metrics-test.py. Live №120 проверяет упаковку AO. Следующая проверка нативного транспорта YUV.
+
+[Материалы](experiments/run002/evidence/TL17-AX/) · [Родитель f6aa315b](https://github.com/Cadiocto/Haiku-GPU/commit/f6aa315bc24fdad4afd9e382afeb1e5df78d58bc)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AW · Закрепление двух кадров и исправление сборки BufferLab
 
 Live №120 на AO. Повтор локальной квалификации через bash experiments/run002/run-host-tests.sh и bash experiments/run002/run-bcs0-host-tests.sh. Следующая проверка tests/run002-tl17/metrics-test.py.

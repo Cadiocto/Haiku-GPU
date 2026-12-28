@@ -1,0 +1,4 @@
+app_server TL16 batches=120 return_us=650219 main_cpu_total_us=100 mode_us=20000 wake_to_return_us=60/16563/16563/16563 damage_n=120 damage_to_return95_us=16564 gap95_us=16564 work_us=6360 wait_us=643739 retrace=40 timeout=40 other=40 over=0 long_gaps=0
+app_server TL16 queue_total ioctl=0 blt=0 verified_px=0 cpu_px=0 failed=0 upload_B=0 read_B=0 reused_B=0 scrolls=0 cached_px=0 cpu_scroll_px=0 dropped_scrolls=0
+app_server TL16 batches=120 return_us=1316939 main_cpu_total_us=100 mode_us=16667 wake_to_return_us=60/16563/16563/16563 damage_n=120 damage_to_return95_us=16564 gap95_us=16564 work_us=6360 wait_us=660240 retrace=40 timeout=40 other=40 over=0 long_gaps=0
+app_server TL16 queue_total ioctl=0 blt=0 verified_px=0 cpu_px=0 failed=0 upload_B=0 read_B=0 reused_B=0 scrolls=0 cached_px=0 cpu_scroll_px=0 dropped_scrolls=0

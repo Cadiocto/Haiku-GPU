@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AX · Анализ времени показа, задержек и перекрытий
+
+Linux x86_64. TL17_DUMP_BATCHES=1 bash tests/run002-m2-desktop/check.sh "$PINNED_OS" и python3 -B tests/run002-tl17/metrics-test.py --app-log "$LOG", rc 0. Распознаны 240 возвратов, 4410 кадров из сохранённого прогона AN и 4 модельные пары CPU/GPU, 28 противоречий отклонены.
+
+[Материалы](experiments/run002/evidence/TL17-AX/) · [Родитель f6aa315b](https://github.com/Cadiocto/Haiku-GPU/commit/f6aa315bc24fdad4afd9e382afeb1e5df78d58bc)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AW · Закрепление двух кадров и исправление сборки BufferLab
 
 Linux x86_64. ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-frame-native/check.sh, rc 0. 30 случаев, 4517 страниц и 19 дополнительных, 3 и 4 уровня VT-d, без переключений. bash experiments/run002/integration/check-host.sh проверил 17 объектов, rc 0. Full Host остановился на отсутствии заголовка в BufferLab, rc 1. После исправления bash tests/run002-buffer-lab/check.sh дал rc 0. Повтор полного набора в работе.

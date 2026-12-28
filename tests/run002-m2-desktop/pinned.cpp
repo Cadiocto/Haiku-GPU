@@ -6,6 +6,7 @@
 #include <cassert>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -100,6 +101,8 @@ int main()
 		assert(lines[k].find("damage_n=120")!=std::string::npos);
 		assert(lines[k+1].find("TL16 queue_total ioctl=0 blt=0")!=std::string::npos);
 	}
+	if (std::getenv("TL17_DUMP_BATCHES"))
+		for (const auto& line : lines) std::fputs(line.c_str(), stdout);
 	puts("PASS pinned Compositor::_Run, _WaitForFrame, ReportDesktopTraffic, "
 		"240 fixture frames, two mode samples, 160 deferred presents, 80 direct updates");
 }

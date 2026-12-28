@@ -1,0 +1,4 @@
+PASS staged app_server fixture, 2 x 120 returns, no panel claim, old queue accepted, 8 rejected
+PASS HOST_RAM validated TL17-AN, 21 runs, 4410 frames, 285 drops, 7 pauses, 7 injected stalls
+HOST_RAM h264_8 round 0 {"decode_convert_cpu_pct": 25.9202, "dropped": 9, "elapsed_us": 8155837, "frames": 240, "injected_stalls": 0, "pauses": [{"duration_us": 120087, "frame": 45}], "projected_pcm_abs_us": {"n": 231, "p50": 235, "p95": 932, "p99": 5156, "worst": 17597}, "ram_gaps_us": {"n": 230, "p50": 33016, "p95": 34511, "p99": 152974, "worst": 217139}, "round": 0, "shown_ram": 231, "track": "h264_8"}
+PASS MODEL 4 codec pairs, 24/60 cadence, 1 missed latch, 1 drop, 3 late repeats, 1/26 fallback, 20 rejected
