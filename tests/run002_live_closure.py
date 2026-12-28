@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """TL06 minimum Live. Host fixtures only, no guest execution or mounts."""
+from contextlib import redirect_stdout
+import io
 from pathlib import Path
 import runpy
 import sys
@@ -16,6 +18,101 @@ audit = runpy.run_path(str(BOOT / 'check-live-closure.py'))
 Tree = audit['Tree']
 Image = audit['Image']
 active_packages = audit['active_packages']
+
+
+class LicenseOverlay(unittest.TestCase):
+    path = 'data/licenses/ISC'
+
+    def add(self, tree, name='haiku', data=b'License text\n', meta=None,
+            path=None, version=None):
+        version = version or ('0.17.5-2' if name == 'libass' else 'test-1')
+        path = path or self.path
+
+        class Package:
+            entries = {path: {**({13: data} if data is not None else {}), **(meta or {})}}
+
+            def file(self, member):
+                if member == '.PackageInfo':
+                    return f'name {name}\nversion {version}\n'.encode()
+                return data
+
+        tree.add(f'{name}-{version}-x86_64.hpkg', Package(), None)
+
+    def test_allowed_pair_both_orders_and_content_audit(self):
+        for pair in (('haiku', 'libass'), ('libass', 'haiku')):
+            for data, result in ((b'License text\n', 'SAME'), (b'Other text\n', 'DIFFERENT')):
+                with self.subTest(pair=pair, result=result):
+                    tree = Tree()
+                    with redirect_stdout(io.StringIO()) as output:
+                        self.add(tree, pair[0])
+                        self.add(tree, pair[1], data)
+                    self.assertIn('ISC_OVERLAY=' + result, output.getvalue())
+                    self.assertIn(audit['sha'](data), output.getvalue())
+                    self.assertIn(audit['sha'](b'License text\n'), output.getvalue())
+                    self.assertEqual(tree.files, {self.path: 0o644})
+                    self.assertFalse(tree.images)
+
+    def test_preserve_both_packages_and_require_both_notices(self):
+        for first, last in (('haiku', 'libass'), ('libass', 'haiku')):
+            tree = Tree()
+            self.add(tree, first, b'first\r\n')
+            with self.assertRaisesRegex(ValueError, 'missing ISC notice'):
+                tree.verify_notices()
+            self.add(tree, last, b'last\n')
+            with tempfile.TemporaryDirectory() as work:
+                out = Path(work) / 'notices'
+                tree.verify_notices(out)
+                self.assertEqual((out / ('ISC.' + first)).read_bytes(), b'first\r\n')
+                self.assertEqual((out / ('ISC.' + last)).read_bytes(), b'last\n')
+                with self.assertRaises(FileExistsError):
+                    tree.verify_notices(out)
+
+    def test_invalid_isc_members_both_orders(self):
+        for bad in ({1: 1}, {1: 2, 14: '/boot/system/bin/sh'}, {14: 'ISC'},
+                    {2: 0o755}, {2: 0o666}, {2: 0o4644}, {13: b''}, {13: b'  \n'},
+                    {13: b'\x7fELF'}, {13: b'\0'}, {13: b'\xff'},
+                    {13: b'#! /bin/sh\n'}, {13: b'x' * 65537}):
+            for first in (True, False):
+                with self.subTest(case=list(bad), first=first), self.assertRaises(ValueError):
+                    tree = Tree()
+                    self.add(tree, 'haiku', bad.get(13, b'x') if first else b'x',
+                             bad if first else None)
+                    self.add(tree, 'libass', b'x' if first else bad.get(13, b'x'),
+                             None if first else bad)
+
+    def test_missing_data_or_third_owner(self):
+        for who in ('haiku', 'libass'):
+            with self.assertRaises(ValueError):
+                self.add(Tree(), who, data=None)
+        tree = Tree()
+        self.add(tree)
+        self.add(tree, 'libass')
+        with self.assertRaisesRegex(ValueError, 'ambiguous overlay'):
+            self.add(tree, 'another')
+
+    def test_overlay_scope(self):
+        for who, version in (('other', None), ('libass', '0.17.5-3')):
+            tree = Tree()
+            self.add(tree)
+            with self.assertRaises(ValueError):
+                self.add(tree, who, version=version)
+        for path in ('data/licenses/ISC.more', 'lib/ISC', 'lib/libfoo.so',
+                     'apps/MediaPlayerHelper', 'data/launch/system', 'bin/n150-report'):
+            tree = Tree()
+            self.add(tree, path=path)
+            with self.assertRaisesRegex(ValueError, 'ambiguous overlay'):
+                self.add(tree, 'libass', path=path)
+
+    def test_isc_conflicting_path_components(self):
+        for path in ('data', 'data/licenses', self.path + '/child'):
+            for first in (True, False):
+                tree = Tree()
+                with self.subTest(path=path, first=first), self.assertRaises(ValueError):
+                    if first:
+                        self.add(tree)
+                    self.add(tree, 'other', meta={1: 2, 14: 'bin'}, path=path)
+                    if not first:
+                        self.add(tree)
 
 
 class Closure(unittest.TestCase):

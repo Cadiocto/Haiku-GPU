@@ -7,6 +7,7 @@ Static checks for the pinned x86_64 minimum layout. See RenkuOS/Source
 elf_load_image,elf}.cpp and data/system/boot/SetupEnvironment. Extra package
 states, deployment overlays or unmodelled loader inputs require review.
 """
+import argparse
 from dataclasses import dataclass, field
 import mmap
 import os
@@ -163,15 +164,58 @@ def read_image(data, path, temp):
     return image
 
 
+ISC = 'data/licenses/ISC'
+
+
 class Tree:
     def __init__(self):
         self.files = {}
+        self.file_owner = {}
+        self.isc = None
+        self.notices = {}
         self.links = {}
         self.packages = set()
         self.images = {}
         self.config = {}
         self.kernel_count = 0
         self.development_alias = None
+
+    def record_isc(self, package_name, key, meta, package):
+        # The two package-specific copyright notices may differ. Neither
+        # can act as a provider, boot script, directory or executable.
+        require(meta.get(1, 0) == 0 and meta.get(2, 0o644) == 0o644
+                and 13 in meta and 14 not in meta, 'invalid ISC member ' + key)
+        data = package.file(ISC)
+        require(0 < len(data) <= 65536 and not data.startswith(b'#!')
+                and data.strip() and all(c.isprintable() or c in '\t\r\n'
+                                         for c in data.decode('utf-8')),
+                'invalid ISC text ' + key)
+        digest = sha(data)
+        print('ISC_MEMBER=' + key, 'SHA256=' + digest, 'PATH=' + ISC,
+              'TYPE=file MODE=0644 BYTES=' + str(len(data)))
+        if self.isc is not None:
+            prior_name, owner, previous = self.isc
+            require({prior_name, package_name} == {'haiku', 'libass'}
+                    and 'libass-0.17.5-2-x86_64.hpkg' in (owner, key),
+                    'ambiguous overlay ' + ISC + ' ' + owner + ' ' + key)
+            print('ISC_OVERLAY=' + ('SAME' if previous == digest else 'DIFFERENT'),
+                  owner, previous, key, digest)
+        else:
+            self.isc = (package_name, key, digest)
+        self.notices[package_name] = data
+        return len(self.notices) == 2
+
+    def verify_notices(self, output=None):
+        # The FFmpeg Live includes both notices in separate HPKGs, even
+        # though packagefs can only expose one file at their shared path.
+        require(self.notices.keys() == {'haiku', 'libass'}, 'missing ISC notice')
+        if output is not None:
+            output.mkdir()
+            for owner, data in self.notices.items():
+                target = output / ('ISC.' + owner)
+                with target.open('xb') as f:
+                    f.write(data)
+                require(target.read_bytes() == data, 'ISC copy differs ' + owner)
 
     def add(self, key, package, temp):
         info = package.file('.PackageInfo').decode()
@@ -187,6 +231,11 @@ class Tree:
             original = name
             kind = meta.get(1, 0)
             require(kind in (0, 1, 2), 'unknown HPKG file type')
+            require(not name.startswith(ISC + '/')
+                    and (name not in ('data', 'data/licenses') or kind == 1),
+                    'invalid license path ' + name)
+            if name == ISC and self.record_isc(package_name, key, meta, package):
+                continue
             if kind == 1:
                 continue
             if name in self.files:
@@ -197,10 +246,12 @@ class Tree:
                 elif name in ('.PackageInfo', 'data/licenses/Zlib', 'documentation/info/dir'):
                     continue
                 else:
-                    raise ValueError('ambiguous overlay ' + name)
+                    raise ValueError('ambiguous overlay ' + name + ' '
+                                     + self.file_owner.get(name, '?') + ' ' + key)
             require(not name.startswith(('settings/launch/', 'settings/user_launch/', 'settings/packages/')),
                     'package startup override ' + name)
             self.files[name] = meta.get(2, 0o644)
+            self.file_owner[name] = key
             if kind == 2:
                 require(not name.startswith(('data/launch/', 'data/user_launch/', 'boot/first-login/')),
                         'symlinked launch configuration ' + name)
@@ -374,7 +425,7 @@ def verify_boot(tree, script, capture):
     return errors
 
 
-def audit(raw, capture):
+def audit(raw, capture, notices=None):
     print('ISO_SHA256=' + sha(raw))
     bfs = BFS(raw)
     active, script = inspect_bfs(bfs)
@@ -389,6 +440,7 @@ def audit(raw, capture):
              'freetype', 'harfbuzz', 'bash', 'coreutils'} <= tree.packages,
             'incomplete active minimum desktop packages')
     require('ffmpeg6' in tree.packages, 'no active FFmpeg runtime')
+    tree.verify_notices(notices)
     for member in ('apps/MediaPlayer', 'servers/media_server', 'servers/media_addon_server',
                    'add-ons/media/mixer.media_addon', 'add-ons/media/plugins/ffmpeg'):
         require(member in tree.images, 'missing media ELF ' + member)
@@ -425,10 +477,14 @@ def audit(raw, capture):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('iso', type=Path)
+    parser.add_argument('--notices', type=Path, help='extract both originals to a new directory')
+    args = parser.parse_args()
     capture = Path(__file__).resolve().parents[1] / 'kernel/live-capture-bcs0.sh'
     try:
-        with Path(sys.argv[1]).open('rb') as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as raw:
-            audit(raw, capture.read_bytes())
+        with args.iso.open('rb') as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as raw:
+            audit(raw, capture.read_bytes(), args.notices)
     except ValueError as error:
         print('RUNTIME_CLOSURE=FAIL', error)
         sys.exit(2)

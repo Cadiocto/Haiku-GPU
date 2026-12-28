@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AO · Сверка двух уведомлений ISC в Live
+
+№119 остановился на втором data/licenses/ISC. На Debian 13 x86_64 до исправления получены четыре ошибки, rc=1. После исправления python3 -B tests/run002_live_closure.py -b прошёл 18/18, rc=0. Повтор live-inputs.py с os-parts и renku-media прошёл, rc=0. Сверяем тип, режим, текст и SHA каждого из двух HPKG. Добавлено извлечение обоих текстов через --notices. Точные команды и журналы в TL17-AO.
+
+[Материалы](experiments/run002/evidence/TL17-AO/) · [Родитель abb2f3c9](https://github.com/Cadiocto/Haiku-GPU/commit/abb2f3c9f962850b7223fbffdf7f85ff12dff4ed)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17 NEXT · Передача исполнителю
 
 Восстановлен срез после [TL17-AN](https://github.com/Cadiocto/Haiku-GPU/commit/2d957aadefbbe428186b747d90102951a28324cc) и сверки Xvfb №8. Технический тимлид проверил совпадение полного дерева из 1941 файла. Debian 13 amd64, GCC 14.2.0. В отдельной копии восстановлены 43a09ab4 для git archive и 6ad37a38 для CP35. Прежний отказ rc=2 при отсутствии .git устранён в автономном стенде без правки исходных тестов. Выполнены `bash experiments/run002/run-bcs0-host-tests.sh›, `bash experiments/run002/run-host-tests.sh› и `CP35_REFERENCE_KIT="$KIT35" bash experiments/run002/review/replay-cp35.sh›. Коды 0/0/0. Прямые проверки прокрутки, RCS DMA, окна GGTT, обмена Mesa и медиапути описаны в протоколе.

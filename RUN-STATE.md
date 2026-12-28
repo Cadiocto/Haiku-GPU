@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AO · Сверка двух уведомлений ISC в Live
+
+После push проверить новый запуск по SHA, командой gh run list -R Cadiocto/Haiku-GPU --branch fix/intel-extreme-n150. В BCS0-ESP-VERIFY.log сверить ISC_MEMBER и RUNTIME_CLOSURE. Параллельно готовить профиль единого владельца в NativeRenderService.cpp.
+
+[Материалы](experiments/run002/evidence/TL17-AO/) · [Родитель abb2f3c9](https://github.com/Cadiocto/Haiku-GPU/commit/abb2f3c9f962850b7223fbffdf7f85ff12dff4ed)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17 NEXT · Передача исполнителю
 
 Возобновить с вершины fix/intel-extreme-n150. Первый шаг из корня проекта в чистой копии — `git apply --check experiments/run002/evidence/TL17-NEXT/isc/TL17-LIVE119-ISC.patch›. Проверить и интегрировать исправление упаковки, повторить `python3 -B tests/run002_live_closure.py -b› и довести новый Live до конца. Параллельно обеспечить реальный старт и удержание n150_render, полноразмерные поверхности в app_server, RCS0/Iris и VCS/Media Kit.

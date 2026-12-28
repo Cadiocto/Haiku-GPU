@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AO · Сверка двух уведомлений ISC в Live
+
+Host 18/18 и staging входов PASS. Нативная сборка, HPKG, ESP и QEMU на новом коде ожидаются. Физический Live не запускался. Установленная RC2 сохранена.
+
+[Материалы](evidence/TL17-AO/) · [Родитель abb2f3c9](https://github.com/Cadiocto/Haiku-GPU/commit/abb2f3c9f962850b7223fbffdf7f85ff12dff4ed)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17 NEXT · Передача исполнителю
 
 | Проверка | Решение тимлида |
