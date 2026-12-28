@@ -30,7 +30,11 @@ Event submit(void*,const Job& job,Ticket& out) {
 	complete=false;
 	return Event::Queued;
 }
-Event observe(void*,const Ticket& in,int64_t,Ticket& out) {
+int64_t now=1000,limit;
+bool resetActive;
+Event observe(void*,const Ticket& in,int64_t until,Ticket& out) {
+	limit=until;
+	if (until>0) now+=50;
 	if (!complete) return Event::Pending;
 	out=in;
 	if (stale) ++out.generation;
@@ -174,6 +178,27 @@ int main() {
 	Param p{ctx.id,0,9,0};
 	assert(run(GetParam,p)==B_OK && p.value==vm.id && run(VmDestroy,vm)==B_BUSY);
 	assert(run(SetParam,p)==B_OK);
+	Timestamp stamp{0x2358,77};
+	assert(run(RenderTime,stamp)==B_BAD_VALUE && stamp.ticks==77);
+	stamp.selector=0x2359;
+	assert(run(RenderTime,stamp)==B_NOT_SUPPORTED);
+	provider.timestamp=[](void*,uint64_t g,uint64_t& ticks) {
+		assert(g==7);
+		ticks=UINT64_C(0x300001234);
+		return true;
+	};
+	assert(run(RenderTime,stamp)==B_OK && stamp.ticks==UINT64_C(0x300001234));
+	ResetStats stats{ctx.id,0,{},0};
+	assert(run(Stats,stats)==B_NOT_SUPPORTED);
+	provider.resetStats=[](void*,uint64_t g,uint32_t c,ResetCounts& out) {
+		assert(g==7 && c);
+		out={2,unsigned(resetActive),0};
+		return true;
+	};
+	assert(run(Stats,stats)==B_OK && stats.counters.total==2 && !stats.counters.active);
+	stats.flags=1;
+	assert(run(Stats,stats)==B_BAD_VALUE);
+	stats.flags=0;
 	Gem a{4095,0,0},b{4097,0,0};
 	copyFault=&a;
 	assert(run(Create,a)==B_BAD_DATA && !areas[0]);
@@ -222,11 +247,31 @@ int main() {
 	signal.flags=1;
 	assert(run(Exec,exec)==B_BUSY && !submitted);
 	signal.flags=2;
+	Pair readBusy{a.handle,0},writeBusy{b.handle,0};
+	Timeout waitObject{a.handle,1,0};
+	assert(run(GemWait,waitObject)==B_BAD_VALUE);
+	waitObject.flags=0;
+	assert(run(GemWait,waitObject)==B_OK);
+	assert(run(GemBusy,readBusy)==B_OK && !readBusy.flags);
 	n150_gl::RcsFrames frames;
 	assert(frames.begin(receipt));
 	for (unsigned i=1;i<=32;++i) {
 		exec.context=(i&1) ? legacy.id:ctx.id;
 		assert(run(Exec,exec)==B_OK);
+		assert(run(GemBusy,readBusy)==B_OK && readBusy.flags==0x10000);
+		assert(run(GemBusy,writeBusy)==B_OK && writeBusy.flags==0x10001);
+		waitObject.relativeNs=0;
+		assert(run(GemWait,waitObject)==-ETIME && !limit);
+		waitObject.relativeNs=80;
+		if (i==1) {
+			assert(run(GemWait,waitObject)==B_NOT_SUPPORTED);
+			provider.clockNs=[](void*) { return now; };
+		}
+		assert(run(GemWait,waitObject)==-ETIME && waitObject.relativeNs==30 && limit==now+30);
+		waitObject.relativeNs=INT64_MAX;
+		assert(run(GemWait,waitObject)==-ETIME && limit==INT64_MAX);
+		waitObject.relativeNs=-1;
+		assert(run(GemWait,waitObject)==-ETIME && limit==INT64_MAX);
 		assert(run(Query,receipt)==B_OK && receipt.submitted==i && receipt.completed==i-1);
 		assert(run(Wait,w)==-ETIME && NativeRcsFile::release(file)==B_BUSY);
 		assert(run(Exec,exec)==B_BUSY && run(Write,t)==B_BUSY);
@@ -234,6 +279,34 @@ int main() {
 		assert(receipt.openGeneration==9 && !receipt.submitted && !receipt.completed);
 		complete=true;
 		if (i==32) {
+			for (unsigned caseNo=0;caseNo<2;++caseNo) {
+				const auto branch=fork();
+				assert(branch>=0);
+				if (!branch) {
+					complete=false;
+					if (!caseNo) {
+						resetActive=true;
+						assert(run(Stats,stats)==B_OK && stats.counters.active);
+						assert(NativeRcsFile::release(file)==B_BUSY);
+						_exit(0);
+					}
+					const Pair saved=fence;
+					assert(run(SyncDestroy,fence)==B_OK);
+					fence={};
+					assert(run(SyncCreate,fence)==B_OK && fence.id!=saved.id);
+					Pair early{a.handle,0};
+					assert(run(Close,early)==B_OK && run(Close,early)==B_BAD_VALUE);
+					assert(run(GemBusy,readBusy)==B_BAD_VALUE && areas[0]);
+					complete=true;
+					waitObject={b.handle,0,100};
+					assert(run(GemWait,waitObject)==B_OK && waitObject.relativeNs==50);
+					assert(!areas[0] && run(Wait,w)==-ETIME);
+					assert(NativeRcsFile::release(file)==B_OK);
+					_exit(0);
+				}
+				int rc=0;
+				assert(waitpid(branch,&rc,0)==branch && WIFEXITED(rc) && !WEXITSTATUS(rc));
+			}
 			const auto child=fork();
 			assert(child>=0);
 			if (!child) {
@@ -245,6 +318,7 @@ int main() {
 			assert(waitpid(child,&st,0)==child && WIFEXITED(st) && !WEXITSTATUS(st));
 		}
 		assert(run(Wait,w)==B_OK && run(Query,receipt)==B_OK && receipt.completed==i);
+		assert(run(GemBusy,writeBusy)==B_OK && !writeBusy.flags);
 		assert(frames.accept(receipt));
 	}
 	assert(frames.end() && frames.frames()==32);
@@ -260,5 +334,5 @@ int main() {
 	assert(run(Query,receipt)==B_NOT_ALLOWED);
 	assert(NativeRcsFile::release(file)==B_OK && NativeRcsFile::release(other)==B_OK);
 	for (auto* ptr:areas) assert(!ptr);
-	printf("PASS RCS file %zu bytes off stack, device, topology, 39-bit VM, legacy Iris and context chain, GEM, CPU map, EXECBUFFER2, syncobj, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN\n",sizeof(NativeRcsFile));
+	printf("PASS RCS file %zu bytes off stack, device, topology, 39-bit VM, legacy Iris and context chain, GEM, CPU map, EXECBUFFER2, syncobj, GEM_WAIT, BUSY, timestamp, reset, deferred close, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN\n",sizeof(NativeRcsFile));
 }

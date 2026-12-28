@@ -37,3 +37,10 @@ static_assert(I915_PARAM_CS_TIMESTAMP_FREQUENCY==51 && I915_PARAM_HAS_CONTEXT_IS
 	&& I915_PARAM_MMAP_GTT_VERSION==40 && I915_CONTEXT_PARAM_PRIORITY==6
 	&& I915_CONTEXT_PARAM_RECOVERABLE==8 && I915_CONTEXT_PARAM_GTT_SIZE==3);
 static_assert(I915_CONTEXT_PARAM_VM==9 && I915_PARAM_HAS_EXEC_SOFTPIN==37);
+static_assert(GemBusy==DRM_IOCTL_I915_GEM_BUSY && GemWait==DRM_IOCTL_I915_GEM_WAIT
+	&& Stats==DRM_IOCTL_I915_GET_RESET_STATS && RenderTime==DRM_IOCTL_I915_REG_READ);
+static_assert(sizeof(Timeout)==sizeof(drm_i915_gem_wait) && sizeof(Pair)==sizeof(drm_i915_gem_busy)
+	&& sizeof(ResetStats)==sizeof(drm_i915_reset_stats) && sizeof(Timestamp)==sizeof(drm_i915_reg_read)
+	&& offsetof(ResetStats,counters)==offsetof(drm_i915_reset_stats,reset_count)
+	&& offsetof(Timeout,relativeNs)==offsetof(drm_i915_gem_wait,timeout_ns)
+	&& (0x2358|I915_REG_READ_8B_WA)==0x2359);

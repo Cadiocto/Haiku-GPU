@@ -72,6 +72,25 @@ public:
 	bool retained() const { return fOpen || fLost || fPin || fSelected; }
 	bool failed() const { return fLost; }
 
+	// i915_gem_read_render_timestamp() asks for 0x2358|1 on Gen12.
+	// Keep the BAR offset private. The timestamp is never a completion.
+	bool timestamp(uint64_t e,uint64_t& ticks) {
+		if (!current(e) || fParked || !start(false)) return false;
+		bool ok=healthy();
+		uint32_t lo=0,hi=0;
+		bool stable=false;
+		for (unsigned i=0;ok && i<3;++i) {
+			hi=read(0x35c);
+			lo=read(0x358);
+			if (hi!=UINT32_MAX && hi==read(0x35c)) { stable=true; break; }
+			ok=held() && healthy();
+		}
+		ok=ok && stable && healthy();
+		if (!end() || !ok) return lost();
+		ticks=(uint64_t(hi)<<32)|lo;
+		return true;
+	}
+
 	RcsPlatformLease lease() {
 		if (!fOpen || fLost) return {};
 		return {this,fOwner.regs,

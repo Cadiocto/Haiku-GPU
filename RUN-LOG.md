@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-V · Синхронизация и срок жизни GEM
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh $I/libdrm/include/drm $T/iris-ref и bash tests/run002-rcs-owner/check.sh rc=0. Устранено преждевременное освобождение при GEM_CLOSE и SYNCOBJ_DESTROY. Сборка №125 запущена на 9e6e5df4, остаётся в работе.
+
+База [06311c25](https://github.com/Cadiocto/Haiku-GPU/commit/06311c25660e1fa6a5c93c7d2382f3fb7dcd67cd), дерево `d825b89b90c929395e6d0a88737d011c9d3b7450`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-U · Проверка дескрипторов EGL и Iris
 
 KHRONOS_HEADERS=$H/khronos bash tests/run002-iris/check.sh $I/libdrm/include/drm $T/iris-ref/mesa rc=0, полный комплект из четырёх исходников по mesa.git. Отдельно KIT_EGL_ONLY=1 с исходной сокращённой копией, rc=0. ASan+UBSan check-file.sh и N150_NATIVE_MESA=1 test_private_mesa.py rc=0.

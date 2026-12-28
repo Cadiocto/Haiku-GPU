@@ -21,6 +21,7 @@ enum : uint32_t {
 	VersionOp=0xc0406400,GetCap=0xc010640c,GetI915=0xc0106446,QueryI915=0xc0106479,
 	ApertureOp=0x80106463,SetDomain=0x400c645f,SetCaching=0x4008646f,
 	Advise=0xc00c6466,Signal=0xc01064c5,
+	GemBusy=0xc0086457,GemWait=0xc010646c,RenderTime=0xc0106471,Stats=0xc0186472,
 	Create=0xc010645b,Read=0x4020645c,Write=0x4020645d,MmapOffset=0xc0206464,
 	ContextCreate=0xc008646d,ContextExt=0xc010646d,ContextDestroy=0x4008646e,
 	SetParam=0xc0186475,GetParam=0xc0186474,VmCreate=0xc010647a,VmDestroy=0x4010647b,
@@ -51,6 +52,10 @@ struct Engines {
 struct Aperture { uint64_t size,available; };
 struct Domain { uint32_t handle,reads,write; };
 struct Advice { uint32_t handle,advice,retained; };
+struct Timeout { uint32_t handle,flags; int64_t relativeNs; };
+struct Timestamp { uint64_t selector,ticks; };
+struct ResetCounts { uint32_t total,active,pending; };
+struct ResetStats { uint32_t context,flags; ResetCounts counters; uint32_t pad; };
 // Supplied from the qualified device, not synthesized from the PCI ID.
 // Gen12 LP reports one slice with at most six dual subslices.
 struct Hardware {
@@ -108,6 +113,11 @@ struct RcsFileProvider {
 	rcs_file::Event (*submit)(void*,const rcs_file::Job&,rcs_file::Ticket&);
 	rcs_file::Event (*observe)(void*,const rcs_file::Ticket&,int64_t absoluteNs,
 		rcs_file::Ticket&);
+	// Optional fixed-function observations. No register selector is ever
+	// forwarded, and an unavailable observation must not yield a fake zero.
+	bool (*timestamp)(void*,uint64_t generation,uint64_t& ticks)=nullptr;
+	bool (*resetStats)(void*,uint64_t generation,uint32_t context,rcs_file::ResetCounts&)=nullptr;
+	int64_t (*clockNs)(void*)=nullptr; // monotonic, same origin as observe
 };
 
 // Caller holds the session mutex, also for close and teardown. At most
@@ -170,6 +180,7 @@ private:
 		void* cpu=nullptr;
 		area_id area=-1,view=-1;
 		void* address=nullptr;
+		bool closing=false;
 	};
 	struct Context { uint32_t id=0,vm=0; };
 	struct Sync { uint32_t id=0; bool signaled=false; };
@@ -209,8 +220,15 @@ private:
 		if (result!=Event::Completed || done.generation!=fPending.generation
 			|| done.sequence!=fPending.sequence || done.cookie!=fPending.cookie
 			|| !ready()) { fLost=true; return false; }
-		for (unsigned i=0;i<fFenceCount;++i)
-			if (fFences[i].flags==2) find(fSync,fFences[i].id)->signaled=true;
+		// Iris may close a handle immediately after submission. File-local
+		// names never repeat. The kernel retains referenced storage until
+		// the provider has evicted the job and copied back writable data.
+		for (auto& b:fBo) if (b.closing && drop(b)!=B_OK) { fLost=true; return false; }
+		for (unsigned i=0;i<fFenceCount;++i) {
+			auto* fence=find(fSync,fFences[i].id);
+			if (fence && fFences[i].flags==2) fence->signaled=true;
+		}
+		fBindingCount=fFenceCount=0;
 		fCompleted=done.sequence;
 		fPending={};
 		return true;
@@ -289,12 +307,44 @@ private:
 			}
 			if (pass || !fPending.cookie || !progress(req.until)) break;
 		}
-		if (fLost) return B_BAD_DATA;
+		return fLost ? B_BAD_DATA:expired();
+	}
+	static status_t expired() {
 #ifdef B_FROM_POSIX_ERROR
 		return B_FROM_POSIX_ERROR(ETIME);
 #else
 		return -ETIME;
 #endif
+	}
+	uint32_t busy(uint32_t handle) const {
+		if (fPending.cookie) for (unsigned i=0;i<fBindingCount;++i)
+			if (fBindings[i].handle==handle)
+				return (1u<<16)|unsigned(fBindings[i].writable);
+		return 0;
+	}
+	status_t waitObject(void* user) {
+		rcs_file::Timeout t{};
+		if (!load(t,user) || !t.handle || t.flags) return B_BAD_VALUE;
+		const auto* b=find(fBo,t.handle);
+		if (!b || b->closing) return B_BAD_VALUE;
+		if (!busy(t.handle)) return reply(user,t);
+		int64_t before=0,limit=0;
+		if (t.relativeNs<0) limit=INT64_MAX;
+		if (t.relativeNs>0) {
+			if (!fEngine->clockNs) return B_NOT_SUPPORTED;
+			before=fEngine->clockNs(fEngine->cookie);
+			if (before<0) return B_BAD_DATA;
+			limit=t.relativeNs>INT64_MAX-before ? INT64_MAX:before+t.relativeNs;
+		}
+		const bool done=progress(limit);
+		if (fLost || !ready()) return B_BAD_DATA;
+		if (t.relativeNs>0) {
+			const auto after=fEngine->clockNs(fEngine->cookie);
+			if (after<before) return B_BAD_DATA;
+			t.relativeNs=after>=limit ? 0:limit-after;
+		}
+		const auto rc=reply(user,t);
+		return rc!=B_OK || done ? rc:expired();
 	}
 	status_t exec(void* user) {
 		using namespace rcs_file;
@@ -343,6 +393,7 @@ private:
 		fPending=ticket;
 		fSubmitted=job.sequence;
 		fFenceCount=req.fences;
+		fBindingCount=req.count;
 		for (unsigned i=0;i<fFenceCount;++i)
 			if (fFences[i].flags==2) find(fSync,fFences[i].id)->signaled=false;
 		return B_OK;
@@ -477,13 +528,42 @@ private:
 		if (op==Info || op==VersionOp || op==GetCap || op==ApertureOp
 			|| op==QueryI915 || op==GetI915) return info(op,user);
 		if (op==Wait) return wait(user);
+		if (op==GemWait) return waitObject(user);
 		const bool idle=progress(0);
 		if (fLost) return B_BAD_DATA;
 		if (op==Query) {
 			const n150_gl::RcsReceipt receipt{1,sizeof(receipt),fGeneration,fSubmitted,fCompleted,0,0};
 			return reply(user,receipt);
 		}
-		if (!idle) return B_BUSY;
+		if (op==RenderTime) {
+			Timestamp t{};
+			if (!load(t,user) || t.selector!=0x2359) return B_BAD_VALUE;
+			if (!fEngine->timestamp) return B_NOT_SUPPORTED;
+			t.ticks=0;
+			if (!fEngine->timestamp(fEngine->cookie,fGeneration,t.ticks) || !ready())
+				return B_BAD_DATA;
+			return reply(user,t);
+		}
+		if (op==Stats) {
+			ResetStats s{};
+			if (!load(s,user) || s.flags || s.pad || !s.context || !find(fContexts,s.context))
+				return B_BAD_VALUE;
+			if (!fEngine->resetStats) return B_NOT_SUPPORTED;
+			s.counters={};
+			if (!fEngine->resetStats(fEngine->cookie,fGeneration,s.context,s.counters)
+				|| !ready()) return B_BAD_DATA;
+			if (s.counters.active || s.counters.pending) fLost=true;
+			return reply(user,s);
+		}
+		if (op==GemBusy) {
+			Pair q{};
+			if (!load(q,user) || !q.id) return B_BAD_VALUE;
+			const auto* b=find(fBo,q.id);
+			if (!b || b->closing) return B_BAD_VALUE;
+			q.flags=busy(q.id);
+			return reply(user,q);
+		}
+		if (!idle && op!=SyncCreate && op!=SyncDestroy && op!=Close) return B_BUSY;
 		if (op==Exec || op==ExecWr) return exec(user);
 		if (op==Create) return create(user);
 		if (op==Map) return map(user);
@@ -601,7 +681,10 @@ private:
 		if (!q.id || q.flags) return B_BAD_VALUE;
 		if (op==Close) {
 			auto* b=find(fBo,q.id);
-			return b ? drop(*b):status_t(B_BAD_VALUE);
+			if (!b || b->closing) return B_BAD_VALUE;
+			if (!busy(q.id)) return drop(*b);
+			b->closing=true;
+			return B_OK;
 		}
 		if (op==ContextDestroy) {
 			auto* c=find(fContexts,q.id);
@@ -617,7 +700,7 @@ private:
 	const RcsFileProvider* fEngine;
 	const rcs_file::Hardware fHardware;
 	team_id fTeam;
-	uint32_t fGeneration,fNext=0,fNextBo=0,fNextVm=kDefaultVm,fFenceCount=0;
+	uint32_t fGeneration,fNext=0,fNextBo=0,fNextVm=kDefaultVm,fFenceCount=0,fBindingCount=0;
 	uint64_t fSubmitted=0,fCompleted=0,fBytes=0;
 	bool fLost=false;
 	rcs_file::Ticket fPending{};

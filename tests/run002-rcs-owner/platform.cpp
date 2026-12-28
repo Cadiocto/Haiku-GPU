@@ -92,6 +92,21 @@ int main() {
 	start();
 	NativeRcsPlatform real;
 	assert(real.open(owner,topo) && real.finish() && !writes);
+	for (unsigned i=0;i<3;++i) {
+		start();
+		Platform q;
+		uint64_t ticks=77;
+		assert(!q.timestamp(epoch,ticks) && ticks==77);
+		assert(q.open(owner,topo) && !q.timestamp(epoch+1,ticks));
+		regs[0x358/4]=0x1234;
+		regs[0x35c/4]=i==2 ? UINT32_MAX:3;
+		assert(q.open(owner,topo)==false);
+		if (i==1) denied=transactions+1;
+		assert(q.timestamp(epoch,ticks)==(i==0) && !pins && !writes);
+		if (!i) assert(ticks==UINT64_C(0x300001234));
+		else assert(ticks==77);
+		assert(q.finish()==(i!=2) && q.failed()==(i==2));
+	}
 	for (unsigned reg:{0x80u,0x9cu,0x29cu,0x234u,0x218u,0xd0u,0xb0u,0xb8u,
 			0x38u,0x34u,0x30u,0x3cu,0x3a0u,0x510u,0x54cu}) {
 		start();
@@ -141,5 +156,5 @@ int main() {
 			assert(!l.park(l.cookie,epoch) && writes==2 && !q.finish());
 		}
 	}
-	puts("PASS RCS0 UC owner, 15 cold refusals, 3 exact returns, 9 interrupted stores, 6 guard failures, RAM only GPU=NOT_RUN");
+	puts("PASS RCS0 UC owner, 15 cold refusals, 3 exact returns, 9 interrupted stores, 6 guard failures, 3 timestamp trials, RAM only GPU=NOT_RUN");
 }
