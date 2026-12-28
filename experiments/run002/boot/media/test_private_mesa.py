@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Host regressions for opt-in native Mesa staging. No execution of target ELF."""
+import io
+import os
+from pathlib import Path
+import subprocess as sp
+import sys
+import tarfile
+import tempfile
+from unittest.mock import patch
+import zipfile
+
+import download
+import guest_probes as guest
+import private_va as va
+import private_mesa as mesa
+
+TAG = 'a' * 40
+
+
+def reject(fn, *args):
+    try:
+        fn(*args)
+    except ValueError:
+        return
+    raise AssertionError('unexpected acceptance by '+fn.__name__)
+
+
+def reports():
+    with patch.dict(os.environ, {'N150_NATIVE_MESA': '1'}):
+        assert mesa.enabled()
+    with patch.dict(os.environ, {'N150_NATIVE_MESA': 'true'}):
+        reject(mesa.enabled)
+    for profile in (False, True):
+        lines = [guest.build_tag(TAG)]
+        for name, args, status, output in guest.checks(profile):
+            lines.extend(['probe='+name, *output, f'end={name} rc={status}'])
+        report = ('\n'.join(lines+['probes=complete', ''])).encode()
+        guest.validate(report, TAG, profile)
+        reject(guest.validate, report, TAG, not profile)
+        hook = guest.block(TAG, profile)
+        assert (b'--verify-loader' in hook) == profile and (b'--require-iris' in hook) != profile
+        sp.run(['/bin/sh', '-n'], input=hook, check=True)
+        if profile:
+            for field in (b'MESA_LINK=PASS', b'EGL=private', b'DRM=private',
+                          b'CONTEXT=none', b'GPU=NOT_RUN', b'iris-client rc=0'):
+                reject(guest.validate, report.replace(field, b'x'), TAG, profile)
+
+
+def compile_library(work, name, body, depends=()):
+    # Synthetic ELF with controlled DT_NEEDED and real relocations.
+    compiler = os.environ.get('CC', 'cc')
+    sp.run([compiler, '-fPIC', '-shared', '-nostdlib', '-x', 'c', '-', '-x', 'none',
+            '-Wl,-soname,'+name, '-L'+str(work), '-Wl,--no-as-needed',
+            *['-l:'+dep for dep in depends], '-o', work/name], input=body.encode(), check=True)
+    return (work/name).read_bytes()
+
+
+def archive(pin, contents):
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode='w:gz', pax_headers={'comment': pin}) as t:
+        for path in contents:
+            obj = tarfile.TarInfo(path)
+            obj.size = 1
+            t.addfile(obj, io.BytesIO(b'x'))
+    return raw.getvalue()
+
+
+def fixtures(work):
+    compile_library(work, va.ROOT, 'int os;')
+    compile_library(work, 'libbe.so', 'int kit;')
+    drm = compile_library(work, mesa.DRM, '''
+        void drmIoctl(void) {}
+        void drmGetVersion(void) {}
+        void drmFreeVersion(void) {}
+    ''', [va.ROOT])
+    egl = compile_library(work, mesa.EGL, '''
+        extern void drmIoctl(void);
+        void eglGetProcAddress(void) { drmIoctl(); }
+        void eglGetPlatformDisplay(void) {}
+        void eglInitialize(void) {}
+        void eglCreateContext(void) {}
+        void eglMakeCurrent(void) {}
+        void eglReleaseThread(void) {}
+        char *query[] = {"eglRenkuIrisCurrentDeviceV1", "eglRenkuIrisRcsReceiptV1"};
+    ''', [va.ROOT, 'libbe.so', mesa.DRM])
+    sdk = ['0'*64+'  /work/'+name for name in ('haiku_devel.hpkg', 'libroot.so',
+           'libbe.so', 'libnetwork.so', 'libposix_error_mapper.a', 'mesa_clc', 'vtn_bindgen2')]
+    inputs = ['CANDIDATE='+TAG, 'RENKUOS='+va.OS_PIN, 'COMPILER='+va.IMAGE, sdk[0],
+              'libdrm='+mesa.LIBDRM, 'mesa='+mesa.MESA, *sdk[1:]]
+    values = {'lib/'+mesa.EGL: egl, 'lib/'+mesa.DRM: drm,
+              'inputs.txt': '\n'.join(inputs).encode(), 'haiku-egl.patch': b'patch',
+              'result.txt': b'NATIVE_MESA_BUILD=PASS\nTARGET=Haiku-x86_64\n'
+                            b'IRIS_LOAD=NOT_RUN\nIRIS_HW=NOT_RUN\n'}
+    for name in mesa.HEADERS:
+        values[name] = (va.BOOT.parent/'rcs'/name).read_bytes()
+    for name, args in mesa.ARCHIVES.items():
+        values[name] = archive(*args)
+    manifest = ''.join(va.sha(data)+'  '+name+'\n' for name, data in values.items())
+    values['MESA.sha256'] = manifest.encode()
+    assert set(values) == set(mesa.FILES)
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, 'w') as z:
+        for name, data in values.items():
+            z.writestr('native-mesa/'+name, data)
+        for name in ('BUILD.txt', *va.probes.COMPONENTS):
+            z.writestr('native-components/'+name, b'x')
+        for name in va.probes.CLIENT:
+            z.writestr('native-iris/'+name, b'x')
+        for name in (*va.NAMES, *va.LICENSES, 'MEDIA.sha256', 'inputs.txt', 'config.h',
+                     'config_components.h', 'PLAYER.sha256', 'MediaPlayer',
+                     'MediaPlayer-source.tar.gz', 'PLAYER-SOURCES.sha256', 'DECODER.sha256',
+                     'ffmpeg-plugin', 'ffmpeg-plugin-source.tar.gz', 'DECODER-SOURCES.sha256'):
+            z.writestr('native-components/media/'+name, b'x')
+        z.writestr('native-mesa/lib/unrequested', b'x')
+    data = raw.getvalue()
+    download.extract(data, va.sha(data), work/'control', True)
+    assert not (work/'control/native-mesa').exists()
+    root = work/'selected'
+    download.extract(data, va.sha(data), root, True, True)
+    assert not (root/'native-mesa/lib/unrequested').exists()
+    clients = {va.BASE+va.probes.IRIS: b'--verify-loader\0'+b''.join(
+        (guest.BASE+lib+'\0').encode() for lib in mesa.LIBS)}
+    exercise(root, TAG, clients, work)
+    for file in mesa.FILES[1:]:
+        p = root/'native-mesa'/file
+        p.write_bytes(values[file]+b'!')
+        reject(mesa.collect, root, TAG, clients, va)
+        p.write_bytes(values[file])
+    for key in ('CANDIDATE=', mesa.MESA, mesa.LIBDRM, va.OS_PIN, va.IMAGE, 'libroot.so'):
+        reject(mesa.verify_inputs, values['inputs.txt'].replace(key.encode(), b'X'), TAG, va)
+
+
+def exercise(root, tag, clients, work):
+    payload = mesa.collect(root, tag, clients, va)
+    reject(mesa.collect, root, '0'*40, clients, va)
+    reject(mesa.collect, root, tag, {va.BASE+va.probes.IRIS: b'x'}, va)
+    reject(va.libraries, {va.BASE+mesa.DRM: b'x'})
+    assert len(va.aliases(payload)) == 5 and len(va.aliases({})) == 3
+    assert va.package_jam({va.ADDON: b'x', **payload}).count(
+        'AddSymlinkToPackage data n150-va lib') == 5
+    tree = va.closure.Tree()
+    owners = {}
+    app = va.BASE + va.probes.IRIS
+    tree.images[app] = va.closure.Image(imports={'dlopen', 'dlsym', 'dladdr', 'dlclose'})
+    for name in mesa.LIBS:
+        path = va.BASE+name
+        data = payload[path]
+        tree.images[path] = mesa.verify_elf(data, name, work/'elf', va)
+        owners[path] = 'haiku'
+        tree.files[path] = 0o755
+        for bad in (data[:18]+b'xx'+data[20:], data.replace(b'libroot.so', b'libfake.so'),
+                    data.replace(b'drmIoctl', b'fakeIoct')):
+            reject(mesa.verify_elf, bad, name, work/'bad', va)
+    for link, dest in va.aliases(payload).items():
+        tree.links['/boot/system/'+link] = dest
+    mesa.routes(tree, owners, va)
+    tree.links[guest.BASE+'lib/'+mesa.DRM] = '../'+mesa.EGL
+    reject(mesa.routes, tree, owners, va)
+
+
+if __name__ == '__main__':
+    reports()
+    with tempfile.TemporaryDirectory() as temp:
+        work = Path(temp)
+        fixtures(work)
+        if len(sys.argv) > 1:
+            root, sha = Path(sys.argv[1]).resolve(), sys.argv[2]
+            exercise(root, sha, va.probes.collect(root, sha, va), work)
+    print('MESA_HOST=PASS FIXTURES=1 NATIVE_ARTIFACT=%d TARGET_EXECUTION=0 QEMU=NOT_RUN'
+          % (len(sys.argv) > 1))

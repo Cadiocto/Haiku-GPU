@@ -7,9 +7,49 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#ifdef __HAIKU__
+#include <sys/stat.h>
+#endif
 
 namespace n150_gl {
 namespace {
+#ifdef __HAIKU__
+// Disposable guest probe. Resolve the real client dispatch and the libdrm
+// dependency of this exact EGL handle, then check both file identities.
+// No display, context, render node, driver call or command submission.
+bool sameFile(void* address,const char* expected)
+{
+	Dl_info info{};
+	struct stat wanted,actual;
+	return address && dladdr(address,&info) && info.dli_fname
+		&& stat(expected,&wanted)==0 && stat(info.dli_fname,&actual)==0
+		&& wanted.st_dev==actual.st_dev && wanted.st_ino==actual.st_ino;
+}
+
+int verifyLoader()
+{
+	void* image=dlopen("libEGL_n150.so.1",RTLD_NOW|RTLD_LOCAL);
+	bool ok=image && sameFile(dlsym(image,"eglGetProcAddress"),
+		"/boot/system/data/n150-va/libEGL_n150.so.1")
+		&& sameFile(dlsym(image,"drmIoctl"),"/boot/system/data/n150-va/libdrm.so.2")
+		&& loadEgl() && eglGetCurrentContext()==EGL_NO_CONTEXT;
+	if (ok) {
+		using DeviceCode=uint32_t (*)();
+		using Query=uint32_t (*)(void*,uint32_t);
+		const auto code=reinterpret_cast<DeviceCode>(
+			eglGetProcAddress("eglRenkuIrisCurrentDeviceV1"));
+		const auto query=reinterpret_cast<Query>(
+			eglGetProcAddress("eglRenkuIrisRcsReceiptV1"));
+		RcsReceipt receipt{};
+		ok=code && query && code()==0 && query(&receipt,sizeof(receipt))==0;
+	}
+	if (image && dlclose(image)!=0) ok=false;
+	std::printf("N150_MESA_LINK=%s EGL=private DRM=private CONTEXT=none GPU=NOT_RUN\n",
+		ok?"PASS":"FAIL");
+	return ok?0:1;
+}
+#endif
+
 void check(bool ok,const char* stage)
 {
 	if (!ok) {
@@ -218,6 +258,9 @@ bool cycle(bool software,unsigned first,RcsFrames& hardware)
 int main(int argc,char** argv)
 {
 	using namespace n150_gl;
+#ifdef __HAIKU__
+	if (argc==2 && !std::strcmp(argv[1],"--verify-loader")) return verifyLoader();
+#endif
 	const bool sw=argc==2 && !std::strcmp(argv[1],"--software");
 	if (argc!=2 || (!sw && std::strcmp(argv[1],"--require-iris"))) return 2;
 	RcsFrames hardware;

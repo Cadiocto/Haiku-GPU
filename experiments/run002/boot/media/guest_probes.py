@@ -14,6 +14,7 @@ import tempfile
 
 import private_va as va
 import probes
+import private_mesa as mesa
 from anyboot_hpkg import BFS, require, sha
 
 BOOT = 'home/config/settings/boot/UserBootscript'
@@ -38,17 +39,24 @@ CHECKS = ((probes.SURFACE, (), 0, SURFACE), (probes.AREA, (), 0, AREA),
           (va.LINK, (), 0, LINK), (probes.IRIS, ('--require-iris',), 77, IRIS))
 
 
+def checks(native_mesa):
+    if not native_mesa:
+        return CHECKS
+    linked = ('N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN',)
+    return CHECKS[:-1] + ((probes.IRIS, ('--verify-loader',), 0, linked),)
+
+
 def build_tag(candidate):
     require(re.fullmatch('[0-9a-f]{40}', candidate) and candidate != '0'*40, 'invalid build')
     return 'build=' + candidate
 
 
-def block(candidate):
+def block(candidate, native_mesa=False):
     # The original capture is asynchronous. Wait for its atomic publication,
     # never start a second capture. The VM also has an independent host timeout.
     tag = build_tag(candidate)
     commands = '\n'.join('\trun_check ' + ' '.join((name,) + args)
-                         for name, args, _, _ in CHECKS)
+                         for name, args, _, _ in checks(native_mesa))
     text = r"""
 # TL17 disposable QEMU checks only
 (
@@ -116,11 +124,11 @@ def block(candidate):
             .replace('@BASE@', BASE).replace('@COMMANDS@', commands).encode('ascii'))
 
 
-def validate(data, candidate):
+def validate(data, candidate, native_mesa=False):
     require(0 < len(data) <= 16384, 'bad probe report length')
     lines = data.decode('ascii').split('\n')
     expected = [(build_tag(candidate),)]
-    for name, _, rc, output in CHECKS:
+    for name, _, rc, output in checks(native_mesa):
         expected.append(('probe=' + name,))
         for line in output:
             choices = (line,)
@@ -162,8 +170,8 @@ def image(path):
             yield BFS(raw)
 
 
-def prepare(path, shell, candidate):
-    extra = block(candidate)
+def prepare(path, shell, candidate, native_mesa=False):
+    extra = block(candidate, native_mesa)
     with image(path) as bfs:
         _, current = va.closure.inspect_bfs(bfs)
         pristine(current)
@@ -191,8 +199,8 @@ def prepare(path, shell, candidate):
     print('QEMU_PROBES_STAGED=1 SCRIPT_SHA256='+sha(expected))
 
 
-def verify(path, candidate):
-    extra = block(candidate)
+def verify(path, candidate, native_mesa=False):
+    extra = block(candidate, native_mesa)
     with image(path) as bfs:
         data = bytes(bfs.stream(lookup(bfs, 'home/Desktop/'+REPORT)))
         with (path.parent/REPORT).open('xb') as out:
@@ -200,8 +208,8 @@ def verify(path, candidate):
         script = bytes(bfs.stream(lookup(bfs, BOOT)))
         require(script.endswith(extra), 'missing or stale guest probe hook')
         pristine(script[:-len(extra)])
-    validate(data, candidate)
-    print('QEMU_PROBES=PASS', build_tag(candidate), 'rc=0,0,0,77',
+    validate(data, candidate, native_mesa)
+    print('QEMU_PROBES=PASS', build_tag(candidate), 'rc='+','.join(str(row[2]) for row in checks(native_mesa)),
           'GPU=NOT_RUN REPORT_SHA256='+sha(data))
 
 
@@ -213,6 +221,6 @@ if __name__ == '__main__':
     parser.add_argument('candidate')
     args = parser.parse_args()
     if args.action == 'prepare':
-        prepare(args.disk, args.bfs_shell, args.candidate)
+        prepare(args.disk, args.bfs_shell, args.candidate, mesa.enabled())
     else:
-        verify(args.disk, args.candidate)
+        verify(args.disk, args.candidate, mesa.enabled())

@@ -13,6 +13,7 @@ import sys
 import tarfile
 
 import probes
+import private_mesa as mesa
 import tempfile
 
 HERE = Path(__file__).resolve().parent
@@ -247,6 +248,16 @@ def collect_sources(candidate):
     return source
 
 
+def libraries(payload):
+    extra = [name for name in mesa.LIBS if BASE+name in payload]
+    require(not extra or len(extra) == len(mesa.LIBS), 'partial private Mesa')
+    return PRIVATE + tuple(extra)
+
+
+def aliases(payload):
+    return {BASE+'lib/'+lib: '../'+lib for lib in libraries(payload)}
+
+
 def package_jam(payload):
     files = sorted(Path(k).name for k in payload if k.startswith(BASE))
     require(set(payload) == {ADDON} | {BASE+f for f in files}
@@ -262,11 +273,11 @@ def package_jam(payload):
             'AddFilesToPackage data n150-va : $(n150VaPayload) '+LINK+' ;\n'
             'AddFilesToPackage add-ons va : $(n150VaDriver) ;\n'
             + ''.join('AddSymlinkToPackage data n150-va lib : ../'+lib+' : '+lib+' ;\n'
-                      for lib in PRIVATE) + '\n')
+                      for lib in libraries(payload)) + '\n')
 
 
 def inventory(payload, candidate):
-    return {'candidate': candidate, 'target': OS_PIN, 'aliases': ALIAS,
+    return {'candidate': candidate, 'target': OS_PIN, 'aliases': aliases(payload),
             'sha256': {name: sha(data) for name, data in payload.items()}}
 
 
@@ -288,7 +299,7 @@ def install(root, payload):
     for name, data in payload.items():
         dest = directory/Path(name).name
         dest.write_bytes(data)
-        dest.chmod(0o755 if dest.name in (*NEEDED, *probes.PROGRAMS) else 0o644)
+        dest.chmod(0o755 if dest.name in (*NEEDED, *probes.PROGRAMS, *mesa.LIBS) else 0o644)
     check.mkdir()
     (check/(LINK+'.cpp')).write_bytes(regular(HERE/(LINK+'.cpp')))
     (check/'Jamfile').write_text('SubDir HAIKU_TOP src bin n150_va_check ;\n'
@@ -403,12 +414,14 @@ def verify_iso(raw, candidate, payload, manifest):
         require(path in received, 'absent source '+path)
         verify_archive(received[path], name, candidate)
         payload[path] = received[path]
-    require(received == payload and links == ALIAS, 'unexpected VA contents')
+    require(received == payload and links == aliases(payload), 'unexpected VA contents')
     require(json.loads(regular(manifest)) == inventory(payload, candidate), 'stage/ISO mismatch')
     require(not closure.verify_boot(tree, script, (BOOT.parent/'kernel/live-capture-bcs0.sh').read_bytes()),
             'launch configuration or capture changed')
     check_routes(tree, owners)
     check_stream(tree)
+    if BASE+mesa.EGL in payload:
+        mesa.routes(tree, owners, sys.modules[__name__])
     print('PRIVATE_VA_ISO=PASS ISO_SHA256='+sha(raw)+' AUTOSTART=0 TARGET_EXECUTION=0 VCS=UNTESTED')
 
 
@@ -425,6 +438,10 @@ if __name__ == '__main__':
     data, _ = inspect(args.components.resolve(), args.candidate)
     if args.action != 'inspect':
         data.update(probes.collect(args.components.resolve(), args.candidate, sys.modules[__name__]))
+    if mesa.enabled():
+        if args.action == 'inspect':
+            data.update(probes.collect(args.components.resolve(), args.candidate, sys.modules[__name__]))
+        data.update(mesa.collect(args.components.resolve(), args.candidate, data, sys.modules[__name__]))
     if args.action == 'stage':
         stage(args.target.resolve(), args.candidate, data, args.manifest)
     if args.action == 'verify':

@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-H · отдельный комплект native-mesa для Live
+
+N150_NATIVE_MESA=1 python3 -B experiments/run002/boot/media/test_private_mesa.py, test_guest_probes.py и KHRONOS_HEADERS=$H/khronos bash tests/run002-iris/check.sh $I/libdrm/include/drm $I/mesa rc=0. Логи в evidence/TL18-IRIS. №124 на f650f7cc проверяет предыдущую ревизию, клиент --verify-loader и упаковка требуют новой нативной сборки.
+
+База [12430a3c](https://github.com/Cadiocto/Haiku-GPU/commit/12430a3c5fa80f5db57fa4f8f133df497b566609), дерево `2d7aa9164e3be22532b78e3624c81f15590337f1`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-G · импорт текстур и EGLImage
 
 ASAN_OPTIONS=detect_leaks=0 N150_GL_ASAN=1 bash tests/run002-tl18-desktop/check-video.sh "$H" rc=0, повтор UBSan rc=0. См. evidence/TL18-VCS/composition.log. В обеих сериях по 7 профилей × 16 кадров. Сборка 52362122439 продолжается. Контракт BCS обнаружил старую проверку literal v3, исправление следующим блоком.

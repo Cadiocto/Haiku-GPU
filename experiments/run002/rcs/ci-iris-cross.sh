@@ -52,7 +52,7 @@ if [[ ${3:-} == --ubuntu-deps ]]; then
     test "$(. /etc/os-release && echo "$ID-$VERSION_ID")" = ubuntu-24.04
     sudo apt-get -o Acquire::Retries=3 update -qq
     sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-        pkg-config python3-venv ninja-build flex bison libisl23 libmpc3 zlib1g-dev \
+        pkg-config python3-venv ninja-build patchelf flex bison libisl23 libmpc3 zlib1g-dev \
         llvm-18-dev clang-18 libclang-18-dev libclang-cpp18-dev libclc-18 libclc-18-dev \
         libllvmspirvlib-18-dev spirv-tools spirv-headers libexpat1-dev libzstd-dev
     python3 -m venv "$scratch/host"
@@ -87,11 +87,17 @@ done
 # Use GCC and binutils from the same Debian-based Jam image. The development
 # HPKG stores links to system libraries. Resolve *only* the needed libraries
 # from the outputs of the exact components checkout.
+# The package utility writes SYS:* attributes and needs its own writable
+# container filesystem, as in build-iris-client.sh. Export only plain files,
+# directories and symlinks. No HPKG xattrs are needed by the host tools.
 mkdir sdk
-docker run --rm --network=none --user "$(id -u):$(id -g)" -e HOME=/tmp \
+docker run --rm --network=none -e HOME=/tmp \
     -v "$sdk:/input.hpkg:ro" -v "$scratch/sdk:/result" "$image" bash -euc '
-        package extract -C /result /input.hpkg
-        cp -a /tools/cross-tools-x86_64 /result/tools'
+        mkdir /tmp/current-sdk
+        package extract -C /tmp/current-sdk /input.hpkg
+        cp -RP /tmp/current-sdk/develop /result/develop
+        cp -RP /tools/cross-tools-x86_64 /result/tools
+        chown -hR "$1:$2" /result/develop /result/tools' -- "$(id -u)" "$(id -g)"
 dev=$scratch/sdk/develop
 test -s "$dev/lib/start_dyn.o"
 mkdir libs
@@ -154,7 +160,17 @@ meson compile -C build-mesa -j "$jobs" EGL_n150
 mkdir "$out/lib"
 cp -L build-mesa/src/egl/libEGL_n150.so.1.0.0 "$out/lib/libEGL_n150.so.1"
 cp -L "$prefix/lib/libdrm.so.2" "$out/lib/"
+git -C mesa archive --format=tar.gz --prefix=mesa/ HEAD licenses docs/license.rst >"$out/mesa-licenses.tar.gz"
+git -C libdrm archive --format=tar.gz --prefix=libdrm/ HEAD >"$out/libdrm-source.tar.gz"
 cd "$out"
+# Do not install Meson's temporary build-tree library paths in a Live image.
+for lib in lib/libEGL_n150.so.1 lib/libdrm.so.2; do
+    readelf -Wd "$lib" >"$lib.dynamic"
+    if grep -Eq '\((RPATH|RUNPATH)\)' "$lib.dynamic"; then
+        patchelf --remove-rpath "$lib"
+    fi
+    rm "$lib.dynamic"
+done
 readelf -W -h -d --dyn-syms lib/libEGL_n150.so.1 lib/libdrm.so.2 >elf.txt
 nm -C lib/libEGL_n150.so.1 >symbols.txt
 for sym in iris_haiku_screen_create iris_screen_create renku_iris_current_device_v1 renku_iris_rcs_receipt_v1; do
@@ -168,7 +184,7 @@ for lib in lib/libEGL_n150.so.1 lib/libdrm.so.2; do
     readelf -W -h -l -V -d "$lib" >"$lib.abi"
     grep -Fq 'Advanced Micro Devices X86-64' "$lib.abi"
     grep -Fq '[libroot.so]' "$lib.abi"
-    if grep -E 'NEEDED.*\[lib(c\.so|LLVM|pthread\.so|dl\.so|m\.so)|/ld-linux|GLIBC_' "$lib.abi"; then exit 1; fi
+    if grep -E '\((RUNPATH|RPATH|TEXTREL)\)|NEEDED.*\[lib(c\.so|LLVM|pthread\.so|dl\.so|m\.so)|/ld-linux|GLIBC_' "$lib.abi"; then exit 1; fi
     mv "$lib.abi" .
 done
 grep -q 'NEEDED.*\[libdrm.so.2\]' elf.txt
@@ -176,5 +192,5 @@ grep -q 'NEEDED.*\[libbe.so\]' elf.txt
 grep -q 'SONAME.*\[libEGL_n150.so.1\]' elf.txt
 grep -q 'SONAME.*\[libdrm.so.2\]' elf.txt
 printf 'NATIVE_MESA_BUILD=PASS\nTARGET=Haiku-x86_64\nIRIS_LOAD=NOT_RUN\nIRIS_HW=NOT_RUN\n' | tee result.txt
-sha256sum lib/* lib*.abi elf.txt symbols.txt haiku.ini inputs.txt haiku-egl.patch IrisNode.h IrisReceipts.h result.txt >MESA.sha256
+sha256sum lib/* lib*.abi mesa-licenses.tar.gz libdrm-source.tar.gz elf.txt symbols.txt haiku.ini inputs.txt haiku-egl.patch IrisNode.h IrisReceipts.h result.txt >MESA.sha256
 sha256sum --quiet -c MESA.sha256
