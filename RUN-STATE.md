@@ -1,3 +1,9 @@
+## 2026-12-28 13:26 +0500 · RUN002 CP37-D TL15-J · длительный прогон NV12 и P010
+
+На 8651ed25e5712256636a782c7545c795909b6afa проверена очередь видео, за 1 млн модельных тактов учтены все 330 722 билета. Прошли восемь проверок кадра 1920×1200 с программным декодированием. [Протокол](experiments/run002/evidence/TL15-J/README.md).
+
+Завершён локальный BCS0 Host. Идут Full Host и нативная проверка [№11](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52255424291), попытка 1, job 161596259926. Проверить `gh run view 52255424291 --repo Cadiocto/Haiku-GPU`, затем артефакт и CP35. Сохранить полные логи.
+
 ## 2026-12-28 13:20 +0500 · RUN002 CP37-D TL15-I · начата нативная сборка отдельных компонентов
 
 [Сборка №11](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52255424291) · SHA 8651ed25e5712256636a782c7545c795909b6afa · попытка 1 · [job 161596259926](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52255424291/job/161596259926). При записи идёт компиляция. [Протокол](experiments/run002/evidence/TL15-I/README.md).

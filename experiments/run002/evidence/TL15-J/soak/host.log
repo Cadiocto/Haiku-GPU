@@ -1,0 +1,11 @@
+SOURCE 8651ed25e5712256636a782c7545c795909b6afa
+9753d79a2bdea2b04d547425ad49aaedf5555a17bc8f739ac3476cdaf6d917c2  Run002SurfaceQueue.h
+bdd6cd95e6379f3f6ca008edb2aea622b36eeb2d8cae652c45a77ff6b4beddc1  Run002PresentWindow.h
+466db2f109c7e7cf733e14b92854ef711e6b1ac02d8c78f5f6296df121adb772  Run002YuvDisplay.h
+60121206f7c432cd151d98de216cc4ca1231c774d538072bb5cce640f42abb8f  gmmlib/LinearSurface.h
+14.2.0
+PASS NV12 ticks=500000 cycles=1000 issued=164965 returned=164965 displayed=58583 retained_release=14600 pending=736698 failed=8689 mismatch=7529 discarded=22646 late=30900 seek_writer=23926 seek_ready=36618 blocked=235398 reordered=43599 paused=243954 early=894 waited=16231 readbacks=482697
+PASS P010 ticks=500000 cycles=1000 issued=165757 returned=165757 displayed=59335 retained_release=14786 pending=739314 failed=8759 mismatch=7337 discarded=22936 late=31134 seek_writer=24247 seek_ready=36256 blocked=234627 reordered=43755 paused=242167 early=1010 waited=16594 readbacks=491630
+PASS negative control early writer return: detected by i.calls==calls+1
+PASS negative control retained read: detected by q.copyBgra(i.key
+PASS negative control reused serial: detected by i.key.serial==issued
