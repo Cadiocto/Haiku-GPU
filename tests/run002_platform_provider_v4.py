@@ -43,7 +43,16 @@ assert "reserved2" not in platform[v3_begin:v4_begin]
 # the same retained contract-provider lifetime/refcount callbacks.
 assert "n150_platform_report_v4_info sReportV4" in platform
 assert "RENKU_N150_PLATFORM_REPORT_V4,0,reportOps" in platform
-assert "modules[]={&sContract.info,&sReport.info,&sReportV4.info,nullptr};" in platform
+# The three public positions stay fixed. Only the private desktop
+# profile exports the peer transaction, at a fourth, independent slot.
+table = """module_info* modules[]={&sContract.info,&sReport.info,&sReportV4.info,
+#ifdef N150_DESKTOP_SESSION
+	&sPeerControl.info,
+#endif
+	nullptr};"""
+assert platform.count("module_info* modules[]") == 1 and platform.count(table) == 1
+assert "sPeerControl={{RENKU_N150_PEER_CONTROL,0,reportOps}," in platform
+assert "pausePeer,peerHeld,resumePeer,sampleRender};" in platform
 assert "get_module(RENKU_N150_PLATFORM_CONTRACT" in platform
 assert "put_module(RENKU_N150_PLATFORM_CONTRACT)" in platform
 assert "sReport={{RENKU_N150_PLATFORM_REPORT_V3,0,reportOps},diagnosticsV3}" in platform

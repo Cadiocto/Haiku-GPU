@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-AC · Сверка полноразмерного кадра за один проход
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined N150_OS_PARTS=$H/os-parts N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh и N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh --long вернули 0. Повтор python3 -B tests/run002_platform_provider_v4.py вернул 0. Следующий шаг — сверить полные регрессии и связать две квитанции с тем же кадром клиента.
+
+База [093c0bc0](https://github.com/Cadiocto/Haiku-GPU/commit/093c0bc0a92c18066b8c147c213abdbc84b9705a), дерево `69a0d48626ae71eede10d57931c2e20051cc54fc`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-AB · Таблицы адресов заданий Iris
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh $I/libdrm/include/drm $T/iris-ref rc=0. 32 последовательных обработки снимков, проверки PTE, поколения, адресных диапазонов и билета выполнения. Нативное задание №125 52365861034 задержано на получении RenkuOS.

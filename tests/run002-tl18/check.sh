@@ -21,6 +21,8 @@ fi
 if [[ -n ${N150_OS_PARTS:-} ]]; then
     cxx+=(-DN150_TEST_USER_COPY)
 fi
+"${cxx[@]}" "$t/verification.cpp" -o "$work/verification"
+"$work/verification"
 python3 -B "$t/fixture.py" "$work"
 (
 repo=$(cd "$(dirname "$0")/../.." && pwd)
