@@ -13,6 +13,7 @@ struct Planes {
     GLsizei width,height;
     bool ten;
     n150_media::SdrMatrix matrix;
+    GLuint v=0; // Nonzero for three independent YUV420P or YUV420P10LE planes.
 };
 struct VideoView {
     Planes planes;
@@ -43,9 +44,9 @@ void main() {
 })GL";
         static constexpr auto fs=R"GL(#version 330 core
 uniform sampler2D desk;
-uniform usampler2D luma,chroma;
+uniform usampler2D luma,chroma,third;
 uniform ivec4 target,visible[16];
-uniform int count,angle,shift,hd;
+uniform int count,angle,shift,hd,separateUV,scale10;
 out vec4 color;
 void main() {
     ivec2 d=ivec2(gl_FragCoord.xy);
@@ -55,9 +56,10 @@ void main() {
         ivec2 q=p-visible[i].xy;
         if(any(lessThan(q,ivec2(0))) || any(greaterThanEqual(q,visible[i].zw))) continue;
         ivec2 at=((p-target.xy)*2+1)*textureSize(luma,0)/(2*target.zw);
-        int k=shift==6?4:1;
+        int k=scale10;
         int y=int(texelFetch(luma,at,0).r>>uint(shift))-16*k;
         ivec2 uv=ivec2(texelFetch(chroma,at/2,0).rg>>uint(shift))-128*k;
+        if (separateUV!=0) uv.y=int(texelFetch(third,at/2,0).r)-128*k;
         ivec3 rgb=hd!=0?ivec3(117489*uv.y,-13975*uv.x-34925*uv.y,138438*uv.x)
             :ivec3(104597*uv.y,-25675*uv.x-53279*uv.y,132201*uv.x);
         rgb=clamp((max(rgb+76309*y,ivec3(0))+32768*k)/(65536*k),0,255);
@@ -77,6 +79,7 @@ void main() {
         glUniform1i(loc("desk"),0);
         glUniform1i(loc("luma"),1);
         glUniform1i(loc("chroma"),2);
+        glUniform1i(loc("third"),3);
         glGenVertexArrays(1,&vao);
         glGenSamplers(1,&nearest);
         glSamplerParameteri(nearest,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
@@ -104,11 +107,17 @@ void main() {
             const auto& f=video->planes;
             if (f.y==ticket.texture || f.uv==ticket.texture
                 || !plane(1,f.y,f.width,f.height,f.ten?GL_R16UI:GL_R8UI)
-                || !plane(2,f.uv,(f.width+1)/2,(f.height+1)/2,f.ten?GL_RG16UI:GL_RG8UI)) return false;
+                || !plane(2,f.uv,(f.width+1)/2,(f.height+1)/2,f.v
+                    ? (f.ten?GL_R16UI:GL_R8UI) : (f.ten?GL_RG16UI:GL_RG8UI))
+                || (f.v && (f.v==ticket.texture || f.v==f.y || f.v==f.uv
+                    || !plane(3,f.v,(f.width+1)/2,(f.height+1)/2,f.ten?GL_R16UI:GL_R8UI))))
+                return false;
             const auto& b=video->target;
             glUniform4i(loc("target"),b.x,b.y,b.w,b.h);
             glUniform1i(loc("hd"),f.matrix==n150_media::SdrMatrix::Limited709);
-            glUniform1i(loc("shift"),f.ten?6:0);
+            glUniform1i(loc("shift"),f.ten && !f.v?6:0);
+            glUniform1i(loc("scale10"),f.ten?4:1);
+            glUniform1i(loc("separateUV"),f.v?1:0);
             GLint clips[64]{};
             for (unsigned i=0;i<video->count;++i) {
                 const auto& r=video->visible[i];

@@ -17,6 +17,9 @@ static void require(bool ok,const char* why)
 #include "../WindowTest.h"
 using namespace n150_gl;
 using namespace n150_media;
+#ifdef N150_AVFRAME
+#include "AvScene.h"
+#endif
 static constexpr int W=1920,H=1200;
 static constexpr uint64_t generation=21;
 static uint32_t background(int i) { return 0x112237u+unsigned(i)*0x10000u; }
@@ -214,6 +217,9 @@ int main(int argc,char** argv)
         fclose(movie);
         require(draws==22 && controls==166,"complete run");
     } else require(draws==18 && controls==134,"pattern run");
+#ifdef N150_AVFRAME
+#include "avscene.inc"
+#endif
     require(desk.destroy(),"desktop release");
     read();
     require(upload.close() && gl.close(),"GL release");
