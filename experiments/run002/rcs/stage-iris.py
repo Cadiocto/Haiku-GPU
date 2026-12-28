@@ -24,7 +24,97 @@ def checked(path, expected):
     return raw.decode()
 
 
-def stage(root):
+def device_info(source):
+    # Haiku devfs has no device numbers. Unlike libdrm's generic discovery,
+    # our private node has no /dev/dri/renderD alias to stat or open again.
+    source = once(source, '#include "util/libdrm.h"', '''#include "util/libdrm.h"
+#ifdef __HAIKU__
+#include "../../egl/drivers/haiku/IrisNode.h"
+#endif''')
+    start = '   if (NULL != os_get_option("INTEL_STUB_GPU_JSON")) {'
+    end = '   devinfo->no_hw = debug_get_bool_option("INTEL_NO_HW", false);'
+    block = source[source.index(start):source.index(end)+len(end)]
+    return once(source, block, '''#ifdef __HAIKU__
+   /* RenkuOS pinned Iris PCI query. Never manufacture a DRM minor. */
+   struct drm_haiku_device_info pci = {0};
+   if (!renku_iris_identify(fd, &pci) ||
+       !intel_device_info_init_common(pci.device_id, false, devinfo) ||
+       (min_ver > 0 && devinfo->ver < min_ver) ||
+       (max_ver > 0 && devinfo->ver > max_ver))
+      return false;
+   devinfo->pci_domain = pci.domain;
+   devinfo->pci_bus = pci.bus;
+   devinfo->pci_dev = pci.dev;
+   devinfo->pci_func = pci.func;
+   devinfo->pci_device_id = pci.device_id;
+   devinfo->pci_revision_id = pci.revision_id;
+   devinfo->no_hw = false;
+#else
+''' + block + '''
+#endif''')
+
+
+def buffer_manager(source):
+    # os_same_file_description on this pin queries the two DRM file IDs.
+    # A failed query must not coalesce independent GEM handle namespaces.
+    source = once(source, '      if (st.st_rdev == iter_st.st_rdev) {', '''#ifdef __HAIKU__
+      if (os_same_file_description(fd, iter_bufmgr->fd) == 0) {
+#else
+      if (st.st_rdev == iter_st.st_rdev) {
+#endif''')
+    start = '   if (!intel_get_device_info_from_fd(fd, &devinfo, 8, -1))'
+    end = '   bufmgr = iris_bufmgr_create(&devinfo, fd, bo_reuse);'
+    block = source[source.index(start):source.index(end)]
+    if block.count('return NULL;') != 3:
+        raise ValueError('unexpected Iris lock exits')
+    return once(source, block, block.replace('return NULL;', 'goto unlock;'))
+
+
+def screen(source):
+    start = '/* GPUs whose Linux DRM driver is ported as a Haiku add-on:'
+    end = '// #pragma mark EGLSurface'
+    block = source[source.index(start):source.index(end)]
+    return once(source, block, '''// Only the desktop owner's private render descriptor. The winsys must
+// have duplicated this very open, not selected a cached neighboring one.
+static struct pipe_screen *
+haiku_drm_screen_create(bool *drm_present, bool *iris)
+{
+   *drm_present = false;
+   *iris = false;
+   int fd = open("/dev/misc/n150_render", O_RDWR | O_CLOEXEC);
+   if (fd < 0)
+      return NULL;
+   struct pipe_screen *screen = NULL;
+   const uint64_t generation = n150_gl::irisOpenId(fd);
+   if (generation) {
+      drmVersionPtr version = drmGetVersion(fd);
+      if (version) {
+         if (version->name && strcmp(version->name, "i915") == 0)
+            screen = iris_haiku_screen_create(fd);
+         drmFreeVersion(version);
+      }
+   }
+   if (screen && (!screen->get_screen_fd ||
+                  n150_gl::irisOpenId(screen->get_screen_fd(screen)) != generation ||
+                  n150_gl::irisOpenId(fd) != generation)) {
+      screen->destroy(screen);
+      screen = NULL;
+   }
+   close(fd);
+   *iris = screen != NULL;
+   return screen;
+}
+#endif
+
+''')
+
+
+def stage(root, *, egl_fixture=False):
+    if not egl_fixture:
+        device = root / 'src/intel/dev/intel_device_info.c'
+        manager = root / 'src/gallium/drivers/iris/iris_bufmgr.c'
+        pci = device_info(checked(device, '379d9f6baa8936a6fd248eba38e0757c582b147d'))
+        cache = buffer_manager(checked(manager, 'a4983ebd0f7635809600f474a544d3dbc61c52dd'))
     directory = root / 'src/egl/drivers/haiku'
     path = directory / 'egl_haiku.cpp'
     target = directory / 'IrisNode.h'
@@ -49,16 +139,8 @@ def stage(root):
     text = once(checked(path, ORIGINAL), '#include "iris/drm/iris_drm_public.h"\n}',
                 '#include "iris/drm/iris_drm_public.h"\n}\n#include "IrisNode.h"')
     text = once(text, '   bool drm_present;', '   bool drm_present;\n   bool iris;')
-    text = once(text, 'haiku_drm_screen_create(bool *drm_present)',
-                'haiku_drm_screen_create(bool *drm_present, bool *iris)')
-    text = once(text, '   *drm_present = false;', '   *drm_present = false;\n   *iris = false;')
-    text = once(text, 'haiku_drm_screen_create(&hgl_dpy->drm_present)',
+    text = once(screen(text), 'haiku_drm_screen_create(&hgl_dpy->drm_present)',
                 'haiku_drm_screen_create(&hgl_dpy->drm_present, &hgl_dpy->iris)')
-    text = once(text, '''      if (strcmp(version->name, "i915") == 0)
-         screen = iris_haiku_screen_create(fd);''', '''      if (strcmp(version->name, "i915") == 0) {
-         screen = iris_haiku_screen_create(fd);
-         *iris = screen != NULL;
-      }''')
     text += '''
 // RenkuOS private ABI v1. The caller must own the current EGL context.
 // Re-query the actual winsys file on every check, including after a reset.
@@ -105,6 +187,9 @@ renku_iris_rcs_receipt_v1(void *data, uint32_t size)
     shutil.copyfile(Path(__file__).with_name('IrisReceipts.h'), receipt)
     path.write_text(text)
     api.write_text(entry)
+    if not egl_fixture:
+        device.write_text(pci)
+        manager.write_text(cache)
 
 
 if __name__ == '__main__':

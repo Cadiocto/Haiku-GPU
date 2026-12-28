@@ -19,10 +19,29 @@ if [[ $# -eq 2 ]]; then
     mkdir -p "$w/mesa/$rel" "$w/mesa/src/egl/main"
     cp "$2/$rel/egl_haiku.cpp" "$w/mesa/$rel/"
     cp "$2/src/egl/main/eglapi.c" "$w/mesa/src/egl/main/"
-    python3 -B "$d/stage-iris.py" "$w/mesa"
+    pci=src/intel/dev/intel_device_info.c
+    manager=src/gallium/drivers/iris/iris_bufmgr.c
+    if [[ -f "$2/$pci" || -f "$2/$manager" ]]; then
+        for file in "$pci" "$manager"; do
+            mkdir -p "$w/mesa/$(dirname "$file")"
+            cp "$2/$file" "$w/mesa/$file"
+        done
+        python3 -B "$d/stage-iris.py" "$w/mesa"
+        test "$(git hash-object "$w/mesa/$pci")" = 34f2b1b2b647016d80452a240a08e7061f3d4dba
+        test "$(git hash-object "$w/mesa/$manager")" = 589e26fac0df6f2ad89b7abc0df2d438b306b22b
+    else
+        # The TL18 recovery kit contains only the two EGL source files.
+        python3 -B - "$d/stage-iris.py" "$w/mesa" <<'PYTHON'
+from pathlib import Path
+import runpy
+import sys
+runpy.run_path(sys.argv[1])['stage'](Path(sys.argv[2]), egl_fixture=True)
+PYTHON
+        echo 'KIT_EGL_ONLY=1 full Mesa checkout needed for PCI and bufmgr tests'
+    fi
     if python3 -B "$d/stage-iris.py" "$w/mesa" 2>/dev/null; then exit 1; fi
     src="$w/mesa/$rel/egl_haiku.cpp"
-    test "$(git hash-object "$src")" = 5aa449fd555c2167386934942949a953918c1d07
+    test "$(git hash-object "$src")" = c1bb420fff84d6a208692ad0386a51776c112aa6
     api="$w/mesa/src/egl/main/eglapi.c"
     test "$(git hash-object "$api")" = 26134400b960ab0f1c63c700ea46028ff43bf624
     cmp "$w/mesa/$rel/IrisNode.h" "$d/IrisNode.h"
@@ -35,6 +54,20 @@ if [[ $# -eq 2 ]]; then
     "${CC:-cc}" -std=c11 -O2 -Wall -Wextra -Werror -I"$w" -c "$t/entry.c" -o "$w/entry.o"
     "${cxx[@]}" "${flags[@]}" "$t/node.cpp" "$w/entry.o" -Wl,--wrap=ioctl -o "$w/node"
     "$w/node"
+    sed -n '/^\/\/ Only the desktop owner/,/^}$/p' "$src" > "$w/open.inc"
+    "${cxx[@]}" "${flags[@]}" "$t/fd.cpp" -Wl,--wrap=ioctl -o "$w/fd"
+    "$w/fd"
+    if [[ -f "$w/mesa/$pci" ]]; then
+        sed -n '/RenkuOS pinned Iris PCI query/,/devinfo->no_hw = false;/p' "$w/mesa/$pci" > "$w/pci.inc"
+        sed -n '/^iris_bufmgr_get_for_fd(int fd, bool bo_reuse)/,/^}$/p' "$w/mesa/$manager" > "$w/cache"
+        { echo 'struct iris_bufmgr *'; cat "$w/cache"; } > "$w/manager.inc"
+        for test in pci manager; do
+            "${CC:-cc}" -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
+                -fno-sanitize-recover=all -I"$d" "${flags[@]}" "$t/$test.c" \
+                -Wl,--wrap=ioctl -o "$w/$test"
+            "$w/$test"
+        done
+    fi
 fi
 "${cxx[@]}" "$d/iris-client.cpp" -ldl -o "$w/client"
 if readelf -Wd "$w/client" | grep -E 'NEEDED.*\[lib(EGL|GL)'; then exit 1; fi

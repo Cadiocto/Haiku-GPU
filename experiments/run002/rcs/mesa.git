@@ -5,3 +5,5 @@ c58f552bf58d0c75b52a80140a756bfc9eca86f2 include/EGL/egl.h
 6786afd90b685895efa25b302afba68fc8296941 include/EGL/eglplatform.h
 851c45496207cffab3647656bbfc91bdc50a88db src/egl/drivers/haiku/egl_haiku.cpp
 61afc1efff446d7e11f1344e34f3d94f79af0850 src/egl/main/eglapi.c
+a4983ebd0f7635809600f474a544d3dbc61c52dd src/gallium/drivers/iris/iris_bufmgr.c
+379d9f6baa8936a6fd248eba38e0757c582b147d src/intel/dev/intel_device_info.c

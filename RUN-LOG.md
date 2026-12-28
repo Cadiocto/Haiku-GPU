@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-U · Проверка дескрипторов EGL и Iris
+
+KHRONOS_HEADERS=$H/khronos bash tests/run002-iris/check.sh $I/libdrm/include/drm $T/iris-ref/mesa rc=0, полный комплект из четырёх исходников по mesa.git. Отдельно KIT_EGL_ONLY=1 с исходной сокращённой копией, rc=0. ASan+UBSan check-file.sh и N150_NATIVE_MESA=1 test_private_mesa.py rc=0.
+
+База [7468ee2a](https://github.com/Cadiocto/Haiku-GPU/commit/7468ee2a657a7d1b1d8e4df3cd9ba4e4b24cf190), дерево `3d6aba2139b9fd26ccb0481e819abcb5efcdbe4b`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-T · Завершение VCS0 и возврат шести страниц
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-vcs-owner/check.sh rc=0. В evidence/TL18-PEERS/vcs-stop-asan.log сохранены 79 сценариев VD0, 8 закрытия, 23 очереди, 50 памяти, 512 искажений выдачи. Пустая картинка отклонена по 6912 Y и 3456 UV. CI №125 (52365861034) не включает этот блок.

@@ -21,7 +21,7 @@ static drm_haiku_device_info v;
 static bool fail;
 static int queries;
 static n150_gl::RcsReceipt stats;
-static bool refused=false;
+static bool refused=false,swapFile=false;
 extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 {
 	assert(fd==17);
@@ -33,6 +33,7 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 		va_end(args);
 		if (refused) return -1;
 		*out=stats;
+		if (swapFile) ++v.file_id[0];
 		return 0;
 	}
 	assert(op==DRM_HAIKU_IOCTL_DEVICE_INFO);
@@ -110,6 +111,8 @@ int main()
 	auto receipt=reinterpret_cast<uint32_t (*)(void*,uint32_t)>(
 		testLookup("eglRenkuIrisRcsReceiptV1"));
 	assert(receipt==renku_iris_rcs_receipt_v1);
+	v.file_id[0]=77;
+	v.file_id[1]=0;
 	stats={1,sizeof(stats),77,31,31,0,0};
 	RcsReceipt out{};
 	assert(!receipt(nullptr,sizeof(out)) && !receipt(&out,sizeof(out)-1));
@@ -117,6 +120,11 @@ int main()
 	refused=true;
 	assert(!receipt(&out,sizeof(out)));
 	refused=false;
+	swapFile=true;
+	assert(!receipt(&out,sizeof(out)));
+	swapFile=false;
+	assert(!receipt(&out,sizeof(out)));
+	v.file_id[0]=77;
 	for (unsigned i=0;i<6;++i) {
 		auto invalid=stats;
 		switch (i) {
@@ -137,7 +145,7 @@ int main()
 	st.screen=&screen;
 	RcsFrames tracker;
 	for (unsigned i=0;i<2;++i) {
-		if (i) { assert(!tracker.begin(stats)); ++stats.openGeneration; }
+		if (i) { assert(!tracker.begin(stats)); ++stats.openGeneration; ++v.file_id[0]; }
 		assert(tracker.begin(stats) && !tracker.begin(stats));
 		for (unsigned f=0;f<16;++f) {
 			stats.submitted+=2;
