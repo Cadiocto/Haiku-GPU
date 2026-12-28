@@ -1,3 +1,9 @@
+## 2026-12-28 13:15 +0500 · RUN002 CP37-D TL15-G · Live №114 передан, исправлена очередь MediaPlayer
+
+[№114](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52169914533) из 1c27f76876d6bebe95b9ebdfbf89f17232224695 передан с ZIP проверки. SHA-256 ISO `3345e62157603c23be6b1425f3e28e7f8b7a506bfe4d6c715e8d24c48f05878e`. Автотест при загрузке. Независимая приёмка и решение владельца открыты. №113 HOLD. [Протокол](experiments/run002/evidence/TL15-G/README.md).
+
+Завершены повтор M1, перенос исправления и проверка очереди. Сначала `bash experiments/run002/media/test-player.sh "$RENKU_SRC" --methods-only` на шести закреплённых исходниках. Следом добавить контроль в сборку отдельных компонентов, повторить статический разбор фактических выходов и сохранить полные Host/CP35. Точный коммит записи доступен через `git log -1 --format=%H -- experiments/run002/evidence/TL15-G`.
+
 ## 2026-12-28 12:58 +05 · RUN002 CP37-D TL15 · передача Live №114 исполнителю
 
 [№114](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52169914533) · BUILD 1c27f76876d6bebe95b9ebdfbf89f17232224695 · основание TL15-F f903b441334af76eeced3098966a17a3d46c262a · [протокол передачи](experiments/run002/evidence/TL15-HANDOFF/README.md). SHA-256 ISO `3345e62157603c23be6b1425f3e28e7f8b7a506bfe4d6c715e8d24c48f05878e`. Независимая приёмка открыта. Автотест при загрузке. Физического допуска нет. №113 HOLD.

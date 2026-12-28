@@ -29,8 +29,15 @@ inline bool Run002QueueTime(int64_t at, int64_t now, int64_t event,
 	if (at<0 || now<0 || event<0 || scheduling<0
 		|| event>INT64_MAX-at || scheduling>=INT64_MAX-at-event)
 		return false;
-	wake=at+event+scheduling;
-	return wake-now<(int64_t(1)<<23);
+	// A stale buffer can cross the same horizon in the other direction.
+	// Both values are nonnegative, so signed subtraction cannot overflow.
+	const int64_t candidate=at+event+scheduling;
+	const int64_t delta=candidate-now;
+	constexpr int64_t horizon=int64_t(1)<<23;
+	if (delta<=-horizon || delta>=horizon)
+		return false;
+	wake=candidate;
+	return true;
 }
 
 inline bool Run002StartTime(int64_t real, int64_t video, int64_t audio,
@@ -38,7 +45,8 @@ inline bool Run002StartTime(int64_t real, int64_t video, int64_t audio,
 {
 	if (real<0 || audio<0 || video<0 || initial<0 || scheduling<0)
 		return false;
-	return Run002QueueTime(real,real,video>audio ? video : audio,initial,start)
-		&& Run002QueueTime(start,real,0,scheduling,start);
+	int64_t base;
+	return Run002QueueTime(real,real,video>audio ? video : audio,initial,base)
+		&& Run002QueueTime(base,real,0,scheduling,start);
 }
 #endif

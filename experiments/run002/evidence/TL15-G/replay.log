@@ -1,0 +1,82 @@
+PASS independent model, normal pair preserved, 17 false successes in trial 2, 18/18 refusals on TL15, 5 after data release, no repeat LOAD
+PASS original 40 false success results and both independent alternatives, TL15 strict 54/54
+gt_fault model PASS -> QUARANTINED, loads 1
+gt_unreadable model PASS -> QUARANTINED, loads 1
+reset_gt model PASS -> QUARANTINED, loads 0
+switch_gt model PASS -> QUARANTINED, loads 0
+PASS: 4 changed as expected, 23 unchanged. Linux model only.
+PASS TL13 44 sessions + TL12 control, 8 returns, 10 cancellations, 10 uncertain stores, 16 other refusals, 23 contradictions rejected
+PASS TL13 cold CSB 5 sessions, 2 invalid cursors left untouched, 98 contradictions rejected
+PASS TL13 45 final permission and state checks, all 5 guarded stores withheld, no LOAD or release
+PASS TL14 75 sessions, 12 positive, 5 clean cancellations, 51 retained, 10 post-seed failures, 28 corrupt reports rejected, Linux model only
+PASS TL15 version, build and SID, model only, 3 positive, 1 negative controls and 124 loss/mixing checks
+PASS TL14 GT 23 joined Linux fault and control sessions
+PASS TL14 GT shell, bundle and kernel-only controls, 17 accepted, 137 damaged or contradictory samples rejected, Linux model only
+PASS TL15 RESET_CTL 134 model sessions, 17 controls, 117 refusals with raw evidence
+PASS TL15 shell and Python RESET_CTL, 4 additional valid controls, 112 damaged, historical or mixed records rejected in live mode
+MODEL_ONLY 194 samples 8 STOP/CTL/EQ combinations 12 TL14 CSB/STOP/CTL combinations 45 late controls 23 GT cases, repeated cases across suites, NO TARGET EXECUTION
+test_both_private_endpoints (__main__.NativeStack.test_both_private_endpoints) ... ok
+test_capture_and_seal_edges (__main__.NativeStack.test_capture_and_seal_edges) ... ok
+test_cfg (__main__.NativeStack.test_cfg) ... ok
+test_cold_and_duplicate_symbols (__main__.NativeStack.test_cold_and_duplicate_symbols) ... ok
+test_dispatch_and_indirect_push (__main__.NativeStack.test_dispatch_and_indirect_push) ... ok
+test_elf (__main__.NativeStack.test_elf) ... ok
+test_join (__main__.NativeStack.test_join) ... ok
+test_limits_and_recursion (__main__.NativeStack.test_limits_and_recursion) ... ok
+test_reject (__main__.NativeStack.test_reject) ... ok
+test_restore (__main__.NativeStack.test_restore) ... ok
+test_return_abi (__main__.NativeStack.test_return_abi) ... ok
+test_route_wrapper (__main__.NativeStack.test_route_wrapper) ... ok
+test_signed (__main__.NativeStack.test_signed) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.022s
+
+OK
+PASS: CP37-D BFS extraction validates host output prerequisites and keeps HPKG plus --after-boot copies in single relative-path bfs_shell sessions
+PASS CP37-D GOP service, display, platform and profile dependencies
+LIVE113_DIAGNOSTICS sha256:0970e37671f3d59efa821f9f22bb0d9769ec22a7f58cd10428ade08d2efb9900
+ValueError: provider: missing or mixed private ABI
+TL15_NEGATIVE_113=PASS
+PASS component-identity
+PASS component-elf
+PASS component-edges
+PASS identity
+PASS readers
+PASS check-run
+PASS verify-live
+PASS verify-live-extra
+PASS test-verify-live-extra
+PASS check-loader
+PASS verify-native
+PASS check-live-closure
+PASS inspect-image
+PASS closure
+PASS component-closure
+PASS layout
+PASS abi07
+PASS linkage
+PASS literals
+PASS seal
+PASS boot-edges
+PASS switch-controls
+PASS route
+PASS stores
+PASS csb14
+PASS gt14
+PASS pixels
+3345e62157603c23be6b1425f3e28e7f8b7a506bfe4d6c715e8d24c48f05878e  RenkuOS-N150-BCS0-Live.iso
+TL15 STATIC REPLAY PASS (both). NO GUEST EXECUTION. NO HARDWARE RESULT.
+intel_extreme.accelerant 6ba2e02dde047ccac5dee55b73acf85a7b796a5b412feba6409b74a4f2d095f7 unchanged
+intel_extreme_n150.accelerant 6f279a1acce635da39331988c823aee0a705e9792f02d3ee63207db784820ef4 unchanged
+intel_extreme_n150_candidate 0ec4ac2f4646bebb934ebe43c505591b331dff464bc46b756c1ccab0d9ac6455 unchanged
+kernel_x86_64 5590d3aadf8a584acb0bdc7b478599209179b44455ffce1919cc12e6d403befd changed
+n150-candidate-report 72bd15107dcffe51e40e73d459959acdfe42ee6220ecdac0058f081ff279f5a2 changed
+n150-report 6d463ad79df402cb7e7145e042d8961584b5b13be32412c17e7cd25452b8f7fa unchanged
+n150_display_owner 7861835e5da5ede2089fd78ba7a4133a7952a621261d51ccf37e1f27a3e52cc9 unchanged
+n150_offscreen_review 77e7bc5c3542c9a9c58396224581a1eb161db62cc03683189310bb8849686816 changed
+n150_platform_46d4_contract c96c62f9037535113507227fc81df64400928d89136760bd2aaca2a9bdf14398 changed
+n150_run002 f1df13c50a9378b010be9bbeed227dd41b62a0dc13bf50c567468f91b137745a changed
+PASS: both RC2 accelerants identical, new platform and matching build stamp in owner and reporter
+PASS independent static image replay. No boot.
+PASS TL15 Git and model replay. No target execution.

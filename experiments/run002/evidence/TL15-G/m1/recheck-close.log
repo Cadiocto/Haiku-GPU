@@ -1,0 +1,4 @@
+PASS TL09 signed AML clock, shared generation, rollback, stalled tick, ordered release and lost put
+8ca9e52e5a6942c61e01522f9abaf64c7dbdd669f163abe95a8e40efec747d78  -
+PASS independent model, normal pair preserved, 17 false successes in trial 2, 18/18 refusals on TL15, 5 after data release, no repeat LOAD
+PASS fresh fixed.log matches TL15-D. Trial 2 comparison uses archived v2.log.

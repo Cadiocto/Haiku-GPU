@@ -4,6 +4,10 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd -P)
 os=$(cd "${1:?pass pinned RenkuOS source}" && pwd -P)
+if [[ $# != 1 && ( $# != 2 || ${2:-} != --methods-only ) ]]; then
+	echo "usage: $0 PINNED_OS [--methods-only]" >&2
+	exit 2
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
@@ -62,4 +66,6 @@ PY
     -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all -fno-pie -no-pie \
     -I. "$here/../../../tests/run002_media_nodes.cpp" -o nodes
 ./nodes
-bash "$here/test-surface-queue.sh" --player "$work/player"
+if [[ ${2:-} != --methods-only ]]; then
+	bash "$here/test-surface-queue.sh" --player "$work/player"
+fi

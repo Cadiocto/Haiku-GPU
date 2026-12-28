@@ -1,0 +1,3 @@
+PASS model only, 23/23 synthetic bundles refused for real BUILD and 4088 mixed-SID tuples refused across RUN002, EARLY, ROUTE, syslog
+PASS model only, 122 unique contradictory same-SID tuples refused
+PASS model only, 38 missing or duplicated log frames refused

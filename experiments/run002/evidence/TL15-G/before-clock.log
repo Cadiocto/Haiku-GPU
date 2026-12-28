@@ -1,0 +1,2 @@
+timing-old: tests/run002_present_window.cpp:23: void queueTimeTests(): Assertion `accepted==valid && out==(valid ? wake : -1)' failed.
+rc=134

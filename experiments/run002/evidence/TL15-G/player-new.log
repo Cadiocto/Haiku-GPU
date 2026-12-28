@@ -1,0 +1,39 @@
+NodeManager.cpp: OK
+NodeManager.h: OK
+PlaybackManager.cpp: OK
+video/VideoProducer.cpp: OK
+video/VideoConsumer.cpp: OK
+video/VideoConsumer.h: OK
+unable to start nodes: Unknown error -2
+PASS rebuild on audio format, video format and overlay changes, conversion without clock
+PASS shared group has no consumer requests, private copy after reconnect and failed sharing
+PASS MediaPlayer queue horizon, 4 drops, 3 seek flushes, offline, 8/8 recycled once
+PASS MediaPlayer extracted methods: audio startup, clock, retries, seek/stop, disconnect, leases, rejects
+NodeManager::_TearDownNodes() - error getting media roster: Unknown error -1
+PASS retired producer time excluded from frame conversion at 24/30/59.94/60 fps
+PASS producer missing clock before wait or before request, one end event after unlock
+PASS mixer reference counts, empty ports, setup failures, roster loss, reconnect and cleanup
+PASS: nv12 probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=1716 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software h264 profile=High 4:4:4 Predictive yuv420p nv12 96x64 frames=6
+PASS: nv12 probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=2295 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software hevc profile=Main yuv420p nv12 96x64 frames=6
+PASS: nv12 probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=3845 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software vp9 profile=Profile 0 yuv420p nv12 96x64 frames=6
+PASS: nv12 probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=2317 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software av1 profile=Main yuv420p nv12 96x64 frames=6
+PASS: p010le probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=1940 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software h264 profile=High 4:4:4 Predictive yuv420p10le p010le 96x64 frames=6
+PASS: p010le probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=2715 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software hevc profile=Main 10 yuv420p10le p010le 96x64 frames=6
+PASS: p010le probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=2432 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software vp9 profile=Profile 2 yuv420p10le p010le 96x64 frames=6
+PASS: p010le probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=2084 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software av1 profile=Main yuv420p10le p010le 96x64 frames=6

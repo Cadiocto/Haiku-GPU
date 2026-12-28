@@ -1,0 +1,30 @@
+MODEL ONLY host=Linux arch=x86_64 CXX=14.2.0 Python=Python 3.12.16
+BUILD=1c27f76876d6bebe95b9ebdfbf89f17232224695 EVIDENCE=f903b441334af76eeced3098966a17a3d46c262a
+PASS TL09 signed AML clock, shared generation, rollback, stalled tick, ordered release and lost put
+POSITIVE finished
+COLD finished
+CLOCK finished
+WAIT finished
+TL14 finished
+GT finished
+CTL finished
+PASS TL13 44 sessions + TL12 control, 8 returns, 10 cancellations, 10 uncertain stores, 16 other refusals, 23 contradictions rejected
+PASS TL13 cold CSB 5 sessions, 2 invalid cursors left untouched, 98 contradictions rejected
+PASS TL13 45 final permission and state checks, all 5 guarded stores withheld, no LOAD or release
+PASS TL14 75 sessions, 12 positive, 5 clean cancellations, 51 retained, 10 post-seed failures, 28 corrupt reports rejected, Linux model only
+PASS TL15 version, build and SID, model only, 3 positive, 1 negative controls and 124 loss/mixing checks
+PASS TL14 GT 23 joined Linux fault and control sessions
+PASS TL14 GT shell, bundle and kernel-only controls, 17 accepted, 137 damaged or contradictory samples rejected, Linux model only
+PASS TL15 RESET_CTL 134 model sessions, 17 controls, 117 refusals with raw evidence
+PASS TL15 shell and Python RESET_CTL, 4 additional valid controls, 112 damaged, historical or mixed records rejected in live mode
+CLOCK: OK
+COLD: OK
+CTL: OK
+GT: OK
+POSITIVE: OK
+TL14: OK
+WAIT: OK
+source.txt: OK
+MODEL_ONLY 194 samples 8 STOP/CTL/EQ combinations 12 TL14 CSB/STOP/CTL combinations 45 late controls 23 GT cases, repeated cases across suites, NO TARGET EXECUTION
+27c96b3fb067bf195ec2d27c3d1bb10bde58300240bc401b066c43113a8dfcb5  -
+PASS ASan + UBSan model replay and raw matches. No LSan, guest or hardware test.

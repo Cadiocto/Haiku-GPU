@@ -1,0 +1,10 @@
+NodeManager.cpp: OK
+NodeManager.h: OK
+PlaybackManager.cpp: OK
+video/VideoProducer.cpp: OK
+video/VideoConsumer.cpp: OK
+video/VideoConsumer.h: OK
+unable to start nodes: Unknown error -2
+player: experiments/run002/media/../../../tests/run002_video_consumer.cpp:493: void queueHorizonTests(): Assertion `v.pending.events.size()==size_t(queued) && b.held==queued' failed.
+experiments/run002/media/test-player.sh: line 64:    31 Aborted                 ./player
+rc=134

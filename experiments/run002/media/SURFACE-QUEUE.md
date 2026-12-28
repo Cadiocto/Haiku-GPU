@@ -339,9 +339,11 @@ The updated queue key compensates for that lead while preserving the
 producer's original timestamp. Early callbacks can requeue the same
 reference twice. This avoids sleeping in the control loop. A stalled or
 wrong clock, invalid size, expired deadline, failed insertion or missing
-bitmap results in a drop. The real-time queue horizon is under 2^23
-microseconds, leaving headroom for the drifting time source's 24-bit
-delta. Offline presentation bypasses the clock check.
+bitmap results in a drop. After both latency corrections, the queue key
+must be strictly within 2^23 microseconds of the current time in both
+directions. This leaves headroom for the drifting time source's 24-bit
+delta. Rejection leaves the queue key and startup output unchanged.
+Offline presentation bypasses the clock check.
 
 Both producers use the same start time with the larger reported pipeline
 latency. Audio clock selection and startup errors propagate to the caller.
@@ -379,3 +381,19 @@ MediaPlayer, verifies its Media Kit imports and retains source and license
 files alongside the ELF. The VA worker remains isolated from MediaPlayer.
 Neither component changes the BCS0 Live route. Original notices and
 redistribution terms are in [MediaPlayer-NOTICES.txt](MediaPlayer-NOTICES.txt).
+
+Use the optional second argument `--methods-only` for the six pinned
+source files when FFmpeg is unavailable. The regular timing test checks
+28,561 queue keys and 371,293 startup combinations against independent
+128-bit arithmetic. The consumer test checks both strict boundaries,
+seek flushes, offline teardown and one recycle per buffer. The original
+TL15-COMPONENTS experiment uses the older inputs from the handoff.
+Replay it in a temporary tree from a full clone.
+
+```bash
+set -euo pipefail
+d=$(mktemp -d)
+git archive 91520a3bfbbbc1c817cd31cc2e864ec1a26c94ab | tar -xf - -C "$d"
+p=experiments/run002/evidence/TL15-COMPONENTS
+(cd "$d" && bash "$p/check.sh" | diff -u "$p/host.log" -)
+```

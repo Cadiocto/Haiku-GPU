@@ -476,6 +476,41 @@ static void clonedGroupTests()
 	puts("PASS shared group has no consumer requests, private copy after reconnect and failed sharing");
 }
 
+static void queueHorizonTests()
+{
+	constexpr int64_t kHorizon=int64_t(1)<<23;
+	VideoConsumer v;
+	BBuffer b;
+	const auto lead=v.eventLatency+estimate_max_scheduling_latency();
+	const int64_t now=3*kHorizon;
+	v.source.time=now;
+	for (const int64_t delta:{-2*kHorizon,-kHorizon,-kHorizon+1,int64_t(0),
+			kHorizon-1,kHorizon,kHorizon+1}) {
+		const auto at=now+delta-lead;
+		const auto releases=b.releases, drops=v.manager.drops;
+		v.BufferReceived(b.claim(9,at));
+		const bool queued=-kHorizon<delta && delta<kHorizon;
+		assert(v.pending.events.size()==size_t(queued) && b.held==queued);
+		assert(b.header.start_time==at && v.manager.drops==drops+!queued);
+		assert(b.releases==releases+!queued);
+		if (queued) {
+			const auto& e=v.pending.events.front();
+			assert(e.event_time==now+delta && e.pointer==&b && e.data==0);
+			v.control(BTimedEventQueue::B_SEEK);
+		}
+		assert(!b.held && b.releases==releases+1);
+	}
+	assert(!v.target.shown && v.manager.drops==4 && v.pending.events.empty());
+	// Offline mode still accepts arbitrary timestamps without a clock.
+	v.mode=B_OFFLINE;
+	v.clock=nullptr;
+	v.BufferReceived(b.claim(9,-1));
+	assert(v.pending.events.size()==1 && v.pending.events.front().event_time==-1);
+	v.DeleteBuffers();
+	assert(!b.held && b.releases==8 && v.pending.events.empty());
+	puts("PASS MediaPlayer queue horizon, 4 drops, 3 seek flushes, offline, 8/8 recycled once");
+}
+
 static void rejectionTests()
 {
 	VideoConsumer v;
@@ -566,6 +601,7 @@ int main(int argc,char** argv)
 		reconfigureTests();
 		lifecycleTests();
 		clonedGroupTests();
+		queueHorizonTests();
 		rejectionTests();
 		puts("PASS MediaPlayer extracted methods: audio startup, clock, retries, seek/stop, disconnect, leases, rejects");
 	}

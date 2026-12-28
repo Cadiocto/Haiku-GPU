@@ -1,3 +1,9 @@
+## 2026-12-28 13:15 +0500 · RUN002 CP37-D TL15-G · Live №114 передан, исправлена очередь MediaPlayer
+
+[№114](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52169914533) из 1c27f76876d6bebe95b9ebdfbf89f17232224695 передан с ZIP проверки. SHA-256 ISO `3345e62157603c23be6b1425f3e28e7f8b7a506bfe4d6c715e8d24c48f05878e`. Автотест при загрузке. Независимая приёмка и решение владельца открыты. №113 HOLD. [Протокол](experiments/run002/evidence/TL15-G/README.md).
+
+Сверены исходный архив Actions, распакованный образ и 191/191 записей приёмки. Последний физический результат — №107, capture.csb при 0x7007 до LOAD. Очередь плеера исправлена отдельно от Live. Измерений ускорения и плавности на Chuwi пока нет.
+
 ## 2026-12-28 12:58 +05 · RUN002 CP37-D TL15 · передача Live №114 исполнителю
 
 [№114](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52169914533) · BUILD 1c27f76876d6bebe95b9ebdfbf89f17232224695 · основание TL15-F f903b441334af76eeced3098966a17a3d46c262a · [протокол передачи](experiments/run002/evidence/TL15-HANDOFF/README.md). SHA-256 ISO `3345e62157603c23be6b1425f3e28e7f8b7a506bfe4d6c715e8d24c48f05878e`. Независимая приёмка открыта. Автотест при загрузке. Физического допуска нет. №113 HOLD.

@@ -1,0 +1,13 @@
+experiments/run002/media/Run002PresentWindow.h: OK
+experiments/run002/media/present-window.patch: OK
+tests/run002_video_consumer.cpp: OK
+tests/run002_present_window.cpp: OK
+original
+PASS: MediaPlayer early/on-time/late decisions, resampling bounds and offline mode
+QueueTime cases=28561 stale_admitted=1620 changed_on_failure=3103
+BufferReceived stale_queued=2 recycled=8 drops=2
+patching file experiments/run002/media/Run002PresentWindow.h
+candidate
+PASS: MediaPlayer early/on-time/late decisions, resampling bounds and offline mode
+QueueTime cases=28561 stale_admitted=0 changed_on_failure=0
+BufferReceived stale_queued=0 recycled=8 drops=4
