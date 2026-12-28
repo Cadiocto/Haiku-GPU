@@ -39,6 +39,30 @@ def verify_player(folder):
     print("NATIVE_MEDIAPLAYER_LINK=PASS TARGET_EXECUTION=0 AUDIO_VIDEO_TIMING=UNTESTED")
 
 
+def verify_decoder(folder):
+    path = folder / "ffmpeg-plugin"
+    header = listing("readelf", "-h", path)
+    require("ELF64" in header and "X86-64" in header and "DYN" in header, "decoder architecture")
+    dynamic = listing("readelf", "-d", path)
+    needed = re.findall(r"\(NEEDED\).*?\[(.*?)\]", dynamic)
+    for name in ("libroot", "libmedia", "libavcodec", "libavutil", "libswscale"):
+        require(any(lib == name + ".so" or lib.startswith(name + ".so.") for lib in needed),
+                ("decoder library", name, needed))
+    definitions = listing("nm", "-C", "--defined-only", path)
+    imports = listing("nm", "-C", "--undefined-only", path)
+    for symbol in ("instantiate_plugin", "AVCodecDecoder::_DecodeVideo(",
+                   "AVCodecDecoder::_DeinterlaceAndColorConvertVideoFrame(",
+                   "n150_media::convertVideoBgra("):
+        require(symbol in definitions, ("decoder definition", symbol))
+    for symbol in ("avcodec_receive_frame", "av_frame_get_plane_buffer", "av_hwframe_transfer_data",
+                   "av_hwdevice_ctx_create", "sws_scale_frame", "sws_scale"):
+        require(re.search(r"\b" + symbol + r"\b", imports), ("decoder import", symbol))
+    require(re.search(r"\bv?pmaddwd\b", listing("objdump", "-d", path)), "missing SSE2 integer matrix")
+    (folder / "ffmpeg-plugin.dynamic").write_text(dynamic)
+    (folder / "ffmpeg-plugin.symbols").write_text(definitions + imports)
+    print("NATIVE_MEDIAKIT_DECODER_LINK=PASS SYSTEM_FFMPEG=1 TARGET_EXECUTION=0 VCS=UNTESTED")
+
+
 def verify(folder, player=False, vld=False):
     config = (folder / "config_components.h").read_text().splitlines()
     require("#define HAVE_VAAPI_RENKU 1" in (folder / "config.h").read_text().splitlines(),
@@ -86,5 +110,8 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     parser.add_argument("--player", action="store_true", help="require TL13 MediaPlayer ELF")
     parser.add_argument("--vld", action="store_true", help="require the native N150 VLD transport DSO")
+    parser.add_argument("--decoder", action="store_true", help="require the native Media Kit FFmpeg plugin")
     args = parser.parse_args()
+    if args.decoder:
+        verify_decoder(args.folder)
     verify(args.folder, args.player, args.vld)

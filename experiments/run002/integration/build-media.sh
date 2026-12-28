@@ -28,9 +28,19 @@ bash "$here/../media/libva/stage.sh" "$os" "$scratch/va"
 ffmpeg -version >"$out/host-encoder.txt"
 JOBS=4 bash "$here/../media/test-va-playback.sh" "$scratch/ff" "$os/src/libs/n150_va" "$os" \
 	2>&1 | tee "$out/va-playback-host.log"
-python3 -B "$here/check-streams.py" "$out/va-playback-host.log" --require-transport | tee "$out/va-streams.txt"
+python3 -B "$here/check-streams.py" "$out/va-playback-host.log" --require-transport --require-conversion | tee "$out/va-streams.txt"
 (cd "$out" && sha256sum va-streams.txt va-playback-host.log host-encoder.txt >STREAMS.sha256)
 bash "$here/../media/ffmpeg-native/stage.sh" "$scratch/ff"
+
+# Stage the Media Kit plugin against the system FFmpeg packages. Keep it
+# separate from the private minimal VA build, which lacks the full plugin ABI.
+plugin=src/add-ons/media/plugins/ffmpeg
+test "$(git hash-object "$os/$plugin/Jamfile")" = 6d1e79902b80b6014f88d2aa77700d5047b10bfc
+test "$(git hash-object "$os/$plugin/gfx_util.cpp")" = 07c7acb22eadd237c4eb96f397a836981d3c9adf
+bash "$here/../media/stage-decoder.sh" "$os"
+git -C "$os" diff --check -- "$plugin"
+(cd "$os" && find "$plugin" -type f -print0 | sort -z | xargs -0 sha256sum) >"$out/DECODER-SOURCES.sha256"
+tar -C "$os" -czf "$out/ffmpeg-plugin-source.tar.gz" "$plugin" License.md data/system/data/licenses
 
 # Apply the same MediaPlayer changes as stage-live.sh, confined to this second
 # tree. Keep the application sources and notices with the unstripped ELF.
@@ -62,11 +72,12 @@ if ! command -v pkg-config; then
 	DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config
 fi
 pkg-config --version
-jam -q -j4 libva.so.2 n150-va-core-smoke MediaPlayer haiku_devel.hpkg
+jam -q -j4 libva.so.2 n150-va-core-smoke MediaPlayer ffmpeg haiku_devel.hpkg
 base=/src/generated.x86_64/objects/haiku/x86_64
 mapfile -t player < <(find "$base/release" -type f -name MediaPlayer)
 test "${#player[@]}" -eq 1
 cp "${player[0]}" /result/MediaPlayer
+cp "$base/release/add-ons/media/plugins/ffmpeg/ffmpeg" /result/ffmpeg-plugin
 mkdir /tmp/current-sdk
 package extract -C /tmp/current-sdk "$base/packaging/packages/haiku_devel.hpkg"
 export N150_DEVELOP=/tmp/current-sdk/develop
@@ -101,7 +112,8 @@ done
 	-I/src/src/libs/n150_va /worker/renku_iHD.cpp -Wl,--no-undefined \
 	-o /result/renku_iHD_drv_video.so
 BUILD
-(cd "$os" && sha256sum --quiet -c "$out/PLAYER-SOURCES.sha256")
-python3 -B "$here/verify-media.py" "$out" --player --vld | tee "$out/verify.txt"
+(cd "$os" && sha256sum --quiet -c "$out/PLAYER-SOURCES.sha256" "$out/DECODER-SOURCES.sha256")
+python3 -B "$here/verify-media.py" "$out" --player --vld --decoder | tee "$out/verify.txt"
 (cd "$out" && sha256sum libva.so.2 n150-va-core-smoke libavutil.so libavcodec.so n150-va-worker.so renku_iHD_drv_video.so >MEDIA.sha256)
 (cd "$out" && sha256sum MediaPlayer MediaPlayer-source.tar.gz PLAYER-SOURCES.sha256 >PLAYER.sha256)
+(cd "$out" && sha256sum ffmpeg-plugin ffmpeg-plugin-source.tar.gz DECODER-SOURCES.sha256 >DECODER.sha256)

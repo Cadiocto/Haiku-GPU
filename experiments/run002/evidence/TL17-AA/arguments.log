@@ -1,0 +1,10 @@
+usage: verify-media.py [-h] [--player] [--vld] [--decoder] folder
+
+positional arguments:
+  folder
+
+options:
+  -h, --help  show this help message and exit
+  --player    require TL13 MediaPlayer ELF
+  --vld       require the native N150 VLD transport DSO
+  --decoder   require the native Media Kit FFmpeg plugin
