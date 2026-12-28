@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <new>
+#include <string.h>
 
 namespace n150_render {
 namespace {
@@ -189,10 +190,198 @@ void ScreenDamage::flush(Surface src,Surface dst,unsigned rotation)
 	data.left=kWidth; data.top=kHeight; data.right=data.bottom=0;
 }
 
+// Keep the last committed output and the in-flight source in different
+// arrays within the queue. These are CPU shadows, never pinned pages or
+// GPU addresses. Only the two original 8 KiB device handles cross render-v1.
+struct DesktopQueue::Scroll {
+	static constexpr uint32_t capacity=64*32;
+	uint32_t image[2][kWidth*kHeight],payload[capacity],index[capacity];
+	unsigned next=0;
+	uint64_t cachedGeneration=0;
+	Rect source{},previous{};
+	int32_t dx=0,dy=0;
+	uint32_t cursor=0,fresh=0,loads=0;
+	Counts priorCounts{};
+	Traffic priorTraffic{};
+	bool wasActive=false;
+};
+
+DesktopQueue::~DesktopQueue() { delete fScroll; delete[] fPacked; }
+bool DesktopQueue::active() const
+{
+	return fStep!=Step::Idle ? fScroll->wasActive : fRenderer.active();
+}
+Counts DesktopQueue::counts() const
+{
+	return fStep!=Step::Idle ? fScroll->priorCounts : fRenderer.counts();
+}
+Traffic DesktopQueue::traffic() const
+{
+	return fStep!=Step::Idle ? fScroll->priorTraffic : fRenderer.traffic();
+}
+
+bool DesktopQueue::prepareScroll(Surface logical,Surface front,unsigned rotation,
+	uint64_t generation,Rect source,int32_t dx,int32_t dy,int64_t nowUs,ScrollTicket& ticket)
+{
+	if (fScrollSerial==UINT64_MAX || nowUs<0 || !supported(logical,front,rotation)
+		|| !canReadCompleted(logical,front,rotation,generation,{generation,true})
+		|| !source.width || !source.height || source.x<0 || source.y<0
+		|| int64_t(source.x)+source.width>logical.width
+		|| int64_t(source.y)+source.height>logical.height
+		|| dx<0 || dy<0 || int64_t(dx)+source.width>logical.width
+		|| int64_t(dy)+source.height>logical.height
+		|| (dx==source.x && dy==source.y)) return false;
+	if (!fRenderer.active() && (!fProbesLeft || fRenderer.fAttempted
+		|| (fLastProbe>=0 && nowUs-fLastProbe<1000000))) return false;
+	if (!fScroll) fScroll=new(std::nothrow) Scroll;
+	if (!fScroll) return false;
+	auto& job=*fScroll;
+	job.priorCounts=fRenderer.counts();
+	job.priorTraffic=fRenderer.traffic();
+	job.wasActive=fRenderer.active();
+	if (!job.wasActive) {
+		--fProbesLeft;
+		fLastProbe=nowUs;
+		if (fRenderer.fUpload==TiledRenderer::Upload::Reuse)
+			fRenderer.fUpload=TiledRenderer::Upload::Packed;
+	}
+	job.source=source;
+	job.dx=dx;
+	job.dy=dy;
+	job.cursor=job.fresh=job.loads=0;
+	for (uint32_t y=0;y<source.height;++y)
+		memcpy(job.image[job.next]+y*source.width,
+			logical.pixels+size_t(source.y+y)*logical.pitch+source.x*4,source.width*4);
+	fExternal=true;
+	fGeneration=generation;
+	fSource=uintptr_t(logical.pixels);
+	fPitch=logical.pitch;
+	fFront=uintptr_t(front.pixels);
+	fRotation=rotation;
+	ticket={this,++fScrollSerial};
+	fStep.store(Step::Pending,std::memory_order_release);
+	return true;
+}
+
+DesktopQueue::Progress DesktopQueue::advanceScroll(ScrollTicket ticket)
+{
+	Step expected=Step::Pending;
+	if (ticket.owner!=this || !ticket.serial
+		|| !fStep.compare_exchange_strong(expected,Step::Running))
+		return Progress::Rejected;
+	if (ticket.serial!=fScrollSerial) {
+		fStep=Step::Pending;
+		return Progress::Rejected;
+	}
+	auto& job=*fScroll;
+	if (!fRenderer.active() && !fRenderer.openReady()) {
+		fStep=Step::Failed;
+		return Progress::Failed;
+	}
+	auto* pixels=job.image[job.next];
+	const auto* cache=job.image[job.next^1];
+	const Rect r=job.source,old=job.previous;
+	const uint32_t n=r.width*r.height;
+	const bool reuse=job.cachedGeneration==fGeneration;
+	uint32_t used=0;
+	if (!reuse) {
+		used=std::min(n-job.cursor,Scroll::capacity);
+		memcpy(job.payload,pixels+job.cursor,used*4);
+		job.cursor+=used;
+	}
+	while (reuse && job.cursor<n && used<Scroll::capacity) {
+		// Eliminate unchanged rows before looking for sparse edits. A
+		// previous destination may also move back under the source.
+		// Compare actual bytes, never just position or a digest.
+		const auto at=job.cursor;
+		const uint32_t col=at%r.width,row=at/r.width;
+		const uint32_t x=r.x+col-old.x,y=r.y+row-old.y;
+		const auto span=r.width-col,limit=old.width*old.height;
+		if ((span<=limit && at<=limit-span && !memcmp(pixels+at,cache+at,span*4))
+			|| (y<old.height && span<=old.width && x<=old.width-span
+				&& !memcmp(pixels+at,cache+y*old.width+x,span*4))) {
+			job.cursor+=span;
+			continue;
+		}
+		while (job.cursor<at+span && used<Scroll::capacity) {
+			const auto i=job.cursor++;
+			const uint32_t u=x+(i-at);
+			if ((u<old.width && y<old.height && pixels[i]==cache[y*old.width+u])
+				|| (i<limit && pixels[i]==cache[i])) continue;
+			job.index[used]=i;
+			job.payload[used++]=pixels[i];
+		}
+	}
+	if (used) {
+		if (!fRenderer.copyPacked(job.payload,used)) {
+			fStep=Step::Failed;
+			return Progress::Failed;
+		}
+		if (reuse) {
+			for (uint32_t i=0;i<used;++i) pixels[job.index[i]]=job.payload[i];
+		} else memcpy(pixels+job.cursor-used,job.payload,used*4);
+		job.fresh+=used;
+		++job.loads;
+	}
+	if (job.cursor<n) {
+		fStep=Step::Pending;
+		return Progress::More;
+	}
+	fStep.store(Step::Ready,std::memory_order_release);
+	return Progress::Ready;
+}
+
+bool DesktopQueue::cancelScroll(ScrollTicket ticket)
+{
+	if (ticket.owner!=this || !ticket.serial || ticket.serial!=fScrollSerial) return false;
+	auto state=fStep.load();
+	if (state==Step::Idle || state==Step::Running
+		|| !fStep.compare_exchange_strong(state,Step::Idle)) return false;
+	++fRenderer.fTraffic.discardedScrolls;
+	return true;
+}
+
+bool DesktopQueue::acceptScroll(ScrollTicket ticket,Surface logical,Surface front,
+	unsigned rotation,uint64_t generation,Rect source,int32_t dx,int32_t dy)
+{
+	if (fStep.load(std::memory_order_acquire)!=Step::Ready || ticket.owner!=this
+		|| ticket.serial!=fScrollSerial || generation!=fGeneration || rotation!=fRotation
+		|| !validPair(logical,front) || !supported(logical,front,rotation)
+		|| uintptr_t(logical.pixels)!=fSource || logical.pitch!=fPitch
+		|| uintptr_t(front.pixels)!=fFront) return false;
+	auto& job=*fScroll;
+	const auto& r=job.source;
+	if (dx!=job.dx || dy!=job.dy || source.x!=r.x || source.y!=r.y
+		|| source.width!=r.width || source.height!=r.height) return false;
+	const auto* result=job.image[job.next];
+	// Recheck the whole source before the first destination store. A
+	// concurrent Painter edit between snapshot and publication wins.
+	for (uint32_t y=0;y<r.height;++y) {
+		if (memcmp(logical.pixels+size_t(r.y+y)*logical.pitch+r.x*4,
+				result+y*r.width,r.width*4)) {
+			cancelScroll(ticket);
+			return false;
+		}
+	}
+	for (uint32_t y=0;y<r.height;++y)
+		memcpy(logical.pixels+size_t(dy+y)*logical.pitch+dx*4,result+y*r.width,r.width*4);
+	job.previous={dx,dy,r.width,r.height};
+	job.cachedGeneration=generation;
+	job.next^=1;
+	const uint32_t reused=r.width*r.height-job.fresh;
+	fRenderer.fCounts.verifiedTiles+=job.loads;
+	fRenderer.fCounts.verifiedPixels+=job.fresh;
+	fRenderer.fCounts.cpuPixels+=reused;
+	fRenderer.fCounts.cpuTiles+=(reused+Scroll::capacity-1)/Scroll::capacity;
+	fRenderer.fTraffic.cachedScrollPixels+=reused;
+	fStep=Step::Idle;
+	return true;
+}
+
 bool DesktopQueue::canReadCompleted(Surface logical,Surface front,unsigned rotation,
 	uint64_t generation,Completion completion) const
 {
-	if (!generation || generation<fGeneration || fSerial || (!fExternal && fRenderer.active())
+	if (fStep!=Step::Idle || !generation || generation<fGeneration || fSerial || (!fExternal && fRenderer.active())
 		|| fState!=State::Idle || !completion.cpuComplete
 		|| completion.generation!=generation || !validPair(logical,front))
 		return false;
@@ -206,8 +395,11 @@ bool DesktopQueue::canReadCompleted(Surface logical,Surface front,unsigned rotat
 }
 
 bool DesktopQueue::tryBlt(Surface logical,Surface front,unsigned rotation,uint64_t generation,
-	Rect source,int32_t dx,int32_t dy,const uint32_t* color,int64_t nowUs)
+	Rect source,int32_t dx,int32_t dy,const uint32_t* color,int64_t nowUs,
+	const ScrollTicket* prepared)
 {
+	if (prepared) return !color && nowUs>=0 && acceptScroll(*prepared,logical,front,
+		rotation,generation,source,dx,dy);
 	if (nowUs<0 || !supported(logical,front,rotation)
 		|| !canReadCompleted(logical,front,rotation,generation,{generation,true})
 		|| !source.width || !source.height || source.x<0 || source.y<0
@@ -258,6 +450,35 @@ bool DesktopQueue::tryBlt(Surface logical,Surface front,unsigned rotation,uint64
 		return fRenderer.draw(logical,dx,dy,color ? nullptr:&logical,source,
 			color ? *color:0,255,nullptr,true);
 	}
+	// The ordinary Painter route cannot defer the drawing operation.
+	// Pack ragged rectangles only when this saves at least two LOADs.
+	// Keep the full source immutable with respect to the caller until
+	// the last checked readback, including on a lost acknowledgement.
+	const auto pixels=source.width*source.height;
+	constexpr auto block=Scroll::capacity;
+	if (!color && pixels<=block*maxSyncTiles && (pixels+block-1)/block+1<columns*rows) {
+		if (!fPacked) fPacked=new(std::nothrow) uint32_t[block*maxSyncTiles];
+		if (!fPacked) return false;
+		for (uint32_t y=0;y<source.height;++y)
+			memcpy(fPacked+y*source.width,
+				logical.pixels+size_t(source.y+y)*logical.pitch+source.x*4,source.width*4);
+		for (uint32_t i=0;i<pixels;i+=block) {
+			const auto n=std::min(block,pixels-i);
+			if (!fRenderer.copyPacked(fPacked+i,n)) {
+				// Device::run never changes the packed source on failure.
+				// All later bytes still come from the frozen source.
+				fRenderer.fCounts.cpuPixels+=pixels-i;
+				fRenderer.fCounts.cpuTiles+=(pixels-i+block-1)/block;
+				break;
+			}
+			fRenderer.fCounts.verifiedPixels+=n;
+			++fRenderer.fCounts.verifiedTiles;
+		}
+		for (uint32_t y=0;y<source.height;++y)
+			memcpy(logical.pixels+size_t(dy+y)*logical.pitch+dx*4,
+				fPacked+y*source.width,source.width*4);
+		return true;
+	}
 	// No ScreenDamage sink here. On a private tile failure the renderer
 	// finishes from still-unread source pixels in scroll order on CPU.
 	// The caller must not replay a partially verified scroll.
@@ -271,7 +492,7 @@ DesktopQueue::Transfer DesktopQueue::presentCompleted(Surface logical,Surface fr
 {
 	// Serialized by the display owner. Never mix externally completed
 	// regions with pending damage from a borrowed drawing surface.
-	if (!generation || generation<fGeneration || fSerial || (!fExternal && fRenderer.active())
+	if (fStep!=Step::Idle || !generation || generation<fGeneration || fSerial || (!fExternal && fRenderer.active())
 		|| fState!=State::Idle) return Transfer::Held;
 	fExternal=true;
 	if (generation!=fGeneration) {
@@ -458,7 +679,7 @@ bool DesktopQueue::reclaim(Ticket ticket,Receipt& receipt)
 
 bool DesktopQueue::close()
 {
-	if (fState!=State::Idle && fState!=State::Closed) return false;
+	if (fStep!=Step::Idle || (fState!=State::Idle && fState!=State::Closed)) return false;
 	fState=State::Closed;
 	return fRenderer.close();
 }

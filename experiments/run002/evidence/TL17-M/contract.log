@@ -1,0 +1,3 @@
+PASS: CP37-D BFS extraction validates host output prerequisites and keeps HPKG plus --after-boot copies in single relative-path bfs_shell sessions
+PASS CP37-D GOP service, display, platform and profile dependencies
+PASS TL17 no native timer callback across last authorization, MMIO store and posting read

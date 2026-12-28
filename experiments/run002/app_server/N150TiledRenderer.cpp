@@ -243,6 +243,21 @@ void TiledRenderer::dropDevice()
 	}
 }
 
+// The scroll worker gathers arbitrary dirty pixels into a private
+// contiguous v1 tile. Tail pixels are initialized, poisoned and checked
+// like the rest of the transfer, but never scattered to the caller.
+bool TiledRenderer::copyPacked(uint32_t* pixels,uint32_t count)
+{
+	if (!active() || !count || count>kWidth*kHeight) return false;
+	const uint32_t width=std::min(count,kWidth),height=(count+kWidth-1)/kWidth;
+	for (uint32_t i=count;i<width*height;++i) pixels[i]=0;
+	auto* data=reinterpret_cast<uint8_t*>(pixels);
+	if (fDevice->run(data,kPitch,data,kPitch,width,height,0)) return true;
+	++fCounts.backendFailures;
+	dropDevice();
+	return false;
+}
+
 bool TiledRenderer::fill(Surface d,Rect r,uint32_t color,ScreenDamage* damage)
 {
 	return draw(d,r.x,r.y,nullptr,r,color,255,damage);

@@ -1,0 +1,12 @@
+PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract
+PASS: BitmapDrawingEngine offscreen copy route and CPU fallback
+PASS TL16 compositor 50/60 Hz and unknown, clock and mode reset, timeout separate, 120-batch percentiles, CPU damage to return only
+PASS TL17 desktop 90 deg, stripes 30+38+16 -> 3 LOAD, distinct scroll 2x1140 -> 0 (CPU), ragged fill 1 + CPU, lost stripe no replay, entire buffers equal
+PASS TL17 desktop 270 deg, stripes 30+38+16 -> 3 LOAD, distinct scroll 2x1140 -> 0 (CPU), ragged fill 1 + CPU, lost stripe no replay, entire buffers equal
+SCROLL cold angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=1124 controls=10119 upload_B=18415616 read_B=18415616 fresh=2300881 cpu_reuse=0 snapshot_ns=42443128 worker_wall_ns=2715652836 commit_ns=17077529 rotate_ns=97885254 cpu_copy_ns=4230013 measured_cpu_pct=99.94
+SCROLL return angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 fresh=0 cpu_reuse=2300881 snapshot_ns=20695402 worker_wall_ns=11830437 commit_ns=20814231 rotate_ns=103712133 cpu_copy_ns=2801453 measured_cpu_pct=99.88
+SCROLL sparse angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=1 controls=7 upload_B=8192 read_B=16384 fresh=3 cpu_reuse=2300878 snapshot_ns=10224590 worker_wall_ns=36069950 commit_ns=28563818 rotate_ns=104637586 cpu_copy_ns=5665983 measured_cpu_pct=99.70
+SCROLL remap angle=90 model_only=1 exact=1 px=7770 BLT=LOAD=4 controls=36 upload_B=65536 read_B=65536 fresh=7770 cpu_reuse=0 snapshot_ns=129705 worker_wall_ns=8436531 commit_ns=226531 rotate_ns=168253 cpu_copy_ns=49114 measured_cpu_pct=99.04
+PASS sync 129x65 overlapping Copy 9 -> 5 LOAD, all 5 lost replies, no replay
+PASS prepared scroll, stale/moving/cancelled/lost-reply held, no caller write or retry
+PASS desktop NOT_STARTED 4 queries in 256 probes, 0 startup BLTs, 4 cached-slot/read corruptions detected, no replay

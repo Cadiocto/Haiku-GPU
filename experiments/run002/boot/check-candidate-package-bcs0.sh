@@ -91,7 +91,7 @@ if grep -Ei 'n150[_-](render|buffer|media)|NativeRenderAdapter|N150RenderAdapter
 	exit 1
 fi
 
-files=(kernel_x86_64 "$candidate" "$alias_path" "$module" "$platform" "$display" "$report_driver" \
+files=(kernel_x86_64 "$app_server" "$candidate" "$alias_path" "$module" "$platform" "$display" "$report_driver" \
 	"$report_app" "$candidate_app" "$accelerant" "$n150_accelerant")
 "$package" extract -C "$out" "$hpkg" "${files[@]}"
 test -f "$out/$candidate"
@@ -134,4 +134,10 @@ cmp "$evidence/RC2-BASELINE-COMPARISON.txt" <(
 	printf '%s  %s\n' "$expected_accel" "$accelerant"
 	printf '%s  %s\n' "$expected_n150" "$n150_accelerant"
 )
-printf 'CP37D_STATIC_PACKAGE=PASS\nSTOCK_KERNEL_DRIVER_IN_HPKG=ABSENT\nAPP_SERVER=PRESERVED\nRC2_BASELINE=3/3_MATCHED\n'
+if [[ ${TL17_DESKTOP:-0} == 1 ]]; then
+    python3 -B "$here/verify-live-desktop.py" "$out/$app_server" | tee "$evidence/DESKTOP-ELF.txt"
+    printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\n'
+else
+    printf 'APP_SERVER=PRESERVED\n'
+fi
+printf 'CP37D_STATIC_PACKAGE=PASS\nSTOCK_KERNEL_DRIVER_IN_HPKG=ABSENT\nRC2_BASELINE=3/3_MATCHED\n'

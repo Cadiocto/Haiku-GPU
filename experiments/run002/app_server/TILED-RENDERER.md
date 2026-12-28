@@ -273,3 +273,49 @@ The explicit ticket client and raw tiled benchmarks retain all their
 original tile coverage. This is a limit on requests per call, independent
 of display timing. It gives no frame deadline guarantee and large unique
 surfaces still need a native multi-page buffer path.
+
+## TL17 resumed. Prepared scrolls and bounded synchronous copies
+
+The existing Painter call now packs uneven Copy rectangles when this
+saves at least two submissions and the original 16-tile bound allows
+the operation. The queue retains at most 128 KiB for this synchronous
+path. A 129×65 move uses five private readbacks in place of nine. The
+back buffer changes only after the last result or a terminal failure.
+A missing reply closes that device. The verified prefix and the frozen
+CPU suffix are written once in a single logical commit.
+
+For a producer with advance notice of a scroll, the queue also exposes
+a separate off-thread interface. There is one producer under the drawing
+lock. Only the worker calls `advanceScroll`. The two CPU arrays occupy
+18,432,000 bytes, allocated lazily on the first preparation. They neither
+extend the device mappings nor change render-v1/v2. Only a READY backend
+may serve a request. Host counters are snapshots of the previous committed
+state while work is outstanding.
+
+1. Call `prepareScroll` under the lock with an already clipped source,
+   destination and current binding. It freezes the source into a private
+   array, records the mapping generation and issues a single-use ticket.
+2. On the worker, call `advanceScroll` until Ready or Failed. More permits
+   one further step. Each step submits at most one checked 8 KiB tile.
+   The worker never touches borrowed logical or physical memory. Each
+   byte reused from the previous committed image requires exact equality.
+   Dirty pixels are gathered into a compact block and scattered after a
+   full source, destination and padding check. Unchanged pixels count as
+   CPU reuse. A mode change invalidates all reuse.
+3. On Ready, call `tryBlt` under the lock with the same parameters and
+   the ticket. All source bytes must still match. Only then can stores
+   to the logical bitmap begin. A changed source discards the result.
+   A wrong ticket or binding cannot publish or cancel someone else's
+   request. Pass the completed damage to `presentCompleted` as usual.
+4. Cancel a failed, obsolete or no-longer-needed request with
+   `cancelScroll`. A running step keeps ownership until its return.
+   Stop scheduling, join the worker and cancel outstanding work before
+   closing or destroying the queue. No pending result authorizes a
+   front-buffer read or a retry of the submitted device command.
+
+The synchronous DrawingEngine call has no advance notice. It retains
+the existing CPU route for oversized copies. The prepared interface is
+exercised with a separate worker in the desktop fixture. The compositor
+does not yet schedule that worker in RenkuOS. Cold population of a unique
+1919×1199 image still needs 1124 LOADs. A physical multi-page GPU
+allocation, panel timing and a visible target test remain outstanding.

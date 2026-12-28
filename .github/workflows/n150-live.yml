@@ -439,10 +439,13 @@ jobs:
             test -s os/.cp37d-bcs0-stage
             test -s os/src/add-ons/kernel/generic/n150_offscreen_review/Jamfile
             test ! -e os/src/servers/app/drawing/N150RenderAdapter.cpp
+            python3 -B experiments/run002/boot/stage-live-desktop.py os out/DESKTOP-STAGED.sha256
+            git -C os diff --check
+            test -s os/src/servers/app/drawing/N150ScreenDamage.cpp
             {
               printf 'RENKUOS_SOURCE_SHA=%s\n' "$(git -C os rev-parse HEAD)"
               printf 'BCS0_SOURCE_STAGE=PASS\nBCS0_IMAGE_STAGE=PASS\n'
-              printf 'RENDERER=EXCLUDED\nRCS=EXCLUDED\nBUFFERLAB=EXCLUDED\n'
+              printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\nKERNEL_RENDER_SERVICE=EXCLUDED\nRCS=EXCLUDED\nBUFFERLAB=EXCLUDED\n'
               git -C os diff --stat
             } >out/BCS0-STAGED-SOURCE.txt
           ) 2>&1 | tee out/BCS0-staging.log
@@ -651,7 +654,7 @@ jobs:
             cp --reflink=auto "$iso" "$RUNNER_TEMP/cp37d-pristine/input.img"
             bash experiments/run002/kernel/extract-anyboot-test.sh \
               "$RUNNER_TEMP/cp37d-pristine/input.img" "${bfs[0]}" "$RUNNER_TEMP/cp37d-pristine"
-            bash experiments/run002/boot/check-candidate-package-bcs0.sh \
+            TL17_DESKTOP=1 bash experiments/run002/boot/check-candidate-package-bcs0.sh \
               "$RUNNER_TEMP/cp37d-pristine/haiku.hpkg" "${packages[0]}" out/native \
               "$RUNNER_TEMP/renku-n150-24" "$PWD/out/package-static" \
               2>&1 | tee out/BCS0-PACKAGE-VERIFY.log
@@ -675,6 +678,7 @@ jobs:
               printf 'HOST_QUALIFICATION=PASS\nCP35_BASELINE_REPLAY=PASS\n'
               printf 'BCS0_SOURCE_STAGING=PASS\nNATIVE_BCS0_BUILD=PASS\n'
               printf 'NATIVE_OUTPUT_RC2=PASS\nSTATIC_HPKG=PASS\nEFI_ESP=PASS\n'
+              printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\nDESKTOP_GPU=NOT_RUN\n'
               printf 'LIVE_ISO_GENERATION=PASS\n'
               printf 'BOOT_PROFILE=TL17_M2_BATCH4\nISO_BOOT=DISPOSABLE_COPY_ONLY\nQEMU_OVMF=PASS\nFOREIGN_VGA=NOT_RUN\nPHYSICAL_GPU=NOT_RUN\n'
               printf 'HARDWARE_ACCEPTANCE=NOT_CLAIMED\n'

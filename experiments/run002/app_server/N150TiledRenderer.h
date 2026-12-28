@@ -56,6 +56,7 @@ struct Counts {
 struct Traffic {
 	uint64_t controls=0,blits=0,upload=0,download=0,reused=0;
 	uint64_t packets=0,groupedOps=0,replicatedTiles=0,replicatedPixels=0;
+	uint64_t cachedScrollPixels=0,discardedScrolls=0;
 };
 
 // One serialized client owns a pair of private render-v1 surfaces. Rendering
@@ -97,6 +98,7 @@ private:
 	struct Device;
 	bool openDevice(bool readyOnly);
 	void dropDevice();
+	bool copyPacked(uint32_t* pixels,uint32_t count);
 	bool draw(Surface destination,int32_t dx,int32_t dy,const Surface* source,Rect rect,
 		uint32_t color,uint8_t opacity,ScreenDamage* damage,bool cpuOnly=false);
 	Device* fDevice=nullptr;
@@ -113,6 +115,7 @@ private:
 class DesktopQueue {
 public:
 	DesktopQueue()=default;
+	~DesktopQueue();
 	explicit DesktopQueue(TiledRenderer::Upload policy):fRenderer(policy) {}
 	struct Ticket { const DesktopQueue* owner=nullptr; uint64_t serial=0; };
 	// End of a synchronous call. Counts separate fully verified private
@@ -137,20 +140,33 @@ public:
 	// Check a direct software cursor read under the same display lock.
 	bool canReadCompleted(Surface logical,Surface front,unsigned rotation,
 		uint64_t generation,Completion completion) const;
+	// A producer that knows the next scroll can freeze its source under
+	// the draw lock. The worker only touches private memory and executes
+	// at most one LOAD per advance. Join the worker before destruction.
+	struct ScrollTicket { const DesktopQueue* owner=nullptr; uint64_t serial=0; };
+	enum class Progress { Rejected, More, Ready, Failed };
+	bool prepareScroll(Surface logical,Surface front,unsigned rotation,uint64_t generation,
+		Rect source,int32_t dx,int32_t dy,int64_t nowUs,ScrollTicket& ticket);
+	Progress advanceScroll(ScrollTicket ticket);
+	// A running step retains ownership. Cancel between steps or after
+	// completion. Neither cancellation nor failure writes a caller pixel.
+	bool cancelScroll(ScrollTicket ticket);
 	// Synchronous desktop producer under the same lock as presentCompleted.
 	// A non-null color fills the rectangle. Copy takes a destination origin.
 	// False guarantees no destination write, so stock drawing can run once.
 	bool tryBlt(Surface logical,Surface front,unsigned rotation,uint64_t generation,
-		Rect source,int32_t dx,int32_t dy,const uint32_t* color,int64_t nowUs);
+		Rect source,int32_t dx,int32_t dy,const uint32_t* color,int64_t nowUs,
+		const ScrollTicket* prepared=nullptr);
 	Transfer presentCompleted(Surface logical,Surface front,unsigned rotation,
 		uint64_t generation,Completion completion,const Rect* damage,size_t count,
 		Receipt& receipt);
 
 	// Optional, explicit render-v1 opt-in before the first frame.
 	bool open();
-	bool active() const { return fRenderer.active(); }
-	const Counts& counts() const { return fRenderer.counts(); }
-	const Traffic& traffic() const { return fRenderer.traffic(); }
+	// Producer-side snapshots stay stable during worker execution.
+	bool active() const;
+	Counts counts() const;
+	Traffic traffic() const;
 	bool begin(Surface logical,uint64_t generation,Ticket& ticket);
 	bool fill(Ticket ticket,Rect rect,uint32_t color,CommandReceipt* done=nullptr);
 	bool copy(Ticket ticket,int32_t dx,int32_t dy,Surface source,Rect rect,
@@ -168,6 +184,14 @@ public:
 		int64_t nowUs,int64_t intervalUs,const Rect* cursor=nullptr);
 private:
 	enum class State { Idle, Drawing, Ready, Presenting, Done, Closed };
+	enum class Step { Idle, Pending, Running, Ready, Failed };
+	struct Scroll;
+	Scroll* fScroll=nullptr;
+	uint32_t* fPacked=nullptr;
+	std::atomic<Step> fStep{Step::Idle};
+	uint64_t fScrollSerial=0;
+	bool acceptScroll(ScrollTicket ticket,Surface logical,Surface front,unsigned rotation,
+		uint64_t generation,Rect source,int32_t dx,int32_t dy);
 	bool current(Ticket ticket) const;
 	void complete(Ticket ticket,const Counts& before,CommandReceipt* done);
 	std::atomic<State> fState{State::Idle};
