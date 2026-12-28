@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-BF · Сверка компонентов №18 и запрос семи профилей VA
+
+Live №121 продолжает проверку a983ff87. В следующем запуске обязательны VA-ISO.log и VA-QUERY-ELF.log. Для промежуточного контроля python3 -B experiments/run002/boot/media/query_elf.py "$C" "$SHA".
+
+[Материалы](experiments/run002/evidence/TL17-BF/) · [Родитель 4d12edb1](https://github.com/Cadiocto/Haiku-GPU/commit/4d12edb1b19567348ed09be0fb860642c45e259b)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-BD · Повтор прокрутки и сбои на границах повреждений
 
 №18 на a983ff87 успешен и проверен. №121 запущен. Для следующего профиля запускается и оконный тест при изменениях app_server. Следующая проверка tests/run002-va-query/check.sh.

@@ -698,6 +698,8 @@ jobs:
             (cd "$TL17_NOTICES" && sha256sum ISC.haiku ISC.libass Speex.speex Speex.speexdsp >SHA256SUMS)
             python3 -B experiments/run002/boot/media/private_va.py verify \
               "$RUNNER_TEMP/n150-components" "$GITHUB_SHA" "$iso" out/VA-STAGED.json | tee out/VA-ISO.log
+            python3 -B experiments/run002/boot/media/query_elf.py \
+              "$RUNNER_TEMP/n150-components" "$GITHUB_SHA" --iso "$iso" | tee out/VA-QUERY-ELF.log
             # Exercise only a disposable byte-identical copy, with std VGA.
             # Bind the readable negative result to this M2 client and BUILD.
             guest="$RUNNER_TEMP/cp37d-m2-foreign"
