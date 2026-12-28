@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-A · Проверка №122 и сборка полного EGL
+
+Linux x86_64, verify.sh, probe122.py, test-media-query.sh, bash -n и разбор YAML дали код 0. Прежняя модель отклоняет 12 из 12 команд. Добавлена отдельная кросс-сборка libdrm и Mesa Iris в Actions.
+
+[Материалы](experiments/run002/evidence/TL18-A/) · [Родитель 6f8274c2](https://github.com/Cadiocto/Haiku-GPU/commit/6f8274c215c520de75c53580149a4b7f78fba631)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18 · независимая приёмка №122
 
 TL проверил на Linux x86_64 выдачу REVIEW-RU (74/74), ISO 90b73189fc389b894d0386d9aafc2c665c5316e5d57a14434b637864342273c7 и четыре артефакта Actions. Проверены BUILD 20f01948e5866078277713607356630b4857850d и дерево HEAD 14ef3a79dd6e85372479096b8ebbdb10b5b0a3db. В REVIEW-RU выполнено `python3 -B tools/verify.py "$ISO"`. В дереве проекта выполнены `bash tests/run002-m2-live/check.sh --joined`, `bash experiments/run002/media/test-media-query.sh`, из нового комплекта probe122.py и audit122.py. Все коды 0. Новый контроль воспроизвёл 12/12 отказов на границе службы в модели. Архивные QEMU-протоколы перепроверены без повторной загрузки. Устройство не запускалось. Решение — продолжить интеграцию до работы приложений.

@@ -1,0 +1,160 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Run after build-native.sh in its isolated components job. Host executables
+# stay on Linux. Only Haiku outputs go into the private GL staging directory.
+set -euo pipefail
+export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
+if [[ $# != 2 && ( $# != 3 || $3 != --ubuntu-deps ) ]]; then
+    echo "usage: $0 BUILT_RENKU_CHECKOUT NEW_OUTPUT [--ubuntu-deps]" >&2
+    exit 2
+fi
+here=$(cd "$(dirname "$0")" && pwd -P)
+repo=$(cd "$here/../../.." && pwd -P)
+os=$(cd "$1" && pwd -P)
+pin=1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+image=ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767
+test "$(git -C "$os" rev-parse HEAD)" = "$pin"
+base=$os/generated.x86_64/objects/haiku/x86_64
+sdk=$base/packaging/packages/haiku_devel.hpkg
+test -s "$sdk"
+mkdir "$2"
+out=$(cd "$2" && pwd -P)
+scratch=$(mktemp -d)
+cd "$scratch"
+finish() {
+    local rc=$?
+    trap - EXIT
+    for b in build-clc build-drm build-mesa; do
+        if test -f "$b/meson-logs/meson-log.txt"; then
+            cp "$b/meson-logs/meson-log.txt" "$out/$b.log" || rc=1
+        fi
+    done
+    if (( rc )); then
+        printf 'NATIVE_MESA_BUILD=FAIL\nEXIT_CODE=%d\nIRIS_HW=NOT_RUN\n' "$rc" >"$out/result.txt"
+    fi
+    rm -rf "$scratch"
+    exit "$rc"
+}
+trap finish EXIT
+printf 'CANDIDATE=%s\nRENKUOS=%s\nCOMPILER=%s\n' "$(git -C "$repo" rev-parse HEAD)" \
+    "$pin" "$image" >"$out/inputs.txt"
+sha256sum "$sdk" >>"$out/inputs.txt"
+if [[ ${3:-} == --ubuntu-deps ]]; then
+    test "$(. /etc/os-release && echo "$ID-$VERSION_ID")" = ubuntu-24.04
+    sudo apt-get -o Acquire::Retries=3 update -qq
+    sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+        pkg-config python3-venv ninja-build flex bison libisl23 libmpc3 zlib1g-dev \
+        llvm-18-dev clang-18 libclang-18-dev libclang-cpp18-dev libclc-18 libclc-18-dev \
+        libllvmspirvlib-18-dev spirv-tools spirv-headers libexpat1-dev libzstd-dev
+    python3 -m venv "$scratch/host"
+    export PATH="$scratch/host/bin:/usr/lib/llvm-18/bin:$PATH"
+    python3 -m pip install --disable-pip-version-check meson==1.8.5 mako==1.3.10 \
+        packaging==25.0 pyyaml==6.0.2
+fi
+for tool in meson ninja python3 pkg-config c++ readelf sha256sum docker; do
+    command -v "$tool"
+done
+meson --version
+llvm-config --version
+pkg-config --modversion LLVMSPIRVLib libclc SPIRV-Tools
+source_at() {
+    local project=$1 commit=$2
+    git init -q "$project"
+    git -C "$project" fetch --no-tags --depth=1 "https://github.com/airos-works/$project.git" "$commit"
+    git -C "$project" checkout -q --detach FETCH_HEAD
+    test "$(git -C "$project" rev-parse HEAD)" = "$commit"
+    printf '%s=%s\n' "$project" "$commit" >>"$out/inputs.txt"
+}
+source_at libdrm 9f0c5d5f31e45fe6e41f219dee4e6b399b8877f6
+source_at mesa 236dab66a36e8976c4774f49ebf828bec17f6df1
+while read -r hash file; do test "$(git hash-object "mesa/$file")" = "$hash"; done < "$here/mesa.git"
+python3 -B "$here/stage-iris.py" "$PWD/mesa"
+git -C mesa diff --check
+git -C mesa diff >"$out/haiku-egl.patch"
+cp "$here/IrisNode.h" "$here/IrisReceipts.h" "$out/"
+# Use GCC and binutils from the same Debian-based Jam image. The development
+# HPKG stores links to system libraries. Resolve *only* the needed libraries
+# from the outputs of the exact components checkout.
+mkdir sdk
+docker run --rm --network=none --user "$(id -u):$(id -g)" -e HOME=/tmp \
+    -v "$sdk:/input.hpkg:ro" -v "$scratch/sdk:/result" "$image" bash -euc '
+        package extract -C /result /input.hpkg
+        cp -a /tools/cross-tools-x86_64 /result/tools'
+dev=$scratch/sdk/develop
+test -s "$dev/lib/start_dyn.o"
+mkdir libs
+for path in system/libroot/libroot.so kits/libbe.so system/libnetwork/libnetwork.so \
+    libs/posix_error_mapper/libposix_error_mapper.a; do
+    test -s "$base/release/$path"
+    ln -s "$base/release/$path" libs/
+    sha256sum "$base/release/$path" >>"$out/inputs.txt"
+done
+cross=$scratch/sdk/tools/bin/x86_64-unknown-haiku-
+"${cross}gcc" --version
+test "$("${cross}gcc" -dumpmachine)" = x86_64-unknown-haiku
+prefix=$scratch/prefix
+python3 - "$cross" "$dev" "$PWD/libs" "$prefix" <<'PY' >haiku.ini
+import sys
+tool,dev,libs,prefix=sys.argv[1:]
+headers=['','/glibc','/posix','/os','/os/kernel','/os/support','/os/app','/os/device',
+         '/os/game','/os/interface','/os/locale','/os/media','/os/midi','/os/midi2',
+         '/os/net','/os/opengl','/os/storage','/os/translation','/os/add-ons/graphics',
+         '/os/drivers','/os/add-ons','/os/services','/os/mail','/os/kit']
+opts=['-B'+dev+'/lib/','-L'+libs,'-L'+dev+'/lib','-Wno-multichar']
+for h in headers: opts += ['-isystem',dev+'/headers'+h]
+print('[binaries]')
+for role,cmd in [('c','gcc'),('cpp','g++'),('ar','ar'),('strip','strip'),('ranlib','ranlib')]:
+    print(role,'=',repr([tool+cmd]+(opts if role in ('c','cpp') else [])))
+print("pkg-config = 'pkg-config'")
+print('[properties]\nneeds_exe_wrapper = true\npkg_config_libdir =',repr(prefix+'/lib/pkgconfig'))
+print("""[host_machine]
+system = 'haiku'
+cpu_family = 'x86_64'
+cpu = 'x86_64'
+endian = 'little'""")
+PY
+cp haiku.ini "$out/"
+common=(--prefix "$prefix" --libdir lib --buildtype release --wrap-mode nodownload --cross-file "$scratch/haiku.ini")
+jobs=${JOBS:-4}
+# Fail fast on a broken target sysroot before building host CLC.
+meson setup build-drm libdrm "${common[@]}" -Dauto_features=disabled -Dintel=enabled -Dtests=false
+meson compile -C build-drm -j "$jobs"
+meson install -C build-drm --no-rebuild
+test "$(PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" pkg-config --modversion libdrm)" = 2.4.134
+while read -r hash path; do
+    test "$(git hash-object "$prefix/include/libdrm/$path")" = "$hash"
+done < "$repo/tests/run002-iris/libdrm.git"
+# Build host generators from exactly the same tree. No host LLVM, Mesa,
+# libdrm or C runtime is linked into a target object.
+meson setup build-clc mesa --buildtype release -Doptimization=1 --wrap-mode nodownload \
+    -Dplatforms= -Dgallium-drivers= -Dvulkan-drivers= -Dopengl=false \
+    -Dgles1=disabled -Dgles2=disabled -Dglx=disabled -Degl=disabled -Dgbm=disabled \
+    -Dllvm=enabled -Dshared-llvm=enabled -Dmesa-clc=enabled -Dinstall-mesa-clc=true
+meson compile -C build-clc -j "$jobs" mesa_clc vtn_bindgen2
+export PATH="$PWD/build-clc/src/compiler/clc:$PWD/build-clc/src/compiler/spirv:$PATH"
+sha256sum "$(command -v mesa_clc)" "$(command -v vtn_bindgen2)" >>"$out/inputs.txt"
+meson setup build-mesa mesa "${common[@]}" -Dplatforms=haiku -Degl=enabled \
+    -Degl-lib-suffix=_n150 -Dglvnd=disabled -Dglx=disabled -Dopengl=true \
+    -Dgles1=disabled -Dgles2=disabled -Dgallium-drivers=iris,softpipe \
+    -Dgallium-va=disabled -Dvulkan-drivers= -Dgbm=disabled -Dllvm=disabled -Dmesa-clc=system \
+    -Dexpat=disabled -Dxmlconfig=disabled -Dzlib=disabled -Dzstd=disabled -Dshader-cache=disabled
+meson compile -C build-mesa -j "$jobs" EGL_n150
+mkdir "$out/lib"
+cp -L build-mesa/src/egl/libEGL_n150.so.1.0.0 "$out/lib/libEGL_n150.so.1"
+cp -L "$prefix/lib/libdrm.so.2" "$out/lib/"
+cd "$out"
+readelf -W -h -d --dyn-syms lib/libEGL_n150.so.1 lib/libdrm.so.2 >elf.txt
+nm -C lib/libEGL_n150.so.1 >symbols.txt
+for sym in iris_haiku_screen_create iris_screen_create renku_iris_current_device_v1 renku_iris_rcs_receipt_v1; do
+    grep -Eq " [tT] $sym$" symbols.txt
+done
+grep -aFq 'eglRenkuIrisCurrentDeviceV1' lib/libEGL_n150.so.1
+grep -Fq 'NEEDED' elf.txt
+grep -q 'NEEDED.*\[libdrm.so.2\]' elf.txt
+grep -q 'NEEDED.*\[libbe.so\]' elf.txt
+grep -q 'SONAME.*\[libEGL_n150.so.1\]' elf.txt
+grep -q 'SONAME.*\[libdrm.so.2\]' elf.txt
+if grep -E 'NEEDED.*\[lib(c\.so|LLVM|stdc\+\+\.so\.6|pthread\.so)|/ld-linux|GLIBC_' elf.txt; then exit 1; fi
+printf 'NATIVE_MESA_BUILD=PASS\nTARGET=Haiku-x86_64\nIRIS_LOAD=NOT_RUN\nIRIS_HW=NOT_RUN\n' | tee result.txt
+sha256sum lib/* elf.txt symbols.txt haiku.ini inputs.txt haiku-egl.patch IrisNode.h IrisReceipts.h result.txt >MESA.sha256
+sha256sum --quiet -c MESA.sha256

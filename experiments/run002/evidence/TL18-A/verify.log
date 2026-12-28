@@ -1,0 +1,10 @@
+PASS SHA256 files=2375
+PASS snapshot 2204 files, tree ab83791992ff4f9d97a522dc3cf84a5cc9beb2d4
+Archived 122: desktop=BLOCKED, native Mesa=NOT_RUN, QEMU Iris=77, HW codecs=0
+CPU/RAM frames=37170 delivered=35157 dropped=2013 (5.416%) max_series=24 injected_stalls=7
+shared=0 dropped=728/11970 (6.082%) injected_stalls=7
+shared=1 dropped=1285/25200 (5.099%) injected_stalls=0
+Baseline corroborated. No hardware run. No permission to boot.
+PASS GitHub artifact 18068037700 window
+PASS GitHub artifact 18072151929 diagnostics
+PASS GitHub artifact 18070850016 components

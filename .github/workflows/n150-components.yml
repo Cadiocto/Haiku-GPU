@@ -14,7 +14,7 @@ jobs:
   native-components:
     if: github.ref == 'refs/heads/fix/intel-extreme-n150'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Checkout candidate
         uses: actions/checkout@v4
@@ -61,6 +61,11 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
           bash experiments/run002/rcs/build-iris-client.sh "$PWD/os-full" "$PWD/out/native-iris" 2>&1 | tee out/iris.log
           (cd out/native-iris && sha256sum --quiet -c IRIS.sha256)
+      - name: Cross-build pinned libdrm, EGL and Iris for Haiku
+        run: |
+          set -euo pipefail
+          bash experiments/run002/rcs/ci-iris-cross.sh "$PWD/os-full" "$PWD/out/native-mesa" --ubuntu-deps 2>&1 | tee out/iris-native.log
+          (cd out/native-mesa && sha256sum --quiet -c MESA.sha256)
       - name: Preserve build logs and native outputs
         if: always()
         uses: actions/upload-artifact@v4
