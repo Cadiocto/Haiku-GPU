@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL15 · Live №114 · M1 HARDWARE_PASSED
+
+[Физический результат владельца](experiments/run002/evidence/TL15-OWNER114.md) принят. BUILD 1c27f76876d6bebe95b9ebdfbf89f17232224695. BCS0, один LOAD, Copy и Fill проверены, обе маски 3, PTE 7/7, DMA восстановлен, изображение совпало, закрытие без ошибок. Разовый допуск использован.
+
+На Chuwi MiniBook X N150 впервые подтверждена аппаратная пара Copy + Fill вне экрана. Композиция рабочего стола выключена. M2–M8 ещё требуют проверки на устройстве.
+
 ## 2026-12-28 · TL15 · GO на одну диагностическую загрузку №114 владельцем
 
 [Независимая приёмка](experiments/run002/evidence/TL15-TL114/README.md) завершена. Chuwi MiniBook X N150, VT-d включён, Live USB без установки, автотест BCS0. Только ISO SHA-256 `3345e62157603c23be6b1425f3e28e7f8b7a506bfe4d6c715e8d24c48f05878e`. BUILD 1c27f76876d6bebe95b9ebdfbf89f17232224695. До приёмки HEAD c32f88d34dd3dbbae020a69a7ea87b28193a82be. №113 HOLD.
