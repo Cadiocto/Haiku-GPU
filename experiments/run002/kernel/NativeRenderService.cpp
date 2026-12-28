@@ -19,10 +19,14 @@ CandidateEngineOwner* sOwner=nullptr;
 n150_candidate_boot_profile* sProvider=nullptr;
 bool sAttempted=false,sQuarantined=false;
 status_t sLastStatus=B_NOT_ALLOWED;
+unsigned sReferences=0;
+bool sFinished=false;
 
 status_t ensureOwner()
 {
-	if (sOwner) return sQuarantined ? B_BUSY : B_OK;
+	if (sQuarantined) return B_BUSY;
+	if (sFinished) return sLastStatus==B_OK ? B_NOT_ALLOWED:sLastStatus;
+	if (sOwner) return B_OK;
 	if (sAttempted) return sLastStatus;
 	sAttempted=true;
 	n150_candidate_boot_profile* provider=nullptr;
@@ -44,6 +48,7 @@ status_t ensureOwner()
 		return sLastStatus;
 	}
 	result=owner->start(profile.registers,profile.allowed,profile.wake);
+	if (result==B_OK && !owner->beginSeries(kBcsMaxTag)) result=B_NOT_ALLOWED;
 	if (result!=B_OK) {
 		const status_t cleanup=owner->close();
 		if (cleanup==B_OK) {
@@ -77,7 +82,9 @@ status_t execute(uint64_t client,const n150_render_blt* request,
 
 	mutex_lock(&sLock);
 	const auto finish=[&](status_t value) {
-		sLastStatus=value;
+		if (!sFinished) sLastStatus=value;
+		if (value!=B_OK || (sOwner && sOwner->currentTag()==kBcsMaxTag))
+			sFinished=true;
 		mutex_unlock(&sLock);
 		return value;
 	};
@@ -106,11 +113,42 @@ status_t query(uint32_t* state,int32_t* nativeStatus)
 	if (!state || !nativeStatus) return B_BAD_VALUE;
 	mutex_lock(&sLock);
 	*state=sQuarantined ? N150_RENDER_BACKEND_QUARANTINED
-		: sOwner && sLastStatus==B_OK ? N150_RENDER_BACKEND_READY
+		: sOwner && !sFinished && !gKernelShutdown && sLastStatus==B_OK ? N150_RENDER_BACKEND_READY
 		: sAttempted ? N150_RENDER_BACKEND_BLOCKED : N150_RENDER_BACKEND_NOT_STARTED;
 	*nativeStatus=sLastStatus;
 	mutex_unlock(&sLock);
 	return B_OK;
+}
+
+// This provider cannot issue a second boot epoch. Do not retain a
+// translated root merely because the service module is B_KEEP_LOADED.
+status_t releaseOwner()
+{
+	if (sOwner && sOwner->close()!=B_OK) {
+		sQuarantined=sFinished=true;
+		return B_BUSY;
+	}
+	delete sOwner; sOwner=nullptr;
+	sOutput.clearAfterRetirement();
+	auto* held=sProvider;
+	sProvider=nullptr;
+	if (sAttempted) sFinished=true;
+	if (held && put_module(RENKU_N150_BOOT_PROFILE)!=B_OK) {
+		sQuarantined=sFinished=true;
+		return B_BUSY;
+	}
+	return B_OK;
+}
+
+status_t reference(bool opening)
+{
+	mutex_lock(&sLock);
+	status_t result=B_OK;
+	if (opening) ++sReferences;
+	else if (!sReferences) result=B_BAD_VALUE;
+	else if (!--sReferences) result=releaseOwner();
+	mutex_unlock(&sLock);
+	return result;
 }
 
 status_t serviceOps(int32 op,...)
@@ -121,14 +159,11 @@ status_t serviceOps(int32 op,...)
 	}
 	if (op!=B_MODULE_UNINIT) return B_BAD_VALUE;
 	mutex_lock(&sLock);
-	if (sOwner && sOwner->close()!=B_OK) {
+	if (sReferences || sQuarantined || releaseOwner()!=B_OK) {
 		mutex_unlock(&sLock);
 		return B_BUSY;
 	}
-	delete sOwner; sOwner=nullptr;
-	sOutput.clearAfterRetirement();
-	if (sProvider) put_module(RENKU_N150_BOOT_PROFILE);
-	sProvider=nullptr;
+	sFinished=false;
 	sAttempted=false; sQuarantined=false; sLastStatus=B_NOT_ALLOWED; sClock={};
 	mutex_unlock(&sLock);
 	mutex_destroy(&sLock);
@@ -136,5 +171,5 @@ status_t serviceOps(int32 op,...)
 }
 }
 n150_render_service_info gN150RenderService={
-	{RENKU_N150_RENDER_SERVICE,B_KEEP_LOADED,serviceOps},execute,query
+	{RENKU_N150_RENDER_SERVICE,B_KEEP_LOADED,serviceOps},execute,query,reference
 };

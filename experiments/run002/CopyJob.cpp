@@ -50,14 +50,43 @@ JobStatus CopyJob::prepare(uint64_t client,Pattern pattern,const JobTrace& obser
 	return prepareInternal(client,pattern,nullptr,nullptr,nullptr,observer);
 }
 
+bool CopyJob::beginSeries(unsigned count)
+{
+	TryLock lock(fLock);
+	if (!lock || !count || count>kBcsMaxTag || fTicket.generation || fLimit
+		|| fMemory.area>=0 || fClient || fGgtt || !fPlatform.parkRetired
+		|| !fPlatform.retainRetired || !fPlatform.rearm || !fPlatform.syncCpu)
+		return false;
+	fLimit=count;
+	return true;
+}
+
+// Recheck the *previous* ticket against fresh coherent memory before
+// overwriting it, even when the last user has already closed the file.
+bool CopyJob::retainedReceipt()
+{
+	if (!fHeld || !fHaveProof || !fSafeRetired || !fEverPublished || !fGgtt
+		|| fReturnLost || !fMemory.hasBlt || !fMemory.fRetired
+		|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)
+		|| !fPlatform.syncCpu(fPlatform.cookie,fMemory,true)) return false;
+	const auto* h=reinterpret_cast<const volatile uint32_t*>(fMemory.global[1].cpu);
+	const auto* e=reinterpret_cast<const volatile uint32_t*>(fMemory.global[2].cpu);
+	const Completion done{fTicket.sequence,h[0x100/4],e[0],e[1],true,true};
+	return done.sequence==fTicket.sequence && done.nonce==fNonce && done.complement==~fNonce
+		&& fCsb.observe(fMemory.global[1].cpu,fTicket)==BcsCsb::Result::SwitchedAway
+		&& !memcmp(fMemory.cpu,fPageTables,sizeof(fPageTables))
+		&& checkPinnedBlt(fMemory,done).result==Result::Passed
+		&& fPlatform.dma.stillUsable(fPlatform.dma.cookie);
+}
+
 JobStatus CopyJob::prepareBlt(uint64_t client,const BltRequest& request,
-	const void* source,void* destination)
+	const void* source,void* destination,const JobTrace& observer)
 {
 	if (!validBltRequest(request) || !destination
 		|| (request.operation==uint32_t(BltOperation::Copy) && !source)
 		|| (request.operation==uint32_t(BltOperation::Fill) && source))
 		return JobStatus::Blocked;
-	return prepareInternal(client,{},&request,source,destination,{});
+	return prepareInternal(client,{},&request,source,destination,observer);
 }
 
 JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
@@ -66,17 +95,26 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	TryLock lock(fLock);
 	if (!lock) return JobStatus::Busy;
 	if (fLifetime.state() == BcsLifetime::Quarantined) return JobStatus::Quarantine;
-	if (!client || fClient || fMemory.area >= 0 || fMemory.owner.drop || fGgtt
-		|| fLifetime.state() != BcsLifetime::Idle) return JobStatus::Busy;
-	fHaveProof=false;
+	if (!client || fClient || (!fHeld && (fMemory.area>=0 || fMemory.owner.drop || fGgtt))
+		|| fLifetime.state()!=BcsLifetime::Idle) return JobStatus::Busy;
+	if (fReturnLost) return JobStatus::Quarantine;
+	if (fLimit && (!blt || fTicket.tag>=fLimit || (fTicket.tag && !fHeld)))
+		return JobStatus::Exhausted;
+	const bool reuse=fHeld;
+	if (!reuse) fHaveProof=false;
+	if (reuse && !retainedReceipt()) {
+		fReturnLost=true;
+		return JobStatus::Quarantine;
+	}
 	const auto deny=[&](JobRefusal kind,const char* why) {
 		observer.fail(kind,why,B_NOT_ALLOWED);
 		return JobStatus::Blocked;
 	};
-	const auto checked=preflight(fProof);
+	JobProof next{};
+	const auto checked=preflight(next);
 	if (observer.preflightResult) observer.preflightResult(observer.cookie,checked);
 	if (checked!=Preflight::Ready) return JobStatus::Blocked;
-	const auto& p = fProof;
+	const auto& p = next;
 	if (blt) {
 		if (!validBltRequest(*blt) || !destination
 			|| (blt->operation==uint32_t(BltOperation::Copy) && !source))
@@ -99,6 +137,19 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	// A changed assignment fails the kernel ticket/plan comparison.
 	if (!fPlatform.broker.stillOwned(fPlatform.broker.cookie,p.lease,p.profile,fPlan))
 		return deny(JobRefusal::Lease,"broker_ownership");
+	if (reuse) {
+		if (fProof.lease.cookie!=p.lease.cookie || fProof.pat!=p.pat
+			|| fProof.scanout.offset!=p.scanout.offset || fProof.scanout.bytes!=p.scanout.bytes
+			|| !retainedReceipt() || !fPlatform.rearm(fPlatform.cookie,p.lease.cookie,fTicket.tag)) {
+			fReturnLost=true;
+			return JobStatus::Quarantine;
+		}
+		fHeld=false;
+		fMemory.fMayBePublished=fMemory.fRetired=false;
+		fMemory.stagedNonce=0;
+	}
+	fHaveProof=false;
+	fProof=next;
 	if (fLifetime.prepareChecked(fTicket) != BcsLifetime::PrepareStatus::Ready) {
 		observer.fail(JobRefusal::Lease,"ticket_exhausted",B_BUSY);
 		return JobStatus::Exhausted;
@@ -116,9 +167,10 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 		return cleanup() == JobStatus::Ready ? JobStatus::StageFailed : JobStatus::CleanupPending;
 	};
 	if (fNonce == kPoison || ~fNonce == kPoison) return fail("nonce_collision");
-	const auto allocation=allocatePinnedCopy(fMemory,fPlatform.dma,p.pat,p.memoryPolicy,
+	const auto allocation=reuse ? B_OK:allocatePinnedCopy(fMemory,fPlatform.dma,p.pat,p.memoryPolicy,
 		true,observer);
 	if (allocation!=B_OK) return fail("allocate_pinned",allocation);
+	if (fLimit && !reuse) memcpy(fPageTables,fMemory.cpu,sizeof(fPageTables));
 	const bool staged=blt
 		? stagePinnedBlt(fMemory,fNonce,*blt,source,destination)
 		: stagePinnedCopy(fMemory,fNonce,pattern);
@@ -314,12 +366,15 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 	recordClock(proved);
 	fHaveProof=true;
 	fSafeRetired = fMemory.fRetired = true;
+	const bool keep=fLimit && fTicket.tag<fLimit && fHasBlt && fBltDestination
+		&& verify.result==Result::Passed;
 	if (fPlatform.parkRetired) {
 		// The receipt authorizes a stop, never release by itself. After
 		// STOP, reread the coherent CSB, nonce and both checked surfaces.
 		// A refused stop cannot be retried by close() or retryCleanup().
 		const auto freeze=[&]() {
-			if (!fPlatform.parkRetired(fPlatform.cookie,fProof.lease.cookie)
+			if (!(keep ? fPlatform.retainRetired(fPlatform.cookie,fProof.lease.cookie,fTicket.tag)
+					: fPlatform.parkRetired(fPlatform.cookie,fProof.lease.cookie))
 				|| !fPlatform.dma.stillUsable(fPlatform.dma.cookie)
 				|| (fPlatform.syncCpu && !fPlatform.syncCpu(fPlatform.cookie,fMemory,false)))
 				return false;
@@ -343,6 +398,14 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 		memcpy(fBltDestination,fMemory.privatePages[kDestinationPage].cpu,fBltDestinationBytes);
 	fHasBlt=false; fBltDestination=nullptr; fBltDestinationBytes=0;
 	fClient = 0;
+	if (keep) {
+		fHeld=true;
+		if (!retainedReceipt()) {
+			fReturnLost=true;
+			return JobStatus::Quarantine;
+		}
+		return JobStatus::Verified;
+	}
 	if (cleanup() != JobStatus::Ready) return JobStatus::CleanupPending;
 	return out.result == Result::Passed
 		&& (!paired || out.fillResult==Result::Passed)
@@ -353,6 +416,14 @@ JobStatus CopyJob::cleanup()
 {
 	if (fReturnLost || fLifetime.state() == BcsLifetime::Quarantined || (fEverPublished && !fSafeRetired))
 		return JobStatus::Quarantine;
+	if (fHeld) {
+		if (!retainedReceipt() || !fPlatform.parkRetired(fPlatform.cookie,fProof.lease.cookie)
+			|| !retainedReceipt()) {
+			fReturnLost=true;
+			return JobStatus::CleanupPending;
+		}
+		fHeld=false;
+	}
 	if (fGgtt) {
 		if (!fPlatform.releaseGgtt(fPlatform.cookie)) {
 			// A partial detach after a managed LOAD must never be treated

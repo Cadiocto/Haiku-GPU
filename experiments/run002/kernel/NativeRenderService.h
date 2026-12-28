@@ -4,12 +4,13 @@
 #include <module.h>
 #include "RenderAbi.h"
 
-#define RENKU_N150_RENDER_SERVICE "generic/n150_offscreen_review/render_service/v1"
+#define RENKU_N150_RENDER_SERVICE "generic/n150_offscreen_review/render_service/v2"
 struct n150_render_service_info {
 	module_info info;
 	status_t (*execute)(uint64_t client,const n150_render_blt* request,
 		const void* source,void* destination);
 	status_t (*query)(uint32_t* backendState,int32_t* nativeStatus);
+	status_t (*reference)(bool opening)=nullptr;
 };
 extern n150_render_service_info gN150RenderService;
 #endif

@@ -81,6 +81,12 @@ JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 			return owner.fAuthority.scanoutUnchanged(owner.fAuthority.cookie,epoch)
 				&& owner.fMmio.markRetired();
 		}};
+	ops.retainRetired=[](void* c,uint64_t epoch,uint32_t tag) {
+		return static_cast<NativeCopyController*>(c)->fMmio.retainResult(epoch,tag);
+	};
+	ops.rearm=[](void* c,uint64_t epoch,uint32_t tag) {
+		return static_cast<NativeCopyController*>(c)->fMmio.rearm(epoch,tag);
+	};
 	ops.confirmRetirement=[](void* c) {
 		auto& m=static_cast<NativeCopyController*>(c)->fMmio;
 		return m.gtClean(GtFault::Retire);
@@ -147,6 +153,21 @@ Preflight NativeCopyController::inspect(void* c,JobProof& p)
 	p.clearCount=0;
 	auto& window=d.fDiagnostic.window;
 	const bool managed=d.fMmio.managed();
+	if (managed && d.fMmio.fBetween) {
+		auto& m=d.fMmio;
+		const auto e=p.lease.cookie;
+		if (e!=m.fEpoch || !m.fProvider || m.fProvider!=d.fRights || !m.live()
+			|| !m.fProvider->holds(e,m.fAllowed,m.fPlan)
+			|| !m.stagedIntact("pte_reuse") || !m.fProvider->neighbours
+			|| !m.fProvider->neighbours(e) || !sameGgttPlan(d.fChoice,m.fPlan)) {
+			d.reject(JobRefusal::Window,"retained_grant",B_NOT_ALLOWED);
+			return Preflight::GgttUnverified;
+		}
+		p.allowed=m.fAllowed;
+		p.clear=d.fClear;
+		p.clearCount=p.allowed.bytes/kGpuPage;
+		return Preflight::Ready;
+	}
 	const char* failed=managed ? d.fMmio.chooseWindow(p.lease.cookie,p.allowed,p.scanout,
 		p.occupied,p.occupiedCount,d.fRights,d.fClear,window,d.fDiagnostic.windows,d.fChoice)
 		: nullptr;
@@ -173,6 +194,15 @@ bool NativeCopyController::stage(void* c,const JobProof& p,const GgttPlan& x,
 		return false;
 	};
 	if (!dma.stillUsable(dma.cookie)) return fail(JobRefusal::Lease,"stage_entry");
+	if (d.fMmio.fPriorLoads) {
+		auto& m=d.fMmio;
+		if (m.fGlobal!=global || m.fReturn.tail!=tails.normal || !sameGgttPlan(x,d.fChoice)
+			|| !d.fAuthority.scanoutUnchanged(d.fAuthority.cookie,p.lease.cookie)
+			|| !m.stagedIntact("pte_restage") || !d.fStage.rebuild(p,x,global,root,tails)
+			|| !m.checkSubmission(SubmissionTrace::Admission))
+			return fail(JobRefusal::Stage,"restage_context");
+		return true;
+	}
 	if (d.fMmio.managed() && (!sameGgttPlan(x,d.fChoice)
 		|| !d.fAuthority.scanoutUnchanged(d.fAuthority.cookie,p.lease.cookie)
 		|| !d.fMmio.originals(p.lease.cookie))) return fail(JobRefusal::Window,"stage_grant");

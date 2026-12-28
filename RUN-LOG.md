@@ -1,3 +1,13 @@
+## 2026-12-28 · RUN002 CP37-D TL16-A · Три последовательных BLT через NativeRenderService
+
+Модель с настоящей службой, драйвером и клиентом прошла 4/4. На входе первая заливка прошла, затем Copy вернул B_NOT_ALLOWED (-6), chooseWindow=2 stale_grant. Теперь один захват, три разных задания, 12 слов, три LOAD, Fill ×2 и Copy ×1, полный контроль A и B, возврат 7/7, DMA RESTORED. Аппаратное подтверждение относится только к №114.
+
+Далее — отдельный маршрут Live, проверка границ и отказов, профилирование и штатные проверки.
+
+Основание e20f18e80b234ebcd09b2c2607d506c25fbd9d45. Linux x86_64, GCC 14.2, Python 3.12. sha256sum --quiet -c SHA256SUMS.txt и python3 -B tools/check_snapshot.py в комплекте TL16, rc=0 (1389 и 1383). bash experiments/run002/evidence/TL16-M2-START/check.sh на исходной версии, rc=0. bash tests/run002-m2/check.sh --before с тестами на исходном коде и bash tests/run002-m2/check.sh с текущим кодом, rc=0. Модель времени, UBSan. Промежуточное сохранение [skip ci].
+
+[Протокол и проверки](experiments/run002/evidence/TL16-A/README.md)
+
 ## 2026-12-28 · RUN002 CP37-D TL16 · M1 принят, M2 в разработке
 
 [Протокол и тесты](experiments/run002/evidence/TL16-M2-START/README.md) · [16 разделов задания](experiments/run002/evidence/TL16-M2-START/01-AGENT-RU.md) · [физический №114](experiments/run002/evidence/TL15-OWNER114.md). В модели попытка подготовить второе задание на том же владельце M1 дала stale_grant. Публикация осталась одна, возврат PTE 7/7. Это отдельный отрицательный опыт. Разовый допуск №114 использован.

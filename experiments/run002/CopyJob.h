@@ -55,6 +55,9 @@ struct JobPlatform {
 	bool (*parkRetired)(void*,uint64_t epoch) = nullptr;
 	// Final bounded sample, under the poll pin after the last clock.
 	bool (*confirmRetirement)(void*) = nullptr;
+	// Managed M2 only. The old receipt is still intact on entry.
+	bool (*retainRetired)(void*,uint64_t epoch,uint32_t tag)=nullptr;
+	bool (*rearm)(void*,uint64_t epoch,uint32_t tag)=nullptr;
 };
 
 // Optional synchronous callback, never retained in the device queue.
@@ -71,7 +74,10 @@ public:
 	// plan under the same retained device epoch before granting a reservation.
 	explicit CopyJob(const JobPlatform& platform) : fPlatform(platform) {}
 	JobStatus prepare(uint64_t client, Pattern = {},const JobTrace& = {});
-	JobStatus prepareBlt(uint64_t client,const BltRequest&,const void* source,void* destination);
+	JobStatus prepareBlt(uint64_t client,const BltRequest&,const void* source,void* destination,
+		const JobTrace& = {});
+	bool beginSeries(unsigned count);
+	uint32_t currentTag() const { return fTicket.tag; }
 	JobStatus submit(uint64_t client, uint64_t deadlineUs,const JobObserver& = {});
 	JobStatus poll(Check&,const uint64_t* entryClock=nullptr);
 	// Serialized owner only. Zero until the ticket retires. The last proof
@@ -95,6 +101,10 @@ private:
 	}
 	const JobPlatform fPlatform;
 	bool fLock = false;
+	unsigned fLimit=0;
+	bool fHeld=false;
+	bool retainedReceipt();
+	uint64_t fPageTables[7][512]{}; // private snapshot, never on a kernel stack
 	bool fGgtt = false, fEverPublished = false, fSafeRetired = false;
 	ReceiptIssue fReceiptIssue=ReceiptIssue::None;
 	bool fHasBlt=false, fHaveProof=false, fReturnLost=false;

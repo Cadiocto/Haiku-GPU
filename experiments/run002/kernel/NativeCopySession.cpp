@@ -126,7 +126,7 @@ JobStatus NativeCopySession::prepareBlt(uint64_t client,const BltRequest& reques
 	const void* source,void* destination)
 {
 	return prepareGuarded(client,[&] {
-		return fController.queue().prepareBlt(client,request,source,destination);
+		return fController.queue().prepareBlt(client,request,source,destination,fController.observer());
 	});
 }
 JobStatus NativeCopySession::submit(uint64_t client,uint64_t deadline,uint64_t clockFloor)

@@ -19,6 +19,15 @@ public:
 	NativeCopySession(const NativeCopySession&)=delete;
 	NativeCopySession& operator=(const NativeCopySession&)=delete;
 	int32_t start(DmaRange registers,GgttSpan allowed,NativeWakeProfile);
+	bool beginSeries(unsigned count) {
+		return fReady && fMmio.managed() && !fMmio.fSearched && fController.queue().beginSeries(count);
+	}
+	uint32_t currentTag() const { return fController.queue().currentTag(); }
+	void milestones(uint64_t& visible,uint64_t& descriptor,uint64_t& load) const {
+		visible=fMmio.fVisibleAt;
+		descriptor=fMmio.fDescriptorAt;
+		load=fMmio.fLoadAt;
+	}
 	JobStatus prepare(uint64_t client,Pattern);
 	JobStatus prepareBlt(uint64_t client,const BltRequest&,const void* source,void* destination);
 	JobStatus submit(uint64_t client,uint64_t deadlineUs,uint64_t clockFloor=0);

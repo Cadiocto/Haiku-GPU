@@ -944,8 +944,13 @@ bool NativeGpuMmio::checkEngine(Trace::Stage where,const BcsDeviceState& s,bool 
 	if (!(s.miMode&0x200)) return fSubmit.fail(where,Trace::IdleLost);
 	if (!!(s.miMode&0x100)!=stopped) return fSubmit.fail(where,Trace::Stopped);
 	if (s.elsq&0x80) return fSubmit.fail(where,Trace::Active);
-	if (!s.inactive() || !(s.elsq&1) || s.elsq!=fEntryStatus)
+	if (!s.inactive(fPriorLoads!=0) || !(s.elsq&1) || s.elsq!=fEntryStatus)
 		return fSubmit.fail(where,Trace::Queue);
+	if (fPriorLoads) {
+		if (!fReturn.matches(s,ring(),false))
+			return fSubmit.fail(where,Trace::RingEndpoint);
+		return true;
+	}
 	if (s.ringCtl&1) {
 		fSubmit.ring=2;
 		return fSubmit.fail(where,Trace::RingValid);
@@ -980,7 +985,7 @@ bool NativeGpuMmio::checkSubmission(Trace::Stage where,bool stopped)
 bool NativeGpuMmio::withdraw()
 {
 	if (!fManaged || fWithdrawn || fWithdrawalLost || fLoadStore || fLoadConfirmed
-		|| fReceipt.loads || fWriteStep>4 || fObservedRetired || fParkedReturn)
+		|| fReceipt.loads!=fPriorLoads || fWriteStep>4 || fObservedRetired || fParkedReturn)
 		return false;
 	fWithdrawalLost=true;
 	if ((fSubmit.reason && fSubmit.reason!=Trace::Clock) || fWriteClock==UINT64_MAX
@@ -999,7 +1004,7 @@ bool NativeGpuMmio::parkWithdrawal(const DmaSession& dma)
 	fWithdrawalLost=true;
 	fReturn.epoch=fEpoch;
 	fReturn.elsq=fEntryStatus;
-	fReturn.after=fReturn.before;
+	if (!fPriorLoads) fReturn.after=fReturn.before;
 	if (!dma.beginReturn || !dma.returnHeld || !guarded(true,[&] {
 		return checkSubmission(Trace::Park) && fReturn.valid(fEpoch)
 			&& dma.beginReturn(dma.cookie,fReturn) && dma.returnHeld(dma.cookie,fEpoch)
@@ -1074,7 +1079,7 @@ bool NativeGpuMmio::returnProof(uint64_t e,BcsReturn& out)
 	fGtPhase=GtFault::Park;
 	BcsDeviceState state{};
 	if (!e || e!=fEpoch || !fManaged || fParkedReturn || !fObservedRetired
-		|| !fLoadConfirmed || fWriteStep!=5 || fReceipt.loads!=1
+		|| !fLoadConfirmed || fWriteStep!=5 || fReceipt.loads!=fPriorLoads+1
 		|| !fHwsp.installed() || !fProvider
 		|| (fProvider->neighbours && !fProvider->neighbours(e)) || !bcsIdle(this)
 		|| !engineState(state) || !state.execlistsIdle(true) || !stagedIntact("pte_retirement"))
@@ -1089,6 +1094,51 @@ bool NativeGpuMmio::returnProof(uint64_t e,BcsReturn& out)
 	out=fReturn;
 	return true;
 }
+bool NativeGpuMmio::retainResult(uint64_t e,uint32_t tag)
+{
+	BcsReturn r{};
+	if (fBetween || !tag || tag!=fReceipt.loads || fSubmit.reason || fSubmit.words!=4
+		|| !fSubmit.confirmed || !fLoadStore || fWithdrawn || fWithdrawalLost
+		|| fSubmit.restored || fReceipt.restored || !returnProof(e,r)
+		|| !checkSq(Trace::Retirement) || !gtClean(GtFault::Retire))
+		return false;
+	fBetween=true;
+	fSubmit.retired=1;
+	return true;
+}
+
+bool NativeGpuMmio::rearm(uint64_t e,uint32_t tag)
+{
+	if (!fBetween || !tag || tag>=kBcsMaxTag || tag!=fReceipt.loads
+		|| fSubmit.reason || !fSubmit.retired || !fLoadStore || fParkedReturn
+		|| !fImage || !fImage->sameEpoch(e,BcsOriginal::Bind)) return false;
+	// Never resume a parked return. Under the original exclusive epoch,
+	// recheck the retired tuple, the complete SQ and all seven PTEs.
+	// Use precisely the same acknowledged cursor seed as on cold bind.
+	if (!guarded(false,[&] {
+		BcsReturn r{};
+		if (!returnProof(e,r) || !checkSq(Trace::Retirement)
+			|| !firmwareIdle() || !stagedIntact("pte_rearm")
+			|| !checkBinding(Trace::Retirement,false) || !gtClean(GtFault::Retire))
+			return false;
+		auto* b=static_cast<volatile uint32_t*>(fRegs);
+		if ((b[0x3a0/4]&0xffff)!=fParkCursor) return false;
+		b[0x3a0/4]=CsbCursor::command;
+		return (b[0x3a0/4]&0xffff)==CsbCursor::reset && live()
+			&& (b[0x3a0/4]&0xffff)==CsbCursor::reset
+			&& checkSq(Trace::Retirement) && gtClean(GtFault::Bind);
+	})) return false;
+	fEntryStatus=fReturn.elsq;
+	fPriorLoads=tag;
+	fBetween=false;
+	fWriteStep=0;
+	fLoadStore=fLoadConfirmed=fObservedRetired=fAttemptedExec=false;
+	fSubmit.words=fSubmit.attempted=fSubmit.confirmed=fSubmit.retired=0;
+	fVisibleAt=fDescriptorAt=fLoadAt=0;
+	fGtPhase=GtFault::Bind;
+	return true;
+}
+
 bool NativeGpuMmio::returnStopped() const
 {
 	BcsDeviceState state{};
@@ -1275,7 +1325,7 @@ bool NativeGpuMmio::publicationIntact(Trace::Stage where)
 bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 {
 	constexpr unsigned order[]{0x22518,0x2251c,0x22510,0x22514,0x22550};
-	if (fWithdrawn || fWithdrawalLost || fLoadStore || (fManaged && fSubmit.reason)
+	if (fBetween || fWithdrawn || fWithdrawalLost || fLoadStore || (fManaged && fSubmit.reason)
 		|| !fRegs || !fInstalled || !fHwsp.installed() || fRetiring || !live() || fWriteStep>=5
 		|| offset!=order[fWriteStep]) return false;
 	switch (offset) {
@@ -1287,6 +1337,7 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 			break;
 		case 0x22514:
 			if ((value&~UINT32_C(0x0000ffe0))!=UINT32_C(0x60000000)
+				|| (fPriorLoads && ((value>>5)&0x7ff)!=fPriorLoads+1)
 				|| !((value>>5)&0x7ff) || ((value>>5)&0x7ff)>kBcsMaxTag) return false;
 			break;
 		case 0x22550:
@@ -1296,6 +1347,7 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 	}
 	const auto where=nextStage();
 	const bool load=offset==0x22550;
+	if (!fWriteStep) fDescriptorAt=fWriteClock;
 	fGtPhase=load ? GtFault::BeforeLoad:GtFault::Sq;
 	const bool guardedWrite=guarded(false,[&] {
 		auto* regs=static_cast<volatile uint32_t*>(fRegs);
@@ -1335,6 +1387,7 @@ bool NativeGpuMmio::reg(unsigned offset,uint32_t value)
 	// leave callback as well. A failed post never clears fLoadStore.
 	const bool ok=guardedWrite && (!fManaged || (live() && gtClean(fGtPhase,where)));
 	if (load) {
+		fLoadAt=fWriteClock;
 		fLoadConfirmed=ok;
 		fSubmit.confirmed=ok;
 	}
@@ -1358,6 +1411,7 @@ BcsBroker NativeGpuMmio::broker()
 		},
 		[](void* c) {
 			auto& d=*static_cast<NativeGpuMmio*>(c);
+			d.fVisibleAt=d.fWriteClock;
 			return d.live(); // CopyJob already required real WB sync
 		},
 		[](void* c,uint32_t reg,uint32_t value) { return static_cast<NativeGpuMmio*>(c)->reg(reg,value); },

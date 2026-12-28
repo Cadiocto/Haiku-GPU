@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MIT
+static int32_t runService()
+{
+	auto& service=gN150RenderService;
+	assert(service.info.ops(B_MODULE_INIT)==B_OK);
+	const auto rc=m2Client();
+	const auto closed=service.info.ops(B_MODULE_UNINIT);
+	printf("M2 client=%d close=%d tick=%llu\n",rc,closed,(unsigned long long)f.tick);
+	return rc ? rc:closed;
+}
+static int runCases(const char* mode)
+{
+	using namespace ringTest;
+	using C=Case16;
+	unsigned runs=0;
+	const auto one=[&](C which,Case entry=LegacyValid) {
+		const pid_t pid=fork();
+		assert(pid>=0);
+		if (!pid) {
+			scenario16=which;
+			printf("M2 case=%u entry=%d\n",unsigned(which),int(entry));
+			owner105=owner107=true; entryCursor=0x7007;
+			vaTest::target=30; vaTest::mode=vaTest::Good; vaTest::path=vaTest::Inherited;
+			windows::test=windows::First;
+			trial=entry;
+			_exit(bootOwner(Joined)?0:1);
+		}
+		int status=0;
+		assert(waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status));
+		++runs;
+	};
+	if (!strcmp(mode,"--desktop")) one(C::Desktop);
+	else if (!strcmp(mode,"--long")) one(C::Long);
+	else if (!strcmp(mode,"--client")) one(C::Client);
+	else {
+		assert(!*mode || !strcmp(mode,"--before"));
+		for (auto entry:{LegacyValid,InitialStop,LegacyCleared,InitialStopCleared})
+			one(*mode?C::Before:C::Normal,entry);
+	}
+	printf("PASS M2 Linux model %s runs=%u\n",*mode?mode:"service",runs);
+	return 0;
+}

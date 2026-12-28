@@ -14,6 +14,8 @@ public:
 		: fMmio(mmio),fProfile(profile) {}
 	bool stage(const JobProof&,const GgttPlan&,
 		const DmaPage (&global)[kGlobalPages],uint64_t root,RingTails);
+	bool rebuild(const JobProof&,const GgttPlan&,const DmaPage (&global)[kGlobalPages],
+		uint64_t root,RingTails);
 	bool restore();
 	bool colorBltVerified() const { return fProfile.colorBltVerified; }
 private:

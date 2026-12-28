@@ -12,5 +12,11 @@ bool NativeCopyStage::stage(const JobProof& p,const GgttPlan& plan,
 		return fMmio.reserve(plan,p.scanout,p.occupied,p.occupiedCount,entries)
 			==GgttInstall::Installed;
 	}
+bool NativeCopyStage::rebuild(const JobProof& p,const GgttPlan& plan,
+	const DmaPage (&global)[kGlobalPages],uint64_t root,RingTails tails)
+{
+	return buildBcs0Context(fProfile,p.lease,plan,root,tails,global)
+		&& syncPinnedCpuPages(global,kGlobalPages);
+}
 bool NativeCopyStage::restore() { return fMmio.restore(); }
 } // namespace n150_copy

@@ -186,6 +186,12 @@ private:
 	bool fClosing=false;
 	unsigned fWriteStep=0;
 	BootReceipt fReceipt{};
+	// Only the series path can advance this monotonic frontier.
+	unsigned fPriorLoads=0;
+	bool fBetween=false;
+	bool retainResult(uint64_t,uint32_t);
+	bool rearm(uint64_t,uint32_t);
+	uint64_t fVisibleAt=0,fDescriptorAt=0,fLoadAt=0;
 	bool fAllowColdMode=false,fGfxAttempted=false,fStopAttempted=false;
 	uint32_t fOldGraphics=0,fOldMi=0;
 	bool fDetaching=false,fHwsWritten=false,fCursorWritten=false,fLoadConfirmed=false;

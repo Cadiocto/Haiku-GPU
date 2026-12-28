@@ -92,7 +92,11 @@ status_t execute(Session& session,n150_render_command& command)
 		command.capabilities=N150_RENDER_CAP_SURFACES|N150_RENDER_CAP_FILL
 			|N150_RENDER_CAP_COPY|N150_RENDER_CAP_XRGB8888;
 		int32_t status=0;
-		return session.service->query(&command.backendState,&status);
+		const auto result=session.service->query(&command.backendState,&status);
+		if (result==B_OK && command.backendState!=N150_RENDER_BACKEND_READY
+			&& command.backendState!=N150_RENDER_BACKEND_NOT_STARTED)
+			command.capabilities=N150_RENDER_CAP_SURFACES;
+		return result;
 	}
 	if(command.operation==N150_RENDER_ALLOC) return allocate(session,command);
 	if(command.operation==N150_RENDER_FREE) {
@@ -172,6 +176,11 @@ status_t openRender(const char*,uint32 flags,void** out)
 		free(session); atomic_add(&sOpens,-1);
 		return loaded==B_OK ? B_NOT_SUPPORTED : loaded;
 	}
+	if (service->reference && service->reference(true)!=B_OK) {
+		put_module(RENKU_N150_RENDER_SERVICE);
+		free(session); atomic_add(&sOpens,-1);
+		return B_BUSY;
+	}
 	session->ownerSerial=old+1;
 	session->team=team_get_current_team_id();
 	session->service=service;
@@ -225,11 +234,12 @@ status_t freeRender(void* cookie)
 	for(auto& slot:session->slots) released=(release(slot)==B_OK) && released;
 	mutex_unlock(&session->lock);
 	if(!released) return B_BUSY;
+	const auto result=session->service->reference ? session->service->reference(false):B_OK;
 	put_module(RENKU_N150_RENDER_SERVICE);
 	mutex_destroy(&session->lock);
 	free(session);
 	atomic_add(&sOpens,-1);
-	return B_OK;
+	return result;
 }
 
 status_t unsupportedRead(void*,off_t,void*,size_t* size) { *size=0; return B_NOT_SUPPORTED; }
