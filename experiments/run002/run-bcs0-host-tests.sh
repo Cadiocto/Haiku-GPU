@@ -96,6 +96,8 @@ bash tests/run002-policy-pair/check.sh
 python3 -B tests/run002_platform_provider_v4.py
 "$cxx" "${flags[@]}" tests/run002_blt_rect.cpp -o "$work/blt-rect"
 "$work/blt-rect"
+"$cxx" "${flags[@]}" tests/run002_large_blt.cpp -o "$work/large-blt"
+"$work/large-blt"
 
 python3 -B tests/run002_candidate_ledger.py
 python3 -B tests/run002_candidate_ledger_r17.py

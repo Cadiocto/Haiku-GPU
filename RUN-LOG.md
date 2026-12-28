@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL17-X · Закрытые полноразмерные поверхности и пакеты Copy/Fill
+
+Добавлены LargeBlt.h и tests/run002_large_blt.cpp в BCS0 и Full Host. Включены 17 страниц таблиц, 4 500 листьев на двух поверхностях. Проверки UBSan и ASan/UBSan rc=0.
+
+[Протокол](experiments/run002/evidence/TL17-X/README.md) · База e8441a72b5497897592351396b5fcb7559d7d82c · дерево cf9a14eab26ff128b05703485d55c849efc60180. Live №118 (52307367994) SUCCESS. Проверка образа продолжается. Компоненты №15 (52308566481) в работе. На N150 запусков нет.
+
 ## 2026-12-28 · RUN002 CP37-D TL17-W · Сверка исполняемого образа RCS с Mesa Gen12
 
 Перед L3ALLOC добавлен MI_NOOP по рекомендации i915. Повторно выполнены bash tests/run002-rcs-mesa/check.sh MESA_SOURCE и bash experiments/run002/evidence/TL17-N/check-local.sh с кодом 0.

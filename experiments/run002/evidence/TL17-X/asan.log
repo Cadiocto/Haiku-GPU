@@ -1,0 +1,12 @@
+PASS private frame PPGTT tables=17 leaves=4500 PAT=4 scratch=RO excluded=panel 15 invalid pools unchanged
+PASS fill 1920x1200 BLT=1 packet_bytes=40 prepare_ns=15684 emulator_us=7883 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS unique 1920x1200 BLT=1 packet_bytes=40 prepare_ns=7281 emulator_us=2027 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS scroll-down 1920x1200 BLT=1 packet_bytes=40 prepare_ns=2688722 emulator_us=9954 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS scroll-up 1920x1200 BLT=1 packet_bytes=40 prepare_ns=7181 emulator_us=1155 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS mixed 1920x1200 BLT=16 packet_bytes=640 prepare_ns=8312 emulator_us=5 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS fill 1200x1920 BLT=1 packet_bytes=40 prepare_ns=7101 emulator_us=4838 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS unique 1200x1920 BLT=1 packet_bytes=40 prepare_ns=8052 emulator_us=1959 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS scroll-down 1200x1920 BLT=1 packet_bytes=40 prepare_ns=7712 emulator_us=1610 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS scroll-up 1200x1920 BLT=1 packet_bytes=40 prepare_ns=7080 emulator_us=1643 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS mixed 1200x1920 BLT=16 packet_bytes=640 prepare_ns=30406 emulator_us=7 frame_bytes=9216000 guards=16384 hardware_LOAD=0
+PASS 10 full comparisons, 32 rejected lists, no partial packet publication. Linux CPU only
