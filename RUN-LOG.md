@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-Z · Переход Iris на следующий буфер
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh $I/libdrm/include/drm $T/iris-ref rc=0. Добавлен немедленный второй EXECBUFFER2. Чистое дерево 0d1c15e1 передано в длительный повтор квалификации. №125 52365861034 пока остаётся на Checkout pinned reference system.
+
+База [0d1c15e1](https://github.com/Cadiocto/Haiku-GPU/commit/0d1c15e15a03eb571e780e251d634286a36e9740), дерево `b12b50fd14c077c595044c76fe5f06d6848f051c`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-Y · Однократная сцена RCS0 через активный дисплей
 
 Вложенная операция unbound ранее переключала Work в Restore и прерывала собственную проверку. Сохраняем Work на весь интервал. ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-rcs-owner/check.sh и с N150_TEST_ENGINES=1 N150_OS_PARTS=$H/os-parts bash tests/run002-tl18/check.sh rc=0. N150_CHECK_DESKTOP=1 live-inputs.py, Bash и YAML rc=0. Добавлены цели только desktop, проверки ELF и dry-run. №125 52365861034 ещё на checkout, состав 9e6e5df4.

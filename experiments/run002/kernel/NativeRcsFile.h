@@ -111,6 +111,8 @@ struct RcsFileProvider {
 	bool (*identify)(void*,rcs_file::Device&);
 	bool (*hardware)(void*,rcs_file::Hardware&);
 	rcs_file::Event (*submit)(void*,const rcs_file::Job&,rcs_file::Ticket&);
+	// INT64_MAX means no caller timeout. The owner must enforce its own
+	// bounded deadline for every dispatch, including this case.
 	rcs_file::Event (*observe)(void*,const rcs_file::Ticket&,int64_t absoluteNs,
 		rcs_file::Ticket&);
 	// Optional fixed-function observations. No register selector is ever
@@ -278,7 +280,8 @@ private:
 		rcs_file::CpuMap req{};
 		if (!load(req,user) || req.area || req.address || (req.flags&~1u)) return B_BAD_VALUE;
 		for (auto& b:fBo) if (b.id && offset(b)==(req.offset>>12) && !(req.offset&4095)) {
-			if (b.view>=0 || req.size!=b.bytes) return B_BAD_VALUE;
+			if (b.closing || b.view>=0 || req.size!=b.bytes) return B_BAD_VALUE;
+			if (busy(b.id)) return B_BUSY;
 			b.view=vm_clone_area(fTeam,"N150 GEM CPU view",&b.address,B_RANDOMIZED_ANY_ADDRESS,
 				B_READ_AREA|B_KERNEL_AREA|((req.flags&1)?unsigned(B_WRITE_AREA):0u),
 				REGION_NO_PRIVATE_MAP,b.area,true);
@@ -563,25 +566,41 @@ private:
 			q.flags=busy(q.id);
 			return reply(user,q);
 		}
-		if (!idle && op!=SyncCreate && op!=SyncDestroy && op!=Close) return B_BUSY;
-		if (op==Exec || op==ExecWr) return exec(user);
+		// iris_batch.c:_iris_batch_flush resets the batch immediately.
+		// GEM_CREATE, mmap, transfer and cache setup for new BOs must
+		// work before retirement of the old one. Never overwrite the
+		// active binding/fence arrays or return CPU data still pending.
+		if (op==Exec || op==ExecWr) {
+			// A second submission serializes on the provider's hard
+			// dispatch deadline, as in a GEM_WAIT without a user timeout.
+			if (!idle && !progress(INT64_MAX)) return fLost ? B_BAD_DATA:B_BUSY;
+			return exec(user);
+		}
 		if (op==Create) return create(user);
 		if (op==Map) return map(user);
 		if (op==Advise) {
 			Advice a{};
-			if (!load(a,user) || !a.handle || !find(fBo,a.handle) || a.advice>1) return B_BAD_VALUE;
+			if (!load(a,user) || !a.handle || a.advice>1) return B_BAD_VALUE;
+			const auto* b=find(fBo,a.handle);
+			if (!b || b->closing) return B_BAD_VALUE;
 			// GEM staging remains locked until close. Nothing was purged.
 			a.retained=1;
 			return reply(user,a);
 		}
 		if (op==SetCaching) {
 			Pair c{};
-			if (!load(c,user) || !c.id || !find(fBo,c.id)) return B_BAD_VALUE;
+			if (!load(c,user) || !c.id) return B_BAD_VALUE;
+			const auto* b=find(fBo,c.id);
+			if (!b || b->closing) return B_BAD_VALUE;
+			if (busy(c.id)) return B_BUSY;
 			return c.flags==1 ? B_OK:B_NOT_SUPPORTED;
 		}
 		if (op==SetDomain) {
 			Domain d{};
-			if (!load(d,user) || !d.handle || !find(fBo,d.handle)) return B_BAD_VALUE;
+			if (!load(d,user) || !d.handle) return B_BAD_VALUE;
+			const auto* b=find(fBo,d.handle);
+			if (!b || b->closing) return B_BAD_VALUE;
+			if (busy(d.handle)) return B_BUSY;
 			// Completed work has already copied back into this CPU-only BO.
 			return d.reads==1 && d.write<=1 ? B_OK:B_NOT_SUPPORTED;
 		}
@@ -597,7 +616,7 @@ private:
 			if (!load(q,user) || !q.handle || q.pad || q.offset || q.extensions
 				|| (q.flags!=1 && q.flags!=2)) return B_BAD_VALUE;
 			auto* b=find(fBo,q.handle);
-			if (!b || offset(*b)>uint64_t(INT64_MAX)>>12) return B_BAD_VALUE;
+			if (!b || b->closing || offset(*b)>uint64_t(INT64_MAX)>>12) return B_BAD_VALUE;
 			q.offset=offset(*b)<<12;
 			return reply(user,q);
 		}
@@ -605,11 +624,14 @@ private:
 			Transfer x{};
 			if (!load(x,user) || !x.handle || x.pad || !userRange(x.data,x.size)) return B_BAD_VALUE;
 			auto* b=find(fBo,x.handle);
-			if (!b || x.size>b->bytes || x.offset>b->bytes-x.size) return B_BAD_VALUE;
+			if (!b || b->closing || x.size>b->bytes || x.offset>b->bytes-x.size)
+				return B_BAD_VALUE;
+			if (busy(x.handle)) return B_BUSY;
 			auto* data=static_cast<uint8_t*>(b->cpu)+x.offset;
 			auto* peer=reinterpret_cast<void*>(x.data);
 			return op==Read ? user_memcpy(peer,data,x.size) : user_memcpy(data,peer,x.size);
 		}
+		if (!idle && op!=SyncCreate && op!=SyncDestroy && op!=Close) return B_BUSY;
 		if (op==VmCreate || op==VmDestroy) {
 			Vm v{};
 			if (!load(v,user) || v.extensions || v.flags) return B_BAD_VALUE;

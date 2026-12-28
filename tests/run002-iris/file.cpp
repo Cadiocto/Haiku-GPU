@@ -9,7 +9,7 @@ using namespace n150_copy;
 using namespace n150_copy::rcs_file;
 namespace {
 team_id current=19;
-bool complete,stale,badInfo,deny;
+bool complete,stale,badInfo,deny,finishOnWait;
 unsigned submitted;
 void* copyFault;
 void* areas[8]{};
@@ -35,7 +35,7 @@ bool resetActive;
 Event observe(void*,const Ticket& in,int64_t until,Ticket& out) {
 	limit=until;
 	if (until>0) now+=50;
-	if (!complete) return Event::Pending;
+	if (!complete && !(finishOnWait && until==INT64_MAX)) return Event::Pending;
 	out=in;
 	if (stale) ++out.generation;
 	return Event::Completed;
@@ -275,6 +275,42 @@ int main() {
 		assert(run(Query,receipt)==B_OK && receipt.submitted==i && receipt.completed==i-1);
 		assert(run(Wait,w)==-ETIME && NativeRcsFile::release(file)==B_BUSY);
 		assert(run(Exec,exec)==B_BUSY && run(Write,t)==B_BUSY);
+		// _iris_batch_flush starts the next batch before the old one
+		// has signaled. Active BOs must still remain unavailable.
+		if (i==1) {
+			const auto serial=fork();
+			assert(serial>=0);
+			if (!serial) {
+				finishOnWait=true;
+				assert(run(Exec,exec)==B_OK && submitted==2 && limit==INT64_MAX);
+				assert(run(Query,receipt)==B_OK && receipt.completed==1 && receipt.submitted==2);
+				assert(run(Wait,w)==-ETIME);
+				complete=true;
+				assert(run(Wait,w)==B_OK && run(Query,receipt)==B_OK && receipt.completed==2);
+				assert(NativeRcsFile::release(file)==B_OK);
+				_exit(0);
+			}
+			int code=0;
+			assert(waitpid(serial,&code,0)==serial && WIFEXITED(code) && !WEXITSTATUS(code));
+			Gem next{4096,0,0};
+			assert(run(Create,next)==B_OK && next.handle>b.handle);
+			Offset off{next.handle,0,0,2,0};
+			assert(run(MmapOffset,off)==B_OK);
+			CpuMap nextView{off.offset,next.size,1,0,0};
+			Pair nextCache{next.handle,1};
+			Domain nextDomain{next.handle,1,0};
+			Transfer x{next.handle,0,0,4,uintptr_t(&word)};
+			assert(run(Map,nextView)==B_OK && nextView.address==uintptr_t(areas[2]));
+			assert(run(SetCaching,nextCache)==B_OK && run(SetDomain,nextDomain)==B_OK);
+			assert(run(Write,x)==B_OK && *static_cast<uint32_t*>(areas[2])==word);
+			assert(run(Unmap,nextView.address)==B_OK);
+			Pair nextClose{next.handle,0};
+			assert(run(Close,nextClose)==B_OK && !areas[2]);
+			CpuMap activeView{o.offset,a.size,1,0,0};
+			assert(run(Map,activeView)==B_BUSY && run(Read,t)==B_BUSY);
+			assert(run(SetCaching,cache)==B_BUSY && run(SetDomain,dom)==B_BUSY);
+			assert(run(GemBusy,readBusy)==B_OK && readBusy.flags==0x10000);
+		}
 		assert(NativeRcsFile::control(other,&provider,19,9,Query,&receipt,0)==B_OK);
 		assert(receipt.openGeneration==9 && !receipt.submitted && !receipt.completed);
 		complete=true;
@@ -297,6 +333,9 @@ int main() {
 					Pair early{a.handle,0};
 					assert(run(Close,early)==B_OK && run(Close,early)==B_BAD_VALUE);
 					assert(run(GemBusy,readBusy)==B_BAD_VALUE && areas[0]);
+					Offset dead{a.handle,0,0,2,0};
+					assert(run(MmapOffset,dead)==B_BAD_VALUE && run(Read,t)==B_BAD_VALUE);
+					assert(run(Advise,advice)==B_BAD_VALUE && run(SetCaching,cache)==B_BAD_VALUE);
 					complete=true;
 					waitObject={b.handle,0,100};
 					assert(run(GemWait,waitObject)==B_OK && waitObject.relativeNs==50);
@@ -334,5 +373,5 @@ int main() {
 	assert(run(Query,receipt)==B_NOT_ALLOWED);
 	assert(NativeRcsFile::release(file)==B_OK && NativeRcsFile::release(other)==B_OK);
 	for (auto* ptr:areas) assert(!ptr);
-	printf("PASS RCS file %zu bytes off stack, device, topology, 39-bit VM, legacy Iris and context chain, GEM, CPU map, EXECBUFFER2, syncobj, GEM_WAIT, BUSY, timestamp, reset, deferred close, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN\n",sizeof(NativeRcsFile));
+	printf("PASS RCS file %zu bytes off stack, device, topology, 39-bit VM, legacy Iris and context chain, GEM, CPU map, EXECBUFFER2, syncobj, GEM_WAIT, BUSY, timestamp, reset, next-batch GEM while pending, deferred close, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN\n",sizeof(NativeRcsFile));
 }
