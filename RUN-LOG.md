@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18-AG · Проверяемая сцена через GEM
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh с проверенными заголовками libdrm и bash tests/run002-rcs-owner/check.sh прошли, rc=0. Логи iris-n-client-final и iris-n-owner в evidence/TL18-PEERS. В №125 получены исходники, началась изолированная сборка компонентов.
+
+База [f2a22c04](https://github.com/Cadiocto/Haiku-GPU/commit/f2a22c041f37a73f66aa5988418a34ab1f380f6e), дерево `53a4a34944796364f75c8ccae1e210485e46f67c`. Физический запуск не проводился.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18-AF · Совместный план памяти BCS, RCS, Iris и VCS
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined N150_TEST_ENGINES=1 N150_TEST_IRIS=1 N150_OS_PARTS=$H/os-parts bash tests/run002-tl18/check.sh, rc=0, лог joint-iris.log. Подготовка двух вариантов через N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py также rc=0. Повтор Y после исправления списка модулей дошёл до git archive 43a09ab4, где экспорт не содержал историю. Для нового прогона дерева 93a2409b добавлен проверенный локальный объект через info/alternates. CI №125 остаётся на шаге получения RenkuOS.

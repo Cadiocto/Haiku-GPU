@@ -120,6 +120,9 @@ struct RcsFileProvider {
 	bool (*timestamp)(void*,uint64_t generation,uint64_t& ticks)=nullptr;
 	bool (*resetStats)(void*,uint64_t generation,uint32_t context,rcs_file::ResetCounts&)=nullptr;
 	int64_t (*clockNs)(void*)=nullptr; // monotonic, same origin as observe
+	// A byte-exact boot draw can exercise a GEM file but must fail
+	// Mesa's mandatory context-isolation check. Never claim general Iris.
+	bool fixedSceneOnly=false;
 };
 
 // Caller holds the session mutex, also for close and teardown. At most
@@ -141,7 +144,8 @@ public:
 			rcs_file::Hardware hw{};
 			rcs_file::Device dev{};
 			if (!identify(*engine,dev) || !engine->hardware(engine->cookie,hw)
-				|| !hw.contextIsolation || !hw.timestampHz || hw.timestampHz>INT32_MAX
+				|| hw.contextIsolation==engine->fixedSceneOnly
+				|| (!hw.timestampHz && !engine->fixedSceneOnly) || hw.timestampHz>INT32_MAX
 				|| !hw.dss || hw.dss>6 || !engine->ready(engine->cookie,serial))
 				return B_NOT_SUPPORTED;
 			uint16_t enabled=0;
@@ -517,10 +521,14 @@ private:
 		int32_t value=0;
 		switch (p.key) {
 			case 4: value=d.id; break;
-			case 25: case 26: case 37: case 48: case 49: case 50: value=1; break;
+			case 25: case 26: case 37: case 48: case 49: value=1; break;
+			case 50: value=fHardware.contextIsolation ? 1:0; break;
 			case 32: value=d.revision; break;
 			case 40: value=4; break;
-			case 51: value=int32_t(fHardware.timestampHz); break;
+			case 51:
+				if (!fHardware.timestampHz) return B_NOT_SUPPORTED;
+				value=int32_t(fHardware.timestampHz);
+				break;
 			case 56: break; // no userptr
 			default: return B_NOT_SUPPORTED;
 		}

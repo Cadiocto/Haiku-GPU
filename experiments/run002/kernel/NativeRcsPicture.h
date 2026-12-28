@@ -29,6 +29,22 @@ inline bool nativeRcsProfile(const Topology46d4& topo,RcsFuseSample a,RcsFuseSam
 	return true;
 }
 
+// Only the kernel allocates this binding. No user pointer or GPU
+// address is part of the ticket, and no completion can change context.
+struct RcsSceneKey {
+	uint64_t epoch,generation,sequence,cookie;
+	uint32_t context,vm;
+	bool valid() const {
+		return epoch && generation && generation<=UINT32_MAX && sequence
+			&& sequence<UINT32_MAX && cookie && context && vm;
+	}
+	bool same(const RcsSceneKey& other) const {
+		return valid() && epoch==other.epoch && generation==other.generation
+			&& sequence==other.sequence && cookie==other.cookie
+			&& context==other.context && vm==other.vm;
+	}
+};
+
 namespace rcs_detail {
 // Check the *copied* image independently of the two ordered writes and
 // the CSB events. One linear edge through the sample centers admits two
@@ -65,13 +81,32 @@ public:
 		return retained() ? RcsParkReturn{}:fPlatform.returned();
 	}
 
+	// Direct desktop checks do not bind a file and cannot be consumed
+	// as an EXECBUFFER2 ticket. A file binding must precede verify().
+	bool bind(RcsSceneKey key) {
+		Transaction lock(fBusy);
+		if (!lock.acquired || fTried || fScene.epoch || !key.valid()) return false;
+		fScene=key;
+		return true;
+	}
+	bool readback(RcsSceneKey key,uint32_t (&out)[1024]) {
+		Transaction lock(fBusy);
+		if (!lock.acquired || !fVerified || !fScene.same(key) || fConsumed
+			|| fRetained || !fPlatform.returned().valid(key.epoch) || !matchesPicture(fPixels))
+			return false;
+		__builtin_memcpy(out,fPixels,sizeof(out));
+		fConsumed=true;
+		return true;
+	}
+
 	status_t verify(NativeRcsBacking& b,const n150_rcs_grant& gate,
 		RcsRetainedOwner owner,const Topology46d4& topo,GgttSpan screen,
 		const GgttSpan* denied,size_t count,const RcsContextProfile& profile,
 		unsigned pat,int64_t until) {
 		Transaction lock(fBusy);
 		if (!lock.acquired || fTried) return B_BUSY;
-		if (!topo.canStageRcs() || (topo.geometryDss&~63u)
+		if ((fScene.epoch && fScene.epoch!=topo.epoch)
+			|| !topo.canStageRcs() || (topo.geometryDss&~63u)
 			|| profile.device!=0x46d4 || profile.subsystemVendor!=0x1e50
 			|| profile.subsystemDevice!=0x8039 || profile.revision || !profile.graphics120
 			|| !profile.rcs0Primary || !profile.restoreWaQualified
@@ -93,8 +128,9 @@ public:
 		if (!fPlatform.open(owner,topo)) return fPlatform.retained() ? B_BUSY:B_NOT_ALLOWED;
 		fRetained=true;
 		// Private scene only. Each instance has one immutable ticket.
-		const auto seq=marker(fEpoch);
-		const auto nonce=marker(uint64_t(at)^fEpoch^0x32543628u);
+		const auto seq=fScene.epoch ? uint32_t(fScene.sequence):marker(fEpoch);
+		const auto nonce=marker(uint64_t(at)^fEpoch^0x32543628u^fScene.generation
+			^fScene.cookie^(uint64_t(fScene.context)<<32)^fScene.vm);
 		using Result=NativeRcsDesktop::Result;
 		auto result=fDesktop.submit(b,gate,fPlatform.lease(),Platform::unbound,
 			screen,denied,count,profile,pat,{this,capture},{id,fEpoch,0,seq,nonce},0,until);
@@ -108,7 +144,10 @@ public:
 		const bool image=result==Result::Verified && matchesPicture(fPixels);
 		if (!fDesktop.close() || !fPlatform.finish() || !b.releasable()) return B_BUSY;
 		fRetained=false;
-		if (image) return B_OK;
+		if (image && fPlatform.returned().valid(fEpoch)) {
+			fVerified=true;
+			return B_OK;
+		}
 		return result==Result::Busy ? B_BUSY:result==Result::Rejected ? B_NOT_ALLOWED:B_BAD_DATA;
 	}
 private:
@@ -134,7 +173,8 @@ private:
 	NativeRcsDesktop fDesktop;
 	uint32_t fPixels[1024]{};
 	uint64_t fEpoch=0;
-	bool fBusy=false,fTried=false,fRetained=false;
+	RcsSceneKey fScene{};
+	bool fBusy=false,fTried=false,fRetained=false,fVerified=false,fConsumed=false;
 };
 }
 class NativeRcsPicture final : public rcs_detail::Picture<NativeRcsPlatform> {};

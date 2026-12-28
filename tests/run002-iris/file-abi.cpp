@@ -44,3 +44,18 @@ static_assert(sizeof(Timeout)==sizeof(drm_i915_gem_wait) && sizeof(Pair)==sizeof
 	&& offsetof(ResetStats,counters)==offsetof(drm_i915_reset_stats,reset_count)
 	&& offsetof(Timeout,relativeNs)==offsetof(drm_i915_gem_wait,timeout_ns)
 	&& (0x2358|I915_REG_READ_8B_WA)==0x2359);
+#include "RcsSceneClient.h"
+namespace w=n150_gl::scene_wire;
+static_assert(uint32_t(w::Query)==Query && uint32_t(w::GetI915)==GetI915
+	&& uint32_t(w::Create)==Create && uint32_t(w::Read)==Read && uint32_t(w::Write)==Write
+	&& uint32_t(w::ContextCreate)==ContextCreate && uint32_t(w::ContextDestroy)==ContextDestroy
+	&& uint32_t(w::SetParam)==SetParam && uint32_t(w::GetParam)==GetParam
+	&& uint32_t(w::Exec)==Exec && uint32_t(w::SyncCreate)==SyncCreate
+	&& uint32_t(w::SyncDestroy)==SyncDestroy && uint32_t(w::Wait)==Wait && uint32_t(w::Close)==Close);
+static_assert(sizeof(w::Get)==sizeof(Get) && sizeof(w::Gem)==sizeof(Gem)
+	&& sizeof(w::Transfer)==sizeof(Transfer) && sizeof(w::Pair)==sizeof(Pair)
+	&& sizeof(w::Param)==sizeof(Param) && sizeof(w::Object)==sizeof(Object)
+	&& sizeof(w::ExecBuffer)==sizeof(ExecBuffer) && sizeof(w::SyncWait)==sizeof(SyncWait)
+	&& offsetof(w::ExecBuffer,context)==offsetof(ExecBuffer,context)
+	&& offsetof(w::Transfer,data)==offsetof(Transfer,data)
+	&& offsetof(w::Object,va)==offsetof(Object,va));

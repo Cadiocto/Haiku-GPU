@@ -215,6 +215,10 @@ void exerciseDesktop(n150_rcs_grant& gate,const n150_va_ticket&,uint64_t* cpu,co
 			regs[0x9c/4]=0x300;
 			regs[0x234/4]=1;
 			static rcs_detail::Picture<rcs_detail::Platform<RamRegisters>> picture;
+			const RcsSceneKey key{epoch,7,1,77,2,1};
+			uint32_t rejected[1024]{};
+			assert(!picture.bind({}) && picture.bind(key) && !picture.bind(key));
+			assert(!picture.readback(key,rejected));
 			RcsRetainedOwner resident{&maps,regs,exclusive,
 				[](void*,uint64_t e,bool){ assert(e==epoch && !pin); return pin=true; },
 				[](void*,uint64_t e,bool){ assert(e==epoch && pin); pin=false; return true; },
@@ -250,6 +254,8 @@ void exerciseDesktop(n150_rcs_grant& gate,const n150_va_ticket&,uint64_t* cpu,co
 				assert(table[278]==(bus|1) && regs[0x80/4]==8*kLeaseWindow+278*kGpuPage);
 			}
 			assert(!pin && attempt()==B_BUSY);
+			assert(!picture.readback(key,rejected));
+			for (auto p:rejected) assert(!p);
 			_exit(0);
 		}
 		assert(waitpid(scene,&status,0)==scene && WIFEXITED(status) && !WEXITSTATUS(status));

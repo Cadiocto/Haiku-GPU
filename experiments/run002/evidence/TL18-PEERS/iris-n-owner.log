@@ -1,0 +1,6 @@
+PASS desktop RCS 34 pinned pages, 7+18 PTE, 1 remap refusal, 4 partial bind returns, 3 RAM LOAD timeouts retained including one-shot picture, 2048 host classifier negatives, GPU=NOT_RUN
+PASS desktop gate BCS7/RCS18 exclusive, one UC writer, 22 corrupt grants, 494 excluded slots, 4 drifts, 4096 reopens, revocation and exact return, GPU=NOT_RUN
+PASS RCS0 UC owner, 15 cold refusals, 3 exact returns, 9 interrupted stores, 6 guard failures, 3 timestamp trials, 2 park returns and 32 drifts, RAM only GPU=NOT_RUN
+PASS desktop RCS 34 pinned pages, 7+18 PTE, 1 remap refusal, 4 partial bind returns, 3 RAM LOAD timeouts retained including one-shot picture, 2048 host classifier negatives, GPU=NOT_RUN
+PASS desktop gate BCS7/RCS18 exclusive, one UC writer, 22 corrupt grants, 494 excluded slots, 4 drifts, 4096 reopens, revocation and exact return, GPU=NOT_RUN
+PASS RCS0 UC owner, 15 cold refusals, 3 exact returns, 9 interrupted stores, 6 guard failures, 3 timestamp trials, 2 park returns and 32 drifts, RAM only GPU=NOT_RUN

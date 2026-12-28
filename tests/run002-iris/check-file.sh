@@ -23,3 +23,7 @@ fi
 "$w/vm"
 "${cxx[@]}" "$t/backing.cpp" "$d/kernel/NativeCache.cpp" -o "$w/backing"
 "$w/backing"
+"${cxx[0]}" -Itests/run002-vtd-native "${cxx[@]:1}" -DN150_DESKTOP_SESSION -DN150_DESKTOP_RCS \
+	-I"$d/boot" -I"$d/owner" -I"$d/acpi" -I"$d/pci" \
+	"$t/restricted.cpp" "$d/kernel/NativeCache.cpp" "$d/rcs/RcsStage.cpp" -o "$w/restricted"
+"$w/restricted"
