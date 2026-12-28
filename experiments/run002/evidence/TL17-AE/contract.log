@@ -1,0 +1,20 @@
+PASS: CP37-D BFS extraction validates host output prerequisites and keeps HPKG plus --after-boot copies in single relative-path bfs_shell sessions
+PASS CP37-D GOP service, display, platform and profile dependencies
+PASS TL17 no native timer callback across last authorization, MMIO store and posting read
+test_activation (__main__.Closure.test_activation) ... ok
+test_app_local_shadow (__main__.Closure.test_app_local_shadow) ... ok
+test_cycle (__main__.Closure.test_cycle) ... ok
+test_missing_launch_and_capture (__main__.Closure.test_missing_launch_and_capture) ... ok
+test_no_basename_fallback_to_unsearched_directory (__main__.Closure.test_no_basename_fallback_to_unsearched_directory) ... ok
+test_pin_and_optional_jobs (__main__.Closure.test_pin_and_optional_jobs) ... ok
+test_real_host_for_app_import (__main__.Closure.test_real_host_for_app_import) ... ok
+test_runpath (__main__.Closure.test_runpath) ... ok
+test_transitive (__main__.Closure.test_transitive) ... ok
+test_transitive_relocation_in_process (__main__.Closure.test_transitive_relocation_in_process) ... ok
+test_wrong_soname (__main__.Closure.test_wrong_soname) ... ok
+test_wrong_version (__main__.Closure.test_wrong_version) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 0.002s
+
+OK

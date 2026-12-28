@@ -30,6 +30,7 @@ CONFIG = {
 }
 ROOTS = (
     'runtime_loader', 'servers/launch_daemon', 'servers/input_server', 'servers/app_server',
+    'apps/MediaPlayer', 'servers/media_server', 'servers/media_addon_server',
     'Deskbar', 'Tracker', 'apps/Installer', 'apps/ProcessController', 'apps/NetworkStatus',
     'add-ons/input_server/devices/keyboard', 'add-ons/input_server/devices/mouse',
     'add-ons/input_server/filters/screen_saver', 'bin/screen_blanker',
@@ -216,6 +217,10 @@ class Tree:
             data = package.file(original)
             if name in CONFIG or name.startswith(('data/launch/', 'data/user_launch/', 'boot/first-login/')):
                 self.config[name] = data
+            if name in ('apps/MediaPlayer', 'add-ons/media/plugins/ffmpeg'):
+                print('MEDIA_SHA256=' + sha(data), name)
+                if name == 'apps/MediaPlayer':
+                    require(b'n150_va_stage_bitmap_v1\0' in data, 'wrong MediaPlayer build')
             if not data.startswith(b'\x7fELF'):
                 continue
             require(data[4:7] == b'\x02\x01\x01' and data[16:20] in
@@ -383,6 +388,15 @@ def audit(raw, capture):
     require({'haiku', 'haiku_loader', 'haiku_datatranslators', 'noto', 'fontconfig',
              'freetype', 'harfbuzz', 'bash', 'coreutils'} <= tree.packages,
             'incomplete active minimum desktop packages')
+    require('ffmpeg6' in tree.packages, 'no active FFmpeg runtime')
+    for member in ('apps/MediaPlayer', 'servers/media_server', 'servers/media_addon_server',
+                   'add-ons/media/mixer.media_addon', 'add-ons/media/plugins/ffmpeg'):
+        require(member in tree.images, 'missing media ELF ' + member)
+        print('MEDIA_ELF=' + member, 'DT_NEEDED=' + ','.join(tree.images[member].needed))
+    decoder = tree.images['add-ons/media/plugins/ffmpeg']
+    require({'avcodec_receive_frame', 'av_frame_get_plane_buffer',
+             'sws_scale_frame', 'sws_scale'} <= {name.partition('@')[0] for name in decoder.imports},
+            'incomplete video decoder')
     edges, errors = tree.closure()
     errors |= verify_boot(tree, script, capture)
     for link, dest in sorted(tree.links.items()):

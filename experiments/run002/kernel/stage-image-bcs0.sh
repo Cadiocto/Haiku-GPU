@@ -55,7 +55,7 @@ block=once(r"^(\s*)vesa\s*$",block,r"\1vesa\n\t\tintel_extreme",
     "minimum candidate selector placeholder")
 s=s[:start]+block+s[end:]
 
-# Keep the pinned OS app_server and stock minimum server set untouched.
+# Verify the app_server before the separate desktop staging step.
 server_start=s.index("SYSTEM_SERVERS =")
 server_end=s.index("\n]",server_start)
 servers=s[server_start:server_end]
@@ -129,6 +129,7 @@ boot.write_text(bs)
 launch.write_text(ls)
 PY
 
+bash "$run/boot/stage-live-media.sh" "$os"
 test -s "$os/build/jam/UserBuildConfig"
 grep -Fxc 'HAIKU_IMAGE_LABEL = "N150CandidateLab" ;' "$os/build/jam/UserBuildConfig" | grep -qx 1
 test "$(grep -Ec '^[[:space:]]*n150_offscreen_review[[:space:]]*$' "$os/build/jam/packages/Haiku")" -eq 1
@@ -147,7 +148,8 @@ REPORT_UTILITIES=2
 BCS0_MODULES=3
 BUFFERLAB=excluded
 OPENGL=excluded
-CODEC=excluded
+CODEC=ffmpeg6_cpu
+MEDIAPLAYER=included
 MEDIA_ACCELERATION=excluded
 STOCK_RUNTIME_KITS=4
 EOF

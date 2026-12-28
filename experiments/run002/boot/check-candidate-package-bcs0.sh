@@ -49,7 +49,8 @@ require_one() {
 	}
 }
 require_one kernel_x86_64
-for path in runtime_loader lib/libroot.so lib/libgame.so lib/libmail.so lib/libmedia.so \
+for path in apps/MediaPlayer servers/media_server servers/media_addon_server add-ons/media/mixer.media_addon \
+    runtime_loader lib/libroot.so lib/libgame.so lib/libmail.so lib/libmedia.so \
     lib/libscreensaver.so servers/input_server add-ons/input_server/devices/keyboard \
     add-ons/input_server/devices/mouse add-ons/input_server/filters/screen_saver \
     bin/screen_blanker data/launch/system data/user_launch/user \

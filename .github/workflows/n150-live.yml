@@ -445,6 +445,7 @@ jobs:
             {
               printf 'RENKUOS_SOURCE_SHA=%s\n' "$(git -C os rev-parse HEAD)"
               printf 'BCS0_SOURCE_STAGE=PASS\nBCS0_IMAGE_STAGE=PASS\n'
+              printf 'MEDIAKIT=FFMPEG6_CPU\nMEDIAPLAYER=INCLUDED\nVCS=NOT_RUN\n'
               printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\nKERNEL_RENDER_SERVICE=EXCLUDED\nRCS=EXCLUDED\nBUFFERLAB=EXCLUDED\n'
               git -C os diff --stat
             } >out/BCS0-STAGED-SOURCE.txt
@@ -533,6 +534,7 @@ jobs:
             printf 'RENKUOS_SOURCE_SHA=%s\n' "$(git -C os rev-parse HEAD)"
             printf 'CROSS_COMPILER_IMAGE=%s\n' "$image"
             printf 'RUN_ID=%s\nRUN_NUMBER=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_NUMBER"
+            printf 'RUN_ATTEMPT=%s\nSOURCE_TREE=%s\n' "$GITHUB_RUN_ATTEMPT" "$(git rev-parse "$GITHUB_SHA^{tree}")"
             printf 'NATIVE_TARGETS=9\nIMAGE_TARGET=@minimum-anyboot\n'
           } >out/BCS0-BUILD.txt
 
@@ -679,6 +681,7 @@ jobs:
               printf 'BCS0_SOURCE_STAGING=PASS\nNATIVE_BCS0_BUILD=PASS\n'
               printf 'NATIVE_OUTPUT_RC2=PASS\nSTATIC_HPKG=PASS\nEFI_ESP=PASS\n'
               printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\nDESKTOP_GPU=NOT_RUN\n'
+              printf 'MEDIAKIT=FFMPEG6_CPU\nMEDIAPLAYER=INCLUDED\nVCS=NOT_RUN\nRCS=NOT_RUN\nM2_TEXT=v3\n'
               printf 'LIVE_ISO_GENERATION=PASS\n'
               printf 'BOOT_PROFILE=TL17_M2_BATCH4\nISO_BOOT=DISPOSABLE_COPY_ONLY\nQEMU_OVMF=PASS\nFOREIGN_VGA=NOT_RUN\nPHYSICAL_GPU=NOT_RUN\n'
               printf 'HARDWARE_ACCEPTANCE=NOT_CLAIMED\n'

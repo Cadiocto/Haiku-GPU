@@ -31,10 +31,10 @@ INPUTS = {
 # Fingerprints at the end of stage-image-bcs0, before the stock graphics
 # placeholder is replaced by select-candidate-bcs0-live.
 STAGED = {
-    MINIMUM: 'ac90b75ad4713b805c79b6b95ee4b9d57260854a7934ae0fc1831c8e9769965b',
+    MINIMUM: '3ec2b4ad5c4c3814fa6a8045d300e96e3b4da303faa0e1f957ff80065d30ce55',
     PACKAGE: 'd77ff1c91e8e494a959a34c5f48a7fd20ab96b07c0c8ebb375da2afb84d4d989',
     BLANKER: '6332a6d46c5da998d9b8be344ba094517e5029c93c64e0ee677d2e67f6179b36',
-    SYSTEM: '462be110081f2b34b7ede61869b4bc1bcd0c42f67a80b3b5a9c36f71d000e98a',
+    SYSTEM: '8464767592e90aeba266ca42f9a2467ba2dcc3a9bbdec134898fafbec1380d90',
     USER: '5fad3ccb13ae45e3d22f48d90fba342acba1bf199a5d9bbe5b8b66019d3c2504',
     DESKBAR: 'f7051c834cfadcfbabb2e9be099b9509f64fad537cb7f4530bc0db125c2b4607',
 }
@@ -76,7 +76,17 @@ def stage(root):
     # imports no GL symbols, and minimum ships no GL screen savers.
     data[BLANKER] = once(data[BLANKER], '\t[ BuildFeatureAttribute mesa : library ]\n', '')
 
-    for target in ('servers/media_server', 'servers/midi_server',
+    # Include the desktop consumer, the media kit services and the
+    # ffmpeg plugin in the data-translator package. No automatic playback.
+    image = data[MINIMUM]
+    image = once(image, '\tAboutSystem\n', '\tAboutSystem\n\tMediaPlayer\n')
+    image = once(image, '\tlaunch_daemon\n',
+                 '\tlaunch_daemon\n\tmedia_addon_server\n\tmedia_server\n')
+    image = once(image, 'SYSTEM_ADD_ONS_MEDIA = ;',
+                 'SYSTEM_ADD_ONS_MEDIA = mixer.media_addon ;')
+    data[MINIMUM] = once(image, 'SYSTEM_ADD_ONS_MEDIA_PLUGINS =  ;',
+                         'SYSTEM_ADD_ONS_MEDIA_PLUGINS = [ FFilterByBuildFeatures ffmpeg@ffmpeg ] ;')
+    for target in ('servers/midi_server',
                    'servers/print_server', 'bin/cddb_lookup'):
         data[SYSTEM] = omit_job(data[SYSTEM], target)
     for target in ('apps/LaunchBox', 'servers/mail_daemon'):
@@ -87,7 +97,7 @@ def stage(root):
     if not marker:
         raise ValueError('no first_boot in pinned launch configuration')
     data[USER] = user + 'target installer {\n\tjob x-vnd.Haiku-Installer\n}\n\nrun desktop\n'
-    # No PowerStatus or KeymapSwitcher, and volume needs a running media_server.
+    # Preserve the two previously qualified deskbar items.
     data[DESKBAR] = ('#!/bin/sh\n\n/boot/system/apps/ProcessController -deskbar\n'
                      '/boot/system/apps/NetworkStatus --deskbar\n')
     for name, text in data.items():
