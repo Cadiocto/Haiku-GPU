@@ -8,6 +8,7 @@
 #include "probe.h"
 #include "timing.h"
 static Timing timing;
+static bool dropSeriesReply=false;
 void betweenJobs();
 #include <unistd.h>
 #include <sys/wait.h>
@@ -72,6 +73,11 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 		|| c->operation==N150_RENDER_BATCH;
 	const auto began=blt ? timing.now():0;
 	lastStatus=hooks->control(sessions[fd-kFd],op,c,size);
+	if (dropSeriesReply && lastStatus==B_OK && c->operation==N150_RENDER_BATCH) {
+		dropSeriesReply=false;
+		++timing.failed;
+		return -1;
+	}
 #ifdef M2_PACKED
 	extern bool tl17LoseReply;
 	if (tl17LoseReply && lastStatus==B_OK && blt) {
@@ -175,6 +181,8 @@ static void concurrentOpens()
 	printf("PASS concurrent opens=6 retained=2 ninth=busy unload=busy\n");
 }
 
+#include "batch-series.inc"
+
 int m2Client()
 {
 	using C=Case16;
@@ -214,10 +222,15 @@ int m2Client()
 		assert(transfer(fd,N150_RENDER_READ,b,actual) && same(actual,pb,n));
 		assert(transfer(other,N150_RENDER_READ,c,actual) && same(actual,pc,n));
 	};
-	const unsigned limit=test==C::Long ? 6138:3;
+	const unsigned limit=test==C::Long ? 6138:test==C::BatchSeries ? 6141:3;
 	bool rejected=false;
 	unsigned verified=0;
 	for (unsigned i=0;i<limit;++i) {
+		if (test==C::BatchSeries) {
+			batchSeries(i,fd,other,a,b,pa,pb,check);
+			++verified;
+			continue;
+		}
 		const bool copy=i%3==1;
 		const unsigned pitch=256,offset=288,target=608,w=32,h=22;
 		const uint32_t color=i==0?0xff932414u:0xff03a8e1u+i-2;
@@ -328,7 +341,7 @@ int m2Client()
 		memcpy(pb,&fill.color,4);
 		check();
 	}
-	assert(rejected==(test!=C::Batch && test!=C::Long && test!=C::Normal && test!=C::Desktop && test!=C::Restore));
+	assert(rejected==(test!=C::BatchSeries && test!=C::Batch && test!=C::Long && test!=C::Normal && test!=C::Desktop && test!=C::Restore));
 	printf("M2 compared A+B+other, bytes=%u verified=%u\n",3*n,verified);
 #ifdef M2_SERVICE_DESKTOP
 	if (test==C::Desktop) {
@@ -344,7 +357,7 @@ int m2Client()
 	printf("M2 close fd=%d free=%d\n",closed,freeResult);
 	assert(quarantineCase(test) ? closed<0 && freeResult==B_BUSY:closed==0);
 	for (auto* p:areas) assert(!p);
-	if (test==C::Normal) {
+	if (test==C::Normal || test==C::BatchSeries) {
 		const int reopened=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
 		assert(reopened>=0 && queryState(reopened)==N150_RENDER_BACKEND_BLOCKED);
 		assert(!transfer(reopened,N150_RENDER_READ,a,actual) && lastStatus==B_ENTRY_NOT_FOUND);
@@ -353,7 +366,14 @@ int m2Client()
 		assert(!draw(reopened,N150_RENDER_FILL,0,c,fill) && lastStatus==B_NOT_ALLOWED);
 		assert(close(reopened)==0);
 	}
-	if (test==C::Long || test==C::Desktop) timing.print();
+	if (test==C::BatchSeries) {
+		// Three overlapping batches and the blocked post-close draw.
+		assert(verified==6141 && timing.blts==6141 && timing.failed==4);
+		puts("PASS batch final close, stale handle denied, reopened session blocked, "
+			"no second boot grant");
+		checkSeriesCleanup(6141,false);
+	}
+	if (test==C::Long || test==C::Desktop || test==C::BatchSeries) timing.print();
 	return 0;
 }
 // Unreachable M1 report path retained by the shared Linux fixture.

@@ -6,11 +6,14 @@ enum class Case16 {
 	Live, AfterLoad, StaleTable, LateReceipt, Duplicate, NoCursor, Handoff, NoPeer, Interrupted, Batch, PackedClient,
 	LateSq, LateCsb, DuringRearm,
 	ReplaySequence, ReplayNonce, ReplaySequenceNonce, ReplayComplement,
-	ReplaySequenceComplement, ReplayNonceComplement, ReplayReceipt
+	ReplaySequenceComplement, ReplayNonceComplement, ReplayReceipt,
+	BatchSeries, SeriesDuplicate, SeriesLostReply, SeriesClose
 };
 extern Case16 scenario16;
 int m2Client();
 void assertHeld(unsigned loadsExpected);
+void checkSeriesCleanup(unsigned expected,bool held);
+void signalSeriesClose();
 inline unsigned replayMask(Case16 c)
 {
 	return c<Case16::ReplaySequence || c>Case16::ReplayReceipt

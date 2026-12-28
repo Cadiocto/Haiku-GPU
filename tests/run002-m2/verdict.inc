@@ -35,6 +35,7 @@ if (quarantineCase(scenario16)) {
 }
 assert(words==4*loads && publications==loads);
 if (scenario16==C::Batch) assert(loads==7 && copies==11 && fills==15);
+else if (scenario16==C::BatchSeries) assert(loads==6141 && copies==22517 && fills==22517);
 else if (scenario16==C::PackedClient) assert(loads==3 && copies==9 && fills==9);
 #ifdef M2_PACKED
 	else {

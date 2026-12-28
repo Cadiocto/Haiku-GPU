@@ -46,9 +46,10 @@ case "${1:-}" in
         "$work/m2" --faults
         if [[ ${1:-} == --all ]]; then
             "$work/m2" --long
+            "$work/m2" --series2
             "$work/m2" --desktop
         fi
         ;;
-    --batch|--client|--faults|--long|--desktop|--before) "$work/m2" "$1" ;;
+    --batch|--client|--faults|--long|--series2|--desktop|--before) "$work/m2" "$1" ;;
     *) echo "unsupported mode" >&2; exit 2 ;;
 esac

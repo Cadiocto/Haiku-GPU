@@ -73,6 +73,14 @@ s=splice(s,'single(job);\n\texposeCompletion(job);','''single(job);
     if (replay&1) job.hwsp[0x100/4]=publications-2046;
     if (replay&2) job.evidence[0]=(publications-2046)*0x9e3779b9u;
     if (replay&4) job.evidence[1]=~((publications-2046)*0x9e3779b9u);
+#ifndef N150_M2_LIVE
+    if (scenario16==Case16::SeriesClose) signalSeriesClose();
+#endif
+    if (scenario16==Case16::SeriesDuplicate) {
+        auto* csb=reinterpret_cast<uint64_t*>(job.hwsp)+kCsbRingOffset/8;
+        csb[3]=csb[2]; job.hwsp[kCsbTailOffset/4]=3;
+        reg(0x223a0)=3;
+    }
     if (publications==2) {
         auto* csb=reinterpret_cast<uint64_t*>(job.hwsp)+kCsbRingOffset/8;
         switch (scenario16) {
