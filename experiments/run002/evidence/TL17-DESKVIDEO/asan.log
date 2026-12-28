@@ -1,0 +1,2 @@
+DESKVIDEO driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+PASS DESKVIDEO frames=18 RGB=41472000 negative=134 X11=0 native_N150_unverified=1

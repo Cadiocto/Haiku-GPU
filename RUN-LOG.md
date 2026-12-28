@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL17 · Проверка общего окна и видео прошла на программной Mesa
+
+[Результат и следующий шаг](experiments/run002/evidence/TL17-DESKVIDEO/README.md) · [Xvfb №6](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52316006179). Исходный код 4cfdbe38eee1a121780d625567d12f27bdae639b. В каждом из двух режимов сверены 22 кадра, включая четыре H.264 1080p, и 50 688 000 пикселей.
+
+Основание 4cfdbe38eee1a121780d625567d12f27bdae639b, дерево 009f42fc131ebb05704c1a58640dc719306973cf. Linux GCC 14.2, UBSan и отдельно ASan/UBSan. Проверка bash experiments/run002/research/tl17-window/present/check.sh и проверка архива 18059650256 командой python3 -B experiments/run002/evidence/TL17-DESKVIDEO/check-window.py window6.zip дали rc=0. Реальный показ на N150 и VCS остаются открытыми. Физических действий нет.
+
 ## 2026-12-28 · RUN002 CP37-D TL17 · Приоритет владельца — вывод рабочего стола и видео через GPU
 
 [Модуль и контракт](experiments/run002/research/tl17-window/present/README-RU.md). Основание 9d8768807bca830a761f5afeb60c87113e9f8fe8, дерево 29621ab7a88de47cde518c317f38a1875258ae8b. В отдельном модуле GL реализованы совместная отрисовка, масштабирование, учёт перекрытий и поворот 90°/270° без промежуточного чтения RGB.
