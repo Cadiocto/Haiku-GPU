@@ -73,8 +73,9 @@ public:
 	bool armBound(RcsBoTicket,RcsNativeView&,RcsPageSync);
 	RcsCheck retireBound(RcsBoTicket,bool switchedAwayAndIdle,bool orderedGpuWriteback,RcsPageSync);
 	RcsCheck retire(bool switchedAwayAndIdle,bool orderedGpuWriteback,RcsPageSync);
-	// Kernel-only readback to a distinct owner buffer. The successful
-	// retirement sync provider must stay resident until clear returns OK.
+	// Kernel-only readback to a distinct owner buffer. False leaves the
+	// buffer unchanged. The successful retirement sync provider must stay
+	// resident until clear returns OK.
 	bool readBound(RcsBoTicket,uint32_t (&bgra)[1024]);
 	int32_t clear(); // only pre-publication or after verified retirement
 	// A busy transaction cannot provide a stable staged snapshot.
@@ -104,6 +105,9 @@ private:
 	unsigned fPat=0,fVariant=0;
 	uint32_t fSequence=0,fNonce=0;
 	bool fStaged=false,fContextReady=false,fPublished=false,fRetired=false,fLost=false;
+	// CPU-only snapshot protected by fBusy. Keep the owner off the
+	// kernel stack. This storage is never mapped into a GPU address space.
+	uint32_t fReadback[kGpuPage/sizeof(uint32_t)]{};
 };
 
 } // namespace n150_copy

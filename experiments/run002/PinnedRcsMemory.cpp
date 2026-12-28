@@ -217,14 +217,22 @@ bool PinnedRcsMemory::readBound(RcsBoTicket ticket,uint32_t (&out)[1024])
 	for (const auto& page:fGlobals) if (overlapsOutput(page.cpu,kGpuPage)) return false;
 	if (!recheck()) return false;
 	const auto* pixels=reinterpret_cast<const volatile uint32_t*>(fPages[kRcsTargetPage].cpu);
-	for (unsigned i=0;i<1024;++i) out[i]=pixels[i];
-	// Check the actual copy. No address or ownership of a GPU allocation
-	// escapes to the caller, which must discard any failed readback.
+	for (unsigned i=0;i<1024;++i) fReadback[i]=pixels[i];
+	// The last lease callback can report loss or expose a late write.
+	// No caller-visible store until both the private copy and the
+	// still-visible output agree, including receipt padding.
 	const auto* receipt=reinterpret_cast<const volatile uint32_t*>(fPages[kRcsReceiptPage].cpu);
-	if (checkRcsProof(out,receipt,fVariant,fSequence,fNonce,true,true)==RcsCheck::PixelMatch
-		&& leasesHeld()) return true;
-	fLost=true;
-	return false;
+	bool valid=leasesHeld()
+		&& validateRcsFixedImage(fPages,fPat,fVariant,fSequence,fNonce)
+		&& validateRcsRing(fGlobals[0])
+		&& checkRcsProof(fReadback,receipt,fVariant,fSequence,fNonce,true,true)==RcsCheck::PixelMatch;
+	for (unsigned i=0;valid && i<1024;++i)
+		valid=fReadback[i]==pixels[i] && (i<4 || !receipt[i]);
+	if (valid) {
+		for (unsigned i=0;i<1024;++i) out[i]=fReadback[i];
+	} else fLost=true;
+	for (auto& pixel:fReadback) pixel=0;
+	return valid;
 }
 
 int32_t PinnedRcsMemory::clear()

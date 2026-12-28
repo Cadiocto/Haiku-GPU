@@ -1,0 +1,13 @@
+PASS TL13 RCS: 374 nested unpins rejected through 17 partial install/restore pairs
+PASS TL13 RCS GGTT: competing owner before/after arm, 17 failed installs, 17 failed restores, stale generations and 442 nested callbacks
+PASS: RCS host fixture, 33-page preflight, 14 fixed pages and GGTT ring after retirement, four synthetic frames, stale fences, rollback and quarantine, no shader execution
+PASS: RCS all four independent triangles, same mapped backing and completion gates
+PASS: fixed Gen12 RCS context, private batch ring, 46D4 contract, no cross-address or CPU backing alias
+PASS host kernel interfaces: 11 objects, OS mocks
+PASS RCS staged host archive: 39-bit limit refusal, 34 high DMA contexts, 442 PPGTT walks, 34 stale roots rejected, 17x2 interrupted restores plus flush/drop/delete retries, no GPU
+CPU RCS readback, dual rotation and nested producer checks passed
+PASS CPU only: synthetic RCS images, NV12/P010 queue, producer fence, BT.601/709 color, tiled copy, 90/270 damage
+PASS TL15 CPU desktop 4 guarded cases, 90/270, clipped fill, overlapping Copy/blend, cancel/retry, disjoint/union damage and cursor-only restoration
+CPU RCS readback, dual rotation and nested producer checks passed
+PASS CPU only: synthetic RCS images, NV12/P010 queue, producer fence, BT.601/709 color, tiled copy, 90/270 damage
+PASS TL15 CPU desktop 4 guarded cases, 90/270, clipped fill, overlapping Copy/blend, cancel/retry, disjoint/union damage and cursor-only restoration

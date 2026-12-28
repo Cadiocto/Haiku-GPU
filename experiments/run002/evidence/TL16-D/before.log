@@ -1,0 +1,2 @@
+old: tests/run002-buffer-lab/rcs-bound.cpp:335: main()::<lambda()>: Assertion `pixel==0x5ca7a7c5' failed.
+old: tests/run002-buffer-lab/rcs-bound.cpp:143: void {anonymous}::isolate(Test) [with Test = main()::<lambda()>]: Assertion `waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0' failed.

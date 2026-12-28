@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string_view>
 
 namespace {
 using namespace n150_copy;
@@ -19,6 +20,44 @@ void require(bool ok,const char* operation)
 		std::fprintf(stderr,"failed %s EGL=%#x GL=%#x\n",operation,eglGetError(),glGetError());
 		std::exit(EXIT_FAILURE);
 	}
+}
+
+bool extension(const char* list,std::string_view wanted)
+{
+	if (!list) return false;
+	std::string_view rest(list);
+	while (!rest.empty()) {
+		const auto end=rest.find(' ');
+		if (rest.substr(0,end)==wanted) return true;
+		if (end==rest.npos) break;
+		rest.remove_prefix(end+1);
+	}
+	return false;
+}
+
+void checkAdapter(EGLDisplay display)
+{
+	// Query the device of the active display, not the first enumerated
+	// device. A renderer substring alone does not identify this path.
+	require(extension(eglQueryString(EGL_NO_DISPLAY,EGL_EXTENSIONS),"EGL_EXT_device_query"),
+		"EGL device query");
+	const auto queryDisplay=reinterpret_cast<PFNEGLQUERYDISPLAYATTRIBEXTPROC>(
+		eglGetProcAddress("eglQueryDisplayAttribEXT"));
+	const auto queryDevice=reinterpret_cast<PFNEGLQUERYDEVICESTRINGEXTPROC>(
+		eglGetProcAddress("eglQueryDeviceStringEXT"));
+	EGLAttrib device=0;
+	require(queryDisplay && queryDevice && queryDisplay(display,EGL_DEVICE_EXT,&device)
+		&& device,"current device");
+	const auto* extensions=queryDevice(reinterpret_cast<EGLDeviceEXT>(device),EGL_EXTENSIONS);
+	const auto* renderer=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+	const auto software=[](const char* list,const char* name) {
+		return name && std::string_view(name).find("llvmpipe (")==0
+			&& extension(list,"EGL_MESA_device_software");
+	};
+	require(software(extensions,renderer),"Mesa software device and llvmpipe context");
+	require(!software("EGL_MESA_device_software_extra",renderer)
+		&& !software(extensions,"Mesa Intel(R) Graphics")
+		&& !software(nullptr,renderer),"reject mismatched device evidence");
 }
 
 GLuint shader(GLenum type,const char* source)
@@ -145,8 +184,10 @@ int main()
 	EGLContext ctx=eglCreateContext(display,config,EGL_NO_CONTEXT,profile);
 	require(surface!=EGL_NO_SURFACE && ctx!=EGL_NO_CONTEXT
 		&& eglMakeCurrent(display,surface,surface,ctx),"current");
+	checkAdapter(display);
+	EGLContext reader=eglCreateContext(display,config,ctx,profile);
+	require(reader!=EGL_NO_CONTEXT,"shared readback context");
 	const auto* renderer=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
-	require(renderer && std::strstr(renderer,"llvmpipe"),"requires software llvmpipe");
 	std::printf("EGL %d.%d renderer=%s OpenGL=%s\n",major,minor,renderer,glGetString(GL_VERSION));
 
 	const GLuint vs=shader(GL_VERTEX_SHADER,
@@ -180,6 +221,24 @@ int main()
 	glPixelStorei(GL_PACK_SKIP_ROWS,1);
 	glPixelStorei(GL_PACK_SKIP_PIXELS,left);
 	reference_test::Lab lab;
+	n150_buffer_lab query{};
+	query.op=N150_LAB_QUERY;
+	query.version=N150_LAB_VERSION+1;
+	require(lab.request(query)==B_BAD_VALUE,"reject unsupported BufferLab ABI");
+	query.version=N150_LAB_VERSION;
+	require(lab.request(query)==B_OK && query.version==N150_LAB_VERSION
+		&& query.capabilities==1,"BufferLab v1 CPU staging");
+	unsigned completed=0;
+	const auto finish=[&](Readback& slot) {
+		if (!slot.fence) return;
+		// Waiting from another context cannot flush the producer for us.
+		glFlush();
+		require(eglMakeCurrent(display,surface,surface,reader),"switch to reader");
+		require(glIsSync(slot.fence) && glIsBuffer(slot.buffer),"shared fence and pack buffer");
+		slot.finish();
+		++completed;
+		require(eglMakeCurrent(display,surface,surface,ctx),"restore producer");
+	};
 	alignas(4096) static uint64_t storage[2][kRcsVmPages][512];
 	Readback readers[2];
 	for (unsigned i=0;i<2;++i) {
@@ -193,7 +252,7 @@ int main()
 	}
 	for (unsigned n=0;n<64;++n) {
 		auto& slot=readers[n%2];
-		slot.finish();
+		finish(slot);
 		slot.variant=n%4;
 		slot.sequence=n+1;
 		slot.nonce=0x9d345600+n;
@@ -209,19 +268,22 @@ int main()
 			"immutable pending BO");
 	}
 	for (auto& r:readers) {
-		r.finish();
+		finish(r);
 		require(lab.drop(r.handle)==B_OK,"release vertex BO");
 		glDeleteBuffers(1,&r.buffer);
 	}
-	require(!views && !active,"all CPU views and BOs released");
+	require(completed==64 && !views && !active,"all shared reads, CPU views and BOs released");
 	glDeleteBuffers(1,&vbo);
 	glDeleteVertexArrays(1,&vao);
 	glUseProgram(0);
 	glDeleteProgram(program);
 	require(glGetError()==GL_NO_ERROR,"release GL");
 	require(eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
-		&& eglDestroyContext(display,ctx) && eglDestroySurface(display,surface)
+		&& eglDestroyContext(display,reader) && eglDestroyContext(display,ctx)
+		&& eglDestroySurface(display,surface)
 		&& eglTerminate(display) && eglReleaseThread(),"release EGL");
+	std::puts("PASS TL16 Mesa software device, 3 adapter mismatches rejected, BufferLab CPU v1, "
+		"unknown ABI rejected, 64 shared-context fence waits");
 	std::puts("PASS software GL 64 readbacks pitch 4800 with margins, four RCS vertex sets "
 		"through BufferLab CPU leases, rejected 62 stale and 2 empty tickets, "
 		"192 stale-image controls, native RCS pending");

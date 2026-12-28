@@ -68,7 +68,22 @@ bool mapAccess(void*,uint64_t address,uint64_t& dma,bool writable)
 	return true;
 }
 bool seal(void*) { return maps==total && !denySeal; }
-bool live(void*) { return held && !revoked; }
+unsigned leaseChecks,interruptAt,change;
+bool live(void*)
+{
+	if (++leaseChecks==interruptAt) {
+		switch (change) {
+			case 0: revoked=true; break;
+			case 1: image[kRcsTargetPage][511]^=1; break;
+			case 2: image[kRcsReceiptPage][0]^=1; break;
+			case 3: image[kRcsReceiptPage][1]^=1; break;
+			case 4: image[kRcsReceiptPage][511]^=1; break;
+			case 5: image[3][3]^=2; break;
+			case 6: image[kRcsVmPages][0]^=1; break;
+		}
+	}
+	return held && !revoked;
+}
 bool drop(void*)
 {
 	reenter();
@@ -303,8 +318,24 @@ int main()
 			void* alias=image[page];
 			assert(!memory.readBound(key,*static_cast<uint32_t (*)[1024]>(alias)));
 		}
+		leaseChecks=0;
 		assert(syncs==before && memory.readBound(key,bgra) && syncs==before+2);
 		assert(!memcmp(bgra,image[kRcsTargetPage],sizeof(bgra)));
+		// Owner checks at entry, after VM and ring sync, at the end of
+		// refresh, and after the pixel snapshot. Interrupt every lease.
+		assert(leaseChecks==5);
+		for (unsigned at=1;at<=leaseChecks;++at)
+			for (unsigned fault=0;fault<=(at>=4 ? 6u : 0u);++fault) isolate([&] {
+				uint32_t dest[1024];
+				for (auto& pixel:dest) pixel=0x5ca7a7c5;
+				leaseChecks=0;
+				interruptAt=at;
+				change=fault;
+				assert(!memory.readBound(key,dest) && leaseChecks>=at);
+				for (auto pixel:dest) assert(pixel==0x5ca7a7c5);
+				assert(memory.clear()==B_BUSY && installed && held && pinned);
+				assert(!memory.readBound(key,dest));
+			});
 		for (unsigned i=0;i<9;++i) for (bool read:{false,true}) isolate([&] {
 			if (i==0) image[11][0]^=1;
 			if (i==1) image[kRcsTargetPage][0]^=1;
@@ -328,6 +359,8 @@ int main()
 	}
 	assert(nested>4*(2*total+2*kRcsGlobalPages));
 	printf("PASS TL13 RCS: %u nested client callbacks rejected from capture through unpin\n",nested);
+	puts("PASS TL16 RCS: 20 lease losses and 32 late pixel/receipt changes, "
+		"16 late PPGTT/ring changes, 68 unchanged destinations, all 68 retained");
 	puts("PASS bound RCS host model: 4 BO snapshots across 4K, 33 page permissions, producer close, "
 		"40 stale arm/retire tickets, 17 native GGTT slots, 4 BGRA readbacks, 20 stale read tickets, "
 		"132 output aliases, 92 quarantine cases, no hardware submission");

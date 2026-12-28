@@ -1,0 +1,10 @@
+BufferLab client below uses host OS mocks, no GPU
+buffer_lab=PASS native_pinned_cpu_storage=1 vertex_snapshot=1 cross_open=denied gpu_dma=0 submission=0
+PASS: BufferLab driver hooks, team and BO isolation, CPU leases, stale serials, copyout faults, dup and close (host OS mocks, no GPU)
+PASS BufferLab / RCS host upload, 5 image mutations, cross-open and bounds, 6 transfer faults, pending, stale, revoke retry, lost fences, 7 nested controls
+PASS TL13 RCS: 504 nested client callbacks rejected from capture through unpin
+PASS TL16 RCS: 20 lease losses and 32 late pixel/receipt changes, 16 late PPGTT/ring changes, 68 unchanged destinations, all 68 retained
+PASS bound RCS host model: 4 BO snapshots across 4K, 33 page permissions, producer close, 40 stale arm/retire tickets, 17 native GGTT slots, 4 BGRA readbacks, 20 stale read tickets, 132 output aliases, 92 quarantine cases, no hardware submission
+EGL 1.5 renderer=llvmpipe (LLVM 19.1.7, 256 bits) OpenGL=4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+PASS TL16 Mesa software device, 3 adapter mismatches rejected, BufferLab CPU v1, unknown ABI rejected, 64 shared-context fence waits
+PASS software GL 64 readbacks pitch 4800 with margins, four RCS vertex sets through BufferLab CPU leases, rejected 62 stale and 2 empty tickets, 192 stale-image controls, native RCS pending

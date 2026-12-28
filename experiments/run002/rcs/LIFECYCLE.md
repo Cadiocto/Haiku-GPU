@@ -177,3 +177,30 @@ build places the adapter in the isolated lab add-on and the consumer in
 the kernel archive. No native service connects them at runtime yet. There
 is no Iris KMD implementation, arbitrary batch submission, RCS publication,
 hardware fence provider, reset path or change to the BCS0 Live payload.
+
+## TL16 readback and software Mesa control
+
+`readBound` leaves the destination intact on every refusal. The serialized
+owner snapshots one 32×32 BGRA target into 4096 bytes of CPU-only storage
+inside `PinnedRcsMemory`. Keep that owner off the kernel stack. The snapshot
+has no PPGTT or GGTT entry. After the last lease callback, the driver checks
+the immutable image, ring, sequence, nonce, receipt padding, triangle pixels
+and exact correspondence with the still-visible target. It then copies the
+verified snapshot to the owner and clears the internal storage. A failed
+final validation retains all mappings and prevents further reads. This
+contract assumes exclusive ownership of the destination during the call.
+
+`tests/run002-buffer-lab/check.sh` exercises all five owner checks on each
+of four orientations and changes pixels, both receipt qwords, padding, a
+private PTE and the ring at both late callbacks. All 68 refusals check the
+entire caller buffer and retained state. The original implementation wrote
+into the destination before confirming the final lease and pixel proof.
+
+The EGL reference queries the active display's device through
+`EGL_EXT_device_query`. It requires the exact `EGL_MESA_device_software`
+extension and a matching llvmpipe renderer. The BufferLab driver hook
+rejects an unknown ABI and reports CPU staging for v1. A second shared
+GL context waits on the producer's flushed fence and checks all 64
+readbacks including the margins. These observations cover software GL on
+the host. Iris still needs a compatible kernel interface, independently
+observed RCS retirement and comparison of a hardware-rendered image.
