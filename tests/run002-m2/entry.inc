@@ -32,7 +32,9 @@ static int runCases(const char* mode)
 	};
 	if (!strcmp(mode,"--desktop")) one(C::Desktop);
 	else if (!strcmp(mode,"--long")) one(C::Long);
-	else if (!strcmp(mode,"--client")) one(C::Client);
+	else if (!strcmp(mode,"--client")) {
+		for (auto c:{C::Client,C::Handoff,C::NoPeer,C::Interrupted}) one(c);
+	}
 	else if (!strcmp(mode,"--faults")) {
 		for (auto c:{C::NoService,C::NoProfile,C::Shutdown,C::NoReceipt,C::OldReceipt,C::BadPixels,
 			C::Clock,C::LostOwner,C::Restore,C::BeforeLoad,C::AfterLoad,C::StaleTable,C::LateReceipt,

@@ -8,9 +8,13 @@
 #include "timing.h"
 static Timing timing;
 void betweenJobs();
+#include <unistd.h>
+static int windowWait(unsigned);
+#define usleep windowWait
 #define main stockRenderClient
 #include "n150-render-client.cpp"
 #undef main
+#undef usleep
 extern "C" device_hooks* find_device(const char*);
 static uint8_t* areas[32]{};
 static void* sessions[8]{};
@@ -84,11 +88,54 @@ static uint32_t queryState(int fd)
 	return query.backendState;
 }
 
+static int peer=-1;
+static unsigned ticks=0;
+static int windowWait(unsigned us)
+{
+	assert(us==100000 && ++ticks<=40);
+	if (scenario16==Case16::Interrupted) return -1;
+	if (scenario16==Case16::Handoff && ticks==10) {
+		peer=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+		assert(peer>=0 && queryState(peer)==N150_RENDER_BACKEND_READY);
+	}
+	return 0;
+}
+
+static int handoff()
+{
+	using C=Case16;
+	char name[]="n150-render-client",window[]="--desktop-window",bad[]="--unknown";
+	char* args[]={name,bad,nullptr};
+	assert(stockRenderClient(2,args)==64 && !hooks);
+	args[1]=window;
+	const int rc=stockRenderClient(scenario16==C::Client?1:2,args);
+	assert(rc==(scenario16==C::Interrupted?9:0));
+	assert(ticks==(scenario16==C::Interrupted?1u:scenario16==C::Client?0u:40u));
+	if (scenario16==C::Handoff) {
+		// The starter already closed. Only the independent peer remains.
+		assert(peer>=0 && queryState(peer)==N150_RENDER_BACKEND_READY);
+		uint64_t h=0;
+		constexpr unsigned n=N150_RENDER_SURFACE_BYTES;
+		assert(surface(peer,64,32,h));
+		uint8_t bytes[n]{},result[n]{};
+		assert(transfer(peer,N150_RENDER_WRITE,h,bytes));
+		const n150_render_blt fill{1,1,1,1,1,0,256,0,0,0,n,0xff445566u,0};
+		assert(draw(peer,N150_RENDER_FILL,0,h,fill));
+		memcpy(bytes,&fill.color,4);
+		assert(transfer(peer,N150_RENDER_READ,h,result) && same(bytes,result,n));
+		assert(release(peer,h) && close(peer)==0);
+	}
+	assert(stockRenderClient(1,args)==77);
+	for (auto* p:areas) assert(!p);
+	return 0;
+}
+
 int m2Client()
 {
 	using C=Case16;
 	const auto test=scenario16;
-	if (test==C::Client) return stockRenderClient();
+	if (test==C::Client || test==C::Handoff || test==C::NoPeer || test==C::Interrupted)
+		return handoff();
 	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
 	if (test==C::NoService) {
 		assert(fd<0 && lastStatus==B_ENTRY_NOT_FOUND);

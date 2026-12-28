@@ -3,7 +3,7 @@
 enum class Case16 {
 	Normal, Before, Client, Long, Desktop, NoService, NoProfile, Shutdown,
 	NoReceipt, OldReceipt, BadPixels, Clock, LostOwner, Restore, BeforeLoad,
-	Live, AfterLoad, StaleTable, LateReceipt, Duplicate, NoCursor
+	Live, AfterLoad, StaleTable, LateReceipt, Duplicate, NoCursor, Handoff, NoPeer, Interrupted
 };
 extern Case16 scenario16;
 int m2Client();

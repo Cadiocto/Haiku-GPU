@@ -1,0 +1,2 @@
+    raise AssertionError('accepted damaged M2 result')
+AssertionError: accepted damaged M2 result

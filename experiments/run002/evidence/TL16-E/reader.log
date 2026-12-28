@@ -1,0 +1,2 @@
+PASS M2 boot model: 4 sessions, 12 ordered BLTs, one release per session
+PASS M2 ioctl + shell + classifier: 7 modeled boots, 277 corruptions rejected

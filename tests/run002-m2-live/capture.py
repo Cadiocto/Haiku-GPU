@@ -57,6 +57,18 @@ def capture(case):
                        text=True, check=True, timeout=10)
         report, early, route = ((root / f'RENKU-N150-{name}.txt').read_text()
                                 for name in ('RUN002', 'EARLY', 'ROUTE'))
+        result = subprocess.run([
+            sys.executable, '-B', str(kernel/'classify-candidate.py'),
+            str(root/'RENKU-N150-RUN002.txt'), '--early', str(root/'RENKU-N150-EARLY.txt'),
+            '--route', str(root/'RENKU-N150-ROUTE.txt'), '--syslog', str(root/'syslog'),
+            '--m2', '--expected-build', build], text=True, capture_output=True, check=True)
+        measured = [line for line in result.stdout.splitlines() if line.startswith('m2_latency=')]
+        assert len(measured) == (3 if state == 'HARDWARE_PASSED' else 0)
+        for value, job in zip(measured, m2.splitlines()[1:]):
+            data = dict(item.split('=') for item in value.split())
+            original = dict(item.split('=') for item in job.split())
+            delta = int(original['proof_us']) - int(original['submit_us'])
+            assert int(data['submit_to_proof_us']) == delta == 90000 - int(data['remaining_us'])
     return report, early, route, raw
 
 
@@ -98,6 +110,15 @@ for case in cases:
             raw.replace('load=3 restored=', 'load=1 restored=')))
     m2 = [x for x in report.splitlines(True) if x.startswith(('candidate_m2_v1=', 'm2_job='))]
     assert len(m2) == 4
+    # Fresh epoch, fixed three commands. A monotone but skipped last tag
+    # and an in-order timestamp disagreeing with the kernel are both invalid.
+    last=m2[-1]
+    assert ' tag=3 ' in last
+    refuse((report.replace(last,last.replace(' tag=3 ',' tag=4 ')),early,route,raw))
+    stamps=dict(item.split('=',1) for item in last.split())
+    assert stamps['start_us'] != stamps['prepare_us']
+    wrong=last.replace('prepare_us='+stamps['prepare_us'],'prepare_us='+stamps['start_us'])
+    refuse((report.replace(last,wrong),early,route,raw))
     for line in m2:
         for replace in ('', line*2, line.rstrip()+' x=1\n'):
             refuse((report.replace(line, replace), early, route, raw))

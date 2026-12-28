@@ -934,7 +934,7 @@ def _read_m2(rows, expected_build, sid):
     timing = ' '.join(name + r'_us=(\d+)' for name in
                       'start prepare submit visible descriptor load poll proof readback return'.split())
     samples = []
-    floor, previous_tag = 1, 0
+    floor = 1
     for i, op in enumerate(('fill_a_x', 'copy_a_b', 'fill_a_y')):
         code, tag, *stamps = _match(
             f'm2_job={i + 1} op={op} ' + r'status=(\d+) tag=(\d+) ' + timing, rows[i+1])
@@ -944,10 +944,10 @@ def _read_m2(rows, expected_build, sid):
         if i >= tried:
             _require(not (code or tag or any(values)), 'unexpected unattempted job')
         if i < verified:
-            _require(code == 8 and tag > previous_tag and values[0] >= floor
+            _require(code == 8 and tag == i + 1 and values[0] >= floor
                      and values == sorted(values) and values[-1] < 1 << 63
                      and 0 < values[7] - values[2] < 90000, 'invalid M2 retirement')
-            floor, previous_tag = values[-1], tag
+            floor = values[-1]
     return verified, pixels, samples
 
 
@@ -1042,7 +1042,7 @@ def validate_session_bundle(report, early, route, syslog=None, *, expected_build
         if m2:
             last = samples[-1]
             _require(start <= samples[0][0] and last[-1] <= returned_us and
-                     (last[2], last[6], last[7]) == (submit, poll, int(proved)),
+                     (last[1], last[2], last[6], last[7]) == (prep, submit, poll, int(proved)),
                      'M2 witness and third receipt disagree')
         index = _number(ix, 510, 8)
         _require(index < _number(limit, 511) and poll <= _number(proved, (1 << 63)-1) <= returned_us
@@ -1260,6 +1260,18 @@ if __name__ == "__main__":
                 for line in report_text.splitlines():
                     if line.startswith(('candidate_m2_', 'm2_job=')):
                         print(line)
+                if state == 'HARDWARE_PASSED':
+                    # Three measured jobs are not a latency distribution.
+                    for row in report_text.splitlines():
+                        if not row.startswith('m2_job='):
+                            continue
+                        job = dict(item.split('=', 1) for item in row.split())
+                        point = lambda name: int(job[name + '_us'])
+                        path = 'start prepare submit visible descriptor load poll proof readback return'.split()
+                        spans = [f'{a}_to_{b}_us={point(b) - point(a)}' for a, b in zip(path, path[1:])]
+                        latency = point('proof') - point('submit')
+                        print('m2_latency=' + job['m2_job'], *spans,
+                              f'submit_to_proof_us={latency} remaining_us={90000-latency}')
             log_state = 'matched' if log is not None else 'not_supplied'
             scope = "historical_claim" if args.historical_tl13 or args.historical_tl14 else "claim"
             print(f"session=matched capture=complete syslog={log_state} {scope}={state}"

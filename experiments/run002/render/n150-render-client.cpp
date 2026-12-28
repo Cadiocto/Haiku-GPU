@@ -66,8 +66,34 @@ static bool same(const uint8_t* a,const uint8_t* b,size_t bytes)
 	return memcmp(a,b,bytes)==0;
 }
 
-int main()
+// This option belongs only to the separately built diagnostic client.
+// Verify private surfaces outside app_server. Leave the owner alive for a
+// bounded interval for a ready-only drawing client to take its own reference.
+// A query never starts ownership or issues a BLT.
+static bool readyWindow(int fd,uint32_t required)
 {
+	for (unsigned tick=0;tick<=40;++tick) {
+		n150_render_command q{};
+		q.version=N150_RENDER_VERSION;
+		q.operation=N150_RENDER_QUERY;
+		if (!control(fd,q) || q.backendState!=N150_RENDER_BACKEND_READY
+			|| (q.capabilities&required)!=required) return false;
+		if (!tick) {
+			puts("render_window=READY samples=41 interval_us=100000");
+			fflush(stdout);
+		}
+		if (tick!=40 && usleep(100000)!=0) return false;
+	}
+	return true;
+}
+
+int main(int argc,char** argv)
+{
+	const bool hold=argc==2 && !strcmp(argv[1],"--desktop-window");
+	if (argc!=1 && !hold) {
+		fputs("usage: n150-render-client [--desktop-window]\n",stderr);
+		return 64;
+	}
 	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
 	if(fd<0) { perror(RENKU_N150_RENDER_DEVICE); return 1; }
 	n150_render_command query{};
@@ -75,7 +101,7 @@ int main()
 	query.operation=N150_RENDER_QUERY;
 	const uint32_t required=N150_RENDER_CAP_SURFACES|N150_RENDER_CAP_FILL
 		|N150_RENDER_CAP_COPY|N150_RENDER_CAP_XRGB8888;
-	if(!control(fd,query) || (query.capabilities&required)!=required) {
+	if(!control(fd,query)) {
 		close(fd); puts("render_api=FAIL query"); return 2;
 	}
 	printf("render_api=v1 capabilities=0x%x backend_state=%u\n",
@@ -85,6 +111,9 @@ int main()
 		close(fd); puts("render_backend=BLOCKED"); return 77;
 	}
 
+	if((query.capabilities&required)!=required) {
+		close(fd); puts("render_api=FAIL capabilities"); return 2;
+	}
 	uint64_t sourceHandle=0,destinationHandle=0;
 	if(!surface(fd,48,32,sourceHandle,192)
 		|| !surface(fd,32,24,destinationHandle)
@@ -182,8 +211,14 @@ int main()
 	const bool doubleFreeRejected=freed && !release(fd,sourceHandle);
 	printf("render_negative_stale_handle=%s double_free=%s\n",
 		staleRejected?"PASS":"FAIL",doubleFreeRejected?"PASS":"FAIL");
-	release(fd,destinationHandle);
-	close(fd);
+	const bool released=release(fd,destinationHandle);
+	const bool clean=released && staleRejected && doubleFreeRejected;
+	const bool observed=clean && (!hold || readyWindow(fd,required));
+	const int closed=close(fd);
+	if (!observed || closed!=0) {
+		puts("render_api=FAIL release_or_readiness"); return 9;
+	}
+	if (hold) puts("render_window=CLOSED peer_not_assumed=1");
 
 	// Reopening creates a new generation namespace; the previous handle stays stale.
 	const int reopened=open(RENKU_N150_RENDER_DEVICE,O_RDWR);

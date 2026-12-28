@@ -27,7 +27,9 @@ if (quarantineCase(scenario16)) {
 }
 assert(words==4*loads && publications==loads && copies+fills==loads);
 if (scenario16==C::Before) assert(loads==1 && fills==1 && !copies);
-else if (scenario16==C::Client || scenario16==C::BadPixels) assert(loads==2 && copies==1 && fills==1);
+else if (scenario16==C::Handoff) assert(loads==3 && copies==1 && fills==2);
+else if (scenario16==C::Client || scenario16==C::BadPixels
+	|| scenario16==C::NoPeer || scenario16==C::Interrupted) assert(loads==2 && copies==1 && fills==1);
 else if (scenario16==C::Normal) assert(loads==3 && copies==1 && fills==2);
 else if (scenario16==C::Long) assert(loads==2046 && copies==1 && fills==2045);
 else if (scenario16==C::Desktop) assert(loads==1783);
