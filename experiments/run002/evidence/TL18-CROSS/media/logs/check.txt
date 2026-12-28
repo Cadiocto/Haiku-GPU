@@ -1,0 +1,15 @@
+pinned files verified 7 reader actual method
+libavutil.so.59 ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+g++ (Debian 14.2.0-19) 14.2.0
+h264 High CPU YUV420p = NV12 after deinterleave 12 frames, unique hashes in display order, 40 ms PTS spacing
+hevc Main CPU YUV420p = NV12 after deinterleave 12 frames, unique hashes in display order, 40 ms PTS spacing
+vp9 Profile 0 CPU YUV420p = NV12 after deinterleave 12 frames, unique hashes in display order, 40 ms PTS spacing
+av1 Main CPU YUV420p = NV12 after deinterleave 12 frames, unique hashes in display order, 40 ms PTS spacing
+h264 12/12 NV12 digests match after remux 69f7362ec56b8e53bac1826a0d9875b28d1bc8f169623070c0fcab354cae8d47
+hevc 12/12 NV12 digests match after remux f574154d90480ca514e1d9366d34ee5fc199bf9afe8c699b9d8749125cc904d2
+vp9 12/12 NV12 digests match after remux 7857af72f69ef8cd506582636d8502e4b3e45200f8755bafebed3e5ac6b6a570
+av1 12/12 NV12 digests match after remux c62c8fbf0f92e663e69585705209422d4a1a3500a4d43f2605830a116486790c
+timing PASS 50000 absolute PTS vs libavutil (5 timebases) + boundaries
+boundary counts over 48 PTS: nearest>floor=16 nearest<due=16 reader<due=32
+planes PASS NV12 + P010 (8-bit vectors widened exactly) 96 padded frames, 90 deg, tags and malformed layouts
+PASS CPU only, synthetic clock. VA/iHD, VCS, EGL and panel NOT_RUN.

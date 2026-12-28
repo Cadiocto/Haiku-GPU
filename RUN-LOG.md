@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18-CROSS · Независимая сверка Iris, кадров и видео
+
+Сравнение с OI b546bb994c39276db988e9163d0fc8d7eb45a932 → bee48f32d8a4456468d56e40fdc32720b8f3cc5e → 23496f665f88cc4532a569b520abb2e005ac488b. Renku 0012e2aaf40d4af4bd47e3891dbec2e4839c3d51 → c4d72e5cb3b573d1bd9ff349ee90a5c44dff737e → 093c0bc0a92c18066b8c147c213abdbc84b9705a → 87e75b0da39ac0fc98d1610bb8b3b2c9f26b1fa0. Повтор N150 на исходной паре совпал с results.txt. Сняты собственные две трассы Linux Mesa 25.0.7 с заглушкой устройств, проверена логика файла и VM TL18-AE. Проверены OI Iris #4–6 и native #12, Renku #125 отслеживается отдельно. Диагностический AVC High IDR не доказывает непрерывное декодирование. Изменения тимлида ограничены документацией и экспериментами.
+
+[Материалы и регрессии](experiments/run002/evidence/TL18-CROSS/README-RU.md). Основное задание TL18 продолжается.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18-AG · Проверяемая сцена через GEM
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh с проверенными заголовками libdrm и bash tests/run002-rcs-owner/check.sh прошли, rc=0. Логи iris-n-client-final и iris-n-owner в evidence/TL18-PEERS. В №125 получены исходники, началась изолированная сборка компонентов.

@@ -1,0 +1,3 @@
+baseline 4 validation-list cases PASS. WRITE on WA if present = 0
+patched off 4 validation-list cases PASS. WRITE on WA if present = 0
+private opt-in 4 validation-list cases PASS. WRITE on WA if present = 1

@@ -1,0 +1,121 @@
+Unknown drm_i915_query_item id=5
+XCAP aperture->aper_size 134217728
+XCAP aperture->aper_available_size 134217728
+XCAP param->value 549755813888
+Unknown drm_i915_query_item id=7
+XGL Mesa Intel(R) Graphics (ADL-N) | OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 | iris
+NIR (SSA form) for compute shader:
+shader: MESA_SHADER_COMPUTE
+source_blake3: {0x8f552476, 0x55a3494d, 0x50e56c98, 0x70826b0d, 0xce5c4975, 0x5db9f7ff, 0x1fcdf131, 0xfbc487bc}
+name: GLSL2
+workgroup_size: 1, 1, 1
+next_stage: MESA_SHADER_FRAGMENT
+num_ssbos: 1
+subgroup_size: 1
+divergence_analysis_run: true
+bit_sizes_int: 0x20
+first_ubo_is_default_ubo: true
+flrp_lowered: true
+writes_memory: true
+decl_var ssbo INTERP_MODE_NONE none highp uint[1024] data (0, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    con block b0:      // preds:
+    con 32    %0 = load_const (0x9e3779b9 = -1640531527 = 2654435769)
+    con 32    %1 = load_const (0x000007fc = 2044)
+    con 32    %2 = load_const (0x00000000 = 0.000000)
+    con 32    %3 = @load_ssbo (%2 (0x0), %1 (0x7fc)) (access=none, align_mul=1073741824, align_offset=2044)
+    con 32    %4 = ixor %3, %0 (0x9e3779b9)
+                   @store_ssbo (%4, %2 (0x0), %1 (0x7fc)) (wrmask=x, access=none, align_mul=1073741824, align_offset=2044)
+                   // succs: b1
+    block b1:
+}
+
+NIR (final form) for compute shader:
+shader: MESA_SHADER_COMPUTE
+source_blake3: {0x8f552476, 0x55a3494d, 0x50e56c98, 0x70826b0d, 0xce5c4975, 0x5db9f7ff, 0x1fcdf131, 0xfbc487bc}
+name: GLSL2
+workgroup_size: 1, 1, 1
+next_stage: MESA_SHADER_FRAGMENT
+num_ssbos: 1
+subgroup_size: 1
+divergence_analysis_run: true
+bit_sizes_int: 0x20
+first_ubo_is_default_ubo: true
+flrp_lowered: true
+writes_memory: true
+decl_var ssbo INTERP_MODE_NONE none highp uint[1024] data (0, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    con block b0:      // preds:
+    con 32    %0 = load_const (0x9e3779b9 = -1640531527 = 2654435769)
+    con 32    %1 = load_const (0x000007fc = 2044)
+    con 32    %2 = load_const (0x00000000 = 0.000000)
+    con 32    %3 = @load_ssbo (%2 (0x0), %1 (0x7fc)) (access=none, align_mul=1073741824, align_offset=2044)
+    con 32    %4 = ixor %3, %0 (0x9e3779b9)
+                   @store_ssbo (%4, %2 (0x0), %1 (0x7fc)) (wrmask=x, access=none, align_mul=1073741824, align_offset=2044)
+                   // succs: b1
+    block b1:
+}
+
+Native code for unnamed compute shader GLSL2 (src_hash 0x8f552476) (sha1 c8090ef366761ecebc0d7cdce5e446b43bf5f56e)
+SIMD8 shader: 6 instructions. 0 loops. 142 cycles. 0:0 spills:fills, 3 sends, scheduled with mode top-down. Promoted 0 constants. Non-SSA regs (after NIR): 2. Compacted 112 to 112 bytes (0%)
+   START B0 (142 cycles)
+mov(8)          g3<1>D          2044D                           { align1 1Q };
+send(8)         g1UD            g3UD            nullUD          0x02106e00                0x00000000
+                            dp data 1 MsgDesc: (untyped surface read, Surface = 0, SIMD8, Mask = 0xe)  mlen 1 ex_mlen 0 rlen 1 { align1 1Q @1 $0 };
+xor(8)          g2<1>UD         g1<8,8,1>UD     0x9e3779b9UD    { align1 1Q $0.dst };
+sync nop(1)                     null<0,1,0>UB                   { align1 WE_all 1N $0.src };
+send(8)         nullUD          g3UD            g2UD            0x02026e00                0x00000040
+                            dp data 1 MsgDesc: (DC untyped surface write, Surface = 0, SIMD8, Mask = 0xe)  mlen 1 ex_mlen 1 rlen 0 { align1 1Q @1 $1 };
+mov(8)          g126<1>UD       g0<8,8,1>UD                     { align1 WE_all 1Q };
+send(8)         nullUD          g126UD          nullUD          0x02000000                0x00000000
+                            thread_spawner MsgDesc:  mlen 1 ex_mlen 0 rlen 0 { align1 WE_all 1Q @1 EOT };
+   END B0
+
+       iris_fence.c:266: render batch [1] flush with   448b (0.3%) (cmds),    4 BOs (2.1Mb aperture)
+Fence list (length 1):      2! 
+BO list (length 4):
+[ 0]:   8 (  8) command buffer @ 0x0000007effddc000 (system-cached-coherent   131072B)  2 refs 
+[ 1]:   3 (  3) workaround     @ 0x0000007effdff000 (system-cached-coherent     4096B)  4 refs 
+[ 2]:   1 (  1) aux-map        @ 0x0000007effe00000 (system-cached-coherent  2097152B)  2 refs 
+[ 3]:   7 (  7) buffer         @ 0x0000007effdfe000 (system-cached-coherent     4096B)  2 refs  write
+XREQ 1 0 448 0xc1800 4 1
+XFENCE 2 2
+XBO 0 8 131072 0x7effddc000 0xd8 0 0 0 0
+XPIPE 40 1 0x7effdff080 0x107021 0 0
+XPIPE 420 1 0x7effdfe000 0x10007021 0x1 0
+XBO 1 3 4096 0x7effdff000 0xd8 0 0 0 0
+XBO 2 1 2097152 0x7effe00000 0xd8 0 0 0 0
+XBO 3 7 4096 0x7effdfe000 0x5c 0 0 0 0
+XEND
+       iris_fence.c:266: compute batch [1] flush with   740b (0.6%) (cmds),    9 BOs (2.8Mb aperture)
+Fence list (length 1):      3! 
+BO list (length 9):
+[ 0]:  10 ( 10) command buffer @ 0x0000007effdbb000 (system-cached-coherent   131072B)  2 refs 
+[ 1]:   3 (  3) workaround     @ 0x0000007effdff000 (system-cached-coherent     4096B)  4 refs 
+[ 2]:   5 (  5) binder         @ 0x000000013f780000 (system-cached-coherent   524288B)  2 refs 
+[ 3]:  14 ( 14) buffer         @ 0x0000007effd96000 (system-cached-coherent    16384B)  2 refs  write
+[ 4]:   6 (  6) surface state  @ 0x00000001ff7ef000 (system-cached-coherent    65536B)  2 refs 
+[ 5]:  13 ( 13) shader kernels @ 0x00000000fffef000 (system-cached-coherent    65536B)  2 refs 
+[ 6]:  15 ( 15) dynamic state  @ 0x000000027fff0000 (system-cached-coherent    65536B)  2 refs 
+[ 7]:   1 (  1) aux-map        @ 0x0000007effe00000 (system-cached-coherent  2097152B)  2 refs 
+[ 8]:   9 (  9) buffer         @ 0x0000007effddb000 (system-cached-coherent     4096B)  2 refs  write
+XREQ 1 0 744 0xc1801 9 1
+XFENCE 3 2
+XBO 0 10 131072 0x7effdbb000 0xd8 0 0 0 0
+XPIPE 64 1 0x7effdff080 0x107021 0 0
+XPIPE 452 1 0x7effdff080 0x40104020 0 0
+XPIPE 712 1 0x7effddb000 0x4020 0x1 0
+XBO 1 3 4096 0x7effdff000 0xd8 0 0 0 0
+XBO 2 5 524288 0x13f780000 0xd8 0 0 0 0
+XBO 3 14 16384 0x7effd96000 0x5c 0 0 0 0
+XBO 4 6 65536 0x1ff7ef000 0xd8 0 0 0 0
+XBO 5 13 65536 0xfffef000 0xd8 0 0 0 0
+XBO 6 15 65536 0x27fff0000 0xd8 0 0 0 0
+XBO 7 1 2097152 0x7effe00000 0xd8 0 0 0 0
+XBO 8 9 4096 0x7effddb000 0x5c 0 0 0 0
+XEND
+XSTOP metadata-only

@@ -1,0 +1,2 @@
+XGL llvmpipe (LLVM 19.1.7, 256 bits) | OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 | swrast
+XOR 1535 0x5ff -> 0x9e377c46, 3071 other words unchanged. CPU PASS

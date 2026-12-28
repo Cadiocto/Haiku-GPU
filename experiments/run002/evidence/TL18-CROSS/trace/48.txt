@@ -1,0 +1,29 @@
+XCAP aperture->aper_size 281474976710656
+XCAP aperture->aper_available_size 281474976710656
+XCAP param->value 281474976710656
+XGL Mesa Intel(R) Graphics (ADL-N) | OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 | iris
+XREQ 1 0 448 0xc1800 4 1
+XFENCE 2 2
+XBO 0 8 131072 0xfffffffeffddc000 0xd8 0 0 0 0
+XPIPE 40 1 0xfffeffdff080 0x107021 0 0
+XPIPE 420 1 0xfffeffdfe000 0x10007021 0x1 0
+XBO 1 3 4096 0xfffffffeffdff000 0xd8 0 0 0 0
+XBO 2 1 2097152 0xfffffffeffe00000 0xd8 0 0 0 0
+XBO 3 7 4096 0xfffffffeffdfe000 0x5c 0 0 0 0
+XEND
+XREQ 1 0 744 0xc1801 9 1
+XFENCE 3 2
+XBO 0 10 131072 0xfffffffeffdbb000 0xd8 0 0 0 0
+XPIPE 64 1 0xfffeffdff080 0x107021 0 0
+XPIPE 452 1 0xfffeffdff080 0x40104020 0 0
+XPIPE 712 1 0xfffeffddb000 0x4020 0x1 0
+XBO 1 3 4096 0xfffffffeffdff000 0xd8 0 0 0 0
+XBO 2 5 524288 0x13f780000 0xd8 0 0 0 0
+XBO 3 14 16384 0xfffffffeffd96000 0x5c 0 0 0 0
+XBO 4 6 65536 0x1ff7ef000 0xd8 0 0 0 0
+XBO 5 13 65536 0xfffef000 0xd8 0 0 0 0
+XBO 6 15 65536 0x27fff0000 0xd8 0 0 0 0
+XBO 7 1 2097152 0xfffffffeffe00000 0xd8 0 0 0 0
+XBO 8 9 4096 0xfffffffeffddb000 0x5c 0 0 0 0
+XEND
+XSTOP metadata-only

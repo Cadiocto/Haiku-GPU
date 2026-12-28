@@ -1,0 +1,3 @@
+PASS RCS file 35960 bytes off stack, device, topology, 39-bit VM, legacy Iris and context chain, GEM, CPU map, EXECBUFFER2, syncobj, GEM_WAIT, BUSY, timestamp, reset, next-batch GEM while pending, deferred close, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN
+PASS Iris VM snapshots, 39-bit sparse walk, 1026 PTEs, 17 refusals, 15 table drifts, 256 BOs across 512 GiB, RAM only GPU=NOT_RUN
+PASS Iris private arena 139 pages 36 runs, 73 RO 66 RW, VT-d 4-level plan, 8 refusals, drift and detached retry, RAM only GPU=NOT_RUN

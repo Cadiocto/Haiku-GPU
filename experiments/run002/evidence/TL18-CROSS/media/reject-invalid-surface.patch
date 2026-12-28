@@ -1,0 +1,11 @@
+--- a/experiments/run002/media/Run002StreamClient.h
++++ b/experiments/run002/media/Run002StreamClient.h
+@@ -168,7 +168,7 @@
+ 			}
+ 			return fail();
+ 		}
+-		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || !r.surface
++		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || !r.surface || r.surface==UINT32_MAX
+ 			|| (r.depth!=8 && r.depth!=10) || r.range>=AVCOL_RANGE_NB
+ 			|| r.matrix>=AVCOL_SPC_NB || r.primaries>=AVCOL_PRI_NB
+ 			|| r.trc>=AVCOL_TRC_NB || r.chroma>=AVCHROMA_LOC_NB)
