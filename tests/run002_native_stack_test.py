@@ -40,6 +40,19 @@ class NativeStack(unittest.TestCase):
                         audit.kernel_targets(work)
                     file.write_bytes(marker)
 
+    def test_desktop_service_pair(self):
+        prefix = b"generic/n150_offscreen_review/render_service/v"
+        with tempfile.TemporaryDirectory() as work:
+            review, driver = (Path(work) / name for name in (audit.NAMES[0], "n150_render"))
+            for left,right in [(5,5),(5,3),(3,5),(5,50),(4,5)]:
+                review.write_bytes(prefix+str(left).encode()+b"\0")
+                driver.write_bytes(prefix+str(right).encode()+b"\0")
+                if left==right==5:
+                    self.assertIn('n150_render',audit.kernel_targets(work))
+                else:
+                    with self.assertRaises(ValueError):
+                        audit.kernel_targets(work)
+
     def test_both_private_endpoints(self):
         # Pin the endpoints independently, and also exercise the production
         # declarations. Matching stale versions in two tests must not pass.

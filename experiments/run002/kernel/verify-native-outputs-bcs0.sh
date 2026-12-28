@@ -84,9 +84,24 @@ require_symbol n150_offscreen_review modules
 require_string n150_offscreen_review 'generic/n150_offscreen_review/v5'
 if [[ ${TL17_JOINED:-0} == 1 ]]; then
   require_symbol n150_offscreen_review gN150RenderService
-  require_string n150_offscreen_review 'generic/n150_offscreen_review/render_service/v3'
-  require_string n150_offscreen_review 'tl17_service build='
-  require_string n150_render 'generic/n150_offscreen_review/render_service/v3'
+  if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
+    for target in n150_offscreen_review intel_extreme_n150_candidate n150_render; do
+      require_string "$target" 'generic/n150_offscreen_review/render_service/v5'
+      if grep -Eq 'render_service/v[0-46-9]|tl17_service build=' "$OUT/$target.strings"; then
+        echo "mixed diagnostic and desktop services in $target" >&2
+        exit 1
+      fi
+    done
+    require_string n150_offscreen_review 'N150 CPU frame mailbox'
+    require_string n150_offscreen_review 'N150 CPU frame verification'
+    require_string n150_offscreen_review 'generic/n150_offscreen_review/vcs_avc_idr/v1'
+    require_string intel_extreme_n150_candidate 'desktop_start'
+    require_string intel_extreme_n150_candidate 'desktop_bind'
+  else
+    require_string n150_offscreen_review 'generic/n150_offscreen_review/render_service/v3'
+    require_string n150_offscreen_review 'tl17_service build='
+    require_string n150_render 'generic/n150_offscreen_review/render_service/v3'
+  fi
   require_string n150_render 'misc/n150_render'
   for symbol in api_version init_hardware init_driver uninit_driver publish_devices find_device; do
     require_symbol n150_render "$symbol"
@@ -105,9 +120,17 @@ require_string n150_platform_46d4_contract 'generic/n150_platform_46d4_contract/
 require_string n150_platform_46d4_contract 'generic/n150_platform_46d4_contract/v9'
 require_string n150_offscreen_review 'generic/n150_offscreen_review/candidate_46d4_profile/v8'
 require_string n150_offscreen_review 'generic/n150_platform_46d4_contract/v9'
-require_string intel_extreme_n150_candidate 'generic/n150_display_owner/v7'
+if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
+  test "${TL17_JOINED:-0}" == 1
+  require_string intel_extreme_n150_candidate 'generic/n150_display_owner/v8'
+  require_string n150_display_owner 'generic/n150_display_owner/v8'
+  require_string n150_display_owner 'renku/n150/scanout-gate/v4'
+else
+  require_string intel_extreme_n150_candidate 'generic/n150_display_owner/v7'
+  require_string n150_display_owner 'generic/n150_display_owner/v7'
+  require_string n150_display_owner 'renku/n150/scanout-gate/v3'
+fi
 require_symbol n150_display_owner modules
-require_string n150_display_owner 'renku/n150/scanout-gate/v3'
 require_string n150_display_owner 'renku/n150/ggtt-gate/v4'
 require_string n150_offscreen_review 'renku/n150/ggtt-gate/v4'
 require_string n150_platform_46d4_contract 'renku/n150/ggtt-gate/v4'
@@ -152,7 +175,6 @@ require_string n150-candidate-report 'submission_v1=valid sid='
 require_string n150_offscreen_review 'n150_range ordinal='
 require_string n150-candidate-report 'candidate_session_v1='
 require_string n150_offscreen_review 'pte_original'
-require_string n150_display_owner 'generic/n150_display_owner/v7'
 for symbol in api_version init_hardware init_driver uninit_driver publish_devices find_device; do
   require_symbol n150_run002 "$symbol"
 done

@@ -297,6 +297,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
+      TL18_PROFILE: ${{ contains(github.event.head_commit.message, '[desktop session]') && '1' || '0' }}
+      N150_NATIVE_MESA: ${{ contains(github.event.head_commit.message, '[desktop session]') && '1' || '0' }}
       PINNED_RENKUOS_SHA: 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
       INITIAL_CP37D_HEAD: 202bcd632eebcce1490c5a524513359ba3b8bdbc
       CP37D_SOURCE_CHECKPOINT: 55d88ab75c4ad4a69153d2ba7fb308581c022166
@@ -376,7 +378,10 @@ jobs:
             >>out/BCS0-HOST-STATUS.txt
 
           bash tests/run002-m2-live/check.sh --joined 2>&1 | tee out/JOINED-host-tests.log
-          python3 -B tests/run002-tl17/live-inputs.py os 2>&1 | tee out/JOINED-staging-tests.log
+          if [[ "$TL18_PROFILE" == 1 ]]; then
+            N150_OS_PARTS="$PWD/os" bash tests/run002-tl18/check.sh 2>&1 | tee out/FRAME-host-tests.log
+          fi
+          N150_CHECK_DESKTOP="$TL18_PROFILE" python3 -B tests/run002-tl17/live-inputs.py os 2>&1 | tee out/JOINED-staging-tests.log
           # Run the complete repository host qualification as a distinct
           # evidence class, including the RCS/media/renderer host models. It
           # does not convert the native BCS0-only image stages into a full
@@ -435,6 +440,9 @@ jobs:
           python3 -B "$m/download.py" "$GITHUB_SHA" "$c" --current-run | tee out/VA-COMPONENTS.log
           python3 -B "$m/test_private_va.py" "$c" "$GITHUB_SHA" os | tee out/VA-HOST.log
           python3 -B "$m/test_probes.py" "$c" "$GITHUB_SHA" | tee out/PRIVATE-CHECKS.log
+          if [[ "$N150_NATIVE_MESA" == 1 ]]; then
+            python3 -B "$m/test_private_mesa.py" "$c" "$GITHUB_SHA" | tee out/MESA-HOST.log
+          fi
           python3 -B "$m/test_guest_probes.py" 2>&1 | tee out/USER-QEMU-TESTS.log
           bash tests/run002-va-query/check-renku-headers.sh os | tee out/VA-HEADERS.log
 
@@ -456,9 +464,15 @@ jobs:
             test -s os/src/add-ons/kernel/generic/n150_offscreen_review/Jamfile
             test ! -e os/src/servers/app/drawing/N150RenderAdapter.cpp
             python3 -B experiments/run002/boot/stage-live-desktop.py os out/DESKTOP-STAGED.sha256
+            profile=()
+            if [[ "$TL18_PROFILE" == 1 ]]; then
+              python3 -B experiments/run002/app_server/stage-desktop-session.py os out/DESKTOP-STAGED.sha256
+              profile=(--desktop)
+            fi
+            (cd os && sha256sum --quiet -c ../out/DESKTOP-STAGED.sha256)
             python3 -B experiments/run002/boot/media/private_va.py stage \
               "$RUNNER_TEMP/n150-components" "$GITHUB_SHA" os out/VA-STAGED.json | tee out/VA-STAGE.log
-            python3 -B experiments/run002/boot/stage-live-service.py os out/SERVICE-STAGED.sha256
+            python3 -B experiments/run002/boot/stage-live-service.py os out/SERVICE-STAGED.sha256 "${profile[@]}"
             (cd os && sha256sum --quiet -c ../out/SERVICE-STAGED.sha256)
             git -C os diff --check
             test -s os/src/servers/app/drawing/N150ScreenDamage.cpp
@@ -466,7 +480,11 @@ jobs:
               printf 'RENKUOS_SOURCE_SHA=%s\n' "$(git -C os rev-parse HEAD)"
               printf 'BCS0_SOURCE_STAGE=PASS\nBCS0_IMAGE_STAGE=PASS\n'
               printf 'MEDIAKIT=FFMPEG6_CPU\nMEDIAPLAYER=INCLUDED\nVCS=NOT_RUN\n'
-              printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\nKERNEL_RENDER_SERVICE=V3_BOOT_EXCLUSIVE\nRCS=EXCLUDED\nBUFFERLAB=EXCLUDED\n'
+              if [[ "$TL18_PROFILE" == 1 ]]; then
+                printf 'APP_SERVER=TL18_FRAME_CLIENT\nKERNEL_RENDER_SERVICE=V5_DESKTOP\nRCS=UNBOUND\nBUFFERLAB=EXCLUDED\n'
+              else
+                printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\nKERNEL_RENDER_SERVICE=V3_BOOT_EXCLUSIVE\nRCS=EXCLUDED\nBUFFERLAB=EXCLUDED\n'
+              fi
               git -C os diff --stat
             } >out/BCS0-STAGED-SOURCE.txt
           ) 2>&1 | tee out/BCS0-staging.log
@@ -575,7 +593,7 @@ jobs:
           set +e
           (
             set -euo pipefail
-            TL17_JOINED=1 bash experiments/run002/kernel/verify-native-outputs-bcs0.sh \
+            N150_CHECK_DESKTOP="$TL18_PROFILE" TL17_JOINED=1 bash experiments/run002/kernel/verify-native-outputs-bcs0.sh \
               "$PWD/os/generated.x86_64" out/native
             inventory=out/native/BCS0-NATIVE-INVENTORY.txt
             awk '$1=="ELF64_X86_64" && $2=="PASS" {print $3}' "$inventory" | LC_ALL=C sort >out/ELF-TARGETS.txt
@@ -690,7 +708,7 @@ jobs:
             cp --reflink=auto "$iso" "$RUNNER_TEMP/cp37d-pristine/input.img"
             bash experiments/run002/kernel/extract-anyboot-test.sh \
               "$RUNNER_TEMP/cp37d-pristine/input.img" "${bfs[0]}" "$RUNNER_TEMP/cp37d-pristine"
-            TL17_JOINED=1 TL17_DESKTOP=1 bash experiments/run002/boot/check-candidate-package-bcs0.sh \
+            N150_CHECK_DESKTOP="$TL18_PROFILE" TL17_JOINED=1 TL17_DESKTOP=1 bash experiments/run002/boot/check-candidate-package-bcs0.sh \
               "$RUNNER_TEMP/cp37d-pristine/haiku.hpkg" "${packages[0]}" out/native \
               "$RUNNER_TEMP/renku-n150-24" "$PWD/out/package-static" \
               2>&1 | tee out/BCS0-PACKAGE-VERIFY.log
@@ -734,12 +752,24 @@ jobs:
               printf 'HOST_QUALIFICATION=PASS\nCP35_BASELINE_REPLAY=PASS\n'
               printf 'BCS0_SOURCE_STAGING=PASS\nNATIVE_BCS0_BUILD=PASS\n'
               printf 'NATIVE_OUTPUT_RC2=PASS\nSTATIC_HPKG=PASS\nEFI_ESP=PASS\n'
-              printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\nDESKTOP_GPU=NOT_RUN\nKERNEL_RENDER_SERVICE=V3_BOOT_EXCLUSIVE\n'
+              if [[ "$TL18_PROFILE" == 1 ]]; then
+                printf 'APP_SERVER=TL18_FRAME_CLIENT\nDESKTOP_GPU=NOT_RUN\nKERNEL_RENDER_SERVICE=V5_DESKTOP\n'
+              else
+                printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\nDESKTOP_GPU=NOT_RUN\nKERNEL_RENDER_SERVICE=V3_BOOT_EXCLUSIVE\n'
+              fi
               printf 'MEDIAKIT=FFMPEG6_CPU\nMEDIAPLAYER=INCLUDED\nVCS=NOT_RUN\nRCS=NOT_RUN\nM2_TEXT=v3\n'
               printf 'PRIVATE_VA_ISO=PASS\nVCS_EXECUTION=NOT_RUN\n'
-              printf 'USER_QEMU=SECOND_DISPOSABLE_COPY\nSURFACE_CPU=PASS\nAREA_IPC=PASS\nVA_LINK=PASS\nIRIS=UNSUPPORTED\n'
+              if [[ "$TL18_PROFILE" == 1 ]]; then
+                printf 'USER_QEMU=SECOND_DISPOSABLE_COPY\nSURFACE_CPU=PASS\nAREA_IPC=PASS\nVA_LINK=PASS\nMESA_LOADER=PASS\nIRIS_HW=NOT_RUN\n'
+              else
+                printf 'USER_QEMU=SECOND_DISPOSABLE_COPY\nSURFACE_CPU=PASS\nAREA_IPC=PASS\nVA_LINK=PASS\nIRIS=UNSUPPORTED\n'
+              fi
               printf 'LIVE_ISO_GENERATION=PASS\n'
-              printf 'BOOT_PROFILE=TL17_M2_BATCH4\nISO_BOOT=DISPOSABLE_COPY_ONLY\nQEMU_OVMF=PASS\nFOREIGN_VGA=NOT_RUN\nPHYSICAL_GPU=NOT_RUN\n'
+              if [[ "$TL18_PROFILE" == 1 ]]; then
+                printf 'BOOT_PROFILE=TL18_DESKTOP_SESSION\nISO_BOOT=DISPOSABLE_COPY_ONLY\nQEMU_OVMF=PASS\nFOREIGN_VGA=NOT_RUN\nPHYSICAL_GPU=NOT_RUN\n'
+              else
+                printf 'BOOT_PROFILE=TL17_M2_BATCH4\nISO_BOOT=DISPOSABLE_COPY_ONLY\nQEMU_OVMF=PASS\nFOREIGN_VGA=NOT_RUN\nPHYSICAL_GPU=NOT_RUN\n'
+              fi
               printf 'HARDWARE_ACCEPTANCE=NOT_CLAIMED\n'
               printf 'ISO_STATE=GENERATED_FOR_SEPARATE_HARDWARE_REVIEW\n'
               printf 'OWNER_APPROVAL=REQUIRED_FOR_ANY_PHYSICAL_ATTEMPT\n'

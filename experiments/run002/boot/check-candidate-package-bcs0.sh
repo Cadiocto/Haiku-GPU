@@ -155,7 +155,12 @@ cmp "$evidence/RC2-BASELINE-COMPARISON.txt" <(
 	printf '%s  %s\n' "$expected_accel" "$accelerant"
 	printf '%s  %s\n' "$expected_n150" "$n150_accelerant"
 )
-if [[ ${TL17_DESKTOP:-0} == 1 ]]; then
+if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
+    test "${TL17_JOINED:-0}" == 1
+    test "${TL17_DESKTOP:-0}" == 1
+    python3 -B "$here/../app_server/verify-desktop-session.py" "$out/$app_server" | tee "$evidence/DESKTOP-ELF.txt"
+    printf 'APP_SERVER=TL18_FRAME_CLIENT GPU=NOT_RUN\n'
+elif [[ ${TL17_DESKTOP:-0} == 1 ]]; then
     python3 -B "$here/verify-live-desktop.py" "$out/$app_server" | tee "$evidence/DESKTOP-ELF.txt"
     printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\n'
 else

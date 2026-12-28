@@ -369,7 +369,7 @@ def symbol(functions, needle, optional=False, request=None):
     if request and needle.endswith("::prepareBlt"):
         # Keep the actual ELF symbol as the graph key. Never credit an
         # edge to the other overload or silently pick the first match.
-        if request not in ("BltRequest", "BltBatch"):
+        if request not in ("BltRequest", "BltBatch", "FrameList"):
             raise ValueError(f"unknown BLT route type {request}")
         signature = f"{needle}(unsigned long, n150_copy::{request} const&, void const*, void*"
         signature += ", n150_copy::JobTrace const&)" if needle == "CopyJob::prepareBlt" else ")"
@@ -544,10 +544,11 @@ def kernel_targets(root):
         return NAMES
     if not driver.is_file() or driver.is_symlink():
         raise ValueError("joined render driver required")
+    version = b"5\0" if prefix + b"5\0" in review else b"3\0"
     for data in (review, driver.read_bytes()):
         records = data.split(prefix)[1:]
-        if not records or any(not item.startswith(b"3\0") for item in records):
-            raise ValueError("missing or mixed render service v3")
+        if not records or any(not item.startswith(version) for item in records):
+            raise ValueError("missing or mixed render service ABI")
     return NAMES + (driver.name,)
 
 
@@ -606,7 +607,30 @@ def main(root):
              (0, "NativeCopyController::inspect"), (0, "NativeGpuMmio::chooseWindow"),
              (0, "NativeGpuMmio::discover")]
     prefix = [(4, "device_open"), (0, "::launch")]
-    if m2:
+    desktop = b"generic/n150_offscreen_review/render_service/v5\0" in (Path(root)/NAMES[0]).read_bytes()
+    if desktop:
+        # Descriptor callbacks cross ELF boundaries. Charge a conservative
+        # complete internal chain at each end of the edge. Include the
+        # preflight/inspect indirect edge and all overloads of prepareBlt.
+        arms = [(4,"device_open","::startDesktop","BltRequest"),
+                (len(modules)-1,"::renderControl","::runFrame","FrameList")]
+        maxima = []
+        leaf = symbol(modules[0], names[-1][1])
+        downstream = chain_size(modules[0],leaf) - modules[0][leaf]["frame"]
+        for index, caller, endpoint, request in arms:
+            opened = chain_size(modules[index],symbol(modules[index],caller))
+            entry = symbol(modules[0],endpoint)
+            internal = chain_size(modules[0],entry)
+            check_limit(caller+" -> "+endpoint,opened+8+internal)
+            size = route(modules, names, {"CopyJob::preflight": ""},
+                         {*prepare[1:], "CopyJob::prepareInternal", "NativeGpuMmio::chooseWindow"},
+                         request=request)
+            size += opened + 8 + modules[0][entry]["frame"] + 8
+            check_limit(endpoint+" -> discover",size+downstream)
+            maxima.append(size)
+            print(f"  TL18_DESKTOP_ROUTE={request} caller={caller} via={endpoint} estimated={size+downstream}")
+        through_discover=max(maxima)
+    elif m2:
         opened = route(modules, prefix, {"device_open": "+0x18]"})
         entry = modules[0][symbol(modules[0], "::launch")]["frame"]
         requests = ("BltRequest", "BltBatch") if m2 == 2 else ("BltRequest",)

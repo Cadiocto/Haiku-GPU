@@ -76,6 +76,8 @@ with tempfile.TemporaryDirectory() as work:
     run('bash','-euo','pipefail','-s',input=text[text.index(start):text.index(end)+len(end)],
         text=True,env=dict(os.environ, os=str(osdir), repo=str(root), run=str(base),
                            source_sha='0123456789abcdef0123456789abcdef01234567'))
+    if os.environ.get('N150_CHECK_DESKTOP')=='1':
+        run(sys.executable,'-B',root/'tests/run002-tl18/profile.py',osdir,manifest)
     out=Path(work)/'joined'
     client=osdir/'src/servers/app/drawing/RenderAbi.h'
     abi=client.read_bytes()

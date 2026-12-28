@@ -14,7 +14,17 @@ git apply --include=headers/private/kernel/boot/n150_efi_reservations.h - \
 flags=(-std=c++17 -O2 -Wall -Wextra -Werror -fPIC -fno-exceptions -fno-rtti
     -fno-strict-aliasing -mno-red-zone -I"$mod")
 cxx=${CXX:-g++}
-"$cxx" "${flags[@]}" -Imock -c "$mod/Run002Module.cpp" -o module.o
+if [[ ${2:-} == --desktop ]]; then
+    cat >mock/Drivers.h <<'HEADER'
+#pragma once
+#include <KernelExport.h>
+constexpr status_t B_FILE_ERROR=-50;
+status_t user_memcpy(void*,const void*,size_t);
+HEADER
+    "$cxx" "${flags[@]}" -Imock -c "$mod/Run002Module.cpp" -o module.o
+else
+    "$cxx" "${flags[@]}" -Imock -c "$mod/Run002Module.cpp" -o module.o
+fi
 flags+=(-Iheaders/private/kernel -I"$root/tests/run002-vtd-native"
        -I"$root/tests/run002-mock" -I"$root/tests/run002-m2"
        -I"$root/tests/run002-buffer-lab" -I"$root/tests/run002-tiled")
@@ -23,7 +33,17 @@ flags+=(-Iheaders/private/kernel -I"$root/tests/run002-vtd-native"
 "$cxx" "${flags[@]}" -Dcreate_area=create_surface_area -Ddelete_area=delete_surface_area \
     -include "$root/tests/run002-m2/driver.h" -c "$mod/NativeRenderDriver.cpp" -o driver.o
 "$cxx" -shared -o n150_render driver.o
-"$cxx" -shared -o n150_offscreen_review module.o boot.o service.o
+extra=()
+if [[ ${2:-} == --desktop ]]; then
+    flags+=(-DB_FILE_ERROR=-50)
+    for name in NativeFrameArena FrameRing NativeVcsEngine NativeTranslatedDma CopyJob NativeCopySession NativeCopyController CandidateEngineOwner PinnedCopyMemory; do
+        "$cxx" "${flags[@]}" -Wframe-larger-than=4096 -fstack-usage -c "$mod/$name.cpp" -o "$name.o"
+        extra+=("$name.o")
+    done
+    cat ./*.su | sort -t$'\t' -k2,2rn | head -5 >top.txt || test $? == 141
+    cat top.txt
+fi
+"$cxx" -shared -o n150_offscreen_review module.o boot.o service.o "${extra[@]}"
 PYTHONPATH="$root/tests" python3 -B - <<'PY'
 from pathlib import Path
 import run002_native_stack as audit
@@ -33,5 +53,5 @@ frame = max(data['frame'] for data in f.values())
 chain = max(audit.chain_sizes(f).values())[0]
 audit.check_limit('frame', frame, audit.FRAME_LIMIT)
 audit.check_limit('chain', chain)
-print('PASS Linux flat staging 4 units, service v3, render stack frame=%d chain=%d' % (frame, chain))
+print('PASS Linux flat staging, render driver, render stack frame=%d chain=%d' % (frame, chain))
 PY

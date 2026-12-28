@@ -16,7 +16,58 @@ def replace_once(body, before, after):
     return body.replace(before, after)
 
 
-def stage(tree, manifest):
+def desktop_stage(tree, target, entries, checked):
+    """Extend a pinned, disposable stage including the panel and kernel gate."""
+    define = '#define N150_DESKTOP_SESSION 1\n'
+    panel = tree/'src/add-ons/kernel/drivers/graphics/intel_extreme_n150_candidate'
+    inc = tree/'headers/private/kernel'
+    draw = tree/'src/servers/app/drawing'
+    extra = {}
+    for path, ref in [(inc/'ScanoutGate.h', BASE/'owner/ScanoutGate.h'),
+                      (inc/'N150GateCore.h', BASE/'boot/N150GateCore.h'),
+                      (inc/'N150GateKernel.h', BASE/'boot/N150GateKernel.h'),
+                      (panel/'DisplayPublisher.inc', BASE/'owner/DisplayPublisher.inc'),
+                      (panel/'NativeDisplayOwner.h', BASE/'owner/NativeDisplayOwner.h'),
+                      (panel/'ScanoutGate.h', BASE/'owner/ScanoutGate.h'),
+                      (draw/'RenderFrameAbi.h', BASE/'render/RenderFrameAbi.h'),
+                      (draw/'N150FrameClient.cpp', BASE/'app_server/N150FrameClient.cpp')]:
+        if not path.is_file() or path.is_symlink() or path.read_bytes()!=ref.read_bytes():
+            raise ValueError('incompatible desktop input '+str(path))
+    if (panel/'device.cpp').read_text().count('#include "DisplayPublisher.inc"') != 1:
+        raise ValueError('unbound display candidate')
+    for name in ['NativeRenderService.h', 'RenderAbi.h', 'RenderFrameAbi.h']:
+        if (panel/name).exists() or (panel/name).is_symlink():
+            raise ValueError('duplicate panel input '+name)
+        extra[panel/name] = entries[name]
+    # The private gate layout must be selected by all its consumers,
+    # including the VM, console and the independent display candidate.
+    for path in [inc/'ScanoutGate.h',panel/'ScanoutGate.h',panel/'NativeDisplayOwner.h',
+                 panel/'device.cpp']:
+        extra[path] = define + path.read_text()
+    entries['Jamfile'] = replace_once(entries['Jamfile'], '\tNativeRenderService.cpp\n',
+        '\tNativeRenderService.cpp\n\tNativeFrameArena.cpp\n\tFrameRing.cpp\n\tNativeVcsEngine.cpp\n')
+    # The M2 report stays readable. There is deliberately no registered
+    # boot exerciser able to acquire the desktop's engine on another path.
+    entries['Run002Module.cpp'] = ('#include "NativeVcsEngine.h"\n' +
+        replace_once(entries['Run002Module.cpp'], '&gN150BootExercise.info,', '&gN150VideoEngine.info,'))
+    for src in target.glob('*.cpp'):
+        if src.is_symlink():
+            raise ValueError('unexpected module symlink')
+        entries.setdefault(src.name, src.read_text())
+    for name, body in list(entries.items()):
+        if name.endswith('.cpp'):
+            if '#define N150_JOINED_LIVE' in body or '#define N150_DESKTOP_SESSION' in body:
+                raise ValueError('mixed owners in '+name)
+            entries[name] = define + body
+    for name in ['ScanoutGate.h','NativeDisplayOwner.h','NativeDisplayOwner.cpp']:
+        ref = (BASE/'owner'/name).read_text()
+        if (target/name).read_text()!=ref:
+            raise ValueError('stale display owner '+name)
+        checked.add(name)
+    return extra
+
+
+def stage(tree, manifest, desktop=False):
     target = tree / MODULE
     jam = target / 'Jamfile'
     module = target / 'Run002Module.cpp'
@@ -43,6 +94,11 @@ def stage(tree, manifest):
     checked = set()
     pending = ['NativeRenderDriver.cpp', 'NativeRenderService.cpp',
                'LiveRender.h', 'LiveRender.inc']
+    if desktop:
+        pending = ['NativeRenderDriver.cpp','NativeRenderService.cpp','NativeFrameArena.cpp',
+                   'NativeVcsEngine.cpp','FrameRing.cpp']
+        shared.update({'NativeCache.h','PrivatePpgtt.h','NativeTranslatedDma.h','VtdPredecessor.h',
+                       'NativeVtdImage.h','PinnedCopyMemory.h','BcsRing.h','LargeBlt.h','VtdMapPlan.h'})
     while pending:
         name = pending.pop()
         if name in entries:
@@ -65,8 +121,9 @@ def stage(tree, manifest):
         entries[name] = body
         pending.extend(re.findall(r'^\s*#\s*include\s+"([^"]+)"', body, re.M))
     define = '#define N150_JOINED_LIVE 1\n'
-    entries['NativeRenderService.cpp'] = define + entries['NativeRenderService.cpp']
-    entries['CandidateBootExercise.cpp'] = define + boot.read_text()
+    if not desktop:
+        entries['NativeRenderService.cpp'] = define + entries['NativeRenderService.cpp']
+        entries['CandidateBootExercise.cpp'] = define + boot.read_text()
     entries['Jamfile'] = replace_once(jam.read_text(), '\tCandidateBootExercise.cpp\n',
         '\tCandidateBootExercise.cpp\n\tNativeRenderService.cpp\n') + (
         '\nKernelAddon <driver>n150_render : NativeRenderDriver.cpp ;\n')
@@ -75,14 +132,22 @@ def stage(tree, manifest):
     pkg = replace_once(pkg, '\t<driver>n150_run002\n', '\t<driver>n150_run002\n\t<driver>n150_render\n')
     if (tree/'src/servers/app/drawing/RenderAbi.h').read_bytes() != entries['RenderAbi.h'].encode():
         raise ValueError('client/driver ABI drift')
+    extra = desktop_stage(tree,target,entries,checked) if desktop else {}
     with manifest.open('x') as out:
+        for path, body in extra.items():
+            path.write_text(body)
         for name, body in sorted(entries.items()):
             (target/name).write_text(body)
         package.write_text(pkg)
-        for file in [package, *(target/name for name in sorted(entries.keys() | checked))]:
+        for file in [package, *sorted(extra), *(target/name for name in sorted(entries.keys() | checked))]:
             print(hashlib.sha256(file.read_bytes()).hexdigest(), file.relative_to(tree), sep='  ', file=out)
+    if desktop:
+        print('LIVE_RENDER=desktop owner v8, service v5, frame ABI v1, VCS unbound, GPU=NOT_RUN')
+        return
     print('LIVE_RENDER=single boot owner, service v3, exclusive M2, desktop CPU fallback')
 
 
 if __name__ == '__main__':
-    stage(Path(sys.argv[1]), Path(sys.argv[2]))
+    if len(sys.argv) not in (3,4) or (len(sys.argv)==4 and sys.argv[3]!='--desktop'):
+        raise SystemExit('usage: stage-live-service.py OS MANIFEST [--desktop]')
+    stage(Path(sys.argv[1]), Path(sys.argv[2]), len(sys.argv)==4)

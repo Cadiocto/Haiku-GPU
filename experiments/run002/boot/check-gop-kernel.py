@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Check the actual revisioned x86_64 kernel extracted from the candidate HPKG."""
 import hashlib
+import os
 from pathlib import Path
 import struct
 import sys
@@ -35,7 +36,11 @@ def verify(kernel, manifest):
             'invalid program headers')
     require(b'renku/n150/ggtt-gate/v2\0' not in data, 'legacy GGTT markers')
     require(b'renku/n150/ggtt-gate/v3\0' not in data, 'legacy GGTT markers')
-    pending = set(MARKERS)
+    desktop = os.environ.get('N150_CHECK_DESKTOP')=='1'
+    before, after = b'renku/n150/scanout-gate/v3\0', b'renku/n150/scanout-gate/v4\0'
+    require((before if desktop else after) not in data, 'mixed scanout ABI')
+    markers = tuple(after if desktop and m==before else m for m in MARKERS)
+    pending = set(markers)
     executable = False
     for i in range(count):
         kind, flags, start, va, _, size, memory, _ = struct.unpack_from(
@@ -47,7 +52,7 @@ def verify(kernel, manifest):
         if flags & 1 and va <= entry < va + size:
             executable = True
         if flags & 4:
-            pending.difference_update(m for m in MARKERS
+            pending.difference_update(m for m in markers
                                       if data.find(m, start, start + size) >= 0)
     require(executable, 'no executable kernel entry')
     require(not pending, 'missing loadable GOP markers: ' + repr(sorted(pending)))

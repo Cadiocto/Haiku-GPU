@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-J · отдельный профиль рабочего стола
+
+N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py $H/os-parts $H/renku-media rc=0. CPP mock строит оба варианта, отказывает при четырёх видах дрейфа. 16 тестов run002_native_stack_test.py, run002_bcs0_contract.py и bash -n всех шагов offline-bcs0 rc=0. Исправлен устаревший поиск литерала v3, проверены обе константы и точки чтения/записи. Полный набор run-host-tests.sh и replay-cp35.sh rc=0, повтор run-bcs0-host-tests.sh в работе. См. evidence/TL18-PROFILE.
+
+База [9e6e5df4](https://github.com/Cadiocto/Haiku-GPU/commit/9e6e5df4f66f866303acfa7dc5d66834d05ca209), дерево `a4129ba78421e466ab60fe5729a04275e353e11d`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-I · повторное использование SDK после сбоя №124
 
 См. evidence/TL18-IRIS/actions-124.log, f650f7cc. Сохраняем develop из того же контейнера, в котором клиент успешно слинкован. Никаких изменений HPKG или установленных библиотек. bash -n rcs/build-iris-client.sh и ci-iris-cross.sh rc=0, проверка SHA-256 приняла исходник и отклонила изменённый start_dyn.o.

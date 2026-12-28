@@ -462,8 +462,13 @@ for header, expected in (
     for script in ('verify-native-outputs-bcs0.sh','verify-native-outputs.sh'):
         assert "'"+expected+"'" in read(RUN/'kernel'/script)
 assert 'get_boot_item(RENKU_SCANOUT_GATE_ITEM,' in read(RUN/'owner/NativeDisplayOwner.cpp')
-assert 'gate->version!=3' in read(RUN/'owner/NativeDisplayOwner.cpp')
-assert '3,sizeof(n150_scanout_gate)' in read(RUN/'boot/N150GateCore.h')
+assert 'gate->version!=kN150ScanoutVersion' in read(RUN/'owner/NativeDisplayOwner.cpp')
+selector = read(RUN/'owner/ScanoutGate.h').split('#ifdef N150_DESKTOP_SESSION',1)[1]
+desktop, old = selector.split('#endif',1)[0].split('#else')
+for part, v in ((desktop,4),(old,3)):
+    assert f'"renku/n150/scanout-gate/v{v}"' in part
+    assert f'constexpr uint32_t kN150ScanoutVersion={v};' in part
+assert 'kN150ScanoutVersion,sizeof(n150_scanout_gate)' in read(RUN/'boot/N150GateCore.h')
 assert 'ScanoutGate.h' in read(RUN/'owner/stage-display-candidate.sh')
 print("PASS CP37-D GOP service, display, platform and profile dependencies")
 
