@@ -45,9 +45,16 @@ mkdir client
 cp "$here"/{iris-client.cpp,IrisClientApi.h,IrisReceipts.h,RcsGlExchange.h} client/
 cp -r mesa/include client/
 tar -czf "$out/client-source.tar.gz" client
+# Same-job handoff only. The HPKG is unpacked once in the private
+# container filesystem, not onto a host mount that lacks SYS:* attributes.
+export_dir="$scratch/sdk"
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+    export_dir="${RUNNER_TEMP:?}/iris-sdk-${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}"
+fi
+mkdir "$export_dir"
 docker run --rm -i --network=none -e HOME=/tmp -e TERM=dumb \
     -v "$os:/src:ro" -v "$scratch/client:/client:ro" -v "$out:/result" \
-    "$image" bash -euo pipefail -s -- "/src/$base" <<'BUILD' 2>&1 | tee "$out/container.log"
+    -v "$export_dir:/sdk-export" "$image" bash -euo pipefail -s -- "/src/$base" "$(id -u)" "$(id -g)" <<'BUILD' 2>&1 | tee "$out/container.log"
 mkdir /tmp/current-sdk
 package extract -C /tmp/current-sdk "$1/packaging/packages/haiku_devel.hpkg"
 dev=/tmp/current-sdk/develop
@@ -61,7 +68,13 @@ cxx=/tools/cross-tools-x86_64/bin/x86_64-unknown-haiku-g++
     -isystem "$dev/headers/os/kernel" -isystem "$dev/headers/os/support" \
     -B"$dev/lib/" -L"$root" -Wl,-rpath-link,"$root" -Wl,--no-undefined \
     /client/iris-client.cpp -o /result/iris-client
+cp -RP "$dev" /sdk-export/develop
+chown -hR "$2:$3" /sdk-export/develop
 BUILD
+test -s "$export_dir/develop/lib/start_dyn.o"
+sha256sum "$os/$base/packaging/packages/haiku_devel.hpkg" >"$export_dir/source.sha256"
+(cd "$export_dir" && find develop -type f -print0 | sort -z | xargs -0 sha256sum >headers.sha256)
+printf 'IRIS_SDK_EXPORT=PASS\n'
 cd "$out"
 readelf -W -h -l -d --dyn-syms iris-client >elf.txt
 grep -q 'Advanced Micro Devices X86-64' elf.txt

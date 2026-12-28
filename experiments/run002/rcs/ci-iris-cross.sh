@@ -45,6 +45,7 @@ finish() {
     exit "$rc"
 }
 trap finish EXIT
+trap 'printf "NATIVE_MESA_FAILURE_LINE=%s\n" "$LINENO" >&2' ERR
 printf 'CANDIDATE=%s\nRENKUOS=%s\nCOMPILER=%s\n' "$(git -C "$repo" rev-parse HEAD)" \
     "$pin" "$image" >"$out/inputs.txt"
 sha256sum "$sdk" >>"$out/inputs.txt"
@@ -91,13 +92,24 @@ done
 # container filesystem, as in build-iris-client.sh. Export only plain files,
 # directories and symlinks. No HPKG xattrs are needed by the host tools.
 mkdir sdk
-docker run --rm --network=none -e HOME=/tmp \
-    -v "$sdk:/input.hpkg:ro" -v "$scratch/sdk:/result" "$image" bash -euc '
-        mkdir /tmp/current-sdk
-        package extract -C /tmp/current-sdk /input.hpkg
-        cp -RP /tmp/current-sdk/develop /result/develop
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+    export_dir="${RUNNER_TEMP:?}/iris-sdk-${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}"
+    test -d "$export_dir/develop" && test ! -L "$export_dir/develop" || exit 1
+    sha256sum "$sdk" | cmp - "$export_dir/source.sha256"
+    (cd "$export_dir" && sha256sum --quiet -c headers.sha256)
+    cp -RP "$export_dir/develop" sdk/
+    printf 'IRIS_SDK_REUSE=PASS\n'
+else
+    docker run --rm --network=none -e HOME=/tmp -v "$sdk:/input.hpkg:ro" \
+        -v "$scratch/sdk:/result" "$image" bash -euc '
+            mkdir /tmp/current-sdk
+            package extract -C /tmp/current-sdk /input.hpkg
+            cp -RP /tmp/current-sdk/develop /result/develop
+            chown -hR "$1:$2" /result/develop' -- "$(id -u)" "$(id -g)"
+fi
+docker run --rm --network=none -e HOME=/tmp -v "$scratch/sdk:/result" "$image" bash -euc '
         cp -RP /tools/cross-tools-x86_64 /result/tools
-        chown -hR "$1:$2" /result/develop /result/tools' -- "$(id -u)" "$(id -g)"
+        chown -hR "$1:$2" /result/tools' -- "$(id -u)" "$(id -g)"
 dev=$scratch/sdk/develop
 test -s "$dev/lib/start_dyn.o"
 mkdir libs

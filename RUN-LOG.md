@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-I · повторное использование SDK после сбоя №124
+
+См. evidence/TL18-IRIS/actions-124.log, f650f7cc. Сохраняем develop из того же контейнера, в котором клиент успешно слинкован. Никаких изменений HPKG или установленных библиотек. bash -n rcs/build-iris-client.sh и ci-iris-cross.sh rc=0, проверка SHA-256 приняла исходник и отклонила изменённый start_dyn.o.
+
+База [31c48594](https://github.com/Cadiocto/Haiku-GPU/commit/31c48594eaaf6ecf7afbb28d126494430938ee0e), дерево `3bf4f79e3a0d78da25668e26e5e6f56f70afa8a1`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-H · отдельный комплект native-mesa для Live
 
 N150_NATIVE_MESA=1 python3 -B experiments/run002/boot/media/test_private_mesa.py, test_guest_probes.py и KHRONOS_HEADERS=$H/khronos bash tests/run002-iris/check.sh $I/libdrm/include/drm $I/mesa rc=0. Логи в evidence/TL18-IRIS. №124 на f650f7cc проверяет предыдущую ревизию, клиент --verify-loader и упаковка требуют новой нативной сборки.

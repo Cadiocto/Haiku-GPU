@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-I · повторное использование SDK после сбоя №124
+
+№124 Linux host и нативный ELF клиента PASS, Mesa FAIL при подготовке SDK. Нативное исполнение, EGL и аппаратный RCS не подтверждены.
+
+База [31c48594](https://github.com/Cadiocto/Haiku-GPU/commit/31c48594eaaf6ecf7afbb28d126494430938ee0e), дерево `3bf4f79e3a0d78da25668e26e5e6f56f70afa8a1`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-H · отдельный комплект native-mesa для Live
 
 PASS host fixtures, контроль подмен двух библиотек и трёх ошибок ABI, 32 кадра llvmpipe. Отказ --require-iris ожидаем. Haiku, QEMU, RCS и физическая панель не проверены.

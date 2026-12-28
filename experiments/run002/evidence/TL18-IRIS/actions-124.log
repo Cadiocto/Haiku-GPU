@@ -1,0 +1,13 @@
+https://github.com/Cadiocto/Haiku-GPU/actions/runs/52362122439/job/161956475944
+f650f7cc4dd1c38edaed92674e6ca3682cb5d789
+2026-12-28T19:07:25.8093089Z NATIVE_IRIS_CLIENT=PASS
+2026-12-28T19:07:25.8093454Z NATIVE_MESA=NOT_RUN
+2026-12-28T19:07:25.8093670Z IRIS_HW=NOT_RUN
+2026-12-28T19:07:46.9549898Z From https://github.com/airos-works/libdrm
+2026-12-28T19:07:46.9550563Z  * branch            9f0c5d5f31e45fe6e41f219dee4e6b399b8877f6 -> FETCH_HEAD
+2026-12-28T19:07:50.8449747Z From https://github.com/airos-works/mesa
+2026-12-28T19:07:50.8450163Z  * branch            236dab66a36e8976c4774f49ebf828bec17f6df1 -> FETCH_HEAD
+2026-12-28T19:07:57.3075558Z Error: Failed to create attribute "SYS:NAME" of file "develop": Permission denied
+2026-12-28T19:07:59.0928685Z ##[error]Process completed with exit code 1.
+2026-12-28T19:07:59.9115309Z SHA256 digest of uploaded artifact zip is c7e280741b6f2b635267410a5d59227242ae39916fe822e69b5d4cd2f9e05e3b
+2026-12-28T19:08:00.2448505Z Artifact N150-native-components-124.zip successfully finalized. Artifact ID 18078038518
