@@ -1,0 +1,2 @@
+PASS 1920x1200: 6141 ring comparisons, 3 tag renewals, 73692 malformed proofs, stale/late, cancel and uncertain publication. Host model only, LOAD=0.
+PASS 1200x1920: 6141 ring comparisons, 3 tag renewals, 73692 malformed proofs, stale/late, cancel and uncertain publication. Host model only, LOAD=0.

@@ -98,6 +98,8 @@ python3 -B tests/run002_platform_provider_v4.py
 "$work/blt-rect"
 "$cxx" "${flags[@]}" tests/run002_large_blt.cpp -o "$work/large-blt"
 "$work/large-blt"
+"$cxx" "${flags[@]}" tests/run002_frame_ring.cpp experiments/run002/FrameRing.cpp -o "$work/frame-ring"
+"$work/frame-ring"
 
 python3 -B tests/run002_candidate_ledger.py
 python3 -B tests/run002_candidate_ledger_r17.py
