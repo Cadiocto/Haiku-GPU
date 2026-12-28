@@ -2,6 +2,9 @@
 #include <KernelExport.h>
 #include <string.h>
 #include "CopyJob.h"
+#ifdef N150_DESKTOP_SESSION
+#include "DesktopFrames.h"
+#endif
 
 namespace n150_copy {
 namespace {
@@ -98,10 +101,18 @@ JobStatus CopyJob::prepareBlt(uint64_t client,const BltBatch& batch,
 		return JobStatus::Blocked;
 	return prepareInternal(client,{},batch.jobs,source,destination,observer,&batch);
 }
+#ifdef N150_DESKTOP_SESSION
+JobStatus CopyJob::prepareBlt(uint64_t client,const FrameList& batch,
+	const void* source,void* destination,const JobTrace& observer)
+{
+	if (!source || !destination) return JobStatus::Blocked;
+	return prepareInternal(client,{},nullptr,source,destination,observer,nullptr,&batch);
+}
+#endif
 
 JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	const BltRequest* blt,const void* source,void* destination,const JobTrace& observer,
-	const BltBatch* batch)
+	const BltBatch* batch,const FrameList* frame)
 {
 	TryLock lock(fLock);
 	if (!lock) return JobStatus::Busy;
@@ -110,7 +121,8 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 		|| fLifetime.state()!=BcsLifetime::Idle) return JobStatus::Busy;
 	if (fReturnLost) return JobStatus::Quarantine;
 	const bool rollover=fRenewable && fTicket.tag==kBcsMaxTag;
-	if (fLimit && (!blt || (fTicket.tag>=fLimit && !rollover)
+	const bool render=blt || frame;
+	if (fLimit && (!render || (fTicket.tag>=fLimit && !rollover)
 		|| (fTicket.tag && !fHeld) || fTicket.sequence==UINT32_MAX))
 		return JobStatus::Exhausted;
 	const bool reuse=fHeld;
@@ -134,6 +146,14 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 			return deny(JobRefusal::Profile,"blt_request");
 		if ((batch || blt->operation==uint32_t(BltOperation::Fill)) && !p.nativeColorFill)
 			return deny(JobRefusal::Profile,"native_color_fill");
+	} else if (frame) {
+#ifdef N150_DESKTOP_SESSION
+		if (!fRenewable || !reuse || !fMemory.frames || !source || !destination
+			|| !p.nativeColorFill || !packFrame(*frame,fPackets))
+			return deny(JobRefusal::Profile,"frame_request");
+#else
+		return deny(JobRefusal::Profile,"no_frames");
+#endif
 	} else {
 		if ((pattern.paired && (pattern.solid || !pattern.nativeSolid))
 			|| (pattern.nativeSolid && !pattern.solid && !pattern.paired))
@@ -190,10 +210,21 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 		true,observer);
 	if (allocation!=B_OK) return fail("allocate_pinned",allocation);
 	if (fLimit && !reuse) memcpy(fPageTables,fMemory.cpu,sizeof(fPageTables));
-	const bool staged=batch ? stagePinnedBatch(fMemory,fNonce,*batch,source,destination) : blt
-		? stagePinnedBlt(fMemory,fNonce,*blt,source,destination)
-		: stagePinnedCopy(fMemory,fNonce,pattern);
-	if (!staged) return fail("stage_pixels");
+#ifdef N150_DESKTOP_SESSION
+	fMemory.frameJob=frame!=nullptr;
+	if (frame) {
+		if (!fMemory.frames->stage(*frame,source)) return fail("frame_pixels");
+		fMemory.hasBlt=true;
+		fMemory.stagedNonce=fNonce;
+		fMemory.stagedPattern={};
+	} else
+#endif
+	{
+		const bool staged=batch ? stagePinnedBatch(fMemory,fNonce,*batch,source,destination) : blt
+			? stagePinnedBlt(fMemory,fNonce,*blt,source,destination)
+			: stagePinnedCopy(fMemory,fNonce,pattern);
+		if (!staged) return fail("stage_pixels");
+	}
 
 	auto* ring = reinterpret_cast<uint32_t*>(fMemory.global[0].cpu);
 	auto* hwsp = reinterpret_cast<uint32_t*>(fMemory.global[1].cpu);
@@ -203,7 +234,15 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	const RingInput in{fPlan.ring.offset,fPlan.hwsp.offset,fPlan.evidence.offset,
 		fPlan.context.offset,fTicket.sequence,fNonce};
 	RingTails tails{};
-	const bool packed=batch ? packBcsRing(in,ring,kGpuPage/4,tails,*batch) : blt
+	uint64_t root=fMemory.root;
+#ifdef N150_DESKTOP_SESSION
+	if (frame) root=fMemory.frames->pool.tables.device.start;
+#endif
+	const bool packed=
+#ifdef N150_DESKTOP_SESSION
+		frame ? desktopRing(in,ring,tails,fPackets) :
+#endif
+		batch ? packBcsRing(in,ring,kGpuPage/4,tails,*batch) : blt
 		? packBcsRing(in,ring,kGpuPage/4,tails,*blt)
 		: packBcsRing(in,ring,kGpuPage/4,tails,pattern);
 	if (!fCsb.arm(fMemory.global[1].cpu,fTicket)) return fail("csb_arm");
@@ -212,14 +251,17 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	if (fPlatform.syncCpu && !fPlatform.syncCpu(fPlatform.cookie,fMemory,true))
 		return fail("cpu_sync");
 	fGgtt = true;
-	if (!fPlatform.reserveAndStage(fPlatform.cookie,p,fPlan,fMemory.global,fMemory.root,tails))
+	if (!fPlatform.reserveAndStage(fPlatform.cookie,p,fPlan,fMemory.global,root,tails))
 		return fail("reserve_stage");
 	if (!fPlatform.dma.stillUsable(fPlatform.dma.cookie)) return fail("dma_after_stage");
 	if (fRenewable && !fPlatform.issue(fPlatform.cookie,p.lease.cookie,fPlan.context.offset,fTicket))
 		return fail("series_grant");
-	fHasBlt=blt!=nullptr;
-	fBltDestination=blt ? destination : nullptr;
+	fHasBlt=render;
+	fBltDestination=render ? destination : nullptr;
 	fBltDestinationBytes=blt ? blt->destinationBytes : 0;
+#ifdef N150_DESKTOP_SESSION
+	if (frame) fBltDestinationBytes=kFrameBytes;
+#endif
 	return JobStatus::Ready;
 }
 
@@ -415,9 +457,15 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 			return JobStatus::CleanupPending;
 		}
 	}
-	if (fHasBlt && verify.result==Result::Passed && fBltDestination
-		&& fBltDestinationBytes==kBacking)
-		memcpy(fBltDestination,fMemory.privatePages[kDestinationPage].cpu,fBltDestinationBytes);
+	if (fHasBlt && verify.result==Result::Passed && fBltDestination) {
+#ifdef N150_DESKTOP_SESSION
+		if (fMemory.frameJob && fMemory.frames && fBltDestinationBytes==kFrameBytes)
+			memcpy(fBltDestination,fMemory.frames->pool.destination.cpu,kFrameBytes);
+		else
+#endif
+		if (fBltDestinationBytes==kBacking)
+			memcpy(fBltDestination,fMemory.privatePages[kDestinationPage].cpu,kBacking);
+	}
 	fHasBlt=false; fBltDestination=nullptr; fBltDestinationBytes=0;
 	fClient = 0;
 	if (keep) {

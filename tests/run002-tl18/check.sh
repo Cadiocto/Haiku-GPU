@@ -39,11 +39,19 @@ cxx+=(-fPIC -fvisibility=hidden -DTL_PANEL_BRIDGE -DN150_DESKTOP_SESSION -I"$run
 "${cxx[@]}" -DdispatchBcs=realDispatchBcs -c "$base/BcsDispatch.cpp" -o "$work/dispatch.o"
 "${cxx[@]}" -Dcreate_area=create_surface_area -Ddelete_area=delete_surface_area \
     -include "$m/driver.h" -c "$base/kernel/NativeRenderDriver.cpp" -o "$work/driver.o"
+extra=()
+if [[ -n ${N150_OS_PARTS:-} ]]; then
+    scene=tests/run002-tl18-desktop
+    python3 -B "$scene/stage.py" "$N150_OS_PARTS" "$work"
+    cxx+=(-DN150_TEST_DRAWING -I"$work" -I"$scene" -include SessionScene.h)
+    "${cxx[@]}" -Dsystem_time=desktop_time -c "$scene/SessionScene.cpp" -o "$work/scene.o"
+    extra=("$work/scene.o" "$base/app_server/"{N150FrameClient,N150TiledRenderer,N150ScreenDamage}.cpp)
+fi
 sources=(
     "$base/kernel/"{NativeFrameArena,NativeTranslatedDma,NativeVtdImage,NativeIdentityBackend,NativeEnginePark,Platform46d4}.cpp
     "$base/kernel/"{CandidateBootExercise,CandidateEngineOwner,NativeVtdOwner,NativeCopySession,NativeCopyController,NativeCopyStage,NativeGpuMmio,NativeForcewake,NativeEngineTopology,NativeCachePolicy,CandidateVendorProfile}.cpp
     "$base/"{FrameRing,VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsContext,GgttReservation,BcsPollingBinding}.cpp
 )
 "${cxx[@]}" "$work/model.cpp" "$work/client.cpp" "$base/kernel/NativeRenderService.cpp" "${sources[@]}" \
-    "$work"/{driver,dispatch}.o "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/test"
+    "${extra[@]}" "$work"/{driver,dispatch}.o "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/test"
 stdbuf -oL "$work/test" "$@"

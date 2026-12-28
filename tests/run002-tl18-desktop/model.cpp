@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: MIT
+// Transport and device fixture ONLY. The integrated driver replaces these
+// wrappers and links SessionScene.cpp without this file.
+#include "N150FrameClient.h"
+#include "RenderAbi.h"
+#include "SessionScene.h"
+#include <cassert>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <fcntl.h>
+#include <vector>
+
+namespace {
+enum class Fault { None, Absent, Offline, Alias, OldPair, OldClient, OldGeneration,
+	Lost, Late, Future, NoVerify, OtherOp, OtherInput, Missing, OtherPixel, Gap, BadLast };
+Fault fault;
+bool live;
+uint64_t opens,closes,seq,client;
+constexpr int fd=81;
+constexpr unsigned W=N150_FRAME_WIDTH,H=N150_FRAME_HEIGHT;
+}
+
+extern "C" int __wrap_open(const char* name,int mode,...)
+{
+	assert(!live && strcmp(name,RENKU_N150_RENDER_DEVICE)==0 && mode==O_RDWR);
+	if (fault==Fault::Absent) return -1;
+	live=true;
+	++opens;
+	client=1000+opens;
+	seq=0;
+	return fd;
+}
+extern "C" int __wrap_close(int file)
+{
+	assert(live && file==fd);
+	live=false;
+	++closes;
+	return 0;
+}
+extern "C" int __wrap_ioctl(int file,unsigned long code,...)
+{
+	assert(live && file==fd && code==N150_FRAME_CONTROL);
+	va_list args;
+	va_start(args,code);
+	auto& cmd=*va_arg(args,n150_frame_command*);
+	assert(va_arg(args,size_t)==sizeof(cmd));
+	va_end(args);
+	assert(cmd.version==N150_FRAME_VERSION);
+	if (cmd.operation==N150_FRAME_ACQUIRE) {
+		n150_frame_command clean{};
+		clean.version=N150_FRAME_VERSION;
+		clean.operation=N150_FRAME_ACQUIRE;
+		assert(!memcmp(&clean,&cmd,sizeof(clean)));
+		if (fault==Fault::Offline) return -1;
+		cmd.client=client;
+		cmd.generation=71;
+		cmd.source=331;
+		cmd.destination=fault==Fault::Alias ? 331:332;
+		return 0;
+	}
+	assert(cmd.operation==N150_FRAME_EXEC && cmd.count && cmd.count<=16 && !cmd.verified);
+	assert(cmd.generation==71 && cmd.client==client && cmd.source==331 && cmd.destination==332);
+	assert(cmd.completed==seq && cmd.submitted==seq+1);
+	assert(cmd.input && cmd.output && cmd.input!=cmd.output);
+	++seq;
+	const auto* src=reinterpret_cast<const uint8_t*>(cmd.input);
+	auto* dst=reinterpret_cast<uint8_t*>(cmd.output);
+	if (fault!=Fault::Missing) {
+		memcpy(dst,src,N150_FRAME_BYTES);
+		for (unsigned i=0;i<cmd.count;++i) {
+			const auto r=cmd.rect[i];
+			assert(r.w && r.h && r.x+r.w<=W && r.y+r.h<=H);
+			assert(r.op==N150_FRAME_FILL || r.op==N150_FRAME_COPY);
+			assert(r.fromX+r.w<=W && r.fromY+r.h<=H);
+			for (unsigned y=0;y<r.h;++y) for (unsigned x=0;x<r.w;++x) {
+				const auto* pix=r.op==N150_FRAME_COPY ? src+4*((r.fromY+y)*W+r.fromX+x):
+					reinterpret_cast<const uint8_t*>(&r.color);
+				memcpy(dst+4*((r.y+y)*W+r.x+x),pix,4);
+			}
+		}
+	}
+	cmd.completed=seq;
+	cmd.verified=1;
+	switch (fault) {
+		case Fault::OldPair: --cmd.source; break;
+		case Fault::OldClient: --cmd.client; break;
+		case Fault::OldGeneration: --cmd.generation; break;
+		case Fault::Lost: return -1;
+		case Fault::Late: --cmd.completed; break;
+		case Fault::Future: ++cmd.completed; break;
+		case Fault::NoVerify: cmd.verified=0; break;
+		case Fault::OtherOp: cmd.rect[1].color^=1; break;
+		case Fault::OtherInput: cmd.input=cmd.output; break;
+		case Fault::OtherPixel: dst[4*(W+1)]^=1; break;
+		case Fault::Gap: dst[0]^=1; break;
+		case Fault::BadLast: dst[N150_FRAME_BYTES-1]^=1; break;
+		default: break;
+	}
+	return 0;
+}
+
+int main()
+{
+	using namespace n150_render;
+	puts("TL18 MODEL transports, synthetic ioctl and pixels. Physical device NOT_RUN.");
+	tl18DesktopScene();
+	assert(!live && opens==2 && closes==opens);
+
+	DesktopQueue queue;
+	std::vector<uint8_t> in(N150_FRAME_BYTES,0x68),out(N150_FRAME_BYTES,0x7a);
+	const auto original=in;
+	const Surface logical{in.data(),in.size(),W,H,W*4},front{out.data(),out.size(),H,W,H*4};
+	const n150_frame_rect ops[]={
+		{W-1,H-1,1,1,0,0,0x12536729,N150_FRAME_FILL},
+		{1,1,1918,1198,0,0,0,N150_FRAME_COPY},
+		{0,1199,19,1,0,0,7,N150_FRAME_FILL}};
+	for (auto bad:{Fault::Alias,Fault::OldPair,Fault::OldClient,Fault::OldGeneration,
+			Fault::Lost,Fault::Late,Fault::Future,Fault::NoVerify,Fault::OtherOp,
+			Fault::OtherInput,Fault::Missing,Fault::OtherPixel,Fault::Gap,Fault::BadLast}) {
+		fault=bad;
+		FrameClient frame;
+		assert(!frame.submit(queue,logical,front,90,1,ops,3,1));
+		const auto& t=frame.traffic();
+		assert(!live && t.failed==1 && t.rejected==1 && !t.verified && !t.committed
+			&& !t.completed && !t.pixels && !t.batches && in==original);
+		const auto before=opens;
+		fault=Fault::None;
+		assert(!frame.submit(queue,logical,front,90,1,ops,3,10000000));
+		assert(opens==before && in==original);
+	}
+	{
+		FrameClient frame;
+		const auto before=opens;
+		auto reject=[&](n150_frame_rect a) {
+			assert(!frame.submit(queue,logical,front,90,9,&a,1,1));
+		};
+		reject({0,0,0,1,0,0,0,N150_FRAME_FILL});
+		reject({0,0,1,1,UINT32_MAX,0,0,N150_FRAME_COPY});
+		reject({UINT32_MAX,0,1,1,0,0,0,N150_FRAME_COPY});
+		reject({0,0,1,1,0,0,7,N150_FRAME_COPY});
+		reject({0,0,1,1,0,1,7,N150_FRAME_FILL});
+		reject({0,0,1,1,0,0,0,3});
+		const n150_frame_rect overlap[]={ops[1],ops[1]};
+		assert(!frame.submit(queue,logical,front,90,9,overlap,2,1));
+		assert(!frame.submit(queue,logical,front,90,9,ops,17,1));
+		assert(!frame.submit(queue,logical,front,90,9,nullptr,1,1));
+		assert(!frame.submit(queue,logical,front,0,9,ops,3,1));
+		assert(!frame.submit(queue,logical,logical,90,9,ops,3,1));
+		assert(frame.traffic().invalid==11 && opens==before && in==original);
+		fault=Fault::Absent;
+		assert(!frame.submit(queue,logical,front,90,9,ops,3,1));
+		fault=Fault::Offline;
+		assert(!frame.submit(queue,logical,front,90,9,ops,3,1000001));
+		fault=Fault::None;
+		assert(!frame.submit(queue,logical,front,90,9,ops,3,2000000));
+		assert(frame.traffic().unavailable==3 && in==original);
+		assert(frame.submit(queue,logical,front,90,9,ops,3,2000001));
+		const auto last=in;
+		assert(!frame.submit(queue,logical,front,270,9,ops,3,2000002));
+		assert(!frame.submit(queue,logical,front,90,8,ops,3,2000002));
+		fault=Fault::Late;
+		assert(!frame.submit(queue,logical,front,270,10,ops,3,2000003));
+		assert(frame.traffic().verified==1 && frame.traffic().completed==1
+			&& frame.traffic().submitted==2 && frame.traffic().failed==1 && in==last);
+	}
+	assert(!live && opens==closes);
+	puts("TL18 MODEL invalid=11 service_retry=3 terminal=14 binding_change=2 stale_after_success=1 partial_commits=0 PASS");
+}

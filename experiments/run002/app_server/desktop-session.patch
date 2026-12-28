@@ -1,0 +1,191 @@
+diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing/DrawingEngine.cpp
+index 5615a6ef04dae42c010fbc4a96304bc96dae6d6f..c77b5fb2213a2bbe6d796d4497c2f6a2c2ce9e82 100644
+--- a/src/servers/app/drawing/DrawingEngine.cpp
++++ b/src/servers/app/drawing/DrawingEngine.cpp
+@@ -915,6 +915,9 @@ DrawingEngine::FillRegion(BRegion& r, const rgb_color& color)
+-	DrawTransaction transaction(this, r);
++	DrawTransaction transaction(this, r);
+
+-	int32 count = r.CountRects();
++	int32 count = r.CountRects();
++	if (count > 1 && !fHasRendererOffset && fPainter->IsIdentityTransform()
++		&& fGraphicsCard->TryDesktopBatch(fGraphicsCard->DrawingBuffer(), r, color))
++		return;
+-	for (int32 i = 0; i < count; i++)
++	for (int32 i = 0; i < count; i++)
+-		fPainter->FillRectNoClipping(r.RectAtInt(i), color);
++		fPainter->FillRectNoClipping(r.RectAtInt(i), color);
+ }
+diff --git a/src/servers/app/drawing/HWInterface.h b/src/servers/app/drawing/HWInterface.h
+index acd2e0569130c43b21a492eefbbd613bcad2d75f..e5518f810da5503b9ae904847acf4a06d6936fcc 100644
+--- a/src/servers/app/drawing/HWInterface.h
++++ b/src/servers/app/drawing/HWInterface.h
+@@ -184,6 +184,8 @@ public:
+-	// Optional synchronous acceleration of the already clipped back buffer.
++	// Optional synchronous acceleration of the already clipped back buffer.
+-	virtual	bool				TryDesktopBlt(RenderingBuffer*, const BRect&,
++	virtual	bool				TryDesktopBlt(RenderingBuffer*, const BRect&,
+-									int32, int32, const rgb_color*) { return false; }
++									int32, int32, const rgb_color*) { return false; }
++	virtual	bool				TryDesktopBatch(RenderingBuffer*, const BRegion&,
++									const rgb_color&) { return false; }
+
+-	// Invalidate is used for scheduling an area for updating
++	// Invalidate is used for scheduling an area for updating
+-	virtual	status_t			InvalidateRegion(const BRegion& region);
++	virtual	status_t			InvalidateRegion(const BRegion& region);
+diff --git a/src/servers/app/drawing/Jamfile b/src/servers/app/drawing/Jamfile
+index 8f628818eab97874fb2c209417079c32c6237346..df994570220588d76033a4b5217b22f6b4d14d5a 100644
+--- a/src/servers/app/drawing/Jamfile
++++ b/src/servers/app/drawing/Jamfile
+@@ -24,6 +24,7 @@ StaticLibrary libasdrawing.a :
+-	BitmapDrawingEngine.cpp
++	BitmapDrawingEngine.cpp
+-	N150RenderAdapter.cpp
++	N150RenderAdapter.cpp
+-	N150TiledRenderer.cpp
++	N150TiledRenderer.cpp
++	N150FrameClient.cpp
+-	N150ScreenDamage.cpp
++	N150ScreenDamage.cpp
+-	drawing_support.cpp
++	drawing_support.cpp
+-	DrawingEngine.cpp
++	DrawingEngine.cpp
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+index 1cab3dc49dbfedffa49c0e3089075f5bfe3aa76b..6e63a7e868a0bd7baeb53d71134af68841a60329 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+@@ -1655,6 +1655,7 @@ AccelerantHWInterface::ReportDesktopTraffic()
+-		return;
++		return;
+-	const auto counts = fDesktopQueue.counts();
++	const auto counts = fDesktopQueue.counts();
+-	const auto traffic = fDesktopQueue.traffic();
++	const auto traffic = fDesktopQueue.traffic();
++	const auto frame = fFrameClient.traffic();
+-	UnlockFloatingOverlays();
++	UnlockFloatingOverlays();
+
+-	using U = unsigned long long;
++	using U = unsigned long long;
+@@ -1667,6 +1668,16 @@ AccelerantHWInterface::ReportDesktopTraffic()
+-		U(traffic.upload), U(traffic.download), U(traffic.reused),
++		U(traffic.upload), U(traffic.download), U(traffic.reused),
+-		U(traffic.preparedScrolls), U(traffic.cachedScrollPixels),
++		U(traffic.preparedScrolls), U(traffic.cachedScrollPixels),
+-		U(traffic.cpuScrollPixels), U(traffic.discardedScrolls));
++		U(traffic.cpuScrollPixels), U(traffic.discardedScrolls));
++	debug_printf("app_server TL18 frame_total gen=%llu client=%llu src=%llu dst=%llu "
++		"submit=%llu complete=%llu ctl=%llu exec=%llu verified=%llu "
++		"fill=%llu copy=%llu batch=%llu pixels=%llu upload_B=%llu read_B=%llu "
++		"commit_B=%llu requests=%llu declined=%llu invalid=%llu offline=%llu failed=%llu\n",
++		U(frame.generation), U(frame.client), U(frame.source), U(frame.destination),
++		U(frame.submitted), U(frame.completed), U(frame.controls), U(frame.issued),
++		U(frame.verified), U(frame.fills), U(frame.copies), U(frame.batches),
++		U(frame.pixels), U(frame.uploaded), U(frame.downloaded), U(frame.committed),
++		U(frame.attempted), U(frame.rejected), U(frame.invalid), U(frame.unavailable),
++		U(frame.failed));
+ }
+
+
+@@ -1678,6 +1689,38 @@ desktop_view(RenderingBuffer* buffer)
+ }
+
+
++bool
++AccelerantHWInterface::TryDesktopBatch(RenderingBuffer* buffer, const BRegion& region,
++	const rgb_color& color)
++{
++	BAutolock overlays(fFloatingOverlaysLock);
++	if (!overlays.IsLocked() || fFlipping || (fRotation != 90 && fRotation != 270)
++		|| fDesktopGeneration == 0 || fDesktopGeneration == UINT64_MAX
++		|| buffer == NULL || buffer != BackBuffer() || buffer->ColorSpace() != B_RGBA32
++		|| buffer->Width() != 1920 || buffer->Height() != 1200)
++		return false;
++	RenderingBuffer* front = FrontBuffer();
++	if (front == NULL || (front->ColorSpace() != B_RGB32 && front->ColorSpace() != B_RGBA32))
++		return false;
++	const int32 count = region.CountRects();
++	if (count < 2 || count > int32(N150_FRAME_MAX))
++		return false;
++	const uint32 pixel = uint32(color.blue) | (uint32(color.green) << 8)
++		| (uint32(color.red) << 16) | (uint32(color.alpha) << 24);
++	n150_frame_rect rects[N150_FRAME_MAX];
++	for (int32 i = 0; i < count; ++i) {
++		const clipping_rect r = region.RectAtInt(i);
++		if (r.left < 0 || r.top < 0 || r.right < r.left || r.bottom < r.top
++			|| r.right >= 1920 || r.bottom >= 1200)
++			return false;
++		rects[i] = {uint32(r.left), uint32(r.top), uint32(r.right - r.left) + 1,
++			uint32(r.bottom - r.top) + 1, 0, 0, pixel, N150_FRAME_FILL};
++	}
++	return fFrameClient.submit(fDesktopQueue, desktop_view(buffer), desktop_view(front),
++		fRotation, fDesktopGeneration, rects, count, system_time());
++}
++
++
+ bool
+ AccelerantHWInterface::TryDesktopBlt(RenderingBuffer* buffer, const BRect& r,
+-	int32 xOffset, int32 yOffset, const rgb_color* color)
++	int32 xOffset, int32 yOffset, const rgb_color* color)
+@@ -1711,6 +1754,15 @@ AccelerantHWInterface::TryDesktopBlt(RenderingBuffer* buffer, const BRect& r,
+-	const auto logical = desktop_view(buffer), panel = desktop_view(front);
++	const auto logical = desktop_view(buffer), panel = desktop_view(front);
+-	const auto now = system_time();
++	const auto now = system_time();
+-	using Queue = n150_render::DesktopQueue;
++	using Queue = n150_render::DesktopQueue;
++	// Keep the original small render-v1/v2 path. A large rectangle is
++	// exactly one frame request. Never replay a rejected frame as tiles.
++	if (source.width * source.height > Queue::scrollCapacity) {
++		const n150_frame_rect rect{uint32(dx), uint32(dy), source.width, source.height,
++			color ? 0u : uint32(source.x), color ? 0u : uint32(source.y), pixel,
++			color ? N150_FRAME_FILL : N150_FRAME_COPY};
++		return fFrameClient.submit(fDesktopQueue, logical, panel, fRotation,
++			fDesktopGeneration, &rect, 1, now);
++	}
+-	Queue::ScrollTicket ticket{};
++	Queue::ScrollTicket ticket{};
+-	// CopyRect must finish before the next dependent region. Prepare only
++	// CopyRect must finish before the next dependent region. Prepare only
+-	// stripes that can finish in a single step, never wait on a worker.
++	// stripes that can finish in a single step, never wait on a worker.
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+index b4efdd0e67bc6578a12c463061e16339d8fb18c4..13837151789f13057248f3e71b002d4b9f548506 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+@@ -13,6 +13,7 @@
+
+ #include "HWInterface.h"
+ #include "N150TiledRenderer.h"
++#include "N150FrameClient.h"
+
+ #include <AutoDeleter.h>
+ #include <image.h>
+@@ -91,6 +92,8 @@ public:
+-	virtual	bool				IsDoubleBuffered() const;
++	virtual	bool				IsDoubleBuffered() const;
+-	virtual	bool				TryDesktopBlt(RenderingBuffer*, const BRect&,
++	virtual	bool				TryDesktopBlt(RenderingBuffer*, const BRect&,
+-									int32, int32, const rgb_color*) override;
++									int32, int32, const rgb_color*) override;
++	virtual	bool				TryDesktopBatch(RenderingBuffer*, const BRegion&,
++									const rgb_color&) override;
+
+-	virtual	status_t			CopyBackToFront(const BRect& frame);
++	virtual	status_t			CopyBackToFront(const BRect& frame);
+-	virtual	status_t			PresentRegion(const BRegion& region);
++	virtual	status_t			PresentRegion(const BRegion& region);
+@@ -204,7 +207,8 @@ private:
+-	mutable	uint32				fBlitParamsCount;
++	mutable	uint32				fBlitParamsCount;
+
+-			n150_render::DesktopQueue fDesktopQueue;
++			n150_render::DesktopQueue fDesktopQueue;
++			n150_render::FrameClient fFrameClient;
+-			uint64				fDesktopGeneration = 0;
++			uint64				fDesktopGeneration = 0;
+ };
+
+ #endif // ACCELERANT_HW_INTERFACE_H

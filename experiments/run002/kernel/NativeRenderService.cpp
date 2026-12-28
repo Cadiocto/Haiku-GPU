@@ -15,6 +15,7 @@
 #endif
 #ifdef N150_DESKTOP_SESSION
 #include <team.h>
+#include <Drivers.h>
 #ifdef N150_JOINED_LIVE
 #error "desktop and diagnostic boot owners cannot coexist"
 #endif
@@ -99,6 +100,8 @@ status_t ensureOwner()
 struct DesktopClient {
 	uint32_t id,last;
 	team_id team;
+	uint64_t completed=0;
+	bool frames=false;
 };
 enum class Phase { Cold, Starting, Published, Online, Closing, Closed, Lost };
 Phase sPhase=Phase::Cold;
@@ -157,6 +160,75 @@ bool take(uint64_t request)
 		|| uint32_t(request)!=c->last+1) return false;
 	++c->last;
 	return true;
+}
+// The single resident mailbox is CPU-only. CopyJob may retain its
+// destination if execution becomes uncertain, even after the fd closes.
+area_id sFrameArea=-1;
+void* sMailbox=nullptr;
+FrameList sFrameList{};
+FramePackets sValidated{};
+status_t runFrame(uint32_t serial,n150_frame_command& q)
+{
+	static_assert(kFrameBytes==N150_FRAME_BYTES && kMaxBltBatch==N150_FRAME_MAX);
+	SessionGuard guard;
+	auto* c=lookup(serial);
+	if (!c || !online() || c->team!=sTeam || q.version!=N150_FRAME_VERSION)
+		return B_NOT_ALLOWED;
+	const uint64_t client=uint64_t(serial)<<32;
+	const auto source=client|UINT32_C(0xfffffffe),destination=client|UINT32_MAX;
+	if (q.operation==N150_FRAME_ACQUIRE) {
+		const n150_frame_command empty{};
+		if (c->frames || memcmp(&q.count,&empty.count,sizeof(q)-8)) return B_BAD_VALUE;
+		if (sFrameArea<0) {
+			sFrameArea=create_area("N150 CPU frame mailbox",&sMailbox,B_ANY_KERNEL_ADDRESS,
+				kFrameBytes,B_FULL_LOCK,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA);
+			if (sFrameArea<0) return sFrameArea;
+		}
+		if (!sMailbox || !online()) return B_NOT_ALLOWED;
+		q.client=serial;
+		q.generation=sEpoch;
+		q.source=source;
+		q.destination=destination;
+		c->frames=true;
+		return B_OK;
+	}
+	if (q.operation!=N150_FRAME_EXEC || !c->frames || q.client!=serial || q.generation!=sEpoch
+		|| q.source!=source || q.destination!=destination || q.verified || !q.count
+		|| q.count>N150_FRAME_MAX || q.completed!=c->completed || c->completed==UINT64_MAX
+		|| q.submitted!=c->completed+1 || c->last==UINT32_MAX) return B_BAD_VALUE;
+	auto& list=sFrameList;
+	list={1,N150_FRAME_WIDTH,N150_FRAME_HEIGHT,q.count,{}};
+	for (unsigned i=0;i<N150_FRAME_MAX;++i) {
+		const auto& r=q.rect[i];
+		if (i>=q.count) {
+			const n150_frame_rect zero{};
+			if (memcmp(&r,&zero,sizeof(r))) return B_BAD_VALUE;
+		} else list.rect[i]={r.x,r.y,r.w,r.h,r.fromX,r.fromY,r.color,BltOperation(r.op)};
+	}
+	if (!packFrame(list,sValidated)) return B_BAD_VALUE;
+	// Input is consumed synchronously, before the result reuses this
+	// same mailbox. No user address is handed to the queue or mapped.
+	auto rc=user_memcpy(sMailbox,reinterpret_cast<void*>(q.input),kFrameBytes);
+	if (rc!=B_OK) return rc;
+	if (!online()) return B_NOT_ALLOWED;
+	const uint64_t ticket=client|++c->last;
+	const auto result=renderTransaction(*sOwner,sClock,ticket,list,sMailbox,sMailbox,
+		[] { return system_time(); },[] { return gKernelShutdown; },[] { snooze(100); });
+	if (result!=JobStatus::Verified) {
+		sOwner->reportRenderFailure(result);
+		sQuarantined=result==JobStatus::Quarantine || result==JobStatus::PublicationUncertain
+			|| result==JobStatus::CleanupPending;
+		sFinished=true;
+		sLastStatus=sQuarantined ? B_BUSY:B_BAD_DATA;
+		return sLastStatus;
+	}
+	if (!online()) return B_NOT_ALLOWED;
+	rc=user_memcpy(reinterpret_cast<void*>(q.output),sMailbox,kFrameBytes);
+	if (rc!=B_OK) return rc;
+	if (!online()) return B_NOT_ALLOWED;
+	q.completed=c->completed=q.submitted;
+	q.verified=1;
+	return B_OK;
 }
 #endif
 
@@ -256,6 +328,16 @@ status_t releaseOwner()
 		sQuarantined=sFinished=true;
 		return B_BUSY;
 	}
+#ifdef N150_DESKTOP_SESSION
+	if (sFrameArea>=0) {
+		if (delete_area(sFrameArea)!=B_OK) {
+			sQuarantined=sFinished=true;
+			return B_BUSY;
+		}
+		sFrameArea=-1;
+		sMailbox=nullptr;
+	}
+#endif
 	delete sOwner; sOwner=nullptr;
 	sOutput.clearAfterRetirement();
 	auto* held=sProvider;
@@ -376,7 +458,7 @@ status_t serviceOps(int32 op,...)
 n150_render_service_info gN150RenderService={
 	{RENKU_N150_RENDER_SERVICE,B_KEEP_LOADED,serviceOps},execute,query,reference,executeBatch
 #ifdef N150_DESKTOP_SESSION
-	,startDesktop,cloned,stopDesktop,clientBinding
+	,startDesktop,cloned,stopDesktop,clientBinding,runFrame
 #endif
 };
 #ifdef N150_JOINED_LIVE

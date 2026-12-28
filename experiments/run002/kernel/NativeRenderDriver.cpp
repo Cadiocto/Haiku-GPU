@@ -32,6 +32,9 @@ struct Slot {
 struct Session {
 	mutex lock;
 	bool closed;
+#ifdef N150_DESKTOP_SESSION
+	bool frameFailed;
+#endif
 	uint32_t ownerSerial,nextHandle,nextRequest;
 	team_id team;
 	n150_render_service_info* service;
@@ -287,9 +290,49 @@ status_t mediaQuery(Session& session,void* user,size_t size)
 	return result;
 }
 
+#ifdef N150_DESKTOP_SESSION
+static bool userRange(uint64_t at,uint64_t length)
+{
+	constexpr uint64_t limit=UINT64_C(1)<<47;
+	return at>=4096 && at<limit && length<=limit-at;
+}
+static bool separate(uint64_t a,size_t n,uint64_t b,size_t m)
+{
+	return a<b ? n<=b-a : m<=a-b;
+}
+status_t frameControl(Session& session,void* user,size_t size)
+{
+	if (session.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
+	mutex_lock(&session.lock);
+	const auto finish=[&](status_t rc) {
+		if (rc!=B_OK) session.frameFailed=true;
+		mutex_unlock(&session.lock);
+		return rc;
+	};
+	if (session.closed || session.frameFailed || !session.service->frame) return finish(B_NOT_ALLOWED);
+	const auto at=uintptr_t(user);
+	if (size!=sizeof(n150_frame_command) || !userRange(at,size)) return finish(B_BAD_VALUE);
+	n150_frame_command q{};
+	auto rc=user_memcpy(&q,user,size);
+	if (rc!=B_OK) return finish(rc);
+	if (q.operation==N150_FRAME_EXEC) {
+		constexpr size_t bytes=N150_FRAME_BYTES;
+		if (!userRange(q.input,bytes) || !userRange(q.output,bytes)
+			|| !separate(q.input,bytes,q.output,bytes)
+			|| !separate(q.input,bytes,at,size) || !separate(q.output,bytes,at,size))
+			return finish(B_BAD_VALUE);
+	}
+	rc=session.service->frame(session.ownerSerial,q);
+	if (rc==B_OK) rc=user_memcpy(user,&q,size);
+	return finish(rc);
+}
+#endif
 status_t renderControl(void* cookie,uint32 operation,void* user,size_t size)
 {
 	auto& session=*static_cast<Session*>(cookie);
+#ifdef N150_DESKTOP_SESSION
+	if(operation==N150_FRAME_CONTROL) return frameControl(session,user,size);
+#endif
 	if(operation==RENKU_N150_MEDIA_QUERY) return mediaQuery(session,user,size);
 	if(operation==RENKU_N150_MEDIA_VLD) {
 		if(session.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
@@ -326,7 +369,9 @@ status_t renderControl(void* cookie,uint32 operation,void* user,size_t size)
 status_t closeRender(void* cookie)
 {
 	auto& session=*static_cast<Session*>(cookie);
+#ifndef N150_DESKTOP_SESSION
 	if(session.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
+#endif
 	mutex_lock(&session.lock);
 	session.closed=true;
 	mutex_unlock(&session.lock);
@@ -335,7 +380,11 @@ status_t closeRender(void* cookie)
 status_t freeRender(void* cookie)
 {
 	auto* session=static_cast<Session*>(cookie);
+#ifndef N150_DESKTOP_SESSION
 	if(session->team!=team_get_current_team_id()) return B_NOT_ALLOWED;
+#endif
+	// Final VFS reclamation can run in a different team. It cannot
+	// issue work, read results or transfer the original client's binding.
 	mutex_lock(&session->lock);
 	const auto mediaResult=n150_media::MediaSession::release(session->media);
 	bool released=!session->media;

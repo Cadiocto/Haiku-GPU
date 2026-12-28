@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Linux memory provider only. Real PPGTT and VT-d builders use these pages.
 namespace frameMock {
+void* mailbox=nullptr;
 constexpr uint64_t base=0x20000000, stride=0x2000000;
 void* mem[4]{};
 constexpr size_t sizes[]={kFrameTables*kGpuPage,kFrameBytes,kFrameBytes,DesktopFrames::storage};

@@ -1,0 +1,9 @@
+TL18_FRAME_PROBE backend=READY ACQUIRE=B_NOT_SUPPORTED GPU=NOT_RUN
+PASS Desktop model handoff canary=1 client=3 BLTs=18 returned=7 VT-d=restored
+TL18_FRAME_PROBE backend=READY ACQUIRE=B_NOT_SUPPORTED GPU=NOT_RUN
+PASS Desktop model handoff canary=1 client=3 BLTs=18 returned=7 VT-d=restored
+TL18_FRAME_PROBE backend=READY ACQUIRE=B_NOT_SUPPORTED GPU=NOT_RUN
+PASS Desktop model handoff canary=1 client=3 BLTs=18 returned=7 VT-d=restored
+TL18_FRAME_PROBE backend=READY ACQUIRE=B_NOT_SUPPORTED GPU=NOT_RUN
+PASS Desktop model handoff canary=1 client=3 BLTs=18 returned=7 VT-d=restored
+TL18 baseline: 4/4 READY sessions rejected frame ACQUIRE. Hardware not exercised.

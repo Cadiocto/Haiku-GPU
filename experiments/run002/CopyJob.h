@@ -4,8 +4,12 @@
 #include "BcsDispatch.h"
 #include "BcsCsb.h"
 #include "PinnedCopyMemory.h"
+#ifdef N150_DESKTOP_SESSION
+#include "LargeBlt.h"
+#endif
 
 namespace n150_copy {
+struct FrameList;
 enum class Preflight {
 	Ready, NoOwner, UnsupportedDevice, DmarUnavailable, DrhdUnresolved,
 	TranslationUnverified, DmaOwnershipUnverified, ScanoutUnverified,
@@ -80,6 +84,10 @@ public:
 		const JobTrace& = {});
 	JobStatus prepareBlt(uint64_t client,const BltBatch&,const void* source,void* destination,
 		const JobTrace& = {});
+#ifdef N150_DESKTOP_SESSION
+	JobStatus prepareBlt(uint64_t client,const FrameList&,const void* source,void* destination,
+		const JobTrace& = {});
+#endif
 	bool beginSeries(unsigned count,bool renewable=false);
 	uint32_t currentTag() const { return fTicket.tag; }
 	JobStatus submit(uint64_t client, uint64_t deadlineUs,const JobObserver& = {});
@@ -98,7 +106,7 @@ public:
 	Preflight preflight(JobProof& out) const;
 private:
 	JobStatus prepareInternal(uint64_t,Pattern,const BltRequest*,const void*,void*,const JobTrace&,
-		const BltBatch* batch=nullptr);
+		const BltBatch* batch=nullptr,const FrameList* frame=nullptr);
 	JobStatus cleanup();
 	JobStatus quarantine();
 	void recordClock(uint64_t value) {
@@ -122,6 +130,9 @@ private:
 	BcsLifetime fLifetime;
 	BcsCsb fCsb;
 	BcsLifetime::Ticket fTicket{};
+#ifdef N150_DESKTOP_SESSION
+	FramePackets fPackets{};
+#endif
 	PinnedCopyMemory fMemory;
 };
 }

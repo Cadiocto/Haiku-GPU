@@ -136,6 +136,15 @@ JobStatus NativeCopySession::prepareBlt(uint64_t client,const BltBatch& request,
 		return fController.queue().prepareBlt(client,request,source,destination,fController.observer());
 	});
 }
+#ifdef N150_DESKTOP_SESSION
+JobStatus NativeCopySession::prepareBlt(uint64_t client,const FrameList& request,
+	const void* source,void* destination)
+{
+	return prepareGuarded(client,[&] {
+		return fController.queue().prepareBlt(client,request,source,destination,fController.observer());
+	});
+}
+#endif
 JobStatus NativeCopySession::submit(uint64_t client,uint64_t deadline,uint64_t clockFloor)
 {
 	// The boot clock also brackets the independently bounded GGTT search.

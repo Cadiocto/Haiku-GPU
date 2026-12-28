@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MIT
+void rejectFrames()
+{
+	const auto openOne=[] {
+		const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+		assert(fd>=0);
+		return fd;
+	};
+	const auto send=[](int fd,n150_frame_command& q) {
+		return ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q));
+	};
+	static uint8_t input[N150_FRAME_BYTES],output[N150_FRAME_BYTES];
+	memset(output,0x6a,sizeof(output));
+	for (unsigned mode=0;mode<16;++mode) {
+		const int fd=openOne();
+		n150_frame_command q{};
+		q.version=N150_FRAME_VERSION;
+		q.operation=N150_FRAME_ACQUIRE;
+		++team;
+		assert(send(fd,q)<0 && lastStatus==B_NOT_ALLOWED);
+		--team;
+		assert(!send(fd,q) && q.client && q.generation);
+		q.operation=N150_FRAME_EXEC;
+		q.submitted=q.count=1;
+		q.input=uintptr_t(input);
+		q.output=uintptr_t(output);
+		q.rect[0]={0,0,20,20,0,0,0xff556677,N150_FRAME_FILL};
+		switch (mode) {
+			case 0: ++q.generation; break;
+			case 1: ++q.client; break;
+			case 2: ++q.submitted; break;
+			case 3: ++q.completed; break;
+			case 4: q.output=q.input+1; break;
+			case 5: q.input=UINT64_MAX-2; break;
+			case 6: q.output=uintptr_t(&q); break;
+			case 7: q.rect[0].x=UINT32_MAX; break;
+			case 8: q.rect[0].h=1201; break;
+			case 9: q.count=2; q.rect[1]=q.rect[0]; break;
+			case 10: q.rect[15].w=1; break;
+			case 11: q.source=q.destination; break;
+			case 12: q.verified=1; break;
+			case 13: q.count=17; break;
+			case 14: q.operation=N150_FRAME_ACQUIRE; break;
+			case 15: {
+				const int second=openOne();
+				n150_frame_command r{};
+				r.operation=N150_FRAME_ACQUIRE;
+				r.version=N150_FRAME_VERSION;
+				assert(!send(second,r) && q.client!=r.client && send(second,q)<0);
+				assert(!close(second));
+				q.client=r.client;
+				break;
+			}
+		}
+		assert(send(fd,q)<0);
+		q={}; q.version=N150_FRAME_VERSION; q.operation=N150_FRAME_ACQUIRE;
+		assert(send(fd,q)<0 && !close(fd));
+	}
+	for (auto b:output) assert(b==0x6a);
+	puts("PASS frame ioctl rejected 16 malformed/stale/overlapping requests and foreign team");
+}
+
+void longFrames()
+{
+	static uint32_t input[N150_FRAME_BYTES/4],output[N150_FRAME_BYTES/4];
+	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+	assert(fd>=0);
+	n150_frame_command q{};
+	q.version=N150_FRAME_VERSION;
+	q.operation=N150_FRAME_ACQUIRE;
+	assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))==0);
+	q.input=uintptr_t(input);
+	q.output=uintptr_t(output);
+	q.count=1;
+	q.operation=N150_FRAME_EXEC;
+	for (unsigned i=1;i<=2049;++i) {
+		q.verified=0;
+		q.submitted=i;
+		q.rect[0]={1,1,1919,1199,0,0,0,N150_FRAME_COPY};
+		input[0]=i;
+		input[1198*1920+1918]=~i;
+		assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))==0);
+		assert(q.verified && q.completed==i && output[1921]==i && output[0]==i
+			&& output[1200*1920-1]==~i && !output[1920]);
+		if (!(i%256) || i>2040) printf("frame series %u/2049\n",i);
+	}
+	assert(close(fd)==0);
+	puts("PASS full frames 2049 one client crossed CSB tag rollover");
+}

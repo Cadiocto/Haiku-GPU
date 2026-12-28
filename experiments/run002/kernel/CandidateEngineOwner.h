@@ -34,6 +34,9 @@ public:
 	JobStatus prepare(uint64_t client,Pattern);
 	JobStatus prepareBlt(uint64_t client,const BltRequest&,const void* source,void* destination);
 	JobStatus prepareBlt(uint64_t client,const BltBatch&,const void* source,void* destination);
+#ifdef N150_DESKTOP_SESSION
+	JobStatus prepareBlt(uint64_t client,const FrameList&,const void* source,void* destination);
+#endif
 	JobStatus submit(uint64_t client,uint64_t deadlineUs,uint64_t clockFloor=0);
 	JobStatus poll(Check&,const uint64_t* entryClock=nullptr);
 	JobStatus cancel(uint64_t client);

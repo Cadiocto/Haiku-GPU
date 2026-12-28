@@ -65,6 +65,13 @@ JobStatus CandidateEngineOwner::prepareBlt(uint64_t client,const BltBatch& reque
 {
 	return fSession.prepareBlt(client,request,source,destination);
 }
+#ifdef N150_DESKTOP_SESSION
+JobStatus CandidateEngineOwner::prepareBlt(uint64_t client,const FrameList& request,
+	const void* source,void* destination)
+{
+	return fSession.prepareBlt(client,request,source,destination);
+}
+#endif
 JobStatus CandidateEngineOwner::submit(uint64_t client,uint64_t deadline,uint64_t clockFloor)
 {
 	return fSession.submit(client,deadline,clockFloor);

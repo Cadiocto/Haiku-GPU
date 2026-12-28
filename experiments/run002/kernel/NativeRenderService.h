@@ -5,7 +5,8 @@
 #include "RenderAbi.h"
 
 #ifdef N150_DESKTOP_SESSION
-#define RENKU_N150_RENDER_SERVICE "generic/n150_offscreen_review/render_service/v4"
+#include "RenderFrameAbi.h"
+#define RENKU_N150_RENDER_SERVICE "generic/n150_offscreen_review/render_service/v5"
 #else
 #define RENKU_N150_RENDER_SERVICE "generic/n150_offscreen_review/render_service/v3"
 #endif
@@ -24,6 +25,7 @@ struct n150_render_service_info {
 	status_t (*cloned)(uint64_t publisher);
 	status_t (*stop)(uint64_t publisher);
 	status_t (*client)(bool opening,uint32_t* serial);
+	status_t (*frame)(uint32_t serial,n150_frame_command& command);
 #endif
 };
 extern n150_render_service_info gN150RenderService;

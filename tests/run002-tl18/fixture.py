@@ -93,3 +93,38 @@ s=splice(s,'assert(p==f.sl && f.slLive && pages==f.nTables);','''uint64_t pa=0;
 s=splice(s,'if ((iova&4095) || iova<va || iova>=va+jobs*4096) return nullptr;', '''if ((iova&4095) || iova>=kVaLimit) return nullptr;
 		if (iova<va || iova>=va+jobs*4096) return frameMock::translate(f.leaf(iova),write);''')
 (out/'model.cpp').write_text(s)
+s=splice(s,'if (!strcmp(label,"N150 detached frame")','''if (!strcmp(label,"N150 CPU frame mailbox")) {
+		assert(f.active && !frameMock::mailbox && n==kFrameBytes);
+		*out=frameMock::mailbox=aligned_alloc(4096,n);
+		return 65;
+	}
+	if (!strcmp(label,"N150 detached frame")''')
+s=splice(s,'if (id>=60 && id<=63)', '''if (id==65) {
+		assert(frameMock::mailbox && !f.active);
+		free(frameMock::mailbox);
+		frameMock::mailbox=nullptr;
+		return B_OK;
+	}
+	if (id>=60 && id<=63)''')
+s=splice(s,'#include "single.inc"','#include "frame-packet.inc"\n#include "single.inc"')
+(out/'model.cpp').write_text(s)
+single=splice((m/'single.inc').read_text(),'Packet16 parsed{};', '''if (p[4]==0x03000000) {
+			assert(root!=va && !(root&4095) && (f.leaf(root)&4095)==1);
+			executeFrame(job,root,packet);
+			continue;
+		}
+		assert(root==va);
+		Packet16 parsed{};''')
+(out/'single.inc').write_text(single)
+p=splice(p,'assert(fd>=kFd && fd<kFd+8 && sessions[fd-kFd] && op==N150_RENDER_CONTROL);','''assert(fd>=kFd && fd<kFd+8 && sessions[fd-kFd]);
+	if (op==N150_FRAME_CONTROL) {
+		va_list ap;
+		va_start(ap,op);
+		auto* q=va_arg(ap,n150_frame_command*);
+		const size_t n=va_arg(ap,size_t);
+		va_end(ap);
+		lastStatus=hooks->control(sessions[fd-kFd],op,q,n);
+		return lastStatus==B_OK ? 0:-1;
+	}
+	assert(op==N150_RENDER_CONTROL);''')
+(out/'client.cpp').write_text(p+'\n#include "frame-negative.inc"\n')

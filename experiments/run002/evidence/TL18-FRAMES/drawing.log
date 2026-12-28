@@ -1,0 +1,184 @@
+Component staging complete. 136 files inventoried.
+TL17_DESKTOP_STAGED 20 render service absent, CPU fallback
+TL18_DESKTOP_STAGED 23 frame ABI opt-in, GPU=NOT_RUN
+M2 case=0 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+desktop before clone phase=2 status=-6 loads=1
+render_api=v1 capabilities=0x1f backend_state=1
+render_negative_out_of_range=PASS
+render_negative_cross_open=PASS
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+render_positive_fill=PASS retired=1 pixels=verified
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+render_positive_copy=PASS unequal_pitches=1 source_preserved=1 full_buffer=verified
+render_batch=PASS packets=16 copy=8 fill=8 full_buffer=verified
+render_negative_stale_handle=PASS double_free=PASS
+render_negative_reopen_generation=PASS
+PASS frame ioctl rejected 16 malformed/stale/overlapping requests and foreign team
+TL18_DRAW host angle=90 phase=fill gen=3 client=23 src=103079215102 dst=103079215103 submit=1 complete=1 pixels=15555 draw_us=31868 cpu_rotate_us=43 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=copy gen=3 client=23 src=103079215102 dst=103079215103 submit=2 complete=2 pixels=15555 draw_us=23721 cpu_rotate_us=31 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=batch gen=3 client=23 src=103079215102 dst=103079215103 submit=3 complete=3 pixels=109926 draw_us=40032 cpu_rotate_us=410 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=unique gen=3 client=23 src=103079215102 dst=103079215103 submit=4 complete=4 pixels=2300881 draw_us=53521 cpu_rotate_us=3380 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=reverse gen=3 client=23 src=103079215102 dst=103079215103 submit=5 complete=5 pixels=2300881 draw_us=191566 cpu_rotate_us=1294 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=three_changes gen=3 client=23 src=103079215102 dst=103079215103 submit=6 complete=6 pixels=2300881 draw_us=47051 cpu_rotate_us=1685 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=up_right gen=3 client=23 src=103079215102 dst=103079215103 submit=7 complete=7 pixels=2300881 draw_us=38303 cpu_rotate_us=1320 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=down_left gen=3 client=23 src=103079215102 dst=103079215103 submit=8 complete=8 pixels=2300881 draw_us=61496 cpu_rotate_us=2072 stock=0 cpu_substitute=0 device=NOT_RUN
+app_server TL16 queue_total ioctl=0 blt=0 verified_px=0 cpu_px=0 failed=0 upload_B=0 read_B=0 reused_B=0 scrolls=0 cached_px=0 cpu_scroll_px=0 dropped_scrolls=0
+app_server TL18 frame_total gen=3 client=23 src=103079215102 dst=103079215103 submit=8 complete=8 ctl=9 exec=8 verified=8 fill=1 copy=6 batch=1 pixels=11645441 upload_B=73728000 read_B=73728000 commit_B=46581764 requests=8 declined=0 invalid=0 offline=0 failed=0
+TL18_DRAW host angle=270 phase=fill gen=3 client=24 src=107374182398 dst=107374182399 submit=1 complete=1 pixels=15555 draw_us=38851 cpu_rotate_us=51 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=copy gen=3 client=24 src=107374182398 dst=107374182399 submit=2 complete=2 pixels=15555 draw_us=34448 cpu_rotate_us=64 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=batch gen=3 client=24 src=107374182398 dst=107374182399 submit=3 complete=3 pixels=109926 draw_us=35497 cpu_rotate_us=486 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=unique gen=3 client=24 src=107374182398 dst=107374182399 submit=4 complete=4 pixels=2300881 draw_us=50063 cpu_rotate_us=2456 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=reverse gen=3 client=24 src=107374182398 dst=107374182399 submit=5 complete=5 pixels=2300881 draw_us=44821 cpu_rotate_us=1366 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=three_changes gen=3 client=24 src=107374182398 dst=107374182399 submit=6 complete=6 pixels=2300881 draw_us=35139 cpu_rotate_us=1732 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=up_right gen=3 client=24 src=107374182398 dst=107374182399 submit=7 complete=7 pixels=2300881 draw_us=44166 cpu_rotate_us=1232 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=down_left gen=3 client=24 src=107374182398 dst=107374182399 submit=8 complete=8 pixels=2300881 draw_us=45881 cpu_rotate_us=1892 stock=0 cpu_substitute=0 device=NOT_RUN
+app_server TL16 queue_total ioctl=0 blt=0 verified_px=0 cpu_px=0 failed=0 upload_B=0 read_B=0 reused_B=0 scrolls=0 cached_px=0 cpu_scroll_px=0 dropped_scrolls=0
+app_server TL18 frame_total gen=3 client=24 src=107374182398 dst=107374182399 submit=8 complete=8 ctl=9 exec=8 verified=8 fill=1 copy=6 batch=1 pixels=11645441 upload_B=73728000 read_B=73728000 commit_B=46581764 requests=8 declined=0 invalid=0 offline=0 failed=0
+render_api=v1 capabilities=0x1f backend_state=1
+render_negative_out_of_range=PASS
+render_negative_cross_open=PASS
+render_positive_fill=PASS retired=1 pixels=verified
+render_positive_copy=PASS unequal_pitches=1 source_preserved=1 full_buffer=verified
+render_batch=PASS packets=16 copy=8 fill=8 full_buffer=verified
+render_negative_stale_handle=PASS double_free=PASS
+render_negative_reopen_generation=PASS
+PASS DrawingEngine -> driver control -> BCS model: 16 verified frames, small/large/small
+PASS Desktop model handoff canary=1 client=3 BLTs=18 returned=7 VT-d=restored
+M2 case=0 entry=3
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+desktop before clone phase=2 status=-6 loads=1
+render_api=v1 capabilities=0x1f backend_state=1
+render_negative_out_of_range=PASS
+render_negative_cross_open=PASS
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+render_positive_fill=PASS retired=1 pixels=verified
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+render_positive_copy=PASS unequal_pitches=1 source_preserved=1 full_buffer=verified
+render_batch=PASS packets=16 copy=8 fill=8 full_buffer=verified
+render_negative_stale_handle=PASS double_free=PASS
+render_negative_reopen_generation=PASS
+PASS frame ioctl rejected 16 malformed/stale/overlapping requests and foreign team
+TL18_DRAW host angle=90 phase=fill gen=3 client=23 src=103079215102 dst=103079215103 submit=1 complete=1 pixels=15555 draw_us=65228 cpu_rotate_us=53 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=copy gen=3 client=23 src=103079215102 dst=103079215103 submit=2 complete=2 pixels=15555 draw_us=41245 cpu_rotate_us=41 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=batch gen=3 client=23 src=103079215102 dst=103079215103 submit=3 complete=3 pixels=109926 draw_us=28936 cpu_rotate_us=405 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=unique gen=3 client=23 src=103079215102 dst=103079215103 submit=4 complete=4 pixels=2300881 draw_us=42033 cpu_rotate_us=2753 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=reverse gen=3 client=23 src=103079215102 dst=103079215103 submit=5 complete=5 pixels=2300881 draw_us=41279 cpu_rotate_us=1893 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=three_changes gen=3 client=23 src=103079215102 dst=103079215103 submit=6 complete=6 pixels=2300881 draw_us=41662 cpu_rotate_us=1587 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=up_right gen=3 client=23 src=103079215102 dst=103079215103 submit=7 complete=7 pixels=2300881 draw_us=54204 cpu_rotate_us=2889 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=down_left gen=3 client=23 src=103079215102 dst=103079215103 submit=8 complete=8 pixels=2300881 draw_us=40046 cpu_rotate_us=1588 stock=0 cpu_substitute=0 device=NOT_RUN
+app_server TL16 queue_total ioctl=0 blt=0 verified_px=0 cpu_px=0 failed=0 upload_B=0 read_B=0 reused_B=0 scrolls=0 cached_px=0 cpu_scroll_px=0 dropped_scrolls=0
+app_server TL18 frame_total gen=3 client=23 src=103079215102 dst=103079215103 submit=8 complete=8 ctl=9 exec=8 verified=8 fill=1 copy=6 batch=1 pixels=11645441 upload_B=73728000 read_B=73728000 commit_B=46581764 requests=8 declined=0 invalid=0 offline=0 failed=0
+TL18_DRAW host angle=270 phase=fill gen=3 client=24 src=107374182398 dst=107374182399 submit=1 complete=1 pixels=15555 draw_us=29214 cpu_rotate_us=49 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=copy gen=3 client=24 src=107374182398 dst=107374182399 submit=2 complete=2 pixels=15555 draw_us=28370 cpu_rotate_us=57 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=batch gen=3 client=24 src=107374182398 dst=107374182399 submit=3 complete=3 pixels=109926 draw_us=40441 cpu_rotate_us=251 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=unique gen=3 client=24 src=107374182398 dst=107374182399 submit=4 complete=4 pixels=2300881 draw_us=49941 cpu_rotate_us=1997 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=reverse gen=3 client=24 src=107374182398 dst=107374182399 submit=5 complete=5 pixels=2300881 draw_us=31981 cpu_rotate_us=1029 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=three_changes gen=3 client=24 src=107374182398 dst=107374182399 submit=6 complete=6 pixels=2300881 draw_us=41984 cpu_rotate_us=1431 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=up_right gen=3 client=24 src=107374182398 dst=107374182399 submit=7 complete=7 pixels=2300881 draw_us=47590 cpu_rotate_us=2718 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=down_left gen=3 client=24 src=107374182398 dst=107374182399 submit=8 complete=8 pixels=2300881 draw_us=46942 cpu_rotate_us=1672 stock=0 cpu_substitute=0 device=NOT_RUN
+app_server TL16 queue_total ioctl=0 blt=0 verified_px=0 cpu_px=0 failed=0 upload_B=0 read_B=0 reused_B=0 scrolls=0 cached_px=0 cpu_scroll_px=0 dropped_scrolls=0
+app_server TL18 frame_total gen=3 client=24 src=107374182398 dst=107374182399 submit=8 complete=8 ctl=9 exec=8 verified=8 fill=1 copy=6 batch=1 pixels=11645441 upload_B=73728000 read_B=73728000 commit_B=46581764 requests=8 declined=0 invalid=0 offline=0 failed=0
+render_api=v1 capabilities=0x1f backend_state=1
+render_negative_out_of_range=PASS
+render_negative_cross_open=PASS
+render_positive_fill=PASS retired=1 pixels=verified
+render_positive_copy=PASS unequal_pitches=1 source_preserved=1 full_buffer=verified
+render_batch=PASS packets=16 copy=8 fill=8 full_buffer=verified
+render_negative_stale_handle=PASS double_free=PASS
+render_negative_reopen_generation=PASS
+PASS DrawingEngine -> driver control -> BCS model: 16 verified frames, small/large/small
+PASS Desktop model handoff canary=1 client=3 BLTs=18 returned=7 VT-d=restored
+M2 case=0 entry=4
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+desktop before clone phase=2 status=-6 loads=1
+render_api=v1 capabilities=0x1f backend_state=1
+render_negative_out_of_range=PASS
+render_negative_cross_open=PASS
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+render_positive_fill=PASS retired=1 pixels=verified
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+render_positive_copy=PASS unequal_pitches=1 source_preserved=1 full_buffer=verified
+render_batch=PASS packets=16 copy=8 fill=8 full_buffer=verified
+render_negative_stale_handle=PASS double_free=PASS
+render_negative_reopen_generation=PASS
+PASS frame ioctl rejected 16 malformed/stale/overlapping requests and foreign team
+TL18_DRAW host angle=90 phase=fill gen=3 client=23 src=103079215102 dst=103079215103 submit=1 complete=1 pixels=15555 draw_us=38463 cpu_rotate_us=56 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=copy gen=3 client=23 src=103079215102 dst=103079215103 submit=2 complete=2 pixels=15555 draw_us=23163 cpu_rotate_us=31 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=batch gen=3 client=23 src=103079215102 dst=103079215103 submit=3 complete=3 pixels=109926 draw_us=32095 cpu_rotate_us=297 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=unique gen=3 client=23 src=103079215102 dst=103079215103 submit=4 complete=4 pixels=2300881 draw_us=37721 cpu_rotate_us=1296 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=reverse gen=3 client=23 src=103079215102 dst=103079215103 submit=5 complete=5 pixels=2300881 draw_us=36269 cpu_rotate_us=1477 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=three_changes gen=3 client=23 src=103079215102 dst=103079215103 submit=6 complete=6 pixels=2300881 draw_us=34369 cpu_rotate_us=1520 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=up_right gen=3 client=23 src=103079215102 dst=103079215103 submit=7 complete=7 pixels=2300881 draw_us=52432 cpu_rotate_us=3055 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=down_left gen=3 client=23 src=103079215102 dst=103079215103 submit=8 complete=8 pixels=2300881 draw_us=40859 cpu_rotate_us=1200 stock=0 cpu_substitute=0 device=NOT_RUN
+app_server TL16 queue_total ioctl=0 blt=0 verified_px=0 cpu_px=0 failed=0 upload_B=0 read_B=0 reused_B=0 scrolls=0 cached_px=0 cpu_scroll_px=0 dropped_scrolls=0
+app_server TL18 frame_total gen=3 client=23 src=103079215102 dst=103079215103 submit=8 complete=8 ctl=9 exec=8 verified=8 fill=1 copy=6 batch=1 pixels=11645441 upload_B=73728000 read_B=73728000 commit_B=46581764 requests=8 declined=0 invalid=0 offline=0 failed=0
+TL18_DRAW host angle=270 phase=fill gen=3 client=24 src=107374182398 dst=107374182399 submit=1 complete=1 pixels=15555 draw_us=32926 cpu_rotate_us=40 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=copy gen=3 client=24 src=107374182398 dst=107374182399 submit=2 complete=2 pixels=15555 draw_us=25840 cpu_rotate_us=123 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=batch gen=3 client=24 src=107374182398 dst=107374182399 submit=3 complete=3 pixels=109926 draw_us=24278 cpu_rotate_us=313 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=unique gen=3 client=24 src=107374182398 dst=107374182399 submit=4 complete=4 pixels=2300881 draw_us=42481 cpu_rotate_us=1638 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=reverse gen=3 client=24 src=107374182398 dst=107374182399 submit=5 complete=5 pixels=2300881 draw_us=33215 cpu_rotate_us=1051 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=three_changes gen=3 client=24 src=107374182398 dst=107374182399 submit=6 complete=6 pixels=2300881 draw_us=31615 cpu_rotate_us=1268 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=up_right gen=3 client=24 src=107374182398 dst=107374182399 submit=7 complete=7 pixels=2300881 draw_us=33529 cpu_rotate_us=3111 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=down_left gen=3 client=24 src=107374182398 dst=107374182399 submit=8 complete=8 pixels=2300881 draw_us=34001 cpu_rotate_us=1123 stock=0 cpu_substitute=0 device=NOT_RUN
+app_server TL16 queue_total ioctl=0 blt=0 verified_px=0 cpu_px=0 failed=0 upload_B=0 read_B=0 reused_B=0 scrolls=0 cached_px=0 cpu_scroll_px=0 dropped_scrolls=0
+app_server TL18 frame_total gen=3 client=24 src=107374182398 dst=107374182399 submit=8 complete=8 ctl=9 exec=8 verified=8 fill=1 copy=6 batch=1 pixels=11645441 upload_B=73728000 read_B=73728000 commit_B=46581764 requests=8 declined=0 invalid=0 offline=0 failed=0
+render_api=v1 capabilities=0x1f backend_state=1
+render_negative_out_of_range=PASS
+render_negative_cross_open=PASS
+render_positive_fill=PASS retired=1 pixels=verified
+render_positive_copy=PASS unequal_pitches=1 source_preserved=1 full_buffer=verified
+render_batch=PASS packets=16 copy=8 fill=8 full_buffer=verified
+render_negative_stale_handle=PASS double_free=PASS
+render_negative_reopen_generation=PASS
+PASS DrawingEngine -> driver control -> BCS model: 16 verified frames, small/large/small
+PASS Desktop model handoff canary=1 client=3 BLTs=18 returned=7 VT-d=restored
+M2 case=0 entry=32
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+desktop before clone phase=2 status=-6 loads=1
+render_api=v1 capabilities=0x1f backend_state=1
+render_negative_out_of_range=PASS
+render_negative_cross_open=PASS
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+render_positive_fill=PASS retired=1 pixels=verified
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+render_positive_copy=PASS unequal_pitches=1 source_preserved=1 full_buffer=verified
+render_batch=PASS packets=16 copy=8 fill=8 full_buffer=verified
+render_negative_stale_handle=PASS double_free=PASS
+render_negative_reopen_generation=PASS
+PASS frame ioctl rejected 16 malformed/stale/overlapping requests and foreign team
+TL18_DRAW host angle=90 phase=fill gen=3 client=23 src=103079215102 dst=103079215103 submit=1 complete=1 pixels=15555 draw_us=27161 cpu_rotate_us=46 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=copy gen=3 client=23 src=103079215102 dst=103079215103 submit=2 complete=2 pixels=15555 draw_us=24243 cpu_rotate_us=32 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=batch gen=3 client=23 src=103079215102 dst=103079215103 submit=3 complete=3 pixels=109926 draw_us=26744 cpu_rotate_us=342 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=unique gen=3 client=23 src=103079215102 dst=103079215103 submit=4 complete=4 pixels=2300881 draw_us=34686 cpu_rotate_us=1803 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=reverse gen=3 client=23 src=103079215102 dst=103079215103 submit=5 complete=5 pixels=2300881 draw_us=41899 cpu_rotate_us=1632 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=three_changes gen=3 client=23 src=103079215102 dst=103079215103 submit=6 complete=6 pixels=2300881 draw_us=53413 cpu_rotate_us=3160 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=up_right gen=3 client=23 src=103079215102 dst=103079215103 submit=7 complete=7 pixels=2300881 draw_us=43098 cpu_rotate_us=1761 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=down_left gen=3 client=23 src=103079215102 dst=103079215103 submit=8 complete=8 pixels=2300881 draw_us=53878 cpu_rotate_us=2096 stock=0 cpu_substitute=0 device=NOT_RUN
+app_server TL16 queue_total ioctl=0 blt=0 verified_px=0 cpu_px=0 failed=0 upload_B=0 read_B=0 reused_B=0 scrolls=0 cached_px=0 cpu_scroll_px=0 dropped_scrolls=0
+app_server TL18 frame_total gen=3 client=23 src=103079215102 dst=103079215103 submit=8 complete=8 ctl=9 exec=8 verified=8 fill=1 copy=6 batch=1 pixels=11645441 upload_B=73728000 read_B=73728000 commit_B=46581764 requests=8 declined=0 invalid=0 offline=0 failed=0
+TL18_DRAW host angle=270 phase=fill gen=3 client=24 src=107374182398 dst=107374182399 submit=1 complete=1 pixels=15555 draw_us=26567 cpu_rotate_us=56 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=copy gen=3 client=24 src=107374182398 dst=107374182399 submit=2 complete=2 pixels=15555 draw_us=22477 cpu_rotate_us=38 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=batch gen=3 client=24 src=107374182398 dst=107374182399 submit=3 complete=3 pixels=109926 draw_us=23647 cpu_rotate_us=311 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=unique gen=3 client=24 src=107374182398 dst=107374182399 submit=4 complete=4 pixels=2300881 draw_us=47083 cpu_rotate_us=1225 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=reverse gen=3 client=24 src=107374182398 dst=107374182399 submit=5 complete=5 pixels=2300881 draw_us=48280 cpu_rotate_us=1815 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=three_changes gen=3 client=24 src=107374182398 dst=107374182399 submit=6 complete=6 pixels=2300881 draw_us=153650 cpu_rotate_us=1948 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=up_right gen=3 client=24 src=107374182398 dst=107374182399 submit=7 complete=7 pixels=2300881 draw_us=35491 cpu_rotate_us=902 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=down_left gen=3 client=24 src=107374182398 dst=107374182399 submit=8 complete=8 pixels=2300881 draw_us=32162 cpu_rotate_us=1282 stock=0 cpu_substitute=0 device=NOT_RUN
+app_server TL16 queue_total ioctl=0 blt=0 verified_px=0 cpu_px=0 failed=0 upload_B=0 read_B=0 reused_B=0 scrolls=0 cached_px=0 cpu_scroll_px=0 dropped_scrolls=0
+app_server TL18 frame_total gen=3 client=24 src=107374182398 dst=107374182399 submit=8 complete=8 ctl=9 exec=8 verified=8 fill=1 copy=6 batch=1 pixels=11645441 upload_B=73728000 read_B=73728000 commit_B=46581764 requests=8 declined=0 invalid=0 offline=0 failed=0
+render_api=v1 capabilities=0x1f backend_state=1
+render_negative_out_of_range=PASS
+render_negative_cross_open=PASS
+render_positive_fill=PASS retired=1 pixels=verified
+render_positive_copy=PASS unequal_pitches=1 source_preserved=1 full_buffer=verified
+render_batch=PASS packets=16 copy=8 fill=8 full_buffer=verified
+render_negative_stale_handle=PASS double_free=PASS
+render_negative_reopen_generation=PASS
+PASS DrawingEngine -> driver control -> BCS model: 16 verified frames, small/large/small
+PASS Desktop model handoff canary=1 client=3 BLTs=18 returned=7 VT-d=restored
+PASS M2 Linux model service runs=4
