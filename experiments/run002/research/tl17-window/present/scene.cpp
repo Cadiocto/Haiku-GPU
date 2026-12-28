@@ -33,9 +33,9 @@ struct Clip {
     LinearSurface s{};
     std::vector<uint8_t> bytes;
     std::vector<uint32_t> rgb;
-    void create(int i,bool ten,bool large,SdrMatrix matrix,FILE* decoded)
+    void create(int i,bool ten,bool large,SdrMatrix matrix,FILE* decoded,bool crop)
     {
-        unsigned w=large?1920:127,h=large?1080:73;
+        unsigned w=large?1920:127,h=large?(crop?1088:1080):73;
         const unsigned step=ten?2:1, yp=(w+13)*step, uvp=((w+1)/2+11)*step*2;
         const unsigned uv=64+yp*h;
         s={uv+uvp*((h+1)/2),64,uv,w,h,yp,uvp,ten};
@@ -55,9 +55,10 @@ struct Clip {
         }
         if(decoded) {
             require(!ten && large && matrix==SdrMatrix::Limited709,"clip type");
-            for(unsigned y=0;y<h;++y)
+            // Read only visible lines. The patterned guard rows must never be shown.
+            for(unsigned y=0;y<1080;++y)
                 require(fread(bytes.data()+s.yOffset+y*yp,1,w,decoded)==w,"decoded Y");
-            for(unsigned y=0;y<h/2;++y)
+            for(unsigned y=0;y<540;++y)
                 require(fread(bytes.data()+s.uvOffset+y*uvp,1,w,decoded)==w,"decoded UV");
         }
         rgb.resize(w*h);
@@ -131,6 +132,8 @@ int main(int argc,char** argv)
     std::vector<uint32_t> fb(W*H);
     Clip clip;
     unsigned controls=0,draws=0;
+    const bool crop=std::getenv("DESKVIDEO_CROP")!=nullptr;
+    unsigned cropRejects=0;
     const char* path=std::getenv("DESKVIDEO_NV12");
     FILE* movie=path?std::fopen(path,"rb"):nullptr;
     require(!path || movie,"open raw stream");
@@ -152,8 +155,9 @@ int main(int argc,char** argv)
         read();
         VideoView v{};
         if(i>=2) {
-            clip.create(i,ten,large,matrix,i>=18?movie:nullptr);
+            clip.create(i,ten,large,matrix,i>=18?movie:nullptr,crop);
             v.generation=generation;
+            if(crop) v.picture=large?Box{0,0,W,1080}:Box{3,5,121,65};
             require(!upload.stage(clip.bytes.data(),clip.bytes.size()-1,clip.s,matrix,v.planes),"short");
             require(upload.stage(clip.bytes.data(),clip.bytes.size(),clip.s,matrix,v.planes),"stage");
             v.target=large?Box{0,60,W,1080}:Box{-17,133,1587,927};
@@ -169,6 +173,16 @@ int main(int argc,char** argv)
             bad=v; bad.visible[0].y--; reject(bad);
             bad=v; bad.planes.ten=!ten; reject(bad);
             bad=v; bad.planes.uv=bad.planes.y; reject(bad);
+            if(crop) {
+                for(Box box : {Box{-1,0,1,1},Box{0,-1,1,1},Box{0,0,1,0},Box{0,0,0,1},
+                    Box{1,0,0,0},Box{0,0,-1,1},Box{0,0,1,-1},Box{0,0,v.planes.width+1,1},
+                    Box{0,1,1,v.planes.height},Box{INT32_MAX,0,1,1},Box{0,0,1,INT32_MAX}}) {
+                    bad=v; bad.picture=box;
+                    require(!gl.draw(desk,t,generation,angle,&bad) && desk.state()==State::Ready,
+                        "invalid crop");
+                    ++cropRejects;
+                }
+            }
         }
         require(!gl.draw(desk,t,generation+1,angle,nullptr)
             && !gl.draw(desk,t,generation,180,nullptr)
@@ -195,8 +209,10 @@ int main(int argc,char** argv)
             if(in(cover,x,y)) want=0xf25544;
             else if(i>=2 && in(v.target,x,y)) {
                 const auto& b=v.target;
-                unsigned sx=unsigned((2LL*(x-b.x)+1)*clip.s.width/(2*b.w));
-                unsigned sy=unsigned((2LL*(y-b.y)+1)*clip.s.height/(2*b.h));
+                const int left=crop && !large?3:0,top=crop && !large?5:0;
+                const int width=large?1920:(crop?121:127),height=large?1080:(crop?65:73);
+                unsigned sx=left+unsigned((2LL*(x-b.x)+1)*width/(2*b.w));
+                unsigned sy=top+unsigned((2LL*(y-b.y)+1)*height/(2*b.h));
                 want=clip.rgb.at(sy*clip.s.width+sx)&0xffffff;
             }
             if(seen!=want) {
@@ -224,6 +240,7 @@ int main(int argc,char** argv)
     read();
     require(upload.close() && gl.close(),"GL release");
     close();
-    printf("PASS DESKVIDEO frames=%u RGB=%u negative=%u X11=%d native_N150_unverified=1\n",
-        draws,draws*W*H,controls,windowed);
+    require(cropRejects==(crop?(draws-2)*11:0),"crop controls");
+    printf("PASS DESKVIDEO%s frames=%u RGB=%u negative=%u X11=%d native_N150_unverified=1\n",
+        crop?"_CROP":"",draws,draws*W*H,controls+cropRejects,windowed);
 }

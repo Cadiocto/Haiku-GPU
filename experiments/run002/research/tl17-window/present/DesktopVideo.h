@@ -21,6 +21,9 @@ struct VideoView {
     Box visible[16];
     unsigned count;
     uint64_t generation;
+    // Visible picture in luma texels, prior to scaling. All-zero means full storage.
+    // Keep chroma in the same coordinate system as the original decoder surface.
+    Box picture{};
 };
 class DesktopVideo {
 public:
@@ -45,7 +48,7 @@ void main() {
         static constexpr auto fs=R"GL(#version 330 core
 uniform sampler2D desk;
 uniform usampler2D luma,chroma,third;
-uniform ivec4 target,visible[16];
+uniform ivec4 target,visible[16],picture;
 uniform int count,angle,shift,hd,separateUV,scale10;
 out vec4 color;
 void main() {
@@ -55,7 +58,7 @@ void main() {
     for(int i=0;i<count;++i) {
         ivec2 q=p-visible[i].xy;
         if(any(lessThan(q,ivec2(0))) || any(greaterThanEqual(q,visible[i].zw))) continue;
-        ivec2 at=((p-target.xy)*2+1)*textureSize(luma,0)/(2*target.zw);
+        ivec2 at=picture.xy+((p-target.xy)*2+1)*picture.zw/(2*target.zw);
         int k=scale10;
         int y=int(texelFetch(luma,at,0).r>>uint(shift))-16*k;
         ivec2 uv=ivec2(texelFetch(chroma,at/2,0).rg>>uint(shift))-128*k;
@@ -114,6 +117,8 @@ void main() {
                 return false;
             const auto& b=video->target;
             glUniform4i(loc("target"),b.x,b.y,b.w,b.h);
+            const auto& a=video->picture;
+            glUniform4i(loc("picture"),a.x,a.y,a.w?a.w:f.width,a.h?a.h:f.height);
             glUniform1i(loc("hd"),f.matrix==n150_media::SdrMatrix::Limited709);
             glUniform1i(loc("shift"),f.ten && !f.v?6:0);
             glUniform1i(loc("scale10"),f.ten?4:1);
@@ -193,6 +198,9 @@ private:
             || (f.matrix!=n150_media::SdrMatrix::Limited601 && f.matrix!=n150_media::SdrMatrix::Limited709)
             || b.x< -16384 || b.y< -16384 || b.x>=1920 || b.y>=1200
             || b.w<1 || b.h<1 || b.w>16384 || b.h>16384 || v.count>16) return false;
+        const auto& a=v.picture;
+        if ((a.x || a.y || a.w || a.h) && (a.x<0 || a.y<0 || a.w<1 || a.h<1
+            || a.x>f.width-a.w || a.y>f.height-a.h)) return false;
         for (unsigned i=0;i<v.count;++i) {
             const auto& r=v.visible[i];
             if (r.x<0 || r.y<0 || r.x>=1920 || r.y>=1200 || r.w<=0 || r.h<=0

@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL17 · Ускорение оболочки, OpenGL и видео на одном N150
+
+Тимлид добавил видимую область декодированной текстуры в DesktopVideo, регрессию 1088 → 1080 и нечётное смещение. Linux x86-64, llvmpipe. Из research/tl17-window/present выполнены bash check.sh и bash check-avframe.sh "$FF7", из корня bash tests/run002-mesa-present/check.sh с --scalar и без него. Все rc=0. Прежняя формула дала ошибку rc=1 на кадре 2. Сравнение на Xvfb проверять по SHA этого коммита.
+
+[Задание и приёмка](experiments/run002/evidence/TL17-OWNER-GOAL.md) · База 8939d2359bf9da8d15274e389a33dda4599c4643 · дерево 66abb4810d24881afd61fc1584af62711bbcd05f. Нативные компоненты №17 и Live №119 отслеживать по исходным SHA. Профиль №119 без службы n150_render. Физических запусков не было.
+
 ## 2026-12-28 · RUN002 CP37-D TL17-AM · Передача кадров через EGLImage и EGLSync
 
 Два независимых контекста, три слота, проверка отзыва, обмена с DesktopVideo и частичного чтения в DesktopQueue.
