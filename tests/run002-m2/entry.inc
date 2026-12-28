@@ -3,6 +3,15 @@ static int32_t runService()
 {
 	auto& service=gN150RenderService;
 	assert(service.info.ops(B_MODULE_INIT)==B_OK);
+	if (lateProfile) {
+		assert(scenario16==Case16::Normal);
+		scenario16=Case16::NoProfile;
+		assert(m2Client()==0 && acquisitions==1 && !references);
+		uint32_t phase=0;
+		int32_t status=0;
+		assert(service.query(&phase,&status)==B_OK && phase==N150_RENDER_BACKEND_NOT_STARTED);
+		scenario16=Case16::Normal;
+	}
 	const auto rc=m2Client();
 	const auto closed=service.info.ops(B_MODULE_UNINIT);
 	printf("M2 client=%d close=%d tick=%llu\n",rc,closed,(unsigned long long)f.tick);
@@ -30,7 +39,8 @@ static int runCases(const char* mode)
 		assert(waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status));
 		++runs;
 	};
-	if (!strcmp(mode,"--desktop")) one(C::Desktop);
+	if (!strcmp(mode,"--late-profile")) { lateProfile=true; one(C::Normal); }
+	else if (!strcmp(mode,"--desktop")) one(C::Desktop);
 	else if (!strcmp(mode,"--batch")) { one(C::Batch); one(C::PackedClient); }
 	else if (!strcmp(mode,"--long")) one(C::Long);
 	else if (!strcmp(mode,"--series2")) one(C::BatchSeries);
@@ -66,7 +76,7 @@ void betweenJobs()
 void assertHeld(unsigned expected)
 {
 	assert(publications==expected && loads==expected && words==4*expected);
-	assert(acquisitions==1 && ggttSet==7 && ggttClear==0);
+	assert(acquisitions==(lateProfile ? 2u:1u) && ggttSet==7 && ggttClear==0);
 	assert(f.active && f.slLive && f.dataLive && !f.released && !panelReturned());
 }
 

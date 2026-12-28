@@ -1,0 +1,22 @@
+M2 case=0 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 op=1 ok=0 ioctl=-10 backend=2 service=-10
+M2 compared A+B+other, bytes=24576 verified=0
+M2 close fd=0 free=0
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+PASS concurrent opens=6 retained=2 ninth=busy unload=busy
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=3 ok=1 ioctl=0 backend=1 service=0
+M2 compared A+B+other, bytes=24576 verified=3
+M2 close fd=0 free=0
+M2 client=0 close=0 tick=779
+M2 result=0 trial=7 acquire=2 first=NONE native=0 words=12 loads=3 published=3 copy=1 fill=2 pte=7/7 released=1 picture=1 dma=3
+M2 cleanup=0 stage=0
+PASS missing provider, final close, fresh query, single authorized session, 7/7 GGTT
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+PASS M2 Linux model --late-profile runs=1

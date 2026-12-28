@@ -54,7 +54,8 @@ else if (scenario16==C::Long) assert(loads==6138 && copies==2046 && fills==4092)
 #ifndef M2_PACKED
 else if (scenario16==C::Desktop) assert(loads==1777+2*3); // wired stripes and remap
 #endif
-assert(acquisitions==1 && !references && ggttSet==7 && ggttClear==7);
+assert(acquisitions==(lateProfile ? 2u:1u) && !references && ggttSet==7 && ggttClear==7);
+if (lateProfile) puts("PASS missing provider, final close, fresh query, single authorized session, 7/7 GGTT");
 if (scenario16==C::BadPixels)
 	assert(proof16.firstFailure==N150_FAIL_GPU_DATA_MISMATCH && proof16.nativeStatus==B_BAD_DATA);
 else assert(!proof16.firstFailure);

@@ -41,6 +41,7 @@ symbol=$(nm -u "$work/NativeCopyController.o" | awk '/NativeGpuMmio12chooseWindo
 case "${1:-}" in
     ""|--all)
         "$work/m2"
+        "$work/m2" --late-profile
         "$work/m2" --client
         "$work/m2" --batch
         "$work/m2" --faults
@@ -50,6 +51,6 @@ case "${1:-}" in
             "$work/m2" --desktop
         fi
         ;;
-    --batch|--client|--faults|--long|--series2|--desktop|--before) "$work/m2" "$1" ;;
+    --late-profile|--batch|--client|--faults|--long|--series2|--desktop|--before) "$work/m2" "$1" ;;
     *) echo "unsupported mode" >&2; exit 2 ;;
 esac

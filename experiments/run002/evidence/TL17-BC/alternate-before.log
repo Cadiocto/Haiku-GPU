@@ -1,0 +1,4 @@
+<model>/model.cpp:10:13: error: 'lateProfile' defined but not used [-Werror=unused-variable]
+   10 | static bool lateProfile=false;
+      |             ^~~~~~~~~~~
+cc1plus: all warnings being treated as errors

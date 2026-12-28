@@ -1,0 +1,8 @@
+M2 case=0 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 op=1 ok=0 ioctl=-10 backend=2 service=-10
+M2 compared A+B+other, bytes=24576 verified=0
+M2 close fd=0 free=0
+m2: tests/run002-m2/entry.inc:12: int32_t runService(): Assertion `service.query(&phase,&status)==B_OK && phase==N150_RENDER_BACKEND_NOT_STARTED' failed.
+m2: tests/run002-m2/entry.inc:39: runCases(const char*)::<lambda(C, {anonymous}::ringTest::Case)>: Assertion `waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status)' failed.
+tests/run002-m2/check.sh: line 41:   149 Aborted                 "$work/m2" "$1"

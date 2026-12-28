@@ -19,10 +19,17 @@ mutex sLock;
 TransitionClock sClock;
 RenderOutput sOutput;
 CandidateEngineOwner* sOwner=nullptr;
+bool sAttempted=false,sQuarantined=false;
 #ifndef N150_JOINED_LIVE
 n150_candidate_boot_profile* sProvider=nullptr;
+bool sProfileMissing=false;
+void dropProfile()
+{
+	// A failed put consumes this reference. Preserve the first failure
+	// separately and do not permit another acquisition on this epoch.
+	if (put_module(RENKU_N150_BOOT_PROFILE)!=B_OK) sQuarantined=true;
+}
 #endif
-bool sAttempted=false,sQuarantined=false;
 status_t sLastStatus=B_NOT_ALLOWED;
 unsigned sReferences=0;
 bool sFinished=false;
@@ -38,18 +45,24 @@ status_t ensureOwner()
 	n150_candidate_boot_profile* provider=nullptr;
 	status_t result=get_module(RENKU_N150_BOOT_PROFILE,
 		reinterpret_cast<module_info**>(&provider));
-	if (result!=B_OK) { sLastStatus=result; return result; }
+	if (result!=B_OK) {
+		// No provider reference was obtained or profile evaluated. Only a
+		// completely new set of clients can retry this discovery failure.
+		sProfileMissing=result==B_ENTRY_NOT_FOUND;
+		sLastStatus=result;
+		return result;
+	}
 	CandidateBootProfile profile{};
 	result=provider && provider->qualified ? provider->qualified(profile) : B_NOT_SUPPORTED;
 	if (result!=B_OK) {
-		put_module(RENKU_N150_BOOT_PROFILE);
+		dropProfile();
 		sLastStatus=result;
 		return result;
 	}
 	auto* owner=new(std::nothrow) CandidateEngineOwner(profile.vtd,profile.power,
 		profile.hardware,profile.context,profile.authority,profile.translated);
 	if (!owner) {
-		put_module(RENKU_N150_BOOT_PROFILE);
+		dropProfile();
 		sLastStatus=B_NO_MEMORY;
 		return sLastStatus;
 	}
@@ -59,7 +72,7 @@ status_t ensureOwner()
 		const status_t cleanup=owner->close();
 		if (cleanup==B_OK) {
 			delete owner;
-			put_module(RENKU_N150_BOOT_PROFILE);
+			dropProfile();
 		} else {
 			sOwner=owner;
 			sProvider=provider;
@@ -164,7 +177,10 @@ status_t releaseOwner()
 	sOutput.clearAfterRetirement();
 	auto* held=sProvider;
 	sProvider=nullptr;
-	if (sAttempted) sFinished=true;
+	if (sProfileMissing && !held && !sQuarantined && !gKernelShutdown) {
+		sProfileMissing=sFinished=sAttempted=false;
+		sLastStatus=B_NOT_ALLOWED;
+	} else if (sAttempted) sFinished=true;
 	if (held && put_module(RENKU_N150_BOOT_PROFILE)!=B_OK) {
 		sQuarantined=sFinished=true;
 		return B_BUSY;
@@ -202,7 +218,7 @@ status_t serviceOps(int32 op,...)
 		return B_BUSY;
 	}
 #ifndef N150_JOINED_LIVE
-	sFinished=false;
+	sProfileMissing=sFinished=false;
 	sAttempted=false; sQuarantined=false; sLastStatus=B_NOT_ALLOWED; sClock={};
 #endif
 	mutex_unlock(&sLock);

@@ -16,6 +16,7 @@ s=splice(s,'#include "mock.h"','''#include "mock.h"
 Case16 scenario16;
 static int32_t runService();
 static unsigned references,acquisitions;
+[[maybe_unused]] static bool lateProfile=false;
 ''')
 s=splice(s,'assert(!directSessionTest);','''if (!strcmp(name,RENKU_N150_RENDER_SERVICE)) {
         if (scenario16==Case16::NoService) return B_ENTRY_NOT_FOUND;

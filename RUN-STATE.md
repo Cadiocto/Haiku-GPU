@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-BC · Восстановление после отсутствия поставщика
+
+№18 выполняется, №121 в очереди на a983ff87, №9 завершён успешно. Следующий шаг проверяет интеграцию areas и ports через bash tests/run002-area-ipc/check.sh "$OS".
+
+[Материалы](experiments/run002/evidence/TL17-BC/) · [Родитель a983ff87](https://github.com/Cadiocto/Haiku-GPU/commit/a983ff879a1ba32b473c983e5f48787da7524d53)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AZ · Сборка №120 и объединённый профиль из десяти целей
 
 №120 завершён с ошибкой. Следующая публикация объединяет AP–AZ. Сверить push-запуски по SHA, затем BCS0-ESP-VERIFY.log и четыре файла package-static/ISC. Для повтора python3 -B tests/run002_live_closure.py.
