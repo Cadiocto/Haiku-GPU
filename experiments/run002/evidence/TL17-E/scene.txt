@@ -1,0 +1,7 @@
+PASS 7 clips, 112 CPU frames, 112 synthetic RCS overlays, 1792 modeled BLTs in 112 LOADs, 224 RAM rotations and 448 held presents
+Each frame has two rotation records. Shared decode and list samples counted once. No VCS, GPU, actual retrace or audio.
+yuv us n=112 p50=183 p95=280 p99=424
+prepare us n=112 p50=8886 p95=13292 p99=17075
+scalar us n=112 p50=2 p95=4 p99=5
+model_blt us n=112 p50=4289 p95=6837 p99=12413
+rotate us n=224 p50=5268 p95=7435 p99=10569
