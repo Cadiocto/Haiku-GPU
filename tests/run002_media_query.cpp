@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include "NativeRenderService.h"
 #include "RenderMediaAbi.h"
+#include "RenderMediaVld.h"
 
 namespace {
 team_id team=5;
@@ -38,7 +39,7 @@ status_t delete_area(area_id) { assert(false); return B_BAD_VALUE; }
 team_id team_get_current_team_id() { return team; }
 status_t get_module(const char* name,module_info** out)
 {
-	assert(strcmp(name,RENKU_N150_RENDER_SERVICE)==0);
+	if (strcmp(name,RENKU_N150_RENDER_SERVICE)!=0) return B_NOT_SUPPORTED;
 	*out=&service.info;
 	return B_OK;
 }
@@ -75,6 +76,15 @@ int main()
 	failCopy=1;
 	assert(run()==B_BAD_DATA && !calls);
 	assert(run()==B_OK && !memcmp(&caps,&initial,sizeof(caps)));
+	// VLD has a separate, optional engine owner. Reject malformed controls
+	// before any attempt to acquire it.
+	renku_vld_control q{};
+	q.in.abi=RENKU_VLD_ABI;
+	q.in.size=sizeof(q);
+	q.in.op=RENKU_VLD_LIMITS;
+	assert(hooks->control(session,RENKU_N150_MEDIA_VLD,&q,sizeof(q)-1)==B_BAD_VALUE);
+	assert(hooks->control(session,RENKU_N150_MEDIA_VLD,&q,sizeof(q))==B_NOT_SUPPORTED);
+	assert(!q.out.result && !q.out.owner);
 	state=N150_RENDER_BACKEND_READY;
 	assert(run()==B_NOT_ALLOWED);
 	nativeStatus=B_OK;

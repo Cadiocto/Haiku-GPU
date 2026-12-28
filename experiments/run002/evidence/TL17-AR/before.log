@@ -1,0 +1,3 @@
+query: tests/run002_media_query.cpp:85: int main(): Assertion `hooks->control(session,RENKU_N150_MEDIA_VLD,&q,sizeof(q)-1)==B_BAD_VALUE' failed.
+media/test-media-query.sh: line 13:    19 Aborted                 "$work/query"
+rc=134

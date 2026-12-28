@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AR · Диспетчер VLD и проверка MFX AVC
+
+Linux x86_64. Для ошибки put_module воспроизведено повторное освобождение, rc 134. После исправления ASAN_OPTIONS=detect_leaks=0 RUN002_AVC_ASAN=1 bash experiments/run002/media/test-avc-idr.sh "$H/libva" --host-ffmpeg7 "$H/ff-sdk" с N150_INTEL_MFX, rc 0. Все 85 команд, 1005 слов совпали с конструкторами Intel 24.4.4. Исправлен DW14 при POC type 2.
+
+[Материалы](experiments/run002/evidence/TL17-AR/) · [Родитель 082a56b3](https://github.com/Cadiocto/Haiku-GPU/commit/082a56b375daf4ce0cf30270c97f02b9b8ad575b)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AQ · Прокрутка app_server и ограничение синхронного пути
 
 На Debian 13 x86_64 выполнены bash tests/run002-m2-desktop/check.sh и bash tests/run002-m2/check.sh --desktop, rc=0. В модели подтверждены 1783/1783 и восстановление 7/7. Прямой вызов BitmapDrawingEngine при большом размере давал 1140 BLT и 10207 ioctl. Исправлен выбор процессорного пути. Включены тесты обеих ориентаций и потери ответа.

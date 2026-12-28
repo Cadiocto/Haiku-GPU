@@ -1,0 +1,10 @@
+PASS M2 Linux model service runs=4
+PASS M2 Linux model --client runs=4
+PASS M2 Linux model --batch runs=2
+PASS M2 Linux model --faults runs=15
+PASS M2 Linux model --long runs=1
+PASS batch boundary=2047 overlapping_tail=rejected pre=6 replay=7 late_duplicate=1 held=14 lost_response=1 peer_retained=1 close_inflight=1 no_retry=1
+PASS batch boundary=4093 overlapping_tail=rejected pre=6 replay=7 late_duplicate=1 held=14 lost_response=1 peer_retained=1 close_inflight=1 no_retry=1
+PASS batch boundary=6139 overlapping_tail=rejected pre=6 replay=7 late_duplicate=1 held=14 lost_response=1 peer_retained=1 close_inflight=1 no_retry=1
+PASS M2 Linux model --series2 runs=1
+PASS M2 Linux model --desktop runs=1

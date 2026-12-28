@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AR · Диспетчер VLD и проверка MFX AVC
+
+№120 проверяет упаковку AO. Следующая проверка RCS0 через bash tests/run002-rcs-window/check.sh. Для VCS требуется реальный владелец, см. render/RenderMediaSession.h.
+
+[Материалы](experiments/run002/evidence/TL17-AR/) · [Родитель 082a56b3](https://github.com/Cadiocto/Haiku-GPU/commit/082a56b375daf4ce0cf30270c97f02b9b8ad575b)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AQ · Прокрутка app_server и ограничение синхронного пути
 
 Проверить нативные вызовы prepareScroll, advanceScroll и tryBlt через boot/verify-live-desktop.py. Общая публикация цепочки после объединения с AR и AS. №120 относится к AO.

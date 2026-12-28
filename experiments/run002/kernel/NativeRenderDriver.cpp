@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include "RenderAbi.h"
 #include "RenderMediaAbi.h"
+#include "RenderMediaSession.h"
 #include "RcsRenderVertex.h"
 #include "NativeRenderService.h"
 #include "CopyPacket.h"
@@ -32,6 +33,7 @@ struct Session {
 	uint32_t ownerSerial,nextHandle,nextRequest;
 	team_id team;
 	n150_render_service_info* service;
+	n150_media::MediaSession* media;
 	Slot slots[kSlots];
 };
 
@@ -275,6 +277,15 @@ status_t renderControl(void* cookie,uint32 operation,void* user,size_t size)
 {
 	auto& session=*static_cast<Session*>(cookie);
 	if(operation==RENKU_N150_MEDIA_QUERY) return mediaQuery(session,user,size);
+	if(operation==RENKU_N150_MEDIA_VLD) {
+		if(session.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
+		mutex_lock(&session.lock);
+		const auto rc=session.closed ? B_FILE_ERROR :
+			n150_media::MediaSession::control(session.media,session.service,
+				session.ownerSerial,user,size);
+		mutex_unlock(&session.lock);
+		return rc;
+	}
 	if(operation!=N150_RENDER_CONTROL) return B_NOT_SUPPORTED;
 	if(size!=sizeof(n150_render_command)) return B_BAD_VALUE;
 	if(session.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
@@ -312,16 +323,17 @@ status_t freeRender(void* cookie)
 	auto* session=static_cast<Session*>(cookie);
 	if(session->team!=team_get_current_team_id()) return B_NOT_ALLOWED;
 	mutex_lock(&session->lock);
-	bool released=true;
+	const auto mediaResult=n150_media::MediaSession::release(session->media);
+	bool released=!session->media;
 	for(auto& slot:session->slots) released=(release(slot)==B_OK) && released;
 	mutex_unlock(&session->lock);
 	if(!released) return B_BUSY;
 	const auto result=session->service->reference ? session->service->reference(false):B_OK;
-	put_module(RENKU_N150_RENDER_SERVICE);
+	const auto unloaded=put_module(RENKU_N150_RENDER_SERVICE);
 	mutex_destroy(&session->lock);
 	free(session);
 	atomic_add(&sOpens,-1);
-	return result;
+	return mediaResult!=B_OK ? mediaResult : result!=B_OK ? result:unloaded;
 }
 
 status_t unsupportedRead(void*,off_t,void*,size_t* size) { *size=0; return B_NOT_SUPPORTED; }

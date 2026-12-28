@@ -30,7 +30,9 @@ public:
 		uint32_t target,width,height,count,bytes;
 		uint16_t idr,pps,poc;
 		uint8_t maxRefs,frameBits,pocBits;
-		int8_t chromaQp[2];
+		int8_t chromaQp[2],initQpMinus26;
+		uint8_t weightedBipred,pocSizeField;
+		bool weightedPred,deblockPresent;
 		bool cabac,transform8x8,constrained,noPrior,direct8x8;
 		uint8_t matrices[224]; // six raster 4x4 and two raster 8x8 lists
 		Slice slices[maxSlices];
@@ -191,13 +193,14 @@ private:
 	{
 		const unsigned seq=u32(620),pic=u32(632),pocType=(seq>>12)&3;
 		fFrame.frameBits=4+((seq>>8)&15);
-		fFrame.pocBits=pocType==2 ? 0 : 4+((seq>>14)&15);
+		fFrame.pocSizeField=(seq>>14)&15;
+		fFrame.pocBits=pocType==2 ? 0 : 4+fFrame.pocSizeField;
 		fFrame.maxRefs=fScratch[618];
 		if (u32(0)!=fFrame.target || u32(4) || (u32(8)&~8u) || u32(12)!=u32(16)
 			|| (u16(612)+1)*16!=fFrame.width || (u16(614)+1)*16!=fFrame.height
 			|| fScratch[616] || fScratch[617] || fFrame.maxRefs>16
 			|| (seq&0x3f)!=0x11 || (seq>>18) || (pocType!=0 && pocType!=2)
-			|| fFrame.frameBits>16 || fFrame.pocBits>16 || u32(624) || u16(636)
+			|| fFrame.frameBits>16 || fFrame.pocSizeField>12 || u32(624) || u16(636)
 			|| !between(s8(628),-26,25) || !between(s8(629),-26,25)
 			|| !between(s8(630),-12,12) || !between(s8(631),-12,12)
 			|| (pic>>11) || (pic&0x2a0) || !(pic&0x400) || (pic&12)==12)
@@ -212,7 +215,10 @@ private:
 		fFrame.constrained=pic&64;
 		fFrame.chromaQp[0]=s8(630);
 		fFrame.chromaQp[1]=s8(631);
-		fDeblockPresent=pic&256;
+		fFrame.weightedPred=pic&2;
+		fFrame.weightedBipred=(pic>>2)&3;
+		fFrame.initQpMinus26=s8(628);
+		fFrame.deblockPresent=pic&256;
 		fQp=26+s8(628);
 		return Result::Staged;
 	}
@@ -269,7 +275,7 @@ private:
 			|| fScratch[17] || u16(18) || fScratch[20] || !between(qp,0,51)
 			|| s.deblock>2 || !between(s.alpha,-6,6) || !between(s.beta,-6,6)
 			|| (s.deblock==1 && (s.alpha || s.beta))
-			|| (!fDeblockPresent && (s.deblock || s.alpha || s.beta)))
+			|| (!fFrame.deblockPresent && (s.deblock || s.alpha || s.beta)))
 			return Result::SliceFields;
 		if (!emptyRefs(28,64)) return Result::Reference;
 		s.qp=qp;
@@ -293,7 +299,7 @@ private:
 		if (idr>65535 || h.read(fFrame.pocBits)!=fFrame.poc) return Result::Bitstream;
 		const bool noPrior=h.read(1);
 		if (h.read(1) || h.se()!=s8(21)) return Result::Bitstream;
-		if (fDeblockPresent) {
+		if (fFrame.deblockPresent) {
 			if (h.ue()!=s.deblock) return Result::Bitstream;
 			if (s.deblock!=1 && (h.se()!=s.alpha || h.se()!=s.beta)) return Result::Bitstream;
 		}
@@ -313,7 +319,7 @@ private:
 	uint8_t* fArena;
 	size_t fCapacity;
 	Frame fFrame{};
-	bool fBound=false,fReady=false,fDeblockPresent=false;
+	bool fBound=false,fReady=false;
 	int fQp=0;
 	renku_vld_part fParts[2+2*maxSlices]{};
 	uint8_t fScratch[3128]{};

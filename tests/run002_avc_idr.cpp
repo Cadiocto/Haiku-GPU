@@ -2,7 +2,7 @@
 // Capture one FFmpeg VA parameter sequence at the private DSO's ioctl
 // boundary. The fixture rejects SUBMIT, produces no completion or pixels
 // and never opens a device. No actual provider or kernel caps are changed.
-#include "RenderAvcIdr.h"
+#include "RenderAvcMfx.h"
 #include <vector>
 #include <memory>
 #include "Run002VaDecoder.h"
@@ -39,6 +39,11 @@ static_assert(VASliceParameterBufferType==4 && VASliceDataBufferType==5);
 static renku_va_transport fixture{};
 static unsigned received,expectedSlices,total,negatives;
 static Queue::Binding binding{};
+
+#ifdef N150_INTEL_MFX
+#include "run002_avc_intel.inc"
+#endif
+void testSession(const renku_vld_control&,const Queue::Binding&,const n150_media::AvcMfx&);
 
 static void inspect(const renku_vld_control& q)
 {
@@ -144,6 +149,43 @@ static void inspect(const renku_vld_control& q)
 		bytes+=s.bytes;
 	}
 	assert(macroblocks==(binding.width/16)*(binding.height/16) && bytes==total);
+	n150_media::AvcMfx commands{};
+	assert(commands.encode(*queue));
+	const auto& pic=*reinterpret_cast<const Picture*>(parts[0].address);
+	const auto& img=commands.image;
+	assert(img[0]==0x71000013 && img[1]==macroblocks);
+	assert(img[2]==(pic.picture_width_in_mbs_minus1|(unsigned(pic.picture_height_in_mbs_minus1)<<16)));
+	assert(((img[3]>>16)&31)==(pic.chroma_qp_index_offset&31u));
+	assert(((img[3]>>24)&31)==(pic.second_chroma_qp_index_offset&31u));
+	assert(((img[4]>>7)&1)==pic.pic_fields.bits.entropy_coding_mode_flag);
+	assert((img[13]&255)==uint8_t(pic.pic_init_qp_minus26));
+	assert(((img[14]>>2)&3)==pic.seq_fields.bits.pic_order_cnt_type);
+	assert((img[14]>>24)==pic.seq_fields.bits.log2_max_pic_order_cnt_lsb_minus4);
+	const auto* iq=reinterpret_cast<const uint8_t*>(parts[1].address);
+	for (unsigned i=0,n=0;i<4;i++) {
+		const auto& m=commands.qm[i];
+		const unsigned size=i<2 ? 48 : 64;
+		assert(m[0]==0x70070010 && m[1]==i && !memcmp(m+2,iq+n,size));
+		if (i<2) for (unsigned j=14;j<18;++j) assert(!m[j]);
+		n+=size;
+	}
+	for (unsigned i=0,offset=0;i<frame->count;++i) {
+		const auto& s=*reinterpret_cast<const Slice*>(parts[2+2*i].address);
+		const auto& pair=commands.pairs[i];
+		const unsigned bits=pic.pic_fields.bits.entropy_coding_mode_flag ?
+			((s.slice_data_bit_offset+7u)/8)*8 : s.slice_data_bit_offset;
+		const bool last=i+1==frame->count;
+		assert(pair.slice[0]==0x71030009 && pair.slice[1]==2);
+		assert(((pair.slice[3]>>16)&63)==unsigned(26+pic.pic_init_qp_minus26+s.slice_qp_delta));
+		assert((pair.slice[4]&32767)==s.first_mb_in_slice && (pair.slice[6]>>19)==last);
+		assert(pair.bsd[0]==0x71280005 && pair.bsd[1]==s.slice_data_size && pair.bsd[2]==offset);
+		assert((pair.bsd[4]>>16)*8+(pair.bsd[4]&7)==bits && !!(pair.bsd[4]&8)==last);
+		offset+=s.slice_data_size;
+	}
+#ifdef N150_INTEL_MFX
+	checkIntel(parts,frame->count,commands);
+#endif
+	testSession(q,binding,commands);
 	first[0]^=128;
 	assert(queue->nal(0)[0]!=first[0]);
 	first[0]^=128;

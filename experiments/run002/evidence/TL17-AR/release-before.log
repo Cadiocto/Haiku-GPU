@@ -1,0 +1,4 @@
+ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+5bc2fa7e2a9ea2ee098585f9ecc175c5ee1dbcb0ca1bceb1ae1bc04fc1b6103c  clip.mkv
+idr: tests/run002_vld_session.cpp:112: status_t put_module(const char*): Assertion `!strcmp(name,RENKU_N150_VCS_IDR) && moduleRefs && !bound' failed.
+experiments/run002/media/test-avc-idr.sh: line 48:    63 Aborted                 ./idr clip.mkv "$slices"
