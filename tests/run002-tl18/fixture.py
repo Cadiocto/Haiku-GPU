@@ -189,3 +189,5 @@ s=splice(s,'if (b==0x22000 && (mode&0x100) && publications',
 			}
 			if (b==0x22000 && (mode&0x100) && publications && !peerWindow''')
 (out/'model.cpp').write_text(s)
+s=splice(s,'reg(0x913c)=1; reg(0x9140)=','reg(0x9134)=0; reg(0x9138)=1; reg(0x913c)=1; reg(0x9140)=')
+(out/'model.cpp').write_text(s)

@@ -59,7 +59,8 @@ sources=(
     "$base/"{FrameRing,VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsContext,GgttReservation,BcsPollingBinding}.cpp
 )
 if [[ ${N150_TEST_ENGINES:-0} == 1 ]]; then
-    sources+=("$base/kernel/NativeVcsEngine.cpp")
+    sources+=("$base/kernel/"{NativeVcsEngine,NativeRcsWindow,NativeRcsGgtt}.cpp
+        "$base/"{PinnedRcsMemory,rcs/RcsContext,rcs/RcsStage}.cpp)
 fi
 "${cxx[@]}" "$work/model.cpp" "$work/client.cpp" "$t/peer.cpp" "${sources[@]}" \
     "${extra[@]}" "$work"/{driver,dispatch}.o "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/test"

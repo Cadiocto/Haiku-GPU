@@ -623,11 +623,14 @@ bool NativeEnginePark::quiescent(unsigned i,bool stopped) const
 	const RingRegisters other{read(b+0x38),read(b+0x34),read(b+0x30),next.ringCtl};
 	bool submitted=i==0 && fRetired.epoch;
 #ifdef N150_DESKTOP_SESSION
-	submitted=submitted || (i==0 && fPause.retired.epoch) || (i==2 && fVideo.epoch);
+	submitted=submitted || (i==0 && fPause.retired.epoch) || (i==2 && fVideo.epoch)
+		|| (i==1 && fRender.epoch);
 #endif
 	if (!state.same(next) || !ring.same(other) || !state.inactive(submitted)
 		|| (stopped && !(state.miMode&kStop))) return false;
 #ifdef N150_DESKTOP_SESSION
+	if (i==1 && fRender.epoch)
+		return fRender.matches(fEpoch,[this](uint32_t r){return read(r);});
 	if (i==2 && fVideo.epoch) {
 		// EL_STATUS can retain an active-to-idle reason after the VD0
 		// context was evicted. Never infer that proof from a live ring.
@@ -784,6 +787,22 @@ bool NativeEnginePark::pause(const NativeScanoutInfo& scan,uint64_t epoch,
 	// BCS0 was running with STOP clear. Only our own STOP may release it.
 	return (fStop&1) && held(true);
 }
+bool NativeEnginePark::sampleRender(DmaRange bar,RenderPower& out)
+{
+	// ADL-N render forcewake is held by the BCS owner. The AUX page
+	// is only sampled through a read-only UC mapping under all STOPs.
+	if (!held(true) || !peersHeld(1) || fRender.epoch) return false;
+	if (!fAuxPage) {
+		if (!map(bar,0x4000,false)) return false;
+		fAuxPage=true;
+	}
+	const RenderPower observed{read(0x9134),read(0x9138),read(0x913c)};
+	if (!observed.valid() || observed.dss!=fFuse.geometryDss || read(0x4208)
+		|| !held(true) || read(0x4208) || read(0x9134)!=observed.eu
+		|| read(0x9138)!=observed.slices || read(0x913c)!=observed.dss) return false;
+	fRenderPower=out=observed;
+	return true;
+}
 bool NativeEnginePark::peersHeld(unsigned index) const
 {
 	if ((index!=1 && index!=2) || !fPause.retired.epoch || !fArmed
@@ -791,6 +810,8 @@ bool NativeEnginePark::peersHeld(unsigned index) const
 		|| (index==2 && !(fWake&4))) return false;
 	for (unsigned i=0;i<5;++i)
 		if (i!=index && (fPresent&(1u<<i)) && !quiescent(i,true)) return false;
+	if (fRenderPower.dss && (index!=1 || !fAuxPage || read(0x9134)!=fRenderPower.eu
+		|| read(0x9138)!=fRenderPower.slices || read(0x913c)!=fRenderPower.dss)) return false;
 	return safe() && ack(read(kEngines[index].ack),true);
 }
 volatile uint32_t* NativeEnginePark::peer(unsigned index)
@@ -803,7 +824,10 @@ volatile uint32_t* NativeEnginePark::peer(unsigned index)
 }
 bool NativeEnginePark::resume()
 {
-	if (!fPause.retired.epoch || !(fStop&1) || !held(true) || !finish()) return false;
+	if (!fPause.retired.epoch || !(fStop&1) || !held(true)
+		|| (fAuxPage && (read(0x4208) || !held(true) || read(0x4208))) || !finish()) return false;
+	fAuxPage=false;
+	fRenderPower={};
 	fPause={};
 	return true;
 }

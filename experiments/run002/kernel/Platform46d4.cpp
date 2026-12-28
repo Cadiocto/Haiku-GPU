@@ -837,12 +837,19 @@ bool peerHeld(uint64_t e,unsigned i)
 	MutexLocker guard(sLock);
 	return i && i==sPeer && canLend(e) && sPause.peersHeld(i);
 }
-bool resumePeer(uint64_t e,unsigned i,const n150_media::VcsParkReturn* proof)
+bool sampleRender(uint64_t e,RenderPower& out)
+{
+	MutexLocker guard(sLock);
+	return sPeer==1 && canLend(e) && sPause.sampleRender(sScan.bar0,out);
+}
+bool resumePeer(uint64_t e,unsigned i,const n150_media::VcsParkReturn* proof,const RcsParkReturn* render)
 {
 	MutexLocker guard(sLock);
 	if (!i || i!=sPeer || !canLend(e)) return false;
 	if (proof && (i!=2 || !sPause.rememberVcs(e,*proof))) return false;
-	if (sPause.resume() && canLend(e) && (!proof || sEngines.rememberVcs(e,*proof))) {
+	if (render && (i!=1 || !sPause.rememberRcs(e,*render))) return false;
+	if (sPause.resume() && canLend(e) && (!proof || sEngines.rememberVcs(e,*proof))
+		&& (!render || sEngines.rememberRcs(e,*render))) {
 		sPeer=0;
 		return true;
 	}
@@ -851,7 +858,7 @@ bool resumePeer(uint64_t e,unsigned i,const n150_media::VcsParkReturn* proof)
 	return false;
 }
 n150_peer_control sPeerControl={{RENKU_N150_PEER_CONTROL,0,reportOps},
-	pausePeer,peerHeld,resumePeer};
+	pausePeer,peerHeld,resumePeer,sampleRender};
 #endif
 n150_platform_report_info sReport={{RENKU_N150_PLATFORM_REPORT_V3,0,reportOps},diagnosticsV3};
 n150_platform_report_v4_info sReportV4={{RENKU_N150_PLATFORM_REPORT_V4,0,reportOps},diagnosticsV4};

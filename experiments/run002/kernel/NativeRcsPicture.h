@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_NATIVE_RCS_PICTURE_H
+#define RENKU_RUN002_NATIVE_RCS_PICTURE_H
+#ifdef N150_DESKTOP_RCS
+#include "NativeRcsDesktop.h"
+#include "NativeRcsPlatform.h"
+
+namespace n150_copy {
+// Take both samples under the same retained GT/render forcewake as the
+// engine and the PCI-qualified Topology46d4. Offsets in BAR0 are 0x9134,
+// 0x9138 and 0x913c. See Linux v6.6 i915/gt/intel_sseu.c
+// (gen12_sseu_info_init and intel_sseu_make_rpcs), intel_gt_regs.h,
+// intel_engine_regs.h. Each EU_DISABLE bit covers a pair of EUs.
+struct RcsFuseSample {
+	uint32_t euDisable,sliceEnable,geometryDss;
+};
+constexpr uint32_t kRcsSingleSlice=(1u<<31)|(1u<<18)|(1u<<12);
+inline bool nativeRcsProfile(const Topology46d4& topo,RcsFuseSample a,RcsFuseSample b,
+	bool restoreWaQualified,bool auxInvalidateQualified,RcsContextProfile& out)
+{
+	out={};
+	if (!restoreWaQualified || !auxInvalidateQualified || !topo.canStageRcs()
+		|| (topo.geometryDss&~63u) || a.geometryDss!=topo.geometryDss
+		|| b.geometryDss!=topo.geometryDss || a.euDisable!=b.euDisable
+		|| a.sliceEnable!=b.sliceEnable || (a.sliceEnable&255u)!=1
+		|| (a.euDisable&255u)==255u) return false;
+	// ADL Gen12.0 has slice power gating only. No SS/EU count override.
+	out={0x46d4,0x1e50,0x8039,0,true,true,true,true,true,kRcsSingleSlice};
+	return true;
+}
+
+namespace rcs_detail {
+// Check the *copied* image independently of the two ordered writes and
+// the CSB events. One linear edge through the sample centers admits two
+// fill conventions. All 24 ties must have the same coverage.
+inline bool matchesPicture(const uint32_t (&out)[1024])
+{
+	const auto diagonal=out[4*32+4];
+	if (diagonal!=kRcsColor && diagonal!=kRcsPoison) return false;
+	for (unsigned y=0;y<32;++y) {
+		for (unsigned x=0;x<32;++x) {
+			const auto want=y<4 || y>=28 || x<y || x>=28 ? kRcsPoison
+				: x==y ? diagonal:kRcsColor;
+			if (out[y*32+x]!=want) return false;
+		}
+	}
+	return true;
+}
+
+// Keep this instance in the resident owner. Never allocate its scratch
+// or the execlist on the kernel stack. Caller serializes the whole display
+// lease including cleanup. A failed return with retained()==true requires
+// preserving all pages, owner callbacks, GT power and the translation root.
+template<class Platform>
+class Picture {
+public:
+	Picture()=default;
+	Picture(const Picture&)=delete;
+	Picture& operator=(const Picture&)=delete;
+
+	bool retained() const { return fBusy || fPlatform.retained() || fRetained; }
+	// A mismatched picture can still have a proven hardware return.
+	// Propagate this separately before releasing STOP on any peer.
+	RcsParkReturn returned() const {
+		return retained() ? RcsParkReturn{}:fPlatform.returned();
+	}
+
+	status_t verify(NativeRcsBacking& b,const n150_rcs_grant& gate,
+		RcsRetainedOwner owner,const Topology46d4& topo,GgttSpan screen,
+		const GgttSpan* denied,size_t count,const RcsContextProfile& profile,
+		unsigned pat,int64_t until) {
+		Transaction lock(fBusy);
+		if (!lock.acquired || fTried) return B_BUSY;
+		if (!topo.canStageRcs() || (topo.geometryDss&~63u)
+			|| profile.device!=0x46d4 || profile.subsystemVendor!=0x1e50
+			|| profile.subsystemDevice!=0x8039 || profile.revision || !profile.graphics120
+			|| !profile.rcs0Primary || !profile.restoreWaQualified
+			|| !profile.auxInvalidateQualified || !profile.rpcsQualified
+			|| profile.rpcs!=kRcsSingleSlice) return B_NOT_SUPPORTED;
+		if (!ggttSpan(screen) || (!denied && count) || count>64 || pat>3
+			|| gate.version!=1 || gate.size!=sizeof(gate) || !gate.claim || !gate.holds
+			|| !gate.release || !gate.load || !gate.store || !gate.sync
+			|| !owner.cookie || !owner.regs || uintptr_t(owner.regs)%kGpuPage
+			|| !owner.held || !owner.enter || !owner.leave || !owner.clock || !owner.delay)
+			return B_BAD_VALUE;
+		for (size_t n=0;n<count;++n) if (!ggttSpan(denied[n])) return B_BAD_VALUE;
+		if (!b.releasable() || !owner.held(owner.cookie,topo.epoch)) return B_NOT_ALLOWED;
+		const auto at=owner.clock(owner.cookie);
+		if (at<=0 || at>=until) return B_BAD_VALUE;
+
+		fTried=true;
+		fEpoch=topo.epoch;
+		if (!fPlatform.open(owner,topo)) return fPlatform.retained() ? B_BUSY:B_NOT_ALLOWED;
+		fRetained=true;
+		// Private scene only. Each instance has one immutable ticket.
+		const auto seq=marker(fEpoch);
+		const auto nonce=marker(uint64_t(at)^fEpoch^0x32543628u);
+		using Result=NativeRcsDesktop::Result;
+		auto result=fDesktop.submit(b,gate,fPlatform.lease(),Platform::unbound,
+			screen,denied,count,profile,pat,{this,capture},{id,fEpoch,0,seq,nonce},0,until);
+		// Each poll checks both monotonic deadline and owner. Bound the
+		// loop separately for a stopped clock. In either timeout case
+		// a pending dispatch forbids close, unbind and memory reuse.
+		for (unsigned n=0;result==Result::Waiting && n<16384;++n) {
+			result=fDesktop.poll(fPixels);
+			if (result==Result::Waiting) owner.delay(owner.cookie,5);
+		}
+		const bool image=result==Result::Verified && matchesPicture(fPixels);
+		if (!fDesktop.close() || !fPlatform.finish() || !b.releasable()) return B_BUSY;
+		fRetained=false;
+		if (image) return B_OK;
+		return result==Result::Busy ? B_BUSY:result==Result::Rejected ? B_NOT_ALLOWED:B_BAD_DATA;
+	}
+private:
+	static uint32_t marker(uint64_t a) {
+		const auto word=uint32_t(a^(a>>32));
+		return word==0 || word==UINT32_MAX ? 1:word;
+	}
+	static bool capture(void* p,uint64_t handle,uint64_t serial,uint32_t offset,
+		uint32_t (&out)[12]) {
+		auto& q=*static_cast<Picture*>(p);
+		if (!q.fBusy || !q.fRetained || handle!=id || !serial || serial!=q.fEpoch || offset)
+			return false;
+		// (-.75,-.75), (.75,-.75), (.75,.75); Z=.5, W=1. No kernel FP.
+		constexpr uint32_t vertices[]{
+			0xbf400000,0xbf400000,0x3f000000,0x3f800000,
+			0x3f400000,0xbf400000,0x3f000000,0x3f800000,
+			0x3f400000,0x3f400000,0x3f000000,0x3f800000};
+		__builtin_memcpy(out,vertices,sizeof(out));
+		return true;
+	}
+	static constexpr uint64_t id=0x4e313530;
+	Platform fPlatform;
+	NativeRcsDesktop fDesktop;
+	uint32_t fPixels[1024]{};
+	uint64_t fEpoch=0;
+	bool fBusy=false,fTried=false,fRetained=false;
+};
+}
+class NativeRcsPicture final : public rcs_detail::Picture<NativeRcsPlatform> {};
+}
+#endif
+#endif

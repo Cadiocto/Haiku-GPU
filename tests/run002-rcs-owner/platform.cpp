@@ -67,7 +67,7 @@ void retired(unsigned ctl) {
 	regs[0x34/4]=regs[0x30/4]=24;
 	regs[0x3c/4]=ctl;
 }
-bool transaction(Platform& q,bool afterLoad,unsigned ctl) {
+bool transaction(Platform& q,bool afterLoad,unsigned ctl,uint32_t status=1) {
 	const auto l=q.lease();
 	assert(l.cookie && l.regs==regs && l.select && l.exclusive(l.cookie,epoch)
 		&& !l.exclusive(l.cookie,epoch+1) && !l.enter(l.cookie,epoch));
@@ -77,6 +77,7 @@ bool transaction(Platform& q,bool afterLoad,unsigned ctl) {
 	assert(l.enter(l.cookie,epoch) && !l.enter(l.cookie,epoch) && l.leave(l.cookie,epoch));
 	if (afterLoad) {
 		retired(ctl);
+		regs[0x234/4]=status;
 		if (!l.park(l.cookie,epoch)) return false;
 		assert(!l.park(l.cookie,epoch) && regs[0x9c/4]==0x300);
 		// In the real path this is done by RcsExeclist::detach after
@@ -84,6 +85,7 @@ bool transaction(Platform& q,bool afterLoad,unsigned ctl) {
 		regs[0x514/4]=regs[0x510/4]=0;
 	}
 	if (!l.unbind(l.cookie,epoch)) return false;
+	assert(!q.returned().epoch);
 	assert(!l.select(l.cookie,ticket) && Platform::unbound(l.cookie,epoch));
 	return q.finish() && !q.retained() && !q.failed();
 }
@@ -123,12 +125,31 @@ int main() {
 		assert(transaction(q,kind!=0,kind==2) && !pins && writes==(kind==0?4u:kind==1?8u:9u));
 		assert(!memcmp(before,regs,sizeof(regs)));
 	}
+	for (unsigned status:{1u,0x8001u}) {
+		start();
+		Platform q;
+		assert(q.open(owner,topo) && transaction(q,true,1,status));
+		const auto proof=q.returned();
+		const auto read=[](uint32_t offset) {
+			assert(offset>=0x2000 && offset<0x3000);
+			return regs[(offset-0x2000)/4];
+		};
+		assert(proof.status==status && !proof.valid(epoch+1) && proof.matches(epoch,read));
+		regs[0x9c/4]^=0x100;
+		assert(proof.matches(epoch,read));
+		for (unsigned reg:{0x80u,0x98u,0x9cu,0x29cu,0x234u,0x218u,0xd0u,0xb0u,0xb8u,
+			0x38u,0x34u,0x30u,0x3cu,0x3a0u,0x510u,0x54cu}) {
+			regs[reg/4]^=1;
+			assert(!proof.matches(epoch,read));
+			regs[reg/4]^=1;
+		}
+	}
 	for (unsigned n=1;n<=9;++n) {
 		start();
 		Platform q;
 		failStore=n;
 		assert(q.open(owner,topo) && !transaction(q,true,1) && q.failed() && q.retained());
-		assert(writes==n && !q.finish() && !pins && !q.lease().cookie);
+		assert(writes==n && !q.finish() && !pins && !q.lease().cookie && !q.returned().epoch);
 	}
 	for (unsigned n=0;n<6;++n) {
 		start();
@@ -156,5 +177,5 @@ int main() {
 			assert(!l.park(l.cookie,epoch) && writes==2 && !q.finish());
 		}
 	}
-	puts("PASS RCS0 UC owner, 15 cold refusals, 3 exact returns, 9 interrupted stores, 6 guard failures, 3 timestamp trials, RAM only GPU=NOT_RUN");
+	puts("PASS RCS0 UC owner, 15 cold refusals, 3 exact returns, 9 interrupted stores, 6 guard failures, 3 timestamp trials, 2 park returns and 32 drifts, RAM only GPU=NOT_RUN");
 }

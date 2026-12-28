@@ -3,6 +3,7 @@
 // All kernel services and registers are host RAM. Never fake a CSB event.
 #include "NativeRcsDesktop.h"
 #include "NativeRcsPlatform.h"
+#include "NativeRcsPicture.h"
 #include <cassert>
 #include <initializer_list>
 #include <cstdio>
@@ -190,7 +191,70 @@ void exerciseDesktop(n150_rcs_grant& gate,const n150_va_ticket&,uint64_t* cpu,co
 		_exit(0);
 	}
 	assert(waitpid(integrated,&status,0)==integrated && WIFEXITED(status) && !WEXITSTATUS(status));
+	// Check the independent classifier using host buffers only. No
+	// receipt, HWSP record or DMA output is manufactured in this test.
+	for (const auto tie:{kRcsColor,kRcsPoison}) {
+		uint32_t out[1024]{};
+		for (unsigned i=0;i<1024;++i) {
+			const auto x=i%32,y=i/32;
+			out[i]=x>=4 && x<28 && y>=4 && y<28 && x>=y
+				? (x==y ? tie:kRcsColor):kRcsPoison;
+		}
+		assert(rcs_detail::matchesPicture(out));
+		for (auto& pixel:out) {
+			pixel^=kRcsPoison^kRcsColor;
+			assert(!rcs_detail::matchesPicture(out));
+			pixel^=kRcsPoison^kRcsColor;
+		}
+	}
+	for (bool remap:{true,false}) {
+		const auto scene=fork();
+		assert(scene>=0);
+		if (!scene) {
+			regs[0x29c/4]=8;
+			regs[0x9c/4]=0x300;
+			regs[0x234/4]=1;
+			static rcs_detail::Picture<rcs_detail::Platform<RamRegisters>> picture;
+			RcsRetainedOwner resident{&maps,regs,exclusive,
+				[](void*,uint64_t e,bool){ assert(e==epoch && !pin); return pin=true; },
+				[](void*,uint64_t e,bool){ assert(e==epoch && pin); pin=false; return true; },
+				[](void*){ return elapsed; },[](void*,unsigned d){ assert(!pin); elapsed+=d; }};
+			auto qualified=profile;
+			const auto attempt=[&]() {
+				return picture.verify(backing,gate,resident,{epoch,3,1,1},
+					{0,4800*1920},nullptr,0,qualified,3,200);
+			};
+			qualified.rpcsQualified=false;
+			assert(attempt()==B_NOT_SUPPORTED && !picture.retained() && !regs[0x550/4]);
+			qualified=profile;
+			assert(attempt()==B_NOT_SUPPORTED && !picture.retained() && !regs[0x550/4]);
+			const Topology46d4 topo{epoch,3,1,1};
+			const RcsFuseSample sample{0x18,1,3};
+			for (auto bad:{RcsFuseSample{255,1,3},RcsFuseSample{0x18,0,3},
+				RcsFuseSample{0x18,2,3},RcsFuseSample{0x18,1,7}}) {
+				assert(!nativeRcsProfile(topo,bad,bad,true,true,qualified));
+				assert(!nativeRcsProfile(topo,sample,bad,true,true,qualified));
+				assert(!qualified.rpcsQualified);
+			}
+			assert(!nativeRcsProfile(topo,sample,sample,true,false,qualified));
+			assert(!nativeRcsProfile(topo,sample,sample,false,true,qualified));
+			assert(nativeRcsProfile(topo,sample,sample,true,true,qualified));
+			assert(qualified.rpcs==0x80041000);
+			mutate=remap;
+			if (remap) {
+				assert(attempt()==B_NOT_ALLOWED && !picture.retained() && !regs[0x550/4]);
+				assert(backing.releasable() && !memcmp(cpu,before,4096));
+			} else {
+				assert(attempt()==B_BUSY && picture.retained() && regs[0x550/4]==1);
+				assert(!backing.releasable() && backing.discard()==B_BUSY && elapsed==200);
+				assert(table[278]==(bus|1) && regs[0x80/4]==8*kLeaseWindow+278*kGpuPage);
+			}
+			assert(!pin && attempt()==B_BUSY);
+			_exit(0);
+		}
+		assert(waitpid(scene,&status,0)==scene && WIFEXITED(status) && !WEXITSTATUS(status));
+	}
 	active=false;
 	assert(backing.discard()==B_OK && !allocated && desktop.close());
-	puts("PASS desktop RCS 34 pinned pages, 7+18 PTE, 1 remap refusal, 4 partial bind returns, 2 RAM LOAD timeouts retained including UC platform, GPU=NOT_RUN");
+	puts("PASS desktop RCS 34 pinned pages, 7+18 PTE, 1 remap refusal, 4 partial bind returns, 3 RAM LOAD timeouts retained including one-shot picture, 2048 host classifier negatives, GPU=NOT_RUN");
 }

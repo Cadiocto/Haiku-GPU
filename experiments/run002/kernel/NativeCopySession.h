@@ -121,6 +121,18 @@ public:
 	bool topology(Topology46d4& out) { return fTopology.read(out); }
 	bool resident() const { return fActive; }
 #ifdef N150_DESKTOP_SESSION
+#ifdef N150_DESKTOP_RCS
+	bool renderLimits(uint64_t e,GgttSpan (&denied)[4],unsigned& pat) {
+		if (!peerPower(e) || !fCache.privatePat(e,pat) || pat>3 || !fMmio.fBetween)
+			return false;
+		const auto& p=fMmio.fPlan;
+		denied[0]=p.ring;
+		denied[1]=p.hwsp;
+		denied[2]=p.evidence;
+		denied[3]=p.context;
+		return peerPower(e);
+	}
+#endif
 	bool peerPower(uint64_t e) { return fReady && !fClientClosed && e==fEpoch && live(e); }
 	bool receipt(uint64_t e,BcsPause& out) {
 		auto& m=fMmio;

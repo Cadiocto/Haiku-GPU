@@ -40,7 +40,7 @@ flags+=(-Iheaders/private/kernel -I"$root/tests/run002-vtd-native"
 extra=()
 if [[ ${2:-} == --desktop ]]; then
     flags+=(-DB_FILE_ERROR=-50)
-    for name in NativeFrameArena FrameRing NativeVcsEngine NativeTranslatedDma CopyJob NativeCopySession NativeCopyController CandidateEngineOwner PinnedCopyMemory; do
+    for name in NativeFrameArena FrameRing NativeVcsEngine NativeRcsWindow NativeRcsGgtt PinnedRcsMemory RcsContext RcsStage NativeTranslatedDma CopyJob NativeCopySession NativeCopyController CandidateEngineOwner PinnedCopyMemory; do
         "$cxx" "${flags[@]}" -Wframe-larger-than=4096 -fstack-usage -c "$mod/$name.cpp" -o "$name.o"
         extra+=("$name.o")
     done

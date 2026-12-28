@@ -47,6 +47,13 @@ def desktop_stage(tree, target, entries, checked):
         extra[path] = define + path.read_text()
     entries['Jamfile'] = replace_once(entries['Jamfile'], '\tNativeRenderService.cpp\n',
         '\tNativeRenderService.cpp\n\tNativeFrameArena.cpp\n\tFrameRing.cpp\n\tNativeVcsEngine.cpp\n')
+    # Stage only the fixed offscreen image and the owner-backed window.
+    for name in ['RcsContext','RcsStage']:
+        body=(BASE/'rcs'/(name+'.cpp')).read_text()
+        entries[name+'.cpp']=body.replace('#include "Rcs', '#include "rcs/Rcs')
+    entries['Jamfile']=replace_once(entries['Jamfile'], '\tNativeVcsEngine.cpp\n',
+        '\tNativeVcsEngine.cpp\n\tNativeRcsWindow.cpp\n\tNativeRcsGgtt.cpp\n'
+        '\tPinnedRcsMemory.cpp\n\tRcsContext.cpp\n\tRcsStage.cpp\n')
     # The M2 report stays readable. There is deliberately no registered
     # boot exerciser able to acquire the desktop's engine on another path.
     entries['Run002Module.cpp'] = ('#include "NativeVcsEngine.h"\n' +
@@ -94,16 +101,18 @@ def stage(tree, manifest, desktop=False):
     }
     # Only these nested headers may be staged below the otherwise flat
     # module. Preserve their directory so that ../ resolves in the module.
-    nested = {'rcs/RcsContext.h','rcs/RcsStage.h','rcs/IrisReceipts.h'}
+    nested = {'rcs/RcsContext.h','rcs/RcsStage.h','rcs/IrisReceipts.h','rcs/RcsDrawGenerated.h'}
     checked = set()
     pending = ['NativeRenderDriver.cpp', 'NativeRenderService.cpp',
                'LiveRender.h', 'LiveRender.inc']
     if desktop:
         pending = ['NativeRenderDriver.cpp','NativeRenderService.cpp','NativeFrameArena.cpp',
-                   'NativeVcsEngine.cpp','FrameRing.cpp']
+                   'NativeVcsEngine.cpp','FrameRing.cpp','NativeRcsWindow.cpp','NativeRcsGgtt.cpp',
+                   'PinnedRcsMemory.cpp','rcs/RcsDrawGenerated.h']
         if (target/'rcs').exists() or (target/'rcs').is_symlink():
             raise ValueError('unexpected RCS stage')
-        shared.update({'MapPinnedPages.h','BcsCsb.h','GgttPlan.h'})
+        shared.update({'MapPinnedPages.h','BcsCsb.h','GgttPlan.h','BcsDeviceState.h',
+                       'GgttReservation.h','EngineTopology46d4.h','TransitionClock.h'})
         shared.update({'NativeCache.h','PrivatePpgtt.h','NativeTranslatedDma.h','VtdPredecessor.h',
                        'NativeVtdImage.h','PinnedCopyMemory.h','BcsRing.h','LargeBlt.h','VtdMapPlan.h'})
     while pending:
@@ -164,7 +173,7 @@ def stage(tree, manifest, desktop=False):
         for file in [package, *sorted(extra), *(target/name for name in sorted(entries.keys() | checked))]:
             print(hashlib.sha256(file.read_bytes()).hexdigest(), file.relative_to(tree), sep='  ', file=out)
     if desktop:
-        print('LIVE_RENDER=desktop owner v8, service v5, frame ABI v1, VCS unbound, GPU=NOT_RUN')
+        print('LIVE_RENDER=desktop owner v8, service v5, frame ABI v1, explicit RCS/VCS checks, GPU=NOT_RUN')
         return
     print('LIVE_RENDER=single boot owner, service v3, exclusive M2, desktop CPU fallback')
 

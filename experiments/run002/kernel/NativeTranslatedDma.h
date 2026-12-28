@@ -76,6 +76,11 @@ public:
 		return frameSnapshot(e) && fFrames.fVcs.domain(this,e) ? &fFrames.fVcs:nullptr;
 	}
 #endif
+#ifdef N150_DESKTOP_RCS
+	NativeRcsBacking* rcs(uint64_t e) {
+		return frameSnapshot(e) && fFrames.fRcs.releasable() ? &fFrames.fRcs:nullptr;
+	}
+#endif
 	// Only the serialized desktop session may borrow this CPU allocation.
 	// The former reference becomes the output after rearm.
 	void* frameSnapshot(uint64_t e,bool output=false) {

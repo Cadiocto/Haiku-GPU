@@ -98,6 +98,12 @@ if [[ ${TL17_JOINED:-0} == 1 ]]; then
     fi
     require_string n150_offscreen_review 'N150 CPU frame verification'
     require_string n150_offscreen_review 'generic/n150_offscreen_review/vcs_avc_idr/v1'
+    for marker in 'N150_RCS_DRAW rc=' 'N150_VCS_IDR rc=' 'renku/n150/rcs-grant/v1' 'renku/n150/vcs-grant/v1'; do
+      require_string n150_offscreen_review "$marker"
+    done
+    for target in n150_offscreen_review n150_platform_46d4_contract; do
+      require_string "$target" 'generic/n150_platform_46d4_contract/peer/v1'
+    done
     require_string intel_extreme_n150_candidate 'desktop_start'
     require_string intel_extreme_n150_candidate 'desktop_bind'
   else
@@ -109,7 +115,11 @@ if [[ ${TL17_JOINED:-0} == 1 ]]; then
   for symbol in api_version init_hardware init_driver uninit_driver publish_devices find_device; do
     require_symbol n150_render "$symbol"
   done
-  if grep -Eq 'render_service/v[012]|misc/n150_render|RcsStage|Run002Rcs' "$OUT/n150_offscreen_review.strings"; then
+  if [[ ${N150_CHECK_DESKTOP:-0} != 1 ]] && grep -Eq 'RcsStage|/peer/v1|N150_RCS_DRAW|N150_VCS_IDR' "$OUT/n150_offscreen_review.strings"; then
+    echo 'desktop-only engine in diagnostic profile' >&2
+    exit 1
+  fi
+  if grep -Eq 'render_service/v[012]|misc/n150_render|Run002Rcs' "$OUT/n150_offscreen_review.strings"; then
     echo 'mixed or stale joined service payload' >&2
     exit 1
   fi

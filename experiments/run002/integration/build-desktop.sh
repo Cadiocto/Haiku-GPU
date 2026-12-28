@@ -53,7 +53,7 @@ cd generated.x86_64
 targets=(intel_extreme_n150_candidate n150_display_owner n150_platform_46d4_contract
     n150_offscreen_review '<driver>n150_render' app_server n150_desktop_run)
 jam -n "${targets[@]}" >desktop-units.log 2>&1 || { tail -100 desktop-units.log; exit 1; }
-for unit in N150DesktopRun N150FrameClient NativeFrameArena FrameRing NativeVcsEngine NativeRenderDriver NativeRenderService; do
+for unit in N150DesktopRun N150FrameClient NativeFrameArena FrameRing NativeVcsEngine RcsContext RcsStage NativeRcsGgtt PinnedRcsMemory NativeRcsWindow NativeRenderDriver NativeRenderService; do
     grep -Fq "$unit.cpp" desktop-units.log || { echo "missing unit $unit"; exit 1; }
 done
 jam -j4 "${targets[@]}"
@@ -82,6 +82,12 @@ done
 for name in n150_offscreen_review n150_render intel_extreme_n150_candidate; do
     grep -aFq 'generic/n150_offscreen_review/render_service/v5' "$out/$name"
     if grep -aFq 'generic/n150_offscreen_review/render_service/v3' "$out/$name"; then exit 1; fi
+done
+for marker in 'N150_RCS_DRAW rc=' 'N150_VCS_IDR rc=' 'renku/n150/rcs-grant/v1' 'renku/n150/vcs-grant/v1'; do
+    grep -aFq "$marker" "$out/n150_offscreen_review"
+done
+for name in n150_offscreen_review n150_platform_46d4_contract; do
+    grep -aFq 'generic/n150_platform_46d4_contract/peer/v1' "$out/$name"
 done
 grep -aFq 'N150 CPU frame verification' "$out/n150_offscreen_review"
 grep -aFq 'renku/n150/scanout-gate/v4' "$out/n150_display_owner"

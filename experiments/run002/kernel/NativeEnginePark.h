@@ -7,6 +7,7 @@
 #include "NativeScanout.h"
 #ifdef N150_DESKTOP_SESSION
 #include "NativeVcsParkLease.h"
+#include "NativeRcsParkLease.h"
 #endif
 #include "TransitionClock.h"
 namespace n150_copy {
@@ -24,6 +25,12 @@ public:
 	volatile uint32_t* peer(unsigned index);
 	bool peersHeld(unsigned index) const;
 	bool resume();
+	bool sampleRender(DmaRange,RenderPower&);
+	bool rememberRcs(uint64_t e,const RcsParkReturn& proof) {
+		if (!proof.valid(e) || fRender.epoch || (fEpoch && e!=fEpoch)) return false;
+		fRender=proof;
+		return true;
+	}
 	bool rememberVcs(uint64_t e,const n150_media::VcsParkReturn& proof) {
 		if (!proof.valid(e) || fVideo.epoch || (fEpoch && e!=fEpoch)) return false;
 		fVideo=proof;
@@ -50,6 +57,9 @@ private:
 #ifdef N150_DESKTOP_SESSION
 	BcsPause fPause{};
 	n150_media::VcsParkReturn fVideo{};
+	RcsParkReturn fRender{};
+	RenderPower fRenderPower{};
+	bool fAuxPage=false;
 #endif
 	TransitionClock fClock{};
 	unsigned fCount=0;

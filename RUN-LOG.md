@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-Y · Однократная сцена RCS0 через активный дисплей
+
+Вложенная операция unbound ранее переключала Work в Restore и прерывала собственную проверку. Сохраняем Work на весь интервал. ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-rcs-owner/check.sh и с N150_TEST_ENGINES=1 N150_OS_PARTS=$H/os-parts bash tests/run002-tl18/check.sh rc=0. N150_CHECK_DESKTOP=1 live-inputs.py, Bash и YAML rc=0. Добавлены цели только desktop, проверки ELF и dry-run. №125 52365861034 ещё на checkout, состав 9e6e5df4.
+
+База [c4d72e5c](https://github.com/Cadiocto/Haiku-GPU/commit/c4d72e5cb3b573d1bd9ff349ee90a5c44dff737e), дерево `a86dc4db1a2a79157005ddb7a4514f1fce41ea21`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-X · BView и измеритель app_server
 
 bash tests/run002-tl18-desktop/check.sh $H/os-parts, N150_OS_PARTS=$H/os-parts N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh, ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-tl18-desktop/check-run.sh $H/os-parts rc=0. Ветвь без явного цвета раньше пропускала BCS. Оба поворота, 4 сеанса по 16 кадров. Сборка №125 без этих изменений.

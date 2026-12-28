@@ -9,6 +9,7 @@ namespace n150_media { struct VcsParkReturn; }
 struct n150_peer_control;
 #endif
 namespace n150_copy {
+struct RcsParkReturn;
 const GgttProvider* windowProvider(const NativeCopyAuthority&);
 // The separately booted candidate may construct one resident instance
 // after platform qualification, never one owner per file descriptor.
@@ -25,18 +26,26 @@ public:
 	// Serialized by the service with all BCS submissions and shutdown.
 	volatile uint32_t* pausePeer(uint64_t,unsigned);
 	bool peerHeld(uint64_t,unsigned);
-	bool resumePeer(uint64_t,unsigned,const n150_media::VcsParkReturn* proof=nullptr);
+	bool resumePeer(uint64_t,unsigned,const n150_media::VcsParkReturn* proof=nullptr,
+		const RcsParkReturn* renderStatus=nullptr);
+#ifdef N150_DESKTOP_RCS
+	bool renderPower(uint64_t,RenderPower&);
+	NativeRcsBacking* render(uint64_t e,GgttSpan& screen,GgttSpan (&denied)[4],unsigned& pat) {
+		return peerHeld(e,1) && fIdentity.scanoutStillHeld(e,&screen)
+			&& fSession.renderLimits(e,denied,pat) ? fTranslated.rcs(e):nullptr;
+	}
+#endif
 #ifdef N150_DESKTOP_VCS
 	n150_media::NativeVcsBacking* video(uint64_t e) {
 		return peerHeld(e,2) ? fTranslated.vcs(e):nullptr;
 	}
 #endif
 	void* peerDomain() { return &fTranslated; }
-	bool pinPeer(uint64_t e,unsigned i,bool recovery=false) {
-		return peerHeld(e,i) && fTranslated.enter(e,recovery);
+	bool pinPeer(uint64_t e,unsigned i) {
+		return peerHeld(e,i) && fTranslated.enter(e,false);
 	}
-	bool unpinPeer(uint64_t e,unsigned i,bool recovery=false) {
-		return i && fPeer==i && fTranslated.leave(e,recovery) && peerHeld(e,i);
+	bool unpinPeer(uint64_t e,unsigned i) {
+		return i && fPeer==i && fTranslated.leave(e,false) && peerHeld(e,i);
 	}
 	bool paused() const { return fPeer!=0; }
 	uint64_t present(uint64_t serial) {

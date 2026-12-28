@@ -3,6 +3,7 @@
 #define RENKU_RUN002_NATIVE_RCS_PLATFORM_H
 
 #include "NativeRcsWindow.h"
+#include "NativeRcsParkLease.h"
 #include "BcsDeviceState.h"
 #include "BcsCsb.h"
 #include "TransitionClock.h"
@@ -71,6 +72,10 @@ public:
 	}
 	bool retained() const { return fOpen || fLost || fPin || fSelected; }
 	bool failed() const { return fLost; }
+	RcsParkReturn returned() const {
+		if (retained() || !fRetiredStatus || fStatus!=fRetiredStatus) return {};
+		return {fEpoch,fRetiredStatus,fGraphics,fMi,fMask,fIrq};
+	}
 
 	// i915_gem_read_render_timestamp() asks for 0x2358|1 on Gen12.
 	// Keep the BAR offset private. The timestamp is never a completion.

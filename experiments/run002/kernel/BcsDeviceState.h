@@ -234,6 +234,12 @@ static_assert(sizeof(BcsReturn)==64);
 #ifdef N150_DESKTOP_SESSION
 // Kept entirely in the kernel. A submitted but not yet retired BCS0,
 // or a stale MMIO snapshot, cannot be used to admit another engine.
+struct RenderPower {
+	uint32_t eu,slices,dss;
+	bool valid() const {
+		return (eu&255)!=255 && (slices&255)==1 && dss && !(dss&~63u);
+	}
+};
 struct BcsPause {
 	BcsReturn retired{};
 	uint32_t hws=0, mask=0, irq=0, cursor=0, sq[16]{};

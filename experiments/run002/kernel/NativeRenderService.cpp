@@ -197,6 +197,9 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 #ifdef N150_DESKTOP_VCS
 		if (q.operation==N150_FRAME_VCS_IDR) rc=sPeerSession.video(*sOwner,sEpoch,serial);
 #endif
+#ifdef N150_DESKTOP_RCS
+		if (q.operation==N150_FRAME_RCS_DRAW) rc=sPeerSession.draw(*sOwner,sEpoch);
+#endif
 		if (sOwner->paused()) {
 			sQuarantined=true;
 			sLastStatus=B_BUSY;

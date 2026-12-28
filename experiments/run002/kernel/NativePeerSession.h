@@ -3,6 +3,9 @@
 #define RENKU_RUN002_NATIVE_PEER_SESSION_H
 #include "CandidateEngineOwner.h"
 #include <boot_item.h>
+#ifdef N150_DESKTOP_RCS
+#include "NativeRcsPicture.h"
+#endif
 #ifdef N150_DESKTOP_VCS
 #include "NativeVcsPark.h"
 #include "NativeVcsPicture.h"
@@ -14,6 +17,63 @@ namespace n150_copy {
 // identity from the client. A failed return leaves the owner pinned.
 class NativePeerSession {
 public:
+#ifdef N150_DESKTOP_RCS
+	// Recovery inside this peer interval may finish under the active
+	// Work pin only. Switching to VT-d Restore would invalidate canLend
+	// before unbound() can recheck ownership. A lost pin stays pinned.
+	static RcsRetainedOwner retainedRender(CandidateEngineOwner& owner,volatile uint32_t* page) {
+		return {&owner,page,
+			[](void* c,uint64_t e){ return self(c).peerHeld(e,1); },
+			[](void* c,uint64_t e,bool){ return self(c).pinPeer(e,1); },
+			[](void* c,uint64_t e,bool){ return self(c).unpinPeer(e,1); },
+			[](void*) -> int64_t { return system_time(); },
+			[](void*,unsigned us){ snooze(us); }};
+	}
+	status_t draw(CandidateEngineOwner& owner,uint64_t epoch) {
+		if (!epoch || fRenderTried || owner.paused()) return B_NOT_ALLOWED;
+		size_t bytes=0;
+		const auto* item=get_boot_item(RENKU_RCS_GRANT_ITEM,&bytes);
+		if (!item || bytes!=sizeof(n150_rcs_grant)) return B_NOT_SUPPORTED;
+		n150_rcs_grant gate{};
+		memcpy(&gate,item,sizeof(gate));
+		if (gate.version!=1 || gate.size!=sizeof(gate) || !gate.claim || !gate.holds
+			|| !gate.load || !gate.store || !gate.sync || !gate.release) return B_BAD_DATA;
+		Topology46d4 topo{};
+		if (!owner.topology(topo) || topo.epoch!=epoch || !topo.canStageRcs())
+			return B_NOT_SUPPORTED;
+		fRenderTried=true;
+		auto* page=owner.pausePeer(epoch,1);
+		if (!page) return B_NOT_ALLOWED;
+		const auto lease=retainedRender(owner,page);
+		unsigned pat=4;
+		GgttSpan screen{},denied[4]{};
+		RenderPower a{},b{};
+		RcsContextProfile profile{};
+		auto* backing=owner.render(epoch,screen,denied,pat);
+		// 46D4 Gen12.0 only. RcsContext constructs the timestamp, command
+		// buffer and scratch restore sequence and validates every word
+		// before LOAD. Both power samples require idle CCS_AUX_INV.
+		const bool wa=backing && pat==3 && page[0x29c/4]!=UINT32_MAX
+			&& (page[0x29c/4]&8) && page[0x234/4]==1 && (page[0x9c/4]&0x300)==0x300;
+		const bool aux=wa && owner.renderPower(epoch,a) && owner.renderPower(epoch,b);
+		status_t rc=B_NOT_SUPPORTED;
+		if (aux && nativeRcsProfile(topo,{a.eu,a.slices,a.dss},{b.eu,b.slices,b.dss},
+			wa,aux,profile)) {
+			const auto at=system_time();
+			if (at>0 && at<INT64_MAX-350000)
+				rc=fRender.verify(*backing,gate,lease,topo,screen,denied,4,profile,pat,at+350000);
+		}
+		const auto proof=fRender.returned();
+		const bool returned=!fRender.retained()
+			&& owner.resumePeer(epoch,1,nullptr,proof.epoch ? &proof:nullptr);
+#ifdef __HAIKU__
+		dprintf("N150_RCS_DRAW rc=%ld loaded=%u pixels=%u returned=%u\n",
+			long(rc),unsigned(proof.valid(epoch)),unsigned(rc==B_OK ? 1024:0),unsigned(returned));
+#endif
+		if (!returned) return B_BUSY;
+		return rc!=B_OK ? rc:proof.valid(epoch) ? B_OK:B_BAD_DATA;
+	}
+#endif
 #ifdef N150_DESKTOP_VCS
 	status_t video(CandidateEngineOwner& owner,uint64_t epoch,uint32_t serial) {
 		if (!serial || !epoch || fVideoTried || owner.paused()) return B_NOT_ALLOWED;
@@ -52,6 +112,10 @@ public:
 	}
 #endif
 private:
+#ifdef N150_DESKTOP_RCS
+	bool fRenderTried=false;
+	NativeRcsPicture fRender;
+#endif
 	static CandidateEngineOwner& self(void* p) { return *static_cast<CandidateEngineOwner*>(p); }
 #ifdef N150_DESKTOP_VCS
 	bool fVideoTried=false;
