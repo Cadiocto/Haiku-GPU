@@ -319,3 +319,28 @@ exercised with a separate worker in the desktop fixture. The compositor
 does not yet schedule that worker in RenkuOS. Cold population of a unique
 1919×1199 image still needs 1124 LOADs. A physical multi-page GPU
 allocation, panel timing and a visible target test remain outstanding.
+
+## TL17-AQ. Live drawing call and bounded transfers
+
+This revision supersedes the earlier large-scroll behavior above.
+The staged AccelerantHWInterface calls prepareScroll and advanceScroll
+for clipped moving stripes wider than 64 pixels or taller than 32 pixels
+that fit in 2048 pixels. The caller still holds the overlay lock.
+The public preparation default rejects larger transfers before allocation.
+Only an explicit ScrollMode::Exhaustive opts into the diagnostic worker.
+Private images are allocated on demand, each 8192 bytes in bounded mode.
+A missed reply cancels the private ticket, leaves the logical bitmap
+unchanged and allows one stock copy. No device retry is issued.
+
+The first large desktop Copy now uses the same counted CPU move as on an
+already open queue. It needs no readiness probe, scan or full snapshot.
+Full-width moves in packed storage use one memmove. Padded and diagonal
+moves retain overlap-safe row order. A terminal device failure still
+returns the next large call to stock. The separate BitmapDrawingEngine
+adapter declines both Copy and Fill above 16 rectangular tiles before
+opening any device, even when the owner is ready.
+
+Telemetry adds committed prepared scrolls, exact CPU cache hits in pixels,
+direct CPU scroll pixels and discarded tickets. CPU work outside the queue
+is excluded. Neither rotation nor direct large moves use a GPU frame
+mapping. See [measurements and limitations](../evidence/TL17-AQ/README-RU.md).

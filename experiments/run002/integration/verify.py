@@ -61,8 +61,13 @@ def desktop_producer(listing):
                if "<AccelerantHWInterface::TryDesktopBlt(" in line and line.endswith(")>:")]
     require(len(markers) == 1, "missing or ambiguous desktop drawing override")
     method = markers[0] + listing.split(markers[0], 1)[1].split("\n\n", 1)[0]
-    require(any(("call" in line or "jmp" in line) and "<n150_render::DesktopQueue::tryBlt("
-                in line for line in method.splitlines()), "missing desktop drawing queue call")
+    # These methods live in a separate translation unit in the native build.
+    # Require direct or tail calls, never names in data or branches to offsets.
+    for route in ("prepareScroll", "advanceScroll", "tryBlt"):
+        target = "<n150_render::DesktopQueue::" + route + "("
+        require(any(target in line and any(op in line.split() for op in ("call", "jmp"))
+                    and "+0x" not in line.partition(target)[2]
+                    for line in method.splitlines()), "missing desktop queue call " + route)
     return method
 
 

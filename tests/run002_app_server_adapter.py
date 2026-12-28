@@ -47,10 +47,14 @@ assert "++fDesktopGeneration;" in desktop
 assert "desktop-queue.patch" in (base/"integration/stage.py").read_text()
 producer=runpy.run_path(str(base/"integration/verify.py"))["desktop_producer"]
 marker="100 <AccelerantHWInterface::TryDesktopBlt(RenderingBuffer*, BRect const&, int, int, rgb_color const*)>:"
-branch="  123: call 211 <n150_render::DesktopQueue::tryBlt(...)>"
-assert branch in producer(marker+"\n"+branch+"\n\n")
-for stripped in (branch, marker+"\n ret\n\n200 <other()>:\n"+branch,
-                 marker+"\n"+branch+"\n\n"+marker):
+targets=("prepareScroll", "advanceScroll", "tryBlt")
+branch="\n".join(f"  123: call 211 <n150_render::DesktopQueue::{name}(...)>" for name in targets)
+listing=marker+"\n"+branch+"\n\n"
+assert branch in producer(listing)
+assert producer(listing.replace("call", "jmp"))
+for stripped in (branch, marker+"\n ret\n\n200 <other()>:\n"+branch, listing+marker,
+                 listing.replace("call", "syscall"), listing.replace(")>", ")+0x12>"),
+                 *(listing.replace(name+"(", "other(") for name in targets)):
     try:
         producer(stripped)
     except SystemExit:

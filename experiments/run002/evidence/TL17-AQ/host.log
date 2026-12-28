@@ -1,0 +1,139 @@
+Linux x86_64 / GCC 14.2.0 / physical device NOT RUN
+--- BASELINE abb2f3c9f962850b7223fbffdf7f85ff12dff4ed ---
+SCROLL cold angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=1124 controls=10119 upload_B=18415616 read_B=18415616 fresh=2300881 cpu_reuse=0 snapshot_ns=18225600 worker_wall_ns=129574987 commit_ns=1724714 rotate_ns=5259971 cpu_copy_ns=2808285 measured_cpu_pct=99.78
+SCROLL return angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 fresh=0 cpu_reuse=2300881 snapshot_ns=5542546 worker_wall_ns=984991 commit_ns=3601477 rotate_ns=8872335 cpu_copy_ns=2641643 measured_cpu_pct=99.43
+SCROLL sparse angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=1 controls=7 upload_B=8192 read_B=16384 fresh=3 cpu_reuse=2300878 snapshot_ns=1411823 worker_wall_ns=1572285 commit_ns=2021180 rotate_ns=8273904 cpu_copy_ns=1188247 measured_cpu_pct=98.46
+SCROLL remap angle=90 model_only=1 exact=1 px=7770 BLT=LOAD=4 controls=36 upload_B=65536 read_B=65536 fresh=7770 cpu_reuse=0 snapshot_ns=18548 worker_wall_ns=853605 commit_ns=10436 rotate_ns=16114 cpu_copy_ns=7872 measured_cpu_pct=92.85
+PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract
+PASS: BitmapDrawingEngine offscreen copy route and CPU fallback
+OFFSCREEN 1919x1199 success=1 attempts=1140 controls=10207 upload_B=18440192 read_B=18677760
+--- TL17-AQ ---
+PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract
+PASS: BitmapDrawingEngine offscreen copy route and CPU fallback
+OFFSCREEN 1919x1199 success=0 attempts=0 controls=0 upload_B=0 read_B=0
+--- UBSan. check.sh PINNED_OS rc=0 ---
+PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract
+PASS: BitmapDrawingEngine offscreen copy route and CPU fallback
+PASS TL16 compositor 50/60 Hz and unknown, clock and mode reset, timeout separate, 120-batch percentiles, CPU damage to return only
+Component staging complete. 119 files inventoried.
+PASS byte-identical CopyRect and TryDesktopBlt on staged RenkuOS pin
+PASS pinned Compositor::_Run, _WaitForFrame, ReportDesktopTraffic, 240 fixture frames, two mode samples, 160 deferred presents, 80 direct updates
+default PASS host CPU only: commands=240 presented=41 cancelled=7 generations=4 written=2109832 published=9906331 verifiedGPU=0
+scalar PASS host CPU only: commands=240 presented=41 cancelled=7 generations=4 written=2109832 published=9906331 verifiedGPU=0
+PASS render-v1 model: commands=240 presented=41 cancelled=7 generations=4 written=2109832 published=9906331 physicalGPU=0
+WIRED cold model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1051743 rotate_ns=2775396 cpu_pct=99.74
+WIRED return model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=758892 rotate_ns=2569277 cpu_pct=99.86
+WIRED sparse model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1922323 rotate_ns=4762917 cpu_pct=99.89
+WIRED packed_up model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=1143871 rotate_ns=4344999 cpu_pct=99.88
+WIRED packed_down model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=1215570 rotate_ns=6021802 cpu_pct=99.89
+WIRED stripe model=1 angle=90 prepared=1 BLT=LOAD=1 controls=12 upload_B=16384 read_B=16384 verified_px=1919 cpu_px=0 cached_px=0 move_ns=236415 rotate_ns=74913 cpu_pct=98.43
+WIRED stripe_return model=1 angle=90 prepared=1 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=1919 cached_px=1919 move_ns=26270 rotate_ns=64437 cpu_pct=94.09
+WIRED stripe_sparse model=1 angle=90 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=3 cpu_px=1916 cached_px=1916 move_ns=312109 rotate_ns=105680 cpu_pct=98.55
+WIRED remap model=1 angle=90 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=2048 cpu_px=0 cached_px=0 move_ns=203717 rotate_ns=38007 cpu_pct=97.74
+WIRED active_large model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1330963 rotate_ns=9312215 cpu_pct=99.94
+WIRED cold model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1285395 rotate_ns=5958667 cpu_pct=99.91
+WIRED return model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=848407 rotate_ns=9169158 cpu_pct=99.94
+WIRED sparse model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1045033 rotate_ns=4311338 cpu_pct=99.89
+WIRED packed_up model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=1068628 rotate_ns=5849123 cpu_pct=99.90
+WIRED packed_down model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=1063481 rotate_ns=6670218 cpu_pct=99.92
+WIRED stripe model=1 angle=270 prepared=1 BLT=LOAD=1 controls=12 upload_B=16384 read_B=16384 verified_px=1919 cpu_px=0 cached_px=0 move_ns=233050 rotate_ns=71798 cpu_pct=98.51
+WIRED stripe_return model=1 angle=270 prepared=1 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=1919 cached_px=1919 move_ns=32148 rotate_ns=65859 cpu_pct=96.20
+WIRED stripe_sparse model=1 angle=270 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=3 cpu_px=1916 cached_px=1916 move_ns=186481 rotate_ns=60921 cpu_pct=98.23
+WIRED remap model=1 angle=270 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=2048 cpu_px=0 cached_px=0 move_ns=194343 rotate_ns=34101 cpu_pct=98.16
+WIRED active_large model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1250322 rotate_ns=6127321 cpu_pct=99.93
+PASS DrawingEngine + AccelerantHWInterface, 10 verified model BLTs and 6 CPU replicas, stale/incomplete frames held, 90/270 cursor hole, full-buffer comparison
+PASS tiled model LOADs=1780
+PASS offscreen 1919x1199 Copy and 1920x1200 Fill to stock, 0 opens, 0 controls, 16 tiles accepted and 17 declined
+PASS TL17 desktop 90 deg, stripes 30+38+16 -> 3 LOAD, distinct scroll 2x1140 -> 0 (CPU), ragged fill 1 + CPU, lost stripe no replay, entire buffers equal
+PASS TL17 desktop 270 deg, stripes 30+38+16 -> 3 LOAD, distinct scroll 2x1140 -> 0 (CPU), ragged fill 1 + CPU, lost stripe no replay, entire buffers equal
+SCROLL cold angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=1124 controls=10119 upload_B=18415616 read_B=18415616 fresh=2300881 cpu_reuse=0 snapshot_ns=4755587 worker_wall_ns=210519593 commit_ns=9663573 rotate_ns=25653056 cpu_copy_ns=1262520 measured_cpu_pct=99.61
+SCROLL return angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 fresh=0 cpu_reuse=2300881 snapshot_ns=4358299 worker_wall_ns=2314093 commit_ns=2240442 rotate_ns=12354232 cpu_copy_ns=1078543 measured_cpu_pct=99.59
+SCROLL sparse angle=270 model_only=1 exact=1 px=2300881 BLT=LOAD=1 controls=7 upload_B=8192 read_B=16384 fresh=3 cpu_reuse=2300878 snapshot_ns=1482591 worker_wall_ns=1351564 commit_ns=2572101 rotate_ns=6689256 cpu_copy_ns=1132644 measured_cpu_pct=99.19
+SCROLL remap angle=90 model_only=1 exact=1 px=7770 BLT=LOAD=4 controls=36 upload_B=65536 read_B=65536 fresh=7770 cpu_reuse=0 snapshot_ns=21793 worker_wall_ns=961216 commit_ns=12960 rotate_ns=50275 cpu_copy_ns=13981 measured_cpu_pct=94.66
+PASS sync 129x65 overlapping Copy 9 -> 5 LOAD, all 5 lost replies, no replay
+PASS prepared scroll, stale/moving/cancelled/lost-reply held, no caller write or retry
+PASS wired stripe lost reply, unchanged back/front, no replay, 90/270
+PASS desktop NOT_STARTED 4 queries in 256 probes, 0 startup BLTs, 4 cached-slot/read corruptions detected, no replay
+BENCH cpu small frames=128 ops=128 ioctls=0 blt_load_poll=0 upload_B=0 read_B=0 reused_B=0 front_B=39424 verified_px=0 cpu_px=9856 cpu_pct=64.51 layout_us=365 ioctl_us=0 blt_us=0 present_us=288 cold_ns=6920 p50_ns=5318 p95_ns=6600 p99_ns=6920 max_ns=7231 budget_us=16667 over=0 interval95_ns=2030916 gaps=0 sleep_us=0
+BENCH simple small frames=128 ops=128 ioctls=640 blt_load_poll=128 upload_B=1048576 read_B=1048576 reused_B=0 front_B=39424 verified_px=9856 cpu_px=0 cpu_pct=98.13 layout_us=1171 ioctl_us=19033 blt_us=18500 present_us=373 cold_ns=273482 p50_ns=147893 p95_ns=208814 p99_ns=400272 max_ns=410508 budget_us=16667 over=0 interval95_ns=3331123 gaps=0 sleep_us=0
+BENCH reuse small frames=128 ops=128 ioctls=513 blt_load_poll=128 upload_B=528384 read_B=1048576 reused_B=520192 front_B=39424 verified_px=9856 cpu_px=0 cpu_pct=98.23 layout_us=1299 ioctl_us=18479 blt_us=18007 present_us=330 cold_ns=221093 p50_ns=144177 p95_ns=226421 p99_ns=353061 max_ns=409516 budget_us=16667 over=0 interval95_ns=3530622 gaps=0 sleep_us=0
+BENCH cpu scroll frames=128 ops=128 ioctls=0 blt_load_poll=0 upload_B=0 read_B=0 reused_B=0 front_B=9437184 verified_px=0 cpu_px=2359296 cpu_pct=96.27 layout_us=3146 ioctl_us=0 blt_us=0 present_us=6300 cold_ns=80792 p50_ns=73150 p95_ns=108473 p99_ns=152589 max_ns=334423 budget_us=16667 over=0 interval95_ns=4521382 gaps=0 sleep_us=0
+BENCH simple scroll frames=128 ops=128 ioctls=10368 blt_load_poll=1152 upload_B=18874368 read_B=18874368 reused_B=0 front_B=9437184 verified_px=2359296 cpu_px=0 cpu_pct=99.67 layout_us=31131 ioctl_us=182685 blt_us=177761 present_us=14370 cold_ns=1659196 p50_ns=1612506 p95_ns=2058437 p99_ns=4906822 max_ns=15550645 budget_us=16667 over=0 interval95_ns=9162945 gaps=1 sleep_us=0
+BENCH reuse scroll frames=128 ops=128 ioctls=10368 blt_load_poll=1152 upload_B=18874368 read_B=18874368 reused_B=0 front_B=9437184 verified_px=2359296 cpu_px=0 cpu_pct=99.41 layout_us=22184 ioctl_us=171654 blt_us=167765 present_us=9017 cold_ns=1682230 p50_ns=1549111 p95_ns=1675140 p99_ns=1859217 max_ns=4839781 budget_us=16667 over=0 interval95_ns=5188095 gaps=0 sleep_us=0
+BENCH cpu damage frames=128 ops=1280 ioctls=0 blt_load_poll=0 upload_B=0 read_B=0 reused_B=0 front_B=683008 verified_px=0 cpu_px=267520 cpu_pct=89.80 layout_us=1021 ioctl_us=0 blt_us=0 present_us=1114 cold_ns=47932 p50_ns=16304 p95_ns=19158 p99_ns=22473 max_ns=47932 budget_us=16667 over=0 interval95_ns=1770554 gaps=0 sleep_us=0
+BENCH simple damage frames=128 ops=1280 ioctls=6400 blt_load_poll=1280 upload_B=10485760 read_B=10485760 reused_B=0 front_B=683008 verified_px=267520 cpu_px=0 cpu_pct=99.69 layout_us=4249 ioctl_us=139571 blt_us=137940 present_us=1409 cold_ns=851191 p50_ns=1187226 p95_ns=1398074 p99_ns=1422700 max_ns=2504047 budget_us=16667 over=0 interval95_ns=3287906 gaps=0 sleep_us=0
+BENCH reuse damage frames=128 ops=1280 ioctls=5121 blt_load_poll=1280 upload_B=5246976 read_B=10485760 reused_B=5238784 front_B=683008 verified_px=267520 cpu_px=0 cpu_pct=80.84 layout_us=5173 ioctl_us=174200 blt_us=172252 present_us=1698 cold_ns=1313056 p50_ns=1313405 p95_ns=1719407 p99_ns=7400803 max_ns=7671992 budget_us=16667 over=0 interval95_ns=7316677 gaps=0 sleep_us=0
+BENCH cpu full frames=1 ops=1 ioctls=0 blt_load_poll=0 upload_B=0 read_B=0 reused_B=0 front_B=9216000 verified_px=0 cpu_px=2304000 cpu_pct=61.57 layout_us=1362 ioctl_us=0 blt_us=0 present_us=9178 cold_ns=10541570 p50_ns=10541570 p95_ns=10541570 p99_ns=10541570 max_ns=10541570 budget_us=16667 over=0 interval95_ns=0 gaps=0 sleep_us=0
+BENCH simple full frames=1 ops=1 ioctls=10260 blt_load_poll=1140 upload_B=18677760 read_B=18677760 reused_B=0 front_B=9216000 verified_px=2304000 cpu_px=0 cpu_pct=99.49 layout_us=18092 ioctl_us=141631 blt_us=139237 present_us=5486 cold_ns=165210563 p50_ns=165210563 p95_ns=165210563 p99_ns=165210563 max_ns=165210563 budget_us=16667 over=1 interval95_ns=0 gaps=0 sleep_us=0
+BENCH reuse full frames=1 ops=1 ioctls=8552 blt_load_poll=1140 upload_B=11681792 read_B=18677760 reused_B=6995968 front_B=9216000 verified_px=2304000 cpu_px=0 cpu_pct=99.99 layout_us=19043 ioctl_us=166718 blt_us=164003 present_us=5849 cold_ns=191610691 p50_ns=191610691 p95_ns=191610691 p99_ns=191610691 max_ns=191610691 budget_us=16667 over=1 interval95_ns=0 gaps=0 sleep_us=0
+BENCH cpu mixed frames=128 ops=512 ioctls=0 blt_load_poll=0 upload_B=0 read_B=0 reused_B=0 front_B=2023844 verified_px=0 cpu_px=1327910 cpu_pct=81.46 layout_us=16807 ioctl_us=0 blt_us=0 present_us=6404 cold_ns=58729 p50_ns=69094 p95_ns=413382 p99_ns=1038172 max_ns=9835070 budget_us=16667 over=0 interval95_ns=19544158 gaps=2 sleep_us=1562565
+BENCH simple mixed frames=128 ops=512 ioctls=5502 blt_load_poll=998 upload_B=9224192 read_B=9224192 reused_B=0 front_B=2023844 verified_px=1020710 cpu_px=307200 cpu_pct=98.58 layout_us=16429 ioctl_us=128892 blt_us=126773 present_us=3190 cold_ns=1681759 p50_ns=1084402 p95_ns=2063735 p99_ns=3616400 max_ns=4274640 budget_us=16667 over=0 interval95_ns=18034087 gaps=1 sleep_us=1415197
+BENCH reuse mixed frames=128 ops=512 ioctls=5323 blt_load_poll=998 upload_B=8491008 read_B=9224192 reused_B=733184 front_B=2023844 verified_px=1020710 cpu_px=307200 cpu_pct=99.71 layout_us=22491 ioctl_us=174487 blt_us=170720 present_us=8124 cold_ns=803589 p50_ns=1080746 p95_ns=4114510 p99_ns=9729948 max_ns=29252278 budget_us=16667 over=1 interval95_ns=21065241 gaps=6 sleep_us=1333309
+--- NativeRenderService on model. --desktop rc=0 ---
+PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract
+PASS: BitmapDrawingEngine offscreen copy route and CPU fallback
+M2 case=4 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=3 ok=1 ioctl=0 backend=1 service=0
+M2 compared A+B+other, bytes=24576 verified=3
+PASS render-v1 model: commands=240 presented=41 cancelled=7 generations=4 written=2109832 published=9906331 physicalGPU=0
+WIRED cold model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1235829 rotate_ns=9178589 cpu_pct=99.79
+WIRED return model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1131312 rotate_ns=5932105 cpu_pct=99.79
+WIRED sparse model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=2072027 rotate_ns=12681449 cpu_pct=99.71
+WIRED packed_up model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=568475 rotate_ns=8099761 cpu_pct=98.47
+WIRED packed_down model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=883289 rotate_ns=5882509 cpu_pct=99.74
+WIRED stripe model=1 angle=90 prepared=1 BLT=LOAD=1 controls=12 upload_B=16384 read_B=16384 verified_px=1919 cpu_px=0 cached_px=0 move_ns=5358131 rotate_ns=120431 cpu_pct=99.89
+WIRED stripe_return model=1 angle=90 prepared=1 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=1919 cached_px=1919 move_ns=15584 rotate_ns=99570 cpu_pct=95.75
+WIRED stripe_sparse model=1 angle=90 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=3 cpu_px=1916 cached_px=1916 move_ns=4339849 rotate_ns=111217 cpu_pct=99.92
+WIRED remap model=1 angle=90 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=2048 cpu_px=0 cached_px=0 move_ns=4927303 rotate_ns=55243 cpu_pct=99.73
+WIRED active_large model=1 angle=90 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1173906 rotate_ns=11313571 cpu_pct=99.88
+WIRED cold model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1619687 rotate_ns=7072039 cpu_pct=99.74
+WIRED return model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1017932 rotate_ns=11562915 cpu_pct=99.79
+WIRED sparse model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1543662 rotate_ns=8294489 cpu_pct=99.66
+WIRED packed_up model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=1246936 rotate_ns=7303307 cpu_pct=99.77
+WIRED packed_down model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2302080 cached_px=0 move_ns=1251843 rotate_ns=7459673 cpu_pct=99.74
+WIRED stripe model=1 angle=270 prepared=1 BLT=LOAD=1 controls=12 upload_B=16384 read_B=16384 verified_px=1919 cpu_px=0 cached_px=0 move_ns=4705289 rotate_ns=147992 cpu_pct=99.71
+WIRED stripe_return model=1 angle=270 prepared=1 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=1919 cached_px=1919 move_ns=17096 rotate_ns=123866 cpu_pct=96.18
+WIRED stripe_sparse model=1 angle=270 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=3 cpu_px=1916 cached_px=1916 move_ns=4265026 rotate_ns=129114 cpu_pct=99.63
+WIRED remap model=1 angle=270 prepared=1 BLT=LOAD=1 controls=9 upload_B=16384 read_B=16384 verified_px=2048 cpu_px=0 cached_px=0 move_ns=5068586 rotate_ns=56054 cpu_pct=99.89
+WIRED active_large model=1 angle=270 prepared=0 BLT=LOAD=0 controls=0 upload_B=0 read_B=0 verified_px=0 cpu_px=2300881 cached_px=0 move_ns=1302049 rotate_ns=7340844 cpu_pct=99.92
+PASS DrawingEngine + AccelerantHWInterface, 10 verified model BLTs and 6 CPU replicas, stale/incomplete frames held, 90/270 cursor hole, full-buffer comparison
+M2 close fd=0 free=0
+M2 ioctl=13459 upload=22896640 download=24788992 attempted=1783 failed=0
+M2 Linux wall ns, successes only, model, synchronous ioctl incl CPU device simulation. clock_pair_p50=20 cold=86243228 repeated=1782 p50=4444577 p95=5827216 p99=11477748 max=31254100
+M2 client=0 close=0 tick=70217
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=7132 loads=1783 published=1783 copy=1235 fill=548 pte=7/7 released=1 picture=1 dma=3
+M2 cleanup=0 stage=0
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+PASS M2 Linux model --desktop runs=1
+--- ASan+UBSan (detect_leaks=0) check.sh PINNED_OS rc=0, selected lines ---
+PASS byte-identical CopyRect and TryDesktopBlt on staged RenkuOS pin
+PASS offscreen 1919x1199 Copy and 1920x1200 Fill to stock, 0 opens, 0 controls, 16 tiles accepted and 17 declined
+PASS TL17 desktop 90 deg, stripes 30+38+16 -> 3 LOAD, distinct scroll 2x1140 -> 0 (CPU), ragged fill 1 + CPU, lost stripe no replay, entire buffers equal
+PASS TL17 desktop 270 deg, stripes 30+38+16 -> 3 LOAD, distinct scroll 2x1140 -> 0 (CPU), ragged fill 1 + CPU, lost stripe no replay, entire buffers equal
+PASS prepared scroll, stale/moving/cancelled/lost-reply held, no caller write or retry
+PASS wired stripe lost reply, unchanged back/front, no replay, 90/270
+--- tiled/check.sh rc=0, selected lines ---
+PASS TL14 host scroll 81 shifts, 441 lost acknowledgements, 1962 model loads, exact pixels and padding, no full snapshot or replay, alias allocation failure atomic
+PASS TL14 host model rotation=90 frames=40 + 1 lost ACK, clipped Fill/Copy, cursor hole and exact full buffers, draw_to_front_us p50=1604 p95=2215 front_only_us p50=60 p95=107 (no GPU or vblank)
+PASS TL14 host model rotation=270 frames=40 + 1 lost ACK, clipped Fill/Copy, cursor hole and exact full buffers, draw_to_front_us p50=1569 p95=1682 front_only_us p50=59 p95=90 (no GPU or vblank)
+PASS TL13 patched DrawingEngine -> AccelerantHWInterface -> desktop queue -> render-v1 -> CopyJob, READY only, alpha, clipping, overlap, fallback without replay, model
+PASS TL14 host front order 90/270, one fence per nonempty disjoint or union batch, small rows, streaming stores, retained cursor and deferral
+PASS TL11 cancel vs display, 128 tickets, 65 canceled, 63 published, final image exact
+PASS TL11 cancel vs display, 128 tickets, 70 canceled, 58 published, final image exact
+--- run002_app_server_adapter.py and check-desktop-routes.sh rc=0 ---
+PASS TL13 failed rotated present preserves frame and cursor damage for retry
+PASS TL12 patched caller and consumer, 90/270 cursor hole, pending damage, stale/empty/direct cursor held, mismatched layout, lock failure, 3 stock routes (host)
+PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract
+PASS: BitmapDrawingEngine offscreen copy route and CPU fallback
+PASS desktop_routes, linked Linux DSO and 4 detached callees rejected
+--- live-inputs.py isolated on baseline + AQ rc=0, selected lines ---
+TL17_LIVE_MEDIA=MediaPlayer+MediaKit+ffmpeg6 CPU path, no VCS provider
+PASS desktop manifest preserved, media inputs staged, duplicate and two drifts refused

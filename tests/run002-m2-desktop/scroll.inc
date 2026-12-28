@@ -44,7 +44,7 @@ static void preparedDesktop()
 		auto meter=total;
 		const auto start=Clock::now();
 		const auto cpuStart=cpu();
-		assert(q.prepareScroll(back,front,angle,generation,r,dx,dy,0,t));
+		assert(q.prepareScroll(back,front,angle,generation,r,dx,dy,0,t,DesktopQueue::ScrollMode::Exhaustive));
 		const auto captured=Clock::now();
 		assert(!q.close() && !q.cancelScroll(old));
 		assert(q.advanceScroll(old)==Progress::Rejected);
@@ -128,7 +128,7 @@ static void preparedDesktop()
 	const Rect piece{2,3,111,70};
 	run("remap",piece,3,4,90,2,4,7770);
 	assert(!q.prepareScroll(back,front,90,1,piece,3,4,0,t));
-	assert(q.prepareScroll(back,front,90,2,all,1,1,0,t));
+	assert(q.prepareScroll(back,front,90,2,all,1,1,0,t,DesktopQueue::ScrollMode::Exhaustive));
 	assert(q.advanceScroll(t)==Progress::More && q.cancelScroll(t));
 	assert(q.advanceScroll(t)==Progress::Rejected && !q.cancelScroll(t));
 	const Rect edge{0,0,32,1};
@@ -138,7 +138,7 @@ static void preparedDesktop()
 	oracle.pixels[31*4]^=1;
 	assert(!q.tryBlt(back,front,90,2,edge,0,1,nullptr,1,&t));
 	assert(logical==expected && panel==rotated && !q.cancelScroll(t));
-	assert(q.prepareScroll(back,front,90,2,all,1,1,0,t));
+	assert(q.prepareScroll(back,front,90,2,all,1,1,0,t,DesktopQueue::ScrollMode::Exhaustive));
 	assert(q.advanceScroll(t)==Progress::More);
 	loseCopyAck=true;
 	const auto old=attempts;

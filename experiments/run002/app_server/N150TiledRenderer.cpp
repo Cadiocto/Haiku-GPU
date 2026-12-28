@@ -403,10 +403,15 @@ bool TiledRenderer::draw(Surface d,int32_t dx,int32_t dy,const Surface* input,Re
 	// displacement. Process rows in memmove order, including for offset
 	// views. No full-size snapshot or per-tile calls on the CPU path.
 	if ((cpuOnly || !active()) && opacity==255 && (!input || s.pitch==d.pitch)) {
-		const bool reverse=input && uintptr_t(pixel(d,x,y))>uintptr_t(pixel(s,sx,sy));
-		for (uint32_t j=0;j<height;++j) {
-			const auto k=reverse ? height-1-j:j;
-			paint(pixel(d,x,y+k),input ? pixel(s,sx,sy+k):nullptr,width,color,255);
+		if (input && size_t(width)*4==d.pitch) {
+			// Packed full-width vertical move, including self-overlap.
+			memmove(pixel(d,x,y),pixel(s,sx,sy),size_t(height)*d.pitch);
+		} else {
+			const bool reverse=input && uintptr_t(pixel(d,x,y))>uintptr_t(pixel(s,sx,sy));
+			for (uint32_t j=0;j<height;++j) {
+				const auto k=reverse ? height-1-j:j;
+				paint(pixel(d,x,y+k),input ? pixel(s,sx,sy+k):nullptr,width,color,255);
+			}
 		}
 		// Count the same logical tile coverage as the device path.
 		fCounts.cpuTiles+=uint64_t(1+(width-1)/kWidth)*(1+(height-1)/kHeight);

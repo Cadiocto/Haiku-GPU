@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AQ · Прокрутка app_server и ограничение синхронного пути
+
+Проверить нативные вызовы prepareScroll, advanceScroll и tryBlt через boot/verify-live-desktop.py. Общая публикация цепочки после объединения с AR и AS. №120 относится к AO.
+
+[Материалы](experiments/run002/evidence/TL17-AQ/) · [Родитель 8ed6d896](https://github.com/Cadiocto/Haiku-GPU/commit/8ed6d89684a1caed5f6d3dc90c6c503ad2eff168)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AP · Общий загрузочный владелец и сокращение проверок дескриптора
 
 №120 на родителе, run 52329209164. Следом сверить на объединённой ревизии bash tests/run002-m2-live/check.sh --joined и профиль push в n150-live.yml. Нужны независимые права на рабочий вывод после завершения загрузочной серии.

@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AQ · Прокрутка app_server и ограничение синхронного пути
+
+На Debian 13 x86_64 выполнены bash tests/run002-m2-desktop/check.sh и bash tests/run002-m2/check.sh --desktop, rc=0. В модели подтверждены 1783/1783 и восстановление 7/7. Прямой вызов BitmapDrawingEngine при большом размере давал 1140 BLT и 10207 ioctl. Исправлен выбор процессорного пути. Включены тесты обеих ориентаций и потери ответа.
+
+[Материалы](experiments/run002/evidence/TL17-AQ/) · [Родитель 8ed6d896](https://github.com/Cadiocto/Haiku-GPU/commit/8ed6d89684a1caed5f6d3dc90c6c503ad2eff168)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AP · Общий загрузочный владелец и сокращение проверок дескриптора
 
 Linux x86_64, GCC 14.2. Шаг 2 tests/run002-policy-pair/check.sh выявил регрессию пробной оптимизации, rc=134. Сохранил отдельное закрытие группы. Повтор bash tests/run002-policy-pair/check.sh 8/8 дедлайнов, rc=0. bash tests/run002-m2-live/check.sh --joined прошёл 8 сценариев и 399 отрицательных сверок, rc=0. Воспроизведение и доказательства в AP.

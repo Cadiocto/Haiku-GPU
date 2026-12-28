@@ -194,9 +194,22 @@ void ScreenDamage::flush(Surface src,Surface dst,unsigned rotation)
 // arrays within the queue. These are CPU shadows, never pinned pages or
 // GPU addresses. Only the two original 8 KiB device handles cross render-v1.
 struct DesktopQueue::Scroll {
-	static constexpr uint32_t capacity=64*32;
-	uint32_t image[2][kWidth*kHeight],payload[capacity],index[capacity];
+	static constexpr uint32_t capacity=DesktopQueue::scrollCapacity;
+	uint32_t* image[2]{};
+	uint32_t size[2]{},payload[capacity],index[capacity];
 	unsigned next=0;
+	~Scroll() { delete[] image[0]; delete[] image[1]; }
+	// Keep the previous committed image intact if growing the spare fails.
+	bool reserve(uint32_t n) {
+		if (size[next]>=n) return true;
+		const auto want=std::max(n,capacity);
+		auto* data=new(std::nothrow) uint32_t[want];
+		if (!data) return false;
+		delete[] image[next];
+		image[next]=data;
+		size[next]=want;
+		return true;
+	}
 	uint64_t cachedGeneration=0;
 	Rect source{},previous{};
 	int32_t dx=0,dy=0;
@@ -221,8 +234,11 @@ Traffic DesktopQueue::traffic() const
 }
 
 bool DesktopQueue::prepareScroll(Surface logical,Surface front,unsigned rotation,
-	uint64_t generation,Rect source,int32_t dx,int32_t dy,int64_t nowUs,ScrollTicket& ticket)
+	uint64_t generation,Rect source,int32_t dx,int32_t dy,int64_t nowUs,ScrollTicket& ticket,
+	ScrollMode mode)
 {
+	if (mode!=ScrollMode::Exhaustive && (mode!=ScrollMode::Bounded
+		|| uint64_t(source.width)*source.height>scrollCapacity)) return false;
 	if (fScrollSerial==UINT64_MAX || nowUs<0 || !supported(logical,front,rotation)
 		|| !canReadCompleted(logical,front,rotation,generation,{generation,true})
 		|| !source.width || !source.height || source.x<0 || source.y<0
@@ -234,7 +250,7 @@ bool DesktopQueue::prepareScroll(Surface logical,Surface front,unsigned rotation
 	if (!fRenderer.active() && (!fProbesLeft || fRenderer.fAttempted
 		|| (fLastProbe>=0 && nowUs-fLastProbe<1000000))) return false;
 	if (!fScroll) fScroll=new(std::nothrow) Scroll;
-	if (!fScroll) return false;
+	if (!fScroll || !fScroll->reserve(source.width*source.height)) return false;
 	auto& job=*fScroll;
 	job.priorCounts=fRenderer.counts();
 	job.priorTraffic=fRenderer.traffic();
@@ -373,6 +389,7 @@ bool DesktopQueue::acceptScroll(ScrollTicket ticket,Surface logical,Surface fron
 	fRenderer.fCounts.verifiedPixels+=job.fresh;
 	fRenderer.fCounts.cpuPixels+=reused;
 	fRenderer.fCounts.cpuTiles+=(reused+Scroll::capacity-1)/Scroll::capacity;
+	++fRenderer.fTraffic.preparedScrolls;
 	fRenderer.fTraffic.cachedScrollPixels+=reused;
 	fStep=Step::Idle;
 	return true;
@@ -414,15 +431,16 @@ bool DesktopQueue::tryBlt(Surface logical,Surface front,unsigned rotation,uint64
 	// This is an upper bound per request, not a frame-time guarantee.
 	const unsigned columns=(source.width+63)/64,rows=(source.height+31)/32;
 	const bool linear=columns*rows>1 && source.width*source.height<=64*32;
-	constexpr unsigned maxSyncTiles=16; // at most 128 KiB per staging side
+	constexpr unsigned maxSyncTiles=TiledRenderer::maxSyncTiles; // at most 128 KiB per staging side
 	const bool large=!linear && columns*rows>maxSyncTiles
 		&& (!color || fRenderer.fUpload==TiledRenderer::Upload::Full);
-	if (large && !fRenderer.active()) return false; // stock, no probe
+	if (large && !fRenderer.active() && (color || fRenderer.fAttempted))
+		return false; // stock fill or terminal device failure, no probe
 
 	// The compositor owns damage and the frame lifetime. Do not mix this
 	// synchronous client with the borrowed-surface ticket protocol.
 	fExternal=true;
-	if (!fRenderer.active()) {
+	if (!large && !fRenderer.active()) {
 		// A repaint never initiates ownership. Allow at most four spaced
 		// queries per queue while waiting for an explicit START outside
 		// drawing. Failed submissions and non-waiting errors are terminal.
@@ -447,8 +465,10 @@ bool DesktopQueue::tryBlt(Surface logical,Surface front,unsigned rotation,uint64
 	if (large) {
 		// No command has been attempted. This client stays usable for
 		// the next small job. Charge the row moves to CPU work.
-		return fRenderer.draw(logical,dx,dy,color ? nullptr:&logical,source,
+		const bool done=fRenderer.draw(logical,dx,dy,color ? nullptr:&logical,source,
 			color ? *color:0,255,nullptr,true);
+		if (done && !color) fRenderer.fTraffic.cpuScrollPixels+=source.width*source.height;
+		return done;
 	}
 	// The ordinary Painter route cannot defer the drawing operation.
 	// Pack ragged rectangles only when this saves at least two LOADs.

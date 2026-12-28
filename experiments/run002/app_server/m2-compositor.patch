@@ -275,7 +275,7 @@ diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/s
 diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
 --- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
 +++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
-@@ -1650,2 +1650,21 @@
+@@ -1650,2 +1650,24 @@
 
 +void
 +AccelerantHWInterface::ReportDesktopTraffic()
@@ -289,10 +289,13 @@ diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b
 +	using U = unsigned long long;
 +	debug_printf("app_server TL16 queue_total ioctl=%llu blt=%llu "
 +		"verified_px=%llu cpu_px=%llu failed=%llu "
-+		"upload_B=%llu read_B=%llu reused_B=%llu\n",
++		"upload_B=%llu read_B=%llu reused_B=%llu "
++		"scrolls=%llu cached_px=%llu cpu_scroll_px=%llu dropped_scrolls=%llu\n",
 +		U(traffic.controls), U(traffic.blits), U(counts.verifiedPixels),
 +		U(counts.cpuPixels), U(counts.backendFailures),
-+		U(traffic.upload), U(traffic.download), U(traffic.reused));
++		U(traffic.upload), U(traffic.download), U(traffic.reused),
++		U(traffic.preparedScrolls), U(traffic.cachedScrollPixels),
++		U(traffic.cpuScrollPixels), U(traffic.discardedScrolls));
 +}
 +
 +

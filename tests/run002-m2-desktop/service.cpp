@@ -4,11 +4,16 @@
 // the independent CPU oracle of TL16-M2-START, with no change to the scene.
 #include "sequence.inc"
 #include "../run002-tiled/drawing.cpp"
+#include "wired.inc"
+#ifdef TL16_DESKTOP
+#include "wired-failure.inc"
+#endif
 
 void m2_run_desktop()
 {
 	deviceSequence();
 	for (unsigned angle:{90u,270u}) {
+		wiredScroll(angle);
 		AccelerantHWInterface hw;
 		hw.fRotation=angle;
 		auto& queue=hw.fDesktopQueue;

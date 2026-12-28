@@ -34,6 +34,16 @@ def method(source, name):
     return source[start:source.index('\n}', start) + 2] + '\n'
 
 
+# The fixture must be byte-identical to the consumer staged on the pin.
+drawing = (work / "drawing.inc").read_text()
+producer = (app / "drawing/DrawingEngine.cpp").read_text()
+for source, signature in ((producer, "BRect\nDrawingEngine::CopyRect("),
+                          (accelerant, "bool\nAccelerantHWInterface::TryDesktopBlt(")):
+    if method(source, signature) != method(drawing, signature):
+        raise SystemExit("fixture differs from the pinned method " + signature)
+print("PASS byte-identical CopyRect and TryDesktopBlt on staged RenkuOS pin")
+
+
 if 'fFirstDamage = system_time();' not in compositor or '*submitted = fFirstDamage;' not in compositor:
     raise SystemExit('missing damage timestamp')
 (work / 'methods.inc').write_text(

@@ -206,7 +206,7 @@ diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b
 +		return result;
 +	}
 
-@@ -1639,17 +1650,118 @@
+@@ -1639,17 +1650,137 @@
 
 -void
 +static n150_render::Surface
@@ -247,9 +247,28 @@ diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b
 +	uint32_t pixel = color == NULL ? 0 : uint32_t(color->blue)
 +		| (uint32_t(color->green) << 8) | (uint32_t(color->red) << 16)
 +		| (uint32_t(color->alpha) << 24);
-+	return fDesktopQueue.tryBlt(desktop_view(buffer), desktop_view(front), fRotation,
++	const auto logical = desktop_view(buffer), panel = desktop_view(front);
++	const auto now = system_time();
++	using Queue = n150_render::DesktopQueue;
++	Queue::ScrollTicket ticket{};
++	// CopyRect must finish before the next dependent region. Prepare only
++	// stripes that can finish in a single step, never wait on a worker.
++	if (!color && (xOffset || yOffset) && (source.width > 64 || source.height > 32)
++		&& source.width * source.height <= Queue::scrollCapacity) {
++		if (!fDesktopQueue.prepareScroll(logical, panel, fRotation, fDesktopGeneration,
++				source, int32(dx), int32(dy), now, ticket))
++			return false;
++		if (fDesktopQueue.advanceScroll(ticket) != Queue::Progress::Ready) {
++			fDesktopQueue.cancelScroll(ticket);
++			return false;
++		}
++	}
++	const bool accepted = fDesktopQueue.tryBlt(logical, panel, fRotation,
 +		fDesktopGeneration, source, int32(dx), int32(dy),
-+		color != NULL ? &pixel : NULL, system_time());
++		color != NULL ? &pixel : NULL, now, ticket.serial ? &ticket : NULL);
++	if (!accepted && ticket.serial)
++		fDesktopQueue.cancelScroll(ticket);
++	return accepted;
 +}
 +
 +

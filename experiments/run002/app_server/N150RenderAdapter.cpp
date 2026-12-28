@@ -13,6 +13,15 @@
 #include "RenderAbi.h"
 
 namespace {
+// BitmapDrawingEngine can reach this adapter before the desktop queue.
+// Bound work after clipping, before opening a file or copying the bitmap.
+bool withinBudget(uint32 width,uint32 height)
+{
+	const uint64_t columns=1+(width-1)/N150_RENDER_MAX_WIDTH;
+	const uint64_t rows=1+(height-1)/N150_RENDER_MAX_HEIGHT;
+	return columns*rows<=n150_render::TiledRenderer::maxSyncTiles;
+}
+
 bool control(int fd,n150_render_command& command)
 {
 	return ioctl(fd,N150_RENDER_CONTROL,&command,sizeof(command))==0;
@@ -82,6 +91,7 @@ n150_try_offscreen_solid_fill(void* bits,size_t bytes,uint32 width,uint32 height
 		return false;
 	const uint32 rectWidth=uint32(right-left+1);
 	const uint32 rectHeight=uint32(bottom-top+1);
+	if (!withinBudget(rectWidth,rectHeight)) return false;
 	auto* bitmap=static_cast<uint8*>(bits);
 	const uint32 pixel=(uint32(color.alpha)<<24)|(uint32(color.red)<<16)
 		|(uint32(color.green)<<8)|uint32(color.blue);
@@ -199,6 +209,7 @@ n150_try_offscreen_copy(void* bits,size_t bytes,uint32 width,uint32 height,
 	if (sx>ex || sy>ey) return false;
 
 	const uint32 w=uint32(ex-sx+1),h=uint32(ey-sy+1),row=w*4;
+	if (!withinBudget(w,h)) return false;
 	const size_t size=size_t(row)*h; // <= the validated bitmap extent
 	n150_render::TiledRenderer renderer;
 	if (!renderer.openReady()) return false;

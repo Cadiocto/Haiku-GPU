@@ -2,6 +2,7 @@
 #include "bounded.inc"
 #include "scroll.inc"
 // Access the private handles only inside the driver fixture.
+extern void wiredLostReply(bool&,bool&,const unsigned&);
 static void m2Faults()
 {
 	Bytes logical(1920*1200*4,0x33),panel(logical.size(),0xda);
@@ -52,8 +53,31 @@ static void m2Faults()
 		assert(!corruptRead && renderer.close());
 		clean();
 	}
+	// Even a fully READY device must not prompt a synchronous offscreen
+	// client to move an entire bitmap through 1140 render-v1 BLTs.
+	const auto noOpen=opens,prior=attempts;
+	const auto controls=m2meter::total.controls;
+	const BRect full{0,0,1919,1199};
+	touched={1,2,3,4};
+	const auto before=logical;
+	const auto attempt=[&](BRect r) {
+		return n150_try_offscreen_copy(logical.data(),logical.size(),1920,1200,7680,
+			B_RGB32,r,1,1,touched);
+	};
+	assert(!attempt(full) && !attempt({0,0,1024,31}));
+	assert(touched.left==1 && touched.top==2 && touched.right==3 && touched.bottom==4);
+	assert(!n150_try_offscreen_solid_fill(logical.data(),logical.size(),1920,1200,7680,
+		B_RGB32,full,{0,0,0,0}));
+	assert(opens==noOpen && attempts==prior && m2meter::total.controls==controls
+		&& logical==before);
+	assert(attempt({0,0,1023,31}) && attempts==prior+16 && opens==noOpen+1);
+	clean();
+	puts("PASS offscreen 1919x1199 Copy and 1920x1200 Fill to stock, 0 opens, "
+		"0 controls, 16 tiles accepted and 17 declined");
 	boundedDesktop();
 	preparedDesktop();
+	wiredLostReply(loseCopyAck,unknownCopy,attempts);
+	clean();
 	puts("PASS desktop NOT_STARTED 4 queries in 256 probes, 0 startup BLTs, "
 		"4 cached-slot/read corruptions detected, no replay");
 }

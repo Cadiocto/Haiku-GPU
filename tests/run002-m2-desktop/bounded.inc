@@ -18,7 +18,15 @@ static void boundedDesktop()
 		DesktopQueue q;
 		const auto before=attempts,prior=opens;
 		const Rect all{0,0,w-1,h-1};
-		assert(!q.tryBlt(back,front,angle,1,all,1,1,nullptr,1));
+		DesktopQueue::ScrollTicket ticket{};
+		assert(!q.prepareScroll(back,front,angle,1,all,1,1,0,ticket));
+		assert(!q.prepareScroll(back,front,angle,1,{0,0,683,3},1,1,0,ticket));
+		assert(!q.prepareScroll(back,front,angle,1,{0,0,1,1},1,1,0,ticket,
+			static_cast<DesktopQueue::ScrollMode>(42)));
+		assert(!ticket.serial && logical==expected && !q.traffic().controls);
+		reference(oracle,1,1,oracle,all,255);
+		assert(q.tryBlt(back,front,angle,1,all,1,1,nullptr,1));
+		assert(q.traffic().cpuScrollPixels==(w-1)*(h-1));
 		assert(opens==prior && attempts==before && logical==expected && !q.active());
 		const auto run=[&](Rect r,int x,int y,unsigned jobs) {
 			const auto old=attempts;
@@ -34,7 +42,7 @@ static void boundedDesktop()
 		run({1,1,w-1,h-1},0,0,0);
 		run({0,0,1025,2},2,3,0);
 		assert(q.active() && opens==prior+1 && q.traffic().controls==traffic.controls
-			&& q.counts().cpuPixels==uint64_t(w-1)*(h-1)*2+2050);
+			&& q.counts().cpuPixels==uint64_t(w-1)*(h-1)*3+2050);
 		run({0,0,128,64},1,1,4);
 		const auto cpu=q.counts().cpuPixels;
 		const auto verified=q.counts().verifiedPixels;

@@ -57,6 +57,7 @@ struct Traffic {
 	uint64_t controls=0,blits=0,upload=0,download=0,reused=0;
 	uint64_t packets=0,groupedOps=0,replicatedTiles=0,replicatedPixels=0;
 	uint64_t cachedScrollPixels=0,discardedScrolls=0;
+	uint64_t preparedScrolls=0,cpuScrollPixels=0;
 };
 
 // One serialized client owns a pair of private render-v1 surfaces. Rendering
@@ -65,6 +66,7 @@ struct Traffic {
 class TiledRenderer {
 public:
 	enum class Upload { Full, Reuse, Packed };
+	static constexpr unsigned maxSyncTiles=16;
 	struct Op {
 		bool copy;
 		int32_t x,y;
@@ -145,8 +147,13 @@ public:
 	// at most one LOAD per advance. Join the worker before destruction.
 	struct ScrollTicket { const DesktopQueue* owner=nullptr; uint64_t serial=0; };
 	enum class Progress { Rejected, More, Ready, Failed };
+	// A drawing call must not stream an entire image through 8 KiB slots.
+	// Use tryBlt directly for larger moves. Exhaustive is diagnostic only.
+	enum class ScrollMode { Bounded, Exhaustive };
+	static constexpr uint32_t scrollCapacity=64*32;
 	bool prepareScroll(Surface logical,Surface front,unsigned rotation,uint64_t generation,
-		Rect source,int32_t dx,int32_t dy,int64_t nowUs,ScrollTicket& ticket);
+		Rect source,int32_t dx,int32_t dy,int64_t nowUs,ScrollTicket& ticket,
+		ScrollMode mode=ScrollMode::Bounded);
 	Progress advanceScroll(ScrollTicket ticket);
 	// A running step retains ownership. Cancel between steps or after
 	// completion. Neither cancellation nor failure writes a caller pixel.
