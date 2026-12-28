@@ -21,3 +21,5 @@ fi
 "$w/file"
 "${cxx[@]}" "$t/vm.cpp" -o "$w/vm"
 "$w/vm"
+"${cxx[@]}" "$t/backing.cpp" "$d/kernel/NativeCache.cpp" -o "$w/backing"
+"$w/backing"

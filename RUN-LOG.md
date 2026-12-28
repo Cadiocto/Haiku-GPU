@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-AE · Изолированные страницы для объектов Iris
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh с проверенными заголовками libdrm 9f0c5d5f и i915_drm.h вернул 0. Сводка в evidence/TL18-PEERS/iris-backing.log. Сборка №125 ждёт исходники, новые исходники в неё не входят.
+
+База [46572cbc](https://github.com/Cadiocto/Haiku-GPU/commit/46572cbccf3b716751bbf52888474c1c1d91db9d), дерево `b012320817a9a2829e74be0652702bd6c83b1c36`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-AD · Ручной клиент в Live и сопоставление результатов трёх очередей
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-tl18-desktop/check-run.sh "$H/os-parts", python3 -B tests/run002-vcs-owner/receipt.py, N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py "$H/os-parts" "$H/renku-media" и проверка Bash-блоков YAML прошли, rc=0. Логи id-desktop2, id-rcsvcs и stageAD в evidence/TL18-PEERS. Устранено ошибочное отклонение импорта __ioctl. №125 остаётся на шаге получения RenkuOS.

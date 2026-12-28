@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_NATIVE_RCS_IRIS_BACKING_H
+#define RENKU_RUN002_NATIVE_RCS_IRIS_BACKING_H
+#include "NativeRcsIrisVm.h"
+#include "NativeCache.h"
+#include "PinnedCopyMemory.h"
+#include "VtdMapPlan.h"
+#include "VtdPredecessor.h"
+
+namespace n150_copy {
+// One extension of the *unpublished* display plan, never a new DMA root.
+// building() must prove the original root and unchanged predecessor,
+// no device walk through this plan and ownership of the entire grant.
+// active() verifies this exact seal and current peer ownership.
+// detached() proves a discarded plan or complete old-root restoration.
+// retired() must verify both the hardware ticket and full eviction.
+struct RcsIrisDomain {
+	void* cookie;
+	uint64_t epoch;
+	DmaRange grant,boot;
+	CopyMemoryPolicy policy;
+	const VtdPredecessor* prior;
+	VtdAw walk;
+	bool (*building)(void*,uint64_t);
+	bool (*active)(void*,uint64_t);
+	bool (*detached)(void*,uint64_t);
+	bool (*retired)(void*,uint64_t,const rcs_file::Ticket&);
+};
+
+// Keep the object and all area IDs resident through detach. No clients or
+// kernel GEM areas are mapped into the hardware. Separate read-only table,
+// read-only data and writable data runs have unmapped guards on both sides.
+class NativeRcsIrisBacking {
+public:
+	NativeRcsIrisBacking()=default;
+	NativeRcsIrisBacking(const NativeRcsIrisBacking&)=delete;
+	NativeRcsIrisBacking& operator=(const NativeRcsIrisBacking&)=delete;
+
+	status_t reserve(RcsIrisDomain d,VtdMapPlan& unpublished,
+		unsigned tables,unsigned inputs,unsigned outputs,unsigned pat) {
+		if (fTried) return B_BUSY;
+		if (!d.cookie || !d.epoch || !d.building || !d.active || !d.detached || !d.retired
+			|| !d.prior || !d.prior->count || d.prior->count>VtdPredecessor::maximum
+			|| !validCopyMemoryPolicy(d.policy) || d.policy.host.limit!=kVaLimit
+			|| d.policy.device.limit!=kVaLimit || !vtdRange(d.boot,kVaLimit)
+			|| !vtdRange(d.grant,kVaLimit) || vtdOverlap(d.grant,d.boot)
+			|| tables<8 || tables>NativeRcsIrisVm::maxTables || !inputs || !outputs
+			|| (uint64_t(inputs)+outputs)*kGpuPage>NativeRcsIrisVm::maxPayload || pat>3
+			|| (tables+inputs+outputs+4)*kGpuPage!=d.grant.bytes
+			|| unpublished.count>=VtdMapPlan::kCapacity
+			|| !vtdSlTableCount(unpublished.maps,unpublished.count,39,d.walk)
+			|| !d.building(d.cookie,d.epoch)) return B_BAD_VALUE;
+		for (size_t j=0;j<d.policy.host.count;++j)
+			if (vtdOverlap(d.grant,d.policy.host.ranges[j])) return B_NOT_ALLOWED;
+		for (size_t j=0;j<d.policy.device.count;++j)
+			if (vtdOverlap(d.grant,d.policy.device.ranges[j])) return B_NOT_ALLOWED;
+		for (size_t j=0;j<d.prior->count;++j)
+			if (!validDmaPage(d.prior->pages[j].physical)
+				|| intersectsDmaPage(d.prior->pages[j].physical,d.grant)) return B_NOT_ALLOWED;
+		for (size_t j=0;j<unpublished.count;++j) {
+			const auto& m=unpublished.maps[j];
+			if (vtdOverlap(d.grant,{m.iova,m.pageCount*kGpuPage})
+				|| vtdOverlap(d.grant,{m.physical,m.pageCount*kGpuPage})) return B_NOT_ALLOWED;
+			for (size_t k=0;k<j;++k)
+				if (vtdSlContainsPage(m,unpublished.maps[k].physical)
+					|| vtdSlContainsPage(unpublished.maps[k],m.physical)) return B_BAD_DATA;
+		}
+		fTried=true;
+		fDomain=d;
+		fDraft=unpublished;
+		fPool.denied=fDenied;
+		fPool.count=d.policy.device.count;
+		fPool.pat=pat;
+		for (size_t i=0;i<fPool.count;++i) fDenied[i]=d.policy.device.ranges[i];
+		const unsigned counts[]{tables,inputs,outputs};
+		auto at=d.grant.start+kGpuPage;
+		for (unsigned i=0;i<3;++i) {
+			const auto rc=pin(i,at,counts[i]);
+			if (rc!=B_OK) return rc;
+			at+=(counts[i]+1)*kGpuPage;
+		}
+		if (at!=d.grant.start+d.grant.bytes
+			|| !vtdSlTableCount(fDraft.maps,fDraft.count,39,d.walk)
+			|| !d.building(d.cookie,d.epoch)) return B_NOT_ALLOWED;
+		unpublished=fDraft;
+		fMapped=true;
+		return B_OK;
+	}
+	const NativeRcsIrisVm* snapshot(uint64_t e,const rcs_file::Job& job) {
+		if (!live(e) || fVm.image() || !fVm.snapshot(job,fPool)) return nullptr;
+		if (live(e)) return &fVm;
+		(void)fVm.cancel();
+		return nullptr;
+	}
+	// The owner must validate the private commands and addresses before
+	// bind(). After this point a lost posting read retains the binding.
+	bool bind(uint64_t e,const rcs_file::Ticket& t) {
+		if (!live(e) || !fVm.image() || fBound || !sync(e,0,fVm.tables())
+			|| !sync(e,1,fVm.inputs()/kGpuPage) || !sync(e,2,fVm.outputs()/kGpuPage)
+			|| !live(e) || !fVm.bind(t)) return false;
+		fBound=true;
+		return true;
+	}
+	bool cancel(uint64_t e) { return e==fDomain.epoch && !fBound && fVm.cancel(); }
+	// Receipt verification, hardware writeback, STOP, and full eviction
+	// precede this callback. CPU cache maintenance cannot substitute them.
+	bool restore(uint64_t e,const rcs_file::Ticket& done) {
+		if (!fBound || !fVm.pending(done) || !live(e) || !fDomain.retired(fDomain.cookie,e,done)
+			|| !sync(e,2,fVm.outputs()/kGpuPage) || !sync(e,0,fVm.tables())
+			|| !fDomain.retired(fDomain.cookie,e,done) || !live(e) || !fVm.restore(done))
+			return false;
+		fBound=false;
+		return true;
+	}
+	bool releasable() const { return !fBound && !fVm.image(); }
+	status_t discard() {
+		if (!releasable() || (fMapped && !fDomain.detached(fDomain.cookie,fDomain.epoch)))
+			return B_BUSY;
+		fMapped=false;
+		for (auto& id:fAreas) if (id>=0) {
+			if (delete_area(id)!=B_OK) return B_BUSY;
+			id=-1;
+		}
+		return B_OK;
+	}
+private:
+	bool live(uint64_t e) const {
+		return fMapped && e==fDomain.epoch && fDomain.active(fDomain.cookie,e);
+	}
+	FrameSpan& span(unsigned i) {
+		return !i ? fPool.tables:i==1 ? fPool.inputs:fPool.outputs;
+	}
+	static bool address(const uint64_t* cpu,uint64_t& pa) {
+		physical_entry entry{};
+		if (get_memory_map(cpu,kGpuPage,&entry,1)!=B_OK
+			|| entry.size!=kGpuPage || !validDmaPage(entry.address)) return false;
+		pa=entry.address;
+		return true;
+	}
+	bool sync(uint64_t e,unsigned i,unsigned n) {
+		const auto& b=span(i);
+		if (n>b.device.bytes/kGpuPage) return false;
+		DmaPage pages[32];
+		size_t run=0,used=0;
+		for (unsigned j=0;j<n;++j) {
+			const auto bus=b.device.start+j*kGpuPage;
+			while (run<fDraft.count && fDraft.maps[run].iova+fDraft.maps[run].pageCount*kGpuPage<=bus)
+				++run;
+			if (run>=fDraft.count) return false;
+			const auto& m=fDraft.maps[run];
+			auto* cpu=b.cpu+j*512;
+			uint64_t pa=0;
+			if (bus<m.iova || !address(cpu,pa) || pa!=m.physical+(bus-m.iova)) return false;
+			pages[used++]={cpu,bus};
+			if (used==32 || j+1==n) {
+				if (!live(e) || !syncPinnedCpuPages(pages,used)) return false;
+				used=0;
+			}
+		}
+		return live(e);
+	}
+	status_t pin(unsigned i,uint64_t bus,unsigned n) {
+		const auto& d=fDomain;
+		if (!d.building(d.cookie,d.epoch)) return B_NOT_ALLOWED;
+		const auto bytes=n*kGpuPage;
+		void* cpu=nullptr;
+		fAreas[i]=create_area("N150 Iris private VM",&cpu,B_ANY_KERNEL_ADDRESS,
+			bytes,B_FULL_LOCK,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA);
+		if (fAreas[i]<0) return fAreas[i];
+		const auto start=uintptr_t(cpu);
+		if (!start || (start&4095) || start>UINTPTR_MAX-bytes) return B_BAD_DATA;
+		for (unsigned j=0;j<i;++j) {
+			const auto& b=span(j);
+			const auto prior=uintptr_t(b.cpu);
+			if (start<prior+b.device.bytes && prior<start+bytes) return B_BAD_DATA;
+		}
+		auto* data=static_cast<uint64_t*>(cpu);
+		span(i)={data,{bus,bytes}};
+		size_t pos=0;
+		while (pos<fDraft.count && fDraft.maps[pos].iova<bus) ++pos;
+		const auto first=pos;
+		for (unsigned j=0;j<n;++j) {
+			uint64_t pa=0;
+			if (!address(data+j*512,pa) || d.prior->contains(pa)
+				|| intersectsDmaPage(pa,d.grant) || intersectsDmaPage(pa,d.boot))
+				return B_BAD_DATA;
+			for (size_t k=0;k<d.policy.host.count;++k)
+				if (intersectsDmaPage(pa,d.policy.host.ranges[k])) return B_NOT_ALLOWED;
+			for (size_t k=0;k<fDraft.count;++k) {
+				const auto& m=fDraft.maps[k];
+				if (vtdSlContainsPage(m,pa) || intersectsDmaPage(pa,{m.iova,m.pageCount*kGpuPage}))
+					return B_BAD_DATA;
+			}
+			if (pos>first) {
+				auto& last=fDraft.maps[pos-1];
+				if (last.physical+last.pageCount*kGpuPage==pa) {
+					++last.pageCount;
+					continue;
+				}
+			}
+			if (fDraft.count>=VtdMapPlan::kCapacity) return B_NO_MEMORY;
+			for (auto k=fDraft.count;k>pos;--k) fDraft.maps[k]=fDraft.maps[k-1];
+			fDraft.maps[pos++]={bus+j*kGpuPage,pa,i==2 ? VtdAccess::ReadWrite:VtdAccess::Read};
+			++fDraft.count;
+		}
+		if (!d.building(d.cookie,d.epoch)) return B_NOT_ALLOWED;
+		__builtin_memset(data,0,bytes);
+		return B_OK;
+	}
+	NativeRcsIrisVm fVm;
+	RcsIrisDomain fDomain{};
+	RcsIrisPool fPool{};
+	DmaRange fDenied[64]{};
+	area_id fAreas[3]{-1,-1,-1};
+	VtdMapPlan fDraft{};
+	bool fTried=false,fMapped=false,fBound=false;
+};
+}
+#endif

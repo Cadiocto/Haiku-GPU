@@ -108,13 +108,15 @@ public:
 		fActive=false;
 		return true;
 	}
+	bool pending(const Ticket& t) const {
+		return fTicket.cookie && fTicket.cookie==t.cookie && fTicket.sequence==t.sequence
+			&& fTicket.generation==t.generation;
+	}
 	// The provider calls this after HWSP retirement, eviction and CPU
 	// cache synchronization. File::progress releases the GEM handles
 	// only after this provider returns Completed. No fence is inferred.
 	bool restore(const Ticket& done) {
-		if (!fTicket.cookie || fTicket.cookie!=done.cookie
-			|| fTicket.sequence!=done.sequence || fTicket.generation!=done.generation
-			|| !intact()) return false;
+		if (!pending(done) || !intact()) return false;
 		for (unsigned i=0;i<fJob.count;++i) {
 			const auto& o=fCopies[i];
 			if (o.writable) __builtin_memcpy(const_cast<void*>(fCpu[i]),o.storage,o.bytes);
@@ -124,11 +126,12 @@ public:
 		fTicket={};
 		return true;
 	}
-private:
 	static constexpr unsigned maxObjects=256,maxPayload=128u<<20;
 	// Each allocation can straddle two adjacent PD and PT ranges
 	// plus further 2 MiB ranges covered by full runs. At most 512 PDs.
 	static constexpr unsigned maxDirs=512,maxLeaves=2*maxObjects+maxPayload/(2u<<20);
+	static constexpr unsigned maxTables=6+maxDirs+maxLeaves;
+private:
 	struct Slot { uint32_t key,index; };
 	static bool overlap(uint64_t a,uint64_t n,uint64_t b,uint64_t m) {
 		return a>=b ? a-b<m:b-a<n;
