@@ -217,6 +217,16 @@ bool DesktopQueue::tryBlt(Surface logical,Surface front,unsigned rotation,uint64
 		|| int64_t(dy)+source.height>logical.height
 		|| (color && (dx!=source.x || dy!=source.y))) return false;
 
+	// The two 8 KiB staging buffers are synchronous. Never expand one
+	// desktop scroll into hundreds of round trips under the overlay lock.
+	// This is an upper bound per request, not a frame-time guarantee.
+	const unsigned columns=(source.width+63)/64,rows=(source.height+31)/32;
+	const bool linear=columns*rows>1 && source.width*source.height<=64*32;
+	constexpr unsigned maxSyncTiles=16; // at most 128 KiB per staging side
+	const bool large=!linear && columns*rows>maxSyncTiles
+		&& (!color || fRenderer.fUpload==TiledRenderer::Upload::Full);
+	if (large && !fRenderer.active()) return false; // stock, no probe
+
 	// The compositor owns damage and the frame lifetime. Do not mix this
 	// synchronous client with the borrowed-surface ticket protocol.
 	fExternal=true;
@@ -237,6 +247,17 @@ bool DesktopQueue::tryBlt(Surface logical,Surface front,unsigned rotation,uint64
 	fPitch=logical.pitch;
 	fFront=uintptr_t(front.pixels);
 	fRotation=rotation;
+	if (linear) {
+		// Freeze the whole stripe before scatter, including self-overlap.
+		const TiledRenderer::Op op{!color,dx,dy,source,color ? *color:0};
+		return fRenderer.batch(logical,&op,1);
+	}
+	if (large) {
+		// No command has been attempted. This client stays usable for
+		// the next small job. Charge the row moves to CPU work.
+		return fRenderer.draw(logical,dx,dy,color ? nullptr:&logical,source,
+			color ? *color:0,255,nullptr,true);
+	}
 	// No ScreenDamage sink here. On a private tile failure the renderer
 	// finishes from still-unread source pixels in scroll order on CPU.
 	// The caller must not replay a partially verified scroll.

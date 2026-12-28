@@ -98,7 +98,7 @@ private:
 	bool openDevice(bool readyOnly);
 	void dropDevice();
 	bool draw(Surface destination,int32_t dx,int32_t dy,const Surface* source,Rect rect,
-		uint32_t color,uint8_t opacity,ScreenDamage* damage);
+		uint32_t color,uint8_t opacity,ScreenDamage* damage,bool cpuOnly=false);
 	Device* fDevice=nullptr;
 	bool fAttempted=false,fClosed=false,fClean=true;
 	Counts fCounts{};

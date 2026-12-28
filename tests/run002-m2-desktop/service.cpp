@@ -28,8 +28,8 @@ void m2_run_desktop()
 		for (int y=0;y<45;++y) for (int x=0;x<97;++x)
 			reference[(y+6)*W+x+4]=frozen[y*W+x];
 		assert(!engine.stock && moved.right==100 && moved.bottom==50);
-		assert(queue.active() && queue.counts().verifiedTiles==8);
-		assert(!queue.counts().cpuPixels && !queue.counts().backendFailures);
+		assert(queue.active() && queue.counts().verifiedTiles==5);
+		assert(queue.counts().cpuPixels==332 && queue.traffic().replicatedTiles==3 && !queue.counts().backendFailures);
 		assert(hw.back.data==reference && hw.front.data==panel);
 		DesktopQueue::Receipt out{};
 		// Four strips left after excluding the software cursor.
@@ -46,6 +46,6 @@ void m2_run_desktop()
 		}
 		assert(hw.front.data==panel && hw.back.data==reference && queue.close());
 	}
-	puts("PASS DrawingEngine + AccelerantHWInterface, 16 verified model BLTs, "
+	puts("PASS DrawingEngine + AccelerantHWInterface, 10 verified model BLTs and 6 CPU replicas, "
 		"stale/incomplete frames held, 90/270 cursor hole, full-buffer comparison");
 }

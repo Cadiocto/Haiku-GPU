@@ -160,7 +160,8 @@ void testDesktopDrawing(bool& waiting,bool& loseAck,bool& unknown,const unsigned
 	engine.FillRect(full,color);
 	for (int y=7;y<=40;++y) for (int x=9;x<=78;++x) expected[y*1920+x]=0x87214365;
 	assert(engine.dirty==8 && painter.stock==7 && hw.back.data==expected && queue.active());
-	assert(queue.counts().verifiedPixels==70*34 && attempts==start+4);
+	assert(queue.counts().verifiedPixels==2048 && queue.counts().cpuPixels==332
+		&& queue.traffic().replicatedTiles==3 && attempts==start+1);
 	DesktopQueue::Ticket ticket;
 	const auto logical=desktop_view(&hw.back),front=desktop_view(&hw.front);
 	assert(!queue.begin(logical,1,ticket) && !queue.open());
@@ -173,7 +174,7 @@ void testDesktopDrawing(bool& waiting,bool& loseAck,bool& unknown,const unsigned
 		assert(hw.back.data==expected);
 	};
 	scroll();
-	assert(attempts==start+8 && opens==prior+2 && allocations==slots+2);
+	assert(attempts==start+5 && opens==prior+2 && allocations==slots+2);
 	const Rect changed{0,0,101,51};
 	DesktopQueue::Receipt frame{};
 	auto present=[&] {
@@ -185,7 +186,7 @@ void testDesktopDrawing(bool& waiting,bool& loseAck,bool& unknown,const unsigned
 	for (int y=0;y<51;++y) for (int x=0;x<101;++x)
 		assert(hw.front.data[x*1200+1199-y]==expected[y*1920+x]);
 	hw.fRotation=270;
-	assert(!hw.TryDesktopBlt(&hw.back,full,0,0,&color) && attempts==start+8);
+	assert(!hw.TryDesktopBlt(&hw.back,full,0,0,&color) && attempts==start+5);
 	++hw.fDesktopGeneration;
 	// Time command plus completed-region transfer, excluding reference checks.
 	// These are host observations. No vblank counter or target GPU is present.
@@ -204,7 +205,7 @@ void testDesktopDrawing(bool& waiting,bool& loseAck,bool& unknown,const unsigned
 	std::sort(us.begin(),us.end());
 	printf("TL13 host model, 40 Fill+Copy+270 presents, us p50=%lld p95=%lld max=%lld above 16667us=%u\n",
 		(long long)us[19],(long long)us[37],(long long)us.back(),late);
-	assert(queue.active() && attempts==start+88 && queue.counts().verifiedTiles==88);
+	assert(queue.active() && attempts==start+85 && queue.counts().verifiedTiles==85);
 	for (int y=8;y<=39;++y) for (int x=10;x<=73;++x) expected[y*1920+x]=0x87214365;
 	for (int y=10;y<=41;++y) for (int x=7;x<=70;++x) expected[y*1920+x]=0x87214365;
 	assert(hw.back.data==expected);
@@ -212,11 +213,11 @@ void testDesktopDrawing(bool& waiting,bool& loseAck,bool& unknown,const unsigned
 		assert(hw.front.data[(1919-x)*1200+y]==expected[y*1920+x]);
 	loseAck=true;
 	scroll();
-	assert(unknown && !queue.active() && queue.counts().cpuTiles==4
-		&& queue.counts().backendFailures==1 && attempts==start+89);
+	assert(unknown && !queue.active() && queue.counts().cpuTiles==7
+		&& queue.counts().backendFailures==1 && attempts==start+86);
 	sample+=2000000;
 	engine.CopyRect(full,1,1);
-	assert(engine.stock==3 && hw.back.data==expected && opens==prior+2 && attempts==start+89);
+	assert(engine.stock==3 && hw.back.data==expected && opens==prior+2 && attempts==start+86);
 	assert(!hw.fFloatingOverlaysLock.held && queue.close());
 	unknown=false;
 	puts("PASS TL13 patched DrawingEngine -> AccelerantHWInterface -> desktop queue -> render-v1"

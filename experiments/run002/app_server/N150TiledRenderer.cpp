@@ -375,7 +375,7 @@ bool TiledRenderer::batch(Surface s,const Op* list,size_t length)
 }
 
 bool TiledRenderer::draw(Surface d,int32_t dx,int32_t dy,const Surface* input,Rect r,
-	uint32_t color,uint8_t opacity,ScreenDamage* damage)
+	uint32_t color,uint8_t opacity,ScreenDamage* damage,bool cpuOnly)
 {
 	if (fClosed || !d.valid() || (input && !input->valid())
 		|| (damage && (!damage->ready() || d.width!=1920 || d.height!=1200))) return false;
@@ -387,7 +387,7 @@ bool TiledRenderer::draw(Surface d,int32_t dx,int32_t dy,const Surface* input,Re
 	// With equal pitch, every byte in an opaque scroll moves by the same
 	// displacement. Process rows in memmove order, including for offset
 	// views. No full-size snapshot or per-tile calls on the CPU path.
-	if (!active() && opacity==255 && (!input || s.pitch==d.pitch)) {
+	if ((cpuOnly || !active()) && opacity==255 && (!input || s.pitch==d.pitch)) {
 		const bool reverse=input && uintptr_t(pixel(d,x,y))>uintptr_t(pixel(s,sx,sy));
 		for (uint32_t j=0;j<height;++j) {
 			const auto k=reverse ? height-1-j:j;
@@ -433,8 +433,12 @@ bool TiledRenderer::draw(Surface d,int32_t dx,int32_t dy,const Surface* input,Re
 			auto* dst=pixel(d,x+tx,y+ty);
 			const auto* src=input ? pixel(s,sx+tx,sy+ty):nullptr;
 			bool verified=false;
-			if (opacity==255 && active()) {
-				bool identical=fDevice->replicate && w==lastW && h==lastH;
+			if (opacity==255 && !cpuOnly && active()) {
+				// A uniform fill also covers the smaller right/bottom
+				// edges of this same operation. Copy still needs proof
+				// of byte equality, including after any overlapping move.
+				bool identical=fDevice->replicate && (src
+					? w==lastW && h==lastH : w<=lastW && h<=lastH);
 				if (src) for (uint32_t k=0;identical && k<h;++k)
 					identical=!memcmp(src+size_t(k)*s.pitch,fDevice->result+k*kPitch,w*4);
 				if (identical) {

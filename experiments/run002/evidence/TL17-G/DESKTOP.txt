@@ -1,0 +1,26 @@
+PASS pinned Compositor::_Run, _WaitForFrame, ReportDesktopTraffic, 240 fixture frames, two mode samples, 160 deferred presents, 80 direct updates
+PASS DrawingEngine + AccelerantHWInterface, 10 verified model BLTs and 6 CPU replicas, stale/incomplete frames held, 90/270 cursor hole, full-buffer comparison
+PASS TL17 desktop 90 deg, stripes 30+38+16 -> 3 LOAD, distinct scroll 2x1140 -> 0 (CPU), ragged fill 1 + CPU, lost stripe no replay, entire buffers equal
+PASS TL17 desktop 270 deg, stripes 30+38+16 -> 3 LOAD, distinct scroll 2x1140 -> 0 (CPU), ragged fill 1 + CPU, lost stripe no replay, entire buffers equal
+PASS desktop NOT_STARTED 4 queries in 256 probes, 0 startup BLTs, 4 cached-slot/read corruptions detected, no replay
+TL17 model 1920x1200 copy mode=baseline submissions=1140 replicated_cpu=0 upload=11681792 download=18677760 wall_ns=6457139209 private_readback=1 full_compare=1 physical=0
+TL17 model 1920x1200 copy mode=packed submissions=304 replicated_cpu=836 upload=4923392 download=4980736 wall_ns=1720642463 private_readback=1 full_compare=1 physical=0
+TL17 model 1920x1200 fill mode=packed submissions=1 replicated_cpu=1139 upload=8192 download=8192 wall_ns=6396631 private_readback=1 full_compare=1 physical=0
+TL17 mixed16x2 ops=32 submissions=2 packets=32 controls=15 upload=20480 download=32768 cpuTiles=0 wall_ns=12196846 exact=1
+TL17 mixed-lost ops=32 submissions=1 packets=16 controls=7 upload=16384 download=0 cpuTiles=17 wall_ns=5963279 exact=1
+TL17 PASS CPU-only differential, 32 frames of 64 mixed commands, full output after each frame.
+TL17 PASS invalid inputs, full buffers, padding and guards. Linux model only.
+PASS M2 Linux model service runs=4
+PASS M2 Linux model --client runs=4
+PASS M2 Linux model --batch runs=2
+PASS M2 Linux model --faults runs=15
+PASS boundary=2047 pre=6 post=7 retry=blocked cleanup=held
+PASS boundary=4093 pre=6 post=7 retry=blocked cleanup=held
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=24552 loads=6138 published=6138 copy=2046 fill=4092 pte=7/7 released=1 picture=1 dma=3
+PASS M2 Linux model --long runs=1
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=7108 loads=1777 published=1777 copy=1229 fill=548 pte=7/7 released=1 picture=1 dma=3
+PASS M2 Linux model --desktop runs=1
+PASS: M2 foreign VGA, strict build-bound NOT_RUN, 39 negative mutations
+PASS M2 ioctl + shell + classifier: 7 modeled boots, 279 corruptions rejected
+PASS M2 ioctl + shell + classifier: 8 modeled boots, 355 corruptions rejected
+CP37D_BCS0_HOST_QUALIFICATION=PASS

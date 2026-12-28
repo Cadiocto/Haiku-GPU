@@ -254,3 +254,22 @@ outside these counts. The renderer takes a snapshot under the overlay
 lock and releases the lock before printing. Main thread CPU utilization
 uses deltas of successive valid cumulative CPU times and return times.
 It excludes helpers. See the [replay and counter definitions](../../../tests/run002-m2-desktop/README-RU.md).
+
+## TL17. Bound work under the overlay lock
+
+The externally managed DesktopQueue::tryBlt path packs a stripe of up to
+2048 pixels into one private surface before writing to the destination.
+The previous source is frozen for self-overlap. An eligible uniform fill
+needs only one fully verified readback, including when a partial final
+column or row is smaller. Replication counts as CPU work. A packed Copy
+still compares bytes and requires equal tile dimensions before reuse.
+
+The synchronous desktop path limits one call to at most 16 tile submissions
+(128 KiB of tile payload per side before transfers and verification).
+Above this limit a Copy uses the existing CPU row moves in overlap order.
+An inactive renderer defers the large Copy to stock drawing without a
+probe. In either case the decision is made before the first submission.
+The explicit ticket client and raw tiled benchmarks retain all their
+original tile coverage. This is a limit on requests per call, independent
+of display timing. It gives no frame deadline guarantee and large unique
+surfaces still need a native multi-page buffer path.

@@ -99,7 +99,7 @@ static void wide(bool baseline,bool fill) {
     const auto ns=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-begin).count();
     const auto t=r.traffic();
     const auto c=r.counts();
-    const unsigned expected=baseline ? 1140:fill ? 2:304;
+    const unsigned expected=baseline ? 1140:fill ? 1:304;
     assert(r.close() && pixels==reference && source==frozen && !c.backendFailures);
     assert(t.blits==expected && t.packets==expected && c.verifiedTiles==expected);
     assert(c.cpuTiles==t.replicatedTiles && c.cpuPixels==t.replicatedPixels);

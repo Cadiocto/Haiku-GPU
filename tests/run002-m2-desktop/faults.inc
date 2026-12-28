@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "bounded.inc"
 // Access the private handles only inside the driver fixture.
 static void m2Faults()
 {
@@ -50,6 +51,7 @@ static void m2Faults()
 		assert(!corruptRead && renderer.close());
 		clean();
 	}
+	boundedDesktop();
 	puts("PASS desktop NOT_STARTED 4 queries in 256 probes, 0 startup BLTs, "
 		"4 cached-slot/read corruptions detected, no replay");
 }

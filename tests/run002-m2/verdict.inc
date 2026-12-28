@@ -51,7 +51,7 @@ else if (scenario16==C::Client || scenario16==C::BadPixels
 else if (scenario16==C::Normal) assert(loads==3 && copies==1 && fills==2);
 else if (scenario16==C::Long) assert(loads==6138 && copies==2046 && fills==4092);
 #ifndef M2_PACKED
-else if (scenario16==C::Desktop) assert(loads==1783);
+else if (scenario16==C::Desktop) assert(loads==1777);
 #endif
 assert(acquisitions==1 && !references && ggttSet==7 && ggttClear==7);
 if (scenario16==C::BadPixels)
