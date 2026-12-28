@@ -1,0 +1,3 @@
+PASS AW=3 two nested walks PPGTT=4500 VT-d=4517 private_runs=6 preserved=2 second_level_tables=18
+PASS AW=4 two nested walks PPGTT=4500 VT-d=4517 private_runs=6 preserved=2 second_level_tables=19
+PASS 13 denials including the 2 MiB boot grant. No active mappings, no device access.

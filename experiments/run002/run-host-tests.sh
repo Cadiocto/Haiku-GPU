@@ -101,6 +101,8 @@ PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_app_server_adapter.py
 "$work/blt-rect"
 "$cxx" "${flags[@]}" tests/run002_large_blt.cpp -o "$work/large-blt"
 "$work/large-blt"
+"$cxx" "${flags[@]}" tests/run002_frame_dma.cpp -o "$work/frame-dma"
+"$work/frame-dma"
 PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_candidate_ledger.py
 PYTHONDONTWRITEBYTECODE=1 python3 tests/run002_candidate_ledger_r17.py
 "$cxx" "${flags[@]}" tests/run002_platform_evidence.cpp -o "$work/platform-evidence"
