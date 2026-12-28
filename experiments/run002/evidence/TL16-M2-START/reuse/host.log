@@ -1,0 +1,6 @@
+PASS TL09 signed AML clock, shared generation, rollback, stalled tick, ordered release and lost put
+NEXT trial=7 second=Blocked reason=stale_grant loads=1 masks=3/0 pte=7/7 close=0 released=1
+NEXT trial=3 second=Blocked reason=stale_grant loads=1 masks=3/0 pte=7/7 close=0 released=1
+NEXT trial=4 second=Blocked reason=stale_grant loads=1 masks=3/0 pte=7/7 close=0 released=1
+NEXT trial=32 second=Blocked reason=stale_grant loads=1 masks=3/0 pte=7/7 close=0 released=1
+PASS negative control. First pair checked. Added prepare refused. Terminal FAILED, APERTURE_UNAVAILABLE. No second submit. Linux model only.

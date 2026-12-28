@@ -1,0 +1,22 @@
+Host model. Four equal profiles, 20 phases each. Per one submit. Unit = calls.
+function                               ports   LOAD  other  total
+NativeGpuMmio.live                        40      9     13     62
+NativeGpuMmio.cfg                        280     63     91    434
+NativeGpuMmio.shadowIntact                 8      2     12     22
+NativeGpuMmio.checkSubmission              4      1      0      5
+NativeGpuMmio.publicationIntact            4      1      0      5
+NativeGpuMmio.reg                          4      1      0      5
+NativeCopySession.live                    64     15     13     92
+NativeCachePolicy.live                    64     15     13     92
+NativeCachePolicy.read32                 768    180    156   1104
+NativeForcewake.held                     128     30     26    184
+NativeForcewake.readRegister             256     60     52    368
+NativeTranslatedDma.verify               128     30     40    198
+NativeTranslatedDma.enter                  4      1     13     18
+NativeTranslatedDma.leave                  4      1     13     18
+NativeEnginePark.read                      0      0      0      0
+NativeEnginePark.held                      0      0      0      0
+Platform46d4.raw                        1052    247    316   1615
+CandidateVendorProfile.holdsWindow        40      9     13     62
+CandidateVendorProfile.neighbours          8      2      0     10
+PASS. Calls can be nested. No hardware timing.

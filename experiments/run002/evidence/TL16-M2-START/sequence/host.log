@@ -1,0 +1,2 @@
+default PASS host CPU only: commands=240 presented=41 cancelled=7 generations=4 written=2109832 published=9906331 verifiedGPU=0
+scalar PASS host CPU only: commands=240 presented=41 cancelled=7 generations=4 written=2109832 published=9906331 verifiedGPU=0
