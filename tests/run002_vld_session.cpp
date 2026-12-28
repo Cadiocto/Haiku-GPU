@@ -5,7 +5,7 @@
 #include <Drivers.h>
 #include <team.h>
 #include <fcntl.h>
-#include "RenderMediaSession.h"
+#include "NativeVcsEngine.h"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -37,7 +37,11 @@ status_t unexpected(uint64_t,const n150_render_blt*,const void*,void*)
 	assert(false);
 	return B_NOT_SUPPORTED;
 }
-n150_render_service_info service{{RENKU_N150_RENDER_SERVICE,0,nullptr},unexpected,query};
+bool useNative=false;
+}
+n150_render_service_info gN150RenderService{{RENKU_N150_RENDER_SERVICE,0,nullptr},unexpected,query};
+namespace {
+auto& service=gN150RenderService;
 VideoEngine engine{
 	{RENKU_N150_VCS_IDR,0,nullptr},
 	[](const n150_render_service_info* r)->uint64_t { assert(r==&service); return token; },
@@ -98,7 +102,7 @@ status_t get_module(const char* name,module_info** out)
 		++opens;
 	} else {
 		assert(!strcmp(name,RENKU_N150_VCS_IDR));
-		*out=&engine.info;
+		*out=useNative ? &gN150VideoEngine.info:&engine.info;
 		++moduleRefs;
 	}
 	return B_OK;
@@ -123,6 +127,8 @@ status_t user_memcpy(void* dst,const void* src,size_t size)
 	memcpy(dst,src,size);
 	return B_OK;
 }
+
+#include "run002_vcs_idr.inc"
 
 void testSession(const renku_vld_control& raw,const AvcIdrQueue::Binding& capture,
 	const AvcMfx& commands)
@@ -248,6 +254,7 @@ void testSession(const renku_vld_control& raw,const AvcIdrQueue::Binding& captur
 		failedPut=false;
 	}
 	assert(submits==6 && returns==6);
+	testVcs(raw,cpu);
 	printf("PASS kernel VLD %ux%u CPU_NV12=%zu MFX=checked contexts=%u lost_ack late retired revoke short_read VCS=NOT_RUN\n",
 		width,height,cpu.size(),returns);
 }

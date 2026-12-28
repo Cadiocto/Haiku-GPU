@@ -29,26 +29,60 @@ extern "C" int __wrap_av_hwdevice_ctx_create(AVBufferRef** out,AVHWDeviceType ty
 	return av_hwdevice_ctx_init(*out);
 }
 
+// A negative decode must not pass because a worker died from a signal.
+static int workerExit=-1;
+static bool expectTimeout=false,reaped=false;
+static unsigned interrupted=0;
+extern "C" pid_t __real_waitpid(pid_t,int*,int);
+extern "C" pid_t __wrap_waitpid(pid_t pid,int* status,int flags)
+{
+	if (expectTimeout && (flags&WNOHANG) && interrupted<200) {
+		++interrupted;
+		errno=EINTR;
+		return -1;
+	}
+	const pid_t rc=__real_waitpid(pid,status,flags);
+	if (rc>0 && pid==rc && status) {
+		if (expectTimeout) {
+			assert(!reaped && WIFSIGNALED(*status) && WTERMSIG(*status)==SIGKILL);
+			reaped=true;
+			return rc;
+		}
+		assert(WIFEXITED(*status));
+		workerExit=WEXITSTATUS(*status);
+	}
+	return rc;
+}
+
 static int child()
 {
 	FILE* input=fopen("setting","r");
-	int profile,ten;
-	assert(input && fscanf(input,"%d%d",&profile,&ten)==2 && !fclose(input));
+	int profile,ten,damaged;
+	assert(input && fscanf(input,"%d%d%d",&profile,&ten,&damaged)==3 && !fclose(input));
+	if (profile==-2) {
+		// Hung child never consumes the request or acknowledges Close.
+		// A failed test cannot leave an unbounded orphan.
+		alarm(12);
+		pause();
+		return 3;
+	}
 	if (profile<0) return n150_va_decode_stream_v1();
 	TransportDriver driver(VAProfile(profile),ten);
 	int status=n150_va_decode_stream_v1();
 	assert(!driver.context && driver.freed==driver.allocated);
-	if (!status) {
+	if (damaged) {
+		assert(!driver.issued && !driver.reads && !driver.waits);
+	} else if (!status) {
 		assert(driver.issued==16 && driver.reads==16 && driver.waits>=16);
 		printf("child=%d VLD=%u reads=%u waits=%u synthetic=1\n",
 			int(getpid()),driver.issued,driver.reads,driver.waits);
 	}
 	return status;
 }
-static void setup(int profile,bool ten)
+static void setup(int profile,bool ten,bool damaged=false)
 {
 	FILE* f=fopen("setting","w");
-	assert(f && fprintf(f,"%d %d\n",profile,int(ten))>0 && !fclose(f));
+	assert(f && fprintf(f,"%d %d %d\n",profile,int(ten),int(damaged))>0 && !fclose(f));
 }
 
 int main(int argc,char** argv)
@@ -69,6 +103,14 @@ int main(int argc,char** argv)
 	assert(!avcodec_parameters_to_context(d.fCodecContext,d.input->streams[0]->codecpar));
 	d.fCodecContext->pkt_timebase={1,1000000};
 	assert(!setenv("RENKU_N150_PRIVATE_VA","1",1));
+	if (profile==VAProfileH264High) {
+		setup(-2,false);
+		expectTimeout=true;
+		assert(d._OpenVideoCodec()==B_ERROR && !d.fRun002Stream.active());
+		assert(interrupted==200 && reaped);
+		expectTimeout=false;
+		puts("TIMEOUT stalled=1 interrupted=200 reaped=1");
+	}
 	setup(-1,false);
 	assert(d._OpenVideoCodec()==B_ERROR && !d.fRun002Stream.active());
 	setup(profile,ten);
@@ -87,6 +129,7 @@ int main(int argc,char** argv)
 			assert(f.width==int(w) && f.height==int(h));
 			assert(f.format==(ten ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12));
 			assert(f.colorspace==AVCOL_SPC_BT709 && f.color_range==AVCOL_RANGE_MPEG);
+			assert(f.color_primaries==AVCOL_PRI_BT709 && f.color_trc==AVCOL_TRC_BT709);
 			assert(f.pts==f.best_effort_timestamp && f.pts>last && (i || !f.pts));
 			assert(!f.hw_frames_ctx && f.buf[0] && f.data[0] && f.data[1]);
 			assert(f.data[1][ten]==128);
@@ -97,6 +140,8 @@ int main(int argc,char** argv)
 	assert(d.fRun002Stream.frames()==16);
 	assert(d.fRun002Stream.downloaded()==16*w*h*3/2*(ten?2:1));
 	assert(d.fRun002Stream.stop());
+	setup(profile,ten,true);
+	workerExit=-1;
 	assert(d._OpenVideoCodec()==B_OK);
 	uint8_t garbage[99]{};
 	AVPacket bad{};
@@ -106,7 +151,10 @@ int main(int argc,char** argv)
 	int result=d.fRun002Stream.sendPacket(&bad);
 	if (result==0) result=d.fRun002Stream.receive(d.fRawDecodedPicture);
 	assert(result<0 && !d.fRun002Stream.frames());
-	d.fRun002Stream.stop();
+	const bool closed=d.fRun002Stream.stop();
+	assert((result==AVERROR(EAGAIN) && closed && workerExit==0)
+		|| (result==AVERROR(EIO) && !closed && workerExit==1));
+	printf("DAMAGED output=0 exit=%d close=%d result=%d\n",workerExit,int(closed),result);
 	printf("PASS parent=%d codec=%s bits=%s seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN\n",
 		int(getpid()),argv[2],argv[3]);
 }

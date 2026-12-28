@@ -1,0 +1,16 @@
+PASS renku_iHD controls: BCS-only, mask, geometry, target, oversized slice, busy, stale, lost submit, short read, retired error. VCS=NOT_RUN
+TIMEOUT stalled=1 interrupted=200 reaped=1
+DAMAGED output=0 exit=1 close=0 result=-5
+PASS parent=145 codec=h264 bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+DAMAGED output=0 exit=1 close=0 result=-5
+PASS parent=328 codec=hevc bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+DAMAGED output=0 exit=1 close=0 result=-5
+PASS parent=383 codec=vp9 bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+DAMAGED output=0 exit=0 close=1 result=-11
+PASS parent=417 codec=av1 bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+DAMAGED output=0 exit=1 close=0 result=-5
+PASS parent=452 codec=hevc bits=10 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+DAMAGED output=0 exit=1 close=0 result=-5
+PASS parent=486 codec=vp9 bits=10 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+DAMAGED output=0 exit=0 close=1 result=-11
+PASS parent=520 codec=av1 bits=10 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN

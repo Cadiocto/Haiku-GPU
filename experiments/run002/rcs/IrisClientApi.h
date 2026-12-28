@@ -10,13 +10,25 @@
 #include <dlfcn.h>
 
 namespace n150_gl {
+// Optional single-translation-unit compositor. Its extra entry points
+// must also come from the same private EGL image and GL dispatch.
+#ifdef N150_VIDEO_API
+#define N150_VIDEO_EGL(X) X(eglGetCurrentSurface) X(eglQuerySurface) X(eglSwapBuffers) X(eglSwapInterval)
+#define N150_VIDEO_GL(X) X(glBindSampler) X(glColorMask) X(glDeleteSamplers) X(glGenSamplers) \
+	X(glGetIntegerv) X(glGetStringi) X(glGetTexLevelParameteriv) X(glGetTexParameteriv) \
+	X(glPixelStorei) X(glSamplerParameteri) X(glTexSubImage2D) X(glUniform4i) X(glUniform4iv) \
+	X(glGetFramebufferAttachmentParameteriv)
+#else
+#define N150_VIDEO_EGL(X)
+#define N150_VIDEO_GL(X)
+#endif
 #define N150_EGL_CALLS(X) \
 	X(eglBindAPI) X(eglChooseConfig) X(eglCreateContext) \
 	X(eglCreatePbufferSurface) X(eglDestroyContext) X(eglDestroySurface) \
 	X(eglGetCurrentContext) X(eglGetCurrentDisplay) X(eglGetError) \
 	X(eglGetPlatformDisplay) X(eglGetProcAddress) X(eglInitialize) \
 	X(eglMakeCurrent) X(eglQueryString) X(eglReleaseThread) \
-	X(eglTerminate)
+	X(eglTerminate) N150_VIDEO_EGL(X)
 #define N150_GL_CALLS(X) \
 	X(glActiveTexture) X(glAttachShader) X(glBindBuffer) \
 	X(glBindFramebuffer) X(glBindTexture) X(glBindVertexArray) \
@@ -34,7 +46,7 @@ namespace n150_gl {
 	X(glMapBufferRange) X(glReadPixels) X(glShaderSource) \
 	X(glTexImage2D) X(glTexParameteri) X(glUniform1i) \
 	X(glUnmapBuffer) X(glUseProgram) X(glVertexAttribPointer) \
-	X(glViewport) X(glWaitSync)
+	X(glViewport) X(glWaitSync) N150_VIDEO_GL(X)
 
 #define N150_PTR(f) static decltype(&::f) f=nullptr;
 N150_EGL_CALLS(N150_PTR)
@@ -67,6 +79,8 @@ inline bool loadGl()
 	return true;
 }
 
+#undef N150_VIDEO_EGL
+#undef N150_VIDEO_GL
 #undef N150_EGL_CALLS
 #undef N150_GL_CALLS
 }

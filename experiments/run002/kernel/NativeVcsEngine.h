@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_NATIVE_VCS_ENGINE_H
+#define RENKU_RUN002_NATIVE_VCS_ENGINE_H
+#include <Drivers.h>
+#include "RenderMediaSession.h"
+#include "RenderAvcBatch.h"
+
+namespace n150_media {
+
+// Kernel-only handoff. A provider for this interface must hold the same
+// 46D4 epoch as the display publisher, the VCS0 context and forcewake,
+// MOCS3, private HWSP, IOMMU mappings and the exclusive engine queue.
+// No mapping, EFI reservation or register read by itself grants ownership.
+// The caller holds a module reference through detach. All callbacks run
+// under the VCS mutex; none may re-enter VCS or release the outer owner.
+struct VcsRetirement {
+	VideoTag tag;
+	uint64_t serial;
+	uint32_t mfxErrors;
+	bool complete,idle,statusRead;
+};
+struct VcsOwner {
+	void* cookie;
+	uint64_t epoch;
+	// With no image this only inspects the epoch. With an image, also
+	// verify every pin, IOVA, permission, CPU range, PAT and VT-d binding.
+	bool (*held)(void*,uint64_t,const AvcMemory*);
+	// Return exclusive, WB, detached backing; even a partial allocation
+	// is retained by the owner until retireAndDrop() succeeds.
+	status_t (*reserve)(void*,uint64_t,const AvcLayout&,AvcMemory&);
+	// Enter the same epoch atomically with the final ownership check and
+	// issue exactly one private PPGTT batch on VCS0. Do not retry on error.
+	status_t (*publish)(void*,uint64_t,const VideoTag&,uint64_t serial,
+		uint64_t root,uint32_t batchVa,uint32_t batchBytes);
+	status_t (*poll)(void*,uint64_t,const VideoTag&,uint64_t serial,
+		uint64_t timeoutNs,VcsRetirement&);
+	// Recover even when admission was revoked. Wait for retirement, evict
+	// context, restore GGTT and VT-d, scrub private data, then release pins.
+	status_t (*retireAndDrop)(void*,uint64_t);
+};
+status_t attachVcsOwner(const VcsOwner&);
+status_t detachVcsOwner(void*,uint64_t);
+}
+extern n150_media::VideoEngine gN150VideoEngine;
+#endif

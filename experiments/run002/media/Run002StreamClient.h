@@ -55,6 +55,14 @@ public:
 		}
 		close(pair[1]);
 		if (!ok) { close(pair[0]); return false; }
+		// In VP9, transfer and primaries can be container-only. The v1
+		// wire reports the bitstream values. Keep explicit track defaults
+		// across the seek/reopen, without inventing unknown colorimetry.
+		matrix=context.colorspace;
+		range=context.color_range;
+		primaries=context.color_primaries;
+		transfer=context.color_trc;
+		chroma=context.chroma_sample_location;
 		fd=pair[0];
 		serial=0;
 		received=0;
@@ -121,7 +129,9 @@ public:
 		pid_t rc=0;
 		for (unsigned i=0;i<200;++i) {
 			rc=waitpid(child,&status,WNOHANG);
-			if (rc<0 && errno==EINTR) continue;
+			// Interrupted polls do not prove that the child was reaped.
+			// Preserve the timeout path even after the last interrupted poll.
+			if (rc<0 && errno==EINTR) rc=0;
 			if (rc!=0) break;
 			usleep(5000);
 		}
@@ -178,15 +188,20 @@ private:
 				}
 		}
 		out->best_effort_timestamp=out->pts=r.stamp;
-		out->colorspace=AVColorSpace(r.matrix);
-		out->color_range=AVColorRange(r.range);
-		out->color_primaries=AVColorPrimaries(r.primaries);
-		out->color_trc=AVColorTransferCharacteristic(r.trc);
-		out->chroma_location=AVChromaLocation(r.chroma);
+		out->colorspace=r.matrix==AVCOL_SPC_UNSPECIFIED ? matrix:AVColorSpace(r.matrix);
+		out->color_range=r.range==AVCOL_RANGE_UNSPECIFIED ? range:AVColorRange(r.range);
+		out->color_primaries=r.primaries==AVCOL_PRI_UNSPECIFIED ? primaries:AVColorPrimaries(r.primaries);
+		out->color_trc=r.trc==AVCOL_TRC_UNSPECIFIED ? transfer:AVColorTransferCharacteristic(r.trc);
+		out->chroma_location=r.chroma==AVCHROMA_LOC_UNSPECIFIED ? chroma:AVChromaLocation(r.chroma);
 		++received;
 		bytes+=r.bytes;
 		return 0;
 	}
+	AVColorSpace matrix=AVCOL_SPC_UNSPECIFIED;
+	AVColorRange range=AVCOL_RANGE_UNSPECIFIED;
+	AVColorPrimaries primaries=AVCOL_PRI_UNSPECIFIED;
+	AVColorTransferCharacteristic transfer=AVCOL_TRC_UNSPECIFIED;
+	AVChromaLocation chroma=AVCHROMA_LOC_UNSPECIFIED;
 	int fd=-1;
 	pid_t child=-1;
 	bool broken=false,seekFailed=false;

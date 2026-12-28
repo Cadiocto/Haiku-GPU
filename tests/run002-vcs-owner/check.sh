@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+d=experiments/run002
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -g -fsanitize="${SANITIZE:-undefined}" \
+ -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie -Itests/run002-mock -I"$d" \
+ -I"$d/kernel" -I"$d/render" -I"$d/media" -Itests/run002-buffer-lab -Itests/run002-tiled \
+ -DB_MODULE_INIT=1 -DB_MODULE_UNINIT=2 -DB_KEEP_LOADED=1 \
+ tests/run002-vcs-owner/main.cpp "$d/kernel/"{NativeVtdImage,NativeVcsEngine,NativeCache}.cpp -o "$tmp/test"
+"$tmp/test"

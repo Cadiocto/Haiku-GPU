@@ -14,6 +14,9 @@ struct Planes {
     bool ten;
     n150_media::SdrMatrix matrix;
     GLuint v=0; // Nonzero for three independent YUV420P or YUV420P10LE planes.
+    // The existing SdrMatrix enum identifies coefficients; fullRange overrides
+    // the default limited scale without changing the CPU converter's ABI.
+    bool fullRange=false;
 };
 struct VideoView {
     Planes planes;
@@ -24,6 +27,7 @@ struct VideoView {
     // Visible picture in luma texels, prior to scaling. All-zero means full storage.
     // Keep chroma in the same coordinate system as the original decoder surface.
     Box picture{};
+    unsigned opacity=255; // Straight alpha in display-encoded RGB, per layer.
 };
 class DesktopVideo {
 public:
@@ -49,7 +53,7 @@ void main() {
 uniform sampler2D desk;
 uniform usampler2D luma,chroma,third;
 uniform ivec4 target,visible[16],picture;
-uniform int count,angle,shift,hd,separateUV,scale10;
+uniform int count,angle,shift,hd,separateUV,scale10,fullRange,opacity;
 out vec4 color;
 void main() {
     ivec2 d=ivec2(gl_FragCoord.xy);
@@ -60,12 +64,29 @@ void main() {
         if(any(lessThan(q,ivec2(0))) || any(greaterThanEqual(q,visible[i].zw))) continue;
         ivec2 at=picture.xy+((p-target.xy)*2+1)*picture.zw/(2*target.zw);
         int k=scale10;
-        int y=int(texelFetch(luma,at,0).r>>uint(shift))-16*k;
+        int y=int(texelFetch(luma,at,0).r>>uint(shift));
         ivec2 uv=ivec2(texelFetch(chroma,at/2,0).rg>>uint(shift))-128*k;
         if (separateUV!=0) uv.y=int(texelFetch(third,at/2,0).r)-128*k;
-        ivec3 rgb=hd!=0?ivec3(117489*uv.y,-13975*uv.x-34925*uv.y,138438*uv.x)
-            :ivec3(104597*uv.y,-25675*uv.x-53279*uv.y,132201*uv.x);
-        rgb=clamp((max(rgb+76309*y,ivec3(0))+32768*k)/(65536*k),0,255);
+        // BT.601/709, rounded fixed-point coefficients. Preserve the extra
+        // P010 precision through the clamp, including full scale 0..1023.
+        ivec4 c;
+        int l;
+        if(fullRange==0) {
+            l=76309*(y-16*k);
+            c=hd!=0?ivec4(117489,13975,34925,138438):ivec4(104597,25675,53279,132201);
+        } else if(k==4) {
+            l=65344*y;
+            c=hd!=0?ivec4(102903,12240,30589,121252):ivec4(91612,22487,46664,115789);
+        } else {
+            l=65536*y;
+            c=hd!=0?ivec4(103206,12276,30679,121609):ivec4(91881,22553,46802,116130);
+        }
+        ivec3 rgb=ivec3(c.x*uv.y,-c.y*uv.x-c.z*uv.y,c.w*uv.x);
+        rgb=clamp((max(rgb+l,ivec3(0))+32768*k)/(65536*k),0,255);
+        if(opacity!=255) {
+            ivec3 bg=ivec3(texelFetch(desk,p,0).rgb*255.+.5);
+            rgb=(rgb*opacity+bg*(255-opacity)+127)/255;
+        }
         color=vec4(vec3(rgb)/255.,1.);
         return;
     }
@@ -121,6 +142,8 @@ void main() {
             glUniform4i(loc("picture"),a.x,a.y,a.w?a.w:f.width,a.h?a.h:f.height);
             glUniform1i(loc("hd"),f.matrix==n150_media::SdrMatrix::Limited709);
             glUniform1i(loc("shift"),f.ten && !f.v?6:0);
+            glUniform1i(loc("fullRange"),f.fullRange?1:0);
+            glUniform1i(loc("opacity"),GLint(video->opacity));
             glUniform1i(loc("scale10"),f.ten?4:1);
             glUniform1i(loc("separateUV"),f.v?1:0);
             GLint clips[64]{};
@@ -197,7 +220,7 @@ private:
             || f.width<=0 || f.height<=0 || f.width>16384 || f.height>16384
             || (f.matrix!=n150_media::SdrMatrix::Limited601 && f.matrix!=n150_media::SdrMatrix::Limited709)
             || b.x< -16384 || b.y< -16384 || b.x>=1920 || b.y>=1200
-            || b.w<1 || b.h<1 || b.w>16384 || b.h>16384 || v.count>16) return false;
+            || b.w<1 || b.h<1 || b.w>16384 || b.h>16384 || v.count>16 || v.opacity>255) return false;
         const auto& a=v.picture;
         if ((a.x || a.y || a.w || a.h) && (a.x<0 || a.y<0 || a.w<1 || a.h<1
             || a.x>f.width-a.w || a.y>f.height-a.h)) return false;

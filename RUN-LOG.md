@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-F · провайдер VCS IDR и композиция
+
+Linux x86_64. Устранены ложный успех аварийного AV1, потеря дочернего процесса при 200 EINTR и несоответствие POC. С ASAN_OPTIONS=detect_leaks=0 тесты N150_STREAM_ASAN=1 bash tests/run002-stream/check.sh $H, N150_GL_ASAN=1 bash tests/run002-tl18-desktop/check-video.sh $H и SANITIZE=address,undefined bash tests/run002-vcs-owner/check.sh вернули 0. Промежуточный изменяемый стенд texture вернул 134 из-за числа аргументов, заново проверена точная копия публикуемого индекса. bash experiments/run002/media/test-avc-idr.sh $H/libva --host-ffmpeg7 $H/ff-sdk завершён с кодом 0. 42 сценария провайдера по 6 входам, 48 проверок памяти, неверный пустой кадр отвергнут.
+
+База [2c4635a7](https://github.com/Cadiocto/Haiku-GPU/commit/2c4635a7114e6606d5c6dd971c28f15fa8a75b80), дерево `ee9adf0589688c396f02f019f27252c56ae47da7`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-E · DrawingEngine и полноразмерный BCS
 
 N150_OS_PARTS=$H/os-parts bash tests/run002-tl18/check.sh и bash tests/run002-tl18/check.sh --long завершились с кодом 0. Первые попытки выявили двойное определение system_time и ошибку ожидания в длинном тесте (код 134): нетронутый нулевой пиксель сохраняет номер кадра. После исправления проверены обе ориентации, 16 отказов на сеанс, 2049 EXEC одного клиента, восстановление VT-d и GGTT. В тесте вызовы ОС перенаправлены в hooks->control, команды исполнены интерпретатором через реальные таблицы. CP35 replay вернул 0 на историческом наборе. Нативный №124 на f650f7cc в работе.

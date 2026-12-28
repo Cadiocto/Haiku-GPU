@@ -29,9 +29,11 @@ fi
 	-Wl,--wrap=ioctl -o renku_iHD_drv_video.so
 tests="$here/../../../tests"
 kernel=(-I"$tests/run002-mock" -I"$tests/run002-buffer-lab" -I"$tests/run002-tiled"
-	-I"$here/.." -I"$here/../kernel")
+	-I"$here/.." -I"$here/../kernel" -DB_MODULE_INIT=1 -DB_MODULE_UNINIT=2 -DB_KEEP_LOADED=1)
 "${CXX:-g++}" "${flags[@]}" "${kernel[@]}" -c "$here/../kernel/NativeRenderDriver.cpp" -o driver.o
-"${CXX:-g++}" "${flags[@]}" "${kernel[@]}" -c "$tests/run002_vld_session.cpp" -o session.o
+"${CXX:-g++}" "${flags[@]}" "${kernel[@]}" -c "$here/../kernel/NativeVcsEngine.cpp" -o vcs.o
+"${CXX:-g++}" "${flags[@]}" "${kernel[@]}" -c "$here/../kernel/NativeCache.cpp" -o cache.o
+reference=()
 if [[ -n ${N150_INTEL_MFX:-} ]]; then
 	base="$N150_INTEL_MFX/mhw_vdbox_mfx_hwcmd_g12_X"
 	[[ $(git hash-object "$base.h") == e49945fe92b7cc449b59fc6ad68c2f35c7da12ba ]]
@@ -39,13 +41,35 @@ if [[ -n ${N150_INTEL_MFX:-} ]]; then
 	cp "$base.h" "$base.cpp" .
 	printf '#include <cstring>\n#define MOS_ZeroMemory(a,b) memset((a),0,(b))\n' >mos_utilities.h
 	"${CXX:-g++}" "${flags[@]}" -c mhw_vdbox_mfx_hwcmd_g12_X.cpp -o intel.o
-	link+=(-DN150_INTEL_MFX -I. intel.o)
+	reference+=(-DN150_INTEL_MFX -I.)
+	link+=(intel.o)
 fi
-"${CXX:-g++}" "${flags[@]}" "${link[@]}" "$tests/run002_avc_idr.cpp" driver.o session.o \
+"${CXX:-g++}" "${flags[@]}" "${kernel[@]}" "${reference[@]}" -c "$tests/run002_vld_session.cpp" -o session.o
+"${CXX:-g++}" "${flags[@]}" "${reference[@]}" "${link[@]}" \
+	"$tests/run002_avc_idr.cpp" session.o driver.o vcs.o cache.o \
 	-Wl,--export-dynamic-symbol=__wrap_ioctl ./renku_iHD_drv_video.so \
 	"${libs[@]}" -lm -pthread -ldl -o idr
 ffmpeg -version | sed -n 1p
-for row in '128x80 1 1 2' '128x80 2 0 0' '128x80 3 1 2' '1920x1088 8 1 2' '3840x2160 16 1 2'; do
+# Decode the exact Annex B SPS/PPS + IDR used by the standalone client.
+# Validate the independent reference before asking the fixture to tile it.
+python3 - "$here/N150AvcIdrProbe.h" <<'PYTHON'
+import hashlib, pathlib, re, sys
+header=pathlib.Path(sys.argv[1]).read_text()
+nal=bytes(int(v,16) for v in re.findall(r'0x[0-9a-f]{2}',header.split('nal[]={',1)[1].split('};',1)[0]))
+stream=bytes.fromhex('000000016764000aacd9425ec044000003000400000300f03c4896580000000168ebe0432c8b00000001')+nal
+if hashlib.sha256(stream).hexdigest()!='1eb11f4bdcb00c47174d2177fb92c14cdb22e5b85a2c2e0509acd866467f96a8':
+    raise ValueError('IDR sample changed')
+pathlib.Path('probe.h264').write_bytes(stream)
+PYTHON
+ffmpeg -nostdin -loglevel error -threads 1 -filter_threads 1 -f h264 -i probe.h264 \
+	-frames:v 1 -threads 1 -pix_fmt nv12 -f rawvideo probe.nv12
+echo 'ca5299a3ae18656889e844ad8e10baa6be7d34f20924647ffd12ed3ce62cc99b  probe.nv12' | sha256sum -c -
+"${CXX:-g++}" "${flags[@]}" -no-pie "$here/n150-vcs-idr.cpp" -o probe
+# Never contact a device on this host. The opt-in argument is absent.
+rc=0
+./probe || rc=$?
+[[ $rc == 64 ]]
+for row in '128x80 1 1 2' '128x80 2 0 0' '128x80 3 1 2' '272x112 4 1 2' '1920x1088 8 1 2' '3840x2160 16 1 2'; do
 	read -r geometry slices cabac bf <<< "$row"
 	ffmpeg -nostdin -loglevel error -y -filter_threads 1 -f lavfi \
 		-i "testsrc2=size=$geometry:rate=30" -frames:v 4 -c:v libx264 -profile:v high \

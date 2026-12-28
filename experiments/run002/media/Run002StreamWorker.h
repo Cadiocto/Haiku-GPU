@@ -16,8 +16,76 @@ public:
 	Decoder(const Decoder&)=delete;
 	Decoder& operator=(const Decoder&)=delete;
 	~Decoder() { finish(); }
+	// A GL-capable private worker may consume ready VA surfaces in-process.
+	// Keep the v1 byte stream separate. No GL name, VADisplay or AVFrame
+	// can be sent over the socket to the Media Kit client.
+	int openSurfaces(const AVCodecContext& context)
+	{
+		if (used || context.pkt_timebase.num!=1 || context.pkt_timebase.den!=1000000
+			|| context.extradata_size<0 || unsigned(context.extradata_size)>limit
+			|| (context.extradata_size && !context.extradata)) return AVERROR(EINVAL);
+		struct Input {
+			const AVCodecContext& codec;
+			bool receive(void* p,size_t bytes) const {
+				if (bytes!=size_t(codec.extradata_size)) return false;
+				memcpy(p,codec.extradata,bytes);
+				return true;
+			}
+		} input{context};
+		Request q{};
+		q.codec=codecBit(context.codec_id);
+		q.width=context.width;
+		q.height=context.height;
+		q.bytes=context.extradata_size;
+		used=true;
+		const int result=start(q,input,&context);
+		local=result==0;
+		return result;
+	}
+	int sendSurfacePacket(const AVPacket* p)
+	{
+		if (!local || busy || (p && (p->size<=0 || unsigned(p->size)>limit
+			|| !p->data || (p->flags&AV_PKT_FLAG_CORRUPT) || p->side_data_elems)))
+			return AVERROR(EINVAL);
+		return avcodec_send_packet(codec,p);
+	}
+	// The importer borrows this exact frame for the entire draw. Do not
+	// send another packet or tear down its pool while a frame is in use.
+	template<class Importer>
+	int receiveSurface(Importer& importer)
+	{
+		if (!local || busy) return AVERROR(EINVAL);
+		int64_t stamp=0;
+		const auto rc=readySurface(stamp);
+		if (rc<0) {
+			if (rc!=AVERROR(EAGAIN) && rc!=AVERROR_EOF) local=false;
+			return rc;
+		}
+		if (!importer.offer(display,*frame,stamp)) {
+			local=false; // Never replay a failed import as a CPU download.
+			return AVERROR(EIO);
+		}
+		busy=&importer;
+		return 0;
+	}
+	template<class Importer>
+	bool retireSurface(Importer& importer)
+	{
+		if (!local || busy!=&importer || !importer.retired(*frame)) return false;
+		av_frame_unref(frame);
+		busy=nullptr;
+		return true;
+	}
+	bool closeSurfaces()
+	{
+		if (!local || busy) return false;
+		local=false;
+		return finish();
+	}
 	bool serve(int fd)
 	{
+		if (used) return false;
+		used=true;
 		Pipe pipe(fd);
 		for (uint64_t id=1;id;++id) {
 			Request q{};
@@ -56,7 +124,8 @@ private:
 		avcodec_free_context(&codec);
 		return ok;
 	}
-	int start(const Request& q,Pipe& pipe)
+	template<class Input>
+	int start(const Request& q,Input& pipe,const AVCodecContext* source=nullptr)
 	{
 		if (!sizeOk(q.width,q.height)) return AVERROR(EINVAL);
 		const char* name=q.codec==1 ? "h264" : q.codec==2 ? "hevc"
@@ -70,6 +139,15 @@ private:
 		codec->width=int(q.width);
 		codec->height=int(q.height);
 		codec->pkt_timebase={1,1000000};
+		// VP9 may carry transfer and primaries only in the container.
+		// Let FFmpeg override these defaults with the bitstream metadata.
+		if (source) {
+			codec->colorspace=source->colorspace;
+			codec->color_range=source->color_range;
+			codec->color_primaries=source->color_primaries;
+			codec->color_trc=source->color_trc;
+			codec->chroma_sample_location=source->chroma_sample_location;
+		}
 		codec->thread_count=1;
 		codec->err_recognition=AV_EF_EXPLODE|AV_EF_CAREFUL;
 		if (q.bytes) {
@@ -107,25 +185,34 @@ private:
 		if (!(mask&q.codec) || !gate.attach(*codec,mask)) return AVERROR(ENODEV);
 		return avcodec_open2(codec,decoder,nullptr);
 	}
-	int receive(Reply& r)
+	int readySurface(int64_t& stamp)
 	{
 		const auto status=avcodec_receive_frame(codec,frame);
 		if (status<0) return status;
-		if (!gate.owns(*frame,r.stamp) || frame->format!=AV_PIX_FMT_VAAPI
+		if (!gate.owns(*frame,stamp) || frame->format!=AV_PIX_FMT_VAAPI
 			|| (frame->flags&(AV_FRAME_FLAG_DISCARD|AV_FRAME_FLAG_CORRUPT|AV_FRAME_FLAG_INTERLACED))
 			|| frame->decode_error_flags || !frame->buf[0]) return AVERROR_INVALIDDATA;
 		const auto* pool=reinterpret_cast<AVHWFramesContext*>(frame->hw_frames_ctx->data);
 		const auto* va=static_cast<const AVVAAPIFramesContext*>(pool->hwctx);
 		const uintptr_t id=uintptr_t(frame->data[3]);
-		if (!id || id>=VA_INVALID_SURFACE || !va || !va->surface_ids
+		if (!id || id>=VA_INVALID_SURFACE || frame->buf[0]->data!=frame->data[3]
+			|| pool->format!=AV_PIX_FMT_VAAPI || !va || !va->surface_ids
 			|| va->nb_surfaces!=pool->initial_pool_size || va->nb_surfaces>64)
 			return AVERROR_INVALIDDATA;
 		bool found=false;
 		for (int i=0;i<va->nb_surfaces;++i) if (va->surface_ids[i]==id) found=true;
-		// Hold this exact frame and the decoder's DPB until WAIT + READ
-		// finish. A timeout ends the session without publishing stale bytes.
-		if (!found || vaSyncSurface2(display,VASurfaceID(id),250000000)!=VA_STATUS_SUCCESS
-			|| Run002EnsureCpuFrame(frame,pool->sw_format)<0
+		// WAIT is required both for a shared GPU image and a CPU download.
+		if (!found || vaSyncSurface2(display,VASurfaceID(id),250000000)!=VA_STATUS_SUCCESS)
+			return AVERROR(EIO);
+		return 0;
+	}
+	int receive(Reply& r)
+	{
+		const auto status=readySurface(r.stamp);
+		if (status<0) return status;
+		const auto* pool=reinterpret_cast<AVHWFramesContext*>(frame->hw_frames_ctx->data);
+		const uintptr_t id=uintptr_t(frame->data[3]);
+		if (Run002EnsureCpuFrame(frame,pool->sw_format)<0
 			|| av_frame_apply_cropping(frame,0)<0 || !Run002CpuPlanes(frame)
 			|| !sizeOk(frame->width,frame->height)) return AVERROR(EIO);
 		r.width=frame->width;
@@ -163,6 +250,8 @@ private:
 			default: return AVERROR(EINVAL);
 		}
 	}
+	const void* busy=nullptr;
+	bool used=false,local=false;
 	AVCodecContext* codec=nullptr;
 	AVPacket* packet=nullptr;
 	AVFrame* frame=nullptr;

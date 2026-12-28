@@ -31,12 +31,13 @@ struct VideoView {
 	const uint8_t* base;
 	size_t bytes,uv;
 	uint32_t pitch;
+	bool tileY=false;
 };
 
 // Owned by the same module as render_service. The provider must revalidate
 // the binding and VT-d lease on every call. No user pointer crosses this
 // interface. The provider copies all input synchronously into its own VM,
-// and pins the completed linear NV12 view through its next operation on
+// and pins the completed NV12 view through its next operation on
 // that context. unbind is idempotent and can only succeed after retirement.
 struct VideoEngine {
 	module_info info;
@@ -182,6 +183,7 @@ private:
 		if (rc!=B_OK) { lost=true; return rc; }
 		binding.context=0;
 		binding.count=0;
+		binding.previous=0;
 		memset(binding.targets,0,sizeof(binding.targets));
 		memset(targets,0,sizeof(targets));
 		return B_OK;
@@ -253,11 +255,30 @@ private:
 			lost=true;
 			return rc==B_OK ? B_BAD_DATA : rc;
 		}
-		for (size_t y=0;y<h+h/2;++y) {
-			const size_t offset=y<h ? y*pitch : v.uv+(y-h)*pitch;
-			const auto r=user_memcpy(reinterpret_cast<void*>(x.address+w*y),v.base+offset,w);
-			if (r!=B_OK) { lost=true; return r; }
+		// In the private IDR diagnostic path the VCS target is uncompressed
+		// Intel Y-tiled NV12. Detile one line on the heap for READ only.
+		// The lifetime of the view is held by this context under the fd lock.
+		if (v.tileY && (pitch%128 || v.uv%(32*pitch)
+			|| ((h+31)&~size_t(31))*pitch>v.uv
+			|| ((h/2+31)&~size_t(31))*pitch>v.bytes-v.uv)) {
+			lost=true;
+			return B_BAD_DATA;
 		}
+		auto* row=v.tileY ? static_cast<uint8_t*>(malloc(w)):nullptr;
+		if (v.tileY && !row) return B_NO_MEMORY;
+		for (size_t y=0;y<h+h/2;++y) {
+			const auto* plane=v.base+(y<h ? 0:v.uv);
+			const size_t line=y<h ? y:y-h;
+			if (v.tileY) {
+				const auto* tileRow=plane+line/32*pitch*32+(line%32)*16;
+				for (size_t x=0;x<w;x+=16)
+					memcpy(row+x,tileRow+(x/16)*512,16);
+			}
+			const auto r=user_memcpy(reinterpret_cast<void*>(x.address+w*y),
+				v.tileY ? row:plane+line*pitch,w);
+			if (r!=B_OK) { free(row); lost=true; return r; }
+		}
+		free(row);
 		q.out.bytes=x.bytes;
 		return B_OK;
 	}

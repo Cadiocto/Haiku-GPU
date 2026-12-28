@@ -27,7 +27,7 @@ public:
 	};
 	struct Frame {
 		uint64_t owner,context,sequence;
-		uint32_t target,width,height,count,bytes;
+		uint32_t target,width,height,count,bytes,displayPoc;
 		uint16_t idr,pps,poc;
 		uint8_t maxRefs,frameBits,pocBits;
 		int8_t chromaQp[2],initQpMinus26;
@@ -208,7 +208,8 @@ private:
 		if (!emptyRefs(36,16)) return Result::Reference;
 		// IDR POC is local to this sequence. FFmpeg may add an epoch to
 		// the display POC. Compare only the coded SPS-defined low bits.
-		fFrame.poc=u32(12)&((1u<<fFrame.pocBits)-1);
+		fFrame.displayPoc=u32(12);
+		fFrame.poc=fFrame.displayPoc&((1u<<fFrame.pocBits)-1);
 		fFrame.direct8x8=seq&64;
 		fFrame.cabac=pic&1;
 		fFrame.transform8x8=pic&16;
