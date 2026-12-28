@@ -1,0 +1,37 @@
+ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+child=76 VLD=16 reads=16 waits=16 synthetic=1
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=245760 close=OK
+child=77 VLD=16 reads=16 waits=16 synthetic=1
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=245760 close=OK
+PASS renku_iHD controls: BCS-only, mask, geometry, target, oversized slice, busy, stale, lost submit, short read, retired error. VCS=NOT_RUN
+PASS parent=74 codec=h264 bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+child=111 VLD=16 reads=16 waits=16 synthetic=1
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=245760 close=OK
+child=112 VLD=16 reads=16 waits=16 synthetic=1
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=245760 close=OK
+PASS parent=109 codec=hevc bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+child=145 VLD=16 reads=16 waits=16 synthetic=1
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=245760 close=OK
+child=146 VLD=16 reads=16 waits=16 synthetic=1
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=245760 close=OK
+PASS parent=143 codec=vp9 bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+child=179 VLD=16 reads=16 waits=16 synthetic=1
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=245760 close=OK
+child=180 VLD=16 reads=16 waits=16 synthetic=1
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=245760 close=OK
+PASS parent=177 codec=av1 bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+child=214 VLD=16 reads=16 waits=16 synthetic=1
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=491520 close=OK
+child=215 VLD=16 reads=16 waits=16 synthetic=1
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=491520 close=OK
+PASS parent=212 codec=hevc bits=10 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+child=248 VLD=16 reads=16 waits=16 synthetic=1
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=491520 close=OK
+child=249 VLD=16 reads=16 waits=16 synthetic=1
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=491520 close=OK
+PASS parent=246 codec=vp9 bits=10 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+child=282 VLD=16 reads=16 waits=16 synthetic=1
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=491520 close=OK
+child=283 VLD=16 reads=16 waits=16 synthetic=1
+N150_MEDIAKIT source=private-va frames=16 ram_bytes=491520 close=OK
+PASS parent=280 codec=av1 bits=10 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN

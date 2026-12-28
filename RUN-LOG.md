@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-VIDEO · Рабочий процесс VA для Media Kit
+
+Linux x86_64 FFmpeg 7.1.6, ASan/UBSan, tests/run002-stream/check.sh и live-inputs.py дали код 0. В 7 профилях проверены два прохода по 16 кадров с тестовым устройством, перемотка и отказы.
+
+[Материалы](experiments/run002/evidence/TL18-VIDEO/) · [Родитель 4c157540](https://github.com/Cadiocto/Haiku-GPU/commit/4c15754061b159b234b4b9c7a7409a3f9cb963fe)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-IRIS · Проверка происхождения кадров EGL
 
 На Linux x86_64 с UBSan повторены tests/run002-iris/check.sh с исходными заголовками, boot/media/test_guest_probes.py. Код 0. Программный рендерер получил отказ в режиме --require-iris.

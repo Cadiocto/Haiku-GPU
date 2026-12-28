@@ -311,6 +311,22 @@ def stage(root, candidate, payload, manifest):
     print('PRIVATE_VA_STAGED=1 GLOBAL_LIBRARY_CHANGES=0 AUTOSTART=0')
 
 
+def check_stream(tree):
+    # The historical control has no decode endpoint. New components must
+    # supply all three sides of the isolated process boundary in the ISO.
+    stream = 'n150_va_decode_stream_v1'
+    worker = tree.images[BASE+WORKER]
+    if stream not in worker.exports:
+        return
+    need = {'avcodec_open2', 'avcodec_send_packet', 'avcodec_receive_frame',
+            'av_hwdevice_ctx_create', 'av_hwframe_transfer_data', 'vaSyncSurface2'}
+    require(need <= {s.split('@')[0] for s in worker.imports}, 'private decoder incomplete')
+    plugin = tree.images[DECODER]
+    need = {'posix_spawn', 'socketpair', 'send', 'waitpid'}
+    require(need <= {s.split('@')[0] for s in plugin.imports}, 'missing Media Kit IPC')
+    print('PRIVATE_VA_DECODE_ELF=PASS COPYBACK=RAM EXECUTED=0')
+
+
 def check_routes(tree, owners):
     private_edges(tree)
     require(BASE+LINK in tree.images and tree.images[BASE+LINK].soname == '_APP_'
@@ -375,6 +391,9 @@ def verify_iso(raw, candidate, payload, manifest):
                     for token in (b'N150_VA_LINK=', b'n150_va_stage_bitmap_v1', b'__vaDriverInit_1_22',
                                   b'/boot/system/data/n150-va/n150-va-worker.so'):
                         require(token in binary, 'link-check executable mismatch')
+                    if b'n150_va_decode_stream_v1' in payload[BASE+WORKER]:
+                        require(b'--decode' in binary and b'n150_va_decode_stream_v1' in binary,
+                                'missing private decode helper')
                     print('LINK_CHECK_SHA256='+sha(binary))
                 else:
                     received[name] = bytes(package.file(name))
@@ -389,6 +408,7 @@ def verify_iso(raw, candidate, payload, manifest):
     require(not closure.verify_boot(tree, script, (BOOT.parent/'kernel/live-capture-bcs0.sh').read_bytes()),
             'launch configuration or capture changed')
     check_routes(tree, owners)
+    check_stream(tree)
     print('PRIVATE_VA_ISO=PASS ISO_SHA256='+sha(raw)+' AUTOSTART=0 TARGET_EXECUTION=0 VCS=UNTESTED')
 
 

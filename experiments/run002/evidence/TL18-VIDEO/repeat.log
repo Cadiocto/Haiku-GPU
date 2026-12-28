@@ -1,0 +1,10 @@
+PASS renku_iHD controls: BCS-only, mask, geometry, target, oversized slice, busy, stale, lost submit, short read, retired error. VCS=NOT_RUN
+PASS parent=99 codec=h264 bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+PASS parent=134 codec=hevc bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+PASS parent=168 codec=vp9 bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+PASS parent=202 codec=av1 bits=8 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+PASS parent=237 codec=hevc bits=10 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+PASS parent=271 codec=vp9 bits=10 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+PASS parent=305 codec=av1 bits=10 seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN
+PASS desktop manifest preserved, media inputs staged, duplicate and two drifts refused
+PASS single service, one binding, stale client, four shared headers and duplicates refused

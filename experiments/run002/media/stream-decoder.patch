@@ -1,0 +1,43 @@
+--- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.h
++++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.h
+@@ -32,0 +33 @@
++#include "Run002StreamClient.h"
+@@ -160,0 +162 @@
++			n150_stream::Client		fRun002Stream;
+--- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
++++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
+@@ -295 +295,5 @@
+-		avcodec_flush_buffers(fCodecContext);
++		if (fRun002Stream.selected()) {
++			if (!fRun002Stream.seek(*fCodecContext))
++				return B_ERROR;
++		} else
++			avcodec_flush_buffers(fCodecContext);
+@@ -326,0 +331,2 @@
++	if (!fRun002Stream.stop())
++		return B_ERROR;
+@@ -409,0 +416,6 @@
++	// Explicit private hardware playback. The other process owns all
++	// private FFmpeg objects, including the VA device and reference pool.
++	const char* privateVa = getenv("RENKU_N150_PRIVATE_VA");
++	if (privateVa && !strcmp(privateVa, "1") && n150_stream::codecBit(fCodec->id))
++		return fContextCodec == fCodec && fRun002Stream.launch(*fCodecContext)
++			? B_OK : B_ERROR;
+@@ -1408 +1420,7 @@
+-		[&] { return avcodec_receive_frame(fCodecContext,fRawDecodedPicture); },
++		[&] {
++#ifdef RENKU_N150_STREAM_CLIENT
++			if (fRun002Stream.selected())
++				return fRun002Stream.receive(fRawDecodedPicture);
++#endif
++			return avcodec_receive_frame(fCodecContext,fRawDecodedPicture);
++		},
+@@ -1414 +1432,7 @@
+-		[&](bool end) { return fRun002VideoPump.SendPacket(fCodecContext,end ? NULL : fTempPacket); },
++		[&](bool end) {
++#ifdef RENKU_N150_STREAM_CLIENT
++			if (fRun002Stream.selected())
++				return fRun002Stream.sendPacket(end ? NULL : fTempPacket);
++#endif
++			return fRun002VideoPump.SendPacket(fCodecContext,end ? NULL : fTempPacket);
++		},

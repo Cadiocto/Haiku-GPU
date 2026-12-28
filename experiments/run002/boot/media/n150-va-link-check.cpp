@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Optional process-local check. Never installed into PATH, Media Kit or
-// a boot script. Only --query opens the driver for discovery. Neither mode
-// creates a video context, submits a picture or starts a decoder.
+// a boot script. Link and query remain discovery-only. A separate
+// explicitly selected --decode process hosts the Media Kit worker.
 #include <stddef.h> // NULL is used by the inline C++ ioctl wrapper in unistd.h.
 #include <fcntl.h>
 #include <stdint.h>
@@ -325,11 +325,29 @@ static int run()
 }
 }
 
+// May consume a compressed stream only through the private process mode.
+// Resolve dependency identities before entering the worker. Never load a
+// private FFmpeg library into MediaPlayer or a Media Kit service.
+static int decodeStream()
+{
+    void* worker = dlopen(VA_WORKER, RTLD_NOW | RTLD_LOCAL);
+    if (!worker) return 1;
+    discovery::Api api = {};
+    typedef int (*Serve)();
+    auto serve = reinterpret_cast<Serve>(checked(worker, "n150_va_decode_stream_v1", VA_WORKER));
+    int status = 1;
+    if (serve && api.load(worker) && (api.codecVersion() >> 16) == 60
+        && (api.utilVersion() >> 16) == 58)
+        status = serve();
+    return dlclose(worker) == 0 ? status : 1;
+}
+
 int main(int argc, char** argv)
 {
     if (getuid() != geteuid() || getgid() != getegid()) return 1;
     if (argc == 1) return linkCheck();
     if (argc == 2 && !strcmp(argv[1], "--query")) return discovery::run();
-    fputs("usage: n150-va-link-check [--query]\n", stderr);
+    if (argc == 2 && !strcmp(argv[1], "--decode")) return decodeStream();
+    fputs("usage: n150-va-link-check [--query|--decode]\n", stderr);
     return 64;
 }

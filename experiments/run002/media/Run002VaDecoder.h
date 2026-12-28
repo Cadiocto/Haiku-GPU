@@ -60,6 +60,12 @@ public:
 	template<size_t Count>
 	bool submit(VaPlayback<Count>& out, const AVFrame& frame) const
 	{
+		int64_t us;
+		return owns(frame,us) && out.submit(us,&frame);
+	}
+
+	bool owns(const AVFrame& frame,int64_t& us) const
+	{
 		if (!fOwner || !fProbe.advertised() || !fOwner->hw_frames_ctx
 			|| !frame.hw_frames_ctx || fOwner->hw_frames_ctx->buffer!=frame.hw_frames_ctx->buffer
 			|| fOwner->hw_frames_ctx->data!=frame.hw_frames_ctx->data
@@ -67,11 +73,10 @@ public:
 			|| !frame.hw_frames_ctx->data || displayOf(fOwner->hw_device_ctx)!=fDisplay)
 			return false;
 		const auto* pool=reinterpret_cast<const AVHWFramesContext*>(frame.hw_frames_ctx->data);
-		int64_t us;
 		return pool->device_ref && pool->device_ref->buffer==fOwner->hw_device_ctx->buffer
 			&& pool->device_ref->data==fOwner->hw_device_ctx->data
 			&& pool->sw_format==fExpected && pool->width==fWidth && pool->height==fHeight
-			&& decodedTime(frame,fOwner->pkt_timebase,us) && out.submit(us,&frame);
+			&& decodedTime(frame,fOwner->pkt_timebase,us);
 	}
 
 private:

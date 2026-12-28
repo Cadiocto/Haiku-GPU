@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: MIT
+// Private process only. AVCodecContext, its DPB, pool and device never leave it.
+#pragma once
+#include "Run002StreamWire.h"
+#include "Run002VaDecoder.h"
+#include "Run002CpuFrame.h"
+#include <sys/stat.h>
+#include <signal.h>
+#include <fcntl.h>
+#include <string.h>
+
+namespace n150_stream {
+class Decoder {
+public:
+	Decoder()=default;
+	Decoder(const Decoder&)=delete;
+	Decoder& operator=(const Decoder&)=delete;
+	~Decoder() { finish(); }
+	bool serve(int fd)
+	{
+		Pipe pipe(fd);
+		for (uint64_t id=1;id;++id) {
+			Request q{};
+			Reply r{};
+			r.abi=version;
+			r.serial=id;
+			// A paused track can be idle for a long time. Once a command
+			// begins, the client's timeout also bounds a stalled child.
+			if (!pipe.start(2147483647) || !pipe.receive(&q,sizeof(q)) || q.abi!=version
+				|| q.serial!=id || q.reserved || q.bytes>limit || q.key>1
+				|| (id==1)!=(q.op==Open) || !pipe.start()) return false;
+			int result=process(q,r,pipe);
+			if (result==0) r.status=q.op==Receive ? Frame : Success;
+			else if (result==AVERROR(EAGAIN)) r.status=Again;
+			else if (result==AVERROR_EOF) r.status=End;
+			else r.status=Failed;
+			if (!pipe.transmit(&r,sizeof(r),write) || r.status==Failed) return false;
+			if (r.status==Frame) {
+				const unsigned pitch=r.width*(r.depth==10 ? 2 : 1);
+				for (unsigned i=0;i<2;++i)
+					for (unsigned y=0;y<(r.height>>i);++y)
+						if (!pipe.transmit(frame->data[i]+y*frame->linesize[i],pitch,write))
+							return false;
+				av_frame_unref(frame);
+			}
+			if (q.op==Close) return r.status==Success;
+		}
+		return false;
+	}
+private:
+	bool finish()
+	{
+		av_frame_free(&frame);
+		av_packet_free(&packet);
+		bool ok=gate.releaseProbe()==VA_STATUS_SUCCESS;
+		avcodec_free_context(&codec);
+		return ok;
+	}
+	int start(const Request& q,Pipe& pipe)
+	{
+		if (!sizeOk(q.width,q.height)) return AVERROR(EINVAL);
+		const char* name=q.codec==1 ? "h264" : q.codec==2 ? "hevc"
+			: q.codec==4 ? "vp9" : q.codec==8 ? "av1" : nullptr;
+		const AVCodec* decoder=name ? avcodec_find_decoder_by_name(name) : nullptr;
+		if (!decoder || codecBit(decoder->id)!=q.codec) return AVERROR(EINVAL);
+		codec=avcodec_alloc_context3(decoder);
+		frame=av_frame_alloc();
+		packet=av_packet_alloc();
+		if (!codec || !frame || !packet) return AVERROR(ENOMEM);
+		codec->width=int(q.width);
+		codec->height=int(q.height);
+		codec->pkt_timebase={1,1000000};
+		codec->thread_count=1;
+		codec->err_recognition=AV_EF_EXPLODE|AV_EF_CAREFUL;
+		if (q.bytes) {
+			codec->extradata=static_cast<uint8_t*>(av_mallocz(q.bytes+AV_INPUT_BUFFER_PADDING_SIZE));
+			if (!codec->extradata || !pipe.receive(codec->extradata,q.bytes)) return AVERROR(EINVAL);
+			codec->extradata_size=int(q.bytes);
+		}
+		// Native libva validates the exact render fd, QUERY, LIMITS and PCI
+		// tuple during creation. Check the advertised profile on this display.
+		if (av_hwdevice_ctx_create(&codec->hw_device_ctx,AV_HWDEVICE_TYPE_VAAPI,
+			"/dev/misc/n150_render",nullptr,0)<0) return AVERROR(ENODEV);
+		const auto* dev=reinterpret_cast<AVHWDeviceContext*>(codec->hw_device_ctx->data);
+		if (!dev || !dev->hwctx || dev->type!=AV_HWDEVICE_TYPE_VAAPI) return AVERROR(ENODEV);
+		display=static_cast<AVVAAPIDeviceContext*>(dev->hwctx)->display;
+		const char* vendor=display ? vaQueryVendorString(display) : nullptr;
+		if (!vendor || strcmp(vendor,"RenkuOS N150 native VLD") || vaMaxNumProfiles(display)!=8)
+			return AVERROR(ENODEV);
+		VAProfile profiles[8]{};
+		int n=0;
+		if (vaQueryConfigProfiles(display,profiles,&n) || n<=0 || n>8) return AVERROR(ENODEV);
+		unsigned mask=0;
+		for (int i=0;i<n;++i) {
+			switch (profiles[i]) {
+				case VAProfileH264ConstrainedBaseline:
+				case VAProfileH264Main:
+				case VAProfileH264High: mask|=1; break;
+				case VAProfileHEVCMain:
+				case VAProfileHEVCMain10: mask|=2; break;
+				case VAProfileVP9Profile0:
+				case VAProfileVP9Profile2: mask|=4; break;
+				case VAProfileAV1Profile0: mask|=8; break;
+				default: return AVERROR(ENODEV);
+			}
+		}
+		if (!(mask&q.codec) || !gate.attach(*codec,mask)) return AVERROR(ENODEV);
+		return avcodec_open2(codec,decoder,nullptr);
+	}
+	int receive(Reply& r)
+	{
+		const auto status=avcodec_receive_frame(codec,frame);
+		if (status<0) return status;
+		if (!gate.owns(*frame,r.stamp) || frame->format!=AV_PIX_FMT_VAAPI
+			|| (frame->flags&(AV_FRAME_FLAG_DISCARD|AV_FRAME_FLAG_CORRUPT|AV_FRAME_FLAG_INTERLACED))
+			|| frame->decode_error_flags || !frame->buf[0]) return AVERROR_INVALIDDATA;
+		const auto* pool=reinterpret_cast<AVHWFramesContext*>(frame->hw_frames_ctx->data);
+		const auto* va=static_cast<const AVVAAPIFramesContext*>(pool->hwctx);
+		const uintptr_t id=uintptr_t(frame->data[3]);
+		if (!id || id>=VA_INVALID_SURFACE || !va || !va->surface_ids
+			|| va->nb_surfaces!=pool->initial_pool_size || va->nb_surfaces>64)
+			return AVERROR_INVALIDDATA;
+		bool found=false;
+		for (int i=0;i<va->nb_surfaces;++i) if (va->surface_ids[i]==id) found=true;
+		// Hold this exact frame and the decoder's DPB until WAIT + READ
+		// finish. A timeout ends the session without publishing stale bytes.
+		if (!found || vaSyncSurface2(display,VASurfaceID(id),250000000)!=VA_STATUS_SUCCESS
+			|| Run002EnsureCpuFrame(frame,pool->sw_format)<0
+			|| av_frame_apply_cropping(frame,0)<0 || !Run002CpuPlanes(frame)
+			|| !sizeOk(frame->width,frame->height)) return AVERROR(EIO);
+		r.width=frame->width;
+		r.height=frame->height;
+		r.surface=uint32_t(id);
+		r.depth=frame->format==AV_PIX_FMT_NV12 ? 8 : 10;
+		r.bytes=r.width*r.height*3/2*(r.depth==10 ? 2 : 1);
+		r.matrix=frame->colorspace;
+		r.range=frame->color_range;
+		r.trc=frame->color_trc;
+		r.primaries=frame->color_primaries;
+		r.chroma=frame->chroma_location;
+		return 0;
+	}
+	int process(const Request& q,Reply& r,Pipe& pipe)
+	{
+		if (q.op==Open) return start(q,pipe);
+		if (!codec || !avcodec_is_open(codec) || q.width || q.height || q.codec
+			|| (q.op!=Send && (q.bytes || q.key))) return AVERROR(EINVAL);
+		switch (q.op) {
+			case Close: return finish() ? 0 : AVERROR(EIO);
+			case Receive: return receive(r);
+			case Drain: return avcodec_send_packet(codec,nullptr);
+			case Send: {
+				if (!q.bytes || av_new_packet(packet,int(q.bytes))<0
+					|| !pipe.receive(packet->data,q.bytes)) return AVERROR(EINVAL);
+				packet->pts=q.pts;
+				packet->dts=q.dts;
+				packet->duration=q.duration;
+				packet->flags=q.key ? AV_PKT_FLAG_KEY : 0;
+				int status=avcodec_send_packet(codec,packet);
+				av_packet_unref(packet);
+				return status;
+			}
+			default: return AVERROR(EINVAL);
+		}
+	}
+	AVCodecContext* codec=nullptr;
+	AVPacket* packet=nullptr;
+	AVFrame* frame=nullptr;
+	VADisplay display=nullptr;
+	n150_media::VaDecoder gate;
+};
+}
+
+extern "C" int n150_va_decode_stream_v1()
+{
+	// Called exclusively by the disposable child, never in Media Kit.
+	struct stat input{};
+	if (fstat(STDIN_FILENO,&input) || !S_ISSOCK(input.st_mode)) return 1;
+	int flags=fcntl(STDIN_FILENO,F_GETFL);
+	if (flags<0 || (flags&O_ACCMODE)!=O_RDWR || fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK)
+		|| signal(SIGPIPE,SIG_IGN)==SIG_ERR) return 1;
+	n150_stream::Decoder decoder;
+	return decoder.serve(STDIN_FILENO) ? 0 : 1;
+}

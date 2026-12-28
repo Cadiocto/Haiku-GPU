@@ -67,3 +67,5 @@ extern "C" bool n150_va_close(WorkerPlayback* playback, void* cookie, WorkerDeta
 	return playback && detach && playback->close(
 		[&](WorkerPlayback::Bitmap bitmap) { return detach(cookie,bitmap); });
 }
+
+#include "../media/Run002StreamWorker.h"
