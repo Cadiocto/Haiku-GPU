@@ -1,0 +1,3 @@
+control FAIL prior fixture 9 first_failure=ROUTE_LEASE_LOST expected=TABLE_ROUTE_LOST failure_stage=dma_transition expected_stage=prior_table_read result=CLEANUP_PENDING cleanup=-1 retained=1 display=1 power=1 old_views=0 register_views=3 phase=9 format_known=0 selected_aw=2 phase_ok=1 failure_ok=0 publication_ok=1 resources_ok=1
+current PASS prior fixture 9 first_failure=TABLE_ROUTE_LOST expected=TABLE_ROUTE_LOST failure_stage=prior_table_read expected_stage=prior_table_read result=CLEANUP_PENDING cleanup=-1 retained=1 display=1 power=1 old_views=0 register_views=3 phase=9 format_known=0 selected_aw=2 phase_ok=1 failure_ok=1 publication_ok=1 resources_ok=1
+PASS host fixture 9 distinguishes pre-format table loss from generic route loss.

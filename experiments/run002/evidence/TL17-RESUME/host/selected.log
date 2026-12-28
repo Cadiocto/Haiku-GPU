@@ -1,0 +1,41 @@
+bash tests/run002-m2/check.sh --all (rc=0)
+PASS M2 Linux model service runs=4
+PASS M2 Linux model --client runs=4
+render_batch=PASS packets=16 copy=8 fill=8 full_buffer=verified
+PASS M2 Linux model --batch runs=2
+PASS M2 Linux model --faults runs=15
+PASS boundary=2047 pre=6 post=7 retry=blocked cleanup=held
+PASS boundary=4093 pre=6 post=7 retry=blocked cleanup=held
+M2 compared A+B+other, bytes=24576 verified=6138
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=24552 loads=6138 published=6138 copy=2046 fill=4092 pte=7/7 released=1 picture=1 dma=3
+PASS M2 Linux model --long runs=1
+PASS render-v1 model: commands=240 presented=41 cancelled=7 generations=4 written=2109832 published=9906331 physicalGPU=0
+PASS DrawingEngine + AccelerantHWInterface, 10 verified model BLTs and 6 CPU replicas, stale/incomplete frames held, 90/270 cursor hole, full-buffer comparison
+PASS M2 Linux model --desktop runs=1
+
+bash tests/run002-m2-live/check.sh --tl17 (rc=0)
+PASS M2 boot model: 4 sessions, 28 ordered BLTs, one release per session
+PASS M2 ioctl + shell + classifier: 8 modeled boots, 355 corruptions rejected
+
+bash tests/run002-m2-packed/check.sh (rc=0)
+PASS TL17 2..16 ring capacities and tails, malformed bounds, all 16 partial writes, guard, source and stale proof
+TL17 model 1920x1200 copy mode=baseline submissions=1140 replicated_cpu=0 upload=11681792 download=18677760 private_readback=1 full_compare=1 physical=0
+TL17 model 1920x1200 copy mode=packed submissions=304 replicated_cpu=836 upload=4923392 download=4980736 private_readback=1 full_compare=1 physical=0
+TL17 model 1920x1200 fill mode=packed submissions=1 replicated_cpu=1139 upload=8192 download=8192 private_readback=1 full_compare=1 physical=0
+TL17 direct ops=256 submissions=256 packets=256 controls=1410 upload=1581056 download=3145728 cpuTiles=0 exact=1
+TL17 packed ops=256 submissions=4 packets=4 controls=28 upload=49152 download=49152 cpuTiles=0 exact=1
+PASS M2 Linux model --desktop runs=1
+
+bash experiments/run002/integration/check-desktop-routes.sh (rc=0)
+PASS desktop_routes, linked Linux DSO and 4 detached callees rejected
+
+bash tests/run002-tl17/check-cpu.sh (rc=0)
+PASS CPU scene vector good rc=0
+PASS CPU scene vector chroma rc=1
+PASS CPU scene vector angle rc=1
+PASS CPU scene scalar good rc=0
+PASS CPU scene scalar chroma rc=1
+PASS CPU scene scalar angle rc=1
+
+bash experiments/run002/media/test-media-query.sh (rc=0)
+PASS render media discovery BCS_ONLY codecs=0 vcs_submit=0 malformed=32 team closed copyin copyout ready cold quarantine backend_error

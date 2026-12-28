@@ -1,0 +1,3 @@
+PASS evidence.zip 1419906 13e579bf766391013ecff91956d1733759c64f8b7b00053e66d1ecd924c6c378
+PASS 109 CRC, 9 ELF, BUILD, 2 RC2 accelerants, host, foreign QEMU NOT_RUN
+Live ISO bytes not provided. Manifest only: 4fb52d9813f137f4f782cd0bb9a2e5bd31ad0743f8dd94773a62c008ee251856

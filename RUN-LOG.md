@@ -1,3 +1,11 @@
+## 2026-12-28 · RUN002 CP37-D TL17 · Продолжение после K · №117, компоненты №14 и окно №2 успешно
+
+[Точка восстановления](experiments/run002/evidence/TL17-RESUME/README.md) · [16 разделов исполнителю](experiments/run002/evidence/TL17-RESUME/01-AGENT-RU.md) · [Live №117](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52293817883) · [Компоненты №14](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52296141984) · [Xvfb №2](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52301284564)
+
+Основание c979a5290c81a15a8137ec9dc4fabe4312c523bc, дерево f4b2c8b45a068d49bac2ba29ddb5d42da66102a4, код TL17-K 9ad814f7c9fc0d15b9ff6d6fe1f6ad67715f8fa9. Linux, GCC 14.2, Python 3.12. Шесть рабочих прогонов в host/selected.log, desktop, integration, VT-d и check-ci.py дали rc=0. В prior fixture 9 контроль со старым условием воспроизвёл ROUTE_LEASE_LOST, обе серии №117 подтвердили TABLE_ROUTE_LOST. Локально не хватало EGL/GL и Xvfb. На отдельном раннере окно №2 успешно. Команды, SHA и шаги восстановления в протоколе.
+
+Проверка эксплуатации №117 на Chuwi не проводилась. Физического допуска нет. RC2, поворот и VT-d сохранены.
+
 ## 2026-12-28 · RUN002 CP37-D TL17 · Проверка тимлида после TL17-K
 
 Основание 9ad814f7c9fc0d15b9ff6d6fe1f6ad67715f8fa9, дерево 393d1f419c0a4f7007a45c52829d657657c06662. Live №117 собран на a8926e805e5b8804ea036a076e5a69f46060e57b. В диагностике 18052620340 обе серии прошли prior fixture 9 с TABLE_ROUTE_LOST. Нативный app_server TL17-G отсутствует в №117. Разрешение на физическую загрузку не выдано.
