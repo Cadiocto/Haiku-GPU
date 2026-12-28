@@ -64,9 +64,13 @@ BcsDispatchResult dispatchBcs(BcsLifetime& state, BcsLifetime::Ticket ticket,
 			result.loadAttempted = true;
 		if (!broker.write32(broker.cookie, registers[i], values[i])) break;
 		loadAccepted=i==4;
-		if (!allowed())
-			break;
+		// No callback or device access between iterations. The next
+		// pre-store check also covers the preceding descriptor store.
+		// Close the descriptor group separately. Preserve the final
+		// pre-LOAD and post-LOAD checks around the irreversible store.
+		if (i == 3 && !allowed()) break;
 		if (i == 4) {
+			if (!allowed()) break;
 			result.state = BcsDispatchState::Published;
 			result.lastClockUs = previous;
 			return result;

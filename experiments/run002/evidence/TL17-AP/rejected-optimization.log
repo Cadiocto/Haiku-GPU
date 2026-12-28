@@ -1,0 +1,5 @@
+TL04 deadline phase=1 result=5 words=0 LOAD=0 returned=7
+TL04 deadline phase=2 result=6 words=4 LOAD=1 returned=0
+pair: tests/run002-policy-pair/pair.cpp:507: void run({anonymous}::Scenario): Assertion `result==expected && m.loads==unsigned(expiry>=LoadExit)' failed.
+pair: tests/run002-policy-pair/pair.cpp:625: int main(): Assertion `waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0' failed.
+tests/run002-policy-pair/check.sh: line 17:  3002 Aborted                 "$d/pair" "$@"

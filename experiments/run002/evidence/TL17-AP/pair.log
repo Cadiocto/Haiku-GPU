@@ -1,0 +1,63 @@
+PASS TL07 owner-to-broker rollback refused before writes, 0 LOAD, 7/7 restored
+TL04 deadline phase=1 result=5 words=0 LOAD=0 returned=7
+TL04 deadline phase=2 result=12 words=4 LOAD=0 returned=0
+TL04 deadline phase=3 result=12 words=4 LOAD=0 returned=0
+TL04 deadline phase=4 result=12 words=4 LOAD=1 returned=0
+TL04 deadline phase=5 result=10 words=4 LOAD=1 returned=0
+TL04 deadline phase=6 result=10 words=4 LOAD=1 returned=0
+TL04 deadline phase=7 result=10 words=4 LOAD=1 returned=0
+TL04 deadline phase=8 result=8 words=4 LOAD=1 returned=7
+PASS TL04 deadlines 8/8 (synthetic microseconds)
+TL04 phase=1 result=11 submitted_status=0 verified_status=0 words=0 LOAD=0 reason=pte_bind
+TL04 phase=2 result=11 submitted_status=0 verified_status=0 words=0 LOAD=0 reason=pte_owner
+TL04 phase=3 result=12 submitted_status=0 verified_status=0 words=0 LOAD=0 reason=pte_descriptor
+TL04 phase=4 result=12 submitted_status=0 verified_status=0 words=4 LOAD=0 reason=pte_load
+TL04 phase=5 result=12 submitted_status=0 verified_status=0 words=4 LOAD=1 reason=pte_postload
+TL04 phase=6 result=10 submitted_status=1 verified_status=0 words=4 LOAD=1 reason=pte_retirement
+TL04 phase=7 result=11 submitted_status=1 verified_status=0 words=4 LOAD=1 reason=pte_restore
+TL04 phase=8 result=11 submitted_status=1 verified_status=0 words=4 LOAD=1 reason=pte_restore
+PASS TL04 PTE continuity 168/168 (8 phases, 7 words, 3 faults), simulated only
+PAIR proof case=success actual=8 expected=8 copy=0 fill=0
+PAIR PASS case=success descriptors=4 LOAD=1 copy=1 fill=1 sync=3 retired=1 GGTT=7/7 DMA=1/1 deletes=1 resident=0 refs=0 release=1
+PAIR TL03 2 reason=plan_ggtt ggtt=no_context checked=512 LOAD=0 release=1
+PAIR TL03 3 reason=plan_ggtt ggtt=no_context checked=512 LOAD=0 release=1
+PAIR TL03 4 reason=discover ggtt=pte_unavailable checked=2 LOAD=0 release=1
+PAIR TL03 5 reason=discover ggtt=engine_busy_before checked=0 LOAD=0 release=1
+PAIR TL03 6 reason=native_color_fill ggtt=ready checked=512 LOAD=0 release=1
+PAIR TL03 7 reason=prepare_enter ggtt=not_run checked=0 LOAD=0 release=1
+PAIR TL03 8 reason=pin_area LOAD=0 retained=0
+PAIR TL03 9 reason=pin_area LOAD=0 retained=1
+PASS TL03 lower layouts and unwind 9/9
+PAIR proof case=success actual=8 expected=8 copy=0 fill=0
+PAIR PASS case=success descriptors=4 LOAD=1 copy=1 fill=1 sync=3 retired=1 GGTT=7/7 DMA=1/1 deletes=1 resident=0 refs=0 release=1
+PAIR proof case=bad-copy actual=9 expected=9 copy=6 fill=0
+PAIR PASS case=bad-copy descriptors=4 LOAD=1 copy=1 fill=1 sync=3 retired=1 GGTT=7/7 DMA=1/1 deletes=1 resident=0 refs=0 release=1
+PAIR proof case=bad-fill actual=9 expected=9 copy=0 fill=6
+PAIR PASS case=bad-fill descriptors=4 LOAD=1 copy=1 fill=1 sync=3 retired=1 GGTT=7/7 DMA=1/1 deletes=1 resident=0 refs=0 release=1
+PAIR PASS case=before-submit descriptors=0 LOAD=0 copy=0 fill=0 sync=0 retired=0 GGTT=7/7 DMA=1/1 deletes=1 resident=0 refs=0 release=1
+PAIR PASS case=before-load descriptors=4 LOAD=0 copy=0 fill=0 sync=0 retired=0 GGTT=7/0 DMA=1/0 deletes=0 resident=1 refs=1 release=0
+PAIR PASS case=inside-load descriptors=4 LOAD=1 copy=0 fill=0 sync=0 retired=0 GGTT=7/0 DMA=1/0 deletes=0 resident=1 refs=1 release=0
+PAIR PASS case=after-load descriptors=4 LOAD=1 copy=0 fill=0 sync=0 retired=0 GGTT=7/0 DMA=1/0 deletes=0 resident=1 refs=1 release=0
+PAIR proof case=between-copy-fill actual=8 expected=8 copy=0 fill=0
+PAIR PASS case=between-copy-fill descriptors=4 LOAD=1 copy=1 fill=1 sync=3 retired=1 GGTT=7/7 DMA=1/1 deletes=1 resident=0 refs=0 release=1
+PAIR PASS case=no-receipt descriptors=4 LOAD=1 copy=1 fill=1 sync=3 retired=0 GGTT=7/0 DMA=1/0 deletes=0 resident=1 refs=1 release=0
+PAIR PASS case=no-read-right descriptors=4 LOAD=1 copy=1 fill=1 sync=0 retired=0 GGTT=7/0 DMA=1/0 deletes=0 resident=1 refs=1 release=0
+PAIR proof case=after-retirement actual=8 expected=8 copy=0 fill=0
+PAIR PASS case=after-retirement descriptors=4 LOAD=1 copy=1 fill=1 sync=3 retired=1 GGTT=7/7 DMA=1/1 deletes=1 resident=1 refs=1 release=0
+PAIR proof case=restore-refused actual=11 expected=11 copy=0 fill=0
+PAIR PASS case=restore-refused descriptors=4 LOAD=1 copy=1 fill=1 sync=3 retired=1 GGTT=7/7 DMA=1/0 deletes=0 resident=1 refs=1 release=0
+PAIR PASS case=lost-at-retirement descriptors=4 LOAD=1 copy=1 fill=1 sync=3 retired=0 GGTT=7/0 DMA=1/0 deletes=0 resident=1 refs=1 release=0
+PAIR proof case=retired-mismatch actual=9 expected=9 copy=6 fill=0
+PAIR PASS case=retired-mismatch descriptors=4 LOAD=1 copy=1 fill=1 sync=3 retired=1 GGTT=7/7 DMA=1/1 deletes=1 resident=1 refs=1 release=0
+PAIR PASS case=busy-other-owner foreignOwner=1 release=0
+PAIR proof case=drain-at-stop actual=8 expected=8 copy=0 fill=0
+PAIR PASS case=drain-at-stop descriptors=4 LOAD=1 copy=1 fill=1 sync=3 retired=1 GGTT=7/7 DMA=1/1 deletes=1 resident=0 refs=0 release=1
+PAIR proof case=area-retry actual=8 expected=8 copy=0 fill=0
+PAIR PASS case=area-retry descriptors=4 LOAD=1 copy=1 fill=1 sync=3 retired=1 GGTT=7/7 DMA=1/1 deletes=1 resident=0 refs=0 release=1
+PAIR proof case=uncertain-put actual=8 expected=8 copy=0 fill=0
+PAIR PASS case=uncertain-put descriptors=4 LOAD=1 copy=1 fill=1 sync=3 retired=1 GGTT=7/7 DMA=1/1 deletes=1 resident=1 refs=1 release=0
+PAIR proof case=confirmed-load actual=8 expected=8 copy=0 fill=0
+PAIR PASS case=confirmed-load descriptors=4 LOAD=1 copy=1 fill=1 sync=3 retired=1 GGTT=7/7 DMA=1/1 deletes=1 resident=0 refs=0 release=1
+PAIR simulated device 19/19
+PASS TL08 kernel receipt 24/24 missing or contradictory fields refused
+TL07 candidate clock 32/32: prepare, submit, cancel, busy, pending, proof, cleanup. Host only.

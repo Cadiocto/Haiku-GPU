@@ -11,16 +11,22 @@ struct Mock {
 	bool owned = true;
 	unsigned seals=0;
 	bool revoke=false;
+	unsigned revokeAt=0,checks=0,expireAt=0;
 };
 static uint64_t now(void* p) { return ++static_cast<Mock*>(p)->time; }
 static bool owned(void* p, const BcsLease&, const BcsProfile&, const GgttPlan&)
-{ return static_cast<Mock*>(p)->owned; }
+{
+	auto& m=*static_cast<Mock*>(p);
+	++m.checks;
+	return m.owned;
+}
 static bool visible(void*) { return true; }
 static bool write(void* p, uint32_t offset, uint32_t)
 {
 	auto& m = *static_cast<Mock*>(p);
 	m.reg[m.n++] = offset;
-	if (m.revoke && m.n==5) m.owned=false;
+	if ((m.revoke && m.n==5) || m.n==m.revokeAt) m.owned=false;
+	if (m.n==m.expireAt) m.time=200;
 	return m.n != m.fail;
 }
 
@@ -31,6 +37,27 @@ int main()
 		0x22518, 0x2251c, 0x22550};
 	const GgttPlan plan{{0x400000, 4096}, {0x401000, 4096}, {0x402000, 4096},
 		{0x404000, 16384}};
+	// The check between descriptor stores discharges both obligations.
+	// Inject revocation and deadline expiration after every store.
+	for (unsigned fault=0;fault<2;++fault) for (unsigned at=0;at<=5;++at) {
+		Mock bus;
+		if (fault) bus.expireAt=at;
+		else bus.revokeAt=at;
+		BcsBroker io{&bus,now,owned,visible,write};
+		BcsLifetime q;
+		BcsLifetime::Ticket tag{};
+		assert(q.prepare(tag));
+		const auto result=dispatchBcs(q,tag,lease,profile,plan,io,200);
+		assert(bus.n==(at ? at:5u));
+		assert(result.loadAttempted==(!at || at==5));
+		assert(result.state==(at ? BcsDispatchState::Quarantined:BcsDispatchState::Published));
+		if (!at) {
+			printf("BCS dispatch checks=%u clocks=%llu stores=%u\n",bus.checks,
+				static_cast<unsigned long long>(bus.time),bus.n);
+			fflush(stdout);
+			assert(bus.checks==9 && bus.time==19);
+		}
+	}
 	for (unsigned trial=0;trial<5;++trial) {
 		Mock clock;
 		clock.time=trial==3 ? uint64_t(INT64_MAX)-10 : trial==4 ? UINT64_MAX:100;

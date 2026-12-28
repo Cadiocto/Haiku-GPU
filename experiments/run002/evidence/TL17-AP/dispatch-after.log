@@ -1,0 +1,3 @@
+BCS dispatch checks=9 clocks=19 stores=5
+BCS dispatch checks=9 clocks=19 stores=5
+PASS: fixed BCS dispatch register order, negative admission and ambiguous LOAD quarantine

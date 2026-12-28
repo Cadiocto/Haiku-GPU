@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AP · Общий загрузочный владелец и сокращение проверок дескриптора
+
+Linux x86_64, GCC 14.2. Шаг 2 tests/run002-policy-pair/check.sh выявил регрессию пробной оптимизации, rc=134. Сохранил отдельное закрытие группы. Повтор bash tests/run002-policy-pair/check.sh 8/8 дедлайнов, rc=0. bash tests/run002-m2-live/check.sh --joined прошёл 8 сценариев и 399 отрицательных сверок, rc=0. Воспроизведение и доказательства в AP.
+
+[Материалы](experiments/run002/evidence/TL17-AP/) · [Родитель e6db5466](https://github.com/Cadiocto/Haiku-GPU/commit/e6db546671934ae180305effc87a01b15d74fff9)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AO · Сверка двух уведомлений ISC в Live
 
 №119 остановился на втором data/licenses/ISC. На Debian 13 x86_64 до исправления получены четыре ошибки, rc=1. После исправления python3 -B tests/run002_live_closure.py -b прошёл 18/18, rc=0. Повтор live-inputs.py с os-parts и renku-media прошёл, rc=0. Сверяем тип, режим, текст и SHA каждого из двух HPKG. Добавлено извлечение обоих текстов через --notices. Точные команды и журналы в TL17-AO.

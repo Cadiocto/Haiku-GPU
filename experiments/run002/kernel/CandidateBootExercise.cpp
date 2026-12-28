@@ -7,6 +7,9 @@
 #ifdef N150_M2_LIVE
 #include "CandidateM2.h"
 #include "RenderTransaction.h"
+#ifdef N150_JOINED_LIVE
+#include "LiveRender.h"
+#endif
 #endif
 #include "CandidatePlatformContract.h"
 #include "CandidateBootLifecycle.h"
@@ -143,7 +146,12 @@ JobStatus verifyPair(Owner& owner,uint64_t client,Pattern p,Check& evidence,
 #ifdef N150_M2_LIVE
 // Sole boot client. These resident arrays never alias the panel, a caller
 // allocation or DMA. Every row and all untouched bytes have an oracle.
+#ifndef N150_JOINED_LIVE
 RenderOutput sOutput;
+#else
+n150_render_service_info* sLiveService=nullptr;
+bool sLiveBound=false;
+#endif
 #ifdef N150_TL17_LIVE
 // Resident scratch. Do not put an ABI-sized 16-entry list on kernel stack.
 BltBatch sPacked{};
@@ -153,7 +161,15 @@ uint8_t sSurface[2][kBacking],sExpected[2][kBacking];
 JobStatus verifySeries(CandidateEngineOwner& owner,Check& evidence,
 	bool& submitted,PhaseTimes& times)
 {
+#ifdef N150_JOINED_LIVE
+	if (get_module(RENKU_N150_RENDER_SERVICE,reinterpret_cast<module_info**>(&sLiveService))!=B_OK)
+		return JobStatus::Blocked;
+	if (sLiveService!=&gN150RenderService || beginLiveRender(owner,kM2Jobs)!=B_OK)
+		return JobStatus::Blocked;
+	sLiveBound=true;
+#else
 	if (!owner.beginSeries(kM2Jobs)) return JobStatus::Blocked;
+#endif
 	for (unsigned j=0;j<2;++j)
 		for (unsigned i=0;i<kBacking;++i)
 			sSurface[j][i]=sExpected[j][i]=uint8_t(i*(j ? 19:7)+(j ? 3:1));
@@ -176,12 +192,16 @@ JobStatus verifySeries(CandidateEngineOwner& owner,Check& evidence,
 		if (!i) owner.traceBoot(j.start);
 		RenderTimes t{};
 		const auto execute=[&](const auto& commands,const void* from,void* to) {
+#ifdef N150_JOINED_LIVE
+			return runLiveRender(owner,i+1,commands,from,to,t);
+#else
 			return sOutput.execute(commands,from,to,
 			[&](void* target) {
 				return renderTransaction(owner,clock,1,commands,from,target,
 					[] { return system_time(); },[] { return gKernelShutdown; },
 					[] { snooze(100); },&t);
 			});
+#endif
 		};
 #ifdef N150_TL17_LIVE
 		if (i==3) {
@@ -251,6 +271,9 @@ JobStatus verifySeries(CandidateEngineOwner& owner,Check& evidence,
 			j.status=uint32_t(JobStatus::Mismatch);
 			return JobStatus::Mismatch;
 		}
+#ifdef N150_JOINED_LIVE
+		if (!confirmLiveRender(owner,i+1,j.readback)) return JobStatus::Quarantine;
+#endif
 		++d.verified;
 		j.returned=uint64_t(system_time());
 		if (!clock.observe(j.returned)) return JobStatus::Quarantine;
@@ -639,6 +662,27 @@ status_t launch()
 	} else {
 		result.teardown=retained ? B_BUSY : B_OK;
 	}
+#ifdef N150_JOINED_LIVE
+	status_t serviceResult=B_NOT_ALLOWED;
+	if (sLiveBound) {
+		serviceResult=endLiveRender(*sOwner,retained,result.verified==N150_EXEC_BOTH ? B_OK:B_BAD_DATA);
+		if (serviceResult!=B_OK && result.verified==N150_EXEC_BOTH) {
+			result.verified=0;
+			latchCandidateFailure(N150_FAIL_STAGE_GPU_VERIFICATION,
+				N150_FAIL_HANDOFF_INCOMPLETE,serviceResult);
+		}
+	}
+	if (sLiveService && !retained) {
+		sLiveService=nullptr;
+		if (put_module(RENKU_N150_RENDER_SERVICE)!=B_OK) {
+			sPutLost=retained=true;
+			result.teardown=B_BUSY;
+			latchCandidateFailure(N150_FAIL_STAGE_CLEANUP,N150_FAIL_CLEANUP_FAILED,B_BUSY);
+		}
+	}
+	dprintf("tl17_service build=" N150_TRACE_BUILD " session=%s bound=%u verified=%u rc=%d retained=%u desktop=BLOCKED end\n",
+		metricId,unsigned(sLiveBound),gN150M2.verified,int(serviceResult),unsigned(retained));
+#endif
 	if (n150_candidate_release_handles(result.teardown)) {
 		delete sOwner; sOwner=nullptr;
 		if (sProvider) {

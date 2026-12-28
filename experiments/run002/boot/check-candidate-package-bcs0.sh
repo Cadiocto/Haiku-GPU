@@ -87,14 +87,34 @@ if grep -Eq '(^|/)intel_extreme$' "$evidence/HPKG-PATHS.txt"; then
 	echo "stock intel_extreme kernel owner must remain outside candidate HPKG" >&2
 	exit 1
 fi
-if grep -Ei 'n150[_-](render|buffer|media)|NativeRenderAdapter|N150RenderAdapter|Run002Rcs|PinnedRcsMemory|NativeRcsGgtt|BufferLabDriver' 	"$evidence/HPKG-PATHS.txt"; then
-	echo "renderer, RCS or laboratory payload found in candidate HPKG" >&2
-	exit 1
-fi
-
+render=add-ons/kernel/drivers/bin/n150_render
+render_alias=add-ons/kernel/drivers/dev/misc/n150_render
+while IFS= read -r path; do
+    if [[ ${TL17_JOINED:-0} == 1 && ( $path == "$render" || $path == "$render_alias" ) ]]; then
+        continue
+    fi
+    if [[ ${path,,} =~ n150[_-](render|buffer|media)|nativerenderadapter|n150renderadapter|run002rcs|pinnedrcsmemory|nativercsggtt|bufferlabdriver ]]; then
+        echo "unexpected renderer, RCS or laboratory payload: $path" >&2
+        exit 1
+    fi
+done <"$evidence/HPKG-PATHS.txt"
+# N150RenderAdapter must only be linked inside app_server.
 files=(kernel_x86_64 "$app_server" "$candidate" "$alias_path" "$module" "$platform" "$display" "$report_driver" \
 	"$report_app" "$candidate_app" "$accelerant" "$n150_accelerant")
+if [[ ${TL17_JOINED:-0} == 1 ]]; then
+    require_one "$render"
+    require_one "$render_alias"
+    files+=("$render" "$render_alias")
+fi
 "$package" extract -C "$out" "$hpkg" "${files[@]}"
+if [[ ${TL17_JOINED:-0} == 1 ]]; then
+    test -f "$out/$render" && test ! -L "$out/$render" || exit 1
+    test -L "$out/$render_alias"
+    [[ "$(readlink "$out/$render_alias")" != /* ]]
+    test "$(realpath -e "$out/$render_alias")" = "$out/$render"
+    cmp "$native/n150_render" "$out/$render"
+    echo "LIVE_RENDER_DRIVER=V3_MATCH"
+fi
 test -f "$out/$candidate"
 test ! -L "$out/$candidate"
 test -L "$out/$alias_path"

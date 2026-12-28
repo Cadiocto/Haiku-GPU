@@ -1,0 +1,2 @@
+BCS dispatch checks=12 clocks=25 stores=5
+dispatch: tests/run002_dispatch.cpp:58: int main(): Assertion `bus.checks==8 && bus.time==17' failed.

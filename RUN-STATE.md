@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AP · Общий загрузочный владелец и сокращение проверок дескриптора
+
+№120 на родителе, run 52329209164. Следом сверить на объединённой ревизии bash tests/run002-m2-live/check.sh --joined и профиль push в n150-live.yml. Нужны независимые права на рабочий вывод после завершения загрузочной серии.
+
+[Материалы](experiments/run002/evidence/TL17-AP/) · [Родитель e6db5466](https://github.com/Cadiocto/Haiku-GPU/commit/e6db546671934ae180305effc87a01b15d74fff9)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AO · Сверка двух уведомлений ISC в Live
 
 После push проверить новый запуск по SHA, командой gh run list -R Cadiocto/Haiku-GPU --branch fix/intel-extreme-n150. В BCS0-ESP-VERIFY.log сверить ISC_MEMBER и RUNTIME_CLOSURE. Параллельно готовить профиль единого владельца в NativeRenderService.cpp.

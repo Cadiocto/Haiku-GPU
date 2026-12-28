@@ -22,6 +22,10 @@ targets=(
   n150-candidate-report
 )
 
+if [[ ${TL17_JOINED:-0} == 1 ]]; then
+  targets+=(n150_render)
+fi
+
 require_symbol() {
   local name="$1" symbol="$2"
   awk -v wanted="$symbol" '$5 == "GLOBAL" && $7 != "UND" && $8 == wanted { found=1 } END { exit !found }' \
@@ -78,7 +82,20 @@ require_symbol intel_extreme_n150.accelerant get_accelerant_hook
 
 require_symbol n150_offscreen_review modules
 require_string n150_offscreen_review 'generic/n150_offscreen_review/v5'
-if grep -Eq 'render_service/v1|misc/n150_render|NativeRenderService|RcsStage|Run002Rcs' \
+if [[ ${TL17_JOINED:-0} == 1 ]]; then
+  require_symbol n150_offscreen_review gN150RenderService
+  require_string n150_offscreen_review 'generic/n150_offscreen_review/render_service/v3'
+  require_string n150_offscreen_review 'tl17_service build='
+  require_string n150_render 'generic/n150_offscreen_review/render_service/v3'
+  require_string n150_render 'misc/n150_render'
+  for symbol in api_version init_hardware init_driver uninit_driver publish_devices find_device; do
+    require_symbol n150_render "$symbol"
+  done
+  if grep -Eq 'render_service/v[012]|misc/n150_render|RcsStage|Run002Rcs' "$OUT/n150_offscreen_review.strings"; then
+    echo 'mixed or stale joined service payload' >&2
+    exit 1
+  fi
+elif grep -Eq 'render_service/v[0-9]|misc/n150_render|NativeRenderService|RcsStage|Run002Rcs' \
   "$OUT/n150_offscreen_review.strings"; then
   echo "non-BCS0 payload found in n150_offscreen_review" >&2
   exit 1

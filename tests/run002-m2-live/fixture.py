@@ -13,6 +13,19 @@ source = splice(source, '#include "NativeRenderService.h"', '#include "Candidate
 source = splice(source, 'static int32_t runService();', '')
 source = source.replace('RENKU_N150_RENDER_SERVICE', 'RENKU_N150_BOOT_M2')
 source = splice(source, '*out=&gN150RenderService.info;', '*out=&gN150BootM2.info;')
+if sys.argv[2:] == ['1']:
+    source = splice(source, '#include "CandidateM2Module.h"',
+        '#include "CandidateM2Module.h"\n#include "NativeRenderService.h"')
+    source = splice(source, 'if (!strcmp(name,RENKU_N150_BOOT_M2)) {\n        if (scenario16', '''
+    if (!strcmp(name,RENKU_N150_RENDER_SERVICE)) {
+        ++references;
+        *out=&gN150RenderService.info;
+        return B_OK;
+    }
+    if (!strcmp(name,RENKU_N150_BOOT_M2)) {
+        if (scenario16''')
+    source = splice(source, 'if (!strcmp(name,RENKU_N150_BOOT_M2)) {\n        assert(__atomic_fetch_sub',
+        'if (!strcmp(name,RENKU_N150_BOOT_M2) || !strcmp(name,RENKU_N150_RENDER_SERVICE)) {\n        assert(__atomic_fetch_sub')
 source = splice(source, '#include "entry.inc"', '#include "live-entry.inc"')
 source = splice(source, '#include "verdict.inc"', '''
     n150_m2_record first{};

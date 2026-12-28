@@ -63,3 +63,34 @@ with tempfile.TemporaryDirectory() as work:
     assert 'MediaPlayer' not in entry and 'MediaPlayer' not in (osdir/pins['USER']).read_text()
     assert subprocess.run(['bash',boot/'stage-live-media.sh',osdir],capture_output=True).returncode
     print('PASS desktop manifest preserved, media inputs staged, duplicate and two drifts refused')
+    # The control checkout is extended only after the clean membership gate.
+    stage=runpy.run_path(str(boot/'stage-live-service.py'))
+    mod=osdir/stage['MODULE']
+    mod.mkdir()
+    shutil.copyfile(kernel/'Jamfile.bcs0',mod/'Jamfile')
+    shutil.copyfile(kernel/'Run002Module.bcs0.cpp',mod/'Run002Module.cpp')
+    for src in [kernel/'CandidateBootProfile.h',kernel/'CandidateEngineOwner.h',
+                base/'CopyPacket.h',kernel/'RenderTransaction.h']:
+        shutil.copyfile(src,mod/src.name)
+    (mod/'CandidateBootExercise.cpp').write_text('#define N150_TL17_LIVE 1\n'+
+        (kernel/'CandidateBootExercise.cpp').read_text())
+    out=Path(work)/'joined'
+    client=osdir/'src/servers/app/drawing/RenderAbi.h'
+    abi=client.read_bytes()
+    client.write_bytes(abi+b'\n')
+    def refuse_service():
+        try:
+            stage['stage'](osdir,out)
+        except ValueError:
+            return
+        raise AssertionError('stale or duplicate service allowed')
+    refuse_service()
+    client.write_bytes(abi)
+    stage['stage'](osdir,out)
+    run('sha256sum','-c','--quiet',out,cwd=osdir)
+    out.unlink()
+    refuse_service()
+    assert (mod/'Run002Module.cpp').read_text().count('&gN150RenderService.info')==1
+    assert (mod/'Jamfile').read_text().count('NativeRenderService.cpp')==1
+    assert (osdir/'build/jam/packages/Haiku').read_text().count('<driver>n150_render')==1
+    print('PASS single service, driver, one binding, stale client and duplicate refused')

@@ -10,18 +10,24 @@
 #include "RenderTransaction.h"
 #include "CandidateBootProfile.h"
 
+#ifdef N150_JOINED_LIVE
+#include "LiveRender.h"
+#endif
 using namespace n150_copy;
 namespace {
 mutex sLock;
 TransitionClock sClock;
 RenderOutput sOutput;
 CandidateEngineOwner* sOwner=nullptr;
+#ifndef N150_JOINED_LIVE
 n150_candidate_boot_profile* sProvider=nullptr;
+#endif
 bool sAttempted=false,sQuarantined=false;
 status_t sLastStatus=B_NOT_ALLOWED;
 unsigned sReferences=0;
 bool sFinished=false;
 
+#ifndef N150_JOINED_LIVE
 status_t ensureOwner()
 {
 	if (sQuarantined) return B_BUSY;
@@ -68,6 +74,8 @@ status_t ensureOwner()
 	return B_OK;
 }
 
+#endif
+
 template<class Request,class Wire>
 status_t run(uint64_t client,const Wire* request,
 	const void* source,void* destination)
@@ -79,6 +87,11 @@ status_t run(uint64_t client,const Wire* request,
 	if (!validBltRequest(blt) || needsSource(blt)!=(source!=nullptr))
 		return B_BAD_VALUE;
 
+#ifdef N150_JOINED_LIVE
+	// A user request cannot enter the publisher's exclusive boot series,
+	// including the interval between a LOAD and independent readback.
+	return B_NOT_ALLOWED;
+#else
 	mutex_lock(&sLock);
 	const auto finish=[&](status_t value) {
 		if (!sFinished) sLastStatus=value;
@@ -105,6 +118,7 @@ status_t run(uint64_t client,const Wire* request,
 			return finish(B_BUSY);
 		default: return finish(B_NOT_ALLOWED);
 	}
+#endif
 }
 
 status_t execute(uint64_t client,const n150_render_blt* request,
@@ -124,7 +138,9 @@ status_t query(uint32_t* state,int32_t* nativeStatus)
 	if (!state || !nativeStatus) return B_BAD_VALUE;
 	mutex_lock(&sLock);
 	*state=sQuarantined ? N150_RENDER_BACKEND_QUARANTINED
+#ifndef N150_JOINED_LIVE
 		: sOwner && !sFinished && !gKernelShutdown && sLastStatus==B_OK ? N150_RENDER_BACKEND_READY
+#endif
 		: sAttempted ? N150_RENDER_BACKEND_BLOCKED : N150_RENDER_BACKEND_NOT_STARTED;
 	*nativeStatus=*state==N150_RENDER_BACKEND_READY ? B_OK
 		: sLastStatus!=B_OK ? sLastStatus : sQuarantined ? B_BUSY:B_NOT_ALLOWED;
@@ -136,6 +152,10 @@ status_t query(uint32_t* state,int32_t* nativeStatus)
 // translated root merely because the service module is B_KEEP_LOADED.
 status_t releaseOwner()
 {
+#ifdef N150_JOINED_LIVE
+	// A client reference never owns the panel publisher's lease.
+	return sQuarantined ? B_BUSY:B_OK;
+#else
 	if (sOwner && sOwner->close()!=B_OK) {
 		sQuarantined=sFinished=true;
 		return B_BUSY;
@@ -150,13 +170,15 @@ status_t releaseOwner()
 		return B_BUSY;
 	}
 	return B_OK;
+#endif
 }
 
 status_t reference(bool opening)
 {
 	mutex_lock(&sLock);
 	status_t result=B_OK;
-	if (opening) ++sReferences;
+	if (opening && sReferences==UINT32_MAX) result=B_BUSY;
+	else if (opening) ++sReferences;
 	else if (!sReferences) result=B_BAD_VALUE;
 	else if (!--sReferences) result=releaseOwner();
 	mutex_unlock(&sLock);
@@ -171,12 +193,18 @@ status_t serviceOps(int32 op,...)
 	}
 	if (op!=B_MODULE_UNINIT) return B_BAD_VALUE;
 	mutex_lock(&sLock);
-	if (sReferences || sQuarantined || releaseOwner()!=B_OK) {
+	if (sReferences || sQuarantined
+#ifdef N150_JOINED_LIVE
+		|| sOwner
+#endif
+		|| releaseOwner()!=B_OK) {
 		mutex_unlock(&sLock);
 		return B_BUSY;
 	}
+#ifndef N150_JOINED_LIVE
 	sFinished=false;
 	sAttempted=false; sQuarantined=false; sLastStatus=B_NOT_ALLOWED; sClock={};
+#endif
 	mutex_unlock(&sLock);
 	mutex_destroy(&sLock);
 	return B_OK;
@@ -185,3 +213,6 @@ status_t serviceOps(int32 op,...)
 n150_render_service_info gN150RenderService={
 	{RENKU_N150_RENDER_SERVICE,B_KEEP_LOADED,serviceOps},execute,query,reference,executeBatch
 };
+#ifdef N150_JOINED_LIVE
+#include "LiveRender.inc"
+#endif
