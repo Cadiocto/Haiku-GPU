@@ -19,9 +19,25 @@ if [[ ${N150_IPC_ASAN:-0} == 1 ]]; then
     opts+=(-fsanitize=address -fno-omit-frame-pointer -no-pie)
 fi
 git hash-object "$h/os/kernel/OS.h"
-"${CXX:-g++}" "${opts[@]}" -fsyntax-only "$media/NativeAreaCheck.cpp"
+"${CXX:-g++}" "${opts[@]}" -c "$media/NativeAreaCheck.cpp" -o sample.o
+PYTHONPATH="$media/../integration" python3 -B - <<'PY'
+import verify
+symbols = verify.run("readelf", "-Ws", "sample.o")
+verify.area_imports(symbols)
+for name in ("create_area", "clone_area", "set_area_protection", "delete_area",
+             "_get_area_info", "create_port", "delete_port", "_get_port_info",
+             "_get_port_message_info_etc", "read_port_etc", "write_port_etc"):
+    try:
+        verify.area_imports(symbols.replace(name, "detached"))
+    except SystemExit as error:
+        if name not in str(error):
+            raise
+    else:
+        raise SystemExit("accepted missing OS.h call " + name)
+print("PASS area object OS.h imports, 11 detached calls rejected")
+PY
 echo "Linux mock OS.h calls. Real fork, SOCK_SEQPACKET, mmap, mprotect."
-"${CXX:-g++}" "${opts[@]}" "$media/NativeAreaCheck.cpp" "$base/MockOS.cpp" -o sample
+"${CXX:-g++}" "${opts[@]}" sample.o "$base/MockOS.cpp" -o sample
 timeout 30 ./sample
 for fault in port-owner port-sender port-uid port-size port-code read-size session generation \
     serial-gap short-pitch bad-crop format reservation header clone-ack detached-ack release-ack \

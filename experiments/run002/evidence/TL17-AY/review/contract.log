@@ -1,0 +1,6 @@
+PASS Jam and verifier names match, 9 targets, 122 files from source selection
+DECODER sources=39
+PLAYER sources=7
+PASS media 17 with current scripts
+PASS archive 17 refused as current TL17 components, missing n150-area-check
+PASS Jam/ELF shell comparison accepted expected names, refused duplicate

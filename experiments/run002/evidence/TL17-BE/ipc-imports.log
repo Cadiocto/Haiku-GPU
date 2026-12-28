@@ -1,0 +1,29 @@
+8428679c3d17f282b2d241a5413a1159235aa344
+PASS area object OS.h imports, 11 detached calls rejected
+Linux mock OS.h calls. Real fork, SOCK_SEQPACKET, mmap, mprotect.
+PASS N150 area IPC teams=2 generations=2 frames=6 NV12=3 P010=3 storage=1920x1088 crop=1912x1080 GPU=NOT_RUN
+PASS reject port-owner
+PASS reject port-sender
+PASS reject port-uid
+PASS reject port-size
+PASS reject port-code
+PASS reject read-size
+PASS reject session
+PASS reject generation
+PASS reject serial-gap
+PASS reject short-pitch
+PASS reject bad-crop
+PASS reject format
+PASS reject reservation
+PASS reject header
+PASS reject clone-ack
+PASS reject detached-ack
+PASS reject release-ack
+PASS reject lost-release
+PASS reject area-owner
+PASS reject area-size
+PASS reject area-writable
+PASS reject area-executable
+PASS reject clone-writable
+PASS reject clone-error
+PASS reject still-mapped

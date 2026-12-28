@@ -92,6 +92,10 @@ jam -j4 "$@"
 BUILD
 (cd "$os" && sha256sum --quiet -c "$out/STAGED.sha256")
 python3 -B "$here/verify.py" "$os/generated.x86_64" "$out"
+printf '%s\n' "${targets[@]}" | sed 's/^<driver>//' | sort >"$out/JAM-TARGETS.txt"
+awk -F/ '{print $NF}' "$out/OUTPUTS.sha256" | sort >"$out/ELF-TARGETS.txt"
+sort -cu "$out/JAM-TARGETS.txt"
+cmp "$out/JAM-TARGETS.txt" "$out/ELF-TARGETS.txt"
 (cd "$os/generated.x86_64" && sha256sum --quiet -c "$out/OUTPUTS.sha256")
 (cd "$out" && sha256sum --quiet -c OUTPUTS.sha256)
 

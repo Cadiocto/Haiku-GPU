@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-BE · Сопоставление целей Jam и компонентов
+
+№18 продолжает сборку. Для нового архива применять python3 -B experiments/run002/integration/review-components.py "$DIR" "$SHA" "$TREE". Дальше изолированные библиотеки VA.
+
+[Материалы](experiments/run002/evidence/TL17-BE/) · [Родитель 327b12ce](https://github.com/Cadiocto/Haiku-GPU/commit/327b12ced6fe939216cd74b34e9493b86e398595)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-BC · Восстановление после отсутствия поставщика
 
 №18 выполняется, №121 в очереди на a983ff87, №9 завершён успешно. Следующий шаг проверяет интеграцию areas и ports через bash tests/run002-area-ipc/check.sh "$OS".

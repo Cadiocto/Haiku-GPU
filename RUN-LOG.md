@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-BE · Сопоставление целей Jam и компонентов
+
+Linux x86_64. ASAN_OPTIONS=detect_leaks=0 N150_IPC_ASAN=1 bash tests/run002-area-ipc/check.sh "$OS" и bash experiments/run002/integration/check-host.sh завершились с rc 0. Подтверждены 17 объектов и обязательные импорты области и порта. 11 пропусков отклонены. Исторический архив №17 прошёл проверку своей версии и отклонён как поставщик нового профиля.
+
+[Материалы](experiments/run002/evidence/TL17-BE/) · [Родитель 327b12ce](https://github.com/Cadiocto/Haiku-GPU/commit/327b12ced6fe939216cd74b34e9493b86e398595)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-BC · Восстановление после отсутствия поставщика
 
 Linux. bash tests/run002-m2/check.sh --late-profile до исправления rc 134, после rc 0. Два поиска, один допуск, три выполнения, подтверждённый возврат 7 из 7 PTE в модели. Исправлено предупреждение общей фикстуры. bash tests/run002-m2-live/check.sh с --joined и --tl17 дали rc 0. При потере подтверждения повтор запрещён.

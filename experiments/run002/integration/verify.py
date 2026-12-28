@@ -46,7 +46,10 @@ def archive(path, out):
                 "PinnedRcsMemory::readBound(", "NativeRcsGgtt::callbacks(",
                 "NativeRcsDma::prepare(", "NativeRcsDma::refreshStatus(", "NativeRcsDma::drop(",
                 "FrameRing::stage(", "FrameRing::observe(", "FrameRing::uncertain(",
-                "NativeFrameArena::prepare(", "NativeFrameArena::stage(", "NativeFrameArena::close(", "NativeVtdImage::prepare(",
+                "NativeFrameArena::prepare(n150_copy::NativeTranslatedDma&",
+                "NativeFrameArena::prepare(n150_copy::FrameDomain const&",
+                "NativeFrameArena::stage(", "NativeFrameArena::close(", "NativeVtdImage::prepare(",
+                "NativeRcsLaunch::submit(",
                 "NativeRcsWindow::callbacks(", "planRcsWindow(",
                 "matchesRcsVertices(", "PinnedAddressSpace::create(", "gN150RenderService"] if name == KERNEL else
                ["BitmapDrawingEngine::CopyRect(", "n150_try_offscreen_copy(",
@@ -55,6 +58,17 @@ def archive(path, out):
         require(fn in symbols, f"{name}: missing {fn}")
     (out / (name + ".members")).write_text("\n".join(members) + "\n")
     return count, symbols
+
+
+def area_imports(symbols):
+    # OS.h implements the three information calls as size-bearing macros.
+    # A user application linked against the Linux mock must never qualify.
+    needed = {"create_area", "clone_area", "set_area_protection", "delete_area",
+              "_get_area_info", "create_port", "delete_port", "_get_port_info",
+              "_get_port_message_info_etc", "read_port_etc", "write_port_etc"}
+    imports = {row[7].partition("@")[0] for line in symbols.splitlines()
+               if len(row := line.split()) >= 8 and row[6] == "UND"}
+    require(needed <= imports, f"n150-area-check missing imports {sorted(needed - imports)}")
 
 
 def desktop_producer(listing):
@@ -120,8 +134,12 @@ def inventory(generated, out):
                     require("main" in defined and "[libroot.so]" in needed, f"wrong application ABI {name}")
                     require(APPS[name] in data, f"missing payload in {name}")
                 if name == "n150_render":
-                    require(b"generic/n150_offscreen_review/render_service/v3" in data,
+                    require(b"generic/n150_offscreen_review/render_service/v3\0" in data,
                             "driver does not reference the owner-lifetime interface")
+                    require(b"generic/n150_offscreen_review/vcs_avc_idr/v1\0" in data,
+                            "driver does not reference the private AVC IDR interface")
+                if name == "n150-area-check":
+                    area_imports(symbols)
                 if name == "n150-render-client":
                     require(b"--batch" in data and b"render_batch=PASS" in data,
                             "missing batch self-test")
