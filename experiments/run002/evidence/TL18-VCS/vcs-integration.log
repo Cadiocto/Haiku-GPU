@@ -1,0 +1,3 @@
+PASS VCS queue fixture blank=REJECTED Y_errors=6912 UV_errors=3456 VCS=NOT_RUN
+PASS Gen12 VCS0 submission cases=21 ELSQ=5 CSB=2 MFX=checked UC=model VCS=NOT_RUN
+PASS private VCS backing scenarios=50 walks=3,4 union=BCS+RCS+VCS activations=0 VCS=NOT_RUN

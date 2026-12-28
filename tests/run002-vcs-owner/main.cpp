@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // No device. Feed BCS + RCS and display maps into the real VCS preseal
 // builder, then build *one* real detached VT-d image for the merged plan.
-#include "NativeVcsDesktop.h"
+#include "NativeVcsQueue.h"
 #include "N150AvcIdrProbe.h"
 #include "NativeVtdImage.h"
 #include <cassert>
@@ -14,7 +14,7 @@ using namespace n150_media;
 namespace {
 using L=AvcLayout;
 struct Area { uint8_t* cpu; size_t bytes; };
-Area areas[L::Count+1]{};
+Area areas[L::Count+2]{};
 enum Fault { Good, MissingArea, Prior, Boot, Forbidden, Zero, Short, Fragment,
 	Alias, Overlap, Late, WrongPin, Disallow, RefuseDelete };
 Fault fault;
@@ -37,35 +37,16 @@ status_t query(uint32_t* state,int32_t* status)
 	*status=B_OK;
 	return B_OK;
 }
+#include "queue.inc"
 void integration(NativeVcsBacking& b)
 {
-	NativeVcsDesktop desktop;
+	NativeVcsProvider desktop;
 	assert(gN150VideoEngine.info.ops(B_MODULE_INIT)==B_OK);
-	VcsQueueLease lease{&storage,epoch,online,retired,
-		[](void* p,uint64_t e,const VideoTag&,uint64_t serial,uint64_t root,
-			uint32_t batchVa,uint32_t bytes)->status_t {
-			assert(p==&storage && e==epoch && evicted && active);
-			const auto* words=reinterpret_cast<uint32_t*>(areas[L::Batch].cpu);
-			assert(batchVa && root && bytes==(AvcBatch::slices+18+6)*4);
-			assert(serial==(uint64_t(words[bytes/4-2])<<32|words[bytes/4-3]));
-			evicted=false;
-			return B_OK;
-		},
-		[](void*,uint64_t e,const VideoTag& tag,uint64_t serial,uint64_t ns,
-			VcsRetirement& r)->status_t {
-			assert(e==epoch && active && !evicted && ns==250000000);
-			memcpy(areas[L::Stamp].cpu,&serial,sizeof(serial));
-			r={tag,serial,0,true,true,true};
-			return B_OK;
-		},
-		[](void*,uint64_t e)->status_t {
-			assert(e==epoch && active);
-			evicted=true;
-			return B_OK;
-		}};
-	evicted=false;
+	model={};
+	auto lease=platform();
+	model.attached=true;
 	assert(desktop.attach(b,lease)==B_NOT_ALLOWED && !references);
-	evicted=true;
+	model.attached=false;
 	assert(desktop.attach(b,lease)==B_OK && references==1);
 	MediaSession* session=nullptr;
 	AvcIdrProbe probe;
@@ -78,7 +59,7 @@ void integration(NativeVcsBacking& b)
 	// Completion and zero MFX status on a queue model cannot satisfy
 	// physical acceptance. A blank image must fail every sample.
 	assert(result==AvcIdrProbe::Pixels && probe.errorsY==6912 && probe.errorsUv==3456);
-	assert(b.releasable() && references==2 && evicted);
+	assert(b.releasable() && references==2 && !model.attached && model.unbinds==1);
 	assert(MediaSession::release(session)==B_OK && !session && references==1);
 	assert(desktop.detach()==B_OK && !references && desktop.detach()==B_OK);
 	assert(gN150VideoEngine.info.ops(B_MODULE_UNINIT)==B_OK);
@@ -119,7 +100,7 @@ void trial(VtdAw aw,Fault test,unsigned failed=0)
 	if (fault!=Good && fault!=WrongPin && fault!=RefuseDelete) {
 		assert(rc!=B_OK && !memcmp(&maps,&start,sizeof(maps)));
 	} else {
-		assert(rc==B_OK && maps.count==start.count+L::Count && n==L::Count);
+		assert(rc==B_OK && maps.count==start.count+L::Count+2 && n==L::Count+1);
 		assert(s->extend(d,maps,2)==B_BUSY);
 		assert(s->borrow(epoch,l,image)!=B_OK && s->discard()==B_BUSY);
 		NativeVtdImage vtd;
@@ -131,12 +112,23 @@ void trial(VtdAw aw,Fault test,unsigned failed=0)
 		if (test==WrongPin) assert(s->borrow(epoch,l,image)==B_BAD_DATA);
 		else {
 			assert(s->borrow(epoch,l,image)==B_OK && image.valid(l));
+			VcsGlobals globals{};
+			const auto root=image.object[L::Tables].iova;
+			assert(!s->globals(epoch,root,0,globals));
+			assert(!s->globals(epoch,root+4096,0x2000000,globals));
+			assert(!s->globals(epoch,root,0x21ff000,globals));
+			assert(s->globals(epoch,root,0x2000000,globals));
+			assert(!VcsContext::build(globals,root,0x201000,2047));
+			assert(!VcsContext::build(globals,root,0x221000,1));
+			assert(VcsContext::build(globals,root,0x201000,1));
 			assert(s->held(epoch,&image) && !s->held(epoch+1,&image));
 			auto duplicate=image;
 			duplicate.object[L::Output].writable=false;
 			assert(!s->held(epoch,&duplicate) && !s->releasable());
 			assert(s->borrow(epoch,l,duplicate)==B_BUSY && s->discard()==B_BUSY);
 			assert(image.initialize(l));
+			if (test==Good && aw==VtdAw::Four) exerciseQueue(*s,image);
+			evicted=false;
 			assert(s->giveBack(epoch,retired)==B_BUSY && !s->releasable());
 			evicted=true;
 			assert(s->giveBack(epoch,retired)==B_OK && s->releasable());
@@ -182,7 +174,7 @@ status_t put_module(const char* name)
 area_id create_area(const char*,void** cpu,unsigned how,size_t bytes,unsigned lock,unsigned flags)
 {
 	assert(how==B_ANY_KERNEL_ADDRESS && lock==B_FULL_LOCK && bytes && !(bytes&4095));
-	assert(flags==(B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA) && n<L::Count+1);
+	assert(flags==(B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA) && n<L::Count+2);
 	if (++n==failAt) return B_NO_MEMORY;
 	auto* base=static_cast<uint8_t*>(std::aligned_alloc(4096,bytes));
 	assert(base);
@@ -231,7 +223,7 @@ int main()
 		WrongPin,Disallow,RefuseDelete};
 	for (auto aw:walks) {
 		for (auto fault:failures) trial(aw,fault);
-		for (unsigned n=1;n<=L::Count;++n) trial(aw,MissingArea,n);
+		for (unsigned n=1;n<=L::Count+1;++n) trial(aw,MissingArea,n);
 	}
 	printf("PASS private VCS backing scenarios=%u walks=3,4 union=BCS+RCS+VCS activations=0 VCS=NOT_RUN\n",rounds);
 }

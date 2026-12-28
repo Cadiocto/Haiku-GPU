@@ -2,6 +2,7 @@
 // Real PTE issuer, DMA permissions, RCS image and execution code.
 // All kernel services and registers are host RAM. Never fake a CSB event.
 #include "NativeRcsDesktop.h"
+#include "NativeRcsPlatform.h"
 #include <cassert>
 #include <initializer_list>
 #include <cstdio>
@@ -66,6 +67,21 @@ bool unbind(void*,uint64_t e)
 	memset(regs,0,sizeof(regs));
 	return true;
 }
+// Only emulate the hardware's masked MI_MODE store in the RAM page.
+// All binding, PTE checks, publication and quarantine use production code.
+struct RamRegisters {
+	static void store(volatile uint32_t* page,unsigned reg,uint32_t value) {
+		assert(page==regs && pin && active && !backing.releasable());
+		if (reg==0x9c) {
+			assert(value==0x1000000 && regs[0x9c/4]==0x300);
+			regs[0x9c/4]&=~0x100u;
+		} else {
+			assert(reg==0x80 && value==8*kLeaseWindow+278*kGpuPage);
+			assert(table[278]==(bus|1));
+			regs[reg/4]=value;
+		}
+	}
+};
 bool vertex(void*,uint64_t h,uint64_t s,uint32_t offset,uint32_t (&out)[12])
 {
 	assert(h==17 && s==33 && !offset && active && !bound);
@@ -148,7 +164,33 @@ void exerciseDesktop(n150_rcs_grant& gate,const n150_va_ticket&,uint64_t* cpu,co
 	}
 	int status=0;
 	assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
+	const auto integrated=fork();
+	assert(integrated>=0);
+	if (!integrated) {
+		regs[0x29c/4]=8;
+		regs[0x9c/4]=0x300;
+		regs[0x234/4]=1;
+		using Platform=rcs_detail::Platform<RamRegisters>;
+		Platform platform;
+		RcsRetainedOwner resident{&maps,regs,exclusive,
+			[](void*,uint64_t e,bool){ assert(e==epoch && !pin); return pin=true; },
+			[](void*,uint64_t e,bool){ assert(e==epoch && pin); pin=false; return true; },
+			[](void*){ return elapsed; },[](void*,unsigned){ assert(false); }};
+		assert(platform.open(resident,{epoch,3,1,1}));
+		assert(desktop.submit(backing,gate,platform.lease(),Platform::unbound,
+			{0,4800*1920},nullptr,0,profile,3,{&maps,vertex},{17,33,0,5,0x32543628},
+			0,200)==Result::Waiting);
+		assert(regs[0x550/4]==1 && regs[0x9c/4]==0x200 && !pin);
+		uint32_t out[1024]{};
+		assert(desktop.poll(out)==Result::Waiting);
+		elapsed=200;
+		assert(desktop.poll(out)==Result::Quarantine && !desktop.close());
+		assert(!platform.finish() && platform.retained() && !backing.releasable());
+		assert(table[278]==(bus|1) && regs[0x80/4]==8*kLeaseWindow+278*kGpuPage);
+		_exit(0);
+	}
+	assert(waitpid(integrated,&status,0)==integrated && WIFEXITED(status) && !WEXITSTATUS(status));
 	active=false;
 	assert(backing.discard()==B_OK && !allocated && desktop.close());
-	puts("PASS desktop RCS 34 pinned pages, 7+18 PTE, 1 remap refusal, 4 partial bind returns, 1 RAM LOAD timeout retained, GPU=NOT_RUN");
+	puts("PASS desktop RCS 34 pinned pages, 7+18 PTE, 1 remap refusal, 4 partial bind returns, 2 RAM LOAD timeouts retained including UC platform, GPU=NOT_RUN");
 }

@@ -3,7 +3,7 @@
 #define RENKU_RUN002_NATIVE_VCS_BACKING_H
 #include <KernelExport.h>
 #include "PinnedCopyMemory.h"
-#include "RenderAvcBatch.h"
+#include "NativeVcsContext.h"
 #include "VtdMapPlan.h"
 #include "VtdPredecessor.h"
 
@@ -59,7 +59,7 @@ public:
 		fDomain=d;
 		fMemory.pat=pat;
 		fUnion=pending;
-		uint64_t bytes=kGpuPage;
+		uint64_t bytes=kGpuPage*(VcsGlobals::pages+2);
 		for (const auto& bo:capacity.bo) bytes+=bo.bytes+kGpuPage;
 		const uint64_t stride=(bytes+0x1fffff)&~UINT64_C(0x1fffff);
 		for (unsigned i=1;i<=128;++i) {
@@ -68,9 +68,10 @@ public:
 		}
 		if (!fGrant.bytes) return B_NO_MEMORY;
 		uint64_t next=fGrant.start+kGpuPage;
-		for (unsigned i=0;i<L::Count;++i) {
+		for (unsigned i=0;i<=L::Count;++i) {
 			if (!d.preparing(d.cookie,d.epoch)) return B_NOT_ALLOWED;
-			const auto& bo=capacity.bo[i];
+			const bool globals=i==L::Count;
+			const auto bo=globals ? L::Span{0,VcsGlobals::pages*4096,true}:capacity.bo[i];
 			void* cpu=nullptr;
 			const auto id=create_area("N150 VCS private",&cpu,B_ANY_KERNEL_ADDRESS,
 				bo.bytes,B_FULL_LOCK,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA);
@@ -78,7 +79,7 @@ public:
 			fArea[fCount++]=id;
 			if (!cpu || (uintptr_t(cpu)&4095) || uintptr_t(cpu)>UINTPTR_MAX-bo.bytes)
 				return B_BAD_DATA;
-			auto& a=fMemory.object[i];
+			auto& a=globals ? fGlobal:fMemory.object[i];
 			a={static_cast<uint8_t*>(cpu),next,bo.bytes,bo.writable};
 			for (unsigned offset=0;offset<a.bytes;offset+=4096) {
 				physical_entry entry{};
@@ -90,14 +91,19 @@ public:
 				for (size_t j=0;j<d.policy.host.count;++j)
 					if (intersectsDmaPage(entry.address,d.policy.host.ranges[j]))
 						return B_NOT_ALLOWED;
-				if (!append(next+offset,entry.address,a.writable)) return B_BAD_DATA;
+				if (!append(next+offset,entry.address,a.writable && (!globals || offset))) return B_BAD_DATA;
 			}
 			next+=a.bytes+kGpuPage;
 		}
 		if (!fMemory.valid(capacity) || !vtdSlTableCount(fUnion.maps,fUnion.count,39,d.walk)
 			|| !d.preparing(d.cookie,d.epoch)) return B_BAD_DATA;
 		// All ranges accepted. No partial plan can reach the parent on error.
+		for (const auto& a:fMemory.object) {
+			const auto p=uintptr_t(a.cpu),q=uintptr_t(fGlobal.cpu);
+			if (p<q+fGlobal.bytes && q<p+a.bytes) return B_BAD_DATA;
+		}
 		for (const auto& a:fMemory.object) memset(a.cpu,0,a.bytes);
+		memset(fGlobal.cpu,0,fGlobal.bytes);
 		if (!d.preparing(d.cookie,d.epoch)) return B_NOT_ALLOWED;
 		pending=fUnion;
 		fReady=true;
@@ -129,6 +135,23 @@ public:
 		fBorrowed=true;
 		return B_OK;
 	}
+	// Only the matching private VCS root can request the separate
+	// six-slot GGTT image. Ring is read-only, HWSP and LRCA writable.
+	bool globals(uint64_t e,uint64_t root,uint32_t base,VcsGlobals& out) const
+	{
+		if (!fBorrowed || !held(e,&fCurrent) || root!=fCurrent.object[L::Tables].iova)
+			return false;
+		VcsGlobals g{reinterpret_cast<uint32_t*>(fGlobal.cpu),fGlobal.iova,base};
+		if (!g.valid()) return false;
+		for (unsigned off=0;off<fGlobal.bytes;off+=4096) {
+			physical_entry p{};
+			if (get_memory_map(fGlobal.cpu+off,4096,&p,1)!=B_OK || p.size!=4096
+				|| !matches(g.iova+off,p.address,off!=0)) return false;
+		}
+		if (!held(e,&fCurrent)) return false;
+		out=g;
+		return true;
+	}
 	bool held(uint64_t e,const AvcMemory* mem) const
 	{
 		if (fBusy || !live(e)) return false;
@@ -142,11 +165,12 @@ public:
 		}
 		return true;
 	}
-	status_t giveBack(uint64_t e,bool (*evicted)(void*,uint64_t))
+	status_t giveBack(uint64_t e,bool (*evicted)(void*,uint64_t),void* queue=nullptr)
 	{
 		if (fBusy || !fBorrowed || e!=fDomain.epoch || !evicted) return B_NOT_ALLOWED;
 		Guard lock(fBusy);
-		if (!evicted(fDomain.cookie,e)) return B_BUSY;
+		if (!evicted(queue ? queue:fDomain.cookie,e)) return B_BUSY;
+		memset(fGlobal.cpu,0,fGlobal.bytes);
 		for (const auto& a:fCurrent.object) memset(a.cpu,0,a.bytes);
 		fCurrent={};
 		fBorrowed=false;
@@ -225,7 +249,8 @@ private:
 	Maps fUnion{};
 	Range fGrant{};
 	AvcMemory fMemory{},fCurrent{};
-	area_id fArea[L::Count]{};
+	AvcMemory::Lease fGlobal{};
+	area_id fArea[L::Count+1]{};
 	unsigned fCount=0;
 	bool fBusy=false,fReady=false,fBorrowed=false;
 };

@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_NATIVE_RCS_PLATFORM_H
+#define RENKU_RUN002_NATIVE_RCS_PLATFORM_H
+
+#include "NativeRcsWindow.h"
+#include "BcsDeviceState.h"
+#include "BcsCsb.h"
+#include "TransitionClock.h"
+#include "EngineTopology46d4.h"
+
+#ifdef N150_DESKTOP_RCS
+namespace n150_copy {
+
+// The retained display owns the sole writable UC page at BAR0+0x2000.
+// The owner pins power, PCI identity, VT-d, firmware exclusion, the GT
+// fault monitor, cache policy and exclusion of BCS/VCS until finish().
+// enter/leave also cover posting reads. There is NO fallback mapping and
+// no mode takeover, reset, interrupt or forcewake register write here.
+struct RcsRetainedOwner {
+	void* cookie;
+	volatile uint32_t* regs;
+	bool (*held)(void*,uint64_t);
+	bool (*enter)(void*,uint64_t,bool recovery);
+	bool (*leave)(void*,uint64_t,bool recovery);
+	int64_t (*clock)(void*); // monotonic microseconds
+	void (*delay)(void*,unsigned);
+};
+
+namespace rcs_detail {
+struct UcRegisters {
+	static void store(volatile uint32_t* regs,unsigned offset,uint32_t value) {
+		regs[offset/4]=value;
+	}
+};
+
+// Gen12.0 RCS0. The submission owner checks the two HWSP events, image
+// and per-draw nonce. This layer can only bind, park and restore an engine
+// whose cold preimage was independently observed under the parent pin.
+template<class Registers>
+class Platform {
+public:
+	Platform()=default;
+	Platform(const Platform&)=delete;
+	Platform& operator=(const Platform&)=delete;
+
+	bool open(RcsRetainedOwner owner,const Topology46d4& topo) {
+		if (fEpoch || fLost || !topo.canStageRcs() || !owner.cookie || !owner.regs
+			|| uintptr_t(owner.regs)%kGpuPage || !owner.held || !owner.enter
+			|| !owner.leave || !owner.clock || !owner.delay) return false;
+		fEpoch=topo.epoch;
+		fOwner=owner;
+		if (!start(false)) return false;
+		fGraphics=read(0x29c);
+		fMi=read(0x9c);
+		fMask=read(0x98);
+		fIrq=read(0x218);
+		fStatus=read(0x234);
+		const bool ok=now()>0 && healthy() && fMi!=UINT32_MAX && (fMi&0x300u)==0x300u
+			&& (fGraphics&8u) && !(fIrq&0x83u) && fStatus==1 && pristine() && pristine();
+		if (!end() || !ok) return lost();
+		fOpen=true;
+		return true;
+	}
+
+	// Call only after NativeRcsDesktop::close returned true. A single
+	// lost posting read retains the physical lease for the parent.
+	bool finish() {
+		if (!fOpen || fSelected || !unbound(this,fEpoch)) return false;
+		fOpen=false;
+		return true;
+	}
+	bool retained() const { return fOpen || fLost || fPin || fSelected; }
+	bool failed() const { return fLost; }
+
+	RcsPlatformLease lease() {
+		if (!fOpen || fLost) return {};
+		return {this,fOwner.regs,
+			[](void* p,uint64_t e){ return self(p).current(e); },
+			[](void* p,uint64_t e){ return self(p).enter(e); },
+			[](void* p,uint64_t e){ return self(p).leave(e); },
+			[](void* p,uint64_t e,GgttSpan s){ return self(p).bind(e,s); },
+			[](void* p,uint64_t e){ return self(p).park(e); },
+			[](void* p,uint64_t e){ return self(p).unbind(e); },
+			[](void* p){ return self(p).now(); },
+			[](void* p,const RcsWindowTicket& t){ return self(p).select(t); }};
+	}
+	static bool unbound(void* p,uint64_t e) {
+		auto& q=self(p);
+		if (!q.current(e) || q.fSelected || !q.start(true)) return false;
+		const bool ok=q.healthy() && q.pristine() && q.pristine();
+		return (q.end() && ok) || q.lost();
+	}
+
+private:
+	static Platform& self(void* p) { return *static_cast<Platform*>(p); }
+	bool lost() { fLost=true; return false; }
+	uint32_t read(unsigned reg) const { return fOwner.regs[reg/4]; }
+	bool held() const { return !fLost && fOwner.held(fOwner.cookie,fEpoch); }
+	bool current(uint64_t e) const { return fOpen && fEpoch==e && held(); }
+	int64_t now() {
+		const auto at=fOwner.clock(fOwner.cookie);
+		if (at<=0 || !fClock.observe(uint64_t(at))) { lost(); return -1; }
+		return at;
+	}
+	bool start(bool recovery) {
+		if (fPin || !held() || !fOwner.enter(fOwner.cookie,fEpoch,recovery)) return false;
+		fPin=true;
+		fRecovery=recovery;
+		if (held()) return true;
+		(void)end();
+		return lost();
+	}
+	bool end() {
+		if (!fPin || !fOwner.leave(fOwner.cookie,fEpoch,fRecovery)) return lost();
+		fPin=false;
+		return held() || lost();
+	}
+	bool healthy() const {
+		return fPin && fGraphics!=UINT32_MAX && read(0x29c)==fGraphics
+			&& read(0x98)==fMask && read(0x218)==fIrq
+			&& !read(0xb0) && !read(0xb8) && !(read(0xd0)&5u);
+	}
+	bool empty() const {
+		for (unsigned i=0;i<16;++i) if (read(0x510+i*4)) return false;
+		return true;
+	}
+	bool sq() const {
+		if (read(0x510)!=(uint32_t(fLayout.context.offset)|0x11d)) return false;
+		const auto tag=read(0x514);
+		if (!tag || (tag&31) || (tag>>5)>2046 || (fTag && fTag!=tag)) return false;
+		for (unsigned i=2;i<16;++i) if (read(0x510+i*4)) return false;
+		return true;
+	}
+	RingRegisters ring() const { return {read(0x38),read(0x34),read(0x30),read(0x3c)}; }
+	bool pristine() const {
+		return healthy() && read(0x9c)==fMi && read(0x234)==fStatus
+			&& !read(0x80) && !(read(0x3a0)&0xffff) && empty() && ring().same({});
+	}
+	bool select(const RcsWindowTicket& ticket) {
+		if (!current(ticket.epoch) || fSelected || fPin || ticket.serial<=fSerial
+			|| !ggttSpan(ticket.window) || ticket.window.bytes!=kLeaseWindow
+			|| ticket.window.offset%kLeaseWindow || ticket.window.offset<8*kLeaseWindow
+			|| ticket.window.offset>=511*kLeaseWindow) return false;
+		const auto fits=[&](GgttSpan s,unsigned pages) {
+			return ggttSpan(s) && s.bytes==pages*kGpuPage && s.offset%kGpuPage==0
+				&& s.offset>=ticket.window.offset
+				&& s.offset+s.bytes<=ticket.window.offset+kLeaseWindow-kGpuPage;
+		};
+		const auto& l=ticket.layout;
+		if (!fits(l.ring,1) || !fits(l.context,kRcsContextPages) || !fits(l.hwsp,1)
+			|| overlaps(l.ring,l.hwsp) || overlaps(l.ring,l.context)
+			|| overlaps(l.hwsp,l.context) || !unbound(this,fEpoch)) return false;
+		fSerial=ticket.serial;
+		fLayout=l;
+		fSelected=true;
+		return true;
+	}
+	bool enter(uint64_t e) {
+		if (!current(e) || !fBound || !start(fParked)) return false;
+		if (healthy() && read(0x80)==fLayout.hwsp.offset) return true;
+		(void)end();
+		return lost();
+	}
+	bool leave(uint64_t e) {
+		const bool ok=e==fEpoch && fBound && fPin && healthy() && read(0x80)==fLayout.hwsp.offset;
+		return (end() && ok) || lost();
+	}
+	// A posted write is never repeated after an uncertain transition.
+	// All source and destination checks execute inside the same pin.
+	bool setStop(bool stop,bool completed=false) {
+		const auto begin=now();
+		if (begin<0 || begin>INT64_MAX-20000 || !held() || !healthy()
+			|| read(0x9c)!=(stop ? fMi&~0x100u:fMi)
+			|| read(0x80)!=fLayout.hwsp.offset || !stable(completed)) return false;
+		Registers::store(fOwner.regs,0x9c,0x1000000u|(stop?0x100u:0u));
+		const auto posted=read(0x9c);
+		if (posted==UINT32_MAX) return false;
+		for (unsigned n=0;n<4000;++n) {
+			const auto at=now();
+			if (at<0 || at>=begin+20000 || !held() || !healthy()
+				|| read(0x80)!=fLayout.hwsp.offset || !stable(completed)) return false;
+			const auto mi=read(0x9c);
+			if (mi==(stop ? fMi:fMi&~0x100u)) return read(0x9c)==mi;
+			if ((mi&~0x300u)!=(fMi&~0x300u)) return false;
+			if (n+1<4000) fOwner.delay(fOwner.cookie,5);
+		}
+		return false;
+	}
+	bool stable(bool completed) const {
+		return completed ? sq() && read(0x234)==fRetiredStatus && ring().same(fRetired)
+				&& (read(0x3a0)&0xffff)==fCursor
+			: empty() && read(0x234)==fStatus && ring().same({}) && !(read(0x3a0)&0xffff);
+	}
+	bool bind(uint64_t e,GgttSpan status) {
+		if (!current(e) || !fSelected || fBound || status.offset!=fLayout.hwsp.offset
+			|| status.bytes!=kGpuPage || !start(false)) return false;
+		if (!pristine() || !held() || !pristine()) { (void)end(); return lost(); }
+		Registers::store(fOwner.regs,0x80,uint32_t(status.offset));
+		const bool ok=read(0x80)==status.offset && setStop(false);
+		if (!end() || !ok) return lost();
+		fBound=true;
+		return true;
+	}
+	bool park(uint64_t e) {
+		if (!current(e) || !fBound || fParked || !start(true)) return false;
+		fRetiredStatus=read(0x234);
+		fRetired=ring();
+		fCursor=read(0x3a0)&0xffff;
+		fTag=read(0x514);
+		const BcsDeviceState state{fRetiredStatus,fGraphics,read(0x9c),fRetired.ctl,
+			read(0xb0),read(0xb8)};
+		const bool ok=state.execlistsIdle(true) && fRetired.start==fLayout.ring.offset
+			&& fRetired.head==24 && fRetired.tail==24 && fRetired.ctl<=1
+			&& CsbCursor::completed(fCursor) && stable(true) && setStop(true,true);
+		if (!end() || !ok) return lost();
+		fParked=true;
+		return true;
+	}
+	bool restore() {
+		// If bind succeeded but arm failed, no SQ word or LOAD was
+		// published. A different endpoint is never treated as that case.
+		if (!fParked && !setStop(true,false)) return false;
+		auto expected=fParked ? fRetired:RingRegisters{};
+		auto status=fParked ? fRetiredStatus:fStatus;
+		auto hws=uint32_t(fLayout.hwsp.offset);
+		auto cursor=fParked ? fCursor:0u;
+		const auto safe=[&]() {
+			return held() && healthy() && read(0x9c)==fMi && read(0x234)==status
+				&& read(0x80)==hws && (read(0x3a0)&0xffff)==cursor
+				&& empty() && expected.same(ring());
+		};
+		// STOP acknowledged, both SQ ports cleared by RcsExeclist,
+		// context switched away. Disable the retired ring first. A failed
+		// posting read must retain the PTEs, pin and original DMA owner.
+		const auto clear=[&](unsigned reg,uint32_t& previous) {
+			if (!safe()) return false;
+			if (previous) {
+				Registers::store(fOwner.regs,reg,0);
+				if (read(reg)!=0) return false;
+				previous=0;
+			}
+			return safe();
+		};
+		if (!clear(0x3c,expected.ctl) || !clear(0x34,expected.head)
+			|| !clear(0x30,expected.tail) || !clear(0x38,expected.start)
+			|| !clear(0x80,hws)) return false;
+		if (cursor) {
+			if (!safe()) return false;
+			Registers::store(fOwner.regs,0x3a0,CsbCursor::command);
+			if (read(0x3a0)&0xffff) return false;
+			cursor=0;
+		}
+		if (!safe()) return false;
+		// EL_STATUS is read-only. Track only the actual value proven at
+		// retirement, never a new sample after a failed teardown.
+		fStatus=status;
+		return pristine() && pristine();
+	}
+	bool unbind(uint64_t e) {
+		if (!current(e) || fPin) return false;
+		if (!fSelected) return unbound(this,e);
+		if (!start(true)) return false;
+		const bool ok=fBound ? restore():pristine() && pristine();
+		if (!end() || !ok) return lost();
+		fSelected=fBound=fParked=false;
+		fTag=fCursor=0;
+		fLayout={};
+		return unbound(this,e);
+	}
+
+	RcsRetainedOwner fOwner{};
+	RcsWindowLayout fLayout{};
+	TransitionClock fClock;
+	RingRegisters fRetired{};
+	uint64_t fEpoch=0,fSerial=0;
+	uint32_t fGraphics=0,fMi=0,fMask=0,fIrq=0,fStatus=0,fRetiredStatus=0,fTag=0,fCursor=0;
+	bool fPin=false,fRecovery=false,fSelected=false,fBound=false,fParked=false;
+	bool fOpen=false,fLost=false;
+};
+}
+using NativeRcsPlatform=rcs_detail::Platform<rcs_detail::UcRegisters>;
+}
+#endif
+#endif

@@ -2,6 +2,9 @@
 #include <KernelExport.h>
 #include <lock.h>
 #include "NativeVcsEngine.h"
+#ifdef N150_DESKTOP_SESSION
+#include "NativeVcsQueue.h"
+#endif
 #include "NativeCache.h"
 
 namespace n150_media {

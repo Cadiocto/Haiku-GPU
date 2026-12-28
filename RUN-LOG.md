@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-L · очередь VCS0 и привязка RCS0
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-vcs-owner/check.sh и tests/run002-rcs-owner/check.sh rc=0. VCS 50 проверок памяти, 21 проверка очереди. Неверный IDR отклонён, ошибки Y 6912, UV 3456. RCS 15 отказов, 3 возврата, 9 прерванных записей, 6 потерь охраны. Логи в TL18-VCS и TL18-IRIS. №125 52365861034 продолжается.
+
+База [6ad5fe9c](https://github.com/Cadiocto/Haiku-GPU/commit/6ad5fe9cd93f66f1be2d55831daa1079b5a7990d), дерево `9c26efcb2a72d1dc330d298143ece7b10d216237`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-K · владение RCS и файловый интерфейс
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-rcs-owner/check.sh, tests/run002-iris/check-file.sh $I/libdrm/include/drm $REF, tests/run002-rcs-window/check.sh, check-rcs-stage.py . $I/renku rc=0. 4096 повторных выдач, 22 испорченных билета, 32 + 95 проверок, 32 модели подтверждения. См. evidence/TL18-IRIS. №125 52365861034 в работе.

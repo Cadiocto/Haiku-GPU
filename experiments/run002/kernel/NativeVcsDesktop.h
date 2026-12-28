@@ -18,6 +18,7 @@ struct VcsQueueLease {
 	status_t (*enqueue)(void*,uint64_t,const VideoTag&,uint64_t,uint64_t,uint32_t,uint32_t);
 	status_t (*poll)(void*,uint64_t,const VideoTag&,uint64_t,uint64_t,VcsRetirement&);
 	status_t (*park)(void*,uint64_t);
+	void* domain=nullptr;
 };
 
 // Must remain resident from attach through detach, including any failed
@@ -34,7 +35,7 @@ public:
 		if (fBacking) return B_BUSY;
 		if (!lease.cookie || !lease.epoch || !lease.exclusive || !lease.evicted
 			|| !lease.enqueue || !lease.poll || !lease.park
-			|| !b.domain(lease.cookie,lease.epoch) || !b.releasable()
+			|| !b.domain(lease.domain ? lease.domain:lease.cookie,lease.epoch) || !b.releasable()
 			|| !b.held(lease.epoch,nullptr) || !lease.exclusive(lease.cookie,lease.epoch)
 			|| !lease.evicted(lease.cookie,lease.epoch)) return B_NOT_ALLOWED;
 		module_info* info=nullptr;
@@ -120,7 +121,7 @@ private:
 		// the VM, engine and parent pinned for the next recovery attempt.
 		const auto rc=q.park(q.cookie,e);
 		if (rc!=B_OK) return rc;
-		const auto released=d.fBacking->giveBack(e,q.evicted);
+		const auto released=d.fBacking->giveBack(e,q.evicted,q.cookie);
 		if (released!=B_OK) return released;
 		d.fImage={};
 		d.fLayout={};

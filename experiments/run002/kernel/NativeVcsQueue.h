@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: MIT
+#ifndef RENKU_RUN002_NATIVE_VCS_QUEUE_H
+#define RENKU_RUN002_NATIVE_VCS_QUEUE_H
+#include "NativeVcsDesktop.h"
+#include "NativeCache.h"
+
+namespace n150_media {
+
+// Kernel-only. The parent owns a UC page at BAR0+0x1c0000 on 8086:46D4
+// revision 0, VCS0 forcewake, GT reset/fault interlocks, MOCS3, the verified
+// non-flat CCS XCS profile, and exclusion of every other engine. No warm
+// takeover. bind installs just the six granted PTEs, seeds the idle HWSP and
+// admits VCS0; unbind restores those bindings after STOP, even on partial
+// pre-LOAD failure. Neither callback may run the command. No default lease.
+struct VcsPlatformLease {
+	void* cookie;
+	uint64_t epoch;
+	volatile uint32_t* regs;
+	uint32_t base;
+	bool (*exclusive)(void*,uint64_t);
+	bool (*evicted)(void*,uint64_t);
+	bool (*bind)(void*,uint64_t,const VcsGlobals&);
+	bool (*bound)(void*,uint64_t,const VcsGlobals&);
+	bool (*enter)(void*,uint64_t);
+	bool (*leave)(void*,uint64_t);
+	bool (*stop)(void*,uint64_t);
+	bool (*unbind)(void*,uint64_t,const VcsGlobals&);
+	int64_t (*clockUs)(void*);
+	void (*pauseUs)(void*,unsigned);
+};
+
+// Serialized by NativeVcsEngine. A queue remains resident while attached
+// including quarantine. Never retry LOAD or free an uncertain binding.
+class NativeVcsQueue {
+	using C=VcsContext;
+public:
+	NativeVcsQueue()=default;
+	NativeVcsQueue(const NativeVcsQueue&)=delete;
+	NativeVcsQueue& operator=(const NativeVcsQueue&)=delete;
+	VcsQueueLease prepare(NativeVcsBacking& b,const VcsPlatformLease& l)
+	{
+		if (fBacking || !l.epoch || !l.cookie || !l.regs || uintptr_t(l.regs)%4096
+			|| !l.base || l.base%4096 || !l.exclusive || !l.evicted || !l.bind || !l.bound
+			|| !l.enter || !l.leave || !l.stop || !l.unbind || !l.clockUs || !l.pauseUs
+			|| !b.domain(l.cookie,l.epoch) || !b.releasable() || !b.held(l.epoch,nullptr)
+			|| !l.exclusive(l.cookie,l.epoch) || !l.evicted(l.cookie,l.epoch)) return {};
+		fBacking=&b;
+		f=l;
+		return {this,l.epoch,held,absent,enqueue,poll,park,l.cookie};
+	}
+private:
+	static NativeVcsQueue& self(void* p) { return *static_cast<NativeVcsQueue*>(p); }
+	static bool held(void* p,uint64_t e)
+	{
+		auto& q=self(p);
+		return e && e==q.f.epoch && !q.fLost && q.f.exclusive(q.f.cookie,e)
+			&& (!q.fArmed || q.f.bound(q.f.cookie,e,q.g));
+	}
+	static bool absent(void* p,uint64_t e)
+	{
+		auto& q=self(p);
+		return e && e==q.f.epoch && !q.fClaimed && q.f.evicted(q.f.cookie,e);
+	}
+	status_t fail() { fLost=true; return B_BAD_DATA; }
+	bool live() { return held(this,f.epoch) && fBacking->held(f.epoch,nullptr); }
+	template<class Action> bool pin(Action action)
+	{
+		if (!live() || !f.enter(f.cookie,f.epoch)) return false;
+		const bool ok=live() && action();
+		return f.leave(f.cookie,f.epoch) && ok && live();
+	}
+	bool basic() const
+	{
+		auto* r=f.regs;
+		const uint32_t mode=r[0x29c/4];
+		return mode!=UINT32_MAX && (mode&8) && r[0x80/4]==g.hwsp()
+			&& !r[0xb0/4] && !r[0xb8/4] && !(r[0xd0/4]&5);
+	}
+	bool idle(bool complete,bool stopped) const
+	{
+		auto* r=f.regs;
+		const uint32_t mi=r[0x9c/4],status=r[0x234/4];
+		constexpr uint32_t busy=(1u<<30)|(1u<<7)|(15u<<1)|(15u<<17);
+		if (mi==UINT32_MAX || (mi&0x300u)!=(stopped ? 0x300u:0x200u) || status&busy
+			|| ((status&(3u<<14)) && (!complete || (status&(3u<<12)) || !(status&(1u<<15)))))
+			return false;
+		if (complete) return (status&1) && r[0x38/4]==g.base && r[0x34/4]==C::tail
+			&& r[0x30/4]==C::tail && r[0x3c/4]<=1;
+		return !r[0x38/4] && !r[0x34/4] && !r[0x30/4] && !r[0x3c/4];
+	}
+	uint32_t low() const { return g.lrca()|0x11d; }
+	uint32_t high() const { return 0x20000000|(fId<<5); } // video decode class 1, instance 0
+	bool queue(unsigned n) const
+	{
+		auto* sq=f.regs+0x510/4;
+		for (unsigned i=0;i<16;++i)
+			if (sq[i]!=(i==0 && n>=3 ? low():i==1 && n>=4 ? high():0)) return false;
+		return true;
+	}
+	bool ready(unsigned n) const
+	{
+		const auto* s=reinterpret_cast<const volatile uint32_t*>(g.status());
+		if (!basic() || !idle(false,false) || !queue(n)
+			|| s[0xbc/4] || (f.regs[0x3a0/4]&0xffff) || s[0xc8/4]
+			|| s[C::pre/4]!=C::poison || s[C::done/4]!=C::poison
+			|| s[C::errors/4]!=C::poison || s[C::conceal/4]!=C::poison) return false;
+		for (unsigned i=0;i<24;++i)
+			if (s[0x40/4+i]!=UINT32_MAX) return false;
+		return !s[0xbc/4];
+	}
+	static status_t enqueue(void* p,uint64_t e,const VideoTag& t,uint64_t serial,
+		uint64_t root,uint32_t va,uint32_t bytes)
+	{
+		auto& q=self(p);
+		if (!held(p,e) || !t.owner || !t.context || !t.sequence || !t.target
+			|| serial<=q.fSerial || q.fId>=2046 || va!=0x201000 || bytes%4
+			|| bytes/4<AvcBatch::slices+24 || bytes/4>AvcBatch::last
+			|| (bytes/4-AvcBatch::slices-6)%18) return B_NOT_ALLOWED;
+		if (q.fLoaded && q.fStopped && q.release()!=B_OK) return B_BUSY;
+		return absent(p,e) ? q.issue(t,serial,root,va):B_BUSY;
+	}
+	status_t issue(const VideoTag& tag,uint64_t serial,uint64_t root,uint32_t va)
+	{
+		if (!fBacking->globals(f.epoch,root,f.base,g)
+			|| uintptr_t(f.regs)-uintptr_t(g.cpu)<g.pages*4096
+			|| !live() || !absent(this,f.epoch)) return B_NOT_ALLOWED;
+		const int64_t start=f.clockUs(f.cookie);
+		if (start<=0 || start>INT64_MAX-90000) return B_BAD_DATA;
+		fLast=start;
+		fSerial=serial;
+		fTag=tag;
+		fConsumed=fSeen=0;
+		if (!VcsContext::build(g,root,va,++fId)
+			|| !n150_copy::syncPinnedVtdTables(g.cpu,g.pages) || !live()
+			|| !absent(this,f.epoch)) return B_BAD_DATA;
+		fClaimed=true; // bind itself can have a partial effect
+		if (!f.bind(f.cookie,f.epoch,g)) return B_NOT_ALLOWED;
+		fArmed=true;
+		const unsigned port[]={0x518,0x51c,0x510,0x514,0x550};
+		const uint32_t value[]={0,0,low(),high(),1};
+		for (unsigned i=0;i<5;++i) {
+			if (!pin([&] {
+				if (!n150_copy::syncPinnedVtdTables(g.status(),1) || !advance(start+90000)
+					|| !live() || !ready(i)) return false;
+				// No callback between final local proof, UC store and posting read.
+				if (i==4) fLoaded=true;
+				f.regs[port[i]/4]=value[i];
+				const auto posted=f.regs[0x9c/4];
+				return posted!=UINT32_MAX && basic() && queue(i+1);
+			})) return fLoaded ? fail():B_NOT_ALLOWED;
+		}
+		return B_OK;
+	}
+	bool advance(int64_t deadline)
+	{
+		const auto now=f.clockUs(f.cookie);
+		if (now<fLast || now>deadline) return false;
+		fLast=now;
+		return true;
+	}
+
+	// Idle -> VCS0(tag) -> idle. Exactly two context switches from a
+	// cold slot-zero cursor. Retain both events across the STOP transition.
+	enum class Sample { Pending, Complete, Invalid };
+	Sample events()
+	{
+		const auto csbReadBarrier=[]() {
+#if defined(__x86_64__)
+			__asm__ volatile("lfence" ::: "memory");
+#else
+			__atomic_thread_fence(__ATOMIC_SEQ_CST);
+#endif
+		};
+		const volatile uint64_t* page=g.status();
+		const auto* cursor=reinterpret_cast<const volatile uint32_t*>(page)+0xbc/4;
+		const unsigned n=*cursor;
+		if (n<fSeen || n>2) return Sample::Invalid;
+		csbReadBarrier();
+		for (unsigned i=0;i<12;++i)
+			if (i!=1 && i!=2 && page[0x40/8+i]!=UINT64_MAX) return Sample::Invalid;
+		const auto* pair=page+0x40/8+1;
+		uint64_t words[2]{};
+		for (unsigned i=0;i<n;++i) words[i]=pair[i];
+		csbReadBarrier();
+		const unsigned after=*cursor;
+		if (after<n || after>2) return Sample::Invalid;
+		fSeen=after;
+		csbReadBarrier();
+		for (unsigned i=0;i<n;++i) {
+			if (i<fConsumed && words[i]!=fEvents[i]) return Sample::Invalid;
+			if (words[i]!=pair[i]) return i<fConsumed ? Sample::Invalid:Sample::Pending;
+		}
+		if (after!=n) return Sample::Pending;
+		const uint64_t expected[]={
+			(UINT64_C(0x7ff)<<47)|(uint64_t(fId)<<15)|(1u<<3)|1,
+			(uint64_t(fId)<<47)|(UINT64_C(0x7ff)<<15)|(1u<<3)};
+		for (unsigned i=fConsumed;i<n;++i) {
+			if (uint32_t(words[i])==UINT32_MAX || (words[i]>>32)==UINT32_MAX)
+				return Sample::Pending;
+			if (words[i]!=expected[i]) return Sample::Invalid;
+			fEvents[i]=words[i];
+			++fConsumed;
+		}
+		return fConsumed==2 ? Sample::Complete:Sample::Pending;
+	}
+	Sample sample()
+	{
+		Sample result=Sample::Invalid;
+		if (!pin([&] {
+			if (!n150_copy::syncPinnedVtdTables(g.status(),1) || !live() || !basic() || !queue(4))
+				return false;
+			result=events();
+			if (result!=Sample::Complete) return !fStopped && result==Sample::Pending;
+			const auto cursor=f.regs[0x3a0/4]&0xffff;
+			if ((cursor!=2 && cursor!=0x2002) || !idle(true,fStopped)) {
+				result=Sample::Pending;
+				return !fStopped;
+			}
+			const auto* s=reinterpret_cast<const volatile uint32_t*>(g.status());
+			const auto err=s[C::errors/4],mb=s[C::conceal/4];
+			if (s[C::pre/4]!=fId || s[C::done/4]!=fId || err==C::poison
+				|| mb==C::poison || s[0xc8/4]) return false;
+			const auto status=f.regs[0x234/4];
+			if (fStopped) return fCursor==cursor && status==fStatus && err==fError && mb==fMbs;
+			fCursor=cursor;
+			fStatus=status;
+			fError=err;
+			fMbs=mb;
+			return true;
+		})) return Sample::Invalid;
+		return result;
+	}
+	static status_t poll(void* p,uint64_t e,const VideoTag& t,uint64_t serial,
+		uint64_t timeout,VcsRetirement& out)
+	{
+		auto& q=self(p);
+		if (!q.fLoaded || !held(p,e) || !t.equals(q.fTag) || serial!=q.fSerial
+			|| timeout>250000000) return B_NOT_ALLOWED;
+		out={t,serial,0,false,false,false};
+		return q.drain(timeout,out);
+	}
+	status_t drain(uint64_t ns,VcsRetirement& out)
+	{
+		if (!advance(INT64_MAX-250001)) return fail();
+		const int64_t deadline=fLast+(ns+999)/1000;
+		for (unsigned i=0;i<50001;++i) {
+			const auto result=sample();
+			if (result==Sample::Invalid || !advance(INT64_MAX)) return fail();
+			if (result==Sample::Complete) {
+				if (!fStopped) {
+					if (!f.stop(f.cookie,f.epoch)) return fail();
+					fStopped=true;
+					if (sample()!=Sample::Complete) return fail();
+				}
+				out.mfxErrors=(fError&C::errorMask)|((fMbs&C::concealMask)<<16);
+				out.complete=out.idle=out.statusRead=true;
+				return B_OK;
+			}
+			if (fLast>=deadline) break;
+			f.pauseUs(f.cookie,5);
+		}
+		return B_OK; // pending, no permission to reuse or unpin
+	}
+	static status_t park(void* p,uint64_t e)
+	{
+		auto& q=self(p);
+		if (!e || e!=q.f.epoch || q.fLost) return B_BUSY;
+		if (!q.fClaimed) return absent(p,e) ? B_OK:B_BUSY;
+		return q.release();
+	}
+	status_t release()
+	{
+		if (fLoaded) {
+			VcsRetirement end{};
+			if (drain(250000000,end)!=B_OK || !end.complete) return B_BUSY;
+			if (!pin([&] {
+				if (!basic() || !idle(true,true) || !queue(4) || events()!=Sample::Complete)
+					return false;
+				for (unsigned n=4;n>2;--n) {
+					f.regs[0x510/4+n-3]=0;
+					if (!basic() || !idle(true,true) || !queue(n-1)) return false;
+				}
+				return true;
+			})) return fail();
+		}
+		// Before LOAD, unbind also withdraws any partial descriptor after
+		// confirming STOP and absence of execution. A failure is terminal.
+		if (!f.unbind(f.cookie,f.epoch,g) || !f.evicted(f.cookie,f.epoch)) return fail();
+		fClaimed=fArmed=fLoaded=fStopped=false;
+		g={};
+		return B_OK;
+	}
+	NativeVcsBacking* fBacking=nullptr;
+	VcsPlatformLease f{};
+	VcsGlobals g{};
+	VideoTag fTag{};
+	uint64_t fSerial=0,fEvents[2]{};
+	int64_t fLast=0;
+	unsigned fId=0,fConsumed=0,fSeen=0;
+	uint32_t fCursor=0,fStatus=0,fError=0,fMbs=0;
+	bool fClaimed=false,fArmed=false,fLoaded=false,fStopped=false,fLost=false;
+};
+
+// The display owner keeps this object beside its resident backing. Attach
+// after the sole VT-d seal and detach before beginning display teardown.
+class NativeVcsProvider {
+public:
+	status_t attach(NativeVcsBacking& b,const VcsPlatformLease& platform)
+	{
+		auto lease=fQueue.prepare(b,platform);
+		return lease.cookie ? fDesktop.attach(b,lease):B_NOT_ALLOWED;
+	}
+	status_t detach() { return fDesktop.detach(); }
+private:
+	NativeVcsQueue fQueue;
+	NativeVcsDesktop fDesktop;
+};
+}
+#endif
