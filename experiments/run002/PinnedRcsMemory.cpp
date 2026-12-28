@@ -12,7 +12,7 @@ bool PinnedRcsMemory::staged() const
 }
 
 int32_t PinnedRcsMemory::stageBound(DmaOwner owner,const CopyMemoryPolicy& policy,
-	unsigned pat,unsigned variant,RcsVertexSource source,RcsBoTicket ticket)
+	unsigned pat,unsigned variant,RcsVertexSource source,RcsBoTicket ticket,void* retained)
 {
 	rcs_detail::Transaction lock(fBusy);
 	if (!lock.acquired || fArea>=0 || fOwner.drop) return B_BUSY;
@@ -24,7 +24,7 @@ int32_t PinnedRcsMemory::stageBound(DmaOwner owner,const CopyMemoryPolicy& polic
 	if (!source.capture(source.cookie,ticket.handle,ticket.serial,ticket.offset,words)
 		|| !matchesRcsVertices(words,variant)) return B_BAD_DATA;
 
-	const auto result=stageImage(owner,policy,pat,variant,ticket.sequence,ticket.nonce);
+	const auto result=stageImage(owner,policy,pat,variant,ticket.sequence,ticket.nonce,retained);
 	if (result!=B_OK) return result;
 	// Bind only the captured words. The producer's pages and rounded tail
 	// never become addressable from the private VM. Verify all other bytes
@@ -56,7 +56,7 @@ int32_t PinnedRcsMemory::stage(DmaOwner owner,const CopyMemoryPolicy& policy,
 }
 
 int32_t PinnedRcsMemory::stageImage(DmaOwner owner,const CopyMemoryPolicy& policy,
-	unsigned pat,unsigned variant,uint32_t sequence,uint32_t nonce)
+	unsigned pat,unsigned variant,uint32_t sequence,uint32_t nonce,void* retained)
 {
 	if (fArea >= 0 || fOwner.drop) return B_BUSY;
 	if (pat > 3 || variant > 3 || !sequence || sequence == UINT32_MAX
@@ -64,15 +64,17 @@ int32_t PinnedRcsMemory::stageImage(DmaOwner owner,const CopyMemoryPolicy& polic
 		|| !owner.mapPinnedPage || !validCopyMemoryPolicy(policy)) return B_BAD_VALUE;
 	if (!owner.hold(owner.cookie)) return B_NOT_SUPPORTED;
 	fOwner = owner;
-	void* cpu = nullptr;
-	const auto id = create_area("N150 RCS private image",&cpu,B_ANY_KERNEL_ADDRESS,
-		(kRcsVmPages+kRcsGlobalPages)*kGpuPage,B_FULL_LOCK,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA);
+	void* cpu = retained;
 	const auto fail = [&](status_t reason) {
 		const auto cleaned = clearImage();
 		return cleaned == B_OK ? reason : cleaned;
 	};
-	if (id < B_OK) return fail(id);
-	fArea = id;
+	if (!retained) {
+		const auto id = create_area("N150 RCS private image",&cpu,B_ANY_KERNEL_ADDRESS,
+			(kRcsVmPages+kRcsGlobalPages)*kGpuPage,B_FULL_LOCK,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA);
+		if (id < B_OK) return fail(id);
+		fArea = id;
+	} else if (!owner.mapPinnedPageAccess || !owner.seal) return fail(B_BAD_VALUE);
 	constexpr unsigned total=kRcsVmPages+kRcsGlobalPages;
 	uint64_t addresses[total]{};
 	// Deny second-level writes to the private VM tables, scratch, commands,
@@ -317,7 +319,7 @@ RcsEngineOwner::Result RcsEngineOwner::start(RcsTransport link,const RcsResource
 	// Rejection before arm permits rollback via close(). Once armed,
 	// any ambiguous outcome must retain the gate, VM and pinned pages.
 	if (!validWindow()
-		|| fImage.stageBound(r.dma,r.policy,r.pat,variant,source,ticket)!=B_OK
+		|| fImage.stageBound(r.dma,r.policy,r.pat,variant,source,ticket,r.retained)!=B_OK
 		|| !fImage.stageContext(r.profile,r.ring,r.context,r.ggtt,r.sync)
 		|| !validWindow() || (link.bindStatus && (!link.bindStatus(link.cookie,epoch)
 			|| !validWindow())) || !fImage.armBound(ticket,fRequest.view,fSync))

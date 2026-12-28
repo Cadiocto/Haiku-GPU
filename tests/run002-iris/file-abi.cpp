@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: MIT
+// Compile against air/OS libdrm at 9f0c5d5f31e45fe6e41f219dee4e6b399b8877f6.
+#include "NativeRcsFile.h"
+#include "IrisNode.h"
+#include <i915_drm.h>
+using namespace n150_copy::rcs_file;
+static_assert(Query==n150_gl::kQueryRcs);
+static_assert(sizeof(Device)==sizeof(drm_haiku_device_info));
+static_assert(sizeof(Extension)==sizeof(drm_i915_gem_context_create_ext_setparam));
+static_assert(sizeof(Object)==sizeof(drm_i915_gem_exec_object2));
+static_assert(offsetof(Object,va)==offsetof(drm_i915_gem_exec_object2,offset));
+static_assert(offsetof(ExecBuffer,context)==offsetof(drm_i915_gem_execbuffer2,rsvd1));
+static_assert(offsetof(SyncWait,first)==offsetof(drm_syncobj_wait,first_signaled));
+static_assert(Create==DRM_IOCTL_I915_GEM_CREATE && Read==DRM_IOCTL_I915_GEM_PREAD
+	&& Write==DRM_IOCTL_I915_GEM_PWRITE && Close==DRM_IOCTL_GEM_CLOSE);
+static_assert(ContextCreate==DRM_IOCTL_I915_GEM_CONTEXT_CREATE
+	&& ContextExt==DRM_IOCTL_I915_GEM_CONTEXT_CREATE_EXT
+	&& ContextDestroy==DRM_IOCTL_I915_GEM_CONTEXT_DESTROY
+	&& SetParam==DRM_IOCTL_I915_GEM_CONTEXT_SETPARAM && GetParam==DRM_IOCTL_I915_GEM_CONTEXT_GETPARAM);
+static_assert(VmCreate==DRM_IOCTL_I915_GEM_VM_CREATE && VmDestroy==DRM_IOCTL_I915_GEM_VM_DESTROY);
+static_assert(Exec==DRM_IOCTL_I915_GEM_EXECBUFFER2 && ExecWr==DRM_IOCTL_I915_GEM_EXECBUFFER2_WR);
+static_assert(SyncCreate==DRM_IOCTL_SYNCOBJ_CREATE && SyncDestroy==DRM_IOCTL_SYNCOBJ_DESTROY
+	&& Wait==DRM_IOCTL_SYNCOBJ_WAIT && Reset==DRM_IOCTL_SYNCOBJ_RESET);
+static_assert(MmapOffset==DRM_IOCTL_I915_GEM_MMAP_OFFSET && Info==DRM_HAIKU_IOCTL_DEVICE_INFO
+	&& Map==DRM_HAIKU_IOCTL_MAP && Unmap==DRM_HAIKU_IOCTL_UNMAP);

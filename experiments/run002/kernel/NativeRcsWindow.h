@@ -84,6 +84,11 @@ struct RcsPlatformLease {
 	bool (*park)(void*,uint64_t);
 	bool (*unbind)(void*,uint64_t);
 	int64_t (*clock)(void*);
+#ifdef N150_DESKTOP_RCS
+	// Selected by the private grant, after PTE readback. The platform
+	// checks ring START at STOP against this exact immutable layout.
+	bool (*select)(void*,const RcsWindowTicket&)=nullptr;
+#endif
 };
 
 // One shot, resident under the retained platform grant. Reuse the same
@@ -91,6 +96,7 @@ struct RcsPlatformLease {
 // On every result close the queue before dropping the outer platform
 // grant. A failed close requires retention. If no acquisition occurred
 // the caller still owns the original DMA plan and must cancel it.
+#ifndef N150_DESKTOP_RCS
 class NativeRcsLaunch {
 public:
 	NativeRcsLaunch(NativeRcsWindow& window,NativeRcsDma& dma,RcsPlatformLease engine)
@@ -108,5 +114,6 @@ private:
 	const RcsPlatformLease fEngine;
 	bool fBusy=false,fClaimed=false;
 };
+#endif
 }
 #endif

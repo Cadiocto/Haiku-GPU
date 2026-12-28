@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: MIT
+// Kernel file logic with a memory-only provider. No GPU or command parsing.
+#include "NativeRcsFile.h"
+#include <cassert>
+#include <cstdio>
+#include <sys/wait.h>
+#include <unistd.h>
+using namespace n150_copy;
+using namespace n150_copy::rcs_file;
+namespace {
+team_id current=19;
+bool complete,stale,badInfo,deny;
+unsigned submitted;
+void* copyFault;
+void* areas[8]{};
+area_id cloned=-1;
+bool ready(void*,uint64_t id) { return !deny && (id==7 || id==9); }
+bool identify(void*,Device& d) {
+	d={128,2,0,0,2,0,0,0x8086,0x46d4,0x1e50,0x8039,0x30000,{},{uint32_t(badInfo),0}};
+	return true;
+}
+Event submit(void*,const Job& job,Ticket& out) {
+	assert(job.generation==7 && job.sequence==submitted+1 && job.count==2);
+	assert(job.context && job.vm && job.objects[1].writable && !job.objects[0].writable);
+	assert(job.objects[0].bytes==4096 && job.objects[1].bytes==8192);
+	assert(*static_cast<const uint32_t*>(job.objects[0].storage)==0x12345678);
+	out={job.generation,job.sequence,++submitted};
+	complete=false;
+	return Event::Queued;
+}
+Event observe(void*,const Ticket& in,int64_t,Ticket& out) {
+	if (!complete) return Event::Pending;
+	out=in;
+	if (stale) ++out.generation;
+	return Event::Completed;
+}
+RcsFileProvider provider{&current,ready,identify,submit,observe};
+NativeRcsFile *file,*other;
+template<class T> status_t run(uint32_t op,T& req) {
+	return NativeRcsFile::control(file,&provider,19,7,op,&req,sizeof(req));
+}
+}
+team_id team_get_current_team_id() { return current; }
+status_t user_memcpy(void* p,const void* from,size_t bytes) {
+	if (!p || !from || p==copyFault) return B_BAD_DATA;
+	memcpy(p,from,bytes);
+	return B_OK;
+}
+area_id create_area(const char*,void** ptr,unsigned,size_t bytes,unsigned,unsigned) {
+	for (unsigned i=0;i<8;++i) if (!areas[i]) {
+		*ptr=areas[i]=malloc(bytes);
+		return i;
+	}
+	return B_NO_MEMORY;
+}
+status_t delete_area(area_id id) {
+	assert(id>=0 && id<8 && areas[id] && cloned!=id);
+	free(areas[id]);
+	areas[id]=nullptr;
+	return B_OK;
+}
+area_id vm_clone_area(team_id team,const char*,void** out,unsigned,unsigned,unsigned,area_id id,bool) {
+	assert(team==19 && cloned==-1 && areas[id]);
+	*out=areas[id];
+	cloned=id;
+	return id+10;
+}
+status_t get_area_info(area_id id,area_info* out) {
+	assert(id==10+cloned);
+	*out={19,areas[cloned],B_READ_AREA|B_WRITE_AREA};
+	return B_OK;
+}
+status_t vm_change_clones_to_null_areas(area_id id) { assert(id==cloned); return B_OK; }
+status_t vm_delete_area(team_id team,area_id id,bool) {
+	assert(id==10+cloned && team==19);
+	cloned=-1;
+	return B_OK;
+}
+
+int main() {
+	n150_gl::RcsReceipt receipt{};
+	assert(NativeRcsFile::control(file,nullptr,19,7,Query,&receipt,0)==B_NOT_SUPPORTED && !file);
+	assert(NativeRcsFile::control(file,&provider,19,7,Query,&receipt,1)==B_BAD_VALUE && !file);
+	assert(NativeRcsFile::control(file,&provider,19,7,Query,&receipt,0)==B_OK && receipt.valid());
+	assert(receipt.openGeneration==7 && !receipt.submitted && !receipt.completed);
+	assert(NativeRcsFile::control(file,&provider,19,9,Query,&receipt,0)==B_NOT_ALLOWED);
+	current=20;
+	assert(run(Query,receipt)==B_NOT_ALLOWED);
+	current=19;
+	Device d{};
+	assert(run(Info,d)==B_OK && d.file[0]==7);
+	badInfo=true;
+	assert(run(Info,d)==B_NOT_ALLOWED);
+	badInfo=false;
+	Vm vm{};
+	assert(run(VmCreate,vm)==B_OK);
+	Extension ex[3]{};
+	uint32_t map[3]{};
+	ex[0].next=uintptr_t(&ex[1]);
+	ex[0].param={0,12,10,uintptr_t(map)};
+	ex[1].next=uintptr_t(&ex[2]);
+	ex[1].param={0,0,8,0};
+	ex[2].param={0,0,9,vm.id};
+	Context ctx{0,1,uintptr_t(ex)};
+	ex[2].next=uintptr_t(ex);
+	assert(run(ContextExt,ctx)==B_BAD_VALUE);
+	ex[2].next=0;
+	map[2]=1;
+	assert(run(ContextExt,ctx)==B_BAD_VALUE);
+	map[2]=0;
+	assert(run(ContextExt,ctx)==B_OK);
+	Param p{ctx.id,0,9,0};
+	assert(run(GetParam,p)==B_OK && p.value==vm.id && run(VmDestroy,vm)==B_BUSY);
+	assert(run(SetParam,p)==B_OK);
+	Gem a{4095,0,0},b{4097,0,0};
+	copyFault=&a;
+	assert(run(Create,a)==B_BAD_DATA && !areas[0]);
+	copyFault=nullptr;
+	assert(run(Create,a)==B_OK && run(Create,b)==B_OK);
+	uint32_t word=0x12345678;
+	Transfer t{a.handle,0,4093,4,uintptr_t(&word)};
+	assert(run(Write,t)==B_BAD_VALUE);
+	t.offset=0;
+	assert(run(Write,t)==B_OK);
+	word=0;
+	assert(run(Read,t)==B_OK && word==0x12345678);
+	Offset o{a.handle,0,0,2,0};
+	assert(run(MmapOffset,o)==B_OK);
+	CpuMap m{o.offset,a.size,1,0,0};
+	assert(run(Map,m)==B_OK && m.address==uintptr_t(areas[0]));
+	assert(run(Unmap,m.address)==B_OK && cloned==-1);
+	Pair fence{};
+	assert(run(SyncCreate,fence)==B_OK);
+	SyncWait w{uintptr_t(&fence.id),0,1,2,0,0,0};
+	assert(run(Wait,w)==-ETIME);
+	Pair signal{fence.id,2};
+	Object objects[]={{a.handle,0,0,0,0x10000,0x58,{}},{b.handle,0,0,0,0x20000,0x5c,{}}};
+	ExecBuffer exec{uintptr_t(objects),2,0,8,0,0,1,uintptr_t(&signal),0xc1801,ctx.id,0};
+	objects[1].va=objects[0].va;
+	assert(run(Exec,exec)==B_BAD_VALUE);
+	objects[1].va=0x20000;
+	exec.flags|=1u<<9;
+	assert(run(Exec,exec)==B_BAD_VALUE);
+	exec.flags^=1u<<9;
+	signal.flags=1;
+	assert(run(Exec,exec)==B_BUSY && !submitted);
+	signal.flags=2;
+	n150_gl::RcsFrames frames;
+	assert(frames.begin(receipt));
+	for (unsigned i=1;i<=32;++i) {
+		assert(run(Exec,exec)==B_OK);
+		assert(run(Query,receipt)==B_OK && receipt.submitted==i && receipt.completed==i-1);
+		assert(run(Wait,w)==-ETIME && NativeRcsFile::release(file)==B_BUSY);
+		assert(run(Exec,exec)==B_BUSY && run(Write,t)==B_BUSY);
+		assert(NativeRcsFile::control(other,&provider,19,9,Query,&receipt,0)==B_OK);
+		assert(receipt.openGeneration==9 && !receipt.submitted && !receipt.completed);
+		complete=true;
+		if (i==32) {
+			const auto child=fork();
+			assert(child>=0);
+			if (!child) {
+				stale=true;
+				assert(run(Wait,w)==B_BAD_DATA && NativeRcsFile::release(file)==B_BUSY);
+				_exit(0);
+			}
+			int st=0;
+			assert(waitpid(child,&st,0)==child && WIFEXITED(st) && !WEXITSTATUS(st));
+		}
+		assert(run(Wait,w)==B_OK && run(Query,receipt)==B_OK && receipt.completed==i);
+		assert(frames.accept(receipt));
+	}
+	assert(frames.end() && frames.frames()==32);
+	SyncArray reset{uintptr_t(&fence.id),1,0};
+	assert(run(Reset,reset)==B_OK && run(Wait,w)==-ETIME && run(SyncDestroy,fence)==B_OK);
+	Pair close{a.handle,0},destroy{ctx.id,0};
+	assert(run(Close,close)==B_OK && run(Close,close)==B_BAD_VALUE);
+	assert(run(ContextDestroy,destroy)==B_OK && run(VmDestroy,vm)==B_OK);
+	deny=true;
+	assert(run(Query,receipt)==B_NOT_ALLOWED);
+	assert(NativeRcsFile::release(file)==B_OK && NativeRcsFile::release(other)==B_OK);
+	for (auto* ptr:areas) assert(!ptr);
+	printf("PASS RCS file %zu bytes off stack, VM, context chain, GEM, CPU map, EXECBUFFER2, syncobj, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN\n",sizeof(NativeRcsFile));
+}

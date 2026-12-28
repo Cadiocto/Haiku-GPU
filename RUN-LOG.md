@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-K · владение RCS и файловый интерфейс
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-rcs-owner/check.sh, tests/run002-iris/check-file.sh $I/libdrm/include/drm $REF, tests/run002-rcs-window/check.sh, check-rcs-stage.py . $I/renku rc=0. 4096 повторных выдач, 22 испорченных билета, 32 + 95 проверок, 32 модели подтверждения. См. evidence/TL18-IRIS. №125 52365861034 в работе.
+
+База [ed2bc352](https://github.com/Cadiocto/Haiku-GPU/commit/ed2bc352162e6c318d6e79a618753f84d5390324), дерево `3a2c1632cf503be7f8729fd2895f32679e1e6ac7`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-J · отдельный профиль рабочего стола
 
 N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py $H/os-parts $H/renku-media rc=0. CPP mock строит оба варианта, отказывает при четырёх видах дрейфа. 16 тестов run002_native_stack_test.py, run002_bcs0_contract.py и bash -n всех шагов offline-bcs0 rc=0. Исправлен устаревший поиск литерала v3, проверены обе константы и точки чтения/записи. Полный набор run-host-tests.sh и replay-cp35.sh rc=0, повтор run-bcs0-host-tests.sh в работе. См. evidence/TL18-PROFILE.

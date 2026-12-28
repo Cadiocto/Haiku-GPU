@@ -1,0 +1,2 @@
+PASS desktop RCS 34 pinned pages, 7+18 PTE, 1 remap refusal, 4 partial bind returns, 1 RAM LOAD timeout retained, GPU=NOT_RUN
+PASS desktop gate BCS7/RCS18 exclusive, one UC writer, 22 corrupt grants, 494 excluded slots, 4 drifts, 4096 reopens, revocation and exact return, GPU=NOT_RUN

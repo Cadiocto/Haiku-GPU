@@ -214,6 +214,7 @@ bool NativeRcsWindow::detached(uint64_t epoch)
 	return lock.acquired && epoch==fTicket.epoch && fDone && quiet() && compare(true);
 }
 
+#ifndef N150_DESKTOP_RCS
 bool NativeRcsLaunch::exclusive(uint64_t e) const
 {
 	return e==fWindow.fTicket.epoch && fEngine.exclusive(fEngine.cookie,e);
@@ -278,4 +279,5 @@ RcsExeclist::Result NativeRcsLaunch::submit(RcsExeclist& queue,const RcsContextP
 		[](void* p,uint64_t e,GgttSpan status) { return self(p).bind(e,status); }};
 	return queue.submit(binding,resources,source,bo,variant,deadline);
 }
+#endif
 }

@@ -64,7 +64,7 @@ public:
 	// leaf. Caller retains the producer open only for this synchronous copy.
 	// An independent native ticket authorizes arm and retirement thereafter.
 	int32_t stageBound(DmaOwner,const CopyMemoryPolicy&,unsigned pat,unsigned variant,
-		RcsVertexSource,RcsBoTicket);
+		RcsVertexSource,RcsBoTicket,void* retained=nullptr);
 	bool stageContext(const RcsContextProfile&,GgttSpan ring,GgttSpan context,
 		RcsGgttLease,RcsPageSync);
 	// Call arm or armBound only immediately before a potentially publishing
@@ -91,7 +91,7 @@ private:
 	friend class RcsEngineOwner;
 	bool readChecked(RcsBoTicket,uint32_t (&out)[1024],RcsEngineOwner* owner);
 	mutable bool fBusy=false;
-	int32_t stageImage(DmaOwner,const CopyMemoryPolicy&,unsigned,unsigned,uint32_t,uint32_t);
+	int32_t stageImage(DmaOwner,const CopyMemoryPolicy&,unsigned,unsigned,uint32_t,uint32_t,void* retained=nullptr);
 	int32_t clearImage();
 	bool matches(RcsBoTicket) const;
 	bool leasesHeld() const;
@@ -164,6 +164,9 @@ struct RcsResources {
 	GgttSpan ring,context;
 	RcsGgttLease ggtt;
 	RcsPageSync sync;
+	// Optional kernel-owned, already pinned CPU mapping. The DMA owner
+	// validates every physical page again and retains it past drop().
+	void* retained=nullptr;
 };
 
 // Allocate off-stack. Keep this object and all providers resident until
