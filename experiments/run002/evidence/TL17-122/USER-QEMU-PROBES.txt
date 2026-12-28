@@ -1,0 +1,21 @@
+build=20f01948e5866078277713607356630b4857850d
+probe=n150-surface-check
+CPU RCS readback, dual rotation and nested producer checks passed
+N150_SURFACE_CONTROLS=0
+PASS CPU only: synthetic RCS images, NV12/P010 queue, producer fence, BT.601/709 color, tiled copy, 90/270 damage
+end=n150-surface-check rc=0
+probe=n150-area-check
+PASS N150 area IPC teams=2 generations=2 frames=6 NV12=3 P010=3 storage=1920x1088 crop=1912x1080 GPU=NOT_RUN
+end=n150-area-check rc=0
+probe=n150-va-link-check
+n150_va_stage_bitmap_v1 /boot/system/data/n150-va/n150-va-worker.so
+vaGetDisplayRenkuN150 /boot/system/data/n150-va/libva.so.2
+avcodec_is_open /boot/system/data/n150-va/libavcodec.so.60
+av_rescale /boot/system/data/n150-va/libavutil.so.58
+__vaDriverInit_1_22 /boot/system/add-ons/va/renku_iHD_drv_video.so
+N150_VA_LINK=PASS GPU=NOT_RUN
+end=n150-va-link-check rc=0
+probe=iris-client
+UNSUPPORTED requested EGL adapter or render node
+end=iris-client rc=77
+probes=complete

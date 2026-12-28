@@ -1,0 +1,31 @@
+{
+  "aliases": {
+    "data/n150-va/lib/libavcodec.so.60": "../libavcodec.so.60",
+    "data/n150-va/lib/libavutil.so.58": "../libavutil.so.58",
+    "data/n150-va/lib/libva.so.2": "../libva.so.2"
+  },
+  "candidate": "20f01948e5866078277713607356630b4857850d",
+  "sha256": {
+    "add-ons/va/renku_iHD_drv_video.so": "500f32b34962cef5b803d5c614c5dbd1adbb4219b72bfc0644fd5362a7f5e766",
+    "data/n150-va/FFmpeg-COPYING.LGPLv2.1": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30",
+    "data/n150-va/FFmpeg.tar.gz": "39a8d3835cc32e82f952bd17aeae99c6e25c20cd5d71f5bf3da0832d6520b925",
+    "data/n150-va/Haiku-GPU.tar.gz": "b9e94195b420fa35037d06c19a8ceeb0d9fe17c8c5fbdd5675f8cd08885cf819",
+    "data/n150-va/NOTICE.txt": "c725fbc3733ed96d36e5eb68442c8fd46d0ebd9e8a64a51c2329ac1c22ed1589",
+    "data/n150-va/config.h": "323ddcf3831e93539e8d980c7a159359349df28341cd6aac00dc81b3c3af9871",
+    "data/n150-va/config_components.h": "ee962f2b9cf707ebdea392d218f22699b718de667c27f831d624dbad8e525d8d",
+    "data/n150-va/iris-client": "29f1861ffaf74a189f321e260d5859c14e4938fff0fc00104a11c82955a31b6f",
+    "data/n150-va/iris-client-source.tar.gz": "5fd8f1315d8d01636145d25374bf68945998136ae2a661fd5e9dc9f316ce49c1",
+    "data/n150-va/iris-inputs.txt": "7c0d03d256312bc9f45684d0961e426009e058d9aa8f09fb472994cac0597907",
+    "data/n150-va/libavcodec.so.60": "5aa88e5a6969d21a0edd715787cfec3bd0c98a88673f2debc764bf54cc01f7d2",
+    "data/n150-va/libavutil.so.58": "757fe5f619ad3ddf8c26bed2857b343a1206e202b5e5b8b8b3d4f6204b89f58d",
+    "data/n150-va/libva-COPYING": "c86a782ee845b52472dae9b9d79fb915d333628ac0efe49cdce63644814931de",
+    "data/n150-va/libva.so.2": "ec607703172dc2473b2bf09ad3ef8c26f3b804f2f1017cd048fd97405f8d7b3f",
+    "data/n150-va/libva.tar.gz": "c63fa93bb6a8c8b609fc72f43020c396eb4d9b7b1402e25ea3fb09d48c7e423f",
+    "data/n150-va/n150-area-check": "e265b11692217be3fc93f36058b717831d4cc26e4593d138401614f0737c8d3c",
+    "data/n150-va/n150-surface-check": "219a3b2ac8fd20add0ffbcd6d136df4f2451462b0c2fcd411d85526c98aac47c",
+    "data/n150-va/n150-va-core-smoke": "6f7e75af343a8f565a6ac0692ba7607a2595a328443e77d290e0b5dc9f8df496",
+    "data/n150-va/n150-va-worker.so": "ecbf0633e45bf6d0e2c96989d802d0c3b5a5b7929d4ecb9c1ad48153fc38f982",
+    "data/n150-va/versions.txt": "b6df8c56b17aa4cfcc091240e4dbe66f0e67c9b16c394fbacf94c422ee18f7e9"
+  },
+  "target": "1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d"
+}

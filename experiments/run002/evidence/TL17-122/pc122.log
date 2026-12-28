@@ -1,0 +1,14 @@
+LIVE_CHECK n150-area-check e265b11692217be3fc93f36058b717831d4cc26e4593d138401614f0737c8d3c TARGET_EXECUTED=0
+LIVE_CHECK n150-surface-check 219a3b2ac8fd20add0ffbcd6d136df4f2451462b0c2fcd411d85526c98aac47c TARGET_EXECUTED=0
+LIVE_CHECK iris-client 29f1861ffaf74a189f321e260d5859c14e4938fff0fc00104a11c82955a31b6f TARGET_EXECUTED=0
+REJECT other revision
+REJECT ABI n150-area-check
+REJECT provider n150-area-check
+REJECT ABI n150-surface-check
+REJECT provider n150-surface-check
+REJECT ABI iris-client
+REJECT provider iris-client
+REJECT wrong device hook
+REJECT ambiguous
+REJECT substituted
+PASS 3 private programs and 10 refusals, no target execution

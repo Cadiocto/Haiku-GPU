@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-122 · Live №122 · две загрузки QEMU, передача на приёмку
+
+Сборка [52339150084](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52339150084), attempt 1, BUILD 20f01948e5866078277713607356630b4857850d, дерево fbd3a8c3de0a72a99a5512e5e60ea70c6abbf9a4. Артефакты компонентов 18070850016, диагностики 18072151929, Live 18072211810 и Xvfb 18068037700 скачаны и перепроверены. После ошибок №119–121 прошли BCS0 Host, Full Host, CP35, Jam, RC2 2/2, 52 HPKG, ESP и два QEMU без проброса. Linux x86_64, python3 -B tools/verify.py ../RenkuOS-N150-BCS0-Live-122.iso из распакованного REVIEW-RU.zip, rc=0. Восстановленный ZIP совпал с GitHub, проверены 142 позиции, 478 пользовательских и 177 ядерных ELF. Во втором QEMU rc 0/0/0/77 у поверхностей CPU, обмена NV12/P010, загрузки VA и ожидаемого отказа Iris. Точные команды и хеши в build.json и VERIFY-RU.md.
+
+[Материалы](experiments/run002/evidence/TL17-122/) · [Родитель 7a987ad6](https://github.com/Cadiocto/Haiku-GPU/commit/7a987ad6485a62bb34d0f0f8308a0a3ba12ee0bb)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-LONG · Длительная проверка 1080p на CPU
 
 bash experiments/run002/evidence/TL17-LONG/long-hd.sh с исходниками 20f01948, renku-media и ff-sdk из комплекта, rc=0. Проверены 37 170 кадров, семь повреждений и 21 проход. Повторный разбор сжатого протокола long-stats.py совпал по байтам.

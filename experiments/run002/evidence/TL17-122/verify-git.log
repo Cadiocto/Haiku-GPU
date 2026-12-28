@@ -1,0 +1,4 @@
+pack	e69d64986518d458de802fae4cb1128996497504
+PASS isolated historical inputs and snapshot fbd3a8c3de0a72a99a5512e5e60ea70c6abbf9a4
+cp35-replay-inputs.tar.xz: OK
+CP35_PATHS_OK manifest_entries=221 review_inputs=5
