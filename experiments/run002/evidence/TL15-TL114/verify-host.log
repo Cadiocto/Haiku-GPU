@@ -1,0 +1,4 @@
+PASS run-bcs0-host-tests 8 markers
+PASS run-host-tests 10 markers
+PASS cp35 3 markers
+PASS 960 host timings, both rotations, full and partial. No panel or GPU.

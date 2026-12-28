@@ -1,0 +1,3 @@
+TL14 HARDWARE_PASSED first session ok
+CTL HARDWARE_PASSED first session ok
+HOST ONLY synthetic TL15 IDs remapped to candidate build. Bash POSIX x2 209 Counter({('CTL', 'QUARANTINED'): 113, ('TL14', 'QUARANTINED'): 51, ('CTL', 'HARDWARE_PASSED'): 17, ('TL14', 'HARDWARE_PASSED'): 12, ('TL14', 'FAILED'): 10, ('CTL', 'BLOCKED'): 4, ('TL14', 'BLOCKED'): 2})

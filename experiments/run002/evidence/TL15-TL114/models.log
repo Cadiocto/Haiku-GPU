@@ -1,0 +1,3 @@
+PASS TL09 signed AML clock, shared generation, rollback, stalled tick, ordered release and lost put
+PASS TL09 signed AML clock, shared generation, rollback, stalled tick, ordered release and lost put
+PASS independent model, normal pair preserved, 17 false successes in trial 2, 18/18 refusals on TL15, 5 after data release, no repeat LOAD

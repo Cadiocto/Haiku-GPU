@@ -1,0 +1,8 @@
+PASS CPU-only paired verifier, 8192 source + 8192 destination + 4096 scratch byte faults, 6 completion faults
+PASS: cold BCS CSB ordering, uncertainty latch, late writes and all wrap slots
+PASS: fixed BCS dispatch register order, negative admission and ambiguous LOAD quarantine
+PASS TL09 whole DMA guards, stale receipts, pre-matched BLT and detached surfaces
+PASS TL08 reentrant Busy clock after dispatch and Pending, 1 LOAD
+PASS TL07 10/10 phase-driven proof clock, cancellation and retention cases
+PASS: fixed BCS job, concurrency, closure, quarantine and cleanup counters (mock device)
+PASS ASan + UBSan paired verifier, CSB, dispatch and job model. No LSan or hardware.

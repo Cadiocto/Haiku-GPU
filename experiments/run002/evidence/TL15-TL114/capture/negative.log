@@ -1,0 +1,8 @@
+invalid candidate ledger: unexpected client build
+PASS: wrongbuild rejected
+invalid candidate ledger: syslog and bundle disagree
+PASS: nofinal rejected
+invalid candidate ledger: EARLY does not match probe, SID and observation
+PASS: wrongsession rejected
+invalid candidate ledger: EARLY does not match probe, SID and observation
+PASS: lostearly rejected

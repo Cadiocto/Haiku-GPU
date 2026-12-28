@@ -1,0 +1,22 @@
+PASS TL09 signed AML clock, shared generation, rollback, stalled tick, ordered release and lost put
+OK TL15 cat_stop ctl=00000004 final=00000004 samples=1 at=0/4/1 rounds=2 mode=1 words=4 loads=1 verified=0 pte=7/0 released=0 held=1 outcome=5 QUARANTINED
+OK TL15 request_stop ctl=00000001 final=00000001 samples=1 at=0/4/1 rounds=2 mode=1 words=4 loads=1 verified=0 pte=7/0 released=0 held=1 outcome=5 QUARANTINED
+OK TL15 unreadable_stop ctl=ffffffff final=ffffffff samples=1 at=0/4/1 rounds=2 mode=1 words=4 loads=1 verified=0 pte=7/0 released=0 held=1 outcome=5 QUARANTINED
+OK TL15 ready_stop ctl=00000002 final=00000002 samples=1 at=0/4/1 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+OK TL15 cat_restore3 ctl=00000004 final=00000004 samples=1 at=3/4/1 rounds=2 mode=1 words=4 loads=1 verified=0 pte=7/3 released=0 held=1 outcome=5 QUARANTINED
+OK TL15 request_restore3 ctl=00000001 final=00000001 samples=1 at=3/4/1 rounds=2 mode=1 words=4 loads=1 verified=0 pte=7/3 released=0 held=1 outcome=5 QUARANTINED
+OK TL15 unreadable_restore3 ctl=ffffffff final=ffffffff samples=1 at=3/4/1 rounds=2 mode=1 words=4 loads=1 verified=0 pte=7/3 released=0 held=1 outcome=5 QUARANTINED
+OK TL15 ready_restore3 ctl=00000002 final=00000002 samples=1 at=3/4/1 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+OK TL15 cat_restore7 ctl=00000004 final=00000004 samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=0 pte=7/7 released=0 held=1 outcome=5 QUARANTINED
+OK TL15 request_restore7 ctl=00000001 final=00000001 samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=0 pte=7/7 released=0 held=1 outcome=5 QUARANTINED
+OK TL15 unreadable_restore7 ctl=ffffffff final=ffffffff samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=0 pte=7/7 released=0 held=1 outcome=5 QUARANTINED
+OK TL15 ready_restore7 ctl=00000002 final=00000002 samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+OK TL15 cat_resume ctl=00000004 final=00000004 samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=0 pte=7/7 released=0 held=1 outcome=5 QUARANTINED
+OK TL15 request_resume ctl=00000001 final=00000001 samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=0 pte=7/7 released=0 held=1 outcome=5 QUARANTINED
+OK TL15 unreadable_resume ctl=ffffffff final=ffffffff samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=0 pte=7/7 released=0 held=1 outcome=5 QUARANTINED
+OK TL15 ready_resume ctl=00000002 final=00000002 samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+OK TL15 cat_cache ctl=00000004 final=00000004 samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=0 held=0 outcome=5 QUARANTINED
+OK TL15 request_cache ctl=00000001 final=00000001 samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=0 held=0 outcome=5 QUARANTINED
+OK TL15 unreadable_cache ctl=ffffffff final=ffffffff samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=0 held=0 outcome=5 QUARANTINED
+OK TL15 ready_cache ctl=00000002 final=00000002 samples=1 at=7/4/1 rounds=2 mode=1 words=4 loads=1 verified=3 pte=7/7 released=1 held=0 outcome=3 HARDWARE_PASSED
+HOST MODEL ONLY total=20 positive_controls=5 negative=15 failed=0

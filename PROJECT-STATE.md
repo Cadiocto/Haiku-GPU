@@ -1,3 +1,9 @@
+## 2026-12-28 · TL15 · GO на одну диагностическую загрузку №114 владельцем
+
+[Независимая приёмка](experiments/run002/evidence/TL15-TL114/README.md) завершена. Chuwi MiniBook X N150, VT-d включён, Live USB без установки, автотест BCS0. Только ISO SHA-256 `3345e62157603c23be6b1425f3e28e7f8b7a506bfe4d6c715e8d24c48f05878e`. BUILD 1c27f76876d6bebe95b9ebdfbf89f17232224695. До приёмки HEAD c32f88d34dd3dbbae020a69a7ea87b28193a82be. №113 HOLD.
+
+Ждём реальный результат M1. Компоненты №11 отдельно. Аппаратные 2D, композиция, 3D и декодирование не подтверждены.
+
 ## 2026-12-28 13:37 +0500 · RUN002 CP37-D TL15-L · локальная квалификация завершена, ожидается приёмка №114
 
 [Live №114](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52169914533) передан. SHA-256 ISO `3345e62157603c23be6b1425f3e28e7f8b7a506bfe4d6c715e8d24c48f05878e`. Автотест при загрузке, физического допуска нет. Отдельная [сборка компонентов №11](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52255424291) прошла проверку. [Протокол](experiments/run002/evidence/TL15-L/README.md).
