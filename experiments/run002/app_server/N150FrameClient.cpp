@@ -3,6 +3,14 @@
 #include "RenderAbi.h"
 
 #include <algorithm>
+#ifdef N150_DESKTOP_QUALIFY
+#include "N150Qualification.h"
+#endif
+#ifdef __HAIKU__
+#include <OS.h>
+#else
+#include <chrono>
+#endif
 #include <fcntl.h>
 #include <new>
 #include <string.h>
@@ -11,6 +19,16 @@
 
 namespace n150_render {
 namespace {
+int64_t sampleTime()
+{
+#ifdef __HAIKU__
+	return system_time();
+#else
+	using namespace std::chrono;
+	return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
+#endif
+}
+
 constexpr unsigned W=N150_FRAME_WIDTH,H=N150_FRAME_HEIGHT;
 constexpr size_t P=N150_FRAME_PITCH,B=N150_FRAME_BYTES;
 
@@ -66,6 +84,45 @@ bool matches(const uint8_t* in,const uint8_t* out,const n150_frame_command& c)
 	}
 	return true;
 }
+}
+
+void FrameLatency::add(uint64_t elapsed)
+{
+	us[count++ % capacity]=elapsed;
+	totalUs+=elapsed;
+}
+
+FrameLatency::Report FrameLatency::summarize()
+{
+	const unsigned n=count<capacity ? unsigned(count):capacity;
+	if (!n) return {};
+	std::sort(us,us+n);
+	const auto percentile=[&](unsigned p) { return us[(n*p+99)/100-1]; };
+	return {n,percentile(50),percentile(95),percentile(99),us[n-1]};
+}
+
+bool FrameClient::qualify(uint32_t op)
+{
+	const unsigned bit=op==N150_FRAME_VCS_IDR ? 1:op==N150_FRAME_RCS_DRAW ? 2:0;
+	auto& t=fTraffic;
+	if (!bit || (fQualified&bit) || fStopped || fFd<0 || !t.generation || !t.client
+		|| !t.source || !t.destination || t.source==t.destination
+		|| t.completed!=t.submitted) return false;
+	n150_frame_command cmd{};
+	cmd.version=N150_FRAME_VERSION;
+	cmd.operation=op;
+	cmd.generation=t.generation;
+	cmd.client=t.client;
+	cmd.source=t.source;
+	cmd.destination=t.destination;
+	cmd.completed=t.completed;
+	auto expected=cmd;
+	expected.verified=1;
+	fQualified|=bit;
+	++t.controls;
+	if (::ioctl(fFd,N150_FRAME_CONTROL,&cmd,sizeof(cmd))!=0
+		|| memcmp(&cmd,&expected,sizeof(cmd))) return fail();
+	return true;
 }
 
 FrameClient::~FrameClient()
@@ -124,6 +181,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	unsigned rotation,uint64_t generation,const n150_frame_rect* rects,
 	unsigned count,int64_t nowUs)
 {
+	const auto start=sampleTime();
 	auto& t=fTraffic;
 	++t.attempted;
 	++t.rejected;
@@ -150,6 +208,15 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		if (t.failed==failures) ++t.unavailable;
 		return false;
 	}
+#ifdef N150_DESKTOP_QUALIFY
+	// Only the selected experimental image polls the owner's explicit
+	// request. No new fd or independent role, never wait on an IPC port.
+	if (nowUs>=fNextCheck && nowUs<INT64_MAX-100000) {
+		fNextCheck=nowUs+100000;
+		n150_qualification::service(*this);
+		if (fStopped) return false;
+	}
+#endif
 	fLogical=uintptr_t(logical.pixels);
 	fFront=uintptr_t(front.pixels);
 	fDesktop=generation;
@@ -203,6 +270,8 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	t.completed=cmd.completed;
 	++t.verified;
 	--t.rejected;
+	const auto end=sampleTime();
+	if (start>=0 && end>=start) fLatency.add(end-start);
 	return true;
 }
 } // namespace n150_render

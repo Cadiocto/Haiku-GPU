@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-X · BView и измеритель app_server
+
+bash tests/run002-tl18-desktop/check.sh $H/os-parts, N150_OS_PARTS=$H/os-parts N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh, ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-tl18-desktop/check-run.sh $H/os-parts rc=0. Ветвь без явного цвета раньше пропускала BCS. Оба поворота, 4 сеанса по 16 кадров. Сборка №125 без этих изменений.
+
+База [711ca6fc](https://github.com/Cadiocto/Haiku-GPU/commit/711ca6fc3c4b466afd494b34f954997d31e18cc3), дерево `9e6f6d7581f6b1261c23ebbae0b03a539663d82e`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-W · Фиксированный H.264 High IDR из сессии рабочего стола
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-vcs-owner/check.sh rc=0, 15 сценариев картинки. Ранний старт теста во время изменения скрипта rc=127, повтор на финальном тексте успешен. Сервис сначала зависел от fd и B_FILE_ERROR, интерфейс VideoEngine выделен отдельно. N150_CHECK_DESKTOP=1 live-inputs.py rc=0, N150_TEST_ENGINES=1 N150_OS_PARTS=$H/os-parts ASan+UBSan tests/run002-tl18/check.sh rc=0. В CI №125 этих изменений нет.

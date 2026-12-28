@@ -38,6 +38,7 @@ run=$repo/experiments/run002
 bash "$run/boot/stage-bcs0.sh" "$os"
 python3 -B "$run/boot/stage-live-desktop.py" "$os" "$out/desktop.sha256"
 python3 -B "$run/app_server/stage-desktop-session.py" "$os" "$out/desktop.sha256"
+python3 -B "$run/app_server/stage-desktop-run.py" "$os" "$out/desktop.sha256"
 python3 -B "$run/boot/stage-live-service.py" "$os" "$out/service.sha256" --desktop
 python3 -B "$run/boot/stage-rcs-grant.py" "$os"
 python3 -B "$run/media/stage-vcs-grant.py" "$os"
@@ -50,16 +51,16 @@ mkdir generated.x86_64
 cd generated.x86_64
 ../configure --cross-tools-prefix /tools/cross-tools-x86_64/bin/x86_64-unknown-haiku- --distro-compatibility default
 targets=(intel_extreme_n150_candidate n150_display_owner n150_platform_46d4_contract
-    n150_offscreen_review '<driver>n150_render' app_server)
+    n150_offscreen_review '<driver>n150_render' app_server n150_desktop_run)
 jam -n "${targets[@]}" >desktop-units.log 2>&1 || { tail -100 desktop-units.log; exit 1; }
-for unit in N150FrameClient NativeFrameArena FrameRing NativeVcsEngine NativeRenderDriver NativeRenderService; do
+for unit in N150DesktopRun N150FrameClient NativeFrameArena FrameRing NativeVcsEngine NativeRenderDriver NativeRenderService; do
     grep -Fq "$unit.cpp" desktop-units.log || { echo "missing unit $unit"; exit 1; }
 done
 jam -j4 "${targets[@]}"
 BUILD
 (cd "$os" && sha256sum --quiet -c "$out/desktop.sha256" "$out/service.sha256")
 root=$os/generated.x86_64/objects/haiku/x86_64/release
-for name in intel_extreme_n150_candidate n150_display_owner n150_platform_46d4_contract n150_offscreen_review n150_render app_server; do
+for name in intel_extreme_n150_candidate n150_display_owner n150_platform_46d4_contract n150_offscreen_review n150_render app_server n150_desktop_run; do
     mapfile -t files < <(find "$root" -name "$name" -type f)
     test "${#files[@]}" -eq 1
     readelf -h -d "${files[0]}" >"$out/$name.elf"
@@ -67,6 +68,16 @@ for name in intel_extreme_n150_candidate n150_display_owner n150_platform_46d4_c
     if grep -Eq 'NEEDED.*\[(libc\.so|libpthread\.so|ld-linux)' "$out/$name.elf"; then exit 1; fi
     cp "${files[0]}" "$out/$name"
     (cd "$out" && sha256sum "$name") >>"$out/desktop-elf.sha256"
+done
+for name in app_server n150_desktop_run; do
+    grep -aFq '/boot/system/bin/n150_desktop_run' "$out/$name"
+    grep -aFq 'n150.tl18.vcs' "$out/$name"
+    grep -aFq 'n150.tl18.rcs' "$out/$name"
+done
+nm -uC "$out/n150_desktop_run" >"$out/desktop-run.imports"
+if grep -Eq ' (open|ioctl|_kern_open|_kern_ioctl)(@|$)' "$out/desktop-run.imports"; then exit 1; fi
+for symbol in 'BView::CopyBits(' 'BView::FillRegion(' 'BScreen::ReadBitmap(' '_get_next_image_info'; do
+    grep -Fq "$symbol" "$out/desktop-run.imports"
 done
 for name in n150_offscreen_review n150_render intel_extreme_n150_candidate; do
     grep -aFq 'generic/n150_offscreen_review/render_service/v5' "$out/$name"

@@ -1,0 +1,8 @@
+Component staging complete. 153 files inventoried.
+TL17_DESKTOP_STAGED 20 render service absent, CPU fallback
+TL18_DESKTOP_STAGED 23 frame ABI opt-in, GPU=NOT_RUN
+TL18_DESKTOP_RUN=STAGED MANUAL_ONLY DEVICE_OPEN=0 NATIVE_COMPILE=NOT_RUN
+PASS simulated packagefs identity, sender and expiry checks for RCS and VCS
+PASS mock sync and receipts 1920x1200 samples=480 negative=16
+PASS mock sync and receipts 960x640 samples=480 negative=16
+PASS staged workload and synthetic logs, host Interface Kit fixture only, GPU=NOT_RUN

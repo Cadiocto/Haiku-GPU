@@ -59,6 +59,23 @@ extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 		cmd.destination=fault==Fault::Alias ? 331:332;
 		return 0;
 	}
+	if (cmd.operation==N150_FRAME_VCS_IDR || cmd.operation==N150_FRAME_RCS_DRAW) {
+		n150_frame_command expected{};
+		expected.version=N150_FRAME_VERSION;
+		expected.operation=cmd.operation;
+		expected.client=client;
+		expected.generation=71;
+		expected.source=331;
+		expected.destination=332;
+		expected.completed=seq;
+		assert(!memcmp(&expected,&cmd,sizeof(cmd)));
+		if (fault==Fault::Lost) return -1;
+		cmd.verified=fault==Fault::NoVerify ? 0:1;
+		if (fault==Fault::OldClient) ++cmd.client;
+		if (fault==Fault::Late) ++cmd.completed;
+		if (fault==Fault::Gap) cmd.rect[15].op=1;
+		return 0;
+	}
 	assert(cmd.operation==N150_FRAME_EXEC && cmd.count && cmd.count<=16 && !cmd.verified);
 	assert(cmd.generation==71 && cmd.client==client && cmd.source==331 && cmd.destination==332);
 	assert(cmd.completed==seq && cmd.submitted==seq+1);
@@ -164,6 +181,28 @@ int main()
 		assert(frame.traffic().verified==1 && frame.traffic().completed==1
 			&& frame.traffic().submitted==2 && frame.traffic().failed==1 && in==last);
 	}
+	for (Fault mode:{Fault::None,Fault::Lost,Fault::NoVerify,Fault::OldClient,Fault::Late,Fault::Gap}) {
+		FrameClient frame;
+		fault=Fault::None;
+		const auto opened=opens;
+		assert(!frame.qualify(N150_FRAME_VCS_IDR) && opens==opened);
+		assert(frame.submit(queue,logical,front,90,9,ops,3,2000001));
+		const auto before=in;
+		fault=mode;
+		assert(!frame.qualify(N150_FRAME_EXEC));
+		assert(frame.qualify(N150_FRAME_VCS_IDR)==(mode==Fault::None));
+		assert(!frame.qualify(N150_FRAME_VCS_IDR));
+		assert(frame.qualify(N150_FRAME_RCS_DRAW)==(mode==Fault::None));
+		assert(!frame.qualify(N150_FRAME_RCS_DRAW));
+		const auto& t=frame.traffic();
+		assert(t.completed==1 && t.submitted==1 && t.verified==1 && in==before
+			&& t.controls==(mode==Fault::None ? 4u:3u) && opens==opened+1);
+		if (mode==Fault::None) {
+			assert(frame.submit(queue,logical,front,90,9,ops,3,2000002));
+			assert(t.completed==2);
+		} else assert(!live && t.failed==1);
+	}
+	puts("PASS qualification exact echo, one shot, five damaged or missing receipts");
 	assert(!live && opens==closes);
 	puts("TL18 MODEL invalid=11 service_retry=3 terminal=14 binding_change=2 stale_after_success=1 partial_commits=0 PASS");
 }

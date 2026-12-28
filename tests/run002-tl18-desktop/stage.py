@@ -63,11 +63,39 @@ edit('void FillRect(BRect,const rgb_color&);', '''void FillRect(BRect,const rgb_
 	void FillRegion(BRegion&,const rgb_color&);''')
 edit('BRect area;', '''BRect area;
 	DrawTransaction(DrawingEngine* e,const BRegion& r):engine(e),area(r.Frame()){}''')
+edit('struct Painter {','''enum { B_OP_COPY=1,B_SOLID_HIGH=2 };
+struct DrawState {
+	bool masked=false,subpixel=false;
+	const void* GetAlphaMask() const { return masked ? this:nullptr; }
+	bool SubPixelPrecise() const { return subpixel; }
+};
+struct Painter {
+	rgb_color high{};
+	int mode=B_OP_COPY,pattern=B_SOLID_HIGH;
+	void SetDrawState(const DrawState*,int32,int32) {}
+	rgb_color HighColor() const { return high; }
+	int DrawingMode() const { return mode; }
+	int Pattern() const { return pattern; }
+	BRect AlignRect(BRect r) const { return r; }
+	BRect TransformAndClipRect(BRect r) const { return ClipRect(r); }
+	void FillRect(BRect) { ++stock; }''')
+edit('assert(n==0); return clip;', '''assert(n>=0 && n<pieces);
+		if (pieces==1) return clip;
+		const auto& r=spans[n];
+		return {float(r.left),float(r.top),float(r.right),float(r.bottom)};''')
+edit('bool fHasRendererOffset=false;', '''bool fHasRendererOffset=false;
+	bool fDesktopOpaqueState=false;
+	void SetDrawState(const DrawState*,int32,int32);
+	void FillRect(BRect);
+	void FillRegion(BRegion&);''')
 src += '#define ASSERT_PARALLEL_LOCKED() ((void)0)\n#define debug_printf std::printf\n'
 for sig in ('static n150_render::Surface\ndesktop_view(', 'void\nAccelerantHWInterface::ReportDesktopTraffic(',
             'bool\nAccelerantHWInterface::TryDesktopBatch(', 'bool\nAccelerantHWInterface::TryDesktopBlt('):
     src += method(hw, sig)
 for sig in ('bool\nDrawingEngine::GetSingleClippedFillRect(',
+            'void\nDrawingEngine::SetDrawState(',
+            'void\nDrawingEngine::FillRect(BRect r)',
+            'void\nDrawingEngine::FillRegion(BRegion& r)',
             'void\nDrawingEngine::FillRect(BRect r, const rgb_color& color)',
             'void\nDrawingEngine::FillRegion(BRegion& r, const rgb_color& color)',
             'BRect\nDrawingEngine::CopyRect('):

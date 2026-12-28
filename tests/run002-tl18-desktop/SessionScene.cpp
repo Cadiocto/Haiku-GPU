@@ -25,8 +25,13 @@ void tl18DesktopScene(unsigned angle)
 	auto& queue=hw.fDesktopQueue;
 	const auto& t=hw.fFrameClient.traffic();
 	const auto logical=desktop_view(&hw.back),front=desktop_view(&hw.front);
-	const rgb_color color{0x21,0x43,0x65,0x87};
-	const uint32_t argb=0x87214365;
+	// AS_FILL_RECT and AS_FILL_REGION use the state-based overloads.
+	const bool fromView=angle==270;
+	const rgb_color color{0x21,0x43,0x65,uint8_t(fromView ? 255:0x87)};
+	const uint32_t argb=fromView ? 0xff214365:0x87214365;
+	DrawState state{};
+	painter.high=color;
+	engine.SetDrawState(&state,0,0);
 	uint64_t total=0,steps=0;
 	auto finish=[&](const char* phase,Clock::time_point start,const Rect* area,unsigned count) {
 		const auto rendered=Clock::now();
@@ -67,7 +72,8 @@ void tl18DesktopScene(unsigned angle)
 	const Rect fill{11,8,183,85};
 	for (int y=8;y<93;++y) for (int x=11;x<194;++x) expected[y*W+x]=argb;
 	auto start=Clock::now();
-	engine.FillRect({11,8,193,92},color);
+	if (fromView) engine.FillRect({11,8,193,92});
+	else engine.FillRect({11,8,193,92},color);
 	finish("fill",start,&fill,1);
 
 	auto copy=[&](const char* phase,int sx,int sy,int width,int height,int dx,int dy) {
@@ -98,7 +104,8 @@ void tl18DesktopScene(unsigned angle)
 			expected[y*W+x]=argb;
 	}
 	start=Clock::now();
-	engine.FillRegion(region,color);
+	if (fromView) engine.FillRegion(region);
+	else engine.FillRegion(region,color);
 	finish("batch",start,batch,3);
 
 	// Input generation and the independent reference are outside draw_us.
@@ -110,7 +117,38 @@ void tl18DesktopScene(unsigned angle)
 	copy("up_right",0,1,1919,1199,1,0);
 	copy("down_left",1,0,1919,1199,0,1);
 	assert(t.fills==1 && t.copies==6 && t.batches==1 && t.verified==8 && engine.dirty==2);
+	assert(hw.fFrameClient.latency().count==t.verified);
+	FrameLatency samples{};
+	assert(!samples.summarize().n);
+	samples.add(9999999);
+	for (int i=120;i>0;--i) samples.add(i);
+	const auto timing=samples.summarize();
+	assert(timing.n==120 && timing.p50==60 && timing.p95==114 && timing.p99==119
+		&& timing.maximum==120 && samples.totalUs==9999999+7260);
 	hw.ReportDesktopTraffic();
+	if (fromView) {
+		const auto before=hw.back.data;
+		auto stock=[&] {
+			auto prev=painter.stock;
+			engine.FillRect({11,8,193,92});
+			engine.FillRegion(region);
+			assert(painter.stock==prev+4 && t.attempted==steps && hw.back.data==before);
+		};
+		state.masked=true; engine.SetDrawState(&state,0,0); stock();
+		state={false,true}; engine.SetDrawState(&state,0,0); stock();
+		state={}; engine.SetDrawState(&state,0,0);
+		painter.high.alpha=254; stock(); painter.high.alpha=255;
+		painter.mode=0; stock(); painter.mode=B_OP_COPY;
+		painter.pattern=0; stock(); painter.pattern=B_SOLID_HIGH;
+		painter.identity=false; stock(); painter.identity=true;
+		engine.fHasRendererOffset=true; stock(); engine.fHasRendererOffset=false;
+		painter.region.pieces=2; stock(); painter.region.pieces=1;
+		painter.region.clip.right=1610;
+		const auto prev=painter.stock;
+		engine.FillRegion(region);
+		assert(painter.stock==prev+3 && t.attempted==steps && hw.back.data==before);
+		puts("TL18_VIEW opaque FillRect,FillRegion + nine stock dispatch checks PASS");
+	}
 }
 
 void tl18DesktopScene()

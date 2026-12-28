@@ -17,6 +17,16 @@ struct FrameTraffic {
 	uint64_t generation=0,client=0,source=0,destination=0,submitted=0,completed=0;
 };
 
+// Last 120 successful frame requests, not panel presents. Snapshot under
+// the overlay lock and sort the snapshot only after unlocking.
+struct FrameLatency {
+	static constexpr unsigned capacity=120;
+	uint64_t count=0,totalUs=0,us[capacity]{};
+	struct Report { unsigned n; uint64_t p50,p95,p99,maximum; };
+	void add(uint64_t elapsed);
+	Report summarize();
+};
+
 // One client per hardware interface. Caller serializes this object, source
 // and destination rectangles and the display binding through return.
 class FrameClient {
@@ -29,10 +39,18 @@ public:
 		unsigned rotation,uint64_t generation,const n150_frame_rect* rects,
 		unsigned count,int64_t nowUs);
 	const FrameTraffic& traffic() const { return fTraffic; }
+	const FrameLatency& latency() const { return fLatency; }
+	// Never opens a device. A valid acquired binding is mandatory.
+	bool qualify(uint32_t operation);
 private:
 	bool acquire(int64_t nowUs);
 	bool fail();
 	FrameTraffic fTraffic{};
+	FrameLatency fLatency{};
+	unsigned fQualified=0;
+#ifdef N150_DESKTOP_QUALIFY
+	int64_t fNextCheck=0;
+#endif
 	int fFd=-1;
 	bool fStopped=false;
 	int64_t fRetry=0;

@@ -30,22 +30,22 @@ def stage(os, manifest):
     for src in extra:
         require(src.is_file() and not (os/draw/src.name).exists()
                 and not (os/draw/src.name).is_symlink(), 'input/collision '+src.name)
-    patch = here/'desktop-session.patch'
-    paths = {}
-    for chunk in patch.read_text().split('diff --git ')[1:]:
-        lines = chunk.splitlines()
-        rel = Path(lines[3].removeprefix('+++ b/'))
-        paths[rel] = lines[1].split()[1].split('..')
-    require(len(paths) == 5 and paths.keys() <= files, 'unexpected patch paths')
+    for patch, count in ((here/'desktop-session.patch', 5), (here/'desktop-view.patch', 3)):
+        paths = {}
+        for chunk in patch.read_text().split('diff --git ')[1:]:
+            lines = chunk.splitlines()
+            rel = Path(lines[3].removeprefix('+++ b/'))
+            paths[rel] = lines[1].split()[1].split('..')
+        require(len(paths) == count and paths.keys() <= files, 'unexpected patch paths')
 
-    def check(index):
-        for rel, hashes in paths.items():
-            digest = subprocess.check_output(['git', 'hash-object', os/rel], text=True)
-            require(digest.strip() == hashes[index], 'patch input/output drift '+str(rel))
-    check(0)
-    subprocess.run(['git', 'apply', '--unidiff-zero', '--whitespace=error-all', patch],
-                   cwd=os, check=True)
-    check(1)
+        def check(index):
+            for rel, hashes in paths.items():
+                digest = subprocess.check_output(['git', 'hash-object', os/rel], text=True)
+                require(digest.strip() == hashes[index], 'patch input/output drift '+str(rel))
+        check(0)
+        subprocess.run(['git', 'apply', '--unidiff-zero', '--whitespace=error-all', patch],
+                       cwd=os, check=True)
+        check(1)
     for src in extra:
         (os/draw/src.name).write_bytes(src.read_bytes())
         files.add(draw/src.name)

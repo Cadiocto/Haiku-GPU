@@ -1,0 +1,54 @@
+diff --git a/src/servers/app/drawing/DrawingEngine.h b/src/servers/app/drawing/DrawingEngine.h
+index 88d93b305462a2a44f6eda75fc9bd8ade434b82c..c2e7c5d86c2ad49a2af9b2348154a20264c06ac8 100644
+--- a/src/servers/app/drawing/DrawingEngine.h
++++ b/src/servers/app/drawing/DrawingEngine.h
+@@ -204,0 +205 @@
++			bool			fDesktopOpaqueState = false;
+diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing/DrawingEngine.cpp
+index c77b5fb2213a2bbe6d796d4497c2f6a2c2ce9e82..6105cf50645d14bd6d8e53ea8e0f9bc6e049f164 100644
+--- a/src/servers/app/drawing/DrawingEngine.cpp
++++ b/src/servers/app/drawing/DrawingEngine.cpp
+@@ -326,0 +327,3 @@
++	// Painter::SetDrawState is the only setter of the masked scanline.
++	// Refuse before the first state and while any alpha mask is installed.
++	fDesktopOpaqueState = state->GetAlphaMask() == NULL && !state->SubPixelPrecise();
+@@ -958,0 +962,11 @@
++	// AS_FILL_RECT uses this overload. Only mirror Painter's opaque
++	// constant-colour shortcut for a single integer clip box.
++	BRect clipped;
++	const rgb_color color = fPainter->HighColor();
++	if (fDesktopOpaqueState && color.alpha == 255 && fPainter->DrawingMode() == B_OP_COPY
++		&& fPainter->Pattern() == B_SOLID_HIGH
++		&& GetSingleClippedFillRect(r, fPainter->Bounds(), clipped)
++		&& fGraphicsCard->TryDesktopBlt(fGraphicsCard->DrawingBuffer(), clipped,
++			0, 0, &color))
++		return;
++
+@@ -1005,0 +1020,2 @@
++	// AS_FILL_REGION has not been intersected with the painter's region.
++	// Batch only when every rectangle is fully inside its one clip box.
+@@ -1006,0 +1023,8 @@
++	const BRegion* clip = fPainter->ClippingRegion();
++	const rgb_color color = fPainter->HighColor();
++	if (count > 1 && fDesktopOpaqueState && !fHasRendererOffset && color.alpha == 255
++		&& fPainter->IsIdentityTransform() && fPainter->DrawingMode() == B_OP_COPY
++		&& fPainter->Pattern() == B_SOLID_HIGH && clip != NULL && clip->CountRects() == 1
++		&& clip->RectAt(0).Contains(r.Frame()) && fPainter->Bounds().Contains(r.Frame())
++		&& fGraphicsCard->TryDesktopBatch(fGraphicsCard->DrawingBuffer(), r, color))
++		return;
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+index 6e63a7e868a0bd7baeb53d71134af68841a60329..1be5ad7ce0ecce042950800ebce51042b6a494dc 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+@@ -1658,0 +1659,3 @@
++	auto latency = fFrameClient.latency();
++	const auto sampled = system_time();
++	const int angle = fRotation;
+@@ -1680,0 +1684,7 @@
++	const auto recent = latency.summarize();
++	debug_printf("app_server TL18 frame_timing sampled=%llu total_us=%llu n=%u "
++		"p50_us=%llu p95_us=%llu p99_us=%llu max_us=%llu\n",
++		U(latency.count), U(latency.totalUs), recent.n, U(recent.p50), U(recent.p95),
++		U(recent.p99), U(recent.maximum));
++	debug_printf("app_server TL18 frame_clock at_us=%lld angle=%d requests=%llu complete=%llu\n",
++		(long long)sampled, angle, U(frame.attempted), U(frame.completed));
