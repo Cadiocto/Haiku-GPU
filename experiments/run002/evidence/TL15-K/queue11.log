@@ -1,0 +1,6 @@
+ELF SHA256 7b4e4ad06f4e5fd05e9727264851fded808bdb2d853e643a2c5f2417a8e4f952
+READ VideoConsumer::_QueueBuffer(BBuffer*, int) PTS, scheduling, event: %r15 -0xd0(%rbp) -0xc8(%rbp)
+BLOCK [('mov', '-0xd0(%rbp)', '%rsi'), ('mov', '-0xc8(%rbp)', '%rdx'), ('mov', '%rax', '%rcx'), ('mov', '%rsi', '%rax'), ('or', '%rdx', '%rax'), ('or', '%r15', '%rax'), ('or', '%rcx', '%rax'), ('js', '', ''), ('movabs', 9223372036854775807, '%rax'), ('sub', '%r15', '%rax'), ('cmp', '%rax', '%rdx'), ('jg', '', ''), ('sub', '%rdx', '%rax'), ('cmp', '%rax', '%rsi'), ('jge', '', ''), ('add', '%r15', '%rdx'), ('lea', (0, '%rdx', '%rsi'), '%r15'), ('mov', '%r15', '%rax'), ('sub', '%rcx', '%rax'), ('add', 8388607, '%rax'), ('cmp', 16777214, '%rax'), ('ja', '', '')]
+STATIC queue decisions=28561 stale_admitted=0 expected_baseline=False
+PASS 4 exact endpoint checks and 6 negative controls on decoded instructions
+No target execution. Mode, ID and latency calls are preconditions here.

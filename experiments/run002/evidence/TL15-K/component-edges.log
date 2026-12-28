@@ -1,0 +1,49 @@
+ELF_SHA256 app_server 02721e900f6d1a204c44fe2cf49c8f187bd8d001b4c65b38773f7ce233cfc1f2
+STATIC_EDGE AccelerantHWInterface::TryDesktopBlt -> n150_render::DesktopQueue::tryBlt f5d6a
+STATIC_EDGE AccelerantHWInterface::_CopyBackToFront -> n150_render::DesktopQueue::presentCompleted f8fc3
+STATIC_EDGE AccelerantHWInterface::_CopyBackToFront -> HWInterface::_CopyBackToFront f8d2f
+STATIC_EDGE n150_render::DesktopQueue::tryBlt -> n150_render::TiledRenderer::copy 10e630
+STATIC_EDGE n150_render::DesktopQueue::tryBlt -> n150_render::TiledRenderer::fill 10e580
+STATIC_EDGE n150_render::DesktopQueue::tryBlt -> n150_render::DesktopQueue::canReadCompleted 10e418
+STATIC_EDGE n150_render::DesktopQueue::presentCompleted -> n150_render::ScreenDamage::flush 10eb07
+STATIC_EDGE n150_render::DesktopQueue::presentCompleted -> n150_render::DesktopQueue::canReadCompleted 10e7ad
+STATIC_COMPONENT_EDGES app_server 8
+ELF_SHA256 MediaPlayer 7b4e4ad06f4e5fd05e9727264851fded808bdb2d853e643a2c5f2417a8e4f952
+STATIC_EDGE VideoConsumer::BufferReceived -> VideoConsumer::_QueueBuffer 70ad8
+STATIC_EDGE VideoConsumer::BufferReceived -> VideoConsumer::_DropBuffer 70afa
+STATIC_EDGE VideoConsumer::BufferReceived -> BBuffer::Recycle 70ac7
+STATIC_EDGE VideoConsumer::_QueueBuffer -> BTimedEventQueue::AddEvent 70a15
+STATIC_EDGE VideoConsumer::HandleEvent -> VideoConsumer::_HandleBuffer 71b78
+STATIC_EDGE VideoConsumer::HandleEvent -> BTimedEventQueue::FlushEvents 71ae7 71b1a
+STATIC_EDGE VideoConsumer::_HandleBuffer -> BTimeSource::Now 70c1e 70fa2
+STATIC_EDGE VideoConsumer::_HandleBuffer -> VideoConsumer::_DropBuffer 70bcb
+STATIC_EDGE VideoConsumer::_HandleBuffer -> VideoConsumer::_QueueBuffer 70c5b
+STATIC_EDGE VideoConsumer::_HandleBuffer -> BBuffer::Recycle 70b52 70ec0 7107b 71120
+STATIC_COMPONENT_EDGES MediaPlayer 10
+ELF_SHA256 n150-va-worker.so 7e096309358444c245319acc48e487771c01c82d48f8dea89f12190f561c1ada
+STATIC_EDGE n150_media::VaPlayback<3ul>::download -> av_frame_alloc 40c8
+STATIC_EDGE n150_media::VaPlayback<3ul>::download -> av_buffer_create 40ec
+STATIC_EDGE n150_media::VaPlayback<3ul>::download -> av_hwframe_transfer_data 416d
+STATIC_EDGE n150_media::VaPlayback<3ul>::download -> av_frame_free 414b
+STATIC_EDGE n150_va_attach -> avcodec_is_open 1901
+STATIC_EDGE n150_va_configure -> av_buffer_ref 1dfc
+STATIC_EDGE n150_va_configure -> av_buffer_unref 1f0b
+STATIC_EDGE n150_va_advance -> n150_media::VaPlayback<3ul>::download 225c
+STATIC_EDGE n150_va_advance -> vaSyncSurface2 1f79
+STATIC_EDGE n150_va_advance -> Run002EnsureCpuFrame 1fc9
+STATIC_EDGE n150_va_advance -> n150_media::copyCpuSurface 209e
+STATIC_EDGE n150_va_advance -> av_frame_unref 20e0 213f 22aa 2327
+STATIC_EDGE Run002EnsureCpuFrame -> av_hwframe_transfer_data 35e4
+STATIC_EDGE Run002EnsureCpuFrame -> av_frame_move_ref 3693
+STATIC_EDGE n150_va_seek -> av_frame_unref 1ae9
+STATIC_EDGE n150_va_close -> av_buffer_unref 1c41
+STATIC_EDGE n150_media::probeVaDecode -> vaGetConfigAttributes 2c58
+STATIC_EDGE n150_media::probeVaDecode -> vaCreateConfig 2d8e
+STATIC_EDGE n150_media::probeVaDecode -> vaQuerySurfaceAttributes 2df7
+STATIC_EDGE n150_media::probeVaDecode -> vaCreateSurfaces 2f69
+STATIC_EDGE n150_media::probeVaDecode -> vaCreateContext 2fb8
+STATIC_EDGE n150_media::probeVaDecode -> vaDestroyContext 2fe5
+STATIC_EDGE n150_media::probeVaDecode -> vaDestroySurfaces 3023
+STATIC_EDGE n150_media::probeVaDecode -> vaDestroyConfig 2e65
+STATIC_COMPONENT_EDGES n150-va-worker.so 24
+COMPONENT_EDGES=PASS STATIC_ONLY LIVE_INCLUSION_UNTESTED HARDWARE_UNTESTED

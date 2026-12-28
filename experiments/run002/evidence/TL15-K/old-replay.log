@@ -1,0 +1,5 @@
+PASS original TL15 experiment on the exact pre-integration inputs
+local/replay-player.sh: line 60:    66 Aborted                 "$@" > rejection.log 2>&1
+PASS original header rejected by queueTimeTests
+PASS original header rejected by queueHorizonTests
+PASS old artifact reproduces both failures

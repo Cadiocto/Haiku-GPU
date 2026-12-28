@@ -1,0 +1,22 @@
+NATIVE_COMPONENTS=PASS
+NATIVE_MEDIA_LINK=PASS
+TARGET_PROGRAMS_EXECUTED=0
+IMAGE=EXCLUDED
+HARDWARE=UNTESTED
+Verified libn150_components.a (96704 bytes)
+Verified libasdrawing.a (313236 bytes)
+Verified n150_render (16227 bytes)
+Verified n150_buffer_lab (16867 bytes)
+Verified n150-render-client (14475 bytes)
+Verified n150-buffer-lab-smoke (16747 bytes)
+Verified n150-surface-check (65051 bytes)
+Verified app_server (2317056 bytes)
+intel/libva=217da1c28336d6a7e9c0c4cb8f1c303968a675f1
+FFmpeg/FFmpeg=a44ab44236a99ae26594fb3e14fe0c956210673d
+libva.so.2 definitions vaGetDisplayRenkuN150 vaInitialize vaSyncSurface imports NEEDED libroot.so libgcc_s.so.1
+n150-va-core-smoke definitions main imports vaGetDisplayRenkuN150 NEEDED libva.so.2 libroot.so libgcc_s.so.1
+libavutil.so definitions av_hwdevice_ctx_create av_hwframe_transfer_data imports vaGetDisplayRenkuN150 NEEDED libva.so.2 libroot.so
+libavcodec.so definitions avcodec_receive_frame avcodec_send_packet ff_av1_framerate ff_h264_vaapi_hwaccel ff_hevc_vaapi_hwaccel ff_vp9_vaapi_hwaccel ff_av1_vaapi_hwaccel imports vaBeginPicture vaRenderPicture vaEndPicture NEEDED libavutil.so.58 libva.so.2 libroot.so
+n150-va-worker.so definitions n150_va_attach n150_va_frame n150_va_configure n150_va_release_probe n150_va_advance n150_va_seek n150_va_pause n150_va_present n150_va_close imports avcodec_is_open av_rescale vaCreateSurfaces vaCreateContext vaDestroyContext vaDestroySurfaces vaSyncSurface2 av_hwframe_transfer_data av_buffer_create NEEDED libavcodec.so.60 libavutil.so.58 libva.so.2 libstdc++.so.6 libroot.so
+NATIVE_MEDIAPLAYER_LINK=PASS TARGET_EXECUTION=0 AUDIO_VIDEO_TIMING=UNTESTED
+NATIVE_MEDIA_LINK=PASS TARGET_EXECUTION=0 HARDWARE_DECODE=UNTESTED

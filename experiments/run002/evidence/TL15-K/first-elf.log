@@ -1,0 +1,11 @@
+Traceback (most recent call last):
+  File "local/queue-elf.py", line 148, in <module>
+    check(opt.player,opt.baseline)
+  File "local/queue-elf.py", line 123, in check
+    inputs,block=extract(read(path))
+                 ^^^^^^^^^^^^^^^^^^^
+  File "local/queue-elf.py", line 78, in extract
+    require(op in ('mov','movabs','lea','sub','or','cmp','add'), (hex(pc),op,arg))
+  File "local/queue-elf.py", line 19, in require
+    raise ValueError(message)
+ValueError: ('0x709de', 'xchg', '%ax,%ax')

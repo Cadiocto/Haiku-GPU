@@ -1,0 +1,61 @@
+/workspace/scratch/c04f95f3e293/ci11/components.zip: OK
+/workspace/scratch/c04f95f3e293/original/components.zip: OK
+PASS component-identity
+PASS component-elf
+PASS component-edges
+TL15 STATIC REPLAY PASS (--components-only). NO GUEST EXECUTION. NO HARDWARE RESULT.
+PASS RCS staged host archive: 39-bit limit refusal, 34 high DMA contexts, 442 PPGTT walks, 34 stale roots rejected, 17x2 interrupted restores plus flush/drop/delete retries, no GPU
+PASS MediaPlayer queue horizon, 4 drops, 3 seek flushes, offline, 8/8 recycled once
+PASS queue horizon 28561 keys, 371293 starts, outputs stable on refusal
+PASS original TL15 experiment on the exact pre-integration inputs
+experiments/run002/evidence/TL15-K/replay-player.sh: line 60:   217 Aborted                 "$@" > rejection.log 2>&1
+PASS original header rejected by queueTimeTests
+PASS original header rejected by queueHorizonTests
+PASS old artifact reproduces both failures
+PASS original TL15 experiment on the exact pre-integration inputs
+experiments/run002/evidence/TL15-K/replay-player.sh: line 60:   299 Aborted                 "$@" > rejection.log 2>&1
+PASS original header rejected by queueTimeTests
+PASS original header rejected by queueHorizonTests
+PASS queue horizon 28561 keys, 371293 starts, outputs stable on refusal
+PASS: MediaPlayer early/on-time/late decisions, resampling bounds and offline mode
+NodeManager.cpp: OK
+NodeManager.h: OK
+PlaybackManager.cpp: OK
+video/VideoProducer.cpp: OK
+video/VideoConsumer.cpp: OK
+video/VideoConsumer.h: OK
+unable to start nodes: Unknown error -2
+PASS rebuild on audio format, video format and overlay changes, conversion without clock
+PASS shared group has no consumer requests, private copy after reconnect and failed sharing
+PASS MediaPlayer queue horizon, 4 drops, 3 seek flushes, offline, 8/8 recycled once
+PASS MediaPlayer extracted methods: audio startup, clock, retries, seek/stop, disconnect, leases, rejects
+NodeManager::_TearDownNodes() - error getting media roster: Unknown error -1
+PASS retired producer time excluded from frame conversion at 24/30/59.94/60 fps
+PASS producer missing clock before wait or before request, one end event after unlock
+PASS mixer reference counts, empty ports, setup failures, roster loss, reconnect and cleanup
+PASS: nv12 probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=2797 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software h264 profile=High 4:4:4 Predictive yuv420p nv12 96x64 frames=6
+PASS: nv12 probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=3291 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software hevc profile=Main yuv420p nv12 96x64 frames=6
+PASS: nv12 probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=1747 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software vp9 profile=Profile 0 yuv420p nv12 96x64 frames=6
+PASS: nv12 probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=2538 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software av1 profile=Main yuv420p nv12 96x64 frames=6
+PASS: p010le probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=4750 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software h264 profile=High 4:4:4 Predictive yuv420p10le p010le 96x64 frames=6
+PASS: p010le probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=3479 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software hevc profile=Main 10 yuv420p10le p010le 96x64 frames=6
+PASS: p010le probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=1974 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software vp9 profile=Profile 2 yuv420p10le p010le 96x64 frames=6
+PASS: p010le probed PTS with gap, BT.601/709 0/90/180/270, 48 CPU conversions wall_us=2462 (simulated clock, no display)
+PASS MediaPlayer methods, software video + PCM, modeled clock, frames=6 drops=0 skew_us p50=333 p95=1000
+PASS host software av1 profile=Main yuv420p10le p010le 96x64 frames=6
+PASS source replay using six restored RenkuOS files and the actual component header
+PASS TL15-K host, source and static native artifact checks. Hardware untested.

@@ -1,0 +1,3 @@
+PASS original TL15 experiment on the exact pre-integration inputs
+error: patch failed: src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp:557
+error: src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp: patch does not apply

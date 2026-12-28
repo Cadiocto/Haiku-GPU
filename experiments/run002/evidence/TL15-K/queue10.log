@@ -1,0 +1,5 @@
+ELF SHA256 3651e45f444d4b4716b7128d7aac92adfd595aa39783aef42089267700167ed3
+READ VideoConsumer::_QueueBuffer(BBuffer*, int) PTS, scheduling, event: %r15 -0xd0(%rbp) -0xc8(%rbp)
+BLOCK [('mov', '-0xd0(%rbp)', '%rsi'), ('mov', '-0xc8(%rbp)', '%rdx'), ('mov', '%rax', '%rcx'), ('mov', '%rsi', '%rax'), ('or', '%rdx', '%rax'), ('or', '%r15', '%rax'), ('or', '%rcx', '%rax'), ('js', '', ''), ('movabs', 9223372036854775807, '%rax'), ('sub', '%r15', '%rax'), ('cmp', '%rax', '%rdx'), ('jg', '', ''), ('sub', '%rdx', '%rax'), ('cmp', '%rax', '%rsi'), ('jge', '', ''), ('add', '%r15', '%rdx'), ('lea', (0, '%rdx', '%rsi'), '%r15'), ('mov', '%r15', '%rax'), ('sub', '%rcx', '%rax'), ('cmp', 8388607, '%rax'), ('jg', '', '')]
+STATIC queue decisions=28561 stale_admitted=1620 expected_baseline=True
+No target execution. Mode, ID and latency calls are preconditions here.
