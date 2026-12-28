@@ -19,3 +19,5 @@ if (( $# )); then
 fi
 "${cxx[@]}" "$t/file.cpp" -o "$w/file"
 "$w/file"
+"${cxx[@]}" "$t/vm.cpp" -o "$w/vm"
+"$w/vm"

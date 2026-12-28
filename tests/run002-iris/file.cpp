@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Kernel file logic with a memory-only provider. No GPU or command parsing.
 #include "NativeRcsFile.h"
+#include "NativeRcsIrisVm.h"
 #include <cassert>
 #include <cstdio>
 #include <sys/wait.h>
@@ -21,12 +22,23 @@ bool identify(void*,Device& d) {
 }
 Hardware fixture{19200000,6,{0xfff,0xfff},true};
 bool hardware(void*,Hardware& h) { h=fixture; return true; }
+alignas(4096) uint64_t pageTables[4096],privateInput[512],privateOutput[1024];
+constexpr DmaRange denied{0,0x100000};
+RcsIrisPool snapshots{{pageTables,{0x100000,sizeof(pageTables)}},
+	{privateInput,{0x200000,sizeof(privateInput)}},
+	{privateOutput,{0x300000,sizeof(privateOutput)}},&denied,1,3};
+NativeRcsIrisVm renderSpace;
 Event submit(void*,const Job& job,Ticket& out) {
 	assert(job.generation==7 && job.sequence==submitted+1 && job.count==2);
 	assert(job.context && job.vm && job.objects[1].writable && !job.objects[0].writable);
 	assert(job.objects[0].bytes==4096 && job.objects[1].bytes==8192);
 	assert(*static_cast<const uint32_t*>(job.objects[0].storage)==0x12345678);
+	assert(renderSpace.snapshot(job,snapshots) && renderSpace.intact());
+	assert(renderSpace.input(job.objects[0].gpuVa,job.bytes)==privateInput);
+	assert(renderSpace.writable(job.objects[1].gpuVa,job.objects[1].bytes));
+	assert(renderSpace.image()->objects[1].storage!=job.objects[1].storage);
 	out={job.generation,job.sequence,++submitted};
+	assert(renderSpace.bind(out));
 	complete=false;
 	return Event::Queued;
 }
@@ -37,7 +49,14 @@ Event observe(void*,const Ticket& in,int64_t until,Ticket& out) {
 	if (until>0) now+=50;
 	if (!complete && !(finishOnWait && until==INT64_MAX)) return Event::Pending;
 	out=in;
-	if (stale) ++out.generation;
+	if (stale) {
+		++out.generation;
+		assert(!renderSpace.restore(out));
+	} else {
+		// Exercise the memory contract of the fixture, never a GPU fence.
+		privateOutput[0]=out.sequence;
+		assert(renderSpace.restore(out));
+	}
 	return Event::Completed;
 }
 RcsFileProvider provider{&current,ready,identify,hardware,submit,observe};
@@ -359,6 +378,7 @@ int main() {
 		assert(run(Wait,w)==B_OK && run(Query,receipt)==B_OK && receipt.completed==i);
 		assert(run(GemBusy,writeBusy)==B_OK && !writeBusy.flags);
 		assert(frames.accept(receipt));
+		assert(!renderSpace.image() && *static_cast<const uint64_t*>(areas[1])==i);
 	}
 	assert(frames.end() && frames.frames()==32);
 	SyncArray reset{uintptr_t(&fence.id),1,0};

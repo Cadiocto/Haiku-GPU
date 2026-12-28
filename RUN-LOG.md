@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-AB · Таблицы адресов заданий Iris
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh $I/libdrm/include/drm $T/iris-ref rc=0. 32 последовательных обработки снимков, проверки PTE, поколения, адресных диапазонов и билета выполнения. Нативное задание №125 52365861034 задержано на получении RenkuOS.
+
+База [b39f54d0](https://github.com/Cadiocto/Haiku-GPU/commit/b39f54d07bc37d26510899c0aa24b12b31b3c206), дерево `901f9d579537f28f1c56b36fd53abd1c15f0370b`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-AA · Сверка IDR и исправление старой поставки
 
 До исправления ошибка NativeRenderDriver.cpp:12 RenderMediaSession.h missing. После исправления ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-vcs-owner/check.sh, подготовка Live и host VLD rc=0. Команды для проверки пары syslog и ответа утилиты в media/libva/RENKU-VLD.md. №125 по-прежнему на этапе checkout.
