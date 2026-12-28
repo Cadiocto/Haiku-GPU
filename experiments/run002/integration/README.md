@@ -78,3 +78,24 @@ P010 cases also try to complete the same ticket from its observer.
 component build. The ELF audit checks calls to the RCS proof reader and
 desktop presenter. Only the Linux host runs the exercise. Neither library
 linkage nor the CPU oracle establishes an RCS hardware result.
+
+## TL15 isolated component checks
+
+Run `bash experiments/run002/integration/check-host.sh "$RENKU_SRC"`
+to include the patched MediaPlayer methods. This form accepts the six
+pinned source files checked by the player harness. The native workflow
+supplies the complete checkout and records these results in SURFACE_HOST.
+The no-argument command keeps the CPU graphics checks available offline.
+
+* GuardedDesktopCheck disallows reads of clean rows and the cursor band
+  during partial 90° and 270° updates. It compares all panel pixels and
+  margins with an independent CPU composition, including the frame that
+  restores the cursor area. Both scalar and SIMD builds run on Linux.
+* RcsLifecycleCheck links the staged archive to simulated OS services. It
+  walks the page tables from the context registers and checks retry after
+  interrupted restores of each of the 17 GGTT slots. Pixel completion is
+  synthetic. These addresses never reach a device.
+* MediaPlayer tests use the patched source methods and modeled clocks.
+  The subsequent cross build links the actual application separately.
+  Run `bash experiments/run002/media/test-player.sh "$RENKU_SRC"` locally
+  to add FFmpeg software streams and PCM.

@@ -1,0 +1,11 @@
+Host check on staged app_server sources
+g++ (Debian 14.2.0-19) 14.2.0
+sanitizer=undefined mode=default
+PASS TL15 CPU desktop 4 guarded cases, 90/270, clipped fill, overlapping Copy/blend, cancel/retry, disjoint/union damage and cursor-only restoration
+sanitizer=undefined mode=scalar
+PASS TL15 CPU desktop 4 guarded cases, 90/270, clipped fill, overlapping Copy/blend, cancel/retry, disjoint/union damage and cursor-only restoration
+sanitizer=address,undefined mode=default
+PASS TL15 CPU desktop 4 guarded cases, 90/270, clipped fill, overlapping Copy/blend, cancel/retry, disjoint/union damage and cursor-only restoration
+sanitizer=address,undefined mode=scalar
+PASS TL15 CPU desktop 4 guarded cases, 90/270, clipped fill, overlapping Copy/blend, cancel/retry, disjoint/union damage and cursor-only restoration
+PASS negative control in disposable staged copy: omitting cursor exclusion faults on a protected row (SIGSEGV)

@@ -1,0 +1,7 @@
+PASS RCS staged host archive: 39-bit limit refusal, 34 high DMA contexts, 442 PPGTT walks, 34 stale roots rejected, 17x2 interrupted restores plus flush/drop/delete retries, no GPU
+tmp/controls.sh: line 19:    40 Aborted                 "$work/check" > "$work/log" 2>&1
+check: RcsLifecycleCheck.cpp:137: void {anonymous}::cycle(unsigned int, n150_copy::PinnedRcsMemory&, n150_copy::NativeRcsGgtt&): Assertion `root==device(0) && regs[9]==ring.offset && regs[7]==24' failed.
+PASS caught simulated regression in rcs/RcsContext.cpp rc=134
+tmp/controls.sh: line 19:    59 Aborted                 "$work/check" > "$work/log" 2>&1
+check: RcsLifecycleCheck.cpp:183: void {anonymous}::cycle(unsigned int, n150_copy::PinnedRcsMemory&, n150_copy::NativeRcsGgtt&): Assertion `memory.clear()==B_BUSY && !held && pinned && drops==2 && deletes==1' failed.
+PASS caught simulated regression in PinnedRcsMemory.cpp rc=134

@@ -1,0 +1,3 @@
+PASS host kernel interfaces: 11 objects, OS mocks
+rcs-lifecycle: RcsLifecycleCheck.cpp:119: void {anonymous}::cycle(unsigned int, n150_copy::PinnedRcsMemory&, n150_copy::NativeRcsGgtt&): Assertion `memory.stage(owner,policy,pat,variant,seq,nonce)==B_OK && maps==total' failed.
+local-test.sh: line 38:    55 Aborted                 "$work/rcs-lifecycle"

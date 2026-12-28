@@ -22,6 +22,6 @@ run_host() {
 run_host TL12_RETURN_EXTRA python3 -B "$here/return-matrix.py" --fixed
 run_host MODULE_REFS python3 -B "$here/check-profile-refs.py" . \
 	"$os/src/system/kernel/module.cpp" "$os/headers/os/drivers/module.h"
-run_host SURFACE_HOST bash "$here/check-host.sh"
+run_host SURFACE_HOST bash "$here/check-host.sh" "$os"
 run_host FULL_HOST bash experiments/run002/run-host-tests.sh
 (cd "$out" && sha256sum TL12_RETURN_EXTRA.log MODULE_REFS.log SURFACE_HOST.log FULL_HOST.log HOST.txt > HOST.sha256)
