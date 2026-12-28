@@ -1,0 +1,20 @@
+PASS render media discovery BCS_ONLY codecs=0 vcs_submit=0 malformed=32 team closed copyin copyout ready cold quarantine backend_error
+PASS Gen12 VLD shape, 9 profile/depth cases x 17 scenarios = 153, libva synthetic dispatch, hardware=0
+HOST_SYNTHETIC_VA=PASS streams=7 dispatch=112 displayed_in_memory=105 injected_late=7 returned=124/124 reuse=69 cpu_us=19440 PHYSICAL_DISPLAY=UNTESTED VCS=UNTESTED
+usage: verify-media.py [-h] [--player] [--vld] folder
+  --vld       require the native N150 VLD transport DSO
+     9: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND ioctl@GLIBC_2.2.5 (3)
+    14: 0000000000003bd0  1486 FUNC    GLOBAL DEFAULT   12 __vaDriverInit_1_22
+    74: 0000000000003bd0  1486 FUNC    GLOBAL DEFAULT   12 __vaDriverInit_1_22
+    75: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND ioctl@GLIBC_2.2.5
+PASS FFmpeg a44ab44236a99ae26594fb3e14fe0c956210673d configure + hwcontext_vaapi.c patch
+PASS libva 217da1c28336d6a7e9c0c4cb8f1c303968a675f1 native loader patch
+VLD 112
+slice_bytes 57459
+direct 112
+displayed 105
+injected_late 7
+reuse 69
+host_cpu_us 17896
+bound_targets 124
+HOST_VLD_MOCK_IOCTL=PASS hardware=NOT_RUN YUV_source=synthetic

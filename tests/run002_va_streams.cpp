@@ -20,6 +20,10 @@ using namespace n150_media;
 using Timer=std::chrono::steady_clock;
 constexpr unsigned w=128,h=80,frames=16;
 
+#ifdef RUN002_VLD_TRANSPORT
+#include "run002_va_transport.inc"
+#endif
+
 struct Driver {
 	VADisplayContext display{};
 	VADriverContext driver{};
@@ -377,7 +381,11 @@ static void stream(char* path,const char* codec,bool ten)
 		profile=ten ? VAProfileVP9Profile2 : VAProfileVP9Profile0;
 		mask=RENKU_N150_CODEC_VP9;
 	} else { assert(!strcmp(codec,"av1")); profile=VAProfileAV1Profile0; mask=RENKU_N150_CODEC_AV1; }
+#ifdef RUN002_VLD_TRANSPORT
+	TransportDriver driver(profile,ten);
+#else
 	Driver driver(profile,ten);
+#endif
 	VaDecoder gate;
 	AVCodecDecoder decoder;
 	assert(decoder._ResetTempPacket() && decoder.source && decoder.fRawDecodedPicture);
@@ -472,7 +480,10 @@ static void stream(char* path,const char* codec,bool ten)
 	assert(cpuStart!=std::clock_t(-1) && cpuEnd>=cpuStart);
 	const double cpuUs=1.e6*(cpuEnd-cpuStart)/CLOCKS_PER_SEC;
 	assert(decoder.fRun002VideoPump.draining && driver.issued==frames && driver.reads==frames
-		&& driver.probes==1 && driver.waits==2*frames && driver.sliceBytes);
+		&& driver.waits==2*frames && driver.sliceBytes);
+#ifndef RUN002_VLD_TRANSPORT
+	assert(driver.probes==1);
+#endif
 	if (mask==RENKU_N150_CODEC_H264 || mask==RENKU_N150_CODEC_HEVC) assert(reordered);
 	assert(shown==frames-1 && dropped==1);
 	assert(n150_va_seek(&playback));
@@ -481,12 +492,17 @@ static void stream(char* path,const char* codec,bool ten)
 	assert(n150_va_release_probe(&gate)==VA_STATUS_SUCCESS);
 	av_frame_free(&held);
 	avcodec_free_context(&ctx);
-	assert(!driver.configs && !driver.context && driver.allocated==driver.freed
-		&& !driver.bufferCount && !driver.mapped && !driver.image);
+	assert(!driver.context && driver.allocated==driver.freed);
+#ifdef RUN002_VLD_TRANSPORT
+	constexpr auto label="renku_iHD mock_ioctl";
+#else
+	assert(!driver.configs && !driver.bufferCount && !driver.mapped && !driver.image);
+	constexpr auto label="synthetic VA";
+#endif
 	std::sort(elapsed,elapsed+frames);
-	printf("PASS synthetic VA %s %s VLD=%u slice_bytes=%u reorder_edges=%u displayed=%u "
+	printf("PASS %s %s %s VLD=%u slice_bytes=%u reorder_edges=%u displayed=%u "
 		"injected_late=%u surfaces=%u/%u reuse=%u worker_us_p50=%lld p95=%lld direct=%u "
-		"host_cpu_us=%.0f\n",codec,
+		"host_cpu_us=%.0f\n",label,codec,
 		ten ? "P010" : "NV12",driver.issued,driver.sliceBytes,reordered,shown,dropped,
 		driver.freed,driver.allocated,driver.reuse,(long long)elapsed[7],(long long)elapsed[15],
 		driver.reads,cpuUs);
@@ -568,7 +584,13 @@ int main(int argc,char** argv)
 {
 	assert(avutil_version()==LIBAVUTIL_VERSION_INT && avcodec_version()==LIBAVCODEC_VERSION_INT
 		&& avformat_version()==LIBAVFORMAT_VERSION_INT);
-	if (argc==1) { gateControls(); return 0; }
+	if (argc==1) {
+		gateControls();
+#ifdef RUN002_VLD_TRANSPORT
+		transportControls();
+#endif
+		return 0;
+	}
 	assert(argc==4);
 	packetCases();
 	stream(argv[1],argv[2],!strcmp(argv[3],"10"));

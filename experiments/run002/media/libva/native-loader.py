@@ -22,4 +22,8 @@ replace('    if (vaStatus != VA_STATUS_SUCCESS) {\n        /* Print and error ye
         /* Print and error yet continue, as per the above ordering note */''')
 replace('    if ((ctx->override_driver_name) || (driver_name_env && (geteuid() == getuid()))) {', '''    if (ctx->display_type != VA_DISPLAY_RENKU_N150
         && ((ctx->override_driver_name) || (driver_name_env && (geteuid() == getuid())))) {''')
+# Upstream has already dropped the DSO and the vtable on a failed
+# terminate. Close our owned fd as well and propagate the first error.
+replace("    if (VA_STATUS_SUCCESS == vaStatus)\n        pDisplayContext->vaDestroy(pDisplayContext);",
+        "    if (VA_STATUS_SUCCESS == vaStatus || old_ctx->display_type == VA_DISPLAY_RENKU_N150)\n        pDisplayContext->vaDestroy(pDisplayContext);")
 p.write_text(s)

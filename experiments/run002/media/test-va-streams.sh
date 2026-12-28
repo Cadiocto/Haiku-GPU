@@ -66,6 +66,13 @@ fi
 	"$here/../../../tests/run002_va_streams.cpp" "$here/../integration/NativeVaWorker.cpp" \
 	"${libs[@]}" -lm -pthread -ldl -o streams
 ./streams
+# Compile a test-only DSO. Only its ioctl symbol resolves to the model.
+"${CXX:-g++}" "${flags[@]}" -fPIC -shared -fno-exceptions -fno-rtti \
+	-I"$here/../render" "$here/libva/renku_iHD.cpp" -Wl,--wrap=ioctl -o renku_iHD_drv_video.so
+"${CXX:-g++}" "${flags[@]}" -DRUN002_VLD_TRANSPORT -I"$here/libva" -I"$here/../render" \
+	"$here/../../../tests/run002_va_streams.cpp" "$here/../integration/NativeVaWorker.cpp" \
+	-Wl,--export-dynamic-symbol=__wrap_ioctl ./renku_iHD_drv_video.so "${libs[@]}" -lm -pthread -ldl -o transport
+./transport
 ffmpeg -version | sed -n 1p
 for bits in 8 10; do
 	fmt=yuv420p
@@ -84,6 +91,7 @@ for bits in 8 10; do
 			-threads 1 -pix_fmt "$fmt" -color_range tv -colorspace bt709 \
 			-color_primaries bt709 -color_trc bt709 -fflags +bitexact clip.mkv
 		./streams clip.mkv "$codec" "$bits"
+		./transport clip.mkv "$codec" "$bits"
 		python3 -B "$here/verify-clip.py" clip.mkv "$codec" "$bits"
 	done
 done

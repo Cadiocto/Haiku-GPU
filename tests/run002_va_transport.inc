@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: MIT
+// Only the ioctl boundary is substituted. The VLD vtable, FFmpeg packet
+// generation, loader ABI and worker are the production implementations.
+#include "va_renku.h"
+#include "RenderMediaVld.h"
+#include <cstdarg>
+extern "C" VAStatus __vaDriverInit_1_22(VADriverContextP);
+struct TransportDriver {
+	VADisplayContext display{};
+	VADriverContext driver{};
+	VADriverVTable va{};
+	renku_va_transport state{};
+	bool ten,pending=false,context=false;
+	unsigned allocated=0,freed=0,issued=0,reads=0,waits=0,reuse=0,sliceBytes=0;
+	uint32_t profile;
+	struct Surface { unsigned id,tag,read; } targets[64]{};
+	Surface& surface(unsigned id)
+	{
+		for (auto& s:targets) if (s.id && s.id==id) return s;
+		abort();
+	}
+	static inline TransportDriver* endpoint;
+	TransportDriver(VAProfile p,bool high) : ten(high)
+	{
+		assert(!endpoint);
+		endpoint=this;
+		display.vadpy_magic=VA_DISPLAY_MAGIC;
+		display.pDriverContext=&driver;
+		driver.pDisplayContext=&display;
+		driver.vtable=&va;
+		driver.native_dpy=&state;
+		driver.display_type=VA_DISPLAY_RENKU_N150;
+		state.fd=78;
+		unsigned mask=0;
+		switch (p) {
+			case VAProfileH264High: profile=RENKU_AVC_HIGH; mask=1; break;
+			case VAProfileHEVCMain: profile=RENKU_HEVC_MAIN; mask=2; break;
+			case VAProfileHEVCMain10: profile=RENKU_HEVC_MAIN10; mask=2; break;
+			case VAProfileVP9Profile0: profile=RENKU_VP9_0; mask=4; break;
+			case VAProfileVP9Profile2: profile=RENKU_VP9_2; mask=4; break;
+			case VAProfileAV1Profile0: profile=ten ? RENKU_AV1_MAIN10 : RENKU_AV1_MAIN; mask=8; break;
+			default: abort();
+		}
+		state.caps={1,32,0x46d48086,0x80391e50,0,0,0,0};
+		assert(__vaDriverInit_1_22(&driver)==VA_STATUS_ERROR_INVALID_DISPLAY && !driver.pDriverData);
+		state.caps.capabilities=15;
+		state.caps.codecs=mask==1 ? 2 : 1;
+		assert(__vaDriverInit_1_22(&driver)==VA_STATUS_ERROR_INVALID_DISPLAY && !driver.pDriverData);
+		state.caps.codecs=mask;
+		assert(__vaDriverInit_1_22(&driver)==VA_STATUS_SUCCESS);
+	}
+	enum Fault { None, Late, LostSubmit, ShortRead, Failure } fault=None;
+	int transport(renku_vld_control& q)
+	{
+		auto& in=q.in;
+		auto& out=q.out;
+		assert(in.size==sizeof(q) && in.abi==RENKU_VLD_ABI && !in.reserved);
+		assert(in.owner==(in.op==RENKU_VLD_LIMITS ? 0u : 7u));
+		assert(in.context==(context ? 12u : 0u));
+		out.owner=7;
+		out.context=in.context;
+		out.target=in.target;
+		out.sequence=in.sequence;
+		out.result=RENKU_VLD_OK;
+		switch (in.op) {
+			case RENKU_VLD_LIMITS:
+				out.profiles=profile;
+				out.max_width=out.max_height=4096;
+				break;
+			case RENKU_VLD_BIND: {
+				assert(!context && in.width==w && in.height==h && in.count && in.count<=64
+					&& in.bytes==in.count*4 && in.profile==profile);
+				const auto* ids=reinterpret_cast<unsigned*>(in.address);
+				for (unsigned i=0;i<in.count;++i) targets[i]={ids[i],0,0};
+				allocated=in.count;
+				context=true;
+				out.context=12;
+				break;
+			}
+			case RENKU_VLD_SUBMIT: {
+				assert(context && in.profile==profile && in.sequence==issued+1 && in.count>=3);
+				auto& s=surface(in.target);
+				assert(s.tag==s.read);
+				reuse+=s.read!=0;
+				auto* parts=reinterpret_cast<renku_vld_part*>(in.address);
+				unsigned total=0;
+				for (unsigned i=0;i<in.count;++i) {
+					assert(parts[i].address && parts[i].bytes);
+					total+=parts[i].bytes;
+					if (parts[i].type==VASliceDataBufferType) sliceBytes+=parts[i].bytes;
+				}
+				assert(parts[0].type==VAPictureParameterBufferType && total==in.bytes);
+				s.tag=++issued;
+				if (fault==LostSubmit) return -1;
+				break;
+			}
+			case RENKU_VLD_WAIT:
+				assert(context && surface(in.target).tag==in.sequence);
+				++waits;
+				out.result=pending ? RENKU_VLD_PENDING : RENKU_VLD_VISIBLE;
+				if (fault==Late) --out.sequence;
+				if (fault==Failure) out.result=RENKU_VLD_RETIRED_ERROR;
+				break;
+			case RENKU_VLD_READ: {
+				auto& s=surface(in.target);
+				assert(context && !pending && s.tag==in.sequence && s.read!=s.tag);
+				s.read=s.tag;
+				auto* pixels=reinterpret_cast<uint8_t*>(in.address);
+				assert(in.bytes==w*h*3/2*(ten ? 2 : 1));
+				for (unsigned i=0;i<w*h*3/2;++i) {
+					uint8_t v=i>=w*h ? 128 : ((i%w+3*(i/w)+s.tag)%17<8 ? 235 : 16);
+					if (ten) { pixels[2*i]=0; pixels[2*i+1]=v; }
+					else pixels[i]=v;
+				}
+				out.bytes=in.bytes-(fault==ShortRead);
+				++reads;
+				break;
+			}
+			case RENKU_VLD_UNBIND:
+				assert(context);
+				context=false;
+				freed=allocated;
+				break;
+			default: abort();
+		}
+		return 0;
+	}
+	~TransportDriver()
+	{
+		assert(va.vaTerminate(&driver)==(fault==None ? VA_STATUS_SUCCESS : VA_STATUS_ERROR_OPERATION_FAILED));
+		endpoint=nullptr;
+	}
+};
+extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
+{
+	auto& d=*TransportDriver::endpoint;
+	assert(fd==d.state.fd);
+	va_list ap;
+	va_start(ap,op);
+	int status=0;
+	if (op==RENKU_N150_MEDIA_QUERY) {
+		auto* caps=va_arg(ap,renku_n150_media_caps*);
+		assert(va_arg(ap,size_t)==sizeof(*caps));
+		*caps=d.state.caps;
+	} else {
+		assert(op==RENKU_N150_MEDIA_VLD);
+		auto* q=va_arg(ap,renku_vld_control*);
+		assert(va_arg(ap,size_t)==sizeof(*q));
+		status=d.transport(*q);
+	}
+	va_end(ap);
+	return status;
+}
+
+static void transportControls()
+{
+	using D=TransportDriver;
+	for (auto fault:{D::None,D::Late,D::LostSubmit,D::ShortRead,D::Failure}) {
+		D d(VAProfileH264High,false);
+		auto* c=&d.driver;
+		auto& v=d.va;
+		VAConfigID config=0;
+		assert(v.vaCreateConfig(c,VAProfileVP9Profile0,VAEntrypointVLD,nullptr,0,&config)!=VA_STATUS_SUCCESS);
+		assert(!v.vaCreateConfig(c,VAProfileH264High,VAEntrypointVLD,nullptr,0,&config));
+		VASurfaceID id=0;
+		assert(v.vaCreateSurfaces(c,w,h,VA_RT_FORMAT_YUV420_10,1,&id)!=VA_STATUS_SUCCESS);
+		assert(!v.vaCreateSurfaces(c,w,h,VA_RT_FORMAT_YUV420,1,&id));
+		VAContextID ctx=0;
+		assert(v.vaCreateContext(c,config,w+1,h,VA_PROGRESSIVE,&id,1,&ctx)!=VA_STATUS_SUCCESS);
+		assert(!v.vaCreateContext(c,config,w,h,VA_PROGRESSIVE,&id,1,&ctx));
+		assert(ctx!=config && v.vaBeginPicture(c,config,id)!=VA_STATUS_SUCCESS);
+		assert(v.vaDestroySurfaces(c,&id,1)!=VA_STATUS_SUCCESS);
+		auto submit=[&](bool corrupt) {
+			VAPictureParameterBufferH264 p{};
+			p.CurrPic.picture_id=id;
+			p.picture_width_in_mbs_minus1=w/16-1;
+			p.picture_height_in_mbs_minus1=h/16-1;
+			VASliceParameterBufferH264 slice{};
+			slice.slice_data_size=corrupt ? 2 : 1;
+			uint8_t bitstream=0xab;
+			VABufferID b[3]{};
+			assert(!v.vaCreateBuffer(c,ctx,VAPictureParameterBufferType,sizeof(p),1,&p,&b[0]));
+			assert(!v.vaCreateBuffer(c,ctx,VASliceParameterBufferType,sizeof(slice),1,&slice,&b[1]));
+			assert(!v.vaCreateBuffer(c,ctx,VASliceDataBufferType,1,1,&bitstream,&b[2]));
+			slice.slice_data_size=0;
+			assert(!v.vaBeginPicture(c,ctx,id));
+			assert(!v.vaRenderPicture(c,ctx,b,3));
+			assert(v.vaDestroyBuffer(c,b[1])!=VA_STATUS_SUCCESS);
+			auto rc=v.vaEndPicture(c,ctx);
+			for (auto handle:b) assert(!v.vaDestroyBuffer(c,handle));
+			return rc;
+		};
+		assert(submit(true)!=VA_STATUS_SUCCESS && !d.issued);
+		d.fault=fault;
+		const auto rc=submit(false);
+		assert(d.issued==1 && ((rc==VA_STATUS_SUCCESS)==(fault!=D::LostSubmit)));
+		if (fault==D::LostSubmit || fault==D::Late || fault==D::Failure) {
+			assert(v.vaSyncSurface(c,id)!=VA_STATUS_SUCCESS);
+			assert(v.vaBeginPicture(c,ctx,id)!=VA_STATUS_SUCCESS && d.issued==1);
+			continue;
+		}
+		VAImageFormat fmt{};
+		fmt.fourcc=VA_FOURCC_NV12;
+		VAImage im{};
+		assert(!v.vaCreateImage(c,&fmt,w,h,&im));
+		assert(v.vaGetImage(c,id,0,0,w,h,im.image_id)!=VA_STATUS_SUCCESS);
+		assert(!d.reads && !v.vaSyncSurface(c,id));
+		const auto result=v.vaGetImage(c,id,0,0,w,h,im.image_id);
+		assert((result==VA_STATUS_SUCCESS)==(fault==D::None));
+		void* ptr=nullptr;
+		if (fault==D::ShortRead) {
+			assert(v.vaMapBuffer(c,im.buf,&ptr)!=VA_STATUS_SUCCESS && !ptr);
+			continue;
+		}
+		assert(!v.vaMapBuffer(c,im.buf,&ptr) && ptr);
+		assert(v.vaDestroyImage(c,im.image_id)!=VA_STATUS_SUCCESS);
+		assert(!v.vaUnmapBuffer(c,im.buf));
+		assert(!v.vaDestroyImage(c,im.image_id));
+		assert(!v.vaDestroyContext(c,ctx));
+		assert(!v.vaDestroySurfaces(c,&id,1));
+		assert(!v.vaDestroyConfig(c,config));
+	}
+	puts("PASS renku_iHD controls: BCS-only, mask, geometry, target, oversized slice, busy, stale, lost submit, short read, retired error. VCS=NOT_RUN");
+}

@@ -11,7 +11,7 @@ patched FFmpeg checkout, already built RenkuOS tree, Haiku target GCC, and
 an output directory. With `--link` in argument five, also link the small
 experimental libavutil/libavcodec pair, separate from the installed FFmpeg.
 
-The native path accepts an explicitly configured /dev/gpu/intel_extreme/
+The native path accepts an explicitly configured `/dev/misc/n150_render`
 render endpoint only and checks the live versioned native VM/context/decode
 interface before creating a VADisplay. The CPU-only buffer lab deliberately
 cannot pass it. The native loader will not substitute Linux iHD via
@@ -20,7 +20,7 @@ keep their original behavior. The FFmpeg pair has H.264, HEVC, VP9, AV1
 decode-side VAAPI code enabled; it is not a full FFmpeg distribution and must
 not replace the system library or be used as evidence of engine execution.
 
-Remaining dependency: the iHD port needs actual compatible KMD allocation,
+The [private VLD adapter](../libva/renku_iHD.cpp) requires kernel allocation,
 mapping, cache, contexts, exec/retirement and media-engine support. Intel's
 [media-driver documentation](https://github.com/intel/media-driver/blob/master/README.md)
 specifies libva, libdrm and GmmLib for the upstream stack. Native RENKU transport

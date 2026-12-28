@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL17-O · Транспорт VLD и исправления FFmpeg и libva
+
+Пользовательская DSO renku_iHD получает отдельные запросы BIND, SUBMIT, WAIT, READ и UNBIND. Исправлены имя устройства FFmpeg и возврат дескриптора при ошибке завершения. Прогон Linux с FFmpeg 7.1.6 и UBSan прошёл, rc=0.
+
+[Протокол](experiments/run002/evidence/TL17-O/README.md) · База b05004836ca00101b0f0e229446865bf76d9cfac · дерево 34c6bde91c5c26cc283e4bf0087b7fc48145a913. В работе [Live №118](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52307367994) на 35b4b2c7. Физического допуска нет.
+
 ## 2026-12-28 · RUN002 CP37-D TL17-N · RCS0, публикация ELSQ и подтверждение из HWSP
 
 bash experiments/run002/evidence/TL17-N/check-local.sh и bash experiments/run002/integration/check-host.sh на Linux GCC 14.2 прошли, rc=0. В 11 объектах проверены также submit, observe и detach. Проверка интерфейса __HAIKU__ закрывает передачу синтетического завершения.
