@@ -596,7 +596,7 @@ bool NativeTranslatedDma::seal()
 		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_SCANOUT_REVALIDATION,B_NOT_ALLOWED),false;
 	if (!matchPrior()) return false;
 	const status_t prepared=fImage.prepare(fPending.maps,fPending.count,fHostBits,fDomain,
-		fOriginalRoot,fPrior,fRegisters.selectedWalk());
+		fOriginalRoot,fPrior,fRegisters.selectedWalk(),fHostDenied,fHostCount);
 	if (prepared!=B_OK)
 		return latchFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_TABLE_IMAGE_PREPARE,prepared),false;
 	if (!syncPinnedVtdTables(fImage.fCpu,fImage.fPages))
@@ -722,6 +722,10 @@ bool NativeTranslatedDma::drop()
 		return false;
 	}
 	if (fImage.discard()!=B_OK) return false;
+#ifdef N150_DESKTOP_SESSION
+	// Nothing can be unpinned before confirmed VT-d restore and image deletion.
+	if (fFrames.close()!=B_OK) return false;
+#endif
 	fAttached=false;
 	return true;
 }
@@ -845,6 +849,13 @@ DmaOwner NativeTranslatedDma::callbacks()
 		},[](void* c){return static_cast<NativeTranslatedDma*>(c)->seal();},
 		[](void* c,uint64_t pa,uint64_t& va,bool writable){
 			return static_cast<NativeTranslatedDma*>(c)->map(pa,va,writable);
-		}};
+		}
+#ifdef N150_DESKTOP_SESSION
+		,[](void* c,PinnedCopyMemory& m,unsigned pat) {
+			auto& route=*static_cast<NativeTranslatedDma*>(c);
+			return route.fFrames.extend(route,m,pat);
+		}
+#endif
+	};
 }
 }

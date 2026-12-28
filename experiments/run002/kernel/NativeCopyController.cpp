@@ -5,6 +5,9 @@
 #include "NativeCache.h"
 #include "NativeCachePolicy.h"
 
+#ifdef N150_DESKTOP_SESSION
+#include "DesktopFrames.h"
+#endif
 namespace n150_copy {
 NativeCopyController::NativeCopyController(DmaSession dma,NativeGpuMmio& mmio,NativeCachePolicy& cache,
 	KernelBcsContextProfile profile,NativeCopyAuthority authority)
@@ -69,6 +72,21 @@ JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 					&& syncPinnedCpuPages(mem.privatePages+kCopyScratchPage,1+kBacking/kGpuPage)
 					&& syncPinnedCpuPages(mem.privatePages+kDestinationPage,kBacking/kGpuPage);
 			if (!ok || !dma.stillUsable(dma.cookie)) return false;
+#ifdef N150_DESKTOP_SESSION
+			if (mem.frameJob) {
+				if (!mem.frames) return false;
+				const auto& p=mem.frames->pool;
+				// Keep the checked cache operation bounded to 128 pages per call.
+				const auto sync=[](const FrameSpan& span) {
+					const auto pages=unsigned(span.device.bytes/kGpuPage);
+					for (unsigned i=0;i<pages;i+=128)
+						if (!syncPinnedVtdTables(span.cpu+512*i,pages-i<128 ? pages-i:128)) return false;
+					return true;
+				};
+				if (!sync(p.tables) || !sync(p.source) || !sync(p.destination)
+					|| !dma.stillUsable(dma.cookie)) return false;
+			}
+#endif
 			if (!beforeGpu && owner.fMmio.fLegacy.epoch) {
 				const auto* h=reinterpret_cast<const volatile uint32_t*>(mem.global[1].cpu);
 				owner.fMmio.fCsbSamples.tail=h[kCsbTailOffset/4]&0xffff;

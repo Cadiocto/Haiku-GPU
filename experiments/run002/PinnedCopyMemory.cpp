@@ -3,6 +3,9 @@
 #include <string.h>
 #include "MapPinnedPages.h"
 
+#ifdef N150_DESKTOP_SESSION
+#include "DesktopFrames.h"
+#endif
 namespace n150_copy {
 static int32_t freeCopy(PinnedCopyMemory& memory)
 {
@@ -13,6 +16,10 @@ static int32_t freeCopy(PinnedCopyMemory& memory)
 			return B_BUSY;
 		memory.owner = {};
 	}
+#ifdef N150_DESKTOP_SESSION
+	memory.frames=nullptr;
+	memory.frameJob=false;
+#endif
 	memory.mapped = 0;
 	memory.root = 0;
 	for (auto& page : memory.global) page = {};
@@ -78,7 +85,11 @@ int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
 		const auto result = releaseUnpublishedCopy(memory);
 		return result != B_OK ? result : B_BAD_DATA;
 	};
-	if (!mapPinnedPages(cpu,total,owner,policy,addresses,[](unsigned index){
+	auto deferred=owner;
+#ifdef N150_DESKTOP_SESSION
+	if (owner.extend) deferred.seal=nullptr;
+#endif
+	if (!mapPinnedPages(cpu,total,deferred,policy,addresses,[](unsigned index){
 		// In the guarded BCS copy+color job both pages of the input
 		// surface are read-only to a translated requester.
 		return index<kSourcePage || index>=kSourcePage+kBacking/kGpuPage;
@@ -92,6 +103,12 @@ int32_t allocatePinnedCopy(PinnedCopyMemory& memory, DmaOwner owner,
 	}
 	if (!buildPrivatePpgtt(pages,pat,policy.device.ranges,policy.device.count)) return fail("private_ppgtt");
 	memory.root = pages[0].dma;
+#ifdef N150_DESKTOP_SESSION
+	// A single activation covers both the command pages and the two
+	// frames. No extension of a published root, even before first LOAD.
+	if (owner.extend && (!owner.seal || !includeGlobal || !owner.extend(owner.cookie,memory,pat)
+		|| !memory.frames || !owner.seal(owner.cookie))) return fail("frame_union");
+#endif
 	return B_OK;
 }
 bool stagePinnedCopy(PinnedCopyMemory& memory, uint32_t nonce, Pattern pattern)
@@ -250,6 +267,10 @@ bool stagedCopyIntact(const PinnedCopyMemory& memory)
 {
 	if (!memory.cpu || !memory.root || memory.mapped<kPageCount || !memory.stagedNonce)
 		return false;
+#ifdef N150_DESKTOP_SESSION
+	if (memory.frameJob) return memory.frames && memory.frames->match(true)
+		&& scratchIntact(static_cast<const uint8_t*>(memory.cpu));
+#endif
 	const auto* bytes=static_cast<const uint8_t*>(memory.cpu);
 	const auto* destination=bytes+kDestinationPage*kGpuPage;
 	if (!scratchIntact(bytes)
@@ -265,8 +286,22 @@ bool stagedCopyIntact(const PinnedCopyMemory& memory)
 	return true;
 }
 
+#ifdef N150_DESKTOP_SESSION
+static Check frameResult(const PinnedCopyMemory& m,const Completion& c)
+{
+	if (!m.frames || !m.stagedNonce || !c.retired || !c.cpuVisible || !c.expectedSequence
+		|| c.expectedSequence!=c.sequence || c.nonce!=m.stagedNonce || c.complement!=~c.nonce)
+		return {Result::NoCompletion,0,0};
+	if (!scratchIntact(static_cast<const uint8_t*>(m.cpu))) return {Result::GuardChanged,1,0};
+	return m.frames->match(false) ? Check{Result::Passed,0,kFrameBytes,Result::Passed}
+		: Check{Result::WrongDestination,1,0};
+}
+#endif
 Check checkPinnedBlt(const PinnedCopyMemory& memory,const Completion& c)
 {
+#ifdef N150_DESKTOP_SESSION
+	if (memory.frameJob) return frameResult(memory,c);
+#endif
 	if (!memory.cpu || !memory.root || memory.mapped<kPageCount
 		|| !memory.stagedNonce || !memory.hasBlt || !validStaged(memory))
 		return {Result::BadInput,0,kBacking};

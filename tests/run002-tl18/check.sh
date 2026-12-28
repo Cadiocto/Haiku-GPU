@@ -40,9 +40,9 @@ cxx+=(-fPIC -fvisibility=hidden -DTL_PANEL_BRIDGE -DN150_DESKTOP_SESSION -I"$run
 "${cxx[@]}" -Dcreate_area=create_surface_area -Ddelete_area=delete_surface_area \
     -include "$m/driver.h" -c "$base/kernel/NativeRenderDriver.cpp" -o "$work/driver.o"
 sources=(
-    "$base/kernel/"{NativeTranslatedDma,NativeVtdImage,NativeIdentityBackend,NativeEnginePark,Platform46d4}.cpp
+    "$base/kernel/"{NativeFrameArena,NativeTranslatedDma,NativeVtdImage,NativeIdentityBackend,NativeEnginePark,Platform46d4}.cpp
     "$base/kernel/"{CandidateBootExercise,CandidateEngineOwner,NativeVtdOwner,NativeCopySession,NativeCopyController,NativeCopyStage,NativeGpuMmio,NativeForcewake,NativeEngineTopology,NativeCachePolicy,CandidateVendorProfile}.cpp
-    "$base/"{VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsContext,GgttReservation,BcsPollingBinding}.cpp
+    "$base/"{FrameRing,VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsContext,GgttReservation,BcsPollingBinding}.cpp
 )
 "${cxx[@]}" "$work/model.cpp" "$work/client.cpp" "$base/kernel/NativeRenderService.cpp" "${sources[@]}" \
     "$work"/{driver,dispatch}.o "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/test"

@@ -7,6 +7,10 @@ namespace n150_copy {
 // A separate, non-publishing RenkuOS kernel component. The DMA owner must
 // establish physical-to-device translation and retention; a PCI BAR, a CPU
 // physical address, or a software guess cannot authorize DMA.
+#ifdef N150_DESKTOP_SESSION
+struct PinnedCopyMemory;
+struct DesktopFrames;
+#endif
 struct DmaOwner {
 	void* cookie;
 	bool (*hold)(void*);
@@ -24,6 +28,9 @@ struct DmaOwner {
 	// command/PPGTT validation and bytewise source verification.
 	bool (*mapPinnedPageAccess)(void*,uint64_t physical,uint64_t& deviceAddress,
 		bool writable) = nullptr;
+#ifdef N150_DESKTOP_SESSION
+	bool (*extend)(void*,PinnedCopyMemory&,unsigned pat)=nullptr;
+#endif
 };
 // Host and bus addresses are not interchangeable under translation.
 struct AddressRestrictions {
@@ -66,6 +73,10 @@ struct PinnedCopyMemory {
 	uint64_t root = 0;
 	DmaPage global[kGlobalPages]{};
 	DmaPage privatePages[kPageCount]{};
+#ifdef N150_DESKTOP_SESSION
+	DesktopFrames* frames=nullptr;
+	bool frameJob=false;
+#endif
 	uint32_t stagedNonce = 0;
 	Pattern stagedPattern{};
 	BltRequest stagedBlt{};

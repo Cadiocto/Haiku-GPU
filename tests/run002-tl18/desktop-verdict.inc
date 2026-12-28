@@ -22,6 +22,7 @@
 	assert(c->diagnosticsV2(&proof)==B_OK);
 	assert(!proof.firstFailure && !proof.cleanupStatus && proof.v1.picture==3);
 	assert(proof.dmaTransition==N150_DMA_RESTORED && !f.active && f.released);
+	for (auto* p:frameMock::mem) assert(!p);
 	assert(!f.dataLive && !f.slLive && panelReturned() && ggttSet==7 && ggttClear==7);
 	puts("PASS Desktop model handoff canary=1 client=3 BLTs=18 returned=7 VT-d=restored");
 	return true;

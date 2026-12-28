@@ -6,6 +6,9 @@
 #include "NativeVtdImage.h"
 #include "PinnedCopyMemory.h"
 
+#ifdef N150_DESKTOP_SESSION
+#include "DesktopFrames.h"
+#endif
 namespace n150_copy {
 class NativeTranslatedDma;
 // Private, serialized transaction. All pointers refer to the same retained
@@ -40,8 +43,15 @@ public:
 	status_t close();
 private:
 	status_t pin(unsigned);
+	status_t build(const PinnedCopyMemory&,unsigned);
 	bool current() const;
-	bool combine(DmaRange);
+	bool combine(DmaRange,const PinnedCopyMemory&);
+#ifdef N150_DESKTOP_SESSION
+	friend class NativeTranslatedDma;
+	bool extend(NativeTranslatedDma&,PinnedCopyMemory&,unsigned);
+	area_id fShadow=-1;
+	DesktopFrames fDesktop{};
+#endif
 	FrameDomain fDomain{};
 	PinnedCopyMemory fCopy;
 	FrameRing fQueue;

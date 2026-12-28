@@ -60,3 +60,36 @@ s=splice(s,'#include "verdict.inc"','#include "desktop-verdict.inc"')
 s=splice(s,'#include "entry.inc"','#include "desktop-entry.inc"')
 (out/'model.cpp').write_text(s)
 (out/'desktop-entry.inc').write_text('static int runCases'+(m/'entry.inc').read_text().split('static int runCases',1)[1])
+s=splice(s,'namespace ctl15 {','#include "frame-memory.inc"\nnamespace ctl15 {')
+s=splice(s,'area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsigned)',
+         'area_id create_area(const char* label,void** out,unsigned,size_t n,unsigned lock,unsigned)')
+s=splice(s,'assert(lock==B_FULL_LOCK && f.power);','''assert(lock==B_FULL_LOCK && f.power);
+	if (!strcmp(label,"N150 detached frame") || !strcmp(label,"N150 CPU frame verification")) {
+		assert(!f.active && f.dataLive && !f.slLive);
+		return frameMock::make(out,n,strstr(label,"CPU")!=nullptr);
+	}''')
+s=splice(s,'status_t delete_area(area_id id)\n{','''status_t delete_area(area_id id)
+{
+	if (id>=60 && id<=63) {
+		auto& p=frameMock::mem[id-60];
+		assert(p && !f.active && !f.slLive && f.dataLive && ggttClear==ggttSet);
+		free(p);
+		p=nullptr;
+		return B_OK;
+	}''')
+s=splice(s,'assert(n==4096 && count==1);','''assert(n==4096 && count==1);
+	uint64_t pa=0;
+	if (frameMock::find(ptr,n,pa)<3) {
+		assert(!f.active && f.dataLive);
+		*out={pa,n};
+		return B_OK;
+	}''')
+s=splice(s,'assert(p==f.sl && f.slLive && pages==f.nTables);','''uint64_t pa=0;
+	if (frameMock::find(p,pages*4096,pa)<3) {
+		assert(pages && pages<=128 && f.active && f.slLive);
+		return true;
+	}
+	assert(p==f.sl && f.slLive && pages==f.nTables);''')
+s=splice(s,'if ((iova&4095) || iova<va || iova>=va+jobs*4096) return nullptr;', '''if ((iova&4095) || iova>=kVaLimit) return nullptr;
+		if (iova<va || iova>=va+jobs*4096) return frameMock::translate(f.leaf(iova),write);''')
+(out/'model.cpp').write_text(s)

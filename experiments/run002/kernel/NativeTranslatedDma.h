@@ -9,6 +9,9 @@
 #include "VtdMapPlan.h"
 #include "VtdRegisterLease.h"
 #include "VtdPredecessor.h"
+#ifdef N150_DESKTOP_SESSION
+#include "NativeFrameArena.h"
+#endif
 namespace n150_copy {
 // This capability is available only from a separately qualified boot
 // provider. No snapshot, probe, user input, or default may grant it.
@@ -109,6 +112,9 @@ private:
 	const IdentityBackend fScopeOps;
 	const NativeTranslatedHandoff fHandoff;
 	VtdRegisterLease fRegisters;
+#ifdef N150_DESKTOP_SESSION
+	NativeFrameArena fFrames;
+#endif
 	NativeVtdImage fImage;
 	VtdPredecessor* fPrior=nullptr;
 	uint64_t fOriginalRoot=0;

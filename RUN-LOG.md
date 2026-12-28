@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-D · единый домен кадров
+
+Linux x86_64. Устранена недостающая NativeFrameArena::extend. Единственное выделение малой области, отложенная активация в seal и освобождение через drop. Первый прогон упёрся в старую модель выделения памяти (код 134). Разделены память экрана и DMA. bash tests/run002-tl18/check.sh вернул 0 на 4 сессиях. ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-frame-native/check.sh вернул 0 на 30 сценариях. LeakSanitizer в этой среде недоступен. Контроль №122, probe122.py, вернул 0 с 12 отклонёнными вызовами. CI 52362122439, окно 52362122604.
+
+База [f650f7cc](https://github.com/Cadiocto/Haiku-GPU/commit/f650f7cc4dd1c38edaed92674e6ca3682cb5d789), дерево `a93687bccc871e58ef9186a55d2eb84f5b692aaa`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-C · повтор нативной сборки Iris
 
 Linux x86_64. bash tools/verify.sh и bash tools/start.sh вернули 0 (2444 файла, 2261 путь в снимке, восстановлены 27/27). tests/run002-tl18/check.sh на чистой базе 0, probe-frame-control.py 0 при 4 отказах ACQUIRE. Черновик до и после link-only дал 1, остался NativeFrameArena::extend. Проверка bash -n ci-iris-cross.sh и tests/run002-iris/check.sh вернула 0, отсутствие IrisReceipts.h отклонено с кодом 1. Исправлено сохранение журналов Meson и проверка зависимостей Haiku. Для пяти последних SHA проверены push-запуски. Последний №123 (52353550986) завершился ошибкой на 3fca18f4. Следом проверить новый job и его sysroot.

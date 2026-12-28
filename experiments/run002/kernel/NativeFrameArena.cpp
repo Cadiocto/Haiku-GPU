@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "NativeFrameArena.h"
 #include "VtdPredecessor.h"
+#ifdef N150_DESKTOP_SESSION
+#include "NativeTranslatedDma.h"
+#endif
 #include <string.h>
 
 namespace n150_copy {
@@ -46,7 +49,7 @@ status_t NativeFrameArena::pin(unsigned i)
 	}
 	return B_OK;
 }
-bool NativeFrameArena::combine(DmaRange grant)
+bool NativeFrameArena::combine(DmaRange grant,const PinnedCopyMemory& copy)
 {
 	const auto& p=*fDomain.pending;
 	const auto& kept=*fDomain.identity;
@@ -67,7 +70,7 @@ bool NativeFrameArena::combine(DmaRange grant)
 			|| intersectsDmaPage(m.physical,grant)) return false;
 		unsigned j=0;
 		for (;j<kPageCount+kGlobalPages;++j) {
-			const auto& page=j<kPageCount ? fCopy.privatePages[j]:fCopy.global[j-kPageCount];
+			const auto& page=j<kPageCount ? copy.privatePages[j]:copy.global[j-kPageCount];
 			if (page.dma==m.iova) break;
 		}
 		if (j==kPageCount+kGlobalPages || (seen&(1u<<j))) return false;
@@ -95,10 +98,27 @@ status_t NativeFrameArena::prepare(const FrameDomain& d,unsigned pat,RingInput i
 	// root below must cover the whole union, including all seven GGTT pages.
 	auto deferred=d.owner;
 	deferred.seal=nullptr;
+#ifdef N150_DESKTOP_SESSION
+	deferred.extend=nullptr; // detached inspection never enters the live path
+#endif
 	const auto first=allocatePinnedCopy(fCopy,deferred,pat,d.policy,true);
 	if (first!=B_OK) return first;
 	auto fail=[&](status_t rc) { return close()==B_OK ? rc:status_t(B_BUSY); };
+	const auto built=build(fCopy,pat);
+	if (built!=B_OK) return fail(built);
+	const auto& h=d.policy.host;
+	const auto& maps=fPlan.maps;
+	const auto rc=fImage.prepare(maps.maps,maps.count,39,d.domain,d.root,d.prior,d.walk,h.ranges,h.count);
+	if (rc!=B_OK) return fail(rc);
 	if (!current()) return fail(B_NOT_ALLOWED);
+	fReady=true;
+	out={1,pages,fCount,fPlan.tableCount,d.epoch,bytes};
+	return B_OK;
+}
+status_t NativeFrameArena::build(const PinnedCopyMemory& copy,unsigned pat)
+{
+	const auto& d=fDomain;
+	if (!current()) return B_NOT_ALLOWED;
 	const auto& h=d.policy.host;
 	const auto& v=d.policy.device;
 	DmaRange grant{};
@@ -109,25 +129,66 @@ status_t NativeFrameArena::prepare(const FrameDomain& d,unsigned pat,RingInput i
 		for (size_t j=0;j<v.count;++j) if (vtdOverlap(r,v.ranges[j])) clear=false;
 		if (clear) { grant=r; break; }
 	}
-	if (!grant.bytes) return fail(B_NO_MEMORY);
+	if (!grant.bytes) return B_NO_MEMORY;
 	for (unsigned i=0;i<3;++i) {
 		const auto rc=pin(i);
-		if (rc!=B_OK) return fail(rc);
-		if (!current()) return fail(B_NOT_ALLOWED);
+		if (rc!=B_OK) return rc;
+		if (!current()) return B_NOT_ALLOWED;
 	}
 	if (!planFrames(*d.identity,grant,fBuffers,h.ranges,unsigned(h.count),39,d.walk,pat,fPlan)
-		|| !combine(grant)) return fail(B_BAD_DATA);
+		|| !combine(grant,copy)) return B_BAD_DATA;
 	for (unsigned i=1;i<3;++i) memset(fBuffers[i].cpu,0,kFrameBytes);
 	const auto& maps=fPlan.maps;
 	const auto count=vtdSlTableCount(maps.maps,maps.count,39,d.walk);
-	if (!count || !current()) return fail(B_BAD_DATA);
-	const auto rc=fImage.prepare(maps.maps,maps.count,39,d.domain,d.root,d.prior,d.walk,h.ranges,h.count);
-	if (rc!=B_OK) return fail(rc);
-	if (!current()) return fail(B_NOT_ALLOWED);
-	fReady=true;
-	out={1,pages,fCount,uint32_t(count),d.epoch,grant.bytes};
+	if (!count || !current()) return B_BAD_DATA;
+	fPlan.tableCount=unsigned(count);
 	return B_OK;
 }
+#ifdef N150_DESKTOP_SESSION
+bool NativeFrameArena::extend(NativeTranslatedDma& route,PinnedCopyMemory& copy,unsigned pat)
+{
+	// The small lease has already been acquired. Its drop callback is the
+	// sole cleanup path, even if a later pin, validation or seal fails.
+	const auto e=route.epoch();
+	if (this!=&route.fFrames || fUsed || !e || !route.fAttached || !route.fPrior
+		|| route.fDomain<2 || route.fHostBits!=39 || pat>3 || !copy.cpu || !copy.root
+		|| copy.owner.cookie!=&route || copy.mapped!=kPageCount+kGlobalPages
+		|| copy.frames || copy.frameJob || route.fRegisters.state()!=VtdRegisterLease::Armed)
+		return false;
+	const auto valid=[](void* cookie,uint64_t epoch) {
+		auto& r=*static_cast<NativeTranslatedDma*>(cookie);
+		return r.fAttached && r.epoch()==epoch && r.workAllowed()
+			&& r.fRegisters.state()==VtdRegisterLease::Armed && r.verify(epoch)
+			&& r.fScope.scanoutStillHeld(epoch);
+	};
+	const auto policy=route.policy(e);
+	if (!validCopyMemoryPolicy(policy) || !vtdRange(route.fAperture,kVaLimit)
+		|| route.fPrior->count>VtdPredecessor::maximum) return false;
+	fUsed=true;
+	fDomain={e,route.fOriginalRoot,route.fDomain,route.fRegisters.selectedWalk(),
+		route.fAperture,&route.fPreserved,&route.fPending,route.fPrior,policy,copy.owner,valid};
+	const auto fail=[&](status_t rc) {
+		route.reportFailure(N150_FAIL_STAGE_DMA_TRANSITION,N150_FAIL_TABLE_IMAGE_PREPARE,rc);
+		return false;
+	};
+	const auto rc=build(copy,pat);
+	if (rc!=B_OK) return fail(rc);
+	void* shadow=nullptr;
+	fShadow=create_area("N150 CPU frame verification",&shadow,B_ANY_KERNEL_ADDRESS,
+		DesktopFrames::storage,B_FULL_LOCK,B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA);
+	if (fShadow<0) return fail(fShadow);
+	if (!shadow || (uintptr_t(shadow)&4095) || uintptr_t(shadow)>UINTPTR_MAX-DesktopFrames::storage)
+		return fail(B_BAD_DATA);
+	fDesktop={fPlan.pool,static_cast<uint8_t*>(shadow)};
+	memcpy(fDesktop.shadow+3*kFrameBytes,fPlan.pool.tables.cpu,kFrameTables*kGpuPage);
+	if (!current() || !route.matchPrior()) return fail(B_NOT_ALLOWED);
+	// The existing seal() builds the only VT-d image and rechecks the
+	// predecessor after it has synchronized the union. No activation here.
+	route.fPending=fPlan.maps;
+	copy.frames=&fDesktop;
+	return true;
+}
+#endif
 status_t NativeFrameArena::stage(uint64_t e,const FrameList& list,FrameKey& key,RingTails& tails)
 {
 	key={}; tails={};
@@ -153,6 +214,13 @@ status_t NativeFrameArena::close()
 {
 	if (fStaged) return B_BUSY;
 	fReady=false;
+#ifdef N150_DESKTOP_SESSION
+	if (fShadow>=0) {
+		if (delete_area(fShadow)!=B_OK) return B_BUSY;
+		fShadow=-1;
+		fDesktop={};
+	}
+#endif
 	if (fImage.discard()!=B_OK) return B_BUSY;
 	for (unsigned i=3;i>0;--i) {
 		auto& a=fAreas[i-1];
