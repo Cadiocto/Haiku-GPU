@@ -1,0 +1,299 @@
+diff --git a/src/servers/app/Compositor.cpp b/src/servers/app/Compositor.cpp
+--- a/src/servers/app/Compositor.cpp
++++ b/src/servers/app/Compositor.cpp
+@@ -7,2 +7,3 @@
+ #include "Compositor.h"
++#include "drawing/N150FrameSampler.h"
+
+@@ -206,8 +207,10 @@
+
+-	BAutolock _(fDamageLock);
+-	fDamage.Include(&damage);
+-	if (!fWakePending) {
+-		fWakePending = true;
+-		release_sem(fWakeSem);
+-	}
++	BAutolock _(fDamageLock);
++	if (fFirstDamage < 0)
++		fFirstDamage = system_time();
++	fDamage.Include(&damage);
++	if (!fWakePending) {
++		fWakePending = true;
++		release_sem(fWakeSem);
++	}
+ }
+@@ -272,18 +275,56 @@
+ {
+-	while (!fQuit) {
+-		status_t status = acquire_sem(fWakeSem);
+-		if (status == B_INTERRUPTED)
+-			continue;
+-		if (status != B_OK)
+-			break;
+-
+-		if (!fUsesRetrace) {
+-			_WaitForFrame();
+-
+-			bool wobbling = false;
+-			if (fDesktop->LockSingleWindow()) {
+-				wobbling = _StepWobbles();
+-				_CompositeDamage();
+-				fDesktop->UnlockSingleWindow();
+-			}
++	using Sampler = n150_render::FrameSampler;
++	Sampler sampler;
++	const auto sample = [&](bigtime_t queued, bigtime_t wake, bigtime_t before,
++		bigtime_t after, status_t status) {
++		const bigtime_t end = system_time();
++		display_mode mode{};
++		::HWInterface* interface = fDesktop->HWInterface();
++		interface->GetMode(&mode);
++		const auto& t = mode.timing;
++		Sampler::Report r{};
++		if (!sampler.record({t.pixel_clock, t.h_total, t.v_total, t.h_display,
++				t.v_display, (t.flags & B_TIMING_INTERLACED) != 0},
++				queued, wake, before, after, end,
++				status == B_OK ? Sampler::Wait::Retrace
++					: status == B_TIMED_OUT ? Sampler::Wait::Timeout
++					: Sampler::Wait::Other, r))
++			return;
++
++		// Totals for the compositor thread only. Compare successive samples.
++		thread_info info{};
++		const bigtime_t cpu = get_thread_info(find_thread(NULL), &info) == B_OK
++			? info.user_time + info.kernel_time : -1;
++		using U = unsigned long long;
++		debug_printf("app_server TL16 batches=120 return_us=%lld main_cpu_total_us=%lld "
++			"mode_us=%llu wake_to_return_us=%llu/%llu/%llu/%llu "
++			"damage_n=%u damage_to_return95_us=%llu gap95_us=%llu "
++			"work_us=%llu wait_us=%llu retrace=%u timeout=%u other=%u "
++			"over=%u long_gaps=%u\n",
++			(long long)end, (long long)cpu, U(r.interval), U(r.wake50),
++			U(r.wake95), U(r.wake99), U(r.wakeMax), r.damageCount, U(r.damage95),
++			U(r.gap95), U(r.work), U(r.wait), r.retrace, r.timeout, r.other,
++			r.over, r.gaps);
++		interface->ReportDesktopTraffic();
++	};
++	while (!fQuit) {
++		status_t status = acquire_sem(fWakeSem);
++		if (status == B_INTERRUPTED)
++			continue;
++		if (status != B_OK)
++			break;
++
++		const bigtime_t wake = system_time();
++		bigtime_t queued = -1;
++		if (!fUsesRetrace) {
++			const auto waited = _WaitForFrame();
++			const bigtime_t after = system_time();
++
++			bool wobbling = false;
++			if (fDesktop->LockSingleWindow()) {
++				wobbling = _StepWobbles();
++				_CompositeDamage(NULL, &queued);
++				fDesktop->UnlockSingleWindow();
++			}
++			sample(queued, wake, wake, after, waited);
+
+@@ -295,15 +336,18 @@
+
+-		// With a retrace, the frame is built first and only copied to the
+-		// screen in the vertical blank. Building it takes longer than the
+-		// blank lasts, so building it after the retrace left the top of the
+-		// screen to tear; the copy alone runs ahead of the scanout.
+-		BRegion present;
+-		bool wobbling = false;
+-		if (fDesktop->LockSingleWindow()) {
+-			wobbling = _StepWobbles();
+-			_CompositeDamage(&present);
+-			fDesktop->UnlockSingleWindow();
+-		}
+-		_WaitForFrame();
+-		_Present(present);
++		// With a retrace, the frame is built first and only copied to the
++		// screen in the vertical blank. Building it takes longer than the
++		// blank lasts, so building it after the retrace left the top of the
++		// screen to tear; the copy alone runs ahead of the scanout.
++		BRegion present;
++		bool wobbling = false;
++		if (fDesktop->LockSingleWindow()) {
++			wobbling = _StepWobbles();
++			_CompositeDamage(&present, &queued);
++			fDesktop->UnlockSingleWindow();
++		}
++		const bigtime_t before = system_time();
++		const auto waited = _WaitForFrame();
++		const bigtime_t after = system_time();
++		_Present(present);
++		sample(queued, wake, before, after, waited);
+
+@@ -320,3 +364,3 @@
+ */
+-void
++status_t
+ Compositor::_WaitForFrame()
+@@ -332,7 +376,8 @@
+
+-	if (!fUsesRetrace) {
+-		if (system_time() < fNextFrame)
+-			snooze_until(fNextFrame, B_SYSTEM_TIMEBASE);
+-		fNextFrame = system_time() + kFrameInterval;
+-	}
++	if (!fUsesRetrace) {
++		if (system_time() < fNextFrame)
++			snooze_until(fNextFrame, B_SYSTEM_TIMEBASE);
++		fNextFrame = system_time() + kFrameInterval;
++	}
++	return status;
+ }
+@@ -341,16 +386,19 @@
+ void
+-Compositor::_CompositeDamage(BRegion* present)
+-{
+-	BRegion damage;
+-	BRegion moved;
+-	uint32 frame;
+-	{
+-		BAutolock _(fDamageLock);
+-		damage = fDamage;
+-		fDamage.MakeEmpty();
+-		moved = fMoved;
+-		fMoved.MakeEmpty();
+-		fWakePending = false;
+-		frame = ++fFrame;
+-	}
++Compositor::_CompositeDamage(BRegion* present, bigtime_t* submitted)
++{
++	BRegion damage;
++	BRegion moved;
++	uint32 frame;
++	{
++		BAutolock _(fDamageLock);
++		if (submitted != NULL)
++			*submitted = fFirstDamage;
++		fFirstDamage = -1;
++		damage = fDamage;
++		fDamage.MakeEmpty();
++		moved = fMoved;
++		fMoved.MakeEmpty();
++		fWakePending = false;
++		frame = ++fFrame;
++	}
+
+diff --git a/src/servers/app/Compositor.h b/src/servers/app/Compositor.h
+--- a/src/servers/app/Compositor.h
++++ b/src/servers/app/Compositor.h
+@@ -127,10 +127,11 @@
+
+-	static	status_t			_ThreadEntry(void* data);
+-			void				_Run();
+-			void				_WaitForFrame();
+-			void				_CompositeDamage(BRegion* present = NULL);
+-			void				_Composite(const BRegion& damage,
+-									const BRegion& moved,
+-									BRegion* present = NULL);
+-			void				_Present(const BRegion& region);
++	static	status_t			_ThreadEntry(void* data);
++			void				_Run();
++			status_t			_WaitForFrame();
++			void				_CompositeDamage(BRegion* present = NULL,
++									bigtime_t* submitted = NULL);
++			void				_Composite(const BRegion& damage,
++									const BRegion& moved,
++									BRegion* present = NULL);
++			void				_Present(const BRegion& region);
+
+@@ -220,14 +221,15 @@
+
+-			BLocker				fDamageLock;
+-			BRegion				fDamage;
+-			// What changed because windows moved, appeared or went away
+-			BRegion				fMoved;
+-			uint32				fFrame;
+-			bool				fWakePending;
+-			sem_id				fWakeSem;
+-			thread_id			fThread;
+-			volatile bool		fQuit;
+-			bigtime_t			fNextFrame;
+-			bool				fUsesRetrace;
+-			bool				fReportedPacing;
++			BLocker				fDamageLock;
++			BRegion				fDamage;
++			bigtime_t			fFirstDamage = -1;
++			// What changed because windows moved, appeared or went away
++			BRegion				fMoved;
++			uint32				fFrame;
++			bool				fWakePending;
++			sem_id				fWakeSem;
++			thread_id			fThread;
++			volatile bool		fQuit;
++			bigtime_t			fNextFrame;
++			bool				fUsesRetrace;
++			bool				fReportedPacing;
+
+diff --git a/src/servers/app/drawing/HWInterface.h b/src/servers/app/drawing/HWInterface.h
+--- a/src/servers/app/drawing/HWInterface.h
++++ b/src/servers/app/drawing/HWInterface.h
+@@ -175,10 +175,13 @@
+
+-	// frame buffer access (you need to ReadLock!)
+-			RenderingBuffer*	DrawingBuffer() const;
+-	virtual	RenderingBuffer*	FrontBuffer() const = 0;
+-	virtual	RenderingBuffer*	BackBuffer() const = 0;
+-	virtual	bool				IsDoubleBuffered() const = 0;
+-	// Optional synchronous acceleration of the already clipped back buffer.
+-	virtual	bool				TryDesktopBlt(RenderingBuffer*, const BRect&,
+-									int32, int32, const rgb_color*) { return false; }
++	// Optional cumulative M2 counters captured under the desktop lock.
++	virtual	void				ReportDesktopTraffic() {}
++
++	// frame buffer access (you need to ReadLock!)
++			RenderingBuffer*	DrawingBuffer() const;
++	virtual	RenderingBuffer*	FrontBuffer() const = 0;
++	virtual	RenderingBuffer*	BackBuffer() const = 0;
++	virtual	bool				IsDoubleBuffered() const = 0;
++	// Optional synchronous acceleration of the already clipped back buffer.
++	virtual	bool				TryDesktopBlt(RenderingBuffer*, const BRect&,
++									int32, int32, const rgb_color*) { return false; }
+
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+@@ -80,6 +80,8 @@
+
+-	// cursor handling
+-	virtual	void				SetCursor(ServerCursor* cursor);
+-	virtual	void				SetCursorVisible(bool visible);
+-	virtual	void				MoveCursorTo(float x, float y);
++	// cursor handling
++	virtual	void				SetCursor(ServerCursor* cursor);
++	virtual	void				SetCursorVisible(bool visible);
++	virtual	void				MoveCursorTo(float x, float y);
++
++	virtual	void				ReportDesktopTraffic() override;
+
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+@@ -1650,2 +1650,21 @@
+
++void
++AccelerantHWInterface::ReportDesktopTraffic()
++{
++	if (!LockFloatingOverlays())
++		return;
++	const auto counts = fDesktopQueue.counts();
++	const auto traffic = fDesktopQueue.traffic();
++	UnlockFloatingOverlays();
++
++	using U = unsigned long long;
++	debug_printf("app_server TL16 queue_total ioctl=%llu blt=%llu "
++		"verified_px=%llu cpu_px=%llu failed=%llu "
++		"upload_B=%llu read_B=%llu reused_B=%llu\n",
++		U(traffic.controls), U(traffic.blits), U(counts.verifiedPixels),
++		U(counts.cpuPixels), U(counts.backendFailures),
++		U(traffic.upload), U(traffic.download), U(traffic.reused));
++}
++
++
+ static n150_render::Surface

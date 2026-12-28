@@ -42,7 +42,7 @@ bool tiledFill(uint8* bitmap,uint32 pitch,uint32 left,uint32 top,
 	// The BitmapDrawingEngine contract is all-or-nothing. Keep even a
 	// verified prefix off the bitmap if a later tile or close fails.
 	n150_render::TiledRenderer renderer;
-	if (!renderer.open()) return false;
+	if (!renderer.openReady()) return false;
 	const size_t row=size_t(width)*4,bytes=row*height;
 	auto* temporary=static_cast<uint8*>(malloc(bytes));
 	if (!temporary) return false;
@@ -105,10 +105,14 @@ n150_try_offscreen_solid_fill(void* bits,size_t bytes,uint32 width,uint32 height
 	query.operation=N150_RENDER_QUERY;
 	const uint32 required=N150_RENDER_CAP_SURFACES|N150_RENDER_CAP_FILL
 		|N150_RENDER_CAP_XRGB8888;
-	if(!control(fd,query) || (query.capabilities&required)!=required
-		|| (query.backendState!=N150_RENDER_BACKEND_NOT_STARTED
-			&& query.backendState!=N150_RENDER_BACKEND_READY))
+	if(!control(fd,query) || (query.capabilities&required)!=required)
 		goto done;
+	switch(query.backendState) {
+		case N150_RENDER_BACKEND_READY: break;
+		// A drawing request is never an ownership request.
+		case N150_RENDER_BACKEND_NOT_STARTED:
+		default: goto done;
+	}
 
 	{
 		n150_render_command allocate{};
@@ -197,7 +201,7 @@ n150_try_offscreen_copy(void* bits,size_t bytes,uint32 width,uint32 height,
 	const uint32 w=uint32(ex-sx+1),h=uint32(ey-sy+1),row=w*4;
 	const size_t size=size_t(row)*h; // <= the validated bitmap extent
 	n150_render::TiledRenderer renderer;
-	if (!renderer.open()) return false;
+	if (!renderer.openReady()) return false;
 	auto* result=static_cast<uint8*>(malloc(size));
 	if (!result) return false;
 	// No early writes even for an overlapping scroll. A failed operation

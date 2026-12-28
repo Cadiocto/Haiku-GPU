@@ -211,3 +211,46 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I"$base"/{render,app_server} 
 Tests include signed clipping, unequal pitches, overlapping scrolls, composition, readback faults, failed middle tiles and close, handle isolation between clients and teams, and stale handles after reopen. A full-size fill needs 1,140 verified model tiles. A subsequent copy reaches the existing 2,046-tag limit and finishes through counted CPU fallback. The damage tests compare both SIMD and scalar output against a pixel-by-pixel reference, including guard bytes, clipping, holes, deadline deferral and clock rollback.
 
 The private render-v1 handles persist, while CopyJob still creates per-request DMA storage. Repeated native submissions require a separately qualified long-lived owner. Native compilation, actual compositor activation, throughput against RC2 and physical verification remain distinct qualification steps.
+
+## TL16 · Persistent tile contents and compositor sampling
+
+The isolated app_server component uses render-v1 controls and consumes
+`READY` only. Both the single-surface bitmap shortcut and the tiled
+offscreen adapter leave owner startup to an explicit client. The desktop
+queue admits at most four readiness probes in the lifetime of an instance,
+spaced by at least one second. A later startup after this window requires
+a new queue. The original CPU hooks remain usable at all times. A terminal
+device error drops the private slots immediately.
+
+A single serialized fd owns two private 8 KiB handles. The source alternates
+between two local staging images. The destination retains its last complete
+readback while preparing the next poisoned input. An upload can omit an
+entire 4 KiB chunk only if every byte already matches the fully verified
+private image for that handle. The first upload is unconditional. No client
+pointer, surface address or mapping generation is a content cache key.
+Every BLT, destination poison change, whole output comparison and whole
+Copy source check remains mandatory. Damaged device contents or lost
+acknowledgements tear down the renderer before any further use. A fallback
+works from the remaining bitmap pixels in scroll order. The application
+bitmap is never exposed to DMA. The additional cache costs 16 KiB per
+opened renderer. Full upload remains selectable for differential testing.
+
+The independent component staging step applies `m2-compositor.patch`
+after the two drawing patches. The early diagnostic Live remains distinct.
+The sampler groups 120 returns from the actual compositor loop with one
+progressive mode timing. A zero interval means the clock or totals are
+missing, invalid or interlaced. Changes in timing reset the group. It
+measures existing waits without changing scheduling. The wait result
+is recorded separately for successful retrace, timeout and other results.
+Wake-to-return and oldest-damage-to-return measure software processing.
+A gap includes idle periods. A return can include a cancelled, empty or
+failed update. Hardware scanout, event-to-photon latency, torn frames and
+actual dropped frames require independent evidence.
+
+The TL16 queue line is cumulative for one desktop queue. Verified pixels
+require complete private readback. CPU pixels include work performed
+inside the renderer. Stock drawing, compositor bands and rotation are
+outside these counts. The renderer takes a snapshot under the overlay
+lock and releases the lock before printing. Main thread CPU utilization
+uses deltas of successive valid cumulative CPU times and return times.
+It excludes helpers. See the [replay and counter definitions](../../../tests/run002-m2-desktop/README-RU.md).

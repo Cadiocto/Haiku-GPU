@@ -1,0 +1,22 @@
+PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract
+PASS: BitmapDrawingEngine offscreen copy route and CPU fallback
+M2 case=4 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=3 ok=1 ioctl=0 backend=1 service=0
+M2 compared A+B+other, bytes=24576 verified=3
+PASS render-v1 model: commands=240 presented=41 cancelled=7 generations=4 written=2109832 published=9906331 physicalGPU=0
+PASS DrawingEngine + AccelerantHWInterface, 16 verified model BLTs, stale/incomplete frames held, 90/270 cursor hole, full-buffer comparison
+M2 close fd=0 free=0
+M2 ioctl=13869 upload=24666112 download=24739840 attempted=1783 failed=0
+M2 Linux wall ns, successes only, model, synchronous ioctl incl CPU device simulation. clock_pair_p50=20 cold=182595114 repeated=1782 p50=12824996 p95=17929154 p99=29120371 max=45403447
+M2 client=0 close=0 tick=70217
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=7132 loads=1783 published=1783 copy=1229 fill=554 pte=7/7 released=1 picture=1 dma=3
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+PASS M2 Linux model --desktop runs=1

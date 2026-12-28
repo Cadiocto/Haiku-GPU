@@ -1,0 +1,12 @@
+bf49e44f5833371aa630a9e5975d2b333d2a0a34 src/add-ons/kernel/generic/Jamfile
+7bfc17daae46da745223317f0d3bc2c31b6b0766 src/servers/app/Compositor.cpp
+23fa8f4904dff50cdb7d0f780e59332fd5e2c933 src/servers/app/Compositor.h
+8e7ca58fca1d8294d71733e21a624d47b77fc4eb src/servers/app/drawing/BitmapDrawingEngine.cpp
+32343893f650d7920f1e08150be7da3af40084b4 src/servers/app/drawing/BitmapDrawingEngine.h
+bbd3e0a845908d63d810c792ced35341f35fb1d3 src/servers/app/drawing/DrawingEngine.cpp
+4531069b6249858029c6a8d4e2efa44029882cfb src/servers/app/drawing/DrawingEngine.h
+332a440a128b96344c147a5477700746019747bc src/servers/app/drawing/HWInterface.cpp
+75e6a3d663da2528b99e2cfeebbb19243f50f172 src/servers/app/drawing/HWInterface.h
+8f2ef46aaaeb484d359b8b5fb5b54fcd923559e3 src/servers/app/drawing/Jamfile
+53fa2e0de065b0c2b3ba34a4c1866ba0a7fe540f src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+38b0f457afdfafd708bcf479d4150dcdac20eb45 src/servers/app/drawing/interface/local/AccelerantHWInterface.h

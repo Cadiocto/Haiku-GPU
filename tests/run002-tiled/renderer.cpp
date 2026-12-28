@@ -10,6 +10,9 @@
 #include <fcntl.h>
 #include <limits>
 #include <vector>
+#ifdef TL16_DESKTOP
+#include "../run002-m2-desktop/meter.h"
+#endif
 
 using namespace n150_render;
 void testDesktopDrawing(bool&,bool&,bool&,const unsigned&,const unsigned&,const unsigned&);
@@ -141,6 +144,9 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 	const size_t size=va_arg(args,size_t);
 	va_end(args);
 	if (unknownCopy) assert(c->operation==N150_RENDER_FREE);
+#ifdef TL16_DESKTOP
+	m2meter::Sample measurement(*c);
+#endif
 	const auto result=hooks->control(session,op,c,size);
 	if (result==B_OK && (loseCopyAck || (loseAt && attempts==loseAt))
 		&& c->operation==N150_RENDER_COPY) {
@@ -286,12 +292,37 @@ void clients()
 }
 }
 
+#ifdef TL16_DESKTOP
+#include "../run002-m2-desktop/faults.inc"
+#endif
+
 int main(int argc,char** argv)
 {
 	Fake fake;
 	g=&fake;
 	CopyJob job(platform());
 	g->job=&job;
+#ifdef TL16_DESKTOP
+	if (argc==2 && !strcmp(argv[1],"--m2-faults")) {
+		m2Faults();
+		return 0;
+	}
+	if (argc==4 && !strcmp(argv[1],"--m2-bench")) {
+		extern void m2Bench(const char*,const char*);
+		m2Bench(argv[2],argv[3]);
+		assert(g->writes==5*attempts && g->deletes==attempts && attempts==m2meter::total.blits);
+		clean();
+		return 0;
+	}
+	if (argc==2 && !strcmp(argv[1],"--m2-desktop")) {
+		extern void m2_run_desktop();
+		m2_run_desktop();
+		assert(g->writes==5*attempts && g->deletes==attempts);
+		clean();
+		printf("PASS tiled model LOADs=%u\n",attempts);
+		return 0;
+	}
+#endif
 	if (argc==2 && !strcmp(argv[1],"--rotated-scroll")) {
 		testRotatedScroll(loseCopyAck,unknownCopy,attempts);
 		clean();

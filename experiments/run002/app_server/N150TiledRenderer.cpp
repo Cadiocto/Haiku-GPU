@@ -63,11 +63,19 @@ bool Surface::valid() const
 // The caller's bitmap is never DMA mapped. Only verified readback is copied
 // to it, and every failed tile is completed via an explicitly counted CPU path.
 struct TiledRenderer::Device {
+	Device(Traffic& stats,Upload policy):traffic(stats),reuse(policy==Upload::Reuse) {}
+	Traffic& traffic;
+	const bool reuse;
 	int fd=-1;
 	uint64_t src=0,dst=0;
 	bool usable=false;
 	n150_render_command command;
-	uint8_t source[kBytes],result[kBytes],expected[kBytes];
+	// The two shadows describe exactly the private handles on this fd.
+	// Keep the previous source image while packing the next one. result
+	// retains the last complete destination readback until the next READ.
+	uint8_t inputs[2][kBytes],result[kBytes],expected[kBytes],poison[kBytes];
+	unsigned next=0;
+	bool haveSource=false,haveResult=false;
 
 	void reset(uint32_t operation) {
 		memset(&command,0,sizeof(command));
@@ -75,6 +83,11 @@ struct TiledRenderer::Device {
 		command.operation=operation;
 	}
 	bool control() {
+		++traffic.controls;
+		if (command.operation==N150_RENDER_COPY || command.operation==N150_RENDER_FILL)
+			++traffic.blits;
+		if (command.operation==N150_RENDER_WRITE) traffic.upload+=command.size;
+		if (command.operation==N150_RENDER_READ) traffic.download+=command.size;
 		return ioctl(fd,N150_RENDER_CONTROL,&command,sizeof(command))==0;
 	}
 	bool allocate(uint64_t& handle) {
@@ -112,8 +125,16 @@ struct TiledRenderer::Device {
 		}
 		return ::close(fd)==0 && clean;
 	}
-	bool transfer(uint64_t handle,uint32_t operation,uint8_t* data,bool compare=false) {
+	bool transfer(uint64_t handle,uint32_t operation,uint8_t* data,
+		const uint8_t* previous=nullptr,bool compare=false) {
 		for (uint32_t i=0;i<kBytes;i+=N150_RENDER_CHUNK) {
+			// Skip only an exact match against the last verified private
+			// image. Never skip a read, a poison change or an actual BLT.
+			if (operation==N150_RENDER_WRITE && reuse && previous
+				&& !memcmp(previous+i,data+i,N150_RENDER_CHUNK)) {
+				traffic.reused+=N150_RENDER_CHUNK;
+				continue;
+			}
 			reset(operation);
 			command.destination=handle;
 			command.offset=i;
@@ -130,17 +151,18 @@ struct TiledRenderer::Device {
 	}
 	bool run(uint8_t* output,uint32_t outPitch,const uint8_t* input,uint32_t inPitch,
 		uint32_t width,uint32_t height,uint32_t color) {
-		memset(source,0x35,kBytes);
+		auto* source=inputs[next];
+		if (input) memset(source,0x35,kBytes);
 		memset(expected,0x6a,kBytes);
-		memset(result,0x6a,kBytes);
+		memset(poison,0x6a,kBytes);
 		for (uint32_t y=0;y<height;++y) {
 			const auto at=y*kPitch;
 			if (input) memcpy(source+at,input+size_t(y)*inPitch,width*4);
 			paint(expected+at,input ? source+at:nullptr,width,color,255);
-			for (uint32_t i=at;i<at+width*4;++i) result[i]=expected[i]^0xff;
+			for (uint32_t i=at;i<at+width*4;++i) poison[i]=expected[i]^0xff;
 		}
-		if ((input && !transfer(src,N150_RENDER_WRITE,source))
-			|| !transfer(dst,N150_RENDER_WRITE,result)) return false;
+		if ((input && !transfer(src,N150_RENDER_WRITE,source,haveSource ? inputs[next^1]:nullptr))
+			|| !transfer(dst,N150_RENDER_WRITE,poison,haveResult ? result:nullptr)) return false;
 		reset(input ? N150_RENDER_COPY:N150_RENDER_FILL);
 		command.source=input ? src:0;
 		command.destination=dst;
@@ -149,7 +171,12 @@ struct TiledRenderer::Device {
 			input ? kBytes:0u,kBytes,color,0};
 		if (!control() || !transfer(dst,N150_RENDER_READ,result)
 			|| memcmp(result,expected,kBytes)
-			|| (input && !transfer(src,N150_RENDER_READ,source,true))) return false;
+			|| (input && !transfer(src,N150_RENDER_READ,source,nullptr,true))) return false;
+		haveResult=true;
+		if (input) {
+			haveSource=true;
+			next^=1;
+		}
 		for (uint32_t y=0;y<height;++y)
 			memcpy(output+size_t(y)*outPitch,result+y*kPitch,width*4);
 		return true;
@@ -168,7 +195,7 @@ bool TiledRenderer::openDevice(bool readyOnly)
 {
 	if (fClosed || fAttempted) return active();
 	fAttempted=true;
-	fDevice=new(std::nothrow) Device;
+	fDevice=new(std::nothrow) Device(fTraffic,fUpload);
 	bool waiting=false;
 	if (fDevice && fDevice->initialize(readyOnly,waiting)) return true;
 	dropDevice();

@@ -17,9 +17,10 @@ ROOTS = [SOURCE / d for d in ("", "kernel", "render", "owner", "acpi",
                               "media", "app_server", "integration")]
 PATCH = SOURCE / "boot/n150-render-appserver.patch"
 DESKTOP_PATCH = SOURCE / "app_server/desktop-queue.patch"
+METRICS_PATCH = SOURCE / "app_server/m2-compositor.patch"
 DRAWING_INPUTS = ("N150RenderAdapter.cpp", "N150RenderAdapter.h", "RenderAbi.h",
                   "N150TiledRenderer.cpp", "N150TiledRenderer.h", "N150ScreenDamage.cpp",
-                  "Run002FrameClock.h", "Run002StageTile.h")
+                  "Run002FrameClock.h", "Run002StageTile.h", "N150FrameSampler.h")
 
 
 def require(ok, message):
@@ -78,6 +79,17 @@ def stage(os_tree, output):
     patch = ["git", "apply", "--whitespace=error-all", "--include=src/servers/app/drawing/*"]
     subprocess.run([*patch, "--check", PATCH, DESKTOP_PATCH], cwd=os_tree, check=True)
     subprocess.run([*patch, PATCH, DESKTOP_PATCH], cwd=os_tree, check=True)
+    # Instrument the actual initialized compositor and accelerated queue in
+    # this checkout only. The sampler patch uses the new drawing interface.
+    sampler = ["git", "apply", "--whitespace=error-all", "--include=src/servers/app/Compositor.*",
+               "--include=src/servers/app/drawing/*"]
+    subprocess.run([*sampler, "--check", METRICS_PATCH], cwd=os_tree, check=True)
+    subprocess.run([*sampler, METRICS_PATCH], cwd=os_tree, check=True)
+    compositor = (os_tree / DRAWING.parent / "Compositor.cpp").read_text()
+    require(compositor.count("sample(queued, wake,") == 2
+            and "interface->ReportDesktopTraffic();" in compositor
+            and "status == B_TIMED_OUT ? Sampler::Wait::Timeout" in compositor,
+            "missing timer, retrace or queue telemetry")
     local = DRAWING / "interface/local"
     desktop = (os_tree / local / "AccelerantHWInterface.cpp").read_text()
     require(desktop.count("fDesktopQueue.presentCompleted(") == 1
@@ -115,6 +127,7 @@ def stage(os_tree, output):
     with (os_tree / parent).open("a") as out:
         out.write("\nSubInclude HAIKU_TOP src add-ons kernel generic n150_components ;\n")
     touched = set(files) | {parent, DRAWING / "Jamfile"}
+    touched.update(DRAWING.parent / f"Compositor.{suffix}" for suffix in ("h", "cpp"))
     touched.update(local / f"AccelerantHWInterface.{suffix}" for suffix in ("h", "cpp"))
     touched.update(DRAWING / f"{base}.{suffix}" for base in ("BitmapDrawingEngine", "DrawingEngine", "HWInterface")
                    for suffix in ("h", "cpp"))

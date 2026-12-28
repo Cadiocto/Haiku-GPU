@@ -128,4 +128,5 @@ tail -n 1 "$work/capture-refs.log"
 "$work/vtd-reserve"
 bash tests/run002-buffer-lab/check.sh
 bash tests/run002-tiled/check.sh
-bash tests/run002-m2/check.sh
+bash tests/run002-m2-desktop/check.sh
+bash tests/run002-m2/check.sh --all

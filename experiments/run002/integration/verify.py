@@ -38,7 +38,7 @@ def archive(path, out):
     if name == KERNEL:
         require(count == len(expected), f"unexpected kernel objects {members}")
     symbols = run("nm", "-C", "--defined-only", path)
-    for fn in (["validateRcsRing(", "validateRcsFixedImage(", "validateRcsProofImage(", "validateRcsContext(", "PinnedRcsMemory::arm(",
+    for fn in (["CopyJob::beginSeries(", "validateRcsRing(", "validateRcsFixedImage(", "validateRcsProofImage(", "validateRcsContext(", "PinnedRcsMemory::arm(",
                 "PinnedRcsMemory::stageBound(", "PinnedRcsMemory::armBound(", "PinnedRcsMemory::retireBound(",
                 "PinnedRcsMemory::readBound(", "NativeRcsGgtt::callbacks(",
                 "matchesRcsVertices(", "PinnedAddressSpace::create(", "gN150RenderService"] if name == KERNEL else
@@ -99,6 +99,9 @@ def inventory(generated, out):
                         require(any("call" in line and "<"+callee in line for line in listing.splitlines()),
                                 "missing isolated call " + callee)
                 if name == "app_server":
+                    require(b"app_server TL16 batches=120" in data
+                            and b"app_server TL16 queue_total" in data,
+                            "missing compositor wait timing or cumulative desktop counters")
                     listing = run("objdump", "-dC", path)
                     marker = "<AccelerantHWInterface::_CopyBackToFront(BRegion&)>:"
                     require(listing.count(marker) == 1, "missing accelerated desktop consumer")

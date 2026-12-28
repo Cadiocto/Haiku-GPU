@@ -221,9 +221,11 @@ bool DesktopQueue::tryBlt(Surface logical,Surface front,unsigned rotation,uint64
 	// synchronous client with the borrowed-surface ticket protocol.
 	fExternal=true;
 	if (!fRenderer.active()) {
-		// Only a clean NOT_STARTED query can be repeated. Avoid probing
-		// on every rectangle while waiting for an explicit render client.
-		if (fLastProbe>=0 && nowUs-fLastProbe<1000000) return false;
+		// A repaint never initiates ownership. Allow at most four spaced
+		// queries per queue while waiting for an explicit START outside
+		// drawing. Failed submissions and non-waiting errors are terminal.
+		if (!fProbesLeft || (fLastProbe>=0 && nowUs-fLastProbe<1000000)) return false;
+		--fProbesLeft;
 		fLastProbe=nowUs;
 		if (!fRenderer.openDevice(true)) return false;
 	}

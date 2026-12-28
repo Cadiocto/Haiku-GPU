@@ -1,0 +1,273 @@
+PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract
+PASS: BitmapDrawingEngine offscreen copy route and CPU fallback
+M2 case=0 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=3 ok=1 ioctl=0 backend=1 service=0
+M2 compared A+B+other, bytes=24576 verified=3
+M2 close fd=0 free=0
+M2 client=0 close=0 tick=797
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=12 loads=3 published=3 copy=1 fill=2 pte=7/7 released=1 picture=1 dma=3
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+M2 case=0 entry=3
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=3 ok=1 ioctl=0 backend=1 service=0
+M2 compared A+B+other, bytes=24576 verified=3
+M2 close fd=0 free=0
+M2 client=0 close=0 tick=776
+M2 result=0 trial=3 acquire=1 first=NONE native=0 words=12 loads=3 published=3 copy=1 fill=2 pte=7/7 released=1 picture=1 dma=3
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+M2 case=0 entry=4
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+M2 op=2 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+M2 op=3 ok=1 ioctl=0 backend=1 service=0
+M2 compared A+B+other, bytes=24576 verified=3
+M2 close fd=0 free=0
+M2 client=0 close=0 tick=797
+M2 result=0 trial=4 acquire=1 first=NONE native=0 words=12 loads=3 published=3 copy=1 fill=2 pte=7/7 released=1 picture=1 dma=3
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+M2 case=0 entry=32
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+M2 op=2 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=0 own_start=1 context_ctl=1
+M2 op=3 ok=1 ioctl=0 backend=1 service=0
+M2 compared A+B+other, bytes=24576 verified=3
+M2 close fd=0 free=0
+M2 client=0 close=0 tick=776
+M2 result=0 trial=32 acquire=1 first=NONE native=0 words=12 loads=3 published=3 copy=1 fill=2 pte=7/7 released=1 picture=1 dma=3
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+PASS M2 Linux model service runs=4
+M2 case=2 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+render_api=v1 capabilities=0xf backend_state=0
+render_negative_out_of_range=PASS
+render_negative_cross_open=PASS
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+render_positive_fill=PASS retired=1 pixels=verified
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+render_positive_copy=PASS unequal_pitches=1 source_preserved=1 full_buffer=verified
+render_negative_stale_handle=PASS double_free=PASS
+render_negative_reopen_generation=PASS
+M2 client=0 close=0 tick=758
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=8 loads=2 published=2 copy=1 fill=1 pte=7/7 released=1 picture=1 dma=3
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+PASS M2 Linux model --client runs=1
+M2 case=5 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 client=0 close=0 tick=0
+M2 result=0 trial=7 acquire=0 first=NONE native=0 words=0 loads=0 published=0 copy=0 fill=0 pte=0/0 released=0 picture=0 dma=0
+M2 case=6 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 op=1 ok=0 ioctl=-10 backend=2 service=-10
+M2 compared A+B+other, bytes=24576 verified=0
+M2 close fd=0 free=0
+M2 client=0 close=0 tick=0
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=0 loads=0 published=0 copy=0 fill=0 pte=0/0 released=0 picture=0 dma=0
+M2 case=7 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+M2 op=2 ok=0 ioctl=-6 backend=2 service=-6
+M2 compared A+B+other, bytes=24576 verified=1
+M2 close fd=-1 free=-1
+M2 client=0 close=-1 tick=610
+M2 result=0 trial=7 acquire=1 first=ROUTE_LEASE_LOST native=-6 words=4 loads=1 published=1 copy=0 fill=1 pte=7/0 released=0 picture=1 dma=4
+M2 case=8 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=0 ioctl=-1 backend=3 service=-1
+M2 compared A+B+other, bytes=24576 verified=1
+M2 close fd=-1 free=-1
+M2 client=0 close=-1 tick=4643
+M2 result=0 trial=7 acquire=1 first=CLEANUP_FAILED native=-1 words=8 loads=2 published=2 copy=1 fill=1 pte=7/0 released=0 picture=1 dma=4
+M2 case=9 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=0 ioctl=-1 backend=3 service=-1
+M2 compared A+B+other, bytes=24576 verified=1
+M2 close fd=-1 free=-1
+M2 client=0 close=-1 tick=646
+M2 result=0 trial=7 acquire=1 first=CLEANUP_FAILED native=-1 words=8 loads=2 published=2 copy=1 fill=1 pte=7/0 released=0 picture=1 dma=4
+M2 case=10 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=0 ioctl=-4 backend=2 service=-4
+M2 compared A+B+other, bytes=24576 verified=1
+M2 close fd=0 free=0
+M2 client=0 close=0 tick=758
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=8 loads=2 published=2 copy=1 fill=1 pte=7/7 released=1 picture=1 dma=3
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+M2 case=11 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=0 ioctl=-1 backend=3 service=-1
+M2 compared A+B+other, bytes=24576 verified=1
+M2 close fd=-1 free=-1
+M2 client=0 close=-1 tick=90646
+M2 result=0 trial=7 acquire=1 first=CLEANUP_FAILED native=-1 words=8 loads=2 published=2 copy=1 fill=1 pte=7/0 released=0 picture=1 dma=4
+M2 case=12 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=0 ioctl=-1 backend=3 service=-1
+M2 compared A+B+other, bytes=24576 verified=1
+M2 close fd=-1 free=-1
+M2 client=0 close=-1 tick=645
+M2 result=0 trial=7 acquire=1 first=ROUTE_LEASE_LOST native=-6 words=8 loads=2 published=2 copy=1 fill=1 pte=7/0 released=0 picture=1 dma=4
+M2 case=13 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=3 ok=1 ioctl=0 backend=1 service=0
+M2 compared A+B+other, bytes=24576 verified=3
+M2 close fd=-1 free=-1
+M2 client=0 close=-1 tick=706
+M2 result=0 trial=7 acquire=1 first=CLEANUP_FAILED native=-1 words=12 loads=3 published=3 copy=1 fill=2 pte=7/0 released=0 picture=1 dma=4
+M2 case=14 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+M2 op=2 ok=0 ioctl=-1 backend=3 service=-1
+M2 compared A+B+other, bytes=24576 verified=1
+M2 close fd=-1 free=-1
+M2 client=0 close=-1 tick=640
+M2 result=0 trial=7 acquire=1 first=ROUTE_LEASE_LOST native=-6 words=8 loads=1 published=1 copy=0 fill=1 pte=7/0 released=0 picture=1 dma=4
+M2 case=16 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+M2 op=2 ok=0 ioctl=-1 backend=3 service=-1
+M2 compared A+B+other, bytes=24576 verified=1
+M2 close fd=-1 free=-1
+M2 client=0 close=-1 tick=641
+M2 result=0 trial=7 acquire=1 first=ROUTE_LEASE_LOST native=-6 words=8 loads=2 published=1 copy=0 fill=1 pte=7/0 released=0 picture=1 dma=4
+M2 case=17 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+M2 op=2 ok=0 ioctl=-1 backend=3 service=-1
+M2 compared A+B+other, bytes=24576 verified=1
+M2 close fd=-1 free=-1
+M2 client=0 close=-1 tick=611
+M2 result=0 trial=7 acquire=1 first=CLEANUP_FAILED native=-1 words=4 loads=1 published=1 copy=0 fill=1 pte=7/0 released=0 picture=1 dma=4
+M2 case=18 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+M2 op=2 ok=0 ioctl=-1 backend=3 service=-1
+M2 compared A+B+other, bytes=24576 verified=1
+M2 close fd=-1 free=-1
+M2 client=0 close=-1 tick=611
+M2 result=0 trial=7 acquire=1 first=CLEANUP_FAILED native=-1 words=4 loads=1 published=1 copy=0 fill=1 pte=7/0 released=0 picture=1 dma=4
+M2 case=19 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=0 ioctl=-1 backend=3 service=-1
+M2 compared A+B+other, bytes=24576 verified=1
+M2 close fd=-1 free=-1
+M2 client=0 close=-1 tick=646
+M2 result=0 trial=7 acquire=1 first=CLEANUP_FAILED native=-1 words=8 loads=2 published=2 copy=1 fill=1 pte=7/0 released=0 picture=1 dma=4
+M2 case=20 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+M2 op=2 ok=0 ioctl=-1 backend=3 service=-1
+M2 compared A+B+other, bytes=24576 verified=1
+M2 close fd=-1 free=-1
+M2 client=0 close=-1 tick=611
+M2 result=0 trial=7 acquire=1 first=CLEANUP_FAILED native=-1 words=4 loads=1 published=1 copy=0 fill=1 pte=7/0 released=0 picture=1 dma=4
+PASS M2 Linux model --faults runs=15
+M2 case=3 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=3 ok=1 ioctl=0 backend=1 service=0
+M2 op=2046 ok=1 ioctl=0 backend=2 service=-6
+M2 op=2047 ok=0 ioctl=-6 backend=2 service=-6
+M2 compared A+B+other, bytes=24576 verified=2046
+M2 close fd=0 free=0
+M2 ioctl=14344 upload=24576 download=50307072 attempted=2047 failed=1
+M2 Linux wall ns, successes only, model, synchronous ioctl incl CPU device simulation. clock_pair_p50=30 cold=114243373 repeated=2045 p50=12293444 p95=15540608 p99=27745247 max=273029785
+M2 client=0 close=0 tick=80474
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=8184 loads=2046 published=2046 copy=1 fill=2045 pte=7/7 released=1 picture=1 dma=3
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+PASS M2 Linux model --long runs=1
+M2 case=4 entry=7
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+M2 prepareBlt chooseWindow=1 reason=granted
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=1 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=2 ok=1 ioctl=0 backend=1 service=0
+TL10_RETIRE head=152 tail=152 ctl=1 own_start=1 context_ctl=1
+M2 op=3 ok=1 ioctl=0 backend=1 service=0
+M2 compared A+B+other, bytes=24576 verified=3
+PASS render-v1 model: commands=240 presented=41 cancelled=7 generations=4 written=2109832 published=9906331 physicalGPU=0
+PASS DrawingEngine + AccelerantHWInterface, 16 verified model BLTs, stale/incomplete frames held, 90/270 cursor hole, full-buffer comparison
+M2 close fd=0 free=0
+M2 ioctl=13423 upload=22839296 download=24739840 attempted=1783 failed=0
+M2 Linux wall ns, successes only, model, synchronous ioctl incl CPU device simulation. clock_pair_p50=20 cold=204689579 repeated=1782 p50=12428226 p95=15326246 p99=29098706 max=80353430
+M2 client=0 close=0 tick=70217
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=7132 loads=1783 published=1783 copy=1229 fill=554 pte=7/7 released=1 picture=1 dma=3
+TL13 PCI retained across display close and reopen without a second exercise
+PANEL returned -> separate RW clone -> rotated tile -> revoke and release
+PASS M2 Linux model --desktop runs=1

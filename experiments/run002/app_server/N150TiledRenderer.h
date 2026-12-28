@@ -51,19 +51,29 @@ struct Counts {
 	uint64_t cpuTiles=0,cpuPixels=0,backendFailures=0;
 };
 
+// Attempted controls and transfer payloads. Storage belongs to one open file,
+// never to the address or generation of a borrowed bitmap.
+struct Traffic {
+	uint64_t controls=0,blits=0,upload=0,download=0,reused=0;
+};
+
 // One serialized client owns a pair of private render-v1 surfaces. Rendering
 // may continue on the CPU if open fails. A failed operation disables further
 // device requests for this object. Close is terminal and discharges both slots.
 class TiledRenderer {
 public:
+	enum class Upload { Full, Reuse };
 	TiledRenderer()=default;
+	explicit TiledRenderer(Upload policy):fUpload(policy) {}
 	~TiledRenderer();
 	TiledRenderer(const TiledRenderer&)=delete;
 	TiledRenderer& operator=(const TiledRenderer&)=delete;
 	bool open();
+	bool openReady() { return openDevice(true); }
 	bool close();
 	bool active() const;
 	const Counts& counts() const { return fCounts; }
+	const Traffic& traffic() const { return fTraffic; }
 
 	bool fill(Surface destination,Rect rect,uint32_t color,ScreenDamage* damage=nullptr);
 	bool copy(Surface destination,int32_t dx,int32_t dy,Surface source,Rect rect,
@@ -81,6 +91,8 @@ private:
 	Device* fDevice=nullptr;
 	bool fAttempted=false,fClosed=false,fClean=true;
 	Counts fCounts{};
+	Traffic fTraffic{};
+	Upload fUpload=Upload::Reuse;
 };
 
 // One drawing thread and one display thread, one borrowed logical surface in
@@ -89,6 +101,8 @@ private:
 // destruction. A new generation is mandatory after remap or rotation.
 class DesktopQueue {
 public:
+	DesktopQueue()=default;
+	explicit DesktopQueue(TiledRenderer::Upload policy):fRenderer(policy) {}
 	struct Ticket { const DesktopQueue* owner=nullptr; uint64_t serial=0; };
 	// End of a synchronous call. Counts separate fully verified private
 	// tiles from CPU work, including any fallback after a backend fault.
@@ -125,6 +139,7 @@ public:
 	bool open();
 	bool active() const { return fRenderer.active(); }
 	const Counts& counts() const { return fRenderer.counts(); }
+	const Traffic& traffic() const { return fRenderer.traffic(); }
 	bool begin(Surface logical,uint64_t generation,Ticket& ticket);
 	bool fill(Ticket ticket,Rect rect,uint32_t color,CommandReceipt* done=nullptr);
 	bool copy(Ticket ticket,int32_t dx,int32_t dy,Surface source,Rect rect,
@@ -155,6 +170,7 @@ private:
 	unsigned fRotation=0;
 	bool fExternal=false;
 	int64_t fLastProbe=-1;
+	unsigned fProbesLeft=4;
 };
 
 } // namespace n150_render
