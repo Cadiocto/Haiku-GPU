@@ -1,0 +1,53 @@
+{
+  "id": 52255424291,
+  "run_number": 11,
+  "run_attempt": 1,
+  "head_sha": "8651ed25e5712256636a782c7545c795909b6afa",
+  "head_branch": "fix/intel-extreme-n150",
+  "run_started_at": "2026-12-28T08:18:58Z",
+  "status": "in_progress",
+  "html_url": "https://github.com/Cadiocto/Haiku-GPU/actions/runs/52255424291",
+  "job": 161596259926,
+  "steps": [
+    {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Checkout candidate",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Verify clean input",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Checkout pinned reference system",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Compile isolated components without boot or packaging",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "Preserve build logs and native outputs",
+      "status": "pending",
+      "conclusion": null
+    },
+    {
+      "name": "Post Checkout pinned reference system",
+      "status": "pending",
+      "conclusion": null
+    },
+    {
+      "name": "Post Checkout candidate",
+      "status": "pending",
+      "conclusion": null
+    }
+  ]
+}
