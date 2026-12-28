@@ -1,0 +1,2 @@
+PASS software ledger: 7 x 16 x 2, upload=925696 download=1835008, transfers counted once per source frame
+PASS rejected 10 inconsistent frame ledgers

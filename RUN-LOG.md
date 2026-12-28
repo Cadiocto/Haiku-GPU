@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-BB · Повторная сверка оригинальных архивов Live и Xvfb
+
+Linux x86_64. Оконная проверка №9, run 52333700195, артефакт 18064658893, попытка 1, SHA-256 401db77289e18e9096847dbaaab29795f887cdd93d58dd11a7d841a87f907738. audit-frames.py с --controls, rc 0. На скачанном образе №118 проверен старый и новый разбор, rc 0. test-review.py отклоняет несовпадающий набор целей, BUILD, run, attempt, дерево и дубликаты.
+
+[Материалы](experiments/run002/evidence/TL17-BB/) · [Родитель 5c5d1066](https://github.com/Cadiocto/Haiku-GPU/commit/5c5d1066005e8d869373984337599154fc7a32fa)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-BA · Приватные библиотеки VA из того же запуска
 
 Linux x86_64. python3 -B experiments/run002/boot/media/test_private_va.py и test_current_run.py на архиве №17 с его оригинальным SHA, версии в README-RU, rc 0. Пройдены 12 отрицательных проверок профиля и 11 отказов загрузки. У частной FFmpeg и системной совпадают SONAME, проверены раздельные маршруты. YAML и bash -n всех шагов rc 0. Предыдущий Full Host завершён за 807 с, rc 0.
