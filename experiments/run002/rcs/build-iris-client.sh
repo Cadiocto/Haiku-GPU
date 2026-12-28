@@ -42,7 +42,7 @@ get_source libdrm "$drm" include/drm/ "$tests/libdrm.git"
 KHRONOS_HEADERS="$scratch/mesa/include" bash "$tests/check.sh" \
     "$scratch/libdrm/include/drm" "$scratch/mesa" 2>&1 | tee "$out/host.log"
 mkdir client
-cp "$here"/{iris-client.cpp,IrisClientApi.h,RcsGlExchange.h} client/
+cp "$here"/{iris-client.cpp,IrisClientApi.h,IrisReceipts.h,RcsGlExchange.h} client/
 cp -r mesa/include client/
 tar -czf "$out/client-source.tar.gz" client
 docker run --rm -i --network=none -e HOME=/tmp -e TERM=dumb \

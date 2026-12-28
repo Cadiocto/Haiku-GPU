@@ -9,8 +9,10 @@
 #include <unistd.h>
 #include <drm.h>
 #include <drm_haiku.h>
+#include "IrisReceipts.h"
 
 namespace n150_gl {
+constexpr unsigned long kQueryRcs=DRM_IOR(0xf9,struct RcsReceipt);
 inline bool validIrisNode(const drm_haiku_device_info& v)
 {
 	static_assert(sizeof(v)==44 && offsetof(drm_haiku_device_info,device_id)==16
@@ -29,6 +31,16 @@ inline uint32_t irisDeviceCode(int fd)
 	drm_haiku_device_info info{};
 	return fd>=0 && ioctl(fd,DRM_HAIKU_IOCTL_DEVICE_INFO,&info,sizeof(info))==0
 		&& validIrisNode(info) ? UINT32_C(0x808646d4) : 0;
+}
+inline bool irisRcsReceipt(int fd,RcsReceipt& out)
+{
+	out={};
+	RcsReceipt s{};
+	if (irisDeviceCode(fd)!=UINT32_C(0x808646d4)
+		|| ioctl(fd,kQueryRcs,&s,sizeof(s))!=0 || !s.valid()
+		|| irisDeviceCode(fd)!=UINT32_C(0x808646d4)) return false;
+	out=s;
+	return true;
 }
 }
 #endif

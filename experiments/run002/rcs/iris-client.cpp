@@ -2,6 +2,7 @@
 // A native offscreen Mesa application. No X11, BufferLab or fake GPU.
 // GL completion is not an independent hardware RCS receipt or scanout.
 #include "IrisClientApi.h"
+#include "IrisReceipts.h"
 #include "RcsGlExchange.h"
 #include <cstdio>
 #include <cstdlib>
@@ -22,8 +23,24 @@ bool adapter(bool software)
 {
 	const char *driver,*renderer;
 	const auto id=currentAdapter(driver,renderer);
-	if (software) return id==Adapter::Software;
+	if (software) {
+		failureStage="llvmpipe-unavailable";
+		return id==Adapter::Software;
+	}
+	const char* name=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+	if (id==Adapter::Software || (name && (std::strstr(name,"llvmpipe")
+		|| std::strstr(name,"softpipe") || std::strstr(name,"swrast")))) {
+		failureStage="software-renderer";
+		return false;
+	}
+	failureStage="non-haiku";
 #ifdef __HAIKU__
+	using DeviceCode=uint32_t (*)();
+	const auto deviceCode=reinterpret_cast<DeviceCode>(
+		eglGetProcAddress("eglRenkuIrisCurrentDeviceV1"));
+	if (!deviceCode) { failureStage="device-query-missing"; return false; }
+	if (deviceCode()!=UINT32_C(0x808646d4)) { failureStage="device-identity"; return false; }
+	failureStage="renderer-identity";
 	return id==Adapter::Iris;
 #else
 	// Only the qualified Haiku backend can attest this laptop.
@@ -75,11 +92,12 @@ bool match(const uint8_t* pixels,unsigned seq)
 	return true;
 }
 
-bool cycle(bool software,unsigned first)
+bool cycle(bool software,unsigned first,RcsFrames& hardware)
 {
 	const auto display=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,EGL_DEFAULT_DISPLAY,nullptr);
 	EGLint major=0,minor=0;
-	if (!display || !eglInitialize(display,&major,&minor)) return false;
+	if (!display) { failureStage="egl-display"; return false; }
+	if (!eglInitialize(display,&major,&minor)) { failureStage="egl-initialize"; return false; }
 	check(eglBindAPI(EGL_OPENGL_API),"OpenGL API");
 	const EGLint spec[]={EGL_SURFACE_TYPE,EGL_PBUFFER_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,
 		EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_NONE};
@@ -130,6 +148,18 @@ bool cycle(bool software,unsigned first)
 	glViewport(0,0,32,32);
 	glDisable(GL_DITHER);
 	glClearColor(0,0,1,1);
+	using ReadReceipt=uint32_t (*)(void*,uint32_t);
+	ReadReceipt query=nullptr;
+	RcsReceipt receipt{};
+	if (!software) {
+		query=reinterpret_cast<ReadReceipt>(eglGetProcAddress("eglRenkuIrisRcsReceiptV1"));
+		if (!query || !query(&receipt,sizeof(receipt))) {
+			failureStage=query?"rcs-counter-unavailable":"rcs-query-missing";
+			close();
+			return false;
+		}
+		check(hardware.begin(receipt),"invalid or reused RCS owner");
+	}
 	for (unsigned seq=first;seq<first+16;++seq) {
 		check(exchange.begin(),"writer owns texture");
 		auto* vertices=static_cast<float*>(glMapBufferRange(GL_ARRAY_BUFFER,offset,24,
@@ -159,7 +189,14 @@ bool cycle(bool software,unsigned first)
 		check(glUnmapBuffer(GL_PIXEL_PACK_BUFFER)==GL_TRUE && glGetError()==GL_NO_ERROR,"PBO unmap");
 		use(writer);
 		check(exchange.reclaim(t),"texture return");
+		if (!software) {
+			check(adapter(false) && query(&receipt,sizeof(receipt))==1
+				&& hardware.accept(receipt),"no fresh completion for frame");
+			std::printf("IRIS_RCS_FRAME=%u completed=%llu submitted=%llu pixels=1024\n",
+				seq,(unsigned long long)receipt.completed,(unsigned long long)receipt.submitted);
+		}
 	}
+	if (!software) check(hardware.end(),"RCS completion accounting");
 	check(adapter(software),"lost writer device");
 	glDeleteVertexArrays(1,&vao);
 	glDeleteBuffers(1,&vbo);
@@ -183,11 +220,13 @@ int main(int argc,char** argv)
 	using namespace n150_gl;
 	const bool sw=argc==2 && !std::strcmp(argv[1],"--software");
 	if (argc!=2 || (!sw && std::strcmp(argv[1],"--require-iris"))) return 2;
-	if (!loadEgl() || !cycle(sw,1)) {
-		std::puts("UNSUPPORTED requested EGL adapter or render node");
+	RcsFrames hardware;
+	if (!loadEgl() || !cycle(sw,1,hardware)) {
+		std::printf("UNSUPPORTED stage=%s\n",failureStage);
 		return 77;
 	}
-	check(cycle(sw,17),"reopen");
+	check(cycle(sw,17,hardware),"reopen");
+	check(hardware.frames()==(sw?0u:32u),"wrong RCS receipt count");
 	std::printf("PASS adapter=%s cycles=2 contexts=4 frames=32 exact_pixels=32768 "
-		"stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN\n",sw?"llvmpipe":"iris-46d4");
+		"stale_refused=32 rcs_receipts=%s scanout=NOT_RUN\n",sw?"llvmpipe":"iris-46d4",sw?"NOT_RUN":"32");
 }

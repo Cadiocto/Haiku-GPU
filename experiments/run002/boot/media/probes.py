@@ -38,7 +38,7 @@ def verify(name, data, tmp, va):
     imports = {s.partition('@')[0] for s in elf.imports}
     if name == IRIS:
         va.require({'dlopen', 'dlsym'} <= imports and all(x+b'\0' in data for x in
-                   (b'libEGL_n150.so.1', b'--require-iris', b'eglRenkuIrisCurrentDeviceV1')),
+                   (b'libEGL_n150.so.1', b'--require-iris', b'eglRenkuIrisCurrentDeviceV1', b'eglRenkuIrisRcsReceiptV1')),
                    'Iris ABI')
     elif name == AREA:
         va.require({'clone_area', 'set_area_protection', 'create_area', 'fork', 'read_port_etc',
@@ -72,7 +72,7 @@ def collect(components, candidate, va):
                b'NATIVE_MESA=NOT_RUN', b'IRIS_HW=NOT_RUN'], 'client build')
     src = client['client-source.tar.gz']
     with tarfile.open(fileobj=io.BytesIO(src), mode='r:gz') as archive:
-        for member in ('iris-client.cpp', 'IrisClientApi.h', 'RcsGlExchange.h'):
+        for member in ('iris-client.cpp', 'IrisClientApi.h', 'IrisReceipts.h', 'RcsGlExchange.h'):
             name = 'client/'+member
             va.require(archive.getnames().count(name) == 1 and archive.getmember(name).isfile()
                        and archive.extractfile(name).read() == va.regular(va.BOOT.parent/'rcs'/member),

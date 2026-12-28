@@ -43,6 +43,7 @@ N150_GL_CALLS(N150_PTR)
 
 // Retain the successful image through both release/reopen cycles.
 // The caller exits immediately on any missing symbol.
+static const char* failureStage="egl-load";
 inline bool loadEgl()
 {
 #ifdef __HAIKU__
@@ -51,7 +52,7 @@ inline bool loadEgl()
 	static void* image=dlopen("libEGL.so.1",RTLD_NOW|RTLD_LOCAL);
 #endif
 	if (!image) return false;
-#define N150_RESOLVE(f) if (!(f=reinterpret_cast<decltype(f)>(dlsym(image,#f)))) return false;
+#define N150_RESOLVE(f) if (!(f=reinterpret_cast<decltype(f)>(dlsym(image,#f)))) { failureStage="egl-symbol-" #f; return false; }
 	N150_EGL_CALLS(N150_RESOLVE)
 #undef N150_RESOLVE
 	return true;
@@ -59,8 +60,8 @@ inline bool loadEgl()
 
 inline bool loadGl()
 {
-	if (eglGetCurrentContext()==EGL_NO_CONTEXT) return false;
-#define N150_RESOLVE(f) if (!(f=reinterpret_cast<decltype(f)>(eglGetProcAddress(#f)))) return false;
+	if (eglGetCurrentContext()==EGL_NO_CONTEXT) { failureStage="no-context"; return false; }
+#define N150_RESOLVE(f) if (!(f=reinterpret_cast<decltype(f)>(eglGetProcAddress(#f)))) { failureStage="gl-symbol-" #f; return false; }
 	N150_GL_CALLS(N150_RESOLVE)
 #undef N150_RESOLVE
 	return true;

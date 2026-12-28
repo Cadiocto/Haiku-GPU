@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-IRIS · Проверка происхождения кадров EGL
+
+На Linux x86_64 с UBSan повторены tests/run002-iris/check.sh с исходными заголовками, boot/media/test_guest_probes.py. Код 0. Программный рендерер получил отказ в режиме --require-iris.
+
+[Материалы](experiments/run002/evidence/TL18-IRIS/) · [Родитель 5e12aaf4](https://github.com/Cadiocto/Haiku-GPU/commit/5e12aaf42a9ead2b4a04e7cb4e67a8e56b29cd7c)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-B · Отдельная сессия владельца рабочего стола
 
 Linux x86_64 GCC/UBSan, tests/run002-tl18/check.sh, tests/run002-panel/run.sh, probe122.py дали код 0. На четырёх моделях после клонирования прошли 12 внешних команд. До клонирования отказ, в старом режиме отказ 12/12.

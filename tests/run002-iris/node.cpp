@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 
 struct pipe_screen { int (*get_screen_fd)(pipe_screen*); };
 struct State { pipe_screen* screen; };
@@ -19,9 +20,22 @@ static TestDisplay* haiku_egl_display(TestDisplay* d) { return d; }
 static drm_haiku_device_info v;
 static bool fail;
 static int queries;
+static n150_gl::RcsReceipt stats;
+static bool refused=false;
 extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 {
-	assert(fd==17 && op==DRM_HAIKU_IOCTL_DEVICE_INFO);
+	assert(fd==17);
+	if (op==n150_gl::kQueryRcs) {
+		va_list args;
+		va_start(args,op);
+		auto* out=va_arg(args,n150_gl::RcsReceipt*);
+		assert(va_arg(args,size_t)==sizeof(*out));
+		va_end(args);
+		if (refused) return -1;
+		*out=stats;
+		return 0;
+	}
+	assert(op==DRM_HAIKU_IOCTL_DEVICE_INFO);
 	++queries;
 	va_list args;
 	va_start(args,op);
@@ -91,5 +105,62 @@ int main()
 	reject(v.vendor_id); reject(v.device_id); reject(v.subvendor_id); reject(v.subdevice_id);
 	reject(v.class_code); reject(v.file_id[1]); reject(v.reserved[0]); reject(v.reserved[1]);
 	assert(query()==0x808646d4u && queries==19);
-	puts("PASS DEVICE_INFO 44 bytes, current screen only, 16 bad records, missing context/driver/fd, 19 mock ioctls, hardware=0");
+	using namespace n150_gl;
+	static_assert(kQueryRcs==0x803064f9u);
+	auto receipt=reinterpret_cast<uint32_t (*)(void*,uint32_t)>(
+		testLookup("eglRenkuIrisRcsReceiptV1"));
+	assert(receipt==renku_iris_rcs_receipt_v1);
+	stats={1,sizeof(stats),77,31,31,0,0};
+	RcsReceipt out{};
+	assert(!receipt(nullptr,sizeof(out)) && !receipt(&out,sizeof(out)-1));
+	assert(receipt(&out,sizeof(out))==1 && out.openGeneration==77 && out.completed==31);
+	refused=true;
+	assert(!receipt(&out,sizeof(out)));
+	refused=false;
+	for (unsigned i=0;i<6;++i) {
+		auto invalid=stats;
+		switch (i) {
+			case 0: invalid.version=2; break;
+			case 1: --invalid.bytes; break;
+			case 2: invalid.openGeneration=0; break;
+			case 3: invalid.faults=1; break;
+			case 4: ++invalid.completed; break;
+			case 5: invalid.resets=1; break;
+		}
+		const auto saved=stats;
+		stats=invalid;
+		assert(!receipt(&out,sizeof(out)));
+		stats=saved;
+	}
+	st.screen=&foreign;
+	assert(!receipt(&out,sizeof(out)));
+	st.screen=&screen;
+	RcsFrames tracker;
+	for (unsigned i=0;i<2;++i) {
+		if (i) { assert(!tracker.begin(stats)); ++stats.openGeneration; }
+		assert(tracker.begin(stats) && !tracker.begin(stats));
+		for (unsigned f=0;f<16;++f) {
+			stats.submitted+=2;
+			stats.completed+=2;
+			assert(receipt(&out,sizeof(out)) && tracker.accept(out));
+		}
+		assert(tracker.end() && !tracker.end());
+	}
+	assert(tracker.frames()==32);
+	for (unsigned i=0;i<5;++i) {
+		RcsFrames t;
+		stats.submitted=stats.completed+2;
+		assert(t.begin(stats));
+		auto stale=stats;
+		switch (i) {
+			case 0: break;
+			case 1: ++stale.submitted; break;
+			case 2: ++stale.submitted; stale.completed+=2; break;
+			case 3: ++stale.openGeneration; ++stale.submitted; stale.completed+=3; break;
+			case 4: ++stale.resets; ++stale.submitted; stale.completed+=3; break;
+		}
+		assert(!t.accept(stale) && !t.end() && !t.frames());
+	}
+	puts("PASS RCS counter ABI 48 bytes, per-open query test, 32 modeled frames, 5 stale, 6 bad counters, GPU=NOT_RUN");
+	puts("PASS DEVICE_INFO 44 bytes, current screen only, 16 bad records, missing context/driver/fd, mock ioctls, hardware=0");
 }

@@ -39,6 +39,10 @@ def stage(root):
       extern uint32_t renku_iris_current_device_v1(void);
       RETURN_EGL_SUCCESS(NULL, (_EGLProc)renku_iris_current_device_v1);
    }
+   if (strcmp(procname, "eglRenkuIrisRcsReceiptV1") == 0) {
+      extern uint32_t renku_iris_rcs_receipt_v1(void *, uint32_t);
+      RETURN_EGL_SUCCESS(NULL, (_EGLProc)renku_iris_rcs_receipt_v1);
+   }
 #endif
 
 ''' + search)
@@ -58,27 +62,47 @@ def stage(root):
     text += '''
 // RenkuOS private ABI v1. The caller must own the current EGL context.
 // Re-query the actual winsys file on every check, including after a reset.
-extern "C" uint32_t
-renku_iris_current_device_v1(void)
+static int
+renku_iris_current_fd(void)
 {
 #ifdef GALLIUM_IRIS
    _EGLContext *current = _eglGetCurrentContext();
    if (!current || !current->Resource.Display)
-      return 0;
+      return -1;
    auto *d = haiku_egl_display(current->Resource.Display);
    auto *c = haiku_egl_context(current);
    if (!d || !d->iris || !d->disp || !d->disp->fscreen || !c || !c->ctx || !c->ctx->st)
-      return 0;
+      return -1;
    struct pipe_screen *s = c->ctx->st->screen;
    if (!s || s != d->disp->fscreen->screen || !s->get_screen_fd)
-      return 0;
-   return n150_gl::irisDeviceCode(s->get_screen_fd(s));
+      return -1;
+   return s->get_screen_fd(s);
 #else
-   return 0;
+   return -1;
 #endif
 }
+
+extern "C" uint32_t
+renku_iris_current_device_v1(void)
+{
+   return n150_gl::irisDeviceCode(renku_iris_current_fd());
+}
+
+extern "C" uint32_t
+renku_iris_rcs_receipt_v1(void *data, uint32_t size)
+{
+   n150_gl::RcsReceipt s{};
+   if (!data || size != sizeof(s) || !n150_gl::irisRcsReceipt(renku_iris_current_fd(), s))
+      return 0;
+   memcpy(data, &s, sizeof(s));
+   return 1;
+}
 '''
+    receipt = target.with_name('IrisReceipts.h')
+    if receipt.exists() or receipt.is_symlink():
+        raise ValueError(f'already staged {receipt}')
     shutil.copyfile(Path(__file__).with_name('IrisNode.h'), target)
+    shutil.copyfile(Path(__file__).with_name('IrisReceipts.h'), receipt)
     path.write_text(text)
     api.write_text(entry)
 

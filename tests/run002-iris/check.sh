@@ -22,12 +22,13 @@ if [[ $# -eq 2 ]]; then
     python3 -B "$d/stage-iris.py" "$w/mesa"
     if python3 -B "$d/stage-iris.py" "$w/mesa" 2>/dev/null; then exit 1; fi
     src="$w/mesa/$rel/egl_haiku.cpp"
-    test "$(git hash-object "$src")" = dc510caf88b317635c7985e07fdbf015e2ee6822
+    test "$(git hash-object "$src")" = 5aa449fd555c2167386934942949a953918c1d07
     api="$w/mesa/src/egl/main/eglapi.c"
-    test "$(git hash-object "$api")" = 7fe499643f2fd3435e9419d71d0846ad59b42646
+    test "$(git hash-object "$api")" = 26134400b960ab0f1c63c700ea46028ff43bf624
     cmp "$w/mesa/$rel/IrisNode.h" "$d/IrisNode.h"
+    cmp "$w/mesa/$rel/IrisReceipts.h" "$d/IrisReceipts.h"
     sed -n '/^\/\/ RenkuOS private ABI/,$p' "$src" > "$w/export.inc"
-    sed -n '/if (strcmp(procname, "eglRenkuIrisCurrentDeviceV1")/,/^   }/p' "$api" > "$w/entry.inc"
+    sed -n '/if (strcmp(procname, "eglRenkuIris.*V1")/,/^   }/p' "$api" > "$w/entry.inc"
     flags=(-isystem "$1" -I"$w" -D__HAIKU__ -U__linux__)
     echo 'PASS Mesa 236dab66 Haiku EGL staged, duplicate rejected'
     "${cxx[@]}" "${flags[@]}" -fsyntax-only "$d/iris-client.cpp"
@@ -39,12 +40,19 @@ fi
 if readelf -Wd "$w/client" | grep -E 'NEEDED.*\[lib(EGL|GL)'; then exit 1; fi
 printf 'void absent(void) {}\n' | "${CC:-cc}" -shared -fPIC -x c - -o "$w/libEGL.so.1"
 code=0
-LD_LIBRARY_PATH="$w" "$w/client" --software || code=$?
+LD_LIBRARY_PATH="$w" "$w/client" --software >"$w/failure" || code=$?
+grep -Fx 'UNSUPPORTED stage=egl-symbol-eglBindAPI' "$w/failure"
 test "$code" = 77
 echo 'PASS isolated GL dispatch and incomplete EGL rejected'
+printf 'library unavailable' >"$w/libEGL.so.1"
+code=0
+LD_LIBRARY_PATH="$w" "$w/client" --require-iris >"$w/failure" || code=$?
+test "$code" = 77
+grep -Fx 'UNSUPPORTED stage=egl-load' "$w/failure"
 export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_SHADER_CACHE_DISABLE=true
 "$w/client" --software
 code=0
-"$w/client" --require-iris || code=$?
+"$w/client" --require-iris >"$w/failure" || code=$?
+grep -Fx 'UNSUPPORTED stage=software-renderer' "$w/failure"
 test "$code" = 77
 echo 'PASS llvmpipe refused as Iris, rc=77'

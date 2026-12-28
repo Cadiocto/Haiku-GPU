@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18-IRIS · Проверка происхождения кадров EGL
+
+Сверять соответствие 32 кадров с последовательностью RCS на том же fd. Ждём вывод нативной сборки №123. Дальше требуется проверенный путь от GEM и EXECBUFFER2 к RCS.
+
+[Материалы](experiments/run002/evidence/TL18-IRIS/) · [Родитель 5e12aaf4](https://github.com/Cadiocto/Haiku-GPU/commit/5e12aaf42a9ead2b4a04e7cb4e67a8e56b29cd7c)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-B · Отдельная сессия владельца рабочего стола
 
 Service v4, gate v4 и display v8 только для N150_DESKTOP_SESSION. Дальше объединить полноразмерные карты и проверить настоящий DrawingEngine через тот же ioctl.

@@ -27,7 +27,7 @@ SURFACE = ('CPU RCS readback, dual rotation and nested producer checks passed',
            'BT.601/709 color, tiled copy, 90/270 damage')
 AREA = ('PASS N150 area IPC teams=2 generations=2 frames=6 NV12=3 P010=3 '
         'storage=1920x1088 crop=1912x1080 GPU=NOT_RUN',)
-IRIS = ('UNSUPPORTED requested EGL adapter or render node',)
+IRIS = ('UNSUPPORTED stage=egl-load',)
 LINK = ('n150_va_stage_bitmap_v1 ' + BASE + va.WORKER,
         'vaGetDisplayRenkuN150 ' + BASE + va.VA,
         'avcodec_is_open ' + BASE + va.CODEC,
