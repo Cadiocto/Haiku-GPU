@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-BH · Программы проверки поверхностей, IPC и выбора Iris
+
+В архиве №18 проверены три ELF. test_probes.py дал rc=0, 10 подмен отклонены. integration/check-host.sh с UBSan подтвердил ноль запросов из проверки поверхностей в двух режимах. 19 проверок VA и оба режима заголовков прошли, подробные команды в материалах.
+
+[Материалы](experiments/run002/evidence/TL17-BH/) · [Родитель 17df0a4a](https://github.com/Cadiocto/Haiku-GPU/commit/17df0a4abd3c574df81cad7046cf0e6b5d6dac2f)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-BG · Live №121 и контроль защиты стека
 
 GitHub 52333700363 остановлен в joined-objects. Повтор CXX с защитой стека в tests/run002-tl17/live-inputs.py дал rc=1 до исправления и rc=0 после. python3 -B tests/run002_native_stack_test.py прошёл 15/15, включая отказы подменённого вызова и неверного перехода.

@@ -434,6 +434,8 @@ jobs:
           c="$RUNNER_TEMP/n150-components"
           python3 -B "$m/download.py" "$GITHUB_SHA" "$c" --current-run | tee out/VA-COMPONENTS.log
           python3 -B "$m/test_private_va.py" "$c" "$GITHUB_SHA" os | tee out/VA-HOST.log
+          python3 -B "$m/test_probes.py" "$c" "$GITHUB_SHA" | tee out/PRIVATE-CHECKS.log
+          bash tests/run002-va-query/check-renku-headers.sh os | tee out/VA-HEADERS.log
 
       - name: Stage 3 — single owner, render service and desktop staging
         shell: bash

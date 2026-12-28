@@ -10,6 +10,8 @@ import subprocess as sp
 import sys
 import zipfile
 
+import probes
+import private_va as va
 from private_va import LICENSES, NAMES, inspect, require, sha
 
 REPOSITORY = 'Cadiocto/Haiku-GPU'
@@ -21,7 +23,7 @@ def request(path):
     return sp.check_output(['gh', 'api', 'repos/'+REPOSITORY+'/actions/'+path])
 
 
-def extract(data, expected, target):
+def extract(data, expected, target, with_checks=False):
     require(sha(data) == expected, 'component ZIP SHA-256 mismatch')
     names = {'BUILD.txt'}
     names.update('media/'+k for k in (*NAMES, *LICENSES, 'MEDIA.sha256', 'inputs.txt',
@@ -31,11 +33,15 @@ def extract(data, expected, target):
     target.mkdir()
     (target/'media').mkdir()
     with zipfile.ZipFile(io.BytesIO(data)) as package:
+        if with_checks:
+            names.update(probes.COMPONENTS)
+            names.update('native-iris/'+k for k in probes.CLIENT)
         for name in sorted(names):
-            source = 'native-components/'+name
+            source = name if name.startswith('native-iris/') else 'native-components/'+name
             require(package.namelist().count(source) == 1, 'missing or ambiguous '+source)
             info = package.getinfo(source)
             require(0 < info.file_size <= (64 << 20), 'bad component size '+source)
+            (target/name).parent.mkdir(exist_ok=True, parents=True)
             (target/name).write_bytes(package.read(info))
 
 
@@ -66,7 +72,9 @@ def download(candidate, target, current=False):
     require(re.fullmatch('sha256:[a-f0-9]{64}', artifact['digest']), 'artifact digest absent')
     data = request('artifacts/'+str(artifact['id'])+'/zip')
     require(len(data) == artifact['size_in_bytes'], 'truncated artifact')
-    extract(data, artifact['digest'][7:], target)
+    extract(data, artifact['digest'][7:], target, with_checks=candidate != va.REF17)
+    if candidate != va.REF17:
+        probes.collect(target, candidate, va)
     print('COMPONENT_RUN=%s ARTIFACT=%s ZIP_SHA256=%s' % (run['id'], artifact['id'], sha(data)))
     inspect(target, candidate)
 

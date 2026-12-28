@@ -41,6 +41,8 @@ def precursor(path):
 def exercise(components, candidate, upstream):
     payload, tree = v.inspect(components, candidate)
     v.require(len(payload) == 12, 'payload count')
+    if candidate != v.REF17:
+        payload.update(v.probes.collect(components, candidate, v))
     reject('candidate mismatch', lambda: v.inspect(components, '0'*40), 'CANDIDATE_SHA')
     for name in (v.UTIL, v.CODEC):
         # The same two major SONAMEs are requested by the system plugin.
@@ -70,7 +72,12 @@ def exercise(components, candidate, upstream):
         for file, data in payload.items():
             dest = root/'data/system/data/n150-va-files'/Path(file).name
             v.require(v.regular(dest) == data, 'staged bytes '+file)
-        print('HOST_PACKAGE_EDIT=PASS BINARIES=6 ALIASES=3 SOURCES=NOT_FETCHED JAM=NOT_RUN')
+        for name in v.probes.PROGRAMS:
+            if v.BASE+name in payload:
+                dest = root/'data/system/data/n150-va-files'/name
+                v.require(dest.stat().st_mode & 0o777 == 0o755, 'private check mode '+name)
+        print('HOST_PACKAGE_EDIT=PASS VA_BINARIES=6 CHECKS=%d ALIASES=3 SOURCES=NOT_FETCHED JAM=NOT_RUN'
+              % sum(v.BASE+s in payload for s in v.probes.PROGRAMS))
         reject('second staging', lambda: v.install(root, payload), 'staged BCS0 package')
         # Exercise the archive checker on the actual local project sources
         # even when the host only has an export of the original Git tree.
@@ -114,7 +121,7 @@ if __name__ == '__main__':
             output = Path(work)/'components'
             data = v.regular(source)
             reject('zip digest', lambda: extract(data, '0'*64, output), 'ZIP SHA-256')
-            extract(data, sys.argv[4], output)
+            extract(data, sys.argv[4], output, with_checks=sys.argv[2] != v.REF17)
             print('COMPONENT_ZIP_SHA256='+v.sha(data))
             exercise(output, sys.argv[2], upstream)
     else:

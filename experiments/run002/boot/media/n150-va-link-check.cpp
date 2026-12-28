@@ -2,6 +2,7 @@
 // Optional process-local check. Never installed into PATH, Media Kit or
 // a boot script. Only --query opens the driver for discovery. Neither mode
 // creates a video context, submits a picture or starts a decoder.
+#include <stddef.h> // NULL is used by the inline C++ ioctl wrapper in unistd.h.
 #include <fcntl.h>
 #include <stdint.h>
 #include <sys/ioctl.h>

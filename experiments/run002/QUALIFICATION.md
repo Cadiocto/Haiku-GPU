@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-BH · Программы проверки поверхностей, IPC и выбора Iris
+
+Linux PASS, ELF №18 проверены статически. Нужны новый Jam и QEMU. Физический Live и установка не проводились.
+
+[Материалы](evidence/TL17-BH/) · [Родитель 17df0a4a](https://github.com/Cadiocto/Haiku-GPU/commit/17df0a4abd3c574df81cad7046cf0e6b5d6dac2f)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-BG · Live №121 и контроль защиты стека
 
 Linux GCC 14.2 с защитой и без неё PASS. Нативная сборка Live №121, QEMU, физический Live и установка не выполнялись.

@@ -61,7 +61,8 @@ bool checkReadback(const n150_copy::DmaPage (&vm)[n150_copy::kRcsVmPages],unsign
 			|| !queue.reclaim(key,receipt) || receipt.pixels!=1920*1200
 			|| receipt.ticket.owner!=&queue || receipt.ticket.serial!=key.serial
 			|| receipt.generation!=seq || receipt.commands!=1 || receipt.result!=Present::Published
-			|| queue.reclaim(key,receipt) || !queue.close() || memcmp(target,expected,sizeof expected)) return false;
+			|| queue.reclaim(key,receipt) || !queue.close() || queue.traffic().controls
+			|| memcmp(target,expected,sizeof expected)) return false;
 		for (unsigned y=0;y<1920;++y) for (unsigned x=0;x<1200;++x) {
 			const auto u=(angle==90 ? y : 1919-y)-7;
 			const auto w=(angle==90 ? 1199-x : x)-3;
@@ -179,7 +180,7 @@ bool checkSurface(bool p010,unsigned rotation)
 	ScreenDamage damage;
 	if (!renderer.fill(screen,{left,top,width,height},0x12345678,&damage)
 		|| !renderer.copy(screen,left,top,src,{0,0,width,height},&damage)
-		|| !renderer.close() || renderer.counts().verifiedPixels
+		|| !renderer.close() || renderer.traffic().controls || renderer.counts().verifiedPixels
 		|| renderer.counts().cpuPixels!=2*luma
 		|| damage.present(screen,output,rotation,1000,100)!=Present::Published
 		|| damage.publishedPixels()!=luma) return false;
@@ -215,7 +216,7 @@ bool checkSurface(bool p010,unsigned rotation)
 		|| !desktop.submit(key) || desktop.reclaim(key,done)
 		|| desktop.present(output,1,rotation,1000,100)!=Present::Published
 		|| !desktop.reclaim(key,done) || done.pixels!=1920*1200
-		|| desktop.reclaim(key,done) || !desktop.close()) return false;
+		|| desktop.reclaim(key,done) || !desktop.close() || desktop.traffic().controls) return false;
 	return true;
 }
 }
@@ -230,6 +231,7 @@ int main()
 		}
 	}
 	puts("CPU RCS readback, dual rotation and nested producer checks passed");
+	puts("N150_SURFACE_CONTROLS=0");
 	puts("PASS CPU only: synthetic RCS images, NV12/P010 queue, producer fence, BT.601/709 color, tiled copy, 90/270 damage");
 	return 0;
 }

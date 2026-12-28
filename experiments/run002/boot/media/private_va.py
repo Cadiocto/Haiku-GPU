@@ -11,6 +11,8 @@ import re
 import subprocess as sp
 import sys
 import tarfile
+
+import probes
 import tempfile
 
 HERE = Path(__file__).resolve().parent
@@ -286,7 +288,7 @@ def install(root, payload):
     for name, data in payload.items():
         dest = directory/Path(name).name
         dest.write_bytes(data)
-        dest.chmod(0o755 if dest.name in NEEDED else 0o644)
+        dest.chmod(0o755 if dest.name in (*NEEDED, *probes.PROGRAMS) else 0o644)
     check.mkdir()
     (check/(LINK+'.cpp')).write_bytes(regular(HERE/(LINK+'.cpp')))
     (check/'Jamfile').write_text('SubDir HAIKU_TOP src bin n150_va_check ;\n'
@@ -316,11 +318,15 @@ def check_routes(tree, owners):
                {s.split('@')[0] for s in tree.images[BASE+LINK].imports}
             and ROOT in tree.images[BASE+LINK].needed
             and set(tree.images[BASE+LINK].needed) <= {ROOT, GCC, CPP}, 'invalid isolated link check')
+    for check in probes.PROGRAMS:
+        path = BASE+check
+        require(owners.get(path) == 'haiku' and path in tree.images
+                and tree.files.get(path, 0) == 0o755, 'private check '+check)
     for key in (BASE+SMOKE, BASE+LINK):
         require(tree.files.get(key, 0) & 0o111, 'not executable '+key)
     for name in tree.files:
         if not name.startswith(BASE):
-            require(Path(name).name not in (WORKER, LINK, SMOKE), 'global VA consumer '+name)
+            require(Path(name).name not in (WORKER, LINK, SMOKE, *probes.PROGRAMS), 'global VA consumer '+name)
             require(Path(name).name != DRIVER or name == ADDON, 'duplicate driver '+name)
     for link in tree.links:
         if link.startswith('/boot/system/') and not link.startswith('/boot/system/'+BASE):
@@ -397,6 +403,8 @@ if __name__ == '__main__':
     if args.action != 'inspect' and (not args.target or not args.manifest):
         parser.error('stage/verify requires target and manifest')
     data, _ = inspect(args.components.resolve(), args.candidate)
+    if args.action != 'inspect':
+        data.update(probes.collect(args.components.resolve(), args.candidate, sys.modules[__name__]))
     if args.action == 'stage':
         stage(args.target.resolve(), args.candidate, data, args.manifest)
     if args.action == 'verify':

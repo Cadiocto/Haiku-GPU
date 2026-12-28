@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-BH · Программы проверки поверхностей, IPC и выбора Iris
+
+Далее запускать в дополнительной копии QEMU и сравнивать с неизменённой гостевой системой. Локально bash experiments/run002/integration/check-host.sh.
+
+[Материалы](experiments/run002/evidence/TL17-BH/) · [Родитель 17df0a4a](https://github.com/Cadiocto/Haiku-GPU/commit/17df0a4abd3c574df81cad7046cf0e6b5d6dac2f)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-BG · Live №121 и контроль защиты стека
 
 Live №121 завершён с ошибкой. Для повтора выполнить python3 -B tests/run002-tl17/live-inputs.py os и проверить следующие стадии CI.

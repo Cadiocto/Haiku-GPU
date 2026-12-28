@@ -1,0 +1,32 @@
+PASS strict rc=1 N150_VA_QUERY=WRONG_FFMPEG advertised=0/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=1 limits=0 opens=1 loads=1 end
+PASS link rc=0 N150_VA_LINK=PASS GPU=NOT_RUN HOST queries=0 limits=0 opens=0 loads=2 end
+PASS usage rc=64 HOST queries=0 limits=0 opens=0 loads=0 end
+PASS absent rc=1 N150_VA_QUERY=OPEN_FAILED advertised=0/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=0 limits=0 opens=1 loads=0 end
+PASS denied rc=1 N150_VA_QUERY=QUERY_FAILED advertised=0/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=1 limits=0 opens=1 loads=0 end
+PASS zero rc=2 N150_VA_QUERY=NO_CODECS advertised=0/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=1 limits=0 opens=1 loads=0 end
+PASS features rc=2 N150_VA_QUERY=NO_MEDIA_OWNER advertised=0/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=1 limits=0 opens=1 loads=0 end
+PASS wrong-card rc=1 N150_VA_QUERY=WRONG_DEVICE advertised=0/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=1 limits=0 opens=1 loads=0 end
+PASS unknown rc=1 N150_VA_QUERY=BAD_ABI advertised=0/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=1 limits=0 opens=1 loads=0 end
+PASS reserved rc=1 N150_VA_QUERY=BAD_ABI advertised=0/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=1 limits=0 opens=1 loads=0 end
+PASS baseline rc=2 N150_VA_QUERY=PARTIAL advertised=0/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=5 limits=1 opens=1 loads=1 end
+PASS subset-idr rc=1 N150_VA_QUERY=INIT_FAILED advertised=0/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=5 limits=1 opens=1 loads=1 end
+PASS lost rc=1 N150_VA_QUERY=STALE_DEVICE advertised=0/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=5 limits=1 opens=1 loads=1 end
+PASS h264 rc=2 N150_VA_QUERY=PARTIAL advertised=1/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=5 limits=1 opens=1 loads=1 end
+N150_VA_PROFILE codec=h264 profile=High depth=8 format=NV12 status=ADVERTISED max=4096x2304
+PASS hevc10 rc=2 N150_VA_QUERY=PARTIAL advertised=1/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=5 limits=1 opens=1 loads=1 end
+N150_VA_PROFILE codec=hevc profile=Main10 depth=10 format=P010 status=ADVERTISED max=4096x2304
+PASS vp98 rc=2 N150_VA_QUERY=PARTIAL advertised=1/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=5 limits=1 opens=1 loads=1 end
+N150_VA_PROFILE codec=vp9 profile=Profile0 depth=8 format=NV12 status=ADVERTISED max=4096x2304
+PASS av18 rc=2 N150_VA_QUERY=PARTIAL advertised=1/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=5 limits=1 opens=1 loads=1 end
+N150_VA_PROFILE codec=av1 profile=Main depth=8 format=NV12 status=ADVERTISED max=4096x2304
+PASS av110 rc=2 N150_VA_QUERY=PARTIAL advertised=1/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=5 limits=1 opens=1 loads=1 end
+N150_VA_PROFILE codec=av1 profile=Main depth=10 format=P010 status=ADVERTISED max=4096x2304
+PASS all rc=0 N150_VA_QUERY=ADVERTISED advertised=7/7 SUBMITTED=0 VCS=NOT_RUN HOST queries=5 limits=1 opens=1 loads=1 end
+N150_VA_PROFILE codec=h264 profile=High depth=8 format=NV12 status=ADVERTISED max=4096x2304
+N150_VA_PROFILE codec=hevc profile=Main depth=8 format=NV12 status=ADVERTISED max=4096x2304
+N150_VA_PROFILE codec=vp9 profile=Profile0 depth=8 format=NV12 status=ADVERTISED max=4096x2304
+N150_VA_PROFILE codec=av1 profile=Main depth=8 format=NV12 status=ADVERTISED max=4096x2304
+N150_VA_PROFILE codec=hevc profile=Main10 depth=10 format=P010 status=ADVERTISED max=4096x2304
+N150_VA_PROFILE codec=vp9 profile=Profile2 depth=10 format=P010 status=ADVERTISED max=4096x2304
+N150_VA_PROFILE codec=av1 profile=Main depth=10 format=P010 status=ADVERTISED max=4096x2304
+HOST_ONLY=1 VA=1.22 FFMPEG=7 FD=MOCK BIND=0 SUBMIT=0 VCS=NOT_RUN
