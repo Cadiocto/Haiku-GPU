@@ -1,0 +1,33 @@
+1920x1080 angle=0 ten=0 hd=0 frames=3 scalar_us=77515 actual_us=18077
+1920x1080 angle=90 ten=0 hd=0 frames=3 scalar_us=111086 actual_us=42944
+1920x1080 angle=180 ten=0 hd=0 frames=3 scalar_us=73555 actual_us=21309
+1920x1080 angle=270 ten=0 hd=0 frames=3 scalar_us=101330 actual_us=32920
+1920x1080 angle=0 ten=1 hd=0 frames=3 scalar_us=147004 actual_us=32965
+1920x1080 angle=90 ten=1 hd=0 frames=3 scalar_us=132801 actual_us=44375
+1920x1080 angle=180 ten=1 hd=0 frames=3 scalar_us=82347 actual_us=17582
+1920x1080 angle=270 ten=1 hd=0 frames=3 scalar_us=139503 actual_us=48910
+1920x1080 angle=0 ten=0 hd=1 frames=3 scalar_us=92020 actual_us=19505
+1920x1080 angle=90 ten=0 hd=1 frames=3 scalar_us=98988 actual_us=37079
+1920x1080 angle=180 ten=0 hd=1 frames=3 scalar_us=80098 actual_us=20110
+1920x1080 angle=270 ten=0 hd=1 frames=3 scalar_us=115779 actual_us=38834
+1920x1080 angle=0 ten=1 hd=1 frames=3 scalar_us=154423 actual_us=25314
+1920x1080 angle=90 ten=1 hd=1 frames=3 scalar_us=133638 actual_us=42423
+1920x1080 angle=180 ten=1 hd=1 frames=3 scalar_us=80422 actual_us=16980
+1920x1080 angle=270 ten=1 hd=1 frames=3 scalar_us=120400 actual_us=29572
+PASS scalar/selected, unaligned rows + guards, odd fallback, NV12 P010, BT.601/709, 4 rotations
+PASS: nv12 portrait pitch 4800, BT.601/709 0/90/180/270, 8 CPU conversions wall_us=47450 (simulated clock, no display)
+PASS host software h264 profile=High 4:4:4 Predictive yuv420p nv12 1920x1200 frames=1
+PASS: nv12 portrait pitch 4800, BT.601/709 0/90/180/270, 8 CPU conversions wall_us=58379 (simulated clock, no display)
+PASS host software hevc profile=Main yuv420p nv12 1920x1200 frames=1
+PASS: nv12 portrait pitch 4800, BT.601/709 0/90/180/270, 8 CPU conversions wall_us=51924 (simulated clock, no display)
+PASS host software vp9 profile=Profile 0 yuv420p nv12 1920x1200 frames=1
+PASS: nv12 portrait pitch 4800, BT.601/709 0/90/180/270, 8 CPU conversions wall_us=57408 (simulated clock, no display)
+PASS host software av1 profile=Main yuv420p nv12 1920x1200 frames=1
+PASS: p010le portrait pitch 4800, BT.601/709 0/90/180/270, 8 CPU conversions wall_us=54669 (simulated clock, no display)
+PASS host software h264 profile=High 4:4:4 Predictive yuv420p10le p010le 1920x1200 frames=1
+PASS: p010le portrait pitch 4800, BT.601/709 0/90/180/270, 8 CPU conversions wall_us=69275 (simulated clock, no display)
+PASS host software hevc profile=Main 10 yuv420p10le p010le 1920x1200 frames=1
+PASS: p010le portrait pitch 4800, BT.601/709 0/90/180/270, 8 CPU conversions wall_us=49234 (simulated clock, no display)
+PASS host software vp9 profile=Profile 2 yuv420p10le p010le 1920x1200 frames=1
+PASS: p010le portrait pitch 4800, BT.601/709 0/90/180/270, 8 CPU conversions wall_us=61301 (simulated clock, no display)
+PASS host software av1 profile=Main yuv420p10le p010le 1920x1200 frames=1

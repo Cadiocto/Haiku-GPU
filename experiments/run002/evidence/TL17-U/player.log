@@ -1,0 +1,28 @@
+NodeManager.cpp: OK
+NodeManager.h: OK
+PlaybackManager.cpp: OK
+video/VideoProducer.cpp: OK
+video/VideoConsumer.cpp: OK
+video/VideoConsumer.h: OK
+unable to start nodes: Unknown error -2
+PASS CPU bitmap fallback
+PASS rebuild on audio format, video format and overlay changes, conversion without clock
+PASS shared group has no consumer requests, private copy after reconnect and failed sharing
+PASS MediaPlayer queue horizon, 4 drops, 3 seek flushes, offline, 8/8 recycled once
+PASS MediaPlayer extracted methods: audio startup, clock, retries, seek/stop, disconnect, leases, rejects
+unable to start nodes: Unknown error -2
+PASS CPU bitmap fallback
+PASS rebuild on audio format, video format and overlay changes, conversion without clock
+PASS shared group has no consumer requests, private copy after reconnect and failed sharing
+PASS MediaPlayer queue horizon, 4 drops, 3 seek flushes, offline, 8/8 recycled once
+PASS MediaPlayer extracted methods: audio startup, clock, retries, seek/stop, disconnect, leases, rejects
+unable to start nodes: Unknown error -2
+PASS loaded NativeVaWorker bitmap DSO
+PASS rebuild on audio format, video format and overlay changes, conversion without clock
+PASS shared group has no consumer requests, private copy after reconnect and failed sharing
+PASS MediaPlayer queue horizon, 4 drops, 3 seek flushes, offline, 8/8 recycled once
+PASS MediaPlayer extracted methods: audio startup, clock, retries, seek/stop, disconnect, leases, rejects
+NodeManager::_TearDownNodes() - error getting media roster: Unknown error -1
+PASS retired producer time excluded from frame conversion at 24/30/59.94/60 fps
+PASS producer missing clock before wait or before request, one end event after unlock
+PASS mixer reference counts, empty ports, setup failures, roster loss, reconnect and cleanup

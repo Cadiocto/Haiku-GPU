@@ -1,0 +1,10 @@
+libva info: VA-API version 1.22.0
+libva info: VA-API version 1.22.0
+libva info: Trying to open TEMP/renku_iHD_drv_video.so
+libva info: Found init function __vaDriverInit_1_22
+libva info: va_openDriver() returns 0
+libva info: VA-API version 1.22.0
+libva info: Trying to open TEMP/renku_iHD_drv_video.so
+libva info: Found init function __vaDriverInit_1_22
+libva info: va_openDriver() returns 0
+PASS libva 2.22 actual dlopen + renku_iHD, fd lifetime, BCS_ONLY, stale, clean and failed unbind. Mock ioctl only, VCS=NOT_RUN

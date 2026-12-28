@@ -1,0 +1,17 @@
+1920x1080 angle=0 ten=0 hd=0 frames=3 scalar_us=67642 actual_us=67074
+1920x1080 angle=90 ten=0 hd=0 frames=3 scalar_us=99896 actual_us=99903
+1920x1080 angle=180 ten=0 hd=0 frames=3 scalar_us=69507 actual_us=69418
+1920x1080 angle=270 ten=0 hd=0 frames=3 scalar_us=100296 actual_us=97433
+1920x1080 angle=0 ten=1 hd=0 frames=3 scalar_us=77538 actual_us=75902
+1920x1080 angle=90 ten=1 hd=0 frames=3 scalar_us=107452 actual_us=106041
+1920x1080 angle=180 ten=1 hd=0 frames=3 scalar_us=97281 actual_us=75246
+1920x1080 angle=270 ten=1 hd=0 frames=3 scalar_us=100947 actual_us=98172
+1920x1080 angle=0 ten=0 hd=1 frames=3 scalar_us=66317 actual_us=66717
+1920x1080 angle=90 ten=0 hd=1 frames=3 scalar_us=101128 actual_us=100213
+1920x1080 angle=180 ten=0 hd=1 frames=3 scalar_us=68382 actual_us=69188
+1920x1080 angle=270 ten=0 hd=1 frames=3 scalar_us=92108 actual_us=91620
+1920x1080 angle=0 ten=1 hd=1 frames=3 scalar_us=62175 actual_us=62895
+1920x1080 angle=90 ten=1 hd=1 frames=3 scalar_us=104069 actual_us=102708
+1920x1080 angle=180 ten=1 hd=1 frames=3 scalar_us=68870 actual_us=64204
+1920x1080 angle=270 ten=1 hd=1 frames=3 scalar_us=124191 actual_us=284359
+PASS scalar/selected, unaligned rows + guards, odd fallback, NV12 P010, BT.601/709, 4 rotations

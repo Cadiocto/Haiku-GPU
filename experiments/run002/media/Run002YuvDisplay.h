@@ -4,6 +4,10 @@
 
 #include "gmmlib/LinearSurface.h"
 #include <stddef.h>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#include <string.h>
+#endif
 
 namespace n150_media {
 
@@ -20,7 +24,7 @@ namespace detail {
 // Fixed-point coefficients derive from Kr/Kb = .299/.114 or .2126/.0722,
 // 219 luma and 224 chroma code intervals. Keep ten bits through rounding.
 template<VideoRotation Rotation>
-inline void writeBgra(const uint8_t* src,const LinearSurface& layout,
+inline void writeBgraScalar(const uint8_t* src,const LinearSurface& layout,
 	SdrMatrix matrix,uint8_t* dst,uint32_t pitch)
 {
 	const bool hd=matrix==SdrMatrix::Limited709;
@@ -65,6 +69,99 @@ inline void writeBgra(const uint8_t* src,const LinearSurface& layout,
 			}
 		}
 	}
+}
+#if defined(__SSE2__)
+// Four 4:2:0 pixels per vector. Split the exact 16.16 coefficients at
+// multiples of 2^16 so signed pmaddwd can retain all low bits. The largest
+// intermediate for a 10-bit component fits a signed 32-bit lane.
+template<VideoRotation Rotation,bool Ten>
+inline void writeBgraBlocks(const uint8_t* src,const LinearSurface& layout,
+	SdrMatrix matrix,uint8_t* dst,uint32_t pitch)
+{
+	constexpr bool quarter=Rotation==VideoRotation::Right || Rotation==VideoRotation::Left;
+	constexpr unsigned step=Ten ? 2 : 1, scale=Ten ? 4 : 1;
+	const bool hd=matrix==SdrMatrix::Limited709;
+	const int rv=hd ? 117489 : 104597, bu=hd ? 138438 : 132201;
+	const int gu=hd ? 13975 : 25675, gv=hd ? 34925 : 53279;
+	const auto zero=_mm_setzero_si128();
+	const auto rCoeff=_mm_set1_epi32((rv-131072)&65535);
+	const auto bCoeff=_mm_set1_epi32(bu-131072);
+	const auto gCoeff=_mm_set1_epi32(((65536-gv)<<16)|((-gu)&65535));
+	const auto read=[](const uint8_t* p) {
+		if (Ten) {
+			return _mm_srli_epi16(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(p)),6);
+		} else {
+			int bytes;
+			memcpy(&bytes,p,sizeof(bytes));
+			return _mm_unpacklo_epi8(_mm_cvtsi32_si128(bytes),_mm_setzero_si128());
+		}
+	};
+	const unsigned span=quarter ? 32 : layout.width;
+	for (unsigned left=0;left<layout.width;left+=span) {
+		const unsigned end=left+span<layout.width ? left+span : layout.width;
+		for (unsigned y=0;y<layout.height;y+=4) for (unsigned x=left;x<end;x+=4) {
+			__m128i rows[4];
+			for (unsigned pair=0;pair<4;pair+=2) {
+				const auto* uvRow=src+layout.uvOffset+size_t((y+pair)/2)*layout.uvPitch;
+				const auto c=_mm_sub_epi16(read(uvRow+x*step),_mm_set1_epi16(128*scale));
+				const auto uv=_mm_unpacklo_epi32(c,c);
+				const auto v=_mm_srli_epi32(uv,16);
+				const auto b=_mm_add_epi32(_mm_slli_epi32(uv,17),_mm_madd_epi16(uv,bCoeff));
+				const auto r=_mm_add_epi32(_mm_slli_epi32(v,17),_mm_madd_epi16(v,rCoeff));
+				const auto g=_mm_sub_epi32(_mm_madd_epi16(uv,gCoeff),_mm_slli_epi32(v,16));
+				for (unsigned line=pair;line<pair+2;++line) {
+					const auto* row=src+layout.yOffset+size_t(y+line)*layout.yPitch;
+					const auto l=_mm_sub_epi16(read(row+x*step),_mm_set1_epi16(16*scale));
+					const auto ll=_mm_unpacklo_epi16(l,zero);
+					const auto level=_mm_add_epi32(_mm_slli_epi32(ll,16),_mm_add_epi32(
+						_mm_madd_epi16(ll,_mm_set1_epi32(76309-65536)),_mm_set1_epi32(32768*scale)));
+					const auto channel=[&](__m128i delta) {
+						return _mm_srai_epi32(_mm_add_epi32(level,delta),Ten ? 18 : 16);
+					};
+					const auto br=_mm_packs_epi32(channel(b),channel(r));
+					const auto ga=_mm_packs_epi32(channel(g),_mm_set1_epi32(255));
+					const auto packed=_mm_packus_epi16(_mm_unpacklo_epi16(br,ga),_mm_unpackhi_epi16(br,ga));
+					const auto pixels=_mm_unpacklo_epi16(packed,_mm_srli_si128(packed,8));
+					rows[Rotation==VideoRotation::Right ? 3-line : line]=pixels;
+				}
+			}
+			if (quarter) {
+				const auto a=_mm_unpacklo_epi32(rows[0],rows[1]);
+				const auto b=_mm_unpackhi_epi32(rows[0],rows[1]);
+				const auto c=_mm_unpacklo_epi32(rows[2],rows[3]);
+				const auto d=_mm_unpackhi_epi32(rows[2],rows[3]);
+				rows[0]=_mm_unpacklo_epi64(a,c);
+				rows[1]=_mm_unpackhi_epi64(a,c);
+				rows[2]=_mm_unpacklo_epi64(b,d);
+				rows[3]=_mm_unpackhi_epi64(b,d);
+			}
+			for (unsigned i=0;i<4;++i) {
+				const unsigned u=Rotation==VideoRotation::Left ? layout.width-1-x-i : x+i;
+				const unsigned v=Rotation==VideoRotation::Half ? layout.height-1-y-i : y+i;
+				const unsigned col=quarter ? (Rotation==VideoRotation::Right ? layout.height-y-4 : y)
+					: (Rotation==VideoRotation::Half ? layout.width-x-4 : x);
+				auto* p=dst+size_t(quarter ? u : v)*pitch+col*4;
+				const auto pixels=Rotation==VideoRotation::Half
+					? _mm_shuffle_epi32(rows[i],_MM_SHUFFLE(0,1,2,3)) : rows[i];
+				_mm_storeu_si128(reinterpret_cast<__m128i*>(p),pixels);
+			}
+		}
+	}
+}
+#endif
+
+template<VideoRotation Rotation>
+inline void writeBgra(const uint8_t* src,const LinearSurface& layout,
+	SdrMatrix matrix,uint8_t* dst,uint32_t pitch)
+{
+#if defined(__SSE2__)
+	if (!(layout.width%4) && !(layout.height%4)) {
+		if (layout.p010) writeBgraBlocks<Rotation,true>(src,layout,matrix,dst,pitch);
+		else writeBgraBlocks<Rotation,false>(src,layout,matrix,dst,pitch);
+		return;
+	}
+#endif
+	writeBgraScalar<Rotation>(src,layout,matrix,dst,pitch);
 }
 }
 }

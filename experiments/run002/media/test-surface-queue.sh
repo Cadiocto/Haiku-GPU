@@ -15,6 +15,9 @@ output=()
 if [[ ${1:-} == --panel ]]; then
 	test "$#" -eq 1
 	width=1920 height=1200 frames=1
+	"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined \
+		-fno-sanitize-recover=all -I"$here" "$here/../../../tests/run002_yuv_blocks.cpp" -o "$work/blocks"
+	"$work/blocks"
 elif [[ ${1:-} == --player ]]; then
 	test "$#" -eq 2
 	player=$(realpath "$2")

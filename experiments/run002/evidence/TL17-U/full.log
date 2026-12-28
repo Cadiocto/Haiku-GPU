@@ -1,0 +1,30 @@
+PASS scalar/selected, unaligned rows + guards, odd fallback, NV12 P010, BT.601/709, 4 rotations
+ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+f4cad45b9e911321d0099f1f8bba163f5213e18d8fe910789c507131d4c041f3  nv12.mkv
+codec_name=h264
+profile=High
+width=1920
+height=1080
+pix_fmt=yuv420p
+avg_frame_rate=30/1
+time_base=1/1000
+read_us p50/p95/p99 1772 5130 15616 sum 2295888 over_1_30s 2
+scalar_wall_us p50/p95/p99 13720 17900 29599 sum 12406868 over_1_30s 7
+simd_wall_us p50/p95/p99 3628 6188 10781 sum 3757363 over_1_30s 2
+scalar_cpu_us p50/p95/p99 13719 17886 29595 sum 12398117 over_1_30s 6
+simd_cpu_us p50/p95/p99 3621 6184 10777 sum 3749725 over_1_30s 2
+PASS CPU only, identical 1920x1080 portrait output, frames 900 physical_display=NOT_RUN VCS=NOT_RUN
+0e02df5a7c28186abb4cf275fd9e9a3ef92a1e4dd48d9ea6ff63273dad033892  p010le.mkv
+codec_name=hevc
+profile=Main 10
+width=1920
+height=1080
+pix_fmt=yuv420p10le
+avg_frame_rate=30/1
+time_base=1/1000
+read_us p50/p95/p99 3843 15484 39952 sum 5505786 over_1_30s 14
+scalar_wall_us p50/p95/p99 19232 31688 90545 sum 20040211 over_1_30s 39
+simd_wall_us p50/p95/p99 4641 10252 18625 sum 5112899 over_1_30s 4
+scalar_cpu_us p50/p95/p99 19217 31448 90511 sum 20008640 over_1_30s 38
+simd_cpu_us p50/p95/p99 4634 10246 18381 sum 5106439 over_1_30s 4
+PASS CPU only, identical 1920x1080 portrait output, frames 900 physical_display=NOT_RUN VCS=NOT_RUN

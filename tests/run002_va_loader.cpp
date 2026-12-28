@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+// Native libva frontend plus actual dlopen. File identity and VLD limits
+// are injected only in the temporary host DSOs. No video hardware is used.
+#include "va_renku.h"
+#include "RenderMediaVld.h"
+#include <cassert>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <fcntl.h>
+#include <unistd.h>
+#include <cerrno>
+#include <cstdlib>
+
+static int original,duplicate=-1;
+static bool ready=false,stale=false,failClose=false;
+static unsigned queries,limits,binds,unbinds;
+extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
+{
+	assert(fd!=original && fd>=0 && fcntl(fd,F_GETFD)==FD_CLOEXEC);
+	if (duplicate<0) duplicate=fd;
+	assert(fd==duplicate);
+	va_list ap;
+	va_start(ap,op);
+	int result=0;
+	if (op==RENKU_N150_MEDIA_QUERY) {
+		auto* caps=va_arg(ap,renku_n150_media_caps*);
+		assert(va_arg(ap,size_t)==sizeof(*caps));
+		++queries;
+		if (ready) *caps={1,32,0x46d48086,0x80391e50,15,stale ? 2u : 1u,0,0};
+	} else {
+		assert(op==RENKU_N150_MEDIA_VLD);
+		auto* q=va_arg(ap,renku_vld_control*);
+		assert(va_arg(ap,size_t)==sizeof(*q));
+		q->out.owner=31;
+		q->out.result=RENKU_VLD_OK;
+		switch (q->in.op) {
+			case RENKU_VLD_LIMITS:
+				q->out.profiles=RENKU_AVC_HIGH;
+				q->out.max_width=1920;
+				q->out.max_height=1088;
+				++limits;
+				break;
+			case RENKU_VLD_BIND:
+				assert(q->in.owner==31 && q->in.profile==RENKU_AVC_HIGH);
+				q->out.context=45;
+				++binds;
+				break;
+			case RENKU_VLD_UNBIND:
+				assert(q->in.owner==31 && q->in.context==45);
+				q->out.context=45;
+				if (failClose) result=-1;
+				++unbinds;
+				break;
+			default: abort();
+		}
+	}
+	va_end(ap);
+	return result;
+}
+
+static void closed()
+{
+	assert(duplicate>=0 && fcntl(duplicate,F_GETFD)==-1 && errno==EBADF);
+	assert(fcntl(original,F_GETFD)>=0);
+	duplicate=-1;
+}
+int main()
+{
+	original=open("/dev/null",O_RDWR);
+	assert(original>=0);
+	assert(!vaGetDisplayRenkuN150(original) && !limits);
+	closed();
+	ready=true;
+	auto dpy=vaGetDisplayRenkuN150(original);
+	assert(dpy);
+	stale=true;
+	int major=0,minor=0;
+	assert(vaInitialize(dpy,&major,&minor)!=VA_STATUS_SUCCESS && !limits);
+	assert(!vaTerminate(dpy));
+	closed();
+	stale=false;
+	for (unsigned i=0;i<2;++i) {
+		failClose=i!=0;
+		dpy=vaGetDisplayRenkuN150(original);
+		assert(dpy && !vaInitialize(dpy,&major,&minor));
+		assert(major==1 && minor==22);
+		assert(!strcmp(vaQueryVendorString(dpy),"RenkuOS N150 native VLD"));
+		VAProfile profiles[16]{};
+		int n=0;
+		assert(!vaQueryConfigProfiles(dpy,profiles,&n) && n==1 && profiles[0]==VAProfileH264High);
+		VAConfigID config=0;
+		VASurfaceID surface=0;
+		VAContextID context=0;
+		assert(!vaCreateConfig(dpy,profiles[0],VAEntrypointVLD,nullptr,0,&config));
+		assert(!vaCreateSurfaces(dpy,VA_RT_FORMAT_YUV420,128,80,&surface,1,nullptr,0));
+		assert(!vaCreateContext(dpy,config,128,80,VA_PROGRESSIVE,&surface,1,&context));
+		if (!failClose) {
+			assert(!vaDestroyContext(dpy,context));
+			assert(!vaDestroySurfaces(dpy,&surface,1));
+			assert(!vaDestroyConfig(dpy,config));
+		}
+		assert(vaTerminate(dpy)==(failClose ? VA_STATUS_ERROR_OPERATION_FAILED : VA_STATUS_SUCCESS));
+		closed();
+	}
+	assert(queries==9 && limits==2 && binds==2 && unbinds==2 && !close(original));
+	puts("PASS libva 2.22 actual dlopen + renku_iHD, fd lifetime, BCS_ONLY, stale, clean and failed unbind. Mock ioctl only, VCS=NOT_RUN");
+}
