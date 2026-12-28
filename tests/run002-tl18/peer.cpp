@@ -34,6 +34,27 @@ void testDesktopPeers()
 		} else {
 			assert(!sOwner->resumePeer(sEpoch,i,&proof));
 #ifdef N150_DESKTOP_RCS
+#ifdef N150_DESKTOP_IRIS
+			const auto noReceipt=[](void*,uint64_t,const rcs_file::Ticket&) { return false; };
+			assert(!sOwner->borrowIris(sEpoch+1,&render,noReceipt));
+			assert(!sOwner->borrowIris(sEpoch,&render,nullptr));
+			auto* vm=sOwner->borrowIris(sEpoch,&render,noReceipt);
+			assert(vm && !sOwner->borrowIris(sEpoch,&render,noReceipt));
+			assert(!sOwner->returnIris(sEpoch,&proof));
+			alignas(4096) static uint64_t payload[2][512];
+			rcs_file::Binding objects[]={{1,4096,0x400000,false,payload[0]},
+				{2,4096,0x500000,true,payload[1]}};
+			rcs_file::Job job{sEpoch,1,1,1,0,8,2,objects};
+			auto* image=vm->snapshot(sEpoch,job);
+			assert(image && image->intact() && image->root());
+			extern void checkIrisMap(uint64_t);
+			checkIrisMap(image->root());
+			assert(!sOwner->resumePeer(sEpoch,1));
+			assert(!sOwner->returnIris(sEpoch,&render) && !vm->cancel(sEpoch+1));
+			assert(vm->cancel(sEpoch) && sOwner->returnIris(sEpoch,&render));
+			assert(!vm->snapshot(sEpoch,job));
+			puts("PASS joint Iris 5248 private pages, 4 guards, cancel before bind, GPU=NOT_RUN");
+#endif
 			RenderPower a{},b{};
 			GgttSpan screen{},denied[4]{};
 			unsigned pat=4;

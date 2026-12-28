@@ -213,6 +213,54 @@ bool NativeFrameArena::extend(NativeTranslatedDma& route,PinnedCopyMemory& copy,
 	if (vcs!=B_OK) return fail(vcs);
 	if (!current() || !route.matchPrior()) return fail(B_NOT_ALLOWED);
 #endif
+#ifdef N150_DESKTOP_IRIS
+#if !defined(N150_DESKTOP_RCS) || !defined(N150_DESKTOP_VCS)
+#error N150_DESKTOP_IRIS requires the combined desktop profile
+#endif
+	// Small offscreen EGL profile. Keep the 18 MiB BCS arena and the
+	// whole VCS interval (including guard holes) out of every allocation.
+	constexpr unsigned tables=128,inputs=2048,outputs=3072;
+	constexpr uint64_t need=(tables+inputs+outputs+4)*kGpuPage;
+	constexpr uint64_t step=(need+chunk-1)&~(chunk-1);
+	const DmaRange frames{fPlan.pool.tables.device.start-kGpuPage,bytes};
+	const auto video=fVcs.reservedRange();
+	if (!vtdRange(frames,kVaLimit) || !vtdRange(video,kVaLimit)) return fail(B_BAD_DATA);
+	const auto usable=[&](DmaRange g) {
+		if (vtdOverlap(g,frames) || vtdOverlap(g,video) || vtdOverlap(g,route.fAperture))
+			return false;
+		for (size_t j=0;j<policy.host.count;++j)
+			if (vtdOverlap(g,policy.host.ranges[j])) return false;
+		for (size_t j=0;j<policy.device.count;++j)
+			if (vtdOverlap(g,policy.device.ranges[j])) return false;
+		for (size_t j=0;j<route.fPrior->count;++j)
+			if (intersectsDmaPage(route.fPrior->pages[j].physical,g)) return false;
+		for (size_t j=0;j<route.fPending.count;++j) {
+			const auto& m=route.fPending.maps[j];
+			if (vtdOverlap(g,{m.iova,m.pageCount*kGpuPage})
+				|| vtdOverlap(g,{m.physical,m.pageCount*kGpuPage})) return false;
+		}
+		return true;
+	};
+	DmaRange selected{};
+	for (unsigned j=1;j<=128;++j) {
+		const DmaRange g{kVaLimit-step*j,need};
+		if (usable(g)) { selected=g; break; }
+	}
+	if (!selected.bytes) return fail(B_NO_MEMORY);
+	const auto active=[](void* c,uint64_t epoch) {
+		return static_cast<NativeTranslatedDma*>(c)->irisHeld(epoch);
+	};
+	const auto retired=[](void* c,uint64_t epoch,const rcs_file::Ticket& t) {
+		auto& r=*static_cast<NativeTranslatedDma*>(c);
+		auto& b=r.fIrisBorrow;
+		return r.irisHeld(epoch) && b.retired(b.executor,epoch,t) && r.irisHeld(epoch);
+	};
+	const auto iris=fIris.reserve({&route,e,selected,route.fAperture,policy,
+		route.fPrior,fDomain.walk,valid,active,restored,retired},
+		route.fPending,tables,inputs,outputs,pat);
+	if (iris!=B_OK) return fail(iris);
+	if (!current() || !route.matchPrior()) return fail(B_NOT_ALLOWED);
+#endif
 	copy.frames=&fDesktop;
 	return true;
 }
@@ -244,6 +292,9 @@ status_t NativeFrameArena::close()
 	fReady=false;
 #ifdef N150_DESKTOP_SESSION
 #ifdef N150_DESKTOP_VCS
+#ifdef N150_DESKTOP_IRIS
+	if (fIris.discard()!=B_OK) return B_BUSY;
+#endif
 	if (fVcs.discard()!=B_OK) return B_BUSY;
 #endif
 #ifdef N150_DESKTOP_RCS

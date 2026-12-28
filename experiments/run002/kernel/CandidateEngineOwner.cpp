@@ -144,9 +144,35 @@ bool CandidateEngineOwner::renderPower(uint64_t e,RenderPower& out)
 	return peerHeld(e,1) && fControl->renderPower && fControl->renderPower(e,out);
 }
 #endif
+#ifdef N150_DESKTOP_IRIS
+NativeRcsIrisBacking* CandidateEngineOwner::borrowIris(uint64_t e,void* executor,
+	bool (*retired)(void*,uint64_t,const rcs_file::Ticket&))
+{
+	auto& b=fTranslated.fIrisBorrow;
+	auto& pages=fTranslated.fFrames.fIris;
+	if (!executor || !retired || b.peer || !peerHeld(e,1) || !pages.releasable()) return nullptr;
+	b={this,[](void* p,uint64_t epoch) {
+		return static_cast<CandidateEngineOwner*>(p)->peerHeld(epoch,1);
+	},executor,retired};
+	if (fTranslated.irisHeld(e)) return &pages;
+	b={};
+	return nullptr;
+}
+bool CandidateEngineOwner::returnIris(uint64_t e,void* executor)
+{
+	auto& b=fTranslated.fIrisBorrow;
+	if (b.peer!=this || b.executor!=executor || !fTranslated.irisHeld(e)
+		|| !fTranslated.fFrames.fIris.releasable()) return false;
+	b={};
+	return true;
+}
+#endif
 bool CandidateEngineOwner::resumePeer(uint64_t e,unsigned i,const n150_media::VcsParkReturn* proof,
 	const RcsParkReturn* renderStatus)
 {
+#ifdef N150_DESKTOP_IRIS
+	if (fTranslated.fIrisBorrow.peer || !fTranslated.fFrames.fIris.releasable()) return false;
+#endif
 	if (!peerHeld(e,i) || !fControl->resume(e,i,proof,renderStatus)) return false;
 	BcsPause after{};
 	if (!fSession.receipt(e,after) || after.hws!=fPause.hws || after.mask!=fPause.mask

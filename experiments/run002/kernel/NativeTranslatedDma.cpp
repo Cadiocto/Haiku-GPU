@@ -717,6 +717,9 @@ bool NativeTranslatedDma::drop()
 	if (!fAttached || fPriorLost || fCacheParkAttempted || fReturnLost) return false;
 #ifdef N150_DESKTOP_RCS
 	if (!fFrames.fRcs.releasable()) return false;
+#ifdef N150_DESKTOP_IRIS
+	if (fIrisBorrow.peer || !fFrames.fIris.releasable()) return false;
+#endif
 #endif
 #ifdef N150_DESKTOP_VCS
 	if (!fFrames.fVcs.releasable()) return false;

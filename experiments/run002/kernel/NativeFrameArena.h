@@ -10,6 +10,9 @@
 #include "DesktopFrames.h"
 #ifdef N150_DESKTOP_RCS
 #include "NativeRcsBacking.h"
+#ifdef N150_DESKTOP_IRIS
+#include "NativeRcsIrisBacking.h"
+#endif
 #endif
 #ifdef N150_DESKTOP_VCS
 #include "NativeVcsBacking.h"
@@ -59,6 +62,10 @@ private:
 	DesktopFrames fDesktop{};
 #ifdef N150_DESKTOP_RCS
 	NativeRcsBacking fRcs;
+#ifdef N150_DESKTOP_IRIS
+	friend class CandidateEngineOwner;
+	NativeRcsIrisBacking fIris;
+#endif
 #endif
 #ifdef N150_DESKTOP_VCS
 	n150_media::NativeVcsBacking fVcs;

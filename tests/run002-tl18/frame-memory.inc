@@ -6,7 +6,12 @@ void* mem[4]{};
 #ifdef N150_DESKTOP_RCS
 // Physical memory and VM hooks only. Production code builds the shared
 // VT-d tables and is responsible for the entire pin/restore lifetime.
-constexpr unsigned extraCount=2+n150_media::AvcLayout::Count;
+constexpr unsigned peers=2+n150_media::AvcLayout::Count;
+#ifdef N150_DESKTOP_IRIS
+constexpr unsigned extraCount=peers+3;
+#else
+constexpr unsigned extraCount=peers;
+#endif
 void* extra[extraCount]{};
 size_t length[extraCount]{};
 unsigned nExtra=0;

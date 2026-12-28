@@ -191,6 +191,9 @@ public:
 		return B_OK;
 	}
 	bool domain(void* cookie,uint64_t e) const { return cookie==fDomain.cookie && e==fDomain.epoch; }
+	// Includes all unmapped holes. Adjacent owners must exclude the
+	// entire reserved interval, not just its translated leaves.
+	n150_copy::DmaRange reservedRange() const { return fGrant; }
 	bool releasable() const { return !fBorrowed && !fBusy; }
 	status_t discard()
 	{

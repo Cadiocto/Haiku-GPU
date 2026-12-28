@@ -77,6 +77,23 @@ public:
 	}
 #endif
 #ifdef N150_DESKTOP_RCS
+#ifdef N150_DESKTOP_IRIS
+	friend class CandidateEngineOwner;
+private:
+	// Installed only during an exclusive RCS peer interval. A park
+	// receipt alone is not evidence that this particular batch ran.
+	struct IrisBorrow {
+		void* peer;
+		bool (*held)(void*,uint64_t);
+		void* executor;
+		bool (*retired)(void*,uint64_t,const rcs_file::Ticket&);
+	} fIrisBorrow{};
+	bool irisHeld(uint64_t e) {
+		return fIrisBorrow.peer && fIrisBorrow.held(fIrisBorrow.peer,e)
+			&& fWorkDepth && frameSnapshot(e) && verify(e) && fScope.scanoutStillHeld(e);
+	}
+public:
+#endif
 	NativeRcsBacking* rcs(uint64_t e) {
 		return frameSnapshot(e) && fFrames.fRcs.releasable() ? &fFrames.fRcs:nullptr;
 	}

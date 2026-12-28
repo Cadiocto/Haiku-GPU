@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18-AF · Совместный план памяти BCS, RCS, Iris и VCS
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined N150_TEST_ENGINES=1 N150_TEST_IRIS=1 N150_OS_PARTS=$H/os-parts bash tests/run002-tl18/check.sh, rc=0, лог joint-iris.log. Подготовка двух вариантов через N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py также rc=0. Повтор Y после исправления списка модулей дошёл до git archive 43a09ab4, где экспорт не содержал историю. Для нового прогона дерева 93a2409b добавлен проверенный локальный объект через info/alternates. CI №125 остаётся на шаге получения RenkuOS.
+
+База [87e75b0d](https://github.com/Cadiocto/Haiku-GPU/commit/87e75b0da39ac0fc98d1610bb8b3b2c9f26b1fa0), дерево `93a2409b6e03ea2fe6d9d28fec807534ec42b0b7`. Физический запуск не проводился.
+
 ## 2026-12-28 · RUN002 / CP37-D · TL18-AE · Изолированные страницы для объектов Iris
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh с проверенными заголовками libdrm 9f0c5d5f и i915_drm.h вернул 0. Сводка в evidence/TL18-PEERS/iris-backing.log. Сборка №125 ждёт исходники, новые исходники в неё не входят.

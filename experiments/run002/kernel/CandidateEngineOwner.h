@@ -30,6 +30,13 @@ public:
 		const RcsParkReturn* renderStatus=nullptr);
 #ifdef N150_DESKTOP_RCS
 	bool renderPower(uint64_t,RenderPower&);
+#ifdef N150_DESKTOP_IRIS
+	// Only a kernel executor holding the same peer can install its
+	// ticket verifier. No callback or BO address crosses the device ABI.
+	NativeRcsIrisBacking* borrowIris(uint64_t e,void* executor,
+		bool (*retired)(void*,uint64_t,const rcs_file::Ticket&));
+	bool returnIris(uint64_t e,void* executor);
+#endif
 	NativeRcsBacking* render(uint64_t e,GgttSpan& screen,GgttSpan (&denied)[4],unsigned& pat) {
 		return peerHeld(e,1) && fIdentity.scanoutStillHeld(e,&screen)
 			&& fSession.renderLimits(e,denied,pat) ? fTranslated.rcs(e):nullptr;

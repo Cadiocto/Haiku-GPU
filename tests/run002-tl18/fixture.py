@@ -72,6 +72,15 @@ s=splice(s,'area_id create_area(const char*,void** out,unsigned,size_t n,unsigne
          'area_id create_area(const char* label,void** out,unsigned,size_t n,unsigned lock,unsigned)')
 s=splice(s,'assert(lock==B_FULL_LOCK && f.power);','''assert(lock==B_FULL_LOCK && f.power);
 #ifdef N150_DESKTOP_RCS
+#ifdef N150_DESKTOP_IRIS
+	if (!strcmp(label,"N150 Iris private VM")) {
+		assert(!f.active && f.dataLive && !f.slLive);
+		const unsigned i=frameMock::nExtra-frameMock::peers;
+		const unsigned count[]={128,2048,3072};
+		assert(i<3 && n==count[i]*4096);
+		return frameMock::reserve(out,n,false);
+	}
+#endif
 	if (!strcmp(label,"N150 desktop RCS") || !strcmp(label,"N150 VCS private")) {
 		assert(!f.active && f.dataLive && !f.slLive);
 		return frameMock::reserve(out,n,!strcmp(label,"N150 desktop RCS"));
@@ -191,3 +200,19 @@ s=splice(s,'if (b==0x22000 && (mode&0x100) && publications',
 (out/'model.cpp').write_text(s)
 s=splice(s,'reg(0x913c)=1; reg(0x9140)=','reg(0x9134)=0; reg(0x9138)=1; reg(0x913c)=1; reg(0x9140)=')
 (out/'model.cpp').write_text(s)
+
+with (out/'model.cpp').open('a') as f:
+    f.write('''
+#ifdef N150_DESKTOP_IRIS
+void checkIrisMap(uint64_t bus) {
+	assert(f.active && f.slLive && !(bus&4095) && !f.leaf(bus-4096));
+	for (unsigned i=frameMock::peers;i<frameMock::extraCount;++i) {
+		const auto access=i+1==frameMock::extraCount ? 3u:1u;
+		for (unsigned j=0;j<frameMock::length[i];j+=4096,bus+=4096)
+			assert(f.leaf(bus)==((frameMock::base+(i+8)*frameMock::stride+j)|access));
+		assert(!f.leaf(bus));
+		bus+=4096;
+	}
+}
+#endif
+''')
