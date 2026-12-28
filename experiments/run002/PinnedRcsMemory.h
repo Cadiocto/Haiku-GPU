@@ -21,8 +21,8 @@ struct Transaction {
 }
 
 // Real native pinned staging of the RCS datapath's disjoint private PPGTT.
-// No public DMA address/command hook. There is deliberately no RCS
-// publication path until actual render context, CSB and retirement qualify.
+// No public DMA address/command hook. Only a resident RcsExeclist can
+// publish a native fixed draw. No such platform is registered by Live.
 struct RcsNativeView {
 	uint64_t root,batchVa,contextGgtt;
 };
@@ -52,6 +52,7 @@ struct RcsBoTicket {
 
 // The provider owns context switches, TLB and GPU cache retirement. CPU
 // cache operations alone never establish safe release or completed pixels.
+class RcsEngineOwner;
 class PinnedRcsMemory {
 public:
 	PinnedRcsMemory() = default;
@@ -71,8 +72,13 @@ public:
 	// arm is quarantined, never treated as an unsubmitted job.
 	bool arm(RcsNativeView&,RcsPageSync);
 	bool armBound(RcsBoTicket,RcsNativeView&,RcsPageSync);
+#ifdef __HAIKU__
+private:
+	// Native callers cannot provide their own idle/ordering booleans.
+#endif
 	RcsCheck retireBound(RcsBoTicket,bool switchedAwayAndIdle,bool orderedGpuWriteback,RcsPageSync);
 	RcsCheck retire(bool switchedAwayAndIdle,bool orderedGpuWriteback,RcsPageSync);
+public:
 	// Kernel-only readback to a distinct owner buffer. False leaves the
 	// buffer unchanged. The successful retirement sync provider must stay
 	// resident until clear returns OK.
@@ -81,6 +87,9 @@ public:
 	// A busy transaction cannot provide a stable staged snapshot.
 	bool staged() const;
 private:
+	friend class RcsExeclist;
+	friend class RcsEngineOwner;
+	bool readChecked(RcsBoTicket,uint32_t (&out)[1024],RcsEngineOwner* owner);
 	mutable bool fBusy=false;
 	int32_t stageImage(DmaOwner,const CopyMemoryPolicy&,unsigned,unsigned,uint32_t,uint32_t);
 	int32_t clearImage();
@@ -139,6 +148,9 @@ struct RcsTransport {
 	RcsPoll (*observe)(void*,RcsObservation&);
 	bool (*release)(void*,uint64_t);
 	int64_t (*clock)(void*);
+	// Park and cut the hardware reference BEFORE any PTE or pin is removed.
+	bool (*detach)(void*,uint64_t)=nullptr;
+	bool (*confirm)(void*,uint64_t)=nullptr;
 };
 
 struct RcsResources {
@@ -156,13 +168,21 @@ struct RcsResources {
 class RcsEngineOwner {
 public:
 	enum class Result { Idle, Busy, Rejected, Waiting, Verified, Mismatch, Quarantine };
+#ifdef __HAIKU__
+private:
+	// Synthetic event providers are only for the host test harness.
+#endif
 	Result start(RcsTransport,const RcsResources&,RcsVertexSource,RcsBoTicket,
 		unsigned variant,int64_t deadline);
+public:
 	// Only the Waiting -> Verified transition copies an image to the caller.
 	Result poll(uint32_t (&out)[1024]);
 	bool close();
 private:
+	friend class RcsExeclist;
+	friend class PinnedRcsMemory;
 	bool validWindow();
+	bool confirmWindow();
 	bool fBusy=false;
 	Result fState=Result::Idle;
 	RcsTransport fLink{};

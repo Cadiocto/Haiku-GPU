@@ -41,6 +41,7 @@ def archive(path, out):
     for fn in (["CopyJob::beginSeries(", "validateRcsRing(", "validateRcsFixedImage(", "validateRcsProofImage(", "validateRcsContext(", "PinnedRcsMemory::arm(",
                 "PinnedRcsMemory::stageBound(", "PinnedRcsMemory::armBound(", "PinnedRcsMemory::retireBound(",
                 "RcsEngineOwner::start(", "RcsEngineOwner::poll(", "RcsEngineOwner::close(",
+                "RcsExeclist::submit(", "RcsExeclist::observe(", "RcsExeclist::detach(",
                 "PinnedRcsMemory::readBound(", "NativeRcsGgtt::callbacks(",
                 "matchesRcsVertices(", "PinnedAddressSpace::create(", "gN150RenderService"] if name == KERNEL else
                ["BitmapDrawingEngine::CopyRect(", "n150_try_offscreen_copy(",

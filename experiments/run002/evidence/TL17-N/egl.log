@@ -1,0 +1,38 @@
+++ dirname ../headers-egl/check.sh
++ cd ../headers-egl
++ for i in api/{EGL,GL,KHR}/*.h
++ git hash-object api/EGL/egl.h
+314ef43f87c3c4b62ed3675f5baba614f3267064
++ echo api/EGL/egl.h
+api/EGL/egl.h
++ for i in api/{EGL,GL,KHR}/*.h
++ git hash-object api/EGL/eglext.h
+8ee8a19343d6f7f43bb69c820895d191cf07acd4
++ echo api/EGL/eglext.h
+api/EGL/eglext.h
++ for i in api/{EGL,GL,KHR}/*.h
++ git hash-object api/EGL/eglplatform.h
+6786afd90b685895efa25b302afba68fc8296941
++ echo api/EGL/eglplatform.h
+api/EGL/eglplatform.h
++ for i in api/{EGL,GL,KHR}/*.h
++ git hash-object api/GL/glcorearb.h
+99148caa608f9b880aded37ccd97aab87fd87836
++ echo api/GL/glcorearb.h
+api/GL/glcorearb.h
++ for i in api/{EGL,GL,KHR}/*.h
++ git hash-object api/KHR/khrplatform.h
+01646449caedc958effc3b450360aefd260671ab
++ echo api/KHR/khrplatform.h
+api/KHR/khrplatform.h
++ here=../gpu/experiments/run002/rcs
++ lab=../gpu/tests/run002-buffer-lab
++ g++ -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined -fno-sanitize-recover=all -isystem api -I../gpu/experiments/run002/rcs -I../gpu/tests/run002-buffer-lab -I../gpu/tests/run002-buffer-lab/../run002-mock -I../gpu/experiments/run002/rcs/../render -Dgeteuid=lab_test_euid ../gpu/experiments/run002/rcs/RcsStage.cpp ../gpu/experiments/run002/rcs/../render/BufferLabDriver.cpp ../gpu/experiments/run002/rcs/egl-reference.cpp -l:libEGL.so.1 -l:libGL.so.1 -o reference
++ LIBGL_ALWAYS_SOFTWARE=1
++ GALLIUM_DRIVER=llvmpipe
++ MESA_SHADER_CACHE_DISABLE=true
++ ./reference
+EGL 1.5 renderer=llvmpipe (LLVM 19.1.7, 256 bits) OpenGL=4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+PASS TL17 software EGL: 64 independent context refusals, 64 shared PBO texture blits to 96x64 pbuffer with flips and margin checks, no window or GPU
+PASS TL16 Mesa software device, 3 adapter mismatches rejected, BufferLab CPU v1, unknown ABI rejected, 64 shared-context fence waits
+PASS software GL 64 readbacks pitch 4800 with margins, four RCS vertex sets through BufferLab CPU leases, rejected 62 stale and 2 empty tickets, 192 stale-image controls, native RCS pending

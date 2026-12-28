@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL17-N · RCS0, публикация ELSQ и подтверждение из HWSP
+
+bash experiments/run002/evidence/TL17-N/check-local.sh и bash experiments/run002/integration/check-host.sh на Linux GCC 14.2 прошли, rc=0. В 11 объектах проверены также submit, observe и detach. Проверка интерфейса __HAIKU__ закрывает передачу синтетического завершения.
+
+[Протокол](experiments/run002/evidence/TL17-N/README.md) · База 35b4b2c7c7faf9ce64c60a6f4f47ccf2d3b82f4c · дерево 1a54a48035645fd9b334fc2daf3d0c5c764cb9a4. Собирается Live №118, RCS в его автозапуск не включён. Аппаратного допуска нет.
+
 ## 2026-12-28 · RUN002 CP37-D TL17-M · Подготовка кадров и интеграция app_server в Live
 
 Сценарий 129×65 теперь требует 5 модельных LOAD вместо 9. Уникальный кадр 1919×1199 проверен с двумя потоками, UBSan и TSan, код 0. В CI добавлены сверка 20 файлов и анализ вызовов в ELF из HPKG.

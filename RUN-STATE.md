@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL17-N · RCS0, публикация ELSQ и подтверждение из HWSP
+
+Идёт Live №118 [52307367994](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52307367994) на 35b4b2c7. Для новых RCS и VA собрать компоненты одним следующим запуском. Повторить bash experiments/run002/integration/check-host.sh.
+
+[Протокол](experiments/run002/evidence/TL17-N/README.md) · База 35b4b2c7c7faf9ce64c60a6f4f47ccf2d3b82f4c · дерево 1a54a48035645fd9b334fc2daf3d0c5c764cb9a4. Собирается Live №118, RCS в его автозапуск не включён. Аппаратного допуска нет.
+
 ## 2026-12-28 · RUN002 CP37-D TL17-M · Подготовка кадров и интеграция app_server в Live
 
 После push проверить новый Live по SHA. Команда для повторения — bash tests/run002-m2-desktop/check.sh PIN. Следом отдельные компоненты RCS и VA в общей очереди.

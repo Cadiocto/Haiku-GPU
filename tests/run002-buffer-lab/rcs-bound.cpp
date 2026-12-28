@@ -3,6 +3,7 @@
 // the completion evidence and the GPU's output are simulated.
 #include <KernelExport.h>
 #include "PinnedRcsMemory.h"
+#include "RcsExeclist.h"
 #include "kernel/NativeRcsGgtt.h"
 #include "BufferLabVertex.h"
 #include "RcsRenderVertex.h"
@@ -46,11 +47,18 @@ bool writeAccess[total];
 // GGTT or cache sync provider has control of the pinned image.
 PinnedRcsMemory* holder;
 RcsEngineOwner* running;
+RcsExeclist* execlist;
 RcsBoTicket activeKey;
 unsigned nested;
 void reenter()
 {
 	++nested;
+	if (execlist) {
+		uint32_t out[1024]={1};
+		assert(!execlist->close());
+		assert(execlist->poll(out)==RcsEngineOwner::Result::Busy && out[0]==1);
+		return;
+	}
 	if (running) {
 		uint32_t out[1024]={1};
 		assert(!running->close());
@@ -179,6 +187,8 @@ void simulateFrame(unsigned variant,RcsBoTicket key)
 	const uint32_t receipt[]{key.sequence,~key.sequence,key.nonce,~key.nonce};
 	memcpy(image[kRcsReceiptPage],receipt,sizeof(receipt));
 }
+
+#include "rcs-execlist.inc"
 
 void testOwner(const RcsResources& resources,bool render)
 {
@@ -600,6 +610,7 @@ int main()
 	puts("PASS bound RCS host model: 4 BO snapshots across 4K, 33 page permissions, producer close, "
 		"40 stale arm/retire tickets, 17 native GGTT slots, 4 BGRA readbacks, 20 stale read tickets, "
 		"132 output aliases, 92 quarantine cases, no hardware submission");
+	testExeclist({owner,policy,3,profile,{0x10000,4096},{0x20000,65536},lease,syncPages});
 	for (bool render:{false,true})
 		testOwner({owner,policy,3,profile,{0x10000,4096},{0x20000,65536},lease,syncPages},render);
 }

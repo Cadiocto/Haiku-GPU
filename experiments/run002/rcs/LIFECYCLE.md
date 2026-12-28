@@ -237,3 +237,51 @@ registered. The Mesa control uses a third, unshared context for isolation
 and copies the verified shared PBO through a texture into a second pbuffer.
 The software path checks all pixels and margins in both orientations. No
 Iris loader, hardware renderer, native window or physical scanout was tested.
+
+## TL17 after K · bounded RCS0 transport
+
+`RcsExeclist.h` and `PinnedRcsMemory.cpp` carry the fixed submission path
+in the kernel archive. For native builds `RcsEngineOwner::start` and
+the two boolean retirement entry points are private. The native interface
+is `RcsExeclist::submit`, `poll`, `close`. Keep the instance off the
+kernel stack and alive across retries. A single resident instance owns
+the lifetime of the hardware tags. Exhaustion refuses further work.
+
+The binding needs a distinct pinned engine HWSP, a cold, empty Gen12.0
+RCS0 queue and its own protected, uncached register page. The context
+ppHWSP remains part of the 33 private image pages. The separate engine
+HWSP requires its own mapping and VT-d policy. The platform supplies
+exclusive ownership, pinning, visibility, power, ordered STOP, detachment
+and release. Its callbacks must keep the owner and pages alive until
+release, even after the engine has been unbound. The BCS-only owner
+cannot provide this contract. No RCS binding is registered on boot.
+
+The writer builds the RCS0 descriptor from the fixed LRCA and a fresh tag.
+It checks all 16 SQ words, the pristine image and the zero cursor before
+each of four SQ writes and one LOAD. It samples the posting register
+immediately after the store. A failed operation retains the binding.
+Completion requires two stable class-zero, instance-zero CSB records
+with that tag, the exact ring and tail, idle status, a matching MMIO
+cursor, write ordering and STOP. The same events must still be present
+after parking, at readback and before clearing SQ. A failed detach retains
+GGTT, DMA and the engine gate. Once detached, partial DMA teardown can
+resume without touching the old registers.
+
+Run `bash tests/run002-buffer-lab/check.sh` from the repository root.
+The model writes simulated register pages, HWSP, pixels and receipts.
+Its four variants use the actual BufferLab hooks, fixed VM, descriptor
+writer, event reader and rollback code. An earlier host fixture still
+injects observations directly for independent device-loss tests.
+The latter test API is private in native builds. Neither fixture executes
+a shader. Platform-specific admission, forcewake, zero-cursor setup,
+cache ordering, RPCS, PTE behavior, STOP, reset, and physical completion
+need qualification on 46D4. The fixed batch does not accept Iris command
+buffers or advertise a Mesa device.
+
+Register and format references are pinned to Linux v6.6 in
+[intel_engine_regs.h](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_engine_regs.h),
+[intel_lrc.c](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_lrc.c#L1439-L1446),
+[intel_lrc.h](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_lrc.h#L90-L108)
+and [intel_execlists_submission.c](https://github.com/torvalds/linux/blob/v6.6/drivers/gpu/drm/i915/gt/intel_execlists_submission.c#L1666-L1690).
+The two-event, zero-cursor restriction and the observed tail are
+conservative acceptance conditions for this fixture.

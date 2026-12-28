@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "PinnedRcsMemory.h"
 #include "MapPinnedPages.h"
+#include "RcsExeclist.h"
+#include "BcsCsb.h"
 
 namespace n150_copy {
 bool PinnedRcsMemory::staged() const
@@ -188,9 +190,14 @@ RcsCheck PinnedRcsMemory::refresh(RcsPageSync sync)
 	const auto* receipt=reinterpret_cast<const volatile uint32_t*>(fPages[kRcsReceiptPage].cpu);
 	for (unsigned i=4;i<kGpuPage/4;++i)
 		if (receipt[i]) return RcsCheck::BadInput;
-	const auto result=checkRcsProof(reinterpret_cast<const uint32_t*>(fPages[kRcsTargetPage].cpu),
+	// Even a final ownership callback can expose a late device change.
+	// Recheck after it, especially on the last clear() before GGTT revoke.
+	if (!leasesHeld() || !validateRcsFixedImage(fPages,fPat,fVariant,fSequence,fNonce)
+		|| !validateRcsRing(fGlobals[0])) return RcsCheck::BadInput;
+	for (unsigned i=4;i<kGpuPage/4;++i)
+		if (receipt[i]) return RcsCheck::BadInput;
+	return checkRcsProof(reinterpret_cast<const uint32_t*>(fPages[kRcsTargetPage].cpu),
 		receipt,fVariant,fSequence,fNonce,true,true);
-	return leasesHeld() ? result : RcsCheck::BadInput;
 }
 
 bool PinnedRcsMemory::recheck()
@@ -202,6 +209,11 @@ bool PinnedRcsMemory::recheck()
 }
 
 bool PinnedRcsMemory::readBound(RcsBoTicket ticket,uint32_t (&out)[1024])
+{
+	return readChecked(ticket,out,nullptr);
+}
+
+bool PinnedRcsMemory::readChecked(RcsBoTicket ticket,uint32_t (&out)[1024],RcsEngineOwner* owner)
 {
 	rcs_detail::Transaction lock(fBusy);
 	if (!lock.acquired || !matches(ticket) || !fStaged || !fRetired || fLost
@@ -223,7 +235,7 @@ bool PinnedRcsMemory::readBound(RcsBoTicket ticket,uint32_t (&out)[1024])
 	// No caller-visible store until both the private copy and the
 	// still-visible output agree, including receipt padding.
 	const auto* receipt=reinterpret_cast<const volatile uint32_t*>(fPages[kRcsReceiptPage].cpu);
-	bool valid=leasesHeld()
+	bool valid=leasesHeld() && (!owner || owner->confirmWindow())
 		&& validateRcsFixedImage(fPages,fPat,fVariant,fSequence,fNonce)
 		&& validateRcsRing(fGlobals[0])
 		&& checkRcsProof(fReadback,receipt,fVariant,fSequence,fNonce,true,true)==RcsCheck::PixelMatch;
@@ -276,6 +288,11 @@ bool RcsEngineOwner::validWindow()
 	if (now<fLast || now>=fDeadline) return false;
 	fLast=now;
 	return fLink.exclusive(fLink.cookie,fRequest.epoch);
+}
+
+bool RcsEngineOwner::confirmWindow()
+{
+	return (!fLink.confirm || fLink.confirm(fLink.cookie,fRequest.epoch)) && validWindow();
 }
 
 RcsEngineOwner::Result RcsEngineOwner::start(RcsTransport link,const RcsResources& r,
@@ -331,7 +348,7 @@ RcsEngineOwner::Result RcsEngineOwner::poll(uint32_t (&out)[1024])
 		record.orderedWriteback,fSync);
 	if (result==RcsCheck::Pending) return Result::Waiting;
 	if (result==RcsCheck::PixelMismatch) return fState=Result::Mismatch;
-	if (result!=RcsCheck::PixelMatch || !validWindow() || !fImage.readBound(b.ticket,out))
+	if (result!=RcsCheck::PixelMatch || !validWindow() || !fImage.readChecked(b.ticket,out,this))
 		return fState=Result::Quarantine;
 	return fState=Result::Verified;
 }
@@ -343,6 +360,11 @@ bool RcsEngineOwner::close()
 		return false;
 	if (fState==Result::Idle) return true;
 	// Do not make the gate available to BCS during partial GGTT teardown.
+	if (!fLink.exclusive(fLink.cookie,fRequest.epoch)) return false;
+	if (fLink.detach) {
+		if (!fLink.detach(fLink.cookie,fRequest.epoch)) return false;
+		fLink.detach=nullptr; // retries below cannot revisit detached mappings
+	}
 	if (!fLink.exclusive(fLink.cookie,fRequest.epoch) || fImage.clear()!=B_OK
 		|| !fLink.release(fLink.cookie,fRequest.epoch)) return false;
 	fRequest={};
@@ -352,3 +374,258 @@ bool RcsEngineOwner::close()
 	return true;
 }
 } // namespace n150_copy
+
+// Intel Gen12.0 context format: Linux v6.6 i915/gt/intel_lrc.{c,h},
+// intel_engine_regs.h and intel_execlists_submission.c. RCS0 is class 0,
+// instance 0. CSB entries from the copy engine cannot prove a render draw.
+namespace n150_copy {
+RcsExeclist::Result RcsExeclist::submit(const RcsResources& r,RcsVertexSource src,
+	RcsBoTicket ticket,unsigned variant,int64_t until)
+{
+	const auto& b=fIo;
+	if (!b.regs || !b.hwsp || !b.clock || !b.enter || !b.leave || !b.park || !b.unbind
+		|| !b.acquire || !b.exclusive || !b.release || !b.refreshStatus
+		|| (uintptr_t(b.regs)|uintptr_t(b.hwsp))%kGpuPage || uintptr_t(b.regs)==uintptr_t(b.hwsp)
+		|| !validDmaPage(b.statusDma) || !ggttSpan(b.status) || !b.status.offset || b.status.offset%kGpuPage
+		|| b.status.bytes!=kGpuPage || !ggttSpan(r.context) || !ggttSpan(r.ring)
+		|| overlaps(b.status,r.context) || overlaps(b.status,r.ring)) return Result::Rejected;
+	const RcsTransport link{this,
+		[](void* p)->uint64_t {
+			auto& q=*static_cast<RcsExeclist*>(p);
+			if (q.fLost || q.fJob.epoch || q.fTag>=2046) return 0;
+			const auto epoch=q.fIo.acquire(q.fIo.cookie);
+			if (epoch) {
+				q.fJob={};
+				q.fJob.epoch=epoch;
+				q.fSeen=q.fConsumed=q.fCursor=q.fEndStatus=0;
+				q.fEvents[0]=q.fEvents[1]=0;
+				q.fUnbound=q.fIsParked=false;
+			}
+			return epoch;
+		},
+		[](void* p,uint64_t epoch) {
+			auto& q=*static_cast<RcsExeclist*>(p);
+			return epoch==q.fJob.epoch && q.current();
+		},
+		[](void* p,const RcsDispatch& job) { return static_cast<RcsExeclist*>(p)->publish(job); },
+		[](void* p,RcsObservation& o) { return static_cast<RcsExeclist*>(p)->observe(o); },
+		[](void* p,uint64_t epoch) {
+			auto& q=*static_cast<RcsExeclist*>(p);
+			if (!q.fUnbound || q.fJob.epoch!=epoch || !q.current()
+				|| !q.fIo.release(q.fIo.cookie,epoch)) return false;
+			q.fJob={};
+			return true;
+		},
+		[](void* p) {
+			auto& q=*static_cast<RcsExeclist*>(p);
+			return q.fIo.clock(q.fIo.cookie);
+		},
+		[](void* p,uint64_t epoch) { return static_cast<RcsExeclist*>(p)->detach(epoch); },
+		[](void* p,uint64_t epoch) {
+			auto& q=*static_cast<RcsExeclist*>(p);
+			return q.fJob.epoch==epoch && q.fIsParked && q.pin([&] {
+				return q.fIo.refreshStatus(q.fIo.cookie,epoch) && q.current()
+					&& q.status()==RcsPoll::Completed && q.parked() && q.queue(4);
+			});
+		}};
+	return fOwner.start(link,r,src,ticket,variant,until);
+}
+
+RcsExeclist::Result RcsExeclist::poll(uint32_t (&pixels)[1024])
+{
+	const auto at=uintptr_t(pixels);
+	const auto aliases=[&](uintptr_t base,size_t bytes) {
+		return at>=base ? at-base<bytes : base-at<sizeof(pixels);
+	};
+	if (at>UINTPTR_MAX-(sizeof(pixels)-1) || aliases(uintptr_t(this),sizeof(*this))
+		|| aliases(uintptr_t(fIo.regs),kGpuPage) || aliases(uintptr_t(fIo.hwsp),kGpuPage))
+		return Result::Rejected;
+	return fOwner.poll(pixels);
+}
+
+bool RcsExeclist::current() const
+{
+	return fJob.epoch && !fLost && fIo.exclusive(fIo.cookie,fJob.epoch);
+}
+
+bool RcsExeclist::basic() const
+{
+	auto* r=fIo.regs;
+	const auto mode=r[0x29c/4];
+	return r[0x80/4]==fIo.status.offset && mode!=UINT32_MAX && (mode&8)
+		&& !r[0xb0/4] && !r[0xb8/4] && !(r[0xd0/4]&5);
+}
+
+bool RcsExeclist::idle(bool complete,bool stop) const
+{
+	const auto* r=fIo.regs;
+	const auto mi=r[0x9c/4],status=r[0x234/4];
+	constexpr uint32_t busy=(1u<<30)|(1u<<7)|(15u<<1)|(15u<<17);
+	if (mi==UINT32_MAX || (mi&0x300u)!=(stop?0x300u:0x200u) || (status&busy))
+		return false;
+	if (complete && !(status&1)) return false;
+	if ((status&(3u<<14)) && (!complete || (status&(3u<<12)) || !(status&(3u<<15))))
+		return false;
+	// Cold admission only. A retired draw must report the *submitted*
+	// 24-byte tail, not merely two equal pointers on a foreign ring.
+	if (complete) return r[0x38/4]==fOwner.fImage.fRing.offset && r[0x34/4]==24
+		&& r[0x30/4]==24 && r[0x3c/4]<=1;
+	return !r[0x38/4] && !r[0x34/4] && !r[0x30/4] && !r[0x3c/4];
+}
+
+bool RcsExeclist::queue(unsigned words) const
+{
+	const auto* sq=fIo.regs+0x510/4;
+	for (unsigned i=0;i<16;++i) {
+		const uint32_t expected=(i==0 && words>=3) ? uint32_t(fJob.view.contextGgtt)|0x11d
+			: (i==1 && words>=4) ? fTag<<5 : 0;
+		if (sq[i]!=expected) return false;
+	}
+	return true;
+}
+
+bool RcsExeclist::intact() const
+{
+	const auto& m=fOwner.fImage;
+	const auto alias=[&](const DmaPage& page) {
+		return page.dma==fIo.statusDma || uintptr_t(page.cpu)==uintptr_t(fIo.hwsp)
+			|| uintptr_t(page.cpu)==uintptr_t(fIo.regs);
+	};
+	for (const auto& page:m.fPages) if (alias(page)) return false;
+	for (const auto& page:m.fGlobals) if (alias(page)) return false;
+	return m.fPublished && !m.fLost && !m.fRetired && m.matches(fJob.ticket)
+		&& m.fPages[0].dma==fJob.view.root && fJob.view.batchVa==kRcsBase
+		&& m.fContext.offset==fJob.view.contextGgtt && m.fVariant==fJob.variant
+		&& validateRcsProofImage(m.fPages,m.fPat,m.fVariant,m.fSequence,m.fNonce)
+		&& validateRcsContext(m.fProfile,m.fRing,m.fContext,m.fGlobals,m.fPages);
+}
+
+bool RcsExeclist::ready(unsigned words) const
+{
+	const auto* tail=reinterpret_cast<const volatile uint32_t*>(fIo.hwsp)+kCsbTailOffset/4;
+	if (!basic() || !idle(false,false) || !queue(words) || *tail) return false;
+	csbReadBarrier();
+	for (unsigned i=0;i<kCsbEntries;++i)
+		if (fIo.hwsp[kCsbRingOffset/8+i]!=UINT64_MAX) return false;
+	csbReadBarrier();
+	return !*tail && !(fIo.regs[0x3a0/4]&0xffff);
+}
+
+bool RcsExeclist::publish(const RcsDispatch& job)
+{
+	if (!current() || fJob.epoch!=job.epoch || fJob.ticket.sequence || fTag>=2046) return false;
+	fJob=job;
+	++fTag;
+	// Require zero in every ELSQ word on entry. Only the two ports below
+	// are ever written, and both are restored to zero after acknowledged STOP.
+	const unsigned port[]{0x518,0x51c,0x510,0x514,0x550};
+	const uint32_t value[]{0,0,uint32_t(job.view.contextGgtt)|0x11d,fTag<<5,1};
+	for (unsigned i=0;i<5;++i) {
+		if (!pin([&] {
+			if (!fIo.refreshStatus(fIo.cookie,job.epoch) || !fOwner.fImage.leasesHeld()
+				|| !fOwner.validWindow() || !intact() || !ready(i)) return false;
+			// No external callback between the final local checks, the
+			// UC store and posting read. Never retry a lost LOAD.
+			fIo.regs[port[i]/4]=value[i];
+			const auto posted=fIo.regs[0x9c/4];
+			return posted!=UINT32_MAX && basic() && queue(i+1);
+		}) || !fOwner.validWindow()) return false;
+	}
+	return true;
+}
+
+RcsPoll RcsExeclist::status()
+{
+	// An exclusive, reset CSB admits exactly idle->tag->idle. Read the
+	// cursor twice, tolerate delayed dwords, never reinterpret a consumed
+	// event or a backwards cursor as transient visibility.
+	const auto* page=fIo.hwsp;
+	const auto* tail=reinterpret_cast<const volatile uint32_t*>(page)+kCsbTailOffset/4;
+	const unsigned n=*tail;
+	if (n<fSeen || n>2) return RcsPoll::Lost;
+	csbReadBarrier();
+	for (unsigned i=0;i<kCsbEntries;++i)
+		if (i!=1 && i!=2 && page[kCsbRingOffset/8+i]!=UINT64_MAX) return RcsPoll::Lost;
+	const auto* pair=page+kCsbRingOffset/8+1;
+	uint64_t words[2]{};
+	for (unsigned i=0;i<n;++i) words[i]=pair[i];
+	csbReadBarrier();
+	const unsigned after=*tail;
+	if (after<n || after>2) return RcsPoll::Lost;
+	fSeen=after;
+	csbReadBarrier();
+	for (unsigned i=0;i<n;++i) {
+		if (i<fConsumed && words[i]!=fEvents[i]) return RcsPoll::Lost;
+		if (words[i]!=pair[i]) return i<fConsumed ? RcsPoll::Lost : RcsPoll::Pending;
+	}
+	if (after!=n) return RcsPoll::Pending;
+	const uint64_t expected[2]{
+		(UINT64_C(0x7ff)<<47)|(uint64_t(fTag)<<15)|1,
+		(uint64_t(fTag)<<47)|(UINT64_C(0x7ff)<<15)};
+	for (unsigned i=fConsumed;i<n;++i) {
+		if (uint32_t(words[i])==UINT32_MAX || (words[i]>>32)==UINT32_MAX)
+			return RcsPoll::Pending;
+		if (words[i]!=expected[i]) return RcsPoll::Lost;
+		fEvents[i]=words[i];
+		++fConsumed;
+	}
+	return fConsumed==2 ? RcsPoll::Completed : RcsPoll::Pending;
+}
+
+bool RcsExeclist::parked() const
+{
+	return basic() && idle(true,true) && fEndStatus==fIo.regs[0x234/4]
+		&& fCursor==(fIo.regs[0x3a0/4]&0xffff);
+}
+
+RcsPoll RcsExeclist::observe(RcsObservation& out)
+{
+	out={};
+	RcsPoll result=RcsPoll::Lost;
+	const auto sample=[&] {
+		if (!fIo.refreshStatus(fIo.cookie,fJob.epoch) || !current() || !basic() || !queue(4))
+			return false;
+		result=status();
+		if (fIsParked) return result==RcsPoll::Completed && parked();
+		if (result!=RcsPoll::Completed) return result==RcsPoll::Pending;
+		fCursor=fIo.regs[0x3a0/4]&0xffff;
+		if (!CsbCursor::completed(fCursor) || !idle(true,false)) {
+			result=RcsPoll::Pending;
+			return true;
+		}
+		fEndStatus=fIo.regs[0x234/4];
+		return true;
+	};
+	if (!pin(sample)) return RcsPoll::Lost;
+	if (result==RcsPoll::Pending) return result;
+	if (!fIsParked) {
+		if (!fOwner.validWindow() || !fIo.park(fIo.cookie,fJob.epoch)) return RcsPoll::Lost;
+		fIsParked=true;
+		if (!pin(sample)) return RcsPoll::Lost;
+	}
+	out={fJob,true,true};
+	return RcsPoll::Completed;
+}
+
+bool RcsExeclist::detach(uint64_t epoch)
+{
+	if (fJob.epoch!=epoch || !current()) return false;
+	if (fJob.ticket.sequence) {
+		// Once any teardown store may have reached the device, a loss
+		// retains everything. A blind replay would discard the evidence.
+		if (!fIsParked || !pin([&] {
+			if (!fIo.refreshStatus(fIo.cookie,epoch) || !current()
+				|| status()!=RcsPoll::Completed || !parked() || !queue(4)) return false;
+			auto* sq=fIo.regs+0x510/4;
+			for (unsigned left=4;left>2;--left) {
+				sq[left-3]=0;
+				if (sq[left-3] || !parked() || !queue(left-1)) return false;
+			}
+			return true;
+		})) { fLost=true; return false; }
+	}
+	if (!fIo.unbind(fIo.cookie,epoch)) { fLost=true; return false; }
+	fUnbound=true;
+	return true;
+}
+}
