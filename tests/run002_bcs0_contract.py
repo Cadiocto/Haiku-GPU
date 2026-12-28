@@ -226,7 +226,15 @@ assert "workflow_call:" in workflow and "concurrency:" not in caller
 assert "github.event_name == 'workflow_dispatch'" in workflow.split("  offline-bcs0:", 1)[0]
 offline_workflow = workflow.split("  offline-bcs0:", 1)[1]
 assert "github.event_name == 'push'" in offline_workflow
-assert offline_workflow.count('bash experiments/run002/boot/check-guest-bcs0.sh') == 1
+assert offline_workflow.count('bash experiments/run002/boot/check-guest-bcs0.sh') == 2
+assert offline_workflow.count('valid "$guest" usb ') == 1
+assert offline_workflow.count('valid "$probes" usb probes ') == 1
+assert offline_workflow.index('valid "$guest" usb ') < offline_workflow.index('valid "$probes" usb probes ')
+assert offline_workflow.index('valid "$probes" usb probes ') < offline_workflow.index('QEMU_OVMF=PASS')
+assert 'cmp "$RUNNER_TEMP/cp37d-pristine/haiku.hpkg" "$probes/haiku.hpkg"' in offline_workflow
+assert 'mode=${7:-pristine}' in guest and 'if [[ "$mode" == probes ]]' in guest
+assert guest.index('cmp "$iso" "$out/guest.img"') < guest.index('guest_probes.py" prepare')
+assert guest.index('verify-guest-report-bcs0.py') < guest.index('guest_probes.py" verify')
 assert offline_workflow.index('bash experiments/run002/boot/check-esp.sh') < offline_workflow.index(
     'bash experiments/run002/boot/check-guest-bcs0.sh') < offline_workflow.index('QEMU_OVMF=PASS')
 assert 'cmp "$RUNNER_TEMP/cp37d-pristine/haiku.hpkg" "$guest/haiku.hpkg"' in offline_workflow

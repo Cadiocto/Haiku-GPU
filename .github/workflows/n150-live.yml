@@ -435,6 +435,7 @@ jobs:
           python3 -B "$m/download.py" "$GITHUB_SHA" "$c" --current-run | tee out/VA-COMPONENTS.log
           python3 -B "$m/test_private_va.py" "$c" "$GITHUB_SHA" os | tee out/VA-HOST.log
           python3 -B "$m/test_probes.py" "$c" "$GITHUB_SHA" | tee out/PRIVATE-CHECKS.log
+          python3 -B "$m/test_guest_probes.py" 2>&1 | tee out/USER-QEMU-TESTS.log
           bash tests/run002-va-query/check-renku-headers.sh os | tee out/VA-HEADERS.log
 
       - name: Stage 3 — single owner, render service and desktop staging
@@ -714,6 +715,20 @@ jobs:
             cp "$guest/RENKU-N150-RUN002.txt" out/BCS0-QEMU-GUEST-REPORT.txt
             cp "$guest/qemu.log" out/BCS0-QEMU-HOST.log
             cp "$guest/serial.log" out/BCS0-QEMU-SERIAL.log
+            # A separate boot exercises user programs with a disposable
+            # startup script. Preserve the pristine negative control above.
+            probes="$RUNNER_TEMP/cp37d-user-probes"
+            mkdir "$probes"
+            bash experiments/run002/boot/check-guest-bcs0.sh \
+              "$iso" / "${bfs[0]}" valid "$probes" usb probes \
+              2>&1 | tee out/USER-QEMU-VERIFY.log
+            cmp "$RUNNER_TEMP/cp37d-pristine/haiku.hpkg" "$probes/haiku.hpkg"
+            sha256sum -c out/RenkuOS-N150-BCS0-Live.iso.sha256
+            cp "$probes/RENKU-N150-PROBES.txt" out/USER-QEMU-PROBES.txt
+            cp "$probes/RENKU-N150-RUN002.txt" out/USER-QEMU-GUEST-REPORT.txt
+            cp "$probes/QEMU-PROBES-INPUT.sha256" out/USER-QEMU-INPUT.sha256
+            cp "$probes/qemu.log" out/USER-QEMU-HOST.log
+            cp "$probes/serial.log" out/USER-QEMU-SERIAL.log
             {
               printf 'OFFLINE_BCS0_PIPELINE=PASS\n'
               printf 'HOST_QUALIFICATION=PASS\nCP35_BASELINE_REPLAY=PASS\n'
@@ -722,6 +737,7 @@ jobs:
               printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\nDESKTOP_GPU=NOT_RUN\nKERNEL_RENDER_SERVICE=V3_BOOT_EXCLUSIVE\n'
               printf 'MEDIAKIT=FFMPEG6_CPU\nMEDIAPLAYER=INCLUDED\nVCS=NOT_RUN\nRCS=NOT_RUN\nM2_TEXT=v3\n'
               printf 'PRIVATE_VA_ISO=PASS\nVCS_EXECUTION=NOT_RUN\n'
+              printf 'USER_QEMU=SECOND_DISPOSABLE_COPY\nSURFACE_CPU=PASS\nAREA_IPC=PASS\nVA_LINK=PASS\nIRIS=UNSUPPORTED\n'
               printf 'LIVE_ISO_GENERATION=PASS\n'
               printf 'BOOT_PROFILE=TL17_M2_BATCH4\nISO_BOOT=DISPOSABLE_COPY_ONLY\nQEMU_OVMF=PASS\nFOREIGN_VGA=NOT_RUN\nPHYSICAL_GPU=NOT_RUN\n'
               printf 'HARDWARE_ACCEPTANCE=NOT_CLAIMED\n'
@@ -741,6 +757,11 @@ jobs:
             for name in serial.log qemu.log RENKU-N150-RUN002.txt; do
               if [[ -f "$RUNNER_TEMP/cp37d-m2-foreign/$name" ]]; then
                 cp "$RUNNER_TEMP/cp37d-m2-foreign/$name" "out/BCS0-QEMU-FAILED-$name"
+              fi
+            done
+            for name in serial.log qemu.log RENKU-N150-RUN002.txt RENKU-N150-PROBES.txt; do
+              if [[ -f "$RUNNER_TEMP/cp37d-user-probes/$name" ]]; then
+                cp "$RUNNER_TEMP/cp37d-user-probes/$name" "out/USER-QEMU-FAILED-$name"
               fi
             done
             printf 'OFFLINE_BCS0_PIPELINE=FAIL\n' >>out/BCS0-OFFLINE-STATUS.txt

@@ -11,7 +11,8 @@ bfs=$(realpath "${3:?pass host bfs_shell}")
 expected=${4:?expected mode must be valid}
 out=$(realpath "${5:?pass an existing empty output directory}")
 transport=${6:?explicit usb transport is mandatory}
-[[ "$expected" == valid && "$transport" == usb ]] || {
+mode=${7:-pristine}
+[[ "$expected" == valid && "$transport" == usb && ( "$mode" == pristine || "$mode" == probes ) && $# -le 7 ]] || {
 	echo "BCS0 negative control requires valid mode and explicit USB transport" >&2
 	exit 64
 }
@@ -38,6 +39,12 @@ expected_sha=${GITHUB_SHA:-$(git -C "$here" rev-parse --verify 'HEAD^{commit}')}
 [[ "$expected_sha" =~ ^[0-9a-f]{40}$ ]]
 sha256sum "$iso" >"$out/ISO-SHA256.txt"
 cmp "$iso" "$out/guest.img"
+# Primary run must always exercise the exact, unmodified ISO. Only the
+# explicitly requested secondary TCG run uses a private test harness.
+if [[ "$mode" == probes ]]; then
+    python3 -B "$here/media/guest_probes.py" prepare "$out/guest.img" "$bfs" "$expected_sha"
+    sha256sum "$out/guest.img" >"$out/QEMU-PROBES-INPUT.sha256"
+fi
 
 # q35 standard VGA is deliberately foreign to Intel 46D4. No IGD device,
 # PCI passthrough, or fabricated 8086:46D4 identity is supplied.
@@ -58,7 +65,8 @@ trap 'kill "$vm" 2>/dev/null || true' EXIT
 for i in {1..180}; do
 	kill -0 "$vm"
 	if grep -aFq "efi_boot_inventory=valid records=" "$out/guest.img" \
-		&& grep -aFxq "capture=complete" "$out/guest.img"; then
+		&& grep -aFxq "capture=complete" "$out/guest.img" \
+        && { [[ "$mode" == pristine ]] || grep -aFxq "probes=complete" "$out/guest.img"; }; then
 		break
 	fi
 	sleep 2
@@ -74,6 +82,9 @@ sha256sum -c "$out/ISO-SHA256.txt"
 bash "$here/../kernel/extract-anyboot-test.sh" "$out/guest.img" "$bfs" "$out" --after-boot
 report="$out/RENKU-N150-RUN002.txt"
 python3 "$here/verify-guest-report-bcs0.py" "$report" "$expected_sha"
+if [[ "$mode" == probes ]]; then
+    python3 -B "$here/media/guest_probes.py" verify "$out/guest.img" "$bfs" "$expected_sha"
+fi
 cp "$report" "$out/BCS0-GUEST-REPORT.txt"
 sha256sum "$report"
 printf 'M2_GUEST_BUILD=%s\n' "$expected_sha"

@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-QCHECK · Второй сеанс QEMU для нативных проверок
+
+Проверить gh run list --branch fix/intel-extreme-n150. После компонентов, стандартной гостевой проверки и второго прогона перечитать USER-QEMU-PROBES.txt и оба отчёта. Загрузку физического Live не начинать.
+
+[Материалы](experiments/run002/evidence/TL17-QCHECK/) · [Родитель 7711558f](https://github.com/Cadiocto/Haiku-GPU/commit/7711558ff293fdf84b2cc722cd64e026e3a0a447)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-DOPT · Поворот прокрутки без лишней копии выровненных строк
 
 Повторить bash tests/run002-tiled/check.sh и проверку нативного app_server в Live. Отдельно измерить записи в реальный framebuffer после разрешения.

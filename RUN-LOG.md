@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-QCHECK · Второй сеанс QEMU для нативных проверок
+
+python3 -B experiments/run002/boot/media/test_guest_probes.py дал rc=0 на Linux. Проверены сценарий запуска, таймаут, 74 порчи, ограничения записи BFS и чтение старого образа. bash -n эксперимента и tests/run002_bcs0_contract.py прошли. Реальный bfs_shell и выполнение программ требуют CI.
+
+[Материалы](experiments/run002/evidence/TL17-QCHECK/) · [Родитель 7711558f](https://github.com/Cadiocto/Haiku-GPU/commit/7711558ff293fdf84b2cc722cd64e026e3a0a447)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-DOPT · Поворот прокрутки без лишней копии выровненных строк
 
 Проверка 1919×1199 на Linux EPYC, DOPT_FIRST=1 bash tests/run002-m2-desktop/compare-scroll.sh OLD_APP, rc=0. В 182/192 парах время сократилось. При 90° в одной серии p95 вырос с 4,161 до 6,885 мс. bash tests/run002-tiled/check.sh прошёл 3840 комбинаций 90° и 270° с одним барьером, rc=0.

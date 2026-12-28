@@ -1,0 +1,8 @@
+BFS_OFFSET=6291456 BLOCK_SIZE=2048 ROOT_INODE=131072
+ACTIVATION=all ACTIVE=26 INSTALLED=26
+READ_ONLY_118=PASS active=26 old_capture=rejected script_syntax=PASS
+HOST_SHELL=PASS asynchronous capture, foreign gate, exact rc, no overwrite, timeout
+HOST_PARSER=PASS records=21 mutations=74 alias_checks=2
+HOST_FILES=PASS ISO name, symlink, hard link and directory refused
+HOST_STAGING=PASS offset bounds, copy timeout, readback, duplicate, retained failed report
+QCHECK_HOST=PASS BFS_SHELL=NOT_RUN QEMU=NOT_RUN TARGET_PROGRAMS=NOT_RUN
