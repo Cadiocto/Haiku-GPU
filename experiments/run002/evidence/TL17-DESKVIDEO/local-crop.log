@@ -1,0 +1,37 @@
+UBSan • GL pbuffer
+DESKVIDEO driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+PASS DESKVIDEO frames=22 RGB=50688000 negative=166 X11=0 native_N150_unverified=1
+DESKVIDEO driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+PASS DESKVIDEO_CROP frames=22 RGB=50688000 negative=386 X11=0 native_N150_unverified=1
+DESKVIDEO driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+PASS software rejected as Iris
+ASan/UBSan • GL pbuffer • detect_leaks=0
+DESKVIDEO driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+PASS DESKVIDEO_CROP frames=18 RGB=41472000 negative=310 X11=0 native_N150_unverified=1
+Negative control • old textureSize addressing in new shader • expected exit 1
+frame 2 at 0,133 actual=a000 reference=610046
+DESKVIDEO driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+FFmpeg 7.1.6 • check-avframe.sh
+ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+DESKVIDEO driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+AVFRAME decoder=h264 frames=16
+AVFRAME decoder=hevc frames=16
+AVFRAME decoder=vp9 frames=16
+AVFRAME decoder=libdav1d frames=16
+AVFRAME decoder=hevc frames=16
+AVFRAME decoder=vp9 frames=16
+AVFRAME decoder=libdav1d frames=16
+PASS AVFRAME_GL frames=112 RGB=258048000 negative=784 X11=0 VCS=NOT_RUN
+PASS DESKVIDEO frames=18 RGB=41472000 negative=134 X11=0 native_N150_unverified=1
+EGLImage • check.sh
+EGL=1.5 driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+BO frames=24 independent_namespaces=2 slots=3 revoked_views=24 leaked_areas=0
+GL swap=6 composed_swap=6 dropped_without_swap=1 NV12=3 P010=3 angles=90,270 transport_download=0 oracle_pixels=13885440
+CPU desktop_present=12 dense_read_bytes=19990440 full_read_bytes=110592000 oracle_panel_pixels=27648000
+PASS Mesa userspace, BufferLab hooks, simulated OS. Iris=0 native_RCS=0 VCS=0 scanout=0
+EGLImage • check.sh --scalar
+EGL=1.5 driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+BO frames=24 independent_namespaces=2 slots=3 revoked_views=24 leaked_areas=0
+GL swap=6 composed_swap=6 dropped_without_swap=1 NV12=3 P010=3 angles=90,270 transport_download=0 oracle_pixels=13885440
+CPU desktop_present=12 dense_read_bytes=19990440 full_read_bytes=110592000 oracle_panel_pixels=27648000
+PASS Mesa userspace, BufferLab hooks, simulated OS. Iris=0 native_RCS=0 VCS=0 scanout=0

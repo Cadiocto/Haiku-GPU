@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 CP37-D TL17 · После показа в Xvfb сверены 44 кадра рабочего стола и видео
+
+Код caf00efdbcb72b470fe958119b5106c94dce1bec, дерево 4fec67d8ba585c02560f903adca14570f27e9776. GitHub ubuntu-24.04, запуск 52318908160, попытка 1, архив 18058988095. Проверены контрольная сумма скачанного ZIP и python3 -B experiments/run002/evidence/TL17-DESKVIDEO/verify-window8.py window8.zip на Linux x86-64, rc=0.
+
+[Задание и приёмка](experiments/run002/evidence/TL17-OWNER-GOAL.md) · База 2d957aadefbbe428186b747d90102951a28324cc · дерево 5a1ecd199f5cba54da53877f8762da3f4a2c88e1. [Проверка №8](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52318908160) · llvmpipe на CPU. Результат не меняет статус аппаратных испытаний.
+
 ## 2026-12-28 · RUN002 CP37-D TL17-AN · Проверка 4410 кадров и исправления цвета и возврата после повреждения
 
 Устранены неверная матрица при частичных тегах SDR и выдача зависимого кадра после явно повреждённого ключа. Проверен Xvfb №7.

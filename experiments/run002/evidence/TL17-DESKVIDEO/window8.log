@@ -1,0 +1,5 @@
+PASS DESKVIDEO frames=22 RGB=50688000 negative=166 X11=0 native_N150_unverified=1
+PASS DESKVIDEO_CROP frames=22 RGB=50688000 negative=386 X11=0 native_N150_unverified=1
+PASS DESKVIDEO frames=22 RGB=50688000 negative=166 X11=1 native_N150_unverified=1
+PASS DESKVIDEO_CROP frames=22 RGB=50688000 negative=386 X11=1 native_N150_unverified=1
+PASS archive and software renderer, hardware unverified

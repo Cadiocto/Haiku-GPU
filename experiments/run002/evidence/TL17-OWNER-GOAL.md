@@ -37,3 +37,15 @@ bash experiments/run002/research/tl17-window/present/check-avframe.sh "$FF7"
 bash tests/run002-mesa-present/check.sh
 bash tests/run002-mesa-present/check.sh --scalar
 ```
+
+## Проверка после показа в окне
+
+[GitHub Actions №8](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52318908160) · [исходники](https://github.com/Cadiocto/Haiku-GPU/commit/caf00efdbcb72b470fe958119b5106c94dce1bec) · [архив](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52318908160/artifacts/18058988095) · [результат](TL17-DESKVIDEO/window8.log) · [выдержки локальных проверок](TL17-DESKVIDEO/local-crop.log)
+
+Тимлид скачал и сверил архив 18058988095, 86437 байт, SHA-256 `c6308ea0571647ead3b82a2167544dc2ab544233ea18a8307e267dd0f5535d5f`. Дерево `4fec67d8ba585c02560f903adca14570f27e9776`, попытка 1. В архиве проверены 22 записи, CRC, обе ведомости SHA-256 и соответствие исходников. В Xvfb после swap совпали все 101 376 000 пикселей из 44 кадров. Столько же проверено отдельно вне окна. Программный адаптер корректно отклонён при запросе Iris. Скорость физической панели, аппаратный OpenGL и видеодекодер здесь не измерялись.
+
+```bash
+D=experiments/run002/evidence/TL17-DESKVIDEO
+gh api repos/Cadiocto/Haiku-GPU/actions/artifacts/18058988095/zip > window8.zip
+python3 -B "$D/verify-window8.py" window8.zip | diff -u "$D/window8.log" -
+```
