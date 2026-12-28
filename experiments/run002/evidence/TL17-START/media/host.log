@@ -1,0 +1,6 @@
+default PASS CPU only: NV12/P010 x 601/709 x 90/270, 8 video frames + 32 RCS overlays in RAM
+PASS 8 seek/fence, 8 late, 8 mismatches, 128 RCS negatives, 64 held partial updates
+No physical rendering, decode, vblank or frame timing measured.
+scalar PASS CPU only: NV12/P010 x 601/709 x 90/270, 8 video frames + 32 RCS overlays in RAM
+PASS 8 seek/fence, 8 late, 8 mismatches, 128 RCS negatives, 64 held partial updates
+No physical rendering, decode, vblank or frame timing measured.

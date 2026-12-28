@@ -1,0 +1,4 @@
+PASS baseline CopyJob: 2046 verified, synthetic renew Ready, prepareBlt 2047 Exhausted
+PASS Linux prototype CopyJob: 6138 BLTs verified, tags 1..2046 x3, two synthetic renewals, 14 stale mixtures pending, 3 releases
+PASS 13 refusal cases at the 2046 boundary. CPU memory fixture only. No driver service or hardware.
+PASS counter model only, terminal=4294967295 sentinel skipped, synthetic drains=2099202, no wrap

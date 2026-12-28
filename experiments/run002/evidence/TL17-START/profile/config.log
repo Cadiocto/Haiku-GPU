@@ -1,0 +1,2 @@
+MODEL one successful check: ReadConfig=24 ECAM=26 FindCapability=2 FindDevice=2 ResolveVirtualBus=2
+PASS changed configuration stays rejected. Local RAM only.

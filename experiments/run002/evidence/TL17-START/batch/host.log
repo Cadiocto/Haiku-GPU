@@ -1,0 +1,16 @@
+TL17 direct ops=256 BLT=256 controls=1410 upload=1581056 download=3145728 cpuTiles=0 exact=1
+TL17 packed ops=256 BLT=4 controls=28 upload=49152 download=49152 cpuTiles=0 exact=1
+TL17 piece-limit ops=65 BLT=2 controls=9 upload=12288 download=16384 cpuTiles=0 exact=1
+TL17 pixel-limit ops=2 BLT=2 controls=10 upload=16384 download=16384 cpuTiles=0 exact=1
+TL17 RAW ops=2 BLT=2 controls=16 upload=24576 download=32768 cpuTiles=0 exact=1
+TL17 WAR ops=2 BLT=2 controls=16 upload=24576 download=32768 cpuTiles=0 exact=1
+TL17 WAW ops=2 BLT=2 controls=16 upload=24576 download=32768 cpuTiles=0 exact=1
+TL17 scroll ops=2 BLT=1 controls=9 upload=16384 download=16384 cpuTiles=0 exact=1
+TL17 clip ops=5 BLT=2 controls=16 upload=24576 download=32768 cpuTiles=0 exact=1
+TL17 colors ops=2 BLT=2 controls=9 upload=12288 download=16384 cpuTiles=0 exact=1
+TL17 large-scroll ops=1 BLT=4 controls=34 upload=57344 download=65536 cpuTiles=0 exact=1
+TL17 lost-reply ops=3 BLT=1 controls=7 upload=16384 download=0 cpuTiles=2 exact=1
+TL17 PASS CPU-only differential, 32 frames of 64 mixed commands, full output after each frame.
+TL17 PASS invalid inputs, full buffers, padding and guards. Linux model only.
+M2 result=0 trial=7 acquire=1 first=NONE native=0 words=1132 loads=283 published=283 copy=145 fill=138 pte=7/7 released=1 picture=1 dma=3
+PASS M2 Linux model --desktop runs=1
