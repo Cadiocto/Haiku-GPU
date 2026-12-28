@@ -1,0 +1,23 @@
+ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+a9a8a817a907532596686891230726090cd830d893783c66b53743cb8b94a513  h264_8.mkv
+73bf964bd1a722323c4a629b9e1fa6794695fceec6bc70fa49ae9632abb747ae  h264_8.csv
+codec_name=h264|profile=High|width=1920|height=1080|pix_fmt=yuv420p|color_range=tv|color_space=bt709|color_transfer=bt709|color_primaries=bt709|time_base=1/1000
+e2d0e1e597d81b1660e2eb84c4085635d7064be3714749d1ff41c1e8deeb4df0  hevc_10.mkv
+81af40eb6f98efa76b6abdd9519959c229ac5af11109e5a9008d1d50c0faf2d4  hevc_10.csv
+codec_name=hevc|profile=Main 10|width=1920|height=1080|pix_fmt=yuv420p10le|color_range=tv|color_space=bt709|color_transfer=bt709|color_primaries=bt709|time_base=1/1000
+01aa4345baa7ae474ef10a640afa8c724d03a8de7d0c6ff6926fc5a391cfd178  vp9_8.mkv
+a01227ef69db8f32579380aaa02c6d4cb7a4bd08ca69249a42fa485fa624b6b5  vp9_8.csv
+codec_name=vp9|profile=Profile 0|width=1920|height=1080|pix_fmt=yuv420p|color_range=tv|color_space=bt709|color_transfer=bt709|color_primaries=bt709|time_base=1/1000
+7aa651ca1a412d7888cfbf90c558931442dd7d6029a95416abe8aea852921165  av1_10.mkv
+a01227ef69db8f32579380aaa02c6d4cb7a4bd08ca69249a42fa485fa624b6b5  av1_10.csv
+codec_name=av1|profile=Main|width=1920|height=1080|pix_fmt=yuv420p10le|color_range=tv|color_space=bt709|color_transfer=bt709|color_primaries=bt709|time_base=1/1000
+b6c0fab7e6c95ba0f242e5362c0aa82c135bc5626d5e944dc89d3c24677c4c97  hevc_8.mkv
+81af40eb6f98efa76b6abdd9519959c229ac5af11109e5a9008d1d50c0faf2d4  hevc_8.csv
+codec_name=hevc|profile=Main|width=1920|height=1080|pix_fmt=yuv420p|color_range=tv|color_space=bt709|color_transfer=bt709|color_primaries=bt709|time_base=1/1000
+d9ef20565a7bb7c1f660f2fb0b77bd5fdf2cbf3caec0e887deaa1031e61a06db  vp9_10.mkv
+a01227ef69db8f32579380aaa02c6d4cb7a4bd08ca69249a42fa485fa624b6b5  vp9_10.csv
+codec_name=vp9|profile=Profile 2|width=1920|height=1080|pix_fmt=yuv420p10le|color_range=tv|color_space=bt709|color_transfer=bt709|color_primaries=bt709|time_base=1/1000
+02a1130bd80fb00ef7328b403601a25a00610da7b21b8ba1f166c04b368850e8  av1_8.mkv
+a01227ef69db8f32579380aaa02c6d4cb7a4bd08ca69249a42fa485fa624b6b5  av1_8.csv
+codec_name=av1|profile=Main|width=1920|height=1080|pix_fmt=yuv420p|color_range=tv|color_space=bt709|color_transfer=bt709|color_primaries=bt709|time_base=1/1000
+155466610	.

@@ -1,0 +1,74 @@
+ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+330f4b9b75853e620c3f3416e93e60ef2186ff41fb3a02c9535dafa3a8a5d732  h264_8.mkv
+86f89f783cb00f5a7c2f97e4cf78811a7ee6927871492497d1863c40542bcb0e  h264_8.csv
+codec_name=h264|profile=High|width=1920|height=1080|pix_fmt=yuv420p|color_range=tv|color_space=bt709|color_transfer=bt709|color_primaries=bt709|time_base=1/1000
+7c8a5bcc66cade9c752f03bff872f90afb93f4ade72fef790d92960fe78f0531  hevc_10.mkv
+39568efd74c158a93241dc2f1e855ca0fbbeb58ad6f581820032f61649e53b13  hevc_10.csv
+codec_name=hevc|profile=Main 10|width=1920|height=1080|pix_fmt=yuv420p10le|color_range=tv|color_space=bt709|color_transfer=bt709|color_primaries=bt709|time_base=1/1000
+ceb37d75c7599c9d653a91c986282b007a4a2f0f4c604484b89269ce5181e97b  vp9_8.mkv
+0849891de76f0cba26abbbd57f184359f296d5ad2cca0a6b46322f0edc2f3c30  vp9_8.csv
+codec_name=vp9|profile=Profile 0|width=1920|height=1080|pix_fmt=yuv420p|color_range=tv|color_space=bt709|color_transfer=bt709|color_primaries=bt709|time_base=1/1000
+510c16c48da9cd70266b19fc0b797a16093508d92cd836f69d283cf816f0e695  av1_10.mkv
+0849891de76f0cba26abbbd57f184359f296d5ad2cca0a6b46322f0edc2f3c30  av1_10.csv
+codec_name=av1|profile=Main|width=1920|height=1080|pix_fmt=yuv420p10le|color_range=tv|color_space=bt709|color_transfer=bt709|color_primaries=bt709|time_base=1/1000
+ede748d0105198739bd9b85fd54a8f7f07aba8c1c3c4cb6cc6a700253874ef24  hevc_8.mkv
+39568efd74c158a93241dc2f1e855ca0fbbeb58ad6f581820032f61649e53b13  hevc_8.csv
+codec_name=hevc|profile=Main|width=1920|height=1080|pix_fmt=yuv420p|color_range=tv|color_space=bt709|color_transfer=bt709|color_primaries=bt709|time_base=1/1000
+0d5cddad282441886d0f4a3895024fb09c617f116e5a5f3bdc57dae56dcdbcdd  vp9_10.mkv
+0849891de76f0cba26abbbd57f184359f296d5ad2cca0a6b46322f0edc2f3c30  vp9_10.csv
+codec_name=vp9|profile=Profile 2|width=1920|height=1080|pix_fmt=yuv420p10le|color_range=tv|color_space=bt709|color_transfer=bt709|color_primaries=bt709|time_base=1/1000
+631f4d41c66a7ef5b0bec935c7211a811e5a26e1b682bcd13e3f1da5bae005b5  av1_8.mkv
+0849891de76f0cba26abbbd57f184359f296d5ad2cca0a6b46322f0edc2f3c30  av1_8.csv
+codec_name=av1|profile=Main|width=1920|height=1080|pix_fmt=yuv420p|color_range=tv|color_space=bt709|color_transfer=bt709|color_primaries=bt709|time_base=1/1000
+21702033	.
+MATRIX bits=8 swscale_calls=0 channel_max=0 over_3=0/432 context_coeff=104597 expected_coeff=117489
+MATRIX bits=10 swscale_calls=0 channel_max=0 over_3=0/432 context_coeff=104597 expected_coeff=117489
+CORRUPT h264_8 resumed_pts=1000000 key=1 sample=3169764211 pcm_samples=387200
+PLAY h264_8 round=0 first=0 frames=240 shown_in_ram=212 late=28 injected=0 scaler=0
+PLAY h264_8 round=1 first=90 frames=150 shown_in_ram=123 late=27 injected=1 scaler=0
+PLAY h264_8 round=2 first=0 frames=240 shown_in_ram=216 late=24 injected=0 scaler=0
+CORRUPT hevc_10 resumed_pts=1000000 key=1 sample=1239473560 pcm_samples=387200
+PLAY hevc_10 round=0 first=0 frames=240 shown_in_ram=228 late=12 injected=0 scaler=0
+PLAY hevc_10 round=1 first=90 frames=150 shown_in_ram=131 late=19 injected=1 scaler=0
+PLAY hevc_10 round=2 first=0 frames=240 shown_in_ram=226 late=14 injected=0 scaler=0
+CORRUPT vp9_8 resumed_pts=1000000 key=1 sample=1462081144 pcm_samples=387200
+PLAY vp9_8 round=0 first=0 frames=240 shown_in_ram=217 late=23 injected=0 scaler=0
+PLAY vp9_8 round=1 first=90 frames=150 shown_in_ram=128 late=22 injected=1 scaler=0
+PLAY vp9_8 round=2 first=0 frames=240 shown_in_ram=218 late=22 injected=0 scaler=0
+CORRUPT av1_10 resumed_pts=1000000 key=1 sample=3438597652 pcm_samples=387200
+PLAY av1_10 round=0 first=0 frames=240 shown_in_ram=185 late=55 injected=0 scaler=0
+PLAY av1_10 round=1 first=90 frames=150 shown_in_ram=97 late=53 injected=1 scaler=0
+PLAY av1_10 round=2 first=0 frames=240 shown_in_ram=163 late=77 injected=0 scaler=0
+CORRUPT hevc_8 resumed_pts=1000000 key=1 sample=1080939839 pcm_samples=387200
+PLAY hevc_8 round=0 first=0 frames=240 shown_in_ram=200 late=40 injected=0 scaler=0
+PLAY hevc_8 round=1 first=90 frames=150 shown_in_ram=113 late=37 injected=1 scaler=0
+PLAY hevc_8 round=2 first=0 frames=240 shown_in_ram=212 late=28 injected=0 scaler=0
+CORRUPT vp9_10 resumed_pts=1000000 key=1 sample=702402421 pcm_samples=387200
+PLAY vp9_10 round=0 first=0 frames=240 shown_in_ram=226 late=14 injected=0 scaler=0
+PLAY vp9_10 round=1 first=90 frames=150 shown_in_ram=131 late=19 injected=1 scaler=0
+PLAY vp9_10 round=2 first=0 frames=240 shown_in_ram=234 late=6 injected=0 scaler=0
+CORRUPT av1_8 resumed_pts=1000000 key=1 sample=4267321471 pcm_samples=387200
+PLAY av1_8 round=0 first=0 frames=240 shown_in_ram=223 late=17 injected=0 scaler=0
+PLAY av1_8 round=1 first=90 frames=150 shown_in_ram=140 late=10 injected=1 scaler=0
+PLAY av1_8 round=2 first=0 frames=240 shown_in_ram=229 late=11 injected=0 scaler=0
+PASS mode=realtime tracks=7 switches=6 actual=host_cpu_and_monotonic_clock audio_clock=projected display=NOT_RUN sound=NOT_RUN VCS=NOT_RUN
+HOST_REALTIME_PASS streams=7 frames=4410 switches=6 pause_resume=7 seek=21 damaged_keys=7 PCM_samples=2710400 latency_us=p50/p95/p99
+h264_8 frames=630 shown_ram=551 drops=79 injected=1 cpu_us=8082/17335/131693 decode_us=4888/11747/80030 convert_us=2917/8616/69633 event_us=1/1776/2653 ram_late_us=126/2968/12523 projected_av_abs_us=427/2968/12274
+hevc_10 frames=630 shown_ram=585 drops=45 injected=1 cpu_us=11975/22446/83502 decode_us=8908/25165/83158 convert_us=3032/7079/21195 event_us=1/1515/3181 ram_late_us=189/4903/16476 projected_av_abs_us=446/4903/16575
+vp9_8 frames=630 shown_ram=563 drops=67 injected=1 cpu_us=8179/20911/77565 decode_us=5020/16556/60836 convert_us=2776/8378/59756 event_us=1/1343/3002 ram_late_us=140/2489/17249 projected_av_abs_us=431/2755/17392
+av1_10 frames=630 shown_ram=445 drops=185 injected=1 cpu_us=12712/30461/61493 decode_us=10244/53808/86751 convert_us=3294/14167/48516 event_us=1/1716/3705 ram_late_us=685/13426/18340 projected_av_abs_us=674/13567/18432
+hevc_8 frames=630 shown_ram=525 drops=105 injected=1 cpu_us=10745/32496/137563 decode_us=7525/24277/97784 convert_us=3138/8910/95925 event_us=1/1461/2009 ram_late_us=134/3552/13897 projected_av_abs_us=431/3488/14230
+vp9_10 frames=630 shown_ram=591 drops=39 injected=1 cpu_us=10002/22638/59024 decode_us=7022/16610/46098 convert_us=2689/7089/12085 event_us=1/1705/4269 ram_late_us=129/2986/10805 projected_av_abs_us=244/3087/10805
+av1_8 frames=630 shown_ram=592 drops=38 injected=1 cpu_us=8438/18837/58511 decode_us=5658/14934/61600 convert_us=2543/6000/10775 event_us=1/1609/2688 ram_late_us=130/2193/12166 projected_av_abs_us=395/2173/12166
+shared_normal frames=3360 shown_ram=2989 drops=371 injected=0 cpu_us=9707/23479/84768 decode_us=7001/27461/81495 convert_us=2642/7289/30395 event_us=1/2/36 ram_late_us=121/3950/14893 projected_av_abs_us=229/3950/14819
+private_with_stalls frames=1050 shown_ram=863 drops=187 injected=7 cpu_us=11206/27434/110347 decode_us=7167/26683/71006 convert_us=3932/10735/48516 event_us=1202/2910/12951 ram_late_us=1466/6925/16043 projected_av_abs_us=1543/6970/16099
+combined frames=4410 shown_ram=3852 drops=558 injected=7 cpu_us=10099/24806/85206 decode_us=7047/27186/80636 convert_us=2925/8064/31987 event_us=1/1583/3070 ram_late_us=141/4643/15163 projected_av_abs_us=436/4592/14941
+wall_span_us=150399139 decode_convert_cpu_us=58047001 pcm_clock=projected speaker=NOT_RUN panel=NOT_RUN VCS=NOT_RUN
+REJECT truncate ValueError: frame count
+REJECT missing-corruption ValueError: ('hevc_10', 'damaged key recovery')
+REJECT matrix ValueError: matrix regression
+REJECT duplicate-PTS ValueError: ('h264_8', 0, 10)
+REJECT discard-pause ValueError: ('h264_8', 0, 45)
+REJECT damaged-sample ValueError: (('h264_8', 2, 0), 'replay pixels')
+REJECT false-drop ValueError: ('h264_8', 2, 0)
+REJECT forced-stall ValueError: ('h264_8', 1, 135)

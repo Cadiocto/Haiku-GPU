@@ -1,0 +1,925 @@
+{
+  "source": "Linux CPU fixture, 1920x1080, PCM projected",
+  "panel": "NOT_RUN",
+  "speaker": "NOT_RUN",
+  "VCS": "NOT_RUN",
+  "hardware_verdict": "NOT_DETERMINED",
+  "all": {
+    "frames": 37170,
+    "shown_ram": 35157,
+    "late": 2013,
+    "late_pct": 5.416,
+    "injected": 7,
+    "consecutive_drops_max": 24,
+    "ram_interval_us": {
+      "p50": 33034,
+      "p95": 34368,
+      "p99": 98729,
+      "max": 852496
+    },
+    "delta_to_due_spacing_us": {
+      "p50": 0,
+      "p95": 646,
+      "p99": 6474,
+      "max": 19551
+    },
+    "projected_av_abs_us": {
+      "p50": 452,
+      "p95": 1925,
+      "p99": 8617,
+      "max": 20328
+    },
+    "decode_convert_cpu_us": 393503734,
+    "pts_window_without_pause_us": 1239693000,
+    "decode_convert_cpu_per_100_pts_us": 31.742,
+    "decode_wall_us": {
+      "p50": 6107,
+      "p95": 12502,
+      "p99": 39233,
+      "max": 296259
+    },
+    "conversion_wall_us": {
+      "p50": 2548,
+      "p95": 5137,
+      "p99": 15435,
+      "max": 227419
+    }
+  },
+  "streams": {
+    "h264_8": {
+      "shared_with_pause": {
+        "frames": 1800,
+        "shown_ram": 1683,
+        "late": 117,
+        "late_pct": 6.5,
+        "injected": 0,
+        "consecutive_drops_max": 9,
+        "ram_interval_us": {
+          "p50": 33018,
+          "p95": 34060,
+          "p99": 145702,
+          "max": 352181
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 0,
+          "p95": 158,
+          "p99": 3898,
+          "max": 19551
+        },
+        "projected_av_abs_us": {
+          "p50": 206,
+          "p95": 518,
+          "p99": 9403,
+          "max": 19670
+        },
+        "decode_convert_cpu_us": 16376077,
+        "pts_window_without_pause_us": 60033000,
+        "decode_convert_cpu_per_100_pts_us": 27.278,
+        "decode_wall_us": {
+          "p50": 4275,
+          "p95": 8721,
+          "p99": 65796,
+          "max": 173898
+        },
+        "conversion_wall_us": {
+          "p50": 2394,
+          "p95": 4479,
+          "p99": 28670,
+          "max": 71735
+        }
+      },
+      "private_seek_injected": {
+        "frames": 1710,
+        "shown_ram": 1599,
+        "late": 111,
+        "late_pct": 6.491,
+        "injected": 1,
+        "consecutive_drops_max": 9,
+        "ram_interval_us": {
+          "p50": 33173,
+          "p95": 34868,
+          "p99": 162433,
+          "max": 343808
+        },
+        "delta_to_due_spacing_us": {
+          "p50": -3,
+          "p95": 1197,
+          "p99": 9700,
+          "max": 18573
+        },
+        "projected_av_abs_us": {
+          "p50": 1367,
+          "p95": 2792,
+          "p99": 13473,
+          "max": 19768
+        },
+        "decode_convert_cpu_us": 15265655,
+        "pts_window_without_pause_us": 57033000,
+        "decode_convert_cpu_per_100_pts_us": 26.766,
+        "decode_wall_us": {
+          "p50": 4130,
+          "p95": 7862,
+          "p99": 32240,
+          "max": 110594
+        },
+        "conversion_wall_us": {
+          "p50": 3378,
+          "p95": 5541,
+          "p99": 16119,
+          "max": 109086
+        }
+      },
+      "shared_replay": {
+        "frames": 1800,
+        "shown_ram": 1722,
+        "late": 78,
+        "late_pct": 4.333,
+        "injected": 0,
+        "consecutive_drops_max": 10,
+        "ram_interval_us": {
+          "p50": 33023,
+          "p95": 34090,
+          "p99": 75725,
+          "max": 379703
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 1,
+          "p95": 189,
+          "p99": 5119,
+          "max": 18906
+        },
+        "projected_av_abs_us": {
+          "p50": 200,
+          "p95": 580,
+          "p99": 6066,
+          "max": 19774
+        },
+        "decode_convert_cpu_us": 14812583,
+        "pts_window_without_pause_us": 60033000,
+        "decode_convert_cpu_per_100_pts_us": 24.674,
+        "decode_wall_us": {
+          "p50": 4016,
+          "p95": 10093,
+          "p99": 37641,
+          "max": 139153
+        },
+        "conversion_wall_us": {
+          "p50": 2053,
+          "p95": 4560,
+          "p99": 17894,
+          "max": 136791
+        }
+      }
+    },
+    "hevc_10": {
+      "shared_with_pause": {
+        "frames": 1800,
+        "shown_ram": 1723,
+        "late": 77,
+        "late_pct": 4.278,
+        "injected": 0,
+        "consecutive_drops_max": 12,
+        "ram_interval_us": {
+          "p50": 33032,
+          "p95": 34042,
+          "p99": 42531,
+          "max": 437190
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 1,
+          "p95": 168,
+          "p99": 3999,
+          "max": 16390
+        },
+        "projected_av_abs_us": {
+          "p50": 201,
+          "p95": 519,
+          "p99": 4964,
+          "max": 16190
+        },
+        "decode_convert_cpu_us": 20664373,
+        "pts_window_without_pause_us": 60033000,
+        "decode_convert_cpu_per_100_pts_us": 34.422,
+        "decode_wall_us": {
+          "p50": 7401,
+          "p95": 13458,
+          "p99": 33256,
+          "max": 167932
+        },
+        "conversion_wall_us": {
+          "p50": 2254,
+          "p95": 3962,
+          "p99": 8050,
+          "max": 111853
+        }
+      },
+      "private_seek_injected": {
+        "frames": 1710,
+        "shown_ram": 1583,
+        "late": 127,
+        "late_pct": 7.427,
+        "injected": 1,
+        "consecutive_drops_max": 13,
+        "ram_interval_us": {
+          "p50": 33140,
+          "p95": 34468,
+          "p99": 114516,
+          "max": 467264
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 0,
+          "p95": 671,
+          "p99": 5998,
+          "max": 18405
+        },
+        "projected_av_abs_us": {
+          "p50": 1244,
+          "p95": 2055,
+          "p99": 7548,
+          "max": 19990
+        },
+        "decode_convert_cpu_us": 20068483,
+        "pts_window_without_pause_us": 57033000,
+        "decode_convert_cpu_per_100_pts_us": 35.187,
+        "decode_wall_us": {
+          "p50": 6887,
+          "p95": 11722,
+          "p99": 28252,
+          "max": 151823
+        },
+        "conversion_wall_us": {
+          "p50": 3138,
+          "p95": 5506,
+          "p99": 10716,
+          "max": 112193
+        }
+      },
+      "shared_replay": {
+        "frames": 1800,
+        "shown_ram": 1706,
+        "late": 94,
+        "late_pct": 5.222,
+        "injected": 0,
+        "consecutive_drops_max": 9,
+        "ram_interval_us": {
+          "p50": 33013,
+          "p95": 34105,
+          "p99": 74870,
+          "max": 349338
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 0,
+          "p95": 196,
+          "p99": 5937,
+          "max": 18537
+        },
+        "projected_av_abs_us": {
+          "p50": 208,
+          "p95": 559,
+          "p99": 6472,
+          "max": 19372
+        },
+        "decode_convert_cpu_us": 20835614,
+        "pts_window_without_pause_us": 60033000,
+        "decode_convert_cpu_per_100_pts_us": 34.707,
+        "decode_wall_us": {
+          "p50": 7345,
+          "p95": 12938,
+          "p99": 45589,
+          "max": 172981
+        },
+        "conversion_wall_us": {
+          "p50": 2254,
+          "p95": 4025,
+          "p99": 9804,
+          "max": 154146
+        }
+      }
+    },
+    "vp9_8": {
+      "shared_with_pause": {
+        "frames": 1800,
+        "shown_ram": 1687,
+        "late": 113,
+        "late_pct": 6.278,
+        "injected": 0,
+        "consecutive_drops_max": 9,
+        "ram_interval_us": {
+          "p50": 33017,
+          "p95": 34451,
+          "p99": 138838,
+          "max": 345734
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 1,
+          "p95": 800,
+          "p99": 8163,
+          "max": 18606
+        },
+        "projected_av_abs_us": {
+          "p50": 220,
+          "p95": 1125,
+          "p99": 9061,
+          "max": 19789
+        },
+        "decode_convert_cpu_us": 17458979,
+        "pts_window_without_pause_us": 60033000,
+        "decode_convert_cpu_per_100_pts_us": 29.082,
+        "decode_wall_us": {
+          "p50": 4420,
+          "p95": 12453,
+          "p99": 53786,
+          "max": 144503
+        },
+        "conversion_wall_us": {
+          "p50": 2259,
+          "p95": 5946,
+          "p99": 35836,
+          "max": 126543
+        }
+      },
+      "private_seek_injected": {
+        "frames": 1710,
+        "shown_ram": 1582,
+        "late": 128,
+        "late_pct": 7.485,
+        "injected": 1,
+        "consecutive_drops_max": 9,
+        "ram_interval_us": {
+          "p50": 33165,
+          "p95": 35212,
+          "p99": 151742,
+          "max": 333120
+        },
+        "delta_to_due_spacing_us": {
+          "p50": -6,
+          "p95": 1535,
+          "p99": 9044,
+          "max": 17742
+        },
+        "projected_av_abs_us": {
+          "p50": 1352,
+          "p95": 2952,
+          "p99": 11326,
+          "max": 20024
+        },
+        "decode_convert_cpu_us": 16752302,
+        "pts_window_without_pause_us": 57033000,
+        "decode_convert_cpu_per_100_pts_us": 29.373,
+        "decode_wall_us": {
+          "p50": 4447,
+          "p95": 10883,
+          "p99": 30624,
+          "max": 87035
+        },
+        "conversion_wall_us": {
+          "p50": 3284,
+          "p95": 5823,
+          "p99": 11217,
+          "max": 170191
+        }
+      },
+      "shared_replay": {
+        "frames": 1800,
+        "shown_ram": 1668,
+        "late": 132,
+        "late_pct": 7.333,
+        "injected": 0,
+        "consecutive_drops_max": 17,
+        "ram_interval_us": {
+          "p50": 33020,
+          "p95": 34356,
+          "p99": 144709,
+          "max": 608499
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 0,
+          "p95": 646,
+          "p99": 8311,
+          "max": 19534
+        },
+        "projected_av_abs_us": {
+          "p50": 218,
+          "p95": 1004,
+          "p99": 11366,
+          "max": 19330
+        },
+        "decode_convert_cpu_us": 18782322,
+        "pts_window_without_pause_us": 60033000,
+        "decode_convert_cpu_per_100_pts_us": 31.287,
+        "decode_wall_us": {
+          "p50": 4642,
+          "p95": 12939,
+          "p99": 68639,
+          "max": 161276
+        },
+        "conversion_wall_us": {
+          "p50": 2341,
+          "p95": 5700,
+          "p99": 26472,
+          "max": 186986
+        }
+      }
+    },
+    "av1_10": {
+      "shared_with_pause": {
+        "frames": 1800,
+        "shown_ram": 1586,
+        "late": 214,
+        "late_pct": 11.889,
+        "injected": 0,
+        "consecutive_drops_max": 24,
+        "ram_interval_us": {
+          "p50": 33031,
+          "p95": 34229,
+          "p99": 243859,
+          "max": 852496
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 0,
+          "p95": 370,
+          "p99": 12158,
+          "max": 19496
+        },
+        "projected_av_abs_us": {
+          "p50": 213,
+          "p95": 777,
+          "p99": 13217,
+          "max": 20328
+        },
+        "decode_convert_cpu_us": 25374941,
+        "pts_window_without_pause_us": 60033000,
+        "decode_convert_cpu_per_100_pts_us": 42.268,
+        "decode_wall_us": {
+          "p50": 7870,
+          "p95": 19187,
+          "p99": 87558,
+          "max": 296259
+        },
+        "conversion_wall_us": {
+          "p50": 2294,
+          "p95": 5154,
+          "p99": 18430,
+          "max": 227419
+        }
+      },
+      "private_seek_injected": {
+        "frames": 1710,
+        "shown_ram": 1606,
+        "late": 104,
+        "late_pct": 6.082,
+        "injected": 1,
+        "consecutive_drops_max": 13,
+        "ram_interval_us": {
+          "p50": 33152,
+          "p95": 34735,
+          "p99": 111218,
+          "max": 481730
+        },
+        "delta_to_due_spacing_us": {
+          "p50": -2,
+          "p95": 1205,
+          "p99": 7297,
+          "max": 18629
+        },
+        "projected_av_abs_us": {
+          "p50": 1298,
+          "p95": 2738,
+          "p99": 10476,
+          "max": 20133
+        },
+        "decode_convert_cpu_us": 21023099,
+        "pts_window_without_pause_us": 57033000,
+        "decode_convert_cpu_per_100_pts_us": 36.861,
+        "decode_wall_us": {
+          "p50": 7196,
+          "p95": 13352,
+          "p99": 30757,
+          "max": 250655
+        },
+        "conversion_wall_us": {
+          "p50": 3106,
+          "p95": 5827,
+          "p99": 12966,
+          "max": 99782
+        }
+      },
+      "shared_replay": {
+        "frames": 1800,
+        "shown_ram": 1783,
+        "late": 17,
+        "late_pct": 0.944,
+        "injected": 0,
+        "consecutive_drops_max": 6,
+        "ram_interval_us": {
+          "p50": 33016,
+          "p95": 34039,
+          "p99": 35105,
+          "max": 238765
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 0,
+          "p95": 95,
+          "p99": 1145,
+          "max": 18462
+        },
+        "projected_av_abs_us": {
+          "p50": 203,
+          "p95": 503,
+          "p99": 1288,
+          "max": 18245
+        },
+        "decode_convert_cpu_us": 18254923,
+        "pts_window_without_pause_us": 60033000,
+        "decode_convert_cpu_per_100_pts_us": 30.408,
+        "decode_wall_us": {
+          "p50": 7022,
+          "p95": 11428,
+          "p99": 21790,
+          "max": 106620
+        },
+        "conversion_wall_us": {
+          "p50": 2021,
+          "p95": 3720,
+          "p99": 5302,
+          "max": 28788
+        }
+      }
+    },
+    "hevc_8": {
+      "shared_with_pause": {
+        "frames": 1800,
+        "shown_ram": 1784,
+        "late": 16,
+        "late_pct": 0.889,
+        "injected": 0,
+        "consecutive_drops_max": 5,
+        "ram_interval_us": {
+          "p50": 33018,
+          "p95": 34063,
+          "p99": 45097,
+          "max": 201318
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 1,
+          "p95": 188,
+          "p99": 5849,
+          "max": 18754
+        },
+        "projected_av_abs_us": {
+          "p50": 203,
+          "p95": 576,
+          "p99": 8106,
+          "max": 18982
+        },
+        "decode_convert_cpu_us": 16265929,
+        "pts_window_without_pause_us": 60033000,
+        "decode_convert_cpu_per_100_pts_us": 27.095,
+        "decode_wall_us": {
+          "p50": 5647,
+          "p95": 10553,
+          "p99": 30981,
+          "max": 70667
+        },
+        "conversion_wall_us": {
+          "p50": 2023,
+          "p95": 3837,
+          "p99": 13564,
+          "max": 39789
+        }
+      },
+      "private_seek_injected": {
+        "frames": 1710,
+        "shown_ram": 1671,
+        "late": 39,
+        "late_pct": 2.281,
+        "injected": 1,
+        "consecutive_drops_max": 9,
+        "ram_interval_us": {
+          "p50": 33129,
+          "p95": 34464,
+          "p99": 39163,
+          "max": 337369
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 3,
+          "p95": 756,
+          "p99": 3369,
+          "max": 17851
+        },
+        "projected_av_abs_us": {
+          "p50": 1297,
+          "p95": 2171,
+          "p99": 4949,
+          "max": 18875
+        },
+        "decode_convert_cpu_us": 16829582,
+        "pts_window_without_pause_us": 57033000,
+        "decode_convert_cpu_per_100_pts_us": 29.508,
+        "decode_wall_us": {
+          "p50": 5714,
+          "p95": 9641,
+          "p99": 16237,
+          "max": 98337
+        },
+        "conversion_wall_us": {
+          "p50": 3130,
+          "p95": 5075,
+          "p99": 9907,
+          "max": 52514
+        }
+      },
+      "shared_replay": {
+        "frames": 1800,
+        "shown_ram": 1736,
+        "late": 64,
+        "late_pct": 3.556,
+        "injected": 0,
+        "consecutive_drops_max": 8,
+        "ram_interval_us": {
+          "p50": 33016,
+          "p95": 34116,
+          "p99": 67157,
+          "max": 301365
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 1,
+          "p95": 178,
+          "p99": 5069,
+          "max": 18000
+        },
+        "projected_av_abs_us": {
+          "p50": 204,
+          "p95": 547,
+          "p99": 5192,
+          "max": 19248
+        },
+        "decode_convert_cpu_us": 17793263,
+        "pts_window_without_pause_us": 60033000,
+        "decode_convert_cpu_per_100_pts_us": 29.639,
+        "decode_wall_us": {
+          "p50": 5851,
+          "p95": 10620,
+          "p99": 37863,
+          "max": 139568
+        },
+        "conversion_wall_us": {
+          "p50": 2167,
+          "p95": 4307,
+          "p99": 18726,
+          "max": 89379
+        }
+      }
+    },
+    "vp9_10": {
+      "shared_with_pause": {
+        "frames": 1800,
+        "shown_ram": 1679,
+        "late": 121,
+        "late_pct": 6.722,
+        "injected": 0,
+        "consecutive_drops_max": 11,
+        "ram_interval_us": {
+          "p50": 33020,
+          "p95": 34101,
+          "p99": 149231,
+          "max": 410298
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 0,
+          "p95": 249,
+          "p99": 10092,
+          "max": 16231
+        },
+        "projected_av_abs_us": {
+          "p50": 208,
+          "p95": 630,
+          "p99": 10123,
+          "max": 17742
+        },
+        "decode_convert_cpu_us": 21798355,
+        "pts_window_without_pause_us": 60033000,
+        "decode_convert_cpu_per_100_pts_us": 36.311,
+        "decode_wall_us": {
+          "p50": 6859,
+          "p95": 15301,
+          "p99": 78520,
+          "max": 176429
+        },
+        "conversion_wall_us": {
+          "p50": 2304,
+          "p95": 5234,
+          "p99": 16917,
+          "max": 152585
+        }
+      },
+      "private_seek_injected": {
+        "frames": 1710,
+        "shown_ram": 1627,
+        "late": 83,
+        "late_pct": 4.854,
+        "injected": 1,
+        "consecutive_drops_max": 12,
+        "ram_interval_us": {
+          "p50": 33168,
+          "p95": 35150,
+          "p99": 80183,
+          "max": 444752
+        },
+        "delta_to_due_spacing_us": {
+          "p50": -6,
+          "p95": 1512,
+          "p99": 7044,
+          "max": 17706
+        },
+        "projected_av_abs_us": {
+          "p50": 1353,
+          "p95": 3204,
+          "p99": 8831,
+          "max": 18802
+        },
+        "decode_convert_cpu_us": 20769307,
+        "pts_window_without_pause_us": 57033000,
+        "decode_convert_cpu_per_100_pts_us": 36.416,
+        "decode_wall_us": {
+          "p50": 6848,
+          "p95": 13101,
+          "p99": 32855,
+          "max": 174350
+        },
+        "conversion_wall_us": {
+          "p50": 3294,
+          "p95": 6558,
+          "p99": 11338,
+          "max": 115204
+        }
+      },
+      "shared_replay": {
+        "frames": 1800,
+        "shown_ram": 1765,
+        "late": 35,
+        "late_pct": 1.944,
+        "injected": 0,
+        "consecutive_drops_max": 11,
+        "ram_interval_us": {
+          "p50": 33020,
+          "p95": 34063,
+          "p99": 41632,
+          "max": 400325
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 0,
+          "p95": 170,
+          "p99": 2310,
+          "max": 16912
+        },
+        "projected_av_abs_us": {
+          "p50": 201,
+          "p95": 559,
+          "p99": 2851,
+          "max": 17400
+        },
+        "decode_convert_cpu_us": 19418042,
+        "pts_window_without_pause_us": 60033000,
+        "decode_convert_cpu_per_100_pts_us": 32.346,
+        "decode_wall_us": {
+          "p50": 6909,
+          "p95": 13008,
+          "p99": 29540,
+          "max": 189902
+        },
+        "conversion_wall_us": {
+          "p50": 2205,
+          "p95": 4637,
+          "p99": 7790,
+          "max": 108687
+        }
+      }
+    },
+    "av1_8": {
+      "shared_with_pause": {
+        "frames": 1800,
+        "shown_ram": 1661,
+        "late": 139,
+        "late_pct": 7.722,
+        "injected": 0,
+        "consecutive_drops_max": 15,
+        "ram_interval_us": {
+          "p50": 33022,
+          "p95": 34147,
+          "p99": 116201,
+          "max": 532957
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 0,
+          "p95": 288,
+          "p99": 4587,
+          "max": 19385
+        },
+        "projected_av_abs_us": {
+          "p50": 202,
+          "p95": 646,
+          "p99": 6754,
+          "max": 19571
+        },
+        "decode_convert_cpu_us": 18330108,
+        "pts_window_without_pause_us": 60033000,
+        "decode_convert_cpu_per_100_pts_us": 30.533,
+        "decode_wall_us": {
+          "p50": 5293,
+          "p95": 13223,
+          "p99": 59759,
+          "max": 209083
+        },
+        "conversion_wall_us": {
+          "p50": 2077,
+          "p95": 4663,
+          "p99": 15264,
+          "max": 114594
+        }
+      },
+      "private_seek_injected": {
+        "frames": 1710,
+        "shown_ram": 1574,
+        "late": 136,
+        "late_pct": 7.953,
+        "injected": 1,
+        "consecutive_drops_max": 12,
+        "ram_interval_us": {
+          "p50": 33183,
+          "p95": 34872,
+          "p99": 143896,
+          "max": 433961
+        },
+        "delta_to_due_spacing_us": {
+          "p50": -6,
+          "p95": 1474,
+          "p99": 12896,
+          "max": 18386
+        },
+        "projected_av_abs_us": {
+          "p50": 1427,
+          "p95": 3028,
+          "p99": 14713,
+          "max": 19902
+        },
+        "decode_convert_cpu_us": 18440661,
+        "pts_window_without_pause_us": 57033000,
+        "decode_convert_cpu_per_100_pts_us": 32.333,
+        "decode_wall_us": {
+          "p50": 5675,
+          "p95": 11377,
+          "p99": 38186,
+          "max": 192178
+        },
+        "conversion_wall_us": {
+          "p50": 3405,
+          "p95": 5640,
+          "p99": 9352,
+          "max": 197200
+        }
+      },
+      "shared_replay": {
+        "frames": 1800,
+        "shown_ram": 1732,
+        "late": 68,
+        "late_pct": 3.778,
+        "injected": 0,
+        "consecutive_drops_max": 9,
+        "ram_interval_us": {
+          "p50": 33026,
+          "p95": 34105,
+          "p99": 63694,
+          "max": 345966
+        },
+        "delta_to_due_spacing_us": {
+          "p50": 0,
+          "p95": 440,
+          "p99": 5268,
+          "max": 19103
+        },
+        "projected_av_abs_us": {
+          "p50": 202,
+          "p95": 760,
+          "p99": 6671,
+          "max": 19964
+        },
+        "decode_convert_cpu_us": 18189136,
+        "pts_window_without_pause_us": 60033000,
+        "decode_convert_cpu_per_100_pts_us": 30.299,
+        "decode_wall_us": {
+          "p50": 5651,
+          "p95": 12529,
+          "p99": 34029,
+          "max": 197778
+        },
+        "conversion_wall_us": {
+          "p50": 2210,
+          "p95": 4958,
+          "p99": 13463,
+          "max": 70466
+        }
+      }
+    }
+  }
+}

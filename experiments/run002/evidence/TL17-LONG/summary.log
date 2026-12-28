@@ -1,0 +1,12 @@
+HOST_REALTIME_PASS streams=7 frames=37170 switches=6 pause_resume=7 seek=21 damaged_keys=7 PCM_samples=20182400 latency_us=p50/p95/p99
+h264_8 frames=5310 shown_ram=5004 drops=306 injected=1 cpu_us=6795/13882/60823 decode_us=4139/8759/42244 convert_us=2459/5032/24085 event_us=2/1422/3378 ram_late_us=151/1774/9402 projected_av_abs_us=454/1920/9206
+hevc_10 frames=5310 shown_ram=5012 drops=298 injected=1 cpu_us=9898/16593/47966 decode_us=7192/12541/35428 convert_us=2615/4690/9643 event_us=2/1340/2259 ram_late_us=152/1604/6640 projected_av_abs_us=448/1716/6818
+vp9_8 frames=5310 shown_ram=4937 drops=373 injected=1 cpu_us=7414/17450/73106 decode_us=4502/12116/48575 convert_us=2592/5823/25806 event_us=2/1484/3346 ram_late_us=140/2028/10508 projected_av_abs_us=443/2090/10262
+av1_10 frames=5310 shown_ram=4975 drops=335 injected=1 cpu_us=9978/18600/56437 decode_us=7311/13970/42196 convert_us=2505/5002/13203 event_us=2/1441/2814 ram_late_us=150/1806/8658 projected_av_abs_us=452/1891/8538
+hevc_8 frames=5310 shown_ram=5191 drops=119 injected=1 cpu_us=8313/14032/41505 decode_us=5734/10241/27998 convert_us=2435/4702/14038 event_us=2/1407/2155 ram_late_us=151/1673/6265 projected_av_abs_us=454/1794/6117
+vp9_10 frames=5310 shown_ram=5071 drops=239 injected=1 cpu_us=9655/18412/49488 decode_us=6873/13767/38195 convert_us=2625/5596/11874 event_us=2/1545/3332 ram_late_us=151/2059/8308 projected_av_abs_us=455/2142/8240
+av1_8 frames=5310 shown_ram=4967 drops=343 injected=1 cpu_us=8341/17188/48796 decode_us=5537/12309/40617 convert_us=2596/5239/13463 event_us=2/1512/3315 ram_late_us=160/1956/10378 projected_av_abs_us=459/2060/10352
+shared_normal frames=25200 shown_ram=23915 drops=1285 injected=0 cpu_us=8463/17219/59633 decode_us=6157/13036/44254 convert_us=2202/4627/16988 event_us=1/2/14 ram_late_us=132/436/7248 projected_av_abs_us=205/596/7273
+private_with_stalls frames=11970 shown_ram=11242 drops=728 injected=7 cpu_us=9333/16668/42839 decode_us=6018/11722/30727 convert_us=3241/5700/11338 event_us=1090/2176/17664 ram_late_us=1247/2693/10595 projected_av_abs_us=1333/2695/10447
+combined frames=37170 shown_ram=35157 drops=2013 injected=7 cpu_us=8780/17002/52891 decode_us=6107/12502/39233 convert_us=2548/5137/15435 event_us=2/1440/2930 ram_late_us=151/1828/8715 projected_av_abs_us=452/1925/8617
+wall_span_us=1242309459 decode_convert_cpu_us=393503734 pcm_clock=projected speaker=NOT_RUN panel=NOT_RUN VCS=NOT_RUN

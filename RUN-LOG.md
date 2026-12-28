@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-LONG · Длительная проверка 1080p на CPU
+
+bash experiments/run002/evidence/TL17-LONG/long-hd.sh с исходниками 20f01948, renku-media и ff-sdk из комплекта, rc=0. Проверены 37 170 кадров, семь повреждений и 21 проход. Повторный разбор сжатого протокола long-stats.py совпал по байтам.
+
+[Материалы](experiments/run002/evidence/TL17-LONG/) · [Родитель 20f01948](https://github.com/Cadiocto/Haiku-GPU/commit/20f01948e5866078277713607356630b4857850d)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-QCHECK · Второй сеанс QEMU для нативных проверок
 
 python3 -B experiments/run002/boot/media/test_guest_probes.py дал rc=0 на Linux. Проверены сценарий запуска, таймаут, 74 порчи, ограничения записи BFS и чтение старого образа. bash -n эксперимента и tests/run002_bcs0_contract.py прошли. Реальный bfs_shell и выполнение программ требуют CI.

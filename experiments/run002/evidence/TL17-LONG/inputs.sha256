@@ -1,0 +1,4 @@
+b71a07008508c13676898b4edb7c9f9eedabc363d80c34a0a1958ac5f782d11b  experiments/run002/media/test-playback-hd.sh
+c76f7a060269490157c45e1100fe77711d187b479cb573dcbe10667b1000ed61  experiments/run002/media/fixtures-playback-hd.sh
+5231f5f50300a783a273337f66a62f76776f5ff600909a1ea8f8094f85e63412  experiments/run002/media/check-playback-hd.py
+73d89ba5bf380f5daf8599964b982bae56b2884ce081cd365a4dab0e3e83ed45  tests/run002_playback_hd.cpp
