@@ -1,0 +1,5 @@
+EGL=1.5 driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+BO frames=24 independent_namespaces=2 slots=3 revoked_views=24 leaked_areas=0
+GL swap=6 composed_swap=6 dropped_without_swap=1 NV12=3 P010=3 angles=90,270 transport_download=0 oracle_pixels=13885440
+CPU desktop_present=12 dense_read_bytes=19990440 full_read_bytes=110592000 oracle_panel_pixels=27648000
+PASS Mesa userspace, BufferLab hooks, simulated OS. Iris=0 native_RCS=0 VCS=0 scanout=0

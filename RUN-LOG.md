@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AT · Реальная идентификация экрана EGL и контрольная сцена GL
+
+Linux x86_64. bash tests/run002-iris/check.sh "$LIBDRM_HEADERS" "$MESA" и bash experiments/run002/rcs/test-gl-exchange.sh, rc 0. На llvmpipe 4 контекста и 32 кадра, совпали 32768 пикселей. Строгий запуск с требованием Iris отказал с rc 77. Исправлен недоступный запрос имени драйвера через патч порта Mesa. Сверены входные Git blob.
+
+[Материалы](experiments/run002/evidence/TL17-AT/) · [Родитель 87ff4f8d](https://github.com/Cadiocto/Haiku-GPU/commit/87ff4f8d147fc498c5800f40bac446ccca892a00)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AVCROP · Обрезка кадра NV12 и P010
 
 Linux x86_64. bash "$KIT/tools/media.sh" "$PWD", rc 0. Семь потоков, 224 программно собранных кадра, проверка 516096000 пикселей. Учтены знаковый шаг, нечётная фаза цветности и выход за границы. 784 некорректных случая отклонены.

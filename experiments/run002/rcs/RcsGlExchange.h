@@ -29,8 +29,24 @@ inline Adapter currentAdapter(const char*& driver,const char*& renderer)
 {
 	driver=renderer=nullptr;
 	const auto display=eglGetCurrentDisplay();
-	if (display==EGL_NO_DISPLAY || eglGetCurrentContext()==EGL_NO_CONTEXT
-		|| !hasExtension(eglQueryString(EGL_NO_DISPLAY,EGL_EXTENSIONS),"EGL_EXT_device_query")
+	if (display==EGL_NO_DISPLAY || eglGetCurrentContext()==EGL_NO_CONTEXT)
+		return Adapter::Unknown;
+#ifdef __HAIKU__
+	// The pinned haiku EGL frontend has no MESA_query_driver. Its private
+	// query uses the current Iris pipe_screen's own retained render fd.
+	using DeviceCode=uint32_t (*)();
+	const auto deviceCode=reinterpret_cast<DeviceCode>(
+		eglGetProcAddress("eglRenkuIrisCurrentDeviceV1"));
+	if (deviceCode && deviceCode()==UINT32_C(0x808646d4)) {
+		renderer=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+		const auto* vendor=reinterpret_cast<const char*>(glGetString(GL_VENDOR));
+		if (!renderer || !vendor || std::string_view(vendor)!="Intel"
+			|| std::string_view(renderer).find("Mesa Intel")!=0) return Adapter::Unknown;
+		driver="iris";
+		return Adapter::Iris;
+	}
+#endif
+	if (!hasExtension(eglQueryString(EGL_NO_DISPLAY,EGL_EXTENSIONS),"EGL_EXT_device_query")
 		|| !hasExtension(eglQueryString(display,EGL_EXTENSIONS),"EGL_MESA_query_driver"))
 		return Adapter::Unknown;
 	const auto getDriver=reinterpret_cast<PFNEGLGETDISPLAYDRIVERNAMEPROC>(
@@ -50,8 +66,10 @@ inline Adapter currentAdapter(const char*& driver,const char*& renderer)
 	const bool software=hasExtension(ext,"EGL_MESA_device_software");
 	if (software && std::string_view(renderer).find("llvmpipe (")==0
 		&& std::string_view(driver)=="swrast") return Adapter::Software;
+#ifndef __HAIKU__
 	if (!software && std::string_view(driver)=="iris" && std::string_view(vendor)=="Intel"
 		&& std::string_view(renderer).find("Mesa Intel")==0) return Adapter::Iris;
+#endif
 	return Adapter::Unknown;
 }
 

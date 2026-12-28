@@ -1,0 +1,44 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Linux EGL test and optional syntax/ABI check with the actual port headers.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+d=experiments/run002/rcs
+t=tests/run002-iris
+w=$(mktemp -d)
+trap 'rm -rf "$w"' EXIT
+cxx=("${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined
+    -fno-sanitize-recover=all -I"$d")
+if [[ -n ${KHRONOS_HEADERS:-} ]]; then cxx+=(-isystem "$KHRONOS_HEADERS"); fi
+if [[ $# -ne 0 && $# -ne 2 ]]; then echo "check.sh [LIBDRM_INCLUDE_DIR MESA_ROOT]" >&2; exit 2; fi
+if [[ $# -eq 2 ]]; then
+    while read -r hash path; do
+        test "$(git hash-object "$1/$path")" = "$hash"
+    done < "$t/libdrm.git"
+    rel=src/egl/drivers/haiku
+    mkdir -p "$w/mesa/$rel" "$w/mesa/src/egl/main"
+    cp "$2/$rel/egl_haiku.cpp" "$w/mesa/$rel/"
+    cp "$2/src/egl/main/eglapi.c" "$w/mesa/src/egl/main/"
+    python3 -B "$d/stage-iris.py" "$w/mesa"
+    if python3 -B "$d/stage-iris.py" "$w/mesa" 2>/dev/null; then exit 1; fi
+    src="$w/mesa/$rel/egl_haiku.cpp"
+    test "$(git hash-object "$src")" = dc510caf88b317635c7985e07fdbf015e2ee6822
+    api="$w/mesa/src/egl/main/eglapi.c"
+    test "$(git hash-object "$api")" = 7fe499643f2fd3435e9419d71d0846ad59b42646
+    cmp "$w/mesa/$rel/IrisNode.h" "$d/IrisNode.h"
+    sed -n '/^\/\/ RenkuOS private ABI/,$p' "$src" > "$w/export.inc"
+    sed -n '/if (strcmp(procname, "eglRenkuIrisCurrentDeviceV1")/,/^   }/p' "$api" > "$w/entry.inc"
+    flags=(-isystem "$1" -I"$w" -D__HAIKU__ -U__linux__)
+    echo 'PASS Mesa 236dab66 Haiku EGL staged, duplicate rejected'
+    "${cxx[@]}" "${flags[@]}" -fsyntax-only "$d/iris-client.cpp"
+    "${CC:-cc}" -std=c11 -O2 -Wall -Wextra -Werror -I"$w" -c "$t/entry.c" -o "$w/entry.o"
+    "${cxx[@]}" "${flags[@]}" "$t/node.cpp" "$w/entry.o" -Wl,--wrap=ioctl -o "$w/node"
+    "$w/node"
+fi
+"${cxx[@]}" "$d/iris-client.cpp" -l:libEGL.so.1 -l:libGL.so.1 -o "$w/client"
+export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_SHADER_CACHE_DISABLE=true
+"$w/client" --software
+code=0
+"$w/client" --require-iris || code=$?
+test "$code" = 77
+echo 'PASS llvmpipe refused as Iris, rc=77'

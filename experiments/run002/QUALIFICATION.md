@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AT · Реальная идентификация экрана EGL и контрольная сцена GL
+
+Модель ioctl и контрольный GL PASS. Iris, Native, QEMU, физический Live и установленная система на AT NOT_RUN.
+
+[Материалы](evidence/TL17-AT/) · [Родитель 87ff4f8d](https://github.com/Cadiocto/Haiku-GPU/commit/87ff4f8d147fc498c5800f40bac446ccca892a00)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AVCROP · Обрезка кадра NV12 и P010
 
 Модель и программный GL PASS. Native, QEMU, физический Live и установка для этой правки NOT_RUN.

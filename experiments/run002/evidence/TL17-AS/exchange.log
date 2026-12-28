@@ -1,0 +1,4 @@
+EGL 1.5 Mesa driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+UNSUPPORTED Iris, no native execution evidence
+PASS software renderer refused as Iris (77)
+PASS 128 batches, two polling policies, adapter, swaps, 8 negative controls

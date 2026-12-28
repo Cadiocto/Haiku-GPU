@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL17-AT · Реальная идентификация экрана EGL и контрольная сцена GL
+
+№120 на AO. Для проверки сеанса требуется tests/run002-tl17/session-test.py. Для Mesa остаётся системный транспорт GEM, EXECBUFFER2 и синхронизации.
+
+[Материалы](experiments/run002/evidence/TL17-AT/) · [Родитель 87ff4f8d](https://github.com/Cadiocto/Haiku-GPU/commit/87ff4f8d147fc498c5800f40bac446ccca892a00)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-AVCROP · Обрезка кадра NV12 и P010
 
 №120 на AO ещё в работе. Следующий тест bash tests/run002-iris/check.sh, источники и команды в TL17-AS. Аппаратный импорт требует владельца общих поверхностей.
