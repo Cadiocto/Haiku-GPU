@@ -40,10 +40,11 @@ def archive(path, out):
     symbols = run("nm", "-C", "--defined-only", path)
     for fn in (["CopyJob::beginSeries(", "validateRcsRing(", "validateRcsFixedImage(", "validateRcsProofImage(", "validateRcsContext(", "PinnedRcsMemory::arm(",
                 "PinnedRcsMemory::stageBound(", "PinnedRcsMemory::armBound(", "PinnedRcsMemory::retireBound(",
+                "RcsEngineOwner::start(", "RcsEngineOwner::poll(", "RcsEngineOwner::close(",
                 "PinnedRcsMemory::readBound(", "NativeRcsGgtt::callbacks(",
                 "matchesRcsVertices(", "PinnedAddressSpace::create(", "gN150RenderService"] if name == KERNEL else
                ["BitmapDrawingEngine::CopyRect(", "n150_try_offscreen_copy(",
-                "n150_try_offscreen_solid_fill(", "TiledRenderer::copy(", "ScreenDamage::present(", "DesktopQueue::reclaim(", "DesktopQueue::present(",
+                "n150_try_offscreen_solid_fill(", "TiledRenderer::copy(", "TiledRenderer::batch(", "ScreenDamage::present(", "DesktopQueue::reclaim(", "DesktopQueue::present(",
                 "DesktopQueue::presentCompleted(", "DesktopQueue::tryBlt("]):
         require(fn in symbols, f"{name}: missing {fn}")
     (out / (name + ".members")).write_text("\n".join(members) + "\n")
@@ -95,6 +96,8 @@ def inventory(generated, out):
                     require(b"generic/n150_offscreen_review/render_service/v3" in data,
                             "driver does not reference the owner-lifetime interface")
                 if name == "n150-render-client":
+                    require(b"--batch" in data and b"render_batch=PASS" in data,
+                            "missing batch self-test")
                     require(b"--desktop-window" in data and b"render_window=READY" in data,
                             "missing bounded client handoff")
                 if name == "n150-surface-check":

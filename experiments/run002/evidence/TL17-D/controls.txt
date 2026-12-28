@@ -1,0 +1,17 @@
+PASS synthetic VA h264 NV12 VLD=16 slice_bytes=8190 reorder_edges=5 displayed=15 injected_late=1 surfaces=20/20 reuse=11 worker_us_p50=76 p95=675 direct=16 host_cpu_us=2398
+PASS synthetic VA hevc NV12 VLD=16 slice_bytes=6364 reorder_edges=10 displayed=15 injected_late=1 surfaces=20/20 reuse=10 worker_us_p50=136 p95=395 direct=16 host_cpu_us=3038
+PASS synthetic VA vp9 NV12 VLD=16 slice_bytes=10227 reorder_edges=0 displayed=15 injected_late=1 surfaces=12/12 reuse=12 worker_us_p50=133 p95=414 direct=16 host_cpu_us=3051
+PASS synthetic VA av1 NV12 VLD=16 slice_bytes=8255 reorder_edges=0 displayed=15 injected_late=1 surfaces=20/20 reuse=7 worker_us_p50=147 p95=419 direct=16 host_cpu_us=3391
+PASS synthetic VA hevc P010 VLD=16 slice_bytes=6024 reorder_edges=10 displayed=15 injected_late=1 surfaces=20/20 reuse=10 worker_us_p50=89 p95=281 direct=16 host_cpu_us=2020
+PASS synthetic VA vp9 P010 VLD=16 slice_bytes=10177 reorder_edges=0 displayed=15 injected_late=1 surfaces=12/12 reuse=12 worker_us_p50=89 p95=274 direct=16 host_cpu_us=2142
+PASS synthetic VA av1 P010 VLD=16 slice_bytes=8222 reorder_edges=0 displayed=15 injected_late=1 surfaces=20/20 reuse=7 worker_us_p50=136 p95=397 direct=16 host_cpu_us=3002
+PASS MediaPlayer queue horizon, 4 drops, 3 seek flushes, offline, 8/8 recycled once
+PASS MediaPlayer queue horizon, 4 drops, 3 seek flushes, offline, 8/8 recycled once
+PASS MediaPlayer queue horizon, 4 drops, 3 seek flushes, offline, 8/8 recycled once
+PASS TL17 RCS owner model: 4 BO submissions, 68 quarantines, 4 lost acknowledgments, 4 pixel mismatches, BCS exclusion, retry gate after DMA, no GPU
+PASS TL17 RCS owner model: 4 BO submissions, 68 quarantines, 4 lost acknowledgments, 4 pixel mismatches, BCS exclusion, retry gate after DMA, no GPU
+PASS TL17 software EGL: 64 independent context refusals, 64 shared PBO texture blits to 96x64 pbuffer with flips and margin checks, no window or GPU
+PASS RCS staged host archive: 39-bit limit refusal, 34 high DMA contexts, 442 PPGTT walks, 34 stale roots rejected, 17x2 interrupted restores plus flush/drop/delete retries, no GPU
+PASS CPU only: synthetic RCS images, NV12/P010 queue, producer fence, BT.601/709 color, tiled copy, 90/270 damage
+PASS CPU only: synthetic RCS images, NV12/P010 queue, producer fence, BT.601/709 color, tiled copy, 90/270 damage
+PASS MediaPlayer queue horizon, 4 drops, 3 seek flushes, offline, 8/8 recycled once
