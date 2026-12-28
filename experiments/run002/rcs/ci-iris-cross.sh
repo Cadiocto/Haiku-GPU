@@ -10,6 +10,14 @@ if [[ $# != 2 && ( $# != 3 || $3 != --ubuntu-deps ) ]]; then
 fi
 here=$(cd "$(dirname "$0")" && pwd -P)
 repo=$(cd "$here/../../.." && pwd -P)
+# Catch missing private ABI inputs before installing packages or fetching Mesa.
+headers=(IrisNode.h IrisReceipts.h)
+for h in "${headers[@]}"; do
+    if [[ ! -s "$here/$h" || -L "$here/$h" ]]; then
+        echo "Missing Iris input: $h" >&2
+        exit 1
+    fi
+done
 os=$(cd "$1" && pwd -P)
 pin=1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
 image=ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767
@@ -24,6 +32,7 @@ cd "$scratch"
 finish() {
     local rc=$?
     trap - EXIT
+    cd "$scratch" || exit 1
     for b in build-clc build-drm build-mesa; do
         if test -f "$b/meson-logs/meson-log.txt"; then
             cp "$b/meson-logs/meson-log.txt" "$out/$b.log" || rc=1
@@ -71,7 +80,10 @@ while read -r hash file; do test "$(git hash-object "mesa/$file")" = "$hash"; do
 python3 -B "$here/stage-iris.py" "$PWD/mesa"
 git -C mesa diff --check
 git -C mesa diff >"$out/haiku-egl.patch"
-cp "$here/IrisNode.h" "$here/IrisReceipts.h" "$out/"
+for h in "${headers[@]}"; do
+    cmp "$here/$h" "mesa/src/egl/drivers/haiku/$h"
+    cp "$here/$h" "$out/"
+done
 # Use GCC and binutils from the same Debian-based Jam image. The development
 # HPKG stores links to system libraries. Resolve *only* the needed libraries
 # from the outputs of the exact components checkout.
@@ -85,7 +97,7 @@ test -s "$dev/lib/start_dyn.o"
 mkdir libs
 for path in system/libroot/libroot.so kits/libbe.so system/libnetwork/libnetwork.so \
     libs/posix_error_mapper/libposix_error_mapper.a; do
-    test -s "$base/release/$path"
+    test -s "$base/release/$path" || { echo "Missing target library: $path" >&2; exit 1; }
     ln -s "$base/release/$path" libs/
     sha256sum "$base/release/$path" >>"$out/inputs.txt"
 done
@@ -100,7 +112,7 @@ headers=['','/glibc','/posix','/os','/os/kernel','/os/support','/os/app','/os/de
          '/os/game','/os/interface','/os/locale','/os/media','/os/midi','/os/midi2',
          '/os/net','/os/opengl','/os/storage','/os/translation','/os/add-ons/graphics',
          '/os/drivers','/os/add-ons','/os/services','/os/mail','/os/kit']
-opts=['-B'+dev+'/lib/','-L'+libs,'-L'+dev+'/lib','-Wno-multichar']
+opts=['-B'+dev+'/lib/','-L'+libs,'-L'+dev+'/lib','-Wl,-rpath-link,'+libs,'-Wno-multichar']
 for h in headers: opts += ['-isystem',dev+'/headers'+h]
 print('[binaries]')
 for role,cmd in [('c','gcc'),('cpp','g++'),('ar','ar'),('strip','strip'),('ranlib','ranlib')]:
@@ -149,12 +161,20 @@ for sym in iris_haiku_screen_create iris_screen_create renku_iris_current_device
     grep -Eq " [tT] $sym$" symbols.txt
 done
 grep -aFq 'eglRenkuIrisCurrentDeviceV1' lib/libEGL_n150.so.1
-grep -Fq 'NEEDED' elf.txt
+grep -aFq 'eglRenkuIrisRcsReceiptV1' lib/libEGL_n150.so.1
+# Haiku uses libstdc++.so.6 too. Check the target runtime on each library
+# separately, including version references and program interpreter.
+for lib in lib/libEGL_n150.so.1 lib/libdrm.so.2; do
+    readelf -W -h -l -V -d "$lib" >"$lib.abi"
+    grep -Fq 'Advanced Micro Devices X86-64' "$lib.abi"
+    grep -Fq '[libroot.so]' "$lib.abi"
+    if grep -E 'NEEDED.*\[lib(c\.so|LLVM|pthread\.so|dl\.so|m\.so)|/ld-linux|GLIBC_' "$lib.abi"; then exit 1; fi
+    mv "$lib.abi" .
+done
 grep -q 'NEEDED.*\[libdrm.so.2\]' elf.txt
 grep -q 'NEEDED.*\[libbe.so\]' elf.txt
 grep -q 'SONAME.*\[libEGL_n150.so.1\]' elf.txt
 grep -q 'SONAME.*\[libdrm.so.2\]' elf.txt
-if grep -E 'NEEDED.*\[lib(c\.so|LLVM|stdc\+\+\.so\.6|pthread\.so)|/ld-linux|GLIBC_' elf.txt; then exit 1; fi
 printf 'NATIVE_MESA_BUILD=PASS\nTARGET=Haiku-x86_64\nIRIS_LOAD=NOT_RUN\nIRIS_HW=NOT_RUN\n' | tee result.txt
-sha256sum lib/* elf.txt symbols.txt haiku.ini inputs.txt haiku-egl.patch IrisNode.h IrisReceipts.h result.txt >MESA.sha256
+sha256sum lib/* lib*.abi elf.txt symbols.txt haiku.ini inputs.txt haiku-egl.patch IrisNode.h IrisReceipts.h result.txt >MESA.sha256
 sha256sum --quiet -c MESA.sha256
