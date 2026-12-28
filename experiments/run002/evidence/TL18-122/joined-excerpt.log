@@ -1,0 +1,6 @@
+tl17_service build=0123456789abcdef0123456789abcdef01234567 session=0102030405060708090a0b0c0d0e0f10 bound=1 verified=4 rc=0 retained=0 desktop=BLOCKED end
+tl17_service build=0123456789abcdef0123456789abcdef01234567 session=0102030405060708090a0b0c0d0e0f10 bound=1 verified=4 rc=0 retained=0 desktop=BLOCKED end
+tl17_service build=0123456789abcdef0123456789abcdef01234567 session=0102030405060708090a0b0c0d0e0f10 bound=1 verified=4 rc=0 retained=0 desktop=BLOCKED end
+tl17_service build=0123456789abcdef0123456789abcdef01234567 session=0102030405060708090a0b0c0d0e0f10 bound=1 verified=4 rc=0 retained=0 desktop=BLOCKED end
+PASS M2 boot model: 4 sessions, 28 ordered BLTs, one release per session
+PASS M2 ioctl + shell + classifier: 8 modeled boots, 399 corruptions rejected

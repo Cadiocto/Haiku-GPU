@@ -1,0 +1,6 @@
+Archived 122: desktop=BLOCKED, native Mesa=NOT_RUN, QEMU Iris=77, HW codecs=0
+CPU/RAM frames=37170 delivered=35157 dropped=2013 (5.416%) max_series=24 injected_stalls=7
+shared=0 dropped=728/11970 (6.082%) injected_stalls=7
+shared=1 dropped=1285/25200 (5.099%) injected_stalls=0
+ISO size + SHA256 matched
+Baseline corroborated. No hardware run. No permission to boot.

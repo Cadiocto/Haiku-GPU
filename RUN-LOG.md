@@ -1,3 +1,9 @@
+## 2026-12-28 · RUN002 / CP37-D · TL18 · независимая приёмка №122
+
+TL проверил на Linux x86_64 выдачу REVIEW-RU (74/74), ISO 90b73189fc389b894d0386d9aafc2c665c5316e5d57a14434b637864342273c7 и четыре артефакта Actions. Проверены BUILD 20f01948e5866078277713607356630b4857850d и дерево HEAD 14ef3a79dd6e85372479096b8ebbdb10b5b0a3db. В REVIEW-RU выполнено `python3 -B tools/verify.py "$ISO"`. В дереве проекта выполнены `bash tests/run002-m2-live/check.sh --joined`, `bash experiments/run002/media/test-media-query.sh`, из нового комплекта probe122.py и audit122.py. Все коды 0. Новый контроль воспроизвёл 12/12 отказов на границе службы в модели. Архивные QEMU-протоколы перепроверены без повторной загрузки. Устройство не запускалось. Решение — продолжить интеграцию до работы приложений.
+
+[Решение и проверки](experiments/run002/evidence/TL18-122/README-RU.md) · [Продолжение интеграции](experiments/run002/evidence/TL18-122/NEXT-RU.md)
+
 ## 2026-12-28 · RUN002 / CP37-D · TL17-122 · Live №122 · две загрузки QEMU, передача на приёмку
 
 Сборка [52339150084](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52339150084), attempt 1, BUILD 20f01948e5866078277713607356630b4857850d, дерево fbd3a8c3de0a72a99a5512e5e60ea70c6abbf9a4. Артефакты компонентов 18070850016, диагностики 18072151929, Live 18072211810 и Xvfb 18068037700 скачаны и перепроверены. После ошибок №119–121 прошли BCS0 Host, Full Host, CP35, Jam, RC2 2/2, 52 HPKG, ESP и два QEMU без проброса. Linux x86_64, python3 -B tools/verify.py ../RenkuOS-N150-BCS0-Live-122.iso из распакованного REVIEW-RU.zip, rc=0. Восстановленный ZIP совпал с GitHub, проверены 142 позиции, 478 пользовательских и 177 ядерных ELF. Во втором QEMU rc 0/0/0/77 у поверхностей CPU, обмена NV12/P010, загрузки VA и ожидаемого отказа Iris. Точные команды и хеши в build.json и VERIFY-RU.md.

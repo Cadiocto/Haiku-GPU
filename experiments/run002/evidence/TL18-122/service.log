@@ -1,0 +1,7 @@
+PROBE query=2 status=-6 fill=-6 copy=-6 batch=-6 B_NOT_ALLOWED=-6 first=0
+PROBE query=2 status=-6 fill=-6 copy=-6 batch=-6 B_NOT_ALLOWED=-6 first=0
+PROBE query=2 status=-6 fill=-6 copy=-6 batch=-6 B_NOT_ALLOWED=-6 first=0
+PROBE query=2 status=-6 fill=-6 copy=-6 batch=-6 B_NOT_ALLOWED=-6 first=0
+PASS M2 boot model: 4 sessions, 28 ordered BLTs, one release per session
+PASS M2 ioctl + shell + classifier: 8 modeled boots, 399 corruptions rejected
+BASELINE #122 reproduced: 4/4 modeled sessions BLOCKED, 12/12 service calls denied.
