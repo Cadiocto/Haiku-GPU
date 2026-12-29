@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris · от EXECBUFFER2 до подтверждения возврата окна
+
+Выполнены ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh с двумя путями к закреплённым заголовкам libdrm, N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py ../os, N150_TEST_ENGINES=1 N150_TEST_IRIS=1 bash tests/run002-tl18/check.sh. Все прошли. На дереве №133 также пройден run-bcs0-host-tests.sh.
+
+[Iris №13](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52535439860) attempt 1 SUCCESS, 957bb405e91435a2e2338aa31391387610776f29, tree c8c51061fe0d473d175009acbda42e079f79a035. [Архив](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52535439860/artifacts/18150138031) SHA-256 0e35281476a9ff1c6b8aeaeba283341cb067a583be3314f5743e767cdf1b11b2, повторно сверены 18/18. Linux, no-op, GPU=NOT_RUN. №133 строится из более раннего 1e28e952. База [1da2d314](https://github.com/Cadiocto/Haiku-GPU/commit/1da2d3145147e0027c2b633a7fb6d2c032a5b1a3).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · VP9 и AV1 · очередность тайлов и опорных кадров
 
 См. tests/run002-tile-program/README-RU.md. Для N150_INTEL_TILES и N150_MESA_TABLES использованы закреплённые vdbox 24.4.4 и Mesa ANV. Дважды пройден bash tests/run002-tile-program/check.sh с reference/host и с --private-ffmpeg6, libva и приватной сборкой 6.1.5. Воспроизведено на объединённом дереве.

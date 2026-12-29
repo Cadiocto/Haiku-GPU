@@ -5,6 +5,9 @@
 #include <boot_item.h>
 #ifdef N150_DESKTOP_RCS
 #include "NativeRcsPicture.h"
+#ifdef N150_DESKTOP_IRIS
+#include "NativeRcsIrisSession.h"
+#endif
 #endif
 #ifdef N150_DESKTOP_VCS
 #include "NativeVcsPark.h"

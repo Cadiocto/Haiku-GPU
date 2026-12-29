@@ -4,7 +4,8 @@
 #include "NativeRcsDesktop.h"
 namespace {
 namespace win {
-bool use=false,held=false,bound=false,pinned=false,stopped=false,allocated=false;
+int64_t nowUs=1;
+bool client=false,use=false,held=false,bound=false,pinned=false,stopped=false,allocated=false;
 alignas(4096) uint64_t area[NativeRcsBacking::pages][512]{};
 alignas(4096) uint32_t regs[1024]{};
 uint64_t entries[512]{},serial=800;
@@ -29,7 +30,7 @@ bool owns(const n150_rcs_ticket* t,bool)
 }
 const n150_rcs_grant gate{1,sizeof(n150_rcs_grant),
 	[](uint64_t e,uint64_t until,n150_rcs_ticket* out) {
-		assert(e==epoch && until==100 && !held && !bound);
+		assert(e==epoch && until==(client ? uint64_t(nowUs+350000):100u) && !held && !bound);
 		out->epoch=e;
 		out->serial=++serial;
 		out->index=8;
@@ -77,7 +78,20 @@ const RcsPlatformLease platform{&globals,regs,
 		bound=false;
 		memset(regs,0,sizeof(regs));
 		return true;
-	},[](void*)->int64_t { return 1; }};
+	},[](void*)->int64_t { return nowUs; }};
+void complete(unsigned slot,unsigned tag)
+{
+	result[slot?5:1][0]=1;
+	if (slot) reinterpret_cast<uint32_t*>(result[1])[1535]^=0x9e3779b9;
+	regs[0x3a0/4]=(tag&1)?2:0x2002;
+	regs[0x234/4]=1;
+	regs[0x38/4]=base+23*4096;
+	regs[0x34/4]=regs[0x30/4]=24;
+	regs[0x3c/4]=1;
+	area[0][9]=(UINT64_C(0x7ff)<<47)|(uint64_t(tag)<<15)|1;
+	area[0][10]=(uint64_t(tag)<<47)|(UINT64_C(0x7ff)<<15);
+	reinterpret_cast<uint32_t*>(area[0])[0xbc/4]=2;
+}
 void frame(const Job& job,const Ticket& t,RcsIrisProgram program,unsigned tag)
 {
 	auto send=[&](RcsIrisProgram ref) {
@@ -91,16 +105,7 @@ void frame(const Job& job,const Ticket& t,RcsIrisProgram program,unsigned tag)
 	assert(send(program)==Event::Queued && bound && !desktop.close());
 	assert(regs[0x550/4]==1 && regs[0x514/4]==tag<<5);
 	assert(desktop.pollIris(t)==Event::Pending && !desktop.retiredIris(epoch,t));
-	result[job.slot?5:1][0]=1;
-	if (job.slot) reinterpret_cast<uint32_t*>(result[1])[1535]^=0x9e3779b9;
-	regs[0x3a0/4]=(tag&1)?2:0x2002;
-	regs[0x234/4]=1;
-	regs[0x38/4]=base+23*4096;
-	regs[0x34/4]=regs[0x30/4]=24;
-	regs[0x3c/4]=1;
-	area[0][9]=(UINT64_C(0x7ff)<<47)|(uint64_t(tag)<<15)|1;
-	area[0][10]=(uint64_t(tag)<<47)|(UINT64_C(0x7ff)<<15);
-	reinterpret_cast<uint32_t*>(area[0])[0xbc/4]=2;
+	complete(job.slot,tag);
 	assert(desktop.pollIris(t)==Event::Completed && desktop.retiredIris(epoch,t));
 	assert(!bound && stopped && held && sets==clears && desktop.close() && !held);
 	assert(owner.releasable() && globals.releasable());

@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris · от EXECBUFFER2 до подтверждения возврата окна
+
+Новый NativeRcsIrisSession связывает NativeRcsFile и NativeRcsDesktop для двух контрольных слотов с отдельным эталоном ядра шейдера, ограниченным временем выдачи, внешним опросом и отдельным подтверждением клиента. При исчерпании тегов отказ происходит до привязки VM. В нативную раскладку включено объявление, публичный обработчик не зарегистрирован.
+
+[Iris №13](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52535439860) attempt 1 SUCCESS, 957bb405e91435a2e2338aa31391387610776f29, tree c8c51061fe0d473d175009acbda42e079f79a035. [Архив](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52535439860/artifacts/18150138031) SHA-256 0e35281476a9ff1c6b8aeaeba283341cb067a583be3314f5743e767cdf1b11b2, повторно сверены 18/18. Linux, no-op, GPU=NOT_RUN. №133 строится из более раннего 1e28e952. База [1da2d314](https://github.com/Cadiocto/Haiku-GPU/commit/1da2d3145147e0027c2b633a7fb6d2c032a5b1a3).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · VP9 и AV1 · очередность тайлов и опорных кадров
 
 В media/Gen12TilePicture.h и Gen12TileProgram.h добавлена подготовка групп HCP и AVP по копии входа VP9 и AV1 8/10 бит. Для повторного использования ссылки нужны точный билет и остановка. После ошибки требуется новый ключевой кадр.

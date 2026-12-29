@@ -17,6 +17,7 @@ NativeRcsIrisBacking owner;
 #include "cpu-resources.inc"
 #include "queue.inc"
 #include "window.inc"
+#include "session.inc"
 namespace {
 const RcsIrisDomain domain{&old,epoch,{root-4096,1284*4096},{0xb00000,0x100000},
 	{exclusions,exclusions},&old,VtdAw::Four,
@@ -32,6 +33,8 @@ const RcsIrisDomain domain{&old,epoch,{root-4096,1284*4096},{0xb00000,0x100000},
 }
 area_id create_area(const char* label,void** out,unsigned spec,size_t bytes,unsigned lock,unsigned prot)
 {
+	if (win::client && !strcmp(label,"N150 GEM staging"))
+		return ctl::allocate(out,bytes);
 	if (win::use && !strcmp(label,"N150 desktop RCS")) {
 		assert(!attached && !win::allocated && bytes==sizeof(win::area));
 		win::allocated=true;
@@ -46,6 +49,7 @@ area_id create_area(const char* label,void** out,unsigned spec,size_t bytes,unsi
 }
 status_t delete_area(area_id id)
 {
+	if (id>=2000) return ctl::drop(id);
 	if (id==1234) {
 		assert(!attached && win::allocated && !win::held && !win::bound);
 		win::allocated=false;
@@ -88,6 +92,7 @@ static void checkBackingPair()
 		const unsigned gen=19+cycle;
 		memset(file,0,sizeof(file));
 		identifier(file[32]);
+		if (win::client) ctl::openClient(gen,reference);
 		for (unsigned slot=0;slot<=1;++slot) {
 			const auto len=slot?768u:448u;
 			Binding bos[]={{slot?10u:8u,131072,slot?0x7effdbb000ull:0x7effddc000ull,false,file[0]},
@@ -108,6 +113,10 @@ static void checkBackingPair()
 			cpuResources.supply(slot,bos,len);
 			const Ticket t{gen,slot+1,100*cycle+slot};
 			const Job job{gen,slot+1,31+cycle,30+cycle,0,len,slot?9u:4u,bos,slot};
+			if (win::client) {
+				ctl::issue(job,2*(cycle-1)+slot+1);
+				continue;
+			}
 			if (win::use) {
 				win::frame(job,t,slot?reference:RcsIrisProgram{},2*(cycle-1)+slot+1);
 				evicted=t;
@@ -152,7 +161,8 @@ static void checkBackingPair()
 			for (unsigned i=0;i<3072;++i)
 				assert(input[i]==((i+gen)^(slot && i==1535 ? 0x9e3779b9u:0u)));
 		}
-		assert(owner.releaseGeneration(epoch,evicted));
+		if (win::client) ctl::closeClient();
+		else assert(owner.releaseGeneration(epoch,evicted));
 		for (unsigned i=0;i<3;++i)
 			for (unsigned j=0;j<nPages[i]*512;++j) assert(!banks[i][j]);
 	}

@@ -101,6 +101,12 @@ public:
 		return e && e==fEpoch && fEvicted && same(t)
 			&& fQueue.fUnbound && fQueue.fIsParked && !fQueue.fLost;
 	}
+	// Reserve capacity for both slots before disturbing the display.
+	// Never discover tag exhaustion after the VM has been bound.
+	bool available(unsigned slot) const {
+		return slot<=1 && !retained() && !fQueue.fJob.epoch
+			&& fQueue.fTag<=2044+slot;
+	}
 	bool retained() const { return fBusy || fOwner || fQueue.fLost; }
 private:
 	friend class RcsExeclist;

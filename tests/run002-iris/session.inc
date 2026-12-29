@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: MIT
+// Full ioctl path on the RAM platform. Only these test doubles create
+// GEM areas, advance time and deliver synthetic engine completions.
+#include "NativeRcsIrisSession.h"
+#include "NativeRcsFile.h"
+team_id team_get_current_team_id() { return 19; }
+area_id vm_clone_area(team_id,const char*,void**,unsigned,unsigned,unsigned,area_id,bool)
+	{ assert(false); return -1; }
+status_t get_area_info(area_id,area_info*) { assert(false); return -1; }
+status_t vm_change_clones_to_null_areas(area_id) { assert(false); return -1; }
+status_t vm_delete_area(team_id,area_id,bool) { assert(false); return -1; }
+
+namespace {
+namespace ctl {
+NativeRcsIrisSession sessions[2];
+NativeRcsIrisSession* active;
+const RcsFileProvider* api;
+NativeRcsFile* fd;
+uint32_t serial;
+Context ctx{};
+Gem objects[16]{};
+void* areas[16]{};
+Ticket current{};
+bool paused=false,deny=false,resume=true,valid=true;
+unsigned rejected=0,ended=0;
+area_id allocate(void** out,size_t bytes) {
+	assert(attached && !paused);
+	for (int i=0;i<16;++i) if (!areas[i]) {
+		auto* page=aligned_alloc(4096,bytes);
+		assert(page);
+		*out=areas[i]=page;
+		return 2000+i;
+	}
+	assert(false);
+	return -1;
+}
+status_t drop(area_id id) {
+	auto& a=areas[id-2000];
+	assert(!paused && a);
+	free(a);
+	a=nullptr;
+	return B_OK;
+}
+template<class T> status_t run(uint32_t op,T& arg) {
+	return NativeRcsFile::control(fd,api,19,serial,op,&arg,0);
+}
+void openClient(uint32_t gen,RcsIrisProgram reference) {
+	serial=gen;
+	active=&sessions[gen-20];
+	RcsIrisSessionOwner parent{&win::globals,19,gen,epoch,
+		{128,2,0,0,2,0,0,0x8086,0x46d4,0x1e50,0x8039,0x30000,{},{}},
+		{19200000,6,{0xfff,0xfff},true},reference,
+		[](void*,uint64_t e,uint32_t g){ return valid && attached && e==epoch && g==serial; },
+		[](void*,uint64_t e,const Ticket& t,RcsIrisLease& l) {
+			assert(!paused && e==epoch && t.generation==serial && t.cookie);
+			if (deny) return false;
+			current=t;
+			l={&win::globals,win::gate,win::platform,win::quiet,win::screen,nullptr,0,profile};
+			return paused=true;
+		},[](void*,uint64_t e,const Ticket& t,bool ok){
+			assert(paused && e==epoch && t.generation==serial && t.cookie==current.cookie);
+			assert(!win::held && !win::bound && !win::pinned && win::sets==win::clears);
+			if (!resume) return false;
+			paused=false;
+			if (ok) ++ended; else ++rejected;
+			return true;
+		},[](void*){ return win::nowUs; },
+		[](void*,unsigned us){ assert(paused && us && us<=50); win::nowUs+=us; },nullptr,nullptr};
+	assert(!active->provider());
+	auto bad=parent;
+	bad.reference.size--;
+	assert(!active->open(bad,win::desktop,owner));
+	bad=parent;
+	bad.hardware.contextIsolation=false;
+	assert(!active->open(bad,win::desktop,owner));
+	assert(active->open(parent,win::desktop,owner) && !active->open(parent,win::desktop,owner));
+	api=active->provider();
+	assert(hasIrisPoolOwner(api) && api->allowClient(api->cookie,19,epoch,serial));
+	assert(!api->allowClient(api->cookie,18,epoch,serial)
+		&& !api->allowClient(api->cookie,19,epoch+1,serial)
+		&& !api->allowClient(api->cookie,19,epoch,serial+1));
+	n150_gl::RcsReceipt q{};
+	assert(NativeRcsFile::control(fd,api,20,serial,Query,&q,0)==B_NOT_ALLOWED && !fd);
+	assert(run(Query,q)==B_OK && q.valid() && q.openGeneration==gen && !q.submitted);
+	uint32_t map[4]{};
+	Extension ex[2]{};
+	ex[0].next=uintptr_t(&ex[1]);
+	ex[0].param={0,16,10,uintptr_t(map)};
+	ex[1].param={0,0,9,1};
+	ctx={0,1,uintptr_t(ex)};
+	assert(run(ContextExt,ctx)==B_OK);
+	for (auto& obj:objects) obj={};
+}
+void issue(const Job& j,unsigned tag) {
+	Object bos[9]{};
+	for (unsigned i=0;i<j.count;++i) {
+		const auto& b=j.objects[i];
+		auto& obj=objects[b.handle];
+		if (!obj.handle) {
+			obj.size=b.bytes;
+			assert(run(Create,obj)==B_OK && obj.handle);
+			Transfer tx{obj.handle,0,0,b.bytes,uintptr_t(b.storage)};
+			assert(run(Write,tx)==B_OK);
+		} else assert(obj.size==b.bytes && (b.handle==3 || b.handle==1));
+		bos[i]={obj.handle,0,0,0,b.gpuVa,uint64_t(b.writable?0x5c:0xd8),{}};
+		if (b.handle==3) bos[i].flags=0xdc;
+	}
+	Pair fence{};
+	assert(run(SyncCreate,fence)==B_OK);
+	Pair signal{fence.id,2};
+	ExecBuffer exec{uintptr_t(bos),j.count,0,j.bytes,0,0,1,uintptr_t(&signal),
+		0xc1800u+j.slot,ctx.id,0};
+	deny=true;
+	assert(run(Exec,exec)==B_NOT_SUPPORTED && !paused && !win::held);
+	deny=false;
+	if (j.slot) {
+		// Change only the last byte in the client's program allocation.
+		uint8_t value=static_cast<const uint8_t*>(j.objects[5].storage)[65535]^1;
+		Transfer tx{bos[5].handle,0,65535,1,uintptr_t(&value)};
+		assert(run(Write,tx)==B_OK && run(Exec,exec)==B_NOT_SUPPORTED && !paused);
+		value^=1;
+		assert(run(Write,tx)==B_OK);
+	}
+	assert(run(Exec,exec)==B_OK && win::bound && paused && active->retained());
+	Ticket wrong=current,done{};
+	++wrong.cookie;
+	assert(api->observe(api->cookie,wrong,0,done)==Event::Refused && !done.cookie);
+	assert(!api->releaseCompleted(api->cookie,current) && !win::desktop.close());
+	SyncWait wait{uintptr_t(&fence.id),win::nowUs*1000+12000,1,2,0,0,0};
+	assert(run(Wait,wait)==-ETIME && win::nowUs*1000==wait.until && paused);
+	Transfer read{bos[j.slot?3:1].handle,0,0,j.slot?12288u:4u,uintptr_t(file[674])};
+	assert(run(Read,read)==B_BUSY);
+	if (tag==1) {
+		for (int mode=0;mode<4;++mode) {
+			auto pid=fork();
+			assert(pid>=0);
+			if (!pid) {
+				if (!mode) valid=false;
+				if (mode==1) win::nowUs+=350000;
+				if (mode==2) win::nowUs=0;
+				if (mode==3) { resume=false; win::complete(j.slot,tag); }
+				assert(api->observe(api->cookie,current,0,done)==Event::Lost && !done.cookie);
+				assert(!api->ready(api->cookie,serial) && active->retained() && paused);
+				assert(NativeRcsFile::release(fd)==B_BUSY && fd);
+				_exit(0);
+			}
+			int code=0;
+			assert(waitpid(pid,&code,0)==pid && WIFEXITED(code) && !WEXITSTATUS(code));
+		}
+	}
+	assert(active->service()==Event::Pending);
+	win::complete(j.slot,tag);
+	if (j.slot) {
+		assert(active->service()==Event::Completed && !paused && !win::held);
+		assert(!api->releaseCompleted(api->cookie,current));
+		assert(api->observe(api->cookie,wrong,0,done)==Event::Refused);
+	}
+	assert(run(Wait,wait)==B_OK && !win::held && !paused);
+	assert(active->service()==Event::Refused);
+	assert(api->observe(api->cookie,current,0,done)==Event::Refused);
+	n150_gl::RcsReceipt receipt{};
+	assert(run(Query,receipt)==B_OK && receipt.completed==j.sequence
+		&& receipt.submitted==j.sequence && receipt.openGeneration==serial);
+	if (j.slot) {
+		memset(file[674],0,read.size);
+		assert(run(Read,read)==B_OK);
+		const auto* words=reinterpret_cast<const uint32_t*>(file[674]);
+		for (unsigned i=0;i<3072;++i)
+			assert(words[i]==((serial+i)^(i==1535 ? 0x9e3779b9u:0u)));
+	}
+	assert(!api->releaseCompleted(api->cookie,wrong));
+}
+void closeClient() {
+	assert(ended==2*(serial-19) && rejected==serial-19);
+	assert(NativeRcsFile::release(fd)==B_OK && !fd && !active->retained());
+	assert(!api->ready(api->cookie,serial) && !api->releaseCompleted(api->cookie,current));
+	for (auto a:areas) assert(!a);
+}
+}
+}

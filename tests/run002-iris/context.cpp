@@ -419,6 +419,16 @@ int main()
 		run(1,current);
 		assert(vm.releaseGeneration({current?8u:7u,2,202}));
 	}
+	const auto fileChild=fork();
+	assert(fileChild>=0);
+	if (!fileChild) {
+		win::client=win::use=true;
+		checkBackingPair();
+		_exit(0);
+	}
+	int status=0;
+	assert(waitpid(fileChild,&status,0)==fileChild && WIFEXITED(status) && !WEXITSTATUS(status));
+	puts("PASS Iris ioctl -> private desktop queue, 2 opens, 4 RAM jobs, 6144 words, 108 PTEs, GPU=NOT_RUN");
 	const auto desktopChild=fork();
 	assert(desktopChild>=0);
 	if (!desktopChild) {

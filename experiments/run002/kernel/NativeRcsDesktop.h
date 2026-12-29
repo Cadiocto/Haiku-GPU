@@ -252,7 +252,7 @@ public:
 		int64_t until) {
 		using Event=rcs_file::Event;
 		rcs_detail::Transaction lock(fBusy);
-		if (!lock.acquired || fBacking || fFixedMode || fIrisBound || fIrisQueue.retained()
+		if (!lock.acquired || fBacking || fFixedMode || fIrisBound || !fIrisQueue.available(job.slot)
 			|| !pool.reserved() || !pool.releasable() || !ticket.cookie
 			|| ticket.generation!=job.generation || ticket.sequence!=job.sequence
 			|| job.slot>1 || job.sequence!=1u+job.slot || until==INT64_MAX)
