@@ -112,6 +112,10 @@
 	assert(!references);
 #endif
 	assert(stopDisplay()==B_OK && service.info.ops(B_MODULE_UNINIT)==B_OK);
+#ifdef N150_TEST_IRIS_OWNER
+	extern void checkIrisClosed();
+	checkIrisClosed();
+#endif
 	n150_platform_status_v2 proof{};
 	assert(c->diagnosticsV2(&proof)==B_OK);
 	assert(!proof.firstFailure && !proof.cleanupStatus && proof.v1.picture==3);

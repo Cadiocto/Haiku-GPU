@@ -5,6 +5,9 @@
 #include "NativePeerSession.h"
 #include "NativeRcsIrisPort.h"
 #include <new>
+#ifdef N150_DESKTOP_IRIS_PORT
+#include <module.h>
+#endif
 
 namespace n150_copy {
 // One kernel resident, preauthorized control file. The parent pins the
@@ -25,6 +28,20 @@ struct RcsIrisPeerPolicy {
 	bool (*timestamp)(void*,uint64_t,uint64_t&);
 	bool (*resetStats)(void*,uint64_t,uint32_t,rcs_file::ResetCounts&);
 };
+#ifdef N150_DESKTOP_IRIS_PORT
+// Private control profile only. No user payload or caller-selected program.
+// reference supplies a pinned, independently certified kernel allocation.
+// authorize is a pure policy query under the display mutex. Return an empty
+// reference in policy. All callbacks stay valid until the final module put.
+#define RENKU_IRIS_AUTHORITY "generic/n150_offscreen_review/iris_authority/v1"
+struct RcsIrisAuthority {
+	module_info info;
+	uint32_t version,size;
+	bool (*reference)(uint64_t publisher,RcsIrisProgram&);
+	bool (*authorize)(uint64_t publisher,int32_t team,uint64_t epoch,uint32_t serial,
+		RcsIrisPeerPolicy&);
+};
+#endif
 class NativeRcsIrisPeer {
 	using Ticket=rcs_file::Ticket;
 public:

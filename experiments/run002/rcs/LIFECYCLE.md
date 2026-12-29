@@ -523,31 +523,46 @@ There is still no production registration or executable shader reference.
 
 ## Iris completion while the file is idle
 
-The private N150_DESKTOP_IRIS_PORT build separates reservation of an
-Iris arena from client admission. The display publisher owns the port,
-peer, kernel program copy and a dedicated queue for their entire lifetime.
-The normal Live profile does not install a provider.
+The compile-only N150_DESKTOP_IRIS_PORT object uses the display service's
+start, cloned, client and stop entry points. The normal Live profile keeps
+its existing service table and does not install a provider.
 
-1. Reserve the port under the display mutex before constructing the
-   arena. Until bind, ready and client admission both return false.
-2. Use a dedicated queue created by the Haiku generic/dpc/v1 module.
-   The queue must run callbacks asynchronously. Never enqueue on a shared
-   display or interrupt work queue. The publisher keeps the DPC module
-   referenced until the private queue has been joined.
-3. Attach only for the authorized team, exact next open and display
-   generation. All provider operations take the display mutex except
-   allowClient, which is already called under that mutex. VFS retains
-   the file lock during a wait. No path takes the file lock from DPC.
+1. Before ensureOwner seals the display arena, startDesktop looks up the
+   optional kernel module generic/n150_offscreen_review/iris_authority/v1.
+   Absence preserves the existing footprint. A malformed contract fails
+   startup. The independent authority must certify the complete 65536-byte
+   instruction allocation, including padding. The service copies it once
+   and checks the boot RCS grant. No file supplies code or grant callbacks.
+2. The service acquires generic/dpc/v1 and creates a dedicated queue. The
+   reserved provider table lets the arena reserve 128 table pages, 2048
+   input pages and 3072 output pages with four guard holes. Until bind,
+   ready and client admission both return false.
+3. After the panel clone, only a vacant delegated slot can bind the peer.
+   The authority must independently approve the publisher, team, epoch and
+   exact next file serial and supply measured topology, timestamp rate and
+   context isolation. A second program at this point is rejected. The peer
+   rechecks the owner and live authorization. All provider operations take
+   the display mutex except allowClient, which already holds it. VFS keeps
+   the file lock during waits. The worker never takes that lock.
 4. Arm one callback before entering submit. A failed enqueue cannot issue
    hardware work. A delayed wakeup can still deliver a callback, so preserve
    the port until it runs or the dedicated queue has been drained. Polling
    releases the display mutex between observations. The owner enforces the
    original 350 ms budget. The worker never consumes the file's completion.
-5. The publisher can retry a busy close after retirement, the final file
-   scrub and worker exit. To dismantle a queue, stop new admissions first.
-   Call delete_dpc_queue outside the display mutex, then call drained with
-   the same queue identity under that mutex. Draining is not an engine
-   retirement. If a valid ticket is still outstanding, retain the owner.
+5. The file must finish VFS cleanup and the worker must retire active
+   work before panel detach. stopDesktop returns B_BUSY while either is
+   outstanding. The current unbindPanelOwner retains the panel on failure
+   and does not retry. After admission stops, delete_dpc_queue joins the
+   worker outside the display mutex. The service then verifies the queue
+   identity and releases module references. A failed join or put retains
+   the owner. A late callback from a failed post cannot issue work.
+
+Run N150_TEST_ENGINES=1 N150_TEST_IRIS=1 bash tests/run002-tl18/check.sh
+for the host service, display publisher and file driver. The fixture
+supplies a RAM-only authority and a non-executable sentinel. GGTT claim
+is deliberately refused before any RCS store. The production authority,
+a qualified shader and native RCS0 execution remain outstanding. The
+two cold control slots do not support general application workloads.
 
 Reference at RenkuOS revision 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
 includes headers/os/drivers/dpc.h (blob 549622b45f6c5cd75abefa896990254658953584)

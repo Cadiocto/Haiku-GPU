@@ -35,7 +35,7 @@ flags+=(-Iheaders/private/kernel -I"$root/tests/run002-vtd-native"
 if [[ ${2:-} == --desktop && ${N150_PRIVATE_CHECK:-0} == 1 ]]; then
     private="$(dirname "$mod")/n150_private_controls"
     test -s "$private/Jamfile"
-    check=(-I"$private" "${flags[@]}" -Wframe-larger-than=4096)
+    check=(-I"$private" -I"$root/tests/run002-tl18" "${flags[@]}" -Wframe-larger-than=4096)
     "$cxx" "${check[@]}" -c "$private/N150PrivateService.cpp" -o ctl-service.o
     "$cxx" "${check[@]}" -c "$private/N150PrivateOwners.cpp" -o ctl-owners.o
     "$cxx" "${check[@]}" -Dcreate_area=create_surface_area -Ddelete_area=delete_surface_area \

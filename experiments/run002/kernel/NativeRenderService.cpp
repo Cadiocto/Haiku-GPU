@@ -19,7 +19,7 @@
 #ifdef N150_DESKTOP_IRIS
 #include "NativeRcsProvider.h"
 #include "NativeRcsIrisPeer.h"
-#if defined(__HAIKU__) && defined(N150_DESKTOP_IRIS_PORT)
+#ifdef N150_DESKTOP_IRIS_PORT
 #include <dpc.h>
 #endif
 #endif
@@ -123,36 +123,110 @@ struct SessionGuard {
 	~SessionGuard() { mutex_unlock(&sLock); }
 };
 #if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
-// Private compile-only profile. The publisher must pin both objects before
-// constructing an arena and cannot substitute an open file or a grant.
-// No public factory, device registration or self-issued credentials.
+// The private control object alone can look up this optional, kernel-only
+// authority. No Live registration, public ioctl or fixed-scene fallback.
 using IrisPort=NativeRcsIrisPort<SessionGuard>;
+struct DesktopIris {
+	IrisPort port;
+	NativeRcsIrisPeer peer;
+	RcsIrisAuthority* authority=nullptr;
+	dpc_module_info* dpc=nullptr;
+	void* queue=nullptr;
+	n150_rcs_grant gate{};
+	uint32_t serial=0;
+	bool policyHeld=false,dpcHeld=false;
+	uint8_t code[65536]{};
+};
+DesktopIris sIris;
+
+// Called under sLock before ensureOwner seals the Arena. A missing module
+// leaves the old footprint. A present but invalid authority fails startup.
+status_t reserveIris()
+{
+	auto& r=sIris;
+	if (!sPublisher || sPhase!=Phase::Starting || r.policyHeld || gN150RenderService.rcs)
+		return B_NOT_ALLOWED;
+	auto rc=get_module(RENKU_IRIS_AUTHORITY,reinterpret_cast<module_info**>(&r.authority));
+	if (rc==B_ENTRY_NOT_FOUND) return B_OK;
+	if (rc!=B_OK) return rc;
+	r.policyHeld=true;
+	RcsIrisProgram program{};
+	if (!r.authority || r.authority->version!=1 || r.authority->size!=sizeof(*r.authority)
+		|| !r.authority->reference || !r.authority->authorize
+		|| !r.authority->reference(sPublisher,program)
+		|| !program.bytes || program.size!=sizeof(r.code)) return B_NOT_ALLOWED;
+	// Never retain an external shader pointer. The authority must already
+	// have qualified all bytes. A nonzero prefix alone proves no provenance.
+	const auto begin=uintptr_t(program.bytes),dest=uintptr_t(r.code);
+	if (begin>UINTPTR_MAX-(program.size-1)
+		|| (begin<dest ? dest-begin:begin-dest)<sizeof(r.code)) return B_BAD_DATA;
 #ifdef __HAIKU__
-[[maybe_unused]] RcsIrisPollQueue irisQueue(dpc_module_info& api,void* dedicated)
-{
-	return {dedicated,api.queue_dpc};
-}
+	if (!IS_KERNEL_ADDRESS(begin) || !IS_KERNEL_ADDRESS(begin+(program.size-1))) return B_NOT_ALLOWED;
 #endif
-IrisPort* sIrisPort=nullptr;
-NativeRcsIrisPeer* sIrisOwner=nullptr;
-[[maybe_unused]] const RcsFileProvider* reserveIris(IrisPort& port)
-{
-	SessionGuard guard;
-	if (sOwner || sPhase!=Phase::Cold || sAttempted || gN150RenderService.rcs) return nullptr;
-	return gN150RenderService.rcs=port.reserve([](unsigned us){ snooze(us); });
+	memcpy(r.code,program.bytes,sizeof(r.code));
+	uint8_t prefix=0;
+	for (unsigned i=0;i<64;i++) prefix|=r.code[i];
+	if (!prefix) return B_BAD_DATA;
+	size_t bytes=0;
+	const auto* item=get_boot_item(RENKU_RCS_GRANT_ITEM,&bytes);
+	if (!item || bytes!=sizeof(r.gate)) return B_NOT_SUPPORTED;
+	memcpy(&r.gate,item,bytes);
+	const auto& g=r.gate;
+	if (g.version!=1 || g.size!=sizeof(g) || !g.claim || !g.holds || !g.load || !g.store
+		|| !g.sync || !g.release) return B_BAD_DATA;
+	rc=get_module(B_DPC_MODULE_NAME,reinterpret_cast<module_info**>(&r.dpc));
+	if (rc!=B_OK) return rc;
+	r.dpcHeld=true;
+	if (!r.dpc || !r.dpc->new_dpc_queue || !r.dpc->delete_dpc_queue || !r.dpc->queue_dpc)
+		return B_BAD_DATA;
+	rc=r.dpc->new_dpc_queue(&r.queue,"n150 iris completion",B_NORMAL_PRIORITY);
+	if (rc!=B_OK) return rc;
+	if (!r.queue || gKernelShutdown) return B_NOT_ALLOWED;
+	gN150RenderService.rcs=r.port.reserve([](unsigned us){ snooze(us); });
+	return hasIrisPoolOwner(gN150RenderService.rcs) ? B_OK:B_BAD_DATA;
 }
-[[maybe_unused]] bool attachIris(IrisPort& port,NativeRcsIrisPeer& peer,
-	const RcsIrisPeerPolicy& policy,const n150_rcs_grant& gate,RcsIrisPollQueue queue)
+
+// Under sLock, only for the next available delegated file. Asking for an
+// identity is not authorization. The independently pinned authority must
+// recognize this publisher, team, epoch and serial and keep them live.
+void attachIris(team_id team)
 {
-	SessionGuard guard;
-	if (!queue.queue || !queue.post || sIrisPort) return false;
-	if (!(port.reserved(gN150RenderService.rcs) && !gKernelShutdown && sNext!=UINT32_MAX
-		&& sOwner && sEpoch && sEpoch==policy.epoch && !sQuarantined && !sFinished
-		&& sPhase==Phase::Online && policy.team!=sTeam && policy.serial==sNext+1
-		&& peer.connect(*sOwner,policy,gate) && port.bindOwner(peer,queue))) return false;
-	sIrisPort=&port;
-	sIrisOwner=&peer;
-	return true;
+	auto& r=sIris;
+	if (!r.policyHeld || r.serial || !r.port.reserved(gN150RenderService.rcs)
+		|| !sOwner || !sEpoch || sPhase!=Phase::Online || sQuarantined || sFinished
+		|| gKernelShutdown || sNext==UINT32_MAX || team<=0 || sTeam<=0 || team==sTeam) return;
+	RcsIrisPeerPolicy p{};
+	if (!r.authority->authorize(sPublisher,team,sEpoch,sNext+1,p)
+		|| p.team!=team || p.epoch!=sEpoch || p.serial!=sNext+1
+		|| p.reference.bytes || p.reference.size) return;
+	p.reference={r.code,sizeof(r.code)};
+	if (r.peer.connect(*sOwner,p,r.gate)
+		&& r.port.bindOwner(r.peer,{r.queue,r.dpc->queue_dpc})) r.serial=p.serial;
+}
+
+// Admission is closed before dropping sLock. A callback can be waiting on
+// it even if queue_dpc returned an error. Join before releasing either
+// module, the trusted program or the desktop owner. Never retry a failed put.
+bool releaseIris()
+{
+	auto& r=sIris;
+	if (!r.policyHeld) return true;
+	if (r.peer.retained() || !r.port.withdraw()) return false;
+	if (r.queue) {
+		mutex_unlock(&sLock);
+		const auto rc=r.dpc->delete_dpc_queue(r.queue);
+		mutex_lock(&sLock);
+		if (rc!=B_OK || (r.serial && !r.port.drained(r.queue))) return false;
+		r.queue=nullptr;
+	}
+	if (r.dpcHeld) {
+		r.dpcHeld=false;
+		if (put_module(B_DPC_MODULE_NAME)!=B_OK) return false;
+	}
+	r.policyHeld=false;
+	r.authority=nullptr;
+	memset(r.code,0,sizeof(r.code));
+	return put_module(RENKU_IRIS_AUTHORITY)==B_OK;
 }
 #endif
 bool live()
@@ -229,6 +303,16 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 	if (!external) {
 		if (!online()) return B_NOT_ALLOWED;
 	} else {
+#if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
+		if (sIris.policyHeld && !sIris.serial && team>0 && sPhase==Phase::Online && live()) {
+			unsigned occupied=0,externalFiles=0;
+			for (const auto& c:sClients) if (c.id) {
+				++occupied;
+				if (c.delegated) ++externalFiles;
+			}
+			if (occupied<sizeof(sClients)/sizeof(sClients[0]) && externalFiles<6) attachIris(team);
+		}
+#endif
 		if (allowedRole(team,sNext+1,kIrisRole)) permits|=kIrisRole;
 		if (allowedRole(team,sNext+1,kVideoRole)) permits|=kVideoRole;
 		if (!permits) return B_NOT_ALLOWED;
@@ -556,7 +640,12 @@ status_t startDesktop(uint64_t publisher)
 	if (!publisher || sPhase!=Phase::Cold || sAttempted || gKernelShutdown) return B_NOT_ALLOWED;
 	sPhase=Phase::Starting;
 	sPublisher=publisher;
+#if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
+	auto rc=reserveIris();
+	if (rc==B_OK) rc=ensureOwner();
+#else
 	auto rc=ensureOwner();
+#endif
 	if (rc==B_OK) {
 		const BltRequest test{1,uint32_t(BltOperation::Fill),1,64,32,0,256,0,0,0,kBacking,0xff854cb7,0};
 		static uint32_t pixels[kBacking/4];
@@ -575,6 +664,14 @@ status_t startDesktop(uint64_t publisher)
 	if (rc!=B_OK) {
 		sFinished=true;
 		sLastStatus=rc;
+#if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
+		sPhase=Phase::Closing;
+		if (!releaseIris()) {
+			sQuarantined=true;
+			sPhase=Phase::Lost;
+			return B_BUSY;
+		}
+#endif
 		sPhase=Phase::Lost;
 		return releaseOwner()==B_OK ? rc:B_BUSY;
 	}
@@ -599,12 +696,20 @@ status_t stopDesktop(uint64_t publisher)
 		|| sPhase==Phase::Closed) return B_NOT_ALLOWED;
 #if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
 	// Keep the owner online for the worker and any final VFS scrub.
-	// The publisher can retry after those clients have drained.
-	if (sIrisPort && (sIrisPort->scheduled() || sIrisOwner->retained())) return B_BUSY;
+	// The panel publisher must drain them before its one-shot detach.
+	if (sQuarantined || (sIris.policyHeld && (lookup(sIris.serial) || sIris.peer.retained()
+		|| !sIris.port.withdraw()))) return B_BUSY;
 #endif
 	sPhase=Phase::Closing;
 	sFinished=true;
 	sTeam=-1;
+#if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
+	if (!releaseIris()) {
+		sQuarantined=true;
+		sPhase=Phase::Lost;
+		return B_BUSY;
+	}
+#endif
 	const auto rc=releaseOwner();
 	sPhase=rc==B_OK ? Phase::Closed:Phase::Lost;
 	return rc;
@@ -636,6 +741,9 @@ status_t serviceOps(int32 op,...)
 	if (op!=B_MODULE_UNINIT) return B_BAD_VALUE;
 	mutex_lock(&sLock);
 	if (sReferences || sQuarantined
+#if defined(N150_DESKTOP_SESSION) && defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
+		|| sIris.policyHeld
+#endif
 #if defined(N150_JOINED_LIVE) || defined(N150_DESKTOP_SESSION)
 		|| sOwner
 #endif

@@ -91,7 +91,7 @@ public:
 		fProvider.releaseCompleted=[](void* p,const Ticket& t){ return self(p).release(t); };
 		fProvider.allowClient=[](void* p,int32_t team,uint64_t e,uint32_t serial) {
 			const auto& s=self(p);
-			return team==s.fOwner.team && e==s.fOwner.epoch && serial==s.fOwner.serial;
+			return team==s.fOwner.team && e==s.fOwner.epoch && s.ready(serial);
 		};
 		return true;
 	}

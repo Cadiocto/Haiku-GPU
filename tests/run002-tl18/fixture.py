@@ -32,6 +32,20 @@ p=splice(p,'int m2Client()','''
 #include "NativeRcsProvider.h"
 #include "RenderMediaAbi.h"
 #include "RenderMediaVld.h"
+int privateIrisOpen(bool correct)
+{
+    using namespace n150_copy::rcs_file;
+    assert(team==53);
+    team=correct ? 54:55;
+    const auto fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+    if (fd>=0) {
+        Device d{};
+        assert(hooks->control(sessions[fd-kFd],Info,&d,0)==B_OK
+            && d.id==0x46d4 && d.file[0] && !d.file[1]);
+    }
+    team=53;
+    return fd;
+}
 void testIrisOpens()
 {
     using namespace n150_copy::rcs_file;
@@ -144,6 +158,23 @@ s=splice(s,'#include "verdict.inc"','#include "desktop-verdict.inc"')
 s=splice(s,'#include "entry.inc"','#include "desktop-entry.inc"')
 (out/'model.cpp').write_text(s)
 (out/'desktop-entry.inc').write_text('static int runCases'+(m/'entry.inc').read_text().split('static int runCases',1)[1])
+s=splice(s,'#include "mock.h"','''#include "mock.h"
+#ifdef N150_TEST_IRIS_OWNER
+#include "NativeRcsGrant.h"
+#endif''')
+s=splice(s,'status_t get_module(const char* name,module_info** out)\n{','''status_t get_module(const char* name,module_info** out)
+{
+#ifdef N150_TEST_IRIS_OWNER
+    extern bool irisModule(const char*,module_info**,status_t&);
+    status_t status;
+    if (irisModule(name,out,status)) return status;
+#endif''')
+s=splice(s,'const void* get_boot_item(const char* name,size_t* size)\n{','''const void* get_boot_item(const char* name,size_t* size)
+{
+#ifdef N150_TEST_IRIS_OWNER
+    extern const void* irisGrant(size_t*);
+    if (!strcmp(name,RENKU_RCS_GRANT_ITEM)) return irisGrant(size);
+#endif''')
 s=splice(s,'namespace ctl15 {','#include "frame-memory.inc"\nnamespace ctl15 {')
 s=splice(s,'area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsigned)',
          'area_id create_area(const char* label,void** out,unsigned,size_t n,unsigned lock,unsigned)')
@@ -264,6 +295,11 @@ s=splice(s,'else if (!strcmp(name,RENKU_N150_PLATFORM_CONTRACT)) *out=modules[0]
 	else if (!strcmp(name,RENKU_N150_PLATFORM_CONTRACT)) *out=modules[0];''')
 s=splice(s,'status_t put_module(const char* name)\n{','''status_t put_module(const char* name)
 {
+#ifdef N150_TEST_IRIS_OWNER
+    extern bool irisModule(const char*,module_info**,status_t&);
+    status_t status;
+    if (irisModule(name,nullptr,status)) return status;
+#endif
 	if (!strcmp(name,RENKU_N150_PEER_CONTROL)) return B_OK;''')
 (out/'model.cpp').write_text(s)
 # Intermediate STOP under the same active VT-d root is distinct from the

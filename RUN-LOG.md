@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris · привязка поставщика очереди к открытию и закрытию файла
+
+Linux, код 0. N150_TEST_ENGINES=1 N150_TEST_IRIS=1 bash tests/run002-tl18/check.sh под ASan и UBSan с dpc.h из RenkuOS 1bc93cc8 и макетом OS.h. Четыре сеанса, затем четыре без поставщика через N150_TEST_IRIS=empty. В первой плоской сборке не найден dpc.h. Исправлен путь только для отдельного объекта. Повтор TL18_PROFILE=1 N150_CHECK_DESKTOP=1 N150_PRIVATE_CHECK=1 tests/run002-tl17/live-inputs.py прошёл. В ELF проверяются строки iris_authority/v1 и generic/dpc/v1.
+
+После старта [№135](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52551812889), попытка 1, 0df7807e089ae18cfc72564ce01712900f735674. Данный блок ещё не входит в эту сборку. [Окна №22](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52551812933) прошли, [архив](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52551812933/artifacts/18157671740) SHA-256 f4f45980145a4c54e5fc62afa73f99d0ee46f40e765f0cace0eb26f4ae4ba196, проверены 7+14 сумм, 112 кадров и 224 поворота на CPU. База [0df7807e](https://github.com/Cadiocto/Haiku-GPU/commit/0df7807e089ae18cfc72564ce01712900f735674).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Общий профиль Live · композиция с проверкой пикселей перед включением
 
 Linux, код 0. ASan и UBSan, tests/run002-verified-compositor/check.sh и tests/run002-tl18-desktop/check-run.sh. При TL18_PROFILE=1 N150_CHECK_DESKTOP=1 N150_PRIVATE_CHECK=1 проверен tests/run002-tl17/live-inputs.py с 30 файлами в манифесте. Отдельно tests/run002-tl18-desktop/direct-live.py с архивом компонентов №134 и базами №132 и №134. Исходный контроль отверг №134 как чужую базу. Для второй проверки добавлен параметр --reference 134 с отдельной проверкой полного SHA-256.

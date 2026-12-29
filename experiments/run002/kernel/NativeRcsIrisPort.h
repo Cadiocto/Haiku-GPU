@@ -79,9 +79,16 @@ public:
 		return &fPort;
 	}
 	bool reserved(const RcsFileProvider* p) const {
-		return fDelay && !fTarget && p==&fPort;
+		return fDelay && !fLost && !fTarget && p==&fPort;
 	}
 	bool scheduled() const { return fScheduled; } // under Guard
+	// A failed post never entered submit. A late callback in that state
+	// can only clear its wakeup flag. All other pending work must retire.
+	bool withdraw() {
+		if (fScheduled && !fUncertain) return false;
+		fLost=true;
+		return true;
+	}
 	// Call under Guard only AFTER delete_dpc_queue joined the dedicated
 	// worker outside Guard. Never discard an active engine ticket.
 	bool drained(void* queue) {
@@ -100,7 +107,7 @@ public:
 	}
 	// Discovery alone permits no engine submission.
 	bool bind(const RcsFileProvider* p) {
-		if (!fDelay || fTarget || !hasIrisPoolOwner(p) || p->cookie==this || !p->clockNs)
+		if (!fDelay || fLost || fTarget || !hasIrisPoolOwner(p) || p->cookie==this || !p->clockNs)
 			return false;
 		// No file can pass allowClient before binding. Preserve the
 		// distinction between unavailable probes and failed observations.

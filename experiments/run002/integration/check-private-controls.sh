@@ -12,5 +12,7 @@ grep -Fq ' T n150_copy::compileIrisOwner(' "$object.symbols"
 grep -Eq ' [BD] gN150RenderService$' "$object.symbols"
 grep -Fq ' T find_device' "$object.symbols"
 grep -aFq 'generic/n150_offscreen_review/render_service/media_file/v1' "$object"
+grep -aFq 'generic/n150_offscreen_review/iris_authority/v1' "$object"
+grep -aFq 'generic/dpc/v1' "$object"
 if grep -aFq 'generic/n150_offscreen_review/render_service/v' "$object"; then exit 1; fi
 echo 'PRIVATE_CONTROLS=PASS RELOCATABLE=1 INSTALL=0 OPEN=0 GPU=NOT_RUN'

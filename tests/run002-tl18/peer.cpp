@@ -12,7 +12,7 @@
 #ifdef N150_TEST_IRIS_OWNER
 // Exercise allocation and isolated device discovery in a single test team.
 bool allowTestIris=false,allowTestVideo=false;
-static IrisPort registered;
+static IrisPort& registered=sIris.port;
 static const RcsFileProvider* discovery=nullptr;
 // This test never executes commands, and never reports an Iris context.
 void installIrisPoolFixture()
@@ -39,9 +39,9 @@ void installIrisPoolFixture()
 	assert(hasIrisPoolOwner(&table));
 	table.clockNs=[](void*) -> int64_t {return system_time()*1000;};
 	discovery=&table;
-	auto* api=reserveIris(registered);
-	assert(api && !reserveIris(registered) && hasIrisPoolOwner(api));
-	assert(!api->ready(api->cookie,1) && api==gN150RenderService.rcs);
+	extern void irisPreflight();
+	irisPreflight();
+	assert(!gN150RenderService.rcs);
 	gN150RenderService.allowVideoClient=[](int32_t team,uint64_t epoch,uint32_t serial) {
 		return allowTestVideo && (team==54 || team==55) && epoch && epoch==sEpoch && serial;
 	};
