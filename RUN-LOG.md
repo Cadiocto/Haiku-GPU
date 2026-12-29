@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · Передача в «ХАЙКУ КОД 10»
+
+После 6c55b5bd автоматически запущены два workflow. На момент передачи №14 SUCCESS, №126 IN_PROGRESS, job 162345325179. Маркер [components only] исключает Live. В Linux локально прошли подготовка Mesa и EGL, проверка Haiku libdrm + i915_drm.h, host-сценарии check-direct.sh, check-video.sh, сверка исходного AVFormatReader и четырёх тестовых роликов, коды возврата 0. Применённые исходники и тесты указаны в задании.
+
+[Задание](experiments/run002/evidence/TL18-NEXT/01-AGENT-RU.md) · [изменения 6c55b5bd](https://github.com/Cadiocto/Haiku-GPU/commit/6c55b5bd5d83a7940a500e9a95fc29d18d062e6a) · [компоненты №126](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52477989931) · [окна №14](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52477990037). Уточни текущий результат на GitHub.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18-NEXT · Передача после «ХАЙКУ КОД 9»
 
 №125 от 9e6e5df4, job 161969227687, artifact 18085841276. Оба .pc установлены под develop/lib/pkgconfig, поиск шёл по lib/pkgconfig. Прежняя проверка и неполное исправление rc=1. После согласования ci-iris-cross.sh и build-iris-native.sh локальная проверка Meson 1.8.4 rc=0. Повторены на Linux tests/run002-iris/check-file.sh, tests/run002-vcs-owner/check.sh, tests/run002-tl18-desktop/check.sh и check-run.sh с os-parts, tests/run002-tl18/check.sh с N150_TEST_ENGINES=1 и N150_TEST_IRIS=1, CROSS trace/replay.py и media/ipc.sh. Все rc=0. Принятие недействительного ID в контрольном запуске ещё требует правки клиента. Следом проверить нативную сборку.

@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · Передача в «ХАЙКУ КОД 10»
+
+Продолжать поверх актуального HEAD. Сначала проверить №126, не создавать дубль. Пока runner занят, воспроизвести tests/run002-iris/check-file.sh, исправить обработку неверного ID в Run002StreamClient и проверить фактический состав профиля рабочего стола. Сохранены все 27 путей старого WIP, 10 объектов совпадают и 17 изменены. Повторно старый слой не применять.
+
+[Задание](experiments/run002/evidence/TL18-NEXT/01-AGENT-RU.md) · [изменения 6c55b5bd](https://github.com/Cadiocto/Haiku-GPU/commit/6c55b5bd5d83a7940a500e9a95fc29d18d062e6a) · [компоненты №126](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52477989931) · [окна №14](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52477990037). Уточни текущий результат на GitHub.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18-NEXT · Передача после «ХАЙКУ КОД 9»
 
 Проверь Actions коммита TL18-NEXT [components only] и его артефакт. При выполнении не дублируй сборку, продолжай независимые тесты. Из корня выполни bash experiments/run002/evidence/TL18-NEXT/check-haiku-pkgconfig.sh . и bash tests/run002-iris/check-file.sh. Не применяй старый wip.patch.xz. Все 27 путей уже присутствуют в 128aaaf3.
