@@ -26,13 +26,33 @@ bool sameFile(void* address,const char* expected)
 		&& wanted.st_dev==actual.st_dev && wanted.st_ino==actual.st_ino;
 }
 
+bool privateLibraries()
+{
+	// loadEgl() holds a reference throughout both cycles. Inspect its actual
+	// handle without allowing the loader to bring in a second library.
+	void* image=dlopen("libEGL_n150.so.1",RTLD_NOW|RTLD_LOCAL|RTLD_NOLOAD);
+	if (!image) return false;
+	void* dispatch=reinterpret_cast<void*>(eglGetProcAddress);
+	const bool ok=dlsym(image,"eglGetProcAddress")==dispatch
+		&& sameFile(dispatch,"/boot/system/data/n150-va/libEGL_n150.so.1")
+		&& sameFile(dlsym(image,"drmIoctl"),"/boot/system/data/n150-va/libdrm.so.2");
+	return dlclose(image)==0 && ok;
+}
+
+template<typename Proc>
+bool privateEntry(Proc proc)
+{
+	// The two private functions are hidden in the Haiku EGL image. dladdr
+	// reports the owning image even when it cannot name a local function.
+	Dl_info api{},entry{};
+	return proc && dladdr(reinterpret_cast<void*>(eglGetProcAddress),&api)
+		&& dladdr(reinterpret_cast<void*>(proc),&entry)
+		&& api.dli_fbase && api.dli_fbase==entry.dli_fbase;
+}
+
 int verifyLoader()
 {
-	void* image=dlopen("libEGL_n150.so.1",RTLD_NOW|RTLD_LOCAL);
-	bool ok=image && sameFile(dlsym(image,"eglGetProcAddress"),
-		"/boot/system/data/n150-va/libEGL_n150.so.1")
-		&& sameFile(dlsym(image,"drmIoctl"),"/boot/system/data/n150-va/libdrm.so.2")
-		&& loadEgl() && eglGetCurrentContext()==EGL_NO_CONTEXT;
+	bool ok=loadEgl() && privateLibraries() && eglGetCurrentContext()==EGL_NO_CONTEXT;
 	if (ok) {
 		using DeviceCode=uint32_t (*)();
 		using Query=uint32_t (*)(void*,uint32_t);
@@ -41,14 +61,30 @@ int verifyLoader()
 		const auto query=reinterpret_cast<Query>(
 			eglGetProcAddress("eglRenkuIrisRcsReceiptV1"));
 		RcsReceipt receipt{};
-		ok=code && query && code()==0 && query(&receipt,sizeof(receipt))==0;
+		ok=privateEntry(code) && privateEntry(query)
+			&& code()==0 && query(&receipt,sizeof(receipt))==0;
 	}
-	if (image && dlclose(image)!=0) ok=false;
 	std::printf("N150_MESA_LINK=%s EGL=private DRM=private CONTEXT=none GPU=NOT_RUN\n",
 		ok?"PASS":"FAIL");
 	return ok?0:1;
 }
 #endif
+
+bool loadClient()
+{
+	if (!loadEgl()) return false;
+#ifdef __HAIKU__
+	// The guest's loader check ran in a different process. Repeat the file
+	// checks in the packaged client before eglInitialize can open a device.
+	// A standalone native build has its own private prefix.
+	if (sameFile(reinterpret_cast<void*>(&loadClient),"/boot/system/data/n150-va/iris-client")
+		&& !privateLibraries()) {
+		failureStage="egl-private-libraries";
+		return false;
+	}
+#endif
+	return true;
+}
 
 void check(bool ok,const char* stage)
 {
@@ -99,9 +135,14 @@ bool adapter(bool software)
 		const auto* vendor=reinterpret_cast<const char*>(glGetString(GL_VENDOR));
 		RcsReceipt receipt{};
 		failureStage="softpipe-unavailable";
-		return device && !device() && query && !query(&receipt,sizeof(receipt))
+		return privateEntry(device) && privateEntry(query)
+			&& !device() && !query(&receipt,sizeof(receipt))
 			&& name && !std::strcmp(name,softwareRenderer()) && vendor && !std::strcmp(vendor,"Mesa");
 	}
+	using DeviceCode=uint32_t (*)();
+	const auto deviceCode=reinterpret_cast<DeviceCode>(
+		eglGetProcAddress("eglRenkuIrisCurrentDeviceV1"));
+	if (!privateEntry(deviceCode)) { failureStage="device-query-missing"; return false; }
 #endif
 	const char *driver,*renderer;
 	const auto id=currentAdapter(driver,renderer);
@@ -123,10 +164,6 @@ bool adapter(bool software)
 	}
 	failureStage="non-haiku";
 #ifdef __HAIKU__
-	using DeviceCode=uint32_t (*)();
-	const auto deviceCode=reinterpret_cast<DeviceCode>(
-		eglGetProcAddress("eglRenkuIrisCurrentDeviceV1"));
-	if (!deviceCode) { failureStage="device-query-missing"; return false; }
 	if (deviceCode()!=UINT32_C(0x808646d4)) { failureStage="device-identity"; return false; }
 	failureStage="renderer-identity";
 	return id==Adapter::Iris;
@@ -257,10 +294,12 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 	const auto writer=eglCreateContext(display,config,EGL_NO_CONTEXT,gl);
 	const auto reader=writer && !dispatch ? eglCreateContext(display,config,writer,gl) : EGL_NO_CONTEXT;
 	const auto use=[&](EGLContext context) {
-		check(eglMakeCurrent(display,surface,surface,context),"make current");
+		check(eglMakeCurrent(display,surface,surface,context)
+			&& eglGetCurrentDisplay()==display && eglGetCurrentContext()==context,"make current");
 	};
 	const auto close=[&] {
 		check(eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
+			&& eglGetCurrentDisplay()==EGL_NO_DISPLAY && eglGetCurrentContext()==EGL_NO_CONTEXT
 			&& (!reader || eglDestroyContext(display,reader))
 			&& (!writer || eglDestroyContext(display,writer))
 			&& (!surface || eglDestroySurface(display,surface)) && eglTerminate(display)
@@ -278,6 +317,9 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 	RcsReceipt receipt{};
 	if (!software) {
 		query=reinterpret_cast<ReadReceipt>(eglGetProcAddress("eglRenkuIrisRcsReceiptV1"));
+#ifdef __HAIKU__
+		if (!privateEntry(query)) query=nullptr;
+#endif
 		if (!query || query(&receipt,sizeof(receipt))!=1) {
 			failureStage=query?"rcs-counter-unavailable":"rcs-query-missing";
 			close();
@@ -406,7 +448,7 @@ int main(int argc,char** argv)
 	if (sw && setenv("LIBGL_ALWAYS_SOFTWARE","1",1)) return 1;
 	RcsFrames hardware;
 	unsigned pixels=0;
-	if (!loadEgl() || !cycle(sw,dispatch,1,hardware,pixels)) {
+	if (!loadClient() || !cycle(sw,dispatch,1,hardware,pixels)) {
 		std::printf("UNSUPPORTED stage=%s\n",failureStage);
 		return 77;
 	}

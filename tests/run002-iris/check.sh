@@ -91,6 +91,7 @@ PYTHON
     flags=(-isystem "$1" -I"$w" -D__HAIKU__ -U__linux__)
     echo 'PASS Mesa 236dab66 Haiku EGL staged, duplicate rejected'
     python3 -B "$t/loader.py" "$w" "${cxx[@]}" "${flags[@]}"
+    python3 -B "$t/context-loader.py" "$w"
     "${CC:-cc}" -std=c11 -O2 -Wall -Wextra -Werror -I"$w" -c "$t/entry.c" -o "$w/entry.o"
     "${cxx[@]}" "${flags[@]}" "$t/node.cpp" "$w/entry.o" -Wl,--wrap=ioctl -o "$w/node"
     "$w/node"

@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Владение контекстом EGL и изоляция программной проверки
+
+База cb5f90ae1c030c3d40afcc6425c06b699ca4d89b. tests/run002-iris/check.sh, 16 закреплённых файлов, test_private_mesa.py, test_guest_probes.py и tools/test.sh build прошли. Программные реализации проверили по 35840 пикселей, llvmpipe ещё 6144 слова, 12 новых отказов через context-loader.py. [Проверка Iris №1](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52492125207) на cb5f90ae завершилась до сборки с кодом 77, на хосте есть /dev/dri. Артефактов нет. Проверку переносим в одноразовый контейнер Ubuntu без передачи устройств.
+
+[№129](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099368) — [cf9be819](https://github.com/Cadiocto/Haiku-GPU/commit/cf9be8194485f1729eadd1e0e8f2604b631726d4), дерево 60a8ce94b2f3ffd6c86155a62397de8c996307d5. Профиль desktop session, нативная проверка в работе. [Окно №17](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099353) прошло. Исходная RC2, поворот и результаты BCS0 №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Сверка запросов и позиций PIPE_CONTROL
 
 База 0a2718e2ac8024326f4180047f82277fbb4e97f9. Поступили все три исходных файла Mesa 236dab66 для проверки подготовки. prepare.py выполнен на точных Git blob, код 0. Для проверки check.py из 39.txt собрана пара с ролью исправленного BO. Прошли 448 и 744 байта, отклонены шесть несовпадений размера, флагов, вида, адреса, порядка и синхронизации. Данные контрольные, собственную трассу ожидаем в отдельном эксперименте.
