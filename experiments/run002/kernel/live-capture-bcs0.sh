@@ -990,6 +990,74 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				"exercise_return_marker=$returned" 'final_marker=seen'
 		)
 
+		# Desktop owner. Read only tagged status rows, not process names,
+		# addresses, M2 or any other session's evidence.
+		n150_desktop_rows() (
+			set -- owner_module pci_reserve n150_open attach desktop_start desktop_bind
+			failed=0
+			while IFS= read -r line; do
+				case "$line" in
+					"n150_sid=$session n150_route "*|*" n150_sid=$session n150_route "*) ;;
+					*"n150_sid=$session n150_route"*) return 1 ;;
+					*) continue ;;
+				esac
+				case "$line" in *n150_sid=*n150_sid=*) return 1 ;; esac
+				body=${line#*"n150_sid=$session n150_route "}
+				stage=${body#stage=}
+				stage=${stage%% *}
+				code=${body##*status=}
+				code=${code% end}
+				[ "$body" = "stage=$stage status=$code end" ] || return 1
+				case "${code#-}" in ''|*[!0-9]*|0?*) return 1 ;; esac
+				[ "$code" != -0 ] && [ "${#code}" -le 11 ] && [ "$code" -ge -2147483648 ] \
+					&& [ "$code" -le 2147483647 ] || return 1
+				# Further successful clones by the already bound team are idempotent.
+				if [ "$#" = 0 ] && [ "$stage:$code" = desktop_bind:0 ]; then continue; fi
+				[ "$#" -gt 0 ] && [ "$stage" = "$1" ] || return 1
+				printf 'route=%s status=%s\n' "$stage" "$code" || return 1
+				[ "$code" = 0 ] || failed=1
+				shift
+			done
+			[ "$#:$failed" = 0:0 ]
+		)
+		n150_desktop_report() (
+			notrun=0 groups=0 ids=0 tags=0 builds=0 telemetry= session= profile= m2=
+			while IFS= read -r line; do
+				case "$line" in
+					candidate_telemetry*) telemetry=$line; tags=$((tags+1)) ;;
+					candidate_session_v1=*) session=${line#*=}; ids=$((ids+1)) ;;
+					candidate_execution=*) [ "$line" = 'candidate_execution=NOT_RUN' ] || exit 1
+						notrun=$((notrun+1)) ;;
+					candidate_m2_*) m2=$line; groups=$((groups+1)) ;;
+					desktop_profile_v1=*) profile=$line; builds=$((builds+1)) ;;
+					submission_v1=*|m2_job=*|capture=*|candidate_report=*) exit 1 ;;
+				esac
+			done <"$report"
+			[ "$probe_status:$candidate_status:$tags:$ids:$groups:$notrun:$builds" = 0:0:1:1:1:1:1 ] \
+				&& [ "$early_tags:$early_ids:$early_samples:$early_state" = 1:1:1:NOT_RUN ] \
+				&& [ "$early_tag" = "$telemetry" ] && [ "$early_session" = "$session" ] \
+				&& n150_session_valid "$session" && n150_telemetry_valid || exit 1
+			build=${telemetry#candidate_telemetry=15 build=}
+			build=${build%% *}
+			[ "$m2" = "candidate_m2_v3=NOT_RUN build=$build" ] \
+				&& [ "$profile" = "desktop_profile_v1=active build=$build sid=$session" ] || exit 1
+			printf '%s\n' 'format=renku_desktop_1' "$telemetry" "candidate_session_v1=$session" || exit 1
+			poll=0 ready=incomplete
+			while :; do
+				snapshot=
+				logdir=$(/system/bin/finddir B_SYSTEM_LOG_DIRECTORY 2>/dev/null) || logdir=
+				if [ -n "$logdir" ] && [ -f "$logdir/syslog" ] && [ -r "$logdir/syslog" ] \
+					&& snapshot=$(n150_desktop_rows <"$logdir/syslog"); then
+					ready=complete
+					break
+				fi
+				[ "$poll" -lt 3 ] || break
+				sleep 1 2>/dev/null || break
+				poll=$((poll+1))
+			done
+			if [ -n "$snapshot" ]; then printf '%s\n' "$snapshot" || exit 1; fi
+			printf 'route_capture=%s\nroute_context=end\n' "$ready"
+		)
 		n150_route_context() (
 			# CP37D_ROUTE_BEGIN
 			# Passive context only. No driver device, report utility, PCI or MMIO access.
@@ -1074,14 +1142,15 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		[ ! -e "$result" ] && [ ! -L "$result" ] || exit 1
 		(set -C; : >"$report") 2>/dev/null || exit 1
 		[ ! -e "$result" ] && [ ! -L "$result" ] || exit 1
-		unset N150_CAPTURE_SESSION N150_OBSERVE_LEDGER N150_EARLY_FD N150_ALLOW_LEGACY_REPORT
+		unset N150_CAPTURE_DESKTOP N150_CAPTURE_SESSION N150_OBSERVE_LEDGER N150_EARLY_FD N150_ALLOW_LEGACY_REPORT
 		probe_status=0
 		/system/bin/n150-report >>"$report" 2>&1 || probe_status=$?
 		if [ "$probe_status" -eq 0 ]; then
 			while IFS= read -r line; do
 				case "$line" in
 					'pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0')
-						export N150_OBSERVE_LEDGER=1 N150_CAPTURE_SESSION=1 ;;
+						export N150_OBSERVE_LEDGER=1 N150_CAPTURE_SESSION=1
+						if [ -x /system/bin/n150_desktop_run ]; then export N150_CAPTURE_DESKTOP=1; fi ;;
 				esac
 			done <"$report"
 		fi
@@ -1118,6 +1187,20 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		else
 			# Foreign-GPU negative control retains its exact wire grammar.
 			n150_candidate || candidate_status=$?
+		fi
+		if [ "${N150_CAPTURE_DESKTOP:-0}" = 1 ]; then
+			trace=$desktop/.renku-n150-route.$$
+			route=$desktop/RENKU-N150-ROUTE.txt
+			if [ ! -e "$route" ] && [ ! -L "$route" ] && (set -C; n150_desktop_report >"$trace") \
+				&& /bin/mv -f "$trace" "$route"; then
+				printf '%s\n' 'capture_stage=final early=recorded session=v1' \
+					'n150_report_exit=0' 'candidate_report_exit=0' 'capture=complete' >>"$report" || exit 1
+			else
+				printf 'n150_report_exit=%u\ncandidate_report_exit=%u\ncapture=failed (desktop observation incomplete)\n' \
+					"$probe_status" "$candidate_status" >>"$report" || exit 1
+			fi
+			/bin/mv -f "$report" "$result" || exit 1
+			exit 0
 		fi
 		# Confirm that all expected output was actually written. A successful
 		# process exit does not cover ENOSPC in the shell's own output.

@@ -454,6 +454,27 @@ static int inspectLedger(int fd,bool observe)
 			|| fflush(stdout)!=0 || (enabled("N150_EARLY_FD","3")
 				&& (fd==3 || write(3,line,n)!=n))) return 3;
 	}
+#if defined(N150_DESKTOP_SESSION) && defined(N150_TL17_LIVE) && defined(N150_TRACE_BUILD)
+	// Desktop publishes the read-only, empty M2 ledger. Its actual canary
+	// belongs to the publisher, never start or await an M2 job here.
+	if (bind && enabled("N150_CAPTURE_DESKTOP")) {
+		n150_candidate_result idle{},again{};
+		n150_capture_session after{};
+		if (!query(fd,RENKU_N150_READ_BOOT_RESULT,idle,"desktop")
+			|| idle.outcome!=N150_NOT_RUN || !n150_valid_outcome(idle)
+			|| !early(fd,"NOT_RUN") || !enabled("N150_EARLY_FD","3")
+			|| !query(fd,RENKU_N150_READ_BOOT_RESULT,again,"desktop")
+			|| !n150_valid_outcome(again) || again.outcome!=N150_NOT_RUN
+			|| !query(fd,RENKU_N150_READ_SESSION,after,"session")
+			|| memcmp(&session,&after,sizeof(session))) return 2;
+		char id[33];
+		n150_session_hex(session,id);
+		puts("candidate_execution=NOT_RUN");
+		puts(N150_M2_HEADER "=NOT_RUN build=" N150_TRACE_BUILD);
+		printf("desktop_profile_v1=active build=" N150_TRACE_BUILD " sid=%s\n",id);
+		return 0;
+	}
+#endif
 	Observation watch{observe};
 	n150_candidate_result result{};
 	for (unsigned attempt=0;attempt<2;++attempt) {
