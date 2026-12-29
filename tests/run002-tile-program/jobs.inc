@@ -31,6 +31,7 @@ static void completeJob()
 		assert(s.write);
 		areas[s.id].cpu[s.offset]=t.sequence;
 	}
+	if (referenceFile) writeOutput(d);
 	if (d.cdf) {
 		const auto tile=d.cdf->updateTile();
 		if (tile!=Av1Cdf::noUpdate && faultMode!=3) {

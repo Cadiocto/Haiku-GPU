@@ -78,4 +78,15 @@ static void withOwner(const renku_vld_request& request)
     program::inspectFrame(request);
 }''')
 assert text.count('driver.inspect=program::inspectFrame;') == 1
-src.write_text(text.replace('driver.inspect=program::inspectFrame;', 'driver.inspect=withOwner;'))
+for old, new in [
+    ('struct Consumer {', '#include "file-client.inc"\nstruct Consumer {'),
+    ('slot.read!=slot.tag;', 'slot.read!=slot.tag && (!driver.route || tileFileImage(frame));'),
+    ('VAProfileVP9Profile0,ten);\n\tcreateOriginal=', 'VAProfileVP9Profile0,ten,false,false,'
+     'getenv("N150_TILE_FILE") ? tileFileRoute:nullptr);\n\tcreateOriginal='),
+    ('driver.inspect=program::inspectFrame;', 'driver.inspect=driver.route ? program::inspectFrame:withOwner;'),
+    ('assert(!driver.reads && decoder.closeSurfaces()',
+     'assert(driver.reads==(driver.route ? received:0) && decoder.closeSurfaces()'),
+]:
+    assert text.count(old) == 1, old
+    text = text.replace(old, new)
+src.write_text(text)

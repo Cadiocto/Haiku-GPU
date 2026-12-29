@@ -93,7 +93,7 @@ public:
 		const bool valid=matches(result) && d.backing->stamped(t.epoch,serial);
 		if (!park()) return B_BUSY;
 		if (!valid || !admitted() || !d.verify(t) || !proof(false)
-			|| !d.backing->stamped(t.epoch,serial) || !writeback()) {
+			|| !visiblePlanes() || !d.backing->stamped(t.epoch,serial) || !writeback()) {
 			d.enabled=false;
 			return B_BAD_DATA;
 		}
@@ -114,6 +114,19 @@ public:
 		return rc;
 	}
 private:
+	friend class NativeTileFile;
+	// Acquire the decoded image and temporal MV before either becomes a
+	// resident reference. The batch stamp alone is not a cache operation.
+	bool visiblePlanes()
+	{
+		for (unsigned i=1;i<=2;++i) {
+			const auto& span=d.plan.spans[i];
+			if (!span.write || span.id!=(i==1 ? L::Output:L::Mv)
+				|| !d.backing->hcpPinned(identity.epoch,span.id,span.offset,span.bytes)
+				|| !D::sync(d.pool.object[span.id].cpu+span.offset,span.bytes)) return false;
+		}
+		return d.detached();
+	}
 #if defined(N150_TILE_OWNER_TEST) && !defined(__HAIKU__)
 	friend struct TileOwnerFixture;
 	bool modelOnly=false;

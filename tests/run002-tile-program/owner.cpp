@@ -3,7 +3,7 @@
 #define main vcsOwnerOtherTests
 #include "../run002-vcs-owner/main.cpp"
 #undef main
-#include "NativeTileQueue.h"
+#include "NativeTileFile.h"
 #include "mhw_vdbox_avp_hwcmd_g12_X.h"
 #include "mhw_vdbox_hcp_hwcmd_g12_X.h"
 namespace intel {
@@ -211,6 +211,7 @@ static void checkPipe(const R& r,bool av1,const uint32_t (&y)[8],const uint32_t 
 }
 struct TileOwnerFixture {
 #include "jobs.inc"
+#include "file-owner.inc"
 	static void verify(D& d,const DecodeTicket& t,bool av1,bool ten)
 	{
 		auto& r=d.plan;
@@ -387,4 +388,9 @@ void tileOwner(const renku_vld_request& request,const n150_tiles::Gen12Defaults&
 		printf("PASS owner %s %u-bit VT-d=%u roots=0/1/2/0/1/2 pages=%u intel_pipe_words=%u STOP=verified MOCS3=model LOAD=model VCS=NOT_RUN\n",
 			av1 ? "av1":"vp9",ten ? 10:8,ten ? 4:3,checked,words);
 	}
+}
+
+int tileFileDispatch(renku_vld_control& q,const n150_tiles::Gen12Defaults& defaults)
+{
+	return n150_tiles::TileOwnerFixture::fileDispatch(q,defaults);
 }

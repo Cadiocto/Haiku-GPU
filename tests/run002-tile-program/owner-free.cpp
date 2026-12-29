@@ -24,3 +24,15 @@ status_t jobSubmit(NativeTileQueue& q,const DecodeTicket& t,uint64_t serial)
 	return q.submit(t,serial);
 }
 status_t jobClose(NativeTileQueue& q) { return q.close(); }
+
+#include "NativeTileFile.h"
+status_t fileSubmit(NativeTileFile& f,renku_vld_control& q,uint64_t serial,CopyIn copy)
+{
+	return copy ? f.submit(q,serial,false,copy):B_BAD_VALUE;
+}
+status_t fileWait(NativeTileFile& f,renku_vld_control& q) { return f.wait(q); }
+status_t fileRead(NativeTileFile& f,renku_vld_control& q,uintptr_t address,uint8_t* p,size_t bytes)
+{
+	return f.read(q,address,p,bytes);
+}
+status_t fileClose(NativeTileFile& f) { return f.close(); }

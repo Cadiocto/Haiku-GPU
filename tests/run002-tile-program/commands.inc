@@ -17,22 +17,25 @@ static void check(const uint32_t* actual,const void* typed,unsigned n)
 	}
 	words+=n;
 }
+static unsigned tilePitch() { return ((w*(ten ? 2:1)+127)/128)*128; }
+static unsigned chromaStart() { return ((h+63)/64)*64; }
 template<class Surface>
 static void surface(const Gen12TilePackets& p)
 {
 	for (unsigned i=0;i<p.surfaces;++i) {
 		Surface s;
 		s.DW1.SurfaceId=i ? (av1 ? 6:2)+i-1:0;
-		s.DW1.SurfacePitchMinus1=w*(ten ? 2:1)-1;
+		s.DW1.SurfacePitchMinus1=tilePitch()-1;
 		s.DW2.SurfaceFormat=ten ? s.SURFACE_FORMAT_P010:s.SURFACE_FORMAT_PLANAR4208;
-		s.DW2.YOffsetForUCbInPixel=h;
+		s.DW2.YOffsetForUCbInPixel=chromaStart();
 		s.DW3.DefaultAlphaValue=av1 ? 0:65535;
 		check(p.surface[i],&s,s.dwSize);
 	}
 }
 static void common(const Gen12TilePackets& p)
 {
-	assert(p.surfaceBytes==w*h*3/2*(ten ? 2:1));
+	assert(p.pitch==tilePitch() && p.uvRows==chromaStart()
+		&& p.surfaceBytes==tilePitch()*chromaStart()*3/2);
 	assert(p.mode[0]==0x68000100 && p.mode[p.modeWords-1]==0x68000100);
 	const unsigned startPage=0x401,endPage=startPage+(p.packed+4095)/4096;
 	assert(p.mapped==(endPage-startPage+1)*4096);

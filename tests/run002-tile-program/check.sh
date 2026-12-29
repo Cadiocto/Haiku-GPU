@@ -11,9 +11,17 @@ N150_MESA_TABLES=$(realpath -e "${N150_MESA_TABLES:?pinned Mesa ANV directory}")
 if [[ -n ${N150_TILE_OWNER_REFERENCE:-} ]]; then
     N150_TILE_OWNER_REFERENCE=$(realpath -e "$N150_TILE_OWNER_REFERENCE")
 fi
+unset N150_TILE_FILE
+if [[ ${N150_TILE_READBACK:-0} != 0 && -z ${N150_TILE_OWNER_REFERENCE:-} ]]; then
+    echo "Tile readback requires N150_TILE_OWNER_REFERENCE" >&2
+    exit 2
+fi
 width=640
 height=384
-if [[ ${N150_TILE_FULL:-0} == 1 ]]; then width=1920; height=1088; fi
+case ${N150_TILE_FULL:-0} in
+    1) width=1920; height=1088;;
+    1080) width=1920; height=1080;;
+esac
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 if [[ $1 == --private-ffmpeg6 ]]; then
@@ -105,6 +113,15 @@ for frame in range(6):
     pos += 32+int.from_bytes(one[pos:pos+4], 'little')
 assert pos == len(split) and one == split
 CHECK
+        fi
+        if [[ ${N150_TILE_READBACK:-0} != 0 ]]; then
+            pixels=nv12
+            if [[ $bits == 10 ]]; then pixels=p010le; fi
+            ffmpeg -nostdin -loglevel error -xerror -y -threads 1 -filter_threads 1 -i source.mkv \
+                -pix_fmt "$pixels" -threads 1 -f rawvideo pixels.raw
+            N150_TILE_FILE=1 ./program source.mkv "$codec" "$bits"
+            rm pixels.raw
+            if [[ $N150_TILE_READBACK == only ]]; then continue; fi
         fi
         ./program source.mkv "$codec" "$bits"
         if [[ -n ${N150_TILE_OWNER_REFERENCE:-} && $bits == 8 && $kind != split ]]; then

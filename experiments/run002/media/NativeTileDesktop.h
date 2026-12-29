@@ -78,6 +78,7 @@ public:
 	}
 private:
 	friend class NativeTileQueue;
+	friend class NativeTileFile;
 	bool immutable(const DecodeTicket& t)
 	{
 		if (!enabled || !pending.sequence || !pending.same(t) || !held(this,binding.epoch,&pool)

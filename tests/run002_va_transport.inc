@@ -16,6 +16,8 @@ struct TransportDriver {
 	unsigned codedWidth=w,codedHeight=h;
 	unsigned allocated=0,freed=0,issued=0,reads=0,waits=0,reuse=0,sliceBytes=0;
 	uint32_t profile;
+	using Route=int (*)(TransportDriver&,renku_vld_control&);
+	Route route;
 	void (*fillRead)(uint8_t*,unsigned,unsigned)=nullptr;
 	void (*inspect)(const renku_vld_request&)=nullptr;
 	struct Surface { unsigned id,tag,read,visible=0; } targets[64]{};
@@ -25,7 +27,7 @@ struct TransportDriver {
 		abort();
 	}
 	static inline TransportDriver* endpoint;
-	TransportDriver(VAProfile p,bool high,bool ip=false,bool hcp=false) : ten(high)
+	TransportDriver(VAProfile p,bool high,bool ip=false,bool hcp=false,Route control=nullptr) : ten(high),route(control)
 	{
 		assert(!endpoint);
 		endpoint=this;
@@ -69,6 +71,7 @@ struct TransportDriver {
 		auto& in=q.in;
 		auto& out=q.out;
 		assert(in.size==sizeof(q) && in.abi==RENKU_VLD_ABI && !in.reserved);
+		if (route) return route(*this,q);
 		assert(in.owner==(in.op==RENKU_VLD_LIMITS ? 0u : 7u));
 		assert(in.context==(context ? epoch : 0u));
 		out.owner=7;
@@ -191,6 +194,10 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 static void referenceControls(VAProfile profile)
 {
 	TransportDriver d(profile,false);
+	// The separate AVC controls always describe complete macroblocks.
+	// VP9 and AV1 may use a visible 1080-row image in the same fixture.
+	if (profile==VAProfileH264High) d.codedHeight=(d.codedHeight+15)&~15u;
+	const unsigned h=d.codedHeight;
 	auto* c=&d.driver;
 	auto& v=d.va;
 	VAConfigID config=0;
@@ -369,6 +376,8 @@ static void transportControls()
 	using D=TransportDriver;
 	for (auto fault:{D::None,D::Late,D::LostSubmit,D::ShortRead,D::Failure}) {
 		D d(VAProfileH264High,false);
+		d.codedHeight=(d.codedHeight+15)&~15u;
+		const unsigned h=d.codedHeight;
 		auto* c=&d.driver;
 		auto& v=d.va;
 		VAConfigID config=0;
