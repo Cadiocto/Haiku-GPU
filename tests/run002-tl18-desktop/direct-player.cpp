@@ -49,6 +49,8 @@ struct Track {
 		assert(*count==1);
 		h->start_time=frame(data);
 		assert(h->start_time>last && (position || !h->start_time));
+		if (getenv("N150_FRACTIONAL"))
+			assert(h->start_time==((position+2*(position>=8))*100100+2)/3);
 		last=h->start_time;
 		++position;
 		return B_OK;
@@ -154,5 +156,6 @@ int main(int argc,char** argv)
 	for (auto b:buffer.storage) assert(b==0xa5);
 	close_stream();
 	if (profile==VAProfileH264High) check_v1();
+	if (getenv("N150_FRACTIONAL")) puts("PASS 3003/90000 presentation after reorder + seek");
 	printf("DIRECT codec=%s bits=%s seek=3 canceled=1 preroll=4 frames=44 RGB_send=0 VCS=NOT_RUN\n",argv[2],argv[3]);
 }

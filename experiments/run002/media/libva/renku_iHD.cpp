@@ -50,7 +50,7 @@ struct Buffer {
 struct Driver {
 	int fd;
 	renku_vld_reply limits;
-	uint64_t context,serial;
+	uint64_t context,lastContext,serial;
 	bool lost;
 	unsigned last,config,contextId,active,count,bytes,format;
 	VAProfile profile;
@@ -99,7 +99,7 @@ struct Driver {
 		if (lost || ioctl(fd,RENKU_N150_MEDIA_VLD,&q,sizeof(q))!=0
 			|| memcmp(&in,&before,sizeof(in)) || !out.owner
 			|| (op!=RENKU_VLD_LIMITS && out.owner!=in.owner)
-			|| (op==RENKU_VLD_BIND ? !out.context : out.context!=context)
+			|| (op==RENKU_VLD_BIND ? out.context<=lastContext : out.context!=context)
 			|| out.sequence!=in.sequence || out.target!=in.target
 			|| (op!=RENKU_VLD_LIMITS && (out.profiles || out.max_width || out.max_height))
 			|| out.bytes!=(op==RENKU_VLD_READ ? in.bytes : 0)
@@ -202,7 +202,10 @@ VAStatus bind(C c,VAConfigID id,int width,int height,int flags,VASurfaceID* ids,
 	const unsigned ticket=d.next();
 	if (!ticket || !d.call(RENKU_VLD_BIND,q)) return failed;
 	d.mode=choice;
-	d.context=q.out.context;
+	// MediaSession assigns an increasing context on each successful
+	// bind. Its AvcIdrQueue starts at sequence 1 in that new context.
+	d.context=d.lastContext=q.out.context;
+	d.serial=0;
 	for (int i=0;i<n;++i) d.target(ids[i])->bound=true;
 	*out=d.contextId=ticket;
 	return VA_STATUS_SUCCESS;
@@ -248,14 +251,74 @@ VAStatus render(C c,VAContextID id,VABufferID* ids,int n)
 	return VA_STATUS_SUCCESS;
 }
 
+// A reference must resolve to an earlier submission in this fixed
+// context. Presentation order can differ from decode order, so a valid
+// reference need not have been read back or displayed. Device dependency
+// tracking and validation of the kernel snapshot remain the owner's job.
+struct References {
+	VASurfaceID slots[16]{};
+	bool valid(const Driver& d,VASurfaceID id) const
+	{
+		for (const auto& t:d.surfaces)
+			if (t.id==id && t.bound && t.seq && t.seq<=d.serial) return true;
+		return false;
+	}
+	bool slice(unsigned codec,const void* bytes) const
+	{
+		if (codec==RENKU_N150_CODEC_H264) {
+			VASliceParameterBufferH264 s;
+			memcpy(&s,bytes,sizeof(s));
+			if (s.slice_type>9) return false;
+			const unsigned kind=s.slice_type%5; // P, B, I, SP, SI
+			if (kind==2 || kind==4) return true;
+			const auto list=[&](const VAPictureH264* refs,unsigned last) {
+				if (last>=32) return false;
+				for (unsigned i=0;i<=last;++i) {
+					const auto& ref=refs[i];
+					if (!ref.picture_id || (ref.flags&VA_PICTURE_H264_INVALID)) return false;
+					bool found=false;
+					for (auto slot:slots) if (slot==ref.picture_id) found=true;
+					if (!found) return false;
+				}
+				return true;
+			};
+			return list(s.RefPicList0,s.num_ref_idx_l0_active_minus1)
+				&& (kind!=1 || list(s.RefPicList1,s.num_ref_idx_l1_active_minus1));
+		}
+		if (codec==RENKU_N150_CODEC_HEVC) {
+			VASliceParameterBufferHEVC s;
+			memcpy(&s,bytes,sizeof(s));
+			const auto kind=s.LongSliceFlags.fields.slice_type; // B, P, I
+			if (kind==2) return true;
+			const auto list=[&](unsigned which,unsigned last) {
+				if (last>=15) return false;
+				for (unsigned i=0;i<=last;++i) {
+					const auto index=s.RefPicList[which][i];
+					if (index>=15 || !slots[index]) return false;
+				}
+				return true;
+			};
+			return kind<2 && list(0,s.num_ref_idx_l0_active_minus1)
+				&& (kind!=0 || list(1,s.num_ref_idx_l1_active_minus1));
+		}
+		return true;
+	}
+};
+
 // Restrict this transport to one fixed-size progressive decode target.
 // The kernel must repeat this check on its own copy and validate references.
-bool picture(const Driver& d,unsigned id,const void* bytes,const Target& t)
+bool picture(const Driver& d,unsigned id,const void* bytes,const Target& t,References& refs)
 {
 	switch (d.mode->codec) {
 		case RENKU_N150_CODEC_H264: {
 			VAPictureParameterBufferH264 p;
 			memcpy(&p,bytes,sizeof(p));
+			for (unsigned i=0;i<16;++i) {
+				const auto& r=p.ReferenceFrames[i];
+				if (r.flags&VA_PICTURE_H264_INVALID) continue;
+				if (!refs.valid(d,r.picture_id)) return false;
+				refs.slots[i]=r.picture_id;
+			}
 			return p.CurrPic.picture_id==id && !p.pic_fields.bits.field_pic_flag
 				&& (p.picture_width_in_mbs_minus1+1u)*16==t.width
 				&& (p.picture_height_in_mbs_minus1+1u)*16==t.height;
@@ -263,17 +326,33 @@ bool picture(const Driver& d,unsigned id,const void* bytes,const Target& t)
 		case RENKU_N150_CODEC_HEVC: {
 			VAPictureParameterBufferHEVC p;
 			memcpy(&p,bytes,sizeof(p));
+			for (unsigned i=0;i<15;++i) {
+				const auto& r=p.ReferenceFrames[i];
+				if (r.flags&VA_PICTURE_HEVC_INVALID) continue;
+				if (!refs.valid(d,r.picture_id)) return false;
+				refs.slots[i]=r.picture_id;
+			}
 			return p.CurrPic.picture_id==id && p.pic_width_in_luma_samples==t.width
 				&& p.pic_height_in_luma_samples==t.height;
 		}
 		case RENKU_N150_CODEC_VP9: {
 			VADecPictureParameterBufferVP9 p;
 			memcpy(&p,bytes,sizeof(p));
+			const auto& b=p.pic_fields.bits;
+			if (b.frame_type && !b.intra_only
+				&& (!refs.valid(d,p.reference_frames[b.last_ref_frame])
+					|| !refs.valid(d,p.reference_frames[b.golden_ref_frame])
+					|| !refs.valid(d,p.reference_frames[b.alt_ref_frame]))) return false;
 			return p.frame_width==t.width && p.frame_height==t.height;
 		}
 		case RENKU_N150_CODEC_AV1: {
 			VADecPictureParameterBufferAV1 p;
 			memcpy(&p,bytes,sizeof(p));
+			if (p.pic_info_fields.bits.frame_type&1) { // inter or switch
+				if (p.primary_ref_frame>7) return false;
+				for (auto index:p.ref_frame_idx)
+					if (index>=8 || !refs.valid(d,p.ref_frame_map[index])) return false;
+			}
 			return p.current_frame==id && !p.anchor_frames_list && !p.anchor_frames_num
 				&& !p.film_grain_info.film_grain_info_fields.bits.apply_grain
 				&& p.frame_width_minus1+1u==t.width && p.frame_height_minus1+1u==t.height;
@@ -290,12 +369,14 @@ VAStatus submit(C c,VAContextID id)
 	const unsigned count=d.count;
 	d.active=d.count=0;
 	const auto* parts=d.parts;
+	References refs;
 	if (!count || parts[0].type!=VAPictureParameterBufferType || d.serial==UINT64_MAX
-		|| !picture(d,target,reinterpret_cast<void*>(parts[0].address),*d.target(target))) return invalid;
+		|| !picture(d,target,reinterpret_cast<void*>(parts[0].address),*d.target(target),refs)) return invalid;
 	unsigned i=(count>1 && parts[1].type==VAIQMatrixBufferType) ? 2 : 1;
 	if (count<=i || (count-i)%2) return invalid;
 	for (;i<count;i+=2) {
-		if (parts[i].type!=VASliceParameterBufferType || parts[i+1].type!=VASliceDataBufferType)
+		if (parts[i].type!=VASliceParameterBufferType || parts[i+1].type!=VASliceDataBufferType
+			|| !refs.slice(d.mode->codec,reinterpret_cast<void*>(parts[i].address)))
 			return invalid;
 		// Common VA 1.22 slice prefix for AVC, HEVC, VP9 and AV1.
 		uint32_t header[3];

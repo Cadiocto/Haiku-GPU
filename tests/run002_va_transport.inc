@@ -4,6 +4,7 @@
 #include "va_renku.h"
 #include "RenderMediaVld.h"
 #include <cstdarg>
+#include <cstdlib>
 extern "C" VAStatus __vaDriverInit_1_22(VADriverContextP);
 struct TransportDriver {
 	VADisplayContext display{};
@@ -11,6 +12,7 @@ struct TransportDriver {
 	VADriverVTable va{};
 	renku_va_transport state{};
 	bool ten,pending=false,context=false;
+	unsigned epoch=11,sequence=0;
 	unsigned allocated=0,freed=0,issued=0,reads=0,waits=0,reuse=0,sliceBytes=0;
 	uint32_t profile;
 	struct Surface { unsigned id,tag,read; } targets[64]{};
@@ -49,14 +51,14 @@ struct TransportDriver {
 		state.caps.codecs=mask;
 		assert(__vaDriverInit_1_22(&driver)==VA_STATUS_SUCCESS);
 	}
-	enum Fault { None, Late, LostSubmit, ShortRead, Failure } fault=None;
+	enum Fault { None, Late, LostSubmit, ShortRead, Failure, ReusedContext } fault=None;
 	int transport(renku_vld_control& q)
 	{
 		auto& in=q.in;
 		auto& out=q.out;
 		assert(in.size==sizeof(q) && in.abi==RENKU_VLD_ABI && !in.reserved);
 		assert(in.owner==(in.op==RENKU_VLD_LIMITS ? 0u : 7u));
-		assert(in.context==(context ? 12u : 0u));
+		assert(in.context==(context ? epoch : 0u));
 		out.owner=7;
 		out.context=in.context;
 		out.target=in.target;
@@ -74,11 +76,12 @@ struct TransportDriver {
 				for (unsigned i=0;i<in.count;++i) targets[i]={ids[i],0,0};
 				allocated=in.count;
 				context=true;
-				out.context=12;
+				sequence=0;
+				out.context=fault==ReusedContext ? epoch:++epoch;
 				break;
 			}
 			case RENKU_VLD_SUBMIT: {
-				assert(context && in.profile==profile && in.sequence==issued+1 && in.count>=3);
+				assert(context && in.profile==profile && in.sequence==sequence+1 && in.count>=3);
 				auto& s=surface(in.target);
 				assert(s.tag==s.read);
 				reuse+=s.read!=0;
@@ -90,7 +93,8 @@ struct TransportDriver {
 					if (parts[i].type==VASliceDataBufferType) sliceBytes+=parts[i].bytes;
 				}
 				assert(parts[0].type==VAPictureParameterBufferType && total==in.bytes);
-				s.tag=++issued;
+				++issued;
+				s.tag=++sequence;
 				if (fault==LostSubmit) return -1;
 				break;
 			}
@@ -152,8 +156,113 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 	return status;
 }
 
+// Feed full libva objects into the real transport. The only successful
+// sequence is a fresh key picture followed by a reference to that target.
+// Empty slots, current output and a target from a prior bind must fail
+// before SUBMIT. Decode references can precede the consumer's first WAIT.
+static void referenceControls(VAProfile profile)
+{
+	TransportDriver d(profile,false);
+	auto* c=&d.driver;
+	auto& v=d.va;
+	VAConfigID config=0;
+	VASurfaceID ids[4]{};
+	VAContextID ctx=0;
+	assert(!v.vaCreateConfig(c,profile,VAEntrypointVLD,nullptr,0,&config));
+	assert(!v.vaCreateSurfaces(c,w,h,VA_RT_FORMAT_YUV420,4,ids));
+	auto bind=[&] {
+		assert(!v.vaCreateContext(c,config,w,h,VA_PROGRESSIVE,ids,3,&ctx));
+	};
+	bind();
+	auto send=[&](auto& picture,auto& slice,VASurfaceID output) {
+		uint8_t bitstream=0xab;
+		VABufferID b[3]{};
+		slice.slice_data_size=1;
+		assert(!v.vaCreateBuffer(c,ctx,VAPictureParameterBufferType,sizeof(picture),1,&picture,&b[0]));
+		assert(!v.vaCreateBuffer(c,ctx,VASliceParameterBufferType,sizeof(slice),1,&slice,&b[1]));
+		assert(!v.vaCreateBuffer(c,ctx,VASliceDataBufferType,1,1,&bitstream,&b[2]));
+		assert(!v.vaBeginPicture(c,ctx,output));
+		assert(!v.vaRenderPicture(c,ctx,b,3));
+		const auto rc=v.vaEndPicture(c,ctx);
+		for (auto handle:b) assert(!v.vaDestroyBuffer(c,handle));
+		return rc;
+	};
+	const auto attempt=[&](bool key,VASurfaceID ref,bool badList=false) {
+		const VASurfaceID output=ids[key ? 0:1];
+		if (profile==VAProfileH264High) {
+			VAPictureParameterBufferH264 p{};
+			p.CurrPic.picture_id=output;
+			p.picture_width_in_mbs_minus1=w/16-1;
+			p.picture_height_in_mbs_minus1=h/16-1;
+			for (auto& r:p.ReferenceFrames) r.flags=VA_PICTURE_H264_INVALID;
+			VASliceParameterBufferH264 s{};
+			s.slice_type=key ? 2:0;
+			if (!key) {
+				p.ReferenceFrames[0].picture_id=ref;
+				p.ReferenceFrames[0].flags=VA_PICTURE_H264_SHORT_TERM_REFERENCE;
+				s.RefPicList0[0].picture_id=badList ? ids[2]:ref;
+			}
+			return send(p,s,output);
+		}
+		if (profile==VAProfileHEVCMain) {
+			VAPictureParameterBufferHEVC p{};
+			p.CurrPic.picture_id=output;
+			p.pic_width_in_luma_samples=w;
+			p.pic_height_in_luma_samples=h;
+			for (auto& r:p.ReferenceFrames) r.flags=VA_PICTURE_HEVC_INVALID;
+			VASliceParameterBufferHEVC s{};
+			s.LongSliceFlags.fields.slice_type=key ? 2:1;
+			if (!key) {
+				p.ReferenceFrames[0].picture_id=ref;
+				p.ReferenceFrames[0].flags=VA_PICTURE_HEVC_RPS_ST_CURR_BEFORE;
+				s.RefPicList[0][0]=badList ? 15:0;
+			}
+			return send(p,s,output);
+		}
+		if (profile==VAProfileVP9Profile0) {
+			VADecPictureParameterBufferVP9 p{};
+			p.frame_width=w;
+			p.frame_height=h;
+			p.pic_fields.bits.frame_type=!key;
+			p.pic_fields.bits.alt_ref_frame=badList ? 7:0;
+			p.reference_frames[0]=ref;
+			VASliceParameterBufferVP9 s{};
+			return send(p,s,output);
+		}
+		assert(profile==VAProfileAV1Profile0);
+		VADecPictureParameterBufferAV1 p{};
+		p.current_frame=output;
+		p.frame_width_minus1=w-1;
+		p.frame_height_minus1=h-1;
+		p.pic_info_fields.bits.frame_type=!key;
+		p.ref_frame_map[0]=ref;
+		p.ref_frame_idx[6]=badList ? 8:0;
+		VASliceParameterBufferAV1 s{};
+		return send(p,s,output);
+	};
+	assert(attempt(false,ids[0])!=VA_STATUS_SUCCESS && !d.issued);
+	assert(attempt(true,0)==VA_STATUS_SUCCESS && d.issued==1);
+	for (auto id:{ids[1],ids[2],ids[3],VASurfaceID(VA_INVALID_SURFACE)})
+		assert(attempt(false,id)!=VA_STATUS_SUCCESS && d.issued==1);
+	assert(attempt(false,ids[0],true)!=VA_STATUS_SUCCESS && d.issued==1);
+	assert(attempt(false,ids[0])==VA_STATUS_SUCCESS && d.issued==2);
+	assert(!d.waits && !d.reads && !v.vaDestroyContext(c,ctx));
+	bind();
+	assert(attempt(false,ids[0])!=VA_STATUS_SUCCESS && d.issued==2);
+	assert(attempt(true,0)==VA_STATUS_SUCCESS && d.issued==3 && d.sequence==1);
+	assert(!v.vaDestroyContext(c,ctx));
+	d.fault=TransportDriver::ReusedContext;
+	assert(v.vaCreateContext(c,config,w,h,VA_PROGRESSIVE,ids,3,&ctx)!=VA_STATUS_SUCCESS);
+	assert(d.issued==3);
+	assert(!v.vaDestroySurfaces(c,ids,4));
+	assert(!v.vaDestroyConfig(c,config));
+}
+
 static void transportControls()
 {
+	for (auto p:{VAProfileH264High,VAProfileHEVCMain,VAProfileVP9Profile0,VAProfileAV1Profile0})
+		referenceControls(p);
+	puts("PASS renku_iHD DPB controls: 4 codecs, 12 submissions, 28 bad refs + 4 stale binds rejected, 0 waits, VCS=NOT_RUN");
 	using D=TransportDriver;
 	for (auto fault:{D::None,D::Late,D::LostSubmit,D::ShortRead,D::Failure}) {
 		D d(VAProfileH264High,false);
@@ -173,9 +282,14 @@ static void transportControls()
 		auto submit=[&](bool corrupt) {
 			VAPictureParameterBufferH264 p{};
 			p.CurrPic.picture_id=id;
+			for (auto& r:p.ReferenceFrames) {
+				r.picture_id=VA_INVALID_SURFACE;
+				r.flags=VA_PICTURE_H264_INVALID;
+			}
 			p.picture_width_in_mbs_minus1=w/16-1;
 			p.picture_height_in_mbs_minus1=h/16-1;
 			VASliceParameterBufferH264 slice{};
+			slice.slice_type=2;
 			slice.slice_data_size=corrupt ? 2 : 1;
 			uint8_t bitstream=0xab;
 			VABufferID b[3]{};

@@ -21,7 +21,6 @@ if [[ ${1:-} == --private-ffmpeg6 ]]; then
           "$private/libva.so.2" -Wl,-rpath,"$private")
 else
     host=$(realpath -e "${1:?TL18 kit/reference/host}")
-    bash "$testdir/check-reply.sh" "$host"
     sdk=$host/ff-sdk
     va=$host/libva
     libs=(-l:libavformat.so.61 -l:libavcodec.so.61 -l:libavutil.so.59 -l:libva.so.2)
@@ -76,13 +75,19 @@ flags=(-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti -O2
 if [[ ${N150_STREAM_ASAN:-0} == 1 ]]; then flags+=(-fsanitize=address -fno-omit-frame-pointer); fi
 if [[ ${2:-} == --headers-ffmpeg6 ]]; then
     # Compile only. Never link the FFmpeg 6 ABI to the FFmpeg 7 host runtime.
-    for unit in "$testdir/client.cpp" "$here/../integration/NativeVaWorker.cpp" "$testdir/../run002_avc_idr.cpp"; do
+    for unit in "$testdir/reply.cpp" "$testdir/client.cpp" "$here/../integration/NativeVaWorker.cpp" "$testdir/../run002_avc_idr.cpp"; do
         "${CXX:-g++}" "${flags[@]}" -DN150_TEST_STREAM_PROGRAM="\"$work/player\"" \
             -c "$unit" -o "${unit##*/}.o"
         echo "PASS Linux FFmpeg 6.1.5 VA 1.22 ${unit##*/} compile_only=1 VCS=NOT_RUN"
     done
     exit 0
 fi
+# Use matching headers and libraries for both the private 6.1 and host
+# 7.1 runs. The header-only path above never starts a subprocess.
+"${CXX:-g++}" "${flags[@]}" -no-pie -DN150_TEST_STREAM_PROGRAM="\"$work/reply\"" \
+    "$testdir/reply.cpp" -Wl,--wrap=read,--wrap=av_frame_get_buffer \
+    "${libs[@]}" -lm -pthread -ldl -o reply
+./reply
 "${CXX:-g++}" "${flags[@]}" -fPIC -shared "$here/libva/renku_iHD.cpp" -Wl,--wrap=ioctl -o renku_iHD_drv_video.so
 "${CXX:-g++}" "${flags[@]}" -no-pie -DN150_TEST_STREAM_PROGRAM="\"$work/player\"" \
     "$testdir/client.cpp" "$here/../integration/NativeVaWorker.cpp" \

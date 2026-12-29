@@ -45,7 +45,16 @@ start=u.index('struct avpacket_user_data {')
 Path('metadata.inc').write_text(u[start:u.index('\n};',start)+3]+'\n')
 u=Path(sys.argv[2]).read_text()
 s=u[u.index('#include "metadata.inc"'):u.index('static void packetCases()')]
-s=s.replace('struct media_header {','struct media_header { size_t size_used=0;')
+reader=(d/'AVFormatReader.cpp').read_text()
+with open('reader.inc','w') as stream:
+    for m in ('_ConvertFromStreamTimeBase','GetNextChunk'):
+        at=reader.index('\nStreamBase::'+m+'(')
+        print(reader[reader.rindex('\n',0,at)+1:reader.index('\n}',at)+2],file=stream)
+s=s[:s.index('struct media_header {')]+'#include "reader.h"\n'+s[s.index('struct AVCodecDecoder {'):]
+s=s[:s.index('\t\tav_packet_rescale_ts(source,')]+"""
+        StreamBase reader{*source,input->streams[0]};
+        return reader.GetNextChunk(bytes,n,header);
+"""+s[s.index('\n\t}\n\t~AVCodecDecoder()'):]
 s=s.replace('status_t _HandleNewVideoFrameAndUpdateSystemState() { return B_OK; }','''
     enum { B_MEDIA_ENCODED_VIDEO=23,B_CODEC_TYPE_INFO=11 };
     struct Format { unsigned user_data_type=B_CODEC_TYPE_INFO;
@@ -92,7 +101,7 @@ flags=(-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti -O2
     -isystem "$host/ff-sdk" -isystem "$host/libva" -isystem "$host/khronos")
 if [[ ${N150_GL_ASAN:-0} == 1 ]]; then flags+=(-fsanitize=address -fno-omit-frame-pointer); fi
 libs=(-l:libavformat.so.61 -l:libavcodec.so.61 -l:libavutil.so.59 -ldl)
-"${CXX:-g++}" "${flags[@]}" -fPIC -shared -Wno-unused-parameter -I"$src" \
+"${CXX:-g++}" "${flags[@]}" -fPIC -shared -Wno-unused-parameter -I"$tests" -I"$src" \
     -DN150_TEST_STREAM_PROGRAM="\"$work/worker\"" "$tests/direct-plugin.cpp" "${libs[@]}" -o plugin.so
 for executable in player unexported; do
     export_arg=()
@@ -110,5 +119,10 @@ flags+=(-idirafter "$tests/../run002-mock" -I"$here/../app_server" -I"$here/../r
 run002_consume_clip() {
     if [[ $codec == h264 ]]; then UNEXPORTED=1 ./unexported clip.mkv "$codec" "$bits"; fi
     ./player clip.mkv "$codec" "$bits"
+    if [[ $bits == 8 ]]; then
+        ffmpeg -v error -xerror -nostdin -y -i clip.mkv -c:v copy -video_track_timescale 90000 \
+            -bsf:v 'setts=pts=round(PTS*30/1000)*3003:dts=round(DTS*30/1000)*3003:duration=3003:time_base=1/90000' timed.mp4
+        N150_FRACTIONAL=1 ./player timed.mp4 "$codec" "$bits"
+    fi
 }
 source "$here/generate-clips.sh"

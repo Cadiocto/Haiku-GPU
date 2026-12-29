@@ -173,6 +173,7 @@ void testSession(const renku_vld_control& raw,const AvcIdrQueue::Binding& captur
 		q.in.width=width; q.in.height=height;
 		q.in.count=capture.count; q.in.bytes=q.in.count*4;
 		q.in.address=uintptr_t(capture.targets);
+		auto rebind=q;
 		auto bad=q;
 		bad.in.profile=RENKU_AVC_HIGH;
 		assert(issue(bad)==B_BAD_VALUE && !bound);
@@ -189,12 +190,13 @@ void testSession(const renku_vld_control& raw,const AvcIdrQueue::Binding& captur
 		bad=q; bad.in.address=UINT64_MAX;
 		assert(issue(bad)==B_BAD_DATA);
 		auto again=q;
+		const auto before=submits;
 		dropAck=scenario==1;
 		assert(issue(q)==(dropAck ? B_BAD_DATA : B_OK));
-		assert(submits==unsigned(scenario+1));
+		assert(submits==before+1);
 		if (dropAck) {
 			dropAck=false;
-			assert(issue(again)==B_FILE_ERROR && submits==unsigned(scenario+1));
+			assert(issue(again)==B_FILE_ERROR && submits==before+1);
 		} else {
 			assert(issue(again)==B_BUSY);
 			q={};
@@ -239,6 +241,21 @@ void testSession(const renku_vld_control& raw,const AvcIdrQueue::Binding& captur
 					q.in.target=q.in.sequence=q.in.timeout_ns=0;
 					q.out={};
 					assert(issue(q)==B_OK && !bound);
+					// Same file, owner and targets. Only the context and
+					// its own sequence distinguish this second submission.
+					read.out={};
+					q.out={};
+					const auto previous=again.in.context;
+					assert(issue(rebind)==B_OK && bound>previous && rebind.out.context==bound);
+					assert(issue(again)==B_NOT_ALLOWED && issue(read)==B_NOT_ALLOWED);
+					again.in.context=bound;
+					again.in.sequence=2;
+					assert(issue(again)==B_BAD_DATA && submits==1);
+					again.in.sequence=1;
+					assert(issue(again)==B_OK && submits==2);
+					assert(issue(q)==B_NOT_ALLOWED && bound);
+					q.in.context=bound;
+					assert(issue(q)==B_OK && !bound);
 				}
 			}
 		}
@@ -254,8 +271,8 @@ void testSession(const renku_vld_control& raw,const AvcIdrQueue::Binding& captur
 		assert(!moduleRefs && !opens && !bound);
 		failedPut=false;
 	}
-	assert(submits==6 && returns==6);
+	assert(submits==7 && returns==7);
 	testVcs(raw,cpu);
-	printf("PASS kernel VLD %ux%u CPU_NV12=%zu MFX=checked contexts=%u lost_ack late retired revoke short_read VCS=NOT_RUN\n",
+	printf("PASS kernel VLD %ux%u CPU_NV12=%zu MFX=checked contexts=%u rebind=1 lost_ack late retired revoke short_read VCS=NOT_RUN\n",
 		width,height,cpu.size(),returns);
 }

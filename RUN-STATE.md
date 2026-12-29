@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Срок показа, повторная привязка и опорные кадры
+
+Для HOST=$KIT/reference/host повторить N150_STREAM_ASAN=1 ASAN_OPTIONS=detect_leaks=0 bash tests/run002-stream/check.sh "$HOST" и bash tests/run002-tl18-desktop/check-direct.sh "$HOST" "$KIT/reference/iris/renku". Далее проверить пул декодирования в NativeVcsEngine и MediaSession. В работе отдельно изменения Iris и измеритель показа.
+
+[№127](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265585) на 4a9e8299 выполняется отдельно, этих изменений там нет. На N150 проверены только прежние BCS0. RC2 не менялся.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Передача изменённых прямоугольников
 
 Из корня с KIT выполнить N150_TEST_ENGINES=1 N150_TEST_IRIS=1 N150_OS_PARTS="$KIT/reference/host/os-parts" SANITIZE=address,undefined ASAN_OPTIONS=detect_leaks=0 bash tests/run002-tl18/check.sh и N150_TEST_ENGINES=1 N150_TEST_IRIS=1 bash tests/run002-tl18/check.sh --long. Проверить завершение №127. Отдельно готовятся медиа, GL, обновление счётчиков.

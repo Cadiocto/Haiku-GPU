@@ -107,3 +107,7 @@ int main(int argc,char** argv)
     av_frame_free(&frame);
     std::puts("PASS v1 payload and allocation checks, 7 controls, invalid ID, VA zero to token 2");
 }
+
+// posix_spawn clears the child's environment. As in client.cpp, this
+// sandbox cannot perform the process inspection required by LeakSanitizer.
+extern "C" const char* __asan_default_options() { return "detect_leaks=0"; }

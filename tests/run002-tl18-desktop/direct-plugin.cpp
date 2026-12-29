@@ -14,9 +14,91 @@ using int64=int64_t;
 struct media_decode_info {};
 #include "harness.inc"
 
+#include <vector>
+extern "C" {
+#include <libavutil/imgutils.h>
+}
+
+// A packet with no PTS must still carry its payload through Media Kit.
+// Decode both versions in software and compare all visible planes in
+// display order, including delayed pictures released by draining.
+static void softwareRecovery(const char* path)
+{
+	std::vector<uint8_t> reference;
+	for (int missing=0;missing<2;++missing) {
+		if (missing) assert(!setenv("RENKU_N150_PRIVATE_VA","direct",1));
+		else assert(!unsetenv("RENKU_N150_PRIVATE_VA"));
+		AVFormatContext* input=nullptr;
+		assert(!avformat_open_input(&input,path,nullptr,nullptr));
+		assert(!avformat_find_stream_info(input,nullptr) && input->nb_streams==1);
+		auto* stream=input->streams[0];
+		const auto* sw=avcodec_find_decoder(stream->codecpar->codec_id);
+		auto* codec=avcodec_alloc_context3(sw);
+		assert(sw && codec && !avcodec_parameters_to_context(codec,stream->codecpar));
+		codec->pkt_timebase={1,1000000};
+		codec->thread_count=1;
+		assert(!avcodec_open2(codec,sw,nullptr));
+		auto* packet=av_packet_alloc();
+		auto* frame=av_frame_alloc();
+		assert(packet && frame);
+		unsigned packets=0,frames=0;
+		std::vector<uint8_t> image;
+		for (;;) {
+			const auto rc=av_read_frame(input,packet);
+			assert(rc==0 || rc==AVERROR_EOF);
+			if (!rc) {
+				if (missing && packets==6) {
+					packet->pts=AV_NOPTS_VALUE;
+					packet->duration=0;
+				}
+				StreamBase reader{*packet,stream};
+				media_header h{};
+				const void* ptr=nullptr;
+				size_t n=0;
+				assert(reader.GetNextChunk(&ptr,&n,&h)==B_OK);
+				assert(ptr==packet->data && n==size_t(packet->size));
+				avpacket_user_data m{};
+				memcpy(&m,h.user_data,sizeof(m));
+				if (missing && packets==6)
+					assert(m.pts==AV_NOPTS_VALUE && h.start_time==m.dts && !m.duration);
+				packet->pts=m.pts;
+				packet->dts=m.dts;
+				packet->duration=m.duration;
+				++packets;
+			}
+			assert(!avcodec_send_packet(codec,rc ? nullptr:packet));
+			av_packet_unref(packet);
+			int r=0;
+			while ((r=avcodec_receive_frame(codec,frame))==0) {
+				assert(!frame->hw_frames_ctx && frame->width==128 && frame->height==80);
+				const auto fmt=AVPixelFormat(frame->format);
+				const int bytes=av_image_get_buffer_size(fmt,128,80,1);
+				assert(bytes>0 && frames<16);
+				const auto offset=image.size();
+				image.resize(offset+bytes);
+				assert(av_image_copy_to_buffer(image.data()+offset,bytes,frame->data,
+					frame->linesize,fmt,128,80,1)==bytes);
+				++frames;
+			}
+			assert(r==(rc ? AVERROR_EOF:AVERROR(EAGAIN)));
+			if (rc) break;
+		}
+		assert(packets==16 && frames==16);
+		if (!missing) reference.swap(image);
+		else assert(image==reference);
+		av_frame_free(&frame);
+		av_packet_free(&packet);
+		avcodec_free_context(&codec);
+		avformat_close_input(&input);
+	}
+	puts("PASS reader CPU missing PTS and duration, 16/16 decoded images byte-exact");
+}
+
 static AVCodecDecoder decoder;
 extern "C" bool open_stream(const char* path,const char* name)
 {
+	checkReader();
+	if (getenv("N150_FRACTIONAL")) softwareRecovery(path);
 	auto& d=decoder;
 	assert(!avformat_open_input(&d.input,path,nullptr,nullptr));
 	assert(!avformat_find_stream_info(d.input,nullptr) && d.input->nb_streams==1);
@@ -78,6 +160,7 @@ extern "C" void check_v1()
 	for (unsigned i=0;i<16;++i) {
 		assert(d._DecodeNextVideoFrame()==B_OK && !client.pending());
 		const auto& frame=*d.fRawDecodedPicture;
+		if (getenv("N150_FRACTIONAL")) assert(frame.pts==((i+2*(i>=8))*100100+2)/3);
 		assert(frame.format==AV_PIX_FMT_NV12 && frame.data[0] && frame.data[1]);
 	}
 	assert(d._DecodeNextVideoFrame()==B_LAST_BUFFER_ERROR);

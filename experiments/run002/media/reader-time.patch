@@ -1,0 +1,41 @@
+--- a/src/add-ons/media/plugins/ffmpeg/AVFormatReader.cpp
++++ b/src/add-ons/media/plugins/ffmpeg/AVFormatReader.cpp
+@@ -31,0 +32,2 @@
++#include "Run002TimeWindow.h"
++#include "Run002StreamWire.h"
+@@ -705,6 +707,22 @@
+-		// The decoder expects microseconds (it sets pkt_timebase to 1/1000000),
+-		// so convert here, like for start_time below, but keep "no value".
+-		data->pts = fPacket.pts != AV_NOPTS_VALUE
+-			? _ConvertFromStreamTimeBase(fPacket.pts) : AV_NOPTS_VALUE;
+-		data->dts = fPacket.dts != AV_NOPTS_VALUE
+-			? _ConvertFromStreamTimeBase(fPacket.dts) : AV_NOPTS_VALUE;
++		const char* mode = fFormat.type == B_MEDIA_ENCODED_VIDEO
++			? getenv("RENKU_N150_PRIVATE_VA") : NULL;
++		const bool timed = mode && (!strcmp(mode, "1") || !strcmp(mode, "direct"))
++			&& fStream->codecpar && n150_stream::codecBit(fStream->codecpar->codec_id);
++		n150_media::TimeWindow picture{};
++		if (timed) {
++			if (!n150_media::packetTime(fPacket.pts, fPacket.dts, fPacket.duration,
++				fStream->start_time, fStream->time_base.num, fStream->time_base.den,
++				picture, data->dts, data->duration)) {
++				*chunkBuffer = NULL;
++				*chunkSize = 0;
++				return B_BAD_DATA;
++			}
++			data->pts = picture.dueUs;
++		} else {
++			data->pts = fPacket.pts != AV_NOPTS_VALUE
++				? _ConvertFromStreamTimeBase(fPacket.pts) : AV_NOPTS_VALUE;
++			data->dts = fPacket.dts != AV_NOPTS_VALUE
++				? _ConvertFromStreamTimeBase(fPacket.dts) : AV_NOPTS_VALUE;
++			data->duration = 1000000LL * fPacket.duration * fStream->time_base.num
++				/ fStream->time_base.den;
++		}
+@@ -713,2 +730,0 @@
+-		data->duration = 1000000LL * fPacket.duration * fStream->time_base.num
+-			/ fStream->time_base.den;
+@@ -731 +747,2 @@
+-		mediaHeader->start_time	= _ConvertFromStreamTimeBase(presentationTimeStamp);
++		mediaHeader->start_time = timed ? picture.floorUs
++			: _ConvertFromStreamTimeBase(presentationTimeStamp);

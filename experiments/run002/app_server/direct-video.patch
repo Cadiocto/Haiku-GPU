@@ -162,7 +162,7 @@
 +++ b/src/add-ons/media/plugins/ffmpeg/AVFormatReader.cpp
 @@ -31,0 +32 @@
 +#include "N150DirectProtocol.h"
-@@ -1096,0 +1098,4 @@
+@@ -1113,0 +1115,4 @@
 +		const char* privateVa = getenv("RENKU_N150_PRIVATE_VA");
 +		if (format->type == B_MEDIA_ENCODED_VIDEO && privateVa
 +			&& !strcmp(privateVa, "direct") && n150_stream::codecBit(codecParams->codec_id))
