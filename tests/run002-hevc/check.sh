@@ -40,6 +40,17 @@ if [[ ${3:-} == --private-ffmpeg6 ]]; then
     grep -Eq '^#define VA_MINOR_VERSION[[:space:]]+22$' "$va/va/va_version.h"
     libs=("$sdkroot"/{libavformat/libavformat,libavcodec/libavcodec,libavutil/libavutil}.a
           "$private/libva.so.2" -Wl,-rpath,"$private")
+    # A private direct-player build links the AV1 CPU reference into
+    # the same static libavcodec, including for HEVC and AVC captures.
+    if grep -Fxq '#define CONFIG_LIBDAV1D_DECODER 1' "$sdkroot/config_components.h"; then
+        if [[ -f "$private/libdav1d.so" ]]; then
+            libs+=("$private/libdav1d.so")
+        else
+            dav_flags=$(pkg-config --libs dav1d)
+            read -r -a dav_libs <<<"$dav_flags"
+            libs+=("${dav_libs[@]}")
+        fi
+    fi
 fi
 flags=(-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti
        -isystem "$va" -isystem "$intel" -I"$work"
@@ -84,11 +95,28 @@ if grep -Ev ' U (memcpy|memcmp|memset)$' symbols; then
     exit 1
 fi
 echo 'PASS freestanding HCP submit / wait / read / close'
+objects=()
+if [[ ${N150_HEVC_DESKTOP:-0} == 1 ]]; then
+    flags+=(-DN150_VCS_HCP_TEST)
+    d=$here/..
+    kernel=(-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti
+        -I"$testdir/../run002-vcs-owner" -I"$testdir/../run002-mock"
+        -I"$d" -DN150_DESKTOP_SESSION -I"$d/boot" -I"$d/owner" -I"$d/kernel"
+        -I"$d/render" -I"$d/media" -I"$d/hevc" -I"$testdir/../run002-buffer-lab"
+        -I"$testdir/../run002-tiled" -DB_MODULE_INIT=1 -DB_MODULE_UNINIT=2 -DB_KEEP_LOADED=1)
+    g++ "${kernel[@]}" -ffreestanding -mno-red-zone -O2 -Wframe-larger-than=768 \
+        -c "$testdir/desktop.cpp" -o desktop.o
+    echo 'PASS freestanding HCP desktop owner and stack bound'
+    g++ "${kernel[@]}" -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -DN150_VCS_HCP_TEST -c "$testdir/../run002-vcs-owner/main.cpp" \
+        "$d/kernel/"{NativeVtdImage,NativeVcsEngine,NativeCache}.cpp
+    objects=(main.o NativeVtdImage.o NativeVcsEngine.o NativeCache.o)
+fi
 flags+=(-isystem "$sdkroot" -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all)
 g++ "${flags[@]}" -fPIC -shared "$here/libva/renku_iHD.cpp" -Wl,--wrap=ioctl -o renku_iHD_drv_video.so
 g++ "${flags[@]}" -no-pie "$testdir/main.cpp" "$intel/$base.cpp" \
     -Wl,--export-dynamic-symbol=__wrap_ioctl ./renku_iHD_drv_video.so \
-    "${libs[@]}" \
+    "${objects[@]}" "${libs[@]}" \
     -lm -pthread -ldl -o capture
 ffmpeg -version | sed -n 1p
 for bits in 8 10; do
@@ -112,6 +140,14 @@ for bits in 8 10; do
         if [[ $bits == 10 ]]; then output=p010le; fi
         ffmpeg -nostdin -loglevel error -xerror -threads 1 -filter_threads 1 -i clip.mkv \
             -threads 1 -pix_fmt "$output" -f rawvideo pipe:1 | ./capture clip.mkv "$bits" "$frames"
+        if [[ ${N150_HEVC_DESKTOP:-0} == 1 && $size == 128x80 && $bits == 8 ]]; then
+            ffmpeg -nostdin -loglevel error -xerror -threads 1 -filter_threads 1 -i clip.mkv \
+                -threads 1 -pix_fmt "$output" -f rawvideo fault.raw
+            for trial in cabac conceal pin root ring pte batch tail nal stamp policy close; do
+                N150_HEVC_FAULT=$trial ./capture clip.mkv "$bits" "$frames" <fault.raw >fault.log
+                grep -F "PASS HCP desktop fault=$trial " fault.log
+            done
+        fi
     done
 done
 echo 'PASS host VA capture / HCP comparison (ASan+UBSan). CPU Tile Y only, device NOT RUN.'

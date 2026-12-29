@@ -42,6 +42,12 @@ static bool copyIn(void* to,uint64_t from,size_t bytes)
 
 #include "reject.inc"
 #include "vcs.inc"
+#ifdef N150_VCS_HCP_TEST
+void nativeHcpBind(Queue::Binding);
+void nativeHcpSubmit(renku_vld_control,const uint8_t*,size_t);
+void nativeHcpWait(const uint8_t*,size_t);
+void nativeHcpClose();
+#endif
 
 static void capture(renku_vld_control& q)
 {
@@ -60,6 +66,9 @@ static void capture(renku_vld_control& q)
 		session=new Queue(binding,arena,sizeof(arena));
 		damaged=new Queue(binding,backup,sizeof(backup));
 		vcs::bind();
+#ifdef N150_VCS_HCP_TEST
+		nativeHcpBind(binding);
+#endif
 		return;
 	case RENKU_VLD_WAIT: {
 		assert(session && session->front());
@@ -68,6 +77,9 @@ static void capture(renku_vld_control& q)
 			&& t.output.sequence==x.sequence && t.output.target==x.target);
 		const auto size=session->front()->bytes;
 		vcs::wait(t);
+#ifdef N150_VCS_HCP_TEST
+		nativeHcpWait(readback::reference.data(),readback::reference.size());
+#endif
 		assert(!session->retire(t,true,true));
 		++stale;
 		for (unsigned i=0;i<size;++i) assert(!arena[i]);
@@ -79,6 +91,9 @@ static void capture(renku_vld_control& q)
 	case RENKU_VLD_UNBIND:
 		assert(session && !session->front());
 		vcs::close();
+#ifdef N150_VCS_HCP_TEST
+		nativeHcpClose();
+#endif
 		delete damaged;
 		delete session;
 		session=nullptr;
@@ -121,6 +136,9 @@ static void capture(renku_vld_control& q)
 	const auto vm=addresses::test(*session,binding);
 	readback::test(f.storage,binding.width,binding.height,bits==10);
 	vcs::submit(vm,raw);
+#ifdef N150_VCS_HCP_TEST
+	nativeHcpSubmit(raw,readback::tiles.data(),readback::tiles.size());
+#endif
 	const auto word=f.slice[3];
 	nal[0]^=128;
 	s.LongSliceFlags.value^=0x40;

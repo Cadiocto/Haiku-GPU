@@ -10,15 +10,16 @@
 
 namespace n150_media {
 #ifdef N150_DESKTOP_SESSION
-status_t NativeVcsBinding::start(NativeVcsBacking& b,const VcsColdOwner& cold)
+status_t NativeVcsBinding::start(NativeVcsBacking& b,const VcsColdOwner& cold,VcsHcpLease* hcp)
 {
 	size_t bytes=0;
 	const void* item=get_boot_item(RENKU_VCS_GRANT_ITEM,&bytes);
 	if (!item || bytes!=sizeof(n150_vcs_grant)) return B_NOT_SUPPORTED;
 	n150_vcs_grant gate{};
 	memcpy(&gate,item,sizeof(gate));
-	const auto lease=fHardware.prepare(b,cold,gate);
-	return lease.cookie ? fProvider.attach(b,lease):B_NOT_ALLOWED;
+	auto lease=fHardware.prepare(b,cold,gate);
+	lease.hcp=hcp!=nullptr;
+	return lease.cookie ? fProvider.attach(b,lease,hcp):B_NOT_ALLOWED;
 }
 status_t NativeVcsBinding::stop()
 {
@@ -102,7 +103,7 @@ struct Context {
 
 bool owns(uint64_t epoch,const AvcMemory* image=nullptr)
 {
-	return epoch && epoch==sOwner.epoch && sOwner.held(sOwner.cookie,epoch,image);
+	return !sOwner.hcp && epoch && epoch==sOwner.epoch && sOwner.held(sOwner.cookie,epoch,image);
 }
 bool valid(uint64_t generation)
 {
@@ -228,7 +229,7 @@ status_t wait(uint64_t g,const VideoTag& tag,uint64_t ns,VideoCompletion& out)
 	if (!r.tag.equals(tag) || r.serial!=sSerial) return lose(B_BAD_DATA);
 	out={tag,RENKU_VLD_PENDING};
 	if (!r.complete) return B_OK;
-	if (!r.idle || !r.statusRead) return lose(B_BAD_DATA);
+	if (!r.idle || !r.statusRead || r.hcpRoot) return lose(B_BAD_DATA);
 	if (r.mfxErrors) {
 		out.result=RENKU_VLD_RETIRED_ERROR;
 		lose(B_BAD_DATA);
@@ -289,7 +290,8 @@ status_t attachVcsOwner(const VcsOwner& owner)
 	if (sOwner.epoch || s.state!=State::Empty) return B_BUSY;
 	if (!owner.cookie || !owner.epoch || owner.epoch<=sLastEpoch || !owner.held
 		|| (owner.lowDelay && (owner.single || !owner.reservePool))
-		|| !owner.reserve || !owner.publish || !owner.poll || !owner.retireAndDrop
+		|| (owner.hcp ? owner.reserve || owner.reservePool || owner.single || owner.lowDelay:!owner.reserve)
+		|| !owner.publish || !owner.poll || !owner.retireAndDrop
 		|| !owner.held(owner.cookie,owner.epoch,nullptr)) return B_NOT_ALLOWED;
 	sOwner=owner;
 	sLastEpoch=owner.epoch;

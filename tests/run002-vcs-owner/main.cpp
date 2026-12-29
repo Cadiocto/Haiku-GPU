@@ -351,7 +351,10 @@ int32_t get_memory_map(const void* ptr,size_t bytes,physical_entry* out,int32_t 
 	}
 	return B_BAD_DATA;
 }
-#ifdef N150_VCS_IP_TEST
+#ifdef N150_VCS_HCP_TEST
+#include "hcp.inc"
+int runVcsOwnerTests(int argc,char** argv)
+#elif defined(N150_VCS_IP_TEST)
 #include "ip.inc"
 int runVcsOwnerTests(int argc,char** argv)
 #else

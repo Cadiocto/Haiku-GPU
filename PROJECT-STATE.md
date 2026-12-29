@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · HEVC Main и Main10 в очереди NativeVcsDesktop
+
+NativeHevcDesktop с HevcHcp собирает приватный кадр, связывает индекс VA с корнем PPGTT и передаёт его через NativeVcsPark, NativeVcsDesktop и NativeVcsEngine. Три слота с двумя опорами при синхронном возврате. Состояние очереди и LRCA проверяется после STOP.
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1, исходники 09d01f80. Этот код в его образ не попадёт. Тестовые регистры и кадры не дают аппаратного допуска. База [15dad38a](https://github.com/Cadiocto/Haiku-GPU/commit/15dad38af3799aaba17c833608709fa56c1a92d0).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Возврат полос по строкам и замер задержки после повторов
 
 N150FrameClient готовит участок совместно с очисткой, NativeRenderService возвращает части построчно. Проверка команды и всех 9 216 000 байт сохранена. За пределами полос используется нулевой эталон. Два угла поворота совпали с _DrawBand.

@@ -18,6 +18,9 @@ struct VcsRetirement {
 	uint64_t serial;
 	uint32_t mfxErrors;
 	bool complete,idle,statusRead;
+	// HCP reads different registers. Never reinterpret MFX status as HCP.
+	uint64_t hcpRoot=0;
+	uint32_t hcpErrors=0,hcpConcealed=0;
 };
 struct VcsOwner {
 	void* cookie;
@@ -52,6 +55,9 @@ struct VcsOwner {
 	// storage per slot too. Between poll(complete) and the next publish,
 	// all roots are detached and previous translations must be evicted.
 	bool lowDelay=false;
+	// Exclusive HCP ownership reserves the same module and mutex epoch.
+	// The AVC entry points remain unavailable for this entire lease.
+	bool hcp=false;
 };
 status_t attachVcsOwner(const VcsOwner&);
 status_t detachVcsOwner(void*,uint64_t);

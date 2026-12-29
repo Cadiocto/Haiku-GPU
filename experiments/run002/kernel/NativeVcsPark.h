@@ -100,18 +100,19 @@ public:
 	NativeVcsPark()=default;
 	NativeVcsPark(const NativeVcsPark&)=delete;
 	NativeVcsPark& operator=(const NativeVcsPark&)=delete;
-	status_t start(NativeVcsBacking& b,const VcsParkLease& l)
+	status_t start(NativeVcsBacking& b,const VcsParkLease& l,VcsHcpLease* hcp=nullptr)
 	{
 		if (lease.epoch) return B_BUSY;
 		if (!l.epoch || !l.cookie || !l.domain || !l.vd0 || uintptr_t(l.vd0)%4096 || !l.held
 			|| (l.prediction && !b.hasPredictionPool())
+			|| (hcp && (!l.prediction || !b.hasHcpPool()))
 			|| !l.enter || !l.leave || !l.clockUs || !l.pauseUs || !b.domain(l.domain,l.epoch)
 			|| !b.releasable() || !b.held(l.epoch,nullptr) || !l.held(l.cookie,l.epoch))
 			return B_NOT_ALLOWED;
 		lease=l;
 		backing=&b;
 		const auto rc=binding.start(b,{this,l.domain,l.epoch,l.vd0,held,enter,leave,
-			evict,clockUs,pauseUs,l.prediction});
+			evict,clockUs,pauseUs,l.prediction},hcp);
 		active=rc==B_OK;
 		return rc;
 	}

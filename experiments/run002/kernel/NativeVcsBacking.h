@@ -46,7 +46,15 @@ public:
 	// An explicit pool is a pre-seal budget, never a request to grow a
 	// published mapping. Keep the existing single 4K reservation even if
 	// a smaller resolution is requested for multiple destinations.
-	struct Pool { unsigned width,height,targets; bool lowDelay=false; };
+	// Exclusive HCP reuses the same physical allocation, never at the
+	// same time as AVC. Sizes are kernel-only pre-seal upper bounds.
+	struct HcpBudget { unsigned tables,picture,mv,scratch; };
+	struct Pool {
+		unsigned width,height,targets;
+		bool lowDelay=false;
+		HcpBudget hcp{};
+	};
+	using VerifyHcp=bool (*)(void*,uint64_t,uint64_t,uint64_t,unsigned);
 	static constexpr Pool desktopPool(bool workers)
 	{
 		return {1920,1088,workers ? 20u:2u,true};
@@ -74,6 +82,22 @@ public:
 		for (unsigned i=0;i<L::Count;++i)
 			if (multiple.bo[i].bytes>capacity.bo[i].bytes)
 				capacity.bo[i].bytes=multiple.bo[i].bytes;
+		const auto& h=pool.hcp;
+		if (h.tables || h.picture || h.mv || h.scratch) {
+			if (!pool.lowDelay || pool.targets<3 || h.tables<8*4096 || h.tables>134*4096
+				|| !h.picture || !h.mv || !h.scratch || h.scratch>(1u<<28)
+				|| (h.tables|h.picture|h.mv|h.scratch)%4096
+				|| h.picture>UINT32_MAX/pool.targets || h.mv>UINT32_MAX/pool.targets)
+				return B_BAD_VALUE;
+			const auto enlarge=[&](unsigned id,unsigned bytes) {
+				if (capacity.bo[id].bytes<bytes) capacity.bo[id].bytes=bytes;
+			};
+			enlarge(L::Tables,h.tables*pool.targets);
+			enlarge(L::Output,h.picture*pool.targets);
+			enlarge(L::Mv,h.mv*pool.targets);
+			enlarge(L::DummyMv,h.picture+h.mv);
+			enlarge(L::Intra,h.scratch);
+		}
 		fPool=pool;
 		fDomain=d;
 		fMemory.pat=pat;
@@ -154,7 +178,61 @@ public:
 	}
 	bool hasPool() const { return fReady && fPool.targets>1; }
 	bool hasPredictionPool() const { return hasPool() && fPool.lowDelay; }
-	bool predicting() const { return fBorrowed && fLowDelay; }
+	bool predicting() const { return fBorrowed && fLowDelay && !fHcp; }
+	bool hasHcpPool() const { return hasPredictionPool() && fPool.hcp.tables; }
+	bool hcp() const { return fBorrowed && fHcp; }
+	bool verifyHcp(uint64_t e,uint64_t root,uint64_t serial,unsigned bytes) const
+	{
+		return hcp() && acceptsRoot(e,root) && fHcp(fHcpCookie,e,root,serial,bytes);
+	}
+	// Borrow immutable VT-d runs. Only table, output and MV are arrays.
+	// All IDR dummy input is device-read-only. Scratch is partitioned
+	// later from one RW span, with separate guarded GPU virtual ranges.
+	status_t borrowHcp(uint64_t e,unsigned w,unsigned h,unsigned count,void* cookie,
+		VerifyHcp verify,AvcMemory& out)
+	{
+		if (fBusy || fBorrowed) return B_BUSY;
+		Guard lock(fBusy);
+		if (!live(e) || !cookie || !verify || !hasHcpPool() || count<3
+			|| count>fPool.targets || !w || w>fPool.width || !h || h>fPool.height)
+			return B_NOT_ALLOWED;
+		const auto& b=fPool.hcp;
+		auto pool=fMemory;
+		pool.object[L::Tables].bytes=b.tables*count;
+		pool.object[L::Output].bytes=b.picture*count;
+		pool.object[L::Mv].bytes=b.mv*count;
+		pool.object[L::DummyMv].bytes=b.picture+b.mv;
+		pool.object[L::Intra].bytes=b.scratch;
+		for (unsigned i=0;i<L::Count;++i) {
+			const auto& a=pool.object[i];
+			if (a.bytes>fMemory.object[i].bytes || !pinned(a,0,a.bytes)) return B_BAD_DATA;
+		}
+		if (!live(e)) return B_NOT_ALLOWED;
+		out=fCurrent=pool;
+		fTargets=count;
+		fLowDelay=true;
+		fHcp=verify;
+		fHcpCookie=cookie;
+		fBorrowed=true;
+		return B_OK;
+	}
+	// The copy destination is a separate kernel allocation, never any
+	// slot, inactive padding, LRCA, ring, status or workaround page.
+	bool separateHcpCopy(uint64_t e,const uint8_t* dst,size_t n) const
+	{
+		if (!hcp() || !held(e,&fCurrent) || !dst || !n || uintptr_t(dst)>UINTPTR_MAX-n)
+			return false;
+		const auto overlaps=[&](const auto& a) {
+			return uintptr_t(dst)<uintptr_t(a.cpu)+a.bytes && uintptr_t(a.cpu)<uintptr_t(dst)+n;
+		};
+		for (const auto& a:fMemory.object) if (overlaps(a)) return false;
+		return !overlaps(fGlobal);
+	}
+	bool hcpPinned(uint64_t e,unsigned id,unsigned offset,unsigned bytes) const
+	{
+		return hcp() && id<L::Count && held(e,&fCurrent)
+			&& pinned(fCurrent.object[id],offset,bytes);
+	}
 	status_t borrowPool(uint64_t e,const L& l,unsigned targets,AvcMemory& out)
 	{
 		if (fBusy || fBorrowed) return B_BUSY;
@@ -263,6 +341,8 @@ public:
 		memset(fGlobal.cpu,0,fGlobal.bytes);
 		for (const auto& a:fCurrent.object) memset(a.cpu,0,a.bytes);
 		fCurrent={};
+		fHcp=nullptr;
+		fHcpCookie=nullptr;
 		fTargets=0;
 		fLowDelay=false;
 		fBorrowed=false;
@@ -302,8 +382,13 @@ private:
 	{
 		const auto& a=fCurrent.object[id];
 		const unsigned bytes=a.bytes/fTargets;
+		return pinned(a,slot*bytes,bytes);
+	}
+	bool pinned(const AvcMemory::Lease& a,unsigned offset,unsigned bytes) const
+	{
+		if (!bytes || (offset|bytes)%4096 || offset>a.bytes || bytes>a.bytes-offset) return false;
 		for (unsigned i=0;i<bytes;i+=4096) {
-			const auto off=slot*bytes+i;
+			const auto off=offset+i;
 			physical_entry page{};
 			if (get_memory_map(a.cpu+off,4096,&page,1)!=B_OK || page.size!=4096
 				|| !matches(a.iova+off,page.address,a.writable)) return false;
@@ -366,6 +451,8 @@ private:
 		}
 		return false;
 	}
+	VerifyHcp fHcp=nullptr;
+	void* fHcpCookie=nullptr;
 	Domain fDomain{};
 	Pool fPool{};
 	unsigned fTargets=0;

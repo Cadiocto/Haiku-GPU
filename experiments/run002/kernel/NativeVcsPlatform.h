@@ -261,7 +261,7 @@ private:
 // stop and retains this object and all underlying leases on failed stop.
 class NativeVcsBinding {
 public:
-	status_t start(NativeVcsBacking&,const VcsColdOwner&);
+	status_t start(NativeVcsBacking&,const VcsColdOwner&,VcsHcpLease* = nullptr);
 	status_t stop();
 private:
 	NativeVcsPlatform fHardware;

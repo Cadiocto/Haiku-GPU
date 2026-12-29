@@ -60,6 +60,7 @@ public:
 	}
 	HevcHcp(const HevcHcp&)=delete;
 	HevcHcp& operator=(const HevcHcp&)=delete;
+	bool valid() const { return fBound; }
 	const Binding& binding() const { return fBinding; }
 	const Frame* front() const { return fPending ? &fFrame : nullptr; }
 	const uint8_t* nal() const { return fPending ? fArena : nullptr; }

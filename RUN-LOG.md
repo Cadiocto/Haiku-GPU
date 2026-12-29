@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · HEVC Main и Main10 в очереди NativeVcsDesktop
+
+N150_HEVC_DESKTOP=1 bash tests/run002-hevc/check.sh <host> <vdbox>, повтор с частным FFmpeg 6.1.5 и dav1d. Соответствующие прогоны test-avc-idr.sh. Оба ABI проверены с ASan+UBSan. В объединённом дереве tests/run002-vcs-owner/check.sh и N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py <Source> прошли с rc=0.
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1, исходники 09d01f80. Этот код в его образ не попадёт. Тестовые регистры и кадры не дают аппаратного допуска. База [15dad38a](https://github.com/Cadiocto/Haiku-GPU/commit/15dad38af3799aaba17c833608709fa56c1a92d0).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Возврат полос по строкам и замер задержки после повторов
 
 Для двух серий taskset -c 8 bash tests/run002-desktop-load/check.sh <Source> --repeat-regions <WORK> <out>. Затем ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-desktop-load/check.sh <Source> и bash tests/run002-tl18/check.sh, rc=0. Первое объединение выявило конфликт transfer.inc из теста видео. Генерируемый файл сервиса теперь выбирается первым.

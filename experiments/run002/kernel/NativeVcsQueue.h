@@ -43,6 +43,9 @@ struct VcsPlatformLease {
 	// Verify the last exact disabled ring before building another private
 	// context. A fresh HWSP does not imply zero HEAD, TAIL and START.
 	bool (*renew)(void*,uint64_t,uint64_t,uint64_t,VcsParkReturn&)=nullptr;
+	// Explicit platform approval for HCP power, WA and register policy.
+	// The ordinary desktop AVC lease leaves this disabled.
+	bool hcp=false;
 };
 
 // Serialized by NativeVcsEngine. A queue remains resident while attached
@@ -58,6 +61,7 @@ public:
 		void* domain=l.domain ? l.domain:l.cookie;
 		if (fBacking || !l.epoch || !l.cookie || !l.regs || uintptr_t(l.regs)%4096
 			|| (l.renew && (!l.claim || !b.hasPredictionPool()))
+			|| (l.hcp && (!l.renew || !b.hasHcpPool()))
 			|| (bool(l.base)==bool(l.claim)) || l.base%4096 || !l.exclusive || !l.evicted || !l.bind || !l.bound
 			|| !l.enter || !l.leave || !l.stop || !l.unbind || !l.clockUs || !l.pauseUs
 			|| !b.domain(domain,l.epoch) || !b.releasable() || !b.held(l.epoch,nullptr)
@@ -65,7 +69,7 @@ public:
 		fBacking=&b;
 		f=l;
 		return {this,l.epoch,held,absent,enqueue,poll,park,domain,
-			l.renew ? readyForRoot:nullptr,l.renew!=nullptr};
+			l.renew ? readyForRoot:nullptr,l.renew && !l.hcp,l.hcp};
 	}
 private:
 	static NativeVcsQueue& self(void* p) { return *static_cast<NativeVcsQueue*>(p); }
@@ -151,11 +155,14 @@ private:
 		if (!held(p,e) || !t.owner || !t.context || !t.sequence || !t.target
 			|| serial<=q.fSerial || q.fId>=2046 || va!=0x201000
 			|| (q.f.renew && (q.fPending!=serial || q.fRoot!=root))
-			|| (!AvcBatch::validBytes(bytes,false)
+			|| q.f.hcp!=q.fBacking->hcp()
+			|| (q.f.hcp ? !q.fBacking->verifyHcp(e,root,serial,bytes):!AvcBatch::validBytes(bytes,false)
 				&& (!q.fBacking->predicting() || (!AvcBatch::validBytes(bytes,true)
 					&& !AvcBatch::validBytes(bytes,true,true)))))
 			return B_NOT_ALLOWED;
 		q.fPending=q.fRoot=0;
+		q.fJobRoot=root;
+		q.fBytes=bytes;
 		if (q.fLoaded && q.fStopped && q.release()!=B_OK) return B_BUSY;
 		return absent(p,e) ? q.issue(t,serial,root,va):B_BUSY;
 	}
@@ -176,7 +183,7 @@ private:
 		fSerial=serial;
 		fTag=tag;
 		fWritten=fConsumed=fSeen=0;
-		if (!VcsContext::build(g,root,va,++fId)
+		if (!VcsContext::build(g,root,va,++fId,f.hcp)
 			|| !n150_copy::syncPinnedVtdTables(g.cpu,g.pages) || !live()
 			|| !f.evicted(f.cookie,f.epoch)) return B_BAD_DATA;
 		fClaimed=true; // bind itself can have a partial effect
@@ -189,7 +196,12 @@ private:
 				if (!n150_copy::syncPinnedVtdTables(g.status(),1) || !advance(start+90000)
 					|| !live() || !ready(i)) return false;
 				// No callback between final local proof, UC store and posting read.
-				if (i==4) fLoaded=true;
+				if (i==4) {
+					if (f.hcp && (!fBacking->verifyHcp(f.epoch,root,serial,fBytes)
+						|| !advance(start+90000) || !live() || !ready(i)
+						|| !C::hcpImage(g,root,fId))) return false;
+					fLoaded=true;
+				}
 				fWritten=i+1;
 				f.regs[port[i]/4]=value[i];
 				const auto posted=f.regs[0x9c/4];
@@ -263,6 +275,10 @@ private:
 				result=Sample::Pending;
 				return !fStopped;
 			}
+			// Read the saved root and immutable status commands only
+			// after both CSB events, then once more under STOP.
+			if (f.hcp && (!n150_copy::syncPinnedVtdTables(g.cpu,4) || !live()
+				|| !C::hcpImage(g,fJobRoot,fId))) return false;
 			const auto* s=reinterpret_cast<const volatile uint32_t*>(g.status());
 			const auto err=s[C::errors/4],mb=s[C::conceal/4];
 			if (s[C::pre/4]!=fId || s[C::done/4]!=fId || err==C::poison
@@ -301,7 +317,11 @@ private:
 					if (sample()!=Sample::Complete || !advance(INT64_MAX)) return fail();
 					if (ns && fLast>deadline) return B_OK;
 				}
-				out.mfxErrors=(fError&C::errorMask)|((fMbs&C::concealMask)<<16);
+				if (f.hcp) {
+					out.hcpRoot=fJobRoot;
+					out.hcpErrors=fError&C::cabacMask;
+					out.hcpConcealed=fMbs>>18;
+				} else out.mfxErrors=(fError&C::errorMask)|((fMbs&C::concealMask)<<16);
 				out.complete=out.idle=out.statusRead=true;
 				return B_OK;
 			}
@@ -356,7 +376,8 @@ private:
 	VcsPlatformLease f{};
 	VcsGlobals g{};
 	VcsParkReturn fPrior{};
-	uint64_t fPending=0,fRoot=0;
+	uint64_t fPending=0,fRoot=0,fJobRoot=0;
+	unsigned fBytes=0;
 	VideoTag fTag{};
 	uint64_t fSerial=0,fEvents[2]{};
 	int64_t fLast=0;
@@ -369,10 +390,15 @@ private:
 // after the sole VT-d seal and detach before beginning display teardown.
 class NativeVcsProvider {
 public:
-	status_t attach(NativeVcsBacking& b,const VcsPlatformLease& platform)
+	status_t attach(NativeVcsBacking& b,const VcsPlatformLease& platform,VcsHcpLease* hcp=nullptr)
 	{
+		if (platform.hcp!=bool(hcp)) return B_NOT_ALLOWED;
 		auto lease=fQueue.prepare(b,platform);
-		return lease.cookie ? fDesktop.attach(b,lease):B_NOT_ALLOWED;
+		if (!lease.cookie) return B_NOT_ALLOWED;
+		if (hcp) hcp->queue=lease;
+		const auto rc=fDesktop.attach(b,lease,hcp ? &hcp->owner:nullptr);
+		if (rc!=B_OK && hcp) hcp->queue={};
+		return rc;
 	}
 	status_t detach() { return fDesktop.detach(); }
 private:

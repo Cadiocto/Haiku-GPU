@@ -26,6 +26,14 @@ struct VcsQueueLease {
 	bool (*readyForRoot)(void*,uint64_t,uint64_t root,uint64_t serial)=nullptr;
 	// Explicit owner approval in addition to the pre-seal memory budget.
 	bool lowDelay=false;
+	bool hcp=false;
+};
+
+// Exclusive HCP endpoint. Only an internal codec owner can provide this.
+// The lease is returned to the owner before attachment, never to an fd.
+struct VcsHcpLease {
+	VcsOwner owner;
+	VcsQueueLease queue;
 };
 
 // Must remain resident from attach through detach, including any failed
@@ -37,11 +45,14 @@ public:
 	NativeVcsDesktop(const NativeVcsDesktop&)=delete;
 	NativeVcsDesktop& operator=(const NativeVcsDesktop&)=delete;
 
-	status_t attach(NativeVcsBacking& b,const VcsQueueLease& lease)
+	status_t attach(NativeVcsBacking& b,const VcsQueueLease& lease,const VcsOwner* hcp=nullptr)
 	{
 		if (fBacking) return B_BUSY;
 		if (!lease.cookie || !lease.epoch || !lease.exclusive || !lease.evicted
 			|| !lease.enqueue || !lease.poll || !lease.park
+			|| lease.hcp!=bool(hcp)
+			|| (hcp && (!hcp->hcp || hcp->epoch!=lease.epoch || !lease.readyForRoot
+				|| !b.hasHcpPool() || lease.lowDelay))
 			|| (lease.readyForRoot && !b.hasPool())
 			|| (lease.lowDelay && (!lease.readyForRoot || !b.hasPredictionPool()))
 			|| !b.domain(lease.domain ? lease.domain:lease.cookie,lease.epoch) || !b.releasable()
@@ -57,8 +68,10 @@ public:
 		fBacking=&b;
 		fLease=lease;
 		const bool reusable=lease.readyForRoot!=nullptr;
-		const auto result=attachVcsOwner({this,lease.epoch,held,reserve,publish,poll,release,
-			!reusable,reusable ? reservePool:nullptr,lease.lowDelay});
+		const VcsOwner avc{this,lease.epoch,held,reserve,publish,poll,release,
+			!reusable,reusable ? reservePool:nullptr,lease.lowDelay};
+		const auto result=attachVcsOwner(hcp ? *hcp:avc);
+		if (result==B_OK) fCookie=hcp ? hcp->cookie:this;
 		if (result!=B_OK) {
 			fBacking=nullptr;
 			fLease={};
@@ -69,7 +82,8 @@ public:
 	status_t detach()
 	{
 		if (!fBacking) return B_OK;
-		const auto rc=detachVcsOwner(this,fLease.epoch);
+		if (fLease.hcp && !fBacking->releasable()) return B_BUSY;
+		const auto rc=detachVcsOwner(fCookie,fLease.epoch);
 		if (rc!=B_OK) return rc;
 		fBacking=nullptr;
 		fLease={};
@@ -143,7 +157,7 @@ private:
 		// NativeVcsEngine will clear the shared breadcrumb and batch on
 		// the next SUBMIT. Park *now*, while the receipt for the old root
 		// can still be checked. Never reuse memory on STOP alone.
-		if (!r.tag.equals(tag) || r.serial!=n || !r.idle || !r.statusRead
+		if (!r.tag.equals(tag) || r.serial!=n || !r.idle || !r.statusRead || r.hcpRoot
 			|| !held(p,e,&d.fImage) || !d.fBacking->stamped(e,n)) return B_BAD_DATA;
 		const auto parked=q.park(q.cookie,e);
 		if (parked!=B_OK) return parked;
@@ -174,6 +188,7 @@ private:
 		d.fBorrowed=false;
 		return B_OK;
 	}
+	void* fCookie=nullptr;
 	NativeVcsBacking* fBacking=nullptr;
 	VcsQueueLease fLease{};
 	AvcMemory fImage{};

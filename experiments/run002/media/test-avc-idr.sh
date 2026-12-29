@@ -13,6 +13,17 @@ else
 	sdk=$work/build
 	libs=("$work"/build/{libavformat/libavformat,libavcodec/libavcodec,libavutil/libavutil}.a
 		"$work/libva.so.2" -Wl,-rpath,"$work")
+	# A private direct-player build links the AV1 CPU reference into
+	# the same static libavcodec, including for HEVC and AVC captures.
+	if grep -Fxq '#define CONFIG_LIBDAV1D_DECODER 1' "$sdk/config_components.h"; then
+		if [[ -f "$work/libdav1d.so" ]]; then
+			libs+=("$work/libdav1d.so")
+		else
+			dav_flags=$(pkg-config --libs dav1d)
+			read -r -a dav_libs <<<"$dav_flags"
+			libs+=("${dav_libs[@]}")
+		fi
+	fi
 fi
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
