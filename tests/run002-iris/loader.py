@@ -153,11 +153,20 @@ if os.environ.get('KHRONOS_HEADERS'):
         mesa = root/'mesa'
         for line in (src/'mesa.git').read_text().splitlines():
             _, path = line.split()
-            if path.startswith('src/'):
+            if path.startswith(('src/', 'include/drm-uapi/')):
                 (mesa/path).parent.mkdir(exist_ok=True, parents=True)
                 shutil.copyfile(checkout/path, mesa/path)
         (mesa/'meson.build').touch()
         sp.run([sys.executable, '-B', src/'stage-iris.py', mesa], check=True)
+        # The client job runs this before fetching the full Mesa tree. Check
+        # the same patched UAPI includes as the target compiler, in both orders.
+        for compiler, lang, standard in ((os.environ.get('CC', 'cc'), 'c', 'c11'),
+                                         (os.environ.get('CXX', 'c++'), 'c++', 'c++17')):
+            for order in ('0', '1'):
+                sp.run([compiler, '-x', lang, '-std='+standard, '-fsyntax-only', '-D__HAIKU__',
+                        '-U__linux__', '-DB_USE_POSITIVE_POSIX_ERRORS', '-DREVERSE='+order,
+                        '-I'+str(mesa/'include'), Path(__file__).with_name('sync-uapi.c')], check=True)
+        print('PASS staged Mesa sync UAPI C=2 CXX=2 HOST_FIXTURE=1 GPU=NOT_RUN')
         staged = (mesa/screen).read_text()
         a = staged.index('static struct pipe_screen *\nrenku_iris_init_failed(')
         (root/'screen-cleanup.inc').write_text(staged[a:staged.index('\n#endif', a)])

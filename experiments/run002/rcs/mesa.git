@@ -3,6 +3,11 @@
 c58f552bf58d0c75b52a80140a756bfc9eca86f2 include/EGL/egl.h
 9932ebeec55cd9b38638e4f51fda01e2d6015a25 include/EGL/eglext.h
 6786afd90b685895efa25b302afba68fc8296941 include/EGL/eglplatform.h
+b7eb4ffbcfaefc6eba4f1133594c555a42aa1450 include/drm-uapi/dma-buf.h
+dd4addf2bf4422992f4f54fbe6ffdca4875c99a2 include/drm-uapi/drm.h
+7040e7ea80c79d61c4ce02534b0150eb4e4c8a8b include/drm-uapi/drm_mode.h
+8d72d6f941c1455918464c827887fb38d294d564 include/drm-uapi/i915_drm.h
+e318ac273a252b90ccec6db72c795fad11a0b430 include/drm-uapi/sync_file.h
 851c45496207cffab3647656bbfc91bdc50a88db src/egl/drivers/haiku/egl_haiku.cpp
 61afc1efff446d7e11f1344e34f3d94f79af0850 src/egl/main/eglapi.c
 a4983ebd0f7635809600f474a544d3dbc61c52dd src/gallium/drivers/iris/iris_bufmgr.c

@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Полный набор заголовков для проверки EGL
+
+База d6f73f9703ad739c75396a1ac59484daabcd5bfa. Точное воспроизведение шага 7 изолированного клиента №128 на 11 файлах Mesa нашло недостающий include/drm-uapi/drm.h. Полный каталог Mesa в отдельном тесте скрывал эту ошибку. В mesa.git добавлены пять заголовков со сверкой git hash-object. Временный каталог проверки содержит оба UAPI.
+
+[№128](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059404) — [a7f3996d](https://github.com/Cadiocto/Haiku-GPU/commit/a7f3996d77d0843cc0007513d3c98d1bec5aec28), дерево 4744de8ecc0b5b3a2570eec45e58d377f2779acc. Профиль desktop session, нативные компоненты выполняются. [Программное окно №16](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059769) успешно. Установленная RC2 и физическая точка №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Сверка версии сервиса и результатов гостя
 
 База a7f3996d77d0843cc0007513d3c98d1bec5aec28. Исправлены устаревшие надписи V5_DESKTOP на V6_DESKTOP, разнесены тесты профиля без регистрации и с владельцем пула. Проверены YAML и bash -n всех шагов offline-bcs0. Linux, tests/run002-tl18/check.sh, N150_TEST_ENGINES=1 плюс N150_TEST_IRIS=1, код 0. Аналогично с N150_OS_PARTS на профиле №128, код 0.

@@ -65,6 +65,9 @@ jobs:
           bash experiments/run002/rcs/build-iris-client.sh "$PWD/os-full" "$PWD/out/native-iris" 2>&1 | tee out/iris.log
           (cd out/native-iris && sha256sum --quiet -c IRIS.sha256)
       - name: Cross-build pinned libdrm, EGL and Iris for Haiku
+        # The SDK comes from the successful base job. A client fixture
+        # failure must not mask a second target compiler diagnostic.
+        if: ${{ !cancelled() && steps.base.outcome == 'success' }}
         run: |
           set -euo pipefail
           bash experiments/run002/rcs/ci-iris-cross.sh "$PWD/os-full" "$PWD/out/native-mesa" --ubuntu-deps 2>&1 | tee out/iris-native.log

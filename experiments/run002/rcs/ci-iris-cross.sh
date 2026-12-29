@@ -101,12 +101,20 @@ done
 mkdir sdk
 if [[ ${GITHUB_ACTIONS:-} == true ]]; then
     export_dir="${RUNNER_TEMP:?}/iris-sdk-${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}"
+else
+    export_dir=''
+fi
+# If the client job stopped before its export, unpack the verified HPKG
+# from this same build. Never fall back on a *present* but invalid export.
+if [[ -n "$export_dir" && ( -e "$export_dir" || -L "$export_dir" ) ]]; then
+    test -d "$export_dir" && test ! -L "$export_dir" || exit 1
     test -d "$export_dir/develop" && test ! -L "$export_dir/develop" || exit 1
     sha256sum "$sdk" | cmp - "$export_dir/source.sha256"
     (cd "$export_dir" && sha256sum --quiet -c headers.sha256)
     cp -RP "$export_dir/develop" sdk/
     printf 'IRIS_SDK_REUSE=PASS\n'
 else
+    printf 'IRIS_SDK_SOURCE=same-build-hpkg\n'
     docker run --rm --network=none -e HOME=/tmp -v "$sdk:/input.hpkg:ro" \
         -v "$scratch/sdk:/result" "$image" bash -euc '
             mkdir /tmp/current-sdk

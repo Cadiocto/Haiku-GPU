@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Полный набор заголовков для проверки EGL
+
+На Linux tests/run002-iris/check.sh с точными входами клиента (KHRONOS_HEADERS=mesa/include), 16 файлов Mesa и 4 libdrm, код 0. UAPI прошли проверки C и C++ в двух порядках подключения. Пройдены tests/run002-iris/sdk.sh с пятью случаями, check-headers.py, разбор YAML и bash -n.
+
+[№128](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059404) — [a7f3996d](https://github.com/Cadiocto/Haiku-GPU/commit/a7f3996d77d0843cc0007513d3c98d1bec5aec28), дерево 4744de8ecc0b5b3a2570eec45e58d377f2779acc. Профиль desktop session, нативные компоненты выполняются. [Программное окно №16](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059769) успешно. Установленная RC2 и физическая точка №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Сверка версии сервиса и результатов гостя
 
 Пройден профиль staged module, 4 сеанса для совместного пула и 4 сеанса стандартного теста №128. Пройдены tests/run002-tl18/grants.py, tests/run002-rcs-owner/check.sh и tests/run002-iris/check-file.sh на изолированном дереве сборки. Полный контроль текущего дерева продолжается.
