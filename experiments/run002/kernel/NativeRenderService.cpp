@@ -498,24 +498,33 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		static const n150_frame_rect empty[N150_FRAME_MAX]{};
 		if (memcmp(q.rect,empty,sizeof(empty))) return B_BAD_VALUE;
 		if (sOwner->paused()) return B_BUSY;
+		// Respect exclusive reservations even before an external file
+		// opens. No peer was touched, so return the exact negative echo
+		// instead of invalidating the app_server BCS stream. Never issue
+		// a draw that would consume Iris's initial park state.
+		bool reserved=false;
+#if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
+		if (q.operation==N150_FRAME_RCS_DRAW) reserved=sIris.policyHeld;
+#endif
+#ifdef N150_DESKTOP_MEDIA_FILE
+		if (q.operation==N150_FRAME_VCS_IDR || q.operation==N150_FRAME_VCS_IP)
+			reserved=sMedia.module;
+#endif
+		if (reserved) {
+			if (!online()) return B_NOT_ALLOWED;
+			q.operation=N150_FRAME_NOT_STARTED;
+			return B_OK;
+		}
 		status_t rc=B_NOT_SUPPORTED;
 		bool untouched=false;
 #ifdef N150_DESKTOP_VCS
 		if (q.operation==N150_FRAME_VCS_IDR || q.operation==N150_FRAME_VCS_IP) {
-#ifdef N150_DESKTOP_MEDIA_FILE
-			if (sMedia.module) return B_NOT_ALLOWED;
-#endif
 			rc=sPeerSession.video(*sOwner,sEpoch,serial,c->completed,q.operation==N150_FRAME_VCS_IP,untouched);
 			untouched=untouched || !sPeerSession.videoTried();
 		}
 #endif
 #ifdef N150_DESKTOP_RCS
 		if (q.operation==N150_FRAME_RCS_DRAW) {
-#if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
-			// A fixed draw would consume the initial RCS park state that
-			// the qualified Iris peer must observe on its first turn.
-			if (sIris.policyHeld) return B_NOT_ALLOWED;
-#endif
 			rc=sPeerSession.draw(*sOwner,sEpoch,serial,c->completed,untouched);
 			untouched=untouched || !sPeerSession.renderTried();
 		}

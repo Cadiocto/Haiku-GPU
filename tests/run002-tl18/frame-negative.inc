@@ -137,6 +137,49 @@ void alternateCapture(unsigned corrupt)
 }
 #endif
 
+#if defined(N150_TEST_IRIS_OWNER) || defined(N150_TEST_MEDIA_OWNER)
+// A valid desktop request denied by the reserved private service must
+// preserve the acquired file, generation and next BCS sequence number.
+void reservedClient(unsigned op)
+{
+	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+	assert(fd>=0);
+	const auto send=[fd](n150_frame_command& q) {
+		return ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q));
+	};
+	n150_frame_command acquired{};
+	acquired.version=N150_FRAME_VERSION;
+	acquired.operation=N150_FRAME_ACQUIRE;
+	assert(!send(acquired));
+	static uint32_t src[N150_FRAME_BYTES/4],dst[N150_FRAME_BYTES/4];
+	for (unsigned i=0;i<2;++i) {
+		auto q=acquired;
+		q.operation=op;
+		q.completed=i;
+		auto expected=q;
+		expected.operation=N150_FRAME_NOT_STARTED;
+		assert(!send(q) && !q.verified && !memcmp(&q,&expected,sizeof(q)));
+		q=acquired;
+		q.operation=N150_FRAME_REGIONS;
+		q.input=uintptr_t(src);
+		q.output=uintptr_t(dst);
+		q.completed=i;
+		q.submitted=i+1;
+		q.count=1;
+		q.rect[0]={0,0,32,8,0,0,0xff556677u+i,N150_FRAME_FILL};
+		assert(!send(q) && q.verified && q.completed==i+1
+			&& dst[0]==0xff556677u+i && dst[31]==dst[0] && !dst[32]);
+	}
+	auto bad=acquired;
+	bad.operation=op;
+	bad.completed=1; // stale
+	assert(send(bad)<0 && lastStatus==B_BAD_VALUE);
+	bad.completed=2;
+	assert(send(bad)<0 && lastStatus==B_NOT_ALLOWED);
+	assert(close(fd)==0);
+}
+#endif
+
 #ifdef N150_TEST_NO_POLICY
 void coldClients()
 {

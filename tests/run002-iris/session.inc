@@ -13,14 +13,15 @@ status_t vm_delete_area(team_id,area_id,bool) { assert(false); return -1; }
 
 namespace {
 namespace ctl {
-NativeRcsIrisSession sessions[2];
+// Reuse the production pair after an exact VFS return.
+NativeRcsIrisSession session;
 bool locked=false;
 unsigned unlockedWaits=0;
 struct DisplayGuard {
 	DisplayGuard() { assert(!locked); locked=true; }
 	~DisplayGuard() { assert(locked); locked=false; }
 };
-NativeRcsIrisPort<DisplayGuard> ports[2];
+NativeRcsIrisPort<DisplayGuard> port;
 unsigned completionTag=0;
 void (*worker)(void*)=nullptr;
 void* queued=nullptr;
@@ -73,7 +74,7 @@ template<class T> status_t run(uint32_t op,T& arg) {
 void openClient(uint32_t gen,RcsIrisProgram reference) {
 	serial=gen;
 	prevSignal=renderSignal=0;
-	active=&sessions[gen-20];
+	active=&session;
 	RcsIrisSessionOwner parent{&win::globals,19,gen,epoch,
 		{128,2,0,0,2,0,0,0x8086,0x46d4,0x1e50,0x8039,0x30000,{},{}},
 		{19200000,6,{0xfff,0xfff},true},reference,
@@ -81,6 +82,7 @@ void openClient(uint32_t gen,RcsIrisProgram reference) {
 		[](void*,uint64_t e,const Ticket& t,RcsIrisLease& l) {
 			assert(locked && !paused && e==epoch && t.generation==serial && t.cookie);
 			if (deny) return false;
+			assert(t.cookie>retired.cookie);
 			current=t;
 			l={&win::globals,win::gate,win::platform,win::quiet,win::screen,nullptr,0,profile,&owner};
 			return paused=true;
@@ -115,9 +117,8 @@ void openClient(uint32_t gen,RcsIrisProgram reference) {
 	bad.hardware.contextIsolation=false;
 	assert(!active->open(bad,win::desktop));
 	assert(active->open(parent,win::desktop) && !active->open(parent,win::desktop));
-	auto& port=ports[gen-20];
-	assert(!port.bind(active->provider()) && !port.reserve(nullptr));
-	api=port.reserve([](unsigned us){
+	if (!api) assert(!port.bind(active->provider()) && !port.reserve(nullptr));
+	const auto delay=[](unsigned us){
 		assert(paused && !locked && us && us<=50);
 		++unlockedWaits;
 		DisplayGuard available;
@@ -127,7 +128,9 @@ void openClient(uint32_t gen,RcsIrisProgram reference) {
 			win::complete(1,completionTag,current.sequence-1);
 			completionTag=0;
 		}
-	});
+	};
+	if (!api) api=port.reserve(delay);
+	else assert(port.reserved(api) && !port.reserve(delay));
 	assert(api && !api->ready(api->cookie,serial) && api->clockNs(api->cookie)==-1);
 	{
 		DisplayGuard guard;
@@ -306,7 +309,6 @@ void issue(const Job& j,unsigned tag,bool traced=false) {
 	Pair sync[]={{fence.id,2},{prevSignal,1}};
 	ExecBuffer exec{uintptr_t(bos),j.count,0,j.bytes,0,0,compact?2u:1u,uintptr_t(sync),
 		0xc1800u+j.slot,ctx.id,0};
-	auto& port=ports[serial-20];
 	assert(!port.scheduled());
 	if (!j.slot) {
 		const auto pid=fork();
@@ -399,7 +401,28 @@ void issue(const Job& j,unsigned tag,bool traced=false) {
 		assert(api->observe(api->cookie,wrong,0,done)==Event::Refused);
 	}
 	assert(run(Wait,wait)==B_OK && !win::held && !paused);
-	if (!j.slot) runWorker(); // file consumed the ticket first
+	if (!j.slot) {
+		// The file observed completion before the posted worker ran.
+		// Even a complete VFS release and scrub do not retire that DPC.
+		const auto child=fork();
+		assert(child>=0);
+		if (!child) {
+			assert(NativeRcsFile::release(fd)==B_OK && !fd && !active->retained());
+			assert(!paused && !cleaning && scrubbed==serial-19);
+			{
+				DisplayGuard guard;
+				assert(port.scheduled() && !port.unbindOwner(*active,epoch,serial));
+			}
+			runWorker();
+			DisplayGuard guard;
+			assert(!port.scheduled() && port.unbindOwner(*active,epoch,serial));
+			assert(port.reserved(api) && !api->allowClient(api->cookie,19,epoch,serial));
+			_exit(0);
+		}
+		int code=0;
+		assert(waitpid(child,&code,0)==child && WIFEXITED(code) && !WEXITSTATUS(code));
+		runWorker();
+	}
 	assert(!port.scheduled() && active->service()==Event::Refused);
 	assert(api->observe(api->cookie,current,0,done)==Event::Refused);
 	n150_gl::RcsReceipt receipt{};
@@ -427,11 +450,20 @@ void closeClient(unsigned jobs) {
 	refuseScrub=true;
 	assert(!owner.releaseGeneration(epoch,current)); // no peer loan after ack
 	assert(NativeRcsFile::release(fd)==B_BUSY && fd && !paused && active->retained());
+	{
+		DisplayGuard guard;
+		assert(!port.unbindOwner(*active,epoch,serial));
+	}
 	refuseScrub=false;
 	assert(NativeRcsFile::release(fd)==B_OK && !fd && !active->retained());
 	assert(scrubbed==serial-19 && !paused && !cleaning);
 	assert(!api->ready(api->cookie,serial) && !api->releaseCompleted(api->cookie,current));
 	for (auto a:areas) assert(!a);
+	DisplayGuard guard;
+	assert(!port.unbindOwner(*active,epoch+1,serial));
+	assert(!port.unbindOwner(*active,epoch,serial+1));
+	assert(port.unbindOwner(*active,epoch,serial) && !active->provider() && port.reserved(api));
+	assert(!api->allowClient(api->cookie,19,epoch,serial));
 }
 }
 }

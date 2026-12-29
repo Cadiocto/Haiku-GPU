@@ -534,7 +534,8 @@ then restored, the 512 entries compared, and the borrowed page ledger
 returned before any private output reaches the client. An uncertain
 operation retains the owner. The outer caller must close the grant after
 the last poll. The host test uses RAM for registers, the grant and CSB.
-There is still no production registration or executable shader reference.
+NativeIrisControl.h identifies the exact program from the Mesa CPU capture.
+Running it on RCS0 still requires independent hardware qualification.
 
 ## Iris completion while the file is idle
 
@@ -544,7 +545,10 @@ the v7 layout. Registration of the port does not authorize hardware access.
 
 1. Before ensureOwner seals the display arena, startDesktop looks up the
    optional kernel module generic/n150_offscreen_review/iris_authority/v1.
-   Absence preserves the existing footprint. A malformed contract fails
+   In the Live profile the service first seals the board registration for
+   this publisher. If lookup returns B_ENTRY_NOT_FOUND with a null table,
+   it tries generic/n150_platform_46d4_contract/iris_authority/v1.
+   Absence of both preserves the existing footprint. A malformed contract fails
    startup. The independent authority must certify the complete 65536-byte
    instruction allocation, including padding. The service copies it once
    and checks the boot RCS grant. No file supplies code or grant callbacks.
@@ -577,13 +581,30 @@ the v7 layout. Registration of the port does not authorize hardware access.
    prior park proof and ticket counter. An uncertain callback, failed
    retirement or incomplete scrub prevents reuse.
 
+A reserved Iris or media service excludes the corresponding fixed peer
+even before the first delegated file opens. A well-formed fixed test on an
+active, unpaused desktop returns the exact N150_FRAME_NOT_STARTED echo.
+The app_server reports a failed qualification and retains its BCS file.
+No peer turn, GGTT grant, command submission or completion was attempted.
+A malformed packet, stale counter, paused engine or owner loss still
+invalidates the requesting stream.
+
 Run N150_TEST_ENGINES=1 N150_TEST_IRIS=1 bash tests/run002-tl18/check.sh
 for the host service, display publisher and file driver. The fixture
-supplies a RAM-only authority and a non-executable sentinel. GGTT claim
-is deliberately refused before any RCS store. The production authority,
-a qualified shader and native RCS0 execution remain outstanding. The
-two initial slots with subsequent full-state compute do not support
-general draws or the short batches requiring retained physical state.
+supplies a RAM-only authority and a copy of the control program. GGTT claim
+is deliberately refused before any RCS store. This authority can approve
+each new serial. The board's NativeIrisIssuer can delegate only one file.
+Even a successful first open cannot cover the second EGL cycle required by
+iris-client --compute-iris. A new owner decision and fresh measurements
+are still needed after the first file returns. Live telemetry alone cannot
+supply stageIris, sample and delegate. The control workload below covers
+specific compute commands. General draws and texture workloads remain
+outside this profile.
+
+The check-file.sh fixture reuses one session and port for both generations.
+A late worker prevents detaching the first binding even when the file has
+observed completion and finished its scrub. A new binding requires the
+worker to retire and the exact previous epoch and serial to match.
 
 Reference at RenkuOS revision 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
 includes headers/os/drivers/dpc.h (blob 549622b45f6c5cd75abefa896990254658953584)

@@ -104,9 +104,38 @@ static void testPeerFrames(unsigned i)
 	int status=0;
 	assert(waitpid(pid,&status,0)==pid && WIFEXITED(status) && WEXITSTATUS(status)==0);
 }
+#if defined(N150_TEST_IRIS_OWNER) || defined(N150_TEST_MEDIA_OWNER)
+static void testReservedPeer(unsigned op)
+{
+	const auto pid=fork();
+	assert(pid>=0);
+	if (!pid) {
+		extern void reservedClient(unsigned);
+		reservedClient(op);
+		assert(!sOwner->paused() && !sQuarantined && sOwner->active(sEpoch));
+#ifdef N150_TEST_IRIS_OWNER
+		assert(sIris.policyHeld && !sPeerSession.renderTried() && !irisClaims
+			&& !sIris.serial && !sIris.peer.retained() && !pendingDpc);
+#endif
+#ifdef N150_TEST_MEDIA_OWNER
+		assert(sMedia.module && !sPeerSession.videoTried() && !mediaClaims
+			&& !sMedia.claimed && !sMedia.spent && !sMedia.uncertain);
+#endif
+		_exit(0);
+	}
+	int status=0;
+	assert(waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status));
+	printf("PASS private reservation op=%u denied without peer access, BCS file and sequence retained, GPU=NOT_RUN\n",op);
+}
+#endif
 void testDesktopPeers()
 {
+#ifdef N150_TEST_IRIS_OWNER
+	testReservedPeer(N150_FRAME_RCS_DRAW);
+#endif
 #ifdef N150_TEST_MEDIA_OWNER
+	testReservedPeer(N150_FRAME_VCS_IDR);
+	testReservedPeer(N150_FRAME_VCS_IP);
 	forkMediaPeer();
 #endif
 #ifdef N150_TEST_NO_POLICY

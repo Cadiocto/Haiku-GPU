@@ -161,7 +161,7 @@ CHECK
         if [[ -n ${N150_TILE_OWNER_REFERENCE:-} && $bits == 8 && $kind != split ]]; then
             failures=(1 2 5 6)
             if [[ $codec == av1 ]]; then
-                failures+=(3 4 7)
+                failures+=(3 4 7 8 9 10)
                 N150_TILE_SKIP_CDF=1 ./program source.mkv "$codec" "$bits" >no-update.log
                 grep -F 'PASS disabled CDF writer unmapped' no-update.log
             fi

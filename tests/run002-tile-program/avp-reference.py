@@ -99,7 +99,15 @@ for field in store.findall('field'):
         header |= int(field.get('default', int(active))) << shift
 buf = g12.find("instruction[@name='AVP_PIPE_BUF_ADDR_STATE']")
 mode = g12.find("instruction[@name='AVP_PIPE_MODE_SELECT']")
-assert mode.find("field[@name='Pic Status/Error Report Enable']").get('bits') == '3:3'
+enable = mode.find("field[@name='Pic Status/Error Report Enable']")
+identifier = mode.find("field[@name='Pic Status/Error Report ID']")
+assert (enable.get('dword'), enable.get('bits')) == ('1', '3:3')
+assert (identifier.get('dword'), identifier.get('bits')) == ('3', '31:0')
+report = int(buf.find("field[@name='Decoded Frame Status Error Buffer Address']").get('dword'))
+stream = int(buf.find("field[@name='Decoded Block Data Streamout Buffer Address']").get('dword'))
+assert (report, stream) == (176, 179)
+assert re.search(r'case frameStatusErrBuf:\s*case dbdStreamoutBuf:\s*bufferSize = 1;', i['g12cmd'])
+assert 'm_bufferSize = bufferSize * MHW_CACHELINE_SIZE;' in i['g12cmd']
 first = int(buf.find("field[@name='CDF Tables Initialization Buffer Address']").get('dword'))
 last = int(buf.find("field[@name='CDF Tables Backward Adaptation Buffer Address - Attributes']").get('dword'))
 constants = dict(vd0=value(i['g12mm'], 'M_MMIO_MEDIA_LOW_OFFSET'),
@@ -107,7 +115,7 @@ constants = dict(vd0=value(i['g12mm'], 'M_MMIO_MEDIA_LOW_OFFSET'),
                  cabac=value(i['g12mm'], 'HCP_CABAC_STATUS_REG_OFFSET_INIT_G12'),
                  decode=value(i['g12mm'], 'HCP_DEC_STATUS_REG_OFFSET_INIT_G12'),
                  tableSize=value(i['g12bh'], 'm_cdfMaxNumBytes'),
-                 store=header, first=first, last=last)
+                 store=header, first=first, last=last, report=report, stream=stream)
 Path('avp-values.inc').write_text(''.join(f'constexpr unsigned {k}={v};\n' for k,v in constants.items()))
 
 # Independently recover the number of ordered words per probability
@@ -146,4 +154,5 @@ Path('avp-mesa.inc').write_text(m['table'] + '\n' + lines(m['anv'],1121,1172)
                                   + lines(m['isl'],109,266))
 Path('avp-mode.inc').write_text(lines(i['g12cmd'],545,553))
 Path('avp-address.inc').write_text(lines(i['g12cmd'],727,758))
+Path('avp-report.inc').write_text(lines(i['g12cmd'],1404,1436))
 print('PASS AVP pins Intel=9 Mesa=6 Gen12_ReadAvpStatus=stub common=register_store mask=unconfirmed')

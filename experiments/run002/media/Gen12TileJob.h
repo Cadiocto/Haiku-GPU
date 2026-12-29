@@ -66,6 +66,9 @@ struct Gen12TileJob {
 			|| p.indirectWords!=(av1 ? 6u:29u) || resources.words!=(av1 ? 188u:121u)
 			|| (av1 ? (!tiles || tiles>maxTiles || p.tiles.used!=tiles*9 || disablePrefetch
 				|| (pic.segmentCount!=1 && pic.segmentCount!=8) || filter.used!=15
+				// Single-pipe AV1, no picture error report (DW1 bit 3),
+				// no report ID (DW3). mode[0] is the preceding MFX_WAIT.
+				|| p.mode[1]!=0x71800004 || p.mode[2]!=(2u<<5) || p.mode[4]
 				|| projection.words[0]!=0x7192000d)
 				: (pic.pictureWords!=12 || p.tiles.used!=3 || pic.segmentCount
 					|| (filter.used!=8 && filter.used!=64)))) return 0;

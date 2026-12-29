@@ -129,13 +129,27 @@ static void fields(const R& plan,const Gen12TilePackets& p,bool write)
 		struct Mode { unsigned MultiEngineMode,PipeWorkMode,bTileBasedReplayMode,ucPhaseIndicator; };
 		Mode m{},*paramsG12=&m;
 #include "avp-mode.inc"
-		assert(!memcmp(p.mode+1,&cmd,sizeof(cmd)) && !cmd.DW1.PicStatusErrorReportEnable);
+		assert(!memcmp(p.mode+1,&cmd,sizeof(cmd)) && !cmd.DW1.PicStatusErrorReportEnable
+			&& !cmd.DW3.PicStatusErrorReportId);
+		cmd.DW1.PicStatusErrorReportEnable=1;
+		cmd.DW3.PicStatusErrorReportId=0xfedcba98;
+		assert(cmd.DW1.Value==(p.mode[2]|8u) && cmd.DW3.Value==0xfedcba98);
 	}
 	G::AVP_PIPE_BUF_ADDR_STATE_CMD cmd;
 	struct Resource { uint32_t va; bool write; };
 	Resource in{plan.spans[plan.entropy].va,false},out{plan.spans[plan.entropy+1].va,true};
-	struct Params { Resource* m_cdfTableInitializationBuffer; Resource* m_cdfTableBwdAdaptationBuffer; };
-	Params storage{&in,write ? &out:nullptr},*params=&storage;
+	assert(plan.count>=2);
+	const auto& report=plan.spans[plan.count-2];
+	const auto& stream=plan.spans[plan.count-1];
+	assert(report.id==L::Output && stream.id==L::Output && report.write && stream.write
+		&& report.bytes==R::page && stream.bytes==R::page && report.va!=stream.va
+		&& report.offset+report.bytes<=stream.offset);
+	Resource status{report.va,true},blocks{stream.va,true};
+	struct Params {
+		Resource *m_cdfTableInitializationBuffer,*m_cdfTableBwdAdaptationBuffer;
+		Resource *m_decodedFrameStatusErrorBuffer,*m_decodedBlockDataStreamoutBuffer;
+	};
+	Params storage{&in,write ? &out:nullptr,&status,&blocks},*params=&storage;
 	struct Request {
 		Resource* presResource;
 		unsigned dwOffset;
@@ -147,12 +161,13 @@ static void fields(const R& plan,const Gen12TilePackets& p,bool write)
 	const Settings m_cacheabilitySettings[]={{{uc>>1}}};
 	enum { MOS_CODEC_RESOURCE_USAGE_SURFACE_UNCACHED };
 	const int m_osInterface=0,cmdBuffer=0;
-	unsigned calls=0;
+	unsigned first=plan.entropy,calls=0;
 	const auto AddResourceToCmd=[&](int,int,Request* rq) {
 		assert(!rq->dwOffset && rq->presResource->write==rq->bIsWritable);
 		assert(reinterpret_cast<unsigned char*>(rq->pdwCmd)
 			==reinterpret_cast<unsigned char*>(&cmd)+4*rq->dwLocationInCmd);
-		const auto& span=plan.spans[plan.entropy+calls++];
+		assert(first+calls<plan.count);
+		const auto& span=plan.spans[first+calls++];
 		assert(span.va==rq->presResource->va && span.write==rq->bIsWritable);
 		rq->pdwCmd[0]=rq->presResource->va;
 		return 0;
@@ -163,6 +178,12 @@ static void fields(const R& plan,const Gen12TilePackets& p,bool write)
 	const auto* expected=reinterpret_cast<unsigned char*>(&cmd)+4*ref::first;
 	assert(!memcmp(plan.pipe+ref::first,expected,4*(1+ref::last-ref::first)));
 	assert(plan.segments==plan.entropy+calls+1);
+	first=plan.count-2;
+	calls=0;
+#include "avp-report.inc"
+	assert(calls==2);
+	const auto* bytes=reinterpret_cast<unsigned char*>(&cmd)+4*ref::report;
+	assert(!memcmp(plan.pipe+ref::report,bytes,4*(ref::stream+3-ref::report)));
 }
 static void resources()
 {
@@ -186,6 +207,7 @@ static void resources()
 		assert(plan.updateTile==(mode ? 1u:Av1Cdf::noUpdate));
 		fields(plan,p,mode==1);
 	}
+	puts("PASS AVP Intel/Mesa report=disabled ID=0 slots=176,179 payload=unknown VCS=NOT_RUN");
 	printf("PASS AVP Gen12 CDF addresses, permissions and MOCS encoded=%u ISL Gen12 iGPU, negative=3 VCS=NOT_RUN\n",
 		mesa::uncached(mesa::GEN12_INTEGRATED));
 }

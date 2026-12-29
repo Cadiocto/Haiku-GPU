@@ -186,6 +186,19 @@ private:
 		if (s[0]!=(before ? 0:number)) return false;
 		for (unsigned i=1;i<512;++i) if (s[i]) return false;
 		if (d.cdf) {
+			// immutable() rebuilt and pinned every span. The last two
+			// AVP mappings are the picture report and block streamout.
+			// No report was requested. Reject unexpected writes anywhere
+			// in its zeroed private page, including past the cache line.
+			// An unchanged page never establishes successful decoding.
+			if (d.plan.count<2 || d.plan.count>R::maxSpans) return false;
+			const auto& report=d.plan.spans[d.plan.count-2];
+			if (!report.write || report.id!=L::Output || report.bytes!=R::page
+				|| d.plan.pipe[176]!=report.va || d.plan.pipe[177]) return false;
+			auto* cpu=d.pool.object[L::Output].cpu+report.offset;
+			if (!before && !D::sync(cpu,R::page)) return false;
+			const volatile uint8_t* guard=cpu;
+			for (unsigned i=0;i<R::page;++i) if (guard[i]) return false;
 			if (!d.cdf->input() || !Gen12AvpTable::valid(*d.cdf->input())
 				|| memcmp(entropy(false),d.cdf->input(),sizeof(av))) return false;
 			if (before && d.plan.updateTile!=Av1Cdf::noUpdate)

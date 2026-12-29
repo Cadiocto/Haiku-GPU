@@ -33,6 +33,15 @@ static void completeJob()
 	}
 	if (referenceFile) writeOutput(d);
 	if (d.cdf) {
+		// Two identical nonzero model readings. Bit 16 would be
+		// ignored by both HCP fields. AVP grants it no interpretation.
+		if (faultMode==10)
+			model.status()[0x104/4]=model.status()[0x108/4]=1u<<16;
+		if (faultMode==8 || faultMode==9) {
+			const auto& report=r.spans[r.count-2];
+			assert(report.id==L::Output && report.va==r.pipe[176] && report.write);
+			areas[L::Output].cpu[report.offset+(faultMode==8 ? 63:R::page-1)]=0x80;
+		}
 		const auto tile=d.cdf->updateTile();
 		if (tile!=Av1Cdf::noUpdate && faultMode!=3) {
 			auto after=*d.cdf->input();
@@ -162,6 +171,16 @@ static void run(Queue& j,const DecodeTicket& t)
 		assert(!j.verify(t,serial));
 		*ptr^=1;
 	}
+	if (av1) {
+		const auto& report=d.plan.spans[d.plan.count-2];
+		auto* guard=areas[L::Output].cpu+report.offset;
+		for (unsigned i:{0u,63u,64u,R::page-1}) {
+			guard[i]^=1;
+			assert(!j.verify(t,serial));
+			guard[i]^=1;
+		}
+		assert(j.verify(t,serial));
+	}
 	if (av1 && skipFirst && t.sequence==1) {
 		assert(d.plan.updateTile==Av1Cdf::noUpdate && !j.entropy(true));
 		assert(!d.plan.pipe[30] && !d.plan.pipe[31] && !d.plan.pipe[32]);
@@ -192,8 +211,10 @@ static void run(Queue& j,const DecodeTicket& t)
 	resultRoot+=4096;
 	assert(!j.matches(receipt));
 	resultRoot-=4096;
-	receipt.avpErrors=1;
-	assert(!j.matches(receipt));
+	for (unsigned bit=0;bit<32;++bit) {
+		receipt.avpErrors=1u<<bit;
+		assert(!j.matches(receipt));
+	}
 	if (t.sequence>1) {
 		assert(completedSerial==serial-1);
 		if (d.cdf) {
@@ -322,6 +343,15 @@ static void bounds(D& d,const renku_vld_request& request,bool av1,bool ten)
 	auto test=[&](unsigned n,bool verify){
 		return Job::image(p,r,projection,frame.sequence,false,big,n,verify);
 	};
+	if (av1) {
+		big[0]=0xdeadbeef;
+		p.mode[2]|=1u<<3;
+		assert(!test(capacity,false) && big[0]==0xdeadbeef);
+		p.mode[2]&=~(1u<<3);
+		p.mode[4]=1;
+		assert(!test(capacity,false) && big[0]==0xdeadbeef);
+		p.mode[4]=0;
+	}
 	assert(!test(size-1,false) && !test(capacity+1,false));
 	assert(test(capacity,false)==size && big[size-1]==0x05000000 && !big[size]);
 	assert(test(capacity,true)==size);
