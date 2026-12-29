@@ -384,7 +384,8 @@ jobs:
             ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-vcs-owner/check.sh | tee out/VCS-host-tests.log
             ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-rcs-owner/check.sh | tee out/RCS-host-tests.log
             bash tests/run002-iris/check-file.sh | tee out/GEM-host-tests.log
-            N150_TEST_ENGINES=1 N150_OS_PARTS="$PWD/os" bash tests/run002-tl18/check.sh 2>&1 | tee out/FRAME-host-tests.log
+            N150_TEST_IRIS=empty N150_TEST_ENGINES=1 N150_OS_PARTS="$PWD/os" bash tests/run002-tl18/check.sh 2>&1 | tee out/FRAME-host-tests.log
+            N150_TEST_IRIS=1 N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh 2>&1 | tee out/IRIS-POOL-host-tests.log
             ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-tl18-desktop/check-run.sh os 2>&1 | tee out/DESKTOP-RUN-host-tests.log
           fi
           N150_CHECK_DESKTOP="$TL18_PROFILE" python3 -B tests/run002-tl17/live-inputs.py os 2>&1 | tee out/JOINED-staging-tests.log
@@ -494,7 +495,7 @@ jobs:
               printf 'BCS0_SOURCE_STAGE=PASS\nBCS0_IMAGE_STAGE=PASS\n'
               printf 'MEDIAKIT=FFMPEG6_CPU\nMEDIAPLAYER=INCLUDED\nVCS=NOT_RUN\n'
               if [[ "$TL18_PROFILE" == 1 ]]; then
-                printf 'APP_SERVER=TL18_FRAME_CLIENT\nKERNEL_RENDER_SERVICE=V5_DESKTOP\nRCS=FIXED_SCENE_MANUAL_ONLY\nBUFFERLAB=EXCLUDED\n'
+                printf 'APP_SERVER=TL18_FRAME_CLIENT\nKERNEL_RENDER_SERVICE=V6_DESKTOP\nRCS=FIXED_SCENE_MANUAL_ONLY\nBUFFERLAB=EXCLUDED\n'
               else
                 printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\nKERNEL_RENDER_SERVICE=V3_BOOT_EXCLUSIVE\nRCS=EXCLUDED\nBUFFERLAB=EXCLUDED\n'
               fi
@@ -789,8 +790,8 @@ jobs:
               printf 'BCS0_SOURCE_STAGING=PASS\nNATIVE_BCS0_BUILD=PASS\n'
               printf 'NATIVE_OUTPUT_RC2=PASS\nSTATIC_HPKG=PASS\nEFI_ESP=PASS\n'
               if [[ "$TL18_PROFILE" == 1 ]]; then
-                printf 'APP_SERVER=TL18_FRAME_CLIENT\nDESKTOP_GPU=NOT_RUN\nKERNEL_RENDER_SERVICE=V5_DESKTOP\n'
-                printf 'DESKTOP_RUN=MANUAL_ONLY\n'
+                printf 'APP_SERVER=TL18_FRAME_CLIENT\nDESKTOP_GPU=NOT_RUN\nKERNEL_RENDER_SERVICE=V6_DESKTOP\n'
+                printf 'DESKTOP_RUN=MANUAL_ON_TARGET\n'
                 cat out/package-static/DESKTOP-RUN.sha256
               else
                 printf 'APP_SERVER=TL17_QUEUE_CPU_FALLBACK\nDESKTOP_GPU=NOT_RUN\nKERNEL_RENDER_SERVICE=V3_BOOT_EXCLUSIVE\n'
@@ -798,6 +799,9 @@ jobs:
               printf 'MEDIAKIT=FFMPEG6_CPU\nMEDIAPLAYER=INCLUDED\nVCS=NOT_RUN\nRCS=NOT_RUN\nM2_TEXT=v3\n'
               printf 'PRIVATE_VA_ISO=PASS\nVCS_EXECUTION=NOT_RUN\n'
               if [[ "$TL18_PROFILE" == 1 ]]; then
+                grep -Fq 'TL18_VIEW_CHECK w=400 h=256 commands=16 samples=17 rgb_pixels=1740800 bad_rgb=0' out/USER-QEMU-PROBES.txt
+                grep -Fq 'PASS adapter=softpipe cycles=2 contexts=4 frames=32 exact_pixels=35840' out/USER-QEMU-PROBES.txt
+                printf 'BVIEW_PIXELS=1740800\nBVIEW_SCANOUT=UNMEASURED\nSOFTPIPE_PIXELS=35840\n'
                 printf 'USER_QEMU=SECOND_DISPOSABLE_COPY\nSURFACE_CPU=PASS\nAREA_IPC=PASS\nVA_LINK=PASS\nMESA_LOADER=PASS\nIRIS_HW=NOT_RUN\n'
               else
                 printf 'USER_QEMU=SECOND_DISPOSABLE_COPY\nSURFACE_CPU=PASS\nAREA_IPC=PASS\nVA_LINK=PASS\nIRIS=UNSUPPORTED\n'
