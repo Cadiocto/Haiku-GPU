@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · VAImage в видеотекстуры и программное восстановление AV1
+
+Первый запуск FFmpeg 7 вернул 127, причину подтвердить не удалось. На 6.1.5 обнаружено отсутствие программного декодера AV1 при пропуске PTS. Изолированная сборка с libdav1d 1.5.1 и MOV, VA остаётся на av1. Команды в app_server/DIRECT-PLAYER-RU.md. Логи SHA256 для 6.1.5 243cd08725d7617983709d77a5f6562c919682fa6b657b4d81b80c941123ab9f, 7.1.6 9bc20356b2811dd2cc2e669ecc9b69f41db73d5c9200408f17806a664103fbe4, базовый FFmpeg 6 a93bcfbfbee3b4b8158250d827ed229da8c41971ce45c6bb359cf5594828cb95. Все три кода 0.
+
+[№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) на 09d01f80, попытка 1, выполняется. [Iris №10](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52525614225) на 52d3b7c9, попытка 1, отдельный контроль на CPU. RC2 и поворот сохранены. База [52d3b7c9](https://github.com/Cadiocto/Haiku-GPU/commit/52d3b7c94075ae4ffeb403780ba08ab71b190def).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Сравнение управляющего compute в GL Core и ES
 
 В research/tl18-iris изменены probe.c, capture.sh, snapshot.c, layout.py и README. Локально gcc -O2 -Wall -Werror с заголовками Mesa 236dab66, VERIFY_SW=1 c N150_CORE=1 и без него, bash -n capture.sh, check.py на №9, коды 0. Запрашивается только отдельная CPU-сборка Iris.

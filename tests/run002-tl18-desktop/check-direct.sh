@@ -7,6 +7,33 @@ here=$(cd "$tests/../../experiments/run002/media" && pwd)
 host=$(realpath -e "${1:?TL18 kit/reference/host}")
 source_root=
 if [[ -n ${2:-} ]]; then source_root=$(realpath -e "$2"); fi
+sdk=$host/ff-sdk
+version=7
+private=
+va=$host/libva
+libs=(-l:libavformat.so.61 -l:libavcodec.so.61 -l:libavutil.so.59 -ldl)
+va_lib=(-l:libva.so.2)
+if [[ -n ${N150_DIRECT_FFMPEG6:-} ]]; then
+    # Private host build with PIC archives, MOV for fractional PTS, and
+    # the same VA and codec patches as the native worker.
+    private=$(realpath -e "$N150_DIRECT_FFMPEG6")
+    sdk=$private/build
+    version=6.1.5
+    va=$(realpath -e "${N150_DIRECT_VA:?pass staged libva 2.22.0}")
+    grep -Eq '^#define LIBAVCODEC_VERSION_MAJOR[[:space:]]+60$' "$sdk/libavcodec/version_major.h"
+    grep -Fxq '6.1.5' "$sdk/RELEASE"
+    grep -Fxq '#define CONFIG_MOV_DEMUXER 1' "$sdk/config_components.h"
+    grep -Fxq '#define HAVE_VAAPI_RENKU 1' "$sdk/config.h"
+    if ! grep -Fxq '#define CONFIG_LIBDAV1D_DECODER 1' "$sdk/config_components.h"; then
+        echo "CPU AV1 recovery requires --enable-libdav1d --enable-decoder=libdav1d" >&2
+        exit 1
+    fi
+    dav1d=$(PKG_CONFIG_PATH="$private:${PKG_CONFIG_PATH:-}" pkg-config --libs dav1d)
+    read -r -a davlibs <<<"$dav1d"
+    va_lib=("$private/libva.so.2" -Wl,-rpath,"$private" -Wl,--exclude-libs,libavcodec.a:libavformat.a:libavutil.a)
+    libs=("$sdk"/{libavformat/libavformat,libavcodec/libavcodec,libavutil/libavutil}.a
+          "${va_lib[@]}" "${davlibs[@]}" -ldl -lm -pthread)
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
@@ -27,7 +54,7 @@ python3 -B "$here/../boot/media/stage-direct-video.py" os
 if python3 -B "$here/../boot/media/stage-direct-video.py" os 2> repeat.log; then exit 1; fi
 grep -q 'unexpected staged blob' repeat.log
 src=os/src/add-ons/media/plugins/ffmpeg
-bash "$tests/../run002-stream/check-reply.sh" "$host" "$src"
+N150_DIRECT_FFMPEG6="$private" bash "$tests/../run002-stream/check-reply.sh" "$host" "$src"
 player=os/src/apps/mediaplayer/media_node_framework/video
 python3 - "$src" "$tests/../run002_va_streams.cpp" "$player" <<'PY'
 from pathlib import Path
@@ -98,9 +125,8 @@ Path('colors.inc').write_text('constexpr auto B_MEDIA_ENCODED_VIDEO=AVCodecDecod
 PY
 flags=(-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti -O2
     -fsanitize=undefined -fno-sanitize-recover=all -I. -I"$tests/.."
-    -isystem "$host/ff-sdk" -isystem "$host/libva" -isystem "$host/khronos")
+    -isystem "$sdk" -isystem "$va" -isystem "$host/khronos")
 if [[ ${N150_GL_ASAN:-0} == 1 ]]; then flags+=(-fsanitize=address -fno-omit-frame-pointer); fi
-libs=(-l:libavformat.so.61 -l:libavcodec.so.61 -l:libavutil.so.59 -ldl)
 "${CXX:-g++}" "${flags[@]}" -fPIC -shared -Wno-unused-parameter -I"$tests" -I"$src" \
     -DN150_TEST_STREAM_PROGRAM="\"$work/worker\"" "$tests/direct-plugin.cpp" "${libs[@]}" -o plugin.so
 for executable in player unexported; do
@@ -115,7 +141,8 @@ flags+=(-idirafter "$tests/../run002-mock" -I"$here/../app_server" -I"$here/../r
 "${CXX:-g++}" "${flags[@]}" -no-pie "$tests/direct-worker.cpp" \
     "$here/../app_server/"{N150TiledRenderer,N150ScreenDamage}.cpp \
     -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create ./renku_iHD_drv_video.so \
-    "${libs[@]}" -l:libva.so.2 -o worker
+    "${libs[@]}" "${va_lib[@]}" -o worker
+if [[ ${N150_TEST_VA_TRANSFER:-0} == 1 ]]; then ./worker --transfer-faults; fi
 # Known unsupported High 10 must select software before launching VA.
 # Run with no player export and no worker settings. Compare all planes.
 ffmpeg -v error -xerror -nostdin -y -filter_threads 1 -f lavfi -i testsrc2=size=128x80:rate=30 \
@@ -124,13 +151,22 @@ ffmpeg -v error -xerror -nostdin -y -threads 1 -i cpu-high10.mkv -pix_fmt yuv420
     -threads 1 -f rawvideo cpu-ref.yuv
 ./unexported --cpu cpu-high10.mkv cpu-ref.yuv 2>cpu.log
 [[ $(grep -c '^N150_MEDIAKIT source=cpu reason=unsupported-format codec=h264$' cpu.log) == 2 ]]
+run_player() {
+    ./player "$1" "$codec" "$bits"
+    if [[ ${N150_TEST_VA_TRANSFER:-0} == 1 ]]; then
+        touch transfer
+        ./player "$1" "$codec" "$bits"
+        rm transfer
+    fi
+}
 run002_consume_clip() {
     if [[ $codec == h264 ]]; then UNEXPORTED=1 ./unexported clip.mkv "$codec" "$bits"; fi
-    ./player clip.mkv "$codec" "$bits"
+    run_player clip.mkv
     if [[ $bits == 8 ]]; then
         ffmpeg -v error -xerror -nostdin -y -i clip.mkv -c:v copy -video_track_timescale 90000 \
             -bsf:v 'setts=pts=round(PTS*30/1000)*3003:dts=round(DTS*30/1000)*3003:duration=3003:time_base=1/90000' timed.mp4
-        N150_FRACTIONAL=1 ./player timed.mp4 "$codec" "$bits"
+        N150_FRACTIONAL=1 run_player timed.mp4
     fi
 }
 source "$here/generate-clips.sh"
+echo "PASS direct 7 profiles, transfer=${N150_TEST_VA_TRANSFER:-0}, FFmpeg=$version, VCS=NOT_RUN"

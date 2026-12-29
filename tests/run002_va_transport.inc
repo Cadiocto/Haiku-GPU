@@ -12,7 +12,7 @@ struct TransportDriver {
 	VADriverVTable va{};
 	renku_va_transport state{};
 	bool ten,pending=false,context=false;
-	unsigned epoch=11,sequence=0;
+	unsigned epoch=11,sequence=0,lastRead=0;
 	unsigned allocated=0,freed=0,issued=0,reads=0,waits=0,reuse=0,sliceBytes=0;
 	uint32_t profile;
 	void (*inspect)(const renku_vld_request&)=nullptr;
@@ -115,7 +115,7 @@ struct TransportDriver {
 			case RENKU_VLD_READ: {
 				auto& s=surface(in.target);
 				assert(context && !pending && s.tag==in.sequence && s.visible==s.tag && s.read!=s.tag);
-				s.read=s.tag;
+				lastRead=s.read=s.tag;
 				auto* pixels=reinterpret_cast<uint8_t*>(in.address);
 				assert(in.bytes==w*h*3/2*(ten ? 2 : 1));
 				for (unsigned i=0;i<w*h*3/2;++i) {

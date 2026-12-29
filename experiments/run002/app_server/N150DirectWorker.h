@@ -2,6 +2,7 @@
 #pragma once
 #include "N150DirectProtocol.h"
 #include "N150DirectDisplay.h"
+#include "N150VaTransfer.h"
 #include "Run002StreamWorker.h"
 
 namespace n150_direct {
@@ -68,6 +69,10 @@ public:
 	}
 	bool retired(const AVFrame& frame) { return held && source.retired(frame); }
 private:
+	// Imported pairs belong to the display owner. A transfer worker has
+	// its own VAImage and producer textures to release before the pool.
+	static bool finish(n150_gl::VaTransfer& view) { return view.close(); }
+	template<class Source> static bool finish(Source&) { return true; }
 	int start(const Request& q,Pipe& pipe)
 	{
 		Track defaults{};
@@ -104,7 +109,7 @@ private:
 				if (held && (!display.cancel(source) || !decoder.retireSurface(*this)))
 					return AVERROR(EIO);
 				held=false;
-				return display.close() && decoder.closeSurfaces() ? 0:AVERROR(EIO);
+				return finish(source) && display.close() && decoder.closeSurfaces() ? 0:AVERROR(EIO);
 			case Receive: {
 				const auto rc=decoder.receiveSurface(*this);
 				if (rc) return rc;
@@ -160,6 +165,20 @@ int run(int argc,char** argv,n150_gl::VideoSession& session,n150_gl::Exchange& d
 	if (argc!=2 || !argv || !argv[1] || strcmp(argv[1],"--direct")
 		|| !session.onProducer() || session.state()!=n150_gl::VideoState::Idle) return 1;
 	n150_gl::VideoImport<Planes> view(session,planes);
+	DirectDisplay<Owner> display(session,desktop,owner);
+	Receiver<decltype(view),decltype(display)> server(view,display);
+	return server.serve(STDIN_FILENO) ? 0:1;
+}
+
+// Select the transfer path at startup, never during an in-flight offer.
+// This worker accounts for both the VA read and the GL upload.
+template<class Owner>
+int runTransfer(int argc,char** argv,n150_gl::VideoSession& session,
+	n150_gl::Exchange& desktop,Owner& owner)
+{
+	if (argc!=2 || !argv || !argv[1] || strcmp(argv[1],"--direct")
+		|| !session.onProducer() || session.state()!=n150_gl::VideoState::Idle) return 1;
+	n150_gl::VaTransfer view(session);
 	DirectDisplay<Owner> display(session,desktop,owner);
 	Receiver<decltype(view),decltype(display)> server(view,display);
 	return server.serve(STDIN_FILENO) ? 0:1;

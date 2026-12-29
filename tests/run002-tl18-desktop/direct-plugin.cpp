@@ -32,7 +32,10 @@ static void softwareRecovery(const char* path)
 		assert(!avformat_open_input(&input,path,nullptr,nullptr));
 		assert(!avformat_find_stream_info(input,nullptr) && input->nb_streams==1);
 		auto* stream=input->streams[0];
-		const auto* sw=avcodec_find_decoder(stream->codecpar->codec_id);
+		// In the private 6.1.5 build, "av1" only supports hardware.
+		// Select the CPU decoder explicitly for this comparison alone.
+		const auto* sw=stream->codecpar->codec_id==AV_CODEC_ID_AV1
+			? avcodec_find_decoder_by_name("libdav1d"):avcodec_find_decoder(stream->codecpar->codec_id);
 		auto* codec=avcodec_alloc_context3(sw);
 		assert(sw && codec && !avcodec_parameters_to_context(codec,stream->codecpar));
 		codec->pkt_timebase={1,1000000};

@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Private Linux build. No device, installed library or player is used.
+# Private Linux VA and FFmpeg build. No device or installed player is used.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 ff=$(cd "${1:?pass FFmpeg n6.1.5 checkout}" && pwd)
@@ -23,6 +23,16 @@ elif [[ $# != 2 ]]; then
 	echo "Expected FFmpeg checkout, staged libva and optionally RenkuOS checkout" >&2
 	exit 2
 fi
+pcdirs=$work
+if [[ -n ${N150_DIRECT_HOST:-} ]]; then
+	# Separate opt-in Linux harness. Its plugin needs PIC, MOV supports
+	# the 90 kHz time base and dav1d supplies the software AV1 reference.
+	if [[ -z $os ]]; then echo "Direct tests require the RenkuOS checkout" >&2; exit 2; fi
+	direct=$(realpath -e "$N150_DIRECT_HOST")
+	pcdirs=$work:$(pkg-config --print-errors --variable=pcfiledir dav1d)
+	extra+=(--enable-pic --extra-cflags=-fPIC --enable-demuxer=mov
+		--enable-libdav1d --enable-decoder=libdav1d)
+fi
 cd "$work"
 "${CC:-cc}" -shared -fPIC -O2 -DHAVE_SECURE_GETENV -include "$va/config.h" \
 	-I"$va" -I"$va/va" "$va"/{va.c,va_compat.c,va_str.c,va_trace.c,va_renku.c} \
@@ -43,7 +53,7 @@ if [[ -n $os ]]; then
 	git apply --whitespace=error-all "$here/ffmpeg-native/av1-minimal.patch" \
 		"$here/ffmpeg-native/renku-vaapi.patch"
 fi
-PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$work" ./configure --disable-everything --disable-x86asm \
+PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$pcdirs" ./configure --disable-everything --disable-x86asm \
 	--disable-programs --disable-autodetect --disable-debug --disable-doc \
 	--disable-network --enable-vaapi "${extra[@]}" >configure.log || { tail -30 configure.log; exit 1; }
 grep -Fx '#define CONFIG_VAAPI 1' config.h
@@ -55,6 +65,11 @@ make -s -j"${JOBS:-2}" "${targets[@]}" >build.log || { tail -30 build.log; exit 
 LD_LIBRARY_PATH="$work" "$work/test"
 if [[ -n $os ]]; then
 	grep -Fx '#define HAVE_VAAPI_RENKU 1' config.h
+	if [[ -n ${N150_DIRECT_HOST:-} ]]; then
+		N150_DIRECT_FFMPEG6="$work" N150_DIRECT_VA="$va" N150_TEST_VA_TRANSFER=1 \
+			bash "$here/../../../tests/run002-tl18-desktop/check-direct.sh" "$direct" "$os"
+		exit 0
+	fi
 	bash "$here/test-va-streams.sh" "$os" "$va" "$work"
 	# The TL18 component run uses the same pinned private 6.1.5 build
 	# for both processes. Keep the system FFmpeg command as encoder only.

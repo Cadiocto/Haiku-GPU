@@ -8,9 +8,11 @@
 #include "N150DirectWorker.h"
 
 namespace n150_gl {
+#include "transfer.inc"
 struct Screen {
 	Context& c;
 	Pattern& pattern;
+	bool transfer=false;
 	int angle=0;
 	bool snapshot(n150_direct::Scene& scene,n150_ipc::Tag tag) {
 		scene.desktop=c.publish();
@@ -25,8 +27,11 @@ struct Screen {
 	bool read() { c.read(); return true; }
 	bool write() { c.write(); return true; }
 	bool receipt(const VideoSwap& submitted,VideoSwap& ack) {
-		assert(c.session.state()==VideoState::Sent && pattern.last);
-		verify(angle,{0,0,w,h},255,pattern.seq,pattern.driver.ten,false,true);
+		assert(c.session.state()==VideoState::Sent);
+		if (transfer) {
+			assert(!pattern.last && pattern.driver.lastRead);
+			verifyTransfer(angle,pattern.driver.lastRead);
+		} else verify(angle,{0,0,w,h},255,pattern.seq,pattern.driver.ten,false,true);
 		ack=submitted; // Simulated ACK for a pbuffer only.
 		return true;
 	}
@@ -40,7 +45,23 @@ static int child(int argc,char** argv)
 	TransportDriver driver(VAProfile(profile),ten);
 	Context c;
 	Pattern pattern(driver,true);
-	Screen owner{c,pattern};
+	const bool useRead=!access("transfer",F_OK);
+	Screen owner{c,pattern,useRead};
+	if (useRead) {
+		layouts(ten);
+		assert(n150_direct::runTransfer(1,argv,c.session,c.desk,owner)==1);
+		assert(!n150_direct::runTransfer(argc,argv,c.session,c.desk,owner));
+		const auto& t=c.session.traffic();
+		assert(!driver.context && driver.freed==driver.allocated && driver.reads==driver.waits
+			&& driver.reads==t.downloaded && !t.shared && !t.software
+			&& t.downloaded==t.released+t.canceled && t.downloadBytes==t.uploadBytes
+			&& t.uploadBytes==w*h*3/2*(ten?2:1)*t.downloaded && t.released==unsigned(count)
+			&& t.canceled==unsigned(count?16-count:1)
+			&& t.draws==t.swaps && t.swaps==t.acknowledged && checked==W*H*t.released);
+		printf("VA_TRANSFER frames=%u reads=%u checked=%llu bytes_each_way=%llu synthetic=1 simulated_ack=1 VCS=NOT_RUN\n",
+			count,driver.reads,(unsigned long long)checked,(unsigned long long)t.downloadBytes);
+		return 0;
+	}
 	assert(n150_direct::run(1,argv,c.session,c.desk,pattern,owner)==1);
 	assert(!n150_direct::run(argc,argv,c.session,c.desk,pattern,owner));
 	assert(!driver.context && driver.freed==driver.allocated && !driver.reads);
@@ -62,9 +83,13 @@ int main(int argc,char** argv)
 		assert(!n150_va_decode_stream_v1() && driver.reads==16);
 		return 0;
 	}
-	assert(argc==2 && !strcmp(argv[1],"--direct"));
 	assert(!getenv("RENKU_N150_PRIVATE_VA"));
 	assert(!setenv("LIBGL_ALWAYS_SOFTWARE","1",1) && !setenv("GALLIUM_DRIVER","llvmpipe",1));
+	if (argc==2 && !strcmp(argv[1],"--transfer-faults")) {
+		n150_gl::transferFaults();
+		return 0;
+	}
+	assert(argc==2 && !strcmp(argv[1],"--direct"));
 	return n150_gl::child(argc,argv);
 }
 extern "C" const char* __asan_default_options() { return "detect_leaks=0"; }
