@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Повтор проверки Iris в чистом Ubuntu
+
+База 3c4cc1329463831f1bfdb567c2f8a58a937ff648. [Проверка Iris №1](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52492125207) на cb5f90ae завершилась до сборки с кодом 77, на хосте есть /dev/dri. Артефактов нет. Проверку переносим в одноразовый контейнер Ubuntu без передачи устройств. Список зависимостей чистого контейнера дополнен средствами сборки. bash -n и проверка структуры YAML прошли.
+
+[№129](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099368) — [cf9be819](https://github.com/Cadiocto/Haiku-GPU/commit/cf9be8194485f1729eadd1e0e8f2604b631726d4), дерево 60a8ce94b2f3ffd6c86155a62397de8c996307d5. Профиль desktop session, нативная проверка в работе. [Окно №17](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099353) прошло. Исходная RC2, поворот и результаты BCS0 №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Владение контекстом EGL и изоляция программной проверки
 
 База cb5f90ae1c030c3d40afcc6425c06b699ca4d89b. tests/run002-iris/check.sh, 16 закреплённых файлов, test_private_mesa.py, test_guest_probes.py и tools/test.sh build прошли. Программные реализации проверили по 35840 пикселей, llvmpipe ещё 6144 слова, 12 новых отказов через context-loader.py. [Проверка Iris №1](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52492125207) на cb5f90ae завершилась до сборки с кодом 77, на хосте есть /dev/dri. Артефактов нет. Проверку переносим в одноразовый контейнер Ubuntu без передачи устройств.

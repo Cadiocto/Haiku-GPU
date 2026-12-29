@@ -9,8 +9,8 @@ cd "$1"
 test ! -e /dev/dri && test ! -L /dev/dri || exit 77
 sudo apt-get -o Acquire::Retries=3 update -qq
 sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-    pkg-config python3-venv ninja-build flex bison zlib1g-dev libexpat1-dev libzstd-dev \
-    libpciaccess-dev llvm-18-dev clang-18 libclang-18-dev libclang-cpp18-dev \
+    pkg-config python3-venv python3-dev libelf-dev file libunwind-dev ninja-build flex bison zlib1g-dev libexpat1-dev libzstd-dev \
+    libpciaccess-dev libx11-xcb-dev libxcb-dri3-dev libxcb-present-dev libxcb-sync-dev libxshmfence-dev llvm-18-dev clang-18 libclang-18-dev libclang-cpp18-dev \
     libclc-18 libclc-18-dev libllvmspirvlib-18-dev spirv-tools spirv-headers \
     libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri
 python3 -m venv host
