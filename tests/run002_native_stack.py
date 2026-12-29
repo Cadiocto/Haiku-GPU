@@ -197,6 +197,7 @@ def switch_targets(code, before, pc, reg, words):
         raise ValueError("unrecognised table address")
     addr, idx = None, register32(load[1])
     copied = False
+    qword = False
     for _ in range(3):
         i = before.get(i)
         if i is None:
@@ -208,9 +209,26 @@ def switch_targets(code, before, pc, reg, words):
             # GCC may have compared a different register, or a memory
             # operand later copied into the index. Match the actual source.
             idx, copied = args.partition(",")[2], True
+        elif op == "mov" and not copied and addr is not None and re.fullmatch(
+                load[1] + r",QWORD PTR \[" + load[1] + r"\+0x[0-9a-f]+\]", args):
+            # A 64-bit switch index reloaded through its own address register.
+            idx, copied, qword = args.partition(",")[2], True, True
         elif op == "ja" and addr is not None and before.get(i) is not None:
-            cmp_op, cmp_args, _ = code[before[i]]
+            compare = before[i]
+            cmp_op, cmp_args, _ = code[compare]
+            if qword and cmp_op == "mov" and compare in before:
+                # A single unrelated load may be scheduled between cmp and
+                # ja. It must preserve flags and the index address register.
+                other = re.fullmatch(r"(r(?:[89]|1[0-5])d),DWORD PTR \[" +
+                                     load[1] + r"\+0x[0-9a-f]+\]", cmp_args)
+                if other and other[1] != register32(load[1]):
+                    cmp_op, cmp_args, _ = code[before[compare]]
             bound = re.fullmatch(re.escape(idx) + r",0x([0-9a-f]+)", cmp_args)
+            # GCC may compare a size_t directly, using the full 64-bit
+            # index for the table load (TL18 build 130). A prior 32-bit
+            # copy changes the source and disables this exact match.
+            if not bound and not copied:
+                bound = re.fullmatch(re.escape(load[1]) + r",0x([0-9a-f]+)", cmp_args)
             if cmp_op == "cmp" and bound:
                 return [addr + d for d in words(addr, int(bound[1], 16)+1)]
             break

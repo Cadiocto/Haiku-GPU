@@ -196,6 +196,44 @@ class NativeStack(unittest.TestCase):
         self.assertEqual(f["frame"], 8)
         self.assertEqual(audit.chain_size({"fixture": f}, "fixture"), 16)
 
+    def test_tl18_wide_switches(self):
+        # Build 130 n150_offscreen_review, NativeVcsPicture (0x3bf9b)
+        # and AvcIdrQueue (0x3c6f0). Keep widths, displacements and order.
+        suffix = [
+            ("lea", "rsi,[rip+0x100]", 512),
+            ("movsxd", "rdx,DWORD PTR [rsi+rdx*4]", None),
+            ("add", "rdx,rsi", None), ("jmp", "rdx", None),
+        ]
+        direct = [("cmp", "rdx,0x5", None), ("ja", "100", None)]
+        reload = [
+            ("cmp", "QWORD PTR [rdx+0x778],0x5", None),
+            ("mov", "r8d,DWORD PTR [rdx+0x784]", None),
+            ("ja", "100", None), ("mov", "rdx,QWORD PTR [rdx+0x778]", None),
+        ]
+
+        def dispatch(prefix):
+            def words(addr, count):
+                self.assertEqual((addr, count), (512, 6))
+                return range(-6, 0)
+            code = dict(enumerate(prefix + suffix))
+            before = {i: i-1 for i in range(1, len(code))}
+            return audit.switch_targets(code, before, len(code)-1, "rdx", words)
+
+        for prefix in (direct, reload):
+            self.assertEqual(dispatch(prefix), list(range(506, 512)))
+        for prefix, i, op, args in (
+                (direct, 0, "cmp", "rcx,0x5"),
+                (direct, 1, "jb", "100"),
+                (reload, 0, "cmp", "QWORD PTR [rdx+0x780],0x5"),
+                (reload, 0, "cmp", "DWORD PTR [rdx+0x778],0x5"),
+                (reload, 1, "mov", "edx,DWORD PTR [rdx+0x784]"),
+                (reload, 1, "add", "r8d,DWORD PTR [rdx+0x784]"),
+                (reload, 1, "mov", "DWORD PTR [rdx+0x778],r8d"),
+                (reload, 2, "jbe", "100"),
+                (reload, 3, "mov", "rdx,QWORD PTR [rcx+0x778]")):
+            with self.subTest(op=op, args=args), self.assertRaisesRegex(ValueError, "unbounded"):
+                dispatch(prefix[:i] + [(op, args, None)] + prefix[i+1:])
+
     def test_cold_and_duplicate_symbols(self):
         text = """
 Disassembly of section .text:
