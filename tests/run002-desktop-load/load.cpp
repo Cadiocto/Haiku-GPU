@@ -3,6 +3,9 @@
 // screen in RAM. The reference uses the original unaccelerated CPU bands.
 #include "model.h"
 #include <time.h>
+#ifdef PAIR_CLOCK
+#include <sched.h>
+#endif
 #include <barrier>
 #include <thread>
 #include "media/Run002YuvDisplay.h"
@@ -14,6 +17,9 @@ struct DrawingEngine {
 };
 #include "scroll.inc"
 
+#ifdef ADMISSION_PROBE
+bool lostCompletion=false;
+#endif
 namespace {
 constexpr int W=1920,H=1200;
 using namespace n150_render;
@@ -62,6 +68,31 @@ void video(WindowBuffer& w,unsigned n,std::vector<uint8>& raw)
 }
 
 #include "guard.inc"
+#ifdef ADMISSION_PROBE
+#include "admission.inc"
+#endif
+
+#ifdef PAIR_CLOCK
+// Assign the same three roles to the same CPUs in both versions. Restore
+// the caller mask before each scene so newly created threads inherit it.
+struct WorkerCPUs {
+	cpu_set_t allowed{};
+	int slots[3]{};
+	WorkerCPUs() {
+		assert(sched_getaffinity(0,sizeof(allowed),&allowed)==0);
+		unsigned n=0;
+		for (int cpu=0;cpu<CPU_SETSIZE && n<3;++cpu)
+			if (CPU_ISSET(cpu,&allowed)) slots[n++]=cpu;
+		assert(n==3);
+	}
+	void pin(unsigned i) const {
+		cpu_set_t one{};
+		CPU_SET(slots[i],&one);
+		assert(sched_setaffinity(0,sizeof(one),&one)==0);
+	}
+	~WorkerCPUs() { assert(sched_setaffinity(0,sizeof(allowed),&allowed)==0); }
+};
+#endif
 
 void scene(unsigned angle,unsigned frames,bool lose)
 {
@@ -83,7 +114,13 @@ void scene(unsigned angle,unsigned frames,bool lose)
 	std::barrier signal(3);
 	int64_t videoNs=0,scrollNs=0;
 	const auto repeat=[](unsigned n) { return n%16==1; };
+#ifdef PAIR_CLOCK
+	WorkerCPUs cpus;
+#endif
 	auto player=std::thread([&]{
+#ifdef PAIR_CLOCK
+		cpus.pin(1);
+#endif
 		std::vector<uint8_t> raw(1024*540*3);
 		for (unsigned i=0;i<frames;++i) {
 			signal.arrive_and_wait();
@@ -94,6 +131,9 @@ void scene(unsigned angle,unsigned frames,bool lose)
 		}
 	});
 	auto editor=std::thread([&]{
+#ifdef PAIR_CLOCK
+		cpus.pin(2);
+#endif
 		for (unsigned i=0;i<frames;++i) {
 			signal.arrive_and_wait();
 			const auto stamp=Timer::now();
@@ -102,9 +142,20 @@ void scene(unsigned angle,unsigned frames,bool lose)
 			signal.arrive_and_wait();
 		}
 	});
+#ifdef PAIR_CLOCK
+	cpus.pin(0);
+#endif
+#ifdef ADMISSION_PROBE
+	bool previousLate=false;
+#endif
 	BRegion previous;
 	std::vector<uint8> columns;
 	for (unsigned i=0;i<frames;++i) {
+#ifdef PAIR_CLOCK
+		// Both producers are still parked at the barrier until this
+		// version has been selected for the next paired frame.
+		assert(getchar()=='X');
+#endif
 		const auto& win=moving.buffer;
 		const BRect old=win.Frame();
 		const int step=int(i%32);
@@ -165,6 +216,12 @@ void scene(unsigned angle,unsigned frames,bool lose)
 		};
 		// Alternate the ordering to limit the bias from a warm reference.
 		int64_t stockNs=i%2 ? 0:stock();
+#ifdef ADMISSION_PROBE
+		assert(!lose);
+		blocker=controlled ? (i%16==3 || i%16==10 ? 1 : i%16==6 || i%16==13 ? 2:0) : 0;
+		delayWall=delayCpu=0;
+		const auto sched0=schedSample();
+#endif
 		model.drop=lose && i==frames/2;
 		struct timespec t0{},t1{};
 		const auto submit=Timer::now();
@@ -176,14 +233,32 @@ void scene(unsigned angle,unsigned frames,bool lose)
 		}
 		assert(clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t1)==0);
 		const auto drawNs=elapsed(submit);
+#ifdef ADMISSION_PROBE
+		const auto sched1=schedSample();
+		assert(sched1.wait>=sched0.wait && sched1.slices>=sched0.slices);
+#endif
 		const int64_t cpuNs=(t1.tv_sec-t0.tv_sec)*1000000000LL+t1.tv_nsec-t0.tv_nsec;
 		if (i%2) stockNs=stock();
 		assert(hw.back.data==expected.data && hw.front.data==panel);
 		const bool fallback=lose && i>=frames/2;
+#ifdef ADMISSION_PROBE
+		const bool late=t.rejected!=before.rejected;
+		const bool keep=reuse && repeat(i) && !previousLate;
+		previousLate=late;
+		if (late) {
+			assert(!keep && !t.invalid && !t.unavailable && !t.failed && i>0);
+			assert(drawNs>=TEST_LIMIT_US*1000 && t.attempted==before.attempted+1);
+			assert(t.issued==before.issued && t.controls==before.controls && t.completed==before.completed);
+			assert(t.submitted==before.submitted && model.sequence==service.sequence);
+			assert(t.committed==before.committed && !near.splitOpaque && !far.splitOpaque);
+		}
+#else
+		const bool late=false;
 		const bool keep=reuse && repeat(i);
+#endif
 		const auto kept=t.keptPixels-before.keptPixels;
 		assert((t.keptFrames==before.keptFrames+1)==keep && bool(kept)==keep);
-		assert((t.verified==before.verified+1)==(!fallback && !keep));
+		assert((t.verified==before.verified+1)==(!fallback && !keep && !late));
 		assert(t.splitFrames==t.verified && t.verified==t.layerFrames);
 		assert(t.issued==model.sequence && model.opens==1 && model.closes==unsigned(fallback));
 		assert(t.failed==unsigned(fallback) && t.attempted+t.keptFrames==i+1);
@@ -206,7 +281,14 @@ void scene(unsigned angle,unsigned frames,bool lose)
 		}
 		assert(hw.front.data==panel && receipt.pixels==painted && (!repeat(i) || !changed));
 		const auto accelerated=t.layerPixels-before.layerPixels;
-		assert(keep || fallback || accelerated+t.splitPixels-before.splitPixels==painted);
+		assert(keep || fallback || late || accelerated+t.splitPixels-before.splitPixels==painted);
+#ifdef ADMISSION_PROBE
+		printf("%u %u %lld %lld %llu %llu ",blocker,unsigned(late),(long long)delayWall,
+			(long long)delayCpu,sched1.wait-sched0.wait,sched1.slices-sched0.slices);
+#endif
+#ifdef PAIR_CLOCK
+		printf("%lld ",(long long)(model.ioctlCpuNs-service.ioctlCpuNs));
+#endif
 		printf("%u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %lld %lld %lld %lld %lld %lld %lld %lld\n",
 			angle,unsigned(lose),i,unsigned(repeat(i)),unsigned(fallback),unsigned(changed),
 			unsigned(painted),unsigned(accelerated),unsigned(t.splitRects-before.splitRects),
@@ -216,6 +298,9 @@ void scene(unsigned angle,unsigned frames,bool lose)
 			unsigned(kept),unsigned(t.guardBytes-before.guardBytes),unsigned(t.clearedBytes-before.clearedBytes),
 			(long long)videoNs,(long long)scrollNs,(long long)waitNs,(long long)stockNs,
 			(long long)drawNs,(long long)(model.ioctlNs-service.ioctlNs),(long long)rotateNs,(long long)cpuNs);
+#ifdef PAIR_CLOCK
+		fflush(stdout);
+#endif
 	}
 	editor.join();
 	player.join();
@@ -223,14 +308,26 @@ void scene(unsigned angle,unsigned frames,bool lose)
 }
 int main(int argc,char** argv)
 {
+#ifdef ADMISSION_PROBE
+	if (argc==2 && !strcmp(argv[1],"fault")) {
+		auditAdmission();
+		return 0;
+	}
+	assert(argc==3);
+	controlled=atoi(argv[2])!=0;
+#else
 	assert(argc==2);
 	auditGuards();
+	auditClips();
+#endif
 	const auto frames=unsigned(atoi(argv[1]));
 	assert(frames>=16 && frames<=4096 && frames%16==0);
 	for (unsigned angle:{90u,270u}) {
 		scene(angle,frames,false);
 		assert(!model.open && model.opens==1 && model.closes==1);
+#ifndef ADMISSION_PROBE
 		scene(angle,16,true);
 		assert(!model.open && model.opens==1 && model.closes==1);
+#endif
 	}
 }

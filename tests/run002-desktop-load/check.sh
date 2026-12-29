@@ -106,6 +106,63 @@ HASH
     python3 -B "$here/region-report.py" "$out" "$work" | tee "$out/summary.json"
     exit 0
 fi
+if [[ ${2:-} == --admission || ${2:-} == --check-admission ]]; then
+    [[ -z ${CLIENT_SOURCE:-} ]]
+    versions=(new)
+    if [[ $2 == --admission ]]; then
+        [[ $# == 4 && -z ${SANITIZE:-} ]]
+        mkdir -p "$4"
+        test -z "$(ls -A "$4")"
+        versions=(old new)
+        cp "$3" "$work/baseline.cpp"
+        (cd "$work" && sha256sum --quiet -c - <<'HASH'
+94d9ba2640b930c4920e777c4f2cb2a0a6b2424d62c72d41b069ee49a5447924  baseline.cpp
+HASH
+        )
+        (cd "$work" && sha256sum baseline.cpp N150FrameClient.cpp regions.cpp transfer.inc scroll.inc) >"$4/inputs.sha256"
+    else
+        [[ $# == 2 ]]
+    fi
+    # Inject exactly the same host pause between preparation and EXEC in
+    # temporary copies only. Deterministic boundary cases override the
+    # second clock sample. Measured runs use the actual monotonic clock.
+    python3 -B "$here/admission.py" --stage "$work"
+    flags+=(-DPAIR_CLOCK -DADMISSION_PROBE -DTEST_LIMIT_US=8334)
+    "$cxx" "${flags[@]}" "${kit[@]}" -Wall -Wextra -Werror -c "$here/load.cpp" -o "$work/load.o"
+    for version in "${versions[@]}"; do
+        source=$client
+        if [[ $version == old ]]; then source=$work/baseline.cpp; fi
+        "$cxx" "${flags[@]}" -DN150_LAYER_ADMISSION_US=TEST_LIMIT_US -Wall -Wextra -Werror -no-pie \
+            "$work"/*.o "$here/service.cpp" "$source" "$run"/app_server/{N150TiledRenderer,N150ScreenDamage}.cpp \
+            -Wl,--gc-sections,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/model-$version"
+    done
+    "$work/model-new" fault
+    if [[ $2 == --check-admission ]]; then exit 0; fi
+    python3 -B "$here/admission.py" "$work" "$4" | tee "$4/summary.json"
+    exit 0
+fi
+if [[ ${2:-} == --mixed-clips ]]; then
+    [[ $# == 4 && -z ${CLIENT_SOURCE:-} && -z ${SANITIZE:-} ]]
+    mkdir -p "$4"
+    test -z "$(ls -A "$4")"
+    cp "$3" "$work/baseline.cpp"
+    (cd "$work" && sha256sum --quiet -c - <<'HASH'
+b284d9d8be2fecd887ae0a6bb5b8325d84e6501f5b9a914a8f43f71a047e6780  baseline.cpp
+HASH
+    )
+    (cd "$work" && sha256sum baseline.cpp N150FrameClient.cpp regions.cpp transfer.inc scroll.inc) >"$4/inputs.sha256"
+    flags+=(-DPAIR_CLOCK)
+    "$cxx" "${flags[@]}" "${kit[@]}" -Wall -Wextra -Werror -c "$here/load.cpp" -o "$work/load.o"
+    for version in old new; do
+        source=$client
+        if [[ $version == old ]]; then source=$work/baseline.cpp; fi
+        "$cxx" "${flags[@]}" -Wall -Wextra -Werror -no-pie "$work"/*.o "$here/service.cpp" \
+            "$source" "$run"/app_server/{N150TiledRenderer,N150ScreenDamage}.cpp \
+            -Wl,--gc-sections,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/model-$version"
+    done
+    python3 -B "$here/mixed-report.py" "$work" "$4" | tee "$4/summary.json"
+    exit 0
+fi
 "$cxx" "${flags[@]}" "${kit[@]}" -Wall -Wextra -Werror -c "$here/load.cpp" -o "$work/load.o"
 "$cxx" "${flags[@]}" -Wall -Wextra -Werror -no-pie "$work"/*.o "$here/service.cpp" \
     "$client" "$run"/app_server/{N150TiledRenderer,N150ScreenDamage}.cpp \

@@ -176,6 +176,23 @@ void copyBand(Surface logical,uint8_t* in,uint8_t* out,const n150_frame_rect* re
 	}
 }
 
+// The compositor's largest visible fragments may have unrelated row
+// ranges. Keep each contiguous band in command order. Never extend a
+// borrowed window source over gaps, or trim separate bands together.
+template<bool commit>
+void copyClips(Surface logical,uint8_t* in,uint8_t* out,const n150_frame_rect* rects,
+	const LayerSource* layers,unsigned count,unsigned first=0)
+{
+	unsigned begin=0;
+	while (begin<count) {
+		unsigned end=begin+1;
+		while (end<count && rects[end].y==rects[begin].y && rects[end].h==rects[begin].h)
+			++end;
+		copyBand<commit>(logical,in,out,rects+begin,layers+begin,end-begin,first);
+		begin=end;
+	}
+}
+
 // A zero gap still needs a byte-for-byte comparison, including the final
 // padding byte. Use an immutable reference to avoid loading a second image.
 bool zeroGuard(const uint8_t* pointer,size_t length)
@@ -190,27 +207,35 @@ bool zeroGuard(const uint8_t* pointer,size_t length)
 	return true;
 }
 
-bool verifyBand(const uint8_t* in,const uint8_t* out,const n150_frame_command& command)
+bool verifyClips(const uint8_t* in,const uint8_t* out,const n150_frame_command& command)
 {
-	// Only the horizontal envelope of the clips can contain data.
-	// Keep every interior hole in the comparison. Between adjacent
-	// envelopes one zero check covers both end and start margins.
-	const auto& first=command.rect[0];
-	unsigned left=first.x,right=first.x+first.w;
-	for (unsigned i=1;i<command.count;++i) {
-		const auto& r=command.rect[i];
-		left=std::min(left,r.x);
-		right=std::max(right,r.x+r.w);
-	}
-	const size_t width=4*(right-left);
-	size_t at=size_t(first.y)*P+4*left;
-	if (!zeroGuard(out,at)) return false;
-	for (unsigned row=0;row<first.h;++row) {
-		if (memcmp(in+at,out+at,width)) return false;
-		at+=width;
-		if (row+1<first.h) {
-			if (!zeroGuard(out+at,P-width)) return false;
-			at+=P-width;
+	// Only the active clips can contain data. Sweep their vertical
+	// edges (at most twice the clip count). For each strip, compare the
+	// full span between its outer clips, including all interior holes.
+	// Compare every remaining output byte against immutable zeroes.
+	size_t at=0;
+	for (unsigned y=0;y<H;) {
+		unsigned next=H,left=W,right=0;
+		for (unsigned i=0;i<command.count;++i) {
+			const auto& r=command.rect[i];
+			if (y<r.y) {
+				next=std::min(next,r.y);
+			} else if (y<r.y+r.h) {
+				next=std::min(next,r.y+r.h);
+				left=std::min(left,r.x);
+				right=std::max(right,r.x+r.w);
+			}
+		}
+		if (!right) {
+			y=next;
+			continue;
+		}
+		const size_t width=4*(right-left);
+		for (;y<next;++y) {
+			const size_t start=size_t(y)*P+4*left;
+			if (!zeroGuard(out+at,start-at) || memcmp(in+start,out+start,width))
+				return false;
+			at=start+width;
 		}
 	}
 	return zeroGuard(out+at,B-at);
@@ -449,18 +474,20 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	}
 #endif
 	size_t upload=0,download=0;
-	bool fills=true;
+	bool fills=true,copies=true;
 	for (unsigned i=0;i<count;++i) {
 		download+=4*cmd.rect[i].w*cmd.rect[i].h;
 		fills&=cmd.rect[i].op==N150_FRAME_FILL;
+		copies&=cmd.rect[i].op==N150_FRAME_COPY;
 	}
 	// Layer sources coincide with their destinations. A direct BView
 	// fill has no input and a single scroll can also restore both images
 	// by clearing its source AND destination. Bound this extra scroll work.
 	const bool sparse=(layers || fills) ? download<=B/3 : count==1 && download<=B/6;
 	const bool clean=sparse && fScratchClear;
-	const bool band=layers && clean && std::all_of(cmd.rect,cmd.rect+count,[&](const n150_frame_rect& r) {
-		return r.op==N150_FRAME_COPY && r.y==cmd.rect[0].y && r.h==cmd.rect[0].h;
+	const bool clips=layers && clean && copies;
+	const bool band=clips && std::all_of(cmd.rect,cmd.rect+count,[&](const n150_frame_rect& r) {
+		return r.y==cmd.rect[0].y && r.h==cmd.rect[0].h;
 	});
 	const bool matching=previousLayers && layers
 		&& !memcmp(fLayerRects,cmd.rect,count*sizeof(*rects));
@@ -497,8 +524,8 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	fScratchClear=false;
 	if (!clean && (count!=1 || cmd.rect[0].op!=N150_FRAME_COPY
 		|| cmd.rect[0].w!=W || cmd.rect[0].h!=H)) memset(in,0,B);
-	if (band) {
-		copyBand<false>(logical,in,out,cmd.rect,layers,count,first);
+	if (clips) {
+		copyClips<false>(logical,in,out,cmd.rect,layers,count,first);
 		upload=download;
 		t.layerInput+=upload;
 	} else for (unsigned i=0;i<count;++i) {
@@ -519,7 +546,32 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	cmd.version=N150_FRAME_VERSION;
 	cmd.operation=N150_FRAME_REGIONS;
 	cmd.count=count;
-	if (!band) readback<true>(in,out,cmd,clean);
+	if (!clips) readback<true>(in,out,cmd,clean);
+#ifdef N150_LAYER_ADMISSION_US
+	// Optional admission limit, never a GPU timeout. Before assigning a
+	// sequence number, a late fragmented layer batch may still leave all
+	// drawing to the original CPU bands. Once REGIONS enters ioctl all
+	// existing terminal failure rules apply, including for a lost reply.
+	static_assert(N150_LAYER_ADMISSION_US>0,"positive layer preparation limit");
+	if (layers && sparse && count>1 && t.layerFrames) {
+		const int64_t ready=sampleTime();
+		if (start<0 || ready<start || ready-start>=N150_LAYER_ADMISSION_US) {
+			// No command has reached the service. Layer COPY coordinates
+			// coincide, FILL has no source, and gaps are zero. Restore just
+			// the prepared spans. Never keep a skipped layer's geometry.
+			for (unsigned i=0;i<count;++i) {
+				const auto& r=cmd.rect[i];
+				for (unsigned y=r.y;y<r.y+r.h;++y) {
+					const auto pos=offset(r.x,y);
+					if (r.op==N150_FRAME_COPY) memset(in+pos,0,4*r.w);
+					memset(out+pos,0,4*r.w);
+				}
+			}
+			fScratchClear=true;
+			return false;
+		}
+	}
+#endif
 	cmd.generation=t.generation;
 	cmd.client=t.client;
 	cmd.source=t.source;
@@ -537,12 +589,12 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		return fail();
 	t.uploaded+=upload;
 	t.downloaded+=download;
-	if (memcmp(&cmd,&expected,sizeof(cmd)) || (band ? !verifyBand(in,out,expected)
+	if (memcmp(&cmd,&expected,sizeof(cmd)) || (clips ? !verifyClips(in,out,expected)
 		: !readback<false>(in,out,expected)))
 		return fail();
 
-	if (band) {
-		copyBand<true>(logical,in,out,expected.rect,layers,count);
+	if (clips) {
+		copyClips<true>(logical,in,out,expected.rect,layers,count);
 		t.layerPixels+=download/4;
 		t.pixels+=download/4;
 		t.committed+=download;

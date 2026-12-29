@@ -79,3 +79,57 @@ void auditGuards()
 	fprintf(stderr,"PASS guarded scratch, mixed mode, final-byte mismatch, generation, "
 		"gap failure after sparse preparation, GPU=NOT_RUN\n");
 }
+
+// Unordered fragments, two adjacent clips on one band and a second
+// window with a different pitch. The first rectangle owns neither
+// vertical extreme. Failed verification must preserve both surfaces.
+void auditClips()
+{
+	constexpr unsigned first=(7*W+11)*4;
+	constexpr unsigned last=(1118*W+1851)*4-1;
+	for (unsigned at:{0u,first-1,first,first+4*123,4u*(W*230+450),
+			4u*(W*400+110),4u*(W*417+580)+1,4u*(W*635+110),last,last+1,
+			N150_FRAME_BYTES-1u,unsigned(N150_FRAME_BYTES)}) {
+		model={};
+		model.audit=true;
+		AccelerantHWInterface hw;
+		hw.fRotation=at%2 ? 270:90;
+		BAutolock owner(hw.fFloatingOverlaysLock);
+		WindowBuffer a(0,0,W,H,W+7,0xfe011200),b(0,0,W,H,W+11,0xf79a4300);
+		const auto panel=hw.front.data;
+		auto logical=hw.back.data;
+		auto& t=hw.fFrameClient.traffic();
+		LayerBatch layers{};
+		auto add=[&](WindowBuffer& win,unsigned x,unsigned y,unsigned w,unsigned h) {
+			const auto i=layers.count++;
+			layers.rect[i]={x,y,w,h,x,y,0,N150_FRAME_COPY};
+			layers.source[i]={win.PixelAt(x,y),win.BytesPerRow()};
+			for (unsigned row=y;row<y+h;++row)
+				std::copy_n(&win.pixels[row*win.pitch+x],w,&logical[row*W+x]);
+		};
+		add(a,110,400,251,235);
+		add(b,1670,1007,181,112);
+		add(a,11,7,123,73);
+		add(b,134,7,79,73);
+		add(a,361,401,67,113);
+		add(b,677,407,83,27);
+		assert(hw.TryDesktopLayers(&hw.back,layers));
+		assert(hw.back.data==logical && hw.front.data==panel);
+		// An unrelated painter changed the last active logical byte.
+		hw.back.data[last/4]^=0x80000000;
+		assert(hw.TryDesktopLayers(&hw.back,layers));
+		assert(hw.back.data==logical && hw.front.data==panel && t.verified==2);
+		assert(t.guardFrames==unsigned(reuse));
+		// Force a new snapshot without changing the geometry.
+		b.pixels[1118*b.pitch+1850]^=0x01000000;
+		model.drop=at==N150_FRAME_BYTES;
+		model.gap=!model.drop;
+		if (model.gap) model.gapFromEnd=N150_FRAME_BYTES-1-at;
+		assert(!hw.TryDesktopLayers(&hw.back,layers));
+		assert(!hw.TryDesktopLayers(&hw.back,layers));
+		assert(t.failed==1 && t.verified==2 && t.issued==3 && !model.open && model.closes==1);
+		assert(hw.back.data==logical && hw.front.data==panel);
+	}
+	fprintf(stderr,"PASS mixed COPY bounds, touching bands, holes, external repaint, "
+		"11 corruptions and one lost download, GPU=NOT_RUN\n");
+}

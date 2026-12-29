@@ -141,5 +141,9 @@ extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 	model.ioctlCpuNs+=threadCpu()-cpuStart;
 #endif
 	model.ioctlNs+=elapsed(started);
+#ifdef ADMISSION_PROBE
+	extern bool lostCompletion;
+	if (lostCompletion && cmd.operation==N150_FRAME_REGIONS) return -1;
+#endif
 	return 0;
 }
