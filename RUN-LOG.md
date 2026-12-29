@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · разделение работы над системой и видео
+
+Тимлид сверил изменения 1b046538 и abfb8ba7. В media/ есть общие компоненты GPU, поэтому выделены семь файлов и отдельный каталог тестов. Добавлены TEAM-RU.md, check-video.py и test-check-video.py в experiments/run002/research/tl18-coordination/. В Linux host выполнены `python3 experiments/run002/research/tl18-coordination/test-check-video.py` (8/8, rc=0) и `git diff --cached --check` (rc=0). Сверены пути, ссылки и побайтовая сохранность четырёх журналов. Это проверка передачи патчей. Код драйвера, Actions и установленная система не изменялись.
+
+[Зоны ответственности и передача VIDEO](experiments/run002/research/tl18-coordination/TEAM-RU.md) · [База решения](https://github.com/Cadiocto/Haiku-GPU/commit/1b0465385c2ca391f8d683e98d45bdd4eb056d9f)
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · TL18 · единое правило GGTT v4 для десктопа, RCS и VCS
 
 После abfb8ba7 обновлены boot/N150GateCore.h и N150RcsGateCore.h, media/N150VcsGateCore.h, kernel/NativeRcsGrant.h и NativeRcsDesktop.h, rcs/LIFECYCLE.md и два теста владельцев. ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-rcs-owner/check.sh и bash tests/run002-vcs-owner/check.sh, rc=0.
