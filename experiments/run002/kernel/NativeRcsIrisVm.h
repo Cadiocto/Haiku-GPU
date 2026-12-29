@@ -91,6 +91,19 @@ public:
 	uint64_t outputs() const { return fActive ? fOutputBytes:0; }
 	bool intact() const { return fActive && materialize(true); }
 	uint64_t revision() const { return fActive ? fRevision:0; }
+	// Exclude every live GEM view and the full backing, including its
+	// unused capacity, from the owner-supplied program comparison.
+	bool independent(const void* ptr,size_t n) const {
+		const auto at=uintptr_t(ptr);
+		if (!fActive || !ptr || !n || at>UINTPTR_MAX-n
+			|| overlap(at,n,uintptr_t(this),sizeof(*this))) return false;
+		const FrameSpan spans[]{fTables,fInputs,fOutputs};
+		for (const auto& s:spans)
+			if (overlap(at,n,uintptr_t(s.cpu),s.device.bytes)) return false;
+		for (unsigned i=0;i<fJob.count;++i)
+			if (overlap(at,n,uintptr_t(fCpu[i]),fCopies[i].bytes)) return false;
+		return true;
+	}
 	// The cold context and GGTT ring must not alias any part of the
 	// leased spans, including unused capacity, file data or metadata.
 	bool separateGlobal(const DmaPage& page) const {

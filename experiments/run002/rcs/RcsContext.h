@@ -16,6 +16,18 @@ struct RcsContextProfile {
 #ifdef N150_DESKTOP_IRIS
 class NativeRcsIrisVm;
 namespace rcs_file { struct Ticket; }
+// Internal, never a user pointer or part of the ioctl ABI. Only a pinned,
+// independently produced instruction object for the control shader may
+// supply this reference. Its complete allocation includes the padding.
+struct RcsIrisProgram {
+	const uint8_t* bytes;
+	uint32_t size;
+};
+// Carried between two retired logical slots by the resident owner only.
+struct RcsIrisStep {
+	uint64_t generation,sequence,cookie,root,aux,scratch,fine;
+	uint32_t context,vm,auxBo,scratchBo,fineBo;
+};
 // Cold image only. No engine submission or policy admission is implied.
 // An independent validator must admit the complete private command stream
 // and its indirect objects before the owner can bind the snapshot.
@@ -34,6 +46,8 @@ public:
 		const DmaPage (&global)[kRcsGlobalPages],const NativeRcsIrisVm&,
 		const rcs_file::Ticket&);
 	bool intact(const NativeRcsIrisVm&,const rcs_file::Ticket&) const;
+	bool controlStep(const NativeRcsIrisVm&,const rcs_file::Ticket&,
+		const RcsIrisStep& retired,RcsIrisProgram,RcsIrisStep& next) const;
 	// Never compare the GPU-owned saved context after a load.
 	bool ringIntact(const NativeRcsIrisVm&,const rcs_file::Ticket&) const;
 	// Only meaningful after the independent HWSP, STOP, eviction and

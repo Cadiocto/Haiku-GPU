@@ -442,3 +442,27 @@ owner must separately admit the whole job, complete the engine protocol,
 check the result and retire the ticket. No general Iris owner is registered
 by this change. The two RAM images in tests/run002-iris/context.cpp and
 the backing test do not establish the layout of a live Haiku submission.
+
+## TL18 cold Iris pair
+
+The render service can reserve an Iris pool only with an owner that can
+authorize individual clients. A restricted scene or a missing callback
+leaves this pool out of the VT-d plan. The shipped service does not yet
+register a general executor.
+
+For the initializer profile, bindIris accepts a render initializer in logical
+slot 0 and its dependent compute in slot 1. The owner remembers an earlier
+step only after independent retirement, cache synchronization, verified
+writeback and copyback. Validation checks the same generation, context, VM,
+root, AUX and workaround objects. It requires a different ticket and a
+separate fine fence. The caller must retain a trusted immutable 64 KiB
+program reference across execution. It cannot be supplied by a GEM view,
+a private snapshot or an ioctl. Absence of the reference rejects compute.
+No part of this test supplies an executable shader to the kernel.
+
+The two-context host test in tests/run002-iris/pair.inc uses a sentinel in
+place of executable instructions and simulated writes to private memory.
+It checks all 6144 words, stale eviction, sticky disagreement after eviction
+and scrubbing on reopen. A working loader, context isolation, real retirement,
+a qualified program from the target build and a separate policy for draw and
+texture commands remain necessary. The cold pair does not qualify OpenGL.

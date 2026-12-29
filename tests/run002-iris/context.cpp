@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Cold context construction only. Addresses reflect the two TL18-CROSS
 // requests, payloads are synthetic. No submission and no GPU register IO.
+#include "NativeRcsIrisBacking.h"
+#include <sys/wait.h>
+#include <unistd.h>
 #include "NativeRcsIrisVm.h"
 #include "rcs/RcsContext.h"
 #include <cassert>
@@ -120,6 +123,10 @@ static __attribute__((noinline)) unsigned frame(uint32_t* batch,unsigned slot,un
 	return n;
 }
 void run(unsigned slot,bool current) {
+	static RcsIrisStep prior{};
+	// Deliberately non-executable sentinel for the owner comparison only.
+	static uint8_t expected[65536]={0x5a};
+	const RcsIrisProgram approved{expected,sizeof(expected)};
 	Binding objs[]={{8,131072,0x7effddc000,false,file[0]},
 		{3,4096,0x7effdff000,true,file[32]},
 		{1,2097152,0x7effe00000,false,file[33]},
@@ -171,6 +178,14 @@ void run(unsigned slot,bool current) {
 	if (compute) {
 		auto* input=reinterpret_cast<uint32_t*>(file[674]);
 		for (unsigned i=0;i<3072;++i) input[i]=i+0x10000;
+		memcpy(file[694],expected,sizeof(expected));
+	}
+	if (current) {
+		auto wrong=job;
+		wrong.slot^=1;
+		static RcsIrisContext crossed[2];
+		assert(vm.snapshot(wrong,pool));
+		assert(!crossed[slot].stage(profile,ring,ctx,pages,vm,t) && vm.cancel());
 	}
 	objs[1].writable=false;
 	assert(vm.snapshot(job,pool));
@@ -301,6 +316,47 @@ void run(unsigned slot,bool current) {
 	assert(image.stage(profile,ring,ctx,pages,vm,t));
 	assert(!image.stage(profile,ring,ctx,pages,vm,t));
 	assert(image.intact(vm,t) && !image.ringIntact(vm,t));
+	static RcsIrisStep step;
+	const auto code=compute ? approved:RcsIrisProgram{};
+	if (current) {
+		assert(image.controlStep(vm,t,prior,code,step));
+		auto* aux=page(vm.image()->objects,0x7effe00000,2097152);
+		for (unsigned pos:{0u,4095u,524287u}) {
+			aux[pos]=1;
+			assert(!image.controlStep(vm,t,prior,code,step));
+			aux[pos]=0;
+		}
+		if (compute) {
+			assert(!image.controlStep(vm,t,{},approved,step));
+			assert(!image.controlStep(vm,t,prior,{},step));
+			for (unsigned i=0;i<11;++i) {
+				auto bad=prior;
+				switch (i) {
+					case 0: ++bad.generation; break;
+					case 1: ++bad.sequence; break;
+					case 2: bad.cookie=t.cookie; break;
+					case 3: ++bad.context; break;
+					case 4: ++bad.vm; break;
+					case 5: ++bad.root; break;
+					case 6: ++bad.aux; break;
+					case 7: ++bad.auxBo; break;
+					case 8: ++bad.scratch; break;
+					case 9: ++bad.scratchBo; break;
+					case 10: bad.fineBo=9; break;
+				}
+				assert(!image.controlStep(vm,t,bad,approved,step));
+			}
+			auto* bytes=reinterpret_cast<uint8_t*>(page(vm.image()->objects,0xfffef000,65536));
+			for (unsigned pos:{0u,63u,64u,4096u,65535u}) {
+				bytes[pos]^=1;
+				assert(!image.controlStep(vm,t,prior,approved,step));
+				bytes[pos]^=1;
+			}
+			assert(!image.controlStep(vm,t,prior,{bytes,65536},step));
+			assert(!image.controlStep(vm,t,prior,{reinterpret_cast<uint8_t*>(file[694]),65536},step));
+			assert(!image.controlStep(vm,t,prior,{expected,65535},step));
+		}
+	}
 	assert(!image.intact(vm,{gen,t.sequence,t.cookie+1}));
 	assert(!validateRcsRing(pages[0]));
 	const auto* cmds=reinterpret_cast<const uint32_t*>(global[0]);
@@ -349,9 +405,12 @@ void run(unsigned slot,bool current) {
 	global[0][1]^=UINT64_C(1)<<32;
 	assert(!image.ringIntact(vm,t) && !image.fineVisible(vm,t));
 	global[0][1]^=UINT64_C(1)<<32;
+	if (current) assert(image.controlStep(vm,t,prior,code,step));
 	assert(image.ringIntact(vm,t) && vm.restore(t) && !image.ringIntact(vm,t));
+	if (current) prior=step;
 }
 }
+#include "pair.inc"
 int main()
 {
 	for (unsigned i=0;i<kRcsGlobalPages;++i) pages[i]={global[i],0x1000000+8192*i};
@@ -360,5 +419,7 @@ int main()
 		run(1,current);
 		assert(vm.releaseGeneration({current?8u:7u,2,202}));
 	}
+	checkBackingPair();
+	puts("PASS render -> compute binding, 2 crossed slots, 11 predecessor changes, 6 AUX, 5 program drifts, aliases refused, sentinel only");
 	puts("PASS four cold Iris contexts 448/744 and 448/768, 61 XML instructions, 289 primary and 41 indirect word edits, 224 AUX bit edits, 3072 SSBO drifts, scratch roles, high PPGTT roots, 36 aliases, 68 drifts, stale replay, 256 final PIPE_CONTROL variants and retained ring, metadata only GPU=NOT_RUN");
 }

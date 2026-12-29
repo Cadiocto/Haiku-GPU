@@ -382,8 +382,8 @@ struct ColdBatch {
 			|| scratch<UINT64_C(3)<<32 || !pipe(0x100000,0x200)
 			|| !fixed(0x69041310) || !fixed(0x11000001,0xb134,0xb0000040)) return false;
 		if (left>=2 && words[0]==0x7a000004 && words[1]==0x107021) {
-			if (!render()) return false;
-		} else if (!compute()) return false;
+			if (job.slot!=0 || !render()) return false;
+		} else if (job.slot!=1 || !compute()) return false;
 		if (left) return false;
 		for (unsigned i=1;i<job.count;++i) {
 			const auto& b=job.objects[i];
@@ -550,6 +550,61 @@ bool RcsIrisContext::intact(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t)
 		&& controlWords(*vm.image(),ps.refs,seed,false) && seed==fSeed
 		&& fineValue(*vm.image(),ps.fine,before) && before==fBefore
 		&& contextImage(fProfile,fRing,fContext,fBatch,fPages,fRoot,true);
+}
+
+// Bind the two observed initializer requests to the same file and address
+// space. This profile covers only cold render -> compute. Other workloads
+// require their own state validation, even on an already qualified GPU.
+bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t,
+	const RcsIrisStep& last,RcsIrisProgram program,RcsIrisStep& next) const
+{
+	if (&last==&next) return false;
+	next={};
+	if (!fResources.aux || !matches(vm,t) || fSequence!=fSlot+1u || fFineSequence!=1
+		|| fBefore || fSlot!=unsigned(fResources.buffer!=0)) return false;
+	const auto& job=*vm.image();
+	const auto object=[&](uint64_t va)->const rcs_file::Binding* {
+		for (unsigned i=1;i<job.count;++i) {
+			const auto& b=job.objects[i];
+			if (va>=b.gpuVa && va-b.gpuVa<b.bytes) return &b;
+		}
+		return nullptr;
+	};
+	const auto* aux=object(fResources.aux);
+	const auto* scratch=object(fScratch);
+	const auto* fine=object(fFineAddress);
+	if (!aux || !scratch || !fine || aux->gpuVa!=fResources.aux || aux->bytes!=(2u<<20)
+		|| aux->writable || !scratch->writable || !fine->writable || fine==scratch
+		|| fine->gpuVa!=fFineAddress || fine->bytes!=kGpuPage || scratch->bytes!=kGpuPage)
+		return false;
+	if (fSlot==0) {
+		if (last.sequence || last.cookie || last.generation || program.bytes || program.size)
+			return false;
+	} else {
+		if (last.sequence!=1 || last.generation!=fGeneration || !last.cookie
+			|| last.cookie==fCookie || last.context!=fContextId || last.vm!=fVmId
+			|| last.root!=fRoot || last.aux!=fResources.aux || last.auxBo!=aux->handle
+			|| last.scratch!=fScratch || last.scratchBo!=scratch->handle
+			|| !last.fine || !last.fineBo || last.fine==fFineAddress || last.fineBo==fine->handle)
+			return false;
+		const auto* code=object(fResources.shader);
+		const auto* target=object(fResources.buffer);
+		if (!code || !target || code->writable || !target->writable
+			|| target->gpuVa+kGpuPage!=fResources.buffer || target->bytes!=4*kGpuPage
+			|| code->gpuVa!=fResources.shader || code->bytes!=65536
+			|| program.size!=code->bytes || !vm.independent(program.bytes,program.size))
+			return false;
+		uint8_t prefix=0;
+		for (unsigned i=0;i<64;++i) prefix|=program.bytes[i];
+		if (!prefix || __builtin_memcmp(code->storage,program.bytes,program.size)) return false;
+	}
+	// The cold linear test never needs a compressed surface. Reject even
+	// an unused mapping in the auxiliary allocation.
+	const auto* entries=static_cast<const uint64_t*>(aux->storage);
+	for (unsigned i=0;i<aux->bytes/8;++i) if (entries[i]) return false;
+	next={fGeneration,fSequence,fCookie,fRoot,fResources.aux,fScratch,fFineAddress,
+		fContextId,fVmId,aux->handle,scratch->handle,fine->handle};
+	return true;
 }
 
 bool RcsIrisContext::ringIntact(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t) const

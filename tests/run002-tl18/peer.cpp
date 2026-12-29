@@ -30,10 +30,11 @@ void installIrisPoolFixture()
 	table.fixedSceneOnly=true;
 	assert(!hasIrisPoolOwner(&table));
 	table.fixedSceneOnly=false;
-	assert(hasIrisPoolOwner(&table));
+	assert(!hasIrisPoolOwner(&table)); // Inaccessible provider must not enlarge the seal.
 	table.allowClient=[](void*,int32_t team,uint64_t epoch,uint32_t serial){
 		return allowTestIris && team==54 && epoch && epoch==sEpoch && serial;
 	};
+	assert(hasIrisPoolOwner(&table));
 	gN150RenderService.rcs=&table;
 	gN150RenderService.allowVideoClient=[](int32_t team,uint64_t epoch,uint32_t serial) {
 		return allowTestVideo && (team==54 || team==55) && epoch && epoch==sEpoch && serial;

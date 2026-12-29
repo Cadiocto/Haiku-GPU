@@ -132,7 +132,7 @@ struct RcsFileProvider {
 inline bool hasIrisPoolOwner(const RcsFileProvider* p)
 {
 	return p && !p->fixedSceneOnly && p->cookie && p->ready && p->identify
-		&& p->hardware && p->submit && p->observe && p->releaseCompleted;
+		&& p->hardware && p->submit && p->observe && p->releaseCompleted && p->allowClient;
 }
 }
 #endif

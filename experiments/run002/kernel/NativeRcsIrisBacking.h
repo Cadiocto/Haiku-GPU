@@ -101,9 +101,17 @@ public:
 #ifdef N150_DESKTOP_IRIS
 	// The owner must retain the GGTT pages until restore. Keep a value
 	// copy so a temporary description cannot outlive its storage.
-	bool bindIris(uint64_t e,const rcs_file::Ticket& t,const RcsIrisContext& cold) {
+	// The resident owner retains the reference until restore or quarantine.
+	bool bindIris(uint64_t e,const rcs_file::Ticket& t,const RcsIrisContext& cold,
+		RcsIrisProgram program={}) {
+		RcsIrisStep step{};
 		if (!live(e) || !cold.intact(fVm,t) || !syncPinnedCpuPages(cold.fPages,kRcsGlobalPages)
-			|| !live(e) || !cold.intact(fVm,t) || !bind(e,t)) return false;
+			|| !live(e) || !cold.intact(fVm,t)) return false;
+		if (cold.fResources.aux) {
+			if (!cold.controlStep(fVm,t,fRetired,program,step)) return false;
+		} else if (fRetired.sequence || program.bytes || program.size) return false;
+		if (!bind(e,t)) return false;
+		fProgram=program;
 		fCold=cold;
 		fCheckFine=true;
 		return true;
@@ -128,15 +136,21 @@ public:
 				|| !syncPinnedCpuPages(fCold.fPages,1) || !live(e)) return false;
 			// A proven eviction followed by a contradictory writeback
 			// must never turn into success on a subsequent observation.
-			if (!fCold.fineVisible(fVm,done)) {
+			RcsIrisStep step{};
+			if (!fCold.fineVisible(fVm,done) || (fCold.fResources.aux
+				&& !fCold.controlStep(fVm,done,fRetired,fProgram,step))) {
 				fContradiction=true;
 				return false;
 			}
+			fPendingStep=step;
 		}
 #endif
 		if (!fDomain.retired(fDomain.cookie,e,done) || !live(e) || !fVm.restore(done))
 			return false;
 #ifdef N150_DESKTOP_IRIS
+		if (fCheckFine) fRetired=fPendingStep;
+		fPendingStep={};
+		fProgram={};
 		fCheckFine=false;
 		fCold=RcsIrisContext{};
 #endif
@@ -159,6 +173,9 @@ public:
 		}
 		if (!fDomain.retired(fDomain.cookie,e,last) || !live(e)
 			|| !fVm.releaseGeneration(last)) return false;
+#ifdef N150_DESKTOP_IRIS
+		fRetired={};
+#endif
 		fScrubbing=false;
 		return true;
 	}
@@ -260,6 +277,8 @@ private:
 	}
 #ifdef N150_DESKTOP_IRIS
 	RcsIrisContext fCold;
+	RcsIrisStep fRetired{},fPendingStep{};
+	RcsIrisProgram fProgram{};
 	bool fCheckFine=false,fContradiction=false;
 #endif
 	NativeRcsIrisVm fVm;

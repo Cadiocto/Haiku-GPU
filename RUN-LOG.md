@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Привязка двух слотов Iris к завершению предыдущего задания
+
+Linux. Пара в tests/run002-iris/context.cpp и pair.inc с NativeCache.cpp и RcsContext.cpp, ASan/UBSan, -Wframe-larger-than=4096. В окружении ptrace LeakSanitizer вернул 1, повтор с ASAN_OPTIONS=detect_leaks=0 дал 0. N150_TEST_ENGINES=1 N150_TEST_IRIS=1 N150_OS_PARTS=$OS bash tests/run002-tl18/check.sh и N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py $OS завершились с кодом 0.
+
+[№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) на 09d01f80, попытка 1, выполняется без изменений этого блока. Нет аппаратного вердикта. RC2 и поворот сохранены. База [93fb9807](https://github.com/Cadiocto/Haiku-GPU/commit/93fb9807e90b7ef79a71329b8463219381e49222).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Проверка отчёта перед запуском гостевых программ
 
 Ранее boot/media/guest_probes.py разрешал старт для 31 из 40 повреждённых входов. Выполнены python3 -B experiments/run002/boot/media/test_guest_probes.py и bash tests/run002-bview/check.sh (Linux, код 0). Добавлены тесты на полном штатном отчёте. Виден результат только модели.
