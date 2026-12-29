@@ -12,7 +12,7 @@
 #include <va/va.h>
 
 extern "C" bool open_stream(const char*,const char*);
-extern "C" void negotiate(bool);
+extern "C" void negotiate(bool,bool rewind=false);
 extern "C" void checkNoReplay();
 extern "C" int64_t frame(void*);
 extern "C" void close_stream();
@@ -65,6 +65,8 @@ static void clear_uncovered(uint8*,media_video_display_info,media_video_display_
 enum { B_MEDIA_SEEK_CLOSEST_BACKWARD=1 };
 struct Track {
 	int64_t last=-1,position=0;
+	FILE* trace=nullptr;
+	~Track() { if (trace) assert(!fclose(trace)); }
 	int64_t CountFrames() const { return timeline?timeline:16; }
 	int64_t CurrentFrame() const { return position; }
 	int64_t CurrentTime() const { return Clock::stamp(position); }
@@ -74,8 +76,9 @@ struct Track {
 		return B_OK;
 	}
 	status_t SeekToFrame(int64_t* index) {
-		assert(timeline && *index==rate && position==2*rate);
-		negotiate(true);
+		const bool rewind=getenv("N150_TIMELINE_SOAK") && !*index && position==timeline;
+		assert(timeline && (rewind || (*index==rate && position==2*rate)));
+		negotiate(true,rewind);
 		position=*index;
 		last=-1;
 		return B_OK;
@@ -88,8 +91,8 @@ struct Track {
 			assert(h->start_time==((position+2*(position>=8))*100100+2)/3);
 		if (timeline) {
 			assert(position<timeline && llabs(h->start_time-Clock::stamp(position))<=500);
-			auto* f=fopen("decoded.csv","a");
-			assert(f && fprintf(f,"%lld,%lld\n",(long long)position,(long long)h->start_time)>0 && !fclose(f));
+			if (!trace) trace=fopen("decoded.csv","a");
+			assert(trace && fprintf(trace,"%lld,%lld\n",(long long)position,(long long)h->start_time)>0);
 		}
 		last=h->start_time;
 		++position;

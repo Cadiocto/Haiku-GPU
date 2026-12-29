@@ -48,16 +48,13 @@ public:
 			|| !session.draw(desk,scene.desktop,scene.output,scene.angle,tag,stamp,
 				scene.target,scene.visible,scene.count,scene.opacity)) return false;
 		if constexpr (Window) {
-			if (!owner.copy(tag,submitted)) return false;
-			if (due) {
-				int64_t now;
-				if (!monotonicUs(now) || (now<due && !sleepUs(due-now))) return false;
-			}
-			if (!owner.publish(tag)) return false;
+			// The complete bitmap is private. Switch back to the producer
+			// before sleeping and keep its lease through publication.
+			if (!owner.copy(tag,submitted) || !owner.write()) return false;
+			if ((due && !waitUntil(due)) || !owner.publish(tag)) return false;
 		} else if (!session.swap(tag,submitted) || !owner.receipt(submitted,receipt)
-			|| !session.acknowledge(receipt)) return false;
-		return owner.write()
-			&& poll([&] { return source.release(submitted); })
+			|| !session.acknowledge(receipt) || !owner.write()) return false;
+		return poll([&] { return source.release(submitted); })
 			&& poll([&] { return desk.reclaim(scene.desktop); });
 	}
 	template<class Source>
@@ -86,6 +83,17 @@ private:
 			|| uint64_t(ts.tv_sec)>(INT64_MAX-maxLead-1000000)/1000000) return false;
 		now=int64_t(ts.tv_sec)*1000000+ts.tv_nsec/1000;
 		return true;
+	}
+	// After a signal, include the handler's time in the original deadline.
+	static bool waitUntil(int64_t due)
+	{
+		for (;;) {
+			int64_t now;
+			if (!monotonicUs(now)) return false;
+			if (now>=due) return true;
+			timespec t{0,long((due-now)*1000)};
+			if (nanosleep(&t,nullptr)<0 && errno!=EINTR) return false;
+		}
 	}
 	static bool sleepUs(int64_t us)
 	{

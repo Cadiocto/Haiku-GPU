@@ -1,25 +1,37 @@
 // SPDX-License-Identifier: MIT
 // Same private application GL worker with a memory sink instead of BView.
 // The expected picture comes from the ioctl model, not the GL shader.
+#include "soak-window.inc"
 struct CheckWindow {
 	TransportDriver& driver;
 	unsigned visibleHeight;
 	unsigned drawn=0;
 	uint64_t expectedBytes=0;
+	FILE* trace=nullptr;
+	~CheckWindow() { if (trace) assert(!fclose(trace)); }
 	bool checkLibraries() { return true; }
-	bool open() { return true; }
+	bool open() {
+		if (access("timeline",F_OK)) return true;
+		trace=fopen("published.csv","a");
+		return trace!=nullptr;
+	}
 	bool close() { return true; }
 	size_t size() const { return windowWidth*windowHeight*4; }
 	void* bits() const { return pixels.data()+(drawn%2)*size(); }
 	bool publish(n150_ipc::Tag tag)
 	{
 		assert(tag.generation==1 && tag.serial && driver.lastRead);
-		if (!access("timeline",F_OK)) {
-			timespec now{};
-			assert(!clock_gettime(CLOCK_MONOTONIC,&now));
-			auto* f=fopen("published.csv","a");
-			assert(f && fprintf(f,"%llu,%lld\n",(unsigned long long)tag.ptsUs,
-				(long long)now.tv_sec*1000000+now.tv_nsec/1000)>0 && !fclose(f));
+		if (trace) {
+			const auto when=soak::now();
+			assert(fprintf(trace,"%llu,%llu\n",(unsigned long long)tag.ptsUs,
+				(unsigned long long)when)>0);
+			if (soak::fps) soak::publish(when);
+		}
+		if (soak::fps) {
+			soak::verify(tag.ptsUs,driver.lastRead,bits());
+			expectedBytes+=drawn<2 ? size():windowWidth*540*4;
+			++drawn;
+			return true;
 		}
 		const int width=driver.codedWidth;
 		const int height=visibleHeight;
@@ -48,6 +60,7 @@ static int runWindow(int argc,char** argv,TransportDriver& driver,int count)
 	const bool portrait=!access("portrait",F_OK);
 	driver.codedWidth=hd?1920:portrait?80:w;
 	driver.codedHeight=hd?1088:portrait?128:h;
+	if (!access("soak",F_OK)) soak::load(driver);
 	CheckWindow sink{driver,hd?1080:driver.codedHeight};
 	std::fill(pixels.begin(),pixels.end(),0xa5);
 	WindowReadback cache;
@@ -82,6 +95,9 @@ static int runWindow(int argc,char** argv,TransportDriver& driver,int count)
 	}
 	const auto& t=worker.traffic();
 	const uint64_t len=uint64_t(driver.codedWidth)*driver.codedHeight*3/2*(driver.ten?2:1);
+	assert(t.vaReads==driver.reads && t.vaNewPairs==unsigned(t.vaReads!=0)
+		&& t.vaNewPairs+t.vaUpdatedPairs==t.vaReads
+		&& t.vaReadBytes==t.downloadBytes && t.vaUploadBytes==t.uploadBytes);
 	assert(!driver.context && driver.freed==driver.allocated && driver.reads==t.released && !t.canceled
 		&& t.downloaded==driver.reads && !t.shared && !t.software && !t.swaps && !t.acknowledged
 		&& t.downloadBytes==len*t.downloaded && t.uploadBytes==t.downloadBytes
@@ -91,6 +107,13 @@ static int runWindow(int argc,char** argv,TransportDriver& driver,int count)
 		&& t.bitmapBytes==sink.expectedBytes);
 	printf("BITMAP verified=%llu saved=%llu\n",(unsigned long long)t.bitmapBytes,
 		(unsigned long long)(sink.size()*t.windowCopies-t.bitmapBytes));
+	if (soak::fps) {
+		assert(!soak::started && !fclose(soak::trace) && soak::workerEnd>soak::workerStart);
+		printf("SOAK_MODEL copy_us=%llu check_us=%llu cpu_us=%llu VA_reads=%llu updated=%llu\n",
+			(unsigned long long)soak::copied,(unsigned long long)soak::checked,
+			(unsigned long long)(soak::workerEnd-soak::workerStart),
+			(unsigned long long)t.vaReads,(unsigned long long)t.vaUpdatedPairs);
+	}
 	if (count<0)
 		printf("TIMELINE_WORKER frames=%u reads=%u discarded=%u VCS=NOT_RUN\n",
 			sink.drawn,driver.reads,driver.waits-driver.reads);

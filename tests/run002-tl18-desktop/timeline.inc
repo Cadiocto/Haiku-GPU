@@ -20,8 +20,9 @@ static void playAudio(unsigned start,unsigned end,int64_t origin)
 		assert(fread(pcm,4,block,data)==block);
 		const auto due=origin+int64_t(at)*1000000/48000;
 		waitUntil(due);
+		assert(fwrite(pcm,4,block,out)==block);
 		const auto actual=system_time();
-		assert(actual>=due && fwrite(pcm,4,block,out)==block);
+		assert(actual>=due);
 		assert(fprintf(trace,"%u,%u,%lld,%lld\n",at,block,(long long)due,(long long)actual)>0);
 		at+=block;
 	}
@@ -37,6 +38,7 @@ static int64_t cpu(int who)
 }
 static void playVideo(ProxyVideoSupplier& proxy,Buffer& buffer,unsigned start,unsigned end)
 {
+	const int64_t cpuStart=cpu(RUSAGE_SELF),wallStart=system_time();
 	Clock clock;
 	clock.origin=system_time()+30000-Clock::stamp(start);
 	std::thread audio(playAudio,start,end,clock.origin);
@@ -54,7 +56,8 @@ static void playVideo(ProxyVideoSupplier& proxy,Buffer& buffer,unsigned start,un
 		const auto wake=due-fBufferLatency;
 		waitUntil(forceSendingBuffer ? wake
 			:n150_direct::prepareAt(wake,due,nextWaitUntil+fBufferLatency));
-		if (i==rate/2 || i==2*rate+6) std::this_thread::sleep_for(std::chrono::milliseconds(320));
+		if (!getenv("N150_TIMELINE_SOAK") && (i==rate/2 || i==2*rate+6))
+			std::this_thread::sleep_for(std::chrono::milliseconds(320));
 		const bool drop=
 #include "drop.inc"
 			;
@@ -68,6 +71,9 @@ static void playVideo(ProxyVideoSupplier& proxy,Buffer& buffer,unsigned start,un
 	}
 	audio.join();
 	assert(!fclose(log));
+	if (getenv("N150_TIMELINE_SOAK"))
+		printf("SOAK_PLAYER cpu_us=%lld elapsed_us=%lld\n",
+			(long long)(cpu(RUSAGE_SELF)-cpuStart),(long long)(system_time()-wallStart));
 }
 static int runTimeline(const char* path)
 {
@@ -104,6 +110,13 @@ static int runTimeline(const char* path)
 	assert(initial.supplier.SeekToFrame(&seek)==B_OK && seek==rate);
 	playVideo(initial,buffer,rate+5,timeline);
 	assert(frame(buffer.Data())==-1);
+	if (getenv("N150_TIMELINE_SOAK")) {
+		setup(VAProfileH264High,false,-int(timeline));
+		int64_t rewind=0;
+		assert(initial.supplier.SeekToFrame(&rewind)==B_OK && !rewind);
+		playVideo(initial,buffer,0,timeline);
+		assert(frame(buffer.Data())==-1);
+	}
 	close_stream();
 	for (auto b:buffer.storage) assert(b==0xa5);
 	printf("TIMELINE_CPU player_us=%lld children_us=%lld wall_us=%lld recycled=%u\n",

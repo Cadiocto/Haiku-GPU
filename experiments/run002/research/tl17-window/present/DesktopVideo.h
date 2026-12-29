@@ -65,7 +65,11 @@ void main() {
     for(int i=0;i<count;++i) {
         ivec2 q=p-visible[i].xy;
         if(any(lessThan(q,ivec2(0))) || any(greaterThanEqual(q,visible[i].zw))) continue;
-        ivec2 at=picture.xy+((p-target.xy)*2+1)*picture.zw/(2*target.zw);
+        // Exact 1:1 logical mapping (e.g. the 1080p window) needs
+        // neither per-pixel division nor a second rounding operation.
+        ivec2 offset=p-target.xy;
+        ivec2 at=picture.xy+(picture.zw==target.zw?offset:
+            (offset*2+1)*picture.zw/(2*target.zw));
         int k=scale10;
         int y=int(texelFetch(luma,at,0).r>>uint(shift));
         ivec2 uv=ivec2(texelFetch(chroma,at/2,0).rg>>uint(shift))-128*k;
@@ -85,7 +89,9 @@ void main() {
             c=hd!=0?ivec4(103206,12276,30679,121609):ivec4(91881,22553,46802,116130);
         }
         ivec3 rgb=ivec3(c.x*uv.y,-c.y*uv.x-c.z*uv.y,c.w*uv.x);
-        rgb=clamp((max(rgb+l,ivec3(0))+32768*k)/(65536*k),0,255);
+        // k is exactly 1 (8-bit) or 4 (10-bit). The clamped numerator
+        // is nonnegative, so a shift gives the same rounded integer.
+        rgb=min((max(rgb+l,ivec3(0))+32768*k)>>(k==4?18:16),ivec3(255));
         if(opacity!=255) {
             ivec3 bg=ivec3(texelFetch(desk,p,0).rgb*255.+.5);
             rgb=(rgb*opacity+bg*(255-opacity)+127)/255;

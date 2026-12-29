@@ -169,6 +169,11 @@ static void pcm(const char* path)
 	FILE* out=fopen("pcm.raw","wb");
 	assert(p && out);
 	int status;
+	const unsigned rate=unsigned(atoi(getenv("N150_TIMELINE_FPS")));
+	assert(rate==24 || rate==30);
+	const bool soak=getenv("N150_TIMELINE_SOAK");
+	std::vector<uint8_t> reference[30];
+	unsigned frames=0;
 	int64_t samples=0;
 	while ((status=av_read_frame(input,p))==0) {
 		if (p->stream_index==1) {
@@ -177,13 +182,26 @@ static void pcm(const char* path)
 			assert(llabs(time-samples*1000000/48000)<=500);
 			assert(fwrite(p->data,4,p->size/4,out)==size_t(p->size/4));
 			samples+=p->size/4;
+		} else if (soak) {
+			// The one-GOP reference cache is sound only for an exact
+			// compressed repeat with new timestamps and no reordering.
+			const auto* video=input->streams[0];
+			assert(!p->stream_index && p->data && p->size>0 && p->pts==p->dts && p->pts>=0
+				&& bool(p->flags&AV_PKT_FLAG_KEY)==!(frames%rate)
+				&& video->codecpar->codec_id==AV_CODEC_ID_H264
+				&& video->codecpar->width==1920 && video->codecpar->height==1080);
+			const auto time=av_rescale_q(p->pts,video->time_base,AVRational{1,1000000});
+			assert(llabs(time*rate-int64_t(frames)*1000000)<=500*rate);
+			auto& bytes=reference[frames%rate];
+			if (frames<rate) bytes.assign(p->data,p->data+p->size);
+			else assert(bytes.size()==size_t(p->size) && !memcmp(bytes.data(),p->data,bytes.size()));
+			++frames;
 		}
 		av_packet_unref(p);
 	}
 	assert(samples>=4*48000 && samples<=60*48000 && !(samples%48000)
 		&& status==AVERROR_EOF && !fclose(out));
-	const unsigned rate=unsigned(atoi(getenv("N150_TIMELINE_FPS")));
-	assert(rate==24 || rate==30);
+	assert(!soak || frames==unsigned(samples/48000)*rate);
 	timelineRemaining=unsigned(samples/48000-1)*rate;
 	av_packet_free(&p);
 	avformat_close_input(&input);
@@ -225,14 +243,18 @@ extern "C" void checkNoReplay()
 	assert(!d.fRun002Stream.frames() && !d.fRun002Stream.stop());
 	puts("IP_SUBMIT_FAILURE CPU_REPLAY=0");
 }
-extern "C" void negotiate(bool seek)
+extern "C" void negotiate(bool seek,bool rewind)
 {
 	auto& d=decoder;
 	assert(d.fCodecContext->colorspace==AVCOL_SPC_BT709
 		&& d.fCodecContext->color_primaries==AVCOL_PRI_BT709
 		&& d.fCodecContext->color_trc==AVCOL_TRC_BT709);
 	if (seek) {
-		const auto pts=getenv("N150_TIMELINE") ? av_rescale_q(1,AVRational{1,1},
+		if (rewind) {
+			assert(getenv("N150_TIMELINE_SOAK") && timelineRemaining==d.fRun002Stream.frames());
+			timelineRemaining+=unsigned(atoi(getenv("N150_TIMELINE_FPS")));
+		}
+		const auto pts=!rewind && getenv("N150_TIMELINE") ? av_rescale_q(1,AVRational{1,1},
 			d.input->streams[0]->time_base):0;
 		assert(!av_seek_frame(d.input,0,pts,AVSEEK_FLAG_BACKWARD));
 		assert(d.fRun002Stream.seek(*d.fCodecContext));

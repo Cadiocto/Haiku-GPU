@@ -163,7 +163,7 @@ flags+=(-idirafter "$tests/../run002-mock" -I"$here/../app_server" -I"$here/../r
 "${CXX:-g++}" "${flags[@]}" -fPIC -shared "$here/libva/renku_iHD.cpp" -Wl,--wrap=ioctl -o renku_iHD_drv_video.so
 "${CXX:-g++}" "${flags[@]}" -no-pie "$tests/direct-worker.cpp" \
     "$here/../app_server/"{N150TiledRenderer,N150ScreenDamage}.cpp \
-    -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create \
+    -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create,--wrap=nanosleep \
     -Wl,--wrap=avcodec_get_hw_frames_parameters ./renku_iHD_drv_video.so \
     "${libs[@]}" "${va_lib[@]}" -o worker
 if [[ ${N150_TEST_VA_TRANSFER:-0} == 1 ]]; then ./worker --transfer-faults; fi
