@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · 13 · Iris с полными буферами и окно №24
+
+У [Iris №18](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52572366375) проверены контрольные суммы и команда control-reference.py на 3fad6fa2a09c77cd97fb35ea8a7d595a3dd22ab5. Экспорт 65536 байт, SHA-256 d2c1208dfc44aa2fa03b622e23b222755f9cef5447b384938b9bacb854ef6a96. В этом запуске ещё нет цепочки через ioctl. Добавлены два требования к следующей трассе. bash -n прошёл, проверка отвергла журнал №18 без новой строки. У окна №24 сверены SHA исходников и дерева, SHA256SUMS и вложенные суммы 7 клипов и метаданных. SHA-256 ZIP c4e1bcda4268d6673ae92515fc97371e19dbf1dd0783b73876e3b3d83c8b34b3.
+
+[База 2efdd5a3](https://github.com/Cadiocto/Haiku-GPU/commit/2efdd5a35fb6f108151c78dfbb0862dc2c4af59c)
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Общий рабочий стол, повторные запросы Iris и файловая сессия VP9
 
 Linux x86_64 на 3fad6fa2. Интегрированы N150FrameClient, NativeDirectWorker, NativeRcsFile/IrisBacking/IrisVm/Provider, RcsContext, NativeRenderService, NativeMedia*, RenderMedia*, NativeTile*, stage-live-service.py, stage-private-controls.py, stage-tile-headers.py, соответствующие тесты и документы. Первое стадирование rc=1 из-за va_deprecated, восстановлено объявление и добавлены четыре проверки размеров VA. Команды в tests/run002-media-file/README-RU.md, N150_TEST_IRIS=1 N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh --desktop, bash tests/run002-iris/check-file.sh, bash tests/run002-desktop-load/check.sh ../os --moves, bash tests/run002-verified-compositor/check.sh ../os --late, git diff --check прошли с rc=0. Источник RenkuOS 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d. По recipes tests/run002-tile-program/README-RU.md с N150_TILE_READBACK=1 на FFmpeg 7 и loader с N150_TILE_FULL=1080 на частном FFmpeg 6.1.5, rc=0. Штатные GGTT, STOP и VT-d остаются обязательными.

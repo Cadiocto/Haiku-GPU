@@ -40,6 +40,10 @@ client_run() {
         N150_IRIS_REPEAT_INPUTS=1 N150_IRIS_FULL_INPUTS=1 N150_IRIS_CPU_DIR="$PWD" bash "$here/../../../../tests/run002-iris/check-file.sh" \
             >"$out/client-context.txt"
         grep -F '40 complete shim inputs, GPU=NOT_RUN' "$out/client-context.txt"
+        grep -Fx 'PASS Iris ioctl 2 opens, 10 RAM jobs, 6 expanded repeats, 24576 words, 324 PTEs, GPU=NOT_RUN' \
+            "$out/client-context.txt"
+        grep -Fx 'PASS Iris same context full-state repeats, 2 opens, 12 RAM jobs, 30720 words, 396 PTEs, GPU=NOT_RUN' \
+            "$out/client-context.txt"
         grep -Fx 'PASS CPU Iris 26 full object inputs through file ioctls, seeds 0 and 65536, GPU=NOT_RUN' \
             "$out/client-context.txt"
     fi
