@@ -54,12 +54,19 @@ void *eglGetCurrentDisplay(void) {
 }
 ''', '-l:libEGL.so.1', '-l:'+drm, '-l:queries.so', '-ldl')
 
+# RenkuOS SetupEnvironment puts %A/lib first. The Live package places
+# each library next to the executable and a relative alias under lib/.
+aliases = home/'lib'
+aliases.mkdir()
+for name in (egl, drm, 'queries.so'):
+    (aliases/name).symlink_to('../'+name)
 
-def run(mode, rc, marker, **flags):
-    env = {**os.environ, 'LD_LIBRARY_PATH': str(other)+':'+str(home),
+
+def run(mode, rc, marker, exe=home/'iris-client', **flags):
+    env = {**os.environ, 'LD_LIBRARY_PATH': str(other)+':'+str(aliases),
            'LIBGL_ALWAYS_SOFTWARE': '1', 'GALLIUM_DRIVER': 'softpipe',
            'MESA_SHADER_CACHE_DISABLE': 'true', **flags}
-    p = sp.run([home/'iris-client', mode], env=env, cwd=home, capture_output=True, text=True)
+    p = sp.run([exe, mode], env=env, cwd=home, capture_output=True, text=True)
     assert p.returncode == rc and marker in p.stdout+p.stderr, (flags, p)
     if rc:
         assert 'PASS' not in p.stdout+p.stderr, p
@@ -73,9 +80,15 @@ for flag in ('OTHER_DEVICE', 'OTHER_RECEIPT'):
 run('--software', 1, 'FAIL make current', BAD_BIND='1')
 run('--software', 1, 'FAIL release EGL', BAD_UNBIND='1')
 # The previous --verify-loader process cannot vouch for a later dlopen().
-for name in (egl, drm):
-    shutil.copyfile(home/name, other/name)
-    for mode in ('--software', '--require-iris', '--compute-iris'):
-        run(mode, 77, 'UNSUPPORTED stage=egl-private-libraries')
-    (other/name).unlink()
-print('PASS separate EGL processes, 12 refusals, HOST_FIXTURE=1 GPU=NOT_RUN')
+for exe in (home/'iris-client', client):
+    if exe == client:
+        # A missing original executable path previously disabled both DSO
+        # checks and allowed a substituted softpipe to report success.
+        (home/'iris-client').unlink()
+        run('--software', 0, 'PASS adapter=softpipe', exe=exe)
+    for name in (egl, drm):
+        shutil.copyfile(home/name, other/name)
+        for mode in ('--software', '--compute-software', '--require-iris', '--compute-iris'):
+            run(mode, 77, 'UNSUPPORTED stage=egl-private-libraries', exe=exe)
+        (other/name).unlink()
+print('PASS separate EGL processes and relocated client, 22 refusals, HOST_FIXTURE=1 GPU=NOT_RUN')

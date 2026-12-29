@@ -358,7 +358,11 @@ provider qualified to execute arbitrary Iris work.
 The private QEMU profile runs the loader check and then a CPU-only
 `iris-client --software` with softpipe. It checks 32 frames across two
 opens, two shared contexts per open, six texture resizes and 35,840
-pixels. The explicit device path `--require-iris` additionally requires
+pixels. Both processes verify the loaded EGL and DRM files by device
+and inode. The Live client expects `/boot/system/data/n150-va/`, with
+relative links under `%A/lib`. A standalone Haiku build records its own
+`prefix/lib/` directory at compile time. Moving the executable cannot
+disable these checks. The explicit device path `--require-iris` additionally requires
 a verified 46D4, the current winsys file and fresh drained RCS receipts.
 The client renders offscreen. These checks do not establish presentation.
 

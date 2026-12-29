@@ -3,6 +3,7 @@
 """Run the real loader branch against host-only DSOs and an isolated stat root."""
 from contextlib import redirect_stdout
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -62,6 +63,11 @@ extern "C" int __wrap_stat(const char* path, struct stat* info) {
 client = root/'client'
 sp.run([*sys.argv[2:], src/'iris-client.cpp', wrapper, '-Wl,--wrap=stat', '-ldl', '-o', client],
        check=True)
+standalone = root/'standalone'
+prefix = root/'private "lib"'
+prefix.symlink_to(root/'cpu', target_is_directory=True)
+sp.run([*sys.argv[2:], '-DN150_IRIS_LIBDIR='+json.dumps(str(prefix)+'/'), src/'iris-client.cpp',
+        '-ldl', '-o', standalone], check=True)
 
 
 def check(ok, *directories, **flags):
@@ -177,6 +183,10 @@ iris = [row for row in guest.checks(True) if row[0] == guest.probes.IRIS]
 assert [args for _, args, _, _ in iris] == [('--verify-loader',), ('--software',)]
 for _, args, code, output in iris:
     exercise(args, code, output)
+    env = {**os.environ, 'LD_LIBRARY_PATH': str(cpu), 'MESA_SHADER_CACHE_DISABLE': 'true'}
+    result = sp.run([standalone, *args], cwd=other, env=env, text=True, capture_output=True)
+    assert (result.returncode, result.stdout, result.stderr) == (
+        code, '\n'.join(output)+'\n', ''), result
 for flag in ('WRONG_DEVICE', 'FAKE_RECEIPT', 'NO_PROC', 'BAD_VENDOR', 'BAD_RENDERER'):
     exercise(('--software',), 77, ('UNSUPPORTED stage=softpipe-unavailable',), **{flag: '1'})
 for flag in ('BAD_VERSION', 'BAD_PROFILE'):

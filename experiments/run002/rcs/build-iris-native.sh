@@ -52,7 +52,8 @@ readelf -Wd "$lib" >egl.txt
 grep -q 'NEEDED.*\[libdrm.so' egl.txt
 grep -aFq 'eglRenkuIrisCurrentDeviceV1' "$lib"
 mkdir -p "$prefix/bin"
+libdir=$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1], ensure_ascii=False))' "$prefix/lib/")
 c++ -std=c++17 -O2 -Wall -Wextra -Werror -isystem "$PWD/mesa/include" \
-    "$here/iris-client.cpp" -o "$prefix/bin/iris-client"
+    "-DN150_IRIS_LIBDIR=$libdir" "$here/iris-client.cpp" -o "$prefix/bin/iris-client"
 (cd "$prefix" && sha256sum lib/libEGL_n150.so.1 lib/libdrm.so.2 bin/iris-client >IRIS.sha256)
 echo "NATIVE_MESA_BUILD=PASS HARDWARE=NOT_RUN"

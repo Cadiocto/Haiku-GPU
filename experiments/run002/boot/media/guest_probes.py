@@ -43,6 +43,9 @@ CHECKS = ((probes.SURFACE, (), 0, SURFACE), (probes.AREA, (), 0, AREA),
 VIEW = ('n150_desktop_run', ('--check-view',), 0,
         ('TL18_VIEW_CHECK w=400 h=256 commands=16 samples=17 rgb_pixels=1740800 '
          'bad_rgb=0 bgr_fnv64=971b60326d5a6d41 scanout=UNMEASURED',))
+# RenkuOS 1bc93cc8 src/kits/app/Application.cpp:420 writes this to stdout
+# before returning B_NO_INIT, even with an explicit status argument.
+NO_REGISTRAR = 'FATAL: be_roster is not valid. Is the registrar running?'
 
 
 def checks(native_mesa, desktop=False):
@@ -78,6 +81,7 @@ def block(candidate, native_mesa=False, desktop=False):
         select = 'if [ "$name" = n150_desktop_run ]; then program=/boot/system/bin/n150_desktop_run; fi'
         retry = r'''if [ "$name" = n150_desktop_run ] && [ "$rc" = 75 ] \
 				&& [ "$tries" -lt 12 ] && [ "$ticks" -lt 60 ]; then
+				printf 'view_retry=%u rc=%u\n' "$tries" "$rc" || exit 1
 				/bin/sleep 1 || exit 1
 				ticks=$((ticks+1))
 				continue
@@ -177,7 +181,20 @@ def validate(data, candidate, native_mesa=False, desktop=False):
         startup = re.fullmatch(r'view_attempts=([1-9]|1[0-2]) wait_ticks=(0|[1-9][0-9]?)', lines[index+2])
         require(startup and int(startup[1])-1 <= int(startup[2]) <= 60, 'BView startup budget')
         summary.update(attempts=int(startup[1]), wait_ticks=int(startup[2]))
+        # Account for every pre-draw exit. No diagnostic is permitted on
+        # the successful attempt, or on any of the other five probes.
+        marker = 'probe=' + VIEW[0]
+        require(lines.count(marker) == 1, 'missing or repeated BView probe')
+        start = cursor = lines.index(marker) + 1
+        for attempt in range(1, summary['attempts']):
+            if cursor < index and lines[cursor] == NO_REGISTRAR:
+                cursor += 1
+            require(cursor < index and lines[cursor] == f'view_retry={attempt} rc=75',
+                    'missing or invalid BView retry')
+            cursor += 1
+        require(cursor == index, 'unexpected BView output before pixels')
         del lines[index+1:index+3]
+        del lines[start:index]
     expected = [(build_tag(candidate),)]
     for name, _, rc, output in checks(native_mesa, desktop):
         expected.append(('probe=' + name,))

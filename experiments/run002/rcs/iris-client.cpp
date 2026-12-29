@@ -9,6 +9,9 @@
 #include <cstring>
 #ifdef __HAIKU__
 #include <sys/stat.h>
+#ifndef N150_IRIS_LIBDIR
+#define N150_IRIS_LIBDIR "/boot/system/data/n150-va/"
+#endif
 #endif
 
 namespace n150_gl {
@@ -34,8 +37,8 @@ bool privateLibraries()
 	if (!image) return false;
 	void* dispatch=reinterpret_cast<void*>(eglGetProcAddress);
 	const bool ok=dlsym(image,"eglGetProcAddress")==dispatch
-		&& sameFile(dispatch,"/boot/system/data/n150-va/libEGL_n150.so.1")
-		&& sameFile(dlsym(image,"drmIoctl"),"/boot/system/data/n150-va/libdrm.so.2");
+		&& sameFile(dispatch,N150_IRIS_LIBDIR "libEGL_n150.so.1")
+		&& sameFile(dlsym(image,"drmIoctl"),N150_IRIS_LIBDIR "libdrm.so.2");
 	return dlclose(image)==0 && ok;
 }
 
@@ -75,10 +78,9 @@ bool loadClient()
 	if (!loadEgl()) return false;
 #ifdef __HAIKU__
 	// The guest's loader check ran in a different process. Repeat the file
-	// checks in the packaged client before eglInitialize can open a device.
-	// A standalone native build has its own private prefix.
-	if (sameFile(reinterpret_cast<void*>(&loadClient),"/boot/system/data/n150-va/iris-client")
-		&& !privateLibraries()) {
+	// checks before eglInitialize, even when the executable has been moved
+	// or its path cannot be resolved. Standalone builds set their own prefix.
+	if (!privateLibraries()) {
 		failureStage="egl-private-libraries";
 		return false;
 	}

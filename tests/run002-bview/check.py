@@ -189,6 +189,11 @@ def hook():
     exe.write_text('''#!/bin/sh
 [ "$*" = --check-view ] || exit 99
 echo x >> attempts
+if [ "$STARTING" = 1 ] && [ ! -f registrar ]; then
+    echo 'FATAL: be_roster is not valid. Is the registrar running?'
+    touch registrar
+    exit 75
+fi
 if [ "$NOT_READY" = 1 ] || [ ! -f ready ]; then
     touch ready
     exit 75
@@ -214,8 +219,8 @@ exec ../view "$@"
     launch(True)
     assert not report.exists() and not tally.exists()
     capture.write_text(FOREIGN)
-    for mesa, attempts in ((True, 2), (False, 1)):
-        launch(mesa)
+    for mesa, attempts in ((True, 3), (False, 1)):
+        launch(mesa, STARTING='1')
         good = report.read_bytes()
         assert len(tally.read_text().splitlines()) == attempts
         summary = guest.validate(good, TAG, mesa, True)
@@ -226,6 +231,19 @@ exec ../view "$@"
                        b'view_attempts=1 wait_ticks=61', b'view_attempts=0 wait_ticks=4'):
             line = next(s for s in good.splitlines() if s.startswith(b'view_attempts='))
             rejects(guest.validate, good.replace(line, counts), TAG, mesa, True)
+        if mesa:
+            diagnostic = guest.NO_REGISTRAR.encode() + b'\n'
+            retry = b'view_retry=1 rc=75\n'
+            again = b'view_retry=2 rc=75\n'
+            assert diagnostic + retry + again in good
+            for bad in (good.replace(diagnostic, diagnostic*2),
+                        good.replace(diagnostic, b'FATAL: unexpected failure\n'),
+                        good.replace(retry, b''), good.replace(retry, retry*2),
+                        good.replace(retry, b'view_retry=1 rc=1\n'),
+                        good.replace(again, retry), good.replace(again, again+diagnostic),
+                        good.replace(b'view_attempts=3', b'view_attempts=2')):
+                rejects(guest.validate, bad, TAG, mesa, True)
+            print('PASS registrar startup and silent retry, 8 inconsistent startup reports refused')
         rejects(guest.validate, good, TAG, mesa, False)
         for before, after in ((b'971b', b'971a'), (b'UNMEASURED', b'PASS'), (b'rgb_pixels=1740800', b'rgb_pixels=1')):
             rejects(guest.validate, good.replace(before, after), TAG, mesa, True)
