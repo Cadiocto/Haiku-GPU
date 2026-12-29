@@ -29,3 +29,10 @@ python3 -B experiments/run002/research/tl18-iris/check.py experiments/run002/evi
 Сравнение всех 3072 слов выполнено отдельно через системный llvmpipe
 25.2.8. Полноценный целевой клиент RenkuOS и физическое исполнение
 RCS0 остаются отдельными проверками.
+
+[Вторая сборка](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52497631785)
+дала побайтно тот же iris.txt. Для неё дополнительно проверены границы
+26 и 35 инструкций по Gen12 XML. Смотри [layout.txt](layout.txt).
+На смещении 488 второго пакета найден MI_SEMAPHORE_WAIT с битом 16
+Register Poll Mode. Нужна проверка регистровых условий до любой отправки.
+Архив 18136105024, SHA-256 66d1d7e2eca0fb0de3b8b0b2c449e4a54f945ea4ba3aa003549a50d7baa74080.

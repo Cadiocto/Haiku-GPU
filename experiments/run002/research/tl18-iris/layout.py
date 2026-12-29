@@ -62,6 +62,30 @@ def walk(data, rules):
     raise ValueError('missing end')
 
 
+def fields(data, pos, n, name):
+    """Emit diagnostic fields for the synthetic OS-independent probe only."""
+    words = struct.unpack_from(f'<{n}I', data, pos)
+    if name == 'MI_LOAD_REGISTER_IMM':
+        if n < 3 or not n % 2:
+            raise ValueError('bad register pair count')
+        for reg, value in zip(words[1::2], words[2::2]):
+            if reg & ~0x7ffffc:
+                raise ValueError('register offset out of range')
+            yield 'REGISTER', reg, value
+    elif name == 'MI_SEMAPHORE_WAIT':
+        if n != 4 or words[0] & (1 << 22):
+            raise ValueError('unexpected semaphore format')
+        yield ('POLL_REGISTER' if words[0] & (1 << 16) else 'POLL_PPGTT',
+               words[2] | words[3] << 32, words[1], words[0] >> 12 & 7)
+    elif name == 'GPGPU_WALKER':
+        if n != 15 or words[0] & 0x500:
+            raise ValueError('indirect or conditional dispatch')
+        yield 'WALK', words[1], words[2], words[3], words[7], words[10], words[12]
+    elif name in ('STATE_BASE_ADDRESS', 'MEDIA_CURBE_LOAD', 'MEDIA_INTERFACE_DESCRIPTOR_LOAD',
+                  '3DSTATE_BINDING_TABLE_POOL_ALLOC', 'MEDIA_VFE_STATE'):
+        yield (name, *words[1:])
+
+
 def report(xml, folder, trace):
     rules = list(schema(xml))
     groups = []
@@ -80,6 +104,8 @@ def report(xml, folder, trace):
         actual = []
         for pos, n, header, name, args in walk(data, rules):
             print('INST', pos, n, hex(header), name, *(hex(x) for x in args), flush=True)
+            for label, *values in fields(data, pos, n, name):
+                print('FIELD', pos, label, *(hex(v) for v in values), flush=True)
             if args and args[0]:
                 actual.append((pos, *args))
         if not actual or actual != pipes:
