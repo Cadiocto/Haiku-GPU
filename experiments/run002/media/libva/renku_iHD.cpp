@@ -418,7 +418,8 @@ VAStatus submit(C c,VAContextID id)
 		memcpy(&p,reinterpret_cast<const void*>(parts[0].address),sizeof(p));
 		memcpy(&slice,reinterpret_cast<const void*>(parts[1].address),sizeof(slice));
 		if (slice.slice_data_offset || slice.slice_data_size!=parts[2].bytes
-			|| !n150_tiles::vp9(p,d.mode->format==p10,slice.slice_data_size)) return invalid;
+			|| !n150_tiles::vp9Tiles(p,d.mode->format==p10,
+				reinterpret_cast<const uint8_t*>(parts[2].address),slice.slice_data_size)) return invalid;
 	}
 	unsigned i=(count>1 && parts[1].type==VAIQMatrixBufferType) ? 2 : 1;
 	if (count<=i || (count-i)%2) return invalid;

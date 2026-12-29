@@ -14,7 +14,23 @@ abb88b4b5f346b97f25e379942371f24fa0cdd6e mhw_vdbox_avp_hwcmd_g12_X.h
 PINS
     intel=(-DRUN002_INTEL_TILE_COMPARE -isystem "$vdbox" "$vdbox"/mhw_vdbox_{avp,hcp}_hwcmd_g12_X.cpp)
 fi
-"${CXX:-g++}" "${flags[@]}" -no-pie "$testdir/tiles.cpp" "${intel[@]}" \
+tables=()
+if [[ -n ${N150_MESA_TABLES:-} ]]; then
+    anv=$(realpath -e "$N150_MESA_TABLES")
+    while read -r sha name; do
+        [[ $(git hash-object "$anv/$name") == "$sha" ]]
+    done <<'PINS'
+67f8852dd19e9c46699296c18903f97b6e2bd1d4 av1_tables.h
+8fe952e92501f0b40fe1a715bb7c737c04484cb4 vp9_tables.h
+704bf44c91b79bd4f60482195fca2756ce30994d anv_video.c
+PINS
+    sed -n '1121,1172p;1201,1285p' "$anv/anv_video.c" >mesa-reference.inc
+    # The pinned ANV C functions use byte arithmetic on void*.
+    "${CXX:-g++}" "${flags[@]}" -Wno-pointer-arith -Wno-missing-field-initializers \
+        -isystem "$anv" -c "$testdir/tables.cpp" -o tables.o
+    tables=(-DRUN002_MESA_TABLES tables.o)
+fi
+"${CXX:-g++}" "${flags[@]}" -no-pie "$testdir/tiles.cpp" "${intel[@]}" "${tables[@]}" \
     -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create \
     ./renku_iHD_drv_video.so "${libs[@]}" -lm -pthread -ldl -o tiles
 for bits in 8 10; do

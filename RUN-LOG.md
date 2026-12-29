@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · VP9 и AV1 · фильтры, тайлы и перенос вероятностей
+
+Запуск bash tests/run002-stream/check.sh с $KIT/reference/host и с --private-ffmpeg6 ../os ../osva/src/libs/n150_va ../f6build, N150_INTEL_TILES=$KIT/media11/vdbox N150_AV1_SPLIT_GROUPS=1 N150_MESA_TABLES=$MESA/src/intel/vulkan N150_STREAM_ASAN=1 ASAN_OPTIONS=detect_leaks=0. Повторено после интеграции с VAImage, оба кода 0. Исходные логи FFmpeg 6.1.5 SHA256 0d5bbec2a3bb9472548c30a672fcf0fbe7385d9b12a20d2e695082c16530d5c6 и 7.1.6 bf5143df97dec7f950fb069722307e7ee642a5179cc3722688855b811d6ab184.
+
+В [№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) на 09d01f80, попытка 1, этих правок нет. Отдельный [Iris №10](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52525614225) остановился при чтении размера состояния второго задания. RC2 и поворот сохранены. База [53a22f4c](https://github.com/Cadiocto/Haiku-GPU/commit/53a22f4c718994e7df6f77be8c09f4252db7ccba).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Привязка двух слотов Iris к завершению предыдущего задания
 
 Linux. Пара в tests/run002-iris/context.cpp и pair.inc с NativeCache.cpp и RcsContext.cpp, ASan/UBSan, -Wframe-larger-than=4096. В окружении ptrace LeakSanitizer вернул 1, повтор с ASAN_OPTIONS=detect_leaks=0 дал 0. N150_TEST_ENGINES=1 N150_TEST_IRIS=1 N150_OS_PARTS=$OS bash tests/run002-tl18/check.sh и N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py $OS завершились с кодом 0.

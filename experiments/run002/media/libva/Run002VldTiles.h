@@ -154,4 +154,25 @@ inline bool vp9(const VADecPictureParameterBufferVP9& p,bool ten,unsigned frameB
 		&& p.filter_level<=63 && p.sharpness_level<=7
 		&& start && p.first_partition_size && start+p.first_partition_size<frameBytes;
 }
+
+// Validate the full raster before forwarding a frame to HCP. VP9 uses
+// big-endian byte lengths for all but the final tile. These prefixes
+// remain in the indirect buffer along with the compressed header.
+inline bool vp9Tiles(const VADecPictureParameterBufferVP9& p,bool ten,
+	const uint8_t* frame,unsigned bytes)
+{
+	if (!frame || bytes>RENKU_VLD_MAX_BYTES || !vp9(p,ten,bytes)) return false;
+	const unsigned count=1u<<(p.log2_tile_columns+p.log2_tile_rows);
+	unsigned offset=p.frame_header_length_in_bytes+p.first_partition_size;
+	for (unsigned i=1;i<count;++i) {
+		if (bytes-offset<4) return false;
+		const auto* b=frame+offset;
+		const uint32_t length=(uint32_t(b[0])<<24)|(uint32_t(b[1])<<16)|(b[2]<<8)|b[3];
+		offset+=4;
+		if (!length || length>=bytes-offset) return false;
+		offset+=length;
+	}
+	return offset<bytes;
+}
+
 }

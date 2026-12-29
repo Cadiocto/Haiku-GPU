@@ -2,19 +2,25 @@
 // Gen12 bitstream command fragments for private, copied picture parameters.
 // Offsets are relative to one bounded indirect data object, never user VAs.
 // A complete batch also needs the owner's address, picture, CDF/probability,
-// filter, synchronization and context state. Do not execute fragments alone.
+// synchronization and context state. Do not execute fragments alone.
 #pragma once
 #include "libva/Run002VldTiles.h"
+#include "Gen12Filters.h"
 
 namespace n150_tiles {
 struct Gen12TileBatch {
 	uint32_t words[maxTiles*9];
 	unsigned used=0;
+	// Publish both fragments together only after complete validation.
+	Gen12Filters filter;
 
-	bool hcp(const VADecPictureParameterBufferVP9& p,bool ten,unsigned frameBytes)
+	bool hcp(const VADecPictureParameterBufferVP9& p,bool ten,unsigned frameBytes,
+		const VASliceParameterBufferVP9& slice,const uint8_t* frame)
 	{
-		used=0;
-		if (frameBytes>RENKU_VLD_MAX_BYTES || !vp9(p,ten,frameBytes)) return false;
+		used=filter.used=0;
+		if (slice.slice_data_size!=frameBytes || slice.slice_data_offset
+			|| slice.slice_data_flag!=VA_SLICE_DATA_FLAG_ALL || !vp9Tiles(p,ten,frame,frameBytes)
+			|| !filter.hcp(p,slice,ten)) return false;
 		const unsigned start=p.frame_header_length_in_bytes;
 		// HCP_BSD_OBJECT includes the compressed header and all tiles.
 		words[0]=0x73a00001;
@@ -27,7 +33,7 @@ struct Gen12TileBatch {
 	bool avp(const VADecPictureParameterBufferAV1& p,bool ten,
 		const VASliceParameterBufferAV1* tiles,unsigned count,unsigned packedBytes)
 	{
-		used=0;
+		used=filter.used=0;
 		Grid grid;
 		if (!tiles || !packedBytes || packedBytes>RENKU_VLD_MAX_BYTES
 			|| !grid.init(p,ten) || count!=grid.cols*grid.rows) return false;
@@ -68,7 +74,7 @@ struct Gen12TileBatch {
 			cmd[8]=offset;
 			offset+=t.slice_data_size;
 		}
-		if (offset!=packedBytes) return false;
+		if (offset!=packedBytes || !filter.avp(p)) return false;
 		used=count*9;
 		return true;
 	}

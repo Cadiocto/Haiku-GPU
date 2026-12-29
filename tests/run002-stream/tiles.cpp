@@ -159,6 +159,9 @@ static void replay(const Picture& p,const Tile* expected)
 	}
 }
 
+#include "filters.inc"
+#include "entropy.inc"
+
 static void inspect(const renku_vld_request& request)
 {
 	const auto* parts=reinterpret_cast<const renku_vld_part*>(request.address);
@@ -189,6 +192,8 @@ static void inspect(const renku_vld_request& request)
 			offset+=tiles[i].slice_data_size;
 		}
 		assert(offset==bytes);
+		entropy::avp(request,p,tiles,bytes,out);
+		filters::avp(out,p,tiles,bytes);
 		assert(!out.avp(p,ten,tiles,4,bytes+1) && !out.used);
 		assert(!out.avp(p,ten,tiles,4,bytes-1) && !out.used);
 		assert(!out.avp(p,ten,tiles,3,bytes) && !out.used);
@@ -211,7 +216,11 @@ static void inspect(const renku_vld_request& request)
 		memcpy(&p,reinterpret_cast<const void*>(parts[0].address),sizeof(p));
 		assert(p.log2_tile_columns==1 && p.log2_tile_rows==1);
 		const auto size=parts[2].bytes;
-		assert(out.hcp(p,ten,size) && out.used==3 && out.words[0]==0x73a00001);
+		VASliceParameterBufferVP9 slice;
+		assert(parts[1].bytes==sizeof(slice));
+		memcpy(&slice,reinterpret_cast<const void*>(parts[1].address),sizeof(slice));
+		const auto* frame=reinterpret_cast<const uint8_t*>(parts[2].address);
+		assert(out.hcp(p,ten,size,slice,frame) && out.used==3 && out.words[0]==0x73a00001);
 		assert(out.words[1]+out.words[2]==size && out.words[2]==p.frame_header_length_in_bytes);
 #ifdef RUN002_INTEL_TILE_COMPARE
 		mhw_vdbox_hcp_g12_X::HCP_BSD_OBJECT_CMD bsd;
@@ -221,15 +230,17 @@ static void inspect(const renku_vld_request& request)
 		assert(!memcmp(out.words,&bsd,sizeof(bsd)));
 		comparisons+=3;
 #endif
-		assert(!out.hcp(p,!ten,size) && !out.used);
-		assert(!out.hcp(p,ten,p.frame_header_length_in_bytes+p.first_partition_size));
+		entropy::hcp(request,p,slice,size,frame,out);
+		filters::hcp(out,p,slice,frame,size);
+		assert(!out.hcp(p,!ten,size,slice,frame) && !out.used);
+		assert(!out.hcp(p,ten,p.frame_header_length_in_bytes+p.first_partition_size,slice,frame));
 		p.log2_tile_columns=2;
-		assert(!out.hcp(p,ten,size));
+		assert(!out.hcp(p,ten,size,slice,frame));
 		p.log2_tile_columns=255;
-		assert(!out.hcp(p,ten,size));
+		assert(!out.hcp(p,ten,size,slice,frame));
 		p.log2_tile_columns=1;
 		p.first_partition_size=0;
-		assert(!out.hcp(p,ten,size));
+		assert(!out.hcp(p,ten,size,slice,frame));
 		totalBytes+=size;
 	}
 	++submits;
@@ -320,6 +331,7 @@ int main(int argc,char** argv)
 	av1=!strcmp(argv[2],"av1");
 	ten=!strcmp(argv[3],"10");
 	assert(av1 || !strcmp(argv[2],"vp9"));
+	entropy::init();
 	if (av1 && !ten) { transportControls(); pressure(); }
 	TransportDriver driver(av1 ? VAProfileAV1Profile0:ten ? VAProfileVP9Profile2:VAProfileVP9Profile0,ten);
 	createOriginal=driver.va.vaCreateBuffer;
@@ -357,6 +369,11 @@ int main(int argc,char** argv)
 #ifdef RUN002_INTEL_TILE_COMPARE
 	assert(comparisons==received*(av1 ? 36:3));
 #endif
+	assert(entropy::starts==received);
+	printf("ENTROPY %s %s-bit frames=%u carried=%u model_writes=%u GPU=NOT_RUN\n",
+		argv[2],argv[3],entropy::starts,entropy::carried,entropy::writes);
+	printf("FILTER %s %s-bit intel_words=%u synthetic_words=%u refused=%u GPU=NOT_RUN\n",
+		argv[2],argv[3],filters::words,filters::synthetic,filters::refused);
 	printf("PASS Gen12 %s %s-bit 2x2 frames=%u group_tiles=%u grouped=%u individual=%u bytes=%u intel_words=%u VCS=NOT_RUN\n",
 		argv[2],argv[3],received,groupSize,grouped,repeated,totalBytes,comparisons);
 	av_packet_free(&packet);
