@@ -1,0 +1,36 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
+cd "$(dirname "$0")/../.."
+d=tests/run002-desktop-load
+r=experiments/run002
+s=$r/app_server
+os=$(realpath -e "${1:?RenkuOS source}")
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+work=$tmp/stage
+mkdir -p "$work"
+while read -r h p; do mkdir -p "$work/$(dirname "$p")"; cp "$os/$p" "$work/$p"; done <tests/run002-m2-desktop/pinned.git
+cp "$os"/src/servers/app/{ServerConfig.h,Desktop.cpp,DesktopSettings.cpp,DesktopSettingsPrivate.h,WindowBuffer.cpp,WindowBuffer.h,Jamfile} "$work/src/servers/app/"
+python3 -B $r/boot/stage-live-desktop.py "$work" "$work.sha"
+python3 -B $r/app_server/stage-desktop-session.py "$work" "$work.sha"
+TL18_PROFILE=1 TL18_LATE_ROTATION=1 python3 -B $r/app_server/stage-desktop-run.py "$work" "$work.sha"
+app=$work/src/servers/app
+sed -n '/^status_t transferRegions(/,/^}/p' "$r/kernel/NativeRenderService.cpp" >"$tmp/transfer.inc"
+for item in WindowBuffer:WindowBufferHWInterface::TryDesktopBlt WindowBuffer:WindowBufferHWInterface::TryDesktopBatch \
+    WindowBuffer:WindowBufferHWInterface::_TryWindow Compositor:Compositor::TryWindowBatch \
+    drawing/interface/local/AccelerantHWInterface:AccelerantHWInterface::TryWindowBatch; do
+    echo bool >>"$tmp/window-methods.inc"
+    sed -n "/^${item#*:}(/,/^}/p" "$app/${item%%:*}.cpp" >>"$tmp/window-methods.inc"
+done
+test "$(grep -c '^}' "$tmp/window-methods.inc")" = 5
+flags=(-std=c++17 -Wall -Wextra -Wshadow -Werror -O2 -I"$s" -I"$r/render" -I"$r"
+    -Itests/run002-mock -Itests/run002-buffer-lab -I"$tmp" -no-pie)
+if [[ ${SANITIZE:-} ]]; then
+    flags+=(-fsanitize="$SANITIZE" -fno-sanitize-recover=all -fno-omit-frame-pointer)
+fi
+"${CXX:-g++}" "${flags[@]}" "$d/window.cpp" "$d/service.cpp" \
+    "$s"/{N150FrameClient,N150TiledRenderer,N150ScreenDamage}.cpp \
+    -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$tmp/model"
+"$tmp/model"

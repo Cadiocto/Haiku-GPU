@@ -339,7 +339,7 @@ def summary(files, build):
     records = lines(files, 'SUMMARY.txt')
     require(records[0] == 'N150 '+build[:10]+'  |  scanout timing unmeasured', 'summary build')
     result = {}
-    labels = ['2D / Layers', '2D', 'Layers', 'CPU', 'RCS0', 'VCS0 IP', 'EGL reference',
+    labels = ['2D / Layers', '2D', 'Layers', 'Window', 'CPU', 'RCS0', 'VCS0 IP', 'EGL reference',
               'GL compute', 'GL draw', 'GL texture', 'Video suite', *PROFILES]
     for line in records[1:]:
         m = re.fullmatch('('+'|'.join(labels)+') +(PASS|BLOCKED|SOFTWARE|FAIL|NOT TESTED) +(.+)', line)
@@ -395,14 +395,84 @@ def view(files, key):
                 and sum(map(int, values)) <= 60000000, key+' timings')
 
 
-def desktop(files, codes, logs):
+def window_checkpoint(files, logs):
+    # The boot and CPU work and the small --check-view scene are all
+    # cumulative. Locate the watermark *after* that scene and before the
+    # benchmark. Old (#140) archives already contain this protocol record.
+    rows = lines(files, 'protocol.txt')
+    i = rows.index(one(rows, 'end view '))
+    j = rows.index(one(rows, 'begin server '))
+    row = one(rows[i+1:j], 'kernel gen=')
+    checkpoint = numbers(f'kernel gen={N} client={N} seq={N} fills={N} copies={N} regions={N} layers={N}',
+                         row, 'pre-window sample')[:6]
+    samples = [numbers(f'N150_BCS_WORK gen={P} client={P} seq={P} fills={N} copies={N} regions={N} verified=1',
+                       r, 'BCS work') for r in logs['desktop'] if r.startswith('N150_BCS_WORK ')]
+    require(checkpoint in [(0,)*6, *samples] and checkpoint[2] >= snapshot(logs['before'])['seq'],
+            'missing pre-window checkpoint')
+    return checkpoint[2], [s for s in samples if s[2] > checkpoint[2]]
+
+
+def compositor_samples(rows, gen, client, start, end, lower, upper, key):
+    # system_time() in ReportDesktopTraffic and TL18_STEP is the same
+    # monotonic clock. CPU-run layers cannot establish window-run work.
+    total = (f'app_server TL18 frame_total gen={gen} client={client} src={(client+1)*2**32-2} '
+             f'dst={(client+1)*2**32-1} submit={P} complete={P} ctl={N} exec={N} verified={P} '
+             f'.* requests={P} .* failed=0')
+    samples = []
+    seq = stamp = pending = None
+    for row in rows:
+        if row.startswith('app_server TL18 frame_total '):
+            seq = stamp = pending = None
+            m = re.fullmatch(total, row)
+            if m:
+                submitted, complete, _, _, verified, requests = map(int, m.groups())
+                if submitted == complete == verified <= upper['seq']:
+                    seq = complete
+        elif row.startswith('app_server TL18 frame_clock ') and seq:
+            stamp = None
+            m = re.fullmatch(f'app_server TL18 frame_clock at_us={P} angle=(90|270) '
+                             f'requests={requests} complete={seq}', row)
+            if m and start <= int(m[1]) <= end:
+                stamp, angle = map(int, m.groups())
+        elif row.startswith('app_server TL18 frame_layers ') and stamp:
+            attempts, layers, pixels, _ = numbers(
+                f'app_server TL18 frame_layers requests={N} verified={N} pixels={N} gather_B={N} complete={seq}',
+                row, 'in-window layer counters')
+            require(layers <= min(attempts, seq, pixels), 'impossible layer counters')
+            samples.append([stamp, angle, seq, layers, pixels])
+            pending, seq, stamp = seq, None, None
+        elif row.startswith('app_server N150_WINDOW_BLT ') and pending and key == 'Window':
+            counts = numbers(f'app_server N150_WINDOW_BLT gen={gen} client={client} seq={pending} '
+                             f'fills={N} copies={N} batches={N} pixels={N}', row, 'window counters')
+            require(sum(counts[:3])+samples[-1][3] <= pending, 'window/layer work overlaps')
+            samples[-1].extend(counts)
+            pending = None
+    require(len(samples) >= 2, 'need two clocked in-window snapshots covered by BCS')
+    first, last = samples[0], samples[-1]
+    require(lower['seen'] <= first[3] and last[3] <= upper['layers'], 'uncovered layer count')
+    for a, b in zip(samples, samples[1:]):
+        require(a[0] < b[0] and a[1] == b[1] and all(x <= y for x, y in zip(a[2:], b[2:])) and
+                b[3]-a[3] <= min(b[2]-a[2], b[4]-a[4]), 'reset or rotated desktop')
+    data = dict(start_us=first[0], end_us=last[0], angle=first[1], samples=len(samples),
+                seq_first=first[2], seq_last=last[2], layers=last[3]-first[3], layer_pixels=last[4]-first[4])
+    if key == 'Window':
+        require(all(len(s)==9 for s in samples), 'missing N150_WINDOW_BLT')
+        f, c, b, px = [y-x for x, y in zip(first[5:], last[5:])]
+        require(0 < f <= 120 and 0 < c <= 240 and 0 < b <= 120 and
+                f+c+b+data['layers'] <= last[2]-first[2] and
+                px == f*256*128+c*959*639+b*(379*32+923*48), 'invalid window operation or pixel delta')
+        data.update(fills=f, copies=c, batches=b, pixels=px)
+    return data
+
+
+def desktop(files, codes, logs, key):
     require(codes.get('view') == codes.get('server') == 0, 'desktop command failed')
     view(files, 'view')
     rows = lines(files, 'server.log')
     require(len(rows) == 482, 'desktop count')
     period, = numbers('TL18_RUN route=view w=960 h=640 count=480 period_us='+P, rows[0], 'desktop route')
     require(1000 <= period <= 100000, 'invalid period')
-    samples, prev = [], 0
+    samples, prev, gaps = [], 0, []
     for i, line in enumerate(rows[1:-1]):
         op, pixels = ('copy', 959*639) if i % 2 == 0 else (
             ('fill', 256*128) if i % 4 == 1 else ('batch', 379*32+923*48))
@@ -410,15 +480,30 @@ def desktop(files, codes, logs):
         require(prev <= start <= end < 2**63, 'step clock')
         if not i:
             first = start
+        else:
+            gaps.append(end-prev)
         samples.append(end-start)
         prev = end
     app, server = numbers(f'TL18_DONE app_cpu_us={N} server_cpu_us={N} bad_rgb=0 moves=480 scanout=UNMEASURED',
                           rows[-1], 'desktop output')
     a, b = [snapshot(logs[k]) for k in ('before', 'desktop')]
-    delta = {key: b[key]-a[key] for key in ('seq', 'fills', 'copies', 'regions')}
-    delta['layers'] = b['layers']-a['seen']
-    require(prev > first and delta['seq'] > 0, 'no new BCS completion')
+    checkpoint, fresh = window_checkpoint(files, logs)
+    require(fresh and prev > first, 'no verified BCS completion after the view check')
+    # The first kernel sample can still include up to 15 old jobs.
+    delta = {k: y-x for k, x, y in zip(('seq', 'fills', 'copies', 'regions'), fresh[0][2:], fresh[-1][2:])}
+    extra = {}
+    if key in ('Window', 'Layers'):
+        data = compositor_samples(logs['desktop'], b['gen'], b['client'], first, prev, a, b, key)
+        require(data['seq_last'] > checkpoint, 'stale app_server result')
+        delta['layers'] = data['layers']
+        extra['clocked'] = data
+        if key == 'Window':
+            fields = ' '.join(f'{k}={data[k]}' for k in ('fills', 'copies', 'batches', 'pixels'))
+            require(one(lines(files, 'SUMMARY.txt'), 'Window ').split() == ['Window', 'PASS', *fields.split()],
+                    'window summary disagrees')
+    groups = dict(copy=samples[::2], fill=samples[1::4], batch=samples[3::4])
     samples.sort()
+    gaps.sort()
     duration = prev-first
     def scaled(v):
         value = (v*1000+duration//2)//duration
@@ -428,10 +513,21 @@ def desktop(files, codes, logs):
     expected = (f'N150_STATS route=view count=480 period_us={period} duration_us={duration} '
                 f'fps={fps} p95_us={samples[455]} p99_us={samples[475]} app_cpu_us={app} '
                 f'server_cpu_us={server} app_cpu_pct={ac} server_cpu_pct={sc} ')
-    require(one(lines(files, 'metrics.txt'), 'N150_STATS route=view ').startswith(expected), 'desktop metrics')
+    misses, late = sum(t > period for t in samples), sum(2*g > 3*period for g in gaps)
+    def pct(sorted_times, q):
+        return sorted_times[(len(sorted_times)*q+99)//100-1]
+    expected += (f'deadline_misses={misses} late_gaps={late} gap_p95_us={pct(gaps,95)} '
+                 f'gap_p99_us={pct(gaps,99)} moves=480 bad_rgb=0')
+    for kind, values in groups.items():
+        values.sort()
+        expected += (f' {kind}_n={len(values)} {kind}_p95_us={pct(values,95)} '
+                     f'{kind}_p99_us={pct(values,99)}')
+    require(one(lines(files, 'metrics.txt'), 'N150_STATS route=view ') == expected, 'desktop metrics')
     return dict(gen=b['gen'], client=b['client'], delta=delta, duration_us=duration,
-                fps=float(fps), p95_us=samples[455], p99_us=samples[475],
-                app_cpu_pct=float(ac), server_cpu_pct=float(sc))
+                fps=float(fps), p95_us=samples[455], p99_us=samples[475], timing='SYNC_RETURNS',
+                deadline_misses=misses, late_gaps=late, app_cpu_pct=float(ac), server_cpu_pct=float(sc),
+                scope={'2D': 'BCS_COUNTERS', 'Window': 'WINDOW_BUFFER_BLTS', 'Layers': 'OPAQUE_BATCHES'}[key],
+                **extra)
 
 
 def peer(files, codes, logs, owner, rcs, rates):
@@ -656,8 +752,10 @@ def review(path, expected=None):
         if state != 'PASS':
             continue
         try:
-            if key in ('2D', 'Layers'):
-                data = desktop(files, codes, logs)
+            if key in ('2D', 'Layers', 'Window'):
+                if key == 'Window':
+                    require(claims.get('2D') == 'PASS', 'window without 2D receipts')
+                data = desktop(files, codes, logs, key)
                 need = ['layers'] if key == 'Layers' else ['fills', 'copies', 'regions']
                 require(all(data['delta'][k] > 0 for k in need), 'insufficient verified BCS deltas')
             elif key in ('RCS0', 'VCS0 IP'):

@@ -1,0 +1,187 @@
+diff --git a/src/servers/app/Compositor.cpp b/src/servers/app/Compositor.cpp
+index 325be9f21f2749cc2a63abc2790b7d3939350baa..830712ed36397d45817916bc63d29d82d67d1bef 100644
+--- a/src/servers/app/Compositor.cpp
++++ b/src/servers/app/Compositor.cpp
+@@ -435,0 +436,18 @@ Compositor::_CompositeDamage(BRegion* present, bigtime_t* submitted)
++bool
++Compositor::TryWindowBatch(const n150_render::WindowBatch& batch)
++{
++	// Same lock order as _Composite. A busy compositor is an immediate
++	// fallback. Never wait on a worker touching this window.
++	if (fLock.LockWithTimeout(0) != B_OK)
++		return false;
++	bool done = false;
++	::HWInterface* interface = fDesktop->HWInterface();
++	if (!fDesktop->IsDirectScreenLocked() && interface != NULL && interface->LockParallelAccess()) {
++		done = interface->TryWindowBatch(batch);
++		interface->UnlockParallelAccess();
++	}
++	fLock.Unlock();
++	return done;
++}
++
++
+diff --git a/src/servers/app/Compositor.h b/src/servers/app/Compositor.h
+index cfaec61a8f204408d48fe7ac36c9fe8077e3b0ed..b65888680c82b9d041352eb88cf2f878e6868f3b 100644
+--- a/src/servers/app/Compositor.h
++++ b/src/servers/app/Compositor.h
+@@ -19,0 +20 @@
++namespace n150_render { struct WindowBatch; }
+@@ -50,0 +52 @@ public:
++			bool				TryWindowBatch(const n150_render::WindowBatch&);
+diff --git a/src/servers/app/WindowBuffer.cpp b/src/servers/app/WindowBuffer.cpp
+index 8d94393060d4fce296d9f8a28a8af80929dabb26..5cbda710c78575e9cee0a31a6f79edf583857684 100644
+--- a/src/servers/app/WindowBuffer.cpp
++++ b/src/servers/app/WindowBuffer.cpp
+@@ -16,0 +17 @@
++#include "drawing/N150FrameClient.h"
+@@ -503,0 +505,84 @@ WindowBufferHWInterface::IsDoubleBuffered() const
++bool
++WindowBufferHWInterface::TryDesktopBlt(RenderingBuffer* buffer, const BRect& source,
++	int32 dx, int32 dy, const rgb_color* color)
++{
++	return buffer == &fBuffer && _TryWindow(&source, NULL, NULL, dx, dy, color);
++}
++
++
++bool
++WindowBufferHWInterface::TryDesktopBatch(RenderingBuffer* buffer, const BRegion& region,
++	const rgb_color& color, const BRegion* clip)
++{
++	return buffer == &fBuffer && _TryWindow(NULL, &region, clip, 0, 0, &color);
++}
++
++
++bool
++WindowBufferHWInterface::_TryWindow(const BRect* single, const BRegion* region,
++	const BRegion* clip, int32 dx, int32 dy, const rgb_color* color)
++{
++	// DrawingEngine holds the drawing lock. Reject direct windows and
++	// allocations which cannot be rebased exactly to the window frame.
++	if (!fWindow || !fCompositor || fBuffer.HasScreenLayout() || fBuffer.InitCheck() != B_OK
++		|| (color && (color->alpha != 255 || dx || dy)) || (!single && (!region || !color)))
++		return false;
++	const auto integral = [](const BRect& r) {
++		return r.left >= 0 && r.top >= 0 && r.left <= r.right && r.top <= r.bottom
++			&& r.right < 1920 && r.bottom < 1200 && r.left == int32(r.left)
++			&& r.right == int32(r.right) && r.top == int32(r.top) && r.bottom == int32(r.bottom);
++	};
++	const BRect frame = fBuffer.Frame();
++	if (!integral(frame) || (single && !integral(*single)))
++		return false;
++	const int32 count = single ? 1 : region->CountRects();
++	const int32 boxes = clip ? clip->CountRects() : 1;
++	if (count < 1 || count > int32(N150_FRAME_MAX) || boxes < 1 || boxes > int32(N150_FRAME_MAX))
++		return false;
++
++	const uint32 pixel = !color ? 0 : uint32(color->blue) | (uint32(color->green) << 8)
++		| (uint32(color->red) << 16) | (uint32(color->alpha) << 24);
++	n150_render::WindowBatch batch{};
++	uint32 pixels = 0;
++	for (int32 i = 0; i < count; ++i) {
++		const clipping_rect requested = single
++			? clipping_rect{int32(single->left), int32(single->top), int32(single->right), int32(single->bottom)}
++			: region->RectAtInt(i);
++		for (int32 j = 0; j < boxes; ++j) {
++			clipping_rect r = requested;
++			if (clip) {
++				const clipping_rect box = clip->RectAtInt(j);
++				if (r.left < box.left) r.left = box.left;
++				if (r.top < box.top) r.top = box.top;
++				if (r.right > box.right) r.right = box.right;
++				if (r.bottom > box.bottom) r.bottom = box.bottom;
++				if (r.right < r.left || r.bottom < r.top) continue;
++			}
++			const int32 left = int32(frame.left), top = int32(frame.top);
++			const int32 right = int32(frame.right), bottom = int32(frame.bottom);
++			if (r.left < left || r.top < top || r.right > right || r.bottom > bottom
++				|| r.right < r.left || r.bottom < r.top || batch.count == N150_FRAME_MAX)
++				return false;
++			const int64 x = int64(r.left) + dx, y = int64(r.top) + dy;
++			if (x < left || y < top || int64(r.right) + dx > right || int64(r.bottom) + dy > bottom)
++				return false;
++			const uint32 width = r.right - r.left + 1;
++			const uint32 height = r.bottom - r.top + 1;
++			batch.rect[batch.count++] = {uint32(x - left), uint32(y - top), width, height,
++				color ? 0u : uint32(r.left - left), color ? 0u : uint32(r.top - top),
++				pixel, color ? N150_FRAME_FILL : N150_FRAME_COPY};
++			pixels += width * height;
++		}
++	}
++	// Avoid synchronous round trips for small decoration draws.
++	if (pixels < 4096)
++		return false;
++	const uint32 pitch = fBuffer.BytesPerRow();
++	const uint32 w = uint32(frame.right - frame.left) + 1;
++	const uint32 h = uint32(frame.bottom - frame.top) + 1;
++	batch.view = {const_cast<uint8*>(fBuffer.PixelAt(int32(frame.left), int32(frame.top))),
++		size_t(h - 1) * pitch + size_t(w) * 4, w, h, pitch};
++	return fCompositor->TryWindowBatch(batch);
++}
++
++
+diff --git a/src/servers/app/WindowBuffer.h b/src/servers/app/WindowBuffer.h
+index 26d1ccab66da79b8c1d51829f34726a759957694..c182bc22234e8325ffb33a65220c752c5e63b7fb 100644
+--- a/src/servers/app/WindowBuffer.h
++++ b/src/servers/app/WindowBuffer.h
+@@ -144,0 +145,4 @@ public:
++	virtual	bool				TryDesktopBlt(RenderingBuffer*, const BRect&,
++									int32, int32, const rgb_color*) override;
++	virtual	bool				TryDesktopBatch(RenderingBuffer*, const BRegion&,
++									const rgb_color&, const BRegion*) override;
+@@ -148,0 +153,2 @@ private:
++			bool				_TryWindow(const BRect*, const BRegion*, const BRegion*,
++									int32, int32, const rgb_color*);
+diff --git a/src/servers/app/drawing/HWInterface.h b/src/servers/app/drawing/HWInterface.h
+index 7bf1c532ae7affb7d634b1651f42f6966348ab04..e83e77a0606ca5cc487e1252d7b5bba0830b5d75 100644
+--- a/src/servers/app/drawing/HWInterface.h
++++ b/src/servers/app/drawing/HWInterface.h
+@@ -29 +29 @@
+-namespace n150_render { struct LayerBatch; }
++namespace n150_render { struct LayerBatch; struct WindowBatch; }
+@@ -191,0 +192 @@ public:
++	virtual	bool				TryWindowBatch(const n150_render::WindowBatch&) { return false; }
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+index 76b86b7a3a16508b5b27d8fdc702e798306209f8..51f4e89c32a97f8471ea83c72c58b7954147f344 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+@@ -1706,0 +1707,4 @@ AccelerantHWInterface::ReportDesktopTraffic()
++	debug_printf("app_server N150_WINDOW_BLT gen=%llu client=%llu seq=%llu "
++		"fills=%llu copies=%llu batches=%llu pixels=%llu\n",
++		U(frame.generation), U(frame.client), U(frame.completed), U(frame.windowFills),
++		U(frame.windowCopies), U(frame.windowBatches), U(frame.windowPixels));
+@@ -1839,0 +1844,28 @@ AccelerantHWInterface::VerifyDesktopComposition()
++
++
++bool
++AccelerantHWInterface::TryWindowBatch(const n150_render::WindowBatch& batch)
++{
++	if (fFloatingOverlaysLock.LockWithTimeout(0) != B_OK)
++		return false;
++	RenderingBuffer* back = BackBuffer();
++	RenderingBuffer* front = FrontBuffer();
++	bool done = false;
++	if (fDesktopGeneration && fDesktopGeneration != UINT64_MAX
++		&& fVerifiedDesktop == fDesktopGeneration && !fPendingDesktop
++		&& !fFlipping && !fFrameClient.traffic().failed
++		&& (fRotation == 90 || fRotation == 270) && front && back
++		&& back->ColorSpace() == B_RGBA32
++		&& (front->ColorSpace() == B_RGB32 || front->ColorSpace() == B_RGBA32)) {
++		done = fFrameClient.submit(fDesktopQueue, desktop_view(back), desktop_view(front),
++			fRotation, fDesktopGeneration, batch.rect, batch.count, system_time(), NULL, &batch.view);
++		// A later layer may never be attempted. Report loss as soon as the
++		// window reply fails, but keep a clean DEFERRED reply retryable.
++		if (!done && fFrameClient.traffic().failed) {
++			fVerifiedDesktop = UINT64_MAX;
++			debug_printf("app_server TL18 compose_cpu stream_lost=1\n");
++		}
++	}
++	fFloatingOverlaysLock.Unlock();
++	return done;
++}
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+index 22fa84e3dc80a7a1313c3c68122623828e04e8d1..2ef661544e408c363a6425b22fe8e65776c7cb9c 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+@@ -98,0 +99 @@ public:
++	virtual	bool				TryWindowBatch(const n150_render::WindowBatch&) override;

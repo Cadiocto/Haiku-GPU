@@ -27,7 +27,8 @@ with tempfile.TemporaryDirectory() as work:
     original=pkg.read_bytes()
     run(sys.executable,'-B',base/'app_server/stage-desktop-run.py',os,draw)
     verified = environ.get('TL18_PROFILE') == '1'
-    assert pkg.read_bytes()==original and len(draw.read_text().splitlines())==(30 if verified else 27)
+    assert pkg.read_bytes()==original and len(draw.read_text().splitlines())==(
+        (32 if environ.get('TL18_LATE_ROTATION','1') == '1' else 30) if verified else 27)
     assert ('VerifyDesktopComposition' in (app/'drawing/HWInterface.h').read_text()) == verified
     if verified:
         assert 'TL18 compose_start' in (app/'Desktop.cpp').read_text()

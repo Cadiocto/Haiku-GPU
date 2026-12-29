@@ -11,6 +11,8 @@ namespace n150_render {
 // unavailable services. verified counts only receipts accepted after byte
 // comparison. Rejection leaves every caller pixel untouched.
 struct FrameTraffic {
+	// Verified WindowBuffer submissions only. No layer or front writes.
+	uint64_t windowFills=0,windowCopies=0,windowBatches=0,windowPixels=0;
 	uint64_t layerAttempts=0,layerFrames=0,layerPixels=0,layerInput=0;
 	// Subset of verified batches. Never count layers, fills or CPU fallback.
 	uint64_t moveBatches=0,moveRects=0,movePixels=0;
@@ -38,6 +40,12 @@ struct FrameLatency {
 // Borrowed app_server windows, valid only during the synchronous call.
 // The frame command carries coordinates, never the pointers below. COPY
 // input is gathered into a private image at its final logical position.
+struct WindowBatch {
+	Surface view;
+	n150_frame_rect rect[N150_FRAME_MAX];
+	unsigned count;
+};
+
 struct LayerSource {
 	const uint8_t* pixels;
 	uint32_t pitch;
@@ -61,7 +69,8 @@ public:
 	FrameClient& operator=(const FrameClient&)=delete;
 	bool submit(const DesktopQueue& queue,Surface logical,Surface front,
 		unsigned rotation,uint64_t generation,const n150_frame_rect* rects,
-		unsigned count,int64_t nowUs,const LayerSource* layers=nullptr);
+		unsigned count,int64_t nowUs,const LayerSource* layers=nullptr,
+		const Surface* window=nullptr);
 	const FrameTraffic& traffic() const { return fTraffic; }
 	const FrameLatency& latency() const { return fLatency; }
 	void recordRemainder(const LayerBatch& layers) {

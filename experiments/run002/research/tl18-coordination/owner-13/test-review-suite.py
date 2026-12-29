@@ -91,11 +91,12 @@ def main(work):
 
     def change(member, old, new, key='', status=1):
         nonlocal rejected
-        assert old in baseline[member], (member, old)
+        members = ('desktop.log', 'after.log', 'kernel.log') if member == 'snapshots' else (member,)
+        assert all(old in baseline[k] for k in members), (member, old)
         path = work/'changed.zip'
         with zipfile.ZipFile(path, 'w') as archive:
             for name, data in baseline.items():
-                archive.writestr(name, data.replace(old, new) if name == member else data)
+                archive.writestr(name, data.replace(old, new) if name in members else data)
         report = cli(path, status)
         if key:
             assert key in report['rejected'] and key not in report['evidence'], (key, report)
@@ -107,6 +108,12 @@ def main(work):
         assert result['status'] == 'CONSISTENT' and result['crc32'] == 'OK'
         checks = result['evidence']
         assert {'2D', 'Layers'} <= checks.keys()
+        assert checks['2D']['scope'] == 'BCS_COUNTERS' and checks['2D']['timing'] == 'SYNC_RETURNS'
+        assert checks['Layers']['clocked']['layers'] == 2
+        if mode == 'between_layers':
+            assert 'Window' not in checks
+        else:
+            assert checks['Window']['clocked']['pixels'] == 1314802
         if mode == 'between_layers':
             assert result['render_pci'] is None and 'topology' not in checks['RCS0']
         else:
@@ -123,6 +130,13 @@ def main(work):
             assert freq['common_hz'][0] < 19200000 < freq['common_hz'][1]
         with zipfile.ZipFile(path) as z:
             baseline = {k: z.read(k).decode() for k in z.namelist()}
+        if mode == 'between_layers':
+            # Pre-window-telemetry archives have no Window summary item.
+            old = next(s for s in baseline['SUMMARY.txt'].splitlines(True) if s.startswith('Window '))
+            with zipfile.ZipFile(work/'legacy.zip', 'w') as archive:
+                for name, data in baseline.items():
+                    archive.writestr(name, data.replace(old, '') if name == 'SUMMARY.txt' else data)
+            assert 'Window' not in cli(work/'legacy.zip', 0)['reported']
         if mode in MODEL['MEDIA']:
             clip, profile, _, last, _ = MODEL['MEDIA'][mode]
             assert checks[clip]['profile'] == profile and checks[clip]['last'] == last
@@ -164,6 +178,20 @@ def main(work):
         change('server.log', 'route=view', 'route=cpu_bitmap', '2D')
         change('metrics.txt', 'route=view', 'route=cpu_bitmap', '2D')
         change('before.log', 'seq=16', 'seq=17', '2D')
+        change('metrics.txt', 'deadline_misses=0', 'deadline_misses=1', '2D')
+        change('metrics.txt', 'copy_n=240', 'copy_n=0', '2D')
+        change('protocol.txt', 'kernel gen=73 client=4 seq=16 fills=16 copies=16 regions=4',
+               'kernel gen=73 client=4 seq=32 fills=32 copies=32 regions=8', '2D')
+        for replacement in ('at_us=1 angle=90', 'at_us=1000000 angle=270', 'at_us=7000000 angle=90'):
+            change('snapshots', 'at_us=1000000 angle=90', replacement, 'Layers')
+        change('snapshots', 'verified=1 pixels=1024 gather_B=4096',
+               'verified=3 pixels=3072 gather_B=12288', 'Layers')
+        change('SUMMARY.txt', 'pixels=1314802', 'pixels=1', 'Window')
+        for old, new in (('pixels=3887974', 'pixels=3887973'), ('copies=6 batches=2', 'copies=6 batches=1'),
+                         ('client=4 seq=48 fills=3', 'client=5 seq=48 fills=3'),
+                         ('client=4 seq=48 fills=3', 'client=4 seq=47 fills=3'),
+                         ('N150_WINDOW_BLT', 'NO_WINDOW_BLT')):
+            change('snapshots', old, new, 'Window')
         change('RENKU-N150-EARLY.txt', MODEL['SID'], MODEL['SID'][::-1], '2D')
         change('kernel.log', 'N150_IRIS authority=', 'N150_IRIS authority=ready delegated=0\nN150_IRIS authority=', 'RCS0')
         change('BUILD.txt', API['OS'], '0'*40, status=2)

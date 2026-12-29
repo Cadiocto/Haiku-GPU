@@ -93,12 +93,27 @@ def stage(tree, manifest, late=False):
             subprocess.run(['git', 'apply', '--unidiff-zero', '--whitespace=error-all', turn],
                            cwd=scratch, check=True)
             blobs.update(delta)
-        for rel in changed:
+            windows = {app/'WindowBuffer.cpp', app/'WindowBuffer.h'}
+            targets |= windows | {app/'Compositor.h', app/'Compositor.cpp', drawing/'HWInterface.h'}
+            window = here/'desktop-window.patch'
+            delta = pins(window, targets)
+            for rel in windows:
+                path = tree/rel
+                require(rel not in entries and path.resolve() == path and path.is_file()
+                        and path != manifest, 'missing window input '+str(rel))
+                originals[rel] = path.read_bytes()
+                (scratch/rel).write_bytes(originals[rel])
+            for rel in targets:
+                require(blob(scratch/rel) == delta[rel][0], 'window input drift '+str(rel))
+            subprocess.run(['git', 'apply', '--unidiff-zero', '--whitespace=error-all', window],
+                           cwd=scratch, check=True)
+            blobs.update(delta)
+        for rel in originals:
             require(blob(scratch/rel) == blobs[rel][1], 'final output drift '+str(rel))
             entries[rel] = digest(scratch/rel)
         previous = manifest.read_bytes()
         try:
-            for rel in changed:
+            for rel in originals:
                 (tree/rel).write_bytes((scratch/rel).read_bytes())
             manifest.write_text(''.join(f'{entries[p]}  {p}\n' for p in sorted(entries)))
             subprocess.run(['sha256sum', '--quiet', '-c', manifest], cwd=tree, check=True)
@@ -109,7 +124,7 @@ def stage(tree, manifest, late=False):
             raise
     if late:
         print('TL18_LATE_ROTATION=STAGED ROTATION_CHANGED=0 PROBE=NOT_RUN')
-    print('TL18_VERIFIED_COMPOSITOR=STAGED files=30 SETTINGS_WRITTEN=0 GPU=NOT_RUN')
+    print(f'TL18_VERIFIED_COMPOSITOR=STAGED files={len(entries)} SETTINGS_WRITTEN=0 GPU=NOT_RUN')
 
 
 if __name__ == '__main__':

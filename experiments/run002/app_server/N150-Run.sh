@@ -191,7 +191,7 @@ snapshot() {
                     else fatal=display_PCI_mismatch
                     fi ;;
                 N150_BCS_*|N150_PEER_SKIP\ *|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
-                'app_server TL18 frame_'*|'app_server TL18 compose_'*) ;;
+                'app_server TL18 frame_'*|'app_server TL18 compose_'*|'app_server N150_WINDOW_BLT '*) ;;
                 *) continue ;;
             esac
             ((++n<=16000)) || { fatal=log_limit; break 2; }
@@ -216,6 +216,7 @@ latest() {
     local total='^app_server TL18 frame_total gen=([1-9][0-9]*) client=([1-9][0-9]*) src=([1-9][0-9]+) dst=([1-9][0-9]+) submit=([1-9][0-9]*) complete=([1-9][0-9]*) ctl=[0-9]+ exec=[0-9]+ verified=([1-9][0-9]*) '
     local layer='^app_server TL18 frame_layers requests=([0-9]+) verified=([0-9]+) pixels=[0-9]+ gather_B=[0-9]+ complete=([0-9]+)$'
     local paired=0 pending=0
+    if [[ $1 == desktop ]]; then win_seq=0; fi
     gen=0 client=0 seq=0 fills=0 copies=0 regions=0 layers=0 seen_layers=0
     [[ -r $1.log ]] || { fatal=${fatal:-syslog_unavailable}; return 1; }
     while IFS= read -r line; do
@@ -226,6 +227,11 @@ latest() {
                 regions<=BASH_REMATCH[6]))) || { fatal=stale_sequence; return 1; }
             gen=${BASH_REMATCH[1]} client=${BASH_REMATCH[2]} seq=${BASH_REMATCH[3]}
             fills=${BASH_REMATCH[4]} copies=${BASH_REMATCH[5]} regions=${BASH_REMATCH[6]}
+            # A cumulative sample may cover 15 jobs from before --server.
+            # Exclude that first sample from the measured window delta.
+            if [[ $1 == desktop ]] && ((seq>checkpoint && !win_seq)); then
+                win_seq=$seq win_f=$fills win_c=$copies win_r=$regions
+            fi
         elif [[ $line == 'app_server TL18 frame_total '* ]]; then
             paired=0
             if [[ $line == *' failed=0' && $line =~ $total && ${BASH_REMATCH[1]} == "$gen" &&
@@ -257,7 +263,7 @@ wait_work() {
         snapshot "$file"
         latest "$file"
         [[ -z $fatal ]] || return 1
-        if ((seq>watermark)); then return 0; fi
+        if ((seq>watermark)) && { [[ $file != desktop ]] || ((seq>win_seq)); }; then return 0; fi
     done
     # The caller distinguishes no work, stale work and no BCS return.
 }
@@ -304,6 +310,79 @@ bench() {
         [[ $line == "TL18_RUN route=$route w=960 h=640 count=480 period_us="* ]] &&
         "$report" "$1" >>metrics.txt
 }
+# A first layer sample can contain only old work from boot or the CPU run.
+# Require two samples inside the moving window, using the same system_time()
+# clock as TL18_STEP. Match frame_total, frame_clock and frame_layers in
+# ReportDesktopTraffic order. The upper completion must be covered by BCS.
+window_samples() {
+    local row start=0 end=0 at=0 angle=0 complete=0 req=0 prev=0 turn=0
+    local low=0 last=0 pixels=0 finish=0 first_seq=0 rows=0 matched=0 expect=0 bad=0
+    local f0=0 c0=0 b0=0 p0=0 f1=0 c1=0 b1=0 p1=0
+    local total="^app_server TL18 frame_total gen=$g client=$c src=$(((c+1)*4294967296-2)) dst=$(((c+1)*4294967296-1)) submit=([1-9][0-9]*) complete=([1-9][0-9]*) ctl=[0-9]+ exec=[0-9]+ verified=([1-9][0-9]*) .* requests=([1-9][0-9]*) .* failed=0$"
+    local clock='^app_server TL18 frame_clock at_us=([1-9][0-9]{0,17}) angle=(90|270) requests=([1-9][0-9]*) complete=([1-9][0-9]*)$'
+    local layer='^app_server TL18 frame_layers requests=([0-9]+) verified=([0-9]+) pixels=([0-9]+) gather_B=[0-9]+ complete=([1-9][0-9]*)$'
+    local window="^app_server N150_WINDOW_BLT gen=$g client=$c seq=([1-9][0-9]*) fills=([0-9]+) copies=([0-9]+) batches=([0-9]+) pixels=([0-9]+)$"
+    while IFS= read -r row; do
+        case $row in
+            'TL18_STEP n=0 '*) start=${row#* start_us=}; start=${start% end_us=*} ;;
+            'TL18_STEP n=479 '*) end=${row##* end_us=} ;;
+        esac
+    done <server.log
+    ((start<end)) || return 1
+    while IFS= read -r row; do
+        case $row in
+            'app_server TL18 frame_total '*)
+                expect=0 at=0 complete=0
+                if [[ $row =~ $total ]] && ((BASH_REMATCH[1]==BASH_REMATCH[2] &&
+                        BASH_REMATCH[2]==BASH_REMATCH[3] && BASH_REMATCH[2]<=seq)); then
+                    complete=${BASH_REMATCH[2]} req=${BASH_REMATCH[4]}
+                fi ;;
+            'app_server TL18 frame_clock '*)
+                at=0
+                if [[ $row =~ $clock ]] && ((complete==BASH_REMATCH[4] && req==BASH_REMATCH[3] &&
+                        start<=BASH_REMATCH[1] && BASH_REMATCH[1]<=end)); then
+                    at=${BASH_REMATCH[1]} angle=${BASH_REMATCH[2]}
+                fi ;;
+            'app_server TL18 frame_layers '*)
+                ((at)) || continue
+                [[ $row =~ $layer ]] && ((BASH_REMATCH[4]==complete && BASH_REMATCH[1]>=BASH_REMATCH[2] &&
+                    BASH_REMATCH[2]<=complete && BASH_REMATCH[3]>=BASH_REMATCH[2])) || return 1
+                if ((prev)); then
+                    ((at>prev && turn==angle && complete>=finish && BASH_REMATCH[2]>=last &&
+                        BASH_REMATCH[2]-last<=complete-finish && BASH_REMATCH[3]>=pixels &&
+                        BASH_REMATCH[3]-pixels>=BASH_REMATCH[2]-last)) || return 1
+                else
+                    low=${BASH_REMATCH[2]} turn=$angle first_seq=$complete
+                fi
+                prev=$at finish=$complete last=${BASH_REMATCH[2]} pixels=${BASH_REMATCH[3]}
+                at=0 complete=0 expect=1
+                ((++rows)) ;;
+            'app_server N150_WINDOW_BLT '*)
+                ((expect)) || continue
+                expect=0
+                if [[ ! $row =~ $window ]]; then bad=1; continue; fi
+                if ((BASH_REMATCH[1]!=finish || BASH_REMATCH[2]<f1 || BASH_REMATCH[3]<c1 ||
+                    BASH_REMATCH[4]<b1 || BASH_REMATCH[5]<p1 ||
+                    BASH_REMATCH[2]+BASH_REMATCH[3]+BASH_REMATCH[4]+last>finish)); then bad=1; fi
+                f1=${BASH_REMATCH[2]} c1=${BASH_REMATCH[3]} b1=${BASH_REMATCH[4]} p1=${BASH_REMATCH[5]}
+                if ((!matched)); then f0=$f1 c0=$c1 b0=$b1 p0=$p1; fi
+                ((++matched)) ;;
+        esac
+    done <desktop.log
+    ((rows>=2 && last<=layers && low>=l && finish>checkpoint)) || return 1
+    win_layers=$((last-low))
+    # WindowBuffer copies, single fills and three-rectangle fill batches
+    # are distinct from layer jobs. Never infer them from BCS totals alone.
+    if ((!bad && matched==rows)); then
+        wf=$((f1-f0)) wc=$((c1-c0)) wb=$((b1-b0)) wp=$((p1-p0))
+        if ((wf>0 && wf<=120 && wc>0 && wc<=240 && wb>0 && wb<=120 &&
+                wf+wc+wb+win_layers<=finish-first_seq &&
+                wp==wf*256*128+wc*959*639+wb*(379*32+923*48))); then
+            window_ok=1
+        fi
+    fi
+    return 0
+}
 stable() { ((gen==g && client==c && seq>0)); }
 summary "N150 ${build:0:10}  |  scanout timing unmeasured"
 if ! ledger; then fatal=boot_ledger_incomplete; fi
@@ -313,7 +392,7 @@ if [[ -z $fatal ]]; then
     sleep 1
     snapshot before
     latest before
-    g=$gen c=$client first=$seq checkpoint=$seq f=$fills k=$copies r=$regions l=$seen_layers
+    g=$gen c=$client first=$seq checkpoint=$seq l=$seen_layers win_seq=0
     if [[ -z $fatal ]]; then
         run view "$bin" --check-view
         if ((rc==75)) && [[ -z $fatal ]]; then
@@ -332,12 +411,16 @@ if [[ -z $fatal ]]; then
     fi
     wait_work desktop "$checkpoint"
     if [[ -z $fatal ]] && ((g==0 && gen>0)); then g=$gen c=$client; fi
+    bcs_ok=0 window_ok=0 win_layers=0
     if [[ $fatal == GUI_unavailable ]]; then
         summary "2D    BLOCKED  $fatal"
     elif [[ -n $fatal ]]; then
         summary "2D    FAIL  $fatal"
-    elif stable && ((seq>first && fills>f && copies>k && regions>r)); then
-        summary "2D    PASS  BCS0 $((seq-first)) jobs, fill/copy, RGB checked"
+    elif stable && ((win_seq>checkpoint && seq>win_seq && fills>win_f && copies>win_c && regions>win_r)); then
+        bcs_ok=1
+        summary "2D    PASS  BCS0 $((seq-win_seq)) sampled jobs, fill/copy, RGB checked"
+    elif stable && ((seq>first && (!win_seq || seq<=win_seq))); then
+        summary "2D    BLOCKED  need two BCS0 samples after view"
     elif stable && ((seq>first)); then
         summary "2D    BLOCKED  partial GPU coverage, see protocol.txt"
     elif ((gen==0)); then
@@ -347,10 +430,16 @@ if [[ -z $fatal ]]; then
         summary "2D    BLOCKED  no fresh BCS0 receipt"
         fatal=stale_BCS
     fi
-    if [[ -z $fatal ]] && stable && ((seq>first && layers>l)); then
-        summary "Layers PASS  $((layers-l)) verified opaque batches only"
+    if [[ -z $fatal ]] && stable && ((seq>checkpoint)); then window_samples; fi
+    if ((bcs_ok && window_ok)); then
+        summary "Window PASS  fills=$wf copies=$wc batches=$wb pixels=$wp"
     else
-        summary "Layers BLOCKED  no paired layer delta"
+        summary "Window BLOCKED  need verified window fill, copy and batch deltas"
+    fi
+    if ((win_layers>0)); then
+        summary "Layers PASS  $win_layers verified opaque batches only"
+    else
+        summary "Layers BLOCKED  need a paired in-window layer delta"
     fi
 else
     summary "2D / Layers BLOCKED  $fatal"

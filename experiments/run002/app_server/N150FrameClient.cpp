@@ -500,7 +500,7 @@ bool FrameClient::acquire(int64_t now)
 
 bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front,
 	unsigned rotation,uint64_t generation,const n150_frame_rect* rects,
-	unsigned count,int64_t nowUs,const LayerSource* layers)
+	unsigned count,int64_t nowUs,const LayerSource* layers,const Surface* window)
 {
 	const auto start=sampleTime();
 	auto& t=fTraffic;
@@ -520,9 +520,30 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		++t.invalid;
 		return false;
 	}
+	// The screen and orientation are still the identity of the fd.
+	// Window coordinates are relative to the real top-left allocation,
+	// never to WindowBuffer::Bits(), which may precede the allocation.
+	const auto disjoint=[](Surface a,Surface b) {
+		const uintptr_t x=uintptr_t(a.pixels),y=uintptr_t(b.pixels);
+		return x<=y ? a.bytes<=y-x:b.bytes<=x-y;
+	};
+	if (window && (layers || !window->valid() || window->width>W || window->height>H
+		|| (window->pitch&3) || (uintptr_t(window->pixels)&3)
+		|| !disjoint(*window,logical) || !disjoint(*window,front))) {
+		++t.invalid;
+		return false;
+	}
 	n150_frame_command cmd{};
 	for (unsigned i=0;i<count;++i) {
 		cmd.rect[i]=rects[i];
+		const auto& box=cmd.rect[i];
+		if (window && (box.w>window->width || box.h>window->height
+			|| box.x>window->width-box.w || box.y>window->height-box.h
+			|| (box.op==N150_FRAME_COPY && (count!=1 || box.fromX>window->width-box.w
+				|| box.fromY>window->height-box.h)))) {
+			++t.invalid;
+			return false;
+		}
 		if (!valid(cmd.rect[i],cmd.rect,i)
 			|| (layers && !validLayer(cmd.rect[i],layers[i]))) {
 			++t.invalid;
@@ -596,6 +617,10 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	fDesktop=generation;
 	fRotation=rotation;
 	fPitch=logical.pitch;
+	// Never retain a window pointer. Window batches are either disjoint
+	// constant fills or one overlap-safe copy. Gather once and commit
+	// only after the same kernel echo, completion and pixel checks.
+	if (window) logical=*window;
 	auto* const in=fScratch;
 	auto* const out=in+B;
 	// Parallel drawing can own unrelated windows. Project the live source
@@ -606,7 +631,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	};
 	const auto offset=[](unsigned x,unsigned y) { return y*P+4*x; };
 #if defined(N150_OVERLAP_SCROLL) && N150_OVERLAP_SCROLL
-	const bool scroll=!layers && copies && count==1 && !sparse
+	const bool scroll=!window && !layers && copies && count==1 && !sparse
 		&& prepareScroll(logical,in,out,cmd.rect[0],fScratchClear);
 #else
 	constexpr bool scroll=false;
@@ -749,6 +774,12 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		}
 	} else if (cmd.rect[0].op==N150_FRAME_FILL) ++t.fills;
 	else ++t.copies;
+	if (window) {
+		if (count>1) ++t.windowBatches;
+		else if (fills) ++t.windowFills;
+		else ++t.windowCopies;
+		t.windowPixels+=download/4;
+	}
 	t.completed=cmd.completed;
 	++t.verified;
 	--t.rejected;

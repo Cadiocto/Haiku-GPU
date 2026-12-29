@@ -57,7 +57,7 @@ for line in (here.parent/'run002-m2-desktop/pinned.git').read_text().splitlines(
     name = line.split(' ', 1)[1]
     (tree/name).parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(up/name, tree/name)
-for name in ('Desktop.cpp', 'DesktopSettings.cpp', 'DesktopSettingsPrivate.h', 'ServerConfig.h', 'Jamfile'):
+for name in ('Desktop.cpp', 'DesktopSettings.cpp', 'DesktopSettingsPrivate.h', 'ServerConfig.h', 'Jamfile', 'WindowBuffer.cpp', 'WindowBuffer.h'):
     shutil.copyfile(up/'src/servers/app'/name, app/name)
 manifest.unlink()
 launch(run/'boot/stage-live-desktop.py', tree, manifest)
@@ -92,13 +92,14 @@ if late:
     reject(turn)
     reject(flag, '--allow-late')
 launch(stage, tree, manifest, flag, *([turn] if late else []))
-assert len(manifest.read_text().splitlines()) == 30
+assert len(manifest.read_text().splitlines()) == (32 if late else 30)
+assert ('TryWindowBatch' in (app/'WindowBuffer.cpp').read_text()) == late
 assert listing.read_bytes() == manifest.read_bytes()
 subprocess.run(['sha256sum', '--quiet', '-c', listing], cwd=profile, check=True)
 print('HOST_VERIFIED_PROFILE=PASS CLI_MATCH=1 INVALID_ENV=2 LATE_ROTATION='+str(int(late)))
 subprocess.run(['sha256sum', '--quiet', '-c', manifest], cwd=tree, check=True)
 reject(flag)
-print('HOST_VERIFIED_STAGE=PASS original_files=27 optional_files=30 refused='
+print(f'HOST_VERIFIED_STAGE=PASS original_files=27 optional_files={32 if late else 30} refused='
       +str(11 if late else 9)+' input_unchanged=1')
 
 for name in ('Compositor.cpp', 'Compositor.h'):

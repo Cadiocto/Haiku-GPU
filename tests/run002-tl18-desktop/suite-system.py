@@ -79,17 +79,38 @@ vd0() {
     kernel "N150_BCS_VD0_BACK gen=73 proof=1 serial=$tag id=$tag"
 }
 bcs() {
-    local seq=$1 client=4
+    local seq=$1 client=4 fills=$1
+    if [[ $MODE == no_fresh_fill && $seq -ge 32 ]]; then fills=32; fi
     if [[ $MODE == change_owner && $seq == 48 ]]; then client=5; fi
     if [[ $MODE == no_bcs ]]; then return; fi
-    kernel "N150_BCS_WORK gen=73 client=$client seq=$seq fills=$seq copies=$seq regions=$((seq/4)) verified=1"
+    kernel "N150_BCS_WORK gen=73 client=$client seq=$seq fills=$fills copies=$seq regions=$((seq/4)) verified=1"
 }
 layers() {
-    local seq=$1 owner=$2 src=21474836478 failed=0
+    local seq=$1 owner=$2 src=21474836478 failed=0 angle=90 at=7000000 verified=3 d=1
+    if ((seq==32)); then
+        verified=1 at=1000000 d=0
+        if [[ $MODE == carry_layers ]]; then verified=3; fi
+        if [[ $MODE == single_layers ]]; then return; fi
+        if [[ $MODE == angle_layers ]]; then angle=270; fi
+        if [[ $MODE == stale_layers ]]; then at=4999; fi
+    elif [[ $MODE == late_layers ]]; then at=9000000; fi
     if [[ $MODE == buffer_layers ]]; then src=21474836477; fi
     if [[ $MODE == failed_layers ]]; then failed=1; fi
-    kernel "app_server TL18 frame_total gen=73 client=$owner src=$src dst=21474836479 submit=$seq complete=$seq ctl=0 exec=$seq verified=$seq fill=48 copy=48 batch=12 pixels=49152 upload_B=4096 read_B=4096 commit_B=4096 requests=48 declined=0 invalid=0 offline=0 failed=$failed"
-    kernel "app_server TL18 frame_layers requests=5 verified=3 pixels=3072 gather_B=12288 complete=$seq"
+    kernel "app_server TL18 frame_total gen=73 client=$owner src=$src dst=21474836479 submit=$seq complete=$seq ctl=$seq exec=$seq verified=$seq fill=$((8+d)) copy=$((seq-12-2*d)) batch=$((4+d)) pixels=$((seq*200000)) upload_B=$(((seq-8)*800000)) read_B=$((seq*800000)) commit_B=$((seq*800000)) requests=$seq declined=0 invalid=0 offline=0 failed=$failed"
+    if [[ $MODE != missing_clock_layers || $seq == 32 ]]; then
+        kernel "app_server TL18 frame_clock at_us=$at angle=$angle requests=$seq complete=$seq"
+    fi
+    kernel "app_server TL18 frame_layers requests=5 verified=$verified pixels=$((verified*1024)) gather_B=$((verified*4096)) complete=$seq"
+    if [[ $MODE == between_layers || $MODE == missing_window ]]; then return; fi
+    local f=$((2+d)) k=$((4+2*d)) b=$((1+d)) px
+    if [[ $MODE == same_window ]]; then f=2 k=4 b=1; fi
+    if [[ $MODE == zero_window ]]; then f=0 k=0 b=0; fi
+    if [[ $MODE == partial_window ]]; then b=1; fi
+    px=$((f*256*128+k*959*639+b*(379*32+923*48)))
+    if [[ $MODE == wrong_window && $seq == 48 ]]; then ((++px)); fi
+    if [[ $MODE == owner_window && $seq == 48 ]]; then owner=5; fi
+    if [[ $MODE == seq_window && $seq == 48 ]]; then seq=47; fi
+    kernel "app_server N150_WINDOW_BLT gen=73 client=$owner seq=$seq fills=$f copies=$k batches=$b pixels=$px"
 }
 case "$*" in
     '--cpu window 480')
@@ -98,10 +119,12 @@ case "$*" in
         if [[ $MODE == early_layers ]]; then layers 19 4; fi
         "$LAB/samples" cpu ;;
     '--server window 480')
+        if [[ $MODE != only_view ]]; then bcs 32; fi
+        if [[ $MODE != early_layers ]]; then layers 32 4; fi
         if [[ $MODE == between_layers ]]; then layers 41 4; fi
         if [[ $MODE == rotated ]]; then mv "$LAB/syslog" "$LAB/syslog.1"; fi
         if [[ $MODE == rotate_lost ]]; then : >"$LAB/syslog"; fi
-        bcs 48
+        if [[ $MODE != only_view ]]; then bcs 48; fi
         if [[ $MODE == stale_bcs ]]; then bcs 48; fi
         if [[ $MODE == lost_server ]]; then kernel 'N150_BCS_FAILED result=1'; fi
         if [[ $MODE == lost_stream ]]; then kernel 'app_server TL18 compose_cpu stream_lost=1'; fi
@@ -119,7 +142,7 @@ case "$*" in
         if [[ $MODE == gui_retry && ! -e $LAB/window ]]; then touch "$LAB/window"; exit 75; fi
         if [[ ! -e $LAB/first ]]; then
             touch "$LAB/first"
-            if [[ $MODE != delayed ]]; then bcs 32; fi
+            if [[ $MODE == only_view ]]; then bcs 32; fi
         elif [[ $MODE != no_resume ]]; then
             bcs "$(<"$LAB/next")"
         fi
@@ -392,6 +415,9 @@ def verify(work):
              'bad_ledger', 'stale_gl', 'lost_gl', 'between_layers', 'early_layers',
              'future_layers', 'foreign_layers', 'rotate_lost', 'rotated', 'late_service',
              'double_service', 'bad_clock', 'wide_clock', 'missing_clock', 'bad_xor',
+             'only_view', 'no_fresh_fill', 'single_layers', 'carry_layers', 'angle_layers',
+             'stale_layers', 'late_layers', 'missing_clock_layers', 'zero_window', 'missing_window',
+             'same_window', 'partial_window', 'wrong_window', 'owner_window', 'seq_window',
              'buffer_layers', 'failed_layers', 'bad_loader', 'missing_stats', 'wrong_stride',
              'bad_topo', 'bad_pci', 'stale_vd0', 'missing_cache', 'legacy_vd0', 'cold', 'cold_el',
              'split', 'delayed', 'gui_retry', 'no_gui', 'lost_stream', 'lost_binding', 'no_peer')
@@ -414,7 +440,7 @@ def verify(work):
         if mode in ('normal', 'rotated', 'split', 'delayed', 'gui_retry'):
             require(calls.count('--check-view') == (4 if mode == 'gui_retry' else 3), 'wrong GUI attempts')
             require(calls.count('--qualify-') == 2, 'peer retry')
-            for field in ('CPU SOFTWARE', '2D PASS', 'Layers PASS', 'RCS0 PASS', 'VCS0 IP PASS',
+            for field in ('CPU SOFTWARE', '2D PASS', 'Layers PASS', 'Window PASS', 'RCS0 PASS', 'VCS0 IP PASS',
                           'EGL reference SOFTWARE', 'GL compute BLOCKED', 'GL draw BLOCKED',
                           'GL texture BLOCKED', 'av1-10 SOFTWARE'):
                 require(has(field), 'missing '+field)
@@ -426,6 +452,12 @@ def verify(work):
             require(has('RCS0 BLOCKED '+('legacy' if mode=='cold' else 'cold_el')), 'lost RCS skip')
             require(has('VCS0 IP BLOCKED legacy' if mode=='cold' else 'VCS0 IP PASS'), 'lost VD0 result')
             require(calls.count('--verify-stream ') == 7, 'cold peer prevented remaining clips')
+        elif mode in ('only_view', 'no_fresh_fill'):
+            require(has('2D BLOCKED') and not has('2D PASS'), 'old work accepted as window receipt')
+            require(has('RCS0 PASS') and has('VCS0 IP PASS'), 'sparse observations blocked independent peers')
+        elif mode.endswith('_window'):
+            require(has('2D PASS') and has('Layers PASS'), 'lost valid BCS counters')
+            require(has('Window BLOCKED') and not has('Window PASS'), 'unverified window operation')
         elif mode.endswith('_layers'):
             require(has('2D PASS'), 'lost valid 2D receipts')
             require(has('Layers PASS') == (mode == 'between_layers'), 'wrong layer attribution')
