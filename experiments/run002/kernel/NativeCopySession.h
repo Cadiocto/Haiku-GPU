@@ -122,6 +122,11 @@ public:
 	bool resident() const { return fActive; }
 #ifdef N150_DESKTOP_SESSION
 #ifdef N150_DESKTOP_RCS
+	// Cold peer telemetry. No AUX mapping or backing grant.
+	bool coldInventory(uint64_t e,RenderPower& p,RcsClockSource& r) {
+		return peerPower(e) && fMmio.fBetween && !fMmio.fTransfer
+			&& fWake.sampleRcsClock(e,r) && fTopology.sampleRcsFuses(e,p);
+	}
 	bool renderLimits(uint64_t e,GgttSpan (&denied)[4],unsigned& pat) {
 		if (!peerPower(e) || !fCache.privatePat(e,pat) || pat>3 || !fMmio.fBetween)
 			return false;

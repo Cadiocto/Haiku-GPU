@@ -37,6 +37,26 @@ struct RcsTimestampWindow {
 	bool bounded() const { return begin>0 && end>=begin && end-begin<=50; }
 };
 
+struct RcsColdReading {
+	int64_t begin,end;
+	uint64_t ticks;
+	// Invert the quantized inequalities of NativeRcsIrisMeasurements::rate.
+	// Keep only triples with a common representable rate. The actual
+	// nominal frequency remains independent and may disagree with it.
+	bool consistent(const RcsColdReading& prev,uint64_t& lo,uint64_t& hi) const {
+		if (begin-prev.end<10000 || end-prev.begin>1000000 || ticks<=prev.ticks)
+			return false;
+		const auto delta=ticks-prev.ticks;
+		if (delta<1000 || delta>uint64_t(INT32_MAX)+1) return false;
+		const auto lower=(delta-1)*1000000/uint64_t(end-prev.begin+1)+1;
+		const auto upper=((delta+1)*1000000-1)/uint64_t(begin-prev.end-1);
+		if (lower>lo) lo=lower;
+		if (upper<hi) hi=upper;
+		return lo<=hi;
+	}
+};
+enum class RcsColdStatus { Sampled, Preimage, Deadline, Unstable, Lost };
+
 namespace rcs_detail {
 struct UcRegisters {
 	static void store(volatile uint32_t* regs,unsigned offset,uint32_t value) {
@@ -103,6 +123,87 @@ public:
 	// Keep the BAR offset private. The timestamp is never a completion.
 	bool timestamp(uint64_t e,uint64_t& ticks,RcsTimestampWindow* window=nullptr) {
 		if ((window && !window->clockUs) || !current(e) || fParked || !start(false)) return false;
+		uint64_t local=0;
+		auto sample=window ? *window:RcsTimestampWindow{};
+		const auto result=readCounter(local,window ? &sample:nullptr);
+		if (!end() || result!=CounterRead::Success) return lost();
+		// Publish only a stable pair after the *last* owner check.
+		if (window) *window=sample;
+		ticks=local;
+		return true;
+	}
+
+	// Read-only cold observation. Never sets fOpen, hands out a lease,
+	// selects a context or accepts an active Execlists endpoint.
+	static RcsColdStatus coldClock(RcsRetainedOwner owner,uint64_t epoch,
+		const BcsDeviceState& state,RcsColdReading (&out)[3]) {
+		using Result=RcsColdStatus;
+		if (!epoch || !owner.cookie || !owner.regs || uintptr_t(owner.regs)%kGpuPage
+			|| !owner.held || !owner.enter || !owner.leave || !owner.clock || !owner.delay
+			|| !state.inactive(false) || (state.miMode&0x300u)!=0x300u || state.ringCtl
+			|| state.elsq>1 || ((state.graphicsMode&8) && state.elsq)) return Result::Lost;
+		Platform p;
+		p.fOwner=owner;
+		p.fEpoch=epoch;
+		p.fGraphics=state.graphicsMode;
+		p.fMi=state.miMode;
+		p.fStatus=state.elsq;
+		if (!p.held()) return Result::Lost;
+		const auto at=owner.clock(owner.cookie);
+		if (at<=0 || at>INT64_MAX-350000) return Result::Deadline;
+		const auto until=at+350000;
+		int64_t last=at;
+		uint64_t lo=1,hi=INT32_MAX;
+		RcsColdReading readings[3]{};
+		for (unsigned i=0;i<3;i++) {
+			if (i) {
+				if (!p.held()) return Result::Lost;
+				const auto before=owner.clock(owner.cookie);
+				if (before<last || before>=until-11000) return Result::Deadline;
+				owner.delay(owner.cookie,11000);
+				last=before;
+			}
+			const auto begin=owner.clock(owner.cookie);
+			if (!p.held()) return Result::Lost;
+			if (begin<last || begin>=until) return Result::Deadline;
+			if (!p.start(false)) return Result::Lost;
+			const auto status=p.coldSample(!i,begin,until,readings[i]);
+			if (!p.end() || status==Result::Lost) return Result::Lost;
+			last=owner.clock(owner.cookie);
+			if (last<begin || last>=until) return Result::Deadline;
+			if (status!=Result::Sampled) return status;
+			const auto& sample=readings[i];
+			if (sample.end>last || (i && !sample.consistent(readings[i-1],lo,hi)))
+				return Result::Unstable;
+		}
+		for (unsigned i=0;i<3;++i) out[i]=readings[i];
+		return Result::Sampled;
+	}
+
+	RcsPlatformLease lease() {
+		if (!fOpen || fLost) return {};
+		return {this,fOwner.regs,
+			[](void* p,uint64_t e){ return self(p).current(e); },
+			[](void* p,uint64_t e){ return self(p).enter(e); },
+			[](void* p,uint64_t e){ return self(p).leave(e); },
+			[](void* p,uint64_t e,GgttSpan s){ return self(p).bind(e,s); },
+			[](void* p,uint64_t e){ return self(p).park(e); },
+			[](void* p,uint64_t e){ return self(p).unbind(e); },
+			[](void* p){ return self(p).now(); },
+			[](void* p,const RcsWindowTicket& t){ return self(p).select(t); }};
+	}
+	static bool unbound(void* p,uint64_t e) {
+		auto& q=self(p);
+		if (!q.current(e) || q.fSelected || !q.start(true)) return false;
+		const bool ok=q.healthy() && q.pristine() && q.pristine();
+		return (q.end() && ok) || q.lost();
+	}
+
+private:
+	// Caller must own the pin on entry and check its release before
+	// publishing any value. Counter instability is distinct from pin loss.
+	enum class CounterRead { Success, Unstable, Lost };
+	CounterRead readCounter(uint64_t& ticks,RcsTimestampWindow* window) {
 		int64_t begin=0,finish=0;
 		bool ok=healthy();
 		uint32_t lo=0,hi=0;
@@ -128,34 +229,37 @@ public:
 			}
 			ok=held() && healthy();
 		}
-		ok=ok && stable && healthy();
-		if (!end() || !ok) return lost();
-		// Publish only a stable pair after the *last* owner check.
+		if (!ok || !healthy()) return CounterRead::Lost;
+		if (!stable) return CounterRead::Unstable;
 		if (window) { window->begin=begin; window->end=finish; }
 		ticks=(uint64_t(hi)<<32)|lo;
-		return true;
+		return CounterRead::Success;
 	}
 
-	RcsPlatformLease lease() {
-		if (!fOpen || fLost) return {};
-		return {this,fOwner.regs,
-			[](void* p,uint64_t e){ return self(p).current(e); },
-			[](void* p,uint64_t e){ return self(p).enter(e); },
-			[](void* p,uint64_t e){ return self(p).leave(e); },
-			[](void* p,uint64_t e,GgttSpan s){ return self(p).bind(e,s); },
-			[](void* p,uint64_t e){ return self(p).park(e); },
-			[](void* p,uint64_t e){ return self(p).unbind(e); },
-			[](void* p){ return self(p).now(); },
-			[](void* p,const RcsWindowTicket& t){ return self(p).select(t); }};
-	}
-	static bool unbound(void* p,uint64_t e) {
-		auto& q=self(p);
-		if (!q.current(e) || q.fSelected || !q.start(true)) return false;
-		const bool ok=q.healthy() && q.pristine() && q.pristine();
-		return (q.end() && ok) || q.lost();
+	RcsColdStatus coldSample(bool first,int64_t begin,int64_t until,RcsColdReading& out) {
+		using Result=RcsColdStatus;
+		if (first) {
+			fMask=read(0x98);
+			fIrq=read(0x218);
+		}
+		if (!healthy() || read(0x9c)!=fMi || read(0x234)!=fStatus || read(0x3c))
+			return Result::Lost;
+		if (fMask==UINT32_MAX || (fIrq&0x83u) || !zeroContext())
+			return first ? Result::Preimage:Result::Lost;
+		if (!pristine()) return Result::Lost;
+		const auto at=fOwner.clock(fOwner.cookie);
+		if (at<begin || at>=until) return Result::Deadline;
+		RcsTimestampWindow window{fOwner.cookie,fOwner.clock};
+		uint64_t ticks=0;
+		const auto result=readCounter(ticks,&window);
+		if (result==CounterRead::Lost || !held() || !pristine() || !pristine()) return Result::Lost;
+		if (result!=CounterRead::Success || !window.bounded() || window.begin<at)
+			return Result::Unstable;
+		if (window.end>=until) return Result::Deadline;
+		out={window.begin,window.end,ticks};
+		return Result::Sampled;
 	}
 
-private:
 	static Platform& self(void* p) { return *static_cast<Platform*>(p); }
 	bool lost() { fLost=true; return false; }
 	uint32_t read(unsigned reg) const { return fOwner.regs[reg/4]; }
@@ -196,9 +300,11 @@ private:
 		return true;
 	}
 	RingRegisters ring() const { return {read(0x38),read(0x34),read(0x30),read(0x3c)}; }
+	bool zeroContext() const {
+		return !read(0x80) && !(read(0x3a0)&0xffff) && empty() && ring().same({});
+	}
 	bool pristine() const {
-		return healthy() && read(0x9c)==fMi && read(0x234)==fStatus
-			&& !read(0x80) && !(read(0x3a0)&0xffff) && empty() && ring().same({});
+		return healthy() && read(0x9c)==fMi && read(0x234)==fStatus && zeroContext();
 	}
 	bool select(const RcsWindowTicket& ticket) {
 		if (!current(ticket.epoch) || fSelected || fPin || ticket.serial<=fSerial

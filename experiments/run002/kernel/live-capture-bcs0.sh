@@ -995,12 +995,26 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		n150_desktop_rows() (
 			set -- owner_module pci_reserve n150_open attach desktop_start desktop_bind
 			failed=0
+			stamp='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] '
 			# Haiku rotates syslog at 512 KiB by default. Keep the two
 			# segments separate so a torn last record cannot be joined.
 			for segment in "$logdir/syslog.1" "$logdir/syslog"; do
 				if [ "$segment" = "$logdir/syslog.1" ] && [ ! -e "$segment" ]; then continue; fi
 				[ -f "$segment" ] && [ -r "$segment" ] && [ ! -L "$segment" ] || return 1
 				while IFS= read -r line; do
+					# Haiku syslog_sender batches bytes, not lines. At an 8136-byte
+					# boundary syslog_daemon adds its header again without a preceding
+					# LF. Only remove one such continuation within this physical line.
+					case "$line" in
+						"KERN: "*"KERN: "*|$stamp"KERN: "*"KERN: "*)
+							prefix=${line%%KERN: *}
+							body=${line#*KERN: }
+							head=${body%%KERN: *}
+							if [ -n "$prefix" ]; then
+								case "$head" in *$stamp) head=${head%$stamp} ;; *) head= ;; esac
+							fi
+							if [ -n "$head" ]; then line="${prefix}KERN: $head${body#*KERN: }"; fi ;;
+					esac
 					case "$line" in
 						"n150_sid=$session n150_route "*|*" n150_sid=$session n150_route "*) ;;
 						*"n150_sid=$session n150_route"*) return 1 ;;
@@ -1057,7 +1071,8 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					ready=complete
 					break
 				fi
-				[ "$poll" -lt 3 ] || break
+				# The kernel sender can wake on its five-second fallback.
+				[ "$poll" -lt 6 ] || break
 				sleep 1 2>/dev/null || break
 				poll=$((poll+1))
 			done

@@ -3,7 +3,22 @@
 // engine tests must still be able to request their own GGTT windows.
 // The only possible outcome of the model grants is a clean refusal.
 namespace {
-unsigned renderCalls=0,videoCalls=0,privateRefs=0;
+unsigned renderCalls=0,videoCalls=0,privateRefs=0,coldLines=0;
+}
+// The host counter is static. A partial interval or observation before
+// exact peer return must not appear in the report.
+void coldObservation(const char* line)
+{
+	const char* fields[]={
+		"RATE gen=%llu ctc0=0 rpm0=0 ctc1=0 rpm1=0 nominal_hz=3000000",
+		"TOPO gen=%llu dss_mask=1 eu_disable=0 slice_enable=1 eu_mask_per_dss=65535 vcs_mask=1 vecs_mask=1",
+		"NO_CLOCK gen=%llu reason=unstable"};
+	assert(sOwner && !sOwner->paused() && !sQuarantined && coldLines<3);
+	char expected[256];
+	const int length=snprintf(expected,sizeof(expected),fields[coldLines++],(unsigned long long)sEpoch);
+	assert(length>0 && size_t(length)<sizeof(expected));
+	assert(!strncmp(line,"N150_RCS_COLD_",14) && !strncmp(line+14,expected,length)
+		&& !strcmp(line+14+length,"\n"));
 }
 const void* qualificationGrant(const char* name,size_t* bytes)
 {
@@ -62,7 +77,9 @@ static void testQualification()
 				page[0x234/4]=i==1 ? 0:1;
 				assert(sOwner->resumePeer(sEpoch,i));
 			}
+			assert(!coldLines);
 			coldClients();
+			assert(coldLines==3);
 			assert(!renderCalls && !videoCalls && !privateRefs && !sOwner->paused() && !sQuarantined);
 			extern void desktopClient();
 			desktopClient();
@@ -88,7 +105,7 @@ static void testQualification()
 				fprintf(stderr,"qualify op=%u rc=%d r=%u v=%u paused=%u lost=%u refs=%u\n",unsigned(op),int(rc),renderCalls,videoCalls,unsigned(sOwner->paused()),unsigned(sQuarantined),privateRefs);
 				assert(rc!=B_OK && !sOwner->paused() && !sQuarantined && !privateRefs);
 			}
-			assert(renderCalls==1 && videoCalls==1);
+			assert(renderCalls==1 && videoCalls==1 && !coldLines);
 			extern void desktopClient();
 			desktopClient();
 			_exit(0);

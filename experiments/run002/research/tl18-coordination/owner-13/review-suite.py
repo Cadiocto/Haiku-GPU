@@ -187,14 +187,15 @@ def render_pci(log, start, gen):
                 iris_class_match=category == 0x030000)
 
 
-def clock_source(log, gen, timing):
+def clock_source(log, gen, timing, cold=False):
+    marker = "N150_RCS_COLD_RATE" if cold else "N150_RCS_RATE"
     # Recompute the nominal frequency independently of CPU timestamps.
     # A missing read or an unsupported source never becomes a clock guess.
-    if not any(row.startswith('N150_RCS_RATE') for row in log):
+    if not any(row.startswith(marker) for row in log):
         return None
-    row = one(log, 'N150_RCS_RATE')
+    row = one(log, marker)
     epoch, c0, r0, c1, r1, reported = numbers(
-        f'N150_RCS_RATE gen={P} ctc0={N} rpm0={N} ctc1={N} rpm1={N} nominal_hz={N}', row, 'RCS rate')
+        f'{marker} gen={P} ctc0={N} rpm0={N} ctc1={N} rpm1={N} nominal_hz={N}', row, 'RCS rate')
     require(epoch == gen and log.index(one(log, 'N150_BCS_PCI')) < log.index(row), 'RCS rate owner')
     missing = 2**32-1
     for mode, rpm in ((c0, r0), (c1, r1)):
@@ -215,20 +216,21 @@ def clock_source(log, gen, timing):
         state = 'NOMINAL_ONLY'
     require(reported == hz, 'RCS nominal clock decode mismatch')
     if 'common_hz' in timing:
-        require(log.index(row) < log.index(one(log, 'N150_RENDER_PRE ')), 'late RCS clock source')
+        target = 'N150_RCS_COLD_CLOCK gen='+str(gen)+' sample=0 ' if cold else 'N150_RENDER_PRE '
+        require(log.index(row) < log.index(one(log, target)), 'late RCS clock source')
         if hz:
             lo, hi = timing['common_hz']
             state = 'IN_RANGE' if lo <= hz <= hi else 'OUT_OF_RANGE'
     return dict(status=state, nominal_hz=hz or None, authorization=False)
 
 
-def clock(log):
+def clock(log, prefix='N150_RCS_CLOCK'):
     samples, intervals = [], []
     for line in log:
-        if not line.startswith('N150_RCS_CLOCK'):
+        if not line.startswith(prefix):
             continue
         gen, i, start, end, ticks = numbers(
-            f'N150_RCS_CLOCK gen={P} sample={N} begin_us={P} end_us={P} ticks={N} valid=1',
+            f'{prefix} gen={P} sample={N} begin_us={P} end_us={P} ticks={N} valid=1',
             line, 'RCS clock')
         require(i == len(samples) < 3 and start <= end < 2**63 and end-start <= 50
                 and ticks >> 32 != 0xffffffff, 'RCS read bracket or sample order')
@@ -254,6 +256,60 @@ def clock(log):
     require(lo <= hi, 'disjoint RCS timestamp rates')
     return dict(status='CONSISTENT', samples=samples, intervals=intervals, common_hz=[lo, hi],
                 authorization=False)
+
+
+def cold_observations(log, owner, claims):
+    """Cold engine telemetry is diagnostic. No RCS submission and no lease."""
+    prefix = 'N150_RCS_COLD_'
+    cold = [s for s in log if s.startswith(prefix)]
+    if not cold:
+        return None
+    gen = owner['gen']
+    require(claims.get('RCS0') == 'BLOCKED' and gen and not any(s.startswith(
+        ('N150_RCS_DRAW ', 'N150_RCS_CLOCK', 'N150_RCS_TOPO', 'N150_RCS_RATE', 'N150_RENDER_PRE'))
+        for s in log), 'cold and submitted RCS records conflict')
+    entry = one(log, 'N150_RCS_ENTRY ')
+    values = re.fullmatch(f'N150_RCS_ENTRY gen={gen} mi=([0-9a-f]{{8}}) gfx=([0-9a-f]{{8}}) '
+                          r'el=([0-9a-f]{8}) ctl=00000000', entry)
+    require(values, 'RCS cold entry')
+    mi, gfx, el = (int(s, 16) for s in values.groups())
+    require(mi != 0xffffffff and mi & 0x300 == 0x300 and gfx != 0xffffffff
+            and el in (0, 1) and not (gfx & 8 and el == 1), 'RCS cold mode or STOP')
+    reason = 'cold_el' if gfx & 8 else 'legacy'
+    skip = one(log, 'N150_PEER_SKIP engine=1 ')
+    before, = numbers(f"N150_PEER_SKIP engine=1 reason={reason} loaded=0 returned=1 gen={gen} "
+                      f"client={owner['client']} completed_before={P}", skip, 'cold peer return')
+    peer_row = one(log, 'N150_PEER op=65538 ')
+    require(re.fullmatch(f"N150_PEER op=65538 rc=-[1-9][0-9]* paused=0 gen={gen} "
+                         f"client={owner['client']} completed_before={before}", peer_row)
+            and log.index(entry) < log.index(cold[0]) <= log.index(cold[-1]) < log.index(skip)
+            < log.index(peer_row), 'inconsistent RCS skip')
+    require(cold[0].startswith(prefix+'RATE '), 'missing cold clock source')
+    topo = None
+    i = 1
+    if len(cold) > i and cold[i].startswith(prefix+'TOPO '):
+        dss, disabled, slices, enabled, vcs, vecs = numbers(
+            f'{prefix}TOPO gen={gen} dss_mask={P} eu_disable={N} slice_enable={N} '
+            f'eu_mask_per_dss={P} vcs_mask={P} vecs_mask={N}', cold[i], 'cold topology')
+        require(disabled < 2**32 and disabled & 255 != 255 and slices < 2**32
+                and slices & 255 == 1 and dss <= 63 and vcs in (1, 5) and vecs <= 1
+                and enabled == sum(3 << (j*2) for j in range(8) if not (disabled >> j) & 1),
+                'invalid cold fuses')
+        topo = dict(dss=dss, eu_per_dss_mask=enabled, vcs=vcs, vecs=vecs)
+        i += 1
+    timing = dict(status='NOT_OBSERVED')
+    if len(cold) == i+1:
+        absent = re.fullmatch(f'{prefix}NO_CLOCK gen={gen} reason=(preimage|deadline|unstable)', cold[i])
+        require(absent and (topo or absent[1] == 'preimage'), 'invalid cold clock refusal')
+        timing['reason'] = absent[1]
+    else:
+        require(topo and len(cold) == i+3 and all(s.startswith(prefix+'CLOCK ') for s in cold[i:]),
+                'missing cold sample or duplicate')
+        timing = clock(cold[i:], prefix=prefix+'CLOCK')
+        require(timing['samples'][0]['gen'] == gen, 'cold sample generation')
+    rate = clock_source(log, gen, timing, cold=True)
+    return dict(observed_only=True, authorization=False, loaded=False, reason=reason,
+                topology=topo, timing=timing, rate=rate)
 
 
 def protocol(files, sid, build):
@@ -565,6 +621,7 @@ def review(path, expected=None):
         owner = report['owner'] = snapshot(log)
         report['render_pci'] = render_pci(log, start, owner['gen'])
         report['rcs_rate'] = clock_source(log, owner['gen'], report['rcs_clock'])
+        report['rcs_cold'] = cold_observations(log, owner, claims)
         if 'samples' in report['rcs_clock']:
             require(owner['gen'] == report['rcs_clock']['samples'][0]['gen'], 'foreign RCS clock')
         if any(s == 'PASS' for s in claims.values()):

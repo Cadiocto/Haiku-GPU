@@ -19,11 +19,20 @@ read -r build <BUILD.txt || exit 1
 summary() { printf '%s\n' "$*" >>SUMMARY.txt || exit 1; }
 log() { printf '%s\n' "$*" >>protocol.txt || exit 1; }
 run() {
-    local file=$1
+    local file=$1 attempt
     shift
     log "begin $file seconds=$SECONDS"
-    "$@" >"$file.log" 2>&1
-    rc=$?
+    for ((attempt=0; ; ++attempt)); do
+        "$@" >"$file.log" 2>&1
+        rc=$?
+        # The packaged --check-view reserves 75 for GUI readiness,
+        # before creating its window. Never repeat a draw or a peer.
+        [[ $rc == 75 && $1 == "$bin" && $2 == --check-view && $attempt -lt 3 &&
+           ! -s $file.log ]] || break
+        sleep 1 && snapshot kernel && latest kernel || break
+        if ((g!=0)) && ! stable; then fatal=owner_or_log_lost; break; fi
+        log "wait $file gui=75 seconds=$SECONDS"
+    done
     log "end $file rc=$rc seconds=$SECONDS"
 }
 for file in RENKU-N150-{EARLY,RUN002,ROUTE}.txt; do
@@ -104,6 +113,7 @@ pci_epoch=0
 snapshot() {
     local line body file=$1 re='^([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} )?KERN: (.+)$'
     local -a list=() stages=(owner_module pci_reserve n150_open attach desktop_start desktop_bind)
+    local prefix head stamp='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] '
     local n=0 segment stage=0 current_iris=unknown current_media=unknown mask
     local epoch=0 id='([1-9][0-9]{0,17})' flags='([1-9][0-9]{0,2})'
     local pci="^N150_BCS_PCI publisher=$id gen=$id bus=0 slot=2 function=0 class=([1-9][0-9]{0,5}) bar0_flags=$flags bar2_flags=$flags$"
@@ -115,8 +125,32 @@ snapshot() {
         if [[ $segment == "$logdir/syslog.1" && ! -e $segment ]]; then continue; fi
         [[ -f $segment && -r $segment && ! -L $segment ]] || { fatal=syslog_unavailable; return 1; }
         while IFS= read -r line; do
+            # Keep unrelated boot chatter out of the expensive per-row
+            # regular expression. A fragment may bisect any marker.
             case $line in
-                *"KERN: <DROP>"*|*"DMAR FAULT"*|*"n150_session_refused"*|*"n150_render: "*|*"KERN: N150_BCS_FAILED"*|*"KERN: N150_BCS_VD0_UNAVAILABLE "*|*"KERN: N150_BCS_VD0_CACHE "*" pair_ok=0"|*"KERN: N150_PEER "*" paused=1 "*|*"KERN: N150_"*" returned=0 "*)
+                *n150_*|*N150_*|*"DMAR FAULT"*|*"app_server TL18 "*|\
+                *"KERN: <DROP>"*|*"KERN: <TRUNC>"*|*"KERN: "*"KERN: "*) ;;
+                *) continue ;;
+            esac
+            case $line in *"KERN: <DROP>"*|*"KERN: <TRUNC>"*) fatal=lost_or_unsafe_log ;; esac
+            # Haiku syslog_sender batches bytes, not lines. At an 8136-byte
+            # boundary syslog_daemon adds its header again without a preceding
+            # LF. Only remove one such continuation within this physical line.
+            case "$line" in
+                "KERN: "*"KERN: "*|$stamp"KERN: "*"KERN: "*)
+                    prefix=${line%%KERN: *}
+                    body=${line#*KERN: }
+                    head=${body%%KERN: *}
+                    if [ -n "$prefix" ]; then
+                        case "$head" in *$stamp) head=${head%$stamp} ;; *) head= ;; esac
+                    fi
+                    if [ -n "$head" ]; then line="${prefix}KERN: $head${body#*KERN: }"; fi ;;
+            esac
+            case $line in
+                *"KERN: <DROP>"*|*"KERN: <TRUNC>"*|*"DMAR FAULT"*|*"n150_session_refused"*|*"n150_render: "*|\
+                *"KERN: app_server TL18 compose_cpu stream_lost=1"|*"KERN: app_server TL18 compose_cpu binding_lost=1"|\
+                *"KERN: N150_BCS_FAILED"*|*"KERN: N150_BCS_VD0_UNAVAILABLE "*|*"KERN: N150_BCS_VD0_CACHE "*" pair_ok=0"|\
+                *"KERN: N150_PEER "*" paused=1 "*|*"KERN: N150_"*" returned=0 "*)
                     fatal=lost_or_unsafe_log ;;
             esac
             [[ $line =~ $re ]] || continue
@@ -214,6 +248,32 @@ latest() {
     log "$1 gen=$gen client=$client seq=$seq fills=$fills copies=$copies regions=$regions layers=$layers"
 }
 
+# Kernel output goes through a low-priority sender with a five-second
+# wakeup fallback. Wait only for missing records. Never rerun a workload.
+wait_work() {
+    local file=$1 watermark=$2 attempt
+    for ((attempt=0;attempt<6;++attempt)); do
+        sleep 1 || { fatal=syslog_wait; return 1; }
+        snapshot "$file"
+        latest "$file"
+        [[ -z $fatal ]] || return 1
+        if ((seq>watermark)); then return 0; fi
+    done
+    # The caller distinguishes no work, stale work and no BCS return.
+}
+wait_record() {
+    local prefix=$1 suffix=${2:-} attempt line
+    for ((attempt=0;attempt<6;++attempt)); do
+        sleep 1 || { fatal=syslog_wait; return 1; }
+        snapshot kernel || return 1
+        while IFS= read -r line; do
+            if [[ $line == "$prefix"*"$suffix" ]]; then return 0; fi
+        done <kernel.log
+    done
+    fatal=syslog_timeout
+    return 1
+}
+
 report=$testdata/n150_suite_report
 # Same complete records as view-report.py, from the fixed 400x256 scene.
 timings() {
@@ -253,25 +313,28 @@ if [[ -z $fatal ]]; then
     sleep 1
     snapshot before
     latest before
-    g=$gen c=$client first=$seq f=$fills k=$copies r=$regions l=$seen_layers
+    g=$gen c=$client first=$seq checkpoint=$seq f=$fills k=$copies r=$regions l=$seen_layers
     if [[ -z $fatal ]]; then
         run view "$bin" --check-view
-        if ((rc!=0)) || ! view_ok view; then
-            fatal=view_or_orientation
+        if ((rc==75)) && [[ -z $fatal ]]; then
+            fatal=GUI_unavailable
+        elif ((rc!=0)) || ! view_ok view; then
+            fatal=${fatal:-view_or_orientation}
         else
             sleep 1
             if snapshot kernel && latest kernel; then
+                checkpoint=$seq
                 if ((g!=0)) && { ! stable || ((seq<first)); }; then fatal=owner_or_log_lost
                 elif ! bench server; then fatal=window_benchmark
                 fi
             fi
         fi
     fi
-    sleep 1
-    snapshot desktop
-    latest desktop
+    wait_work desktop "$checkpoint"
     if [[ -z $fatal ]] && ((g==0 && gen>0)); then g=$gen c=$client; fi
-    if [[ -n $fatal ]]; then
+    if [[ $fatal == GUI_unavailable ]]; then
+        summary "2D    BLOCKED  $fatal"
+    elif [[ -n $fatal ]]; then
         summary "2D    FAIL  $fatal"
     elif stable && ((seq>first && fills>f && copies>k && regions>r)); then
         summary "2D    PASS  BCS0 $((seq-first)) jobs, fill/copy, RGB checked"
@@ -401,8 +464,7 @@ peer() {
             answer=${BASH_REMATCH[2]} elapsed=${BASH_REMATCH[3]} actual=${BASH_REMATCH[1]}
         fi
     done <"$file.log"
-    sleep 1
-    snapshot kernel
+    wait_record "N150_PEER op=$op rc=" " paused=0 gen=$g client=$c completed_before=$answer"
     if [[ -n $fatal ]] || ((responses!=1 || answer<prev)); then
         fatal=${fatal:-peer_reply_unknown}
         summary "$label FAIL  $fatal"
@@ -414,9 +476,7 @@ peer() {
         summary "$label FAIL  $fatal"
         return
     fi
-    sleep 1
-    snapshot kernel
-    latest kernel
+    wait_work kernel "$answer"
     local binding="gen=$g client=$c completed_before=$answer"
     local all=0 decisions=0 resumed=0 denied=0
     local skipped=0 why= engine=1
@@ -613,8 +673,12 @@ video_receipt() {
 if [[ -z $fatal ]] && owner_snapshot; then
     run video /bin/bash "$testdata/run.sh" "$dir"
     video_rc=$rc
-    sleep 1
-    snapshot kernel
+    if [[ $media == ready && $video_rc == 0 && $(<video.log) == *' reason=VCS_receipt_missing path=VA '* ]]; then
+        wait_record "N150_MEDIA_RETURN gen=$g "
+    else
+        sleep 1
+        snapshot kernel
+    fi
     log "video_rc=$video_rc media_authority=$media iris_authority=$iris"
     if ((video_rc!=0)); then summary "Video suite FAIL  rc=$video_rc see video.log"; fi
 fi

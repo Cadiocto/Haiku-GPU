@@ -59,6 +59,99 @@ void start() {
 	stuck=off=failLeave=reverse=false;
 	elapsed=100;
 }
+void coldObservations() {
+	using Result=RcsColdStatus;
+	struct Probe {
+		unsigned delays=0,clocks=0,mutate=0;
+		bool revoke=false,late=false,wide=false,backward=false,drift=false,jump=false;
+	} probe;
+	auto lease=owner;
+	lease.cookie=&probe;
+	lease.clock=[](void* c)->int64_t {
+		auto& p=*static_cast<Probe*>(c);
+		if (pins) {
+			++p.clocks;
+			if (p.wide && p.clocks==3) elapsed+=51;
+		}
+		return elapsed;
+	};
+	lease.delay=[](void* c,unsigned us) {
+		auto& p=*static_cast<Probe*>(c);
+		assert(!pins && !writes && !off && us==11000 && ++p.delays<=2);
+		elapsed+=p.late ? 350000:p.backward ? -1:int(us);
+		if (!stuck) regs[0x358/4]+=211200;
+		if (p.drift && p.delays==2) regs[0x358/4]+=2000;
+		if (p.jump) ++regs[0x35c/4];
+		if (p.mutate) regs[p.mutate/4]^=1;
+		if (p.revoke) off=true;
+	};
+	RcsColdReading out[3]{};
+	BcsDeviceState state{};
+	const auto reset=[&](unsigned mode=0,unsigned el=0) {
+		start();
+		probe={};
+		regs[0x29c/4]=mode;
+		regs[0x234/4]=el;
+		regs[0x358/4]=17;
+		regs[0x35c/4]=2;
+		state={el,mode,0x300,0,0,0};
+		for (auto& sample:out) sample={1,2,3};
+	};
+	const auto check=[&](Result expected) {
+		assert(Platform::coldClock(lease,epoch,state,out)==expected);
+		assert(!writes && pins==unsigned(failLeave));
+		for (unsigned i=0;i<3;i++) {
+			auto& r=out[i];
+			if (expected==Result::Sampled)
+				assert(r.ticks==UINT64_C(0x200000011)+i*211200
+					&& r.begin==100+i*11000 && r.end==r.begin);
+			else assert(r.begin==1 && r.end==2 && r.ticks==3);
+		}
+	};
+	for (unsigned mode:{0u,8u}) for (unsigned el:{0u,1u}) {
+		reset(mode,el);
+		if (mode && el) {
+			check(Result::Lost);
+			assert(!transactions);
+			continue;
+		}
+		Platform admission;
+		assert(!admission.open(lease,topo) && !admission.lease().cookie);
+		reset(mode,el);
+		check(Result::Sampled);
+		assert(transactions==3 && probe.delays==2);
+	}
+	for (unsigned reg:{0x80u,0x218u,0x38u,0x34u,0x30u,0x3a0u,0x510u,0x54cu}) {
+		reset(); regs[reg/4]=1;
+		check(Result::Preimage);
+		assert(!probe.clocks && !probe.delays);
+	}
+	for (unsigned reg:{0x80u,0x98u,0x9cu,0x29cu,0x234u,0x218u,0xd0u,0xb0u,0xb8u,
+			0x38u,0x34u,0x30u,0x3cu,0x3a0u,0x510u,0x54cu}) {
+		reset(); probe.mutate=reg;
+		check(Result::Lost);
+		assert(transactions==2 && probe.delays==1);
+	}
+	for (unsigned i=1;i<=3;i++) {
+		reset(); denied=i;
+		check(Result::Lost);
+		assert(transactions==i && probe.delays==i-1);
+	}
+	reset(); failLeave=true; check(Result::Lost);
+	reset(); probe.revoke=true; check(Result::Lost); assert(transactions==1);
+	reset(); off=true; check(Result::Lost); assert(!transactions);
+	reset(); state.elsq=0x8001; check(Result::Lost); assert(!transactions);
+	reset(); state.miMode=0x200; check(Result::Lost); assert(!transactions);
+	reset(); probe.late=true; check(Result::Deadline); assert(transactions==1);
+	reset(); probe.backward=true; check(Result::Deadline); assert(transactions==1);
+	reset(); elapsed=INT64_MAX; check(Result::Deadline); assert(!transactions);
+	reset(); probe.wide=true; check(Result::Unstable); assert(transactions==1);
+	reset(); stuck=true; check(Result::Unstable); assert(transactions==2);
+	reset(); probe.drift=true; check(Result::Unstable); assert(transactions==3);
+	reset(); probe.jump=true; check(Result::Unstable); assert(transactions==2);
+	reset(); regs[0x35c/4]=UINT32_MAX; check(Result::Unstable); assert(transactions==1);
+	puts("PASS cold RCS 3 modes, atomic triples, 8 preimages, 16 drifts, pin loss, deadlines, no stores, GPU=NOT_RUN");
+}
 void retired(unsigned ctl,unsigned tag=3) {
 	regs[0x510/4]=uint32_t(ticket.layout.context.offset)|0x11d;
 	regs[0x514/4]=tag<<5;
@@ -93,6 +186,7 @@ bool transaction(Platform& q,bool afterLoad,unsigned ctl,uint32_t status=1,unsig
 }
 }
 int main() {
+	coldObservations();
 	start();
 	NativeRcsPlatform real;
 	assert(real.open(owner,topo) && real.finish() && !writes);

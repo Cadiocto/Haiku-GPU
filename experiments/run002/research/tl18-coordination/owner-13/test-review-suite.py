@@ -44,7 +44,35 @@ def produce(work, mode):
     return dest
 
 
+def test_cold():
+    entry = 'N150_RCS_ENTRY gen=73 mi=00000300 gfx=00000000 el=00000000 ctl=00000000'
+    topo = 'N150_RCS_COLD_TOPO gen=73 dss_mask=33 eu_disable=25 slice_enable=1 eu_mask_per_dss=64572 vcs_mask=5 vecs_mask=1'
+    skip = 'N150_PEER_SKIP engine=1 reason=legacy loaded=0 returned=1 gen=73 client=4 completed_before=48'
+    back = 'N150_PEER op=65538 rc=-7 paused=0 gen=73 client=4 completed_before=48'
+    rate, *ticks = [r.replace('N150_RCS_', 'N150_RCS_COLD_') for r in [RATE, *CLOCK]]
+    rows = [PCI, entry, rate, topo, *ticks, skip, back]
+
+    def read(lines):
+        return API['cold_observations'](lines, dict(gen=73, client=4), dict(RCS0='BLOCKED'))
+
+    result = read(rows)
+    assert not result['loaded'] and not result['authorization'] and result['rate']['status'] == 'IN_RANGE'
+    assert read([PCI, entry, rate, 'N150_RCS_COLD_NO_CLOCK gen=73 reason=preimage', skip, back])['topology'] is None
+    assert read([PCI, entry, rate, topo, 'N150_RCS_COLD_NO_CLOCK gen=73 reason=deadline', skip, back])['timing']['reason']=='deadline'
+    bad = [rows[:i]+rows[i+1:] for i in range(len(rows))]
+    bad.extend([rows+[CLOCK[0]], rows+[rate], [*rows[:3], topo.replace('64572','65535'), *rows[4:]],
+                rows[:-1]+[back.replace('paused=0','paused=1')], [PCI,entry,rate,*ticks,topo,skip,back]])
+    for lines in bad:
+        try:
+            read(lines)
+        except ValueError:
+            continue
+        raise AssertionError(lines)
+    print(f'PASS cold RCS restored or no timestamp, negative={len(bad)} GPU=NOT_RUN')
+
+
 def main(work):
+    test_cold()
     MODEL['prepare'](work)
     kit = work/'payload'
     sp.run([sys.executable, '-B', HERE.parent/'video-139/prepare.py', kit], check=True)

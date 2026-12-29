@@ -5,6 +5,7 @@
 #include "NativeCachePolicy.h"
 #include "BcsDispatch.h"
 namespace n150_copy {
+struct RenderPower;
 class NativeEngineTopology {
 public:
 	explicit NativeEngineTopology(CachePowerGuard owner):fOwner(owner) {}
@@ -12,6 +13,9 @@ public:
 	NativeEngineTopology& operator=(const NativeEngineTopology&)=delete;
 	int32_t open(DmaRange,const BcsLease&);
 	bool read(Topology46d4&);
+#if defined(N150_DESKTOP_SESSION) && defined(N150_DESKTOP_RCS)
+	bool sampleRcsFuses(uint64_t epoch,RenderPower&);
+#endif
 	int32_t close();
 private:
 	const CachePowerGuard fOwner;

@@ -55,7 +55,17 @@ int main(int argc,char** argv) {
 MODEL = r'''#!/bin/bash
 set -eu
 printf '%s\n' "$*" >>"$LAB/commands"
-kernel() { printf '2026-12-29 12:00:00 KERN: %s\n' "$*" >>"$LAB/syslog"; }
+kernel() {
+    local msg="$*" dest=syslog header="2026-12-29 12:00:00 KERN: "
+    if [[ $MODE == split && $msg == N150_PEER* ]]; then msg="${msg:0:8}$header${msg:8}"; fi
+    if [[ $MODE == no_peer && $msg == 'N150_PEER '* ]]; then return; fi
+    if [[ ( $MODE == delayed && -e $LAB/first ) ||
+          ( $MODE == delayed_va && $msg == N150_MEDIA_RETURN* ) ]]; then
+        dest=pending
+        echo 5 >"$LAB/wake"
+    fi
+    printf '%s%s\n' "$header" "$msg" >>"$LAB/$dest"
+}
 vd0() {
     local tag=$1 i mode=00000008
     if [[ $MODE == legacy_vd0 ]]; then mode=00000000; fi
@@ -94,6 +104,8 @@ case "$*" in
         bcs 48
         if [[ $MODE == stale_bcs ]]; then bcs 48; fi
         if [[ $MODE == lost_server ]]; then kernel 'N150_BCS_FAILED result=1'; fi
+        if [[ $MODE == lost_stream ]]; then kernel 'app_server TL18 compose_cpu stream_lost=1'; fi
+        if [[ $MODE == lost_binding ]]; then kernel 'app_server TL18 compose_cpu binding_lost=1'; fi
         case $MODE in
             foreign_layers) layers 48 5 ;;
             early_layers|between_layers) ;;
@@ -103,9 +115,11 @@ case "$*" in
         if [[ $MODE == wrong_route ]]; then "$LAB/samples" cpu
         else "$LAB/samples" server; fi ;;
     --check-view)
+        if [[ $MODE == no_gui ]]; then exit 75; fi
+        if [[ $MODE == gui_retry && ! -e $LAB/window ]]; then touch "$LAB/window"; exit 75; fi
         if [[ ! -e $LAB/first ]]; then
             touch "$LAB/first"
-            bcs 32
+            if [[ $MODE != delayed ]]; then bcs 32; fi
         elif [[ $MODE != no_resume ]]; then
             bcs "$(<"$LAB/next")"
         fi
@@ -119,6 +133,13 @@ case "$*" in
             if [[ $1 == --qualify-vcs-ip ]]; then op=65539 seq=49 engine=2; fi
             if [[ $MODE == cold_el ]]; then why=cold_el; fi
             binding="gen=73 client=4 completed_before=$seq"
+            if [[ $engine == 1 ]]; then
+                gfx=00000000
+                if [[ $MODE == cold_el ]]; then gfx=00000008; fi
+                kernel "N150_RCS_ENTRY gen=73 mi=00000300 gfx=$gfx el=00000000 ctl=00000000"
+                kernel "N150_RCS_COLD_RATE gen=73 ctc0=0 rpm0=14 ctc1=0 rpm1=14 nominal_hz=19200000"
+                kernel "N150_RCS_COLD_NO_CLOCK gen=73 reason=preimage"
+            fi
             kernel "N150_PEER_SKIP engine=$engine reason=$why loaded=0 returned=1 $binding"
             kernel "N150_PEER op=$op rc=-7 paused=0 $binding"
             printf '%d\n' "$((seq+1))" >"$LAB/next"
@@ -242,7 +263,17 @@ def prepare(work):
     (data / 'BUILD.txt').write_text(BUILD+'\n')
     (work / 'view').write_text(VIEW+'\n'+TIMES+'\n')
     executable(work / 'mock/finddir', '#!/bin/bash\n[[ $1 == B_SYSTEM_LOG_DIRECTORY ]] && echo "$LAB"\n')
-    executable(work / 'mock/sleep', '#!/bin/bash\nexit 0\n')
+    # Five virtual ticks before syslog_sender publishes queued records.
+    executable(work / 'mock/sleep', r"""#!/bin/bash
+if [[ -f $LAB/wake ]]; then
+    n=$(<"$LAB/wake")
+    if ((n>1)); then echo "$((n-1))" >"$LAB/wake"
+    else
+        cat "$LAB/pending" >>"$LAB/syslog"
+        rm "$LAB/pending" "$LAB/wake"
+    fi
+fi
+""")
     for name in ('bin/n150_desktop_run', 'data/n150-va/iris-client',
                  'data/n150-va/n150-va-direct', 'data/n150-direct/N150Player'):
         executable(system / name, MODEL)
@@ -265,6 +296,7 @@ def prepare(work):
 # clip, kernel profile, published reference mask, nextMedia count, accepted
 MEDIA = {
     'media': ('hevc-main10', 16, 16, 8, True),
+    'delayed_va': ('hevc-main10', 16, 16, 8, True),
     'bad_file': ('hevc-main10', 16, 16, 8, False),
     'bad_latency': ('hevc-main10', 16, 16, 8, False),
     'wrong_pid': ('hevc-main10', 16, 16, 8, False),
@@ -284,7 +316,7 @@ def run(work, mode):
     if desk.exists():
         shutil.rmtree(desk)
     desk.mkdir(parents=True)
-    for name in ('commands', 'next', 'first', 'syslog.1'):
+    for name in ('commands', 'next', 'first', 'syslog.1', 'pending', 'wake', 'window'):
         (work / name).unlink(missing_ok=True)
     tag = f'candidate_telemetry=15 build={BUILD} sid={SID}\ncandidate_session_v1={SID}\n'
     probe = PROBE+'\n'
@@ -320,7 +352,15 @@ def run(work, mode):
         rows.append(rows[4])
     if mode == 'drop':
         rows.append('<DROP>')
-    (work / 'syslog').write_text(''.join(f'KERN: {row}\n' for row in rows))
+    if mode == 'split':
+        # The x86_64 kernel splits a raw stream at 8192-sizeof(syslog_message).
+        # The second daemon header lands inside the first session ID.
+        raw = 'x'*(8136-22)+'\n'+'\n'.join(rows)+'\n'
+        text = ''.join('KERN: '+line for chunk in (raw[:8136], raw[8136:])
+                       for line in chunk.splitlines(keepends=True))
+    else:
+        text = ''.join(f'KERN: {row}\n' for row in rows)
+    (work / 'syslog').write_text(text)
     env = dict(LAB=str(work), MODE=mode, IRIS=iris, MEDIA=media, CLIP=clip,
                PROFILE=str(profile), LAST=str(last), PATH='/bin:/usr/bin')
 
@@ -353,7 +393,8 @@ def verify(work):
              'future_layers', 'foreign_layers', 'rotate_lost', 'rotated', 'late_service',
              'double_service', 'bad_clock', 'wide_clock', 'missing_clock', 'bad_xor',
              'buffer_layers', 'failed_layers', 'bad_loader', 'missing_stats', 'wrong_stride',
-             'bad_topo', 'bad_pci', 'stale_vd0', 'missing_cache', 'legacy_vd0', 'cold', 'cold_el')
+             'bad_topo', 'bad_pci', 'stale_vd0', 'missing_cache', 'legacy_vd0', 'cold', 'cold_el',
+             'split', 'delayed', 'gui_retry', 'no_gui', 'lost_stream', 'lost_binding', 'no_peer')
     errors = []
 
     for mode in cases:
@@ -370,7 +411,9 @@ def verify(work):
             for choice in choices:
                 require(choice not in calls, f'unexpected command {choice}')
 
-        if mode in ('normal', 'rotated'):
+        if mode in ('normal', 'rotated', 'split', 'delayed', 'gui_retry'):
+            require(calls.count('--check-view') == (4 if mode == 'gui_retry' else 3), 'wrong GUI attempts')
+            require(calls.count('--qualify-') == 2, 'peer retry')
             for field in ('CPU SOFTWARE', '2D PASS', 'Layers PASS', 'RCS0 PASS', 'VCS0 IP PASS',
                           'EGL reference SOFTWARE', 'GL compute BLOCKED', 'GL draw BLOCKED',
                           'GL texture BLOCKED', 'av1-10 SOFTWARE'):
@@ -417,7 +460,12 @@ def verify(work):
         elif mode in ('stale_vd0', 'missing_cache', 'legacy_vd0'):
             require(has('VCS0 IP BLOCKED'), 'VD0 evidence incomplete')
             no_calls('--compute-iris', '--verify-stream')
-        elif mode in ('lost_peer', 'no_resume'):
+        elif mode == 'no_gui':
+            require(calls.count('--check-view') == 4 and '2D BLOCKED GUI_unavailable' in rows, 'GUI wait is not bounded')
+            no_calls('--server', '--qualify-', '--compute-iris', '--verify-stream')
+        elif mode in ('lost_peer', 'no_resume', 'no_peer'):
+            if mode != 'no_resume':
+                require(calls.count('--check-view') == 1, 'redraw before a known peer return')
             require(not has('RCS0 PASS'), 'RCS0 passed despite missing return')
             no_calls('--qualify-vcs-ip', '--compute-iris', '--require-iris', '--texture-iris', '--verify-stream')
         elif mode == 'twice':

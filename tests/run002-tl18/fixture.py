@@ -159,6 +159,13 @@ void desktopClient()
 int m2Client()''')
 (out/'client.cpp').write_text(p)
 s=(out/'model.cpp').read_text()
+s=splice(s,'fputs(line,stdout);','''#ifdef N150_TEST_NO_POLICY
+    if (strstr(line,"N150_RCS_COLD_")==line) {
+        extern void coldObservation(const char*);
+        coldObservation(line);
+    }
+#endif
+    fputs(line,stdout);''')
 s=splice(s,'static int32_t runService();','''extern "C" void connectDesktop(n150_render_service_info*);
 extern "C" void handoffDesktop();
 extern "C" int stopDisplay();

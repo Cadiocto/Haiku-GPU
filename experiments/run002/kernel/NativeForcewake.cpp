@@ -33,6 +33,23 @@ bool NativeForcewake::readRegister(unsigned page,uint32_t reg,uint32_t& value) c
 	return true;
 }
 
+#if defined(N150_DESKTOP_SESSION) && defined(N150_DESKTOP_RCS)
+bool NativeForcewake::sampleRcsClock(uint64_t e,RcsClockSource& out)
+{
+	// Reuse only the two UC pages already held for Render and GT.
+	if (!held(e)) return false;
+	const auto sample=RcsClockSource::sample([this](uint32_t reg) {
+		uint32_t value=UINT32_MAX;
+		if (reg==0xa26c) readRegister(0,reg,value);
+		else if (reg==0xd00) readRegister(2,reg,value);
+		return value;
+	});
+	if (!held(e)) return false;
+	out=sample;
+	return true;
+}
+#endif
+
 bool NativeForcewake::writeRegister(unsigned page,uint32_t reg,uint32_t value)
 {
 	if (page>=3 || !fWritable[page] || fAreas[page]<0 || !fMaps[page]) return false;

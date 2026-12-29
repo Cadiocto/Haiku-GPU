@@ -2,6 +2,7 @@
 #include <KernelExport.h>
 #include <vm/vm_page.h>
 #include "NativeEngineTopology.h"
+#include "BcsDeviceState.h"
 #include "ScanoutGgtt.h"
 
 namespace n150_copy {
@@ -34,6 +35,18 @@ bool NativeEngineTopology::read(Topology46d4& out)
 	return fOwner.held(fOwner.cookie,e) && topology46d4(fLease.device,fLease.subsystemVendor,
 		fLease.subsystemDevice,fLease.revision,e,a,b,out);
 }
+#if defined(N150_DESKTOP_SESSION) && defined(N150_DESKTOP_RCS)
+bool NativeEngineTopology::sampleRcsFuses(uint64_t e,RenderPower& out)
+{
+	if (!e || e!=fLease.cookie || fArea<0 || !fRegisters || !fOwner.held(fOwner.cookie,e))
+		return false;
+	const auto* r=static_cast<volatile const uint32_t*>(fRegisters);
+	const RenderPower observed{r[0x134/4],r[0x138/4],r[0x13c/4]};
+	if (!fOwner.held(fOwner.cookie,e)) return false;
+	out=observed;
+	return true;
+}
+#endif
 int32_t NativeEngineTopology::close()
 {
 	if (fArea>=0 && delete_area(fArea)!=B_OK) return B_BUSY;

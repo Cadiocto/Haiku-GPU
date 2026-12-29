@@ -30,6 +30,11 @@ public:
 		const RcsParkReturn* renderStatus=nullptr);
 #ifdef N150_DESKTOP_RCS
 	bool renderPower(uint64_t,RenderPower&);
+	bool coldInventory(uint64_t e,RenderPower& p,RcsClockSource& r) {
+		if (!pinPeer(e,1)) return false;
+		const bool ok=peerHeld(e,1) && fSession.coldInventory(e,p,r);
+		return unpinPeer(e,1) && ok;
+	}
 #ifdef N150_DESKTOP_IRIS
 	// Only a kernel executor holding the same peer can install its
 	// ticket verifier. No callback or BO address crosses the device ABI.

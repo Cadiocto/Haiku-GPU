@@ -54,6 +54,11 @@ for shell in ('/bin/sh','/bin/bash'):
     assert 'route_capture=complete\n' in good
     assert [r for r in good.splitlines() if r.startswith('route=')]==[f'route={s} status=0' for s in stages]
     assert capture(rows + rows[-1:], shell=shell)==good
+    for stamp in ('', '2026-12-29 12:00:00 '):
+        split = [stamp+line[:21]+stamp+'KERN: '+line[21:] for line in rows]
+        assert capture(split, shell=shell) == good
+        split[1] = split[1].replace('status=0', 'status=-7')
+        assert 'route_capture=incomplete' in capture(split, shell=shell)
     assert capture(rows[3:], shell=shell, history=rows[:3]) == good
     assert 'route_capture=incomplete' in capture(rows[3:], shell=shell, history=rows[:4])
     assert capture([rows[0].replace(sid, 'ff'*16)]+rows, shell=shell)==good

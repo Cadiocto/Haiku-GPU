@@ -50,7 +50,7 @@ public:
 		fRenderTried=true;
 		auto* page=owner.pausePeer(epoch,1);
 		if (!page) return B_NOT_ALLOWED;
-		const auto ready=coldMode(owner,page,epoch,1,serial,completed,notStarted);
+		const auto ready=coldMode(owner,page,epoch,1,serial,completed,notStarted,&topo);
 		if (ready!=B_OK) return ready;
 		const auto lease=retainedRender(owner,page);
 		unsigned pat=4;
@@ -182,13 +182,57 @@ public:
 	}
 #endif
 private:
+#ifdef N150_DESKTOP_RCS
+	// Separate observation only. The two samples bracket the counter
+	// interval and use no AUX mapping. No fields survive this peer turn.
+	struct ColdReport {
+		RcsClockSource rate[2]{};
+		RenderPower power{};
+		RcsColdReading readings[3]{};
+		RcsColdStatus status=RcsColdStatus::Preimage;
+		bool capture(CandidateEngineOwner& owner,volatile uint32_t* page,
+			const Topology46d4& topo,const BcsDeviceState& state) {
+			const auto e=topo.epoch;
+			if (!owner.coldInventory(e,power,rate[0]) || power.dss!=topo.geometryDss)
+				return false;
+			if (power.valid())
+				status=NativeRcsPlatform::coldClock(retainedRender(owner,page),e,state,readings);
+			RenderPower after{};
+			return status!=RcsColdStatus::Lost && owner.coldInventory(e,after,rate[1])
+				&& power.eu==after.eu && power.slices==after.slices && power.dss==after.dss;
+		}
+#if defined(__HAIKU__) || defined(N150_TEST_VD0_OBSERVATIONS)
+		void report(const Topology46d4& topo) const {
+			const auto gen=(unsigned long long)topo.epoch;
+			dprintf("N150_RCS_COLD_RATE gen=%llu ctc0=%u rpm0=%u ctc1=%u rpm1=%u nominal_hz=%u\n",
+				gen,unsigned(rate[0].ctc),unsigned(rate[0].rpm),unsigned(rate[1].ctc),
+				unsigned(rate[1].rpm),unsigned(rate[0].nominalHz(rate[1])));
+			if (power.valid())
+				dprintf("N150_RCS_COLD_TOPO gen=%llu dss_mask=%u eu_disable=%u slice_enable=%u eu_mask_per_dss=%u vcs_mask=%u vecs_mask=%u\n",
+					gen,unsigned(power.dss),unsigned(power.eu),unsigned(power.slices),
+					unsigned(power.enabledEuMask()),unsigned(topo.vcsPhysical),unsigned(topo.vecsPhysical));
+			if (status!=RcsColdStatus::Sampled) {
+				dprintf("N150_RCS_COLD_NO_CLOCK gen=%llu reason=%s\n",gen,
+					status==RcsColdStatus::Preimage ? "preimage":
+					status==RcsColdStatus::Deadline ? "deadline":"unstable");
+				return;
+			}
+			for (unsigned i=0;i<3;i++)
+				dprintf("N150_RCS_COLD_CLOCK gen=%llu sample=%u begin_us=%lld end_us=%lld ticks=%llu valid=1\n",
+					gen,i,(long long)readings[i].begin,(long long)readings[i].end,
+					(unsigned long long)readings[i].ticks);
+		}
+#endif
+	};
+#endif
 #if defined(N150_DESKTOP_RCS) || defined(N150_DESKTOP_VCS)
 	// A cold peer can be parked in Legacy even when BCS is in Execlists.
 	// This is checked before any job, backing grant, HWSP or control write.
 	// Only an exact, stopped, stable cold state is eligible for a clean
 	// return. A stale completion, mode drift or uncertain STOP stays fatal.
 	static status_t coldMode(CandidateEngineOwner& owner,volatile uint32_t* page,
-		uint64_t epoch,unsigned engine,uint32_t serial,uint64_t completed,bool& notStarted)
+		uint64_t epoch,unsigned engine,uint32_t serial,uint64_t completed,bool& notStarted,
+		const Topology46d4* topology=nullptr)
 	{
 		notStarted=false;
 		if (!owner.peerHeld(epoch,engine)) return B_BUSY;
@@ -200,8 +244,20 @@ private:
 		if (!state.inactive(false) || (state.miMode&0x300u)!=0x300u || !state.same(sample())
 			|| !owner.peerHeld(epoch,engine)) return B_BUSY;
 		if ((state.graphicsMode&8) && (engine!=1 || state.elsq==1)) return B_OK;
-		if (state.ringCtl || state.elsq>1 || !owner.resumePeer(epoch,engine)
-			|| owner.paused()) return B_BUSY;
+		if (state.ringCtl || state.elsq>1) return B_BUSY;
+#ifdef N150_DESKTOP_RCS
+		ColdReport report{};
+		if (engine==1 && (!topology || topology->epoch!=epoch || !topology->canStageRcs()
+			|| !report.capture(owner,page,*topology,state) || !owner.peerHeld(epoch,engine)
+			|| !state.same(sample()) || !state.same(sample()) || !owner.peerHeld(epoch,engine)))
+			return B_BUSY;
+#else
+		(void)topology;
+#endif
+		if (!owner.resumePeer(epoch,engine) || owner.paused()) return B_BUSY;
+#if defined(N150_DESKTOP_RCS) && (defined(__HAIKU__) || defined(N150_TEST_VD0_OBSERVATIONS))
+		if (engine==1) report.report(*topology);
+#endif
 #ifdef __HAIKU__
 		dprintf("N150_PEER_SKIP engine=%u reason=%s loaded=0 returned=1 gen=%llu client=%llu completed_before=%llu\n",
 			engine,(state.graphicsMode&8) ? "cold_el":"legacy",(unsigned long long)epoch,

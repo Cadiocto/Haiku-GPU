@@ -5,6 +5,7 @@
 #include "TransitionClock.h"
 namespace n150_copy {
 struct BcsOriginal;
+struct RcsClockSource;
 // The session owns all three read-only regions until release returns.
 // A null image is permitted only for an unactivated, no-work lease.
 struct ClosingView {
@@ -34,6 +35,9 @@ public:
 	NativeForcewake& operator=(const NativeForcewake&)=delete;
 	int32_t acquire(DmaRange regs,uint64_t epoch,NativeWakeProfile);
 	bool held(uint64_t epoch);
+#if defined(N150_DESKTOP_SESSION) && defined(N150_DESKTOP_RCS)
+	bool sampleRcsClock(uint64_t epoch,RcsClockSource&);
+#endif
 	int32_t release(uint64_t epoch,bool knownIdle,
 		ClosingView view={});
 	bool quarantined() const { return fLost; }
