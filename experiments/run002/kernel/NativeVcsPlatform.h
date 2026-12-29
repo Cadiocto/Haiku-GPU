@@ -24,6 +24,7 @@ struct VcsColdOwner {
 	bool (*evict)(void*,uint64_t,const VcsGlobals&,const VcsEviction&);
 	int64_t (*clockUs)(void*);
 	void (*pauseUs)(void*,unsigned);
+	bool prediction=false;
 };
 
 class NativeVcsPlatform {
@@ -35,16 +36,17 @@ public:
 	{
 		if (owner.epoch || !o.cookie || !o.domain || !o.epoch || !o.vd0 || uintptr_t(o.vd0)%4096
 			|| !o.held || !o.enter || !o.leave || !o.evict || !o.clockUs || !o.pauseUs
+			|| (o.prediction && !b.hasPredictionPool())
 			|| gate.version!=1 || gate.size!=sizeof(gate) || !gate.claim || !gate.install
 			|| !gate.bound || !gate.release || !b.domain(o.domain,o.epoch) || !b.releasable()
 			|| !b.held(o.epoch,nullptr) || !o.held(o.cookie,o.epoch)) return {};
 		owner=o;
 		// Discovery may sample the retained, already powered page. Never
 		// enable the engine or claim GGTT space just to probe capabilities.
-		if (!pin([&] { return cold(); })) return {};
+		if (!pin([&] { return parked(); })) return {};
 		grant=gate;
 		return {this,o.epoch,o.vd0,0,held,evicted,bind,bound,enter,leave,stop,unbind,
-			clockUs,pauseUs,o.domain,claim};
+			clockUs,pauseUs,o.domain,claim,o.prediction ? renew:nullptr};
 	}
 private:
 	static NativeVcsPlatform& get(void* p) { return *static_cast<NativeVcsPlatform*>(p); }
@@ -89,17 +91,20 @@ private:
 			&& mode!=UINT32_MAX && (mode&8) && !(r[0x234/4]&busy)
 			&& !r[0xb0/4] && !r[0xb8/4] && !(r[0xd0/4]&5);
 	}
-	bool empty() const
+	bool disabled() const
 	{
 		auto* r=owner.vd0;
 		for (unsigned i=0;i<16;++i) if (r[0x510/4+i]) return false;
+		if (prior.epoch) return prior.valid(owner.epoch) && r[0x234/4]==prior.status
+			&& r[0x30/4]==prior.tail && r[0x34/4]==prior.tail
+			&& r[0x38/4]==prior.start && !r[0x3c/4];
 		return !r[0x30/4] && !r[0x34/4] && !r[0x38/4] && !r[0x3c/4];
 	}
-	bool cold() const
+	bool parked() const
 	{
 		const auto* r=owner.vd0;
 		const auto status=r[0x234/4];
-		return !(status&(3u<<14)) && idle(true) && empty() && !r[0x80/4]
+		return (prior.epoch || !(status&(3u<<14))) && idle(true) && disabled() && !r[0x80/4]
 			&& !(r[0x3a0/4]&0xffff) && idle(true) && r[0x234/4]==status;
 	}
 	static bool evicted(void* p,uint64_t e)
@@ -107,18 +112,31 @@ private:
 		auto& d=get(p);
 		return d.live(e) && !d.installed && !d.hws && !d.started;
 	}
+	static bool renew(void* p,uint64_t e,uint64_t root,uint64_t serial,VcsParkReturn& out)
+	{
+		auto& d=get(p);
+		if (!d.owner.prediction || !held(p,e) || !evicted(p,e) || d.ticket.serial
+			|| !root || !serial || d.pending || serial<=d.completed
+			|| !d.pin([&] { return d.parked() && d.parked(); })) return false;
+		d.pending=serial;
+		d.pendingRoot=root;
+		out=d.prior;
+		return true;
+	}
 	static uint32_t claim(void* p,uint64_t e)
 	{
 		auto& d=get(p);
-		if (!evicted(p,e) || d.spent || d.ticket.serial) return 0;
+		if (!evicted(p,e) || d.spent || d.ticket.serial
+			|| (d.owner.prediction && (!d.pending || !d.pendingRoot))) return 0;
 		const int64_t now=clockUs(p);
 		if (now<=0 || now>INT64_MAX-90000 || !d.live(e)
 			|| !d.grant.claim(e,uint64_t(now)+90000,&d.ticket)) return 0;
-		if (!d.ticket.serial || d.ticket.epoch!=e || !d.ticket.base || d.ticket.reserved
+		if (d.ticket.serial<=d.lastTicket || d.ticket.epoch!=e || !d.ticket.base || d.ticket.reserved
 			|| d.ticket.base%4096 || !d.live(e)) {
 			d.lost=true;
 			return 0;
 		}
+		d.lastTicket=d.ticket.serial;
 		return d.ticket.base;
 	}
 	bool matches(const VcsGlobals& g) const
@@ -137,7 +155,7 @@ private:
 	{
 		const auto start=clockUs(this);
 		if (start<=0 || start>INT64_MAX-20000 || !bound(this,owner.epoch,image)
-			|| !idle(!stop) || owner.vd0[0x80/4]!=image.hwsp() || (!stop && !empty()))
+			|| !idle(!stop) || owner.vd0[0x80/4]!=image.hwsp() || (!stop && !disabled()))
 			return false;
 		auto* mi=owner.vd0+0x9c/4;
 		*mi=0x01000000u|(stop ? 0x100u:0);
@@ -156,15 +174,20 @@ private:
 	{
 		auto& d=get(p);
 		if (!evicted(p,e) || !g.valid() || !d.ticket.serial || g.base!=d.ticket.base) return false;
+		if (d.owner.prediction) {
+			const auto* lrca=g.cpu+3*1024;
+			if (!d.pending || (uint64_t(lrca[0x31])<<32|lrca[0x33])!=d.pendingRoot
+				|| (d.prior.epoch && (d.prior.start!=g.base || d.lastIova!=g.iova))) return false;
+		}
 		d.image=g;
 		return d.pin([&] {
-			if (!d.cold() || !d.grant.install(&d.ticket,g.iova)) return false;
+			if (!d.parked() || !d.grant.install(&d.ticket,g.iova)) return false;
 			d.installed=true;
-			if (!d.grant.bound(&d.ticket,g.iova) || !d.live(e) || !d.cold()) return false;
+			if (!d.grant.bound(&d.ticket,g.iova) || !d.live(e) || !d.parked()) return false;
 			d.hws=true;
 			auto* h=d.owner.vd0+0x80/4;
 			*h=g.hwsp();
-			if (*h!=g.hwsp() || !d.idle(true) || !d.empty()) return false;
+			if (*h!=g.hwsp() || !d.idle(true) || !d.disabled()) return false;
 			d.started=true;
 			if (d.transition(false)) return true;
 			d.lost=true;
@@ -182,7 +205,7 @@ private:
 	// behind. Do not rewrite HEAD/TAIL/START to invent a cold receipt.
 	bool returned(const VcsGlobals& g,const VcsEviction& proof) const
 	{
-		if (!proof.loaded) return empty();
+		if (!proof.loaded) return disabled();
 		auto* r=owner.vd0;
 		for (unsigned i=0;i<16;++i) if (r[0x510/4+i]) return false;
 		return r[0x38/4]==g.base && r[0x30/4]==VcsContext::tail
@@ -193,6 +216,8 @@ private:
 		auto& d=get(p);
 		if (!d.live(e) || !d.ticket.serial || g.base!=d.ticket.base
 			|| (d.installed && !d.matches(g))) return false;
+		if (d.owner.prediction && proof.loaded
+			&& (!d.pending || proof.serial!=d.pending || proof.serial<=d.completed)) return false;
 		if (d.started && !stop(p,e)) return false;
 		if (d.hws && !d.pin([&] {
 			auto* r=d.owner.vd0;
@@ -212,7 +237,12 @@ private:
 		})) return false;
 		d.hws=false;
 		if (!d.live(e) || !d.grant.release(&d.ticket)) return false;
-		d.spent=proof.loaded;
+		if (d.owner.prediction && proof.loaded) {
+			d.prior={e,g.base,VcsContext::tail,proof.status};
+			d.completed=proof.serial;
+			d.lastIova=g.iova;
+			d.pending=d.pendingRoot=0;
+		} else d.spent=proof.loaded || d.owner.prediction;
 		d.installed=false;
 		d.ticket={};
 		d.image={};
@@ -222,6 +252,8 @@ private:
 	n150_vcs_grant grant{};
 	n150_vcs_ticket ticket{};
 	VcsGlobals image{};
+	VcsParkReturn prior{};
+	uint64_t pending=0,pendingRoot=0,completed=0,lastIova=0,lastTicket=0;
 	bool installed=false,hws=false,started=false,lost=false,spent=false;
 };
 

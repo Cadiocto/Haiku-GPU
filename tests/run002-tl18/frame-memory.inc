@@ -17,7 +17,7 @@ size_t length[extraCount]{};
 unsigned nExtra=0;
 area_id reserve(void** out,size_t n,bool rcs)
 {
-	assert(nExtra<extraCount && rcs==(!nExtra) && n && n<stride && !(n&4095));
+	assert(nExtra<extraCount && rcs==(!nExtra) && n && n<2*stride && !(n&4095));
 	if (rcs) assert(n==34*4096);
 	*out=extra[nExtra]=aligned_alloc(4096,n);
 	assert(*out);
@@ -30,7 +30,7 @@ bool mapped(const void* ptr,uint64_t& pa)
 	for (unsigned i=0;i<nExtra;++i) {
 		const auto off=uintptr_t(ptr)-uintptr_t(extra[i]);
 		if (extra[i] && off<length[i] && !(off&4095)) {
-			pa=base+(i+8)*stride+off;
+			pa=base+(2*i+8)*stride+off;
 			return true;
 		}
 	}

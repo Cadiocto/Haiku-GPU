@@ -59,6 +59,7 @@ void testDesktopPeers()
 		if (i==2) {
 #ifdef N150_DESKTOP_VCS
 			assert(sOwner->video(sEpoch) && !sOwner->video(sEpoch+1));
+			assert(sOwner->video(sEpoch)->hasPredictionPool());
 #endif
 			page[0x30/4]=page[0x34/4]=proof.tail;
 			page[0x38/4]=proof.start;

@@ -7,8 +7,7 @@ void checkLowDelay(const renku_vld_part*,unsigned,const AvcLayout&,const uint32_
 
 namespace ip {
 namespace {
-NativeVcsQueue queue;
-NativeVcsDesktop desktop;
+NativeVcsPark desktop;
 NativeVtdImage vtd;
 MediaSession* session=nullptr;
 uint64_t root0=0,previous=0;
@@ -24,11 +23,15 @@ status_t issue(renku_vld_control& q)
 {
 	return MediaSession::control(session,&gN150RenderService,7,&q,sizeof(q));
 }
-bool readyForRoot(void*,uint64_t e,uint64_t root,uint64_t serial)
+void expectSubmission()
 {
-	if (e!=epoch || root!=root0+layout.bo[L::Tables].bytes*slot || serial!=submitted+1
-		|| model.attached || model.pinned || model.enters!=model.leaves) return false;
-	if (submitted && !(model.stopped && model.unbinds==1 && model.signaled)) return false;
+	const auto serial=submitted+1;
+	const auto root=root0+layout.bo[L::Tables].bytes*slot;
+	assert(!model.attached && !model.pinned && model.enters==model.leaves);
+	assert(!gates::vcs::grant.ticket.serial && !memcmp(table,baseline,sizeof(baseline)));
+	if (submitted) assert(model.stopped && model.unbinds==1 && model.signaled);
+	// Preserve every hardware register, including the previous disabled
+	// ring. Prepare only the model's counters and expected new input.
 	const auto now=model.now;
 	model={};
 	model.now=now;
@@ -36,7 +39,6 @@ bool readyForRoot(void*,uint64_t e,uint64_t root,uint64_t serial)
 	model.expectedId=serial;
 	model.expectedSerial=serial;
 	model.breadcrumb=AvcBatch::slices+slices*(inter ? (weighted ? 126:28):18);
-	return true;
 }
 void start()
 {
@@ -47,7 +49,7 @@ void start()
 	assert(preserveIdentity(maps,{0x100000,4096}));
 	assert(appendVtdPrivate(maps,boot.start,0x600000));
 	assert(appendVtdPrivate(maps,boot.start+4096,0x601000,VtdAccess::Read));
-	assert(storage.extend(d,maps,0,{1920,1088,20,true})==B_OK && storage.hasPredictionPool());
+	assert(storage.extend(d,maps,0,NativeVcsBacking::desktopPool(true))==B_OK && storage.hasPredictionPool());
 	assert(vtd.prepare(maps.maps,maps.count,39,2,d.root,&prior,aw,reserved,2)==B_OK);
 	active=evicted=true;
 	assert(AvcBatch::validBytes((AvcBatch::slices+6+28*AvcBatch::maxPSlices)*4,true));
@@ -56,12 +58,11 @@ void start()
 	assert(AvcBatch::validBytes((AvcBatch::slices+6+126*32)*4,true,true));
 	assert(!AvcBatch::validBytes((AvcBatch::slices+6+126*33)*4,true,true));
 	assert(gN150VideoEngine.info.ops(B_MODULE_INIT)==B_OK);
-	auto lease=queue.prepare(storage,platform());
-	assert(lease.cookie && !lease.readyForRoot && !lease.lowDelay);
-	lease.lowDelay=true;
-	assert(desktop.attach(storage,lease)==B_NOT_ALLOWED && !references);
-	lease.readyForRoot=readyForRoot;
-	assert(desktop.attach(storage,lease)==B_OK && references==1);
+	initGate();
+	bootBytes=sizeof(n150_vcs_grant);
+	auto lease=cold();
+	lease.prediction=true;
+	assert(desktop.start(storage,lease)==B_OK && references==1);
 	stream=fopen("ip.nv12","rb");
 	assert(stream);
 }
@@ -232,7 +233,9 @@ void submit(renku_vld_control& q)
 		reject();
 		++refs;
 	}
+	expectSubmission();
 	assert(issue(q)==B_OK && model.issued && model.attached);
+	assert(gates::vcs::grant.ticket.serial && gates::vcs::grant.ticket.serial==submitted+2);
 	auto repeated=q;
 	repeated.out={};
 	assert(issue(repeated)==B_BUSY);
@@ -275,7 +278,11 @@ void control(renku_vld_control& q)
 	else if (op==RENKU_VLD_UNBIND) {
 		assert(issue(q)==B_OK && storage.releasable());
 		assert(MediaSession::release(session)==B_OK && !session);
-		assert(desktop.detach()==B_OK && !references);
+		assert(desktop.stop()==B_OK && !references);
+		VcsParkReturn proof{};
+		assert(desktop.receipt(proof) && proof.valid(epoch) && proof.start==model.g.base);
+		assert(!gates::vcs::grant.ticket.serial && !memcmp(table,baseline,sizeof(baseline)));
+		finishGate(false);
 		assert(gN150VideoEngine.info.ops(B_MODULE_UNINIT)==B_OK);
 		assert(fgetc(stream)==EOF && !fclose(stream));
 		active=false;

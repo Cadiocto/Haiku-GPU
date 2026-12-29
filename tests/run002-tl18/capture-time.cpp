@@ -28,6 +28,7 @@ __attribute__((noinline)) size_t collect(const DesktopFrames& images,bool full)
 {
 	if (!full) return images.capture(images.spare());
 	memcpy(images.spare(),images.pool.destination.cpu,kFrameBytes);
+	if (memcmp(images.spare(),images.shadow+kFrameBytes,kFrameBytes)) return 0;
 	return kFrameBytes;
 }
 
@@ -93,7 +94,7 @@ int main()
 	std::vector<uint8_t> shadow(DesktopFrames::storage);
 	DesktopFrames images{{{pt.data(),{}},{src.data(),{}},{dst.data(),{}}},shadow.data()};
 	FrameList list{1,width,height,1,{},true};
-	puts("Linux RAM, return copy only, p50/p95/p99, GPU=NOT_RUN");
+	puts("Linux RAM, return copy plus CPU verification, p50/p95/p99, GPU=NOT_RUN");
 	list.rect[0]={11,8,183,85,0,0,0x87214365,BltOperation::Fill};
 	measure("fill",list,images);
 	list.count=16;

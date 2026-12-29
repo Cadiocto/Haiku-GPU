@@ -108,7 +108,7 @@ private:
 		using L=AvcLayout;
 		auto& d=self(p);
 		const auto& q=d.fLease;
-		if (!d.fBorrowed || !held(p,e,&d.fImage) || !n || n<=d.fSerial
+		if (!d.fBorrowed || d.fPendingRoot || !held(p,e,&d.fImage) || !n || n<=d.fSerial
 			|| !d.fBacking->acceptsRoot(e,root) || va!=d.fLayout.bo[L::Batch].va
 			|| bytes<4*(AvcBatch::slices+24) || bytes>d.fImage.object[L::Batch].bytes)
 			return B_NOT_ALLOWED;
@@ -128,7 +128,7 @@ private:
 				d.fLayout,root,inter ? d.fPreviousRoot:0))) return B_BAD_DATA;
 		// Updated only for this binding. No next publish is accepted until
 		// poll has proved retirement and evicted the old root.
-		d.fPreviousRoot=root;
+		d.fPendingRoot=root;
 		d.fSerial=n;
 		return q.enqueue(q.cookie,e,tag,n,root,va,bytes);
 	}
@@ -137,7 +137,7 @@ private:
 	{
 		auto& d=self(p);
 		const auto& q=d.fLease;
-		if (!d.fBorrowed || n!=d.fSerial || !held(p,e,&d.fImage)) return B_NOT_ALLOWED;
+		if (!d.fBorrowed || !d.fPendingRoot || n!=d.fSerial || !held(p,e,&d.fImage)) return B_NOT_ALLOWED;
 		const auto rc=q.poll(q.cookie,e,tag,n,timeout,r);
 		if (rc!=B_OK || !r.complete || !q.readyForRoot) return rc;
 		// NativeVcsEngine will clear the shared breadcrumb and batch on
@@ -147,7 +147,14 @@ private:
 			|| !held(p,e,&d.fImage) || !d.fBacking->stamped(e,n)) return B_BAD_DATA;
 		const auto parked=q.park(q.cookie,e);
 		if (parked!=B_OK) return parked;
-		return q.evicted(q.cookie,e) && held(p,e,&d.fImage) ? B_OK:B_NOT_ALLOWED;
+		if (!q.evicted(q.cookie,e) || !held(p,e,&d.fImage)
+			|| !d.fBacking->stamped(e,n)) return B_NOT_ALLOWED;
+		// Promote only a fully retired, clean result as the next L0 reference.
+		if (!r.mfxErrors) {
+			d.fPreviousRoot=d.fPendingRoot;
+			d.fPendingRoot=0;
+		}
+		return B_OK;
 	}
 	static status_t release(void* p,uint64_t e)
 	{
@@ -163,7 +170,7 @@ private:
 		if (released!=B_OK) return released;
 		d.fImage={};
 		d.fLayout={};
-		d.fPreviousRoot=0;
+		d.fPendingRoot=d.fPreviousRoot=0;
 		d.fBorrowed=false;
 		return B_OK;
 	}
@@ -171,7 +178,7 @@ private:
 	VcsQueueLease fLease{};
 	AvcMemory fImage{};
 	AvcLayout fLayout{};
-	uint64_t fSerial=0,fPreviousRoot=0;
+	uint64_t fSerial=0,fPreviousRoot=0,fPendingRoot=0;
 	bool fBorrowed=false;
 };
 }

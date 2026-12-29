@@ -47,6 +47,10 @@ public:
 	// published mapping. Keep the existing single 4K reservation even if
 	// a smaller resolution is requested for multiple destinations.
 	struct Pool { unsigned width,height,targets; bool lowDelay=false; };
+	static constexpr Pool desktopPool(bool workers)
+	{
+		return {1920,1088,workers ? 20u:2u,true};
+	}
 	status_t extend(const Domain& d,Maps& pending,unsigned pat)
 	{
 		return extend(d,pending,pat,{AvcMfx::maxWidth,AvcMfx::maxHeight,1});

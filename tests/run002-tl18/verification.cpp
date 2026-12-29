@@ -70,7 +70,7 @@ static void captureCases()
 					:input[(r.fromY+y)*w+r.fromX+x];
 			}
 		}
-		const bool sparse=list.regionOutput && bytes<=kFrameBytes/3;
+		const bool regions=list.regionOutput;
 		if (list.regionOutput) assert(!images.stage(list,input.data()));
 		auto* result=images.reference();
 		memcpy(images.spare(),input.data(),kFrameBytes);
@@ -86,7 +86,7 @@ static void captureCases()
 		}
 		for (size_t i=0;i<pixels;++i) memcpy(result+4*i,&guard,4);
 		assert(!images.capture(nullptr));
-		if (sparse) {
+		{
 			assert(!images.capture(images.reference()));
 			const auto& r=list.rect[list.count-1];
 			const auto end=4*((r.y+r.h-1)*w+r.x+r.w)-1;
@@ -98,8 +98,8 @@ static void captureCases()
 			++bad;
 		}
 		const auto got=images.capture(result);
-		assert(got==(sparse ? bytes:kFrameBytes) && images.match(false));
-		assert(!memcmp(result,sparse ? output.data():after.data(),kFrameBytes));
+		assert(got==(regions ? bytes:kFrameBytes) && images.match(false));
+		assert(!memcmp(result,regions ? output.data():after.data(),kFrameBytes));
 		assert(!memcmp(input.data(),images.reference(),kFrameBytes));
 		// Reloading the spare on the next request must leave the entire
 		// retained reference and verification tables available.

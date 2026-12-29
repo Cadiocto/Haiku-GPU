@@ -2,6 +2,7 @@
 #ifndef RENKU_RUN002_NATIVE_VCS_QUEUE_H
 #define RENKU_RUN002_NATIVE_VCS_QUEUE_H
 #include "NativeVcsDesktop.h"
+#include "NativeVcsParkLease.h"
 #include "NativeCache.h"
 
 namespace n150_media {
@@ -39,6 +40,9 @@ struct VcsPlatformLease {
 	// Dynamic grants are taken only for an actual frame, never at discovery.
 	void* domain=nullptr;
 	uint32_t (*claim)(void*,uint64_t)=nullptr;
+	// Verify the last exact disabled ring before building another private
+	// context. A fresh HWSP does not imply zero HEAD, TAIL and START.
+	bool (*renew)(void*,uint64_t,uint64_t,uint64_t,VcsParkReturn&)=nullptr;
 };
 
 // Serialized by NativeVcsEngine. A queue remains resident while attached
@@ -53,13 +57,15 @@ public:
 	{
 		void* domain=l.domain ? l.domain:l.cookie;
 		if (fBacking || !l.epoch || !l.cookie || !l.regs || uintptr_t(l.regs)%4096
+			|| (l.renew && (!l.claim || !b.hasPredictionPool()))
 			|| (bool(l.base)==bool(l.claim)) || l.base%4096 || !l.exclusive || !l.evicted || !l.bind || !l.bound
 			|| !l.enter || !l.leave || !l.stop || !l.unbind || !l.clockUs || !l.pauseUs
 			|| !b.domain(domain,l.epoch) || !b.releasable() || !b.held(l.epoch,nullptr)
 			|| !l.exclusive(l.cookie,l.epoch) || !l.evicted(l.cookie,l.epoch)) return {};
 		fBacking=&b;
 		f=l;
-		return {this,l.epoch,held,absent,enqueue,poll,park,domain};
+		return {this,l.epoch,held,absent,enqueue,poll,park,domain,
+			l.renew ? readyForRoot:nullptr,l.renew!=nullptr};
 	}
 private:
 	static NativeVcsQueue& self(void* p) { return *static_cast<NativeVcsQueue*>(p); }
@@ -73,6 +79,21 @@ private:
 	{
 		auto& q=self(p);
 		return e && e==q.f.epoch && !q.fClaimed && q.f.evicted(q.f.cookie,e);
+	}
+	static bool readyForRoot(void* p,uint64_t e,uint64_t root,uint64_t serial)
+	{
+		auto& q=self(p);
+		VcsParkReturn prior{};
+		if (!q.f.renew || !held(p,e) || !absent(p,e) || q.fPending || q.fId>=2046
+			|| serial<=q.fSerial || !q.fBacking->acceptsRoot(e,root)
+			|| !q.f.renew(q.f.cookie,e,root,serial,prior)
+			|| !held(p,e) || !absent(p,e) || !q.fBacking->acceptsRoot(e,root)) return false;
+		if (q.fSerial ? (!prior.valid(e) || prior.start!=q.f.base || prior.status!=q.fStatus)
+			:(prior.epoch || prior.start || prior.tail || prior.status)) return false;
+		q.fPrior=prior;
+		q.fPending=serial;
+		q.fRoot=root;
+		return true;
 	}
 	status_t fail() { fLost=true; return B_BAD_DATA; }
 	bool live() { return held(this,f.epoch) && fBacking->held(f.epoch,nullptr); }
@@ -95,10 +116,12 @@ private:
 		const uint32_t mi=r[0x9c/4],status=r[0x234/4];
 		constexpr uint32_t busy=(1u<<30)|(1u<<7)|(15u<<1)|(15u<<17);
 		if (mi==UINT32_MAX || (mi&0x300u)!=(stopped ? 0x300u:0x200u) || status&busy
-			|| ((status&(3u<<14)) && (!complete || (status&(3u<<12)) || !(status&(1u<<15)))))
+			|| ((status&(3u<<14)) && ((!complete && !fPrior.epoch) || (status&(3u<<12)) || !(status&(1u<<15)))))
 			return false;
 		if (complete) return (status&1) && r[0x38/4]==g.base && r[0x34/4]==C::tail
 			&& r[0x30/4]==C::tail && r[0x3c/4]<=1;
+		if (fPrior.epoch) return status==fPrior.status && r[0x38/4]==fPrior.start
+			&& r[0x34/4]==fPrior.tail && r[0x30/4]==fPrior.tail && !r[0x3c/4];
 		return !r[0x38/4] && !r[0x34/4] && !r[0x30/4] && !r[0x3c/4];
 	}
 	uint32_t low() const { return g.lrca()|0x11d; }
@@ -127,10 +150,12 @@ private:
 		auto& q=self(p);
 		if (!held(p,e) || !t.owner || !t.context || !t.sequence || !t.target
 			|| serial<=q.fSerial || q.fId>=2046 || va!=0x201000
+			|| (q.f.renew && (q.fPending!=serial || q.fRoot!=root))
 			|| (!AvcBatch::validBytes(bytes,false)
 				&& (!q.fBacking->predicting() || (!AvcBatch::validBytes(bytes,true)
 					&& !AvcBatch::validBytes(bytes,true,true)))))
 			return B_NOT_ALLOWED;
+		q.fPending=q.fRoot=0;
 		if (q.fLoaded && q.fStopped && q.release()!=B_OK) return B_BUSY;
 		return absent(p,e) ? q.issue(t,serial,root,va):B_BUSY;
 	}
@@ -330,6 +355,8 @@ private:
 	NativeVcsBacking* fBacking=nullptr;
 	VcsPlatformLease f{};
 	VcsGlobals g{};
+	VcsParkReturn fPrior{};
+	uint64_t fPending=0,fRoot=0;
 	VideoTag fTag{};
 	uint64_t fSerial=0,fEvents[2]{};
 	int64_t fLast=0;

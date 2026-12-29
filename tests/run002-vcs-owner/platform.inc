@@ -113,8 +113,14 @@ VcsParkLease cold()
 			model.pinned=false;
 			++model.leaves;
 			if (regs[0x550/4]==1 && !model.issued) {
-				assert(regs[0x510/4]==(model.g.lrca()|0x11d) && regs[0x514/4]==0x20000020);
+				assert(regs[0x510/4]==(model.g.lrca()|0x11d) && regs[0x514/4]==(0x20000000|(model.expectedId<<5)));
 				assert(model.enters==7 && !regs[0x518/4] && !regs[0x51c/4]);
+				if (model.expectedRoot) {
+					const auto* lrca=model.g.cpu+3*1024;
+					assert((uint64_t(lrca[0x31])<<32|lrca[0x33])==model.expectedRoot);
+					assert(model.g.ring()[4]==model.expectedId && model.g.ring()[35]==model.expectedId);
+					regs[0x550/4]=0; // the posted LOAD pulse is consumed
+				}
 				model.issued=true;
 			}
 			if (model.attached && model.stopped && !regs[0x80/4]) {

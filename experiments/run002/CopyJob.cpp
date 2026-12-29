@@ -149,8 +149,7 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	} else if (frame) {
 #ifdef N150_DESKTOP_SESSION
 		if (!fRenewable || !reuse || !fMemory.frames || !source || !destination
-			|| (frame->regionOutput && (source!=fMemory.frames->spare()
-				|| destination!=fMemory.frames->reference()))
+			|| source!=fMemory.frames->spare() || destination!=fMemory.frames->reference()
 			|| !p.nativeColorFill || !packFrame(*frame,fPackets))
 			return deny(JobRefusal::Profile,"frame_request");
 #else

@@ -55,33 +55,35 @@
 		tl18FragmentScene(false);
 		assert(loads-initial==42 && publications==loads && copies+fills==193 && !references);
 		// 16 screen jobs, four failed user deliveries, ten layer jobs,
-		// six fragmented jobs. Ten dense scrolls use a linear return.
-		const uint64_t expected=10*kFrameBytes+4*(
+		// six fragmented jobs. Even the ten dense scrolls omit the gaps.
+		const uint64_t expected=10*1919*1199*4ull+4*(
 			2*(2*15555+109926)+4*1919*3+10*180*60+2*(7380+28800+4560));
 		assert(frameMock::captured==expected);
 		printf("PASS kernel capture frames=36 returned_B=%llu avoided_B=%llu GPU=NOT_RUN\n",
 			(unsigned long long)expected,(unsigned long long)(36*kFrameBytes-expected));
-		extern void alternateCapture(bool);
-		alternateCapture(false);
+		extern void alternateCapture(unsigned);
+		alternateCapture(0);
 		assert(loads-initial==45 && publications==loads && copies+fills==196 && !references);
 		assert(frameMock::captured==expected+2*kFrameBytes+4*209*35);
 		puts("PASS EXEC REGIONS EXEC, 3 shifted copies, complete user images");
 		// Isolate a terminal loss. Break only the captured CPU bytes
 		// after STOP, leaving the verified DMA images untouched.
-		const pid_t child=fork();
-		assert(child>=0);
-		if (!child) {
-			frameMock::corruptCapture=true;
-			alternateCapture(true);
-			assert(!frameMock::corruptCapture && loads==initial+46 && publications==loads);
-			assert(service.query(&phase,&status)==B_OK
-				&& phase==N150_RENDER_BACKEND_QUARANTINED && status==B_BUSY);
-			assert(f.active && f.slLive && f.dataLive && !ggttClear && !panelReturned());
-			_exit(0);
+		for (unsigned corrupt=1;corrupt<=3;++corrupt) {
+			const pid_t child=fork();
+			assert(child>=0);
+			if (!child) {
+				frameMock::corruptCapture=true;
+				alternateCapture(corrupt);
+				assert(!frameMock::corruptCapture && loads==initial+46 && publications==loads);
+				assert(service.query(&phase,&status)==B_OK
+					&& phase==N150_RENDER_BACKEND_QUARANTINED && status==B_BUSY);
+				assert(f.active && f.slLive && f.dataLive && !ggttClear && !panelReturned());
+				_exit(0);
+			}
+			int result=0;
+			assert(waitpid(child,&result,0)==child && WIFEXITED(result) && !WEXITSTATUS(result));
 		}
-		int result=0;
-		assert(waitpid(child,&result,0)==child && WIFEXITED(result) && !WEXITSTATUS(result));
-		puts("PASS corrupted CPU capture, no user bytes, DMA quarantined, replay refused");
+		puts("PASS corrupted CPU capture (sparse, dense, EXEC), no user bytes, DMA quarantined, replay refused");
 	}
 #endif
 #ifdef N150_TEST_IRIS_OWNER

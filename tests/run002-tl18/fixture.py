@@ -190,9 +190,17 @@ s=splice(s,'assert(n==4096 && count==1);','''assert(n==4096 && count==1);
 		*out={pa,n};
 		return B_OK;
 	}''')
+s=splice(s,'bool syncPinnedVtdTables(void* p,size_t pages)','''bool syncPinnedFrame(void* p,size_t pages)
+{
+	uint64_t pa=0;
+	const unsigned slot=frameMock::find(p,pages*4096,pa);
+	assert((slot==1 || slot==2) && pages && pages<=128 && f.active && f.slLive);
+	return true;
+}
+bool syncPinnedVtdTables(void* p,size_t pages)''')
 s=splice(s,'assert(p==f.sl && f.slLive && pages==f.nTables);','''uint64_t pa=0;
 	if (frameMock::find(p,pages*4096,pa)<3) {
-		assert(pages && pages<=128 && f.active && f.slLive);
+		assert(p==frameMock::mem[0] && pages==kFrameTables && f.active && f.slLive);
 		return true;
 	}
 	assert(p==f.sl && f.slLive && pages==f.nTables);''')
@@ -286,7 +294,7 @@ void checkIrisMap(uint64_t bus) {
 	for (unsigned i=frameMock::peers;i<frameMock::extraCount;++i) {
 		const auto access=i+1==frameMock::extraCount ? 3u:1u;
 		for (unsigned j=0;j<frameMock::length[i];j+=4096,bus+=4096)
-			assert(f.leaf(bus)==((frameMock::base+(i+8)*frameMock::stride+j)|access));
+			assert(f.leaf(bus)==((frameMock::base+(2*i+8)*frameMock::stride+j)|access));
 		assert(!f.leaf(bus));
 		bus+=4096;
 	}

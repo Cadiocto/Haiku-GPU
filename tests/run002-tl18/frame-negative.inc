@@ -91,7 +91,7 @@ void longFrames()
 #ifdef N150_TEST_DRAWING
 // The same small shifted copy must leave user gaps untouched for REGIONS
 // and replace the entire image for EXEC, even after a regional result.
-void alternateCapture(bool corrupt)
+void alternateCapture(unsigned corrupt)
 {
 	static uint32_t input[N150_FRAME_BYTES/4],output[N150_FRAME_BYTES/4];
 	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
@@ -106,7 +106,8 @@ void alternateCapture(bool corrupt)
 	q.rect[0]={1711,1165,209,35,111,6,0,N150_FRAME_COPY};
 	if (corrupt) {
 		memset(output,0xba,sizeof(output));
-		q.operation=N150_FRAME_REGIONS;
+		q.operation=corrupt==3 ? N150_FRAME_EXEC:N150_FRAME_REGIONS;
+		if (corrupt==2) q.rect[0]={1,1,1919,1199,0,0,0,N150_FRAME_COPY};
 		q.submitted=1;
 		assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))<0 && lastStatus==B_BUSY);
 		assert(!q.verified && !q.completed);

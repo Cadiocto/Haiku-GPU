@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Проверка плотной выдачи BCS0 и последовательные кадры AVC
+
+Linux x86_64. ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined N150_TEST_ENGINES=1 N150_TEST_IRIS=1 N150_OS_PARTS=<os> bash tests/run002-tl18/check.sh, bash tests/run002-vcs-owner/check.sh с санитайзерами и RUN002_AVC_ASAN=1 N150_INTEL_MFX=<mfx> bash experiments/run002/media/test-avc-idr.sh <va> --host-ffmpeg7 <sdk> вернули 0. Изменены DesktopFrames, CopyJob, NativeCache, NativeCopyController, NativeFrameArena и семейство NativeVcs с тестами. Для 57560e1d прошли также media и cp35.
+
+[№131](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52511085876), попытка 1, кросс-сборка Mesa прошла. В этой версии отдельного запуска Live нет. RC2, поворот и прежняя физическая точка №115 сохранены. База [9d10d632](https://github.com/Cadiocto/Haiku-GPU/commit/9d10d6324c601a6a2246a49a0e908f0a9749bb44).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Повтор Mesa с изменённой синхронизацией AUX на CPU
 
 В research/tl18-iris/prepare.py применена та же функция выбора движка. На Linux x86_64 повтор python3 -B tests/run002-iris/check-aux.py <Mesa>/src/gallium/drivers/iris/iris_state.c и разбор prepare.py завершились с кодом 0.

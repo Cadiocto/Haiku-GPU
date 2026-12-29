@@ -77,13 +77,16 @@ JobPlatform NativeCopyController::makePlatform(NativeCopyController* self)
 				if (!mem.frames) return false;
 				const auto& p=mem.frames->pool;
 				// Keep the checked cache operation bounded to 128 pages per call.
-				const auto sync=[](const FrameSpan& span) {
+				const auto pixels=[](const FrameSpan& span) {
+					if (!span.cpu || span.device.bytes!=kFrameBytes) return false;
 					const auto pages=unsigned(span.device.bytes/kGpuPage);
 					for (unsigned i=0;i<pages;i+=128)
-						if (!syncPinnedVtdTables(span.cpu+512*i,pages-i<128 ? pages-i:128)) return false;
+						if (!syncPinnedFrame(span.cpu+512*i,pages-i<128 ? pages-i:128)) return false;
 					return true;
 				};
-				if (!sync(p.tables) || !sync(p.source) || !sync(p.destination)
+				if (p.tables.device.bytes!=kFrameTables*kGpuPage
+					|| !syncPinnedVtdTables(p.tables.cpu,kFrameTables)
+					|| !pixels(p.source) || !pixels(p.destination)
 					|| !dma.stillUsable(dma.cookie)) return false;
 			}
 #endif

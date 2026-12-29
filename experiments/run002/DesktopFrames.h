@@ -85,23 +85,19 @@ struct DesktopFrames {
 		}
 		gap(kFrameBytes);
 		memcpy(pool.destination.cpu,spare(),kFrameBytes);
-		readback.count=0;
-		if (list.regionOutput) {
-			const auto pitch=list.width*4;
-			unsigned total=0;
-			for (unsigned i=0;i<list.count;++i) {
-				const auto& r=list.rect[i];
-				const bool whole=r.w==list.width;
-				readback.spans[i]={r.y*pitch+4*r.x,whole ? pitch*r.h:4*r.w,
-					whole ? 1u:r.h};
-				total+=4*r.w*r.h;
-			}
-			// Each region costs a copy and a comparison, plus row
-			// traversal. Beyond a third, prefer one linear copy.
-			if (total<=kFrameBytes/3) {
-				readback.count=list.count;
-				readback.pitch=pitch;
-			}
+		// Check the CPU copy against the independent expected image for
+		// EXEC and REGIONS alike. A post-STOP failure in this copy is
+		// invisible to the next full comparison of the DMA pair.
+		readback.pitch=list.width*4;
+		readback.count=list.regionOutput ? list.count:1;
+		if (!list.regionOutput)
+			readback.spans[0]={0,kFrameBytes,1};
+		else for (unsigned i=0;i<list.count;++i) {
+			const auto& r=list.rect[i];
+			const bool whole=r.w==list.width;
+			const auto pitch=readback.pitch;
+			readback.spans[i]={r.y*pitch+4*r.x,whole ? pitch*r.h:4*r.w,
+				whole ? 1u:r.h};
 		}
 		return true;
 	}
@@ -111,12 +107,8 @@ struct DesktopFrames {
 	// REGIONS exposes only these spans. Do not copy the CPU reference as
 	// the result, even if the two images have just compared equal.
 	size_t capture(void* output) const {
-		if (!output || !shadow || !pool.destination.cpu) return 0;
-		if (!readback.count) {
-			memcpy(output,pool.destination.cpu,kFrameBytes);
-			return kFrameBytes;
-		}
-		if (output!=spare() || readback.count>kMaxBltBatch) return 0;
+		if (!output || !shadow || !pool.destination.cpu || output!=spare()
+			|| !readback.count || readback.count>kMaxBltBatch) return 0;
 		const auto* dma=reinterpret_cast<const uint8_t*>(pool.destination.cpu);
 		auto* cpu=static_cast<uint8_t*>(output);
 		size_t copied=0;

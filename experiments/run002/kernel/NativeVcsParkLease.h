@@ -36,6 +36,9 @@ struct VcsParkLease {
 	bool (*leave)(void*,uint64_t);
 	int64_t (*clockUs)(void*);
 	void (*pauseUs)(void*,unsigned);
+	// A fixed IDR remains single-shot. Only the retained display owner
+	// may request sequential, independently evicted roots in one pause.
+	bool prediction=false;
 };
 }
 #endif

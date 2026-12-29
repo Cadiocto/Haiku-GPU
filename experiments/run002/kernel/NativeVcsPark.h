@@ -93,7 +93,7 @@ struct VcsEvict {
 	}
 };
 
-// Single physical IDR qualification. The parent retains the mapping,
+// IDR or a sequence of fully evicted frames. The parent retains the mapping,
 // display lease and every backing allocation until stop() succeeds.
 class NativeVcsPark {
 public:
@@ -104,13 +104,14 @@ public:
 	{
 		if (lease.epoch) return B_BUSY;
 		if (!l.epoch || !l.cookie || !l.domain || !l.vd0 || uintptr_t(l.vd0)%4096 || !l.held
+			|| (l.prediction && !b.hasPredictionPool())
 			|| !l.enter || !l.leave || !l.clockUs || !l.pauseUs || !b.domain(l.domain,l.epoch)
 			|| !b.releasable() || !b.held(l.epoch,nullptr) || !l.held(l.cookie,l.epoch))
 			return B_NOT_ALLOWED;
 		lease=l;
 		backing=&b;
 		const auto rc=binding.start(b,{this,l.domain,l.epoch,l.vd0,held,enter,leave,
-			evict,clockUs,pauseUs});
+			evict,clockUs,pauseUs,l.prediction});
 		active=rc==B_OK;
 		return rc;
 	}
@@ -172,13 +173,31 @@ private:
 	{
 		auto& d=self(p);
 		const auto command=[&] { return !proof.loaded || d.backing->stamped(e,proof.serial); };
-		if (!d.pinned || d.retired.loaded || !held(p,e) || !command()
-			|| !VcsEvict::observe(d.lease,g,proof) || !command() || !held(p,e)) {
+		const bool repeat=d.retired.loaded;
+		const auto observe=[&] {
+			if (!repeat) return VcsEvict::observe(d.lease,g,proof);
+			if (!d.lease.prediction || g.base!=d.retiredBase || !g.valid()) return false;
+			if (proof.loaded) return proof.serial>d.retired.serial && proof.id==d.retired.id+1
+				&& VcsEvict::observe(d.lease,g,proof);
+			// A withdrawal before LOAD must preserve the previous disabled
+			// ring, but the new HWSP must still contain the initial poison.
+			if (proof.id || proof.serial || proof.cursor || proof.status || proof.error
+				|| proof.conceal) return false;
+			for (unsigned i=0;i<2;++i)
+				if (!VcsEvict::stopped(d.lease.vd0,g.hwsp(),0,d.retiredBase,d.retired,false)
+					|| !n150_copy::syncPinnedVtdTables(g.cpu,2) || !VcsEvict::receipt(g,proof)
+					|| !VcsEvict::stopped(d.lease.vd0,g.hwsp(),0,d.retiredBase,d.retired,false))
+					return false;
+			return true;
+		};
+		if (!d.pinned || !held(p,e) || !command() || !observe() || !command() || !held(p,e)) {
 			d.lost=true;
 			return false;
 		}
-		d.retired=proof;
-		d.retiredBase=proof.loaded ? g.base:0;
+		if (proof.loaded) {
+			d.retired=proof;
+			d.retiredBase=g.base;
+		}
 		return true;
 	}
 	static int64_t clockUs(void* p)

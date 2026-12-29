@@ -3,7 +3,7 @@
 #include "VtdPredecessor.h"
 #ifdef N150_DESKTOP_SESSION
 #include "NativeTranslatedDma.h"
-#ifdef N150_DESKTOP_IRIS
+#if defined(N150_DESKTOP_IRIS) || defined(N150_DESKTOP_VCS)
 #include "NativeRenderService.h"
 #endif
 #endif
@@ -211,8 +211,13 @@ bool NativeFrameArena::extend(NativeTranslatedDma& route,PinnedCopyMemory& copy,
 			&& !r.fRecoveryLost && (r.fRegisters.state()==VtdRegisterLease::Armed
 				|| r.fRegisters.state()==VtdRegisterLease::Restored);
 	};
+	// Keep the kernel IP check to two destinations. A desktop which
+	// independently authorizes video workers reserves the complete FFmpeg
+	// pool before the single domain seal. Storage never grants admission.
+	const auto budget=n150_media::NativeVcsBacking::desktopPool(
+		gN150RenderService.allowVideoClient!=nullptr);
 	const auto vcs=fVcs.extend({&route,e,route.fOriginalRoot,fDomain.walk,policy,
-		route.fPrior,route.fAperture,valid,online,restored},route.fPending,pat);
+		route.fPrior,route.fAperture,valid,online,restored},route.fPending,pat,budget);
 	if (vcs!=B_OK) return fail(vcs);
 	if (!current() || !route.matchPrior()) return fail(B_NOT_ALLOWED);
 #endif

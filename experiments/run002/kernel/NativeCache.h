@@ -8,5 +8,10 @@ namespace n150_copy {
 // flush/breadcrumb and the qualified DMA owner are independent requirements.
 bool syncPinnedCpuPages(const DmaPage*,size_t count);
 bool syncPinnedVtdTables(void*,size_t pages);
+#ifdef N150_DESKTOP_SESSION
+// Contiguous CPU range of ordinary pinned WB frame pixels, up to 128
+// pages. Never pass a page table, a CPU shadow, scanout or MMIO here.
+bool syncPinnedFrame(void*,size_t pages);
+#endif
 }
 #endif
