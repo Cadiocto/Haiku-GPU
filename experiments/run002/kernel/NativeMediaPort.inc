@@ -194,7 +194,9 @@ status_t reserveMedia()
 		|| a->version!=1 || a->size!=sizeof(*a) || !a->reference || !a->authorize
 		|| !a->pin || !a->unpin || !a->reference(sPublisher,r.reference)
 		|| !r.reference.valid(sPublisher) || !mediaGate(r.gate)) return B_NOT_ALLOWED;
-	gN150RenderService.allowVideoClient=allowMedia;
+	// Role callbacks run under sLock. The fd layer only samples the
+	// availability bit outside that lock, never invoking this pointer.
+	__atomic_store_n(&gN150RenderService.allowVideoClient,&allowMedia,__ATOMIC_RELEASE);
 	sPublishedMedia=&sMediaProvider;
 	return B_OK;
 }
@@ -205,7 +207,8 @@ bool releaseMedia()
 	if (r.claimed || r.entered || r.pinned || r.uncertain) return false;
 	r.module=false;
 	r.authority=nullptr;
-	gN150RenderService.allowVideoClient=nullptr;
+	__atomic_store_n(&gN150RenderService.allowVideoClient,
+		decltype(gN150RenderService.allowVideoClient){},__ATOMIC_RELEASE);
 	// Leave the immutable provider table resident. Existing file sessions
 	// can only see a closed phase and never dereference the old authority.
 	return put_module(RENKU_MEDIA_AUTHORITY)==B_OK;

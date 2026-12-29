@@ -182,7 +182,7 @@ private:
 		}
 		// A display client may not borrow a delegated file's AVC module.
 #ifdef N150_DESKTOP_LIVE_PORTS
-		if (service->allowVideoClient) return B_NOT_ALLOWED;
+		if (__atomic_load_n(&service->allowVideoClient,__ATOMIC_ACQUIRE)) return B_NOT_ALLOWED;
 #else
 		if (service->media) return B_NOT_ALLOWED;
 #endif

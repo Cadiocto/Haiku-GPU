@@ -272,7 +272,7 @@ status_t openRender(const char*,uint32 flags,void** out)
 #ifdef N150_DESKTOP_LIVE_PORTS
 	// Keep an independent reference for the whole fd lifetime. A missing
 	// or unrelated service cannot promote an Iris client to a video client.
-	if (session->delegated && service->allowVideoClient) {
+	if (session->delegated && __atomic_load_n(&service->allowVideoClient,__ATOMIC_ACQUIRE)) {
 		module_info* raw=nullptr;
 		if (get_module(RENKU_N150_MEDIA_PORT,&raw)==B_OK) {
 			session->port=reinterpret_cast<n150_live_media_info*>(raw);

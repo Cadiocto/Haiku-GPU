@@ -97,7 +97,13 @@ public:
 			const auto& q=self(c).fPolicy;
 			return q.resetStats(q.cookie,g,ctx,r);
 		};
-		return fSession.open(o,fDesktop);
+		if (fSession.open(o,fDesktop)) return true;
+		// open() validates the live file a second time before publishing
+		// its provider. No queue or device resources have been acquired.
+		fOwner=nullptr;
+		fPolicy={};
+		fGate={};
+		return false;
 	}
 	// Retain fPrevious and the desktop queue (including its physical tag
 	// counter). Only the software file and its authorization are replaced.

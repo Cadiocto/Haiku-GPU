@@ -2,6 +2,7 @@
 // Forked RAM display fixture. The claim callback is the last operation
 // permitted here. No GGTT writes, context selection or LOAD are expected.
 static unsigned irisClaims=0,irisSerial=0,irisRefs=0,irisJoins=0;
+static unsigned liveChecks=0,withdrawAt=0;
 static bool irisAuthorized=false,irisWithdraw=false;
 static void (*pendingDpc)(void*)=nullptr;
 static void* dpcCookie=nullptr;
@@ -24,7 +25,10 @@ static RcsIrisAuthority authority{{RENKU_IRIS_AUTHORITY,0,nullptr},1,sizeof(auth
 		p={&irisClaims,team,serial,epoch,
 			{128,2,0,0,2,0,0,0x8086,0x46d4,0x1e50,0x8039,0x30000,{},{}},
 			19200000,true,{0,1,1},{},
-			[](void*,uint64_t e,uint32_t s){return irisAuthorized && e==sEpoch && s==irisSerial;},
+			[](void*,uint64_t e,uint32_t s) {
+				if (++liveChecks==withdrawAt) irisAuthorized=false;
+				return irisAuthorized && e==sEpoch && s==irisSerial;
+			},
 			nullptr,nullptr};
 		if (fault==Fault::WrongTeam) ++p.team;
 		if (fault==Fault::WrongSerial) ++p.serial;
@@ -131,6 +135,15 @@ static void checkIrisPeer(Fault caseToTest)
 		fault=f;
 		assert(privateIrisOpen(true)<0 && !peer.provider() && !sIris.serial);
 	}
+	fault=Fault::None;
+	for (unsigned at:{1u,2u,3u}) {
+		liveChecks=0;
+		withdrawAt=at;
+		assert(privateIrisOpen(true)<0 && !peer.provider() && !sIris.serial);
+		assert(!irisAuthorized && !sQuarantined && !peer.retained() && !irisClaims);
+		irisAuthorized=true;
+	}
+	withdrawAt=0;
 	fault=caseToTest;
 	irisSample[0]=0;
 	assert(sIris.code[0]==7);
@@ -207,6 +220,6 @@ static void forkIrisPeer()
 		}
 		irisChild(pid);
 	}
-	puts("PASS Iris owner 2 clean GGTT refusals, 8 clean reopens, lost admission pinned, RCS=NOT_RUN");
+	puts("PASS Iris owner 2 clean GGTT refusals, 3 mid-open withdrawals, 8 clean reopens, lost admission pinned, RCS=NOT_RUN");
 	puts("PASS Iris private authority, preflight, actual open, late DPC, failed join/put pinned, GPU=NOT_RUN");
 }

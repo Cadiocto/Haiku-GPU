@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · TL18 · корректное прерывание открытия Iris и проверка состава №136
+
+После 7f316b7f исправлены kernel/NativeRcsIrisPeer.h, NativeRenderService.cpp, NativeMediaPort.inc, NativeRenderDriver.cpp, render/RenderMediaSession.h, tests/run002-tl18/iris-peer.inc. N150_TEST_ENGINES=1 N150_TEST_IRIS=1 SANITIZE=address,undefined bash tests/run002-tl18/check.sh --desktop и N150_TEST_LIVE_PORTS=1 check-media-ffmpeg.sh с FFmpeg 6.1.5, rc=0. [№136](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52558325881) cf885fd629e5c62f1627120dd35f82fc81490bf9 дерево 334391792fb76ad38a5f4362da60ae3d48f60111, [артефакт 18160184883](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52558325881/artifacts/18160184883) SHA-256 c196f3b17eb3b24872451c2ea19a83546281c48fae0d1fdfd7879ec558f29177.
+
+При отзыве полномочий между проверками открытия очищается неопубликованная привязка. При отказе уже привязанного порта сериал больше не выдаётся. Проверка доступности видеосервиса в файле стала атомарной. Полномочия и передача роли остаются под sLock. База [7f316b7f](https://github.com/Cadiocto/Haiku-GPU/commit/7f316b7ff5973fe5c5a3a7d6946294b5098de6fc).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · TL18 · Live-сервис, повторные клиенты Iris и порт видео
 
 После 7174dc6c обновлены boot/stage-live-service.py, integration, kernel/NativeRenderDriver, NativeRenderService, NativeMediaPort, NativeRcsIris*, RenderMediaSession, тесты TL17/TL18. Отдельно проверены отсутствие обеих политик и ошибки пяти вариантов порта. На cf885fd6 прошли локальные полные host и BCS0. №136 job 162618631474 success.

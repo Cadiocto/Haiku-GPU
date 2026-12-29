@@ -204,8 +204,9 @@ void attachIris(team_id team)
 		|| p.team!=team || p.epoch!=sEpoch || p.serial!=sNext+1
 		|| p.reference.bytes || p.reference.size) return;
 	p.reference={r.code,sizeof(r.code)};
-	if (r.peer.connect(*sOwner,p,r.gate)
-		&& r.port.bindOwner(r.peer,{r.queue,r.dpc->queue_dpc})) r.serial=p.serial;
+	if (!r.peer.connect(*sOwner,p,r.gate)) return;
+	if (r.port.bindOwner(r.peer,{r.queue,r.dpc->queue_dpc})) r.serial=p.serial;
+	else if (!r.peer.disconnect(sEpoch,p.serial)) sQuarantined=true;
 }
 
 // Admission is closed before dropping sLock. A callback can be waiting on
@@ -324,6 +325,20 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 		}
 #endif
 		if (allowedRole(team,sNext+1,kIrisRole)) permits|=kIrisRole;
+#if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
+		else if (sIris.serial==sNext+1) {
+			// A grant withdrawn at the last check has no registered fd.
+			// Drop this *unpublished* binding under the same lock. Burn
+			// its attempted serial so it cannot authorize another team.
+			if (!sIris.port.unbindOwner(sIris.peer,sEpoch,sIris.serial)) {
+				sQuarantined=true;
+				return B_BUSY;
+			}
+			sIris.serial=0;
+			++sNext;
+			return B_NOT_ALLOWED;
+		}
+#endif
 		if (allowedRole(team,sNext+1,kVideoRole)) permits|=kVideoRole;
 		if (!permits) return B_NOT_ALLOWED;
 		// Leave at least two bindings for app_server and its replacement.
