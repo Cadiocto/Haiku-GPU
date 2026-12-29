@@ -80,8 +80,8 @@ for symbol in 'BView::CopyBits(' 'BView::FillRegion(' 'BScreen::ReadBitmap(' '_g
     grep -Fq "$symbol" "$out/desktop-run.imports"
 done
 for name in n150_offscreen_review n150_render intel_extreme_n150_candidate; do
-    grep -aFq 'generic/n150_offscreen_review/render_service/v5' "$out/$name"
-    if grep -aFq 'generic/n150_offscreen_review/render_service/v3' "$out/$name"; then exit 1; fi
+    grep -aFq 'generic/n150_offscreen_review/render_service/v6' "$out/$name"
+    if grep -aEq 'generic/n150_offscreen_review/render_service/v[0-57-9]' "$out/$name"; then exit 1; fi
 done
 for marker in 'N150_RCS_DRAW rc=' 'N150_VCS_IDR rc=' 'renku/n150/rcs-grant/v1' 'renku/n150/vcs-grant/v1'; do
     grep -aFq "$marker" "$out/n150_offscreen_review"

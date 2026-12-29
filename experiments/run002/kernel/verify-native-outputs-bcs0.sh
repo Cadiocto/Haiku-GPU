@@ -91,8 +91,8 @@ if [[ ${TL17_JOINED:-0} == 1 ]]; then
   require_symbol n150_offscreen_review gN150RenderService
   if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
     for target in n150_offscreen_review intel_extreme_n150_candidate n150_render; do
-      require_string "$target" 'generic/n150_offscreen_review/render_service/v5'
-      if grep -Eq 'render_service/v[0-46-9]|tl17_service build=' "$OUT/$target.strings"; then
+      require_string "$target" 'generic/n150_offscreen_review/render_service/v6'
+      if grep -Eq 'render_service/v[0-57-9]|tl17_service build=' "$OUT/$target.strings"; then
         echo "mixed diagnostic and desktop services in $target" >&2
         exit 1
       fi
@@ -102,6 +102,7 @@ if [[ ${TL17_JOINED:-0} == 1 ]]; then
       exit 1
     fi
     require_string n150_offscreen_review 'N150 CPU frame verification'
+    require_string n150_offscreen_review 'N150 Iris private VM'
     require_string n150_offscreen_review 'generic/n150_offscreen_review/vcs_avc_idr/v1'
     for marker in 'N150_RCS_DRAW rc=' 'N150_VCS_IDR rc=' 'renku/n150/rcs-grant/v1' 'renku/n150/vcs-grant/v1'; do
       require_string n150_offscreen_review "$marker"

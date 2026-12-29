@@ -7,7 +7,7 @@
 #ifdef N150_DESKTOP_SESSION
 #include "RenderFrameAbi.h"
 namespace n150_copy { struct RcsFileProvider; }
-#define RENKU_N150_RENDER_SERVICE "generic/n150_offscreen_review/render_service/v5"
+#define RENKU_N150_RENDER_SERVICE "generic/n150_offscreen_review/render_service/v6"
 #else
 #define RENKU_N150_RENDER_SERVICE "generic/n150_offscreen_review/render_service/v3"
 #endif
@@ -25,7 +25,8 @@ struct n150_render_service_info {
 	status_t (*start)(uint64_t publisher);
 	status_t (*cloned)(uint64_t publisher);
 	status_t (*stop)(uint64_t publisher);
-	status_t (*client)(bool opening,uint32_t* serial);
+	status_t (*client)(bool opening,uint32_t* serial,bool* irisOnly);
+	bool (*irisAccess)(uint32_t serial);
 	status_t (*frame)(uint32_t serial,n150_frame_command& command);
 	// A fixed batch or a staging grant cannot implement Iris execution.
 	// Keep the table stable across all desktop translation units.

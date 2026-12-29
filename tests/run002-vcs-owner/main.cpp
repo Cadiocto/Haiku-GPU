@@ -257,7 +257,7 @@ const void* get_boot_item(const char* item,size_t* bytes)
 	return bootBytes ? &gates::sVcsGrant:nullptr;
 }
 n150_render_service_info gN150RenderService{{RENKU_N150_RENDER_SERVICE,0,nullptr},nullptr,query,
-	nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr};
+	nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr};
 status_t user_memcpy(void* p,const void* q,size_t n)
 {
 	assert(!closeCase);

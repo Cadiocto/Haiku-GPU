@@ -121,6 +121,9 @@ struct RcsFileProvider {
 	// Shared VM owners authenticate the last evicted ticket before reuse.
 	// Returning false leaves the completed file pinned for a retry.
 	bool (*releaseCompleted)(void*,const rcs_file::Ticket&)=nullptr;
+	// Pure admission check, called under the display mutex. No allocation,
+	// submission, session lock or recursion into service operations.
+	bool (*allowClient)(void*,int32_t team,uint64_t epoch,uint32_t serial)=nullptr;
 };
 
 // A complete registration is required before reserving Iris-only pages.

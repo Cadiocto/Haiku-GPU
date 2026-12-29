@@ -27,7 +27,50 @@ BRIDGE int panelOpen(''')
 p=splice(p,'assert(held && panelLive && !clones && !n150_gate::canClone(17));','assert(held && panelLive);')
 (out/'panel.cpp').write_text(p)
 p=(m/'client.cpp').read_text()
-p=splice(p,'int m2Client()','''void desktopClient()
+p=splice(p,'int m2Client()','''
+#ifdef N150_TEST_IRIS_OWNER
+#include "NativeRcsProvider.h"
+#include "RenderMediaAbi.h"
+#include "RenderMediaVld.h"
+void testIrisOpens()
+{
+    using namespace n150_copy::rcs_file;
+    extern bool allowTestIris;
+    assert(team==53 && !allowTestIris);
+    allowTestIris=true;
+    team=55;
+    assert(open(RENKU_N150_RENDER_DEVICE,O_RDWR)<0);
+    team=54;
+    int fd[6]{};
+    uint32_t previous=0;
+    for (auto& f:fd) {
+        f=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+        assert(f>=0);
+        Device d{};
+        assert(hooks->control(sessions[f-kFd],Info,&d,0)==B_OK && d.id==0x46d4);
+        assert(d.file[0]>previous && !d.file[1]);
+        previous=d.file[0];
+    }
+    assert(open(RENKU_N150_RENDER_DEVICE,O_RDWR)<0 && lastStatus==B_BUSY);
+    void* session=sessions[fd[0]-kFd];
+    assert(hooks->control(session,N150_FRAME_CONTROL,nullptr,0)==B_NOT_ALLOWED);
+    assert(hooks->control(session,N150_RENDER_CONTROL,nullptr,0)==B_NOT_ALLOWED);
+    assert(hooks->control(session,RENKU_N150_MEDIA_QUERY,nullptr,0)==B_NOT_ALLOWED);
+    assert(hooks->control(session,RENKU_N150_MEDIA_VLD,nullptr,0)==B_NOT_ALLOWED);
+    Device d{};
+    allowTestIris=false;
+    assert(hooks->control(session,Info,&d,0)==B_NOT_ALLOWED);
+    allowTestIris=true;
+    team=53;
+    assert(hooks->control(session,Info,&d,0)==B_NOT_ALLOWED);
+    const int display=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+    assert(display>=0 && close(display)==0);
+    for (auto f:fd) assert(close(f)==0);
+    allowTestIris=false;
+    puts("PASS 6 scoped Iris opens, room for desktop, other team, revocation and final VFS free, GPU=NOT_RUN");
+}
+#endif
+void desktopClient()
 {
     ++team;
     assert(open(RENKU_N150_RENDER_DEVICE,O_RDWR)<0);

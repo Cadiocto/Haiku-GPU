@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Отдельный клиент EGL в desktop service v6 и разбор №127
+
+База 7a7beaf9ea12bb4aa548369092053fd5633f3c1a. Разрешение на внешнее открытие требует подтверждения провайдера для текущей команды, эпохи и номера подключения. Дескриптор EGL ограничен запросами DRM, допуск проверяется повторно. В сборке модуля и приложений ABI v6 обновлён согласованно.
+
+[№127](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265585/job/162362891360) 4a9e8299, попытка 1, FAILURE. Артефакт 18128869404, SHA-256 c98bfc4f7ddcf1344369f380947b0041a43cc346cad6c20f2fff940d27db4f21 проверена. Шаги 6/7/10 прошли. HAIKU_CXX_HEADERS=PASS, stdlib.h найден. Шаг 8 остановился на iris_fence.c, include/drm-uapi/sync_file.h:18, отсутствует sys/ioccom.h. На шаге 9 NATIVE_DESKTOP_COMPONENTS=PASS, затем rm получил Permission denied при очистке generated.x86_64. Проверены IRIS.sha256, desktop-elf.sha256 и DIRECT.sha256. Live пропущен.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Пул поверхностей AVC и выбор декодера Media Kit
 
 База be9a137392178d412f8f49b8a5439f1cb4c65387. Для владельцев с reservePool поддержаны до 64 целей с собственной PPGTT и NV12 при одной задаче в полёте. В Linux под ASan/UBSan прошли test-avc-idr.sh с libva, MFX и FFmpeg 7, tests/run002-vcs-owner/check.sh, tests/run002-stream/check.sh и tests/run002-tl18-desktop/check-direct.sh. Код 0.

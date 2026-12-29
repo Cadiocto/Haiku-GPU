@@ -44,10 +44,10 @@ class NativeStack(unittest.TestCase):
         prefix = b"generic/n150_offscreen_review/render_service/v"
         with tempfile.TemporaryDirectory() as work:
             review, driver = (Path(work) / name for name in (audit.NAMES[0], "n150_render"))
-            for left,right in [(5,5),(5,3),(3,5),(5,50),(4,5)]:
+            for left,right in [(6,6),(5,5),(5,6),(6,5),(6,3),(3,6),(6,60),(4,6)]:
                 review.write_bytes(prefix+str(left).encode()+b"\0")
                 driver.write_bytes(prefix+str(right).encode()+b"\0")
-                if left==right==5:
+                if left==right==6:
                     self.assertIn('n150_render',audit.kernel_targets(work))
                 else:
                     with self.assertRaises(ValueError):

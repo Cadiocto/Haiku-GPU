@@ -16,6 +16,9 @@
 #ifdef N150_DESKTOP_SESSION
 #include <team.h>
 #include "NativePeerSession.h"
+#ifdef N150_DESKTOP_IRIS
+#include "NativeRcsProvider.h"
+#endif
 #include <Drivers.h>
 #ifdef N150_JOINED_LIVE
 #error "desktop and diagnostic boot owners cannot coexist"
@@ -102,7 +105,7 @@ struct DesktopClient {
 	uint32_t id,last;
 	team_id team;
 	uint64_t completed=0;
-	bool frames=false;
+	bool frames=false,irisOnly=false;
 };
 enum class Phase { Cold, Starting, Published, Online, Closing, Closed, Lost };
 Phase sPhase=Phase::Cold;
@@ -136,20 +139,58 @@ DesktopClient* lookup(uint32_t id)
 	for (auto& c:sClients) if (id && c.id==id) return &c;
 	return nullptr;
 }
-status_t clientBinding(bool opening,uint32_t* serial)
+#ifdef N150_DESKTOP_IRIS
+bool allowedIrisTeam(team_id team,uint32_t serial)
 {
-	if (!serial) return B_BAD_VALUE;
+	const auto* p=gN150RenderService.rcs;
+	return hasIrisPoolOwner(p) && p->allowClient && team>0 && team!=sTeam
+		&& sTeam>0 && sPhase==Phase::Online && live()
+		&& p->allowClient(p->cookie,team,sEpoch,serial);
+}
+#endif
+bool irisAccess(uint32_t serial)
+{
+	SessionGuard guard;
+	auto* c=lookup(serial);
+	if (!c || c->team!=team_get_current_team_id()) return false;
+	if (!c->irisOnly) return online();
+#ifdef N150_DESKTOP_IRIS
+	return allowedIrisTeam(c->team,serial);
+#else
+	return false;
+#endif
+}
+status_t clientBinding(bool opening,uint32_t* serial,bool* irisOnly)
+{
+	if (!serial || !irisOnly) return B_BAD_VALUE;
 	SessionGuard guard;
 	if (!opening) {
 		auto* c=lookup(*serial);
-		if (!c) return B_BAD_VALUE;
+		if (!c || c->irisOnly!=*irisOnly) return B_BAD_VALUE;
 		*c={};
 		return B_OK;
 	}
-	if (!online() || *serial || sNext==UINT32_MAX) return B_NOT_ALLOWED;
+	if (*serial || *irisOnly || sNext==UINT32_MAX) return B_NOT_ALLOWED;
+	const auto team=team_get_current_team_id();
+	const bool external=team!=sTeam;
+	if (!external) {
+		if (!online()) return B_NOT_ALLOWED;
+	} else {
+#ifdef N150_DESKTOP_IRIS
+		if (!allowedIrisTeam(team,sNext+1)) return B_NOT_ALLOWED;
+		// Leave at least two bindings for app_server and its replacement.
+		unsigned used=0;
+		for (const auto& c:sClients) if (c.id && c.irisOnly) ++used;
+		if (used>=6) return B_BUSY;
+#else
+		return B_NOT_ALLOWED;
+#endif
+	}
 	for (auto& c:sClients) if (!c.id) {
 		*serial=++sNext;
-		c={*serial,0,sTeam};
+		*irisOnly=external;
+		c={*serial,0,team};
+		c.irisOnly=external;
 		return B_OK;
 	}
 	return B_BUSY;
@@ -157,7 +198,7 @@ status_t clientBinding(bool opening,uint32_t* serial)
 bool take(uint64_t request)
 {
 	auto* c=lookup(uint32_t(request>>32));
-	if (!c || !online() || c->team!=sTeam || c->last==UINT32_MAX
+	if (!c || c->irisOnly || !online() || c->team!=sTeam || c->last==UINT32_MAX
 		|| uint32_t(request)!=c->last+1) return false;
 	++c->last;
 	return true;
@@ -196,7 +237,7 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 	static_assert(kFrameBytes==N150_FRAME_BYTES && kMaxBltBatch==N150_FRAME_MAX);
 	SessionGuard guard;
 	auto* c=lookup(serial);
-	if (!c || !online() || c->team!=sTeam || q.version!=N150_FRAME_VERSION)
+	if (!c || c->irisOnly || !online() || c->team!=sTeam || q.version!=N150_FRAME_VERSION)
 		return B_NOT_ALLOWED;
 	const uint64_t client=uint64_t(serial)<<32;
 	const auto source=client|UINT32_C(0xfffffffe),destination=client|UINT32_MAX;
@@ -499,7 +540,7 @@ status_t serviceOps(int32 op,...)
 n150_render_service_info gN150RenderService={
 	{RENKU_N150_RENDER_SERVICE,B_KEEP_LOADED,serviceOps},execute,query,reference,executeBatch
 #ifdef N150_DESKTOP_SESSION
-	,startDesktop,cloned,stopDesktop,clientBinding,runFrame
+	,startDesktop,cloned,stopDesktop,clientBinding,irisAccess,runFrame
 #endif
 };
 #ifdef N150_JOINED_LIVE

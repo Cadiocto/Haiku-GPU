@@ -14,7 +14,8 @@
 	printf("desktop before clone phase=%u status=%d loads=%u\n",phase,status,loads);
 	assert(phase==N150_RENDER_BACKEND_BLOCKED && service.start(0)==B_NOT_ALLOWED);
 	assert(loads==1 && f.active && !panelReturned() && acquisitions==1);
-	assert(service.client(true,&id)==B_NOT_ALLOWED && !id);
+	bool irisOnly=false;
+	assert(service.client(true,&id,&irisOnly)==B_NOT_ALLOWED && !id && !irisOnly);
 	assert(service.cloned(UINT64_MAX)==B_NOT_ALLOWED);
 	handoffDesktop();
 	assert(service.query(&phase,&status)==B_OK && phase==N150_RENDER_BACKEND_READY && !status);
@@ -47,6 +48,11 @@
 		tl18LayerScene();
 		assert(loads-initial==36 && publications==loads && copies+fills==97 && !references);
 	}
+#endif
+#ifdef N150_TEST_IRIS_OWNER
+	extern void testIrisOpens();
+	testIrisOpens();
+	assert(!references);
 #endif
 	assert(stopDisplay()==B_OK && service.info.ops(B_MODULE_UNINIT)==B_OK);
 	n150_platform_status_v2 proof{};

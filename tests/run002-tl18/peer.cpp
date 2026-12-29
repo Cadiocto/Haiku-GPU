@@ -10,15 +10,19 @@
 #include <unistd.h>
 #include <initializer_list>
 #ifdef N150_TEST_IRIS_OWNER
-// Exercise allocation with a complete table but deny all user opens.
+// Exercise allocation and isolated device discovery in a single test team.
+bool allowTestIris=false;
 // This test never executes commands, and never reports an Iris context.
 void installIrisPoolFixture()
 {
 	using namespace n150_copy::rcs_file;
 	static RcsFileProvider table{&gN150RenderService,
-		[](void*,uint64_t){return false;},
-		[](void*,Device&){return false;},
-		[](void*,Hardware&){return false;},
+		[](void*,uint64_t id){return allowTestIris && id && team_get_current_team_id()==54;},
+		[](void*,Device& d){
+			d={128,2,0,0,2,0,0,0x8086,0x46d4,0x1e50,0x8039,0x30000,{},{}};
+			return true;
+		},
+		[](void*,Hardware& h){h={19200000,6,{0xfff,0xfff},true};return true;},
 		[](void*,const Job&,Ticket&){return Event::Refused;},
 		[](void*,const Ticket&,int64_t,Ticket&){return Event::Lost;}};
 	assert(!hasIrisPoolOwner(nullptr) && !hasIrisPoolOwner(&table));
@@ -27,6 +31,9 @@ void installIrisPoolFixture()
 	assert(!hasIrisPoolOwner(&table));
 	table.fixedSceneOnly=false;
 	assert(hasIrisPoolOwner(&table));
+	table.allowClient=[](void*,int32_t team,uint64_t epoch,uint32_t serial){
+		return allowTestIris && team==54 && epoch && epoch==sEpoch && serial;
+	};
 	gN150RenderService.rcs=&table;
 }
 #endif

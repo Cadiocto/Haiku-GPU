@@ -36,7 +36,7 @@ struct Session {
 	mutex lock;
 	bool closed;
 #ifdef N150_DESKTOP_SESSION
-	bool frameFailed;
+	bool frameFailed,irisOnly;
 #ifdef N150_DESKTOP_RCS
 	n150_copy::NativeRcsFile* rcs;
 #endif
@@ -248,7 +248,7 @@ status_t openRender(const char*,uint32 flags,void** out)
 		return B_BUSY;
 	}
 #ifdef N150_DESKTOP_SESSION
-	const status_t bound=service->client ? service->client(true,&session->ownerSerial):B_NOT_ALLOWED;
+	const status_t bound=service->client ? service->client(true,&session->ownerSerial,&session->irisOnly):B_NOT_ALLOWED;
 	if (bound!=B_OK) {
 		if (service->reference) service->reference(false);
 		put_module(RENKU_N150_RENDER_SERVICE);
@@ -337,18 +337,22 @@ status_t renderControl(void* cookie,uint32 operation,void* user,size_t size)
 {
 	auto& session=*static_cast<Session*>(cookie);
 #ifdef N150_DESKTOP_SESSION
-	if(operation==N150_FRAME_CONTROL) return frameControl(session,user,size);
 #ifdef N150_DESKTOP_RCS
 	if (n150_copy::NativeRcsFile::handles(operation)) {
 		if (session.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
 		mutex_lock(&session.lock);
 		const auto rc=session.closed ? B_FILE_ERROR :
+			(!session.service->irisAccess || !session.service->irisAccess(session.ownerSerial))
+				? B_NOT_ALLOWED :
 			n150_copy::NativeRcsFile::control(session.rcs,session.service->rcs,
 				session.team,session.ownerSerial,operation,user,size);
 		mutex_unlock(&session.lock);
 		return rc;
 	}
 #endif
+	// A delegated EGL open is never a display, BCS or VLD handle.
+	if (session.irisOnly) return B_NOT_ALLOWED;
+	if (operation==N150_FRAME_CONTROL) return frameControl(session,user,size);
 #endif
 	if(operation==RENKU_N150_MEDIA_QUERY) return mediaQuery(session,user,size);
 	if(operation==RENKU_N150_MEDIA_VLD) {
@@ -415,7 +419,7 @@ status_t freeRender(void* cookie)
 	mutex_unlock(&session->lock);
 	if(!released) return B_BUSY;
 #ifdef N150_DESKTOP_SESSION
-	if (session->service->client(false,&session->ownerSerial)!=B_OK) return B_BUSY;
+	if (session->service->client(false,&session->ownerSerial,&session->irisOnly)!=B_OK) return B_BUSY;
 #endif
 	const auto result=session->service->reference ? session->service->reference(false):B_OK;
 	const auto unloaded=put_module(RENKU_N150_RENDER_SERVICE);
