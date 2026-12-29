@@ -133,6 +133,27 @@ def i915(source):
 #endif''')
 
 
+def aux_engine(path):
+    # Mesa 25.3.6 init_aux_map_state selects the base by physical engine,
+    # but invalidate_aux_map_state_per_engine used the logical batch name.
+    # A compute slot on RCS0 must use the same engine for both operations.
+    source = checked(path, 'cae1297a63b6de899c48c85ca52fc86097fbac0a')
+    start = 'invalidate_aux_map_state_per_engine(struct iris_batch *batch)\n{'
+    begin = source.index(start)
+    end = source.index('\n}', begin)
+    body = source[begin:end]
+    return once(source, body, once(body, '   switch (batch->name) {', '''   enum iris_batch_name aux_engine = batch->name;
+#if defined(__HAIKU__) && GFX_VERx10 == 120
+   /* GPGPU on the N150 private RCS0. Select its existing flush and
+    * register pair together, without changing pipeline or batch state. */
+   if (aux_engine == IRIS_BATCH_COMPUTE &&
+       batch->screen->devinfo->pci_device_id == 0x46d4 &&
+       !iris_bufmgr_compute_engine_supported(batch->screen->bufmgr))
+      aux_engine = IRIS_BATCH_RENDER;
+#endif
+   switch (aux_engine) {'''))
+
+
 def sync_headers(root):
     # Haiku has neither Linux ioctl headers nor BSD sys/ioccom.h in
     # POSIX. The pinned Mesa drm.h defines both types and Linux encodings.
@@ -230,7 +251,7 @@ haiku_drm_screen_create(bool *drm_present, bool *iris)
 
 
 def stage(root, *, egl_fixture=False):
-    init = None
+    init = aux = None
     headers = []
     if not egl_fixture:
         if (root / 'meson.build').exists() or (root / 'include/drm-uapi/sync_file.h').exists():
@@ -239,6 +260,9 @@ def stage(root, *, egl_fixture=False):
         manager = root / 'src/gallium/drivers/iris/iris_bufmgr.c'
         backend = manager.parent / 'i915/iris_kmd_backend.c'
         initializer = manager.parent / 'iris_screen.c'
+        state = manager.parent / 'iris_state.c'
+        if (root / 'meson.build').exists() or state.exists() or state.is_symlink():
+            aux = aux_engine(state)
         # Full Meson builds require the pinned file. Older test kits contain
         # only a partial source tree with no top-level meson.build.
         if (root / 'meson.build').exists() or initializer.exists() or initializer.is_symlink():
@@ -326,6 +350,8 @@ renku_iris_rcs_receipt_v1(void *data, uint32_t size)
         backend.write_text(submit)
         if init is not None:
             initializer.write_text(init)
+        if aux is not None:
+            state.write_text(aux)
 
 
 if __name__ == '__main__':

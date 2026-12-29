@@ -35,6 +35,8 @@ if [[ $# -eq 2 ]]; then
         mkdir -p "$w/mesa/$(dirname "$kmd")"
         cp "$backend" "$w/mesa/$kmd"
         python3 -B "$d/stage-iris.py" "$w/mesa"
+        state="$2/src/gallium/drivers/iris/iris_state.c"
+        if [[ -f "$state" ]]; then python3 -B "$t/check-aux.py" "$state"; fi
         sed -n '/^   struct drm_i915_gem_exec_object2 \*validation_list =/,/^   free(index_for_handle);/p' \
             "$w/mesa/$kmd" >"$w/validation.inc"
         sed -n '/^   struct drm_i915_gem_execbuffer2 execbuf =/,/N150 trace end/p' \

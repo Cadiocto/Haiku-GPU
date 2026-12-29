@@ -14,3 +14,4 @@ a4983ebd0f7635809600f474a544d3dbc61c52dd src/gallium/drivers/iris/iris_bufmgr.c
 379d9f6baa8936a6fd248eba38e0757c582b147d src/intel/dev/intel_device_info.c
 47c1c060d278609548342e80834a594730c299aa src/gallium/drivers/iris/i915/iris_kmd_backend.c
 709e473071ccc81c1175a201523d24cd74d4f14e src/gallium/drivers/iris/iris_screen.c
+cae1297a63b6de899c48c85ca52fc86097fbac0a src/gallium/drivers/iris/iris_state.c

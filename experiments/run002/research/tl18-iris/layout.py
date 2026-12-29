@@ -130,6 +130,21 @@ def resources(folder, rows, batch):
             load(surface+pointer, 16, 'SURFACE'+str(i))
 
 
+def rcs_aux(packets):
+    """Fixed CPU probe with only RCS0. Do not match by byte offset or length."""
+    base = [(n, q) for n, q in enumerate(packets) if q[0] == 0x11000003]
+    if len(base) != 1 or base[0][1][1::2] != (0x4200, 0x4204):
+        raise ValueError('missing or ambiguous GFX AUX base')
+    waits = [n for n, q in enumerate(packets) if q[0] >> 23 == 0x1c]
+    writes = [n for n, q in enumerate(packets)
+              if q[0] == 0x11000001 and q[1] in (0x4208, 0x42c8)]
+    if (len(waits) != 1 or writes != [waits[0]-1] or writes[0] <= base[0][0]
+            or packets[writes[0]] != (0x11000001, 0x4208, 1)
+            or packets[waits[0]] != (0xe01c002, 0, 0x4208, 0)):
+        raise ValueError('compute AUX request/poll inconsistent with physical RCS0')
+    print('RCS_AUX_PAIR=PASS base=0x4200 request=0x4208 poll=0x4208')
+
+
 def report(xml, folder, trace):
     rules = list(schema(xml))
     groups = []
@@ -147,10 +162,12 @@ def report(xml, folder, trace):
         print('BATCH', i, length, flush=True)
         actual = []
         batch = {}
+        packets = []
         for pos, n, header, name, args in walk(data, rules):
             print('INST', pos, n, hex(header), name, *(hex(x) for x in args), flush=True)
             words = struct.unpack_from(f'<{n}I', data, pos)
             batch[name] = words
+            packets.append(words)
             if name != 'PIPE_CONTROL' and n > 1:
                 print('OPERANDS', pos, *(hex(v) for v in words[1:]), flush=True)
             for label, *values in fields(data, pos, n, name):
@@ -159,6 +176,7 @@ def report(xml, folder, trace):
                 actual.append((pos, *args))
         if not actual or actual != pipes:
             raise ValueError('PIPE_CONTROL offsets or contents differ')
+    rcs_aux(packets)
     resources(folder, trace.read_text().splitlines(), batch)
     print('GEN120_BOUNDARIES=PASS INDIRECT_STATE=NOT_VALIDATED GPU=NOT_RUN')
 

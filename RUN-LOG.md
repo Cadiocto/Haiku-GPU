@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Выбор физического движка для AUX в Iris
+
+В [Iris №7](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52498944881) база 0x4200, запрос на 476 и ожидание на 488 оба обращались к 0x42c8. Проверены rcs/stage-iris.py, mesa.git, research/tl18-iris/layout.py и tests/run002-iris/check{,-aux}. На Linux python3 -B tests/run002-iris/check-aux.py <Mesa>/src/gallium/drivers/iris/iris_state.c вернул 0 на 236dab66.
+
+[№131](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52511085876) выполняется без изменений этой серии, попытка 1. RC2 не менялся. База [57560e1d](https://github.com/Cadiocto/Haiku-GPU/commit/57560e1d275ef8b23190211aaf793ea6400520fb).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Обе группы из WORK включены в исходники
 
 Linux x86_64. bash tools/verify.sh, bash tools/start.sh с отдельным каталогом, bash tools/branch.sh для клона от 5d2e74bb, git apply --check --index --whitespace=error, затем git apply --index по каждой группе, сверка с wip/index.txt, bash tools/check-draft.sh, bash tools/test.sh build и desktop из комплекта вернули 0. На 15 путях изменений от 8269489b до передачи не было. 12 изменённых файлов и три новых, +855 −56. Сборка Meson 1.8.4 и Ninja 1.12.1, llvmpipe/softpipe, контроль отказа GPU на CPU.
