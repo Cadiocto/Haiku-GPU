@@ -8,6 +8,9 @@ testdir=$(cd "$tests/../run002-stream" && pwd)
 here=$(cd "$tests/../../experiments/run002/media" && pwd)
 N150_INTEL_TILES=$(realpath -e "${N150_INTEL_TILES:?Intel media-driver Gen12 vdbox}")
 N150_MESA_TABLES=$(realpath -e "${N150_MESA_TABLES:?pinned Mesa ANV directory}")
+if [[ -n ${N150_TILE_OWNER_REFERENCE:-} ]]; then
+    N150_TILE_OWNER_REFERENCE=$(realpath -e "$N150_TILE_OWNER_REFERENCE")
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 if [[ $1 == --private-ffmpeg6 ]]; then
@@ -53,9 +56,11 @@ for old, new in [('int main(int argc', '#include "program.inc"\nint main(int arg
 Path('main.cpp').write_text(text)
 PY
 source ./setup.sh
+owner=()
+if [[ -n ${N150_TILE_OWNER_REFERENCE:-} ]]; then source "$tests/owner.sh"; fi
 [[ ${#intel[@]} -gt 0 && ${#tables[@]} -gt 0 ]]
 "${CXX:-g++}" "${flags[@]}" -fPIC -shared "$here/libva/renku_iHD.cpp" -Wl,--wrap=ioctl -o renku_iHD_drv_video.so
-"${CXX:-g++}" "${flags[@]}" -no-pie main.cpp "${intel[@]}" "${tables[@]}" \
+"${CXX:-g++}" "${flags[@]}" -no-pie main.cpp "${owner[@]}" "${intel[@]}" "${tables[@]}" \
     -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create \
     ./renku_iHD_drv_video.so "${libs[@]}" -lm -pthread -ldl -o program
 for bits in 8 10; do

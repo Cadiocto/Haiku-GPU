@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Адреса поверхностей VP9 и AV1 · выдача владельца
+
+NativeTileDesktop подключает подготовку VP9/AV1 к NativeVcsBacking, NativeVcsPark и VcsOwner. Добавлены PIPE_BUF_ADDR_STATE HCP/AVP, ссылки, PAT, MOCS3 и проверка существующих отображений VT-d при смене трёх корней PPGTT.
+
+Проверено на хосте. Передача команды LOAD выключена, STOP и MOCS3 проверены моделью. Публичная маска осталась прежней. В [№133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) этих изменений ещё нет. База [2ca3f9ad](https://github.com/Cadiocto/Haiku-GPU/commit/2ca3f9ad7d928b396de0d3c85108206e8783c491).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Отдельная компиляция владельцев и полный контрольный ввод Iris
 
 В integration/build-desktop.sh подготовлена дополнительная проверка в одноразовой копии SDK. Через KernelMergeObject проверяются приватная таблица media_file/v1, оба потребителя, NativeMediaDesktop и NativeRcsIrisSession. Это отдельный перемещаемый объект без правила установки. Live сохраняет v7.

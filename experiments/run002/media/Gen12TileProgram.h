@@ -9,6 +9,9 @@ namespace n150_tiles {
 struct Gen12TilePackets {
 	Gen12TilePicture state;
 	Gen12TileBatch tiles;
+	// Preserve potential future references as well as today's active
+	// roles. IDs are opaque and can never be used as slot indices.
+	uint32_t keep[8];
 	uint32_t mode[9],surface[9][5],indirect[29];
 	unsigned modeWords,surfaces,indirectWords;
 	unsigned pitch,uvRows,surfaceBytes,packed,mapped;
@@ -238,6 +241,7 @@ private:
 			if (f.frame_type==1) for (auto k:av.ref_frame_idx)
 				if (k>=8 || !reference(t,av.ref_frame_map[k])) return false;
 			if (!p.avp(av)) return false;
+			memcpy(packets.keep,av.ref_frame_map,sizeof(packets.keep));
 			current={!f.frame_type,!f.frame_type,bool(f.show_frame)};
 			hint=av.order_hint;
 			const unsigned k=av.primary_ref_frame;
@@ -253,6 +257,7 @@ private:
 			}
 			if (!p.hcp(vp,last) || !probs->begin(t,vp,packets.tiles)) return false;
 			current={!f.frame_type,bool(f.intra_only),bool(f.show_frame)};
+			memcpy(packets.keep,vp.reference_frames,sizeof(packets.keep));
 		}
 		packets.layout(width,height,bool(cdf),ten,bytes);
 		return true;

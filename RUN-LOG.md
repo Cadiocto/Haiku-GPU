@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Адреса поверхностей VP9 и AV1 · выдача владельца
+
+На объединённых исходниках повторены оба режима tests/run002-tile-program/check.sh. Указаны N150_TILE_OWNER_REFERENCE из закреплённого Intel media-driver, N150_INTEL_TILES и N150_MESA_TABLES. Исправлена проверка полей без сравнения padding. Пройдены freestanding, ASan и UBSan.
+
+Проверено на хосте. Передача команды LOAD выключена, STOP и MOCS3 проверены моделью. Публичная маска осталась прежней. В [№133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) этих изменений ещё нет. База [2ca3f9ad](https://github.com/Cadiocto/Haiku-GPU/commit/2ca3f9ad7d928b396de0d3c85108206e8783c491).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Отдельная компиляция владельцев и полный контрольный ввод Iris
 
 N150_PRIVATE_CHECK=1 N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py ../os. Сначала в сокращённом экспорте теста отсутствовала регистрация родительского Jamfile. Экспорт расширен до той же строки SubInclude, что в сборке. Повторно пройдены обе штатные раскладки и сборка Linux REL с раздельной проверкой символов. bash -n прошёл.
