@@ -16,6 +16,8 @@ static int n150_shim_exec(int fd,unsigned long req,void *arg) {
  for(unsigned i=0;i<a->num_cliprects;i++) fprintf(stderr,"XFENCE %u %u\n",f[i].handle,f[i].flags);
  static unsigned batch;
  const bool draw=getenv("N150_CAPTURE_DRAW")!=NULL;
+ const bool repeat=getenv("N150_REPEAT_DISPATCH")!=NULL;
+ if(repeat && (!draw || batch>=5))abort();
  if(batch>=(draw?16:2) || (draw && getenv("N150_CAPTURE_INPUTS")))abort();
  for(unsigned i=0;i<a->buffer_count;i++) {
    struct shim_bo *bo=drm_shim_bo_lookup(sf,objs[i].handle);
@@ -38,17 +40,18 @@ static int n150_shim_exec(int fd,unsigned long req,void *arg) {
          fprintf(stderr,"XPIPE %u %u %#llx %#x %#x %#x\n",4*j,(q[j+1]>>14)&3,
           (unsigned long long)q[j+3]<<32 | q[j+2],q[j+1],q[j+4],q[j+5]);
    }
-   /* Only the two surfaceless control runs retain full initial
+   /* Only the compute controls and repeat probe retain full initial
     * contents. This reads the synthetic shim's own memory file before
     * the no-op returns. It never follows GEM or application pointers. */
    const bool full=getenv("N150_CAPTURE_INPUTS")!=NULL;
    const bool immutable=!draw && batch==1 && i && !(objs[i].flags & EXEC_OBJECT_WRITE) &&
       (bo->size==65536 || bo->size==524288 || bo->size==2097152);
-   if(full || immutable) {
-     if(full && (a->buffer_count!=(batch?9:4) || !bo->size ||
+   if(full || immutable || repeat) {
+     if((full || repeat) && (a->buffer_count!=(batch?9:4) || !bo->size ||
          bo->size%4096 || bo->size>2097152))abort();
      char name[32];
-     if(immutable)snprintf(name,sizeof(name),"state/%u",i);
+     if(repeat)snprintf(name,sizeof(name),"repeat/%u%u",batch,i);
+     else if(immutable)snprintf(name,sizeof(name),"state/%u",i);
      else snprintf(name,sizeof(name),"state/%u%u",batch,i);
      FILE *state=fopen(name,"wbx");
      if(!state)abort();

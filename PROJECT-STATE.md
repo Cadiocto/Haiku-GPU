@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Mesa XML и проверка 40 объектов повторной отправки
+
+Для двух форм 3DPRIMITIVE проверяются бит 11 и размер из Gen12 XML. Сопоставляются повторный и независимый программный объект, VA, последовательности fence, изменения содержимого и пять снимков.
+
+Исправление CPU №16. В research/tl18-iris изменены layout.py, capture.sh, client-capture.sh, snapshot.c. Добавлены test-primitive.py и repeat-inputs.py. Применяется только к эталонной задаче без устройства. База [9572f402](https://github.com/Cadiocto/Haiku-GPU/commit/9572f4027025952e8cc17cc3967574c20459a4d9).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Direct 1080p60 и серия коротких команд Iris №16
 
 В tests/run002-tl18-desktop добавлены 60 Гц и размер GOP в direct-player, direct-plugin, soak-window и timeline. В tests/run002-iris и research/tl18-iris/RepeatTrace.h закреплены пять запросов одного контекста Mesa.

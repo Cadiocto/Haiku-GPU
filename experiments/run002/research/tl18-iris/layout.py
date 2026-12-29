@@ -21,6 +21,14 @@ def schema(directory):
                 if lo != 0:
                     raise ValueError(item.get('name'))
                 size_mask = bits
+            elif (item.get('name') in ('3DPRIMITIVE', '3DPRIMITIVE_EXTENDED')
+                  and field.get('name') == 'Extended Parameters Present'):
+                # Both opcodes occupy the same upper half of DW0 (Gen12).
+                extended = int(item.get('name') == '3DPRIMITIVE_EXTENDED')
+                if lo != 11 or hi != lo or int(field.get('default', '0'), 0) != extended:
+                    raise ValueError('primitive selector disagrees with XML')
+                mask |= bits
+                value |= extended << lo
             elif lo >= 16 and field.get('default') is not None:
                 mask |= bits
                 value |= int(field.get('default'), 0) << lo
@@ -40,6 +48,8 @@ def walk(data, rules):
             raise ValueError(f'undecodable at {pos} DW0={header:#x}, {[r[-1] for r in choices]}')
         _, _, lm, bias, fixed, name = choices[0]
         n = (header & lm) + bias if lm else fixed
+        if name in ('3DPRIMITIVE', '3DPRIMITIVE_EXTENDED') and n != fixed:
+            raise ValueError('primitive length disagrees with selector')
         if n < max(1, fixed) or pos + n*4 > len(data):
             raise ValueError(f'bad length {pos} {name} words={n}')
         if name == 'MI_BATCH_BUFFER_END':

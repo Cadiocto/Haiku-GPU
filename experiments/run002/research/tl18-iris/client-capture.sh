@@ -37,16 +37,20 @@ client_run() {
     if [[ $id == 1 ]]; then
         for input in seed0/*; do cmp "$input" "state/$(basename "$input")"; done
     else
-        N150_IRIS_FULL_INPUTS=1 N150_IRIS_CPU_DIR="$PWD" bash "$here/../../../../tests/run002-iris/check-file.sh" \
+        N150_IRIS_REPEAT_INPUTS=1 N150_IRIS_FULL_INPUTS=1 N150_IRIS_CPU_DIR="$PWD" bash "$here/../../../../tests/run002-iris/check-file.sh" \
             >"$out/client-context.txt"
+        grep -F '40 complete shim inputs, GPU=NOT_RUN' "$out/client-context.txt"
         grep -Fx 'PASS CPU Iris 26 full object inputs through file ioctls, seeds 0 and 65536, GPU=NOT_RUN' \
             "$out/client-context.txt"
     fi
     rm -f batch0 batch1 state/[0-9]*
 }
+python3 -B "$here/test-primitive.py" mesa/src/intel/genxml
+mkdir repeat
+client_run repeat 1 N150_CAPTURE_DRAW=1 N150_REPEAT_DISPATCH=1
+python3 -B "$here/repeat-inputs.py" repeat "$out/client-repeat-1.txt" | tee "$out/repeat-inputs.txt"
 client_run compute 1 N150_CAPTURE_INPUTS=1
 client_run compute 17 N150_CAPTURE_INPUTS=1 N150_SECOND_CONTEXT=1
-client_run repeat 1 N150_CAPTURE_DRAW=1 N150_REPEAT_DISPATCH=1
 client_run draw 1 N150_CAPTURE_DRAW=1
 client_run draw 17 N150_CAPTURE_DRAW=1 N150_SECOND_CONTEXT=1
 cmp "$out/draw-layout-1.txt" "$out/draw-layout-17.txt"

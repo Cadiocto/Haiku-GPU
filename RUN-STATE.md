@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Mesa XML и проверка 40 объектов повторной отправки
+
+Сверить новые DRAW_SOURCE, IRIS_REPEAT_INPUTS и client-context в отдельной задаче Iris, затем сопоставить с исполнителем RCS. Снимки объектов не публикуются.
+
+Исправление CPU №16. В research/tl18-iris изменены layout.py, capture.sh, client-capture.sh, snapshot.c. Добавлены test-primitive.py и repeat-inputs.py. Применяется только к эталонной задаче без устройства. База [9572f402](https://github.com/Cadiocto/Haiku-GPU/commit/9572f4027025952e8cc17cc3967574c20459a4d9).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Direct 1080p60 и серия коротких команд Iris №16
 
 Повторить фиксацию с реальными 40 объектами и разделить XML по биту расширения. Сократить хвост задержки передачи видео, пока 60 fps не достигнуты.

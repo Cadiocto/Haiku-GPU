@@ -9,9 +9,10 @@ cd "$1"
 test ! -e /dev/dri && test ! -L /dev/dri || exit 77
 test ! -e batch0 && test ! -e batch1 && test ! -e reference
 test ! -e seed0 && test ! -L seed0
+test ! -e repeat && test ! -L repeat
 umask 077
 mkdir state
-trap 'rm -f client-source client-source.cpp client-control triangle[0-9]* reference batch0 batch1 state/[0-9]* seed0/[0-9]*; rmdir state; if [[ -d seed0 ]]; then rmdir seed0; fi' EXIT
+trap 'rm -f client-source client-source.cpp client-control triangle[0-9]* reference batch0 batch1 state/[0-9]* seed0/[0-9]*; rmdir state; if [[ -d repeat ]]; then rm -f repeat/[0-9]*; rmdir repeat; fi; if [[ -d seed0 ]]; then rmdir seed0; fi' EXIT
 base=(env -i PATH=/usr/bin:/bin MESA_SHADER_CACHE_DISABLE=true mesa_glthread=false)
 lib="$PWD/host-mesa/lib"
 shim="$PWD/build/src/intel/tools/libintel_noop_drm_shim.so"
