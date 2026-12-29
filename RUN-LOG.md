@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Две отправки на закреплённой версии Iris
+
+База 7e16600807eb10f04eda17e019f727582fadd9ef. [Контроль Iris №5](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52496345764) на 2dc031621cb92d90feccc1f6b219fed544120ada прошёл. Попытка 1, архив 18133873981 SHA-256 5560c066c6ccd9a9e5e011953913b6cc4202d509d12c6cbcd548c270f7fc4200 получен и сверен, включая SHA256SUMS и source.txt. Контрольные копии в experiments/run002/evidence/TL18-IRIS25. Локально check.py прошёл на полученной паре. Дополнительный layout.py загружает 155 описаний Gen12 из сверенного дерева genxml. Проверены контрольная пара PIPE_CONTROL и END и шесть ошибочных вариантов.
+
+[№130](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52496105059) для [368bd93f](https://github.com/Cadiocto/Haiku-GPU/commit/368bd93f238e68f0356a95deafb8c748361b4ee7), дерево d2c2d6f8cfb876ed8291d421b859ba1df4e7428b, [desktop session], идёт. Отличать SHA проверяемого образа от последующих коммитов. Повторный запуск не нужен. RC2 и аппаратная точка BCS0 №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Повторное измерение p95 и времени потока
 
 База 2dc031621cb92d90feccc1f6b219fed544120ada. Linux x86_64, taskset -c 3,4,5 bash tests/run002-desktop-load/bench.sh с источниками RenkuOS и базовым FrameClient из 7c224d2b, выход 0. Повторный compare.py совпадает побайтно с обеими сериями. SHA-256 with-thread-time.json 8b0935885c6f6009607bad56566b7e093284da1adb3a404ad758768cc833278e.

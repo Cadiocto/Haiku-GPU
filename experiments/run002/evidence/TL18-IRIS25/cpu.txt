@@ -1,0 +1,2 @@
+XGL llvmpipe (LLVM 20.1.2, 256 bits) | OpenGL ES 3.2 Mesa 25.2.8-0ubuntu0.24.04.5 | swrast
+XOR 1535 0x5ff -> 0x9e377c46, 3071 other words unchanged. CPU PASS

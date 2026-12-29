@@ -24,6 +24,12 @@ static int n150_shim_exec(int fd,unsigned long req,void *arg) {
      a->batch_len<=16384 && a->batch_len%4==0) {
      uint32_t q[4096];
      if(pread(shim_device.mem_fd,q,a->batch_len,bo->mem_addr)!=(ssize_t)a->batch_len)abort();
+     /* Two small synthetic batches. Kept only in this test's
+      * private working directory for the independent XML walk. */
+     static unsigned batch;
+     if(batch>=2)abort();
+     FILE *data=fopen(batch++==0?"batch0":"batch1","wbx");
+     if(!data || fwrite(q,1,a->batch_len,data)!=a->batch_len || fclose(data))abort();
      for(unsigned j=0;j+6<=a->batch_len/4;j++)
        if((q[j]&~0x600u)==0x7a000004 && ((q[j+1]>>14)&3))
          fprintf(stderr,"XPIPE %u %u %#llx %#x %#x %#x\n",4*j,(q[j+1]>>14)&3,

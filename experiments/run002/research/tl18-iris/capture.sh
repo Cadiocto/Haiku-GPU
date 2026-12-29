@@ -7,6 +7,9 @@ here=$(cd "$(dirname "$0")" && pwd -P)
 out=$(realpath -e "$2")
 cd "$1"
 test ! -e /dev/dri && test ! -L /dev/dri || exit 77
+test ! -e batch0 && test ! -e batch1
+umask 077
+trap 'rm -f batch0 batch1' EXIT
 base=(env -i PATH=/usr/bin:/bin MESA_SHADER_CACHE_DISABLE=true mesa_glthread=false)
 # The CPU oracle runs on the distro's llvmpipe without the no-op device.
 timeout 35 "${base[@]}" VERIFY_SW=1 LIBGL_ALWAYS_SOFTWARE=true GALLIUM_DRIVER=llvmpipe \
@@ -26,3 +29,4 @@ timeout 35 "${base[@]}" LD_LIBRARY_PATH="$lib" LIBGL_DRIVERS_PATH="$lib/dri" \
 grep -E '^XGL .*ADL-N.*Mesa 25\.3\.6.*\| iris$' "$out/iris.txt"
 grep -Fx 'XSTOP metadata-only' "$out/iris.txt"
 python3 -B "$here/check.py" "$out/iris.txt"
+python3 -B "$here/layout.py" mesa/src/intel/genxml . "$out/iris.txt" | tee "$out/layout.txt"
