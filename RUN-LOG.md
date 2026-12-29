@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · передача интеграции и проверка замечаний VIDEO
+
+Тимлид сверил локальное дерево 11 с GitHub (629734e72c3766aabf5a9ed32f4692f00ce2f13a), сохранил черновики отдельно в RESCUE-13.zip, добавил тест точного статуса open. В Linux host обе конфигурации N150_TEST_LIVE_PORTS=1 N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh --desktop (также с N150_TEST_MEDIA=1) до и после qualification.patch дали rc=0. check-media-ffmpeg.sh сначала rc=1 из-за dav1d.pc, после локального подключения libdav1d.so.7 rc=0. Проверки run002-tile-program, run002-iris/check-file.sh и owner/test-owner.py дали rc=0. Команды и логи внутри. Все 19 файлов сверены по SHA-256, три патча прошли git apply --check --whitespace=error. Архив SHA-256 `10871cf64a347fc17babfb33cdce4b89a8c4f82f20657015db6a1c4ae38cbf37`. Драйвер и workflows не изменялись.
+
+[Передача 11 → 13 и восстановленные исходники](experiments/run002/research/tl18-coordination/RESUME-13-RU.md) · [База кода](https://github.com/Cadiocto/Haiku-GPU/commit/e4704d04a197cfb457d442badb32afa6140ef7ab)
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Пакетная прокрутка и перемещение, границы VIDEO
 
 Изменены app_server/N150FrameClient, три патча рабочего стола и проверки стадирования, N150WindowWorker, integration/NativeDirectWorker, тесты desktop-load и tl18-desktop. SANITIZE=address,undefined bash tests/run002-desktop-load/check.sh ../os --moves, bash tests/run002-tl18-desktop/check.sh ../os, bash tests/run002-verified-compositor/check.sh ../os --late, rc=0. Передача VIDEO 8/8.
