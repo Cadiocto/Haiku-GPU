@@ -13,6 +13,33 @@ struct RcsContextProfile {
 	bool graphics120,rcs0Primary,restoreWaQualified,auxInvalidateQualified,rpcsQualified;
 	uint32_t rpcs;
 };
+#ifdef N150_DESKTOP_IRIS
+class NativeRcsIrisVm;
+namespace rcs_file { struct Ticket; }
+// Cold image only. No engine submission or policy admission is implied.
+// An independent validator must admit the complete private command stream
+// and its indirect objects before the owner can bind the snapshot.
+class RcsIrisContext {
+public:
+	RcsIrisContext()=default;
+	RcsIrisContext(const RcsIrisContext&)=delete;
+	RcsIrisContext& operator=(const RcsIrisContext&)=delete;
+	bool stage(const RcsContextProfile&,GgttSpan,GgttSpan,
+		const DmaPage (&global)[kRcsGlobalPages],const NativeRcsIrisVm&,
+		const rcs_file::Ticket&);
+	bool intact(const NativeRcsIrisVm&,const rcs_file::Ticket&) const;
+	// Never compare the GPU-owned saved context after a load.
+	bool ringIntact(const NativeRcsIrisVm&,const rcs_file::Ticket&) const;
+private:
+	bool matches(const NativeRcsIrisVm&,const rcs_file::Ticket&) const;
+	const NativeRcsIrisVm* fVm=nullptr;
+	RcsContextProfile fProfile{};
+	GgttSpan fRing{},fContext{};
+	DmaPage fPages[kRcsGlobalPages]{};
+	uint64_t fRevision=0,fGeneration=0,fSequence=0,fCookie=0,fRoot=0,fBatch=0;
+	uint32_t fContextId=0,fVmId=0,fSlot=0,fBytes=0;
+};
+#endif
 // Fill one ring and one context from individually held pages. PPGTT and
 // global address vectors are cross-checked before any mutation. CPU-only;
 // a positive profile must come from the resident owner on this 46D4.

@@ -32,7 +32,7 @@ public:
 	using Ticket=rcs_file::Ticket;
 
 	bool snapshot(const Job& job,const RcsIrisPool& pool) {
-		if (fActive || !job.generation || !job.sequence || !job.context || !job.vm
+		if (fActive || fRevision==UINT64_MAX || !job.generation || !job.sequence || !job.context || !job.vm
 			|| job.slot>1 || job.start || !job.bytes || job.bytes%8 || !job.objects
 			|| !job.count || job.count>maxObjects
 			|| job.generation<=fClosed
@@ -42,6 +42,8 @@ public:
 			|| overlap(uintptr_t(job.objects),job.count*sizeof(Binding),uintptr_t(this),sizeof(*this))
 			|| !checkPool(pool)) return false;
 		fTables=pool.tables;
+		fInputs=pool.inputs;
+		fOutputs=pool.outputs;
 		fPat=pool.pat;
 		fInputBytes=fOutputBytes=0;
 		fDirs=fLeaves=0;
@@ -78,6 +80,7 @@ public:
 		fJob.objects=fCopies;
 		for (unsigned i=0;i<fJob.count;++i)
 			__builtin_memcpy(const_cast<void*>(fCopies[i].storage),fCpu[i],fCopies[i].bytes);
+		++fRevision;
 		fActive=true;
 		return materialize(false);
 	}
@@ -87,6 +90,23 @@ public:
 	uint64_t inputs() const { return fActive ? fInputBytes:0; }
 	uint64_t outputs() const { return fActive ? fOutputBytes:0; }
 	bool intact() const { return fActive && materialize(true); }
+	uint64_t revision() const { return fActive ? fRevision:0; }
+	// The cold context and GGTT ring must not alias any part of the
+	// leased spans, including unused capacity, file data or metadata.
+	bool separateGlobal(const DmaPage& page) const {
+		const uintptr_t cpu=uintptr_t(page.cpu);
+		if (!fActive || !cpu || (cpu&4095) || cpu>UINTPTR_MAX-kGpuPage
+			|| !validDmaPage(page.dma)
+			|| overlap(cpu,kGpuPage,uintptr_t(this),sizeof(*this))) return false;
+		const FrameSpan spans[]{fTables,fInputs,fOutputs};
+		for (const auto& s:spans) {
+			if (overlap(cpu,kGpuPage,uintptr_t(s.cpu),s.device.bytes)
+				|| overlap(page.dma,kGpuPage,s.device.start,s.device.bytes)) return false;
+		}
+		for (unsigned i=0;i<fJob.count;++i)
+			if (overlap(cpu,kGpuPage,uintptr_t(fCpu[i]),fCopies[i].bytes)) return false;
+		return true;
+	}
 
 	// Strict lookups for the owner's command validator. Operand contents
 	// are available before publication only, always from one private BO.
@@ -139,7 +159,7 @@ public:
 		fClosed=t.generation;
 		fDone={};
 		fJob={};
-		fTables={};
+		fTables=fInputs=fOutputs={};
 		for (auto& ptr:fCpu) ptr=nullptr;
 		for (auto& o:fCopies) o={};
 		for (auto& dma:fDma) dma=0;
@@ -246,7 +266,8 @@ private:
 	}
 	Job fJob{};
 	Ticket fTicket{},fDone{};
-	FrameSpan fTables{};
+	FrameSpan fTables{},fInputs{},fOutputs{};
+	uint64_t fRevision=0;
 	Binding fCopies[maxObjects]{};
 	// File-owned mutable kernel staging. The public Binding view
 	// restricts writes by the provider to the explicit copyback above.

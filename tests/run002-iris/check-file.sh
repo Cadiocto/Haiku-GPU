@@ -21,6 +21,8 @@ fi
 "$w/file"
 "${cxx[@]}" "$t/vm.cpp" -o "$w/vm"
 "$w/vm"
+"${cxx[@]}" -DN150_DESKTOP_IRIS -Wframe-larger-than=4096 "$t/context.cpp" "$d/rcs/RcsContext.cpp" -o "$w/context"
+"$w/context"
 "${cxx[@]}" "$t/backing.cpp" "$d/kernel/NativeCache.cpp" -o "$w/backing"
 "$w/backing"
 "${cxx[0]}" -Itests/run002-vtd-native "${cxx[@]:1}" -DN150_DESKTOP_SESSION -DN150_DESKTOP_RCS \

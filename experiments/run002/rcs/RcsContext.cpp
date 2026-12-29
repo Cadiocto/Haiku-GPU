@@ -4,6 +4,9 @@
 // Render register groups and WA sequence: Linux v6.6 intel_lrc.c and
 // gen8_engine_cs.c, cross-checked with RcsContextImage.h at 9fc9d65 (MIT).
 #include "RcsContext.h"
+#ifdef N150_DESKTOP_IRIS
+#include "NativeRcsIrisVm.h"
+#endif
 namespace n150_copy {
 namespace {
 bool available(const DmaPage& p)
@@ -21,27 +24,51 @@ template<size_t N> uint32_t wordAt(const uint32_t(&src)[N],unsigned i)
 {
 	return i<N ? src[i] : 0;
 }
-// Only the one fixed PPGTT batch has a qualified packet image here.
-constexpr uint32_t kRingPacket[]{0x04000001,0x18800101,uint32_t(kRcsBase),0,0x04000000,0};
+// MI_BATCH_BUFFER_START uses a PPGTT virtual address. The root is a
+// separate DMA address and is never derived from the softpin address.
+struct RingPacket {
+	uint32_t words[6];
+	explicit RingPacket(uint64_t batch)
+		: words{0x04000001,0x18800101,uint32_t(batch),uint32_t(batch>>32),0x04000000,0} {}
+};
+bool globals(const DmaPage (&g)[kRcsGlobalPages])
+{
+	for (unsigned i=0;i<kRcsGlobalPages;++i) {
+		if (!available(g[i])) return false;
+		for (unsigned j=0;j<i;++j) if (collides(g[i],g[j])) return false;
+	}
+	return true;
+}
+bool fixedPages(const DmaPage (&g)[kRcsGlobalPages],const DmaPage (&vm)[kRcsVmPages])
+{
+	for (unsigned i=0;i<kRcsVmPages;++i) {
+		if (!available(vm[i])) return false;
+		for (unsigned j=0;j<i;++j) if (collides(vm[j],vm[i])) return false;
+		for (const auto& page:g) if (collides(page,vm[i])) return false;
+	}
+	return true;
+}
+bool ringImage(const DmaPage& ring,uint64_t batch)
+{
+	if (!available(ring) || !validDmaPage(batch)) return false;
+	const auto* words=reinterpret_cast<const volatile uint32_t*>(ring.cpu);
+	const RingPacket packet(batch);
+	for (unsigned j=0;j<kGpuPage/4;++j)
+		if (words[j]!=wordAt(packet.words,j)) return false;
+	return true;
+}
 bool contextImage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint64_t batchVa,
-	const DmaPage (&g)[kRcsGlobalPages],const DmaPage (&vm)[kRcsVmPages],bool verify)
+	const DmaPage (&g)[kRcsGlobalPages],uint64_t root,bool verify)
 {
 	if (p.device!=0x46d4 || p.subsystemVendor!=0x1e50 || p.subsystemDevice!=0x8039
 		|| p.revision || !p.graphics120 || !p.rcs0Primary || !p.restoreWaQualified
 		|| !p.auxInvalidateQualified || !p.rpcsQualified
 		|| !ggttSpan(ring) || !ggttSpan(ctx) || !ring.offset || !ctx.offset
 		|| ((ring.offset|ctx.offset)&4095) || overlaps(ring,ctx) || ring.bytes!=4096
-		|| ctx.bytes!=kRcsContextPages*4096 || batchVa!=kRcsBase) return false;
-	for (unsigned i=0;i<kRcsVmPages;++i) {
-		if (!available(vm[i])) return false;
-		for (unsigned j=0;j<i;++j) if (collides(vm[j],vm[i])) return false;
-	}
-	for (unsigned i=0;i<kRcsGlobalPages;++i) {
-		if (!available(g[i])) return false;
-		for (unsigned j=0;j<i;++j) if (collides(g[i],g[j])) return false;
-		for (const auto& page:vm) if (collides(page,g[i])) return false;
-	}
-	// MI_ARB_ON_OFF enables arbitration around the fixed PPGTT batch.
+		|| ctx.bytes!=kRcsContextPages*4096 || !validDmaPage(batchVa)
+		|| !validDmaPage(root) || !globals(g)) return false;
+	const RingPacket packet(batchVa);
+	// MI_ARB_ON_OFF enables arbitration around the private PPGTT batch.
 	// The final disable and NOOP leave a qword-aligned tail.
 	uint32_t regs[0xba]{};
 	constexpr uint32_t first[]{0x244,0x034,0x030,0x038,0x03c,0x168,0x140,0x110,
@@ -61,11 +88,11 @@ bool contextImage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint64_t
 	regGroup(regs,0x51,0x11081065,other);
 	regs[0xb9]=0x05000001;
 	regs[3]=0x00090009;
-	regs[7]=sizeof(kRingPacket);
+	regs[7]=sizeof(packet.words);
 	regs[9]=uint32_t(ring.offset);
 	regs[11]=1;
-	regs[0x31]=uint32_t(vm[0].dma>>32);
-	regs[0x33]=uint32_t(vm[0].dma);
+	regs[0x31]=uint32_t(root>>32);
+	regs[0x33]=uint32_t(root);
 	regs[0x43]=p.rpcs; // hardware owner, never guessed from 46D1
 	regs[0x61]=0x01000000;
 	const uint32_t context=uint32_t(ctx.offset), indirect=context+14*4096;
@@ -87,7 +114,7 @@ bool contextImage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint64_t
 		auto* data=reinterpret_cast<uint32_t*>(g[i].cpu);
 		for (unsigned j=0;j<kGpuPage/4;++j) {
 			uint32_t expected=0;
-			if (i==0) expected=wordAt(kRingPacket,j);
+			if (i==0) expected=wordAt(packet.words,j);
 			if (i==2) expected=wordAt(regs,j);
 			if (i==15) expected=j<512 ? wordAt(commands,j) : wordAt(predicate,j-512);
 			if (i==16 && !j) expected=0x05000000;
@@ -102,21 +129,79 @@ bool contextImage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint64_t
 bool buildRcsContext(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,uint64_t batchVa,
 	const DmaPage (&g)[kRcsGlobalPages],const DmaPage (&vm)[kRcsVmPages])
 {
-	return contextImage(p,ring,ctx,batchVa,g,vm,false);
+	return batchVa==kRcsBase && fixedPages(g,vm) && contextImage(p,ring,ctx,batchVa,g,vm[0].dma,false);
 }
 
 bool validateRcsRing(const DmaPage& ring)
 {
-	if (!available(ring)) return false;
-	const auto* words=reinterpret_cast<const volatile uint32_t*>(ring.cpu);
-	for (unsigned j=0;j<kGpuPage/4;++j)
-		if (words[j]!=wordAt(kRingPacket,j)) return false;
-	return true;
+	return ringImage(ring,kRcsBase);
 }
 
 bool validateRcsContext(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,
 	const DmaPage (&g)[kRcsGlobalPages],const DmaPage (&vm)[kRcsVmPages])
 {
-	return contextImage(p,ring,ctx,kRcsBase,g,vm,true);
+	return fixedPages(g,vm) && contextImage(p,ring,ctx,kRcsBase,g,vm[0].dma,true);
 }
+#ifdef N150_DESKTOP_IRIS
+bool RcsIrisContext::stage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,
+	const DmaPage (&g)[kRcsGlobalPages],const NativeRcsIrisVm& vm,
+	const rcs_file::Ticket& ticket)
+{
+	const auto* job=vm.image();
+	if (fVm || !job || !ticket.cookie || ticket.generation!=job->generation
+		|| ticket.sequence!=job->sequence || !job->objects || !job->count
+		|| !job->bytes || job->start || job->slot>1 || !vm.intact()) return false;
+	const auto& batch=job->objects[0];
+	if (batch.writable || !batch.storage || vm.input(batch.gpuVa,job->bytes)!=batch.storage)
+		return false;
+	for (const auto& page:g) {
+		if (!vm.separateGlobal(page)) return false;
+		const auto at=uintptr_t(page.cpu);
+		const auto aliases=[&](const void* origin,size_t n) {
+			const auto pos=uintptr_t(origin);
+			return pos<at ? n>at-pos : pos-at<kGpuPage;
+		};
+		if (aliases(this,sizeof(*this)) || aliases(g,sizeof(g)) || aliases(&p,sizeof(p))
+			|| aliases(&ticket,sizeof(ticket))) return false;
+	}
+	if (!contextImage(p,ring,ctx,batch.gpuVa,g,vm.root(),false)) return false;
+	fVm=&vm;
+	fRevision=vm.revision();
+	fGeneration=ticket.generation;
+	fSequence=ticket.sequence;
+	fCookie=ticket.cookie;
+	fContextId=job->context;
+	fVmId=job->vm;
+	fSlot=job->slot;
+	fBytes=job->bytes;
+	fRoot=vm.root();
+	fBatch=batch.gpuVa;
+	fProfile=p;
+	fRing=ring;
+	fContext=ctx;
+	for (unsigned i=0;i<kRcsGlobalPages;++i) fPages[i]=g[i];
+	return true;
+}
+
+bool RcsIrisContext::matches(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t) const
+{
+	const auto* job=vm.image();
+	return &vm==fVm && job && fRevision==vm.revision() && fGeneration==t.generation
+		&& fSequence==t.sequence && fCookie==t.cookie && job->generation==fGeneration
+		&& job->sequence==fSequence && job->context==fContextId && job->vm==fVmId
+		&& job->slot==fSlot && job->bytes==fBytes && job->objects && job->count
+		&& fBatch==job->objects[0].gpuVa && fRoot==vm.root();
+}
+
+bool RcsIrisContext::intact(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t) const
+{
+	return matches(vm,t) && vm.intact() && vm.input(fBatch,fBytes)
+		&& contextImage(fProfile,fRing,fContext,fBatch,fPages,fRoot,true);
+}
+
+bool RcsIrisContext::ringIntact(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t) const
+{
+	return matches(vm,t) && vm.pending(t) && ringImage(fPages[0],fBatch);
+}
+#endif
 }

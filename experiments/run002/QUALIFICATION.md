@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Корень PPGTT и адрес пакета для каждого контекста Iris
+
+Linux ASan/UBSan, tests/run002-iris/check-file.sh, tests/run002-rcs-owner/check.sh, фиксированный tests/run002_rcs_context.cpp, N150_CHECK_DESKTOP=1 live-inputs.py, код 0. Два неактивных контекста по адресам метаданных 39 бит, 18 наложений, 34 искажения, отмена и повторная подготовка. Данные в памяти синтетические. На фиксированной проверке 4096 повторных захватов.
+
+[№128](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059404) — [a7f3996d](https://github.com/Cadiocto/Haiku-GPU/commit/a7f3996d77d0843cc0007513d3c98d1bec5aec28), дерево 4744de8ecc0b5b3a2570eec45e58d377f2779acc. Профиль desktop session, нативные компоненты выполняются. [Программное окно №16](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059769) успешно. Установленная RC2 и физическая точка №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Полный набор заголовков для проверки EGL
 
 На Linux tests/run002-iris/check.sh с точными входами клиента (KHRONOS_HEADERS=mesa/include), 16 файлов Mesa и 4 libdrm, код 0. UAPI прошли проверки C и C++ в двух порядках подключения. Пройдены tests/run002-iris/sdk.sh с пятью случаями, check-headers.py, разбор YAML и bash -n.
