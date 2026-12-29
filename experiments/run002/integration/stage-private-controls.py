@@ -10,7 +10,7 @@ BASE = Path(__file__).resolve().parents[1]
 NAME = 'n150_private_controls'
 PARENT = Path('src/add-ons/kernel/generic')
 STAGE = 'n150_offscreen_review'
-PREFIX = '#define N150_DESKTOP_MEDIA_FILE 1\n'
+PREFIX = '#define N150_DESKTOP_MEDIA_FILE 1\n#define N150_DESKTOP_IRIS_PORT 1\n'
 UNITS = ('File', 'Service', 'Owners')
 JAM = f'''SubDir HAIKU_TOP src add-ons kernel generic {NAME} ;
 UsePrivateKernelHeaders ;
@@ -65,7 +65,7 @@ def stage(tree, manifest):
             raise ValueError('linked input ' + str(path))
         if path.suffix in ('.h', '.inc'):
             inputs[path.relative_to(source).as_posix()] = path.read_text()
-    for name in ('NativeRenderService.h', 'NativeRcsIrisSession.h', 'NativeRcsIrisPeer.h', 'NativeHcpStorage.h'):
+    for name in ('NativeRenderService.h', 'NativeRcsIrisSession.h', 'NativeRcsIrisPeer.h', 'NativeRcsIrisPort.h', 'NativeHcpStorage.h'):
         if inputs.get(name) != (BASE/'kernel'/name).read_text():
             raise ValueError('stale ' + name)
     for name, origin in zip(UNITS, ('NativeRenderDriver.cpp', 'NativeRenderService.cpp')):

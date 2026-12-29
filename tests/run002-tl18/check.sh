@@ -19,7 +19,7 @@ if [[ ${N150_TEST_ENGINES:-0} == 1 ]]; then
     cxx+=(-DN150_DESKTOP_RCS -DN150_DESKTOP_VCS -I"$base/media")
     case ${N150_TEST_IRIS:-0} in
         0) ;;
-        1) cxx+=(-DN150_DESKTOP_IRIS -DN150_TEST_IRIS_OWNER) ;;
+        1) cxx+=(-DN150_DESKTOP_IRIS -DN150_TEST_IRIS_OWNER -DN150_DESKTOP_IRIS_PORT) ;;
         empty) cxx+=(-DN150_DESKTOP_IRIS) ;;
         *) exit 2 ;;
     esac

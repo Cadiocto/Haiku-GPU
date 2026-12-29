@@ -2,6 +2,7 @@
 // Full ioctl path on the RAM platform. Only these test doubles create
 // GEM areas, advance time and deliver synthetic engine completions.
 #include "NativeRcsIrisSession.h"
+#include "NativeRcsIrisPort.h"
 #include "NativeRcsFile.h"
 team_id team_get_current_team_id() { return 19; }
 area_id vm_clone_area(team_id,const char*,void**,unsigned,unsigned,unsigned,area_id,bool)
@@ -13,6 +14,13 @@ status_t vm_delete_area(team_id,area_id,bool) { assert(false); return -1; }
 namespace {
 namespace ctl {
 NativeRcsIrisSession sessions[2];
+bool locked=false;
+unsigned unlockedWaits=0;
+struct DisplayGuard {
+	DisplayGuard() { assert(!locked); locked=true; }
+	~DisplayGuard() { assert(locked); locked=false; }
+};
+NativeRcsIrisPort<DisplayGuard> ports[2];
 NativeRcsIrisSession* active;
 const RcsFileProvider* api;
 NativeRcsFile* fd;
@@ -52,7 +60,7 @@ void openClient(uint32_t gen,RcsIrisProgram reference) {
 		{19200000,6,{0xfff,0xfff},true},reference,
 		[](void*,uint64_t e,uint32_t g){ return valid && attached && e==epoch && g==serial; },
 		[](void*,uint64_t e,const Ticket& t,RcsIrisLease& l) {
-			assert(!paused && e==epoch && t.generation==serial && t.cookie);
+			assert(locked && !paused && e==epoch && t.generation==serial && t.cookie);
 			if (deny) return false;
 			current=t;
 			l={&win::globals,win::gate,win::platform,win::quiet,win::screen,nullptr,0,profile,&owner};
@@ -69,7 +77,7 @@ void openClient(uint32_t gen,RcsIrisProgram reference) {
 			} else if (ok) ++ended; else ++rejected;
 			return true;
 		},[](void*,uint64_t e,const Ticket& t,NativeRcsIrisBacking& backing) {
-			assert(&backing==&owner && !paused && !win::held && !cleaning);
+			assert(locked && &backing==&owner && !paused && !win::held && !cleaning);
 			assert(e==epoch && t.generation==serial && t.cookie==current.cookie);
 			if (refuseScrub) return false;
 			return paused=cleaning=true;
@@ -83,7 +91,22 @@ void openClient(uint32_t gen,RcsIrisProgram reference) {
 	bad.hardware.contextIsolation=false;
 	assert(!active->open(bad,win::desktop));
 	assert(active->open(parent,win::desktop) && !active->open(parent,win::desktop));
-	api=active->provider();
+	auto& port=ports[gen-20];
+	assert(!port.bind(active->provider()) && !port.reserve(nullptr));
+	api=port.reserve([](unsigned us){
+		assert(paused && !locked && us && us<=50);
+		++unlockedWaits;
+		DisplayGuard available;
+		win::nowUs+=us;
+	});
+	assert(api && !api->ready(api->cookie,serial) && api->clockNs(api->cookie)==-1);
+	{
+		DisplayGuard guard;
+		assert(!api->allowClient(api->cookie,19,epoch,serial));
+		assert(!port.bind(api) && !port.bind(nullptr));
+		assert(port.bind(active->provider()) && !port.bind(active->provider()));
+		assert(api->allowClient(api->cookie,19,epoch,serial));
+	}
 	assert(hasIrisPoolOwner(api) && api->allowClient(api->cookie,19,epoch,serial));
 	assert(!api->allowClient(api->cookie,18,epoch,serial)
 		&& !api->allowClient(api->cookie,19,epoch+1,serial)
@@ -151,7 +174,9 @@ void issue(const Job& j,unsigned tag) {
 	assert(api->observe(api->cookie,wrong,0,done)==Event::Refused && !done.cookie);
 	assert(!api->releaseCompleted(api->cookie,current) && !win::desktop.close());
 	SyncWait wait{uintptr_t(&fence.id),win::nowUs*1000+12000,1,2,0,0,0};
+	const auto oldWaits=unlockedWaits;
 	assert(run(Wait,wait)==-ETIME && win::nowUs*1000==wait.until && paused);
+	assert(unlockedWaits==oldWaits+1 && !locked);
 	Transfer read{bos[j.slot?3:1].handle,0,0,j.slot?12288u:4u,uintptr_t(file[674])};
 	assert(run(Read,read)==B_BUSY);
 	if (tag==1) {

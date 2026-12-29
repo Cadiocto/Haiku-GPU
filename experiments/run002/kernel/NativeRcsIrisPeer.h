@@ -3,6 +3,7 @@
 #define RENKU_RUN002_NATIVE_RCS_IRIS_PEER_H
 #ifdef N150_DESKTOP_IRIS
 #include "NativePeerSession.h"
+#include "NativeRcsIrisPort.h"
 #include <new>
 
 namespace n150_copy {

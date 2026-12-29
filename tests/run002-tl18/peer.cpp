@@ -12,6 +12,8 @@
 #ifdef N150_TEST_IRIS_OWNER
 // Exercise allocation and isolated device discovery in a single test team.
 bool allowTestIris=false,allowTestVideo=false;
+static IrisPort registered;
+static const RcsFileProvider* discovery=nullptr;
 // This test never executes commands, and never reports an Iris context.
 void installIrisPoolFixture()
 {
@@ -35,7 +37,11 @@ void installIrisPoolFixture()
 		return allowTestIris && team==54 && epoch && epoch==sEpoch && serial;
 	};
 	assert(hasIrisPoolOwner(&table));
-	gN150RenderService.rcs=&table;
+	table.clockNs=[](void*) -> int64_t {return system_time()*1000;};
+	discovery=&table;
+	auto* api=reserveIris(registered);
+	assert(api && !reserveIris(registered) && hasIrisPoolOwner(api));
+	assert(!api->ready(api->cookie,1) && api==gN150RenderService.rcs);
 	gN150RenderService.allowVideoClient=[](int32_t team,uint64_t epoch,uint32_t serial) {
 		return allowTestVideo && (team==54 || team==55) && epoch && epoch==sEpoch && serial;
 	};
@@ -97,10 +103,13 @@ void testDesktopPeers()
 	testPeerFrames(1);
 	testPeerFrames(2);
 	puts("PASS two paused peers, REGIONS deferred, fresh BLT after resume, no sequence gap");
+#ifdef N150_TEST_IRIS_OWNER
+	forkIrisPeer();
+#endif
 	SessionGuard guard;
 	assert(live() && sOwner && sEpoch);
 #ifdef N150_TEST_IRIS_OWNER
-	forkIrisPeer();
+	assert(registered.bind(discovery));
 #endif
 	assert(!sOwner->pausePeer(sEpoch,0) && !sOwner->pausePeer(sEpoch+1,1));
 	for (unsigned i=1;i<=2;++i) {

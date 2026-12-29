@@ -119,6 +119,27 @@ struct SessionGuard {
 	SessionGuard() { mutex_lock(&sLock); }
 	~SessionGuard() { mutex_unlock(&sLock); }
 };
+#if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
+// Private compile-only profile. The publisher must pin both objects before
+// constructing an arena and cannot substitute an open file or a grant.
+// No public factory, device registration or self-issued credentials.
+using IrisPort=NativeRcsIrisPort<SessionGuard>;
+[[maybe_unused]] const RcsFileProvider* reserveIris(IrisPort& port)
+{
+	SessionGuard guard;
+	if (sOwner || sPhase!=Phase::Cold || sAttempted || gN150RenderService.rcs) return nullptr;
+	return gN150RenderService.rcs=port.reserve([](unsigned us){ snooze(us); });
+}
+[[maybe_unused]] bool attachIris(IrisPort& port,NativeRcsIrisPeer& peer,
+	const RcsIrisPeerPolicy& policy,const n150_rcs_grant& gate)
+{
+	SessionGuard guard;
+	return port.reserved(gN150RenderService.rcs) && !gKernelShutdown && sNext!=UINT32_MAX
+		&& sOwner && sEpoch && sEpoch==policy.epoch && !sQuarantined && !sFinished
+		&& sPhase==Phase::Online && policy.team!=sTeam && policy.serial==sNext+1
+		&& peer.connect(*sOwner,policy,gate) && port.bind(peer.provider());
+}
+#endif
 bool live()
 {
 	if (sQuarantined || sFinished || gKernelShutdown || sLastStatus!=B_OK
