@@ -143,6 +143,10 @@ def stage(tree, manifest, desktop=False):
         name = pending.pop()
         if name in entries:
             continue
+        # Only the isolated object test defines N150_DESKTOP_MEDIA_FILE.
+        # Do not pull its HCP headers into either Live interface.
+        if name=='RenderMediaFile.h':
+            continue
         if name in ('NativeRcsFile.h','NativePeerSession.h') and not desktop:
             continue
         if desktop and name in nested:

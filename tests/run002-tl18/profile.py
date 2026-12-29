@@ -96,6 +96,8 @@ with tempfile.TemporaryDirectory() as work:
         assert path.read_text().count('#define N150_DESKTOP_IRIS 1')==1
     for name in ['NativeRcsProvider.h','NativeRcsIrisVm.h','NativeRcsIrisBacking.h']:
         assert (mod/name).read_bytes()==(base/'kernel'/name).read_bytes()
+    assert not (mod/'RenderMediaFile.h').exists() and not (mod/'hevc').exists()
+    assert not any('#define N150_DESKTOP_MEDIA_FILE' in f.read_text() for f in mod.glob('*.cpp'))
     assert (mod/'Jamfile').read_text().count('NativeFrameArena.cpp')==1
     assert (panel/'NativeRenderService.h').read_bytes()==(mod/'NativeRenderService.h').read_bytes()
     run('bash',root/'tests/run002-tl17/joined-objects.sh',mod,'--desktop')

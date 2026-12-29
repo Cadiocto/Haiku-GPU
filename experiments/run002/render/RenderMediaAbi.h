@@ -17,6 +17,9 @@
 /* Exclusive private low-delay qualification bit. Never combine with
  * general codec bits or translate to full H.264 playback support. */
 #define RENKU_N150_CODEC_AVC_IP_ONLY UINT32_C(16)
+/* Private Main/Main10 IDR+P transport only. No general HEVC bit.
+ * Unmodified libva rejects this mask, including in renku-ip mode. */
+#define RENKU_N150_CODEC_HCP_IP_ONLY UINT32_C(32)
 struct renku_n150_media_caps {
 	uint32_t version,size,pci_identity,pci_subsystem;
 	uint32_t capabilities,codecs,revision,reserved;

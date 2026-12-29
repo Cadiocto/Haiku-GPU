@@ -7,9 +7,11 @@ void checkLowDelay(const renku_vld_part*,unsigned,const AvcLayout&,const uint32_
 
 namespace ip {
 namespace {
-NativeVcsPark desktop;
 NativeVtdImage vtd;
+#ifndef N150_DESKTOP_MEDIA_FILE
+NativeVcsPark desktop;
 MediaSession* session=nullptr;
+#endif
 uint64_t root0=0,previous=0;
 unsigned slot,source,targets,slices,submitted=0,retiredCount=0,refs=0;
 bool inter=false,weighted=false;
@@ -21,7 +23,11 @@ FILE* stream=nullptr;
 
 status_t issue(renku_vld_control& q)
 {
+#ifdef N150_DESKTOP_MEDIA_FILE
+	return transport::issue(q);
+#else
 	return MediaSession::control(session,&gN150RenderService,7,&q,sizeof(q));
+#endif
 }
 void expectSubmission()
 {
@@ -62,7 +68,11 @@ void start()
 	bootBytes=sizeof(n150_vcs_grant);
 	auto lease=cold();
 	lease.prediction=true;
+#ifdef N150_DESKTOP_MEDIA_FILE
+	transport::start(lease,RENKU_AVC_HIGH_IDR|RENKU_AVC_HIGH_IP,1920,1088);
+#else
 	assert(desktop.start(storage,lease)==B_OK && references==1);
+#endif
 	stream=fopen("ip.nv12","rb");
 	assert(stream);
 }
@@ -264,20 +274,34 @@ void wait(renku_vld_control& q)
 	++retiredCount;
 }
 }
+#ifdef N150_DESKTOP_MEDIA_FILE
+void query(renku_n150_media_caps& caps)
+{
+	if (!transport::fd) start();
+	assert(transport::hooks->control(transport::fd,RENKU_N150_MEDIA_QUERY,&caps,sizeof(caps))==B_OK);
+	assert(caps.codecs==RENKU_N150_CODEC_AVC_IP_ONLY && !references && !transport::claims);
+}
+#endif
 void control(renku_vld_control& q)
 {
 	auto& x=q.in;
 	const auto op=x.op;
 	if (op==RENKU_VLD_LIMITS) {
+#ifndef N150_DESKTOP_MEDIA_FILE
 		start();
+#endif
 		assert(issue(q)==B_OK && q.out.profiles==(RENKU_AVC_HIGH_IDR|RENKU_AVC_HIGH_IP));
 	} else if (op==RENKU_VLD_WAIT) wait(q);
 	else if (op==RENKU_VLD_UNBIND) {
 		assert(issue(q)==B_OK && storage.releasable());
+#ifdef N150_DESKTOP_MEDIA_FILE
+		transport::finish(submitted);
+#else
 		assert(MediaSession::release(session)==B_OK && !session);
 		assert(desktop.stop()==B_OK && !references);
 		VcsParkReturn proof{};
 		assert(desktop.receipt(proof) && proof.valid(epoch) && proof.start==model.g.base);
+#endif
 		assert(!gates::vcs::grant.ticket.serial && !memcmp(table,baseline,sizeof(baseline)));
 		finishGate(false);
 		assert(gN150VideoEngine.info.ops(B_MODULE_UNINIT)==B_OK);

@@ -39,6 +39,9 @@ static renku_va_transport fixture{};
 static bool diagnosticOnly=true;
 
 namespace ip { void control(renku_vld_control&); }
+#ifdef N150_DESKTOP_MEDIA_FILE
+namespace ip { void query(renku_n150_media_caps&); }
+#endif
 using namespace n150_media;
 #ifdef N150_INTEL_MFX
 #include "run002_avc_intel.inc"
@@ -110,6 +113,10 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 	if (op==RENKU_N150_MEDIA_QUERY) {
 		auto* caps=va_arg(ap,renku_n150_media_caps*);
 		assert(va_arg(ap,size_t)==sizeof(*caps));
+#ifdef N150_DESKTOP_MEDIA_FILE
+		if (!diagnosticOnly) ip::query(*caps);
+		else
+#endif
 		*caps=fixture.caps;
 	} else {
 		assert(op==RENKU_N150_MEDIA_VLD);

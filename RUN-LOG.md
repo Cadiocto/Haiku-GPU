@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Личный видеоканал AVC IP и HEVC HCP
+
+Выполнены tests/run002-media-file/check.sh с reference/host и media11/vdbox для FFmpeg 7.1.6 и --private-ffmpeg6 для 6.1.5, ASan/UBSan. Пройдены run002-vcs-owner/check.sh, run002-tl18/check.sh с N150_TEST_ENGINES=1 N150_TEST_IRIS=1. Первый N150_CHECK_DESKTOP=1 tests/run002-tl17/live-inputs.py отказал с bad include media/gmmlib/LinearSurface.h. Отделены приватные заголовки от штатного профиля, повтор прошёл вместе с новой регрессией.
+
+Штатный render_service/v7 без регистрации, active_codecs=0. Вариант N150_DESKTOP_MEDIA_FILE имеет отдельный внутренний интерфейс media_file/v1. В [№133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) этих изменений ещё нет. База [0ac3e1c1](https://github.com/Cadiocto/Haiku-GPU/commit/0ac3e1c1a7e4b14817f7973984f635b3bdf32ae1).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Mesa Core · два полных набора входов
 
 Изменены capture.sh, snapshot.c и README-RU.md. Пройден bash -n и локальные тесты ввода в предыдущем коммите. Данные генерирует только no-op в отдельном каталоге с umask 077. Архив содержит отчёты.

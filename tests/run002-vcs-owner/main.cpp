@@ -289,14 +289,29 @@ const void* get_boot_item(const char* item,size_t* bytes)
 }
 n150_render_service_info gN150RenderService{{RENKU_N150_RENDER_SERVICE,0,nullptr},nullptr,query,
 	nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr};
+#ifdef N150_DESKTOP_MEDIA_FILE
+#include "../run002-media-file/transport.inc"
+#endif
 status_t user_memcpy(void* p,const void* q,size_t n)
 {
+#ifdef N150_DESKTOP_MEDIA_FILE
+	assert(!transport::locked);
+	if (p==transport::denyCopy) return B_BAD_DATA;
+	if (q==transport::revokeOnCopy) transport::granted=false;
+#endif
 	assert(!closeCase);
 	memcpy(p,q,n);
 	return B_OK;
 }
 status_t get_module(const char* name,module_info** out)
 {
+#ifdef N150_DESKTOP_MEDIA_FILE
+	if (!strcmp(name,RENKU_N150_RENDER_SERVICE)) {
+		*out=&gN150RenderService.info;
+		++transport::services;
+		return B_OK;
+	}
+#endif
 	assert(!strcmp(name,RENKU_N150_VCS_IDR));
 	*out=&gN150VideoEngine.info;
 	++references;
@@ -304,6 +319,13 @@ status_t get_module(const char* name,module_info** out)
 }
 status_t put_module(const char* name)
 {
+#ifdef N150_DESKTOP_MEDIA_FILE
+	if (!strcmp(name,RENKU_N150_RENDER_SERVICE)) {
+		assert(transport::services);
+		--transport::services;
+		return B_OK;
+	}
+#endif
 	assert(references && !strcmp(name,RENKU_N150_VCS_IDR));
 	--references;
 	return B_OK;
@@ -357,7 +379,10 @@ int32_t get_memory_map(const void* ptr,size_t bytes,physical_entry* out,int32_t 
 #ifdef N150_VCS_PEER_TEST
 #include "peer.inc"
 #endif
-#ifdef N150_VCS_HCP_TEST
+#if defined(N150_DESKTOP_MEDIA_FILE) && defined(N150_VCS_HCP_TEST)
+#include "../run002-media-file/capture.inc"
+int runVcsOwnerTests(int argc,char** argv)
+#elif defined(N150_VCS_HCP_TEST)
 #include "hcp.inc"
 int runVcsOwnerTests(int argc,char** argv)
 #elif defined(N150_VCS_IP_TEST)

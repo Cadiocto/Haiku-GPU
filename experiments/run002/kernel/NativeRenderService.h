@@ -7,7 +7,16 @@
 #ifdef N150_DESKTOP_SESSION
 #include "RenderFrameAbi.h"
 namespace n150_copy { struct RcsFileProvider; }
+#ifdef N150_DESKTOP_MEDIA_FILE
+#ifndef N150_DESKTOP_VCS
+#error "The private file transport requires the desktop VCS owner"
+#endif
+namespace n150_media { struct MediaFileProvider; }
+// An experimental table must never be consumed as the shorter v7.
+#define RENKU_N150_RENDER_SERVICE "generic/n150_offscreen_review/render_service/media_file/v1"
+#else
 #define RENKU_N150_RENDER_SERVICE "generic/n150_offscreen_review/render_service/v7"
+#endif
 #else
 #define RENKU_N150_RENDER_SERVICE "generic/n150_offscreen_review/render_service/v3"
 #endif
@@ -36,6 +45,10 @@ struct n150_render_service_info {
 	// final teardown. Runs under the display lock without entering VCS.
 	// Authorization is separate from the active video engine generation.
 	bool (*allowVideoClient)(int32_t team,uint64_t epoch,uint32_t serial)=nullptr;
+#ifdef N150_DESKTOP_MEDIA_FILE
+	// Optional, immutable, kernel-only. No owner is installed by default.
+	const n150_media::MediaFileProvider* media=nullptr;
+#endif
 #endif
 };
 extern n150_render_service_info gN150RenderService;

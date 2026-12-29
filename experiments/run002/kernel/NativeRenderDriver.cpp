@@ -267,9 +267,8 @@ status_t openRender(const char*,uint32 flags,void** out)
 }
 
 // Discovery must not start an engine, allocate DMA, or consume a client id.
-// v2 exposes BCS only. No VCS owner has proved device identity, media VM
-// mappings or retirement. A valid discovery reply therefore has no features,
-// even when the independent copy backend is READY.
+// READY only describes the copy backend. A nonzero reply requires a
+// separate qualified video owner, for this exact delegated file and epoch.
 status_t mediaQuery(Session& session,void* user,size_t size)
 {
 	if(session.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
@@ -287,9 +286,14 @@ status_t mediaQuery(Session& session,void* user,size_t size)
 #ifdef N150_DESKTOP_SESSION
 	if (session.delegated) {
 		// Discovery cannot promote BCS readiness into a codec capability.
-		result=session.closed ? B_FILE_ERROR :
-			session.service->clientAccess && session.service->clientAccess(session.ownerSerial,true)
-				? user_memcpy(user,&reply,sizeof(reply)):B_NOT_ALLOWED;
+		const auto epoch=!session.closed && session.service->clientAccess
+			? session.service->clientAccess(session.ownerSerial,true):0;
+		result=session.closed ? status_t(B_FILE_ERROR):epoch ? B_OK:B_NOT_ALLOWED;
+#ifdef N150_DESKTOP_MEDIA_FILE
+		if (result==B_OK) result=n150_media::MediaSession::discover(session.media,
+			session.service,session.ownerSerial,epoch,reply);
+#endif
+		if (result==B_OK) result=user_memcpy(user,&reply,sizeof(reply));
 		mutex_unlock(&session.lock);
 		return result;
 	}
