@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · app_server · перекрытия и стоимость небольших изменений
+
+См. tests/run002-desktop-load/DRAWING-RU.md и DRAWING-RESULTS-RU.md. Повторены check-drawing.sh с ASan/UBSan, скалярная версия, run002-tl18-desktop/check.sh и check-regions.sh на настоящем BRegion. Прошли 64 смешанных запроса, 14 отказов, 90/270 градусов и запасная _CopyRect.
+
+Сравнение с 1e28e952 на Linux, два порядка AB/BA и два ядра виртуального хоста. [№133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) собирается на прежнем коде. Перенос результатов на частоту панели пока невозможен. База [544794e7](https://github.com/Cadiocto/Haiku-GPU/commit/544794e76b64f7750a8d5cf91deeed359fc5e4cf).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Личный видеоканал AVC IP и HEVC HCP
 
 Выполнены tests/run002-media-file/check.sh с reference/host и media11/vdbox для FFmpeg 7.1.6 и --private-ffmpeg6 для 6.1.5, ASan/UBSan. Пройдены run002-vcs-owner/check.sh, run002-tl18/check.sh с N150_TEST_ENGINES=1 N150_TEST_IRIS=1. Первый N150_CHECK_DESKTOP=1 tests/run002-tl17/live-inputs.py отказал с bad include media/gmmlib/LinearSurface.h. Отделены приватные заголовки от штатного профиля, повтор прошёл вместе с новой регрессией.

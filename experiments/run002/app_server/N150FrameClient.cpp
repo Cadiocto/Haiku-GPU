@@ -176,22 +176,22 @@ void copyBand(Surface logical,uint8_t* in,uint8_t* out,const n150_frame_rect* re
 	}
 }
 
-// COPY bands have zero guard bytes in every full scanline outside
-// the band. Compare them against an immutable zero reference instead
-// of reloading a second full scratch image after a long repeat run.
-// Every returned byte participates, including the final padding byte.
-bool verifyBand(const uint8_t* in,const uint8_t* out,const n150_frame_command& command)
+// A zero gap still needs a byte-for-byte comparison, including the final
+// padding byte. Use an immutable reference to avoid loading a second image.
+bool zeroGuard(const uint8_t* pointer,size_t length)
 {
 	static constexpr uint8_t zeroes[16384]={};
-	const auto guards=[](const uint8_t* pointer,size_t length) {
-		while (length) {
-			const size_t bytes=std::min(length,sizeof(zeroes));
-			if (memcmp(pointer,zeroes,bytes)) return false;
-			pointer+=bytes;
-			length-=bytes;
-		}
-		return true;
-	};
+	while (length) {
+		const size_t bytes=std::min(length,sizeof(zeroes));
+		if (memcmp(pointer,zeroes,bytes)) return false;
+		pointer+=bytes;
+		length-=bytes;
+	}
+	return true;
+}
+
+bool verifyBand(const uint8_t* in,const uint8_t* out,const n150_frame_command& command)
+{
 	// Only the horizontal envelope of the clips can contain data.
 	// Keep every interior hole in the comparison. Between adjacent
 	// envelopes one zero check covers both end and start margins.
@@ -204,16 +204,16 @@ bool verifyBand(const uint8_t* in,const uint8_t* out,const n150_frame_command& c
 	}
 	const size_t width=4*(right-left);
 	size_t at=size_t(first.y)*P+4*left;
-	if (!guards(out,at)) return false;
+	if (!zeroGuard(out,at)) return false;
 	for (unsigned row=0;row<first.h;++row) {
 		if (memcmp(in+at,out+at,width)) return false;
 		at+=width;
 		if (row+1<first.h) {
-			if (!guards(out+at,P-width)) return false;
+			if (!zeroGuard(out+at,P-width)) return false;
 			at+=P-width;
 		}
 	}
-	return guards(out+at,B-at);
+	return zeroGuard(out+at,B-at);
 }
 
 // A constant poison can equal a perfectly valid flat fill. Before EXEC
@@ -222,16 +222,20 @@ bool verifyBand(const uint8_t* in,const uint8_t* out,const n150_frame_command& c
 template<bool poison>
 bool readback(const uint8_t* in,uint8_t* out,const n150_frame_command& c,bool clean=false)
 {
+	size_t first=B,last=0;
 	if constexpr (!poison) {
-		// If every COPY writes back to its own coordinates, the expected
-		// result including every gap is exactly the entire input snapshot.
-		// One comparison replaces up to two per row of every rectangle.
+		// In-place copies and fills leave every gap zero. Only shifted
+		// sources can extend outside the destination mask. Compare the
+		// entire envelope of those sources against the snapshot.
 		bool identity=true;
 		for (unsigned i=0;i<c.count;++i) {
 			const auto& r=c.rect[i];
-			if (r.op!=N150_FRAME_COPY || r.fromX!=r.x || r.fromY!=r.y) {
+			if (r.op==N150_FRAME_FILL) identity=false;
+			else if (r.fromX!=r.x || r.fromY!=r.y) {
 				identity=false;
-				break;
+				const size_t at=r.fromY*P+4*r.fromX;
+				first=std::min(first,at);
+				last=std::max(last,at+(r.h-1)*P+4*r.w);
 			}
 		}
 		if (identity) return !memcmp(in,out,B);
@@ -249,7 +253,21 @@ bool readback(const uint8_t* in,uint8_t* out,const n150_frame_command& c,bool cl
 		return true;
 	};
 	const auto guard=[&](size_t at,size_t bytes) {
-		if constexpr (!poison) return !memcmp(in+at,out+at,bytes);
+		if constexpr (!poison) {
+			if (at<first) {
+				const auto n=std::min(bytes,first-at);
+				if (!zeroGuard(out+at,n)) return false;
+				at+=n;
+				bytes-=n;
+			}
+			if (at<last) {
+				const auto n=std::min(bytes,last-at);
+				if (memcmp(in+at,out+at,n)) return false;
+				at+=n;
+				bytes-=n;
+			}
+			return zeroGuard(out+at,bytes);
+		}
 		if (bytes && !clean) memcpy(out+at,in+at,bytes);
 		return true;
 	};
@@ -270,7 +288,17 @@ bool readback(const uint8_t* in,uint8_t* out,const n150_frame_command& c,bool cl
 				if (!span(in+src,out+start,4*r.w)) return false;
 			} else {
 				const uint32_t invalid=~r.color;
-				for (size_t x=0;x<r.w;++x) {
+				size_t x=0;
+#if defined(__SSE2__)
+				const auto color=_mm_set1_epi32(int32_t(poison ? invalid:r.color));
+				for (;x+4<=r.w;x+=4) {
+					auto* p=reinterpret_cast<__m128i*>(out+start+4*x);
+					if constexpr (poison) _mm_storeu_si128(p,color);
+					else if (_mm_movemask_epi8(_mm_cmpeq_epi8(_mm_loadu_si128(p),color))!=0xffff)
+						return false;
+				}
+#endif
+				for (;x<r.w;++x) {
 					if constexpr (poison) memcpy(out+start+4*x,&invalid,4);
 					else if (memcmp(&r.color,out+start+4*x,4)) return false;
 				}
@@ -421,15 +449,17 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	}
 #endif
 	size_t upload=0,download=0;
-	for (unsigned i=0;i<count;++i)
+	bool fills=true;
+	for (unsigned i=0;i<count;++i) {
 		download+=4*cmd.rect[i].w*cmd.rect[i].h;
-	// For sparse layers every source lies exactly at its disjoint
-	// destination. Clearing just those spans after a verified commit
-	// leaves two all-zero images ready for the next sparse job. Dense
-	// jobs or shifted copies always use the full preparation path.
-	const bool sparse=layers && download<=B/3;
+		fills&=cmd.rect[i].op==N150_FRAME_FILL;
+	}
+	// Layer sources coincide with their destinations. A direct BView
+	// fill has no input and a single scroll can also restore both images
+	// by clearing its source AND destination. Bound this extra scroll work.
+	const bool sparse=(layers || fills) ? download<=B/3 : count==1 && download<=B/6;
 	const bool clean=sparse && fScratchClear;
-	const bool band=clean && std::all_of(cmd.rect,cmd.rect+count,[&](const n150_frame_rect& r) {
+	const bool band=layers && clean && std::all_of(cmd.rect,cmd.rect+count,[&](const n150_frame_rect& r) {
 		return r.op==N150_FRAME_COPY && r.y==cmd.rect[0].y && r.h==cmd.rect[0].h;
 	});
 	const bool matching=previousLayers && layers
@@ -478,7 +508,12 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		upload+=bytes;
 		const auto* pixels=layers ? layers[i].pixels:at(r.fromX,r.fromY);
 		const auto pitch=layers ? layers[i].pitch:logical.pitch;
-		transfer(in+offset(r.fromX,r.fromY),P,pixels,pitch,r.w,r.h);
+		const auto src=offset(r.fromX,r.fromY);
+		transfer(in+src,P,pixels,pitch,r.w,r.h);
+		// A shifted source may itself be part of a gap. Seed all its
+		// bytes before poisoning the destination, even for overlaps.
+		if (clean && (r.fromX!=r.x || r.fromY!=r.y))
+			transfer(out+src,P,in+src,P,r.w,r.h);
 		if (layers) t.layerInput+=bytes;
 	}
 	cmd.version=N150_FRAME_VERSION;
@@ -515,18 +550,22 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		const auto& r=expected.rect[i];
 		transfer(at(r.x,r.y),logical.pitch,out+offset(r.x,r.y),P,r.w,r.h);
 		if (sparse) {
-			for (unsigned y=r.y;y<r.y+r.h;++y) {
-				const size_t pos=offset(r.x,y);
-				if (r.op==N150_FRAME_COPY) memset(in+pos,0,4*r.w);
-				memset(out+pos,0,4*r.w);
+			for (unsigned y=0;y<r.h;++y) {
+				const auto dst=offset(r.x,r.y+y);
+				if (r.op==N150_FRAME_COPY) {
+					const auto src=offset(r.fromX,r.fromY+y);
+					memset(in+src,0,4*r.w);
+					if (src!=dst) memset(out+src,0,4*r.w);
+				}
+				memset(out+dst,0,4*r.w);
 			}
 		}
 		if (layers) t.layerPixels+=r.w*r.h;
 		t.pixels+=r.w*r.h;
 		t.committed+=4*r.w*r.h;
 	}
-	if (sparse) {
-		fScratchClear=true;
+	fScratchClear=sparse;
+	if (sparse && layers) {
 		t.clearedBytes+=upload+download;
 		if (clean) {
 			++t.guardFrames;

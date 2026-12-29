@@ -51,7 +51,7 @@ void auditGuards()
 	++hw.fDesktopGeneration;
 	send(); // no reuse across a generation boundary
 	send(true);
-	const auto guards=t.guardFrames;
+	auto guards=t.guardFrames;
 	auto blt=[&](bool dense) {
 		const n150_frame_rect box=dense ? n150_frame_rect{0,0,W,H,0,0,0,N150_FRAME_COPY}
 			:n150_frame_rect{13,11,422,238,425,453,0,N150_FRAME_COPY};
@@ -62,6 +62,7 @@ void auditGuards()
 	};
 	blt(false);
 	send();
+	guards+=reuse; // both scratch images restored after this small shifted COPY
 	assert(t.guardFrames==guards);
 	blt(true);
 	send();
