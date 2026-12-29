@@ -6,6 +6,7 @@ import io
 import mmap
 import os
 from pathlib import Path
+import runpy
 import shlex
 import struct
 import subprocess
@@ -15,9 +16,10 @@ from unittest import mock
 
 import guest_probes as g
 
-TAG = '0123456789abcdef0123456789abcdef01234567'
-FOREIGN = ('pci_8086_46d4_1e50_8039=rejected source=pci.bus_manager matches=0 revision=0\n'
-           'candidate_m2_v3=NOT_RUN build=' + TAG + '\ncapture=complete\n')
+# Use the same complete host fixture as the strict post-boot reviewer.
+with redirect_stdout(io.StringIO()):
+    reviewed = runpy.run_path(str(Path(__file__).resolve().parents[4]/'tests/run002_guest_report_bcs0.py'))
+TAG, FOREIGN = reviewed['build'], reviewed['stamped']
 PREFIX = b'#!/bin/sh\n# test input\n'
 SCRIPT = PREFIX + (g.va.BOOT.parent/'kernel/live-capture-bcs0.sh').read_bytes().rstrip()+b'\n'
 
@@ -35,6 +37,7 @@ def shell_test(root):
     # filesystem flush on the host and a shorter polling interval.
     hook = g.block(TAG).decode()
     assert 'probes=complete' not in hook and '--query' not in hook
+    assert 'efi_boot_inventory=valid records=' not in hook and 'capture=complete' not in hook.splitlines()
     text = (hook.replace('/boot/home/Desktop', str(root)).replace(g.BASE, str(root)+'/')
             .replace('/bin/sleep 1', '/bin/sleep 0.01').replace('/bin/sync', ':'))
     capture = root/g.PRIMARY
@@ -49,8 +52,8 @@ def shell_test(root):
         path.write_text('\n'.join(body)+'\n')
         path.chmod(0o700)
 
-    def launch(extra=''):
-        subprocess.run(['/bin/sh'], input=text+extra+'\nwait\n', text=True,
+    def launch(extra='', shell=('/bin/sh',)):
+        subprocess.run(shell, input=text+extra+'\nwait\n', text=True,
                        cwd=root, timeout=5, check=True, capture_output=True)
 
     for broken in ('capture=complete\n', FOREIGN+'capture=complete\n', 'capture=failed\n'+FOREIGN,
@@ -60,6 +63,20 @@ def shell_test(root):
         capture.write_text(broken)
         launch()
         assert not report.exists()
+    # Haiku /bin/sh is bash. Exercise its POSIX mode too, including a
+    # NUL that plain read -r would silently discard.
+    bash = ('/bin/bash', '--posix')
+    bad = reviewed['m2_bad'] + [FOREIGN+'partial', FOREIGN[:-1],
+                                 FOREIGN.replace('authority=none', 'bytes='+'1'*16385+' authority=none')]
+    for broken in bad:
+        capture.write_text(broken)
+        launch(shell=bash)
+        assert not report.exists(), broken
+    capture.write_text(FOREIGN)
+    launch(shell=bash)
+    g.validate(report.read_bytes(), TAG)
+    report.unlink()
+    print(f'HOST_PRELAUNCH=PASS bash_posix=1 rejected={len(bad)}')
     capture.unlink()
     # A missing capture expires independently of the QEMU wall-clock budget.
     launch()

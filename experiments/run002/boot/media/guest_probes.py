@@ -109,21 +109,42 @@ def block(candidate, native_mesa=False, desktop=False):
 		/bin/sleep 1 || exit 1
 		count=$((count+1))
 	done
-	foreign=0
-	idle=0
-	finished=0
-	last=
+	# A build stamp and trailer alone do not rule out a partial capture
+	# or a contradictory submission. Check the v5 record order and idle
+	# state before launching any process. The host still verifies every
+	# field of the original report after reading it back from BFS.
+	# The pinned /bin/sh is bash. Its ordinary read discards NUL.
+	# In the C locale this extra pass counts bytes, not characters.
+	if [ -n "${BASH_VERSION:-}" ] && IFS= read -r -d '' -n 16385 raw <"$capture"; then
+		exit 1
+	fi
+	row=0
 	while IFS= read -r line; do
-		case "$line" in
-			'pci_8086_46d4_1e50_8039=rejected source=pci.bus_manager matches=0 revision=0')
-				foreign=$((foreign+1)) ;;
-			'candidate_m2_v3=NOT_RUN @TAG@') idle=$((idle+1)) ;;
-			capture=complete) finished=$((finished+1)) ;;
-			pci_8086_46d4_1e50_8039=*|candidate_m2_*|capture=*) exit 1 ;;
+		row=$((row+1))
+		case "$row:$line" in
+			'1:RENKU-N150 RUN002 read-only report v5') ;;
+			'2:efi_boot_inventory=valid ''records='*' bytes='*' authority=none') ;;
+			'3:pci_8086_46d4_1e50_8039=rejected source=pci.bus_manager matches=0 revision=0') ;;
+			'4:dmar=unknown source=ACPICA stage=not_run status=0') ;;
+			'5:DRHD=unknown RMRR=unknown address_bits=unknown') ;;
+			'6:firmware_scope_0000_00_02_0=unknown '*) ;;
+			'7:vtd_snapshot=unknown identity_dma_candidate=unknown') ;;
+			'8:boot_layout=unknown '*) ;;
+			'9:protected_dma_ranges=unknown dma_owner=unknown '*) ;;
+			'10:ggtt_scanout_sample=not_run '*) ;;
+			'11:native_pin_selftest=1 display_owner_module=1 display_owner_state=0 (no GPU DMA)') ;;
+			'12:probe_only submission_enabled=0 see_candidate_execution=1 blocker_code=2') ;;
+			'13:candidate_m2_v3=NOT_RUN @TAG@') ;;
+			'14:platform_v1=valid version=1 modules=7f live_usb=1 phase=none engine_mask=00 '*'format_known=0') ;;
+			'15:platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=none v1_engine_mask=00 '*'first_failure=NONE '*'cleanup_status=NOT_REPORTED '*'dma_transition=NOT_STARTED gpu_submission=NONE verification=NOT_RUN outcome=NOT_RUN') ;;
+			'16:platform_v3=valid version=3 size=128 cleanup_reported=0 reserved=0 first_failure=NONE '*'cleanup_status=NOT_REPORTED '*'dma_transition=NOT_STARTED gpu_submission=NONE verification=NOT_RUN outcome=NOT_RUN') ;;
+			'17:cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=00000000 '*) ;;
+			'18:candidate_execution=NOT_RUN startup=0 teardown=0 copy_status=0 copy_result=0 color_fill_status=0 color_fill_result=0 submitted_mask=0 verified_mask=0 elapsed_us=0') ;;
+			'19:n150_report_exit=0'|'20:candidate_report_exit=0'|'21:capture=complete') ;;
+			*) exit 1 ;;
 		esac
-		last=$line
 	done <"$capture" || exit 1
-	[ "$foreign:$idle:$finished" = 1:1:1 ] && [ "$last" = capture=complete ] || exit 1
+	[ "$row" = 21 ] && [ -z "$line" ] || exit 1
 	exec >"$results" 2>&1 || exit 1
 	printf '%s\n' '@TAG@' || exit 1
 	run_check() {

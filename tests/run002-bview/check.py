@@ -20,9 +20,9 @@ import guest_probes as guest
 
 WORK = Path(sys.argv[1])
 TOOL = BASE/'app_server/compare-pacing.py'
-TAG = '0123456789abcdef0123456789abcdef01234567'
-FOREIGN = ('pci_8086_46d4_1e50_8039=rejected source=pci.bus_manager matches=0 revision=0\n'
-           'candidate_m2_v3=NOT_RUN build=' + TAG + '\ncapture=complete\n')
+with redirect_stdout(io.StringIO()):
+    reviewed = runpy.run_path(str(Path(__file__).resolve().parents[1]/'run002_guest_report_bcs0.py'))
+TAG, FOREIGN = reviewed['build'], reviewed['stamped']
 
 
 def oracle():
