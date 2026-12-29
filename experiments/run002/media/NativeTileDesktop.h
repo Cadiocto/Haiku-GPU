@@ -84,6 +84,7 @@ private:
 			|| !resolve(expected) || !pins(expected) || expected.count!=plan.count
 			|| expected.batchOffset!=plan.batchOffset || expected.words!=plan.words || expected.tables!=plan.tables || expected.root!=plan.root
 			|| expected.slot!=plan.slot || expected.entropy!=plan.entropy || expected.segments!=plan.segments
+			|| expected.updateTile!=plan.updateTile || (cdf && plan.updateTile!=cdf->updateTile())
 			|| memcmp(expected.pipe,plan.pipe,sizeof(plan.pipe))
 			|| !expected.image(pool,true)) return false;
 		// Span has tail padding after its write flag. Compare fields

@@ -17,7 +17,7 @@ struct Gen12TileResources {
 	uint32_t pipe[188]{};
 	unsigned count=0,words=0,tables=0,slot=0,entropy=0,segments=0;
 	uint64_t root=0;
-	unsigned batchOffset=0;
+	unsigned batchOffset=0,updateTile=Av1Cdf::noUpdate;
 	static unsigned round(unsigned n) { return (n+4095)&~4095u; }
 
 	// The owner resolves the reference identities to resident slots. The
@@ -28,6 +28,7 @@ struct Gen12TileResources {
 		const Gen12TilePackets& p,bool av1,bool ten,unsigned width,unsigned height,uint64_t serial)
 	{
 		count=words=batchOffset=0;
+		updateTile=Av1Cdf::noUpdate;
 		const auto& pt=pool.object[L::Tables];
 		if (!serial || tree>=3 || destination>=slots || !width || !height || width>3840 || height>2160
 			|| pt.writable || pt.bytes%(3*page) || pool.pat>3
@@ -89,9 +90,18 @@ struct Gen12TileResources {
 		};
 		entropy=count;
 		if (av1) {
-			if (!p.tiles.used || p.tiles.used%9) return false;
+			if (!p.tiles.used || p.tiles.used%9 || p.tiles.used>maxTiles*9) return false;
+			// Gen12 programs the backward-adaptation address only if a
+			// single tile can update the context. No destination mapping
+			// or write permission is needed for a disabled update.
+			for (unsigned k=0;k<p.tiles.used;k+=9) {
+				const auto flags=p.tiles.words[k+4];
+				if (flags>>31) continue;
+				if ((flags&(1u<<30)) || updateTile!=Av1Cdf::noUpdate) return false;
+				updateTile=k/9;
+			}
 			const auto cdf=add(pool,L::DummyMv,image+mv,round(sizeof(Av1Table)),false);
-			if (!cdf || !scratch(30,sizeof(Av1Table))) return false;
+			if (!cdf || (updateTile!=Av1Cdf::noUpdate && !scratch(30,sizeof(Av1Table)))) return false;
 			address(27,cdf);
 			const auto zeros=add(pool,L::DummyMv,image+mv+round(sizeof(Av1Table)),seg,false);
 			segments=count;

@@ -4,6 +4,7 @@
 #pragma once
 #include "NativeTileDesktop.h"
 #include "Gen12TileJob.h"
+#include "Gen12AvpTable.h"
 
 namespace n150_tiles {
 class NativeTileQueue {
@@ -46,7 +47,7 @@ public:
 		memset(stamp,0,4096);
 		// AVP writes a separate backward-adaptation image. Poison this
 		// area before dispatch so an absent writer cannot promote zeros.
-		if (d.cdf) {
+		if (d.cdf && d.plan.updateTile!=Av1Cdf::noUpdate) {
 			auto* dst=entropy(true);
 			memset(dst,0xff,sizeof(av));
 			if (!D::sync(dst,R::round(sizeof(av)))) return false;
@@ -113,13 +114,13 @@ public:
 		return rc;
 	}
 private:
-#ifdef N150_TILE_OWNER_TEST
+#if defined(N150_TILE_OWNER_TEST) && !defined(__HAIKU__)
 	friend struct TileOwnerFixture;
 	bool modelOnly=false;
 #endif
 	bool admitted() const
 	{
-#ifdef N150_TILE_OWNER_TEST
+#if defined(N150_TILE_OWNER_TEST) && !defined(__HAIKU__)
 		return modelOnly && d.approved();
 #else
 		return false;
@@ -132,6 +133,7 @@ private:
 	}
 	uint8_t* entropy(bool out) const
 	{
+		if (out && d.cdf && d.plan.updateTile==Av1Cdf::noUpdate) return nullptr;
 		const auto& s=d.plan.spans[d.plan.entropy+unsigned(d.cdf && out)];
 		return d.pool.object[s.id].cpu+s.offset;
 	}
@@ -158,8 +160,10 @@ private:
 		if (s[0]!=(before ? 0:number)) return false;
 		for (unsigned i=1;i<512;++i) if (s[i]) return false;
 		if (d.cdf) {
-			if (!d.cdf->input() || memcmp(entropy(false),d.cdf->input(),sizeof(av))) return false;
-			if (before) for (unsigned i=0;i<sizeof(av);++i) if (entropy(true)[i]!=255) return false;
+			if (!d.cdf->input() || !Gen12AvpTable::valid(*d.cdf->input())
+				|| memcmp(entropy(false),d.cdf->input(),sizeof(av))) return false;
+			if (before && d.plan.updateTile!=Av1Cdf::noUpdate)
+				for (unsigned i=0;i<sizeof(av);++i) if (entropy(true)[i]!=255) return false;
 		} else if (before && (!d.prob->input() || memcmp(entropy(false),d.prob->input(),sizeof(vp))))
 			return false;
 		return true;
@@ -188,19 +192,16 @@ private:
 		const bool write=d.cdf ? update!=Av1Cdf::noUpdate:bool(p.state.picture[2]&(1<<14));
 		if (d.cdf && write && (update>=p.tiles.used/9 || (p.tiles.words[9*update+4]>>31)))
 			return false;
-		auto* src=entropy(true);
-		const unsigned size=d.cdf ? sizeof(av):sizeof(vp);
-		void* dst=d.cdf ? static_cast<void*>(&av):static_cast<void*>(&vp);
-		if (!D::sync(src,R::round(size))) return false;
-		memcpy(dst,src,size);
-		if (!D::sync(src,R::round(size)) || memcmp(dst,src,size)) return false;
-		if (d.cdf) {
-			// A full CDF result must contain an updated value. No-update
-			// jobs must not write even one byte of this separate image.
-			bool changed=false;
-			for (auto value:av.entries) if (value!=65535) changed=true;
-			if (changed!=write) return false;
-			if (write) for (auto value:av.entries) if (value==65535) return false;
+		if (write) {
+			auto* src=entropy(true);
+			const unsigned size=d.cdf ? sizeof(av):sizeof(vp);
+			void* dst=d.cdf ? static_cast<void*>(&av):static_cast<void*>(&vp);
+			if (!src || !D::sync(src,R::round(size))) return false;
+			memcpy(dst,src,size);
+			if (!D::sync(src,R::round(size)) || memcmp(dst,src,size)) return false;
+			// Reject missing or out-of-range active words. The device is
+			// not required to overwrite unused lanes in a cache line.
+			if (d.cdf && !Gen12AvpTable::normalize(av)) return false;
 		}
 		Job::History next{};
 		next.ticket=identity;

@@ -41,11 +41,19 @@ struct VcsContext {
 	// Intel media-driver 24.4.4 mhw_mmio_g12.h, mhw_vdbox_hcp_interface.h
 	// and codechal_decoder.cpp. STORE_REGISTER_MEM uses VD0-relative offsets.
 	static constexpr unsigned cabac=0x2804,decode=0x2800,cabacMask=0x0879;
-	// Intel media-driver 24.4.4 mhw_vdbox_avp_impl.h. Use two
-	// independent samples of AVP_DEC_ERROR_STATUS at VD0+0x2b08.
+	// Intel 24.4.4 Gen12_Base::ReadAvpStatus is a stub. The newer
+	// softlet reads VD0+0x2b08 but does not establish a Gen12 mask.
+	// Keep the hypothetical register and both samples in host tests.
+#if defined(N150_TILE_OWNER_TEST) && !defined(__HAIKU__)
+	static constexpr bool avpModel=true;
 	static constexpr unsigned av1Status=0x2b08;
+#else
+	static constexpr bool avpModel=false;
+	static constexpr unsigned av1Status=0;
+#endif
 	static bool ringImage(VcsGlobals g,uint32_t va,unsigned tag,bool hcp,bool verify,bool avp=false)
 	{
+		if (avp && (!hcp || !avpModel)) return false;
 		const auto h=g.hwsp();
 		const uint32_t ring[]={
 			// Preparser off, MI_FLUSH_DW with TLB + BSD invalidation,
@@ -82,7 +90,7 @@ struct VcsContext {
 	}
 	static bool build(VcsGlobals g,uint64_t root,uint32_t va,unsigned tag,bool hcp=false,bool avp=false)
 	{
-		if ((avp && !hcp) || !g.valid() || !n150_copy::validDmaPage(root) || !tag || tag>2046
+		if ((avp && (!hcp || !avpModel)) || !g.valid() || !n150_copy::validDmaPage(root) || !tag || tag>2046
 			|| (root>=g.iova && root-g.iova<g.pages*4096) || va!=0x201000) return false;
 		const uint32_t ctx=g.lrca(),indirect=ctx+8192;
 		memset(g.cpu,0,g.pages*4096);

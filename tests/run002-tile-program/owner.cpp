@@ -138,7 +138,9 @@ static void checkPipe(const R& r,bool av1,const uint32_t (&y)[8],const uint32_t 
 #define AVP(name,index) c.name##Address.DW0_1.BaseAddress=va(index)>>6; mocs(c.name##AddressAttributes)
 		AVP(CurrentFrameMotionVectorWriteBuffer,2);
 		AVP(CdfTablesInitializationBuffer,r.entropy);
-		AVP(CdfTablesBackwardAdaptationBuffer,r.entropy+1);
+		if (r.updateTile!=Av1Cdf::noUpdate) {
+			AVP(CdfTablesBackwardAdaptationBuffer,r.entropy+1);
+		}
 		AVP(Av1SegmentIdReadBuffer,r.segments-1);
 		AVP(Av1SegmentIdWriteBuffer,r.segments);
 		unsigned at=r.segments;
@@ -344,6 +346,20 @@ void tileOwner(const renku_vld_request& request,const n150_tiles::Gen12Defaults&
 		memcpy(dst,reinterpret_cast<const void*>(from),bytes);
 		return true;
 	};
+	// Synthetic VA control on the first frame only. Keep the FFmpeg
+	// request unchanged for the independent IVF/payload comparisons.
+	renku_vld_part local[9]{};
+	VADecPictureParameterBufferAV1 noUpdate{};
+	if (!frames && getenv("N150_TILE_SKIP_CDF")) {
+		assert(av1 && q.count==9);
+		memcpy(local,reinterpret_cast<const void*>(q.address),sizeof(local));
+		assert(local[0].bytes==sizeof(noUpdate));
+		memcpy(&noUpdate,reinterpret_cast<const void*>(local[0].address),sizeof(noUpdate));
+		noUpdate.pic_info_fields.bits.disable_frame_end_update_cdf=1;
+		local[0].address=uintptr_t(&noUpdate);
+		q.address=uintptr_t(local);
+		TileOwnerFixture::skipFirst=true;
+	}
 	assert(d.stage(t,q,copy) && !d.stage(t,q,copy));
 	TileOwnerFixture::verify(d,t,av1,ten);
 	if (!frames && !TileOwnerFixture::faultMode) TileOwnerFixture::bounds(d,q,av1,ten);
@@ -361,6 +377,10 @@ void tileOwner(const renku_vld_request& request,const n150_tiles::Gen12Defaults&
 		dropped=true;
 		assert(storage.discard()==B_OK);
 		for (const auto& a:areas) assert(!a.cpu);
+		if (TileOwnerFixture::skipFirst) {
+			assert(TileOwnerFixture::checkedSkip);
+			puts("PASS disabled CDF writer unmapped, initial table retained synthetic=1 VCS=NOT_RUN");
+		}
 		printf("PASS jobs %s %u-bit words=%u model_loads=%u carried=%u fault=%u VCS=NOT_RUN\n",
 			av1 ? "av1":"vp9",ten ? 10:8,TileOwnerFixture::jobWords,TileOwnerFixture::loads,
 			TileOwnerFixture::writebacks,TileOwnerFixture::faultMode);

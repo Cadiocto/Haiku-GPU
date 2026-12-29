@@ -10,6 +10,8 @@ static inline uint64_t completedSerial=0;
 static inline uint8_t expectedByte[64]{};
 static inline unsigned expectedTarget[64]{};
 static inline unsigned faultMode=0;
+static inline bool skipFirst=false,checkedSkip=false;
+static inline Av1Table firstTable{};
 static void completeJob()
 {
 	auto& j=*running;
@@ -33,7 +35,11 @@ static void completeJob()
 		const auto tile=d.cdf->updateTile();
 		if (tile!=Av1Cdf::noUpdate && faultMode!=3) {
 			auto after=*d.cdf->input();
-			after.entries[13]=uint16_t(0x100+t.sequence);
+			after.entries[6*32]=uint16_t(0x100+t.sequence);
+			// Exercise partly written padding. Word 13 of line zero
+			// is not a CDF in the Gen12 or the Mesa layout.
+			after.entries[13]=0xffff;
+			if (faultMode==7) after.entries[6*32]=0x8001;
 			memcpy(j.entropy(true),&after,sizeof(after));
 			if (faultMode==4) memset(j.entropy(true)+sizeof(after)-2,255,2);
 		}
@@ -155,7 +161,12 @@ static void run(Queue& j,const DecodeTicket& t)
 		assert(!j.verify(t,serial));
 		*ptr^=1;
 	}
-	if (av1) {
+	if (av1 && skipFirst && t.sequence==1) {
+		assert(d.plan.updateTile==Av1Cdf::noUpdate && !j.entropy(true));
+		assert(!d.plan.pipe[30] && !d.plan.pipe[31] && !d.plan.pipe[32]);
+		assert(d.plan.segments==d.plan.entropy+2);
+		firstTable=*d.cdf->input();
+	} else if (av1) {
 		j.entropy(true)[100]^=1;
 		assert(!j.verify(t,serial));
 		j.entropy(true)[100]^=1;
@@ -190,7 +201,11 @@ static void run(Queue& j,const DecodeTicket& t)
 			if (primary<7) {
 				const auto prev=p.ref[primary].sequence;
 				assert(expectedTarget[prev]==p.ref[primary].target);
-				assert(d.cdf->input()->entries[13]==uint16_t(0x100+expectedByte[prev]));
+				assert(!d.cdf->input()->entries[13]);
+				if (skipFirst && prev==1) {
+					assert(!memcmp(&firstTable,d.cdf->input(),sizeof(firstTable)));
+					checkedSkip=true;
+				} else assert(d.cdf->input()->entries[6*32]==uint16_t(0x100+expectedByte[prev]));
 				++writebacks;
 			}
 		} else {
