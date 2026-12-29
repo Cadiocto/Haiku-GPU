@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Прямой поворот до 16 областей, измерение повторов и изменений
+
+Linux x86_64, команды и сценарий в tests/run002-desktop-load/REGIONS-RU.md, статистика в evidence/TL18-CODE11/regions/summary.json. Проверены 3072 кадра на BRegion и методах композитора, 90° и 270°. Повтор check-repeats.sh и tests/run002-tiled/check.sh прошёл. Вызовы 1536 → 768, передача в каждом направлении 3185049600 → 1592524800 байт.
+
+[№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) на 09d01f80, попытка 1, выполняется. [Iris №11](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52527424549) на fb7788de проверяет исправление №10. RC2 и оба направления поворота сохранены. База [fb7788de](https://github.com/Cadiocto/Haiku-GPU/commit/fb7788deff866cec7fdf7043b4b6b32685803876).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Привязка снимка состояния Mesa к конкретному запросу
 
 Артефакт 18145804261 SHA-256 aa12fc93753cc840e757c8a9ad0dafad57cf8065259a697ceafeb9f7ae9391fc. Первый сбой ValueError state object size changed из resources на строке 103. На момент отказа зафиксировано 0 ненулевых байтов из 2097152 для AUX. На исходном layout.py новый test-resources.py воспроизвёл ту же ошибку, после исправления код 0.

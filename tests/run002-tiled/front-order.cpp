@@ -133,6 +133,24 @@ int main()
 			assert(!pending && fences==bool(count) && ordered==(count<4 ? count:637));
 			assert(out.generation==1 && out.pixels==ordered);
 		}
+		// One fence and exact union coverage on both sides of the
+		// 16-piece snapshot boundary, including a duplicate final clip.
+		for (unsigned count:{5,16,17}) for (bool overlap:{false,true}) {
+			Rect spans[17]{};
+			for (unsigned i=0;i<count;++i) spans[i]={int(23*i),int(11*i),11,9};
+			if (overlap) spans[count-1]=spans[0];
+			out={};
+			ordered=fences=0;
+			assert(q.presentCompleted(src,dst,angle,1,{1,true},spans,count,out)
+				==Queue::Transfer::Published);
+			assert(!pending && fences==1 && ordered==(count-overlap)*99 && out.pixels==ordered);
+			spans[count-1].width=0;
+			out={};
+			ordered=fences=0;
+			assert(q.presentCompleted(src,dst,angle,1,{1,true},spans,count,out)
+				==Queue::Transfer::Held);
+			assert(!pending && !ordered && !fences && !out.generation);
+		}
 		receipt=nullptr;
 		ScreenDamage dirty;
 		ordered=fences=0;

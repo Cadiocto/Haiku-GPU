@@ -72,19 +72,25 @@ bool validLayer(const n150_frame_rect& a,LayerSource layer)
 // geometry merely permits this comparison. It is never proof of contents.
 bool sameLayers(Surface logical,const n150_frame_rect* rects,const LayerSource* layers,unsigned count)
 {
-	for (unsigned i=0;i<count;++i) {
+	const auto sameRow=[&](unsigned i,unsigned y) {
 		const auto& r=rects[i];
-		for (unsigned y=0;y<r.h;++y) {
-			const auto* row=logical.pixels+size_t(r.y+y)*logical.pitch+4*r.x;
-			if (r.op==N150_FRAME_COPY) {
-				if (memcmp(row,layers[i].pixels+size_t(y)*layers[i].pitch,4*r.w))
-					return false;
-			} else {
-				for (unsigned x=0;x<r.w;++x)
-					if (memcmp(row+4*x,&r.color,4)) return false;
-			}
-		}
+		const auto* row=logical.pixels+size_t(r.y+y)*logical.pitch+4*r.x;
+		if (r.op==N150_FRAME_COPY)
+			return !memcmp(row,layers[i].pixels+size_t(y)*layers[i].pitch,4*r.w);
+		for (unsigned x=0;x<r.w;++x)
+			if (memcmp(row+4*x,&r.color,4)) return false;
+		return true;
+	};
+	// Check both edges of every clip before walking its interior. A
+	// change confined to a scrolling edge or a later window can then
+	// reject early. A keep still requires every byte in every active row.
+	for (unsigned i=0;i<count;++i) {
+		const auto height=rects[i].h;
+		if (!sameRow(i,0) || (height>1 && !sameRow(i,height-1))) return false;
 	}
+	for (unsigned i=0;i<count;++i)
+		for (unsigned y=1;y+1<rects[i].h;++y)
+			if (!sameRow(i,y)) return false;
 	return true;
 }
 
@@ -94,6 +100,20 @@ bool sameLayers(Surface logical,const n150_frame_rect* rects,const LayerSource* 
 template<bool poison>
 bool readback(const uint8_t* in,uint8_t* out,const n150_frame_command& c,bool clean=false)
 {
+	if constexpr (!poison) {
+		// If every COPY writes back to its own coordinates, the expected
+		// result including every gap is exactly the entire input snapshot.
+		// One comparison replaces up to two per row of every rectangle.
+		bool identity=true;
+		for (unsigned i=0;i<c.count;++i) {
+			const auto& r=c.rect[i];
+			if (r.op!=N150_FRAME_COPY || r.fromX!=r.x || r.fromY!=r.y) {
+				identity=false;
+				break;
+			}
+		}
+		if (identity) return !memcmp(in,out,B);
+	}
 	const auto span=[](const uint8_t* src,uint8_t* dst,size_t bytes) {
 		if constexpr (!poison) return !memcmp(src,dst,bytes);
 		size_t i=0;

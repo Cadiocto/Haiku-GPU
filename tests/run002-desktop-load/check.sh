@@ -56,6 +56,38 @@ cxx=${CXX:-g++}
 for unit in "$work"/src/kits/interface/{Rect,Region,RegionSupport}; do
     "$cxx" "${flags[@]}" "${kit[@]}" -c "$unit.cpp" -o "$work/${unit##*/}.o"
 done
+if [[ ${2:-} == --repeat-regions ]]; then
+    # Compare complete matching client/header pairs. The old layout differs.
+    baseline=$(cd "${3:?pinned TL18 baseline tree}/experiments/run002/app_server" && pwd)
+    out=${4:?empty output directory}
+    [[ $# == 4 && -z ${CLIENT_SOURCE:-} && -z ${SANITIZE:-} ]]
+    mkdir -p "$out"
+    test -z "$(ls -A "$out")"
+    mkdir "$work/old"
+    cp "$baseline"/{N150FrameClient.h,N150FrameClient.cpp,N150ScreenDamage.cpp} "$work/old/"
+    (cd "$work/old" && sha256sum --quiet -c - <<'HASH'
+83562978d614397805a981dc1c7afb4ae2108daa9ccf5adc3c2472fd2198127b  N150FrameClient.h
+aba479140aa743b1c06283a95a7ae7e9f4148f3599cdb8c082a72e4f935926b4  N150FrameClient.cpp
+b1e6a7010fb1106396234838bd48e60dceaf641868c7ec21b3f2b86205c02443  N150ScreenDamage.cpp
+HASH
+    )
+    for version in old new; do
+        source=$run/app_server
+        if [[ $version == old ]]; then source=$work/old; fi
+        (cd "$source" && sha256sum N150FrameClient.{h,cpp} N150ScreenDamage.cpp) >"$out/$version.sha256"
+        "$cxx" -I"$source" "${flags[@]}" "${kit[@]}" -Wall -Wextra -Werror \
+            -c "$here/region-repeats.cpp" -o "$work/load.o"
+        "$cxx" -I"$source" "${flags[@]}" -Wall -Wextra -Werror -no-pie "$work"/*.o "$here/service.cpp" \
+            "$source"/{N150FrameClient,N150ScreenDamage}.cpp "$run/app_server/N150TiledRenderer.cpp" \
+            -Wl,--gc-sections,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/model-$version"
+    done
+    for name in old-1 new-1 new-2 old-2 old-3 new-3; do
+        version=${name%-*}
+        "$work/model-$version" "$version" 8 >"$out/$name.trace"
+    done
+    python3 -B "$here/region-report.py" "$out" | tee "$out/summary.json"
+    exit 0
+fi
 "$cxx" "${flags[@]}" "${kit[@]}" -Wall -Wextra -Werror -c "$here/load.cpp" -o "$work/load.o"
 "$cxx" "${flags[@]}" -Wall -Wextra -Werror -no-pie "$work"/*.o "$here/service.cpp" \
     "$client" "$run"/app_server/{N150TiledRenderer,N150ScreenDamage}.cpp \

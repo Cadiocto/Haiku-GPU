@@ -14,6 +14,64 @@ namespace {
 constexpr unsigned W=1920,H=1200,w=960,h=540,srcPitch=w+25,pitch=W+9,x=347,y=178;
 constexpr unsigned samples=128;
 
+// A same-coordinate COPY still has to verify both its own returned
+// bytes and the trailing untouched guard before committing any pixels.
+void identityFault(unsigned angle,bool gap)
+{
+	model={};
+	model.gap=gap;
+	model.drop=!gap;
+	std::vector<uint32_t> input(64*64,0xdeadbeef),output(pitch*H,0x40404040);
+	std::vector<uint32_t> panel(H*W,0xaabbccdd);
+	const Surface logical{reinterpret_cast<uint8_t*>(output.data()),4*output.size(),W,H,4*pitch};
+	const Surface front{reinterpret_cast<uint8_t*>(panel.data()),4*panel.size(),H,W,4*H};
+	DesktopQueue queue;
+	FrameClient client;
+	const n150_frame_rect box{x,y,64,64,x,y,0,N150_FRAME_COPY};
+	const LayerSource source{reinterpret_cast<const uint8_t*>(input.data()),64*4};
+	assert(!client.submit(queue,logical,front,angle,1,&box,1,1,&source));
+	assert(model.sequence==1 && !model.open && model.closes==1);
+	const auto& t=client.traffic();
+	assert(t.failed==1 && !t.verified && !t.committed && !t.keptFrames);
+	assert(std::all_of(output.begin(),output.end(),[](auto p){return p==0x40404040;}));
+	assert(std::all_of(panel.begin(),panel.end(),[](auto p){return p==0xaabbccdd;}));
+}
+
+// Edges alone cannot prove equality. Exercise every row of a short
+// pitched COPY and a solid FILL, including the one- and two-row cases.
+void interiorChanges(unsigned angle)
+{
+	model={};
+	std::vector<uint32_t> input(67*7,0xdeadbeef),output(pitch*H,0x40404040);
+	std::vector<uint32_t> panel(H*W,0xaabbccdd);
+	const Surface logical{reinterpret_cast<uint8_t*>(output.data()),4*output.size(),W,H,4*pitch};
+	const Surface front{reinterpret_cast<uint8_t*>(panel.data()),4*panel.size(),H,W,4*H};
+	DesktopQueue queue;
+	FrameClient client;
+	for (unsigned rows:{1u,2u,3u,7u}) {
+		const n150_frame_rect box[]={{x,y,64,rows,x,y,0,N150_FRAME_COPY},
+			{x+65,y,64,rows,0,0,0xff223344,N150_FRAME_FILL}};
+		const LayerSource source[]={{reinterpret_cast<const uint8_t*>(input.data()),67*4},{}};
+		const auto send=[&](bool keep) {
+			const auto before=client.traffic();
+			assert(client.submit(queue,logical,front,angle,1,box,2,1,source));
+			assert(client.traffic().verified==before.verified+!keep);
+			assert(client.traffic().keptFrames==before.keptFrames+keep);
+		};
+		send(false);
+		for (unsigned j=0;j<rows;++j) {
+			send(true);
+			input[67*j+33]^=0x100u;
+			send(false);
+			assert(output[(y+j)*pitch+x+33]==input[67*j+33]);
+			output[(y+j)*pitch+x+65+31]^=0x10000u;
+			send(false);
+			assert(output[(y+j)*pitch+x+65+31]==0xff223344u);
+		}
+	}
+	assert(std::all_of(panel.begin(),panel.end(),[](auto p){return p==0xaabbccdd;}));
+}
+
 void run(unsigned angle,bool reuse)
 {
 	model={};
@@ -73,6 +131,9 @@ int main(int argc,char** argv)
 	const bool baseline=argc==2 && !strcmp(argv[1],"--baseline");
 	assert(argc==1 || baseline);
 	for (unsigned angle:{90u,270u}) {
+		if (!baseline) interiorChanges(angle);
+		identityFault(angle,false);
+		identityFault(angle,true);
 		run(angle,!baseline);
 		assert(!model.open && model.opens==1 && model.closes==1);
 	}

@@ -618,8 +618,9 @@ DesktopQueue::Transfer DesktopQueue::presentCompleted(Surface logical,Surface fr
 		|| (count && !rects)) return Transfer::Held;
 	// Snapshot descriptors used across front stores. The general union
 	// consumes all descriptors before writing its first pixel.
-	Rect pieces[4];
-	if (count<=4) {
+	constexpr size_t directLimit=16;
+	Rect pieces[directLimit];
+	if (count<=directLimit) {
 		for (size_t i=0;i<count;++i) pieces[i]=rects[i];
 		rects=pieces;
 	}
@@ -642,9 +643,10 @@ DesktopQueue::Transfer DesktopQueue::presentCompleted(Surface logical,Surface fr
 		receipt={Present::Empty,0,{},generation,0};
 		return Transfer::Published;
 	}
-	// A rectangle minus the cursor is at most four disjoint pieces. Avoid
-	// building a full bitset and scanning holes on this frequent path.
-	bool separate=count<=4;
+	// Cover a full frame batch, including several disjoint windows,
+	// without building the 288000-byte union. Overlap still requires a
+	// union so each front pixel is stored and counted exactly once.
+	bool separate=count<=directLimit;
 	for (size_t i=1;separate && i<count;++i) {
 		const auto& a=rects[i];
 		for (size_t j=0;j<i;++j) {
