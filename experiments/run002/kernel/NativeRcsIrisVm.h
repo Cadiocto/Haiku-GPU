@@ -35,6 +35,8 @@ public:
 		if (fActive || !job.generation || !job.sequence || !job.context || !job.vm
 			|| job.slot>1 || job.start || !job.bytes || job.bytes%8 || !job.objects
 			|| !job.count || job.count>maxObjects
+			|| job.generation<=fClosed
+			|| (fClosed && !fDone.generation && job.sequence!=1)
 			|| (fDone.generation && (fDone.generation!=job.generation || fDone.sequence>=job.sequence))
 			|| overlap(uintptr_t(&job),sizeof(job),uintptr_t(this),sizeof(*this))
 			|| overlap(uintptr_t(job.objects),job.count*sizeof(Binding),uintptr_t(this),sizeof(*this))
@@ -124,6 +126,24 @@ public:
 		fActive=false;
 		fDone=done;
 		fTicket={};
+		return true;
+	}
+	// Only the owner may move a shared pool to a newer file serial,
+	// after eviction and after scrubbing the full leased backing.
+	bool lastCompleted(const Ticket& t) const {
+		return !fActive && !fTicket.cookie && t.cookie && fDone.cookie==t.cookie
+			&& fDone.generation==t.generation && fDone.sequence==t.sequence;
+	}
+	bool releaseGeneration(const Ticket& t) {
+		if (!lastCompleted(t)) return false;
+		fClosed=t.generation;
+		fDone={};
+		fJob={};
+		fTables={};
+		for (auto& ptr:fCpu) ptr=nullptr;
+		for (auto& o:fCopies) o={};
+		for (auto& dma:fDma) dma=0;
+		__builtin_memset(fPage,0,sizeof(fPage));
 		return true;
 	}
 	static constexpr unsigned maxObjects=256,maxPayload=128u<<20;
@@ -234,7 +254,7 @@ private:
 	uint64_t fDma[maxObjects]{};
 	Slot fDir[maxDirs]{},fLeaf[maxLeaves]{};
 	mutable uint64_t fPage[512]{};
-	uint64_t fInputBytes=0,fOutputBytes=0;
+	uint64_t fInputBytes=0,fOutputBytes=0,fClosed=0;
 	unsigned fPat=0,fDirs=0,fLeaves=0,fUsed=0;
 	bool fActive=false;
 };

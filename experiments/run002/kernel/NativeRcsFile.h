@@ -126,6 +126,9 @@ struct RcsFileProvider {
 	// A byte-exact boot draw can exercise a GEM file but must fail
 	// Mesa's mandatory context-isolation check. Never claim general Iris.
 	bool fixedSceneOnly=false;
+	// Shared VM owners authenticate the last evicted ticket before reuse.
+	// Returning false leaves the completed file pinned for a retry.
+	bool (*releaseCompleted)(void*,const rcs_file::Ticket&)=nullptr;
 };
 
 // Caller holds the session mutex, also for close and teardown. At most
@@ -163,12 +166,20 @@ public:
 		}
 		if (file->fTeam!=team || file->fEngine!=engine || file->fGeneration!=serial)
 			return B_NOT_ALLOWED;
-		if (!file->ready()) return B_NOT_ALLOWED;
+		if (file->fClosing || !file->ready()) return B_NOT_ALLOWED;
 		return file->run(op,user);
 	}
 	static status_t release(NativeRcsFile*& file) {
 		if (!file) return B_OK;
-		if (file->fLost || !file->progress(0)) return B_BUSY;
+		// free() may be the last VFS callback. Give the owner its own
+		// bounded dispatch deadline even if no user wait was issued.
+		if (file->fLost || !file->progress(INT64_MAX)) return B_BUSY;
+		file->fClosing=true;
+		if (file->fRetired.cookie && file->fEngine->releaseCompleted) {
+			if (!file->fEngine->releaseCompleted(file->fEngine->cookie,file->fRetired))
+				return B_BUSY;
+			file->fRetired={};
+		}
 		for (auto& b:file->fBo) if (b.id && file->drop(b)!=B_OK) return B_BUSY;
 		file->~NativeRcsFile();
 		free(file);
@@ -239,6 +250,7 @@ private:
 		}
 		fBindingCount=fFenceCount=0;
 		fCompleted=done.sequence;
+		fRetired=done;
 		fPending={};
 		return true;
 	}
@@ -741,8 +753,8 @@ private:
 	team_id fTeam;
 	uint32_t fGeneration,fNext=0,fNextBo=0,fNextVm=kDefaultVm,fFenceCount=0,fBindingCount=0;
 	uint64_t fSubmitted=0,fCompleted=0,fBytes=0;
-	bool fLost=false;
-	rcs_file::Ticket fPending{};
+	bool fLost=false,fClosing=false;
+	rcs_file::Ticket fPending{},fRetired{};
 	Bo fBo[kObjects]{};
 	Context fContexts[kContexts]{},fVms[kContexts]{};
 	Sync fSync[kFences]{};

@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Завершение RCS при закрытии и новое поколение VM
+
+В Linux выполнялись tests/run002-iris/check-file.sh, TL18-CROSS/trace/replay.py и tests/run002-iris/check.sh, код 0. Для воспроизведения под ptrace экспортировать ASAN_OPTIONS=detect_leaks=0 во всей оболочке. Первый отдельный запуск replay остановил LeakSanitizer из-за ptrace. Далее проверить реальные определения профиля Live и подключение провайдера. Вне коммита дорабатываются VCS и BView.
+
+[№127](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265585) на 4a9e8299 выполняется отдельно, компоненты без ISO. RC2 и физический результат BCS0 №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Контексты Iris, проверка 3D и вычислений
 
 Сборка с профилем desktop session должна проверить частный загрузчик и выполнить --software в QEMU. Ручная проверка --compute-iris и сбор N150_IRIS_TRACE описаны в experiments/run002/rcs/LIFECYCLE.md. Открыты повторное использование VM и независимые изменения VCS.

@@ -127,11 +127,30 @@ int main()
 		retired=true;
 		assert(owner.restore(epoch,generated) && out[65][511]==7);
 		assert(owner.releasable() && owner.discard()==B_BUSY);
+		assert(!owner.releaseGeneration(epoch+1,generated));
+		assert(!owner.releaseGeneration(epoch,{7,9,71}));
+		retired=false;
+		assert(!owner.releaseGeneration(epoch,generated) && pinned[2][65][511]==7);
+		retired=true;
+		failure=Drift;
+		assert(!owner.releaseGeneration(epoch,generated));
+		failure=None;
+		auto next=job;
+		next.sequence=10;
+		assert(!owner.snapshot(epoch,next));
+		assert(owner.releaseGeneration(epoch,generated) && !owner.releaseGeneration(epoch,generated));
+		for (unsigned i=0;i<3;++i)
+			for (unsigned j=0;j<counts[i];++j)
+				for (const auto word:pinned[i][j]) assert(!word);
+		assert(!owner.snapshot(epoch,next));
+		next.generation=8;
+		next.sequence=1;
+		assert(owner.snapshot(epoch,next) && owner.cancel(epoch));
 		stage=Stage::Detached;
 		failure=Drop;
 		assert(owner.discard()==B_BUSY && !areas[0] && areas[1] && areas[2]);
 		failure=None;
 		assert(owner.discard()==B_OK && !areas[0] && !areas[1] && !areas[2]);
 	}
-	puts("PASS Iris private arena 139 pages 36 runs, 73 RO 66 RW, VT-d 4-level plan, 8 refusals, drift and detached retry, RAM only GPU=NOT_RUN");
+	puts("PASS Iris private arena 139 pages 36 runs, 73 RO 66 RW, VT-d 4-level plan, 8 refusals, drift, full scrub, reopen and detached retry, RAM only GPU=NOT_RUN");
 }

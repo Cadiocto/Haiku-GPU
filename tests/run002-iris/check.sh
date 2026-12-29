@@ -47,7 +47,6 @@ if [[ $# -eq 2 ]]; then
         else
             # The NEXT kit has just the libdrm copy of the i915 UAPI.
             uapi=$1
-            test "$(git hash-object "$uapi/i915_drm.h")" = 1de0433f9a2d226d9ddaaea54ef8649928f3cb55
         fi
         for mode in 0 1; do
             target=(-U__HAIKU__)

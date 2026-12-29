@@ -102,6 +102,7 @@ int main()
 		tables[i][511]^=2;
 	}
 	assert(vm.bind(ticket) && !vm.cancel() && !vm.bind(ticket));
+	assert(!vm.releaseGeneration(ticket));
 	assert(!vm.input(objects[0].gpuVa,job.bytes) && !vm.writable(objects[1].gpuVa,4));
 	outputs[0][0]=45;
 	assert(!vm.restore({7,11,102}) && !vm.restore({7,12,101}) && !vm.restore({8,11,101}));
@@ -122,5 +123,19 @@ int main()
 	pool.tables={extended[0],{pt,sizeof(extended)}};
 	assert(vm.snapshot(spread,pool) && vm.tables()==1030 && vm.intact());
 	assert(vm.cancel() && !vm.image() && !vm.intact());
-	puts("PASS Iris VM snapshots, 39-bit sparse walk, 1026 PTEs, 18 refusals, 15 table drifts, 256 BOs across 512 GiB, RAM only GPU=NOT_RUN");
+	assert(!vm.releaseGeneration({7,12,101}) && !vm.releaseGeneration({7,11,102})
+		&& !vm.releaseGeneration({8,11,101}));
+	auto next=job;
+	next.generation=8;
+	next.sequence=1;
+	assert(!vm.snapshot(next,pool));
+	assert(vm.releaseGeneration(ticket) && !vm.releaseGeneration(ticket));
+	assert(!vm.snapshot(job,pool) && !vm.snapshot(spread,pool));
+	next.sequence=2;
+	assert(!vm.snapshot(next,pool));
+	next.sequence=1;
+	assert(vm.snapshot(next,pool) && vm.bind({8,1,101}));
+	assert(!vm.restore(ticket) && vm.restore({8,1,101}) && vm.releaseGeneration({8,1,101}));
+	assert(!vm.snapshot(next,pool));
+	puts("PASS Iris VM snapshots, fresh serial, stale ticket and replay refused, 39-bit sparse walk, 1026 PTEs, 18 refusals, 15 table drifts, 256 BOs across 512 GiB, RAM only GPU=NOT_RUN");
 }

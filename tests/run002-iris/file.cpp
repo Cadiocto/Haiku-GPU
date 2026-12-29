@@ -315,6 +315,24 @@ int main() {
 		// _iris_batch_flush starts the next batch before the old one
 		// has signaled. Active BOs must still remain unavailable.
 		if (i==1) {
+			const auto closing=fork();
+			assert(closing>=0);
+			if (!closing) {
+				finishOnWait=true;
+				provider.releaseCompleted=[](void*,const Ticket& t) {
+					static unsigned count=0;
+					assert(t.generation==7 && t.sequence==1 && t.cookie==1);
+					return ++count==2 && renderSpace.releaseGeneration(t);
+				};
+				assert(NativeRcsFile::release(file)==B_BUSY && file && limit==INT64_MAX);
+				assert(!renderSpace.image() && areas[0] && areas[1]);
+				assert(run(Query,receipt)==B_NOT_ALLOWED);
+				assert(NativeRcsFile::release(file)==B_OK && !file && !areas[0] && !areas[1]);
+				assert(NativeRcsFile::release(other)==B_OK && !other);
+				_exit(0);
+			}
+			int drained=0;
+			assert(waitpid(closing,&drained,0)==closing && WIFEXITED(drained) && !WEXITSTATUS(drained));
 			const auto serial=fork();
 			assert(serial>=0);
 			if (!serial) {
@@ -411,5 +429,5 @@ int main() {
 	assert(run(Query,receipt)==B_NOT_ALLOWED);
 	assert(NativeRcsFile::release(file)==B_OK && NativeRcsFile::release(other)==B_OK);
 	for (auto* ptr:areas) assert(!ptr);
-	printf("PASS RCS file %zu bytes off stack, device, topology, 39-bit VM, legacy Iris, RCS0 selectors and context chain, GEM, CPU map, EXECBUFFER2, syncobj, GEM_WAIT, BUSY, timestamp, reset, next-batch GEM while pending, deferred close, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN\n",sizeof(NativeRcsFile));
+	printf("PASS RCS file %zu bytes off stack, device, topology, 39-bit VM, legacy Iris, RCS0 selectors and context chain, GEM, CPU map, EXECBUFFER2, syncobj, GEM_WAIT, BUSY, timestamp, reset, next-batch GEM while pending, deferred close, bounded drain, release retry, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN\n",sizeof(NativeRcsFile));
 }

@@ -87,7 +87,7 @@ public:
 		return B_OK;
 	}
 	const NativeRcsIrisVm* snapshot(uint64_t e,const rcs_file::Job& job) {
-		if (!live(e) || fVm.image() || !fVm.snapshot(job,fPool)) return nullptr;
+		if (fScrubbing || !live(e) || fVm.image() || !fVm.snapshot(job,fPool)) return nullptr;
 		if (live(e)) return &fVm;
 		(void)fVm.cancel();
 		return nullptr;
@@ -110,6 +110,25 @@ public:
 			|| !fDomain.retired(fDomain.cookie,e,done) || !live(e) || !fVm.restore(done))
 			return false;
 		fBound=false;
+		return true;
+	}
+	// Called under the same owner lock as snapshot/restore. Do not
+	// advance the generation on a partial scrub or loss of the lease.
+	bool releaseGeneration(uint64_t e,const rcs_file::Ticket& last) {
+		if (fBound || !fVm.lastCompleted(last) || !live(e)
+			|| !fDomain.retired(fDomain.cookie,e,last)) return false;
+		fScrubbing=true;
+		for (unsigned i=0;i<3;++i) {
+			auto& b=span(i);
+			const auto pages=b.device.bytes/kGpuPage;
+			if (!sync(e,i,pages) || !fDomain.retired(fDomain.cookie,e,last) || !live(e))
+				return false;
+			__builtin_memset(b.cpu,0,b.device.bytes);
+			if (!sync(e,i,pages)) return false;
+		}
+		if (!fDomain.retired(fDomain.cookie,e,last) || !live(e)
+			|| !fVm.releaseGeneration(last)) return false;
+		fScrubbing=false;
 		return true;
 	}
 	bool releasable() const { return !fBound && !fVm.image(); }
@@ -213,7 +232,7 @@ private:
 	DmaRange fDenied[64]{};
 	area_id fAreas[3]{-1,-1,-1};
 	VtdMapPlan fDraft{};
-	bool fTried=false,fMapped=false,fBound=false;
+	bool fTried=false,fMapped=false,fBound=false,fScrubbing=false;
 };
 }
 #endif
