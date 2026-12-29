@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Восстановление отчёта desktop после №131 и проверка активных пакетов
+
+PASS Linux N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py ../os, сборка связанного ELF на модели, реальный read-only callback до clone в tests/run002-tl18/check.sh, 4 прогона. N150_NATIVE_MESA=1 test_private_va.py на исходном ZIP 18140679887 и test_private_mesa.py на его компонентах прошли, 9 импортов DRM. Старый ELF выявлен. Проверка нового HPKG, гостя и целевого железа ещё предстоит.
+
+Предыдущая [№131](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52511085876) завершилась на попытке 1. В очередь отправляется новый [desktop session]. Драйвер RC2, ускорители и поворот не изменены. Допуска на физический запуск пока нет. База [fa9b97d9](https://github.com/Cadiocto/Haiku-GPU/commit/fa9b97d90ad90861cbdd8322edf95e2229b0ca87).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · BCS REGIONS, профиль Iris №9 и цепочка AVC IDR → P → P
 
 PASS Linux N150_TEST_ENGINES=1 N150_TEST_IRIS=1 N150_OS_PARTS=$OS bash tests/run002-tl18/check.sh, SANITIZE=address,undefined bash tests/run002-{iris/check-file,vcs-owner/check}.sh по отдельности. Iris 61 команда, 289+41 изменений, 224 бита AUX и 3072 слова SSBO, только метаданные. AVC 18 сценариев и 168 отказов для отчёта. 46 080 байт NV12 проверяются эталоном FFmpeg. Нет физического прохода, измерений p95/p99 или допуска RCS0.

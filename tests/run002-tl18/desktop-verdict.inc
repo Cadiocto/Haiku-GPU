@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: MIT
 {
+	extern n150_candidate_boot_exercise gN150BootReport;
+	auto& view=gN150BootReport;
+	assert(!strcmp(view.info.name,RENKU_N150_BOOT_EXERCISE) && !view.start_once);
+	assert(view.info.flags==B_KEEP_LOADED && view.info.ops(B_MODULE_INIT)==B_OK);
+	n150_candidate_result bootResult{};
+	assert(view.report(nullptr)==B_BAD_VALUE && view.report(&bootResult)==B_OK);
+	assert(n150_valid_outcome(bootResult) && bootResult.outcome==N150_NOT_RUN);
+	assert(!bootResult.submitted && !bootResult.verified && !loads);
+	puts("PASS desktop v1 ledger, no start callback, valid NOT_RUN before clone");
 	auto& service=gN150RenderService;
 	assert(service.info.ops(B_MODULE_INIT)==B_OK);
 #ifdef N150_TEST_IRIS_OWNER
@@ -110,6 +119,8 @@
 	puts("PASS joint frame + RCS34 + VCS pins, VT-d restored, unbound RCS refused");
 #endif
 	assert(!f.dataLive && !f.slLive && panelReturned() && ggttSet==7 && ggttClear==7);
+	assert(view.report(&bootResult)==B_OK && n150_valid_outcome(bootResult));
+	assert(bootResult.outcome==N150_NOT_RUN && view.info.ops(B_MODULE_UNINIT)==B_OK);
 	puts("PASS Desktop model handoff canary=1 returned=7 VT-d=restored");
 	return true;
 }

@@ -810,6 +810,12 @@ status_t exerciseOps(int32 op,...)
 }
 n150_candidate_boot_exercise gN150BootExercise={{RENKU_N150_BOOT_EXERCISE,B_KEEP_LOADED,exerciseOps},
 	launch,report};
+#ifdef N150_DESKTOP_SESSION
+// Only this view is installed in the desktop module table. The report
+// driver still consumes the v1 ledger, but cannot start a second owner.
+n150_candidate_boot_exercise gN150BootReport={{RENKU_N150_BOOT_EXERCISE,B_KEEP_LOADED,exerciseOps},
+	nullptr,report};
+#endif
 n150_candidate_boot_trace gN150BootTrace={{RENKU_N150_BOOT_TRACE,0,traceOps},emitFinal};
 n150_candidate_boot_submission gN150BootSubmission={{RENKU_N150_BOOT_SUBMISSION,0,traceOps},
 	submissionSnapshot};

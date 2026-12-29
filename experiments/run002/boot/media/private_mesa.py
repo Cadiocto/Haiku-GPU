@@ -79,6 +79,17 @@ def verify_inputs(data, candidate, va):
         va.require(re.fullmatch(r'[0-9a-f]{64}  /.+/'+re.escape(name), line), 'Mesa input '+name)
 
 
+def check_drm(egl, drm, va):
+    # Verify the actual pair before staging. The backend check above only
+    # identifies the minimum set of entry points, not all relocated imports.
+    imports = {s for s in egl.imports if s.startswith('drm')}
+    missing = imports - drm.exports
+    va.require(not missing, ('unresolved private DRM imports', sorted(missing)))
+    versions = egl.versions.get(DRM, set()) - drm.provides
+    va.require(not versions, ('missing private DRM versions', sorted(versions)))
+    print('MESA_DRM_IMPORTS=%d PROVIDER=%s' % (len(imports), DRM))
+
+
 def collect(components, candidate, clients, va):
     base = components/'native-mesa'
     if not base.exists() and components.name == 'native-components':
@@ -101,10 +112,12 @@ def collect(components, candidate, clients, va):
     va.require(all(flag+b'\0' in client for flag in (b'--verify-loader', b'--software')) and all(
         ('/boot/system/'+va.BASE+name+'\0').encode() in client for name in LIBS),
         'native client without loader or software check')
+    images = {}
     with tempfile.TemporaryDirectory() as work:
         for lib in LIBS:
-            elf = verify_elf(fields[lib], lib, Path(work)/'target', va)
+            images[lib] = elf = verify_elf(fields[lib], lib, Path(work)/'target', va)
             print('MESA_ELF', lib, va.sha(fields[lib]), 'NEEDED='+','.join(elf.needed))
+    check_drm(images[EGL], images[DRM], va)
     payload = {va.BASE+name: fields[name] for name in (*LIBS, *ARCHIVES, *HEADERS, 'haiku-egl.patch')}
     payload[va.BASE+'mesa-inputs.txt'] = fields['inputs.txt']
     va.require(not clients.keys() & payload.keys(), 'Mesa payload collision')
@@ -121,5 +134,6 @@ def routes(tree, owners, va):
         va.require(owners.get(path) == 'haiku' and tree.files.get(path) == 0o755
                    and tree.provider(client, lib, client) == path, 'unisolated '+lib)
     va.require(tree.provider(va.BASE+EGL, DRM, client) == va.BASE+DRM, 'wrong Mesa DRM')
+    check_drm(tree.images[va.BASE+EGL], tree.images[va.BASE+DRM], va)
     va.require(not tree.resolve('/boot/system/lib/'+EGL), 'global N150 EGL')
     print('PRIVATE_MESA_ROUTES=PASS GLOBAL_EGL_CHANGES=0 IRIS_HW=NOT_RUN')

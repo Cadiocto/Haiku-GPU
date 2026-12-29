@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Восстановление отчёта desktop после №131 и проверка активных пакетов
+
+Сценарий №131 воспроизведён на offline diagnostics 18142434776. В серийном логе отсутствовал generic/n150_offscreen_review/candidate_boot_exercise/v1. Новый boot/check-desktop-ledger.py отклонил реальный ELF №131 с кодом 1. В stage-live-service.py зарегистрирован gN150BootReport с теми же exerciseOps и report, в CandidateBootExercise.cpp вызов старта у этого представления отсутствует. Формат и проверка отчёта, стек и ограничения DMA сохранены.
+
+Предыдущая [№131](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52511085876) завершилась на попытке 1. В очередь отправляется новый [desktop session]. Драйвер RC2, ускорители и поворот не изменены. Допуска на физический запуск пока нет. База [fa9b97d9](https://github.com/Cadiocto/Haiku-GPU/commit/fa9b97d90ad90861cbdd8322edf95e2229b0ca87).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · BCS REGIONS, профиль Iris №9 и цепочка AVC IDR → P → P
 
 Сборка модулей №131 прошла, проверены ведомости IRIS 7, MESA 17, desktop 7 и DIRECT 16, стек 11/11 и ускорители 2/2. Гость вернул candidate_ioctl=boot errno=-2147459069 и partial field=boot. Сверены попытки 1 [№8](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52514110607) 18141452703 SHA256 7b743bc4f479b71979a9e329d441303ae0688c52a5b361a08a604ec3ca001dcd и [№9](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52514750841) 18142515967 SHA256 1aaed45e616450d97b8bdcf47095b502bfa327d5d81c0835b24b2ae36f247801. В №9 PIPE_CONTROL +428 = 0x40103021, запрос и ожидание +476/+488 используют 0x4208. Трасса CPU.

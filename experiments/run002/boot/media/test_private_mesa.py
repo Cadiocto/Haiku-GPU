@@ -77,6 +77,7 @@ def fixtures(work):
     compile_library(work, 'libbe.so', 'int kit;')
     drm = compile_library(work, mesa.DRM, '''
         void drmIoctl(void) {}
+        void drmFreeDevice(void) {}
         void drmGetVersion(void) {}
         void drmFreeVersion(void) {}
         void drmHaikuMmap(void) {}
@@ -91,9 +92,11 @@ def fixtures(work):
     egl = compile_library(work, mesa.EGL, entry_points + '''
         extern void drmGetVersion(void), drmFreeVersion(void);
         extern void drmHaikuMmap(void), drmHaikuMunmap(void);
+        extern void drmFreeDevice(void);
         void eglGetProcAddress(void) {
             drmGetVersion(); drmFreeVersion();
             drmHaikuMmap(); drmHaikuMunmap();
+            drmFreeDevice();
         }
         char *query[] = {"eglRenkuIrisCurrentDeviceV1", "eglRenkuIrisRcsReceiptV1"};
     ''', [va.ROOT, 'libbe.so', mesa.DRM])
@@ -135,6 +138,18 @@ def fixtures(work):
     clients = {va.BASE+va.probes.IRIS: b'--verify-loader\0--software\0'+b''.join(
         (guest.BASE+lib+'\0').encode() for lib in mesa.LIBS)}
     exercise(root, TAG, clients, work)
+    # A self-consistent manifest can still describe mismatched builds.
+    # Remove one export outside the four mandatory backend entry points.
+    lib = root/'native-mesa/lib'/mesa.DRM
+    broken = drm.replace(b'drmFreeDevice', b'badFreeDevice')
+    assert broken != drm
+    mesa.verify_elf(broken, mesa.DRM, work/'individual', va)
+    lib.write_bytes(broken)
+    index = root/'native-mesa/MESA.sha256'
+    index.write_text(manifest.replace(va.sha(drm), va.sha(broken)))
+    reject(mesa.collect, root, TAG, clients, va)
+    index.write_text(manifest)
+    lib.write_bytes(drm)
     for file in mesa.FILES[1:]:
         p = root/'native-mesa'/file
         p.write_bytes(values[file]+b'!')
@@ -174,6 +189,13 @@ def exercise(root, tag, clients, work):
     for link, dest in va.aliases(payload).items():
         tree.links['/boot/system/'+link] = dest
     mesa.routes(tree, owners, va)
+    egl = tree.images[va.BASE+mesa.EGL]
+    with patch.dict(egl.versions, {mesa.DRM: {'DRM_MISSING'}}):
+        reject(mesa.routes, tree, owners, va)
+        reject(mesa.check_drm, egl, tree.images[va.BASE+mesa.DRM], va)
+    egl.imports.add('drmGetVersion@DRM_MISSING')
+    reject(mesa.routes, tree, owners, va)
+    egl.imports.remove('drmGetVersion@DRM_MISSING')
     tree.images[app].imports.remove('setenv')
     reject(mesa.routes, tree, owners, va)
     tree.images[app].imports.add('setenv')

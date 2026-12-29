@@ -83,6 +83,7 @@ with tempfile.TemporaryDirectory() as work:
         b'\t<driver>n150_render\n',b'')==original
     module=(mod/'Run002Module.cpp').read_text()
     assert '&gN150BootExercise.info' not in module
+    assert module.count('&gN150BootReport.info')==1
     assert module.count('&gN150RenderService.info')==module.count('&gN150VideoEngine.info')==1
     assert all(f.read_text().startswith('#define N150_DESKTOP_SESSION 1\n')
                and '#define N150_JOINED_LIVE' not in f.read_text()

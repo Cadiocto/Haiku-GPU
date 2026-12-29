@@ -171,6 +171,7 @@ cmp "$evidence/RC2-BASELINE-COMPARISON.txt" <(
 if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
     test "${TL17_JOINED:-0}" == 1
     test "${TL17_DESKTOP:-0}" == 1
+    python3 -B "$here/check-desktop-ledger.py" "$out/$module" | tee "$evidence/DESKTOP-LEDGER-ELF.txt"
     python3 -B "$here/../app_server/verify-desktop-session.py" "$out/$app_server" | tee "$evidence/DESKTOP-ELF.txt"
     (cd "$out" && sha256sum --quiet -c "$native/DESKTOP-RUN.sha256")
     cmp "$native/n150_desktop_run" "$out/$desktop_run"

@@ -40,7 +40,7 @@ flags+=(-Iheaders/private/kernel -I"$root/tests/run002-vtd-native"
 extra=()
 if [[ ${2:-} == --desktop ]]; then
     flags+=(-DB_FILE_ERROR=-50)
-    for name in NativeFrameArena FrameRing NativeVcsEngine NativeRcsWindow NativeRcsGgtt PinnedRcsMemory RcsContext RcsStage NativeTranslatedDma CopyJob NativeCopySession NativeCopyController CandidateEngineOwner PinnedCopyMemory; do
+    for name in CandidateM2 CandidateVendorProfile NativeFrameArena FrameRing NativeVcsEngine NativeRcsWindow NativeRcsGgtt PinnedRcsMemory RcsContext RcsStage NativeTranslatedDma CopyJob NativeCopySession NativeCopyController CandidateEngineOwner PinnedCopyMemory; do
         "$cxx" "${flags[@]}" -Wframe-larger-than=4096 -fstack-usage -c "$mod/$name.cpp" -o "$name.o"
         extra+=("$name.o")
     done
@@ -48,6 +48,9 @@ if [[ ${2:-} == --desktop ]]; then
     cat top.txt
 fi
 "$cxx" -shared -o n150_offscreen_review module.o boot.o service.o "${extra[@]}"
+if [[ ${2:-} == --desktop ]]; then
+    python3 -B "$root/experiments/run002/boot/check-desktop-ledger.py" n150_offscreen_review
+fi
 PYTHONPATH="$root/tests" python3 -B - <<'PY'
 from pathlib import Path
 import run002_native_stack as audit

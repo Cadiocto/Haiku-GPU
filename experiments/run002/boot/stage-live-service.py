@@ -57,8 +57,10 @@ def desktop_stage(tree, target, entries, checked):
         '\tPinnedRcsMemory.cpp\n\tRcsContext.cpp\n\tRcsStage.cpp\n')
     # The M2 report stays readable. There is deliberately no registered
     # boot exerciser able to acquire the desktop's engine on another path.
+    module = replace_once(entries['Run002Module.cpp'], 'extern n150_candidate_boot_exercise gN150BootExercise;',
+                          'extern n150_candidate_boot_exercise gN150BootReport;')
     entries['Run002Module.cpp'] = ('#include "NativeVcsEngine.h"\n' +
-        replace_once(entries['Run002Module.cpp'], '&gN150BootExercise.info,', '&gN150VideoEngine.info,'))
+        replace_once(module, '&gN150BootExercise.info,', '&gN150BootReport.info,&gN150VideoEngine.info,'))
     for src in target.glob('*.cpp'):
         if src.is_symlink():
             raise ValueError('unexpected module symlink')

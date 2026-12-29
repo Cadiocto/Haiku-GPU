@@ -38,11 +38,54 @@ def precursor(path):
     return s
 
 
+def exercise_copyback(components, tree):
+    player = v.regular(components/'media/MediaPlayer')
+    plugin = v.regular(components/'media/ffmpeg-plugin')
+    media = {v.PLAYER: player, v.DECODER: plugin}
+    owners = {v.PLAYER: 'haiku', v.DECODER: 'haiku_datatranslators'}
+    packaged = v.closure.Tree()
+    packaged.files = {name: 0o755 for name in media}
+    packaged.images = {name: v.closure.Image() for name in media}
+    v.check_packaged_media(packaged, owners, media)
+    for name in media:
+        reject('wrong owner '+name,
+               lambda: v.check_packaged_media(packaged, {**owners, name: 'other'}, media),
+               'wrong Live media member')
+        packaged.files[name] = 0o644
+        reject('wrong mode '+name, lambda: v.check_packaged_media(packaged, owners, media),
+               'wrong Live media member')
+        packaged.files[name] = 0o755
+    for marker in (b'RENKU_N150_PRIVATE_VA', b'--decode', v.LINK.encode()):
+        reject('absent '+marker.decode(), lambda: v.check_copyback(player, plugin.replace(marker, b'x')),
+               'missing Media Kit copyback marker')
+    reject('other player', lambda: v.check_copyback(b'x', plugin), 'wrong Live MediaPlayer')
+    direct = b'n150_player_claim_v2\0'
+    for p, d in ((player+direct, plugin), (player, plugin+direct),
+                 (player, plugin+b'/boot/system/data/n150-va/n150-va-direct\0')):
+        reject('unpackaged direct worker', lambda: v.check_copyback(p, d), 'direct-video API')
+    worker = tree.images[v.BASE+v.WORKER]
+    worker.exports.remove(v.STREAM)
+    v.check_stream(tree, required=False)
+    reject('missing decode entry', lambda: v.check_stream(tree, required=True), 'missing private decode')
+    worker.exports.add(v.STREAM)
+    for path, symbol, reason in ((v.DECODER, 'socketpair', 'missing Media Kit IPC'),
+                                 (v.BASE+v.WORKER, 'vaSyncSurface2', 'private decoder incomplete')):
+        imports = tree.images[path].imports
+        entry = next(s for s in imports if s.partition('@')[0] == symbol)
+        imports.remove(entry)
+        reject('missing '+symbol, lambda: v.check_stream(tree, required=True), reason)
+        imports.add(entry)
+
+
 def exercise(components, candidate, upstream):
     payload, tree = v.inspect(components, candidate)
     v.require(len(payload) == 12, 'payload count')
     if candidate != v.REF17:
         payload.update(v.probes.collect(components, candidate, v))
+        if v.STREAM in tree.images[v.BASE+v.WORKER].exports:
+            exercise_copyback(components, tree)
+        if v.mesa.enabled():
+            payload.update(v.mesa.collect(components, candidate, payload, v))
     reject('candidate mismatch', lambda: v.inspect(components, '0'*40), 'CANDIDATE_SHA')
     for name in (v.UTIL, v.CODEC):
         # The same two major SONAMEs are requested by the system plugin.
@@ -68,16 +111,21 @@ def exercise(components, candidate, upstream):
         v.install(root, payload)
         text = (root/v.PACKAGE).read_text()
         v.require(text.replace(v.package_jam(payload), '') == precursor(upstream), 'package drift')
-        v.require(text.count('AddSymlinkToPackage data n150-va lib') == 3, 'missing private aliases')
+        libraries = v.PRIVATE + (v.mesa.LIBS if candidate != v.REF17 and v.mesa.enabled() else ())
+        v.require(text.count('AddSymlinkToPackage data n150-va lib') == len(libraries),
+                  'wrong private alias count')
+        for lib in libraries:
+            line = 'AddSymlinkToPackage data n150-va lib : ../'+lib+' : '+lib+' ;'
+            v.require(text.splitlines().count(line) == 1, 'wrong alias for '+lib)
         for file, data in payload.items():
             dest = root/'data/system/data/n150-va-files'/Path(file).name
             v.require(v.regular(dest) == data, 'staged bytes '+file)
-        for name in v.probes.PROGRAMS:
+        for name in (*v.probes.PROGRAMS, *libraries):
             if v.BASE+name in payload:
                 dest = root/'data/system/data/n150-va-files'/name
                 v.require(dest.stat().st_mode & 0o777 == 0o755, 'private check mode '+name)
-        print('HOST_PACKAGE_EDIT=PASS VA_BINARIES=6 CHECKS=%d ALIASES=3 SOURCES=NOT_FETCHED JAM=NOT_RUN'
-              % sum(v.BASE+s in payload for s in v.probes.PROGRAMS))
+        print('HOST_PACKAGE_EDIT=PASS VA_BINARIES=6 CHECKS=%d ALIASES=%d SOURCES=NOT_FETCHED JAM=NOT_RUN'
+              % (sum(v.BASE+s in payload for s in v.probes.PROGRAMS), len(libraries)))
         reject('second staging', lambda: v.install(root, payload), 'staged BCS0 package')
         # Exercise the archive checker on the actual local project sources
         # even when the host only has an export of the original Git tree.
@@ -121,7 +169,8 @@ if __name__ == '__main__':
             output = Path(work)/'components'
             data = v.regular(source)
             reject('zip digest', lambda: extract(data, '0'*64, output), 'ZIP SHA-256')
-            extract(data, sys.argv[4], output, with_checks=sys.argv[2] != v.REF17)
+            extract(data, sys.argv[4], output, with_checks=sys.argv[2] != v.REF17,
+                    with_mesa=sys.argv[2] != v.REF17 and v.mesa.enabled())
             print('COMPONENT_ZIP_SHA256='+v.sha(data))
             exercise(output, sys.argv[2], upstream)
     else:

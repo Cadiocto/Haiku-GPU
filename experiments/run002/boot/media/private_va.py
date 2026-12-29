@@ -40,7 +40,10 @@ BASE = 'data/n150-va/'
 SMOKE, WORKER = 'n150-va-core-smoke', 'n150-va-worker.so'
 DRIVER = 'renku_iHD_drv_video.so'
 ADDON = 'add-ons/va/' + DRIVER
+PLAYER = 'apps/MediaPlayer'
 DECODER = 'add-ons/media/plugins/ffmpeg'
+MEDIA_PACKAGES = {PLAYER: 'haiku', DECODER: 'haiku_datatranslators'}
+STREAM = 'n150_va_decode_stream_v1'
 VA, UTIL, CODEC = 'libva.so.2', 'libavutil.so.58', 'libavcodec.so.60'
 ROOT, GCC, CPP = 'libroot.so', 'libgcc_s.so.1', 'libstdc++.so.6'
 PRIVATE = (VA, UTIL, CODEC)
@@ -178,6 +181,9 @@ def inspect(components, candidate):
         plugin = tree.images[DECODER] = closure.read_image((tmp/'ffmpeg-plugin').read_bytes(),
                                                           DECODER, tmp/'member')
         require({UTIL, CODEC} <= set(plugin.needed), 'system FFmpeg ABI drift')
+        if candidate != REF17 and (mesa.enabled() or STREAM.encode() in payload[BASE+WORKER]):
+            check_stream(tree, required=True)
+            check_copyback((tmp/'MediaPlayer').read_bytes(), (tmp/'ffmpeg-plugin').read_bytes())
     for link, dest in ALIAS.items():
         tree.links['/boot/system/'+link] = dest
         tree.files[link] = 0o777
@@ -323,12 +329,35 @@ def stage(root, candidate, payload, manifest):
     print('PRIVATE_VA_STAGED=1 GLOBAL_LIBRARY_CHANGES=0 AUTOSTART=0')
 
 
-def check_stream(tree):
+def check_copyback(player, plugin):
+    # Live stages the RAM copyback pair. The separately built direct-video
+    # player also contains the v1 bitmap marker, but its helper is not staged.
+    require(b'n150_va_stage_bitmap_v1\0' in player, 'wrong Live MediaPlayer')
+    for data in (player, plugin):
+        require(b'n150_player_claim_v2\0' not in data and b'/n150-va-direct\0' not in data,
+                'direct-video API without a packaged direct worker')
+    # The pinned compiler materializes the eight-byte --decode argument
+    # as a MOV immediate and writes its terminator separately.
+    for marker in (b'RENKU_N150_PRIVATE_VA\0', b'--decode', ('/boot/system/'+BASE+LINK+'\0').encode()):
+        require(marker in plugin, ('missing Media Kit copyback marker', marker))
+    print('PRIVATE_VA_PLAYER_ROUTE=PASS HELPER='+LINK+' COPYBACK=RAM EXECUTED=0')
+
+
+def check_packaged_media(tree, owners, media):
+    # Player and plugin are built again by Live in different packages.
+    # Inspect the actual active copies, not just the components artifact.
+    for path, package in MEDIA_PACKAGES.items():
+        require(owners.get(path) == package and path in media and path in tree.images
+                and tree.files.get(path) == 0o755, 'wrong Live media member '+path)
+    check_copyback(media[PLAYER], media[DECODER])
+
+
+def check_stream(tree, *, required):
     # The historical control has no decode endpoint. New components must
     # supply all three sides of the isolated process boundary in the ISO.
-    stream = 'n150_va_decode_stream_v1'
     worker = tree.images[BASE+WORKER]
-    if stream not in worker.exports:
+    if STREAM not in worker.exports:
+        require(not required, 'missing private decode export')
         return
     need = {'avcodec_open2', 'avcodec_send_packet', 'avcodec_receive_frame',
             'av_hwdevice_ctx_create', 'av_hwframe_transfer_data', 'vaSyncSurface2'}
@@ -384,6 +413,8 @@ def verify_iso(raw, candidate, payload, manifest):
     active, script = closure.inspect_bfs(bfs)
     tree = closure.Tree()
     owners, received, links = {}, {}, {}
+    copyback = BASE+mesa.EGL in payload or STREAM.encode() in payload[BASE+WORKER]
+    media = {}
     with tempfile.TemporaryDirectory() as work:
         for key, ino in active.items():
             package = Package(bfs.stream(ino))
@@ -393,6 +424,8 @@ def verify_iso(raw, candidate, payload, manifest):
                 if meta.get(1, 0) == 1:
                     continue
                 owners[name] = pkg
+                if copyback and name in MEDIA_PACKAGES and meta.get(1, 0) == 0:
+                    media[name] = bytes(package.file(name))
                 if not name.startswith((BASE, 'add-ons/va/')):
                     continue
                 require(pkg == 'haiku', 'unexpected VA package '+pkg)
@@ -403,8 +436,8 @@ def verify_iso(raw, candidate, payload, manifest):
                     for token in (b'N150_VA_LINK=', b'n150_va_stage_bitmap_v1', b'__vaDriverInit_1_22',
                                   b'/boot/system/data/n150-va/n150-va-worker.so'):
                         require(token in binary, 'link-check executable mismatch')
-                    if b'n150_va_decode_stream_v1' in payload[BASE+WORKER]:
-                        require(b'--decode' in binary and b'n150_va_decode_stream_v1' in binary,
+                    if copyback:
+                        require(b'--decode' in binary and STREAM.encode()+b'\0' in binary,
                                 'missing private decode helper')
                     print('LINK_CHECK_SHA256='+sha(binary))
                 else:
@@ -420,7 +453,9 @@ def verify_iso(raw, candidate, payload, manifest):
     require(not closure.verify_boot(tree, script, (BOOT.parent/'kernel/live-capture-bcs0.sh').read_bytes()),
             'launch configuration or capture changed')
     check_routes(tree, owners)
-    check_stream(tree)
+    check_stream(tree, required=copyback)
+    if copyback:
+        check_packaged_media(tree, owners, media)
     if BASE+mesa.EGL in payload:
         mesa.routes(tree, owners, sys.modules[__name__])
     print('PRIVATE_VA_ISO=PASS ISO_SHA256='+sha(raw)+' AUTOSTART=0 TARGET_EXECUTION=0 VCS=UNTESTED')
