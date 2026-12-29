@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Проверка второго старта до запуска проб
+
+Изменены boot/media/guest_probes.py и tests/run002_guest_report_bcs0.py. Повторены python3 -B tests/run002_bcs0_contract.py, tests/run002_platform_provider_v4.py, tests/run002_guest_report_bcs0.py и experiments/run002/boot/media/test_guest_probes.py. Пройдены все четыре проверки, добавлено 17 отрицательных сценариев.
+
+[№133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) и [Iris №13](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52535439860), попытки 1, ещё выполняются. Эти изменения идут после их исходников. Профиль рабочего образа, RC2 и host-валидатор без изменений. База [957bb405](https://github.com/Cadiocto/Haiku-GPU/commit/957bb405e91435a2e2338aa31391387610776f29).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris с двумя независимыми компиляциями Core
 
 bash -n experiments/run002/research/tl18-iris/capture.sh. Без каталога снимков обе локальные проверки check-file.sh под UBSan и ASan+UBSan завершились с rc=0, стек теста в пределах 4096. Внешний запуск изменяет только исследовательскую задачу.

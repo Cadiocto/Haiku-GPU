@@ -30,6 +30,25 @@ capture=complete
 assert verify(base)
 
 bad_cases = [
+    # The disposable second boot must reject the same non-idle
+    # snapshots before it starts a single userspace check.
+    base.replace("records=11", "records=0"),
+    base.replace("records=11", "records=01"),
+    base.replace("bytes=3088", "bytes=a1"),
+    base.replace("bytes=3088", "bytes=3088 bytes=1"),
+    base.replace("bytes=3088", "bytes=0"),
+    base.replace("failed_engine=0", "failed_engine=3"),
+    base.replace("parked=0", "parked=1"),
+    base.replace("domain_restored=0", "domain_restored=1"),
+    base.replace("v1_picture=not_checked", "v1_picture=equal"),
+    base.replace("active_scanout=unknown", "active_scanout=confirmed"),
+    base.replace("ggtt_owner=unknown", "ggtt_owner=confirmed"),
+    base.replace("table_kib=0", "table_kib=1024"),
+    base.replace("source=DMAR", "source=bad"),
+    base.replace("map_mocs_pat_status=-2147483648", "map_mocs_pat_status=0"),
+    base.replace("cleanup_native_status=-2147483648", "cleanup_native_status=0"),
+    base.replace("failure_stage=none", "failure_stage=prepare"),
+    base.replace("sample_stability=0", "sample_stability=1"),
     base.replace("blocker_code=2","blocker_code=5"),
     base.replace("stage=not_run status=0","stage=table_not_found status=-5"),
     base.replace("vtd_snapshot=unknown", "vtd_snapshot=confirmed"),

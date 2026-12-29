@@ -123,22 +123,32 @@ def block(candidate, native_mesa=False, desktop=False):
 		row=$((row+1))
 		case "$row:$line" in
 			'1:RENKU-N150 RUN002 read-only report v5') ;;
-			'2:efi_boot_inventory=valid ''records='*' bytes='*' authority=none') ;;
+			'2:efi_boot_inventory=valid ''records='*' bytes='*' authority=none')
+				# Keep the raw wake-up marker split above. Both inventory
+				# fields must satisfy the host's [1-9][0-9]* grammar.
+				fields=${line#*records=}
+				nrecords=${fields%% bytes=*}
+				nbytes=${fields#* bytes=}
+				nbytes=${nbytes% authority=none}
+				for value in "$nrecords" "$nbytes"; do
+					case "$value" in ''|0*|*[!0-9]*) exit 1 ;; esac
+				done
+				;;
 			'3:pci_8086_46d4_1e50_8039=rejected source=pci.bus_manager matches=0 revision=0') ;;
 			'4:dmar=unknown source=ACPICA stage=not_run status=0') ;;
 			'5:DRHD=unknown RMRR=unknown address_bits=unknown') ;;
-			'6:firmware_scope_0000_00_02_0=unknown '*) ;;
+			'6:firmware_scope_0000_00_02_0=unknown source=DMAR (not an OS attachment)') ;;
 			'7:vtd_snapshot=unknown identity_dma_candidate=unknown') ;;
-			'8:boot_layout=unknown '*) ;;
-			'9:protected_dma_ranges=unknown dma_owner=unknown '*) ;;
-			'10:ggtt_scanout_sample=not_run '*) ;;
+			'8:boot_layout=unknown boot_area=unknown stride=0 active_scanout=unknown') ;;
+			'9:protected_dma_ranges=unknown dma_owner=unknown ggtt_owner=unknown bcs_owner=unknown bcs_context_46d4=unknown') ;;
+			'10:ggtt_scanout_sample=not_run table_kib=0 pages=0 runs=0 (not ownership)') ;;
 			'11:native_pin_selftest=1 display_owner_module=1 display_owner_state=0 (no GPU DMA)') ;;
 			'12:probe_only submission_enabled=0 see_candidate_execution=1 blocker_code=2') ;;
 			'13:candidate_m2_v3=NOT_RUN @TAG@') ;;
-			'14:platform_v1=valid version=1 modules=7f live_usb=1 phase=none engine_mask=00 '*'format_known=0') ;;
-			'15:platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=none v1_engine_mask=00 '*'first_failure=NONE '*'cleanup_status=NOT_REPORTED '*'dma_transition=NOT_STARTED gpu_submission=NONE verification=NOT_RUN outcome=NOT_RUN') ;;
-			'16:platform_v3=valid version=3 size=128 cleanup_reported=0 reserved=0 first_failure=NONE '*'cleanup_status=NOT_REPORTED '*'dma_transition=NOT_STARTED gpu_submission=NONE verification=NOT_RUN outcome=NOT_RUN') ;;
-			'17:cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=00000000 '*) ;;
+			'14:platform_v1=valid version=1 modules=7f live_usb=1 phase=none engine_mask=00 failed_engine=0 parked=0 domain_restored=0 picture=not_checked cap=0000000000000000 ecap=0000000000000000 prior_aw=unknown selected_aw=unknown format_known=0') ;;
+			'15:platform_v2=valid version=2 size=112 reserved=0/0 v1_modules=7f v1_live_usb=1 v1_phase=none v1_engine_mask=00 v1_failed_engine=0 v1_parked=0 v1_domain_restored=0 v1_picture=not_checked v1_cap=0000000000000000 v1_ecap=0000000000000000 v1_prior_aw=unknown v1_selected_aw=unknown v1_format_known=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=NOT_REPORTED cleanup_native_status=-2147483648 dma_transition=NOT_STARTED gpu_submission=NONE verification=NOT_RUN outcome=NOT_RUN') ;;
+			'16:platform_v3=valid version=3 size=128 cleanup_reported=0 reserved=0 first_failure=NONE failure_stage=none native_status=0 cleanup_status=NOT_REPORTED cleanup_native_status=-2147483648 dma_transition=NOT_STARTED gpu_submission=NONE verification=NOT_RUN outcome=NOT_RUN') ;;
+			'17:cache_policy_v4=valid version=4 size=248 reason=none stage=none item=none valid_flags=00000000 native_status=0 map_mocs_pat_status=-2147483648 map_l3cc_status=-2147483648 owner_state=0 sample_stability=0 selected_pat=4294967295 vm_mocs_pat_state=4294967295 vm_l3cc_state=4294967295 sample0_mocs3=00000000 sample1_mocs3=00000000 sample0_pat=00000000/00000000/00000000/00000000 sample1_pat=00000000/00000000/00000000/00000000 sample0_l3_pair=00000000 sample1_l3_pair=00000000 cleanup_status=-2147483648 cleanup_first_error=-2147483648') ;;
 			'18:candidate_execution=NOT_RUN startup=0 teardown=0 copy_status=0 copy_result=0 color_fill_status=0 color_fill_result=0 submitted_mask=0 verified_mask=0 elapsed_us=0') ;;
 			'19:n150_report_exit=0'|'20:candidate_report_exit=0'|'21:capture=complete') ;;
 			*) exit 1 ;;
