@@ -250,7 +250,10 @@ compile(root/'publish', native.replace('int main(', 'int workerMain(')
         + '\nnamespace n150_gl {\n'+readback+'}\n'+publish,
         '-D__HAIKU__', '-DCHECK_PUBLISH', '-Wl,--wrap=stat', '-L'+str(media),
         *['-l:'+s for s in libs], '-ldl')
-sp.run([root/'publish'], check=True, env=dict(LD_LIBRARY_PATH=str(media)))
+pub = sp.run([root/'publish'], check=True, env=dict(LD_LIBRARY_PATH=str(media)),
+             stderr=sp.PIPE, text=True)
+assert pub.stderr == ('N150_BVIEW published=123 retained=2 source_px=121 n=120 '
+                      'publish_p95_us=114 publish_p99_us=119 scanout=UNTESTED\n'), pub.stderr
 
 symbols = runpy.run_path(str(base/'integration/verify-direct.py'))['verify_loaders']
 images = root/'images'

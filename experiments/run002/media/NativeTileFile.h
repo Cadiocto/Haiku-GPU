@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Kernel-only alternative for the per-file VLD owner. No LIMITS, capability
-// bits or native registration. NativeTileQueue::admitted stays closed on
-// Haiku. The owner serializes all operations through a successful close.
+// A private file for the VLD owner. The owner serializes all operations
+// through successful close. Display order may differ from decode order.
 #pragma once
 #include "NativeTileQueue.h"
 #include "../hevc/HevcReadback.h"
@@ -15,10 +14,7 @@ public:
 	// Bound by the render file after its own BIND snapshot and exclusive
 	// queue start. retained must check the file, team, role and generation
 	// without acquiring any resource or accepting a user-supplied ticket.
-	struct Access {
-		void* cookie;
-		bool (*retained)(void*,uint64_t owner,uint64_t context,uint64_t epoch);
-	};
+	using Access=NativeTileAccess;
 	NativeTileFile(NativeTileQueue& q,Access a) : jobs(q),d(q.d),access(a) {}
 	NativeTileFile(const NativeTileFile&)=delete;
 	NativeTileFile& operator=(const NativeTileFile&)=delete;
@@ -97,9 +93,18 @@ public:
 			|| out.id!=L::Output || !out.write || out.bytes!=R::round(shape.surfaceBytes)
 			|| out.offset!=d.plan.slot*out.bytes
 			|| !d.backing->hcpPinned(ticket.epoch,out.id,out.offset,out.bytes)) return fail(B_BAD_DATA);
-		const auto* src=d.pool.object[out.id].cpu+out.offset;
+		// The status page belongs to the most recently retired batch.
+		// A repeated presentation uses the resident ticket and its own
+		// retained slot. Recheck both identities on each side of the copy.
+		const unsigned slot=resident(x);
+		if (slot>=R::slots) return B_NOT_ALLOWED;
+		const unsigned offset=slot*out.bytes;
+		if (!d.backing->hcpPinned(ticket.epoch,out.id,offset,out.bytes))
+			return fail(B_BAD_DATA);
+		const auto* src=d.pool.object[out.id].cpu+offset;
 		if (!n150_media::hevcReadback(shape,src,out.bytes,linear,dst,length)
-			|| !current() || !d.backing->hcpPinned(ticket.epoch,out.id,out.offset,out.bytes)) {
+			|| !current() || resident(x)!=slot
+			|| !d.backing->hcpPinned(ticket.epoch,out.id,offset,out.bytes)) {
 			memset(dst,0,length);
 			return fail(B_BAD_DATA);
 		}
@@ -131,11 +136,20 @@ private:
 			&& !x.reserved && x.owner==d.binding.owner && x.context==d.binding.context
 			&& !memcmp(&q.out,&empty,sizeof(empty)) && held();
 	}
+	unsigned resident(const renku_vld_request& x) const
+	{
+		const DecodeTicket wanted{x.owner,x.context,ticket.epoch,x.sequence,x.target};
+		for (unsigned i=0;i<R::slots;++i)
+			if (d.resident[i].same(wanted) && jobs.past[i].ticket.same(wanted)) return i;
+		return R::slots;
+	}
 	bool matches(const renku_vld_control& q,unsigned op) const
 	{
 		const auto& x=q.in;
-		return accepts(q,op) && ticket.sequence && x.sequence==ticket.sequence
-			&& x.target==ticket.target && !x.count && !x.profile && !x.width && !x.height;
+		if (!accepts(q,op) || !x.sequence || !x.target || x.count || x.profile
+			|| x.width || x.height) return false;
+		if (x.sequence==ticket.sequence) return x.target==ticket.target;
+		return visible && !inFlight && x.sequence<ticket.sequence && resident(x)<R::slots;
 	}
 	bool current()
 	{
@@ -143,6 +157,7 @@ private:
 			&& !jobs.sealed && !jobs.submitted && jobs.identity.same(ticket)
 			&& jobs.last==number && d.stoppedSerial==number && d.detached()
 			&& d.plan.slot<R::slots && d.resident[d.plan.slot].same(ticket)
+			&& jobs.past[d.plan.slot].ticket.same(ticket)
 			&& d.backing->stamped(ticket.epoch,number);
 	}
 	static void reply(renku_vld_control& q,uint32_t result)

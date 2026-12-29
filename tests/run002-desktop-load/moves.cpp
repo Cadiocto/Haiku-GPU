@@ -17,6 +17,9 @@ static int64_t cpu()
 }
 #include "moves.inc"
 bool moveDeferred;
+#ifdef COMPARE_MOVES
+bool projectMove;
+#endif
 
 namespace {
 using namespace n150_render;
@@ -70,26 +73,35 @@ struct Scene {
 		const auto old=t;
 		lockTotal=longest=0;
 		const auto a=now(),b=cpu();
-		if (batch) e.CopyRegion(&src,dx,dy);
+#ifdef COMPARE_MOVES
+		projectMove=batch;
+		constexpr bool grouped=true;
+#else
+		const bool grouped=batch;
+#endif
+		if (grouped) e.CopyRegion(&src,dx,dy);
 		else e.CopyBefore(&src,dx,dy);
 		const auto ns=cpu()-b,wall=now()-a;
 		assert(!hw.hidden && !hw.fFloatingOverlaysLock.held && src==input);
 		assert(hw.invalidations==count && hw.dirty==damage);
 		assert(hw.back.data==pixels && hw.front.data==panel);
 		const unsigned size=count*w*h;
-		const unsigned submissions=batch && count>=2 && count<=16 && size<=W*H/10 ? 1:count;
+		const unsigned submissions=grouped && count>=2 && count<=16 && size<=W*H/10 ? 1:count;
 		if (moveDeferred || model.drop || model.gap) {
-			assert(batch && !old.attempted && t.attempted==1 && t.verified==0
-				&& t.rejected==1 && !t.completed && !t.committed);
-			assert(!t.moveBatches && !t.moveRects && !t.movePixels);
+			assert(batch && t.attempted==old.attempted+1 && t.verified==old.verified
+				&& t.rejected==old.rejected+1 && t.completed==old.completed
+				&& t.committed==old.committed);
+			assert(t.moveBatches==old.moveBatches && t.moveRects==old.moveRects
+				&& t.movePixels==old.movePixels);
 			if (moveDeferred)
-				assert(t.unavailable==1 && !t.failed && !t.issued && !model.sequence
-					&& !model.blits && model.open);
-			else assert(t.failed==1 && t.issued==1 && model.sequence==1
-				&& model.blits==count && !model.open);
+				assert(t.unavailable==old.unavailable+1 && !t.failed && t.issued==old.issued
+					&& model.sequence==state.sequence && model.blits==state.blits && model.open);
+			else assert(t.failed==1 && t.issued==old.issued+1 && model.sequence==state.sequence+1
+				&& model.blits==state.blits+count && !model.open);
 		} else {
 			assert(t.issued-old.issued==submissions && t.verified-old.verified==submissions
 				&& t.completed-old.completed==submissions && !t.failed);
+			assert(!t.layerAttempts && !t.layerInput && !t.layerFrames && !t.layerPixels && !t.keptFrames);
 			const unsigned moves=submissions==1 && count>1;
 			assert(t.batches-old.batches==moves && t.moveBatches-old.moveBatches==moves
 				&& t.moveRects-old.moveRects==moves*count && t.movePixels-old.movePixels==moves*size);
@@ -184,6 +196,16 @@ int main(int argc,char** argv)
 			s.move({4,1,1183,219,23,37},1,true,false);
 			s.move({1,1,490,320,0,24},1,true,false);
 		}
+		// Reuse a clean scratch pair, then corrupt an uncovered source
+		// edge, a covered source pixel, or the inter-clip gap.
+		for (int sign:{-1,1}) for (unsigned x:{113u,506u,509u,905u}) {
+			Scene s(angle);
+			s.state.audit=true;
+			s.move(layouts[1],1,true,false);
+			s.state.gap=true;
+			s.state.gapFromEnd=N150_FRAME_BYTES-1-4*(W*97+x);
+			s.move(layouts[0],sign,true,false);
+		}
 		for (unsigned failure=0;failure<4;++failure) {
 			Scene s(angle);
 			s.state.audit=true;
@@ -200,5 +222,5 @@ int main(int argc,char** argv)
 		}
 	}
 	if (!n) puts("PASS CopyRegion real BRegion angles=90,270 counts=1,2,4,8,16,17 "
-		"dense=stock_route gaps=checked CPU_fallback=8 deferred_repaint=2 GPU=NOT_RUN");
+		"dense=stock_route gaps=checked projected_staging=checked CPU_fallback=24 deferred_repaint=2 GPU=NOT_RUN");
 }

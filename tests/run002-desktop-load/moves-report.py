@@ -8,6 +8,8 @@ import sys
 
 fields = ['rotation', 'count', 'index', 'batch', 'requests', 'bytes_one_way',
           'wall_ns', 'cpu_ns', 'client_ns', 'total_lock_ns', 'max_lock_ns']
+assert len(sys.argv) == 2 or sys.argv[2:] == ['--compare-moves']
+projected = len(sys.argv) == 3
 rows = {}
 with Path(sys.argv[1]).open(newline='') as fp:
     reader = csv.DictReader(fp)
@@ -17,7 +19,7 @@ with Path(sys.argv[1]).open(newline='') as fp:
         r = {k: int(v) for k, v in row.items()}
         key = (r['count'], r['rotation'], r['index'], r['batch'])
         assert key not in rows
-        assert r['requests'] == (1 if r['batch'] else r['count'])
+        assert r['requests'] == (1 if projected or r['batch'] else r['count'])
         assert 0 < r['client_ns'] <= r['cpu_ns']
         assert 0 < r['max_lock_ns'] <= r['total_lock_ns'] <= r['wall_ns']
         rows[key] = r
@@ -31,6 +33,8 @@ def percentiles(ns):
 n = max(key[2] for key in rows)
 assert 1 <= n <= 1000 and len(rows) == n*16
 result = {'units': 'us [p50,p95,p99]', 'pairs_per_count': 2*n, 'GPU': 'NOT_RUN'}
+if projected:
+    result['comparison'] = 'batched shifted vs batched projected'
 for count, size in ((2, 394*270), (8, 208*92), (16, 141*81), (4, 576*100)):
     pairs = [(rows[count, angle, step, 0], rows[count, angle, step, 1])
              for angle in (90, 270) for step in range(1, n+1)]

@@ -619,3 +619,20 @@ saved 64-bit entry, checks posting and compares the entire page. A changed
 inactive word, including an unexpected zero, blocks release. This is
 eligibility under the original VA lease, never discovery of free space
 by interpreting PTE bits alone. The target's contiguous spans are unknown.
+
+## Repeating the measured Mesa compute control
+
+The captured five-request sequence is a render setup, a full compute and
+three shorter compute dispatches. NativeRcsFile records a predecessor
+cookie only for a WAIT on the last retired signal. A CPU signal, reset or
+destroy invalidates that link. The retained arena stores the setup and
+interface descriptor load of a verified full batch. It reconstructs a
+private full batch for the 184-byte form, then uses the normal cold
+parser, PPGTT and post-eviction checks. Other command lengths keep their
+existing path. Program, context, state BOs, target, fine fence and sequence
+must match. The expected single-word XOR alternates, including the final
+readback and both guard pages. Closing the generation erases the setup.
+
+Run bash tests/run002-iris/check-file.sh for the RAM fixture. For the
+captured inputs use research/tl18-iris/capture.sh in the isolated Mesa
+build. A control shader is insufficient to qualify general OpenGL.

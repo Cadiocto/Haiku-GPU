@@ -56,10 +56,26 @@ cxx=${CXX:-g++}
 for unit in "$work"/src/kits/interface/{Rect,Region,RegionSupport}; do
     "$cxx" "${flags[@]}" "${kit[@]}" -c "$unit.cpp" -o "$work/${unit##*/}.o"
 done
-if [[ ${2:-} == --moves ]]; then
+if [[ ${2:-} == --moves || ${2:-} == --compare-moves ]]; then
     [[ $# == 2 && -z ${CLIENT_SOURCE:-} ]]
     python3 -B "$here/moves.py" "$work" "$os"
     flags+=(-DMOVE_TEST -DPAIR_CLOCK)
+    if [[ $2 == --compare-moves ]]; then
+        [[ ${PAIRS:-0} -gt 0 ]]
+        # Only the temporary client sees the A/B selector. Both runs
+        # use the same staged CopyRegion and send one REGIONS per move.
+        python3 -B - "$client" <<'PYTHON'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+src = path.read_text()
+needle = 'const bool move=!layers && sparse && copies && count>1;'
+assert src.count(needle) == 1
+path.write_text('extern bool projectMove;\n'+src.replace(needle,
+    'const bool move=projectMove && !layers && sparse && copies && count>1;'))
+PYTHON
+        flags+=(-DCOMPARE_MOVES)
+    fi
     "$cxx" "${flags[@]}" "${kit[@]}" -Wall -Wextra -Werror -Wno-deprecated-copy \
         -c "$here/moves.cpp" -o "$work/moves.o"
     "$cxx" "${flags[@]}" -Wall -Wextra -Werror -no-pie "$work"/*.o "$here/service.cpp" \

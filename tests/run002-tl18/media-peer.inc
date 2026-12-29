@@ -13,10 +13,16 @@ static uint32_t workerSerial=0,workerProfile=0;
 static bool workerLive=false;
 static constexpr unsigned avcProfiles=RENKU_AVC_HIGH_IDR|RENKU_AVC_HIGH_IP;
 static constexpr unsigned hcpProfiles=RENKU_HEVC_MAIN|RENKU_HEVC_MAIN10;
+#ifdef N150_DESKTOP_TILE_FILE
+static constexpr unsigned tileProfiles=RENKU_VP9_0|RENKU_VP9_2;
+extern void mediaTileDenyLoad(int,uint64_t,uint32_t);
+#else
+static constexpr unsigned tileProfiles=0;
+#endif
 static n150_media::MediaAuthority mediaAuth{{RENKU_MEDIA_AUTHORITY,0,nullptr},1,sizeof(mediaAuth),
 	[](uint64_t publisher,n150_media::MediaReference& r) {
 		assert(publisher && publisher==sPublisher && sPhase==Phase::Starting && !sOwner);
-		r={publisher,avcProfiles|hcpProfiles,RENKU_HEVC_MAIN10};
+		r={publisher,avcProfiles|hcpProfiles|tileProfiles,RENKU_HEVC_MAIN10|(tileProfiles&RENKU_VP9_2)};
 		if (mediaFault==MediaFault::Prefetch) r.disablePrefetch=RENKU_AVC_HIGH_IP;
 		if (mediaFault==MediaFault::Unqualified) r.profiles|=RENKU_AV1_MAIN;
 		return true;
@@ -28,14 +34,18 @@ static n150_media::MediaAuthority mediaAuth{{RENKU_MEDIA_AUTHORITY,0,nullptr},1,
 		p={publisher,team,{epoch,serial,{1,32,0x46d48086,0x80391e50,15,
 			hcp ? RENKU_N150_CODEC_HCP_IP_ONLY:RENKU_N150_CODEC_AVC_IP_ONLY,0,0},
 			hcp ? hcpProfiles:avcProfiles,hcp ? 3840u:1920u,hcp ? 2160u:1088u,20}};
+		if (workerProfile&tileProfiles) {
+			p.offer.caps.codecs=RENKU_N150_CODEC_VP9;
+			p.offer.profiles=workerProfile;
+		}
 		switch (mediaFault) {
 			case MediaFault::Publisher: ++p.publisher; break;
 			case MediaFault::Team: ++p.team; break;
 			case MediaFault::Epoch: ++p.offer.epoch; break;
 			case MediaFault::Serial: ++p.offer.serial; break;
-			case MediaFault::VP9: p.offer.caps.codecs=RENKU_N150_CODEC_VP9; break;
+			case MediaFault::VP9: p.offer.caps.codecs^=RENKU_N150_CODEC_VP9; break;
 			case MediaFault::AV1: p.offer.caps.codecs=RENKU_N150_CODEC_AV1; break;
-			case MediaFault::Profile: p.offer.profiles|=RENKU_VP9_0; break;
+			case MediaFault::Profile: p.offer.profiles|=RENKU_VP9_0|RENKU_AVC_HIGH_IP; break;
 			case MediaFault::Targets: ++p.offer.targets; break;
 			case MediaFault::ShortPool: --p.offer.targets; break;
 			case MediaFault::Drift: p.offer.width-=16; break;
@@ -161,7 +171,7 @@ static void mediaPeer(uint32_t profile,MediaFault fault)
 		assert(mediaOpen(55)<0 && !videoRefs && !sOwner->paused() && sNext+1==workerSerial);
 	}
 #ifdef N150_TEST_MEDIA_FFMPEG
-	if (fault==MediaFault::Claim && profile!=RENKU_AVC_HIGH_IDR) {
+	if (fault==MediaFault::Claim && profile!=RENKU_AVC_HIGH_IDR && !(profile&tileProfiles)) {
 		extern void mediaFfmpeg(uint32_t);
 		mediaFault=fault;
 		mediaFfmpeg(profile);
@@ -172,10 +182,19 @@ static void mediaPeer(uint32_t profile,MediaFault fault)
 	mediaFault=MediaFault::None;
 	const int fd=mediaOpen(55);
 	assert(fd>=0 && mediaOpen(55)<0 && mediaQueryTest(fd,54,0)==B_NOT_ALLOWED);
-	const auto mask=(profile&hcpProfiles) ? RENKU_N150_CODEC_HCP_IP_ONLY:RENKU_N150_CODEC_AVC_IP_ONLY;
+	const auto mask=(profile&tileProfiles) ? RENKU_N150_CODEC_VP9
+		:(profile&hcpProfiles) ? RENKU_N150_CODEC_HCP_IP_ONLY:RENKU_N150_CODEC_AVC_IP_ONLY;
 	assert(mediaQueryTest(fd,55,mask)==B_OK && !videoRefs && !pins && !sOwner->paused());
 	mediaFault=fault==MediaFault::Drift ? MediaFault::None:fault;
 	if (fault==MediaFault::Claim) {
+#ifdef N150_DESKTOP_TILE_FILE
+		if (profile&tileProfiles) {
+			uint64_t context=0;
+			assert(mediaBind(fd,workerSerial,profile,context)==B_OK && context);
+			assert(sMedia.claimed && videoRefs==1 && sOwner->peerHeld(sEpoch,2));
+			mediaTileDenyLoad(fd,context,profile);
+		} else
+#endif
 		mediaDenyLoad(fd);
 		assert(mediaClaims==1 && !sMedia.pinned);
 	} else {
@@ -208,8 +227,34 @@ static void mediaPeer(uint32_t profile,MediaFault fault)
 	workerSerial=sNext+1;
 	assert(mediaOpen(55)<0);
 }
+static void mediaReopen()
+{
+	workerSerial=sNext+1;
+	workerProfile=RENKU_AVC_HIGH_IP;
+	workerLive=true;
+	const int first=mediaOpen(55);
+	assert(first>=0 && lookup(workerSerial));
+	// A coherent family change before the first QUERY is still drift.
+	workerProfile=RENKU_HEVC_MAIN;
+	assert(mediaQueryTest(first,55,0)==B_NOT_ALLOWED);
+	workerProfile=RENKU_AVC_HIGH_IP;
+	assert(mediaQueryTest(first,55,0)==B_NOT_ALLOWED);
+	mediaClose(first);
+	assert(!lookup(workerSerial) && !sMedia.spent && !sOwner->paused() && mediaOpen(55)<0);
+	workerSerial=sNext+1;
+	const int second=mediaOpen(55);
+	assert(second>=0 && mediaQueryTest(second,55,RENKU_N150_CODEC_AVC_IP_ONLY)==B_OK);
+	workerLive=false;
+	assert(mediaQueryTest(second,55,0)==B_NOT_ALLOWED);
+	mediaClose(second);
+	assert(!lookup(workerSerial) && !sMedia.claimed && !videoRefs && !mediaClaims);
+}
 static void forkMediaPeer()
 {
+	const auto reopen=fork();
+	if (!reopen) { mediaReopen(); _exit(0); }
+	mediaJoin(reopen);
+	puts("PASS pre-QUERY offer fixed at open, revocation terminal, new serial required, no VD0 lease");
 	assert(mediaRefs==1 && !videoRefs && sPublishedMedia && gN150RenderService.allowVideoClient);
 #ifdef N150_DESKTOP_LIVE_PORTS
 	assert(!gN150RenderService.rcs && !sIris.policyHeld && !portRefs);
@@ -251,6 +296,19 @@ static void forkMediaPeer()
 			mediaJoin(pid);
 		}
 	}
+#ifdef N150_DESKTOP_TILE_FILE
+	for (auto profile:{RENKU_VP9_0,RENKU_VP9_2}) {
+		for (auto fault:{MediaFault::None,MediaFault::Revoke,MediaFault::Drift,MediaFault::Claim}) {
+			const auto child=fork();
+			if (!child) {
+				mediaPeer(profile,fault);
+				_exit(0);
+			}
+			mediaJoin(child);
+		}
+	}
+	puts("PASS render VP9 profiles 0/2 QUERY LIMITS BIND SUBMIT to GGTT denial, no replay, owner returned");
+#endif
 	auto pid=fork();
 	if (!pid) {
 		mediaFault=MediaFault::Put;
@@ -263,7 +321,11 @@ static void forkMediaPeer()
 #ifdef N150_TEST_MEDIA_FFMPEG
 	puts("PASS FFmpeg 6 private AVC IP, HEVC Main and Main10 1080p to first GGTT denial, no repeated SUBMIT");
 #endif
+#ifdef N150_DESKTOP_TILE_FILE
+	puts("PASS AVC IDR verified to first GGTT denial, AV1 withheld, GPU=NOT_RUN");
+#else
 	puts("PASS AVC IDR verified to first GGTT denial, no VP9 or AV1 admission, GPU=NOT_RUN");
+#endif
 }
 void checkMediaClosed()
 {

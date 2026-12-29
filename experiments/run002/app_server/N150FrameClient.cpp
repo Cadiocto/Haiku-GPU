@@ -549,8 +549,22 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	// by clearing every source AND destination after the last commit.
 	const bool sparse=(layers || fills) ? download<=B/3 : copies && download<=B/6;
 	const bool clean=sparse && fScratchClear;
-	const bool clips=layers && clean && copies;
-	const bool band=clips && std::all_of(cmd.rect,cmd.rect+count,[&](const n150_frame_rect& r) {
+	// A sparse CopyRegion has disjoint destinations but may have
+	// intersecting sources. Gather from the validated original spans
+	// into their final locations in the private input. This keeps both
+	// DMA images eligible for consecutive sparse staging. BLTs still
+	// copy between distinct surfaces and every byte is verified before
+	// any write to the logical image. Never treat a move as a layer.
+	const bool move=!layers && sparse && copies && count>1;
+	LayerSource sources[N150_FRAME_MAX];
+	if (move) for (unsigned i=0;i<count;++i) {
+		auto& r=cmd.rect[i];
+		sources[i]={logical.pixels+size_t(r.fromY)*logical.pitch+4*r.fromX,logical.pitch};
+		r.fromX=r.x;
+		r.fromY=r.y;
+	}
+	const bool clips=move || (layers && clean && copies);
+	const bool band=layers && clips && std::all_of(cmd.rect,cmd.rect+count,[&](const n150_frame_rect& r) {
 		return r.y==cmd.rect[0].y && r.h==cmd.rect[0].h;
 	});
 	const bool matching=previousLayers && layers
@@ -596,9 +610,10 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		|| cmd.rect[0].w!=W || cmd.rect[0].h!=H)) memset(in,0,B);
 	if (scroll) upload=download;
 	else if (clips) {
-		copyClips<false>(logical,in,out,cmd.rect,layers,count,first);
+		if (!clean) memset(out,0,B);
+		copyClips<false>(logical,in,out,cmd.rect,move ? sources:layers,count,first);
 		upload=download;
-		t.layerInput+=upload;
+		if (layers) t.layerInput+=upload;
 	} else for (unsigned i=0;i<count;++i) {
 		const auto& r=cmd.rect[i];
 		const size_t bytes=4*r.w*r.h;
@@ -678,8 +693,8 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		return fail();
 
 	if (clips) {
-		copyClips<true>(logical,in,out,expected.rect,layers,count);
-		t.layerPixels+=download/4;
+		copyClips<true>(logical,in,out,expected.rect,move ? sources:layers,count);
+		if (layers) t.layerPixels+=download/4;
 		t.pixels+=download/4;
 		t.committed+=download;
 	} else for (unsigned i=0;i<count;++i) {

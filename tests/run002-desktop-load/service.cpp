@@ -5,6 +5,9 @@
 #include "RenderAbi.h"
 #include "RenderFrameAbi.h"
 #include "LargeBlt.h"
+#ifdef MOVE_TEST
+#include "DesktopFrames.h"
+#endif
 #include <algorithm>
 #include <cassert>
 #include <cstdarg>
@@ -39,6 +42,38 @@ status_t user_memcpy(void* to,const void* from,size_t length)
 	return B_OK;
 }
 #include "transfer.inc"
+
+#ifdef MOVE_TEST
+// Replay the packed move on the real RAM staging code as well. A previous
+// batch can come from an unrelated scene. Its old spans must disappear
+// without touching gaps in either the source or the destination.
+void auditMove(const n150_frame_command& c,FrameList batch)
+{
+	static std::vector<uint64_t> input(kFrameBytes/8),output(kFrameBytes/8),tables(kFrameTables*512);
+	static std::vector<uint8_t> shadow(DesktopFrames::storage);
+	static DesktopFrames images{{{tables.data(),{}},{input.data(),{}},{output.data(),{}}},shadow.data()};
+	const bool previous=images.readback.projected;
+	if (previous) assert(images.match(false));
+	batch.regionOutput=true;
+	memcpy(images.spare(),src,kFrameBytes);
+	assert(images.stage(batch,images.spare(),previous) && images.readback.projected);
+	assert(images.match(true));
+	assert(!memcmp(input.data(),reinterpret_cast<const void*>(c.input),kFrameBytes));
+	assert(!memcmp(output.data(),reinterpret_cast<const void*>(c.output),kFrameBytes));
+	size_t bytes=0;
+	for (unsigned i=0;i<c.count;++i) {
+		const auto& r=c.rect[i];
+		assert(r.op==N150_FRAME_COPY && r.fromX==r.x && r.fromY==r.y);
+		for (unsigned y=r.y;y<r.y+r.h;++y) {
+			const auto at=y*W+r.x;
+			memcpy(reinterpret_cast<uint8_t*>(output.data())+4*at,dst+at,4*r.w);
+			bytes+=4*r.w;
+		}
+	}
+	assert(images.match(false) && images.capture(images.spare())==bytes && images.match(false));
+	assert(!memcmp(images.spare(),src,kFrameBytes));
+}
+#endif
 
 // Deliberately separate from the timed workload. Reconstruct the expected
 // masks without using the client's sort or gap loops. Check every byte.
@@ -142,6 +177,9 @@ extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 				else memcpy(target,src+(r.fromY+y)*W+r.fromX,r.w*4);
 			}
 		}
+#ifdef MOVE_TEST
+		if (cmd.count>1 && model.audit) auditMove(cmd,list);
+#endif
 		model.blits+=cmd.count;
 		cmd.completed=++model.sequence;
 		cmd.verified=1;

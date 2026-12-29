@@ -43,7 +43,8 @@ const RcsFileProvider* api;
 NativeRcsFile* fd;
 uint32_t serial;
 Context ctx{};
-Gem objects[16]{};
+Gem objects[20]{};
+uint32_t prevSignal=0,renderSignal=0;
 void* areas[16]{};
 Ticket current{},retired{};
 bool cleaning=false,refuseScrub=false,paused=false,deny=false,resume=true,valid=true;
@@ -71,6 +72,7 @@ template<class T> status_t run(uint32_t op,T& arg) {
 }
 void openClient(uint32_t gen,RcsIrisProgram reference) {
 	serial=gen;
+	prevSignal=renderSignal=0;
 	active=&sessions[gen-20];
 	RcsIrisSessionOwner parent{&win::globals,19,gen,epoch,
 		{128,2,0,0,2,0,0,0x8086,0x46d4,0x1e50,0x8039,0x30000,{},{}},
@@ -202,8 +204,51 @@ void checkRepeatedInput(ExecBuffer exec,Object* bos) {
 		assert(waitpid(child,&code,0)==child && WIFEXITED(code) && !WEXITSTATUS(code));
 	}
 }
-void issue(const Job& j,unsigned tag) {
-	if (cpuResources.full && j.sequence<=2) cpuResources.importJob(j);
+static void checkCompactInput(ExecBuffer exec,Object* bos) {
+	for (unsigned mode=0;mode<9;++mode) {
+		const auto child=fork();
+		assert(child>=0);
+		if (!child) {
+			auto* fences=reinterpret_cast<Pair*>(exec.fencePtr);
+			if (!mode) exec.fences=1;
+			else if (mode==1) fences[1].id=renderSignal;
+			else if (mode==2) {
+				SyncArray a{uintptr_t(&prevSignal),1,0};
+				assert(run(Reset,a)==B_OK && run(Signal,a)==B_OK);
+			} else if (mode==3) {
+				// Replace every result word, preserving the apparent XOR.
+				static uint32_t words[3072];
+				for (unsigned i=0;i<3072;++i) words[i]=(i+37)^(i==1535?0x9e3779b9u:0);
+				Transfer tx{bos[5].handle,0,0,sizeof(words),uintptr_t(words)};
+				assert(run(Write,tx)==B_OK);
+			} else if (mode==4) {
+				Gem replacement{65536,0,0};
+				static uint8_t bytes[65536];
+				Transfer tx{bos[4].handle,0,0,sizeof(bytes),uintptr_t(bytes)};
+				assert(run(Create,replacement)==B_OK && run(Read,tx)==B_OK);
+				tx.handle=bos[4].handle=replacement.handle;
+				assert(run(Write,tx)==B_OK);
+			} else {
+				unsigned i=mode>=7 ? 5:0;
+				uint32_t value=mode==5 ? 0x7fff0040u:mode==6 ? 3u:mode==7 ? 1535u:2u;
+				Transfer tx{bos[i].handle,0,mode==5?12u:mode==6?172u:mode==7?6140u:0u,
+					4,uintptr_t(&value)};
+				assert(run(Write,tx)==B_OK);
+			}
+			assert(run(Exec,exec)==B_NOT_SUPPORTED && !paused && !win::held && !win::bound);
+			n150_gl::RcsReceipt q{};
+			assert(run(Query,q)==B_OK && q.submitted==2 && q.completed==2);
+			runWorker();
+			assert(NativeRcsFile::release(fd)==B_OK && !fd && !active->retained());
+			_exit(0);
+		}
+		int code=0;
+		assert(waitpid(child,&code,0)==child && WIFEXITED(code) && !WEXITSTATUS(code));
+	}
+}
+void issue(const Job& j,unsigned tag,bool traced=false) {
+	const bool compact=traced && j.sequence>2;
+	if (!traced && cpuResources.full && j.sequence<=2) cpuResources.importJob(j);
 	Object bos[9]{};
 	for (unsigned i=0;i<j.count;++i) {
 		const auto& b=j.objects[i];
@@ -216,7 +261,17 @@ void issue(const Job& j,unsigned tag) {
 		} else if (j.sequence>2) {
 			assert(j.slot==1 && obj.size==b.bytes);
 			Transfer tx{obj.handle,0,0,b.bytes,uintptr_t(b.storage)};
-			if (i==0 || i==3) {
+			if (compact && i==5) {
+				// The no-op input lacks a GPU result. Keep the actual
+				// value restored by the previous RAM retirement.
+				assert(b.handle==14 && b.bytes==16384);
+				static uint32_t previous[3072];
+				tx.size=sizeof(previous);
+				tx.data=uintptr_t(previous);
+				assert(run(Read,tx)==B_OK);
+				for (unsigned k=0;k<3072;++k)
+					assert(previous[k]==(k^((j.sequence&1) && k==1535 ? 0x9e3779b9u:0u)));
+			} else if (i==0 || i==(compact?4u:3u)) {
 				assert(run(Write,tx)==B_OK);
 			} else if (i==8) {
 				uint64_t before=0;
@@ -248,8 +303,8 @@ void issue(const Job& j,unsigned tag) {
 	}
 	Pair fence{};
 	assert(run(SyncCreate,fence)==B_OK);
-	Pair signal{fence.id,2};
-	ExecBuffer exec{uintptr_t(bos),j.count,0,j.bytes,0,0,1,uintptr_t(&signal),
+	Pair sync[]={{fence.id,2},{prevSignal,1}};
+	ExecBuffer exec{uintptr_t(bos),j.count,0,j.bytes,0,0,compact?2u:1u,uintptr_t(sync),
 		0xc1800u+j.slot,ctx.id,0};
 	auto& port=ports[serial-20];
 	assert(!port.scheduled());
@@ -268,14 +323,18 @@ void issue(const Job& j,unsigned tag) {
 		int status=0;
 		assert(waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status));
 	}
-	if (j.sequence==3) checkRepeatedInput(exec,bos);
+	if (j.sequence==3) {
+		if (compact) checkCompactInput(exec,bos);
+		else checkRepeatedInput(exec,bos);
+	}
 	deny=true;
 	assert(run(Exec,exec)==B_NOT_SUPPORTED && !paused && !win::held);
 	deny=false;
 	if (j.slot) {
 		// Change only the last byte in the client's program allocation.
-		uint8_t value=static_cast<const uint8_t*>(j.objects[5].storage)[65535]^1;
-		Transfer tx{bos[5].handle,0,65535,1,uintptr_t(&value)};
+		const unsigned program=compact?3:5;
+		uint8_t value=static_cast<const uint8_t*>(j.objects[program].storage)[65535]^1;
+		Transfer tx{bos[program].handle,0,65535,1,uintptr_t(&value)};
 		assert(run(Write,tx)==B_OK && run(Exec,exec)==B_NOT_SUPPORTED && !paused);
 		value^=1;
 		assert(run(Write,tx)==B_OK);
@@ -289,7 +348,9 @@ void issue(const Job& j,unsigned tag) {
 	const auto oldWaits=unlockedWaits;
 	assert(run(Wait,wait)==-ETIME && win::nowUs*1000==wait.until && paused);
 	assert(unlockedWaits==oldWaits+1 && !locked);
-	Transfer read{bos[j.slot?3:1].handle,0,0,j.slot?12288u:4u,uintptr_t(file[674])};
+	prevSignal=fence.id;
+	if (!j.slot) renderSignal=prevSignal;
+	Transfer read{bos[compact?5:j.slot?3:1].handle,0,0,j.slot?12288u:4u,uintptr_t(file[674])};
 	assert(run(Read,read)==B_BUSY);
 	if (tag==1) {
 		for (int mode=0;mode<4;++mode) {
@@ -309,14 +370,15 @@ void issue(const Job& j,unsigned tag) {
 			assert(waitpid(pid,&code,0)==pid && WIFEXITED(code) && !WEXITSTATUS(code));
 		}
 	}
-	if (j.sequence==3) {
-		for (unsigned fault=0;fault<3;++fault) {
+	if (j.sequence==3 || (compact && j.sequence==5)) {
+		for (unsigned fault=0;fault<4;++fault) {
 			const auto child=fork();
 			assert(child>=0);
 			if (!child) {
-				win::complete(1,tag,fault==0?1:2);
+				win::complete(1,tag,j.sequence-(fault==0?2:1));
 				if (fault==1) result[1][0]^=1; // corrupt a guard
 				if (fault==2) result[5][0]|=UINT64_C(1)<<32;
+				if (fault==3) reinterpret_cast<uint32_t*>(result[1])[1535]^=0x9e3779b9;
 				assert(active->service()==Event::Lost && paused && active->retained());
 				assert(NativeRcsFile::release(fd)==B_BUSY && fd);
 				_exit(0);
@@ -347,10 +409,16 @@ void issue(const Job& j,unsigned tag) {
 		memset(file[674],0,read.size);
 		assert(run(Read,read)==B_OK);
 		const auto* words=reinterpret_cast<const uint32_t*>(file[674]);
-		const auto seed=j.sequence>2 ? serial+uint32_t(j.sequence-2)*65536
+		const auto seed=traced ? 0u:j.sequence>2 ? serial+uint32_t(j.sequence-2)*65536
 			:cpuResources.full ? (serial==20?0u:65536u):serial;
+		const bool flipped=!compact || !(j.sequence&1);
 		for (unsigned i=0;i<3072;++i)
-			assert(words[i]==((seed+i)^(i==1535 ? 0x9e3779b9u:0u)));
+			assert(words[i]==((seed+i)^(flipped && i==1535 ? 0x9e3779b9u:0u)));
+		if (compact) {
+			uint8_t bytes[768]{};
+			Transfer tx{bos[0].handle,0,0,sizeof(bytes),uintptr_t(bytes)};
+			assert(run(Read,tx)==B_OK && !memcmp(bytes,j.objects[0].storage,sizeof(bytes)));
+		}
 	}
 	assert(!api->releaseCompleted(api->cookie,wrong));
 }

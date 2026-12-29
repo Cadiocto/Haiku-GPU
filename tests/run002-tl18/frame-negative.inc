@@ -136,3 +136,20 @@ void alternateCapture(unsigned corrupt)
 	assert(close(fd)==0);
 }
 #endif
+
+#ifdef N150_TEST_NO_POLICY
+status_t qualificationClient(unsigned op)
+{
+	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+	assert(fd>=0);
+	n150_frame_command q{};
+	q.version=N150_FRAME_VERSION;
+	q.operation=N150_FRAME_ACQUIRE;
+	assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))==0);
+	q.operation=op;
+	assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))<0 && !q.verified);
+	const auto rc=lastStatus;
+	assert(!close(fd));
+	return rc;
+}
+#endif

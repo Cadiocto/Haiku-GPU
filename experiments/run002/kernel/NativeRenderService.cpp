@@ -115,6 +115,9 @@ struct DesktopClient {
 	uint64_t completed=0;
 	bool frames=false,delegated=false;
 	uint8_t permits=0,role=0;
+#ifdef N150_DESKTOP_MEDIA_FILE
+	n150_media::NativeMediaGrant video{};
+#endif
 };
 enum class Phase { Cold, Starting, Published, Online, Closing, Closed, Lost };
 Phase sPhase=Phase::Cold;
@@ -151,11 +154,17 @@ status_t reserveIris()
 	if (!sPublisher || sPhase!=Phase::Starting || r.policyHeld || gN150RenderService.rcs)
 		return B_NOT_ALLOWED;
 	auto rc=get_module(RENKU_IRIS_AUTHORITY,reinterpret_cast<module_info**>(&r.authority));
-	if (rc==B_ENTRY_NOT_FOUND) return B_OK;
+	if (rc==B_ENTRY_NOT_FOUND) {
+#ifdef __HAIKU__
+		dprintf("N150_IRIS authority=absent delegated=0\n");
+#endif
+		return B_OK;
+	}
 	if (rc!=B_OK) return rc;
 	r.policyHeld=true;
 	RcsIrisProgram program{};
-	if (!r.authority || r.authority->version!=1 || r.authority->size!=sizeof(*r.authority)
+	if (!r.authority || !r.authority->info.name || strcmp(r.authority->info.name,RENKU_IRIS_AUTHORITY)
+		|| r.authority->version!=1 || r.authority->size!=sizeof(*r.authority)
 		|| !r.authority->reference || !r.authority->authorize
 		|| !r.authority->reference(sPublisher,program)
 		|| !program.bytes || program.size!=sizeof(r.code)) return B_NOT_ALLOWED;
@@ -308,6 +317,9 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 	const auto team=team_get_current_team_id();
 	const bool external=team!=sTeam;
 	uint8_t permits=0;
+#ifdef N150_DESKTOP_MEDIA_FILE
+	n150_media::NativeMediaGrant video{};
+#endif
 	if (!external) {
 		if (!online()) return B_NOT_ALLOWED;
 	} else {
@@ -339,6 +351,13 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 			return B_NOT_ALLOWED;
 		}
 #endif
+#ifdef N150_DESKTOP_MEDIA_FILE
+		if (gN150RenderService.allowVideoClient==allowMedia) {
+			if (mediaOwner(team,sEpoch,sNext+1)
+				&& video.issue(*sMedia.authority,sMedia.reference,sPublisher,team,sEpoch,sNext+1))
+				permits|=kVideoRole;
+		} else
+#endif
 		if (allowedRole(team,sNext+1,kVideoRole)) permits|=kVideoRole;
 		if (!permits) return B_NOT_ALLOWED;
 		// Leave at least two bindings for app_server and its replacement.
@@ -352,6 +371,9 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 		c={*serial,0,team};
 		c.delegated=external;
 		c.permits=permits;
+#ifdef N150_DESKTOP_MEDIA_FILE
+		c.video=video;
+#endif
 		return B_OK;
 	}
 	return B_BUSY;

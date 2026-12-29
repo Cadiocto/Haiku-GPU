@@ -293,8 +293,15 @@ private:
 			for (unsigned j=0;j<i;++j) if (fFences[j].id==f.id) return B_BAD_VALUE;
 		}
 		if (!ready()) return B_NOT_ALLOWED;
-		const Job job{fGeneration,fSubmitted+1,ctx->id,ctx->vm,req.start,req.bytes,
+		Job job{fGeneration,fSubmitted+1,ctx->id,ctx->vm,req.start,req.bytes,
 			req.count,fBindings,ctx->slots ? uint32_t(req.flags&1u):0u};
+		// Record only an independently retired predecessor. A user signal,
+		// reset or a different syncobj cannot attest that dependency. The
+		// provider classifies the command form on a private snapshot.
+		if (fLastSignal && req.fences==2 && fFences[0].flags==2
+			&& fFences[0].id>fLastSignal && fFences[1].flags==1
+			&& fFences[1].id==fLastSignal && fSubmitted==fCompleted)
+			job.previousCookie=fRetired.cookie;
 		Ticket ticket{};
 		const auto result=fEngine->submit(fEngine->cookie,job,ticket);
 		if (result==Event::Refused && !ticket.cookie) return B_NOT_SUPPORTED;
@@ -302,6 +309,7 @@ private:
 			|| !ticket.cookie || !ready()) { fLost=true; return B_BAD_DATA; }
 		fPending=ticket;
 		fSubmitted=job.sequence;
+		fLastSignal=req.fences && fFences[0].flags==2 ? fFences[0].id:0;
 		fFenceCount=req.fences;
 		fBindingCount=req.count;
 		for (unsigned i=0;i<fFenceCount;++i)
@@ -599,7 +607,10 @@ private:
 			if (!load(a,user) || a.pad || !array(fIds,a.ids,a.count)) return B_BAD_VALUE;
 			for (unsigned i=0;i<a.count;++i)
 				if (!fIds[i] || !find(fSync,fIds[i])) return B_BAD_VALUE;
-			for (unsigned i=0;i<a.count;++i) find(fSync,fIds[i])->signaled=op==Signal;
+			for (unsigned i=0;i<a.count;++i) {
+				if (fIds[i]==fLastSignal) fLastSignal=0;
+				find(fSync,fIds[i])->signaled=op==Signal;
+			}
 			return B_OK;
 		}
 		if (op!=Close && op!=ContextDestroy && op!=SyncCreate && op!=SyncDestroy)
@@ -630,12 +641,14 @@ private:
 		}
 		auto* s=find(fSync,q.id);
 		if (!s) return B_BAD_VALUE;
+		if (q.id==fLastSignal) fLastSignal=0;
 		*s={};
 		return B_OK;
 	}
 	const RcsFileProvider* fEngine;
 	const rcs_file::Hardware fHardware;
 	team_id fTeam;
+	uint32_t fLastSignal=0;
 	uint32_t fGeneration,fNext=0,fNextBo=0,fNextVm=kDefaultVm,fFenceCount=0,fBindingCount=0;
 	uint64_t fSubmitted=0,fCompleted=0,fBytes=0;
 	bool fLost=false,fClosing=false;

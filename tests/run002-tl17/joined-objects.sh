@@ -53,6 +53,11 @@ fi
 extra=()
 if [[ ${2:-} == --desktop ]]; then
     flags+=(-DB_FILE_ERROR=-50)
+    if grep -Fqx '#define N150_DESKTOP_TILE_FILE 1' "$mod/NativeRenderService.cpp"; then
+        grep -Fq 'NativeTileDefaults.cpp' "$mod/Jamfile"
+        "$cxx" "${flags[@]}" -Wframe-larger-than=768 -c "$mod/NativeTileDefaults.cpp" -o defaults.o
+        extra+=(defaults.o)
+    fi
     for name in CandidateM2 CandidateVendorProfile NativeFrameArena FrameRing NativeVcsEngine NativeRcsWindow NativeRcsGgtt PinnedRcsMemory RcsContext RcsStage NativeTranslatedDma CopyJob NativeCopySession NativeCopyController CandidateEngineOwner PinnedCopyMemory; do
         "$cxx" "${flags[@]}" -Wframe-larger-than=4096 -fstack-usage -c "$mod/$name.cpp" -o "$name.o"
         extra+=("$name.o")

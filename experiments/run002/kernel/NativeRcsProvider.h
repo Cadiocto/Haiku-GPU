@@ -89,6 +89,8 @@ struct Job {
 	// Distinct logical state even when two slots refer to the same RCS0.
 	// Legacy DEFAULT and RENDER refer to a single logical state.
 	uint32_t slot=0;
+	// Kernel-only. Nonzero for a WAIT on the preceding retired SIGNAL.
+	uint64_t previousCookie=0;
 };
 enum class Event { Refused,Queued,Pending,Completed,Lost };
 struct Ticket { uint64_t generation,sequence,cookie; };

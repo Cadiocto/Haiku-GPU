@@ -3,7 +3,7 @@
 #define main vcsOwnerOtherTests
 #include "../run002-vcs-owner/main.cpp"
 #undef main
-#include "NativeTileFile.h"
+#include "NativeTileSession.h"
 #include "mhw_vdbox_avp_hwcmd_g12_X.h"
 #include "mhw_vdbox_hcp_hwcmd_g12_X.h"
 namespace intel {

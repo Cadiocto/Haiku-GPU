@@ -53,6 +53,9 @@ void installIrisPoolFixture()
 #ifdef N150_TEST_MEDIA_OWNER
 #include "media-peer.inc"
 #endif
+#ifdef N150_TEST_NO_POLICY
+#include "qualification-peer.inc"
+#endif
 static void testPeerFrames(unsigned i)
 {
 	auto pid=fork();
@@ -105,6 +108,9 @@ void testDesktopPeers()
 {
 #ifdef N150_TEST_MEDIA_OWNER
 	forkMediaPeer();
+#endif
+#ifdef N150_TEST_NO_POLICY
+	testQualification();
 #endif
 	testPeerFrames(1);
 	testPeerFrames(2);

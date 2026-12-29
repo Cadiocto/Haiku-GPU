@@ -28,6 +28,15 @@ def desktop_stage(tree, target, entries, checked):
         if name in entries or path.exists() or path.is_symlink():
             raise ValueError('duplicate media input ' + name)
         entries[name] = body
+    if controls['TILES']:
+        tile = runpy.run_path(str(BASE/'integration/stage-tile-headers.py'))['headers']()
+        for name, body in tile.items():
+            path = target/name
+            if name in entries or path.exists() or path.is_symlink():
+                raise ValueError('duplicate tile input ' + name)
+            entries[name] = body
+        entries['Jamfile'] = replace_once(entries['Jamfile'], '\tNativeRenderService.cpp\n',
+            '\tNativeRenderService.cpp\n\tNativeTileDefaults.cpp\n')
     panel = tree/'src/add-ons/kernel/drivers/graphics/intel_extreme_n150_candidate'
     inc = tree/'headers/private/kernel'
     draw = tree/'src/servers/app/drawing'
@@ -204,6 +213,8 @@ def stage(tree, manifest, desktop=False):
             for name in ('rcs', 'hevc', 'media'):
                 (target/name).mkdir()
             (target/'media/gmmlib').mkdir()
+            if 'NativeTileDefaults.cpp' in entries:
+                (target/'media/libva').mkdir()
         for path, body in extra.items():
             path.write_text(body)
         for name, body in sorted(entries.items()):

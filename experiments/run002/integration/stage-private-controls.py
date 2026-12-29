@@ -3,6 +3,7 @@
 """Compile-only sibling of the staged desktop. No module or install rule."""
 from pathlib import Path
 import hashlib
+import os
 import re
 import sys
 
@@ -48,7 +49,10 @@ bool compileIrisOwner(NativeRcsIrisSession& s,const RcsIrisSessionOwner& o,
 '''
 
 
+TILES = os.environ.get('N150_NATIVE_MESA') == '1' or bool(os.environ.get('N150_TILE_VA'))
 LIVE = PREFIX + '#define N150_DESKTOP_LIVE_PORTS 1\n'
+if TILES:
+    LIVE += '#define N150_DESKTOP_TILE_FILE 1\n'
 
 
 def control_headers(inputs):

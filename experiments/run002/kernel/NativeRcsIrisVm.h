@@ -76,6 +76,7 @@ public:
 		}
 		// All ranges and table budgets were checked before the first
 		// write into any DMA page. From here on use only private metadata.
+		fExpanded=fChainedXor=false;
 		fJob=job;
 		fJob.objects=fCopies;
 		for (unsigned i=0;i<fJob.count;++i)
@@ -84,6 +85,8 @@ public:
 		fActive=true;
 		return materialize(false);
 	}
+	bool expanded() const { return fActive && fExpanded; }
+	bool chainedXor() const { return fActive && fChainedXor; }
 	const Job* image() const { return fActive ? &fJob:nullptr; }
 	uint64_t root() const { return fActive ? fTables.device.start:0; }
 	unsigned tables() const { return fActive ? fUsed:0; }
@@ -290,7 +293,8 @@ private:
 	mutable uint64_t fPage[512]{};
 	uint64_t fInputBytes=0,fOutputBytes=0,fClosed=0;
 	unsigned fPat=0,fDirs=0,fLeaves=0,fUsed=0;
-	bool fActive=false;
+	friend class NativeRcsIrisBacking;
+	bool fActive=false,fExpanded=false,fChainedXor=false;
 };
 }
 #endif

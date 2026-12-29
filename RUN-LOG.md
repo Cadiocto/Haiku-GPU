@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Общий рабочий стол, повторные запросы Iris и файловая сессия VP9
+
+Linux x86_64 на 3fad6fa2. Интегрированы N150FrameClient, NativeDirectWorker, NativeRcsFile/IrisBacking/IrisVm/Provider, RcsContext, NativeRenderService, NativeMedia*, RenderMedia*, NativeTile*, stage-live-service.py, stage-private-controls.py, stage-tile-headers.py, соответствующие тесты и документы. Первое стадирование rc=1 из-за va_deprecated, восстановлено объявление и добавлены четыре проверки размеров VA. Команды в tests/run002-media-file/README-RU.md, N150_TEST_IRIS=1 N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh --desktop, bash tests/run002-iris/check-file.sh, bash tests/run002-desktop-load/check.sh ../os --moves, bash tests/run002-verified-compositor/check.sh ../os --late, git diff --check прошли с rc=0. Источник RenkuOS 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d. По recipes tests/run002-tile-program/README-RU.md с N150_TILE_READBACK=1 на FFmpeg 7 и loader с N150_TILE_FULL=1080 на частном FFmpeg 6.1.5, rc=0. Штатные GGTT, STOP и VT-d остаются обязательными.
+
+[База 3fad6fa2](https://github.com/Cadiocto/Haiku-GPU/commit/3fad6fa2a09c77cd97fb35ea8a7d595a3dd22ab5)
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Передача №13 и контрольная программа Iris
 
 Linux x86_64, git HEAD f17b99a6, дерево d174a8f0813b2658e6d1ec65c4360284b43bdd1a. RESCUE-13.zip SHA-256 10871cf64a347fc17babfb33cdce4b89a8c4f82f20657015db6a1c4ae38cbf37. sha256sum -c SHA256SUMS (19/19), git apply --check --whitespace=error для трёх патчей, test-check-video.py (8/8), owner/test-owner.py (163 CLI), bash -n для обоих capture, sha256sum -c SHA256SUMS и control-reference.py OUT --metadata на CPU №17, всё rc=0. В research/tl18-iris изменены capture.sh, client-capture.sh, добавлен control-reference.py. Сценарий экспортирует только совпавший целиком с известной суммой контрольный шейдер. Сумма входит через отдельный .txt в штатный манифест. Workflow и разрешения не менялись.

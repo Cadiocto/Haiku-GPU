@@ -47,6 +47,8 @@ struct RcsIrisStep {
 	uint32_t context,vm,auxBo,scratchBo,fineBo;
 	uint32_t fineSequence,programBo,targetBo;
 	RcsIrisResources state;
+	uint32_t seed=0,poolBo=0,surfaceBo=0,dynamicBo=0;
+	bool resultXor=false;
 };
 class RcsIrisContext {
 public:

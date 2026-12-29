@@ -55,8 +55,44 @@ int main()
 	copy(wide,13,full);
 	copy(wide,14,full);
 	copy(wide,15,letterbox);
+	// Alternate the two bitmaps. Each update starts with the displayed
+	// image. A comparison with the previous use of this bitmap is wrong.
+	const auto update=[&](int firstRow,int lastRow) {
+		auto* data=static_cast<unsigned*>(sink.bits());
+		const auto part=cache.region(data);
+		assert(part.x==0 && part.y==30 && part.w==960 && part.h==540);
+		auto reference=screen;
+		if (firstRow>=0) {
+			reference[firstRow*960]^=0x100u;
+			reference[lastRow*960+959]^=0x200u;
+		}
+		memcpy(data,reference.data(),sink.size());
+		const auto before=draws;
+		assert(sink.publish({},part) && screen==reference && shows==1);
+		if (firstRow<0) assert(draws==before);
+		else assert(draws==before+1 && src==BRect(0,firstRow,959,lastRow) && dst==src);
+	};
+	const auto previousPixels=sink.stats.sourcePixels;
+	update(30,30);
+	update(569,569);
+	update(171,384);
+	update(-1,-1);
+	// Expose after a retained frame still restores the latest complete bitmap.
+	const auto latest=screen;
+	screen.assign(screen.size(),0);
+	attached->Draw(full);
+	assert(screen==latest && src==full && dst==full);
 	assert(!setenv("BUSY","1",1));
 	assert(!sink.publish({},wide) && !sink.publish({},{0,0,960,600}));
-	assert(draws==16 && !unsetenv("BUSY") && sink.close());
-	puts("HOST_WINDOW_PUBLISH=PASS synchronous=15 expose=1 invalid=8 resize=2 lock_failure=1");
+	assert(draws==20 && !unsetenv("BUSY") && sink.close());
+	assert(sink.stats.published==19 && sink.stats.retained==1 && sink.stats.samples==19);
+	assert(sink.stats.sourcePixels==previousPixels+(2+384-171+1)*960);
+	WindowStats sample;
+	sample.record(0,-1,50);
+	sample.record(0,51,50);
+	assert(!sample.samples);
+	for (int i=0;i<121;++i) sample.record(1,100,100+i);
+	assert(sample.samples==121 && sample.us[0]==120 && sample.us[119]==119);
+	sample.report();
+	puts("HOST_WINDOW_PUBLISH=PASS synchronous=18 retained=1 expose=2 invalid=8 resize=2 lock_failure=1");
 }

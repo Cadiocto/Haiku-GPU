@@ -39,6 +39,11 @@ elif [[ ${N150_TEST_IRIS:-0} == 1 || ${N150_TEST_MEDIA:-0} == 1 ]]; then
     echo "N150_TEST_IRIS and N150_TEST_MEDIA require N150_TEST_ENGINES=1" >&2
     exit 2
 fi
+tile_sources=()
+if [[ -n ${N150_MESA_TABLES:-} && -n ${N150_TILE_VA:-} ]]; then
+    cxx+=(-DN150_DESKTOP_TILE_FILE -isystem "$N150_TILE_VA" -isystem "$N150_MESA_TABLES")
+    tile_sources+=("$base/media/NativeTileDefaults.cpp")
+fi
 if [[ -n ${N150_OS_PARTS:-} ]]; then
     cxx+=(-DN150_TEST_USER_COPY)
 fi
@@ -104,7 +109,7 @@ if [[ ${N150_TEST_MEDIA:-0} == 1 && -n ${N150_TEST_MEDIA_DSO:-} ]]; then
     cxx+=(-DN150_TEST_MEDIA_FFMPEG)
     extra+=("$N150_TEST_MEDIA_DSO/libmediafixture.so" -Wl,-rpath,"$N150_TEST_MEDIA_DSO")
 fi
-"${cxx[@]}" "$work/model.cpp" "$work/client.cpp" "$t/peer.cpp" "${sources[@]}" \
+"${cxx[@]}" "$work/model.cpp" "$work/client.cpp" "$t/peer.cpp" "${sources[@]}" "${tile_sources[@]}" \
     "$job" "${extra[@]}" "$work"/{driver,dispatch}.o "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/test"
 if [[ ${SANITIZE:-} == *address* ]]; then
     "$work/test" "$@"

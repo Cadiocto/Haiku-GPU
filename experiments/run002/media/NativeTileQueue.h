@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Kernel-only alternative on the same NativeVcsQueue, status page and
-// eviction gate. No production authorization until native qualification.
+// eviction gate. Only a file retained by the qualified VCS owner may post.
 #pragma once
 #include "NativeTileDesktop.h"
 #include "Gen12TileJob.h"
 #include "Gen12AvpTable.h"
 
 namespace n150_tiles {
+struct NativeTileAccess {
+	void* cookie;
+	bool (*retained)(void*,uint64_t owner,uint64_t context,uint64_t epoch);
+};
 class NativeTileQueue {
 	using D=NativeTileDesktop;
 	using L=n150_media::AvcLayout;
@@ -115,6 +119,8 @@ public:
 	}
 private:
 	friend class NativeTileFile;
+	friend class NativeTileSession;
+	NativeTileAccess access{};
 	// Acquire the decoded image and temporal MV before either becomes a
 	// resident reference. The batch stamp alone is not a cache operation.
 	bool visiblePlanes()
@@ -135,10 +141,16 @@ private:
 	bool admitted() const
 	{
 #if defined(N150_TILE_OWNER_TEST) && !defined(__HAIKU__)
-		return modelOnly && d.approved();
-#else
-		return false;
+		if (modelOnly) return d.approved();
 #endif
+		// NativeTileSession installs this immutable binding before start().
+		// No observation of a command, context ID or completion grants access.
+		const auto& b=d.binding;
+		return access.cookie && access.retained && d.job==this && d.enabled
+			&& d.reserved && !d.closed && !d.lost && d.control.epoch==b.epoch
+			&& d.control.prediction && d.control.held(d.control.cookie,b.epoch)
+			&& d.link.queue.hcp && d.approved()
+			&& access.retained(access.cookie,b.owner,b.context,b.epoch);
 	}
 	Tag tag() const { return {identity.owner,identity.context,identity.sequence,identity.target}; }
 	uint32_t* batch() const

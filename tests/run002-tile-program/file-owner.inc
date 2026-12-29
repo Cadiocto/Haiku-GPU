@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
-// Nested in the existing model so the private gate cannot escape a host
-// test build. Feed the first output span from an independent CPU decode.
+// Exercise the real session entry points against a model platform. Only
+// the simulated device writes pixels, sourced from an independent CPU decode.
 static constexpr unsigned width=N150_TILE_WIDTH,height=N150_TILE_HEIGHT;
 static inline FILE* referenceFile=nullptr;
 static inline bool denied=false,revokeAfterCopy=false;
 static inline uint8_t rows[width*height*3],scratch[width*height*3];
 static inline renku_vld_request previousRead{};
+static inline uint8_t priorPixels[width*height*3];
+static inline unsigned repeats=0;
 static void writeOutput(D& d)
 {
 	const auto& s=d.plan.spans[1];
@@ -46,11 +48,21 @@ static int fileDispatch(renku_vld_control& q,const Gen12Defaults& defaults)
 	const bool av1=profile==RENKU_AV1_MAIN || profile==RENKU_AV1_MAIN10;
 	const bool ten=profile==RENKU_AV1_MAIN10 || profile==RENKU_VP9_2;
 	const unsigned bytes=width*height*3/(ten ? 1:2);
-	static Av1Cdf c(b.owner,b.context,epoch,ten,defaults);
-	static Vp9Probabilities v(b.owner,b.context,epoch,ten,defaults);
-	static D d(b,{&storage,approve,2},av1 ? &c:nullptr,av1 ? nullptr:&v);
-	static Queue queue(d);
-	static NativeTileFile file(queue,{&storage,retainFile});
+	static NativeTileSession file;
+	if (x.op==RENKU_VLD_BIND) {
+		const D::Policy policy{&storage,approve,2};
+		const NativeTileFile::Access access{&storage,retainFile};
+		auto bad=b;
+		bad.targets[1]=bad.targets[0];
+		assert(file.prepare(bad,policy,access)==B_BAD_VALUE);
+		bad=b;
+		bad.profile=RENKU_VP9_0|RENKU_AV1_MAIN;
+		assert(file.prepare(bad,policy,access)==B_BAD_VALUE);
+		assert(file.prepare(b,policy,access)==B_OK && !memcmp(&file.defaults,&defaults,sizeof(defaults)));
+		assert(file.prepare(b,policy,access)==B_BUSY);
+	}
+	auto& d=*file.desktop;
+	auto& queue=*file.queue;
 	const auto address=uintptr_t(&q);
 	if (x.op==RENKU_VLD_BIND) {
 		walk=ten ? VtdAw::Four:VtdAw::Three;
@@ -58,7 +70,11 @@ static int fileDispatch(renku_vld_control& q,const Gen12Defaults& defaults)
 		assert(referenceFile);
 		begin();
 		running=&queue;
-		assert(queue.start(storage,makeLease())==B_OK && references==1);
+		denied=true;
+		assert(file.bind(storage,makeLease())==B_NOT_ALLOWED && !references);
+		denied=false;
+		assert(file.bind(storage,makeLease())==B_OK && references==1 && !queue.modelOnly);
+		assert(file.bind(storage,makeLease())==B_NOT_ALLOWED && references==1);
 		q.out={b.owner,b.context,0,0,RENKU_VLD_OK,0,0,0,0};
 		return 0;
 	}
@@ -68,22 +84,33 @@ static int fileDispatch(renku_vld_control& q,const Gen12Defaults& defaults)
 		model={};
 		model.now=now;
 		const uint64_t serial=(UINT64_C(0x110022)<<32)+x.sequence;
-		auto copy=[](void* dst,uint64_t src,unsigned n) {
+		auto copy=[](void* dst,uint64_t src,size_t n) {
 			memcpy(dst,reinterpret_cast<const void*>(src),n);
 			return true;
 		};
-		queue.modelOnly=false;
-		assert(file.submit(q,serial,!av1,copy)==B_NOT_ALLOWED && !model.issued);
-		queue.modelOnly=true;
+		assert(file.submit(q,serial,!av1)==B_NOT_ALLOWED && !model.issued);
+		auto failed=[](void*,uint64_t,size_t) { return false; };
+		assert(file.snapshot(q,failed)==B_BAD_DATA && !model.issued && !q.out.result);
+		auto bad=q;
+		bad.in.address=UINT64_C(1)<<47;
+		assert(file.snapshot(bad,copy)==B_BAD_DATA);
+		assert(file.snapshot(q,copy)==B_OK && file.snapshot(q,copy)==B_BUSY);
 		denied=true;
-		assert(file.submit(q,serial,!av1,copy)==B_NOT_ALLOWED && !model.issued);
+		assert(file.submit(q,serial,!av1)==B_NOT_ALLOWED && !model.issued);
+		file.clear();
 		denied=false;
-		auto failed=[](void*,uint64_t,unsigned) { return false; };
-		assert(file.submit(q,serial,!av1,failed)==B_BAD_DATA && !model.issued && !q.out.result);
-		assert(file.submit(q,serial,!av1,copy)==B_OK && model.issued && !model.signaled);
+		assert(file.snapshot(q,copy)==B_OK);
+		bad=q;
+		++bad.in.sequence;
+		assert(file.submit(bad,serial,!av1)==B_BAD_VALUE && !model.issued);
+		file.clear();
+		assert(file.snapshot(q,copy)==B_OK);
+		assert(file.submit(q,serial,!av1)==B_OK && model.issued && !model.signaled);
+		file.clear();
 		auto again=q;
 		again.out={};
-		assert(file.submit(again,serial+1,!av1,copy)==B_BUSY);
+		assert(file.snapshot(again,copy)==B_OK && file.submit(again,serial+1,!av1)==B_BUSY);
+		file.clear();
 		if (previousRead.sequence) {
 			again.in=previousRead;
 			assert(file.read(again,address,scratch,bytes)==B_NOT_ALLOWED);
@@ -126,11 +153,41 @@ static int fileDispatch(renku_vld_control& q,const Gen12Defaults& defaults)
 		denied=true;
 		assert(file.read(q,address,scratch,bytes)==B_NOT_ALLOWED);
 		denied=false;
+		if (previousRead.sequence && x.target!=previousRead.target) {
+			// A show-existing operation does not submit a new batch or
+			// publish bytes belonging to the latest decode.
+			auto old=q;
+			old.in=previousRead;
+			old.in.address=old.in.bytes=0;
+			old.in.op=RENKU_VLD_WAIT;
+			const auto origLoads=loads;
+			assert(file.wait(old)==B_OK && old.out.result==RENKU_VLD_VISIBLE);
+			for (unsigned i=0;i<2;++i) {
+				old.out={};
+				old.in=previousRead;
+				assert(file.read(old,address,scratch,bytes)==B_OK && old.out.bytes==bytes);
+				assert(!memcmp(scratch,priorPixels,bytes) && loads==origLoads);
+				++repeats;
+			}
+			old.out={};
+			old.in.target=x.target;
+			assert(file.read(old,address,scratch,bytes)==B_NOT_ALLOWED);
+			old.in=previousRead;
+			unsigned index=0;
+			while (index<R::slots && d.resident[index].target!=previousRead.target) ++index;
+			assert(index<R::slots && index!=d.plan.slot);
+			auto& oldTicket=d.resident[index];
+			assert(oldTicket.sequence==previousRead.sequence);
+			++oldTicket.sequence;
+			assert(file.read(old,address,scratch,bytes)==B_NOT_ALLOWED);
+			--oldTicket.sequence;
+		}
 		assert(file.read(q,address,scratch,bytes)==B_OK && q.out.bytes==bytes);
 		assert(!memcmp(rows,scratch,bytes));
 		memcpy(reinterpret_cast<void*>(x.address),scratch,bytes);
 		memset(scratch,0,bytes);
 		previousRead=x;
+		memcpy(priorPixels,rows,bytes);
 	} else {
 		assert(x.op==RENKU_VLD_UNBIND && loads==6 && fgetc(referenceFile)==EOF && !fclose(referenceFile));
 		referenceFile=nullptr;
@@ -154,6 +211,11 @@ static int fileDispatch(renku_vld_control& q,const Gen12Defaults& defaults)
 		regs[0x9c/4]^=0x100;
 		assert(file.close()==B_OK && file.close()==B_OK && !references && storage.releasable());
 		assert(!d.blank && !d.blankBytes && blankSync && pixelSync>blankSync);
+		VcsParkReturn proof{};
+		assert(file.receipt(proof) && proof.valid(epoch) && proof.id==loads && repeats==10);
+		assert(file.read(stale,address,scratch,bytes)==B_NOT_ALLOWED);
+		printf("PASS tile session profile=%u retained_reads=%u loads=%u VCS=NOT_RUN\n",
+			profile,repeats,loads);
 		printf("PASS tile file zero_ref_wb_bytes=%llu avoided_clear_and_flush_bytes=%llu profile=%u VCS=NOT_RUN\n",
 			(unsigned long long)blankSync,(unsigned long long)(blankSync*(loads-1)),profile);
 		assert(!memcmp(&saved,&maps,sizeof(maps)) && gN150VideoEngine.info.ops(B_MODULE_UNINIT)==B_OK);

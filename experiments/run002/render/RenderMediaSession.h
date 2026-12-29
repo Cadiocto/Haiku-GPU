@@ -246,10 +246,17 @@ private:
 			|| x.count>RENKU_VLD_MAX_TARGETS || x.bytes!=4*x.count) return B_BAD_VALUE;
 #ifdef N150_DESKTOP_MEDIA_FILE
 		if (provider) {
-			const uint32_t align=offer.hcp() ? 8:16;
+			const uint32_t align=
+#ifdef N150_DESKTOP_TILE_FILE
+				offer.tiles() ? 8:
+#endif
+				offer.hcp() ? 8:16;
 			if (!x.profile || (x.profile&(x.profile-1)) || !(offer.profiles&x.profile)
 				|| !x.width || x.width>offer.width || !x.height || x.height>offer.height
 				|| x.width%align || x.height%align || x.count>offer.targets
+#ifdef N150_DESKTOP_TILE_FILE
+				|| (offer.tiles() && x.count<2)
+#endif
 				|| (offer.hcp() && x.count<3) || (x.profile==RENKU_AVC_HIGH_IP && x.count<2))
 				return B_BAD_VALUE;
 		} else
@@ -273,11 +280,22 @@ private:
 #ifdef N150_DESKTOP_MEDIA_FILE
 		if (provider) {
 			const auto rc=provider->begin(provider->cookie,offer,binding,x.profile,channel);
+			bool wantAvc=!offer.hcp();
+#ifdef N150_DESKTOP_TILE_FILE
+			wantAvc=wantAvc && !offer.tiles();
+			if (rc==B_OK && bool(channel.tile)!=offer.tiles()) {
+				lost=true;
+				return B_BAD_DATA;
+			}
+#endif
 			if (rc!=B_OK || !channel.token || bool(channel.parser)!=offer.hcp()
-				|| bool(channel.avc)==offer.hcp()) {
+				|| bool(channel.avc)!=wantAvc) {
 				lost=true;
 				return rc==B_OK ? B_BAD_DATA:rc;
 			}
+#ifdef N150_DESKTOP_TILE_FILE
+			tileProfile=offer.tiles() ? x.profile:0;
+#endif
 			engine=channel.avc;
 			if (engine && (!engine->generation || !engine->bind || !engine->submit
 				|| !engine->wait || !engine->view || !engine->unbind || !engine->lowDelay
@@ -464,6 +482,43 @@ private:
 		return B_OK;
 	}
 
+#if defined(N150_DESKTOP_MEDIA_FILE) && defined(N150_DESKTOP_TILE_FILE)
+	uint32_t tileProfile=0;
+	status_t tileCommand(renku_vld_control& q,uintptr_t control)
+	{
+		const auto& x=q.in;
+		if (!binding.context || !x.sequence || !tileProfile) return B_BAD_VALUE;
+		unsigned index=0;
+		while (index<binding.count && binding.targets[index]!=x.target) ++index;
+		if (index==binding.count) return B_BAD_VALUE;
+		const bool input=x.op==RENKU_VLD_SUBMIT;
+		const bool output=x.op==RENKU_VLD_READ;
+		if (input && (x.profile!=tileProfile || x.width || x.height || x.timeout_ns))
+			return B_BAD_VALUE;
+		size_t n=0;
+		uint8_t* data=nullptr;
+		if (output) {
+			const bool ten=tileProfile==RENKU_VP9_2 || tileProfile==RENKU_AV1_MAIN10;
+			n=size_t(binding.width)*binding.height*3/(ten ? 1:2);
+			if (x.bytes!=n || !validSpan(x.address,n) || x.timeout_ns
+				|| (x.address<control+sizeof(q) && x.address+n>control)) return B_BAD_VALUE;
+			data=static_cast<uint8_t*>(malloc(n));
+			if (!data) return B_NO_MEMORY;
+		}
+		// NativeTileFile checks the full ticket against the resident DPB.
+		// A previous frame can be displayed again without resubmitting it.
+		auto rc=channel.tile(channel.token,q,control,copyIn,data,n);
+		if (rc==B_OK && input) submitted=true;
+		if (rc==B_OK && !retained()) rc=B_NOT_ALLOWED;
+		if (rc==B_OK && output) {
+			rc=q.out.bytes==n ? user_memcpy(reinterpret_cast<void*>(x.address),data,n):B_BAD_DATA;
+			if (rc!=B_OK) lost=true;
+		}
+		if (data) { memset(data,0,n); free(data); }
+		if (rc!=B_OK && rc!=B_BUSY && rc!=B_BAD_VALUE) lost=true;
+		return rc;
+	}
+#endif
 	status_t dispatch(renku_vld_control& q,uintptr_t control)
 	{
 		const auto& x=q.in;
@@ -481,6 +536,10 @@ private:
 			return B_OK;
 		}
 		if (x.owner!=binding.owner || x.context!=binding.context) return B_NOT_ALLOWED;
+#if defined(N150_DESKTOP_MEDIA_FILE) && defined(N150_DESKTOP_TILE_FILE)
+		if (channel.tile && (x.op==RENKU_VLD_SUBMIT || x.op==RENKU_VLD_WAIT || x.op==RENKU_VLD_READ))
+			return tileCommand(q,control);
+#endif
 		if (x.op==RENKU_VLD_SUBMIT) {
 			// stage() verifies the *empty* output before copying any part.
 			for (unsigned i=0;i<binding.count;++i) if (binding.targets[i]==x.target) {

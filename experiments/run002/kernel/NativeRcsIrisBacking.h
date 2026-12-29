@@ -92,6 +92,12 @@ public:
 	}
 	const NativeRcsIrisVm* snapshot(uint64_t e,const rcs_file::Job& job) {
 		if (fScrubbing || !live(e) || fVm.image() || !fVm.snapshot(job,fPool)) return nullptr;
+#ifdef N150_DESKTOP_IRIS
+		if (job.slot==1 && job.bytes==kCompactBytes && !expandRepeat()) {
+			(void)fVm.cancel();
+			return nullptr;
+		}
+#endif
 		if (live(e)) return &fVm;
 		(void)fVm.cancel();
 		return nullptr;
@@ -142,6 +148,15 @@ public:
 				fContradiction=true;
 				return false;
 			}
+			// Only retain setup packets from a validated, evicted control
+			// dispatch. No pointer into a retired snapshot may escape.
+			const auto& job=*fVm.image();
+			fHaveSetup=step.targetBo && job.bytes==kFullBytes;
+			if (fHaveSetup) {
+				const auto* batch=static_cast<const uint8_t*>(job.objects[0].storage);
+				__builtin_memcpy(fSetup,batch,kSetupBytes);
+				__builtin_memcpy(fDescriptor,batch+kSetupBytes+kLoadBytes,kLoadBytes);
+			}
 			fPendingStep=step;
 		}
 #endif
@@ -175,6 +190,9 @@ public:
 			|| !fVm.releaseGeneration(last)) return false;
 #ifdef N150_DESKTOP_IRIS
 		fRetired={};
+		fHaveSetup=false;
+		__builtin_memset(fSetup,0,sizeof(fSetup));
+		__builtin_memset(fDescriptor,0,sizeof(fDescriptor));
 #endif
 		fScrubbing=false;
 		return true;
@@ -277,6 +295,34 @@ private:
 		return B_OK;
 	}
 #ifdef N150_DESKTOP_IRIS
+	// Mesa's captured control repeat omits setup and IDD load. RCS0 was
+	// evicted, so restore those packets in the private batch only. The
+	// complete result passes the ordinary cold parser before any LOAD.
+	static constexpr unsigned kSetupBytes=564,kLoadBytes=16,kCompactBytes=184;
+	static constexpr unsigned kFullBytes=kSetupBytes+kCompactBytes+kLoadBytes+4;
+	bool expandRepeat() {
+		auto& job=fVm.fJob;
+		const auto& last=fRetired;
+		if (!fHaveSetup || !last.cookie || job.previousCookie!=last.cookie
+			|| last.generation!=job.generation || last.context!=job.context
+			|| last.vm!=job.vm || last.root!=fVm.root() || last.sequence<2
+			|| !irisControlSlot(job.slot,job.sequence) || job.sequence!=last.sequence+1
+			|| job.objects[0].bytes<kFullBytes) return false;
+		auto* batch=static_cast<uint8_t*>(const_cast<void*>(job.objects[0].storage));
+		// Copy into disjoint ranges before overwriting the original prefix.
+		static_assert(kSetupBytes>=kCompactBytes);
+		__builtin_memcpy(batch+kSetupBytes,batch,kLoadBytes);
+		__builtin_memcpy(batch+kSetupBytes+kLoadBytes,fDescriptor,kLoadBytes);
+		__builtin_memcpy(batch+kSetupBytes+2*kLoadBytes,batch+kLoadBytes,kCompactBytes-kLoadBytes);
+		__builtin_memcpy(batch,fSetup,kSetupBytes);
+		__builtin_memset(batch+kFullBytes-4,0,4);
+		job.bytes=kFullBytes;
+		fVm.fExpanded=true;
+		fVm.fChainedXor=last.resultXor;
+		return true;
+	}
+	uint8_t fSetup[kSetupBytes]{},fDescriptor[kLoadBytes]{};
+	bool fHaveSetup=false;
 	RcsIrisContext fCold;
 	RcsIrisStep fRetired{},fPendingStep{};
 	RcsIrisProgram fProgram{};

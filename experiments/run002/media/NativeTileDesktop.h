@@ -79,6 +79,7 @@ public:
 private:
 	friend class NativeTileQueue;
 	friend class NativeTileFile;
+	friend class NativeTileSession;
 	bool immutable(const DecodeTicket& t)
 	{
 		if (!enabled || !pending.sequence || !pending.same(t) || !held(this,binding.epoch,&pool)
@@ -284,8 +285,8 @@ private:
 		const auto& pt=pool.object[L::Tables];
 		return plan.image(pool,false) && sync(pt.cpu+(plan.root-pt.iova),plan.tables*4096);
 	}
-	// No production caller until independent VP9/AV1 status, quiescence,
-	// cache visibility and the actual entropy writeback can be proved.
+	// Commit only after codec status, STOP, cache visibility and entropy
+	// writeback have been checked for this exact ticket.
 	bool commit(const DecodeTicket& t,unsigned update,const Av1Table* av,const Vp9Table* vp)
 	{
 		if (!verify(t)) return false;

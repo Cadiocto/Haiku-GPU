@@ -67,7 +67,7 @@ void checkChanges(const Job& j,RcsIrisProgram reference,Pair signal,Pair wait) {
 	}
 }
 
-void run() {
+void run(unsigned serial=0) {
 	if (captured) {
 		assert(cpuResources.dir);
 		cpuResources.init();
@@ -106,6 +106,11 @@ void run() {
 			}
 			assert(!memcmp(batch,expected,sizeof(expected)));
 		}
+		if (serial) {
+			job.generation=serial;
+			ctl::issue(job,5*(serial-20)+i+1,true);
+			continue;
+		}
 		assert(snapshot.snapshot(job,pool));
 		const Ticket ticket{42,i+1,91+i};
 		RcsIrisContext cold;
@@ -126,6 +131,27 @@ void run() {
 	char extra=0;
 	assert(fscanf(plan," %c",&extra)==EOF && fscanf(commands," %c",&extra)==EOF);
 	assert(!ferror(plan) && !ferror(commands) && !fclose(plan) && !fclose(commands));
+}
+
+void checkChain() {
+	win::client=win::use=true;
+	old.count=1;
+	old.pages[0].physical=0x1000000;
+	assert(preserveIdentity(plan,{0xe00000,4096}));
+	assert(owner.reserve(domain,plan,128,1024,128,3)==B_OK && opened==3);
+	assert(win::globals.reserve(epoch,win::dma,{exclusions,exclusions})==B_OK);
+	attached=true;
+	cpuResources.init();
+	for (unsigned serial=20;serial<=21;++serial) {
+		ctl::openClient(serial,{cpuResources.reference,sizeof(cpuResources.reference)});
+		run(serial);
+		ctl::closeClient(5);
+		for (unsigned i=0;i<3;++i)
+			for (unsigned j=0;j<nPages[i]*512;++j) assert(!banks[i][j]);
+	}
+	attached=false;
+	assert(win::sets==324 && win::globals.discard()==B_OK && !win::allocated);
+	assert(owner.discard()==B_OK && closed==3);
 }
 }
 }

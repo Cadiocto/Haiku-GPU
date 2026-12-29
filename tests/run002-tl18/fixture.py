@@ -121,7 +121,17 @@ void testIrisOpens()
 void desktopClient()
 {
     ++team;
+#ifdef N150_TEST_NO_POLICY
+    void* before[8]{};
+    for (unsigned i=0;i<8;i++) before[i]=sessions[i];
+    lastStatus=B_OK;
+    const int refused=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+    assert(refused<0 && lastStatus==B_NOT_ALLOWED);
+    for (unsigned i=0;i<8;i++) assert(before[i]==sessions[i]);
+    puts("PASS desktop foreign open B_NOT_ALLOWED, no file published, GPU=NOT_RUN");
+#else
     assert(open(RENKU_N150_RENDER_DEVICE,O_RDWR)<0);
+#endif
     --team;
     char name[]="n150-render-client",option[]="--batch";
     char* args[]={name,option,nullptr};
@@ -168,6 +178,8 @@ s=splice(s,'#include "mock.h"','''#include "mock.h"
 s=splice(s,'status_t get_module(const char* name,module_info** out)\n{','''status_t get_module(const char* name,module_info** out)
 {
 #ifdef N150_TEST_NO_POLICY
+    extern bool qualificationModule(const char*,module_info**);
+    if (qualificationModule(name,out)) return B_OK;
     if (!strcmp(name,"generic/n150_offscreen_review/iris_authority/v1")
         || !strcmp(name,"generic/n150_offscreen_review/media_authority/v1"))
         return B_ENTRY_NOT_FOUND;
@@ -184,6 +196,10 @@ s=splice(s,'status_t get_module(const char* name,module_info** out)\n{','''statu
 #endif''')
 s=splice(s,'const void* get_boot_item(const char* name,size_t* size)\n{','''const void* get_boot_item(const char* name,size_t* size)
 {
+#ifdef N150_TEST_NO_POLICY
+    extern const void* qualificationGrant(const char*,size_t*);
+    if (const auto* grant=qualificationGrant(name,size)) return grant;
+#endif
 #ifdef N150_TEST_IRIS_OWNER
     extern const void* irisGrant(size_t*);
     if (!strcmp(name,RENKU_RCS_GRANT_ITEM)) return irisGrant(size);
@@ -240,7 +256,7 @@ s=splice(s,'assert(n==4096 && count==1);','''assert(n==4096 && count==1);
 		*out={pa,n};
 		return B_OK;
 	}''')
-s=splice(s,'bool syncPinnedVtdTables(void* p,size_t pages)','''#ifdef N150_TEST_MEDIA_OWNER
+s=splice(s,'bool syncPinnedVtdTables(void* p,size_t pages)','''#if defined(N150_TEST_MEDIA_OWNER) || defined(N150_TEST_NO_POLICY)
 static bool mediaSync(void* p,size_t pages)
 {
 	uint64_t pa=0;
@@ -261,7 +277,7 @@ static bool mediaSync(void* p,size_t pages)
 bool syncPinnedFrame(void* p,size_t pages)
 {
 	uint64_t pa=0;
-#ifdef N150_TEST_MEDIA_OWNER
+#if defined(N150_TEST_MEDIA_OWNER) || defined(N150_TEST_NO_POLICY)
 	if (mediaSync(p,pages)) return true;
 #endif
 	const unsigned slot=frameMock::find(p,pages*4096,pa);
@@ -270,7 +286,7 @@ bool syncPinnedFrame(void* p,size_t pages)
 }
 bool syncPinnedVtdTables(void* p,size_t pages)''')
 s=splice(s,'assert(p==f.sl && f.slLive && pages==f.nTables);','''uint64_t pa=0;
-#ifdef N150_TEST_MEDIA_OWNER
+#if defined(N150_TEST_MEDIA_OWNER) || defined(N150_TEST_NO_POLICY)
 	if (mediaSync(p,pages)) return true;
 #endif
 	if (frameMock::find(p,pages*4096,pa)<3) {
@@ -348,6 +364,10 @@ s=splice(s,'status_t put_module(const char* name)\n{','''status_t put_module(con
     extern bool mediaModule(const char*,module_info**,status_t&);
     status_t status;
     if (mediaModule(name,nullptr,status)) return status;
+#endif
+	#ifdef N150_TEST_NO_POLICY
+    extern bool qualificationModule(const char*,module_info**);
+    if (qualificationModule(name,nullptr)) return B_OK;
 #endif
 	if (!strcmp(name,RENKU_N150_PEER_CONTROL)) return B_OK;''')
 (out/'model.cpp').write_text(s)

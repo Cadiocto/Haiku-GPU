@@ -8,7 +8,11 @@
 #include <Bitmap.h>
 #include <View.h>
 #include <Window.h>
+#include <algorithm>
+#include <stdint.h>
 #include <stdio.h>
+#include <time.h>
+#include <string.h>
 #include <new>
 #include <sys/stat.h>
 
@@ -34,17 +38,33 @@ public:
 		stable=false;
 		if (front) DrawBitmap(front,front->Bounds(),Bounds());
 	}
-	void Present(n150_gl::Box damage)
+	// Return source pixels requested from DrawBitmap, before system clipping.
+	unsigned Present(n150_gl::Box damage)
 	{
 		const auto source=front->Bounds(),target=Bounds();
 		const bool exact=source==target;
-		if (!stable || !exact) {
+		if (!stable || !exact || (damage.w==windowWidth && damage.h==windowHeight)) {
 			DrawBitmap(front,source,target);
+			stable=exact;
+			return windowWidth*windowHeight;
 		} else {
-			const BRect part(damage.x,damage.y,damage.x+damage.w-1,damage.y+damage.h-1);
+			// The swap has just made the previously displayed bitmap our
+			// back buffer. Compare to that image, not to this buffer's
+			// contents from two frames ago. Keep the system clip intact.
+			const auto* current=static_cast<const unsigned char*>(front->Bits());
+			const auto* previous=static_cast<const unsigned char*>(back().Bits());
+			const auto sameRow=[&](int y) {
+				const size_t pos=4*(y*windowWidth+damage.x);
+				return !memcmp(current+pos,previous+pos,4*damage.w);
+			};
+			int firstRow=damage.y,lastRow=damage.y+damage.h-1;
+			while (firstRow<=lastRow && sameRow(firstRow)) ++firstRow;
+			if (firstRow>lastRow) return 0;
+			while (lastRow>firstRow && sameRow(lastRow)) --lastRow;
+			const BRect part(damage.x,firstRow,damage.x+damage.w-1,lastRow);
 			DrawBitmap(front,part,part);
+			return damage.w*(lastRow-firstRow+1);
 		}
-		stable=exact;
 	}
 	BBitmap& back() { return front==&first ? second:first; }
 	BBitmap first,second;
@@ -61,8 +81,34 @@ public:
 		B_NOT_CLOSABLE|B_NOT_ZOOMABLE|B_NOT_RESIZABLE|B_AVOID_FOCUS) {}
 	bool QuitRequested() override { return false; }
 };
+// Statistics are recorded on the worker thread, outside the looper lock.
+// They end at synchronous BView publication and do not measure scanout.
+struct WindowStats {
+	static constexpr unsigned capacity=120;
+	uint64_t published=0,retained=0,sourcePixels=0,samples=0,us[capacity]{};
+	void record(unsigned pixels,int64_t begin,int64_t end)
+	{
+		++published;
+		if (!pixels) ++retained;
+		sourcePixels+=pixels;
+		if (begin>=0 && end>=begin) us[samples++%capacity]=end-begin;
+	}
+	void report() const
+	{
+		const auto n=samples<capacity ? unsigned(samples):capacity;
+		uint64_t sorted[capacity];
+		std::copy_n(us,n,sorted);
+		std::sort(sorted,sorted+n);
+		const auto rank=[&](unsigned p) { return n ? sorted[(p*n+99)/100-1]:0; };
+		fprintf(stderr,"N150_BVIEW published=%llu retained=%llu source_px=%llu n=%u "
+			"publish_p95_us=%llu publish_p99_us=%llu scanout=UNTESTED\n",
+			(unsigned long long)published,(unsigned long long)retained,(unsigned long long)sourcePixels,
+			n,(unsigned long long)rank(95),(unsigned long long)rank(99));
+	}
+};
 class WindowSink {
 public:
+	WindowStats stats;
 	bool checkLibraries()
 	{
 		void* image=dlopen("libEGL_n150.so.1",RTLD_NOW|RTLD_LOCAL|RTLD_NOLOAD);
@@ -89,6 +135,7 @@ public:
 		for (BBitmap* image : {&view->first,&view->second})
 			if (image->InitCheck()!=B_OK || image->BytesPerRow()!=windowWidth*4
 				|| image->BitsLength()!=windowWidth*windowHeight*4 || !image->Bits()) return false;
+		if (view->first.Bits()==view->second.Bits()) return false;
 		// Do not open a visible window during codec negotiation. In
 		// particular a failed VA profile query must leave no blank UI.
 		return window->Run()>=B_OK; // Run releases the constructor lock.
@@ -108,6 +155,7 @@ public:
 	size_t size() const { return view->back().BitsLength(); }
 	bool publish(n150_ipc::Tag,n150_gl::Box damage)
 	{
+		const auto start=nowUs();
 		if (!window || !view || damage.x<0 || damage.y<0 || damage.w<1 || damage.h<1
 			|| damage.x>windowWidth-damage.w || damage.y>windowHeight-damage.h
 			|| window->LockWithTimeout(250000)!=B_OK) return false;
@@ -116,8 +164,9 @@ public:
 		const bool first=!view->front;
 		view->front=&view->back();
 		if (first) window->Show();
-		view->Present(damage);
+		const auto pixels=view->Present(damage);
 		window->Unlock();
+		stats.record(pixels,start,nowUs());
 		return true;
 	}
 	bool close()
@@ -128,6 +177,13 @@ public:
 		return true;
 	}
 private:
+	static int64_t nowUs()
+	{
+		timespec t{};
+		if (clock_gettime(CLOCK_MONOTONIC,&t) || t.tv_sec<0
+			|| uint64_t(t.tv_sec)>=uint64_t(INT64_MAX)/1000000) return -1;
+		return int64_t(t.tv_sec)*1000000+t.tv_nsec/1000;
+	}
 	BWindow* window=nullptr;
 	VideoView* view=nullptr;
 };
@@ -154,6 +210,7 @@ int main(int argc,char** argv)
 	}
 	n150_gl::WindowWorker<WindowSink> worker(sink);
 	const int rc=worker.run(argc,argv);
+	sink.stats.report();
 	const auto& t=worker.traffic();
 	fprintf(stderr,"N150_WINDOW result=%d frames=%llu VA_bytes=%llu GL_bytes=%llu bitmap_bytes=%llu "
 		"VA_reads=%llu VA_read_bytes=%llu VA_upload_bytes=%llu new_pairs=%llu updated_pairs=%llu "

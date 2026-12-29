@@ -428,9 +428,17 @@ int main()
 	}
 	int recording=0;
 	assert(waitpid(recorder,&recording,0)==recorder && WIFEXITED(recording) && !WEXITSTATUS(recording));
-	printf("PASS Iris repeat metadata, 5 snapshots, 3 short batches refused, 138 word edits, "
+	printf("PASS Iris repeat metadata, 5 snapshots, 3 standalone short batches refused, 138 word edits, "
 		"39 data edits, 18 sync faults, %s, GPU=NOT_RUN\n",
 		trace::captured?"40 complete shim inputs":"captured commands with synthetic objects");
+	const auto chain=fork();
+	assert(chain>=0);
+	if (!chain) {
+		trace::checkChain();
+		_exit(0);
+	}
+	assert(waitpid(chain,&recording,0)==chain && WIFEXITED(recording) && !WEXITSTATUS(recording));
+	puts("PASS Iris ioctl 2 opens, 10 RAM jobs, 6 expanded repeats, 24576 words, 324 PTEs, GPU=NOT_RUN");
 	const auto fileChild=fork();
 	assert(fileChild>=0);
 	if (!fileChild) {

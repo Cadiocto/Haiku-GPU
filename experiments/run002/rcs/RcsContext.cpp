@@ -400,7 +400,7 @@ struct ColdBatch {
 // Exact independent readback for iris-client.cpp's control dispatch.
 // This is an extra condition on a fence, never a substitute for one.
 // Keep it local to this one SSBO profile, including both guard pages.
-bool controlWords(const rcs_file::Job& job,const RcsIrisResources& refs,uint32_t& seed,bool done)
+bool controlWords(const rcs_file::Job& job,const RcsIrisResources& refs,uint32_t& seed,bool done,bool chainedXor)
 {
 	if (!refs.buffer) return true;
 	const uint64_t base=refs.buffer-kGpuPage;
@@ -410,7 +410,7 @@ bool controlWords(const rcs_file::Job& job,const RcsIrisResources& refs,uint32_t
 		const auto* data=static_cast<const volatile uint32_t*>(b.storage)+(base-b.gpuVa)/4;
 		if (!done) seed=data[0];
 		for (unsigned j=0;j<3072;++j) {
-			const auto expect=(seed+j)^(done && j==1535 ? 0x9e3779b9u:0u);
+			const auto expect=(seed+j)^((done!=chainedXor) && j==1535 ? 0x9e3779b9u:0u);
 			if (data[j]!=expect) return false;
 		}
 		return true;
@@ -500,7 +500,7 @@ bool RcsIrisContext::stage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx
 	uint64_t before=0;
 	uint32_t seed=0;
 	PostSync ps{};
-	if (!primaryWrites(*job,ps) || !controlWords(*job,ps.refs,seed,false)
+	if (!primaryWrites(*job,ps) || !controlWords(*job,ps.refs,seed,false,vm.chainedXor())
 		|| !fineValue(*job,ps.fine,before)
 		|| uint32_t(before)==ps.sequence || !contextImage(p,ring,ctx,batch.gpuVa,g,vm.root(),false))
 		return false;
@@ -554,14 +554,14 @@ bool RcsIrisContext::preimage(const NativeRcsIrisVm& vm,const rcs_file::Ticket& 
 	return matches(vm,t) && vm.intact()
 		&& primaryWrites(*vm.image(),ps) && ps.fine==fFineAddress && ps.scratch==fScratch
 		&& ps.writes==fWrites && fResources.same(ps.refs) && ps.sequence==fFineSequence
-		&& controlWords(*vm.image(),ps.refs,seed,false) && seed==fSeed
+		&& controlWords(*vm.image(),ps.refs,seed,false,vm.chainedXor()) && seed==fSeed
 		&& fineValue(*vm.image(),ps.fine,before) && before==fBefore
 		&& contextImage(fProfile,fRing,fContext,fBatch,fPages,fRoot,true);
 }
 
 // The logical context persists, but each submission still builds a fresh
-// private image. A shortened batch relying on retained GPU state is never
-// accepted by this full-state profile.
+// private image. Even an expanded repeat must pass the complete cold
+// parser and prove its dependency on the last retired dispatch.
 bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t,
 	const RcsIrisStep& last,RcsIrisProgram program,RcsIrisStep& next) const
 {
@@ -602,8 +602,14 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 		} else {
 			// A repeated compute must consume its own last published fence,
 			// not a reset word, the render fence or a different BO at that VA.
+			auto expectedState=last.state;
+			if (vm.expanded()) {
+				if (job.previousCookie!=last.cookie || fSeed!=last.seed
+					|| vm.chainedXor()!=last.resultXor) return false;
+				expectedState.curbe=last.state.idd+64*(fSequence-2);
+			}
 			if (last.fine!=fFineAddress || last.fineBo!=fine->handle
-				|| last.fineSequence!=fBefore || !last.state.same(fResources)) return false;
+				|| last.fineSequence!=fBefore || !expectedState.same(fResources)) return false;
 		}
 		const auto* code=object(fResources.shader);
 		const auto* target=object(fResources.buffer);
@@ -626,6 +632,20 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 	next={fGeneration,fSequence,fCookie,fRoot,fResources.aux,fScratch,fFineAddress,
 		fContextId,fVmId,aux->handle,scratch->handle,fine->handle,
 		fFineSequence,programBo,targetBo,fResources};
+	if (fSlot) {
+		const auto* pool=object(fResources.pool);
+		const auto* dynamic=object(fResources.idd);
+		const auto* surface=object(fResources.surface);
+		if (!pool || !dynamic || !surface) return false;
+		if (vm.expanded() && (object(fResources.curbe)!=dynamic
+			|| pool->handle!=last.poolBo || dynamic->handle!=last.dynamicBo
+			|| surface->handle!=last.surfaceBo)) return false;
+		next.poolBo=pool->handle;
+		next.dynamicBo=dynamic->handle;
+		next.surfaceBo=surface->handle;
+		next.seed=fSeed;
+		next.resultXor=!vm.chainedXor();
+	}
 	return true;
 }
 
@@ -643,7 +663,7 @@ bool RcsIrisContext::fineVisible(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 		&& ps.fine==fFineAddress && ps.sequence==fFineSequence && ps.scratch==fScratch
 		&& ps.writes==fWrites && fResources.same(ps.refs)
 		&& (!ps.writes || (fineValue(*vm.image(),ps.scratch,wa) && !wa))
-		&& controlWords(*vm.image(),ps.refs,seed,true)
+		&& controlWords(*vm.image(),ps.refs,seed,true,vm.chainedXor())
 		&& fineValue(*vm.image(),ps.fine,value) && value==ps.sequence && value!=fBefore;
 }
 #endif
