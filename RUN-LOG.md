@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris · проверка устройства, времени и изоляции получателя
+
+Linux, код 0. ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-measurements.sh с PCI.h из RenkuOS 1bc93cc8 и без аргумента. Четыре частоты, 32 контекста и 43 отказа за каждый прогон.
+
+[№135](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52551812889), попытка 1, 0df7807e. Шаг 7 остановлен, остальные проверки компонентов продолжаются. Локально воспроизведено устаревшее ожидание двух запусков в loader.py. Исправление проверяется отдельно. База [0d36afbf](https://github.com/Cadiocto/Haiku-GPU/commit/0d36afbf709041c88ddacaf86c1449e23f44d2d1).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · VP9 и AV1 · чтение последнего завершённого слота VCS
 
 tests/run002-tile-program/check.sh с N150_TILE_READBACK=only N150_TILE_FULL=1080 и --private-ffmpeg6, а также с N150_TILE_READBACK=1 на FFmpeg 7. Повтор на объединённом дереве, Linux, код 0. На FFmpeg 6.1.5 суммарно 72 кадра при 1920×1088 и 1920×1080. После av_hwframe_transfer_data совпали 337167360 байт. FFmpeg 7 проверен при 1920×1080 и 640×384.
