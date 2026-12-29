@@ -4,6 +4,7 @@
 from pathlib import Path
 import hashlib
 import re
+import runpy
 import sys
 
 BASE = Path(__file__).resolve().parents[1]
@@ -20,6 +21,13 @@ def desktop_stage(tree, target, entries, checked):
     """Extend a pinned, disposable stage including the panel and kernel gate."""
     define = '#define N150_DESKTOP_SESSION 1\n'
     engines = '#define N150_DESKTOP_RCS 1\n#define N150_DESKTOP_VCS 1\n#define N150_DESKTOP_IRIS 1\n'
+    controls = runpy.run_path(str(BASE/'integration/stage-private-controls.py'))
+    engines += controls['LIVE']
+    for name, body in controls['control_headers'](entries).items():
+        path = target/name
+        if name in entries or path.exists() or path.is_symlink():
+            raise ValueError('duplicate media input ' + name)
+        entries[name] = body
     panel = tree/'src/add-ons/kernel/drivers/graphics/intel_extreme_n150_candidate'
     inc = tree/'headers/private/kernel'
     draw = tree/'src/servers/app/drawing'
@@ -60,7 +68,7 @@ def desktop_stage(tree, target, entries, checked):
     module = replace_once(entries['Run002Module.cpp'], 'extern n150_candidate_boot_exercise gN150BootExercise;',
                           'extern n150_candidate_boot_exercise gN150BootReport;')
     entries['Run002Module.cpp'] = ('#include "NativeVcsEngine.h"\n' +
-        replace_once(module, '&gN150BootExercise.info,', '&gN150BootReport.info,&gN150VideoEngine.info,'))
+        replace_once(module, '&gN150BootExercise.info,', '&gN150BootReport.info,&gN150VideoEngine.info,&gN150LiveMedia.info,'))
     for src in target.glob('*.cpp'):
         if src.is_symlink():
             raise ValueError('unexpected module symlink')
@@ -143,8 +151,8 @@ def stage(tree, manifest, desktop=False):
         name = pending.pop()
         if name in entries:
             continue
-        # Only the isolated object test defines N150_DESKTOP_MEDIA_FILE.
-        # Do not pull its HCP headers into either Live interface.
+        # Media and HCP headers need a separate, flattened include map.
+        # Add them only in desktop_stage above, never in the M2 control.
         if name in ('RenderMediaFile.h','NativeMediaDesktop.h','NativeMediaAuthority.h',
                     'NativeMediaPort.inc'):
             continue
@@ -193,7 +201,9 @@ def stage(tree, manifest, desktop=False):
         raise ValueError('missing RCS ABI input')
     with manifest.open('x') as out:
         if desktop:
-            (target/'rcs').mkdir()
+            for name in ('rcs', 'hevc', 'media'):
+                (target/name).mkdir()
+            (target/'media/gmmlib').mkdir()
         for path, body in extra.items():
             path.write_text(body)
         for name, body in sorted(entries.items()):
@@ -202,7 +212,7 @@ def stage(tree, manifest, desktop=False):
         for file in [package, *sorted(extra), *(target/name for name in sorted(entries.keys() | checked))]:
             print(hashlib.sha256(file.read_bytes()).hexdigest(), file.relative_to(tree), sep='  ', file=out)
     if desktop:
-        print('LIVE_RENDER=desktop owner v8, service v7, frame ABI v1, explicit RCS/VCS checks, GPU=NOT_RUN')
+        print('LIVE_RENDER=desktop owner v8, service v7, media_port/v1, Iris owner, authorization required, frame ABI v1, GPU=NOT_RUN')
         return
     print('LIVE_RENDER=single boot owner, service v3, exclusive M2, desktop CPU fallback')
 

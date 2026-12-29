@@ -63,6 +63,21 @@ def check(path):
     for symbol in ('gN150RenderService', 'gN150VideoEngine', 'gN150BootM2'):
         if symbols[symbol][0] not in entries[:-1]:
             raise ValueError('missing desktop module ' + symbol)
+    service, length = symbols['gN150RenderService']
+    media, size = symbols['gN150LiveMedia']
+    tag = b'generic/n150_offscreen_review/media_port/v1\0'
+    if length != 120 or size != 48 or media not in entries[:-1]:
+        raise ValueError('missing media_port/v1 member or changed service/v7 size')
+    if read(pointer(media), len(tag)) != tag or not pointer(media+16):
+        raise ValueError('bad media port identifier or ops')
+    if (struct.unpack('<II', read(media+24, 8)) != (1, 48)
+            or pointer(media+32) != service or not pointer(media+40)):
+        raise ValueError('media port is not paired with the v7 owner')
+    for role in (b'iris_authority/v1', b'media_authority/v1'):
+        marker = b'generic/n150_offscreen_review/' + role + b'\0'
+        if marker not in data or any(read(pointer(x), len(marker)) == marker for x in entries[:-1]):
+            raise ValueError('expected an external qualification provider for ' + role.decode())
+    print('LIVE_PORTS=PASS v7_bytes=120 media_v1_bytes=48 FILE_POLICY=EXTERNAL GPU=NOT_RUN')
     print('PASS desktop ELF v1 ledger registered, start_once=NULL, report present, v7/VCS/M2 retained')
 
 

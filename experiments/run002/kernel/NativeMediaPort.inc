@@ -175,10 +175,15 @@ constexpr auto sMediaProvider=MediaDesktop::provider(sMediaPolicy);
 
 // Startup and release run under sLock. No provider means no enlarged
 // pre-seal pool, file role, hardware access or change to the fixed probe.
+#ifdef N150_DESKTOP_LIVE_PORTS
+const n150_media::MediaFileProvider* sPublishedMedia=nullptr;
+#else
+auto& sPublishedMedia=gN150RenderService.media;
+#endif
 status_t reserveMedia()
 {
 	auto& r=sMedia;
-	if (!sPublisher || sPhase!=Phase::Starting || r.module || gN150RenderService.media
+	if (!sPublisher || sPhase!=Phase::Starting || r.module || sPublishedMedia
 		|| gN150RenderService.allowVideoClient) return B_NOT_ALLOWED;
 	auto rc=get_module(RENKU_MEDIA_AUTHORITY,reinterpret_cast<module_info**>(&r.authority));
 	if (rc==B_ENTRY_NOT_FOUND) return B_OK;
@@ -190,7 +195,7 @@ status_t reserveMedia()
 		|| !a->pin || !a->unpin || !a->reference(sPublisher,r.reference)
 		|| !r.reference.valid(sPublisher) || !mediaGate(r.gate)) return B_NOT_ALLOWED;
 	gN150RenderService.allowVideoClient=allowMedia;
-	gN150RenderService.media=&sMediaProvider;
+	sPublishedMedia=&sMediaProvider;
 	return B_OK;
 }
 bool releaseMedia()

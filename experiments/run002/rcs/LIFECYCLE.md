@@ -538,9 +538,9 @@ There is still no production registration or executable shader reference.
 
 ## Iris completion while the file is idle
 
-The compile-only N150_DESKTOP_IRIS_PORT object uses the display service's
-start, cloned, client and stop entry points. The normal Live profile keeps
-its existing service table and does not install a provider.
+The desktop Live profile after cf885fd6 builds N150_DESKTOP_IRIS_PORT into
+the display service. The start, cloned, client and stop entry points retain
+the v7 layout. Registration of the port does not authorize hardware access.
 
 1. Before ensureOwner seals the display arena, startDesktop looks up the
    optional kernel module generic/n150_offscreen_review/iris_authority/v1.
@@ -571,13 +571,19 @@ its existing service table and does not install a provider.
    worker outside the display mutex. The service then verifies the queue
    identity and releases module references. A failed join or put retains
    the owner. A late callback from a failed post cannot issue work.
+6. On the next open, detach a former peer only after the previous file
+   disappeared and its completions, DPC and private pool are idle. Require
+   a fresh serial and authority decision. Keep the queue tag, grant history,
+   prior park proof and ticket counter. An uncertain callback, failed
+   retirement or incomplete scrub prevents reuse.
 
 Run N150_TEST_ENGINES=1 N150_TEST_IRIS=1 bash tests/run002-tl18/check.sh
 for the host service, display publisher and file driver. The fixture
 supplies a RAM-only authority and a non-executable sentinel. GGTT claim
 is deliberately refused before any RCS store. The production authority,
 a qualified shader and native RCS0 execution remain outstanding. The
-two cold control slots do not support general application workloads.
+two initial slots with subsequent full-state compute do not support
+general draws or the short batches requiring retained physical state.
 
 Reference at RenkuOS revision 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
 includes headers/os/drivers/dpc.h (blob 549622b45f6c5cd75abefa896990254658953584)

@@ -12,16 +12,20 @@
 #include <stdlib.h>
 
 namespace n150_media {
+struct MediaFileProvider;
 class MediaSession {
 public:
 #ifdef N150_DESKTOP_MEDIA_FILE
 	// The driver has already checked the calling team and video role.
 	// Before LIMITS, no offer means the original empty discovery reply.
 	static status_t discover(MediaSession* s,n150_render_service_info* service,
-		uint32_t serial,uint64_t epoch,renku_n150_media_caps& reply)
+		uint32_t serial,uint64_t epoch,renku_n150_media_caps& reply,
+		const MediaFileProvider* p=nullptr)
 	{
 		MediaOffer now{};
-		const auto* p=service->media;
+#ifndef N150_DESKTOP_LIVE_PORTS
+		p=service->media;
+#endif
 		const bool valid=p && p->query(serial,epoch,now);
 		if (s && (s->lost || !valid || s->provider!=p || s->publisher!=service
 			|| !s->offer.same(now) || (s->engine && !s->currentEngine(service)))) {
@@ -35,7 +39,8 @@ public:
 	// Serialized by the render session lock. A missing video owner never
 	// changes render ownership. The private provider claims only at BIND.
 	static status_t control(MediaSession*& session,n150_render_service_info* service,
-		uint32_t serial,void* user,size_t size,uint64_t videoEpoch=0)
+		uint32_t serial,void* user,size_t size,uint64_t videoEpoch=0,
+		[[maybe_unused]] const MediaFileProvider* file=nullptr)
 	{
 		renku_vld_control q{};
 		if (size!=sizeof(q) || !validSpan(uintptr_t(user),size)) return B_BAD_VALUE;
@@ -52,7 +57,7 @@ public:
 			expected.op=RENKU_VLD_LIMITS;
 			if (memcmp(&x,&expected,sizeof(x))) return B_BAD_VALUE;
 			if (!session) {
-				rc=acquire(session,service,serial,videoEpoch);
+				rc=acquire(session,service,serial,videoEpoch,file);
 				if (rc!=B_OK) return rc;
 				session->delegated=videoEpoch!=0;
 			}
@@ -80,7 +85,12 @@ public:
 			authorized=rc==B_OK && state==N150_RENDER_BACKEND_READY && status==B_OK;
 		}
 #ifdef N150_DESKTOP_MEDIA_FILE
-		if (authorized && s.provider) authorized=s.publisher==service && s.currentOffer();
+		if (authorized && s.provider) {
+#ifdef N150_DESKTOP_LIVE_PORTS
+			authorized=file==s.provider;
+#endif
+			authorized=authorized && s.publisher==service && s.currentOffer();
+		}
 #endif
 		if (!authorized || (s.engine && !s.currentEngine(service))) {
 			s.lost=true;
@@ -126,7 +136,11 @@ private:
 	bool currentOffer() const
 	{
 		MediaOffer now{};
-		return publisher->media==provider && provider->query(offer.serial,offer.epoch,now)
+		return
+#ifndef N150_DESKTOP_LIVE_PORTS
+			publisher->media==provider &&
+#endif
+			provider->query(offer.serial,offer.epoch,now)
 			&& now.same(offer);
 	}
 	// Copyin and detiling may take time. Revalidate the actual delegation
@@ -149,11 +163,14 @@ private:
 		binding.owner=uint64_t(serial)<<32;
 	}
 	static status_t acquire(MediaSession*& out,n150_render_service_info* service,
-		uint32_t serial,[[maybe_unused]] uint64_t epoch)
+		uint32_t serial,[[maybe_unused]] uint64_t epoch,
+		[[maybe_unused]] const MediaFileProvider* p)
 	{
 #ifdef N150_DESKTOP_MEDIA_FILE
 		if (epoch) {
-			const auto* p=service->media;
+#ifndef N150_DESKTOP_LIVE_PORTS
+			p=service->media;
+#endif
 			MediaOffer now{};
 			if (!p || !p->query(serial,epoch,now)) return B_NOT_SUPPORTED;
 			out=new(std::nothrow) MediaSession(nullptr,epoch,serial);
@@ -164,7 +181,11 @@ private:
 			return B_OK;
 		}
 		// A display client may not borrow a delegated file's AVC module.
+#ifdef N150_DESKTOP_LIVE_PORTS
+		if (service->allowVideoClient) return B_NOT_ALLOWED;
+#else
 		if (service->media) return B_NOT_ALLOWED;
+#endif
 #endif
 		module_info* info=nullptr;
 		auto rc=get_module(RENKU_N150_VCS_IDR,&info);

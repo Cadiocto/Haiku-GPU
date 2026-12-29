@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · TL18 · Live-сервис, повторные клиенты Iris и порт видео
+
+После 7174dc6c обновлены boot/stage-live-service.py, integration, kernel/NativeRenderDriver, NativeRenderService, NativeMediaPort, NativeRcsIris*, RenderMediaSession, тесты TL17/TL18. Отдельно проверены отсутствие обеих политик и ошибки пяти вариантов порта. На cf885fd6 прошли локальные полные host и BCS0. №136 job 162618631474 success.
+
+Файловые обработчики Iris и media перенесены из отдельного REL в дерево desktop Live. Сохранены 120 байт ABI v7. Модуль media_port/v1 на 48 байт сверяет родительский сервис и удерживается на время файла. Политики внешних клиентов отдельно, без поставщика доступ к ускорению закрыт. Восемь чистых повторных открытий Iris на модели. База [7174dc6c](https://github.com/Cadiocto/Haiku-GPU/commit/7174dc6cb63701f12e13dff27cb4daf7ca8b1136).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Отдельный отчёт рабочего стола и пустой M2
 
 Новые tests/run002-tl18/check-desktop-report.sh, desktop-report.cpp и desktop-report.py проходят с настоящим CLI и синтетическими четырьмя чтениями. 6 корректных наблюдений в sh/bash, 9 отказов чтения или сеанса и 34 повреждения маршрута.

@@ -5,7 +5,7 @@
 #include "NativeRcsDesktop.h"
 
 namespace n150_copy {
-// A single authorized file using the two cold Iris slots. This is a
+// One authorized file at a time, retaining the ticket counter. This is a
 // control workload, not a registration for arbitrary GL command streams.
 // The display owner supplies all memory, topology and timing. The only
 // programmable input trusted here is a separate, pinned kernel reference.
@@ -108,6 +108,22 @@ public:
 		return progress(t,0);
 	}
 	bool retained() const { return fBusy || fLost || fPending.cookie || fDone.cookie; }
+	// Called with the display mutex after the last VFS binding was
+	// removed. Keep the cookie high-water mark across clean file closes.
+	bool disconnect(uint64_t epoch,uint32_t serial) {
+		rcs_detail::Transaction lock(fBusy);
+		if (!lock.acquired || !fOwner.cookie || fOwner.epoch!=epoch || fOwner.serial!=serial
+			|| fLost || fScrubbing || fUnreported || fPending.cookie || fDone.cookie
+			|| (fContext && !fReleased) || (fPool && !fPool->releasable())) return false;
+		fOwner={};
+		fProvider={};
+		fDesktop=nullptr;
+		fPool=nullptr;
+		fReleased=false;
+		fContext=fVm=0;
+		fLast=fLimit=0;
+		return true;
+	}
 private:
 	static NativeRcsIrisSession& self(void* p){ return *static_cast<NativeRcsIrisSession*>(p); }
 	static bool same(const Ticket& a,const Ticket& b) {

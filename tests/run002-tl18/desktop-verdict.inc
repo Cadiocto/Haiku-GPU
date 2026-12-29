@@ -32,6 +32,11 @@
 	assert(service.cloned(UINT64_MAX)==B_NOT_ALLOWED);
 	handoffDesktop();
 	assert(service.query(&phase,&status)==B_OK && phase==N150_RENDER_BACKEND_READY && !status);
+#ifdef N150_TEST_NO_POLICY
+	assert(!service.rcs && !service.allowVideoClient && !strcmp(service.info.name,
+		"generic/n150_offscreen_review/render_service/v7"));
+	puts("PASS desktop v7 canary with both authorities absent, no file acceleration advertised");
+#endif
 	const unsigned initial=loads;
 	extern void testDesktopPeers();
 	testDesktopPeers();

@@ -76,10 +76,25 @@ public:
 			const auto* p=self(c).target();
 			return p && p->allowClient(p->cookie,team,e,serial);
 		};
+		fTimestamp=fPort.timestamp;
+		fResetStats=fPort.resetStats;
 		return &fPort;
 	}
 	bool reserved(const RcsFileProvider* p) const {
 		return fDelay && !fLost && !fTarget && p==&fPort;
+	}
+	// Called only under Guard after VFS release. A queued or ambiguous
+	// callback may still refer to the current file, so retry on a later
+	// open, never detach underneath it.
+	template<class Owner> bool unbindOwner(Owner& owner,uint64_t epoch,uint32_t serial) {
+		if (!fTarget || fOwner!=&owner || fLost || fScheduled || fUncertain
+			|| fTarget!=owner.provider() || !owner.disconnect(epoch,serial)) return false;
+		fTarget=nullptr;
+		fOwner=nullptr;
+		fPump=nullptr;
+		fPort.timestamp=fTimestamp;
+		fPort.resetStats=fResetStats;
+		return true;
 	}
 	bool scheduled() const { return fScheduled; } // under Guard
 	// A failed post never entered submit. A late callback in that state
@@ -189,6 +204,8 @@ private:
 	}
 	Delay fDelay=nullptr;
 	RcsFileProvider fPort{};
+	decltype(fPort.timestamp) fTimestamp=nullptr;
+	decltype(fPort.resetStats) fResetStats=nullptr;
 	const RcsFileProvider* fTarget=nullptr;
 	RcsIrisPollQueue fQueue{};
 	void* fOwner=nullptr;

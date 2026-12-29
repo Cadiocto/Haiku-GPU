@@ -20,6 +20,14 @@ if [[ ${N150_TEST_ENGINES:-0} == 1 ]]; then
     if [[ ${N150_TEST_MEDIA:-0} == 1 ]]; then
         [[ ${N150_TEST_IRIS:-0} != 1 ]] || { echo "Use a separate Iris test authority" >&2; exit 2; }
         cxx+=(-DN150_DESKTOP_MEDIA_FILE -DN150_TEST_MEDIA_OWNER)
+        if [[ ${N150_TEST_LIVE_PORTS:-0} == 1 ]]; then
+            cxx+=(-DN150_DESKTOP_LIVE_PORTS -DN150_DESKTOP_IRIS_PORT -DN150_DESKTOP_IRIS)
+        fi
+    fi
+    if [[ ${N150_TEST_LIVE_PORTS:-0} == 1 && ${N150_TEST_MEDIA:-0} != 1 ]]; then
+        [[ ${N150_TEST_IRIS:-0} != 1 ]] || exit 2
+        cxx+=(-DN150_DESKTOP_MEDIA_FILE -DN150_DESKTOP_LIVE_PORTS -DN150_DESKTOP_IRIS_PORT
+            -DN150_DESKTOP_IRIS -DN150_TEST_NO_POLICY)
     fi
     case ${N150_TEST_IRIS:-0} in
         0) ;;
@@ -56,7 +64,7 @@ cxx=( "${CXX:-g++}" -std=c++17 -pthread -O1 -g -Wall -Wextra -Werror
     -Imock -I"$repo/headers/private/graphics/intel_extreme" -I"$run" -I"$run/pci"
     -I"$run/boot" -I"$run/owner" -I"$run/kernel" -Icandidate -I"$t" )
 cxx+=(-fPIC -fvisibility=hidden -DTL_PANEL_BRIDGE -DN150_DESKTOP_SESSION -I"$run/render")
-if [[ ${N150_TEST_MEDIA:-0} == 1 ]]; then
+if [[ ${N150_TEST_MEDIA:-0} == 1 && ${N150_TEST_LIVE_PORTS:-0} != 1 ]]; then
     cxx+=(-DN150_DESKTOP_VCS -DN150_DESKTOP_MEDIA_FILE)
 fi
 "${cxx[@]}" -c "$run/owner/NativeDisplayOwner.cpp" -o owner.o

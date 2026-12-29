@@ -99,6 +99,17 @@ public:
 		};
 		return fSession.open(o,fDesktop);
 	}
+	// Retain fPrevious and the desktop queue (including its physical tag
+	// counter). Only the software file and its authorization are replaced.
+	bool disconnect(uint64_t epoch,uint32_t serial) {
+		if (!fOwner || retained() || fBorrowed || fScrub || fTicket.cookie
+			|| fPolicy.serial!=serial || fPolicy.epoch!=epoch
+			|| !fSession.disconnect(epoch,serial)) return false;
+		fOwner=nullptr;
+		fPolicy={};
+		fGate={};
+		return true;
+	}
 	const RcsFileProvider* provider() const { return fSession.provider(); }
 	rcs_file::Event service() { return fSession.service(); }
 	bool retained() const { return fLost || fHeld || fSession.retained() || fPlatform.retained(); }

@@ -48,6 +48,32 @@ bool compileIrisOwner(NativeRcsIrisSession& s,const RcsIrisSessionOwner& o,
 '''
 
 
+LIVE = PREFIX + '#define N150_DESKTOP_LIVE_PORTS 1\n'
+
+
+def control_headers(inputs):
+    result = {}
+    for name in ('kernel/NativeMediaDesktop.h', 'kernel/NativeMediaAuthority.h',
+                 'kernel/NativeMediaPort.inc', 'render/RenderMediaFile.h',
+                 'media/gmmlib/LinearSurface.h'):
+        short = name if name.startswith('media/') else Path(name).name
+        if short in result:
+            raise ValueError('mixed controls ' + short)
+        result[short] = (BASE/name).read_text()
+    # The Live tree flattens kernel/ and render/. Preserve the remaining
+    # subdirectories and use the exact same staged headers for both users.
+    for stem in ('HevcAddresses', 'HevcBatch', 'HevcHcp', 'HevcPrivateVm',
+                 'HevcReadback', 'HevcStorage', 'NativeHevcDesktop', 'NativeHevcEngine'):
+        name = 'hevc/' + stem + '.h'
+        def flatten(m):
+            if m[1] not in inputs:
+                raise ValueError('missing shared input ' + m[1])
+            return '#include "../' + m[1] + '"'
+        result[name] = re.sub(r'^#include "\.\./(?:kernel|render)/([A-Za-z0-9_]+\.h)"$',
+                              flatten, (BASE/name).read_text(), flags=re.M)
+    return result
+
+
 def stage(tree, manifest):
     parent = tree / PARENT
     target = parent / NAME
@@ -73,27 +99,12 @@ def stage(tree, manifest):
         src = (source/origin).read_text()
         expected = ''.join('#define N150_DESKTOP_' + role + ' 1\n'
                            for role in ('SESSION', 'RCS', 'VCS', 'IRIS'))
-        if src != expected + (BASE/'kernel'/origin).read_text():
+        if src != expected + LIVE + (BASE/'kernel'/origin).read_text():
             raise ValueError('stale ' + origin)
-        inputs['N150Private' + name + '.cpp'] = PREFIX + src
-    for name in ('kernel/NativeMediaDesktop.h', 'kernel/NativeMediaAuthority.h',
-                 'kernel/NativeMediaPort.inc', 'render/RenderMediaFile.h',
-                 'media/gmmlib/LinearSurface.h'):
-        short = name if name.startswith('media/') else Path(name).name
-        if short in inputs:
-            raise ValueError('mixed controls ' + short)
-        inputs[short] = (BASE/name).read_text()
-    # The Live tree flattens kernel/ and render/. Preserve the remaining
-    # subdirectories and use the exact same staged headers for both users.
-    for stem in ('HevcAddresses', 'HevcBatch', 'HevcHcp', 'HevcPrivateVm',
-                 'HevcReadback', 'HevcStorage', 'NativeHevcDesktop', 'NativeHevcEngine'):
-        name = 'hevc/' + stem + '.h'
-        def flatten(m):
-            if m[1] not in inputs:
-                raise ValueError('missing shared input ' + m[1])
-            return '#include "../' + m[1] + '"'
-        inputs[name] = re.sub(r'^#include "\.\./(?:kernel|render)/([A-Za-z0-9_]+\.h)"$',
-                              flatten, (BASE/name).read_text(), flags=re.M)
+        inputs['N150Private' + name + '.cpp'] = PREFIX + expected + (BASE/'kernel'/origin).read_text()
+    for name, value in control_headers(inputs).items():
+        if inputs.get(name) != value:
+            raise ValueError('stale live controls ' + name)
     target.mkdir()
     for name, value in inputs.items():
         dest = target / name

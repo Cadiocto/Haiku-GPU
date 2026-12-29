@@ -158,6 +158,18 @@ static void checkIrisPeer(Fault caseToTest)
 	assert(peer.service()==Event::Refused);
 	if (fault!=Fault::None) {
 		assert(close(fd)==0 && !lookup(irisSerial));
+		if (fault==Fault::Post) assert(privateIrisOpen(true)<0);
+		if (fault==Fault::Clean) {
+			for (unsigned i=0;i<8;++i) {
+				const auto old=irisSerial;
+				const auto fresh=privateIrisOpen(true);
+				assert(fresh>=0 && irisSerial>old && sIris.serial==irisSerial
+					&& !api->ready(api->cookie,old) && api->ready(api->cookie,irisSerial)
+					&& !api->allowClient(api->cookie,54,sEpoch,old)
+					&& !api->timestamp && !api->resetStats && !pendingDpc);
+				assert(close(fresh)==0 && !lookup(irisSerial));
+			}
+		}
 		irisAuthorized=false;
 		assert(!api->allowClient(api->cookie,54,sEpoch,irisSerial));
 		const bool clean=fault==Fault::Post || fault==Fault::Clean;
@@ -195,6 +207,6 @@ static void forkIrisPeer()
 		}
 		irisChild(pid);
 	}
-	puts("PASS Iris owner 2 clean GGTT refusals, lost admission pinned, RCS=NOT_RUN");
+	puts("PASS Iris owner 2 clean GGTT refusals, 8 clean reopens, lost admission pinned, RCS=NOT_RUN");
 	puts("PASS Iris private authority, preflight, actual open, late DPC, failed join/put pinned, GPU=NOT_RUN");
 }

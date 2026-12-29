@@ -5,6 +5,9 @@
 enum class MediaFault { None,Absent,Version,Unqualified,Prefetch,Grant,Short,Publisher,
 	Team,Epoch,Serial,VP9,AV1,Profile,Targets,ShortPool,Pin,Unpin,Revoke,Drift,Claim,Put };
 static MediaFault mediaFault=MediaFault::None;
+#ifdef N150_DESKTOP_LIVE_PORTS
+static unsigned portRefs;
+#endif
 static unsigned mediaRefs=0,videoRefs=0,pins=0,unpins=0,mediaClaims=0;
 static uint32_t workerSerial=0,workerProfile=0;
 static bool workerLive=false;
@@ -55,6 +58,25 @@ static n150_media::MediaAuthority mediaAuth{{RENKU_MEDIA_AUTHORITY,0,nullptr},1,
 	}};
 bool mediaModule(const char* name,module_info** out,status_t& status)
 {
+#ifdef N150_DESKTOP_LIVE_PORTS
+	if (!strcmp(name,RENKU_IRIS_AUTHORITY)) {
+		assert(out);
+		status=B_ENTRY_NOT_FOUND;
+		return true;
+	}
+	if (!strcmp(name,RENKU_N150_MEDIA_PORT)) {
+		if (out) {
+			assert(mediaRefs==1);
+			++portRefs;
+			*out=&gN150LiveMedia.info;
+		} else {
+			assert(portRefs);
+			--portRefs;
+		}
+		status=B_OK;
+		return true;
+	}
+#endif
 	const bool auth=!strcmp(name,RENKU_MEDIA_AUTHORITY);
 	if (!auth && strcmp(name,RENKU_N150_VCS_IDR)) return false;
 	status=B_OK;
@@ -107,7 +129,7 @@ void mediaPreflight()
 				sPhase=Phase::Starting;
 				assert(reserveMedia()==B_OK);
 			} else assert(startDesktop(1)!=B_OK && sPhase==Phase::Lost && !sAttempted);
-			assert(!mediaRefs && !videoRefs && !sOwner && !gN150RenderService.media
+			assert(!mediaRefs && !videoRefs && !sOwner && !sPublishedMedia
 				&& !gN150RenderService.allowVideoClient);
 			_exit(0);
 		}
@@ -188,7 +210,32 @@ static void mediaPeer(uint32_t profile,MediaFault fault)
 }
 static void forkMediaPeer()
 {
-	assert(mediaRefs==1 && !videoRefs && gN150RenderService.media && gN150RenderService.allowVideoClient);
+	assert(mediaRefs==1 && !videoRefs && sPublishedMedia && gN150RenderService.allowVideoClient);
+#ifdef N150_DESKTOP_LIVE_PORTS
+	assert(!gN150RenderService.rcs && !sIris.policyHeld && !portRefs);
+	for (unsigned mutation=0;mutation<5;++mutation) {
+		auto child=fork();
+		if (!child) {
+			switch (mutation) {
+				case 0: ++gN150LiveMedia.version; break;
+				case 1: --gN150LiveMedia.size; break;
+				case 2: gN150LiveMedia.parent=nullptr; break;
+				case 3: gN150LiveMedia.file=nullptr; break;
+				case 4: gN150LiveMedia.info.name="invalid"; break;
+			}
+			workerSerial=sNext+1;
+			workerProfile=RENKU_AVC_HIGH_IP;
+			workerLive=true;
+			const int fd=mediaOpen(55);
+			assert(fd>=0 && portRefs==1 && mediaQueryTest(fd,55,0)==B_OK);
+			mediaClose(fd);
+			assert(!portRefs && !videoRefs && !mediaClaims && !sOwner->paused());
+			_exit(0);
+		}
+		mediaJoin(child);
+	}
+	puts("PASS desktop v7, absent Iris policy and 5 invalid media ports, no VCS claim");
+#endif
 	for (auto profile:{RENKU_AVC_HIGH_IP,RENKU_AVC_HIGH_IDR,RENKU_HEVC_MAIN,RENKU_HEVC_MAIN10}) {
 		for (auto fault:{MediaFault::None,MediaFault::Pin,MediaFault::Unpin,MediaFault::Revoke,MediaFault::Drift,
 			MediaFault::Claim}) {
@@ -220,6 +267,10 @@ static void forkMediaPeer()
 }
 void checkMediaClosed()
 {
+#ifdef N150_DESKTOP_LIVE_PORTS
+	assert(!portRefs);
+	puts("PASS live media_port/v1 paired with v7, all descriptor references returned");
+#endif
 	assert(!mediaRefs && !videoRefs && !sMedia.module && !gN150RenderService.allowVideoClient);
 	assert(gN150VideoEngine.info.ops(B_MODULE_UNINIT)==B_OK);
 }

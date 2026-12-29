@@ -311,7 +311,10 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 		if (!online()) return B_NOT_ALLOWED;
 	} else {
 #if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
-		if (sIris.policyHeld && !sIris.serial && team>0 && sPhase==Phase::Online && live()) {
+		if (sIris.policyHeld && team>0 && sPhase==Phase::Online && live()) {
+			if (sIris.serial && sIris.serial<=sNext && !lookup(sIris.serial)
+				&& sIris.port.unbindOwner(sIris.peer,sEpoch,sIris.serial))
+				sIris.serial=0;
 			unsigned occupied=0,externalFiles=0;
 			for (const auto& c:sClients) if (c.id) {
 				++occupied;
@@ -792,6 +795,18 @@ n150_render_service_info gN150RenderService={
 	,startDesktop,cloned,stopDesktop,clientBinding,clientAccess,runFrame
 #endif
 };
+#ifdef N150_DESKTOP_LIVE_PORTS
+// This sibling owns neither a device nor a lock. Only the session's current
+// authorization can issue work. The descriptor itself never changes.
+static status_t mediaPortOps(int32 op,...)
+{
+	return (op==B_MODULE_INIT || op==B_MODULE_UNINIT) ? B_OK:B_BAD_VALUE;
+}
+n150_live_media_info gN150LiveMedia={
+	{RENKU_N150_MEDIA_PORT,0,mediaPortOps},1,sizeof(n150_live_media_info),
+	&gN150RenderService,&sMediaProvider
+};
+#endif
 #ifdef N150_JOINED_LIVE
 #include "LiveRender.inc"
 #endif

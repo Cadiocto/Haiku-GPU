@@ -167,6 +167,11 @@ s=splice(s,'#include "mock.h"','''#include "mock.h"
 #endif''')
 s=splice(s,'status_t get_module(const char* name,module_info** out)\n{','''status_t get_module(const char* name,module_info** out)
 {
+#ifdef N150_TEST_NO_POLICY
+    if (!strcmp(name,"generic/n150_offscreen_review/iris_authority/v1")
+        || !strcmp(name,"generic/n150_offscreen_review/media_authority/v1"))
+        return B_ENTRY_NOT_FOUND;
+#endif
 #ifdef N150_TEST_IRIS_OWNER
     extern bool irisModule(const char*,module_info**,status_t&);
     status_t status;

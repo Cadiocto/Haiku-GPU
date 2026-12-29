@@ -103,6 +103,10 @@ if [[ ${TL17_JOINED:-0} == 1 ]]; then
     fi
     require_string n150_offscreen_review 'N150 CPU frame verification'
     require_string n150_offscreen_review 'N150 Iris private VM'
+    require_string n150_render 'generic/n150_offscreen_review/media_port/v1'
+    require_string n150_offscreen_review 'generic/n150_offscreen_review/media_port/v1'
+    require_string n150_offscreen_review 'generic/n150_offscreen_review/iris_authority/v1'
+    require_string n150_offscreen_review 'generic/n150_offscreen_review/media_authority/v1'
     require_string n150_offscreen_review 'generic/n150_offscreen_review/vcs_avc_idr/v3'
     for marker in 'N150_RCS_DRAW rc=' 'N150_VCS_IDR rc=' 'renku/n150/rcs-grant/v1' 'renku/n150/vcs-grant/v1'; do
       require_string n150_offscreen_review "$marker"

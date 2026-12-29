@@ -102,8 +102,12 @@ with tempfile.TemporaryDirectory() as work:
         assert path.read_text().count('#define N150_DESKTOP_IRIS 1')==1
     for name in ['NativeRcsProvider.h','NativeRcsIrisVm.h','NativeRcsIrisBacking.h']:
         assert (mod/name).read_bytes()==(base/'kernel'/name).read_bytes()
-    assert not (mod/'RenderMediaFile.h').exists() and not (mod/'hevc').exists()
-    assert not any('#define N150_DESKTOP_MEDIA_FILE' in f.read_text() for f in mod.glob('*.cpp'))
+    assert module.count('&gN150LiveMedia.info')==1
+    assert (mod/'RenderMediaFile.h').read_bytes()==(base/'render/RenderMediaFile.h').read_bytes()
+    assert (mod/'hevc/HevcHcp.h').is_file()
+    for path in mod.glob('*.cpp'):
+        for role in ('MEDIA_FILE', 'IRIS_PORT', 'LIVE_PORTS'):
+            assert path.read_text().count('#define N150_DESKTOP_'+role+' 1')==1
     assert (mod/'Jamfile').read_text().count('NativeFrameArena.cpp')==1
     assert (panel/'NativeRenderService.h').read_bytes()==(mod/'NativeRenderService.h').read_bytes()
     if environ.get('N150_PRIVATE_CHECK')=='1':
@@ -112,8 +116,9 @@ with tempfile.TemporaryDirectory() as work:
         stage(os,private)
         controls=mod.parent/'n150_private_controls'
         for name in ['RenderMediaFile.h','NativeMediaDesktop.h','NativeMediaAuthority.h','NativeMediaPort.inc']:
-            assert not (mod/name).exists() and (controls/name).is_file()
-        assert (controls/'N150PrivateVideo.cpp').read_bytes().endswith((mod/'NativeVcsEngine.cpp').read_bytes())
+            assert (mod/name).read_bytes()==(controls/name).read_bytes()
+        assert (controls/'N150PrivateVideo.cpp').read_bytes().endswith((base/'kernel/NativeVcsEngine.cpp').read_bytes())
+        assert not any('#define N150_DESKTOP_LIVE_PORTS' in f.read_text() for f in controls.glob('*.cpp'))
         run('sha256sum','-c','--quiet',output,private,cwd=os)
         assert b'n150_private_controls' not in pkg.read_bytes()
         try:

@@ -45,6 +45,15 @@ struct Session {
 	team_id team;
 	n150_render_service_info* service;
 	n150_media::MediaSession* media;
+#ifdef N150_DESKTOP_LIVE_PORTS
+	n150_live_media_info* port;
+	const n150_media::MediaFileProvider* file() const
+	{
+		return port && port->info.name && !strcmp(port->info.name,RENKU_N150_MEDIA_PORT)
+			&& port->version==1 && port->size==sizeof(*port) && port->parent==service
+			? port->file:nullptr;
+	}
+#endif
 	Slot slots[kSlots];
 };
 
@@ -260,6 +269,17 @@ status_t openRender(const char*,uint32 flags,void** out)
 #endif
 	session->team=team_get_current_team_id();
 	session->service=service;
+#ifdef N150_DESKTOP_LIVE_PORTS
+	// Keep an independent reference for the whole fd lifetime. A missing
+	// or unrelated service cannot promote an Iris client to a video client.
+	if (session->delegated && service->allowVideoClient) {
+		module_info* raw=nullptr;
+		if (get_module(RENKU_N150_MEDIA_PORT,&raw)==B_OK) {
+			session->port=reinterpret_cast<n150_live_media_info*>(raw);
+			if (!raw) put_module(RENKU_N150_MEDIA_PORT);
+		}
+	}
+#endif
 	for(auto& slot:session->slots) slot.area=-1;
 	mutex_init(&session->lock,"n150 render session");
 	*out=session;
@@ -291,7 +311,11 @@ status_t mediaQuery(Session& session,void* user,size_t size)
 		result=session.closed ? status_t(B_FILE_ERROR):epoch ? B_OK:B_NOT_ALLOWED;
 #ifdef N150_DESKTOP_MEDIA_FILE
 		if (result==B_OK) result=n150_media::MediaSession::discover(session.media,
-			session.service,session.ownerSerial,epoch,reply);
+			session.service,session.ownerSerial,epoch,reply
+#ifdef N150_DESKTOP_LIVE_PORTS
+			,session.file()
+#endif
+			);
 #endif
 		if (result==B_OK) result=user_memcpy(user,&reply,sizeof(reply));
 		mutex_unlock(&session.lock);
@@ -389,7 +413,11 @@ status_t renderControl(void* cookie,uint32 operation,void* user,size_t size)
 #endif
 		const auto rc=session.closed ? B_FILE_ERROR :
 			n150_media::MediaSession::control(session.media,session.service,
-				session.ownerSerial,user,size,epoch);
+				session.ownerSerial,user,size,epoch
+#ifdef N150_DESKTOP_LIVE_PORTS
+				,session.file()
+#endif
+				);
 		mutex_unlock(&session.lock);
 		return rc;
 	}
@@ -442,13 +470,20 @@ status_t freeRender(void* cookie)
 		return B_BUSY;
 	}
 #endif
-	const auto mediaResult=n150_media::MediaSession::release(session->media);
+	auto mediaResult=n150_media::MediaSession::release(session->media);
 	bool released=!session->media;
 	for(auto& slot:session->slots) released=(release(slot)==B_OK) && released;
 	mutex_unlock(&session->lock);
 	if(!released) return B_BUSY;
 #ifdef N150_DESKTOP_SESSION
 	if (session->service->client(false,&session->ownerSerial,&session->delegated)!=B_OK) return B_BUSY;
+#endif
+#ifdef N150_DESKTOP_LIVE_PORTS
+	if (session->port) {
+		session->port=nullptr;
+		const auto rc=put_module(RENKU_N150_MEDIA_PORT);
+		if (mediaResult==B_OK) mediaResult=rc;
+	}
 #endif
 	const auto result=session->service->reference ? session->service->reference(false):B_OK;
 	const auto unloaded=put_module(RENKU_N150_RENDER_SERVICE);
