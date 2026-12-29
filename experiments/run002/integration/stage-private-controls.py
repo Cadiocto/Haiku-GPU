@@ -26,15 +26,30 @@ OWNERS = '''// SPDX-License-Identifier: MIT
 #define N150_DESKTOP_IRIS 1
 #define N150_DESKTOP_VCS 1
 #include "NativeMediaDesktop.h"
+#include "NativeMediaIssuer.h"
 #include "NativeRcsIrisSession.h"
 #include "NativeRcsIrisPeer.h"
+#include "NativeIrisIssuer.h"
 namespace n150_media {
+// Relocatable qualification object only. No board record or worker supplied.
+NativeMediaIssuer gN150Issuer;
+MediaAuthority gN150IssuerTable=NativeMediaIssuer::table<gN150Issuer>();
+bool compileMediaDelegation(const MediaReference& board,const NativeMediaIssuer::Results& samples,
+    const MediaPermission& worker,bool withdraw)
+{
+    const auto& o=worker.offer;
+    if (withdraw) return gN150Issuer.revoke(o.serial);
+    if (!o.serial) return gN150Issuer.qualify(board,samples);
+    return gN150Issuer.delegate(worker.publisher,worker.team,o.epoch,o.serial,o.profiles,o.width,o.height);
+}
 MediaFileProvider compileMediaOwner(NativeMediaDesktop::Policy& p)
 {
     return NativeMediaDesktop::provider(p);
 }
 }
 namespace n150_copy {
+NativeIrisIssuer gN150IrisIssuer;
+RcsIrisAuthority gN150IrisIssuerTable=NativeIrisIssuer::table<gN150IrisIssuer>();
 bool compileIrisPeer(NativeRcsIrisPeer& peer,CandidateEngineOwner& owner,
     const RcsIrisPeerPolicy& policy,const n150_rcs_grant& gate)
 {
@@ -99,6 +114,8 @@ def stage(tree, manifest):
     for name in ('NativeRenderService.h', 'NativeRcsIrisSession.h', 'NativeRcsIrisPeer.h', 'NativeRcsIrisPort.h', 'NativeHcpStorage.h'):
         if inputs.get(name) != (BASE/'kernel'/name).read_text():
             raise ValueError('stale ' + name)
+    for header in ('NativeMediaIssuer.h', 'NativeIrisIssuer.h', 'NativeRcsIrisMeasurements.h'):
+        inputs[header] = (BASE/'kernel'/header).read_text()
     for name, origin in UNITS.items():
         src = (source/origin).read_text()
         expected = ''.join('#define N150_DESKTOP_' + role + ' 1\n'

@@ -6,14 +6,17 @@ static unsigned liveChecks=0,withdrawAt=0;
 static bool irisAuthorized=false,irisWithdraw=false;
 static void (*pendingDpc)(void*)=nullptr;
 static void* dpcCookie=nullptr;
-static uint8_t irisSample[65536]={7};
-enum class Fault { None,Clean,Absent,Blank,Alias,Overflow,Short,BadGate,Queue,WrongTeam,WrongSerial,
+static uint8_t irisSample[65536]{};
+enum class Fault { None,Clean,Absent,Blank,Changed,Padding,Last,Alias,Overflow,Short,BadGate,Queue,WrongTeam,WrongSerial,
 	WrongEpoch,Program,Census,Clock,Post,Join,Put };
 static Fault fault=Fault::None;
 static RcsIrisAuthority authority{{RENKU_IRIS_AUTHORITY,0,nullptr},1,sizeof(authority),
 	[](uint64_t publisher,RcsIrisProgram& out) {
 		assert(publisher && publisher==sPublisher && sPhase==Phase::Starting && !sOwner);
-		if (fault==Fault::Blank) irisSample[0]=0;
+		if (fault!=Fault::Blank) memcpy(irisSample,iris_control::bytes,sizeof(iris_control::bytes));
+		if (fault==Fault::Changed) irisSample[495]^=1;
+		if (fault==Fault::Padding) irisSample[496]=1;
+		if (fault==Fault::Last) irisSample[65535]=1;
 		out={irisSample,sizeof(irisSample)};
 		if (fault==Fault::Alias) out.bytes=sIris.code;
 		if (fault==Fault::Overflow) out.bytes=reinterpret_cast<const uint8_t*>(UINTPTR_MAX-1);
@@ -99,7 +102,8 @@ static void irisChild(pid_t pid) {
 }
 void irisPreflight()
 {
-	for (auto f:{Fault::Absent,Fault::Blank,Fault::Alias,Fault::Overflow,Fault::Short,Fault::BadGate,Fault::Queue}) {
+	for (auto f:{Fault::Absent,Fault::Blank,Fault::Changed,Fault::Padding,Fault::Last,
+		Fault::Alias,Fault::Overflow,Fault::Short,Fault::BadGate,Fault::Queue}) {
 		auto pid=fork();
 		if (!pid) {
 			fault=f;
@@ -146,7 +150,7 @@ static void checkIrisPeer(Fault caseToTest)
 	withdrawAt=0;
 	fault=caseToTest;
 	irisSample[0]=0;
-	assert(sIris.code[0]==7);
+	assert(iris_control::matches(sIris.code) && !iris_control::matches(irisSample));
 	const auto fd=privateIrisOpen(true);
 	assert(fd>=0 && privateIrisOpen(true)<0 && sIris.serial==irisSerial);
 	assert(stopDesktop(sPublisher)==B_BUSY && !irisJoins);
@@ -221,5 +225,5 @@ static void forkIrisPeer()
 		irisChild(pid);
 	}
 	puts("PASS Iris owner 2 clean GGTT refusals, 3 mid-open withdrawals, 8 clean reopens, lost admission pinned, RCS=NOT_RUN");
-	puts("PASS Iris private authority, preflight, actual open, late DPC, failed join/put pinned, GPU=NOT_RUN");
+	puts("PASS Iris private authority, complete 65536-byte program and padding, preflight, actual open, late DPC, failed join/put pinned, GPU=NOT_RUN");
 }

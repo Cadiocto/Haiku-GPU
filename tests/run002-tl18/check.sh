@@ -111,6 +111,9 @@ if [[ ${N150_TEST_MEDIA:-0} == 1 && -n ${N150_TEST_MEDIA_DSO:-} ]]; then
 fi
 "${cxx[@]}" "$work/model.cpp" "$work/client.cpp" "$t/peer.cpp" "${sources[@]}" "${tile_sources[@]}" \
     "$job" "${extra[@]}" "$work"/{driver,dispatch}.o "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/test"
+if [[ ${N150_TEST_MEDIA:-0} == 1 ]]; then
+    N150_TEST_MEDIA_ISSUER=1 "$work/test" "$@"
+fi
 if [[ ${SANITIZE:-} == *address* ]]; then
     "$work/test" "$@"
 else

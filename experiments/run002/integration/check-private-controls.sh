@@ -7,6 +7,9 @@ object=${1:?private controls object}
 readelf -h "$object" | grep -Eq 'Type: +REL '
 readelf -h "$object" | grep -F 'Advanced Micro Devices X86-64'
 nm -C "$object" >"$object.symbols"
+grep -Fq ' T n150_media::compileMediaDelegation(' "$object.symbols"
+grep -Eq ' [BD] n150_copy::gN150IrisIssuerTable$' "$object.symbols"
+grep -Eq ' [BD] n150_media::gN150IssuerTable$' "$object.symbols"
 grep -Fq ' T n150_media::compileMediaOwner(' "$object.symbols"
 grep -Fq ' T n150_copy::compileIrisOwner(' "$object.symbols"
 grep -Eq ' [BD] gN150RenderService$' "$object.symbols"

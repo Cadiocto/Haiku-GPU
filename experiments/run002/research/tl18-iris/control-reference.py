@@ -38,11 +38,20 @@ def metadata(out):
                         and line.endswith('| iris') for line in lines) == 1, 'unexpected trace in '+prefix)
 
 
+def compare_native(data):
+    header = (ROOT/'experiments/run002/kernel/NativeIrisControl.h').read_text()
+    prefix = header.split('static constexpr uint8_t bytes[]={', 1)[1].split('};', 1)[0]
+    require(re.fullmatch(r'(?:\s*0x[0-9a-f]{2},)+\s*', prefix), 'invalid native control table')
+    code = bytes(int(x, 16) for x in prefix.strip().rstrip(',').split(','))
+    require(len(code) == 496 and code.ljust(65536, b'\0') == data, 'native program or padding differs')
+
+
 def checked(path):
     require(path.is_file() and not path.is_symlink() and path.stat().st_size == 65536,
             'expected a regular 65536-byte program')
     data = path.read_bytes()
     require(len(data) == 65536 and sha256(data).hexdigest() == PIN, 'wrong program or padding')
+    compare_native(data)
     return data
 
 

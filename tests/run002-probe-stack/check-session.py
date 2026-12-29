@@ -14,7 +14,11 @@ repo = Path(__file__).resolve().parents[2]
 src = (repo/'experiments/run002/kernel/live-capture-bcs0.sh').read_text()
 block = src[src.index('n150_prepare_summary() ('):src.index('desktop=/boot/home/Desktop')]
 find = 'logdir=$(/system/bin/finddir B_SYSTEM_LOG_DIRECTORY 2>/dev/null) || logdir='
-assert block.count(find) == 1
+# Desktop and diagnostic observers poll independently. Require one
+# system log lookup in each, with no lookup in the shared parser.
+shared, desktop = block.split('n150_desktop_report() (')
+desktop, diagnostic = desktop.split('n150_route_context() (')
+assert find not in shared and desktop.count(find) == diagnostic.count(find) == 1
 block = block.replace(find, 'logdir="$PWD"').replace('/system/bin/listimage', './absent-listimage')
 A = '0123456789abcdef0000000000000001'
 B = '0102030405060708090a0b0c0d0e0f10'

@@ -25,6 +25,7 @@
 #include "NativeRcsIrisPeer.h"
 #ifdef N150_DESKTOP_IRIS_PORT
 #include <dpc.h>
+#include "NativeIrisControl.h"
 #endif
 #endif
 #include <Drivers.h>
@@ -177,9 +178,7 @@ status_t reserveIris()
 	if (!IS_KERNEL_ADDRESS(begin) || !IS_KERNEL_ADDRESS(begin+(program.size-1))) return B_NOT_ALLOWED;
 #endif
 	memcpy(r.code,program.bytes,sizeof(r.code));
-	uint8_t prefix=0;
-	for (unsigned i=0;i<64;i++) prefix|=r.code[i];
-	if (!prefix) return B_BAD_DATA;
+	if (!iris_control::matches(r.code)) return B_BAD_DATA;
 	size_t bytes=0;
 	const auto* item=get_boot_item(RENKU_RCS_GRANT_ITEM,&bytes);
 	if (!item || bytes!=sizeof(r.gate)) return B_NOT_SUPPORTED;

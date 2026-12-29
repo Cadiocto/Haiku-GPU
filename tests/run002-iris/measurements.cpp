@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// RAM-only retained platform. No shader, authority module or RCS writes.
-#include "NativeRcsIrisMeasurements.h"
+// RAM-only retained platform, no RCS writes or device accesses.
+#include "NativeIrisIssuer.h"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -123,7 +123,8 @@ void raw(uint64_t value)
 	regs[0x358/4]=uint32_t(value);
 	regs[0x35c/4]=uint32_t(value>>32);
 }
-void capture(Measurements& v,uint32_t hz=19200000,int offset=0)
+template<class Target>
+void capture(Target& v,uint32_t hz=19200000,int offset=0)
 {
 	// Cross the low word boundary. Use raw 64-bit ticks in both directions.
 	const auto start=now+1000;
@@ -142,6 +143,50 @@ void prepare(Measurements& v,RcsIrisPeerPolicy& p)
 	assert(p.live(p.cookie,client.epoch,client.serial));
 	assert(!p.live(p.cookie,client.epoch,client.serial+1));
 	assert(!p.live(p.cookie,client.epoch+1,client.serial));
+}
+NativeIrisIssuer issuer;
+void testIssuer()
+{
+	auto table=NativeIrisIssuer::table<issuer>();
+	static uint8_t bytes[65536]{};
+	assert(table.info.ops(B_MODULE_INIT)==B_ENTRY_NOT_FOUND);
+	assert(!issuer.qualify(client.publisher,bytes));
+	memcpy(bytes,iris_control::bytes,sizeof(iris_control::bytes));
+	assert(issuer.qualify(client.publisher,bytes) && !issuer.qualify(client.publisher,bytes));
+	assert(table.info.ops(B_MODULE_INIT)==B_OK);
+	bytes[64]^=1;
+	RcsIrisProgram shader{};
+	RcsIrisPeerPolicy p{};
+	const auto permit=[&](Client c) { return table.authorize(c.publisher,c.team,c.epoch,c.serial,p); };
+	assert(!permit(client) && !table.reference(client.publisher+1,shader));
+	assert(table.reference(client.publisher,shader) && shader.size==sizeof(bytes)
+		&& shader.bytes!=bytes && memcmp(shader.bytes,bytes,sizeof(bytes)));
+	assert(!table.reference(client.publisher,shader) && !permit(client));
+	capture(issuer);
+	auto policy=issued();
+	policy.reference=shader;
+	assert(!issuer.delegate(client,pci,inventory(),attest,policy));
+	policy.reference={};
+	assert(!issuer.delegate(client,pci,inventory(),nullptr,policy));
+	assert(issuer.delegate(client,pci,inventory(),attest,policy));
+	assert(!issuer.delegate(client,pci,inventory(),attest,policy));
+	for (unsigned i=0;i<4;i++) {
+		auto other=client;
+		if (i==0) ++other.publisher;
+		if (i==1) ++other.team;
+		if (i==2) ++other.epoch;
+		if (i==3) ++other.serial;
+		assert(!permit(other));
+	}
+	assert(permit(client) && !p.reference.bytes && !p.reference.size);
+	assert(p.live(p.cookie,client.epoch,client.serial));
+	isolated=false;
+	assert(!permit(client));
+	isolated=true;
+	assert(!permit(client) && !p.live(p.cookie,client.epoch,client.serial));
+	assert(table.info.ops(B_MODULE_UNINIT)==B_OK && table.info.ops(B_MODULE_INIT)==B_BUSY);
+	assert(!permit(client));
+	puts("PASS Iris issuer, separate program, 4 identity refusals, isolation withdrawal terminal, GPU=NOT_RUN");
 }
 void invalid(unsigned n)
 {
@@ -231,6 +276,7 @@ int64_t system_time() { const auto t=now; now+=latency; return t; }
 int main()
 {
 	init();
+	testIssuer();
 	for (unsigned i=0;i<32;++i) invalid(i);
 	for (int failure:{-1,51}) {
 		Measurements v;

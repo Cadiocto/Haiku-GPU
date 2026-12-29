@@ -19,6 +19,30 @@ extern void mediaTileDenyLoad(int,uint64_t,uint32_t);
 #else
 static constexpr unsigned tileProfiles=0;
 #endif
+#include "NativeMediaIssuer.h"
+using MediaIssuer=n150_media::NativeMediaIssuer;
+static MediaIssuer issuer;
+static auto issuerTable=MediaIssuer::table<issuer>();
+static bool useIssuer=false;
+static void prepareIssuer()
+{
+	constexpr auto all=avcProfiles|hcpProfiles|tileProfiles;
+	n150_media::MediaReference ref{sPublisher,all,RENKU_HEVC_MAIN10|(tileProfiles&RENKU_VP9_2)};
+	MediaIssuer::Results good{0x46d48086,0x80391e50,0,all,all,all,all,all,all};
+	assert(issuerTable.info.ops(B_MODULE_INIT)==B_ENTRY_NOT_FOUND);
+	for (auto field:{&MediaIssuer::Results::pci,&MediaIssuer::Results::subsystem,
+		&MediaIssuer::Results::revision,&MediaIssuer::Results::vd0,&MediaIssuer::Results::stop,
+		&MediaIssuer::Results::mocs3,&MediaIssuer::Results::pat,&MediaIssuer::Results::aux,
+		&MediaIssuer::Results::output}) {
+		auto bad=good;
+		bad.*field^=RENKU_AVC_HIGH_IP;
+		assert(!issuer.qualify(ref,bad));
+	}
+	assert(issuer.qualify(ref,good) && !issuer.qualify(ref,good));
+	assert(!issuer.delegate(sPublisher,55,1,1,avcProfiles,1920,1088));
+	assert(issuerTable.info.ops(B_MODULE_INIT)==B_OK);
+	assert(!issuerTable.reference(sPublisher+1,ref));
+}
 static n150_media::MediaAuthority mediaAuth{{RENKU_MEDIA_AUTHORITY,0,nullptr},1,sizeof(mediaAuth),
 	[](uint64_t publisher,n150_media::MediaReference& r) {
 		assert(publisher && publisher==sPublisher && sPhase==Phase::Starting && !sOwner);
@@ -95,10 +119,12 @@ bool mediaModule(const char* name,module_info** out,status_t& status)
 		if (auth && mediaFault==MediaFault::Absent) { status=B_ENTRY_NOT_FOUND; return true; }
 		assert(!refs++);
 		if (!auth) assert(mediaRefs==1 && sMedia.claimed && sOwner->peerHeld(sEpoch,2));
-		*out=auth ? &mediaAuth.info:&gN150VideoEngine.info;
+		if (auth && useIssuer) prepareIssuer();
+		*out=auth ? (useIssuer ? &issuerTable.info:&mediaAuth.info):&gN150VideoEngine.info;
 	} else {
 		assert(refs==1);
 		--refs;
+		if (auth && useIssuer) assert(issuerTable.info.ops(B_MODULE_UNINIT)==B_OK);
 		if (auth && mediaFault==MediaFault::Put) status=B_BUSY;
 	}
 	return true;
@@ -145,6 +171,7 @@ void mediaPreflight()
 		}
 		mediaJoin(pid);
 	}
+	useIssuer=getenv("N150_TEST_MEDIA_ISSUER")!=nullptr;
 	puts("PASS media authority absent, ABI, unqualified profile, prefetch and grant refused");
 }
 extern int mediaOpen(int32_t);
@@ -249,8 +276,10 @@ static void mediaReopen()
 	mediaClose(second);
 	assert(!lookup(workerSerial) && !sMedia.claimed && !videoRefs && !mediaClaims);
 }
+#include "media-issuer.inc"
 static void forkMediaPeer()
 {
+	if (useIssuer) { forkIssuer(); return; }
 	const auto reopen=fork();
 	if (!reopen) { mediaReopen(); _exit(0); }
 	mediaJoin(reopen);
