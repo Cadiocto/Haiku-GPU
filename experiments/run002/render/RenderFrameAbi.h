@@ -10,6 +10,8 @@ enum : uint32_t {
 	N150_FRAME_ACQUIRE=1,
 	N150_FRAME_EXEC=2,
 	N150_FRAME_REGIONS=3,
+	// Response only, never a request. A peer owns the engine interval.
+	N150_FRAME_DEFERRED=0x10004,
 	N150_FRAME_VCS_IDR=0x10001,
 	N150_FRAME_RCS_DRAW=0x10002,
 	N150_FRAME_VCS_IP=0x10003,
@@ -39,6 +41,10 @@ struct n150_frame_rect {
 // verification. On failure discard the entire output, including any rows
 // already returned. EXEC remains the full-frame compatibility operation.
 // Success echoes the request with completed=submitted and verified=1.
+// REGIONS may instead echo the unmodified request with operation set
+// to DEFERRED, verified=0 and submitted=0. This means no transfer,
+// sequence increment or engine work took place. Render this damage on
+// CPU. Only the next fresh frame may reuse the unconsumed number.
 // A failed or ambiguous operation invalidates the client's stream.
 // VCS_IDR or VCS_IP (one per epoch) and RCS_DRAW are private tests on an acquired
 // frame fd. Supply version, operation, generation, client, handles and last

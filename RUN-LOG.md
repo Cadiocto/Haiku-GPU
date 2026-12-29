@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Занятый движок и продолжение 2D после паузы
+
+Проверены tests/run002-tl18/check.sh без дополнительных двигателей и с N150_TEST_ENGINES=1 N150_TEST_IRIS=1, tests/run002-tl18-desktop/check.sh, check-regions.sh, изолированная подготовка и bash experiments/run002/run-bcs0-host-tests.sh на 1b47c940. В каждом из четырёх сеансов на вариант проверены обе паузы и дальнейший BLT.
+
+Для валидного REGIONS при подтверждённой паузе BCS владелец возвращает DEFERRED до обмена данными. Клиент проверяет весь ответ, оставляет текущую область CPU и на следующем кадре заново читает источник. Номер задания не расходуется. Потеря ответа или расхождение прерывает поток. Формат структуры 592 байта, RC2 и поворот сохранены. База [7a049e4d](https://github.com/Cadiocto/Haiku-GPU/commit/7a049e4d30fe0793cd7a74c9d5c62fc1512ce2e4).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Фрагменты окон и время подготовки слоя
 
 В tests/run002-desktop-load добавлены MIXED-RU.md, ADMISSION-RU.md и парные прогоны. Локально прошли check.sh с --check-admission и ASan/UBSan, tests/run002-tl18-desktop/check.sh и check-regions.sh с закреплённым RenkuOS. При потере результата уже начатой операции повторов нет.

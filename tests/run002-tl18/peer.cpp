@@ -44,8 +44,59 @@ void installIrisPoolFixture()
 #ifdef N150_TEST_IRIS_OWNER
 #include "iris-peer.inc"
 #endif
+static void testPeerFrames(unsigned i)
+{
+	auto pid=fork();
+	assert(pid>=0);
+	if (!pid) {
+		uint32_t serial=0;
+		bool delegated=false;
+		assert(clientBinding(true,&serial,&delegated)==B_OK && !delegated);
+		n150_frame_command q{};
+		q.version=N150_FRAME_VERSION;
+		q.operation=N150_FRAME_ACQUIRE;
+		assert(runFrame(serial,q)==B_OK);
+		static uint32_t src[N150_FRAME_BYTES/4],dst[N150_FRAME_BYTES/4];
+		q.operation=N150_FRAME_REGIONS;
+		q.input=uintptr_t(src);
+		q.output=uintptr_t(dst);
+		q.submitted=q.count=1;
+		q.rect[0]={0,0,32,8,0,0,0xff556677,N150_FRAME_FILL};
+		auto initial=q;
+		{
+			SessionGuard guard;
+			assert(sOwner->pausePeer(sEpoch,i));
+		}
+		auto malformed=q;
+		++malformed.generation;
+		assert(runFrame(serial,malformed)==B_BAD_VALUE);
+		malformed=q;
+		malformed.operation=N150_FRAME_DEFERRED;
+		assert(runFrame(serial,malformed)==B_BAD_VALUE);
+		assert(runFrame(serial,q)==B_OK);
+		auto expect=initial;
+		expect.operation=N150_FRAME_DEFERRED;
+		expect.submitted=0;
+		assert(!memcmp(&q,&expect,sizeof(q)) && !dst[0] && !dst[31]);
+		{
+			SessionGuard guard;
+			assert(sOwner->peerHeld(sEpoch,i) && sOwner->resumePeer(sEpoch,i));
+		}
+		q=initial;
+		q.rect[0].color=0xff556678;
+		assert(runFrame(serial,q)==B_OK && q.completed==1 && q.verified==1);
+		assert(dst[0]==q.rect[0].color && dst[31]==dst[0] && !dst[32]);
+		assert(clientBinding(false,&serial,&delegated)==B_OK);
+		_exit(0);
+	}
+	int status=0;
+	assert(waitpid(pid,&status,0)==pid && WIFEXITED(status) && WEXITSTATUS(status)==0);
+}
 void testDesktopPeers()
 {
+	testPeerFrames(1);
+	testPeerFrames(2);
+	puts("PASS two paused peers, REGIONS deferred, fresh BLT after resume, no sequence gap");
 	SessionGuard guard;
 	assert(live() && sOwner && sEpoch);
 #ifdef N150_TEST_IRIS_OWNER

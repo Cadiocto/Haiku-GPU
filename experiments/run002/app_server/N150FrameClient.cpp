@@ -587,6 +587,19 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	++t.issued;
 	if (::ioctl(fFd,N150_FRAME_CONTROL,&cmd,sizeof(cmd))!=0)
 		return fail();
+	if (cmd.operation==N150_FRAME_DEFERRED) {
+		expected.operation=N150_FRAME_DEFERRED;
+		expected.submitted=0;
+		expected.completed=t.completed;
+		expected.verified=0;
+		if (memcmp(&cmd,&expected,sizeof(cmd))) return fail();
+		// Nothing was issued. Neither re-use pixels prepared for this
+		// frame nor preserve layer history after the CPU paints it.
+		--t.issued;
+		t.submitted=t.completed;
+		++t.unavailable;
+		return false;
+	}
 	t.uploaded+=upload;
 	t.downloaded+=download;
 	if (memcmp(&cmd,&expected,sizeof(cmd)) || (clips ? !verifyClips(in,out,expected)

@@ -13,7 +13,7 @@
 #include <vector>
 
 namespace {
-enum class Fault { None, Absent, Offline, Alias, OldPair, OldClient, OldGeneration,
+enum class Fault { None, Deferred, BadEcho, Partial, OldCount, Absent, Offline, Alias, OldPair, OldClient, OldGeneration,
 	Lost, Late, Future, NoVerify, OtherOp, OtherInput, Missing, OtherPixel, Gap, BadLast };
 Fault fault;
 bool live;
@@ -82,6 +82,14 @@ extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 	assert(cmd.generation==71 && cmd.client==client && cmd.source==331 && cmd.destination==332);
 	assert(cmd.completed==seq && cmd.submitted==seq+1);
 	assert(cmd.input && cmd.output && cmd.input!=cmd.output);
+	if (fault==Fault::Deferred || fault==Fault::BadEcho || fault==Fault::Partial
+		|| fault==Fault::OldCount) {
+		cmd.operation=N150_FRAME_DEFERRED;
+		if (fault!=Fault::Partial) cmd.submitted=0;
+		if (fault==Fault::BadEcho) ++cmd.rect[0].color;
+		if (fault==Fault::OldCount) ++cmd.completed;
+		return 0;
+	}
 	++seq;
 	const auto* src=reinterpret_cast<const uint8_t*>(cmd.input);
 	auto* dst=reinterpret_cast<uint8_t*>(cmd.output);
@@ -177,6 +185,32 @@ static void testTransfers()
 		assert(frame.traffic().verified==4 && frame.traffic().invalid==5);
 		assert(back==before && panel==screen);
 	}
+	for (auto mode:{Fault::Deferred,Fault::BadEcho,Fault::Partial,Fault::OldCount}) {
+		FrameClient frame;
+		n150_frame_rect box{7,9,16,27,0,0,0x33aabbcc,N150_FRAME_FILL};
+		const auto opened=opens;
+		const auto draw=[&]{ return frame.submit(queue,logical,front,90,4,&box,1,1); };
+		fault=Fault::None;
+		assert(draw());
+		before=back;
+		++box.color;
+		fault=mode;
+		assert(!draw() && seq==1 && back==before && panel==screen);
+		fault=Fault::None;
+		const auto& t=frame.traffic();
+		if (mode==Fault::Deferred) {
+			assert(!t.failed && t.unavailable==1 && t.verified==1 && t.issued==1 && t.submitted==1);
+			// A fresh CPU repaint may have changed the previous source.
+			box={3,4,12,25,11,101,0,N150_FRAME_COPY};
+			back[101*stride+11]=before[101*stride+11]=0xffcc88aa;
+			assert(draw() && t.verified==2 && t.completed==2 && t.issued==2);
+			for (unsigned y=0;y<25;++y)
+				memcpy(before.data()+(4+y)*stride+3,back.data()+(101+y)*stride+11,48);
+			assert(back==before && panel==screen);
+		} else assert(t.failed==1 && !draw() && seq==1);
+		assert(opens==opened+1);
+	}
+	puts("PASS exact deferred receipt, same file, new pixels, 3 ambiguous echoes stopped");
 	// The driver echoed success without touching output. A fixed poison
 	// byte of 0xa5 would incorrectly accept this legitimate fill colour.
 	FrameClient frame;

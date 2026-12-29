@@ -314,6 +314,7 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 			|| q.count || q.submitted || q.input || q.output) return B_BAD_VALUE;
 		static const n150_frame_rect empty[N150_FRAME_MAX]{};
 		if (memcmp(q.rect,empty,sizeof(empty))) return B_BAD_VALUE;
+		if (sOwner->paused()) return B_BUSY;
 		status_t rc=B_NOT_SUPPORTED;
 #ifdef N150_DESKTOP_VCS
 		if (q.operation==N150_FRAME_VCS_IDR || q.operation==N150_FRAME_VCS_IP)
@@ -348,6 +349,16 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		} else list.rect[i]={r.x,r.y,r.w,r.h,r.fromX,r.fromY,r.color,BltOperation(r.op)};
 	}
 	if (!packFrame(list,sValidated)) return B_BAD_VALUE;
+	// Never queue behind a lent engine or issue a BCS operation while
+	// the peer owns the Work pin. The exact negative receipt precedes
+	// any transfer or accounting. A lost pin cannot be reported busy.
+	if (sOwner->paused()) {
+		if (!regions || !(sOwner->peerHeld(sEpoch,1) || sOwner->peerHeld(sEpoch,2)))
+			return B_BUSY;
+		q.operation=N150_FRAME_DEFERRED;
+		q.submitted=0;
+		return B_OK;
+	}
 	// The retained source is never used for user copy-in. CopyJob will
 	// return data there only after the next job's post-STOP validation.
 	void* snapshot=sOwner->frameSnapshot(sEpoch);
@@ -399,7 +410,7 @@ status_t run(uint64_t client,const Wire* request,
 #else
 	mutex_lock(&sLock);
 #ifdef N150_DESKTOP_SESSION
-	if (!take(client)) {
+	if ((sOwner && sOwner->paused()) || !take(client)) {
 		mutex_unlock(&sLock);
 		return B_NOT_ALLOWED;
 	}
