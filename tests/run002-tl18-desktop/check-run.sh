@@ -19,6 +19,12 @@ python3 -B "$app/stage-desktop-run.py" source desktop.sha256
 (cd source && sha256sum --quiet -c ../desktop.sha256)
 if python3 -B "$app/stage-desktop-run.py" source desktop.sha256 2>/dev/null; then exit 1; fi
 unit=source/src/servers/app
+# A full pinned checkout is present in Actions. The smaller handoff
+# bundle contains a source subset and lacks the Interface Kit headers.
+if [[ -f "$os/headers/os/interface/View.h" || ${GITHUB_ACTIONS:-} == true ]]; then
+    bash "$d/../run002-bview/check-headers.sh" "$os" "$unit"
+fi
+bash "$d/../run002-bview/check.sh" "$os"
 grep -Fq 'Application n150_desktop_run : N150DesktopRun.cpp' "$unit/Jamfile"
 for name in Window Application Bitmap Region Screen View; do
     printf '#include "desktop-kit.h"\n' > "$name.h"

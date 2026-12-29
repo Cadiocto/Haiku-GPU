@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Нативная пара BView и проверка вывода
+
+После №128 выполнить verify-desktop-run.py для n150_desktop_run и app_server с --native-dir. Отдельно в работе видео. Требуется новый прогон с итоговыми бинарниками и обеими загрузками QEMU.
+
+[№128](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059404) — [a7f3996d](https://github.com/Cadiocto/Haiku-GPU/commit/a7f3996d77d0843cc0007513d3c98d1bec5aec28), дерево 4744de8ecc0b5b3a2570eec45e58d377f2779acc. Профиль desktop session, шаг 6 прошёл, ошибка на шаге 7, шаг 8 пропущен, ждём журнал и остальные результаты. [Программное окно №16](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059769) успешно. Установленная RC2 и физическая точка №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Проверка клиента и ELF на этапе сборки
 
 Для повторения запустить tests/run002-iris/check-native.py client с новым iris-client и libraries с каталогом lib. Сверить импорты с реальными результатами №128 и следующей сборки. Вне коммита ещё ведутся правки BView и медиа.

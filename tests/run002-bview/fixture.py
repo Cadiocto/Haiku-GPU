@@ -16,8 +16,11 @@ def edit(old, new):
 
 edit('return (*index)++ ?', 'return getenv("NO_SERVER") || (*index)++ ?')
 edit('if (status) *status=B_OK;', 'if (status) *status=getenv("NO_APP") ? -1:B_OK;')
-edit('bool IsValid() { return true; }', 'bool IsValid() { return !getenv("NO_SCREEN"); }')
-edit('return {0,0,1919,1199};', '''if (getenv("SMALL")) return {0,0,319,239};
+edit('bool IsValid() { return true; }',
+     'bool IsValid() { return !getenv("NO_SCREEN") && !(getenv("LOST_SCREEN") && syncs>=4); }')
+edit('return {0,0,1919,1199};', '''assert(IsValid());
+		if (getenv("NEW_MODE") && syncs>=4) return {0,0,1023,767};
+		if (getenv("SMALL")) return {0,0,319,239};
 		if (getenv("VGA")) return {0,0,639,479};
 		return {0,0,1919,1199};''')
 edit('static unsigned width;', 'static unsigned width,reads,syncs;')

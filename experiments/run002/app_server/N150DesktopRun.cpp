@@ -144,13 +144,14 @@ private:
 			|| area.IntegerHeight()+1!=int(scene.h) || !screen.Frame().Contains(area))
 			return false;
 		auto* const pixels=static_cast<uint32_t*>(capture.Bits());
+		const auto* const expected=words();
 		// Invert every expected pixel before each import. A stale tail
 		// could otherwise match unchanged pixels from an earlier step.
-		for (unsigned i=0;i<scene.w*scene.h;++i) pixels[i]=~words()[i];
+		for (unsigned i=0;i<scene.w*scene.h;++i) pixels[i]=~expected[i];
 		const auto beforeRead=system_time();
 		if (screen.ReadBitmap(&capture,false,&area)!=B_OK) return false;
 		if (checkView) readTimes[samples]=system_time()-beforeRead;
-		bad=scene.mismatches(words(),pixels);
+		bad=scene.mismatches(expected,pixels);
 		return true;
 	}
 	void checkStep() {
@@ -166,6 +167,7 @@ private:
 			++next;
 		} else Sync();
 		BScreen screen(Window());
+		if (!screen.IsValid()) return stop("screen lost");
 		const auto area=Window()->Frame();
 		const auto output=screen.Frame();
 		if (samples && (area!=firstArea || output!=firstScreen)) return stop("window or screen changed");

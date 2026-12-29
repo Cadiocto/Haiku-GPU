@@ -100,5 +100,7 @@ printf 'IRIS_VM_CODE=present IRIS_PROVIDER=NOT_TESTED IRIS_HW=NOT_RUN\n'
 grep -aFq 'N150 CPU frame verification' "$out/n150_offscreen_review"
 grep -aFq 'renku/n150/scanout-gate/v4' "$out/n150_display_owner"
 python3 -B "$run/app_server/verify-desktop-session.py" "$out/app_server" | tee "$out/client.txt"
+python3 -B "$run/app_server/verify-desktop-run.py" "$out/n150_desktop_run" "$out/app_server" \
+    --native-dir "$out" | tee "$out/desktop-pair.txt"
 (cd "$out" && sha256sum --quiet -c desktop-elf.sha256)
 printf 'NATIVE_DESKTOP_COMPONENTS=PASS GPU=NOT_RUN\n'

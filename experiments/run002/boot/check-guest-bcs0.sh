@@ -62,15 +62,26 @@ trap 'kill "$vm" 2>/dev/null || true' EXIT
 
 # TCG and delayed BFS flushes can take several minutes under load.
 # Raw strings are only a wakeup hint. The final gate rereads the file via BFS.
-for i in {1..180}; do
+# The desktop probe is last. Six userspace commands may each take
+# 60 seconds after the 120 second wait for primary capture. Budget the
+# guest boot separately and search for the final marker first to avoid
+# rereading the entire image three times on every unsuccessful poll.
+budget=360
+if [[ "$mode" == probes ]]; then budget=600; fi
+started=$SECONDS
+hint=0
+while (( SECONDS - started < budget )); do
 	kill -0 "$vm"
-	if grep -aFq "efi_boot_inventory=valid records=" "$out/guest.img" \
+	if { [[ "$mode" == pristine ]] || grep -aFxq "probes=complete" "$out/guest.img"; } \
 		&& grep -aFxq "capture=complete" "$out/guest.img" \
-        && { [[ "$mode" == pristine ]] || grep -aFxq "probes=complete" "$out/guest.img"; }; then
+		&& grep -aFq "efi_boot_inventory=valid records=" "$out/guest.img"; then
+		hint=1
 		break
 	fi
 	sleep 2
 done
+printf 'QEMU_WAIT mode=%s elapsed_s=%u budget_s=%u marker_hint=%u\n' \
+	"$mode" "$((SECONDS-started))" "$budget" "$hint"
 sleep 8
 printf 'system_powerdown\n' >&8
 for i in {1..20}; do kill -0 "$vm" 2>/dev/null || break; sleep 1; done

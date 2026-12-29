@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Linux test only. Use separate source snapshots to compute all 17 expected RGB images."""
+from contextlib import nullcontext, redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
@@ -8,6 +10,7 @@ import runpy
 import shlex
 import subprocess
 import sys
+from unittest import mock
 
 if not __debug__:
     raise SystemExit('enable assertions')
@@ -72,6 +75,8 @@ def client():
     assert not desktop.stderr and not vga.stderr
     for fault in ('NO_SERVER', 'NO_SCREEN', 'SMALL', 'NO_APP'):
         invoke(code=75, **{fault: '1'})
+    assert 'screen lost frame=3' in invoke(code=1, LOST_SCREEN='1').stderr
+    assert 'window or screen changed frame=3' in invoke(code=1, NEW_MODE='1').stderr
     for fault in ('FLIP', 'PARTIAL', 'BAD_READ'):
         for frame in (1, 2, 4, 6, 8, 17):
             bad = invoke(code=1, FAIL_AT=str(frame), **{fault: '1'})
@@ -101,6 +106,67 @@ def client():
         rejects(pair, a, b)
     print(expected.splitlines()[0])
     print('PASS desktop and VGA host fixtures, 17 expected RGB images, 18 read faults, startup and move failures')
+
+
+def extract(mesa, good, attempts):
+    # Feed the exact output from the child process through the same
+    # extraction and validation path as Actions. Model only the BFS reader.
+    directory = WORK/('readback-'+str(mesa))
+    directory.mkdir()
+    disk = directory/'guest.img'
+    saved = directory/guest.REPORT
+    key = guest.va.closure.BOOTSCRIPT
+    prefix = (Path(sys.argv[2])/key).read_bytes() if len(sys.argv)>2 else b'#!/bin/sh\n'
+    capture = (BASE/'kernel/live-capture-bcs0.sh').read_bytes().rstrip()+b'\n'
+    script = prefix + capture + guest.block(TAG, mesa, True)
+    subprocess.run(['/bin/sh', '-n'], input=script, check=True, timeout=5)
+    member = 'home/Desktop/'+guest.REPORT
+    data = {guest.BOOT: script, member: good}
+    reader = mock.Mock()
+    reader.stream.side_effect = data.__getitem__
+    pinned = {} if len(sys.argv)>2 else {key: guest.sha(prefix)}
+    with mock.patch.object(guest, 'image', return_value=nullcontext(reader)), \
+         mock.patch.object(guest, 'lookup', side_effect=lambda bfs, name: name), \
+         mock.patch.dict(guest.va.closure.INPUTS, pinned):
+        with redirect_stdout(io.StringIO()) as events:
+            guest.verify(disk, TAG, mesa, True)
+        lines = events.getvalue().splitlines()
+        assert saved.read_bytes() == good and len(lines) == 2
+        assert lines[0].startswith(f'QEMU_BVIEW=PASS screen=640x480 attempts={attempts} ')
+        assert lines[0].endswith('sync_us=500/800/800 read_us=0/0/0 scanout=UNMEASURED GPU=NOT_RUN')
+        assert lines[1].startswith('QEMU_PROBES=PASS build='+TAG)
+        assert lines[1].endswith('REPORT_SHA256='+guest.sha(good))
+        for bad in (good.replace(f'view_attempts={attempts} '.encode(), b'view_attempts=13 '),
+                    good.replace(b'n150_desktop_run rc=0', b'n150_desktop_run rc=1')):
+            saved.unlink()
+            data[member] = bad
+            with redirect_stdout(io.StringIO()) as events:
+                rejects(guest.verify, disk, TAG, mesa, True)
+            assert not events.getvalue() and saved.read_bytes() == bad
+
+
+def poll():
+    # Simulate the shell's elapsed-time counter. Keep its actual grep
+    # operations, including the distinction between the two guest boots.
+    code = (BASE/'boot/check-guest-bcs0.sh').read_text()
+    code = code[code.index('budget=360'):code.index('sleep 8\n')]
+    test = '''mode=$1
+out=$2
+vm=$$
+sleep() { SECONDS=$((SECONDS+650)); }
+''' + code
+    primary = 'efi_boot_inventory=valid records=2\ncapture=complete\n'
+    for mode, payload, hint in [('pristine', primary, 1), ('probes', primary, 0),
+                                ('probes', primary+'probes=completeX\n', 0),
+                                ('probes', 'probes=complete\n', 0),
+                                ('probes', primary+'probes=complete\n', 1)]:
+        (WORK/'guest.img').write_text(payload)
+        result = subprocess.run(['/bin/bash', '-euc', test, 'test', mode, WORK],
+                                check=True, capture_output=True, text=True, timeout=5)
+        budget = 360 if mode == 'pristine' else 600
+        assert result.stdout.startswith('QEMU_WAIT mode='+mode+' ')
+        assert result.stdout.endswith(f' budget_s={budget} marker_hint={hint}\n')
+    print('PASS two guest wait budgets and five raw-image wakeup controls')
 
 
 def hook():
@@ -152,7 +218,14 @@ exec ../view "$@"
         launch(mesa)
         good = report.read_bytes()
         assert len(tally.read_text().splitlines()) == attempts
-        guest.validate(good, TAG, mesa, True)
+        summary = guest.validate(good, TAG, mesa, True)
+        extract(mesa, good, attempts)
+        assert summary['attempts'] == attempts and summary['wait_ticks'] >= attempts-1
+        assert (summary['width'], summary['height']) == (640, 480) and summary['sync_us']['p95'] == 800
+        for counts in (b'view_attempts=13 wait_ticks=20', b'view_attempts=2 wait_ticks=0',
+                       b'view_attempts=1 wait_ticks=61', b'view_attempts=0 wait_ticks=4'):
+            line = next(s for s in good.splitlines() if s.startswith(b'view_attempts='))
+            rejects(guest.validate, good.replace(line, counts), TAG, mesa, True)
         rejects(guest.validate, good, TAG, mesa, False)
         for before, after in ((b'971b', b'971a'), (b'UNMEASURED', b'PASS'), (b'rgb_pixels=1740800', b'rgb_pixels=1')):
             rejects(guest.validate, good.replace(before, after), TAG, mesa, True)
@@ -167,3 +240,4 @@ exec ../view "$@"
 
 client()
 hook()
+poll()

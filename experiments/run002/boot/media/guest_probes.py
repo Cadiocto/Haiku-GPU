@@ -73,7 +73,7 @@ def block(candidate, native_mesa=False, desktop=False):
     # The desktop client is in the system package, outside the private
     # media directory. Only its explicit pre-draw "not ready" exit (75)
     # can be retried. All attempts share the same child timeout budget.
-    select = retry = ''
+    select = retry = result = ''
     if desktop:
         select = 'if [ "$name" = n150_desktop_run ]; then program=/boot/system/bin/n150_desktop_run; fi'
         retry = r'''if [ "$name" = n150_desktop_run ] && [ "$rc" = 75 ] \
@@ -82,6 +82,9 @@ def block(candidate, native_mesa=False, desktop=False):
 				ticks=$((ticks+1))
 				continue
 			fi'''
+        result = r'''if [ "$name" = n150_desktop_run ]; then
+			printf 'view_attempts=%u wait_ticks=%u\n' "$tries" "$ticks" || exit 1
+		fi'''
     text = r"""
 # TL17 disposable QEMU checks only
 (
@@ -145,6 +148,7 @@ def block(candidate, native_mesa=False, desktop=False):
 			@RETRY@
 			break
 		done
+		@RESULT@
 		printf 'end=%s rc=%s\n' "$name" "$rc" || exit 1
 		/bin/sync
 	}
@@ -154,21 +158,26 @@ def block(candidate, native_mesa=False, desktop=False):
 ) &
 """
     return (text.replace('@TAG@', tag).replace('@PRIMARY@', PRIMARY).replace('@REPORT@', REPORT)
-            .replace('@SELECT@', select).replace('@RETRY@', retry)
+            .replace('@SELECT@', select).replace('@RETRY@', retry).replace('@RESULT@', result)
             .replace('@BASE@', BASE).replace('@COMMANDS@', commands).encode('ascii'))
 
 
 def validate(data, candidate, native_mesa=False, desktop=False):
     require(0 < len(data) <= 16384, 'bad probe report length')
     lines = data.decode('ascii').split('\n')
+    summary = None
     if desktop:
         # Keep the canonical line and require exactly one associated timing
         # vector. The remaining records retain their original strict order.
+        require(lines.count(VIEW[3][0]) == 1, 'missing or incorrect BView pixels, inspect the saved report')
         index = lines.index(VIEW[3][0])
-        require(index + 1 < len(lines), 'missing BView timing')
+        require(index + 2 < len(lines), 'missing BView timing or startup count')
         parse = runpy.run_path(str(Path(__file__).resolve().parents[2]/'app_server/view-report.py'))['parse']
-        parse(lines[index]+'\n'+lines[index+1]+'\n')
-        del lines[index+1]
+        summary = parse(lines[index]+'\n'+lines[index+1]+'\n')
+        startup = re.fullmatch(r'view_attempts=([1-9]|1[0-2]) wait_ticks=(0|[1-9][0-9]?)', lines[index+2])
+        require(startup and int(startup[1])-1 <= int(startup[2]) <= 60, 'BView startup budget')
+        summary.update(attempts=int(startup[1]), wait_ticks=int(startup[2]))
+        del lines[index+1:index+3]
     expected = [(build_tag(candidate),)]
     for name, _, rc, output in checks(native_mesa, desktop):
         expected.append(('probe=' + name,))
@@ -184,6 +193,7 @@ def validate(data, candidate, native_mesa=False, desktop=False):
     require(len(lines) == len(expected), 'missing, timed out or extra probe records')
     for index, (line, choices) in enumerate(zip(lines, expected), 1):
         require(line in choices, f'unexpected probe record at line {index}')
+    return summary
 
 
 def lookup(bfs, name):
@@ -250,7 +260,15 @@ def verify(path, candidate, native_mesa=False, desktop=False):
         script = bytes(bfs.stream(lookup(bfs, BOOT)))
         require(script.endswith(extra), 'missing or stale guest probe hook')
         pristine(script[:-len(extra)])
-    validate(data, candidate, native_mesa, desktop)
+    summary = validate(data, candidate, native_mesa, desktop)
+    if summary:
+        def ranks(k):
+            return '/'.join(str(summary[k][p]) for p in ('p50', 'p95', 'p99'))
+        print('QEMU_BVIEW=PASS', f"screen={summary['width']}x{summary['height']}",
+              f"attempts={summary['attempts']} wait_ticks={summary['wait_ticks']}",
+              'samples=17 rgb_pixels=1740800 bad_rgb=0',
+              'sync_us='+ranks('sync_us'), 'read_us='+ranks('read_us'),
+              'scanout=UNMEASURED GPU=NOT_RUN')
     print('QEMU_PROBES=PASS', build_tag(candidate), 'rc='+','.join(str(row[2]) for row in checks(native_mesa, desktop)),
           'GPU=NOT_RUN REPORT_SHA256='+sha(data))
 

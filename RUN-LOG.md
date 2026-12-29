@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Нативная пара BView и проверка вывода
+
+Родитель 9062218fe8216b295838e647f53a10452a88b87a. На Linux с 44 сверенными заголовками RenkuOS 1bc93cc8 клиент и четыре файла сервера компилируются. tests/run002-bview/check.sh и check-headers.sh, tests/run002-tl18-desktop/check-run.sh, live-inputs.py с N150_CHECK_DESKTOP=1, run002_bcs0_contract.py и test_guest_probes.py прошли. Модель двух профилей Mesa, 17 чтений, 1740800 пикселей, 18 отказов, 5 проверок ожидания, 32 отрицательных проверки ELF и пакета.
+
+[№128](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059404) — [a7f3996d](https://github.com/Cadiocto/Haiku-GPU/commit/a7f3996d77d0843cc0007513d3c98d1bec5aec28), дерево 4744de8ecc0b5b3a2570eec45e58d377f2779acc. Профиль desktop session, шаг 6 прошёл, ошибка на шаге 7, шаг 8 пропущен, ждём журнал и остальные результаты. [Программное окно №16](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059769) успешно. Установленная RC2 и физическая точка №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Проверка клиента и ELF на этапе сборки
 
 Родитель 2c8b3394e20f614ae314cc15d5eb0214a1c69617. Точный вход сборщика из 11 файлов Mesa повторил ошибку отсутствующего drm.h на дереве №128. Повтор на 16 проверенных файлах с check.sh прошёл. Прошли проверка SDK, C и C++ UAPI, test_private_mesa.py, test_guest_probes.py и загрузчик с eglGetProcAddress из Mesa 236dab66. Отклонены шесть дефектных ELF и старый клиент №127 без импорта setenv.

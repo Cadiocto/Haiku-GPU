@@ -11,6 +11,9 @@ import sys
 
 TOOL = 'bin/n150_desktop_run'
 SERVER = 'servers/app_server'
+SERVICE_MEMBERS = ('add-ons/kernel/drivers/bin/n150_render',
+                   'add-ons/kernel/drivers/bin/intel_extreme_n150_candidate',
+                   'add-ons/kernel/generic/n150_offscreen_review')
 
 
 def require(ok, message):
@@ -39,8 +42,11 @@ def verify_elf(path, member):
     for symbol in ('_get_next_image_info', 'fs_stat_dev', 'read_port_etc', 'write_port_etc'):
         require(symbol in imports, 'missing ' + symbol + ' in ' + member)
     if member == TOOL:
-        for symbol in ('BView::CopyBits(', 'BView::FillRegion(', 'BScreen::ReadBitmap('):
-            require(any(name.startswith(symbol) for name in imports), 'missing ' + symbol)
+        for symbol in ('BView::CopyBits(BRect, BRect)', 'BView::FillRegion(BRegion*, pattern)',
+                       'BView::Sync() const', 'BScreen::BScreen(BWindow*)',
+                       'BScreen::ReadBitmap(BBitmap*, bool, BRect*)', 'BScreen::Frame()', 'BScreen::IsValid()',
+                       'BApplication::BApplication(char const*, int*)', '_get_next_team_info'):
+            require(symbol in imports, 'missing ' + symbol)
         for marker in (b'/boot/system/servers/app_server', b'--qualify-vcs', b'--qualify-rcs',
                        b'--check-view', b'TL18_VIEW_CHECK w=', b'TL18_VIEW_TIMES screen=',
                        b'TL18_QUAL op=', b'TL18_RUN route=', b'TL18_DONE app_cpu_us='):
@@ -49,10 +55,23 @@ def verify_elf(path, member):
                 r'(?:__|_kern_)?(?:open|openat|ioctl)(?:64)?', name) for name in imports),
                 'device access in desktop command')
     else:
-        require('__ioctl' in imports and b'app_server TL18 frame_clock' in data,
-                'wrong app_server peer')
+        require('__ioctl' in imports and all(b'app_server TL18 '+key in data for key in
+                (b'frame_clock', b'frame_layers', b'frame_front')), 'wrong app_server peer')
     print(member, 'SHA256='+hashlib.sha256(data).hexdigest(), 'NEEDED='+','.join(needed))
     return data
+
+
+def verify_service(read):
+    # The offscreen module itself still advertises /v5. Only its render
+    # service and the two consumers must agree on /render_service/v6.
+    prefix = b'generic/n150_offscreen_review/render_service/v'
+    for member in SERVICE_MEMBERS:
+        data = read(member)
+        require(data[:7] == b'\x7fELF\x02\x01\x01' and data[18:20] == b'>\0',
+                'expected x86_64 service ELF ' + member)
+        require(0 < data.count(prefix) == data.count(prefix+b'6\0'),
+                'missing or mixed render service v6 in ' + member)
+    print('DESKTOP_RENDER_SERVICE=V6 MEMBERS=3')
 
 
 def verify_package(package, binaries):
@@ -75,12 +94,17 @@ def main():
     parser.add_argument('command', type=Path)
     parser.add_argument('app_server', type=Path)
     parser.add_argument('--hpkg', type=Path)
+    parser.add_argument('--native-dir', type=Path)
     args = parser.parse_args()
     binaries = {TOOL: verify_elf(args.command, TOOL), SERVER: verify_elf(args.app_server, SERVER)}
+    if args.native_dir:
+        verify_service(lambda member: (args.native_dir/Path(member).name).read_bytes())
     if args.hpkg:
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'boot'))
         from anyboot_hpkg import Package
-        verify_package(Package(args.hpkg.read_bytes()), binaries)
+        package = Package(args.hpkg.read_bytes())
+        verify_package(package, binaries)
+        verify_service(package.file)
     print('TL18_DESKTOP_RUN_STATIC=PASS EXECUTION=NOT_RUN GPU=NOT_RUN')
 
 

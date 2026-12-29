@@ -17,4 +17,4 @@ python3 -B "$d/fixture.py" "$work/desktop-kit.h"
     -O2 -fsanitize="${SANITIZE:-undefined}" -fno-sanitize-recover=all -no-pie \
     -I"$work" -I"$d/../run002-tl18-desktop" -I"$app/../render" \
     "$app/N150DesktopRun.cpp" -o "$work/view"
-python3 -B "$d/check.py" "$work"
+python3 -B "$d/check.py" "$work" "$@"

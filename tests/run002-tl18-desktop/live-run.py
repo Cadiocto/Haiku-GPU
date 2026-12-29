@@ -34,15 +34,27 @@ def varint(n):
 
 
 def package(items, mode=0o755):
-    # Raw test heap with a string table, two-level tree and data references.
-    body, toc = b'', b'\0'
+    # Raw test heap with a string table, nested tree and data references.
+    body, toc, tree = b'', b'\0', {}
     for name, blob in items.items():
-        for segment in name.split('/'):
+        *parents, leaf = name.split('/')
+        node = tree
+        for segment in parents:
+            node = node.setdefault(segment, {})
+        node[leaf] = blob
+
+    def emit(directory):
+        nonlocal toc, body
+        for segment, blob in directory.items():
             toc += varint(1 + 1024 + (3 << 7)) + segment.encode() + b'\0'
-        toc += varint(1 + 2 + (2 << 7) + (1 << 11)) + mode.to_bytes(2, 'big')
-        toc += varint(1 + 13 + (4 << 7) + (1 << 11)) + varint(len(blob)) + varint(len(body))
-        toc += b'\0\0'
-        body += blob
+            if isinstance(blob, dict):
+                emit(blob)
+            else:
+                toc += varint(1 + 2 + (2 << 7) + (1 << 11)) + mode.to_bytes(2, 'big')
+                toc += varint(1 + 13 + (4 << 7) + (1 << 11)) + varint(len(blob)) + varint(len(body))
+                body += blob
+            toc += b'\0'
+    emit(tree)
     toc += b'\0'
     length = len(body)+len(toc)
     head = struct.pack('>4sHHQHHIQQIIIIQQQ', b'hpkg', 80, 2, 80+length, 1, 0,
@@ -61,14 +73,23 @@ with tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(io.String
         compile_elf(root/('lib'+name+'.so'), 'extern "C" int lib_'+name+'() { return 0; }')
     fixture = r'''
 extern "C" int _get_next_image_info(), fs_stat_dev(), read_port_etc(), write_port_etc();
-struct BScreen { static void ReadBitmap(); };
-struct BView { static void CopyBits(); static void FillRegion(); };
+extern "C" int _get_next_team_info();
+struct BApplication { BApplication(const char*, int*); };
+struct BRect {}; struct pattern {}; struct BWindow; struct BBitmap; struct BRegion;
+struct BScreen {
+    BScreen(BWindow*); static void ReadBitmap(BBitmap*, bool, BRect*);
+    static void Frame(); static void IsValid();
+};
+struct BView { static void CopyBits(BRect, BRect); static void FillRegion(BRegion*, pattern); void Sync() const; };
 const char* names[] = {"/boot/system/bin/n150_desktop_run","n150.tl18.vcs","n150.tl18.rcs",
     "/boot/system/servers/app_server", "--qualify-vcs", "--qualify-rcs", "TL18_QUAL op=",
     "--check-view", "TL18_VIEW_CHECK w=", "TL18_VIEW_TIMES screen=", "TL18_RUN route=", "TL18_DONE app_cpu_us="};
 void client() {
     _get_next_image_info(); fs_stat_dev(); read_port_etc(); write_port_etc();
-    BScreen::ReadBitmap(); BView::CopyBits(); BView::FillRegion();
+    int init; BApplication app("view", &init); _get_next_team_info();
+    BScreen window(nullptr);
+    BScreen::ReadBitmap(nullptr, false, nullptr); BView::CopyBits({}, {}); BView::FillRegion(nullptr, {});
+    BScreen::Frame(); BScreen::IsValid(); BView().Sync();
 }
 '''
     def build(src):
@@ -76,17 +97,25 @@ void client() {
     def inspect():
         return audit['verify_elf'](exe, tool)
     reject(lambda: audit['verify_elf'](Path(sys.argv[1]), tool), 'native dependencies')
-    build(fixture.replace('BView::CopyBits();', ''))
+    build(fixture.replace('BView::CopyBits({}, {});', ''))
     reject(inspect, 'CopyBits')
     build(fixture+'extern "C" int __ioctl(); void prohibited() { __ioctl(); }')
     reject(inspect, 'device access')
     build(fixture.replace('n150.tl18.vcs', 'old'))
     reject(inspect, 'missing n150.tl18.vcs')
+    for call, reason in [('BView().Sync();', 'BView::Sync'), ('BScreen::Frame();', 'BScreen::Frame'),
+                         ('BScreen window(nullptr);', 'BScreen::BScreen'),
+                         ('BScreen::ReadBitmap(nullptr, false, nullptr);', 'BScreen::ReadBitmap'),
+                         ('BScreen::IsValid();', 'BScreen::IsValid'), ('TL18_VIEW_TIMES', 'TL18_VIEW_TIMES')]:
+        build(fixture.replace(call, ''))
+        reject(inspect, reason)
     build(fixture)
     binaries = {tool: inspect()}
     reject(lambda: audit['verify_elf'](exe, server), 'wrong app_server')
     build(fixture+'extern "C" int __ioctl(); void service() { __ioctl(); }'
-          'const char* frame = "app_server TL18 frame_clock";')
+          'const char* frame = "app_server TL18 frame_clock";'
+          'const char* layer = "app_server TL18 frame_layers";'
+          'const char* front = "app_server TL18 frame_front";')
     binaries[server] = audit['verify_elf'](exe, server)
     def verify(*args):
         audit['verify_package'](package(*args), binaries)
@@ -98,4 +127,18 @@ void client() {
     reject(lambda: verify(binaries, 0o644), 'permissions or bytes')
     reject(lambda: verify({**binaries, 'boot/job':b'/boot/system/bin/n150_desktop_run'}),
            'startup reference')
-print('PASS synthetic ELF and HPKG reader fixtures, eleven rejections, no target execution')
+    # A name such as v60 is not v6, even if an old substring check matched.
+    prefix = b'generic/n150_offscreen_review/render_service/v'
+    def service(versions):
+        return binaries[server]+b'generic/n150_offscreen_review/v5\0'+b''.join(prefix+v for v in versions)
+    members = {member: service([b'6\0']) for member in audit['SERVICE_MEMBERS']}
+    def verify_service(files):
+        pkg = package({**binaries, **files})
+        audit['verify_package'](pkg, binaries)
+        audit['verify_service'](pkg.file)
+    verify_service(members)
+    for member in members:
+        for versions in ([], [b'5\0'], [b'60\0'], [b'6'], [b'6\0', b'5\0']):
+            broken = {**members, member: service(versions)}
+            reject(lambda: verify_service(broken), 'missing or mixed')
+print('PASS synthetic ELF and HPKG reader fixtures, 17 client/package and 15 service rejections, no target execution')
