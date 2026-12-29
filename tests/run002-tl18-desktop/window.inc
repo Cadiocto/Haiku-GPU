@@ -18,8 +18,15 @@ struct CheckWindow {
 	bool close() { return true; }
 	size_t size() const { return windowWidth*windowHeight*4; }
 	void* bits() const { return pixels.data()+(drawn%2)*size(); }
-	bool publish(n150_ipc::Tag tag)
+	bool publish(n150_ipc::Tag tag,Box damage)
 	{
+		const int w=driver.codedWidth,h=visibleHeight;
+		const int tw=std::min(int(W),int(H)*w/h),th=std::min(int(H),int(W)*h/w);
+		const int x=(W-tw)/2,y=(H-th)/2;
+		const Box expected=drawn<2 ? Box{0,0,windowWidth,windowHeight}
+			: Box{x/2,y/2,(x+tw)/2-x/2,(y+th)/2-y/2};
+		assert(damage.x==expected.x && damage.y==expected.y
+			&& damage.w==expected.w && damage.h==expected.h);
 		assert(tag.generation==1 && tag.serial && driver.lastRead);
 		if (trace) {
 			const auto when=soak::now();
@@ -33,10 +40,7 @@ struct CheckWindow {
 			++drawn;
 			return true;
 		}
-		const int width=driver.codedWidth;
-		const int height=visibleHeight;
-		const int rows=std::min(int(H),int(W)*height/width),top=(H-rows)/2;
-		const int cols=std::min(int(W),int(H)*width/height),left=(W-cols)/2;
+		const int width=w,height=h,rows=th,top=y,cols=tw,left=x;
 		const auto* image=static_cast<const uint8_t*>(bits());
 		unsigned active=0;
 		for (int j=0;j<windowHeight;++j) for (int i=0;i<windowWidth;++i) {

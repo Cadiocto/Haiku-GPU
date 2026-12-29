@@ -83,11 +83,19 @@ public:
 	bool copy(n150_ipc::Tag tag,VideoSwap& ticket)
 	{
 		void* dst=sink.bits();
-		if (!session.copyWindow(tag,dst,sink.size(),ticket,bitmap.region(dst))) return false;
+		const Box region=bitmap.region(dst);
+		if (copied.serial || !session.copyWindow(tag,dst,sink.size(),ticket,region)) return false;
 		bitmap.copied(dst);
+		damage=region;
+		copied=tag;
 		return true;
 	}
-	bool publish(n150_ipc::Tag tag) { return sink.publish(tag); }
+	bool publish(n150_ipc::Tag tag)
+	{
+		if (!copied.serial || !copied.equals(tag)) return false;
+		copied={};
+		return sink.publish(tag,damage);
+	}
 	bool close()
 	{
 		return sink.close() && desk.destroy() && read() && session.close()
@@ -123,6 +131,8 @@ private:
 	}
 	Sink& sink;
 	WindowReadback bitmap;
+	Box damage{};
+	n150_ipc::Tag copied{};
 	bool backgroundReady=false;
 	VideoSession session;
 	Exchange desk;

@@ -56,6 +56,18 @@ cxx=${CXX:-g++}
 for unit in "$work"/src/kits/interface/{Rect,Region,RegionSupport}; do
     "$cxx" "${flags[@]}" "${kit[@]}" -c "$unit.cpp" -o "$work/${unit##*/}.o"
 done
+if [[ ${2:-} == --moves ]]; then
+    [[ $# == 2 && -z ${CLIENT_SOURCE:-} ]]
+    python3 -B "$here/moves.py" "$work" "$os"
+    flags+=(-DMOVE_TEST -DPAIR_CLOCK)
+    "$cxx" "${flags[@]}" "${kit[@]}" -Wall -Wextra -Werror -Wno-deprecated-copy \
+        -c "$here/moves.cpp" -o "$work/moves.o"
+    "$cxx" "${flags[@]}" -Wall -Wextra -Werror -no-pie "$work"/*.o "$here/service.cpp" \
+        "$client" "$run"/app_server/{N150TiledRenderer,N150ScreenDamage}.cpp \
+        -Wl,--gc-sections,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/model"
+    "$work/model" "${PAIRS:-0}"
+    exit 0
+fi
 if [[ ${2:-} == --visible ]]; then
     [[ $# == 2 && -z ${CLIENT_SOURCE:-} ]]
     python3 -B "$here/visible.py" "$os" "$work"

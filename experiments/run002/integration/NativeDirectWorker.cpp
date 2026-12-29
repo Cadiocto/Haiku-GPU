@@ -29,11 +29,28 @@ public:
 		first(BRect(0,0,windowWidth-1,windowHeight-1),B_RGB32),second(BRect(0,0,windowWidth-1,windowHeight-1),B_RGB32) {}
 	void Draw(BRect) override
 	{
+		// Expose can arrive between two publications. Restore the entire
+		// front image under the system clip, including the black bars.
+		stable=false;
 		if (front) DrawBitmap(front,front->Bounds(),Bounds());
+	}
+	void Present(n150_gl::Box damage)
+	{
+		const auto source=front->Bounds(),target=Bounds();
+		const bool exact=source==target;
+		if (!stable || !exact) {
+			DrawBitmap(front,source,target);
+		} else {
+			const BRect part(damage.x,damage.y,damage.x+damage.w-1,damage.y+damage.h-1);
+			DrawBitmap(front,part,part);
+		}
+		stable=exact;
 	}
 	BBitmap& back() { return front==&first ? second:first; }
 	BBitmap first,second;
 	BBitmap* front=nullptr;
+private:
+	bool stable=false;
 };
 // Own the view until the stream ends even when an external quit message
 // arrives. BApplication drains the window looper on an unsuccessful run.
@@ -89,15 +106,17 @@ public:
 	}
 	void* bits() const { return view->back().Bits(); }
 	size_t size() const { return view->back().BitsLength(); }
-	bool publish(n150_ipc::Tag)
+	bool publish(n150_ipc::Tag,n150_gl::Box damage)
 	{
-		if (window->LockWithTimeout(250000)!=B_OK) return false;
+		if (!window || !view || damage.x<0 || damage.y<0 || damage.w<1 || damage.h<1
+			|| damage.x>windowWidth-damage.w || damage.y>windowHeight-damage.h
+			|| window->LockWithTimeout(250000)!=B_OK) return false;
 		// Expose events can only read the front image. DrawBitmap is
 		// synchronous, so the previous front is reusable after the swap.
 		const bool first=!view->front;
 		view->front=&view->back();
 		if (first) window->Show();
-		view->Draw(view->Bounds());
+		view->Present(damage);
 		window->Unlock();
 		return true;
 	}

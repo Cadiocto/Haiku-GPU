@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Пакетная прокрутка и перемещение, границы VIDEO
+
+Изменены app_server/N150FrameClient, три патча рабочего стола и проверки стадирования, N150WindowWorker, integration/NativeDirectWorker, тесты desktop-load и tl18-desktop. SANITIZE=address,undefined bash tests/run002-desktop-load/check.sh ../os --moves, bash tests/run002-tl18-desktop/check.sh ../os, bash tests/run002-verified-compositor/check.sh ../os --late, rc=0. Передача VIDEO 8/8.
+
+Все семь путей VIDEO и tests/run002-tl18-video/ свободны для 12 на 76db8f83327c453116d12519558be420f28243dd. ХАЙКУ КОД 11 сохраняет незавершённый RCS отдельно, отвечает за систему, приёмку патча на актуальной базе, Actions и единый Live. Правила из research/tl18-coordination/TEAM-RU.md приняты. База [76db8f83](https://github.com/Cadiocto/Haiku-GPU/commit/76db8f83327c453116d12519558be420f28243dd).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · разделение работы над системой и видео
 
 Тимлид сверил изменения 1b046538 и abfb8ba7. В media/ есть общие компоненты GPU, поэтому выделены семь файлов и отдельный каталог тестов. Добавлены TEAM-RU.md, check-video.py и test-check-video.py в experiments/run002/research/tl18-coordination/. В Linux host выполнены `python3 experiments/run002/research/tl18-coordination/test-check-video.py` (8/8, rc=0) и `git diff --cached --check` (rc=0). Сверены пути, ссылки и побайтовая сохранность четырёх журналов. Это проверка передачи патчей. Код драйвера, Actions и установленная система не изменялись.

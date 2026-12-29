@@ -545,9 +545,9 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		copies&=cmd.rect[i].op==N150_FRAME_COPY;
 	}
 	// Layer sources coincide with their destinations. A direct BView
-	// fill has no input and a single scroll can also restore both images
-	// by clearing its source AND destination. Bound this extra scroll work.
-	const bool sparse=(layers || fills) ? download<=B/3 : count==1 && download<=B/6;
+	// fill has no input. A direct scroll can restore both scratch images
+	// by clearing every source AND destination after the last commit.
+	const bool sparse=(layers || fills) ? download<=B/3 : copies && download<=B/6;
 	const bool clean=sparse && fScratchClear;
 	const bool clips=layers && clean && copies;
 	const bool band=clips && std::all_of(cmd.rect,cmd.rect+count,[&](const n150_frame_rect& r) {
@@ -685,20 +685,23 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	} else for (unsigned i=0;i<count;++i) {
 		const auto& r=expected.rect[i];
 		transfer(at(r.x,r.y),logical.pitch,out+offset(r.x,r.y),P,r.w,r.h);
-		if (sparse) {
-			for (unsigned y=0;y<r.h;++y) {
-				const auto dst=offset(r.x,r.y+y);
-				if (r.op==N150_FRAME_COPY) {
-					const auto src=offset(r.fromX,r.fromY+y);
-					memset(in+src,0,4*r.w);
-					if (src!=dst) memset(out+src,0,4*r.w);
-				}
-				memset(out+dst,0,4*r.w);
-			}
-		}
 		if (layers) t.layerPixels+=r.w*r.h;
 		t.pixels+=r.w*r.h;
 		t.committed+=4*r.w*r.h;
+	}
+	// A source fragment can intersect another destination. Clearing in
+	// command order before committing the last target would destroy data.
+	if (sparse && !clips) for (unsigned i=0;i<count;++i) {
+		const auto& r=expected.rect[i];
+		for (unsigned y=0;y<r.h;++y) {
+			const auto dst=offset(r.x,r.y+y);
+			if (r.op==N150_FRAME_COPY) {
+				const auto src=offset(r.fromX,r.fromY+y);
+				memset(in+src,0,4*r.w);
+				if (src!=dst) memset(out+src,0,4*r.w);
+			}
+			memset(out+dst,0,4*r.w);
+		}
 	}
 	fScratchClear=sparse;
 	if (sparse && layers) {
@@ -716,8 +719,14 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		fLayerCount=count;
 		++t.layerFrames;
 	}
-	if (count>1) ++t.batches;
-	else if (cmd.rect[0].op==N150_FRAME_FILL) ++t.fills;
+	if (count>1) {
+		++t.batches;
+		if (!layers && copies) {
+			++t.moveBatches;
+			t.moveRects+=count;
+			t.movePixels+=download/4;
+		}
+	} else if (cmd.rect[0].op==N150_FRAME_FILL) ++t.fills;
 	else ++t.copies;
 	t.completed=cmd.completed;
 	++t.verified;

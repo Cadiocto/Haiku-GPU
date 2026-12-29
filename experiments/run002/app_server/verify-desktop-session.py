@@ -22,7 +22,7 @@ def require(ok, why):
 
 require(data[:6] == b'\x7fELF\x02\x01' and data[18:20] == b'>\0', 'app_server ABI')
 for marker in (b'/dev/misc/n150_render', b'app_server TL18 frame_total', b'app_server TL18 frame_layers',
-               b'commit_B=%llu requests=%llu declined=%llu'):
+               b'app_server TL18 frame_moves', b'commit_B=%llu requests=%llu declined=%llu'):
     require(marker in data, 'missing '+marker.decode())
 listing = subprocess.check_output(['objdump', '-dC', args.app_server], text=True, errors='replace')
 
@@ -39,7 +39,7 @@ def calls(src, marker):
 
 
 client = 'n150_render::FrameClient::'
-for route in ('TryDesktopBlt', 'TryDesktopBatch', 'TryDesktopLayers'):
+for route in ('TryDesktopBlt', 'TryDesktopBatch', 'TryDesktopLayers', 'TryDesktopMove'):
     require(calls(body('AccelerantHWInterface::'+route), '<'+client+'submit('),
             'missing frame submission '+route)
 if not args.wrapped_model and environ.get('TL18_PROFILE', '0') == '1':
@@ -48,6 +48,7 @@ if not args.wrapped_model and environ.get('TL18_PROFILE', '0') == '1':
     require(calls(body('AccelerantHWInterface::VerifyDesktopComposition'), '<'+client+'submit('),
             'missing verified compositor submission')
     print('COMPOSITOR_ELF=PASS CALL=FrameClient::submit EXECUTED=0')
+print('DESKTOP_MOVE_ELF=PASS CALL=FrameClient::submit EXECUTED=0')
 submit = body(client+'submit')
 require(calls(submit, '<n150_render::DesktopQueue::canReadCompleted('), 'desktop binding')
 require('4e150011' in submit, 'missing frame control')

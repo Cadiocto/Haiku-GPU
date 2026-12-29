@@ -116,6 +116,14 @@ extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 		assert(cmd.operation==N150_FRAME_REGIONS && cmd.count && cmd.count<=16);
 		assert(cmd.completed==model.sequence && cmd.submitted==model.sequence+1);
 		assert(cmd.generation==7 && cmd.client==3 && cmd.source==17 && cmd.destination==18);
+#ifdef MOVE_TEST
+		extern bool moveDeferred;
+		if (moveDeferred) {
+			cmd.operation=N150_FRAME_DEFERRED;
+			cmd.submitted=0;
+			return 0;
+		}
+#endif
 		FrameList list{1,N150_FRAME_WIDTH,N150_FRAME_HEIGHT,cmd.count,{}};
 		for (unsigned i=0;i<cmd.count;++i) {
 			const auto& r=cmd.rect[i];

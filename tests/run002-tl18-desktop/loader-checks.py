@@ -153,7 +153,11 @@ extern "C" void avcodec_version(), avutil_version(), vaGetImage();
 enum { B_OK=0, B_ERROR=-1, B_FOLLOW_ALL=1, B_WILL_DRAW, B_RGB32, B_TITLED_WINDOW,
     B_NOT_CLOSABLE, B_NOT_ZOOMABLE, B_NOT_RESIZABLE, B_AVOID_FOCUS };
 typedef int status_t;
-struct BRect { BRect(int=0,int=0,int=0,int=0) {} };
+struct BRect {
+    int l,t,r,b;
+    BRect(int x=0,int y=0,int xx=959,int yy=599):l(x),t(y),r(xx),b(yy) {}
+    bool operator==(BRect a) const { return l==a.l && t==a.t && r==a.r && b==a.b; }
+};
 struct BApplication {
     BApplication(const char*,int* rc) { *rc=getenv("NO_APP") ? -1:0; }
     int InitCheck() { return 0; }
@@ -168,14 +172,33 @@ struct BBitmap {
     BRect Bounds() { return {}; }
 };
 struct BWindow;
+#ifdef CHECK_PUBLISH
+struct BView;
+static BView* attached=nullptr;
+static BRect bounds,src,dst;
+static unsigned draws=0,shows=0;
+static std::vector<unsigned> screen(960*600);
+#endif
 struct BView {
     BWindow* parent=nullptr;
     BView(BRect,const char*,int,int) {}
     virtual ~BView()=default;
     BWindow* Window() { return parent; }
     virtual void Draw(BRect) {}
+#ifdef CHECK_PUBLISH
+    void DrawBitmap(BBitmap* image,BRect from,BRect to) {
+        ++draws;
+        src=from;
+        dst=to;
+        if (!(src==dst)) return;
+        for (int j=src.t;j<=src.b;++j) for (int i=src.l;i<=src.r;++i)
+            screen.at(j*960+i)=image->pixels.at(j*960+i);
+    }
+    BRect Bounds() { return bounds; }
+#else
     void DrawBitmap(BBitmap*,BRect,BRect) { abort(); }
     BRect Bounds() { return {}; }
+#endif
 };
 struct BWindow {
     BView* view=nullptr;
@@ -183,17 +206,27 @@ struct BWindow {
     virtual ~BWindow() { delete view; }
     virtual bool QuitRequested() { return true; }
     BRect Bounds() { return {}; }
-    void AddChild(BView* v) { view=v; v->parent=this; }
+    void AddChild(BView* v) {
+        view=v; v->parent=this;
+#ifdef CHECK_PUBLISH
+        attached=v;
+#endif
+    }
     int Run() { return getenv("NO_LOOP") ? -1:1; }
     int LockWithTimeout(int) { return getenv("BUSY") ? -1:0; }
     void Unlock() {}
+#ifdef CHECK_PUBLISH
+    void Show() { ++shows; }
+#else
     void Show() { abort(); }
+#endif
     bool IsHidden() { return !getenv("VISIBLE"); }
     void Quit() { delete this; }
 };
 namespace n150_ipc { struct Tag {}; }
 namespace n150_gl {
-constexpr unsigned windowWidth=960, windowHeight=600;
+constexpr int windowWidth=960, windowHeight=600;
+struct Box { int x,y,w,h; };
 template<class Sink> struct WindowWorker {
     struct Stats { int windowCopies,downloadBytes,uploadBytes,bitmapBytes,vaReads,vaReadBytes,
         vaUploadBytes,vaNewPairs,vaUpdatedPairs; };
@@ -206,6 +239,18 @@ template<class Sink> struct WindowWorker {
 compile(media/'n150-va-direct', (worker/'integration/NativeDirectWorker.cpp').read_text(),
         '-D__HAIKU__', '-Wl,--wrap=stat', '-L'+str(media), *['-l:'+s for s in libs], '-ldl')
 
+
+# Exercise the exact staged BView and synchronous WindowSink separately.
+# The hidden loader probe above still aborts on every show or draw.
+native = (worker/'integration/NativeDirectWorker.cpp').read_text()
+readback = (worker/'app_server/N150WindowWorker.h').read_text()
+readback = readback[readback.index('class WindowReadback {'):readback.index('template<class Sink>')]
+publish = (Path(__file__).parent/'window-publish.inc').read_text()
+compile(root/'publish', native.replace('int main(', 'int workerMain(')
+        + '\nnamespace n150_gl {\n'+readback+'}\n'+publish,
+        '-D__HAIKU__', '-DCHECK_PUBLISH', '-Wl,--wrap=stat', '-L'+str(media),
+        *['-l:'+s for s in libs], '-ldl')
+sp.run([root/'publish'], check=True, env=dict(LD_LIBRARY_PATH=str(media)))
 
 symbols = runpy.run_path(str(base/'integration/verify-direct.py'))['verify_loaders']
 images = root/'images'

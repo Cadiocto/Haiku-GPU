@@ -115,6 +115,7 @@ edit('struct Lock {', 'struct Lock { bool IsLocked() const { return held; }')
 edit('Lock fFloatingOverlaysLock;', '''Lock fFloatingOverlaysLock;
 	n150_render::FrameClient fFrameClient;
 	n150_render::FrontSampler fFrontSampler;
+	bool TryDesktopMove(RenderingBuffer*,const BRegion&,int32,int32,bool&);
 	bool TryDesktopLayers(RenderingBuffer*,const n150_render::LayerBatch&);
 	bool TryDesktopBatch(RenderingBuffer*,const BRegion&,const rgb_color&,const BRegion* = nullptr);
 	void ReportDesktopTraffic();
@@ -154,6 +155,7 @@ edit('bool fHasRendererOffset=false;', '''bool fHasRendererOffset=false;
 	void FillRegion(BRegion&);''')
 src += '#define ASSERT_PARALLEL_LOCKED() ((void)0)\n#define debug_printf std::printf\n'
 for sig in ('static n150_render::Surface\ndesktop_view(', 'void\nAccelerantHWInterface::ReportDesktopTraffic(',
+            'bool\nAccelerantHWInterface::TryDesktopMove(',
             'bool\nAccelerantHWInterface::TryDesktopLayers(',
             'bool\nAccelerantHWInterface::TryDesktopBatch(', 'bool\nAccelerantHWInterface::TryDesktopBlt('):
     src += method(hw, sig)

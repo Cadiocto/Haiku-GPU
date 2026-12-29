@@ -12,6 +12,8 @@ namespace n150_render {
 // comparison. Rejection leaves every caller pixel untouched.
 struct FrameTraffic {
 	uint64_t layerAttempts=0,layerFrames=0,layerPixels=0,layerInput=0;
+	// Subset of verified batches. Never count layers, fills or CPU fallback.
+	uint64_t moveBatches=0,moveRects=0,movePixels=0;
 	uint64_t splitFrames=0,splitRects=0,splitPixels=0;
 	// Exact matches against current logical pixels do not issue commands.
 	uint64_t keptFrames=0,keptPixels=0;

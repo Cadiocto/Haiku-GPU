@@ -73,25 +73,25 @@ index 25fcc3025856b00e30ab1df6235ad961c7fcbe2b..325be9f21f2749cc2a63abc2790b7d39
 +	if (!fKeepDesktopPages)
 +		fDesktop->HWInterface()->SetPageFlipping(true);
 diff --git a/src/servers/app/drawing/HWInterface.h b/src/servers/app/drawing/HWInterface.h
-index 2cb5381353dd783571075ae81f3c4e993cf62068..9b4a9ebab53f3cb408df704146f932e3b70caaf1 100644
+index c545b002c7dae3955c9c175f3f441ba971869e1a..7bf1c532ae7affb7d634b1651f42f6966348ab04 100644
 --- a/src/servers/app/drawing/HWInterface.h
 +++ b/src/servers/app/drawing/HWInterface.h
 @@ -193,0 +194 @@
 +	virtual	bool				VerifyDesktopComposition() { return false; }
 diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
-index d10fbe81d181766cfd86c6bcd39ad64738613374..23f65ae21f6e734963c6b54290344d4604eb5a8b 100644
+index 59622f77469b97959d15dc6321ec24abeae0da93..d9e3118effb9e430c723e4161486eacfd86cb960 100644
 --- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
 +++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
 @@ -100,0 +101 @@
 +	virtual	bool				VerifyDesktopComposition() override;
-@@ -219,0 +221,2 @@
+@@ -222,0 +224,2 @@
 +			// Zero for the configured path. UINT64_MAX pins the extra path to CPU.
 +			uint64				fVerifiedDesktop = 0;
 diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
-index a881bf71f53550c5324958e92a9f981f73cf6aef..87d2088c323044720a6cee18ffc57295847e8b19 100644
+index 7ec938f6a0b7bb430677a99d7c5aade1207d99ba..f0b04f5e86e18b8e9c030249c42149192d176c2c 100644
 --- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
 +++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
-@@ -1725,0 +1726,70 @@
+@@ -1727,0 +1728,70 @@
 +/*!	Before any window is created, prove a nonempty frame through the actual
 +	desktop stream. The kernel admits the publisher only after BCS retirement
 +	and a panel clone. Neither opening the file nor ACQUIRE proves a frame.
@@ -162,7 +162,7 @@ index a881bf71f53550c5324958e92a9f981f73cf6aef..87d2088c323044720a6cee18ffc57295
 +}
 +
 +
-@@ -1732 +1802,10 @@
+@@ -1734 +1804,10 @@
 -	if (!fFloatingOverlaysLock.IsLocked() || fFlipping || buffer == NULL
 +	if (!fFloatingOverlaysLock.IsLocked())
 +		return false;
@@ -174,7 +174,7 @@ index a881bf71f53550c5324958e92a9f981f73cf6aef..87d2088c323044720a6cee18ffc57295
 +		return false;
 +	}
 +	if (fFlipping || buffer == NULL
-@@ -1740 +1819,7 @@
+@@ -1742 +1821,7 @@
 -			fRotation, fDesktopGeneration, layers.rect, layers.count, system_time(), layers.source))
 +			fRotation, fDesktopGeneration, layers.rect, layers.count, system_time(), layers.source)) {
 +		// A verified DEFERRED reply leaves the sequence unused. Only hard
@@ -183,5 +183,5 @@ index a881bf71f53550c5324958e92a9f981f73cf6aef..87d2088c323044720a6cee18ffc57295
 +			fVerifiedDesktop = UINT64_MAX;
 +			debug_printf("app_server TL18 compose_cpu stream_lost=1\n");
 +		}
-@@ -1741,0 +1827 @@
+@@ -1743,0 +1829 @@
 +	}

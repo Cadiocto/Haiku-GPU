@@ -1,12 +1,12 @@
 diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
-index 23f65ae21f6e734963c6b54290344d4604eb5a8b..d49983be8857aae9e18a7b39e5c0f0838c15e714 100644
+index d9e3118effb9e430c723e4161486eacfd86cb960..22fa84e3dc80a7a1313c3c68122623828e04e8d1 100644
 --- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
 +++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
-@@ -222,0 +223,2 @@
+@@ -225,0 +226,2 @@
 +			// Only SetRotation() can admit the next binding for verification.
 +			uint64				fPendingDesktop = 0;
 diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
-index 87d2088c323044720a6cee18ffc57295847e8b19..86de8caec30b8fc6e993db711327aea4a48c7c41 100644
+index f0b04f5e86e18b8e9c030249c42149192d176c2c..76b86b7a3a16508b5b27d8fdc702e798306209f8 100644
 --- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
 +++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
 @@ -733,0 +734 @@
@@ -21,16 +21,16 @@ index 87d2088c323044720a6cee18ffc57295847e8b19..86de8caec30b8fc6e993db711327aea4
 +			&& before == (fPendingDesktop ? fPendingDesktop : fVerifiedDesktop)) {
 +			fPendingDesktop = fDesktopGeneration;
 +		}
-@@ -1741 +1751 @@
+@@ -1743 +1753 @@
 -		|| (fRotation != 90 && fRotation != 270))
 +		|| (fRotation != 0 && fRotation != 90 && fRotation != 270))
-@@ -1751 +1761 @@
+@@ -1753 +1763 @@
 -	const auto logical = desktop_view(back), panel = desktop_view(front);
 +	const auto current = desktop_view(back), panel = desktop_view(front);
-@@ -1753 +1763 @@
+@@ -1755 +1765 @@
 -	if (logical.width != N150_FRAME_WIDTH || logical.height != N150_FRAME_HEIGHT
 +	if (panel.width != N150_FRAME_HEIGHT || panel.height != N150_FRAME_WIDTH
-@@ -1755 +1765,28 @@
+@@ -1757 +1767,28 @@
 -		|| !fDesktopQueue.canReadCompleted(logical, panel, fRotation, fDesktopGeneration,
 +		|| !fDesktopQueue.canReadCompleted(current, panel, fRotation, fDesktopGeneration,
 +			{fDesktopGeneration, true}))
@@ -60,10 +60,10 @@ index 87d2088c323044720a6cee18ffc57295847e8b19..86de8caec30b8fc6e993db711327aea4
 +	const unsigned layout = offscreen ? 90 : fRotation;
 +	if (logical.width != N150_FRAME_WIDTH || logical.height != N150_FRAME_HEIGHT
 +		|| !fDesktopQueue.canReadCompleted(logical, panel, layout, fDesktopGeneration,
-@@ -1769 +1806 @@
+@@ -1771 +1808 @@
 -	bool checked = fFrameClient.submit(fDesktopQueue, logical, panel, fRotation,
 +	bool checked = fFrameClient.submit(fDesktopQueue, logical, panel, layout,
-@@ -1786,0 +1824,7 @@
+@@ -1788,0 +1826,7 @@
 +	if (offscreen) {
 +		debug_printf("app_server TL18 compose_wait angle=0 epoch=%llu gen=%llu client=%llu "
 +			"completed=1 offscreen_px=256 back_B=0 panel_B=0\n",
@@ -71,15 +71,15 @@ index 87d2088c323044720a6cee18ffc57295847e8b19..86de8caec30b8fc6e993db711327aea4
 +			(unsigned long long)t.client);
 +		return true;
 +	}
-@@ -1803,0 +1848,2 @@
+@@ -1805,0 +1850,2 @@
 +	const bool pending = fPendingDesktop != 0 && fPendingDesktop == fDesktopGeneration;
 +	const auto& counters = fFrameClient.traffic();
-@@ -1805 +1851 @@
+@@ -1807 +1853 @@
 -			|| fVerifiedDesktop != fDesktopGeneration || fFrameClient.traffic().failed != 0)) {
 +			|| (!pending && fVerifiedDesktop != fDesktopGeneration) || counters.failed != 0)) {
-@@ -1814,0 +1861 @@
+@@ -1816,0 +1863 @@
 +	const auto verified = counters.verified;
-@@ -1826,0 +1874,18 @@
+@@ -1828,0 +1876,18 @@
 +	}
 +	if (pending) {
 +		// A new epoch rules out a retained frame. The first accepted

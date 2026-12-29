@@ -1,0 +1,107 @@
+diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing/DrawingEngine.cpp
+index 4bcc7c1fd25ab9388ba146e17d63b8b3df5cf799..cac7696cad3b30660ff17948e4ab714aad799ed9 100644
+--- a/src/servers/app/drawing/DrawingEngine.cpp
++++ b/src/servers/app/drawing/DrawingEngine.cpp
+@@ -553,0 +554,14 @@ DrawingEngine::CopyRegion(/*const*/ BRegion* region, int32 xOffset,
++	// One snapshot can cover all visible fragments, including a shift
++	// that overwrites part of a different source. Never combine separate
++	// CopyRegion calls. Keep the original cursor scope and exact damage.
++	bool cpuMove = false;
++	RenderingBuffer* moveBuffer = NULL;
++	if (count > 1 && !fHasRendererOffset && (xOffset || yOffset)) {
++		moveBuffer = fGraphicsCard->DrawingBuffer();
++		if (fGraphicsCard->TryDesktopMove(moveBuffer, *region, xOffset, yOffset, cpuMove)) {
++			for (int32 i = 0; i < count; ++i)
++				fGraphicsCard->Invalidate(region->RectAt(i).OffsetByCopy(xOffset, yOffset));
++			return;
++		}
++	}
++
+@@ -623 +637,13 @@ DrawingEngine::CopyRegion(/*const*/ BRegion* region, int32 xOffset,
+-		BRect touched = CopyRect(n->rect, xOffset, yOffset);
++		BRect touched;
++		if (cpuMove) {
++			// The attempted batch proved both whole rectangles in bounds.
++			// A refused or lost receipt leaves all pixels untouched. Run
++			// the stock ordered move, without retrying any individual BLT.
++			const uint32 pitch = moveBuffer->BytesPerRow();
++			uint8* bits = static_cast<uint8*>(moveBuffer->Bits())
++				+ size_t(n->rect.top) * pitch + size_t(n->rect.left) * 4;
++			_CopyRect(bits, n->rect.IntegerWidth() + 1, n->rect.IntegerHeight() + 1,
++				pitch, xOffset, yOffset);
++			touched = n->rect.OffsetByCopy(xOffset, yOffset);
++		} else
++			touched = CopyRect(n->rect, xOffset, yOffset);
+diff --git a/src/servers/app/drawing/HWInterface.h b/src/servers/app/drawing/HWInterface.h
+index 2cb5381353dd783571075ae81f3c4e993cf62068..c545b002c7dae3955c9c175f3f441ba971869e1a 100644
+--- a/src/servers/app/drawing/HWInterface.h
++++ b/src/servers/app/drawing/HWInterface.h
+@@ -194,0 +195,3 @@ public:
++	virtual	bool				TryDesktopMove(RenderingBuffer*, const BRegion&,
++									int32, int32, bool&) { return false; }
++
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+index a881bf71f53550c5324958e92a9f981f73cf6aef..7ec938f6a0b7bb430677a99d7c5aade1207d99ba 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+@@ -1702,0 +1703,2 @@ AccelerantHWInterface::ReportDesktopTraffic()
++	debug_printf("app_server TL18 frame_moves batches=%llu rects=%llu pixels=%llu complete=%llu\n",
++		U(frame.moveBatches), U(frame.moveRects), U(frame.movePixels), U(frame.completed));
+@@ -1801,0 +1804,49 @@ AccelerantHWInterface::TryDesktopBatch(RenderingBuffer* buffer, const BRegion& r
++bool
++AccelerantHWInterface::TryDesktopMove(RenderingBuffer* buffer, const BRegion& region,
++	int32 xOffset, int32 yOffset, bool& cpuMove)
++{
++	cpuMove = false;
++	const int32 count = region.CountRects();
++	if (count < 2 || count > int32(N150_FRAME_MAX) || (!xOffset && !yOffset))
++		return false;
++	BAutolock overlays(fFloatingOverlaysLock);
++	if (!overlays.IsLocked() || fFlipping || (fRotation != 90 && fRotation != 270)
++		|| fDesktopGeneration == 0 || fDesktopGeneration == UINT64_MAX
++		|| buffer == NULL || buffer != BackBuffer() || buffer->ColorSpace() != B_RGBA32
++		|| buffer->Width() != 1920 || buffer->Height() != 1200)
++		return false;
++	RenderingBuffer* front = FrontBuffer();
++	if (front == NULL || (front->ColorSpace() != B_RGB32 && front->ColorSpace() != B_RGBA32))
++		return false;
++	n150_frame_rect rects[N150_FRAME_MAX];
++	unsigned large = 0, pixels = 0;
++	for (int32 i = 0; i < count; ++i) {
++		const clipping_rect r = region.RectAtInt(i);
++		if (r.left < 0 || r.top < 0 || r.right < r.left || r.bottom < r.top
++			|| r.right >= int32(N150_FRAME_WIDTH) || r.bottom >= int32(N150_FRAME_HEIGHT)
++			|| int64_t(r.left) + xOffset < 0 || int64_t(r.top) + yOffset < 0
++			|| int64_t(r.right) + xOffset >= N150_FRAME_WIDTH
++			|| int64_t(r.bottom) + yOffset >= N150_FRAME_HEIGHT)
++			return false;
++		const uint32 w = r.right - r.left + 1, h = r.bottom - r.top + 1;
++		rects[i] = {uint32(r.left + xOffset), uint32(r.top + yOffset), w, h,
++			uint32(r.left), uint32(r.top), 0, N150_FRAME_COPY};
++		pixels += w * h;
++		if (w * h > n150_render::DesktopQueue::scrollCapacity)
++			++large;
++	}
++	// Keep the small tile path unless this replaces at least two frame
++	// submissions. Bound the work under one lock below the general
++	// sparse threshold, even if the source spans are widely spaced.
++	if (large < 2 || pixels > N150_FRAME_WIDTH * N150_FRAME_HEIGHT / 10)
++		return false;
++	const auto logical = desktop_view(buffer), panel = desktop_view(front);
++	if (!fDesktopQueue.canReadCompleted(logical, panel, fRotation, fDesktopGeneration,
++			{fDesktopGeneration, true}))
++		return false;
++	cpuMove = true;
++	return fFrameClient.submit(fDesktopQueue, logical, panel, fRotation,
++		fDesktopGeneration, rects, count, system_time());
++}
++
++
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+index d10fbe81d181766cfd86c6bcd39ad64738613374..59622f77469b97959d15dc6321ec24abeae0da93 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+@@ -101,0 +102,3 @@ public:
++	virtual	bool				TryDesktopMove(RenderingBuffer*, const BRegion&,
++									int32, int32, bool&) override;
++
