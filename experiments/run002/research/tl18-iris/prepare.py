@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Compile the two actual Renku Iris changes in an isolated Linux test tree."""
+"""Compile the Renku Iris submission and AUX changes in an isolated Linux test tree."""
 import pathlib
 import runpy
 import subprocess
@@ -57,6 +57,13 @@ s = once(s, 'static ioctl_fn_t driver_ioctls[] = {',
 for field, bits in [('param->value', 39), ('aperture->aper_size', 27),
                     ('aperture->aper_available_size', 27)]:
     s = once(s, field+' = 1ull << 48;', field+' = 1ull << '+str(bits)+';')
+# Test the same engine selection as the isolated Gen120 Haiku library.
+# Leave all other platform guards (including Linux OS interfaces) intact.
+state = src / 'gallium/drivers/iris/iris_state.c'
+selected = once(stage['aux_engine'](state),
+                '#if defined(__HAIKU__) && GFX_VERx10 == 120',
+                '#if GFX_VERx10 == 120 /* CPU-only N150 AUX study */')
+state.write_text(selected)
 device.write_text(d)
 shim.write_text(s)
 backend.write_text(patched)

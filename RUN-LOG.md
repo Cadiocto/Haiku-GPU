@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Повтор Mesa с изменённой синхронизацией AUX на CPU
+
+В research/tl18-iris/prepare.py применена та же функция выбора движка. На Linux x86_64 повтор python3 -B tests/run002-iris/check-aux.py <Mesa>/src/gallium/drivers/iris/iris_state.c и разбор prepare.py завершились с кодом 0.
+
+[№131](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52511085876) выполняется, попытка 1. Изменены только материалы стенда. RC2 сохранён. База [c0d5fb17](https://github.com/Cadiocto/Haiku-GPU/commit/c0d5fb176d709e746078a58e0f1843fd1148af2d).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Выбор физического движка для AUX в Iris
 
 В [Iris №7](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52498944881) база 0x4200, запрос на 476 и ожидание на 488 оба обращались к 0x42c8. Проверены rcs/stage-iris.py, mesa.git, research/tl18-iris/layout.py и tests/run002-iris/check{,-aux}. На Linux python3 -B tests/run002-iris/check-aux.py <Mesa>/src/gallium/drivers/iris/iris_state.c вернул 0 на 236dab66.
