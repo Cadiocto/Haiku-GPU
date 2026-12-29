@@ -292,7 +292,10 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 	const EGLint size[]={EGL_WIDTH,32,EGL_HEIGHT,32,EGL_NONE};
 	const EGLint gl[]={EGL_CONTEXT_MAJOR_VERSION,dispatch?4:3,EGL_CONTEXT_MINOR_VERSION,3,
 		EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_NONE};
-	const auto surface=eglCreatePbufferSurface(display,config,size);
+	// Only the shared drawing contexts need a default framebuffer. A
+	// pbuffer creates unrelated color compression mappings in Iris even
+	// if the only GL command is a compute dispatch into a linear SSBO.
+	const EGLSurface surface=dispatch ? EGL_NO_SURFACE:eglCreatePbufferSurface(display,config,size);
 	const auto writer=eglCreateContext(display,config,EGL_NO_CONTEXT,gl);
 	const auto reader=writer && !dispatch ? eglCreateContext(display,config,writer,gl) : EGL_NO_CONTEXT;
 	const auto use=[&](EGLContext context) {
@@ -307,8 +310,8 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 			&& (!surface || eglDestroySurface(display,surface)) && eglTerminate(display)
 			&& eglReleaseThread(),"release EGL");
 	};
-	if (!surface || !writer || (!dispatch && !reader)) {
-		failureStage=!surface?"egl-pbuffer":!writer?(dispatch?"egl-context-43":"egl-context-33"):"egl-share";
+	if (!writer || (!dispatch && (!surface || !reader))) {
+		failureStage=(!dispatch && !surface)?"egl-pbuffer":!writer?(dispatch?"egl-context-43":"egl-context-33"):"egl-share";
 		close();
 		return false;
 	}

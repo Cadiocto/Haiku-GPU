@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Core без pbuffer убирает посторонние отображения AUX
+
+sha256sum --quiet -c SHA256SUMS и сравнение четырёх layout. Совпали Core без поверхности для обоих seed и ES, SHA-256 7d0a1b7eb6de8f1930f0debf0cacfa06cd570a89f7565ed71cc699d6a906c152. tests/run002-iris/check.sh с Mesa 236dab66 и check-file.sh с ASan+UBSan, оба rc=0.
+
+[CPU Iris №12](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52529470373) attempt 1, 6c6eb51767de62768866c82cafbc3b390d020acf. [Архив 18146954184](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52529470373/artifacts/18146954184) SHA-256 bac3d743c2881e5bfcb4f63fd4b246922862221e7fb6ab32fadcbcf38fbbf2eb. [№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) эту правку пока не содержит. База [a108f20a](https://github.com/Cadiocto/Haiku-GPU/commit/a108f20ac532c428bca42a5063e15f07934f3446).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · HEVC Main и Main10 в очереди NativeVcsDesktop
 
 N150_HEVC_DESKTOP=1 bash tests/run002-hevc/check.sh <host> <vdbox>, повтор с частным FFmpeg 6.1.5 и dav1d. Соответствующие прогоны test-avc-idr.sh. Оба ABI проверены с ASan+UBSan. В объединённом дереве tests/run002-vcs-owner/check.sh и N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py <Source> прошли с rc=0.

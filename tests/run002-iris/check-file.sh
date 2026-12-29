@@ -5,7 +5,12 @@ ulimit -c 0
 cd "$(dirname "$0")/../.."
 d=experiments/run002
 t=tests/run002-iris
-echo "b4174571f1b2c70421dea3fdf0a0344766e44f4d54da23f92f7c893e582a4497  $t/cold-layout.txt" | sha256sum -c --quiet
+# CPU Iris #12, Core 4.3 without a default framebuffer, both initial seeds.
+echo "7d0a1b7eb6de8f1930f0debf0cacfa06cd570a89f7565ed71cc699d6a906c152  $t/cold-layout.txt" | sha256sum -c --quiet
+# The three additional resource records must leave every #9 field unchanged.
+grep -vE '^(AUX_OBJECT |PROGRAM_OBJECT |STATE_HASH 7 )' "$t/cold-layout.txt" |
+	sha256sum | grep -q '^b4174571f1b2c70421dea3fdf0a0344766e44f4d54da23f92f7c893e582a4497  -$'
+grep -Fxq 'AUX_OBJECT 0x7effe00000 2097152 nonzero_bytes 0' "$t/cold-layout.txt"
 w=$(mktemp -d)
 trap 'rm -rf "$w"' EXIT
 cxx=("${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize="${SANITIZE:-undefined}"

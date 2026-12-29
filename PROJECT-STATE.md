@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Core без pbuffer убирает посторонние отображения AUX
+
+iris-client.cpp использует EGL_NO_SURFACE только для вычислений. Контрольная отрисовка сохраняет pbuffer. Копия compute-layout.txt заменила cold-layout.txt, исходные записи №9 проверяются отдельно. Фильтр AUX сохранён без послаблений.
+
+[CPU Iris №12](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52529470373) attempt 1, 6c6eb51767de62768866c82cafbc3b390d020acf. [Архив 18146954184](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52529470373/artifacts/18146954184) SHA-256 bac3d743c2881e5bfcb4f63fd4b246922862221e7fb6ab32fadcbcf38fbbf2eb. [№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) эту правку пока не содержит. База [a108f20a](https://github.com/Cadiocto/Haiku-GPU/commit/a108f20ac532c428bca42a5063e15f07934f3446).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · HEVC Main и Main10 в очереди NativeVcsDesktop
 
 NativeHevcDesktop с HevcHcp собирает приватный кадр, связывает индекс VA с корнем PPGTT и передаёт его через NativeVcsPark, NativeVcsDesktop и NativeVcsEngine. Три слота с двумя опорами при синхронном возврате. Состояние очереди и LRCA проверяется после STOP.

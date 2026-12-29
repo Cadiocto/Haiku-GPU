@@ -466,3 +466,13 @@ It checks all 6144 words, stale eviction, sticky disagreement after eviction
 and scrubbing on reopen. A working loader, context isolation, real retirement,
 a qualified program from the target build and a separate policy for draw and
 texture commands remain necessary. The cold pair does not qualify OpenGL.
+
+For the compute-only Core 4.3 check the client makes its EGL context
+current without draw/read surfaces. The Haiku backend supports surfaceless
+contexts. A 32×32 pbuffer remains part of the shared drawing check. In
+Linux CPU reference run 12 the pbuffer changed the binding table and left
+16 nonzero AUX bytes. Both surfaceless Core captures had empty AUX and
+identical layouts, including the shader allocation hash. The parser still
+requires the original run 9 records. A digest of the shim's allocation is
+a regression reference only. It cannot replace an independent immutable
+program supplied by the target owner.

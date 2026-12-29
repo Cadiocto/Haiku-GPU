@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Core без pbuffer убирает посторонние отображения AUX
+
+Подключить два запроса к диспетчеру RCS с независимым наблюдением HWSP, STOP и потерей подтверждения. Требуются доверенный образ программы из целевой сборки и проверка фактического клиента в Haiku. Общий провайдер пока не зарегистрирован.
+
+[CPU Iris №12](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52529470373) attempt 1, 6c6eb51767de62768866c82cafbc3b390d020acf. [Архив 18146954184](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52529470373/artifacts/18146954184) SHA-256 bac3d743c2881e5bfcb4f63fd4b246922862221e7fb6ab32fadcbcf38fbbf2eb. [№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) эту правку пока не содержит. База [a108f20a](https://github.com/Cadiocto/Haiku-GPU/commit/a108f20ac532c428bca42a5063e15f07934f3446).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · HEVC Main и Main10 в очереди NativeVcsDesktop
 
 Следующий этап соединяет планирование до seal с NativeFrameArena и повторной выдачей peer. Общая маска по-прежнему нулевая. Компоновку рабочего пути, параметры кэша, питание, реальный статус HCP и результат NV12/P010 на 46D4 ещё требуется подтвердить.

@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Core без pbuffer убирает посторонние отображения AUX
+
+При одних и тех же шейдерах переключение pbuffer меняет ненулевые байты AUX с 16 на 0. На CPU совпали 2×3072 слова, по 35 840 пикселей с llvmpipe и softpipe, попытки объявить llvmpipe аппаратным отвергнуты. Каталог команд получен через no-op без команд на устройстве.
+
+[CPU Iris №12](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52529470373) attempt 1, 6c6eb51767de62768866c82cafbc3b390d020acf. [Архив 18146954184](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52529470373/artifacts/18146954184) SHA-256 bac3d743c2881e5bfcb4f63fd4b246922862221e7fb6ab32fadcbcf38fbbf2eb. [№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) эту правку пока не содержит. База [a108f20a](https://github.com/Cadiocto/Haiku-GPU/commit/a108f20ac532c428bca42a5063e15f07934f3446).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · HEVC Main и Main10 в очереди NativeVcsDesktop
 
 На каждом ABI по 88 HEVC Main/Main10 от 128×80 до 3840×2160. В 12 дополнительных сценариях 9 отказов до LOAD, ошибки CABAC и DEC, закрытие без WAIT. 20 физических 4K-слотов не вмещаются в аренду и отвергаются. Регрессия AVC на каждом ABI прошла 6 IDR и 176 I/P. Сравнение с Intel 24.4.4 и модели, VCS=NOT_RUN.
