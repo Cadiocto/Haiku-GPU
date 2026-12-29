@@ -72,10 +72,10 @@ def verify(folder, player=False, vld=False):
         require(f"#define CONFIG_{code.upper()}_VAAPI_HWACCEL 1" in config, code)
     for name, definitions, imports, libraries in (
             *((("renku_iHD_drv_video.so", ["__vaDriverInit_1_22"], ["__ioctl"], ["libroot"]),) if vld else ()),
-            ("libva.so.2", ["vaGetDisplayRenkuN150", "vaInitialize", "vaSyncSurface"], [], ["libroot"]),
+            ("libva.so.2", ["vaGetDisplayRenkuN150", "vaGetDisplayRenkuN150IP", "vaInitialize", "vaSyncSurface"], [], ["libroot"]),
             ("n150-va-core-smoke", ["main"], ["vaGetDisplayRenkuN150"], ["libva", "libroot"]),
             ("libavutil.so", ["av_hwdevice_ctx_create", "av_hwframe_transfer_data"],
-             ["vaGetDisplayRenkuN150"], ["libva", "libroot"]),
+             ["vaGetDisplayRenkuN150", "vaGetDisplayRenkuN150IP"], ["libva", "libroot"]),
             ("libavcodec.so", ["avcodec_receive_frame", "avcodec_send_packet", "ff_av1_framerate",
                                *[f"ff_{code}_vaapi_hwaccel" for code in codes]],
              ["vaBeginPicture", "vaRenderPicture", "vaEndPicture"], ["libavutil", "libva"]),

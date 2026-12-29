@@ -51,14 +51,24 @@ index 12bc951..b9c95e9 100644
  #include "hwcontext.h"
  #include "hwcontext_drm.h"
  #include "hwcontext_internal.h"
-@@ -1687,6 +1691,23 @@ static int vaapi_device_create(AVHWDeviceContext *ctx, const char *device,
+@@ -1674,5 +1678,8 @@ static int vaapi_device_create(AVHWDeviceContext *ctx, const char *device,
+ {
+     VAAPIDevicePriv *priv;
+     VADisplay display = NULL;
++#if HAVE_VAAPI_RENKU
++    int renku_ip;
++#endif
+     const AVDictionaryEntry *ent;
+     int try_drm, try_x11, try_win32, try_all;
+@@ -1687,6 +1694,25 @@ static int vaapi_device_create(AVHWDeviceContext *ctx, const char *device,
      ctx->free        = vaapi_device_free;
  
      ent = av_dict_get(opts, "connection_type", NULL, 0);
 +#if HAVE_VAAPI_RENKU
 +    // Do not probe a Linux DRM or the CPU buffer_lab node on RenkuOS.
 +    // The opt-in Media Kit path passes the native render path explicitly.
-+    if ((ent && !strcmp(ent->value, "renku")) ||
++    renku_ip = ent && !strcmp(ent->value, "renku-ip");
++    if (renku_ip || (ent && !strcmp(ent->value, "renku")) ||
 +        (!ent && device && !strcmp(device, "/dev/misc/n150_render"))) {
 +        if (!device || strcmp(device, "/dev/misc/n150_render")
 +            || av_dict_get(opts, "driver", NULL, 0))
@@ -66,7 +76,8 @@ index 12bc951..b9c95e9 100644
 +        priv->drm_fd = avpriv_open(device, O_RDWR);
 +        if (priv->drm_fd < 0)
 +            return AVERROR(errno);
-+        display = vaGetDisplayRenkuN150(priv->drm_fd);
++        display = renku_ip ? vaGetDisplayRenkuN150IP(priv->drm_fd)
++                           : vaGetDisplayRenkuN150(priv->drm_fd);
 +        if (!display)
 +            return AVERROR(ENODEV);
 +        return vaapi_device_connect(ctx, display);

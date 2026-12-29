@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Нативные компоненты №132 и явный выбор renku-ip
+
+unzip -tq, source.txt, sha256sum --quiet -c для IRIS/MESA/DIRECT/desktop-elf/MEDIA/PLAYER/DECODER, check-desktop-ledger.py на нативном n150_offscreen_review. Две сборки test-va-playback.sh на приватном FFmpeg 6.1.5 с N150_DIRECT_HOST и N150_MEDIAKIT_STREAM=1, после первой устранено предупреждение о позиции объявления. Код возврата обоих 0.
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1, 09d01f803e53f2d320b766a0626863e031137cce, дерево 88df8197ab4c27c3ee90cf41c83315af4094c835. [Нативный архив 18147309418](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038/artifacts/18147309418) SHA-256 5b5e1ea36a17b401b82fb891bef43d2dff3fd8597e6b3c869dfec21a5e143853. База [6c6eb517](https://github.com/Cadiocto/Haiku-GPU/commit/6c6eb51767de62768866c82cafbc3b390d020acf).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris №11 разделил Core и ES, повтор без поверхности
 
 sha256sum --quiet -c SHA256SUMS, diff -u layout.txt core-layout.txt. У ES и Core без различий первичных пакетов, но 3 разных STATE_HASH. Локально bash -n capture.sh, python3 -B test-resources.py и gcc -Wall -Werror -O2 probe.c с заголовками Mesa, libEGL и libGLESv2. Четыре прохода VERIFY_SW=1 при LIBGL_ALWAYS_SOFTWARE=true.

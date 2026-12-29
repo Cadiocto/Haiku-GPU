@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Нативные компоненты №132 и явный выбор renku-ip
+
+Выполняется offline-bcs0, за этапом 5 проверить v1 непосредственно в HPKG и обе загрузки. У VCS active_codecs=0. Дальше перенести HCP, замеры рабочего стола и отдельную упаковку Direct, проверить повтор Iris [№12](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52529470373).
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1, 09d01f803e53f2d320b766a0626863e031137cce, дерево 88df8197ab4c27c3ee90cf41c83315af4094c835. [Нативный архив 18147309418](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038/artifacts/18147309418) SHA-256 5b5e1ea36a17b401b82fb891bef43d2dff3fd8597e6b3c869dfec21a5e143853. База [6c6eb517](https://github.com/Cadiocto/Haiku-GPU/commit/6c6eb51767de62768866c82cafbc3b390d020acf).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris №11 разделил Core и ES, повтор без поверхности
 
 probe.c и capture.sh добавляют два запуска Core без поверхности, независимые начальные данные, один исходник GLSL. Проверить AUX, программу и идентичность метаданных. Убрать создание pbuffer только в вычислительной части клиента при подтверждении. FFmpeg и HCP тестируются отдельно.

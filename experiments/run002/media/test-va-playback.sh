@@ -65,6 +65,11 @@ make -s -j"${JOBS:-2}" "${targets[@]}" >build.log || { tail -30 build.log; exit 
 LD_LIBRARY_PATH="$work" "$work/test"
 if [[ -n $os ]]; then
 	grep -Fx '#define HAVE_VAAPI_RENKU 1' config.h
+	"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O2 -isystem "$work/build" -isystem "$va" \
+		"$here/../../../tests/run002_va_connection.c" libavutil/libavutil.a \
+		-Wl,--wrap=avpriv_open,--wrap=vaGetDisplayRenkuN150,--wrap=vaGetDisplayRenkuN150IP \
+		"$work/libva.so.2" -Wl,-rpath,"$work" -lm -pthread -ldl -o "$work/connection"
+	LD_LIBRARY_PATH="$work" "$work/connection"
 	if [[ -n ${N150_DIRECT_HOST:-} ]]; then
 		N150_DIRECT_FFMPEG6="$work" N150_DIRECT_VA="$va" N150_TEST_VA_TRANSFER=1 \
 			bash "$here/../../../tests/run002-tl18-desktop/check-direct.sh" "$direct" "$os"
