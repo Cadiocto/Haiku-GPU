@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: MIT
+"""Compile the two actual Renku Iris changes in an isolated Linux test tree."""
+import pathlib
+import runpy
+import subprocess
+import sys
+
+here = pathlib.Path(__file__).resolve().parent
+src = pathlib.Path(sys.argv[1]) / 'src'
+stage = runpy.run_path(str(here.parents[1] / 'rcs/stage-iris.py'))
+
+
+def pinned(path, oid):
+    result = subprocess.check_output(['git', 'hash-object', path], text=True)
+    if result.strip() != oid:
+        raise ValueError(f'not an unmodified Mesa input: {path}')
+    return path.read_text()
+
+
+def once(data, key, value):
+    if data.count(key) != 1:
+        raise ValueError(key)
+    return data.replace(key, value)
+
+
+device = src / 'drm-shim/device.c'
+shim = src / 'intel/tools/intel_noop_drm_shim.c'
+backend = src / 'gallium/drivers/iris/i915/iris_kmd_backend.c'
+d = pinned(device, '7dfe85b6a5696848f5f16c8ee1b837a6f391f98f')
+s = pinned(shim, '7ccc05f87adfcc0f686378c45242b0a27e5c36c2')
+b = pinned(backend, '47c1c060d278609548342e80834a594730c299aa')
+if b.count('#ifdef __HAIKU__') != 2:
+    raise ValueError('unexpected platform guard')
+# Preserve the two original OS checks (includes and drmHaikuMmap).
+b = b.replace('#ifdef __HAIKU__', '#if defined(__HAIKU__)')
+patched = '#include <errno.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n' + stage['i915'](b)
+if patched.count('#ifdef __HAIKU__') != 2:
+    raise ValueError('expected only trace and workaround BO guards')
+# Do not change the host ABI or enable Haiku headers in the Linux build.
+patched = patched.replace('#ifdef __HAIKU__', '#if 1 /* Linux test of staged i915 */')
+d = once(d, 'create->handle = 1; /* 0 is invalid */',
+         'static unsigned serial;\n   create->handle = __atomic_add_fetch(&serial, 1, __ATOMIC_RELAXED);')
+d = once(d, 'ioctl_fn_t core_ioctls[] = {',
+         (here/'wait.c').read_text() + '\nioctl_fn_t core_ioctls[] = {')
+d = once(d, '[_IOC_NR(DRM_IOCTL_SYNCOBJ_WAIT)] = drm_shim_ioctl_stub,',
+         '[_IOC_NR(DRM_IOCTL_SYNCOBJ_WAIT)] = n150_shim_wait,')
+s = once(s, '[DRM_I915_GEM_EXECBUFFER2] = i915_ioctl_noop,',
+         '[DRM_I915_GEM_EXECBUFFER2] = n150_shim_exec,')
+s = once(s, 'static ioctl_fn_t driver_ioctls[] = {',
+         (here/'snapshot.c').read_text() + '\nstatic ioctl_fn_t driver_ioctls[] = {')
+for field, bits in [('param->value', 39), ('aperture->aper_size', 27),
+                    ('aperture->aper_available_size', 27)]:
+    s = once(s, field+' = 1ull << 48;', field+' = 1ull << '+str(bits)+';')
+device.write_text(d)
+shim.write_text(s)
+backend.write_text(patched)
+print('NOOP_INPUTS=PASS VM_BITS=39 APERTURE_MIB=128')

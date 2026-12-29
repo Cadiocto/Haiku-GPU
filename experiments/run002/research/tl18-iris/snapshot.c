@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: MIT
+ * Mesa no-op fixture only. Inspect local test command metadata. Never submit to a device. */
+#include <unistd.h>
+#include <errno.h>
+static int n150_shim_exec(int fd,unsigned long req,void *arg) {
+ const struct drm_i915_gem_execbuffer2 *a=arg;
+ if(req!=DRM_IOCTL_I915_GEM_EXECBUFFER2 || !a || !a->buffers_ptr ||
+    !a->buffer_count || a->buffer_count>512 || a->num_cliprects>128 ||
+    (a->num_cliprects && !a->cliprects_ptr)) return -EINVAL;
+ struct shim_fd *sf=drm_shim_fd_lookup(fd);
+ if(!sf) return -EINVAL;
+ const struct drm_i915_gem_exec_object2 *objs=(void *)(uintptr_t)a->buffers_ptr;
+ const struct drm_i915_gem_exec_fence *f=(void *)(uintptr_t)a->cliprects_ptr;
+ fprintf(stderr,"XREQ %llu %u %u %#llx %u %u\n",(unsigned long long)a->rsvd1,a->batch_start_offset,
+   a->batch_len,(unsigned long long)a->flags,a->buffer_count,a->num_cliprects);
+ for(unsigned i=0;i<a->num_cliprects;i++) fprintf(stderr,"XFENCE %u %u\n",f[i].handle,f[i].flags);
+ for(unsigned i=0;i<a->buffer_count;i++) {
+   struct shim_bo *bo=drm_shim_bo_lookup(sf,objs[i].handle);
+   if(!bo) abort();
+   fprintf(stderr,"XBO %u %u %u %#llx %#llx %u %llu %llu %llu\n",i,objs[i].handle,bo->size,
+    (unsigned long long)objs[i].offset,(unsigned long long)objs[i].flags,objs[i].relocation_count,
+    (unsigned long long)objs[i].alignment,(unsigned long long)objs[i].rsvd1,(unsigned long long)objs[i].rsvd2);
+   if(i==0 && !a->batch_start_offset && a->batch_len && a->batch_len<=bo->size &&
+     a->batch_len<=16384 && a->batch_len%4==0) {
+     uint32_t q[4096];
+     if(pread(shim_device.mem_fd,q,a->batch_len,bo->mem_addr)!=(ssize_t)a->batch_len)abort();
+     for(unsigned j=0;j+6<=a->batch_len/4;j++)
+       if(q[j]==0x7a000004 && ((q[j+1]>>14)&3))
+         fprintf(stderr,"XPIPE %u %u %#llx %#x %#x %#x\n",4*j,(q[j+1]>>14)&3,
+          (unsigned long long)q[j+3]<<32 | q[j+2],q[j+1],q[j+4],q[j+5]);
+   }
+   drm_shim_bo_put(bo);
+ }
+ fprintf(stderr,"XEND\n");
+ return 0; /* CPU-only capture. No completion or execution. */
+}
