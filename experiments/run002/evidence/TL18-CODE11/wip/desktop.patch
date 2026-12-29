@@ -1,0 +1,704 @@
+diff --git a/experiments/run002/CopyJob.cpp b/experiments/run002/CopyJob.cpp
+index 455e01f50dc398d58b3e42b18df74c9def11db7e..e07b0acb914caa7840583928a4efd2f207eb6c57 100644
+--- a/experiments/run002/CopyJob.cpp
++++ b/experiments/run002/CopyJob.cpp
+@@ -149,6 +149,8 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
+ 	} else if (frame) {
+ #ifdef N150_DESKTOP_SESSION
+ 		if (!fRenewable || !reuse || !fMemory.frames || !source || !destination
++			|| (frame->regionOutput && (source!=fMemory.frames->spare()
++				|| destination!=fMemory.frames->reference()))
+ 			|| !p.nativeColorFill || !packFrame(*frame,fPackets))
+ 			return deny(JobRefusal::Profile,"frame_request");
+ #else
+@@ -459,9 +461,15 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
+ 	}
+ 	if (fHasBlt && verify.result==Result::Passed && fBltDestination) {
+ #ifdef N150_DESKTOP_SESSION
+-		if (fMemory.frameJob && fMemory.frames && fBltDestinationBytes==kFrameBytes)
+-			memcpy(fBltDestination,fMemory.frames->pool.destination.cpu,kFrameBytes);
+-		else
++		if (fMemory.frameJob) {
++			if (!fMemory.frames || fBltDestinationBytes!=kFrameBytes
++				|| !fMemory.frames->capture(fBltDestination)) {
++				fReturnLost=true;
++				fHasBlt=false; fBltDestination=nullptr; fBltDestinationBytes=0;
++				fClient=0;
++				return JobStatus::CleanupPending;
++			}
++		} else
+ #endif
+ 		if (fBltDestinationBytes==kBacking)
+ 			memcpy(fBltDestination,fMemory.privatePages[kDestinationPage].cpu,kBacking);
+diff --git a/experiments/run002/DesktopFrames.h b/experiments/run002/DesktopFrames.h
+index c3f87ebb2775f7fb70371fa6f094ec540b3bc7ad..582665e28bddbe1d25664ac104464606d5ff8c4d 100644
+--- a/experiments/run002/DesktopFrames.h
++++ b/experiments/run002/DesktopFrames.h
+@@ -16,6 +16,13 @@ struct DesktopFrames {
+ 	bool second=false;
+ 	uint8_t* reference() const { return shadow ? shadow+(second?2:0)*kFrameBytes:nullptr; }
+ 	uint8_t* spare() const { return shadow ? shadow+(second?0:2)*kFrameBytes:nullptr; }
++	// This plan lives in the CPU owner, outside the GPU address space.
++	// Keep checked coordinates, never a caller pointer or a ring operand.
++	struct Span { uint32_t offset,bytes,rows; };
++	struct {
++		uint32_t count=0,pitch=0;
++		Span spans[kMaxBltBatch]{};
++	} readback{};
+ 	bool match(bool before) const {
+ 		return shadow && !memcmp(pool.tables.cpu,shadow+3*kFrameBytes,kFrameTables*kGpuPage)
+ 			&& !memcmp(pool.source.cpu,reference(),kFrameBytes)
+@@ -23,6 +30,7 @@ struct DesktopFrames {
+ 	}
+ 	bool stage(const FrameList& list,const void* input) {
+ 		if (!input || !shadow || !list.count || list.count>kMaxBltBatch
++			|| (list.regionOutput && input!=spare())
+ 			|| memcmp(pool.tables.cpu,shadow+3*kFrameBytes,kFrameTables*kGpuPage)) return false;
+ 		// packFrame must have checked geometry and disjointness already.
+ 		// CopyJob has now rechecked and retired the previous proof. Swap
+@@ -77,8 +85,53 @@ struct DesktopFrames {
+ 		}
+ 		gap(kFrameBytes);
+ 		memcpy(pool.destination.cpu,spare(),kFrameBytes);
++		readback.count=0;
++		if (list.regionOutput) {
++			const auto pitch=list.width*4;
++			unsigned total=0;
++			for (unsigned i=0;i<list.count;++i) {
++				const auto& r=list.rect[i];
++				const bool whole=r.w==list.width;
++				readback.spans[i]={r.y*pitch+4*r.x,whole ? pitch*r.h:4*r.w,
++					whole ? 1u:r.h};
++				total+=4*r.w*r.h;
++			}
++			// Each region costs a copy and a comparison, plus row
++			// traversal. Beyond a third, prefer one linear copy.
++			if (total<=kFrameBytes/3) {
++				readback.count=list.count;
++				readback.pitch=pitch;
++			}
++		}
+ 		return true;
+ 	}
++
++	// Only after STOP and full match(false). The next retainedReceipt()
++	// must still prove the entire DMA pair and tables before any copy-out.
++	// REGIONS exposes only these spans. Do not copy the CPU reference as
++	// the result, even if the two images have just compared equal.
++	size_t capture(void* output) const {
++		if (!output || !shadow || !pool.destination.cpu) return 0;
++		if (!readback.count) {
++			memcpy(output,pool.destination.cpu,kFrameBytes);
++			return kFrameBytes;
++		}
++		if (output!=spare() || readback.count>kMaxBltBatch) return 0;
++		const auto* dma=reinterpret_cast<const uint8_t*>(pool.destination.cpu);
++		auto* cpu=static_cast<uint8_t*>(output);
++		size_t copied=0;
++		for (unsigned i=0;i<readback.count;++i) {
++			const auto& s=readback.spans[i];
++			size_t at=s.offset;
++			for (unsigned row=0;row<s.rows;++row,at+=readback.pitch) {
++				if (at>=kFrameBytes || s.bytes>kFrameBytes-at) return 0;
++				memcpy(cpu+at,dma+at,s.bytes);
++				if (memcmp(cpu+at,shadow+kFrameBytes+at,s.bytes)) return 0;
++				copied+=s.bytes;
++			}
++		}
++		return copied;
++	}
+ };
+ inline bool desktopRing(RingInput input,uint32_t* ring,RingTails& tails,const FramePackets& p)
+ {
+diff --git a/experiments/run002/LargeBlt.h b/experiments/run002/LargeBlt.h
+index 06fb07abcc893a549d2c15bb963b6e4102a2ad61..f5652fecb67c046d0fdd2b0307b27423bc17aee6 100644
+--- a/experiments/run002/LargeBlt.h
++++ b/experiments/run002/LargeBlt.h
+@@ -92,6 +92,9 @@ struct FrameRect {
+ struct FrameList {
+ 	uint32_t version,width,height,count;
+ 	FrameRect rect[kMaxBltBatch];
++	// CPU return policy only, never encoded in the ring. A full-image
++	// caller needs every byte even for a single small BLT.
++	bool regionOutput=false;
+ };
+ struct FramePackets {
+ 	uint32_t data[kMaxBltBatch][kPacketDwords];
+diff --git a/experiments/run002/kernel/NativeRenderService.cpp b/experiments/run002/kernel/NativeRenderService.cpp
+index 50a778a09dc7b47bff03c10f13fff7130180e436..b7d4d4e0105a21586a6a9bcd42b566574e8e79a1 100644
+--- a/experiments/run002/kernel/NativeRenderService.cpp
++++ b/experiments/run002/kernel/NativeRenderService.cpp
+@@ -231,7 +231,15 @@ status_t transferRegions(const n150_frame_command& q,void* shadow,bool upload)
+ 	constexpr size_t pitch=N150_FRAME_PITCH;
+ 	auto* const cpu=static_cast<uint8_t*>(shadow);
+ 	auto* const user=reinterpret_cast<uint8_t*>(upload ? q.input:q.output);
+-	if (upload) memset(cpu,0,kFrameBytes);
++	// A single dense COPY overwrites most of the spare. The validated
++	// rows advance monotonically, so zero just their complement. A failed
++	// upload never stages this image. Multiple sources can overlap or
++	// arrive in any order and retain the full clear.
++	const auto& first=q.rect[0];
++	const bool dense=upload && q.count==1 && first.op==N150_FRAME_COPY
++		&& first.w*first.h>=kFrameBytes/8;
++	size_t next=0;
++	if (upload && !dense) memset(cpu,0,kFrameBytes);
+ 	for (unsigned i=0;i<q.count;++i) {
+ 		const auto& r=q.rect[i];
+ 		if (upload && r.op==N150_FRAME_FILL) continue;
+@@ -240,11 +248,14 @@ status_t transferRegions(const n150_frame_command& q,void* shadow,bool upload)
+ 		const bool contiguous=r.w==N150_FRAME_WIDTH;
+ 		const size_t bytes=contiguous ? r.h*pitch:4*r.w;
+ 		for (unsigned row=0;row<(contiguous ? 1:r.h);++row,offset+=pitch) {
++			if (dense && next<offset) memset(cpu+next,0,offset-next);
+ 			auto rc=upload ? user_memcpy(cpu+offset,user+offset,bytes)
+ 				: user_memcpy(user+offset,cpu+offset,bytes);
+ 			if (rc!=B_OK) return rc;
++			next=offset+bytes;
+ 		}
+ 	}
++	if (dense && next<kFrameBytes) memset(cpu+next,0,kFrameBytes-next);
+ 	return B_OK;
+ }
+ status_t runFrame(uint32_t serial,n150_frame_command& q)
+@@ -297,7 +308,7 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
+ 		|| q.count>N150_FRAME_MAX || q.completed!=c->completed || c->completed==UINT64_MAX
+ 		|| q.submitted!=c->completed+1 || c->last==UINT32_MAX) return B_BAD_VALUE;
+ 	auto& list=sFrameList;
+-	list={1,N150_FRAME_WIDTH,N150_FRAME_HEIGHT,q.count,{}};
++	list={1,N150_FRAME_WIDTH,N150_FRAME_HEIGHT,q.count,{},regions};
+ 	for (unsigned i=0;i<N150_FRAME_MAX;++i) {
+ 		const auto& r=q.rect[i];
+ 		if (i>=q.count) {
+diff --git a/tests/run002-tl18/capture-time.cpp b/tests/run002-tl18/capture-time.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..e31dd89d6f5fd18de93bd762d19ffd179ee5fc4a
+--- /dev/null
++++ b/tests/run002-tl18/capture-time.cpp
+@@ -0,0 +1,113 @@
++// SPDX-License-Identifier: MIT
++// Linux RAM timing for the return copy in CopyJob, not a simulator of
++// BCS0 latency. Both sides execute the same full pre/post checks.
++#include "DesktopFrames.h"
++#include <algorithm>
++#include <cassert>
++#include <cstdint>
++#include <cstdio>
++#include <ctime>
++#include <vector>
++
++using namespace n150_copy;
++
++namespace {
++constexpr unsigned width=1920,height=1200,samples=128;
++struct Times {
++	uint64_t wall[samples]{},cpu[samples]{};
++	size_t bytes=0;
++};
++uint64_t now(clockid_t type)
++{
++	timespec t{};
++	assert(clock_gettime(type,&t)==0);
++	return uint64_t(t.tv_sec)*1000000000+t.tv_nsec;
++}
++
++__attribute__((noinline)) size_t collect(const DesktopFrames& images,bool full)
++{
++	if (!full) return images.capture(images.spare());
++	memcpy(images.spare(),images.pool.destination.cpu,kFrameBytes);
++	return kFrameBytes;
++}
++
++void measure(const char* label,FrameList list,DesktopFrames& images)
++{
++	FramePackets valid{};
++	assert(packFrame(list,valid));
++	for (size_t i=0;i<kFrameBytes/8;++i) {
++		const auto v=uint64_t(i)*0xd6e8feb86659fd93ULL;
++		memcpy(images.spare()+8*i,&v,8);
++	}
++	assert(images.stage(list,images.spare()) && images.match(true));
++	auto* target=reinterpret_cast<uint32_t*>(images.pool.destination.cpu);
++	const auto* source=reinterpret_cast<const uint32_t*>(images.pool.source.cpu);
++	for (unsigned i=0;i<list.count;++i) {
++		const auto& r=list.rect[i];
++		for (unsigned y=0;y<r.h;++y) for (unsigned x=0;x<r.w;++x)
++			target[(r.y+y)*width+r.x+x]=r.op==BltOperation::Fill
++				? r.color:source[(r.fromY+y)*width+r.fromX+x];
++	}
++	Times times[2]{};
++	for (unsigned i=0;i<samples+8;++i) for (unsigned pass=0;pass<2;++pass) {
++		const unsigned which=pass^(i%2);
++		// Invert just the active span starts to catch a skipped return.
++		for (unsigned j=0;j<list.count;++j) {
++			const auto& r=list.rect[j];
++			const auto at=4*(r.y*width+r.x);
++			images.spare()[at]=~images.shadow[kFrameBytes+at];
++		}
++		assert(images.match(false));
++		const auto cpu=now(CLOCK_THREAD_CPUTIME_ID),wall=now(CLOCK_MONOTONIC);
++		auto& t=times[which];
++		t.bytes=collect(images,which==0);
++		const auto elapsed=now(CLOCK_MONOTONIC)-wall;
++		const auto used=now(CLOCK_THREAD_CPUTIME_ID)-cpu;
++		assert(t.bytes && images.match(false));
++		assert(!memcmp(images.spare(),images.shadow+kFrameBytes,kFrameBytes));
++		if (i>=8) {
++			t.wall[i-8]=elapsed;
++			t.cpu[i-8]=used;
++		}
++	}
++	for (unsigned i=0;i<2;++i) {
++		auto& t=times[i];
++		std::sort(t.wall,t.wall+samples);
++		std::sort(t.cpu,t.cpu+samples);
++		const auto print=[](const uint64_t* ns) {
++			for (unsigned p:{50u,95u,99u})
++				printf("%s%.1f",p==50 ? "":"/",ns[(p*samples+99)/100-1]/1000.);
++		};
++		printf("case=%s path=%s n=%u bytes=%zu wall_us=",label,i?"capture":"full",samples,t.bytes);
++		print(t.wall);
++		printf(" cpu_us=");
++		print(t.cpu);
++		puts("");
++	}
++}
++}
++
++int main()
++{
++	std::vector<uint64_t> src(kFrameBytes/8),dst(kFrameBytes/8),pt(kFrameTables*512);
++	std::vector<uint8_t> shadow(DesktopFrames::storage);
++	DesktopFrames images{{{pt.data(),{}},{src.data(),{}},{dst.data(),{}}},shadow.data()};
++	FrameList list{1,width,height,1,{},true};
++	puts("Linux RAM, return copy only, p50/p95/p99, GPU=NOT_RUN");
++	list.rect[0]={11,8,183,85,0,0,0x87214365,BltOperation::Fill};
++	measure("fill",list,images);
++	list.count=16;
++	for (unsigned i=0;i<16;++i)
++		list.rect[i]={72,48+i*46,960,25,72,48+i*46,0,BltOperation::Copy};
++	measure("layers",list,images);
++	for (unsigned i=0;i<16;++i)
++		list.rect[i]={i*91,0,1,height,0,0,0xff884400u,BltOperation::Fill};
++	measure("thin",list,images);
++	list.count=1;
++	list.rect[0]={0,8,width,height/3,0,1,0,BltOperation::Copy};
++	measure("third",list,images);
++	list.rect[0]={0,8,width,height/2,0,1,0,BltOperation::Copy};
++	measure("half",list,images);
++	list.rect[0]={1,1,width-1,height-1,0,0,0,BltOperation::Copy};
++	measure("dense",list,images);
++}
+diff --git a/tests/run002-tl18/check.sh b/tests/run002-tl18/check.sh
+index 696109a3fe794fab1e06e82b734898d741c68639..d66ab5be5553780d07094213abe23ae6917dbe73 100755
+--- a/tests/run002-tl18/check.sh
++++ b/tests/run002-tl18/check.sh
+@@ -30,7 +30,8 @@ fi
+ if [[ -n ${N150_OS_PARTS:-} ]]; then
+     cxx+=(-DN150_TEST_USER_COPY)
+ fi
+-"${cxx[@]}" "$t/verification.cpp" -o "$work/verification"
++sed -n '/^status_t transferRegions(/,/^}/p' "$base/kernel/NativeRenderService.cpp" > "$work/regions.inc"
++"${cxx[@]}" -I"$work" "$t/verification.cpp" -o "$work/verification"
+ "$work/verification"
+ python3 -B "$t/fixture.py" "$work"
+ (
+@@ -57,6 +58,7 @@ cxx+=(-fPIC -fvisibility=hidden -DTL_PANEL_BRIDGE -DN150_DESKTOP_SESSION -I"$run
+ "${cxx[@]}" -Dcreate_area=create_surface_area -Ddelete_area=delete_surface_area \
+     -include "$m/driver.h" -c "$base/kernel/NativeRenderDriver.cpp" -o "$work/driver.o"
+ extra=()
++job="$base/CopyJob.cpp"
+ if [[ -n ${N150_OS_PARTS:-} ]]; then
+     scene=tests/run002-tl18-desktop
+     if [[ -f "$N150_OS_PARTS/src/kits/interface/Region.cpp" ]]; then
+@@ -65,19 +67,22 @@ if [[ -n ${N150_OS_PARTS:-} ]]; then
+     python3 -B "$scene/stage.py" "$N150_OS_PARTS" "$work"
+     cxx+=(-DN150_TEST_DRAWING -I"$work" -I"$scene" -include SessionScene.h)
+     "${cxx[@]}" -Dsystem_time=desktop_time -c "$scene/SessionScene.cpp" -o "$work/scene.o"
+-    extra=("$work/scene.o" "$base/app_server/"{N150FrameClient,N150TiledRenderer,N150ScreenDamage}.cpp)
++    "${cxx[@]}" -fno-builtin-memcpy -c "$job" -o "$work/job.o"
++    job="$work/job.o"
++    cxx+=(-fno-builtin-memset)
++    extra=(-Wl,--wrap=memcpy,--wrap=memset "$work/scene.o" "$base/app_server/"{N150FrameClient,N150TiledRenderer,N150ScreenDamage}.cpp)
+ fi
+ sources=(
+     "$base/kernel/"{NativeFrameArena,NativeTranslatedDma,NativeVtdImage,NativeIdentityBackend,NativeEnginePark,Platform46d4}.cpp
+     "$base/kernel/"{CandidateBootExercise,CandidateEngineOwner,NativeVtdOwner,NativeCopySession,NativeCopyController,NativeCopyStage,NativeGpuMmio,NativeForcewake,NativeEngineTopology,NativeCachePolicy,CandidateVendorProfile}.cpp
+-    "$base/"{FrameRing,VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsContext,GgttReservation,BcsPollingBinding}.cpp
++    "$base/"{FrameRing,VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,BcsContext,GgttReservation,BcsPollingBinding}.cpp
+ )
+ if [[ ${N150_TEST_ENGINES:-0} == 1 ]]; then
+     sources+=("$base/kernel/"{NativeVcsEngine,NativeRcsWindow,NativeRcsGgtt}.cpp
+         "$base/"{PinnedRcsMemory,rcs/RcsContext,rcs/RcsStage}.cpp)
+ fi
+ "${cxx[@]}" "$work/model.cpp" "$work/client.cpp" "$t/peer.cpp" "${sources[@]}" \
+-    "${extra[@]}" "$work"/{driver,dispatch}.o "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/test"
++    "$job" "${extra[@]}" "$work"/{driver,dispatch}.o "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/test"
+ if [[ ${SANITIZE:-} == *address* ]]; then
+     "$work/test" "$@"
+ else
+diff --git a/tests/run002-tl18/desktop-verdict.inc b/tests/run002-tl18/desktop-verdict.inc
+index acc016c3d6f8c05a3fa3750971837f49f79fa675..d4b67e6a9d3540dc3c3d79a5d37815f9ac653b8a 100644
+--- a/tests/run002-tl18/desktop-verdict.inc
++++ b/tests/run002-tl18/desktop-verdict.inc
+@@ -37,8 +37,13 @@
+ 	}
+ #ifdef N150_TEST_DRAWING
+ 	if (scenario16!=Case16::Long) {
++		const auto cleared=frameMock::cleared;
+ 		tl18DesktopScene();
+ 		assert(loads-initial==19 && publications==loads && copies+fills==39 && !references);
++		const auto zeroed=frameMock::cleared-cleared;
++		assert(zeroed==16*kFrameBytes-10*1919*1199*4);
++		printf("PASS kernel upload frames=16 zeroed_B=%llu avoided_B=%llu GPU=NOT_RUN\n",
++			(unsigned long long)zeroed,(unsigned long long)(16*kFrameBytes-zeroed));
+ 		desktopClient();
+ 		assert(loads-initial==22 && publications==loads && copies+fills==57 && !references);
+ 		extern void tl18FaultScene();
+@@ -49,6 +54,34 @@
+ 		assert(loads-initial==36 && publications==loads && copies+fills==97 && !references);
+ 		tl18FragmentScene(false);
+ 		assert(loads-initial==42 && publications==loads && copies+fills==193 && !references);
++		// 16 screen jobs, four failed user deliveries, ten layer jobs,
++		// six fragmented jobs. Ten dense scrolls use a linear return.
++		const uint64_t expected=10*kFrameBytes+4*(
++			2*(2*15555+109926)+4*1919*3+10*180*60+2*(7380+28800+4560));
++		assert(frameMock::captured==expected);
++		printf("PASS kernel capture frames=36 returned_B=%llu avoided_B=%llu GPU=NOT_RUN\n",
++			(unsigned long long)expected,(unsigned long long)(36*kFrameBytes-expected));
++		extern void alternateCapture(bool);
++		alternateCapture(false);
++		assert(loads-initial==45 && publications==loads && copies+fills==196 && !references);
++		assert(frameMock::captured==expected+2*kFrameBytes+4*209*35);
++		puts("PASS EXEC REGIONS EXEC, 3 shifted copies, complete user images");
++		// Isolate a terminal loss. Break only the captured CPU bytes
++		// after STOP, leaving the verified DMA images untouched.
++		const pid_t child=fork();
++		assert(child>=0);
++		if (!child) {
++			frameMock::corruptCapture=true;
++			alternateCapture(true);
++			assert(!frameMock::corruptCapture && loads==initial+46 && publications==loads);
++			assert(service.query(&phase,&status)==B_OK
++				&& phase==N150_RENDER_BACKEND_QUARANTINED && status==B_BUSY);
++			assert(f.active && f.slLive && f.dataLive && !ggttClear && !panelReturned());
++			_exit(0);
++		}
++		int result=0;
++		assert(waitpid(child,&result,0)==child && WIFEXITED(result) && !WEXITSTATUS(result));
++		puts("PASS corrupted CPU capture, no user bytes, DMA quarantined, replay refused");
+ 	}
+ #endif
+ #ifdef N150_TEST_IRIS_OWNER
+diff --git a/tests/run002-tl18/frame-memory.inc b/tests/run002-tl18/frame-memory.inc
+index 08636f70b405d26866b2f1baeeb288a493098537..f56b4019b987de657a8e6b364bd2a279082a8975 100644
+--- a/tests/run002-tl18/frame-memory.inc
++++ b/tests/run002-tl18/frame-memory.inc
+@@ -69,3 +69,48 @@ uint64_t* translate(uint64_t leaf,bool write)
+ 	return reinterpret_cast<uint64_t*>(uintptr_t(mem[i])+off%stride);
+ }
+ }
++
++#ifdef N150_TEST_DRAWING
++// Instrument only the actual DMA destination -> CPU verification arena
++// copies in the joined Linux fixture. No counting hooks in kernel code.
++namespace frameMock {
++uint64_t captured=0,cleared=0;
++bool corruptCapture=false;
++}
++extern "C" void* __real_memset(void*,int,size_t);
++extern "C" void* __wrap_memset(void* to,int value,size_t bytes)
++{
++	const auto* shadow=frameMock::mem[3];
++	if (shadow && !value) {
++		const auto write=uintptr_t(to)-uintptr_t(shadow);
++		if (write<3*kFrameBytes) {
++			assert(write<kFrameBytes || write>=2*kFrameBytes);
++			assert(bytes<=kFrameBytes-write%kFrameBytes);
++			frameMock::cleared+=bytes;
++		}
++	}
++	return __real_memset(to,value,bytes);
++}
++extern "C" void* __real_memcpy(void*,const void*,size_t);
++extern "C" void* __wrap_memcpy(void* to,const void* from,size_t bytes)
++{
++	const auto* dma=frameMock::mem[2];
++	const auto* shadow=frameMock::mem[3];
++	if (dma && shadow) {
++		const auto read=uintptr_t(from)-uintptr_t(dma);
++		const auto write=uintptr_t(to)-uintptr_t(shadow);
++		if (read<kFrameBytes && write<DesktopFrames::storage) {
++			assert(bytes && bytes<=kFrameBytes-read);
++			assert(write==read || write==2*kFrameBytes+read);
++			frameMock::captured+=bytes;
++			if (frameMock::corruptCapture) {
++				frameMock::corruptCapture=false;
++				__real_memcpy(to,from,bytes);
++				static_cast<uint8_t*>(to)[bytes-1]^=1;
++				return to;
++			}
++		}
++	}
++	return __real_memcpy(to,from,bytes);
++}
++#endif
+diff --git a/tests/run002-tl18/frame-negative.inc b/tests/run002-tl18/frame-negative.inc
+index f2ed718c6058d3f920f36504133b90aa57b48b92..c99ed68a3fb5592c0ef3b2ece8bd35405e02e590 100644
+--- a/tests/run002-tl18/frame-negative.inc
++++ b/tests/run002-tl18/frame-negative.inc
+@@ -87,3 +87,51 @@ void longFrames()
+ 	assert(close(fd)==0);
+ 	puts("PASS full frames 2049 one client crossed CSB tag rollover");
+ }
++
++#ifdef N150_TEST_DRAWING
++// The same small shifted copy must leave user gaps untouched for REGIONS
++// and replace the entire image for EXEC, even after a regional result.
++void alternateCapture(bool corrupt)
++{
++	static uint32_t input[N150_FRAME_BYTES/4],output[N150_FRAME_BYTES/4];
++	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
++	assert(fd>=0);
++	n150_frame_command q{};
++	q.version=N150_FRAME_VERSION;
++	q.operation=N150_FRAME_ACQUIRE;
++	assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))==0);
++	q.input=uintptr_t(input);
++	q.output=uintptr_t(output);
++	q.count=1;
++	q.rect[0]={1711,1165,209,35,111,6,0,N150_FRAME_COPY};
++	if (corrupt) {
++		memset(output,0xba,sizeof(output));
++		q.operation=N150_FRAME_REGIONS;
++		q.submitted=1;
++		assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))<0 && lastStatus==B_BUSY);
++		assert(!q.verified && !q.completed);
++		assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))<0 && lastStatus==B_NOT_ALLOWED);
++		for (auto pixel:output) assert(pixel==0xbabababa);
++		assert(close(fd)==0);
++		return;
++	}
++	for (unsigned op:{N150_FRAME_EXEC,N150_FRAME_REGIONS,N150_FRAME_EXEC}) {
++		q.operation=op;
++		q.verified=0;
++		q.submitted=q.completed+1;
++		for (unsigned i=0;i<1920*1200;++i) {
++			input[i]=0x12340000u+unsigned(q.submitted)+i;
++			output[i]=0xdeadbeef;
++		}
++		assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))==0);
++		assert(q.verified && q.completed==q.submitted);
++		for (unsigned y=0;y<1200;++y) for (unsigned x=0;x<1920;++x) {
++			const auto at=y*1920+x;
++			const auto expected=x>=1711 && y>=1165 ? input[(y-1165+6)*1920+x-1711+111]
++				:op==N150_FRAME_EXEC ? input[at]:0xdeadbeef;
++			assert(output[at]==expected);
++		}
++	}
++	assert(close(fd)==0);
++}
++#endif
+diff --git a/tests/run002-tl18/uploads.inc b/tests/run002-tl18/uploads.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..0979c6a972067ebfd58f5af83be68eb4c90a7521
+--- /dev/null
++++ b/tests/run002-tl18/uploads.inc
+@@ -0,0 +1,72 @@
++// SPDX-License-Identifier: MIT
++// Test the production transfer loop with an independent, whole-image
++// reference. Unread bytes in the CPU snapshot must be deterministic.
++#include "RenderFrameAbi.h"
++namespace uploads {
++using status_t=int;
++constexpr status_t B_OK=0;
++unsigned calls=0,stopAt=0;
++status_t user_memcpy(void* dst,const void* src,size_t size)
++{
++	if (++calls==stopAt) {
++		memcpy(dst,src,size/2);
++		return -1;
++	}
++	memcpy(dst,src,size);
++	return B_OK;
++}
++#include "regions.inc"
++
++void check()
++{
++	constexpr unsigned w=N150_FRAME_WIDTH,h=N150_FRAME_HEIGHT;
++	std::vector<uint32_t> input(w*h),expected(w*h),scratch(w*h,0xdeadbeef);
++	for (unsigned i=0;i<w*h;++i) input[i]=0xf0000000+i;
++	unsigned tested=0;
++	const auto run=[&](FrameList list) {
++		FramePackets valid{};
++		assert(packFrame(list,valid));
++		n150_frame_command q{};
++		q.count=list.count;
++		q.input=uintptr_t(input.data());
++		std::fill(expected.begin(),expected.end(),0);
++		unsigned copies=0;
++		for (unsigned i=0;i<list.count;++i) {
++			const auto& r=list.rect[i];
++			q.rect[i]={r.x,r.y,r.w,r.h,r.fromX,r.fromY,r.color,uint32_t(r.op)};
++			if (r.op==BltOperation::Fill) continue;
++			copies+=r.w==w ? 1:r.h;
++			for (unsigned y=r.fromY;y<r.fromY+r.h;++y)
++				for (unsigned x=r.fromX;x<r.fromX+r.w;++x)
++					expected[y*w+x]=input[y*w+x];
++		}
++		if (copies) {
++			calls=0;
++			stopAt=1+copies/2;
++			assert(transferRegions(q,scratch.data(),true)<0 && calls==stopAt);
++		}
++		calls=stopAt=0;
++		assert(transferRegions(q,scratch.data(),true)==B_OK && calls==copies);
++		assert(scratch==expected);
++		++tested;
++	};
++	const auto copy=[&](unsigned x,unsigned y,unsigned width,unsigned height) {
++		run({1,w,h,1,{{0,0,width,height,x,y,0,BltOperation::Copy}}});
++	};
++	copy(0,0,w,h);
++	copy(0,0,w,h/2-1);
++	copy(0,0,w,h/2);
++	copy(0,h/2,w,h/2);
++	copy(0,57,w,h/2+1);
++	copy(0,0,w-1,h-1);
++	copy(1,1,w-1,h-1);
++	copy(311,15,1510,1111);
++	copy(960,0,960,h);
++	copy(961,0,959,h);
++	run({1,w,h,2,{{0,0,960,h,710,0,0,BltOperation::Copy},
++		{960,0,960,h,470,0,0,BltOperation::Copy}}});
++	run({1,w,h,1,{{0,0,w,h,0,0,0xff123456,BltOperation::Fill}}});
++	printf("PASS regional uploads=%u partial=%u dense, offset, overlapping, zero gaps GPU=NOT_RUN\n",
++		tested,tested-1);
++}
++}
+diff --git a/tests/run002-tl18/verification.cpp b/tests/run002-tl18/verification.cpp
+index f98c4e49f994c767c3fc4019dbf818ce942990a1..f99be2c9c5b98aed6e9354640448acfeff935ee7 100644
+--- a/tests/run002-tl18/verification.cpp
++++ b/tests/run002-tl18/verification.cpp
+@@ -2,12 +2,121 @@
+ // Compare every byte, including unused holes and both ends of each row.
+ // Compute the expected image in input order without consulting stage().
+ #include "DesktopFrames.h"
++#include <algorithm>
+ #include <cassert>
+ #include <cstdio>
+ #include <vector>
+ using namespace n150_copy;
++#include "uploads.inc"
++
++// Check the complete staged image, then scramble the now-disposable CPU
++// poison. A regional return must refresh exactly the requested pixels from
++// DMA. The expected image is never a substitute for the captured bytes.
++static void captureCases()
++{
++	constexpr size_t pixels=kFrameBytes/4,words=kFrameBytes/8;
++	std::vector<uint64_t> src(words),dst(words),pt(kFrameTables*512);
++	std::vector<uint32_t> input(pixels),after(pixels),output(pixels);
++	std::vector<uint8_t> shadow(DesktopFrames::storage);
++	DesktopFrames images{{{pt.data(),{}},{src.data(),{}},{dst.data(),{}}},shadow.data()};
++	unsigned tested=0,bad=0;
++	size_t total=0,saved=0;
++	for (unsigned w:{1920u,1200u}) for (unsigned which=0;which<8;++which) {
++		const unsigned h=pixels/w;
++		for (unsigned i=0;i<pixels;++i) input[i]=i*0x846ca68bu+which;
++		FrameList list{1,w,h,1,{},which!=5};
++		switch (which) {
++			case 0:
++				list.rect[0]={w-1,h-1,1,1,0,0,0xff556677,BltOperation::Fill};
++				break;
++			case 1:
++			case 5: // Legacy EXEC still returns a whole image.
++				list.rect[0]={13,92,155,278,9,83,0,BltOperation::Copy};
++				break;
++			case 2:
++			case 3: // Exactly one third of the image vs. one row more.
++				list.rect[0]={0,8,w,h/3+which-2,0,1,0,BltOperation::Copy};
++				break;
++			case 4: // 16 disjoint strided destinations in scrambled order.
++				list.count=16;
++				for (unsigned i=0;i<list.count;++i) {
++					const auto n=(11*i+5)%16;
++					const auto x=n%4*(w/4)+3,y=n/4*(h/4)+2;
++					list.rect[i]=(i&1) ? FrameRect{x,y,w/8,h/8,5,7,0,BltOperation::Copy}
++						:FrameRect{x,y,w/8,h/8,0,0,~i,BltOperation::Fill};
++				}
++				break;
++			case 6:
++				list.rect[0]={0,0,w,h,0,0,0x331122,BltOperation::Fill};
++				break;
++			default:
++				list.count=3;
++				list.rect[0]={0,h-2,w,2,0,0,0x384712u,BltOperation::Fill};
++				list.rect[1]={0,0,11,7,w-11,h-7,0,BltOperation::Copy};
++				list.rect[2]={w-5,0,5,h-2,0,0,0x103044u,BltOperation::Fill};
++		}
++		FramePackets valid{};
++		assert(packFrame(list,valid));
++		size_t bytes=0;
++		constexpr uint32_t guard=0xdededeu;
++		after=input;
++		std::fill(output.begin(),output.end(),guard);
++		for (unsigned i=0;i<list.count;++i) {
++			const auto& r=list.rect[i];
++			bytes+=4*r.w*r.h;
++			for (unsigned y=0;y<r.h;++y) for (unsigned x=0;x<r.w;++x) {
++				const auto dst=(r.y+y)*w+r.x+x;
++				after[dst]=output[dst]=r.op==BltOperation::Fill ? r.color
++					:input[(r.fromY+y)*w+r.fromX+x];
++			}
++		}
++		const bool sparse=list.regionOutput && bytes<=kFrameBytes/3;
++		if (list.regionOutput) assert(!images.stage(list,input.data()));
++		auto* result=images.reference();
++		memcpy(images.spare(),input.data(),kFrameBytes);
++		assert(images.stage(list,images.spare()) && images.match(true) && result==images.spare());
++		memcpy(dst.data(),after.data(),kFrameBytes);
++		assert(images.match(false));
++		// Check the full pre-copy proof even for a one-pixel result.
++		for (auto* p:{pt.data(),src.data(),dst.data()}) {
++			p[0]^=1;
++			assert(!images.match(false));
++			p[0]^=1;
++			++bad;
++		}
++		for (size_t i=0;i<pixels;++i) memcpy(result+4*i,&guard,4);
++		assert(!images.capture(nullptr));
++		if (sparse) {
++			assert(!images.capture(images.reference()));
++			const auto& r=list.rect[list.count-1];
++			const auto end=4*((r.y+r.h-1)*w+r.x+r.w)-1;
++			// A byte changed *after* full match must fail the copy.
++			auto* data=reinterpret_cast<uint8_t*>(dst.data());
++			data[end]^=1;
++			assert(!images.capture(result) && !images.match(false));
++			data[end]^=1;
++			++bad;
++		}
++		const auto got=images.capture(result);
++		assert(got==(sparse ? bytes:kFrameBytes) && images.match(false));
++		assert(!memcmp(result,sparse ? output.data():after.data(),kFrameBytes));
++		assert(!memcmp(input.data(),images.reference(),kFrameBytes));
++		// Reloading the spare on the next request must leave the entire
++		// retained reference and verification tables available.
++		memset(result,0x87,kFrameBytes);
++		assert(images.match(false));
++		total+=got;
++		saved+=kFrameBytes-got;
++		++tested;
++	}
++	printf("PASS STOP capture surfaces=%u corruptions=%u returned_B=%zu avoided_B=%zu GPU=NOT_RUN\n",
++		tested,bad,total,saved);
++}
++
+ int main()
+ {
++	uploads::check();
++	captureCases();
+ 	constexpr size_t pixels=kFrameBytes/4,words=kFrameBytes/8;
+ 	std::vector<uint64_t> src(words),dst(words),pt(kFrameTables*512);
+ 	std::vector<uint32_t> input(pixels),after(pixels),before(pixels);

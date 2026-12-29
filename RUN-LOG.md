@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Передача «ХАЙКУ КОД 11» и восстановление 15 файлов
+
+Восстановлены 12 изменённых и 3 новых файла из рабочего дерева 8269489b. Патчи, проверенные на исходной базе 8269489b1c6efe6b8dbf57166b5f54d1fda5fc84, воспроизводят дерево f323764f0c09ea44341586a83baf83ab76b2499b, +855 −56. Сверены режимы и 15 Git blob. Прошли ASan/UBSan Iris, проверка четырёх идентификаторов Mesa, capture-time, отдельные и совместные тесты TL18, BRegion. Серии quick, build, desktop и media на базе прошли локально. FFmpeg 7.1.6, Meson 1.8.4. [Сводка и команды](experiments/run002/evidence/TL18-CODE11/validation.md).
+
+[№131](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52511085876) идёт на момент записи, попытка 1, [20744597](https://github.com/Cadiocto/Haiku-GPU/commit/207445979a8cfdb780d714878ea48e0efc840ba4), профиль [desktop session]. Два черновика хранятся как патчи и не входят в исполняемый код №131. Новая запись журналов не запускает дубль. До аппаратной приёмки остаются интеграция, проверка результатов и измерения на N150.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Приёмка №130 и исправление анализа стека
 
 Воспроизведено NATIVE_BCS0_STACK_AUDIT=FAIL: unbounded computed branch. В n150_offscreen_review анализатор пропускал формы индекса size_t при 0x3bf9b и 0x3c6f0. Изменены tests/run002_native_stack.py и tests/run002_native_stack_test.py. Добавлены два положительных случая и девять отказов, лимиты не изменены. Повтор из корня проекта через bash experiments/run002/evidence/TL18-CODE11/replay130.sh /path/to/offline-130.zip. [Журнал](experiments/run002/evidence/TL18-CODE11/replay130.txt).
