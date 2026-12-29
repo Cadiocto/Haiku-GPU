@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18-NEXT · Передача после «ХАЙКУ КОД 9»
+
+№125 от 9e6e5df4, job 161969227687, artifact 18085841276. Оба .pc установлены под develop/lib/pkgconfig, поиск шёл по lib/pkgconfig. Прежняя проверка и неполное исправление rc=1. После согласования ci-iris-cross.sh и build-iris-native.sh локальная проверка Meson 1.8.4 rc=0. Повторены на Linux tests/run002-iris/check-file.sh, tests/run002-vcs-owner/check.sh, tests/run002-tl18-desktop/check.sh и check-run.sh с os-parts, tests/run002-tl18/check.sh с N150_TEST_ENGINES=1 и N150_TEST_IRIS=1, CROSS trace/replay.py и media/ipc.sh. Все rc=0. Принятие недействительного ID в контрольном запуске ещё требует правки клиента. Следом проверить нативную сборку.
+
+[Передача и регрессия](experiments/run002/evidence/TL18-NEXT/README-RU.md). База [128aaaf3](https://github.com/Cadiocto/Haiku-GPU/commit/128aaaf342ea85bb50a0f73501ff38ac3c353619), дерево ff1e202b143235edbb22fbb25ac236aeeebf4486.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18-CROSS · Независимая сверка Iris, кадров и видео
 
 Сравнение с OI b546bb994c39276db988e9163d0fc8d7eb45a932 → bee48f32d8a4456468d56e40fdc32720b8f3cc5e → 23496f665f88cc4532a569b520abb2e005ac488b. Renku 0012e2aaf40d4af4bd47e3891dbec2e4839c3d51 → c4d72e5cb3b573d1bd9ff349ee90a5c44dff737e → 093c0bc0a92c18066b8c147c213abdbc84b9705a → 87e75b0da39ac0fc98d1610bb8b3b2c9f26b1fa0. Повтор N150 на исходной паре совпал с results.txt. Сняты собственные две трассы Linux Mesa 25.0.7 с заглушкой устройств, проверена логика файла и VM TL18-AE. Проверены OI Iris #4–6 и native #12, Renku #125 отслеживается отдельно. Диагностический AVC High IDR не доказывает непрерывное декодирование. Изменения тимлида ограничены документацией и экспериментами.

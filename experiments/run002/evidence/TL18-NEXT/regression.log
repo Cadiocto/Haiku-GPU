@@ -1,0 +1,4 @@
+Meson 1.8.4, ninja 1.12.1, pkg-config 1.8.1
+PASS reproduced #125 target libdrm.pc under develop/lib/pkgconfig, prior path rejected
+PASS target selected by both shell checks and cross Meson consumer with equal-version host present
+PASS missing or wrong target refused by both checks, metadata only, Haiku compile NOT RUN

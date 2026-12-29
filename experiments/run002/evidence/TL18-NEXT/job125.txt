@@ -1,0 +1,13 @@
+Selected original job log lines
+https://github.com/Cadiocto/Haiku-GPU/actions/runs/52365861034/job/161969227687
+2026-12-28T19:11:52.8571114Z [command]/usr/bin/git checkout --progress --force 9e6e5df4f66f866303acfa7dc5d66834d05ca209
+2026-12-28T20:31:55.3051949Z Collecting meson==1.8.5
+2026-12-28T20:31:56.4883052Z Successfully installed MarkupSafe-3.0.4 mako-1.3.10 meson-1.8.5 packaging-25.0 pyyaml-6.0.2
+2026-12-28T20:32:10.7322825Z [14/14] Linking target intel/libdrm_intel.so.1.134.0
+2026-12-28T20:32:10.9270420Z Installing libdrm.so.2.134.0 to /tmp/tmp.VEldMTlPUh/prefix/lib
+2026-12-28T20:32:10.9286597Z Installing /tmp/tmp.VEldMTlPUh/build-drm/meson-private/libdrm.pc to /tmp/tmp.VEldMTlPUh/prefix/develop/lib/pkgconfig
+2026-12-28T20:32:10.9287195Z Installing /tmp/tmp.VEldMTlPUh/build-drm/meson-private/libdrm_intel.pc to /tmp/tmp.VEldMTlPUh/prefix/develop/lib/pkgconfig
+2026-12-28T20:32:10.9539465Z Package libdrm was not found in the pkg-config search path.
+2026-12-28T20:32:10.9540560Z Package 'libdrm', required by 'virtual:world', not found
+2026-12-28T20:32:10.9544895Z NATIVE_MESA_FAILURE_LINE=153
+2026-12-28T20:32:13.3817262Z ##[error]Process completed with exit code 1.

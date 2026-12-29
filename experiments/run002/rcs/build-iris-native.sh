@@ -32,7 +32,8 @@ common=(--prefix "$prefix" --libdir lib --buildtype release --wrap-mode nodownlo
 meson setup build-drm libdrm "${common[@]}" -Dauto_features=disabled -Dintel=enabled -Dtests=false
 meson compile -C build-drm -j "${JOBS:-2}"
 meson install -C build-drm --no-rebuild
-export PKG_CONFIG_PATH="$prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+test -s "$prefix/develop/lib/pkgconfig/libdrm.pc"
+export PKG_CONFIG_PATH="$prefix/develop/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 test "$(pkg-config --modversion libdrm)" = 2.4.134
 test "$(pkg-config --variable=prefix libdrm)" = "$prefix"
 while read -r hash path; do

@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18-NEXT · Передача после «ХАЙКУ КОД 9»
+
+Проверь Actions коммита TL18-NEXT [components only] и его артефакт. При выполнении не дублируй сборку, продолжай независимые тесты. Из корня выполни bash experiments/run002/evidence/TL18-NEXT/check-haiku-pkgconfig.sh . и bash tests/run002-iris/check-file.sh. Не применяй старый wip.patch.xz. Все 27 путей уже присутствуют в 128aaaf3.
+
+[Передача и регрессия](experiments/run002/evidence/TL18-NEXT/README-RU.md). База [128aaaf3](https://github.com/Cadiocto/Haiku-GPU/commit/128aaaf342ea85bb50a0f73501ff38ac3c353619), дерево ff1e202b143235edbb22fbb25ac236aeeebf4486.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18-CROSS · Независимая сверка Iris, кадров и видео
 
 Следующая работа параллельно TL18. Сверить трассу приватной Mesa 25.3.6 с Linux-контролем, проверить workaround по личности BO, отдельные render и compute, состояние до завершения и контроль результата. Удерживать связь приложения с поверхностями до конца показа. Для Media Kit проверить недействительный ID поверхности, точность исходных PTS, затем каждый кодек отдельно. Не дублировать действующую сборку. Базы Renku 87e75b0da39ac0fc98d1610bb8b3b2c9f26b1fa0, OI 23496f665f88cc4532a569b520abb2e005ac488b.

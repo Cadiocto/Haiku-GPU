@@ -147,7 +147,7 @@ print('[binaries]')
 for role,cmd in [('c','gcc'),('cpp','g++'),('ar','ar'),('strip','strip'),('ranlib','ranlib')]:
     print(role,'=',repr([tool+cmd]+(opts if role in ('c','cpp') else [])))
 print("pkg-config = 'pkg-config'")
-print('[properties]\nneeds_exe_wrapper = true\npkg_config_libdir =',repr(prefix+'/lib/pkgconfig'))
+print('[properties]\nneeds_exe_wrapper = true\npkg_config_libdir =',repr(prefix+'/develop/lib/pkgconfig'))
 print("""[host_machine]
 system = 'haiku'
 cpu_family = 'x86_64'
@@ -162,7 +162,9 @@ meson setup build-drm libdrm "${common[@]}" -Dauto_features=disabled -Dintel=ena
 meson compile -C build-drm -j "$jobs"
 meson install -C build-drm --no-rebuild
 (
-    export PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
+    # Haiku defaults to develop/lib/pkgconfig even with --libdir lib.
+    export PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$prefix/develop/lib/pkgconfig"
+    test -s "$PKG_CONFIG_LIBDIR/libdrm.pc"
     test "$(pkg-config --modversion libdrm)" = 2.4.134
     test "$(pkg-config --variable=prefix libdrm)" = "$prefix"
     pkg-config --cflags --libs libdrm
