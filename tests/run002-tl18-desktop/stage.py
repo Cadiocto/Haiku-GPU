@@ -23,14 +23,19 @@ with tempfile.TemporaryDirectory() as work:
         subprocess.run([sys.executable, '-B', base/script, os, manifest], check=True)
     draw = os/'src/servers/app/drawing'
     comp = (draw.parent/'Compositor.cpp').read_text()
-    assert comp.count('if (!cursorLocked || !_TryDesktopLayers(remaining))\n\t\t_DrawBands(screenDamage);') == 1
+    assert comp.count('if (!cursorLocked || !_ComposeDesktop(remaining, screenDamage))\n\t\t_DrawBands(screenDamage);') == 1
     assert comp.count('layer->splitOpaque = false;') == 1
     assert comp.count('part.IntersectWith(layer->splitOpaque ? &layer->cpuOpaque : &layer->opaque);') == 1
     assert comp.index('layer->splitOpaque = false;') < comp.index('fBandBackground = &remaining;')
-    assert comp.index('fBandBackground = &remaining;') < comp.index('!_TryDesktopLayers(remaining)')
+    assert comp.index('fBandBackground = &remaining;') < comp.index('!_ComposeDesktop(remaining, screenDamage)')
     if comp.count('PresentDesktopDamage(') != 2 or 'held.Include(&changed);' not in comp:
         raise SystemExit('missing timed damage or retry')
+    (out/'compositor.cpp').write_text(comp)
+    (out/'compositor.h').write_bytes((draw.parent/'Compositor.h').read_bytes())
     engine = (draw/'DrawingEngine.cpp').read_text()
+    (out/'engine.cpp').write_text(engine)
+    (out/'interface.h').write_bytes((draw/'HWInterface.h').read_bytes())
+    (out/'interface.cpp').write_bytes((draw/'HWInterface.cpp').read_bytes())
     hw = (draw/'interface/local/AccelerantHWInterface.cpp').read_text()
     shutil.copyfile(manifest, out/'desktop.sha256')
 
@@ -111,7 +116,7 @@ edit('Lock fFloatingOverlaysLock;', '''Lock fFloatingOverlaysLock;
 	n150_render::FrameClient fFrameClient;
 	n150_render::FrontSampler fFrontSampler;
 	bool TryDesktopLayers(RenderingBuffer*,const n150_render::LayerBatch&);
-	bool TryDesktopBatch(RenderingBuffer*,const BRegion&,const rgb_color&);
+	bool TryDesktopBatch(RenderingBuffer*,const BRegion&,const rgb_color&,const BRegion* = nullptr);
 	void ReportDesktopTraffic();
 	bool LockFloatingOverlays() { return !fFloatingOverlaysLock.held; }
 	void UnlockFloatingOverlays() {}''')

@@ -32,7 +32,7 @@ def stage(os, manifest):
                 and not (os/draw/src.name).is_symlink(), 'input/collision '+src.name)
     for patch, count in ((here/'desktop-session.patch', 5), (here/'desktop-view.patch', 3),
                          (here/'desktop-compose.patch', 5), (here/'desktop-pacing.patch', 4),
-                         (here/'desktop-fragments.patch', 3)):
+                         (here/'desktop-fragments.patch', 3), (here/'desktop-visible.patch', 6)):
         paths = {}
         for chunk in patch.read_text().split('diff --git ')[1:]:
             lines = chunk.splitlines()

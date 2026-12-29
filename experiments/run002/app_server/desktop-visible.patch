@@ -1,0 +1,312 @@
+diff --git a/src/servers/app/drawing/HWInterface.h b/src/servers/app/drawing/HWInterface.h
+index 909e4c536c43bbd4f08296e5daca63de72bae14e..2cb5381353dd783571075ae81f3c4e993cf62068 100644
+--- a/src/servers/app/drawing/HWInterface.h
++++ b/src/servers/app/drawing/HWInterface.h
+@@ -189 +189 @@
+-									const rgb_color&) { return false; }
++									const rgb_color&, const BRegion* = NULL) { return false; }
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+index 243c4ea9ac209f85377b3af8e512694bf42ff035..d10fbe81d181766cfd86c6bcd39ad64738613374 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+@@ -97 +97 @@
+-									const rgb_color&) override;
++									const rgb_color&, const BRegion* = NULL) override;
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+index e0d9b4498c7f9df40bf09fc823e9b05d7dfde333..a881bf71f53550c5324958e92a9f981f73cf6aef 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+@@ -1749 +1749 @@
+-	const rgb_color& color)
++	const rgb_color& color, const BRegion* clip)
+@@ -1761 +1761,3 @@
+-	if (count < 2 || count > int32(N150_FRAME_MAX))
++	const int32 boxes = clip != NULL ? clip->CountRects() : 1;
++	if (count < (clip != NULL ? 1 : 2) || count > int32(N150_FRAME_MAX)
++		|| boxes < 1 || boxes > int32(N150_FRAME_MAX))
+@@ -1764,0 +1767,3 @@
++	// Painter draws each request through each visible clip box. Intersect
++	// those inclusive integer boxes directly. No temporary region allocation
++	// or partial submission when the result exceeds one frame.
+@@ -1765,0 +1771 @@
++	uint32 used = 0, pixels = 0;
+@@ -1767,6 +1773,21 @@
+-		const clipping_rect r = region.RectAtInt(i);
+-		if (r.left < 0 || r.top < 0 || r.right < r.left || r.bottom < r.top
+-			|| r.right >= 1920 || r.bottom >= 1200)
+-			return false;
+-		rects[i] = {uint32(r.left), uint32(r.top), uint32(r.right - r.left) + 1,
+-			uint32(r.bottom - r.top) + 1, 0, 0, pixel, N150_FRAME_FILL};
++		const clipping_rect requested = region.RectAtInt(i);
++		for (int32 j = 0; j < boxes; ++j) {
++			clipping_rect r = requested;
++			if (clip != NULL) {
++				const clipping_rect box = clip->RectAtInt(j);
++				if (r.left < box.left) r.left = box.left;
++				if (r.top < box.top) r.top = box.top;
++				if (r.right > box.right) r.right = box.right;
++				if (r.bottom > box.bottom) r.bottom = box.bottom;
++				if (r.right < r.left || r.bottom < r.top)
++					continue;
++			}
++			if (r.left < 0 || r.top < 0 || r.right < r.left || r.bottom < r.top
++				|| r.right >= 1920 || r.bottom >= 1200 || used == N150_FRAME_MAX)
++				return false;
++			const uint32 width = r.right - r.left + 1;
++			const uint32 height = r.bottom - r.top + 1;
++			rects[used++] = {uint32(r.left), uint32(r.top), width, height,
++				0, 0, pixel, N150_FRAME_FILL};
++			pixels += width * height;
++		}
+@@ -1773,0 +1795,2 @@
++	if (clip != NULL && pixels <= n150_render::DesktopQueue::scrollCapacity)
++		return false;
+@@ -1775 +1798 @@
+-		fRotation, fDesktopGeneration, rects, count, system_time());
++		fRotation, fDesktopGeneration, rects, used, system_time());
+diff --git a/src/servers/app/drawing/DrawingEngine.cpp b/src/servers/app/drawing/DrawingEngine.cpp
+index 6105cf50645d14bd6d8e53ea8e0f9bc6e049f164..4bcc7c1fd25ab9388ba146e17d63b8b3df5cf799 100644
+--- a/src/servers/app/drawing/DrawingEngine.cpp
++++ b/src/servers/app/drawing/DrawingEngine.cpp
+@@ -962,3 +962,2 @@
+-	// AS_FILL_RECT uses this overload. Only mirror Painter's opaque
+-	// constant-colour shortcut for a single integer clip box.
+-	BRect clipped;
++	// ServerWindow already applied the pen scale and AlignRect rounded
++	// to Painter pixels. Preserve holes between visible parts of a window.
+@@ -966,6 +965,15 @@
+-	if (fDesktopOpaqueState && color.alpha == 255 && fPainter->DrawingMode() == B_OP_COPY
+-		&& fPainter->Pattern() == B_SOLID_HIGH
+-		&& GetSingleClippedFillRect(r, fPainter->Bounds(), clipped)
+-		&& fGraphicsCard->TryDesktopBlt(fGraphicsCard->DrawingBuffer(), clipped,
+-			0, 0, &color))
+-		return;
++	if (fDesktopOpaqueState && color.alpha == 255 && !fHasRendererOffset
++		&& fPainter->IsIdentityTransform() && fPainter->DrawingMode() == B_OP_COPY
++		&& fPainter->Pattern() == B_SOLID_HIGH) {
++		const BRegion* clip = fPainter->ClippingRegion();
++		BRect clipped;
++		if (clip != NULL && clip->CountRects() > 1) {
++			const BRect part = r & fPainter->Bounds();
++			if (part.IsValid() && fGraphicsCard->TryDesktopBatch(
++					fGraphicsCard->DrawingBuffer(), BRegion(part), color, clip))
++				return;
++		} else if (GetSingleClippedFillRect(r, fPainter->Bounds(), clipped)
++			&& fGraphicsCard->TryDesktopBlt(fGraphicsCard->DrawingBuffer(), clipped,
++				0, 0, &color))
++			return;
++	}
+@@ -1020,2 +1028,3 @@
+-	// AS_FILL_REGION has not been intersected with the painter's region.
+-	// Batch only when every rectangle is fully inside its one clip box.
++	// Preserve the unclipped batch for an entirely visible region. Only
++	// the screen interface implements the clipped request. A composited
++	// window still draws into its own WindowBuffer through Painter.
+@@ -1025 +1034 @@
+-	if (count > 1 && fDesktopOpaqueState && !fHasRendererOffset && color.alpha == 255
++	if (count > 0 && fDesktopOpaqueState && !fHasRendererOffset && color.alpha == 255
+@@ -1027,4 +1036,9 @@
+-		&& fPainter->Pattern() == B_SOLID_HIGH && clip != NULL && clip->CountRects() == 1
+-		&& clip->RectAt(0).Contains(r.Frame()) && fPainter->Bounds().Contains(r.Frame())
+-		&& fGraphicsCard->TryDesktopBatch(fGraphicsCard->DrawingBuffer(), r, color))
+-		return;
++		&& fPainter->Pattern() == B_SOLID_HIGH && clip != NULL
++		&& fPainter->Bounds().Contains(r.Frame())) {
++		if (clip->CountRects() > 1) {
++			if (fGraphicsCard->TryDesktopBatch(fGraphicsCard->DrawingBuffer(), r, color, clip))
++				return;
++		} else if (count > 1 && clip->CountRects() == 1 && clip->RectAt(0).Contains(r.Frame())
++			&& fGraphicsCard->TryDesktopBatch(fGraphicsCard->DrawingBuffer(), r, color))
++			return;
++	}
+diff --git a/src/servers/app/Compositor.cpp b/src/servers/app/Compositor.cpp
+index 299e94dfee2c1cf30b5e895c8df301c8dff62fbf..25fcc3025856b00e30ab1df6235ad961c7fcbe2b 100644
+--- a/src/servers/app/Compositor.cpp
++++ b/src/servers/app/Compositor.cpp
+@@ -520,0 +521,12 @@
++	// Nothing has been drawn yet. Never treat a missing lower layer as
++	// exposed background, even in the stock fallback. Preserve moved
++	// pixels so the next pass will not hold an old window's image there.
++	auto retryScene = [&]() {
++		interface->UnlockParallelAccess();
++		{
++			BAutolock damageLocker(fDamageLock);
++			fMoved.Include(&moved);
++		}
++		Composite(damage);
++	};
++
+@@ -532,2 +544,4 @@
+-			if (layer == NULL)
+-				break;
++			if (layer == NULL) {
++				retryScene();
++				return;
++			}
+@@ -601,2 +615,4 @@
+-			if (layer == NULL)
+-				break;
++			if (layer == NULL) {
++				retryScene();
++				return;
++			}
+@@ -713 +729 @@
+-	if (!cursorLocked || !_TryDesktopLayers(remaining))
++	if (!cursorLocked || !_ComposeDesktop(remaining, screenDamage))
+@@ -761,0 +778,144 @@
++/*!	Prove that the opaque base exactly covers the damage after held pixels
++	have been removed. Recycled layers and partial clips must never add a
++	stale rectangle or leave holes. The check needs no scratch regions.
++*/
++bool
++Compositor::_ComposeDesktop(BRegion& background, BRegion& bands)
++{
++	const int32 count = bands.CountRects();
++	if (fBandHasGlass || fBandLayerCount > fLayers.size() || fBandLayerCount > 256
++		|| count <= 0 || count > 256 || fBandTarget == NULL || fBandBackground != &background
++		|| fBandTarget->Width() != N150_FRAME_WIDTH
++		|| fBandTarget->Height() != N150_FRAME_HEIGHT)
++		return false;
++
++	// BRegion boxes are disjoint. Check containment by area, including
++	// rectangles crossing multiple horizontal bands in the parent.
++	uint32 budget = 256;
++	auto area = [](const clipping_rect& r) -> uint32 {
++		return (r.right - r.left + 1) * (r.bottom - r.top + 1);
++	};
++	auto covered = [&](const BRegion& part, const BRegion& parent, uint32& pixels) {
++		if (uint32(part.CountRects()) > budget)
++			return false;
++		budget -= part.CountRects();
++		for (int32 i = 0; i < part.CountRects(); ++i) {
++			const clipping_rect r = part.RectAtInt(i);
++			if (r.left < 0 || r.top < 0 || r.left > r.right || r.top > r.bottom
++				|| r.right >= int32(N150_FRAME_WIDTH) || r.bottom >= int32(N150_FRAME_HEIGHT))
++				return false;
++			uint32 sum = 0;
++			for (int32 j = 0; j < parent.CountRects(); ++j) {
++				const clipping_rect p = parent.RectAtInt(j);
++				if (p.bottom < r.top)
++					continue;
++				if (p.top > r.bottom)
++					break;
++				const int32 w = min_c(p.right, r.right) - max_c(p.left, r.left) + 1;
++				if (w > 0)
++					sum += w * (min_c(p.bottom, r.bottom) - max_c(p.top, r.top) + 1);
++			}
++			if (sum != area(r))
++				return false;
++			pixels += sum;
++		}
++		return true;
++	};
++
++	uint32 total = 0, base = 0;
++	for (int32 i = 0; i < count; ++i) {
++		const clipping_rect r = bands.RectAtInt(i);
++		if (r.left < 0 || r.top < 0 || r.left > r.right || r.top > r.bottom
++			|| r.right >= int32(N150_FRAME_WIDTH) || r.bottom >= int32(N150_FRAME_HEIGHT))
++			return false;
++		total += area(r);
++	}
++	if (total <= n150_render::DesktopQueue::scrollCapacity
++		|| !covered(background, bands, base))
++		return false;
++
++	for (size_t i = 0; i < fBandLayerCount; ++i) {
++		const Layer* layer = fLayers[i];
++		if (layer == NULL || layer->window == NULL || layer->wobble != NULL
++			|| layer->splitOpaque || layer->glass.CountRects() != 0
++			|| layer->window->BufferInterface() == NULL
++			|| layer->window->ServerWindow() == NULL)
++			return false;
++		uint32 visible = 0, shadows = 0;
++		if (!covered(layer->region, bands, visible) || !covered(layer->shadow, bands, shadows)
++			|| (visible == 0 && shadows == 0))
++			return false;
++		if (visible != 0) {
++			const WindowBuffer& buffer = layer->window->BufferInterface()->Buffer();
++			if (buffer.InitCheck() != B_OK || !buffer.Frame().Contains(layer->region.Frame()))
++				return false;
++		}
++		uint32 opaque = visible;
++		if (layer->clear.CountRects() || layer->edge.CountRects() || layer->tinted.CountRects()) {
++			const BRegion* parts[] = {&layer->opaque, &layer->clear, &layer->edge, &layer->tinted};
++			uint32 sum = 0;
++			for (int j = 0; j < 4; ++j) {
++				const BRegion& part = *parts[j];
++				if (!covered(part, layer->region, sum))
++					return false;
++				if (j == 0)
++					opaque = sum;
++				for (int32 k = 0; k < part.CountRects(); ++k) {
++					for (int p = 0; p < j; ++p) {
++						if (parts[p]->Intersects(part.RectAtInt(k)))
++							return false;
++					}
++				}
++			}
++			if (sum != visible)
++				return false;
++		} else if (!(layer->opaque == layer->region))
++			return false;
++		if (layer->alpha == 255)
++			base += opaque;
++	}
++	if (base != total)
++		return false;
++
++	// Include even those fragments the 16-entry selector will drop. A
++	// lower effect must never land in an upper opaque window's CPU gap.
++	for (size_t i = 0; i < fBandLayerCount; ++i) {
++		const Layer* layer = fLayers[i];
++		if (layer->alpha != 255)
++			continue;
++		for (int32 j = 0; j < layer->opaque.CountRects(); ++j) {
++			const clipping_rect r = layer->opaque.RectAtInt(j);
++			if (background.Intersects(r))
++				return false;
++			for (size_t k = i + 1; k < fBandLayerCount; ++k) {
++				if (fLayers[k]->region.Intersects(r) || fLayers[k]->shadow.Intersects(r))
++					return false;
++			}
++		}
++	}
++	if (_TryDesktopLayers(background))
++		return true;
++
++	// With no commit the original base still covers all damage. Only a
++	// verified batch (or an exact keep) can shrink the work below total.
++	// Keep changed/present intact. This box only schedules the CPU helpers.
++	BRect cpu;
++	auto extend = [&](const BRegion& part) {
++		if (part.CountRects() != 0)
++			cpu = cpu.IsValid() ? cpu | part.Frame() : part.Frame();
++	};
++	extend(*fBandBackground);
++	for (size_t i = 0; i < fBandLayerCount; ++i) {
++		const Layer* layer = fLayers[i];
++		extend(layer->splitOpaque ? layer->cpuOpaque : layer->opaque);
++		extend(layer->clear);
++		extend(layer->edge);
++		extend(layer->tinted);
++		extend(layer->shadow);
++	}
++	if (cpu.IsValid() && uint32((cpu.IntegerWidth() + 1) * (cpu.IntegerHeight() + 1)) < total)
++		bands.Set(cpu);
++	return false;
++}
++
++
+@@ -1568,0 +1729,2 @@
++		if (rect.left > rect.right || rect.top > rect.bottom)
++			continue;
+@@ -1606,0 +1769,2 @@
++		if (rect.left > rect.right || rect.top > rect.bottom)
++			continue;
+diff --git a/src/servers/app/Compositor.h b/src/servers/app/Compositor.h
+index 724eeca6f243179292127d4f017dcab811e05c60..9689879cd588ed2a5f250ce6afcb618c8df99469 100644
+--- a/src/servers/app/Compositor.h
++++ b/src/servers/app/Compositor.h
+@@ -144,0 +145 @@
++			bool				_ComposeDesktop(BRegion& background, BRegion& bands);

@@ -1,0 +1,15 @@
+bfe6adb40f3d3846cb90d8e5f7ab4d8efa2c30b4 src/kits/interface/View.cpp
+82c832b262d01787708867d36aa5676e856dd5d0 src/kits/interface/GraphicsDefs.cpp
+fe8d48ee8a3738b1f4ad4be9a96898ff0191d504 src/servers/app/Desktop.cpp
+7a57dfdc5d164703dcca56700dd4c4e2dc8d2a68 src/servers/app/ServerConfig.h
+faf81e3a6ab171751c840d44b3a4becf76d6d9db src/servers/app/SimpleTransform.h
+fc2cfb00e853b0d2f09da53d8bc18b3bfe65a14f src/servers/app/ServerWindow.cpp
+8d94393060d4fce296d9f8a28a8af80929dabb26 src/servers/app/WindowBuffer.cpp
+d055f1406343c1a9c0a8ae3d646ad6f9c352fb62 src/servers/app/Canvas.cpp
+834530be7bdcb61e9229b6fed956969a3f682e6c src/servers/app/View.cpp
+96c9a08dee936b24584d0f96d95d7f6a3850e772 src/servers/app/DrawState.cpp
+0b9d7c9a510eb1f102cdac0a78e7d48335e6dbff src/servers/app/decorator/Decorator.h
+68613ba2ec45b29348452df07fe26e9238f6b69c src/servers/app/WindowShape.h
+143453c03331d1262b67be64036ca32de34870d5 src/servers/app/WindowShape.cpp
+28801cadbfbf0aa193601a9cadf12b6f055fa455 src/servers/app/drawing/Painter/Painter.h
+605bbd0b1455e9787380d33f7102404f33131dab src/servers/app/drawing/Painter/Painter.cpp

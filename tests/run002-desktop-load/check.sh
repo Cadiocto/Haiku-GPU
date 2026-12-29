@@ -56,6 +56,17 @@ cxx=${CXX:-g++}
 for unit in "$work"/src/kits/interface/{Rect,Region,RegionSupport}; do
     "$cxx" "${flags[@]}" "${kit[@]}" -c "$unit.cpp" -o "$work/${unit##*/}.o"
 done
+if [[ ${2:-} == --visible ]]; then
+    [[ $# == 2 && -z ${CLIENT_SOURCE:-} ]]
+    python3 -B "$here/visible.py" "$os" "$work"
+    "$cxx" "${flags[@]}" "${kit[@]}" -Wall -Wextra -Werror -Wno-deprecated-copy \
+        -c "$here/visible.cpp" -o "$work/visible.o"
+    "$cxx" "${flags[@]}" -Wall -Wextra -Werror -no-pie "$work"/*.o "$here/service.cpp" \
+        "$client" "$run"/app_server/{N150TiledRenderer,N150ScreenDamage}.cpp \
+        -Wl,--gc-sections,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/model"
+    "$work/model"
+    exit 0
+fi
 if [[ ${2:-} == --repeat-regions || ${2:-} == --compare-bands || ${2:-} == --mixed-bands
     || ${2:-} == --dense-bands || ${2:-} == --dense-rows ]]; then
     # Compare complete matching client/header pairs. The old layout differs.

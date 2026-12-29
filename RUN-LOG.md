@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Видимые участки BView и смешанная композиция окон
+
+Новые tests/run002-desktop-load/visible.cpp и VISIBLE-RU.md. Команды check.sh с --visible под ASan/UBSan, tests/run002-tl18-desktop/check.sh, check-regions.sh, check-run.sh, check-drawing.sh, tests/run002-pacing/check.sh и проверка частного профиля прошли с исходниками RenkuOS 1bc93cc8.
+
+desktop-visible.patch встраивает передачу до 16 участков непрозрачной заливки одним запросом. Композитор проверяет покрытие повреждения, не публикует неполную сцену и оставляет CPU только неподтверждённую часть. RC2, поворот и штатная настройка рабочего стола сохранены. База [e7092d35](https://github.com/Cadiocto/Haiku-GPU/commit/e7092d35bd8dea0d68939abe007296b501436a03).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Повторная проверка архивов №133 и №134
 
 После [6cfaad40](https://github.com/Cadiocto/Haiku-GPU/commit/6cfaad409ee355af5cba71f6d24d103cf499a6e6) на Linux x86_64 в replay-direct134.sh получен rc=1, client source iris-client.cpp. В check-direct-runtime.py закреплены пары манифестов Iris/Mesa для прежних SHA. На реальных архивах с ISO №132 повторены `bash tests/run002-tl18-desktop/replay-direct134.sh "$Z134" "$ISO132"` и `python3 -B tests/run002-tl18-desktop/private-runtime.py "$DIR133" --reference-iso "$ISO132"`. Обе команды rc=0, 485 ELF и 1683 связи. Изменение любого из двух манифестов отклонено. Обычная проверка Live по-прежнему отклоняет старый клиент. [Детали](experiments/run002/evidence/TL18-DIRECT-LIVE/validation.md).
