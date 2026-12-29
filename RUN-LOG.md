@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Пул поверхностей AVC и выбор декодера Media Kit
+
+База be9a137392178d412f8f49b8a5439f1cb4c65387. Для владельцев с reservePool поддержаны до 64 целей с собственной PPGTT и NV12 при одной задаче в полёте. В Linux под ASan/UBSan прошли test-avc-idr.sh с libva, MFX и FFmpeg 7, tests/run002-vcs-owner/check.sh, tests/run002-stream/check.sh и tests/run002-tl18-desktop/check-direct.sh. Код 0.
+
+[№127](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265585) на 4a9e8299 собирает Mesa. Пул проверен с модельным владельцем. Аппаратные P/B, HEVC, VP9, AV1 и показ не подтверждены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Частная память Iris в профиле рабочего стола
 
 База 852ac075ce4019633fd91365058af339c2db39ea. Во всех единицах модуля --desktop выбран N150_DESKTOP_IRIS. Проверка готового ELF ищет код резервирования. Объявления провайдера отделены от кода устройств и VM. Отдельная компиляция выявила зависимость заголовка памяти от косвенного KernelExport.h, добавлено прямое включение. Тесты после правки прошли.

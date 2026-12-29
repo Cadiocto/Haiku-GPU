@@ -116,6 +116,14 @@ flags+=(-idirafter "$tests/../run002-mock" -I"$here/../app_server" -I"$here/../r
     "$here/../app_server/"{N150TiledRenderer,N150ScreenDamage}.cpp \
     -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create ./renku_iHD_drv_video.so \
     "${libs[@]}" -l:libva.so.2 -o worker
+# Known unsupported High 10 must select software before launching VA.
+# Run with no player export and no worker settings. Compare all planes.
+ffmpeg -v error -xerror -nostdin -y -filter_threads 1 -f lavfi -i testsrc2=size=128x80:rate=30 \
+    -frames:v 16 -c:v libx264 -profile:v high10 -pix_fmt yuv420p10le -threads 1 cpu-high10.mkv
+ffmpeg -v error -xerror -nostdin -y -threads 1 -i cpu-high10.mkv -pix_fmt yuv420p10le \
+    -threads 1 -f rawvideo cpu-ref.yuv
+./unexported --cpu cpu-high10.mkv cpu-ref.yuv 2>cpu.log
+[[ $(grep -c '^N150_MEDIAKIT source=cpu reason=unsupported-format codec=h264$' cpu.log) == 2 ]]
 run002_consume_clip() {
     if [[ $codec == h264 ]]; then UNEXPORTED=1 ./unexported clip.mkv "$codec" "$bits"; fi
     ./player clip.mkv "$codec" "$bits"

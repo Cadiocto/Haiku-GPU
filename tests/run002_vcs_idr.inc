@@ -17,9 +17,9 @@ struct ModelVcs {
 	const uint8_t* reference=nullptr;
 	uint64_t serial=0;
 	VideoTag tag{};
-	L layout{};
+	L layout{},storage{};
 	AvcMemory image{};
-	unsigned polls=0;
+	unsigned polls=0,count=1,slot=0;
 	static ModelVcs& get(void* p,uint64_t epoch)
 	{
 		assert(p && epoch==101);
@@ -28,16 +28,23 @@ struct ModelVcs {
 	static bool held(void* p,uint64_t epoch,const AvcMemory* m)
 	{
 		const auto& v=get(p,epoch);
-		return v.granted && (!m || (v.active && m->valid(v.layout)));
+		return v.granted && (!m || (v.active && m->valid(v.storage)));
 	}
 	static status_t reserve(void* p,uint64_t epoch,const L& l,AvcMemory& m)
 	{
+		return reservePool(p,epoch,l,1,m);
+	}
+	static status_t reservePool(void* p,uint64_t epoch,const L& l,unsigned count,AvcMemory& m)
+	{
 		auto& v=get(p,epoch);
-		assert(!v.active);
-		v.layout=l;
+		assert(!v.active && count && count<=RENKU_VLD_MAX_TARGETS);
+		v.count=count;
+		v.layout=v.storage=l;
+		v.storage.bo[L::Tables].bytes*=count;
+		v.storage.bo[L::Output].bytes*=count;
 		uint64_t iova=0x100000000ull;
 		for (unsigned i=0;i<L::Count;++i) {
-			const auto& a=l.bo[i];
+			const auto& a=v.storage.bo[i];
 			auto* data=static_cast<uint8_t*>(aligned_alloc(4096,a.bytes));
 			assert(data);
 			memset(data,0xce,a.bytes);
@@ -46,27 +53,38 @@ struct ModelVcs {
 		}
 		v.active=true;
 		v.image=m;
-		assert(m.valid(l));
+		assert(m.valid(v.storage));
 		for (unsigned i=0;i<L::Count;++i) {
 			auto bad=m;
 			bad.object[i].writable=!l.bo[i].writable;
-			assert(!bad.initialize(l));
+			assert(!bad.valid(v.storage) && !bad.initialize(l));
 			bad=m;
 			bad.object[i].bytes-=4096;
-			assert(!bad.initialize(l));
+			assert(!bad.valid(v.storage) && !bad.initialize(l));
 			bad=m;
 			bad.object[i].cpu=bad.object[(i+1)%L::Count].cpu;
-			assert(!bad.initialize(l));
+			assert(!bad.valid(v.storage) && !bad.initialize(l));
 			bad=m;
 			bad.object[i].iova=bad.object[(i+1)%L::Count].iova;
-			assert(!bad.initialize(l) && m.object[i].cpu[0]==0xce);
+			assert(!bad.valid(v.storage) && !bad.initialize(l) && m.object[i].cpu[0]==0xce);
 		}
-		if (v.scenario==BadMap) m.object[L::Nal].writable=true;
+		if (v.scenario==BadMap) {
+			if (count==1) m.object[L::Nal].writable=true;
+			else {
+				// Only the last destination aliases another lease. A
+				// check of the first frame alone would accept this pool.
+				m.object[L::Mv].iova=m.object[L::Output].iova+(count-1)*l.bo[L::Output].bytes;
+			}
+		}
 		return B_OK;
 	}
 	void checkVm() const
 	{
-		const auto& root=image.object[L::Tables];
+		assert(slot<count);
+		auto root=image.object[L::Tables];
+		root.bytes=layout.bo[L::Tables].bytes;
+		root.cpu+=root.bytes*slot;
+		root.iova+=root.bytes*slot;
 		const auto* entries=reinterpret_cast<const uint64_t*>(root.cpu);
 		auto table=[&](uint64_t ptr) {
 			assert((ptr&4095)==3 && ptr>root.iova && ptr-root.iova<root.bytes);
@@ -76,11 +94,11 @@ struct ModelVcs {
 		auto leaf=[&](uint32_t va){ return table(directory[va>>21])[(va>>12)&511]; };
 		for (unsigned i=L::Batch;i<L::Count;++i) {
 			const auto& bo=layout.bo[i];
-			const auto& m=image.object[i];
+			const auto base=image.object[i].iova+(i==L::Output ? slot*bo.bytes:0);
 			assert(leaf(bo.va-4096)==(root.iova+6*4096+1));
 			assert(leaf(bo.va+bo.bytes)==(root.iova+6*4096+1));
 			for (unsigned off=0;off<bo.bytes;off+=4096)
-				assert(leaf(bo.va+off)==m.iova+off+(bo.writable ? 3u:1u));
+				assert(leaf(bo.va+off)==base+off+(bo.writable ? 3u:1u));
 		}
 	}
 	static status_t publish(void* p,uint64_t epoch,const VideoTag& t,uint64_t n,
@@ -89,10 +107,17 @@ struct ModelVcs {
 		auto& v=get(p,epoch);
 		assert(v.granted && !v.issued && v.active && n);
 		v.checkVm();
+		if (v.count>1) {
+			assert(n>v.serial && t.sequence==v.tag.sequence+1);
+			const auto bytes=v.layout.bo[L::Output].bytes;
+			const auto* dst=v.image.object[L::Output].cpu+v.slot*bytes;
+			for (unsigned i=0;i<bytes;++i) assert(!dst[i]);
+		}
 		v.issued=true;
 		v.tag=t;
 		v.serial=n;
-		assert(root==v.image.object[L::Tables].iova && va==v.layout.bo[L::Batch].va);
+		assert(root==v.image.object[L::Tables].iova+v.slot*v.layout.bo[L::Tables].bytes
+			&& va==v.layout.bo[L::Batch].va);
 		const auto* w=reinterpret_cast<uint32_t*>(v.image.object[L::Batch].cpu);
 		const unsigned slices=(captured->in.count-2)/2;
 		assert(bytes==(AvcBatch::slices+18*slices+6)*4);
@@ -138,7 +163,8 @@ struct ModelVcs {
 		if (v.scenario==Good) {
 			// Independent fixture writes Y tiles in tile-major iteration order.
 			const auto& l=v.layout;
-			auto* dst=v.image.object[L::Output].cpu;
+			auto* base=v.image.object[L::Output].cpu+v.slot*l.bo[L::Output].bytes;
+			auto* dst=base;
 			for (unsigned plane=0;plane<2;++plane) {
 				const unsigned rows=l.height>>plane;
 				for (unsigned y=0;y<rows;y+=32) for (unsigned x=0;x<l.pitch;x+=128)
@@ -149,7 +175,11 @@ struct ModelVcs {
 							memcpy(dst,v.reference+line*l.width+x+column,16);
 						}
 			}
-			assert(dst==v.image.object[L::Output].cpu+v.image.object[L::Output].bytes);
+			assert(dst==base+l.bo[L::Output].bytes);
+			if (v.count>1) {
+				v.issued=false;
+				v.polls=0;
+			}
 		}
 		return B_OK;
 	}
@@ -163,7 +193,129 @@ struct ModelVcs {
 		return B_OK;
 	}
 };
-void testVcs(const renku_vld_control& raw,const std::vector<uint8_t>& cpu)
+void testPool(const renku_vld_control& raw,const std::vector<uint8_t>& cpu,
+	const AvcIdrQueue::Binding& capture,ModelVcs& model)
+{
+	// Replay all target IDs, including the original FFmpeg bind order.
+	assert(capture.count>=2);
+	unsigned a=0;
+	while (a<capture.count && capture.targets[a]!=raw.in.target) ++a;
+	assert(a<capture.count);
+	const unsigned count=capture.count;
+	const auto* ids=capture.targets;
+	const unsigned b=a ? 0:count-1;
+	auto& api=gN150VideoEngine;
+	auto bad=capture;
+	bad.owner=42ull<<32; bad.context=bad.owner|1;
+	bad.targets[1]=bad.targets[0];
+	assert(api.bind(101,bad)==B_BAD_VALUE && !model.active);
+	bad.targets[1]=UINT32_MAX;
+	assert(api.bind(101,bad)==B_BAD_VALUE && !model.active);
+	bad.count=RENKU_VLD_MAX_TARGETS+1;
+	assert(api.bind(101,bad)==B_BAD_VALUE && !model.active);
+	if (width<=512) {
+		bad.count=2; bad.targets[1]=ids[b]; bad.targets[0]=ids[a];
+		model={};
+		model.scenario=ModelVcs::BadMap;
+		assert(api.bind(101,bad)==B_BAD_DATA && model.active && !model.issued);
+		for (const auto& m:model.image.object) assert(m.cpu[0]==0xce && m.cpu[m.bytes-1]==0xce);
+		assert(api.unbind(101,bad.owner,bad.context)==B_OK && !model.active);
+	}
+
+	model={};
+	auto* hooks=find_device(device);
+	void* cookie=nullptr;
+	assert(hooks->open(device,O_RDWR,&cookie)==B_OK && cookie);
+	auto issue=[&](renku_vld_control& q) {
+		return hooks->control(cookie,RENKU_N150_MEDIA_VLD,&q,sizeof(q));
+	};
+	renku_vld_control q{};
+	q.in.abi=RENKU_VLD_ABI; q.in.size=sizeof(q); q.in.op=RENKU_VLD_LIMITS;
+	assert(issue(q)==B_OK && q.out.profiles==RENKU_AVC_HIGH_IDR);
+	const auto owner=q.out.owner;
+	q.out={};
+	q.in.owner=owner; q.in.op=RENKU_VLD_BIND;
+	q.in.profile=RENKU_AVC_HIGH_IDR;
+	q.in.width=width; q.in.height=height;
+	q.in.count=count; q.in.bytes=count*4; q.in.address=uintptr_t(ids);
+	assert(issue(q)==B_OK && model.active && model.count==count);
+	const auto context=q.out.context;
+	assert(api.bind(101,bad)==B_BUSY);
+	assert(api.unbind(101,bad.owner,bad.context)==B_OK && model.active);
+	assert(detachVcsOwner(&model,101)==B_BUSY);
+
+	const auto* parts=reinterpret_cast<const renku_vld_part*>(raw.in.address);
+	std::vector<renku_vld_part> copy(parts,parts+raw.in.count);
+	const auto* picture=reinterpret_cast<const uint8_t*>(parts[0].address);
+	std::vector<uint8_t> header(picture,picture+parts[0].bytes);
+	copy[0].address=uintptr_t(header.data());
+	const auto submit=[&](unsigned slot,unsigned sequence) {
+		auto x=raw;
+		x.in.owner=owner; x.in.context=context;
+		x.in.profile=RENKU_AVC_HIGH_IDR;
+		x.in.address=uintptr_t(copy.data());
+		x.in.target=ids[slot]; x.in.sequence=sequence;
+		memcpy(header.data(),&ids[slot],4);
+		model.slot=slot;
+		return issue(x);
+	};
+	const auto request=[&](unsigned slot,unsigned sequence,unsigned op) {
+		renku_vld_control x{};
+		x.in.abi=RENKU_VLD_ABI; x.in.size=sizeof(x);
+		x.in.owner=owner; x.in.context=context;
+		x.in.op=op; x.in.target=ids[slot]; x.in.sequence=sequence;
+		return x;
+	};
+	const auto wait=[&](unsigned slot,unsigned sequence) {
+		auto x=request(slot,sequence,RENKU_VLD_WAIT);
+		x.in.timeout_ns=UINT64_MAX;
+		assert(issue(x)==B_OK && x.out.result==RENKU_VLD_PENDING);
+		x.out={};
+		assert(issue(x)==B_OK && x.out.result==RENKU_VLD_VISIBLE);
+	};
+	std::vector<uint8_t> dst(cpu.size());
+	const auto read=[&](unsigned slot,unsigned sequence) {
+		auto x=request(slot,sequence,RENKU_VLD_READ);
+		x.in.address=uintptr_t(dst.data()); x.in.bytes=dst.size();
+		return issue(x);
+	};
+	// Distinct values mark both planes in the CPU tile fixture. These
+	// test slot lifetime, not a second or third hardware decode.
+	auto second=cpu,third=cpu;
+	second[0]^=1; second.back()^=2;
+	third[0]^=4; third.back()^=8;
+	model.reference=cpu.data();
+	assert(submit(a,1)==B_OK && model.tag.target==ids[a]);
+	const auto first=model.tag;
+	assert(submit(b,2)==B_BUSY && model.tag.equals(first));
+	model.slot=a;
+	wait(a,1);
+	assert(read(a,1)==B_OK && dst==cpu);
+	model.reference=second.data();
+	assert(submit(b,2)==B_OK && model.tag.target==ids[b]);
+	assert(read(b,2)==B_BUSY && read(a,1)==B_OK && dst==cpu);
+	assert(read(b,1)==B_BAD_VALUE);
+	wait(b,2);
+	assert(read(b,2)==B_OK && dst==second);
+	assert(read(a,1)==B_OK && dst==cpu);
+	model.reference=third.data();
+	assert(submit(a,3)==B_OK && model.tag.target==ids[a]);
+	VideoView stale{};
+	assert(api.view(101,first,stale)==B_BAD_VALUE && read(a,1)==B_BAD_VALUE);
+	assert(read(a,3)==B_BUSY && read(b,2)==B_OK && dst==second);
+	wait(a,3);
+	assert(read(a,3)==B_OK && dst==third && read(b,2)==B_OK && dst==second);
+	assert(api.view(101,first,stale)==B_BAD_VALUE);
+	assert(hooks->close(cookie)==B_OK);
+	refuseReturn=true;
+	assert(hooks->free(cookie)==B_BUSY && model.active && moduleRefs==1);
+	refuseReturn=false;
+	assert(hooks->free(cookie)==B_OK && !model.active && !moduleRefs && !opens);
+	printf("PASS native IDR pool %ux%u targets=%u/%u roots=checked A1/B2/A3 TileY=CPU_fixture VCS=NOT_RUN\n",
+		width,height,count,capture.count);
+}
+void testVcs(const renku_vld_control& raw,const std::vector<uint8_t>& cpu,
+	const AvcIdrQueue::Binding& capture)
 {
 	useNative=true;
 	auto& api=gN150VideoEngine;
@@ -172,6 +324,7 @@ void testVcs(const renku_vld_control& raw,const std::vector<uint8_t>& cpu)
 	ModelVcs model;
 	VcsOwner backend{&model,101,ModelVcs::held,ModelVcs::reserve,
 		ModelVcs::publish,ModelVcs::poll,ModelVcs::release};
+	backend.reservePool=ModelVcs::reservePool;
 	assert(attachVcsOwner({})==B_NOT_ALLOWED);
 	assert(attachVcsOwner(backend)==B_OK && attachVcsOwner(backend)==B_BUSY);
 	assert(api.info.ops(B_MODULE_UNINIT)==B_BUSY);
@@ -291,6 +444,7 @@ void testVcs(const renku_vld_control& raw,const std::vector<uint8_t>& cpu)
 		expected=state;
 		puts("PASS IDR client 144x48 Y=6912 UV=3456 reference=FFmpeg_CPU VCS=NOT_RUN");
 	}
+	testPool(raw,cpu,capture,model);
 	assert(detachVcsOwner(&model,101)==B_OK && !api.generation(&service));
 	assert(attachVcsOwner(backend)==B_NOT_ALLOWED);
 	assert(api.info.ops(B_MODULE_UNINIT)==B_OK);

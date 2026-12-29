@@ -62,6 +62,10 @@ Path('metadata.inc').write_text(u[start:u.index('\n};',start)+3]+'\n')
 u=Path(sys.argv[2]).read_text()
 s=u[u.index('#include "metadata.inc"'):u.index('static void packetCases()')]
 s=s.replace('struct AVCodecDecoder {','''struct AVCodecDecoder {
+    enum { B_CODEC_TYPE_INFO=11 };
+    struct Format { unsigned user_data_type=B_CODEC_TYPE_INFO;
+        unsigned char user_data[48]{};
+    } fInputFormat;
     n150_stream::Client fRun002Stream;
     const AVCodec *fCodec=nullptr,*fContextCodec=nullptr;
     status_t _OpenVideoCodec();

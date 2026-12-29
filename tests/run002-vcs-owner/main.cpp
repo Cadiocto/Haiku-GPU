@@ -126,6 +126,10 @@ void integration(NativeVcsBacking& b)
 	ctl=cold();
 	assert(desktop.start(b,ctl)==B_OK && references==1);
 	assert(!desktop.receipt(receipt) && desktop.start(b,ctl)==B_BUSY);
+	// A cold GGTT lease is still single-shot. A pool request must be
+	// rejected before borrowing, so the real probe can still run.
+	const AvcIdrQueue::Binding pool{7ull<<32,(7ull<<32)|1,0,144,48,2,{1,2}};
+	assert(gN150VideoEngine.bind(epoch,pool)==B_NOT_SUPPORTED && b.releasable());
 	MediaSession* session=nullptr;
 	AvcIdrProbe probe;
 	const auto result=probe.run([&](renku_vld_control& q) {

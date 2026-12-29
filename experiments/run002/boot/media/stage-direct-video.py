@@ -13,14 +13,14 @@ def stage(os):
     plugin = os / "src/add-ons/media/plugins/ffmpeg"
     player = os / "src/apps/mediaplayer/media_node_framework/video"
     pinned = {
-        plugin / "AVFormatReader.cpp": "0c0aecbd20e181428a4fc98adf7d53a175cf18cebeb3535a1f2843f08c13e976",
+        plugin / "AVFormatReader.cpp": "6813e31f7b8358d054e240c8b6f35db19f5ac2739fb959ed77e9666683ff9a90",
         os / "src/apps/mediaplayer/supplier/ProxyVideoSupplier.cpp": "818d351a79864bdb21ba3320374df8c3e45616641499fb576cd800099468fc35",
         os / "src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp": "45b816a6e431fc38330bbfff3b5805bf8e5e3f7d042d81953991f0127f656c3d",
         os / "src/apps/mediaplayer/Jamfile": "a7841fe26dd79e7f8977b76f6314841d245bfc5ed8e25e8804ea8d8d41c777ef",
-        plugin / "AVCodecDecoder.cpp": "2965c83823be1ff2357b283b69bcb734cc5a3344c289a2f04fcbbcf650d633ba",
+        plugin / "AVCodecDecoder.cpp": "033a2cd410490b182e4dc59564b95962f09d46332e537f32b02e01feb6c430ad",
         plugin / "Run002StreamClient.h": "6f7937df5dd5e797334df238903d7a00db6c6b5b7930d55886873b3f22c6921d",
         plugin / "Run002TimeWindow.h": "7caf270934a0442e6bc203ab89338222fc7941c12a864041424698d73cb02fe0",
-        plugin / "Run002StreamWire.h": "e7be939610e674efd4282d0add2fd7e4baae9d9255f99793ab0f7e3a9bd0b980",
+        plugin / "Run002StreamWire.h": "cb745c56bffa453e5c893bd82b2242d94f206795a255384d84c1514d5aa76396",
         player / "VideoProducer.cpp": "ec9c8d9b01b5e3c8c36389d434826c1fc0612b255b97795c015f059b8655bf88",
     }
     added = (plugin / "N150DirectProtocol.h", plugin / "N150DirectSlot.h",

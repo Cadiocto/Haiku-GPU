@@ -40,6 +40,47 @@ struct Context {
 	AvcLayout layout;
 	AvcMemory memory;
 	status_t error;
+	unsigned count,selected;
+	struct Slot { uint32_t target; uint64_t visible; } slots[RENKU_VLD_MAX_TARGETS];
+
+	unsigned find(uint32_t target) const
+	{
+		for (unsigned i=0;i<count;++i) if (slots[i].target==target) return i;
+		return count;
+	}
+
+	// All pool offsets are kernel-computed from the checked bind order.
+	// A VM has the same command addresses as a single IDR and contains
+	// no mapping of any other slot, including previously visible pictures.
+	AvcMemory::Lease span(unsigned id,unsigned slot) const
+	{
+		auto a=memory.object[id];
+		if (id==AvcLayout::Output || id==AvcLayout::Tables) {
+			a.bytes=layout.bo[id].bytes;
+			a.cpu+=slot*a.bytes;
+			a.iova+=slot*a.bytes;
+		}
+		return a;
+	}
+	bool validStorage() const
+	{
+		// Check the complete CPU/IOVA intervals for aliases first, before
+		// clearing a single byte or forming an interior pointer.
+		auto storage=layout;
+		storage.bo[AvcLayout::Tables].bytes*=count;
+		storage.bo[AvcLayout::Output].bytes*=count;
+		return memory.valid(storage);
+	}
+	bool initialize() const
+	{
+		for (unsigned slot=0;slot<count;++slot) {
+			auto vm=memory;
+			vm.object[AvcLayout::Tables]=span(AvcLayout::Tables,slot);
+			vm.object[AvcLayout::Output]=span(AvcLayout::Output,slot);
+			if (!vm.initialize(layout)) return false;
+		}
+		return true;
+	}
 } s{};
 
 bool owns(uint64_t epoch,const AvcMemory* image=nullptr)
@@ -81,23 +122,32 @@ status_t bind(uint64_t g,const AvcIdrQueue::Binding& b)
 	Guard lock;
 	if (s.state!=State::Empty) return B_BUSY;
 	if (!owns(g)) return B_NOT_ALLOWED;
-	AvcLayout l{};
+	auto& l=s.layout;
 	if (!b.owner || !b.context || (b.context>>32)!=(b.owner>>32)
-		|| b.count!=1 || !b.targets[0] || b.targets[0]==UINT32_MAX
-		|| b.previous || !l.configure(b.width,b.height)) return B_BAD_VALUE;
+		|| !b.count || b.count>RENKU_VLD_MAX_TARGETS || b.previous
+		|| !l.configure(b.width,b.height) || l.bo[AvcLayout::Tables].bytes>UINT32_MAX/b.count
+		|| l.bo[AvcLayout::Output].bytes>UINT32_MAX/b.count) return B_BAD_VALUE;
+	for (unsigned i=0;i<b.count;++i) {
+		if (!b.targets[i] || b.targets[i]==UINT32_MAX) return B_BAD_VALUE;
+		for (unsigned j=0;j<i;++j) if (b.targets[i]==b.targets[j]) return B_BAD_VALUE;
+	}
+	if (b.count>1 && (sOwner.single || !sOwner.reservePool)) return B_NOT_SUPPORTED;
 	s.state=State::Reserved;
-	s.tag={b.owner,b.context,0,b.targets[0]};
-	s.layout=l;
-	const auto rc=sOwner.reserve(sOwner.cookie,g,s.layout,s.memory);
+	s.tag={b.owner,b.context,0,0};
+	s.count=b.count;
+	for (unsigned i=0;i<s.count;++i) s.slots[i]={b.targets[i],0};
+	const auto rc=s.count==1 ? sOwner.reserve(sOwner.cookie,g,s.layout,s.memory)
+		:sOwner.reservePool(sOwner.cookie,g,s.layout,s.count,s.memory);
 	if (rc!=B_OK) return lose(rc);
-	if (!s.memory.valid(l) || !valid(g) || !s.memory.initialize(l)) return lose(B_BAD_DATA);
+	if (!s.validStorage() || !valid(g) || !s.initialize()) return lose(B_BAD_DATA);
 	return valid(g) ? B_OK:lose(B_NOT_ALLOWED);
 }
 status_t submit(uint64_t g,const AvcIdrQueue::Frame& f,const AvcMfx& state,const uint8_t* nal)
 {
 	Guard lock;
 	if (s.state!=State::Reserved && (sOwner.single || s.state!=State::Visible)) return B_BUSY;
-	if (f.owner!=s.tag.owner || f.context!=s.tag.context || f.target!=s.tag.target
+	const unsigned slot=s.find(f.target);
+	if (f.owner!=s.tag.owner || f.context!=s.tag.context || slot==s.count
 		|| g!=sOwner.epoch) return B_NOT_ALLOWED;
 	if (!nal || !f.sequence || f.sequence!=s.tag.sequence+1 || sSerial==UINT64_MAX)
 		return B_BAD_VALUE;
@@ -112,18 +162,20 @@ status_t submit(uint64_t g,const AvcIdrQueue::Frame& f,const AvcMfx& state,const
 	memset(bits.cpu,0,bits.bytes);
 	memcpy(bits.cpu,nal,f.bytes);
 	memset(stamp.cpu,0,stamp.bytes);
-	// Clear all writable private surfaces before reuse so a truncated
-	// decode cannot return the preceding frame or a previous owner's data.
-	for (unsigned i=AvcLayout::Output;i<AvcLayout::Stamp;++i) {
-		const auto& a=s.memory.object[i];
-		memset(a.cpu,0,a.bytes);
+	// Invalidate just this destination. Clear its padding and all shared
+	// scratch before reuse. No previously completed target is overwritten.
+	s.slots[slot].visible=0;
+	for (unsigned i=0;i<AvcLayout::Count;++i) {
+		const auto a=s.span(i,slot);
+		if (i>=AvcLayout::Output && i<AvcLayout::Stamp) memset(a.cpu,0,a.bytes);
+		if (!sync(a)) return lose(B_BAD_DATA);
 	}
-	for (const auto& a:s.memory.object) if (!sync(a)) return lose(B_BAD_DATA);
 	if (!valid(g)) return lose(B_NOT_ALLOWED);
-	s.tag.sequence=f.sequence;
+	s.selected=slot;
+	s.tag={f.owner,f.context,f.sequence,f.target};
 	s.state=State::Issued;
 	const auto rc=sOwner.publish(sOwner.cookie,g,s.tag,serial,
-		s.memory.object[AvcLayout::Tables].iova,s.layout.bo[AvcLayout::Batch].va,words*4);
+		s.span(AvcLayout::Tables,slot).iova,s.layout.bo[AvcLayout::Batch].va,words*4);
 	if (rc!=B_OK) return lose(rc);
 	return valid(g) ? B_OK:lose(B_NOT_ALLOWED);
 }
@@ -148,8 +200,9 @@ status_t wait(uint64_t g,const VideoTag& tag,uint64_t ns,VideoCompletion& out)
 	}
 	const auto& stamp=s.memory.object[AvcLayout::Stamp];
 	if (!sync(stamp) || *reinterpret_cast<const volatile uint64_t*>(stamp.cpu)!=sSerial
-		|| !sync(s.memory.object[AvcLayout::Output])) return lose(B_BAD_DATA);
+		|| !sync(s.span(AvcLayout::Output,s.selected))) return lose(B_BAD_DATA);
 	if (!valid(g)) return lose(B_NOT_ALLOWED);
+	s.slots[s.selected].visible=tag.sequence;
 	s.state=State::Visible;
 	out.result=RENKU_VLD_VISIBLE;
 	return B_OK;
@@ -157,9 +210,12 @@ status_t wait(uint64_t g,const VideoTag& tag,uint64_t ns,VideoCompletion& out)
 status_t view(uint64_t g,const VideoTag& tag,VideoView& out)
 {
 	Guard lock;
-	if (s.state!=State::Visible || !tag.equals(s.tag) || g!=sOwner.epoch) return B_BAD_VALUE;
+	const unsigned slot=s.find(tag.target);
+	if ((s.state!=State::Visible && s.state!=State::Issued) || g!=sOwner.epoch
+		|| tag.owner!=s.tag.owner || tag.context!=s.tag.context || slot==s.count
+		|| !tag.sequence || s.slots[slot].visible!=tag.sequence) return B_BAD_VALUE;
 	if (!valid(g)) return lose(B_NOT_ALLOWED);
-	const auto& a=s.memory.object[AvcLayout::Output];
+	const auto a=s.span(AvcLayout::Output,slot);
 	out={tag,a.cpu,a.bytes,size_t(s.layout.pitch)*s.layout.uvRows,s.layout.pitch,true};
 	return B_OK;
 }

@@ -272,7 +272,7 @@ void testSession(const renku_vld_control& raw,const AvcIdrQueue::Binding& captur
 		failedPut=false;
 	}
 	assert(submits==7 && returns==7);
-	testVcs(raw,cpu);
+	testVcs(raw,cpu,capture);
 	printf("PASS kernel VLD %ux%u CPU_NV12=%zu MFX=checked contexts=%u rebind=1 lost_ack late retired revoke short_read VCS=NOT_RUN\n",
 		width,height,cpu.size(),returns);
 }

@@ -39,3 +39,8 @@
 -		mediaHeader->start_time	= _ConvertFromStreamTimeBase(presentationTimeStamp);
 +		mediaHeader->start_time = timed ? picture.floorUs
 +			: _ConvertFromStreamTimeBase(presentationTimeStamp);
+@@ -1096,0 +1114,4 @@
++		const char* privateVa = getenv("RENKU_N150_PRIVATE_VA");
++		if (format->type == B_MEDIA_ENCODED_VIDEO && privateVa
++			&& (!strcmp(privateVa, "1") || !strcmp(privateVa, "direct")))
++			n150_stream::rememberFormat(format->user_data, *codecParams);

@@ -70,18 +70,19 @@
 +	bool held=false;
 --- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
 +++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
-@@ -419,2 +419,5 @@
--	if (privateVa && !strcmp(privateVa, "1") && n150_stream::codecBit(fCodec->id))
--		return fContextCodec == fCodec && fRun002Stream.launch(*fCodecContext)
+@@ -419 +419,4 @@
+-	if (privateVa && !strcmp(privateVa, "1") && fContextCodec == fCodec) {
 +	const bool direct = privateVa && !strcmp(privateVa, "direct");
 +	if (direct && fInputFormat.user_data_type == B_CODEC_TYPE_INFO)
 +		n150_direct::restore(fInputFormat.user_data, *fCodecContext);
-+	if (privateVa && (direct || !strcmp(privateVa, "1")) && n150_stream::codecBit(fCodec->id))
-+		return fContextCodec == fCodec && fRun002Stream.launch(*fCodecContext, direct)
-@@ -775 +778 @@
++	if (privateVa && (direct || !strcmp(privateVa, "1")) && fContextCodec == fCodec) {
+@@ -422 +425 @@
+-			return fRun002Stream.launch(*fCodecContext) ? B_OK : B_ERROR;
++			return fRun002Stream.launch(*fCodecContext, direct) ? B_OK : B_ERROR;
+@@ -782 +785 @@
 -	bool decodeNow = fDecodedDataSizeInBytes == 0;
 +	bool decodeNow = fDecodedDataSizeInBytes == 0 && !fRun002Stream.pending();
-@@ -786,0 +790,10 @@
+@@ -793,0 +797,10 @@
 +	if (fRun002Stream.pending()) {
 +		// No pixel buffer crosses the worker socket. A non-player reader
 +		// has no synchronous claim and must never get a fake RGB frame.
@@ -92,7 +93,7 @@
 +		*outFrameCount = 1;
 +		return B_OK;
 +	}
-@@ -1655,0 +1669,10 @@
+@@ -1662,0 +1676,10 @@
 +	if (fRun002Stream.pending()) {
 +		if ((fOutputWidth && fOutputWidth != fRawDecodedPicture->width)
 +			|| (fOutputHeight && fOutputHeight != fRawDecodedPicture->height))
@@ -162,8 +163,7 @@
 +++ b/src/add-ons/media/plugins/ffmpeg/AVFormatReader.cpp
 @@ -31,0 +32 @@
 +#include "N150DirectProtocol.h"
-@@ -1113,0 +1115,4 @@
-+		const char* privateVa = getenv("RENKU_N150_PRIVATE_VA");
+@@ -1117,0 +1119,3 @@
 +		if (format->type == B_MEDIA_ENCODED_VIDEO && privateVa
 +			&& !strcmp(privateVa, "direct") && n150_stream::codecBit(codecParams->codec_id))
 +			n150_direct::remember(format->user_data, *codecParams);

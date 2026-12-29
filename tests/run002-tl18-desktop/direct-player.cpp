@@ -14,6 +14,7 @@ extern "C" void negotiate(bool);
 extern "C" int64_t frame(void*);
 extern "C" void close_stream();
 extern "C" void check_v1();
+extern "C" void checkSoftware(const char*,const char*);
 
 enum { B_OK, B_TIMED_OUT, B_LAST_BUFFER_ERROR, B_ERROR };
 static int64_t system_time() { return 2000000; }
@@ -105,6 +106,10 @@ static void setup(int profile,bool ten,int count)
 int main(int argc,char** argv)
 {
 	assert(argc==4);
+	if (!strcmp(argv[1],"--cpu")) {
+		checkSoftware(argv[2],argv[3]);
+		return 0;
+	}
 	bool ten=atoi(argv[3])==10;
 	int profile=!strcmp(argv[2],"h264") ? VAProfileH264High :
 		!strcmp(argv[2],"hevc") ? (ten ? VAProfileHEVCMain10 : VAProfileHEVCMain) :

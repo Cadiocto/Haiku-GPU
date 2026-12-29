@@ -40,6 +40,14 @@ struct VcsOwner {
 	// A cold VD0 lease must preserve the first batch and its PPGTT
 	// receipt until the queue has retired and released the context.
 	bool single=false;
+	// Optional for a reusable queue only. Reserve the entire binding
+	// before publication. Tables and Output are arrays of count disjoint
+	// spans of the given layout, all other objects are shared. held() and
+	// retireAndDrop() cover the complete allocation, including unused slots.
+	// Opt-in requires publish() to load the selected private PPGTT root
+	// with fresh translations after the preceding job has retired. The
+	// parent VT-d domain must remain immutable and exclusive throughout.
+	status_t (*reservePool)(void*,uint64_t,const AvcLayout&,unsigned,AvcMemory&)=nullptr;
 };
 status_t attachVcsOwner(const VcsOwner&);
 status_t detachVcsOwner(void*,uint64_t);

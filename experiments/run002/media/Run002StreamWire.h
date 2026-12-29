@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <errno.h>
+#include <string.h>
 #include <poll.h>
 #include <time.h>
 #include <unistd.h>
@@ -62,6 +63,58 @@ inline unsigned codecBit(AVCodecID id)
 inline bool sizeOk(unsigned w,unsigned h)
 {
 	return w>=16 && h>=16 && w<=4096 && h<=4096 && !(w%2 || h%2);
+}
+// Local Media Kit metadata only. The reader has the stream profile
+// before AVCodecDecoder opens a context, which may have no profile or
+// sw_pix_fmt until after the first packet. Keep the four-byte codec tag
+// and direct color metadata in the first 32 bytes intact.
+struct FormatHint {
+	uint32_t signature,codec;
+	int32_t profile,pixel;
+};
+static_assert(sizeof(FormatHint)==16);
+constexpr uint32_t formatVersion=0x18414601;
+template<size_t N>
+inline void rememberFormat(unsigned char (&data)[N],const AVCodecParameters& p)
+{
+	static_assert(N>=32+sizeof(FormatHint));
+	const FormatHint format{formatVersion,uint32_t(p.codec_id),p.profile,p.format};
+	memcpy(data+32,&format,sizeof(format));
+}
+
+// This is only a negative preflight. Unknown parameters stay on the
+// requested route and must still pass the worker's actual VA probe.
+inline bool candidate(AVCodecID codec,int profile,int pixel)
+{
+	const bool unknown=profile==AV_PROFILE_UNKNOWN;
+	const bool eight=pixel==AV_PIX_FMT_NONE || pixel==AV_PIX_FMT_YUV420P;
+	const bool ten=pixel==AV_PIX_FMT_NONE || pixel==AV_PIX_FMT_YUV420P10LE;
+	switch (codec) {
+		case AV_CODEC_ID_H264:
+			return eight && (unknown || profile==AV_PROFILE_H264_CONSTRAINED_BASELINE
+				|| profile==AV_PROFILE_H264_MAIN || profile==AV_PROFILE_H264_HIGH);
+		case AV_CODEC_ID_HEVC:
+			return (eight && (unknown || profile==AV_PROFILE_HEVC_MAIN))
+				|| (ten && (unknown || profile==AV_PROFILE_HEVC_MAIN_10));
+		case AV_CODEC_ID_VP9:
+			return (eight && (unknown || profile==AV_PROFILE_VP9_0))
+				|| (ten && (unknown || profile==AV_PROFILE_VP9_2));
+		case AV_CODEC_ID_AV1:
+			return (eight || ten) && (unknown || profile==AV_PROFILE_AV1_MAIN);
+		default: return false;
+	}
+}
+template<size_t N>
+inline bool candidate(const AVCodecContext& context,bool tagged,const unsigned char (&data)[N])
+{
+	static_assert(N>=32+sizeof(FormatHint));
+	if (!sizeOk(context.width,context.height)
+		|| !candidate(context.codec_id,context.profile,context.pix_fmt)) return false;
+	if (!tagged) return true;
+	FormatHint format{};
+	memcpy(&format,data+32,sizeof(format));
+	return format.signature!=formatVersion || format.codec!=uint32_t(context.codec_id)
+		|| candidate(context.codec_id,format.profile,format.pixel);
 }
 inline int64_t millis()
 {

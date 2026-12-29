@@ -16,14 +16,21 @@
 @@ -326,0 +331,2 @@
 +	if (!fRun002Stream.stop())
 +		return B_ERROR;
-@@ -409,0 +416,6 @@
-+	// Explicit private hardware playback. The other process owns all
-+	// private FFmpeg objects, including the VA device and reference pool.
+@@ -409,0 +416,13 @@
++	// Choose software for a known unsupported format before any worker
++	// can consume a packet. Never retry a failed or ambiguous VA job.
 +	const char* privateVa = getenv("RENKU_N150_PRIVATE_VA");
-+	if (privateVa && !strcmp(privateVa, "1") && n150_stream::codecBit(fCodec->id))
-+		return fContextCodec == fCodec && fRun002Stream.launch(*fCodecContext)
-+			? B_OK : B_ERROR;
-@@ -1408 +1420,7 @@
++	if (privateVa && !strcmp(privateVa, "1") && fContextCodec == fCodec) {
++		if (n150_stream::candidate(*fCodecContext,
++			fInputFormat.user_data_type == B_CODEC_TYPE_INFO, fInputFormat.user_data))
++			return fRun002Stream.launch(*fCodecContext) ? B_OK : B_ERROR;
++		if (avcodec_open2(fCodecContext, fCodec, NULL) < 0)
++			return B_ERROR;
++		fprintf(stderr, "N150_MEDIAKIT source=cpu reason=unsupported-format codec=%s\n",
++			fCodec->name);
++		return B_OK;
++	}
+@@ -1408 +1427,7 @@
 -		[&] { return avcodec_receive_frame(fCodecContext,fRawDecodedPicture); },
 +		[&] {
 +#ifdef RENKU_N150_STREAM_CLIENT
@@ -32,7 +39,7 @@
 +#endif
 +			return avcodec_receive_frame(fCodecContext,fRawDecodedPicture);
 +		},
-@@ -1414 +1432,7 @@
+@@ -1414 +1439,7 @@
 -		[&](bool end) { return fRun002VideoPump.SendPacket(fCodecContext,end ? NULL : fTempPacket); },
 +		[&](bool end) {
 +#ifdef RENKU_N150_STREAM_CLIENT

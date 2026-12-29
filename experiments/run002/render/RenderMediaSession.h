@@ -152,7 +152,11 @@ private:
 		// A diagnostic IDR is bounded independently of the VA wire maximum.
 		if (x.profile!=RENKU_AVC_HIGH_IDR || !x.bytes || x.bytes>1024*1024)
 			return B_BAD_VALUE;
-		if (target.sequence && !target.visible) return B_BUSY;
+		// The qualification queue has one in-flight job across all targets.
+		// Reject backpressure before staging, advancing the sequence or
+		// invalidating a different target's last completed picture.
+		for (unsigned i=0;i<binding.count;++i)
+			if (targets[i].sequence && !targets[i].visible) return B_BUSY;
 		auto* nal=static_cast<uint8_t*>(malloc(x.bytes));
 		if (!nal) return B_NO_MEMORY;
 		auto* queue=new(std::nothrow) AvcIdrQueue(binding,nal,x.bytes);
