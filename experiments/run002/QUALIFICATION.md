@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Контрольное окно BView и частный загрузчик EGL
+
+Хостовый эталон 1740800 RGB-пикселей, BGR FNV64 971b60326d5a6d41. 18 ошибок чтения, 2 профиля, нет повторов после начала рисования. EGL, 16 функций и 64 цикла отказа, включая дубликат fd=0. В гостевой оболочке на хосте программно 32 кадра, проверено 35840 пикселей. Физических измерений нет.
+
+[№127](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265585/job/162362891360) 4a9e8299, попытка 1, FAILURE. Артефакт 18128869404, SHA-256 c98bfc4f7ddcf1344369f380947b0041a43cc346cad6c20f2fff940d27db4f21 проверена. Шаги 6/7/10 прошли. HAIKU_CXX_HEADERS=PASS, stdlib.h найден. Шаг 8 остановился на iris_fence.c, include/drm-uapi/sync_file.h:18, отсутствует sys/ioccom.h. На шаге 9 NATIVE_DESKTOP_COMPONENTS=PASS, затем rm получил Permission denied при очистке generated.x86_64. Проверены IRIS.sha256, desktop-elf.sha256 и DIRECT.sha256. Live пропущен.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Отдельный клиент EGL в desktop service v6 и разбор №127
 
 Оба режима N150_TEST_IRIS=1 и empty, N150_TEST_ENGINES=1, tests/run002-tl18/check.sh, ASan/UBSan, код 0. На модели шесть отдельных открытий, резерв для рабочего стола, проверка отзыва, чужого процесса и освобождения VFS. Тест ABI v6 при первом прогоне обнаружил устаревшие константы и заголовок VLD. После исправления 16 тестов стека, live-inputs.py и run002-vcs-owner прошли. Полный исходный контроль offline-host.sh all также завершён с кодом 0.

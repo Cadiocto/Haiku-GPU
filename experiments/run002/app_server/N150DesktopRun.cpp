@@ -18,7 +18,7 @@
 namespace {
 using namespace n150_run;
 using Mode=n150_render::FrameSampler::Mode;
-constexpr unsigned limit=4096;
+constexpr unsigned limit=4096,checkSteps=16;
 std::atomic<int> exitCode{1};
 
 BRect rect(Area r)
@@ -58,9 +58,9 @@ Mode timing(BScreen& screen)
 
 class RunView final : public BView {
 public:
-	RunView(BRect bounds,Scene dimensions,Mode mode,bool software,unsigned frames):
+	RunView(BRect bounds,Scene dimensions,Mode mode,bool software,unsigned frames,bool check):
 		BView(bounds,"N150 desktop",B_FOLLOW_NONE,B_WILL_DRAW|B_PULSE_NEEDED),
-		scene(dimensions),original(mode),cpu(software),count(frames),
+		scene(dimensions),original(mode),cpu(software),count(frames),checkView(check),
 		reference(bounds,B_RGB32),capture(bounds,B_RGB32),server(findServer())
 	{
 		SetViewColor(B_TRANSPARENT_COLOR);
@@ -84,7 +84,14 @@ public:
 		if (done) return;
 		if (interrupted) return stop("exposure");
 		if (++pulses<=12) return;
-		if (!drawn) return stop("no initial draw");
+		if (!drawn) {
+			if (pulses>=180) stop("no initial draw");
+			return;
+		}
+		if (checkView) {
+			if (count!=checkSteps || samples>checkSteps) return stop("check sequence");
+			return checkStep();
+		}
 		if (next==count) {
 			if (++settle<5) return;
 			return audit();
@@ -96,7 +103,9 @@ public:
 		if (scene.w!=1920) {
 			// Stay on the left half, leaving room for video and 3D windows.
 			const int pos=next%320;
-			Window()->MoveTo(0,50+3*(pos<=160 ? pos:320-pos));
+			const unsigned y=50+3*(pos<=160 ? pos:320-pos);
+			Window()->MoveTo(0,y);
+			if (Window()->Frame()!=rect({0,y,scene.w,scene.h})) return stop("move rejected");
 			++moves;
 		}
 		if (cpu) {
@@ -105,7 +114,14 @@ public:
 				const BRect dst=rect(op.dst[i]);
 				DrawBitmapAsync(&reference,dst,dst);
 			}
-		} else if (op.kind==Step::Copy) {
+		} else if (!drawStep(op)) return stop("bad batch");
+		Sync();
+		stamp.end=system_time();
+		if (++next==count) after={cpuTime(B_CURRENT_TEAM),cpuTime(server)};
+	}
+private:
+	bool drawStep(const Step& op) {
+		if (op.kind==Step::Copy) {
 			const auto& d=op.dst[0];
 			CopyBits(rect({op.x,op.y,d.w,d.h}),rect(d));
 		} else {
@@ -114,15 +130,73 @@ public:
 			else {
 				BRegion region;
 				for (unsigned i=0;i<op.count;++i) region.Include(rect(op.dst[i]));
-				if (region.CountRects()!=int(op.count)) return stop("bad batch");
+				if (region.CountRects()!=int(op.count)) return false;
 				FillRegion(&region);
 			}
 		}
-		Sync();
-		stamp.end=system_time();
-		if (++next==count) after={cpuTime(B_CURRENT_TEAM),cpuTime(server)};
+		return true;
 	}
-private:
+	// BScreen::ReadBitmap is a separate ServerApp request. AS_SYNC on
+	// ServerWindow must have completed before this call. On RenkuOS,
+	// AS_READ_BITMAP flushes the compositor and reads logical pixels.
+	bool read(BScreen& screen,BRect area,uint64_t& bad) {
+		if (!screen.IsValid() || area.IntegerWidth()+1!=int(scene.w)
+			|| area.IntegerHeight()+1!=int(scene.h) || !screen.Frame().Contains(area))
+			return false;
+		auto* const pixels=static_cast<uint32_t*>(capture.Bits());
+		// Invert every expected pixel before each import. A stale tail
+		// could otherwise match unchanged pixels from an earlier step.
+		for (unsigned i=0;i<scene.w*scene.h;++i) pixels[i]=~words()[i];
+		const auto beforeRead=system_time();
+		if (screen.ReadBitmap(&capture,false,&area)!=B_OK) return false;
+		if (checkView) readTimes[samples]=system_time()-beforeRead;
+		bad=scene.mismatches(words(),pixels);
+		return true;
+	}
+	void checkStep() {
+		// Seed + 16 operations. Hold the image unchanged until app_server
+		// has acknowledged it and the resulting pixels have been read.
+		if (samples) {
+			const auto op=scene.step(next);
+			stamps[next].start=system_time();
+			if (!drawStep(op)) return stop("bad batch");
+			Sync();
+			stamps[next].end=system_time();
+			scene.cpu(words(),op);
+			++next;
+		} else Sync();
+		BScreen screen(Window());
+		const auto area=Window()->Frame();
+		const auto output=screen.Frame();
+		if (samples && (area!=firstArea || output!=firstScreen)) return stop("window or screen changed");
+		firstArea=area;
+		firstScreen=output;
+		uint64_t bad=0;
+		if (!read(screen,area,bad)) return stop("readback");
+		if (bad) return stop("pixel mismatch");
+		const auto* pixels=static_cast<const uint32_t*>(capture.Bits());
+		for (unsigned i=0;i<scene.w*scene.h;++i) {
+			for (unsigned shift=0;shift<24;shift+=8) {
+				digest^=(pixels[i]>>shift)&255;
+				digest*=UINT64_C(1099511628211);
+			}
+		}
+		++samples;
+		if (next!=count) return;
+		printf("TL18_VIEW_CHECK w=%u h=%u commands=%u samples=%u rgb_pixels=%u "
+			"bad_rgb=0 bgr_fnv64=%016llx scanout=UNMEASURED\n",
+			scene.w,scene.h,next,samples,samples*scene.w*scene.h,(unsigned long long)digest);
+		printf("TL18_VIEW_TIMES screen=%ux%u sync_us=",unsigned(output.IntegerWidth()+1),
+			unsigned(output.IntegerHeight()+1));
+		for (unsigned i=0;i<next;++i)
+			printf("%s%lld",i ? "/":"",(long long)(stamps[i].end-stamps[i].start));
+		printf(" read_us=");
+		for (unsigned i=0;i<samples;++i)
+			printf("%s%lld",i ? "/":"",(long long)readTimes[i]);
+		printf("\n");
+		exitCode=0;
+		stop(nullptr);
+	}
 	uint32_t* words() { return static_cast<uint32_t*>(reference.Bits()); }
 	void stop(const char* reason) {
 		if (reason) fprintf(stderr,"TL18_ABORT %s frame=%u\n",reason,next);
@@ -131,14 +205,10 @@ private:
 	}
 	void audit() {
 		BScreen screen(Window());
-		auto area=Window()->Frame();
-		if (!original.same(timing(screen)) || area.IntegerWidth()+1!=int(scene.w)
-			|| area.IntegerHeight()+1!=int(scene.h) || !screen.Frame().Contains(area))
-			return stop("output changed");
-		// App_server logical RGB readback only. No captured pixels are saved.
-		if (screen.ReadBitmap(&capture,false,&area)!=B_OK) return stop("readback");
+		if (!original.same(timing(screen))) return stop("output changed");
 		if (!cpu) for (unsigned i=0;i<count;++i) scene.cpu(words(),scene.step(i));
-		const auto bad=scene.mismatches(words(),static_cast<uint32_t*>(capture.Bits()));
+		uint64_t bad=0;
+		if (!read(screen,Window()->Frame(),bad)) return stop("readback");
 		report(scene,cpu,count,original.interval(),stamps,before,after,bad,moves);
 		exitCode=bad ? 1:0;
 		stop(bad ? "pixel mismatch":nullptr);
@@ -147,6 +217,11 @@ private:
 	Mode original;
 	bool cpu;
 	unsigned count;
+	bool checkView;
+	unsigned samples=0;
+	uint64_t digest=UINT64_C(14695981039346656037);
+	BRect firstArea,firstScreen;
+	int64_t readTimes[checkSteps+1]{};
 	BBitmap reference,capture;
 	team_id server;
 	Sample stamps[limit]{};
@@ -217,28 +292,43 @@ int main(int argc,char** argv)
 {
 	if (argc==2 && !strcmp(argv[1],"--qualify-vcs")) return manual(N150_FRAME_VCS_IDR);
 	if (argc==2 && !strcmp(argv[1],"--qualify-rcs")) return manual(N150_FRAME_RCS_DRAW);
-	if (argc!=4 || (strcmp(argv[1],"--cpu") && strcmp(argv[1],"--server"))
-		|| (strcmp(argv[2],"full") && strcmp(argv[2],"window"))) {
-		fprintf(stderr,"usage: n150_desktop_run --cpu|--server full|window 480..4096 (multiple of 8)\n       n150_desktop_run --qualify-vcs|--qualify-rcs\n");
+	const bool check=argc==2 && !strcmp(argv[1],"--check-view");
+	if (!check && (argc!=4 || (strcmp(argv[1],"--cpu") && strcmp(argv[1],"--server"))
+		|| (strcmp(argv[2],"full") && strcmp(argv[2],"window")))) {
+		fprintf(stderr,"usage: n150_desktop_run --cpu|--server full|window 480..4096 (multiple of 8)\n       n150_desktop_run --check-view|--qualify-vcs|--qualify-rcs\n");
 		return 2;
 	}
 	char* end=nullptr;
-	const unsigned long count=strtoul(argv[3],&end,10);
-	if (*end || count<480 || count>limit || count%8) return 2;
-	BApplication app("application/x-vnd.RenkuOS-N150DesktopRun");
-	if (app.InitCheck()!=B_OK) return 1;
+	const unsigned long count=check ? checkSteps:strtoul(argv[3],&end,10);
+	if (!check && (*end || count<480 || count>limit || count%8)) return 2;
+	// Only the pre-draw readiness checks may ask the QEMU harness to retry.
+	if (check && findServer()<0) return 75;
+	// The one-argument constructor can exit before InitCheck on failure.
+	int32 init=B_OK;
+	BApplication app("application/x-vnd.RenkuOS-N150DesktopRun",&init);
+	if (init!=B_OK || app.InitCheck()!=B_OK) return check ? 75:1;
 	BScreen screen;
-	const auto mode=timing(screen);
-	if (mode.interval()<1000 || mode.interval()>100000) return 1;
-	const Scene scene(!strcmp(argv[2],"window"));
+	const auto mode=check ? Mode{}:timing(screen);
+	Scene scene(!check && !strcmp(argv[2],"window"));
+	unsigned x=0,y=0;
+	if (check) {
+		// Works on std VGA too. No mode setting, role or hardware probe.
+		if (!screen.IsValid()) return 75;
+		const auto frame=screen.Frame();
+		if (!frame.Contains(BRect(0,0,639,479))) return 75;
+		scene.w=400;
+		scene.h=256;
+		x=(frame.IntegerWidth()+1-scene.w)/2;
+		y=(frame.IntegerHeight()+1-scene.h)/2;
+	} else if (mode.interval()<1000 || mode.interval()>100000) return 1;
 	const BRect bounds=rect({0,0,scene.w,scene.h});
-	auto* window=new(std::nothrow) BWindow(bounds,"N150 Desktop Run",B_NO_BORDER_WINDOW_LOOK,
+	auto* window=new(std::nothrow) BWindow(rect({x,y,scene.w,scene.h}),"N150 Desktop Run",B_NO_BORDER_WINDOW_LOOK,
 		B_NORMAL_WINDOW_FEEL,B_NOT_RESIZABLE|B_NOT_ZOOMABLE|B_CLOSE_ON_ESCAPE|B_QUIT_ON_WINDOW_CLOSE);
 	if (!window) return 1;
-	auto* view=new(std::nothrow) RunView(bounds,scene,mode,!strcmp(argv[1],"--cpu"),count);
+	auto* view=new(std::nothrow) RunView(bounds,scene,mode,!strcmp(argv[1],"--cpu"),count,check);
 	if (!view || !view->init()) { delete view; window->Quit(); return 1; }
 	window->AddChild(view);
-	window->SetPulseRate(mode.interval());
+	window->SetPulseRate(check ? 16667:mode.interval());
 	window->Show();
 	app.Run();
 	return exitCode.load();

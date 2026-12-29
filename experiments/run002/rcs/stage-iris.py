@@ -133,6 +133,41 @@ def i915(source):
 #endif''')
 
 
+def iris_screen_init(path):
+    source = checked(path, '709e473071ccc81c1175a201523d24cd74d4f14e')
+    # Until the first driconf assignment, only the manager, its two BOs
+    # and the duplicate winsys descriptor may be live. The normal destructor
+    # also touches compiler, queue and transfer state that does not exist yet.
+    start = '   screen->bufmgr = iris_bufmgr_get_for_fd(fd, bo_reuse);'
+    end = '   screen->driconf.dual_color_blend_by_location ='
+    block = source[source.index(start):source.index(end)]
+    if block.count('return NULL;') != 5:
+        raise ValueError('unexpected Iris screen initialization exits')
+    duplicate = '   screen->winsys_fd = os_dupfd_cloexec(fd);'
+    guarded = '   screen->winsys_fd = -1;\n' + once(block, duplicate, duplicate + '''
+   if (screen->winsys_fd < 0)
+      return NULL;''')
+    guarded = guarded.replace('return NULL;', 'return renku_iris_init_failed(screen);')
+    source = once(source, block, '#ifdef __HAIKU__\n' + guarded + '#else\n' + block + '#endif\n')
+    create = 'struct pipe_screen *\niris_screen_create('
+    return once(source, create, '''#ifdef __HAIKU__
+static struct pipe_screen *
+renku_iris_init_failed(struct iris_screen *screen)
+{
+   iris_bo_unreference(screen->breakpoint_bo);
+   iris_bo_unreference(screen->workaround_bo);
+   if (screen->winsys_fd >= 0)
+      close(screen->winsys_fd);
+   if (screen->bufmgr)
+      iris_bufmgr_unref(screen->bufmgr);
+   ralloc_free(screen);
+   return NULL;
+}
+#endif
+
+''' + create)
+
+
 def screen(source):
     start = '/* GPUs whose Linux DRM driver is ported as a Haiku add-on:'
     end = '// #pragma mark EGLSurface'
@@ -173,10 +208,16 @@ haiku_drm_screen_create(bool *drm_present, bool *iris)
 
 
 def stage(root, *, egl_fixture=False):
+    init = None
     if not egl_fixture:
         device = root / 'src/intel/dev/intel_device_info.c'
         manager = root / 'src/gallium/drivers/iris/iris_bufmgr.c'
         backend = manager.parent / 'i915/iris_kmd_backend.c'
+        initializer = manager.parent / 'iris_screen.c'
+        # Full Meson builds require the pinned file. Older test kits contain
+        # only a partial source tree with no top-level meson.build.
+        if (root / 'meson.build').exists() or initializer.exists() or initializer.is_symlink():
+            init = iris_screen_init(initializer)
         submit = i915(checked(backend, '47c1c060d278609548342e80834a594730c299aa'))
         pci = device_info(checked(device, '379d9f6baa8936a6fd248eba38e0757c582b147d'))
         cache = buffer_manager(checked(manager, 'a4983ebd0f7635809600f474a544d3dbc61c52dd'))
@@ -256,6 +297,8 @@ renku_iris_rcs_receipt_v1(void *data, uint32_t size)
         device.write_text(pci)
         manager.write_text(cache)
         backend.write_text(submit)
+        if init is not None:
+            initializer.write_text(init)
 
 
 if __name__ == '__main__':

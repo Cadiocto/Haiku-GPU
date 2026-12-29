@@ -65,7 +65,7 @@ struct BScreen { static void ReadBitmap(); };
 struct BView { static void CopyBits(); static void FillRegion(); };
 const char* names[] = {"/boot/system/bin/n150_desktop_run","n150.tl18.vcs","n150.tl18.rcs",
     "/boot/system/servers/app_server", "--qualify-vcs", "--qualify-rcs", "TL18_QUAL op=",
-    "TL18_RUN route=", "TL18_DONE app_cpu_us="};
+    "--check-view", "TL18_VIEW_CHECK w=", "TL18_VIEW_TIMES screen=", "TL18_RUN route=", "TL18_DONE app_cpu_us="};
 void client() {
     _get_next_image_info(); fs_stat_dev(); read_port_etc(); write_port_etc();
     BScreen::ReadBitmap(); BView::CopyBits(); BView::FillRegion();

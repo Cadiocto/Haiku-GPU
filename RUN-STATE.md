@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Контрольное окно BView и частный загрузчик EGL
+
+После исправления №127 требуется проверить загрузчик, --software и BView на реальном госте. Инструкции PACING-RU.md и LIFECYCLE.md. Продолжается работа с резервированием пула VCS.
+
+[№127](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265585/job/162362891360) 4a9e8299, попытка 1, FAILURE. Артефакт 18128869404, SHA-256 c98bfc4f7ddcf1344369f380947b0041a43cc346cad6c20f2fff940d27db4f21 проверена. Шаги 6/7/10 прошли. HAIKU_CXX_HEADERS=PASS, stdlib.h найден. Шаг 8 остановился на iris_fence.c, include/drm-uapi/sync_file.h:18, отсутствует sys/ioccom.h. На шаге 9 NATIVE_DESKTOP_COMPONENTS=PASS, затем rm получил Permission denied при очистке generated.x86_64. Проверены IRIS.sha256, desktop-elf.sha256 и DIRECT.sha256. Live пропущен.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Отдельный клиент EGL в desktop service v6 и разбор №127
 
 Исправить заголовок SYNC_IOC_MERGE для Haiku в Mesa и владельца временного каталога в build-desktop.sh. Затем объединить текущую проверку BView, исправления загрузки EGL и VCS и запустить один профиль [desktop session].

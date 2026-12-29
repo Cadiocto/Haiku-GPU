@@ -14,6 +14,14 @@ MESA = '236dab66a36e8976c4774f49ebf828bec17f6df1'
 LIBDRM = '9f0c5d5f31e45fe6e41f219dee4e6b399b8877f6'
 EGL, DRM = 'libEGL_n150.so.1', 'libdrm.so.2'
 LIBS = (EGL, DRM)
+# loadEgl() resolves every core client entry point before eglInitialize().
+# Video-only entry points are outside the offscreen client's dispatch.
+CLIENT_EGL = {
+    'eglBindAPI', 'eglChooseConfig', 'eglCreateContext', 'eglCreatePbufferSurface',
+    'eglDestroyContext', 'eglDestroySurface', 'eglGetCurrentContext', 'eglGetCurrentDisplay',
+    'eglGetError', 'eglGetPlatformDisplay', 'eglGetProcAddress', 'eglInitialize',
+    'eglMakeCurrent', 'eglQueryString', 'eglReleaseThread', 'eglTerminate',
+}
 # intel_ioctl dispatches directly through ioctl. These are libdrm entry
 # points actually used by egl_haiku and the Haiku Iris i915 winsys.
 DRM_IMPORTS = {'drmGetVersion', 'drmFreeVersion', 'drmHaikuMmap', 'drmHaikuMunmap'}
@@ -46,8 +54,7 @@ def verify_elf(data, leaf, temp, va):
     if leaf == EGL:
         required |= {DRM, 'libbe.so'}
         allowed |= required
-        exports = {'eglGetProcAddress', 'eglGetPlatformDisplay', 'eglInitialize',
-                   'eglCreateContext', 'eglMakeCurrent', 'eglReleaseThread'}
+        exports = CLIENT_EGL
         for symbol in (b'eglRenkuIrisCurrentDeviceV1', b'eglRenkuIrisRcsReceiptV1'):
             va.require(symbol+b'\0' in data, 'missing private EGL query')
         imports = {s.partition('@')[0] for s in image.imports}
@@ -91,9 +98,9 @@ def collect(components, candidate, clients, va):
                 obj = archive.getmember(path)
                 va.require(obj.isfile() and obj.size, 'archive contents '+path)
     client = clients[va.BASE+probes.IRIS]
-    va.require(b'--verify-loader\0' in client and all(
+    va.require(all(flag+b'\0' in client for flag in (b'--verify-loader', b'--software')) and all(
         ('/boot/system/'+va.BASE+name+'\0').encode() in client for name in LIBS),
-        'native client without isolated loader check')
+        'native client without loader or software check')
     with tempfile.TemporaryDirectory() as work:
         for lib in LIBS:
             elf = verify_elf(fields[lib], lib, Path(work)/'target', va)
@@ -107,7 +114,7 @@ def collect(components, candidate, clients, va):
 
 def routes(tree, owners, va):
     client = va.BASE + probes.IRIS
-    va.require({'dlopen', 'dlsym', 'dladdr', 'dlclose'} <=
+    va.require({'dlopen', 'dlsym', 'dladdr', 'dlclose', 'setenv'} <=
                {s.partition('@')[0] for s in tree.images[client].imports}, 'missing loader check')
     for lib in LIBS:
         path = va.BASE + lib

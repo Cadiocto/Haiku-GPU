@@ -388,3 +388,33 @@ number of objects or common context between the two batches. It checks
 metadata only. Command decoding, indirect shader resources, actual
 device execution, cache visibility and the client's readback and receipts
 need separate verification. The host trace fixture never submits a job.
+
+## Haiku EGL and the RCS hardware boundary
+
+In the desktop profile the disposable foreign-VGA boot runs two client
+processes. The loader probe checks both private file identities, all 16
+EGL entry points and the two private queries without a current context.
+The software probe sets both driver-selection variables before loading
+EGL. The [Haiku frontend](https://github.com/airos-works/mesa/blob/236dab66a36e8976c4774f49ebf828bec17f6df1/src/egl/drivers/haiku/egl_haiku.cpp)
+accepts a surfaceless display, a pbuffer and shared desktop core contexts.
+The [softpipe screen](https://github.com/airos-works/mesa/blob/236dab66a36e8976c4774f49ebf828bec17f6df1/src/gallium/drivers/softpipe/sp_screen.c)
+reports vendor `Mesa` and renderer `softpipe`. The client checks GL 3.3
+or newer on both contexts and requires both private queries to reject
+hardware access. The Linux driver label `swrast` is irrelevant to Haiku.
+The compute test separately needs a GL 4.3 or newer core context.
+
+The hardware path currently stops at [the render service table](../kernel/NativeRenderService.cpp).
+Its [rcs field](../kernel/NativeRenderService.h) defaults to null.
+[NativeRcsFile::control](../kernel/NativeRcsFile.h) then refuses device
+identification and [NativeFrameArena](../kernel/NativeFrameArena.cpp)
+skips the Iris pool. A restricted draw cannot satisfy the Iris screen's
+context isolation requirement. Early screen rejection in the private
+build drops the acquired BOs, duplicate descriptor and manager reference
+so a later open starts cleanly.
+
+A hardware run requires a registered provider with measured topology
+and timestamps, isolated context state, validated execution, retirement
+and visible writeback. The draw and compute probes must then pass on the
+physical 46D4 with fresh per-open completion counters. The host loader
+fixture uses Linux software GL with private query stubs. It establishes
+the client and report contract only.

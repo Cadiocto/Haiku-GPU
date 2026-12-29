@@ -69,27 +69,52 @@ const char* softwareRenderer()
 #endif
 }
 
+// Confirm the actual desktop GL context before compiling its shaders.
+// The two draw contexts and the compute context have different minima.
+bool coreContext(bool dispatch)
+{
+	const auto get=reinterpret_cast<decltype(&::glGetIntegerv)>(eglGetProcAddress("glGetIntegerv"));
+	failureStage=dispatch?"gl-context-43":"gl-context-33";
+	if (!get) return false;
+	GLint major=0,minor=0,profile=0;
+	get(GL_MAJOR_VERSION,&major);
+	get(GL_MINOR_VERSION,&minor);
+	get(GL_CONTEXT_PROFILE_MASK,&profile);
+	const int required=dispatch?4:3;
+	return glGetError()==GL_NO_ERROR && profile==GL_CONTEXT_CORE_PROFILE_BIT
+		&& (major>required || (major==required && minor>=3));
+}
+
 bool adapter(bool software)
 {
+#ifdef __HAIKU__
+	if (software) {
+		// The Haiku frontend has no MESA_query_driver. Check both private
+		// entry points again with a current context in this process.
+		using Query=uint32_t (*)();
+		using ReadReceipt=uint32_t (*)(void*,uint32_t);
+		const auto device=reinterpret_cast<Query>(eglGetProcAddress("eglRenkuIrisCurrentDeviceV1"));
+		const auto query=reinterpret_cast<ReadReceipt>(eglGetProcAddress("eglRenkuIrisRcsReceiptV1"));
+		const auto* name=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+		const auto* vendor=reinterpret_cast<const char*>(glGetString(GL_VENDOR));
+		RcsReceipt receipt{};
+		failureStage="softpipe-unavailable";
+		return device && !device() && query && !query(&receipt,sizeof(receipt))
+			&& name && !std::strcmp(name,softwareRenderer()) && vendor && !std::strcmp(vendor,"Mesa");
+	}
+#endif
 	const char *driver,*renderer;
 	const auto id=currentAdapter(driver,renderer);
+#ifndef __HAIKU__
 	if (software) {
-#ifdef __HAIKU__
-		// Private Haiku EGL is built with softpipe and without MESA_query_driver.
-		using Query=uint32_t (*)();
-		const auto device=reinterpret_cast<Query>(eglGetProcAddress("eglRenkuIrisCurrentDeviceV1"));
-		const auto* name=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
-		failureStage="softpipe-unavailable";
-		return device && !device() && name && !std::strcmp(name,softwareRenderer());
-#else
 		if (!std::strcmp(softwareRenderer(),"softpipe")) {
 			failureStage="softpipe-unavailable";
 			return driver && !std::strcmp(driver,"swrast") && renderer && !std::strcmp(renderer,"softpipe");
 		}
 		failureStage="llvmpipe-unavailable";
 		return id==Adapter::Software;
-#endif
 	}
+#endif
 	const char* name=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
 	if (id==Adapter::Software || (name && (std::strstr(name,"llvmpipe")
 		|| std::strstr(name,"softpipe") || std::strstr(name,"swrast")))) {
@@ -247,7 +272,7 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 		return false;
 	}
 	use(dispatch?writer:reader);
-	if (!loadGl() || !adapter(software)) { close(); return false; }
+	if (!loadGl() || !coreContext(dispatch) || !adapter(software)) { close(); return false; }
 	using ReadReceipt=uint32_t (*)(void*,uint32_t);
 	ReadReceipt query=nullptr;
 	RcsReceipt receipt{};
@@ -280,7 +305,7 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 	glBindBuffer(GL_PIXEL_PACK_BUFFER,pbo);
 	glBufferData(GL_PIXEL_PACK_BUFFER,40*36*4,nullptr,GL_STREAM_READ);
 	use(writer);
-	check(adapter(software),"writer GPU");
+	check(coreContext(false) && adapter(software),"writer GPU");
 	Exchange exchange;
 	int width=32,height=32;
 	check(exchange.create(reader,width,height),"shared texture");

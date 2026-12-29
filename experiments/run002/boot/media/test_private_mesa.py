@@ -3,6 +3,7 @@
 """Host regressions for opt-in native Mesa staging. No execution of target ELF."""
 import io
 import os
+import re
 from pathlib import Path
 import subprocess as sp
 import sys
@@ -81,18 +82,19 @@ def fixtures(work):
         void drmHaikuMmap(void) {}
         void drmHaikuMunmap(void) {}
     ''', [va.ROOT])
-    egl = compile_library(work, mesa.EGL, '''
+    header = (va.BOOT.parent/'rcs/IrisClientApi.h').read_text()
+    dispatch = header.split('#define N150_EGL_CALLS(X)', 1)[1].split('N150_VIDEO_EGL(X)', 1)[0]
+    exports = set(re.findall(r'X\((egl\w+)\)', dispatch))
+    assert exports == mesa.CLIENT_EGL
+    entry_points = ''.join('void '+name+'(void) {}\n'
+                           for name in sorted(exports-{'eglGetProcAddress'}))
+    egl = compile_library(work, mesa.EGL, entry_points + '''
         extern void drmGetVersion(void), drmFreeVersion(void);
         extern void drmHaikuMmap(void), drmHaikuMunmap(void);
         void eglGetProcAddress(void) {
             drmGetVersion(); drmFreeVersion();
             drmHaikuMmap(); drmHaikuMunmap();
         }
-        void eglGetPlatformDisplay(void) {}
-        void eglInitialize(void) {}
-        void eglCreateContext(void) {}
-        void eglMakeCurrent(void) {}
-        void eglReleaseThread(void) {}
         char *query[] = {"eglRenkuIrisCurrentDeviceV1", "eglRenkuIrisRcsReceiptV1"};
     ''', [va.ROOT, 'libbe.so', mesa.DRM])
     sdk = ['0'*64+'  /work/'+name for name in ('haiku_devel.hpkg', 'libroot.so',
@@ -130,7 +132,7 @@ def fixtures(work):
     root = work/'selected'
     download.extract(data, va.sha(data), root, True, True)
     assert not (root/'native-mesa/lib/unrequested').exists()
-    clients = {va.BASE+va.probes.IRIS: b'--verify-loader\0'+b''.join(
+    clients = {va.BASE+va.probes.IRIS: b'--verify-loader\0--software\0'+b''.join(
         (guest.BASE+lib+'\0').encode() for lib in mesa.LIBS)}
     exercise(root, TAG, clients, work)
     for file in mesa.FILES[1:]:
@@ -153,7 +155,9 @@ def exercise(root, tag, clients, work):
     tree = va.closure.Tree()
     owners = {}
     app = va.BASE + va.probes.IRIS
-    tree.images[app] = va.closure.Image(imports={'dlopen', 'dlsym', 'dladdr', 'dlclose'})
+    for option in (b'--verify-loader', b'--software'):
+        reject(mesa.collect, root, tag, {app: clients[app].replace(option, b'!')}, va)
+    tree.images[app] = va.closure.Image(imports={'dlopen', 'dlsym', 'dladdr', 'dlclose', 'setenv'})
     for name in mesa.LIBS:
         path = va.BASE+name
         data = payload[path]
@@ -162,7 +166,7 @@ def exercise(root, tag, clients, work):
         tree.files[path] = 0o755
         for bad in (data[:18]+b'xx'+data[20:], data.replace(b'libroot.so', b'libfake.so')):
             reject(mesa.verify_elf, bad, name, work/'bad', va)
-        for symbol in mesa.DRM_IMPORTS | ({'drmIoctl'} if name == mesa.DRM else set()):
+        for symbol in mesa.DRM_IMPORTS | ({'drmIoctl'} if name == mesa.DRM else mesa.CLIENT_EGL):
             original = symbol.encode()
             bad = data.replace(original, b'X'+original[1:])
             assert bad != data
@@ -170,6 +174,9 @@ def exercise(root, tag, clients, work):
     for link, dest in va.aliases(payload).items():
         tree.links['/boot/system/'+link] = dest
     mesa.routes(tree, owners, va)
+    tree.images[app].imports.remove('setenv')
+    reject(mesa.routes, tree, owners, va)
+    tree.images[app].imports.add('setenv')
     tree.links[guest.BASE+'lib/'+mesa.DRM] = '../'+mesa.EGL
     reject(mesa.routes, tree, owners, va)
 

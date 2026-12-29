@@ -42,6 +42,7 @@ def verify_elf(path, member):
         for symbol in ('BView::CopyBits(', 'BView::FillRegion(', 'BScreen::ReadBitmap('):
             require(any(name.startswith(symbol) for name in imports), 'missing ' + symbol)
         for marker in (b'/boot/system/servers/app_server', b'--qualify-vcs', b'--qualify-rcs',
+                       b'--check-view', b'TL18_VIEW_CHECK w=', b'TL18_VIEW_TIMES screen=',
                        b'TL18_QUAL op=', b'TL18_RUN route=', b'TL18_DONE app_cpu_us='):
             require(marker in data, 'missing desktop command ' + marker.decode())
         require(b'/dev/' not in data and not any(re.fullmatch(

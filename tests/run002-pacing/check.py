@@ -63,6 +63,17 @@ def desktop(tmp):
         path.write_text(data)
     obj = cli('desktop', *paths)
     assert obj['scanout'] == 'UNMEASURED' and obj['sync_delta_us']['p95'] == 100
+    # Exercise the documented paired check before the longer timed run.
+    sample = runpy.run_path(str(TOOL.with_name('view-report.py')))['RGB']
+    checks = [tmp/'rc2.check', tmp/'candidate.check']
+    for path, cost in zip(checks, ('25', '42')):
+        path.write_text(sample+'\nTL18_VIEW_TIMES screen=1920x1200 sync_us='+'/'.join([cost]*16)
+                        +' read_us='+'/'.join(['100']*17)+'\n')
+    pair = cli('desktop', *paths, '--checks', *checks)
+    assert pair['pixel_check']['sync_delta_us']['p95'] == 17
+    checks[1].write_text(checks[1].read_text().replace('1920x1200', '640x480'))
+    rejected = subprocess.run([sys.executable, '-B', TOOL, 'desktop', *paths, '--checks', *checks], capture_output=True)
+    assert rejected.returncode == 2 and b'unmatched check screen' in rejected.stderr
     front = obj['candidate_front']
     assert front['totals']['accepted'] == 240 and front['totals']['pixels'] == 240*556
     assert front['front_buffer_updates_hz'] == 59.9988 and len(front['windows']) == 3

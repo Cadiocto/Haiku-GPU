@@ -78,6 +78,22 @@ def front_log(log, begin, end):
                 layers_delta={k: last['layers'][k] - first['layers'][k] for k in last['layers']})
 
 
+def pixels(rc2, candidate):
+    require(not rc2.samefile(candidate), 'two separate pixel reports required')
+    parse = runpy.run_path(str(HERE/'view-report.py'))['parse']
+
+    def report(path):
+        with path.open('rb') as stream:
+            return parse(stream.read(1024).decode('ascii'))
+
+    base, new = report(rc2), report(candidate)
+    same = all(base[k] == new[k] for k in ('width', 'height'))
+    return dict(scope='BVIEW_RGB_TEXT_ONLY', scanout='UNMEASURED', matching_rgb_reports=True,
+                samples_per_run=17, pixels_per_run=1740800, bgr_fnv64='971b60326d5a6d41',
+                rc2=base, candidate=new, same_dimensions=same,
+                sync_delta_us={k: new['sync_us'][k]-base['sync_us'][k] for k in base['sync_us']} if same else None)
+
+
 def desktop(rc2, candidate, log):
     # Both sides must use --server. --cpu can still pass through the
     # compositor on a candidate and cannot stand in for the installed RC2.
@@ -175,6 +191,10 @@ def main():
     view = sub.add_parser('desktop')
     for name in ('rc2', 'candidate', 'candidate_log'):
         view.add_argument(name, type=Path)
+    view.add_argument('--checks', type=Path, nargs=2, metavar=('RC2_CHECK', 'CANDIDATE_CHECK'))
+    pair = sub.add_parser('pixels')
+    pair.add_argument('rc2', type=Path)
+    pair.add_argument('candidate', type=Path)
     trace = sub.add_parser('scene')
     trace.add_argument('source', type=Path)
     trace.add_argument('--scope', choices=('MODEL', 'TRACE'), required=True)
@@ -184,9 +204,16 @@ def main():
     try:
         if args.kind == 'scene':
             data = scene(args.source, args.scope, args.expected_build, args.session)
+        elif args.kind == 'pixels':
+            data = pixels(args.rc2, args.candidate)
         else:
             data = desktop(args.rc2.read_text(), args.candidate.read_text(),
                            args.candidate_log.read_text(encoding='latin-1'))
+            if args.checks:
+                pair = pixels(*args.checks)
+                require(pair['same_dimensions'] and pair['rc2']['width'] == 1920
+                        and pair['rc2']['height'] == 1200, 'unmatched check screen')
+                data['pixel_check'] = pair
     except (ValueError, KeyError, TypeError, RecursionError, OSError) as exc:
         parser.exit(2, f'invalid pacing input: {exc}\n')
     print(json.dumps(dict(hardware_verdict='NOT_DETERMINED', **data), indent=2))

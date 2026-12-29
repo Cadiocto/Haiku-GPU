@@ -7,6 +7,7 @@ import mmap
 import os
 from pathlib import Path
 import re
+import runpy
 import stat
 import struct
 import subprocess
@@ -39,7 +40,14 @@ CHECKS = ((probes.SURFACE, (), 0, SURFACE), (probes.AREA, (), 0, AREA),
           (va.LINK, (), 0, LINK), (probes.IRIS, ('--require-iris',), 77, IRIS))
 
 
-def checks(native_mesa):
+VIEW = ('n150_desktop_run', ('--check-view',), 0,
+        ('TL18_VIEW_CHECK w=400 h=256 commands=16 samples=17 rgb_pixels=1740800 '
+         'bad_rgb=0 bgr_fnv64=971b60326d5a6d41 scanout=UNMEASURED',))
+
+
+def checks(native_mesa, desktop=False):
+    if desktop:
+        return checks(native_mesa) + (VIEW,)
     if not native_mesa:
         return CHECKS
     linked = ('N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN',)
@@ -56,12 +64,24 @@ def build_tag(candidate):
     return 'build=' + candidate
 
 
-def block(candidate, native_mesa=False):
+def block(candidate, native_mesa=False, desktop=False):
     # The original capture is asynchronous. Wait for its atomic publication,
     # never start a second capture. The VM also has an independent host timeout.
     tag = build_tag(candidate)
     commands = '\n'.join('\trun_check ' + ' '.join((name,) + args)
-                         for name, args, _, _ in checks(native_mesa))
+                         for name, args, _, _ in checks(native_mesa, desktop))
+    # The desktop client is in the system package, outside the private
+    # media directory. Only its explicit pre-draw "not ready" exit (75)
+    # can be retried. All attempts share the same child timeout budget.
+    select = retry = ''
+    if desktop:
+        select = 'if [ "$name" = n150_desktop_run ]; then program=/boot/system/bin/n150_desktop_run; fi'
+        retry = r'''if [ "$name" = n150_desktop_run ] && [ "$rc" = 75 ] \
+				&& [ "$tries" -lt 12 ] && [ "$ticks" -lt 60 ]; then
+				/bin/sleep 1 || exit 1
+				ticks=$((ticks+1))
+				continue
+			fi'''
     text = r"""
 # TL17 disposable QEMU checks only
 (
@@ -103,20 +123,28 @@ def block(candidate, native_mesa=False):
 		name=$1
 		shift
 		printf 'probe=%s\n' "$name" || exit 1
-		"$checks$name" "$@" </dev/null &
-		child=$!
+		program="$checks$name"
+		@SELECT@
 		ticks=0
-		while kill -0 "$child" 2>/dev/null; do
-			if [ "$ticks" -ge 60 ]; then
-				printf 'timeout=%s\n' "$name"
-				kill -KILL "$child" 2>/dev/null
-				break
-			fi
-			/bin/sleep 1 || exit 1
-			ticks=$((ticks+1))
+		tries=0
+		while :; do
+			tries=$((tries+1))
+			"$program" "$@" </dev/null &
+			child=$!
+			while kill -0 "$child" 2>/dev/null; do
+				if [ "$ticks" -ge 60 ]; then
+					printf 'timeout=%s\n' "$name"
+					kill -KILL "$child" 2>/dev/null
+					break
+				fi
+				/bin/sleep 1 || exit 1
+				ticks=$((ticks+1))
+			done
+			rc=0
+			wait "$child" || rc=$?
+			@RETRY@
+			break
 		done
-		rc=0
-		wait "$child" || rc=$?
 		printf 'end=%s rc=%s\n' "$name" "$rc" || exit 1
 		/bin/sync
 	}
@@ -126,14 +154,23 @@ def block(candidate, native_mesa=False):
 ) &
 """
     return (text.replace('@TAG@', tag).replace('@PRIMARY@', PRIMARY).replace('@REPORT@', REPORT)
+            .replace('@SELECT@', select).replace('@RETRY@', retry)
             .replace('@BASE@', BASE).replace('@COMMANDS@', commands).encode('ascii'))
 
 
-def validate(data, candidate, native_mesa=False):
+def validate(data, candidate, native_mesa=False, desktop=False):
     require(0 < len(data) <= 16384, 'bad probe report length')
     lines = data.decode('ascii').split('\n')
+    if desktop:
+        # Keep the canonical line and require exactly one associated timing
+        # vector. The remaining records retain their original strict order.
+        index = lines.index(VIEW[3][0])
+        require(index + 1 < len(lines), 'missing BView timing')
+        parse = runpy.run_path(str(Path(__file__).resolve().parents[2]/'app_server/view-report.py'))['parse']
+        parse(lines[index]+'\n'+lines[index+1]+'\n')
+        del lines[index+1]
     expected = [(build_tag(candidate),)]
-    for name, _, rc, output in checks(native_mesa):
+    for name, _, rc, output in checks(native_mesa, desktop):
         expected.append(('probe=' + name,))
         for line in output:
             choices = (line,)
@@ -175,8 +212,8 @@ def image(path):
             yield BFS(raw)
 
 
-def prepare(path, shell, candidate, native_mesa=False):
-    extra = block(candidate, native_mesa)
+def prepare(path, shell, candidate, native_mesa=False, desktop=False):
+    extra = block(candidate, native_mesa, desktop)
     with image(path) as bfs:
         _, current = va.closure.inspect_bfs(bfs)
         pristine(current)
@@ -204,8 +241,8 @@ def prepare(path, shell, candidate, native_mesa=False):
     print('QEMU_PROBES_STAGED=1 SCRIPT_SHA256='+sha(expected))
 
 
-def verify(path, candidate, native_mesa=False):
-    extra = block(candidate, native_mesa)
+def verify(path, candidate, native_mesa=False, desktop=False):
+    extra = block(candidate, native_mesa, desktop)
     with image(path) as bfs:
         data = bytes(bfs.stream(lookup(bfs, 'home/Desktop/'+REPORT)))
         with (path.parent/REPORT).open('xb') as out:
@@ -213,8 +250,8 @@ def verify(path, candidate, native_mesa=False):
         script = bytes(bfs.stream(lookup(bfs, BOOT)))
         require(script.endswith(extra), 'missing or stale guest probe hook')
         pristine(script[:-len(extra)])
-    validate(data, candidate, native_mesa)
-    print('QEMU_PROBES=PASS', build_tag(candidate), 'rc='+','.join(str(row[2]) for row in checks(native_mesa)),
+    validate(data, candidate, native_mesa, desktop)
+    print('QEMU_PROBES=PASS', build_tag(candidate), 'rc='+','.join(str(row[2]) for row in checks(native_mesa, desktop)),
           'GPU=NOT_RUN REPORT_SHA256='+sha(data))
 
 
@@ -225,7 +262,9 @@ if __name__ == '__main__':
     parser.add_argument('bfs_shell', type=Path)
     parser.add_argument('candidate')
     args = parser.parse_args()
+    profile = os.environ.get('TL18_PROFILE', '0')
+    require(profile in ('0', '1'), 'bad TL18_PROFILE')
     if args.action == 'prepare':
-        prepare(args.disk, args.bfs_shell, args.candidate, mesa.enabled())
+        prepare(args.disk, args.bfs_shell, args.candidate, mesa.enabled(), profile == '1')
     else:
-        verify(args.disk, args.candidate, mesa.enabled())
+        verify(args.disk, args.candidate, mesa.enabled(), profile == '1')

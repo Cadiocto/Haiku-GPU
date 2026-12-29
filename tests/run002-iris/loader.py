@@ -4,6 +4,7 @@
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess as sp
 import sys
 
@@ -74,11 +75,15 @@ check(False, other, root)
 check(False, other, root)
 print('PASS native loader control, 2 substituted DSOs, 3 private ABI refusals, HOST_FIXTURE=1 GPU=NOT_RUN')
 
-# Exercise the exact __HAIKU__ client branch and guest output with the
-# host's real software GL. The shim supplies only the private device query.
-# Keep the fixture drm out of the software dispatch's search directory.
+# Exercise both private guest commands in order, against the same pair
+# of images. Keep the fixture drm out of the host software GL search path.
+sys.path.insert(0, str(src.parent/'boot/media'))
+import guest_probes as guest
+
 cpu = root/'cpu'
 cpu.mkdir()
+host_drm = sp.check_output([os.environ.get('CC', 'cc'), '-print-file-name='+drm], text=True)
+(cpu/drm).symlink_to(Path(host_drm.strip()).resolve(strict=True))
 shared(egl, '''
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -86,20 +91,79 @@ shared(egl, '''
 #include <stdlib.h>
 #include <string.h>
 static uint32_t device(void) { return getenv("WRONG_DEVICE") ? 0x808646d4u : 0; }
+static uint32_t receipt(void *p, uint32_t n) { return getenv("FAKE_RECEIPT") != NULL; }
+static const unsigned char *(*real_string)(unsigned);
+static const unsigned char *get_string(unsigned pname) {
+    if (pname == 0x1f00 && getenv("BAD_VENDOR")) return (const unsigned char *)"Intel";
+    if (pname == 0x1f01 && getenv("BAD_RENDERER")) return (const unsigned char *)"swrast";
+    return real_string(pname);
+}
+static void (*real_get)(unsigned, int *);
+static void get(unsigned pname, int *out) {
+    real_get(pname, out);
+    if (pname == 0x821b && getenv("BAD_VERSION")) *out = 2;  /* GL_MAJOR_VERSION */
+    if (pname == 0x821c && getenv("GL42")) *out = 2;  /* GL_MINOR_VERSION */
+    if (pname == 0x9126 && getenv("BAD_PROFILE")) *out = 2;  /* COMPATIBILITY */
+}
 void *eglGetProcAddress(const char *name) {
     if (!strcmp(name, "eglRenkuIrisCurrentDeviceV1")) return device;
+    if (!strcmp(name, "eglRenkuIrisRcsReceiptV1")) return getenv("NO_PROC") ? NULL : receipt;
     void *(*next)(const char *) = dlsym(RTLD_NEXT, "eglGetProcAddress");
+    if (next && !strcmp(name, "glGetString")) {
+        real_string = next(name);
+        return real_string ? get_string : NULL;
+    }
+    if (next && !strcmp(name, "glGetIntegerv")) {
+        real_get = next(name);
+        return real_get ? get : NULL;
+    }
     return next ? next(name) : NULL;
 }
-''', '-Wl,--no-as-needed', '-l:libEGL.so.1', '-ldl')
+''', '-Wl,--no-as-needed', '-l:libEGL.so.1', '-l:'+drm, '-ldl')
 (root/egl).rename(cpu/egl)
-for bad in (False, True):
-    env = {**os.environ, 'LD_LIBRARY_PATH': str(cpu), 'MESA_SHADER_CACHE_DISABLE': 'true'}
-    if bad:
-        env['WRONG_DEVICE'] = '1'
-    result = sp.run([client, '--software'], cwd=cpu, env=env, text=True, capture_output=True)
-    expected = ('UNSUPPORTED stage=softpipe-unavailable\n' if bad else
-                'PASS adapter=softpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 '
-                'resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN\n')
-    assert (result.returncode, result.stdout, result.stderr) == (77 if bad else 0, expected, ''), result
-print('PASS Haiku client software mode, foreign device refusal, HOST_FIXTURE=1 GPU=NOT_RUN')
+
+
+def exercise(args, code, output, **flags):
+    # The guest client must override a conflicting renderer before opening EGL.
+    env = {**os.environ, 'LD_LIBRARY_PATH': str(cpu), 'MESA_SHADER_CACHE_DISABLE': 'true',
+           'GALLIUM_DRIVER': 'llvmpipe', 'LIBGL_ALWAYS_SOFTWARE': '1', **flags}
+    result = sp.run([client, *args], cwd=cpu, env=env, text=True, capture_output=True)
+    assert (result.returncode, result.stdout, result.stderr) == (
+        code, '\n'.join(output)+'\n', ''), (flags, result)
+
+
+iris = [row for row in guest.checks(True) if row[0] == guest.probes.IRIS]
+assert [args for _, args, _, _ in iris] == [('--verify-loader',), ('--software',)]
+for _, args, code, output in iris:
+    exercise(args, code, output)
+for flag in ('WRONG_DEVICE', 'FAKE_RECEIPT', 'NO_PROC', 'BAD_VENDOR', 'BAD_RENDERER'):
+    exercise(('--software',), 77, ('UNSUPPORTED stage=softpipe-unavailable',), **{flag: '1'})
+for flag in ('BAD_VERSION', 'BAD_PROFILE'):
+    exercise(('--software',), 77, ('UNSUPPORTED stage=gl-context-33',), **{flag: '1'})
+exercise(('--require-iris',), 77, ('UNSUPPORTED stage=software-renderer',), GALLIUM_DRIVER='softpipe')
+exercise(('--compute-iris',), 77, ('UNSUPPORTED stage=gl-context-43',), GL42='1')
+print('PASS guest loader and softpipe output, 9 refusals, HOST_FIXTURE=1 GPU=NOT_RUN')
+
+# The CI client fetches the complete set of sources in mesa.git. The older
+# recovery kit has only Khronos headers and the EGL frontend.
+if os.environ.get('KHRONOS_HEADERS'):
+    checkout = Path(os.environ['KHRONOS_HEADERS']).parent
+    screen = 'src/gallium/drivers/iris/iris_screen.c'
+    if (checkout/screen).is_file():
+        mesa = root/'mesa'
+        for line in (src/'mesa.git').read_text().splitlines():
+            _, path = line.split()
+            if path.startswith('src/'):
+                (mesa/path).parent.mkdir(exist_ok=True, parents=True)
+                shutil.copyfile(checkout/path, mesa/path)
+        (mesa/'meson.build').touch()
+        sp.run([sys.executable, '-B', src/'stage-iris.py', mesa], check=True)
+        staged = (mesa/screen).read_text()
+        a = staged.index('static struct pipe_screen *\nrenku_iris_init_failed(')
+        (root/'screen-cleanup.inc').write_text(staged[a:staged.index('\n#endif', a)])
+        a = staged.index('   screen->winsys_fd = -1;', a)
+        (root/'screen-open.inc').write_text(staged[a:staged.index('\n#else', a)])
+        sp.run([os.environ.get('CC', 'cc'), '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+                '-fsanitize=undefined', '-fno-sanitize-recover=all', '-I'+str(root),
+                Path(__file__).with_name('screen-init.c'), '-o', root/'screen-init'], check=True)
+        sp.run([root/'screen-init'], check=True)

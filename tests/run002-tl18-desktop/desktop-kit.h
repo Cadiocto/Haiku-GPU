@@ -105,7 +105,7 @@ struct BWindow {
 	void Quit() { delete view; delete this; current=nullptr; }
 };
 struct BApplication {
-	explicit BApplication(const char*) {}
+	explicit BApplication(const char*,int32* status=nullptr) { if (status) *status=B_OK; }
 	int InitCheck() const { return B_OK; }
 	void Run() {
 		for (int i=1;i<=5000 && !current->done;++i) {
