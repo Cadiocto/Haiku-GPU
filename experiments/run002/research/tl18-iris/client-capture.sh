@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Sourced at the end of capture.sh. All raw objects stay in the temporary sandbox.
+# Sourced at the end of capture.sh. Only the pinned control program is exported by capture.sh.
 test ! -e /dev/dri && test ! -L /dev/dri || exit 77
 src="$here/../../rcs"
 python3 -B "$here/client-source.py" client-source.cpp | tee "$out/client-source.txt"

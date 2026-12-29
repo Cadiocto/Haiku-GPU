@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Передача №13 и контрольная программа Iris
+
+[№136](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52558325881), cf885fd6. Components и offline-bcs0 прошли, bcs0-live пропущен, образ опубликован offline-bcs0. STATIC_HPKG, EFI_ESP, Direct loaders, 9 гостевых проверок и две загрузки OVMF прошли. BView 17 выборок, 1740800 пикселей, bad_rgb=0, scanout не измерен. Программный тест. В отчёте SHA-256 ISO 7029853ed88787d82c7a974cca61f3db067cf5170549b3afa63c81c21d2c5699. Новые правки в №136 не входят.
+
+[База f17b99a6](https://github.com/Cadiocto/Haiku-GPU/commit/f17b99a6f16d4179f730e1f1d6276e7be7051d80)
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · передача интеграции и проверка замечаний VIDEO
 
 Linux host. Без обеих authority чужая команда на модели получает B_NOT_ALLOWED при open без появления нового файла. С модельным поставщиком FFmpeg 6.1.5, AVC I/P и HEVC Main/Main10 1080p доходят до заданного отказа GGTT. Для VP9/AV1 подтверждены модельные 8/10-битные серии по шесть кадров 640×384 с CPU TileY, VCS=NOT_RUN. По исходникам NativeTileQueue::admitted() закрыт на Haiku, нужен нативный путь через владельца, LIMITS/BIND и чтение сохранённых опорных поверхностей. Модельный отказ и физический запуск различать.

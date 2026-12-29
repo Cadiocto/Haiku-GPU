@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Передача №13 и контрольная программа Iris
+
+Linux x86_64, git HEAD f17b99a6, дерево d174a8f0813b2658e6d1ec65c4360284b43bdd1a. RESCUE-13.zip SHA-256 10871cf64a347fc17babfb33cdce4b89a8c4f82f20657015db6a1c4ae38cbf37. sha256sum -c SHA256SUMS (19/19), git apply --check --whitespace=error для трёх патчей, test-check-video.py (8/8), owner/test-owner.py (163 CLI), bash -n для обоих capture, sha256sum -c SHA256SUMS и control-reference.py OUT --metadata на CPU №17, всё rc=0. В research/tl18-iris изменены capture.sh, client-capture.sh, добавлен control-reference.py. Сценарий экспортирует только совпавший целиком с известной суммой контрольный шейдер. Сумма входит через отдельный .txt в штатный манифест. Workflow и разрешения не менялись.
+
+[База f17b99a6](https://github.com/Cadiocto/Haiku-GPU/commit/f17b99a6f16d4179f730e1f1d6276e7be7051d80)
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · передача интеграции и проверка замечаний VIDEO
 
 Тимлид сверил локальное дерево 11 с GitHub (629734e72c3766aabf5a9ed32f4692f00ce2f13a), сохранил черновики отдельно в RESCUE-13.zip, добавил тест точного статуса open. В Linux host обе конфигурации N150_TEST_LIVE_PORTS=1 N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh --desktop (также с N150_TEST_MEDIA=1) до и после qualification.patch дали rc=0. check-media-ffmpeg.sh сначала rc=1 из-за dav1d.pc, после локального подключения libdav1d.so.7 rc=0. Проверки run002-tile-program, run002-iris/check-file.sh и owner/test-owner.py дали rc=0. Команды и логи внутри. Все 19 файлов сверены по SHA-256, три патча прошли git apply --check --whitespace=error. Архив SHA-256 `10871cf64a347fc17babfb33cdce4b89a8c4f82f20657015db6a1c4ae38cbf37`. Драйвер и workflows не изменялись.
