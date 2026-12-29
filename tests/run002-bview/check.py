@@ -136,6 +136,7 @@ def extract(mesa, good, attempts):
         assert lines[0].endswith('sync_us=500/800/800 read_us=0/0/0 scanout=UNMEASURED GPU=NOT_RUN')
         assert lines[1].startswith('QEMU_PROBES=PASS build='+TAG)
         assert lines[1].endswith('REPORT_SHA256='+guest.sha(good))
+        assert ('DIRECT_LOADERS=PASS VCS=NOT_RUN ' in lines[1]) == mesa
         for bad in (good.replace(f'view_attempts={attempts} '.encode(), b'view_attempts=13 '),
                     good.replace(b'n150_desktop_run rc=0', b'n150_desktop_run rc=1')):
             saved.unlink()
@@ -176,9 +177,10 @@ def hook():
     tally = root/'attempts'
     # Stand-ins for the other probes. Run the actual host-built BView
     # workload on the last step, through the generated shell.
-    for name in {row[0] for row in guest.checks(True) + guest.checks(False)}:
+    simulated = guest.checks(True) + guest.checks(False) + guest.DIRECT
+    for name in {row[0] for row in simulated}:
         body = ['#!/bin/sh', 'case "$*" in']
-        for target, args, code, output in guest.checks(True) + guest.checks(False):
+        for target, args, code, output in simulated:
             if name != target:
                 continue
             body.extend([shlex.quote(' '.join(args))+')',
@@ -208,8 +210,14 @@ exec ../view "$@"
         tally.unlink(missing_ok=True)
         text = guest.block(TAG, mesa, True).decode()
         assert text.index('capture=complete') < text.index('run_check n150_desktop_run --check-view')
+        for name, args, _, _ in guest.DIRECT:
+            command = 'run_check '+name+' '+args[0]
+            assert text.count(command) == int(mesa)
+            if mesa:
+                assert text.index('run_check n150_desktop_run --check-view') < text.index(command)
         assert '--qualify' not in text and 'probes=complete' not in text
         text = (text.replace('/boot/home/Desktop', str(root)).replace(guest.BASE, str(root)+'/')
+                .replace(guest.PLAYER, str(root/'N150Player'))
                 .replace('/boot/system/bin/n150_desktop_run', str(exe))
                 .replace('/bin/sleep 1', '/bin/sleep 0.02').replace('/bin/sync', ':'))
         subprocess.run(['/bin/sh'], cwd=root, env=dict(os.environ, VGA='1', **env),
@@ -232,6 +240,16 @@ exec ../view "$@"
             line = next(s for s in good.splitlines() if s.startswith(b'view_attempts='))
             rejects(guest.validate, good.replace(line, counts), TAG, mesa, True)
         if mesa:
+            for name, args, _, output in guest.DIRECT:
+                row = (output[0]+'\n').encode()
+                result = ('end='+name+' rc=0').encode()
+                assert good.count(row) == good.count(result) == 1
+                for bad in (good.replace(row, b''), good.replace(row, row+row),
+                            good.replace(row, row.replace(b'private', b'stock', 1)),
+                            good.replace(row, row.replace(b'GPU=NOT_RUN', b'GPU=PASS')),
+                            good.replace(result, result[:-1]+b'1')):
+                    rejects(guest.validate, bad, TAG, True, True)
+            print('PASS two Direct loaders after BView, ten missing, duplicate, provider, GPU and exit mutations refused')
             diagnostic = guest.NO_REGISTRAR.encode() + b'\n'
             retry = b'view_retry=1 rc=75\n'
             again = b'view_retry=2 rc=75\n'
@@ -247,6 +265,15 @@ exec ../view "$@"
         rejects(guest.validate, good, TAG, mesa, False)
         for before, after in ((b'971b', b'971a'), (b'UNMEASURED', b'PASS'), (b'rgb_pixels=1740800', b'rgb_pixels=1')):
             rejects(guest.validate, good.replace(before, after), TAG, mesa, True)
+    launch(True, FLIP='1', FAIL_AT='3')
+    assert b'probe=N150Player' not in report.read_bytes()
+    assert b'probe=n150-va-direct' not in report.read_bytes()
+    rejects(guest.validate, report.read_bytes(), TAG, True, True)
+    (root/'N150Player').write_text('#!/bin/sh\nexit 75\n')
+    launch(True)
+    assert report.read_bytes().count(b'end=N150Player rc=75') == 1
+    assert b'probe=n150-va-direct' not in report.read_bytes()
+    rejects(guest.validate, report.read_bytes(), TAG, True, True)
     launch(False, FLIP='1', FAIL_AT='3')
     assert tally.read_text() == 'x\n' and 'pixel mismatch' in report.read_text()
     rejects(guest.validate, report.read_bytes(), TAG, False, True)

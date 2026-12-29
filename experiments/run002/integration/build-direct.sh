@@ -161,7 +161,7 @@ BUILD
 verify_sources
 check_baseline
 (cd "$base" && sha256sum --quiet -c "$out/baseline.sha256")
-python3 -B "$here/verify-direct.py" "$out" "$base" | tee "$out/verify-direct.txt"
+python3 -B "$here/verify-direct.py" "$out" "$base" --require-loaders | tee "$out/verify-direct.txt"
 # The package contains only the player, add-on, app-local Media Kit, window
 # child and licensing. Never stage this package in the system or boot tree.
 python3 -B "$here/direct_payload.py" "$out" "$base" --stage "$scratch/package"

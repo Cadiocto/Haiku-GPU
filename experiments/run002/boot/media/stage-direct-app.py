@@ -14,7 +14,11 @@ PIN = {
     KIT+"PluginManager.cpp": "a2e82e01ee4c897dde07ef76ac424f62442c140768babdafc65ce2ff606d6a4c",
     KIT+"Jamfile": "04d6fb6d2c45451414a8d4b5f572745e8c2754de58253c27d8ae570aac501f20",
 }
-START = r'''	// Require the app-local Media Kit before enabling the private add-on.
+START = r'''	if (argc >= 2 && argv != NULL && argv[1] != NULL
+		&& strcmp(argv[1], "--verify-private-loader") == 0)
+		return argc == 2 ? n150CheckPlayer() : 2;
+
+	// Require the app-local Media Kit before enabling the private add-on.
 	typedef const char* (*DirectPath)();
 	DirectPath directPath = reinterpret_cast<DirectPath>(
 		dlsym(RTLD_DEFAULT, "n150_direct_plugin_path_v1"));
@@ -41,7 +45,8 @@ def stage(root):
     if not (root/"src/apps/n150-va-direct/integration/NativeDirectWorker.cpp").is_file():
         raise ValueError("stage the isolated window worker first")
     header = root / KIT / "N150PrivatePlugin.h"
-    if header.is_symlink() or header.exists():
+    check = root / APP / "N150PlayerCheck.h"
+    if any(p.is_symlink() or p.exists() for p in (header, check)):
         raise ValueError("overlay exists")
     def patch(name, before, after):
         if src[name].count(before) != 1:
@@ -50,7 +55,8 @@ def stage(root):
     for name in (APP+"MainApp.cpp", APP+"MediaPlayer.rdef"):
         patch(name, "application/x-vnd.Haiku-MediaPlayer", "application/x-vnd.RenkuOS-N150Player")
     app = APP+"MainApp.cpp"
-    patch(app, "#include <stdio.h>", "#include <stdio.h>\n#include <dlfcn.h>\n#include <string.h>")
+    patch(app, '#include "EventQueue.h"', '#include "EventQueue.h"\n#include "N150PlayerCheck.h"')
+    patch(app, "int\nmain()", "int\nmain(int argc, char** argv)")
     patch(app, "MediaPlayer Current Playlist", "N150Player Current Playlist")
     patch(app, "\t_InstallPlaylistMimeType();", "")
     patch(app, "\tEventQueue::CreateDefault();", START+"\tEventQueue::CreateDefault();")
@@ -67,7 +73,8 @@ def stage(root):
     for name, body in src.items():
         if name != KIT+"Jamfile":
             (root/name).write_text(body)
-    header.write_bytes((HERE/header.name).read_bytes())
+    for item in (header, check):
+        item.write_bytes((HERE/item.name).read_bytes())
     print("DIRECT_APP_STAGING=PASS PRIVATE_KIT=1 SYSTEM_HANDLERS=0")
 
 

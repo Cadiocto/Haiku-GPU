@@ -116,10 +116,33 @@ def verify_pair(folder, baseline, *, historical=False):
     print("DIRECT_PAIR=PASS HISTORICAL_PAIR=%d" % historical)
 
 
-def verify(folder, baseline):
+def verify_loaders(folder):
+    player = folder / "MediaPlayer"
+    kit = folder / "libmedia.so"
+    worker = folder / "n150-va-direct"
+    plugin = folder / "ffmpeg-plugin"
+    symbol = "n150_direct_probe_plugin_v1"
+    for image, args in ((player, [b"--verify-private-loader", b"N150_PLAYER_LINK=PASS",
+                                  b"instantiate_plugin", symbol.encode()]),
+                        (worker, [b"--verify-window-loader", b"N150_WINDOW_LINK=PASS"])):
+        payload = image.read_bytes()
+        for arg in args:
+            require(arg in payload, ("missing Direct loader check", image.name, arg))
+    for image, name in ((kit, symbol), (plugin, "instantiate_plugin")):
+        require(re.search(r" T "+name+"$", listing("nm", "-D", image), re.M),
+                ("missing loader export", image.name, name))
+    imports = listing("nm", "-D", player)
+    for name in ("dladdr", "dlsym", "get_image_symbol", "unload_add_on"):
+        require(re.search(r" U "+name+r"(?:@.*)?$", imports, re.M), ("missing loader import", name))
+    print("DIRECT_LOADER_SYMBOLS=PASS EXECUTED=0")
+
+
+def verify(folder, baseline, *, require_loaders=False):
     verify_pair(folder, baseline)
     verify_worker(folder)
     verify_app(folder)
+    if require_loaders:
+        verify_loaders(folder)
     print("DIRECT_PLAYER_LINK=PASS CLAIM_EXPORT=PASS PLUGIN_LOOKUP=STATIC")
     print("BASELINE=UNCHANGED EXECUTED=0 WORKER=NOT_INSTALLED GPU=NOT_RUN")
 
@@ -128,5 +151,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("folder", type=Path)
     cli.add_argument("baseline", type=Path)
+    cli.add_argument("--require-loaders", action="store_true")
     args = cli.parse_args()
-    verify(args.folder, args.baseline)
+    verify(args.folder, args.baseline, require_loaders=args.require_loaders)

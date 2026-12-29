@@ -46,6 +46,8 @@ test ! -e symlink/staging.log
     "$tests/private-plugin.cpp" -o private-plugin
 ./private-plugin
 python3 -B "$tests/private-package.py"
+grep -Eq ' src/apps/mediaplayer/N150PlayerCheck.h$' ok/DIRECT-SOURCES.sha256
+python3 -B "$tests/loader-checks.py" copy
 ! grep -q 'resource file_types' copy/src/apps/mediaplayer/MediaPlayer.rdef || exit 1
 grep -q 'N150Player Current Playlist' copy/src/apps/mediaplayer/MainApp.cpp
 grep -q 'n150LoadRegisteredPlugin' copy/src/kits/media/PluginManager.cpp

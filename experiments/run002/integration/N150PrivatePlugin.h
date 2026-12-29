@@ -15,7 +15,7 @@ n150_direct_plugin_path_v1()
 }
 
 static image_id
-n150LoadRegisteredPlugin(const entry_ref& ref, const char* original)
+n150LoadRegisteredPlugin(const entry_ref& ref, const char* original, bool probe = false)
 {
 	const char* mode = getenv("RENKU_N150_PRIVATE_VA");
 	const bool automatic = mode != NULL && (strcmp(mode, "auto-direct") == 0
@@ -28,6 +28,18 @@ n150LoadRegisteredPlugin(const entry_ref& ref, const char* original)
 		if (image >= B_OK || !automatic)
 			return image;
 	}
-	return load_add_on(original);
+	return probe ? -1 : load_add_on(original);
+}
+
+// The loader probe uses exactly the registered system entry and the
+// production route. It returns an image owned by its caller or a refusal.
+extern "C" __attribute__((visibility("default"))) image_id
+n150_direct_probe_plugin_v1()
+{
+	const char* registered = "/boot/system/add-ons/media/plugins/ffmpeg";
+	entry_ref ref;
+	if (get_ref_for_path(registered, &ref) != B_OK)
+		return -1;
+	return n150LoadRegisteredPlugin(ref, registered, true);
 }
 #endif

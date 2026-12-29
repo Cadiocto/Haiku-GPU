@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Direct · запуск двух проверок нативных загрузчиков из гостя
+
+На Linux после stage-live-media.sh повторены tests/run002-tl18-desktop/check-direct-native.sh, private-package.py, tests/run002-bview/check.sh, test_guest_probes.py и test_private_mesa.py, код 0. Стенд с dlopen, dlsym и dladdr проверил 25 отказов, 4 подмены ELF, 10 искажений отчётов и два отказа итогового сценария.
+
+[№135](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52551812889), попытка 1. Кросс-сборка libdrm, EGL и Iris успешна. Ошибка клиентского шага учитывается отдельно. Новые проверки предназначены для следующего объединённого образа. База [358dd751](https://github.com/Cadiocto/Haiku-GPU/commit/358dd7513632bc6988a82b5f9206f398d3413374).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Рабочий стол · переход к композиции после ручного поворота
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-verified-compositor/check.sh ../os --late, затем без --late. Код 0. Проверка CLI и переменных подготовки, манифеста и вызовов ELF хоста. 11 отказов для позднего режима и 9 для базового.

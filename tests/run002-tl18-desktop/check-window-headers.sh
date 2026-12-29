@@ -18,6 +18,9 @@ while read -r digest file; do
     mkdir -p "$h/$(dirname "$file")"
     cp "$headers/$file" "$h/$file"
 done < "$here/../run002-bview/renku-headers.git"
+test "$(git hash-object "$headers/posix/dlfcn.h")" = ba7406fec5da608d4d14ecca74447d13e0fe8eab
+mkdir -p "$h/posix"
+cp "$headers/posix/dlfcn.h" "$h/posix/"
 cat > "$tmp/types.h" <<'CPP'
 #include <stdint.h>
 #include <stddef.h>
@@ -49,6 +52,18 @@ nm -C "$tmp/kit.o" > "$tmp/kit.symbols"
 grep -Fq ' T n150_direct_plugin_path_v1' "$tmp/kit.symbols"
 grep -Fq ' U load_add_on' "$tmp/kit.symbols"
 grep -Fq ' U get_ref_for_path' "$tmp/kit.symbols"
+grep -Fq ' T n150_direct_probe_plugin_v1' "$tmp/kit.symbols"
+cat > "$tmp/player.cpp" <<'CPP'
+#include "N150PlayerCheck.h"
+int checkPlayer() { return n150CheckPlayer(); }
+CPP
+"${CXX:-g++}" "${flags[@]}" -I"$here/../../experiments/run002/integration" \
+    -c "$tmp/player.cpp" -o "$tmp/player.o"
+nm -uC "$tmp/player.o" > "$tmp/player.imports"
+for symbol in dladdr dlsym get_image_symbol unload_add_on; do
+    grep -Fq " U $symbol" "$tmp/player.imports"
+done
+echo 'HOST_DIRECT_PLAYER_HEADERS=PASS PRIVATE_KIT=1 TARGET_LINK=NOT_RUN'
 "${CXX:-g++}" "${flags[@]}" -c "$app/integration/NativeDirectWorker.cpp" -o "$tmp/worker.o"
 nm -uC "$tmp/worker.o" > "$tmp/imports"
 for symbol in 'BView::DrawBitmap(' 'BWindow::BWindow(' 'BBitmap::BBitmap(' 'BApplication::BApplication(' \

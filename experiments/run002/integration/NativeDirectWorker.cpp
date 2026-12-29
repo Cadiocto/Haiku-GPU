@@ -76,6 +76,17 @@ public:
 		// particular a failed VA profile query must leave no blank UI.
 		return window->Run()>=B_OK; // Run releases the constructor lock.
 	}
+	// The loader check must not show a window, decode, or create a GL
+	// context. Exercise the same View, storage and looper as playback.
+	bool checkHidden()
+	{
+		if (!open() || window->LockWithTimeout(250000)!=B_OK) return false;
+		const bool ok=window->IsHidden() && view->Window()==window && !view->front
+			&& view->first.Bits()!=view->second.Bits();
+		window->Quit();
+		window=nullptr;
+		return ok;
+	}
 	void* bits() const { return view->back().Bits(); }
 	size_t size() const { return view->back().BitsLength(); }
 	bool publish(n150_ipc::Tag)
@@ -105,13 +116,23 @@ private:
 int main(int argc,char** argv)
 {
 	struct stat socket{};
-	if (argc!=2 || !argv || !argv[1] || strcmp(argv[1],"--direct")
-		|| fstat(STDIN_FILENO,&socket) || !S_ISSOCK(socket.st_mode)
-		|| getuid()!=geteuid() || getgid()!=getegid()) return 1;
+	if (argc!=2 || !argv || !argv[1] || getuid()!=geteuid() || getgid()!=getegid()) return 1;
+	const bool check=!strcmp(argv[1],"--verify-window-loader");
+	if (!check && (strcmp(argv[1],"--direct") || fstat(STDIN_FILENO,&socket)
+		|| !S_ISSOCK(socket.st_mode))) return 1;
 	status_t status=B_ERROR;
 	BApplication app("application/x-vnd.RenkuOS-N150Video",&status);
 	if (status!=B_OK || app.InitCheck()!=B_OK) return 1;
 	WindowSink sink;
+	if (check) {
+		if (!n150_gl::loadEgl() || !sink.checkLibraries()
+			|| n150_gl::eglGetCurrentContext()!=EGL_NO_CONTEXT
+			|| n150_gl::eglGetCurrentDisplay()!=EGL_NO_DISPLAY || !sink.checkHidden())
+			return 1;
+		puts("N150_WINDOW_LINK=PASS EGL=private DRM=private VA=private FFmpeg=private "
+			"context=none hidden_view=1 bitmaps=2 VCS=NOT_RUN GPU=NOT_RUN");
+		return 0;
+	}
 	n150_gl::WindowWorker<WindowSink> worker(sink);
 	const int rc=worker.run(argc,argv);
 	const auto& t=worker.traffic();

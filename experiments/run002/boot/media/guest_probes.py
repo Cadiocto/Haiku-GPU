@@ -40,6 +40,15 @@ CHECKS = ((probes.SURFACE, (), 0, SURFACE), (probes.AREA, (), 0, AREA),
           (va.LINK, (), 0, LINK), (probes.IRIS, ('--require-iris',), 77, IRIS))
 
 
+PLAYER = '/boot/system/data/n150-direct/N150Player'
+DIRECT = (
+    ('N150Player', ('--verify-private-loader',), 0,
+     ('N150_PLAYER_LINK=PASS claim=idle kit=private ffmpeg=private factory=resolved '
+      'unloaded=1 decoder=NOT_RUN GPU=NOT_RUN',)),
+    ('n150-va-direct', ('--verify-window-loader',), 0,
+     ('N150_WINDOW_LINK=PASS EGL=private DRM=private VA=private FFmpeg=private '
+      'context=none hidden_view=1 bitmaps=2 VCS=NOT_RUN GPU=NOT_RUN',)),
+)
 VIEW = ('n150_desktop_run', ('--check-view',), 0,
         ('TL18_VIEW_CHECK w=400 h=256 commands=16 samples=17 rgb_pixels=1740800 '
          'bad_rgb=0 bgr_fnv64=971b60326d5a6d41 scanout=UNMEASURED',))
@@ -50,7 +59,7 @@ NO_REGISTRAR = 'FATAL: be_roster is not valid. Is the registrar running?'
 
 def checks(native_mesa, desktop=False):
     if desktop:
-        return checks(native_mesa) + (VIEW,)
+        return checks(native_mesa) + (VIEW,) + (DIRECT if native_mesa else ())
     if not native_mesa:
         return CHECKS
     linked = ('N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN',)
@@ -75,14 +84,24 @@ def block(candidate, native_mesa=False, desktop=False):
     # The original capture is asynchronous. Wait for its atomic publication,
     # never start a second capture. The VM also has an independent host timeout.
     tag = build_tag(candidate)
-    commands = '\n'.join('\trun_check ' + ' '.join((name,) + args)
-                         for name, args, _, _ in checks(native_mesa, desktop))
+    commands = []
+    for row in checks(native_mesa, desktop):
+        name, args, _, _ = row
+        command = 'run_check ' + ' '.join((name,) + args)
+        if row in DIRECT:
+            # Require successful BView registration and then the player.
+            # Neither loader retries or starts the playback path.
+            command = 'if [ "$rc" = 0 ]; then '+command+'; fi'
+        commands.append('\t'+command)
+    commands = '\n'.join(commands)
     # The desktop client is in the system package, outside the private
     # media directory. Only its explicit pre-draw "not ready" exit (75)
     # can be retried. All attempts share the same child timeout budget.
     select = retry = result = ''
     if desktop:
         select = 'if [ "$name" = n150_desktop_run ]; then program=/boot/system/bin/n150_desktop_run; fi'
+        if native_mesa:
+            select += '\n\t\tif [ "$name" = N150Player ]; then program='+PLAYER+'; fi'
         retry = r'''if [ "$name" = n150_desktop_run ] && [ "$rc" = 75 ] \
 				&& [ "$tries" -lt 12 ] && [ "$ticks" -lt 60 ]; then
 				printf 'view_retry=%u rc=%u\n' "$tries" "$rc" || exit 1
@@ -321,8 +340,9 @@ def verify(path, candidate, native_mesa=False, desktop=False):
               'samples=17 rgb_pixels=1740800 bad_rgb=0',
               'sync_us='+ranks('sync_us'), 'read_us='+ranks('read_us'),
               'scanout=UNMEASURED GPU=NOT_RUN')
+    direct = 'DIRECT_LOADERS=PASS VCS=NOT_RUN ' if native_mesa and desktop else ''
     print('QEMU_PROBES=PASS', build_tag(candidate), 'rc='+','.join(str(row[2]) for row in checks(native_mesa, desktop)),
-          'GPU=NOT_RUN REPORT_SHA256='+sha(data))
+          direct+'GPU=NOT_RUN REPORT_SHA256='+sha(data))
 
 
 if __name__ == '__main__':
