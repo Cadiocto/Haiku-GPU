@@ -117,6 +117,7 @@ bool trimBand(Surface logical,n150_frame_rect* rects,const LayerSource* layers,
 	if (first==height) return true;
 	unsigned end=height;
 	while (end>first+1 && sameRow(end-1)) --end;
+	if (!first && end==height) return false;
 	for (unsigned i=0;i<count;++i) {
 		rects[i].y+=first;
 		rects[i].fromY=rects[i].y;
@@ -179,7 +180,7 @@ void copyBand(Surface logical,uint8_t* in,uint8_t* out,const n150_frame_rect* re
 // the band. Compare them against an immutable zero reference instead
 // of reloading a second full scratch image after a long repeat run.
 // Every returned byte participates, including the final padding byte.
-bool verifyBand(const uint8_t* in,const uint8_t* out,const n150_frame_rect& first)
+bool verifyBand(const uint8_t* in,const uint8_t* out,const n150_frame_command& command)
 {
 	static constexpr uint8_t zeroes[16384]={};
 	const auto guards=[](const uint8_t* pointer,size_t length) {
@@ -191,9 +192,28 @@ bool verifyBand(const uint8_t* in,const uint8_t* out,const n150_frame_rect& firs
 		}
 		return true;
 	};
-	const size_t start=size_t(first.y)*P,length=size_t(first.h)*P;
-	return guards(out,start) && !memcmp(in+start,out+start,length)
-		&& guards(out+start+length,B-start-length);
+	// Only the horizontal envelope of the clips can contain data.
+	// Keep every interior hole in the comparison. Between adjacent
+	// envelopes one zero check covers both end and start margins.
+	const auto& first=command.rect[0];
+	unsigned left=first.x,right=first.x+first.w;
+	for (unsigned i=1;i<command.count;++i) {
+		const auto& r=command.rect[i];
+		left=std::min(left,r.x);
+		right=std::max(right,r.x+r.w);
+	}
+	const size_t width=4*(right-left);
+	size_t at=size_t(first.y)*P+4*left;
+	if (!guards(out,at)) return false;
+	for (unsigned row=0;row<first.h;++row) {
+		if (memcmp(in+at,out+at,width)) return false;
+		at+=width;
+		if (row+1<first.h) {
+			if (!guards(out+at,P-width)) return false;
+			at+=P-width;
+		}
+	}
+	return guards(out+at,B-at);
 }
 
 // A constant poison can equal a perfectly valid flat fill. Before EXEC
@@ -482,7 +502,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		return fail();
 	t.uploaded+=upload;
 	t.downloaded+=download;
-	if (memcmp(&cmd,&expected,sizeof(cmd)) || (band ? !verifyBand(in,out,expected.rect[0])
+	if (memcmp(&cmd,&expected,sizeof(cmd)) || (band ? !verifyBand(in,out,expected)
 		: !readback<false>(in,out,expected)))
 		return fail();
 

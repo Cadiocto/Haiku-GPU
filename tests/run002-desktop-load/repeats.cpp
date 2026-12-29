@@ -234,7 +234,8 @@ int main(int argc,char** argv)
 			checkBandRows(angle);
 			bandFault(angle,-1);
 			for (unsigned at:{0u,y*W*4-1,y*W*4,((y+3)*W+x+63)*4,
-					(y+3)*W*4-1,(y+3)*W*4,(y+4)*W*4-1,(y+4)*W*4,
+					((y+3)*W+x)*4-1,((y+3)*W+x)*4,((y+3)*W+x+129)*4-1,
+					((y+3)*W+x+129)*4,(y+3)*W*4-1,(y+3)*W*4,(y+4)*W*4-1,(y+4)*W*4,
 					(y+13)*W*4-1,(y+13)*W*4,W*H*4-1})
 				bandFault(angle,int(at));
 		}

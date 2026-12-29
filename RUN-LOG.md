@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Две загрузки №132 и проверка пропуска строк после внешних правок
+
+В модели check-rows.sh с ASan+UBSan для SSE2 и SCALAR=1. В полном переборе 184 сессии, 6072 запроса, 1509 внешних правок, 1491 пропуск и 184 сбоя выдачи. Дополнительно в объединённом дереве по 21 сессии с seed 150018, rc=0. Проверка 9 216 000 байт сохранена.
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) SUCCESS, attempt 1, 09d01f803e53f2d320b766a0626863e031137cce. [Журналы 18149109787](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038/artifacts/18149109787) SHA-256 21be1bc12d86498ce0c066c835c2b3cc67ade500118d6309125a7560fc248f52. База [66cab730](https://github.com/Cadiocto/Haiku-GPU/commit/66cab730379567412af145e528ef63ab1fc5693a).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Общий бюджет AVC и HCP и повторная выдача VCS
 
 N150_TEST_ENGINES=1 N150_TEST_IRIS=1 и empty для tests/run002-tl18/check.sh, tests/run002-vcs-owner/check.sh, tests/run002-tl18-desktop/check-run.sh, N150_CHECK_DESKTOP=1 tests/run002-tl17/live-inputs.py. Старые проверяющие точно воспроизвели desktop-pair.txt №131/132. Новый код отверг обе сборки v1.

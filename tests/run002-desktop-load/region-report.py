@@ -53,16 +53,19 @@ def summary(rows):
 
 def settings(directory):
     profile = (directory/'profile.txt').read_text().strip()
-    if profile not in ('--repeat-regions', '--compare-bands', '--mixed-bands'):
+    if profile not in ('--repeat-regions', '--compare-bands', '--mixed-bands', '--dense-bands', '--dense-rows'):
         raise ValueError('invalid workload')
-    return profile != '--repeat-regions', profile == '--mixed-bands'
+    baseline = 'TL18 WORK' if profile == '--repeat-regions' else 'rows' if profile == '--dense-rows' else 'band'
+    workload = 'dense' if profile.startswith('--dense-') else 'mixed' if profile == '--mixed-bands' else 'edges'
+    return baseline, workload
 
 
 def collect(directory, binaries):
     # Both processes have the same CPU affinity. A token requests exactly
     # one timed frame. No pipe operations occur inside a measured section.
     from contextlib import ExitStack
-    prior, mixed = settings(directory)
+    baseline, workload = settings(directory)
+    prior = baseline != 'TL18 WORK'
     versions = ('old', 'new')
     for iteration in (1, 2, 3):
         with ExitStack() as stack:
@@ -70,7 +73,7 @@ def collect(directory, binaries):
             output = {}
             for name in versions:
                 mode = 'band' if name == 'old' and prior else name
-                args = [binaries/('model-'+name), mode, '8', 'mixed' if mixed else 'edges']
+                args = [binaries/('model-'+name), mode, '8', workload]
                 child = subprocess.Popen(args,
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE)
                 stack.callback(child.wait)
@@ -141,17 +144,20 @@ def report(directory):
         expected = '2488a7708edae1640f42126c280333a17b2e7445f93800a1aafea4fd5b77c78a  N150FrameClient.cpp'
         if expected not in (directory/'new.sha256').read_text().splitlines():
             raise ValueError('missing workload profile')
-        prior = mixed = False
+        baseline, workload = 'TL18 WORK', 'edges'
     else:
-        prior, mixed = settings(directory)
-    result['baseline'] = 'band' if prior else 'TL18 WORK'
-    result['profile'] = 'mixed' if mixed else 'edges'
+        baseline, workload = settings(directory)
+    prior = baseline != 'TL18 WORK'
+    mixed = workload == 'mixed'
+    result['baseline'] = baseline
+    result['profile'] = workload
     batches = {}
     for version in ('old', 'new'):
         pooled = []
         for iteration in (1, 2, 3):
             path = directory/f'{version}-{iteration}.trace'
-            pooled.extend(parse(path, version == 'new' or prior, version == 'new' and not legacy, mixed))
+            trimmed = version == 'new' and not legacy and workload != 'dense'
+            pooled.extend(parse(path, version == 'new' or prior, trimmed, mixed))
             result['trace_sha256'][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
         batches[version] = pooled
         data = result[version] = {'sources': (directory/f'{version}.sha256').read_text().splitlines()}
@@ -170,7 +176,7 @@ def report(directory):
             if mixed:
                 for index, height in enumerate((1, 32, 375, 540)):
                     group[f'edit_rows_{height}'] = summary([r for r in edited if (r['frame']-1)//4 == index])
-            else:
+            elif workload == 'edges':
                 group['edit_last'] = summary([r for r in edited if r['frame']%8 in (1, 6)])
                 group['edit_first'] = summary([r for r in edited if r['frame']%8 in (2, 5)])
     result['paired'] = {}

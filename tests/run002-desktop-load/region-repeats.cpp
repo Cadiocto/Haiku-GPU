@@ -18,7 +18,7 @@ int64_t cpu()
 	return int64_t(t.tv_sec)*1000000000+t.tv_nsec;
 }
 
-void run(unsigned angle,bool reuse,bool trimmed,bool mixed,unsigned pairs)
+void run(unsigned angle,bool reuse,bool trimmed,bool mixed,bool dense,unsigned pairs)
 {
 	model={};
 	AccelerantHWInterface hw;
@@ -53,7 +53,7 @@ void run(unsigned angle,bool reuse,bool trimmed,bool mixed,unsigned pairs)
 			// Two edits then two repeats. Each kind of edit occurs both
 			// after another submission and after an unchanged frame.
 			const bool repeat=frame && (frame-1)%4>=2;
-			const unsigned profile=frame ? (frame-1)/4%4:0;
+			const unsigned profile=dense ? 3:frame ? (frame-1)/4%4:0;
 			constexpr unsigned heights[]={1,32,375,Height};
 			const unsigned changed=mixed ? heights[profile]:1;
 			if (frame && !repeat) {
@@ -141,7 +141,8 @@ void run(unsigned angle,bool reuse,bool trimmed,bool mixed,unsigned pairs)
 int main(int argc,char** argv)
 {
 	assert(argc==4);
-	const bool mixed=!strcmp(argv[3],"mixed");
+	const bool dense=!strcmp(argv[3],"dense");
+	const bool mixed=dense || !strcmp(argv[3],"mixed");
 	assert(mixed || !strcmp(argv[3],"edges"));
 	const bool trimmed=!strcmp(argv[1],"new");
 	const bool reuse=trimmed || !strcmp(argv[1],"band");
@@ -149,7 +150,7 @@ int main(int argc,char** argv)
 	const unsigned pairs=atoi(argv[2]);
 	assert(pairs>=2 && pairs<=64 && !(pairs%2));
 	for (unsigned angle:{90u,270u}) {
-		run(angle,reuse,trimmed,mixed,pairs);
+		run(angle,reuse,trimmed,mixed,dense,pairs);
 		assert(!model.open && model.opens==1 && model.closes==1);
 	}
 }
