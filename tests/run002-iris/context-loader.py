@@ -54,6 +54,16 @@ static void *read_pack(unsigned target, intptr_t offset, intptr_t size, unsigned
     static unsigned calls;
     void *(*map)(unsigned,intptr_t,intptr_t,unsigned) = mesa("glMapBufferRange");
     void *data = map(target, offset, size, access);
+    if (getenv("CORRUPT_PANEL") && data && target == 0x88eb && !offset && size == 4800*1920) {
+        static uint8_t panel[4800*1920];
+        static unsigned samples;
+        if (++samples == 2) {
+            memcpy(panel, data, sizeof panel);
+            // Logical (456, 324) in the P010 window after rotation by 90.
+            panel[(1919-456)*4800+(1199-324)*4+2] ^= 1;
+            return panel;
+        }
+    }
     if (!data || target != 0x88eb || offset || size != sizeof prior) return data;
     ++calls;
     if (calls == 17 && getenv("REPEAT_TEXTURE")) return prior;
@@ -69,7 +79,7 @@ void *eglGetProcAddress(const char *name) {
         return getenv("OTHER_DEVICE") ? foreign_device : device;
     if (!strcmp(name, "eglRenkuIrisRcsReceiptV1"))
         return getenv("OTHER_RECEIPT") ? foreign_receipt : receipt;
-    if ((getenv("REPEAT_TEXTURE") || getenv("CORRUPT_TEXTURE"))
+    if ((getenv("REPEAT_TEXTURE") || getenv("CORRUPT_TEXTURE") || getenv("CORRUPT_PANEL"))
             && !strcmp(name, "glMapBufferRange")) return read_pack;
     if (getenv("CORRUPT_IMAGE") && !strcmp(name, "glReadPixels")) return read_image;
     if (getenv("NO_IMAGE_PROC") && !strcmp(name, "eglCreateImageKHR")) return NULL;
@@ -154,10 +164,11 @@ if sys.argv[2:] == ['--texture-images']:
 
 run('--verify-loader', 0, 'N150_MESA_LINK=PASS')
 run('--software', 0, 'PASS adapter=softpipe')
-run('--texture-software', 0, 'texture_frames=32 exact_pixels=524288 rcs_receipts=0', NO_PBUFFER='1')
+run('--texture-software', 0, 'texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0', NO_PBUFFER='1')
 run('--texture-iris', 77, 'UNSUPPORTED stage=software-renderer')
 run('--texture-software', 1, 'frame=32 x=127 y=127 channel=3 expected=255 actual=254', CORRUPT_TEXTURE='1')
 run('--texture-software', 1, 'FAIL repeated texture frame', REPEAT_TEXTURE='1')
+run('--texture-software', 1, 'FAIL panel SDR pixel', CORRUPT_PANEL='1')
 print('PASS texture reader detects last byte corruption and first repeat on reopen, HOST_FIXTURE=1 GPU=NOT_RUN')
 for flags in (dict(NO_PBUFFER='1'), dict(EGL14='1', NO_PBUFFER='1', NO_PBUFFER_CONFIG='1'),
               dict(EGL14='1', LEGACY='1')):

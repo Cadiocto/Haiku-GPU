@@ -483,7 +483,7 @@ struct TextureStats {
 	}
 };
 
-GLuint textureProgram()
+GLuint textureProgram(bool video=false)
 {
 	const GLuint p=glCreateProgram();
 	auto attach=[&](GLenum type,const char* source) {
@@ -500,7 +500,7 @@ GLuint textureProgram()
 		const vec2 v[3]=vec2[3](vec2(-1,-1),vec2(3,-1),vec2(-1,3));
 		void main(){gl_Position=vec4(v[gl_VertexID],0.,1.);}
 	)");
-	attach(GL_FRAGMENT_SHADER,R"(#version 330 core
+	attach(GL_FRAGMENT_SHADER,video?desktopVideoFragment:R"(#version 330 core
 		uniform usampler2D base,overlay;
 		uniform int turn;
 		out vec4 color;
@@ -625,10 +625,10 @@ void drawTextures(EGLContext writer,EGLContext reader,const Use& use,unsigned fi
 		stats.record(start,cpuStart);
 		if (!software)
 			std::printf("IRIS_RCS_TEXTURE=%u completed=%llu submitted=%llu pixels=16384 new_requests=%llu\n",
-				seq,(unsigned long long)receipt.completed,(unsigned long long)receipt.submitted,
+				seq+(first==1?0:2),(unsigned long long)receipt.completed,(unsigned long long)receipt.submitted,
 				(unsigned long long)(receipt.submitted-before.submitted));
 	}
-	if (!software) check(hardware.end(),"texture RCS completion accounting");
+
 	check(adapter(software),"lost texture writer");
 	glDeleteVertexArrays(1,&vao);
 	glDeleteTextures(2,layers);
@@ -642,6 +642,148 @@ void drawTextures(EGLContext writer,EGLContext reader,const Use& use,unsigned fi
 	check(glGetError()==GL_NO_ERROR,"texture reader cleanup");
 	use(writer);
 	check(exchange.destroy(),"texture writer cleanup");
+}
+
+// Run the actual desktop shader with uncompressed NV12 and P010 patterns.
+// No VA, scanout or video engine credit. Coordinates below are logical,
+// independently inverted for the physical 1200x1920, stride 4800 target.
+template<class Use>
+void panelFrames(EGLContext writer,EGLContext reader,const Use& use,unsigned first,
+	unsigned& checked,ReadReceipt query,RcsFrames& hardware)
+{
+	constexpr int width=1200,height=1920,bytes=width*height*4;
+	const bool right=first==1;
+	use(reader);
+	GLuint read=0,pack=0;
+	glGenFramebuffers(1,&read);
+	glBindFramebuffer(GL_READ_FRAMEBUFFER,read);
+	glGenBuffers(1,&pack);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER,pack);
+	glBufferData(GL_PIXEL_PACK_BUFFER,bytes,nullptr,GL_STREAM_READ);
+	use(writer);
+	Exchange image;
+	check(image.create(reader,width,height),"panel texture");
+	const auto program=textureProgram(true);
+	glUseProgram(program);
+	auto loc=[&](const char* name) {
+		const auto id=glGetUniformLocation(program,name);
+		check(id>=0,name);
+		return id;
+	};
+	glUniform1i(loc("desk"),0);
+	glUniform1i(loc("luma"),1);
+	glUniform1i(loc("chroma"),2);
+	glUniform1i(loc("third"),2);
+	glUniform1i(loc("separateUV"),0);
+	glUniform1i(loc("fullRange"),0);
+	glUniform1i(loc("angle"),right?90:270);
+	glUniform1i(loc("hd"),right?1:0);
+	// A strip covered by a foreground window must keep desktop pixels.
+	glUniform4i(loc("target"),192,168,1536,864);
+	glUniform4i(loc("picture"),0,0,256,144);
+	glUniform4i(loc("visible[0]"),192,168,597,864);
+	glUniform4i(loc("visible[1]"),1043,168,685,864);
+	glUniform1i(loc("count"),2);
+	GLuint vao=0,layers[3]{};
+	glGenVertexArrays(1,&vao);
+	glBindVertexArray(vao);
+	glGenTextures(3,layers);
+	for (int i=0;i<3;++i) {
+		glActiveTexture(GL_TEXTURE0+i);
+		glBindTexture(GL_TEXTURE_2D,layers[i]);
+		glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+	}
+	glViewport(0,0,width,height);
+	glDisable(GL_DITHER);
+	auto* bg=static_cast<uint8_t*>(std::malloc(bytes));
+	check(bg,"desktop allocation");
+	for (int y=0;y<width;++y) for (int x=0;x<height;++x) {
+		auto* p=bg+4*(height*y+x);
+		p[0]=uint8_t(7*x+y);
+		p[1]=uint8_t(13*y);
+		p[2]=uint8_t(x+3*y);
+		p[3]=255;
+	}
+	glActiveTexture(GL_TEXTURE0);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,height,width,0,GL_RGBA,GL_UNSIGNED_BYTE,bg);
+	constexpr int samples=256*144;
+	for (int ten=0;ten<2;++ten) {
+		check(image.begin(),"panel start");
+		const int scale=ten?4:1,alpha=ten?149:255;
+		glUniform1i(loc("scale10"),scale);
+		glUniform1i(loc("shift"),ten?6:0);
+		glUniform1i(loc("opacity"),alpha);
+		const auto source=[=](int pos) {
+			return (pos*17+pos/7+pos/239+13*first+ten)%(256*scale);
+		};
+		auto upload=[&](auto* data) {
+			for (int i=0;i<samples*3/2;++i) data[i]=source(i)<<(ten?6:0);
+			const auto type=ten?GL_UNSIGNED_SHORT:GL_UNSIGNED_BYTE;
+			glActiveTexture(GL_TEXTURE1);
+			glTexImage2D(GL_TEXTURE_2D,0,ten?GL_R16UI:GL_R8UI,256,144,0,GL_RED_INTEGER,type,data);
+			glActiveTexture(GL_TEXTURE2);
+			glTexImage2D(GL_TEXTURE_2D,0,ten?GL_RG16UI:GL_RG8UI,128,72,0,GL_RG_INTEGER,type,data+samples);
+		};
+		if (ten) { static uint16_t data[samples*3/2]; upload(data); }
+		else { static uint8_t data[samples*3/2]; upload(data); }
+		check(glGetError()==GL_NO_ERROR,"panel source");
+		RcsReceipt before{},after{};
+		if (query) check(adapter(false) && query(&before,sizeof(before))==1 && before.valid(),"panel baseline");
+		glDrawArrays(GL_TRIANGLES,0,3);
+		Ticket t{};
+		check(image.publish(t),"panel producer fence");
+		use(reader);
+		readFrame(image,t,width,height,[&](const uint8_t* result) {
+			for (int y=0;y<width;++y) for (int x=0;x<height;++x) {
+				const auto* desktop=bg+4*(y*height+x);
+				const int row=right?height-1-x:x,column=right?width-1-y:y;
+				const auto* pixel=result+row*4800+column*4;
+				if (y<168 || y>=1032 || x<192 || x>=1728 || (x>=789 && x<1043)) {
+					check(!std::memcmp(pixel,desktop,4),"panel occlusion");
+					continue;
+				}
+				const int u=(x-192)/6,v=(y-168)/6;
+				const int level=76309*(source(v*256+u)-16*scale);
+				const int uv=samples+(v/2)*256+(u&~1);
+				const int cb=source(uv)-128*scale,cr=source(uv+1)-128*scale;
+				const int channel[3]={level+cr*(right?117489:104597),
+					level-cb*(right?13975:25675)-cr*(right?34925:53279),
+					level+cb*(right?138438:132201)};
+				for (int i=0;i<3;++i) {
+					const int value=(channel[i]+32768*scale)/(65536*scale);
+					const int clipped=value<0?0:value>255?255:value;
+					const int expected=(clipped*alpha+desktop[i]*(255-alpha)+127)/255;
+					check(pixel[i]==expected,"panel SDR pixel");
+				}
+				check(pixel[3]==255,"panel opacity");
+			}
+			checked+=width*height;
+		});
+		use(writer);
+		check(image.reclaim(t),"panel consumer fence");
+		if (query) {
+			check(adapter(false) && query(&after,sizeof(after))==1
+				&& after.openGeneration==before.openGeneration && after.completed>before.submitted
+				&& after.submitted==after.completed && hardware.accept(after),"panel RCS completion");
+			std::printf("IRIS_RCS_TEXTURE=%u completed=%llu submitted=%llu pixels=2304000 new_requests=%llu\n",
+				(right?17u:35u)+ten,(unsigned long long)after.completed,(unsigned long long)after.submitted,
+				(unsigned long long)(after.submitted-before.submitted));
+		}
+	}
+	std::free(bg);
+	glDeleteVertexArrays(1,&vao);
+	glDeleteTextures(3,layers);
+	glUseProgram(0);
+	glDeleteProgram(program);
+	check(glGetError()==GL_NO_ERROR,"panel cleanup");
+	use(reader);
+	glDeleteFramebuffers(1,&read);
+	glDeleteBuffers(1,&pack);
+	check(glGetError()==GL_NO_ERROR,"panel reader cleanup");
+	use(writer);
+	check(image.destroy(),"panel writer cleanup");
+	if (query) check(hardware.end(),"texture RCS completion accounting");
 }
 
 bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsigned& checked,
@@ -724,6 +866,7 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 	}
 	if (texture) {
 		drawTextures(writer,reader,use,first,*texture,checked,query,hardware);
+		panelFrames(writer,reader,use,first,checked,query,hardware);
 		close();
 		return true;
 	}
@@ -834,13 +977,13 @@ int main(int argc,char** argv)
 		return 77;
 	}
 	check(cycle(sw,dispatch,17,hardware,checked,images,texture?&stats:nullptr),"reopen");
-	check(hardware.frames()==(sw?0u:dispatch?2u:32u),"wrong RCS receipt count");
+	check(hardware.frames()==(sw?0u:dispatch?2u:texture?36u:32u),"wrong RCS receipt count");
 	const char* renderer=sw?softwareRenderer():"iris-46d4";
 	if (texture) {
-		check(checked==524288,"texture pixel count");
+		check(checked==524288+9216000,"texture pixel count");
 		stats.report();
-		std::printf("PASS adapter=%s cycles=2 contexts=4 texture_frames=32 exact_pixels=%u "
-			"rcs_receipts=%u scanout=NOT_RUN\n",renderer,checked,hardware.frames());
+		std::printf("PASS adapter=%s cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=%u nv12=2 p010=2 "
+			"rcs_receipts=%u scanout=NOT_RUN\n",renderer,checked-524288,hardware.frames());
 	} else if (images) {
 		// Three reads of each 26x14 Y + 13x7 UV plane pair, then two
 		// reads at 18x10 + 9x5, each in both 8- and 16-bit formats.

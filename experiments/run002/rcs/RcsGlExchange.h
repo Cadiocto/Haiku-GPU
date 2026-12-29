@@ -11,6 +11,59 @@
 namespace n150_gl {
 enum class Adapter { Unknown, Software, Iris };
 
+// One shader for DesktopVideo and the native full-panel readback test.
+inline constexpr auto desktopVideoFragment=R"GL(#version 330 core
+uniform sampler2D desk;
+uniform usampler2D luma,chroma,third;
+uniform ivec4 target,visible[16],picture;
+uniform int count,angle,shift,hd,separateUV,scale10,fullRange,opacity;
+out vec4 color;
+void main() {
+    ivec2 d=ivec2(gl_FragCoord.xy);
+    // Convert physical coordinates to top-origin logical coordinates.
+    // Readback mode maps GL row 0 directly to BBitmap row 0.
+    ivec2 p=angle==0?2*d+ivec2(1):(angle==90?ivec2(1919-d.y,1199-d.x):ivec2(d.y,d.x));
+    for(int i=0;i<count;++i) {
+        ivec2 q=p-visible[i].xy;
+        if(any(lessThan(q,ivec2(0))) || any(greaterThanEqual(q,visible[i].zw))) continue;
+        // Exact 1:1 logical mapping (e.g. the 1080p window) needs
+        // neither per-pixel division nor a second rounding operation.
+        ivec2 offset=p-target.xy;
+        ivec2 at=picture.xy+(picture.zw==target.zw?offset:
+            (offset*2+1)*picture.zw/(2*target.zw));
+        int k=scale10;
+        int y=int(texelFetch(luma,at,0).r>>uint(shift));
+        ivec2 uv=ivec2(texelFetch(chroma,at/2,0).rg>>uint(shift))-128*k;
+        if (separateUV!=0) uv.y=int(texelFetch(third,at/2,0).r)-128*k;
+        // BT.601/709, rounded fixed-point coefficients. Preserve the extra
+        // P010 precision through the clamp, including full scale 0..1023.
+        ivec4 c;
+        int l;
+        if(fullRange==0) {
+            l=76309*(y-16*k);
+            c=hd!=0?ivec4(117489,13975,34925,138438):ivec4(104597,25675,53279,132201);
+        } else if(k==4) {
+            l=65344*y;
+            c=hd!=0?ivec4(102903,12240,30589,121252):ivec4(91612,22487,46664,115789);
+        } else {
+            l=65536*y;
+            c=hd!=0?ivec4(103206,12276,30679,121609):ivec4(91881,22553,46802,116130);
+        }
+        ivec3 rgb=ivec3(c.x*uv.y,-c.y*uv.x-c.z*uv.y,c.w*uv.x);
+        // k is exactly 1 (8-bit) or 4 (10-bit). The clamped numerator
+        // is nonnegative, so a shift gives the same rounded integer.
+        rgb=min((max(rgb+l,ivec3(0))+32768*k)>>(k==4?18:16),ivec3(255));
+        if(opacity!=255) {
+            ivec3 bg=ivec3(texelFetch(desk,p,0).rgb*255.+.5);
+            rgb=(rgb*opacity+bg*(255-opacity)+127)/255;
+        }
+        color=vec4(vec3(rgb)/255.,1.);
+        return;
+    }
+    color=vec4(texelFetch(desk,p,0).rgb,1.);
+})GL";
+
+
 inline bool hasExtension(const char* list,std::string_view wanted)
 {
 	if (!list || wanted.empty()) return false;

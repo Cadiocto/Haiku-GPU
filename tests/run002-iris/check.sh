@@ -130,7 +130,7 @@ for driver in llvmpipe softpipe; do
     GALLIUM_DRIVER=$driver "$w/client" --software | tee "$w/frames"
     grep -Fxq "PASS adapter=$driver cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN" "$w/frames"
     GALLIUM_DRIVER=$driver "$w/client" --texture-software | tee "$w/texture"
-    grep -Fxq "PASS adapter=$driver cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 rcs_receipts=0 scanout=NOT_RUN" "$w/texture"
+    grep -Fxq "PASS adapter=$driver cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN" "$w/texture"
     grep -Eq '^IRIS_TEXTURE_METRICS frames=32 fps=[0-9]+[.][0-9]+ cpu_pct=[0-9]+[.][0-9]+ p95_us=[0-9]+ p99_us=[0-9]+ over_16667us=[0-9]+ repeated=0$' "$w/texture"
     if grep -q '^IRIS_RCS_' "$w/texture"; then exit 1; fi
 done

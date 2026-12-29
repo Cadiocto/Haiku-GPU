@@ -121,10 +121,13 @@ def main(work):
         else:
             assert checks['VCS0 IP']['resumed'] == 50
         if mode == 'iris':
-            assert checks['GL texture']['client_receipts'] == 32
+            assert checks['GL texture']['client_receipts'] == 36
             change('compute.log', '0x9e377c46', '0x9e377c47', 'GL compute')
             change('draw.log', 'completed=2 submitted=2', 'completed=1 submitted=1', 'GL draw')
             change('texture.log', 'new_requests=1', 'new_requests=0', 'GL texture')
+            change('texture.log', 'pixels=2304000', 'pixels=16384', 'GL texture')
+            change('texture.log', 'panel_pixels=9216000', 'panel_pixels=9215999', 'GL texture')
+            change('texture.log', 'nv12=2 p010=2', 'nv12=4 p010=0', 'GL texture')
         if mode != 'normal':
             continue
         for old, new in (('sample=1', 'sample=0'), ('end_us=1000002', 'end_us=1000051'),

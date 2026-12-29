@@ -327,7 +327,7 @@ gl() {
     local file=$1 flag=$2 count=$3 mark=$4 result=$5
     local got=0 line matched=0 reason=unsupported bad=0 previous=0 n pixels delta completed
     local compute='^IRIS_RCS_COMPUTE new_requests=([1-9][0-9]{0,17}) completed=([1-9][0-9]{0,17})$'
-    local frame="^IRIS_RCS_${mark}([1-9][0-9]?) completed=([1-9][0-9]{0,17}) submitted=([1-9][0-9]{0,17}) pixels=([1-9][0-9]{0,4})"
+    local frame="^IRIS_RCS_${mark}([1-9][0-9]?) completed=([1-9][0-9]{0,17}) submitted=([1-9][0-9]{0,17}) pixels=([1-9][0-9]{0,6})"
     if [[ $file == texture ]]; then frame+=' new_requests=([1-9][0-9]{0,17})'; fi
     frame+='$'
     if [[ -n $fatal ]] || ! owner_snapshot; then summary "GL $file NOT TESTED  $fatal"; return; fi
@@ -346,13 +346,13 @@ gl() {
                 fi
                 [[ $line =~ $frame ]] || { bad=1; continue; }
                 # Two independent EGL opens. A fresh owner can restart its
-                # counter at frame 17, never within one 16-frame cycle.
-                n=$(((got-1)%16+1))
+                # counter only at the start of each cycle.
+                n=$(((got-1)%(count/2)+1))
                 if ((n==1)); then previous=0; fi
                 completed=${BASH_REMATCH[2]}
                 delta=1
                 if [[ $file == texture ]]; then
-                    pixels=16384 delta=${BASH_REMATCH[5]}
+                    pixels=$((n>16?2304000:16384)) delta=${BASH_REMATCH[5]}
                 elif ((n>=5 && n<=8)); then pixels=1280
                 elif ((n>=9 && n<=12)); then pixels=1152
                 else pixels=1024
@@ -378,8 +378,8 @@ gl() {
 run loader "$mesa" --verify-loader
 loader=$rc
 run reference "$mesa" --texture-software
-if ((loader==0 && rc==0)) && [[ $(<reference.log) == *'texture_frames=32 exact_pixels=524288 rcs_receipts=0 scanout=NOT_RUN'* ]]; then
-    summary "EGL reference SOFTWARE  524288 pixels"
+if ((loader==0 && rc==0)) && [[ $(<reference.log) == *'texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN'* ]]; then
+    summary "EGL reference SOFTWARE  32 textures, 4 panel frames (NV12/P010)"
 elif ((rc==77)); then
     summary "EGL reference BLOCKED  softpipe"
 else
@@ -387,7 +387,7 @@ else
 fi
 gl compute --compute-iris 2 'COMPUTE ' 'compute=2 checked_words=6144'
 gl draw --require-iris 32 'FRAME=' 'contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32'
-gl texture --texture-iris 32 'TEXTURE=' 'contexts=4 texture_frames=32 exact_pixels=524288'
+gl texture --texture-iris 36 'TEXTURE=' 'contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2'
 
 # A worker alone cannot certify VCS. Join its process ID with the single
 # park receipt of the matching profile, epoch and team for this boot.

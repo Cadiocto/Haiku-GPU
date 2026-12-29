@@ -368,10 +368,10 @@ def gl(files, codes, name):
     require(lines(files, 'loader.log') == ['N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN'],
             'EGL loader')
     rows = lines(files, name+'.log')
-    count = 2 if name == 'compute' else 32
+    count = 2 if name == 'compute' else 36 if name == 'texture' else 32
     workload = dict(compute='compute=2 checked_words=6144',
                     draw='contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32',
-                    texture='contexts=4 texture_frames=32 exact_pixels=524288')[name]
+                    texture='contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2')[name]
     require(rows.pop() == f'PASS adapter=iris-46d4 cycles=2 {workload} rcs_receipts={count} scanout=NOT_RUN',
             'Iris result')
     if name == 'compute':
@@ -388,14 +388,14 @@ def gl(files, codes, name):
                     and one(lines(files, 'metrics.txt'), 'IRIS_TEXTURE_METRICS ') == metric, 'texture stats')
         require(len(rows) == count, 'Iris receipt count')
         for i, row in enumerate(rows):
-            if i % 16 == 0:
+            if i % (18 if texture else 16) == 0:
                 previous = 0
             marker = 'TEXTURE' if texture else 'FRAME'
             suffix = ' new_requests='+P if texture else ''
             done, submitted, pixels, *delta = numbers(
                 f'IRIS_RCS_{marker}={i+1} completed={P} submitted={P} pixels={P}'+suffix, row, 'frame receipt')
             require(done == submitted and done-previous >= (delta or [1])[0]
-                    and pixels == (16384 if texture else (1024, 1280, 1152, 1024)[i % 16 // 4]), 'stale frame')
+                    and pixels == ((2304000 if i%18>=16 else 16384) if texture else (1024, 1280, 1152, 1024)[i % 16 // 4]), 'stale frame')
             previous = done
     return dict(client_receipts=count, readback=workload, independent_engine_trace=False)
 

@@ -100,7 +100,7 @@ case "$*" in
     --verify-loader)
         echo 'N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN' ;;
     --texture-software)
-        echo 'PASS adapter=softpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 rcs_receipts=0 scanout=NOT_RUN' ;;
+        echo 'PASS adapter=softpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN' ;;
     --compute-iris|--require-iris|--texture-iris)
         if [[ $IRIS == absent ]]; then echo 'UNSUPPORTED stage=software-renderer'; exit 77; fi
         if [[ $1 == --compute-iris ]]; then
@@ -112,8 +112,10 @@ case "$*" in
             if [[ $MODE == lost_gl ]]; then kernel 'N150_BCS_FAILED result=1'; fi
             exit 0
         fi
-        for ((i=1;i<=32;++i)); do
-            n=$(((i-1)%16+1))
+        limit=32
+        if [[ $1 == --texture-iris ]]; then limit=36; fi
+        for ((i=1;i<=limit;++i)); do
+            n=$(((i-1)%(limit/2)+1))
             if [[ $1 == --require-iris ]]; then
                 case $n in
                     [5-8]) pixels=1280 ;; 9|1[0-2]) pixels=1152 ;; *) pixels=1024 ;;
@@ -122,16 +124,16 @@ case "$*" in
                 if [[ $MODE == stale_gl ]]; then n=1; fi
                 echo "IRIS_RCS_FRAME=$i completed=$n submitted=$n pixels=$pixels"
             else
-                echo "IRIS_RCS_TEXTURE=$i completed=$n submitted=$n pixels=16384 new_requests=1"
+                echo "IRIS_RCS_TEXTURE=$i completed=$n submitted=$n pixels=$((n>16?2304000:16384)) new_requests=1"
             fi
         done
         if [[ $1 == --require-iris ]]; then
             row='frames=32 exact_pixels=35840 resizes=6 stale_refused=32'
         else
             echo 'IRIS_TEXTURE_METRICS frames=32 fps=78.00 cpu_pct=34.00 p95_us=4000 p99_us=4200 over_16667us=0 repeated=0'
-            row='texture_frames=32 exact_pixels=524288'
+            row='texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2'
         fi
-        echo "PASS adapter=iris-46d4 cycles=2 contexts=4 $row rcs_receipts=32 scanout=NOT_RUN" ;;
+        echo "PASS adapter=iris-46d4 cycles=2 contexts=4 $row rcs_receipts=$limit scanout=NOT_RUN" ;;
     --verify-private-loader)
         echo 'N150_PLAYER_LINK=PASS claim=idle kit=private ffmpeg=private factory=resolved unloaded=1 decoder=NOT_RUN GPU=NOT_RUN' ;;
     --verify-window-loader)
