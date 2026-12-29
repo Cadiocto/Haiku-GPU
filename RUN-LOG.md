@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · №134 собрал нативные компоненты и пакет Direct
+
+Добавлен tests/run002-tl18-desktop/replay-direct134.sh. Исходный ZIP №133 отвергнут. На оригинальном ZIP №134 прошли девять манифестов и 68 записей, проверка 320 исходников и пяти заголовков Khronos. Репетиция с прежним ISO №132 проверила 485 ELF и 1683 связи. Совпали проверки на текущем и закреплённом коде.
+
+[Задание 162559699376](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470/job/162559699376) успешно на попытке 1, SHA 1b47c9406b11940ab64c69883e980210b35fa1f4, дерево e0cc2a562703563382eb87f11e3481e0100cb722. [Архив 18155720626](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470/artifacts/18155720626), SHA-256 b1d7d2a3b110fc5e70963f7456f07fb26c79f7dc01cb722b87444846e139513f. [Live](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470/job/162576017666) выполняется. База [26a16818](https://github.com/Cadiocto/Haiku-GPU/commit/26a168185980a9c2f0a0e8a47fffbdcfd2de8ed2).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Завершение Iris без пользовательского ожидания
 
 Добавлены RcsIrisPollQueue, контроль остановки в NativeRenderService, проверки в session.inc и iris-peer.inc и порядок завершения в rcs/LIFECYCLE.md. Использованы заголовок и реализация очереди из RenkuOS 1bc93cc8. Поздняя доставка после отказа пробуждения не вызывает отправку.

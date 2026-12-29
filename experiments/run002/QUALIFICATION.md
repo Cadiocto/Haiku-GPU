@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · №134 собрал нативные компоненты и пакет Direct
+
+SHA-256 файла renku_n150_direct-0.1.0-1-x86_64.hpkg 2c2f1d0fc715648248eeaf11bd4dd88626aec9156462fe36ad0c5ab84c2fe1d4. SHA-256 n150_private_controls.o 827801677f089b5e74d76ada5737dab2f3e955c19b258bfa3219c8e62edbca0f. Проверены три участника service/v7 и два peer/v3, HCP ABI, 11 путей HPKG. Полная цепочка Live №134 пока не завершена. Исполнение аппаратных команд не подтверждено.
+
+[Задание 162559699376](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470/job/162559699376) успешно на попытке 1, SHA 1b47c9406b11940ab64c69883e980210b35fa1f4, дерево e0cc2a562703563382eb87f11e3481e0100cb722. [Архив 18155720626](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470/artifacts/18155720626), SHA-256 b1d7d2a3b110fc5e70963f7456f07fb26c79f7dc01cb722b87444846e139513f. [Live](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470/job/162576017666) выполняется. База [26a16818](https://github.com/Cadiocto/Haiku-GPU/commit/26a168185980a9c2f0a0e8a47fffbdcfd2de8ed2).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Завершение Iris без пользовательского ожидания
 
 Локально прошли ASan/UBSan для tests/run002-iris/context.cpp с двумя открытиями и четырьмя заданиями в RAM, N150_TEST_ENGINES=1 N150_TEST_IRIS=1 bash tests/run002-tl18/check.sh и проверка частного объекта через live-inputs.py. Планировщик и аппаратные результаты имитировались. В #134 этот блок не входит.
