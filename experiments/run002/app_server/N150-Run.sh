@@ -120,7 +120,13 @@ snapshot() {
 # Count only kernel completions for one stable app_server client.
 latest() {
     local line re='^N150_BCS_WORK gen=([1-9][0-9]*) client=([1-9][0-9]*) seq=([1-9][0-9]*) fills=([0-9]+) copies=([0-9]+) regions=([0-9]+) verified=1$'
-    gen=0 client=0 seq=0 fills=0 copies=0 regions=0 layers=0
+    # app_server snapshots and the kernel's 16-job samples do not align.
+    # Match frame_layers to its own frame_total, then wait for a kernel
+    # sample covering that completion. Keep pending counts in the baseline.
+    local total='^app_server TL18 frame_total gen=([1-9][0-9]*) client=([1-9][0-9]*) src=[0-9]+ dst=[0-9]+ submit=([0-9]+) complete=([0-9]+) ctl=[0-9]+ exec=[0-9]+ verified=([0-9]+) '
+    local layer='^app_server TL18 frame_layers requests=([0-9]+) verified=([0-9]+) pixels=[0-9]+ gather_B=[0-9]+ complete=([0-9]+)$'
+    local paired=0 pending=0
+    gen=0 client=0 seq=0 fills=0 copies=0 regions=0 layers=0 seen_layers=0
     [[ -r $1.log ]] || { fatal=${fatal:-syslog_unavailable}; return 1; }
     while IFS= read -r line; do
         if [[ $line =~ $re ]]; then
@@ -129,9 +135,21 @@ latest() {
                 regions<=BASH_REMATCH[6]))) || { fatal=stale_sequence; return 1; }
             gen=${BASH_REMATCH[1]} client=${BASH_REMATCH[2]} seq=${BASH_REMATCH[3]}
             fills=${BASH_REMATCH[4]} copies=${BASH_REMATCH[5]} regions=${BASH_REMATCH[6]}
-        elif [[ $line =~ ^app_server\ TL18\ frame_layers\ requests=[0-9]+\ verified=([0-9]+)\ pixels=[0-9]+\ gather_B=[0-9]+\ complete=([0-9]+)$ ]]; then
-            if ((BASH_REMATCH[2]<=seq)); then layers=${BASH_REMATCH[1]}; fi
+        elif [[ $line == 'app_server TL18 frame_total '* ]]; then
+            paired=0
+            if [[ $line =~ $total && ${BASH_REMATCH[1]} == "$gen" && ${BASH_REMATCH[2]} == "$client" &&
+                  ${BASH_REMATCH[3]} == "${BASH_REMATCH[4]}" && ${BASH_REMATCH[4]} == "${BASH_REMATCH[5]}" ]]; then
+                paired=${BASH_REMATCH[4]}
+            fi
+        elif [[ $line == 'app_server TL18 frame_layers '* ]]; then
+            if [[ $line =~ $layer && ${BASH_REMATCH[3]} == "$paired" ]] &&
+                ((paired>0 && BASH_REMATCH[2]>=seen_layers && BASH_REMATCH[2]<=paired &&
+                  BASH_REMATCH[2]<=BASH_REMATCH[1])); then
+                pending=$paired seen_layers=${BASH_REMATCH[2]}
+            fi
+            paired=0
         fi
+        if ((pending && pending<=seq)); then layers=$seen_layers; pending=0; fi
     done <"$1.log"
     log "$1 gen=$gen client=$client seq=$seq fills=$fills copies=$copies regions=$regions layers=$layers"
 }
@@ -175,7 +193,7 @@ if [[ -z $fatal ]]; then
     sleep 1
     snapshot before
     latest before
-    g=$gen c=$client first=$seq f=$fills k=$copies r=$regions l=$layers
+    g=$gen c=$client first=$seq f=$fills k=$copies r=$regions l=$seen_layers
     if [[ -z $fatal ]]; then
         run view "$bin" --check-view
         if ((rc!=0)) || ! view_ok view; then
@@ -385,14 +403,24 @@ video_receipt() {
         if [[ $line =~ ^suite_pid=([1-9][0-9]*)$ ]]; then pid=${BASH_REMATCH[1]}; ((++launches)); fi
     done <"video/$id.log"
     ((launches==1)) || return 1
-    local expected="^N150_MEDIA_RETURN gen=$g profile=$profile team=$pid file=[1-9][0-9]* last=([0-9]+) stop=8 returned=1$"
+    # NativeMediaPort::nextMedia advances only HCP/tile serials. AVC
+    # numbers its eight submissions in NativeVcsEngine instead.
+    local last=8 mask=0 avc=1536 allowed=$((1536|8|16|32|64))
+    if ((profile==1024)); then last=0; fi
+    local expected="^N150_MEDIA_RETURN gen=$g profile=$profile team=$pid file=[1-9][0-9]* last=$last stop=8 returned=1$"
+    local reference='^N150_MEDIA authority=ready reference_profiles=([1-9][0-9]{0,3}) delegated=0$'
     while IFS= read -r line; do
-        if [[ $line =~ $expected ]]; then
-            [[ ${BASH_REMATCH[1]} == 8 || $profile == 1024 ]] || return 1
+        if [[ $line == "N150_MEDIA authority="* ]]; then
+            [[ $mask == 0 && $line =~ $reference ]] || return 1
+            mask=${BASH_REMATCH[1]}
+        elif [[ $line == "N150_MEDIA_RETURN gen=$g "* ]]; then
+            [[ $line =~ $expected ]] || return 1
             ((++matches))
         fi
     done <kernel.log
-    ((matches==1))
+    # Mirror MediaReference::valid. AVC must advertise IDR and IP together.
+    ((matches==1 && (mask&profile) && !(mask&~allowed) &&
+        (!(mask&avc) || (mask&avc)==avc)))
 }
 if [[ -z $fatal ]] && owner_snapshot; then
     run video /bin/bash "$testdata/run.sh" "$dir"

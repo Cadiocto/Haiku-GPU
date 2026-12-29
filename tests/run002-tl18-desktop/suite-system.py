@@ -47,17 +47,28 @@ bcs() {
     if [[ $MODE == no_bcs ]]; then return; fi
     kernel "N150_BCS_WORK gen=73 client=$client seq=$seq fills=$seq copies=$seq regions=$((seq/4)) verified=1"
 }
+layers() {
+    local seq=$1 owner=$2
+    kernel "app_server TL18 frame_total gen=73 client=$owner src=21474836478 dst=21474836479 submit=$seq complete=$seq ctl=0 exec=$seq verified=$seq fill=48 copy=48 batch=12 pixels=49152 upload_B=4096 read_B=4096 commit_B=4096 requests=48 declined=0 invalid=0 offline=0 failed=0"
+    kernel "app_server TL18 frame_layers requests=5 verified=3 pixels=3072 gather_B=12288 complete=$seq"
+}
 case "$*" in
     '--cpu window 480')
         bcs 1
         bcs 16
+        if [[ $MODE == early_layers ]]; then layers 19 4; fi
         "$LAB/samples" cpu ;;
     '--server window 480')
+        if [[ $MODE == between_layers ]]; then layers 41 4; fi
         bcs 48
         if [[ $MODE == stale_bcs ]]; then bcs 48; fi
         if [[ $MODE == lost_server ]]; then kernel 'N150_BCS_FAILED result=1'; fi
-        kernel 'app_server TL18 frame_total gen=73 client=4 src=21474836478 dst=21474836479 submit=48 complete=48 ctl=0 exec=48 verified=48 fill=48 copy=48 batch=12 pixels=49152 upload_B=4096 read_B=4096 commit_B=4096 requests=48 declined=0 invalid=0 offline=0 failed=0'
-        kernel 'app_server TL18 frame_layers requests=5 verified=3 pixels=3072 gather_B=12288 complete=48'
+        case $MODE in
+            foreign_layers) layers 48 5 ;;
+            early_layers|between_layers) ;;
+            future_layers) layers 49 4 ;;
+            *) layers 48 4 ;;
+        esac
         if [[ $MODE == wrong_route ]]; then "$LAB/samples" cpu
         else "$LAB/samples" server; fi ;;
     --check-view)
@@ -131,12 +142,15 @@ case "$*" in
         case $id in *10) fmt=P010 ;; esac
         if [[ $MODE == video_lost ]]; then echo "VIDEO $id FAIL reason=VA_pixels"; exit 2; fi
         if [[ $MODE == fake_video ]]; then echo "VIDEO $id PASS"; exit 0; fi
-        if [[ $MEDIA == ready && $id == hevc-main10 ]]; then
+        if [[ $MEDIA == ready && $id == $CLIP ]]; then
             result='BLOCKED reason=VCS_receipt_missing path=VA'
             synced=$n
             team=$$
             if [[ $MODE == wrong_pid ]]; then ((++team)); fi
-            kernel "N150_MEDIA_RETURN gen=73 profile=16 team=$team file=90 last=8 stop=8 returned=1"
+            kernel "N150_MEDIA_RETURN gen=73 profile=$PROFILE team=$team file=90 last=$LAST stop=8 returned=1"
+            if [[ $MODE == two_returns ]]; then
+                kernel "N150_MEDIA_RETURN gen=73 profile=$PROFILE team=$team file=90 last=5 stop=8 returned=1"
+            fi
         else
             result='SOFTWARE reason=VA_unavailable path=CPU'
             synced=0
@@ -180,6 +194,21 @@ def prepare(work):
                 '-I'+str(APP), '-x', 'c++', '-', '-o', binary], input=src, text=True, check=True)
 
 
+# clip, kernel profile, published reference mask, nextMedia count, accepted
+MEDIA = {
+    'media': ('hevc-main10', 16, 16, 8, True),
+    'wrong_pid': ('hevc-main10', 16, 16, 8, False),
+    'wrong_mask': ('hevc-main10', 16, 8, 8, False),
+    'two_returns': ('hevc-main10', 16, 16, 8, False),
+    'hcp_last': ('hevc-main', 8, 24, 0, False),
+    'avc_ok': ('h264-ip', 1024, 1536, 0, True),
+    'avc_last': ('h264-ip', 1024, 1536, 8, False),
+    'avc_incomplete': ('h264-ip', 1024, 1024, 0, False),
+    'vp9_ok': ('vp9-10', 64, 96, 8, True),
+    'av1_unqualified': ('av1-8', 128, 128, 8, False),
+}
+
+
 def run(work, mode):
     desk = work / 'boot/home/Desktop'
     if desk.exists():
@@ -202,16 +231,18 @@ def run(work, mode):
         final = final.replace('candidate_report_exit=0', 'candidate_report_exit=1')
     for key, text in [('EARLY', early), ('RUN002', final), ('ROUTE', route)]:
         (desk / f'RENKU-N150-{key}.txt').write_text(text)
-    media = 'ready' if mode in ('media', 'wrong_pid') else 'absent'
+    media = 'ready' if mode in MEDIA else 'absent'
+    clip, profile, mask, last, _ = MEDIA.get(mode, ('', 0, 0, 0, False))
     iris = 'ready' if mode in ('iris', 'missing_gl', 'stale_gl', 'lost_gl') else 'absent'
     rows = [f'n150_sid={SID} n150_route stage={s} status=0 end' for s in STAGES]
     rows.append(f'N150_IRIS authority={iris} delegated=0')
-    rows.append('N150_MEDIA authority=ready reference_profiles=16 delegated=0' if media == 'ready'
+    rows.append(f'N150_MEDIA authority=ready reference_profiles={mask} delegated=0' if media == 'ready'
                 else 'N150_MEDIA authority=absent delegated=0 profiles=0')
     if mode == 'drop':
         rows.append('<DROP>')
     (work / 'syslog').write_text(''.join(f'KERN: {row}\n' for row in rows))
-    env = dict(LAB=str(work), MODE=mode, IRIS=iris, MEDIA=media, PATH='/bin:/usr/bin')
+    env = dict(LAB=str(work), MODE=mode, IRIS=iris, MEDIA=media, CLIP=clip,
+               PROFILE=str(profile), LAST=str(last), PATH='/bin:/usr/bin')
 
     def launch(expected):
         p = sp.run(['/bin/bash', work / 'live.sh'], cwd=work, stdout=sp.PIPE, stderr=sp.PIPE,
@@ -235,10 +266,11 @@ def run(work, mode):
 
 def verify(work):
     prepare(work)
-    cases = ('normal', 'iris', 'media', 'wrong_pid', 'video_lost', 'fake_video', 'bad_sid',
+    cases = ('normal', 'iris', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
              'drop', 'wrong_screen', 'no_bcs', 'change_owner', 'stale_bcs', 'lost_server',
              'lost_peer', 'no_resume', 'twice', 'missing_gl', 'wrong_digest', 'wrong_route',
-             'bad_ledger', 'stale_gl', 'lost_gl')
+             'bad_ledger', 'stale_gl', 'lost_gl', 'between_layers', 'early_layers',
+             'future_layers', 'foreign_layers')
     errors = []
 
     for mode in cases:
@@ -264,14 +296,18 @@ def verify(work):
                 require(f'N150_STATS route={route} count=480 ' in metrics, 'missing '+route)
             require(metrics.count(' moves=480 bad_rgb=0 ') == 2, 'missing real benchmark output')
             require(calls.count('--verify-stream ') == 7, 'missing video runs')
+        elif mode.endswith('_layers'):
+            require(has('2D PASS'), 'lost valid 2D receipts')
+            require(has('Layers PASS') == (mode == 'between_layers'), 'wrong layer attribution')
         elif mode == 'iris':
             for stage in ('compute', 'draw', 'texture'):
                 require(has('GL '+stage+' PASS'), 'missing GL '+stage)
             require('IRIS_TEXTURE_METRICS frames=32' in metrics, 'lost texture stats')
-        elif mode in ('media', 'wrong_pid'):
+        elif mode in MEDIA:
             no_calls('--qualify-vcs-ip')
             require(has('VCS0 IP BLOCKED'), 'VD0 reservation ignored')
-            require(has('hevc-main10 PASS') == (mode == 'media'), 'wrong video receipt attribution')
+            clip, _, _, _, accepted = MEDIA[mode]
+            require(has(clip + (' PASS' if accepted else ' BLOCKED')), 'wrong video receipt attribution')
         elif mode in ('video_lost', 'fake_video'):
             require(has('h264-ip FAIL') and has('hevc-main NOT TESTED'), 'unsafe video status')
             require(calls.count('--verify-stream ') == 1, 'submitted another clip')
