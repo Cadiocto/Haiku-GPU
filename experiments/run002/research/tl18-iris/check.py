@@ -43,7 +43,7 @@ def check(rows):
         length = int(a[2])
         wa_count = 0
         for offset, mode, target, control, lo, hi in pipes:
-            require(mode == 1 and not (control & (1 << 24)) and target % 8 == 0 and
+            require(mode == 1 and (control & ~0x74123ebf) == 0x4000 and target % 8 == 0 and
                     offset % 4 == 0 and offset + 24 <= length, 'unknown post-sync')
             if target == wa:
                 require(lo == hi == 0, 'workaround payload')

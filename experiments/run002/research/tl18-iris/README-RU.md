@@ -21,6 +21,10 @@ bash "$ref/capture.sh" "$work/private" "$work/out"
 Linux. Модель выдаёт отдельные номера syncobj, задаёт 39-разрядную VM и
 апертуру 128 МиБ. На ней не выполняется ни одна команда GPU.
 
+В Gen12.0 два флага очистки кэша находятся в первом слове PIPE_CONTROL.
+Сверено с src/intel/genxml/gen120.xml, Git blob
+ec9746ea970eebec861d638fe197357c33e1237c из той же ревизии Mesa.
+
 В iris.txt строки N150_ поступают от Iris. Записи XREQ, XBO, XFENCE
 и XPIPE получает независимо тестовый драйвер из запроса и его памяти.
 check.py сверяет флаги, адреса, номера, записи workaround и fine-fence.

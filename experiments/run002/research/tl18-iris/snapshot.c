@@ -25,7 +25,7 @@ static int n150_shim_exec(int fd,unsigned long req,void *arg) {
      uint32_t q[4096];
      if(pread(shim_device.mem_fd,q,a->batch_len,bo->mem_addr)!=(ssize_t)a->batch_len)abort();
      for(unsigned j=0;j+6<=a->batch_len/4;j++)
-       if(q[j]==0x7a000004 && ((q[j+1]>>14)&3))
+       if((q[j]&~0x600u)==0x7a000004 && ((q[j+1]>>14)&3))
          fprintf(stderr,"XPIPE %u %u %#llx %#x %#x %#x\n",4*j,(q[j+1]>>14)&3,
           (unsigned long long)q[j+3]<<32 | q[j+2],q[j+1],q[j+4],q[j+5]);
    }
