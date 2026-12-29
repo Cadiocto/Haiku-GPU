@@ -38,6 +38,12 @@ if patched.count('#ifdef __HAIKU__') != 2:
     raise ValueError('expected only trace and workaround BO guards')
 # Do not change the host ABI or enable Haiku headers in the Linux build.
 patched = patched.replace('#ifdef __HAIKU__', '#if 1 /* Linux test of staged i915 */')
+# In this pin BO init leaves zero refs, and put frees on *nonzero*.
+# create hands a reference to the handle table and drops the creator.
+# Each lookup/put pair must leave that table reference alive across execs.
+d = once(d, 'bo->size = size;', 'bo->size = size;\n   p_atomic_set(&bo->refcount, 1);')
+d = once(d, 'if (p_atomic_dec_return(&bo->refcount) == 0)',
+         'if (!p_atomic_dec_zero(&bo->refcount))')
 d = once(d, 'create->handle = 1; /* 0 is invalid */',
          'static unsigned serial;\n   create->handle = __atomic_add_fetch(&serial, 1, __ATOMIC_RELAXED);')
 d = once(d, 'ioctl_fn_t core_ioctls[] = {',

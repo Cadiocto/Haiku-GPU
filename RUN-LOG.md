@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Время жизни BO тестового устройства Mesa
+
+База 368bd93f238e68f0356a95deafb8c748361b4ee7. [CPU №4](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52493950124) fcfc060447aed858a99654559bc2f4855dc52163, попытка 1, архив 18133427128 SHA-256 181e562c28cca2a78f5a4badbb138b7e164b0da00e3797f4acab1c87a9e030eb скачан и сверен. Пин Mesa 236dab66, 1428 целей. Ошибка double free при повторном обращении к BO 3 в стенде drm-shim. Исходная реализация тест инициализации провалила, после prepare.py выдержала 65 536 пар get/put и одно освобождение.
+
+[№130](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52496105059) для [368bd93f](https://github.com/Cadiocto/Haiku-GPU/commit/368bd93f238e68f0356a95deafb8c748361b4ee7), дерево d2c2d6f8cfb876ed8291d421b859ba1df4e7428b, [desktop session], идёт. Отличать SHA проверяемого образа от последующих коммитов. Повторный запуск не нужен. RC2 и аппаратная точка BCS0 №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Перенос библиотек C++ в сборку Mesa
 
 База c6cf2bf842754a61d121f68cee333158cc623e96. Хост Linux x86_64. Чистое дерево №129 прошло полный набор CP37D_BCS0_HOST_QUALIFICATION и CP35. Новые tests/run002-iris/runtime.sh, sdk.sh, check-headers.py прошли. Два тестовых ELF остаются доступными после переноса, Linux libstdc++ отвергнута. В Jam клиент №129 успешно зависел от libstdc++.so.6, линкер вне контейнера потерял -lstdc++. Вывозим из того же контейнера файлы библиотек с проверкой SONAME и архитектуры и создаём относительные ссылки.

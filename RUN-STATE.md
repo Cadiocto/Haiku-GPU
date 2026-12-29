@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Время жизни BO тестового устройства Mesa
+
+Запрос отдельного программного теста. Проверить iris.txt с помощью python3 -B experiments/run002/research/tl18-iris/check.py. Дождаться двух полных XEND, N150_END и XSTOP. Параллельная работа над HEVC, VP9 и AV1 ещё вне этого коммита.
+
+[№130](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52496105059) для [368bd93f](https://github.com/Cadiocto/Haiku-GPU/commit/368bd93f238e68f0356a95deafb8c748361b4ee7), дерево d2c2d6f8cfb876ed8291d421b859ba1df4e7428b, [desktop session], идёт. Отличать SHA проверяемого образа от последующих коммитов. Повторный запуск не нужен. RC2 и аппаратная точка BCS0 №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Перенос библиотек C++ в сборку Mesa
 
 Запрос [desktop session] из этого коммита. Проверить GitHub Actions по SHA, шаг 8, runtime-export.log, runtime-link.log, оба ELF, готовность Live и QEMU. Отдельно исправляется счётчик ссылок вспомогательного Linux drm-shim, рабочая ветка драйвера его не загружает.

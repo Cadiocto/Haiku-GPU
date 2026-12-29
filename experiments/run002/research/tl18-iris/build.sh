@@ -28,6 +28,7 @@ for pair in libdrm:9f0c5d5f31e45fe6e41f219dee4e6b399b8877f6 mesa:236dab66a36e897
     printf '%s=%s\n' "$project" "$commit" >>"$out/inputs.txt"
 done
 python3 -B "$here/prepare.py" mesa
+python3 -B "$here/test-lifetime.py" mesa
 git -C mesa diff --check
 prefix="$PWD/host-mesa"
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
