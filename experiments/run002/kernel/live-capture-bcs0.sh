@@ -1200,6 +1200,15 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 					"$probe_status" "$candidate_status" >>"$report" || exit 1
 			fi
 			/bin/mv -f "$report" "$result" || exit 1
+			# Live desktop only. Expose a separate Tracker launch, never run it at boot.
+			source=/boot/system/data/n150-test/N150-Run.sh
+			target=/boot/home/config/settings/N150-Run.sh
+			icon="$desktop/N150 GPU Test"
+			if [ -f "$source" ] && [ -x /boot/system/bin/n150_desktop_run ] \
+				&& [ ! -e "$target" ] && [ ! -L "$target" ] \
+				&& [ ! -e "$icon" ] && [ ! -L "$icon" ]; then
+				/bin/cp -n "$source" "$target" && /bin/cp -n /boot/system/bin/n150_desktop_run "$icon"
+			fi
 			exit 0
 		fi
 		# Confirm that all expected output was actually written. A successful

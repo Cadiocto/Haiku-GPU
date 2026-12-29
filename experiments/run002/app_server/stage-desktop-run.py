@@ -52,7 +52,9 @@ if __name__ == "__main__":
     # Only the explicitly selected desktop profile opts in.
     profile = environ.get('TL18_PROFILE', '0')
     require(profile in ('0', '1'), 'bad TL18_PROFILE')
-    late = environ.get('TL18_LATE_ROTATION', '0')
+    # Desktop Live often starts in portrait and the owner rotates after
+    # Deskbar is ready. Respect saved settings and the explicit opt-out.
+    late = environ.get('TL18_LATE_ROTATION', profile)
     require(late == '0' or (late == '1' and profile == '1'), 'bad TL18_LATE_ROTATION')
     tree, manifest = (Path(arg).resolve() for arg in sys.argv[1:])
     stage(tree, manifest)

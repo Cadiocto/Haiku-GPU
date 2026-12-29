@@ -435,8 +435,14 @@ bool FrameClient::qualify(uint32_t op)
 	expected.verified=1;
 	fQualified|=bit;
 	++t.controls;
-	if (::ioctl(fFd,N150_FRAME_CONTROL,&cmd,sizeof(cmd))!=0
-		|| memcmp(&cmd,&expected,sizeof(cmd))) return fail();
+	if (::ioctl(fFd,N150_FRAME_CONTROL,&cmd,sizeof(cmd))!=0) return fail();
+	if (cmd.operation==N150_FRAME_NOT_STARTED) {
+		expected.operation=N150_FRAME_NOT_STARTED;
+		expected.verified=0;
+		if (memcmp(&cmd,&expected,sizeof(cmd))) return fail();
+		return false;
+	}
+	if (memcmp(&cmd,&expected,sizeof(cmd))) return fail();
 	return true;
 }
 

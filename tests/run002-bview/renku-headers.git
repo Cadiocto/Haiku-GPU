@@ -10,6 +10,7 @@ b2da0c7d73783f835f47d38282e28170455f2d58 os/app/Looper.h
 c9d2fb14e464d61531e7d210e8d734c37fa38317 os/app/Message.h
 7f5cbcaf0eaab2d2ec26ad1c67253aa6a7d659b5 os/app/Messenger.h
 da1efbda98ccaf1e05c9d22eeed73c8208f2b050 os/interface/AffineTransform.h
+4707c32892724fc2ed7d386b3010a79391060338 os/interface/Alert.h
 76dc30ef81255dd7b64c4f7265ff8f418a071341 os/interface/Alignment.h
 fd9d910d6b4899766042081d46a0139e1cfd5f95 os/interface/Bitmap.h
 a972dd4ae92a28182c6480fc116d757e8a6fd356 os/interface/Font.h

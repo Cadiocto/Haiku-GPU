@@ -490,16 +490,21 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		if (memcmp(q.rect,empty,sizeof(empty))) return B_BAD_VALUE;
 		if (sOwner->paused()) return B_BUSY;
 		status_t rc=B_NOT_SUPPORTED;
+		bool untouched=false;
 #ifdef N150_DESKTOP_VCS
 		if (q.operation==N150_FRAME_VCS_IDR || q.operation==N150_FRAME_VCS_IP) {
 #ifdef N150_DESKTOP_MEDIA_FILE
 			if (sMedia.module) return B_NOT_ALLOWED;
 #endif
 			rc=sPeerSession.video(*sOwner,sEpoch,serial,c->completed,q.operation==N150_FRAME_VCS_IP);
+			untouched=!sPeerSession.videoTried();
 		}
 #endif
 #ifdef N150_DESKTOP_RCS
-		if (q.operation==N150_FRAME_RCS_DRAW) rc=sPeerSession.draw(*sOwner,sEpoch,serial,c->completed);
+		if (q.operation==N150_FRAME_RCS_DRAW) {
+			rc=sPeerSession.draw(*sOwner,sEpoch,serial,c->completed);
+			untouched=!sPeerSession.renderTried();
+		}
 #endif
 #ifdef __HAIKU__
 		c->reportNext=true;
@@ -512,6 +517,12 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 			sLastStatus=B_BUSY;
 			sPhase=Phase::Lost;
 			return B_BUSY;
+		}
+		// This response is not a GPU success. Keep the existing BCS file
+		// only when the peer never entered the pause and the owner is live.
+		if (untouched && rc==B_NOT_SUPPORTED && online()) {
+			q.operation=N150_FRAME_NOT_STARTED;
+			return B_OK;
 		}
 		if (rc!=B_OK) return rc;
 		if (!online()) return B_NOT_ALLOWED;

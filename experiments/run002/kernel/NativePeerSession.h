@@ -33,6 +33,7 @@ public:
 			[](void*) -> int64_t { return system_time(); },
 			[](void*,unsigned us){ snooze(us); }};
 	}
+	bool renderTried() const { return fRenderTried; }
 	status_t draw(CandidateEngineOwner& owner,uint64_t epoch,uint32_t serial,uint64_t completed) {
 		if (!epoch || !serial || fRenderTried || owner.paused()) return B_NOT_ALLOWED;
 		size_t bytes=0;
@@ -88,6 +89,7 @@ public:
 	}
 #endif
 #ifdef N150_DESKTOP_VCS
+	bool videoTried() const { return fVideoTried; }
 	status_t video(CandidateEngineOwner& owner,uint64_t epoch,uint32_t serial,uint64_t completed,
 		bool prediction=false) {
 		// Only the same publisher of the fixed IP test may continue.

@@ -13,7 +13,7 @@
 #include <vector>
 
 namespace {
-enum class Fault { None, Deferred, BadEcho, Partial, OldCount, Absent, Offline, Alias, OldPair, OldClient, OldGeneration,
+enum class Fault { None, NoPeer, StaleNoPeer, FalseNoPeer, Deferred, BadEcho, Partial, OldCount, Absent, Offline, Alias, OldPair, OldClient, OldGeneration,
 	Lost, Late, Future, NoVerify, OtherOp, OtherInput, Missing, OtherPixel, Gap, BadLast };
 Fault fault;
 bool live;
@@ -71,6 +71,12 @@ extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 		expected.destination=332;
 		expected.completed=seq;
 		assert(!memcmp(&expected,&cmd,sizeof(cmd)));
+		if (fault==Fault::NoPeer || fault==Fault::StaleNoPeer || fault==Fault::FalseNoPeer) {
+			cmd.operation=N150_FRAME_NOT_STARTED;
+			if (fault==Fault::StaleNoPeer) ++cmd.completed;
+			if (fault==Fault::FalseNoPeer) cmd.verified=1;
+			return 0;
+		}
 		if (fault==Fault::Lost) return -1;
 		cmd.verified=fault==Fault::NoVerify ? 0:1;
 		if (fault==Fault::OldClient) ++cmd.client;
@@ -320,6 +326,19 @@ int main()
 		assert(!frame.submit(queue,logical,front,270,10,ops,3,2000003));
 		assert(frame.traffic().verified==1 && frame.traffic().completed==1
 			&& frame.traffic().submitted==2 && frame.traffic().failed==1 && in==last);
+	}
+	for (Fault mode:{Fault::NoPeer,Fault::StaleNoPeer,Fault::FalseNoPeer}) {
+		FrameClient frame;
+		fault=Fault::None;
+		assert(frame.submit(queue,logical,front,90,9,ops,3,2000001));
+		fault=mode;
+		assert(!frame.qualify(N150_FRAME_RCS_DRAW));
+		fault=Fault::None;
+		const bool clean=mode==Fault::NoPeer;
+		assert(live==clean && frame.traffic().verified==1);
+		assert(frame.submit(queue,logical,front,90,9,ops,3,2000002)==clean);
+		assert(frame.qualify(N150_FRAME_VCS_IP)==clean);
+		assert(frame.traffic().completed==(clean ? 2u:1u));
 	}
 	for (auto video:{N150_FRAME_VCS_IDR,N150_FRAME_VCS_IP})
 	for (Fault mode:{Fault::None,Fault::Lost,Fault::NoVerify,Fault::OldClient,Fault::Late,Fault::Gap}) {

@@ -23,6 +23,7 @@ sys.path.insert(0, str(BOOT))
 from anyboot_hpkg import BFS, Package, require, sha
 from minimum_live import PACKAGE, STAGED
 import direct_live
+import suite_live
 
 spec = importlib.util.spec_from_file_location('live_closure', BOOT/'check-live-closure.py')
 closure = importlib.util.module_from_spec(spec)
@@ -310,7 +311,7 @@ def inventory(payload, candidate):
             'sha256': {name: sha(data) for name, data in payload.items()}}
 
 
-def install(root, payload):
+def install(root, payload, candidate=None):
     pkg = root/PACKAGE
     bin_jam = root/'src/bin/Jamfile'
     directory = root/'data/system/data/n150-va-files'
@@ -336,6 +337,8 @@ def install(root, payload):
         'Application '+LINK+' : '+LINK+'.cpp : libroot.so ;\n')
     with bin_jam.open('a') as out:
         out.write('\nSubInclude HAIKU_TOP src bin n150_va_check ;\n')
+    if candidate is not None and direct_live.present(payload):
+        block += suite_live.install(root, candidate, check, sys.modules[__name__])
     pkg.write_text(original.replace(anchor, block+anchor))
 
 
@@ -345,7 +348,7 @@ def stage(root, candidate, payload, manifest):
             and sp.check_output(['git', '-C', root, 'rev-parse', 'HEAD'], text=True).strip() == OS_PIN,
             'requires a fresh staged Live checkout and new manifest')
     payload.update(collect_sources(candidate))
-    install(root, payload)
+    install(root, payload, candidate)
     with manifest.open('x') as out:
         json.dump(inventory(payload, candidate), out, sort_keys=True, indent=2)
         out.write('\n')
@@ -434,7 +437,7 @@ def verify_iso(raw, candidate, payload, manifest):
     bfs = BFS(raw)
     active, script = closure.inspect_bfs(bfs)
     tree = closure.Tree()
-    owners, received, links = {}, {}, {}
+    owners, received, links, suite = {}, {}, {}, {}
     copyback = BASE+mesa.EGL in payload or STREAM.encode() in payload[BASE+WORKER]
     media = {}
     with tempfile.TemporaryDirectory() as work:
@@ -446,6 +449,11 @@ def verify_iso(raw, candidate, payload, manifest):
                 if meta.get(1, 0) == 1:
                     continue
                 owners[name] = pkg
+                if name.startswith(suite_live.BASE):
+                    leaf = name[len(suite_live.BASE):]
+                    require(pkg == 'haiku' and meta.get(1, 0) == 0 and leaf not in suite,
+                            'unexpected test asset '+name)
+                    suite[leaf] = bytes(package.file(name))
                 if copyback and name in MEDIA_PACKAGES and meta.get(1, 0) == 0:
                     media[name] = bytes(package.file(name))
                 if not name.startswith((BASE, 'add-ons/va/', direct_live.BASE)):
@@ -477,6 +485,9 @@ def verify_iso(raw, candidate, payload, manifest):
     check_routes(tree, owners)
     if direct_live.present(payload):
         direct_live.routes(tree, owners, sys.modules[__name__])
+        suite_live.verify(suite, candidate, tree, sys.modules[__name__])
+    else:
+        require(not suite, 'test suite in non-desktop ISO')
     check_stream(tree, required=copyback)
     if copyback:
         check_packaged_media(tree, owners, media)

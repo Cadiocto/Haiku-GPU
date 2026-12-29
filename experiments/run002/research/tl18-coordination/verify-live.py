@@ -83,6 +83,24 @@ def verify(d, sha, number, run, iso):
     require(len(declared) == 2 and re.fullmatch('[a-f0-9]{64}', declared[0])
             and Path(declared[1]).name == 'RenkuOS-N150-BCS0-Live.iso', 'bad ISO digest record')
     lines = (d/'VA-ISO.log').read_text().splitlines()
+    # Historic images predate the unified suite. Use the actual source tree.
+    suite = 'experiments/run002/boot/media/suite_live.py'
+    if subprocess.check_output(['git', 'ls-tree', '--name-only', sha, '--', suite]):
+        assets = ['BUILD.txt', 'N150-Run.sh', 'SHA256SUMS', 'run.sh', 'n150_suite_report']
+        for profile in ('h264-ip', 'hevc-main', 'hevc-main10', 'vp9-8', 'vp9-10', 'av1-8', 'av1-10'):
+            assets += [profile+'.mkv', profile+'.nvp']
+        actual = [p for p in paths if p.startswith('data/n150-test/') and p != 'data/n150-test/']
+        require(sorted(actual) == sorted('data/n150-test/'+n for n in assets), 'unexpected suite inventory')
+        receipts = [row for row in lines if row.startswith('N150_SUITE_ISO=')]
+        require(len(receipts) == 1 and re.fullmatch(
+            r'N150_SUITE_ISO=PASS FILES=19 REPORT_SHA256=[0-9a-f]{64}', receipts[0]), 'suite verification')
+        tool = (d/'native/n150_desktop_run').read_bytes()
+        for token in (b'--suite\0', b'/boot/home/Desktop/N150 GPU Test\0',
+                      b'application/x-vnd.RenkuOS-N150GPUTest\0'):
+            require(token in tool, 'missing launcher')
+        kernel = (d/'native/n150_offscreen_review').read_bytes()
+        for token in (b'N150_BCS_WORK ', b'N150_PEER ', b'N150_RCS_CLOCK ', b'N150_MEDIA_RETURN '):
+            require(token in kernel, 'missing hardware measurement')
     for row in (f'DIRECT_LIVE_INPUT=PASS SOURCE={sha} PRIVATE_ELF=4 AUTOSTART=0',
                 'DIRECT_LIVE_ROUTES=PASS STOCK_MEDIAKIT=UNCHANGED DIRECT_ELF=4 AUTOSTART=0 GPU=NOT_RUN',
                 f'PRIVATE_VA_ISO=PASS ISO_SHA256={declared[0]} AUTOSTART=0 TARGET_EXECUTION=0 VCS=UNTESTED'):

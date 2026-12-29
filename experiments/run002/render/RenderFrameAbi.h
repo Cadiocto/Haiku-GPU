@@ -12,6 +12,8 @@ enum : uint32_t {
 	N150_FRAME_REGIONS=3,
 	// Response only, never a request. A peer owns the engine interval.
 	N150_FRAME_DEFERRED=0x10004,
+	// Response only. A fixed peer was refused before pause or LOAD.
+	N150_FRAME_NOT_STARTED=0x10005,
 	N150_FRAME_VCS_IDR=0x10001,
 	N150_FRAME_RCS_DRAW=0x10002,
 	N150_FRAME_VCS_IP=0x10003,

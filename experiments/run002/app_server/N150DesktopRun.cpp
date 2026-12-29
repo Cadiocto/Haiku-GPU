@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Ordinary Interface Kit client. No driver node, ioctl, role or mode switch.
 #include <Application.h>
+#ifdef __HAIKU__
+#include <Alert.h>
+#include <errno.h>
+#include <pthread.h>
+#include <spawn.h>
+#include <sys/wait.h>
+extern "C" char** environ;
+#endif
 #include <Bitmap.h>
 #include <OS.h>
 #include <Region.h>
@@ -266,6 +274,159 @@ private:
 	unsigned draws=0;
 };
 
+#ifdef __HAIKU__
+// Tracker often supplies no arguments. Use the actual image, never a
+// basename match. A packaged --check-view or --qualify-* remains a client.
+namespace suite {
+constexpr const char* desktop="/boot/home/Desktop/N150 GPU Test";
+constexpr const char* script="/boot/home/config/settings/N150-Run.sh";
+constexpr const char* guard="/boot/home/config/settings/.N150-GPU-Test.lock";
+constexpr const char* results="/boot/home/Desktop/N150-Results";
+constexpr const char* summary="/boot/home/Desktop/N150-Results/SUMMARY.txt";
+constexpr const char* zip="/boot/home/Desktop/N150-Results.zip";
+
+bool requested(int argc,char** argv)
+{
+	if (argc==2) return !strcmp(argv[1],"--suite");
+	if (argc!=1) return false;
+	int32 index=0;
+	image_info image{};
+	while (get_next_image_info(B_CURRENT_TEAM,&index,&image)==B_OK)
+		if (image.type==B_APP_IMAGE) return !strcmp(image.name,desktop);
+	return false;
+}
+
+int notice(const char* body,bool confirm=false,bool error=false)
+{
+	auto* alert=new(std::nothrow) BAlert("N150 GPU Test",body,
+		confirm ? "Отмена":"Закрыть",confirm ? "Запустить":nullptr,nullptr,
+		B_WIDTH_AS_USUAL,error ? B_STOP_ALERT:B_INFO_ALERT);
+	if (!alert) return -1;
+	alert->SetShortcut(0,B_ESCAPE);
+	return alert->Go();
+}
+
+bool occupied()
+{
+	struct stat info{};
+	for (const char* path:{results,zip})
+		if (!lstat(path,&info) || errno!=ENOENT) return true;
+	return false;
+}
+
+bool readSummary(char* text,size_t capacity)
+{
+	struct stat info{};
+	if (lstat(results,&info) || !S_ISDIR(info.st_mode)
+		|| lstat(summary,&info) || !S_ISREG(info.st_mode)
+		|| info.st_size<=0 || uint64_t(info.st_size)>=capacity) return false;
+	auto* file=fopen(summary,"rb");
+	if (!file) return false;
+	const size_t length=fread(text,1,capacity,file);
+	const bool ok=length==size_t(info.st_size) && !ferror(file) && !memchr(text,0,length);
+	if (fclose(file) || !ok) return false;
+	text[length]=0;
+	return true;
+}
+
+int report(int code,bool existing)
+{
+	char text[8192],message[9216],title[160];
+	struct stat info{};
+	const bool available=readSummary(text,sizeof(text));
+	const bool archived=!lstat(zip,&info) && S_ISREG(info.st_mode) && info.st_size>0;
+	if (existing) strcpy(title,"Обнаружены файлы прошлого запуска. Повторный запуск отменён.");
+	else if (code) snprintf(title,sizeof(title),"Программа испытаний завершилась с кодом %d.",code);
+	else strcpy(title,"Испытания N150 завершены.");
+	snprintf(message,sizeof(message),"%s\n\n%s\n\n%s",title,
+		available ? text:"Сводка N150-Results/SUMMARY.txt недоступна.",
+		archived ? "Архив на рабочем столе — N150-Results.zip."
+			: "На рабочем столе нет готового архива N150-Results.zip.");
+	const int answer=notice(message,false,code || !available || !archived);
+	if (existing) return 73;
+	if (code) return code;
+	return available && archived && answer>=0 ? 0:1;
+}
+
+int launch()
+{
+	// An atomic directory claim protects against a second Tracker launch
+	// before the script has created any output. Leave all reports intact.
+	if (mkdir(guard,0700)) {
+		if (errno==EEXIST) return 75; // No extra window over a live pixel test.
+		notice("Не удалось создать каталог блокировки в config/settings.",false,true);
+		return 1;
+	}
+	struct Release { ~Release() { rmdir(guard); } } release;
+	if (occupied()) return report(0,true);
+	const char* shell=nullptr;
+	for (const auto* path:{"/bin/bash","/system/bin/bash","/boot/system/bin/bash"})
+		if (!access(path,X_OK)) { shell=path; break; }
+	struct stat info{};
+	if (!shell || lstat(script,&info) || !S_ISREG(info.st_mode) || access(script,R_OK)) {
+		notice("Не найден Bash или недоступен файл N150-Run.sh в config/settings.",false,true);
+		return 127;
+	}
+	const int start=notice("Запустить испытания графики Intel N150?\n\n"
+		"Во время проверки не перемещайте окна и не пользуйтесь мышью и клавиатурой. "
+		"Когда проверка закончится, откроется сводка. Архив появится на рабочем столе.",true);
+	if (start!=1) return start==0 ? 130:1;
+	if (occupied()) return report(0,true);
+	char* args[]={const_cast<char*>(shell),const_cast<char*>(script),nullptr};
+	pid_t child;
+	if (posix_spawn(&child,shell,nullptr,nullptr,args,environ)!=0) {
+		notice("Не удалось запустить N150-Run.sh через Bash.",false,true);
+		return 127;
+	}
+	int status;
+	pid_t waited;
+	do waited=waitpid(child,&status,0); while (waited<0 && errno==EINTR);
+	if (waited!=child) return report(1,false);
+	return report(WIFEXITED(status) ? WEXITSTATUS(status):
+		WIFSIGNALED(status) ? 128+WTERMSIG(status):1,false);
+}
+
+// BAlert owns its own window thread. Only this worker waits for the
+// dialogs, child process and filesystem. No suite window covers the
+// BView readback. The original app signature stays free for child tools.
+class Application final : public BApplication {
+public:
+	explicit Application(status_t* init):
+		BApplication("application/x-vnd.RenkuOS-N150GPUTest",init) {}
+	void ReadyToRun() override {
+		if (started) return;
+		started=pthread_create(&worker,nullptr,runWorker,this)==0;
+		if (!started) { Quit(); return; }
+		SetPulseRate(150000);
+	}
+	void Pulse() override { if (finished.load()) Quit(); }
+	bool QuitRequested() override { return finished.load(); }
+	int execute() {
+		Run();
+		return started && !pthread_join(worker,nullptr) ? result:1;
+	}
+private:
+	static void* runWorker(void* data) {
+		auto* self=static_cast<Application*>(data);
+		self->result=launch();
+		self->finished.store(true);
+		return nullptr;
+	}
+	pthread_t worker{};
+	bool started=false;
+	std::atomic<bool> finished{false};
+	int result=1;
+};
+
+int run()
+{
+	status_t init=B_OK;
+	Application app(&init);
+	return init==B_OK && app.InitCheck()==B_OK ? app.execute():1;
+}
+} // namespace suite
+#endif
+
 int manual(uint32_t op)
 {
 	BApplication app("application/x-vnd.RenkuOS-N150DesktopRun");
@@ -292,6 +453,9 @@ int manual(uint32_t op)
 
 int main(int argc,char** argv)
 {
+#ifdef __HAIKU__
+	if (suite::requested(argc,argv)) return suite::run();
+#endif
 	if (argc==2 && !strcmp(argv[1],"--qualify-vcs-ip")) return manual(N150_FRAME_VCS_IP);
 	if (argc==2 && !strcmp(argv[1],"--qualify-vcs")) return manual(N150_FRAME_VCS_IDR);
 	if (argc==2 && !strcmp(argv[1],"--qualify-rcs")) return manual(N150_FRAME_RCS_DRAW);
