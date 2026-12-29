@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Сравнение управляющего compute в GL Core и ES
+
+Следующий шаг — сверить core-layout.txt и layout.txt с доступными в RcsContext ролями BO и флагами. Проверить состояние AUX, состав программы и привязку к слоту. Целевая трасса Haiku не получена.
+
+[№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) на 09d01f80, попытка 1, собирает компоненты. [Оконный контроль №19](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524933959), попытка 1, PASS. RC2 без изменений. База [5d2ab722](https://github.com/Cadiocto/Haiku-GPU/commit/5d2ab722393c4832a09eb270b30d7cdaccfaa7a6).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · HEVC Main и Main10 через контракт владельца VCS
 
 Нужно подключить реальный статус HCP и отдельное размещение буферов к NativeVcsDesktop. До подтверждения на N150 профиль не объявлять. Параллельно продолжаются интеграция вывода VAImage, VP9/AV1 и проверка RCS0.

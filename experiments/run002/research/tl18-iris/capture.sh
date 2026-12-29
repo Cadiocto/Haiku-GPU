@@ -12,22 +12,38 @@ umask 077
 mkdir state
 trap 'rm -f batch0 batch1 state/[0-9]*; rmdir state' EXIT
 base=(env -i PATH=/usr/bin:/bin MESA_SHADER_CACHE_DISABLE=true mesa_glthread=false)
-# The CPU oracle runs on the distro's llvmpipe without the no-op device.
-timeout 35 "${base[@]}" VERIFY_SW=1 LIBGL_ALWAYS_SOFTWARE=true GALLIUM_DRIVER=llvmpipe \
-    ./probe 2>"$out/cpu.txt"
-grep -F '3071 other words unchanged. CPU PASS' "$out/cpu.txt"
 lib="$PWD/host-mesa/lib"
 shim="$PWD/build/src/intel/tools/libintel_noop_drm_shim.so"
 LD_LIBRARY_PATH="$lib" ldd ./probe >"$out/links.txt"
 for soname in libEGL.so.1 libGLESv2.so.2 libgallium-25.3.6.so libdrm.so.2; do
     grep -F "$soname => $lib/$soname " "$out/links.txt"
 done
-# Mesa's own drm-shim tool is scoped to this disposable sample. The sample
-# exits after glFlush without waiting on the null driver or importing data.
-timeout 35 "${base[@]}" LD_LIBRARY_PATH="$lib" LIBGL_DRIVERS_PATH="$lib/dri" \
-    INTEL_STUB_GPU_DEVICE_ID=46d4 N150_IRIS_TRACE=1 LD_PRELOAD="$shim" \
-    ./probe 2>"$out/iris.txt"
-grep -E '^XGL .*ADL-N.*Mesa 25\.3\.6.*\| iris$' "$out/iris.txt"
-grep -Fx 'XSTOP metadata-only' "$out/iris.txt"
-python3 -B "$here/check.py" "$out/iris.txt"
-python3 -B "$here/layout.py" mesa/src/intel/genxml . "$out/iris.txt" | tee "$out/layout.txt"
+# Require the actual GL runtime profile, not a dispatch library name.
+run_sample() {
+    local prefix=$1
+    shift
+    test ! -e batch0 && test ! -e batch1
+    timeout 35 "${base[@]}" "$@" VERIFY_SW=1 LIBGL_ALWAYS_SOFTWARE=true GALLIUM_DRIVER=llvmpipe \
+        ./probe 2>"$out/${prefix}cpu.txt"
+    grep -F '3071 other words unchanged. CPU PASS' "$out/${prefix}cpu.txt"
+    # Mesa's own drm-shim tool is scoped to this disposable sample. The sample
+    # exits after glFlush without waiting on the null driver or importing data.
+    timeout 35 "${base[@]}" "$@" LD_LIBRARY_PATH="$lib" LIBGL_DRIVERS_PATH="$lib/dri" \
+        INTEL_STUB_GPU_DEVICE_ID=46d4 N150_IRIS_TRACE=1 LD_PRELOAD="$shim" \
+        ./probe 2>"$out/${prefix}iris.txt"
+    grep -E '^XGL .*ADL-N.*Mesa 25\.3\.6.*\| iris$' "$out/${prefix}iris.txt"
+    grep -Fx 'XSTOP metadata-only' "$out/${prefix}iris.txt"
+    python3 -B "$here/check.py" "$out/${prefix}iris.txt"
+    python3 -B "$here/layout.py" mesa/src/intel/genxml . "$out/${prefix}iris.txt" | tee "$out/${prefix}layout.txt"
+    rm -f batch0 batch1 state/[0-9]*
+}
+run_sample ''
+run_sample core- N150_CORE=1
+grep -F 'Core Profile' "$out/core-iris.txt"
+grep -F 'OpenGL ES' "$out/iris.txt"
+if cmp -s "$out/layout.txt" "$out/core-layout.txt"; then
+    echo ES_AND_CORE_LAYOUT=IDENTICAL
+else
+    echo ES_AND_CORE_LAYOUT=DIFFERENT
+    diff -u "$out/layout.txt" "$out/core-layout.txt" || test $? = 1
+fi

@@ -96,7 +96,7 @@ def resources(folder, rows, batch):
         if not line.startswith('XBO '):
             continue
         idx, _, size, va, flags, *_ = map(lambda x: int(x, 0), line.split()[1:])
-        if not idx or flags & 4 or size not in (65536, 524288):
+        if not idx or flags & 4 or size not in (65536, 524288, 2097152):
             continue
         data = (folder/'state'/str(idx)).read_bytes()
         if len(data) != size:
@@ -121,7 +121,16 @@ def resources(folder, rows, batch):
     load(dynamic + batch['MEDIA_CURBE_LOAD'][3], 16, 'CURBE')
     desc = load(dynamic + batch['MEDIA_INTERFACE_DESCRIPTOR_LOAD'][3], 8, 'IDD')
     if not desc:
-        return
+        raise ValueError('missing descriptor')
+    # Report the object containing compiler output, never raw shader bytes.
+    program = ((base[10] & ~4095) | base[11] << 32) + ((desc[0] & ~63) | desc[1] << 32)
+    kernels = [(va, data) for va, data in ranges if va <= program and program+64 <= va+len(data)]
+    if len(kernels) != 1:
+        raise ValueError('missing or ambiguous instruction BO')
+    va, code = kernels[0]
+    if not any(code[program-va:program-va+64]):
+        raise ValueError('empty instruction prefix')
+    print('PROGRAM_OBJECT', hex(program), program-va, len(code), sha256(code).hexdigest())
     # Mesa 236dab66, iris_genx_macros.h, IRIS_BT_OFFSET_SHIFT=3.
     table = binding + ((desc[4] & 0xffe0) << 3)
     entries = load(table, 8, 'BT_PREFIX')
@@ -143,6 +152,7 @@ def rcs_aux(packets):
             or packets[waits[0]] != (0xe01c002, 0, 0x4208, 0)):
         raise ValueError('compute AUX request/poll inconsistent with physical RCS0')
     print('RCS_AUX_PAIR=PASS base=0x4200 request=0x4208 poll=0x4208')
+    return base[0][1][2] | base[0][1][4] << 32
 
 
 def report(xml, folder, trace):
@@ -176,7 +186,16 @@ def report(xml, folder, trace):
                 actual.append((pos, *args))
         if not actual or actual != pipes:
             raise ValueError('PIPE_CONTROL offsets or contents differ')
-    rcs_aux(packets)
+    aux = rcs_aux(packets)
+    last = trace.read_text().split('XREQ ')[-1].splitlines()
+    ids = [row.split()[1] for row in last if row.startswith('XBO ')
+           and int(row.split()[4], 0) == aux and not (int(row.split()[5], 0) & 4)]
+    if len(ids) != 1:
+        raise ValueError('missing or ambiguous AUX allocation')
+    memory = (folder/'state'/ids[0]).read_bytes()
+    if len(memory) != 2 << 20:
+        raise ValueError('unexpected cold AUX allocation size')
+    print('AUX_OBJECT', hex(aux), len(memory), 'nonzero_bytes', len(memory)-memory.count(b'\0'))
     resources(folder, trace.read_text().splitlines(), batch)
     print('GEN120_BOUNDARIES=PASS INDIRECT_STATE=NOT_VALIDATED GPU=NOT_RUN')
 

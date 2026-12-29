@@ -16,27 +16,36 @@
 int main(void)
 {
     int sw=getenv("VERIFY_SW")!=NULL;
+    int desktop=getenv("N150_CORE")!=NULL;
     EGLDisplay d = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,NULL,NULL);
     EGLint major,minor,n;
-    assert(d && eglInitialize(d,&major,&minor) && eglBindAPI(EGL_OPENGL_ES_API));
+    assert(d && eglInitialize(d,&major,&minor) && eglBindAPI(desktop?EGL_OPENGL_API:EGL_OPENGL_ES_API));
     const EGLint request[] = {EGL_SURFACE_TYPE,EGL_PBUFFER_BIT,
         EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT,EGL_NONE};
     const EGLint version[] = {EGL_CONTEXT_MAJOR_VERSION,3,EGL_CONTEXT_MINOR_VERSION,1,EGL_NONE};
+    const EGLint request_gl[] = {EGL_SURFACE_TYPE,EGL_PBUFFER_BIT,
+        EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,
+        EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_NONE};
+    const EGLint version_gl[] = {EGL_CONTEXT_MAJOR_VERSION,4,EGL_CONTEXT_MINOR_VERSION,3,
+        EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_NONE};
+    const EGLint size[] = {EGL_WIDTH,32,EGL_HEIGHT,32,EGL_NONE};
     EGLConfig cfg;
-    assert(eglChooseConfig(d,request,&cfg,1,&n) && n==1);
-    EGLContext ctx = eglCreateContext(d,cfg,NULL,version);
-    assert(ctx && eglMakeCurrent(d,NULL,NULL,ctx));
+    assert(eglChooseConfig(d,desktop?request_gl:request,&cfg,1,&n) && n==1);
+    EGLSurface surface=desktop?eglCreatePbufferSurface(d,cfg,size):EGL_NO_SURFACE;
+    assert(!desktop || surface);
+    EGLContext ctx = eglCreateContext(d,cfg,NULL,desktop?version_gl:version);
+    assert(ctx && eglMakeCurrent(d,surface,surface,ctx));
     const char *renderer = (const char*)glGetString(GL_RENDERER);
     const char *(*driver)(EGLDisplay)=(const char *(*)(EGLDisplay))eglGetProcAddress("eglGetDisplayDriverName");
     fprintf(stderr,"XGL %s | %s | %s\n",renderer, glGetString(GL_VERSION),driver?driver(d):"-");
     assert(sw ? strstr(renderer,"llvmpipe")!=NULL : (driver && !strcmp(driver(d),"iris")));
-    const char *src =
-        "#version 310 es\n"
+    const char *src[] = {
+        desktop?"#version 430 core\n":"#version 310 es\n",
         "layout(local_size_x=1) in;\n"
         "layout(std430,binding=0) buffer Sample { uint data[1024]; };\n"
-        "void main(){data[511] ^= 0x9e3779b9u;}\n";
+        "void main(){data[511] ^= 0x9e3779b9u;}\n"};
     GLuint shader=glCreateShader(GL_COMPUTE_SHADER), prog=glCreateProgram(), b;
-    glShaderSource(shader,1,&src,NULL);
+    glShaderSource(shader,2,src,NULL);
     glCompileShader(shader);
     GLint ok=0;
     glGetShaderiv(shader,GL_COMPILE_STATUS,&ok);

@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Сравнение управляющего compute в GL Core и ES
+
+Для Iris 25.3.6 добавлен отдельный прогон настольного OpenGL 4.3 Core с pbuffer и GLSL 430. Вычисляется контрольная сумма объекта инструкций, измеряется ненулевая часть AUX. В артефакт не попадают копии памяти. Стенд не обращается к GPU.
+
+[№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) на 09d01f80, попытка 1, собирает компоненты. [Оконный контроль №19](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524933959), попытка 1, PASS. RC2 без изменений. База [5d2ab722](https://github.com/Cadiocto/Haiku-GPU/commit/5d2ab722393c4832a09eb270b30d7cdaccfaa7a6).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · HEVC Main и Main10 через контракт владельца VCS
 
 Добавлен отдельный NativeHevcEngine с адресами HCP, привязкой опор и MV, проверкой PPGTT и чтением NV12/P010 с Tile Y. Закрытие требует подтверждений эвакуации и статуса HCP. В действующем NativeVcsDesktop пока только AVC для ручной проверки, active_codecs=0.

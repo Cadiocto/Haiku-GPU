@@ -35,10 +35,10 @@ static int n150_shim_exec(int fd,unsigned long req,void *arg) {
          fprintf(stderr,"XPIPE %u %u %#llx %#x %#x %#x\n",4*j,(q[j+1]>>14)&3,
           (unsigned long long)q[j+3]<<32 | q[j+2],q[j+1],q[j+4],q[j+5]);
    }
-   /* Read only this synthetic dispatch's small immutable state. No
+   /* Read only this synthetic dispatch's immutable state. No
     * writable storage or mapped client memory enters the test. */
    if(batch==1 && i && !(objs[i].flags & EXEC_OBJECT_WRITE) &&
-      (bo->size==65536 || bo->size==524288)) {
+      (bo->size==65536 || bo->size==524288 || bo->size==2097152)) {
      char name[32];
      snprintf(name,sizeof(name),"state/%u",i);
      FILE *state=fopen(name,"wbx");

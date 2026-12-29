@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Сравнение управляющего compute в GL Core и ES
+
+В research/tl18-iris изменены probe.c, capture.sh, snapshot.c, layout.py и README. Локально gcc -O2 -Wall -Werror с заголовками Mesa 236dab66, VERIFY_SW=1 c N150_CORE=1 и без него, bash -n capture.sh, check.py на №9, коды 0. Запрашивается только отдельная CPU-сборка Iris.
+
+[№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) на 09d01f80, попытка 1, собирает компоненты. [Оконный контроль №19](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524933959), попытка 1, PASS. RC2 без изменений. База [5d2ab722](https://github.com/Cadiocto/Haiku-GPU/commit/5d2ab722393c4832a09eb270b30d7cdaccfaa7a6).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · HEVC Main и Main10 через контракт владельца VCS
 
 Linux x86_64. bash tests/run002-hevc/check.sh $KIT/reference/host $KIT/media11/vdbox и с --private-ffmpeg6 $FF6 $VA22, оба кода 0. SHA-256 логов FFmpeg 6.1.5 769b7ce1025ad1269869346c72f88eaece06d4428adfe9ddd5f5c04b0bc0892a и 7.1.6 7b941df5b2cd3fb9a6b6a2ade8e5581e60c8bd47559ed67be7b5aab480dd83e7. Повтор проверки чтения отчёта до и после рабочего стола в tests/run002-tl18/check.sh, 4 прогона PASS.
