@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris в окне NativeRcsDesktop и объединённая нативная проверка
+
+NativeRcsDesktop::submitIris и pollIris связывают проверенные начальные render и compute с частной VM, действующим владельцем GGTT и RcsExeclist. При отсутствии эталона программы второй запрос отвергается до LOAD. После STOP проверяются снятие привязки и возврат 18 записей. Нет общего допуска клиентов RCS и VCS.
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1, 09d01f80. [ZIP 18149177710](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038/artifacts/18149177710) SHA-256 b51790068f3355dc1e2ca3430f471eaed6d81bdeb0a60583def0ce7d68a5bb0f. Распакованный ISO 323 813 376 байт, SHA-256 861896170ad614e00903f1c1509cda55dbb58b929801ea22cae757b18e8d7cd5. База [bf3cde0e](https://github.com/Cadiocto/Haiku-GPU/commit/bf3cde0edf97958776560f9b6d230bc07680e261).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Явный режим I/P для частного N150Player
 
 Режим RENKU_N150_PRIVATE_VA=renku-ip в N150Player передаёт ограниченный профиль в частный декодер. Проверки в Direct и Run002StreamWorker отделяют High I/P от общего режима. Код добавлен после №132. Штатный плеер и регистрация не изменены.

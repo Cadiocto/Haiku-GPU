@@ -419,6 +419,16 @@ int main()
 		run(1,current);
 		assert(vm.releaseGeneration({current?8u:7u,2,202}));
 	}
+	const auto desktopChild=fork();
+	assert(desktopChild>=0);
+	if (!desktopChild) {
+		win::use=true;
+		checkBackingPair();
+		_exit(0);
+	}
+	int ret=0;
+	assert(waitpid(desktopChild,&ret,0)==desktopChild && WIFEXITED(ret) && !WEXITSTATUS(ret));
+	puts("PASS Iris desktop 34 pinned pages, 4 RAM jobs, 2 missing programs refused, 108 PTEs restored, GPU=NOT_RUN");
 	const auto child=fork();
 	assert(child>=0);
 	if (!child) {

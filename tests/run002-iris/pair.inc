@@ -15,6 +15,7 @@ VtdMapPlan plan;
 NativeRcsIrisBacking owner;
 }
 #include "queue.inc"
+#include "window.inc"
 namespace {
 const RcsIrisDomain domain{&old,epoch,{root-4096,1284*4096},{0xb00000,0x100000},
 	{exclusions,exclusions},&old,VtdAw::Four,
@@ -22,6 +23,7 @@ const RcsIrisDomain domain{&old,epoch,{root-4096,1284*4096},{0xb00000,0x100000},
 	[](void*,uint64_t e){ return e==epoch && attached; },
 	[](void*,uint64_t e){ return e==epoch && !attached; },
 	[](void*,uint64_t e,const Ticket& t){
+		if (win::use) return attached && win::desktop.retiredIris(e,t);
 		if (execution) return attached && irisQueue.retired(e,t);
 		return e==epoch && attached && t.cookie && evicted.cookie==t.cookie
 			&& evicted.generation==t.generation && evicted.sequence==t.sequence;
@@ -29,6 +31,12 @@ const RcsIrisDomain domain{&old,epoch,{root-4096,1284*4096},{0xb00000,0x100000},
 }
 area_id create_area(const char* label,void** out,unsigned spec,size_t bytes,unsigned lock,unsigned prot)
 {
+	if (win::use && !strcmp(label,"N150 desktop RCS")) {
+		assert(!attached && !win::allocated && bytes==sizeof(win::area));
+		win::allocated=true;
+		*out=win::area;
+		return 1234;
+	}
 	assert(!attached && !strcmp(label,"N150 Iris private VM") && opened<3);
 	assert(spec==B_ANY_KERNEL_ADDRESS && bytes==4096*nPages[opened] && lock==B_FULL_LOCK);
 	assert(prot==(B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA));
@@ -37,12 +45,24 @@ area_id create_area(const char* label,void** out,unsigned spec,size_t bytes,unsi
 }
 status_t delete_area(area_id id)
 {
+	if (id==1234) {
+		assert(!attached && win::allocated && !win::held && !win::bound);
+		win::allocated=false;
+		return B_OK;
+	}
 	assert(!attached && id==int(closed++));
 	return B_OK;
 }
 status_t get_memory_map(const void* ptr,size_t n,physical_entry* out,int32_t count)
 {
 	assert(n==4096 && count==1);
+	const auto offset=uintptr_t(ptr)-uintptr_t(win::area);
+	if (win::allocated && offset<sizeof(win::area)) {
+		assert(!(offset&4095));
+		out->size=n;
+		out->address=win::pa+offset;
+		return B_OK;
+	}
 	for (unsigned i=0;i<3;++i) {
 		const auto at=uintptr_t(ptr)-uintptr_t(banks[i]);
 		if (at>=nPages[i]*4096) continue;
@@ -59,6 +79,7 @@ static void checkBackingPair()
 	old.pages[0].physical=0x1000000;
 	assert(preserveIdentity(plan,{0xe00000,4096}));
 	assert(owner.reserve(domain,plan,128,1024,128,3)==B_OK && opened==3);
+	if (win::use) assert(win::globals.reserve(epoch,win::dma,{exclusions,exclusions})==B_OK);
 	attached=true;
 	static const uint8_t sentinel[65536]={0x5a};
 	const RcsIrisProgram reference{sentinel,sizeof(sentinel)};
@@ -86,6 +107,13 @@ static void checkBackingPair()
 			memcpy(file[694],sentinel,sizeof(sentinel));
 			const Ticket t{gen,slot+1,100*cycle+slot};
 			const Job job{gen,slot+1,31+cycle,30+cycle,0,len,slot?9u:4u,bos,slot};
+			if (win::use) {
+				win::frame(job,t,slot?reference:RcsIrisProgram{},2*(cycle-1)+slot+1);
+				evicted=t;
+				for (unsigned i=0;i<3072;++i)
+					assert(input[i]==((i+gen)^(slot && i==1535 ? 0x9e3779b9u:0u)));
+				continue;
+			}
 			const auto* snapshot=owner.snapshot(epoch,job);
 			RcsIrisContext image;
 			assert(snapshot && image.stage(profile,ring,ctx,pages,*snapshot,t));
@@ -128,6 +156,7 @@ static void checkBackingPair()
 			for (unsigned j=0;j<nPages[i]*512;++j) assert(!banks[i][j]);
 	}
 	attached=false;
+	if (win::use) assert(win::sets==6*18 && win::globals.discard()==B_OK && !win::allocated);
 	assert(owner.discard()==B_OK && closed==3);
 	puts("PASS bound Iris render -> compute twice, 6144 words, stale eviction and post-bind drift quarantined, private scrub, simulated GPU writes");
 }

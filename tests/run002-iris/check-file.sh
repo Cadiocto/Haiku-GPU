@@ -27,7 +27,12 @@ fi
 "$w/file"
 "${cxx[@]}" "$t/vm.cpp" -o "$w/vm"
 "$w/vm"
-"${cxx[@]}" -DN150_DESKTOP_IRIS -Wframe-larger-than=4096 -ffunction-sections -fdata-sections "$t/context.cpp" "$d/rcs/RcsContext.cpp" "$d/kernel/NativeCache.cpp" "$d/PinnedRcsMemory.cpp" "$d/rcs/RcsStage.cpp" -Wl,--gc-sections -o "$w/context"
+( cd "$w" && git apply --include=headers/private/kernel/boot/n150_efi_reservations.h - ) < "$d/boot/renku-efi-inventory.patch"
+"${cxx[0]}" -Itests/run002-vtd-native "${cxx[@]:1}" -DN150_DESKTOP_SESSION -DN150_DESKTOP_RCS \
+	-DN150_DESKTOP_IRIS -I"$d/boot" -I"$d/owner" -I"$d/acpi" -I"$d/pci" -I"$w/headers/private/kernel" \
+	-Wframe-larger-than=4096 -ffunction-sections -fdata-sections "$t/context.cpp" \
+	"$d/rcs/"{RcsContext,RcsStage}.cpp "$d/kernel/"{NativeCache,NativeRcsWindow,NativeRcsGgtt}.cpp \
+	"$d/PinnedRcsMemory.cpp" "$d/GgttReservation.cpp" -Wl,--gc-sections -o "$w/context"
 "$w/context"
 "${cxx[@]}" -DN150_DESKTOP_IRIS "$t/backing.cpp" "$d/rcs/RcsContext.cpp" "$d/kernel/NativeCache.cpp" -o "$w/backing"
 "$w/backing"

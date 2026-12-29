@@ -4,6 +4,9 @@
 #include "NativeRcsGrant.h"
 #include "NativeRcsBacking.h"
 #include "NativeRcsWindow.h"
+#ifdef N150_DESKTOP_IRIS
+#include "NativeRcsIrisQueue.h"
+#endif
 #include <new>
 
 namespace n150_copy {
@@ -24,6 +27,55 @@ public:
 		unsigned pat,RcsVertexSource source,RcsBoTicket bo,unsigned variant,int64_t until) {
 		rcs_detail::Transaction lock(fBusy);
 		if (!lock.acquired || fBacking) return Result::Busy;
+#ifdef N150_DESKTOP_IRIS
+		if (fIrisMode) return Result::Rejected;
+		fFixedMode=true;
+#endif
+		const auto rc=prepare(b,gate,engine,unbound,screen,denied,count,pat,variant,until);
+		if (rc!=Result::Idle) return rc;
+		const auto& layout=fWindowTicket.layout;
+		const RcsResources resources{fPlan.image,b.fPolicy,pat,profile,layout.ring,
+			layout.context,fWindow->callbacks(),syncPinnedCpuPages,b.fBase+512};
+		return fQueue.submit(binding(),resources,source,bo,variant,until);
+	}
+
+	Result poll(uint32_t (&pixels)[1024]) {
+		rcs_detail::Transaction lock(fBusy);
+		if (!lock.acquired) return Result::Busy;
+		#ifdef N150_DESKTOP_IRIS
+		if (fIrisMode) return Result::Rejected;
+#endif
+		if (!fWindow || overlap(pixels,this,sizeof(*this))
+			|| overlap(pixels,fBacking,sizeof(*fBacking))
+			|| overlap(pixels,fBacking->fBase,NativeRcsBacking::pages*kGpuPage))
+			return Result::Rejected;
+		return fQueue.poll(pixels);
+	}
+
+	// Always call after submit. The same instance must remain resident
+	// when false, including a failed store or a missing STOP proof.
+	bool close() {
+		rcs_detail::Transaction lock(fBusy);
+		if (!lock.acquired) return false;
+		if (!fBacking) return true;
+#ifdef N150_DESKTOP_IRIS
+		if (fIrisBound || fIrisQueue.retained() || fIrisSerial) return false;
+#endif
+		if (!fQueue.close() || fBacking->fBorrowed || !quiet() || !exclusive(true)
+			|| !fGate.sync(&fTicket,true) || !quiet() || !fGate.release(&fTicket)) return false;
+		if (fWindow) fWindow->~NativeRcsWindow();
+		fWindow=nullptr;
+		fBacking->fActive=false;
+		fBacking=nullptr;
+		fTicket={};
+		fPlan={};
+		fReturning=false;
+		return true;
+	}
+private:
+	Result prepare(NativeRcsBacking& b,const n150_rcs_grant& gate,
+		RcsPlatformLease engine,Unbound unbound,GgttSpan screen,
+		const GgttSpan* denied,size_t count,unsigned pat,unsigned variant,int64_t until) {
 		if (gate.version!=1 || gate.size!=sizeof(gate) || !gate.claim || !gate.holds
 			|| !gate.release || !gate.load || !gate.store || !gate.sync || !engine.regs
 			|| !engine.cookie || !engine.exclusive || !engine.enter || !engine.leave
@@ -51,39 +103,8 @@ public:
 		fPlan={b.borrow(),b.fPolicy,b.fBase,b.fBus[0]};
 		fWindow=new(fStorage) NativeRcsWindow(fWindowTicket,authority(),io(),
 			fPlan,screen,denied,count);
-		const RcsResources resources{fPlan.image,b.fPolicy,pat,profile,layout.ring,
-			layout.context,fWindow->callbacks(),syncPinnedCpuPages,b.fBase+512};
-		return fQueue.submit(binding(),resources,source,bo,variant,until);
+		return Result::Idle;
 	}
-
-	Result poll(uint32_t (&pixels)[1024]) {
-		rcs_detail::Transaction lock(fBusy);
-		if (!lock.acquired) return Result::Busy;
-		if (!fWindow || overlap(pixels,this,sizeof(*this))
-			|| overlap(pixels,fBacking,sizeof(*fBacking))
-			|| overlap(pixels,fBacking->fBase,NativeRcsBacking::pages*kGpuPage))
-			return Result::Rejected;
-		return fQueue.poll(pixels);
-	}
-
-	// Always call after submit. The same instance must remain resident
-	// when false, including a failed store or a missing STOP proof.
-	bool close() {
-		rcs_detail::Transaction lock(fBusy);
-		if (!lock.acquired) return false;
-		if (!fBacking) return true;
-		if (!fQueue.close() || fBacking->fBorrowed || !quiet() || !exclusive(true)
-			|| !fGate.sync(&fTicket,true) || !quiet() || !fGate.release(&fTicket)) return false;
-		if (fWindow) fWindow->~NativeRcsWindow();
-		fWindow=nullptr;
-		fBacking->fActive=false;
-		fBacking=nullptr;
-		fTicket={};
-		fPlan={};
-		fReturning=false;
-		return true;
-	}
-private:
 	static NativeRcsDesktop& get(void* p) { return *static_cast<NativeRcsDesktop*>(p); }
 	static bool overlap(const void* out,const void* p,size_t bytes) {
 		const auto a=uintptr_t(out),b=uintptr_t(p);
@@ -167,8 +188,12 @@ private:
 				return q.current(s) && q.fEngine.park(q.fEngine.cookie,q.fTicket.epoch) && q.current(s);
 			},[](void* p,uint64_t s) {
 				auto& q=get(p);
-				return q.current(s) && q.fEngine.unbind(q.fEngine.cookie,q.fTicket.epoch)
-					&& q.quiet() && q.current(s);
+				if (!q.current(s) || !q.fEngine.unbind(q.fEngine.cookie,q.fTicket.epoch)
+					|| !q.quiet() || !q.current(s)) return false;
+#ifdef N150_DESKTOP_IRIS
+				if (q.fIrisMode && !q.dropIris()) return false;
+#endif
+				return q.current(s);
 			},[](void* p,uint64_t s) {
 				auto& q=get(p);
 				return q.current(s) && !q.fBacking->fBorrowed && q.quiet();
@@ -186,6 +211,95 @@ private:
 					&& q.fBacking->refresh() && q.fWindow->callbacks().live(q.fWindow,s);
 			}};
 	}
+#ifdef N150_DESKTOP_IRIS
+	NativeRcsIrisQueue fIrisQueue;
+	uint64_t fIrisSerial=0;
+	bool fIrisMode=false,fFixedMode=false,fIrisBound=false;
+	bool dropIris() {
+		if (!quiet() || !fWindow) return false;
+		if (fIrisSerial) {
+			const auto w=fWindow->callbacks();
+			if (!w.revoke(w.cookie,fIrisSerial) || !fWindow->detached(fTicket.epoch))
+				return false;
+			fIrisSerial=0;
+		}
+		auto& image=fPlan.image;
+		return !fBacking->fBorrowed || image.drop(image.cookie);
+	}
+	static bool mapped(void* p,uint64_t epoch,uint64_t serial,const rcs_file::Ticket&,
+		GgttSpan ring,GgttSpan ctx,const DmaPage (&g)[kRcsGlobalPages],GgttSpan status,
+		uint64_t statusBus) {
+		auto& q=get(p);
+		const auto& w=q.fWindowTicket;
+		if (w.epoch!=epoch || w.serial!=serial || serial!=q.fIrisSerial || !q.current(serial)
+			|| !sameSpan(w.layout.ring,ring) || !sameSpan(w.layout.context,ctx)
+			|| !sameSpan(w.layout.hwsp,status) || q.fPlan.statusDma!=statusBus) return false;
+		for (unsigned i=0;i<kRcsGlobalPages;++i) {
+			const unsigned page=1+kRcsVmPages+i;
+			if (g[i].dma!=q.fBacking->fBus[page]
+				|| g[i].cpu!=q.fBacking->fBase+page*512) return false;
+		}
+		const auto lease=q.fWindow->callbacks();
+		return lease.live(lease.cookie,serial) && q.current(serial);
+	}
+public:
+	// Serialized by the parent display session. Success here only queues a
+	// cold initializer. Caller always invokes close after the last poll.
+	rcs_file::Event submitIris(NativeRcsBacking& b,NativeRcsIrisBacking& pool,
+		const n150_rcs_grant& gate,RcsPlatformLease engine,Unbound unbound,
+		GgttSpan screen,const GgttSpan* denied,size_t count,const RcsContextProfile& profile,
+		const rcs_file::Job& job,const rcs_file::Ticket& ticket,RcsIrisProgram program,
+		int64_t until) {
+		using Event=rcs_file::Event;
+		rcs_detail::Transaction lock(fBusy);
+		if (!lock.acquired || fBacking || fFixedMode || fIrisBound || fIrisQueue.retained()
+			|| !pool.reserved() || !pool.releasable() || !ticket.cookie
+			|| ticket.generation!=job.generation || ticket.sequence!=job.sequence
+			|| job.slot>1 || job.sequence!=1u+job.slot || until==INT64_MAX)
+			return Event::Refused;
+		fIrisMode=true;
+		if (prepare(b,gate,engine,unbound,screen,denied,count,0,0,until)!=Result::Idle)
+			return Event::Refused;
+		const auto& layout=fWindowTicket.layout;
+		const auto lease=fWindow->callbacks();
+		auto& image=fPlan.image;
+		if (!image.hold(image.cookie)) return Event::Refused;
+		const auto fail=[&] {
+			if (!dropIris() || (!pool.releasable() && !pool.cancel(b.fEpoch)))
+				return Event::Lost;
+			return Event::Refused;
+		};
+		// Recheck physical page identities and permissions against the
+		// parent's sealed ledger. No new mapping on an active domain.
+		uint64_t bus[NativeRcsBacking::pages-1]{};
+		if (!mapPinnedPages(b.fBase+512,NativeRcsBacking::pages-1,image,b.fPolicy,bus,
+			[](unsigned i){ return NativeRcsBacking::writable(i+1); })
+			|| !image.stillUsable(image.cookie)) return fail();
+		DmaPage globals[kRcsGlobalPages]{};
+		for (unsigned i=0;i<kRcsGlobalPages;++i)
+			globals[i]={b.fBase+512*(1+kRcsVmPages+i),bus[kRcsVmPages+i]};
+		const auto* snapshot=pool.snapshot(b.fEpoch,job);
+		RcsIrisContext cold;
+		if (!snapshot || !cold.stage(profile,layout.ring,layout.context,globals,*snapshot,ticket)
+			|| !lease.install(lease.cookie,layout.ring,layout.context,globals,fIrisSerial)
+			|| fIrisSerial!=fTicket.serial || !lease.live(lease.cookie,fIrisSerial)
+			|| !pool.bindIris(b.fEpoch,ticket,cold,program)) return fail();
+		fIrisBound=true;
+		const auto result=fIrisQueue.start(pool,ticket,binding(),mapped,until);
+		return result==Event::Queued ? result:Event::Lost;
+	}
+	rcs_file::Event pollIris(const rcs_file::Ticket& ticket) {
+		rcs_detail::Transaction lock(fBusy);
+		if (!lock.acquired || !fIrisBound) return rcs_file::Event::Refused;
+		const auto result=fIrisQueue.poll(ticket);
+		if (result==rcs_file::Event::Completed) fIrisBound=false;
+		return result;
+	}
+	bool retiredIris(uint64_t e,const rcs_file::Ticket& t) const {
+		return fIrisQueue.retired(e,t);
+	}
+private:
+#endif
 	NativeRcsBacking* fBacking=nullptr;
 	n150_rcs_grant fGate{};
 	n150_rcs_ticket fTicket{};

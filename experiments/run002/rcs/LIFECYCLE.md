@@ -498,3 +498,16 @@ The host regression uses RAM registers and a sentinel instead of shader
 code. It checks two generations and 55 faults. This layer by itself
 does not acquire the physical GGTT window, authorize a team, attest a
 program, or register a production RcsFileProvider.
+
+NativeRcsDesktop::submitIris now acquires the same display-authorized
+18-entry GGTT lease as the fixed control path. An instance cannot switch
+between fixed and Iris submissions. The pool revalidates the 33 retained
+pages after the separate HWSP, builds the private context against the
+leased ring and installs only these 18 entries. A missing shader reference
+on the second request rolls the window back before LOAD. At completion
+the platform must first unbind and prove quiescence. The exact window is
+then restored, the 512 entries compared, and the borrowed page ledger
+returned before any private output reaches the client. An uncertain
+operation retains the owner. The outer caller must close the grant after
+the last poll. The host test uses RAM for registers, the grant and CSB.
+There is still no production registration or executable shader reference.
