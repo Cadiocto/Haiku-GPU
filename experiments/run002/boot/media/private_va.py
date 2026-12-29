@@ -107,6 +107,23 @@ def inspect_elf(data, leaf, temp):
     return image
 
 
+def check_hcp(frontend, util, bins):
+    # Older packages (including #133) have no private HCP ABI. Once any
+    # member ships, require all four parts from the same verified payload.
+    # An exported symbol alone cannot show that FFmpeg calls the frontend.
+    symbol = 'vaGetDisplayRenkuN150HCP'
+    indicators = {
+        'libva export': symbol in frontend.exports,
+        'FFmpeg relocation': symbol in util.imports,
+        'FFmpeg selector': b'renku-hcp\0' in bins['libavutil.so'],
+        'driver vendor': b'RenkuOS N150 HCP Main/Main10 IP subset\0' in bins[DRIVER],
+    }
+    present = any(indicators.values())
+    require(not present or all(indicators.values()),
+            ('incomplete private HCP transport', [key for key, ok in indicators.items() if not ok]))
+    return present
+
+
 def private_edges(tree):
     for leaf in NEEDED:
         path = member(leaf)
@@ -178,6 +195,7 @@ def inspect(components, candidate):
             tree.files[name] = 0o755
             print('ELF', sha(data), name, 'SONAME='+image.soname, 'NEEDED='+','.join(image.needed),
                   'RELOCATED_IMPORTS='+str(len(image.imports)))
+        check_hcp(tree.images[BASE+VA], tree.images[BASE+UTIL], bins)
         plugin = tree.images[DECODER] = closure.read_image((tmp/'ffmpeg-plugin').read_bytes(),
                                                           DECODER, tmp/'member')
         require({UTIL, CODEC} <= set(plugin.needed), 'system FFmpeg ABI drift')

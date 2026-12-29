@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · №134 запущен · сверка компонентов HCP
+
+В private_va.py и check-direct-runtime.py проверяется совместимость клиентских и серверных символов HCP. Целостные более ранние наборы остаются совместимыми. Новая проверка идёт после исходников №134.
+
+[№134](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470) и [окна №21](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351447), attempt 1, SHA 1b47c9406b11940ab64c69883e980210b35fa1f4, tree e0cc2a562703563382eb87f11e3481e0100cb722. Новый исходный код после завершения №133. Не дублировать. База [1b47c940](https://github.com/Cadiocto/Haiku-GPU/commit/1b47c9406b11940ab64c69883e980210b35fa1f4).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · HEVC Main/Main10 от FFmpeg до закрытой очереди
 
 Добавлен явный частный выбор renku-hcp в FFmpeg, vaGetDisplayRenkuN150HCP в libva и отбор по точной маске 32 в renku_iHD. На границе файлового транспорта проверяются профиль, разрядность, размер, пул и опоры. При утрате ответа SUBMIT повторная отправка запрещена.

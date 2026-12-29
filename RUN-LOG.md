@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · №134 запущен · сверка компонентов HCP
+
+python3 -B tests/run002-tl18-desktop/private-runtime.py ../native133 --reference-iso ../live132/RenkuOS-N150-BCS0-Live.iso. Проверены 22 файла Direct из №133, 320 исходников, 5 заголовков Khronos, ELF и их зависимости. Пройдена проверка 14 неполных комбинаций нового интерфейса и шести смешанных комплектов.
+
+[№134](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470) и [окна №21](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351447), attempt 1, SHA 1b47c9406b11940ab64c69883e980210b35fa1f4, tree e0cc2a562703563382eb87f11e3481e0100cb722. Новый исходный код после завершения №133. Не дублировать. База [1b47c940](https://github.com/Cadiocto/Haiku-GPU/commit/1b47c9406b11940ab64c69883e980210b35fa1f4).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · HEVC Main/Main10 от FFmpeg до закрытой очереди
 
 Выполнены tests/run002-hcp-file/check.sh на частной сборке FFmpeg 6.1.5 и libva 2.22, ASan/UBSan, Direct 6.1.5 и 7.1.6 по семи профилям, check-streams.py с --require-transport --require-conversion. При повторном запуске на объединённых исходниках указан PKG_CONFIG_PATH для локальной dav1d.pc. Проверка Direct №133 и исходной упаковки пройдена повторно.

@@ -103,6 +103,10 @@ def runtime(components, candidate, scratch):
         require(b"RenkuOS N150 AVC High IP subset\0" in bins[va.DRIVER], "IP vendor")
     if candidate not in HISTORICAL:
         require(available and selected, "missing explicit renku-ip connection")
+    # The optional FFmpeg connection is independent of Direct's modes.
+    # A worker may inline or remove the unused HEVC branch at link time.
+    hcp = va.check_hcp(images[va.VA], images[va.UTIL], bins)
+    print("PRIVATE_HCP_ABI=%d HCP_EXECUTED=0" % hcp)
     print("DIRECT_DISPATCH=PASS WINDOW_EGL=%d VA_TRANSFER=%d IP_API=%d IP_FFMPEG=%d DIRECT_IP_DEFAULT=0" %
           (len(EGL), len(TRANSFER), available, selected))
     return payload
