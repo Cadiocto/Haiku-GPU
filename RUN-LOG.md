@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Linux Mesa 25.3.6 и прямое связывание Gallium
+
+[Программная проверка №3](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52492720213), 0410e684, прошла сборка 1428/1428, включая iris_kmd_backend.c, установлена libgallium-25.3.6.so. Дальше код 1 до запуска, в сборке отсутствовал intel_noop_drm_shim. Сверен артефакт 18132303210, SHA-256 e917b24636bd6dc99a91e23de5b1f49732ac885b60bad0549ed79cb6db65296e. По src/intel/meson.build нужен набор intel,drm-shim. Для сборки без GLX и X11 по src/egl/meson.build проверяем зависимость EGL от libgallium. Обе команды прошли bash -n.
+
+[№129](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099368) — [cf9be819](https://github.com/Cadiocto/Haiku-GPU/commit/cf9be8194485f1729eadd1e0e8f2604b631726d4), дерево 60a8ce94b2f3ffd6c86155a62397de8c996307d5. Профиль desktop session, шаги 6 и 7 успешны, собирается целевая Mesa. [Окно №17](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099353) прошло. Исходная RC2, поворот и результаты BCS0 №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Последовательные кадры H.264 High с одной опорой
 
 База 895b78bd421af12cff1495188bda804014f30d9e. Команды и SHA-256 в experiments/run002/evidence/TL18-AVC-IP, все три файла сверены. Linux FFmpeg 7.1.6 и libva 1.22, компиляция с заголовками FFmpeg 6.1.5, ASan/UBSan, сравнение с Intel 24.4.4. 8 IDR + 80 P, 4 потока, 1360 ожидаемых отказов. Отдельно 6 размеров IDR и совместная модель M2/RCS/VCS с 96 BLT прошли. На Linux наибольшая статическая рамка NativeVcsEngine.cpp 608 байт.

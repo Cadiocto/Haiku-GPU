@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 set -euo pipefail
+trap 'printf "IRIS_CAPTURE_FAILURE_LINE=%s\n" "$LINENO" >&2' ERR
 ulimit -c 0
 here=$(cd "$(dirname "$0")" && pwd -P)
 out=$(realpath -e "$2")
@@ -14,7 +15,7 @@ grep -F '3071 other words unchanged. CPU PASS' "$out/cpu.txt"
 lib="$PWD/host-mesa/lib"
 shim="$PWD/build/src/intel/tools/libintel_noop_drm_shim.so"
 LD_LIBRARY_PATH="$lib" ldd ./probe >"$out/links.txt"
-for soname in libEGL.so.1 libGLESv2.so.2; do
+for soname in libEGL.so.1 libGLESv2.so.2 libgallium-25.3.6.so libdrm.so.2; do
     grep -F "$soname => $lib/$soname " "$out/links.txt"
 done
 # Mesa's own drm-shim tool is scoped to this disposable sample. The sample

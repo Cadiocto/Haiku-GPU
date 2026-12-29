@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 set -euo pipefail
+trap 'printf "IRIS_CPU_BUILD_FAILURE_LINE=%s\n" "$LINENO" >&2' ERR
 export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd -P)
 mkdir "$1"
@@ -10,7 +11,7 @@ test ! -e /dev/dri && test ! -L /dev/dri || exit 77
 sudo apt-get -o Acquire::Retries=3 update -qq
 sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
     pkg-config python3-venv python3-dev libelf-dev file libunwind-dev ninja-build flex bison zlib1g-dev libexpat1-dev libzstd-dev \
-    libpciaccess-dev libx11-xcb-dev libxcb-dri3-dev libxcb-present-dev libxcb-sync-dev libxshmfence-dev llvm-18-dev clang-18 libclang-18-dev libclang-cpp18-dev \
+    libvulkan-dev libpciaccess-dev libx11-xcb-dev libxcb-dri3-dev libxcb-present-dev libxcb-sync-dev libxshmfence-dev llvm-18-dev clang-18 libclang-18-dev libclang-cpp18-dev \
     libclc-18 libclc-18-dev libllvmspirvlib-18-dev spirv-tools spirv-headers \
     libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri
 python3 -m venv host
@@ -39,12 +40,14 @@ pkg-config --modversion libdrm
 meson setup build mesa "${common[@]}" -Dplatforms= -Degl=enabled -Degl-native-platform=surfaceless \
     -Dglvnd=disabled -Dglx=disabled -Dopengl=true -Dgles1=disabled -Dgles2=enabled \
     -Dgallium-drivers=iris,softpipe -Dgallium-va=disabled -Dvulkan-drivers= \
-    -Dgbm=enabled -Dllvm=enabled -Dshared-llvm=enabled -Dtools=drm-shim \
+    -Dgbm=enabled -Dllvm=enabled -Dshared-llvm=enabled -Dtools=intel,drm-shim \
     -Ddraw-use-llvm=false -Dshader-cache=disabled -Dxmlconfig=disabled
 meson compile -C build --ninja-args=-k0 -j 4
 meson install -C build --no-rebuild
 test -f build/src/intel/tools/libintel_noop_drm_shim.so
-test -f "$prefix/lib/dri/iris_dri.so"
+# No X11 or GLX frontend. Mesa links EGL to Gallium directly.
+test -f "$prefix/lib/libgallium-25.3.6.so"
+readelf -Wd "$prefix/lib/libEGL.so.1" | grep -F 'libgallium-25.3.6.so'
 gcc -Wall -Werror -O2 -Imesa/include "$here/probe.c" -lEGL -lGLESv2 -o probe
-sha256sum probe "$prefix"/lib/{libdrm.so.2,libEGL.so.1,libGLESv2.so.2,dri/iris_dri.so} \
+sha256sum probe "$prefix"/lib/{libdrm.so.2,libEGL.so.1,libGLESv2.so.2,libgallium-25.3.6.so} \
     build/src/intel/tools/libintel_noop_drm_shim.so >>"$out/inputs.txt"
