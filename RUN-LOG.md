@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Возврат полос по строкам и замер задержки после повторов
+
+Для двух серий taskset -c 8 bash tests/run002-desktop-load/check.sh <Source> --repeat-regions <WORK> <out>. Затем ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-desktop-load/check.sh <Source> и bash tests/run002-tl18/check.sh, rc=0. Первое объединение выявило конфликт transfer.inc из теста видео. Генерируемый файл сервиса теперь выбирается первым.
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1 прошёл native без этого изменения. Физические RC2 и Chuwi остаются без изменений. База [386b7d9a](https://github.com/Cadiocto/Haiku-GPU/commit/386b7d9afba4cff41bfa52f1c85b51bf904b2430).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Нативные компоненты №132 и явный выбор renku-ip
 
 unzip -tq, source.txt, sha256sum --quiet -c для IRIS/MESA/DIRECT/desktop-elf/MEDIA/PLAYER/DECODER, check-desktop-ledger.py на нативном n150_offscreen_review. Две сборки test-va-playback.sh на приватном FFmpeg 6.1.5 с N150_DIRECT_HOST и N150_MEDIAKIT_STREAM=1, после первой устранено предупреждение о позиции объявления. Код возврата обоих 0.

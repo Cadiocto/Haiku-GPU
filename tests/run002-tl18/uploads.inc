@@ -66,6 +66,39 @@ void check()
 	run({1,w,h,2,{{0,0,960,h,710,0,0,BltOperation::Copy},
 		{960,0,960,h,470,0,0,BltOperation::Copy}}});
 	run({1,w,h,1,{{0,0,w,h,0,0,0xff123456,BltOperation::Fill}}});
+	// Ordered, separated bands, plus reversed order and a shifted source.
+	// Every fault injected into the download must abort immediately.
+	for (const unsigned n:{2u,7u,16u}) {
+		FrameList band{1,w,h,n,{}};
+		for (unsigned i=0;i<n;++i) {
+			const auto x=7+107*i;
+			band.rect[i]={x,73,93,9,x,73,0,BltOperation::Copy};
+		}
+		run(band);
+		n150_frame_command q{};
+		q.count=n;
+		q.output=uintptr_t(scratch.data());
+		std::fill(expected.begin(),expected.end(),0xfeedface);
+		for (unsigned i=0;i<n;++i) {
+			const auto& r=band.rect[i];
+			q.rect[i]={r.x,r.y,r.w,r.h,r.fromX,r.fromY,r.color,uint32_t(r.op)};
+			for (unsigned y=r.y;y<r.y+r.h;++y)
+				for (unsigned x=r.x;x<r.x+r.w;++x) expected[y*w+x]=input[y*w+x];
+		}
+		for (unsigned fail=1;fail<=n*9;++fail) {
+			stopAt=fail;
+			calls=0;
+			assert(transferRegions(q,input.data(),false)<0 && calls==fail);
+		}
+		calls=stopAt=0;
+		std::fill(scratch.begin(),scratch.end(),0xfeedface);
+		assert(transferRegions(q,input.data(),false)==B_OK && calls==n*9 && scratch==expected);
+		std::swap(band.rect[0],band.rect[n-1]);
+		run(band);
+		std::swap(band.rect[0],band.rect[n-1]);
+		band.rect[n-1].fromX=band.rect[0].x;
+		run(band);
+	}
 	printf("PASS regional uploads=%u partial=%u dense, offset, overlapping, zero gaps GPU=NOT_RUN\n",
 		tested,tested-1);
 }

@@ -233,9 +233,37 @@ status_t transferRegions(const n150_frame_command& q,void* shadow,bool upload)
 	auto* const user=reinterpret_cast<uint8_t*>(upload ? q.input:q.output);
 	// A single dense COPY overwrites most of the spare. The validated
 	// rows advance monotonically, so zero just their complement. A failed
-	// upload never stages this image. Multiple sources can overlap or
-	// arrive in any order and retain the full clear.
+	// upload never stages this image. Overlapping or unordered sources
+	// retain the full clear.
 	const auto& first=q.rect[0];
+	// An ordered opaque band is already validated as disjoint. Both
+	// copies can walk in address order without reading a neighboring
+	// layer. On upload zero every gap, including the first and last,
+	// instead of overwriting the whole spare before copying the spans.
+	bool band=q.count>1;
+	for (unsigned i=0;band && i<q.count;++i) {
+		const auto& r=q.rect[i];
+		band=r.op==N150_FRAME_COPY && r.fromX==r.x && r.fromY==r.y
+			&& r.y==first.y && r.h==first.h
+			&& (!i || q.rect[i-1].x+q.rect[i-1].w<=r.x);
+	}
+	if (band) {
+		size_t next=0;
+		for (unsigned y=0;y<first.h;++y) {
+			const auto row=(first.y+y)*pitch;
+			for (unsigned i=0;i<q.count;++i) {
+				const auto& r=q.rect[i];
+				const size_t offset=row+4*r.x,bytes=4*r.w;
+				if (upload && next<offset) memset(cpu+next,0,offset-next);
+				const auto rc=upload ? user_memcpy(cpu+offset,user+offset,bytes)
+					: user_memcpy(user+offset,cpu+offset,bytes);
+				if (rc!=B_OK) return rc;
+				next=offset+bytes;
+			}
+		}
+		if (upload && next<kFrameBytes) memset(cpu+next,0,kFrameBytes-next);
+		return B_OK;
+	}
 	const bool dense=upload && q.count==1 && first.op==N150_FRAME_COPY
 		&& first.w*first.h>=kFrameBytes/8;
 	size_t next=0;

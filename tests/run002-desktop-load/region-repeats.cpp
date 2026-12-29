@@ -47,6 +47,9 @@ void run(unsigned angle,bool reuse,unsigned pairs)
 		compositor.fBandLayerCount=1;
 		compositor.fLayers[0]=&layer;
 		for (unsigned frame=0;frame<=pairs*2;++frame) {
+			// The driver schedules the matching frame in the other process
+			// before advancing. Include warm-up in the first request.
+			if (frame!=1) assert(getchar()=='X');
 			// Two edits then two repeats. Each kind of edit occurs both
 			// after another submission and after an unchanged frame.
 			const bool repeat=frame && (frame-1)%4>=2;
@@ -87,8 +90,10 @@ void run(unsigned angle,bool reuse,unsigned pairs)
 			assert(model.blits==service.blits+issued*count && traffic.controls==traffic.verified+1);
 			DesktopQueue::Receipt receipt{};
 			const auto presented=Timer::now();
+			const auto presentStart=cpu();
 			assert(hw.fDesktopQueue.presentCompleted(logical,screen,angle,1,{1,true},
 				dirty.data(),dirty.size(),receipt)==DesktopQueue::Transfer::Published);
+			const auto rotateCpu=cpu()-presentStart;
 			const auto rotate=elapsed(presented);
 			// Independent rotation oracle, also guarding the untouched gaps.
 			for (auto r:dirty) for (int y=Y;y<Y+Height;++y)
@@ -99,12 +104,14 @@ void run(unsigned angle,bool reuse,unsigned pairs)
 				}
 			assert(receipt.pixels==Pixels && hw.front.data==panel);
 			if (!frame) continue; // untimed warm-up for each geometry
-			printf("%u %u %u %u %u %u %u %u %u %u %lld %lld %lld %lld\n",
+			printf("%u %u %u %u %u %u %u %u %u %u %lld %lld %lld %lld %lld %lld\n",
 				angle,count,frame,unsigned(traffic.keptFrames-before.keptFrames),
 				unsigned(traffic.controls-before.controls),model.blits-service.blits,
 				model.transfers-service.transfers,unsigned(model.upload-service.upload),
 				unsigned(model.download-service.download),unsigned(receipt.pixels),
-				(long long)draw,(long long)drawCpu,(long long)(model.ioctlNs-service.ioctlNs),(long long)rotate);
+				(long long)draw,(long long)drawCpu,(long long)(model.ioctlNs-service.ioctlNs),(long long)rotate,
+				(long long)(model.ioctlCpuNs-service.ioctlCpuNs),(long long)rotateCpu);
+			assert(fflush(stdout)==0);
 		}
 	}
 }

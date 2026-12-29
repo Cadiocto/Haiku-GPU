@@ -41,8 +41,8 @@ CPP
 # even when the baseline comes from another checkout.
 client="$work/N150FrameClient.cpp"
 cp "${CLIENT_SOURCE:-$run/app_server/N150FrameClient.cpp}" "$client"
-flags=(-std=gnu++20 -O2 -ffunction-sections -fdata-sections -pthread -I"$desk" -I"$run"
-    -I"$run/app_server" -I"$run/render" -I"$work")
+flags=(-std=gnu++20 -O2 -ffunction-sections -fdata-sections -pthread -I"$work" -I"$desk" -I"$run"
+    -I"$run/app_server" -I"$run/render")
 if [[ -n ${SANITIZE:-} ]]; then flags+=(-fsanitize="$SANITIZE" -fno-sanitize-recover=all); fi
 if [[ $(sha256sum "$client" | cut -d' ' -f1) == 94bf376136d75b6919b4d0ff4baaafb3c2b1b9a7afa4d299875e0d336b7c1813 ]]; then
     flags+=(-DOLD_CLIENT)
@@ -65,27 +65,29 @@ if [[ ${2:-} == --repeat-regions ]]; then
     test -z "$(ls -A "$out")"
     mkdir "$work/old"
     cp "$baseline"/{N150FrameClient.h,N150FrameClient.cpp,N150ScreenDamage.cpp} "$work/old/"
+    sed -n '/^status_t transferRegions(/,/^}/p' "$baseline/../kernel/NativeRenderService.cpp" >"$work/old/transfer.inc"
     (cd "$work/old" && sha256sum --quiet -c - <<'HASH'
+275592381fe7e2cf45696fa74ad491df2440d7235cc628ddecb040a4b0ad37ac  transfer.inc
 83562978d614397805a981dc1c7afb4ae2108daa9ccf5adc3c2472fd2198127b  N150FrameClient.h
 aba479140aa743b1c06283a95a7ae7e9f4148f3599cdb8c082a72e4f935926b4  N150FrameClient.cpp
 b1e6a7010fb1106396234838bd48e60dceaf641868c7ec21b3f2b86205c02443  N150ScreenDamage.cpp
 HASH
     )
+    flags+=(-DPAIR_CLOCK)
     for version in old new; do
         source=$run/app_server
         if [[ $version == old ]]; then source=$work/old; fi
         (cd "$source" && sha256sum N150FrameClient.{h,cpp} N150ScreenDamage.cpp) >"$out/$version.sha256"
+        transfer=$work
+        if [[ $version == old ]]; then transfer=$work/old; fi
+        (cd "$transfer" && sha256sum transfer.inc) >>"$out/$version.sha256"
         "$cxx" -I"$source" "${flags[@]}" "${kit[@]}" -Wall -Wextra -Werror \
             -c "$here/region-repeats.cpp" -o "$work/load.o"
         "$cxx" -I"$source" "${flags[@]}" -Wall -Wextra -Werror -no-pie "$work"/*.o "$here/service.cpp" \
             "$source"/{N150FrameClient,N150ScreenDamage}.cpp "$run/app_server/N150TiledRenderer.cpp" \
             -Wl,--gc-sections,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/model-$version"
     done
-    for name in old-1 new-1 new-2 old-2 old-3 new-3; do
-        version=${name%-*}
-        "$work/model-$version" "$version" 8 >"$out/$name.trace"
-    done
-    python3 -B "$here/region-report.py" "$out" | tee "$out/summary.json"
+    python3 -B "$here/region-report.py" "$out" "$work" | tee "$out/summary.json"
     exit 0
 fi
 "$cxx" "${flags[@]}" "${kit[@]}" -Wall -Wextra -Werror -c "$here/load.cpp" -o "$work/load.o"

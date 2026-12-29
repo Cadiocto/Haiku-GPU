@@ -72,6 +72,48 @@ void interiorChanges(unsigned angle)
 	assert(std::all_of(panel.begin(),panel.end(),[](auto p){return p==0xaabbccdd;}));
 }
 
+// Prime the sparse cache, then use an unaligned pitched, non-vector-width
+// source. Check wire input and inverted bytes, including every gap, before
+// simulating a dropped download or a stray scratch write.
+void bandFault(unsigned angle,int byte)
+{
+	model={};
+	model.audit=true;
+	constexpr unsigned rows=13,width=63,inPitch=width*4+5;
+	std::vector<uint8_t> raw(2*inPitch*rows+3,0x24);
+	std::vector<uint32_t> back(pitch*H,0x45454545),panel(H*W,0xaabbccdd);
+	const Surface logical{reinterpret_cast<uint8_t*>(back.data()),4*back.size(),W,H,4*pitch};
+	const Surface front{reinterpret_cast<uint8_t*>(panel.data()),4*panel.size(),H,W,4*H};
+	DesktopQueue queue;
+	FrameClient client;
+	n150_frame_rect box[]={{x+66,y,width,rows,x+66,y,0,N150_FRAME_COPY},
+		{x,y,width,rows,x,y,0,N150_FRAME_COPY}};
+	const LayerSource source[]={{raw.data()+3,inPitch},{raw.data()+3+inPitch*rows,inPitch}};
+	const auto send=[&] { return client.submit(queue,logical,front,angle,1,box,2,1,source); };
+	assert(send());
+	for (int pass=0;pass<2;++pass) {
+		raw[3+(rows+6)*inPitch+17]^=0x40;
+		raw[3+11*inPitch+4*width-1]^=0x01;
+		assert(send());
+		for (unsigned n=0;n<2;++n)
+			for (unsigned j=0;j<rows;++j)
+				assert(!memcmp(back.data()+(y+j)*pitch+box[n].x,source[n].pixels+j*inPitch,4*width));
+		assert(send());
+	}
+	const auto copy=back;
+	const auto before=client.traffic();
+	assert(before.guardFrames==2 && before.keptFrames==2 && before.verified==3);
+	raw[3+3*inPitch+11]^=0x80;
+	model.gap=byte>=0;
+	if (model.gap) model.gapFromEnd=W*H*4-1-byte;
+	model.drop=!model.gap;
+	assert(!send());
+	const auto& t=client.traffic();
+	assert(model.sequence==4 && !model.open && model.closes==1);
+	assert(t.failed==1 && t.verified==before.verified && t.committed==before.committed);
+	assert(back==copy && std::all_of(panel.begin(),panel.end(),[](auto p){return p==0xaabbccdd;}));
+}
+
 void run(unsigned angle,bool reuse)
 {
 	model={};
@@ -131,7 +173,13 @@ int main(int argc,char** argv)
 	const bool baseline=argc==2 && !strcmp(argv[1],"--baseline");
 	assert(argc==1 || baseline);
 	for (unsigned angle:{90u,270u}) {
-		if (!baseline) interiorChanges(angle);
+		if (!baseline) {
+			interiorChanges(angle);
+			bandFault(angle,-1);
+			for (unsigned at:{0u,y*W*4-1,y*W*4,(y*W+x+63)*4,
+					(y+13)*W*4-1,(y+13)*W*4,W*H*4-1})
+				bandFault(angle,int(at));
+		}
 		identityFault(angle,false);
 		identityFault(angle,true);
 		run(angle,!baseline);

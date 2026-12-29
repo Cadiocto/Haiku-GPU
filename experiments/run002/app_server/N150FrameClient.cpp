@@ -3,6 +3,9 @@
 #include "RenderAbi.h"
 
 #include <algorithm>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 #ifdef N150_DESKTOP_QUALIFY
 #include "N150Qualification.h"
 #endif
@@ -92,6 +95,75 @@ bool sameLayers(Surface logical,const n150_frame_rect* rects,const LayerSource* 
 		for (unsigned y=1;y+1<rects[i].h;++y)
 			if (!sameRow(i,y)) return false;
 	return true;
+}
+
+// All sources in an opaque COPY band map to their destination coordinates.
+// clean guarantees that the two scratch images, including gaps, are zero.
+// Touch neighboring clips on the same scanline while they are still hot.
+// The commit pass runs only after the full command and readback checks.
+template<bool commit>
+void copyBand(Surface logical,uint8_t* in,uint8_t* out,const n150_frame_rect* rects,
+	const LayerSource* layers,unsigned count)
+{
+	for (unsigned y=0;y<rects[0].h;++y) {
+		const auto row=rects[0].y+y;
+		for (unsigned n=0;n<count;++n) {
+			const auto x=4*rects[n].x,bytes=4*rects[n].w;
+			auto* const a=in+row*P+x;
+			auto* const b=out+row*P+x;
+			auto* const target=logical.pixels+size_t(row)*logical.pitch+x;
+			const auto* const source=commit ? nullptr:layers[n].pixels+size_t(y)*layers[n].pitch;
+			unsigned k=0;
+#if defined(__SSE2__)
+			for (;k+16<=bytes;k+=16) {
+				if constexpr (commit) {
+					const auto pixel=_mm_loadu_si128(reinterpret_cast<const __m128i*>(b+k));
+					_mm_storeu_si128(reinterpret_cast<__m128i*>(target+k),pixel);
+					_mm_storeu_si128(reinterpret_cast<__m128i*>(a+k),_mm_setzero_si128());
+					_mm_storeu_si128(reinterpret_cast<__m128i*>(b+k),_mm_setzero_si128());
+				} else {
+					const auto pixel=_mm_loadu_si128(reinterpret_cast<const __m128i*>(source+k));
+					_mm_storeu_si128(reinterpret_cast<__m128i*>(a+k),pixel);
+					_mm_storeu_si128(reinterpret_cast<__m128i*>(b+k),_mm_xor_si128(pixel,_mm_set1_epi32(-1)));
+				}
+			}
+#endif
+			for (;k<bytes;k+=4) {
+				uint32_t pixel;
+				if constexpr (commit) {
+					memcpy(target+k,b+k,4);
+					memset(a+k,0,4);
+					memset(b+k,0,4);
+				} else {
+					memcpy(&pixel,source+k,4);
+					memcpy(a+k,&pixel,4);
+					pixel=~pixel;
+					memcpy(b+k,&pixel,4);
+				}
+			}
+		}
+	}
+}
+
+// COPY bands have zero guard bytes in every full scanline outside
+// the band. Compare them against an immutable zero reference instead
+// of reloading a second full scratch image after a long repeat run.
+// Every returned byte participates, including the final padding byte.
+bool verifyBand(const uint8_t* in,const uint8_t* out,const n150_frame_rect& first)
+{
+	static constexpr uint8_t zeroes[16384]={};
+	const auto guards=[](const uint8_t* pointer,size_t length) {
+		while (length) {
+			const size_t bytes=std::min(length,sizeof(zeroes));
+			if (memcmp(pointer,zeroes,bytes)) return false;
+			pointer+=bytes;
+			length-=bytes;
+		}
+		return true;
+	};
+	const size_t start=size_t(first.y)*P,length=size_t(first.h)*P;
+	return guards(out,start) && !memcmp(in+start,out+start,length)
+		&& guards(out+start+length,B-start-length);
 }
 
 // A constant poison can equal a perfectly valid flat fill. Before EXEC
@@ -337,9 +409,16 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	const bool sparse=layers && download<=B/3;
 	const bool clean=sparse && fScratchClear;
 	fScratchClear=false;
+	const bool band=clean && std::all_of(cmd.rect,cmd.rect+count,[&](const n150_frame_rect& r) {
+		return r.op==N150_FRAME_COPY && r.y==cmd.rect[0].y && r.h==cmd.rect[0].h;
+	});
 	if (!clean && (count!=1 || cmd.rect[0].op!=N150_FRAME_COPY
 		|| cmd.rect[0].w!=W || cmd.rect[0].h!=H)) memset(in,0,B);
-	for (unsigned i=0;i<count;++i) {
+	if (band) {
+		copyBand<false>(logical,in,out,cmd.rect,layers,count);
+		upload=download;
+		t.layerInput+=upload;
+	} else for (unsigned i=0;i<count;++i) {
 		const auto& r=cmd.rect[i];
 		const size_t bytes=4*r.w*r.h;
 		if (r.op==N150_FRAME_FILL) continue;
@@ -352,7 +431,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	cmd.version=N150_FRAME_VERSION;
 	cmd.operation=N150_FRAME_REGIONS;
 	cmd.count=count;
-	readback<true>(in,out,cmd,clean);
+	if (!band) readback<true>(in,out,cmd,clean);
 	cmd.generation=t.generation;
 	cmd.client=t.client;
 	cmd.source=t.source;
@@ -370,10 +449,16 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		return fail();
 	t.uploaded+=upload;
 	t.downloaded+=download;
-	if (memcmp(&cmd,&expected,sizeof(cmd)) || !readback<false>(in,out,expected))
+	if (memcmp(&cmd,&expected,sizeof(cmd)) || (band ? !verifyBand(in,out,expected.rect[0])
+		: !readback<false>(in,out,expected)))
 		return fail();
 
-	for (unsigned i=0;i<count;++i) {
+	if (band) {
+		copyBand<true>(logical,in,out,expected.rect,layers,count);
+		t.layerPixels+=download/4;
+		t.pixels+=download/4;
+		t.committed+=download;
+	} else for (unsigned i=0;i<count;++i) {
 		const auto& r=expected.rect[i];
 		transfer(at(r.x,r.y),logical.pitch,out+offset(r.x,r.y),P,r.w,r.h);
 		if (sparse) {

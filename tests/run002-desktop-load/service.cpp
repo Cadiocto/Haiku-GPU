@@ -11,6 +11,15 @@
 #include <cstring>
 #include <fcntl.h>
 #include <vector>
+#ifdef PAIR_CLOCK
+#include <time.h>
+static int64_t threadCpu()
+{
+	timespec t{};
+	assert(clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t)==0);
+	return int64_t(t.tv_sec)*1000000000+t.tv_nsec;
+}
+#endif
 
 Model model;
 namespace {
@@ -80,6 +89,9 @@ extern "C" int __wrap_close(int file)
 extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 {
 	const auto started=Timer::now();
+#ifdef PAIR_CLOCK
+	const auto cpuStart=threadCpu();
+#endif
 	assert(model.open && file==handle && code==N150_FRAME_CONTROL);
 	va_list args;
 	va_start(args,code);
@@ -120,8 +132,14 @@ extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 		cmd.verified=1;
 		uploading=false;
 		if (!model.drop) assert(transferRegions(cmd,dst,false)==B_OK);
-		if (model.gap) reinterpret_cast<uint8_t*>(cmd.output)[kFrameBytes-1]^=1;
+		if (model.gap) {
+			assert(model.gapFromEnd<kFrameBytes);
+			reinterpret_cast<uint8_t*>(cmd.output)[kFrameBytes-1-model.gapFromEnd]^=1;
+		}
 	}
+#ifdef PAIR_CLOCK
+	model.ioctlCpuNs+=threadCpu()-cpuStart;
+#endif
 	model.ioctlNs+=elapsed(started);
 	return 0;
 }
