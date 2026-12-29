@@ -26,7 +26,25 @@ if [[ $# -eq 2 ]]; then
             mkdir -p "$w/mesa/$(dirname "$file")"
             cp "$2/$file" "$w/mesa/$file"
         done
+        kmd=src/gallium/drivers/iris/i915/iris_kmd_backend.c
+        backend="$2/$kmd"
+        # The NEXT kit stores this pinned file in its CROSS reference.
+        if [[ ! -f "$backend" && -f "$2/../../../TL18-CROSS/roles/mesa/$kmd" ]]; then
+            backend="$2/../../../TL18-CROSS/roles/mesa/$kmd"
+        fi
+        mkdir -p "$w/mesa/$(dirname "$kmd")"
+        cp "$backend" "$w/mesa/$kmd"
         python3 -B "$d/stage-iris.py" "$w/mesa"
+        sed -n '/^   struct drm_i915_gem_exec_object2 \*validation_list =/,/^   free(index_for_handle);/p' \
+            "$w/mesa/$kmd" >"$w/validation.inc"
+        for mode in 0 1; do
+            target=(-U__HAIKU__)
+            if (( mode )); then target=(-D__HAIKU__ -U__linux__); fi
+            "${CC:-cc}" -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
+                -fno-sanitize-recover=all -I"$w" "${target[@]}" -DEXPECT_WA=$mode \
+                "$t/validation.c" -o "$w/validation"
+            "$w/validation"
+        done
         test "$(git hash-object "$w/mesa/$pci")" = 34f2b1b2b647016d80452a240a08e7061f3d4dba
         test "$(git hash-object "$w/mesa/$manager")" = 589e26fac0df6f2ad89b7abc0df2d438b306b22b
     else

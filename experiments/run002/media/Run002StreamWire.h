@@ -32,6 +32,23 @@ struct Reply {
 };
 static_assert(sizeof(Request)==64 && sizeof(Reply)==64,"stream ABI");
 
+// v1 reports a nonzero token scoped to this fixed pool. These tokens
+// are never VA handles. VA surface 0 is legal, wire 0 means no surface.
+// Map by index (not id+1) so that UINT32_MAX-1 cannot overflow the range.
+inline bool validSurface(uint32_t token) { return token && token!=UINT32_MAX; }
+inline uint32_t surfaceToken(uintptr_t id,const uint32_t* ids,int count)
+{
+	if (id>=UINT32_MAX || !ids || count<1 || count>64) return 0;
+	uint32_t token=0;
+	for (int i=0;i<count;++i) {
+		if (ids[i]==UINT32_MAX) return 0;
+		if (ids[i]!=id) continue;
+		if (token) return 0; // ambiguous pool membership
+		token=uint32_t(i)+1;
+	}
+	return token;
+}
+
 inline unsigned codecBit(AVCodecID id)
 {
 	switch (id) {

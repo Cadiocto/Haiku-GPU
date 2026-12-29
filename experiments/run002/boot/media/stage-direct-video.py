@@ -18,8 +18,8 @@ def stage(os):
         os / "src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp": "45b816a6e431fc38330bbfff3b5805bf8e5e3f7d042d81953991f0127f656c3d",
         os / "src/apps/mediaplayer/Jamfile": "a7841fe26dd79e7f8977b76f6314841d245bfc5ed8e25e8804ea8d8d41c777ef",
         plugin / "AVCodecDecoder.cpp": "2965c83823be1ff2357b283b69bcb734cc5a3344c289a2f04fcbbcf650d633ba",
-        plugin / "Run002StreamClient.h": "0b9d79d391e1b69209ba30ad7d1dbca0ba980d7d6cf892ce02bab8e604b4888e",
-        plugin / "Run002StreamWire.h": "b68c02bee8e2c6dbf9c288127aae99c848b83b8067d6ca360ab63ac3c1135e1c",
+        plugin / "Run002StreamClient.h": "6f7937df5dd5e797334df238903d7a00db6c6b5b7930d55886873b3f22c6921d",
+        plugin / "Run002StreamWire.h": "e7be939610e674efd4282d0add2fd7e4baae9d9255f99793ab0f7e3a9bd0b980",
         player / "VideoProducer.cpp": "ec9c8d9b01b5e3c8c36389d434826c1fc0612b255b97795c015f059b8655bf88",
     }
     added = (plugin / "N150DirectProtocol.h", plugin / "N150DirectSlot.h",

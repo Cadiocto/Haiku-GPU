@@ -53,7 +53,7 @@ public:
 			|| input.format!=AV_PIX_FMT_VAAPI || !input.hw_frames_ctx
 			|| !input.hw_frames_ctx->buffer || !input.hw_frames_ctx->data
 			|| input.hw_frames_ctx->size<sizeof(AVHWFramesContext)
-			|| !input.buf[0] || input.buf[0]->data!=input.data[3] || !input.data[3]
+			|| !input.buf[0] || input.buf[0]->data!=input.data[3]
 			|| uintptr_t(input.data[3])>=VA_INVALID_SURFACE || input.decode_error_flags
 			|| input.flags&(AV_FRAME_FLAG_DISCARD|AV_FRAME_FLAG_CORRUPT|AV_FRAME_FLAG_INTERLACED)
 			|| input.width<=0 || input.height<=0 || input.crop_left>=size_t(input.width)

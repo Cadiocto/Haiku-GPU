@@ -27,6 +27,7 @@ python3 -B "$here/../boot/media/stage-direct-video.py" os
 if python3 -B "$here/../boot/media/stage-direct-video.py" os 2> repeat.log; then exit 1; fi
 grep -q 'unexpected staged blob' repeat.log
 src=os/src/add-ons/media/plugins/ffmpeg
+bash "$tests/../run002-stream/check-reply.sh" "$host" "$src"
 player=os/src/apps/mediaplayer/media_node_framework/video
 python3 - "$src" "$tests/../run002_va_streams.cpp" "$player" <<'PY'
 from pathlib import Path

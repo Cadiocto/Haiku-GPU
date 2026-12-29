@@ -132,6 +132,39 @@ static void sample(unsigned* rgb,bool ten,unsigned seq,unsigned quad)
 	rgb[2]=k*(162-quad*27)+(ten?3:0);
 }
 
+// A zero VA id is distinct from an empty slot. Exercise a separate
+// fixed pool backed by an existing pair of fixture textures.
+static void zeroSurface(VADisplay d,const AVFrame& source,n150_ipc::Tag tag,GLuint* names)
+{
+	auto* pool=av_buffer_allocz(sizeof(AVHWFramesContext));
+	assert(pool);
+	auto& frames=*reinterpret_cast<AVHWFramesContext*>(pool->data);
+	frames.format=AV_PIX_FMT_VAAPI;
+	frames.device_ctx=reinterpret_cast<AVHWFramesContext*>(source.hw_frames_ctx->data)->device_ctx;
+	AVVAAPIFramesContext cfg{};
+	VASurfaceID ids[]={91,0};
+	frames.hwctx=&cfg;
+	frames.initial_pool_size=cfg.nb_surfaces=2;
+	cfg.surface_ids=ids;
+	AVFrame frame{};
+	frame.format=AV_PIX_FMT_VAAPI;
+	frame.hw_frames_ctx=pool;
+	VideoImages images;
+	ImageLease lease{};
+	assert(!images.bind(d,pool,VA_INVALID_SURFACE,names[0],names[1]));
+	assert(images.bind(d,pool,0,names[0],names[1]));
+	assert(!images.bind(d,pool,0,names[0],names[1]));
+	assert(!images.acquire(d,frame,tag,lease)); // missing reference
+	frame.buf[0]=av_buffer_create(nullptr,0,nullptr,nullptr,0);
+	assert(frame.buf[0] && !frame.buf[0]->data && !frame.data[3]);
+	assert(images.acquire(d,frame,tag,lease) && !lease.surface && lease.lease);
+	assert(images.release(lease) && !images.release(lease));
+	ids[1]=7;
+	assert(!images.acquire(d,frame,tag,lease) && images.close());
+	av_buffer_unref(&frame.buf[0]);
+	av_buffer_unref(&pool);
+}
+
 // No VA read or CPU upload. Draw each completed surface into an integer
 // framebuffer. Avcodec may reorder surfaces at output.
 struct Pattern {
@@ -177,6 +210,7 @@ struct Pattern {
 			glDisable(GL_SCISSOR_TEST);
 		}
 		assert(glGetError()==GL_NO_ERROR);
+		if (!leases) zeroSurface(d,f,tag,names);
 		if (setup) {
 			assert(!images.bind(d,f.hw_frames_ctx,id,names[0],names[0]));
 			assert(images.bind(d,f.hw_frames_ctx,id,names[0],names[1]));

@@ -185,7 +185,7 @@ private:
 		if (!(mask&q.codec) || !gate.attach(*codec,mask)) return AVERROR(ENODEV);
 		return avcodec_open2(codec,decoder,nullptr);
 	}
-	int readySurface(int64_t& stamp)
+	int readySurface(int64_t& stamp,uint32_t* token=nullptr)
 	{
 		const auto status=avcodec_receive_frame(codec,frame);
 		if (status<0) return status;
@@ -195,29 +195,29 @@ private:
 		const auto* pool=reinterpret_cast<AVHWFramesContext*>(frame->hw_frames_ctx->data);
 		const auto* va=static_cast<const AVVAAPIFramesContext*>(pool->hwctx);
 		const uintptr_t id=uintptr_t(frame->data[3]);
-		if (!id || id>=VA_INVALID_SURFACE || frame->buf[0]->data!=frame->data[3]
+		if (id>=VA_INVALID_SURFACE || frame->buf[0]->data!=frame->data[3]
 			|| pool->format!=AV_PIX_FMT_VAAPI || !va || !va->surface_ids
 			|| va->nb_surfaces!=pool->initial_pool_size || va->nb_surfaces>64)
 			return AVERROR_INVALIDDATA;
-		bool found=false;
-		for (int i=0;i<va->nb_surfaces;++i) if (va->surface_ids[i]==id) found=true;
+		const auto found=surfaceToken(id,va->surface_ids,va->nb_surfaces);
 		// WAIT is required both for a shared GPU image and a CPU download.
 		if (!found || vaSyncSurface2(display,VASurfaceID(id),250000000)!=VA_STATUS_SUCCESS)
 			return AVERROR(EIO);
+		if (token) *token=found;
 		return 0;
 	}
 	int receive(Reply& r)
 	{
-		const auto status=readySurface(r.stamp);
+		uint32_t token=0;
+		const auto status=readySurface(r.stamp,&token);
 		if (status<0) return status;
 		const auto* pool=reinterpret_cast<AVHWFramesContext*>(frame->hw_frames_ctx->data);
-		const uintptr_t id=uintptr_t(frame->data[3]);
 		if (Run002EnsureCpuFrame(frame,pool->sw_format)<0
 			|| av_frame_apply_cropping(frame,0)<0 || !Run002CpuPlanes(frame)
 			|| !sizeOk(frame->width,frame->height)) return AVERROR(EIO);
+		r.surface=token;
 		r.width=frame->width;
 		r.height=frame->height;
-		r.surface=uint32_t(id);
 		r.depth=frame->format==AV_PIX_FMT_NV12 ? 8 : 10;
 		r.bytes=r.width*r.height*3/2*(r.depth==10 ? 2 : 1);
 		r.matrix=frame->colorspace;

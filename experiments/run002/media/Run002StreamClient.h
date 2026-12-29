@@ -168,7 +168,7 @@ private:
 			}
 			return fail();
 		}
-		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || !r.surface
+		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || !validSurface(r.surface)
 			|| (r.depth!=8 && r.depth!=10) || r.range>=AVCOL_RANGE_NB
 			|| r.matrix>=AVCOL_SPC_NB || r.primaries>=AVCOL_PRI_NB
 			|| r.trc>=AVCOL_TRC_NB || r.chroma>=AVCHROMA_LOC_NB)

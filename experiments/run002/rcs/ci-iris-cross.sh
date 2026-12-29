@@ -142,10 +142,16 @@ headers=['','/glibc','/posix','/os','/os/kernel','/os/support','/os/app','/os/de
          '/os/net','/os/opengl','/os/storage','/os/translation','/os/add-ons/graphics',
          '/os/drivers','/os/add-ons','/os/services','/os/mail','/os/kit']
 opts=['-B'+libs+'/','-B'+dev+'/lib/','-L'+libs,'-L'+dev+'/lib','-Wl,-rpath-link,'+libs,'-Wno-multichar']
-for h in headers: opts += ['-isystem',dev+'/headers'+h]
+# GCC searches -isystem before libstdc++. Its <cstdlib> and <cmath>
+# wrappers use include_next, so the target libc must follow those wrappers.
+def options(role):
+    if role not in ('c','cpp'):
+        return []
+    flag = '-idirafter' if role == 'cpp' else '-isystem'
+    return opts + [arg for h in headers for arg in (flag,dev+'/headers'+h)]
 print('[binaries]')
 for role,cmd in [('c','gcc'),('cpp','g++'),('ar','ar'),('strip','strip'),('ranlib','ranlib')]:
-    print(role,'=',repr([tool+cmd]+(opts if role in ('c','cpp') else [])))
+    print(role,'=',repr([tool+cmd]+options(role)))
 print("pkg-config = 'pkg-config'")
 print('[properties]\nneeds_exe_wrapper = true\npkg_config_libdir =',repr(prefix+'/develop/lib/pkgconfig'))
 print("""[host_machine]
@@ -155,6 +161,36 @@ cpu = 'x86_64'
 endian = 'little'""")
 PY
 cp haiku.ini "$out/"
+# Exercise the exact executable and implicit arguments handed to Meson.
+# Record the include trace even on failure. Do not use the build host libc.
+test -s "$dev/headers/posix/stdlib.h"
+python3 - "$dev" "$out" <<'PROBE'
+from pathlib import Path
+import ast, subprocess, sys
+dev, out = map(Path, sys.argv[1:])
+cpp, = [ast.literal_eval(line.split('=', 1)[1]) for line in
+        Path('haiku.ini').read_text().splitlines() if line.startswith('cpp =')]
+source = """#include <algorithm>
+#include <cstdlib>
+#include <cmath>
+#ifndef __HAIKU__
+#error wrong target
+#endif
+int f(int x) { return std::max(std::abs(x), 2); }
+"""
+trace = out / 'headers-cpp.log'
+with trace.open('w') as stream:
+    run = subprocess.run(cpp + ['-std=c++17','-D_GNU_SOURCE','-DB_USE_POSITIVE_POSIX_ERRORS',
+        '-O3','-fPIC','-v','-H','-x','c++','-fsyntax-only','-'],
+        text=True, input=source, stderr=stream)
+log = trace.read_text()
+includes = [line.split(' ',1)[1] for line in log.splitlines() if line.startswith('.') and ' ' in line]
+if (run.returncode or str(dev / 'headers/posix/stdlib.h') not in includes
+        or any(p.startswith(('/usr/include/', '/usr/local/include/')) for p in includes)):
+    print(log, file=sys.stderr)
+    sys.exit('Haiku libstdc++/libc header probe failed')
+print('HAIKU_CXX_HEADERS=PASS', dev / 'headers/posix/stdlib.h')
+PROBE
 common=(--prefix "$prefix" --libdir lib --buildtype release --wrap-mode nodownload --cross-file "$scratch/haiku.ini" -Dpkg_config_path=)
 jobs=${JOBS:-4}
 # Fail fast on a broken target sysroot before building host CLC.
@@ -228,5 +264,5 @@ grep -q 'NEEDED.*\[libbe.so\]' elf.txt
 grep -q 'SONAME.*\[libEGL_n150.so.1\]' elf.txt
 grep -q 'SONAME.*\[libdrm.so.2\]' elf.txt
 printf 'NATIVE_MESA_BUILD=PASS\nTARGET=Haiku-x86_64\nIRIS_LOAD=NOT_RUN\nIRIS_HW=NOT_RUN\n' | tee result.txt
-sha256sum lib/* lib*.abi mesa-licenses.tar.gz libdrm-source.tar.gz elf.txt symbols.txt haiku.ini inputs.txt haiku-egl.patch IrisNode.h IrisReceipts.h result.txt >MESA.sha256
+sha256sum lib/* lib*.abi mesa-licenses.tar.gz libdrm-source.tar.gz elf.txt symbols.txt haiku.ini headers-cpp.log inputs.txt haiku-egl.patch IrisNode.h IrisReceipts.h result.txt >MESA.sha256
 sha256sum --quiet -c MESA.sha256

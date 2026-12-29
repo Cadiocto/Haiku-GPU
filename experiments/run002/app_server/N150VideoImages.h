@@ -23,7 +23,7 @@ public:
 		auto display=eglGetCurrentDisplay();
 		if (lost || active.lease || !context || !display || !decoder || !pool
 			|| !pool->buffer || !pool->data || pool->size<sizeof(AVHWFramesContext)
-			|| !surface || surface==VA_INVALID_SURFACE || !y || !uv || y==uv
+			|| surface==VA_INVALID_SURFACE || !y || !uv || y==uv
 			|| !glIsTexture(y) || !glIsTexture(uv) || glGetError()!=GL_NO_ERROR
 			|| (held && (held->buffer!=pool->buffer || held->data!=pool->data
 				|| decoder!=va || context!=writer || display!=egl))) return false;
@@ -38,7 +38,7 @@ public:
 		int at=-1;
 		for (int i=0;i<cfg.nb_surfaces;++i) {
 			if (cfg.surface_ids[i]==surface) {
-				if (at>=0 || slots[i].surface) return false;
+				if (at>=0 || slots[i].surface!=VA_INVALID_SURFACE) return false;
 				at=i;
 			}
 			const auto& s=slots[i];
@@ -68,7 +68,8 @@ public:
 		if (!current() || active.lease || sequence==UINT64_MAX || decoder!=va
 			|| !tag.serial || !tag.generation || tag.ptsUs>INT64_MAX
 			|| !frame.hw_frames_ctx || frame.hw_frames_ctx->buffer!=held->buffer
-			|| frame.hw_frames_ctx->data!=held->data || !frame.data[3]
+			|| frame.hw_frames_ctx->data!=held->data
+			|| !frame.buf[0] || frame.buf[0]->data!=frame.data[3]
 			|| frame.format!=AV_PIX_FMT_VAAPI || uintptr_t(frame.data[3])>=VA_INVALID_SURFACE)
 			return false;
 		const auto id=VASurfaceID(uintptr_t(frame.data[3]));
@@ -129,7 +130,7 @@ private:
 	bool current() const {
 		return held && !lost && writer==eglGetCurrentContext() && egl==eglGetCurrentDisplay();
 	}
-	struct Slot { VASurfaceID surface; GLuint y,uv; };
+	struct Slot { VASurfaceID surface=VA_INVALID_SURFACE; GLuint y=0,uv=0; };
 	const Sharing sharing;
 	Slot slots[64]{};
 	AVBufferRef* held=nullptr;

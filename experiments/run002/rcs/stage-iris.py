@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Add a private current-device query to a disposable air/OS Mesa checkout."""
+"""Prepare the private Haiku EGL and Iris paths in disposable Mesa sources."""
 from hashlib import sha1
 from pathlib import Path
 import shutil
@@ -70,6 +70,19 @@ def buffer_manager(source):
     return once(source, block, block.replace('return NULL;', 'goto unlock;'))
 
 
+def i915(source):
+    # Iris omits the scratch page from its normal write-dependency bitmap.
+    # A PIPE_CONTROL post-sync write still needs a writable VM binding.
+    written = '      bool written = BITSET_TEST(batch->bos_written, i);'
+    return once(source, written, written + '''
+#ifdef __HAIKU__
+      /* Private RenkuOS Iris. Match the scratch BO itself before GEM
+       * deduplication. Keep the dependency bitmap and ASYNC unchanged. */
+      if (bo == screen->workaround_bo)
+         written = true;
+#endif''')
+
+
 def screen(source):
     start = '/* GPUs whose Linux DRM driver is ported as a Haiku add-on:'
     end = '// #pragma mark EGLSurface'
@@ -113,6 +126,8 @@ def stage(root, *, egl_fixture=False):
     if not egl_fixture:
         device = root / 'src/intel/dev/intel_device_info.c'
         manager = root / 'src/gallium/drivers/iris/iris_bufmgr.c'
+        backend = manager.parent / 'i915/iris_kmd_backend.c'
+        submit = i915(checked(backend, '47c1c060d278609548342e80834a594730c299aa'))
         pci = device_info(checked(device, '379d9f6baa8936a6fd248eba38e0757c582b147d'))
         cache = buffer_manager(checked(manager, 'a4983ebd0f7635809600f474a544d3dbc61c52dd'))
     directory = root / 'src/egl/drivers/haiku'
@@ -190,6 +205,7 @@ renku_iris_rcs_receipt_v1(void *data, uint32_t size)
     if not egl_fixture:
         device.write_text(pci)
         manager.write_text(cache)
+        backend.write_text(submit)
 
 
 if __name__ == '__main__':

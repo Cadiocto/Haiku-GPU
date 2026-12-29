@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Заголовки C++, Iris и поверхности v1
+
+Проверить push [components only] [desktop check] этого коммита, шаг сборки Iris, HAIKU_CXX_HEADERS и out/native-mesa/headers-cpp.log. Затем проверить оба дополнительных задания desktop/direct. В работе отдельно остаются композиция, PTS и GL. Продолжение локально — python3 tests/run002-iris/check-headers.py.
+
+[№126, попытка 1](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52477989931) на 6c55b5bd завершена с ошибкой cstdlib:79, libdrm 2.4.134 найдена, Live пропущен. [Окна №14](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52477990037) PASS на хосте. RC2, поворот и физический BCS0 №115 сохранены. Аппаратные рабочий стол, OpenGL и видео остаются открыты.
+
 ## 2026-12-29 · RUN002 / CP37-D · Передача в «ХАЙКУ КОД 10»
 
 Продолжать поверх актуального HEAD. Сначала проверить №126, не создавать дубль. Пока runner занят, воспроизвести tests/run002-iris/check-file.sh, исправить обработку неверного ID в Run002StreamClient и проверить фактический состав профиля рабочего стола. Сохранены все 27 путей старого WIP, 10 объектов совпадают и 17 изменены. Повторно старый слой не применять.

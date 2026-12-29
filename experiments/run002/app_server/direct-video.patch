@@ -51,8 +51,8 @@
 -			|| r.abi!=version || r.serial!=serial) return fail();
 +			|| r.abi!=q.abi || r.serial!=serial) return fail();
 @@ -171 +199 @@
--		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || !r.surface
-+		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || (claim ? r.surface!=0 : !r.surface)
+-		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || !validSurface(r.surface)
++		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || (claim ? r.surface!=0 : !validSurface(r.surface))
 @@ -175,0 +204,11 @@
 +		if (claim) {
 +			if (r.bytes) return fail();

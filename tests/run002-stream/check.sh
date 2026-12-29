@@ -21,6 +21,7 @@ if [[ ${1:-} == --private-ffmpeg6 ]]; then
           "$private/libva.so.2" -Wl,-rpath,"$private")
 else
     host=$(realpath -e "${1:?TL18 kit/reference/host}")
+    bash "$testdir/check-reply.sh" "$host"
     sdk=$host/ff-sdk
     va=$host/libva
     libs=(-l:libavformat.so.61 -l:libavcodec.so.61 -l:libavutil.so.59 -l:libva.so.2)

@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Заголовки C++, Iris и поверхности v1
+
+База cd9eefa71fd69d809efcefa3581da385aeb0befc. Сверены SHA-256 и source.txt артефакта 18126962891. build-mesa.log содержит headers/posix/stdlib.h:130. В вызове brw_analysis_performance.cpp все -isystem SDK стоят до cstdlib. Для C++ использован -idirafter и добавлена проверка с -H до сборки CLC. Согласован POSIX mapper. Linux GCC 14, Meson 1.8.5, rc=0 для bash tools/verify.sh, bash tools/start.sh, python3 tests/run002-iris/check-headers.py, bash tools/test.sh build WORK, bash tests/run002-stream/check.sh HOST и bash tests/run002-tl18-desktop/check-direct.sh HOST RENKU. KIT, WORK и пути к входам см. в передаче NEXT.
+
+[№126, попытка 1](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52477989931) на 6c55b5bd завершена с ошибкой cstdlib:79, libdrm 2.4.134 найдена, Live пропущен. [Окна №14](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52477990037) PASS на хосте. RC2, поворот и физический BCS0 №115 сохранены. Аппаратные рабочий стол, OpenGL и видео остаются открыты.
+
 ## 2026-12-29 · RUN002 / CP37-D · Передача в «ХАЙКУ КОД 10»
 
 После 6c55b5bd автоматически запущены два workflow. На момент передачи №14 SUCCESS, №126 IN_PROGRESS, job 162345325179. Маркер [components only] исключает Live. В Linux локально прошли подготовка Mesa и EGL, проверка Haiku libdrm + i915_drm.h, host-сценарии check-direct.sh, check-video.sh, сверка исходного AVFormatReader и четырёх тестовых роликов, коды возврата 0. Применённые исходники и тесты указаны в задании.

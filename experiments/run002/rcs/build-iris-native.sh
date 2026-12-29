@@ -40,6 +40,8 @@ while read -r hash path; do
     test "$(git hash-object "$prefix/include/libdrm/$path")" = "$hash"
 done < "$here/../../../tests/run002-iris/libdrm.git"
 meson setup build-mesa mesa "${common[@]}" -Dplatforms=haiku -Degl=enabled \
+    -Dc_args=-DB_USE_POSITIVE_POSIX_ERRORS -Dcpp_args=-DB_USE_POSITIVE_POSIX_ERRORS \
+    -Dc_link_args=-lposix_error_mapper -Dcpp_link_args=-lposix_error_mapper \
     -Degl-lib-suffix=_n150 -Dglvnd=disabled -Dglx=disabled -Dopengl=true \
     -Dgles1=disabled -Dgles2=disabled -Dgallium-drivers=iris,softpipe \
     -Dgallium-va=disabled -Dvulkan-drivers= -Dgbm=disabled -Dllvm=disabled -Dmesa-clc=system
