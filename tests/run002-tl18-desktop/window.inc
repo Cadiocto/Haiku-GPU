@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MIT
+// Same private application GL worker with a memory sink instead of BView.
+// The expected picture comes from the ioctl model, not the GL shader.
+struct CheckWindow {
+	TransportDriver& driver;
+	unsigned visibleHeight;
+	unsigned drawn=0;
+	bool checkLibraries() { return true; }
+	bool open() { return true; }
+	bool close() { return true; }
+	size_t size() const { return windowWidth*windowHeight*4; }
+	void* bits() const { return pixels.data(); }
+	bool publish(n150_ipc::Tag tag)
+	{
+		assert(tag.generation==1 && tag.serial && driver.lastRead);
+		const int width=driver.codedWidth;
+		const int height=visibleHeight;
+		const int rows=W*height/width,top=(H-rows)/2;
+		for (int j=0;j<windowHeight;++j) for (int i=0;i<windowWidth;++i) {
+			const auto at=4*(windowWidth*j+i);
+			const int x=i*2+1,y=j*2+1;
+			const int sx=(2*x+1)*width/(2*W),sy=(2*(y-top)+1)*height/(2*rows);
+			const auto v=y>=top && y<top+rows && (sx+3*sy+driver.lastRead)%17<8 ? 255:0;
+			assert(pixels[at]==v && pixels[at+1]==v && pixels[at+2]==v && pixels[at+3]==255);
+		}
+		++drawn;
+		return true;
+	}
+};
+static int runWindow(int argc,char** argv,TransportDriver& driver,int count)
+{
+	const bool hd=!access("hd",F_OK);
+	driver.codedWidth=hd?1920:w;
+	driver.codedHeight=hd?1088:h;
+	CheckWindow sink{driver,hd?1080:h};
+	WindowWorker<CheckWindow> worker(sink);
+	assert(worker.run(1,argv,Adapter::Software)==1);
+	assert(!worker.run(argc,argv,Adapter::Software));
+	const auto& t=worker.traffic();
+	const uint64_t len=uint64_t(driver.codedWidth)*driver.codedHeight*3/2*(driver.ten?2:1);
+	assert(!driver.context && driver.freed==driver.allocated && driver.reads==driver.waits
+		&& t.downloaded==driver.reads && !t.shared && !t.software && !t.swaps && !t.acknowledged
+		&& t.downloadBytes==len*t.downloaded && t.uploadBytes==t.downloadBytes
+		&& t.canceled==unsigned(count?16-count:1) && t.released==unsigned(count)
+		&& t.windowCopies==t.released && t.windowCopies==sink.drawn
+		&& t.bitmapBytes==sink.size()*t.windowCopies);
+	printf("WINDOW %ux%u coded=%ux%u frames=%u reads=%u checked=%llu synthetic=1 scanout=NOT_RUN\n",
+		driver.codedWidth,sink.visibleHeight,driver.codedWidth,driver.codedHeight,sink.drawn,
+		driver.reads,(unsigned long long)t.windowCopies*windowWidth*windowHeight);
+	return 0;
+}

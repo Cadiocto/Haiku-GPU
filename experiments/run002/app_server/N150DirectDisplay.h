@@ -17,7 +17,7 @@ struct Scene {
 	unsigned count=0,opacity=255;
 };
 
-template<class Owner>
+template<class Owner,bool Window=false>
 class DirectDisplay {
 public:
 	DirectDisplay(n150_gl::VideoSession& video,n150_gl::Exchange& desktop,Owner& host):
@@ -28,19 +28,30 @@ public:
 		const auto tag=source.token();
 		if (delay<0 || delay>maxLead || stamp<0 || tag.ptsUs!=uint64_t(stamp)
 			|| session.state()!=n150_gl::VideoState::Ready || !session.onProducer()) return false;
-		// Relative to the player's clock sampled at delivery. Waiting here
-		// may be late by the socket latency, but never draws before due.
-		if (delay && !sleepUs(delay)) return false;
+		// The physical owner draws only when due. A window can prepare
+		// its private back bitmap while waiting, but cannot publish early.
+		int64_t due=0;
+		if constexpr (Window) {
+			if (delay) {
+				if (!monotonicUs(due)) return false;
+				due+=delay;
+			}
+		} else if (delay && !sleepUs(delay)) return false;
 		Scene scene{};
 		n150_gl::VideoSwap submitted{},receipt{};
-		return owner.snapshot(scene,tag)
-			&& owner.read()
-			&& session.draw(desk,scene.desktop,scene.output,scene.angle,tag,stamp,
-				scene.target,scene.visible,scene.count,scene.opacity)
-			&& session.swap(tag,submitted)
-			&& owner.receipt(submitted,receipt)
-			&& session.acknowledge(receipt)
-			&& owner.write()
+		if (!owner.snapshot(scene,tag) || !owner.read()
+			|| !session.draw(desk,scene.desktop,scene.output,scene.angle,tag,stamp,
+				scene.target,scene.visible,scene.count,scene.opacity)) return false;
+		if constexpr (Window) {
+			if (!owner.copy(tag,submitted)) return false;
+			if (due) {
+				int64_t now;
+				if (!monotonicUs(now) || (now<due && !sleepUs(due-now))) return false;
+			}
+			if (!owner.publish(tag)) return false;
+		} else if (!session.swap(tag,submitted) || !owner.receipt(submitted,receipt)
+			|| !session.acknowledge(receipt)) return false;
+		return owner.write()
 			&& poll([&] { return source.release(submitted); })
 			&& poll([&] { return desk.reclaim(scene.desktop); });
 	}
@@ -58,6 +69,14 @@ public:
 			&& owner.close();
 	}
 private:
+	static bool monotonicUs(int64_t& now)
+	{
+		timespec ts{};
+		if (clock_gettime(CLOCK_MONOTONIC,&ts) || ts.tv_sec<0
+			|| uint64_t(ts.tv_sec)>(INT64_MAX-maxLead-1000000)/1000000) return false;
+		now=int64_t(ts.tv_sec)*1000000+ts.tv_nsec/1000;
+		return true;
+	}
 	static bool sleepUs(int64_t us)
 	{
 		timespec t{0,long(us*1000)};

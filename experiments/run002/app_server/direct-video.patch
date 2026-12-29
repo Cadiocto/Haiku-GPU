@@ -70,19 +70,30 @@
 +	bool held=false;
 --- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
 +++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
-@@ -419 +419,4 @@
+@@ -419 +419,5 @@
 -	if (privateVa && !strcmp(privateVa, "1") && fContextCodec == fCodec) {
-+	const bool direct = privateVa && !strcmp(privateVa, "direct");
++	const bool automatic = privateVa && !strcmp(privateVa, "auto-direct");
++	const bool direct = automatic || (privateVa && !strcmp(privateVa, "direct"));
 +	if (direct && fInputFormat.user_data_type == B_CODEC_TYPE_INFO)
 +		n150_direct::restore(fInputFormat.user_data, *fCodecContext);
 +	if (privateVa && (direct || !strcmp(privateVa, "1")) && fContextCodec == fCodec) {
-@@ -422 +425 @@
+@@ -422 +426,11 @@
 -			return fRun002Stream.launch(*fCodecContext) ? B_OK : B_ERROR;
-+			return fRun002Stream.launch(*fCodecContext, direct) ? B_OK : B_ERROR;
-@@ -782 +785 @@
++		{
++			if (fRun002Stream.launch(*fCodecContext, direct))
++				return B_OK;
++			// Only Open has run. No packet or DPB has changed hands yet.
++			if (!automatic || fRun002Stream.selected()
++				|| avcodec_open2(fCodecContext, fCodec, NULL) < 0)
++				return B_ERROR;
++			fprintf(stderr, "N150_MEDIAKIT source=cpu reason=direct-unavailable codec=%s\n",
++				fCodec->name);
++			return B_OK;
++		}
+@@ -782 +796 @@
 -	bool decodeNow = fDecodedDataSizeInBytes == 0;
 +	bool decodeNow = fDecodedDataSizeInBytes == 0 && !fRun002Stream.pending();
-@@ -793,0 +797,10 @@
+@@ -793,0 +808,10 @@
 +	if (fRun002Stream.pending()) {
 +		// No pixel buffer crosses the worker socket. A non-player reader
 +		// has no synchronous claim and must never get a fake RGB frame.
@@ -93,7 +104,7 @@
 +		*outFrameCount = 1;
 +		return B_OK;
 +	}
-@@ -1662,0 +1676,10 @@
+@@ -1662,0 +1687,10 @@
 +	if (fRun002Stream.pending()) {
 +		if ((fOutputWidth && fOutputWidth != fRawDecodedPicture->width)
 +			|| (fOutputHeight && fOutputHeight != fRawDecodedPicture->height))
@@ -163,7 +174,16 @@
 +++ b/src/add-ons/media/plugins/ffmpeg/AVFormatReader.cpp
 @@ -31,0 +32 @@
 +#include "N150DirectProtocol.h"
-@@ -1117,0 +1119,3 @@
+@@ -709 +710,2 @@
+-		const bool timed = mode && (!strcmp(mode, "1") || !strcmp(mode, "direct"))
++		const bool timed = mode && (!strcmp(mode, "1") || !strcmp(mode, "direct")
++			|| !strcmp(mode, "auto-direct"))
+@@ -1116 +1119,2 @@
+-			&& (!strcmp(privateVa, "1") || !strcmp(privateVa, "direct")))
++			&& (!strcmp(privateVa, "1") || !strcmp(privateVa, "direct")
++				|| !strcmp(privateVa, "auto-direct")))
+@@ -1117,0 +1121,4 @@
 +		if (format->type == B_MEDIA_ENCODED_VIDEO && privateVa
-+			&& !strcmp(privateVa, "direct") && n150_stream::codecBit(codecParams->codec_id))
++			&& (!strcmp(privateVa, "direct") || !strcmp(privateVa, "auto-direct"))
++			&& n150_stream::codecBit(codecParams->codec_id))
 +			n150_direct::remember(format->user_data, *codecParams);

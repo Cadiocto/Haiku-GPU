@@ -14,7 +14,7 @@ enum class VideoState { Empty, Idle, Ready, Drawn, Sent, Draining, Lost };
 struct VideoTraffic {
 	uint64_t offered=0,shared=0,software=0,downloaded=0;
 	uint64_t uploadBytes=0,downloadBytes=0,bitmapBytes=0;
-	uint64_t draws=0,swaps=0,acknowledged=0,released=0,canceled=0,restored=0;
+	uint64_t draws=0,windowCopies=0,swaps=0,acknowledged=0,released=0,canceled=0,restored=0;
 };
 struct VideoSwap {
 	n150_ipc::Tag frame{};
@@ -41,14 +41,15 @@ public:
 
 	// The production default refuses software. The display owner supplies
 	// an already established window of physical size 1200x1920.
-	bool start(EGLContext producer,uint64_t output,Adapter required=Adapter::Iris)
+	bool start(EGLContext producer,uint64_t output,Adapter required=Adapter::Iris,bool toWindow=false)
 	{
 		auto ctx=eglGetCurrentContext();
 		if (phase!=VideoState::Empty || !producer || producer==ctx || !ctx || !output)
 			return false;
 		display=eglGetCurrentDisplay();
 		surface=eglGetCurrentSurface(EGL_DRAW);
-		if (!eglSwapInterval(display,1) || !compositor.init(output,required)) return false;
+		if ((!toWindow && !eglSwapInterval(display,1)) || !compositor.init(output,required)) return false;
+		windowCopy=toWindow;
 		writer=producer;
 		reader=ctx;
 		binding=output;
@@ -106,7 +107,7 @@ public:
 	{
 		if (phase!=VideoState::Ready || !consumer() || output!=binding
 			|| mediaUs<0 || frame.ptsUs>uint64_t(mediaUs) || !order.owns(frame)
-			|| !count || count>16 || opacity>255 || !visible || (angle!=90 && angle!=270)
+			|| !count || count>16 || opacity>255 || !visible || (windowCopy ? angle!=0:(angle!=90 && angle!=270))
 			|| stats.swaps==UINT64_MAX || desk.state()!=State::Ready) return false;
 		VideoView view{};
 		view.planes=video;
@@ -120,7 +121,7 @@ public:
 		glWaitSync(produced,0,GL_TIMEOUT_IGNORED);
 		if (glGetError()!=GL_NO_ERROR || !identity(1,video.y) || !identity(2,video.uv))
 			return lost();
-		if (!compositor.draw(desk,scene,output,angle,&view)) {
+		if (!compositor.draw(desk,scene,output,angle,&view,windowCopy)) {
 			// Geometry or a stale desktop ticket did not consume anything.
 			if (desk.state()!=State::Ready) return lost();
 			return false;
@@ -131,10 +132,37 @@ public:
 		return true;
 	}
 
+	Box picture() const { return crop; }
+
+	// The separate application window owns a complete CPU copy. Never
+	// count it as an EGL swap, a physical receipt or a zero-copy frame.
+	bool copyWindow(n150_ipc::Tag frame,void* pixels,size_t length,VideoSwap& ticket)
+	{
+		constexpr size_t bytes=windowWidth*windowHeight*4;
+		if (!windowCopy || phase!=VideoState::Drawn || !consumer() || !order.owns(frame)
+			|| !pixels || length!=bytes || stats.bitmapBytes>UINT64_MAX-bytes
+			|| stats.windowCopies==UINT64_MAX) return false;
+		glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
+		glPixelStorei(GL_PACK_ALIGNMENT,4);
+		glPixelStorei(GL_PACK_ROW_LENGTH,0);
+		glPixelStorei(GL_PACK_SKIP_ROWS,0);
+		glPixelStorei(GL_PACK_SKIP_PIXELS,0);
+		if (glGetError()!=GL_NO_ERROR) return lost();
+		glReadPixels(0,0,windowWidth,windowHeight,GL_BGRA,GL_UNSIGNED_BYTE,pixels);
+		consumed=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+		glFlush();
+		if (!consumed || glGetError()!=GL_NO_ERROR) return lost();
+		stats.bitmapBytes+=bytes;
+		pending.serial=++stats.windowCopies;
+		ticket=pending;
+		phase=VideoState::Draining;
+		return true;
+	}
+
 	// A successful EGL swap is submission only. It cannot certify scanout.
 	bool swap(n150_ipc::Tag frame,VideoSwap& ticket)
 	{
-		if (phase!=VideoState::Drawn || !consumer() || !order.owns(frame)) return false;
+		if (windowCopy || phase!=VideoState::Drawn || !consumer() || !order.owns(frame)) return false;
 		if (!send()) return lost();
 		consumed=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
 		glFlush();
@@ -180,7 +208,7 @@ public:
 
 	bool restore(Exchange& desk,Ticket scene,uint64_t output,int angle)
 	{
-		if (phase!=VideoState::Idle || !consumer() || output!=binding) return false;
+		if (windowCopy || phase!=VideoState::Idle || !consumer() || output!=binding) return false;
 		if (!compositor.draw(desk,scene,output,angle,nullptr)) {
 			if (desk.state()==State::Lost) return lost();
 			return false;
@@ -249,6 +277,7 @@ private:
 	DesktopVideo compositor;
 	n150_ipc::Order order;
 	uint64_t binding=0;
+	bool windowCopy=false;
 	VideoTraffic stats{};
 	VideoSwap pending{};
 	Planes video{};

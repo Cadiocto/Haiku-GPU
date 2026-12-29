@@ -8,6 +8,23 @@ import subprocess
 import sys
 
 
+WORKER = (
+    "integration/NativeDirectWorker.cpp",
+    "app_server/N150DirectWorker.h", "app_server/N150DirectDisplay.h",
+    "app_server/N150DirectSlot.h", "app_server/N150DirectProtocol.h",
+    "app_server/N150VideoImport.h", "app_server/N150VideoSession.h",
+    "app_server/N150VaTransfer.h", "app_server/N150WindowWorker.h",
+    "research/tl17-window/present/AvPlaneUpload.h",
+    "research/tl17-window/present/DesktopVideo.h",
+    "rcs/IrisClientApi.h", "rcs/RcsGlExchange.h",
+    "media/Run002StreamWorker.h", "media/Run002StreamWire.h",
+    "media/Run002VaDecoder.h", "media/Run002VaProfile.h", "media/Run002VaPlayback.h",
+    "media/Run002PlaneProtocol.h", "media/Run002VideoConvert.h", "media/Run002YuvDisplay.h",
+    "media/Run002CpuFrame.h", "media/Run002CopySurface.h", "media/Run002SurfaceQueue.h",
+    "media/Run002PresentWindow.h", "media/gmmlib/LinearSurface.h", "render/RenderMediaAbi.h",
+)
+
+
 def stage(os):
     source = Path(__file__).resolve().parents[2] / "app_server"
     plugin = os / "src/add-ons/media/plugins/ffmpeg"
@@ -23,6 +40,7 @@ def stage(os):
         plugin / "Run002StreamWire.h": "cb745c56bffa453e5c893bd82b2242d94f206795a255384d84c1514d5aa76396",
         player / "VideoProducer.cpp": "ec9c8d9b01b5e3c8c36389d434826c1fc0612b255b97795c015f059b8655bf88",
     }
+    worker = os / "src/apps/n150-va-direct"
     added = (plugin / "N150DirectProtocol.h", plugin / "N150DirectSlot.h",
              player / "N150DirectSlot.h")
     for path, digest in pinned.items():
@@ -31,14 +49,23 @@ def stage(os):
     for path in added:
         if path.exists() or path.is_symlink() or not (source / path.name).is_file():
             raise SystemExit(f"cannot stage {path}")
+    if worker.exists() or worker.is_symlink() or worker.parent.is_symlink():
+        raise SystemExit(f"cannot stage {worker}")
+    for name in WORKER:
+        if not (source.parent / name).is_file():
+            raise SystemExit(f"missing worker source {name}")
     apply = ["git", "-C", str(os), "apply", "--unidiff-zero", "--whitespace=error-all", str(source / "direct-video.patch")]
     subprocess.run(apply + ["--check"], check=True)
     subprocess.run(apply, check=True)
     for path in added:
         shutil.copyfile(source / path.name, path)
-    for path in (*pinned, *added):
+    for name in WORKER:
+        path = worker / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source.parent / name, path)
+    for path in (*pinned, *added, *(worker / name for name in WORKER)):
         print(hashlib.sha256(path.read_bytes()).hexdigest(), path.relative_to(os))
-    print("TL18_DIRECT=opt_in default=unchanged native_worker=not_installed")
+    print("TL18_DIRECT=opt_in default=unchanged native_worker=staged_only")
 
 
 if __name__ == "__main__":

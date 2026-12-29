@@ -13,6 +13,7 @@ struct TransportDriver {
 	renku_va_transport state{};
 	bool ten,pending=false,context=false;
 	unsigned epoch=11,sequence=0,lastRead=0;
+	unsigned codedWidth=w,codedHeight=h;
 	unsigned allocated=0,freed=0,issued=0,reads=0,waits=0,reuse=0,sliceBytes=0;
 	uint32_t profile;
 	void (*inspect)(const renku_vld_request&)=nullptr;
@@ -71,7 +72,7 @@ struct TransportDriver {
 				out.max_width=out.max_height=4096;
 				break;
 			case RENKU_VLD_BIND: {
-				assert(!context && in.width==w && in.height==h && in.count && in.count<=64
+				assert(!context && in.width==codedWidth && in.height==codedHeight && in.count && in.count<=64
 					&& in.bytes==in.count*4 && in.profile==profile);
 				const auto* ids=reinterpret_cast<unsigned*>(in.address);
 				for (unsigned i=0;i<in.count;++i) targets[i]={ids[i],0,0};
@@ -117,9 +118,10 @@ struct TransportDriver {
 				assert(context && !pending && s.tag==in.sequence && s.visible==s.tag && s.read!=s.tag);
 				lastRead=s.read=s.tag;
 				auto* pixels=reinterpret_cast<uint8_t*>(in.address);
-				assert(in.bytes==w*h*3/2*(ten ? 2 : 1));
-				for (unsigned i=0;i<w*h*3/2;++i) {
-					uint8_t v=i>=w*h ? 128 : ((i%w+3*(i/w)+s.tag)%17<8 ? 235 : 16);
+				const unsigned luma=codedWidth*codedHeight;
+				assert(in.bytes==luma*3/2*(ten ? 2 : 1));
+				for (unsigned i=0;i<luma*3/2;++i) {
+					uint8_t v=i>=luma ? 128 : ((i%codedWidth+3*(i/codedWidth)+s.tag)%17<8 ? 235 : 16);
 					if (ten) { pixels[2*i]=0; pixels[2*i+1]=v; }
 					else pixels[i]=v;
 				}

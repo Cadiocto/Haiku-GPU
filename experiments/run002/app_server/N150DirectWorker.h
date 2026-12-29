@@ -172,14 +172,14 @@ int run(int argc,char** argv,n150_gl::VideoSession& session,n150_gl::Exchange& d
 
 // Select the transfer path at startup, never during an in-flight offer.
 // This worker accounts for both the VA read and the GL upload.
-template<class Owner>
+template<bool Window=false,class Owner>
 int runTransfer(int argc,char** argv,n150_gl::VideoSession& session,
 	n150_gl::Exchange& desktop,Owner& owner)
 {
 	if (argc!=2 || !argv || !argv[1] || strcmp(argv[1],"--direct")
 		|| !session.onProducer() || session.state()!=n150_gl::VideoState::Idle) return 1;
 	n150_gl::VaTransfer view(session);
-	DirectDisplay<Owner> display(session,desktop,owner);
+	DirectDisplay<Owner,Window> display(session,desktop,owner);
 	Receiver<decltype(view),decltype(display)> server(view,display);
 	return server.serve(STDIN_FILENO) ? 0:1;
 }

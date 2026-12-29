@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Оконный клиент Direct и сборка с закрытым комплектом FFmpeg
+
+tests/run002-tl18-desktop/check-direct.sh на FFmpeg 6.1.5 и 7 с N150_TEST_VA_TRANSFER=1, check-direct-native.sh, check-window-headers.sh. Включены 7 профилей, откат, пауза, seek, открытие повторно и смена размера от 128×80 до 1920×1080 при кодировании высоты 1088.
+
+[№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1 всё ещё на 09d01f80. Изменения предназначены для следующего объединённого запуска. База [c5b67df9](https://github.com/Cadiocto/Haiku-GPU/commit/c5b67df95488205b1453c1cb5548c9edfdf6351b).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Отдельный дисплей VA для H.264 I/P
 
 ASAN_OPTIONS=detect_leaks=0 RUN002_AVC_ASAN=1 N150_INTEL_MFX=$KIT/reference/mfx bash experiments/run002/media/test-avc-idr.sh <va22> <ff6>, повтор с --host-ffmpeg7 <ff-sdk>. Затем media/libva/test-va-loader.sh <va22> и tests/run002-va-query/check.sh <ff-sdk> <libva22>. Все четыре вызова прошли.

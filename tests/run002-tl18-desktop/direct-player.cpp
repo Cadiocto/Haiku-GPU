@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <thread>
+#include <chrono>
 #include <new>
 #include <va/va.h>
 
@@ -17,9 +18,26 @@ extern "C" void check_v1();
 extern "C" void checkSoftware(const char*,const char*);
 
 enum { B_OK, B_TIMED_OUT, B_LAST_BUFFER_ERROR, B_ERROR };
-static int64_t system_time() { return 2000000; }
+static int64_t system_time()
+{
+	if (!getenv("N150_WINDOW")) return 2000000;
+	using namespace std::chrono;
+	return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
+}
 struct Clock {
-	int64_t RealTimeFor(int64_t when,int zero) { assert(!zero); return when; }
+	int64_t RealTimeFor(int64_t when,int zero) { assert(!zero); return origin+when; }
+	int64_t origin=0,maxLate=0;
+	unsigned paced=0,late=0;
+	// Simulated 48 kHz audio master with exactly 1600 samples/picture.
+	static int64_t stamp(unsigned i) { return int64_t(i)*1600*1000000/48000; }
+	void seek(unsigned i) { if (getenv("N150_WINDOW")) origin=system_time()+20000-stamp(i); }
+	void sample(int64_t due) {
+		const int64_t delta=system_time()-due;
+		assert(delta>=0);
+		++paced;
+		if (delta>stamp(1)) ++late;
+		if (maxLate<delta) maxLate=delta;
+	}
 };
 struct Buffer {
 	unsigned char storage[128*80*4]{};
@@ -93,10 +111,12 @@ static void produce(Clock* clock,Buffer* buffer,ProxyVideoSupplier* fSupplier,un
 	struct { int source,destination; } fOutput{};
 	bool forceSendingBuffer=false;
 	struct Header { int64_t start_time; size_t size_used; };
-	Header header{system_time()+500,sizeof(buffer->storage)};
+	Header header{clock->origin ? Clock::stamp(playlistFrame):system_time()+500,sizeof(buffer->storage)};
+	const auto due=clock->RealTimeFor(header.start_time,0);
 	Header* h=&header;
 #include "producer.inc"
 	assert(claimed && wasCached && err==B_OK);
+	if (clock->origin) clock->sample(due);
 }
 static void setup(int profile,bool ten,int count)
 {
@@ -115,7 +135,7 @@ int main(int argc,char** argv)
 		!strcmp(argv[2],"hevc") ? (ten ? VAProfileHEVCMain10 : VAProfileHEVCMain) :
 		!strcmp(argv[2],"vp9") ? (ten ? VAProfileVP9Profile2 : VAProfileVP9Profile0) :
 		VAProfileAV1Profile0;
-	assert(!setenv("RENKU_N150_PRIVATE_VA","direct",1));
+	assert(!setenv("RENKU_N150_PRIVATE_VA",getenv("N150_WINDOW")?"auto-direct":"direct",1));
 	setup(profile,ten,0);
 	if (getenv("UNEXPORTED")) {
 		assert(!open_stream(argv[1],argv[2]));
@@ -138,7 +158,7 @@ int main(int argc,char** argv)
 		t.join();
 	}
 	{
-		n150_direct::Scope s(buffer.Data(),&clock,system_time()+100001,[](void*){ return system_time(); });
+		n150_direct::Scope s(buffer.Data(),&clock,system_time()+200000,[](void*){ return system_time(); });
 		n150_direct::TrackRead read(buffer.Data(),buffer.Data());
 		assert(frame(buffer.Data())==-2 && s.claimed());
 	}
@@ -146,21 +166,37 @@ int main(int argc,char** argv)
 	// Seek while negotiation holds an unpublished VA surface.
 	for (int pass=0;pass<2;++pass) {
 		negotiate(true);
+		clock.seek(0);
 		ProxyVideoSupplier supplier;
 		if (pass) supplier.supplier.fFormat.u.raw_video.display.bytes_per_row+=32;
-		for (unsigned i=0;i<16;++i) produce(&clock,&buffer,&supplier,i);
+		for (unsigned i=0;i<16;++i) {
+			if (getenv("N150_WINDOW") && i==7) {
+				const auto before=supplier.supplier.CurrentFrame();
+				const auto pause=system_time();
+				std::this_thread::sleep_for(std::chrono::milliseconds(80));
+				clock.origin+=system_time()-pause;
+				assert(supplier.supplier.CurrentFrame()==before);
+			}
+			produce(&clock,&buffer,&supplier,i);
+		}
 		assert((supplier.supplier.fFitBuffer!=nullptr)==bool(pass));
 		assert(frame(buffer.Data())==-1);
 	}
 	setup(profile,ten,12);
 	negotiate(true);
+	clock.seek(4);
 	ProxyVideoSupplier rolled;
 	for (unsigned i=4;i<16;++i) produce(&clock,&buffer,&rolled,i);
 	assert(frame(buffer.Data())==-1 && rolled.supplier.CurrentFrame()==16);
 	assert(buffer.recycled==44);
 	for (auto b:buffer.storage) assert(b==0xa5);
 	close_stream();
-	if (profile==VAProfileH264High) check_v1();
+	if (clock.origin) {
+		assert(clock.paced==44);
+		printf("WINDOW_CLOCK simulated_audio_hz=48000 paused=2 seeks=3 paced=%u early=0 over_one_frame=%u max_late_us=%lld\n",
+			clock.paced,clock.late,(long long)clock.maxLate);
+	}
+	if (profile==VAProfileH264High && !getenv("N150_WINDOW")) check_v1();
 	if (getenv("N150_FRACTIONAL")) puts("PASS 3003/90000 presentation after reorder + seek");
 	printf("DIRECT codec=%s bits=%s seek=3 canceled=1 preroll=4 frames=44 RGB_send=0 VCS=NOT_RUN\n",argv[2],argv[3]);
 }

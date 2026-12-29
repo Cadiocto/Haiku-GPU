@@ -21,6 +21,34 @@ def exports(path):
     return table
 
 
+def verify_worker(folder):
+    worker = folder / "n150-va-direct"
+    elf = listing("readelf", "-Whd", worker)
+    required = {"libroot.so", "libbe.so", "libavcodec.so.60", "libavutil.so.58", "libva.so.2"}
+    needed = set(re.findall(r"\(NEEDED\).*?\[(.*?)\]", elf))
+    require("ELF64" in elf and "X86-64" in elf and required <= needed,
+            ("private worker dependencies", sorted(needed)))
+    require(not re.search(r"\((?:RUNPATH|RPATH)\)|NEEDED.*\[lib(?:c\.|EGL|GL|avformat|swscale)", elf),
+            "unexpected window worker dependency")
+    definitions = listing("nm", "-C", "--defined-only", worker)
+    imports = listing("nm", "-C", "--undefined-only", worker)
+    require(re.search(r"\bT main$", definitions, re.M), "missing worker executable")
+    for symbol in ("BWindow::BWindow(", "BView::DrawBitmap(", "BBitmap::BBitmap(",
+                   "avcodec_send_packet", "avcodec_receive_frame", "av_hwdevice_ctx_create",
+                   "vaGetImage", "vaCreateImage", "vaDestroyImage", "vaMapBuffer",
+                   "vaUnmapBuffer", "vaSyncSurface2", "dladdr", "dlopen", "dlsym"):
+        require(" U " + symbol in imports, ("worker import", symbol))
+    require(not re.search(r"\bU (?:gl[A-Z]|egl[A-Z]|__wrap_|__vaDriverInit)", imports),
+            "copied test dispatch or global GL binding")
+    body = worker.read_bytes()
+    for token in ("--direct", "libEGL_n150.so.1", "eglRenkuIrisCurrentDeviceV1",
+                  "glReadPixels", "glTexSubImage2D", "/dev/misc/n150_render"):
+        require(token.encode()+b"\0" in body, ("private worker stage", token))
+    (folder / "direct-worker.dynamic").write_text(elf)
+    (folder / "direct-worker.symbols").write_text(definitions + imports)
+    print("DIRECT_WINDOW_WORKER_LINK=PASS VA_TRANSFER=COMPILED WINDOW_COPY=COMPILED")
+
+
 def verify(folder, baseline):
     require(folder.resolve() != baseline.resolve(), "use separate target and baseline directories")
     player = folder / "MediaPlayer"
@@ -42,7 +70,7 @@ def verify(folder, baseline):
         require(re.search(r"\b" + symbol + r"\b", imports), ("plugin import", symbol))
     require(claim not in imports + definitions, "plugin must look up the player export at runtime")
     payload = plugin.read_bytes()
-    for token in (claim, "RENKU_N150_PRIVATE_VA", "direct"):
+    for token in (claim, "RENKU_N150_PRIVATE_VA", "direct", "auto-direct"):
         require(token.encode() + b"\0" in payload, ("plugin lookup", token))
     for path in (player, plugin):
         other = baseline / path.name
@@ -54,6 +82,7 @@ def verify(folder, baseline):
                 ("changed dependencies", path.name))
         require(not re.search(r"\((?:RUNPATH|RPATH)\)|NEEDED.*\[lib(?:va|GL|EGL)", current),
                 ("unexpected private dependency", path.name))
+    verify_worker(folder)
     print("DIRECT_PLAYER_LINK=PASS CLAIM_EXPORT=PASS PLUGIN_LOOKUP=STATIC")
     print("BASELINE=UNCHANGED EXECUTED=0 WORKER=NOT_INSTALLED GPU=NOT_RUN")
 

@@ -97,6 +97,12 @@ trap exit_log EXIT
 bash /worker/build-objects.sh /ff /src "${prefix}gcc" /tmp/lib --link
 cd /tmp/lib/build
 cp config.h config_components.h /result/
+# Hand off headers from this exact private FFmpeg build for the isolated
+# window worker. No system SDK, plugin or Live path uses this archive.
+make -s INCDIR=/tmp/direct-sdk install-libavcodec-headers install-libavutil-headers
+test -s /tmp/direct-sdk/libavutil/avconfig.h
+tar -czf /result/direct-ffmpeg-headers.tar.gz -C /tmp/direct-sdk libavcodec libavutil
+(cd /result && sha256sum direct-ffmpeg-headers.tar.gz >DIRECT-HEADERS.sha256)
 for v in avutil avcodec; do
 	cp -L "lib$v/lib$v.so" "/result/lib$v.so"
 done

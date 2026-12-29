@@ -1,0 +1,42 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Syntax/API and import checks only, using the pinned RenkuOS headers on
+# Linux. The Haiku linker and executable check belong to build-direct.sh.
+set -euo pipefail
+export LC_ALL=C
+here=$(cd "$(dirname "$0")" && pwd)
+headers=$(realpath -e "${1:?RenkuOS pin}/headers")
+app=$(realpath -e "${2:?staged OS}/src/apps/n150-va-direct")
+sdk=$(realpath -e "${3:?FFmpeg headers}")
+va=$(realpath -e "${4:?libva headers}")
+gl=$(realpath -e "${5:?Mesa include directory}")
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+h="$tmp/include"
+while read -r digest file; do
+    test "$(git hash-object "$headers/$file")" = "$digest" || { echo "header drift $file" >&2; exit 1; }
+    mkdir -p "$h/$(dirname "$file")"
+    cp "$headers/$file" "$h/$file"
+done < "$here/../run002-bview/renku-headers.git"
+cat > "$tmp/types.h" <<'CPP'
+#include <stdint.h>
+#include <stddef.h>
+#include <sys/types.h>
+#include <config/types.h>
+typedef __haiku_addr_t addr_t;
+CPP
+flags=(-Wall -Wextra -Werror -Wno-multichar -fPIC -O2 -std=gnu++17
+    -fno-exceptions -fno-rtti -D__HAIKU__ -include "$tmp/types.h"
+    -isystem "$h" -isystem "$h/posix" -I"$app/app_server" -I"$app/rcs" -I"$app/media"
+    -isystem "$sdk" -isystem "$va" -isystem "$gl")
+for dir in "$h/os" "$h/os/"{app,kernel,support,interface,storage,add-ons/graphics}; do
+    flags+=(-isystem "$dir")
+done
+"${CXX:-g++}" "${flags[@]}" -c "$app/integration/NativeDirectWorker.cpp" -o "$tmp/worker.o"
+nm -uC "$tmp/worker.o" > "$tmp/imports"
+for symbol in 'BView::DrawBitmap(' 'BWindow::BWindow(' 'BBitmap::BBitmap(' 'BApplication::BApplication(' \
+    avcodec_receive_frame av_hwdevice_ctx_create vaGetImage vaMapBuffer vaUnmapBuffer vaDestroyImage; do
+    grep -Fq " U $symbol" "$tmp/imports" || { echo "missing worker import $symbol" >&2; exit 1; }
+done
+if grep -Eq ' U (gl[A-Z]|egl[A-Z]|__wrap_|__vaDriverInit)' "$tmp/imports"; then exit 1; fi
+echo 'HOST_WINDOW_WORKER_HEADERS=PASS PRIVATE_VA_TRANSFER=COMPILED TARGET_LINK=NOT_RUN'

@@ -9,6 +9,7 @@ pin=1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
 image=ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767
 player=src/apps/mediaplayer
 plugin=src/add-ons/media/plugins/ffmpeg
+worker=src/apps/n150-va-direct
 if (( $# != 3 )); then
 	echo "usage: $0 STAGED_OS BASELINE_MEDIA NEW_OUTPUT" >&2
 	echo "       $0 --stage-only STAGED_OS NEW_OUTPUT" >&2
@@ -39,7 +40,7 @@ if (( !stage_only )); then
 	test -d "$os/generated.x86_64/objects/haiku/x86_64/release"
 	test -f "$os/data/system/data/licenses/Be Sample Code License"
 	test -f "$os/License.md"
-	for tool in docker python3 readelf nm objdump; do command -v "$tool" >/dev/null; done
+	for tool in docker python3 readelf nm objdump curl; do command -v "$tool" >/dev/null; done
 fi
 mkdir -p "$out"
 scratch=$(mktemp -d)
@@ -53,7 +54,7 @@ cleanup() {
 }
 trap cleanup EXIT
 check_baseline() {
-	(cd "$base" && sha256sum --quiet -c PLAYER.sha256 DECODER.sha256 MEDIA.sha256)
+	(cd "$base" && sha256sum --quiet -c PLAYER.sha256 DECODER.sha256 MEDIA.sha256 DIRECT-HEADERS.sha256)
 	(cd "$os" && sha256sum --quiet -c "$base/PLAYER-SOURCES.sha256" "$base/DECODER-SOURCES.sha256")
 }
 if (( !stage_only )); then
@@ -61,14 +62,14 @@ if (( !stage_only )); then
 	{
 		printf 'CANDIDATE=%s\n' "$(git -C "$repo" rev-parse HEAD)"
 		printf 'RENKUOS_SOURCE=%s\nCOMPILER=%s\n' "$pin" "$image"
-		printf 'TARGETS=MediaPlayer ffmpeg\nIMAGE=EXCLUDED\nTARGET_PROGRAMS_EXECUTED=0\n'
+		printf 'TARGETS=MediaPlayer ffmpeg n150-va-direct\nIMAGE=EXCLUDED\nTARGET_PROGRAMS_EXECUTED=0\n'
 		printf 'VCS=UNTESTED\nGPU_IMPORT=UNTESTED\nWORKER=NOT_INSTALLED\n'
 	} >"$out/inputs.txt"
-	(cd "$base" && sha256sum PLAYER.sha256 DECODER.sha256 MEDIA.sha256) >"$out/baseline.sha256"
+	(cd "$base" && sha256sum PLAYER.sha256 DECODER.sha256 MEDIA.sha256 DIRECT-HEADERS.sha256) >"$out/baseline.sha256"
 fi
 
-# Never patch through a symlink into os-full. The only modified sources
-# are two private copies, overlaid read-only on the original checkout.
+# Patch only copies. Overlay those trees and mount the separate worker
+# read-only, with no writes to the original checkout or media artifacts.
 for tree in "$player" "$plugin"; do
 	test -d "$os/$tree" && test ! -L "$os/$tree" || exit 1
 	test -z "$(find "$os/$tree" -type l -print -quit)"
@@ -76,7 +77,9 @@ for tree in "$player" "$plugin"; do
 	cp -R "$os/$tree" "$stage/$tree"
 done
 inventory() {
-	(cd "$1" && find "$player" "$plugin" -type f -print0 | sort -z | xargs -0 sha256sum)
+	local trees=("$player" "$plugin")
+	if [[ $1 == "$stage" ]]; then trees+=("$worker"); fi
+	(cd "$1" && find "${trees[@]}" -type f -print0 | sort -z | xargs -0 sha256sum)
 }
 inventory "$os" >"$out/original-sources.sha256"
 python3 -B "$here/../boot/media/stage-direct-video.py" "$stage" | tee "$out/staging.log"
@@ -90,7 +93,18 @@ if ((stage_only)); then
 	echo 'DIRECT_STAGING=PASS NATIVE_COMPILE=NOT_RUN' | tee "$out/stage-only.txt"
 	exit 0
 fi
-tar -czf "$out/direct-source.tar.gz" -C "$stage" "$player" "$plugin" \
+# Same Khronos blobs and Mesa revision as build-iris-client.sh.
+mesa=236dab66a36e8976c4774f49ebf828bec17f6df1
+while read -r hash file; do
+	case "$file" in include/GL/*|include/EGL/*|include/KHR/*) ;; *) continue;; esac
+	mkdir -p "$scratch/mesa/$(dirname "$file")"
+	curl -fsSL --retry 4 --max-time 60 \
+		"https://raw.githubusercontent.com/airos-works/mesa/$mesa/$file" -o "$scratch/mesa/$file"
+	test "$(git hash-object "$scratch/mesa/$file")" = "$hash"
+	printf '%s %s\n' "$hash" "$file" >>"$out/inputs.txt"
+done < "$here/../rcs/mesa.git"
+tar -czf "$out/direct-source.tar.gz" -C "$stage" "$player" "$plugin" "$worker" \
+	-C "$scratch/mesa" include \
 	-C "$os" License.md data/system/data/licenses
 
 # Jam uses /src-relative paths recorded by build-native.sh. Copy its
@@ -100,6 +114,7 @@ docker run --rm -i --network=none -e HOME=/tmp -e TERM=dumb -e GIT_OPTIONAL_LOCK
 	-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
 	-v "$os:/src:ro" -v "$stage/$player:/src/$player:ro" -v "$stage/$plugin:/src/$plugin:ro" \
 	-v "$os/generated.x86_64:/baseline:ro" -v "$out:/result" \
+	-v "$stage/$worker:/worker:ro" -v "$base:/media:ro" -v "$scratch/mesa/include:/khronos:ro" \
 	--mount type=volume,destination=/src/generated.x86_64,volume-nocopy \
 	-w /src/generated.x86_64 "$image" bash -euo pipefail -s <<'BUILD' 2>&1 | tee "$out/direct-container.log"
 cp -a --reflink=auto /baseline/. .
@@ -118,6 +133,25 @@ done
 jam -j4 MediaPlayer ffmpeg
 cp "$player/MediaPlayer" /result/MediaPlayer
 cp "$plugin/ffmpeg" /result/ffmpeg-plugin
+
+# The separate process uses only the private FFmpeg and VA interfaces.
+# Its BWindow owns the application copy. GL dispatch is loaded from the
+# private EGL library, without importing system libGL or BGLView.
+mkdir /tmp/{direct-sdk,ffmpeg}
+package extract -C /tmp/direct-sdk "$PWD/objects/haiku/x86_64/packaging/packages/haiku_devel.hpkg"
+tar -xzf /media/direct-ffmpeg-headers.tar.gz -C /tmp/ffmpeg
+dev=/tmp/direct-sdk/develop
+cxx=/tools/cross-tools-x86_64/bin/x86_64-unknown-haiku-g++
+headers=()
+for dir in "$dev/headers" "$dev/headers/"{glibc,posix,os,os/app,os/kernel,os/interface,os/storage,os/support,os/add-ons/graphics}; do
+	headers+=(-idirafter "$dir")
+done
+"$cxx" -std=c++17 -fPIC -fno-exceptions -fno-rtti -O2 -Wall -Wextra -Wno-multichar \
+	-B"$dev/lib/" "${headers[@]}" -isystem /tmp/ffmpeg -isystem /src/src/libs/n150_va -isystem /khronos \
+	-I/worker/rcs -I/worker/media -I/worker/app_server /worker/integration/NativeDirectWorker.cpp \
+	-L"$release/system/libroot" -L"$release/kits" -Wl,-rpath-link,"$release/system/libroot" \
+	-Wl,-rpath-link,/media -Wl,--no-undefined /media/libavcodec.so /media/libavutil.so /media/libva.so.2 -lbe \
+	-o /result/n150-va-direct
 BUILD
 verify_sources
 check_baseline

@@ -12,6 +12,9 @@ cd "$tmp"
 bash "$check/build-direct.sh" --stage-only "$os" "$tmp/ok"
 grep -Fxq 'DIRECT_STAGING=PASS NATIVE_COMPILE=NOT_RUN' ok/stage-only.txt
 test ! -e ok/DIRECT.sha256
+for unit in N150VaTransfer.h N150DirectWorker.h N150WindowWorker.h NativeDirectWorker.cpp; do
+    grep -Eq " src/apps/n150-va-direct/.+/$unit$" ok/DIRECT-SOURCES.sha256
+done
 (cd "$os" && sha256sum --quiet -c "$tmp/ok/original-sources.sha256")
 for tree in src/apps/mediaplayer src/add-ons/media/plugins/ffmpeg; do
 	mkdir -p "copy/$(dirname "$tree")"

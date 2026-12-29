@@ -104,14 +104,17 @@ extern "C" void checkSoftware(const char* path,const char* reference)
 	assert(!n150_stream::candidate(AV_CODEC_ID_HEVC,AV_PROFILE_HEVC_MAIN,AV_PIX_FMT_YUV420P10LE));
 	assert(!n150_stream::candidate(AV_CODEC_ID_VP9,AV_PROFILE_VP9_2,AV_PIX_FMT_YUV420P));
 	assert(!n150_stream::candidate(AV_CODEC_ID_AV1,AV_PROFILE_AV1_MAIN,AV_PIX_FMT_YUV444P));
-	for (const char* mode:{"1","direct"}) {
+	const bool fallback=getenv("N150_TEST_FALLBACK");
+	const auto pixel=fallback ? AV_PIX_FMT_YUV420P:AV_PIX_FMT_YUV420P10LE;
+	for (const char* mode:{"1","direct","auto-direct"}) {
+		if (fallback && strcmp(mode,"auto-direct")) continue;
 		assert(!setenv("RENKU_N150_PRIVATE_VA",mode,1));
 		AVCodecDecoder d;
 		assert(!avformat_open_input(&d.input,path,nullptr,nullptr));
 		assert(!avformat_find_stream_info(d.input,nullptr) && d.input->nb_streams==1);
 		auto* codecParams=d.input->streams[0]->codecpar;
 		assert(codecParams->codec_id==AV_CODEC_ID_H264
-			&& codecParams->profile==AV_PROFILE_H264_HIGH_10);
+			&& codecParams->profile==(fallback ? AV_PROFILE_H264_HIGH:AV_PROFILE_H264_HIGH_10));
 		auto* format=&d.fInputFormat;
 		memcpy(format->user_data,"avc1",5);
 #include "colors.inc"
@@ -126,27 +129,27 @@ extern "C" void checkSoftware(const char* path,const char* reference)
 		d.fCodecContext->profile=AV_PROFILE_UNKNOWN;
 		d.fCodecContext->pix_fmt=AV_PIX_FMT_NONE;
 		assert(n150_stream::candidate(*d.fCodecContext,false,format->user_data));
-		assert(!n150_stream::candidate(*d.fCodecContext,true,format->user_data));
+		assert(n150_stream::candidate(*d.fCodecContext,true,format->user_data)==fallback);
 		assert(d._OpenVideoCodec()==B_OK && avcodec_is_open(d.fCodecContext));
 		assert(!d.fRun002Stream.selected() && d._ResetTempPacket());
 		auto* cpu=fopen(reference,"rb");
 		assert(cpu);
-		constexpr unsigned bytes=128*80*3;
+		const unsigned bytes=128*80*3/(fallback?2:1);
 		std::vector<uint8_t> expected(bytes),decoded(bytes);
 		int64_t last=-1;
 		for (unsigned i=0;i<16;++i) {
 			assert(d._DecodeNextVideoFrame()==B_OK);
 			const auto& frame=*d.fRawDecodedPicture;
-			assert(!frame.hw_frames_ctx && frame.format==AV_PIX_FMT_YUV420P10LE
+			assert(!frame.hw_frames_ctx && frame.format==pixel
 				&& frame.width==128 && frame.height==80 && frame.best_effort_timestamp>last);
 			last=frame.best_effort_timestamp;
 			assert(av_image_copy_to_buffer(decoded.data(),bytes,frame.data,frame.linesize,
-				AV_PIX_FMT_YUV420P10LE,128,80,1)==int(bytes));
+				pixel,128,80,1)==int(bytes));
 			assert(fread(expected.data(),1,bytes,cpu)==bytes && expected==decoded);
 		}
 		assert(d._DecodeNextVideoFrame()==B_LAST_BUFFER_ERROR && fgetc(cpu)==EOF && !fclose(cpu));
 		assert(!d.fRun002Stream.frames() && !d.fRun002Stream.downloaded());
-		printf("PASS Media Kit mode=%s H264 High10 CPU frames=16 byte-exact VCS=NOT_RUN\n",mode);
+		printf("PASS Media Kit mode=%s H264 %s CPU frames=16 byte-exact VCS=NOT_RUN\n",mode,fallback?"High":"High10");
 	}
 }
 
@@ -154,6 +157,7 @@ static AVCodecDecoder decoder;
 extern "C" bool open_stream(const char* path,const char* name)
 {
 	checkReader();
+	if (getenv("N150_WINDOW")) assert(!setenv("RENKU_N150_PRIVATE_VA","auto-direct",1));
 	if (getenv("N150_FRACTIONAL")) softwareRecovery(path);
 	auto& d=decoder;
 	assert(!avformat_open_input(&d.input,path,nullptr,nullptr));

@@ -6,9 +6,11 @@
 #undef main
 #include "N150DirectDisplay.h"
 #include "N150DirectWorker.h"
+#include "N150WindowWorker.h"
 
 namespace n150_gl {
 #include "transfer.inc"
+#include "window.inc"
 struct Screen {
 	Context& c;
 	Pattern& pattern;
@@ -43,6 +45,7 @@ static int child(int argc,char** argv)
 	int profile,ten,count;
 	assert(input && fscanf(input,"%d%d%d",&profile,&ten,&count)==3 && !fclose(input));
 	TransportDriver driver(VAProfile(profile),ten);
+	if (!access("window",F_OK)) return runWindow(argc,argv,driver,count);
 	Context c;
 	Pattern pattern(driver,true);
 	const bool useRead=!access("transfer",F_OK);
@@ -90,6 +93,7 @@ int main(int argc,char** argv)
 		return 0;
 	}
 	assert(argc==2 && !strcmp(argv[1],"--direct"));
+	if (!access("refuse",F_OK)) return 77;
 	return n150_gl::child(argc,argv);
 }
 extern "C" const char* __asan_default_options() { return "detect_leaks=0"; }

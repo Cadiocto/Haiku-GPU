@@ -53,6 +53,9 @@ bash "$here/../boot/stage-live-media.sh" os > base.log
 python3 -B "$here/../boot/media/stage-direct-video.py" os
 if python3 -B "$here/../boot/media/stage-direct-video.py" os 2> repeat.log; then exit 1; fi
 grep -q 'unexpected staged blob' repeat.log
+if [[ ${N150_TEST_WINDOW:-0} != 0 && -n "$source_root" && -f "$source_root/headers/os/interface/View.h" ]]; then
+    bash "$tests/check-window-headers.sh" "$source_root" os "$sdk" "$va" "$host/khronos"
+fi
 src=os/src/add-ons/media/plugins/ffmpeg
 N150_DIRECT_FFMPEG6="$private" bash "$tests/../run002-stream/check-reply.sh" "$host" "$src"
 player=os/src/apps/mediaplayer/media_node_framework/video
@@ -150,7 +153,11 @@ ffmpeg -v error -xerror -nostdin -y -filter_threads 1 -f lavfi -i testsrc2=size=
 ffmpeg -v error -xerror -nostdin -y -threads 1 -i cpu-high10.mkv -pix_fmt yuv420p10le \
     -threads 1 -f rawvideo cpu-ref.yuv
 ./unexported --cpu cpu-high10.mkv cpu-ref.yuv 2>cpu.log
-[[ $(grep -c '^N150_MEDIAKIT source=cpu reason=unsupported-format codec=h264$' cpu.log) == 2 ]]
+[[ $(grep -c '^N150_MEDIAKIT source=cpu reason=unsupported-format codec=h264$' cpu.log) == 3 ]]
+if [[ ${N150_TEST_WINDOW:-0} != 0 ]]; then
+    source "$tests/check-window.inc"
+    if [[ $N150_TEST_WINDOW == only ]]; then exit 0; fi
+fi
 run_player() {
     ./player "$1" "$codec" "$bits"
     if [[ ${N150_TEST_VA_TRANSFER:-0} == 1 ]]; then

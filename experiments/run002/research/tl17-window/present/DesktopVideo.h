@@ -7,6 +7,8 @@
 #include "../../../media/Run002YuvDisplay.h"
 
 namespace n150_gl {
+// Fixed logical window output. The GPU handles the scale before readback.
+constexpr int windowWidth=960,windowHeight=600;
 struct Box { GLint x,y,w,h; };
 struct Planes {
     GLuint y,uv;
@@ -58,7 +60,8 @@ out vec4 color;
 void main() {
     ivec2 d=ivec2(gl_FragCoord.xy);
     // Convert physical coordinates to top-origin logical coordinates.
-    ivec2 p=angle==90?ivec2(1919-d.y,1199-d.x):ivec2(d.y,d.x);
+    // Readback mode maps GL row 0 directly to BBitmap row 0.
+    ivec2 p=angle==0?2*d+ivec2(1):(angle==90?ivec2(1919-d.y,1199-d.x):ivec2(d.y,d.x));
     for(int i=0;i<count;++i) {
         ivec2 q=p-visible[i].xy;
         if(any(lessThan(q,ivec2(0))) || any(greaterThanEqual(q,visible[i].zw))) continue;
@@ -114,15 +117,16 @@ void main() {
 
     // Video textures are owned and ordered on this context. For imported textures
     // the caller must insert the producer wait and retain them through consumption.
-    bool draw(Exchange& source,Ticket ticket,uint64_t generation,int angle,const VideoView* video)
+    bool draw(Exchange& source,Ticket ticket,uint64_t generation,int angle,const VideoView* video,
+        bool windowCopy=false)
     {
         if (!context || eglGetCurrentContext()!=context || eglGetCurrentSurface(EGL_DRAW)!=surface
-            || binding!=generation || (angle!=90 && angle!=270) || !ticket.serial
+            || binding!=generation || (windowCopy ? angle!=0:(angle!=90 && angle!=270)) || !ticket.serial
             || source.state()!=State::Ready || glGetError()!=GL_NO_ERROR) return false;
         EGLint w=0,h=0;
         const auto display=eglGetCurrentDisplay();
         if (!eglQuerySurface(display,surface,EGL_WIDTH,&w) || !eglQuerySurface(display,surface,EGL_HEIGHT,&h)
-            || w!=1200 || h!=1920) return false;
+            || w!=(windowCopy?windowWidth:1200) || h!=(windowCopy?windowHeight:1920)) return false;
         if (video && !valid(*video,generation)) return false;
         glUseProgram(program);
         glUniform1i(loc("angle"),angle);
@@ -155,7 +159,7 @@ void main() {
             glUniform4iv(loc("visible[0]"),video->count,clips);
         }
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
-        glViewport(0,0,1200,1920);
+        glViewport(0,0,w,h);
         glBindVertexArray(vao);
         for (GLenum cap : {GL_DEPTH_TEST,GL_STENCIL_TEST,GL_BLEND,GL_SCISSOR_TEST,
             GL_CULL_FACE,GL_DITHER,GL_FRAMEBUFFER_SRGB,GL_RASTERIZER_DISCARD,GL_COLOR_LOGIC_OP})

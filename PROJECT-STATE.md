@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Оконный клиент Direct и сборка с закрытым комплектом FFmpeg
+
+NativeDirectWorker.cpp получает кадр через VA transfer и выводит его через GL и два BBitmap. Окно 960×600 сохраняет системный поворот. build-media, build-direct и verify-direct проверяют совместимость заголовков и отдельного процесса. Выбор рабочего MediaPlayer по умолчанию не менялся.
+
+[№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1 всё ещё на 09d01f80. Изменения предназначены для следующего объединённого запуска. База [c5b67df9](https://github.com/Cadiocto/Haiku-GPU/commit/c5b67df95488205b1453c1cb5548c9edfdf6351b).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Отдельный дисплей VA для H.264 I/P
 
 RenderMediaAbi.h, libva/va_renku и renku_iHD передают ограниченный профиль без замены номера в тестовом клиенте. Перечисление полных профилей отделено от режима I/P. Native active_codecs=0, VCS на машине не проверен.
