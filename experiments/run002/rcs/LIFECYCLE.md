@@ -476,3 +476,25 @@ identical layouts, including the shader allocation hash. The parser still
 requires the original run 9 records. A digest of the shim's allocation is
 a regression reference only. It cannot replace an independent immutable
 program supplied by the target owner.
+
+## Cold control pair through the retained execlist
+
+NativeRcsIrisQueue consumes a bound, private control image. The display
+epoch selects the backing domain. A distinct increasing GGTT grant serial
+selects the window and is also the engine transaction ID. An owner must
+check all 18 mappings against the retained pages under its pin. The queue
+rechecks a private preimage before each store, including the final LOAD,
+without reopening public VM input lookups after binding. The ordinary draw
+continues to require its own image, window and lease checks.
+
+The queue uses the shared two-event CSB observer, submitted ring tail,
+idle/STOP and unbind path. Only an exact eviction allows the backing to
+synchronize and validate its output. Retain the queue, grants, reference
+and all storage on any contradiction after acquisition. A caller must
+keep polling with a finite owner deadline and may never replay a lost
+submission. A stale ticket cannot complete a later grant.
+
+The host regression uses RAM registers and a sentinel instead of shader
+code. It checks two generations and 55 faults. This layer by itself
+does not acquire the physical GGTT window, authorize a team, attest a
+program, or register a production RcsFileProvider.

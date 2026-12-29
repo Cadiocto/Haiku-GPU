@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Пара Iris через RcsExeclist и возврат после STOP
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh <drm> <drm>. Для общей очереди добавлена линковка RcsStage.cpp. Пройдены tests/run002-rcs-window/check.sh, tests/run002-rcs-owner/check.sh, N150_CHECK_DESKTOP=1 tests/run002-tl17/live-inputs.py. Компиляция с -Wframe-larger-than=4096, rc=0.
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1 прошёл CP37-D, этап 4 идёт на 09d01f80. Этот код не входит в №132. База [abb8d395](https://github.com/Cadiocto/Haiku-GPU/commit/abb8d3951dabc501e541ced73f824afe83424b43).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Пропуск неизменённых строк после двух повторов
 
 Три серии по три парных прохода tests/run002-desktop-load/check.sh с --repeat-regions. Проверки SSE2, скалярной обработки, изменений в середине, B_BUSY, прерываний и искажений. В объединённом дереве ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-desktop-load/check.sh <Source>, rc=0.

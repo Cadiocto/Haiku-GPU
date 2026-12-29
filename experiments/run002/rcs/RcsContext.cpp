@@ -541,10 +541,17 @@ bool RcsIrisContext::matches(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t
 
 bool RcsIrisContext::intact(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t) const
 {
+	return matches(vm,t) && vm.input(fBatch,fBytes) && preimage(vm,t);
+}
+
+// The bound version is private to the queue. Do not reopen input() or
+// writable() to other callers after the VM has accepted the ticket.
+bool RcsIrisContext::preimage(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t) const
+{
 	uint64_t before=0;
 	uint32_t seed=0;
 	PostSync ps{};
-	return matches(vm,t) && vm.intact() && vm.input(fBatch,fBytes)
+	return matches(vm,t) && vm.intact()
 		&& primaryWrites(*vm.image(),ps) && ps.fine==fFineAddress && ps.scratch==fScratch
 		&& ps.writes==fWrites && fResources.same(ps.refs) && ps.sequence==fFineSequence
 		&& controlWords(*vm.image(),ps.refs,seed,false) && seed==fSeed

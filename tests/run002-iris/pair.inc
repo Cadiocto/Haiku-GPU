@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Full private copy + cache handoff. The simulated producer changes RAM
 // only after bind. No engine submission and no executable shader here.
+#include "NativeRcsIrisQueue.h"
 namespace {
 constexpr unsigned nPages[]={128,1024,128};
 uint64_t* const banks[]={tables[0],data[0],result[0]};
@@ -12,12 +13,16 @@ constexpr AddressRestrictions exclusions{&denied,1,kVaLimit};
 VtdPredecessor old;
 VtdMapPlan plan;
 NativeRcsIrisBacking owner;
+}
+#include "queue.inc"
+namespace {
 const RcsIrisDomain domain{&old,epoch,{root-4096,1284*4096},{0xb00000,0x100000},
 	{exclusions,exclusions},&old,VtdAw::Four,
 	[](void*,uint64_t e){ return e==epoch && !attached; },
 	[](void*,uint64_t e){ return e==epoch && attached; },
 	[](void*,uint64_t e){ return e==epoch && !attached; },
 	[](void*,uint64_t e,const Ticket& t){
+		if (execution) return attached && irisQueue.retired(e,t);
 		return e==epoch && attached && t.cookie && evicted.cookie==t.cookie
 			&& evicted.generation==t.generation && evicted.sequence==t.sequence;
 	}};
@@ -87,27 +92,33 @@ static void checkBackingPair()
 			if (slot) assert(!owner.bindIris(epoch,t,image));
 			assert(owner.bindIris(epoch,t,image,slot?reference:RcsIrisProgram{}));
 			assert(!owner.cancel(epoch) && !owner.releasable() && !owner.releaseGeneration(epoch,t));
-			result[slot?5:1][0]=1;
-			auto* ssbo=reinterpret_cast<uint32_t*>(result[1]);
-			if (slot) ssbo[1535]^=0x9e3779b9;
-			assert(!owner.restore(epoch,t) && !file[545][0] && input[1535]==gen+1535);
-			evicted=t;
-			if (slot) {
-				const auto child=fork();
-				assert(child>=0);
-				if (!child) {
-					auto* program=page(snapshot->image()->objects,0xfffef000,65536);
-					program[16383]^=1;
-					assert(!owner.restore(epoch,t));
-					program[16383]^=1;
-					assert(!owner.restore(epoch,t) && !owner.releasable());
-					assert(!file[545][0] && input[1535]==gen+1535);
-					_exit(0);
+			if (execution) {
+				dispatchPair(t,2*(cycle-1)+slot+1,slot);
+				evicted=t;
+				assert(file[545][0]==1 && owner.releasable());
+			} else {
+				result[slot?5:1][0]=1;
+				auto* ssbo=reinterpret_cast<uint32_t*>(result[1]);
+				if (slot) ssbo[1535]^=0x9e3779b9;
+				assert(!owner.restore(epoch,t) && !file[545][0] && input[1535]==gen+1535);
+				evicted=t;
+				if (slot) {
+					const auto child=fork();
+					assert(child>=0);
+					if (!child) {
+						auto* program=page(snapshot->image()->objects,0xfffef000,65536);
+						program[16383]^=1;
+						assert(!owner.restore(epoch,t));
+						program[16383]^=1;
+						assert(!owner.restore(epoch,t) && !owner.releasable());
+						assert(!file[545][0] && input[1535]==gen+1535);
+						_exit(0);
+					}
+					int code=0;
+					assert(waitpid(child,&code,0)==child && WIFEXITED(code) && !WEXITSTATUS(code));
 				}
-				int code=0;
-				assert(waitpid(child,&code,0)==child && WIFEXITED(code) && !WEXITSTATUS(code));
+				assert(owner.restore(epoch,t) && file[545][0]==1 && owner.releasable());
 			}
-			assert(owner.restore(epoch,t) && file[545][0]==1 && owner.releasable());
 			assert(!owner.snapshot(epoch,job) && !owner.restore(epoch,t));
 			for (unsigned i=0;i<3072;++i)
 				assert(input[i]==((i+gen)^(slot && i==1535 ? 0x9e3779b9u:0u)));

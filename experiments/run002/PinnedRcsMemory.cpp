@@ -3,6 +3,9 @@
 #include "MapPinnedPages.h"
 #include "RcsExeclist.h"
 #include "BcsCsb.h"
+#ifdef N150_DESKTOP_IRIS
+#include "NativeRcsIrisQueue.h"
+#endif
 
 namespace n150_copy {
 bool PinnedRcsMemory::staged() const
@@ -482,8 +485,13 @@ bool RcsExeclist::idle(bool complete,bool stop) const
 		return false;
 	// Cold admission only. A retired draw must report the *submitted*
 	// 24-byte tail, not merely two equal pointers on a foreign ring.
-	if (complete) return r[0x38/4]==fOwner.fImage.fRing.offset && r[0x34/4]==24
-		&& r[0x30/4]==24 && r[0x3c/4]<=1;
+	if (complete) {
+		uint64_t ring=fOwner.fImage.fRing.offset;
+#ifdef N150_DESKTOP_IRIS
+		if (fIris) ring=fIris->ring();
+#endif
+		return r[0x38/4]==ring && r[0x34/4]==24 && r[0x30/4]==24 && r[0x3c/4]<=1;
+	}
 	return !r[0x38/4] && !r[0x34/4] && !r[0x30/4] && !r[0x3c/4];
 }
 
@@ -498,8 +506,19 @@ bool RcsExeclist::queue(unsigned words) const
 	return true;
 }
 
+bool RcsExeclist::window()
+{
+#ifdef N150_DESKTOP_IRIS
+	if (fIris) return fIris->mapped();
+#endif
+	return fOwner.validWindow();
+}
+
 bool RcsExeclist::intact() const
 {
+#ifdef N150_DESKTOP_IRIS
+	if (fIris) return fIris->preLoad();
+#endif
 	const auto& m=fOwner.fImage;
 	const auto alias=[&](const DmaPage& page) {
 		return page.dma==fIo.statusDma || uintptr_t(page.cpu)==uintptr_t(fIo.hwsp)
@@ -536,14 +555,20 @@ bool RcsExeclist::publish(const RcsDispatch& job)
 	const uint32_t value[]{0,0,uint32_t(job.view.contextGgtt)|0x11d,fTag<<5,1};
 	for (unsigned i=0;i<5;++i) {
 		if (!pin([&] {
-			if (!fIo.refreshStatus(fIo.cookie,job.epoch) || !fOwner.fImage.leasesHeld()
-				|| !fOwner.validWindow() || !intact() || !ready(i)) return false;
+			if (!fIo.refreshStatus(fIo.cookie,job.epoch)) return false;
+#ifdef N150_DESKTOP_IRIS
+			if (!fIris)
+#endif
+			{
+				if (!fOwner.fImage.leasesHeld()) return false;
+			}
+			if (!window() || !intact() || !ready(i)) return false;
 			// No external callback between the final local checks, the
 			// UC store and posting read. Never retry a lost LOAD.
 			fIo.regs[port[i]/4]=value[i];
 			const auto posted=fIo.regs[0x9c/4];
 			return posted!=UINT32_MAX && basic() && queue(i+1);
-		}) || !fOwner.validWindow()) return false;
+		}) || !window()) return false;
 	}
 	return true;
 }
@@ -613,7 +638,7 @@ RcsPoll RcsExeclist::observe(RcsObservation& out)
 	if (!pin(sample)) return RcsPoll::Lost;
 	if (result==RcsPoll::Pending) return result;
 	if (!fIsParked) {
-		if (!fOwner.validWindow() || !fIo.park(fIo.cookie,fJob.epoch)) return RcsPoll::Lost;
+		if (!window() || !fIo.park(fIo.cookie,fJob.epoch)) return RcsPoll::Lost;
 		fIsParked=true;
 		if (!pin(sample)) return RcsPoll::Lost;
 	}

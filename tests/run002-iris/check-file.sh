@@ -27,7 +27,7 @@ fi
 "$w/file"
 "${cxx[@]}" "$t/vm.cpp" -o "$w/vm"
 "$w/vm"
-"${cxx[@]}" -DN150_DESKTOP_IRIS -Wframe-larger-than=4096 "$t/context.cpp" "$d/rcs/RcsContext.cpp" "$d/kernel/NativeCache.cpp" -o "$w/context"
+"${cxx[@]}" -DN150_DESKTOP_IRIS -Wframe-larger-than=4096 -ffunction-sections -fdata-sections "$t/context.cpp" "$d/rcs/RcsContext.cpp" "$d/kernel/NativeCache.cpp" "$d/PinnedRcsMemory.cpp" "$d/rcs/RcsStage.cpp" -Wl,--gc-sections -o "$w/context"
 "$w/context"
 "${cxx[@]}" -DN150_DESKTOP_IRIS "$t/backing.cpp" "$d/rcs/RcsContext.cpp" "$d/kernel/NativeCache.cpp" -o "$w/backing"
 "$w/backing"

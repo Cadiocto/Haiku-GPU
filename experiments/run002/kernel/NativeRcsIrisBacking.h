@@ -192,6 +192,7 @@ public:
 		return B_OK;
 	}
 private:
+	friend class NativeRcsIrisQueue;
 	bool live(uint64_t e) const {
 		return fMapped && e==fDomain.epoch && fDomain.active(fDomain.cookie,e);
 	}

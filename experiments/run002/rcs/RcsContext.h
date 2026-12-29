@@ -55,6 +55,8 @@ public:
 	bool fineVisible(const NativeRcsIrisVm&,const rcs_file::Ticket&) const;
 private:
 	friend class NativeRcsIrisBacking;
+	friend class NativeRcsIrisQueue;
+	bool preimage(const NativeRcsIrisVm&,const rcs_file::Ticket&) const;
 	// Only the resident backing may retain a value copy at bind time.
 	RcsIrisContext& operator=(const RcsIrisContext&)=default;
 	bool matches(const NativeRcsIrisVm&,const rcs_file::Ticket&) const;

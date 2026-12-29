@@ -50,6 +50,11 @@ public:
 		return true;
 	}
 private:
+#ifdef N150_DESKTOP_IRIS
+	friend class NativeRcsIrisQueue;
+	class NativeRcsIrisQueue* fIris=nullptr;
+#endif
+	bool window();
 	bool publish(const RcsDispatch&);
 	RcsPoll observe(RcsObservation&);
 	bool detach(uint64_t);
