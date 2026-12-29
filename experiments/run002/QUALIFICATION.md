@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · №139 · эталоны OpenGL и VIDEO
+
+На моделях GL 32 кадра, четыре контекста, 524288 пикселей, llvmpipe/softpipe, отказы при повторе и порче байта. Direct 56 SUBMIT/56 WAIT/60 READ/7 UNBIND, 19 отрицательных случаев, проверены сборки с dav1d и без него. GPU и MediaPlayer на физическом экране NOT TESTED.
+
+[База 0b571c25](https://github.com/Cadiocto/Haiku-GPU/commit/0b571c2515d2067ea18643a5289e6ce9c56c4890)
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · №139 · AV1 и обрыв кадра
 
 AV1 synthetic VA 427/427, VP9/AV1 8/10 бит повторные кадры 6 SUBMIT, 6 WAIT, 7 READ, Media Kit 7 потоков / 112 кадров / 672 RGB32, transport 124/124. ASan+UBSan с detect_leaks=0. CPU и модель, VCS0 NOT TESTED.

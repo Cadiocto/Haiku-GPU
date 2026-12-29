@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · №139 · эталоны OpenGL и VIDEO
+
+[№138](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52576358273) components SUCCESS, offline-bcs0 FAIL на Stage 1. В joined-objects проверка стека вернула conflicting stack states at drainFiles() 4024. ISO не создан. Идёт проверка причины, 139 ещё не запущена.
+
+[База 0b571c25](https://github.com/Cadiocto/Haiku-GPU/commit/0b571c2515d2067ea18643a5289e6ce9c56c4890)
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · №139 · AV1 и обрыв кадра
 
 Целевая сборка остаётся единой. №138 components SUCCESS, Live в работе. Добавлены проверки пользовательского пакета в существующий прогон Media Kit. Физические результаты №115 не расширены.

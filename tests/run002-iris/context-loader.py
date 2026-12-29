@@ -48,11 +48,29 @@ static void read_image(int x, int y, int w, int h, unsigned fmt, unsigned type, 
     // The third read follows both glDeleteTextures and eglDestroyImageKHR.
     if (++calls == 3) ((uint8_t *)pixels)[0] ^= 1;
 }
+// Keep the PBO map read-only. Substitute a copy on exactly one read.
+static void *read_pack(unsigned target, intptr_t offset, intptr_t size, unsigned access) {
+    static uint8_t prior[128*128*4];
+    static unsigned calls;
+    void *(*map)(unsigned,intptr_t,intptr_t,unsigned) = mesa("glMapBufferRange");
+    void *data = map(target, offset, size, access);
+    if (!data || target != 0x88eb || offset || size != sizeof prior) return data;
+    ++calls;
+    if (calls == 17 && getenv("REPEAT_TEXTURE")) return prior;
+    memcpy(prior, data, sizeof prior);
+    if (calls == 32 && getenv("CORRUPT_TEXTURE")) {
+        prior[sizeof prior-1] ^= 1;
+        return prior;
+    }
+    return data;
+}
 void *eglGetProcAddress(const char *name) {
     if (!strcmp(name, "eglRenkuIrisCurrentDeviceV1"))
         return getenv("OTHER_DEVICE") ? foreign_device : device;
     if (!strcmp(name, "eglRenkuIrisRcsReceiptV1"))
         return getenv("OTHER_RECEIPT") ? foreign_receipt : receipt;
+    if ((getenv("REPEAT_TEXTURE") || getenv("CORRUPT_TEXTURE"))
+            && !strcmp(name, "glMapBufferRange")) return read_pack;
     if (getenv("CORRUPT_IMAGE") && !strcmp(name, "glReadPixels")) return read_image;
     if (getenv("NO_IMAGE_PROC") && !strcmp(name, "eglCreateImageKHR")) return NULL;
     return mesa(name);
@@ -136,6 +154,11 @@ if sys.argv[2:] == ['--texture-images']:
 
 run('--verify-loader', 0, 'N150_MESA_LINK=PASS')
 run('--software', 0, 'PASS adapter=softpipe')
+run('--texture-software', 0, 'texture_frames=32 exact_pixels=524288 rcs_receipts=0', NO_PBUFFER='1')
+run('--texture-iris', 77, 'UNSUPPORTED stage=software-renderer')
+run('--texture-software', 1, 'frame=32 x=127 y=127 channel=3 expected=255 actual=254', CORRUPT_TEXTURE='1')
+run('--texture-software', 1, 'FAIL repeated texture frame', REPEAT_TEXTURE='1')
+print('PASS texture reader detects last byte corruption and first repeat on reopen, HOST_FIXTURE=1 GPU=NOT_RUN')
 for flags in (dict(NO_PBUFFER='1'), dict(EGL14='1', NO_PBUFFER='1', NO_PBUFFER_CONFIG='1'),
               dict(EGL14='1', LEGACY='1')):
     run('--software', 0, 'frames=32 exact_pixels=35840 resizes=6 stale_refused=32', **flags)
@@ -155,7 +178,8 @@ for exe in (home/'iris-client', client):
         run('--software', 0, 'PASS adapter=softpipe', exe=exe)
     for name in (egl, drm):
         shutil.copyfile(home/name, other/name)
-        for mode in ('--software', '--compute-software', '--require-iris', '--compute-iris'):
+        for mode in ('--software', '--compute-software', '--require-iris', '--compute-iris',
+                     '--texture-software', '--texture-iris'):
             run(mode, 77, 'UNSUPPORTED stage=egl-private-libraries', exe=exe)
         (other/name).unlink()
-print('PASS separate EGL processes and relocated client, 22 refusals, HOST_FIXTURE=1 GPU=NOT_RUN')
+print('PASS separate EGL processes and relocated client, 30 refusals, HOST_FIXTURE=1 GPU=NOT_RUN')

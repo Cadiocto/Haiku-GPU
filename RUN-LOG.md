@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · №139 · эталоны OpenGL и VIDEO
+
+Ревизия 5310e035. SHA-256 evidence №138 ee52254b01eee2d056a49ab8f7f1f0dfd9a84ee1b606566fb280aab0a8e27445. Новые эталоны используют два архива с локальным извлечением без системного FFmpeg на Live. В Direct добавлен --verify-stream. Для EGL добавлены --texture-iris и --texture-software.
+
+[База 0b571c25](https://github.com/Cadiocto/Haiku-GPU/commit/0b571c2515d2067ea18643a5289e6ce9c56c4890)
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · №139 · AV1 и обрыв кадра
 
 TL18-AV1-13.zip SHA-256 fb038d2fe642c632d9008f7d42e91f2ef925a345c26ba4e9899eac69ac4a5915, 6/6. До исправления issued=1 freed=0, rc=134. Применены тест и исправление тимлида, дополнено порядком unref. На чистом FFmpeg 6 проверены abandon, обычный выход, cancel, loader show_existing_frame и Media Kit.

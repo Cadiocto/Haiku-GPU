@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <time.h>
 #ifdef __HAIKU__
 #include <sys/stat.h>
 #ifndef N150_IRIS_LIBDIR
@@ -411,7 +412,240 @@ bool textureImages(EGLDisplay display,EGLContext writer,EGLContext reader,
 	return true;
 }
 
-bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsigned& checked,bool images)
+// Reader owns a bound read FBO and a pixel pack buffer large enough for
+// the target. Leave the ticket draining until the writer reclaims it.
+template<class Compare>
+void readFrame(Exchange& exchange,Ticket t,int width,int height,const Compare& compare)
+{
+	check(!exchange.read({t.texture,t.serial-1}) && exchange.read(t),"consumer wait");
+	glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,t.texture,0);
+	check(glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"reader FBO");
+	glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+	check(exchange.finish(t),"consumer fence");
+	const auto ready=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+	check(ready,"PBO fence");
+	const auto result=glClientWaitSync(ready,GL_SYNC_FLUSH_COMMANDS_BIT,1000000000ULL);
+	check(result==GL_ALREADY_SIGNALED || result==GL_CONDITION_SATISFIED,"PBO completion");
+	glDeleteSync(ready);
+	const auto* data=static_cast<const uint8_t*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,4*width*height,GL_MAP_READ_BIT));
+	check(data,"PBO map");
+	compare(data);
+	check(glUnmapBuffer(GL_PIXEL_PACK_BUFFER)==GL_TRUE && glGetError()==GL_NO_ERROR,"PBO unmap");
+}
+
+// Offscreen probe. The timed interval includes CPU preparation, uploads,
+// GL execution, the reader fence, CPU comparison and the receipt check.
+// Only consecutive *completed* readbacks are compared for repeats.
+struct TextureStats {
+	uint64_t times[32]{},elapsed=0,cpu=0;
+	unsigned count=0,late=0;
+	bool wallOk=true,cpuOk=true;
+	uint8_t prior[128*128*4]{};
+
+	static uint64_t now(clockid_t id)
+	{
+		timespec t{};
+		if (clock_gettime(id,&t)) return UINT64_MAX;
+		return uint64_t(t.tv_sec)*1000000000+t.tv_nsec;
+	}
+
+	void record(uint64_t start,uint64_t cpuStart)
+	{
+		const auto end=now(CLOCK_MONOTONIC),cpuEnd=now(CLOCK_PROCESS_CPUTIME_ID);
+		check(count<32,"texture timer overflow");
+		cpuOk &= cpuEnd!=UINT64_MAX && cpuEnd>=cpuStart;
+		if (cpuOk) cpu+=cpuEnd-cpuStart;
+		wallOk &= end!=UINT64_MAX && end>start;
+		const auto ns=wallOk?end-start:0;
+		elapsed+=ns;
+		late+=ns>16667000;
+		unsigned at=count++;
+		while (at && times[at-1]>ns) {
+			times[at]=times[at-1];
+			--at;
+		}
+		times[at]=ns;
+	}
+
+	void report() const
+	{
+		check(count==32,"texture sample count");
+		if (!wallOk) {
+			std::puts("IRIS_TEXTURE_METRICS frames=32 timer=UNAVAILABLE repeated=0");
+			return;
+		}
+		std::printf("IRIS_TEXTURE_METRICS frames=32 fps=%.2f cpu_pct=",32e9/elapsed);
+		if (cpuOk) std::printf("%.2f",100.*cpu/elapsed);
+		else std::printf("UNAVAILABLE");
+		// Nearest ranks for 32 observations are 31 and 32.
+		std::printf(" p95_us=%llu p99_us=%llu over_16667us=%u repeated=0\n",
+			(unsigned long long)(times[30]/1000),(unsigned long long)(times[31]/1000),late);
+	}
+};
+
+GLuint textureProgram()
+{
+	const GLuint p=glCreateProgram();
+	auto attach=[&](GLenum type,const char* source) {
+		const auto shader=glCreateShader(type);
+		glShaderSource(shader,1,&source,nullptr);
+		glCompileShader(shader);
+		GLint ok=0;
+		glGetShaderiv(shader,GL_COMPILE_STATUS,&ok);
+		check(ok,"texture shader compile");
+		glAttachShader(p,shader);
+		glDeleteShader(shader);
+	};
+	attach(GL_VERTEX_SHADER,R"(#version 330 core
+		const vec2 v[3]=vec2[3](vec2(-1,-1),vec2(3,-1),vec2(-1,3));
+		void main(){gl_Position=vec4(v[gl_VertexID],0.,1.);}
+	)");
+	attach(GL_FRAGMENT_SHADER,R"(#version 330 core
+		uniform usampler2D base,overlay;
+		uniform int turn;
+		out vec4 color;
+		void main(){
+			ivec2 p=ivec2(gl_FragCoord.xy),q=p;
+			if (turn==1) q=ivec2(p.y,127-p.x);
+			if (turn==2) q=ivec2(127)-p;
+			if (turn==3) q=ivec2(127-p.y,p.x);
+			uvec3 bg=texelFetch(base,p/2,0).rgb;
+			uvec4 fg=texelFetch(overlay,q/4,0);
+			uvec3 c=(bg*(255u-fg.a)+fg.rgb*fg.a+127u)/255u;
+			color=vec4(vec3(c)/255.,1.);
+		}
+	)");
+	glLinkProgram(p);
+	GLint ok=0;
+	glGetProgramiv(p,GL_LINK_STATUS,&ok);
+	check(ok,"texture program link");
+	return p;
+}
+
+using ReadReceipt=uint32_t (*)(void*,uint32_t);
+
+template<class Use>
+void drawTextures(EGLContext writer,EGLContext reader,const Use& use,unsigned first,
+	TextureStats& stats,unsigned& checked,ReadReceipt query,RcsFrames& hardware)
+{
+	const bool software=!query;
+	GLuint readFbo=0,pack=0;
+	glGenFramebuffers(1,&readFbo);
+	glBindFramebuffer(GL_READ_FRAMEBUFFER,readFbo);
+	glGenBuffers(1,&pack);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER,pack);
+	glBufferData(GL_PIXEL_PACK_BUFFER,sizeof(stats.prior),nullptr,GL_STREAM_READ);
+	use(writer);
+	check(coreContext(false) && adapter(software),"texture writer GPU");
+	Exchange exchange;
+	check(exchange.create(reader,128,128),"texture target");
+	const auto pipeline=textureProgram();
+	glUseProgram(pipeline);
+	const auto base=glGetUniformLocation(pipeline,"base");
+	const auto overlay=glGetUniformLocation(pipeline,"overlay");
+	const auto turn=glGetUniformLocation(pipeline,"turn");
+	check(base>=0 && overlay>=0 && turn>=0,"texture uniforms");
+	glUniform1i(base,0);
+	glUniform1i(overlay,1);
+	GLuint vao=0,layers[2]{};
+	glGenVertexArrays(1,&vao);
+	glBindVertexArray(vao);
+	glGenTextures(2,layers);
+	for (unsigned i=0;i<2;++i) {
+		glActiveTexture(GL_TEXTURE0+i);
+		glBindTexture(GL_TEXTURE_2D,layers[i]);
+		glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+	}
+	glViewport(0,0,128,128);
+	glDisable(GL_DITHER);
+	uint8_t bg[64][64][4],fg[32][32][4];
+	for (unsigned seq=first;seq<first+16;++seq) {
+		const auto start=stats.now(CLOCK_MONOTONIC),cpuStart=stats.now(CLOCK_PROCESS_CPUTIME_ID);
+		check(exchange.begin(),"texture ownership");
+		const auto upload=[&](unsigned layer,auto& pixels) {
+			constexpr unsigned n=sizeof(pixels)/sizeof(pixels[0]);
+			for (unsigned y=0;y<n;++y) for (unsigned x=0;x<n;++x) {
+				auto& p=pixels[y][x];
+				p[0]=uint8_t(7*seq+3*x+layer*51);
+				p[1]=uint8_t(13*y+5*seq+layer*73);
+				p[2]=uint8_t(11*x+17*y+19*seq+layer*97);
+				p[3]=layer?uint8_t(85*((x+y+seq)%4)):255;
+			}
+			glActiveTexture(GL_TEXTURE0+layer);
+			glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8UI,n,n,0,GL_RGBA_INTEGER,GL_UNSIGNED_BYTE,pixels);
+		};
+		upload(0,bg);
+		upload(1,fg);
+		glUniform1i(turn,seq%4);
+		// Exclude submissions already attributed to setup or uploads.
+		RcsReceipt before{};
+		if (!software)
+			check(adapter(false) && query(&before,sizeof(before))==1 && before.valid(),
+				"texture RCS baseline");
+		glDrawArrays(GL_TRIANGLES,0,3);
+		Ticket t{};
+		check(exchange.publish(t),"texture producer fence");
+		use(reader);
+		readFrame(exchange,t,128,128,[&](const uint8_t* data) {
+			check(!stats.count || std::memcmp(data,stats.prior,sizeof(stats.prior)),
+				"repeated texture frame");
+			for (unsigned y=0;y<128;++y) for (unsigned x=0;x<128;++x) {
+				unsigned u=x/4,v=y/4;
+				for (unsigned i=0;i<seq%4;++i) {
+					const auto next=31-u;
+					u=v;
+					v=next;
+				}
+				const auto& front=fg[v][u];
+				const auto& back=bg[y/2][x/2];
+				for (unsigned c=0;c<4;++c) {
+					const unsigned expected=c==3?255:
+						(back[c]*(255-front[3])+front[c]*front[3]+127)/255;
+					const unsigned actual=data[4*(128*y+x)+c];
+					if (actual!=expected) {
+						std::fprintf(stderr,"frame=%u x=%u y=%u channel=%u expected=%u actual=%u\n",
+							seq,x,y,c,expected,actual);
+						check(false,"texture pixel");
+					}
+				}
+			}
+			std::memcpy(stats.prior,data,sizeof(stats.prior));
+			checked+=128*128;
+		});
+		use(writer);
+		check(exchange.reclaim(t),"texture return");
+		RcsReceipt receipt{};
+		if (!software) {
+			check(adapter(false) && query(&receipt,sizeof(receipt))==1
+				&& receipt.openGeneration==before.openGeneration && receipt.completed>before.submitted
+				&& receipt.submitted==receipt.completed && hardware.accept(receipt),
+				"no fresh completion for texture frame");
+		}
+		stats.record(start,cpuStart);
+		if (!software)
+			std::printf("IRIS_RCS_TEXTURE=%u completed=%llu submitted=%llu pixels=16384 new_requests=%llu\n",
+				seq,(unsigned long long)receipt.completed,(unsigned long long)receipt.submitted,
+				(unsigned long long)(receipt.submitted-before.submitted));
+	}
+	if (!software) check(hardware.end(),"texture RCS completion accounting");
+	check(adapter(software),"lost texture writer");
+	glDeleteVertexArrays(1,&vao);
+	glDeleteTextures(2,layers);
+	glUseProgram(0);
+	glDeleteProgram(pipeline);
+	check(glGetError()==GL_NO_ERROR,"texture source cleanup");
+	use(reader);
+	check(adapter(software),"lost texture reader");
+	glDeleteFramebuffers(1,&readFbo);
+	glDeleteBuffers(1,&pack);
+	check(glGetError()==GL_NO_ERROR,"texture reader cleanup");
+	use(writer);
+	check(exchange.destroy(),"texture writer cleanup");
+}
+
+bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsigned& checked,
+	bool images,TextureStats* texture)
 {
 	const auto display=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,EGL_DEFAULT_DISPLAY,nullptr);
 	EGLint major=0,minor=0;
@@ -461,7 +695,6 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 		close();
 		return ok;
 	}
-	using ReadReceipt=uint32_t (*)(void*,uint32_t);
 	ReadReceipt query=nullptr;
 	RcsReceipt receipt{};
 	if (!software) {
@@ -486,6 +719,11 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 			std::printf("IRIS_RCS_COMPUTE new_requests=%llu completed=%llu\n",
 				(unsigned long long)(receipt.submitted-initial),(unsigned long long)receipt.completed);
 		}
+		close();
+		return true;
+	}
+	if (texture) {
+		drawTextures(writer,reader,use,first,*texture,checked,query,hardware);
 		close();
 		return true;
 	}
@@ -538,20 +776,10 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 		Ticket t{};
 		check(exchange.publish(t),"producer fence");
 		use(reader);
-		check(!exchange.read({t.texture,t.serial-1}) && exchange.read(t),"consumer wait");
-		glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,t.texture,0);
-		check(glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"reader FBO");
-		glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
-		check(exchange.finish(t),"consumer fence");
-		const auto ready=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
-		check(ready,"PBO fence");
-		const auto result=glClientWaitSync(ready,GL_SYNC_FLUSH_COMMANDS_BIT,1000000000ULL);
-		check(result==GL_ALREADY_SIGNALED || result==GL_CONDITION_SATISFIED,"PBO completion");
-		glDeleteSync(ready);
-		const auto* data=static_cast<const uint8_t*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,4*width*height,GL_MAP_READ_BIT));
-		check(data && match(data,seq,width,height) && !match(data,seq+4,width,height),"pixels and stale frame");
-		checked+=width*height;
-		check(glUnmapBuffer(GL_PIXEL_PACK_BUFFER)==GL_TRUE && glGetError()==GL_NO_ERROR,"PBO unmap");
+		readFrame(exchange,t,width,height,[&](const uint8_t* data) {
+			check(match(data,seq,width,height) && !match(data,seq+4,width,height),"pixels and stale frame");
+			checked+=width*height;
+		});
 		use(writer);
 		check(exchange.reclaim(t),"texture return");
 		if (!software) {
@@ -589,23 +817,31 @@ int main(int argc,char** argv)
 #endif
 	if (argc!=2) return 2;
 	const bool images=!std::strcmp(argv[1],"--check-texture-images");
-	const bool sw=images || !std::strcmp(argv[1],"--software") || !std::strcmp(argv[1],"--compute-software");
+	const bool sw=images || !std::strcmp(argv[1],"--software") || !std::strcmp(argv[1],"--compute-software")
+		|| !std::strcmp(argv[1],"--texture-software");
+	const bool texture=!std::strcmp(argv[1],"--texture-iris") || !std::strcmp(argv[1],"--texture-software");
 	const bool dispatch=!std::strcmp(argv[1],"--compute-software") || !std::strcmp(argv[1],"--compute-iris");
-	if (!sw && !dispatch && std::strcmp(argv[1],"--require-iris")) return 2;
+	if (!sw && !dispatch && !texture && std::strcmp(argv[1],"--require-iris")) return 2;
 #ifdef __HAIKU__
 	if (sw && setenv("GALLIUM_DRIVER","softpipe",1)) return 1;
 #endif
 	if (sw && setenv("LIBGL_ALWAYS_SOFTWARE","1",1)) return 1;
 	RcsFrames hardware;
+	static TextureStats stats;
 	unsigned checked=0;
-	if (!loadClient() || !cycle(sw,dispatch,1,hardware,checked,images)) {
+	if (!loadClient() || !cycle(sw,dispatch,1,hardware,checked,images,texture?&stats:nullptr)) {
 		std::printf("UNSUPPORTED stage=%s\n",failureStage);
 		return 77;
 	}
-	check(cycle(sw,dispatch,17,hardware,checked,images),"reopen");
+	check(cycle(sw,dispatch,17,hardware,checked,images,texture?&stats:nullptr),"reopen");
 	check(hardware.frames()==(sw?0u:dispatch?2u:32u),"wrong RCS receipt count");
 	const char* renderer=sw?softwareRenderer():"iris-46d4";
-	if (images) {
+	if (texture) {
+		check(checked==524288,"texture pixel count");
+		stats.report();
+		std::printf("PASS adapter=%s cycles=2 contexts=4 texture_frames=32 exact_pixels=%u "
+			"rcs_receipts=%u scanout=NOT_RUN\n",renderer,checked,hardware.frames());
+	} else if (images) {
 		// Three reads of each 26x14 Y + 13x7 UV plane pair, then two
 		// reads at 18x10 + 9x5, each in both 8- and 16-bit formats.
 		check(checked==6534,"image byte count");

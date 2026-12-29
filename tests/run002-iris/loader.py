@@ -109,6 +109,7 @@ with redirect_stdout(io.StringIO()):
     native['client'](sample, tmp)
     compiled = sample.read_bytes()
     for token in (b'setenv', b'--compute-iris', b'glDispatchCompute', b'--verify-loader',
+                  b'--texture-iris', b'--texture-software',
                   b'--check-texture-images', b'glEGLImageTargetTexStorageEXT', b'eglCreateImageKHR', b'eglDestroyImageKHR'):
         sample.write_bytes(compiled.replace(token, b'X'+token[1:]))
         fixture.reject(native['client'], sample, tmp)
@@ -126,7 +127,7 @@ for broken in (mock.replace('visibility("hidden")', 'visibility("default")'),
                mock + 'extern void drmUnknown(void); void call(void) { drmUnknown(); }'):
     fixture.compile_library(abi, egl, broken, deps)
     fixture.reject(native['libraries'], abi, tmp)
-print('PASS component ELF checks, 10 refusals, HOST_FIXTURE=1 TARGET_EXECUTION=0')
+print('PASS component ELF checks, 12 refusals, HOST_FIXTURE=1 TARGET_EXECUTION=0')
 
 cpu = root/'cpu'
 cpu.mkdir()

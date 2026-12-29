@@ -129,6 +129,10 @@ export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_SHADER_CACHE_DISABLE
 for driver in llvmpipe softpipe; do
     GALLIUM_DRIVER=$driver "$w/client" --software | tee "$w/frames"
     grep -Fxq "PASS adapter=$driver cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN" "$w/frames"
+    GALLIUM_DRIVER=$driver "$w/client" --texture-software | tee "$w/texture"
+    grep -Fxq "PASS adapter=$driver cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 rcs_receipts=0 scanout=NOT_RUN" "$w/texture"
+    grep -Eq '^IRIS_TEXTURE_METRICS frames=32 fps=[0-9]+[.][0-9]+ cpu_pct=[0-9]+[.][0-9]+ p95_us=[0-9]+ p99_us=[0-9]+ over_16667us=[0-9]+ repeated=0$' "$w/texture"
+    if grep -q '^IRIS_RCS_' "$w/texture"; then exit 1; fi
 done
 "$w/client" --compute-software | tee "$w/compute"
 diff -u - "$w/compute" <<'EXPECTED'
@@ -136,10 +140,10 @@ SSBO_XOR word=1535 value=0x9e377c46 unchanged=3071 guards=2048
 SSBO_XOR word=1535 value=0x9e367c46 unchanged=3071 guards=2048
 PASS adapter=llvmpipe cycles=2 compute=2 checked_words=6144 rcs_receipts=NOT_RUN scanout=NOT_RUN
 EXPECTED
-for mode in --require-iris --compute-iris; do
+for mode in --require-iris --compute-iris --texture-iris; do
     code=0
     "$w/client" "$mode" >"$w/failure" || code=$?
     grep -Fx 'UNSUPPORTED stage=software-renderer' "$w/failure"
     test "$code" = 77
 done
-echo 'PASS llvmpipe refused as Iris for draw and compute, rc=77'
+echo 'PASS llvmpipe refused as Iris for draw, compute and textures, rc=77'

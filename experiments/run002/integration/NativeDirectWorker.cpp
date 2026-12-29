@@ -188,8 +188,297 @@ private:
 	VideoView* view=nullptr;
 };
 }
+// N150_STREAM_BEGIN
+// The isolated loader fixture has no codec headers. In the actual worker
+// Run002StreamWorker.h provides libavcodec and the fixed-pool VA decoder.
+#ifdef LIBAVCODEC_VERSION_MAJOR
+namespace n150_verify {
+using n150_stream::Connection;
+constexpr unsigned width=256,height=144,pictures=8;
+struct Clip {
+	const char* name;
+	AVCodecID codec;
+	const char* software;
+	unsigned depth;
+	Connection mode;
+};
+constexpr Clip clips[]={
+	{"h264-ip",AV_CODEC_ID_H264,"h264",8,Connection::TrustedHighIp},
+	{"hevc-main",AV_CODEC_ID_HEVC,"hevc",8,Connection::TrustedHcpIp},
+	{"hevc-main10",AV_CODEC_ID_HEVC,"hevc",10,Connection::TrustedHcpIp},
+	{"vp9-8",AV_CODEC_ID_VP9,"vp9",8,Connection::General},
+	{"vp9-10",AV_CODEC_ID_VP9,"vp9",10,Connection::General},
+	{"av1-8",AV_CODEC_ID_AV1,"libdav1d",8,Connection::General},
+	{"av1-10",AV_CODEC_ID_AV1,"libdav1d",10,Connection::General}
+};
+
+static int64_t micros(clockid_t id)
+{
+	timespec t{};
+	if (clock_gettime(id,&t) || t.tv_sec<0 || uint64_t(t.tv_sec)>=uint64_t(INT64_MAX)/1000000)
+		return -1;
+	return int64_t(t.tv_sec)*1000000+t.tv_nsec/1000;
+}
+
+// A read-only staging index points into the same short Matroska files a
+// user can open in N150Player. No container parser, GL or device handle is
+// passed into this command. Validate the entire input before opening VA.
+class Probe {
+public:
+	explicit Probe(const Clip& c):clip(c),ten(c.depth==10),
+		frameBytes(width*height*3/(ten ? 1:2)) {}
+	~Probe()
+	{
+		for (auto& p:packets) av_packet_free(&p);
+		av_frame_free(&frame);
+		avcodec_free_context(&src);
+		av_free(reference);
+	}
+	int run()
+	{
+		if (!load()) return error("corpus");
+		int status=decoder.openSurfaces(*src,clip.mode);
+		if (status==AVERROR(ENODEV)) {
+			const auto* cpu=avcodec_find_decoder_by_name(clip.software);
+			if (!cpu) {
+				printf("VIDEO %s BLOCKED reason=VA_unavailable CPU_decoder_missing=%s\n",
+					clip.name,clip.software);
+				return 0;
+			}
+			if (cpu->id!=clip.codec || avcodec_open2(src,cpu,nullptr)<0) return error("cpu_open");
+		} else if (status<0) return error("VA_open",status);
+		else hardware=true;
+		// Once VA accepts this stream there is no retry on the CPU.
+		const auto start=micros(CLOCK_MONOTONIC),cpuStart=micros(CLOCK_PROCESS_CPUTIME_ID);
+		unsigned sent=0;
+		const char* failure=nullptr;
+		for (;;) {
+			status=hardware ? decoder.receiveSurface(*this):avcodec_receive_frame(src,frame);
+			if (!status) {
+				if (hardware ? !decoder.retireSurface(*this):!checkCpu()) {
+					failure=hardware ? "retire":"CPU_pixels_or_PTS";
+					break;
+				}
+				av_frame_unref(frame);
+				++done;
+			} else if (status==AVERROR(EAGAIN) && sent<=count) {
+				if (sent<count) sentAt[sent]=micros(CLOCK_MONOTONIC);
+				// The null packet drains delayed pictures. EAGAIN from both
+				// directions with no progress is an error, never a busy loop.
+				status=hardware ? decoder.sendSurfacePacket(packets[sent])
+					:avcodec_send_packet(src,packets[sent]);
+				if (status<0) { failure="send"; break; }
+				++sent;
+			} else {
+				if (status!=AVERROR_EOF || done!=count || sent!=count+1)
+					failure=readError ? readError:"receive_or_drain";
+				break;
+			}
+		}
+		const auto end=micros(CLOCK_MONOTONIC),cpuEnd=micros(CLOCK_PROCESS_CPUTIME_ID);
+		if (display && vaDestroyImage(display,image.image_id)) failure="destroy_image";
+		if (hardware && !decoder.closeSurfaces() && !failure) failure="close";
+		if (failure) return error(failure,status);
+		if (start<0 || end<=start || cpuStart<0 || cpuEnd<cpuStart) return error("clock");
+		std::sort(latency,latency+done);
+		const auto rank=[&](unsigned p) { return (long long)latency[(p*done+99)/100-1]; };
+		printf("VIDEO %s %s path=%s format=%s decoded=%u synced=%u retired=%u "
+			"pixels=OK close=OK drops=0 repeats=%u check_fps=%.2f cpu_pct=%.2f "
+			"p95_us=%lld p99_us=%lld\n",clip.name,
+			hardware ? "BLOCKED reason=VCS_receipt_missing":"SOFTWARE reason=VA_unavailable",
+			hardware ? "VA":"CPU",ten ? "P010":"NV12",done,hardware ? done:0,
+			hardware ? done:0,unsigned(repeat!=0),1000000.0*done/(end-start),
+			100.0*(cpuEnd-cpuStart)/(end-start),rank(95),rank(99));
+		return 0;
+	}
+
+	// Decoder calls offer only after checking ownership and vaSyncSurface2.
+	bool offer(VADisplay d,const AVFrame& f,int64_t stamp)
+	{
+		readError="VA_picture_or_PTS";
+		if (!d || held || !picture(f,stamp) || f.format!=AV_PIX_FMT_VAAPI) return false;
+		const auto& pool=*reinterpret_cast<const AVHWFramesContext*>(f.hw_frames_ctx->data);
+		if (pool.width!=int(width) || pool.height!=int(height)
+			|| pool.sw_format!=(ten ? AV_PIX_FMT_P010LE:AV_PIX_FMT_NV12)) return false;
+		const auto id=VASurfaceID(uintptr_t(f.data[3]));
+		if (done+1==repeat) replayId=id;
+		if (done==pictures && id!=replayId) { readError="repeat_surface"; return false; }
+		readError="VA_image";
+		if (!display) {
+			VAImageFormat fmt{};
+			fmt.fourcc=ten ? VA_FOURCC_P010:VA_FOURCC_NV12;
+			fmt.byte_order=VA_LSB_FIRST;
+			fmt.bits_per_pixel=ten ? 24:12;
+			if (vaCreateImage(d,&fmt,width,height,&image)) return false;
+			display=d;
+		}
+		if (d!=display || !n150_gl::VaTransfer::layout(image,width,height,ten)
+			|| vaGetImage(d,id,0,0,width,height,image.image_id)) return false;
+		void* mapped=nullptr;
+		if (vaMapBuffer(d,image.buf,&mapped)) return false;
+		const unsigned row=width*(ten ? 2:1);
+		const auto* expected=reference+done*frameBytes;
+		bool exact=mapped;
+		for (unsigned p=0;exact && p<2;++p) {
+			for (unsigned y=0;y<(height>>p);++y) {
+				const auto* bytes=static_cast<uint8_t*>(mapped)+image.offsets[p]+y*image.pitches[p];
+				if (memcmp(bytes,expected,row)) { exact=false; break; }
+				expected+=row;
+			}
+		}
+		if (vaUnmapBuffer(d,image.buf)) { readError="VA_unmap"; return false; }
+		if (!exact) { readError="VA_pixels"; return false; }
+		readError=nullptr;
+		held=&f;
+		return true;
+	}
+	bool retired(const AVFrame& f)
+	{
+		if (held!=&f) return false;
+		held=nullptr;
+		return true;
+	}
+private:
+	int error(const char* reason,int status=0) const
+	{
+		printf("VIDEO %s FAIL reason=%s rc=%d verified=%u path=%s\n",
+			clip.name,reason,status,done,hardware ? "VA":"preflight_or_CPU");
+		return hardware ? 2:1;
+	}
+	FILE* openClip(const char* ext) const
+	{
+		char path[128];
+		const int len=snprintf(path,sizeof(path),"/boot/system/data/n150-test/%s.%s",clip.name,ext);
+		return len>0 && size_t(len)<sizeof(path) ? fopen(path,"rb"):nullptr;
+	}
+	bool load()
+	{
+		FILE* mkv=openClip("mkv");
+		FILE* meta=openClip("nvp");
+		bool ok=mkv && meta && read(mkv,meta);
+		if (mkv && fclose(mkv)) ok=false;
+		if (meta && fclose(meta)) ok=false;
+		return ok;
+	}
+	bool read(FILE* mkv,FILE* meta)
+	{
+		// NVP1 little-endian uint32_t fields, x86-64 Live only.
+		uint32_t h[8];
+		const unsigned codec=clip.codec==AV_CODEC_ID_H264 ? 1:clip.codec==AV_CODEC_ID_HEVC ? 2:
+			clip.codec==AV_CODEC_ID_VP9 ? 3:4;
+		if (fread(h,1,sizeof(h),meta)!=sizeof(h) || memcmp(h,"NVP1",4) || h[1]!=codec
+			|| h[2]!=clip.depth || h[3]!=width || h[4]!=height || h[7]>65536
+			|| h[5]!=pictures+(codec>=3) || (codec>=3)!=(h[6]>0) || h[6]>=pictures) return false;
+		count=h[5];
+		repeat=h[6];
+		unsigned end=0;
+		for (unsigned i=0;i<count;++i) {
+			uint32_t p[3];
+			if (fread(p,1,sizeof(p),meta)!=sizeof(p) || p[0]<end || p[0]>262144
+				|| p[1]==0 || p[1]>65536 || p[0]+p[1]>262144 || p[2]>300000
+				|| p[2]*30+30000<i*1000000 || p[2]*30>i*1000000+30000) return false;
+			end=p[0]+p[1];
+			auto* packet=packets[i]=av_packet_alloc();
+			if (!packet || av_new_packet(packet,p[1]) || fseek(mkv,p[0],SEEK_SET)
+				|| fread(packet->data,1,p[1],mkv)!=p[1]) return false;
+			packet->pts=packet->dts=p[2];
+			packet->duration=33333;
+			if (!i) packet->flags=AV_PKT_FLAG_KEY;
+		}
+		src=avcodec_alloc_context3(nullptr);
+		frame=av_frame_alloc();
+		if (!src || !frame) return false;
+		src->codec_id=clip.codec;
+		src->width=width;
+		src->height=height;
+		src->thread_count=1;
+		src->pkt_timebase={1,1000000};
+		src->err_recognition=AV_EF_EXPLODE|AV_EF_CAREFUL;
+		src->color_range=AVCOL_RANGE_MPEG;
+		src->colorspace=AVCOL_SPC_BT709;
+		src->color_trc=AVCOL_TRC_BT709;
+		src->color_primaries=AVCOL_PRI_BT709;
+		if (h[7]) {
+			src->extradata_size=h[7];
+			src->extradata=static_cast<uint8_t*>(av_mallocz(h[7]+AV_INPUT_BUFFER_PADDING_SIZE));
+			if (!src->extradata || fread(src->extradata,1,h[7],meta)!=h[7]) return false;
+		}
+		reference=static_cast<uint8_t*>(av_mallocz(count*frameBytes));
+		return reference && fread(reference,frameBytes,count,meta)==count
+			&& fgetc(meta)==EOF && !ferror(meta)
+			&& (!repeat || !memcmp(reference+(repeat-1)*frameBytes,
+				reference+pictures*frameBytes,frameBytes));
+	}
+	bool picture(const AVFrame& f,int64_t pts)
+	{
+		const auto now=micros(CLOCK_MONOTONIC);
+		if (done>=count || pts!=packets[done]->pts || sentAt[done]<=0 || now<sentAt[done]
+			|| f.width!=int(width) || f.height!=int(height) || f.decode_error_flags
+			|| f.crop_top || f.crop_bottom || f.crop_left || f.crop_right
+			|| f.flags&(AV_FRAME_FLAG_DISCARD|AV_FRAME_FLAG_CORRUPT|AV_FRAME_FLAG_INTERLACED))
+			return false;
+		latency[done]=now-sentAt[done];
+		return true;
+	}
+	bool checkCpu()
+	{
+		int64_t stamp;
+		if (!n150_media::decodedTime(*frame,src->pkt_timebase,stamp) || !picture(*frame,stamp)
+			|| frame->hw_frames_ctx || !Run002CpuPlanes(frame)
+			|| frame->format!=(ten ? AV_PIX_FMT_YUV420P10LE:AV_PIX_FMT_YUV420P)) return false;
+		const auto* expected=reference+done*frameBytes;
+		// Compare planar FFmpeg without invoking swscale. P010 stores each
+		// 10-bit sample in the high bits of a little-endian word.
+		for (unsigned p=0;p<2;++p) {
+			for (unsigned y=0;y<(height>>p);++y) {
+				for (unsigned x=0;x<width;++x) {
+					const unsigned plane=p ? 1+(x&1):0;
+					const auto* row=frame->data[plane]+y*size_t(frame->linesize[plane]);
+					if (ten) {
+						uint16_t value,want;
+						memcpy(&value,row+2*(x>>p),2);
+						memcpy(&want,expected,2);
+						if ((value<<6)!=want) return false;
+						expected+=2;
+					} else if (row[x>>p]!=*expected++) return false;
+				}
+			}
+		}
+		return true;
+	}
+	const Clip& clip;
+	const bool ten;
+	const unsigned frameBytes;
+	bool hardware=false;
+	unsigned count=0,repeat=0,done=0;
+	int64_t sentAt[pictures+1]{},latency[16]{};
+	n150_stream::Decoder decoder;
+	AVCodecContext* src=nullptr;
+	AVPacket* packets[pictures+2]{};
+	AVFrame* frame=nullptr;
+	uint8_t* reference=nullptr;
+	const char* readError=nullptr;
+	VADisplay display=nullptr;
+	VAImage image{};
+	VASurfaceID replayId=VA_INVALID_SURFACE;
+	const AVFrame* held=nullptr;
+};
+}
+#endif
+// N150_STREAM_END
 int main(int argc,char** argv)
 {
+#ifdef LIBAVCODEC_VERSION_MAJOR
+	if (argc==3 && argv && argv[1] && argv[2] && !strcmp(argv[1],"--verify-stream")) {
+		if (getuid()!=geteuid() || getgid()!=getegid()
+			|| !privateImage(reinterpret_cast<void*>(avcodec_version),"/boot/system/data/n150-va/libavcodec.so.60")
+			|| !privateImage(reinterpret_cast<void*>(avutil_version),"/boot/system/data/n150-va/libavutil.so.58")
+			|| !privateImage(reinterpret_cast<void*>(vaGetImage),"/boot/system/data/n150-va/libva.so.2")) return 1;
+		for (const auto& clip:n150_verify::clips)
+			if (!strcmp(clip.name,argv[2])) return n150_verify::Probe(clip).run();
+		return 1;
+	}
+#endif
 	struct stat socket{};
 	if (argc!=2 || !argv || !argv[1] || getuid()!=geteuid() || getgid()!=getegid()) return 1;
 	const bool check=!strcmp(argv[1],"--verify-window-loader");
