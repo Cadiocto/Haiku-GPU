@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Оконный GLSL для NV12 и P010
+
+В N150VideoSession, Run002YuvDisplay и DesktopVideo добавлен специальный шейдер оконного воспроизведения для совпадающих размеров, двух плоскостей и непрозрачного полного клипа. Сохранены общий путь преобразования и возврат при ошибке линковки.
+
+В [№136](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52558325881) на cf885fd6 этапы 6 и 7 успешны, включая сборку EGL-клиента после исправления №135. Эта оптимизация подготовлена после фиксации №136. Физических результатов нет. База [4bd2fd3f](https://github.com/Cadiocto/Haiku-GPU/commit/4bd2fd3f821c4b242adcb8a2788f21703f68e82a).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Маршрут VP9/AV1 и подтверждённая трасса Iris №17
 
 Gen12TileProgram, NativeTileDesktop и NativeTileQueue исключают повторную очистку закреплённой нулевой опоры. В tests/run002-tile-program реальный загрузчик FFmpeg/libva и renku_iHD подключены к NativeTileFile с повторным использованием VAImage.

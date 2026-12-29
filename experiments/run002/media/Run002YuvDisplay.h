@@ -70,7 +70,6 @@ inline void writeBgraScalar(const uint8_t* src,const LinearSurface& layout,
 		}
 	}
 }
-#if defined(__SSE2__)
 // Same 16.16 SDR coefficients as DesktopVideo's integer shader. In
 // full-range P010 both luma and chroma scale by 4*255/1023 before the
 // final division by four. Keep neutral chroma at 512, not 511.5.
@@ -87,6 +86,7 @@ inline BgraCoefficients coefficients(SdrMatrix matrix)
 		: BgraCoefficients{65536,91881,22553,46802,116130};
 }
 
+#if defined(__SSE2__)
 // Four 4:2:0 pixels per vector. Split the exact 16.16 coefficients at
 // multiples of 2^16 so signed pmaddwd can retain all low bits. The largest
 // intermediate for a 10-bit component fits a signed 32-bit lane.

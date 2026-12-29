@@ -52,7 +52,7 @@ public:
 			return false;
 		display=eglGetCurrentDisplay();
 		surface=eglGetCurrentSurface(EGL_DRAW);
-		if ((!toWindow && !eglSwapInterval(display,1)) || !compositor.init(output,required)) return false;
+		if ((!toWindow && !eglSwapInterval(display,1)) || !compositor.init(output,required,toWindow)) return false;
 		windowCopy=toWindow;
 		writer=producer;
 		reader=ctx;
