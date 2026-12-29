@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · №134 · обе загрузки QEMU прошли, образ сверен
+
+[Компоненты](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470/artifacts/18155720626) SHA-256 b1d7d2a3b110fc5e70963f7456f07fb26c79f7dc01cb722b87444846e139513f. [Отчёты](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470/artifacts/18157141419) d536de3a02723a64b394b647023113f0b4e4e95ecfa44cf7e6a845b6c1520b41. Архив образа d7b99b6f2f791cfd953c178d5987ebdf51a9fc73220257ec253d5a490903dc4d. Linux, код 0 у verify-guest-report-bcs0.py для обеих копий, guest_probes.validate, check-desktop-ledger.py на извлечённом ELF, N150_NATIVE_MESA=1 private_va.py verify из 1b47c940 и tests/run002-tl18-desktop/replay-direct134.sh с ISO №134. В обоих гостевых отчётах 21 строка и один SHA-256 9364e6bf3c094c9e8313f96ecd6a7302ae0d110260abd9b86aa4e71c677e9d76.
+
+[№134](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470), попытка 1, исходники 1b47c9406b11940ab64c69883e980210b35fa1f4, дерево e0cc2a562703563382eb87f11e3481e0100cb722, RenkuOS 1bc93cc8. [Архив ISO](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470/artifacts/18156603846), SHA-256 образа `da7ce5e3e5e289b8cf39761037d845e96b24cd32c0b133be49bdbce1cf318685`, 323813376 байт. Аппаратное испытание не проводилось. RC2 не менялся. База [e24181f4](https://github.com/Cadiocto/Haiku-GPU/commit/e24181f4a156da562f3aae8b3b4142e2381f7429).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Клиент Iris · обмен плоскостями Y и UV через EGLImage
 
 tests/run002-iris/check-texture-images.sh и check.sh прошли. На каждый из llvmpipe и softpipe два цикла, 4 контекста, 8 изображений, точно 6534 байта, 24 отказа. Стенд с имитацией приватных запросов отклонил 5 вариантов без нужной поддержки с кодом 77, повреждение байта вернуло 1.
