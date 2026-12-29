@@ -29,7 +29,19 @@ def blob(path):
     return subprocess.check_output(['git', 'hash-object', path], text=True).strip()
 
 
-def stage(tree, manifest):
+def pins(patch, expected):
+    blobs = {}
+    for chunk in patch.read_text().split('diff --git ')[1:]:
+        lines = chunk.splitlines()
+        rel = Path(lines[3].removeprefix('+++ b/'))
+        require(rel in expected and rel not in blobs and lines[2] == '--- a/'+str(rel),
+                'bad patch path')
+        blobs[rel] = lines[1].split()[1].split('..')
+    require(blobs.keys() == expected, 'incomplete compositor patch')
+    return blobs
+
+
+def stage(tree, manifest, late=False):
     config = tree/app/'ServerConfig.h'
     require(config.resolve() == config and config.is_file()
             and blob(config) == '7a57dfdc5d164703dcca56700dd4c4e2dc8d2a68',
@@ -54,14 +66,7 @@ def stage(tree, manifest):
         require(rel in entries and (tree/rel).read_bytes() == prefix + src.read_bytes(),
                 'incompatible desktop profile '+str(rel))
     patch = here/'desktop-verified.patch'
-    blobs = {}
-    for chunk in patch.read_text().split('diff --git ')[1:]:
-        lines = chunk.splitlines()
-        rel = Path(lines[3].removeprefix('+++ b/'))
-        require(rel in changed and rel not in blobs and lines[2] == '--- a/'+str(rel),
-                'bad patch path')
-        blobs[rel] = lines[1].split()[1].split('..')
-    require(blobs.keys() == changed, 'incomplete compositor patch')
+    blobs = pins(patch, changed)
     # Perform every patch and blob check off to the side before updating
     # the disposable checkout or its manifest.
     originals = {}
@@ -78,6 +83,18 @@ def stage(tree, manifest):
                        cwd=scratch, check=True)
         for rel in changed:
             require(blob(scratch/rel) == blobs[rel][1], 'compositor output drift '+str(rel))
+        if late:
+            turn = here/'desktop-late-rotation.patch'
+            targets = {drawing/'interface/local'/('AccelerantHWInterface.'+ext)
+                       for ext in ('h', 'cpp')}
+            delta = pins(turn, targets)
+            for rel in targets:
+                require(delta[rel][0] == blobs[rel][1], 'rotation input drift '+str(rel))
+            subprocess.run(['git', 'apply', '--unidiff-zero', '--whitespace=error-all', turn],
+                           cwd=scratch, check=True)
+            blobs.update(delta)
+        for rel in changed:
+            require(blob(scratch/rel) == blobs[rel][1], 'final output drift '+str(rel))
             entries[rel] = digest(scratch/rel)
         previous = manifest.read_bytes()
         try:
@@ -90,6 +107,8 @@ def stage(tree, manifest):
                 (tree/rel).write_bytes(data)
             manifest.write_bytes(previous)
             raise
+    if late:
+        print('TL18_LATE_ROTATION=STAGED ROTATION_CHANGED=0 PROBE=NOT_RUN')
     print('TL18_VERIFIED_COMPOSITOR=STAGED files=30 SETTINGS_WRITTEN=0 GPU=NOT_RUN')
 
 
@@ -98,7 +117,8 @@ if __name__ == '__main__':
     parser.add_argument('tree', type=Path)
     parser.add_argument('manifest', type=Path)
     parser.add_argument('--enable-verified-compositor', action='store_true', required=True)
+    parser.add_argument('--allow-late-rotation', action='store_true')
     args = parser.parse_args()
     require(args.tree.is_dir() and args.manifest.is_file() and not args.manifest.is_symlink(),
             'need disposable source and manifest')
-    stage(args.tree.resolve(), args.manifest.resolve())
+    stage(args.tree.resolve(), args.manifest.resolve(), args.allow_late_rotation)

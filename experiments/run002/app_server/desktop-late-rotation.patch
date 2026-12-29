@@ -1,0 +1,100 @@
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+index 23f65ae21f6e734963c6b54290344d4604eb5a8b..d49983be8857aae9e18a7b39e5c0f0838c15e714 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+@@ -222,0 +223,2 @@
++			// Only SetRotation() can admit the next binding for verification.
++			uint64				fPendingDesktop = 0;
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+index 87d2088c323044720a6cee18ffc57295847e8b19..86de8caec30b8fc6e993db711327aea4a48c7c41 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+@@ -733,0 +734 @@
++		const uint64 before = fDesktopGeneration;
+@@ -743,0 +745,9 @@
++		// Still under the display write lock. Never let a remap, rollback
++		// or failed session impersonate a successful user rotation. The
++		// next layer submission must prove the new binding before use.
++		if (_.IsLocked() && fVerifiedDesktop != 0 && fVerifiedDesktop != UINT64_MAX
++			&& before != 0 && before != UINT64_MAX && fDesktopGeneration == before + 1
++			&& fDesktopGeneration != UINT64_MAX
++			&& before == (fPendingDesktop ? fPendingDesktop : fVerifiedDesktop)) {
++			fPendingDesktop = fDesktopGeneration;
++		}
+@@ -1741 +1751 @@
+-		|| (fRotation != 90 && fRotation != 270))
++		|| (fRotation != 0 && fRotation != 90 && fRotation != 270))
+@@ -1751 +1761 @@
+-	const auto logical = desktop_view(back), panel = desktop_view(front);
++	const auto current = desktop_view(back), panel = desktop_view(front);
+@@ -1753 +1763 @@
+-	if (logical.width != N150_FRAME_WIDTH || logical.height != N150_FRAME_HEIGHT
++	if (panel.width != N150_FRAME_HEIGHT || panel.height != N150_FRAME_WIDTH
+@@ -1755 +1765,28 @@
+-		|| !fDesktopQueue.canReadCompleted(logical, panel, fRotation, fDesktopGeneration,
++		|| !fDesktopQueue.canReadCompleted(current, panel, fRotation, fDesktopGeneration,
++			{fDesktopGeneration, true}))
++		return false;
++
++	// A window gets its drawing engine once. Before creating any window
++	// at 0 degrees, exercise the prospective quarter-turn geometry on a
++	// separate logical image. Neither display buffer is borrowed as scratch.
++	// This proves the running engine only. It never presents or rotates.
++	const bool offscreen = fRotation == 0;
++	if (offscreen && (current.width != panel.width || current.height != panel.height))
++		return false;
++	MallocBuffer scratch(offscreen ? uint32(N150_FRAME_WIDTH) : 0, N150_FRAME_HEIGHT);
++	if (offscreen) {
++		if (scratch.InitCheck() != B_OK)
++			return false;
++		memset(scratch.Bits(), 0, scratch.BitsLength());
++		// Distinct source words make a missing copy visible even on an
++		// otherwise empty boot display.
++		for (unsigned y = 0; y < 8; ++y) {
++			uint32* row = (uint32*)((uint8*)scratch.Bits() + y * scratch.BytesPerRow());
++			for (unsigned x = 0; x < 16; ++x)
++				row[x] = 0xff416200u + y * 16 + x;
++		}
++	}
++	const auto logical = offscreen ? desktop_view(&scratch) : current;
++	const unsigned layout = offscreen ? 90 : fRotation;
++	if (logical.width != N150_FRAME_WIDTH || logical.height != N150_FRAME_HEIGHT
++		|| !fDesktopQueue.canReadCompleted(logical, panel, layout, fDesktopGeneration,
+@@ -1769 +1806 @@
+-	bool checked = fFrameClient.submit(fDesktopQueue, logical, panel, fRotation,
++	bool checked = fFrameClient.submit(fDesktopQueue, logical, panel, layout,
+@@ -1786,0 +1824,7 @@
++	if (offscreen) {
++		debug_printf("app_server TL18 compose_wait angle=0 epoch=%llu gen=%llu client=%llu "
++			"completed=1 offscreen_px=256 back_B=0 panel_B=0\n",
++			(unsigned long long)fVerifiedDesktop, (unsigned long long)t.generation,
++			(unsigned long long)t.client);
++		return true;
++	}
+@@ -1803,0 +1848,2 @@
++	const bool pending = fPendingDesktop != 0 && fPendingDesktop == fDesktopGeneration;
++	const auto& counters = fFrameClient.traffic();
+@@ -1805 +1851 @@
+-			|| fVerifiedDesktop != fDesktopGeneration || fFrameClient.traffic().failed != 0)) {
++			|| (!pending && fVerifiedDesktop != fDesktopGeneration) || counters.failed != 0)) {
+@@ -1814,0 +1861 @@
++	const auto verified = counters.verified;
+@@ -1826,0 +1874,18 @@
++	}
++	if (pending) {
++		// A new epoch rules out a retained frame. The first accepted
++		// packet must advance both completion and verification. DEFERRED
++		// returned above and left the admission pending.
++		if (verified == UINT64_MAX || counters.verified != verified + 1
++			|| counters.completed != counters.verified || counters.submitted != counters.completed
++			|| counters.failed != 0) {
++			fVerifiedDesktop = UINT64_MAX;
++			debug_printf("app_server TL18 compose_cpu turn_unverified=1\n");
++			return false;
++		}
++		fVerifiedDesktop = fPendingDesktop;
++		fPendingDesktop = 0;
++		debug_printf("app_server TL18 compose_turn angle=%d epoch=%llu gen=%llu client=%llu "
++			"completed=%llu\n", int(fRotation), (unsigned long long)fVerifiedDesktop,
++			(unsigned long long)counters.generation, (unsigned long long)counters.client,
++			(unsigned long long)counters.completed);

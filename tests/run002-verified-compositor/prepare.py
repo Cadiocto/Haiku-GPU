@@ -3,13 +3,16 @@
 """Compile the real optional and stock startup paths with instrumented host fixtures."""
 from pathlib import Path
 import subprocess
+import os
 import sys
 import shutil
 
 here = Path(__file__).resolve().parent
 load = here.parent/'run002-desktop-load'
 run = here.parents[1]/'experiments/run002'
-up, out = map(Path, sys.argv[1:])
+up, out = map(Path, sys.argv[1:3])
+late = sys.argv[3:] == ['--late']
+assert late or not sys.argv[3:]
 tree = out/'tree'
 manifest = out/'desktop.sha256'
 app = tree/'src/servers/app'
@@ -18,8 +21,8 @@ stage = run/'app_server/stage-verified-compositor.py'
 flag = '--enable-verified-compositor'
 
 
-def launch(script, *args, refuse=False):
-    p = subprocess.run([sys.executable, '-B', script, *args], text=True, capture_output=True)
+def launch(script, *args, refuse=False, env=None):
+    p = subprocess.run([sys.executable, '-B', script, *args], text=True, capture_output=True, env=env)
     if bool(p.returncode) != refuse:
         raise SystemExit('unexpected stage result '+str(script)+' '+p.stdout+p.stderr)
 
@@ -60,7 +63,19 @@ manifest.unlink()
 launch(run/'boot/stage-live-desktop.py', tree, manifest)
 launch(run/'app_server/stage-desktop-session.py', tree, manifest)
 reject(flag)
-launch(run/'app_server/stage-desktop-run.py', tree, manifest)
+profile = out/'profile'
+listing = out/'profile.sha256'
+shutil.copytree(tree, profile)
+shutil.copyfile(manifest, listing)
+driver = run/'app_server/stage-desktop-run.py'
+for allowed, turn in (('0', '1'), ('1', 'invalid')):
+    env = dict(os.environ, TL18_PROFILE=allowed, TL18_LATE_ROTATION=turn)
+    launch(driver, profile, listing, refuse=True, env=env)
+    assert listing.read_bytes() == manifest.read_bytes()
+    subprocess.run(['sha256sum', '--quiet', '-c', listing], cwd=profile, check=True)
+env = dict(os.environ, TL18_PROFILE='1', TL18_LATE_ROTATION=str(int(late)))
+launch(driver, profile, listing, env=env)
+launch(driver, tree, manifest)
 assert len(manifest.read_text().splitlines()) == 27
 original = (app/'Desktop.cpp').read_text()
 assert 'VerifyDesktopComposition' not in original and 'TL18 compose_start' not in original
@@ -72,11 +87,19 @@ for path in (app/'ServerConfig.h', app/'Desktop.cpp', app/'DesktopSettingsPrivat
     path.write_bytes(saved+b'\n')
     reject(flag)
     path.write_bytes(saved)
-launch(stage, tree, manifest, flag)
+turn = '--allow-late-rotation'
+if late:
+    reject(turn)
+    reject(flag, '--allow-late')
+launch(stage, tree, manifest, flag, *([turn] if late else []))
 assert len(manifest.read_text().splitlines()) == 30
+assert listing.read_bytes() == manifest.read_bytes()
+subprocess.run(['sha256sum', '--quiet', '-c', listing], cwd=profile, check=True)
+print('HOST_VERIFIED_PROFILE=PASS CLI_MATCH=1 INVALID_ENV=2 LATE_ROTATION='+str(int(late)))
 subprocess.run(['sha256sum', '--quiet', '-c', manifest], cwd=tree, check=True)
 reject(flag)
-print('HOST_VERIFIED_STAGE=PASS original_files=27 optional_files=30 refused=9 input_unchanged=1')
+print('HOST_VERIFIED_STAGE=PASS original_files=27 optional_files=30 refused='
+      +str(11 if late else 9)+' input_unchanged=1')
 
 for name in ('Compositor.cpp', 'Compositor.h'):
     shutil.copyfile(app/name, out/name.lower())
@@ -176,6 +199,11 @@ kit += method(comp, 'void\nCompositor::ScreenReleased()')
 for src, name in [(original, 'Original'), (desktop, 'Optional')]:
     block = between(src, '// The compositor builds the screen', '// Restore brightness')
     kit += 'void Desktop::'+name+'()\n{\n'+block+'\n}\n'
+assert ('TL18 compose_wait' in accel) == late
+if late:
+    from rotation import add
+    kit = add(kit, up, desktop, accel, (draw/'HWInterface.cpp').read_text(), method, between, replace)
+    kit = '#define HAVE_LATE_ROTATION 1\n'+kit
 (out/'probe-kit.h').write_text(kit)
 service = (load/'service.cpp').read_text()
 service = replace(service, 'Model model;', '#include "fault.h"\nModel model;')

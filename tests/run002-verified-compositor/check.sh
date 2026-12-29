@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Linux RAM and local port models. No image, install, device or native execution.
 set -euo pipefail
-export LC_ALL=C PYTHONDONTWRITEBYTECODE=1 TL18_PROFILE=0
+export LC_ALL=C PYTHONDONTWRITEBYTECODE=1 TL18_PROFILE=0 TL18_LATE_ROTATION=0
 here=$(cd "$(dirname "$0")" && pwd)
 desk="$here/../run002-tl18-desktop"
 load="$here/../run002-desktop-load"
@@ -16,7 +16,7 @@ while read -r hash file; do
     mkdir -p "$work/$(dirname "$file")"
     cp "$os/$file" "$work/$file"
 done < <(awk '{print $1, "headers/"$2}' "$here/../run002-bview/renku-headers.git"; cat "$desk/regions.git")
-python3 -B "$here/prepare.py" "$os" "$work"
+python3 -B "$here/prepare.py" "$os" "$work" "${@:2}"
 draw="$work/tree/src/servers/app/drawing"
 sed -n '/^status_t transferRegions(/,/^}/p' "$run/kernel/NativeRenderService.cpp" >"$work/transfer.inc"
 cat > "$work/types.h" <<'CPP'
@@ -47,4 +47,15 @@ done
 "$cxx" "${flags[@]}" -Wall -Wextra -Werror -I"$work/ports" -no-pie "$work"/*.o "$work/service.cpp" \
     "$draw"/{N150FrameClient,N150TiledRenderer,N150ScreenDamage}.cpp \
     -Wl,--gc-sections,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/model"
+if [[ ${2:-} == --late ]]; then
+    for marker in compose_wait compose_turn compose_probe compose_start; do
+        grep -aq "TL18 $marker" "$work/model"
+    done
+    objdump -dC "$work/model" > "$work/host.s"
+    for method in VerifyDesktopComposition TryDesktopLayers; do
+        sed -n "/^[0-9a-f]* <AccelerantHWInterface::$method(.*)>:/,/^$/p" "$work/host.s" \
+            | grep 'call.*<n150_render::FrameClient::submit(' > /dev/null
+    done
+    echo 'HOST_TURN_ELF=PASS CALL=FrameClient::submit IOCTL=WRAPPED'
+fi
 "$work/model"

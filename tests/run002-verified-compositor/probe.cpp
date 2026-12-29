@@ -18,6 +18,9 @@ void reset()
 void missing(Desktop& d,unsigned angle)
 {
 	d.card.fRotation=angle;
+#ifdef HAVE_LATE_ROTATION
+	if (!angle) d.card.back=RenderingBuffer(H,W,H);
+#endif
 	d.setting.load(B_ENTRY_NOT_FOUND,{B_NAME_NOT_FOUND,false});
 	assert(!d.setting.CompositedDesktop() && d.setting.NoCompositorSetting());
 }
@@ -186,9 +189,15 @@ void scene(unsigned angle,bool remap)
 	printf("COMPOSE angle=%u split=2 cpu_pixels=%llu loss=%s cpu_continues=1 replay=0\n",
 		angle,(unsigned long long)t.splitPixels,remap ? "remap":"lost_reply");
 }
+#ifdef HAVE_LATE_ROTATION
+#include "late.inc"
+#endif
 }
 int main()
 {
+#ifdef HAVE_LATE_ROTATION
+	late();
+#endif
 	for (unsigned angle:{90u,270u}) {
 		policies(angle);
 		noProof(angle);
