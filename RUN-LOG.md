@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Mesa Core · два полных набора входов
+
+Изменены capture.sh, snapshot.c и README-RU.md. Пройден bash -n и локальные тесты ввода в предыдущем коммите. Данные генерирует только no-op в отдельном каталоге с umask 077. Архив содержит отчёты.
+
+Только research/tl18-iris и журналы. Параллельный [№133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) продолжает собственную нативную сборку. Новая проверка работает на процессоре без устройства. База [22b5c604](https://github.com/Cadiocto/Haiku-GPU/commit/22b5c604b0367aab491c22b51d5547ae5cd4d01f).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris · полное начальное содержимое GEM
 
 Обновлены tests/run002-iris/{cpu-resources.inc,session.inc,context.cpp}. Пройдены check-file.sh с ASan и UBSan и локальная запись с обратным чтением синтетического набора из 26 объектов при N150_IRIS_FULL_INPUTS=1.

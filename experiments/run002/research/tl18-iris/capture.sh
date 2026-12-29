@@ -8,9 +8,10 @@ out=$(realpath -e "$2")
 cd "$1"
 test ! -e /dev/dri && test ! -L /dev/dri || exit 77
 test ! -e batch0 && test ! -e batch1 && test ! -e reference
+test ! -e seed0 && test ! -L seed0
 umask 077
 mkdir state
-trap 'rm -f reference batch0 batch1 state/[0-9]*; rmdir state' EXIT
+trap 'rm -f reference batch0 batch1 state/[0-9]* seed0/[0-9]*; rmdir state; if [[ -d seed0 ]]; then rmdir seed0; fi' EXIT
 base=(env -i PATH=/usr/bin:/bin MESA_SHADER_CACHE_DISABLE=true mesa_glthread=false)
 lib="$PWD/host-mesa/lib"
 shim="$PWD/build/src/intel/tools/libintel_noop_drm_shim.so"
@@ -45,9 +46,14 @@ run_sample() {
         if [[ $prefix == compute- ]]; then
             cp state/5 reference
             chmod 400 reference
+            mv state seed0
+            mkdir state
         else
             cmp reference state/5
-            N150_IRIS_CPU_DIR="$PWD" bash "$tests/check-file.sh" | tee "$out/context.txt"
+            cmp seed0/02 seed0/7
+            cmp state/02 state/7
+            N150_IRIS_FULL_INPUTS=1 N150_IRIS_CPU_DIR="$PWD" bash "$tests/check-file.sh" | tee "$out/context.txt"
+            grep -Fx 'PASS CPU Iris 26 full object inputs through file ioctls, seeds 0 and 65536, GPU=NOT_RUN' "$out/context.txt"
             grep -Fx 'PASS CPU Iris independent program, both batches, 5 full immutable objects, GPU=NOT_RUN' "$out/context.txt"
         fi
     fi
@@ -67,8 +73,8 @@ fi
 
 # A compute context has no window to draw into. Isolate the default
 # framebuffer allocation from the choice of API and SSBO contents.
-run_sample compute- N150_CORE=1 N150_COMPUTE_ONLY=1
-run_sample repeat- N150_CORE=1 N150_COMPUTE_ONLY=1 N150_SECOND_CONTEXT=1
+run_sample compute- N150_CAPTURE_INPUTS=1 N150_CORE=1 N150_COMPUTE_ONLY=1
+run_sample repeat- N150_CAPTURE_INPUTS=1 N150_CORE=1 N150_COMPUTE_ONLY=1 N150_SECOND_CONTEXT=1
 for prefix in compute- repeat-; do
     grep -F 'Core Profile' "$out/${prefix}iris.txt"
     grep -E '^AUX_OBJECT 0x[0-9a-f]+ 2097152 nonzero_bytes 0$' "$out/${prefix}layout.txt"

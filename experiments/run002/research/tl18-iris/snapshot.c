@@ -35,12 +35,18 @@ static int n150_shim_exec(int fd,unsigned long req,void *arg) {
          fprintf(stderr,"XPIPE %u %u %#llx %#x %#x %#x\n",4*j,(q[j+1]>>14)&3,
           (unsigned long long)q[j+3]<<32 | q[j+2],q[j+1],q[j+4],q[j+5]);
    }
-   /* Read only this synthetic dispatch's immutable state. No
-    * writable storage or mapped client memory enters the test. */
-   if(batch==1 && i && !(objs[i].flags & EXEC_OBJECT_WRITE) &&
-      (bo->size==65536 || bo->size==524288 || bo->size==2097152)) {
+   /* Only the two surfaceless control runs retain full initial
+    * contents. This reads the synthetic shim's own memory file before
+    * the no-op returns. It never follows GEM or application pointers. */
+   const bool full=getenv("N150_CAPTURE_INPUTS")!=NULL;
+   const bool immutable=batch==1 && i && !(objs[i].flags & EXEC_OBJECT_WRITE) &&
+      (bo->size==65536 || bo->size==524288 || bo->size==2097152);
+   if(full || immutable) {
+     if(full && (a->buffer_count!=(batch?9:4) || !bo->size ||
+         bo->size%4096 || bo->size>2097152))abort();
      char name[32];
-     snprintf(name,sizeof(name),"state/%u",i);
+     if(immutable)snprintf(name,sizeof(name),"state/%u",i);
+     else snprintf(name,sizeof(name),"state/%u%u",batch,i);
      FILE *state=fopen(name,"wbx");
      if(!state)abort();
      unsigned char page[4096];
