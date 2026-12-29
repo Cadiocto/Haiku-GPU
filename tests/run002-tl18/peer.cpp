@@ -41,10 +41,16 @@ void installIrisPoolFixture()
 	};
 }
 #endif
+#ifdef N150_TEST_IRIS_OWNER
+#include "iris-peer.inc"
+#endif
 void testDesktopPeers()
 {
 	SessionGuard guard;
 	assert(live() && sOwner && sEpoch);
+#ifdef N150_TEST_IRIS_OWNER
+	forkIrisPeer();
+#endif
 	assert(!sOwner->pausePeer(sEpoch,0) && !sOwner->pausePeer(sEpoch+1,1));
 	for (unsigned i=1;i<=2;++i) {
 		auto* page=sOwner->pausePeer(sEpoch,i);

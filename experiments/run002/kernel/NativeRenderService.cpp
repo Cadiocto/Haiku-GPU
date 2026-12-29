@@ -18,6 +18,7 @@
 #include "NativePeerSession.h"
 #ifdef N150_DESKTOP_IRIS
 #include "NativeRcsProvider.h"
+#include "NativeRcsIrisPeer.h"
 #endif
 #include <Drivers.h>
 #ifdef N150_JOINED_LIVE

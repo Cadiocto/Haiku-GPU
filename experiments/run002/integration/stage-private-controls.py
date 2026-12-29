@@ -25,6 +25,7 @@ OWNERS = '''// SPDX-License-Identifier: MIT
 #define N150_DESKTOP_VCS 1
 #include "NativeMediaDesktop.h"
 #include "NativeRcsIrisSession.h"
+#include "NativeRcsIrisPeer.h"
 namespace n150_media {
 MediaFileProvider compileMediaOwner(NativeMediaDesktop::Policy& p)
 {
@@ -32,6 +33,11 @@ MediaFileProvider compileMediaOwner(NativeMediaDesktop::Policy& p)
 }
 }
 namespace n150_copy {
+bool compileIrisPeer(NativeRcsIrisPeer& peer,CandidateEngineOwner& owner,
+    const RcsIrisPeerPolicy& policy,const n150_rcs_grant& gate)
+{
+    return peer.connect(owner,policy,gate);
+}
 bool compileIrisOwner(NativeRcsIrisSession& s,const RcsIrisSessionOwner& o,
     NativeRcsDesktop& d)
 {
@@ -59,7 +65,7 @@ def stage(tree, manifest):
             raise ValueError('linked input ' + str(path))
         if path.suffix in ('.h', '.inc'):
             inputs[path.relative_to(source).as_posix()] = path.read_text()
-    for name in ('NativeRenderService.h', 'NativeRcsIrisSession.h', 'NativeHcpStorage.h'):
+    for name in ('NativeRenderService.h', 'NativeRcsIrisSession.h', 'NativeRcsIrisPeer.h', 'NativeHcpStorage.h'):
         if inputs.get(name) != (BASE/'kernel'/name).read_text():
             raise ValueError('stale ' + name)
     for name, origin in zip(UNITS, ('NativeRenderDriver.cpp', 'NativeRenderService.cpp')):

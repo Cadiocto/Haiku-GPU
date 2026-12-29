@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Владелец Iris и возврат управления рабочему столу
+
+Добавлены NativeRcsIrisPeer.h, iris-peer.inc и проверка частного объекта. В четырёх запусках макета каждый раз два отказа GGTT позволили возобновить BCS, отзыв разрешения во время выдачи удержал память. Команды N150_TEST_ENGINES=1 N150_TEST_IRIS=1 bash tests/run002-tl18/check.sh, tests/run002-rcs-owner/check.sh, tests/run002-iris/check-file.sh и N150_PRIVATE_CHECK=1 N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py с закреплёнными исходниками.
+
+NativeRcsIrisPeer связывает две последовательные выдачи NativeRcsIrisSession с CandidateEngineOwner, паузой BCS, выдачей страниц и возвратом RCS. Сборка №134 на 1b47c940 ещё выполняется и не содержит этот код. RC2 и поворот сохранены. База [4f6f2b16](https://github.com/Cadiocto/Haiku-GPU/commit/4f6f2b167208b339f59cca5630fe2d984c98f870).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Очередь VCS для VP9 и AV1
 
 Добавлены Gen12TileJob и NativeTileQueue, расширены NativeVcsEngine и проверки ресурсов. В каждой из двух локальных сборок FFmpeg прошли 36 кадров, 30 переносов состояния и 10 отказов. Проверка интеграции частных модулей прошла.
