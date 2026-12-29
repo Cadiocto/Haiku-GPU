@@ -170,9 +170,9 @@ static void pcm(const char* path)
 	assert(p && out);
 	int status;
 	const unsigned rate=unsigned(atoi(getenv("N150_TIMELINE_FPS")));
-	assert(rate==24 || rate==30);
+	assert(rate==24 || rate==30 || rate==60);
 	const bool soak=getenv("N150_TIMELINE_SOAK");
-	std::vector<uint8_t> reference[30];
+	std::vector<std::vector<uint8_t>> reference(soak ? rate : 0);
 	unsigned frames=0;
 	int64_t samples=0;
 	while ((status=av_read_frame(input,p))==0) {

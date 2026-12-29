@@ -164,7 +164,7 @@ int main(int argc,char** argv)
 	assert(!setenv("RENKU_N150_PRIVATE_VA",getenv("N150_WINDOW")?"auto-direct":"direct",1));
 	if (getenv("N150_TIMELINE")) {
 		rate=unsigned(atoi(getenv("N150_TIMELINE_FPS")));
-		assert(rate==24 || rate==30);
+		assert(rate==24 || rate==30 || rate==60);
 		timeline=unsigned(atoi(getenv("N150_TIMELINE")))*rate;
 		assert(timeline>=4*rate && timeline<=60*rate);
 		return runTimeline(argv[1]);

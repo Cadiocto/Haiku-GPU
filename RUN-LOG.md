@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Direct 1080p60 и серия коротких команд Iris №16
+
+Имитатор VLD и llvmpipe 1080p60, файл PCM. Полные 45 секунд воспроизведения под нагрузкой 2500/2700, без полных host-наборов с LP_NUM_THREADS=4 показано 2584/2700. Во втором случае p50/95/99 опоздания 150/18720/40584 мкс, |A/V| p99 36630 мкс, 170.7% одного ядра. С паузой и перемоткой 5460 декодировано, 5208 показано, 247 пропусков, 5 до старта, 0 ранних.
+
+[CPU №16](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52554561756) FAIL на выборе двух форм 3DPRIMITIVE в XML у байта 1324. Архив 18157903750 SHA256 568b46c16eda81ec131dd1bf4b1447306ce4c612744347d8bdb17c2fd272df4d. GPU не исполнялся. База [b260a266](https://github.com/Cadiocto/Haiku-GPU/commit/b260a266ba4e3966c793a356303b9c41f9e45fcf).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris в одном контексте и разбор двух отказов №135
 
 Локально обе полные группы run-host-tests и run-bcs0-host-tests для 0df7807e PASS. Нативно haiku_egl, Iris, app_server, привязка Direct PASS, исполнения на устройстве нет. Новое покрытие в tests/run002-iris/{context.cpp,session.inc,pair.inc,window.inc} и rcs/LIFECYCLE.md.

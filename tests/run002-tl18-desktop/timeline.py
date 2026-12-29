@@ -19,7 +19,7 @@ if not __debug__:
 soak = sys.argv[3:] == ["--soak"]
 assert soak or len(sys.argv) == 3
 seconds, rate = map(int, sys.argv[1:3])
-assert (45 if soak else 4) <= seconds <= 60 and rate in (24, 30)
+assert (45 if soak else 4) <= seconds <= 60 and rate in (24, 30, 60)
 frames, samples = seconds*rate, 48000//rate
 split, restart, continuous = 2*rate, rate+5, 3*rate
 segments = [(0, rate), (rate, split), (restart, frames)]

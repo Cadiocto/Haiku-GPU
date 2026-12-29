@@ -16,8 +16,9 @@ if [[ ${N150_TIMELINE_SOAK:-0} == 1 ]]; then
     (( duration >= 45 )) || { echo "Expected at least 45 seconds for soak" >&2; exit 2; }
     case ${N150_SOAK_FPS:-both} in
         both) rates=(30 24);;
-        30|24) rates=("$N150_SOAK_FPS");;
-        *) echo "Expected 24, 30 or both" >&2; exit 2;;
+        all) rates=(24 30 60);;
+        60|30|24) rates=("$N150_SOAK_FPS");;
+        *) echo "Expected 24, 30, 60, both or all" >&2; exit 2;;
     esac
     touch soak
 else

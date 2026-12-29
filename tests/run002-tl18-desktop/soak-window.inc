@@ -50,7 +50,7 @@ static void load(TransportDriver& driver)
 	auto* file=fopen("unit.raw","rb");
 	assert(file && !fseek(file,0,SEEK_END));
 	const auto bytes=ftell(file);
-	assert(bytes==24*nv12 || bytes==30*nv12);
+	assert(bytes==24*nv12 || bytes==30*nv12 || bytes==60*nv12);
 	fps=unsigned(bytes)/nv12;
 	source.resize(bytes);
 	assert(!fseek(file,0,SEEK_SET) && fread(source.data(),1,bytes,file)==size_t(bytes)

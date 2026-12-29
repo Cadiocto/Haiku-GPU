@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Direct 1080p60 и серия коротких команд Iris №16
+
+В tests/run002-tl18-desktop добавлены 60 Гц и размер GOP в direct-player, direct-plugin, soak-window и timeline. В tests/run002-iris и research/tl18-iris/RepeatTrace.h закреплены пять запросов одного контекста Mesa.
+
+[CPU №16](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52554561756) FAIL на выборе двух форм 3DPRIMITIVE в XML у байта 1324. Архив 18157903750 SHA256 568b46c16eda81ec131dd1bf4b1447306ce4c612744347d8bdb17c2fd272df4d. GPU не исполнялся. База [b260a266](https://github.com/Cadiocto/Haiku-GPU/commit/b260a266ba4e3966c793a356303b9c41f9e45fcf).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris в одном контексте и разбор двух отказов №135
 
 RcsContext, NativeRcsIrisSession, NativeRcsIrisQueue и NativeRcsDesktop разрешают серию полных compute после начального render с проверкой предшествующего fine fence, GEM, VM, таблиц и программы. Повторный короткий запрос Mesa 184 B пока не допускается.

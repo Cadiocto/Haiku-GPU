@@ -411,6 +411,7 @@ void run(unsigned slot,bool current) {
 }
 }
 #include "pair.inc"
+#include "repeat.inc"
 int main()
 {
 	for (unsigned i=0;i<kRcsGlobalPages;++i) pages[i]={global[i],0x1000000+8192*i};
@@ -419,6 +420,17 @@ int main()
 		run(1,current);
 		assert(vm.releaseGeneration({current?8u:7u,2,202}));
 	}
+	const auto recorder=fork();
+	assert(recorder>=0);
+	if (!recorder) {
+		trace::run();
+		_exit(0);
+	}
+	int recording=0;
+	assert(waitpid(recorder,&recording,0)==recorder && WIFEXITED(recording) && !WEXITSTATUS(recording));
+	printf("PASS Iris repeat metadata, 5 snapshots, 3 short batches refused, 138 word edits, "
+		"39 data edits, 18 sync faults, %s, GPU=NOT_RUN\n",
+		trace::captured?"40 complete shim inputs":"captured commands with synthetic objects");
 	const auto fileChild=fork();
 	assert(fileChild>=0);
 	if (!fileChild) {
