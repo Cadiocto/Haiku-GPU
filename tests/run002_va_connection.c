@@ -33,6 +33,13 @@ VADisplay __wrap_vaGetDisplayRenkuN150IP(int fd)
     return NULL;
 }
 
+VADisplay __wrap_vaGetDisplayRenkuN150HCP(int fd)
+{
+    assert(!route && fd == opened && fcntl(fd, F_GETFD) >= 0);
+    route = 3;
+    return NULL;
+}
+
 static void check(const char* name, const char* path, int driver, int expected)
 {
     AVBufferRef* device = NULL;
@@ -59,12 +66,14 @@ int main(void)
     check(NULL, node, 0, 1);
     check("renku", node, 0, 1);
     check("renku-ip", node, 0, 2);
-    for (int i = 0; i < 2; ++i) {
-        const char* name = i ? "renku-ip" : "renku";
+    check("renku-hcp", node, 0, 3);
+    const char* routes[] = {"renku", "renku-ip", "renku-hcp"};
+    for (int i = 0; i < 3; ++i) {
+        const char* name = routes[i];
         check(name, NULL, 0, 0);
         check(name, "/dev/null", 0, 0);
         check(name, node, 1, 0);
     }
-    puts("PASS pinned FFmpeg VA connection regular=2 ip=1 refused=6 closed=3 VCS=NOT_RUN");
+    puts("PASS pinned FFmpeg VA connection regular=2 ip=1 hcp=1 refused=9 closed=4 VCS=NOT_RUN");
     return 0;
 }

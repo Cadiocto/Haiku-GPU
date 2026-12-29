@@ -38,6 +38,7 @@ public:
 	VaDecoder& operator=(const VaDecoder&)=delete;
 
 	static bool ipPoolSize(int count) { return count>=2 && count<=20; }
+	static bool hcpPoolSize(int count) { return count>=3 && count<=20; }
 
 	bool attach(AVCodecContext& codec, uint32_t codecs)
 	{
@@ -45,6 +46,10 @@ public:
 		if (fOwner || !display || !codecs || codec.opaque || avcodec_is_open(&codec)
 			|| ((codecs&RENKU_N150_CODEC_AVC_IP_ONLY) && (codecs!=RENKU_N150_CODEC_AVC_IP_ONLY
 				|| codec.codec_id!=AV_CODEC_ID_H264 || codec.extra_hw_frames>0))
+			|| ((codecs&RENKU_N150_CODEC_HCP_IP_ONLY) && (codecs!=RENKU_N150_CODEC_HCP_IP_ONLY
+				|| codec.codec_id!=AV_CODEC_ID_HEVC || codec.extra_hw_frames>0
+				|| codec.width<16 || codec.height<16 || codec.width>3840 || codec.height>2160
+				|| ((codec.width|codec.height)&1)))
 			|| codec.hw_frames_ctx || codec.thread_count!=1
 			|| codec.get_format!=avcodec_default_get_format
 			|| (codec.hwaccel_flags&AV_HWACCEL_FLAG_ALLOW_PROFILE_MISMATCH)) return false;
@@ -83,7 +88,7 @@ public:
 			|| !frame.hw_frames_ctx->data || displayOf(fOwner->hw_device_ctx)!=fDisplay)
 			return false;
 		const auto* pool=reinterpret_cast<const AVHWFramesContext*>(frame.hw_frames_ctx->data);
-		if (fCodecs==RENKU_N150_CODEC_AVC_IP_ONLY && (!ipPoolSize(pool->initial_pool_size)
+		if (restricted() && (!poolSize(pool->initial_pool_size)
 			|| frame.width!=fVisibleWidth || frame.height!=fVisibleHeight
 			|| (frame.pict_type!=AV_PICTURE_TYPE_I && frame.pict_type!=AV_PICTURE_TYPE_P)
 			|| (frame.pict_type==AV_PICTURE_TYPE_I)!=bool(frame.flags&AV_FRAME_FLAG_KEY)))
@@ -98,6 +103,14 @@ public:
 	}
 
 private:
+	bool restricted() const
+	{
+		return fCodecs==RENKU_N150_CODEC_AVC_IP_ONLY || fCodecs==RENKU_N150_CODEC_HCP_IP_ONLY;
+	}
+	bool poolSize(int count) const
+	{
+		return fCodecs==RENKU_N150_CODEC_HCP_IP_ONLY ? hcpPoolSize(count):ipPoolSize(count);
+	}
 	static VADisplay displayOf(const AVBufferRef* ref)
 	{
 		if (!ref || !ref->data || ref->size<sizeof(AVHWDeviceContext)) return nullptr;
@@ -154,6 +167,12 @@ private:
 			|| (codec->field_order!=AV_FIELD_UNKNOWN && codec->field_order!=AV_FIELD_PROGRESSIVE)
 			|| codec->coded_width!=((gate.fVisibleWidth+15)&~15)
 			|| codec->coded_height!=((gate.fVisibleHeight+15)&~15))) return AV_PIX_FMT_NONE;
+		if (gate.fCodecs==RENKU_N150_CODEC_HCP_IP_ONLY && (codec->codec_id!=AV_CODEC_ID_HEVC
+			|| codec->profile!=(ten ? AV_PROFILE_HEVC_MAIN_10:AV_PROFILE_HEVC_MAIN)
+			|| codec->has_b_frames || codec->extra_hw_frames>0
+			|| (codec->field_order!=AV_FIELD_UNKNOWN && codec->field_order!=AV_FIELD_PROGRESSIVE)
+			|| codec->coded_width!=((gate.fVisibleWidth+7)&~7)
+			|| codec->coded_height!=((gate.fVisibleHeight+7)&~7))) return AV_PIX_FMT_NONE;
 		auto report=probeVaDecode(gate.fDisplay,gate.fCodecs,
 			profile(codec->codec_id,codec->profile),ten ? 10 : 8,
 			codec->coded_width,codec->coded_height);
@@ -166,7 +185,7 @@ private:
 		// With VA-API 1.x FFmpeg 7 can select a dynamic pool with no
 		// enumerable target IDs. This worker admits only fixed pools.
 		// Reserve the same reference and working sets as FFmpeg 6.1.
-		if ((ip || LIBAVCODEC_VERSION_MAJOR>=61)
+		if ((gate.restricted() || LIBAVCODEC_VERSION_MAJOR>=61)
 			&& (!avcodec_is_open(codec) || !gate.preparePool(codec))) {
 			gate.fExpected=AV_PIX_FMT_NONE;
 			return AV_PIX_FMT_NONE;
@@ -193,11 +212,11 @@ private:
 		if (ok) {
 			frames->initial_pool_size=frames->initial_pool_size
 				? frames->initial_pool_size+3 : reference+4+extra;
-			ok=(fCodecs!=RENKU_N150_CODEC_AVC_IP_ONLY || ipPoolSize(frames->initial_pool_size))
+			ok=(!restricted() || poolSize(frames->initial_pool_size))
 				&& av_hwframe_ctx_init(pool)>=0;
-			if (ok && fCodecs==RENKU_N150_CODEC_AVC_IP_ONLY) {
+			if (ok && restricted()) {
 				const auto* va=static_cast<const AVVAAPIFramesContext*>(frames->hwctx);
-				ok=va && va->surface_ids && ipPoolSize(va->nb_surfaces)
+				ok=va && va->surface_ids && poolSize(va->nb_surfaces)
 					&& va->nb_surfaces==frames->initial_pool_size;
 			}
 		}

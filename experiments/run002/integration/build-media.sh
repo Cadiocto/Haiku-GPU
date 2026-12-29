@@ -119,7 +119,7 @@ done
 	-o /result/renku_iHD_drv_video.so
 BUILD
 (cd "$os" && sha256sum --quiet -c "$out/PLAYER-SOURCES.sha256" "$out/DECODER-SOURCES.sha256")
-python3 -B "$here/verify-media.py" "$out" --player --vld --decoder | tee "$out/verify.txt"
+python3 -B "$here/verify-media.py" "$out" --player --vld --decoder --hcp | tee "$out/verify.txt"
 (cd "$out" && sha256sum libva.so.2 n150-va-core-smoke libavutil.so libavcodec.so n150-va-worker.so renku_iHD_drv_video.so >MEDIA.sha256)
 (cd "$out" && sha256sum MediaPlayer MediaPlayer-source.tar.gz PLAYER-SOURCES.sha256 >PLAYER.sha256)
 (cd "$out" && sha256sum ffmpeg-plugin ffmpeg-plugin-source.tar.gz DECODER-SOURCES.sha256 >DECODER.sha256)

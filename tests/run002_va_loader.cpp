@@ -14,7 +14,9 @@
 
 static int original,duplicate=-1;
 static bool ready=false,stale=false,failClose=false;
-static bool ip=false;
+static bool ip=false,hcp=false;
+static unsigned hcpProfiles=RENKU_HEVC_MAIN|RENKU_HEVC_MAIN10;
+static unsigned maxHcpWidth=3840,extraMask=0;
 static unsigned queries,limits,binds,unbinds;
 extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 {
@@ -29,7 +31,8 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 		assert(va_arg(ap,size_t)==sizeof(*caps));
 		++queries;
 		if (ready) *caps={1,32,0x46d48086,0x80391e50,15,
-			stale ? 2u : ip ? RENKU_N150_CODEC_AVC_IP_ONLY:1u,0,0};
+			stale ? 2u : hcp ? RENKU_N150_CODEC_HCP_IP_ONLY:ip ? RENKU_N150_CODEC_AVC_IP_ONLY:1u,0,0};
+		caps->codecs|=extraMask;
 	} else {
 		assert(op==RENKU_N150_MEDIA_VLD);
 		auto* q=va_arg(ap,renku_vld_control*);
@@ -38,13 +41,15 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 		q->out.result=RENKU_VLD_OK;
 		switch (q->in.op) {
 			case RENKU_VLD_LIMITS:
-				q->out.profiles=ip ? (RENKU_AVC_HIGH_IDR|RENKU_AVC_HIGH_IP):unsigned(RENKU_AVC_HIGH);
-				q->out.max_width=1920;
-				q->out.max_height=1088;
+				q->out.profiles=hcp ? hcpProfiles:ip ? (RENKU_AVC_HIGH_IDR|RENKU_AVC_HIGH_IP):unsigned(RENKU_AVC_HIGH);
+				q->out.max_width=hcp ? maxHcpWidth:1920;
+				q->out.max_height=hcp ? 2160:1088;
 				++limits;
 				break;
 			case RENKU_VLD_BIND:
-				assert(q->in.owner==31 && q->in.profile==(ip ? RENKU_AVC_HIGH_IP:RENKU_AVC_HIGH));
+				assert(q->in.owner==31);
+				if (hcp) assert((q->in.profile&hcpProfiles) && q->in.count==3);
+				else assert(q->in.profile==(ip ? RENKU_AVC_HIGH_IP:RENKU_AVC_HIGH));
 				q->out.context=45;
 				++binds;
 				break;
@@ -125,7 +130,65 @@ int main()
 	assert(!vaDestroyContext(dpy,context) && !vaDestroySurfaces(dpy,pair,2));
 	assert(!vaDestroyConfig(dpy,id) && !vaTerminate(dpy));
 	closed();
-	assert(queries==14 && limits==3 && binds==3 && unbinds==3 && !close(original));
+	assert(queries==14 && limits==3 && binds==3 && unbinds==3);
+	assert(!vaGetDisplayRenkuN150HCP(original));
+	closed();
+	ip=false;
+	assert(!vaGetDisplayRenkuN150HCP(original));
+	closed();
+	hcp=true;
+	for (unsigned i=0;i<2;++i) {
+		extraMask=i ? RENKU_N150_CODEC_AVC_IP_ONLY:RENKU_N150_CODEC_HEVC;
+		assert(!vaGetDisplayRenkuN150(original));
+		closed();
+		assert(!vaGetDisplayRenkuN150IP(original));
+		closed();
+		assert(!vaGetDisplayRenkuN150HCP(original));
+		closed();
+	}
+	extraMask=0;
+	assert(!vaGetDisplayRenkuN150(original));
+	closed();
+	assert(!vaGetDisplayRenkuN150IP(original));
+	closed();
+	for (unsigned i=0;i<5;++i) {
+		hcpProfiles=i==0 ? 0u : (RENKU_HEVC_MAIN|RENKU_HEVC_MAIN10);
+		if (i==1) hcpProfiles|=RENKU_AVC_HIGH_IP;
+		if (i==2) hcpProfiles|=RENKU_AVC_HIGH;
+		if (i==3) maxHcpWidth=4096;
+		if (i==4) maxHcpWidth=3839;
+		dpy=vaGetDisplayRenkuN150HCP(original);
+		assert(dpy && vaInitialize(dpy,&major,&minor)!=VA_STATUS_SUCCESS);
+		assert(!vaTerminate(dpy));
+		closed();
+	}
+	maxHcpWidth=3840;
+	for (unsigned i=0;i<2;++i) {
+		hcpProfiles=i ? RENKU_HEVC_MAIN10:RENKU_HEVC_MAIN;
+		dpy=vaGetDisplayRenkuN150HCP(original);
+		assert(dpy && !vaInitialize(dpy,&major,&minor));
+		assert(!strcmp(vaQueryVendorString(dpy),"RenkuOS N150 HCP Main/Main10 IP subset"));
+		VAProfile profiles[8]{};
+		int n=0;
+		const auto wanted=i ? VAProfileHEVCMain10:VAProfileHEVCMain;
+		const auto other=i ? VAProfileHEVCMain:VAProfileHEVCMain10;
+		assert(!vaQueryConfigProfiles(dpy,profiles,&n) && n==1 && profiles[0]==wanted);
+		assert(vaCreateConfig(dpy,other,VAEntrypointVLD,nullptr,0,&id)!=VA_STATUS_SUCCESS);
+		assert(!vaCreateConfig(dpy,wanted,VAEntrypointVLD,nullptr,0,&id));
+		VASurfaceID surfaces[21]{};
+		assert(!vaCreateSurfaces(dpy,i ? VA_RT_FORMAT_YUV420_10:VA_RT_FORMAT_YUV420,
+			128,80,surfaces,21,nullptr,0));
+		assert(vaCreateContext(dpy,id,128,80,VA_PROGRESSIVE,surfaces,2,&context)!=VA_STATUS_SUCCESS);
+		assert(vaCreateContext(dpy,id,128,80,VA_PROGRESSIVE,surfaces,21,&context)!=VA_STATUS_SUCCESS);
+		assert(!vaCreateContext(dpy,id,128,80,VA_PROGRESSIVE,surfaces,3,&context));
+		assert(!vaDestroyContext(dpy,context));
+		assert(vaCreateContext(dpy,id,128,80,VA_PROGRESSIVE,surfaces,3,&context)!=VA_STATUS_SUCCESS);
+		assert(!vaDestroySurfaces(dpy,surfaces,21) && !vaDestroyConfig(dpy,id));
+		assert(!vaTerminate(dpy));
+		closed();
+	}
+	assert(limits==10 && binds==5 && unbinds==5 && !close(original));
+	puts("PASS private HCP Main/Main10, five invalid LIMITS, two mixed masks refused, 2/21 refused, 3 bound once");
 	puts("PASS distinct private AVC IP display, generic discovery refused, 1 target refused, 2 targets bound");
 	puts("PASS libva 2.22 actual dlopen + renku_iHD, fd lifetime, BCS_ONLY, stale, clean and failed unbind. Mock ioctl only, VCS=NOT_RUN");
 }

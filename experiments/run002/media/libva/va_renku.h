@@ -19,6 +19,8 @@ VADisplay vaGetDisplayRenkuN150(int fd);
 /* Separate transport for the one-reference H.264 High I/P subset only.
  * The ordinary display constructor rejects this transport. */
 VADisplay vaGetDisplayRenkuN150IP(int fd);
+/* Explicit Main/Main10 IDR+P transport with latest-picture readback. */
+VADisplay vaGetDisplayRenkuN150HCP(int fd);
 #ifdef __cplusplus
 }
 #endif

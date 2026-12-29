@@ -23,6 +23,10 @@ elif [[ $# != 2 ]]; then
 	echo "Expected FFmpeg checkout, staged libva and optionally RenkuOS checkout" >&2
 	exit 2
 fi
+if [[ -z $os && ${N150_TEST_HCP_FILE:-0} == 1 ]]; then
+	echo "The HCP file test requires the RenkuOS checkout as the third argument" >&2
+	exit 2
+fi
 pcdirs=$work
 if [[ -n ${N150_DIRECT_HOST:-} ]]; then
 	# Separate opt-in Linux harness. Its plugin needs PIC, MOV supports
@@ -67,9 +71,12 @@ if [[ -n $os ]]; then
 	grep -Fx '#define HAVE_VAAPI_RENKU 1' config.h
 	"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O2 -isystem "$work/build" -isystem "$va" \
 		"$here/../../../tests/run002_va_connection.c" libavutil/libavutil.a \
-		-Wl,--wrap=avpriv_open,--wrap=vaGetDisplayRenkuN150,--wrap=vaGetDisplayRenkuN150IP \
+		-Wl,--wrap=avpriv_open,--wrap=vaGetDisplayRenkuN150,--wrap=vaGetDisplayRenkuN150IP,--wrap=vaGetDisplayRenkuN150HCP \
 		"$work/libva.so.2" -Wl,-rpath,"$work" -lm -pthread -ldl -o "$work/connection"
 	LD_LIBRARY_PATH="$work" "$work/connection"
+	if [[ ${N150_TEST_HCP_FILE:-0} == 1 ]]; then
+		bash "$here/../../../tests/run002-hcp-file/check.sh" "$work" "$va"
+	fi
 	if [[ -n ${N150_DIRECT_HOST:-} ]]; then
 		N150_DIRECT_FFMPEG6="$work" N150_DIRECT_VA="$va" N150_TEST_VA_TRANSFER=1 \
 			bash "$here/../../../tests/run002-tl18-desktop/check-direct.sh" "$direct" "$os"

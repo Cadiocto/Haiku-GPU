@@ -54,7 +54,7 @@ struct Driver {
 	int fd;
 	renku_vld_reply limits;
 	uint64_t context,lastContext,serial;
-	bool lost;
+	bool lost,hcp;
 	unsigned last,config,contextId,active,count,bytes,format,lastAv1Data;
 	VAProfile profile;
 	const Mode* mode;
@@ -148,11 +148,15 @@ struct Driver {
 		s->sources=0; // the decoder no longer reads its reference pictures
 		return VA_STATUS_SUCCESS;
 	}
-	bool unbind()
+	bool unbind(bool releaseHandles=false)
 	{
 		if (!context) return !lost;
 		renku_vld_control q{};
-		if (!call(RENKU_VLD_UNBIND,q)) return false;
+		// After lost HCP acknowledgement, the fd still owns retirement.
+		// Discard local VA handles without a replay or a second BIND.
+		// vaTerminate must continue to report the lost transport.
+		const bool abandon=hcp && lost;
+		if (!abandon && !call(RENKU_VLD_UNBIND,q)) return false;
 		context=0;
 		contextId=0;
 		active=count=0;
@@ -161,7 +165,7 @@ struct Driver {
 			s.bound=s.visible=false;
 			s.seq=s.sources=0;
 		}
-		return true;
+		return !abandon || releaseHandles;
 	}
 };
 Driver& get(C ctx) { return *static_cast<Driver*>(ctx->pDriverData); }
@@ -207,6 +211,7 @@ VAStatus bind(C c,VAConfigID id,int width,int height,int flags,VASurfaceID* ids,
 		if (m.profile==d.profile && m.format==d.target(ids[0])->format
 			&& (m.bit&d.limits.profiles)) choice=&m;
 	if (!choice) return VA_STATUS_ERROR_UNSUPPORTED_PROFILE;
+	if (d.hcp && (d.lastContext || n<3 || n>20 || ((width|height)&7))) return invalid;
 	if (choice->bit==RENKU_AVC_HIGH_IP
 		&& (n<2 || n>20 || width>1920 || height>1088 || ((width|height)&15))) return invalid;
 	renku_vld_control q{};
@@ -295,6 +300,7 @@ struct References {
 		for (unsigned i=0;i<maxTargets;++i) {
 			const auto& t=d.surfaces[i];
 			if (t.id==id && t.bound && t.seq && t.seq<=d.serial) {
+				if (d.hcp && (!t.visible || d.serial-t.seq>1)) return false;
 				sources|=uint64_t(1)<<i;
 				return true;
 			}
@@ -329,6 +335,10 @@ struct References {
 			VASliceParameterBufferHEVC s;
 			memcpy(&s,bytes,sizeof(s));
 			const auto kind=s.LongSliceFlags.fields.slice_type; // B, P, I
+			if (ip && ((kind!=1 && kind!=2) || !s.LongSliceFlags.fields.LastSliceOfPic
+				|| s.LongSliceFlags.fields.dependent_slice_segment_flag
+				|| s.num_ref_idx_l0_active_minus1 || s.num_ref_idx_l1_active_minus1
+				|| (kind==2)!=(sources==0))) return false;
 			if (kind==2) return true;
 			const auto list=[&](unsigned which,unsigned last) {
 				if (last>=15) return false;
@@ -369,12 +379,23 @@ bool picture(const Driver& d,unsigned id,const void* bytes,const Target& t,Refer
 		case RENKU_N150_CODEC_HEVC: {
 			VAPictureParameterBufferHEVC p;
 			memcpy(&p,bytes,sizeof(p));
+			const auto& b=p.pic_fields.bits;
+			const auto& a=p.slice_parsing_fields.bits;
+			const unsigned depth=d.mode->format==p10 ? 2:0;
+			if (d.hcp && (p.bit_depth_luma_minus8!=depth || p.bit_depth_chroma_minus8!=depth
+				|| b.chroma_format_idc!=1 || b.tiles_enabled_flag || b.entropy_coding_sync_enabled_flag
+				|| b.weighted_pred_flag || b.weighted_bipred_flag || a.long_term_ref_pics_present_flag
+				|| a.IdrPicFlag!=a.IntraPicFlag || a.IdrPicFlag!=a.RapPicFlag
+				|| (!d.serial && !a.IdrPicFlag))) return false;
+			unsigned refsUsed=0;
 			for (unsigned i=0;i<15;++i) {
 				const auto& r=p.ReferenceFrames[i];
 				if (r.flags&VA_PICTURE_HEVC_INVALID) continue;
+				if (d.hcp && (++refsUsed>2 || r.flags!=VA_PICTURE_HEVC_RPS_ST_CURR_BEFORE)) return false;
 				if (!refs.include(d,r.picture_id)) return false;
 				refs.slots[i]=r.picture_id;
 			}
+			if (d.hcp && bool(a.IdrPicFlag)!=(refsUsed==0)) return false;
 			return p.CurrPic.picture_id==id && p.pic_width_in_luma_samples==t.width
 				&& p.pic_height_in_luma_samples==t.height;
 		}
@@ -415,6 +436,8 @@ VAStatus submit(C c,VAContextID id)
 	References refs;
 	if (!count || parts[0].type!=VAPictureParameterBufferType || d.serial==UINT64_MAX
 		|| !picture(d,target,reinterpret_cast<void*>(parts[0].address),*d.target(target),refs)) return invalid;
+	if (d.hcp && (count!=3 || parts[1].type!=VASliceParameterBufferType
+		|| parts[2].type!=VASliceDataBufferType || parts[2].bytes>1024*1024)) return invalid;
 	if (d.mode->codec==RENKU_N150_CODEC_AV1) {
 		if (!d.av1.unpack(parts,count,d.mode->format==p10,count)) return invalid;
 		parts=d.av1.parts;
@@ -434,7 +457,7 @@ VAStatus submit(C c,VAContextID id)
 	for (;i<count;i+=2) {
 		if (parts[i].type!=VASliceParameterBufferType || parts[i+1].type!=VASliceDataBufferType
 			|| !refs.slice(d.mode->codec,reinterpret_cast<void*>(parts[i].address),
-				d.mode->bit==RENKU_AVC_HIGH_IP))
+				d.hcp || d.mode->bit==RENKU_AVC_HIGH_IP))
 			return invalid;
 		// Common VA 1.22 slice prefix for AVC, HEVC, VP9 and AV1.
 		uint32_t header[3];
@@ -494,7 +517,7 @@ VAStatus readImage(C c,VASurfaceID target,int x,int y,unsigned w,unsigned h,VAIm
 	auto* s=d.target(target);
 	if (!d.mapped) d.valid=false;
 	if (d.lost || !d.pixels || d.mapped || !s || !s->bound || !s->visible || d.active==target
-		|| x || y || d.image.image_id!=image || w!=s->width || h!=s->height
+		|| (d.hcp && s->seq!=d.serial) || x || y || d.image.image_id!=image || w!=s->width || h!=s->height
 		|| d.image.width!=w || d.image.height!=h) return invalid;
 	renku_vld_control q{};
 	q.in.target=target;
@@ -605,7 +628,7 @@ void install(VADriverVTable& v)
 	v.vaDestroyContext=[](C c,VAContextID id) {
 		auto& d=get(c);
 		if (!d.context || d.contextId!=id || d.pixels || d.bytes) return invalid;
-		return d.unbind() ? VA_STATUS_SUCCESS : failed;
+		return d.unbind(true) ? VA_STATUS_SUCCESS : failed;
 	};
 	v.vaCreateBuffer=createBuffer;
 	v.vaDestroyBuffer=[](C c,VABufferID id) {
@@ -619,6 +642,10 @@ void install(VADriverVTable& v)
 		auto& d=get(c);
 		auto* s=d.target(target);
 		if (d.lost || !d.context || d.contextId!=id || d.active || !s || !s->bound) return invalid;
+		// The HCP ring exposes only the latest retired output. Do not
+		// replace it while the client owes a WAIT on another VA target.
+		if (d.hcp) for (const auto& pending:d.surfaces)
+			if (pending.seq && !pending.visible) return VA_STATUS_ERROR_SURFACE_BUSY;
 		if (s->seq && !s->visible) {
 			const auto status=d.wait(target,0);
 			if (status!=VA_STATUS_SUCCESS) return status;
@@ -726,6 +753,7 @@ extern "C" VAStatus __vaDriverInit_1_22(VADriverContextP ctx)
 	const bool ok=d->call(RENKU_VLD_LIMITS,q);
 	d->limits=q.out;
 	const bool ip=caps.codecs==RENKU_N150_CODEC_AVC_IP_ONLY;
+	d->hcp=caps.codecs==RENKU_N150_CODEC_HCP_IP_ONLY;
 	unsigned codecs=0,profiles=0;
 	// Only the explicitly scoped IP frontend may negotiate the private
 	// profile. Keep the original wire bit all the way through SUBMIT.
@@ -734,6 +762,10 @@ extern "C" VAStatus __vaDriverInit_1_22(VADriverContextP ctx)
 		codecs=RENKU_N150_CODEC_AVC_IP_ONLY;
 		if (d->limits.max_width>1920) d->limits.max_width=1920;
 		if (d->limits.max_height>1088) d->limits.max_height=1088;
+	} else if (d->hcp) {
+		profiles=q.out.profiles&(RENKU_HEVC_MAIN|RENKU_HEVC_MAIN10);
+		if (profiles && q.out.max_width<=3840 && q.out.max_height<=2160
+			&& !((q.out.max_width|q.out.max_height)&7)) codecs=RENKU_N150_CODEC_HCP_IP_ONLY;
 	} else for (auto& m:modes) if (m.bit!=RENKU_AVC_HIGH_IP && (m.bit&q.out.profiles)) {
 		codecs|=m.codec;
 		profiles|=m.bit;
@@ -744,7 +776,8 @@ extern "C" VAStatus __vaDriverInit_1_22(VADriverContextP ctx)
 		return VA_STATUS_ERROR_INVALID_DISPLAY;
 	}
 	ctx->pDriverData=d;
-	ctx->str_vendor=ip ? "RenkuOS N150 AVC High IP subset":"RenkuOS N150 native VLD";
+	ctx->str_vendor=d->hcp ? "RenkuOS N150 HCP Main/Main10 IP subset"
+		:ip ? "RenkuOS N150 AVC High IP subset":"RenkuOS N150 native VLD";
 	ctx->max_profiles=8;
 	ctx->max_entrypoints=ctx->max_attributes=ctx->max_subpic_formats=1;
 	ctx->max_image_formats=2;

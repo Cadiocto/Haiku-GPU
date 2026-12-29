@@ -11,7 +11,7 @@
 #include "va_internal.h"
 #include "va_renku.h"
 
-static int renkuMediaCaps(int fd,struct renku_n150_media_caps* caps,int ip)
+static int renkuMediaCaps(int fd,struct renku_n150_media_caps* caps,uint32_t subset)
 {
 	memset(caps,0,sizeof(*caps));
 	caps->version=RENKU_N150_MEDIA_VERSION;
@@ -24,7 +24,7 @@ static int renkuMediaCaps(int fd,struct renku_n150_media_caps* caps,int ip)
 		&& caps->version==RENKU_N150_MEDIA_VERSION && caps->size==sizeof(*caps)
 		&& caps->pci_identity==0x46d48086 && caps->pci_subsystem==0x80391e50
 		&& caps->capabilities==required
-		&& (ip ? caps->codecs==RENKU_N150_CODEC_AVC_IP_ONLY
+		&& (subset ? caps->codecs==subset
 			: (caps->codecs&codecs) && !(caps->codecs&~codecs))
 		&& !caps->revision && !caps->reserved;
 }
@@ -44,7 +44,8 @@ static VAStatus renkuDriverNames(VADisplayContextP display,char** names,unsigned
 	if (!names || !count || !*count) return VA_STATUS_ERROR_INVALID_PARAMETER;
 	const struct renku_va_transport* state=display->pDriverContext->native_dpy;
 	struct renku_n150_media_caps caps;
-	if (!state || !renkuMediaCaps(state->fd,&caps,state->caps.codecs==RENKU_N150_CODEC_AVC_IP_ONLY)
+	if (!state || !renkuMediaCaps(state->fd,&caps,state->caps.codecs
+		& (RENKU_N150_CODEC_AVC_IP_ONLY|RENKU_N150_CODEC_HCP_IP_ONLY))
 		|| memcmp(&caps,&state->caps,sizeof(caps)))
 		return VA_STATUS_ERROR_INVALID_DISPLAY;
 	// Never select the unported Linux iHD implementation for this ABI.
@@ -54,13 +55,13 @@ static VAStatus renkuDriverNames(VADisplayContextP display,char** names,unsigned
 	return VA_STATUS_SUCCESS;
 }
 
-static VADisplay getDisplay(int fd,int ip)
+static VADisplay getDisplay(int fd,uint32_t subset)
 {
 	if (fd<0) return NULL;
 	const int copy=fcntl(fd,F_DUPFD_CLOEXEC,0);
 	if (copy<0) return NULL;
 	struct renku_n150_media_caps caps;
-	if (!renkuMediaCaps(copy,&caps,ip)) { close(copy); return NULL; }
+	if (!renkuMediaCaps(copy,&caps,subset)) { close(copy); return NULL; }
 	struct renku_va_transport* state=calloc(1,sizeof(*state));
 	if (!state) { close(copy); return NULL; }
 	VADisplayContextP display=va_newDisplayContext();
@@ -76,4 +77,5 @@ static VADisplay getDisplay(int fd,int ip)
 }
 
 VADisplay vaGetDisplayRenkuN150(int fd) { return getDisplay(fd,0); }
-VADisplay vaGetDisplayRenkuN150IP(int fd) { return getDisplay(fd,1); }
+VADisplay vaGetDisplayRenkuN150IP(int fd) { return getDisplay(fd,RENKU_N150_CODEC_AVC_IP_ONLY); }
+VADisplay vaGetDisplayRenkuN150HCP(int fd) { return getDisplay(fd,RENKU_N150_CODEC_HCP_IP_ONLY); }

@@ -168,6 +168,10 @@ inline VaProbe probeVaDecode(VADisplay display,uint32_t codecs,VAProfile profile
 	if (codecs&RENKU_N150_CODEC_AVC_IP_ONLY) {
 		if (codecs!=RENKU_N150_CODEC_AVC_IP_ONLY || profile!=VAProfileH264High || ten || width>1920 || height>1088
 			|| ((width|height)&15)) return {VA_STATUS_ERROR_UNSUPPORTED_PROFILE};
+	} else if (codecs&RENKU_N150_CODEC_HCP_IP_ONLY) {
+		if (codecs!=RENKU_N150_CODEC_HCP_IP_ONLY || codec!=RENKU_N150_CODEC_HEVC
+			|| width>3840 || height>2160 || ((width|height)&7))
+			return {VA_STATUS_ERROR_UNSUPPORTED_PROFILE};
 	} else if (!(codec&codecs)) return {VA_STATUS_ERROR_UNSUPPORTED_PROFILE};
 
 	const uint32_t target=ten ? VA_RT_FORMAT_YUV420_10 : VA_RT_FORMAT_YUV420;

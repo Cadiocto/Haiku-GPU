@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · HEVC Main/Main10 от FFmpeg до закрытой очереди
+
+Добавлен явный частный выбор renku-hcp в FFmpeg, vaGetDisplayRenkuN150HCP в libva и отбор по точной маске 32 в renku_iHD. На границе файлового транспорта проверяются профиль, разрядность, размер, пул и опоры. При утрате ответа SUBMIT повторная отправка запрещена.
+
+[№133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) завершён с ошибкой упаковки и не повторялся. [Оконный №20](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325626) SUCCESS. Новая нативная проверка объединяет исправление упаковщика, peer/v3, изолированный объект владельцев, изменения 2D и частный HEVC. База [041bdaf9](https://github.com/Cadiocto/Haiku-GPU/commit/041bdaf993021a8bce93d95f22459112fea99c19).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · №133 · исправлена среда упаковки Direct
 
 Основные компоненты, EGL, Mesa и нативный desktop собраны. В Direct скомпонованы MediaPlayer, libmedia, плагин и оконный клиент. Первый сбой на package create, unable to find system data path. Упаковщик теперь берётся из objects/linux данного Jam, с каталогом lib и тем же /src:ro для данных. Проверяется хеш License.md.

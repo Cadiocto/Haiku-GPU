@@ -16,6 +16,21 @@ def listing(command, *args):
     return sp.check_output([command, *args], text=True, env={"LC_ALL": "C"})
 
 
+def verify_hcp(folder):
+    """Only newly built components require the private HCP connection."""
+    symbol = "vaGetDisplayRenkuN150HCP"
+    for name, imported in (("libva.so.2", False), ("libavutil.so", True)):
+        entries = [line.split() for line in listing(
+            "readelf", "--dyn-syms", "--wide", folder/name).splitlines()]
+        require(any(len(row) >= 8 and row[7].split("@")[0] == symbol
+                    and row[4] == "GLOBAL" and (row[6] == "UND") == imported
+                    for row in entries), (name, symbol))
+    require(b"renku-hcp\0" in (folder/"libavutil.so").read_bytes(),
+            "private FFmpeg HCP selector")
+    require(b"RenkuOS N150 HCP Main/Main10 IP subset\0" in
+            (folder/"renku_iHD_drv_video.so").read_bytes(), "private HCP vendor")
+
+
 def verify_player(folder):
     path = folder / "MediaPlayer"
     info = listing("readelf", "-h", path)
@@ -110,8 +125,11 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     parser.add_argument("--player", action="store_true", help="require TL13 MediaPlayer ELF")
     parser.add_argument("--vld", action="store_true", help="require the native N150 VLD transport DSO")
+    parser.add_argument("--hcp", action="store_true", help="require the explicit private HCP route")
     parser.add_argument("--decoder", action="store_true", help="require the native Media Kit FFmpeg plugin")
     args = parser.parse_args()
+    if args.hcp:
+        verify_hcp(args.folder)
     if args.decoder:
         verify_decoder(args.folder)
     verify(args.folder, args.player, args.vld)

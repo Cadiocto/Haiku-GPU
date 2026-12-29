@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · HEVC Main/Main10 от FFmpeg до закрытой очереди
+
+Выполнены tests/run002-hcp-file/check.sh на частной сборке FFmpeg 6.1.5 и libva 2.22, ASan/UBSan, Direct 6.1.5 и 7.1.6 по семи профилям, check-streams.py с --require-transport --require-conversion. При повторном запуске на объединённых исходниках указан PKG_CONFIG_PATH для локальной dav1d.pc. Проверка Direct №133 и исходной упаковки пройдена повторно.
+
+[№133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) завершён с ошибкой упаковки и не повторялся. [Оконный №20](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325626) SUCCESS. Новая нативная проверка объединяет исправление упаковщика, peer/v3, изолированный объект владельцев, изменения 2D и частный HEVC. База [041bdaf9](https://github.com/Cadiocto/Haiku-GPU/commit/041bdaf993021a8bce93d95f22459112fea99c19).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · №133 · исправлена среда упаковки Direct
 
 На исходных входах выполнены verify-direct.py и direct_payload.py --stage, 44/44 SHA-256 из семи манифестов. bash tests/run002-tl18-desktop/replay-direct133.sh с исходным ZIP и OS 1bc93cc8 прошёл, затем private-package.py и check-direct-native.sh на дереве после stage-live-media.sh. Неподготовленное дерево ранее правильно отклонено из-за AVFormatReader.cpp.

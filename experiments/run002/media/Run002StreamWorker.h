@@ -13,7 +13,7 @@ extern "C" {
 }
 
 namespace n150_stream {
-enum class Connection { General, TrustedHighIp };
+enum class Connection { General, TrustedHighIp, TrustedHcpIp };
 class Decoder {
 public:
 	Decoder()=default;
@@ -149,9 +149,12 @@ private:
 	int start(const Request& q,Input& pipe,const AVCodecContext* source=nullptr,
 		Connection mode=Connection::General)
 	{
-		restricted=mode==Connection::TrustedHighIp;
-		if (!sizeOk(q.width,q.height) || (restricted && (q.codec!=1 || q.width>1920
-			|| q.height>1088))) return AVERROR(EINVAL);
+		hcp=mode==Connection::TrustedHcpIp;
+		restricted=mode==Connection::TrustedHighIp || hcp;
+		if ((!restricted && mode!=Connection::General) || !sizeOk(q.width,q.height)
+			|| (hcp && (q.codec!=2 || q.width>3840 || q.height>2160))
+			|| (mode==Connection::TrustedHighIp && (q.codec!=1 || q.width>1920
+				|| q.height>1088))) return AVERROR(EINVAL);
 		const char* name=q.codec==1 ? "h264" : q.codec==2 ? "hevc"
 			: q.codec==4 ? "vp9" : q.codec==8 ? "av1" : nullptr;
 		const AVCodec* decoder=name ? avcodec_find_decoder_by_name(name) : nullptr;
@@ -182,7 +185,7 @@ private:
 		// Native libva validates the exact render fd, QUERY, LIMITS and PCI
 		// tuple during creation. Check the advertised profile on this display.
 		AVDictionary* options=nullptr;
-		int rc=restricted ? av_dict_set(&options,"connection_type","renku-ip",0):0;
+		int rc=restricted ? av_dict_set(&options,"connection_type",hcp ? "renku-hcp":"renku-ip",0):0;
 		if (rc>=0) rc=av_hwdevice_ctx_create(&codec->hw_device_ctx,AV_HWDEVICE_TYPE_VAAPI,
 			"/dev/misc/n150_render",options,0);
 		av_dict_free(&options);
@@ -192,12 +195,22 @@ private:
 		if (!dev || !dev->hwctx || dev->type!=AV_HWDEVICE_TYPE_VAAPI) return AVERROR(ENODEV);
 		display=static_cast<AVVAAPIDeviceContext*>(dev->hwctx)->display;
 		const char* vendor=display ? vaQueryVendorString(display) : nullptr;
-		const char* expected=restricted ? "RenkuOS N150 AVC High IP subset":"RenkuOS N150 native VLD";
+		const char* expected=hcp ? "RenkuOS N150 HCP Main/Main10 IP subset"
+			:restricted ? "RenkuOS N150 AVC High IP subset":"RenkuOS N150 native VLD";
 		if (!vendor || strcmp(vendor,expected) || vaMaxNumProfiles(display)!=8)
 			return AVERROR(ENODEV);
 		VAProfile profiles[8]{};
 		int n=0;
 		if (vaQueryConfigProfiles(display,profiles,&n) || n<=0 || n>8) return AVERROR(ENODEV);
+		if (hcp) {
+			if (n>2 || (n==2 && profiles[0]==profiles[1])) return AVERROR(ENODEV);
+			for (int i=0;i<n;++i) {
+				if (profiles[i]!=VAProfileHEVCMain && profiles[i]!=VAProfileHEVCMain10)
+					return AVERROR(ENODEV);
+			}
+			if (!gate.attach(*codec,RENKU_N150_CODEC_HCP_IP_ONLY)) return AVERROR(ENODEV);
+			return avcodec_open2(codec,decoder,nullptr);
+		}
 		if (restricted) {
 			// max_profiles is storage capacity. The IP display must expose
 			// exactly one logical VA profile, even though its wire has two bits.
@@ -251,7 +264,7 @@ private:
 		const auto* va=static_cast<const AVVAAPIFramesContext*>(pool->hwctx);
 		const uintptr_t id=uintptr_t(frame->data[3]);
 		if (!va || !va->surface_ids || va->nb_surfaces!=pool->initial_pool_size
-			|| (restricted && (!gate.ipPoolSize(va->nb_surfaces)
+			|| (restricted && (!(hcp ? gate.hcpPoolSize(va->nb_surfaces):gate.ipPoolSize(va->nb_surfaces))
 				|| (!poolBuffer && frame->pict_type!=AV_PICTURE_TYPE_I))))
 			return AVERROR_INVALIDDATA;
 		const auto found=surfaceToken(id,va->surface_ids,va->nb_surfaces);
@@ -327,7 +340,7 @@ private:
 	VASurfaceID snapshot[64]{},currentId=VA_INVALID_SURFACE;
 	int count=0;
 	int64_t currentStamp=0;
-	bool used=false,local=false,restricted=false;
+	bool used=false,local=false,restricted=false,hcp=false;
 	AVCodecContext* codec=nullptr;
 	AVPacket* packet=nullptr;
 	AVFrame* frame=nullptr;
