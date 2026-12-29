@@ -29,6 +29,24 @@ void fill()
 	if (frame==1 && scenario==CorruptReference) areas[L::Output].cpu[15]^=1;
 	if (frame==1 && scenario==MissingStamp) areas[L::Stamp].cpu[0]^=1;
 }
+// A terminal receipt identifies the stopped ring. It cannot authorize
+// a new queue, even with the same epoch, backing, UC page and grant.
+void checkTerminal(const VcsParkLease& lease,const VcsParkReturn& proof)
+{
+	assert(proof.valid(epoch) && lease.prediction && lease.vd0==regs && !references);
+	NativeVcsPark next;
+	VcsParkReturn blank{};
+	uint32_t saved[1024];
+	memcpy(saved,regs,sizeof(saved));
+	const auto pins=model.enters;
+	assert(next.resume(storage,lease,proof)==B_NOT_ALLOWED);
+	assert(next.start(storage,lease)==B_NOT_ALLOWED && next.stop()==B_OK);
+	assert(model.enters==pins+1 && model.enters==model.leaves && !references);
+	assert(!next.receipt(blank) && !blank.epoch && !memcmp(saved,regs,sizeof(saved)));
+	assert(storage.releasable() && !model.pinned && !model.attached
+		&& !gN150VideoEngine.generation(&gN150RenderService) && !gates::vcs::grant.ticket.serial
+		&& !memcmp(table,baseline,sizeof(baseline)));
+}
 void test(unsigned c)
 {
 	scenario=c;
@@ -131,6 +149,12 @@ void test(unsigned c)
 			memset(old,0xff,4096);
 			lease.vd0=regs;
 			if (turn==3) break;
+			auto foreign=lease;
+			foreign.cookie=&previous;
+			assert(park.resume(storage,foreign,proof)==B_NOT_ALLOWED);
+			foreign=lease;
+			foreign.domain=&previous;
+			assert(park.resume(storage,foreign,proof)==B_NOT_ALLOWED);
 			for (unsigned which=0;which<6;++which) {
 				auto stale=proof;
 				if (which==0) ++stale.epoch;
@@ -182,6 +206,13 @@ void test(unsigned c)
 	const bool drift=scenario>=Head && scenario<=Queue;
 	assert(park.stop()==(drift ? B_BUSY:B_OK));
 	assert(park.receipt(proof)==(!drift && submitted>0));
+	if (scenario==Good) {
+		assert(proof.valid(epoch) && proof.id==3 && proof.serial==3);
+		checkTerminal(lease,proof);
+		VcsParkReturn blank{};
+		assert(park.receipt(blank) && blank.same(proof) && !blank.newer(proof));
+		puts("PASS terminal VCS receipt cannot restart a fresh owner, unchanged registers and GGTT");
+	}
 	assert(!references && api.info.ops(B_MODULE_UNINIT)==B_OK);
 	if (drift) return; // foreign ring, no release to BCS permitted
 	finishGate(false);

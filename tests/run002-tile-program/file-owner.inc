@@ -224,6 +224,9 @@ static int fileDispatch(renku_vld_control& q,const Gen12Defaults& defaults)
 		VcsParkReturn proof{};
 		assert(file.receipt(proof) && proof.valid(epoch) && proof.id==loads && repeats==10);
 		assert(file.read(stale,address,scratch,bytes)==B_NOT_ALLOWED);
+		auto successor=savedLease;
+		successor.prediction=true;
+		sequence::checkTerminal(successor,proof);
 		printf("PASS tile session profile=%u retained_reads=%u loads=%u VCS=NOT_RUN\n",
 			profile,repeats,loads);
 		printf("PASS tile file zero_ref_wb_bytes=%llu avoided_clear_and_flush_bytes=%llu profile=%u VCS=NOT_RUN\n",

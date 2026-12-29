@@ -95,6 +95,17 @@ void checkClose(NativeVcsBacking& b)
 		dropped=false;
 		assert(!references && model.enters==model.leaves);
 		assert(!regs[0x550/4] && !regs[0x80/4]);
+		if (closeCase==1) {
+			// Cold registers and no LOAD do not authorize a second
+			// attachment to an already consumed module generation.
+			NativeVcsPark next;
+			const auto enters=model.enters;
+			assert(next.start(b,ctl)==B_NOT_ALLOWED && next.stop()==B_OK);
+			assert(model.enters==enters+1 && model.leaves==model.enters);
+			assert(!references && b.releasable() && !next.receipt(proof));
+			assert(!gN150VideoEngine.generation(&gN150RenderService)
+				&& !regs[0x550/4] && !regs[0x80/4]);
+		}
 		// Revocation, lost pin and observed drift must stay latched.
 		// A refused pin with an intact epoch can be acquired on retry.
 		cold();

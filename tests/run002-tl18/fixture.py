@@ -177,6 +177,12 @@ s=splice(s,'#include "mock.h"','''#include "mock.h"
 #endif''')
 s=splice(s,'status_t get_module(const char* name,module_info** out)\n{','''status_t get_module(const char* name,module_info** out)
 {
+#ifdef N150_DESKTOP_LIVE_PORTS
+    if (!strcmp(name,"generic/n150_platform_46d4_contract/qualification/v1")
+        || !strcmp(name,"generic/n150_platform_46d4_contract/iris_authority/v1")
+        || !strcmp(name,"generic/n150_platform_46d4_contract/media_authority/v1"))
+        return B_ENTRY_NOT_FOUND;
+#endif
 #ifdef N150_TEST_NO_POLICY
     extern bool qualificationModule(const char*,module_info**);
     if (qualificationModule(name,out)) return B_OK;

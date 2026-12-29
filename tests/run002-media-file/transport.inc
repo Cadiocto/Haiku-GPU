@@ -169,6 +169,7 @@ void finish(unsigned count)
 	} else assert(rc==B_OK && (!failures || gives==2));
 	assert(!claimed && !live && !services && !references && claims<=1 && returns==claims);
 	assert((count && proof.valid(epoch) && proof.id==count) || (!count && !proof.epoch));
+	if (count) sequence::checkTerminal(lease,proof);
 	printf("PASS private render file mask=%u frames=%u claims=%u give=%u VCS=NOT_RUN\n",
 		offer.caps.codecs,count,claims,gives);
 }

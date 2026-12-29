@@ -5,7 +5,7 @@
 #include "RenderMediaFile.h"
 
 // Optional, pinned kernel authority for the private desktop service only.
-// There is no userspace setter, installed authority, or default allow-list.
+// There is no userspace setter, automatic delegation, or default allow-list.
 #define RENKU_MEDIA_AUTHORITY "generic/n150_offscreen_review/media_authority/v1"
 namespace n150_media {
 
@@ -15,6 +15,10 @@ struct MediaReference {
 	uint32_t disablePrefetch; // Subset of approved HCP profiles.
 	bool valid(uint64_t owner) const
 	{
+		return owner && publisher==owner && validProfiles();
+	}
+	bool validProfiles() const
+	{
 		constexpr unsigned avc=RENKU_AVC_HIGH_IDR|RENKU_AVC_HIGH_IP;
 		constexpr unsigned hcp=RENKU_HEVC_MAIN|RENKU_HEVC_MAIN10;
 #ifdef N150_DESKTOP_TILE_FILE
@@ -23,7 +27,7 @@ struct MediaReference {
 #else
 		constexpr unsigned tiled=0;
 #endif
-		return owner && publisher==owner && profiles && !(profiles&~(avc|hcp|tiled))
+		return profiles && !(profiles&~(avc|hcp|tiled))
 			&& (!(profiles&avc) || (profiles&avc)==avc)
 			&& !(disablePrefetch&~(profiles&(hcp|tiled)));
 	}

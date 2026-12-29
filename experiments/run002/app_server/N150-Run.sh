@@ -302,7 +302,11 @@ peer() {
         summary "$label FAIL  receipt or pixels, see $file.log"
     fi
 }
-peer RCS0 rcs --qualify-rcs 65538 'N150_RCS_DRAW rc=0 loaded=1 pixels=1024 returned=1' resume
+if [[ $iris == ready ]]; then
+    summary "RCS0 BLOCKED  private Iris reserved"
+else
+    peer RCS0 rcs --qualify-rcs 65538 'N150_RCS_DRAW rc=0 loaded=1 pixels=1024 returned=1' resume
+fi
 if [[ $media == ready ]]; then
     summary "VCS0 IP BLOCKED  private VD0 reserved"
 else

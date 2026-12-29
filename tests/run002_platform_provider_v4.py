@@ -48,6 +48,9 @@ assert "RENKU_N150_PLATFORM_REPORT_V4,0,reportOps" in platform
 table = """module_info* modules[]={&sContract.info,&sReport.info,&sReportV4.info,
 #ifdef N150_DESKTOP_SESSION
 	&sPeerControl.info,
+#ifdef N150_DESKTOP_LIVE_PORTS
+	&sRegistration.info,&sIrisTable.info,&sMediaTable.info,
+#endif
 #endif
 	nullptr};"""
 assert platform.count("module_info* modules[]") == 1 and platform.count(table) == 1

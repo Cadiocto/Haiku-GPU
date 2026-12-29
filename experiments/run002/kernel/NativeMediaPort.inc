@@ -7,6 +7,7 @@ using MediaPermission=n150_media::MediaPermission;
 using MediaOffer=n150_media::MediaOffer;
 struct DesktopMedia {
 	n150_media::MediaAuthority* authority=nullptr;
+	const char* authorityName=nullptr;
 	n150_media::MediaReference reference{};
 	n150_vcs_grant gate{};
 	MediaPermission permission{};
@@ -201,7 +202,7 @@ status_t reserveMedia()
 	auto& r=sMedia;
 	if (!sPublisher || sPhase!=Phase::Starting || r.module || sPublishedMedia
 		|| gN150RenderService.allowVideoClient) return B_NOT_ALLOWED;
-	auto rc=get_module(RENKU_MEDIA_AUTHORITY,reinterpret_cast<module_info**>(&r.authority));
+	auto rc=acquireAuthority(RENKU_MEDIA_AUTHORITY,RENKU_BOARD_MEDIA,r.authorityName,r.authority);
 	if (rc==B_ENTRY_NOT_FOUND) {
 #ifdef __HAIKU__
 		dprintf("N150_MEDIA authority=absent delegated=0 profiles=0\n");
@@ -211,7 +212,7 @@ status_t reserveMedia()
 	if (rc!=B_OK) return rc;
 	r.module=true;
 	const auto* a=r.authority;
-	if (!a || !a->info.name || strcmp(a->info.name,RENKU_MEDIA_AUTHORITY)
+	if (!a || !a->info.name || strcmp(a->info.name,r.authorityName)
 		|| a->version!=1 || a->size!=sizeof(*a) || !a->reference || !a->authorize
 		|| !a->pin || !a->unpin || !a->reference(sPublisher,r.reference)
 		|| !r.reference.valid(sPublisher) || !mediaGate(r.gate)) return B_NOT_ALLOWED;
@@ -236,5 +237,7 @@ bool releaseMedia()
 		decltype(gN150RenderService.allowVideoClient){},__ATOMIC_RELEASE);
 	// Leave the immutable provider table resident. Existing file sessions
 	// can only see a closed phase and never dereference the old authority.
-	return put_module(RENKU_MEDIA_AUTHORITY)==B_OK;
+	const auto* held=r.authorityName;
+	r.authorityName=nullptr;
+	return held && put_module(held)==B_OK;
 }

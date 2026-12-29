@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // RAM-only retained platform, no RCS writes or device accesses.
-#include "NativeIrisIssuer.h"
+#include "NativeBoardAuthorities.h"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -188,6 +188,7 @@ void testIssuer()
 	assert(!permit(client));
 	puts("PASS Iris issuer, separate program, 4 identity refusals, isolation withdrawal terminal, GPU=NOT_RUN");
 }
+#include "board.inc"
 void invalid(unsigned n)
 {
 	Measurements v;
@@ -277,6 +278,7 @@ int main()
 {
 	init();
 	testIssuer();
+	boardTest();
 	for (unsigned i=0;i<32;++i) invalid(i);
 	for (int failure:{-1,51}) {
 		Measurements v;
@@ -310,4 +312,25 @@ int main()
 	assert(platform.finish() && !pins && !memcmp(regs,snapshot,sizeof(regs)));
 	assert(rejected==43);
 	printf("PASS Iris measurements refusals=%u rates=4 contexts=32 reset=external timestamp=RAM GPU=NOT_RUN\n",rejected);
+}
+
+status_t get_module(const char* name,module_info** out)
+{
+	++policyCalls;
+	if (!strcmp(name,RENKU_IRIS_AUTHORITY) || !strcmp(name,RENKU_MEDIA_AUTHORITY)) {
+		if (corrupt) *out=&registration.info;
+		return policyStatus;
+	}
+	module_info* info=!strcmp(name,RENKU_BOARD_IRIS) ? &render.info:&media.info;
+	assert(!strcmp(info->name,name));
+	status_t rc=info->ops(B_MODULE_INIT);
+	if (rc==B_OK) *out=info;
+	return rc;
+}
+status_t put_module(const char* name)
+{
+	++policyPuts;
+	module_info* info=!strcmp(name,RENKU_BOARD_IRIS) ? &render.info:&media.info;
+	assert(!strcmp(info->name,name));
+	return info->ops(B_MODULE_UNINIT);
 }

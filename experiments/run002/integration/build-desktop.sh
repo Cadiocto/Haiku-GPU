@@ -104,7 +104,7 @@ for name in n150_offscreen_review n150_platform_46d4_contract; do
     grep -aFq 'generic/n150_platform_46d4_contract/peer/v3' "$out/$name"
 done
 grep -aFq 'N150 Iris private VM' "$out/n150_offscreen_review"
-python3 -B "$run/boot/check-desktop-ledger.py" "$out/n150_offscreen_review"
+python3 -B "$run/boot/check-desktop-ledger.py" "$out/n150_offscreen_review" "$out/n150_platform_46d4_contract"
 grep -aFq 'generic/n150_offscreen_review/media_port/v1' "$out/n150_render"
 printf 'IRIS_VM_CODE=present IRIS_PROVIDER=NOT_TESTED IRIS_HW=NOT_RUN\n'
 grep -aFq 'N150 CPU frame verification' "$out/n150_offscreen_review"

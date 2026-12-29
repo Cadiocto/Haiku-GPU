@@ -10,9 +10,9 @@ trap 'rm -rf "$w"' EXIT
 (cd "$w" && git apply --include=headers/private/kernel/boot/n150_efi_reservations.h -) < "$d/boot/renku-efi-inventory.patch"
 flags=(-std=c++17 -Wall -Wextra -Werror -O2 -fno-exceptions -fno-rtti
     -fsanitize="${SANITIZE:-undefined}" -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie
-    -DN150_DESKTOP_SESSION -DN150_DESKTOP_RCS -DN150_DESKTOP_IRIS -DN150_DESKTOP_IRIS_PORT
+    -DN150_DESKTOP_LIVE_PORTS -DN150_DESKTOP_MEDIA_FILE -DN150_DESKTOP_VCS -DN150_DESKTOP_SESSION -DN150_DESKTOP_RCS -DN150_DESKTOP_IRIS -DN150_DESKTOP_IRIS_PORT
     -Itests/run002-vtd-native -Itests/run002-mock -I"$d/kernel" -I"$d" -I"$d/boot"
-    -I"$d/owner" -I"$d/acpi" -I"$d/pci" -I"$d/render" -Itests/run002-buffer-lab
+    -I"$d/media" -I"$d/owner" -I"$d/acpi" -I"$d/pci" -I"$d/render" -Itests/run002-buffer-lab
     -I"$w/headers/private/kernel")
 if (( $# )); then
     test "$#" = 1

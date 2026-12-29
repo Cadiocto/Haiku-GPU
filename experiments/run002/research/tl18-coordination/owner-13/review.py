@@ -278,7 +278,10 @@ def authorities(log, sid):
         m = re.fullmatch(r'(?:\d{4}-\d\d-\d\d \d\d:\d\d:\d\d )?KERN: (N150_(?:IRIS|MEDIA) .+)', line)
         require(phase and m and result['media'] == 'NOT_OBSERVED')
         body = m[1]
-        if body == 'N150_IRIS authority=absent delegated=0':
+        if body == 'N150_IRIS authority=ready delegated=0':
+            require(result['iris'] == 'NOT_OBSERVED')
+            result['iris'] = 'REFERENCE_READY'
+        elif body == 'N150_IRIS authority=absent delegated=0':
             require(result['iris'] == 'NOT_OBSERVED')
             result['iris'] = 'ABSENT'
         elif body == 'N150_MEDIA authority=absent delegated=0 profiles=0':

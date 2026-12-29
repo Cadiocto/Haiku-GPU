@@ -73,6 +73,8 @@ if TILES:
 def control_headers(inputs):
     result = {}
     for name in ('kernel/NativeMediaDesktop.h', 'kernel/NativeMediaAuthority.h',
+                 'kernel/NativeMediaIssuer.h', 'kernel/NativeIrisIssuer.h',
+                 'kernel/NativeRcsIrisMeasurements.h', 'kernel/NativeBoardAuthorities.h',
                  'kernel/NativeMediaPort.inc', 'render/RenderMediaFile.h',
                  'media/gmmlib/LinearSurface.h'):
         short = name if name.startswith('media/') else Path(name).name

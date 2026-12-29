@@ -21,12 +21,17 @@ public:
 	NativeMediaIssuer(const NativeMediaIssuer&)=delete;
 	NativeMediaIssuer& operator=(const NativeMediaIssuer&)=delete;
 
-	bool qualify(const MediaReference& board,const Results& r)
+	static bool qualifiedProfiles(const MediaReference& board,const Results& r)
 	{
 		const auto measured=r.vd0&r.stop&r.mocs3&r.pat&r.aux&r.output;
-		if (fBoard.publisher || !board.valid(board.publisher) || r.pci!=0x46d48086
-			|| r.subsystem!=0x80391e50 || r.revision || (board.profiles&~measured)) return false;
+		return board.validProfiles() && r.pci==0x46d48086
+			&& r.subsystem==0x80391e50 && !r.revision && !(board.profiles&~measured);
+	}
+	bool qualify(const MediaReference& board,const Results& r)
+	{
+		if (fBoard.publisher || !board.publisher || !qualifiedProfiles(board,r)) return false;
 		fBoard=board;
+		__atomic_store_n(&fPublished,true,__ATOMIC_RELEASE);
 		return true;
 	}
 	bool delegate(uint64_t publisher,int32_t team,uint64_t epoch,uint32_t serial,
@@ -92,7 +97,7 @@ private:
 	static status_t ops(int32_t op,...)
 	{
 		if (op==B_MODULE_INIT) {
-			if (!Source.fBoard.publisher) return B_ENTRY_NOT_FOUND;
+			if (!__atomic_load_n(&Source.fPublished,__ATOMIC_ACQUIRE)) return B_ENTRY_NOT_FOUND;
 			if (Source.fLoaded || Source.fRead) return B_BUSY;
 			Source.fLoaded=true;
 			return B_OK;
@@ -140,7 +145,7 @@ private:
 	MediaPermission fRecipient{};
 	uint64_t fState=0;
 	uint32_t fPinned=0;
-	bool fLoaded=false,fRead=false;
+	bool fLoaded=false,fRead=false,fPublished=false;
 };
 }
 #endif

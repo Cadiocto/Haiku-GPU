@@ -16,6 +16,12 @@
 #ifdef N150_DESKTOP_SESSION
 #include <team.h>
 #include "NativePeerSession.h"
+#if defined(N150_DESKTOP_IRIS_PORT) || defined(N150_DESKTOP_MEDIA_FILE)
+#include "NativeAuthorityPath.h"
+#ifdef N150_DESKTOP_LIVE_PORTS
+#include "NativeBoardAuthorities.h"
+#endif
+#endif
 #ifdef N150_DESKTOP_MEDIA_FILE
 #include "NativeMediaAuthority.h"
 #include "NativeMediaDesktop.h"
@@ -135,13 +141,14 @@ struct SessionGuard {
 	~SessionGuard() { mutex_unlock(&sLock); }
 };
 #if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
-// The private control object alone can look up this optional, kernel-only
-// authority. No Live registration, public ioctl or fixed-scene fallback.
+// Acquire a qualified table from an external module only. There is no
+// public permission ioctl and no substitution of the fixed scene for Iris.
 using IrisPort=NativeRcsIrisPort<SessionGuard>;
 struct DesktopIris {
 	IrisPort port;
 	NativeRcsIrisPeer peer;
 	RcsIrisAuthority* authority=nullptr;
+	const char* authorityName=nullptr;
 	dpc_module_info* dpc=nullptr;
 	void* queue=nullptr;
 	n150_rcs_grant gate{};
@@ -158,7 +165,7 @@ status_t reserveIris()
 	auto& r=sIris;
 	if (!sPublisher || sPhase!=Phase::Starting || r.policyHeld || gN150RenderService.rcs)
 		return B_NOT_ALLOWED;
-	auto rc=get_module(RENKU_IRIS_AUTHORITY,reinterpret_cast<module_info**>(&r.authority));
+	auto rc=acquireAuthority(RENKU_IRIS_AUTHORITY,RENKU_BOARD_IRIS,r.authorityName,r.authority);
 	if (rc==B_ENTRY_NOT_FOUND) {
 #ifdef __HAIKU__
 		dprintf("N150_IRIS authority=absent delegated=0\n");
@@ -168,7 +175,7 @@ status_t reserveIris()
 	if (rc!=B_OK) return rc;
 	r.policyHeld=true;
 	RcsIrisProgram program{};
-	if (!r.authority || !r.authority->info.name || strcmp(r.authority->info.name,RENKU_IRIS_AUTHORITY)
+	if (!r.authority || !r.authority->info.name || strcmp(r.authority->info.name,r.authorityName)
 		|| r.authority->version!=1 || r.authority->size!=sizeof(*r.authority)
 		|| !r.authority->reference || !r.authority->authorize
 		|| !r.authority->reference(sPublisher,program)
@@ -247,7 +254,9 @@ bool releaseIris()
 	r.policyHeld=false;
 	r.authority=nullptr;
 	memset(r.code,0,sizeof(r.code));
-	return put_module(RENKU_IRIS_AUTHORITY)==B_OK;
+	const auto* held=r.authorityName;
+	r.authorityName=nullptr;
+	return held && put_module(held)==B_OK;
 }
 #endif
 bool live()
@@ -502,6 +511,11 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 #endif
 #ifdef N150_DESKTOP_RCS
 		if (q.operation==N150_FRAME_RCS_DRAW) {
+#if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
+			// A fixed draw would consume the initial RCS park state that
+			// the qualified Iris peer must observe on its first turn.
+			if (sIris.policyHeld) return B_NOT_ALLOWED;
+#endif
 			rc=sPeerSession.draw(*sOwner,sEpoch,serial,c->completed);
 			untouched=!sPeerSession.renderTried();
 		}
@@ -733,16 +747,35 @@ status_t releaseOwner()
 // Only the locked display driver starts the owner. A successful offscreen
 // canary proves activation and retirement before the first panel clone.
 // Client counters start at zero and never include this private ticket.
+#ifdef N150_DESKTOP_LIVE_PORTS
+// sLock held. No device callbacks under Haiku's module lock. The board
+// only copies verified records which were staged before publisher attach.
+status_t bindBoard(uint64_t publisher)
+{
+	module_info* info=nullptr;
+	auto rc=get_module(RENKU_BOARD_QUALIFICATION,&info);
+	if (rc==B_ENTRY_NOT_FOUND && !info) return B_OK;
+	if (rc!=B_OK) return rc;
+	auto* r=reinterpret_cast<BoardRegistration*>(info);
+	if (!r || !r->info.name || strcmp(r->info.name,RENKU_BOARD_QUALIFICATION)
+		|| r->version!=1 || r->size!=sizeof(*r) || !r->start
+		|| !r->stageIris || !r->stageMedia || !r->iris || !r->media) rc=B_BAD_DATA;
+	else rc=r->start(publisher);
+	return put_module(RENKU_BOARD_QUALIFICATION)==B_OK ? rc:B_BUSY;
+}
+#endif
 status_t startDesktop(uint64_t publisher)
 {
 	SessionGuard guard;
 	if (!publisher || sPhase!=Phase::Cold || sAttempted || gKernelShutdown) return B_NOT_ALLOWED;
 	sPhase=Phase::Starting;
 	sPublisher=publisher;
-#if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
-	auto rc=reserveIris();
-#else
 	status_t rc=B_OK;
+#ifdef N150_DESKTOP_LIVE_PORTS
+	rc=bindBoard(publisher);
+#endif
+#if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
+	if (rc==B_OK) rc=reserveIris();
 #endif
 #ifdef N150_DESKTOP_MEDIA_FILE
 	if (rc==B_OK) rc=reserveMedia();

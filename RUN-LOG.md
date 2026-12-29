@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · №13 · привязка ролей к модулю платформы и проверка архива
+
+Linux x86_64 на базе 2477b9f7 с текущим diff. Холодная регистрация до запечатывания арены, сверка всех 65536 байт и 1024 пикселей с STOP для RCS, пересечение шести независимых масок VD0. Старые имена сохранены, запасной поиск только при B_ENTRY_NOT_FOUND, освобождение по удержанному имени. Запрет конфликтующего фиксированного RCS при резерве Iris. Модель get_module первоначально возвращала B_NOT_SUPPORTED для нового отсутствующего пути (rc 134), исправлена фикстура. `N150_TEST_MEDIA=1 N150_TEST_LIVE_PORTS=1 N150_TEST_ENGINES=1 bash tests/run002-tl18/check.sh --desktop`, `bash tests/run002-vcs-owner/check.sh`, `bash tests/run002-iris/check-measurements.sh` с PCI 1bc93cc8 и ASan+UBSan, `python3 -B tests/run002_native_stack_test.py` (20), `N150_PRIVATE_CHECK=1 N150_CHECK_DESKTOP=1 TL18_PROFILE=1 python3 -B tests/run002-tl17/live-inputs.py ../os` с закреплёнными таблицами и защитой стека, `test-review-suite.py` (6 архивов, 48 отказов, 12 границ) и модель приложения (34 случая) rc 0. Повторный захват VD0 после LOAD отказан. Полный host на 9672620c прошёл, повтор с новыми изменениями выполняется.
+
+[База 2477b9f7](https://github.com/Cadiocto/Haiku-GPU/commit/2477b9f7d9dc41a235938a2bf58fec5e74d093a1)
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · После запуска №139 · сверка результатов
 
 Слои между двумя уведомлениями BCS0 сопоставляются с правильной парой клиент/поколение. Для AVC счётчик nextMedia обязан быть нулём, для HEVC и VP9 равен восьми. Исключены подтверждения с HEVC вне reference_profiles, AVC без IDR, неверным last, ссылкой на другую эпоху. Загрузка №139 не отменялась.

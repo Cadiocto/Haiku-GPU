@@ -300,6 +300,8 @@ def verify(work):
             require(has('2D PASS'), 'lost valid 2D receipts')
             require(has('Layers PASS') == (mode == 'between_layers'), 'wrong layer attribution')
         elif mode == 'iris':
+            require(has('RCS0 BLOCKED'), 'RCS0 reservation ignored')
+            no_calls('--qualify-rcs')
             for stage in ('compute', 'draw', 'texture'):
                 require(has('GL '+stage+' PASS'), 'missing GL '+stage)
             require('IRIS_TEXTURE_METRICS frames=32' in metrics, 'lost texture stats')

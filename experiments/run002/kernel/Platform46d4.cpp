@@ -19,9 +19,22 @@
 #include "VtdPredecessor.h"
 #include "FirstFailure.h"
 #include "CachePolicyReportState.h"
+#ifdef N150_DESKTOP_LIVE_PORTS
+#include "NativeBoardAuthorities.h"
+#endif
 
 using namespace n150_copy;
 namespace {
+#ifdef N150_DESKTOP_LIVE_PORTS
+// Keep these in the independent platform image, never in the consumer.
+NativeIrisIssuer sIrisIssuer;
+n150_media::NativeMediaIssuer sMediaIssuer;
+using Bank=NativeBoardAuthorities<sIrisIssuer,sMediaIssuer>;
+Bank sBank;
+auto sRegistration=Bank::registration<sBank>();
+auto sIrisTable=Bank::iris();
+auto sMediaTable=Bank::media();
+#endif
 mutex sLock;
 n150_platform_status sStatus{};
 n150_platform_status_v2 sStatusV2{};
@@ -869,6 +882,9 @@ extern "C" {
 module_info* modules[]={&sContract.info,&sReport.info,&sReportV4.info,
 #ifdef N150_DESKTOP_SESSION
 	&sPeerControl.info,
+#ifdef N150_DESKTOP_LIVE_PORTS
+	&sRegistration.info,&sIrisTable.info,&sMediaTable.info,
+#endif
 #endif
 	nullptr};
 }

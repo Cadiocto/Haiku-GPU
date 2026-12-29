@@ -163,9 +163,9 @@ def stage(tree, manifest, desktop=False):
         # Media and HCP headers need a separate, flattened include map.
         # Add them only in desktop_stage above, never in the M2 control.
         if name in ('RenderMediaFile.h','NativeMediaDesktop.h','NativeMediaAuthority.h',
-                    'NativeMediaPort.inc'):
+                    'NativeMediaPort.inc', 'NativeBoardAuthorities.h'):
             continue
-        if name in ('NativeRcsFile.h','NativePeerSession.h','NativeRcsIrisPeer.h') and not desktop:
+        if name in ('NativeRcsFile.h','NativePeerSession.h','NativeRcsIrisPeer.h','NativeAuthorityPath.h') and not desktop:
             continue
         if desktop and name in nested:
             entries[name]=(BASE/name).read_text()

@@ -34,6 +34,13 @@ flags+=(-Iheaders/private/kernel -I"$root/tests/run002-vtd-native"
        -I"$root/tests/run002-mock" -I"$root/tests/run002-m2"
        -I"$root/tests/run002-buffer-lab" -I"$root/tests/run002-tiled")
 if [[ ${2:-} == --desktop && ${N150_PRIVATE_CHECK:-0} == 1 ]]; then
+    # Compile the actual external issuer directory from the same flat
+    # source set as Live. The service must not export these tables.
+    "$cxx" "${flags[@]}" -c "$mod/Platform46d4.cpp" -o platform.o
+    "$cxx" -shared -o n150_platform_46d4_contract platform.o
+    for role in qualification iris_authority media_authority; do
+        grep -aFq "generic/n150_platform_46d4_contract/$role/v1" n150_platform_46d4_contract
+    done
     private="$(dirname "$mod")/n150_private_controls"
     test -s "$private/Jamfile"
     check=(-I"$private" -I"$root/tests/run002-tl18" "${flags[@]}" -Wframe-larger-than=4096)
@@ -67,7 +74,9 @@ if [[ ${2:-} == --desktop ]]; then
 fi
 "$cxx" -shared -o n150_offscreen_review module.o boot.o service.o "${extra[@]}"
 if [[ ${2:-} == --desktop ]]; then
-    python3 -B "$root/experiments/run002/boot/check-desktop-ledger.py" n150_offscreen_review
+    ledger=(n150_offscreen_review)
+    if [[ ${N150_PRIVATE_CHECK:-0} == 1 ]]; then ledger+=(n150_platform_46d4_contract); fi
+    python3 -B "$root/experiments/run002/boot/check-desktop-ledger.py" "${ledger[@]}"
 fi
 PYTHONPATH="$root/tests" python3 -B - <<'PY'
 from pathlib import Path

@@ -63,10 +63,55 @@ static void issuerFile(uint32_t profile,bool withdraw)
 	}
 	assert(issuer.drained() && !videoRefs && !sOwner->paused() && sMedia.spent && !sMedia.claimed
 		&& !sMedia.uncertain && !lookup(serial) && mediaOpen(55)<0);
+
+	// Prove that a different, freshly authorized worker cannot open
+	// after BIND, even if the previous turn never reached LOAD. Merely
+	// testing a revoked identity would not exercise the spent latch.
+	const auto claims=mediaClaims;
+	const auto next=sNext+1;
+	const auto alternate=hcp ? avcProfiles:hcpProfiles;
+	assert(next>serial && issuer.delegate(sPublisher,54,sEpoch,next,alternate,1920,1088));
+	MediaPermission successor{};
+	assert(issuerTable.authorize(sPublisher,54,sEpoch,next,successor)
+		&& successor.team==54 && successor.offer.serial==next
+		&& successor.offer.profiles==alternate);
+	assert(mediaOpen(54)<0 && !lookup(next) && sNext+1==next);
+	assert(issuer.revoke(next) && issuer.drained() && mediaClaims==claims && !videoRefs
+		&& !sOwner->paused() && sMedia.spent && !sMedia.claimed && !sMedia.uncertain);
+}
+
+// Different teams can still probe before any claim. Query, close, revoke
+// and replace the grant between every pair of independent probes.
+static void issuerQueries()
+{
+	const auto first=sNext+1;
+	for (const uint32_t profile:{RENKU_AVC_HIGH_IP,RENKU_HEVC_MAIN,RENKU_HEVC_MAIN10,
+		RENKU_VP9_0,RENKU_VP9_2,RENKU_AV1_MAIN,RENKU_AV1_MAIN10}) {
+		const uint32_t serial=sNext+1;
+		const int32_t team=54+int32_t(serial-first);
+		const auto profiles=profile==RENKU_AVC_HIGH_IP ? avcProfiles:profile;
+		if (!(profile&(avcProfiles|hcpProfiles|tileProfiles))) {
+			assert(!issuer.delegate(sPublisher,team,sEpoch,serial,profiles,1920,1088));
+			assert(issuer.drained() && mediaOpen(team)<0 && sNext+1==serial);
+			continue;
+		}
+		const auto codecs=(profile&hcpProfiles) ? RENKU_N150_CODEC_HCP_IP_ONLY:
+			(profile&tileProfiles) ? RENKU_N150_CODEC_VP9:RENKU_N150_CODEC_AVC_IP_ONLY;
+		assert(issuer.delegate(sPublisher,team,sEpoch,serial,profiles,1920,1088));
+		const int fd=mediaOpen(team);
+		assert(fd>=0 && sNext==serial && mediaQueryTest(fd,team,codecs)==B_OK);
+		mediaClose(fd);
+		assert(!lookup(serial) && issuer.revoke(serial) && issuer.drained());
+		assert(!mediaClaims && !videoRefs && !sOwner->paused() && !sMedia.spent
+			&& !sMedia.claimed && !sMedia.uncertain);
+	}
 }
 static void forkIssuer()
 {
 	assert(sMedia.authority==&issuerTable && issuer.drained());
+	auto queries=fork();
+	if (!queries) { issuerQueries(); _exit(0); }
+	mediaJoin(queries);
 	for (auto profile:{RENKU_AVC_HIGH_IDR,RENKU_AVC_HIGH_IP,RENKU_HEVC_MAIN,RENKU_HEVC_MAIN10,
 		RENKU_VP9_0,RENKU_VP9_2}) {
 		if (!(profile&(avcProfiles|hcpProfiles|tileProfiles))) continue;
@@ -93,5 +138,6 @@ static void forkIssuer()
 	assert(issuerTable.authorize(sPublisher,55,sEpoch,serial+1,p) && issuerTable.pin(p,RENKU_AVC_HIGH_IP));
 	++p.team;
 	assert(!issuerTable.unpin(p,RENKU_AVC_HIGH_IP) && issuer.drained());
+	puts("PASS independent query-only workers, refused AV1, fresh successor denied after claim");
 	puts("PASS media_authority/v1 issuer, 9 board drifts, reopen, revoke during pin, stale worker, model only");
 }

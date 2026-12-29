@@ -1,0 +1,589 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Check an N150-Results.zip offline. No extraction, device access or hardware verdict.
+
+Exit 0 = recorded claims agree, 1 = incomplete run or rejected evidence,
+2 = invalid input. --build binds the collection to the expected source SHA.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import stat
+import struct
+import sys
+import zipfile
+
+OS = '1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d'
+CLIPS = '3655302473cde2817bab864aaa9a0dd57f3f2747c7cb50e4e46730c61a73c016'
+PROFILES = {'h264-ip': 1024, 'hevc-main': 8, 'hevc-main10': 16, 'vp9-8': 32,
+            'vp9-10': 64, 'av1-8': None, 'av1-10': None}
+BOOT = ['RENKU-N150-'+n+'.txt' for n in ('EARLY', 'RUN002', 'ROUTE')]
+STAGES = 'owner_module pci_reserve n150_open attach desktop_start desktop_bind'.split()
+RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture video'.split()
+NAMES = {'SUMMARY.txt', 'BUILD.txt', *BOOT, 'metrics.txt', 'protocol.txt', 'video/SUMMARY.txt'}
+NAMES.update(s+'.log' for s in RUNS + ['kernel', 'before', 'desktop', 'after'])
+NAMES.update('video/'+s+'.log' for s in ['player', 'window', *PROFILES])
+BOARD = 'pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0'
+N = r'(0|[1-9][0-9]{0,19})'
+P = r'([1-9][0-9]{0,19})'
+U64 = 2**64-1
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def one(lines, prefix):
+    hits = [line for line in lines if line.startswith(prefix)]
+    require(len(hits) == 1, 'expected one '+prefix)
+    return hits[0]
+
+
+def numbers(pattern, line, label):
+    m = re.fullmatch(pattern, line)
+    require(m, 'invalid '+label)
+    values = tuple(map(int, m.groups()))
+    require(all(v <= U64 for v in values), 'overflow in '+label)
+    return values
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_zip(path):
+    # Bound entry count before zipfile builds its index. The Live writer
+    # never emits an archive comment, data descriptors or ZIP64 extensions.
+    info = path.lstat()
+    require(stat.S_ISREG(info.st_mode) and 22 <= info.st_size <= (128 << 20)+8192, 'archive size or type')
+    with path.open('rb') as raw:
+        raw.seek(-22, 2)
+        magic, a, b, count, n, length, offset, comment = struct.unpack('<I4H2IH', raw.read(22))
+        require(magic == 0x06054b50 and a == b == comment == 0 and 2 <= n == count <= len(NAMES)
+                and offset+length+22 == info.st_size and length <= 4096, 'invalid ZIP32 directory')
+        raw.seek(0)
+        digest = hashlib.sha256()
+        for block in iter(lambda: raw.read(1 << 20), b''):
+            digest.update(block)
+        files, total, pos = {}, 0, 0
+        with zipfile.ZipFile(raw) as z:
+            require(len(z.infolist()) == n, 'entry count')
+            for entry in z.infolist():
+                name = entry.filename
+                require(name in NAMES and name not in files and entry.orig_filename == name
+                        and not (entry.flag_bits or entry.comment or entry.extra)
+                        and entry.compress_type == zipfile.ZIP_STORED
+                        and not stat.S_ISLNK(entry.external_attr >> 16)
+                        and entry.compress_size == entry.file_size <= 32 << 20
+                        and entry.header_offset == pos, 'unexpected ZIP member')
+                total += entry.file_size
+                require(total <= 128 << 20, 'payload limit')
+                raw.seek(pos)
+                local = struct.unpack('<I5H3I2H', raw.read(30))
+                require(local[0] == 0x04034b50 and local[2:4] == (0, 0) and
+                        local[6:] == (entry.CRC, entry.file_size, entry.file_size, len(name), 0),
+                        'local header mismatch')
+                pos += 30+len(name)+entry.file_size
+                data = z.read(entry)  # reads the complete member and checks CRC32
+                require(len(data) == entry.file_size and b'\0' not in data and data.count(b'\n') <= 20000,
+                        'invalid log '+name)
+                files[name] = data
+            require(pos == offset and length == sum(46+len(s) for s in files), 'unexpected ZIP data')
+    require({'SUMMARY.txt', 'BUILD.txt'} <= files.keys(), 'missing summary or build')
+    return files, digest.hexdigest()
+
+
+def lines(files, name):
+    data = files.get(name, b'')
+    require(data.endswith(b'\n') and b'\r' not in data, 'missing or truncated '+name)
+    rows = data[:-1].decode('utf-8').split('\n')
+    require(all(len(s) <= 8192 for s in rows), 'line length in '+name)
+    return rows
+
+
+def build_info(files, expected):
+    rows = lines(files, 'BUILD.txt')
+    build = rows[0]
+    require(len(rows) == 19 and re.fullmatch('[a-f0-9]{40}', build) and build != '0'*40
+            and rows[1] == OS and (expected is None or build == expected), 'source or OS revision')
+    clips = sorted(k+ext for k in PROFILES for ext in ('.mkv', '.nvp'))
+    names = sorted(clips+['run.sh', 'N150-Run.sh', 'SHA256SUMS'])
+    hashes = {}
+    for key, row in zip(names, rows[2:]):
+        digest, _, name = row.partition('  ')
+        require(key == name and re.fullmatch('[a-f0-9]{64}', digest) and digest != '0'*64, 'build manifest')
+        hashes[key] = digest
+    corpus = ''.join(hashes[k]+'  '+k+'\n' for k in clips).encode()
+    require(sha(corpus) == CLIPS and
+            sha(corpus+(hashes['run.sh']+'  run.sh\n').encode()) == hashes['SHA256SUMS'], 'video corpus')
+    return dict(source=build, expected_source_checked=expected is not None, system=OS,
+                manifest_sha256=sha(files['BUILD.txt']),
+                reported_scripts={k: hashes[k] for k in ('N150-Run.sh', 'run.sh')})
+
+
+def ledger(files, build, log):
+    early, run, route = [lines(files, k) for k in BOOT]
+    sid = one(route, 'candidate_session_v1=').split('=')[1]
+    require(re.fullmatch('[0-9a-f]{32}', sid) and sid[:16] != sid[16:] and
+            all(v not in ('0'*16, 'f'*16) for v in (sid[:16], sid[16:])), 'invalid session')
+    tags = [f'candidate_telemetry=15 build={build} sid={sid}', 'candidate_session_v1='+sid]
+    require(route == ['format=renku_desktop_1', *tags, *(f'route={s} status=0' for s in STAGES),
+                      'route_capture=complete', 'route_context=end'], 'boot route')
+    require(run.count(tags[0]) == 1, 'build tag')
+    probe = run[:run.index(tags[0])]
+    require(probe and probe[0] == 'RENKU-N150 RUN002 read-only report v5'
+            and re.fullmatch('efi_boot_inventory=valid records='+P+' bytes='+P+' authority=none',
+                             one(probe, 'efi_boot_inventory='))
+            and one(probe, 'DRHD=') == 'DRHD=2 RMRR=1 address_bits=39'
+            and one(probe, 'pci_') == BOARD
+            and one(probe, 'dmar=') == 'dmar=confirmed source=ACPICA stage=parsed status=0'
+            and one(probe, 'boot_layout=') ==
+            'boot_layout=confirmed boot_area=confirmed stride=4800 active_scanout=confirmed'
+            and probe[-1].startswith('probe_only submission_enabled=0 see_candidate_execution=1 ')
+            and not any(s.startswith(('candidate_', 'capture', 'desktop_profile', 'submission_'))
+                        or 'QUARANTINED' in s for s in probe), 'probe inventory')
+    require(early == ['capture_stage=early', 'n150_report_exit=0', *probe, *tags, 'candidate_early=NOT_RUN']
+            and run == [*probe, *tags, 'candidate_execution=NOT_RUN', f'candidate_m2_v3=NOT_RUN build={build}',
+                        f'desktop_profile_v1=active build={build} sid={sid}',
+                        'capture_stage=final early=recorded session=v1', 'n150_report_exit=0',
+                        'candidate_report_exit=0', 'capture=complete'], 'mismatched boot ledger')
+    routes = [s for s in log if s.startswith('n150_sid=')]
+    wanted = [f'n150_sid={sid} n150_route stage={s} status=0 end' for s in STAGES]
+    require(routes[:6] == wanted and all(s == wanted[-1] for s in routes[6:]), 'kernel route')
+    return sid, log.index(wanted[3]), log.index(wanted[4])
+
+
+def services(log, attach, start):
+    iris, media = one(log, 'N150_IRIS '), one(log, 'N150_MEDIA ')
+    require(attach < log.index(iris) < log.index(media) < start, 'authority ordering')
+    m = re.fullmatch('N150_IRIS authority=(ready|absent) delegated=0', iris)
+    require(m, 'Iris service')
+    mask = 0
+    if media != 'N150_MEDIA authority=absent delegated=0 profiles=0':
+        mask, = numbers('N150_MEDIA authority=ready reference_profiles='+P+' delegated=0', media, 'media service')
+        require(not mask & ~(8 | 16 | 32 | 64 | 1536) and mask & 1536 in (0, 1536), 'media profile mask')
+    return dict(iris=m[1], media='ready' if mask else 'absent', reference_profiles=mask,
+                delegated_at_reservation=0, client_authorized=None)
+
+
+def clock(log):
+    samples, intervals = [], []
+    for line in log:
+        if not line.startswith('N150_RCS_CLOCK'):
+            continue
+        gen, i, start, end, ticks = numbers(
+            f'N150_RCS_CLOCK gen={P} sample={N} begin_us={P} end_us={P} ticks={N} valid=1',
+            line, 'RCS clock')
+        require(i == len(samples) < 3 and start <= end < 2**63 and end-start <= 50
+                and ticks >> 32 != 0xffffffff, 'RCS read bracket or sample order')
+        if samples:
+            a = samples[-1]
+            lower, upper = start-a['end_us'], end-a['begin_us']
+            diff = ticks-a['ticks']
+            require(a['gen'] == gen and 10000 <= lower <= upper <= 1000000 and diff >= 1000,
+                    'RCS generation, elapsed time or tick delta')
+            # Invert both rounded inequalities in NativeRcsIrisMeasurements::rate.
+            # Keep the one-microsecond quantization allowance at each bound.
+            lo = max(1, (diff-1)*1000000//(upper+1)+1)
+            hi = min(2**31-1, ((diff+1)*1000000-1)//(lower-1))
+            require(lo <= hi, 'impossible RCS timestamp rate')
+            intervals.append(dict(delta_ticks=diff, elapsed_us=[lower, upper],
+                                  midpoint_hz=(diff*2000000+(lower+upper)//2)//(lower+upper),
+                                  admissible_hz=[lo, hi]))
+        samples.append(dict(gen=gen, sample=i, begin_us=start, end_us=end, ticks=ticks))
+    if not samples:
+        return dict(status='NOT_OBSERVED')
+    require(len(samples) == 3, 'incomplete RCS clock')
+    lo, hi = max(i['admissible_hz'][0] for i in intervals), min(i['admissible_hz'][1] for i in intervals)
+    require(lo <= hi, 'disjoint RCS timestamp rates')
+    return dict(status='CONSISTENT', samples=samples, intervals=intervals, common_hz=[lo, hi],
+                authorization=False)
+
+
+def protocol(files, sid, build):
+    records = lines(files, 'protocol.txt')
+    require(records[0] == f'build={build} sid={sid} route=complete', 'protocol identity')
+    end = re.fullmatch(r'finished seconds=[0-9]+ stop=([A-Za-z0-9_]+)', records[-1])
+    require(end, 'incomplete protocol')
+    codes, running, stamp = {}, None, 0
+    for row in records[1:-1]:
+        if not row.startswith(('begin ', 'end ')):
+            continue
+        m = re.fullmatch(r'(begin|end) ([a-z]+)(?: rc=([0-9]+))? seconds=([0-9]+)', row)
+        require(m and m[2] in RUNS and int(m[4]) >= stamp, 'command order')
+        stamp = int(m[4])
+        if m[1] == 'begin':
+            require(not running and not m[3] and m[2] not in codes, 'duplicate command')
+            running = m[2]
+        else:
+            require(m[2] == running and m[3] and running+'.log' in files, 'unpaired command')
+            codes[running] = int(m[3])
+            running = None
+    require(not running and list(codes) == [k for k in RUNS if k in codes], 'command sequence')
+    return codes, end[1]
+
+
+def summary(files, build):
+    records = lines(files, 'SUMMARY.txt')
+    require(records[0] == 'N150 '+build[:10]+'  |  scanout timing unmeasured', 'summary build')
+    result = {}
+    labels = ['2D / Layers', '2D', 'Layers', 'CPU', 'RCS0', 'VCS0 IP', 'EGL reference',
+              'GL compute', 'GL draw', 'GL texture', 'Video suite', *PROFILES]
+    for line in records[1:]:
+        m = re.fullmatch('('+'|'.join(labels)+') +(PASS|BLOCKED|SOFTWARE|FAIL|NOT TESTED) +(.+)', line)
+        require(m and m[1] not in result, 'invalid or duplicate summary item')
+        result[m[1]] = m[2]
+    required = {'RCS0', 'VCS0 IP', 'EGL reference', 'GL compute', 'GL draw', 'GL texture', *PROFILES}
+    require(required <= result.keys() and ('2D / Layers' in result or {'2D', 'CPU', 'Layers'} <= result.keys()),
+            'missing summary items')
+    return result
+
+
+def snapshot(rows):
+    prev = (0,)*6
+    seen = covered = paired = pending = 0
+    for line in rows:
+        if line.startswith('N150_BCS_WORK'):
+            current = numbers(f'N150_BCS_WORK gen={P} client={P} seq={P} fills={N} copies={N} regions={N} verified=1',
+                              line, 'BCS work')
+            require((not prev[0] or current[:2] == prev[:2]) and current[2] > prev[2] and
+                    all(x >= y for x, y in zip(current[3:], prev[3:])), 'BCS owner or sequence changed')
+            prev = current
+        elif line.startswith('app_server TL18 frame_total '):
+            paired = 0
+            m = re.match(f'app_server TL18 frame_total gen={P} client={P} src={P} dst={P} submit={P} '
+                         f'complete={P} ctl={N} exec={N} verified={P} ', line)
+            if m:
+                gen, client, src, dst, submit, complete, _, _, verified = map(int, m.groups())
+                if (gen, client) == prev[:2] and (src, dst) == ((client+1)*2**32-2, (client+1)*2**32-1) \
+                        and submit == complete == verified and line.endswith(' failed=0'):
+                    paired = complete
+        elif line.startswith('app_server TL18 frame_layers '):
+            attempts, layers, _, _, complete = numbers(
+                f'app_server TL18 frame_layers requests={N} verified={N} pixels={N} gather_B={N} complete={N}',
+                line, 'layer counters')
+            if paired and complete == paired and seen <= layers <= min(attempts, complete):
+                pending, seen = paired, layers
+            paired = 0
+        if pending and pending <= prev[2]:
+            covered, pending = seen, 0
+    return dict(zip(('gen', 'client', 'seq', 'fills', 'copies', 'regions', 'layers', 'seen'), (*prev, covered, seen)))
+
+
+def view(files, key):
+    rows = lines(files, key+'.log')
+    require(len(rows) == 2 and rows[0] ==
+            'TL18_VIEW_CHECK w=400 h=256 commands=16 samples=17 rgb_pixels=1740800 bad_rgb=0 '
+            'bgr_fnv64=971b60326d5a6d41 scanout=UNMEASURED', key+' image digest')
+    m = re.fullmatch('TL18_VIEW_TIMES screen=1920x1200 sync_us=([0-9/]+) read_us=([0-9/]+)', rows[1])
+    require(m, key+' orientation')
+    for group, n in zip(m.groups(), (16, 17)):
+        values = group.split('/')
+        require(len(values) == n and all(re.fullmatch('0|[1-9][0-9]{0,7}', s) for s in values)
+                and sum(map(int, values)) <= 60000000, key+' timings')
+
+
+def desktop(files, codes, logs):
+    require(codes.get('view') == codes.get('server') == 0, 'desktop command failed')
+    view(files, 'view')
+    rows = lines(files, 'server.log')
+    require(len(rows) == 482, 'desktop count')
+    period, = numbers('TL18_RUN route=view w=960 h=640 count=480 period_us='+P, rows[0], 'desktop route')
+    require(1000 <= period <= 100000, 'invalid period')
+    samples, prev = [], 0
+    for i, line in enumerate(rows[1:-1]):
+        op, pixels = ('copy', 959*639) if i % 2 == 0 else (
+            ('fill', 256*128) if i % 4 == 1 else ('batch', 379*32+923*48))
+        start, end = numbers(f'TL18_STEP n={i} op={op} pixels={pixels} start_us={N} end_us={N}', line, 'step')
+        require(prev <= start <= end < 2**63, 'step clock')
+        if not i:
+            first = start
+        samples.append(end-start)
+        prev = end
+    app, server = numbers(f'TL18_DONE app_cpu_us={N} server_cpu_us={N} bad_rgb=0 moves=480 scanout=UNMEASURED',
+                          rows[-1], 'desktop output')
+    a, b = [snapshot(logs[k]) for k in ('before', 'desktop')]
+    delta = {key: b[key]-a[key] for key in ('seq', 'fills', 'copies', 'regions')}
+    delta['layers'] = b['layers']-a['seen']
+    require(prev > first and delta['seq'] > 0, 'no new BCS completion')
+    samples.sort()
+    duration = prev-first
+    def scaled(v):
+        value = (v*1000+duration//2)//duration
+        return f'{value//1000}.{value%1000:03d}'
+
+    fps, ac, sc = scaled(480000000), scaled(100*app), scaled(100*server)
+    expected = (f'N150_STATS route=view count=480 period_us={period} duration_us={duration} '
+                f'fps={fps} p95_us={samples[455]} p99_us={samples[475]} app_cpu_us={app} '
+                f'server_cpu_us={server} app_cpu_pct={ac} server_cpu_pct={sc} ')
+    require(one(lines(files, 'metrics.txt'), 'N150_STATS route=view ').startswith(expected), 'desktop metrics')
+    return dict(gen=b['gen'], client=b['client'], delta=delta, duration_us=duration,
+                fps=float(fps), p95_us=samples[455], p99_us=samples[475],
+                app_cpu_pct=float(ac), server_cpu_pct=float(sc))
+
+
+def peer(files, codes, logs, owner, rcs, rates):
+    op, command, redraw, proof = (
+        (65538, 'rcs', 'resume', 'N150_RCS_DRAW rc=0 loaded=1 pixels=1024 returned=1') if rcs else
+        (65539, 'vcs', 'return', 'N150_VCS_IP rc=0 loaded=1 verified=3 y_errors=0 uv_errors=0 stop=0 returned=1'))
+    gen, client = owner['gen'], owner['client']
+    require(gen and codes.get(command) == codes.get(redraw) == 0, command+' exit')
+    view(files, redraw)
+    ack = one(lines(files, command+'.log'), 'TL18_QUAL')
+    count, elapsed, before = numbers(
+        f'TL18_QUAL op={op} ok=1 completed={P} elapsed_us={P} gen={gen} client={client} completed_before={P}',
+        ack, command+' reply')
+    require(count == before and elapsed <= 15000000, 'reply watermark or deadline')
+    log = logs['kernel']
+    binding = f' gen={gen} client={client} completed_before={before}'
+    engine = one(log, proof.split()[0])
+    decision = one(log, f'N150_PEER op={op} ')
+    require(engine == proof+binding and decision == f'N150_PEER op={op} rc=0 paused=0'+binding,
+            command+' dispatch or return')
+    i, j = log.index(engine), log.index(decision)
+    require(len(logs['desktop']) <= i < j and snapshot(log[:i])['seq'] <= before, 'stale peer proof')
+    first = next((s for s in log[j+1:] if s.startswith('N150_BCS_WORK ')), '')
+    require(first.startswith(f'N150_BCS_WORK gen={gen} client={client} seq={before+1} '), 'no BCS resume')
+    if rcs:
+        require(rates.get('status') == 'CONSISTENT' and rates['samples'][0]['gen'] == gen,
+                'missing or inconsistent RCS clock')
+        pre = one(log, 'N150_RENDER_PRE ')
+        dss, x, y, a, b = numbers(f'N150_RENDER_PRE gen={gen} backing=1 pat=3 wa=1 aux=1 '
+                                  f'dss={P} eu1={N} eu2={N} slices1={P} slices2={P}', pre, 'RCS power')
+        require(dss <= 63 and x == y < 2**32 and x & 255 != 255 and a == b < 2**32 and a & 255 == 1,
+                'unstable RCS census')
+        ticks = [k for k, s in enumerate(log) if s.startswith('N150_RCS_CLOCK ')]
+        require(len(logs['desktop']) <= log.index(pre) < ticks[0] < ticks[-1] < i and
+                rates['samples'][-1]['end_us']-rates['samples'][0]['begin_us'] <= elapsed, 'clock outside draw')
+    else:
+        require(len(logs['after']) <= i, 'IP receipt already present')
+    return dict(op=op, gen=gen, client=client, elapsed_us=elapsed, completed_before=before, resumed=before+1)
+
+
+def gl(files, codes, name):
+    require(codes.get('loader') == codes.get(name) == 0, 'Iris command status')
+    require(lines(files, 'loader.log') == ['N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN'],
+            'EGL loader')
+    rows = lines(files, name+'.log')
+    count = 2 if name == 'compute' else 32
+    workload = dict(compute='compute=2 checked_words=6144',
+                    draw='contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32',
+                    texture='contexts=4 texture_frames=32 exact_pixels=524288')[name]
+    require(rows.pop() == f'PASS adapter=iris-46d4 cycles=2 {workload} rcs_receipts={count} scanout=NOT_RUN',
+            'Iris result')
+    if name == 'compute':
+        require(len(rows) == 4 and rows[::2] == [f'SSBO_XOR word=1535 value=0x9e3{x}7c46 unchanged=3071 guards=2048'
+                                              for x in (7, 6)], 'SSBO guards')
+        for line in rows[1::2]:
+            new, done = numbers(f'IRIS_RCS_COMPUTE new_requests={P} completed={P}', line, 'compute receipt')
+            require(new <= done, 'compute delta')
+    else:
+        texture = name == 'texture'
+        if texture:
+            metric = rows.pop()
+            require(metric.startswith('IRIS_TEXTURE_METRICS frames=32 ') and metric.endswith(' repeated=0')
+                    and one(lines(files, 'metrics.txt'), 'IRIS_TEXTURE_METRICS ') == metric, 'texture stats')
+        require(len(rows) == count, 'Iris receipt count')
+        for i, row in enumerate(rows):
+            if i % 16 == 0:
+                previous = 0
+            marker = 'TEXTURE' if texture else 'FRAME'
+            suffix = ' new_requests='+P if texture else ''
+            done, submitted, pixels, *delta = numbers(
+                f'IRIS_RCS_{marker}={i+1} completed={P} submitted={P} pixels={P}'+suffix, row, 'frame receipt')
+            require(done == submitted and done-previous >= (delta or [1])[0]
+                    and pixels == (16384 if texture else (1024, 1280, 1152, 1024)[i % 16 // 4]), 'stale frame')
+            previous = done
+    return dict(client_receipts=count, readback=workload, independent_engine_trace=False)
+
+
+def loader_links(files, codes):
+    # These are idle link probes. They cannot establish a decoded frame.
+    markers = {
+        'video/player.log': 'N150_PLAYER_LINK=PASS claim=idle kit=private ffmpeg=private factory=resolved '
+                            'unloaded=1 decoder=NOT_RUN GPU=NOT_RUN',
+        'video/window.log': 'N150_WINDOW_LINK=PASS EGL=private DRM=private VA=private FFmpeg=private '
+                            'context=none hidden_view=1 bitmaps=2 VCS=NOT_RUN GPU=NOT_RUN',
+        'loader.log': 'N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN',
+    }
+    result = {}
+    for name, marker in markers.items():
+        if name not in files:
+            result[name] = 'NOT_OBSERVED'
+            continue
+        rows = lines(files, name)
+        valid = rows.count(marker) == 1 and not any(
+            row.startswith(('unresolved_pid=', 'loader_error ')) for row in rows)
+        if name.startswith('video/'):
+            valid = valid and 'video' in codes and sum(row.startswith('suite_pid=') for row in rows) == 1 \
+                and re.fullmatch('suite_pid='+P, rows[-1])
+        else:
+            valid = valid and codes.get('loader') == 0
+        result[name] = 'LINK_ONLY' if valid else 'INCONSISTENT'
+    return result
+
+
+def video(files, codes, log, owner, service, key):
+    profile = PROFILES[key]
+    require(profile and service.get('reference_profiles', 0) & profile, 'unsupported or unadvertised profile')
+    require(codes.get('video') == 0 and 'vcs' not in codes, 'unresolved video run or VD0 conflict')
+    rows = lines(files, 'video/SUMMARY.txt')
+    require(len(rows) == 7 and rows == lines(files, 'video.log')
+            and all(len([s for s in rows if s.startswith('VIDEO '+c+' ')]) == 1 for c in PROFILES),
+            'video summary mismatch')
+    row = one(rows, 'VIDEO '+key+' ')
+    require(row == one(lines(files, 'metrics.txt'), 'VIDEO '+key+' '), 'missing video metrics')
+    raw = lines(files, 'video/'+key+'.log')
+    require(one(raw, 'VIDEO ') == row and not any(s.startswith('unresolved_pid=') for s in raw), 'worker output')
+    pid, = numbers('suite_pid='+P, one(raw, 'suite_pid='), 'worker pid')
+    require(pid < 2**31 and raw[-1] == f'suite_pid={pid}', 'invalid worker exit')
+    fmt, n = ('P010' if key.endswith('10') else 'NV12'), (9 if key.startswith('vp9') else 8)
+    pattern = (f'VIDEO {key} BLOCKED reason=VCS_receipt_missing path=VA format={fmt} decoded={n} synced={n} '
+               f'retired={n} pixels=OK close=OK drops=0 repeats={n-8} '
+               r'check_fps=([0-9]{1,12}\.[0-9]+) cpu_pct=([0-9]{1,12}\.[0-9]+) '
+               f'p95_us={N} p99_us={N}')
+    m = re.fullmatch(pattern, row)
+    require(m and int(m[3]) <= int(m[4]) <= U64, 'decode, sync, pixels or latency')
+    last = 0 if profile == 1024 else 8
+    receipt = one(log, 'N150_MEDIA_RETURN ')
+    gen = owner['gen']
+    serial, = numbers(f'N150_MEDIA_RETURN gen={gen} profile={profile} team={pid} file={P} last={last} '
+                      'stop=8 returned=1', receipt, 'VCS return')
+    require(serial != owner['client'] and serial < 2**32, 'video file serial')
+    return dict(profile=profile, gen=gen, team=pid, file=serial, format=fmt, decoded=n, repeats=n-8,
+                parked_serial=8, last=last, check_fps=float(m[1]), cpu_pct=float(m[2]),
+                p95_us=int(m[3]), p99_us=int(m[4]), presentation='NOT_MEASURED')
+
+
+def review(path, expected=None):
+    files, digest = read_zip(path)
+    build = build_info(files, expected)
+    claims = summary(files, build['source'])
+    report = dict(scope='ARCHIVE_CONSISTENCY_ONLY', hardware_verdict=None, scanout='NOT_MEASURED',
+                  authenticated=False, archive_sha256=digest, crc32='OK', members=len(files), build=build,
+                  reported=claims, evidence={}, rejected={}, errors=[])
+    errors = report['errors']
+    log = lines(files, 'kernel.log') if 'kernel.log' in files else []
+    try:
+        report['rcs_clock'] = clock(log)
+    except ValueError as exc:
+        report['rcs_clock'] = dict(status='REJECTED', reason=str(exc))
+        errors.append(str(exc))
+    try:
+        sid, attach, start = ledger(files, build['source'], log)
+        report['sid'] = sid
+        codes, stop = protocol(files, sid, build['source'])
+        report.update(stop=stop, command_status=codes, loaders=loader_links(files, codes))
+        if 'INCONSISTENT' in report['loaders'].values():
+            errors.append('private loader evidence incomplete')
+        service = report['services'] = services(log, attach, start)
+        # A reserved engine cannot simultaneously run its fixed peer.
+        if service['iris'] == 'ready':
+            require('rcs' not in codes and not any(s.startswith(('N150_RCS_DRAW ', 'N150_PEER op=65538 '))
+                                                    for s in log), 'private Iris conflicts with fixed draw')
+        if service['media'] == 'ready':
+            require('vcs' not in codes and not any(s.startswith(('N150_VCS_', 'N150_PEER op=65539 '))
+                                                    for s in log), 'private VD0 conflicts with fixed video')
+        if 'video' in codes:
+            require(one(lines(files, 'protocol.txt'), 'video_rc=') ==
+                    f"video_rc={codes['video']} media_authority={service['media']} iris_authority={service['iris']}",
+                    'service reservation mismatch')
+        logs = {}
+        previous = []
+        for key in ('before', 'desktop', 'after', 'kernel'):
+            if key+'.log' in files:
+                current = lines(files, key+'.log')
+                require(current[:len(previous)] == previous, 'stale or rotated '+key+' snapshot')
+                logs[key] = previous = current
+        require(not any(s.startswith('N150_BCS_FAILED') or ' paused=1 ' in s or ' returned=0 ' in s
+                        for s in log), 'owner failure or missing return')
+        owner = report['owner'] = snapshot(log)
+        if 'samples' in report['rcs_clock']:
+            require(owner['gen'] == report['rcs_clock']['samples'][0]['gen'], 'foreign RCS clock')
+        if any(s == 'PASS' for s in claims.values()):
+            require(owner['gen'] and owner['client'] < 2**32 and {'before', 'desktop'} <= logs.keys()
+                    and (not ({'rcs', 'vcs'} & codes.keys()) or 'after' in logs), 'missing desktop owner')
+            for key in ('before', 'desktop', 'after'):
+                if key not in logs:
+                    continue
+                totals = snapshot(logs[key])
+                stamp = key+' '+' '.join(f'{k}={totals[k]}' for k in
+                                          ('gen', 'client', 'seq', 'fills', 'copies', 'regions', 'layers'))
+                records = [r for r in lines(files, 'protocol.txt') if r.startswith(key+' ')]
+                require(records and records[-1] == stamp, key+' counters disagree')
+        if stop != 'none':
+            errors.append('suite stopped: '+stop)
+        if 'FAIL' in claims.values():
+            errors.append('reported test failure')
+    except ValueError as exc:
+        errors.append(str(exc))
+        report['rejected'] = {k: str(exc) for k, s in claims.items() if s == 'PASS'}
+        report['status'] = 'REJECTED' if report['rejected'] else 'INCOMPLETE'
+        return report
+
+    if any(s.startswith('N150_RENDER_PRE ') for s in log):
+        try:
+            fields = ('gen', 'backing', 'pat', 'wa', 'aux', 'dss', 'eu1', 'eu2', 'slices1', 'slices2')
+            pattern = 'N150_RENDER_PRE '+' '.join(key+'='+N for key in fields)
+            report['render_pre'] = dict(zip(fields, numbers(pattern, one(log, 'N150_RENDER_PRE '), 'render precheck')))
+        except ValueError as exc:
+            errors.append(str(exc))
+    for key, state in claims.items():
+        if state != 'PASS':
+            continue
+        try:
+            if key in ('2D', 'Layers'):
+                data = desktop(files, codes, logs)
+                need = ['layers'] if key == 'Layers' else ['fills', 'copies', 'regions']
+                require(all(data['delta'][k] > 0 for k in need), 'insufficient verified BCS deltas')
+            elif key in ('RCS0', 'VCS0 IP'):
+                require('after' in logs, 'missing peer snapshot')
+                if key == 'VCS0 IP':
+                    require(service['media'] == 'absent', 'VD0 already reserved')
+                data = peer(files, codes, logs, owner, key == 'RCS0', report['rcs_clock'])
+            elif key.startswith('GL '):
+                require(service['iris'] == 'ready' and claims['RCS0'] == 'BLOCKED',
+                        'Iris without an exclusive service reservation')
+                data = gl(files, codes, key[3:])
+            elif key in PROFILES:
+                require(all(report['loaders'][key] == 'LINK_ONLY' for key in ('video/player.log', 'video/window.log')),
+                        'missing private video loader receipts')
+                # With both private services reserved neither fixed peer
+                # runs, so the latest retained snapshot is desktop.log.
+                require(claims['VCS0 IP'] == 'BLOCKED'
+                        and not any(s.startswith('N150_MEDIA_RETURN ') for s in logs.get('after', logs['desktop'])),
+                        'stale or conflicting media receipt')
+                data = video(files, codes, log, owner, service, key)
+            else:
+                raise ValueError('software or unrecognized hardware claim')
+            report['evidence'][key] = data
+        except ValueError as exc:
+            report['rejected'][key] = str(exc)
+    if report['rejected']:
+        report['status'] = 'REJECTED'
+    elif errors or not report['evidence']:
+        report['status'] = 'INCOMPLETE'
+    else:
+        report['status'] = 'CONSISTENT'
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('archive', type=Path)
+    parser.add_argument('--build', help='expected 40-digit Git revision')
+    args = parser.parse_args()
+    try:
+        report = review(args.archive, args.build)
+    except (OSError, ValueError, zipfile.BadZipFile, struct.error, EOFError, NotImplementedError) as exc:
+        print(json.dumps(dict(status='INVALID_INPUT', hardware_verdict=None, error=str(exc))))
+        return 2
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0 if report['status'] == 'CONSISTENT' else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

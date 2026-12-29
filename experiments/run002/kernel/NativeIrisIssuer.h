@@ -20,7 +20,7 @@ public:
 		if (!publisher || fPublisher || !iris_control::matches(control)) return false;
 		memcpy(fCode,control,sizeof(fCode));
 		if (!iris_control::matches(fCode)) return false;
-		fPublisher=publisher;
+		__atomic_store_n(&fPublisher,publisher,__ATOMIC_RELEASE);
 		return true;
 	}
 	bool sample(NativeRcsPlatform& platform,uint64_t epoch)
@@ -63,7 +63,7 @@ private:
 	static status_t ops(int32_t op,...)
 	{
 		if (op==B_MODULE_INIT) {
-			if (!Source.fPublisher) return B_ENTRY_NOT_FOUND;
+			if (!__atomic_load_n(&Source.fPublisher,__ATOMIC_ACQUIRE)) return B_ENTRY_NOT_FOUND;
 			if (Source.fLoaded || Source.fRead) return B_BUSY;
 			Source.fLoaded=true;
 			return B_OK;

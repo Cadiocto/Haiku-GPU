@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 
-def check(path):
+def check(path, platform=False):
     data = path.read_bytes()
     if data[:6] != b'\x7fELF\x02\x01' or struct.unpack_from('<HH', data, 16) != (3, 62):
         raise ValueError('expected x86_64 ET_DYN')
@@ -53,6 +53,26 @@ def check(path):
     entries = [pointer(table+i) for i in range(0, size, 8)]
     if not entries or entries[-1] or 0 in entries[:-1] or len(entries) != len(set(entries)):
         raise ValueError('malformed module table')
+    bank = b'generic/n150_platform_46d4_contract/'
+    roles = [(b'qualification/v1', 72), (b'iris_authority/v1', 48), (b'media_authority/v1', 64)]
+    if platform:
+        if len(entries) != 8:
+            raise ValueError('unexpected platform exports')
+        for address, (name, expected) in zip(entries[4:7], roles):
+            marker = bank+name+b'\0'
+            if read(pointer(address), len(marker)) != marker or not pointer(address+16):
+                raise ValueError('missing qualification role '+name.decode())
+            if struct.unpack('<II', read(address+24, 8)) != (1, expected):
+                raise ValueError('qualification ABI drift '+name.decode())
+            for field in range(32, expected, 8):
+                if not pointer(address+field):
+                    raise ValueError('missing qualification operation')
+        print('PLATFORM_REGISTRY=PASS SLOTS=4,5,6 REGISTERED=3 DELEGATION=NOT_TESTED')
+        return
+    for name, _ in roles:
+        marker = bank+name+b'\0'
+        if marker not in data or any(read(pointer(x), len(marker)) == marker for x in entries[:-1]):
+            raise ValueError('expected external platform binding '+name.decode())
     name = b'generic/n150_offscreen_review/candidate_boot_exercise/v1\0'
     found = [addr for addr in entries[:-1] if read(pointer(addr), len(name)) == name]
     if len(found) != 1 or symbols.get('gN150BootReport') != (found[0], 40):
@@ -84,5 +104,7 @@ def check(path):
 if __name__ == '__main__':
     try:
         check(Path(sys.argv[1]))
+        if len(sys.argv) == 3:
+            check(Path(sys.argv[2]), platform=True)
     except (ValueError, KeyError, struct.error) as error:
         sys.exit('FAIL desktop ELF: ' + str(error))
