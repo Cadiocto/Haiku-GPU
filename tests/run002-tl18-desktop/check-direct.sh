@@ -139,9 +139,17 @@ start=u.index('const char* privateVa = getenv("RENKU_N150_PRIVATE_VA");')
 Path('colors.inc').write_text('constexpr auto B_MEDIA_ENCODED_VIDEO=AVCodecDecoder::B_MEDIA_ENCODED_VIDEO;\n'+u[start:u.index('\n\t}',start)])
 PY
 flags=(-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti -O2
-    -fsanitize=undefined -fno-sanitize-recover=all -I. -I"$tests/.."
+    -I. -I"$tests/.."
     -isystem "$sdk" -isystem "$va" -isystem "$host/khronos")
-if [[ ${N150_GL_ASAN:-0} == 1 ]]; then flags+=(-fsanitize=address -fno-omit-frame-pointer); fi
+if [[ ${N150_TIMELINE_O2:-0} == 1 ]]; then
+    [[ ${N150_TEST_TIMELINE:-0} == only && ${N150_GL_ASAN:-0} == 0 ]] || {
+        echo "Timing without sanitizer instrumentation requires the isolated timeline test" >&2
+        exit 2
+    }
+else
+    flags+=(-fsanitize=undefined -fno-sanitize-recover=all)
+    if [[ ${N150_GL_ASAN:-0} == 1 ]]; then flags+=(-fsanitize=address -fno-omit-frame-pointer); fi
+fi
 "${CXX:-g++}" "${flags[@]}" -fPIC -shared -Wno-unused-parameter -I"$tests" -I"$src" \
     -DN150_TEST_STREAM_PROGRAM="\"$work/worker\"" "$tests/direct-plugin.cpp" "${libs[@]}" -o plugin.so
 for executable in player unexported; do

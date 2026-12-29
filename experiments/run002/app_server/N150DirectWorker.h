@@ -4,8 +4,59 @@
 #include "N150DirectDisplay.h"
 #include "N150VaTransfer.h"
 #include "Run002StreamWorker.h"
+#include <type_traits>
 
 namespace n150_direct {
+// The decoder owns the exact synced AVFrame until retireSurface. Defer the
+// window copy until the client commits to presenting that frame. Preroll,
+// late-frame catch-up and a pending seek require no CPU or GL image.
+class WindowTransfer {
+public:
+	explicit WindowTransfer(n150_gl::VideoSession& session):owner(session),view(session) {}
+	bool begin(uint64_t generation) { return view.begin(generation); }
+	bool offer(VADisplay d,AVFrame& input,int64_t stamp)
+	{
+		n150_media::SdrMatrix matrix;
+		if (pending || !d || stamp<=last || view.lost() || !owner.onProducer()
+			|| owner.state()!=n150_gl::VideoState::Idle
+			|| input.width<=0 || input.height<=0 || input.crop_left>=size_t(input.width)
+			|| input.crop_right>=input.width-input.crop_left || input.crop_top>=size_t(input.height)
+			|| input.crop_bottom>=input.height-input.crop_top
+			|| !n150_gl::AvPlaneUpload::describe(input,matrix,true)) return false;
+		pending=&input;
+		display=d;
+		last=stamp;
+		return true;
+	}
+	bool prepare(int64_t stamp)
+	{
+		return pending && !discarded && !uploaded && last==stamp
+			&& (uploaded=view.offer(display,*pending,stamp));
+	}
+	bool discard()
+	{
+		return pending && !discarded && !uploaded && !view.lost() && (discarded=true);
+	}
+	n150_ipc::Tag token() const { return view.token(); }
+	bool release(const n150_gl::VideoSwap& swap) { return uploaded && view.release(swap); }
+	bool retired(const AVFrame& frame)
+	{
+		if (pending!=&frame || (uploaded ? !view.retired(frame):!discarded)) return false;
+		pending=nullptr;
+		display=nullptr;
+		discarded=uploaded=false;
+		return true;
+	}
+	bool close() { return !pending && view.close(); }
+private:
+	n150_gl::VideoSession& owner;
+	n150_gl::VaTransfer view;
+	AVFrame* pending=nullptr;
+	VADisplay display=nullptr;
+	int64_t last=-1;
+	bool discarded=false,uploaded=false;
+};
+
 // A receiver is local to the private FFmpeg worker. The producer GL
 // context is current throughout receive, offer and retirement. Display
 // must return with that context current, after the physical acknowledgement
@@ -71,6 +122,7 @@ public:
 private:
 	// Imported pairs belong to the display owner. A transfer worker has
 	// its own VAImage and producer textures to release before the pool.
+	static bool finish(WindowTransfer& view) { return view.close(); }
 	static bool finish(n150_gl::VaTransfer& view) { return view.close(); }
 	template<class Source> static bool finish(Source&) { return true; }
 	int start(const Request& q,Pipe& pipe)
@@ -180,7 +232,7 @@ int runTransfer(int argc,char** argv,n150_gl::VideoSession& session,
 {
 	if (argc!=2 || !argv || !argv[1] || strcmp(argv[1],"--direct")
 		|| !session.onProducer() || session.state()!=n150_gl::VideoState::Idle) return 1;
-	n150_gl::VaTransfer view(session);
+	std::conditional_t<Window,WindowTransfer,n150_gl::VaTransfer> view(session);
 	DirectDisplay<Owner,Window> display(session,desktop,owner);
 	Receiver<decltype(view),decltype(display)> server(view,display);
 	return server.serve(STDIN_FILENO) ? 0:1;

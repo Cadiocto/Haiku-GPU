@@ -37,6 +37,7 @@ struct CheckWindow {
 static int runWindow(int argc,char** argv,TransportDriver& driver,int count)
 {
 	const bool hd=!access("hd",F_OK);
+	driver.allowDiscard=true;
 	driver.codedWidth=hd?1920:w;
 	driver.codedHeight=hd?1088:h;
 	CheckWindow sink{driver,hd?1080:h};
@@ -57,16 +58,16 @@ static int runWindow(int argc,char** argv,TransportDriver& driver,int count)
 	}
 	const auto& t=worker.traffic();
 	const uint64_t len=uint64_t(driver.codedWidth)*driver.codedHeight*3/2*(driver.ten?2:1);
-	assert(!driver.context && driver.freed==driver.allocated && driver.reads==driver.waits
+	assert(!driver.context && driver.freed==driver.allocated && driver.reads==t.released && !t.canceled
 		&& t.downloaded==driver.reads && !t.shared && !t.software && !t.swaps && !t.acknowledged
 		&& t.downloadBytes==len*t.downloaded && t.uploadBytes==t.downloadBytes
-		&& (count<0 ? t.released+t.canceled==uint64_t(-count)
-			: t.canceled==unsigned(count?16-count:1) && t.released==unsigned(count))
+		&& driver.waits==(count<0 ? unsigned(-count):count ? 16u:1u)
+		&& (count<0 || t.released==unsigned(count))
 		&& t.windowCopies==t.released && t.windowCopies==sink.drawn
 		&& t.bitmapBytes==sink.size()*t.windowCopies);
 	if (count<0)
-		printf("TIMELINE_WORKER frames=%u reads=%u discarded=%llu VCS=NOT_RUN\n",
-			sink.drawn,driver.reads,(unsigned long long)t.canceled);
+		printf("TIMELINE_WORKER frames=%u reads=%u discarded=%u VCS=NOT_RUN\n",
+			sink.drawn,driver.reads,driver.waits-driver.reads);
 	printf("WINDOW %ux%u coded=%ux%u frames=%u reads=%u checked=%llu synthetic=1 scanout=NOT_RUN\n",
 		driver.codedWidth,sink.visibleHeight,driver.codedWidth,driver.codedHeight,sink.drawn,
 		driver.reads,(unsigned long long)t.windowCopies*windowWidth*windowHeight);

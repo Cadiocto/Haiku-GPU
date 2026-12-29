@@ -11,7 +11,7 @@ struct TransportDriver {
 	VADriverContext driver{};
 	VADriverVTable va{};
 	renku_va_transport state{};
-	bool ten,pending=false,context=false;
+	bool ten,pending=false,context=false,allowDiscard=false;
 	unsigned epoch=11,sequence=0,lastRead=0;
 	unsigned codedWidth=w,codedHeight=h;
 	unsigned allocated=0,freed=0,issued=0,reads=0,waits=0,reuse=0,sliceBytes=0;
@@ -92,7 +92,9 @@ struct TransportDriver {
 			case RENKU_VLD_SUBMIT: {
 				assert(context && in.profile==profile && in.sequence==sequence+1 && in.count>=3);
 				auto& s=surface(in.target);
-				assert(s.tag==s.read);
+				// The window may release a synced, unpresented frame
+				// without ever requesting a CPU read.
+				assert(s.tag==s.read || (allowDiscard && s.tag==s.visible));
 				reuse+=s.read!=0;
 				auto* parts=reinterpret_cast<renku_vld_part*>(in.address);
 				unsigned total=0;

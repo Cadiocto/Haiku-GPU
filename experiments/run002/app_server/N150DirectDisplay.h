@@ -25,9 +25,7 @@ public:
 	template<class Source>
 	bool present(Source& source,int64_t stamp,int64_t delay)
 	{
-		const auto tag=source.token();
-		if (delay<0 || delay>maxLead || stamp<0 || tag.ptsUs!=uint64_t(stamp)
-			|| session.state()!=n150_gl::VideoState::Ready || !session.onProducer()) return false;
+		if (delay<0 || delay>maxLead || stamp<0 || !session.onProducer()) return false;
 		// The physical owner draws only when due. A window can prepare
 		// its private back bitmap while waiting, but cannot publish early.
 		int64_t due=0;
@@ -36,7 +34,14 @@ public:
 				if (!monotonicUs(due)) return false;
 				due+=delay;
 			}
-		} else if (delay && !sleepUs(delay)) return false;
+			// Charge VA readback and upload to the time remaining before
+			// publication. Never sleep the original delay after preparing.
+			if (!source.prepare(stamp)) return false;
+		}
+		const auto tag=source.token();
+		if (tag.ptsUs!=uint64_t(stamp) || session.state()!=n150_gl::VideoState::Ready)
+			return false;
+		if (!Window && delay && !sleepUs(delay)) return false;
 		Scene scene{};
 		n150_gl::VideoSwap submitted{},receipt{};
 		if (!owner.snapshot(scene,tag) || !owner.read()
@@ -58,9 +63,14 @@ public:
 	template<class Source>
 	bool cancel(Source& source)
 	{
-		const auto tag=source.token();
-		return session.onProducer() && session.state()==n150_gl::VideoState::Ready
-			&& poll([&] { return source.cancel(tag); });
+		if constexpr (Window) {
+			return session.onProducer() && session.state()==n150_gl::VideoState::Idle
+				&& source.discard();
+		} else {
+			const auto tag=source.token();
+			return session.onProducer() && session.state()==n150_gl::VideoState::Ready
+				&& poll([&] { return source.cancel(tag); });
+		}
 	}
 	bool close()
 	{

@@ -155,7 +155,7 @@ extern "C" void checkSoftware(const char* path,const char* reference)
 }
 
 // Interleaved PCM is independently checked against the host decoder.
-static unsigned timelineFrames;
+static unsigned timelineRemaining;
 static void pcm(const char* path)
 {
 	AVFormatContext* input=nullptr;
@@ -182,7 +182,9 @@ static void pcm(const char* path)
 	}
 	assert(samples>=4*48000 && samples<=60*48000 && !(samples%48000)
 		&& status==AVERROR_EOF && !fclose(out));
-	timelineFrames=unsigned(samples/2000);
+	const unsigned rate=unsigned(atoi(getenv("N150_TIMELINE_FPS")));
+	assert(rate==24 || rate==30);
+	timelineRemaining=unsigned(samples/48000-1)*rate;
 	av_packet_free(&p);
 	avformat_close_input(&input);
 }
@@ -254,7 +256,7 @@ extern "C" int64_t frame(void* data)
 }
 extern "C" void close_stream()
 {
-	assert(decoder.fRun002Stream.frames()==(timelineFrames?timelineFrames-24:16u) && !decoder.fRun002Stream.downloaded());
+	assert(decoder.fRun002Stream.frames()==(timelineRemaining?timelineRemaining:16u) && !decoder.fRun002Stream.downloaded());
 	assert(decoder.fRun002Stream.stop());
 }
 

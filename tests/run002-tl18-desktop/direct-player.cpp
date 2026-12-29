@@ -26,14 +26,12 @@ static int64_t system_time()
 	using namespace std::chrono;
 	return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
 }
-static unsigned timeline=0;
+static unsigned timeline=0,rate=30;
 struct Clock {
 	int64_t RealTimeFor(int64_t when,int zero) { assert(!zero); return origin+when; }
 	int64_t origin=0,maxLate=0;
 	unsigned paced=0,late=0;
-	// At 48 kHz the interleaved clip uses 2000 samples per picture.
-	// The older simulated 30 fps clock uses 1600.
-	static int64_t stamp(unsigned i) { return int64_t(i)*(timeline?2000:1600)*1000000/48000; }
+	static int64_t stamp(unsigned i) { return int64_t(i)*1000000/rate; }
 	void seek(unsigned i) { if (getenv("N150_WINDOW")) origin=system_time()+20000-stamp(i); }
 	void sample(int64_t due) {
 		const int64_t delta=system_time()-due;
@@ -72,11 +70,11 @@ struct Track {
 	int64_t CurrentTime() const { return Clock::stamp(position); }
 	status_t FindKeyFrameForFrame(int64_t* index,int flags) const {
 		assert(flags==B_MEDIA_SEEK_CLOSEST_BACKWARD && *index>=0);
-		*index=timeline ? *index/24*24:0;
+		*index=timeline ? *index/rate*rate:0;
 		return B_OK;
 	}
 	status_t SeekToFrame(int64_t* index) {
-		assert(timeline && *index==24 && position==48);
+		assert(timeline && *index==rate && position==2*rate);
 		negotiate(true);
 		position=*index;
 		last=-1;
@@ -162,8 +160,10 @@ int main(int argc,char** argv)
 		VAProfileAV1Profile0;
 	assert(!setenv("RENKU_N150_PRIVATE_VA",getenv("N150_WINDOW")?"auto-direct":"direct",1));
 	if (getenv("N150_TIMELINE")) {
-		timeline=unsigned(atoi(getenv("N150_TIMELINE")))*24;
-		assert(timeline>=96 && timeline<=1440);
+		rate=unsigned(atoi(getenv("N150_TIMELINE_FPS")));
+		assert(rate==24 || rate==30);
+		timeline=unsigned(atoi(getenv("N150_TIMELINE")))*rate;
+		assert(timeline>=4*rate && timeline<=60*rate);
 		return runTimeline(argv[1]);
 	}
 	setup(profile,ten,0);

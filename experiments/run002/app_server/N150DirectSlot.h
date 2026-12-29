@@ -10,6 +10,17 @@ using Claim=int (*)(void*,int64_t*);
 constexpr int64_t maxLead=100000;
 enum Action { Reject,Deliver,Skip };
 
+// The child publishes synchronously. As soon as one picture has been
+// presented, use the next interval for decoding and preparing its successor.
+// Keep the original deadline and late-frame test on the media clock.
+inline int64_t prepareAt(int64_t scheduled,int64_t due,int64_t next)
+{
+	if (scheduled<0 || due<0 || next<=due) return scheduled;
+	const int64_t interval=next-due;
+	const int64_t lead=interval<maxLead/2 ? interval:maxLead/2;
+	return due>=lead && scheduled>due-lead ? due-lead:scheduled;
+}
+
 class Scope;
 extern thread_local Scope* current;
 class Scope {

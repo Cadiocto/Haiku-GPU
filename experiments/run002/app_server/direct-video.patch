@@ -133,7 +133,15 @@
 -	int32 droppedFrames = 0;
 +	int32 droppedFrames = 0;
 +	bool previousDirect = false;
-@@ -784,3 +788,13 @@
+@@ -684 +688,6 @@
+-				forceSendingBuffer |= newPlayingState;
++				forceSendingBuffer |= newPlayingState;
++				if (previousDirect && !forceSendingBuffer && playingDirection == 1) {
++					waitUntil = n150_direct::prepareAt(waitUntil,
++						clock->RealTimeFor(fPerformanceTimeBase + performanceTime, 0),
++						clock->RealTimeFor(fPerformanceTimeBase + nextPerformanceTime, 0));
++				}
+@@ -784,3 +793,13 @@
 -					err = fSupplier->FillBuffer(playlistFrame,
 -						buffer->Data(), fConnectedFormat, forceSendingBuffer,
 -						wasCached);
@@ -150,7 +158,7 @@
 +						claimed = target.claimed();
 +						previousDirect = err == B_OK && target.presented();
 +					}
-@@ -796 +810,5 @@
+@@ -796 +815,5 @@
 -					if (err != B_OK && err != B_LAST_BUFFER_ERROR) {
 +					if (claimed) {
 +						// No RGB payload exists for a claimed direct buffer.

@@ -9,12 +9,13 @@ static void waitUntil(int64_t due)
 // A timed stereo PCM file sink takes the place of the unavailable audio device.
 static void playAudio(unsigned start,unsigned end,int64_t origin)
 {
+	const unsigned samples=48000/rate;
 	auto* data=fopen("pcm.raw","rb");
 	auto* out=fopen("rendered.raw","ab");
 	auto* trace=fopen("audio.csv","a");
-	assert(data && out && trace && !fseek(data,long(start*2000*4),SEEK_SET));
-	for (unsigned at=start*2000;at<end*2000;) {
-		const unsigned block=min_c(480,end*2000-at);
+	assert(data && out && trace && !fseek(data,long(start*samples*4),SEEK_SET));
+	for (unsigned at=start*samples;at<end*samples;) {
+		const unsigned block=min_c(480,end*samples-at);
 		int16_t pcm[480*2];
 		assert(fread(pcm,4,block,data)==block);
 		const auto due=origin+int64_t(at)*1000000/48000;
@@ -50,8 +51,10 @@ static void playVideo(ProxyVideoSupplier& proxy,Buffer& buffer,unsigned start,un
 		// Pin both boundaries to compare the last output and the first one
 		// after pause/seek. Use the actual producer predicate in between.
 		const bool forceSendingBuffer=i==start || i+1==end;
-		waitUntil(due-fBufferLatency);
-		if (i==12 || i==54) std::this_thread::sleep_for(std::chrono::milliseconds(320));
+		const auto wake=due-fBufferLatency;
+		waitUntil(forceSendingBuffer ? wake
+			:n150_direct::prepareAt(wake,due,nextWaitUntil+fBufferLatency));
+		if (i==rate/2 || i==2*rate+6) std::this_thread::sleep_for(std::chrono::milliseconds(320));
 		const bool drop=
 #include "drop.inc"
 			;
@@ -69,6 +72,11 @@ static void playVideo(ProxyVideoSupplier& proxy,Buffer& buffer,unsigned start,un
 static int runTimeline(const char* path)
 {
 	const auto wall=system_time(),parent=cpu(RUSAGE_SELF),children=cpu(RUSAGE_CHILDREN);
+	assert(n150_direct::prepareAt(88000,100000,141667)==58333);
+	assert(n150_direct::prepareAt(88000,100000,133333)==66667);
+	assert(n150_direct::prepareAt(88000,100000,100000)==88000);
+	assert(n150_direct::prepareAt(88000,100000,500000)==50000);
+	assert(n150_direct::prepareAt(30000,100000,133333)==30000);
 	Buffer buffer{};
 	memset(buffer.Data(),0xa5,buffer.storage.size());
 	// Outside an exact late-frame gap, keep the supplier's normal seek
@@ -82,19 +90,19 @@ static int runTimeline(const char* path)
 		assert(test.FillBuffer(gap==16 ? 16:7,buffer.Data(),{},false,cached)==B_TIMED_OUT);
 		assert(!target.claimed() && !test.supplier.CurrentFrame());
 	}
-	setup(VAProfileH264High,false,-48);
+	setup(VAProfileH264High,false,-int(2*rate));
 	assert(open_stream(path,"h264"));
 	negotiate(false);
 	ProxyVideoSupplier initial;
-	playVideo(initial,buffer,0,24);
+	playVideo(initial,buffer,0,rate);
 	const auto pause=system_time();
 	std::this_thread::sleep_for(std::chrono::milliseconds(100));
-	assert(initial.supplier.CurrentFrame()==24 && system_time()-pause>=100000);
-	playVideo(initial,buffer,24,48);
-	setup(VAProfileH264High,false,-int(timeline-24));
-	int64_t seek=29;
-	assert(initial.supplier.SeekToFrame(&seek)==B_OK && seek==24);
-	playVideo(initial,buffer,29,timeline);
+	assert(initial.supplier.CurrentFrame()==rate && system_time()-pause>=100000);
+	playVideo(initial,buffer,rate,2*rate);
+	setup(VAProfileH264High,false,-int(timeline-rate));
+	int64_t seek=rate+5;
+	assert(initial.supplier.SeekToFrame(&seek)==B_OK && seek==rate);
+	playVideo(initial,buffer,rate+5,timeline);
 	assert(frame(buffer.Data())==-1);
 	close_stream();
 	for (auto b:buffer.storage) assert(b==0xa5);
