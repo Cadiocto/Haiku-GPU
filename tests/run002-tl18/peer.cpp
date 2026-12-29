@@ -9,6 +9,27 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <initializer_list>
+#ifdef N150_TEST_IRIS_OWNER
+// Exercise allocation with a complete table but deny all user opens.
+// This test never executes commands, and never reports an Iris context.
+void installIrisPoolFixture()
+{
+	using namespace n150_copy::rcs_file;
+	static RcsFileProvider table{&gN150RenderService,
+		[](void*,uint64_t){return false;},
+		[](void*,Device&){return false;},
+		[](void*,Hardware&){return false;},
+		[](void*,const Job&,Ticket&){return Event::Refused;},
+		[](void*,const Ticket&,int64_t,Ticket&){return Event::Lost;}};
+	assert(!hasIrisPoolOwner(nullptr) && !hasIrisPoolOwner(&table));
+	table.releaseCompleted=[](void*,const Ticket&){return false;};
+	table.fixedSceneOnly=true;
+	assert(!hasIrisPoolOwner(&table));
+	table.fixedSceneOnly=false;
+	assert(hasIrisPoolOwner(&table));
+	gN150RenderService.rcs=&table;
+}
+#endif
 void testDesktopPeers()
 {
 	SessionGuard guard;
@@ -39,6 +60,10 @@ void testDesktopPeers()
 			assert(!sOwner->borrowIris(sEpoch+1,&render,noReceipt));
 			assert(!sOwner->borrowIris(sEpoch,&render,nullptr));
 			auto* vm=sOwner->borrowIris(sEpoch,&render,noReceipt);
+#ifndef N150_TEST_IRIS_OWNER
+			assert(!vm && !gN150RenderService.rcs);
+			puts("PASS joint Iris no provider, no private allocation or borrow, GPU=NOT_RUN");
+#else
 			assert(vm && !sOwner->borrowIris(sEpoch,&render,noReceipt));
 			assert(!sOwner->returnIris(sEpoch,&proof));
 			alignas(4096) static uint64_t payload[2][512];
@@ -54,6 +79,7 @@ void testDesktopPeers()
 			assert(vm->cancel(sEpoch) && sOwner->returnIris(sEpoch,&render));
 			assert(!vm->snapshot(sEpoch,job));
 			puts("PASS joint Iris 5248 private pages, 4 guards, cancel before bind, GPU=NOT_RUN");
+#endif
 #endif
 			RenderPower a{},b{};
 			GgttSpan screen{},denied[4]{};

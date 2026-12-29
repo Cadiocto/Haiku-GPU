@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #ifndef RENKU_RUN002_NATIVE_RCS_IRIS_BACKING_H
 #define RENKU_RUN002_NATIVE_RCS_IRIS_BACKING_H
+#include <KernelExport.h>
 #include "NativeRcsIrisVm.h"
 #include "NativeCache.h"
 #include "PinnedCopyMemory.h"
@@ -131,7 +132,8 @@ public:
 		fScrubbing=false;
 		return true;
 	}
-	bool releasable() const { return !fBound && !fVm.image(); }
+	bool reserved() const { return fMapped; }
+	bool releasable() const { return !fBound && !fVm.image() && !fScrubbing; }
 	status_t discard() {
 		if (!releasable() || (fMapped && !fDomain.detached(fDomain.cookie,fDomain.epoch)))
 			return B_BUSY;

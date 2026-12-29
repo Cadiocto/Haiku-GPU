@@ -2,6 +2,10 @@
 {
 	auto& service=gN150RenderService;
 	assert(service.info.ops(B_MODULE_INIT)==B_OK);
+#ifdef N150_TEST_IRIS_OWNER
+	extern void installIrisPoolFixture();
+	installIrisPoolFixture();
+#endif
 	connectDesktop(&service);
 	assert(panelOpen(&actual,runService,step,scenario)==B_OK);
 	uint32_t phase=0,id=0;

@@ -17,7 +17,12 @@ cxx=("${CXX:-g++}" -DN150_DESKTOP_SESSION -I"$t" -std=c++17 -O1 -Wall -Wextra -W
     '-DN150_TRACE_BUILD="0123456789abcdef0123456789abcdef01234567"')
 if [[ ${N150_TEST_ENGINES:-0} == 1 ]]; then
     cxx+=(-DN150_DESKTOP_RCS -DN150_DESKTOP_VCS -I"$base/media")
-    if [[ ${N150_TEST_IRIS:-0} == 1 ]]; then cxx+=(-DN150_DESKTOP_IRIS); fi
+    case ${N150_TEST_IRIS:-0} in
+        0) ;;
+        1) cxx+=(-DN150_DESKTOP_IRIS -DN150_TEST_IRIS_OWNER) ;;
+        empty) cxx+=(-DN150_DESKTOP_IRIS) ;;
+        *) exit 2 ;;
+    esac
 elif [[ ${N150_TEST_IRIS:-0} == 1 ]]; then
     echo "N150_TEST_IRIS requires N150_TEST_ENGINES=1" >&2
     exit 2

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #ifndef RENKU_RUN002_NATIVE_RCS_IRIS_VM_H
 #define RENKU_RUN002_NATIVE_RCS_IRIS_VM_H
-#include "NativeRcsFile.h"
+#include "NativeRcsProvider.h"
 #include "LargeBlt.h"
 
 namespace n150_copy {

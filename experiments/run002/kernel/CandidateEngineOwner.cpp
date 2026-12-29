@@ -150,7 +150,8 @@ NativeRcsIrisBacking* CandidateEngineOwner::borrowIris(uint64_t e,void* executor
 {
 	auto& b=fTranslated.fIrisBorrow;
 	auto& pages=fTranslated.fFrames.fIris;
-	if (!executor || !retired || b.peer || !peerHeld(e,1) || !pages.releasable()) return nullptr;
+	if (!executor || !retired || b.peer || !peerHeld(e,1) || !pages.reserved()
+		|| !pages.releasable()) return nullptr;
 	b={this,[](void* p,uint64_t epoch) {
 		return static_cast<CandidateEngineOwner*>(p)->peerHeld(epoch,1);
 	},executor,retired};

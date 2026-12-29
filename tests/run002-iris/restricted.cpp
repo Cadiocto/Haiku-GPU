@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // RAM-only registration and ticket unit test. The host Picture double
 // exercises client-copy and refusal handling only, never RCS execution.
+#include "NativeRcsFile.h"
 #include "NativeRcsRestricted.h"
 #include "RcsSceneClient.h"
 #include <cassert>

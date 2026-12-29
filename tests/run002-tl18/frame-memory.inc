@@ -7,7 +7,7 @@ void* mem[4]{};
 // Physical memory and VM hooks only. Production code builds the shared
 // VT-d tables and is responsible for the entire pin/restore lifetime.
 constexpr unsigned peers=2+n150_media::AvcLayout::Count;
-#ifdef N150_DESKTOP_IRIS
+#ifdef N150_TEST_IRIS_OWNER
 constexpr unsigned extraCount=peers+3;
 #else
 constexpr unsigned extraCount=peers;

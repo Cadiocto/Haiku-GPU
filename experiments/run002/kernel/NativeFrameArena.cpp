@@ -3,6 +3,9 @@
 #include "VtdPredecessor.h"
 #ifdef N150_DESKTOP_SESSION
 #include "NativeTranslatedDma.h"
+#ifdef N150_DESKTOP_IRIS
+#include "NativeRenderService.h"
+#endif
 #endif
 #include <string.h>
 
@@ -217,6 +220,12 @@ bool NativeFrameArena::extend(NativeTranslatedDma& route,PinnedCopyMemory& copy,
 #if !defined(N150_DESKTOP_RCS) || !defined(N150_DESKTOP_VCS)
 #error N150_DESKTOP_IRIS requires the combined desktop profile
 #endif
+	// The provider table is fixed for this module lifetime. A missing or
+	// restricted executor must not enlarge the shared 2D and video lease.
+	if (!hasIrisPoolOwner(gN150RenderService.rcs)) {
+		copy.frames=&fDesktop;
+		return true;
+	}
 	// Small offscreen EGL profile. Keep the 18 MiB BCS arena and the
 	// whole VCS interval (including guard holes) out of every allocation.
 	constexpr unsigned tables=128,inputs=2048,outputs=3072;

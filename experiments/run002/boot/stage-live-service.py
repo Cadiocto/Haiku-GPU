@@ -19,7 +19,7 @@ def replace_once(body, before, after):
 def desktop_stage(tree, target, entries, checked):
     """Extend a pinned, disposable stage including the panel and kernel gate."""
     define = '#define N150_DESKTOP_SESSION 1\n'
-    engines = '#define N150_DESKTOP_RCS 1\n#define N150_DESKTOP_VCS 1\n'
+    engines = '#define N150_DESKTOP_RCS 1\n#define N150_DESKTOP_VCS 1\n#define N150_DESKTOP_IRIS 1\n'
     panel = tree/'src/add-ons/kernel/drivers/graphics/intel_extreme_n150_candidate'
     inc = tree/'headers/private/kernel'
     draw = tree/'src/servers/app/drawing'
@@ -47,7 +47,8 @@ def desktop_stage(tree, target, entries, checked):
         extra[path] = define + path.read_text()
     entries['Jamfile'] = replace_once(entries['Jamfile'], '\tNativeRenderService.cpp\n',
         '\tNativeRenderService.cpp\n\tNativeFrameArena.cpp\n\tFrameRing.cpp\n\tNativeVcsEngine.cpp\n')
-    # Stage only the fixed offscreen image and the owner-backed window.
+    # Fixed scene and window plus the private VM code. Allocation of
+    # the latter needs a registered full provider before VT-d sealing.
     for name in ['RcsContext','RcsStage']:
         body=(BASE/'rcs'/(name+'.cpp')).read_text()
         entries[name+'.cpp']=body.replace('#include "Rcs', '#include "rcs/Rcs')

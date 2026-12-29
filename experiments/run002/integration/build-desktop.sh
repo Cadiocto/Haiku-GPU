@@ -89,6 +89,8 @@ done
 for name in n150_offscreen_review n150_platform_46d4_contract; do
     grep -aFq 'generic/n150_platform_46d4_contract/peer/v1' "$out/$name"
 done
+grep -aFq 'N150 Iris private VM' "$out/n150_offscreen_review"
+printf 'IRIS_VM_CODE=present IRIS_PROVIDER=NOT_TESTED IRIS_HW=NOT_RUN\n'
 grep -aFq 'N150 CPU frame verification' "$out/n150_offscreen_review"
 grep -aFq 'renku/n150/scanout-gate/v4' "$out/n150_display_owner"
 python3 -B "$run/app_server/verify-desktop-session.py" "$out/app_server" | tee "$out/client.txt"
