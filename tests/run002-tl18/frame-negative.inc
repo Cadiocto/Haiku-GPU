@@ -87,3 +87,51 @@ void longFrames()
 	assert(close(fd)==0);
 	puts("PASS full frames 2049 one client crossed CSB tag rollover");
 }
+
+#ifdef N150_TEST_DRAWING
+// The same small shifted copy must leave user gaps untouched for REGIONS
+// and replace the entire image for EXEC, even after a regional result.
+void alternateCapture(bool corrupt)
+{
+	static uint32_t input[N150_FRAME_BYTES/4],output[N150_FRAME_BYTES/4];
+	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+	assert(fd>=0);
+	n150_frame_command q{};
+	q.version=N150_FRAME_VERSION;
+	q.operation=N150_FRAME_ACQUIRE;
+	assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))==0);
+	q.input=uintptr_t(input);
+	q.output=uintptr_t(output);
+	q.count=1;
+	q.rect[0]={1711,1165,209,35,111,6,0,N150_FRAME_COPY};
+	if (corrupt) {
+		memset(output,0xba,sizeof(output));
+		q.operation=N150_FRAME_REGIONS;
+		q.submitted=1;
+		assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))<0 && lastStatus==B_BUSY);
+		assert(!q.verified && !q.completed);
+		assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))<0 && lastStatus==B_NOT_ALLOWED);
+		for (auto pixel:output) assert(pixel==0xbabababa);
+		assert(close(fd)==0);
+		return;
+	}
+	for (unsigned op:{N150_FRAME_EXEC,N150_FRAME_REGIONS,N150_FRAME_EXEC}) {
+		q.operation=op;
+		q.verified=0;
+		q.submitted=q.completed+1;
+		for (unsigned i=0;i<1920*1200;++i) {
+			input[i]=0x12340000u+unsigned(q.submitted)+i;
+			output[i]=0xdeadbeef;
+		}
+		assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))==0);
+		assert(q.verified && q.completed==q.submitted);
+		for (unsigned y=0;y<1200;++y) for (unsigned x=0;x<1920;++x) {
+			const auto at=y*1920+x;
+			const auto expected=x>=1711 && y>=1165 ? input[(y-1165+6)*1920+x-1711+111]
+				:op==N150_FRAME_EXEC ? input[at]:0xdeadbeef;
+			assert(output[at]==expected);
+		}
+	}
+	assert(close(fd)==0);
+}
+#endif

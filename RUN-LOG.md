@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Обе группы из WORK включены в исходники
+
+Linux x86_64. bash tools/verify.sh, bash tools/start.sh с отдельным каталогом, bash tools/branch.sh для клона от 5d2e74bb, git apply --check --index --whitespace=error, затем git apply --index по каждой группе, сверка с wip/index.txt, bash tools/check-draft.sh, bash tools/test.sh build и desktop из комплекта вернули 0. На 15 путях изменений от 8269489b до передачи не было. 12 изменённых файлов и три новых, +855 −56. Сборка Meson 1.8.4 и Ninja 1.12.1, llvmpipe/softpipe, контроль отказа GPU на CPU.
+
+[№131](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52511085876) на 20744597, попытка 1, дошла до кросс-сборки Mesa. Этот коммит пропускает CI во избежание дубля. RC2 и поворот сохранены. База [f155d079](https://github.com/Cadiocto/Haiku-GPU/commit/f155d079dc2f11c1c6a0211c226d117cbef95df8).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Операнды и косвенные ресурсы Iris
 
 Изменены research/tl18-iris/{README-RU.md,layout.py,snapshot.c,capture.sh}. Временные файлы находятся вне артефакта. Linux x86_64, bash -n capture.sh и python3 -m py_compile layout.py вернули 0. Повтор №130 через evidence/TL18-CODE11/replay130.sh с архивом 18136559683, SHA-256 b7b1e4794f2c7e6dbce2d2f82692b193333920f831c70908d58c3bea6ceff3e1, вернул 0. Исходный запуск остался FAIL.

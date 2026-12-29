@@ -231,7 +231,15 @@ status_t transferRegions(const n150_frame_command& q,void* shadow,bool upload)
 	constexpr size_t pitch=N150_FRAME_PITCH;
 	auto* const cpu=static_cast<uint8_t*>(shadow);
 	auto* const user=reinterpret_cast<uint8_t*>(upload ? q.input:q.output);
-	if (upload) memset(cpu,0,kFrameBytes);
+	// A single dense COPY overwrites most of the spare. The validated
+	// rows advance monotonically, so zero just their complement. A failed
+	// upload never stages this image. Multiple sources can overlap or
+	// arrive in any order and retain the full clear.
+	const auto& first=q.rect[0];
+	const bool dense=upload && q.count==1 && first.op==N150_FRAME_COPY
+		&& first.w*first.h>=kFrameBytes/8;
+	size_t next=0;
+	if (upload && !dense) memset(cpu,0,kFrameBytes);
 	for (unsigned i=0;i<q.count;++i) {
 		const auto& r=q.rect[i];
 		if (upload && r.op==N150_FRAME_FILL) continue;
@@ -240,11 +248,14 @@ status_t transferRegions(const n150_frame_command& q,void* shadow,bool upload)
 		const bool contiguous=r.w==N150_FRAME_WIDTH;
 		const size_t bytes=contiguous ? r.h*pitch:4*r.w;
 		for (unsigned row=0;row<(contiguous ? 1:r.h);++row,offset+=pitch) {
+			if (dense && next<offset) memset(cpu+next,0,offset-next);
 			auto rc=upload ? user_memcpy(cpu+offset,user+offset,bytes)
 				: user_memcpy(user+offset,cpu+offset,bytes);
 			if (rc!=B_OK) return rc;
+			next=offset+bytes;
 		}
 	}
+	if (dense && next<kFrameBytes) memset(cpu+next,0,kFrameBytes-next);
 	return B_OK;
 }
 status_t runFrame(uint32_t serial,n150_frame_command& q)
@@ -297,7 +308,7 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		|| q.count>N150_FRAME_MAX || q.completed!=c->completed || c->completed==UINT64_MAX
 		|| q.submitted!=c->completed+1 || c->last==UINT32_MAX) return B_BAD_VALUE;
 	auto& list=sFrameList;
-	list={1,N150_FRAME_WIDTH,N150_FRAME_HEIGHT,q.count,{}};
+	list={1,N150_FRAME_WIDTH,N150_FRAME_HEIGHT,q.count,{},regions};
 	for (unsigned i=0;i<N150_FRAME_MAX;++i) {
 		const auto& r=q.rect[i];
 		if (i>=q.count) {

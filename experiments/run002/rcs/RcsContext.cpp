@@ -180,6 +180,116 @@ bool terminalFine(const rcs_file::Job& job,uint64_t& address,uint32_t& sequence)
 	sequence=q[4];
 	return true;
 }
+// Mesa 236dab66, iris_init_identifier_bo and intel_debug_write_identifiers.
+// Check the *private copy*. The string is a format discriminator only,
+// never an identity credential or authorization to execute a batch.
+uint64_t scratchOffset(const rcs_file::Binding& b)
+{
+	if (!b.writable || b.bytes!=kGpuPage || !b.storage) return 0;
+	const auto* p=static_cast<const uint8_t*>(b.storage);
+	constexpr uint64_t magic[]={0xffeeddccbbaa9988ULL,0x7766554433221100ULL,
+		0xffeeddccbbaa9988ULL,0x7766554433221100ULL};
+	const auto field=[&](unsigned pos) {
+		uint32_t n=0;
+		__builtin_memcpy(&n,p+pos,4);
+		return n;
+	};
+	constexpr char tag[]="Iris 25.3.6 build ";
+	const unsigned len=field(36);
+	if (__builtin_memcmp(p,magic,sizeof(magic)) || field(32)!=2 || len<8+sizeof(tag)
+		|| len>kGpuPage-32-24-8 || __builtin_memcmp(p+40,tag,sizeof(tag)-1)
+		|| p[32+len-1]) return 0;
+	for (unsigned i=40;i+1<32+len;++i)
+		if (!p[i]) return 0;
+	const unsigned frame=32+len;
+	if (field(frame)!=3 || field(frame+4)!=16 || field(frame+16)!=1
+		|| field(frame+20)!=8) return 0;
+	const unsigned used=frame+24;
+	const unsigned padded=(used+8+7)&~7u;
+	const unsigned offset=(padded+31)&~31u;
+	if (offset>kGpuPage-8) return 0;
+	for (unsigned i=used;i<padded;++i)
+		if (p[i]) return 0;
+	return offset;
+}
+// Exact observed DW0 values cross-checked against the pinned Gen12 XML.
+// Length recognition for an inactive image never grants MMIO, semaphore,
+// shader, base-address or indirect state permissions.
+unsigned primaryLength(uint32_t header)
+{
+	switch (header) {
+		case 0x11000001u: return 3; // MI_LOAD_REGISTER_IMM
+		case 0x11000003u: return 5; // MI_LOAD_REGISTER_IMM
+		case 0x61010014u: return 22; // STATE_BASE_ADDRESS
+		case 0x69041310u: return 1; // PIPELINE_SELECT
+		case 0x69041312u: return 1; // PIPELINE_SELECT
+		case 0x70000007u: return 9; // MEDIA_VFE_STATE
+		case 0x70010002u: return 4; // MEDIA_CURBE_LOAD
+		case 0x70020002u: return 4; // MEDIA_INTERFACE_DESCRIPTOR_LOAD
+		case 0x70040000u: return 2; // MEDIA_STATE_FLUSH
+		case 0x7105000du: return 15; // GPGPU_WALKER
+		case 0x784c0000u: return 2; // 3DSTATE_WM_CHROMAKEY
+		case 0x78520003u: return 5; // 3DSTATE_WM_HZ_OP
+		case 0x79000002u: return 4; // 3DSTATE_DRAWING_RECTANGLE
+		case 0x79060000u: return 2; // 3DSTATE_POLY_STIPPLE_OFFSET
+		case 0x790a0001u: return 3; // 3DSTATE_AA_LINE_PARAMETERS
+		case 0x79120000u: return 2; // 3DSTATE_PUSH_CONSTANT_ALLOC_VS
+		case 0x79130000u: return 2; // 3DSTATE_PUSH_CONSTANT_ALLOC_HS
+		case 0x79140000u: return 2; // 3DSTATE_PUSH_CONSTANT_ALLOC_DS
+		case 0x79150000u: return 2; // 3DSTATE_PUSH_CONSTANT_ALLOC_GS
+		case 0x79160000u: return 2; // 3DSTATE_PUSH_CONSTANT_ALLOC_PS
+		case 0x79190002u: return 4; // 3DSTATE_BINDING_TABLE_POOL_ALLOC
+		case 0x791c0007u: return 9; // 3DSTATE_SAMPLE_PATTERN
+		case 0xe01c002u: return 4; // MI_SEMAPHORE_WAIT
+		default: return 0;
+	}
+}
+struct PostSync {
+	uint64_t fine,scratch;
+	uint32_t sequence,writes;
+};
+// The independent XML walk tests instruction framing. This kernel check
+// only handles the observed primary form. Refuse declarations of any
+// post-sync destination other than the WA scratch qword and final fence.
+bool primaryWrites(const rcs_file::Job& job,PostSync& ps)
+{
+	if (!terminalFine(job,ps.fine,ps.sequence) || job.bytes>16384) return false;
+	const auto* words=static_cast<const uint32_t*>(job.objects[0].storage);
+	const unsigned n=job.bytes/4;
+	const unsigned end=n-(words[n-1]?7:8);
+	constexpr uint32_t mask=0x74123ebfu;
+	for (unsigned at=0;at<end;) {
+		const uint32_t* q=words+at;
+		if (!q[0]) { ++at; continue; }
+		if ((q[0]&~0x600u)!=0x7a000004) {
+			const auto length=primaryLength(q[0]);
+			if (!length || length>end-at) return false;
+			at+=length;
+			continue;
+		}
+		if (end-at<6) return false;
+		at+=6;
+		if ((q[1]&~mask)==0) {
+			if (q[2] || q[3] || q[4] || q[5]) return false;
+			continue;
+		}
+		if ((q[1]&~mask)!=0x4000 || q[3]>=128 || q[4] || q[5]) return false;
+		const uint64_t address=uint64_t(q[3])<<32 | q[2];
+		if (!address || (address&31) || (ps.writes && address!=ps.scratch)) return false;
+		ps.scratch=address;
+		++ps.writes;
+	}
+	if (!ps.writes) return end==0;
+	for (unsigned i=1;i<job.count;++i) {
+		const auto& b=job.objects[i];
+		if (ps.scratch<b.gpuVa || ps.scratch-b.gpuVa>=b.bytes) continue;
+		const auto offset=scratchOffset(b);
+		return offset && ps.scratch==b.gpuVa+offset
+			&& (ps.fine<b.gpuVa || ps.fine-b.gpuVa>=b.bytes);
+	}
+	return false;
+}
+
 }
 
 bool RcsIrisContext::stage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,
@@ -203,14 +313,16 @@ bool RcsIrisContext::stage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx
 		if (aliases(this,sizeof(*this)) || aliases(g,sizeof(g)) || aliases(&p,sizeof(p))
 			|| aliases(&ticket,sizeof(ticket))) return false;
 	}
-	uint64_t address=0,before=0;
-	uint32_t sequence=0;
-	if (!terminalFine(*job,address,sequence) || !fineValue(*job,address,before)
-		|| uint32_t(before)==sequence || !contextImage(p,ring,ctx,batch.gpuVa,g,vm.root(),false))
+	uint64_t before=0;
+	PostSync ps{};
+	if (!primaryWrites(*job,ps) || !fineValue(*job,ps.fine,before)
+		|| uint32_t(before)==ps.sequence || !contextImage(p,ring,ctx,batch.gpuVa,g,vm.root(),false))
 		return false;
-	fFineAddress=address;
+	fFineAddress=ps.fine;
+	fScratch=ps.scratch;
+	fWrites=ps.writes;
 	fBefore=before;
-	fFineSequence=sequence;
+	fFineSequence=ps.sequence;
 	fVm=&vm;
 	fRevision=vm.revision();
 	fGeneration=ticket.generation;
@@ -241,11 +353,11 @@ bool RcsIrisContext::matches(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t
 
 bool RcsIrisContext::intact(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t) const
 {
-	uint64_t address=0,before=0;
-	uint32_t sequence=0;
+	uint64_t before=0;
+	PostSync ps{};
 	return matches(vm,t) && vm.intact() && vm.input(fBatch,fBytes)
-		&& terminalFine(*vm.image(),address,sequence) && address==fFineAddress
-		&& sequence==fFineSequence && fineValue(*vm.image(),address,before) && before==fBefore
+		&& primaryWrites(*vm.image(),ps) && ps.fine==fFineAddress && ps.scratch==fScratch
+		&& ps.writes==fWrites && ps.sequence==fFineSequence && fineValue(*vm.image(),ps.fine,before) && before==fBefore
 		&& contextImage(fProfile,fRing,fContext,fBatch,fPages,fRoot,true);
 }
 
@@ -256,11 +368,12 @@ bool RcsIrisContext::ringIntact(const NativeRcsIrisVm& vm,const rcs_file::Ticket
 
 bool RcsIrisContext::fineVisible(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t) const
 {
-	uint64_t address=0,value=0;
-	uint32_t sequence=0;
-	return ringIntact(vm,t) && vm.intact() && terminalFine(*vm.image(),address,sequence)
-		&& address==fFineAddress && sequence==fFineSequence
-		&& fineValue(*vm.image(),address,value) && value==sequence && value!=fBefore;
+	uint64_t value=0,wa=0;
+	PostSync ps{};
+	return ringIntact(vm,t) && vm.intact() && primaryWrites(*vm.image(),ps)
+		&& ps.fine==fFineAddress && ps.sequence==fFineSequence && ps.scratch==fScratch
+		&& ps.writes==fWrites && (!ps.writes || (fineValue(*vm.image(),ps.scratch,wa) && !wa))
+		&& fineValue(*vm.image(),ps.fine,value) && value==ps.sequence && value!=fBefore;
 }
 #endif
 }

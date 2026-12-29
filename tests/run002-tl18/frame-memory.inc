@@ -69,3 +69,48 @@ uint64_t* translate(uint64_t leaf,bool write)
 	return reinterpret_cast<uint64_t*>(uintptr_t(mem[i])+off%stride);
 }
 }
+
+#ifdef N150_TEST_DRAWING
+// Instrument only the actual DMA destination -> CPU verification arena
+// copies in the joined Linux fixture. No counting hooks in kernel code.
+namespace frameMock {
+uint64_t captured=0,cleared=0;
+bool corruptCapture=false;
+}
+extern "C" void* __real_memset(void*,int,size_t);
+extern "C" void* __wrap_memset(void* to,int value,size_t bytes)
+{
+	const auto* shadow=frameMock::mem[3];
+	if (shadow && !value) {
+		const auto write=uintptr_t(to)-uintptr_t(shadow);
+		if (write<3*kFrameBytes) {
+			assert(write<kFrameBytes || write>=2*kFrameBytes);
+			assert(bytes<=kFrameBytes-write%kFrameBytes);
+			frameMock::cleared+=bytes;
+		}
+	}
+	return __real_memset(to,value,bytes);
+}
+extern "C" void* __real_memcpy(void*,const void*,size_t);
+extern "C" void* __wrap_memcpy(void* to,const void* from,size_t bytes)
+{
+	const auto* dma=frameMock::mem[2];
+	const auto* shadow=frameMock::mem[3];
+	if (dma && shadow) {
+		const auto read=uintptr_t(from)-uintptr_t(dma);
+		const auto write=uintptr_t(to)-uintptr_t(shadow);
+		if (read<kFrameBytes && write<DesktopFrames::storage) {
+			assert(bytes && bytes<=kFrameBytes-read);
+			assert(write==read || write==2*kFrameBytes+read);
+			frameMock::captured+=bytes;
+			if (frameMock::corruptCapture) {
+				frameMock::corruptCapture=false;
+				__real_memcpy(to,from,bytes);
+				static_cast<uint8_t*>(to)[bytes-1]^=1;
+				return to;
+			}
+		}
+	}
+	return __real_memcpy(to,from,bytes);
+}
+#endif

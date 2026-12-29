@@ -5,6 +5,7 @@
 #include "rcs/RcsContext.h"
 #include <cassert>
 #include <cstdio>
+#include <initializer_list>
 #include <cstring>
 
 using namespace n150_copy;
@@ -20,7 +21,61 @@ constexpr DmaRange denied{0,0x100000};
 RcsIrisPool pool{{tables[0],{root,sizeof(tables)}},{data[0],{root+0x200000,sizeof(data)}},
 	{result[0],{root+0x800000,sizeof(result)}},&denied,1,3};
 NativeRcsIrisVm vm;
-void run(unsigned slot) {
+static void identifier(void* where,unsigned extra=0)
+{
+	auto* p=static_cast<uint8_t*>(where);
+	memset(p,0,4096);
+	uint64_t magic[]={UINT64_C(0xffeeddccbbaa9988),UINT64_C(0x7766554433221100),
+		UINT64_C(0xffeeddccbbaa9988),UINT64_C(0x7766554433221100)};
+	memcpy(p,magic,sizeof(magic));
+	constexpr char tag[]="Iris 25.3.6 build git-236dab66a3";
+	const uint32_t len=8+sizeof(tag)+extra;
+	const uint32_t header[]={2,len},meta[]={3,16,14,0,1,8};
+	memcpy(p+32,header,sizeof(header));
+	memcpy(p+40,tag,sizeof(tag));
+	memset(p+40+sizeof(tag)-1,'x',extra);
+	memcpy(p+32+len,meta,sizeof(meta));
+}
+// Use the independently decoded Gen12 headers and PIPE_CONTROL operands.
+// Other operands are zero here, so this is strictly a framing test.
+static unsigned starts[64];
+static __attribute__((noinline)) unsigned frame(uint32_t* batch,unsigned slot,unsigned bytes)
+{
+	FILE* input=fopen("experiments/run002/evidence/TL18-IRIS25/layout.txt","r");
+	assert(input);
+	char line[256];
+	unsigned index=2,length=0,n=0,expected=0;
+	while (fgets(line,sizeof(line),input)) {
+		if (!strncmp(line,"BATCH ",6)) {
+			assert(sscanf(line,"BATCH %u %u",&index,&length)==2);
+			if (index==slot) assert(length==bytes);
+			continue;
+		}
+		if (index!=slot || strncmp(line,"INST ",5)) continue;
+		unsigned pos,words,header,flags,mode,lo,hi;
+		unsigned long long addr;
+		char name[64];
+		const int fields=sscanf(line,"INST %u %u %x %63s %x %llx %x %x %x",
+			&pos,&words,&header,name,&mode,&addr,&flags,&lo,&hi);
+		assert(n<64 && pos==expected && words && words<32 && pos+4*words<=bytes);
+		starts[n++]=pos/4;
+		expected+=4*words;
+		auto* q=batch+pos/4;
+		q[0]=header;
+		if (!strcmp(name,"PIPE_CONTROL")) {
+			assert(fields==9 && words==6 && ((flags>>14)&3)==mode);
+			q[1]=flags;
+			q[2]=uint32_t(addr);
+			q[3]=uint32_t(addr>>32);
+			q[4]=lo;
+			q[5]=hi;
+		} else assert(fields==4);
+	}
+	assert(!ferror(input) && !fclose(input));
+	assert(n==(slot?35:26) && bytes-expected==(slot?4:0));
+	return n;
+}
+void run(unsigned slot,bool current) {
 	Binding objs[]={{8,131072,0x7effddc000,false,file[0]},
 		{3,4096,0x7effdff000,true,file[32]},
 		{1,2097152,0x7effe00000,false,file[33]},
@@ -34,24 +89,50 @@ void run(unsigned slot) {
 		objs[0]={10,131072,0x7effdbb000,false,file[0]};
 		objs[3]={9,4096,0x7effddb000,true,file[545]};
 	}
-	const Job job{7,1+slot,21,3,0,slot?744u:448u,slot?9u:4u,objs,slot};
-	const Ticket t{7,job.sequence,201+slot};
+	const unsigned gen=current?8:7;
+	const unsigned bytes=slot?(current?768:744):448;
+	const unsigned finish=slot?(current?736:712):420;
+	auto& fine=result[slot && current?5:1][0];
+	const uint64_t fence=objs[3].gpuVa;
+	if (slot && current) {
+		// Different positions of the shared state and fine-fence in #5.
+		auto a=objs[2],b=objs[3];
+		for (unsigned i=4;i<9;++i) objs[i-2]=objs[i];
+		objs[7]=a;
+		objs[8]=b;
+	}
+	const Job job{gen,1+slot,21,3,0,bytes,slot?9u:4u,objs,slot};
+	const Ticket t{gen,job.sequence,201+slot};
 	memset(global,0x5a,sizeof(global));
-	// End layout from 39.txt, two widths of alignment padding.
-	auto* tail=reinterpret_cast<uint32_t*>(file[0])+(slot?712:420)/4;
-	tail[0]=0x7a000004;
-	tail[1]=slot?0x4020:0x10007021;
-	tail[2]=uint32_t(objs[3].gpuVa);
-	tail[3]=uint32_t(objs[3].gpuVa>>32);
-	tail[4]=1;
-	tail[5]=0;
-	tail[6]=0x05000000;
+	memset(file[0],0,4096);
+	identifier(file[32]);
+	auto* batch=reinterpret_cast<uint32_t*>(file[0]);
+	auto* tail=batch+finish/4;
+	const auto pipe=[&](unsigned pos,uint32_t flags,uint64_t address,uint32_t seq=0) {
+		const uint32_t packet[]={0x7a000004,flags,uint32_t(address),uint32_t(address>>32),seq,0};
+		memcpy(batch+pos/4,packet,sizeof(packet));
+	};
+	const uint64_t scratch=objs[1].gpuVa+128;
+	const auto count=current ? frame(batch,slot,bytes):0u;
+	if (!current) {
+		if (slot) {
+			pipe(64,0x107021,scratch);
+			pipe(452,0x40104020,scratch);
+		} else pipe(40,0x107021,scratch);
+		pipe(finish,slot?0x4020:0x10007021,fence,1);
+		tail[6]=0x05000000;
+	} else assert(tail[2]==uint32_t(fence) && tail[4]==1);
 	file[545][0]=0;
+	objs[1].writable=false;
+	assert(vm.snapshot(job,pool));
+	static RcsIrisContext readOnly;
+	assert(!readOnly.stage(profile,ring,ctx,pages,vm,t) && vm.cancel());
+	objs[1].writable=true;
 	assert(vm.snapshot(job,pool));
 	RcsIrisContext image;
-	assert(!image.stage(profile,ring,ctx,pages,vm,{8,t.sequence,t.cookie}));
-	assert(!image.stage(profile,ring,ctx,pages,vm,{7,t.sequence+1,t.cookie}));
-	assert(!image.stage(profile,ring,ctx,pages,vm,{7,t.sequence,0}));
+	assert(!image.stage(profile,ring,ctx,pages,vm,{gen+1,t.sequence,t.cookie}));
+	assert(!image.stage(profile,ring,ctx,pages,vm,{gen,t.sequence+1,t.cookie}));
+	assert(!image.stage(profile,ring,ctx,pages,vm,{gen,t.sequence,0}));
 	assert(!image.stage(profile,ring,{ring.offset,ctx.bytes},pages,vm,t));
 	const auto saved=pages[16];
 	const DmaPage collisions[]={{tables[120],saved.dma},{data[1023],saved.dma},
@@ -65,7 +146,38 @@ void run(unsigned slot) {
 	pages[16]=saved;
 	assert(global[0][0]==UINT64_C(0x5a5a5a5a5a5a5a5a));
 	// Require the exact final command in a private writable object.
-	auto* copied=reinterpret_cast<uint32_t*>(data[0])+(slot?712:420)/4;
+	auto* copied=reinterpret_cast<uint32_t*>(data[0])+finish/4;
+	for (unsigned i=0;i<count;++i) {
+		auto& header=reinterpret_cast<uint32_t*>(data[0])[starts[i]];
+		const auto savedHeader=header;
+		header=0x18800101; // second-level batch
+		assert(!image.stage(profile,ring,ctx,pages,vm,t));
+		header=savedHeader;
+	}
+	const unsigned first=slot?64:40;
+	auto* wa=reinterpret_cast<uint32_t*>(data[0])+first/4;
+	const uint32_t edits[]={1,1u<<24,32,128,1,1};
+	for (unsigned i=0;i<6;++i) {
+		wa[i]^=edits[i];
+		assert(!image.stage(profile,ring,ctx,pages,vm,t));
+		wa[i]^=edits[i];
+	}
+	auto* magic=reinterpret_cast<uint8_t*>(result[0]);
+	for (unsigned i:{0u,31u,32u,36u,37u,40u,51u,72u,73u,77u,89u,93u,99u}) {
+		magic[i]^=1;
+		assert(!image.stage(profile,ring,ctx,pages,vm,t));
+		magic[i]^=1;
+	}
+	// The driver identifier length determines the scratch offset.
+	identifier(result[0],64);
+	assert(!image.stage(profile,ring,ctx,pages,vm,t));
+	for (unsigned i=0;i<finish/4;++i)
+		if ((batch[i]&~0x600u)==0x7a000004 && (batch[i+1]&0x4000)) reinterpret_cast<uint32_t*>(data[0])[i+2]+=64;
+	static RcsIrisContext longerPool[4];
+	auto& longer=longerPool[2*unsigned(current)+slot];
+	assert(longer.stage(profile,ring,ctx,pages,vm,t) && longer.intact(vm,t));
+	identifier(result[0]);
+	memcpy(data[0],file[0],4096);
 	const uint32_t bits[]{1,1u<<24,4,128,1,1,1};
 	for (unsigned i=0;i<7;++i) {
 		copied[i]^=bits[i];
@@ -89,17 +201,18 @@ void run(unsigned slot) {
 	copied[2]=uint32_t(objs[0].gpuVa);
 	assert(!image.stage(profile,ring,ctx,pages,vm,t));
 	copied[2]=tail[2];
-	result[1][0]=1;
+	fine=1;
 	assert(!image.stage(profile,ring,ctx,pages,vm,t));
-	result[1][0]=0;
-	RcsIrisContext obsolete;
+	fine=0;
+	static RcsIrisContext obsoletePool[4];
+	auto& obsolete=obsoletePool[2*unsigned(current)+slot];
 	assert(obsolete.stage(profile,ring,ctx,pages,vm,t));
 	assert(obsolete.intact(vm,t) && vm.cancel() && vm.snapshot(job,pool));
 	assert(!obsolete.intact(vm,t));
 	assert(image.stage(profile,ring,ctx,pages,vm,t));
 	assert(!image.stage(profile,ring,ctx,pages,vm,t));
 	assert(image.intact(vm,t) && !image.ringIntact(vm,t));
-	assert(!image.intact(vm,{7,t.sequence,t.cookie+1}));
+	assert(!image.intact(vm,{gen,t.sequence,t.cookie+1}));
 	assert(!validateRcsRing(pages[0]));
 	const auto* cmds=reinterpret_cast<const uint32_t*>(global[0]);
 	const auto* regs=reinterpret_cast<const uint32_t*>(global[2]);
@@ -114,22 +227,25 @@ void run(unsigned slot) {
 	tables[0][0]^=4096;
 	assert(!image.intact(vm,t));
 	tables[0][0]^=4096;
-	result[1][0]=2;
+	fine=2;
 	assert(!image.intact(vm,t));
-	result[1][0]=0;
+	fine=0;
 	assert(image.intact(vm,t) && vm.bind(t) && !image.intact(vm,t));
 	assert(!image.fineVisible(vm,t));
-	result[1][0]=2;
+	fine=2;
 	assert(!image.fineVisible(vm,t));
-	result[1][0]=UINT64_C(0x100000001);
+	fine=UINT64_C(0x100000001);
 	assert(!image.fineVisible(vm,t));
-	result[1][0]=1;
+	fine=1;
+	result[0][16]=1;
+	assert(!image.fineVisible(vm,t));
+	result[0][16]=0;
 	assert(image.fineVisible(vm,t));
 	copied[4]=2;
 	assert(!image.fineVisible(vm,t));
 	copied[4]=1;
 	global[2][4]^=1; // hardware context is no longer immutable
-	assert(image.ringIntact(vm,t) && !image.ringIntact(vm,{8,t.sequence,t.cookie}));
+	assert(image.ringIntact(vm,t) && !image.ringIntact(vm,{gen+1,t.sequence,t.cookie}));
 	global[0][1]^=UINT64_C(1)<<32;
 	assert(!image.ringIntact(vm,t) && !image.fineVisible(vm,t));
 	global[0][1]^=UINT64_C(1)<<32;
@@ -139,8 +255,10 @@ void run(unsigned slot) {
 int main()
 {
 	for (unsigned i=0;i<kRcsGlobalPages;++i) pages[i]={global[i],0x1000000+8192*i};
-	run(0);
-	run(1);
-	assert(vm.releaseGeneration({7,2,202}));
-	puts("PASS two cold Iris contexts, high PPGTT roots and batch VAs, 18 aliases, 34 image drifts, stale replay, 128 final PIPE_CONTROL header variants and retained ring, metadata only GPU=NOT_RUN");
+	for (bool current:{false,true}) {
+		run(0,current);
+		run(1,current);
+		assert(vm.releaseGeneration({current?8u:7u,2,202}));
+	}
+	puts("PASS four cold Iris contexts 448/744 and 448/768, 61 XML packet headers, scratch roles, high PPGTT roots, 36 aliases, 68 drifts, stale replay, 256 final PIPE_CONTROL variants and retained ring, metadata only GPU=NOT_RUN");
 }

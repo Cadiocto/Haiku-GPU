@@ -30,7 +30,8 @@ fi
 if [[ -n ${N150_OS_PARTS:-} ]]; then
     cxx+=(-DN150_TEST_USER_COPY)
 fi
-"${cxx[@]}" "$t/verification.cpp" -o "$work/verification"
+sed -n '/^status_t transferRegions(/,/^}/p' "$base/kernel/NativeRenderService.cpp" > "$work/regions.inc"
+"${cxx[@]}" -I"$work" "$t/verification.cpp" -o "$work/verification"
 "$work/verification"
 python3 -B "$t/fixture.py" "$work"
 (
@@ -57,6 +58,7 @@ cxx+=(-fPIC -fvisibility=hidden -DTL_PANEL_BRIDGE -DN150_DESKTOP_SESSION -I"$run
 "${cxx[@]}" -Dcreate_area=create_surface_area -Ddelete_area=delete_surface_area \
     -include "$m/driver.h" -c "$base/kernel/NativeRenderDriver.cpp" -o "$work/driver.o"
 extra=()
+job="$base/CopyJob.cpp"
 if [[ -n ${N150_OS_PARTS:-} ]]; then
     scene=tests/run002-tl18-desktop
     if [[ -f "$N150_OS_PARTS/src/kits/interface/Region.cpp" ]]; then
@@ -65,19 +67,22 @@ if [[ -n ${N150_OS_PARTS:-} ]]; then
     python3 -B "$scene/stage.py" "$N150_OS_PARTS" "$work"
     cxx+=(-DN150_TEST_DRAWING -I"$work" -I"$scene" -include SessionScene.h)
     "${cxx[@]}" -Dsystem_time=desktop_time -c "$scene/SessionScene.cpp" -o "$work/scene.o"
-    extra=("$work/scene.o" "$base/app_server/"{N150FrameClient,N150TiledRenderer,N150ScreenDamage}.cpp)
+    "${cxx[@]}" -fno-builtin-memcpy -c "$job" -o "$work/job.o"
+    job="$work/job.o"
+    cxx+=(-fno-builtin-memset)
+    extra=(-Wl,--wrap=memcpy,--wrap=memset "$work/scene.o" "$base/app_server/"{N150FrameClient,N150TiledRenderer,N150ScreenDamage}.cpp)
 fi
 sources=(
     "$base/kernel/"{NativeFrameArena,NativeTranslatedDma,NativeVtdImage,NativeIdentityBackend,NativeEnginePark,Platform46d4}.cpp
     "$base/kernel/"{CandidateBootExercise,CandidateEngineOwner,NativeVtdOwner,NativeCopySession,NativeCopyController,NativeCopyStage,NativeGpuMmio,NativeForcewake,NativeEngineTopology,NativeCachePolicy,CandidateVendorProfile}.cpp
-    "$base/"{FrameRing,VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,CopyJob,BcsContext,GgttReservation,BcsPollingBinding}.cpp
+    "$base/"{FrameRing,VtdRegisterLease,VtdPredecessor,PinnedCopyMemory,BcsContext,GgttReservation,BcsPollingBinding}.cpp
 )
 if [[ ${N150_TEST_ENGINES:-0} == 1 ]]; then
     sources+=("$base/kernel/"{NativeVcsEngine,NativeRcsWindow,NativeRcsGgtt}.cpp
         "$base/"{PinnedRcsMemory,rcs/RcsContext,rcs/RcsStage}.cpp)
 fi
 "${cxx[@]}" "$work/model.cpp" "$work/client.cpp" "$t/peer.cpp" "${sources[@]}" \
-    "${extra[@]}" "$work"/{driver,dispatch}.o "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/test"
+    "$job" "${extra[@]}" "$work"/{driver,dispatch}.o "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/test"
 if [[ ${SANITIZE:-} == *address* ]]; then
     "$work/test" "$@"
 else

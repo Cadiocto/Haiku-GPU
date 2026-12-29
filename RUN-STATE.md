@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Обе группы из WORK включены в исходники
+
+Не применять desktop.patch и iris.patch повторно. Продолжить проверку плотной выдачи после STOP, очереди AVC, регистров ожидания и [Iris №8](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52514110607). Вести отдельный учёт физического исполнения.
+
+[№131](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52511085876) на 20744597, попытка 1, дошла до кросс-сборки Mesa. Этот коммит пропускает CI во избежание дубля. RC2 и поворот сохранены. База [f155d079](https://github.com/Cadiocto/Haiku-GPU/commit/f155d079dc2f11c1c6a0211c226d117cbef95df8).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Операнды и косвенные ресурсы Iris
 
 Проверить отдельный запуск N150 Iris command reference, затем OPERANDS, STATE_HASH, STATE и возможные STATE_UNRESOLVED. Оригинальные 15 файлов независимо перенесены в чистое рабочее дерево и проходят локальные тесты.

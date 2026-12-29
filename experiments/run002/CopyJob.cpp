@@ -149,6 +149,8 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	} else if (frame) {
 #ifdef N150_DESKTOP_SESSION
 		if (!fRenewable || !reuse || !fMemory.frames || !source || !destination
+			|| (frame->regionOutput && (source!=fMemory.frames->spare()
+				|| destination!=fMemory.frames->reference()))
 			|| !p.nativeColorFill || !packFrame(*frame,fPackets))
 			return deny(JobRefusal::Profile,"frame_request");
 #else
@@ -459,9 +461,15 @@ JobStatus CopyJob::poll(Check& out,const uint64_t* entryClock)
 	}
 	if (fHasBlt && verify.result==Result::Passed && fBltDestination) {
 #ifdef N150_DESKTOP_SESSION
-		if (fMemory.frameJob && fMemory.frames && fBltDestinationBytes==kFrameBytes)
-			memcpy(fBltDestination,fMemory.frames->pool.destination.cpu,kFrameBytes);
-		else
+		if (fMemory.frameJob) {
+			if (!fMemory.frames || fBltDestinationBytes!=kFrameBytes
+				|| !fMemory.frames->capture(fBltDestination)) {
+				fReturnLost=true;
+				fHasBlt=false; fBltDestination=nullptr; fBltDestinationBytes=0;
+				fClient=0;
+				return JobStatus::CleanupPending;
+			}
+		} else
 #endif
 		if (fBltDestinationBytes==kBacking)
 			memcpy(fBltDestination,fMemory.privatePages[kDestinationPage].cpu,kBacking);

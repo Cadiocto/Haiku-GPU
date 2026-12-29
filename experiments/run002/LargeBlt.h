@@ -92,6 +92,9 @@ struct FrameRect {
 struct FrameList {
 	uint32_t version,width,height,count;
 	FrameRect rect[kMaxBltBatch];
+	// CPU return policy only, never encoded in the ring. A full-image
+	// caller needs every byte even for a single small BLT.
+	bool regionOutput=false;
 };
 struct FramePackets {
 	uint32_t data[kMaxBltBatch][kPacketDwords];

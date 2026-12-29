@@ -16,6 +16,13 @@ struct DesktopFrames {
 	bool second=false;
 	uint8_t* reference() const { return shadow ? shadow+(second?2:0)*kFrameBytes:nullptr; }
 	uint8_t* spare() const { return shadow ? shadow+(second?0:2)*kFrameBytes:nullptr; }
+	// This plan lives in the CPU owner, outside the GPU address space.
+	// Keep checked coordinates, never a caller pointer or a ring operand.
+	struct Span { uint32_t offset,bytes,rows; };
+	struct {
+		uint32_t count=0,pitch=0;
+		Span spans[kMaxBltBatch]{};
+	} readback{};
 	bool match(bool before) const {
 		return shadow && !memcmp(pool.tables.cpu,shadow+3*kFrameBytes,kFrameTables*kGpuPage)
 			&& !memcmp(pool.source.cpu,reference(),kFrameBytes)
@@ -23,6 +30,7 @@ struct DesktopFrames {
 	}
 	bool stage(const FrameList& list,const void* input) {
 		if (!input || !shadow || !list.count || list.count>kMaxBltBatch
+			|| (list.regionOutput && input!=spare())
 			|| memcmp(pool.tables.cpu,shadow+3*kFrameBytes,kFrameTables*kGpuPage)) return false;
 		// packFrame must have checked geometry and disjointness already.
 		// CopyJob has now rechecked and retired the previous proof. Swap
@@ -77,7 +85,52 @@ struct DesktopFrames {
 		}
 		gap(kFrameBytes);
 		memcpy(pool.destination.cpu,spare(),kFrameBytes);
+		readback.count=0;
+		if (list.regionOutput) {
+			const auto pitch=list.width*4;
+			unsigned total=0;
+			for (unsigned i=0;i<list.count;++i) {
+				const auto& r=list.rect[i];
+				const bool whole=r.w==list.width;
+				readback.spans[i]={r.y*pitch+4*r.x,whole ? pitch*r.h:4*r.w,
+					whole ? 1u:r.h};
+				total+=4*r.w*r.h;
+			}
+			// Each region costs a copy and a comparison, plus row
+			// traversal. Beyond a third, prefer one linear copy.
+			if (total<=kFrameBytes/3) {
+				readback.count=list.count;
+				readback.pitch=pitch;
+			}
+		}
 		return true;
+	}
+
+	// Only after STOP and full match(false). The next retainedReceipt()
+	// must still prove the entire DMA pair and tables before any copy-out.
+	// REGIONS exposes only these spans. Do not copy the CPU reference as
+	// the result, even if the two images have just compared equal.
+	size_t capture(void* output) const {
+		if (!output || !shadow || !pool.destination.cpu) return 0;
+		if (!readback.count) {
+			memcpy(output,pool.destination.cpu,kFrameBytes);
+			return kFrameBytes;
+		}
+		if (output!=spare() || readback.count>kMaxBltBatch) return 0;
+		const auto* dma=reinterpret_cast<const uint8_t*>(pool.destination.cpu);
+		auto* cpu=static_cast<uint8_t*>(output);
+		size_t copied=0;
+		for (unsigned i=0;i<readback.count;++i) {
+			const auto& s=readback.spans[i];
+			size_t at=s.offset;
+			for (unsigned row=0;row<s.rows;++row,at+=readback.pitch) {
+				if (at>=kFrameBytes || s.bytes>kFrameBytes-at) return 0;
+				memcpy(cpu+at,dma+at,s.bytes);
+				if (memcmp(cpu+at,shadow+kFrameBytes+at,s.bytes)) return 0;
+				copied+=s.bytes;
+			}
+		}
+		return copied;
 	}
 };
 inline bool desktopRing(RingInput input,uint32_t* ring,RingTails& tails,const FramePackets& p)
