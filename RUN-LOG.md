@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Повторная выдача RCS0 · peer/v3
+
+Пройдены tests/run002-rcs-owner/check.sh и run002-iris/check-file.sh с ASan/UBSan, run002-tl18/check.sh без дополнительных движков, с N150_TEST_ENGINES=1 и N150_TEST_IRIS=1 или empty, run002-tl18-desktop/check-run.sh, live-inputs.py с N150_CHECK_DESKTOP и N150_PRIVATE_CHECK. Исправлены предупреждение компилятора о nullable предыдущем состоянии и старое ожидание трёх пауз в модели. Для проверки клиентского ELF использован check-run.sh с его скомпилированным входом.
+
+[№133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) использует peer/v2, его проверять инструментами из исходного коммита. Ветка теперь требует согласованную пару модулей peer/v3. Сервис v7, установка RC2 и геометрия экрана не менялись. База [3a490fa7](https://github.com/Cadiocto/Haiku-GPU/commit/3a490fa7107fdd11aabca2418c8e8b8dfc238994).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Адреса поверхностей VP9 и AV1 · выдача владельца
 
 На объединённых исходниках повторены оба режима tests/run002-tile-program/check.sh. Указаны N150_TILE_OWNER_REFERENCE из закреплённого Intel media-driver, N150_INTEL_TILES и N150_MESA_TABLES. Исправлена проверка полей без сравнения padding. Пройдены freestanding, ASan и UBSan.

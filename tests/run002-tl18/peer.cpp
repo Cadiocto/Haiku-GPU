@@ -55,7 +55,7 @@ void testDesktopPeers()
 		assert(sOwner->close()==B_BUSY && sOwner->cancel(1)==JobStatus::Busy);
 		assert(sOwner->pinPeer(sEpoch,i) && sOwner->unpinPeer(sEpoch,i));
 		n150_media::VcsParkReturn proof{sEpoch,0x1080000,176,0x8001,3,3};
-		RcsParkReturn render{sEpoch,0x8001,8,page[0x9c/4],page[0x98/4],page[0x218/4]};
+		RcsParkReturn render{sEpoch,0x8001,8,page[0x9c/4],page[0x98/4],page[0x218/4],1,7};
 		// Inject post-eviction tuples only. No engine execution here.
 		if (i==2) {
 #ifdef N150_DESKTOP_VCS
@@ -153,6 +153,30 @@ void testDesktopPeers()
 		}
 		assert(resume() && !sOwner->paused());
 		assert(!sOwner->resumePeer(sEpoch,i) && live());
+#ifdef N150_DESKTOP_RCS
+		if (i==1) {
+			auto* again=sOwner->pausePeer(sEpoch,1);
+			assert(again && sOwner->peerHeld(sEpoch,1));
+			assert(!resume() && sOwner->paused());
+			auto newer=render;
+			++newer.tag;
+			assert(!sOwner->resumePeer(sEpoch,1,nullptr,&newer));
+			++newer.serial;
+			--newer.tag;
+			assert(!sOwner->resumePeer(sEpoch,1,nullptr,&newer));
+			RenderPower power{};
+			assert(sOwner->renderPower(sEpoch,power) && power.valid());
+			Topology46d4 topo{};
+			assert(sOwner->topology(topo));
+			NativeRcsPlatform next;
+			assert(next.open(NativePeerSession::retainedRender(*sOwner,again),topo,&render));
+			assert(next.finish() && !next.returned().epoch);
+			++newer.tag;
+			assert(newer.newer(render) && sOwner->resumePeer(sEpoch,1,nullptr,&newer));
+			assert(!sOwner->paused() && live());
+			puts("PASS second RCS peer pause, sticky status, stale grant and tag rejected, no peer LOAD");
+		}
+#endif
 		if (i==2) {
 			auto* again=sOwner->pausePeer(sEpoch,2);
 			assert(again && sOwner->peerHeld(sEpoch,2) && !sOwner->peerHeld(sEpoch,1));

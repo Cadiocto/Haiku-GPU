@@ -31,7 +31,11 @@
 	const unsigned initial=loads;
 	extern void testDesktopPeers();
 	testDesktopPeers();
+#ifdef N150_DESKTOP_RCS
+	assert(peerStops==4 && !peerWindow); // RCS twice, VCS twice
+#else
 	assert(peerStops==3 && !peerWindow);
+#endif
 	desktopClient();
 	assert(loads-initial==3 && publications==loads && copies+fills==19 && !references);
 	{

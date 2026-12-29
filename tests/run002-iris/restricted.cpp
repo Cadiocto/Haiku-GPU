@@ -27,7 +27,7 @@ struct HostPicture {
 	}
 	RcsParkReturn returned() const {
 		if (!finished || mode==NoLoad || mode==LostPin) return {};
-		return {key.epoch,0x8001,8,0x300,0,0};
+		return {key.epoch,0x8001,8,0x300,0,0,1,1};
 	}
 	bool readback(RcsSceneKey k,uint32_t (&out)[1024]) {
 		if (consumed || !finished || !key.same(k) || mode==Old) return false;

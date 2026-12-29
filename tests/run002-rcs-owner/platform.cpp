@@ -59,15 +59,17 @@ void start() {
 	stuck=off=failLeave=reverse=false;
 	elapsed=100;
 }
-void retired(unsigned ctl) {
+void retired(unsigned ctl,unsigned tag=3) {
 	regs[0x510/4]=uint32_t(ticket.layout.context.offset)|0x11d;
-	regs[0x514/4]=3u<<5;
+	regs[0x514/4]=tag<<5;
 	regs[0x3a0/4]=0x2002;
 	regs[0x38/4]=ticket.layout.ring.offset;
 	regs[0x34/4]=regs[0x30/4]=24;
 	regs[0x3c/4]=ctl;
 }
-bool transaction(Platform& q,bool afterLoad,unsigned ctl,uint32_t status=1) {
+bool transaction(Platform& q,bool afterLoad,unsigned ctl,uint32_t status=1,unsigned tag=3,uint64_t serial=9) {
+	auto ticket=::ticket;
+	ticket.serial=serial;
 	const auto l=q.lease();
 	assert(l.cookie && l.regs==regs && l.select && l.exclusive(l.cookie,epoch)
 		&& !l.exclusive(l.cookie,epoch+1) && !l.enter(l.cookie,epoch));
@@ -76,7 +78,7 @@ bool transaction(Platform& q,bool afterLoad,unsigned ctl,uint32_t status=1) {
 	assert(!q.finish() && !Platform::unbound(l.cookie,epoch) && regs[0x9c/4]==0x200);
 	assert(l.enter(l.cookie,epoch) && !l.enter(l.cookie,epoch) && l.leave(l.cookie,epoch));
 	if (afterLoad) {
-		retired(ctl);
+		retired(ctl,tag);
 		regs[0x234/4]=status;
 		if (!l.park(l.cookie,epoch)) return false;
 		assert(!l.park(l.cookie,epoch) && regs[0x9c/4]==0x300);
@@ -144,6 +146,28 @@ int main() {
 			regs[reg/4]^=1;
 		}
 	}
+	for (unsigned mode=0;mode<9;++mode) {
+		start();
+		Platform first,second;
+		assert(first.open(owner,topo) && transaction(first,true,1,0x8001));
+		auto prior=first.returned();
+		assert(prior.tag==3 && prior.serial==9 && prior.valid(epoch));
+		if (mode==1) prior.epoch++;
+		if (mode==2) prior.status=1;
+		if (mode==3) prior.tag=2046;
+		if (mode==4) prior.serial=0;
+		if (mode==5) prior.irq^=4;
+		if (mode<=5) {
+			assert(!second.open(owner,topo,mode?&prior:nullptr));
+			continue;
+		}
+		assert(second.open(owner,topo,&prior));
+		bool ok=transaction(second,true,1,1,mode==7?3:4,mode==6?9:10);
+		assert(ok==(mode==8));
+		if (ok) assert(second.returned().newer(prior) && !prior.newer(second.returned()));
+		else assert(!second.returned().epoch);
+	}
+	puts("PASS RCS repeat, previous tuple required, stale serial and tag, sticky 0x8001");
 	for (unsigned n=1;n<=9;++n) {
 		start();
 		Platform q;

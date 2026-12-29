@@ -108,7 +108,7 @@ if [[ ${TL17_JOINED:-0} == 1 ]]; then
       require_string n150_offscreen_review "$marker"
     done
     for target in n150_offscreen_review n150_platform_46d4_contract; do
-      require_string "$target" 'generic/n150_platform_46d4_contract/peer/v2'
+      require_string "$target" 'generic/n150_platform_46d4_contract/peer/v3'
     done
     require_string intel_extreme_n150_candidate 'desktop_start'
     require_string intel_extreme_n150_candidate 'desktop_bind'
@@ -121,7 +121,7 @@ if [[ ${TL17_JOINED:-0} == 1 ]]; then
   for symbol in api_version init_hardware init_driver uninit_driver publish_devices find_device; do
     require_symbol n150_render "$symbol"
   done
-  if [[ ${N150_CHECK_DESKTOP:-0} != 1 ]] && grep -Eq 'RcsStage|/peer/v[12]|N150_RCS_DRAW|N150_VCS_IDR' "$OUT/n150_offscreen_review.strings"; then
+  if [[ ${N150_CHECK_DESKTOP:-0} != 1 ]] && grep -Eq 'RcsStage|/peer/v[0-9]|N150_RCS_DRAW|N150_VCS_IDR' "$OUT/n150_offscreen_review.strings"; then
     echo 'desktop-only engine in diagnostic profile' >&2
     exit 1
   fi

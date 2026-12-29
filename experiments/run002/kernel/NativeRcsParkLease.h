@@ -12,9 +12,19 @@ namespace n150_copy {
 struct RcsParkReturn {
 	uint64_t epoch;
 	uint32_t status,graphics,mi,mask,irq;
+	// Peer v3 carries the actual descriptor tag (not the encoded SQ word)
+	// and GGTT grant serial observed at the same successful retirement.
+	uint32_t tag;
+	uint64_t serial;
+	bool newer(const RcsParkReturn& before) const {
+		return valid(before.epoch) && before.valid(epoch)
+			&& before.tag<tag && before.serial<serial
+			&& graphics==before.graphics && mi==before.mi
+			&& mask==before.mask && irq==before.irq;
+	}
 	bool valid(uint64_t e) const {
 		const BcsDeviceState state{status,graphics,mi&~0x100u,0,0,0};
-		return e && e==epoch && mi!=UINT32_MAX && (mi&0x100u)
+		return e && e==epoch && tag && tag<=2046 && serial && mi!=UINT32_MAX && (mi&0x100u)
 			&& !(irq&0x83u) && state.execlistsIdle(true);
 	}
 	template<class Read> bool matches(uint64_t e,Read read) const {
@@ -27,5 +37,6 @@ struct RcsParkReturn {
 		return true;
 	}
 };
+static_assert(sizeof(RcsParkReturn)==40);
 }
 #endif

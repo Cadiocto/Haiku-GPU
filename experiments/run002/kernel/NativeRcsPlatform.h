@@ -44,8 +44,11 @@ public:
 	Platform(const Platform&)=delete;
 	Platform& operator=(const Platform&)=delete;
 
-	bool open(RcsRetainedOwner owner,const Topology46d4& topo) {
-		if (fEpoch || fLost || !topo.canStageRcs() || !owner.cookie || !owner.regs
+	bool open(RcsRetainedOwner owner,const Topology46d4& topo,
+		const RcsParkReturn* previous=nullptr) {
+		const RcsParkReturn prior=previous ? *previous:RcsParkReturn{};
+		if (fEpoch || fLost || (previous && (!prior.valid(topo.epoch)
+			|| prior.tag>=2046 || prior.serial==UINT64_MAX)) || !topo.canStageRcs() || !owner.cookie || !owner.regs
 			|| uintptr_t(owner.regs)%kGpuPage || !owner.held || !owner.enter
 			|| !owner.leave || !owner.clock || !owner.delay) return false;
 		fEpoch=topo.epoch;
@@ -56,9 +59,18 @@ public:
 		fMask=read(0x98);
 		fIrq=read(0x218);
 		fStatus=read(0x234);
-		const bool ok=now()>0 && healthy() && fMi!=UINT32_MAX && (fMi&0x300u)==0x300u
-			&& (fGraphics&8u) && !(fIrq&0x83u) && fStatus==1 && pristine() && pristine();
+		// A repeat admission must reconstruct the previous endpoint before
+		// the owner is allowed to select a new GGTT grant.
+		const auto baseline=[this](uint32_t reg) { return read(reg-0x2000); };
+		const bool admitted=previous ? prior.matches(fEpoch,baseline):fStatus==1;
+		const bool ok=admitted && now()>0 && healthy() && fMi!=UINT32_MAX && (fMi&0x300u)==0x300u
+			&& (fGraphics&8u) && !(fIrq&0x83u) && pristine() && pristine()
+			&& (!previous || prior.matches(fEpoch,baseline));
 		if (!end() || !ok) return lost();
+		if (previous) {
+			fSerial=prior.serial;
+			fLastTag=prior.tag;
+		}
 		fOpen=true;
 		return true;
 	}
@@ -74,7 +86,7 @@ public:
 	bool failed() const { return fLost; }
 	RcsParkReturn returned() const {
 		if (retained() || !fRetiredStatus || fStatus!=fRetiredStatus) return {};
-		return {fEpoch,fRetiredStatus,fGraphics,fMi,fMask,fIrq};
+		return {fEpoch,fRetiredStatus,fGraphics,fMi,fMask,fIrq,fLastTag,fRetiredSerial};
 	}
 
 	// i915_gem_read_render_timestamp() asks for 0x2358|1 on Gen12.
@@ -151,7 +163,7 @@ private:
 	bool sq() const {
 		if (read(0x510)!=(uint32_t(fLayout.context.offset)|0x11d)) return false;
 		const auto tag=read(0x514);
-		if (!tag || (tag&31) || (tag>>5)>2046 || (fTag && fTag!=tag)) return false;
+		if (!tag || (tag&31) || (tag>>5)>2046 || (tag>>5)<=fLastTag || (fTag && fTag!=tag)) return false;
 		for (unsigned i=2;i<16;++i) if (read(0x510+i*4)) return false;
 		return true;
 	}
@@ -286,6 +298,10 @@ private:
 		if (!start(true)) return false;
 		const bool ok=fBound ? restore():pristine() && pristine();
 		if (!end() || !ok) return lost();
+		if (fParked) {
+			fLastTag=fTag>>5;
+			fRetiredSerial=fSerial;
+		}
 		fSelected=fBound=fParked=false;
 		fTag=fCursor=0;
 		fLayout={};
@@ -296,7 +312,8 @@ private:
 	RcsWindowLayout fLayout{};
 	TransitionClock fClock;
 	RingRegisters fRetired{};
-	uint64_t fEpoch=0,fSerial=0;
+	uint64_t fEpoch=0,fSerial=0,fRetiredSerial=0;
+	uint32_t fLastTag=0;
 	uint32_t fGraphics=0,fMi=0,fMask=0,fIrq=0,fStatus=0,fRetiredStatus=0,fTag=0,fCursor=0;
 	bool fPin=false,fRecovery=false,fSelected=false,fBound=false,fParked=false;
 	bool fOpen=false,fLost=false;

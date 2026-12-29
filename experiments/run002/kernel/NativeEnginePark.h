@@ -27,7 +27,8 @@ public:
 	bool resume();
 	bool sampleRender(DmaRange,RenderPower&);
 	bool rememberRcs(uint64_t e,const RcsParkReturn& proof) {
-		if (!proof.valid(e) || fRender.epoch || (fEpoch && e!=fEpoch)) return false;
+		if (!proof.valid(e) || (fEpoch && e!=fEpoch)
+			|| (fRender.epoch && !proof.newer(fRender))) return false;
 		fRender=proof;
 		return true;
 	}

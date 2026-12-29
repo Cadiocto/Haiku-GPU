@@ -791,7 +791,7 @@ bool NativeEnginePark::sampleRender(DmaRange bar,RenderPower& out)
 {
 	// ADL-N render forcewake is held by the BCS owner. The AUX page
 	// is only sampled through a read-only UC mapping under all STOPs.
-	if (!held(true) || !peersHeld(1) || fRender.epoch) return false;
+	if (!held(true) || !peersHeld(1) || !quiescent(1,true)) return false;
 	if (!fAuxPage) {
 		if (!map(bar,0x4000,false)) return false;
 		fAuxPage=true;

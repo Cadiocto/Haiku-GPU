@@ -74,16 +74,16 @@ def verify_service(read):
         require(0 < data.count(prefix) == data.count(prefix+b'7\0'),
                 'missing or mixed render service v7 in ' + member)
     print('DESKTOP_RENDER_SERVICE=V7 MEMBERS=3')
-    # Both modules dereference VcsParkReturn. The ordered serial and CSB
-    # tag are mandatory in v2. Never allow v1/v2 fallback or substrings.
+    # Both modules dereference VcsParkReturn and RcsParkReturn. The
+    # ordered serial and tag for both engines are mandatory in v3.
     prefix = b'generic/n150_platform_46d4_contract/peer/v'
     for member in PEER_MEMBERS:
         data = read(member)
         require(data[:7] == b'\x7fELF\x02\x01\x01' and data[18:20] == b'>\0',
                 'expected x86_64 peer ELF ' + member)
-        require(0 < data.count(prefix) == data.count(prefix+b'2\0'),
-                'missing or mixed peer v2 in ' + member)
-    print('DESKTOP_PEER_CONTROL=V2 MEMBERS=2')
+        require(0 < data.count(prefix) == data.count(prefix+b'3\0'),
+                'missing or mixed peer v3 in ' + member)
+    print('DESKTOP_PEER_CONTROL=V3 MEMBERS=2')
 
 
 def verify_package(package, binaries):
