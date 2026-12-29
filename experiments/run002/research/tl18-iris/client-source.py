@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Compile the private client's GL work up to its first wait on Mesa's test driver."""
+from hashlib import sha256
+from pathlib import Path
+import sys
+
+here = Path(__file__).resolve().parent
+client = here.parents[1] / 'rcs' / 'iris-client.cpp'
+s = client.read_text()
+
+
+def section(start, end):
+    if s.count(start) != 1:
+        raise ValueError('client drift at '+start)
+    pos = s.index(start)
+    return s[pos:s.index(end, pos)]
+
+
+# Do not call the client's event loop or manufacture any RCS receipt.
+# The workflow checks for an empty /dev/dri namespace before loading the
+# CPU shim (the shim itself simulates a render node). No pixel readback.
+prefix = section('// SPDX-License-Identifier: MIT', 'void compute(GLuint seed)')
+compute = section('void compute(GLuint seed)', '\tconst auto arrived=glClientWaitSync')
+program = section('GLuint program()', 'bool match(')
+setup = section('\tconst auto display=eglGetPlatformDisplay(', '\tif (!loadGl()')
+draw = section('\tGLuint sink=0,pbo=0;', '\t\tuse(reader);')
+if 'check(exchange.publish(t)' not in draw or 'check(fence && glGetError()' not in compute:
+    raise ValueError('lost first fence')
+src = prefix + compute + r"""
+    glFlush();
+    if (std::getenv("N150_REPEAT_DISPATCH")) {
+        // Keep this SSBO, program and context. Each dispatch has an
+        // independent fence. No completion is injected by the test.
+        for (unsigned i=1;i<4;i++) {
+            dispatch(1,1,1);
+            barrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+            check(glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0)!=nullptr,"repeat fence");
+            glFlush();
+            check(glGetError()==GL_NO_ERROR,"repeat dispatch");
+        }
+    }
+}
+""" + program + r"""
+static bool capture(bool dispatch, unsigned first) {
+    constexpr bool images = false;
+    constexpr bool software = false;
+""" + setup + r"""
+    check(loadGl() && coreContext(dispatch), "GL client");
+    auto adapter=[](bool) {
+        const auto display=eglGetCurrentDisplay();
+        const auto query=reinterpret_cast<PFNEGLGETDISPLAYDRIVERNAMEPROC>(
+            eglGetProcAddress("eglGetDisplayDriverName"));
+        const char* driver=query ? query(display):nullptr;
+        const auto* renderer=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+        if (!driver || std::strcmp(driver,"iris") || !renderer || !std::strstr(renderer,"ADL-N"))
+            return false;
+        std::fprintf(stderr,"XGL %s | %s | %s\n", renderer, glGetString(GL_VERSION), driver);
+        return true;
+    };
+    check(adapter(software), "Mesa Intel shim");
+    if (dispatch) {
+        compute(first==1?0u:0x10000u);
+        return glGetError()==GL_NO_ERROR;
+    }
+""" + draw + r"""
+        return glGetError()==GL_NO_ERROR;
+    }
+    return false;
+}
+}
+}
+#ifdef __HAIKU__
+#error Linux CPU test driver only
+#endif
+int main(int argc, char** argv) {
+    const char* gpu=std::getenv("INTEL_STUB_GPU_DEVICE_ID");
+    const char* shim=std::getenv("LD_PRELOAD");
+    if (argc!=2 || !gpu || std::strcmp(gpu,"46d4") || !shim ||
+            !std::strstr(shim,"/libintel_noop_drm_shim.so") ||
+            !std::getenv("N150_IRIS_TRACE")) return 77;
+    const bool draw=!std::strcmp(argv[1],"draw");
+    const bool repeat=!std::strcmp(argv[1],"repeat");
+    if (repeat!=(std::getenv("N150_REPEAT_DISPATCH")!=nullptr)) return 2;
+    if (!draw && !repeat && std::strcmp(argv[1],"compute")) return 2;
+    const unsigned first=std::getenv("N150_SECOND_CONTEXT")?17:1;
+    if (!n150_gl::loadClient() || !n150_gl::capture(!draw,first)) return 1;
+    std::fprintf(stderr,"CLIENT_SOURCE workload=%s first=%u fence=issued wait=0 gpu=NOT_RUN\n",
+        argv[1],first);
+    std::fflush(stderr);
+    std::_Exit(0);
+}
+"""
+Path(sys.argv[1]).write_text(src)
+print('CLIENT_SHA256='+sha256(s.encode()).hexdigest())
+for name, text in [('COMPUTE', compute), ('PROGRAM', program), ('SETUP', setup), ('DRAW', draw)]:
+    print(name+'_SHA256='+sha256(text.encode()).hexdigest())

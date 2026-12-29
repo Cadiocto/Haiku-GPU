@@ -15,7 +15,8 @@ static int n150_shim_exec(int fd,unsigned long req,void *arg) {
    a->batch_len,(unsigned long long)a->flags,a->buffer_count,a->num_cliprects);
  for(unsigned i=0;i<a->num_cliprects;i++) fprintf(stderr,"XFENCE %u %u\n",f[i].handle,f[i].flags);
  static unsigned batch;
- if(batch>=2)abort();
+ const bool draw=getenv("N150_CAPTURE_DRAW")!=NULL;
+ if(batch>=(draw?16:2) || (draw && getenv("N150_CAPTURE_INPUTS")))abort();
  for(unsigned i=0;i<a->buffer_count;i++) {
    struct shim_bo *bo=drm_shim_bo_lookup(sf,objs[i].handle);
    if(!bo) abort();
@@ -28,7 +29,9 @@ static int n150_shim_exec(int fd,unsigned long req,void *arg) {
      if(pread(shim_device.mem_fd,q,a->batch_len,bo->mem_addr)!=(ssize_t)a->batch_len)abort();
      /* Two small synthetic batches. Kept only in this test's
       * private working directory for the independent XML walk. */
-     FILE *data=fopen(batch==0?"batch0":"batch1","wbx");
+     char triangle[32];
+     snprintf(triangle,sizeof(triangle),"triangle%u",batch);
+     FILE *data=fopen(draw?triangle:(batch==0?"batch0":"batch1"),"wbx");
      if(!data || fwrite(q,1,a->batch_len,data)!=a->batch_len || fclose(data))abort();
      for(unsigned j=0;j+6<=a->batch_len/4;j++)
        if((q[j]&~0x600u)==0x7a000004 && ((q[j+1]>>14)&3))
@@ -39,7 +42,7 @@ static int n150_shim_exec(int fd,unsigned long req,void *arg) {
     * contents. This reads the synthetic shim's own memory file before
     * the no-op returns. It never follows GEM or application pointers. */
    const bool full=getenv("N150_CAPTURE_INPUTS")!=NULL;
-   const bool immutable=batch==1 && i && !(objs[i].flags & EXEC_OBJECT_WRITE) &&
+   const bool immutable=!draw && batch==1 && i && !(objs[i].flags & EXEC_OBJECT_WRITE) &&
       (bo->size==65536 || bo->size==524288 || bo->size==2097152);
    if(full || immutable) {
      if(full && (a->buffer_count!=(batch?9:4) || !bo->size ||

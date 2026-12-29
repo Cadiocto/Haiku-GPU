@@ -11,7 +11,7 @@ test ! -e batch0 && test ! -e batch1 && test ! -e reference
 test ! -e seed0 && test ! -L seed0
 umask 077
 mkdir state
-trap 'rm -f reference batch0 batch1 state/[0-9]* seed0/[0-9]*; rmdir state; if [[ -d seed0 ]]; then rmdir seed0; fi' EXIT
+trap 'rm -f client-source client-source.cpp client-control triangle[0-9]* reference batch0 batch1 state/[0-9]* seed0/[0-9]*; rmdir state; if [[ -d seed0 ]]; then rmdir seed0; fi' EXIT
 base=(env -i PATH=/usr/bin:/bin MESA_SHADER_CACHE_DISABLE=true mesa_glthread=false)
 lib="$PWD/host-mesa/lib"
 shim="$PWD/build/src/intel/tools/libintel_noop_drm_shim.so"
@@ -85,3 +85,5 @@ grep -Fx 'XCASE desktop=1 pbuffer=0 seed=65536' "$out/repeat-iris.txt"
 cmp "$out/compute-layout.txt" "$out/repeat-layout.txt"
 cmp <(grep '^PROGRAM_OBJECT ' "$out/core-layout.txt") <(grep '^PROGRAM_OBJECT ' "$out/compute-layout.txt")
 echo 'CORE_COMPUTE_REPEAT=PASS GPU=NOT_RUN'
+
+source "$here/client-capture.sh"

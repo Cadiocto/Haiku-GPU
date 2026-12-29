@@ -1,0 +1,53 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Sourced at the end of capture.sh. All raw objects stay in the temporary sandbox.
+test ! -e /dev/dri && test ! -L /dev/dri || exit 77
+src="$here/../../rcs"
+python3 -B "$here/client-source.py" client-source.cpp | tee "$out/client-source.txt"
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$src" -Imesa/include \
+    client-source.cpp -ldl -o client-source
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$src" -Imesa/include "$src/iris-client.cpp" -ldl -o client-control
+status=0
+./client-source draw || status=$?
+test "$status" = 77
+for mode in --software --compute-software --check-texture-images; do
+    timeout 60 "${base[@]}" GALLIUM_DRIVER=llvmpipe ./client-control "$mode" | tee -a "$out/client-sw.txt"
+done
+test "$(grep -c '^PASS adapter=llvmpipe' "$out/client-sw.txt")" = 3
+client_run() {
+    local mode=$1 id=$2
+    shift 2
+    local trace="$out/client-$mode-$id.txt"
+    timeout 35 "${base[@]}" "$@" LD_LIBRARY_PATH="$lib" LIBGL_DRIVERS_PATH="$lib/dri" \
+        INTEL_STUB_GPU_DEVICE_ID=46d4 N150_IRIS_TRACE=1 LD_PRELOAD="$shim" \
+        ./client-source "$mode" 2>"$trace"
+    grep -Fx "CLIENT_SOURCE workload=$mode first=$id fence=issued wait=0 gpu=NOT_RUN" "$trace"
+    grep -E '^XGL .*ADL-N.*Mesa 25\.3\.6.*\| iris$' "$trace"
+    if [[ $mode != compute ]]; then
+        python3 -B "$here/draw-layout.py" mesa/src/intel/genxml . "$trace" | tee "$out/$mode-layout-$id.txt"
+        rm -f triangle[0-9]*
+        return
+    fi
+    python3 -B "$here/check.py" "$trace"
+    python3 -B "$here/layout.py" mesa/src/intel/genxml . "$trace" >"$out/client-layout-$id.txt"
+    cmp "$out/compute-layout.txt" "$out/client-layout-$id.txt"
+    cmp reference state/5
+    cmp seed0/02 state/02
+    cmp state/02 state/7
+    if [[ $id == 1 ]]; then
+        for input in seed0/*; do cmp "$input" "state/$(basename "$input")"; done
+    else
+        N150_IRIS_FULL_INPUTS=1 N150_IRIS_CPU_DIR="$PWD" bash "$here/../../../../tests/run002-iris/check-file.sh" \
+            >"$out/client-context.txt"
+        grep -Fx 'PASS CPU Iris 26 full object inputs through file ioctls, seeds 0 and 65536, GPU=NOT_RUN' \
+            "$out/client-context.txt"
+    fi
+    rm -f batch0 batch1 state/[0-9]*
+}
+client_run compute 1 N150_CAPTURE_INPUTS=1
+client_run compute 17 N150_CAPTURE_INPUTS=1 N150_SECOND_CONTEXT=1
+client_run repeat 1 N150_CAPTURE_DRAW=1 N150_REPEAT_DISPATCH=1
+client_run draw 1 N150_CAPTURE_DRAW=1
+client_run draw 17 N150_CAPTURE_DRAW=1 N150_SECOND_CONTEXT=1
+cmp "$out/draw-layout-1.txt" "$out/draw-layout-17.txt"
+echo 'IRIS_CLIENT_REFERENCE=PASS SUBMISSION=NOOP RCS_RECEIPTS=0 GPU=NOT_RUN'

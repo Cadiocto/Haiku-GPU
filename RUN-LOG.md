@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris · первые кадры и повторные запросы из исходника клиента
+
+Локально исходник из client-source.py собран GCC с заголовками Mesa 236dab66, без тестового драйвера вернул 77. Отдельно полный клиент на llvmpipe проверил 35840 пикселей, 6144 слова и 6534 байта EGLImage. draw-layout.py распознал оба запроса №15 и отверг 5 искажений. Bash и тесты завершились с кодом 0.
+
+[№135](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52551812889), попытка 1, остаётся единственной нативной сборкой. Отдельная проверка исходников Mesa на CPU не меняет Live и не предоставляет допуск RCS. База [4dcb5ef1](https://github.com/Cadiocto/Haiku-GPU/commit/4dcb5ef1a7cc2c14db472a8b956c0e91fedf6a1d).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris · привязка поставщика очереди к открытию и закрытию файла
 
 Linux, код 0. N150_TEST_ENGINES=1 N150_TEST_IRIS=1 bash tests/run002-tl18/check.sh под ASan и UBSan с dpc.h из RenkuOS 1bc93cc8 и макетом OS.h. Четыре сеанса, затем четыре без поставщика через N150_TEST_IRIS=empty. В первой плоской сборке не найден dpc.h. Исправлен путь только для отдельного объекта. Повтор TL18_PROFILE=1 N150_CHECK_DESKTOP=1 N150_PRIVATE_CHECK=1 tests/run002-tl17/live-inputs.py прошёл. В ELF проверяются строки iris_authority/v1 и generic/dpc/v1.
