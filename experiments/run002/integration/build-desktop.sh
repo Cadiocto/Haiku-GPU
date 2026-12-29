@@ -19,8 +19,10 @@ os="$work/source"
 finish() {
     local rc=$?
     trap - EXIT
-    printf 'DESKTOP_COMPILE_RC=%d\nHW=NOT_RUN\n' "$rc" >"$out/result.txt"
-    rm -rf "$work"
+    local cleanup=0
+    rm -rf -- "$work" || cleanup=$?
+    printf 'DESKTOP_COMPILE_RC=%d\nDESKTOP_CLEANUP_RC=%d\nHW=NOT_RUN\n' "$rc" "$cleanup" >"$out/result.txt"
+    if (( rc == 0 )); then rc=$cleanup; fi
     exit "$rc"
 }
 trap finish EXIT
@@ -44,10 +46,14 @@ python3 -B "$run/boot/stage-rcs-grant.py" "$os"
 python3 -B "$run/media/stage-vcs-grant.py" "$os"
 (cd "$os" && sha256sum --quiet -c "$out/desktop.sha256" "$out/service.sha256")
 git -C "$os" diff --check
-docker run --rm -i -v "$os:/src" -w /src -e HOME=/tmp -e TERM=dumb \
+docker run --rm -i -v "$os:/src" -w /src -e HOME=/tmp -e TERM=dumb -e N150_OWNER="$(id -u):$(id -g)" \
     -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
     "$image" bash -euo pipefail -s <<'BUILD' 2>&1 | tee "$out/container.log"
 mkdir generated.x86_64
+# Jam runs inside the pinned container. Restore only generated directory
+# ownership so the unprivileged runner can unlink the disposable build.
+# Do not follow symlinks or change hard-linked Git objects or source files.
+trap 'find /src/generated.x86_64 -xdev -type d -exec chown -h "$N150_OWNER" {} +' EXIT
 cd generated.x86_64
 ../configure --cross-tools-prefix /tools/cross-tools-x86_64/bin/x86_64-unknown-haiku- --distro-compatibility default
 targets=(intel_extreme_n150_candidate n150_display_owner n150_platform_46d4_contract

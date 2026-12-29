@@ -10,6 +10,8 @@ struct QueueModel {
 	VcsGlobals g{};
 	bool attached=false,pinned=false,issued=false,stopped=false,signaled=false,blocked=false;
 	unsigned enters=0,leaves=0,pauses=0,unbinds=0;
+	unsigned expectedId=1;
+	uint64_t expectedSerial=1,expectedRoot=0;
 	int64_t now=500;
 	uint32_t* status() { return reinterpret_cast<uint32_t*>(g.status()); }
 	void complete()
@@ -56,9 +58,11 @@ VcsPlatformLease platform()
 			assert(r[17]==0x18800101 && r[18]==0x201000 && !r[19]);
 			assert(r[24]==0x12480002 && r[25]==0x800 && r[26]==g.hwsp()+0x104);
 			assert(r[28]==0x12480002 && r[29]==0x868 && r[30]==g.hwsp()+0x108);
-			assert(r[32]==0x13004002 && r[33]==g.hwsp()+0x104 && r[35]==1);
+			assert(r[32]==0x13004002 && r[33]==g.hwsp()+0x104 && r[35]==model.expectedId);
 			assert(r[44]==0x02800000 && !r[45]);
 			const auto* lrca=g.cpu+3*1024;
+			if (model.expectedRoot)
+				assert((uint64_t(lrca[0x31])<<32|lrca[0x33])==model.expectedRoot);
 			assert(lrca[2]==0x1c0244 && lrca[6]==0x1c0030 && lrca[7]==176
 				&& lrca[9]==g.base && lrca[0x22]==0x1c03a8 && lrca[0x32]==0x1c0270);
 			assert(g.cpu[4*1024+15]==0x4218 && g.cpu[5*1024]==0x05000000);
@@ -85,7 +89,7 @@ VcsPlatformLease platform()
 			++model.leaves;
 			if (model.scenario==M::Slow) model.now+=100000;
 			if (regs[0x550/4]==1 && !model.issued) {
-				assert(regs[0x510/4]==0x200211d && regs[0x514/4]==0x20000020);
+				assert(regs[0x510/4]==0x200211d && regs[0x514/4]==(0x20000000|(model.expectedId<<5)));
 				assert(model.enters==5 && !regs[0x518/4] && !regs[0x51c/4]);
 				model.issued=true;
 				if (model.scenario==M::LostLoad) return false;
@@ -105,7 +109,9 @@ VcsPlatformLease platform()
 		[](void*,uint64_t e,const VcsGlobals& g,const VcsEviction& proof){
 			assert(e==epoch && model.attached && model.g.cpu==g.cpu && !model.pinned);
 			assert(proof.loaded==model.issued && (!proof.loaded ||
-				(proof.id==1 && proof.serial==1 && proof.cursor==2 && proof.status==1)));
+				(proof.id==model.expectedId && proof.serial==model.expectedSerial
+					&& proof.cursor==2 && proof.status==1)));
+			if (model.expectedRoot) assert(storage.stamped(e,proof.serial));
 			++model.unbinds;
 			if (model.issued)
 				assert(model.stopped && model.signaled && !regs[0x510/4] && !regs[0x514/4]);

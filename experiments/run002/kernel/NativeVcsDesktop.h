@@ -19,6 +19,11 @@ struct VcsQueueLease {
 	status_t (*poll)(void*,uint64_t,const VideoTag&,uint64_t,uint64_t,VcsRetirement&);
 	status_t (*park)(void*,uint64_t);
 	void* domain=nullptr;
+	// Explicit kernel-only opt-in for a reusable queue. The platform
+	// proves a fresh context and invalidations for this root and serial
+	// under the same retained display lease. The cold VD0 lease has no
+	// such callback and remains single-shot even with surplus storage.
+	bool (*readyForRoot)(void*,uint64_t,uint64_t root,uint64_t serial)=nullptr;
 };
 
 // Must remain resident from attach through detach, including any failed
@@ -35,6 +40,7 @@ public:
 		if (fBacking) return B_BUSY;
 		if (!lease.cookie || !lease.epoch || !lease.exclusive || !lease.evicted
 			|| !lease.enqueue || !lease.poll || !lease.park
+			|| (lease.readyForRoot && !b.hasPool())
 			|| !b.domain(lease.domain ? lease.domain:lease.cookie,lease.epoch) || !b.releasable()
 			|| !b.held(lease.epoch,nullptr) || !lease.exclusive(lease.cookie,lease.epoch)
 			|| !lease.evicted(lease.cookie,lease.epoch)) return B_NOT_ALLOWED;
@@ -47,7 +53,9 @@ public:
 		}
 		fBacking=&b;
 		fLease=lease;
-		const auto result=attachVcsOwner({this,lease.epoch,held,reserve,publish,poll,release,true});
+		const bool reusable=lease.readyForRoot!=nullptr;
+		const auto result=attachVcsOwner({this,lease.epoch,held,reserve,publish,poll,release,
+			!reusable,reusable ? reservePool:nullptr});
 		if (result!=B_OK) {
 			fBacking=nullptr;
 			fLease={};
@@ -75,10 +83,16 @@ private:
 	}
 	static status_t reserve(void* p,uint64_t e,const AvcLayout& l,AvcMemory& out)
 	{
+		return reservePool(p,e,l,1,out);
+	}
+	static status_t reservePool(void* p,uint64_t e,const AvcLayout& l,unsigned targets,
+		AvcMemory& out)
+	{
 		auto& d=self(p);
 		if (d.fBorrowed || !held(p,e,nullptr) || !d.fLease.evicted(d.fLease.cookie,e))
 			return B_NOT_ALLOWED;
-		const auto rc=d.fBacking->borrow(e,l,out);
+		if (targets>1 && !d.fLease.readyForRoot) return B_NOT_SUPPORTED;
+		const auto rc=d.fBacking->borrowPool(e,l,targets,out);
 		if (rc!=B_OK) return rc;
 		d.fBorrowed=true;
 		d.fImage=out;
@@ -92,7 +106,7 @@ private:
 		auto& d=self(p);
 		const auto& q=d.fLease;
 		if (!d.fBorrowed || !held(p,e,&d.fImage) || !n || n<=d.fSerial
-			|| root!=d.fImage.object[L::Tables].iova || va!=d.fLayout.bo[L::Batch].va
+			|| !d.fBacking->acceptsRoot(e,root) || va!=d.fLayout.bo[L::Batch].va
 			|| bytes%4 || bytes/4<AvcBatch::slices+18+6 || bytes/4>AvcBatch::last
 			|| (bytes/4-AvcBatch::slices-6)%18) return B_NOT_ALLOWED;
 		const auto* words=reinterpret_cast<const uint32_t*>(d.fImage.object[L::Batch].cpu);
@@ -100,6 +114,8 @@ private:
 		if (words[0]!=0x68000100 || words[1]!=0x70000003 || words[6]!=words[0]
 			|| end[0]!=0x13004083 || end[1]!=d.fLayout.bo[L::Stamp].va || end[2]
 			|| (uint64_t(end[4])<<32|end[3])!=n || end[5]!=0x05000000) return B_BAD_DATA;
+		if (q.readyForRoot && (!q.evicted(q.cookie,e) || !q.readyForRoot(q.cookie,e,root,n)
+			|| !held(p,e,&d.fImage) || !q.evicted(q.cookie,e))) return B_NOT_ALLOWED;
 		d.fSerial=n;
 		return q.enqueue(q.cookie,e,tag,n,root,va,bytes);
 	}
@@ -109,7 +125,16 @@ private:
 		auto& d=self(p);
 		const auto& q=d.fLease;
 		if (!d.fBorrowed || n!=d.fSerial || !held(p,e,&d.fImage)) return B_NOT_ALLOWED;
-		return q.poll(q.cookie,e,tag,n,timeout,r);
+		const auto rc=q.poll(q.cookie,e,tag,n,timeout,r);
+		if (rc!=B_OK || !r.complete || !q.readyForRoot) return rc;
+		// NativeVcsEngine will clear the shared breadcrumb and batch on
+		// the next SUBMIT. Park *now*, while the receipt for the old root
+		// can still be checked. Never reuse memory on STOP alone.
+		if (!r.tag.equals(tag) || r.serial!=n || !r.idle || !r.statusRead
+			|| !held(p,e,&d.fImage) || !d.fBacking->stamped(e,n)) return B_BAD_DATA;
+		const auto parked=q.park(q.cookie,e);
+		if (parked!=B_OK) return parked;
+		return q.evicted(q.cookie,e) && held(p,e,&d.fImage) ? B_OK:B_NOT_ALLOWED;
 	}
 	static status_t release(void* p,uint64_t e)
 	{

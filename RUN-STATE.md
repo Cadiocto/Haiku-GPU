@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Исправления №127, резервирование VCS и общий кандидат
+
+Проверить запуск с [desktop session] на этом коммите, шаги 6–11 и затем Live при успехе. Сверить четыре кода UAPI, результат сборки и очистки, ABI v6 и артефакты. С рабочего дерева включены все текущие изменения. Для восстановления взять ветку, выполнить tests/run002-iris/check-headers.py, tests/run002-vcs-owner/check.sh и проверку профиля с N150_CHECK_DESKTOP=1.
+
+[№127](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265585/job/162362891360) 4a9e8299, попытка 1, FAILURE. Артефакт 18128869404, SHA-256 c98bfc4f7ddcf1344369f380947b0041a43cc346cad6c20f2fff940d27db4f21 проверена. Шаги 6/7/10 прошли. HAIKU_CXX_HEADERS=PASS, stdlib.h найден. Шаг 8 остановился на iris_fence.c, include/drm-uapi/sync_file.h:18, отсутствует sys/ioccom.h. На шаге 9 NATIVE_DESKTOP_COMPONENTS=PASS, затем rm получил Permission denied при очистке generated.x86_64. Проверены IRIS.sha256, desktop-elf.sha256 и DIRECT.sha256. Live пропущен.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Контрольное окно BView и частный загрузчик EGL
 
 После исправления №127 требуется проверить загрузчик, --software и BView на реальном госте. Инструкции PACING-RU.md и LIFECYCLE.md. Продолжается работа с резервированием пула VCS.

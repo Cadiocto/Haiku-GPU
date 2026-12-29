@@ -28,6 +28,9 @@ echo 'PASS freestanding kernel IDR object, no user copy or module lookup'
  -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie \
  tests/run002-vcs-owner/main.cpp "$d/kernel/"{NativeVtdImage,NativeVcsEngine,NativeCache}.cpp -o "$tmp/test"
 "$tmp/test"
+"$tmp/test" pool3
+"$tmp/test" pool4
+"$tmp/test" pool-cold
 for scenario in 1 2 3 4 5 6 7 8; do "$tmp/test" "$scenario"; done
 echo 'PASS VD0 close scenarios=8 no-LOAD, drift, revoked lease, pin refusal, release failure VCS=NOT_RUN'
 for scenario in {9..23}; do "$tmp/test" "$scenario"; done

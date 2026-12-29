@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Исправления №127, резервирование VCS и общий кандидат
+
+База d6bfac8ad52edd6644315804eee650ddf1b64f84. На заголовках Mesa 236dab66 воспроизведён sys/ioccom.h. Для Haiku sync_file и dma-buf теперь используют локальный drm.h с нужными типами и номерами операций. Внешние дескрипторы ограждений, импорт объектов и внешняя сигнализация не объявляются. В контейнере владельцу возвращаются только каталоги generated.x86_64. Очистка проверяется отдельно. Ошибки Ninja собираются за один прогон.
+
+[№127](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265585/job/162362891360) 4a9e8299, попытка 1, FAILURE. Артефакт 18128869404, SHA-256 c98bfc4f7ddcf1344369f380947b0041a43cc346cad6c20f2fff940d27db4f21 проверена. Шаги 6/7/10 прошли. HAIKU_CXX_HEADERS=PASS, stdlib.h найден. Шаг 8 остановился на iris_fence.c, include/drm-uapi/sync_file.h:18, отсутствует sys/ioccom.h. На шаге 9 NATIVE_DESKTOP_COMPONENTS=PASS, затем rm получил Permission denied при очистке generated.x86_64. Проверены IRIS.sha256, desktop-elf.sha256 и DIRECT.sha256. Live пропущен.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Контрольное окно BView и частный загрузчик EGL
 
 База fda665ffcad90bf35ad29355d4678f6563dbcebf. Профиль рабочего стола запускает --check-view на одноразовой гостевой копии после подтверждения чужого VGA. В EGL исправлено освобождение ресурсов при отказе создания экрана. На хосте прошли run002-bview/check.sh, check-run.sh, тесты pacing и guest_probes, private_mesa, запуск гостевой оболочки на стенде. Код 0.

@@ -133,8 +133,30 @@ def i915(source):
 #endif''')
 
 
+def sync_headers(root):
+    # Haiku has neither Linux ioctl headers nor BSD sys/ioccom.h in
+    # POSIX. The pinned Mesa drm.h defines both types and Linux encodings.
+    # Validate all inputs before changing either header.
+    base = root / 'include/drm-uapi'
+    checked(base/'drm.h', 'dd4addf2bf4422992f4f54fbe6ffdca4875c99a2')
+    patches = []
+    for name, blob in [('sync_file.h', 'e318ac273a252b90ccec6db72c795fad11a0b430'),
+                       ('dma-buf.h', 'b7eb4ffbcfaefc6eba4f1133594c555a42aa1450')]:
+        path = base / name
+        before = '#else /* One of the BSDs */'
+        after = '#elif defined(__HAIKU__)\n\n#include "drm.h"\n\n' + before
+        patches.append((path, once(checked(path, blob), before, after)))
+    return patches
+
+
 def iris_screen_init(path):
     source = checked(path, '709e473071ccc81c1175a201523d24cd74d4f14e')
+    # No PRIME or native fence descriptor support in this private fd.
+    # Internal syncobjs and fine fences remain enabled.
+    for cap in ('native_fence_fd', 'memobj', 'fence_signal'):
+        field = '   caps->' + cap
+        source = once(source, field + ' = true;', '#ifdef __HAIKU__\n' + field
+                      + ' = false;\n#else\n' + field + ' = true;\n#endif')
     # Until the first driconf assignment, only the manager, its two BOs
     # and the duplicate winsys descriptor may be live. The normal destructor
     # also touches compiler, queue and transfer state that does not exist yet.
@@ -209,7 +231,10 @@ haiku_drm_screen_create(bool *drm_present, bool *iris)
 
 def stage(root, *, egl_fixture=False):
     init = None
+    headers = []
     if not egl_fixture:
+        if (root / 'meson.build').exists() or (root / 'include/drm-uapi/sync_file.h').exists():
+            headers = sync_headers(root)
         device = root / 'src/intel/dev/intel_device_info.c'
         manager = root / 'src/gallium/drivers/iris/iris_bufmgr.c'
         backend = manager.parent / 'i915/iris_kmd_backend.c'
@@ -294,6 +319,8 @@ renku_iris_rcs_receipt_v1(void *data, uint32_t size)
     path.write_text(text)
     api.write_text(entry)
     if not egl_fixture:
+        for header, body in headers:
+            header.write_text(body)
         device.write_text(pci)
         manager.write_text(cache)
         backend.write_text(submit)

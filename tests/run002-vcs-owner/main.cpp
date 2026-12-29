@@ -50,6 +50,7 @@ void (*fillVideo)()=nullptr;
 #include "park.inc"
 unsigned closeCase;
 #include "picture.inc"
+#include "pool.inc"
 void checkClose(NativeVcsBacking& b)
 {
 	// Fresh process and immutable module epoch for every no-LOAD trial.
@@ -303,7 +304,8 @@ int32_t get_memory_map(const void* ptr,size_t bytes,physical_entry* out,int32_t 
 		const auto& a=areas[i];
 		const auto offset=uintptr_t(ptr)-uintptr_t(a.cpu);
 		if (!a.cpu || offset>=a.bytes) continue;
-		uint64_t pa=0x20000000+i*0x2000000+offset;
+		uint64_t pa=0x20000000+i*(pool::enabled ? 0x10000000ull:0x2000000ull)+offset;
+		if (pool::changed==ptr) pa+=4096;
 		*out={pa,4096};
 		if (i!=L::Output) return B_OK;
 		switch (fault) {
@@ -325,6 +327,10 @@ int32_t get_memory_map(const void* ptr,size_t bytes,physical_entry* out,int32_t 
 int main(int argc,char** argv)
 {
 	if (argc==2) {
+		if (!strcmp(argv[1],"pool3") || !strcmp(argv[1],"pool4") || !strcmp(argv[1],"pool-cold")) {
+			pool::test(argv[1][4]=='4' ? VtdAw::Four:VtdAw::Three,argv[1][4]=='-');
+			return 0;
+		}
 		closeCase=std::atoi(argv[1]);
 		assert(closeCase>=1 && closeCase<picture::Count);
 		trial(VtdAw::Three,Good);

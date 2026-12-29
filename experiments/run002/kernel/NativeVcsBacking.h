@@ -43,7 +43,15 @@ public:
 	NativeVcsBacking(const NativeVcsBacking&)=delete;
 	NativeVcsBacking& operator=(const NativeVcsBacking&)=delete;
 
+	// An explicit pool is a pre-seal budget, never a request to grow a
+	// published mapping. Keep the existing single 4K reservation even if
+	// a smaller resolution is requested for multiple destinations.
+	struct Pool { unsigned width,height,targets; };
 	status_t extend(const Domain& d,Maps& pending,unsigned pat)
+	{
+		return extend(d,pending,pat,{AvcMfx::maxWidth,AvcMfx::maxHeight,1});
+	}
+	status_t extend(const Domain& d,Maps& pending,unsigned pat,const Pool& pool)
 	{
 		using namespace n150_copy;
 		if (fBusy || fDomain.epoch) return B_BUSY;
@@ -53,19 +61,43 @@ public:
 			|| !validDmaPage(d.root) || !validCopyMemoryPolicy(d.policy)
 			|| d.policy.host.limit!=kVaLimit || d.policy.device.limit!=kVaLimit
 			|| !vtdRange(d.boot,kVaLimit) || pat>3 || pending.count>Maps::kCapacity
-			|| !vtdSlTableCount(pending.maps,pending.count,39,d.walk)
 			|| !d.preparing(d.cookie,d.epoch)) return B_BAD_VALUE;
-		L capacity{};
-		if (!capacity.configure(AvcMfx::maxWidth,AvcMfx::maxHeight)) return B_BAD_VALUE;
+		const auto existing=vtdSlTableCount(pending.maps,pending.count,39,d.walk);
+		if (!existing) return B_BAD_VALUE;
+		L capacity{},multiple{};
+		if (!capacity.configure(AvcMfx::maxWidth,AvcMfx::maxHeight)
+			|| !storage(pool,multiple)) return B_BAD_VALUE;
+		for (unsigned i=0;i<L::Count;++i)
+			if (multiple.bo[i].bytes>capacity.bo[i].bytes)
+				capacity.bo[i].bytes=multiple.bo[i].bytes;
+		fPool=pool;
 		fDomain=d;
 		fMemory.pat=pat;
 		fUnion=pending;
 		uint64_t bytes=kGpuPage*(VcsGlobals::pages+2);
 		for (const auto& bo:capacity.bo) bytes+=bo.bytes+kGpuPage;
 		const uint64_t stride=(bytes+0x1fffff)&~UINT64_C(0x1fffff);
+		// The range is 2 MiB aligned. Every occupied 2 MiB chunk needs
+		// a distinct VT-d PT in addition to those of the existing plan.
+		// Reject impossible budgets before pinning potentially large areas.
+		const auto leaves=(bytes-kGpuPage+0x1fffff)>>21;
+		if (leaves>kVtdSlMaxTables-existing || stride>kVaLimit/128
+			|| Maps::kCapacity-pending.count<L::Count+2) return B_NO_MEMORY;
 		for (unsigned i=1;i<=128;++i) {
 			const Range r{kVaLimit-i*stride,stride};
-			if (available(r)) { fGrant=r; break; }
+			if (!available(r)) continue;
+			// A new GiB group also requires its own page directory.
+			auto need=existing+leaves;
+			for (auto group=r.start>>30;group<=((r.start+bytes-kGpuPage-1)>>30);++group) {
+				bool found=false;
+				for (size_t j=0;j<fUnion.count && !found;++j) {
+					const auto& m=fUnion.maps[j];
+					found=vtdOverlap({group<<30,UINT64_C(1)<<30},
+						{m.iova,m.pageCount*kGpuPage});
+				}
+				if (!found) ++need;
+			}
+			if (need<=kVtdSlMaxTables) { fGrant=r; break; }
 		}
 		if (!fGrant.bytes) return B_NO_MEMORY;
 		uint64_t next=fGrant.start+kGpuPage;
@@ -114,10 +146,17 @@ public:
 	// exclusive custody before borrowing, then again before giveBack.
 	status_t borrow(uint64_t e,const L& l,AvcMemory& out)
 	{
+		return borrowPool(e,l,1,out);
+	}
+	bool hasPool() const { return fReady && fPool.targets>1; }
+	status_t borrowPool(uint64_t e,const L& l,unsigned targets,AvcMemory& out)
+	{
 		if (fBusy || fBorrowed) return B_BUSY;
 		Guard lock(fBusy);
 		L actual{};
-		if (!live(e) || !actual.configure(l.width,l.height)) return B_NOT_ALLOWED;
+		if (!live(e) || !storage({l.width,l.height,targets},actual)) return B_NOT_ALLOWED;
+		if (targets>fPool.targets || (targets>1
+			&& (l.width>fPool.width || l.height>fPool.height))) return B_NOT_SUPPORTED;
 		AvcMemory image=fMemory;
 		for (unsigned i=0;i<L::Count;++i) {
 			auto& m=image.object[i];
@@ -132,16 +171,30 @@ public:
 		}
 		if (!image.valid(actual) || !live(e)) return B_NOT_ALLOWED;
 		fCurrent=image;
+		fTargets=targets;
 		out=image;
 		fBorrowed=true;
 		return B_OK;
 	}
-	// Only the matching private VCS root can request the separate
-	// six-slot GGTT image. Ring is read-only, HWSP and LRCA writable.
+	// Only exact roots in the borrowed prefix can address this queue.
+	// PPGTT roots are IOVAs in the same immutable VT-d domain. Never
+	// use an interior page of a tree or a stale, unborrowed slot.
+	bool acceptsRoot(uint64_t e,uint64_t root) const
+	{
+		if (!fBorrowed || !fTargets || !held(e,&fCurrent)) return false;
+		const auto& a=fCurrent.object[L::Tables];
+		return root>=a.iova && root-a.iova<a.bytes && !((root-a.iova)%(a.bytes/fTargets));
+	}
+	// The six GGTT slots remain shared and require separate proof of
+	// eviction before reuse. Ring is read-only, HWSP and LRCA writable.
 	bool globals(uint64_t e,uint64_t root,uint32_t base,VcsGlobals& out) const
 	{
-		if (!fBorrowed || !held(e,&fCurrent) || root!=fCurrent.object[L::Tables].iova)
-			return false;
+		if (!acceptsRoot(e,root)) return false;
+		if (fTargets>1) {
+			const auto& a=fCurrent.object[L::Tables];
+			const unsigned slot=unsigned((root-a.iova)/(a.bytes/fTargets));
+			if (!stillPinned(L::Tables,slot) || !stillPinned(L::Output,slot)) return false;
+		}
 		VcsGlobals g{reinterpret_cast<uint32_t*>(fGlobal.cpu),fGlobal.iova,base};
 		if (!g.valid()) return false;
 		for (unsigned off=0;off<fGlobal.bytes;off+=4096) {
@@ -187,6 +240,7 @@ public:
 		memset(fGlobal.cpu,0,fGlobal.bytes);
 		for (const auto& a:fCurrent.object) memset(a.cpu,0,a.bytes);
 		fCurrent={};
+		fTargets=0;
 		fBorrowed=false;
 		return B_OK;
 	}
@@ -208,6 +262,28 @@ public:
 		return B_OK;
 	}
 private:
+	static bool storage(const Pool& pool,L& l)
+	{
+		const auto n=pool.targets;
+		if (!n || n>RENKU_VLD_MAX_TARGETS || !l.configure(pool.width,pool.height)
+			|| l.bo[L::Tables].bytes>UINT32_MAX/n || l.bo[L::Output].bytes>UINT32_MAX/n)
+			return false;
+		l.bo[L::Tables].bytes*=n;
+		l.bo[L::Output].bytes*=n;
+		return true;
+	}
+	bool stillPinned(unsigned id,unsigned slot) const
+	{
+		const auto& a=fCurrent.object[id];
+		const unsigned bytes=a.bytes/fTargets;
+		for (unsigned i=0;i<bytes;i+=4096) {
+			const auto off=slot*bytes+i;
+			physical_entry page{};
+			if (get_memory_map(a.cpu+off,4096,&page,1)!=B_OK || page.size!=4096
+				|| !matches(a.iova+off,page.address,a.writable)) return false;
+		}
+		return true;
+	}
 	bool live(uint64_t e) const
 	{
 		return fReady && e==fDomain.epoch && fDomain.online(fDomain.cookie,e);
@@ -216,6 +292,8 @@ private:
 	{
 		using namespace n150_copy;
 		if (vtdOverlap(r,fDomain.boot) || intersectsDmaPage(fDomain.root,r)) return false;
+		for (size_t i=0;i<fDomain.prior->count;++i)
+			if (intersectsDmaPage(fDomain.prior->pages[i].physical,r)) return false;
 		const AddressRestrictions* policies[]={&fDomain.policy.host,&fDomain.policy.device};
 		for (const auto* p:policies)
 			for (size_t i=0;i<p->count;++i)
@@ -263,6 +341,8 @@ private:
 		return false;
 	}
 	Domain fDomain{};
+	Pool fPool{};
+	unsigned fTargets=0;
 	Maps fUnion{};
 	Range fGrant{};
 	AvcMemory fMemory{},fCurrent{};

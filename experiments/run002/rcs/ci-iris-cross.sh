@@ -164,10 +164,10 @@ cp haiku.ini "$out/"
 # Exercise the exact executable and implicit arguments handed to Meson.
 # Record the include trace even on failure. Do not use the build host libc.
 test -s "$dev/headers/posix/stdlib.h"
-python3 - "$dev" "$out" <<'PROBE'
+python3 - "$dev" "$out" "$repo/tests/run002-iris/sync-uapi.c" <<'PROBE'
 from pathlib import Path
 import ast, subprocess, sys
-dev, out = map(Path, sys.argv[1:])
+dev, out, abi = map(Path, sys.argv[1:])
 cpp, = [ast.literal_eval(line.split('=', 1)[1]) for line in
         Path('haiku.ini').read_text().splitlines() if line.startswith('cpp =')]
 source = """#include <algorithm>
@@ -190,6 +190,13 @@ if (run.returncode or str(dev / 'headers/posix/stdlib.h') not in includes
     print(log, file=sys.stderr)
     sys.exit('Haiku libstdc++/libc header probe failed')
 print('HAIKU_CXX_HEADERS=PASS', dev / 'headers/posix/stdlib.h')
+cc, = [ast.literal_eval(line.split('=', 1)[1]) for line in
+       Path('haiku.ini').read_text().splitlines() if line.startswith('c =')]
+for compiler, lang in [(cc, 'c'), (cpp, 'c++')]:
+    for order in ['0', '1']:
+        subprocess.run(compiler + ['-D_GNU_SOURCE','-DB_USE_POSITIVE_POSIX_ERRORS',
+            '-DREVERSE=' + order, '-Imesa/include', '-fsyntax-only', '-x', lang, str(abi)], check=True)
+print('HAIKU_SYNC_UAPI=PASS C=2 CXX=2 FD_EXPORT=disabled')
 PROBE
 common=(--prefix "$prefix" --libdir lib --buildtype release --wrap-mode nodownload --cross-file "$scratch/haiku.ini" -Dpkg_config_path=)
 jobs=${JOBS:-4}
@@ -228,7 +235,8 @@ meson setup build-mesa mesa "${common[@]}" -Dplatforms=haiku -Degl=enabled \
     -Dgles1=disabled -Dgles2=disabled -Dgallium-drivers=iris,softpipe \
     -Dgallium-va=disabled -Dvulkan-drivers= -Dgbm=disabled -Dllvm=disabled -Dmesa-clc=system -Dspirv-tools=disabled \
     -Dexpat=disabled -Dxmlconfig=disabled -Dzlib=disabled -Dzstd=disabled -Dshader-cache=disabled
-meson compile -C build-mesa -j "$jobs" EGL_n150
+# Collect independent target diagnostics on the same runner before failing.
+meson compile -C build-mesa -j "$jobs" --ninja-args=-k0 EGL_n150
 mkdir "$out/lib"
 cp -L build-mesa/src/egl/libEGL_n150.so.1.0.0 "$out/lib/libEGL_n150.so.1"
 cp -L "$prefix/lib/libdrm.so.2" "$out/lib/"
