@@ -59,13 +59,36 @@ void check(bool ok,const char* stage)
 	}
 }
 
+const char* softwareRenderer()
+{
+#ifdef __HAIKU__
+	return "softpipe";
+#else
+	const auto* driver=std::getenv("GALLIUM_DRIVER");
+	return driver && !std::strcmp(driver,"softpipe")?"softpipe":"llvmpipe";
+#endif
+}
+
 bool adapter(bool software)
 {
 	const char *driver,*renderer;
 	const auto id=currentAdapter(driver,renderer);
 	if (software) {
+#ifdef __HAIKU__
+		// Private Haiku EGL is built with softpipe and without MESA_query_driver.
+		using Query=uint32_t (*)();
+		const auto device=reinterpret_cast<Query>(eglGetProcAddress("eglRenkuIrisCurrentDeviceV1"));
+		const auto* name=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+		failureStage="softpipe-unavailable";
+		return device && !device() && name && !std::strcmp(name,softwareRenderer());
+#else
+		if (!std::strcmp(softwareRenderer(),"softpipe")) {
+			failureStage="softpipe-unavailable";
+			return driver && !std::strcmp(driver,"swrast") && renderer && !std::strcmp(renderer,"softpipe");
+		}
 		failureStage="llvmpipe-unavailable";
 		return id==Adapter::Software;
+#endif
 	}
 	const char* name=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
 	if (id==Adapter::Software || (name && (std::strstr(name,"llvmpipe")
@@ -86,6 +109,64 @@ bool adapter(bool software)
 	// Only the qualified Haiku backend can attest this laptop.
 	return false;
 #endif
+}
+
+// The private build disables GLES. Use the desktop GLSL version of the
+// TL18-CROSS SSBO test and resolve compute symbols only for a GL 4.3 context.
+void compute(GLuint seed)
+{
+	const auto bind=reinterpret_cast<decltype(&::glBindBufferRange)>(eglGetProcAddress("glBindBufferRange"));
+	const auto dispatch=reinterpret_cast<decltype(&::glDispatchCompute)>(eglGetProcAddress("glDispatchCompute"));
+	const auto barrier=reinterpret_cast<decltype(&::glMemoryBarrier)>(eglGetProcAddress("glMemoryBarrier"));
+	check(bind && dispatch && barrier,"compute dispatch");
+	const char* src="#version 430 core\n"
+		"layout(local_size_x=1) in;"
+		"layout(std430,binding=0) buffer Sample { uint data[1024]; };"
+		"void main(){data[511] ^= 0x9e3779b9u;}";
+	const auto shader=glCreateShader(GL_COMPUTE_SHADER);
+	const auto pipeline=glCreateProgram();
+	glShaderSource(shader,1,&src,nullptr);
+	glCompileShader(shader);
+	GLint ok=0;
+	glGetShaderiv(shader,GL_COMPILE_STATUS,&ok);
+	check(ok,"compute compile");
+	glAttachShader(pipeline,shader);
+	glDeleteShader(shader);
+	glLinkProgram(pipeline);
+	glGetProgramiv(pipeline,GL_LINK_STATUS,&ok);
+	check(ok,"compute link");
+	glUseProgram(pipeline);
+	GLuint words[3072],buffer=0;
+	static_assert(sizeof(words)==3*4096);
+	for (unsigned i=0;i<3072;++i) words[i]=seed+i;
+	glGenBuffers(1,&buffer);
+	glBindBuffer(GL_SHADER_STORAGE_BUFFER,buffer);
+	glBufferData(GL_SHADER_STORAGE_BUFFER,sizeof(words),words,GL_DYNAMIC_READ);
+	bind(GL_SHADER_STORAGE_BUFFER,0,buffer,4096,4096);
+	check(glGetError()==GL_NO_ERROR,"compute SSBO");
+	dispatch(1,1,1);
+	barrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+	const auto fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+	check(fence && glGetError()==GL_NO_ERROR,"compute fence");
+	const auto arrived=glClientWaitSync(fence,GL_SYNC_FLUSH_COMMANDS_BIT,5000000000ULL);
+	check(arrived==GL_ALREADY_SIGNALED || arrived==GL_CONDITION_SATISFIED,"compute timeout");
+	glDeleteSync(fence);
+	const auto* data=static_cast<const GLuint*>(glMapBufferRange(GL_SHADER_STORAGE_BUFFER,
+		0,sizeof(words),GL_MAP_READ_BIT));
+	check(data,"compute map");
+	words[1535]^=0x9e3779b9u;
+	for (unsigned i=0;i<3072;++i) {
+		if (data[i]!=words[i]) {
+			std::fprintf(stderr,"word=%u expected=%#x actual=%#x\n",i,words[i],data[i]);
+			check(false,"compute or guard mismatch");
+		}
+	}
+	check(glUnmapBuffer(GL_SHADER_STORAGE_BUFFER)==GL_TRUE,"compute unmap");
+	glDeleteBuffers(1,&buffer);
+	glUseProgram(0);
+	glDeleteProgram(pipeline);
+	check(glGetError()==GL_NO_ERROR,"compute cleanup");
+	std::printf("SSBO_XOR word=1535 value=%#x unchanged=3071 guards=2048\n",words[1535]);
 }
 
 GLuint program()
@@ -115,9 +196,9 @@ GLuint program()
 // Offset sample edges by 1/4 pixel so every center lies on a definite
 // side. Compare every color channel including the frame serial.
 constexpr int corners[4][2]={{17,16},{113,16},{113,112},{17,112}};
-bool match(const uint8_t* pixels,unsigned seq)
+bool match(const uint8_t* pixels,unsigned seq,int width,int height)
 {
-	for (int y=0;y<32;++y) for (int x=0;x<32;++x) {
+	for (int y=0;y<height;++y) for (int x=0;x<width;++x) {
 		bool inside=true;
 		for (unsigned j=0;j<3;++j) {
 			const auto& a=corners[(seq+j)%4];
@@ -125,14 +206,14 @@ bool match(const uint8_t* pixels,unsigned seq)
 			const int side=(b[0]-a[0])*(4*y+2-a[1])-(b[1]-a[1])*(4*x+2-a[0]);
 			inside &= side>0;
 		}
-		const auto* p=pixels+4*(32*y+x);
+		const auto* p=pixels+4*(width*y+x);
 		if (p[0]!=(inside ? 255 : 0) || p[1]!=(inside ? seq : 0)
 			|| p[2]!=(inside ? 0 : 255) || p[3]!=255) return false;
 	}
 	return true;
 }
 
-bool cycle(bool software,unsigned first,RcsFrames& hardware)
+bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsigned& pixels)
 {
 	const auto display=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,EGL_DEFAULT_DISPLAY,nullptr);
 	EGLint major=0,minor=0;
@@ -145,33 +226,64 @@ bool cycle(bool software,unsigned first,RcsFrames& hardware)
 	EGLint count=0;
 	check(eglChooseConfig(display,spec,&config,1,&count) && count==1,"config");
 	const EGLint size[]={EGL_WIDTH,32,EGL_HEIGHT,32,EGL_NONE};
-	const EGLint gl[]={EGL_CONTEXT_MAJOR_VERSION,3,EGL_CONTEXT_MINOR_VERSION,3,
+	const EGLint gl[]={EGL_CONTEXT_MAJOR_VERSION,dispatch?4:3,EGL_CONTEXT_MINOR_VERSION,3,
 		EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_NONE};
 	const auto surface=eglCreatePbufferSurface(display,config,size);
 	const auto writer=eglCreateContext(display,config,EGL_NO_CONTEXT,gl);
-	const auto reader=eglCreateContext(display,config,writer,gl);
+	const auto reader=writer && !dispatch ? eglCreateContext(display,config,writer,gl) : EGL_NO_CONTEXT;
 	const auto use=[&](EGLContext context) {
 		check(eglMakeCurrent(display,surface,surface,context),"make current");
 	};
 	const auto close=[&] {
 		check(eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
-			&& eglDestroyContext(display,reader) && eglDestroyContext(display,writer)
-			&& eglDestroySurface(display,surface) && eglTerminate(display)
+			&& (!reader || eglDestroyContext(display,reader))
+			&& (!writer || eglDestroyContext(display,writer))
+			&& (!surface || eglDestroySurface(display,surface)) && eglTerminate(display)
 			&& eglReleaseThread(),"release EGL");
 	};
-	check(surface && writer && reader,"create EGL");
-	use(reader);
+	if (!surface || !writer || (!dispatch && !reader)) {
+		failureStage=!surface?"egl-pbuffer":!writer?(dispatch?"egl-context-43":"egl-context-33"):"egl-share";
+		close();
+		return false;
+	}
+	use(dispatch?writer:reader);
 	if (!loadGl() || !adapter(software)) { close(); return false; }
+	using ReadReceipt=uint32_t (*)(void*,uint32_t);
+	ReadReceipt query=nullptr;
+	RcsReceipt receipt{};
+	if (!software) {
+		query=reinterpret_cast<ReadReceipt>(eglGetProcAddress("eglRenkuIrisRcsReceiptV1"));
+		if (!query || query(&receipt,sizeof(receipt))!=1) {
+			failureStage=query?"rcs-counter-unavailable":"rcs-query-missing";
+			close();
+			return false;
+		}
+		check(hardware.begin(receipt),"invalid or reused RCS owner");
+	}
+	if (dispatch) {
+		const auto initial=receipt.submitted;
+		compute(first==1?0u:0x10000u);
+		if (!software) {
+			check(adapter(false) && query(&receipt,sizeof(receipt))==1
+				&& receipt.submitted==receipt.completed && hardware.accept(receipt)
+				&& hardware.end(),"no fresh RCS completion for compute");
+			std::printf("IRIS_RCS_COMPUTE new_requests=%llu completed=%llu\n",
+				(unsigned long long)(receipt.submitted-initial),(unsigned long long)receipt.completed);
+		}
+		close();
+		return true;
+	}
 	GLuint sink=0,pbo=0;
 	glGenFramebuffers(1,&sink);
 	glBindFramebuffer(GL_READ_FRAMEBUFFER,sink);
 	glGenBuffers(1,&pbo);
 	glBindBuffer(GL_PIXEL_PACK_BUFFER,pbo);
-	glBufferData(GL_PIXEL_PACK_BUFFER,4096,nullptr,GL_STREAM_READ);
+	glBufferData(GL_PIXEL_PACK_BUFFER,40*36*4,nullptr,GL_STREAM_READ);
 	use(writer);
 	check(adapter(software),"writer GPU");
 	Exchange exchange;
-	check(exchange.create(reader,32,32),"shared texture");
+	int width=32,height=32;
+	check(exchange.create(reader,width,height),"shared texture");
 	const auto pipeline=program();
 	glUseProgram(pipeline);
 	const auto frame=glGetUniformLocation(pipeline,"frame");
@@ -188,19 +300,15 @@ bool cycle(bool software,unsigned first,RcsFrames& hardware)
 	glViewport(0,0,32,32);
 	glDisable(GL_DITHER);
 	glClearColor(0,0,1,1);
-	using ReadReceipt=uint32_t (*)(void*,uint32_t);
-	ReadReceipt query=nullptr;
-	RcsReceipt receipt{};
-	if (!software) {
-		query=reinterpret_cast<ReadReceipt>(eglGetProcAddress("eglRenkuIrisRcsReceiptV1"));
-		if (!query || !query(&receipt,sizeof(receipt))) {
-			failureStage=query?"rcs-counter-unavailable":"rcs-query-missing";
-			close();
-			return false;
-		}
-		check(hardware.begin(receipt),"invalid or reused RCS owner");
-	}
 	for (unsigned seq=first;seq<first+16;++seq) {
+		// Keep the triangle and viewport fixed. The extra rows and columns
+		// must contain only the clear color after each grow or shrink.
+		if (seq!=first && (seq-first)%4==0) {
+			check(exchange.destroy(),"release old size");
+			width=seq-first==4?40:32;
+			height=seq-first==8?36:32;
+			check(exchange.create(reader,width,height),"resize shared texture");
+		}
 		check(exchange.begin(),"writer owns texture");
 		auto* vertices=static_cast<float*>(glMapBufferRange(GL_ARRAY_BUFFER,offset,24,
 			GL_MAP_WRITE_BIT|GL_MAP_INVALIDATE_RANGE_BIT));
@@ -217,23 +325,25 @@ bool cycle(bool software,unsigned first,RcsFrames& hardware)
 		check(!exchange.read({t.texture,t.serial-1}) && exchange.read(t),"consumer wait");
 		glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,t.texture,0);
 		check(glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"reader FBO");
-		glReadPixels(0,0,32,32,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+		glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
 		check(exchange.finish(t),"consumer fence");
 		const auto ready=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
 		check(ready,"PBO fence");
 		const auto result=glClientWaitSync(ready,GL_SYNC_FLUSH_COMMANDS_BIT,1000000000ULL);
 		check(result==GL_ALREADY_SIGNALED || result==GL_CONDITION_SATISFIED,"PBO completion");
 		glDeleteSync(ready);
-		const auto* data=static_cast<const uint8_t*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,4096,GL_MAP_READ_BIT));
-		check(data && match(data,seq) && !match(data,seq+4),"pixels and stale frame");
+		const auto* data=static_cast<const uint8_t*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,4*width*height,GL_MAP_READ_BIT));
+		check(data && match(data,seq,width,height) && !match(data,seq+4,width,height),"pixels and stale frame");
+		pixels+=width*height;
 		check(glUnmapBuffer(GL_PIXEL_PACK_BUFFER)==GL_TRUE && glGetError()==GL_NO_ERROR,"PBO unmap");
 		use(writer);
 		check(exchange.reclaim(t),"texture return");
 		if (!software) {
 			check(adapter(false) && query(&receipt,sizeof(receipt))==1
-				&& hardware.accept(receipt),"no fresh completion for frame");
-			std::printf("IRIS_RCS_FRAME=%u completed=%llu submitted=%llu pixels=1024\n",
-				seq,(unsigned long long)receipt.completed,(unsigned long long)receipt.submitted);
+				&& receipt.submitted==receipt.completed && hardware.accept(receipt),
+				"no fresh completion for frame");
+			std::printf("IRIS_RCS_FRAME=%u completed=%llu submitted=%llu pixels=%d\n",
+				seq,(unsigned long long)receipt.completed,(unsigned long long)receipt.submitted,width*height);
 		}
 	}
 	if (!software) check(hardware.end(),"RCS completion accounting");
@@ -261,15 +371,29 @@ int main(int argc,char** argv)
 #ifdef __HAIKU__
 	if (argc==2 && !std::strcmp(argv[1],"--verify-loader")) return verifyLoader();
 #endif
-	const bool sw=argc==2 && !std::strcmp(argv[1],"--software");
-	if (argc!=2 || (!sw && std::strcmp(argv[1],"--require-iris"))) return 2;
+	if (argc!=2) return 2;
+	const bool sw=!std::strcmp(argv[1],"--software") || !std::strcmp(argv[1],"--compute-software");
+	const bool dispatch=!std::strcmp(argv[1],"--compute-software") || !std::strcmp(argv[1],"--compute-iris");
+	if (!sw && !dispatch && std::strcmp(argv[1],"--require-iris")) return 2;
+#ifdef __HAIKU__
+	if (sw && setenv("GALLIUM_DRIVER","softpipe",1)) return 1;
+#endif
+	if (sw && setenv("LIBGL_ALWAYS_SOFTWARE","1",1)) return 1;
 	RcsFrames hardware;
-	if (!loadEgl() || !cycle(sw,1,hardware)) {
+	unsigned pixels=0;
+	if (!loadEgl() || !cycle(sw,dispatch,1,hardware,pixels)) {
 		std::printf("UNSUPPORTED stage=%s\n",failureStage);
 		return 77;
 	}
-	check(cycle(sw,17,hardware),"reopen");
-	check(hardware.frames()==(sw?0u:32u),"wrong RCS receipt count");
-	std::printf("PASS adapter=%s cycles=2 contexts=4 frames=32 exact_pixels=32768 "
-		"stale_refused=32 rcs_receipts=%s scanout=NOT_RUN\n",sw?"llvmpipe":"iris-46d4",sw?"NOT_RUN":"32");
+	check(cycle(sw,dispatch,17,hardware,pixels),"reopen");
+	check(hardware.frames()==(sw?0u:dispatch?2u:32u),"wrong RCS receipt count");
+	const char* renderer=sw?softwareRenderer():"iris-46d4";
+	if (dispatch) {
+		std::printf("PASS adapter=%s cycles=2 compute=2 checked_words=6144 rcs_receipts=%s scanout=NOT_RUN\n",
+			renderer,sw?"NOT_RUN":"2");
+	} else {
+		check(pixels==35840,"resize pixel count");
+		std::printf("PASS adapter=%s cycles=2 contexts=4 frames=32 exact_pixels=%u resizes=6 "
+			"stale_refused=32 rcs_receipts=%s scanout=NOT_RUN\n",renderer,pixels,sw?"NOT_RUN":"32");
+	}
 }

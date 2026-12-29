@@ -33,7 +33,7 @@ public:
 
 	bool snapshot(const Job& job,const RcsIrisPool& pool) {
 		if (fActive || !job.generation || !job.sequence || !job.context || !job.vm
-			|| job.start || !job.bytes || job.bytes%8 || !job.objects
+			|| job.slot>1 || job.start || !job.bytes || job.bytes%8 || !job.objects
 			|| !job.count || job.count>maxObjects
 			|| (fDone.generation && (fDone.generation!=job.generation || fDone.sequence>=job.sequence))
 			|| overlap(uintptr_t(&job),sizeof(job),uintptr_t(this),sizeof(*this))

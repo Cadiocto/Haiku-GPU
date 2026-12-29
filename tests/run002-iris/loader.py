@@ -73,3 +73,33 @@ check(False, other, root)
 (other/egl).unlink()
 check(False, other, root)
 print('PASS native loader control, 2 substituted DSOs, 3 private ABI refusals, HOST_FIXTURE=1 GPU=NOT_RUN')
+
+# Exercise the exact __HAIKU__ client branch and guest output with the
+# host's real software GL. The shim supplies only the private device query.
+# Keep the fixture drm out of the software dispatch's search directory.
+cpu = root/'cpu'
+cpu.mkdir()
+shared(egl, '''
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+static uint32_t device(void) { return getenv("WRONG_DEVICE") ? 0x808646d4u : 0; }
+void *eglGetProcAddress(const char *name) {
+    if (!strcmp(name, "eglRenkuIrisCurrentDeviceV1")) return device;
+    void *(*next)(const char *) = dlsym(RTLD_NEXT, "eglGetProcAddress");
+    return next ? next(name) : NULL;
+}
+''', '-Wl,--no-as-needed', '-l:libEGL.so.1', '-ldl')
+(root/egl).rename(cpu/egl)
+for bad in (False, True):
+    env = {**os.environ, 'LD_LIBRARY_PATH': str(cpu), 'MESA_SHADER_CACHE_DISABLE': 'true'}
+    if bad:
+        env['WRONG_DEVICE'] = '1'
+    result = sp.run([client, '--software'], cwd=cpu, env=env, text=True, capture_output=True)
+    expected = ('UNSUPPORTED stage=softpipe-unavailable\n' if bad else
+                'PASS adapter=softpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 '
+                'resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN\n')
+    assert (result.returncode, result.stdout, result.stderr) == (77 if bad else 0, expected, ''), result
+print('PASS Haiku client software mode, foreign device refusal, HOST_FIXTURE=1 GPU=NOT_RUN')

@@ -42,9 +42,13 @@ def reports():
         hook = guest.block(TAG, profile)
         assert (b'--verify-loader' in hook) == profile and (b'--require-iris' in hook) != profile
         sp.run(['/bin/sh', '-n'], input=hook, check=True)
+        assert hook.count(b'--software') == int(profile) and b'--compute-iris' not in hook
         if profile:
+            assert hook.index(b'--verify-loader') < hook.index(b'--software')
             for field in (b'MESA_LINK=PASS', b'EGL=private', b'DRM=private',
-                          b'CONTEXT=none', b'GPU=NOT_RUN', b'iris-client rc=0'):
+                          b'CONTEXT=none', b'GPU=NOT_RUN', b'iris-client rc=0',
+                          b'adapter=softpipe', b'exact_pixels=35840', b'resizes=6',
+                          b'rcs_receipts=NOT_RUN', b'scanout=NOT_RUN'):
                 reject(guest.validate, report.replace(field, b'x'), TAG, profile)
 
 

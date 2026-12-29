@@ -29,7 +29,7 @@ inline bool shape(const rcs_file::Job& j)
 {
 	using namespace NativeGpu::RcsDrawData;
 	static_assert(sizeof(Batch)==323*4);
-	if (!j.generation || j.sequence!=1 || !j.context || !j.vm || j.start
+	if (!j.generation || j.sequence!=1 || !j.context || !j.vm || j.slot || j.start
 		|| j.bytes!=sizeof(Batch)+4 || j.count!=kRcsPages || !j.objects) return false;
 	for (unsigned i=0;i<kRcsPages;++i) {
 		const auto& b=j.objects[i];

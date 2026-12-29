@@ -94,6 +94,9 @@ struct Job {
 	uint64_t generation,sequence;
 	uint32_t context,vm,start,bytes,count;
 	const Binding* objects;
+	// Distinct logical state even when two slots refer to the same RCS0.
+	// Legacy DEFAULT and RENDER refer to a single logical state.
+	uint32_t slot=0;
 };
 enum class Event { Refused,Queued,Pending,Completed,Lost };
 struct Ticket { uint64_t generation,sequence,cookie; };
@@ -188,7 +191,7 @@ private:
 		void* address=nullptr;
 		bool closing=false;
 	};
-	struct Context { uint32_t id=0,vm=0; };
+	struct Context { uint32_t id=0,vm=0,slots=0; };
 	struct Sync { uint32_t id=0; bool signaled=false; };
 	NativeRcsFile(const RcsFileProvider* engine,team_id team,uint32_t serial,
 		const rcs_file::Hardware& hardware)
@@ -364,7 +367,10 @@ private:
 			|| !req.context || req.context>UINT32_MAX || fSubmitted==UINT64_MAX
 			|| !array(fObjects,req.buffers,req.count)) return B_BAD_VALUE;
 		auto* ctx=find(fContexts,uint32_t(req.context));
-		if (!ctx || !ctx->vm) return B_BAD_VALUE;
+		// With an explicit engine map the low bits are slot indices.
+		// Only the legacy path aliases DEFAULT and RENDER unconditionally.
+		if (!ctx || !ctx->vm || (ctx->slots && (req.flags&1u)>=ctx->slots))
+			return B_BAD_VALUE;
 		for (unsigned i=0;i<req.count;++i) {
 			const auto& o=fObjects[i];
 			const auto* b=find(fBo,o.handle);
@@ -391,7 +397,7 @@ private:
 		}
 		if (!ready()) return B_NOT_ALLOWED;
 		const Job job{fGeneration,fSubmitted+1,ctx->id,ctx->vm,req.start,req.bytes,
-			req.count,fBindings};
+			req.count,fBindings,ctx->slots ? uint32_t(req.flags&1u):0u};
 		Ticket ticket{};
 		const auto result=fEngine->submit(fEngine->cookie,job,ticket);
 		if (result==Event::Refused && !ticket.cookie) return B_NOT_SUPPORTED;
@@ -405,7 +411,7 @@ private:
 			if (fFences[i].flags==2) find(fSync,fFences[i].id)->signaled=false;
 		return B_OK;
 	}
-	bool contextParams(const rcs_file::Context& c,uint32_t& vm) {
+	bool contextParams(const rcs_file::Context& c,uint32_t& vm,uint32_t& slots) {
 		using namespace rcs_file;
 		uint64_t ptr=c.extensions;
 		if (!ptr) return !c.flags;
@@ -427,10 +433,13 @@ private:
 					return false;
 				vm=uint32_t(p.value);
 			} else {
-				// Exactly one class 0, instance 0, no engine extensions.
-				uint32_t map[3]{};
-				if (p.size!=sizeof(map) || !array(map,p.value,3) || map[0] || map[1] || map[2])
-					return false;
+				// One RCS0 entry, or two RCS0 aliases for render and compute.
+				// No engine extensions, COPY, media or separate compute engine.
+				uint32_t map[4]{};
+				if ((p.size!=12 && (p.size!=16 || fEngine->fixedSceneOnly))
+					|| !array(map,p.value,p.size/4)
+					|| map[0] || map[1] || map[2] || map[3]) return false;
+				slots=p.size/4-2;
 			}
 			ptr=ext.next;
 		}
@@ -660,14 +669,14 @@ private:
 		}
 		if (op==ContextExt || op==ContextCreate) {
 			rcs_file::Context c{};
-			uint32_t vm=0;
+			uint32_t vm=0,slots=0;
 			if (user_memcpy(&c,user,op==ContextExt ? sizeof(c):sizeof(Pair))!=B_OK
-				|| c.id || !contextParams(c,vm)) return B_BAD_VALUE;
+				|| c.id || !contextParams(c,vm,slots)) return B_BAD_VALUE;
 			auto* slot=find(fContexts,0);
 			if (!slot || fNext==UINT32_MAX) return B_BUSY;
 			c.id=++fNext;
 			auto rc=user_memcpy(user,&c,op==ContextExt ? sizeof(c):sizeof(Pair));
-			if (rc==B_OK) *slot={c.id,vm};
+			if (rc==B_OK) *slot={c.id,vm,slots};
 			return rc;
 		}
 		if (op==SetParam || op==GetParam) {

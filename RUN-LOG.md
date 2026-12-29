@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Контексты Iris, проверка 3D и вычислений
+
+Поверх f08e3a08fc15e6d8b540d0ba3983ab0bb388e84a. Linux, tests/run002-iris/check-file.sh с ASan/UBSan, check.sh с Khronos и исходниками Mesa, TL18-CROSS/trace/replay.py, test_private_mesa.py и test_guest_probes.py завершились с кодом 0. Повторно проверен подготовленный backend Mesa. Для явной карты из одного RCS0 индекс 1 теперь отклоняется. Для двух псевдонимов RCS0 раздельный номер хранится до снимка VM.
+
+[№127](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265585) для 4a9e8299 ещё выполняется и не включает эту дельту. Нативный Iris, RCS0 и показ на панели не подтверждены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Повтор вывода и измерение обновлений рабочего стола
 
 База 114fee4dda6f8dfad4727a73e5013ee63daf306c. После отказа B_BUSY обе ветви Compositor сохраняют область для следующего обновления. Проверены запись в передний буфер и анализ парных серий. Linux, tests/run002-pacing/check.sh с ASan/UBSan, tests/run002-tl18-desktop/check.sh, N150_CHECK_DESKTOP=1 tests/run002-tl17/live-inputs.py и metrics-test.py завершились с кодом 0.

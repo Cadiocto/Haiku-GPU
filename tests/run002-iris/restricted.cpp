@@ -167,6 +167,9 @@ int main()
 	assert(!q.setup(owner,backing,picture));
 	paused=true;
 	Job j{generation,1,1,1,0,1296,8,bindings};
+	j.slot=1;
+	assert(!rcs_detail::shape(j));
+	j.slot=0;
 	const auto* vm=backing.snapshot(epoch,j);
 	assert(vm && rcs_detail::admitted(*vm));
 	for (unsigned i=0;i<8;++i) {
@@ -270,5 +273,5 @@ int main()
 	live=false;
 	assert(backing.discard()==B_OK);
 	for (auto* p:areas) assert(!p);
-	puts("PASS restricted GEM snapshot 8192 word mutations, 16 layout faults, 9 return paths, 7 client checks, host Picture double only GPU=NOT_RUN");
+	puts("PASS restricted GEM snapshot 8192 word mutations, 17 layout faults, 9 return paths, 7 client checks, host Picture double only GPU=NOT_RUN");
 }

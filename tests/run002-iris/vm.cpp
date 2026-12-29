@@ -39,7 +39,7 @@ int main()
 	memset(inputs,0x35,sizeof(inputs));
 	memset(outputs,0x5c,sizeof(outputs));
 	// All these rejections precede the first DMA image write.
-	for (unsigned i=0;i<17;++i) {
+	for (unsigned i=0;i<18;++i) {
 		auto bad=job;
 		Binding b[3];
 		memcpy(b,objects,sizeof(b));
@@ -64,6 +64,7 @@ int main()
 			case 14: arena.pat=4; break;
 			case 15: arena.denied=&overlap; break;
 			case 16: b[2].handle=b[1].handle; break;
+			case 17: bad.slot=2; break;
 		}
 		assert(!vm.snapshot(bad,arena) && !vm.image() && !vm.root() && !vm.cancel());
 		assert(tables[0][0]==UINT64_C(0xa5a5a5a5a5a5a5a5)
@@ -121,5 +122,5 @@ int main()
 	pool.tables={extended[0],{pt,sizeof(extended)}};
 	assert(vm.snapshot(spread,pool) && vm.tables()==1030 && vm.intact());
 	assert(vm.cancel() && !vm.image() && !vm.intact());
-	puts("PASS Iris VM snapshots, 39-bit sparse walk, 1026 PTEs, 17 refusals, 15 table drifts, 256 BOs across 512 GiB, RAM only GPU=NOT_RUN");
+	puts("PASS Iris VM snapshots, 39-bit sparse walk, 1026 PTEs, 18 refusals, 15 table drifts, 256 BOs across 512 GiB, RAM only GPU=NOT_RUN");
 }

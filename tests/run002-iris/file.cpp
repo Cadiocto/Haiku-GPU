@@ -30,10 +30,12 @@ RcsIrisPool snapshots{{pageTables,{0x100000,sizeof(pageTables)}},
 NativeRcsIrisVm renderSpace;
 Event submit(void*,const Job& job,Ticket& out) {
 	assert(job.generation==7 && job.sequence==submitted+1 && job.count==2);
+	assert(job.slot==unsigned(job.sequence%4==0));
 	assert(job.context && job.vm && job.objects[1].writable && !job.objects[0].writable);
 	assert(job.objects[0].bytes==4096 && job.objects[1].bytes==8192);
 	assert(*static_cast<const uint32_t*>(job.objects[0].storage)==0x12345678);
 	assert(renderSpace.snapshot(job,snapshots) && renderSpace.intact());
+	assert(renderSpace.image()->slot==job.slot);
 	assert(renderSpace.input(job.objects[0].gpuVa,job.bytes)==privateInput);
 	assert(renderSpace.writable(job.objects[1].gpuVa,job.objects[1].bytes));
 	assert(renderSpace.image()->objects[1].storage!=job.objects[1].storage);
@@ -180,7 +182,7 @@ int main() {
 	set.value=0;
 	assert(run(GetParam,set)==B_OK && set.value==global.value);
 	Extension ex[3]{};
-	uint32_t map[3]{};
+	uint32_t map[4]{};
 	ex[0].next=uintptr_t(&ex[1]);
 	ex[0].param={0,12,10,uintptr_t(map)};
 	ex[1].next=uintptr_t(&ex[2]);
@@ -193,6 +195,14 @@ int main() {
 	map[2]=1;
 	assert(run(ContextExt,ctx)==B_BAD_VALUE);
 	map[2]=0;
+	Context single=ctx;
+	assert(run(ContextExt,single)==B_OK);
+	ex[0].param.size=16;
+	map[3]=1;
+	assert(run(ContextExt,ctx)==B_BAD_VALUE);
+	map[3]=1u<<16;
+	assert(run(ContextExt,ctx)==B_BAD_VALUE);
+	map[3]=0;
 	assert(run(ContextExt,ctx)==B_OK);
 	Param p{ctx.id,0,9,0};
 	assert(run(GetParam,p)==B_OK && p.value==vm.id && run(VmDestroy,vm)==B_BUSY);
@@ -255,6 +265,13 @@ int main() {
 	Pair signal{fence.id,2};
 	Object objects[]={{a.handle,0,0,0,0x10000,0x58,{}},{b.handle,0,0,0,0x20000,0x5c,{}}};
 	ExecBuffer exec{uintptr_t(objects),2,0,8,0,0,1,uintptr_t(&signal),0xc1801,ctx.id,0};
+	// Index 1 is out of range for a single explicit RCS0 slot, even
+	// though it means I915_EXEC_RENDER on a legacy context.
+	exec.context=single.id;
+	assert(run(Exec,exec)==B_BAD_VALUE && !submitted);
+	Pair dropSingle{single.id,0};
+	assert(run(ContextDestroy,dropSingle)==B_OK);
+	exec.context=ctx.id;
 	objects[1].va=gtt.value-4096;
 	assert(run(Exec,exec)==B_BAD_VALUE);
 	objects[1].va=objects[0].va;
@@ -276,6 +293,7 @@ int main() {
 	assert(frames.begin(receipt));
 	for (unsigned i=1;i<=32;++i) {
 		exec.context=(i&1) ? legacy.id:ctx.id;
+		exec.flags=(i%4==2) ? 0xc1800:0xc1801;
 		assert(run(Exec,exec)==B_OK);
 		assert(run(GemBusy,readBusy)==B_OK && readBusy.flags==0x10000);
 		assert(run(GemBusy,writeBusy)==B_OK && writeBusy.flags==0x10001);
@@ -393,5 +411,5 @@ int main() {
 	assert(run(Query,receipt)==B_NOT_ALLOWED);
 	assert(NativeRcsFile::release(file)==B_OK && NativeRcsFile::release(other)==B_OK);
 	for (auto* ptr:areas) assert(!ptr);
-	printf("PASS RCS file %zu bytes off stack, device, topology, 39-bit VM, legacy Iris and context chain, GEM, CPU map, EXECBUFFER2, syncobj, GEM_WAIT, BUSY, timestamp, reset, next-batch GEM while pending, deferred close, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN\n",sizeof(NativeRcsFile));
+	printf("PASS RCS file %zu bytes off stack, device, topology, 39-bit VM, legacy Iris, RCS0 selectors and context chain, GEM, CPU map, EXECBUFFER2, syncobj, GEM_WAIT, BUSY, timestamp, reset, next-batch GEM while pending, deferred close, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN\n",sizeof(NativeRcsFile));
 }

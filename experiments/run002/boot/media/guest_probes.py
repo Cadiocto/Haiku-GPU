@@ -43,7 +43,12 @@ def checks(native_mesa):
     if not native_mesa:
         return CHECKS
     linked = ('N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN',)
-    return CHECKS[:-1] + ((probes.IRIS, ('--verify-loader',), 0, linked),)
+    # Force the private CPU renderer inside the client. A foreign VGA
+    # guest must never attempt an Iris submission or infer RCS progress.
+    software = ('PASS adapter=softpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 '
+                'resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN',)
+    return CHECKS[:-1] + ((probes.IRIS, ('--verify-loader',), 0, linked),
+                          (probes.IRIS, ('--software',), 0, software))
 
 
 def build_tag(candidate):

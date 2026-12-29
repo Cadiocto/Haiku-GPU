@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Контексты Iris, проверка 3D и вычислений
+
+Сборка с профилем desktop session должна проверить частный загрузчик и выполнить --software в QEMU. Ручная проверка --compute-iris и сбор N150_IRIS_TRACE описаны в experiments/run002/rcs/LIFECYCLE.md. Открыты повторное использование VM и независимые изменения VCS.
+
+[№127](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265585) для 4a9e8299 ещё выполняется и не включает эту дельту. Нативный Iris, RCS0 и показ на панели не подтверждены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Повтор вывода и измерение обновлений рабочего стола
 
 Новый app_server учитывает частичные переносы и возврат на CPU. См. experiments/run002/app_server/PACING-RU.md. Для повтора запустить bash tests/run002-pacing/check.sh с аргументами по инструкции. Вне коммита остаются работы по Iris и VCS.

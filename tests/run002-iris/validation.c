@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
-// Compile the actual staged i915_batch_submit validation loop. No DRM access.
+// Compile the actual staged i915_batch_submit and execbuf construction with a mock ioctl.
 #include <assert.h>
+#include <errno.h>
+#include <i915_drm.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8,39 +10,80 @@
 #include <string.h>
 
 #define BITSET_TEST(a,b) (((a)>>(b))&1u)
-#define EXEC_OBJECT_WRITE 4
-#define EXEC_OBJECT_SUPPORTS_48B_ADDRESS 8
-#define EXEC_OBJECT_PINNED 16
-#define EXEC_OBJECT_ASYNC 64
-#define EXEC_OBJECT_CAPTURE 128
+#define ALIGN(a,b) (((a)+(b)-1)&~((b)-1))
+#define util_dynarray_begin(a) ((a)->data)
+#define iris_batch_num_fences(b) ((b)->exec_fences.count)
+#define simple_mtx_unlock(lock) (*(lock) = false)
+_Static_assert(sizeof(struct drm_i915_gem_exec_object2) == 56, "exec object ABI");
+_Static_assert(sizeof(struct drm_i915_gem_execbuffer2) == 64, "execbuf ABI");
 struct iris_bo {
-   unsigned gem_handle;
+   uint32_t gem_handle;
    uint64_t address;
    struct { bool capture; } real;
    bool external;
    struct iris_bo *backing;
+   uint64_t size;
 };
 #define iris_get_backing_bo(x) ((x)->backing ? (x)->backing : (x))
 #define iris_bo_is_external(x) ((x)->external)
-struct iris_screen { struct iris_bo *workaround_bo; };
-struct drm_i915_gem_exec_object2 { unsigned handle; uint64_t offset; unsigned flags; };
+struct iris_address { struct iris_bo *bo; uint64_t offset; };
+struct intel_device_info;
+struct iris_screen {
+   struct iris_bo *workaround_bo;
+   struct iris_address workaround_address;
+   int fd;
+   const struct intel_device_info *devinfo;
+};
+struct iris_batch_fence { uint32_t handle,flags; };
+_Static_assert(sizeof(struct iris_batch_fence) == sizeof(struct drm_i915_gem_exec_fence),
+               "syncobj ABI");
+struct pipe_resource { struct iris_bo *bo; };
+struct iris_fine_fence { struct {struct pipe_resource *res; uint32_t offset;} ref; uint32_t seqno; };
+#define iris_resource_bo(x) ((x)->bo)
+#define iris_batch_name_to_string(x) (assert(!locked), (x)==0 ? "render":"compute")
 struct request {
    unsigned bos_written;
-   int max_gem_handle, exec_count;
+   uint32_t max_gem_handle;
+   int exec_count;
    struct iris_bo *exec_bos[6];
+   struct iris_fine_fence *last_fence;
+   unsigned name, primary_batch_size;
+   struct { uint32_t ctx_id, exec_flags; } i915;
+   struct { struct iris_batch_fence *data; unsigned count; } exec_fences;
 };
+
+static int
+i915_gem_execbuf_ioctl(int fd, const struct intel_device_info *info,
+                       struct drm_i915_gem_execbuffer2 *execbuf)
+{
+   assert(fd==17 && !info && execbuf->buffers_ptr && execbuf->buffer_count==5);
+   assert(execbuf->batch_start_offset==0 && execbuf->batch_len==64);
+   assert(execbuf->num_cliprects==execbuf->rsvd1 && execbuf->cliprects_ptr);
+   assert(execbuf->flags==0xc1801 && !execbuf->rsvd2);
+   if (getenv("FIXTURE_FAIL_COMPUTE") && execbuf->rsvd1==2) {
+      errno=EIO;
+      return -1;
+   }
+   return 0;
+}
 
 int main(void)
 {
-   struct iris_bo cmd = {7, 0x1000, {true}, false, NULL};
-   struct iris_bo wa = {5, 0x2000, {true}, false, NULL};
-   struct iris_bo dst = {3, 0x3000, {false}, false, NULL};
-   struct iris_bo peer = {4, 0x4000, {true}, false, NULL};
-   struct iris_bo imported = {6, 0x5000, {true}, true, NULL};
+   struct iris_bo cmd = {7, 0x1000, {true}, false, NULL, 4096};
+   struct iris_bo wa = {5, 0x2000, {true}, false, NULL, 4096};
+   struct iris_bo dst = {3, 0x3000, {false}, false, NULL, 4096};
+   struct iris_bo peer = {4, 0x4000, {true}, false, NULL, 4096};
+   struct iris_bo imported = {6, 0x5000, {true}, true, NULL, 4096};
    struct iris_bo alias = {.backing=&peer};
-   struct iris_screen s = {&wa}, *screen = &s;
+   struct iris_screen s = {&wa,{&wa,128},17,NULL}, *screen = &s;
+   struct pipe_resource res = {&dst};
    for (unsigned test=0; test<6; ++test) {
-      struct request a = {1u<<3, 7, 6, {&cmd,&wa,&peer,&dst,&imported,&wa}}, *batch = &a;
+      struct iris_fine_fence sq={{&res,8},1};
+      struct iris_batch_fence list[]={{test+2,2},{2,1}};
+      struct request a = {
+         1u<<3, 7, 6, {&cmd,&wa,&peer,&dst,&imported,&wa}, &sq,test,61,
+         {1+test,I915_EXEC_RENDER}, {list,1+test}
+      }, *batch = &a;
       switch (test) {
       case 1: a.exec_bos[1]=&peer; a.exec_bos[2]=&wa; break;
       case 2: a.exec_bos[1]=&peer; a.exec_bos[5]=&dst; break;
@@ -67,6 +110,13 @@ int main(void)
          }
       }
       assert(seen==(test==2 ? 0xd8u:0xf8u));
+      if (test<2) {
+         bool locked=true, *bo_deps_lock=&locked;
+         const bool refused=test==1 && getenv("FIXTURE_FAIL_COMPUTE");
+#include "submit.inc"
+         assert(!locked && ret==(refused ? -EIO : 0));
+         assert(!refused || (ret < 0 && errno==EIO));
+      }
       free(validation_list);
    }
    printf("PASS staged Iris validation list, 6 cases, private WA write=%d, GPU=NOT_RUN\n",EXPECT_WA);

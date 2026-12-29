@@ -37,14 +37,37 @@ if [[ $# -eq 2 ]]; then
         python3 -B "$d/stage-iris.py" "$w/mesa"
         sed -n '/^   struct drm_i915_gem_exec_object2 \*validation_list =/,/^   free(index_for_handle);/p' \
             "$w/mesa/$kmd" >"$w/validation.inc"
+        sed -n '/^   struct drm_i915_gem_execbuffer2 execbuf =/,/N150 trace end/p' \
+            "$w/mesa/$kmd" >"$w/submit.inc"
+        uapi="$2/include/drm-uapi"
+        if [[ -d "$uapi" ]]; then
+            test "$(git hash-object "$uapi/i915_drm.h")" = 8d72d6f941c1455918464c827887fb38d294d564
+            test "$(git hash-object "$uapi/drm.h")" = dd4addf2bf4422992f4f54fbe6ffdca4875c99a2
+            test "$(git hash-object "$uapi/drm_mode.h")" = 7040e7ea80c79d61c4ce02534b0150eb4e4c8a8b
+        else
+            # The NEXT kit has just the libdrm copy of the i915 UAPI.
+            uapi=$1
+            test "$(git hash-object "$uapi/i915_drm.h")" = 1de0433f9a2d226d9ddaaea54ef8649928f3cb55
+        fi
         for mode in 0 1; do
             target=(-U__HAIKU__)
-            if (( mode )); then target=(-D__HAIKU__ -U__linux__); fi
-            "${CC:-cc}" -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
-                -fno-sanitize-recover=all -I"$w" "${target[@]}" -DEXPECT_WA=$mode \
+            if (( mode )); then target=(-D__HAIKU__ -U__linux__ -DB_USE_POSITIVE_POSIX_ERRORS); fi
+            "${CC:-cc}" -std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Wformat=2 -Werror \
+                -fsanitize=undefined -fno-sanitize-recover=all -I"$w" -isystem "$uapi" \
+                "${target[@]}" -DEXPECT_WA=$mode \
                 "$t/validation.c" -o "$w/validation"
-            "$w/validation"
+            N150_IRIS_TRACE=0 "$w/validation" 2>"$w/trace"
+            test ! -s "$w/trace" || { cat "$w/trace" >&2; exit 1; }
         done
+        N150_IRIS_TRACE=1 "$w/validation" 2>"$w/trace"
+        python3 -B "$t/check-trace.py" --fixture "$w/trace"
+        FIXTURE_FAIL_COMPUTE=1 N150_IRIS_TRACE=1 "$w/validation" 2>"$w/reject"
+        grep -E '^N150_REQ compute 2 0 64 0xc1801 5 2 -[1-9][0-9]*$' "$w/reject"
+        if python3 -B "$t/check-trace.py" "$w/reject" 2>"$w/reason"; then exit 1; fi
+        grep -q 'compute ctx=2 rejected rc=-' "$w/reason"
+        # A failed log write must not overwrite the submission errno.
+        FIXTURE_FAIL_COMPUTE=1 N150_IRIS_TRACE=1 "$w/validation" 2>/dev/full
+        echo 'PASS mock i915 EIO rejected, original errno retained on full trace sink'
         test "$(git hash-object "$w/mesa/$pci")" = 34f2b1b2b647016d80452a240a08e7061f3d4dba
         test "$(git hash-object "$w/mesa/$manager")" = 589e26fac0df6f2ad89b7abc0df2d438b306b22b
     else
@@ -101,9 +124,20 @@ LD_LIBRARY_PATH="$w" "$w/client" --require-iris >"$w/failure" || code=$?
 test "$code" = 77
 grep -Fx 'UNSUPPORTED stage=egl-load' "$w/failure"
 export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_SHADER_CACHE_DISABLE=true
-"$w/client" --software
-code=0
-"$w/client" --require-iris >"$w/failure" || code=$?
-grep -Fx 'UNSUPPORTED stage=software-renderer' "$w/failure"
-test "$code" = 77
-echo 'PASS llvmpipe refused as Iris, rc=77'
+for driver in llvmpipe softpipe; do
+    GALLIUM_DRIVER=$driver "$w/client" --software | tee "$w/frames"
+    grep -Fxq "PASS adapter=$driver cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN" "$w/frames"
+done
+"$w/client" --compute-software | tee "$w/compute"
+diff -u - "$w/compute" <<'EXPECTED'
+SSBO_XOR word=1535 value=0x9e377c46 unchanged=3071 guards=2048
+SSBO_XOR word=1535 value=0x9e367c46 unchanged=3071 guards=2048
+PASS adapter=llvmpipe cycles=2 compute=2 checked_words=6144 rcs_receipts=NOT_RUN scanout=NOT_RUN
+EXPECTED
+for mode in --require-iris --compute-iris; do
+    code=0
+    "$w/client" "$mode" >"$w/failure" || code=$?
+    grep -Fx 'UNSUPPORTED stage=software-renderer' "$w/failure"
+    test "$code" = 77
+done
+echo 'PASS llvmpipe refused as Iris for draw and compute, rc=77'

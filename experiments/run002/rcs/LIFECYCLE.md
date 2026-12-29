@@ -334,3 +334,57 @@ A failed close, a lost publication or a failed release forbids reuse.
 The Live owner still lacks a separate RCS aperture grant and a qualified
 RCS register binding. The integration test operates on RAM and never
 claims physical completion. A fixed draw is not an Iris KMD backend.
+
+## TL18 · Mesa 25.3.6 private submission and readback
+
+The pinned [Iris screen](https://github.com/airos-works/mesa/blob/236dab66a36e8976c4774f49ebf828bec17f6df1/src/gallium/drivers/iris/iris_screen.c)
+allocates a dedicated 4 KiB scratch BO and computes its offset after the
+identifier. [Batch reset](https://github.com/airos-works/mesa/blob/236dab66a36e8976c4774f49ebf828bec17f6df1/src/gallium/drivers/iris/iris_batch.c)
+adds the BO as read-only and excludes it from regular dependencies. Private
+Haiku staging marks only this same backing object writable in the final GEM
+list. It preserves the dependency bitmap, ASYNC, capture and existing data
+writes. Never grant a scratch exception by list index, address or size.
+
+The [i915 context code](https://github.com/airos-works/mesa/blob/236dab66a36e8976c4774f49ebf828bec17f6df1/src/gallium/drivers/iris/i915/iris_batch.c)
+requests render, render and copy on Gen12. With RCS0 alone this can fall
+back to distinct legacy contexts, each selecting RENDER. In the legacy
+path DEFAULT and RENDER both select slot zero. An explicit one-entry map
+permits only index zero. A two-entry RCS0 map preserves two logical slots
+for the provider to track separately within the open, VM and context.
+The restricted boot owner rejects the second slot and retains its exact
+scene and isolation checks. There is still no general registered RCS
+provider qualified to execute arbitrary Iris work.
+
+The private QEMU profile runs the loader check and then a CPU-only
+`iris-client --software` with softpipe. It checks 32 frames across two
+opens, two shared contexts per open, six texture resizes and 35,840
+pixels. The explicit device path `--require-iris` additionally requires
+a verified 46D4, the current winsys file and fresh drained RCS receipts.
+The client renders offscreen. These checks do not establish presentation.
+
+`--compute-software` tests the desktop GLSL 430 counterpart of the CROSS
+control on host llvmpipe. The target build disables GLES. Each of two
+independent opens submits a one-thread XOR at word 1535, binds only
+the middle 4 KiB and compares every word of all three pages. The second
+open uses a different seed. Haiku softpipe may lack GL 4.3. Keep the
+required QEMU software draw at GL 3.3.
+
+Once a general provider is available and the owner has agreed to a Live
+trial, capture the isolated compute probe in a private directory on the
+target, then validate the trace on the host.
+
+```sh
+N150_IRIS_TRACE=1 /boot/system/data/n150-va/iris-client --compute-iris >compute.log 2>compute.trace
+python3 -B tests/run002-iris/check-trace.py compute.trace
+```
+
+Record the exit codes separately. A client exit of 77 is unsupported.
+The trace includes only request metadata, file-local GEM and syncobj
+handles, GPU virtual addresses, access masks, the scratch destination and
+the last fine fence. The checker compares the raw BO list to the final
+deduplicated flags, verifies 39-bit ranges, the 128 MiB budget per request,
+post-sync storage and render followed by compute. It assumes no fixed
+number of objects or common context between the two batches. It checks
+metadata only. Command decoding, indirect shader resources, actual
+device execution, cache visibility and the client's readback and receipts
+need separate verification. The host trace fixture never submits a job.

@@ -71,6 +71,56 @@ def buffer_manager(source):
 
 
 def i915(source):
+    # Keep an opt-in trace of the final ioctl, including failed submissions.
+    # No command bytes, CPU addresses or application data are logged.
+    source = once(source, '#include <xf86drm.h>', '''#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <xf86drm.h>''')
+    unlock = '   simple_mtx_unlock(bo_deps_lock);'
+    source = once(source, unlock, unlock + r'''
+#ifdef __HAIKU__
+   /* Keep blocking stdio outside the BO lock. Batch references are still
+    * live until the unreference loop below. Group one record per stream. */
+   const char *trace = getenv("N150_IRIS_TRACE");
+   if (trace && !strcmp(trace, "1")) {
+      const int saved_errno = errno;
+      const struct iris_batch_fence *fences =
+         (const struct iris_batch_fence *)(uintptr_t)execbuf.cliprects_ptr;
+      const struct iris_fine_fence *fine = batch->last_fence;
+      struct iris_bo *fbo = fine && fine->ref.res ? iris_resource_bo(fine->ref.res) : NULL;
+      const struct iris_address *wa = &screen->workaround_address;
+      flockfile(stderr);
+      fprintf(stderr, "N150_REQ %s %llu %u %u %#llx %u %u %d\n",
+              iris_batch_name_to_string(batch->name), (unsigned long long)execbuf.rsvd1,
+              execbuf.batch_start_offset, execbuf.batch_len, (unsigned long long)execbuf.flags,
+              execbuf.buffer_count, execbuf.num_cliprects, ret);
+      for (int i = 0; i < batch->exec_count; i++) {
+         struct iris_bo *bo = iris_get_backing_bo(batch->exec_bos[i]);
+         fprintf(stderr, "N150_INPUT %u %llu %#llx %d\n", bo->gem_handle,
+                 (unsigned long long)bo->size, (unsigned long long)bo->address,
+                 !!BITSET_TEST(batch->bos_written, i));
+      }
+      for (unsigned i = 0; i < validation_count; i++) {
+         const struct drm_i915_gem_exec_object2 *o = &validation_list[i];
+         fprintf(stderr, "N150_BO %u %#llx %#llx\n", o->handle,
+                 (unsigned long long)o->offset, (unsigned long long)o->flags);
+      }
+      for (unsigned i = 0; i < execbuf.num_cliprects; i++)
+         fprintf(stderr, "N150_SYNC %u %u\n", fences[i].handle, fences[i].flags);
+      fprintf(stderr, "N150_SCRATCH %u %#llx\n", wa->bo ? wa->bo->gem_handle : 0,
+              wa->bo ? (unsigned long long)(wa->bo->address + wa->offset) : 0ULL);
+      fprintf(stderr, "N150_FINE %u %#llx %u\n",
+              fbo ? iris_get_backing_bo(fbo)->gem_handle : 0,
+              fbo ? (unsigned long long)(fbo->address + fine->ref.offset) : 0ULL,
+              fine ? fine->seqno : 0);
+      fprintf(stderr, "N150_END\n");
+      funlockfile(stderr);
+      errno = saved_errno;
+   }
+#endif
+   /* N150 trace end */''')
     # Iris omits the scratch page from its normal write-dependency bitmap.
     # A PIPE_CONTROL post-sync write still needs a writable VM binding.
     written = '      bool written = BITSET_TEST(batch->bos_written, i);'

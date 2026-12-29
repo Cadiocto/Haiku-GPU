@@ -36,6 +36,9 @@ static_assert(sizeof(Version)==sizeof(drm_version) && offsetof(Version,name)==of
 static_assert(I915_PARAM_CS_TIMESTAMP_FREQUENCY==51 && I915_PARAM_HAS_CONTEXT_ISOLATION==50
 	&& I915_PARAM_MMAP_GTT_VERSION==40 && I915_CONTEXT_PARAM_PRIORITY==6
 	&& I915_CONTEXT_PARAM_RECOVERABLE==8 && I915_CONTEXT_PARAM_GTT_SIZE==3);
+static_assert(I915_CONTEXT_PARAM_ENGINES==10 && I915_EXEC_DEFAULT==0 && I915_EXEC_RENDER==1
+	&& I915_ENGINE_CLASS_RENDER==0 && sizeof(i915_engine_class_instance)==4
+	&& offsetof(i915_context_param_engines,engines)==8);
 static_assert(I915_CONTEXT_PARAM_VM==9 && I915_PARAM_HAS_EXEC_SOFTPIN==37);
 static_assert(GemBusy==DRM_IOCTL_I915_GEM_BUSY && GemWait==DRM_IOCTL_I915_GEM_WAIT
 	&& Stats==DRM_IOCTL_I915_GET_RESET_STATS && RenderTime==DRM_IOCTL_I915_REG_READ);
