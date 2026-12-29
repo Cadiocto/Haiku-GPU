@@ -91,8 +91,8 @@ if [[ ${TL17_JOINED:-0} == 1 ]]; then
   require_symbol n150_offscreen_review gN150RenderService
   if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
     for target in n150_offscreen_review intel_extreme_n150_candidate n150_render; do
-      require_string "$target" 'generic/n150_offscreen_review/render_service/v6'
-      if grep -Eq 'render_service/v[0-57-9]|tl17_service build=' "$OUT/$target.strings"; then
+      require_string "$target" 'generic/n150_offscreen_review/render_service/v7'
+      if grep -Eq 'render_service/v[0-68-9]|tl17_service build=' "$OUT/$target.strings"; then
         echo "mixed diagnostic and desktop services in $target" >&2
         exit 1
       fi

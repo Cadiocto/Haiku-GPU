@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Отдельная сессия для процесса VA
+
+База bfb2ee920269dc81a2135075df410fbbac67fdfe. На Linux ASan/UBSan прошли tests/run002-tl18/check.sh в профилях N150_TEST_IRIS=1 и empty, tests/run002-vcs-owner/check.sh, tests/run002-tl18-desktop/check-run.sh, 16 проверок native_stack и стадирование. Совпадение VCS и эпохи дисплея проверено на модели. При несовпадении, отзыве или другом номере открытой сессии профили не выдаются.
+
+[№129](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099368) — [cf9be819](https://github.com/Cadiocto/Haiku-GPU/commit/cf9be8194485f1729eadd1e0e8f2604b631726d4), дерево 60a8ce94b2f3ffd6c86155a62397de8c996307d5. Профиль desktop session, шаги 6 и 7 успешны, ошибка целевой Mesa, другие проверки выполняются. [Окно №17](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099353) прошло. Исходная RC2, поворот и результаты BCS0 №115 сохранены. [Linux Iris №4](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52493950124) на fcfc0604 проверяет связку с Gallium.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Взвешенные опоры H.264 High
 
 Родитель fcfc060447aed858a99654559bc2f4855dc52163. Команды и результаты в experiments/run002/evidence/TL18-AVC-WEIGHTS. Сверены README и два журнала. Linux, ASan/UBSan, восемь потоков, 16 IDR и 160 P, включая 80 с весами. 860 сравнений таблиц WEIGHTOFFSET по 98 слов с Intel 24.4.4. Отклонено 3360 изменений и устаревших опор. Заголовки FFmpeg 6.1.5 прошли компиляцию.

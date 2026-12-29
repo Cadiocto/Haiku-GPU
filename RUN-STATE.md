@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Отдельная сессия для процесса VA
+
+Сборка №129 на предыдущем v6 прошла шаг 7 и не прошла шаг 8. Ждём итоговый журнал. После исправления собирать согласованные render_service/v7 и vcs_avc_idr/v3. Отдельно в работе клиентское повторное использование областей и смешанная нагрузка.
+
+[№129](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099368) — [cf9be819](https://github.com/Cadiocto/Haiku-GPU/commit/cf9be8194485f1729eadd1e0e8f2604b631726d4), дерево 60a8ce94b2f3ffd6c86155a62397de8c996307d5. Профиль desktop session, шаги 6 и 7 успешны, ошибка целевой Mesa, другие проверки выполняются. [Окно №17](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099353) прошло. Исходная RC2, поворот и результаты BCS0 №115 сохранены. [Linux Iris №4](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52493950124) на fcfc0604 проверяет связку с Gallium.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Взвешенные опоры H.264 High
 
 Следующий кандидат должен собрать согласованную пару vcs_avc_idr/v3 и проверить её в Live. Отдельно в работе режим смешанной нагрузки и разрешение доступа процессу VA. Контроль готовности через tests/run002-vcs-owner/check.sh и media/test-avc-idr.sh.

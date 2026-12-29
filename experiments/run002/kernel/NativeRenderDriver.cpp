@@ -36,7 +36,7 @@ struct Session {
 	mutex lock;
 	bool closed;
 #ifdef N150_DESKTOP_SESSION
-	bool frameFailed,irisOnly;
+	bool frameFailed,delegated;
 #ifdef N150_DESKTOP_RCS
 	n150_copy::NativeRcsFile* rcs;
 #endif
@@ -248,7 +248,7 @@ status_t openRender(const char*,uint32 flags,void** out)
 		return B_BUSY;
 	}
 #ifdef N150_DESKTOP_SESSION
-	const status_t bound=service->client ? service->client(true,&session->ownerSerial,&session->irisOnly):B_NOT_ALLOWED;
+	const status_t bound=service->client ? service->client(true,&session->ownerSerial,&session->delegated):B_NOT_ALLOWED;
 	if (bound!=B_OK) {
 		if (service->reference) service->reference(false);
 		put_module(RENKU_N150_RENDER_SERVICE);
@@ -284,6 +284,16 @@ status_t mediaQuery(Session& session,void* user,size_t size)
 	mutex_lock(&session.lock);
 	uint32_t state=0;
 	int32_t nativeStatus=0;
+#ifdef N150_DESKTOP_SESSION
+	if (session.delegated) {
+		// Discovery cannot promote BCS readiness into a codec capability.
+		result=session.closed ? B_FILE_ERROR :
+			session.service->clientAccess && session.service->clientAccess(session.ownerSerial,true)
+				? user_memcpy(user,&reply,sizeof(reply)):B_NOT_ALLOWED;
+		mutex_unlock(&session.lock);
+		return result;
+	}
+#endif
 	result=session.closed ? B_FILE_ERROR : session.service->query(&state,&nativeStatus);
 	if(result==B_OK) {
 		if(state==N150_RENDER_BACKEND_NOT_STARTED
@@ -342,7 +352,7 @@ status_t renderControl(void* cookie,uint32 operation,void* user,size_t size)
 		if (session.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
 		mutex_lock(&session.lock);
 		const auto rc=session.closed ? B_FILE_ERROR :
-			(!session.service->irisAccess || !session.service->irisAccess(session.ownerSerial))
+			(!session.service->clientAccess || !session.service->clientAccess(session.ownerSerial,false))
 				? B_NOT_ALLOWED :
 			n150_copy::NativeRcsFile::control(session.rcs,session.service->rcs,
 				session.team,session.ownerSerial,operation,user,size);
@@ -350,17 +360,32 @@ status_t renderControl(void* cookie,uint32 operation,void* user,size_t size)
 		return rc;
 	}
 #endif
-	// A delegated EGL open is never a display, BCS or VLD handle.
-	if (session.irisOnly) return B_NOT_ALLOWED;
+	// An external file cannot operate the desktop or submit BCS work.
+	if (session.delegated && operation!=RENKU_N150_MEDIA_QUERY
+		&& operation!=RENKU_N150_MEDIA_VLD) return B_NOT_ALLOWED;
+	if (session.delegated && operation==RENKU_N150_MEDIA_QUERY) {
+		if (session.team!=team_get_current_team_id() || !session.service->clientAccess
+			|| !session.service->clientAccess(session.ownerSerial,true)) return B_NOT_ALLOWED;
+	}
 	if (operation==N150_FRAME_CONTROL) return frameControl(session,user,size);
 #endif
 	if(operation==RENKU_N150_MEDIA_QUERY) return mediaQuery(session,user,size);
 	if(operation==RENKU_N150_MEDIA_VLD) {
 		if(session.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
 		mutex_lock(&session.lock);
+		uint64_t epoch=0;
+#ifdef N150_DESKTOP_SESSION
+		if (!session.closed && session.delegated) {
+			if (!session.service->clientAccess
+				|| !(epoch=session.service->clientAccess(session.ownerSerial,true))) {
+				mutex_unlock(&session.lock);
+				return B_NOT_ALLOWED;
+			}
+		}
+#endif
 		const auto rc=session.closed ? B_FILE_ERROR :
 			n150_media::MediaSession::control(session.media,session.service,
-				session.ownerSerial,user,size);
+				session.ownerSerial,user,size,epoch);
 		mutex_unlock(&session.lock);
 		return rc;
 	}
@@ -419,7 +444,7 @@ status_t freeRender(void* cookie)
 	mutex_unlock(&session->lock);
 	if(!released) return B_BUSY;
 #ifdef N150_DESKTOP_SESSION
-	if (session->service->client(false,&session->ownerSerial,&session->irisOnly)!=B_OK) return B_BUSY;
+	if (session->service->client(false,&session->ownerSerial,&session->delegated)!=B_OK) return B_BUSY;
 #endif
 	const auto result=session->service->reference ? session->service->reference(false):B_OK;
 	const auto unloaded=put_module(RENKU_N150_RENDER_SERVICE);

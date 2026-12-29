@@ -11,7 +11,7 @@
 #include <initializer_list>
 #ifdef N150_TEST_IRIS_OWNER
 // Exercise allocation and isolated device discovery in a single test team.
-bool allowTestIris=false;
+bool allowTestIris=false,allowTestVideo=false;
 // This test never executes commands, and never reports an Iris context.
 void installIrisPoolFixture()
 {
@@ -35,6 +35,9 @@ void installIrisPoolFixture()
 		return allowTestIris && team==54 && epoch && epoch==sEpoch && serial;
 	};
 	gN150RenderService.rcs=&table;
+	gN150RenderService.allowVideoClient=[](int32_t team,uint64_t epoch,uint32_t serial) {
+		return allowTestVideo && (team==54 || team==55) && epoch && epoch==sEpoch && serial;
+	};
 }
 #endif
 void testDesktopPeers()

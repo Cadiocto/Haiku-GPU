@@ -63,15 +63,15 @@ def verify_elf(path, member):
 
 def verify_service(read):
     # The offscreen module itself still advertises /v5. Only its render
-    # service and the two consumers must agree on /render_service/v6.
+    # service and the two consumers must agree on /render_service/v7.
     prefix = b'generic/n150_offscreen_review/render_service/v'
     for member in SERVICE_MEMBERS:
         data = read(member)
         require(data[:7] == b'\x7fELF\x02\x01\x01' and data[18:20] == b'>\0',
                 'expected x86_64 service ELF ' + member)
-        require(0 < data.count(prefix) == data.count(prefix+b'6\0'),
-                'missing or mixed render service v6 in ' + member)
-    print('DESKTOP_RENDER_SERVICE=V6 MEMBERS=3')
+        require(0 < data.count(prefix) == data.count(prefix+b'7\0'),
+                'missing or mixed render service v7 in ' + member)
+    print('DESKTOP_RENDER_SERVICE=V7 MEMBERS=3')
 
 
 def verify_package(package, binaries):

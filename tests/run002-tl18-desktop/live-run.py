@@ -127,18 +127,18 @@ void client() {
     reject(lambda: verify(binaries, 0o644), 'permissions or bytes')
     reject(lambda: verify({**binaries, 'boot/job':b'/boot/system/bin/n150_desktop_run'}),
            'startup reference')
-    # A name such as v60 is not v6, even if an old substring check matched.
+    # A name such as v70 is not v7, even if an old substring check matched.
     prefix = b'generic/n150_offscreen_review/render_service/v'
     def service(versions):
         return binaries[server]+b'generic/n150_offscreen_review/v5\0'+b''.join(prefix+v for v in versions)
-    members = {member: service([b'6\0']) for member in audit['SERVICE_MEMBERS']}
+    members = {member: service([b'7\0']) for member in audit['SERVICE_MEMBERS']}
     def verify_service(files):
         pkg = package({**binaries, **files})
         audit['verify_package'](pkg, binaries)
         audit['verify_service'](pkg.file)
     verify_service(members)
     for member in members:
-        for versions in ([], [b'5\0'], [b'60\0'], [b'6'], [b'6\0', b'5\0']):
+        for versions in ([], [b'6\0'], [b'70\0'], [b'7'], [b'7\0', b'6\0']):
             broken = {**members, member: service(versions)}
             reject(lambda: verify_service(broken), 'missing or mixed')
 print('PASS synthetic ELF and HPKG reader fixtures, 17 client/package and 15 service rejections, no target execution')

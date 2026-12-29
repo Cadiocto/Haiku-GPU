@@ -178,7 +178,7 @@ if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
         --hpkg "$hpkg" | tee "$evidence/DESKTOP-RUN-ELF.txt"
     (cd "$out" && sha256sum "$desktop_run" "$app_server") >"$evidence/DESKTOP-RUN.sha256"
     cmp "$native/DESKTOP-RUN.sha256" "$evidence/DESKTOP-RUN.sha256"
-    echo "LIVE_RENDER_DRIVER=V6_MATCH"
+    echo "LIVE_RENDER_DRIVER=V7_MATCH"
     printf 'APP_SERVER=TL18_FRAME_CLIENT GPU=NOT_RUN\n'
 elif [[ ${TL17_DESKTOP:-0} == 1 ]]; then
     if grep -aFq '/boot/system/bin/n150_desktop_run' "$out/$app_server"; then

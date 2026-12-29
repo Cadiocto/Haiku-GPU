@@ -14,7 +14,7 @@ public:
 	// Serialized by the render session lock. Only LIMITS acquires a
 	// reference. A missing video module never changes render ownership.
 	static status_t control(MediaSession*& session,n150_render_service_info* service,
-		uint32_t serial,void* user,size_t size)
+		uint32_t serial,void* user,size_t size,uint64_t videoEpoch=0)
 	{
 		renku_vld_control q{};
 		if (size!=sizeof(q) || !validSpan(uintptr_t(user),size)) return B_BAD_VALUE;
@@ -33,16 +33,32 @@ public:
 			if (!session) {
 				rc=acquire(session,service,serial);
 				if (rc!=B_OK) return rc;
+				session->delegated=videoEpoch!=0;
 			}
 		}
 		if (!session) return B_NOT_SUPPORTED;
 		auto& s=*session;
 		if (s.lost) return B_FILE_ERROR;
+		if (s.delegated!=(videoEpoch!=0) || s.binding.owner!=(uint64_t(serial)<<32))
+			return B_NOT_ALLOWED;
 		uint32_t state=0;
 		int32_t status=B_NOT_ALLOWED;
-		rc=service->query(&state,&status);
-		if (rc!=B_OK || state!=N150_RENDER_BACKEND_READY || status!=B_OK
-			|| s.engine->generation(service)!=s.generation) {
+		bool authorized=false;
+#ifdef N150_DESKTOP_SESSION
+		if (videoEpoch) {
+			// A worker is not the display team. Match its actual delegation
+			// with this exact VCS generation again after acquiring the module.
+			authorized=videoEpoch==s.generation && service->clientAccess
+				&& service->clientAccess(serial,true)==videoEpoch;
+		} else
+#else
+		if (videoEpoch) return B_NOT_ALLOWED;
+#endif
+		{
+			rc=service->query(&state,&status);
+			authorized=rc==B_OK && state==N150_RENDER_BACKEND_READY && status==B_OK;
+		}
+		if (!authorized || s.engine->generation(service)!=s.generation) {
 			s.lost=true;
 			return rc!=B_OK ? rc : B_NOT_ALLOWED;
 		}
@@ -75,7 +91,7 @@ private:
 	AvcIdrQueue::Binding binding{};
 	struct Target { uint64_t sequence; bool visible; } targets[RENKU_VLD_MAX_TARGETS]{};
 	uint32_t nextContext=0;
-	bool lost=false;
+	bool lost=false,delegated=false;
 	MediaSession(VideoEngine* e,uint64_t g,uint32_t serial) : engine(e),generation(g)
 	{
 		binding.owner=uint64_t(serial)<<32;

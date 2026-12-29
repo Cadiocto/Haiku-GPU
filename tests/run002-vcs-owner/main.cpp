@@ -131,7 +131,32 @@ void integration(NativeVcsBacking& b)
 	// rejected before borrowing, so the real probe can still run.
 	const AvcIdrQueue::Binding pool{7ull<<32,(7ull<<32)|1,0,144,48,2,{1,2}};
 	assert(gN150VideoEngine.bind(epoch,pool)==B_NOT_SUPPORTED && b.releasable());
+	// A delegated client must pass both the display lease and the actual
+	// VCS generation. In particular it cannot use app_server's query path.
 	MediaSession* session=nullptr;
+	auto limits=[](MediaSession*& file,uint32_t serial,uint64_t lease) {
+		renku_vld_control q{};
+		q.in.abi=RENKU_VLD_ABI;
+		q.in.size=sizeof(q);
+		q.in.op=RENKU_VLD_LIMITS;
+		auto rc=MediaSession::control(file,&gN150RenderService,serial,&q,sizeof(q),lease);
+		if (rc==B_OK) assert(q.out.profiles==RENKU_AVC_HIGH_IDR && q.out.owner==(9ull<<32));
+		else assert(!q.out.profiles && !q.out.owner);
+		return rc;
+	};
+	auto allow=[](uint32_t serial,bool video)->uint64_t { return video && serial==9 ? epoch:0; };
+	gN150RenderService.clientAccess=allow;
+	assert(limits(session,9,epoch+1)==B_NOT_ALLOWED && session);
+	assert(MediaSession::release(session)==B_OK && !session && references==1);
+	assert(limits(session,9,epoch)==B_OK && references==2);
+	assert(limits(session,9,0)==B_NOT_ALLOWED && limits(session,8,epoch)==B_NOT_ALLOWED);
+	gN150RenderService.clientAccess=nullptr;
+	assert(limits(session,9,epoch)==B_NOT_ALLOWED);
+	gN150RenderService.clientAccess=allow;
+	assert(limits(session,9,epoch)==B_FILE_ERROR);
+	assert(MediaSession::release(session)==B_OK && !session && references==1);
+	gN150RenderService.clientAccess=nullptr;
+	puts("PASS delegated VA requires current VCS epoch, role and serial, no stale restart");
 	AvcIdrProbe probe;
 	const auto result=probe.run([&](renku_vld_control& q) {
 		const auto rc=MediaSession::control(session,&gN150RenderService,7,&q,sizeof(q));

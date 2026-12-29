@@ -544,7 +544,7 @@ def kernel_targets(root):
         return NAMES
     if not driver.is_file() or driver.is_symlink():
         raise ValueError("joined render driver required")
-    version = b"6\0" if prefix + b"6\0" in review else b"3\0"
+    version = b"7\0" if prefix + b"7\0" in review else b"3\0"
     for data in (review, driver.read_bytes()):
         records = data.split(prefix)[1:]
         if not records or any(not item.startswith(version) for item in records):
@@ -607,7 +607,7 @@ def main(root):
              (0, "NativeCopyController::inspect"), (0, "NativeGpuMmio::chooseWindow"),
              (0, "NativeGpuMmio::discover")]
     prefix = [(4, "device_open"), (0, "::launch")]
-    desktop = b"generic/n150_offscreen_review/render_service/v6\0" in (Path(root)/NAMES[0]).read_bytes()
+    desktop = b"generic/n150_offscreen_review/render_service/v7\0" in (Path(root)/NAMES[0]).read_bytes()
     if desktop:
         # Descriptor callbacks cross ELF boundaries. Charge a conservative
         # complete internal chain at each end of the edge. Include the

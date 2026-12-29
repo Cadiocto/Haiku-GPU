@@ -105,7 +105,8 @@ struct DesktopClient {
 	uint32_t id,last;
 	team_id team;
 	uint64_t completed=0;
-	bool frames=false,irisOnly=false;
+	bool frames=false,delegated=false;
+	uint8_t permits=0,role=0;
 };
 enum class Phase { Cold, Starting, Published, Online, Closing, Closed, Lost };
 Phase sPhase=Phase::Cold;
@@ -139,58 +140,72 @@ DesktopClient* lookup(uint32_t id)
 	for (auto& c:sClients) if (id && c.id==id) return &c;
 	return nullptr;
 }
-#ifdef N150_DESKTOP_IRIS
-bool allowedIrisTeam(team_id team,uint32_t serial)
+constexpr uint8_t kIrisRole=1,kVideoRole=2;
+bool allowedRole(team_id team,uint32_t serial,uint8_t role)
 {
-	const auto* p=gN150RenderService.rcs;
-	return hasIrisPoolOwner(p) && p->allowClient && team>0 && team!=sTeam
-		&& sTeam>0 && sPhase==Phase::Online && live()
-		&& p->allowClient(p->cookie,team,sEpoch,serial);
-}
+	if (team<=0 || team==sTeam || sTeam<=0 || sPhase!=Phase::Online || !live()) return false;
+#ifdef N150_DESKTOP_IRIS
+	if (role==kIrisRole) {
+		const auto* p=gN150RenderService.rcs;
+		return hasIrisPoolOwner(p) && p->allowClient
+			&& p->allowClient(p->cookie,team,sEpoch,serial);
+	}
 #endif
-bool irisAccess(uint32_t serial)
+#ifdef N150_DESKTOP_VCS
+	if (role==kVideoRole && gN150RenderService.allowVideoClient)
+		return gN150RenderService.allowVideoClient(team,sEpoch,serial);
+#endif
+	(void)serial;
+	(void)role;
+	return false;
+}
+uint64_t clientAccess(uint32_t serial,bool video)
 {
 	SessionGuard guard;
 	auto* c=lookup(serial);
-	if (!c || c->team!=team_get_current_team_id()) return false;
-	if (!c->irisOnly) return online();
-#ifdef N150_DESKTOP_IRIS
-	return allowedIrisTeam(c->team,serial);
-#else
-	return false;
-#endif
+	if (!c || c->team!=team_get_current_team_id()) return 0;
+	if (!c->delegated) return online() ? sEpoch:0;
+	const auto role=video ? kVideoRole:kIrisRole;
+	if (!(c->permits&role) || (c->role && c->role!=role)) return 0;
+	if (!allowedRole(c->team,serial,role)) {
+		// Revocation is terminal for this permission on this file.
+		c->permits&=~role;
+		return 0;
+	}
+	c->role=role;
+	return sEpoch;
 }
-status_t clientBinding(bool opening,uint32_t* serial,bool* irisOnly)
+status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 {
-	if (!serial || !irisOnly) return B_BAD_VALUE;
+	if (!serial || !delegated) return B_BAD_VALUE;
 	SessionGuard guard;
 	if (!opening) {
 		auto* c=lookup(*serial);
-		if (!c || c->irisOnly!=*irisOnly) return B_BAD_VALUE;
+		if (!c || c->delegated!=*delegated) return B_BAD_VALUE;
 		*c={};
 		return B_OK;
 	}
-	if (*serial || *irisOnly || sNext==UINT32_MAX) return B_NOT_ALLOWED;
+	if (*serial || *delegated || sNext==UINT32_MAX) return B_NOT_ALLOWED;
 	const auto team=team_get_current_team_id();
 	const bool external=team!=sTeam;
+	uint8_t permits=0;
 	if (!external) {
 		if (!online()) return B_NOT_ALLOWED;
 	} else {
-#ifdef N150_DESKTOP_IRIS
-		if (!allowedIrisTeam(team,sNext+1)) return B_NOT_ALLOWED;
+		if (allowedRole(team,sNext+1,kIrisRole)) permits|=kIrisRole;
+		if (allowedRole(team,sNext+1,kVideoRole)) permits|=kVideoRole;
+		if (!permits) return B_NOT_ALLOWED;
 		// Leave at least two bindings for app_server and its replacement.
 		unsigned used=0;
-		for (const auto& c:sClients) if (c.id && c.irisOnly) ++used;
+		for (const auto& c:sClients) if (c.id && c.delegated) ++used;
 		if (used>=6) return B_BUSY;
-#else
-		return B_NOT_ALLOWED;
-#endif
 	}
 	for (auto& c:sClients) if (!c.id) {
 		*serial=++sNext;
-		*irisOnly=external;
+		*delegated=external;
 		c={*serial,0,team};
-		c.irisOnly=external;
+		c.delegated=external;
+		c.permits=permits;
 		return B_OK;
 	}
 	return B_BUSY;
@@ -198,7 +213,7 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* irisOnly)
 bool take(uint64_t request)
 {
 	auto* c=lookup(uint32_t(request>>32));
-	if (!c || c->irisOnly || !online() || c->team!=sTeam || c->last==UINT32_MAX
+	if (!c || c->delegated || !online() || c->team!=sTeam || c->last==UINT32_MAX
 		|| uint32_t(request)!=c->last+1) return false;
 	++c->last;
 	return true;
@@ -237,7 +252,7 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 	static_assert(kFrameBytes==N150_FRAME_BYTES && kMaxBltBatch==N150_FRAME_MAX);
 	SessionGuard guard;
 	auto* c=lookup(serial);
-	if (!c || c->irisOnly || !online() || c->team!=sTeam || q.version!=N150_FRAME_VERSION)
+	if (!c || c->delegated || !online() || c->team!=sTeam || q.version!=N150_FRAME_VERSION)
 		return B_NOT_ALLOWED;
 	const uint64_t client=uint64_t(serial)<<32;
 	const auto source=client|UINT32_C(0xfffffffe),destination=client|UINT32_MAX;
@@ -540,7 +555,7 @@ status_t serviceOps(int32 op,...)
 n150_render_service_info gN150RenderService={
 	{RENKU_N150_RENDER_SERVICE,B_KEEP_LOADED,serviceOps},execute,query,reference,executeBatch
 #ifdef N150_DESKTOP_SESSION
-	,startDesktop,cloned,stopDesktop,clientBinding,irisAccess,runFrame
+	,startDesktop,cloned,stopDesktop,clientBinding,clientAccess,runFrame
 #endif
 };
 #ifdef N150_JOINED_LIVE
