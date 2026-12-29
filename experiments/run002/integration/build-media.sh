@@ -22,6 +22,7 @@ source_at() {
 }
 source_at va intel/libva 217da1c28336d6a7e9c0c4cb8f1c303968a675f1
 source_at ff FFmpeg/FFmpeg a44ab44236a99ae26594fb3e14fe0c956210673d
+source_at dav1d videolan/dav1d 42b2b24fb8819f1ed3643aa9cf2a62f03868e3aa
 bash "$here/../media/libva/stage.sh" "$os" "$scratch/va"
 # Use an archive of the exact source for the Linux packet/VA model first.
 # The separate native build below receives the original unconfigured checkout.
@@ -53,6 +54,7 @@ git -C "$os" diff --check -- "$player"
 (cd "$os" && sha256sum "$player/"{NodeManager.cpp,NodeManager.h,PlaybackManager.cpp} "$player/video/"{VideoConsumer.cpp,VideoConsumer.h,VideoProducer.cpp,Run002PresentWindow.h}) >"$out/PLAYER-SOURCES.sha256"
 test -f "$os/data/system/data/licenses/Be Sample Code License"
 tar -C "$os" -czf "$out/MediaPlayer-source.tar.gz" src/apps/mediaplayer License.md data/system/data/licenses
+cp "$scratch/dav1d/COPYING" "$out/dav1d-COPYING"
 cp "$scratch/va/COPYING" "$out/libva-COPYING"
 cp "$scratch/ff/COPYING.LGPLv2.1" "$out/FFmpeg-COPYING.LGPLv2.1"
 mkdir -p "$scratch/worker/"{integration,media/gmmlib,render}
@@ -61,12 +63,13 @@ cp "$here/NativeVaWorker.cpp" "$scratch/worker/integration/"
 cp "$here/../media/"*.h "$scratch/worker/media/"
 cp "$here/../media/gmmlib/LinearSurface.h" "$scratch/worker/media/gmmlib/"
 cp "$here/../render/RenderMediaAbi.h" "$scratch/worker/render/"
-cp "$here/../media/ffmpeg-native/build-objects.sh" "$scratch/worker/"
-docker run --rm -i -v "$os:/src" -v "$scratch/ff:/ff:ro" -v "$scratch/worker:/worker:ro" \
+cp "$here/../media/ffmpeg-native/"{build-objects.sh,build-dav1d.sh} "$scratch/worker/"
+docker run --rm -i -v "$os:/src" -v "$scratch/ff:/ff:ro" -v "$scratch/dav1d:/dav1d:ro" -v "$scratch/worker:/worker:ro" \
 	-v "$out:/result" -e HOME=/tmp -e TERM=dumb -w /src/generated.x86_64 \
 	"$image" bash -euo pipefail -s <<'BUILD' 2>&1 | tee "$out/container.log"
 git config --global --add safe.directory /src
 git config --global --add safe.directory /ff
+git config --global --add safe.directory /dav1d
 if ! command -v pkg-config; then
 	apt-get update -qq
 	DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config
@@ -94,7 +97,7 @@ exit_log() {
 	exit "$rc"
 }
 trap exit_log EXIT
-bash /worker/build-objects.sh /ff /src "${prefix}gcc" /tmp/lib --link
+bash /worker/build-objects.sh /ff /src "${prefix}gcc" /tmp/lib --link /dav1d
 cd /tmp/lib/build
 cp config.h config_components.h /result/
 # Hand off headers from this exact private FFmpeg build for the isolated
@@ -119,7 +122,7 @@ done
 	-o /result/renku_iHD_drv_video.so
 BUILD
 (cd "$os" && sha256sum --quiet -c "$out/PLAYER-SOURCES.sha256" "$out/DECODER-SOURCES.sha256")
-python3 -B "$here/verify-media.py" "$out" --player --vld --decoder --hcp | tee "$out/verify.txt"
+python3 -B "$here/verify-media.py" "$out" --player --vld --decoder --hcp --cpu-fallback | tee "$out/verify.txt"
 (cd "$out" && sha256sum libva.so.2 n150-va-core-smoke libavutil.so libavcodec.so n150-va-worker.so renku_iHD_drv_video.so >MEDIA.sha256)
 (cd "$out" && sha256sum MediaPlayer MediaPlayer-source.tar.gz PLAYER-SOURCES.sha256 >PLAYER.sha256)
 (cd "$out" && sha256sum ffmpeg-plugin ffmpeg-plugin-source.tar.gz DECODER-SOURCES.sha256 >DECODER.sha256)

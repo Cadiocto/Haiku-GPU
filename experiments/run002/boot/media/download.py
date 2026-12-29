@@ -35,6 +35,8 @@ def extract(data, expected, target, with_checks=False, with_mesa=False, with_dir
     target.mkdir()
     (target/'media').mkdir()
     with zipfile.ZipFile(io.BytesIO(data)) as package:
+        if 'native-components/media/'+va.DAV_LICENSE in package.namelist():
+            names.add('media/'+va.DAV_LICENSE)
         if with_checks:
             names.update(probes.COMPONENTS)
             names.update('native-iris/'+k for k in probes.CLIENT)

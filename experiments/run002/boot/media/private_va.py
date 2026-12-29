@@ -32,6 +32,9 @@ spec.loader.exec_module(closure)
 OS_PIN = '1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d'
 VA_PIN = '217da1c28336d6a7e9c0c4cb8f1c303968a675f1'
 FF_PIN = 'a44ab44236a99ae26594fb3e14fe0c956210673d'
+DAV_PIN = '42b2b24fb8819f1ed3643aa9cf2a62f03868e3aa'
+DAV_LICENSE = 'dav1d-COPYING'
+DAV_HASH = 'b327887de263238deaa80c34cdd2ff3e0ba1d35db585ce14a37ce3e74ee389e9'
 IMAGE = 'ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767'
 REF17 = 'ef86779c5d4745d4b69f1915fcad26a8b819fe33'
 LICENSES = {
@@ -149,14 +152,22 @@ def inspect(components, candidate):
                        'RENKUOS_SOURCE_SHA': OS_PIN, 'COMPILER': IMAGE, 'NATIVE_COMPONENTS': 'PASS',
                        'NATIVE_MEDIA_LINK': 'PASS', 'EXIT_CODE': '0', 'TARGET_PROGRAMS_EXECUTED': '0'}.items():
         require([v for v in lines if v.startswith(key+'=')] == [key+'='+value], 'build mismatch '+key)
-    require(regular(media/'inputs.txt').decode().splitlines() ==
-            ['intel/libva='+VA_PIN, 'FFmpeg/FFmpeg='+FF_PIN], 'wrong upstream pins')
+    # Earlier artifacts had no software AV1 decoder. A partial upgrade
+    # (pin, license, decoder registry, static definitions) is never valid.
+    upstream = ['intel/libva='+VA_PIN, 'FFmpeg/FFmpeg='+FF_PIN]
+    has_dav = (media/DAV_LICENSE).exists()
+    if has_dav:
+        upstream.append('videolan/dav1d='+DAV_PIN)
+    require(regular(media/'inputs.txt').decode().splitlines() == upstream, 'wrong upstream pins')
     if candidate == REF17:
         require(sha(regular(media/'MEDIA.sha256')) ==
                 '3ed7e369d98bbc46beb494da7f86a803969197d0d413bdad19734c8d8a5f6bed', 'wrong run 17')
     bins = checked_files(media, 'MEDIA.sha256', NAMES)
     payload = {member(NAMES[k]): v for k, v in bins.items()}
-    for name, digest in LICENSES.items():
+    licenses = dict(LICENSES)
+    if has_dav:
+        licenses[DAV_LICENSE] = DAV_HASH
+    for name, digest in licenses.items():
         data = regular(media/name)
         require(sha(data) == digest, 'license drift '+name)
         payload[BASE+name] = data
@@ -166,14 +177,21 @@ def inspect(components, candidate):
     require('#define FFMPEG_LICENSE "LGPL version 2.1 or later"' in config, 'FFmpeg license')
     codecs = re.findall(rb'(?m)^#define CONFIG_(\w+_(?:ENCODER|DECODER)) 1$',
                         payload[BASE+'config_components.h'])
-    require(sorted(codecs) == [b'AV1_DECODER', b'H264_DECODER', b'HEVC_DECODER', b'VP9_DECODER'],
-            'unexpected private codec registry')
+    expected = [b'AV1_DECODER', b'H264_DECODER', b'HEVC_DECODER', b'VP9_DECODER']
+    if has_dav:
+        expected.append(b'LIBDAV1D_DECODER')
+    require(sorted(codecs) == sorted(expected), 'unexpected private codec registry')
     for flag in ('GPL', 'NONFREE', 'VERSION3', 'NETWORK', 'GPLV3', 'LGPLV3'):
         require([s for s in config if s.startswith('#define CONFIG_'+flag+' ')] ==
                 ['#define CONFIG_'+flag+' 0'], 'unexpected FFmpeg build '+flag)
     payload[BASE+'NOTICE.txt'] = regular(HERE/'NOTICE.txt')
     payload[BASE+'versions.txt'] = (f'Haiku-GPU={candidate}\nRenkuOS/Source={OS_PIN}\n'
-        f'intel/libva={VA_PIN}\nFFmpeg/FFmpeg={FF_PIN}\ncompiler={IMAGE}\n').encode()
+        + '\n'.join(upstream) + f'\ncompiler={IMAGE}\n').encode()
+    if has_dav:
+        payload[BASE+'NOTICE.txt'] += (
+            b'\nThe private libavcodec includes the dav1d 1.5.1 AV1 software decoder.\n'
+            b'See dav1d-COPYING and dav1d.tar.gz here and media/ffmpeg-native/\n'
+            b'build-dav1d.sh in Haiku-GPU.tar.gz for the static build.\n')
     tree = closure.Tree()
     with tempfile.TemporaryDirectory() as work:
         tmp = Path(work)
@@ -189,7 +207,8 @@ def inspect(components, candidate):
             data = checked_files(media, manifest, files)
             (tmp/files[0]).write_bytes(data[files[0]])
         sp.run([sys.executable, '-B', BOOT.parent/'integration/verify-media.py', tmp,
-                '--player', '--vld', '--decoder'], check=True, stdout=sp.DEVNULL)
+                '--player', '--vld', '--decoder', *(['--cpu-fallback'] if has_dav else [])],
+               check=True, stdout=sp.DEVNULL)
         for leaf in NEEDED:
             name = member(leaf)
             data = payload[name]
@@ -210,8 +229,8 @@ def inspect(components, candidate):
     private_edges(tree)
     direct = {s for s in plugin.imports if '@LIBAVCODEC_60' in s or '@LIBAVUTIL_58' in s}
     provided = tree.images[BASE+CODEC].exports | tree.images[BASE+UTIL].exports
-    print('SYSTEM_PLUGIN_DIRECT_CODEC_IMPORTS=%d SHARED_SYMBOLS=%d PRIVATE_DECODERS=4 PRIVATE_ENCODERS=0'
-          % (len(direct), len(direct & provided)))
+    print('SYSTEM_PLUGIN_DIRECT_CODEC_IMPORTS=%d SHARED_SYMBOLS=%d PRIVATE_DECODERS=%d PRIVATE_ENCODERS=0'
+          % (len(direct), len(direct & provided), len(codecs)))
     require(not any(tree.resolve('/boot/system/lib/'+k) for k in (*PRIVATE, WORKER)),
             'global VA installation')
     print('PRIVATE_ELF=PASS SOURCE='+candidate+' SYSTEM_LIBS=DEFERRED_TO_ISO EXECUTED=0')
@@ -221,10 +240,12 @@ def inspect(components, candidate):
 LINK = 'n150-va-link-check'
 BIN_JAM_SHA = 'cd8b8fbb2a7a4c2855432a13af036e8ab912be9302d5e3ae14dc7a78b96e259b'
 SOURCES = {
+    'dav1d': ('videolan/dav1d', DAV_PIN, ('COPYING', 'meson.build', 'src/meson.build',
+        'include/dav1d/dav1d.h', 'src/lib.c', 'src/decode.c')),
     'libva': ('intel/libva', VA_PIN, ('COPYING', 'va/va.c', 'va/va_trace.c')),
     'FFmpeg': ('FFmpeg/FFmpeg', FF_PIN, ('COPYING.LGPLv2.1', 'configure', 'libavutil/hwcontext_vaapi.c',
         'libavcodec/vaapi_h264.c', 'libavcodec/vaapi_hevc.c', 'libavcodec/vaapi_vp9.c',
-        'libavcodec/vaapi_av1.c')),
+        'libavcodec/vaapi_av1.c', 'libavcodec/libdav1d.c')),
     'Haiku-GPU': ('Cadiocto/Haiku-GPU', None, tuple('experiments/run002/'+s for s in (
         'integration/build-media.sh', 'integration/NativeVaWorker.cpp', 'media/ffmpeg-native/stage.sh',
         'media/ffmpeg-native/build-objects.sh', 'media/ffmpeg-native/renku-vaapi.patch',
@@ -234,8 +255,10 @@ SOURCES = {
 }
 
 
-def verify_archive(data, name, candidate):
+def verify_archive(data, name, candidate, with_dav=False):
     _, pin, required = SOURCES[name]
+    if with_dav and name == 'Haiku-GPU':
+        required += ('experiments/run002/media/ffmpeg-native/build-dav1d.sh',)
     require(0 < len(data) <= 64 << 20, 'source size '+name)
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
         require(archive.pax_headers.get('comment') == (pin or candidate), 'source commit '+name)
@@ -244,34 +267,41 @@ def verify_archive(data, name, candidate):
             require(info.isfile() and info.size, 'source missing '+file)
         if name != 'Haiku-GPU':
             copyright_text = archive.extractfile(name+'/'+required[0]).read()
-            require(sha(copyright_text) == LICENSES[name+'-'+required[0]], 'source license '+name)
+            digest = DAV_HASH if name == 'dav1d' else LICENSES[name+'-'+required[0]]
+            require(sha(copyright_text) == digest, 'source license '+name)
 
 
-def archive(repo, name, commit):
+def archive(repo, name, commit, with_dav=False):
     command = ['git', '-C', repo, 'archive', '--format=tar.gz', '--prefix='+name+'/', commit]
     if name == 'Haiku-GPU':
         command += ['experiments/run002/'+s for s in ('media', 'render', 'integration', 'boot/media')]
         command += ['tests']
     data = sp.check_output(command)
-    verify_archive(data, name, commit)
+    verify_archive(data, name, commit, with_dav)
     return data
 
 
-def collect_sources(candidate):
+def source_names(payload):
+    return [s for s in SOURCES if s != 'dav1d' or BASE+DAV_LICENSE in payload]
+
+
+def collect_sources(candidate, payload):
     # Fetch the exact upstream trees used by build-media.sh. Include all
     # sources and the corresponding patches in the installed payload.
     source = {}
     require(sp.check_output(['git', '-C', REPO, 'rev-parse', 'HEAD'], text=True).strip()
             == candidate, 'component source does not match Live checkout')
     with tempfile.TemporaryDirectory() as work:
-        for name, (remote, pin, _) in SOURCES.items():
+        for name in source_names(payload):
+            remote, pin, _ = SOURCES[name]
             repo = REPO
             if pin:
                 repo = Path(work)/name
                 sp.run(['git', 'init', '--bare', '-q', repo], check=True)
                 sp.run(['git', '-C', repo, 'fetch', '-q', '--no-tags', '--depth=1',
                         'https://github.com/'+remote+'.git', pin], check=True)
-            source[BASE+name+'.tar.gz'] = archive(repo, name, pin or candidate)
+            source[BASE+name+'.tar.gz'] = archive(repo, name, pin or candidate,
+                                                     BASE+DAV_LICENSE in payload)
     return source
 
 
@@ -347,7 +377,7 @@ def stage(root, candidate, payload, manifest):
             and not (root/'generated.x86_64').exists()
             and sp.check_output(['git', '-C', root, 'rev-parse', 'HEAD'], text=True).strip() == OS_PIN,
             'requires a fresh staged Live checkout and new manifest')
-    payload.update(collect_sources(candidate))
+    payload.update(collect_sources(candidate, payload))
     install(root, payload, candidate)
     with manifest.open('x') as out:
         json.dump(inventory(payload, candidate), out, sort_keys=True, indent=2)
@@ -473,10 +503,10 @@ def verify_iso(raw, candidate, payload, manifest):
                 else:
                     received[name] = bytes(package.file(name))
             package.chunk.cache_clear()
-    for name in SOURCES:
+    for name in source_names(payload):
         path = BASE+name+'.tar.gz'
         require(path in received, 'absent source '+path)
-        verify_archive(received[path], name, candidate)
+        verify_archive(received[path], name, candidate, BASE+DAV_LICENSE in payload)
         payload[path] = received[path]
     require(received == payload and links == aliases(payload), 'unexpected VA contents')
     require(json.loads(regular(manifest)) == inventory(payload, candidate), 'stage/ISO mismatch')

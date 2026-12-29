@@ -78,6 +78,27 @@ def verify_decoder(folder):
     print("NATIVE_MEDIAKIT_DECODER_LINK=PASS SYSTEM_FFMPEG=1 TARGET_EXECUTION=0 VCS=UNTESTED")
 
 
+def verify_cpu(folder, required):
+    """Match the five decoder objects to the exact registry and static dav1d."""
+    binary = folder / "libavcodec.so"
+    config = (folder / "config_components.h").read_text().splitlines()
+    features = (folder / "config.h").read_text().splitlines()
+    definitions = {s.split()[-1] for s in listing("nm", "--defined-only", binary).splitlines() if s.split()}
+    for codec in ("h264", "hevc", "vp9", "av1"):
+        require(f"#define CONFIG_{codec.upper()}_DECODER 1" in config
+                and f"ff_{codec}_decoder" in definitions, ("missing native decoder", codec))
+    present = "ff_libdav1d_decoder" in definitions
+    require(not required or present, "AV1 CPU decoder not linked")
+    require(f"#define CONFIG_LIBDAV1D_DECODER {int(present)}" in config
+            and f"#define CONFIG_LIBDAV1D {int(present)}" in features, "dav1d configuration mismatch")
+    require("libdav1d.so" not in listing("readelf", "-d", binary)
+            and not re.search(r"\bdav1d_", listing("nm", "-D", binary)), "non-private dav1d dependency")
+    for api in ("version", "open", "send_data", "get_picture", "close"):
+        require((f"dav1d_{api}" in definitions) == present, ("incomplete static dav1d", api))
+    print("PRIVATE_CPU_DECODERS=h264,hevc,vp9" + (",libdav1d" if present else "")
+          + " AV1_VA=av1 TARGET_EXECUTION=0")
+
+
 def verify(folder, player=False, vld=False):
     config = (folder / "config_components.h").read_text().splitlines()
     require("#define HAVE_VAAPI_RENKU 1" in (folder / "config.h").read_text().splitlines(),
@@ -125,9 +146,11 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     parser.add_argument("--player", action="store_true", help="require TL13 MediaPlayer ELF")
     parser.add_argument("--vld", action="store_true", help="require the native N150 VLD transport DSO")
+    parser.add_argument("--cpu-fallback", action="store_true", help="require static AV1 software fallback")
     parser.add_argument("--hcp", action="store_true", help="require the explicit private HCP route")
     parser.add_argument("--decoder", action="store_true", help="require the native Media Kit FFmpeg plugin")
     args = parser.parse_args()
+    verify_cpu(args.folder, args.cpu_fallback)
     if args.hcp:
         verify_hcp(args.folder)
     if args.decoder:

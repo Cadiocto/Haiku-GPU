@@ -22,7 +22,7 @@ constexpr uint64_t context=owner|1;
 uint32_t codec=0,profile=0,targets[8]{},head[8]{};
 unsigned queries=0,limits=0,bindings=0,submits=0,waits=0,reads=0,unbinds=0;
 FILE* pixels=nullptr;
-int original=-1;
+int original=-1,queryFd=-1;
 bool fault(const char* type)
 {
 	const char* value=getenv("N150_MODEL");
@@ -97,7 +97,12 @@ extern "C" int n150ModelCall(int fd,unsigned long op,...) noexcept
 	if (op==RENKU_N150_MEDIA_QUERY) {
 		auto* caps=va_arg(ap,renku_n150_media_caps*);
 		assert(va_arg(ap,size_t)==sizeof(*caps));
-		*caps={1,32,0x46d48086,0x80391e50,15,codec,0,0};
+		const renku_n150_media_caps empty{1,32,0,0,0,0,0,0};
+		assert(!memcmp(caps,&empty,sizeof(empty)));
+		queryFd=fd;
+		// NativeRenderDriver::mediaQuery + MediaSession::discover retain
+		// the empty header when the render file has no VD0 media offer.
+		if (!fault("no-offer")) *caps={1,32,0x46d48086,0x80391e50,15,codec,0,0};
 		++queries;
 	} else {
 		assert(op==RENKU_N150_MEDIA_VLD);
@@ -119,6 +124,13 @@ int main(int argc,char** argv)
 	if (argc!=3 || strcmp(argv[1],"--verify-stream")) return 1;
 	for (const auto& clip:n150_verify::clips) if (!strcmp(clip.name,argv[2])) {
 		if (fault("cpu")) return n150_verify::Probe(clip).run();
+		if (fault("no-offer")) {
+			const auto rc=n150_verify::Probe(clip).run();
+			assert(queries==1 && !limits && !bindings && !submits && !waits && !reads && !unbinds);
+			assert(original>=0 && queryFd>=0 && fcntl(original,F_GETFD)<0 && errno==EBADF
+				&& fcntl(queryFd,F_GETFD)<0 && errno==EBADF);
+			return rc;
+		}
 		switch (clip.codec) {
 			case AV_CODEC_ID_H264:
 				codec=RENKU_N150_CODEC_AVC_IP_ONLY;

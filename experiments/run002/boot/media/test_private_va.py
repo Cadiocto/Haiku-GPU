@@ -164,6 +164,26 @@ def exercise(components, candidate, upstream):
         bad.mkdir()
         shutil.copyfile(components/'BUILD.txt', bad/'BUILD.txt')
         shutil.copytree(components/'media', bad/'media')
+        licenses = bad/'media'/v.DAV_LICENSE
+        if licenses.exists():
+            saved = licenses.read_bytes()
+            licenses.unlink()
+            reject('missing decoder license', lambda: v.inspect(bad, candidate), 'wrong upstream pins')
+            licenses.write_bytes(b'changed')
+            reject('decoder license', lambda: v.inspect(bad, candidate), 'license drift')
+            licenses.write_bytes(saved)
+        else:
+            licenses.write_bytes(b'changed')
+            reject('unmatched decoder license', lambda: v.inspect(bad, candidate), 'wrong upstream pins')
+            licenses.unlink()
+        config = bad/'media'/'config_components.h'
+        original = config.read_bytes()
+        old, new = (b'1', b'0') if licenses.exists() else (b'0', b'1')
+        changed = original.replace(b'CONFIG_LIBDAV1D_DECODER '+old, b'CONFIG_LIBDAV1D_DECODER '+new)
+        v.require(original != changed, 'missing dav1d registration flag')
+        config.write_bytes(changed)
+        reject('mismatched decoder registry', lambda: v.inspect(bad, candidate), 'private codec registry')
+        config.write_bytes(original)
         worker = bad/'media'/v.WORKER
         worker.write_bytes(dso+b'X')
         reject('checksum', lambda: v.inspect(bad, candidate), 'checksum mismatch')

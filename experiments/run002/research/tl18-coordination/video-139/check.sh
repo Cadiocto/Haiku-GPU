@@ -30,7 +30,11 @@ cc -shared -fPIC -O2 -DHAVE_SECURE_GETENV -Dioctl=n150ModelCall \
 g++ "${flags[@]}" -Dioctl=n150ModelCall -shared -fPIC "$d/media/libva/renku_iHD.cpp" -o renku_iHD_drv_video.so
 libs=("$sdk"/{libavcodec/libavcodec,libavutil/libavutil}.a)
 if grep -Fxq '#define CONFIG_LIBDAV1D_DECODER 1' "$sdk/config_components.h"; then
-    libs+=("$private/libdav1d.so")
+    if [[ -f $private/libdav1d.a ]]; then
+        libs+=("$private/libdav1d.a")
+    else
+        libs+=("$private/libdav1d.so")
+    fi
 fi
 g++ "${flags[@]}" -no-pie "$here/model.cpp" \
     -Wl,--export-dynamic-symbol=n150ModelCall,--wrap=avpriv_open \

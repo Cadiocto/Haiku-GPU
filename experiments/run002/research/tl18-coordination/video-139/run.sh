@@ -73,6 +73,26 @@ if (( result != 2 )); then
         "$worker" --verify-window-loader
 fi
 
+# Refuse partial success lines, even when the child exits zero. In
+# particular a failed device open carries no CPU pixel or timing evidence.
+video_complete_row()
+{
+    local fmt=NV12 decoded=8 repeat=0 synced=0 path=CPU metrics expected status
+    case "$name" in hevc-main10|vp9-10|av1-10) fmt=P010 ;; esac
+    case "$name" in vp9-*|av1-*) decoded=9; repeat=1 ;; esac
+    if [[ $1 == VA ]]; then
+        path=VA
+        synced=$decoded
+        status='BLOCKED reason=VCS_receipt_missing'
+    else
+        status='SOFTWARE reason=VA_unavailable'
+    fi
+    expected="VIDEO $name $status path=$path format=$fmt decoded=$decoded synced=$synced retired=$synced "
+    expected+="pixels=OK close=OK drops=0 repeats=$repeat "
+    metrics='check_fps=[0-9]+[.][0-9]{2} cpu_pct=[0-9]+[.][0-9]{2} p95_us=[0-9]+ p99_us=[0-9]+'
+    [[ $row =~ ^"$expected"$metrics$ ]]
+}
+
 for name in "${clips[@]}"; do
     log=$out/$name.log
     if (( result == 2 )); then
@@ -95,13 +115,13 @@ for name in "${clips[@]}"; do
             # A worker assertion, forged PASS, crash or truncated output can
             # never establish VCS completion. Retain the full raw transcript.
             case "$rc $row" in
-                "0 VIDEO $name SOFTWARE reason=VA_unavailable path=CPU "*|\
-                "0 VIDEO $name BLOCKED reason=VA_unavailable CPU_decoder_missing="*|\
-                "0 VIDEO $name BLOCKED reason=VCS_receipt_missing path=VA "*) ;;
+                "0 VIDEO $name SOFTWARE "*) video_complete_row CPU ;;
+                "0 VIDEO $name BLOCKED reason=VCS_receipt_missing "*) video_complete_row VA ;;
+                "0 VIDEO $name BLOCKED reason=VA_unavailable CPU_decoder_missing="?*) true ;;
                 "1 VIDEO $name FAIL "*) result=1 ;;
                 "2 VIDEO $name FAIL "*) result=2 ;;
-                *) row="VIDEO $name FAIL reason=worker_protocol rc=$rc"; result=2 ;;
-            esac
+                *) false ;;
+            esac || { row="VIDEO $name FAIL reason=worker_protocol rc=$rc"; result=2; }
         fi
     fi
     printf '%s\n' "$row" >>"$summary" || exit 2

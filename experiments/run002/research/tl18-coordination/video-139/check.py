@@ -56,11 +56,13 @@ script = script.replace("/bin/sleep 1", "/bin/sleep 0.02").replace("ticks >= 20"
 Path("run.sh").write_text(script)
 rows = shell("model", 0)
 cpu = shell("cpu", 0)
+no_offer = shell("no-offer", 0)
+planes = 0
 assert shell("priority", 0)[0].startswith("VIDEO av1-10 BLOCKED reason=VCS_receipt_missing ")
 Path("invalid").mkdir()
 assert not run(["/bin/bash", "./run.sh", "invalid"], "invalid", 2)
 assert not Path("invalid/video").exists()
-for row, software, (name, codec, _, depth) in zip(rows, cpu, CASES):
+for row, software, unqualified, (name, codec, _, depth) in zip(rows, cpu, no_offer, CASES):
     replay = int(codec in ("vp9", "av1"))
     count = 8 + replay
     fmt = "NV12" if depth == 8 else "P010"
@@ -69,9 +71,27 @@ for row, software, (name, codec, _, depth) in zip(rows, cpu, CASES):
                         f"decoded={count} synced={count} retired={count} " + suffix, row), row
     if codec == "av1" and not have_dav1d:
         assert software == f"VIDEO {name} BLOCKED reason=VA_unavailable CPU_decoder_missing=libdav1d"
+        assert unqualified == software, unqualified
     else:
-        assert re.fullmatch(f"VIDEO {name} SOFTWARE reason=VA_unavailable path=CPU format={fmt} "
-                            f"decoded={count} synced=0 retired=0 " + suffix, software), software
+        for response in software, unqualified:
+            assert re.fullmatch(f"VIDEO {name} SOFTWARE reason=VA_unavailable path=CPU format={fmt} "
+                                f"decoded={count} synced=0 retired=0 " + suffix, response), response
+        # Damage one real Y, U or V sample in the last newly reconstructed
+        # picture. This leaves show-existing copies and all timestamps valid.
+        # The render file opens, MEDIA_QUERY returns no offer, no VLD occurs.
+        meta = Path("clips") / (name + ".nvp")
+        good = meta.read_bytes()
+        unit = 1 if depth == 8 else 2
+        y = 256 * 144 * unit
+        end = len(good) - replay * y * 3 // 2
+        for offset in (end - y // 2 - 1, end - unit - 1, end - 1):
+            changed = bytearray(good)
+            changed[offset] ^= 1
+            meta.write_bytes(changed)
+            failed = probe(name, "no-offer", 1)
+            assert "FAIL reason=CPU_pixels_or_PTS" in failed and " verified=7 " in failed, failed
+            planes += 1
+        meta.write_bytes(good)
     assert "FAIL reason=VA_pixels" in probe(name, "uv", 2)
     assert "FAIL reason=receive_or_drain" in probe(name, "pending", 2)
     print(f"HOST_MODEL {name} submits=8 waits=8 reads={count} unbinds=1 VCS=BLOCKED "
@@ -92,12 +112,18 @@ Path("worker").rename("decoder")
 Path("worker").write_text("""#!/bin/bash
 if [[ $1 == --verify-window-loader ]]; then exec ./decoder "$@"; fi
 if [[ $N150_MODEL == hang ]]; then exec /bin/sleep 0.5; fi
+if [[ $N150_MODEL == emptycpu ]]; then
+    echo "VIDEO $2 SOFTWARE reason=VA_unavailable path=CPU decoded=0"
+    exit 0
+fi
 echo "VIDEO $2 PASS"
 """)
 Path("worker").chmod(0o755)
-rows = shell("forged", 2)
-assert "FAIL reason=worker_protocol" in rows[0] and all(" NOT TESTED " in r for r in rows[1:])
+for mode in "forged", "emptycpu":
+    rows = shell(mode, 2)
+    assert "FAIL reason=worker_protocol" in rows[0] and all(" NOT TESTED " in r for r in rows[1:])
 Path("run.sh").write_text(script.replace("ticks >= 100", "ticks >= 8"))
 rows = shell("hang", 2)
 assert "FAIL reason=watchdog_timeout" in rows[0] and all(" NOT TESTED " in r for r in rows[1:])
-print("HOST_VIDEO_SUITE clips=7 models=7 negative=20 priority=checked watchdog=bounded GPU=NOT_RUN")
+print(f"HOST_VIDEO_SUITE clips=7 models=7 no_offer=7 corrupt_cpu_planes={planes} "
+      "priority=checked watchdog=bounded GPU=NOT_RUN")

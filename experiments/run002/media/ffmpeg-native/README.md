@@ -27,6 +27,25 @@ specifies libva, libdrm and GmmLib for the upstream stack. Native RENKU transpor
 is intentionally not advertised as Linux DRM; a stock iHD binary is not a
 compatible substitute.
 
+### Private AV1 software fallback
+
+The native component job passes the sixth argument to `build-objects.sh`
+with the [dav1d 1.5.1 source](https://github.com/videolan/dav1d/tree/42b2b24fb8819f1ed3643aa9cf2a62f03868e3aa).
+[build-dav1d.sh](build-dav1d.sh) exports that exact commit, checks the
+license, compiles all 51 portable C objects with the same Haiku compiler
+and archives them for the private libavcodec. The Live payload carries
+the source, version and license alongside FFmpeg. The ELF checker rejects
+a shared dav1d dependency, exported dav1d symbols or missing decoder units.
+
+The AV1 VA worker explicitly selects `av1` by name. FFmpeg can return
+`libdav1d` first for the AV1 codec ID. The verification command selects
+`libdav1d` by name only when opening the VA path returns ENODEV, before
+the first packet. Hardware failures after opening never trigger CPU retry.
+For the Linux model, run `bash build-dav1d.sh "$dav1d" "$work/dav" gcc`.
+Use the emitted dav1d.pc when configuring the private test FFmpeg with
+`--enable-libdav1d --enable-decoder=libdav1d`. Copy the static archive
+next to its build directory and run the [video tests](../../research/tl18-coordination/video-139/README-RU.md).
+
 ### Minimal AV1 link dependency
 
 The pinned [decoder](https://github.com/FFmpeg/FFmpeg/blob/a44ab44236a99ae26594fb3e14fe0c956210673d/libavcodec/av1dec.c)

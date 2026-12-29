@@ -24,16 +24,31 @@ Version: 2.22.0
 Libs: -L$native -l:libva.so.2
 Cflags: -I$va
 PC
+cpu=()
+pcdirs=$out/pkg
+if [[ -n ${6:-} ]]; then
+    # Haiku names threads through OS.h, which also includes StorageDefs.h.
+    bash "$(dirname "$0")/build-dav1d.sh" "$6" "$out/dav1d" "$gcc" \
+        -I"$dev"/headers{,/glibc,/posix,/os,/os/kernel,/os/support,/os/storage}
+    cpu=(--enable-libdav1d --enable-decoder=libdav1d)
+    pcdirs=$pcdirs:$out/dav1d
+fi
 cd "$out/build"
-PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$out/pkg" "$ff/configure" --arch=x86_64 --target-os=haiku \
+PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$pcdirs" "$ff/configure" --arch=x86_64 --target-os=haiku \
  --enable-cross-compile --pkg-config="$(command -v pkg-config)" --cross-prefix="${gcc%gcc}" \
  --disable-x86asm --disable-autodetect --disable-everything --disable-programs --disable-doc --disable-stripping --disable-debug \
  --disable-network --disable-pthreads --enable-shared --disable-static --enable-vaapi \
- --enable-decoder=h264,hevc,vp9,av1 --enable-hwaccel=h264_vaapi,hevc_vaapi,vp9_vaapi,av1_vaapi \
+ --enable-decoder=h264,hevc,vp9,av1 "${cpu[@]}" --enable-hwaccel=h264_vaapi,hevc_vaapi,vp9_vaapi,av1_vaapi \
  --extra-cflags="-I$dev/headers -I$dev/headers/glibc -I$dev/headers/posix -I$dev/headers/os -I$dev/headers/os/kernel -I$dev/headers/os/support" \
  --extra-ldflags="-B$dev/lib/ -L$dev/lib -L$libroot -Wl,-rpath-link,$libroot"
 grep -q '^#define HAVE_VAAPI_RENKU 1$' config.h
 for codec in H264 HEVC VP9 AV1; do grep -q "^#define CONFIG_${codec}_VAAPI_HWACCEL 1$" config_components.h; done
+if (( ${#cpu[@]} )); then
+    grep -Fxq '#define CONFIG_LIBDAV1D_DECODER 1' config_components.h
+    for codec in h264 hevc vp9 av1 libdav1d; do
+        grep -Fq "&ff_${codec}_decoder," libavcodec/codec_list.c
+    done
+fi
 make -j5 libavutil/hwcontext_vaapi.o libavcodec/vaapi_h264.o libavcodec/vaapi_hevc.o \
 	libavcodec/vaapi_vp9.o libavcodec/vaapi_av1.o
 if [[ "${5:-}" == "--link" ]]; then
