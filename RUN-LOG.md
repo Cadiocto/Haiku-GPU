@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Частный Media Kit для приложения Direct
+
+bash tests/run002-tl18-desktop/check-direct-native.sh <staged> и python3 -B experiments/run002/integration/check-direct-runtime.py <native132> --reference-iso <122.iso>, rc=0. Повторены политика зависимостей, отказы при подмене файла и проверка частного загрузчика.
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1, 09d01f803e53f2d320b766a0626863e031137cce, дерево 88df8197ab4c27c3ee90cf41c83315af4094c835. [Нативный архив 18147309418](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038/artifacts/18147309418) SHA-256 5b5e1ea36a17b401b82fb891bef43d2dff3fd8597e6b3c869dfec21a5e143853. База [be13838f](https://github.com/Cadiocto/Haiku-GPU/commit/be13838f8c71cd8067fbcd9bb0c974b6799a6e6e).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Core без pbuffer убирает посторонние отображения AUX
 
 sha256sum --quiet -c SHA256SUMS и сравнение четырёх layout. Совпали Core без поверхности для обоих seed и ES, SHA-256 7d0a1b7eb6de8f1930f0debf0cacfa06cd570a89f7565ed71cc699d6a906c152. tests/run002-iris/check.sh с Mesa 236dab66 и check-file.sh с ASan+UBSan, оба rc=0.

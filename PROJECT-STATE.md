@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Частный Media Kit для приложения Direct
+
+Одного отдельного MediaPlayer недостаточно. Системный Media Kit заново выбирает зарегистрированный ffmpeg. В stage-direct-app.py, N150PrivatePlugin.h и build-direct.sh для N150Player используется своя libmedia.so и локальный модуль. Автозагрузка и зарегистрированные обработчики Live сохранены.
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1, 09d01f803e53f2d320b766a0626863e031137cce, дерево 88df8197ab4c27c3ee90cf41c83315af4094c835. [Нативный архив 18147309418](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038/artifacts/18147309418) SHA-256 5b5e1ea36a17b401b82fb891bef43d2dff3fd8597e6b3c869dfec21a5e143853. База [be13838f](https://github.com/Cadiocto/Haiku-GPU/commit/be13838f8c71cd8067fbcd9bb0c974b6799a6e6e).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Core без pbuffer убирает посторонние отображения AUX
 
 iris-client.cpp использует EGL_NO_SURFACE только для вычислений. Контрольная отрисовка сохраняет pbuffer. Копия compute-layout.txt заменила cold-layout.txt, исходные записи №9 проверяются отдельно. Фильтр AUX сохранён без послаблений.

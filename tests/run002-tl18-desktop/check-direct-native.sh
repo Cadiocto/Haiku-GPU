@@ -8,6 +8,7 @@ check=$root/integration
 os=$(cd "${1:?RenkuOS with stage-live-media.sh already applied}" && pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+tests=$(cd "$(dirname "$0")" && pwd -P)
 cd "$tmp"
 bash "$check/build-direct.sh" --stage-only "$os" "$tmp/ok"
 grep -Fxq 'DIRECT_STAGING=PASS NATIVE_COMPILE=NOT_RUN' ok/stage-only.txt
@@ -16,11 +17,12 @@ for unit in N150VaTransfer.h N150DirectWorker.h N150WindowWorker.h NativeDirectW
     grep -Eq " src/apps/n150-va-direct/.+/$unit$" ok/DIRECT-SOURCES.sha256
 done
 (cd "$os" && sha256sum --quiet -c "$tmp/ok/original-sources.sha256")
-for tree in src/apps/mediaplayer src/add-ons/media/plugins/ffmpeg; do
+for tree in src/apps/mediaplayer src/add-ons/media/plugins/ffmpeg src/kits/media; do
 	mkdir -p "copy/$(dirname "$tree")"
 	cp -R "$os/$tree" "copy/$tree"
 done
 python3 -B "$root/boot/media/stage-direct-video.py" copy >/dev/null
+python3 -B "$root/boot/media/stage-direct-app.py" copy >/dev/null
 (cd copy && sha256sum --quiet -c "$tmp/ok/DIRECT-SOURCES.sha256")
 reject() {
 	if bash "$check/build-direct.sh" --stage-only "$1" "$2" >reject.log 2>&1; then
@@ -39,6 +41,14 @@ reject copy "$tmp/symlink"
 test ! -e symlink/staging.log
 (cd "$os" && sha256sum --quiet -c "$tmp/ok/original-sources.sha256")
 
+# Mock the Media Kit registry, including a different user ffmpeg entry.
+"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -Icopy/src/kits/media \
+    "$tests/private-plugin.cpp" -o private-plugin
+./private-plugin
+python3 -B "$tests/private-package.py"
+! grep -q 'resource file_types' copy/src/apps/mediaplayer/MediaPlayer.rdef || exit 1
+grep -q 'N150Player Current Playlist' copy/src/apps/mediaplayer/MainApp.cpp
+grep -q 'n150LoadRegisteredPlugin' copy/src/kits/media/PluginManager.cpp
 # Check an actual exported claim and an otherwise identical non-exporting
 # executable. Neither is a Haiku program and neither may pass full validation.
 cat > owner.cpp <<'CPP'

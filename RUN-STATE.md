@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Частный Media Kit для приложения Direct
+
+На следующем нативном запуске проверить новую сборку, package create, отдельный renku_n150_direct-0.1.0-1-x86_64.hpkg и реальный выбор модуля приложением. В №132 этого пакета ещё нет. Режим renku-ip не выбирается автоматически.
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1, 09d01f803e53f2d320b766a0626863e031137cce, дерево 88df8197ab4c27c3ee90cf41c83315af4094c835. [Нативный архив 18147309418](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038/artifacts/18147309418) SHA-256 5b5e1ea36a17b401b82fb891bef43d2dff3fd8597e6b3c869dfec21a5e143853. База [be13838f](https://github.com/Cadiocto/Haiku-GPU/commit/be13838f8c71cd8067fbcd9bb0c974b6799a6e6e).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Core без pbuffer убирает посторонние отображения AUX
 
 Подключить два запроса к диспетчеру RCS с независимым наблюдением HWSP, STOP и потерей подтверждения. Требуются доверенный образ программы из целевой сборки и проверка фактического клиента в Haiku. Общий провайдер пока не зарегистрирован.

@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Run only after build-media.sh. No target execution, image or package.
+# Run only after build-media.sh. Manual package only. No target execution or boot image.
 set -euo pipefail
 export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
 here=$(cd "$(dirname "$0")" && pwd -P)
@@ -10,6 +10,7 @@ image=ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382e
 player=src/apps/mediaplayer
 plugin=src/add-ons/media/plugins/ffmpeg
 worker=src/apps/n150-va-direct
+kit=src/kits/media
 if (( $# != 3 )); then
 	echo "usage: $0 STAGED_OS BASELINE_MEDIA NEW_OUTPUT" >&2
 	echo "       $0 --stage-only STAGED_OS NEW_OUTPUT" >&2
@@ -62,7 +63,7 @@ if (( !stage_only )); then
 	{
 		printf 'CANDIDATE=%s\n' "$(git -C "$repo" rev-parse HEAD)"
 		printf 'RENKUOS_SOURCE=%s\nCOMPILER=%s\n' "$pin" "$image"
-		printf 'TARGETS=MediaPlayer ffmpeg n150-va-direct\nIMAGE=EXCLUDED\nTARGET_PROGRAMS_EXECUTED=0\n'
+		printf 'TARGETS=MediaPlayer ffmpeg n150-va-direct libmedia.so\nIMAGE=EXCLUDED\nTARGET_PROGRAMS_EXECUTED=0\n'
 		printf 'VCS=UNTESTED\nGPU_IMPORT=UNTESTED\nWORKER=NOT_INSTALLED\n'
 	} >"$out/inputs.txt"
 	(cd "$base" && sha256sum PLAYER.sha256 DECODER.sha256 MEDIA.sha256 DIRECT-HEADERS.sha256) >"$out/baseline.sha256"
@@ -70,19 +71,20 @@ fi
 
 # Patch only copies. Overlay those trees and mount the separate worker
 # read-only, with no writes to the original checkout or media artifacts.
-for tree in "$player" "$plugin"; do
+for tree in "$player" "$plugin" "$kit"; do
 	test -d "$os/$tree" && test ! -L "$os/$tree" || exit 1
 	test -z "$(find "$os/$tree" -type l -print -quit)"
 	mkdir -p "$stage/$(dirname "$tree")"
 	cp -R "$os/$tree" "$stage/$tree"
 done
 inventory() {
-	local trees=("$player" "$plugin")
+	local trees=("$player" "$plugin" "$kit")
 	if [[ $1 == "$stage" ]]; then trees+=("$worker"); fi
 	(cd "$1" && find "${trees[@]}" -type f -print0 | sort -z | xargs -0 sha256sum)
 }
 inventory "$os" >"$out/original-sources.sha256"
 python3 -B "$here/../boot/media/stage-direct-video.py" "$stage" | tee "$out/staging.log"
+python3 -B "$here/../boot/media/stage-direct-app.py" "$stage" | tee -a "$out/staging.log"
 inventory "$stage" >"$out/DIRECT-SOURCES.sha256"
 verify_sources() {
 	inventory "$os" | cmp "$out/original-sources.sha256" -
@@ -103,7 +105,7 @@ while read -r hash file; do
 	test "$(git hash-object "$scratch/mesa/$file")" = "$hash"
 	printf '%s %s\n' "$hash" "$file" >>"$out/inputs.txt"
 done < "$here/../rcs/mesa.git"
-tar -czf "$out/direct-source.tar.gz" -C "$stage" "$player" "$plugin" "$worker" \
+tar -czf "$out/direct-source.tar.gz" -C "$stage" "$player" "$plugin" "$worker" "$kit" \
 	-C "$scratch/mesa" include \
 	-C "$os" License.md data/system/data/licenses
 
@@ -114,23 +116,26 @@ docker run --rm -i --network=none -e HOME=/tmp -e TERM=dumb -e GIT_OPTIONAL_LOCK
 	-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
 	-v "$os:/src:ro" -v "$stage/$player:/src/$player:ro" -v "$stage/$plugin:/src/$plugin:ro" \
 	-v "$os/generated.x86_64:/baseline:ro" -v "$out:/result" \
-	-v "$stage/$worker:/worker:ro" -v "$base:/media:ro" -v "$scratch/mesa/include:/khronos:ro" \
+	-v "$stage/$kit:/src/$kit:ro" -v "$stage/$worker:/worker:ro" -v "$base:/media:ro" -v "$scratch/mesa/include:/khronos:ro" \
 	--mount type=volume,destination=/src/generated.x86_64,volume-nocopy \
 	-w /src/generated.x86_64 "$image" bash -euo pipefail -s <<'BUILD' 2>&1 | tee "$out/direct-container.log"
 cp -a --reflink=auto /baseline/. .
 release=$PWD/objects/haiku/x86_64/release
 player=$release/apps/mediaplayer
 plugin=$release/add-ons/media/plugins/ffmpeg
+kit=$release/kits/media
 test -f "$player/MediaPlayer" && test -f "$plugin/ffmpeg" || exit 1
-# Recompile both complete targets. A stale FFmpegPlugin.o could allocate
+# Recompile all three complete Jam targets. A stale FFmpegPlugin.o could allocate
 # a smaller AVCodecDecoder after the stream client's class layout changed.
 mv "$player" /tmp/original-player
 mv "$plugin" /tmp/original-ffmpeg
-jam -n MediaPlayer ffmpeg >/result/direct-dryrun.log 2>&1 || { tail -100 /result/direct-dryrun.log; exit 1; }
-for unit in VideoProducer ProxyVideoSupplier MediaTrackVideoSupplier AVCodecDecoder AVFormatReader FFmpegPlugin; do
+mv "$kit" /tmp/original-media-kit
+jam -n MediaPlayer ffmpeg libmedia.so >/result/direct-dryrun.log 2>&1 || { tail -100 /result/direct-dryrun.log; exit 1; }
+for unit in MainApp PluginManager VideoProducer ProxyVideoSupplier MediaTrackVideoSupplier AVCodecDecoder AVFormatReader FFmpegPlugin; do
 	grep -Fq "$unit.cpp" /result/direct-dryrun.log || { echo "missing direct rebuild: $unit"; exit 1; }
 done
-jam -j4 MediaPlayer ffmpeg
+jam -j4 MediaPlayer ffmpeg libmedia.so
+cp "$kit/libmedia.so" /result/libmedia.so
 cp "$player/MediaPlayer" /result/MediaPlayer
 cp "$plugin/ffmpeg" /result/ffmpeg-plugin
 
@@ -157,8 +162,25 @@ verify_sources
 check_baseline
 (cd "$base" && sha256sum --quiet -c "$out/baseline.sha256")
 python3 -B "$here/verify-direct.py" "$out" "$base" | tee "$out/verify-direct.txt"
+# The package contains only the player, add-on, app-local Media Kit, window
+# child and licensing. Never stage this package in the system or boot tree.
+python3 -B "$here/direct_payload.py" "$out" "$base" --stage "$scratch/package"
+docker run --rm --network=none -e HOME=/tmp -e TERM=dumb \
+    -v "$scratch/package:/payload:ro" -v "$out:/result" "$image" \
+    package create -q -C /payload /result/renku_n150_direct-0.1.0-1-x86_64.hpkg
+python3 -B "$here/direct_payload.py" "$out" "$base" | tee "$out/direct-package.txt"
+check_baseline
+verify_sources
 (
 	cd "$out"
 	find . -maxdepth 1 -type f ! -name DIRECT.sha256 -printf '%f\0' | sort -z | xargs -0 sha256sum >DIRECT.sha256
 	sha256sum --quiet -c DIRECT.sha256
 )
+# The Actions artifact has a complete sibling component tree. Also keep
+# standalone rebuilds possible with just the pinned baseline media folder.
+artifact=$(dirname "$out")
+if [[ $out == "$artifact/native-direct" && $base == "$artifact/native-components/media" ]]; then
+	python3 -B "$here/check-direct-runtime.py" "$artifact"
+else
+	echo 'DIRECT_RUNTIME=DEFERRED NEEDS_COMPLETE_COMPONENTS_ARTIFACT=1'
+fi

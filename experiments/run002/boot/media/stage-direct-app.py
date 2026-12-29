@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Patch only the disposable Jam overlay used by build-direct.sh."""
+from pathlib import Path
+import sys
+
+HERE = Path(__file__).resolve().parents[2] / "integration"
+APP = "src/apps/mediaplayer/"
+KIT = "src/kits/media/"
+PIN = {
+    APP+"MainApp.cpp": "127c9f68bbdac3e8bb16b43d9c601e689bcf879564e9a37e8f513aabc1d2334a",
+    APP+"MediaPlayer.rdef": "9b237dbab893b3f7571c3ff657e125102f465bc2a3448bf5e83abef4becb97eb",
+    APP+"settings/Settings.h": "924e42ec0b1e76eea0990802bf2aaaa65f40688af75190791b1310e21993bfc4",
+    KIT+"PluginManager.cpp": "a2e82e01ee4c897dde07ef76ac424f62442c140768babdafc65ce2ff606d6a4c",
+    KIT+"Jamfile": "04d6fb6d2c45451414a8d4b5f572745e8c2754de58253c27d8ae570aac501f20",
+}
+START = r'''	// Require the app-local Media Kit before enabling the private add-on.
+	typedef const char* (*DirectPath)();
+	DirectPath directPath = reinterpret_cast<DirectPath>(
+		dlsym(RTLD_DEFAULT, "n150_direct_plugin_path_v1"));
+	if (directPath == NULL || strcmp(directPath(),
+			"/boot/system/data/n150-direct/ffmpeg") != 0) {
+		fprintf(stderr, "N150Player: private Media Kit missing\n");
+		return 1;
+	}
+	if (getenv("RENKU_N150_PRIVATE_VA") == NULL
+		&& setenv("RENKU_N150_PRIVATE_VA", "auto-direct", 1) != 0)
+		return 1;
+
+'''
+
+
+def stage(root):
+    import hashlib
+    src = {}
+    for name, digest in PIN.items():
+        path = root / name
+        if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError("unexpected staged blob " + name)
+        src[name] = path.read_text()
+    if not (root/"src/apps/n150-va-direct/integration/NativeDirectWorker.cpp").is_file():
+        raise ValueError("stage the isolated window worker first")
+    header = root / KIT / "N150PrivatePlugin.h"
+    if header.is_symlink() or header.exists():
+        raise ValueError("overlay exists")
+    def patch(name, before, after):
+        if src[name].count(before) != 1:
+            raise ValueError((name, before))
+        src[name] = src[name].replace(before, after)
+    for name in (APP+"MainApp.cpp", APP+"MediaPlayer.rdef"):
+        patch(name, "application/x-vnd.Haiku-MediaPlayer", "application/x-vnd.RenkuOS-N150Player")
+    app = APP+"MainApp.cpp"
+    patch(app, "#include <stdio.h>", "#include <stdio.h>\n#include <dlfcn.h>\n#include <string.h>")
+    patch(app, "MediaPlayer Current Playlist", "N150Player Current Playlist")
+    patch(app, "\t_InstallPlaylistMimeType();", "")
+    patch(app, "\tEventQueue::CreateDefault();", START+"\tEventQueue::CreateDefault();")
+    patch(APP+"settings/Settings.h", 'SETTINGS_FILENAME "MediaPlayer"', 'SETTINGS_FILENAME "N150Player"')
+    resource = APP+"MediaPlayer.rdef"
+    begin, end = (src[resource].index("resource "+key) for key in ("file_types", "vector_icon"))
+    patch(resource, src[resource][begin:end], "")
+    patch(resource, "x-vnd.Haiku-MediaPlayer:System name:MediaPlayer",
+          "x-vnd.RenkuOS-N150Player:System name:N150Player")
+    patch(resource, 'short_info = "MediaPlayer"', 'short_info = "N150Player"')
+    manager = KIT+"PluginManager.cpp"
+    patch(manager, '#include <image.h>', '#include <image.h>\n#include <Entry.h>\n#include "N150PrivatePlugin.h"')
+    patch(manager, 'id = load_add_on(p.Path());', 'id = n150LoadRegisteredPlugin(ref, p.Path());')
+    for name, body in src.items():
+        if name != KIT+"Jamfile":
+            (root/name).write_text(body)
+    header.write_bytes((HERE/header.name).read_bytes())
+    print("DIRECT_APP_STAGING=PASS PRIVATE_KIT=1 SYSTEM_HANDLERS=0")
+
+
+if __name__ == "__main__":
+    stage(Path(sys.argv[1]))

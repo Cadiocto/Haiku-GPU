@@ -49,7 +49,30 @@ def verify_worker(folder):
     print("DIRECT_WINDOW_WORKER_LINK=PASS VA_TRANSFER=COMPILED WINDOW_COPY=COMPILED")
 
 
-def verify(folder, baseline):
+def verify_app(folder):
+    kit = folder / "libmedia.so"
+    info = listing("readelf", "-Whd", kit)
+    require("ELF64" in info and "X86-64" in info and "DYN" in info
+            and re.findall(r"\(SONAME\).*?\[(.*?)\]", info) == ["libmedia.so"],
+            "private Media Kit ABI")
+    require(not re.search(r"\((?:RUNPATH|RPATH)\)|NEEDED.*\[lib(?:c\.|EGL|GL|av|va)", info),
+            "unexpected Media Kit dependency")
+    marker = "n150_direct_plugin_path_v1"
+    table = listing("nm", "-D", kit)
+    require(re.search(r" T " + marker + "$", table, re.M), "missing Media Kit marker")
+    require(re.search(r" U load_add_on(?:@.*)?$", table, re.M), "missing add-on loader")
+    needed = [marker, "auto-direct", "/boot/system/data/n150-direct/ffmpeg"]
+    for path, tokens in ((kit, [*needed, "/boot/system/add-ons/media/plugins/ffmpeg"]),
+                         (folder/"MediaPlayer", [*needed, "application/x-vnd.RenkuOS-N150Player",
+                                                 "N150Player Current Playlist"])):
+        body = path.read_bytes()
+        for token in tokens:
+            require(token.encode()+b"\0" in body, ("private player stage", token))
+    (folder/"direct-kit.dynamic").write_text(info)
+    print("DIRECT_APP_LINK=PASS PRIVATE_KIT=1 SYSTEM_HANDLERS=0")
+
+
+def verify_pair(folder, baseline, *, historical=False):
     require(folder.resolve() != baseline.resolve(), "use separate target and baseline directories")
     player = folder / "MediaPlayer"
     plugin = folder / "ffmpeg-plugin"
@@ -70,7 +93,12 @@ def verify(folder, baseline):
         require(re.search(r"\b" + symbol + r"\b", imports), ("plugin import", symbol))
     require(claim not in imports + definitions, "plugin must look up the player export at runtime")
     payload = plugin.read_bytes()
-    for token in (claim, "RENKU_N150_PRIVATE_VA", "direct", "auto-direct"):
+    tokens = [claim, "RENKU_N150_PRIVATE_VA", "direct",
+              "/boot/system/data/n150-va/n150-va-direct"]
+    if not historical:
+        tokens += ["auto-direct"]
+        require(b"reason=direct-unavailable" in payload, "missing software recovery")
+    for token in tokens:
         require(token.encode() + b"\0" in payload, ("plugin lookup", token))
     for path in (player, plugin):
         other = baseline / path.name
@@ -82,7 +110,13 @@ def verify(folder, baseline):
                 ("changed dependencies", path.name))
         require(not re.search(r"\((?:RUNPATH|RPATH)\)|NEEDED.*\[lib(?:va|GL|EGL)", current),
                 ("unexpected private dependency", path.name))
+    print("DIRECT_PAIR=PASS HISTORICAL_PAIR=%d" % historical)
+
+
+def verify(folder, baseline):
+    verify_pair(folder, baseline)
     verify_worker(folder)
+    verify_app(folder)
     print("DIRECT_PLAYER_LINK=PASS CLAIM_EXPORT=PASS PLUGIN_LOOKUP=STATIC")
     print("BASELINE=UNCHANGED EXECUTED=0 WORKER=NOT_INSTALLED GPU=NOT_RUN")
 

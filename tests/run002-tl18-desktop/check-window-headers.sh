@@ -32,6 +32,23 @@ flags=(-Wall -Wextra -Werror -Wno-multichar -fPIC -O2 -std=gnu++17
 for dir in "$h/os" "$h/os/"{app,kernel,support,interface,storage,add-ons/graphics}; do
     flags+=(-isystem "$dir")
 done
+# Validate the actual application-local registry shim against the pinned
+# entry_ref, get_ref_for_path and image_id signatures, without a target link.
+cat > "$tmp/kit.cpp" <<'CPP'
+#include <image.h>
+#include <Entry.h>
+#include "N150PrivatePlugin.h"
+image_id checkLoader(const entry_ref& ref, const char* original)
+{
+    return n150LoadRegisteredPlugin(ref, original);
+}
+CPP
+"${CXX:-g++}" "${flags[@]}" -I"$here/../../experiments/run002/integration" \
+    -c "$tmp/kit.cpp" -o "$tmp/kit.o"
+nm -C "$tmp/kit.o" > "$tmp/kit.symbols"
+grep -Fq ' T n150_direct_plugin_path_v1' "$tmp/kit.symbols"
+grep -Fq ' U load_add_on' "$tmp/kit.symbols"
+grep -Fq ' U get_ref_for_path' "$tmp/kit.symbols"
 "${CXX:-g++}" "${flags[@]}" -c "$app/integration/NativeDirectWorker.cpp" -o "$tmp/worker.o"
 nm -uC "$tmp/worker.o" > "$tmp/imports"
 for symbol in 'BView::DrawBitmap(' 'BWindow::BWindow(' 'BBitmap::BBitmap(' 'BApplication::BApplication(' \
@@ -39,4 +56,17 @@ for symbol in 'BView::DrawBitmap(' 'BWindow::BWindow(' 'BBitmap::BBitmap(' 'BApp
     grep -Fq " U $symbol" "$tmp/imports" || { echo "missing worker import $symbol" >&2; exit 1; }
 done
 if grep -Eq ' U (gl[A-Z]|egl[A-Z]|__wrap_|__vaDriverInit)' "$tmp/imports"; then exit 1; fi
+if [[ -n ${N150_DIRECT_BASELINE:-} ]]; then
+    # Match the generated host object's actual C imports to the Haiku
+    # FFmpeg/VA exports. C++ and system ABI checks require a target link.
+    media=$(realpath -e "$N150_DIRECT_BASELINE")
+    (cd "$media" && sha256sum --quiet -c MEDIA.sha256)
+    nm -u "$tmp/worker.o" | awk '$NF ~ /^(av|va[A-Z])/ { print $NF }' | sort -u >"$tmp/required"
+    nm -D --defined-only "$media"/{libavcodec.so,libavutil.so,libva.so.2} \
+        | awk '{ print $NF }' | cut -d@ -f1 | sort -u >"$tmp/available"
+    comm -23 "$tmp/required" "$tmp/available" >"$tmp/missing"
+    test -s "$tmp/required"
+    if [[ -s $tmp/missing ]]; then cat "$tmp/missing" >&2; exit 1; fi
+    echo "DIRECT_WORKER_C_IMPORTS=$(wc -l < "$tmp/required") MISSING=0"
+fi
 echo 'HOST_WINDOW_WORKER_HEADERS=PASS PRIVATE_VA_TRANSFER=COMPILED TARGET_LINK=NOT_RUN'

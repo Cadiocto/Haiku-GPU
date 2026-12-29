@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+// Included only in the experimental player's application-local Media Kit.
+// Preserve the system registry order and identity. Replace only the registered
+// system ffmpeg image, never an unrelated reader, codec or user add-on.
+#ifndef N150_PRIVATE_PLUGIN_H
+#define N150_PRIVATE_PLUGIN_H
+
+#include <stdlib.h>
+#include <string.h>
+
+extern "C" __attribute__((visibility("default"))) const char*
+n150_direct_plugin_path_v1()
+{
+	return "/boot/system/data/n150-direct/ffmpeg";
+}
+
+static image_id
+n150LoadRegisteredPlugin(const entry_ref& ref, const char* original)
+{
+	const char* mode = getenv("RENKU_N150_PRIVATE_VA");
+	const bool automatic = mode != NULL && strcmp(mode, "auto-direct") == 0;
+	entry_ref ffmpeg;
+	if ((automatic || (mode != NULL && strcmp(mode, "direct") == 0))
+		&& get_ref_for_path("/boot/system/add-ons/media/plugins/ffmpeg",
+			&ffmpeg) == B_OK && ref == ffmpeg) {
+		image_id image = load_add_on(n150_direct_plugin_path_v1());
+		if (image >= B_OK || !automatic)
+			return image;
+	}
+	return load_add_on(original);
+}
+#endif
