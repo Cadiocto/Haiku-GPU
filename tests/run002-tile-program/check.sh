@@ -144,6 +144,10 @@ CHECK
             ffmpeg -nostdin -loglevel error -xerror -y -threads 1 -filter_threads 1 -i source.mkv \
                 -pix_fmt "$pixels" -threads 1 -f rawvideo pixels.raw
             N150_TILE_FILE=1 ./program source.mkv "$codec" "$bits"
+            if [[ $N150_TILE_READBACK == loader && ${N150_TILE_REPLAY:-0} == 1 ]]; then
+                seq=$(python3 -B "$tests/show-existing.py" "$codec" "$bits" "$width" "$height")
+                N150_TILE_FILE=1 ./program show.mkv "$codec" "$bits" "show-$seq"
+            fi
             if [[ $N150_TILE_READBACK == loader && $kind != split ]]; then
                 for reason in stale depth; do
                     N150_TILE_FILE=1 ./program source.mkv "$codec" "$bits" "$reason" \

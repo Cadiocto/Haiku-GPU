@@ -14,6 +14,9 @@ NativeVcsBacking::Pool plan{};
 HevcStorage layout{};
 uint64_t root0;
 unsigned depth,width,height,submitted,queries,limits,waits,reads;
+bool reading=false;
+uint8_t* snapshotBytes=nullptr;
+unsigned allocations=0,releases=0;
 int original=-1,duplicate=-1;
 std::vector<uint8_t> pixels;
 const char* caseName;
@@ -65,6 +68,34 @@ void openModel()
 	if (test("empty")) transport::offer.caps.codecs=0;
 	fillVideo=fill;
 }
+}
+// Only track the exact-size staging allocation during the render ioctl.
+// Other allocations belong to FFmpeg, libva, the model and the decoder.
+extern "C" void* __real_malloc(size_t);
+extern "C" void __real_free(void*);
+extern "C" void* __wrap_malloc(size_t n)
+{
+	auto* ptr=__real_malloc(n);
+	if (reading && n==pixels.size()) {
+		assert(ptr && !snapshotBytes && !allocations++);
+		snapshotBytes=static_cast<uint8_t*>(ptr);
+	}
+	return ptr;
+}
+static void checkErased()
+{
+	assert(snapshotBytes && !releases);
+	for (size_t i=0;i<pixels.size();++i) assert(!snapshotBytes[i]);
+}
+extern "C" void __wrap_free(void* ptr)
+{
+	if (ptr && ptr==snapshotBytes) {
+		assert(!reading);
+		checkErased();
+		++releases;
+		snapshotBytes=nullptr;
+	}
+	__real_free(ptr);
 }
 extern "C" int __real_avpriv_open(const char*,int,...);
 extern "C" int __wrap_avpriv_open(const char* path,int flags,...)
@@ -123,8 +154,11 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 			if (test("lost")) transport::denyCopy=q;
 		}
 		if (x.op==RENKU_VLD_WAIT) ++waits;
-		if (x.op==RENKU_VLD_READ) ++reads;
+		reading=x.op==RENKU_VLD_READ;
+		if (reading) ++reads;
 		rc=transport::issue(*q);
+		if (reading) checkErased();
+		reading=false;
 		transport::denyCopy=nullptr;
 		if (x.op==RENKU_VLD_SUBMIT) assert(model.issued);
 	}
@@ -146,6 +180,9 @@ void closeModel(unsigned frames)
 	assert(limits==unsigned(!test("empty") && !test("ordinary") && !test("revoke")));
 	assert(submitted==(test("lost") ? 1u:frames) && waits==frames && reads==frames);
 	transport::finish(submitted);
+	assert(!snapshotBytes && !reading && allocations==unsigned(frames!=0) && releases==allocations);
+	if (frames) printf("PASS render readback snapshots=%u released=%u scrubbed=%u bytes=%zu\n",
+		allocations,releases,reads,pixels.size());
 	assert(!model.attached && !model.pinned && storage.releasable());
 	assert(!gates::vcs::grant.ticket.serial && !memcmp(table,baseline,sizeof(baseline)));
 	finishGate(false);

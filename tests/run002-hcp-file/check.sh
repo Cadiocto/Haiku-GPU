@@ -37,7 +37,7 @@ if grep -Fxq '#define CONFIG_LIBDAV1D_DECODER 1' "$sdk/config_components.h"; the
     fi
 fi
 g++ "${flags[@]}" -no-pie "$tests/run002-hcp-file/player.cpp" ./*.o \
-    -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=avpriv_open "${libs[@]}" \
+    -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=avpriv_open,--wrap=malloc,--wrap=free "${libs[@]}" \
     ./libva.so.2 -Wl,-rpath,"$work" -lm -pthread -ldl -o player
 export LIBVA_DRIVER_NAME=invalid LIBVA_DRIVERS_PATH="$work/invalid"
 for bits in 8 10; do

@@ -28,7 +28,12 @@ int original=-1,duplicate=-1;
 bool av1=false,ten=false,stale=false;
 uint32_t profile=0;
 unsigned queries=0,limits=0,bindings=0,submits=0,waits=0,reads=0,unbinds=0;
-uint32_t target=0;
+uint32_t target=0,decoded[6]{};
+unsigned replay=0;
+uint32_t displayTarget()
+{
+	return replay && reads==6 ? decoded[replay-1]:target;
+}
 uint64_t totalBytes=0,packed=0;
 void control(renku_vld_control& q)
 {
@@ -49,7 +54,8 @@ void control(renku_vld_control& q)
 			&& x.count<=RENKU_VLD_MAX_PARTS && submits==waits && submits==reads);
 		const auto* parts=reinterpret_cast<const renku_vld_part*>(x.address);
 		for (unsigned i=2;i<x.count;i+=2) packed+=parts[i].bytes;
-		target=x.target;
+		assert(submits<6);
+		decoded[submits]=target=x.target;
 		++submits;
 	}
 	assert(!tileFileDispatch(q,defaults));
@@ -63,12 +69,16 @@ void control(renku_vld_control& q)
 				&& ++waits==submits);
 			break;
 		case RENKU_VLD_READ:
-			assert(q.out.result==RENKU_VLD_OK && x.target==target && x.sequence==waits && ++reads==waits
+			assert(q.out.result==RENKU_VLD_OK && x.target==displayTarget()
+				&& x.sequence==(reads==6 ? replay:waits) && reads<=6
 				&& q.out.bytes==x.bytes && x.bytes==width*height*3u/(ten ? 1:2));
+			if (reads==6) assert(replay && submits==6 && waits==6 && x.target!=target);
+			else assert(reads+1==waits);
+			++reads;
 			totalBytes+=x.bytes;
 			break;
 		case RENKU_VLD_UNBIND:
-			assert(q.out.result==RENKU_VLD_OK && reads==6 && !unbinds++);
+			assert(q.out.result==RENKU_VLD_OK && reads==6+unsigned(replay!=0) && !unbinds++);
 			break;
 		default: abort();
 	}
@@ -82,11 +92,13 @@ struct Consumer {
 	VADisplay display=nullptr;
 	int64_t stamp=-1;
 	unsigned frames=0;
+	uint32_t current=0;
 	uint64_t checked=0;
 	bool offer(VADisplay d,const AVFrame& frame,int64_t time)
 	{
+		current=displayTarget();
 		assert(d && frame.format==AV_PIX_FMT_VAAPI && frame.width==int(width)
-			&& frame.height==int(height) && time>stamp && target==uintptr_t(frame.data[3]));
+			&& frame.height==int(height) && time>stamp && current==uintptr_t(frame.data[3]));
 		const unsigned pitch=width*(ten ? 2:1);
 		if (!frames) {
 			display=d;
@@ -99,10 +111,10 @@ struct Consumer {
 				&& image.format.fourcc==fmt.fourcc && image.pitches[0]==pitch && image.pitches[1]==pitch
 				&& image.offsets[0]==0 && image.offsets[1]==pitch*height && image.data_size==pitch*height*3/2);
 		}
-		assert(display==d && !vaGetImage(d,target,0,0,width,height,image.image_id));
+		assert(display==d && !vaGetImage(d,current,0,0,width,height,image.image_id));
 		void* bytes=nullptr;
 		assert(!vaMapBuffer(d,image.buf,&bytes) && bytes);
-		assert(vaGetImage(d,target,0,0,width,height,image.image_id)!=VA_STATUS_SUCCESS);
+		assert(vaGetImage(d,current,0,0,width,height,image.image_id)!=VA_STATUS_SUCCESS);
 		uint8_t row[2*width];
 		for (unsigned p=0;p<2;++p) {
 			const auto* data=static_cast<const uint8_t*>(bytes)+image.offsets[p];
@@ -115,7 +127,7 @@ struct Consumer {
 		stamp=time;
 		return true;
 	}
-	bool retired(const AVFrame& frame) { return target==uintptr_t(frame.data[3]); }
+	bool retired(const AVFrame& frame) { return current==uintptr_t(frame.data[3]); }
 };
 }
 extern "C" int __real_avpriv_open(const char*,int,...);
@@ -157,7 +169,9 @@ int main(int argc,char** argv)
 	assert(argc==4 || argc==5);
 	const bool depth=argc==5 && !strcmp(argv[4],"depth");
 	stale=argc==5 && !strcmp(argv[4],"stale");
-	assert(argc==4 || depth || stale);
+	if (argc==5 && !strncmp(argv[4],"show-",5) && strlen(argv[4])==6
+		&& argv[4][5]>='1' && argv[4][5]<='5') replay=argv[4][5]-'0';
+	assert(argc==4 || depth || stale || replay);
 	av1=!strcmp(argv[2],"av1");
 	ten=!strcmp(argv[3],"10");
 	assert((av1 || !strcmp(argv[2],"vp9")) && (ten || !strcmp(argv[3],"8")));
@@ -174,7 +188,7 @@ int main(int argc,char** argv)
 	src->pkt_timebase={1,1000000};
 	auto* p=av_packet_alloc();
 	assert(p);
-	Consumer out{fopen("pixels.raw","rb")};
+	Consumer out{fopen(replay ? "show.raw":"pixels.raw","rb")};
 	assert(out.pixels);
 	{
 		n150_stream::Decoder decoder;
@@ -193,7 +207,7 @@ int main(int argc,char** argv)
 			assert(rc<0 && rc!=AVERROR_EOF && rc!=AVERROR(EAGAIN) && !out.frames);
 			assert(!bindings && !submits && !unbinds && limits==unsigned(depth));
 		} else {
-			assert(rc==AVERROR_EOF && out.frames==6 && fgetc(out.pixels)==EOF);
+			assert(rc==AVERROR_EOF && out.frames==6+unsigned(replay!=0) && fgetc(out.pixels)==EOF);
 			assert(!vaDestroyImage(out.display,out.image.image_id) && decoder.closeSurfaces());
 		}
 	}
@@ -209,8 +223,10 @@ int main(int argc,char** argv)
 			argv[2],argv[3],argv[4]);
 		return 0;
 	}
-	assert(limits==1 && bindings==1 && unbinds==1 && submits==6 && reads==6
+	assert(limits==1 && bindings==1 && unbinds==1 && submits==6 && reads==6+unsigned(replay!=0)
 		&& waits==6 && out.checked==totalBytes && packed>0);
+	if (replay) printf("PASS show_existing_frame %s %s-bit prior=%u submit=6 wait=6 read=7 VCS=NOT_RUN\n",
+		argv[2],argv[3],replay);
 	printf("PASS FFmpeg6 private loader %s %s-bit profile=%u %ux%u frames=%u image_alloc=1 mapped_B=%llu packed_B=%llu VCS=NOT_RUN\n",
 		argv[2],argv[3],profile,width,height,reads,(unsigned long long)totalBytes,(unsigned long long)packed);
 }

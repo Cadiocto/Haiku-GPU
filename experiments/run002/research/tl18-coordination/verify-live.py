@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Cross-check a TL18 desktop ISO and offline evidence against a specific git tree."""
+import argparse
+import hashlib
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+OS = "1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d"
+RC2 = {
+    "intel_extreme.accelerant": "6ba2e02dde047ccac5dee55b73acf85a7b796a5b412feba6409b74a4f2d095f7",
+    "intel_extreme_n150.accelerant": "6f279a1acce635da39331988c823aee0a705e9792f02d3ee63207db784820ef4",
+}
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with path.open('rb') as f:
+        for chunk in iter(lambda: f.read(4 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def fields(path, expected):
+    lines = path.read_text().splitlines()
+    for key, value in expected.items():
+        rows = [s for s in lines if s.startswith(key+'=')]
+        require(rows == [key+'='+str(value)], f'{path.name} inconsistent {key}')
+
+
+def verify(d, sha, number, run, iso):
+    require(re.fullmatch('[a-f0-9]{40}', sha) and number > 0 and run > 0, 'invalid build identity')
+    tree = subprocess.check_output(['git', 'rev-parse', sha+'^{tree}'], text=True).strip()
+    common = dict(RENKUOS_SOURCE_SHA=OS, RUN_ID=run)
+    fields(d/'BCS0-BUILD.txt', dict(common, BUILD_SOURCE_SHA=sha, SOURCE_TREE=tree, RUN_NUMBER=number))
+    result = d/'CP37D-BCS0-RESULT.txt'
+    fields(result, dict(common, SOURCE_SHA=sha, BOOT_PROFILE='TL18_DESKTOP_SESSION',
+                        OFFLINE_BCS0_PIPELINE='PASS', HOST_QUALIFICATION='PASS', CP35_BASELINE_REPLAY='PASS',
+                        NATIVE_BCS0_BUILD='PASS', NATIVE_OUTPUT_RC2='PASS', STATIC_HPKG='PASS', EFI_ESP='PASS',
+                        APP_SERVER='TL18_FRAME_CLIENT', KERNEL_RENDER_SERVICE='V7_DESKTOP',
+                        PRIVATE_VA_ISO='PASS', MEDIAKIT='FFMPEG6_CPU', MEDIAPLAYER='INCLUDED',
+                        LIVE_ISO_GENERATION='PASS', QEMU_OVMF='PASS', USER_QEMU='SECOND_DISPOSABLE_COPY',
+                        PHYSICAL_GPU='NOT_RUN', RCS='NOT_RUN', VCS='NOT_RUN', IRIS_HW='NOT_RUN',
+                        DESKTOP_GPU='NOT_RUN', HARDWARE_ACCEPTANCE='NOT_CLAIMED'))
+    hpkg = d/'package-static'
+    paths = (hpkg/'HPKG-PATHS.txt').read_text().splitlines()
+    for name in ('servers/app_server', 'apps/MediaPlayer', 'bin/n150_desktop_run',
+                 'add-ons/kernel/generic/n150_offscreen_review', 'add-ons/kernel/drivers/bin/n150_render',
+                 'data/n150-va/iris-client', 'data/n150-va/libEGL_n150.so.1', 'data/n150-va/libdrm.so.2',
+                 'data/n150-va/libva.so.2', 'data/n150-va/libavcodec.so.60', 'add-ons/va/renku_iHD_drv_video.so',
+                 'data/n150-direct/N150Player', 'data/n150-direct/ffmpeg', 'data/n150-direct/lib/libmedia.so'):
+        require(paths.count(name) == 1, 'missing or duplicate package member '+name)
+    native = d/'native'
+    for name, pin in RC2.items():
+        require(digest(native/name) == pin, 'RC2 mismatch '+name)
+        require(pin+'  add-ons/accelerants/'+name in (hpkg/'RC2-BASELINE-COMPARISON.txt').read_text().splitlines(),
+                'missing RC2 comparison '+name)
+    desktop = (native/'DESKTOP-RUN.sha256').read_bytes()
+    require(desktop == (hpkg/'DESKTOP-RUN.sha256').read_bytes() and desktop in result.read_bytes(),
+            'desktop component mismatch')
+    require((digest(native/'n150_desktop_run')+'  bin/n150_desktop_run').encode() in desktop.splitlines(),
+            'desktop client mismatch')
+    for file in ('BCS0-QEMU-VERIFY.log', 'USER-QEMU-VERIFY.log'):
+        fields(d/file, dict(M2_GUEST_BUILD=sha, CP37D_QEMU_OVMF_USB_FOREIGN_GPU='PASS'))
+    require('BCS0_GUEST_REPORT=PASS (OVMF USB, foreign VGA, strict NOT_RUN, 0/0)' in
+            (d/'BCS0-QEMU-VERIFY.log').read_text().splitlines(), 'wrong first boot')
+    boot = (d/'USER-QEMU-VERIFY.log').read_text().splitlines()
+    probes = [s for s in boot if s.startswith('QEMU_PROBES=')]
+    prefix = f'QEMU_PROBES=PASS build={sha} rc=0,0,0,0,0,0,0,0,0 DIRECT_LOADERS=PASS VCS=NOT_RUN GPU=NOT_RUN REPORT_SHA256='
+    require(len(probes) == 1 and re.fullmatch(re.escape(prefix)+'[a-f0-9]{64}', probes[0]), 'second boot probes')
+    raw = (d/'USER-QEMU-PROBES.txt').read_text()
+    for marker in ('TL18_VIEW_CHECK w=400 h=256 commands=16 samples=17 rgb_pixels=1740800 bad_rgb=0',
+                   'PASS adapter=softpipe cycles=2 contexts=4 frames=32 exact_pixels=35840'):
+        require(marker in raw, 'missing '+marker)
+    declared = (d/'RenkuOS-N150-BCS0-Live.iso.sha256').read_text().split()
+    require(len(declared) == 2 and re.fullmatch('[a-f0-9]{64}', declared[0])
+            and Path(declared[1]).name == 'RenkuOS-N150-BCS0-Live.iso', 'bad ISO digest record')
+    lines = (d/'VA-ISO.log').read_text().splitlines()
+    for row in (f'DIRECT_LIVE_INPUT=PASS SOURCE={sha} PRIVATE_ELF=4 AUTOSTART=0',
+                'DIRECT_LIVE_ROUTES=PASS STOCK_MEDIAKIT=UNCHANGED DIRECT_ELF=4 AUTOSTART=0 GPU=NOT_RUN',
+                f'PRIVATE_VA_ISO=PASS ISO_SHA256={declared[0]} AUTOSTART=0 TARGET_EXECUTION=0 VCS=UNTESTED'):
+        require(lines.count(row) == 1, 'missing or duplicate '+row)
+    if iso is not None:
+        require(iso.stat().st_size == int((d/'BCS0-ISO-SIZE-BYTES.txt').read_text()), 'ISO size mismatch')
+        require(digest(iso) == declared[0], 'ISO digest mismatch')
+    print(f'EVIDENCE=PASS build={sha} run={number} ISO={"PASS" if iso else "NOT_CHECKED"} '
+          f'SHA256={declared[0]} OVMF=2 GPU=NOT_RUN')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('evidence', type=Path)
+    parser.add_argument('commit')
+    parser.add_argument('number', type=int)
+    parser.add_argument('run', type=int)
+    parser.add_argument('iso', nargs='?', type=Path)
+    args = parser.parse_args()
+    try:
+        verify(args.evidence, args.commit, args.number, args.run, args.iso)
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        sys.exit('EVIDENCE=FAIL '+str(exc))

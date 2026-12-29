@@ -139,7 +139,17 @@ static int fileDispatch(renku_vld_control& q,const Gen12Defaults& defaults)
 		assert(d.prepareBlank(span,size) && blankSync==size);
 		assert(model.signaled && model.stopped && !model.attached);
 	} else if (x.op==RENKU_VLD_READ) {
-		assert(x.bytes==bytes && x.address && x.sequence==loads);
+		assert(x.bytes==bytes && x.address);
+		if (x.sequence!=loads) {
+			// A real FFmpeg display-only packet. No new WAIT, STOP or LOAD.
+			// The consumer independently checks both planes against show.raw.
+			assert(loads==6 && x.sequence && x.sequence<loads && x.target!=previousRead.target);
+			const auto before=loads;
+			assert(file.read(q,address,scratch,bytes)==B_OK && q.out.bytes==bytes && loads==before);
+			memcpy(reinterpret_cast<void*>(x.address),scratch,bytes);
+			memset(scratch,0,bytes);
+			return 0;
+		}
 		auto invalid=q;
 		invalid.in.bytes--;
 		assert(file.read(invalid,address,scratch,bytes)==B_BAD_VALUE);

@@ -133,6 +133,27 @@ private:
 	MediaOffer offer{};
 	MediaChannel channel{};
 	bool submitted=false;
+	// HCP and tile READ are synchronous and serialized by this file's
+	// lock. Reuse a single exact-sized snapshot until unbind, never a
+	// mapping of the active DPB. Every return path scrubs it after use.
+	uint8_t* readback=nullptr;
+	size_t readbackSize=0;
+	uint8_t* snapshot(size_t size)
+	{
+		if (readback) return size==readbackSize ? readback:nullptr;
+		if (size && (readback=static_cast<uint8_t*>(malloc(size)))) readbackSize=size;
+		return readback;
+	}
+	void scrub()
+	{
+		memset(readback,0,readbackSize);
+	}
+	void dropSnapshot()
+	{
+		if (readback) free(readback);
+		readback=nullptr;
+		readbackSize=0;
+	}
 	bool currentOffer() const
 	{
 		MediaOffer now{};
@@ -321,6 +342,7 @@ private:
 		}
 #ifdef N150_DESKTOP_MEDIA_FILE
 		if (provider) {
+			dropSnapshot();
 			// A detached VCS owner cannot be reattached in the same epoch.
 			// Retry only the unpaid release steps, even on a different team.
 			lost=true;
@@ -435,12 +457,11 @@ private:
 		if (channel.parser) {
 			const uint32_t row=pitchBytes;
 			const LinearSurface l{x.bytes,0,row*h,uint32_t(w),uint32_t(h),row,row,row!=w};
-			auto* data=static_cast<uint8_t*>(malloc(x.bytes));
+			auto* data=snapshot(x.bytes);
 			if (!data) return B_NO_MEMORY;
 			const auto rc=provider->readHcp(channel.token,tag,l,data,x.bytes) && retained()
 				? user_memcpy(reinterpret_cast<void*>(x.address),data,x.bytes):B_BAD_DATA;
-			memset(data,0,x.bytes);
-			free(data);
+			scrub();
 			if (rc!=B_OK) { lost=true; return rc; }
 			q.out.bytes=x.bytes;
 			return B_OK;
@@ -502,7 +523,7 @@ private:
 			n=size_t(binding.width)*binding.height*3/(ten ? 1:2);
 			if (x.bytes!=n || !validSpan(x.address,n) || x.timeout_ns
 				|| (x.address<control+sizeof(q) && x.address+n>control)) return B_BAD_VALUE;
-			data=static_cast<uint8_t*>(malloc(n));
+			data=snapshot(n);
 			if (!data) return B_NO_MEMORY;
 		}
 		// NativeTileFile checks the full ticket against the resident DPB.
@@ -514,7 +535,7 @@ private:
 			rc=q.out.bytes==n ? user_memcpy(reinterpret_cast<void*>(x.address),data,n):B_BAD_DATA;
 			if (rc!=B_OK) lost=true;
 		}
-		if (data) { memset(data,0,n); free(data); }
+		if (data) scrub();
 		if (rc!=B_OK && rc!=B_BUSY && rc!=B_BAD_VALUE) lost=true;
 		return rc;
 	}
