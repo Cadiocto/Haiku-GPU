@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · HEVC Main и Main10 от 128×80 до 4K
+
+База bb9294f2e69bda1fd883988607acd46f78b0504c. Linux x86_64, ASan/UBSan, ASAN_OPTIONS=detect_leaks=0 bash tests/run002-hevc/check.sh с FFmpeg host, Intel 24.4.4 и заголовками FFmpeg 6.1.5. Дважды пройдено с кодом 0. Повторный запуск в общей копии после VP9/AV1 дал идентичные восемь строк HEVC. Сверен SHA256SUMS в experiments/run002/evidence/TL18-HEVC.
+
+[№130](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52496105059) для [368bd93f](https://github.com/Cadiocto/Haiku-GPU/commit/368bd93f238e68f0356a95deafb8c748361b4ee7), дерево d2c2d6f8cfb876ed8291d421b859ba1df4e7428b, [desktop session], идёт. Отличать SHA проверяемого образа от последующих коммитов. Повторный запуск не нужен. RC2 и аппаратная точка BCS0 №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Группы тайлов AV1 и VP9 в частном VA
 
 База 45fd566de372d709ea56926cf3f212b9dcf96fc4. Linux x86_64, FFmpeg 7.1.6, ASan/UBSan, N150_INTEL_TILES, tests/run002-stream/check.sh и оба check-direct.sh/check-video.sh прошли в общей копии, выход 0. Повторно собраны 6 единиц с заголовками FFmpeg 6.1.5. Две серии и команды в experiments/run002/evidence/TL18-VLD-TILES.

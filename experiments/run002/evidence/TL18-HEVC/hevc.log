@@ -1,0 +1,29 @@
+TL18 HEVC Main/Main10 2026-12-29
+ASAN_OPTIONS=detect_leaks=0 bash tests/run002-hevc/check.sh "$ref/host" "$intel" "$ff6"
+g++ (Debian 14.2.0-19) 14.2.0
+2b77be830e7fdbab8eb08c4fa21bf15f8132cbda5df0ed449a30c7264be003ae  experiments/run002/hevc/HevcHcp.h
+65e9437c7ad0b1e16e94ccc39e0c1c5559807180de5f79e0341f735532293021  experiments/run002/hevc/HevcStorage.h
+cd57e98a060c0e6266c6894639328d650fada9072f5501f93ad92ad928b8a195  tests/run002-hevc/check.sh
+b79436add269ee423b55d30e91e5bf98ffe01796abe53feed55ed52aa8ad5deb  tests/run002-hevc/intel.inc
+c95f72cdbf7cf8a8c6573d39a94fa5d5983b89018b1d1c4cf7f14b005b74b3bd  tests/run002-hevc/main.cpp
+392317deaa84380065e2dad55d8800540f56bc24bacd8d4ad6772f518dfbf5f2  tests/run002-hevc/reject.inc
+1e8a6de7e7b57c7613ea34b8380de3168fea5b49cb9dd1f35c788b1761f62203  tests/run002-hevc/storage.inc
+771d37019e0e0a455762d9d9aec172d9ce16c8289386c89b7617c5accd76d63e  experiments/run002/render/RenderMediaVld.h
+3b042ef6f4ba09e8a6e108f04d0e565a9f465010c0784a68c55031f793fef358  experiments/run002/media/Run002VaDecoder.h
+1479fbaee4b089bdf44c61c063eac52e6f809398797174765bfd449448ab4803  experiments/run002/media/libva/renku_iHD.cpp
+182f5f4209b9eedd4d2a84a0426f36eda00b8c9a3d74ec2a913f0ca9ffb03120  experiments/run002/media/libva/Run002VldTiles.h
+f0d9a614fcdb79a5b9d62b08a99eb7f85117e22cbf6178f6575264dce174a11e  mhw_vdbox_hcp_hwcmd_g12_X.h
+f084ea5540ef815b566ed98ed3bb903e3c2d074296b9ab6183a26161f4b104a7  mhw_vdbox_hcp_hwcmd_g12_X.cpp
+09e90b52d5916521e7fc0a8017f3c0905d50f89f7cdc6fd3bec6d2e3b515e077  mhw_vdbox_hcp_g12_X.cpp
+Intel Gen12 HCP constructors and GetHevcBufferSize 24.4.4 verified
+FFmpeg 6.1.5 pinned headers compile PASS (no FFmpeg 6 runtime)
+ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+HEVC 8-bit 128x80 frames=12 IDR=2 P=10 L0=4/6 negativeQP=0 commands=322 DWORD=5388 rejects=629 stale-or-busy=72
+HEVC 8-bit 176x144 frames=12 IDR=2 P=10 L0=4/6 negativeQP=0 commands=322 DWORD=5388 rejects=629 stale-or-busy=72
+HEVC 8-bit 1920x1080 frames=12 IDR=2 P=10 L0=4/6 negativeQP=0 commands=322 DWORD=5388 rejects=629 stale-or-busy=72
+HEVC 8-bit 3840x2160 frames=8 IDR=2 P=6 L0=3/3 negativeQP=0 commands=214 DWORD=3580 rejects=417 stale-or-busy=48
+HEVC 10-bit 128x80 frames=12 IDR=2 P=10 L0=4/6 negativeQP=0 commands=322 DWORD=5388 rejects=629 stale-or-busy=72
+HEVC 10-bit 176x144 frames=12 IDR=2 P=10 L0=4/6 negativeQP=0 commands=322 DWORD=5388 rejects=629 stale-or-busy=72
+HEVC 10-bit 1920x1080 frames=12 IDR=2 P=10 L0=4/6 negativeQP=0 commands=322 DWORD=5388 rejects=629 stale-or-busy=72
+HEVC 10-bit 3840x2160 frames=8 IDR=2 P=6 L0=3/3 negativeQP=0 commands=214 DWORD=3580 rejects=417 stale-or-busy=48
+PASS host VA capture / HCP comparison (ASan+UBSan). GPU submission and pixel readback NOT RUN.
