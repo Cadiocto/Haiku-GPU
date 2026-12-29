@@ -165,9 +165,19 @@ python3 -B "$here/verify-direct.py" "$out" "$base" | tee "$out/verify-direct.txt
 # The package contains only the player, add-on, app-local Media Kit, window
 # child and licensing. Never stage this package in the system or boot tree.
 python3 -B "$here/direct_payload.py" "$out" "$base" --stage "$scratch/package"
+# The host writer compiled by Jam resolves its system license directory
+# against /src/generated.x86_64/../data/system/data. Keep the same mount
+# and build libraries as the successful Haiku package build. Never use
+# package create -b: that mode would omit the application's payload.
+tools=generated.x86_64/objects/linux
+writer=$tools/x86_64/release/tools/package/package
+test -x "$os/$writer"
+test -s "$os/$tools/lib/libpackage_build.so"
+test -s "$scratch/package/data/licenses/Renku N150 Direct"
 docker run --rm --network=none -e HOME=/tmp -e TERM=dumb \
+    -v "$os:/src:ro" -w /src/generated.x86_64 -e LD_LIBRARY_PATH="/src/$tools/lib" \
     -v "$scratch/package:/payload:ro" -v "$out:/result" "$image" \
-    package create -q -C /payload /result/renku_n150_direct-0.1.0-1-x86_64.hpkg
+    "/src/$writer" create -q -C /payload /result/renku_n150_direct-0.1.0-1-x86_64.hpkg
 python3 -B "$here/direct_payload.py" "$out" "$base" | tee "$out/direct-package.txt"
 check_baseline
 verify_sources

@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · №133 · исправлена среда упаковки Direct
+
+Основные компоненты, EGL, Mesa и нативный desktop собраны. В Direct скомпонованы MediaPlayer, libmedia, плагин и оконный клиент. Первый сбой на package create, unable to find system data path. Упаковщик теперь берётся из objects/linux данного Jam, с каталогом lib и тем же /src:ro для данных. Проверяется хеш License.md.
+
+[№133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) attempt 1, SHA 1e28e9525d37d0c0ed6231e871a2c7baeccd8743, tree 72f691ab4994ce406371231c9d5536a5d052ef0d. Job 162535554067 FAIL, live 162555757010 skipped. [Архив 18150759261](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493/artifacts/18150759261) SHA-256 761a4f47e6cdeb8731b792379f00272d6ec966a8ba89a57c244b133e30770e48 перепроверен. ISO №133 нет. База [9d247d62](https://github.com/Cadiocto/Haiku-GPU/commit/9d247d625dfcea4d359fc6f6530128a074ee58f5).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris · отдельное владение при очистке последнего файла
 
 В модели раньше домен был активен во всё время жизни файла. Реальный NativeTranslatedDma::irisHeld исключает доступ после возобновления BCS. Теперь пул передаётся при начале исключительного интервала и повторно выдаётся для очистки без запуска новой работы.

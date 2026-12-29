@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · №133 · исправлена среда упаковки Direct
+
+На исходных входах выполнены verify-direct.py и direct_payload.py --stage, 44/44 SHA-256 из семи манифестов. bash tests/run002-tl18-desktop/replay-direct133.sh с исходным ZIP и OS 1bc93cc8 прошёл, затем private-package.py и check-direct-native.sh на дереве после stage-live-media.sh. Неподготовленное дерево ранее правильно отклонено из-за AVFormatReader.cpp.
+
+[№133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) attempt 1, SHA 1e28e9525d37d0c0ed6231e871a2c7baeccd8743, tree 72f691ab4994ce406371231c9d5536a5d052ef0d. Job 162535554067 FAIL, live 162555757010 skipped. [Архив 18150759261](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493/artifacts/18150759261) SHA-256 761a4f47e6cdeb8731b792379f00272d6ec966a8ba89a57c244b133e30770e48 перепроверен. ISO №133 нет. База [9d247d62](https://github.com/Cadiocto/Haiku-GPU/commit/9d247d625dfcea4d359fc6f6530128a074ee58f5).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris · отдельное владение при очистке последнего файла
 
 Пройдены ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh с заголовками libdrm и N150_PRIVATE_CHECK=1 N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py ../os. Самостоятельная RAM-проверка очереди также прошла.

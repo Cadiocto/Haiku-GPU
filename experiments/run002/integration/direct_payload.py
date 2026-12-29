@@ -129,6 +129,8 @@ def check_sources(folder, baseline, worker=True, kit=True):
                 require(name in sources and sha(content) == sources[name], "wrong source "+name)
         require((sources.keys() | pins.keys() | {"License.md"}) <= seen, "incomplete Direct archive")
         notice = archive.extractfile("License.md").read()
+    require(sha(notice)=="8dd7908c3fcf600b4d378d5f425eebe45663e0d0d8df1004e1317d4580ce7f10",
+            "wrong pinned RenkuOS license")
     print("DIRECT_SOURCES=PASS FILES=%d KHRONOS=%d" % (len(sources), len(pins)))
     return notice
 
