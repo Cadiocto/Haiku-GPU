@@ -28,7 +28,7 @@ public:
 	static bool layout(const VAImage& v,unsigned w,unsigned h,bool ten)
 	{
 		const unsigned b=ten?2:1;
-		if (!w || !h || w>4096 || h>4096 || ((w|h)&3) || v.width!=w || v.height!=h
+		if (!w || !h || w>4096 || h>4096 || ((w|h)&1) || v.width!=w || v.height!=h
 			|| v.format.fourcc!=(ten?VA_FOURCC_P010:VA_FOURCC_NV12)
 			|| v.format.byte_order!=VA_LSB_FIRST || v.format.bits_per_pixel!=12*b
 			|| v.image_id==VA_INVALID_ID || v.buf==VA_INVALID_ID || v.num_planes!=2)
@@ -62,7 +62,7 @@ public:
 			|| !p.device_ctx->hwctx
 			|| static_cast<const AVVAAPIDeviceContext*>(p.device_ctx->hwctx)->display!=d
 			|| p.width<4 || p.height<4 || p.width>4096 || p.height>4096
-			|| ((p.width|p.height)&3) || input.width<=0 || input.width>p.width
+			|| ((p.width|p.height)&1) || input.width<=0 || input.width>p.width
 			|| input.height<=0 || input.height>p.height || input.crop_left>=size_t(input.width)
 			|| input.crop_right>=input.width-input.crop_left || input.crop_top>=size_t(input.height)
 			|| input.crop_bottom>=input.height-input.crop_top) return false;

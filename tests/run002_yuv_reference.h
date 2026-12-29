@@ -8,7 +8,7 @@
 
 // Independent floating-point oracle from the pre-encode planar sample stream.
 static void checkBgra(const uint8_t* planar,bool p010,bool hd,unsigned width,
-	unsigned height,const uint8_t* pixels,size_t pitch,unsigned clockwise=0)
+	unsigned height,const uint8_t* pixels,size_t pitch,unsigned clockwise=0,bool full=false)
 {
 	const double kr=hd ? .2126 : .299,kb=hd ? .0722 : .114;
 	const auto sample=[&](size_t i)->double {
@@ -28,9 +28,12 @@ static void checkBgra(const uint8_t* planar,bool p010,bool hd,unsigned width,
 			default: assert(false);
 		}
 		const size_t pair=size_t(width)*height+y/2*cw+x/2;
-		const double level=(sample(y*width+x)-16)*255/219;
-		const double blue=level+2*(1-kb)*(sample(pair)-128)*255/224;
-		const double red=level+2*(1-kr)*(sample(pair+cw*ch)-128)*255/224;
+		// 10-bit samples above have been divided by four, including
+		// the full-range peak of 1023 and neutral chroma at 512.
+		const double peak=p010 ? 1023./4 : 255;
+		const double level=(sample(y*width+x)-(full ? 0:16))*255/(full ? peak:219);
+		const double blue=level+2*(1-kb)*(sample(pair)-128)*255/(full ? peak:224);
+		const double red=level+2*(1-kr)*(sample(pair+cw*ch)-128)*255/(full ? peak:224);
 		const double green=(level-kr*red-kb*blue)/(1-kr-kb);
 		const double bgr[]={blue,green,red};
 		const auto* p=pixels+row*pitch+4*col;

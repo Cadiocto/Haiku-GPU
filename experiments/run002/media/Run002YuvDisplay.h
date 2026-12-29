@@ -71,25 +71,43 @@ inline void writeBgraScalar(const uint8_t* src,const LinearSurface& layout,
 	}
 }
 #if defined(__SSE2__)
+// Same 16.16 SDR coefficients as DesktopVideo's integer shader. In
+// full-range P010 both luma and chroma scale by 4*255/1023 before the
+// final division by four. Keep neutral chroma at 512, not 511.5.
+struct BgraCoefficients { int y,rv,gu,gv,bu; };
+template<bool Ten,bool Full>
+inline BgraCoefficients coefficients(SdrMatrix matrix)
+{
+	const bool hd=matrix==SdrMatrix::Limited709;
+	if (!Full) return hd ? BgraCoefficients{76309,117489,13975,34925,138438}
+		: BgraCoefficients{76309,104597,25675,53279,132201};
+	if (Ten) return hd ? BgraCoefficients{65344,102903,12240,30589,121252}
+		: BgraCoefficients{65344,91612,22487,46664,115789};
+	return hd ? BgraCoefficients{65536,103206,12276,30679,121609}
+		: BgraCoefficients{65536,91881,22553,46802,116130};
+}
+
 // Four 4:2:0 pixels per vector. Split the exact 16.16 coefficients at
 // multiples of 2^16 so signed pmaddwd can retain all low bits. The largest
 // intermediate for a 10-bit component fits a signed 32-bit lane.
 // Use independent pointers and pitches for FFmpeg's separately referenced
 // planes. Ten-bit planar samples use bits 9:0, P010 uses bits 15:6.
-template<VideoRotation Rotation,bool Ten,bool Planar>
+template<VideoRotation Rotation,bool Ten,bool Planar,bool Full=false>
 inline void writeBgraPlanes(const uint8_t* yPlane,const uint8_t* uPlane,
 	const uint8_t* vPlane,unsigned width,unsigned height,unsigned yPitch,
 	unsigned uPitch,unsigned vPitch,SdrMatrix matrix,uint8_t* dst,uint32_t pitch)
 {
 	constexpr bool quarter=Rotation==VideoRotation::Right || Rotation==VideoRotation::Left;
 	constexpr unsigned step=Ten ? 2 : 1, scale=Ten ? 4 : 1;
-	const bool hd=matrix==SdrMatrix::Limited709;
-	const int rv=hd ? 117489 : 104597, bu=hd ? 138438 : 132201;
-	const int gu=hd ? 13975 : 25675, gv=hd ? 34925 : 53279;
+	const auto k=coefficients<Ten,Full>(matrix);
 	const auto zero=_mm_setzero_si128();
-	const auto rCoeff=_mm_set1_epi32((rv-131072)&65535);
-	const auto bCoeff=_mm_set1_epi32(bu-131072);
-	const auto gCoeff=_mm_set1_epi32(((65536-gv)<<16)|((-gu)&65535));
+	// pmaddwd takes two signed 16-bit multipliers. Keep the spare lane
+	// zero even when bu-131072 or y-65536 is negative. At full range
+	// the high part of R/V changes for 601 and that of G/V for 709.
+	const auto rCoeff=_mm_set1_epi32(k.rv&65535);
+	const auto bCoeff=_mm_set1_epi32(k.bu&65535);
+	const auto gCoeff=_mm_set1_epi32(((65536u-k.gv)<<16)|((-k.gu)&65535));
+	const auto yCoeff=_mm_set1_epi32(k.y&65535);
 	const auto read=[](const uint8_t* p) {
 		if (Ten) {
 			const auto words=_mm_loadl_epi64(reinterpret_cast<const __m128i*>(p));
@@ -122,14 +140,16 @@ inline void writeBgraPlanes(const uint8_t* yPlane,const uint8_t* uPlane,
 				const auto uv=_mm_unpacklo_epi32(c,c);
 				const auto v=_mm_srli_epi32(uv,16);
 				const auto b=_mm_add_epi32(_mm_slli_epi32(uv,17),_mm_madd_epi16(uv,bCoeff));
-				const auto r=_mm_add_epi32(_mm_slli_epi32(v,17),_mm_madd_epi16(v,rCoeff));
-				const auto g=_mm_sub_epi32(_mm_madd_epi16(uv,gCoeff),_mm_slli_epi32(v,16));
+				const auto redBase=Full && k.rv<98304 ? _mm_slli_epi32(v,16):_mm_slli_epi32(v,17);
+				const auto greenBase=Full && k.gv<=32768 ? zero:_mm_slli_epi32(v,16);
+				const auto r=_mm_add_epi32(redBase,_mm_madd_epi16(v,rCoeff));
+				const auto g=_mm_sub_epi32(_mm_madd_epi16(uv,gCoeff),greenBase);
 				for (unsigned line=pair;line<pair+2;++line) {
 					const auto* row=yPlane+size_t(y+line)*yPitch;
-					const auto l=_mm_sub_epi16(read(row+x*step),_mm_set1_epi16(16*scale));
+					const auto l=_mm_sub_epi16(read(row+x*step),_mm_set1_epi16(Full ? 0:16*scale));
 					const auto ll=_mm_unpacklo_epi16(l,zero);
 					const auto level=_mm_add_epi32(_mm_slli_epi32(ll,16),_mm_add_epi32(
-						_mm_madd_epi16(ll,_mm_set1_epi32(76309-65536)),_mm_set1_epi32(32768*scale)));
+						_mm_madd_epi16(ll,yCoeff),_mm_set1_epi32(32768*scale)));
 					const auto channel=[&](__m128i delta) {
 						return _mm_srai_epi32(_mm_add_epi32(level,delta),Ten ? 18 : 16);
 					};

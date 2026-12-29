@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Цвет SDR и размеры кадра в Media Kit и N150Player
+
+test-va-streams.sh прошёл на FFmpeg 6.1.5 и 7.1.6. В независимой проверке преобразований проверено по 45210480 пикселей на версию. В check-video.sh с ASan прошли 14 запусков llvmpipe с 566784000 пикселей. Нативная подготовка Direct и проверка состава пакета на хосте прошли.
+
+Run002VideoConvert, Run002YuvDisplay, N150VaTransfer и AvPlaneUpload учитывают полный и ограниченный диапазоны BT.601 и BT.709. Добавлены обработка краёв и поддержка 854×480. Поля crop, ещё не применённые в Media Kit, остаются на штатном пути. Поворот и RC2 сохранены. База [90bf0b84](https://github.com/Cadiocto/Haiku-GPU/commit/90bf0b846dc346301517e1063a820503710d65fb).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Сериализация Iris и поток кадров
 
 Добавлен NativeRcsIrisPort, частный вход в NativeRenderService, проверки отказа до привязки и возврата блокировки между наблюдениями. В tests/run002-iris/check-file.sh с ASan и UBSan прошли два открытия, четыре задания в RAM, 6144 слова, 108 записей таблицы. В tests/run002-tl18/check.sh с N150_TEST_ENGINES=1 N150_TEST_IRIS=1 прошли четыре сеанса.

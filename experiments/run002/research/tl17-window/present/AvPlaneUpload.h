@@ -42,20 +42,7 @@ public:
     // Existing converters default to limited range unless explicitly requested.
     static bool describe(const AVFrame& frame,n150_media::SdrMatrix& matrix,bool allowFullRange)
     {
-        if ((frame.color_range!=AVCOL_RANGE_MPEG
-                && !(allowFullRange && frame.color_range==AVCOL_RANGE_JPEG))
-            || (frame.chroma_location!=AVCHROMA_LOC_UNSPECIFIED
-                && frame.chroma_location!=AVCHROMA_LOC_CENTER && frame.chroma_location!=AVCHROMA_LOC_LEFT))
-            return false;
-        using n150_media::SdrMatrix;
-        if (frame.colorspace==AVCOL_SPC_BT709 && frame.color_trc==AVCOL_TRC_BT709
-            && frame.color_primaries==AVCOL_PRI_BT709) matrix=SdrMatrix::Limited709;
-        else if ((frame.colorspace==AVCOL_SPC_BT470BG || frame.colorspace==AVCOL_SPC_SMPTE170M)
-            && (frame.color_trc==AVCOL_TRC_BT709 || frame.color_trc==AVCOL_TRC_SMPTE170M)
-            && (frame.color_primaries==AVCOL_PRI_BT470BG || frame.color_primaries==AVCOL_PRI_SMPTE170M))
-            matrix=SdrMatrix::Limited601;
-        else return false;
-        return true;
+        return n150_media::describeSdr(frame,matrix,allowFullRange);
     }
 private:
     bool upload(AVFrame* frame,Planes& output,bool allowFullRange=false)
@@ -64,7 +51,7 @@ private:
         n150_media::SdrMatrix matrix;
         if (!ctx || (context && ctx!=context) || !frame || frame->hw_frames_ctx
             || frame->width<4 || frame->height<4 || frame->width>16384 || frame->height>16384
-            || frame->width%4 || frame->height%4 || frame->decode_error_flags
+            || frame->decode_error_flags
             || frame->flags&(AV_FRAME_FLAG_DISCARD|AV_FRAME_FLAG_CORRUPT|AV_FRAME_FLAG_INTERLACED)
             || !describe(*frame,matrix,allowFullRange) || !Run002CpuPlanes(frame)) return false;
         const bool planar=frame->format==AV_PIX_FMT_YUV420P || frame->format==AV_PIX_FMT_YUV420P10LE;
@@ -82,7 +69,9 @@ private:
         glActiveTexture(GL_TEXTURE1);
         for (int i=0;i<(planar?3:2);++i) {
             const bool pair=i && !planar;
-            const auto width=frame->width>>(i!=0),height=frame->height>>(i!=0);
+            // Keep the final chroma pair for odd coded dimensions.
+            const auto width=i ? (frame->width+1)/2:frame->width;
+            const auto height=i ? (frame->height+1)/2:frame->height;
             const auto kind=pair?GL_RG_INTEGER:GL_RED_INTEGER;
             const auto channels=pair?(high?GL_RG16UI:GL_RG8UI):(high?GL_R16UI:GL_R8UI);
             const auto type=high?GL_UNSIGNED_SHORT:GL_UNSIGNED_BYTE;

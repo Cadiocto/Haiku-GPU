@@ -93,8 +93,8 @@ static AVFrame* makeFrame(const uint8_t* planar,int w,int h,bool ten,bool split,
 	f->chroma_location=AVCHROMA_LOC_LEFT;
 	// Separate buffers, distinct strides and no padding after the last row.
 	for (int p=0;p<(split ? 3 : 2);++p) {
-		const int row=(ten ? 2 : 1)*(p && split ? w/2 : w);
-		const int rows=p ? h/2 : h;
+		const int row=(ten ? 2 : 1)*(p ? (w+1)/2*(split ? 1:2) : w);
+		const int rows=p ? (h+1)/2 : h;
 		f->linesize[p]=row+2*(p+1);
 		f->buf[p]=av_buffer_alloc((rows-1)*f->linesize[p]+row);
 		assert(f->buf[p]);
@@ -102,9 +102,9 @@ static AVFrame* makeFrame(const uint8_t* planar,int w,int h,bool ten,bool split,
 	}
 	for (int p=0;p<3;++p) {
 		const int index=split || !p ? p : 1;
-		for (int y=0;y<(p ? h/2 : h);++y) {
+		for (int y=0;y<(p ? (h+1)/2 : h);++y) {
 			auto* row=f->data[index]+y*f->linesize[index];
-			for (int x=0;x<(p ? w/2 : w);++x) {
+			for (int x=0;x<(p ? (w+1)/2 : w);++x) {
 				const int at=(split || !p ? x : x*2+p-1)*(ten ? 2 : 1);
 				if (!ten) row[at]=*planar++;
 				else {
@@ -140,7 +140,7 @@ static void checkOutput(AVFrame* f,const uint8_t* planar,bool ten,bool hd)
 		assert(header.size_used==n && d.pulls==i && !d.fDecodedDataSizeInBytes);
 		assert(d.fConvertedToTarget==(i==1 && w%16==0));
 		assert(!d.fConvertTarget && before==calls+threaded);
-		checkBgra(planar,ten,hd,w,h,dst,4*w);
+		checkBgra(planar,ten,hd,w,h,dst,4*w,0,f->color_range==AVCOL_RANGE_JPEG);
 		assert(buffer[63]==0x52 && dst[n]==0x52);
 	}
 	free(buffer);
@@ -201,6 +201,52 @@ static void decode(const char* clip,bool ten)
 }
 #endif
 
+// The reference sees contiguous samples before the layout conversion.
+// Probe all remainder widths, heights, both matrices, full and limited
+// ranges, and the final chroma pair on planes with no trailing padding.
+static void colorCases()
+{
+	unsigned frames=0;
+	uint64_t pixels=0;
+	const auto test=[&](int w,int h,bool ten,bool split,bool hd,bool full) {
+		const int count=w*h+2*((w+1)/2)*((h+1)/2);
+		std::vector<uint8_t> data(count*(ten ? 2:1));
+		uint32_t seed=uint32_t(count);
+		for (int i=0;i<count;++i) {
+			seed=seed*1664525u+1013904223u;
+			const unsigned sample=seed>>22;
+			data[i*(ten?2:1)]=uint8_t(sample);
+			if (ten) data[2*i+1]=sample>>8;
+		}
+		auto* f=makeFrame(data.data(),w,h,ten,split,hd);
+		if (full) f->color_range=AVCOL_RANGE_JPEG;
+		if (full && split && !ten && (w&1)) f->format=AV_PIX_FMT_YUVJ420P;
+		if ((w+h)&1) {
+			f->color_primaries=AVCOL_PRI_UNSPECIFIED;
+			f->color_trc=AVCOL_TRC_UNSPECIFIED;
+		}
+		if (ten && !split) {
+			for (int p=0;p<2;++p) for (int y=0;y<(p ? (h+1)/2:h);++y)
+				for (int x=0;x<(p ? 2*((w+1)/2):w);++x)
+					f->data[p][y*f->linesize[p]+2*x]|=63;
+		}
+		checkOutput(f,data.data(),ten,hd);
+		++frames;
+		pixels+=w*h;
+		av_frame_free(&f);
+	};
+	for (bool ten:{false,true}) for (bool split:{false,true})
+		for (bool hd:{false,true}) for (bool full:{false,true}) {
+			for (int w=1;w<=8;++w) for (int h=1;h<=8;++h)
+				test(w,h,ten,split,hd,full);
+			test(854,480,ten,split,hd,full);
+			test(960,542,ten,split,hd,full);
+			test(131,79,ten,split,hd,full);
+		}
+	printf("PASS SDR601/709 full/limited odd tails frames=%u RGB32=%u pixels=%llu scaler=0\n",
+		frames,3*frames,(unsigned long long)3*pixels);
+}
+
 static void controls()
 {
 	constexpr int w=16,h=8;
@@ -223,7 +269,7 @@ static void controls()
 	const AVFrame original=*f;
 	auto fallback=[&] { trial(B_OK,true); *f=original; };
 	auto reject=[&] { trial(B_BAD_DATA,false); *f=original; };
-	f->color_range=AVCOL_RANGE_JPEG; fallback();
+	f->color_range=AVCOL_RANGE_UNSPECIFIED; fallback();
 	f->colorspace=AVCOL_SPC_UNSPECIFIED; fallback();
 	f->color_primaries=AVCOL_PRI_BT2020; fallback();
 	f->color_trc=AVCOL_TRC_SMPTE2084; fallback();
@@ -249,6 +295,15 @@ static void controls()
 	reject();
 	for (unsigned i=0;i<d.fHeader.size_used;++i) assert(d.fDecodedData[i]==0xc3);
 	av_frame_free(&f);
+	// Odd geometry has one more sample on both chroma axes. Reject a
+	// malformed tail before converting even the first complete block.
+	f=makeFrame(data,9,7,true,true,true);
+	f->color_range=AVCOL_RANGE_JPEG;
+	f->data[2][f->buf[2]->size-1]=4;
+	assert(n150_media::convertVideoBgra(f,d.fDecodedData,9*7*4,9*4)
+		==n150_media::Conversion::Invalid);
+	for (unsigned i=0;i<d.fHeader.size_used;++i) assert(d.fDecodedData[i]==0xc3);
+	av_frame_free(&f);
 	for (bool ten:{false,true}) for (bool split:{false,true}) {
 		uint8_t small[12*8*3]{};
 		for (size_t i=0;i<sizeof(small);++i) small[i]=uint8_t((i*37)&(ten && (i&1) ? 3 : 255));
@@ -259,7 +314,7 @@ static void controls()
 
 int main(int argc,char** argv)
 {
-	if (argc==1) { controls(); return 0; }
+	if (argc==1) { controls(); colorCases(); return 0; }
 #ifdef RUN002_HOST_DECODE
 	if (argc==4 && !strcmp(argv[1],"--direct")) { decode(argv[2],atoi(argv[3])==10); return 0; }
 #endif

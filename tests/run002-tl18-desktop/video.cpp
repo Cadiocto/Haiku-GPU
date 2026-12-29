@@ -382,17 +382,26 @@ static void cpuCases(Context& c)
 		bool ten=(i-1)&1,hd=(i-1)&2,full=(i-1)&4;
 		auto* f=av_frame_alloc();
 		f->format=ten?AV_PIX_FMT_P010LE:AV_PIX_FMT_NV12;
-		f->width=w;
-		f->height=h;
+		// 130x82 and 129x81 require the final pair, including
+		// chroma from the rounded-up row on the odd-height case.
+		const unsigned extra=i<=8 ? 0:i<=12 ? 2:1;
+		f->width=w+extra;
+		f->height=h+extra;
 		assert(!av_frame_get_buffer(f,512));
 		f->pts=i*11111;
 		f->colorspace=hd?AVCOL_SPC_BT709:AVCOL_SPC_SMPTE170M;
 		f->color_trc=AVCOL_TRC_BT709;
 		f->color_primaries=hd?AVCOL_PRI_BT709:AVCOL_PRI_SMPTE170M;
 		f->color_range=full?AVCOL_RANGE_JPEG:AVCOL_RANGE_MPEG;
-		f->crop_left=3; f->crop_top=5; f->crop_right=2; f->crop_bottom=4;
-		for (unsigned p=0;p<2;++p) for (unsigned y=0;y<(h>>p);++y)
-			for (unsigned x=0;x<w;++x) {
+		f->crop_left=3; f->crop_top=5;
+		if (!extra) { f->crop_right=2; f->crop_bottom=4; }
+		else {
+			f->color_trc=AVCOL_TRC_UNSPECIFIED;
+			f->color_primaries=AVCOL_PRI_UNSPECIFIED;
+		}
+		const Box crop{3,5,extra ? f->width-3:123,extra ? f->height-5:71};
+		for (unsigned p=0;p<2;++p) for (unsigned y=0;y<((h+extra+p)>>p);++y)
+			for (unsigned x=0;x<w+extra+(extra&p);++x) {
 				unsigned buf[3]{};
 				sample(buf,ten,i,unsigned(x>=w/2)+2*unsigned(y>=(h>>(p+1))));
 				auto* ptr=f->data[p]+f->linesize[p]*y;
@@ -403,20 +412,34 @@ static void cpuCases(Context& c)
 		n150_ipc::Tag tag{2,i,uint64_t(f->pts)};
 		const auto path=(i>8)?VideoPath::SoftwareUpload:VideoPath::DownloadUpload;
 		assert(!upload.offer(session,tag,f,VideoPath::Shared));
+		if (i==13) {
+			f->color_trc=AVCOL_TRC_SMPTE2084;
+			assert(!upload.offer(session,tag,f,path));
+			f->color_trc=AVCOL_TRC_UNSPECIFIED;
+			f->crop_right=SIZE_MAX;
+			assert(!upload.offer(session,tag,f,path));
+			f->crop_right=0;
+			f->color_range=AVCOL_RANGE_UNSPECIFIED;
+			assert(!upload.offer(session,tag,f,path));
+			f->color_range=AVCOL_RANGE_JPEG;
+		}
 		assert(upload.offer(session,tag,f,path) && !upload.close());
 		av_frame_free(&f);
 		Ticket t{};
 		assert(publish(270,nullptr,0,t));
-		compose(c,upload,tag,270,i,ten,full,hd,{3,5,123,71},i==1?0:i*15,&layer,t);
+		compose(c,upload,tag,270,i,ten,full,hd,crop,i==1?0:i*15,&layer,t);
 	}
 	assert(upload.close() && layer.uploadBytes()==sent && layer.close());
 	for (auto px:panel) assert(px==0xa5a5a5a5);
 	printf("GL_DESKTOP rotate=90,270 full=2 dirty=4 video_only=16 bytes=%llu front_CPU_writes=0\n",
 		(unsigned long long)sent);
 	const auto& t=session.traffic();
-	assert(t.software==8 && t.downloaded==8 && t.uploadBytes==24*w*h*3/2
+	const uint64_t tailBytes=6*(130*82+129*81+4*65*41);
+	assert(t.software==8 && t.downloaded==8 && t.uploadBytes==12*w*h*3/2+tailBytes
 		&& t.downloadBytes==12*w*h*3/2 && t.released==32);
 	printf("GL_UPLOAD NV12/P010 BT601/709 full/limited alpha=0..240 odd_crop=16 GPU=NOT_RUN\n");
+	printf("GL_UPLOAD rounded_uv=129x81,130x82 bytes=%llu HDR/overflow/unknown_range refused\n",
+		(unsigned long long)tailBytes);
 }
 
 int exercise(int argc,char** argv)

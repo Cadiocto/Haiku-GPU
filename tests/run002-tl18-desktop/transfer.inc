@@ -46,6 +46,13 @@ static void layouts(bool ten)
 	v=image; v.pitches[1]=UINT32_MAX-3; assert(!ok(v));
 	v=image; v.buf=VA_INVALID_ID; assert(!ok(v));
 	v=image; v.num_planes=3; assert(!ok(v));
+	v=image; v.width=w-2; v.height=h-2;
+	v.data_size=v.offsets[1]+v.pitches[1]*(v.height/2-1)+v.width*b;
+	assert(VaTransfer::layout(v,v.width,v.height,ten));
+	--v.data_size;
+	assert(!VaTransfer::layout(v,v.width,v.height,ten));
+	++v.data_size; --v.width;
+	assert(!VaTransfer::layout(v,v.width,v.height,ten));
 }
 
 // Exercise the failure boundary without a VCS device. Only these negative
