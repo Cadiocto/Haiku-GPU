@@ -24,6 +24,10 @@ with tempfile.TemporaryDirectory() as work:
     draw = os/'src/servers/app/drawing'
     comp = (draw.parent/'Compositor.cpp').read_text()
     assert comp.count('if (!cursorLocked || !_TryDesktopLayers(remaining))\n\t\t_DrawBands(screenDamage);') == 1
+    assert comp.count('layer->splitOpaque = false;') == 1
+    assert comp.count('part.IntersectWith(layer->splitOpaque ? &layer->cpuOpaque : &layer->opaque);') == 1
+    assert comp.index('layer->splitOpaque = false;') < comp.index('fBandBackground = &remaining;')
+    assert comp.index('fBandBackground = &remaining;') < comp.index('!_TryDesktopLayers(remaining)')
     if comp.count('PresentDesktopDamage(') != 2 or 'held.Include(&changed);' not in comp:
         raise SystemExit('missing timed damage or retry')
     engine = (draw/'DrawingEngine.cpp').read_text()
@@ -51,10 +55,53 @@ edit('bool IsValid()', 'bool Contains(BRect r) const { return left<=r.left && ri
      ' && top<=r.top && bottom>=r.bottom; }\n\tbool IsValid()')
 edit('struct BRegion {', '''struct clipping_rect { int32 left,top,right,bottom; };
 struct BRegion {
-	clipping_rect spans[N150_FRAME_MAX]{};
+	clipping_rect spans[64]{};
+	BRegion()=default;
+	BRegion(BRect rect):clip(rect) {
+		spans[0]={int(rect.left),int(rect.top),int(rect.right),int(rect.bottom)};
+	}
 	clipping_rect RectAtInt(int32 i) const { assert(i>=0 && i<pieces); return spans[i]; }
 	BRect Frame() const { return clip; }
 	void MakeEmpty() { pieces=0; }
+	bool Intersects(clipping_rect r) const {
+		return Intersects(BRect(r.left,r.top,r.right,r.bottom));
+	}
+	// These fixtures use disjoint, separated spans. Real RenkuOS can
+	// re-band adjacent rectangles during both Include and Exclude.
+	void Exclude(clipping_rect r) {
+		for (int i=0;i<pieces;++i) {
+			if (memcmp(&spans[i],&r,sizeof(r))) continue;
+			spans[i]=spans[--pieces];
+			if (pieces==1) clip={float(spans[0].left),float(spans[0].top),
+				float(spans[0].right),float(spans[0].bottom)};
+			return;
+		}
+	}
+	void Include(clipping_rect r) {
+		assert(pieces<64);
+		spans[pieces++]=r;
+		if (pieces==1) clip={float(r.left),float(r.top),float(r.right),float(r.bottom)};
+	}
+	void IntersectWith(const BRegion* other) {
+		auto saved=*this;
+		MakeEmpty();
+		for (int i=0;i<saved.pieces;++i) {
+			for (int j=0;j<other->pieces;++j) {
+				const auto box=saved.RectAt(i)&other->RectAt(j);
+				if (box.IsValid()) Include({int(box.left),int(box.top),int(box.right),int(box.bottom)});
+			}
+		}
+	}
+	bool operator==(const BRegion& other) const {
+		if (pieces!=other.pieces) return false;
+		for (int i=0;i<pieces;++i) {
+			int n=0;
+			for (int j=0;j<pieces;++j)
+				n+=!memcmp(&spans[i],&other.spans[j],sizeof(clipping_rect));
+			if (n!=1) return false;
+		}
+		return true;
+	}
 	bool Intersects(BRect area) const {
 		for (int i=0;i<pieces;++i) if (area.Intersects(RectAt(i))) return true;
 		return false;
@@ -114,7 +161,8 @@ for sig in ('bool\nDrawingEngine::GetSingleClippedFillRect(',
             'BRect\nDrawingEngine::CopyRect('):
     src += method(engine, sig)
 src += '#include "layer-kit.h"\n'
-for sig in ('bool\nCompositor::_TryDesktopLayers(', 'void\nCompositor::_Copy(',
+for sig in ('bool\nCompositor::_TryDesktopLayers(', 'void\nCompositor::_DrawBand(',
+            'void\nCompositor::_Copy(',
             'void\nCompositor::_Fill(', 'void\nCompositor::_Blend('):
     src += method(comp, sig)
 src += '#undef max_c\n#undef min_c\n'
@@ -123,3 +171,22 @@ src += '#undef max_c\n#undef min_c\n'
 (out/'front.inc').write_text(''.join(method(hw, sig) for sig in (
     'status_t\nAccelerantHWInterface::PresentDesktopDamage(',
     'status_t\nAccelerantHWInterface::_CopyBackToFront(')))
+
+# Keep only the screen fixture when compiling with the real RenkuOS
+# BRegion/BRect. No Linux stand-in for the clipping library in that test.
+region = '''#include <algorithm>
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <vector>
+#include <Region.h>
+#include <GraphicsDefs.h>
+#include "N150FrameClient.h"
+#include "N150FrameSampler.h"
+#define system_time() 1
+'''
+region += src[src.index('struct RenderingBuffer {'):src.index('enum { B_OP_COPY=1')]
+region += method(hw, 'static n150_render::Surface\ndesktop_view(')
+region += method(hw, 'bool\nAccelerantHWInterface::TryDesktopLayers(')
+region += src[src.index('#include "layer-kit.h"'):]
+(out/'regions.cpp').write_text(region+'#include "fragments.inc"\n')

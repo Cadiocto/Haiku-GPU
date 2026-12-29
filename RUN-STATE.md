@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Частичная композиция фрагментированных окон
+
+В следующую нативную сборку добавить эти изменения. Повторить tests/run002-tl18-desktop/check-regions.sh и tests/run002-tl18/check.sh. Отдельно в работе уточнение RCS и последовательность AVC. На ноутбуке позднее первыми проверить desktop_start, desktop_bind и ACQUIRE.
+
+[№129](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099368) — [cf9be819](https://github.com/Cadiocto/Haiku-GPU/commit/cf9be8194485f1729eadd1e0e8f2604b631726d4), дерево 60a8ce94b2f3ffd6c86155a62397de8c996307d5. Профиль desktop session, нативная проверка в работе. [Окно №17](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099353) прошло. Исходная RC2, поворот и результаты BCS0 №115 сохранены. [Программный эксперимент №3](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52492720213) на 0410e684 отдельно проверяет формирование команд Iris.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Формат PIPE_CONTROL Gen12.0 и чистый повтор №128
 
 Проверить контейнерную задачу Iris этого коммита, продолжить проверку конечной записи в RcsContext.cpp и интеграцию фрагментов 2D с AVC. Чистое дерево №129 проверяется отдельно.

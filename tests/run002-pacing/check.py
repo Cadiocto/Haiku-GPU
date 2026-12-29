@@ -83,6 +83,31 @@ def desktop(tmp):
     for r in front['windows']:
         assert r['cost_us']['p95'] == 74 and r['gap_us']['p99'] == 16667
         assert r['compositor_wait_us_last_120'] == 30000 and r['compositor_work_us_last_120'] == 13000
+    assert front['split_delta'] == dict(batches=0, cpu_rects=0, cpu_opaque_px=0)
+    parse = API['front_log']
+    legacy = '\n'.join(line for line in rows if 'frame_split' not in line)
+    assert parse(legacy, 0, 9000000)['split_delta'] is None
+    updated = []
+    for line in rows:
+        if 'frame_clock ' in line:
+            n = len([s for s in updated if 'frame_clock ' in s])+1
+            line = line.replace('requests=0 complete=0', f'requests={n} complete={n}')
+        if 'frame_layers ' in line:
+            line = (f'app_server TL18 frame_layers requests={n} verified={n} pixels={n*7380} '
+                    f'gather_B={n*25680} complete={n}')
+        if 'frame_split ' in line:
+            line = (f'app_server TL18 frame_split batches={n} cpu_rects={n*8} '
+                    f'cpu_opaque_px={n*480} complete={n}')
+        updated.append(line)
+    series = '\n'.join(updated)
+    assert parse(series, 0, 9000000)['split_delta'] == dict(batches=2, cpu_rects=16, cpu_opaque_px=960)
+    for a, b in [('frame_split batches=2', 'lost'), ('cpu_rects=16', 'cpu_rects=8'),
+                 ('cpu_opaque_px=960', 'cpu_opaque_px=480'), ('cpu_rects=8', 'cpu_rects=241'),
+                 ('cpu_opaque_px=960 complete=2', 'cpu_opaque_px=960 complete=1'),
+                 ('frame_split batches=3', 'frame_split batches=2')]:
+        assert a in series
+        reject(parse, series.replace(a, b, 1), 0, 9000000)
+    print('PASS fragmented layer deltas, old reports, six inconsistent split sequences rejected')
     run = API['desktop']
     reject(run, base.replace('route=view', 'route=cpu'), candidate, log)
     reject(run, base, candidate.replace('bad_rgb=0', 'bad_rgb=1'), log)

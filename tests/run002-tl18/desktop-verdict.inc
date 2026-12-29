@@ -47,6 +47,8 @@
 		puts("PASS DrawingEngine -> driver control -> BCS model: 16 verified frames, small/large/small");
 		tl18LayerScene();
 		assert(loads-initial==36 && publications==loads && copies+fills==97 && !references);
+		tl18FragmentScene(false);
+		assert(loads-initial==42 && publications==loads && copies+fills==193 && !references);
 	}
 #endif
 #ifdef N150_TEST_IRIS_OWNER

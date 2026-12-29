@@ -13,26 +13,37 @@ DESK = runpy.run_path(str(HERE/'compare-desktop.py'))
 AX = runpy.run_path(str(HERE.parents[2]/'tests/run002-tl17/metrics.py'))
 require = DESK['require']
 COUNTERS = ('accepted', 'failed', 'empty', 'fallback', 'pixels', 'partial')
+SPLIT = ('batches', 'cpu_rects', 'cpu_opaque_px')
+
+
+def check_split(values, verified):
+    batches, rects, pixels = (values[k] for k in SPLIT)
+    require(0 <= batches <= verified and batches <= rects <= 240*batches
+            and rects <= pixels <= 1920*1200*batches, 'impossible fragmented layer counts')
 
 
 def front_log(log, begin, end):
     rows = []
     marker = 'app_server TL18 frame_front '
-    clock = layers = None
+    clock = layers = split = None
     for line in log.splitlines():
         if 'app_server TL18 frame_clock ' in line:
             clock = DESK['fields'](line.split('app_server TL18 frame_clock ', 1)[1],
                                    'at_us angle requests complete')
-            layers = None
+            layers = split = None
         elif 'app_server TL18 frame_layers ' in line:
             layers = DESK['fields'](line.split('app_server TL18 frame_layers ', 1)[1],
                                     'requests verified pixels gather_B complete')
+        elif 'app_server TL18 frame_split ' in line:
+            require(split is None and layers is not None, 'duplicate or orphan split report')
+            split = DESK['fields'](line.split('app_server TL18 frame_split ', 1)[1],
+                                   'batches cpu_rects cpu_opaque_px complete')
         elif marker in line:
             row = DESK['fields'](line.split(marker, 1)[1],
                                  'at_us epoch angle accepted failed empty fallback pixels partial '
                                  'n first_us last_us cost_us gap_us', ('cost_us', 'gap_us'))
             if not begin <= row['at_us'] <= end:
-                clock = layers = None
+                clock = layers = split = None
                 continue
             require(clock and layers and clock['at_us'] == row['at_us']
                     and row['angle'] == clock['angle'] and clock['complete'] == layers['complete']
@@ -53,9 +64,17 @@ def front_log(log, begin, end):
                         'invalid quantiles')
                 row[k] = dict(zip(('p50', 'p95', 'p99'), values))
             row['layers'] = layers
+            if split is not None:
+                require(split['complete'] == layers['complete'], 'mismatched split sequence')
+                check_split(split, layers['verified'])
+            row['split'] = split
             row['window_begins_before_test'] = bool(row['n'] and row['first_us'] < begin)
             if rows:
                 old = rows[-1]
+                require((split is None) == (old['split'] is None), 'missing split report')
+                if split is not None:
+                    check_split({k: split[k] - old['split'][k] for k in SPLIT},
+                                layers['verified'] - old['layers']['verified'])
                 require(row['at_us'] > old['at_us'] and row['angle'] == old['angle']
                         and row['epoch'] == old['epoch']
                         and all(row[k] >= old[k] for k in COUNTERS + ('first_us', 'last_us'))
@@ -68,13 +87,16 @@ def front_log(log, begin, end):
                 elif row['accepted'] - old['accepted'] >= 120:
                     require(row['first_us'] >= old['at_us'], 'stale front window')
             rows.append(row)
-            clock = layers = None
+            clock = layers = split = None
     require(len(rows) >= 2, 'need two complete front reports during the candidate run')
     first, last = rows[0], rows[-1]
     elapsed = last['at_us'] - first['at_us']
     delta = {k: last[k] - first[k] for k in COUNTERS}
+    # Older captures have no split counters. Do not invent a zero CPU cost.
+    remainder = None if first['split'] is None else {
+        k: last['split'][k] - first['split'][k] for k in SPLIT}
     return dict(front_buffer_updates_hz=round(delta['accepted'] * 1000000 / elapsed, 4),
-                span_us=elapsed, totals=delta, windows=rows,
+                span_us=elapsed, totals=delta, windows=rows, split_delta=remainder,
                 layers_delta={k: last['layers'][k] - first['layers'][k] for k in last['layers']})
 
 

@@ -59,6 +59,9 @@ cxx+=(-fPIC -fvisibility=hidden -DTL_PANEL_BRIDGE -DN150_DESKTOP_SESSION -I"$run
 extra=()
 if [[ -n ${N150_OS_PARTS:-} ]]; then
     scene=tests/run002-tl18-desktop
+    if [[ -f "$N150_OS_PARTS/src/kits/interface/Region.cpp" ]]; then
+        bash "$scene/check-regions.sh" "$N150_OS_PARTS"
+    fi
     python3 -B "$scene/stage.py" "$N150_OS_PARTS" "$work"
     cxx+=(-DN150_TEST_DRAWING -I"$work" -I"$scene" -include SessionScene.h)
     "${cxx[@]}" -Dsystem_time=desktop_time -c "$scene/SessionScene.cpp" -o "$work/scene.o"

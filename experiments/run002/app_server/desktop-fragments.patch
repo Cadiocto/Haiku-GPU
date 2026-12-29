@@ -1,0 +1,146 @@
+diff --git a/src/servers/app/Compositor.h b/src/servers/app/Compositor.h
+index 1602f6f05e9ed28f00f43ab9b3babbf4153e4f6a..724eeca6f243179292127d4f017dcab811e05c60 100644
+--- a/src/servers/app/Compositor.h
++++ b/src/servers/app/Compositor.h
+@@ -118,0 +119,4 @@
++				// For fragmented opaque damage, used only after a verified
++				// batch. The original region stays intact on any failure.
++				BRegion			cpuOpaque;
++				bool			splitOpaque;
+@@ -249,0 +254 @@
++			BRegion				fCpuBackground;
+diff --git a/src/servers/app/Compositor.cpp b/src/servers/app/Compositor.cpp
+index 46d3dd8e2484d2be030575b5133b835e38be5198..299e94dfee2c1cf30b5e895c8df301c8dff62fbf 100644
+--- a/src/servers/app/Compositor.cpp
++++ b/src/servers/app/Compositor.cpp
+@@ -663,0 +664 @@
++		layer->splitOpaque = false;
+@@ -774,0 +776,8 @@
++	// One submission even for fragmented clips. Keep the largest complete
++	// rectangles, never bridge a hole or copy another window's pixels.
++	struct Span {
++		Layer*			owner;
++		clipping_rect	area;
++		uint32			pixels;
++	};
++	Span selected[N150_FRAME_MAX]{};
+@@ -776 +785 @@
+-	auto gather = [&](const BRegion& region, const WindowBuffer* buffer) {
++	auto gather = [&](const BRegion& region, const WindowBuffer* buffer, Layer* owner) {
+@@ -778 +787,2 @@
+-		if (count < 0 || uint32(count) > N150_FRAME_MAX - layers.count)
++		// Bound work under the overlay lock, including the region checks.
++		if (count < 0 || uint32(count) > 256 - layers.count - layers.cpuRects)
+@@ -787 +797,20 @@
+-			const unsigned i = layers.count++;
++			if (buffer != NULL && (!buffer->Frame().Contains(region.RectAt(j))
++					|| buffer->BytesPerRow() < w * 4))
++				return false;
++			unsigned i = 0;
++			if (layers.count < N150_FRAME_MAX)
++				i = layers.count++;
++			else {
++				for (unsigned k = 1; k < layers.count; ++k) {
++					if (selected[k].pixels < selected[i].pixels)
++						i = k;
++				}
++				++layers.cpuRects;
++				if (w * h <= selected[i].pixels) {
++					layers.cpuPixels += w * h;
++					continue;
++				}
++				layers.cpuPixels += selected[i].pixels;
++				pixels -= selected[i].pixels;
++			}
++			selected[i] = {owner, r, w * h};
+@@ -790,3 +818,0 @@
+-				const BRect part(r.left, r.top, r.right, r.bottom);
+-				if (!buffer->Frame().Contains(part) || buffer->BytesPerRow() < w * 4)
+-					return false;
+@@ -795 +821 @@
+-			} else
++			} else {
+@@ -796,0 +823,2 @@
++				layers.source[i] = {};
++			}
+@@ -805 +833 @@
+-		const Layer* layer = fLayers[i];
++		Layer* layer = fLayers[i];
+@@ -822 +850 @@
+-		if (buffer.InitCheck() != B_OK || !gather(layer->opaque, &buffer))
++		if (buffer.InitCheck() != B_OK || !gather(layer->opaque, &buffer, layer))
+@@ -829,2 +857,7 @@
+-	if (!gather(background, NULL) || pixels <= n150_render::DesktopQueue::scrollCapacity
+-		|| !fDesktop->HWInterface()->TryDesktopLayers(fBandTarget, layers))
++	// A background fragment may stay on the CPU. Check against all
++	// retained windows before choosing the background's own candidates.
++	for (unsigned j = 0; j < layers.count; ++j) {
++		if (background.Intersects(selected[j].area))
++			return false;
++	}
++	if (!gather(background, NULL, NULL) || pixels <= n150_render::DesktopQueue::scrollCapacity)
+@@ -831,0 +865,45 @@
++
++	if (layers.cpuRects != 0) {
++		// BRegion operations have no error return. Prepare the remainder
++		// off to the side and prove a disjoint, exact cover before EXEC.
++		for (unsigned j = 0; j < layers.count; ++j) {
++			Layer* owner = selected[j].owner;
++			bool seen = false;
++			for (unsigned k = 0; k < j; ++k)
++				seen |= selected[k].owner == owner;
++			if (seen)
++				continue;
++			const BRegion& original = owner != NULL ? owner->opaque : background;
++			BRegion& cpu = owner != NULL ? owner->cpuOpaque : fCpuBackground;
++			cpu = original;
++			if (!(cpu == original))
++				return false;
++			for (unsigned k = j; k < layers.count; ++k) {
++				if (selected[k].owner == owner)
++					cpu.Exclude(selected[k].area);
++			}
++			BRegion check(cpu);
++			for (unsigned k = j; k < layers.count; ++k) {
++				if (selected[k].owner != owner)
++					continue;
++				if (cpu.Intersects(selected[k].area))
++					return false;
++				check.Include(selected[k].area);
++			}
++			if (!(check == original))
++				return false;
++		}
++	}
++	if (!fDesktop->HWInterface()->TryDesktopLayers(fBandTarget, layers))
++		return false;
++	if (layers.cpuRects != 0) {
++		// Helpers start only after this method returns. Omitted windows
++		// retain their entire opaque region and normal blending order.
++		for (unsigned j = 0; j < layers.count; ++j) {
++			if (selected[j].owner != NULL)
++				selected[j].owner->splitOpaque = true;
++			else
++				fBandBackground = &fCpuBackground;
++		}
++		return false;
++	}
+@@ -967 +1045 @@
+-		part.IntersectWith(&layer->opaque);
++		part.IntersectWith(layer->splitOpaque ? &layer->cpuOpaque : &layer->opaque);
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+index e01aa9c74d07946d00b5fddd938fdbdd728d9233..3827756fd864dff1efb4aab02126061ec483c287 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+@@ -1696,0 +1697,3 @@
++	debug_printf("app_server TL18 frame_split batches=%llu cpu_rects=%llu "
++		"cpu_opaque_px=%llu complete=%llu\n", U(frame.splitFrames), U(frame.splitRects),
++		U(frame.splitPixels), U(frame.completed));
+@@ -1733,2 +1736,5 @@
+-	return fFrameClient.submit(fDesktopQueue, desktop_view(buffer), desktop_view(front),
+-		fRotation, fDesktopGeneration, layers.rect, layers.count, system_time(), layers.source);
++	if (!fFrameClient.submit(fDesktopQueue, desktop_view(buffer), desktop_view(front),
++			fRotation, fDesktopGeneration, layers.rect, layers.count, system_time(), layers.source))
++		return false;
++	fFrameClient.recordRemainder(layers);
++	return true;

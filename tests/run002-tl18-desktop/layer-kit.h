@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Window memory and BRegion fixtures. The methods compiled below this file
 // are extracted from the actual patched Compositor and HWInterface.
+#ifndef REAL_REGION
 constexpr int B_OK=0;
 using std::max;
 using std::min;
 #define max_c max
 #define min_c min
+#endif
 struct WindowBuffer {
 	int left,top,w,h,pitch;
 	bool valid=true;
@@ -40,11 +42,12 @@ struct Desktop {
 struct Compositor {
 	struct Layer {
 		Window* window;
-		BRegion region,shadow,opaque,clear,edge,tinted;
-		uint8 alpha=255;
+		BRegion region,shadow,opaque,clear,edge,tinted,cpuOpaque,glass;
+		bool splitOpaque=false;
+		uint8 alpha=255,tintAlpha=255;
 		void* wobble=nullptr;
 		explicit Layer(Window* w):window(w) {
-			for (auto* p:{&region,&shadow,&opaque,&clear,&edge,&tinted}) p->MakeEmpty();
+			for (auto* p:{&region,&shadow,&opaque,&clear,&edge,&tinted,&glass}) p->MakeEmpty();
 		}
 	};
 	Desktop* fDesktop;
@@ -53,6 +56,18 @@ struct Compositor {
 	bool fBandHasGlass=false;
 	size_t fBandLayerCount=0;
 	Layer* fLayers[2]{};
+	const BRegion* fBandBackground=nullptr;
+	BRegion fCpuBackground{};
+	int fEdgePixels=0;
+	// Fragment tests execute the stock bands for opaque and alpha only.
+	void _DrawWobble(...) { abort(); }
+	void _SavePixels(...) { abort(); }
+	void _MixEdges(...) { abort(); }
+	void _Blur(...) { abort(); }
+	void _DrawShadow(...) { abort(); }
+	void _BlendPixels(...) { abort(); }
+	void _BlendEdges(...) { abort(); }
+	void _DrawBand(const BRect&,std::vector<uint8>&);
 	bool _TryDesktopLayers(BRegion&);
 	void _Copy(RenderingBuffer*,Window*,const BRegion&);
 	void _Fill(RenderingBuffer*,const BRegion&,const rgb_color&);

@@ -118,6 +118,15 @@ extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 	return 0;
 }
 
+#ifdef REAL_REGION
+int main()
+{
+	tl18FragmentScene(false);
+	fault=Fault::Missing;
+	tl18FragmentScene(true);
+	assert(!live && opens==4 && closes==opens);
+}
+#else
 static void testTransfers()
 {
 	using namespace n150_render;
@@ -188,6 +197,11 @@ int main()
 	assert(!live && opens==2 && closes==opens);
 	tl18LayerScene();
 	assert(!live && opens==4 && closes==opens);
+	tl18FragmentScene(false);
+	fault=Fault::Missing;
+	tl18FragmentScene(true);
+	fault=Fault::None;
+	assert(!live && opens==8 && closes==opens);
 	testTransfers();
 
 	DesktopQueue queue;
@@ -272,3 +286,4 @@ int main()
 	assert(!live && opens==closes);
 	puts("TL18 MODEL invalid=11 service_retry=3 terminal=14 binding_change=2 stale_after_success=1 partial_commits=0 PASS");
 }
+#endif

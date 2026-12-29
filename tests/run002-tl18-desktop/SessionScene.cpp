@@ -185,3 +185,4 @@ void tl18FaultScene()
 }
 
 #include "layers.inc"
+#include "fragments.inc"

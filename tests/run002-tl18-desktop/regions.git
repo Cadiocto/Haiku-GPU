@@ -1,0 +1,6 @@
+3c9a0d659ac08902aedc0745a69d86ae86bb741b src/kits/interface/Rect.cpp
+ee731e9357897ea7e4a0119ede4a8075af56b791 src/kits/interface/Region.cpp
+c83ea1726bcc53e2b1bcd4081e2488775e7c21df src/kits/interface/RegionSupport.cpp
+5512baed7e46bea36b18074996ac120b0c151a31 headers/private/interface/RegionSupport.h
+e605b2a15a1356d52da5a3ddec1281e0cccadddd headers/private/interface/clipping.h
+cc701cab7385bd281fbfd6de064bc6ad75ba2b7c headers/os/support/Debug.h

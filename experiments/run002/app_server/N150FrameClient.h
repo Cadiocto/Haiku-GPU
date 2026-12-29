@@ -12,6 +12,7 @@ namespace n150_render {
 // comparison. Rejection leaves every caller pixel untouched.
 struct FrameTraffic {
 	uint64_t layerAttempts=0,layerFrames=0,layerPixels=0,layerInput=0;
+	uint64_t splitFrames=0,splitRects=0,splitPixels=0;
 	uint64_t attempted=0,rejected=0,unavailable=0,invalid=0,failed=0;
 	uint64_t controls=0,issued=0,verified=0,fills=0,copies=0,batches=0;
 	uint64_t pixels=0,uploaded=0,downloaded=0,committed=0;
@@ -39,6 +40,9 @@ struct LayerBatch {
 	n150_frame_rect rect[N150_FRAME_MAX]{};
 	LayerSource source[N150_FRAME_MAX]{};
 	unsigned count=0;
+	// Visible opaque pieces left to the normal software bands. These
+	// counts never enter the frame ABI or the verified-pixel counters.
+	unsigned cpuRects=0,cpuPixels=0;
 };
 
 // One client per hardware interface. Caller serializes this object, source
@@ -54,6 +58,12 @@ public:
 		unsigned count,int64_t nowUs,const LayerSource* layers=nullptr);
 	const FrameTraffic& traffic() const { return fTraffic; }
 	const FrameLatency& latency() const { return fLatency; }
+	void recordRemainder(const LayerBatch& layers) {
+		if (!layers.cpuRects) return;
+		++fTraffic.splitFrames;
+		fTraffic.splitRects+=layers.cpuRects;
+		fTraffic.splitPixels+=layers.cpuPixels;
+	}
 	// Never opens a device. A valid acquired binding is mandatory.
 	bool qualify(uint32_t operation);
 private:
