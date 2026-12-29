@@ -13,3 +13,120 @@
  #include <limits.h>
 +#include "libavutil/rational.h"
  #include <stdint.h>
+--- a/libavcodec/vaapi_av1.c
++++ b/libavcodec/vaapi_av1.c
+@@ -44,2 +44,5 @@
+     AVFrame *tmp_frame;
++    // The Renku VLD snapshot has room for 1 picture + 127 tile pairs.
++    // Reuse context storage, never a pointer into an earlier packet.
++    VASliceParameterBufferAV1 tiles[HAVE_VAAPI_RENKU ? 127 : 1];
+ } VAAPIAV1DecContext;
+@@ -288,3 +291,11 @@
+     }
+-    for (int i = 0; i < frame_header->tile_cols; i++) {
++    // VA stores at most 63 explicit spans per axis. The final span
++    // follows from the frame size, even for an axis of 64 tiles.
++    if (!frame_header->tile_cols || !frame_header->tile_rows ||
++        frame_header->tile_cols > FF_ARRAY_ELEMS(pic_param.width_in_sbs_minus_1) + 1 ||
++        frame_header->tile_rows > FF_ARRAY_ELEMS(pic_param.height_in_sbs_minus_1) + 1) {
++        err = AVERROR_INVALIDDATA;
++        goto fail;
++    }
++    for (int i = 0; i + 1 < frame_header->tile_cols; i++) {
+         pic_param.width_in_sbs_minus_1[i] =
+@@ -292,3 +303,3 @@
+     }
+-    for (int i = 0; i < frame_header->tile_rows; i++) {
++    for (int i = 0; i + 1 < frame_header->tile_rows; i++) {
+         pic_param.height_in_sbs_minus_1[i] =
+@@ -395,9 +406,13 @@
+     VAAPIDecodePicture *pic = s->cur_frame.hwaccel_picture_private;
+-    VASliceParameterBufferAV1 slice_param;
+-    int err = 0;
+-
++    VAAPIAV1DecContext *ctx = avctx->internal->hwaccel_priv_data;
++    unsigned count = 0;
++    int err;
++
++    if (s->tg_start > s->tg_end || s->tg_end >= s->tile_num ||
++        (HAVE_VAAPI_RENKU && s->tile_num > FF_ARRAY_ELEMS(ctx->tiles))) {
++        ff_vaapi_decode_cancel(avctx, pic);
++        return AVERROR_INVALIDDATA;
++    }
+     for (int i = s->tg_start; i <= s->tg_end; i++) {
+-        memset(&slice_param, 0, sizeof(VASliceParameterBufferAV1));
+-
+-        slice_param = (VASliceParameterBufferAV1) {
++        ctx->tiles[count++] = (VASliceParameterBufferAV1) {
+             .slice_data_size   = s->tile_group_info[i].tile_size,
+@@ -411,6 +426,10 @@
+
+-        err = ff_vaapi_decode_make_slice_buffer(avctx, pic, &slice_param,
+-                                                sizeof(VASliceParameterBufferAV1),
+-                                                buffer,
+-                                                size);
++        // Offsets are relative to the start of this group. Pass its
++        // bytes once, not once for every tile in the group.
++        if (HAVE_VAAPI_RENKU && i != s->tg_end)
++            continue;
++        err = ff_vaapi_decode_make_slice_array(avctx, pic, ctx->tiles,
++                                               sizeof(ctx->tiles[0]), count,
++                                               buffer, size);
++        count = 0;
+         if (err) {
+--- a/libavcodec/vaapi_decode.h
++++ b/libavcodec/vaapi_decode.h
+@@ -78,2 +78,8 @@
+                                       size_t slice_size);
++int ff_vaapi_decode_make_slice_array(AVCodecContext *avctx,
++                                     VAAPIDecodePicture *pic,
++                                     const void *params_data,
++                                     size_t params_size, unsigned count,
++                                     const void *slice_data,
++                                     size_t slice_size);
+
+--- a/libavcodec/vaapi_decode.c
++++ b/libavcodec/vaapi_decode.c
+@@ -68,2 +68,13 @@
+ {
++    return ff_vaapi_decode_make_slice_array(avctx, pic, params_data,
++                                           params_size, 1, slice_data, slice_size);
++}
++
++int ff_vaapi_decode_make_slice_array(AVCodecContext *avctx,
++                                     VAAPIDecodePicture *pic,
++                                     const void *params_data,
++                                     size_t params_size, unsigned count,
++                                     const void *slice_data,
++                                     size_t slice_size)
++{
+     VAAPIDecodeContext *ctx = avctx->internal->hwaccel_priv_data;
+@@ -74,13 +85,13 @@
+     if (pic->nb_slices == pic->slices_allocated) {
+-        if (pic->slices_allocated > 0)
+-            pic->slices_allocated *= 2;
+-        else
+-            pic->slices_allocated = 64;
+-
+-        pic->slice_buffers =
+-            av_realloc_array(pic->slice_buffers,
+-                             pic->slices_allocated,
+-                             2 * sizeof(*pic->slice_buffers));
+-        if (!pic->slice_buffers)
++        // Cancellation must still see earlier VA handles if growth fails.
++        int capacity;
++        VABufferID *ids;
++        if (pic->slices_allocated > INT_MAX / 2)
+             return AVERROR(ENOMEM);
++        capacity = pic->slices_allocated ? 2 * pic->slices_allocated : 64;
++        ids = av_realloc_array(pic->slice_buffers, capacity, 2 * sizeof(*ids));
++        if (!ids)
++            return AVERROR(ENOMEM);
++        pic->slice_buffers = ids;
++        pic->slices_allocated = capacity;
+     }
+@@ -92,3 +103,3 @@
+                          VASliceParameterBufferType,
+-                         params_size, 1, (void*)params_data,
++                         params_size, count, (void*)params_data,
+                          &pic->slice_buffers[index]);

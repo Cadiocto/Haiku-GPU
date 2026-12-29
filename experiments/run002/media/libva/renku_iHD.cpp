@@ -54,7 +54,7 @@ struct Driver {
 	int fd;
 	renku_vld_reply limits;
 	uint64_t context,lastContext,serial;
-	bool lost,hcp;
+	bool lost,hcp,hcpHasOlderRef;
 	unsigned last,config,contextId,active,count,bytes,format,lastAv1Data;
 	VAProfile profile;
 	const Mode* mode;
@@ -100,6 +100,15 @@ struct Driver {
 	// The driver issues strictly increasing handles and never recycles them.
 	unsigned next() { return last<VA_INVALID_ID-1 ? ++last : 0; }
 
+	void lose()
+	{
+		// No more SUBMITs on this channel. FFmpeg still calls vaEndPicture
+		// and destroys its VA buffers after a failed vaRenderPicture. Drop
+		// the local pending list so those handles are no longer pinned.
+		lost=true;
+		active=count=0;
+	}
+
 	bool call(unsigned op,renku_vld_control& q)
 	{
 		auto& in=q.in;
@@ -122,7 +131,7 @@ struct Driver {
 				: out.result!=RENKU_VLD_OK)) {
 			// A lost submit acknowledgement must never cause a replay.
 			// Only the kernel owns the bound memory and final fd teardown.
-			lost=true;
+			lose();
 			return false;
 		}
 		return true;
@@ -141,7 +150,7 @@ struct Driver {
 		if (!call(RENKU_VLD_WAIT,q)) return failed;
 		if (q.out.result==RENKU_VLD_PENDING) return VA_STATUS_ERROR_TIMEDOUT;
 		if (q.out.result==RENKU_VLD_RETIRED_ERROR) {
-			lost=true;
+			lose();
 			return VA_STATUS_ERROR_DECODING_ERROR;
 		}
 		s->visible=true;
@@ -278,10 +287,10 @@ VAStatus render(C c,VAContextID id,VABufferID* ids,int n)
 {
 	auto& d=get(c);
 	if (!d.active || d.contextId!=id || d.lost) return invalid;
-	if (!ids || n<=0 || unsigned(n)>maxParts-d.count) { d.lost=true; return invalid; }
+	if (!ids || n<=0 || unsigned(n)>maxParts-d.count) { d.lose(); return invalid; }
 	for (int i=0;i<n;++i) {
 		auto* b=d.buffer(ids[i]);
-		if (!b || b->queued) { d.lost=true; return VA_STATUS_ERROR_INVALID_BUFFER; }
+		if (!b || b->queued) { d.lose(); return VA_STATUS_ERROR_INVALID_BUFFER; }
 		b->queued=true;
 		d.parts[d.count++]={uintptr_t(b->data),b->type,b->bytes};
 	}
@@ -294,14 +303,19 @@ VAStatus render(C c,VAContextID id,VABufferID* ids,int n)
 // tracking and validation of the kernel snapshot remain the owner's job.
 struct References {
 	VASurfaceID slots[16]{};
+	VASurfaceID latest=0;
 	uint64_t sources=0;
 	bool include(const Driver& d,VASurfaceID id)
 	{
 		for (unsigned i=0;i<maxTargets;++i) {
 			const auto& t=d.surfaces[i];
 			if (t.id==id && t.bound && t.seq && t.seq<=d.serial) {
-				if (d.hcp && (!t.visible || d.serial-t.seq>1)) return false;
-				sources|=uint64_t(1)<<i;
+				const auto bit=uint64_t(1)<<i;
+				if (d.hcp && (!t.visible || d.serial-t.seq>1 || (sources&bit))) return false;
+				if (d.mode->bit==RENKU_AVC_HIGH_IP && (!t.visible || t.seq!=d.serial))
+					return false;
+				if (t.seq==d.serial) latest=id;
+				sources|=bit;
 				return true;
 			}
 		}
@@ -314,7 +328,7 @@ struct References {
 			memcpy(&s,bytes,sizeof(s));
 			if (s.slice_type>9) return false;
 			const unsigned kind=s.slice_type%5; // P, B, I, SP, SI
-			if (ip && ((s.slice_type!=0 && s.slice_type!=2)
+			if (ip && ((s.slice_type!=0 && s.slice_type!=2) || (kind==2)!=(sources==0)
 				|| (kind==0 && s.num_ref_idx_l0_active_minus1))) return false;
 			if (kind==2 || kind==4) return true;
 			const auto list=[&](const VAPictureH264* refs,unsigned last) {
@@ -338,7 +352,9 @@ struct References {
 			if (ip && ((kind!=1 && kind!=2) || !s.LongSliceFlags.fields.LastSliceOfPic
 				|| s.LongSliceFlags.fields.dependent_slice_segment_flag
 				|| s.num_ref_idx_l0_active_minus1 || s.num_ref_idx_l1_active_minus1
-				|| (kind==2)!=(sources==0))) return false;
+				|| (kind==2)!=(sources==0)
+				|| (kind==1 && (!latest || s.RefPicList[0][0]>=15
+					|| slots[s.RefPicList[0][0]]!=latest)))) return false;
 			if (kind==2) return true;
 			const auto list=[&](unsigned which,unsigned last) {
 				if (last>=15) return false;
@@ -395,7 +411,10 @@ bool picture(const Driver& d,unsigned id,const void* bytes,const Target& t,Refer
 				if (!refs.include(d,r.picture_id)) return false;
 				refs.slots[i]=r.picture_id;
 			}
-			if (d.hcp && bool(a.IdrPicFlag)!=(refsUsed==0)) return false;
+			// HevcHcp::retire clears its older slot on every IDR. Sequence
+			// distance alone cannot disambiguate a reference across that cut.
+			if (d.hcp && refsUsed!=(a.IdrPicFlag ? 0u:1u+unsigned(d.hcpHasOlderRef)))
+				return false;
 			return p.CurrPic.picture_id==id && p.pic_width_in_luma_samples==t.width
 				&& p.pic_height_in_luma_samples==t.height;
 		}
@@ -436,6 +455,9 @@ VAStatus submit(C c,VAContextID id)
 	References refs;
 	if (!count || parts[0].type!=VAPictureParameterBufferType || d.serial==UINT64_MAX
 		|| !picture(d,target,reinterpret_cast<void*>(parts[0].address),*d.target(target),refs)) return invalid;
+	const bool avcIp=d.mode->bit==RENKU_AVC_HIGH_IP;
+	// AvcIdrQueue::stage expects an IQ matrix and at most 32 slices.
+	if (avcIp && (count<4 || count>2+2*32 || parts[1].type!=VAIQMatrixBufferType)) return invalid;
 	if (d.hcp && (count!=3 || parts[1].type!=VASliceParameterBufferType
 		|| parts[2].type!=VASliceDataBufferType || parts[2].bytes>1024*1024)) return invalid;
 	if (d.mode->codec==RENKU_N150_CODEC_AV1) {
@@ -472,12 +494,14 @@ VAStatus submit(C c,VAContextID id)
 	q.in.count=count;
 	// Independent groups can contain identical bytes. Bound the full
 	// kernel snapshot separately from the private allocation budget.
+	const unsigned budget=avcIp ? 1024*1024:RENKU_VLD_MAX_BYTES;
 	for (i=0;i<count;++i) {
-		if (parts[i].bytes>RENKU_VLD_MAX_BYTES-q.in.bytes) return invalid;
+		if (parts[i].bytes>budget-q.in.bytes) return invalid;
 		q.in.bytes+=parts[i].bytes;
 	}
 	q.in.sequence=++d.serial;
 	if (!d.call(RENKU_VLD_SUBMIT,q)) return failed;
+	if (d.hcp) d.hcpHasOlderRef=refs.sources!=0;
 	auto* s=d.target(target);
 	s->seq=d.serial;
 	// Conservatively pin the entire submitted AVC/HEVC reference set,
@@ -646,6 +670,16 @@ void install(VADriverVTable& v)
 		// replace it while the client owes a WAIT on another VA target.
 		if (d.hcp) for (const auto& pending:d.surfaces)
 			if (pending.seq && !pending.visible) return VA_STATUS_ERROR_SURFACE_BUSY;
+		// MediaSession has one private AVC job across the whole pool.
+		// Reusing the same destination or choosing another cannot bypass
+		// the pending job. Wait once before changing any target. FFmpeg
+		// treats a rejected SUBMIT as fatal, and an ambiguous acknowledgement
+		// must never be replayed. Keep the general-mode zero-time poll below.
+		if (d.mode->bit==RENKU_AVC_HIGH_IP) for (const auto& pending:d.surfaces) {
+			if (!pending.seq || pending.visible) continue;
+			const auto status=d.wait(pending.id,250000000);
+			if (status!=VA_STATUS_SUCCESS) return status;
+		}
 		if (s->seq && !s->visible) {
 			const auto status=d.wait(target,0);
 			if (status!=VA_STATUS_SUCCESS) return status;

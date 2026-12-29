@@ -73,8 +73,8 @@ inline unsigned first(const VASliceParameterBufferAV1& tile) { return tile.tg_st
 inline unsigned last(const VASliceParameterBufferAV1& tile) { return tile.tg_end; }
 #pragma GCC diagnostic pop
 
-// FFmpeg 6.1 repeats a tile group's whole data buffer for each tile.
-// FFmpeg 7.1 uses one parameter array and one data buffer per group.
+// Unpatched FFmpeg 6.1 repeats the whole group for each tile.
+// Patched Renku 6.1 and FFmpeg 7.1 pass one array and payload per group.
 // Normalize to one parameter/data pair per tile. The borrowed spans are
 // valid only during the synchronous ioctl, including for repeated groups.
 struct Av1Parts {
@@ -83,13 +83,16 @@ struct Av1Parts {
 
 	bool unpack(const renku_vld_part* input,unsigned count,bool ten,unsigned& output)
 	{
-		if (count<3 || count>RENKU_VLD_MAX_PARTS || !(count&1)
+		if (!input || count<3 || count>RENKU_VLD_MAX_PARTS || !(count&1)
 			|| input[0].type!=VAPictureParameterBufferType
 			|| input[0].bytes!=sizeof(VADecPictureParameterBufferAV1)) return false;
 		VADecPictureParameterBufferAV1 p;
 		memcpy(&p,reinterpret_cast<const void*>(input[0].address),sizeof(p));
 		Grid grid;
-		if (!grid.init(p,ten)) return false;
+		// Match the owner's copied-object checks before SUBMIT. In particular,
+		// no large-scale tile metadata is meaningful in this transport.
+		if (!grid.init(p,ten) || p.primary_ref_frame>7) return false;
+		for (auto r:p.va_reserved) if (r) return false;
 		parts[0]=input[0];
 		const unsigned total=grid.cols*grid.rows;
 		unsigned index=0,begin=0,end=0,previousEnd=0;
@@ -106,7 +109,9 @@ struct Av1Parts {
 			for (unsigned j=0;j<n;++j,++index) {
 				auto& tile=parameters[index];
 				memcpy(&tile,reinterpret_cast<const void*>(parameter.address+j*size),size);
-				if (tile.tile_row!=index/grid.cols || tile.tile_column!=index%grid.cols
+				for (auto r:tile.va_reserved) if (r) return false;
+				if (tile.anchor_frame_idx || tile.tile_idx_in_tile_list
+					|| tile.tile_row!=index/grid.cols || tile.tile_column!=index%grid.cols
 					|| tile.slice_data_flag!=VA_SLICE_DATA_FLAG_ALL || !tile.slice_data_size
 					|| tile.slice_data_offset>=data.bytes
 					|| tile.slice_data_size>data.bytes-tile.slice_data_offset) return false;
@@ -144,6 +149,9 @@ inline bool vp9(const VADecPictureParameterBufferVP9& p,bool ten,unsigned frameB
 	const unsigned start=p.frame_header_length_in_bytes;
 	const unsigned blocks=(p.frame_width+63u)/64;
 	const unsigned log=p.log2_tile_columns;
+	const auto& f=p.pic_fields.bits;
+	for (auto r:p.va_reserved) if (r) return false;
+	if (f.frame_type && !f.intra_only && f.mcomp_filter_type>4) return false;
 	// Each VP9 tile column is at most 64 superblocks, and a split
 	// requires at least four superblocks per column.
 	if (log>6 || blocks>(64u<<log) || (log && (blocks>>log)<4)) return false;
