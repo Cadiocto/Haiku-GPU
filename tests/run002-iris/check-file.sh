@@ -5,6 +5,7 @@ ulimit -c 0
 cd "$(dirname "$0")/../.."
 d=experiments/run002
 t=tests/run002-iris
+echo "b4174571f1b2c70421dea3fdf0a0344766e44f4d54da23f92f7c893e582a4497  $t/cold-layout.txt" | sha256sum -c --quiet
 w=$(mktemp -d)
 trap 'rm -rf "$w"' EXIT
 cxx=("${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize="${SANITIZE:-undefined}"

@@ -50,7 +50,14 @@
 		tl18FaultScene();
 		assert(loads-initial==26 && publications==loads && copies+fills==61 && !references);
 		puts("PASS DrawingEngine -> driver control -> BCS model: 16 verified frames, small/large/small");
+		const auto staged=frameMock::staged;
 		tl18LayerScene();
+		// A shifted copy preceded the first layer. One cold pair,
+		// then nine old/new rectangle lists for the same two images.
+		const auto written=frameMock::staged-staged;
+		assert(written==2*kFrameBytes+9*2*2*180*60*4);
+		printf("PASS kernel staging frames=10 DMA_pixel_B=%llu avoided_B=%llu GPU=NOT_RUN\n",
+			(unsigned long long)written,(unsigned long long)(20*kFrameBytes-written));
 		assert(loads-initial==36 && publications==loads && copies+fills==97 && !references);
 		tl18FragmentScene(false);
 		assert(loads-initial==42 && publications==loads && copies+fills==193 && !references);

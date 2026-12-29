@@ -292,12 +292,13 @@ int manual(uint32_t op)
 
 int main(int argc,char** argv)
 {
+	if (argc==2 && !strcmp(argv[1],"--qualify-vcs-ip")) return manual(N150_FRAME_VCS_IP);
 	if (argc==2 && !strcmp(argv[1],"--qualify-vcs")) return manual(N150_FRAME_VCS_IDR);
 	if (argc==2 && !strcmp(argv[1],"--qualify-rcs")) return manual(N150_FRAME_RCS_DRAW);
 	const bool check=argc==2 && !strcmp(argv[1],"--check-view");
 	if (!check && (argc!=4 || (strcmp(argv[1],"--cpu") && strcmp(argv[1],"--server"))
 		|| (strcmp(argv[2],"full") && strcmp(argv[2],"window")))) {
-		fprintf(stderr,"usage: n150_desktop_run --cpu|--server full|window 480..4096 (multiple of 8)\n       n150_desktop_run --check-view|--qualify-vcs|--qualify-rcs\n");
+		fprintf(stderr,"usage: n150_desktop_run --cpu|--server full|window 480..4096 (multiple of 8)\n       n150_desktop_run --check-view|--qualify-vcs|--qualify-vcs-ip|--qualify-rcs\n");
 		return 2;
 	}
 	char* end=nullptr;

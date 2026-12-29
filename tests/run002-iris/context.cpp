@@ -5,6 +5,7 @@
 #include "rcs/RcsContext.h"
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <initializer_list>
 #include <cstring>
 
@@ -36,14 +37,37 @@ static void identifier(void* where,unsigned extra=0)
 	memset(p+40+sizeof(tag)-1,'x',extra);
 	memcpy(p+32+len,meta,sizeof(meta));
 }
-// Use the independently decoded Gen12 headers and PIPE_CONTROL operands.
-// Other operands are zero here, so this is strictly a framing test.
+// Isolated Mesa no-op reference. Reconstruct the decoded words and the
+// bounded indirect metadata only, without an executable shader.
 static unsigned starts[64];
-static __attribute__((noinline)) unsigned frame(uint32_t* batch,unsigned slot,unsigned bytes)
+static uint32_t* page(const Binding* objects,uint64_t va,unsigned size)
 {
-	FILE* input=fopen("experiments/run002/evidence/TL18-IRIS25/layout.txt","r");
+	for (unsigned i=1;i<9;++i) {
+		const auto& b=objects[i];
+		if (va>=b.gpuVa && va+size<=b.gpuVa+b.bytes && !b.writable)
+			return static_cast<uint32_t*>(const_cast<void*>(b.storage))+(va-b.gpuVa)/4;
+	}
+	assert(false);
+	return nullptr;
+}
+static void unpack(char* p,uint32_t* q,unsigned count)
+{
+	for (unsigned i=0;i<count;++i) {
+		char* end=nullptr;
+		const auto v=strtoull(p,&end,0);
+		assert(end!=p && v<=UINT32_MAX);
+		q[i]=uint32_t(v);
+		p=end;
+	}
+	assert(!strcmp(p,"\n"));
+}
+static __attribute__((noinline)) unsigned frame(uint32_t* batch,unsigned slot,unsigned bytes,
+	const Binding* objects)
+{
+	FILE* input=fopen("tests/run002-iris/cold-layout.txt","r");
 	assert(input);
-	char line[256];
+	char line[512];
+	unsigned pending=0,states=0;
 	unsigned index=2,length=0,n=0,expected=0;
 	while (fgets(line,sizeof(line),input)) {
 		if (!strncmp(line,"BATCH ",6)) {
@@ -51,7 +75,27 @@ static __attribute__((noinline)) unsigned frame(uint32_t* batch,unsigned slot,un
 			if (index==slot) assert(length==bytes);
 			continue;
 		}
-		if (index!=slot || strncmp(line,"INST ",5)) continue;
+		if (index!=slot) continue;
+		if (!strncmp(line,"OPERANDS ",9)) {
+			int at=0;
+			unsigned pos;
+			assert(sscanf(line,"OPERANDS %u%n",&pos,&at)==1 && n && pending && starts[n-1]*4==pos);
+			unpack(line+at,batch+pos/4+1,pending);
+			pending=0;
+			continue;
+		}
+		if (!strncmp(line,"STATE ",6)) {
+			unsigned long long va;
+			int at=0;
+			char role[32];
+			assert(sscanf(line,"STATE %31s %llx%n",role,&va,&at)==2);
+			const unsigned words=!strcmp(role,"IDD") || !strcmp(role,"BT_PREFIX") ? 8:16;
+			unpack(line+at,page(objects,va,4*words),words);
+			++states;
+			continue;
+		}
+		if (strncmp(line,"INST ",5)) continue;
+		assert(!pending);
 		unsigned pos,words,header,flags,mode,lo,hi;
 		unsigned long long addr;
 		char name[64];
@@ -69,9 +113,9 @@ static __attribute__((noinline)) unsigned frame(uint32_t* batch,unsigned slot,un
 			q[3]=uint32_t(addr>>32);
 			q[4]=lo;
 			q[5]=hi;
-		} else assert(fields==4);
+		} else { assert(fields==4); pending=words-1; }
 	}
-	assert(!ferror(input) && !fclose(input));
+	assert(!ferror(input) && !fclose(input) && !pending && states==(slot?4:0));
 	assert(n==(slot?35:26) && bytes-expected==(slot?4:0));
 	return n;
 }
@@ -95,7 +139,7 @@ void run(unsigned slot,bool current) {
 	auto& fine=result[slot && current?5:1][0];
 	const uint64_t fence=objs[3].gpuVa;
 	if (slot && current) {
-		// Different positions of the shared state and fine-fence in #5.
+		// Different positions of the shared state and fine-fence in the pinned CPU profile.
 		auto a=objs[2],b=objs[3];
 		for (unsigned i=4;i<9;++i) objs[i-2]=objs[i];
 		objs[7]=a;
@@ -113,7 +157,7 @@ void run(unsigned slot,bool current) {
 		memcpy(batch+pos/4,packet,sizeof(packet));
 	};
 	const uint64_t scratch=objs[1].gpuVa+128;
-	const auto count=current ? frame(batch,slot,bytes):0u;
+	const auto count=current ? frame(batch,slot,bytes,objs):0u;
 	if (!current) {
 		if (slot) {
 			pipe(64,0x107021,scratch);
@@ -123,6 +167,11 @@ void run(unsigned slot,bool current) {
 		tail[6]=0x05000000;
 	} else assert(tail[2]==uint32_t(fence) && tail[4]==1);
 	file[545][0]=0;
+	const bool compute=current && slot;
+	if (compute) {
+		auto* input=reinterpret_cast<uint32_t*>(file[674]);
+		for (unsigned i=0;i<3072;++i) input[i]=i+0x10000;
+	}
 	objs[1].writable=false;
 	assert(vm.snapshot(job,pool));
 	static RcsIrisContext readOnly;
@@ -153,6 +202,46 @@ void run(unsigned slot,bool current) {
 		header=0x18800101; // second-level batch
 		assert(!image.stage(profile,ring,ctx,pages,vm,t));
 		header=savedHeader;
+	}
+	if (current) {
+		// Mutate every operand, including all register pairs, primary
+		// controls and the complete walker. Check before staging.
+		auto* commands=reinterpret_cast<uint32_t*>(data[0]);
+		for (unsigned i=0;i<finish/4;++i) {
+			commands[i]^=1;
+			assert(!image.stage(profile,ring,ctx,pages,vm,t));
+			commands[i]^=1;
+		}
+	}
+	if (compute) {
+		auto* words=reinterpret_cast<uint32_t*>(data[0]);
+		assert(words[428/4+1]==0x40103021);
+		for (auto stale : {0x40100020u,0x40101021u}) {
+			words[428/4+1]=stale;
+			assert(!image.stage(profile,ring,ctx,pages,vm,t));
+		}
+		words[428/4+1]=0x40103021;
+		// Reproduce #8's mismatched AUX after correcting only the flush.
+		words[476/4+1]=words[488/4+2]=0x42c8;
+		assert(!image.stage(profile,ring,ctx,pages,vm,t));
+		words[476/4+1]=words[488/4+2]=0x4208;
+		for (unsigned i=476/4;i<504/4;++i) for (unsigned bit=0;bit<32;++bit) {
+			words[i]^=1u<<bit;
+			assert(!image.stage(profile,ring,ctx,pages,vm,t));
+			words[i]^=1u<<bit;
+		}
+		const auto drift=[&](uint64_t va,unsigned n) {
+			auto* data=page(vm.image()->objects,va,n*4);
+			for (unsigned i=0;i<n;++i) {
+				data[i]^=1;
+				assert(!image.stage(profile,ring,ctx,pages,vm,t));
+				data[i]^=1;
+			}
+		};
+		drift(0x27fff0040,16);
+		drift(0x27fff0080,8);
+		drift(0x13f780100,1);
+		drift(0x1ff7ef040,16);
 	}
 	const unsigned first=slot?64:40;
 	auto* wa=reinterpret_cast<uint32_t*>(data[0])+first/4;
@@ -189,9 +278,9 @@ void run(unsigned slot,bool current) {
 	for (unsigned word=0;word<2;++word) for (unsigned bit=0;bit<32;++bit) {
 		const auto toggle=uint32_t(1)<<bit;
 		// Field positions checked against the pinned gen120.xml.
-		const bool allowed=word==0 ? (bit==9 || bit==10) :
+		const bool allowed=!current && (word==0 ? (bit==9 || bit==10) :
 			(bit<=5 || bit==7 || (bit>=9 && bit<=13) || bit==17 || bit==20
-				|| bit==26 || (bit>=28 && bit<=30));
+				|| bit==26 || (bit>=28 && bit<=30)));
 		RcsIrisContext alt;
 		copied[word]^=toggle;
 		assert(alt.stage(profile,ring,ctx,pages,vm,t)==allowed);
@@ -237,6 +326,17 @@ void run(unsigned slot,bool current) {
 	fine=UINT64_C(0x100000001);
 	assert(!image.fineVisible(vm,t));
 	fine=1;
+	if (compute) {
+		auto* ssbo=reinterpret_cast<uint32_t*>(result[1]);
+		assert(!image.fineVisible(vm,t)); // correct fence but no result
+		ssbo[1535]^=0x9e3779b9;
+		assert(image.fineVisible(vm,t));
+		for (unsigned i=0;i<3072;++i) {
+			ssbo[i]^=1;
+			assert(!image.fineVisible(vm,t));
+			ssbo[i]^=1;
+		}
+	}
 	result[0][16]=1;
 	assert(!image.fineVisible(vm,t));
 	result[0][16]=0;
@@ -260,5 +360,5 @@ int main()
 		run(1,current);
 		assert(vm.releaseGeneration({current?8u:7u,2,202}));
 	}
-	puts("PASS four cold Iris contexts 448/744 and 448/768, 61 XML packet headers, scratch roles, high PPGTT roots, 36 aliases, 68 drifts, stale replay, 256 final PIPE_CONTROL variants and retained ring, metadata only GPU=NOT_RUN");
+	puts("PASS four cold Iris contexts 448/744 and 448/768, 61 XML instructions, 289 primary and 41 indirect word edits, 224 AUX bit edits, 3072 SSBO drifts, scratch roles, high PPGTT roots, 36 aliases, 68 drifts, stale replay, 256 final PIPE_CONTROL variants and retained ring, metadata only GPU=NOT_RUN");
 }

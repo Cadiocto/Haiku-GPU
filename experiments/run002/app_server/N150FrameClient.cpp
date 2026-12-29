@@ -70,9 +70,9 @@ bool validLayer(const n150_frame_rect& a,LayerSource layer)
 
 // Only after normal validation, acquisition and owner polling. Matching
 // geometry merely permits this comparison. It is never proof of contents.
-bool sameLayers(Surface logical,const n150_frame_rect* rects,const LayerSource* layers)
+bool sameLayers(Surface logical,const n150_frame_rect* rects,const LayerSource* layers,unsigned count)
 {
-	for (unsigned i=0;i<N150_FRAME_MAX;++i) {
+	for (unsigned i=0;i<count;++i) {
 		const auto& r=rects[i];
 		for (unsigned y=0;y<r.h;++y) {
 			const auto* row=logical.pixels+size_t(r.y+y)*logical.pitch+4*r.x;
@@ -157,7 +157,9 @@ FrameLatency::Report FrameLatency::summarize()
 
 bool FrameClient::qualify(uint32_t op)
 {
-	const unsigned bit=op==N150_FRAME_VCS_IDR ? 1:op==N150_FRAME_RCS_DRAW ? 2:0;
+	// Both VCS tests consume the same exclusive pause.
+	const unsigned bit=(op==N150_FRAME_VCS_IDR || op==N150_FRAME_VCS_IP) ? 1:
+		op==N150_FRAME_RCS_DRAW ? 2:0;
 	auto& t=fTraffic;
 	if (!bit || (fQualified&bit) || fStopped || fFd<0 || !t.generation || !t.client
 		|| !t.source || !t.destination || t.source==t.destination
@@ -237,8 +239,8 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 {
 	const auto start=sampleTime();
 	auto& t=fTraffic;
-	const bool previousSplit=fHaveSplit && fDesktop==generation;
-	fHaveSplit=false;
+	const bool previousLayers=fLayerCount==count && fDesktop==generation;
+	fLayerCount=0;
 	fKept=false;
 	++t.attempted;
 	if (layers) ++t.layerAttempts;
@@ -276,8 +278,8 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		if (fStopped) return false;
 	}
 #endif
-	if (previousSplit && layers && count==N150_FRAME_MAX
-		&& !memcmp(fSplit,cmd.rect,sizeof(fSplit)) && sameLayers(logical,cmd.rect,layers)) {
+	if (previousLayers && layers && !memcmp(fLayerRects,cmd.rect,count*sizeof(*rects))
+		&& sameLayers(logical,cmd.rect,layers,count)) {
 		// The selected opaque base already exists in the locked logical
 		// buffer. Leave the regular remaining bands and presentation intact.
 		// A keep is neither a failed request nor a verified BLT.
@@ -285,6 +287,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		--t.layerAttempts;
 		--t.rejected;
 		fKept=true;
+		fLayerCount=count;
 		++t.keptFrames;
 		for (unsigned i=0;i<count;++i)
 			t.keptPixels+=cmd.rect[i].w*cmd.rect[i].h;
@@ -372,7 +375,13 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 			t.guardBytes+=2*B-upload-download;
 		}
 	}
-	if (layers) ++t.layerFrames;
+	if (layers) {
+		// Commit only after the exact echo and pixel checks. Retain no
+		// pointers into the borrowed windows or their CPU remainder.
+		memcpy(fLayerRects,expected.rect,count*sizeof(*rects));
+		fLayerCount=count;
+		++t.layerFrames;
+	}
 	if (count>1) ++t.batches;
 	else if (cmd.rect[0].op==N150_FRAME_FILL) ++t.fills;
 	else ++t.copies;

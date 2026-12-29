@@ -63,12 +63,7 @@ public:
 	const FrameTraffic& traffic() const { return fTraffic; }
 	const FrameLatency& latency() const { return fLatency; }
 	void recordRemainder(const LayerBatch& layers) {
-		if (!layers.cpuRects) return;
-		if (layers.count==N150_FRAME_MAX) {
-			for (unsigned i=0;i<layers.count;++i) fSplit[i]=layers.rect[i];
-			fHaveSplit=true;
-		}
-		if (fKept) return;
+		if (!layers.cpuRects || fKept) return;
 		++fTraffic.splitFrames;
 		fTraffic.splitRects+=layers.cpuRects;
 		fTraffic.splitPixels+=layers.cpuPixels;
@@ -86,8 +81,9 @@ private:
 #endif
 	int fFd=-1;
 	bool fStopped=false;
-	bool fScratchClear=false,fHaveSplit=false,fKept=false;
-	n150_frame_rect fSplit[N150_FRAME_MAX]{};
+	bool fScratchClear=false,fKept=false;
+	unsigned fLayerCount=0;
+	n150_frame_rect fLayerRects[N150_FRAME_MAX]{};
 	int64_t fRetry=0;
 	uint8_t* fScratch=nullptr;
 	uint64_t fDesktop=0;

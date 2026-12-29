@@ -74,7 +74,7 @@ uint64_t* translate(uint64_t leaf,bool write)
 // Instrument only the actual DMA destination -> CPU verification arena
 // copies in the joined Linux fixture. No counting hooks in kernel code.
 namespace frameMock {
-uint64_t captured=0,cleared=0;
+uint64_t captured=0,cleared=0,staged=0;
 bool corruptCapture=false;
 }
 extern "C" void* __real_memset(void*,int,size_t);
@@ -97,6 +97,16 @@ extern "C" void* __wrap_memcpy(void* to,const void* from,size_t bytes)
 	const auto* dma=frameMock::mem[2];
 	const auto* shadow=frameMock::mem[3];
 	if (dma && shadow) {
+		// Measure actual writes to both DMA pixel images, including
+		// restoration of regions no longer used by a moved window.
+		if (uintptr_t(from)-uintptr_t(shadow)<3*kFrameBytes) {
+			for (unsigned i:{1u,2u}) {
+				const auto offset=uintptr_t(to)-uintptr_t(frameMock::mem[i]);
+				if (offset>=kFrameBytes) continue;
+				assert(bytes && bytes<=kFrameBytes-offset);
+				frameMock::staged+=bytes;
+			}
+		}
 		const auto read=uintptr_t(from)-uintptr_t(dma);
 		const auto write=uintptr_t(to)-uintptr_t(shadow);
 		if (read<kFrameBytes && write<DesktopFrames::storage) {

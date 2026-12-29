@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · BCS REGIONS, профиль Iris №9 и цепочка AVC IDR → P → P
+
+Дальше восстановить чтение отчёта, исключив запуск прежнего теста из desktop. Нативный архив №131 18140679887 SHA256 30b6aa67699bd6cc17faaa2bdeb9968ffa5cef4f13bbc965159416d1a36886ff, диагностический 18142434776 SHA256 d9230d6be3ef1a35d67e1fb0758744ad7e9e96b87d60d5ff2928a3e8269c4631. Идёт работа над передачей VAImage и HCP.
+
+[№131](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52511085876) на 20744597, попытка 1, FAIL в первой загрузке QEMU. В профиле desktop не зарегистрирован candidate_boot_exercise/v1. Live не опубликован. RC2 и поворот сохранены. База [868447b4](https://github.com/Cadiocto/Haiku-GPU/commit/868447b44497dc20d219075005939e140f55c115).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Проверка плотной выдачи BCS0 и последовательные кадры AVC
 
 Провести последовательность IDR → P → P через ручную команду и NativeVcsEngine. Результат с ошибками MFX не может становиться опорой. Следом проверить время жизни и вызов из Media Kit. В Iris сверить [№8](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52514110607) с [№9](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52514750841).

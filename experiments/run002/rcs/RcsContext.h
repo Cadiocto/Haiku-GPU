@@ -19,6 +19,13 @@ namespace rcs_file { struct Ticket; }
 // Cold image only. No engine submission or policy admission is implied.
 // An independent validator must admit the complete private command stream
 // and its indirect objects before the owner can bind the snapshot.
+struct RcsIrisResources {
+	uint64_t aux,pool,curbe,idd,shader,table,surface,buffer;
+	bool same(const RcsIrisResources& r) const {
+		return aux==r.aux && pool==r.pool && curbe==r.curbe && idd==r.idd
+			&& shader==r.shader && table==r.table && surface==r.surface && buffer==r.buffer;
+	}
+};
 class RcsIrisContext {
 public:
 	RcsIrisContext()=default;
@@ -39,10 +46,11 @@ private:
 	bool matches(const NativeRcsIrisVm&,const rcs_file::Ticket&) const;
 	const NativeRcsIrisVm* fVm=nullptr;
 	RcsContextProfile fProfile{};
+	RcsIrisResources fResources{};
 	GgttSpan fRing{},fContext{};
 	DmaPage fPages[kRcsGlobalPages]{};
 	uint64_t fFineAddress=0,fBefore=0,fScratch=0;
-	uint32_t fFineSequence=0,fWrites=0;
+	uint32_t fFineSequence=0,fWrites=0,fSeed=0;
 	uint64_t fRevision=0,fGeneration=0,fSequence=0,fCookie=0,fRoot=0,fBatch=0;
 	uint32_t fContextId=0,fVmId=0,fSlot=0,fBytes=0;
 };

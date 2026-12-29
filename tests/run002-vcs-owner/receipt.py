@@ -24,11 +24,13 @@ def emitter(source):
 # a stale service or a differently numbered qualification operation.
 abi = (BASE / "render/RenderFrameAbi.h").read_text()
 assert 'N150_FRAME_VCS_IDR=0x10001,' in abi and 'N150_FRAME_RCS_DRAW=0x10002,' in abi
+assert "N150_FRAME_VCS_IP=0x10003," in abi
 suffix = r' gen=%llu client=%llu completed_before=%llu\n'
 assert 'TL18_QUAL op=%u ok=%u completed=%llu elapsed_us=%lld' + suffix in emitter(
     "app_server/N150DesktopRun.cpp")
 peer = emitter("kernel/NativePeerSession.h")
 assert 'N150_VCS_IDR rc=%ld loaded=%u y_errors=%lu uv_errors=%lu stop=%ld returned=%u' + suffix in peer
+assert 'N150_VCS_IP rc=%ld loaded=%u verified=%lu y_errors=%lu uv_errors=%lu stop=%ld returned=%u' + suffix in peer
 assert 'N150_RCS_DRAW rc=%ld loaded=%u pixels=%u returned=%u' + suffix in peer
 assert 'app_server TL18 frame_total gen=%llu client=%llu src=%llu dst=%llu ' in (
     BASE / "app_server/desktop-session.patch").read_text()
@@ -48,15 +50,19 @@ def snap(n, t, extra, gen=81, client=33, angle=90):
 
 
 vcs = b"KERN: N150_VCS_IDR rc=0 loaded=1 y_errors=0 uv_errors=0 stop=0 returned=1"
+ip = b"KERN: N150_VCS_IP rc=0 loaded=1 verified=3 y_errors=0 uv_errors=0 stop=0 returned=1"
 rcs = b"KERN: N150_RCS_DRAW rc=0 loaded=1 pixels=1024 returned=1"
 binding = b" gen=81 client=33 completed_before=66\n"
 exit_ok = b"0\n"
 
 
 def exercise(engine):
-    is_vcs = engine == "vcs"
+    is_ip = engine == "ip"
+    is_vcs = engine != "rcs"
     op, other_op = (b"65537", b"65538") if is_vcs else (b"65538", b"65537")
-    command = (vcs if is_vcs else rcs) + binding
+    if is_ip:
+        op = b"65539"
+    command = (ip if is_ip else vcs if is_vcs else rcs) + binding
     other = (rcs if is_vcs else vcs) + binding
     client = b"TL18_QUAL op=" + op + b" ok=1 completed=66 elapsed_us=4030" + binding
     before = b"KERN: earlier unrelated text\n" + snap(50, 1000000, 0)
@@ -82,7 +88,13 @@ def exercise(engine):
     assert normal["completed_before"] == normal["completed"] == 66 and normal["elapsed_us"] == 4030
     if is_vcs:
         assert not normal["playback_tested"] and normal["uv_errors"] == normal["y_errors"] == 0
-        assert normal["operation"] == "AVC_HIGH_IDR_144x48" and "pixels" not in normal
+        assert normal["operation"] == ("AVC_HIGH_IP_128x80" if is_ip else "AVC_HIGH_IDR_144x48")
+        assert "pixels" not in normal
+        if is_ip:
+            assert normal["verified"] == 3
+            refuse(b=before + vcs + binding + right)
+            for bad in (b"0", b"2", b"4", b"03", b"4294967299"):
+                refuse(b=after.replace(b"verified=3 y_errors", b"verified=" + bad + b" y_errors"))
     else:
         assert not normal["opengl_tested"] and normal["pixels"] == 1024
         assert normal["operation"] == "RCS_DRAW_32x32" and "y_errors" not in normal
@@ -183,7 +195,7 @@ def exercise(engine):
 
         result = cli()
         assert result.returncode == 0 and not result.stderr and json.loads(result.stdout) == normal
-        assert cli(None).returncode == (0 if is_vcs else 1)
+        assert cli(None).returncode == (0 if engine == "vcs" else 1)
         result = cli("rcs" if is_vcs else "vcs")
         assert result.returncode == 1 and not result.stdout
         negative += 1
@@ -202,4 +214,5 @@ def exercise(engine):
 
 
 exercise("vcs")
+exercise("ip")
 exercise("rcs")

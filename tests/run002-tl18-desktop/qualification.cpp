@@ -12,7 +12,7 @@ int main()
 	using namespace n150_qualification;
 	using namespace porttest;
 	Service client;
-	for (unsigned op:{N150_FRAME_VCS_IDR,N150_FRAME_RCS_DRAW}) {
+	for (unsigned op:{N150_FRAME_VCS_IDR,N150_FRAME_RCS_DRAW,N150_FRAME_VCS_IP}) {
 		for (int test=0;test<=14;++test) {
 			self=11;
 			invalid=0;

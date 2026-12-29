@@ -3,6 +3,7 @@
 // builder, then build *one* real detached VT-d image for the merged plan.
 #include "NativeVcsPark.h"
 #include "NativeVcsPicture.h"
+#include "NativeVcsPrediction.h"
 #include "RenderMediaSession.h"
 #include "N150AvcIdrProbe.h"
 #include "NativeVtdImage.h"
@@ -51,6 +52,7 @@ void (*fillVideo)()=nullptr;
 unsigned closeCase;
 #include "picture.inc"
 #include "pool.inc"
+#include "sequence.inc"
 void checkClose(NativeVcsBacking& b)
 {
 	// Fresh process and immutable module epoch for every no-LOAD trial.
@@ -356,6 +358,12 @@ int runVcsOwnerTests(int argc,char** argv)
 int main(int argc,char** argv)
 #endif
 {
+	if (argc==3 && !strcmp(argv[1],"sequence")) {
+		const auto n=std::atoi(argv[2]);
+		assert(n>=0 && n<sequence::Count);
+		sequence::test(n);
+		return 0;
+	}
 	if (argc==2) {
 		if (!strcmp(argv[1],"pool3") || !strcmp(argv[1],"pool4") || !strcmp(argv[1],"pool-cold")) {
 			pool::test(argv[1][4]=='4' ? VtdAw::Four:VtdAw::Three,argv[1][4]=='-');

@@ -34,7 +34,7 @@ def verify_elf(path, member):
             and {'libbe.so', 'libroot.so'} <= set(needed)
             and not any(lib.startswith(('libc.so', 'libpthread.so', 'ld-linux')) for lib in needed),
             'unexpected native dependencies ' + member)
-    for marker in ('/boot/system/' + TOOL, 'n150.tl18.vcs', 'n150.tl18.rcs'):
+    for marker in ('/boot/system/' + TOOL, 'n150.tl18.vcs', 'n150.tl18.rcs', 'n150.tl18.ip'):
         require(marker.encode()+b'\0' in data, 'missing ' + marker + ' in ' + member)
     names = subprocess.check_output(['nm', '-DuC', path], text=True, env=env)
     imports = {line.strip().split(None, 1)[1].split('@')[0] for line in names.splitlines()
@@ -47,7 +47,7 @@ def verify_elf(path, member):
                        'BScreen::ReadBitmap(BBitmap*, bool, BRect*)', 'BScreen::Frame()', 'BScreen::IsValid()',
                        'BApplication::BApplication(char const*, int*)', '_get_next_team_info'):
             require(symbol in imports, 'missing ' + symbol)
-        for marker in (b'/boot/system/servers/app_server', b'--qualify-vcs', b'--qualify-rcs',
+        for marker in (b'/boot/system/servers/app_server', b'--qualify-vcs', b'--qualify-rcs', b'--qualify-vcs-ip',
                        b'--check-view', b'TL18_VIEW_CHECK w=', b'TL18_VIEW_TIMES screen=',
                        b'TL18_QUAL op=', b'TL18_RUN route=', b'TL18_DONE app_cpu_us='):
             require(marker in data, 'missing desktop command ' + marker.decode())

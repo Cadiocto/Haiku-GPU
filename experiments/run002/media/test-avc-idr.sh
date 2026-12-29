@@ -50,6 +50,7 @@ fi
 	-Wl,--export-dynamic-symbol=__wrap_ioctl ./renku_iHD_drv_video.so \
 	"${libs[@]}" -lm -pthread -ldl -o idr
 ffmpeg -version | sed -n 1p
+python3 -B "$tests/run002-vcs-owner/sequence.py"
 # Decode the exact Annex B SPS/PPS + IDR used by the standalone client.
 # Validate the independent reference before asking the fixture to tile it.
 python3 - "$here/N150AvcIdrProbe.h" <<'PYTHON'

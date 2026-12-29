@@ -244,7 +244,182 @@ unsigned primaryLength(uint32_t header)
 		default: return 0;
 	}
 }
+// Narrow cold-state profile for the pinned Mesa initialization and the
+// single-workgroup control dispatch. This is not a general command parser.
+// Match decoded packets in order, never by batch size, object index or
+// capture VA. No shader code or AUX translation tree is admitted here.
+struct ColdBatch {
+	const rcs_file::Job& job;
+	const uint32_t* words;
+	unsigned left;
+	uint64_t scratch;
+	RcsIrisResources& refs;
+
+	template<class... Args> bool fixed(Args... args) {
+		const uint32_t expected[]{uint32_t(args)...};
+		const auto n=sizeof...(args);
+		if (n>left || __builtin_memcmp(words,expected,sizeof(expected))) return false;
+		words+=n;
+		left-=n;
+		return true;
+	}
+	bool pipe(uint32_t flags,uint32_t hdc=0) {
+		const uint64_t address=flags&0x4000 ? scratch:0;
+		return fixed(0x7a000004|hdc,flags,address,address>>32,0,0);
+	}
+	// The snapshot verified disjoint, page-aligned VA ranges and private
+	// copies. Never resolve a command operand through a user mapping.
+	const uint32_t* lookup(uint64_t va,uint64_t size,bool write=false,bool whole=false) const {
+		if (!va || va>=kVaLimit || va%4 || !size || size>kVaLimit-va) return nullptr;
+		for (unsigned i=1;i<job.count;++i) {
+			const auto& b=job.objects[i];
+			if (va<b.gpuVa || va+size>b.gpuVa+b.bytes || b.writable!=write) continue;
+			if (whole && (va!=b.gpuVa || b.bytes!=size)) return nullptr;
+			return static_cast<const uint32_t*>(b.storage)+(va-b.gpuVa)/4;
+		}
+		return nullptr;
+	}
+	// Gen120 STATE_BASE_ADDRESS on the pinned 39-bit Iris allocator.
+	// Shader, surface and dynamic zones start at 0, 4 and 8 GiB.
+	bool bases() {
+		return fixed(0x61010014,0x41,0,0x40000,0x41,1,0x41,2,0x41,0,0x41,0,
+			0xfffff001,0xfffff001,0xfffff001,0xfffff001,0x40,0,0,0x40,0,0);
+	}
+	bool aux() {
+		if (left<5) return false;
+		refs.aux=(uint64_t(words[4])<<32)|words[2];
+		return !(refs.aux&32767) && refs.aux>=UINT64_C(3)<<32
+			&& lookup(refs.aux,2u<<20,false,true)
+			&& fixed(0x11000003,0x4200,refs.aux,0x4204,refs.aux>>32);
+	}
+	bool binding() {
+		if (left<4) return false;
+		refs.pool=(uint64_t(words[2])<<32)|(words[1]&~4095u);
+		return refs.pool>=UINT64_C(1)<<32 && refs.pool<=UINT64_C(0x140000000)-0x80000
+			&& lookup(refs.pool,0x80000,false,true)
+			&& fixed(0x79190002,refs.pool|0x804,refs.pool>>32,0x80000);
+	}
+	bool media() {
+		// No thread scratch, no indirect parameter buffer. Require an
+		// actual stalling PIPE_CONTROL before MEDIA_VFE_STATE.
+		if (!pipe(0x100000) || !fixed(0x70000007,0,0,0xdf0200,0,0x20002,0,0,0)
+			|| left<8) return false;
+		constexpr uint64_t dynamic=UINT64_C(2)<<32;
+		refs.curbe=dynamic+words[3];
+		refs.idd=dynamic+words[7];
+		if ((refs.curbe|refs.idd)&63 || refs.curbe==refs.idd
+			|| !fixed(0x70010002,0,64,refs.curbe)
+			|| !fixed(0x70020002,0,32,refs.idd)) return false;
+		const auto* params=lookup(refs.curbe,64);
+		const auto* idd=lookup(refs.idd,32);
+		if (!params || !idd || params[0]) return false;
+		for (unsigned i=1;i<16;++i) if (params[i]!=0x5a5a5a5a) return false;
+		// INTERFACE_DESCRIPTOR_DATA: no samplers, one thread, no
+		// cross-thread data. Gen120 uses the 18:8 binding-table format.
+		if ((idd[0]&63) || idd[1] || idd[2]!=0x100000 || idd[3]
+			|| (idd[4]&~0xffe0u)!=1 || idd[5]!=0x10000 || idd[6]!=1 || idd[7]) return false;
+		refs.shader=idd[0];
+		const auto offset=(idd[4]&0xffe0u)<<3;
+		refs.table=refs.pool+offset;
+		const auto* bt=lookup(refs.table,4);
+		if (!offset || !bt || (*bt&63) || *bt<0x40000000 || !lookup(refs.shader,64)) return false;
+		refs.surface=(UINT64_C(1)<<32)+*bt;
+		const auto* ss=lookup(refs.surface,64);
+		if (!ss) return false;
+		refs.buffer=ss[8]|(uint64_t(ss[9])<<32);
+		if (refs.buffer<UINT64_C(3)<<32 || (refs.buffer&4095)
+			|| !lookup(refs.buffer-4096,3*4096,true)) return false;
+		return surface(ss) && walker();
+	}
+	bool surface(const uint32_t* ss) {
+		// One linear RAW buffer surface, 4096 bytes. No compression,
+		// clear value or auxiliary address. DW8:9 contain the SSBO VA.
+		return ss[0]==0x87fd4000 && ss[1]==0x4000000 && ss[2]==0x1f007f
+			&& !ss[3] && !ss[4] && !ss[5] && !ss[6] && ss[7]==0x10000
+			&& !ss[10] && !ss[11] && !ss[12] && !ss[13] && !ss[14] && !ss[15];
+	}
+	bool walker() {
+		return fixed(0x7105000d,0,0,0,0,0,0,1,0,0,1,0,1,1,0xffffffff)
+			&& fixed(0x70040000,0);
+	}
+	bool render() {
+		return pipe(0x107021) && bases() && pipe(0x104404,0x200)
+			&& fixed(0x11000001,0x7008,0x04000400)
+			&& fixed(0x11000001,0x20d8,0x100010)
+			&& fixed(0x11000001,0x6604,0xe004e000)
+			&& fixed(0x11000001,0x7010,0x40004000)
+			&& fixed(0x11000001,0x7018,0x20002000)
+			&& drawingState() && aux() && pipe(0x100202);
+	}
+	bool drawingState() {
+		// Default rectangle, sample pattern, line and push constant
+		// allocations emitted during the render context initialization.
+		return fixed(0x79000002,0,0xffffffff,0)
+			&& fixed(0x791c0007,0xc75a7599,0xb3dbad36,0x2c42816e,0x10eff408,
+				0xf1bf173d,0x53d97b95,0xae2ae662,0x8844cc)
+			&& fixed(0x790a0001,0,0) && fixed(0x784c0000,0)
+			&& fixed(0x78520003,0,0,0,0) && fixed(0x79060000,0)
+			&& fixed(0x79120000,6) && fixed(0x79130000,0x60006)
+			&& fixed(0x79140000,0xc0006) && fixed(0x79150000,0x120006)
+			&& fixed(0x79160000,0x180008);
+	}
+	bool compute() {
+		// The physical RCS0 AUX base, invalidate and poll must agree.
+		// Do not accept the COMPCS0 register from the original #7 pair,
+		// a memory semaphore, intervening commands or a different test.
+		return pipe(0x103021) && pipe(0x104000) && bases() && pipe(0x100404,0x200)
+			&& pipe(0x104000) && fixed(0x11000001,0x7008,0x04000400)
+			&& pipe(0x100000,0x200) && fixed(0x69041312) && aux()
+			&& pipe(0x100000,0x200) && fixed(0x69041310) && pipe(0x100000) && binding()
+			&& pipe(0x100000,0x200) && fixed(0x69041312)
+			&& pipe(0x100404,0x200) && pipe(0x104000)
+			&& pipe(0x40103021) && pipe(0x104000)
+			&& fixed(0x11000001,0x4208,1) && fixed(0x0e01c002,0,0x4208,0)
+			&& media() && pipe(0x100020) && pipe(0x100202) && pipe(0x100020);
+	}
+	bool check(uint64_t fence) {
+		if (!lookup(fence&~UINT64_C(4095),4096,true,true) || fence<UINT64_C(3)<<32
+			|| scratch<UINT64_C(3)<<32 || !pipe(0x100000,0x200)
+			|| !fixed(0x69041310) || !fixed(0x11000001,0xb134,0xb0000040)) return false;
+		if (left>=2 && words[0]==0x7a000004 && words[1]==0x107021) {
+			if (!render()) return false;
+		} else if (!compute()) return false;
+		if (left) return false;
+		for (unsigned i=1;i<job.count;++i) {
+			const auto& b=job.objects[i];
+			const auto contains=[&](uint64_t va) { return va>=b.gpuVa && va-b.gpuVa<b.bytes; };
+			if (b.writable) {
+				if (!contains(scratch) && !contains(fence) && !contains(refs.buffer)) return false;
+			} else if (!contains(refs.aux) && !contains(refs.pool) && !contains(refs.curbe)
+				&& !contains(refs.idd) && !contains(refs.surface) && !contains(refs.shader)) return false;
+		}
+		return true;
+	}
+};
+
+// Exact independent readback for iris-client.cpp's control dispatch.
+// This is an extra condition on a fence, never a substitute for one.
+// Keep it local to this one SSBO profile, including both guard pages.
+bool controlWords(const rcs_file::Job& job,const RcsIrisResources& refs,uint32_t& seed,bool done)
+{
+	if (!refs.buffer) return true;
+	const uint64_t base=refs.buffer-kGpuPage;
+	for (unsigned i=1;i<job.count;++i) {
+		const auto& b=job.objects[i];
+		if (!b.writable || base<b.gpuVa || base+3*kGpuPage>b.gpuVa+b.bytes) continue;
+		const auto* data=static_cast<const volatile uint32_t*>(b.storage)+(base-b.gpuVa)/4;
+		if (!done) seed=data[0];
+		for (unsigned j=0;j<3072;++j) {
+			const auto expect=(seed+j)^(done && j==1535 ? 0x9e3779b9u:0u);
+			if (data[j]!=expect) return false;
+		}
+		return true;
+	}
+	return false;
+}
+
 struct PostSync {
+	RcsIrisResources refs;
 	uint64_t fine,scratch;
 	uint32_t sequence,writes;
 };
@@ -258,12 +433,14 @@ bool primaryWrites(const rcs_file::Job& job,PostSync& ps)
 	const unsigned n=job.bytes/4;
 	const unsigned end=n-(words[n-1]?7:8);
 	constexpr uint32_t mask=0x74123ebfu;
+	bool control=false;
 	for (unsigned at=0;at<end;) {
 		const uint32_t* q=words+at;
 		if (!q[0]) { ++at; continue; }
 		if ((q[0]&~0x600u)!=0x7a000004) {
 			const auto length=primaryLength(q[0]);
 			if (!length || length>end-at) return false;
+			control=true;
 			at+=length;
 			continue;
 		}
@@ -280,6 +457,13 @@ bool primaryWrites(const rcs_file::Job& job,PostSync& ps)
 		++ps.writes;
 	}
 	if (!ps.writes) return end==0;
+	// Fence-only and NOOP/PIPE_CONTROL-only streams have no indirect
+	// state. They remain cold fixtures, never evidence of a dispatch.
+	if (control) {
+		if (!ColdBatch{job,words,end,ps.scratch,ps.refs}.check(ps.fine)
+			|| words[end]!=0x7a000004
+			|| words[end+1]!=(ps.refs.buffer ? 0x104000u:0x10007021u)) return false;
+	}
 	for (unsigned i=1;i<job.count;++i) {
 		const auto& b=job.objects[i];
 		if (ps.scratch<b.gpuVa || ps.scratch-b.gpuVa>=b.bytes) continue;
@@ -314,12 +498,16 @@ bool RcsIrisContext::stage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx
 			|| aliases(&ticket,sizeof(ticket))) return false;
 	}
 	uint64_t before=0;
+	uint32_t seed=0;
 	PostSync ps{};
-	if (!primaryWrites(*job,ps) || !fineValue(*job,ps.fine,before)
+	if (!primaryWrites(*job,ps) || !controlWords(*job,ps.refs,seed,false)
+		|| !fineValue(*job,ps.fine,before)
 		|| uint32_t(before)==ps.sequence || !contextImage(p,ring,ctx,batch.gpuVa,g,vm.root(),false))
 		return false;
 	fFineAddress=ps.fine;
 	fScratch=ps.scratch;
+	fResources=ps.refs;
+	fSeed=seed;
 	fWrites=ps.writes;
 	fBefore=before;
 	fFineSequence=ps.sequence;
@@ -354,10 +542,13 @@ bool RcsIrisContext::matches(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t
 bool RcsIrisContext::intact(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t) const
 {
 	uint64_t before=0;
+	uint32_t seed=0;
 	PostSync ps{};
 	return matches(vm,t) && vm.intact() && vm.input(fBatch,fBytes)
 		&& primaryWrites(*vm.image(),ps) && ps.fine==fFineAddress && ps.scratch==fScratch
-		&& ps.writes==fWrites && ps.sequence==fFineSequence && fineValue(*vm.image(),ps.fine,before) && before==fBefore
+		&& ps.writes==fWrites && fResources.same(ps.refs) && ps.sequence==fFineSequence
+		&& controlWords(*vm.image(),ps.refs,seed,false) && seed==fSeed
+		&& fineValue(*vm.image(),ps.fine,before) && before==fBefore
 		&& contextImage(fProfile,fRing,fContext,fBatch,fPages,fRoot,true);
 }
 
@@ -369,10 +560,13 @@ bool RcsIrisContext::ringIntact(const NativeRcsIrisVm& vm,const rcs_file::Ticket
 bool RcsIrisContext::fineVisible(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t) const
 {
 	uint64_t value=0,wa=0;
+	uint32_t seed=fSeed;
 	PostSync ps{};
 	return ringIntact(vm,t) && vm.intact() && primaryWrites(*vm.image(),ps)
 		&& ps.fine==fFineAddress && ps.sequence==fFineSequence && ps.scratch==fScratch
-		&& ps.writes==fWrites && (!ps.writes || (fineValue(*vm.image(),ps.scratch,wa) && !wa))
+		&& ps.writes==fWrites && fResources.same(ps.refs)
+		&& (!ps.writes || (fineValue(*vm.image(),ps.scratch,wa) && !wa))
+		&& controlWords(*vm.image(),ps.refs,seed,true)
 		&& fineValue(*vm.image(),ps.fine,value) && value==ps.sequence && value!=fBefore;
 }
 #endif

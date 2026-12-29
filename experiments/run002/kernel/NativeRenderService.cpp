@@ -278,7 +278,8 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		c->frames=true;
 		return B_OK;
 	}
-	if (q.operation==N150_FRAME_VCS_IDR || q.operation==N150_FRAME_RCS_DRAW) {
+	if (q.operation==N150_FRAME_VCS_IDR || q.operation==N150_FRAME_VCS_IP
+		|| q.operation==N150_FRAME_RCS_DRAW) {
 		if (!c->frames || q.client!=serial || q.generation!=sEpoch || q.source!=source
 			|| q.destination!=destination || q.completed!=c->completed || q.verified
 			|| q.count || q.submitted || q.input || q.output) return B_BAD_VALUE;
@@ -286,7 +287,8 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		if (memcmp(q.rect,empty,sizeof(empty))) return B_BAD_VALUE;
 		status_t rc=B_NOT_SUPPORTED;
 #ifdef N150_DESKTOP_VCS
-		if (q.operation==N150_FRAME_VCS_IDR) rc=sPeerSession.video(*sOwner,sEpoch,serial,c->completed);
+		if (q.operation==N150_FRAME_VCS_IDR || q.operation==N150_FRAME_VCS_IP)
+			rc=sPeerSession.video(*sOwner,sEpoch,serial,c->completed,q.operation==N150_FRAME_VCS_IP);
 #endif
 #ifdef N150_DESKTOP_RCS
 		if (q.operation==N150_FRAME_RCS_DRAW) rc=sPeerSession.draw(*sOwner,sEpoch,serial,c->completed);

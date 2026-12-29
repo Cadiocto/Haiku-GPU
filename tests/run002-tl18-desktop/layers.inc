@@ -53,12 +53,12 @@ void tl18LayerScene()
 		far.shadow=near.region; decline(); far.shadow.MakeEmpty();
 		near.shadow=near.region; decline(); near.shadow.MakeEmpty();
 		hw.fFlipping=true; decline(); hw.fFlipping=false;
-		const auto go=[&](const char* phase,bool mix=false) {
+		const auto go=[&](const char* phase,bool mix=false,bool keep=false) {
 			compositor._Fill(&reference,background,compositor.fBandColor);
 			compositor._Copy(&reference,&behind,far.opaque);
 			if (mix) compositor._Blend(&reference,&front,near.opaque,near.alpha);
 			else compositor._Copy(&reference,&front,near.opaque);
-			const auto before=t.verified;
+			const auto before=t;
 			const auto start=Clock::now();
 			assert(compositor._TryDesktopLayers(background)==!mix);
 			if (mix) {
@@ -66,9 +66,13 @@ void tl18LayerScene()
 				compositor._Blend(&hw.back,&front,near.opaque,near.alpha);
 			}
 			const auto drawn=Clock::now();
-			assert(t.verified==before+1 && t.layerFrames==t.verified
+			assert(t.verified==before.verified+!keep && t.layerFrames==t.verified
 				&& t.layerAttempts==t.verified && t.verified==t.batches
 				&& t.layerPixels==t.verified*180*60 && t.layerInput==t.verified*160*60*4);
+			assert(t.keptFrames==before.keptFrames+keep
+				&& t.keptPixels==before.keptPixels+keep*180*60 && !t.splitFrames);
+			if (keep) assert(t.controls==before.controls && t.issued==before.issued
+				&& t.committed==before.committed && t.completed==before.completed);
 			DesktopQueue::Receipt out{};
 			const Rect area{0,30,180,60};
 			assert(hw.fDesktopQueue.presentCompleted(logical,screen,angle,1,{1,true},&area,1,out)
@@ -85,7 +89,12 @@ void tl18LayerScene()
 				unsigned(t.verified),int(mix));
 		};
 		go("cold");
-		go("repeat");
+		go("repeat",false,true);
+		go("repeat_again",false,true);
+		// One changed byte in the last active pixel of the pitched
+		// foreground must force a fresh packet and readback.
+		front.buffer.pixels[69*front.buffer.pitch+99]^=0x80000000u;
+		go("edited");
 		layout(67); go("move");
 		layout(50); go("reverse");
 		near.alpha=141;
@@ -93,6 +102,6 @@ void tl18LayerScene()
 		go("alpha",true);
 		assert(t.completed==5 && t.controls==6 && !t.rejected && !t.failed);
 	}
-	puts("PASS Compositor -> frame ioctl: 10 verified frames, 36 BLTs, pitched windows, "
+	puts("PASS Compositor -> frame ioctl: 10 verified frames, 4 exact keeps, 36 BLTs, pitched windows, "
 		"occlusion, background, alpha CPU, 16 fallback decisions, both rotations, GPU=NOT_RUN");
 }

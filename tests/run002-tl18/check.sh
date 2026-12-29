@@ -32,6 +32,8 @@ if [[ -n ${N150_OS_PARTS:-} ]]; then
 fi
 "${cxx[@]}" "$t/frame-cache.cpp" "$base/kernel/NativeCache.cpp" -o "$work/frame-cache"
 "$work/frame-cache"
+"${cxx[@]}" "$t/staging.cpp" -o "$work/staging"
+"$work/staging"
 sed -n '/^status_t transferRegions(/,/^}/p' "$base/kernel/NativeRenderService.cpp" > "$work/regions.inc"
 "${cxx[@]}" -I"$work" "$t/verification.cpp" -o "$work/verification"
 "$work/verification"

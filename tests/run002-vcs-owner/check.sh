@@ -13,6 +13,11 @@ flags=(-std=c++17 -Wall -Wextra -Werror -O2 -Itests/run002-vcs-owner -Itests/run
 "${CXX:-g++}" "${flags[@]}" -ffreestanding -fno-exceptions -fno-rtti -mno-red-zone \
  -Wframe-larger-than=768 -DN150_DESKTOP_VCS -x c++ -c -o "$tmp/picture.o" - <<'CPP'
 #include "NativeVcsPicture.h"
+#include "NativeVcsPrediction.h"
+extern "C" status_t test_prediction(uint64_t e,uint32_t serial,uint32_t& n,uint32_t& y,uint32_t& uv)
+{
+	return n150_media::runVcsPrediction(e,serial,n,y,uv);
+}
 extern "C" status_t test_picture(uint64_t e,uint32_t serial,uint32_t& y,uint32_t& uv)
 {
 	return n150_media::runVcsPicture(e,serial,y,uv);
@@ -31,6 +36,8 @@ echo 'PASS freestanding kernel IDR object, no user copy or module lookup'
 "$tmp/test" pool3
 "$tmp/test" pool4
 "$tmp/test" pool-cold
+for scenario in {0..17}; do "$tmp/test" sequence "$scenario"; done
+echo 'PASS kernel AVC IDR/P/P 18 scenarios, roots 0/1/0, exact GGTT return, prior ring drift, NV12=CPU_fixture VCS=NOT_RUN'
 for scenario in 1 2 3 4 5 6 7 8; do "$tmp/test" "$scenario"; done
 echo 'PASS VD0 close scenarios=8 no-LOAD, drift, revoked lease, pin refusal, release failure VCS=NOT_RUN'
 for scenario in {9..23}; do "$tmp/test" "$scenario"; done

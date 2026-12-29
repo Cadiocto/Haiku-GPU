@@ -212,9 +212,10 @@ JobStatus CopyJob::prepareInternal(uint64_t client,Pattern pattern,
 	if (allocation!=B_OK) return fail("allocate_pinned",allocation);
 	if (fLimit && !reuse) memcpy(fPageTables,fMemory.cpu,sizeof(fPageTables));
 #ifdef N150_DESKTOP_SESSION
+	const bool previousFrame=fMemory.frameJob;
 	fMemory.frameJob=frame!=nullptr;
 	if (frame) {
-		if (!fMemory.frames->stage(*frame,source)) return fail("frame_pixels");
+		if (!fMemory.frames->stage(*frame,source,previousFrame)) return fail("frame_pixels");
 		fMemory.hasBlt=true;
 		fMemory.stagedNonce=fNonce;
 		fMemory.stagedPattern={};

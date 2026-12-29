@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Read-only cross-check of one TL18 VCS IDR or RCS draw and its desktop interval.
+"""Read-only cross-check of one TL18 VCS IDR, VCS IDR/P/P or RCS draw and its desktop interval.
 
 RenkuOS/Source 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d formats KERN rows
 in src/servers/syslog_daemon/syslog_output.cpp. Both debug_printf and dprintf
@@ -17,11 +17,12 @@ import sys
 
 LIMIT = 16 << 20
 NUMBER = rb"(0|[1-9][0-9]{0,19})"
-CLIENT = re.compile(rb"TL18_QUAL op=(65537|65538) ok=1 completed=" + NUMBER + rb" elapsed_us=" + NUMBER
+CLIENT = re.compile(rb"TL18_QUAL op=(65537|65538|65539) ok=1 completed=" + NUMBER + rb" elapsed_us=" + NUMBER
                     + rb" gen=" + NUMBER + rb" client=" + NUMBER + rb" completed_before=" + NUMBER + rb"\n")
 KERNEL = re.compile(rb"(?:(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) )?KERN: ([ -~]+)")
 OPERATIONS = {
     "vcs": (65537, b"N150_VCS", b"N150_VCS_IDR rc=0 loaded=1 y_errors=0 uv_errors=0 stop=0 returned=1"),
+    "ip": (65539, b"N150_VCS", b"N150_VCS_IP rc=0 loaded=1 verified=3 y_errors=0 uv_errors=0 stop=0 returned=1"),
     "rcs": (65538, b"N150_RCS", b"N150_RCS_DRAW rc=0 loaded=1 pixels=1024 returned=1"),
 }
 TOTAL = b"app_server TL18 frame_total "
@@ -155,6 +156,8 @@ def check(before, after, client, status, engine="vcs"):
                   completed=completed, elapsed_us=elapsed, rotation=current["angle"], hardware_verdict=None)
     if engine == "vcs":
         result.update(operation="AVC_HIGH_IDR_144x48", y_errors=0, uv_errors=0, playback_tested=False)
+    elif engine == "ip":
+        result.update(operation="AVC_HIGH_IP_128x80", verified=3, y_errors=0, uv_errors=0, playback_tested=False)
     else:
         result.update(operation="RCS_DRAW_32x32", pixels=1024, opengl_tested=False)
     return result

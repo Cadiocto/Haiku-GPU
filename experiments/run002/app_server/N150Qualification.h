@@ -31,6 +31,7 @@ static_assert(sizeof(Request)==16 && sizeof(Response)==56,"TL18 local message");
 
 inline const char* name(uint32_t op) {
 	return op==N150_FRAME_VCS_IDR ? "n150.tl18.vcs":
+		op==N150_FRAME_VCS_IP ? "n150.tl18.ip":
 		op==N150_FRAME_RCS_DRAW ? "n150.tl18.rcs":nullptr;
 }
 
@@ -83,8 +84,8 @@ bool consume(port_id port,team_id team,int32 expected,Message& value)
 template<class Client>
 void service(Client& client)
 {
-	for (unsigned i=0;i<2;++i) {
-		const uint32_t op=i ? N150_FRAME_RCS_DRAW:N150_FRAME_VCS_IDR;
+	const uint32_t operations[]={N150_FRAME_VCS_IDR,N150_FRAME_RCS_DRAW,N150_FRAME_VCS_IP};
+	for (const auto op:operations) {
 		const port_id port=find_port(name(op));
 		port_info pi{};
 		if (port<0 || get_port_info(port,&pi)!=B_OK || pi.capacity!=1 || pi.queue_count!=1

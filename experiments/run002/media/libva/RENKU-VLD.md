@@ -41,7 +41,7 @@ N150_INTEL_MFX="$ref/mfx" RUN002_AVC_ASAN=1 \
     bash experiments/run002/media/test-avc-idr.sh "$ref/host/libva" --host-ffmpeg7 "$ref/host/ff-sdk"
 ```
 
-Эти проверки используют подлинные пакеты FFmpeg, программную графику и моделируемый ответ VLD. На физическом N150 команды VCS в этих сценариях не исполняются. В текущем пути ядра `NativePeerSession::video` порождает единственный диагностический IDR через `runVcsPicture`. В однократном режиме `MediaSession` допускает только `RENKU_AVC_HIGH_IDR`. Проверка [IDR и зависимых P-кадров с весами](../../evidence/TL18-AVC-WEIGHTS/README-RU.md) требует отдельной многократной выдачи `RENKU_AVC_HIGH_IP`. Маска кодеков остаётся нулевой.
+Эти проверки используют подлинные пакеты FFmpeg, программную графику и моделируемый ответ VLD. На физическом N150 команды VCS в этих сценариях не исполняются. В пути ядра `NativePeerSession::video` поддерживает выбор между одиночным IDR через `runVcsPicture` и тремя встроенными кадрами IDR → P → P через `runVcsPrediction`. [Пул и порядок выдачи](../../../../tests/run002-vcs-owner/POOL-RU.md) описывают точные условия допуска последовательности. В однократном режиме `MediaSession` допускает только `RENKU_AVC_HIGH_IDR`. Проверка [IDR и зависимых P-кадров с весами](../../evidence/TL18-AVC-WEIGHTS/README-RU.md) требует отдельной многократной выдачи `RENKU_AVC_HIGH_IP`. Маска кодеков остаётся нулевой.
 
 ### VP9 и AV1 с несколькими тайлами
 
@@ -137,10 +137,11 @@ N150_STREAM_ASAN=1 bash tests/run002-stream/check.sh "$ref/host"
 
 ```bash
 python3 -B experiments/run002/media/check-vcs-idr.py before.syslog after.syslog vcs.out vcs.status
+python3 -B experiments/run002/media/check-vcs-idr.py --engine ip before.syslog after.syslog ip.out ip.status
 python3 -B experiments/run002/media/check-vcs-idr.py --engine rcs before.syslog after.syslog rcs.out rcs.status
 ```
 
-Анализатор требует ровно одну новую строку ядра, успешный код возврата и одну строку клиента `TL18_QUAL` с признаком `ok=1`. При `op=65537` в `N150_VCS_IDR` обязательны `rc=0 loaded=1 y_errors=0 uv_errors=0 stop=0 returned=1`. При `op=65538` в `N150_RCS_DRAW` обязательны `rc=0 loaded=1 pixels=1024 returned=1`. Это число соответствует сверке всей поверхности 32×32.
+Анализатор требует ровно одну новую строку ядра, успешный код возврата и одну строку клиента `TL18_QUAL` с признаком `ok=1`. При `op=65537` в `N150_VCS_IDR` обязательны `rc=0 loaded=1 y_errors=0 uv_errors=0 stop=0 returned=1`. При `op=65539` для `--qualify-vcs-ip` строка `N150_VCS_IP` должна содержать `rc=0 loaded=1 verified=3 y_errors=0 uv_errors=0 stop=0 returned=1`. При `op=65538` в `N150_RCS_DRAW` обязательны `rc=0 loaded=1 pixels=1024 returned=1`. Это число соответствует сверке всей поверхности 32×32.
 
 В конце обеих строк должны совпасть три поля. Поле `gen` обозначает поколение сеанса, `client` содержит серийный номер открытого дескриптора, `completed_before` равно счётчику до команды и полю `completed` ответа. Анализатор сверяет поколение и номер клиента с каждым снимком рабочего стола в интервале. Счётчик до команды должен быть не меньше `complete` последнего предшествующего снимка и строго меньше `complete` первого следующего. Старые строки без этих трёх полей отвергаются.
 

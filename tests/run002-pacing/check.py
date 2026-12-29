@@ -121,6 +121,14 @@ def desktop(tmp):
                  ('cleared_B=110400', 'cleared_B=55200')]:
         assert a in series
         reject(parse, series.replace(a, b, 1), 0, 9000000)
+    ordinary = '\n'.join('app_server TL18 frame_split batches=0 cpu_rects=0 cpu_opaque_px=0 '
+                         + line[line.index('complete='):] if 'frame_split ' in line else line
+                         for line in updated)
+    assert parse(ordinary, 0, 9000000)['reuse_delta']['keeps'] == 2
+    assert parse(ordinary, 0, 9000000)['split_delta']['batches'] == 0
+    reject(parse, log.replace('frame_reuse keeps=0 kept_px=0',
+                              'frame_reuse keeps=1 kept_px=7380'), 0, 9000000)
+    print('PASS ordinary opaque repeats, no keeps without a verified layer')
     print('PASS exact keeps and scratch guards, legacy captures, six inconsistent reuse reports rejected')
     print('PASS fragmented layer deltas, old reports, six inconsistent split sequences rejected')
     run = API['desktop']

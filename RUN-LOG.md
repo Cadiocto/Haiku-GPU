@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · BCS REGIONS, профиль Iris №9 и цепочка AVC IDR → P → P
+
+Сборка модулей №131 прошла, проверены ведомости IRIS 7, MESA 17, desktop 7 и DIRECT 16, стек 11/11 и ускорители 2/2. Гость вернул candidate_ioctl=boot errno=-2147459069 и partial field=boot. Сверены попытки 1 [№8](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52514110607) 18141452703 SHA256 7b743bc4f479b71979a9e329d441303ae0688c52a5b361a08a604ec3ca001dcd и [№9](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52514750841) 18142515967 SHA256 1aaed45e616450d97b8bdcf47095b502bfa327d5d81c0835b24b2ae36f247801. В №9 PIPE_CONTROL +428 = 0x40103021, запрос и ожидание +476/+488 используют 0x4208. Трасса CPU.
+
+[№131](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52511085876) на 20744597, попытка 1, FAIL в первой загрузке QEMU. В профиле desktop не зарегистрирован candidate_boot_exercise/v1. Live не опубликован. RC2 и поворот сохранены. База [868447b4](https://github.com/Cadiocto/Haiku-GPU/commit/868447b44497dc20d219075005939e140f55c115).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Проверка плотной выдачи BCS0 и последовательные кадры AVC
 
 Linux x86_64. ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined N150_TEST_ENGINES=1 N150_TEST_IRIS=1 N150_OS_PARTS=<os> bash tests/run002-tl18/check.sh, bash tests/run002-vcs-owner/check.sh с санитайзерами и RUN002_AVC_ASAN=1 N150_INTEL_MFX=<mfx> bash experiments/run002/media/test-avc-idr.sh <va> --host-ffmpeg7 <sdk> вернули 0. Изменены DesktopFrames, CopyJob, NativeCache, NativeCopyController, NativeFrameArena и семейство NativeVcs с тестами. Для 57560e1d прошли также media и cp35.

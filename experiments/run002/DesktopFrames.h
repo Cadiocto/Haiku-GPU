@@ -22,13 +22,14 @@ struct DesktopFrames {
 	struct {
 		uint32_t count=0,pitch=0;
 		Span spans[kMaxBltBatch]{};
+		bool projected=false;
 	} readback{};
 	bool match(bool before) const {
 		return shadow && !memcmp(pool.tables.cpu,shadow+3*kFrameBytes,kFrameTables*kGpuPage)
 			&& !memcmp(pool.source.cpu,reference(),kFrameBytes)
 			&& !memcmp(pool.destination.cpu,before ? spare():shadow+kFrameBytes,kFrameBytes);
 	}
-	bool stage(const FrameList& list,const void* input) {
+	bool stage(const FrameList& list,const void* input,bool previousFrame=false) {
 		if (!input || !shadow || !list.count || list.count>kMaxBltBatch
 			|| (list.regionOutput && input!=spare())
 			|| memcmp(pool.tables.cpu,shadow+3*kFrameBytes,kFrameTables*kGpuPage)) return false;
@@ -39,7 +40,44 @@ struct DesktopFrames {
 		if (input==spare()) second=!second;
 		else if (input!=reference()) memcpy(reference(),input,kFrameBytes);
 		const auto* srcPixels=reference();
-		memcpy(pool.source.cpu,srcPixels,kFrameBytes);
+		auto* const result=shadow+kFrameBytes;
+		auto* const initial=spare();
+		auto* const dmaIn=reinterpret_cast<uint8_t*>(pool.source.cpu);
+		auto* const dmaOut=reinterpret_cast<uint8_t*>(pool.destination.cpu);
+		// REGIONS clears every byte outside the uploaded sources. For
+		// unshifted copies and fills, all four images are therefore zero
+		// outside the destinations. A fresh retainedReceipt has checked
+		// both complete DMA images against their CPU references. Preserve
+		// their common gaps only between consecutive such frame jobs.
+		bool projected=list.regionOutput;
+		unsigned pixels=0;
+		for (unsigned i=0;i<list.count;++i) {
+			const auto& r=list.rect[i];
+			pixels+=r.w*r.h;
+			if (r.op==BltOperation::Copy && (r.fromX!=r.x || r.fromY!=r.y))
+				projected=false;
+		}
+		// Restoring the previous list and writing the new list takes
+		// at most half a frame per image, even for disjoint lists.
+		projected=projected && pixels*4<=kFrameBytes/4;
+		const bool partial=projected && previousFrame && readback.projected;
+		if (partial) {
+			if (!readback.count || readback.count>kMaxBltBatch) return false;
+			// A moved window can leave nonzero pixels anywhere in the
+			// previous list. Reset that entire list from the new input
+			// before overwriting intersections with the current commands.
+			for (unsigned i=0;i<readback.count;++i) {
+				const auto& s=readback.spans[i];
+				size_t at=s.offset;
+				for (unsigned j=0;j<s.rows;++j,at+=readback.pitch) {
+					if (at>=kFrameBytes || s.bytes>kFrameBytes-at) return false;
+					memcpy(dmaIn+at,srcPixels+at,s.bytes);
+					memcpy(dmaOut+at,srcPixels+at,s.bytes);
+					memcpy(result+at,srcPixels+at,s.bytes);
+					memcpy(initial+at,srcPixels+at,s.bytes);
+				}
+			}
+		} else memcpy(dmaIn,srcPixels,kFrameBytes);
 		// Copy only the gaps into the two verification images. Both
 		// destinations are overwritten inside each rect, so a full-frame
 		// operation no longer copies 18,432,000 bytes just to discard them.
@@ -53,11 +91,9 @@ struct DesktopFrames {
 			}
 			order[at]=i;
 		}
-		auto* const result=shadow+kFrameBytes;
-		auto* const initial=spare();
 		size_t next=0;
 		const auto gap=[&](size_t end) {
-			if (next<end) {
+			if (!partial && next<end) {
 				memcpy(result+next,srcPixels+next,end-next);
 				memcpy(initial+next,srcPixels+next,end-next);
 			}
@@ -80,14 +116,19 @@ struct DesktopFrames {
 						poison[x]=~r.color;
 					}
 				}
+				if (partial) {
+					memcpy(dmaIn+dst,srcPixels+dst,4*r.w);
+					memcpy(dmaOut+dst,initial+dst,4*r.w);
+				}
 				next=dst+4*r.w;
 			}
 		}
 		gap(kFrameBytes);
-		memcpy(pool.destination.cpu,spare(),kFrameBytes);
+		if (!partial) memcpy(dmaOut,initial,kFrameBytes);
 		// Check the CPU copy against the independent expected image for
 		// EXEC and REGIONS alike. A post-STOP failure in this copy is
 		// invisible to the next full comparison of the DMA pair.
+		readback.projected=projected;
 		readback.pitch=list.width*4;
 		readback.count=list.regionOutput ? list.count:1;
 		if (!list.regionOutput)

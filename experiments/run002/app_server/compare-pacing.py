@@ -85,7 +85,7 @@ def front_log(log, begin, end):
             row['split'] = split
             if reuse is not None:
                 require(reuse['complete'] == layers['complete']
-                        and (not reuse['keeps'] or split['batches']), 'mismatched reuse sequence')
+                        and (not reuse['keeps'] or layers['verified']), 'mismatched reuse sequence')
                 check_reuse(reuse, layers['verified'])
             row['reuse'] = reuse
             row['window_begins_before_test'] = bool(row['n'] and row['first_us'] < begin)

@@ -60,7 +60,8 @@ extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 		cmd.destination=fault==Fault::Alias ? 331:332;
 		return 0;
 	}
-	if (cmd.operation==N150_FRAME_VCS_IDR || cmd.operation==N150_FRAME_RCS_DRAW) {
+	if (cmd.operation==N150_FRAME_VCS_IDR || cmd.operation==N150_FRAME_VCS_IP
+		|| cmd.operation==N150_FRAME_RCS_DRAW) {
 		n150_frame_command expected{};
 		expected.version=N150_FRAME_VERSION;
 		expected.operation=cmd.operation;
@@ -261,6 +262,7 @@ int main()
 		assert(frame.traffic().verified==1 && frame.traffic().completed==1
 			&& frame.traffic().submitted==2 && frame.traffic().failed==1 && in==last);
 	}
+	for (auto video:{N150_FRAME_VCS_IDR,N150_FRAME_VCS_IP})
 	for (Fault mode:{Fault::None,Fault::Lost,Fault::NoVerify,Fault::OldClient,Fault::Late,Fault::Gap}) {
 		FrameClient frame;
 		fault=Fault::None;
@@ -270,7 +272,8 @@ int main()
 		const auto before=in;
 		fault=mode;
 		assert(!frame.qualify(N150_FRAME_EXEC));
-		assert(frame.qualify(N150_FRAME_VCS_IDR)==(mode==Fault::None));
+		assert(frame.qualify(video)==(mode==Fault::None));
+		assert(!frame.qualify(N150_FRAME_VCS_IP));
 		assert(!frame.qualify(N150_FRAME_VCS_IDR));
 		assert(frame.qualify(N150_FRAME_RCS_DRAW)==(mode==Fault::None));
 		assert(!frame.qualify(N150_FRAME_RCS_DRAW));
