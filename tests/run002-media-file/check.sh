@@ -101,12 +101,12 @@ for bits in 8 10; do
         if [[ $geometry == 128x80 && $bits == 8 ]]; then
             ffmpeg -nostdin -loglevel error -xerror -threads 1 -filter_threads 1 -i clip.mkv \
                 -threads 1 -pix_fmt "$output" -f rawvideo fault.raw
-            for trial in claim enter drift revoke copyin copyout give; do
+            for trial in claim enter drift revoke copyin copyout give drain; do
                 N150_MEDIA_FILE_FAULT=$trial ./capture clip.mkv "$bits" 8 <fault.raw >fault.log
                 case "$trial" in
                     claim|enter|drift|copyin) expected=0 ;;
                     revoke|copyout) expected=1 ;;
-                    give) expected=8 ;;
+                    give|drain) expected=8 ;;
                 esac
                 grep -Fx "PASS render ioctl fault=$trial loaded=$expected VCS=NOT_RUN" fault.log
             done

@@ -188,7 +188,8 @@ void wait(const uint8_t* reference,size_t size)
 }
 void close()
 {
-	if (test("give")) denyGive=true;
+	if (test("give")) denyGive=1;
+	else if (test("drain")) denyGive=2;
 	else if (!finished) {
 		auto q=make(RENKU_VLD_UNBIND,context);
 		assert(issue(q)==B_OK && !claimed && !references);

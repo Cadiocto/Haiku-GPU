@@ -591,3 +591,16 @@ and src/add-ons/kernel/generic/dpc/dpc.c (4557972c186ed7d21181615cd89b32e131e401
 The Linux timing fixture models callbacks before and after the waiting
 file, a failed queue wakeup and a delayed callback. It does not measure
 the native scheduler, validate a GPU run or register a general GL driver.
+
+### Desktop final file return
+
+At RenkuOS 1bc93cc8, devfs_free_cookie destroys its wrapper after calling
+Free once, including B_BUSY. The driver retries only outstanding cleanup
+once before returning. A still-busy file remains closed and accounts for
+one of the eight opens. Each new read/write open detaches the pending list
+atomically and makes one pass before allocating another client. No release
+callback borrows the new caller's permissions. Unknown device state retains
+the original service, mappings and binding. There is no automatic replay.
+LegacyDevice keeps the published immutable Live driver resident between
+opens. Driver uninitialization makes a last pass and reports retained
+resources. A permanent device failure is still a hold for teardown.

@@ -37,6 +37,7 @@ struct Session {
 	bool closed;
 #ifdef N150_DESKTOP_SESSION
 	bool frameFailed,delegated;
+	Session* retiredNext;
 #ifdef N150_DESKTOP_RCS
 	n150_copy::NativeRcsFile* rcs;
 #endif
@@ -229,9 +230,28 @@ status_t execute(Session& session,n150_render_command& command)
 		source ? source->cpu : nullptr,destination->cpu);
 }
 
+#ifdef N150_DESKTOP_SESSION
+// devfs_free_cookie consumes the cookie even when Free reports B_BUSY.
+// A retained file still counts against kMaxOpens. While the device remains
+// published LegacyDevice keeps the driver resident across the last close.
+Session* sRetired=nullptr;
+void retainFile(Session* session)
+{
+	auto* first=__atomic_load_n(&sRetired,__ATOMIC_RELAXED);
+	do {
+		session->retiredNext=first;
+	} while (!__atomic_compare_exchange_n(&sRetired,&first,session,false,
+		__ATOMIC_RELEASE,__ATOMIC_RELAXED));
+}
+void drainFiles();
+#endif
+
 status_t openRender(const char*,uint32 flags,void** out)
 {
 	if(!out || (flags&O_ACCMODE)!=O_RDWR) return B_NOT_ALLOWED;
+#ifdef N150_DESKTOP_SESSION
+	drainFiles();
+#endif
 	if(atomic_add(&sOpens,1)>=int32(kMaxOpens)) {
 		atomic_add(&sOpens,-1); return B_BUSY;
 	}
@@ -455,15 +475,15 @@ status_t closeRender(void* cookie)
 	mutex_unlock(&session.lock);
 	return B_OK;
 }
-status_t freeRender(void* cookie)
+status_t retireFile(Session*& session)
 {
-	auto* session=static_cast<Session*>(cookie);
 #ifndef N150_DESKTOP_SESSION
 	if(session->team!=team_get_current_team_id()) return B_NOT_ALLOWED;
 #endif
 	// Final VFS reclamation can run in a different team. It cannot
 	// issue work, read results or transfer the original client's binding.
 	mutex_lock(&session->lock);
+	session->closed=true;
 #ifdef N150_DESKTOP_RCS
 	if (n150_copy::NativeRcsFile::release(session->rcs)!=B_OK) {
 		mutex_unlock(&session->lock);
@@ -489,8 +509,36 @@ status_t freeRender(void* cookie)
 	const auto unloaded=put_module(RENKU_N150_RENDER_SERVICE);
 	mutex_destroy(&session->lock);
 	free(session);
+	session=nullptr; // put_module consumed its reference even on error.
 	atomic_add(&sOpens,-1);
 	return mediaResult!=B_OK ? mediaResult : result!=B_OK ? result:unloaded;
+}
+#ifdef N150_DESKTOP_SESSION
+void drainFiles()
+{
+	// Detach a bounded list. Another opener cannot take the same file.
+	// Only retry outstanding release steps, once per detached file.
+	auto* list=__atomic_exchange_n(&sRetired,static_cast<Session*>(nullptr),__ATOMIC_ACQUIRE);
+	while (list) {
+		auto* file=list;
+		list=file->retiredNext;
+		retireFile(file);
+		if (file) retainFile(file);
+	}
+}
+#endif
+status_t freeRender(void* cookie)
+{
+	auto* file=static_cast<Session*>(cookie);
+	auto rc=retireFile(file);
+#ifdef N150_DESKTOP_SESSION
+	// Never rely on a second Free from devfs. A single immediate retry
+	// handles a transient return. An unproved STOP keeps the pins and
+	// the service binding. No descriptor exposes a retained session.
+	if (file) rc=retireFile(file);
+	if (file) retainFile(file);
+#endif
+	return rc;
 }
 
 status_t unsupportedRead(void*,off_t,void*,size_t* size) { *size=0; return B_NOT_SUPPORTED; }
@@ -529,7 +577,16 @@ extern "C" {
 int32 api_version=B_CUR_DRIVER_API_VERSION;
 status_t init_hardware() { return B_OK; }
 status_t init_driver() { return B_OK; }
-void uninit_driver() {}
+void uninit_driver()
+{
+#ifdef N150_DESKTOP_SESSION
+	drainFiles();
+#ifdef __HAIKU__
+	if (__atomic_load_n(&sRetired,__ATOMIC_ACQUIRE))
+		dprintf("n150_render: final drain incomplete, device resources retained\n");
+#endif
+#endif
+}
 const char** publish_devices()
 {
 	static const char* names[]={kName,nullptr};

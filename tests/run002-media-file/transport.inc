@@ -9,7 +9,8 @@ using D=NativeMediaDesktop;
 unsigned services=0,claims=0,gives=0,returns=0;
 team_id team=5;
 bool locked=false,denyEnter=false;
-bool live=false,claimed=false,denyGive=false,denyClaim=false,granted=true;
+unsigned denyGive=0;
+bool live=false,claimed=false,denyClaim=false,granted=true;
 void* denyCopy=nullptr;
 const void* revokeOnCopy=nullptr;
 void* fd=nullptr;
@@ -65,7 +66,7 @@ status_t give(void* p,const VcsParkReturn* r)
 		if (proof.epoch) assert(r->same(proof));
 		proof=*r;
 	}
-	if (denyGive) { denyGive=false; return B_BUSY; }
+	if (denyGive) { --denyGive; return B_BUSY; }
 	++returns;
 	claimed=false;
 	return B_OK;
@@ -156,11 +157,16 @@ void finish(unsigned count)
 {
 	assert(live && hooks->close(fd)==B_OK);
 	team=8;
+	const auto failures=denyGive;
 	const auto rc=hooks->free(fd);
-	if (rc==B_BUSY) {
-		assert(claimed && live && services==1 && gives==1 && !references);
-		assert(hooks->free(fd)==B_OK && gives==2);
-	} else assert(rc==B_OK);
+	fd=nullptr; // devfs never retries Free on this cookie
+	if (failures==2) {
+		assert(rc==B_BUSY && claimed && live && services==1 && gives==2 && !references);
+		void* fresh=nullptr;
+		assert(hooks->open("misc/n150_render",O_RDWR,&fresh)==B_OK);
+		assert(fresh && !claimed && live && services==1 && gives==3 && !references);
+		assert(hooks->close(fresh)==B_OK && hooks->free(fresh)==B_OK);
+	} else assert(rc==B_OK && (!failures || gives==2));
 	assert(!claimed && !live && !services && !references && claims<=1 && returns==claims);
 	assert((count && proof.valid(epoch) && proof.id==count) || (!count && !proof.epoch));
 	printf("PASS private render file mask=%u frames=%u claims=%u give=%u VCS=NOT_RUN\n",

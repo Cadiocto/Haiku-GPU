@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · TL18 · отложенный возврат файлов после последнего вызова devfs
+
+После 8d4824a6 обновлены NativeRenderDriver.cpp, rcs/LIFECYCLE.md и tests/run002-media-file/{capture.inc,transport.inc,check.sh}. Проверены devfs_free_cookie в devfs.cpp и LegacyDevice::UninitDevice в legacy_drivers.cpp на 1bc93cc8. ASAN_OPTIONS=detect_leaks=0 bash tests/run002-media-file/check.sh "$KIT/reference/host" "$KIT/media11/vdbox", rc=0.
+
+NativeRenderDriver.cpp учитывает закрытые файлы при отложенном возврате ресурсов. Сначала ограниченный повтор очистки, затем возврат при следующем открытии или выгрузке. Неопределённый результат устройства сохраняет ссылки и занимает одно из восьми мест. База [8d4824a6](https://github.com/Cadiocto/Haiku-GPU/commit/8d4824a631c304c94b05c9198f8547c840580a15).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · TL18 · корректное прерывание открытия Iris и проверка состава №136
 
 После 7f316b7f исправлены kernel/NativeRcsIrisPeer.h, NativeRenderService.cpp, NativeMediaPort.inc, NativeRenderDriver.cpp, render/RenderMediaSession.h, tests/run002-tl18/iris-peer.inc. N150_TEST_ENGINES=1 N150_TEST_IRIS=1 SANITIZE=address,undefined bash tests/run002-tl18/check.sh --desktop и N150_TEST_LIVE_PORTS=1 check-media-ffmpeg.sh с FFmpeg 6.1.5, rc=0. [№136](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52558325881) cf885fd629e5c62f1627120dd35f82fc81490bf9 дерево 334391792fb76ad38a5f4362da60ae3d48f60111, [артефакт 18160184883](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52558325881/artifacts/18160184883) SHA-256 c196f3b17eb3b24872451c2ea19a83546281c48fae0d1fdfd7879ec558f29177.
