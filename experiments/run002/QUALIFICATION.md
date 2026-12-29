@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Частный транспорт AVC и HEVC от FFmpeg 6 до владельца VCS
+
+Полное TL18 staging прошло. 155 входов частной сборки, четыре единицы трансляции, статическая проверка REL. Приёмка файлового маршрута на модели, реальная отправка VCS и декодирование не подтверждены.
+
+Ветка с интеграцией 6cfaad40 и e7092d35. NativeMediaAuthority, NativeMediaDesktop, NativeMediaPort, NativeRenderService, RenderMediaFile/Session, renku_iHD, staging, tests/run002-tl17, tl18 и media-file. RC2 и правила адресации не менялись. База [f2d838cf](https://github.com/Cadiocto/Haiku-GPU/commit/f2d838cff0f3020328cbfc2c59b741f74f909708).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Mesa XML и проверка 40 объектов повторной отправки
 
 Локальный прогон Python на метаданных №16 и искусственных данных проходит с нулевым исходным fence и отказывает при его изменении. Не заменяет сверку свежих данных Mesa либо аппаратную проверку.

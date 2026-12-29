@@ -16,6 +16,10 @@
 #ifdef N150_DESKTOP_SESSION
 #include <team.h>
 #include "NativePeerSession.h"
+#ifdef N150_DESKTOP_MEDIA_FILE
+#include "NativeMediaAuthority.h"
+#include "NativeMediaDesktop.h"
+#endif
 #ifdef N150_DESKTOP_IRIS
 #include "NativeRcsProvider.h"
 #include "NativeRcsIrisPeer.h"
@@ -252,6 +256,9 @@ DesktopClient* lookup(uint32_t id)
 	return nullptr;
 }
 constexpr uint8_t kIrisRole=1,kVideoRole=2;
+#ifdef N150_DESKTOP_MEDIA_FILE
+#include "NativeMediaPort.inc"
+#endif
 bool allowedRole(team_id team,uint32_t serial,uint8_t role)
 {
 	if (team<=0 || team==sTeam || sTeam<=0 || sPhase!=Phase::Online || !live()) return false;
@@ -437,8 +444,12 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		if (sOwner->paused()) return B_BUSY;
 		status_t rc=B_NOT_SUPPORTED;
 #ifdef N150_DESKTOP_VCS
-		if (q.operation==N150_FRAME_VCS_IDR || q.operation==N150_FRAME_VCS_IP)
+		if (q.operation==N150_FRAME_VCS_IDR || q.operation==N150_FRAME_VCS_IP) {
+#ifdef N150_DESKTOP_MEDIA_FILE
+			if (sMedia.module) return B_NOT_ALLOWED;
+#endif
 			rc=sPeerSession.video(*sOwner,sEpoch,serial,c->completed,q.operation==N150_FRAME_VCS_IP);
+		}
 #endif
 #ifdef N150_DESKTOP_RCS
 		if (q.operation==N150_FRAME_RCS_DRAW) rc=sPeerSession.draw(*sOwner,sEpoch,serial,c->completed);
@@ -604,6 +615,12 @@ status_t releaseOwner()
 	// A client reference never owns the panel publisher's lease.
 	return sQuarantined ? B_BUSY:B_OK;
 #else
+#ifdef N150_DESKTOP_MEDIA_FILE
+	if (!releaseMedia()) {
+		sQuarantined=sFinished=true;
+		return B_BUSY;
+	}
+#endif
 #if defined(N150_DESKTOP_SESSION) && defined(N150_DESKTOP_VCS)
 	if (sOwner && sPeerSession.closeVideo(*sOwner)!=B_OK) {
 		sQuarantined=sFinished=true;
@@ -642,10 +659,13 @@ status_t startDesktop(uint64_t publisher)
 	sPublisher=publisher;
 #if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
 	auto rc=reserveIris();
-	if (rc==B_OK) rc=ensureOwner();
 #else
-	auto rc=ensureOwner();
+	status_t rc=B_OK;
 #endif
+#ifdef N150_DESKTOP_MEDIA_FILE
+	if (rc==B_OK) rc=reserveMedia();
+#endif
+	if (rc==B_OK) rc=ensureOwner();
 	if (rc==B_OK) {
 		const BltRequest test{1,uint32_t(BltOperation::Fill),1,64,32,0,256,0,0,0,kBacking,0xff854cb7,0};
 		static uint32_t pixels[kBacking/4];
@@ -694,6 +714,9 @@ status_t stopDesktop(uint64_t publisher)
 	SessionGuard guard;
 	if (!publisher || publisher!=sPublisher || !sOwner || sPhase==Phase::Closing
 		|| sPhase==Phase::Closed) return B_NOT_ALLOWED;
+#ifdef N150_DESKTOP_MEDIA_FILE
+	if (sMedia.claimed || sMedia.uncertain || sQuarantined) return B_BUSY;
+#endif
 #if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
 	// Keep the owner online for the worker and any final VFS scrub.
 	// The panel publisher must drain them before its one-shot detach.
@@ -741,6 +764,9 @@ status_t serviceOps(int32 op,...)
 	if (op!=B_MODULE_UNINIT) return B_BAD_VALUE;
 	mutex_lock(&sLock);
 	if (sReferences || sQuarantined
+#ifdef N150_DESKTOP_MEDIA_FILE
+		|| sMedia.module
+#endif
 #if defined(N150_DESKTOP_SESSION) && defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
 		|| sIris.policyHeld
 #endif

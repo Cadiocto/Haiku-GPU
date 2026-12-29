@@ -15,6 +15,10 @@
 	extern void installIrisPoolFixture();
 	installIrisPoolFixture();
 #endif
+#ifdef N150_TEST_MEDIA_OWNER
+	extern void mediaPreflight();
+	mediaPreflight();
+#endif
 	connectDesktop(&service);
 	assert(panelOpen(&actual,runService,step,scenario)==B_OK);
 	uint32_t phase=0,id=0;
@@ -112,6 +116,10 @@
 	assert(!references);
 #endif
 	assert(stopDisplay()==B_OK && service.info.ops(B_MODULE_UNINIT)==B_OK);
+#ifdef N150_TEST_MEDIA_OWNER
+	extern void checkMediaClosed();
+	checkMediaClosed();
+#endif
 #ifdef N150_TEST_IRIS_OWNER
 	extern void checkIrisClosed();
 	checkIrisClosed();
@@ -130,6 +138,9 @@
 	assert(view.report(&bootResult)==B_OK && n150_valid_outcome(bootResult));
 	assert(bootResult.outcome==N150_NOT_RUN && view.info.ops(B_MODULE_UNINIT)==B_OK);
 	puts("PASS Desktop model handoff canary=1 returned=7 VT-d=restored");
+#ifdef N150_TEST_MEDIA_OWNER
+	fflush(stdout); // The sanitizer fixture exits the forked child with _exit().
+#endif
 	return true;
 }
 const auto rc=B_BAD_VALUE;

@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Частный транспорт AVC и HEVC от FFmpeg 6 до владельца VCS
+
+ASan+UBSan check-media-ffmpeg.sh с FFmpeg 6.1.5 и libva 2.22, AVC High IP и HEVC Main/Main10 1080p прошли до намеренного первого отказа GGTT. В модели подтверждены отсутствие повтора SUBMIT и возврат BCS, проверены пустой поставщик, неполное разрешение профиля и потеря прав.
+
+Ветка с интеграцией 6cfaad40 и e7092d35. NativeMediaAuthority, NativeMediaDesktop, NativeMediaPort, NativeRenderService, RenderMediaFile/Session, renku_iHD, staging, tests/run002-tl17, tl18 и media-file. RC2 и правила адресации не менялись. База [f2d838cf](https://github.com/Cadiocto/Haiku-GPU/commit/f2d838cff0f3020328cbfc2c59b741f74f909708).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Mesa XML и проверка 40 объектов повторной отправки
 
 На закреплённой версии Mesa локально проверены уникальность всех 155 описаний, 4 корректных заголовка и 12 противоречий. Прошли llvmpipe 35840 пикселей, 6144 слова, 6534 байта изображений и ASan+UBSan транспорта.

@@ -43,6 +43,11 @@ struct MediaChannel {
 	void* token;
 	VideoEngine* avc;
 	HevcHcp* parser;
+	// A direct AVC engine call also needs the owning service mutex.
+	// Keep it out of the fd's user copies and parser callbacks.
+	void* ticket=nullptr;
+	bool (*enter)(void*,bool recovery)=nullptr;
+	void (*leave)(void*)=nullptr;
 };
 
 // Service lifetime is held by the render fd. Bind returns a token even

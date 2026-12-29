@@ -17,14 +17,18 @@ cxx=("${CXX:-g++}" -DN150_DESKTOP_SESSION -I"$t" -std=c++17 -O1 -Wall -Wextra -W
     '-DN150_TRACE_BUILD="0123456789abcdef0123456789abcdef01234567"')
 if [[ ${N150_TEST_ENGINES:-0} == 1 ]]; then
     cxx+=(-DN150_DESKTOP_RCS -DN150_DESKTOP_VCS -I"$base/media")
+    if [[ ${N150_TEST_MEDIA:-0} == 1 ]]; then
+        [[ ${N150_TEST_IRIS:-0} != 1 ]] || { echo "Use a separate Iris test authority" >&2; exit 2; }
+        cxx+=(-DN150_DESKTOP_MEDIA_FILE -DN150_TEST_MEDIA_OWNER)
+    fi
     case ${N150_TEST_IRIS:-0} in
         0) ;;
         1) cxx+=(-DN150_DESKTOP_IRIS -DN150_TEST_IRIS_OWNER -DN150_DESKTOP_IRIS_PORT) ;;
         empty) cxx+=(-DN150_DESKTOP_IRIS) ;;
         *) exit 2 ;;
     esac
-elif [[ ${N150_TEST_IRIS:-0} == 1 ]]; then
-    echo "N150_TEST_IRIS requires N150_TEST_ENGINES=1" >&2
+elif [[ ${N150_TEST_IRIS:-0} == 1 || ${N150_TEST_MEDIA:-0} == 1 ]]; then
+    echo "N150_TEST_IRIS and N150_TEST_MEDIA require N150_TEST_ENGINES=1" >&2
     exit 2
 fi
 if [[ -n ${N150_OS_PARTS:-} ]]; then
@@ -52,6 +56,9 @@ cxx=( "${CXX:-g++}" -std=c++17 -pthread -O1 -g -Wall -Wextra -Werror
     -Imock -I"$repo/headers/private/graphics/intel_extreme" -I"$run" -I"$run/pci"
     -I"$run/boot" -I"$run/owner" -I"$run/kernel" -Icandidate -I"$t" )
 cxx+=(-fPIC -fvisibility=hidden -DTL_PANEL_BRIDGE -DN150_DESKTOP_SESSION -I"$run/render")
+if [[ ${N150_TEST_MEDIA:-0} == 1 ]]; then
+    cxx+=(-DN150_DESKTOP_VCS -DN150_DESKTOP_MEDIA_FILE)
+fi
 "${cxx[@]}" -c "$run/owner/NativeDisplayOwner.cpp" -o owner.o
 "${cxx[@]}" -c "$run/owner/NativeScanout.cpp" -o scan.o
 "${cxx[@]}" -c panel.cpp -o panel.o
@@ -84,6 +91,10 @@ sources=(
 if [[ ${N150_TEST_ENGINES:-0} == 1 ]]; then
     sources+=("$base/kernel/"{NativeVcsEngine,NativeRcsWindow,NativeRcsGgtt}.cpp
         "$base/"{PinnedRcsMemory,rcs/RcsContext,rcs/RcsStage}.cpp)
+fi
+if [[ ${N150_TEST_MEDIA:-0} == 1 && -n ${N150_TEST_MEDIA_DSO:-} ]]; then
+    cxx+=(-DN150_TEST_MEDIA_FFMPEG)
+    extra+=("$N150_TEST_MEDIA_DSO/libmediafixture.so" -Wl,-rpath,"$N150_TEST_MEDIA_DSO")
 fi
 "${cxx[@]}" "$work/model.cpp" "$work/client.cpp" "$t/peer.cpp" "${sources[@]}" \
     "$job" "${extra[@]}" "$work"/{driver,dispatch}.o "$work/panel.so" -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/test"

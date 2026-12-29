@@ -152,10 +152,10 @@ struct Driver {
 	{
 		if (!context) return !lost;
 		renku_vld_control q{};
-		// After lost HCP acknowledgement, the fd still owns retirement.
+		// After lost private AVC/HCP acknowledgement, the fd still owns retirement.
 		// Discard local VA handles without a replay or a second BIND.
 		// vaTerminate must continue to report the lost transport.
-		const bool abandon=hcp && lost;
+		const bool abandon=lost && (hcp || (mode && mode->bit==RENKU_AVC_HIGH_IP));
 		if (!abandon && !call(RENKU_VLD_UNBIND,q)) return false;
 		context=0;
 		contextId=0;

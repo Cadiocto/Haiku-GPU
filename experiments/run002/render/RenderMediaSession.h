@@ -24,7 +24,7 @@ public:
 		const auto* p=service->media;
 		const bool valid=p && p->query(serial,epoch,now);
 		if (s && (s->lost || !valid || s->provider!=p || s->publisher!=service
-			|| !s->offer.same(now) || (s->engine && s->engine->generation(service)!=epoch))) {
+			|| !s->offer.same(now) || (s->engine && !s->currentEngine(service)))) {
 			s->lost=true;
 			return B_NOT_ALLOWED;
 		}
@@ -82,7 +82,7 @@ public:
 #ifdef N150_DESKTOP_MEDIA_FILE
 		if (authorized && s.provider) authorized=s.publisher==service && s.currentOffer();
 #endif
-		if (!authorized || (s.engine && s.engine->generation(service)!=s.generation)) {
+		if (!authorized || (s.engine && !s.currentEngine(service))) {
 			s.lost=true;
 			return rc!=B_OK ? rc : B_NOT_ALLOWED;
 		}
@@ -193,7 +193,31 @@ private:
 	{
 		return validSpan(src,len) && user_memcpy(dst,reinterpret_cast<void*>(src),len)==B_OK;
 	}
-	bool lowDelay() const { return engine->lowDelay && engine->lowDelay(generation); }
+	// A private AVC queue belongs to the same retained display peer as
+	// HCP. Serialize every engine entry, including final fd recovery,
+	// without nesting the service mutex inside the VCS lock.
+	template<class Result,class Action>
+	Result avc([[maybe_unused]] bool recovery,[[maybe_unused]] Result denied,Action run) const
+	{
+#ifdef N150_DESKTOP_MEDIA_FILE
+		if (provider) {
+			if (!channel.ticket || !channel.enter || !channel.leave
+				|| !channel.enter(channel.ticket,recovery)) return denied;
+			const auto rc=run();
+			channel.leave(channel.ticket);
+			return rc;
+		}
+#endif
+		return run();
+	}
+	bool currentEngine(const n150_render_service_info* service) const
+	{
+		return avc(false,false,[&]{ return engine->generation(service)==generation; });
+	}
+	bool lowDelay() const
+	{
+		return engine->lowDelay && avc(false,false,[&]{ return engine->lowDelay(generation); });
+	}
 	status_t bind(renku_vld_control& q)
 	{
 		const auto& x=q.in;
@@ -236,7 +260,7 @@ private:
 			engine=channel.avc;
 			if (engine && (!engine->generation || !engine->bind || !engine->submit
 				|| !engine->wait || !engine->view || !engine->unbind || !engine->lowDelay
-				|| !engine->lowDelay(generation))) {
+				|| !lowDelay())) {
 				engine=nullptr;
 				lost=true;
 				return B_NOT_ALLOWED;
@@ -244,7 +268,7 @@ private:
 		}
 #endif
 		if (engine) {
-			const auto rc=engine->bind(generation,binding);
+			const auto rc=avc(false,status_t(B_NOT_ALLOWED),[&]{ return engine->bind(generation,binding); });
 			if (rc!=B_OK) { lost=true; return rc; }
 		}
 		q.out.context=binding.context;
@@ -253,7 +277,7 @@ private:
 	status_t unbind()
 	{
 		if (engine) {
-			const auto rc=engine->unbind(generation,binding.owner,binding.context);
+			const auto rc=avc(true,status_t(B_NOT_ALLOWED),[&]{ return engine->unbind(generation,binding.owner,binding.context); });
 			if (rc!=B_OK) { lost=true; return rc; }
 		}
 #ifdef N150_DESKTOP_MEDIA_FILE
@@ -321,7 +345,9 @@ private:
 				if (provider && !retained()) rc=B_NOT_ALLOWED;
 				else
 #endif
-				rc=engine->submit(generation,*queue->front(),*commands,nal);
+				rc=avc(false,status_t(B_NOT_ALLOWED),[&]{
+					return engine->submit(generation,*queue->front(),*commands,nal);
+				});
 				if (rc!=B_OK) lost=true;
 			}
 		}
@@ -343,7 +369,7 @@ private:
 #ifdef N150_DESKTOP_MEDIA_FILE
 			channel.parser ? provider->waitHcp(channel.token,tag,ns,c):
 #endif
-			engine->wait(generation,tag,ns,c);
+			avc(false,status_t(B_NOT_ALLOWED),[&]{ return engine->wait(generation,tag,ns,c); });
 		if (rc!=B_OK || !c.tag.equals(tag) || (c.result!=RENKU_VLD_PENDING
 			&& c.result!=RENKU_VLD_RETIRED_ERROR && c.result!=RENKU_VLD_VISIBLE)) {
 			lost=true;
@@ -382,7 +408,7 @@ private:
 		}
 #endif
 		VideoView v{};
-		const auto rc=engine->view(generation,tag,v);
+		const auto rc=avc(false,status_t(B_NOT_ALLOWED),[&]{ return engine->view(generation,tag,v); });
 		const size_t pitch=v.pitch;
 		if (rc!=B_OK || !v.tag.equals(tag) || !v.base || pitch<w
 			|| pitch*(h-1)+w>v.uv || v.uv>v.bytes || pitch*(h/2-1)+w>v.bytes-v.uv
@@ -399,6 +425,9 @@ private:
 			lost=true;
 			return B_BAD_DATA;
 		}
+#ifdef N150_DESKTOP_MEDIA_FILE
+		if (provider && !retained()) { lost=true; return B_NOT_ALLOWED; }
+#endif
 		auto* row=v.tileY ? static_cast<uint8_t*>(malloc(w)):nullptr;
 		if (v.tileY && !row) return B_NO_MEMORY;
 		for (size_t y=0;y<h+h/2;++y) {

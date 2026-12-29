@@ -40,7 +40,8 @@ if [[ ${2:-} == --desktop && ${N150_PRIVATE_CHECK:-0} == 1 ]]; then
     "$cxx" "${check[@]}" -c "$private/N150PrivateOwners.cpp" -o ctl-owners.o
     "$cxx" "${check[@]}" -Dcreate_area=create_surface_area -Ddelete_area=delete_surface_area \
         -include "$root/tests/run002-m2/driver.h" -c "$private/N150PrivateFile.cpp" -o ctl-file.o
-    ld -r -o n150_private_controls.o ctl-{file,owners,service}.o
+    "$cxx" "${check[@]}" -c "$private/N150PrivateVideo.cpp" -o ctl-video.o
+    ld -r -o n150_private_controls.o ctl-{file,owners,service,video}.o
     bash "$root/experiments/run002/integration/check-private-controls.sh" n150_private_controls.o
 fi
 "$cxx" "${flags[@]}" -c "$mod/CandidateBootExercise.cpp" -o boot.o

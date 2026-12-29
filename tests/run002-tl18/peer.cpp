@@ -50,6 +50,9 @@ void installIrisPoolFixture()
 #ifdef N150_TEST_IRIS_OWNER
 #include "iris-peer.inc"
 #endif
+#ifdef N150_TEST_MEDIA_OWNER
+#include "media-peer.inc"
+#endif
 static void testPeerFrames(unsigned i)
 {
 	auto pid=fork();
@@ -100,6 +103,9 @@ static void testPeerFrames(unsigned i)
 }
 void testDesktopPeers()
 {
+#ifdef N150_TEST_MEDIA_OWNER
+	forkMediaPeer();
+#endif
 	testPeerFrames(1);
 	testPeerFrames(2);
 	puts("PASS two paused peers, REGIONS deferred, fresh BLT after resume, no sequence gap");

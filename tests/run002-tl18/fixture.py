@@ -161,6 +161,9 @@ s=splice(s,'#include "entry.inc"','#include "desktop-entry.inc"')
 s=splice(s,'#include "mock.h"','''#include "mock.h"
 #ifdef N150_TEST_IRIS_OWNER
 #include "NativeRcsGrant.h"
+#endif
+#ifdef N150_TEST_MEDIA_OWNER
+#include "NativeVcsGrant.h"
 #endif''')
 s=splice(s,'status_t get_module(const char* name,module_info** out)\n{','''status_t get_module(const char* name,module_info** out)
 {
@@ -168,12 +171,21 @@ s=splice(s,'status_t get_module(const char* name,module_info** out)\n{','''statu
     extern bool irisModule(const char*,module_info**,status_t&);
     status_t status;
     if (irisModule(name,out,status)) return status;
+#endif
+#ifdef N150_TEST_MEDIA_OWNER
+    extern bool mediaModule(const char*,module_info**,status_t&);
+    status_t status;
+    if (mediaModule(name,out,status)) return status;
 #endif''')
 s=splice(s,'const void* get_boot_item(const char* name,size_t* size)\n{','''const void* get_boot_item(const char* name,size_t* size)
 {
 #ifdef N150_TEST_IRIS_OWNER
     extern const void* irisGrant(size_t*);
     if (!strcmp(name,RENKU_RCS_GRANT_ITEM)) return irisGrant(size);
+#endif
+#ifdef N150_TEST_MEDIA_OWNER
+    extern const void* mediaGrant(size_t*);
+    if (!strcmp(name,RENKU_VCS_GRANT_ITEM)) return mediaGrant(size);
 #endif''')
 s=splice(s,'namespace ctl15 {','#include "frame-memory.inc"\nnamespace ctl15 {')
 s=splice(s,'area_id create_area(const char*,void** out,unsigned,size_t n,unsigned lock,unsigned)',
@@ -223,15 +235,39 @@ s=splice(s,'assert(n==4096 && count==1);','''assert(n==4096 && count==1);
 		*out={pa,n};
 		return B_OK;
 	}''')
-s=splice(s,'bool syncPinnedVtdTables(void* p,size_t pages)','''bool syncPinnedFrame(void* p,size_t pages)
+s=splice(s,'bool syncPinnedVtdTables(void* p,size_t pages)','''#ifdef N150_TEST_MEDIA_OWNER
+static bool mediaSync(void* p,size_t pages)
 {
 	uint64_t pa=0;
+	if (frameMock::mapped(p,pa)) {
+		assert(f.active && f.slLive && peerWindow && pages && pages<=128);
+		for (unsigned i=1;i<frameMock::peers;++i) {
+			const auto off=pa-frameMock::peerPhysical(i);
+			if (off<frameMock::length[i]) {
+				assert(pages*4096<=frameMock::length[i]-off);
+				return true;
+			}
+		}
+		assert(false);
+	}
+	return false;
+}
+#endif
+bool syncPinnedFrame(void* p,size_t pages)
+{
+	uint64_t pa=0;
+#ifdef N150_TEST_MEDIA_OWNER
+	if (mediaSync(p,pages)) return true;
+#endif
 	const unsigned slot=frameMock::find(p,pages*4096,pa);
 	assert((slot==1 || slot==2) && pages && pages<=128 && f.active && f.slLive);
 	return true;
 }
 bool syncPinnedVtdTables(void* p,size_t pages)''')
 s=splice(s,'assert(p==f.sl && f.slLive && pages==f.nTables);','''uint64_t pa=0;
+#ifdef N150_TEST_MEDIA_OWNER
+	if (mediaSync(p,pages)) return true;
+#endif
 	if (frameMock::find(p,pages*4096,pa)<3) {
 		assert(p==frameMock::mem[0] && pages==kFrameTables && f.active && f.slLive);
 		return true;
@@ -276,6 +312,9 @@ p=splice(p,'assert(fd>=kFd && fd<kFd+8 && sessions[fd-kFd] && op==N150_RENDER_CO
 
 with (out/'client.cpp').open('a') as f:
     f.write('''
+#ifdef N150_TEST_MEDIA_OWNER
+#include "media-client.inc"
+#endif
 #ifdef N150_DESKTOP_RCS
 #include <vm/vm.h>
 // No provider is registered for the combined negative test.
@@ -299,6 +338,11 @@ s=splice(s,'status_t put_module(const char* name)\n{','''status_t put_module(con
     extern bool irisModule(const char*,module_info**,status_t&);
     status_t status;
     if (irisModule(name,nullptr,status)) return status;
+#endif
+#ifdef N150_TEST_MEDIA_OWNER
+    extern bool mediaModule(const char*,module_info**,status_t&);
+    status_t status;
+    if (mediaModule(name,nullptr,status)) return status;
 #endif
 	if (!strcmp(name,RENKU_N150_PEER_CONTROL)) return B_OK;''')
 (out/'model.cpp').write_text(s)

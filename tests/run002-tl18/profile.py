@@ -110,7 +110,10 @@ with tempfile.TemporaryDirectory() as work:
         private=tmp/'private.sha256'
         stage=runpy.run_path(str(base/'integration/stage-private-controls.py'))['stage']
         stage(os,private)
-        assert not (mod/'RenderMediaFile.h').exists()
+        controls=mod.parent/'n150_private_controls'
+        for name in ['RenderMediaFile.h','NativeMediaDesktop.h','NativeMediaAuthority.h','NativeMediaPort.inc']:
+            assert not (mod/name).exists() and (controls/name).is_file()
+        assert (controls/'N150PrivateVideo.cpp').read_bytes().endswith((mod/'NativeVcsEngine.cpp').read_bytes())
         run('sha256sum','-c','--quiet',output,private,cwd=os)
         assert b'n150_private_controls' not in pkg.read_bytes()
         try:

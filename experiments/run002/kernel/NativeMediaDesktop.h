@@ -46,7 +46,7 @@ public:
 		// claim and must be retryable without repeating STOP or put_module.
 		status_t (*give)(void*,const VcsParkReturn*);
 	};
-	static MediaFileProvider provider(Policy& p)
+	static constexpr MediaFileProvider provider(Policy& p)
 	{
 		return {&p,describe,begin,submitHcp,waitHcp,readHcp,end};
 	}
@@ -110,6 +110,9 @@ private:
 			if (gN150VideoEngine.generation(&gN150RenderService)!=offer.epoch
 				|| !gN150VideoEngine.lowDelay(offer.epoch)) return B_NOT_ALLOWED;
 			channel.avc=&gN150VideoEngine;
+			channel.ticket=claim.ticket;
+			channel.enter=policy.enter;
+			channel.leave=policy.leave;
 		}
 		return result;
 	}

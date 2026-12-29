@@ -11,11 +11,12 @@ NAME = 'n150_private_controls'
 PARENT = Path('src/add-ons/kernel/generic')
 STAGE = 'n150_offscreen_review'
 PREFIX = '#define N150_DESKTOP_MEDIA_FILE 1\n#define N150_DESKTOP_IRIS_PORT 1\n'
-UNITS = ('File', 'Service', 'Owners')
+UNITS = {'File': 'NativeRenderDriver.cpp', 'Service': 'NativeRenderService.cpp',
+         'Video': 'NativeVcsEngine.cpp'}
 JAM = f'''SubDir HAIKU_TOP src add-ons kernel generic {NAME} ;
 UsePrivateKernelHeaders ;
 KernelMergeObject {NAME}.o :
-    N150PrivateFile.cpp N150PrivateService.cpp N150PrivateOwners.cpp
+    N150PrivateFile.cpp N150PrivateService.cpp N150PrivateOwners.cpp N150PrivateVideo.cpp
     ;
 '''
 OWNERS = '''// SPDX-License-Identifier: MIT
@@ -68,14 +69,15 @@ def stage(tree, manifest):
     for name in ('NativeRenderService.h', 'NativeRcsIrisSession.h', 'NativeRcsIrisPeer.h', 'NativeRcsIrisPort.h', 'NativeHcpStorage.h'):
         if inputs.get(name) != (BASE/'kernel'/name).read_text():
             raise ValueError('stale ' + name)
-    for name, origin in zip(UNITS, ('NativeRenderDriver.cpp', 'NativeRenderService.cpp')):
+    for name, origin in UNITS.items():
         src = (source/origin).read_text()
         expected = ''.join('#define N150_DESKTOP_' + role + ' 1\n'
                            for role in ('SESSION', 'RCS', 'VCS', 'IRIS'))
         if src != expected + (BASE/'kernel'/origin).read_text():
             raise ValueError('stale ' + origin)
         inputs['N150Private' + name + '.cpp'] = PREFIX + src
-    for name in ('kernel/NativeMediaDesktop.h', 'render/RenderMediaFile.h',
+    for name in ('kernel/NativeMediaDesktop.h', 'kernel/NativeMediaAuthority.h',
+                 'kernel/NativeMediaPort.inc', 'render/RenderMediaFile.h',
                  'media/gmmlib/LinearSurface.h'):
         short = name if name.startswith('media/') else Path(name).name
         if short in inputs:

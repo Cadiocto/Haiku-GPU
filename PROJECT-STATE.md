@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Частный транспорт AVC и HEVC от FFmpeg 6 до владельца VCS
+
+Подключены выбор семейства на файл, повторная проверка полномочий, привязка VCS и приостановка BCS, освобождение при отказе. Исправлена очистка объектов AVC после отказа SUBMIT. В n150_private_controls.o добавлен NativeVcsEngine.
+
+Ветка с интеграцией 6cfaad40 и e7092d35. NativeMediaAuthority, NativeMediaDesktop, NativeMediaPort, NativeRenderService, RenderMediaFile/Session, renku_iHD, staging, tests/run002-tl17, tl18 и media-file. RC2 и правила адресации не менялись. База [f2d838cf](https://github.com/Cadiocto/Haiku-GPU/commit/f2d838cff0f3020328cbfc2c59b741f74f909708).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Mesa XML и проверка 40 объектов повторной отправки
 
 Для двух форм 3DPRIMITIVE проверяются бит 11 и размер из Gen12 XML. Сопоставляются повторный и независимый программный объект, VA, последовательности fence, изменения содержимого и пять снимков.
