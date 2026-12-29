@@ -210,6 +210,31 @@ static void testTransfers()
 		} else assert(t.failed==1 && !draw() && seq==1);
 		assert(opens==opened+1);
 	}
+	{
+		// A large overlapping scroll follows a clean sparse request. A
+		// DEFERRED reply leaves both scratch images dirty. A fresh request
+		// must account for the CPU repaint and must not replay old pixels.
+		FrameClient frame;
+		n150_frame_rect box{7,9,16,27,0,0,0x33aabbcc,N150_FRAME_FILL};
+		auto draw=[&]{ return frame.submit(queue,logical,front,90,4,&box,1,1); };
+		fault=Fault::None;
+		assert(draw());
+		box={3,17,W-4,H-18,1,0,0,N150_FRAME_COPY};
+		before=back;
+		fault=Fault::Deferred;
+		assert(!draw() && seq==1 && back==before && panel==screen);
+		const auto& t=frame.traffic();
+		assert(t.unavailable==1 && !t.failed && t.verified==1 && t.issued==1);
+		fault=Fault::None;
+		back[1]^=0x880000fe;
+		back[(H-19)*stride+W-4]^=0x0123abcd;
+		before=back;
+		for (unsigned y=0;y<box.h;++y)
+			memcpy(before.data()+(box.y+y)*stride+box.x,back.data()+y*stride+box.fromX,4*box.w);
+		assert(draw() && t.verified==2 && t.completed==2 && t.issued==2);
+		assert(back==before && panel==screen);
+	}
+	puts("PASS deferred overlapping scroll, fresh repaint, no stale output");
 	puts("PASS exact deferred receipt, same file, new pixels, 3 ambiguous echoes stopped");
 	// The driver echoed success without touching output. A fixed poison
 	// byte of 0xa5 would incorrectly accept this legitimate fill colour.

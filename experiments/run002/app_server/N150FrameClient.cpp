@@ -127,6 +127,70 @@ bool trimBand(Surface logical,n150_frame_rect* rects,const LayerSource* layers,
 	return false;
 }
 
+#if defined(N150_OVERLAP_SCROLL) && N150_OVERLAP_SCROLL
+// A single scroll has exactly one source and destination span per
+// participating row. Capture each source pixel once and invert it at
+// the destination. Only the difference source minus destination needs
+// the original pixel as an output guard. Never read an unowned gap.
+bool prepareScroll(Surface logical,uint8_t* in,uint8_t* out,const n150_frame_rect& r,bool alreadyClear)
+{
+	// Overlap saves one scratch write and one scratch read per pixel.
+	// Keep the normal preparation for small and disjoint moves.
+	const unsigned dx=r.fromX<r.x ? r.x-r.fromX:r.fromX-r.x;
+	const unsigned dy=r.fromY<r.y ? r.y-r.fromY:r.fromY-r.y;
+	if (dx>=r.w || dy>=r.h || (r.w-dx)*(r.h-dy)<W*H/2) return false;
+	const size_t bytes=r.w*4;
+	size_t src=r.fromY*P+4*r.fromX,dst=r.y*P+4*r.x;
+	const auto* row=logical.pixels+size_t(r.fromY)*logical.pitch+4*r.fromX;
+	if (!alreadyClear) {
+		memset(in,0,src);
+		memset(out,0,dst);
+	}
+	for (unsigned y=0;y<r.h;++y) {
+		const auto* pixels=row+size_t(y)*logical.pitch;
+		size_t k=0;
+#if defined(__SSE2__)
+		for (;k+16<=bytes;k+=16) {
+			const auto pixel=_mm_loadu_si128(reinterpret_cast<const __m128i*>(pixels+k));
+			_mm_storeu_si128(reinterpret_cast<__m128i*>(in+src+k),pixel);
+			_mm_storeu_si128(reinterpret_cast<__m128i*>(out+dst+k),_mm_xor_si128(pixel,_mm_set1_epi32(-1)));
+		}
+#endif
+		for (;k<bytes;k+=4) {
+			uint32_t pixel;
+			memcpy(&pixel,pixels+k,4);
+			memcpy(in+src+k,&pixel,4);
+			pixel=~pixel;
+			memcpy(out+dst+k,&pixel,4);
+		}
+		if (!alreadyClear && bytes<P && y+1<r.h) {
+			memset(in+src+bytes,0,P-bytes);
+			memset(out+dst+bytes,0,P-bytes);
+		}
+		src+=P;
+		dst+=P;
+	}
+	if (!alreadyClear) {
+		src-=P-bytes;
+		dst-=P-bytes;
+		memset(in+src,0,B-src);
+		memset(out+dst,0,B-dst);
+	}
+	// Seeding after gap initialization also handles both directions
+	// of diagonal overlap. All guard values come from the snapshot.
+	const size_t side=4*dx;
+	for (unsigned y=r.fromY;y<r.fromY+r.h;++y) {
+		const size_t pos=y*P+4*r.fromX;
+		if (y<r.y || y>=r.y+r.h) memcpy(out+pos,in+pos,bytes);
+		else if (side) {
+			const size_t edge=pos+(r.fromX<r.x ? 0:bytes-side);
+			memcpy(out+edge,in+edge,side);
+		}
+	}
+	return true;
+}
+#endif
+
 // All sources in an opaque COPY band map to their destination coordinates.
 // clean guarantees that the two scratch images, including gaps, are zero.
 // Touch neighboring clips on the same scanline while they are still hot.
@@ -521,10 +585,17 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		return logical.pixels+size_t(y)*logical.pitch+4*x;
 	};
 	const auto offset=[](unsigned x,unsigned y) { return y*P+4*x; };
+#if defined(N150_OVERLAP_SCROLL) && N150_OVERLAP_SCROLL
+	const bool scroll=!layers && copies && count==1 && !sparse
+		&& prepareScroll(logical,in,out,cmd.rect[0],fScratchClear);
+#else
+	constexpr bool scroll=false;
+#endif
 	fScratchClear=false;
-	if (!clean && (count!=1 || cmd.rect[0].op!=N150_FRAME_COPY
+	if (!scroll && !clean && (count!=1 || cmd.rect[0].op!=N150_FRAME_COPY
 		|| cmd.rect[0].w!=W || cmd.rect[0].h!=H)) memset(in,0,B);
-	if (clips) {
+	if (scroll) upload=download;
+	else if (clips) {
 		copyClips<false>(logical,in,out,cmd.rect,layers,count,first);
 		upload=download;
 		t.layerInput+=upload;
@@ -546,7 +617,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	cmd.version=N150_FRAME_VERSION;
 	cmd.operation=N150_FRAME_REGIONS;
 	cmd.count=count;
-	if (!clips) readback<true>(in,out,cmd,clean);
+	if (!clips && !scroll) readback<true>(in,out,cmd,clean);
 #ifdef N150_LAYER_ADMISSION_US
 	// Optional admission limit, never a GPU timeout. Before assigning a
 	// sequence number, a late fragmented layer batch may still leave all

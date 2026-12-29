@@ -86,11 +86,18 @@ extern "C" int __wrap_close(int file)
 	return 0;
 }
 
+#ifdef N150_SCROLL_CLOCK
+void measurePreparation(Timer::time_point,int64_t);
+#endif
+
 extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 {
 	const auto started=Timer::now();
 #ifdef PAIR_CLOCK
 	const auto cpuStart=threadCpu();
+#ifdef N150_SCROLL_CLOCK
+	measurePreparation(started,cpuStart);
+#endif
 #endif
 	assert(model.open && file==handle && code==N150_FRAME_CONTROL);
 	va_list args;

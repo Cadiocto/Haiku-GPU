@@ -14,6 +14,14 @@ static Timer::time_point start;
 static int64_t locked,lockedCpu;
 static void startLock() { start=Timer::now(); lockedCpu=cpu(); }
 static void endLock() { lockedCpu=cpu()-lockedCpu; locked=elapsed(start); }
+#ifdef N150_SCROLL_CLOCK
+static int64_t prepare,prepareCpu;
+void measurePreparation(Timer::time_point entry,int64_t entryCpu)
+{
+	prepare=std::chrono::duration_cast<std::chrono::nanoseconds>(entry-start).count();
+	prepareCpu=entryCpu-lockedCpu;
+}
+#endif
 #include "drawing.inc"
 
 namespace {
@@ -42,23 +50,31 @@ struct Scene {
 		const auto before=model;
 		const unsigned angle=hw.fRotation;
 		const unsigned count=kind==1 ? 16:1;
-		const bool copy=kind==2 || kind==3;
-		const int dx=kind==3 ? 770 : n%3==0 ? 0:23;
-		const int dy=kind==3 || n%3==1 ? 0:17;
+		const bool copy=kind==2 || kind==3 || kind>=5;
 		const int sign=n%2 ? -1:1;
-		const int sx=kind==3 ? 104:510,sy=370;
+		struct Shape { unsigned w,h; int x,y,dx,dy; };
+		const Shape shapes[]={
+			{183,85,0,0,0,0},
+			{117,73,0,0,0,0},
+			{593,327,510,370,n%3==0 ? 0:23,n%3==1 ? 0:17},
+			{593,327,104,370,770,0},
+			{1601,607,0,0,0,0},
+			{W,1183,0,sign>0 ? 0:17,0,17},
+			{1697,1011,101,75,23,31},
+			{811,551,13,370,969,0}
+		};
+		assert(kind<sizeof(shapes)/sizeof(*shapes));
+		const auto [w,h,sx,sy,dx,dy]=shapes[kind];
 		const uint32 color=0xff000000u | ((n*103313u+kind*311u)&0xffffff);
 		painter.high={uint8(color>>16),uint8(color>>8),uint8(color),255};
 		BRegion region;
 		region.MakeEmpty();
 		Rect damage[16]{};
 		unsigned total=0;
-		const unsigned w=copy ? 593 : kind==4 ? 1601 : count>1 ? 117:183;
-		const unsigned h=copy ? 327 : kind==4 ? 607 : count>1 ? 73:85;
 		for (unsigned i=0;i<count;++i) {
 			int x=copy ? sx+sign*dx : 7+int(i%4)*441+int(n%17);
 			int y=copy ? sy+sign*dy : 5+int(i/4)*340+int(n%13);
-			if (kind==3 && sign<0) x=sx;
+			if ((kind==3 || kind==7) && sign<0) x=sx;
 			damage[i]={x,y,w,h};
 			region.Include({x,y,x+int(w)-1,y+int(h)-1});
 			total+=w*h;
@@ -94,7 +110,7 @@ struct Scene {
 		assert(!t.rejected && !t.failed && !t.keptFrames && !t.layerFrames);
 		assert(model.blits-before.blits==count && model.download-before.download==4*total);
 		assert(model.upload-before.upload==(copy ? 4*total:0));
-		assert(model.transfers-before.transfers==count*h*(copy ? 2:1));
+		assert(model.transfers-before.transfers==count*(w==W ? 1:h)*(copy ? 2:1));
 		assert(hw.front.data==screen && hw.back.data==pixels);
 		DesktopQueue::Receipt frame{};
 		const auto present=Timer::now();
@@ -111,10 +127,14 @@ struct Scene {
 		assert(hw.back.data==pixels && hw.front.data==screen);
 		if (timed) {
 			using L=long long;
-			printf("%u %u %u %u %u %u %u %lld %lld %lld %lld %lld %lld\n",
+			printf("%u %u %u %u %u %u %u %lld %lld %lld %lld %lld %lld",
 				angle,kind,n,count,model.transfers-before.transfers,unsigned(model.upload-before.upload),
 				unsigned(model.download-before.download),L(locked),L(lockedCpu),L(model.ioctlNs-before.ioctlNs),
 				L(model.ioctlCpuNs-before.ioctlCpuNs),L(draw),L(rotate));
+#ifdef N150_SCROLL_CLOCK
+			printf(" %lld %lld",L(prepare),L(prepareCpu));
+#endif
+			putchar('\n');
 			fflush(stdout);
 		}
 	}
@@ -122,26 +142,27 @@ struct Scene {
 
 // Do not infer success from a good completion count. Damage input-only
 // source guards, output, or gaps. A missing write leaves poisoned pixels.
-void fault(bool scroll,unsigned issue)
+void fault(bool scroll,unsigned issue,bool dense=false)
 {
 	model={};
 	model.audit=true;
 	Scene s(issue%2 ? 270:90);
 	s.run(0,0,false);
-	s.run(2,1,false);
+	s.run(dense && issue%2 ? 6:2,1,false);
 	auto& hw=s.hw;
 	auto& t=hw.fFrameClient.traffic();
+	const unsigned w=dense ? 1663:183,h=dense ? 997:85;
 	const unsigned offsets[]={0,4*(8*W+5),4*(8*W+19),4*(8*W+22)+3,
-		4*(92*W+201)+3,N150_FRAME_BYTES-1};
+		4*((8+h-1)*W+19+w-1)+3,N150_FRAME_BYTES-1};
 	model.drop=issue==6;
 	model.gap=!model.drop;
 	if (model.gap) model.gapFromEnd=N150_FRAME_BYTES-1-offsets[issue];
 	if (scroll) {
 		// If corrupt pixels had already been committed when _CopyRect
 		// ran, this overlapping scroll would differ from one stock move.
-		for (int y=8;y<=92;++y)
-			std::memmove(&s.pixels[y*W+19],&s.pixels[y*W+5],183*4);
-		s.engine.CopyRect({5,8,187,92},14,0);
+		for (unsigned y=8;y<8+h;++y)
+			std::memmove(&s.pixels[y*W+19],&s.pixels[y*W+5],w*4);
+		s.engine.CopyRect({5,8,float(5+w-1),float(8+h-1)},14,0);
 		assert(s.engine.stock==1);
 	} else {
 		s.painter.high={0xff,0xff,0xff,0xff};
@@ -210,8 +231,53 @@ void mixed(Scene& s)
 	assert(t.issued==issued && t.invalid==1 && s.pixels==hw.back.data && s.screen==hw.front.data);
 }
 
+// Odd input alignment and stride. Check padding, edges, identity,
+// threshold neighbours and both signs of diagonal overlap from a
+// separate immutable snapshot. The service audits the full wire buffers.
+void densePadded()
+{
+	model={};
+	model.audit=true;
+	FrameClient client;
+	DesktopQueue queue;
+	constexpr unsigned pitch=W*4+13;
+	std::vector<uint8_t> pixels(H*pitch+16),panel(N150_FRAME_BYTES,0x55);
+	uint32 seed=150136;
+	auto next=[&]() { return seed=1664525u*seed+1013904223u; };
+	for (auto& pixel:pixels) pixel=uint8_t(next()>>24);
+	const auto originalPanel=panel;
+	const Surface logical{pixels.data()+3,pixels.size()-3,W,H,pitch};
+	const Surface front{panel.data(),panel.size(),H,W,4*H};
+	for (unsigned n=0;n<40;++n) {
+		unsigned w=1575+next()%342,h=947+next()%252;
+		unsigned sx=next()%(W-w+1),sy=next()%(H-h+1);
+		unsigned x=next()%(W-w+1),y=next()%(H-h+1);
+		if (n<3) {
+			w=W;
+			h=600+n;
+			sx=x=sy=0;
+			y=1;
+		} else if (n==3) {
+			w=W; h=H; sx=x=sy=y=0;
+		} else if (n%4==0) {
+			sx=W-w; sy=0; x=0; y=H-h;
+		} else if (n%4==1) {
+			sx=0; sy=H-h; x=W-w; y=0;
+		}
+		logical.pixels[sy*pitch+4*sx]^=0x9d;
+		auto expected=pixels;
+		for (unsigned k=0;k<h;++k)
+			memcpy(expected.data()+3+(y+k)*pitch+4*x,logical.pixels+(sy+k)*pitch+4*sx,w*4);
+		const n150_frame_rect rect{x,y,w,h,sx,sy,0,N150_FRAME_COPY};
+		assert(client.submit(queue,logical,front,n%2 ? 270:90,n+1,&rect,1,1));
+		assert(client.traffic().verified==n+1 && pixels==expected && panel==originalPanel);
+	}
+}
+
 void audit()
 {
+	densePadded();
+	for (unsigned issue=0;issue<=6;++issue) fault(true,issue,true);
 	for (bool copy:{false,true})
 		for (unsigned issue=0;issue<=6;++issue) fault(copy,issue);
 	model={};
@@ -220,7 +286,7 @@ void audit()
 	for (unsigned n=0;n<6;++n) {
 		s.hw.fRotation=n%2 ? 270:90;
 		++s.hw.fDesktopGeneration;
-		for (unsigned k:{4,1,3,2,0}) s.run(k,n,false);
+		for (unsigned k:{4,1,3,2,0,5,6,7}) s.run(k,n,false);
 	}
 	mixed(s);
 	auto& hw=s.hw;
@@ -238,7 +304,7 @@ void audit()
 	hw.fFlipping=false;
 	assert(s.painter.stock==3 && seq==model.sequence);
 	assert(hw.back.data==s.pixels && hw.front.data==s.screen);
-	fprintf(stderr,"PASS BView staged draw, all scratch bytes, 90/270, 64 mixed, 14 faults, CPU stock scroll, GPU=NOT_RUN\n");
+	fprintf(stderr,"PASS BView staged draw, all scratch bytes, 90/270, 64 mixed, 40 padded, 21 faults, CPU stock scroll, GPU=NOT_RUN\n");
 }
 }
 
@@ -248,16 +314,21 @@ int main(int argc,char** argv)
 		audit();
 		return 0;
 	}
-	assert(argc==2 && !strcmp(argv[1],"pairs"));
+	assert(argc==2 && (!strcmp(argv[1],"pairs") || !strcmp(argv[1],"scroll")));
+	const bool scroll=!strcmp(argv[1],"scroll");
 	for (unsigned angle:{90,270}) {
 		assert(getchar()=='X');
 		model={};
 		Scene s(angle);
-		for (unsigned kind=0;kind<5;++kind) {
-			if (kind) assert(getchar()=='X');
+		for (unsigned i=0;i<(scroll ? 4u:5u);++i) {
+			const unsigned kind=scroll ? (i ? i+4:2):i;
+			if (i) assert(getchar()=='X');
 			for (unsigned n=0;n<4;++n) s.run(kind,120+n,false);
-			for (unsigned n=0;n<120;++n) {
+			for (unsigned n=0;n<(scroll ? 60u:120u);++n) {
 				if (n) assert(getchar()=='X');
+				// With AB/BA the first process otherwise owns the previous
+				// sample's hot cache. Give both the same preceding frame.
+				if (scroll) s.run(kind,120+n,false);
 				s.run(kind,n,true);
 			}
 		}

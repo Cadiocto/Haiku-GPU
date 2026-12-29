@@ -35,6 +35,7 @@ PY
 sed -n '/^status_t transferRegions(/,/^}/p' "$run/kernel/NativeRenderService.cpp" >"$work/transfer.inc"
 flags=(-std=c++17 -Wall -Wextra -Werror -O2 -DPAIR_CLOCK -no-pie -I"$work" -I"$here/../run002-mock"
     -I"$here/../run002-tiled" -I"$desk" -I"$app" -I"$run/render" -I"$run")
+if [[ ${SCROLL:-0} == 1 ]]; then flags+=(-DN150_OVERLAP_SCROLL=1 -DN150_SCROLL_CLOCK); fi
 if [[ ${SCALAR:-0} == 1 ]]; then flags+=(-U__SSE2__); fi
 if [[ -n ${SANITIZE:-} ]]; then flags+=(-fsanitize="$SANITIZE" -fno-sanitize-recover=all); fi
 build() {
@@ -50,10 +51,11 @@ if [[ $# == 3 ]]; then
     mkdir -p "$3"
     test -z "$(ls -A "$3")"
     cp "$2" "$work/baseline.cpp"
-    (cd "$work" && sha256sum --quiet -c - <<'HASH'
-56275664140a54a5d1d018e8d5ebf4c8bfc834fdf8bcbfba943b466f05ee5e7d  baseline.cpp
-HASH
-    )
+    sha=56275664140a54a5d1d018e8d5ebf4c8bfc834fdf8bcbfba943b466f05ee5e7d
+    if [[ ${SCROLL:-0} == 1 ]]; then
+        sha=4997d8f3c0f78b53cd94bb0e328e0c237ff6d5ef8b54b68bec793ba4ef0534ab
+    fi
+    (cd "$work" && printf '%s  baseline.cpp\n' "$sha" | sha256sum --quiet -c -)
     (cd "$work" && sha256sum baseline.cpp N150FrameClient.cpp drawing.inc transfer.inc) >"$3/inputs.sha256"
     build "$work/baseline.cpp" old
     "$work/model-old"
