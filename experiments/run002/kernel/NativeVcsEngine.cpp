@@ -230,7 +230,7 @@ status_t wait(uint64_t g,const VideoTag& tag,uint64_t ns,VideoCompletion& out)
 	if (!r.tag.equals(tag) || r.serial!=sSerial) return lose(B_BAD_DATA);
 	out={tag,RENKU_VLD_PENDING};
 	if (!r.complete) return B_OK;
-	if (!r.idle || !r.statusRead || r.hcpRoot) return lose(B_BAD_DATA);
+	if (!r.idle || !r.statusRead || r.hcpRoot || r.avpRoot || r.avpErrors) return lose(B_BAD_DATA);
 	if (r.mfxErrors) {
 		out.result=RENKU_VLD_RETIRED_ERROR;
 		lose(B_BAD_DATA);

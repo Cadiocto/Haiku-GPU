@@ -3,7 +3,7 @@
 #define main vcsOwnerOtherTests
 #include "../run002-vcs-owner/main.cpp"
 #undef main
-#include "NativeTileDesktop.h"
+#include "NativeTileQueue.h"
 #include "mhw_vdbox_avp_hwcmd_g12_X.h"
 #include "mhw_vdbox_hcp_hwcmd_g12_X.h"
 namespace intel {
@@ -103,6 +103,13 @@ static void walkAll(const R& r,const AvcMemory& memory)
 		return read(current,(va>>12)&511);
 	};
 	const auto scratch=r.root+6*4096+17;
+	assert(r.batchOffset && leaf(R::batchVa-4096)==scratch && leaf(R::stampVa+4096)==scratch);
+	for (unsigned off=0;off<R::batchBytes;off+=4096) {
+		assert(leaf(R::batchVa+off)==lookup(L::DummyMv,r.batchOffset+off)+17);
+		++checked;
+	}
+	assert(leaf(R::stampVa)==lookup(L::Stamp,0)+19);
+	++checked;
 	assert(leaf(0)==scratch && leaf(1ull<<39)==scratch && leaf(1ull<<30)==scratch);
 	for (unsigned i=0;i<r.count;++i) {
 		const auto& s=r.spans[i];
@@ -201,6 +208,7 @@ static void checkPipe(const R& r,bool av1,const uint32_t (&y)[8],const uint32_t 
 	words+=r.words;
 }
 struct TileOwnerFixture {
+#include "jobs.inc"
 	static void verify(D& d,const DecodeTicket& t,bool av1,bool ten)
 	{
 		auto& r=d.plan;
@@ -212,7 +220,7 @@ struct TileOwnerFixture {
 		const auto& pt=d.pool.object[L::Tables];
 		assert(r.root==pt.iova+(t.sequence-1)%3*(pt.bytes/3));
 		walkAll(r,d.pool);
-		sizes(r,av1,ten,640,384,av1 && (p->state.picture[2]&(1<<7)));
+		sizes(r,av1,ten,N150_TILE_WIDTH,N150_TILE_HEIGHT,av1 && (p->state.picture[2]&(1<<7)));
 		auto& data=r.spans[r.entropy];
 		auto* bytes=areas[data.id].cpu+data.offset;
 		if (av1) assert(!data.write && !memcmp(bytes,d.cdf->input(),sizeof(Av1Table)));
@@ -295,24 +303,7 @@ struct TileOwnerFixture {
 				assert(!model.layout(d.pool,1,8,refs,geometry,av1,bits==10,3840,2160,2));
 			}
 		}
-		// Model only. No queue command can be issued via this owner.
-		for (unsigned j:{1u,2u}) {
-			const auto& s=r.spans[j];
-			assert(s.write);
-			areas[s.id].cpu[s.offset]=t.sequence;
-		}
-		if (av1) {
-			auto after=*d.cdf->input();
-			after.entries[13]^=t.sequence;
-			const auto update=d.cdf->updateTile();
-			assert(!d.commit(t,update^1,&after,nullptr));
-			assert(d.commit(t,update,update==Av1Cdf::noUpdate ? nullptr:&after,nullptr));
-		} else {
-			auto after=*d.prob->input();
-			after.bytes[22]^=t.sequence;
-			assert(d.commit(t,Av1Cdf::noUpdate,nullptr,(p->state.picture[2]&(1<<14)) ? &after:nullptr));
-		}
-		assert(!d.verify(t));
+
 	}
 };
 }
@@ -325,20 +316,23 @@ void tileOwner(const renku_vld_request& request,const n150_tiles::Gen12Defaults&
 	const uint64_t owner=9ull<<32,context=owner|1;
 	profile=request.profile;
 	walk=ten ? VtdAw::Four:VtdAw::Three;
-	D::Binding b{owner,context,epoch,profile,640,384,n,{}};
+	D::Binding b{owner,context,epoch,profile,N150_TILE_WIDTH,N150_TILE_HEIGHT,n,{}};
 	assert(n<=64 && n>=2);
 	memcpy(b.targets,ids,n*4);
 	static Av1Cdf c(owner,context,epoch,ten,defaults);
 	static Vp9Probabilities v(owner,context,epoch,ten,defaults);
 	static D d(b,{&storage,approve,2},av1 ? &c:nullptr,av1 ? nullptr:&v);
+	static NativeTileQueue jobs(d);
+	if (frames && TileOwnerFixture::faultMode) return;
 	if (!frames) {
+		if (const auto* f=getenv("N150_TILE_FAULT")) TileOwnerFixture::faultMode=unsigned(atoi(f));
 		begin();
-		auto lease=cold();
+		auto lease=TileOwnerFixture::makeLease();
 		lease.prediction=true;
 		revoked=true;
-		assert(d.start(storage,lease)==B_NOT_ALLOWED && !references);
+		assert(jobs.start(storage,lease)==B_NOT_ALLOWED && !references);
 		revoked=false;
-		assert(d.start(storage,lease)==B_OK && references==1);
+		assert(jobs.start(storage,lease)==B_OK && references==1);
 		assert(storage.hcp() && !storage.predicting());
 		assert(!gN150VideoEngine.generation(&gN150RenderService));
 	}
@@ -352,20 +346,25 @@ void tileOwner(const renku_vld_request& request,const n150_tiles::Gen12Defaults&
 	};
 	assert(d.stage(t,q,copy) && !d.stage(t,q,copy));
 	TileOwnerFixture::verify(d,t,av1,ten);
-	assert(!model.issued && !model.attached && !gates::vcs::grant.ticket.serial);
-	if (++frames==6) {
+	if (!frames && !TileOwnerFixture::faultMode) TileOwnerFixture::bounds(d,q,av1,ten);
+	TileOwnerFixture::run(jobs,t);
+	assert(model.issued && !model.attached && !gates::vcs::grant.ticket.serial);
+	if (++frames==6 || TileOwnerFixture::faultMode) {
 		regs[0x9c/4]^=0x100;
-		assert(d.close()==B_BUSY && !storage.releasable());
+		assert(jobs.close()==B_BUSY && !storage.releasable());
 		regs[0x9c/4]^=0x100;
-		assert(d.close()==B_OK && d.close()==B_OK && !references && storage.releasable());
-		assert(!memcmp(&saved,&maps,sizeof(maps)) && !model.issued && !model.attached);
+		assert(jobs.close()==B_OK && jobs.close()==B_OK && !references && storage.releasable());
+		assert(!memcmp(&saved,&maps,sizeof(maps)) && model.issued && !model.attached);
 		assert(gN150VideoEngine.info.ops(B_MODULE_UNINIT)==B_OK);
 		active=false;
 		assert(vtd.discard()==B_OK);
 		dropped=true;
 		assert(storage.discard()==B_OK);
 		for (const auto& a:areas) assert(!a.cpu);
-		printf("PASS owner %s %u-bit VT-d=%u roots=0/1/2/0/1/2 pages=%u intel_pipe_words=%u STOP=verified MOCS3=model LOAD=0 VCS=NOT_RUN\n",
+		printf("PASS jobs %s %u-bit words=%u model_loads=%u carried=%u fault=%u VCS=NOT_RUN\n",
+			av1 ? "av1":"vp9",ten ? 10:8,TileOwnerFixture::jobWords,TileOwnerFixture::loads,
+			TileOwnerFixture::writebacks,TileOwnerFixture::faultMode);
+		printf("PASS owner %s %u-bit VT-d=%u roots=0/1/2/0/1/2 pages=%u intel_pipe_words=%u STOP=verified MOCS3=model LOAD=model VCS=NOT_RUN\n",
 			av1 ? "av1":"vp9",ten ? 10:8,ten ? 4:3,checked,words);
 	}
 }

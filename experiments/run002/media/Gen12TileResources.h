@@ -10,11 +10,14 @@ struct Gen12TileResources {
 	using L=n150_media::AvcLayout;
 	using Pool=n150_media::AvcMemory;
 	static constexpr unsigned page=4096,slots=9,none=UINT32_MAX,maxSpans=60;
+	static constexpr unsigned batchVa=0x201000,stampVa=0x240000,batchBytes=48*page;
+	static_assert(batchVa+batchBytes+page<=stampVa && stampVa+page<Gen12TilePackets::base);
 	struct Span { unsigned va,id,offset,bytes; bool write; };
 	Span spans[maxSpans]{};
 	uint32_t pipe[188]{};
 	unsigned count=0,words=0,tables=0,slot=0,entropy=0,segments=0;
 	uint64_t root=0;
+	unsigned batchOffset=0;
 	static unsigned round(unsigned n) { return (n+4095)&~4095u; }
 
 	// The owner resolves the reference identities to resident slots. The
@@ -24,7 +27,7 @@ struct Gen12TileResources {
 	bool layout(const Pool& pool,unsigned tree,unsigned destination,const unsigned (&refs)[7],
 		const Gen12TilePackets& p,bool av1,bool ten,unsigned width,unsigned height,uint64_t serial)
 	{
-		count=words=0;
+		count=words=batchOffset=0;
 		const auto& pt=pool.object[L::Tables];
 		if (!serial || tree>=3 || destination>=slots || !width || !height || width>3840 || height>2160
 			|| pt.writable || pt.bytes%(3*page) || pool.pat>3
@@ -139,6 +142,23 @@ struct Gen12TileResources {
 		return true;
 	}
 
+	// The existing AVC batch allocation is too small to hold 127 AVP
+	// prologues. Carve a disjoint, device-read-only tail from the sealed
+	// HCP dummy BO. The status stamp has a separate, writable page.
+	bool job(const Pool& pool)
+	{
+		const auto& b=pool.object[L::DummyMv];
+		const auto& s=pool.object[L::Stamp];
+		if (!words || !count || b.bytes<=batchBytes || b.bytes%page || b.writable
+			|| !s.writable || s.bytes!=page || !n150_copy::validDmaPage(s.iova)) return false;
+		const unsigned offset=b.bytes-batchBytes;
+		for (unsigned i=0;i<count;++i)
+			if (spans[i].id==L::Stamp || (spans[i].id==L::DummyMv
+				&& spans[i].offset+spans[i].bytes>offset)) return false;
+		batchOffset=offset;
+		return true;
+	}
+
 	// All private mappings are page-aligned. Each unoccupied leaf and
 	// upper-level alias resolves to a read-only scratch cascade. No BO
 	// outside the borrowed prefix, GGTT address or arbitrary PTE is used.
@@ -158,10 +178,15 @@ struct Gen12TileResources {
 				uint64_t v=scratch;
 				if (!i) v=link(k ? 3:1);
 				else if (i==1) v=link(k ? 4:2);
-				else if (i==2) v=link(k>=2 && k+6<tables ? k+6:5);
+				else if (i==2) v=link(k>=(batchOffset ? 1u:2u) && k+6<tables ? k+6:5);
 				else if (i==3 || i==4) v=link(i+1);
 				else if (i==6) v=0;
-				else if (i>=8) {
+				else if (i==7 && batchOffset) {
+					const auto va=0x200000+k*page;
+					if (va>=batchVa && va<batchVa+batchBytes)
+						v=leafEntry(pool.object[L::DummyMv].iova+batchOffset+va-batchVa,pool.pat,false);
+					if (va==stampVa) v=leafEntry(pool.object[L::Stamp].iova,pool.pat,true);
+				} else if (i>=8) {
 					const auto va=((i-6)<<21)+k*page;
 					while (at<count && va>=spans[at].va+spans[at].bytes) ++at;
 					if (at<count && va>=spans[at].va) {

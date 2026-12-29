@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: MIT
+// Kernel-only alternative on the same NativeVcsQueue, status page and
+// eviction gate. No production authorization until native qualification.
+#pragma once
+#include "NativeTileDesktop.h"
+#include "Gen12TileJob.h"
+
+namespace n150_tiles {
+class NativeTileQueue {
+	using D=NativeTileDesktop;
+	using L=n150_media::AvcLayout;
+	using R=Gen12TileResources;
+	using Job=Gen12TileJob;
+	using Tag=n150_media::VideoTag;
+	using Status=n150_media::VcsRetirement;
+public:
+	// Allocate both objects off-stack. Keep the queue alive until close()
+	// succeeds even on partial publication or revoked authorization.
+	explicit NativeTileQueue(D& desktop) : d(desktop) {}
+	NativeTileQueue(const NativeTileQueue&)=delete;
+	NativeTileQueue& operator=(const NativeTileQueue&)=delete;
+	status_t start(n150_media::NativeVcsBacking& b,const n150_media::VcsParkLease& l)
+	{
+		if (d.backing || (d.job && d.job!=this) || d.closed) return B_BUSY;
+		d.job=this;
+		d.verifyJob=check;
+		return d.start(b,l);
+	}
+
+	// Serialize after the private SUBMIT snapshot. The serial is allocated
+	// by the display owner and is never a user-supplied sequence number.
+	bool prepare(const DecodeTicket& t,uint64_t serial,bool disablePrefetch)
+	{
+		if (!serial || serial<=last || d.job!=this || d.jobActive || sealed
+			|| (d.cdf && disablePrefetch) || !d.verify(t)) return false;
+		const auto& p=*d.parser.plan();
+		if (p.packed>sizeof(snapshot) || !d.plan.batchOffset
+			|| (d.cdf && !projection.configure(p.state,t,past)))
+			return false;
+		memcpy(snapshot,d.parser.input(),p.packed);
+		identity=t;
+		number=serial;
+		root=d.plan.root;
+		wa=disablePrefetch;
+		auto* stamp=d.pool.object[L::Stamp].cpu;
+		memset(stamp,0,4096);
+		// AVP writes a separate backward-adaptation image. Poison this
+		// area before dispatch so an absent writer cannot promote zeros.
+		if (d.cdf) {
+			auto* dst=entropy(true);
+			memset(dst,0xff,sizeof(av));
+			if (!D::sync(dst,R::round(sizeof(av)))) return false;
+		}
+		const auto n=Job::image(p,d.plan,projection,number,wa,batch(),R::batchBytes/4,false);
+		if (!n || !D::sync(reinterpret_cast<uint8_t*>(batch()),R::batchBytes)
+			|| !D::sync(stamp,4096) || !d.verify(t)) return false;
+		bytes=n*4;
+		sealed=proof(true);
+		return sealed;
+	}
+	bool verify(const DecodeTicket& t,uint64_t serial)
+	{
+		return sealed && !d.jobActive && t.same(identity) && serial==number
+			&& d.verify(t) && proof(true);
+	}
+	status_t submit(const DecodeTicket& t,uint64_t serial)
+	{
+		if (!verify(t,serial) || !admitted()) return B_NOT_ALLOWED;
+		auto& q=d.link.queue;
+		if (!q.readyForRoot || !q.readyForRoot(q.cookie,t.epoch,root,number)) return B_NOT_ALLOWED;
+		d.jobActive=true;
+		last=number;
+		armed=true;
+		const auto rc=q.enqueue(q.cookie,t.epoch,tag(),number,root,R::batchVa,bytes);
+		armed=false;
+		submitted=rc==B_OK;
+		return rc;
+	}
+
+	// Completion consumes only the owner's matching HWSP, CSB, codec
+	// status, PPGTT root, stamp and evicted lease. Never import an entropy
+	// pointer, result or update tile from a caller.
+	status_t poll(const DecodeTicket& t,uint64_t serial,uint64_t ns,bool& complete)
+	{
+		complete=false;
+		if (!d.jobActive || !submitted || !identity.same(t) || serial!=number
+			|| ns>250000000 || !admitted()) return B_NOT_ALLOWED;
+		auto& q=d.link.queue;
+		Status result{};
+		const auto rc=q.poll(q.cookie,t.epoch,tag(),number,ns,result);
+		if (rc!=B_OK || !result.complete) return rc;
+		const bool valid=matches(result) && d.backing->stamped(t.epoch,serial);
+		if (!park()) return B_BUSY;
+		if (!valid || !admitted() || !d.verify(t) || !proof(false)
+			|| !d.backing->stamped(t.epoch,serial) || !writeback()) {
+			d.enabled=false;
+			return B_BAD_DATA;
+		}
+		complete=true;
+		return B_OK;
+	}
+	status_t close()
+	{
+		if (d.job!=this) return B_NOT_ALLOWED;
+		if (d.jobActive && !park()) return B_BUSY;
+		const auto rc=d.close();
+		if (rc==B_OK) {
+			memset(snapshot,0,sizeof(snapshot));
+			memset(&av,0,sizeof(av));
+			memset(&vp,0,sizeof(vp));
+			sealed=false;
+		}
+		return rc;
+	}
+private:
+#ifdef N150_TILE_OWNER_TEST
+	friend struct TileOwnerFixture;
+	bool modelOnly=false;
+#endif
+	bool admitted() const
+	{
+#ifdef N150_TILE_OWNER_TEST
+		return modelOnly && d.approved();
+#else
+		return false;
+#endif
+	}
+	Tag tag() const { return {identity.owner,identity.context,identity.sequence,identity.target}; }
+	uint32_t* batch() const
+	{
+		return reinterpret_cast<uint32_t*>(d.pool.object[L::DummyMv].cpu+d.plan.batchOffset);
+	}
+	uint8_t* entropy(bool out) const
+	{
+		const auto& s=d.plan.spans[d.plan.entropy+unsigned(d.cdf && out)];
+		return d.pool.object[s.id].cpu+s.offset;
+	}
+	static bool check(void* p,uint64_t e,uint64_t root,uint64_t serial,unsigned length)
+	{
+		auto& j=*static_cast<NativeTileQueue*>(p);
+		return j.armed && j.sealed && j.d.jobActive && e==j.identity.epoch && j.admitted()
+			&& root==j.root && serial==j.number && length==j.bytes && j.proof(true);
+	}
+	bool proof(bool before)
+	{
+		if (!d.immutable(identity) || d.plan.root!=root || !bytes || !d.plan.batchOffset)
+			return false;
+		const auto& p=*d.parser.plan();
+		const auto* src=d.parser.input();
+		if (!src || p.packed>sizeof(snapshot) || memcmp(src,snapshot,p.packed)) return false;
+		for (unsigned i=p.packed;i<p.mapped;++i) if (src[i]) return false;
+		Job::Projection current{};
+		if (d.cdf && (!current.configure(p.state,identity,past)
+			|| memcmp(current.words,projection.words,sizeof(current.words)))) return false;
+		const auto n=Job::image(p,d.plan,current,number,wa,batch(),R::batchBytes/4,true);
+		if (!n || n*4!=bytes) return false;
+		const auto* s=reinterpret_cast<const volatile uint64_t*>(d.pool.object[L::Stamp].cpu);
+		if (s[0]!=(before ? 0:number)) return false;
+		for (unsigned i=1;i<512;++i) if (s[i]) return false;
+		if (d.cdf) {
+			if (!d.cdf->input() || memcmp(entropy(false),d.cdf->input(),sizeof(av))) return false;
+			if (before) for (unsigned i=0;i<sizeof(av);++i) if (entropy(true)[i]!=255) return false;
+		} else if (before && (!d.prob->input() || memcmp(entropy(false),d.prob->input(),sizeof(vp))))
+			return false;
+		return true;
+	}
+	bool matches(const Status& r) const
+	{
+		if (!r.tag.equals(tag()) || r.serial!=number || !r.complete || !r.idle || !r.statusRead
+			|| r.mfxErrors || r.hcpErrors || r.hcpConcealed || r.avpErrors) return false;
+		return d.cdf ? r.avpRoot==root && !r.hcpRoot:r.hcpRoot==root && !r.avpRoot;
+	}
+	bool park()
+	{
+		auto& q=d.link.queue;
+		if (q.park(q.cookie,q.epoch)!=B_OK || !q.evicted(q.cookie,q.epoch)) return false;
+		if (d.park.stoppedVideo(number)) d.stoppedSerial=number;
+		if ((submitted && d.stoppedSerial!=number) || !d.stopped()) return false;
+		d.jobActive=false;
+		sealed=submitted=false;
+		return true;
+	}
+	bool writeback()
+	{
+		const auto& p=*d.parser.plan();
+		const bool key=d.cdf ? !p.state.refs:!(p.state.picture[2]&1);
+		const unsigned update=d.cdf ? d.cdf->updateTile():Av1Cdf::noUpdate;
+		const bool write=d.cdf ? update!=Av1Cdf::noUpdate:bool(p.state.picture[2]&(1<<14));
+		if (d.cdf && write && (update>=p.tiles.used/9 || (p.tiles.words[9*update+4]>>31)))
+			return false;
+		auto* src=entropy(true);
+		const unsigned size=d.cdf ? sizeof(av):sizeof(vp);
+		void* dst=d.cdf ? static_cast<void*>(&av):static_cast<void*>(&vp);
+		if (!D::sync(src,R::round(size))) return false;
+		memcpy(dst,src,size);
+		if (!D::sync(src,R::round(size)) || memcmp(dst,src,size)) return false;
+		if (d.cdf) {
+			// A full CDF result must contain an updated value. No-update
+			// jobs must not write even one byte of this separate image.
+			bool changed=false;
+			for (auto value:av.entries) if (value!=65535) changed=true;
+			if (changed!=write) return false;
+			if (write) for (auto value:av.entries) if (value==65535) return false;
+		}
+		Job::History next{};
+		next.ticket=identity;
+		next.inter=!key;
+		if (d.cdf) for (unsigned i=0;i<p.state.refs;++i) next.hints[i]=p.state.ref[i].hint;
+		if (!admitted() || !d.backing->stamped(identity.epoch,number)
+			|| !d.commit(identity,update,d.cdf && write ? &av:nullptr,d.prob && write ? &vp:nullptr))
+			return false;
+		if (key) for (auto& h:past) h={};
+		past[d.plan.slot]=next;
+		return true;
+	}
+	D& d;
+	DecodeTicket identity{};
+	Job::Projection projection{};
+	Job::History past[R::slots]{};
+	uint64_t root=0,number=0,last=0;
+	unsigned bytes=0;
+	bool wa=false,sealed=false,armed=false,submitted=false;
+	Av1Table av{};
+	Vp9Table vp{};
+	uint8_t snapshot[L::maxNal]{};
+};
+}

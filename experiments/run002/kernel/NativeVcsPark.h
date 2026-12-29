@@ -116,6 +116,13 @@ public:
 		active=rc==B_OK;
 		return rc;
 	}
+	// A detached codec may validate the last VCS-owned STOP in place.
+	// Does not publish a return certificate or permit peer handover.
+	bool stoppedVideo(uint64_t serial)
+	{
+		return active && !closed && !suspended && !pinned && !lost && lease.prediction
+			&& retired.loaded && serial && retired.serial==serial && stopped();
+	}
 	bool receipt(VcsParkReturn& out) const
 	{
 		out={};

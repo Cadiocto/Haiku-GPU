@@ -41,7 +41,7 @@ static void inspectFrame(const renku_vld_request& request)
 	for (unsigned i=0;i<driver.allocated;++i) ids[i]=driver.targets[i].id;
 	static Gen12TileProgram build(t.owner,t.context,t.epoch,request.profile,w,h,ids,driver.allocated,
 		av1 ? &cdf:nullptr,av1 ? nullptr:&probs);
-	alignas(4096) static uint8_t input[128*1024];
+	alignas(4096) static uint8_t input[1024*1024+4096];
 	static FILE* reference=fopen("reference.bin","rb");
 	assert(reference);
 	uint32_t meta[8];

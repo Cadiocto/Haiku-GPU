@@ -41,7 +41,10 @@ struct VcsContext {
 	// Intel media-driver 24.4.4 mhw_mmio_g12.h, mhw_vdbox_hcp_interface.h
 	// and codechal_decoder.cpp. STORE_REGISTER_MEM uses VD0-relative offsets.
 	static constexpr unsigned cabac=0x2804,decode=0x2800,cabacMask=0x0879;
-	static bool ringImage(VcsGlobals g,uint32_t va,unsigned tag,bool hcp,bool verify)
+	// Intel media-driver 24.4.4 mhw_vdbox_avp_impl.h. Use two
+	// independent samples of AVP_DEC_ERROR_STATUS at VD0+0x2b08.
+	static constexpr unsigned av1Status=0x2b08;
+	static bool ringImage(VcsGlobals g,uint32_t va,unsigned tag,bool hcp,bool verify,bool avp=false)
 	{
 		const auto h=g.hwsp();
 		const uint32_t ring[]={
@@ -54,8 +57,8 @@ struct VcsContext {
 			0x13000002,0,0,0,
 			// MI_STORE_REGISTER_MEM relative to VCS0, destinations in
 			// the engine HWSP. Both values are poisoned before LOAD.
-			0x12480002,hcp ? cabac:0x800u,h+errors,0,
-			0x12480002,hcp ? decode:0x868u,h+conceal,0,
+			0x12480002,avp ? av1Status:hcp ? cabac:0x800u,h+errors,0,
+			0x12480002,avp ? av1Status:hcp ? decode:0x868u,h+conceal,0,
 			0x13004002,(h+done)|4,0,tag,
 			0,0x04000001,0x02800000,0x0e40c003,0,h+0xc8,0,0,
 			0x02800000,0
@@ -70,20 +73,20 @@ struct VcsContext {
 		}
 		return true;
 	}
-	static bool hcpImage(VcsGlobals g,uint64_t root,unsigned tag)
+	static bool hcpImage(VcsGlobals g,uint64_t root,unsigned tag,bool avp=false)
 	{
-		if (!g.valid() || !ringImage(g,0x201000,tag,true,true)) return false;
+		if (!g.valid() || !ringImage(g,0x201000,tag,true,true,avp)) return false;
 		const volatile uint32_t* r=g.cpu+3*1024;
 		return r[0x21]==0x11081011 && r[0x30]==vd0+0x274 && r[0x32]==vd0+0x270
 			&& (uint64_t(r[0x31])<<32|r[0x33])==root;
 	}
-	static bool build(VcsGlobals g,uint64_t root,uint32_t va,unsigned tag,bool hcp=false)
+	static bool build(VcsGlobals g,uint64_t root,uint32_t va,unsigned tag,bool hcp=false,bool avp=false)
 	{
-		if (!g.valid() || !n150_copy::validDmaPage(root) || !tag || tag>2046
+		if ((avp && !hcp) || !g.valid() || !n150_copy::validDmaPage(root) || !tag || tag>2046
 			|| (root>=g.iova && root-g.iova<g.pages*4096) || va!=0x201000) return false;
 		const uint32_t ctx=g.lrca(),indirect=ctx+8192;
 		memset(g.cpu,0,g.pages*4096);
-		ringImage(g,va,tag,hcp,false);
+		ringImage(g,va,tag,hcp,false,avp);
 		for (unsigned i=0;i<12;++i) g.status()[0x40/8+i]=UINT64_MAX;
 		auto* status=g.cpu+1024;
 		status[done/4]=status[errors/4]=status[conceal/4]=status[pre/4]=poison;

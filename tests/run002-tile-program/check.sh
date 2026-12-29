@@ -11,6 +11,9 @@ N150_MESA_TABLES=$(realpath -e "${N150_MESA_TABLES:?pinned Mesa ANV directory}")
 if [[ -n ${N150_TILE_OWNER_REFERENCE:-} ]]; then
     N150_TILE_OWNER_REFERENCE=$(realpath -e "$N150_TILE_OWNER_REFERENCE")
 fi
+width=640
+height=384
+if [[ ${N150_TILE_FULL:-0} == 1 ]]; then width=1920; height=1088; fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 if [[ $1 == --private-ffmpeg6 ]]; then
@@ -40,7 +43,7 @@ echo "PASS freestanding kernel planner <=768-byte stack frames"
 flags+=(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
 # Share the pinned Intel/Mesa blob checks and untouched ANV initialization.
 # Instrument the fixture in the disposable directory only.
-python3 - "$testdir" <<'PY'
+python3 - "$testdir" "$width" "$height" <<'PY'
 from pathlib import Path
 import sys
 src = Path(sys.argv[1])
@@ -49,7 +52,11 @@ marker = '"${CXX:-g++}" "${flags[@]}" -no-pie '
 assert setup.count(marker) == 1
 Path('setup.sh').write_text(setup.split(marker)[0])
 text = (src / 'tiles.cpp').read_text()
-for old, new in [('int main(int argc', '#include "program.inc"\nint main(int argc'),
+# The large VP9 frame supports 4 columns. Use 8 for its invalid-grid control.
+for old, new in [('constexpr unsigned w=640,h=384;',
+                  f'constexpr unsigned w={sys.argv[2]},h={sys.argv[3]};'),
+                 ('p.log2_tile_columns=2;', 'p.log2_tile_columns=w>=1920 ? 3:2;'),
+                 ('int main(int argc', '#include "program.inc"\nint main(int argc'),
                  ('driver.inspect=inspect;', 'driver.inspect=program::inspectFrame;')]:
     assert text.count(old) == 1
     text = text.replace(old, new)
@@ -75,7 +82,7 @@ for bits in 8 10; do
             encoder=(libvpx-vp9 -deadline realtime -speed 8 -tile-columns 1 -tile-rows 1)
         fi
         ffmpeg -nostdin -loglevel error -y -filter_threads 1 -f lavfi \
-            -i "testsrc2=size=640x384:rate=30,format=$fmt" -frames:v 6 \
+            -i "testsrc2=size=${width}x${height}:rate=30,format=$fmt" -frames:v 6 \
             -c:v "${encoder[@]}" -lag-in-frames 0 -auto-alt-ref 0 -threads 1 -pix_fmt "$fmt" \
             -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 \
             -fflags +bitexact source.mkv
@@ -100,5 +107,14 @@ assert pos == len(split) and one == split
 CHECK
         fi
         ./program source.mkv "$codec" "$bits"
+        if [[ -n ${N150_TILE_OWNER_REFERENCE:-} && $bits == 8 && $kind != split ]]; then
+            failures=(1 2 5 6)
+            if [[ $codec == av1 ]]; then failures+=(3 4); fi
+            for scenario in "${failures[@]}"; do
+                log="error-$kind-$scenario.log"
+                N150_TILE_FAULT=$scenario ./program source.mkv "$codec" "$bits" >"$log"
+                grep -E "^PASS jobs $codec .*model_loads=1 carried=0 fault=$scenario VCS=NOT_RUN" "$log"
+            done
+        fi
     done
 done

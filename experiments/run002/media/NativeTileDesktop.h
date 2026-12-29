@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Exclusive planning owner. It does not publish to VCS, grant a GGTT
-// ticket or report a visible frame. The complete batch and independent
-// codec-specific retirement evidence are still required.
+// Exclusive planning owner. No VCS publication through the AVC/HEVC
+// entry points. The separate tile job queue retains the same lease.
 #pragma once
 #include "Gen12TileResources.h"
 #include "../kernel/NativeVcsPark.h"
@@ -48,7 +47,8 @@ public:
 		control=lease;
 		const auto rc=park.start(b,lease,&link);
 		if (rc!=B_OK) return rc;
-		const auto borrow=b.borrowHcp(x.epoch,x.width,x.height,B::hcpSlots,this,denyBatch,pool);
+		const auto borrow=b.borrowHcp(x.epoch,x.width,x.height,B::hcpSlots,
+			job ? job:this,job ? verifyJob:denyBatch,pool,bool(cdf));
 		if (borrow!=B_OK) return borrow;
 		reserved=true;
 		enabled=detached();
@@ -74,9 +74,15 @@ public:
 	// DPB before inspecting the complete page table and its guard leaves.
 	bool verify(const DecodeTicket& t)
 	{
-		if (!enabled || !pending.sequence || !pending.same(t) || !detached()
+		return detached() && immutable(t) && detached();
+	}
+private:
+	friend class NativeTileQueue;
+	bool immutable(const DecodeTicket& t)
+	{
+		if (!enabled || !pending.sequence || !pending.same(t) || !held(this,binding.epoch,&pool)
 			|| !resolve(expected) || !pins(expected) || expected.count!=plan.count
-			|| expected.words!=plan.words || expected.tables!=plan.tables || expected.root!=plan.root
+			|| expected.batchOffset!=plan.batchOffset || expected.words!=plan.words || expected.tables!=plan.tables || expected.root!=plan.root
 			|| expected.slot!=plan.slot || expected.entropy!=plan.entropy || expected.segments!=plan.segments
 			|| memcmp(expected.pipe,plan.pipe,sizeof(plan.pipe))
 			|| !expected.image(pool,true)) return false;
@@ -88,11 +94,13 @@ public:
 			if (a.va!=b.va || a.id!=b.id || a.offset!=b.offset
 				|| a.bytes!=b.bytes || a.write!=b.write) return false;
 		}
-		return detached();
+		return held(this,binding.epoch,&pool);
 	}
+public:
 	status_t close()
 	{
 		if (closed) return B_OK;
+		if (jobActive) return B_BUSY;
 		enabled=false;
 		if (reserved) {
 			const auto& q=link.queue;
@@ -134,6 +142,7 @@ private:
 	}
 	bool stopped()
 	{
+		if (stoppedSerial) return park.stoppedVideo(stoppedSerial);
 		auto& c=control;
 		if (lost || !c.held(c.cookie,c.epoch) || !c.enter(c.cookie,c.epoch)) return false;
 		const auto sample=[&] {
@@ -181,13 +190,17 @@ private:
 		const bool ten=profile==RENKU_AV1_MAIN10 || profile==RENKU_VP9_2;
 		const bool key=cdf ? !p->state.refs:!(p->state.picture[2]&1);
 		return out.layout(pool,unsigned((pending.sequence-1)%B::hcpSlots),select(*p,key),refs,
-			*p,bool(cdf),ten,binding.width,binding.height,pending.sequence);
+			*p,bool(cdf),ten,binding.width,binding.height,pending.sequence)
+			&& (!job || out.job(pool));
 	}
 	bool pins(const Resources& image) const
 	{
 		const auto e=binding.epoch;
 		if (!backing->acceptsRoot(e,image.root) || !backing->hcpPinned(e,L::Tables,
 			unsigned(image.root-pool.object[L::Tables].iova),image.tables*4096)) return false;
+		if (job && (!image.batchOffset
+			|| !backing->hcpPinned(e,L::DummyMv,image.batchOffset,Resources::batchBytes)
+			|| !backing->hcpPinned(e,L::Stamp,0,4096))) return false;
 		for (unsigned i=0;i<image.count;++i) {
 			const auto& m=image.spans[i];
 			if (!backing->hcpPinned(e,m.id,m.offset,m.bytes)) return false;
@@ -241,6 +254,10 @@ private:
 	Av1Cdf* const cdf;
 	Vp9Probabilities* const prob;
 	Gen12TileProgram parser;
+	void* job=nullptr;
+	B::VerifyHcp verifyJob=nullptr;
+	uint64_t stoppedSerial=0;
+	bool jobActive=false;
 	n150_media::VcsHcpLease link;
 	n150_media::NativeVcsPark park;
 	n150_media::VcsParkLease control{};

@@ -196,7 +196,7 @@ private:
 		fSerial=serial;
 		fTag=tag;
 		fWritten=fConsumed=fSeen=0;
-		if (!VcsContext::build(g,root,va,++fId,f.hcp)
+		if (!VcsContext::build(g,root,va,++fId,f.hcp,fBacking->avp())
 			|| !n150_copy::syncPinnedVtdTables(g.cpu,g.pages) || !live()
 			|| !f.evicted(f.cookie,f.epoch)) return B_BAD_DATA;
 		fClaimed=true; // bind itself can have a partial effect
@@ -212,7 +212,7 @@ private:
 				if (i==4) {
 					if (f.hcp && (!fBacking->verifyHcp(f.epoch,root,serial,fBytes)
 						|| !advance(start+90000) || !live() || !ready(i)
-						|| !C::hcpImage(g,root,fId))) return false;
+						|| !C::hcpImage(g,root,fId,fBacking->avp()))) return false;
 					fLoaded=true;
 				}
 				fWritten=i+1;
@@ -291,7 +291,7 @@ private:
 			// Read the saved root and immutable status commands only
 			// after both CSB events, then once more under STOP.
 			if (f.hcp && (!n150_copy::syncPinnedVtdTables(g.cpu,4) || !live()
-				|| !C::hcpImage(g,fJobRoot,fId))) return false;
+				|| !C::hcpImage(g,fJobRoot,fId,fBacking->avp()))) return false;
 			const auto* s=reinterpret_cast<const volatile uint32_t*>(g.status());
 			const auto err=s[C::errors/4],mb=s[C::conceal/4];
 			if (s[C::pre/4]!=fId || s[C::done/4]!=fId || err==C::poison
@@ -330,7 +330,12 @@ private:
 					if (sample()!=Sample::Complete || !advance(INT64_MAX)) return fail();
 					if (ns && fLast>deadline) return B_OK;
 				}
-				if (f.hcp) {
+				if (f.hcp && fBacking->avp()) {
+					// Any reported bit or disagreement rejects the frame.
+					// Both values must survive STOP and the second sample.
+					out.avpRoot=fJobRoot;
+					out.avpErrors=fError|fMbs;
+				} else if (f.hcp) {
 					out.hcpRoot=fJobRoot;
 					out.hcpErrors=fError&C::cabacMask;
 					out.hcpConcealed=fMbs>>18;

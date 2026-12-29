@@ -211,6 +211,7 @@ public:
 	bool predicting() const { return fBorrowed && fLowDelay && !fHcp; }
 	bool hasHcpPool() const { return hasPredictionPool() && fPool.hcp.tables; }
 	bool hcp() const { return fBorrowed && fHcp; }
+	bool avp() const { return hcp() && fAvp; }
 	bool verifyHcp(uint64_t e,uint64_t root,uint64_t serial,unsigned bytes) const
 	{
 		return hcp() && acceptsRoot(e,root) && fHcp(fHcpCookie,e,root,serial,bytes);
@@ -219,7 +220,7 @@ public:
 	// All IDR dummy input is device-read-only. Scratch is partitioned
 	// later from one RW span, with separate guarded GPU virtual ranges.
 	status_t borrowHcp(uint64_t e,unsigned w,unsigned h,unsigned count,void* cookie,
-		VerifyHcp verify,AvcMemory& out)
+		VerifyHcp verify,AvcMemory& out,bool avp=false)
 	{
 		if (fBusy || fBorrowed) return B_BUSY;
 		Guard lock(fBusy);
@@ -242,6 +243,7 @@ public:
 		fTargets=count;
 		fLowDelay=true;
 		fHcp=verify;
+		fAvp=avp;
 		fHcpCookie=cookie;
 		fBorrowed=true;
 		return B_OK;
@@ -372,6 +374,7 @@ public:
 		for (const auto& a:fCurrent.object) memset(a.cpu,0,a.bytes);
 		fCurrent={};
 		fHcp=nullptr;
+		fAvp=false;
 		fHcpCookie=nullptr;
 		fTargets=0;
 		fLowDelay=false;
@@ -492,7 +495,7 @@ private:
 	AvcMemory::Lease fGlobal{};
 	area_id fArea[L::Count+1]{};
 	unsigned fCount=0;
-	bool fBusy=false,fReady=false,fBorrowed=false,fLowDelay=false;
+	bool fBusy=false,fReady=false,fBorrowed=false,fLowDelay=false,fAvp=false;
 };
 }
 #endif

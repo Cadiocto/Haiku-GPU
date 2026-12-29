@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "NativeTileDesktop.h"
+#include "NativeTileQueue.h"
 using namespace n150_tiles;
 using CopyIn=bool (*)(void*,uint64_t,unsigned);
 bool ownerStage(NativeTileDesktop& d,const DecodeTicket& t,const renku_vld_request& q,CopyIn copy)
@@ -9,3 +9,18 @@ bool ownerStage(NativeTileDesktop& d,const DecodeTicket& t,const renku_vld_reque
 status_t ownerStart(NativeTileDesktop& d,n150_media::NativeVcsBacking& b,
 	const n150_media::VcsParkLease& l) { return d.start(b,l); }
 status_t ownerClose(NativeTileDesktop& d) { return d.close(); }
+bool jobPrepare(NativeTileQueue& q,const DecodeTicket& t,uint64_t serial,bool wa)
+{
+	return q.prepare(t,serial,wa) && q.verify(t,serial);
+}
+status_t jobPoll(NativeTileQueue& q,const DecodeTicket& t,uint64_t serial,bool& done)
+{
+	return q.poll(t,serial,0,done);
+}
+status_t jobStart(NativeTileQueue& q,n150_media::NativeVcsBacking& b,
+	const n150_media::VcsParkLease& l) { return q.start(b,l); }
+status_t jobSubmit(NativeTileQueue& q,const DecodeTicket& t,uint64_t serial)
+{
+	return q.submit(t,serial);
+}
+status_t jobClose(NativeTileQueue& q) { return q.close(); }

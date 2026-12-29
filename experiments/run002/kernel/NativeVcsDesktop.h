@@ -167,6 +167,7 @@ private:
 		// the next SUBMIT. Park *now*, while the receipt for the old root
 		// can still be checked. Never reuse memory on STOP alone.
 		if (!r.tag.equals(tag) || r.serial!=n || !r.idle || !r.statusRead || r.hcpRoot
+			|| r.avpRoot || r.avpErrors
 			|| !held(p,e,&d.fImage) || !d.fBacking->stamped(e,n)) return B_BAD_DATA;
 		const auto parked=q.park(q.cookie,e);
 		if (parked!=B_OK) return parked;

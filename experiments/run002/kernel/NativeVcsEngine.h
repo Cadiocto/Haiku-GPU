@@ -21,6 +21,9 @@ struct VcsRetirement {
 	// HCP reads different registers. Never reinterpret MFX status as HCP.
 	uint64_t hcpRoot=0;
 	uint32_t hcpErrors=0,hcpConcealed=0;
+	// AVP has a distinct decode status register. No HCP mask applies.
+	uint64_t avpRoot=0;
+	uint32_t avpErrors=0;
 };
 struct VcsOwner {
 	void* cookie;
