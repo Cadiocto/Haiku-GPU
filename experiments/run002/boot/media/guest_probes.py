@@ -58,8 +58,12 @@ def checks(native_mesa, desktop=False):
     # guest must never attempt an Iris submission or infer RCS progress.
     software = ('PASS adapter=softpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 '
                 'resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN',)
+    images = ('PASS adapter=softpipe cycles=2 independent_contexts=4 images=8 '
+              'formats=R8UI,RG8UI,R16UI,RG16UI exact_bytes=6534 updates=4 after_destroy=8 '
+              'rejected=24 cpu_upload=1 cpu_readback=1 rcs_receipts=NOT_RUN scanout=NOT_RUN',)
     return CHECKS[:-1] + ((probes.IRIS, ('--verify-loader',), 0, linked),
-                          (probes.IRIS, ('--software',), 0, software))
+                          (probes.IRIS, ('--software',), 0, software),
+                          (probes.IRIS, ('--check-texture-images',), 0, images))
 
 
 def build_tag(candidate):
@@ -213,7 +217,7 @@ def validate(data, candidate, native_mesa=False, desktop=False):
         require(startup and int(startup[1])-1 <= int(startup[2]) <= 60, 'BView startup budget')
         summary.update(attempts=int(startup[1]), wait_ticks=int(startup[2]))
         # Account for every pre-draw exit. No diagnostic is permitted on
-        # the successful attempt, or on any of the other five probes.
+        # the successful attempt, or on any other probe.
         marker = 'probe=' + VIEW[0]
         require(lines.count(marker) == 1, 'missing or repeated BView probe')
         start = cursor = lines.index(marker) + 1

@@ -83,7 +83,7 @@ PYTHON
     fi
     if python3 -B "$d/stage-iris.py" "$w/mesa" 2>/dev/null; then exit 1; fi
     src="$w/mesa/$rel/egl_haiku.cpp"
-    test "$(git hash-object "$src")" = c1bb420fff84d6a208692ad0386a51776c112aa6
+    test "$(git hash-object "$src")" = a9b9521b4d3d487465f6b62dc50d73fb93848f76
     api="$w/mesa/src/egl/main/eglapi.c"
     test "$(git hash-object "$api")" = 26134400b960ab0f1c63c700ea46028ff43bf624
     cmp "$w/mesa/$rel/IrisNode.h" "$d/IrisNode.h"

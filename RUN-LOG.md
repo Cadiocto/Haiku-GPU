@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Mesa Haiku · подключён EGLImage и добавлен седьмой тест гостя
+
+tests/run002-iris/check.sh, check-texture-images.sh, test_private_mesa.py и tests/run002-bview/check.sh на Linux прошли с кодом 0. Новый хеш подготовленного egl_haiku.cpp a9b9521b4d3d487465f6b62dc50d73fb93848f76. В Iris №15 проверены указатели и типы с заголовками Mesa 236dab66, 40000 обращений на 4 потоках и нулевой остаток ссылок. Повторный compute-layout идентичен 7d0a1b7eb6de8f1930f0debf0cacfa06cd570a89f7565ed71cc699d6a906c152.
+
+[Iris №15](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52549683936), попытка 1, 21cd8d16eb040dd0e3a62752669c3d3b07ec7450, [архив](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52549683936/artifacts/18156352907) SHA-256 326a73503868fb58fb816d1f262626730d8801ad6c0b6f9a7c74503a78f35329. Все 19 записей проверены. Отдельная проверка API на CPU прошла, нативная линковка и запуск новых методов ещё впереди. База [726b67ff](https://github.com/Cadiocto/Haiku-GPU/commit/726b67ff995404ab08d6498d9f8a061dce4a935c).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · №134 · обе загрузки QEMU прошли, образ сверен
 
 [Компоненты](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470/artifacts/18155720626) SHA-256 b1d7d2a3b110fc5e70963f7456f07fb26c79f7dc01cb722b87444846e139513f. [Отчёты](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470/artifacts/18157141419) d536de3a02723a64b394b647023113f0b4e4e95ecfa44cf7e6a845b6c1520b41. Архив образа d7b99b6f2f791cfd953c178d5987ebdf51a9fc73220257ec253d5a490903dc4d. Linux, код 0 у verify-guest-report-bcs0.py для обеих копий, guest_probes.validate, check-desktop-ledger.py на извлечённом ELF, N150_NATIVE_MESA=1 private_va.py verify из 1b47c940 и tests/run002-tl18-desktop/replay-direct134.sh с ISO №134. В обоих гостевых отчётах 21 строка и один SHA-256 9364e6bf3c094c9e8313f96ecd6a7302ae0d110260abd9b86aa4e71c677e9d76.

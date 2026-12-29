@@ -296,6 +296,28 @@ def stage(root, *, egl_fixture=False):
     text = once(text, '   bool drm_present;', '   bool drm_present;\n   bool iris;')
     text = once(screen(text), 'haiku_drm_screen_create(&hgl_dpy->drm_present)',
                 'haiku_drm_screen_create(&hgl_dpy->drm_present, &hgl_dpy->iris)')
+    # Keep the actual implementation in the patch emitted by both builders.
+    # This includes the softpipe fallback for the QEMU pass on non-Intel VGA.
+    fixture = Path(__file__).resolve().parents[1] / 'research' / 'tl18-iris' / 'texture-image.inc'
+    images = fixture.read_text()
+    if fixture.is_symlink() or images.count('n150_install_images(') != 1:
+        raise ValueError(f'bad image implementation {fixture}')
+    init_start = 'static EGLBoolean\nhaiku_initialize_impl('
+    text = once(text, init_start, '''static struct st_context *
+n150_context_for_image(_EGLContext *context)
+{
+   auto *c = haiku_egl_context(context);
+   return c && c->ctx ? c->ctx->st : nullptr;
+}
+
+''' + images + '\n' + init_start)
+    options = '   struct st_config_options options = {};'
+    text = once(text, options,
+                '   n150_install_images(disp, hgl_dpy->disp->fscreen);\n' + options)
+    swap = '   .SwapBuffers = haiku_swap_buffers,'
+    text = once(text, swap, swap + '''
+   .CreateImageKHR = n150_create_image,
+   .DestroyImageKHR = n150_destroy_image,''')
     text += '''
 // RenkuOS private ABI v1. The caller must own the current EGL context.
 // Re-query the actual winsys file on every check, including after a reset.

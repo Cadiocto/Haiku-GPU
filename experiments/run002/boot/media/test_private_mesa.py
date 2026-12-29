@@ -44,8 +44,21 @@ def reports():
         assert (b'--verify-loader' in hook) == profile and (b'--require-iris' in hook) != profile
         sp.run(['/bin/sh', '-n'], input=hook, check=True)
         assert hook.count(b'--software') == int(profile) and b'--compute-iris' not in hook
+        assert hook.count(b'--check-texture-images') == int(profile)
         if profile:
-            assert hook.index(b'--verify-loader') < hook.index(b'--software')
+            assert hook.index(b'--verify-loader') < hook.index(b'--software') < hook.index(b'--check-texture-images')
+            assert len(guest.checks(profile)) == 6
+            assert report.count(b'exact_bytes=6534') == 1
+            for key in (b'independent_contexts=4', b'images=8', b'R8UI,RG8UI,R16UI,RG16UI',
+                        b'exact_bytes=6534', b'updates=4', b'after_destroy=8', b'rejected=24',
+                        b'cpu_upload=1', b'cpu_readback=1'):
+                assert report.count(key) == 1
+                reject(guest.validate, report.replace(key, b'wrong'), TAG, profile)
+            # Do not let a historical 5-probe report qualify this build.
+            first = report.rindex(b'probe=iris-client')
+            last = report.index(b'probes=complete', first)
+            reject(guest.validate, report[:first]+report[last:], TAG, profile)
+            reject(guest.validate, report[:last]+report[first:], TAG, profile)
             for field in (b'MESA_LINK=PASS', b'EGL=private', b'DRM=private',
                           b'CONTEXT=none', b'GPU=NOT_RUN', b'iris-client rc=0',
                           b'adapter=softpipe', b'exact_pixels=35840', b'resizes=6',
@@ -210,6 +223,8 @@ if __name__ == '__main__':
         fixtures(work)
         if len(sys.argv) > 1:
             root, sha = Path(sys.argv[1]).resolve(), sys.argv[2]
-            exercise(root, sha, va.probes.collect(root, sha, va), work)
+            clients = va.probes.collect(root, sha, va)
+            assert b'--check-texture-images\0' in clients[va.BASE+va.probes.IRIS]
+            exercise(root, sha, clients, work)
     print('MESA_HOST=PASS FIXTURES=1 NATIVE_ARTIFACT=%d TARGET_EXECUTION=0 QEMU=NOT_RUN'
           % (len(sys.argv) > 1))
