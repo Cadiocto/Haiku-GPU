@@ -48,3 +48,18 @@ else
     echo ES_AND_CORE_LAYOUT=DIFFERENT
     diff -u "$out/layout.txt" "$out/core-layout.txt" || test $? = 1
 fi
+
+# A compute context has no window to draw into. Isolate the default
+# framebuffer allocation from the choice of API and SSBO contents.
+run_sample compute- N150_CORE=1 N150_COMPUTE_ONLY=1
+run_sample repeat- N150_CORE=1 N150_COMPUTE_ONLY=1 N150_SECOND_CONTEXT=1
+for prefix in compute- repeat-; do
+    grep -F 'Core Profile' "$out/${prefix}iris.txt"
+    grep -E '^AUX_OBJECT 0x[0-9a-f]+ 2097152 nonzero_bytes 0$' "$out/${prefix}layout.txt"
+    grep -E '^PROGRAM_OBJECT .* 0 65536 [a-f0-9]{64}$' "$out/${prefix}layout.txt"
+done
+grep -Fx 'XCASE desktop=1 pbuffer=0 seed=0' "$out/compute-iris.txt"
+grep -Fx 'XCASE desktop=1 pbuffer=0 seed=65536' "$out/repeat-iris.txt"
+cmp "$out/compute-layout.txt" "$out/repeat-layout.txt"
+cmp <(grep '^PROGRAM_OBJECT ' "$out/core-layout.txt") <(grep '^PROGRAM_OBJECT ' "$out/compute-layout.txt")
+echo 'CORE_COMPUTE_REPEAT=PASS GPU=NOT_RUN'

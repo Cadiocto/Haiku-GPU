@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris №11 разделил Core и ES, повтор без поверхности
+
+sha256sum --quiet -c SHA256SUMS, diff -u layout.txt core-layout.txt. У ES и Core без различий первичных пакетов, но 3 разных STATE_HASH. Локально bash -n capture.sh, python3 -B test-resources.py и gcc -Wall -Werror -O2 probe.c с заголовками Mesa, libEGL и libGLESv2. Четыре прохода VERIFY_SW=1 при LIBGL_ALWAYS_SOFTWARE=true.
+
+[№11](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52527424549) attempt 1, fb7788deff866cec7fdf7043b4b6b32685803876. [Архив 18147567075](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52527424549/artifacts/18147567075) SHA-256 a9e9e0c172449e625677d8dc778d3b7cdba03965770b63701629835019628635. [Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) независимо продолжает 09d01f80. База [fdb56d63](https://github.com/Cadiocto/Haiku-GPU/commit/fdb56d635a23773675676b1f75f2a980292e697b).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Оконный клиент Direct и сборка с закрытым комплектом FFmpeg
 
 tests/run002-tl18-desktop/check-direct.sh на FFmpeg 6.1.5 и 7 с N150_TEST_VA_TRANSFER=1, check-direct-native.sh, check-window-headers.sh. Включены 7 профилей, откат, пауза, seek, открытие повторно и смена размера от 128×80 до 1920×1080 при кодировании высоты 1088.

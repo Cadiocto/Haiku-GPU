@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris №11 разделил Core и ES, повтор без поверхности
+
+CPU PASS для обеих API, Iris metadata-only. В Core с буфером pbuffer 16 ненулевых байт AUX и сдвиг SURFACE0 на 64. Нулевую AUX в проверке владельца оставляем обязательной. Хеш 65536 байт кода совпал между API, запуск программы этим не разрешается.
+
+[№11](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52527424549) attempt 1, fb7788deff866cec7fdf7043b4b6b32685803876. [Архив 18147567075](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52527424549/artifacts/18147567075) SHA-256 a9e9e0c172449e625677d8dc778d3b7cdba03965770b63701629835019628635. [Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) независимо продолжает 09d01f80. База [fdb56d63](https://github.com/Cadiocto/Haiku-GPU/commit/fdb56d635a23773675676b1f75f2a980292e697b).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Оконный клиент Direct и сборка с закрытым комплектом FFmpeg
 
 NativeDirectWorker.cpp получает кадр через VA transfer и выводит его через GL и два BBitmap. Окно 960×600 сохраняет системный поворот. build-media, build-direct и verify-direct проверяют совместимость заголовков и отдельного процесса. Выбор рабочего MediaPlayer по умолчанию не менялся.

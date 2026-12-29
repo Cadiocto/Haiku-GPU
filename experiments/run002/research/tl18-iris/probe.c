@@ -17,6 +17,9 @@ int main(void)
 {
     int sw=getenv("VERIFY_SW")!=NULL;
     int desktop=getenv("N150_CORE")!=NULL;
+    int pbuffer=desktop && !getenv("N150_COMPUTE_ONLY");
+    unsigned seed=getenv("N150_SECOND_CONTEXT")?0x10000u:0;
+    assert((desktop && !pbuffer) || !seed);
     EGLDisplay d = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,NULL,NULL);
     EGLint major,minor,n;
     assert(d && eglInitialize(d,&major,&minor) && eglBindAPI(desktop?EGL_OPENGL_API:EGL_OPENGL_ES_API));
@@ -31,8 +34,9 @@ int main(void)
     const EGLint size[] = {EGL_WIDTH,32,EGL_HEIGHT,32,EGL_NONE};
     EGLConfig cfg;
     assert(eglChooseConfig(d,desktop?request_gl:request,&cfg,1,&n) && n==1);
-    EGLSurface surface=desktop?eglCreatePbufferSurface(d,cfg,size):EGL_NO_SURFACE;
-    assert(!desktop || surface);
+    EGLSurface surface=pbuffer?eglCreatePbufferSurface(d,cfg,size):EGL_NO_SURFACE;
+    assert(!pbuffer || surface);
+    fprintf(stderr,"XCASE desktop=%d pbuffer=%d seed=%u\n",desktop,pbuffer,seed);
     EGLContext ctx = eglCreateContext(d,cfg,NULL,desktop?version_gl:version);
     assert(ctx && eglMakeCurrent(d,surface,surface,ctx));
     const char *renderer = (const char*)glGetString(GL_RENDERER);
@@ -45,7 +49,12 @@ int main(void)
         "layout(std430,binding=0) buffer Sample { uint data[1024]; };\n"
         "void main(){data[511] ^= 0x9e3779b9u;}\n"};
     GLuint shader=glCreateShader(GL_COMPUTE_SHADER), prog=glCreateProgram(), b;
-    glShaderSource(shader,2,src,NULL);
+    const char *core="#version 430 core\n"
+        "layout(local_size_x=1) in;"
+        "layout(std430,binding=0) buffer Sample { uint data[1024]; };"
+        "void main(){data[511] ^= 0x9e3779b9u;}";
+    if(desktop) glShaderSource(shader,1,&core,NULL);
+    else glShaderSource(shader,2,src,NULL);
     glCompileShader(shader);
     GLint ok=0;
     glGetShaderiv(shader,GL_COMPILE_STATUS,&ok);
@@ -55,7 +64,7 @@ int main(void)
     glGetProgramiv(prog,GL_LINK_STATUS,&ok);
     assert(ok);
     GLuint words[3072];
-    for(unsigned i=0;i<3072;i++) words[i]=i;
+    for(unsigned i=0;i<3072;i++) words[i]=i+seed;
     glGenBuffers(1,&b);
     glBindBuffer(GL_SHADER_STORAGE_BUFFER,b);
     glBufferData(GL_SHADER_STORAGE_BUFFER,sizeof words,words,GL_DYNAMIC_READ);
