@@ -2,6 +2,8 @@
 #ifndef RENKU_RUN002_NATIVE_PEER_SESSION_H
 #define RENKU_RUN002_NATIVE_PEER_SESSION_H
 #include "CandidateEngineOwner.h"
+#include "BcsDeviceState.h"
+#include "EngineTopology46d4.h"
 #include <boot_item.h>
 #ifdef N150_DESKTOP_RCS
 #include "NativeRcsPicture.h"

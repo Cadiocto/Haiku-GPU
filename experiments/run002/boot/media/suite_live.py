@@ -16,7 +16,7 @@ HELPER = 'n150_suite_report'
 COMMANDS = ('/bin/sh', '/bin/bash', '/bin/cp', '/bin/mkdir', '/bin/mv', '/bin/sleep',
             '/system/bin/finddir', '/system/bin/n150-report', '/system/bin/n150-candidate-report',
             '/boot/system/bin/n150_desktop_run', '/boot/system/Tracker',
-            '/boot/system/servers/syslog_daemon')
+            '/boot/system/servers/syslog_daemon', '/boot/system/preferences/Screen')
 SOURCES = ('N150SuiteReport.cpp', 'N150SuiteArchive.h', 'N150SuiteStats.h')
 
 

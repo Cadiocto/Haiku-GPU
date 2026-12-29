@@ -46,6 +46,21 @@ int get_next_image_info(int team,int* pos,image_info* image) {
     return B_OK;
 }
 const pthread_t mainThread=pthread_self();
+struct BRect {
+    int l,t,r,b;
+    BRect(int x,int y,int xx,int yy):l(x),t(y),r(xx),b(yy) {}
+    bool operator==(const BRect& other) const {
+        return l==other.l && t==other.t && r==other.r && b==other.b;
+    }
+};
+struct BScreen {
+    bool IsValid() const { return !getenv("NO_SCREEN"); }
+    BRect Frame() const {
+        if (getenv("PORTRAIT")) return {0,0,1199,1919};
+        if (getenv("OTHER_DISPLAY")) return {0,0,1023,767};
+        return {0,0,1919,1199};
+    }
+};
 struct BApplication {
     bool quit=false;
     BApplication(const char* signature,status_t* init) {
@@ -82,6 +97,7 @@ struct BAlert {
     }
     void SetShortcut(int button,int key) { assert(button==0 && key==B_ESCAPE); }
     int Go() {
+        if (prompt && getenv("TURN")) setenv("PORTRAIT","1",1);
         if (prompt && getenv("RACE")) assert(!mkdir("./Desktop/N150-Results",0700));
         const int reply=prompt && !getenv("CANCEL") ? 1:0;
         delete this;
@@ -149,6 +165,16 @@ with tempfile.TemporaryDirectory() as work:
     assert not check(process(path, [], NO_APP='1'), 1)
     assert 'CONFIRM' in check(process(path, [], CANCEL='1'), 130)
     assert not (path/'calls').exists()
+    # Do not consume this boot's single attempt. Retry on the same desktop.
+    for kind in ('NO_SCREEN', 'PORTRAIT', 'OTHER_DISPLAY', 'TURN'):
+        out = check(process(path, [], **{kind: '1'}), 75)
+        assert ('CONFIRM' in out) == (kind == 'TURN')
+        if kind in ('PORTRAIT', 'TURN'):
+            assert 'Preferences' in out and '1920×1200' in out
+        assert not (path/'Desktop/N150-Results').exists()
+        assert not (path/'Desktop/N150-Results.zip').exists()
+        assert not (path/'settings/.N150-GPU-Test.lock').exists()
+        assert not (path/'calls').exists()
     pending = process(path, [], HOLD='1')
     for i in range(500):
         if (path/'calls').exists():
@@ -161,7 +187,7 @@ with tempfile.TemporaryDirectory() as work:
     out = check(pending, 0)
     assert out.count('CONFIRM') == 1 and sample in out and 'N150-Results.zip' in out
     assert int(out.split('pulses=')[-1]) >= 2
-    out = check(process(path, []), 73)
+    out = check(process(path, [], PORTRAIT='1'), 73)
     assert 'CONFIRM' not in out and sample in out
     assert (path/'calls').read_text() == 'started\n'
     assert not (path/'settings/.N150-GPU-Test.lock').exists()

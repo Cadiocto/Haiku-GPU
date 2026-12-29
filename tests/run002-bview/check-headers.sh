@@ -34,6 +34,7 @@ for unit in N150DesktopRun drawing/{N150FrameClient,N150TiledRenderer,N150Screen
 done
 tool="$tmp/N150DesktopRun.imports"
 for symbol in 'BApplication::BApplication(char const*, int*)' 'BScreen::ReadBitmap(BBitmap*, bool, BRect*)' \
+        'BAlert::Go()' posix_spawn waitpid pthread_create pthread_join \
         'BScreen::Frame()' 'BScreen::IsValid()' 'BScreen::BScreen(BWindow*)' 'BView::Sync() const' \
         'BView::CopyBits(BRect, BRect)' 'BView::FillRegion(BRegion*, pattern)' '_get_next_team_info'; do
     grep -Fq " U $symbol" "$tool" || { echo "missing BView import $symbol" >&2; exit 1; }

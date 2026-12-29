@@ -182,32 +182,51 @@ struct Gen12TileResources {
 		auto* mem=reinterpret_cast<uint64_t*>(pt.cpu+(root-pt.iova));
 		const auto link=[&](unsigned n) { return (root+n*page)|3; };
 		const auto scratch=leafEntry(root+6*page,pool.pat,false);
+		// Traverse each upper level once. Keeping the page kind out of
+		// the inner loop avoids a compiler-generated PIC jump table with
+		// a loop-carried index (native build 139). Each write and each
+		// independent volatile check still visits exactly tables * 512 slots.
+		const auto entry=[&](unsigned i,unsigned k,uint64_t value) {
+			const auto index=i*512+k;
+			if (verify) return static_cast<const volatile uint64_t*>(mem)[index]==value;
+			mem[index]=value;
+			return true;
+		};
+		for (unsigned k=0;k<512;++k)
+			if (!entry(0,k,link(k ? 3:1))) return false;
+		for (unsigned k=0;k<512;++k)
+			if (!entry(1,k,link(k ? 4:2))) return false;
+		const unsigned first=batchOffset ? 1:2;
+		for (unsigned k=0;k<512;++k)
+			if (!entry(2,k,link(k>=first && k+6<tables ? k+6:5))) return false;
+		for (unsigned i=3;i<=4;++i)
+			for (unsigned k=0;k<512;++k)
+				if (!entry(i,k,link(i+1))) return false;
+		for (unsigned k=0;k<512;++k)
+			if (!entry(5,k,scratch)) return false;
+		for (unsigned k=0;k<512;++k)
+			if (!entry(6,k,0)) return false;
+		for (unsigned k=0;k<512;++k) {
+			uint64_t v=scratch;
+			if (batchOffset) {
+				const auto va=0x200000+k*page;
+				if (va>=batchVa && va<batchVa+batchBytes)
+					v=leafEntry(pool.object[L::DummyMv].iova+batchOffset+va-batchVa,pool.pat,false);
+				if (va==stampVa) v=leafEntry(pool.object[L::Stamp].iova,pool.pat,true);
+			}
+			if (!entry(7,k,v)) return false;
+		}
 		unsigned at=0;
-		for (unsigned i=0;i<tables;++i) {
+		for (unsigned i=8;i<tables;++i) {
 			for (unsigned k=0;k<512;++k) {
 				uint64_t v=scratch;
-				if (!i) v=link(k ? 3:1);
-				else if (i==1) v=link(k ? 4:2);
-				else if (i==2) v=link(k>=(batchOffset ? 1u:2u) && k+6<tables ? k+6:5);
-				else if (i==3 || i==4) v=link(i+1);
-				else if (i==6) v=0;
-				else if (i==7 && batchOffset) {
-					const auto va=0x200000+k*page;
-					if (va>=batchVa && va<batchVa+batchBytes)
-						v=leafEntry(pool.object[L::DummyMv].iova+batchOffset+va-batchVa,pool.pat,false);
-					if (va==stampVa) v=leafEntry(pool.object[L::Stamp].iova,pool.pat,true);
-				} else if (i>=8) {
-					const auto va=((i-6)<<21)+k*page;
-					while (at<count && va>=spans[at].va+spans[at].bytes) ++at;
-					if (at<count && va>=spans[at].va) {
-						const auto& m=spans[at];
-						v=leafEntry(pool.object[m.id].iova+m.offset+va-m.va,pool.pat,m.write);
-					}
+				const auto va=((i-6)<<21)+k*page;
+				while (at<count && va>=spans[at].va+spans[at].bytes) ++at;
+				if (at<count && va>=spans[at].va) {
+					const auto& m=spans[at];
+					v=leafEntry(pool.object[m.id].iova+m.offset+va-m.va,pool.pat,m.write);
 				}
-				const auto index=i*512+k;
-				if (verify) {
-					if (static_cast<const volatile uint64_t*>(mem)[index]!=v) return false;
-				} else mem[index]=v;
+				if (!entry(i,k,v)) return false;
 			}
 		}
 		return true;

@@ -36,7 +36,8 @@ with tempfile.TemporaryDirectory() as work:
         tree.images[path] = SimpleNamespace()
         tree.files[path] = 0o755
     s.verify(staged, sha, tree, v)
-    for missing in ('/bin/bash', '/bin/cp', '/bin/mkdir', '/boot/system/servers/syslog_daemon'):
+    for missing in ('/bin/bash', '/bin/cp', '/bin/mkdir', '/boot/system/servers/syslog_daemon',
+                    '/boot/system/preferences/Screen'):
         tree.files[missing] = 0o644
         try:
             s.verify(staged, sha, tree, v)

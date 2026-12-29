@@ -101,6 +101,27 @@ def verify(d, sha, number, run, iso):
         kernel = (d/'native/n150_offscreen_review').read_bytes()
         for token in (b'N150_BCS_WORK ', b'N150_PEER ', b'N150_RCS_CLOCK ', b'N150_MEDIA_RETURN '):
             require(token in kernel, 'missing hardware measurement')
+    # Require instrumentation only once its source has landed. Keep replay
+    # of older evidence strict to its own profile.
+    def contains(path):
+        return bool(subprocess.check_output(['git', 'ls-tree', '--name-only', sha, '--',
+                                             'experiments/run002/'+path]))
+    if contains('kernel/NativeBoardAuthorities.h'):
+        subprocess.run(['python3', '-B', str(Path(__file__).resolve().parents[2]/'boot/check-desktop-ledger.py'),
+                        native/'n150_offscreen_review', native/'n150_platform_46d4_contract'], check=True)
+    if contains('media/ffmpeg-native/build-dav1d.sh'):
+        for name in ('dav1d-COPYING', 'dav1d.tar.gz'):
+            require(paths.count('data/n150-va/'+name) == 1, 'missing private AV1 source or license')
+        for component, tokens in {
+            'n150_display_owner': ('N150_BCS_PCI',),
+            'n150_platform_46d4_contract': ('N150_RCS_ENTRY', 'N150_RCS_RATE', 'N150_BCS_VD0_RING'),
+            'n150_offscreen_review': ('N150_BCS_VD0_CACHE', 'N150_BCS_VD0_BACK', 'N150_PEER_SKIP',
+                                      'N150_RCS_COLD_RATE', 'N150_RCS_COLD_TOPO',
+                                      'N150_RCS_COLD_CLOCK', 'N150_RCS_COLD_NO_CLOCK')
+        }.items():
+            data = (native/component).read_bytes()
+            for token in tokens:
+                require((token+' ').encode() in data, 'missing '+token+' in '+component)
     for row in (f'DIRECT_LIVE_INPUT=PASS SOURCE={sha} PRIVATE_ELF=4 AUTOSTART=0',
                 'DIRECT_LIVE_ROUTES=PASS STOCK_MEDIAKIT=UNCHANGED DIRECT_ELF=4 AUTOSTART=0 GPU=NOT_RUN',
                 f'PRIVATE_VA_ISO=PASS ISO_SHA256={declared[0]} AUTOSTART=0 TARGET_EXECUTION=0 VCS=UNTESTED'):

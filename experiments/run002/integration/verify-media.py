@@ -95,8 +95,9 @@ def verify_cpu(folder, required):
             and not re.search(r"\bdav1d_", listing("nm", "-D", binary)), "non-private dav1d dependency")
     for api in ("version", "open", "send_data", "get_picture", "close"):
         require((f"dav1d_{api}" in definitions) == present, ("incomplete static dav1d", api))
-    print("PRIVATE_CPU_DECODERS=h264,hevc,vp9" + (",libdav1d" if present else "")
-          + " AV1_VA=av1 TARGET_EXECUTION=0")
+    # review-components.py replays historical verify.txt byte for byte.
+    if present:
+        print("PRIVATE_CPU_DECODERS=h264,hevc,vp9,libdav1d AV1_VA=av1 TARGET_EXECUTION=0")
 
 
 def verify(folder, player=False, vld=False):

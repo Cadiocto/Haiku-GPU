@@ -29,7 +29,7 @@ public:
 		busy=true;
 		return regs;
 	}
-	bool resumePeer(uint64_t e,unsigned i,const n150_media::VcsParkReturn* proof)
+	bool resumePeer(uint64_t e,unsigned i,const n150_media::VcsParkReturn* proof=nullptr)
 	{
 		assert(peerHeld(e,i) && proof && proof->valid(e));
 		assert(!turns || proof->newer(previous));
@@ -54,23 +54,24 @@ static void runVcsPeer(bool fail)
 	n150_copy::CandidateEngineOwner owner{};
 	n150_copy::NativePeerSession peer;
 	const auto id=picture::serial;
-	assert(peer.video(owner,epoch,id,0,true)==B_OK);
-	assert(!owner.paused() && owner.turns==1 && references==1);
-	assert(peer.video(owner,epoch,id,0,true)==B_NOT_ALLOWED);
-	assert(peer.video(owner,epoch,id+1,1,true)==B_NOT_ALLOWED);
-	assert(peer.video(owner,epoch+1,id,1,true)==B_NOT_ALLOWED);
-	assert(peer.video(owner,epoch,id,1,false)==B_NOT_ALLOWED);
-	assert(!owner.paused() && owner.turns==1 && sequence::submitted==3);
+	bool skipped=false;
+	assert(peer.video(owner,epoch,id,0,true,skipped)==B_OK);
+	assert(!skipped && !owner.paused() && owner.turns==1 && references==1);
+	assert(peer.video(owner,epoch,id,0,true,skipped)==B_NOT_ALLOWED);
+	assert(peer.video(owner,epoch,id+1,1,true,skipped)==B_NOT_ALLOWED);
+	assert(peer.video(owner,epoch+1,id,1,true,skipped)==B_NOT_ALLOWED);
+	assert(peer.video(owner,epoch,id,1,false,skipped)==B_NOT_ALLOWED);
+	assert(!skipped && !owner.paused() && owner.turns==1 && sequence::submitted==3);
 	owner.fail=fail;
-	assert(peer.video(owner,epoch,id,1,true)==(fail ? B_BUSY:B_OK));
-	assert(sequence::submitted==6 && !gN150VideoEngine.generation(&gN150RenderService));
+	assert(peer.video(owner,epoch,id,1,true,skipped)==(fail ? B_BUSY:B_OK));
+	assert(!skipped && sequence::submitted==6 && !gN150VideoEngine.generation(&gN150RenderService));
 	if (fail) {
 		assert(owner.paused() && owner.turns==1 && peer.closeVideo(owner)==B_BUSY);
-		assert(peer.video(owner,epoch,id,2,true)==B_NOT_ALLOWED && references==1);
+		assert(peer.video(owner,epoch,id,2,true,skipped)==B_NOT_ALLOWED && references==1);
 		puts("PASS failed BCS handoff retains suspended provider, no third issue");
 		return;
 	}
 	assert(!owner.paused() && owner.turns==2 && peer.closeVideo(owner)==B_OK);
-	assert(!references && peer.video(owner,epoch,id,2,true)==B_NOT_ALLOWED);
+	assert(!references && peer.video(owner,epoch,id,2,true,skipped)==B_NOT_ALLOWED);
 	puts("PASS NativePeerSession two IP turns, one intervening BCS completion, no stale caller");
 }

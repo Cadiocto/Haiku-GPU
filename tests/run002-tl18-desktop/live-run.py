@@ -73,7 +73,8 @@ with tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(io.String
         compile_elf(root/('lib'+name+'.so'), 'extern "C" int lib_'+name+'() { return 0; }')
     fixture = r'''
 extern "C" int _get_next_image_info(), fs_stat_dev(), read_port_etc(), write_port_etc();
-extern "C" int _get_next_team_info();
+extern "C" int posix_spawn(), waitpid(), pthread_create(), pthread_join(), _get_next_team_info();
+struct BAlert { int Go(); };
 struct BApplication { BApplication(const char*, int*); };
 struct BRect {}; struct pattern {}; struct BWindow; struct BBitmap; struct BRegion;
 struct BScreen {
@@ -83,10 +84,13 @@ struct BScreen {
 struct BView { static void CopyBits(BRect, BRect); static void FillRegion(BRegion*, pattern); void Sync() const; };
 const char* names[] = {"/boot/system/bin/n150_desktop_run","n150.tl18.vcs","n150.tl18.rcs","n150.tl18.ip",
     "/boot/system/servers/app_server", "--qualify-vcs", "--qualify-rcs", "--qualify-vcs-ip", "TL18_QUAL op=",
+    "/boot/home/Desktop/N150 GPU Test", "/boot/home/config/settings/N150-Run.sh",
+    "/boot/home/Desktop/N150-Results.zip", "application/x-vnd.RenkuOS-N150GPUTest",
     "--check-view", "TL18_VIEW_CHECK w=", "TL18_VIEW_TIMES screen=", "TL18_RUN route=", "TL18_DONE app_cpu_us="};
 void client() {
     _get_next_image_info(); fs_stat_dev(); read_port_etc(); write_port_etc();
     int init; BApplication app("view", &init); _get_next_team_info();
+    BAlert().Go(); posix_spawn(); waitpid(); pthread_create(); pthread_join();
     BScreen window(nullptr);
     BScreen::ReadBitmap(nullptr, false, nullptr); BView::CopyBits({}, {}); BView::FillRegion(nullptr, {});
     BScreen::Frame(); BScreen::IsValid(); BView().Sync();
@@ -104,6 +108,11 @@ void client() {
     build(fixture.replace('n150.tl18.vcs', 'old'))
     reject(inspect, 'missing n150.tl18.vcs')
     for call, reason in [('BView().Sync();', 'BView::Sync'), ('BScreen::Frame();', 'BScreen::Frame'),
+                         ('BAlert().Go();', 'BAlert::Go'), ('posix_spawn();', 'posix_spawn'),
+                         ('waitpid();', 'waitpid'), ('pthread_create();', 'pthread_create'),
+                         ('pthread_join();', 'pthread_join'), ('N150 GPU Test', 'N150 GPU Test'),
+                         ('N150-Run.sh', 'N150-Run.sh'), ('N150-Results.zip', 'N150-Results.zip'),
+                         ('RenkuOS-N150GPUTest', 'RenkuOS-N150GPUTest'),
                          ('BScreen window(nullptr);', 'BScreen::BScreen'),
                          ('BScreen::ReadBitmap(nullptr, false, nullptr);', 'BScreen::ReadBitmap'),
                          ('BScreen::IsValid();', 'BScreen::IsValid'), ('TL18_VIEW_TIMES', 'TL18_VIEW_TIMES')]:
@@ -149,4 +158,4 @@ void client() {
             broken = {**members, member: members[member].split(peer)[0]
                       + b''.join(peer+v for v in versions)}
             reject(lambda: verify_service(broken), 'missing or mixed peer v3')
-print('PASS synthetic ELF and HPKG reader fixtures, 17 client/package, 15 service and 12 peer rejections, no target execution')
+print('PASS synthetic ELF and HPKG reader fixtures, 26 client/package, 15 service and 12 peer rejections, no target execution')

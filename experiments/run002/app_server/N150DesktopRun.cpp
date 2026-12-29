@@ -306,6 +306,26 @@ int notice(const char* body,bool confirm=false,bool error=false)
 	return alert->Go();
 }
 
+// Do not consume the one-shot results directory in portrait mode.
+// Only this GUI entry point requires the logical panel orientation.
+// Keep --check-view usable on std VGA and never change RC2 settings.
+bool readyScreen()
+{
+	BScreen screen;
+	if (!screen.IsValid()) {
+		notice("Экран пока недоступен. Дождитесь загрузки рабочего стола и снова откройте N150 GPU Test.",false,true);
+		return false;
+	}
+	const BRect frame=screen.Frame();
+	if (frame==BRect(0,0,1919,1199)) return true;
+	notice(frame==BRect(0,0,1199,1919)
+		? "Откройте настройки экрана (Preferences → Screen) и примените поворот на 90° в нужную сторону. "
+			"Когда рабочий стол станет 1920×1200, снова откройте N150 GPU Test."
+		: "Для испытаний нужен рабочий стол 1920×1200. Проверьте настройки экрана и снова откройте N150 GPU Test.",
+		false,true);
+	return false;
+}
+
 bool occupied()
 {
 	struct stat info{};
@@ -367,11 +387,13 @@ int launch()
 		notice("Не найден Bash или недоступен файл N150-Run.sh в config/settings.",false,true);
 		return 127;
 	}
+	if (!readyScreen()) return 75;
 	const int start=notice("Запустить испытания графики Intel N150?\n\n"
 		"Во время проверки не перемещайте окна и не пользуйтесь мышью и клавиатурой. "
 		"Когда проверка закончится, откроется сводка. Архив появится на рабочем столе.",true);
 	if (start!=1) return start==0 ? 130:1;
 	if (occupied()) return report(0,true);
+	if (!readyScreen()) return 75;
 	char* args[]={const_cast<char*>(shell),const_cast<char*>(script),nullptr};
 	pid_t child;
 	if (posix_spawn(&child,shell,nullptr,nullptr,args,environ)!=0) {

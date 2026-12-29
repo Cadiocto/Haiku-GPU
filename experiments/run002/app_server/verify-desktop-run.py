@@ -47,9 +47,12 @@ def verify_elf(path, member):
         for symbol in ('BView::CopyBits(BRect, BRect)', 'BView::FillRegion(BRegion*, pattern)',
                        'BView::Sync() const', 'BScreen::BScreen(BWindow*)',
                        'BScreen::ReadBitmap(BBitmap*, bool, BRect*)', 'BScreen::Frame()', 'BScreen::IsValid()',
-                       'BApplication::BApplication(char const*, int*)', '_get_next_team_info'):
+                       'BApplication::BApplication(char const*, int*)', '_get_next_team_info',
+                       'BAlert::Go()', 'posix_spawn', 'waitpid', 'pthread_create', 'pthread_join'):
             require(symbol in imports, 'missing ' + symbol)
         for marker in (b'/boot/system/servers/app_server', b'--qualify-vcs', b'--qualify-rcs', b'--qualify-vcs-ip',
+                       b'/boot/home/Desktop/N150 GPU Test', b'/boot/home/config/settings/N150-Run.sh',
+                       b'/boot/home/Desktop/N150-Results.zip', b'application/x-vnd.RenkuOS-N150GPUTest',
                        b'--check-view', b'TL18_VIEW_CHECK w=', b'TL18_VIEW_TIMES screen=',
                        b'TL18_QUAL op=', b'TL18_RUN route=', b'TL18_DONE app_cpu_us='):
             require(marker in data, 'missing desktop command ' + marker.decode())

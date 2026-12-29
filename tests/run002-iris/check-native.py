@@ -24,6 +24,8 @@ def client(path, tmp):
                 'glBindBufferRange', 'glDispatchCompute', 'glMemoryBarrier',
                 *('/boot/system/'+va.BASE+lib for lib in mesa.LIBS)):
         va.require(arg.encode()+b'\0' in data, 'missing private client entry '+arg)
+    va.require(b'texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=%u nv12=2 p010=2 '
+               in data, 'missing full-panel NV12/P010 texture workload')
     print('IRIS_CLIENT_ELF=PASS TARGET_EXECUTION=0')
 
 
