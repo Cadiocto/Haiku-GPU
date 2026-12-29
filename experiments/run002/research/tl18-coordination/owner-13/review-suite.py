@@ -605,6 +605,9 @@ def review(path, expected=None):
                 require(all(data['delta'][k] > 0 for k in need), 'insufficient verified BCS deltas')
             elif key in ('RCS0', 'VCS0 IP'):
                 require('after' in logs, 'missing peer snapshot')
+                engine = 1 if key == 'RCS0' else 2
+                require(not any(s.startswith(f'N150_PEER_SKIP engine={engine} ') for s in log),
+                        'preflight refusal conflicts with completion')
                 if key == 'VCS0 IP':
                     require(service['media'] == 'absent', 'VD0 already reserved')
                 data = peer(files, codes, logs, owner, key == 'RCS0', report['rcs_clock'])

@@ -34,7 +34,8 @@ public:
 			[](void*,unsigned us){ snooze(us); }};
 	}
 	bool renderTried() const { return fRenderTried; }
-	status_t draw(CandidateEngineOwner& owner,uint64_t epoch,uint32_t serial,uint64_t completed) {
+	status_t draw(CandidateEngineOwner& owner,uint64_t epoch,uint32_t serial,uint64_t completed,
+		bool& notStarted) {
 		if (!epoch || !serial || fRenderTried || owner.paused()) return B_NOT_ALLOWED;
 		size_t bytes=0;
 		const auto* item=get_boot_item(RENKU_RCS_GRANT_ITEM,&bytes);
@@ -49,6 +50,8 @@ public:
 		fRenderTried=true;
 		auto* page=owner.pausePeer(epoch,1);
 		if (!page) return B_NOT_ALLOWED;
+		const auto ready=coldMode(owner,page,epoch,1,serial,completed,notStarted);
+		if (ready!=B_OK) return ready;
 		const auto lease=retainedRender(owner,page);
 		unsigned pat=4;
 		GgttSpan screen{},denied[4]{};
@@ -97,7 +100,7 @@ public:
 #ifdef N150_DESKTOP_VCS
 	bool videoTried() const { return fVideoTried; }
 	status_t video(CandidateEngineOwner& owner,uint64_t epoch,uint32_t serial,uint64_t completed,
-		bool prediction=false) {
+		bool prediction,bool& notStarted) {
 		// Only the same publisher of the fixed IP test may continue.
 		// It must have completed another verified BCS frame since return.
 		const bool repeat=fVideoTried;
@@ -117,6 +120,10 @@ public:
 		fVideoTried=true;
 		auto* page=owner.pausePeer(epoch,2);
 		if (!page) return B_NOT_ALLOWED;
+		if (!repeat) {
+			const auto ready=coldMode(owner,page,epoch,2,serial,completed,notStarted);
+			if (ready!=B_OK) return ready;
+		}
 		fReturned=false;
 		auto* backing=owner.video(epoch);
 		const n150_media::VcsParkLease lease{&owner,owner.peerDomain(),epoch,page,
@@ -175,6 +182,38 @@ public:
 	}
 #endif
 private:
+#if defined(N150_DESKTOP_RCS) || defined(N150_DESKTOP_VCS)
+	// A cold peer can be parked in Legacy even when BCS is in Execlists.
+	// This is checked before any job, backing grant, HWSP or control write.
+	// Only an exact, stopped, stable cold state is eligible for a clean
+	// return. A stale completion, mode drift or uncertain STOP stays fatal.
+	static status_t coldMode(CandidateEngineOwner& owner,volatile uint32_t* page,
+		uint64_t epoch,unsigned engine,uint32_t serial,uint64_t completed,bool& notStarted)
+	{
+		notStarted=false;
+		if (!owner.peerHeld(epoch,engine)) return B_BUSY;
+		const auto sample=[page] {
+			return BcsDeviceState{page[0x234/4],page[0x29c/4],page[0x9c/4],
+				page[0x3c/4],page[0xb0/4],page[0xb8/4]};
+		};
+		const auto state=sample();
+		if (!state.inactive(false) || (state.miMode&0x300u)!=0x300u || !state.same(sample())
+			|| !owner.peerHeld(epoch,engine)) return B_BUSY;
+		if ((state.graphicsMode&8) && (engine!=1 || state.elsq==1)) return B_OK;
+		if (state.ringCtl || state.elsq>1 || !owner.resumePeer(epoch,engine)
+			|| owner.paused()) return B_BUSY;
+#ifdef __HAIKU__
+		dprintf("N150_PEER_SKIP engine=%u reason=%s loaded=0 returned=1 gen=%llu client=%llu completed_before=%llu\n",
+			engine,(state.graphicsMode&8) ? "cold_el":"legacy",(unsigned long long)epoch,
+			(unsigned long long)serial,(unsigned long long)completed);
+#else
+		(void)serial;
+		(void)completed;
+#endif
+		notStarted=true;
+		return B_NOT_SUPPORTED;
+	}
+#endif
 #ifdef N150_DESKTOP_RCS
 	bool fRenderTried=false;
 	NativeRcsPicture fRender;

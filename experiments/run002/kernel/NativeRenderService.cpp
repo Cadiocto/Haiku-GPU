@@ -505,8 +505,8 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 #ifdef N150_DESKTOP_MEDIA_FILE
 			if (sMedia.module) return B_NOT_ALLOWED;
 #endif
-			rc=sPeerSession.video(*sOwner,sEpoch,serial,c->completed,q.operation==N150_FRAME_VCS_IP);
-			untouched=!sPeerSession.videoTried();
+			rc=sPeerSession.video(*sOwner,sEpoch,serial,c->completed,q.operation==N150_FRAME_VCS_IP,untouched);
+			untouched=untouched || !sPeerSession.videoTried();
 		}
 #endif
 #ifdef N150_DESKTOP_RCS
@@ -516,8 +516,8 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 			// the qualified Iris peer must observe on its first turn.
 			if (sIris.policyHeld) return B_NOT_ALLOWED;
 #endif
-			rc=sPeerSession.draw(*sOwner,sEpoch,serial,c->completed);
-			untouched=!sPeerSession.renderTried();
+			rc=sPeerSession.draw(*sOwner,sEpoch,serial,c->completed,untouched);
+			untouched=untouched || !sPeerSession.renderTried();
 		}
 #endif
 #ifdef __HAIKU__
@@ -533,7 +533,7 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 			return B_BUSY;
 		}
 		// This response is not a GPU success. Keep the existing BCS file
-		// only when the peer never entered the pause and the owner is live.
+		// only before any LOAD, with no outstanding pause and a live owner.
 		if (untouched && rc==B_NOT_SUPPORTED && online()) {
 			q.operation=N150_FRAME_NOT_STARTED;
 			return B_OK;

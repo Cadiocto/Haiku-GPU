@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Фиксированные пробы · возврат при холодном Legacy
+
+Linux x86_64 на 53e50220 с текущим diff. N150_TEST_ENGINES=1 N150_TEST_LIVE_PORTS=1 bash tests/run002-tl18/check.sh --desktop rc 0. Обе комбинации Legacy и RCS EL_STATUS=0, два отказа на одном файле, ноль выдач GGTT, последующий BCS, точное восстановление VT-d. Повторная модель реального staging с проверкой обоих ELF и жёстким контролем стека rc 0. suite-system.py и test-review-suite.py rc 0, 56 системных сценариев и 68 отрицательных архивных проверок. В модельных сценариях после двух отказов выполняются все семь программных видеопроб.
+
+[База 53e50220](https://github.com/Cadiocto/Haiku-GPU/commit/53e5022009b98716f4ef71776acf4fa9c7bf45b9)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Одна загрузка · измерения RCS и VD0
 
 Linux x86_64 с 5e467818 и локальным diff. Полный bash experiments/run002/run-host-tests.sh на предыдущей итерации rc 0. Повторные целевые tests/run002-rcs-owner/check.sh, tests/run002-iris/check-measurements.sh с PCI.h 1bc93cc8 и ASan+UBSan (detect_leaks=0), tests/run002-tl18/check-vd0.sh, tests/run002-tl18/check.sh --desktop с ENGINES/LIVE_PORTS, в том числе с моделью MEDIA, tests/run002-tl17/live-inputs.py с TL18_PROFILE=1 и N150_PRIVATE_CHECK=1, boot/media/test_suite_live.py, suite-system.py и test-review-suite.py rc 0. Подтверждены 1024 пары полей и 16 кодировок, 54 сценария запуска, 6 архивов с 68 отказами, 12 границ частоты и 66 отказов наблюдателя VD0. Получен и проверен N150-native-components-139 SHA256 69a6038d1493cf43f86a237c367496fd075034a0479262cf9f10ecb1ea2c2d7c. Проверка стека только этого неполного комплекта rc 2 из-за расположения VtdPredecessor.cpp и отсутствия n150_run002. При предварительной подстановке отдельного n150_run002 из №136 и исходника 9672620c в отдельном каталоге rc 0. Такая сверка не подтверждает стек целого №139. Полный образ и файлы Actions не изменены.

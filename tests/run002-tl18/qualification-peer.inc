@@ -48,6 +48,30 @@ bool qualificationModule(const char* name,module_info** out)
 static void testQualification()
 {
 	extern status_t qualificationClient(unsigned);
+	extern void coldClients();
+	// Cold Legacy must not make a second independent qualification
+	// unreachable. EL_STATUS=0 in RCS Execlists is a separate refusal.
+	for (unsigned rcsMode:{0u,8u}) {
+		const auto pid=fork();
+		assert(pid>=0);
+		if (!pid) {
+			for (unsigned i:{1u,2u}) {
+				auto* page=sOwner->pausePeer(sEpoch,i);
+				assert(page);
+				page[0x29c/4]=i==1 ? rcsMode:0;
+				page[0x234/4]=i==1 ? 0:1;
+				assert(sOwner->resumePeer(sEpoch,i));
+			}
+			coldClients();
+			assert(!renderCalls && !videoCalls && !privateRefs && !sOwner->paused() && !sQuarantined);
+			extern void desktopClient();
+			desktopClient();
+			_exit(0);
+		}
+		int status=0;
+		assert(waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status));
+	}
+	puts("PASS two cold peer refusals on one desktop file, no grant, BCS restored, GPU=NOT_RUN");
 	for (auto video:{N150_FRAME_VCS_IDR,N150_FRAME_VCS_IP}) {
 		const auto pid=fork();
 		assert(pid>=0);

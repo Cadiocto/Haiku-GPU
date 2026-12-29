@@ -156,7 +156,7 @@ snapshot() {
                         epoch=${BASH_REMATCH[2]}
                     else fatal=display_PCI_mismatch
                     fi ;;
-                N150_BCS_*|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
+                N150_BCS_*|N150_PEER_SKIP\ *|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
                 'app_server TL18 frame_'*|'app_server TL18 compose_'*) ;;
                 *) continue ;;
             esac
@@ -419,11 +419,20 @@ peer() {
     latest kernel
     local binding="gen=$g client=$c completed_before=$answer"
     local all=0 decisions=0 resumed=0 denied=0
+    local skipped=0 why= engine=1
+    if [[ $file == vcs ]]; then engine=2; fi
     while IFS= read -r line; do
         case $line in
             "${proof%% *} "*)
                 ((++all))
                 [[ $line == "$proof $binding" ]] && ((++observed)) ;;
+            "N150_PEER_SKIP engine=$engine "*)
+                ((++skipped))
+                if [[ $line == "N150_PEER_SKIP engine=$engine reason=legacy loaded=0 returned=1 $binding" ]]; then
+                    why=legacy
+                elif [[ $engine == 1 && $line == "N150_PEER_SKIP engine=1 reason=cold_el loaded=0 returned=1 $binding" ]]; then
+                    why=cold_el
+                fi ;;
             "N150_PEER op=$op "*)
                 ((++decisions))
                 [[ $line == "N150_PEER op=$op rc=0 paused=0 $binding" && $observed == 1 ]] && ((++returned))
@@ -435,6 +444,13 @@ peer() {
     if [[ -n $fatal ]] || ! stable || ((seq<=answer || decisions!=1 || resumed!=1)); then
         fatal=resume_unconfirmed
         summary "$label FAIL  $fatal"
+    elif ((skipped)); then
+        if ((!actual && status && all==0 && denied==1 && skipped==1)) && [[ -n $why ]]; then
+            summary "$label BLOCKED  $why before LOAD, BCS0 restored"
+        else
+            fatal=conflicting_preflight
+            summary "$label FAIL  $fatal"
+        fi
     elif ((actual && status==0 && all==1 && observed==1 && returned==1)); then
         if [[ $file == rcs ]] && ! clock_ok "$elapsed"; then
             summary "$label BLOCKED  RCS power, topology or clock inconclusive"

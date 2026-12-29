@@ -138,6 +138,25 @@ void alternateCapture(unsigned corrupt)
 #endif
 
 #ifdef N150_TEST_NO_POLICY
+void coldClients()
+{
+	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+	assert(fd>=0);
+	n150_frame_command q{};
+	q.version=N150_FRAME_VERSION;
+	q.operation=N150_FRAME_ACQUIRE;
+	assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))==0);
+	for (auto op:{N150_FRAME_RCS_DRAW,N150_FRAME_VCS_IP}) {
+		q.operation=op;
+		auto expected=q;
+		expected.operation=N150_FRAME_NOT_STARTED;
+		assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))==0);
+		assert(!q.verified && !memcmp(&q,&expected,sizeof(q)));
+	}
+	q.operation=N150_FRAME_VCS_IP;
+	assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))<0 && !q.verified);
+	assert(!close(fd));
+}
 status_t qualificationClient(unsigned op)
 {
 	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);

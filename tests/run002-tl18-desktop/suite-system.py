@@ -114,6 +114,17 @@ case "$*" in
         else cat "$LAB/view"; fi ;;
     --qualify-rcs|--qualify-vcs-ip)
         ret=1 paused=0
+        if [[ $MODE == cold || ( $MODE == cold_el && $1 == --qualify-rcs ) ]]; then
+            op=65538 seq=48 engine=1 why=legacy
+            if [[ $1 == --qualify-vcs-ip ]]; then op=65539 seq=49 engine=2; fi
+            if [[ $MODE == cold_el ]]; then why=cold_el; fi
+            binding="gen=73 client=4 completed_before=$seq"
+            kernel "N150_PEER_SKIP engine=$engine reason=$why loaded=0 returned=1 $binding"
+            kernel "N150_PEER op=$op rc=-7 paused=0 $binding"
+            printf '%d\n' "$((seq+1))" >"$LAB/next"
+            echo "TL18_QUAL op=$op ok=0 completed=$seq elapsed_us=700 $binding"
+            exit 1
+        fi
         if [[ $1 == --qualify-rcs ]]; then
             op=65538 seq=48
             if [[ $MODE == between_layers ]]; then
@@ -342,7 +353,7 @@ def verify(work):
              'future_layers', 'foreign_layers', 'rotate_lost', 'rotated', 'late_service',
              'double_service', 'bad_clock', 'wide_clock', 'missing_clock', 'bad_xor',
              'buffer_layers', 'failed_layers', 'bad_loader', 'missing_stats', 'wrong_stride',
-             'bad_topo', 'bad_pci', 'stale_vd0', 'missing_cache', 'legacy_vd0')
+             'bad_topo', 'bad_pci', 'stale_vd0', 'missing_cache', 'legacy_vd0', 'cold', 'cold_el')
     errors = []
 
     for mode in cases:
@@ -368,6 +379,10 @@ def verify(work):
                 require(f'N150_STATS route={route} count=480 ' in metrics, 'missing '+route)
             require(metrics.count(' moves=480 bad_rgb=0 ') == 2, 'missing real benchmark output')
             require(calls.count('--verify-stream ') == 7, 'missing video runs')
+        elif mode in ('cold', 'cold_el'):
+            require(has('RCS0 BLOCKED '+('legacy' if mode=='cold' else 'cold_el')), 'lost RCS skip')
+            require(has('VCS0 IP BLOCKED legacy' if mode=='cold' else 'VCS0 IP PASS'), 'lost VD0 result')
+            require(calls.count('--verify-stream ') == 7, 'cold peer prevented remaining clips')
         elif mode.endswith('_layers'):
             require(has('2D PASS'), 'lost valid 2D receipts')
             require(has('Layers PASS') == (mode == 'between_layers'), 'wrong layer attribution')
