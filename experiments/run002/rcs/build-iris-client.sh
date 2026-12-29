@@ -63,9 +63,9 @@ root="$1/release/system/libroot"
 cxx=/tools/cross-tools-x86_64/bin/x86_64-unknown-haiku-g++
 "$cxx" --version
 "$cxx" -std=c++17 -fno-exceptions -fno-rtti -O2 -Wall -Wextra -Werror \
-    -isystem /client/include -isystem "$dev/headers" -isystem "$dev/headers/glibc" \
-    -isystem "$dev/headers/posix" -isystem "$dev/headers/os" \
-    -isystem "$dev/headers/os/kernel" -isystem "$dev/headers/os/support" \
+    -isystem /client/include -idirafter "$dev/headers" -idirafter "$dev/headers/glibc" \
+    -idirafter "$dev/headers/posix" -idirafter "$dev/headers/os" \
+    -idirafter "$dev/headers/os/kernel" -idirafter "$dev/headers/os/support" \
     -B"$dev/lib/" -L"$root" -Wl,-rpath-link,"$root" -Wl,--no-undefined \
     /client/iris-client.cpp -o /result/iris-client
 cp -RP "$dev" /sdk-export/develop
@@ -78,11 +78,7 @@ printf 'IRIS_SDK_EXPORT=PASS\n'
 cd "$out"
 readelf -W -h -l -d --dyn-syms iris-client >elf.txt
 grep -q 'Advanced Micro Devices X86-64' elf.txt
-grep -q 'NEEDED.*\[libroot.so\]' elf.txt
-grep -q 'UND .*dlopen' elf.txt
-grep -q 'UND .*dlsym' elf.txt
-grep -aFq 'libEGL_n150.so.1' iris-client
-grep -aFq 'eglRenkuIrisCurrentDeviceV1' iris-client
 if grep -E 'NEEDED.*\[lib(EGL|GL|c\.so)|/ld-linux|GLIBC_' elf.txt; then exit 1; fi
+python3 -B "$tests/check-native.py" client iris-client
 printf 'NATIVE_IRIS_CLIENT=PASS\nNATIVE_MESA=NOT_RUN\nIRIS_HW=NOT_RUN\n' | tee result.txt
 sha256sum iris-client client-source.tar.gz inputs.txt host.log container.log elf.txt result.txt >IRIS.sha256

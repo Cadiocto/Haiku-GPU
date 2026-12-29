@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Проверка клиента и ELF на этапе сборки
+
+Для повторения запустить tests/run002-iris/check-native.py client с новым iris-client и libraries с каталогом lib. Сверить импорты с реальными результатами №128 и следующей сборки. Вне коммита ещё ведутся правки BView и медиа.
+
+[№128](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059404) — [a7f3996d](https://github.com/Cadiocto/Haiku-GPU/commit/a7f3996d77d0843cc0007513d3c98d1bec5aec28), дерево 4744de8ecc0b5b3a2570eec45e58d377f2779acc. Профиль desktop session, шаг 6 прошёл, нативная проверка ещё выполняется. [Программное окно №16](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059769) успешно. Установленная RC2 и физическая точка №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Завершение RCS и возврат данных
 
 Продолжить проверку №128 и интеграцию частного ELF. В работе отдельно остались файлы Mesa, app_server, гостевых проверок и видео. Воспроизведение через tests/run002-iris/check-file.sh с двумя путями к include/drm.

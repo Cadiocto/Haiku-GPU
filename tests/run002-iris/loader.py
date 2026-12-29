@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Run the real loader branch against host-only DSOs and an isolated stat root."""
+from contextlib import redirect_stdout
+import io
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess as sp
 import sys
@@ -32,15 +35,18 @@ body += '''
 #include <string.h>
 #include <stdlib.h>
 void *eglGetCurrentContext(void) { return NULL; }
-static uint32_t device(void) { return getenv("WRONG_DEVICE") != NULL; }
-static uint32_t receipt(void *p, uint32_t n) { return getenv("FAKE_RECEIPT") != NULL; }
-void *eglGetProcAddress(const char *name) {
-    if (!strcmp(name, "eglRenkuIrisCurrentDeviceV1")) return device;
-    if (!strcmp(name, "eglRenkuIrisRcsReceiptV1") && !getenv("NO_PROC")) return receipt;
+typedef void (*_EGLProc)(void);
+#define RETURN_EGL_SUCCESS(display, value) return (value)
+#define PRIVATE __attribute__((visibility("hidden")))
+PRIVATE uint32_t renku_iris_current_device_v1(void) { return getenv("WRONG_DEVICE") != NULL; }
+PRIVATE uint32_t renku_iris_rcs_receipt_v1(void *p, uint32_t n) { return getenv("FAKE_RECEIPT") != NULL; }
+_EGLProc eglGetProcAddress(const char *procname) {
+    if (getenv("NO_PROC") && !strcmp(procname, "eglRenkuIrisRcsReceiptV1")) return NULL;
+#include "entry.inc"
     return NULL;
 }
 '''
-shared(egl, body, '-L'+str(root), '-Wl,--no-as-needed', '-l:'+drm)
+shared(egl, body, '-I'+str(root.parent), '-L'+str(root), '-Wl,--no-as-needed', '-l:'+drm)
 (other/egl).write_bytes((root/egl).read_bytes())
 wrapper = root/'root.cpp'
 wrapper.write_text('''
@@ -79,6 +85,41 @@ print('PASS native loader control, 2 substituted DSOs, 3 private ABI refusals, H
 # of images. Keep the fixture drm out of the host software GL search path.
 sys.path.insert(0, str(src.parent/'boot/media'))
 import guest_probes as guest
+import test_private_mesa as fixture
+
+# Give the component checks real relocations and the same staged proc table.
+# These ELF files only model the Haiku dependencies and are never executed.
+native = runpy.run_path(str(Path(__file__).with_name('check-native.py')))
+abi = root/'abi'
+abi.mkdir()
+for name in ('libroot.so', 'libstdc++.so.6', 'libbe.so'):
+    fixture.compile_library(abi, name, 'int unused;')
+sample = abi/'iris-client'
+sp.run([*sys.argv[2:], '-fno-sanitize=all', '-fno-exceptions', '-fno-rtti',
+        '-fPIC', '-shared', '-nostdlib', src/'iris-client.cpp', '-L'+str(abi),
+        '-Wl,--no-as-needed', '-l:libroot.so', '-l:libstdc++.so.6', '-o', sample], check=True)
+tmp = abi/'readelf'
+with redirect_stdout(io.StringIO()):
+    native['client'](sample, tmp)
+    compiled = sample.read_bytes()
+    for token in (b'setenv', b'--compute-iris', b'glDispatchCompute', b'--verify-loader'):
+        sample.write_bytes(compiled.replace(token, b'X'+token[1:]))
+        fixture.reject(native['client'], sample, tmp)
+symbols = sorted(fixture.mesa.DRM_IMPORTS)
+fixture.compile_library(abi, drm, ''.join('void '+s+'(void) {}\n'
+                        for s in symbols+['drmIoctl']), ['libroot.so'])
+mock = body.replace('#include "entry.inc"', (root.parent/'entry.inc').read_text())
+mock += ''.join('extern void '+s+'(void);\n' for s in symbols)
+mock += 'void (*drm_uses[])(void) = {' + ','.join(symbols) + '};\n'
+deps = ['libroot.so', 'libbe.so', drm]
+fixture.compile_library(abi, egl, mock, deps)
+with redirect_stdout(io.StringIO()):
+    native['libraries'](abi, tmp)
+for broken in (mock.replace('visibility("hidden")', 'visibility("default")'),
+               mock + 'extern void drmUnknown(void); void call(void) { drmUnknown(); }'):
+    fixture.compile_library(abi, egl, broken, deps)
+    fixture.reject(native['libraries'], abi, tmp)
+print('PASS component ELF checks, 6 refusals, HOST_FIXTURE=1 TARGET_EXECUTION=0')
 
 cpu = root/'cpu'
 cpu.mkdir()

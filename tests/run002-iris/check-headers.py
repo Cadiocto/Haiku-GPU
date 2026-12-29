@@ -2,6 +2,7 @@
 """Exercise the real cross-file generator with an isolated GCC header search."""
 import ast
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,10 @@ with tempfile.TemporaryDirectory() as work:
         [sys.executable, '-', '/unused/', work, work, work], text=True, input=generator)
     cpp, = [ast.literal_eval(line.split('=', 1)[1]) for line in config.splitlines()
             if line.startswith('cpp =')]
+    client = script.with_name('build-iris-client.sh').read_text()
+    options = shlex.split(client.split('"$cxx" -std=c++17', 1)[1].split('-B"$dev/lib/"', 1)[0]
+                          .replace('\\\n', ' ').replace('$dev', work))
+    assert options[options.index('-isystem')+1] == '/client/include'
     # Model GCC's built-in C++ directory after user -isystem directories.
     # No host include directory is visible even if a fixture file disappears.
     def probe(options, valid):
@@ -32,6 +37,8 @@ with tempfile.TemporaryDirectory() as work:
             sys.exit('Unexpected header lookup result: ' + run.stderr)
     probe(['-isystem' if arg == '-idirafter' else arg for arg in cpp[1:]], False)
     probe(cpp[1:], True)
+    probe(options, True)
     libc.unlink()
     probe(cpp[1:], False)
-    print('PASS #126 old search fails, target found after C++ wrapper, absent libc refused')
+    probe(options, False)
+    print('PASS #126 old search fails, Mesa and client find the target after C++ wrappers, absent libc refused')

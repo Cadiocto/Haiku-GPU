@@ -275,10 +275,7 @@ for lib in lib/libEGL_n150.so.1 lib/libdrm.so.2; do
     if grep -E '\((RUNPATH|RPATH|TEXTREL)\)|NEEDED.*\[lib(c\.so|LLVM|pthread\.so|dl\.so|m\.so)|/ld-linux|GLIBC_' "$lib.abi"; then exit 1; fi
     mv "$lib.abi" .
 done
-grep -q 'NEEDED.*\[libdrm.so.2\]' elf.txt
-grep -q 'NEEDED.*\[libbe.so\]' elf.txt
-grep -q 'SONAME.*\[libEGL_n150.so.1\]' elf.txt
-grep -q 'SONAME.*\[libdrm.so.2\]' elf.txt
+python3 -B "$repo/tests/run002-iris/check-native.py" libraries lib
 printf 'NATIVE_MESA_BUILD=PASS\nTARGET=Haiku-x86_64\nIRIS_LOAD=NOT_RUN\nIRIS_HW=NOT_RUN\n' | tee result.txt
 sha256sum lib/* lib*.abi mesa-licenses.tar.gz libdrm-source.tar.gz elf.txt symbols.txt haiku.ini headers-cpp.log inputs.txt haiku-egl.patch IrisNode.h IrisReceipts.h result.txt >MESA.sha256
 sha256sum --quiet -c MESA.sha256

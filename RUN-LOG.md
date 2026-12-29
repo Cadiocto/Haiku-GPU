@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Проверка клиента и ELF на этапе сборки
+
+Родитель 2c8b3394e20f614ae314cc15d5eb0214a1c69617. Точный вход сборщика из 11 файлов Mesa повторил ошибку отсутствующего drm.h на дереве №128. Повтор на 16 проверенных файлах с check.sh прошёл. Прошли проверка SDK, C и C++ UAPI, test_private_mesa.py, test_guest_probes.py и загрузчик с eglGetProcAddress из Mesa 236dab66. Отклонены шесть дефектных ELF и старый клиент №127 без импорта setenv.
+
+[№128](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059404) — [a7f3996d](https://github.com/Cadiocto/Haiku-GPU/commit/a7f3996d77d0843cc0007513d3c98d1bec5aec28), дерево 4744de8ecc0b5b3a2570eec45e58d377f2779acc. Профиль desktop session, шаг 6 прошёл, нативная проверка ещё выполняется. [Программное окно №16](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059769) успешно. Установленная RC2 и физическая точка №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Завершение RCS и возврат данных
 
 База 41aac25aa68b017f3907b19692d2f3c7fd3e9e72. Linux, ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh с заголовками libdrm 2.4.134, повтор TL18-CROSS/trace/replay.py и check.sh, совместные модели M2/RCS/VCS и stage прошли, код 0. Два контекста в памяти, 18 наложений, 34 изменения образа, проверка финальной записи отдельно от освобождения задания. Ошибка после подтверждения остановки сохраняется и при поздней смене номера.
