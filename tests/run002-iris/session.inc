@@ -92,6 +92,7 @@ void openClient(uint32_t gen,RcsIrisProgram reference) {
 	for (auto& obj:objects) obj={};
 }
 void issue(const Job& j,unsigned tag) {
+	if (cpuResources.full) cpuResources.importJob(j);
 	Object bos[9]{};
 	for (unsigned i=0;i<j.count;++i) {
 		const auto& b=j.objects[i];
@@ -101,7 +102,21 @@ void issue(const Job& j,unsigned tag) {
 			assert(run(Create,obj)==B_OK && obj.handle);
 			Transfer tx{obj.handle,0,0,b.bytes,uintptr_t(b.storage)};
 			assert(run(Write,tx)==B_OK);
-		} else assert(obj.size==b.bytes && (b.handle==3 || b.handle==1));
+		} else {
+			assert(obj.size==b.bytes && (b.handle==3 || b.handle==1));
+			// A repeated BO must retain the exact previous bytes through
+			// the first eviction, including WA padding and AUX contents.
+			Transfer tx{obj.handle,0,0,b.bytes,uintptr_t(global)};
+			if (b.handle==3) {
+				alignas(8) static uint8_t wa[4096];
+				tx.data=uintptr_t(wa);
+				assert(run(Read,tx)==B_OK && !memcmp(wa,b.storage,b.bytes));
+			} else {
+				alignas(8) static uint8_t aux[2097152];
+				tx.data=uintptr_t(aux);
+				assert(run(Read,tx)==B_OK && !memcmp(aux,b.storage,b.bytes));
+			}
+		}
 		bos[i]={obj.handle,0,0,0,b.gpuVa,uint64_t(b.writable?0x5c:0xd8),{}};
 		if (b.handle==3) bos[i].flags=0xdc;
 	}
@@ -166,7 +181,7 @@ void issue(const Job& j,unsigned tag) {
 		assert(run(Read,read)==B_OK);
 		const auto* words=reinterpret_cast<const uint32_t*>(file[674]);
 		for (unsigned i=0;i<3072;++i)
-			assert(words[i]==((serial+i)^(i==1535 ? 0x9e3779b9u:0u)));
+			assert(words[i]==(((cpuResources.full ? (serial==20?0u:65536u):serial)+i)^(i==1535 ? 0x9e3779b9u:0u)));
 	}
 	assert(!api->releaseCompleted(api->cookie,wrong));
 }

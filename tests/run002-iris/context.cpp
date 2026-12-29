@@ -450,6 +450,7 @@ int main()
 	assert(waitpid(child,&code,0)==child && WIFEXITED(code) && !WEXITSTATUS(code));
 	puts("PASS Iris queue four RAM submissions, 55 retained faults, 12 refused, CSB STOP unbind, 6144 words, GPU=NOT_RUN");
 	checkBackingPair();
+	if (cpuResources.full) puts("PASS CPU Iris 26 full object inputs through file ioctls, seeds 0 and 65536, GPU=NOT_RUN");
 	if (cpuResources.dir) puts("PASS CPU Iris independent program, both batches, 5 full immutable objects, GPU=NOT_RUN");
 	puts("PASS render -> compute binding, 2 crossed slots, 11 predecessor changes, 6 AUX, 5 program drifts, aliases refused, CPU fixture");
 	puts("PASS four cold Iris contexts 448/744 and 448/768, 61 XML instructions, 289 primary and 41 indirect word edits, 224 AUX bit edits, 3072 SSBO drifts, scratch roles, high PPGTT roots, 36 aliases, 68 drifts, stale replay, 256 final PIPE_CONTROL variants and retained ring, metadata only GPU=NOT_RUN");

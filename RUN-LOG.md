@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris · полное начальное содержимое GEM
+
+Обновлены tests/run002-iris/{cpu-resources.inc,session.inc,context.cpp}. Пройдены check-file.sh с ASan и UBSan и локальная запись с обратным чтением синтетического набора из 26 объектов при N150_IRIS_FULL_INPUTS=1.
+
+Оба локальных набора run-host-tests.sh и run-bcs0-host-tests.sh на 1e28e952 завершились с кодом 0. [Нативный №133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) проверяется отдельно. Новые правки пока в тестах. База [c4584793](https://github.com/Cadiocto/Haiku-GPU/commit/c458479382e11753cb0a6da4f0ff16c3745670e8).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris · от EXECBUFFER2 до подтверждения возврата окна
 
 Выполнены ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh с двумя путями к закреплённым заголовкам libdrm, N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py ../os, N150_TEST_ENGINES=1 N150_TEST_IRIS=1 bash tests/run002-tl18/check.sh. Все прошли. На дереве №133 также пройден run-bcs0-host-tests.sh.
