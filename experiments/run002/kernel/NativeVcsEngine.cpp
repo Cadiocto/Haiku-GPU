@@ -41,6 +41,19 @@ struct Context {
 	AvcMemory memory;
 	status_t error;
 	unsigned count,selected;
+	// Receipt for the last submitted frame. It can only be used as a
+	// reference in State::Visible after successful retirement and sync.
+	uint32_t poc;
+	uint16_t number,pps;
+	uint8_t frameBits;
+	bool follows(const AvcIdrQueue::Frame& f) const
+	{
+		if (!f.reference) return true;
+		return layout.lowDelay && state==State::Visible && tag.target==f.reference
+			&& f.reference!=f.target && slots[selected].visible==tag.sequence
+			&& f.referenceNum==number && f.referencePoc==poc && f.pps==pps
+			&& f.frameBits==frameBits;
+	}
 	struct Slot { uint32_t target; uint64_t visible; } slots[RENKU_VLD_MAX_TARGETS];
 
 	unsigned find(uint32_t target) const
@@ -50,12 +63,13 @@ struct Context {
 	}
 
 	// All pool offsets are kernel-computed from the checked bind order.
-	// A VM has the same command addresses as a single IDR and contains
-	// no mapping of any other slot, including previously visible pictures.
+	// The optional L0 apertures are independent from the writable output.
+	// An issued P root can reach just the current and preceding slots.
 	AvcMemory::Lease span(unsigned id,unsigned slot) const
 	{
 		auto a=memory.object[id];
-		if (id==AvcLayout::Output || id==AvcLayout::Tables) {
+		if (id==AvcLayout::Output || id==AvcLayout::Tables
+			|| (layout.lowDelay && id==AvcLayout::Mv)) {
 			a.bytes=layout.bo[id].bytes;
 			a.cpu+=slot*a.bytes;
 			a.iova+=slot*a.bytes;
@@ -69,6 +83,7 @@ struct Context {
 		auto storage=layout;
 		storage.bo[AvcLayout::Tables].bytes*=count;
 		storage.bo[AvcLayout::Output].bytes*=count;
+		if (layout.lowDelay) storage.bo[AvcLayout::Mv].bytes*=count;
 		return memory.valid(storage);
 	}
 	bool initialize() const
@@ -77,6 +92,7 @@ struct Context {
 			auto vm=memory;
 			vm.object[AvcLayout::Tables]=span(AvcLayout::Tables,slot);
 			vm.object[AvcLayout::Output]=span(AvcLayout::Output,slot);
+			vm.object[AvcLayout::Mv]=span(AvcLayout::Mv,slot);
 			if (!vm.initialize(layout)) return false;
 		}
 		return true;
@@ -117,6 +133,11 @@ uint64_t generation(const n150_render_service_info* service)
 		|| !owns(sOwner.epoch,s.state==State::Empty ? nullptr:&s.memory)) return 0;
 	return sOwner.epoch;
 }
+bool lowDelay(uint64_t g)
+{
+	Guard lock;
+	return sOwner.lowDelay && s.state!=State::Lost && owns(g);
+}
 status_t bind(uint64_t g,const AvcIdrQueue::Binding& b)
 {
 	Guard lock;
@@ -125,13 +146,16 @@ status_t bind(uint64_t g,const AvcIdrQueue::Binding& b)
 	auto& l=s.layout;
 	if (!b.owner || !b.context || (b.context>>32)!=(b.owner>>32)
 		|| !b.count || b.count>RENKU_VLD_MAX_TARGETS || b.previous
-		|| !l.configure(b.width,b.height) || l.bo[AvcLayout::Tables].bytes>UINT32_MAX/b.count
+		|| !l.configure(b.width,b.height,b.lowDelay)
+		|| l.bo[AvcLayout::Tables].bytes>UINT32_MAX/b.count
+		|| l.bo[AvcLayout::Mv].bytes>UINT32_MAX/b.count
 		|| l.bo[AvcLayout::Output].bytes>UINT32_MAX/b.count) return B_BAD_VALUE;
 	for (unsigned i=0;i<b.count;++i) {
 		if (!b.targets[i] || b.targets[i]==UINT32_MAX) return B_BAD_VALUE;
 		for (unsigned j=0;j<i;++j) if (b.targets[i]==b.targets[j]) return B_BAD_VALUE;
 	}
-	if (b.count>1 && (sOwner.single || !sOwner.reservePool)) return B_NOT_SUPPORTED;
+	if ((b.lowDelay && (!sOwner.lowDelay || b.count<2))
+		|| (b.count>1 && (sOwner.single || !sOwner.reservePool))) return B_NOT_SUPPORTED;
 	s.state=State::Reserved;
 	s.tag={b.owner,b.context,0,0};
 	s.count=b.count;
@@ -152,6 +176,10 @@ status_t submit(uint64_t g,const AvcIdrQueue::Frame& f,const AvcMfx& state,const
 	if (!nal || !f.sequence || f.sequence!=s.tag.sequence+1 || sSerial==UINT64_MAX)
 		return B_BAD_VALUE;
 	if (!valid(g)) return lose(B_NOT_ALLOWED);
+	if (!s.follows(f)) return B_BAD_DATA;
+	const unsigned reference=f.reference ? s.selected:s.count;
+	if (s.layout.lowDelay && !avcReferenceMap(s.layout,s.memory,s.count,slot,reference,false))
+		return lose(B_BAD_DATA);
 	auto& bits=s.memory.object[AvcLayout::Nal];
 	auto& batch=s.memory.object[AvcLayout::Batch];
 	auto& stamp=s.memory.object[AvcLayout::Stamp];
@@ -171,7 +199,13 @@ status_t submit(uint64_t g,const AvcIdrQueue::Frame& f,const AvcMfx& state,const
 		if (!sync(a)) return lose(B_BAD_DATA);
 	}
 	if (!valid(g)) return lose(B_NOT_ALLOWED);
+	if (s.layout.lowDelay && !avcReferenceMap(s.layout,s.memory,s.count,slot,reference,true))
+		return lose(B_BAD_DATA);
 	s.selected=slot;
+	s.poc=f.displayPoc;
+	s.number=f.frameNum;
+	s.pps=f.pps;
+	s.frameBits=f.frameBits;
 	s.tag={f.owner,f.context,f.sequence,f.target};
 	s.state=State::Issued;
 	const auto rc=sOwner.publish(sOwner.cookie,g,s.tag,serial,
@@ -200,7 +234,8 @@ status_t wait(uint64_t g,const VideoTag& tag,uint64_t ns,VideoCompletion& out)
 	}
 	const auto& stamp=s.memory.object[AvcLayout::Stamp];
 	if (!sync(stamp) || *reinterpret_cast<const volatile uint64_t*>(stamp.cpu)!=sSerial
-		|| !sync(s.span(AvcLayout::Output,s.selected))) return lose(B_BAD_DATA);
+		|| !sync(s.span(AvcLayout::Output,s.selected))
+		|| (s.layout.lowDelay && !sync(s.span(AvcLayout::Mv,s.selected)))) return lose(B_BAD_DATA);
 	if (!valid(g)) return lose(B_NOT_ALLOWED);
 	s.slots[s.selected].visible=tag.sequence;
 	s.state=State::Visible;
@@ -234,7 +269,7 @@ status_t unbind(uint64_t g,uint64_t owner,uint64_t context)
 status_t moduleOps(int32 op,...)
 {
 	if (op==B_MODULE_INIT) {
-		mutex_init(&sLock,"n150 AVC IDR");
+		mutex_init(&sLock,"n150 AVC");
 		return B_OK;
 	}
 	if (op!=B_MODULE_UNINIT) return B_BAD_VALUE;
@@ -251,6 +286,7 @@ status_t attachVcsOwner(const VcsOwner& owner)
 	Guard lock;
 	if (sOwner.epoch || s.state!=State::Empty) return B_BUSY;
 	if (!owner.cookie || !owner.epoch || owner.epoch<=sLastEpoch || !owner.held
+		|| (owner.lowDelay && (owner.single || !owner.reservePool))
 		|| !owner.reserve || !owner.publish || !owner.poll || !owner.retireAndDrop
 		|| !owner.held(owner.cookie,owner.epoch,nullptr)) return B_NOT_ALLOWED;
 	sOwner=owner;
@@ -269,5 +305,5 @@ status_t detachVcsOwner(void* cookie,uint64_t epoch)
 n150_media::VideoEngine gN150VideoEngine={
 	{RENKU_N150_VCS_IDR,B_KEEP_LOADED,n150_media::moduleOps},
 	n150_media::generation,n150_media::bind,n150_media::submit,
-	n150_media::wait,n150_media::view,n150_media::unbind
+	n150_media::wait,n150_media::view,n150_media::unbind,n150_media::lowDelay
 };

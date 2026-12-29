@@ -98,7 +98,7 @@ struct AvcIdrProbe {
 				&& (op==RENKU_VLD_LIMITS || (!out.profiles && !out.max_width && !out.max_height))
 				&& (op==RENKU_VLD_WAIT ? out.result==RENKU_VLD_VISIBLE:out.result==RENKU_VLD_OK);
 		};
-		if (!issue(RENKU_VLD_LIMITS) || q.out.profiles!=RENKU_AVC_HIGH_IDR
+		if (!issue(RENKU_VLD_LIMITS) || (q.out.profiles&~unsigned(RENKU_AVC_HIGH_IP))!=RENKU_AVC_HIGH_IDR
 			|| q.out.max_width<width || q.out.max_height<height) return Unavailable;
 		owner=q.out.owner;
 		q={};

@@ -46,7 +46,7 @@ public:
 	// An explicit pool is a pre-seal budget, never a request to grow a
 	// published mapping. Keep the existing single 4K reservation even if
 	// a smaller resolution is requested for multiple destinations.
-	struct Pool { unsigned width,height,targets; };
+	struct Pool { unsigned width,height,targets; bool lowDelay=false; };
 	status_t extend(const Domain& d,Maps& pending,unsigned pat)
 	{
 		return extend(d,pending,pat,{AvcMfx::maxWidth,AvcMfx::maxHeight,1});
@@ -149,13 +149,15 @@ public:
 		return borrowPool(e,l,1,out);
 	}
 	bool hasPool() const { return fReady && fPool.targets>1; }
+	bool hasPredictionPool() const { return hasPool() && fPool.lowDelay; }
+	bool predicting() const { return fBorrowed && fLowDelay; }
 	status_t borrowPool(uint64_t e,const L& l,unsigned targets,AvcMemory& out)
 	{
 		if (fBusy || fBorrowed) return B_BUSY;
 		Guard lock(fBusy);
 		L actual{};
-		if (!live(e) || !storage({l.width,l.height,targets},actual)) return B_NOT_ALLOWED;
-		if (targets>fPool.targets || (targets>1
+		if (!live(e) || !storage({l.width,l.height,targets,l.lowDelay},actual)) return B_NOT_ALLOWED;
+		if ((l.lowDelay && !hasPredictionPool()) || targets>fPool.targets || (targets>1
 			&& (l.width>fPool.width || l.height>fPool.height))) return B_NOT_SUPPORTED;
 		AvcMemory image=fMemory;
 		for (unsigned i=0;i<L::Count;++i) {
@@ -171,6 +173,7 @@ public:
 		}
 		if (!image.valid(actual) || !live(e)) return B_NOT_ALLOWED;
 		fCurrent=image;
+		fLowDelay=l.lowDelay;
 		fTargets=targets;
 		out=image;
 		fBorrowed=true;
@@ -185,6 +188,21 @@ public:
 		const auto& a=fCurrent.object[L::Tables];
 		return root>=a.iova && root-a.iova<a.bytes && !((root-a.iova)%(a.bytes/fTargets));
 	}
+	// Only a detached reusable queue may borrow a read-only reference.
+	// Recheck both pictures' original pins and the exact mapping selected
+	// by the immediately preceding root. Zero means an IDR (scratch only).
+	bool references(uint64_t e,const L& layout,uint64_t root,uint64_t previous) const
+	{
+		if (!predicting() || !acceptsRoot(e,root)
+			|| (previous && !acceptsRoot(e,previous))) return false;
+		const auto& a=fCurrent.object[L::Tables];
+		const auto slot=[&](uint64_t at) { return unsigned((at-a.iova)/(a.bytes/fTargets)); };
+		const auto dst=slot(root),src=previous ? slot(previous):fTargets;
+		if (dst==src || !stillPinned(L::Tables,dst) || !stillPinned(L::Output,dst)
+			|| !stillPinned(L::Mv,dst) || (previous
+				&& (!stillPinned(L::Output,src) || !stillPinned(L::Mv,src)))) return false;
+		return avcReferenceMap(layout,fCurrent,fTargets,dst,src,true) && held(e,&fCurrent);
+	}
 	// The six GGTT slots remain shared and require separate proof of
 	// eviction before reuse. Ring is read-only, HWSP and LRCA writable.
 	bool globals(uint64_t e,uint64_t root,uint32_t base,VcsGlobals& out) const
@@ -193,7 +211,8 @@ public:
 		if (fTargets>1) {
 			const auto& a=fCurrent.object[L::Tables];
 			const unsigned slot=unsigned((root-a.iova)/(a.bytes/fTargets));
-			if (!stillPinned(L::Tables,slot) || !stillPinned(L::Output,slot)) return false;
+			if (!stillPinned(L::Tables,slot) || !stillPinned(L::Output,slot)
+				|| (fLowDelay && !stillPinned(L::Mv,slot))) return false;
 		}
 		VcsGlobals g{reinterpret_cast<uint32_t*>(fGlobal.cpu),fGlobal.iova,base};
 		if (!g.valid()) return false;
@@ -241,6 +260,7 @@ public:
 		for (const auto& a:fCurrent.object) memset(a.cpu,0,a.bytes);
 		fCurrent={};
 		fTargets=0;
+		fLowDelay=false;
 		fBorrowed=false;
 		return B_OK;
 	}
@@ -265,11 +285,13 @@ private:
 	static bool storage(const Pool& pool,L& l)
 	{
 		const auto n=pool.targets;
-		if (!n || n>RENKU_VLD_MAX_TARGETS || !l.configure(pool.width,pool.height)
+		if (!n || n>RENKU_VLD_MAX_TARGETS || (pool.lowDelay && n<2)
+			|| !l.configure(pool.width,pool.height,pool.lowDelay) || l.bo[L::Mv].bytes>UINT32_MAX/n
 			|| l.bo[L::Tables].bytes>UINT32_MAX/n || l.bo[L::Output].bytes>UINT32_MAX/n)
 			return false;
 		l.bo[L::Tables].bytes*=n;
 		l.bo[L::Output].bytes*=n;
+		if (pool.lowDelay) l.bo[L::Mv].bytes*=n;
 		return true;
 	}
 	bool stillPinned(unsigned id,unsigned slot) const
@@ -349,7 +371,7 @@ private:
 	AvcMemory::Lease fGlobal{};
 	area_id fArea[L::Count+1]{};
 	unsigned fCount=0;
-	bool fBusy=false,fReady=false,fBorrowed=false;
+	bool fBusy=false,fReady=false,fBorrowed=false,fLowDelay=false;
 };
 }
 #endif

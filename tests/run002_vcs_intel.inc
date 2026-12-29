@@ -2,7 +2,7 @@
 // Field-by-field construction using the pinned Intel Gen12 MFX definitions.
 #include "mhw_vdbox_mfx_hwcmd_g12_X.h"
 static void checkAddressPackets(const renku_vld_part* parts,unsigned count,
-	const AvcLayout& l,const uint32_t* words)
+	const AvcLayout& l,const uint32_t* words,bool inter=false)
 {
 	using HW=mhw_vdbox_mfx_g12_X;
 	using L=AvcLayout;
@@ -43,6 +43,7 @@ static void checkAddressPackets(const renku_vld_part* parts,unsigned count,
 	pipe.DW18.MemoryObjectControlState=6;
 	pipe.DW51.MemoryObjectControlState=6;
 	for (auto& ref:pipe.Refpicbaseaddr) ref.DW0_1.Value[0]=l.bo[L::Output].va;
+	if (inter) pipe.Refpicbaseaddr[0].DW0_1.Value[0]=l.referenceVa;
 	const auto* p=words+7+surface.dwSize;
 	assert(!memcmp(&pipe,p,sizeof(pipe)));
 	p+=pipe.dwSize;
@@ -71,6 +72,10 @@ static void checkAddressPackets(const renku_vld_part* parts,unsigned count,
 	mv.DW33.MemoryObjectControlState=6;
 	mv.DirectMvBufferBaseAddressForWrite[0].DW0_1.Value[0]=l.bo[L::Mv].va;
 	mv.DW36.MemoryObjectControlState=6;
+	if (inter) {
+		mv.DirectMvBufferBaseAddress[0].DW0_1.Value[0]=l.referenceMvVa;
+		memcpy(&mv.PocList[0],pic+48,8);
+	}
 	memcpy(&mv.PocList[32],pic+12,8);
 	assert(!memcmp(&mv,p,sizeof(mv)));
 	assert(p+mv.dwSize==words+AvcBatch::slices);

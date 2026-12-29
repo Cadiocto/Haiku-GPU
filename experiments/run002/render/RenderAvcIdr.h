@@ -7,7 +7,8 @@
 
 namespace n150_media {
 
-// Single pending progressive 8-bit 4:2:0 AVC High IDR. Allocate on the
+// Single pending progressive 8-bit 4:2:0 AVC High IDR or a separately
+// negotiated low-delay frame with one short-term L0 reference. Allocate on the
 // kernel heap, separately from its private NAL arena. All calls serialized.
 // This validates the *input* to a future protected video owner. It does
 // not warrant a decoded picture or publish an engine or surface capability.
@@ -18,16 +19,20 @@ public:
 		uint64_t owner,context,previous;
 		uint32_t width,height,count;
 		uint32_t targets[RENKU_VLD_MAX_TARGETS];
+		bool lowDelay=false;
 	};
 	struct Slice {
 		uint32_t offset,bytes,firstMb,mbCount;
 		uint16_t headerBits;
-		uint8_t qp,deblock;
+		uint8_t qp,deblock,cabacInit;
 		int8_t alpha,beta;
 	};
 	struct Frame {
 		uint64_t owner,context,sequence;
 		uint32_t target,width,height,count,bytes,displayPoc;
+		// reference==0 denotes an IDR. Never use a VA id as a DMA index.
+		uint32_t reference,referencePoc;
+		uint16_t frameNum,referenceNum;
 		uint16_t idr,pps,poc;
 		uint8_t maxRefs,frameBits,pocBits;
 		int8_t chromaQp[2],initQpMinus26;
@@ -50,7 +55,7 @@ public:
 		if (!arena || !capacity || capacity>RENKU_VLD_MAX_BYTES
 			|| uintptr_t(arena)>UINTPTR_MAX-capacity || !b.owner || !b.context
 			|| !b.width || !b.height || b.width%16 || b.height%16
-			|| b.width>4096 || b.height>4096 || !b.count || b.count>RENKU_VLD_MAX_TARGETS)
+			|| (b.lowDelay && b.count<2) || b.width>4096 || b.height>4096 || !b.count || b.count>RENKU_VLD_MAX_TARGETS)
 			return;
 		for (unsigned i=0;i<b.count;++i) {
 			if (!b.targets[i] || b.targets[i]==UINT32_MAX) return;
@@ -189,6 +194,13 @@ private:
 		return true;
 	}
 
+	bool oneReference(unsigned at,unsigned count) const
+	{
+		return u32(at)==fFrame.reference && u32(at+4)==fFrame.referenceNum
+			&& u32(at+8)==8 && u32(at+12)==fFrame.referencePoc
+			&& u32(at+16)==fFrame.referencePoc && emptyRefs(at+36,count-1);
+	}
+
 	Result parsePicture()
 	{
 		const unsigned seq=u32(620),pic=u32(632),pocType=(seq>>12)&3;
@@ -196,16 +208,30 @@ private:
 		fFrame.pocSizeField=(seq>>14)&15;
 		fFrame.pocBits=pocType==2 ? 0 : 4+fFrame.pocSizeField;
 		fFrame.maxRefs=fScratch[618];
-		if (u32(0)!=fFrame.target || u32(4) || (u32(8)&~8u) || u32(12)!=u32(16)
+		const bool inter=fBinding.lowDelay && u32(36)!=UINT32_MAX;
+		fFrame.frameNum=u16(636);
+		if (u32(0)!=fFrame.target || u32(4)!=fFrame.frameNum || (u32(8)&~8u) || u32(12)!=u32(16)
 			|| (u16(612)+1)*16!=fFrame.width || (u16(614)+1)*16!=fFrame.height
 			|| fScratch[616] || fScratch[617] || fFrame.maxRefs>16
 			|| (seq&0x3f)!=0x11 || (seq>>18) || (pocType!=0 && pocType!=2)
-			|| fFrame.frameBits>16 || fFrame.pocSizeField>12 || u32(624) || u16(636)
+			|| fFrame.frameBits>16 || fFrame.pocSizeField>12 || u32(624) || (!inter && fFrame.frameNum)
 			|| !between(s8(628),-26,25) || !between(s8(629),-26,25)
 			|| !between(s8(630),-12,12) || !between(s8(631),-12,12)
 			|| (pic>>11) || (pic&0x2a0) || !(pic&0x400) || (pic&12)==12)
 			return Result::Picture;
-		if (!emptyRefs(36,16)) return Result::Reference;
+		// Single short-term reference, POC type 2, no field pictures,
+		// gaps, explicit weighting, redundant slices or list reordering.
+		if (fBinding.lowDelay && (fFrame.maxRefs!=1 || pocType!=2 || (seq&8)
+			|| (pic&14) || (!inter && u32(12)) || (u32(12)&0x80000001u)
+			|| fFrame.frameNum>=(1u<<fFrame.frameBits))) return Result::Picture;
+		if (inter) {
+			fFrame.reference=u32(36);
+			fFrame.referenceNum=(fFrame.frameNum-1u)&((1u<<fFrame.frameBits)-1u);
+			fFrame.referencePoc=u32(48);
+			if (!owns(fFrame.reference) || fFrame.reference==fFrame.target
+				|| fFrame.referencePoc>=0x7ffffffeu || u32(12)!=fFrame.referencePoc+2
+				|| !oneReference(36,16)) return Result::Reference;
+		} else if (!emptyRefs(36,16)) return Result::Reference;
 		// IDR POC is local to this sequence. FFmpeg may add an epoch to
 		// the display POC. Compare only the coded SPS-defined low bits.
 		fFrame.displayPoc=u32(12);
@@ -225,7 +251,7 @@ private:
 	}
 
 	// Header reader removes emulation-prevention bytes while retaining
-	// the unmodified EBSP in the arena. Only bounded IDR syntax is admitted.
+	// the unmodified EBSP in the arena. Bounded IDR and low-delay P syntax only.
 	struct Header {
 		const uint8_t* data;
 		unsigned size,at=1,bits=8,left=0,zeros=0,value=0;
@@ -272,16 +298,19 @@ private:
 		s.deblock=fScratch[22];
 		s.alpha=s8(23);
 		s.beta=s8(24);
-		if (u32(0)!=s.bytes || u32(4) || u32(8) || fScratch[16]!=2
-			|| fScratch[17] || u16(18) || fScratch[20] || !between(qp,0,51)
+		const bool inter=fFrame.reference!=0;
+		s.cabacInit=fScratch[20];
+		if (u32(0)!=s.bytes || u32(4) || u32(8) || fScratch[16]!=(inter ? 0:2)
+			|| fScratch[17] || u16(18) || s.cabacInit>(inter && fFrame.cabac ? 2:0)
+			|| !between(qp,0,51)
 			|| s.deblock>2 || !between(s.alpha,-6,6) || !between(s.beta,-6,6)
 			|| (s.deblock==1 && (s.alpha || s.beta))
 			|| (!fFrame.deblockPresent && (s.deblock || s.alpha || s.beta)))
 			return Result::SliceFields;
-		if (!emptyRefs(28,64)) return Result::Reference;
+		if (inter ? !oneReference(28,64):!emptyRefs(28,64)) return Result::Reference;
 		s.qp=qp;
 		const uint8_t* nal=fArena+s.offset;
-		if (s.bytes<3 || (nal[0]&0x9f)!=5 || !(nal[0]&0x60)) return Result::Bitstream;
+		if (s.bytes<3 || (nal[0]&0x9f)!=(inter ? 1:5) || !(nal[0]&0x60)) return Result::Bitstream;
 		for (unsigned j=1,zeros=0;j<s.bytes;++j) {
 			const unsigned byte=nal[j];
 			if (zeros==2) {
@@ -294,12 +323,21 @@ private:
 		Header h{nal,s.bytes};
 		if (h.ue()!=s.firstMb) return Result::Bitstream;
 		const unsigned type=h.ue(),pps=h.ue();
-		if ((type!=2 && type!=7) || pps>255 || h.read(fFrame.frameBits))
-			return Result::Bitstream;
-		const unsigned idr=h.ue();
+		if ((inter ? (type!=0 && type!=5):(type!=2 && type!=7))
+			|| pps>255 || h.read(fFrame.frameBits)!=fFrame.frameNum) return Result::Bitstream;
+		const unsigned idr=inter ? 0:h.ue();
 		if (idr>65535 || h.read(fFrame.pocBits)!=fFrame.poc) return Result::Bitstream;
-		const bool noPrior=h.read(1);
-		if (h.read(1) || h.se()!=s8(21)) return Result::Bitstream;
+		bool noPrior=false;
+		if (inter) {
+			// A single active L0 picture. Explicit override may only
+			// repeat count 1. No modification of the list or adaptive MMCO.
+			if ((h.read(1) && h.ue()) || h.read(1) || h.read(1)
+				|| (fFrame.cabac && h.ue()!=s.cabacInit)) return Result::Bitstream;
+		} else {
+			noPrior=h.read(1);
+			if (h.read(1)) return Result::Bitstream;
+		}
+		if (h.se()!=s8(21)) return Result::Bitstream;
 		if (fFrame.deblockPresent) {
 			if (h.ue()!=s.deblock) return Result::Bitstream;
 			if (s.deblock!=1 && (h.se()!=s.alpha || h.se()!=s.beta)) return Result::Bitstream;

@@ -10,7 +10,7 @@ struct QueueModel {
 	VcsGlobals g{};
 	bool attached=false,pinned=false,issued=false,stopped=false,signaled=false,blocked=false;
 	unsigned enters=0,leaves=0,pauses=0,unbinds=0;
-	unsigned expectedId=1;
+	unsigned expectedId=1,breadcrumb=AvcBatch::slices+18;
 	uint64_t expectedSerial=1,expectedRoot=0;
 	int64_t now=500;
 	uint32_t* status() { return reinterpret_cast<uint32_t*>(g.status()); }
@@ -34,7 +34,7 @@ struct QueueModel {
 		regs[0x38/4]=g.base;
 		regs[0x34/4]=regs[0x30/4]=scenario==Tail ? 8:176;
 		auto* w=reinterpret_cast<uint32_t*>(areas[L::Batch].cpu);
-		const auto at=AvcBatch::slices+18;
+		const auto at=breadcrumb;
 		memcpy(areas[L::Stamp].cpu,w+at+3,8);
 	}
 } model;

@@ -110,12 +110,14 @@ private:
 	{
 		return validSpan(src,len) && user_memcpy(dst,reinterpret_cast<void*>(src),len)==B_OK;
 	}
+	bool lowDelay() const { return engine->lowDelay && engine->lowDelay(generation); }
 	status_t bind(renku_vld_control& q)
 	{
 		const auto& x=q.in;
 		if (x.context || x.target || x.sequence || x.timeout_ns || !x.count
 			|| x.count>RENKU_VLD_MAX_TARGETS || x.bytes!=4*x.count
-			|| x.profile!=RENKU_AVC_HIGH_IDR || !x.width || !x.height
+			|| (x.profile!=RENKU_AVC_HIGH_IDR && (x.profile!=RENKU_AVC_HIGH_IP
+				|| x.count<2 || !lowDelay())) || !x.width || !x.height
 			|| x.width>AvcMfx::maxWidth || x.height>AvcMfx::maxHeight
 			|| x.width%16 || x.height%16) return B_BAD_VALUE;
 		if (binding.context || nextContext==UINT32_MAX) return B_BUSY;
@@ -125,6 +127,7 @@ private:
 			if (!id || id==UINT32_MAX) return B_BAD_VALUE;
 			for (unsigned j=0;j<i;++j) if (binding.targets[j]==id) return B_BAD_VALUE;
 		}
+		binding.lowDelay=x.profile==RENKU_AVC_HIGH_IP;
 		binding.width=x.width;
 		binding.height=x.height;
 		binding.count=x.count;
@@ -139,6 +142,7 @@ private:
 		const auto rc=engine->unbind(generation,binding.owner,binding.context);
 		if (rc!=B_OK) { lost=true; return rc; }
 		binding.context=0;
+		binding.lowDelay=false;
 		binding.count=0;
 		binding.previous=0;
 		memset(binding.targets,0,sizeof(binding.targets));
@@ -149,8 +153,9 @@ private:
 	status_t submit(renku_vld_control& q,Target& target)
 	{
 		auto& x=q.in;
-		// A diagnostic IDR is bounded independently of the VA wire maximum.
-		if (x.profile!=RENKU_AVC_HIGH_IDR || !x.bytes || x.bytes>1024*1024)
+		// Both diagnostic profiles keep the private 1 MiB limit.
+		const auto profile=binding.lowDelay ? RENKU_AVC_HIGH_IP:RENKU_AVC_HIGH_IDR;
+		if (x.profile!=profile || !x.bytes || x.bytes>1024*1024)
 			return B_BAD_VALUE;
 		// The qualification queue has one in-flight job across all targets.
 		// Reject backpressure before staging, advancing the sequence or
@@ -167,7 +172,7 @@ private:
 			// Narrow profile, same fixed 1.22 picture wire format.
 			x.profile=RENKU_AVC_HIGH;
 			const auto result=queue->stage(q,copyIn);
-			x.profile=RENKU_AVC_HIGH_IDR;
+			x.profile=profile;
 			if (result==AvcIdrQueue::Result::Staged && commands->encode(*queue)) {
 				binding.previous=x.sequence;
 				target={x.sequence,false};
@@ -245,7 +250,8 @@ private:
 		const auto& x=q.in;
 		if (x.op==RENKU_VLD_LIMITS) {
 			if (binding.context) return B_BUSY;
-			q.out={binding.owner,0,0,0,RENKU_VLD_OK,RENKU_AVC_HIGH_IDR,
+			const unsigned profiles=RENKU_AVC_HIGH_IDR|(lowDelay() ? unsigned(RENKU_AVC_HIGH_IP):0u);
+			q.out={binding.owner,0,0,0,RENKU_VLD_OK,profiles,
 				AvcMfx::maxWidth,AvcMfx::maxHeight,0};
 			return B_OK;
 		}

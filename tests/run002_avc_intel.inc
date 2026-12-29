@@ -2,7 +2,7 @@
 // Build independently against the pinned Intel Gen12 constructors. Supply
 // field values from the original libva input, never from our parsed Frame.
 #include "mhw_vdbox_mfx_hwcmd_g12_X.h"
-static void checkIntel(const renku_vld_part* parts,unsigned count,const n150_media::AvcMfx& output)
+static void checkIntel(const renku_vld_part* parts,unsigned count,const n150_media::AvcMfx& output,bool inter=false)
 {
 	using HW=mhw_vdbox_mfx_g12_X;
 	const auto& p=*reinterpret_cast<const Picture*>(parts[0].address);
@@ -26,6 +26,7 @@ static void checkIntel(const renku_vld_part* parts,unsigned count,const n150_med
 	image.DW5.TrellisQuantizationChromaDisableTqchromadisable=1;
 	image.DW13.NumberOfActiveReferencePicturesFromL0=first.num_ref_idx_l0_active_minus1+1;
 	image.DW13.NumberOfActiveReferencePicturesFromL1=first.num_ref_idx_l1_active_minus1+1;
+	image.DW13.NumberOfReferenceFrames=inter;
 	image.DW13.InitialQpValue=p.pic_init_qp_minus26;
 	image.DW14.Log2MaxFrameNumMinus4=p.seq_fields.bits.log2_max_frame_num_minus4;
 	image.DW14.Log2MaxPicOrderCntLsbMinus4=p.seq_fields.bits.log2_max_pic_order_cnt_lsb_minus4;
@@ -56,6 +57,7 @@ static void checkIntel(const renku_vld_part* parts,unsigned count,const n150_med
 			reinterpret_cast<const Slice*>(parts[4+2*i].address)->first_mb_in_slice;
 		HW::MFX_AVC_SLICE_STATE_CMD slice;
 		slice.DW1.SliceType=s.slice_type;
+		if (inter) slice.DW2.NumberOfReferencePicturesInInterPredictionList0=1;
 		slice.DW2.Log2WeightDenomLuma=s.luma_log2_weight_denom;
 		slice.DW2.Log2WeightDenomChroma=s.chroma_log2_weight_denom;
 		slice.DW3.DisableDeblockingFilterIndicator=s.disable_deblocking_filter_idc;
@@ -91,6 +93,6 @@ static void checkIntel(const renku_vld_part* parts,unsigned count,const n150_med
 		assert(!memcmp(&bsd,output.pairs[i].bsd,sizeof(bsd)));
 		offset+=s.slice_data_size;
 	}
-	printf("PASS intel-media-24.4.4 Gen12 constructor comparison packets=%u words=%u\n",
+	if (!inter) printf("PASS intel-media-24.4.4 Gen12 constructor comparison packets=%u words=%u\n",
 		5+2*count,93+18*count);
 }

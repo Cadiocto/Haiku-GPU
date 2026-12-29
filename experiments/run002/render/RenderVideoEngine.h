@@ -4,9 +4,9 @@
 #include "NativeRenderService.h"
 #include "RenderAvcMfx.h"
 
-// Private IDR qualification only. Do not set MEDIA_QUERY H264 on the
-// strength of a single-picture subset. Full playback requires a DPB.
-#define RENKU_N150_VCS_IDR "generic/n150_offscreen_review/vcs_avc_idr/v1"
+// Private IDR and low-delay qualification only. The expanded Frame and
+// Binding require the matching v2 module. MEDIA_QUERY H264 stays off.
+#define RENKU_N150_VCS_IDR "generic/n150_offscreen_review/vcs_avc_idr/v2"
 namespace n150_media {
 
 struct VideoTag {
@@ -52,6 +52,7 @@ struct VideoEngine {
 	status_t (*wait)(uint64_t generation,const VideoTag&,uint64_t ns,VideoCompletion&);
 	status_t (*view)(uint64_t generation,const VideoTag&,VideoView&);
 	status_t (*unbind)(uint64_t generation,uint64_t owner,uint64_t context);
+	bool (*lowDelay)(uint64_t generation)=nullptr;
 };
 
 }

@@ -33,9 +33,10 @@ struct AvcMfx {
 		image[4]=4u|(unsigned(f->transform8x8)<<3)|(unsigned(f->direct8x8)<<4)
 			|(unsigned(f->constrained)<<5)|(unsigned(f->cabac)<<7)|(1u<<10);
 		image[5]=1u<<27;
-		// IDR has no DPB references. The picture-level active counts
-		// are coded as num_ref_idx_l{0,1}_active_minus1 + 1.
-		image[13]=uint8_t(f->initQpMinus26)|(1u<<8)|(1u<<16);
+		// One active DPB entry for the negotiated P path. The slice
+		// counts are always num_ref_idx_l{0,1}_active_minus1 + 1.
+		const bool inter=f->reference!=0;
+		image[13]=uint8_t(f->initQpMinus26)|(1u<<8)|(1u<<16)|(unsigned(inter)<<24);
 		// POC type 2 has zero parsed POC bits, but the driver still
 		// carries the VA log2 field in DW14.
 		image[14]=(unsigned(f->pocSizeField)<<24)|(f->pocBits ? 0u : 2u<<2)
@@ -54,9 +55,10 @@ struct AvcMfx {
 			const bool last=i+1==f->count;
 			auto* slice=pairs[i].slice;
 			slice[0]=0x71030009; // MFX_AVC_SLICE_STATE
-			slice[1]=2; // I
+			slice[1]=inter ? 0:2; // P or I
+			slice[2]=unsigned(inter)<<16;
 			slice[3]=(unsigned(s.alpha)&15)|((unsigned(s.beta)&15)<<8)
-				|(unsigned(s.qp)<<16)|(unsigned(s.deblock)<<27);
+				|(unsigned(s.qp)<<16)|(unsigned(s.cabacInit)<<24)|(unsigned(s.deblock)<<27);
 			slice[4]=first|((first%w)<<16)|((first/w)<<24);
 			slice[5]=(next%w)|((next/w)<<16);
 			slice[6]=unsigned(last)<<19;

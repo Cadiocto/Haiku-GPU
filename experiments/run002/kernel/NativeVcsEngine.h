@@ -42,12 +42,16 @@ struct VcsOwner {
 	bool single=false;
 	// Optional for a reusable queue only. Reserve the entire binding
 	// before publication. Tables and Output are arrays of count disjoint
-	// spans of the given layout, all other objects are shared. held() and
+	// spans of the given layout, plus Mv when lowDelay is set. held() and
 	// retireAndDrop() cover the complete allocation, including unused slots.
 	// Opt-in requires publish() to load the selected private PPGTT root
 	// with fresh translations after the preceding job has retired. The
 	// parent VT-d domain must remain immutable and exclusive throughout.
 	status_t (*reservePool)(void*,uint64_t,const AvcLayout&,unsigned,AvcMemory&)=nullptr;
+	// Separate approval for one short-term reference. Reserve full MV
+	// storage per slot too. Between poll(complete) and the next publish,
+	// all roots are detached and previous translations must be evicted.
+	bool lowDelay=false;
 };
 status_t attachVcsOwner(const VcsOwner&);
 status_t detachVcsOwner(void*,uint64_t);

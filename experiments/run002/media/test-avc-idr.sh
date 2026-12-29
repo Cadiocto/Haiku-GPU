@@ -80,3 +80,26 @@ for row in '128x80 1 1 2' '128x80 2 0 0' '128x80 3 1 2' '272x112 4 1 2' '1920x10
 		-frames:v 1 -threads 1 -pix_fmt nv12 -f rawvideo cpu.nv12
 	./idr clip.mkv "$slices"
 done
+# Same DSO and pinned inputs as IDR. The host model opts into the
+# one-reference IP subset. No playback capability is enabled.
+owner=(-I"$tests/run002-vcs-owner" -I"$here/../boot" -I"$here/../owner" -DN150_DESKTOP_SESSION)
+"${CXX:-g++}" "${flags[@]}" "${kernel[@]}" "${owner[@]}" -DN150_VCS_IP_TEST \
+	-c "$tests/run002-vcs-owner/main.cpp" -o ip-model.o
+"${CXX:-g++}" "${flags[@]}" "${kernel[@]}" "${owner[@]}" -c "$here/../kernel/NativeVtdImage.cpp" -o ip-vtd.o
+"${CXX:-g++}" "${flags[@]}" "${kernel[@]}" "${owner[@]}" -c "$here/../kernel/NativeVcsEngine.cpp" -o ip-vcs.o
+"${CXX:-g++}" "${flags[@]}" "${reference[@]}" "${link[@]}" \
+	-I"$here/../kernel" -I"$here/.." "$tests/run002_avc_ip.cpp" ip-model.o ip-vtd.o ip-vcs.o cache.o \
+	-Wl,--export-dynamic-symbol=__wrap_ioctl ./renku_iHD_drv_video.so \
+	"${libs[@]}" -lm -pthread -ldl -o ip
+# keyint 19 exercises both frame_num 15 -> 0 and a second IDR.
+for row in '128x80 1 1' '128x80 2 0' '272x112 4 1' '1920x1088 8 1'; do
+	read -r geometry slices cabac <<< "$row"
+	ffmpeg -nostdin -loglevel error -y -filter_threads 1 -f lavfi \
+		-i "testsrc2=size=$geometry:rate=30" -frames:v 22 -c:v libx264 -profile:v high \
+		-x264-params "ref=1:weightp=0:bframes=0:slices=$slices:cabac=$cabac:keyint=19:scenecut=0" \
+		-threads 1 -pix_fmt yuv420p -fflags +bitexact ip.mkv
+	ffmpeg -nostdin -loglevel error -y -threads 1 -filter_threads 1 -i ip.mkv \
+		-threads 1 -pix_fmt nv12 -f rawvideo ip.nv12
+	sha256sum ip.mkv ip.nv12
+	./ip ip.mkv
+done

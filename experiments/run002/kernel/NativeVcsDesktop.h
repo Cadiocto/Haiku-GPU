@@ -24,6 +24,8 @@ struct VcsQueueLease {
 	// under the same retained display lease. The cold VD0 lease has no
 	// such callback and remains single-shot even with surplus storage.
 	bool (*readyForRoot)(void*,uint64_t,uint64_t root,uint64_t serial)=nullptr;
+	// Explicit owner approval in addition to the pre-seal memory budget.
+	bool lowDelay=false;
 };
 
 // Must remain resident from attach through detach, including any failed
@@ -41,6 +43,7 @@ public:
 		if (!lease.cookie || !lease.epoch || !lease.exclusive || !lease.evicted
 			|| !lease.enqueue || !lease.poll || !lease.park
 			|| (lease.readyForRoot && !b.hasPool())
+			|| (lease.lowDelay && (!lease.readyForRoot || !b.hasPredictionPool()))
 			|| !b.domain(lease.domain ? lease.domain:lease.cookie,lease.epoch) || !b.releasable()
 			|| !b.held(lease.epoch,nullptr) || !lease.exclusive(lease.cookie,lease.epoch)
 			|| !lease.evicted(lease.cookie,lease.epoch)) return B_NOT_ALLOWED;
@@ -55,7 +58,7 @@ public:
 		fLease=lease;
 		const bool reusable=lease.readyForRoot!=nullptr;
 		const auto result=attachVcsOwner({this,lease.epoch,held,reserve,publish,poll,release,
-			!reusable,reusable ? reservePool:nullptr});
+			!reusable,reusable ? reservePool:nullptr,lease.lowDelay});
 		if (result!=B_OK) {
 			fBacking=nullptr;
 			fLease={};
@@ -107,15 +110,24 @@ private:
 		const auto& q=d.fLease;
 		if (!d.fBorrowed || !held(p,e,&d.fImage) || !n || n<=d.fSerial
 			|| !d.fBacking->acceptsRoot(e,root) || va!=d.fLayout.bo[L::Batch].va
-			|| bytes%4 || bytes/4<AvcBatch::slices+18+6 || bytes/4>AvcBatch::last
-			|| (bytes/4-AvcBatch::slices-6)%18) return B_NOT_ALLOWED;
+			|| bytes<4*(AvcBatch::slices+24) || bytes>d.fImage.object[L::Batch].bytes)
+			return B_NOT_ALLOWED;
 		const auto* words=reinterpret_cast<const uint32_t*>(d.fImage.object[L::Batch].cpu);
+		const bool inter=words[AvcBatch::slices]==0x71040008;
+		if (!AvcBatch::validBytes(bytes,inter)
+			|| (inter && (!d.fLayout.lowDelay || !d.fPreviousRoot))
+			|| (!inter && words[AvcBatch::slices]!=0x71030009)) return B_BAD_DATA;
 		const auto* end=words+bytes/4-6;
 		if (words[0]!=0x68000100 || words[1]!=0x70000003 || words[6]!=words[0]
 			|| end[0]!=0x13004083 || end[1]!=d.fLayout.bo[L::Stamp].va || end[2]
 			|| (uint64_t(end[4])<<32|end[3])!=n || end[5]!=0x05000000) return B_BAD_DATA;
 		if (q.readyForRoot && (!q.evicted(q.cookie,e) || !q.readyForRoot(q.cookie,e,root,n)
 			|| !held(p,e,&d.fImage) || !q.evicted(q.cookie,e))) return B_NOT_ALLOWED;
+		if (d.fLayout.lowDelay && (!q.lowDelay || !d.fBacking->references(e,
+				d.fLayout,root,inter ? d.fPreviousRoot:0))) return B_BAD_DATA;
+		// Updated only for this binding. No next publish is accepted until
+		// poll has proved retirement and evicted the old root.
+		d.fPreviousRoot=root;
 		d.fSerial=n;
 		return q.enqueue(q.cookie,e,tag,n,root,va,bytes);
 	}
@@ -150,6 +162,7 @@ private:
 		if (released!=B_OK) return released;
 		d.fImage={};
 		d.fLayout={};
+		d.fPreviousRoot=0;
 		d.fBorrowed=false;
 		return B_OK;
 	}
@@ -157,7 +170,7 @@ private:
 	VcsQueueLease fLease{};
 	AvcMemory fImage{};
 	AvcLayout fLayout{};
-	uint64_t fSerial=0;
+	uint64_t fSerial=0,fPreviousRoot=0;
 	bool fBorrowed=false;
 };
 }

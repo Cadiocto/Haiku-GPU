@@ -26,8 +26,8 @@ enum renku_vld_profile {
 	RENKU_HEVC_MAIN=8, RENKU_HEVC_MAIN10=16,
 	RENKU_VP9_0=32, RENKU_VP9_2=64,
 	RENKU_AV1_MAIN=128, RENKU_AV1_MAIN10=256,
-	// Direct IDR qualification only. Never advertise as a VA playback profile.
-	RENKU_AVC_HIGH_IDR=512
+	// Diagnostic profiles only. Neither implies general H.264 playback.
+	RENKU_AVC_HIGH_IDR=512, RENKU_AVC_HIGH_IP=1024
 };
 struct renku_vld_part {
 	uint64_t address;

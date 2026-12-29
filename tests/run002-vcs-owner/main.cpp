@@ -324,7 +324,12 @@ int32_t get_memory_map(const void* ptr,size_t bytes,physical_entry* out,int32_t 
 	}
 	return B_BAD_DATA;
 }
+#ifdef N150_VCS_IP_TEST
+#include "ip.inc"
+int runVcsOwnerTests(int argc,char** argv)
+#else
 int main(int argc,char** argv)
+#endif
 {
 	if (argc==2) {
 		if (!strcmp(argv[1],"pool3") || !strcmp(argv[1],"pool4") || !strcmp(argv[1],"pool-cold")) {
@@ -346,4 +351,5 @@ int main(int argc,char** argv)
 		for (unsigned n=1;n<=L::Count+1;++n) trial(aw,MissingArea,n);
 	}
 	printf("PASS private VCS backing scenarios=%u walks=3,4 union=BCS+RCS+VCS activations=0 VCS=NOT_RUN\n",rounds);
+	return 0;
 }

@@ -136,8 +136,8 @@ def inventory(generated, out):
                 if name == "n150_render":
                     require(b"generic/n150_offscreen_review/render_service/v3\0" in data,
                             "driver does not reference the owner-lifetime interface")
-                    require(b"generic/n150_offscreen_review/vcs_avc_idr/v1\0" in data,
-                            "driver does not reference the private AVC IDR interface")
+                    require(b"generic/n150_offscreen_review/vcs_avc_idr/v2\0" in data,
+                            "driver does not reference the private AVC v2 interface")
                 if name == "n150-area-check":
                     area_imports(symbols)
                 if name == "n150-render-client":

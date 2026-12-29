@@ -126,9 +126,10 @@ private:
 	{
 		auto& q=self(p);
 		if (!held(p,e) || !t.owner || !t.context || !t.sequence || !t.target
-			|| serial<=q.fSerial || q.fId>=2046 || va!=0x201000 || bytes%4
-			|| bytes/4<AvcBatch::slices+24 || bytes/4>AvcBatch::last
-			|| (bytes/4-AvcBatch::slices-6)%18) return B_NOT_ALLOWED;
+			|| serial<=q.fSerial || q.fId>=2046 || va!=0x201000
+			|| (!AvcBatch::validBytes(bytes,false)
+				&& (!q.fBacking->predicting() || !AvcBatch::validBytes(bytes,true))))
+			return B_NOT_ALLOWED;
 		if (q.fLoaded && q.fStopped && q.release()!=B_OK) return B_BUSY;
 		return absent(p,e) ? q.issue(t,serial,root,va):B_BUSY;
 	}
