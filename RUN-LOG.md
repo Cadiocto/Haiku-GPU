@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris с двумя независимыми компиляциями Core
+
+bash -n experiments/run002/research/tl18-iris/capture.sh. Без каталога снимков обе локальные проверки check-file.sh под UBSan и ASan+UBSan завершились с rc=0, стек теста в пределах 4096. Внешний запуск изменяет только исследовательскую задачу.
+
+[Live №133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) attempt 1, 1e28e9525d37d0c0ed6231e871a2c7baeccd8743, дерево 72f691ab4994ce406371231c9d5536a5d052ef0d. [Модель окна №20](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325626) идёт отдельно. База [ac87b070](https://github.com/Cadiocto/Haiku-GPU/commit/ac87b07049939f4211aa1c5f2149645d897aa2bb).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Импорт полных снимков Mesa в RAM-стенд
 
 bash tests/run002-iris/check-file.sh с UBSan, а также ASan+UBSan с заголовками libdrm 2.4.134. Первое расширение теста дало стек 6016 байт. Вынесено чтение данных без встраивания, сохранена граница 4096. Повторный тест контекста прошёл.

@@ -7,10 +7,10 @@ here=$(cd "$(dirname "$0")" && pwd -P)
 out=$(realpath -e "$2")
 cd "$1"
 test ! -e /dev/dri && test ! -L /dev/dri || exit 77
-test ! -e batch0 && test ! -e batch1
+test ! -e batch0 && test ! -e batch1 && test ! -e reference
 umask 077
 mkdir state
-trap 'rm -f batch0 batch1 state/[0-9]*; rmdir state' EXIT
+trap 'rm -f reference batch0 batch1 state/[0-9]*; rmdir state' EXIT
 base=(env -i PATH=/usr/bin:/bin MESA_SHADER_CACHE_DISABLE=true mesa_glthread=false)
 lib="$PWD/host-mesa/lib"
 shim="$PWD/build/src/intel/tools/libintel_noop_drm_shim.so"
@@ -35,6 +35,22 @@ run_sample() {
     grep -Fx 'XSTOP metadata-only' "$out/${prefix}iris.txt"
     python3 -B "$here/check.py" "$out/${prefix}iris.txt"
     python3 -B "$here/layout.py" mesa/src/intel/genxml . "$out/${prefix}iris.txt" | tee "$out/${prefix}layout.txt"
+    if [[ $prefix == compute- || $prefix == repeat- ]]; then
+        local tests="$here/../../../../tests/run002-iris"
+        cmp "$tests/cold-layout.txt" "$out/${prefix}layout.txt"
+        # Confirm both sets of immutable inputs against the independent
+        # run 12 pins. Neither snapshots nor instructions leave the sandbox.
+        awk '/^STATE_HASH / {print $5 "  state/" $2}' "$tests/cold-layout.txt" |
+            sha256sum --quiet -c -
+        if [[ $prefix == compute- ]]; then
+            cp state/5 reference
+            chmod 400 reference
+        else
+            cmp reference state/5
+            N150_IRIS_CPU_DIR="$PWD" bash "$tests/check-file.sh" | tee "$out/context.txt"
+            grep -Fx 'PASS CPU Iris independent program, both batches, 5 full immutable objects, GPU=NOT_RUN' "$out/context.txt"
+        fi
+    fi
     rm -f batch0 batch1 state/[0-9]*
 }
 python3 -B "$here/test-resources.py"
