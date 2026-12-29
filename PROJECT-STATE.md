@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris в одном контексте и разбор двух отказов №135
+
+RcsContext, NativeRcsIrisSession, NativeRcsIrisQueue и NativeRcsDesktop разрешают серию полных compute после начального render с проверкой предшествующего fine fence, GEM, VM, таблиц и программы. Повторный короткий запрос Mesa 184 B пока не допускается.
+
+На 0df7807e [№135](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52551812889) FAIL. Архив 18160295151 SHA256 25f404a4e7459a402e2b8882c8ce483519da3df8e8716d9bb3a55c0d93057fa4. Ошибка loader.py:183 помешала созданию native-iris/IRIS.sha256. Direct после успешной линковки остановлен именно на отсутствии этого файла. Исправление 7ac36867 уже в ветке. Live не запускался. RC2 не менялся. База [28096118](https://github.com/Cadiocto/Haiku-GPU/commit/28096118b38774f564078d718745294fa7704b91).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Direct · запуск двух проверок нативных загрузчиков из гостя
 
 В режиме desktop с частной Mesa после семи проверок запускаются N150Player --verify-private-loader и n150-va-direct --verify-window-loader на второй одноразовой копии. Проверяются точные Media Kit, FFmpeg, EGL, DRM и VA, инициализация окна, BView и двух BBitmap. Установленного автозапуска нет.

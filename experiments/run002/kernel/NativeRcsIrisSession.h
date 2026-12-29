@@ -125,8 +125,9 @@ private:
 	Event submit(const rcs_file::Job& j,Ticket& out) {
 		rcs_detail::Transaction lock(fBusy);
 		if (!lock.acquired || fPending.cookie || fUnreported || !ready(j.generation) || fSerial==UINT64_MAX
-			|| j.slot>1 || j.sequence!=1u+j.slot || j.sequence!=1+fDone.sequence
-			|| !j.context || !j.vm) return Event::Refused;
+			|| !irisControlSlot(j.slot,j.sequence) || j.sequence!=1+fDone.sequence
+			|| !j.context || !j.vm || (fContext && (fContext!=j.context || fVm!=j.vm)))
+			return Event::Refused;
 		const auto at=time();
 		if (at<0 || at>INT64_MAX/1000-kBudgetUs) return Event::Refused;
 		const Ticket ticket{j.generation,j.sequence,++fSerial};
@@ -149,6 +150,8 @@ private:
 			return status;
 		}
 		if (status!=Event::Queued || !live()) return lost();
+		fContext=j.context;
+		fVm=j.vm;
 		fPending=out=ticket;
 		return Event::Queued;
 	}
@@ -214,6 +217,7 @@ private:
 	NativeRcsIrisBacking* fPool=nullptr;
 	Ticket fPending{},fDone{};
 	uint64_t fSerial=0;
+	uint32_t fContext=0,fVm=0;
 	int64_t fLast=0,fLimit=0;
 	bool fBusy=false,fLost=false,fReleased=false,fUnreported=false,fScrubbing=false;
 };

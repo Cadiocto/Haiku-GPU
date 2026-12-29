@@ -559,16 +559,18 @@ bool RcsIrisContext::preimage(const NativeRcsIrisVm& vm,const rcs_file::Ticket& 
 		&& contextImage(fProfile,fRing,fContext,fBatch,fPages,fRoot,true);
 }
 
-// Bind the two observed initializer requests to the same file and address
-// space. This profile covers only cold render -> compute. Other workloads
-// require their own state validation, even on an already qualified GPU.
+// The logical context persists, but each submission still builds a fresh
+// private image. A shortened batch relying on retained GPU state is never
+// accepted by this full-state profile.
 bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t,
 	const RcsIrisStep& last,RcsIrisProgram program,RcsIrisStep& next) const
 {
 	if (&last==&next) return false;
 	next={};
-	if (!fResources.aux || !matches(vm,t) || fSequence!=fSlot+1u || fFineSequence!=1
-		|| fBefore || fSlot!=unsigned(fResources.buffer!=0)) return false;
+	if (!fResources.aux || !matches(vm,t) || !irisControlSlot(fSlot,fSequence)
+		|| fSlot!=unsigned(fResources.buffer!=0)) return false;
+	const uint64_t expected=fSlot ? fSequence-1:1;
+	if (fFineSequence!=expected || fBefore!=expected-1) return false;
 	const auto& job=*vm.image();
 	const auto object=[&](uint64_t va)->const rcs_file::Binding* {
 		for (unsigned i=1;i<job.count;++i) {
@@ -584,16 +586,25 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 		|| aux->writable || !scratch->writable || !fine->writable || fine==scratch
 		|| fine->gpuVa!=fFineAddress || fine->bytes!=kGpuPage || scratch->bytes!=kGpuPage)
 		return false;
+	uint32_t programBo=0,targetBo=0;
 	if (fSlot==0) {
 		if (last.sequence || last.cookie || last.generation || program.bytes || program.size)
 			return false;
 	} else {
-		if (last.sequence!=1 || last.generation!=fGeneration || !last.cookie
-			|| last.cookie==fCookie || last.context!=fContextId || last.vm!=fVmId
+		if (last.sequence!=fSequence-1 || last.generation!=fGeneration || !last.cookie
+			|| last.cookie>=fCookie || last.context!=fContextId || last.vm!=fVmId
 			|| last.root!=fRoot || last.aux!=fResources.aux || last.auxBo!=aux->handle
 			|| last.scratch!=fScratch || last.scratchBo!=scratch->handle
-			|| !last.fine || !last.fineBo || last.fine==fFineAddress || last.fineBo==fine->handle)
-			return false;
+			|| !last.fine || !last.fineBo) return false;
+		if (fSequence==2) {
+			if (last.fine==fFineAddress || last.fineBo==fine->handle || last.fineSequence!=1
+				|| last.programBo || last.targetBo || last.state.buffer) return false;
+		} else {
+			// A repeated compute must consume its own last published fence,
+			// not a reset word, the render fence or a different BO at that VA.
+			if (last.fine!=fFineAddress || last.fineBo!=fine->handle
+				|| last.fineSequence!=fBefore || !last.state.same(fResources)) return false;
+		}
 		const auto* code=object(fResources.shader);
 		const auto* target=object(fResources.buffer);
 		if (!code || !target || code->writable || !target->writable
@@ -601,6 +612,9 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 			|| code->gpuVa!=fResources.shader || code->bytes!=65536
 			|| program.size!=code->bytes || !vm.independent(program.bytes,program.size))
 			return false;
+		programBo=code->handle;
+		targetBo=target->handle;
+		if (fSequence>2 && (last.programBo!=programBo || last.targetBo!=targetBo)) return false;
 		uint8_t prefix=0;
 		for (unsigned i=0;i<64;++i) prefix|=program.bytes[i];
 		if (!prefix || __builtin_memcmp(code->storage,program.bytes,program.size)) return false;
@@ -610,7 +624,8 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 	const auto* entries=static_cast<const uint64_t*>(aux->storage);
 	for (unsigned i=0;i<aux->bytes/8;++i) if (entries[i]) return false;
 	next={fGeneration,fSequence,fCookie,fRoot,fResources.aux,fScratch,fFineAddress,
-		fContextId,fVmId,aux->handle,scratch->handle,fine->handle};
+		fContextId,fVmId,aux->handle,scratch->handle,fine->handle,
+		fFineSequence,programBo,targetBo,fResources};
 	return true;
 }
 

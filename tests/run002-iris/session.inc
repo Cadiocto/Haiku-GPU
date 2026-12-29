@@ -45,7 +45,7 @@ uint32_t serial;
 Context ctx{};
 Gem objects[16]{};
 void* areas[16]{};
-Ticket current{};
+Ticket current{},retired{};
 bool cleaning=false,refuseScrub=false,paused=false,deny=false,resume=true,valid=true;
 unsigned rejected=0,ended=0,scrubbed=0;
 area_id allocate(void** out,size_t bytes) {
@@ -91,12 +91,17 @@ void openClient(uint32_t gen,RcsIrisProgram reference) {
 				assert(!ok && owner.releasable());
 				++scrubbed;
 				cleaning=false;
-			} else if (ok) ++ended; else ++rejected;
+			} else if (ok) {
+				retired=t;
+				++ended;
+			} else ++rejected;
 			return true;
 		},[](void*,uint64_t e,const Ticket& t,NativeRcsIrisBacking& backing) {
 			assert(locked && &backing==&owner && !paused && !win::held && !cleaning);
-			assert(e==epoch && t.generation==serial && t.cookie==current.cookie);
+			assert(e==epoch && t.generation==serial && t.cookie==retired.cookie
+				&& t.sequence==retired.sequence && t.generation==retired.generation);
 			if (refuseScrub) return false;
+			current=t;
 			return paused=cleaning=true;
 		},[](void*){ return win::nowUs; },
 		[](void*,unsigned us){ assert(paused && us && us<=50); win::nowUs+=us; },nullptr,nullptr};
@@ -117,7 +122,7 @@ void openClient(uint32_t gen,RcsIrisProgram reference) {
 		win::nowUs+=us;
 		if (completionTag) {
 			assert(us==50);
-			win::complete(1,completionTag);
+			win::complete(1,completionTag,current.sequence-1);
 			completionTag=0;
 		}
 	});
@@ -146,8 +151,59 @@ void openClient(uint32_t gen,RcsIrisProgram reference) {
 	assert(run(ContextExt,ctx)==B_OK);
 	for (auto& obj:objects) obj={};
 }
+// Reject stale or substituted inputs before LOAD. Fork to preserve the
+// unmodified control file and last eviction for the valid follow-up.
+void checkRepeatedInput(ExecBuffer exec,Object* bos) {
+	for (unsigned mode=0;mode<13;++mode) {
+		const auto child=fork();
+		assert(child>=0);
+		if (!child) {
+			if (mode<3) {
+				uint64_t fine=mode==0?0:mode==1?2:UINT64_C(0x100000001);
+				Transfer tx{bos[8].handle,0,0,8,uintptr_t(&fine)};
+				assert(run(Write,tx)==B_OK);
+			} else if (mode<5) {
+				uint32_t value=mode==3?1:3;
+				Transfer tx{bos[0].handle,0,736+16,4,uintptr_t(&value)};
+				assert(run(Write,tx)==B_OK);
+			} else if (mode<8) {
+				// Same VA and bytes, different GEM identity.
+				const unsigned i=mode==5?8:mode==6?5:3;
+				Gem replacement{i==8?4096u:i==5?65536u:16384u,0,0};
+				assert(run(Create,replacement)==B_OK);
+				static uint8_t data[65536];
+				Transfer tx{bos[i].handle,0,0,replacement.size,uintptr_t(data)};
+				assert(run(Read,tx)==B_OK);
+				tx.handle=bos[i].handle=replacement.handle;
+				assert(run(Write,tx)==B_OK);
+			} else if (mode==8) exec.flags&=~1u;
+			else if (mode==9) {
+				uint32_t map[4]{};
+				Extension ex[2]{};
+				ex[0].next=uintptr_t(&ex[1]);
+				ex[0].param={0,16,10,uintptr_t(map)};
+				ex[1].param={0,0,9,1};
+				Context other{0,1,uintptr_t(ex)};
+				assert(run(ContextExt,other)==B_OK && other.id!=ctx.id);
+				exec.context=other.id;
+			} else if (mode==10) bos[5].flags=0x5c;
+			else if (mode==11) bos[8].va=0x7eaa000000ull;
+			else exec.bytes=744;
+			assert(run(Exec,exec)==B_NOT_SUPPORTED && !paused && !win::held && !win::bound);
+			n150_gl::RcsReceipt q{};
+			assert(run(Query,q)==B_OK && q.submitted==2 && q.completed==2);
+			runWorker();
+			// A refused request can consume a lease serial. The file still
+			// owes its last retired ticket to the scrubber on immediate close.
+			assert(NativeRcsFile::release(fd)==B_OK && !fd && !active->retained());
+			_exit(0);
+		}
+		int code=0;
+		assert(waitpid(child,&code,0)==child && WIFEXITED(code) && !WEXITSTATUS(code));
+	}
+}
 void issue(const Job& j,unsigned tag) {
-	if (cpuResources.full) cpuResources.importJob(j);
+	if (cpuResources.full && j.sequence<=2) cpuResources.importJob(j);
 	Object bos[9]{};
 	for (unsigned i=0;i<j.count;++i) {
 		const auto& b=j.objects[i];
@@ -157,6 +213,21 @@ void issue(const Job& j,unsigned tag) {
 			assert(run(Create,obj)==B_OK && obj.handle);
 			Transfer tx{obj.handle,0,0,b.bytes,uintptr_t(b.storage)};
 			assert(run(Write,tx)==B_OK);
+		} else if (j.sequence>2) {
+			assert(j.slot==1 && obj.size==b.bytes);
+			Transfer tx{obj.handle,0,0,b.bytes,uintptr_t(b.storage)};
+			if (i==0 || i==3) {
+				assert(run(Write,tx)==B_OK);
+			} else if (i==8) {
+				uint64_t before=0;
+				tx.size=sizeof(before);
+				tx.data=uintptr_t(&before);
+				assert(run(Read,tx)==B_OK && before==j.sequence-2);
+			} else {
+				alignas(8) static uint8_t prior[2097152];
+				tx.data=uintptr_t(prior);
+				assert(b.bytes<=sizeof(prior) && run(Read,tx)==B_OK && !memcmp(prior,b.storage,b.bytes));
+			}
 		} else {
 			assert(obj.size==b.bytes && (b.handle==3 || b.handle==1));
 			// A repeated BO must retain the exact previous bytes through
@@ -197,6 +268,7 @@ void issue(const Job& j,unsigned tag) {
 		int status=0;
 		assert(waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status));
 	}
+	if (j.sequence==3) checkRepeatedInput(exec,bos);
 	deny=true;
 	assert(run(Exec,exec)==B_NOT_SUPPORTED && !paused && !win::held);
 	deny=false;
@@ -237,6 +309,22 @@ void issue(const Job& j,unsigned tag) {
 			assert(waitpid(pid,&code,0)==pid && WIFEXITED(code) && !WEXITSTATUS(code));
 		}
 	}
+	if (j.sequence==3) {
+		for (unsigned fault=0;fault<3;++fault) {
+			const auto child=fork();
+			assert(child>=0);
+			if (!child) {
+				win::complete(1,tag,fault==0?1:2);
+				if (fault==1) result[1][0]^=1; // corrupt a guard
+				if (fault==2) result[5][0]|=UINT64_C(1)<<32;
+				assert(active->service()==Event::Lost && paused && active->retained());
+				assert(NativeRcsFile::release(fd)==B_BUSY && fd);
+				_exit(0);
+			}
+			int code=0;
+			assert(waitpid(child,&code,0)==child && WIFEXITED(code) && !WEXITSTATUS(code));
+		}
+	}
 	assert(active->service()==Event::Pending);
 	assert(port.scheduled() && !port.drained(dpc.queue));
 	if (!j.slot) win::complete(j.slot,tag);
@@ -259,13 +347,15 @@ void issue(const Job& j,unsigned tag) {
 		memset(file[674],0,read.size);
 		assert(run(Read,read)==B_OK);
 		const auto* words=reinterpret_cast<const uint32_t*>(file[674]);
+		const auto seed=j.sequence>2 ? serial+uint32_t(j.sequence-2)*65536
+			:cpuResources.full ? (serial==20?0u:65536u):serial;
 		for (unsigned i=0;i<3072;++i)
-			assert(words[i]==(((cpuResources.full ? (serial==20?0u:65536u):serial)+i)^(i==1535 ? 0x9e3779b9u:0u)));
+			assert(words[i]==((seed+i)^(i==1535 ? 0x9e3779b9u:0u)));
 	}
 	assert(!api->releaseCompleted(api->cookie,wrong));
 }
-void closeClient() {
-	assert(ended==2*(serial-19) && rejected==serial-19);
+void closeClient(unsigned jobs) {
+	assert(ended==jobs*(serial-19) && rejected==(jobs-1)*(serial-19));
 	refuseScrub=true;
 	assert(!owner.releaseGeneration(epoch,current)); // no peer loan after ack
 	assert(NativeRcsFile::release(fd)==B_BUSY && fd && !paused && active->retained());

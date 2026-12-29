@@ -255,7 +255,7 @@ public:
 		if (!lock.acquired || fBacking || fFixedMode || fIrisBound || !fIrisQueue.available(job.slot)
 			|| !pool.reserved() || !pool.releasable() || !ticket.cookie
 			|| ticket.generation!=job.generation || ticket.sequence!=job.sequence
-			|| job.slot>1 || job.sequence!=1u+job.slot || until==INT64_MAX)
+			|| !irisControlSlot(job.slot,job.sequence) || until==INT64_MAX)
 			return Event::Refused;
 		fIrisMode=true;
 		if (prepare(b,gate,engine,unbound,screen,denied,count,0,0,until)!=Result::Idle)

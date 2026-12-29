@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris в одном контексте и разбор двух отказов №135
+
+Локально обе полные группы run-host-tests и run-bcs0-host-tests для 0df7807e PASS. Нативно haiku_egl, Iris, app_server, привязка Direct PASS, исполнения на устройстве нет. Новое покрытие в tests/run002-iris/{context.cpp,session.inc,pair.inc,window.inc} и rcs/LIFECYCLE.md.
+
+На 0df7807e [№135](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52551812889) FAIL. Архив 18160295151 SHA256 25f404a4e7459a402e2b8882c8ce483519da3df8e8716d9bb3a55c0d93057fa4. Ошибка loader.py:183 помешала созданию native-iris/IRIS.sha256. Direct после успешной линковки остановлен именно на отсутствии этого файла. Исправление 7ac36867 уже в ветке. Live не запускался. RC2 не менялся. База [28096118](https://github.com/Cadiocto/Haiku-GPU/commit/28096118b38774f564078d718745294fa7704b91).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Direct · запуск двух проверок нативных загрузчиков из гостя
 
 На Linux после stage-live-media.sh повторены tests/run002-tl18-desktop/check-direct-native.sh, private-package.py, tests/run002-bview/check.sh, test_guest_probes.py и test_private_mesa.py, код 0. Стенд с dlopen, dlsym и dladdr проверил 25 отказов, 4 подмены ELF, 10 искажений отчётов и два отказа итогового сценария.

@@ -469,6 +469,21 @@ program reference across execution. It cannot be supplied by a GEM view,
 a private snapshot or an ioctl. Absence of the reference rejects compute.
 No part of this test supplies an executable shader to the kernel.
 
+After the initializer pair the same file can submit complete compute
+requests in slot 1. Each consumes the preceding compute fence and advances
+it by one at the same address in the same object. The context, VM, root,
+state layout, program and target object IDs must all persist. Every request
+rebuilds the private image, checks the entire program against the independent
+reference and verifies all 3072 result words. The session stops at logical
+sequence 2046 or earlier if physical tags run out. Short batches depending
+on retained physical state remain unsupported.
+
+The additional RAM test opens two sessions with one render and five full
+compute requests each. It checks 30720 words, 396 PTE restorations and
+rejections on the third request. The extra dispatches repeat the initial
+768-byte profile with updated fences and input data. They are synthetic
+and do not establish the command layout of a live Mesa repeat.
+
 The two-context host test in tests/run002-iris/pair.inc uses a sentinel in
 place of executable instructions and simulated writes to private memory.
 It checks all 6144 words, stale eviction, sticky disagreement after eviction

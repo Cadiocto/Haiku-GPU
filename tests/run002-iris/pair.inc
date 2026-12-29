@@ -78,8 +78,10 @@ status_t get_memory_map(const void* ptr,size_t n,physical_entry* out,int32_t cou
 	}
 	return B_BAD_DATA;
 }
-static void checkBackingPair()
+static void checkBackingPair(unsigned repeats=0)
 {
+	assert(!repeats || win::client);
+	const unsigned jobs=2+repeats;
 	old.count=1;
 	old.pages[0].physical=0x1000000;
 	assert(preserveIdentity(plan,{0xe00000,4096}));
@@ -114,7 +116,20 @@ static void checkBackingPair()
 			const Ticket t{gen,slot+1,100*cycle+slot};
 			const Job job{gen,slot+1,31+cycle,30+cycle,0,len,slot?9u:4u,bos,slot};
 			if (win::client) {
-				ctl::issue(job,2*(cycle-1)+slot+1);
+				const unsigned tag=jobs*(cycle-1)+slot+1;
+				ctl::issue(job,tag);
+				// Repeat the already decoded full control profile. Only the
+				// terminal immediate and the guarded input change. This models
+				// complete state resubmission, not a shortened Mesa batch.
+				if (slot) for (unsigned i=1;i<=repeats;++i) {
+					auto* words=reinterpret_cast<uint32_t*>(file[0]);
+					assert(words[736/4]==0x7a000004 && words[736/4+4]==i);
+					words[736/4+4]=i+1;
+					for (unsigned j=0;j<3072;++j) input[j]=gen+i*65536+j;
+					auto again=job;
+					again.sequence+=i;
+					ctl::issue(again,tag+i);
+				}
 				continue;
 			}
 			if (win::use) {
@@ -161,13 +176,13 @@ static void checkBackingPair()
 			for (unsigned i=0;i<3072;++i)
 				assert(input[i]==((i+gen)^(slot && i==1535 ? 0x9e3779b9u:0u)));
 		}
-		if (win::client) ctl::closeClient();
+		if (win::client) ctl::closeClient(jobs);
 		else assert(owner.releaseGeneration(epoch,evicted));
 		for (unsigned i=0;i<3;++i)
 			for (unsigned j=0;j<nPages[i]*512;++j) assert(!banks[i][j]);
 	}
 	attached=false;
-	if (win::use) assert(win::sets==6*18 && win::globals.discard()==B_OK && !win::allocated);
+	if (win::use) assert(win::sets==2*(2*jobs-1)*18 && win::globals.discard()==B_OK && !win::allocated);
 	assert(owner.discard()==B_OK && closed==3);
 	puts("PASS bound Iris render -> compute twice, 6144 words, stale eviction and post-bind drift quarantined, private scrub, simulated GPU writes");
 }

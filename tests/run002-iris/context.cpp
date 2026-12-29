@@ -429,6 +429,18 @@ int main()
 	int status=0;
 	assert(waitpid(fileChild,&status,0)==fileChild && WIFEXITED(status) && !WEXITSTATUS(status));
 	puts("PASS Iris ioctl -> private desktop queue, 2 opens, 4 RAM jobs, 6144 words, 108 PTEs, GPU=NOT_RUN");
+	assert(irisControlSlot(0,1) && irisControlSlot(1,2) && irisControlSlot(1,2046));
+	assert(!irisControlSlot(1,1) && !irisControlSlot(1,0) && !irisControlSlot(0,3)
+		&& !irisControlSlot(2,3) && !irisControlSlot(1,2047) && !irisControlSlot(1,UINT64_MAX));
+	const auto repeat=fork();
+	assert(repeat>=0);
+	if (!repeat) {
+		win::client=win::use=true;
+		checkBackingPair(4);
+		_exit(0);
+	}
+	assert(waitpid(repeat,&status,0)==repeat && WIFEXITED(status) && !WEXITSTATUS(status));
+	puts("PASS Iris same context full-state repeats, 2 opens, 12 RAM jobs, 30720 words, 396 PTEs, GPU=NOT_RUN");
 	const auto desktopChild=fork();
 	assert(desktopChild>=0);
 	if (!desktopChild) {

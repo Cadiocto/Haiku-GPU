@@ -79,9 +79,9 @@ const RcsPlatformLease platform{&globals,regs,
 		memset(regs,0,sizeof(regs));
 		return true;
 	},[](void*)->int64_t { return nowUs; }};
-void complete(unsigned slot,unsigned tag)
+void complete(unsigned slot,unsigned tag,uint64_t fine=1)
 {
-	result[slot?5:1][0]=1;
+	result[slot?5:1][0]=fine;
 	if (slot) reinterpret_cast<uint32_t*>(result[1])[1535]^=0x9e3779b9;
 	regs[0x3a0/4]=(tag&1)?2:0x2002;
 	regs[0x234/4]=1;

@@ -23,11 +23,13 @@ struct RcsIrisProgram {
 	const uint8_t* bytes;
 	uint32_t size;
 };
-// Carried between two retired logical slots by the resident owner only.
-struct RcsIrisStep {
-	uint64_t generation,sequence,cookie,root,aux,scratch,fine;
-	uint32_t context,vm,auxBo,scratchBo,fineBo;
-};
+// The only admitted sequence is one full render initializer followed
+// by complete, separately validated control dispatches. Physical tags
+// never wrap and may exhaust earlier if the owner served another file.
+inline bool irisControlSlot(unsigned slot,uint64_t sequence)
+{
+	return sequence && sequence<=2046 && slot==(sequence==1 ? 0u:1u);
+}
 // Cold image only. No engine submission or policy admission is implied.
 // An independent validator must admit the complete private command stream
 // and its indirect objects before the owner can bind the snapshot.
@@ -37,6 +39,14 @@ struct RcsIrisResources {
 		return aux==r.aux && pool==r.pool && curbe==r.curbe && idd==r.idd
 			&& shader==r.shader && table==r.table && surface==r.surface && buffer==r.buffer;
 	}
+};
+// This record is internal and advances only after the previous submission
+// was evicted, its writeback checked and the private snapshot restored.
+struct RcsIrisStep {
+	uint64_t generation,sequence,cookie,root,aux,scratch,fine;
+	uint32_t context,vm,auxBo,scratchBo,fineBo;
+	uint32_t fineSequence,programBo,targetBo;
+	RcsIrisResources state;
 };
 class RcsIrisContext {
 public:
