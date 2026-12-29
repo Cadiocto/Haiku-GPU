@@ -24,8 +24,13 @@ def parse(trace, reuse):
     runs = {(a, f): [] for a in (90, 270) for f in (0, 1)}
     for number, line in enumerate(trace.read_text().splitlines(), 1):
         nums = list(map(int, line.split()))
-        require(len(nums) == len(FIELDS) and min(nums) >= 0, f'bad row {number}')
+        require(len(nums) in (len(FIELDS),len(FIELDS)+1) and min(nums) >= 0, f'bad row {number}')
         row = dict(zip(FIELDS, nums))
+        if len(nums) > len(FIELDS):
+            row['draw_cpu_ns'] = nums[-1]
+            # Wall and CPU clocks are sampled separately. Sub-microsecond
+            # rounding differences need not imply negative waiting.
+            row['draw_off_cpu_ns'] = max(0, row['draw_ns'] - nums[-1])
         key = (row['angle'], row['lose'])
         require(key in runs, f'bad orientation or mode at line {number}')
         rows = runs[key]

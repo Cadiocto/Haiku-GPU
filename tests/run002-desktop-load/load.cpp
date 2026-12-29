@@ -2,6 +2,7 @@
 // Two concurrent CPU producers, a serialized compositor and an isolated
 // screen in RAM. The reference uses the original unaccelerated CPU bands.
 #include "model.h"
+#include <time.h>
 #include <barrier>
 #include <thread>
 #include "media/Run002YuvDisplay.h"
@@ -165,13 +166,17 @@ void scene(unsigned angle,unsigned frames,bool lose)
 		// Alternate the ordering to limit the bias from a warm reference.
 		int64_t stockNs=i%2 ? 0:stock();
 		model.drop=lose && i==frames/2;
+		struct timespec t0{},t1{};
 		const auto submit=Timer::now();
+		assert(clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t0)==0);
 		{
 			BAutolock owner(hw.fFloatingOverlaysLock);
 			assert(owner.IsLocked());
 			if (!comp._TryDesktopLayers(bg)) comp._DrawBand(damage.Frame(),columns);
 		}
+		assert(clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t1)==0);
 		const auto drawNs=elapsed(submit);
+		const int64_t cpuNs=(t1.tv_sec-t0.tv_sec)*1000000000LL+t1.tv_nsec-t0.tv_nsec;
 		if (i%2) stockNs=stock();
 		assert(hw.back.data==expected.data && hw.front.data==panel);
 		const bool fallback=lose && i>=frames/2;
@@ -202,7 +207,7 @@ void scene(unsigned angle,unsigned frames,bool lose)
 		assert(hw.front.data==panel && receipt.pixels==painted && (!repeat(i) || !changed));
 		const auto accelerated=t.layerPixels-before.layerPixels;
 		assert(keep || fallback || accelerated+t.splitPixels-before.splitPixels==painted);
-		printf("%u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %lld %lld %lld %lld %lld %lld %lld\n",
+		printf("%u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %lld %lld %lld %lld %lld %lld %lld %lld\n",
 			angle,unsigned(lose),i,unsigned(repeat(i)),unsigned(fallback),unsigned(changed),
 			unsigned(painted),unsigned(accelerated),unsigned(t.splitRects-before.splitRects),
 			unsigned(model.upload-service.upload),unsigned(model.download-service.download),
@@ -210,7 +215,7 @@ void scene(unsigned angle,unsigned frames,bool lose)
 			unsigned(t.controls-before.controls),unsigned(t.committed-before.committed),
 			unsigned(kept),unsigned(t.guardBytes-before.guardBytes),unsigned(t.clearedBytes-before.clearedBytes),
 			(long long)videoNs,(long long)scrollNs,(long long)waitNs,(long long)stockNs,
-			(long long)drawNs,(long long)(model.ioctlNs-service.ioctlNs),(long long)rotateNs);
+			(long long)drawNs,(long long)(model.ioctlNs-service.ioctlNs),(long long)rotateNs,(long long)cpuNs);
 	}
 	editor.join();
 	player.join();
