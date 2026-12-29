@@ -16,6 +16,9 @@ struct renku_va_transport {
 /* Duplicates fd only after protected native media capability validation.
  * Does not perform decoding or transfer ownership of the supplied fd. */
 VADisplay vaGetDisplayRenkuN150(int fd);
+/* Separate transport for the one-reference H.264 High I/P subset only.
+ * The ordinary display constructor rejects this transport. */
+VADisplay vaGetDisplayRenkuN150IP(int fd);
 #ifdef __cplusplus
 }
 #endif

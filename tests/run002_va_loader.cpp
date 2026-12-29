@@ -14,6 +14,7 @@
 
 static int original,duplicate=-1;
 static bool ready=false,stale=false,failClose=false;
+static bool ip=false;
 static unsigned queries,limits,binds,unbinds;
 extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 {
@@ -27,7 +28,8 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 		auto* caps=va_arg(ap,renku_n150_media_caps*);
 		assert(va_arg(ap,size_t)==sizeof(*caps));
 		++queries;
-		if (ready) *caps={1,32,0x46d48086,0x80391e50,15,stale ? 2u : 1u,0,0};
+		if (ready) *caps={1,32,0x46d48086,0x80391e50,15,
+			stale ? 2u : ip ? RENKU_N150_CODEC_AVC_IP_ONLY:1u,0,0};
 	} else {
 		assert(op==RENKU_N150_MEDIA_VLD);
 		auto* q=va_arg(ap,renku_vld_control*);
@@ -36,13 +38,13 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 		q->out.result=RENKU_VLD_OK;
 		switch (q->in.op) {
 			case RENKU_VLD_LIMITS:
-				q->out.profiles=RENKU_AVC_HIGH;
+				q->out.profiles=ip ? (RENKU_AVC_HIGH_IDR|RENKU_AVC_HIGH_IP):unsigned(RENKU_AVC_HIGH);
 				q->out.max_width=1920;
 				q->out.max_height=1088;
 				++limits;
 				break;
 			case RENKU_VLD_BIND:
-				assert(q->in.owner==31 && q->in.profile==RENKU_AVC_HIGH);
+				assert(q->in.owner==31 && q->in.profile==(ip ? RENKU_AVC_HIGH_IP:RENKU_AVC_HIGH));
 				q->out.context=45;
 				++binds;
 				break;
@@ -103,6 +105,27 @@ int main()
 		assert(vaTerminate(dpy)==(failClose ? VA_STATUS_ERROR_OPERATION_FAILED : VA_STATUS_SUCCESS));
 		closed();
 	}
-	assert(queries==9 && limits==2 && binds==2 && unbinds==2 && !close(original));
+	assert(queries==9 && limits==2 && binds==2 && unbinds==2);
+	failClose=false;
+	assert(!vaGetDisplayRenkuN150IP(original));
+	closed();
+	ip=true;
+	assert(!vaGetDisplayRenkuN150(original));
+	closed();
+	dpy=vaGetDisplayRenkuN150IP(original);
+	assert(dpy && !vaInitialize(dpy,&major,&minor));
+	assert(!strcmp(vaQueryVendorString(dpy),"RenkuOS N150 AVC High IP subset"));
+	VAConfigID id=0;
+	VASurfaceID pair[2]{};
+	VAContextID context=0;
+	assert(!vaCreateConfig(dpy,VAProfileH264High,VAEntrypointVLD,nullptr,0,&id));
+	assert(!vaCreateSurfaces(dpy,VA_RT_FORMAT_YUV420,128,80,pair,2,nullptr,0));
+	assert(vaCreateContext(dpy,id,128,80,VA_PROGRESSIVE,pair,1,&context)!=VA_STATUS_SUCCESS);
+	assert(!vaCreateContext(dpy,id,128,80,VA_PROGRESSIVE,pair,2,&context));
+	assert(!vaDestroyContext(dpy,context) && !vaDestroySurfaces(dpy,pair,2));
+	assert(!vaDestroyConfig(dpy,id) && !vaTerminate(dpy));
+	closed();
+	assert(queries==14 && limits==3 && binds==3 && unbinds==3 && !close(original));
+	puts("PASS distinct private AVC IP display, generic discovery refused, 1 target refused, 2 targets bound");
 	puts("PASS libva 2.22 actual dlopen + renku_iHD, fd lifetime, BCS_ONLY, stale, clean and failed unbind. Mock ioctl only, VCS=NOT_RUN");
 }

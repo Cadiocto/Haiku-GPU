@@ -271,9 +271,6 @@ void control(renku_vld_control& q)
 	if (op==RENKU_VLD_LIMITS) {
 		start();
 		assert(issue(q)==B_OK && q.out.profiles==(RENKU_AVC_HIGH_IDR|RENKU_AVC_HIGH_IP));
-		// Only the host DSO fixture sees a generic profile. Production
-		// providers do not advertise this subset as unrestricted AVC.
-		q.out.profiles=RENKU_AVC_HIGH;
 	} else if (op==RENKU_VLD_WAIT) wait(q);
 	else if (op==RENKU_VLD_UNBIND) {
 		assert(issue(q)==B_OK && storage.releasable());
@@ -294,8 +291,7 @@ void control(renku_vld_control& q)
 			"retired=%u weighted=%u refusals=%u NV12=CPU_fixture VCS=NOT_RUN\n",
 			layout.width,layout.height,targets,slices,refs,retiredCount,unsigned(weighted),(weighted ? 25:17)*refs);
 	} else {
-		assert(x.profile==RENKU_AVC_HIGH);
-		x.profile=RENKU_AVC_HIGH_IP;
+		assert(x.profile==RENKU_AVC_HIGH_IP);
 		if (op==RENKU_VLD_BIND) {
 			bind(x);
 			assert(issue(q)==B_OK);
@@ -303,7 +299,7 @@ void control(renku_vld_control& q)
 			assert(op==RENKU_VLD_SUBMIT);
 			submit(q);
 		}
-		x.profile=RENKU_AVC_HIGH;
+		assert(x.profile==RENKU_AVC_HIGH_IP);
 	}
 }
 }

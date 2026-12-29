@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Real libavcodec VA submissions, private driver, mock VCS registers and
-// CPU NV12 fixture. Only the test transport selects the IP subset.
+// CPU NV12 fixture. No substitution of profiles in the ioctl adapter.
 #include "RenderAvcBatch.h"
 #include "Run002VaDecoder.h"
 #include "va_renku.h"
@@ -145,8 +145,12 @@ int main(int argc,char** argv)
 	fixture.caps.codecs=RENKU_N150_CODEC_H264;
 	// The production VA entry point must refuse the two diagnostic bits.
 	assert(__vaDriverInit_1_22(&driver)!=VA_STATUS_SUCCESS && !driver.pDriverData);
+	fixture.caps.codecs=RENKU_N150_CODEC_AVC_IP_ONLY|RENKU_N150_CODEC_H264;
+	assert(__vaDriverInit_1_22(&driver)!=VA_STATUS_SUCCESS && !driver.pDriverData);
+	fixture.caps.codecs=RENKU_N150_CODEC_AVC_IP_ONLY;
 	diagnosticOnly=false;
 	assert(__vaDriverInit_1_22(&driver)==VA_STATUS_SUCCESS);
+	assert(!strcmp(driver.str_vendor,"RenkuOS N150 AVC High IP subset"));
 	AVFormatContext* format=nullptr;
 	assert(avformat_open_input(&format,argv[1],nullptr,nullptr)==0 && format->nb_streams==1);
 	const AVCodec* codec=avcodec_find_decoder_by_name("h264");

@@ -28,6 +28,7 @@ constexpr Mode modes[]={
 	MODE(H264ConstrainedBaseline,AVC_BASE,H264,nv,VAPictureParameterBufferH264,H264),
 	MODE(H264Main,AVC_MAIN,H264,nv,VAPictureParameterBufferH264,H264),
 	MODE(H264High,AVC_HIGH,H264,nv,VAPictureParameterBufferH264,H264),
+	MODE(H264High,AVC_HIGH_IP,H264,nv,VAPictureParameterBufferH264,H264),
 	MODE(HEVCMain,HEVC_MAIN,HEVC,nv,VAPictureParameterBufferHEVC,HEVC),
 	MODE(HEVCMain10,HEVC_MAIN10,HEVC,p10,VAPictureParameterBufferHEVC,HEVC),
 	MODE(VP9Profile0,VP9_0,VP9,nv,VADecPictureParameterBufferVP9,VP9),
@@ -206,6 +207,8 @@ VAStatus bind(C c,VAConfigID id,int width,int height,int flags,VASurfaceID* ids,
 		if (m.profile==d.profile && m.format==d.target(ids[0])->format
 			&& (m.bit&d.limits.profiles)) choice=&m;
 	if (!choice) return VA_STATUS_ERROR_UNSUPPORTED_PROFILE;
+	if (choice->bit==RENKU_AVC_HIGH_IP
+		&& (n<2 || n>20 || width>1920 || height>1088 || ((width|height)&15))) return invalid;
 	renku_vld_control q{};
 	q.in.profile=choice->bit;
 	q.in.width=width;
@@ -298,13 +301,15 @@ struct References {
 		}
 		return false;
 	}
-	bool slice(unsigned codec,const void* bytes) const
+	bool slice(unsigned codec,const void* bytes,bool ip) const
 	{
 		if (codec==RENKU_N150_CODEC_H264) {
 			VASliceParameterBufferH264 s;
 			memcpy(&s,bytes,sizeof(s));
 			if (s.slice_type>9) return false;
 			const unsigned kind=s.slice_type%5; // P, B, I, SP, SI
+			if (ip && ((s.slice_type!=0 && s.slice_type!=2)
+				|| (kind==0 && s.num_ref_idx_l0_active_minus1))) return false;
 			if (kind==2 || kind==4) return true;
 			const auto list=[&](const VAPictureH264* refs,unsigned last) {
 				if (last>=32) return false;
@@ -348,9 +353,12 @@ bool picture(const Driver& d,unsigned id,const void* bytes,const Target& t,Refer
 		case RENKU_N150_CODEC_H264: {
 			VAPictureParameterBufferH264 p;
 			memcpy(&p,bytes,sizeof(p));
+			unsigned refsUsed=0;
 			for (unsigned i=0;i<16;++i) {
 				const auto& r=p.ReferenceFrames[i];
 				if (r.flags&VA_PICTURE_H264_INVALID) continue;
+				if (d.mode->bit==RENKU_AVC_HIGH_IP && (++refsUsed>1
+					|| (r.flags&VA_PICTURE_H264_LONG_TERM_REFERENCE))) return false;
 				if (!refs.include(d,r.picture_id)) return false;
 				refs.slots[i]=r.picture_id;
 			}
@@ -425,7 +433,8 @@ VAStatus submit(C c,VAContextID id)
 	if (count<=i || (count-i)%2) return invalid;
 	for (;i<count;i+=2) {
 		if (parts[i].type!=VASliceParameterBufferType || parts[i+1].type!=VASliceDataBufferType
-			|| !refs.slice(d.mode->codec,reinterpret_cast<void*>(parts[i].address)))
+			|| !refs.slice(d.mode->codec,reinterpret_cast<void*>(parts[i].address),
+				d.mode->bit==RENKU_AVC_HIGH_IP))
 			return invalid;
 		// Common VA 1.22 slice prefix for AVC, HEVC, VP9 and AV1.
 		uint32_t header[3];
@@ -716,8 +725,16 @@ extern "C" VAStatus __vaDriverInit_1_22(VADriverContextP ctx)
 	renku_vld_control q{};
 	const bool ok=d->call(RENKU_VLD_LIMITS,q);
 	d->limits=q.out;
+	const bool ip=caps.codecs==RENKU_N150_CODEC_AVC_IP_ONLY;
 	unsigned codecs=0,profiles=0;
-	for (auto& m:modes) if (m.bit&q.out.profiles) {
+	// Only the explicitly scoped IP frontend may negotiate the private
+	// profile. Keep the original wire bit all the way through SUBMIT.
+	if (ip) {
+		profiles=RENKU_AVC_HIGH_IDR|RENKU_AVC_HIGH_IP;
+		codecs=RENKU_N150_CODEC_AVC_IP_ONLY;
+		if (d->limits.max_width>1920) d->limits.max_width=1920;
+		if (d->limits.max_height>1088) d->limits.max_height=1088;
+	} else for (auto& m:modes) if (m.bit!=RENKU_AVC_HIGH_IP && (m.bit&q.out.profiles)) {
 		codecs|=m.codec;
 		profiles|=m.bit;
 	}
@@ -727,7 +744,7 @@ extern "C" VAStatus __vaDriverInit_1_22(VADriverContextP ctx)
 		return VA_STATUS_ERROR_INVALID_DISPLAY;
 	}
 	ctx->pDriverData=d;
-	ctx->str_vendor="RenkuOS N150 native VLD";
+	ctx->str_vendor=ip ? "RenkuOS N150 AVC High IP subset":"RenkuOS N150 native VLD";
 	ctx->max_profiles=8;
 	ctx->max_entrypoints=ctx->max_attributes=ctx->max_subpic_formats=1;
 	ctx->max_image_formats=2;

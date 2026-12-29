@@ -14,6 +14,9 @@
 #define RENKU_N150_CODEC_HEVC UINT32_C(2)
 #define RENKU_N150_CODEC_VP9 UINT32_C(4)
 #define RENKU_N150_CODEC_AV1 UINT32_C(8)
+/* Exclusive private low-delay qualification bit. Never combine with
+ * general codec bits or translate to full H.264 playback support. */
+#define RENKU_N150_CODEC_AVC_IP_ONLY UINT32_C(16)
 struct renku_n150_media_caps {
 	uint32_t version,size,pci_identity,pci_subsystem;
 	uint32_t capabilities,codecs,revision,reserved;

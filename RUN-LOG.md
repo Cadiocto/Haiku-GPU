@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Отдельный дисплей VA для H.264 I/P
+
+ASAN_OPTIONS=detect_leaks=0 RUN002_AVC_ASAN=1 N150_INTEL_MFX=$KIT/reference/mfx bash experiments/run002/media/test-avc-idr.sh <va22> <ff6>, повтор с --host-ffmpeg7 <ff-sdk>. Затем media/libva/test-va-loader.sh <va22> и tests/run002-va-query/check.sh <ff-sdk> <libva22>. Все четыре вызова прошли.
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1 собирает 09d01f80. Этот код в нём отсутствует. RC2 и поворот сохранены. База [57f7a263](https://github.com/Cadiocto/Haiku-GPU/commit/57f7a263e643c1eff3cfeb40366e1d267b3e5538).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Прямой поворот до 16 областей, измерение повторов и изменений
 
 Linux x86_64, команды и сценарий в tests/run002-desktop-load/REGIONS-RU.md, статистика в evidence/TL18-CODE11/regions/summary.json. Проверены 3072 кадра на BRegion и методах композитора, 90° и 270°. Повтор check-repeats.sh и tests/run002-tiled/check.sh прошёл. Вызовы 1536 → 768, передача в каждом направлении 3185049600 → 1592524800 байт.

@@ -11,7 +11,7 @@
 #include "va_internal.h"
 #include "va_renku.h"
 
-static int renkuMediaCaps(int fd,struct renku_n150_media_caps* caps)
+static int renkuMediaCaps(int fd,struct renku_n150_media_caps* caps,int ip)
 {
 	memset(caps,0,sizeof(*caps));
 	caps->version=RENKU_N150_MEDIA_VERSION;
@@ -23,8 +23,10 @@ static int renkuMediaCaps(int fd,struct renku_n150_media_caps* caps)
 	return ioctl(fd,RENKU_N150_MEDIA_QUERY,caps,sizeof(*caps))==0
 		&& caps->version==RENKU_N150_MEDIA_VERSION && caps->size==sizeof(*caps)
 		&& caps->pci_identity==0x46d48086 && caps->pci_subsystem==0x80391e50
-		&& (caps->capabilities&required)==required && (caps->codecs&codecs)
-		&& !(caps->codecs&~codecs) && !caps->revision && !caps->reserved;
+		&& caps->capabilities==required
+		&& (ip ? caps->codecs==RENKU_N150_CODEC_AVC_IP_ONLY
+			: (caps->codecs&codecs) && !(caps->codecs&~codecs))
+		&& !caps->revision && !caps->reserved;
 }
 
 static void destroyRenku(VADisplayContextP display)
@@ -42,7 +44,8 @@ static VAStatus renkuDriverNames(VADisplayContextP display,char** names,unsigned
 	if (!names || !count || !*count) return VA_STATUS_ERROR_INVALID_PARAMETER;
 	const struct renku_va_transport* state=display->pDriverContext->native_dpy;
 	struct renku_n150_media_caps caps;
-	if (!state || !renkuMediaCaps(state->fd,&caps) || memcmp(&caps,&state->caps,sizeof(caps)))
+	if (!state || !renkuMediaCaps(state->fd,&caps,state->caps.codecs==RENKU_N150_CODEC_AVC_IP_ONLY)
+		|| memcmp(&caps,&state->caps,sizeof(caps)))
 		return VA_STATUS_ERROR_INVALID_DISPLAY;
 	// Never select the unported Linux iHD implementation for this ABI.
 	names[0]=strdup("renku_iHD");
@@ -51,13 +54,13 @@ static VAStatus renkuDriverNames(VADisplayContextP display,char** names,unsigned
 	return VA_STATUS_SUCCESS;
 }
 
-VADisplay vaGetDisplayRenkuN150(int fd)
+static VADisplay getDisplay(int fd,int ip)
 {
 	if (fd<0) return NULL;
 	const int copy=fcntl(fd,F_DUPFD_CLOEXEC,0);
 	if (copy<0) return NULL;
 	struct renku_n150_media_caps caps;
-	if (!renkuMediaCaps(copy,&caps)) { close(copy); return NULL; }
+	if (!renkuMediaCaps(copy,&caps,ip)) { close(copy); return NULL; }
 	struct renku_va_transport* state=calloc(1,sizeof(*state));
 	if (!state) { close(copy); return NULL; }
 	VADisplayContextP display=va_newDisplayContext();
@@ -71,3 +74,6 @@ VADisplay vaGetDisplayRenkuN150(int fd)
 	display->vaGetDriverNames=renkuDriverNames;
 	return display;
 }
+
+VADisplay vaGetDisplayRenkuN150(int fd) { return getDisplay(fd,0); }
+VADisplay vaGetDisplayRenkuN150IP(int fd) { return getDisplay(fd,1); }
