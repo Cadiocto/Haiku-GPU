@@ -32,7 +32,7 @@ void tl18DesktopScene(unsigned angle)
 	DrawState state{};
 	painter.high=color;
 	engine.SetDrawState(&state,0,0);
-	uint64_t total=0,steps=0;
+	uint64_t total=0,steps=0,copied=0;
 	auto finish=[&](const char* phase,Clock::time_point start,const Rect* area,unsigned count) {
 		const auto rendered=Clock::now();
 		DesktopQueue::Receipt frame{};
@@ -49,6 +49,7 @@ void tl18DesktopScene(unsigned angle)
 					panel[angle==90 ? x*H+H-1-y:(W-1-x)*H+y]=expected[y*W+x];
 		}
 		total+=pixels;
+		if (strcmp(phase,"fill") && strcmp(phase,"batch")) copied+=pixels;
 		assert(frame.pixels==pixels && frame.generation==1);
 		assert(hw.back.data==expected && hw.front.data==panel);
 		assert(!engine.stock && !painter.stock && !queue.counts().cpuPixels
@@ -57,7 +58,7 @@ void tl18DesktopScene(unsigned angle)
 			&& t.controls==steps+1 && t.submitted==steps && t.completed==steps
 			&& t.generation && t.client && t.source && t.destination && t.source!=t.destination
 			&& t.pixels==total && t.committed==total*4
-			&& t.uploaded==steps*N150_FRAME_BYTES && t.downloaded==t.uploaded);
+			&& t.uploaded==4*copied && t.downloaded==4*total);
 		auto elapsed=[](Clock::time_point from,Clock::time_point to) {
 			return std::chrono::duration_cast<std::chrono::microseconds>(to-from).count();
 		};
@@ -163,12 +164,12 @@ int tl18CopyFault=0;
 void tl18FaultScene()
 {
 	using namespace n150_render;
-	for (int fault=1;fault<=6;++fault) {
+	for (int fault=1;fault<=10;++fault) {
 		AccelerantHWInterface hw;
 		hw.fRotation=90;
 		const auto before=hw.back.data,screen=hw.front.data;
 		auto logical=desktop_view(&hw.back),front=desktop_view(&hw.front);
-		const n150_frame_rect box{0,0,1919,1199,0,0,0xff556677,N150_FRAME_FILL};
+		const n150_frame_rect box{0,0,1919,3,1,1,0,N150_FRAME_COPY};
 		tl18CopyFault=fault;
 		auto attempt=[&] {
 			return hw.fFrameClient.submit(hw.fDesktopQueue,logical,front,90,1,&box,1,1);
@@ -180,7 +181,7 @@ void tl18FaultScene()
 		assert(!attempt() && t.controls==controls);
 		assert(hw.back.data==before && hw.front.data==screen);
 	}
-	puts("PASS 6 partial user copies, both surfaces intact, no immediate retry or false completion");
+	puts("PASS 10 partial user copies (incl. middle input and output rows), both surfaces intact, no immediate retry or false completion");
 }
 
 #include "layers.inc"

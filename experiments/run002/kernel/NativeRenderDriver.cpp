@@ -321,7 +321,7 @@ status_t frameControl(Session& session,void* user,size_t size)
 	n150_frame_command q{};
 	auto rc=user_memcpy(&q,user,size);
 	if (rc!=B_OK) return finish(rc);
-	if (q.operation==N150_FRAME_EXEC) {
+	if (q.operation==N150_FRAME_EXEC || q.operation==N150_FRAME_REGIONS) {
 		constexpr size_t bytes=N150_FRAME_BYTES;
 		if (!userRange(q.input,bytes) || !userRange(q.output,bytes)
 			|| !separate(q.input,bytes,q.output,bytes)

@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Передача изменённых прямоугольников
+
+Из корня с KIT выполнить N150_TEST_ENGINES=1 N150_TEST_IRIS=1 N150_OS_PARTS="$KIT/reference/host/os-parts" SANITIZE=address,undefined ASAN_OPTIONS=detect_leaks=0 bash tests/run002-tl18/check.sh и N150_TEST_ENGINES=1 N150_TEST_IRIS=1 bash tests/run002-tl18/check.sh --long. Проверить завершение №127. Отдельно готовятся медиа, GL, обновление счётчиков.
+
+[№127](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265585) на 4a9e8299 ещё выполняется. Данный коммит войдёт в следующую сборку. Новых ISO, измерений на панели и изменений установленного RC2 нет.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Перенос видимых областей окон в BCS0
 
 Пока идёт №127, воспроизвести на Linux из корня проекта с HOST из передачи. SANITIZE=address,undefined ASAN_OPTIONS=detect_leaks=0 N150_TEST_ENGINES=1 N150_TEST_IRIS=1 N150_OS_PARTS="$HOST/os-parts" bash tests/run002-tl18/check.sh. В работе отдельно сокращение трафика, PTS, GL и счётчики показа.

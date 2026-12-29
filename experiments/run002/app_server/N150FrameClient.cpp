@@ -69,7 +69,7 @@ bool validLayer(const n150_frame_rect& a,LayerSource layer)
 }
 
 // A constant poison can equal a perfectly valid flat fill. Before EXEC
-// invert every expected byte, including holes. After EXEC independently
+// invert expected writes and preserve gap guards. After EXEC independently
 // compare all returned bytes before allowing any logical surface store.
 template<bool poison>
 bool readback(const uint8_t* in,uint8_t* out,const n150_frame_command& c)
@@ -86,6 +86,11 @@ bool readback(const uint8_t* in,uint8_t* out,const n150_frame_command& c)
 		for (;i<bytes;++i) dst[i]=uint8_t(~src[i]);
 		return true;
 	};
+	const auto guard=[&](size_t at,size_t bytes) {
+		if constexpr (!poison) return !memcmp(in+at,out+at,bytes);
+		if (bytes) memcpy(out+at,in+at,bytes);
+		return true;
+	};
 	const n150_frame_rect* order[N150_FRAME_MAX];
 	for (unsigned n=0;n<c.count;++n) order[n]=&c.rect[n];
 	std::sort(order,order+c.count,[](const n150_frame_rect* a,const n150_frame_rect* b) {
@@ -97,7 +102,7 @@ bool readback(const uint8_t* in,uint8_t* out,const n150_frame_command& c)
 			const auto& r=*order[n];
 			if (y<r.y || y>=r.y+r.h) continue;
 			const size_t start=y*P+4*r.x;
-			if (!span(in+pos,out+pos,start-pos)) return false;
+			if (!guard(pos,start-pos)) return false;
 			if (r.op==N150_FRAME_COPY) {
 				const size_t src=(r.fromY+y-r.y)*P+4*r.fromX;
 				if (!span(in+src,out+start,4*r.w)) return false;
@@ -111,7 +116,7 @@ bool readback(const uint8_t* in,uint8_t* out,const n150_frame_command& c)
 			pos=start+4*r.w;
 		}
 	}
-	return span(in+pos,out+pos,B-pos);
+	return guard(pos,B-pos);
 }
 }
 
@@ -262,24 +267,22 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		return logical.pixels+size_t(y)*logical.pitch+4*x;
 	};
 	const auto offset=[](unsigned x,unsigned y) { return y*P+4*x; };
-	// A single full copy covers every byte, including the final scanline.
+	size_t upload=0,download=0;
 	if (count!=1 || cmd.rect[0].op!=N150_FRAME_COPY
 		|| cmd.rect[0].w!=W || cmd.rect[0].h!=H) memset(in,0,B);
 	for (unsigned i=0;i<count;++i) {
 		const auto& r=cmd.rect[i];
-		if (layers) {
-			if (r.op==N150_FRAME_COPY) {
-				transfer(in+offset(r.x,r.y),P,layers[i].pixels,layers[i].pitch,r.w,r.h);
-				t.layerInput+=4*r.w*r.h;
-			}
-			continue;
-		}
-		if (r.op==N150_FRAME_COPY && (r.fromX!=r.x || r.fromY!=r.y))
-			transfer(in+offset(r.fromX,r.fromY),P,at(r.fromX,r.fromY),logical.pitch,r.w,r.h);
-		transfer(in+offset(r.x,r.y),P,at(r.x,r.y),logical.pitch,r.w,r.h);
+		const size_t bytes=4*r.w*r.h;
+		download+=bytes;
+		if (r.op==N150_FRAME_FILL) continue;
+		upload+=bytes;
+		const auto* pixels=layers ? layers[i].pixels:at(r.fromX,r.fromY);
+		const auto pitch=layers ? layers[i].pitch:logical.pitch;
+		transfer(in+offset(r.fromX,r.fromY),P,pixels,pitch,r.w,r.h);
+		if (layers) t.layerInput+=bytes;
 	}
 	cmd.version=N150_FRAME_VERSION;
-	cmd.operation=N150_FRAME_EXEC;
+	cmd.operation=N150_FRAME_REGIONS;
 	cmd.count=count;
 	readback<true>(in,out,cmd);
 	cmd.generation=t.generation;
@@ -297,8 +300,8 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	++t.issued;
 	if (::ioctl(fFd,N150_FRAME_CONTROL,&cmd,sizeof(cmd))!=0)
 		return fail();
-	t.uploaded+=B;
-	t.downloaded+=B;
+	t.uploaded+=upload;
+	t.downloaded+=download;
 	if (memcmp(&cmd,&expected,sizeof(cmd)) || !readback<false>(in,out,expected))
 		return fail();
 

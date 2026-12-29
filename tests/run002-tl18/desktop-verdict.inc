@@ -38,10 +38,10 @@
 		assert(loads-initial==22 && publications==loads && copies+fills==57 && !references);
 		extern void tl18FaultScene();
 		tl18FaultScene();
-		assert(loads-initial==24 && publications==loads && copies+fills==59 && !references);
+		assert(loads-initial==26 && publications==loads && copies+fills==61 && !references);
 		puts("PASS DrawingEngine -> driver control -> BCS model: 16 verified frames, small/large/small");
 		tl18LayerScene();
-		assert(loads-initial==34 && publications==loads && copies+fills==95 && !references);
+		assert(loads-initial==36 && publications==loads && copies+fills==97 && !references);
 	}
 #endif
 	assert(stopDisplay()==B_OK && service.info.ops(B_MODULE_UNINIT)==B_OK);

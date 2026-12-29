@@ -77,7 +77,7 @@ extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 		if (fault==Fault::Gap) cmd.rect[15].op=1;
 		return 0;
 	}
-	assert(cmd.operation==N150_FRAME_EXEC && cmd.count && cmd.count<=16 && !cmd.verified);
+	assert(cmd.operation==N150_FRAME_REGIONS && cmd.count && cmd.count<=16 && !cmd.verified);
 	assert(cmd.generation==71 && cmd.client==client && cmd.source==331 && cmd.destination==332);
 	assert(cmd.completed==seq && cmd.submitted==seq+1);
 	assert(cmd.input && cmd.output && cmd.input!=cmd.output);
@@ -85,7 +85,7 @@ extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 	const auto* src=reinterpret_cast<const uint8_t*>(cmd.input);
 	auto* dst=reinterpret_cast<uint8_t*>(cmd.output);
 	if (fault!=Fault::Missing) {
-		memcpy(dst,src,N150_FRAME_BYTES);
+		// Gaps must be untouched by the sparse return path.
 		for (unsigned i=0;i<cmd.count;++i) {
 			const auto r=cmd.rect[i];
 			assert(r.w && r.h && r.x+r.w<=W && r.y+r.h<=H);

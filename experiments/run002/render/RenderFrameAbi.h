@@ -9,6 +9,7 @@ enum : uint32_t {
 	N150_FRAME_VERSION=1,
 	N150_FRAME_ACQUIRE=1,
 	N150_FRAME_EXEC=2,
+	N150_FRAME_REGIONS=3,
 	N150_FRAME_VCS_IDR=0x10001,
 	N150_FRAME_RCS_DRAW=0x10002,
 	N150_FRAME_FILL=1,
@@ -32,6 +33,10 @@ struct n150_frame_rect {
 // count in [1,16] and zero unused entries. input/output are disjoint
 // user buffers of exactly N150_FRAME_BYTES. The kernel copies them,
 // never maps them for GPU access. All addresses are process-relative.
+// REGIONS uses the same bounds, pitch and ownership. Only COPY sources
+// are read. Only destination spans are written, after full kernel pixel
+// verification. On failure discard the entire output, including any rows
+// already returned. EXEC remains the full-frame compatibility operation.
 // Success echoes the request with completed=submitted and verified=1.
 // A failed or ambiguous operation invalidates the client's stream.
 // VCS_IDR and RCS_DRAW are private one-shot qualifications on an acquired

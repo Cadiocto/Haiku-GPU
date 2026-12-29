@@ -167,6 +167,30 @@ bool take(uint64_t request)
 [[maybe_unused]] NativePeerSession sPeerSession;
 FrameList sFrameList{};
 FramePackets sValidated{};
+// Called only after frameControl has proved both complete user ranges
+// disjoint and packFrame has checked every coordinate. Never copy from
+// user memory into the retained reference or the mapped hardware pages.
+status_t transferRegions(const n150_frame_command& q,void* shadow,bool upload)
+{
+	constexpr size_t pitch=N150_FRAME_PITCH;
+	auto* const cpu=static_cast<uint8_t*>(shadow);
+	auto* const user=reinterpret_cast<uint8_t*>(upload ? q.input:q.output);
+	if (upload) memset(cpu,0,kFrameBytes);
+	for (unsigned i=0;i<q.count;++i) {
+		const auto& r=q.rect[i];
+		if (upload && r.op==N150_FRAME_FILL) continue;
+		size_t offset=upload ? r.fromY*pitch+4*r.fromX:r.y*pitch+4*r.x;
+		// Adjacent complete rows can be transferred in one call.
+		const bool contiguous=r.w==N150_FRAME_WIDTH;
+		const size_t bytes=contiguous ? r.h*pitch:4*r.w;
+		for (unsigned row=0;row<(contiguous ? 1:r.h);++row,offset+=pitch) {
+			auto rc=upload ? user_memcpy(cpu+offset,user+offset,bytes)
+				: user_memcpy(user+offset,cpu+offset,bytes);
+			if (rc!=B_OK) return rc;
+		}
+	}
+	return B_OK;
+}
 status_t runFrame(uint32_t serial,n150_frame_command& q)
 {
 	static_assert(kFrameBytes==N150_FRAME_BYTES && kMaxBltBatch==N150_FRAME_MAX);
@@ -211,7 +235,8 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		q.verified=1;
 		return B_OK;
 	}
-	if (q.operation!=N150_FRAME_EXEC || !c->frames || q.client!=serial || q.generation!=sEpoch
+	const bool regions=q.operation==N150_FRAME_REGIONS;
+	if ((!regions && q.operation!=N150_FRAME_EXEC) || !c->frames || q.client!=serial || q.generation!=sEpoch
 		|| q.source!=source || q.destination!=destination || q.verified || !q.count
 		|| q.count>N150_FRAME_MAX || q.completed!=c->completed || c->completed==UINT64_MAX
 		|| q.submitted!=c->completed+1 || c->last==UINT32_MAX) return B_BAD_VALUE;
@@ -230,7 +255,8 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 	void* snapshot=sOwner->frameSnapshot(sEpoch);
 	void* output=sOwner->frameSnapshot(sEpoch,true);
 	if (!snapshot || !output || snapshot==output) return B_NOT_ALLOWED;
-	auto rc=user_memcpy(snapshot,reinterpret_cast<void*>(q.input),kFrameBytes);
+	auto rc=regions ? transferRegions(q,snapshot,true)
+		: user_memcpy(snapshot,reinterpret_cast<void*>(q.input),kFrameBytes);
 	if (rc!=B_OK) return rc;
 	if (!online()) return B_NOT_ALLOWED;
 	const uint64_t ticket=client|++c->last;
@@ -247,7 +273,8 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 	// A terminal job may have dropped the entire arena before returning.
 	// Recheck ownership and the same allocation before reading any byte.
 	if (!online() || sOwner->frameSnapshot(sEpoch)!=output) return B_NOT_ALLOWED;
-	rc=user_memcpy(reinterpret_cast<void*>(q.output),output,kFrameBytes);
+	rc=regions ? transferRegions(q,output,false)
+		: user_memcpy(reinterpret_cast<void*>(q.output),output,kFrameBytes);
 	if (rc!=B_OK) return rc;
 	if (!online()) return B_NOT_ALLOWED;
 	q.completed=c->completed=q.submitted;

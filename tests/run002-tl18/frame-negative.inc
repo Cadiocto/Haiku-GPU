@@ -11,7 +11,7 @@ void rejectFrames()
 	};
 	static uint8_t input[N150_FRAME_BYTES],output[N150_FRAME_BYTES];
 	memset(output,0x6a,sizeof(output));
-	for (unsigned mode=0;mode<16;++mode) {
+	for (unsigned op:{N150_FRAME_EXEC,N150_FRAME_REGIONS}) for (unsigned mode=0;mode<16;++mode) {
 		const int fd=openOne();
 		n150_frame_command q{};
 		q.version=N150_FRAME_VERSION;
@@ -20,7 +20,7 @@ void rejectFrames()
 		assert(send(fd,q)<0 && lastStatus==B_NOT_ALLOWED);
 		--team;
 		assert(!send(fd,q) && q.client && q.generation);
-		q.operation=N150_FRAME_EXEC;
+		q.operation=op;
 		q.submitted=q.count=1;
 		q.input=uintptr_t(input);
 		q.output=uintptr_t(output);
@@ -57,7 +57,7 @@ void rejectFrames()
 		assert(send(fd,q)<0 && !close(fd));
 	}
 	for (auto b:output) assert(b==0x6a);
-	puts("PASS frame ioctl rejected 16 malformed/stale/overlapping requests and foreign team");
+	puts("PASS full and regional frame ioctl each rejected 16 malformed/stale/overlapping requests and foreign team");
 }
 
 void longFrames()

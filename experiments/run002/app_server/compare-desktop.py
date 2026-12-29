@@ -130,7 +130,9 @@ def snapshots(text, start, end, period):
                         and v["fill"] + v["copy"] + v["batch"] == v["verified"]
                         and v["commit_B"] == v["pixels"] * 4
                         and v["ctl"] >= v["exec"] >= v["verified"]
-                        and v["upload_B"] == v["read_B"] >= v["verified"] * 9216000,
+                        and (v["upload_B"] == v["read_B"] == v["verified"] * 9216000
+                             or (v["read_B"] == v["commit_B"] and v["upload_B"] % 4 == 0
+                                 and 4*v["copy"] <= v["upload_B"] <= v["read_B"] - 4*v["fill"])),
                         "inconsistent desktop counters")
                 samples.append((clock, v, t, q, lat))
             timing = frame = queued = latency = None
@@ -162,12 +164,15 @@ def receipts(text, steps, period):
     for mask in range(1 << len(edges)):
         group = certain + [s for i, s in enumerate(edges) if mask & (1 << i)]
         if (all(delta[k] == sum(s["op"] == k for s in group) for k in ("fill", "copy", "batch"))
-                and delta["pixels"] == sum(s["pixels"] for s in group)):
+                and delta["pixels"] == sum(s["pixels"] for s in group)
+                and (delta["read_B"] == delta["upload_B"] == len(group) * 9216000
+                     or (delta["read_B"] == delta["pixels"] * 4
+                         and delta["upload_B"] == sum(4*s["pixels"] for s in group
+                                                      if s["op"] == "copy")))):
             matches = True
     verified = bool(matches and all(first[k] for k in ident) and first["src"] != first["dst"]
                     and delta["verified"] >= 120 and delta["declined"] == delta["failed"] == 0
                     and delta["exec"] == delta["submit"] == delta["complete"]
-                    and delta["read_B"] == delta["verified"] * 9216000
                     and not any(delta[k] for k in ("invalid", "offline"))
                     and not queue["failed"])
     return {"reports": len(samples), "sampled_span_us": hi-lo, "angle": clock["angle"],

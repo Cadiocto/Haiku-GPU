@@ -84,7 +84,11 @@ def snapshot(total, clock):
             and t["complete"] == f["complete"] == f["submit"] == f["exec"] == n
             and f["ctl"] > n and not f["failed"]
             and n == f["fill"] + f["copy"] + f["batch"]
-            and f["upload_B"] == f["read_B"] == n * 9216000
+            and (f["upload_B"] == f["read_B"] == n * 9216000
+                 or (f["read_B"] == f["commit_B"] and not f["upload_B"] % 4
+                     and 4*f["copy"] <= f["upload_B"] <= f["read_B"] - 4*f["fill"]
+                     and (f["copy"] + f["batch"] or not f["upload_B"])
+                     and (f["fill"] + f["batch"] or f["upload_B"] == f["read_B"])))
             and f["commit_B"] == 4 * f["pixels"] and n <= f["pixels"] <= n * 1920 * 1200,
             "inconsistent desktop snapshot")
     return dict(f, at_us=t["at_us"], angle=t["angle"])
