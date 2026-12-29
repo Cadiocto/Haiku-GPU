@@ -31,8 +31,20 @@ with tempfile.TemporaryDirectory() as work:
     key = s.BASE+s.HELPER
     staged[s.HELPER] = b'N150_STATS\0/boot/home/Desktop/N150-Results.zip\0'
     tree = SimpleNamespace(images={key: SimpleNamespace(soname='_APP_', needed=[v.ROOT])},
-                           files={key: 0o755})
+                           files={key: 0o755}, resolve=lambda path: path)
+    for path in s.COMMANDS:
+        tree.images[path] = SimpleNamespace()
+        tree.files[path] = 0o755
     s.verify(staged, sha, tree, v)
+    for missing in ('/bin/bash', '/bin/cp', '/bin/mkdir', '/boot/system/servers/syslog_daemon'):
+        tree.files[missing] = 0o644
+        try:
+            s.verify(staged, sha, tree, v)
+        except (ValueError, AssertionError, RuntimeError) as exc:
+            assert missing in str(exc)
+        else:
+            raise AssertionError('accepted non-executable dependency '+missing)
+        tree.files[missing] = 0o755
     for name in ('N150-Run.sh', 'av1-10.nvp', 'BUILD.txt', 'run.sh', s.HELPER):
         try:
             s.verify({**staged, name: b'wrong'}, sha, tree, v)

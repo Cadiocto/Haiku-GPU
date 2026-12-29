@@ -11,6 +11,12 @@ APP = ROOT/'app_server'
 VIDEO = ROOT/'research/tl18-coordination/video-139'
 BASE = 'data/n150-test/'
 HELPER = 'n150_suite_report'
+# Follow the same /bin and /system aliases as the actual boot hook and
+# launcher. A working /bin/sh alone cannot run Bash arrays or [[ =~ ]].
+COMMANDS = ('/bin/sh', '/bin/bash', '/bin/cp', '/bin/mkdir', '/bin/mv', '/bin/sleep',
+            '/system/bin/finddir', '/system/bin/n150-report', '/system/bin/n150-candidate-report',
+            '/boot/system/bin/n150_desktop_run', '/boot/system/Tracker',
+            '/boot/system/servers/syslog_daemon')
 SOURCES = ('N150SuiteReport.cpp', 'N150SuiteArchive.h', 'N150SuiteStats.h')
 
 
@@ -49,6 +55,10 @@ def install(root, candidate, check, va):
 
 
 def verify(received, candidate, tree, va):
+    for path in COMMANDS:
+        member = tree.resolve(path)
+        va.require(member in tree.images and tree.files.get(member, 0) & 0o111,
+                   'missing or non-executable suite dependency '+path)
     expected = files(candidate, va)
     va.require(set(received) == set(expected) | {HELPER}
                and all(received[name] == value for name, value in expected.items()),

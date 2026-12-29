@@ -64,25 +64,34 @@ ledger() {
     ((count==11)) && [[ -z $line ]] || return 1
     # EARLY and RUN002 inherit the same successful n150-report bytes.
     # A tag alone cannot override an unsuccessful candidate or an old run.
-    local early pci=0
+    local early last= pci=0 inventory=0 dmar=0 topology=0 screen=0
+    local efi='^efi_boot_inventory=valid records=[1-9][0-9]* bytes=[1-9][0-9]* authority=none$'
     {
         IFS= read -r early <&3 && [[ $early == capture_stage=early ]] || return 1
         IFS= read -r early <&3 && [[ $early == n150_report_exit=0 ]] || return 1
         while IFS= read -r line; do
             IFS= read -r early <&3 && [[ $early == "$line" ]] || return 1
+            [[ -n $last || $line == 'RENKU-N150 RUN002 read-only report v5' ]] || return 1
             case $line in
                 "$tag") break ;;
+                efi_boot_inventory=*) [[ $line =~ $efi ]] || return 1; ((++inventory)) ;;
                 'pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0') ((++pci)) ;;
-                pci_8086_*|candidate_*|capture*|n150_report_exit=*|desktop_profile_*|*QUARANTINED*) return 1 ;;
+                'dmar=confirmed source=ACPICA stage=parsed status=0') ((++dmar)) ;;
+                'DRHD=2 RMRR=1 address_bits=39') ((++topology)) ;;
+                'boot_layout=confirmed boot_area=confirmed stride=4800 active_scanout=confirmed') ((++screen)) ;;
+                pci_*|dmar=*|DRHD=*|boot_layout=*|candidate_*|capture*|n150_report_exit=*|desktop_profile_*|submission_*|*QUARANTINED*) return 1 ;;
             esac
+            last=$line
         done
-        [[ $line == "$tag" && $pci == 1 ]] || return 1
+        [[ $line == "$tag" && $last == 'probe_only submission_enabled=0 see_candidate_execution=1 '* &&
+           $pci == 1 && $inventory == 1 && $dmar == 1 && $topology == 1 && $screen == 1 ]] || return 1
         exact_lines "candidate_session_v1=$sid" candidate_early=NOT_RUN <&3 || return 1
         exact_lines "candidate_session_v1=$sid" candidate_execution=NOT_RUN \
             "candidate_m2_v3=NOT_RUN build=$build" "desktop_profile_v1=active build=$build sid=$sid" \
             'capture_stage=final early=recorded session=v1' n150_report_exit=0 candidate_report_exit=0 \
             capture=complete || return 1
     } <RENKU-N150-RUN002.txt 3<RENKU-N150-EARLY.txt
+    session=$sid
     log "build=$build sid=$sid route=complete"
 }
 
@@ -90,32 +99,79 @@ logdir=$(finddir B_SYSTEM_LOG_DIRECTORY 2>/dev/null) || logdir=
 fatal=
 media=unknown
 iris=unknown
+session=
+pci_epoch=0
 snapshot() {
     local line body file=$1 re='^([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} )?KERN: (.+)$'
-    local -a list=()
-    local n=0
-    [[ -n $logdir && -r $logdir/syslog ]] || { fatal=syslog_unavailable; return 1; }
-    while IFS= read -r line; do
-        case $line in
-            *"KERN: <DROP>"*|*"DMAR FAULT"*|*"n150_session_refused"*|*"n150_render: "*|*"KERN: N150_BCS_FAILED"*|*"KERN: N150_PEER "*" paused=1 "*|*"KERN: N150_"*" returned=0 "*)
-                fatal=lost_or_unsafe_log ;;
-        esac
-        [[ $line =~ $re ]] || continue
-        body=${BASH_REMATCH[2]}
-        case $body in
-            'N150_IRIS authority=absent delegated=0') iris=absent ;;
-            'N150_IRIS authority=ready delegated=0') iris=ready ;;
-            'N150_MEDIA authority=absent delegated=0 profiles=0') media=absent ;;
-            'N150_MEDIA authority=ready reference_profiles='*' delegated=0') media=ready ;;
-            N150_BCS_*|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
-            'app_server TL18 frame_'*|'app_server TL18 compose_'*|n150_sid=*" n150_route "*) ;;
-            *) continue ;;
-        esac
-        ((++n<=16000)) || { fatal=log_limit; break; }
-        list+=("$body")
-    done <"$logdir/syslog"
+    local -a list=() stages=(owner_module pci_reserve n150_open attach desktop_start desktop_bind)
+    local n=0 segment stage=0 current_iris=unknown current_media=unknown mask
+    local epoch=0 id='([1-9][0-9]{0,17})' flags='([1-9][0-9]{0,2})'
+    local pci="^N150_BCS_PCI publisher=$id gen=$id bus=0 slot=2 function=0 class=([1-9][0-9]{0,5}) bar0_flags=$flags bar2_flags=$flags$"
+    local ready='^N150_MEDIA authority=ready reference_profiles=([1-9][0-9]{0,3}) delegated=0$'
+    [[ -n $logdir ]] || { fatal=syslog_unavailable; return 1; }
+    # Keep one rotation as the pinned syslog_daemon does. Never carry a
+    # service state across a missing route or a different boot session.
+    for segment in "$logdir/syslog.1" "$logdir/syslog"; do
+        if [[ $segment == "$logdir/syslog.1" && ! -e $segment ]]; then continue; fi
+        [[ -f $segment && -r $segment && ! -L $segment ]] || { fatal=syslog_unavailable; return 1; }
+        while IFS= read -r line; do
+            case $line in
+                *"KERN: <DROP>"*|*"DMAR FAULT"*|*"n150_session_refused"*|*"n150_render: "*|*"KERN: N150_BCS_FAILED"*|*"KERN: N150_BCS_VD0_UNAVAILABLE "*|*"KERN: N150_BCS_VD0_CACHE "*" pair_ok=0"|*"KERN: N150_PEER "*" paused=1 "*|*"KERN: N150_"*" returned=0 "*)
+                    fatal=lost_or_unsafe_log ;;
+            esac
+            [[ $line =~ $re ]] || continue
+            body=${BASH_REMATCH[2]}
+            if [[ -n $session && $stage == 0 &&
+                  $body != "n150_sid=$session n150_route stage=owner_module status=0 end" ]]; then continue; fi
+            case $body in
+                n150_sid=*" n150_route "*)
+                    if ((stage<6)) && [[ $body == "n150_sid=$session n150_route stage=${stages[stage]} status=0 end" ]]; then
+                        ((++stage))
+                    elif [[ -n $session && ( $stage != 6 || $body != "n150_sid=$session n150_route stage=desktop_bind status=0 end" ) ]]; then
+                        fatal=route_changed
+                    fi ;;
+                'N150_IRIS '*)
+                    [[ $stage == 4 && $current_iris == unknown && $current_media == unknown ]] || fatal=iris_reservation
+                    case $body in
+                        'N150_IRIS authority=absent delegated=0') current_iris=absent ;;
+                        'N150_IRIS authority=ready delegated=0') current_iris=ready ;;
+                        *) fatal=iris_reservation ;;
+                    esac ;;
+                'N150_MEDIA '*)
+                    [[ $stage == 4 && $current_iris != unknown && $current_media == unknown ]] || fatal=media_reservation
+                    if [[ $body == 'N150_MEDIA authority=absent delegated=0 profiles=0' ]]; then
+                        current_media=absent
+                    elif [[ $body =~ $ready ]]; then
+                        mask=${BASH_REMATCH[1]}
+                        ((!(mask&~1656) && (!(mask&1536) || (mask&1536)==1536))) || fatal=media_profile_mask
+                        current_media=ready
+                    else
+                        fatal=media_reservation
+                    fi ;;
+                N150_BCS_PCI*)
+                    if [[ $stage == 4 && $current_media != unknown && $epoch == 0 && $body =~ $pci ]] &&
+                        ((BASH_REMATCH[1]<BASH_REMATCH[2] && (BASH_REMATCH[3]>>16)==3 &&
+                          BASH_REMATCH[4]<256 && (BASH_REMATCH[4]&7)==4 &&
+                          BASH_REMATCH[5]<256 && (BASH_REMATCH[5]&7)==4)); then
+                        epoch=${BASH_REMATCH[2]}
+                    else fatal=display_PCI_mismatch
+                    fi ;;
+                N150_BCS_*|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
+                'app_server TL18 frame_'*|'app_server TL18 compose_'*) ;;
+                *) continue ;;
+            esac
+            ((++n<=16000)) || { fatal=log_limit; break 2; }
+            list+=("$body")
+        done <"$segment" || { fatal=syslog_unavailable; return 1; }
+    done
     printf '%s\n' "${list[@]}" >"$file.log" || exit 1
-    [[ -z $fatal ]]
+    [[ -n $session ]] || { fatal=boot_ledger_incomplete; return 1; }
+    if [[ $stage != 6 || $current_iris == unknown || $current_media == unknown ]]; then
+        fatal=${fatal:-route_or_service_missing}
+    fi
+    if [[ -n $fatal ]]; then return 1; fi
+    if [[ $pci_epoch != 0 && $epoch != "$pci_epoch" ]]; then fatal=display_PCI_lost; return 1; fi
+    iris=$current_iris media=$current_media pci_epoch=$epoch
 }
 # Count only kernel completions for one stable app_server client.
 latest() {
@@ -123,13 +179,14 @@ latest() {
     # app_server snapshots and the kernel's 16-job samples do not align.
     # Match frame_layers to its own frame_total, then wait for a kernel
     # sample covering that completion. Keep pending counts in the baseline.
-    local total='^app_server TL18 frame_total gen=([1-9][0-9]*) client=([1-9][0-9]*) src=[0-9]+ dst=[0-9]+ submit=([0-9]+) complete=([0-9]+) ctl=[0-9]+ exec=[0-9]+ verified=([0-9]+) '
+    local total='^app_server TL18 frame_total gen=([1-9][0-9]*) client=([1-9][0-9]*) src=([1-9][0-9]+) dst=([1-9][0-9]+) submit=([1-9][0-9]*) complete=([1-9][0-9]*) ctl=[0-9]+ exec=[0-9]+ verified=([1-9][0-9]*) '
     local layer='^app_server TL18 frame_layers requests=([0-9]+) verified=([0-9]+) pixels=[0-9]+ gather_B=[0-9]+ complete=([0-9]+)$'
     local paired=0 pending=0
     gen=0 client=0 seq=0 fills=0 copies=0 regions=0 layers=0 seen_layers=0
     [[ -r $1.log ]] || { fatal=${fatal:-syslog_unavailable}; return 1; }
     while IFS= read -r line; do
         if [[ $line =~ $re ]]; then
+            [[ $pci_epoch == 0 || $pci_epoch == "${BASH_REMATCH[1]}" ]] || { fatal=display_generation; return 1; }
             ((gen==0 || (gen==BASH_REMATCH[1] && client==BASH_REMATCH[2] &&
                 seq<BASH_REMATCH[3] && fills<=BASH_REMATCH[4] && copies<=BASH_REMATCH[5] &&
                 regions<=BASH_REMATCH[6]))) || { fatal=stale_sequence; return 1; }
@@ -137,9 +194,12 @@ latest() {
             fills=${BASH_REMATCH[4]} copies=${BASH_REMATCH[5]} regions=${BASH_REMATCH[6]}
         elif [[ $line == 'app_server TL18 frame_total '* ]]; then
             paired=0
-            if [[ $line =~ $total && ${BASH_REMATCH[1]} == "$gen" && ${BASH_REMATCH[2]} == "$client" &&
-                  ${BASH_REMATCH[3]} == "${BASH_REMATCH[4]}" && ${BASH_REMATCH[4]} == "${BASH_REMATCH[5]}" ]]; then
-                paired=${BASH_REMATCH[4]}
+            if [[ $line == *' failed=0' && $line =~ $total && ${BASH_REMATCH[1]} == "$gen" &&
+                  ${BASH_REMATCH[2]} == "$client" && ${BASH_REMATCH[5]} == "${BASH_REMATCH[6]}" &&
+                  ${BASH_REMATCH[6]} == "${BASH_REMATCH[7]}" ]] &&
+                ((client<4294967296 && BASH_REMATCH[3]==((client+1)<<32)-2 &&
+                  BASH_REMATCH[4]==((client+1)<<32)-1)); then
+                paired=${BASH_REMATCH[6]}
             fi
         elif [[ $line == 'app_server TL18 frame_layers '* ]]; then
             if [[ $line =~ $layer && ${BASH_REMATCH[3]} == "$paired" ]] &&
@@ -233,11 +293,92 @@ else
     summary "2D / Layers BLOCKED  $fatal"
 fi
 
+# Independent of the draw completion. Do not claim a usable fixed RCS
+# trial when the captured rate brackets cannot agree on any clock.
+clock_ok() {
+    local elapsed=$1 line pre=0 draw=0 n=0 begin end ticks first=0 a=0 b=0 previous=0
+    local lower upper delta lo hi minimum=1 maximum=2147483647 topo=0 enabled=0 i topology
+    local power="^N150_RENDER_PRE gen=$g backing=1 pat=3 wa=1 aux=1 dss=([1-9][0-9]?) eu1=([0-9]{1,10}) eu2=([0-9]{1,10}) slices1=([0-9]{1,10}) slices2=([0-9]{1,10})$"
+    local read="^N150_RCS_CLOCK gen=$g sample=([0-2]) begin_us=([1-9][0-9]{0,17}) end_us=([1-9][0-9]{0,17}) ticks=(0|[1-9][0-9]{0,19}) valid=1$"
+    while IFS= read -r line; do
+        case $line in
+            N150_RENDER_PRE*)
+                [[ $line =~ $power ]] || return 1
+                ((!pre && BASH_REMATCH[1]<=63 && BASH_REMATCH[2]==BASH_REMATCH[3] &&
+                    BASH_REMATCH[2]<4294967296 && (BASH_REMATCH[2]&255)!=255 &&
+                    BASH_REMATCH[4]==BASH_REMATCH[5] && BASH_REMATCH[4]<4294967296 &&
+                    (BASH_REMATCH[4]&255)==1)) || return 1
+                pre=1
+                for ((i=0;i<8;i++)); do
+                    if ((!(BASH_REMATCH[2] & (1<<i)))); then ((enabled |= 3<<(2*i))); fi
+                done
+                topology="^N150_RCS_TOPO gen=$g dss_mask=${BASH_REMATCH[1]} eu_mask_per_dss=$enabled vcs_mask=[15] vecs_mask=[01]$" ;;
+            N150_RCS_TOPO*)
+                ((pre && !topo && !n && pci_epoch)) && [[ $line =~ $topology ]] || return 1
+                topo=1 ;;
+            N150_RCS_CLOCK*)
+                [[ $line =~ $read ]] || return 1
+                ((pre && (!pci_epoch || topo) && n==BASH_REMATCH[1])) || return 1
+                begin=${BASH_REMATCH[2]} end=${BASH_REMATCH[3]} ticks=${BASH_REMATCH[4]}
+                ((begin<=end && end-begin<=50)) || return 1
+                [[ ${#ticks} -lt 20 || $ticks < 18446744069414584320 ]] || return 1
+                if ((n==0)); then first=$begin
+                else
+                    [[ ${#ticks} -gt ${#previous} || ( ${#ticks} == ${#previous} && $ticks > $previous ) ]] || return 1
+                    lower=$((begin-b)) upper=$((end-a)) delta=$((ticks-previous))
+                    ((lower>=10000 && upper<=1000000 && delta>=1000 && delta<=((upper+1)*2147483647+999999)/1000000)) || return 1
+                    # Invert the integer floor/ceil bounds from NativeRcsIrisMeasurements::rate.
+                    lo=$(((delta-1)*1000000/(upper+1)+1))
+                    hi=$((((delta+1)*1000000-1)/(lower-1)))
+                    if ((lo>minimum)); then minimum=$lo; fi
+                    if ((hi<maximum)); then maximum=$hi; fi
+                fi
+                a=$begin b=$end previous=$ticks
+                ((++n)) ;;
+            N150_RCS_DRAW*) ((n==3 && !draw)) || return 1; draw=1 ;;
+        esac
+    done <kernel.log
+    ((draw && minimum<=maximum && b-first<=elapsed && elapsed<=15000000))
+}
+
+# Reconcile the two STOP samples, four cache reads and the return
+# with the exact current workload. The repeat display has no new LOAD.
+vd0_ok() {
+    local expected=$1 row phase sample mi el gfx tag=0 i=0
+    local ring="^N150_BCS_VD0_RING gen=$g phase=([01]) mi=([a-f0-9]{8}) gfx=([a-f0-9]{8}) el=([a-f0-9]{8}) ctl=00000000 serial=([0-9]{1,2}) id=([0-9]{1,4})$"
+    local cache="mocs3=00000005 l3=00100030 pat=00000003/00000001/00000002/00000000 index=3 aux=00000000 pair_ok=1"
+    while IFS= read -r row; do
+        [[ $row == N150_BCS_VD0_* ]] || continue
+        case $i in
+            0|5)
+                [[ $row =~ $ring ]] || return 1
+                phase=$((i/5)) mi=$((16#${BASH_REMATCH[2]})) gfx=$((16#${BASH_REMATCH[3]})) el=$((16#${BASH_REMATCH[4]}))
+                ((phase==BASH_REMATCH[1] && mi!=0xffffffff && gfx!=0xffffffff &&
+                  (mi&0x300)==0x300 && (gfx&8) && !(el&((1<<30)|(1<<7)|(15<<1)|(15<<17))))) || return 1
+                if ((i==0)); then
+                    [[ ${BASH_REMATCH[5]} == 0 && ${BASH_REMATCH[6]} == 0 ]] && ((!(el&0xc000))) || return 1
+                else
+                    tag=${BASH_REMATCH[6]}
+                    [[ ${BASH_REMATCH[5]} == "$expected" && $tag =~ ^[1-9][0-9]{0,3}$ ]] &&
+                        ((tag<=expected && tag<=2046 && (el&1) &&
+                        (!(el&0xc000) || (!(el&0x3000) && (el&0x8000))))) || return 1
+                fi ;;
+            1|2|3|4)
+                phase=$(((i-1)/2)) sample=$(((i-1)%2))
+                [[ $row == "N150_BCS_VD0_CACHE gen=$g phase=$phase sample=$sample $cache" ]] || return 1 ;;
+            6) [[ $row == "N150_BCS_VD0_BACK gen=$g proof=1 serial=$expected id=$tag" ]] || return 1 ;;
+            *) return 1 ;;
+        esac
+        ((++i))
+    done <kernel.log
+    ((i==7))
+}
+
 # Pair the app_server response with a new engine receipt and BCS0 return.
 peer() {
     local label=$1 file=$2 flag=$3 op=$4 proof=$5 redraw=$6
     [[ -z $fatal ]] || { summary "$label NOT TESTED  $fatal"; return; }
-    local prev=$seq line answer= actual=0 returned=0 observed=0 responses=0 old=0
+    local prev=$seq line answer= elapsed=0 actual=0 returned=0 observed=0 responses=0 old=0
     local re="^TL18_QUAL op=$op ok=([01]) completed=([1-9][0-9]*) elapsed_us=([1-9][0-9]*) gen=$g client=$c completed_before=([1-9][0-9]*)$"
     snapshot after
     latest after
@@ -257,7 +398,7 @@ peer() {
         if [[ $line =~ $re ]]; then
             [[ ${BASH_REMATCH[2]} == "${BASH_REMATCH[4]}" ]] || continue
             ((++responses))
-            answer=${BASH_REMATCH[2]} actual=${BASH_REMATCH[1]}
+            answer=${BASH_REMATCH[2]} elapsed=${BASH_REMATCH[3]} actual=${BASH_REMATCH[1]}
         fi
     done <"$file.log"
     sleep 1
@@ -295,7 +436,14 @@ peer() {
         fatal=resume_unconfirmed
         summary "$label FAIL  $fatal"
     elif ((actual && status==0 && all==1 && observed==1 && returned==1)); then
-        summary "$label PASS  fixed workload, STOP + BCS0 return"
+        if [[ $file == rcs ]] && ! clock_ok "$elapsed"; then
+            summary "$label BLOCKED  RCS power, topology or clock inconclusive"
+        elif [[ $file == vcs ]] && ! vd0_ok 3; then
+            summary "$label BLOCKED  VD0 STOP, cache or serial inconclusive"
+            fatal=VD0_proof_incomplete
+        else
+            summary "$label PASS  fixed workload, STOP + BCS0 return"
+        fi
     elif ((!actual && status && all==0 && denied==1)); then
         summary "$label BLOCKED  kernel refused before dispatch"
     else
@@ -325,23 +473,31 @@ owner_snapshot() {
 # progression around every dispatch/draw, then reads the entire result.
 gl() {
     local file=$1 flag=$2 count=$3 mark=$4 result=$5
-    local got=0 line matched=0 reason=unsupported bad=0 previous=0 n pixels delta completed
+    local got=0 line matched=0 reason=unsupported bad=0 previous=0 n pixels delta completed words=0 stats=0
     local compute='^IRIS_RCS_COMPUTE new_requests=([1-9][0-9]{0,17}) completed=([1-9][0-9]{0,17})$'
     local frame="^IRIS_RCS_${mark}([1-9][0-9]?) completed=([1-9][0-9]{0,17}) submitted=([1-9][0-9]{0,17}) pixels=([1-9][0-9]{0,6})"
     if [[ $file == texture ]]; then frame+=' new_requests=([1-9][0-9]{0,17})'; fi
     frame+='$'
     if [[ -n $fatal ]] || ! owner_snapshot; then summary "GL $file NOT TESTED  $fatal"; return; fi
+    if ((loader!=0)); then summary "GL $file BLOCKED  private Mesa loader"; return; fi
     run "$file" "$mesa" "$flag"
     local status=$rc
     sleep 1
     if ! owner_snapshot; then summary "GL $file FAIL  $fatal"; return; fi
     while IFS= read -r line; do
         case $line in
+            SSBO_XOR*)
+                if [[ $file == compute && $words == "$got" && ( ( $words == 0 &&
+                      $line == 'SSBO_XOR word=1535 value=0x9e377c46 unchanged=3071 guards=2048' ) ||
+                      ( $words == 1 && $line == 'SSBO_XOR word=1535 value=0x9e367c46 unchanged=3071 guards=2048' ) ) ]]; then
+                    ((++words))
+                else bad=1
+                fi ;;
             "IRIS_RCS_$mark"*)
                 ((++got))
                 if ((matched)); then bad=1; fi
                 if [[ $file == compute ]]; then
-                    [[ $line =~ $compute ]] && ((BASH_REMATCH[1]<=BASH_REMATCH[2])) || bad=1
+                    [[ $words == "$got" && $line =~ $compute ]] && ((BASH_REMATCH[1]<=BASH_REMATCH[2])) || bad=1
                     continue
                 fi
                 [[ $line =~ $frame ]] || { bad=1; continue; }
@@ -362,10 +518,15 @@ gl() {
                 previous=$completed ;;
             "PASS adapter=iris-46d4 cycles=2 $result rcs_receipts=$count scanout=NOT_RUN") ((++matched)) ;;
             "UNSUPPORTED stage="*) reason=${line#*=}; if ((status!=77)); then bad=1; fi ;;
-            IRIS_TEXTURE_METRICS*) printf '%s\n' "$line" >>metrics.txt ;;
-            IRIS_RCS_*|FAIL*|PASS*) bad=1 ;;
+            'IRIS_TEXTURE_METRICS frames=32 '*' repeated=0')
+                if [[ $file != texture || $got != "$count" ]] || ((stats || matched)); then bad=1; fi
+                ((++stats))
+                printf '%s\n' "$line" >>metrics.txt ;;
+            IRIS_TEXTURE_METRICS*|IRIS_RCS_*|FAIL*|PASS*) bad=1 ;;
+            *) if ((status==0)); then bad=1; fi ;;
         esac
     done <"$file.log"
+    if [[ $file == texture && $status == 0 && $stats != 1 ]]; then bad=1; fi
     if ((status==0 && !bad && got==count && matched==1)) && [[ $iris == ready ]]; then
         summary "GL $file PASS  $got Iris completions"
     elif ((status==77 && !bad && got==0 && matched==0)); then
@@ -377,6 +538,7 @@ gl() {
 }
 run loader "$mesa" --verify-loader
 loader=$rc
+exact_lines 'N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN' <loader.log || loader=1
 run reference "$mesa" --texture-software
 if ((loader==0 && rc==0)) && [[ $(<reference.log) == *'texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN'* ]]; then
     summary "EGL reference SOFTWARE  32 textures, 4 panel frames (NV12/P010)"
@@ -393,7 +555,7 @@ gl texture --texture-iris 36 'TEXTURE=' 'contexts=4 texture_frames=32 exact_pixe
 # park receipt of the matching profile, epoch and team for this boot.
 video_receipt() {
     local id=$1 row=$2 line pid=0 launches=0 matches=0 profile=0 fmt=NV12 n=8
-    [[ $media == ready && -z $fatal && -s video/$id.log ]] || return 1
+    [[ $media == ready && -z $fatal && ${video_rc:-1} == 0 && -s video/$id.log ]] || return 1
     case $id in
         h264-ip) profile=1024 ;;
         hevc-main) profile=8 ;;
@@ -403,22 +565,28 @@ video_receipt() {
         *) return 1 ;; # No independently validated AVP completion on this stepping.
     esac
     [[ $row == "VIDEO $id BLOCKED reason=VCS_receipt_missing path=VA format=$fmt decoded=$n synced=$n retired=$n pixels=OK close=OK drops=0 repeats=$((n-8)) check_fps="* ]] || return 1
+    local latency='^([0-9]{1,12}[.][0-9]+) cpu_pct=([0-9]{1,12}[.][0-9]+) p95_us=(0|[1-9][0-9]{0,17}) p99_us=(0|[1-9][0-9]{0,17})$'
+    [[ ${row##* check_fps=} =~ $latency ]] && ((BASH_REMATCH[3]<=BASH_REMATCH[4])) || return 1
+    local emitted=0
     while IFS= read -r line; do
+        if [[ $line == VIDEO\ * ]]; then [[ $line == "$row" ]] || return 1; ((++emitted)); fi
+        if [[ $line == unresolved_pid=* ]]; then return 1; fi
         if [[ $line =~ ^suite_pid=([1-9][0-9]*)$ ]]; then pid=${BASH_REMATCH[1]}; ((++launches)); fi
     done <"video/$id.log"
-    ((launches==1)) || return 1
+    ((launches==1 && emitted==1 && pid<2147483648)) || return 1
     # NativeMediaPort::nextMedia advances only HCP/tile serials. AVC
     # numbers its eight submissions in NativeVcsEngine instead.
+    vd0_ok 8 || return 1
     local last=8 mask=0 avc=1536 allowed=$((1536|8|16|32|64))
     if ((profile==1024)); then last=0; fi
-    local expected="^N150_MEDIA_RETURN gen=$g profile=$profile team=$pid file=[1-9][0-9]* last=$last stop=8 returned=1$"
+    local expected="^N150_MEDIA_RETURN gen=$g profile=$profile team=$pid file=([1-9][0-9]{0,9}) last=$last stop=8 returned=1$"
     local reference='^N150_MEDIA authority=ready reference_profiles=([1-9][0-9]{0,3}) delegated=0$'
     while IFS= read -r line; do
         if [[ $line == "N150_MEDIA authority="* ]]; then
             [[ $mask == 0 && $line =~ $reference ]] || return 1
             mask=${BASH_REMATCH[1]}
-        elif [[ $line == "N150_MEDIA_RETURN gen=$g "* ]]; then
-            [[ $line =~ $expected ]] || return 1
+        elif [[ $line == "N150_MEDIA_RETURN "* ]]; then
+            [[ $line =~ $expected ]] && ((BASH_REMATCH[1]!=c && BASH_REMATCH[1]<4294967296)) || return 1
             ((++matches))
         fi
     done <kernel.log

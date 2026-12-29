@@ -70,10 +70,7 @@ public:
 		o.device=p.device;
 		o.hardware.timestampHz=p.timestampHz;
 		o.hardware.contextIsolation=p.contextIsolation;
-		// Gen12 EU_DISABLE describes pairs. Preserve holes in the DSS mask.
-		uint16_t enabled=0;
-		for (unsigned i=0;i<8;i++)
-			if (!(p.census.eu&(1u<<i))) enabled|=3u<<(2*i);
+		const uint16_t enabled=p.census.enabledEuMask();
 		for (unsigned i=0;i<6;i++) if (p.census.dss&(1u<<i)) {
 			o.hardware.euMasks[i]=enabled;
 			o.hardware.dss=i+1;

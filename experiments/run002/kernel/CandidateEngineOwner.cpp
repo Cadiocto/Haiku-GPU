@@ -3,6 +3,9 @@
 #include "CandidateEngineOwner.h"
 #ifdef N150_DESKTOP_SESSION
 #include "CandidatePlatformContract.h"
+#if defined(__HAIKU__) || defined(N150_TEST_VD0_OBSERVATIONS)
+#include <kernel.h>
+#endif
 #endif
 
 namespace n150_copy {
@@ -118,6 +121,34 @@ int32_t CandidateEngineOwner::close() {
 }
 #ifdef N150_DESKTOP_SESSION
 namespace n150_copy {
+#ifdef N150_DESKTOP_VCS
+// This interval already owns the translated work pin and VD0 forcewake.
+// Never retain a peer MMIO pointer. Sampling cannot issue a grant.
+bool CandidateEngineOwner::observeVd0(uint64_t e,unsigned phase)
+{
+	Vd0CacheObservation sample{};
+	const bool observed=fSession.observeVd0(e,sample) && peerHeld(e,2);
+#if defined(__HAIKU__) || defined(N150_TEST_VD0_OBSERVATIONS)
+	if (!observed) {
+		dprintf("N150_BCS_VD0_UNAVAILABLE gen=%llu phase=%u\n",(unsigned long long)e,phase);
+		return false;
+	}
+	for (unsigned i=0;i<2;++i) {
+		const auto& w=sample.words[i];
+		dprintf("N150_BCS_VD0_CACHE gen=%llu phase=%u sample=%u mocs3=%08x l3=%08x "
+			"pat=%08x/%08x/%08x/%08x index=%u aux=%08x pair_ok=%u\n",
+			(unsigned long long)e,phase,i,unsigned(w.globalMocs3),unsigned(w.l3Pair),
+			unsigned(w.pat[0]),unsigned(w.pat[1]),unsigned(w.pat[2]),unsigned(w.pat[3]),
+			sample.pat,unsigned(sample.aux[i]),unsigned(sample.matches()));
+	}
+#else
+	(void)phase;
+#endif
+	// An unstable policy or a pending AUX invalidation cannot be used
+	// to start another job or to certify the return to the display.
+	return observed && sample.matches();
+}
+#endif
 volatile uint32_t* CandidateEngineOwner::pausePeer(uint64_t e,unsigned i)
 {
 	if (fPeer || (i!=1 && i!=2) || !active(e) || !fTranslated.enter(e,false)) return nullptr;
@@ -131,7 +162,11 @@ volatile uint32_t* CandidateEngineOwner::pausePeer(uint64_t e,unsigned i)
 	if (!fControl || !fControl->pause || !fControl->held || !fControl->resume
 		|| !fSession.receipt(e,fPause)) return nullptr;
 	auto* regs=fControl->pause(e,i,fPause);
-	return regs && peerHeld(e,i) ? regs:nullptr;
+	if (!regs || !peerHeld(e,i)) return nullptr;
+#ifdef N150_DESKTOP_VCS
+	if (i==2 && !observeVd0(e,0)) return nullptr;
+#endif
+	return regs;
 }
 bool CandidateEngineOwner::peerHeld(uint64_t e,unsigned i)
 {
@@ -180,7 +215,11 @@ bool CandidateEngineOwner::resumePeer(uint64_t e,unsigned i,const n150_media::Vc
 		if (!storage || !storage->releasable()) return false;
 	}
 #endif
-	if (!peerHeld(e,i) || !fControl->resume(e,i,proof,renderStatus)) return false;
+	if (!peerHeld(e,i)) return false;
+#ifdef N150_DESKTOP_VCS
+	if (i==2 && !observeVd0(e,1)) return false;
+#endif
+	if (!fControl->resume(e,i,proof,renderStatus)) return false;
 	BcsPause after{};
 	if (!fSession.receipt(e,after) || after.hws!=fPause.hws || after.mask!=fPause.mask
 		|| after.irq!=fPause.irq || after.cursor!=fPause.cursor
@@ -188,6 +227,11 @@ bool CandidateEngineOwner::resumePeer(uint64_t e,unsigned i,const n150_media::Vc
 	fControl=nullptr;
 	const auto result=put_module(RENKU_N150_PEER_CONTROL);
 	if (!fTranslated.leave(e,false) || result!=B_OK || !active(e)) return false;
+#if defined(N150_DESKTOP_VCS) && (defined(__HAIKU__) || defined(N150_TEST_VD0_OBSERVATIONS))
+	if (i==2) dprintf("N150_BCS_VD0_BACK gen=%llu proof=%u serial=%llu id=%u\n",
+		(unsigned long long)e,unsigned(proof!=nullptr),(unsigned long long)(proof ? proof->serial:0),
+		unsigned(proof ? proof->id:0));
+#endif
 	fPeer=0;
 	fPause={};
 	return true;

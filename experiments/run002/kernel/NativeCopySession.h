@@ -133,6 +133,12 @@ public:
 		return peerPower(e);
 	}
 #endif
+#ifdef N150_DESKTOP_VCS
+	bool observeVd0(uint64_t e,Vd0CacheObservation& out) const {
+		return fReady && !fClientClosed && e==fEpoch && fMmio.fBetween
+			&& !fMmio.fTransfer && fCache.observeVd0(e,out);
+	}
+#endif
 	bool peerPower(uint64_t e) { return fReady && !fClientClosed && e==fEpoch && live(e); }
 	bool receipt(uint64_t e,BcsPause& out) {
 		auto& m=fMmio;

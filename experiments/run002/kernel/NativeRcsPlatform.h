@@ -27,6 +27,16 @@ struct RcsRetainedOwner {
 	void (*delay)(void*,unsigned);
 };
 
+// Optional timing for the *same* raw read, under the retained pin. Use
+// system_time in the kernel. Do not include lease acquisition, MMIO health
+// checks or release in the uncertainty of the counter observation.
+struct RcsTimestampWindow {
+	void* cookie;
+	int64_t (*clockUs)(void*);
+	int64_t begin=0,end=0;
+	bool bounded() const { return begin>0 && end>=begin && end-begin<=50; }
+};
+
 namespace rcs_detail {
 struct UcRegisters {
 	static void store(volatile uint32_t* regs,unsigned offset,uint32_t value) {
@@ -91,19 +101,37 @@ public:
 
 	// i915_gem_read_render_timestamp() asks for 0x2358|1 on Gen12.
 	// Keep the BAR offset private. The timestamp is never a completion.
-	bool timestamp(uint64_t e,uint64_t& ticks) {
-		if (!current(e) || fParked || !start(false)) return false;
+	bool timestamp(uint64_t e,uint64_t& ticks,RcsTimestampWindow* window=nullptr) {
+		if ((window && !window->clockUs) || !current(e) || fParked || !start(false)) return false;
+		int64_t begin=0,finish=0;
 		bool ok=healthy();
 		uint32_t lo=0,hi=0;
 		bool stable=false;
 		for (unsigned i=0;ok && i<3;++i) {
+			if (window) {
+				begin=window->clockUs(window->cookie);
+#if defined(__x86_64__)
+				asm volatile("lfence" ::: "memory");
+#endif
+			}
 			hi=read(0x35c);
 			lo=read(0x358);
-			if (hi!=UINT32_MAX && hi==read(0x35c)) { stable=true; break; }
+			if (hi!=UINT32_MAX && hi==read(0x35c)) {
+				if (window) {
+#if defined(__x86_64__)
+					asm volatile("lfence" ::: "memory");
+#endif
+					finish=window->clockUs(window->cookie);
+				}
+				stable=true;
+				break;
+			}
 			ok=held() && healthy();
 		}
 		ok=ok && stable && healthy();
 		if (!end() || !ok) return lost();
+		// Publish only a stable pair after the *last* owner check.
+		if (window) { window->begin=begin; window->end=finish; }
 		ticks=(uint64_t(hi)<<32)|lo;
 		return true;
 	}

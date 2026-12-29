@@ -70,6 +70,12 @@ public:
 		status_t rc=B_NOT_SUPPORTED;
 		if (aux && nativeRcsProfile(topo,{a.eu,a.slices,a.dss},{b.eu,b.slices,b.dss},
 			wa,aux,profile)) {
+#ifdef __HAIKU__
+			// Physical engine masks, never codec capabilities or a grant.
+			dprintf("N150_RCS_TOPO gen=%llu dss_mask=%u eu_mask_per_dss=%u vcs_mask=%u vecs_mask=%u\n",
+				(unsigned long long)epoch,unsigned(a.dss),unsigned(a.enabledEuMask()),
+				unsigned(topo.vcsPhysical),unsigned(topo.vecsPhysical));
+#endif
 			const auto at=system_time();
 			if (at>0 && at<INT64_MAX-350000)
 				rc=fRender.verify(*backing,gate,lease,topo,screen,denied,4,profile,pat,at+350000);

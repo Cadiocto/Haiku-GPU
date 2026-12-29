@@ -169,6 +169,59 @@ def services(log, attach, start):
                 delegated_at_reservation=0, client_authorized=None)
 
 
+def render_pci(log, start, gen):
+    # Older captures have only the boot PCI identities. The software
+    # publisher and display lease use consecutive monotonic generations
+    # with possible intermediate probe leases. Neither grants a render file.
+    if not any(row.startswith('N150_BCS_PCI') for row in log):
+        require(not any(row.startswith('N150_RCS_TOPO') for row in log), 'topology without PCI owner')
+        return None
+    row = one(log, 'N150_BCS_PCI')
+    publisher, epoch, category, bar0, bar2 = numbers(
+        f'N150_BCS_PCI publisher={P} gen={P} bus=0 slot=2 function=0 class={N} bar0_flags={N} bar2_flags={N}',
+        row, 'display PCI identity')
+    require(log.index(one(log, 'N150_MEDIA ')) < log.index(row) < start and publisher < epoch
+            and (not gen or gen == epoch) and category >> 16 == 3
+            and all(b < 256 and b & 7 == 4 for b in (bar0, bar2)), 'display PCI provenance')
+    return dict(gen=epoch, bdf='00:02.0', pci_class=category, bar0_flags=bar0, bar2_flags=bar2,
+                iris_class_match=category == 0x030000)
+
+
+def clock_source(log, gen, timing):
+    # Recompute the nominal frequency independently of CPU timestamps.
+    # A missing read or an unsupported source never becomes a clock guess.
+    if not any(row.startswith('N150_RCS_RATE') for row in log):
+        return None
+    row = one(log, 'N150_RCS_RATE')
+    epoch, c0, r0, c1, r1, reported = numbers(
+        f'N150_RCS_RATE gen={P} ctc0={N} rpm0={N} ctc1={N} rpm1={N} nominal_hz={N}', row, 'RCS rate')
+    require(epoch == gen and log.index(one(log, 'N150_BCS_PCI')) < log.index(row), 'RCS rate owner')
+    missing = 2**32-1
+    for mode, rpm in ((c0, r0), (c1, r1)):
+        require(mode in (0, 1, missing) and (rpm == missing or mode == 0 and not rpm & ~62),
+                'invalid clock selection')
+    hz = 0
+    if (c0, r0) != (c1, r1):
+        state = 'UNSTABLE'
+    elif c0 == 1:
+        state = 'OVERRIDE_UNMAPPED'
+    elif r0 == missing:
+        state = 'UNAVAILABLE'
+    elif r0 >> 3 >= 4:
+        state = 'RESERVED'
+    else:
+        crystal = (24000000, 19200000, 38400000, 25000000)[r0 >> 3]
+        hz = crystal // (8, 4, 2, 1)[(r0 >> 1) & 3]
+        state = 'NOMINAL_ONLY'
+    require(reported == hz, 'RCS nominal clock decode mismatch')
+    if 'common_hz' in timing:
+        require(log.index(row) < log.index(one(log, 'N150_RENDER_PRE ')), 'late RCS clock source')
+        if hz:
+            lo, hi = timing['common_hz']
+            state = 'IN_RANGE' if lo <= hz <= hi else 'OUT_OF_RANGE'
+    return dict(status=state, nominal_hz=hz or None, authorization=False)
+
+
 def clock(log):
     samples, intervals = [], []
     for line in log:
@@ -347,6 +400,7 @@ def peer(files, codes, logs, owner, rcs, rates):
     require(len(logs['desktop']) <= i < j and snapshot(log[:i])['seq'] <= before, 'stale peer proof')
     first = next((s for s in log[j+1:] if s.startswith('N150_BCS_WORK ')), '')
     require(first.startswith(f'N150_BCS_WORK gen={gen} client={client} seq={before+1} '), 'no BCS resume')
+    result = dict(op=op, gen=gen, client=client, elapsed_us=elapsed, completed_before=before, resumed=before+1)
     if rcs:
         require(rates.get('status') == 'CONSISTENT' and rates['samples'][0]['gen'] == gen,
                 'missing or inconsistent RCS clock')
@@ -358,9 +412,17 @@ def peer(files, codes, logs, owner, rcs, rates):
         ticks = [k for k, s in enumerate(log) if s.startswith('N150_RCS_CLOCK ')]
         require(len(logs['desktop']) <= log.index(pre) < ticks[0] < ticks[-1] < i and
                 rates['samples'][-1]['end_us']-rates['samples'][0]['begin_us'] <= elapsed, 'clock outside draw')
+        if any(s.startswith('N150_BCS_PCI') for s in log):
+            topo = one(log, 'N150_RCS_TOPO')
+            eu, vcs, vecs = numbers(f'N150_RCS_TOPO gen={gen} dss_mask={dss} eu_mask_per_dss={P} '
+                                    f'vcs_mask={N} vecs_mask={N}', topo, 'RCS topology')
+            enabled = sum(1 << i for i in range(16) if not (x >> (i//2)) & 1)
+            require(log.index(pre) < log.index(topo) < ticks[0] and eu == enabled
+                    and vcs in (1, 5) and vecs <= 1, 'RCS topology disagrees with engine masks')
+            result['topology'] = dict(dss_mask=dss, eu_mask_per_dss=eu, vcs_mask=vcs, vecs_mask=vecs)
     else:
         require(len(logs['after']) <= i, 'IP receipt already present')
-    return dict(op=op, gen=gen, client=client, elapsed_us=elapsed, completed_before=before, resumed=before+1)
+    return result
 
 
 def gl(files, codes, name):
@@ -482,7 +544,7 @@ def review(path, expected=None):
         service = report['services'] = services(log, attach, start)
         # A reserved engine cannot simultaneously run its fixed peer.
         if service['iris'] == 'ready':
-            require('rcs' not in codes and not any(s.startswith(('N150_RCS_DRAW ', 'N150_PEER op=65538 '))
+            require('rcs' not in codes and not any(s.startswith(('N150_RCS_DRAW ', 'N150_RCS_TOPO', 'N150_PEER op=65538 '))
                                                     for s in log), 'private Iris conflicts with fixed draw')
         if service['media'] == 'ready':
             require('vcs' not in codes and not any(s.startswith(('N150_VCS_', 'N150_PEER op=65539 '))
@@ -501,6 +563,8 @@ def review(path, expected=None):
         require(not any(s.startswith('N150_BCS_FAILED') or ' paused=1 ' in s or ' returned=0 ' in s
                         for s in log), 'owner failure or missing return')
         owner = report['owner'] = snapshot(log)
+        report['render_pci'] = render_pci(log, start, owner['gen'])
+        report['rcs_rate'] = clock_source(log, owner['gen'], report['rcs_clock'])
         if 'samples' in report['rcs_clock']:
             require(owner['gen'] == report['rcs_clock']['samples'][0]['gen'], 'foreign RCS clock')
         if any(s == 'PASS' for s in claims.values()):
@@ -559,6 +623,15 @@ def review(path, expected=None):
                 data = video(files, codes, log, owner, service, key)
             else:
                 raise ValueError('software or unrecognized hardware claim')
+            if key == 'VCS0 IP' or key in PROFILES:
+                import runpy
+                parser = Path(__file__).resolve().parents[3]/'media/check-vd0-observation.py'
+                if not parser.is_file():
+                    raise ValueError('missing VD0 observation parser')
+                observed = runpy.run_path(str(parser))['observe'](log)
+                require(observed['epoch'] == owner['gen'] and
+                        observed['serial'] == (3 if key == 'VCS0 IP' else 8), 'VD0 submission mismatch')
+                data['vd0'] = observed
             report['evidence'][key] = data
         except ValueError as exc:
             report['rejected'][key] = str(exc)

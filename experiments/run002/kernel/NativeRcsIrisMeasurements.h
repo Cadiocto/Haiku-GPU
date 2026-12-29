@@ -37,11 +37,11 @@ public:
 	// no sleep, new lease or register offset in this interface.
 	bool sample(NativeRcsPlatform& platform,uint64_t epoch) {
 		if (fBound || fLost || !epoch || fCount==3 || (fCount && (epoch!=fEpoch || &platform!=fSampler))) return false;
-		Reading r{};
-		r.begin=system_time();
-		if (r.begin<=0 || !platform.timestamp(epoch,r.ticks)) return lost();
-		r.end=system_time();
-		if (r.end<r.begin || r.end-r.begin>50 || r.ticks==UINT64_MAX
+		RcsTimestampWindow window{nullptr,[](void*) -> int64_t { return system_time(); }};
+		uint64_t ticks=0;
+		if (!platform.timestamp(epoch,ticks,&window) || !window.bounded()) return lost();
+		const Reading r{window.begin,window.end,ticks};
+		if (r.ticks==UINT64_MAX
 			|| (fCount && (r.begin<=fClock[fCount-1].end || r.ticks<=fClock[fCount-1].ticks)))
 			return lost();
 		fSampler=&platform;

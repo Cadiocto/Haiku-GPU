@@ -16,7 +16,7 @@ cxx=("${CXX:-g++}" -DN150_DESKTOP_SESSION -I"$t" -std=c++17 -O1 -Wall -Wextra -W
     -I"$base/render" -I"$base/app_server" -I"$m" -Itests/run002-buffer-lab -Itests/run002-tiled
     '-DN150_TRACE_BUILD="0123456789abcdef0123456789abcdef01234567"')
 if [[ ${N150_TEST_ENGINES:-0} == 1 ]]; then
-    cxx+=(-DN150_DESKTOP_RCS -DN150_DESKTOP_VCS -I"$base/media")
+    cxx+=(-DN150_DESKTOP_RCS -DN150_DESKTOP_VCS -DN150_TEST_VD0_OBSERVATIONS -I"$base/media")
     if [[ ${N150_TEST_MEDIA:-0} == 1 ]]; then
         [[ ${N150_TEST_IRIS:-0} != 1 ]] || { echo "Use a separate Iris test authority" >&2; exit 2; }
         cxx+=(-DN150_DESKTOP_MEDIA_FILE -DN150_TEST_MEDIA_OWNER)

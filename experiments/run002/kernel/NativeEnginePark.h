@@ -61,7 +61,11 @@ private:
 	n150_media::VcsParkReturn fVideo{};
 	RcsParkReturn fRender{};
 	RenderPower fRenderPower{};
-	bool fAuxPage=false;
+#ifdef N150_DESKTOP_RCS
+	RcsClockSource fRcsClock{};
+	bool fRateReported=false;
+#endif
+	bool fAuxPage=false,fVideoTurn=false;
 #endif
 	TransitionClock fClock{};
 	unsigned fCount=0;
@@ -97,7 +101,8 @@ private:
 	bool powerState() const;
 	bool peersStopped() const;
 	bool wake(unsigned,bool);
-	bool quiescent(unsigned,bool) const;
+	bool quiescent(unsigned,bool,BcsDeviceState* video=nullptr) const;
+	bool heldSnapshot(bool,BcsDeviceState*) const;
 	bool stop(unsigned,bool);
 };
 }

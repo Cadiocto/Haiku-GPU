@@ -17,7 +17,7 @@ stages = 'owner_module pci_reserve n150_open attach desktop_start desktop_bind'.
 rows = [f'KERN: n150_sid={sid} n150_route stage={name} status=0 end' for name in stages]
 
 
-def capture(records, fault=0, shell='/bin/sh'):
+def capture(records, fault=0, shell='/bin/sh', history=None):
     with tempfile.TemporaryDirectory() as work:
         d=Path(work)
         for name, body in [('n150-report', f"echo '{pci}'"), ('finddir', 'pwd'),
@@ -26,6 +26,8 @@ def capture(records, fault=0, shell='/bin/sh'):
             path.write_text('#!/bin/sh\n'+body+'\n')
             path.chmod(0o700)
         (d/'n150-candidate-report').symlink_to(client)
+        if history is not None:
+            (d/'syslog.1').write_text('\n'.join(history)+'\n')
         (d/'syslog').write_text('private filename\n'+'\n'.join(records)+'\n')
         script=source.replace('/boot/home/Desktop', work).replace('/system/bin/', work+'/')
         env=dict(os.environ, N150_FAULT=str(fault))
@@ -52,6 +54,8 @@ for shell in ('/bin/sh','/bin/bash'):
     assert 'route_capture=complete\n' in good
     assert [r for r in good.splitlines() if r.startswith('route=')]==[f'route={s} status=0' for s in stages]
     assert capture(rows + rows[-1:], shell=shell)==good
+    assert capture(rows[3:], shell=shell, history=rows[:3]) == good
+    assert 'route_capture=incomplete' in capture(rows[3:], shell=shell, history=rows[:4])
     assert capture([rows[0].replace(sid, 'ff'*16)]+rows, shell=shell)==good
 for n in range(1,10):
     capture(rows, n)

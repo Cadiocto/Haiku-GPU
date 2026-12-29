@@ -94,6 +94,9 @@ private:
 	NativeTranslatedDma fTranslated;
 	NativeCopySession fSession;
 #ifdef N150_DESKTOP_SESSION
+#ifdef N150_DESKTOP_VCS
+	bool observeVd0(uint64_t e,unsigned phase);
+#endif
 	n150_peer_control* fControl=nullptr;
 	unsigned fPeer=0;
 	BcsPause fPause{};

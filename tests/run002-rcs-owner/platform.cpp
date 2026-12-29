@@ -111,6 +111,65 @@ int main() {
 		else assert(ticks==77);
 		assert(q.finish()==(i!=2) && q.failed()==(i==2));
 	}
+	// ADL-N clock. For the other source never ask for RPM_CONFIG0
+	// or TIMESTAMP_OVERRIDE. Assert the exact offset and read order.
+	const auto observe=[](uint32_t mode,uint32_t config) {
+		unsigned n=0;
+		const auto v=RcsClockSource::sample([&](uint32_t reg) {
+			assert(reg==(n ? 0x0d00:0xa26c));
+			return ++n==1 ? mode:config;
+		});
+		assert(n==(mode&1 ? 1u:2u));
+		return v;
+	};
+	const uint32_t xtal[]={24000000,19200000,38400000,25000000,0,0,0,0};
+	for (unsigned i=0;i<32;++i) {
+		const auto a=observe(0,i*2);
+		assert(a.ctc==0 && a.rpm==i*2);
+		const auto expected=xtal[i/4]/(8u>>(i%4));
+		for (unsigned j=0;j<32;++j) {
+			const auto b=observe(0x80000002u,0x80000001u|j*2);
+			assert(a.nominalHz(b)==(i==j ? expected:0));
+		}
+		for (auto bad:{observe(1,0),observe(UINT32_MAX,0),observe(0,UINT32_MAX)})
+			assert(!a.nominalHz(bad) && !bad.nominalHz(a) && !bad.nominalHz(bad));
+	}
+	puts("PASS RCS clock 1024 field pairs, 16 supported encodings, unmapped override never read, GPU=NOT_RUN");
+	// The owner verifies other engines during held(). Even slow checks
+	// stay mandatory, but they must not inflate the actual counter window.
+	for (unsigned fault=0;fault<5;fault++) {
+		start();
+		Platform q;
+		auto checked=owner;
+		checked.held=[](void*,uint64_t e) { elapsed+=120; return held(nullptr,e); };
+		assert(q.open(checked,topo));
+		uint64_t ticks=77;
+		regs[0x358/4]=0x1234;
+		regs[0x35c/4]=0x123;
+		struct Probe { unsigned calls; unsigned fault; } probe{0,fault};
+		RcsTimestampWindow window{&probe,[](void* cookie)->int64_t {
+			auto& p=*static_cast<Probe*>(cookie);
+			assert(pins==1 && !writes && ++p.calls<=2);
+			if (p.calls==1) return elapsed;
+			if (p.fault==1) regs[0xb0/4]=1; // post-read health check
+			if (p.fault==2) off=true; // post-release owner check
+			return elapsed+=p.fault==3 ? 51:p.fault==4 ? -1:2;
+		},91,94};
+		const auto at=elapsed;
+		const bool ok=q.timestamp(epoch,ticks,&window);
+		assert(elapsed-at>400 && !pins && !writes && probe.calls==2);
+		if (fault==1 || fault==2) {
+			assert(!ok && ticks==77 && window.begin==91 && window.end==94);
+			assert(q.failed() && q.retained() && !q.finish());
+		} else {
+			assert(ok && ticks==UINT64_C(0x12300001234));
+			assert(at<window.begin && window.end<elapsed && window.bounded()==!fault);
+			if (!fault) assert(window.end-window.begin==2);
+			window.clockUs=nullptr;
+			assert(!q.timestamp(epoch,ticks,&window) && !pins && q.finish());
+		}
+	}
+	puts("PASS pinned RCS timestamp windows, slow checks excluded, failed observations withheld, GPU=NOT_RUN");
 	for (unsigned reg:{0x80u,0x9cu,0x29cu,0x234u,0x218u,0xd0u,0xb0u,0xb8u,
 			0x38u,0x34u,0x30u,0x3cu,0x3a0u,0x510u,0x54cu}) {
 		start();

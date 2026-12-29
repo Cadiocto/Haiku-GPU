@@ -616,6 +616,33 @@ bool NativeCachePolicy::live(uint64_t epoch)
 	return true;
 }
 
+#ifdef N150_DESKTOP_VCS
+// i915 gt/intel_gt_regs.h GEN12_VD0_AUX_INV, gt/gen8_engine_cs.c
+// gen12_emit_aux_table_inv: the full register is polled for zero.
+// Read only, on the already owned GT page. No AUX request or new map.
+bool NativeCachePolicy::observeVd0(uint64_t e,Vd0CacheObservation& out) const
+{
+	out={};
+	const auto held=[&] {
+		return e && e==fEpoch && fSeen && !fLost && !fQuiesced && fPat<4
+			&& fView[0] && fView[1] && fOwner.held && fOwner.held(fOwner.cookie,e);
+	};
+	if (!held()) return false;
+	const auto* gt=static_cast<const volatile uint32_t*>(fView[0]);
+	const auto* l3=static_cast<const volatile uint32_t*>(fView[1]);
+	Vd0CacheObservation sample{};
+	sample.pat=fPat;
+	for (unsigned i=0;i<2;++i) {
+		sample.words[i]={read32(gt,3),{read32(gt,kPatRegisterBase),read32(gt,kPatRegisterBase+1),
+			read32(gt,kPatRegisterBase+2),read32(gt,kPatRegisterBase+3)},read32(l3,kL3ccRegisterBase+1)};
+		sample.aux[i]=read32(gt,(0x4218-kMocsPageOffset)/4);
+		if (!held()) return false;
+	}
+	out=sample;
+	return true;
+}
+#endif
+
 bool NativeCachePolicy::privatePat(uint64_t epoch,unsigned& index)
 {
 	if (!fOwner.enter || !fOwner.leave || !fOwner.enter(fOwner.cookie,epoch,false))

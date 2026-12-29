@@ -609,7 +609,7 @@ bool NativeEnginePark::sealReturn(uint64_t e)
 	fSealed=true;
 	return held(true);
 }
-bool NativeEnginePark::quiescent(unsigned i,bool stopped) const
+bool NativeEnginePark::quiescent(unsigned i,bool stopped,BcsDeviceState* video) const
 {
 	const auto b=kEngines[i].base;
 	if (!ack(read(kEngines[i].ack),true)) return false;
@@ -628,6 +628,9 @@ bool NativeEnginePark::quiescent(unsigned i,bool stopped) const
 #endif
 	if (!state.same(next) || !ring.same(other) || !state.inactive(submitted)
 		|| (stopped && !(state.miMode&kStop))) return false;
+	// Only the caller that also passed the full ring check may publish
+	// this pair. Do not copy any address or borrow the hardware page.
+	if (video && (i==1 || i==2) && stopped) *video=state;
 #ifdef N150_DESKTOP_SESSION
 	if (i==1 && fRender.epoch)
 		return fRender.matches(fEpoch,[this](uint32_t r){return read(r);});
@@ -796,10 +799,31 @@ bool NativeEnginePark::sampleRender(DmaRange bar,RenderPower& out)
 		if (!map(bar,0x4000,false)) return false;
 		fAuxPage=true;
 	}
+#ifdef N150_DESKTOP_RCS
+	// CTC_MODE on the existing GT-wake page and RPM_CONFIG0 on page
+	// zero. Sample inside the two existing ownership checks each time.
+	// No extra wake request, mapping, configuration write or rate guess.
+	const auto rate=fRateReported ? RcsClockSource{}:
+		RcsClockSource::sample([this](uint32_t reg) { return read(reg); });
+#endif
 	const RenderPower observed{read(0x9134),read(0x9138),read(0x913c)};
 	if (!observed.valid() || observed.dss!=fFuse.geometryDss || read(0x4208)
 		|| !held(true) || read(0x4208) || read(0x9134)!=observed.eu
 		|| read(0x9138)!=observed.slices || read(0x913c)!=observed.dss) return false;
+#ifdef N150_DESKTOP_RCS
+	// The two calls must belong to this pause. resume() clears
+	// fRenderPower so an incomplete pair never survives a handoff.
+	if (!fRateReported) {
+		if (!fRenderPower.dss) fRcsClock=rate;
+		else {
+			fRateReported=true;
+			dprintf("N150_RCS_RATE gen=%llu ctc0=%u rpm0=%u ctc1=%u rpm1=%u nominal_hz=%u\n",
+				(unsigned long long)fEpoch,unsigned(fRcsClock.ctc),unsigned(fRcsClock.rpm),
+				unsigned(rate.ctc),unsigned(rate.rpm),unsigned(fRcsClock.nominalHz(rate)));
+			fRcsClock={};
+		}
+	}
+#endif
 	fRenderPower=out=observed;
 	return true;
 }
@@ -814,9 +838,27 @@ bool NativeEnginePark::peersHeld(unsigned index) const
 		|| read(0x9138)!=fRenderPower.slices || read(0x913c)!=fRenderPower.dss)) return false;
 	return safe() && ack(read(kEngines[index].ack),true);
 }
+#if defined(__HAIKU__) || defined(N150_TEST_VD0_OBSERVATIONS)
+static void reportVd0(uint64_t e,unsigned phase,const BcsDeviceState& s,
+	const n150_media::VcsParkReturn& proof)
+{
+	dprintf("N150_BCS_VD0_RING gen=%llu phase=%u mi=%08x gfx=%08x el=%08x ctl=%08x "
+		"serial=%llu id=%u\n",(unsigned long long)e,phase,unsigned(s.miMode),
+		unsigned(s.graphicsMode),unsigned(s.elsq),unsigned(s.ringCtl),
+		(unsigned long long)proof.serial,unsigned(proof.id));
+}
+#endif
 volatile uint32_t* NativeEnginePark::peer(unsigned index)
 {
-	if (!peersHeld(index) || !quiescent(index,true)) return nullptr;
+	BcsDeviceState video{};
+	if (!peersHeld(index) || !quiescent(index,true,&video)) return nullptr;
+	fVideoTurn=index==2;
+#if defined(__HAIKU__) || defined(N150_TEST_VD0_OBSERVATIONS)
+	if (fVideoTurn) reportVd0(fEpoch,0,video,fVideo);
+	else if (index==1) dprintf("N150_RCS_ENTRY gen=%llu mi=%08x gfx=%08x el=%08x ctl=%08x\n",
+		(unsigned long long)fEpoch,unsigned(video.miMode),unsigned(video.graphicsMode),
+		unsigned(video.elsq),unsigned(video.ringCtl));
+#endif
 	for (unsigned i=0;i<fCount;++i)
 		if (fPages[i].offset==kEngines[index].base && fPages[i].writable
 			&& fPages[i].area>=0) return fPages[i].words;
@@ -824,8 +866,13 @@ volatile uint32_t* NativeEnginePark::peer(unsigned index)
 }
 bool NativeEnginePark::resume()
 {
-	if (!fPause.retired.epoch || !(fStop&1) || !held(true)
+	BcsDeviceState video{};
+	if (!fPause.retired.epoch || !(fStop&1) || !heldSnapshot(true,&video)
 		|| (fAuxPage && (read(0x4208) || !held(true) || read(0x4208))) || !finish()) return false;
+#if defined(__HAIKU__) || defined(N150_TEST_VD0_OBSERVATIONS)
+	if (fVideoTurn) reportVd0(fPause.retired.epoch,1,video,fVideo);
+#endif
+	fVideoTurn=false;
 	fAuxPage=false;
 	fRenderPower={};
 	fPause={};
@@ -834,9 +881,13 @@ bool NativeEnginePark::resume()
 #endif
 bool NativeEnginePark::held(bool includeCopy) const
 {
+	return heldSnapshot(includeCopy,nullptr);
+}
+bool NativeEnginePark::heldSnapshot(bool includeCopy,BcsDeviceState* video) const
+{
 	if (!fArmed || !safe()) return false;
 	for (unsigned i=includeCopy?0:1;i<5;++i)
-		if ((fPresent&(1u<<i)) && !quiescent(i,true)) return false;
+		if ((fPresent&(1u<<i)) && !quiescent(i,true,video)) return false;
 	return safe();
 }
 bool NativeEnginePark::finish()

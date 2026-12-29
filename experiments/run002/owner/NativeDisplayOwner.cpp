@@ -233,6 +233,16 @@ int32_t screenLocked(uint64_t e,n150_screen_op op,bool recovery)
 		sCaptured=false;
 		sGate=service; sGateToken=token; sGateEpoch=e;
 		if (!token) { sState.drop(e,false); return N150_GATE_LOST; }
+#if defined(__HAIKU__) && defined(N150_DESKTOP_RCS)
+		// Already retained pci_info. The boot ledger records the vendor
+		// and subsystem IDs. Add only the file identity fields it omits.
+		const auto& h=sPci.u.h0;
+		dprintf("N150_BCS_PCI publisher=%llu gen=%llu bus=%u slot=%u function=%u class=%u bar0_flags=%u bar2_flags=%u\n",
+			(unsigned long long)sState.display(),(unsigned long long)e,
+			unsigned(sPci.bus),unsigned(sPci.device),unsigned(sPci.function),
+			(unsigned(sPci.class_base)<<16)|(unsigned(sPci.class_sub)<<8)|sPci.class_api,
+			unsigned(h.base_register_flags[0]),unsigned(h.base_register_flags[2]));
+#endif
 		return N150_GATE_OK;
 	}
 	if (!sGate || e!=sGateEpoch || !sGateToken) return N150_GATE_LOST;

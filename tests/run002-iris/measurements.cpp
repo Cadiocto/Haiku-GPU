@@ -276,6 +276,14 @@ void statistics(unsigned fault)
 int64_t system_time() { const auto t=now; now+=latency; return t; }
 int main()
 {
+	for (unsigned disabled=0;disabled<256;++disabled) {
+		const RenderPower observed{0x8abc0000u|disabled,1,0x21};
+		const auto mask=observed.enabledEuMask();
+		assert(observed.valid()==(disabled!=255));
+		for (unsigned eu=0;eu<16;++eu)
+			assert(((mask>>eu)&1u)==1u-((disabled>>(eu/2))&1u));
+	}
+	puts("PASS Gen12.0 EU disable masks=256 sparse DSS, GPU=NOT_RUN");
 	init();
 	testIssuer();
 	boardTest();

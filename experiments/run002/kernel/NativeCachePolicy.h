@@ -22,6 +22,18 @@ struct BcsCacheWords {
 		return usable(3) && again.usable(3) ? 3 : kInvalidBcsPat;
 	}
 };
+#ifdef N150_DESKTOP_VCS
+// Observational only. Cache approval still comes from live() and the
+// media profile still requires an independent qualification owner.
+struct Vd0CacheObservation {
+	BcsCacheWords words[2];
+	uint32_t aux[2];
+	unsigned pat;
+	bool matches() const {
+		return words[0].usable(pat) && words[1].usable(pat) && !aux[0] && !aux[1];
+	}
+};
+#endif
 struct CachePolicyIo {
 	void* cookie=nullptr;
 	void (*pageState)(void*,uint64_t,bool&,uint32_t&)=nullptr;
@@ -51,6 +63,9 @@ public:
 	bool live(uint64_t);
 	bool privatePat(uint64_t,unsigned&);
 	int32_t close();
+#ifdef N150_DESKTOP_VCS
+	bool observeVd0(uint64_t,Vd0CacheObservation&) const;
+#endif
 	const CachePolicyDiagnostic& diagnostic() const { return fDiagnostic; }
 private:
 	void publish() const;

@@ -995,28 +995,34 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 		n150_desktop_rows() (
 			set -- owner_module pci_reserve n150_open attach desktop_start desktop_bind
 			failed=0
-			while IFS= read -r line; do
-				case "$line" in
-					"n150_sid=$session n150_route "*|*" n150_sid=$session n150_route "*) ;;
-					*"n150_sid=$session n150_route"*) return 1 ;;
-					*) continue ;;
-				esac
-				case "$line" in *n150_sid=*n150_sid=*) return 1 ;; esac
-				body=${line#*"n150_sid=$session n150_route "}
-				stage=${body#stage=}
-				stage=${stage%% *}
-				code=${body##*status=}
-				code=${code% end}
-				[ "$body" = "stage=$stage status=$code end" ] || return 1
-				case "${code#-}" in ''|*[!0-9]*|0?*) return 1 ;; esac
-				[ "$code" != -0 ] && [ "${#code}" -le 11 ] && [ "$code" -ge -2147483648 ] \
-					&& [ "$code" -le 2147483647 ] || return 1
-				# Further successful clones by the already bound team are idempotent.
-				if [ "$#" = 0 ] && [ "$stage:$code" = desktop_bind:0 ]; then continue; fi
-				[ "$#" -gt 0 ] && [ "$stage" = "$1" ] || return 1
-				printf 'route=%s status=%s\n' "$stage" "$code" || return 1
-				[ "$code" = 0 ] || failed=1
-				shift
+			# Haiku rotates syslog at 512 KiB by default. Keep the two
+			# segments separate so a torn last record cannot be joined.
+			for segment in "$logdir/syslog.1" "$logdir/syslog"; do
+				if [ "$segment" = "$logdir/syslog.1" ] && [ ! -e "$segment" ]; then continue; fi
+				[ -f "$segment" ] && [ -r "$segment" ] && [ ! -L "$segment" ] || return 1
+				while IFS= read -r line; do
+					case "$line" in
+						"n150_sid=$session n150_route "*|*" n150_sid=$session n150_route "*) ;;
+						*"n150_sid=$session n150_route"*) return 1 ;;
+						*) continue ;;
+					esac
+					case "$line" in *n150_sid=*n150_sid=*) return 1 ;; esac
+					body=${line#*"n150_sid=$session n150_route "}
+					stage=${body#stage=}
+					stage=${stage%% *}
+					code=${body##*status=}
+					code=${code% end}
+					[ "$body" = "stage=$stage status=$code end" ] || return 1
+					case "${code#-}" in ''|*[!0-9]*|0?*) return 1 ;; esac
+					[ "$code" != -0 ] && [ "${#code}" -le 11 ] && [ "$code" -ge -2147483648 ] \
+						&& [ "$code" -le 2147483647 ] || return 1
+					# Further successful clones by the already bound team are idempotent.
+					if [ "$#" = 0 ] && [ "$stage:$code" = desktop_bind:0 ]; then continue; fi
+					[ "$#" -gt 0 ] && [ "$stage" = "$1" ] || return 1
+					printf 'route=%s status=%s\n' "$stage" "$code" || return 1
+					[ "$code" = 0 ] || failed=1
+					shift
+				done <"$segment" || return 1
 			done
 			[ "$#:$failed" = 0:0 ]
 		)
@@ -1047,7 +1053,7 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
 				snapshot=
 				logdir=$(/system/bin/finddir B_SYSTEM_LOG_DIRECTORY 2>/dev/null) || logdir=
 				if [ -n "$logdir" ] && [ -f "$logdir/syslog" ] && [ -r "$logdir/syslog" ] \
-					&& snapshot=$(n150_desktop_rows <"$logdir/syslog"); then
+					&& snapshot=$(n150_desktop_rows); then
 					ready=complete
 					break
 				fi

@@ -5,6 +5,7 @@
 #include <vm/vm_page.h>
 #include "../experiments/run002/kernel/NativeCachePolicy.h"
 #include <assert.h>
+#include <initializer_list>
 #include <stdio.h>
 #include <string.h>
 
@@ -305,6 +306,46 @@ int main()
 		assert(!m.unmapCalls && m.quiesced);
 	}
 	puts("PASS TL-POLICY revoke before pin / after pin / before posting read: 3 x 104, counted MOCS/L3CC/PAT forward and reverse, forced loss retains");
+#ifdef N150_DESKTOP_VCS
+	// Read-only VD0 observation must not alter tables or allocate another
+	// UC map. Only actual MMIO zero qualifies as a sampled idle AUX.
+	{
+		Mock m{}; initialize(m);
+		auto p=makePolicy(m);
+		Vd0CacheObservation seen{};
+		constexpr unsigned aux=(0x4218-0x4000)/4;
+		assert(!p.observeVd0(42,seen) && !seen.matches());
+		assert(p.open(42,{kBar,kBytes})==B_OK);
+		assert(!p.observeVd0(43,seen) && !m.reads[0][aux]);
+		const auto writes=m.writes;
+		const auto previous=m.mocs[aux];
+		assert(p.observeVd0(42,seen) && seen.aux[1]==previous && !seen.matches());
+		m.mocs[aux]=0;
+		assert(p.observeVd0(42,seen) && seen.matches() && seen.pat==3);
+		for (unsigned i:{3u,0x800u/4,0x804u/4,0x808u/4,0x80cu/4,aux}) {
+			m.liveReads[0][i]=0;
+			m.unstableView=1;
+			m.unstableIndex=i;
+			m.unstableValue=m.mocs[i]^1;
+			assert(p.observeVd0(42,seen) && !seen.matches());
+		}
+		m.unstableView=0;
+		m.l3[0x24/4]^=1;
+		assert(p.observeVd0(42,seen) && !seen.matches());
+		m.l3[0x24/4]^=1;
+		m.forcewake=false;
+		const auto reads=m.reads[0][aux];
+		assert(!p.observeVd0(42,seen) && !seen.matches() && m.reads[0][aux]==reads);
+		m.forcewake=true;
+		m.loseOwnerAt=m.ownerCalls+2;
+		assert(!p.observeVd0(42,seen) && !seen.matches() && m.reads[0][aux]==reads+1);
+		m.loseOwnerAt=0;
+		assert(p.observeVd0(42,seen) && seen.matches() && m.writes==writes && m.mapCalls==2);
+		m.mocs[aux]=previous;
+		assert(p.close()==B_OK && !p.observeVd0(42,seen) && !seen.matches());
+		puts("PASS VD0 cache read-only under lease, six pair drifts, L3, owner loss, AUX busy, no extra maps");
+	}
+#endif
 	// Successful real open/live/read/close path.
 	{
 		Mock m{}; initialize(m);

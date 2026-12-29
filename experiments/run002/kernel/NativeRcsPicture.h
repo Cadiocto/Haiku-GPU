@@ -134,14 +134,18 @@ public:
 		if (!fScene.epoch) {
 			for (unsigned i=0;i<3;++i) {
 				if (i) owner.delay(owner.cookie,11000);
+				// The outer deadline still includes every owner and health check.
+				RcsTimestampWindow window{owner.cookie,owner.clock};
 				const auto begin=owner.clock(owner.cookie);
 				uint64_t ticks=0;
-				const bool ok=begin>0 && begin<until && fPlatform.timestamp(fEpoch,ticks);
+				const bool read=begin>0 && begin<until && fPlatform.timestamp(fEpoch,ticks,&window);
 				const auto end=owner.clock(owner.cookie);
+				const bool ok=read && begin<=window.begin && window.begin<=window.end
+					&& window.end<=end && end<until;
 				dprintf("N150_RCS_CLOCK gen=%llu sample=%u begin_us=%lld end_us=%lld ticks=%llu valid=%u\n",
-					(unsigned long long)fEpoch,i,(long long)begin,(long long)end,
-					(unsigned long long)ticks,unsigned(ok && end>=begin && end-begin<=50));
-				if (!ok || end<begin || end>=until) {
+					(unsigned long long)fEpoch,i,(long long)window.begin,(long long)window.end,
+					(unsigned long long)ticks,unsigned(ok && window.bounded()));
+				if (!ok) {
 					if (!fPlatform.finish() || !b.releasable()) return B_BUSY;
 					fRetained=false;
 					return B_NOT_ALLOWED;

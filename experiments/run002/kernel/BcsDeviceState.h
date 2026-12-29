@@ -236,10 +236,42 @@ static_assert(sizeof(BcsReturn)==64);
 // or a stale MMIO snapshot, cannot be used to admit another engine.
 struct RenderPower {
 	uint32_t eu,slices,dss;
+	// Gen12.0 EU_DISABLE has one bit per pair. Preserve holes and use
+	// the same mask on every enabled DSS, including sparse topologies.
+	uint16_t enabledEuMask() const {
+		uint16_t enabled=0;
+		for (unsigned i=0;i<8;i++)
+			if (!(eu&(1u<<i))) enabled|=3u<<(2*i);
+		return enabled;
+	}
 	bool valid() const {
 		return (eu&255)!=255 && (slices&255)==1 && dss && !(dss&~63u);
 	}
 };
+#ifdef N150_DESKTOP_RCS
+// i915 8d3ae592, gen11_read_clock_frequency, gt/intel_gt_regs.h.
+// Only the two pages already held by NativeEnginePark. No alternative
+// mapping of the display interrupt page for the divide-logic source.
+struct RcsClockSource {
+	uint32_t ctc=UINT32_MAX,rpm=UINT32_MAX;
+	template<class Read>
+	static RcsClockSource sample(Read read) {
+		const uint32_t mode=read(0xa26c);
+		if (mode==UINT32_MAX) return {};
+		if (mode&1) return {1,UINT32_MAX};
+		const uint32_t config=read(0xd00);
+		return {0,config==UINT32_MAX ? UINT32_MAX:config&0x3eu};
+	}
+	// Return no frequency for inaccessible, reserved or unstable fields.
+	// All four shift values are legal, including divide-by-eight.
+	uint32_t nominalHz(const RcsClockSource& other) const {
+		if (ctc || other.ctc || rpm!=other.rpm || (rpm&~0x3eu)) return 0;
+		constexpr uint32_t crystal[]={24000000,19200000,38400000,25000000};
+		const unsigned index=rpm>>3;
+		return index<4 ? crystal[index]>>(3-((rpm>>1)&3)):0;
+	}
+};
+#endif
 struct BcsPause {
 	BcsReturn retired{};
 	uint32_t hws=0, mask=0, irq=0, cursor=0, sq[16]{};

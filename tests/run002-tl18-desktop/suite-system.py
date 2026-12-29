@@ -14,6 +14,21 @@ APP = ROOT / 'app_server'
 VIDEO = ROOT / 'research/tl18-coordination/video-139/run.sh'
 BUILD = '0123456789abcdef0123456789abcdef01234567'
 SID = '123456789abcdef0abcdef0123456789'
+PROBE = '''RENKU-N150 RUN002 read-only report v5
+efi_boot_inventory=valid records=10 bytes=4096 authority=none
+pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0
+dmar=confirmed source=ACPICA stage=parsed status=0
+table_bytes=136 revision=2 flags=05 header_checksum=23
+DRHD=2 RMRR=1 address_bits=39
+firmware_scope_0000_00_02_0=confirmed source=DMAR (not an OS attachment)
+drhd[0]: segment=0 endpoint=1 include_all=0 vtd_sample=confirmed VER=00000010 GSTS=80000000
+drhd[1]: segment=0 endpoint=0 include_all=1 vtd_sample=confirmed VER=00000010 GSTS=80000000
+vtd_snapshot=confirmed identity_dma_candidate=unknown
+boot_layout=confirmed boot_area=confirmed stride=4800 active_scanout=confirmed
+protected_dma_ranges=unknown dma_owner=unknown ggtt_owner=unknown bcs_owner=unknown bcs_context_46d4=unknown
+ggtt_scanout_sample=unknown table_kib=0 pages=0 runs=0 (not ownership)
+native_pin_selftest=0 display_owner_module=0 display_owner_state=0 (no GPU DMA)
+probe_only submission_enabled=0 see_candidate_execution=1 blocker_code=6'''
 STAGES = 'owner_module pci_reserve n150_open attach desktop_start desktop_bind'.split()
 VIEW = runpy.run_path(str(APP / 'view-report.py'))['RGB']
 TIMES = ('TL18_VIEW_TIMES screen=1920x1200 sync_us=' + '/'.join(['21']*16)
@@ -41,6 +56,18 @@ MODEL = r'''#!/bin/bash
 set -eu
 printf '%s\n' "$*" >>"$LAB/commands"
 kernel() { printf '2026-12-29 12:00:00 KERN: %s\n' "$*" >>"$LAB/syslog"; }
+vd0() {
+    local tag=$1 i mode=00000008
+    if [[ $MODE == legacy_vd0 ]]; then mode=00000000; fi
+    kernel "N150_BCS_VD0_RING gen=73 phase=0 mi=00000300 gfx=$mode el=00000001 ctl=00000000 serial=0 id=0"
+    for i in 0 1 2 3; do
+        if [[ $MODE == missing_cache && $i == 1 ]]; then continue; fi
+        kernel "N150_BCS_VD0_CACHE gen=73 phase=$((i/2)) sample=$((i%2)) mocs3=00000005 l3=00100030 pat=00000003/00000001/00000002/00000000 index=3 aux=00000000 pair_ok=1"
+    done
+    kernel "N150_BCS_VD0_RING gen=73 phase=1 mi=00000300 gfx=00000008 el=00008001 ctl=00000000 serial=$tag id=$tag"
+    if [[ $MODE == stale_vd0 ]]; then tag=2; fi
+    kernel "N150_BCS_VD0_BACK gen=73 proof=1 serial=$tag id=$tag"
+}
 bcs() {
     local seq=$1 client=4
     if [[ $MODE == change_owner && $seq == 48 ]]; then client=5; fi
@@ -48,8 +75,10 @@ bcs() {
     kernel "N150_BCS_WORK gen=73 client=$client seq=$seq fills=$seq copies=$seq regions=$((seq/4)) verified=1"
 }
 layers() {
-    local seq=$1 owner=$2
-    kernel "app_server TL18 frame_total gen=73 client=$owner src=21474836478 dst=21474836479 submit=$seq complete=$seq ctl=0 exec=$seq verified=$seq fill=48 copy=48 batch=12 pixels=49152 upload_B=4096 read_B=4096 commit_B=4096 requests=48 declined=0 invalid=0 offline=0 failed=0"
+    local seq=$1 owner=$2 src=21474836478 failed=0
+    if [[ $MODE == buffer_layers ]]; then src=21474836477; fi
+    if [[ $MODE == failed_layers ]]; then failed=1; fi
+    kernel "app_server TL18 frame_total gen=73 client=$owner src=$src dst=21474836479 submit=$seq complete=$seq ctl=0 exec=$seq verified=$seq fill=48 copy=48 batch=12 pixels=49152 upload_B=4096 read_B=4096 commit_B=4096 requests=48 declined=0 invalid=0 offline=0 failed=$failed"
     kernel "app_server TL18 frame_layers requests=5 verified=3 pixels=3072 gather_B=12288 complete=$seq"
 }
 case "$*" in
@@ -60,6 +89,8 @@ case "$*" in
         "$LAB/samples" cpu ;;
     '--server window 480')
         if [[ $MODE == between_layers ]]; then layers 41 4; fi
+        if [[ $MODE == rotated ]]; then mv "$LAB/syslog" "$LAB/syslog.1"; fi
+        if [[ $MODE == rotate_lost ]]; then : >"$LAB/syslog"; fi
         bcs 48
         if [[ $MODE == stale_bcs ]]; then bcs 48; fi
         if [[ $MODE == lost_server ]]; then kernel 'N150_BCS_FAILED result=1'; fi
@@ -85,10 +116,27 @@ case "$*" in
         ret=1 paused=0
         if [[ $1 == --qualify-rcs ]]; then
             op=65538 seq=48
+            if [[ $MODE == between_layers ]]; then
+                kernel 'N150_RENDER_PRE gen=73 backing=1 pat=3 wa=1 aux=1 dss=3 eu1=0 eu2=0 slices1=1 slices2=1'
+            else
+                kernel 'N150_RCS_RATE gen=73 ctc0=0 rpm0=14 ctc1=0 rpm1=14 nominal_hz=19200000'
+                kernel 'N150_RENDER_PRE gen=73 backing=1 pat=3 wa=1 aux=1 dss=33 eu1=25 eu2=25 slices1=1 slices2=1'
+                enabled=64572
+                if [[ $MODE == bad_topo ]]; then enabled=65535; fi
+                kernel "N150_RCS_TOPO gen=73 dss_mask=33 eu_mask_per_dss=$enabled vcs_mask=5 vecs_mask=1"
+            fi
+            for i in 0 1 2; do
+                ticks=$((5000+216000*i)) begin=$((1000000+11250*i)) width=2
+                if [[ $MODE == bad_clock && $i == 2 ]]; then ticks=837000; fi
+                if [[ $MODE == wide_clock && $i == 1 ]]; then width=51; fi
+                if [[ $MODE == missing_clock && $i == 1 ]]; then continue; fi
+                kernel "N150_RCS_CLOCK gen=73 sample=$i begin_us=$begin end_us=$((begin+width)) ticks=$ticks valid=1"
+            done
             if [[ $MODE == lost_peer ]]; then ret=0 paused=1; fi
             proof="N150_RCS_DRAW rc=0 loaded=1 pixels=1024 returned=$ret"
         else
             op=65539 seq=49
+            vd0 3
             proof='N150_VCS_IP rc=0 loaded=1 verified=3 y_errors=0 uv_errors=0 stop=0 returned=1'
         fi
         binding="gen=73 client=4 completed_before=$seq"
@@ -96,8 +144,9 @@ case "$*" in
         if [[ $MODE == twice && $op == 65538 ]]; then kernel "$proof $binding"; fi
         kernel "N150_PEER op=$op rc=0 paused=$paused $binding"
         printf '%d\n' "$((seq+1))" >"$LAB/next"
-        echo "TL18_QUAL op=$op ok=1 completed=$seq elapsed_us=723 $binding" ;;
+        echo "TL18_QUAL op=$op ok=1 completed=$seq elapsed_us=25999 $binding" ;;
     --verify-loader)
+        if [[ $MODE == bad_loader ]]; then echo "GPU=NOT_RUN"; exit 0; fi
         echo 'N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN' ;;
     --texture-software)
         echo 'PASS adapter=softpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN' ;;
@@ -105,6 +154,7 @@ case "$*" in
         if [[ $IRIS == absent ]]; then echo 'UNSUPPORTED stage=software-renderer'; exit 77; fi
         if [[ $1 == --compute-iris ]]; then
             for value in 9e377c46 9e367c46; do
+                if [[ $MODE == bad_xor ]]; then value=9e377c46; fi
                 echo "SSBO_XOR word=1535 value=0x$value unchanged=3071 guards=2048"
                 echo 'IRIS_RCS_COMPUTE new_requests=1 completed=1'
             done
@@ -130,7 +180,9 @@ case "$*" in
         if [[ $1 == --require-iris ]]; then
             row='frames=32 exact_pixels=35840 resizes=6 stale_refused=32'
         else
-            echo 'IRIS_TEXTURE_METRICS frames=32 fps=78.00 cpu_pct=34.00 p95_us=4000 p99_us=4200 over_16667us=0 repeated=0'
+            if [[ $MODE != missing_stats ]]; then
+                echo 'IRIS_TEXTURE_METRICS frames=32 fps=78.00 cpu_pct=34.00 p95_us=4000 p99_us=4200 over_16667us=0 repeated=0'
+            fi
             row='texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2'
         fi
         echo "PASS adapter=iris-46d4 cycles=2 contexts=4 $row rcs_receipts=$limit scanout=NOT_RUN" ;;
@@ -139,7 +191,7 @@ case "$*" in
     --verify-window-loader)
         echo 'N150_WINDOW_LINK=PASS EGL=private DRM=private VA=private FFmpeg=private context=none hidden_view=1 bitmaps=2 VCS=NOT_RUN GPU=NOT_RUN' ;;
     '--verify-stream '*)
-        id=$2 n=8 fmt=NV12
+        id=$2 n=8 fmt=NV12 tail=51
         case $id in vp9-*|av1-*) n=9 ;; esac
         case $id in *10) fmt=P010 ;; esac
         if [[ $MODE == video_lost ]]; then echo "VIDEO $id FAIL reason=VA_pixels"; exit 2; fi
@@ -147,9 +199,12 @@ case "$*" in
         if [[ $MEDIA == ready && $id == $CLIP ]]; then
             result='BLOCKED reason=VCS_receipt_missing path=VA'
             synced=$n
-            team=$$
+            team=$$ file=90
+            if [[ $MODE == bad_file ]]; then file=4; fi
+            if [[ $MODE == bad_latency ]]; then tail=32; fi
             if [[ $MODE == wrong_pid ]]; then ((++team)); fi
-            kernel "N150_MEDIA_RETURN gen=73 profile=$PROFILE team=$team file=90 last=$LAST stop=8 returned=1"
+            vd0 8
+            kernel "N150_MEDIA_RETURN gen=73 profile=$PROFILE team=$team file=$file last=$LAST stop=8 returned=1"
             if [[ $MODE == two_returns ]]; then
                 kernel "N150_MEDIA_RETURN gen=73 profile=$PROFILE team=$team file=90 last=5 stop=8 returned=1"
             fi
@@ -157,7 +212,7 @@ case "$*" in
             result='SOFTWARE reason=VA_unavailable path=CPU'
             synced=0
         fi
-        echo "VIDEO $id $result format=$fmt decoded=$n synced=$synced retired=$synced pixels=OK close=OK drops=0 repeats=$((n-8)) check_fps=89.00 cpu_pct=43.00 p95_us=40 p99_us=51" ;;
+        echo "VIDEO $id $result format=$fmt decoded=$n synced=$synced retired=$synced pixels=OK close=OK drops=0 repeats=$((n-8)) check_fps=89.00 cpu_pct=43.00 p95_us=40 p99_us=$tail" ;;
     *) exit 99 ;;
 esac
 '''
@@ -199,6 +254,8 @@ def prepare(work):
 # clip, kernel profile, published reference mask, nextMedia count, accepted
 MEDIA = {
     'media': ('hevc-main10', 16, 16, 8, True),
+    'bad_file': ('hevc-main10', 16, 16, 8, False),
+    'bad_latency': ('hevc-main10', 16, 16, 8, False),
     'wrong_pid': ('hevc-main10', 16, 16, 8, False),
     'wrong_mask': ('hevc-main10', 16, 8, 8, False),
     'two_returns': ('hevc-main10', 16, 16, 8, False),
@@ -216,12 +273,14 @@ def run(work, mode):
     if desk.exists():
         shutil.rmtree(desk)
     desk.mkdir(parents=True)
-    for name in ('commands', 'next', 'first'):
+    for name in ('commands', 'next', 'first', 'syslog.1'):
         (work / name).unlink(missing_ok=True)
     tag = f'candidate_telemetry=15 build={BUILD} sid={SID}\ncandidate_session_v1={SID}\n'
-    pci = 'pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0\n'
-    early = 'capture_stage=early\nn150_report_exit=0\n'+pci+tag+'candidate_early=NOT_RUN\n'
-    final = (pci+tag+'candidate_execution=NOT_RUN\n'+f'candidate_m2_v3=NOT_RUN build={BUILD}\n'
+    probe = PROBE+'\n'
+    if mode == 'wrong_stride':
+        probe = probe.replace('stride=4800', 'stride=7680')
+    early = 'capture_stage=early\nn150_report_exit=0\n'+probe+tag+'candidate_early=NOT_RUN\n'
+    final = (probe+tag+'candidate_execution=NOT_RUN\n'+f'candidate_m2_v3=NOT_RUN build={BUILD}\n'
              +f'desktop_profile_v1=active build={BUILD} sid={SID}\n'
              +'capture_stage=final early=recorded session=v1\nn150_report_exit=0\n'
              +'candidate_report_exit=0\ncapture=complete\n')
@@ -235,11 +294,19 @@ def run(work, mode):
         (desk / f'RENKU-N150-{key}.txt').write_text(text)
     media = 'ready' if mode in MEDIA else 'absent'
     clip, profile, mask, last, _ = MEDIA.get(mode, ('', 0, 0, 0, False))
-    iris = 'ready' if mode in ('iris', 'missing_gl', 'stale_gl', 'lost_gl') else 'absent'
+    iris = 'ready' if mode in ('iris', 'missing_gl', 'stale_gl', 'lost_gl', 'bad_xor', 'bad_loader', 'missing_stats') else 'absent'
     rows = [f'n150_sid={SID} n150_route stage={s} status=0 end' for s in STAGES]
-    rows.append(f'N150_IRIS authority={iris} delegated=0')
-    rows.append(f'N150_MEDIA authority=ready reference_profiles={mask} delegated=0' if media == 'ready'
+    rows.insert(4, f'N150_IRIS authority={iris} delegated=0')
+    rows.insert(5, f'N150_MEDIA authority=ready reference_profiles={mask} delegated=0' if media == 'ready'
                 else 'N150_MEDIA authority=absent delegated=0 profiles=0')
+    if mode != 'between_layers':  # older archive without the added census
+        bar0 = 5 if mode == 'bad_pci' else 4
+        rows.insert(6, 'N150_BCS_PCI publisher=71 gen=73 bus=0 slot=2 function=0 '
+                    f'class=196608 bar0_flags={bar0} bar2_flags=12')
+    if mode == 'late_service':
+        rows.append(rows.pop(5))
+    if mode == 'double_service':
+        rows.append(rows[4])
     if mode == 'drop':
         rows.append('<DROP>')
     (work / 'syslog').write_text(''.join(f'KERN: {row}\n' for row in rows))
@@ -272,7 +339,10 @@ def verify(work):
              'drop', 'wrong_screen', 'no_bcs', 'change_owner', 'stale_bcs', 'lost_server',
              'lost_peer', 'no_resume', 'twice', 'missing_gl', 'wrong_digest', 'wrong_route',
              'bad_ledger', 'stale_gl', 'lost_gl', 'between_layers', 'early_layers',
-             'future_layers', 'foreign_layers')
+             'future_layers', 'foreign_layers', 'rotate_lost', 'rotated', 'late_service',
+             'double_service', 'bad_clock', 'wide_clock', 'missing_clock', 'bad_xor',
+             'buffer_layers', 'failed_layers', 'bad_loader', 'missing_stats', 'wrong_stride',
+             'bad_topo', 'bad_pci', 'stale_vd0', 'missing_cache', 'legacy_vd0')
     errors = []
 
     for mode in cases:
@@ -289,7 +359,7 @@ def verify(work):
             for choice in choices:
                 require(choice not in calls, f'unexpected command {choice}')
 
-        if mode == 'normal':
+        if mode in ('normal', 'rotated'):
             for field in ('CPU SOFTWARE', '2D PASS', 'Layers PASS', 'RCS0 PASS', 'VCS0 IP PASS',
                           'EGL reference SOFTWARE', 'GL compute BLOCKED', 'GL draw BLOCKED',
                           'GL texture BLOCKED', 'av1-10 SOFTWARE'):
@@ -307,6 +377,20 @@ def verify(work):
             for stage in ('compute', 'draw', 'texture'):
                 require(has('GL '+stage+' PASS'), 'missing GL '+stage)
             require('IRIS_TEXTURE_METRICS frames=32' in metrics, 'lost texture stats')
+        elif mode in ('av1_unqualified', 'avc_incomplete', 'late_service', 'double_service'):
+            require(not any(' PASS ' in row for row in rows), 'invalid service accepted')
+            no_calls('--cpu', '--server', '--check-view', '--qualify-', '--compute-iris', '--verify-stream')
+        elif mode.endswith('_clock') or mode == 'bad_topo':
+            require(has('RCS0 BLOCKED') and has('VCS0 IP PASS'), 'clock or return misclassified')
+        elif mode == 'bad_loader':
+            require(has('GL compute BLOCKED'), 'missing loader receipt accepted')
+            no_calls('--compute-iris', '--require-iris', '--texture-iris')
+        elif mode == 'missing_stats':
+            require(has('GL texture FAIL'), 'missing texture stats accepted')
+            no_calls('--verify-stream')
+        elif mode == 'bad_xor':
+            require(has('GL compute FAIL'), 'stale SSBO accepted')
+            no_calls('--require-iris', '--texture-iris', '--verify-stream')
         elif mode in MEDIA:
             no_calls('--qualify-vcs-ip')
             require(has('VCS0 IP BLOCKED'), 'VD0 reservation ignored')
@@ -315,6 +399,9 @@ def verify(work):
         elif mode in ('video_lost', 'fake_video'):
             require(has('h264-ip FAIL') and has('hevc-main NOT TESTED'), 'unsafe video status')
             require(calls.count('--verify-stream ') == 1, 'submitted another clip')
+        elif mode in ('stale_vd0', 'missing_cache', 'legacy_vd0'):
+            require(has('VCS0 IP BLOCKED'), 'VD0 evidence incomplete')
+            no_calls('--compute-iris', '--verify-stream')
         elif mode in ('lost_peer', 'no_resume'):
             require(not has('RCS0 PASS'), 'RCS0 passed despite missing return')
             no_calls('--qualify-vcs-ip', '--compute-iris', '--require-iris', '--texture-iris', '--verify-stream')
@@ -328,7 +415,7 @@ def verify(work):
         else:
             require(not any(' PASS ' in row for row in rows), 'false hardware PASS')
             no_calls('--qualify-', '--compute-iris', '--require-iris', '--texture-iris', '--verify-stream')
-            if mode in ('bad_sid', 'bad_ledger', 'drop'):
+            if mode in ('bad_sid', 'bad_ledger', 'drop', 'wrong_stride', 'bad_pci'):
                 no_calls('--cpu', '--server', '--check-view')
 
     if errors:

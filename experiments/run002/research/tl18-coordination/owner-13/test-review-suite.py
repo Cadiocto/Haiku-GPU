@@ -15,22 +15,10 @@ CLI = HERE/'review-suite.py'
 MODEL = runpy.run_path(str(REPO/'tests/run002-tl18-desktop/suite-system.py'))
 API = runpy.run_path(str(CLI))
 BUILD = MODEL['BUILD']
-PROBE = '''RENKU-N150 RUN002 read-only report v5
-efi_boot_inventory=valid records=10 bytes=4096 authority=none
-pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0
-dmar=confirmed source=ACPICA stage=parsed status=0
-table_bytes=136 revision=2 flags=05 header_checksum=23
-DRHD=2 RMRR=1 address_bits=39
-firmware_scope_0000_00_02_0=confirmed source=DMAR (not an OS attachment)
-drhd[0]: segment=0 endpoint=1 include_all=0 vtd_sample=confirmed VER=00000010 GSTS=80000000
-drhd[1]: segment=0 endpoint=0 include_all=1 vtd_sample=confirmed VER=00000010 GSTS=80000000
-vtd_snapshot=confirmed identity_dma_candidate=unknown
-boot_layout=confirmed boot_area=confirmed stride=4800 active_scanout=confirmed
-protected_dma_ranges=unknown dma_owner=unknown ggtt_owner=unknown bcs_owner=unknown bcs_context_46d4=unknown
-ggtt_scanout_sample=unknown table_kib=0 pages=0 runs=0 (not ownership)
-native_pin_selftest=0 display_owner_module=0 display_owner_state=0 (no GPU DMA)
-probe_only submission_enabled=0 see_candidate_execution=1 blocker_code=6'''
 PRE = 'N150_RENDER_PRE gen=73 backing=1 pat=3 wa=1 aux=1 dss=3 eu1=0 eu2=0 slices1=1 slices2=1'
+PCI = 'N150_BCS_PCI publisher=71 gen=73 bus=0 slot=2 function=0 class=196608 bar0_flags=4 bar2_flags=12'
+RATE = 'N150_RCS_RATE gen=73 ctc0=0 rpm0=14 ctc1=0 rpm1=14 nominal_hz=19200000'
+TOPO = 'N150_RCS_TOPO gen=73 dss_mask=33 eu_mask_per_dss=64572 vcs_mask=5 vecs_mask=1'
 CLOCK = [f'N150_RCS_CLOCK gen=73 sample={i} begin_us={1000000+11250*i} end_us={1000002+11250*i} '
          f'ticks={5000+216000*i} valid=1' for i in range(3)]
 
@@ -39,25 +27,18 @@ def produce(work, mode):
     MODEL['run'](work, mode)
     dest = work/'boot/home/Desktop/N150-Results.zip'
     folder = dest.with_suffix('')
-    # suite-system uses a short test build, simplified PCI-only records
-    # and no clock. Supply explicit synthetic values before archiving.
+    # Supply the complete manifest. Do not repair or reorder any Live records.
     (folder/'BUILD.txt').write_bytes((work/'manifest').read_bytes())
-    for path in folder.glob('RENKU-N150-*.txt'):
-        path.write_text(path.read_text().replace(API['BOARD'], PROBE))
     for name in ('before', 'desktop', 'after', 'kernel'):
-        path = folder/(name+'.log')
-        rows = path.read_text().splitlines()
-        # The real kernel reserves both authorities between attach and desktop_start.
-        assert rows[6].startswith('N150_IRIS ') and rows[7].startswith('N150_MEDIA ')
-        rows = rows[:4]+rows[6:8]+rows[4:6]+rows[8:]
-        for i, line in enumerate(rows):
-            if line.startswith('N150_RCS_DRAW '):
-                rows[i:i] = [PRE, *CLOCK]
-                break
-        path.write_text('\n'.join(rows)+'\n')
-    ack = folder/'rcs.log'
-    if ack.exists():
-        ack.write_text(ack.read_text().replace('elapsed_us=723', 'elapsed_us=25999'))
+        rows = (folder/(name+'.log')).read_text().splitlines()
+        assert rows[4].startswith('N150_IRIS ') and rows[5].startswith('N150_MEDIA ')
+        if mode != 'between_layers':
+            assert rows[6] == PCI
+        if any(line.startswith('N150_RCS_DRAW ') for line in rows):
+            pre = PRE.replace('dss=3 eu1=0 eu2=0', 'dss=33 eu1=25 eu2=25')
+            expected = [PRE, *CLOCK] if mode == 'between_layers' else [RATE, pre, TOPO, *CLOCK]
+            i = rows.index(expected[0])
+            assert rows[i:i+len(expected)] == expected
     dest.rename(work/(mode+'-original.zip'))
     sp.run([work/'boot/system/data/n150-test/n150_suite_report', 'archive'], check=True)
     return dest
@@ -98,6 +79,13 @@ def main(work):
         assert result['status'] == 'CONSISTENT' and result['crc32'] == 'OK'
         checks = result['evidence']
         assert {'2D', 'Layers'} <= checks.keys()
+        if mode == 'between_layers':
+            assert result['render_pci'] is None and 'topology' not in checks['RCS0']
+        else:
+            assert result['render_pci']['iris_class_match'] and result['render_pci']['gen'] == 73
+            if mode != 'iris':
+                assert result['rcs_rate'] == dict(status='IN_RANGE', nominal_hz=19200000, authorization=False)
+                assert checks['RCS0']['topology'] == dict(dss_mask=33, eu_mask_per_dss=64572, vcs_mask=5, vecs_mask=1)
         freq = result['rcs_clock']
         if mode == 'iris':
             assert freq['status'] == 'NOT_OBSERVED' and 'RCS0' not in checks
@@ -134,7 +122,12 @@ def main(work):
                          ('valid=1', 'valid=0'), ('ticks=221000', 'ticks=5999'),
                          ('ticks=437000', 'ticks=837000'), ('ticks=437000', 'ticks=5000'),
                          ('begin_us=1011250', 'begin_us=1009999'), (CLOCK[1]+'\n', ''),
-                         ('gen=73 sample=1', 'gen=74 sample=1'), ('eu2=0', 'eu2=1'),
+                         ('gen=73 sample=1', 'gen=74 sample=1'), ('eu2=25', 'eu2=1'),
+                         ('rpm0=14', 'rpm0=15'), ('ctc1=0', 'ctc1=1'), ('gen=73 ctc0=', 'gen=74 ctc0='),
+                         ('nominal_hz=19200000', 'nominal_hz=1'), (RATE, RATE+'\n'+RATE),
+                         (TOPO+'\n', ''), (TOPO, TOPO+'\n'+TOPO), ('dss_mask=33', 'dss_mask=3'),
+                         ('eu_mask_per_dss=64572', 'eu_mask_per_dss=65535'), ('vcs_mask=5', 'vcs_mask=3'),
+                         ('vecs_mask=1', 'vecs_mask=2'), ('gen=73 dss_mask=', 'gen=74 dss_mask='),
                          ('N150_PEER op=65538 rc=0', 'N150_PEER op=65538 rc=-1')):
             change('kernel.log', old, new, 'RCS0')
         change('kernel.log', 'verified=3 y_errors=0', 'verified=3 y_errors=1', 'VCS0 IP')
@@ -157,6 +150,24 @@ def main(work):
             z.writestr('../extra.log', 'outside')
         cli(path, 2)
         rejected += 3
+    for old, new in (('bus=0', 'bus=1'), ('slot=2', 'slot=1'), ('bar0_flags=4', 'bar0_flags=5'),
+                     ('gen=73', 'gen=74'), ('publisher=71', 'publisher=73')):
+        try:
+            API['render_pci'](['N150_MEDIA ', PCI.replace(old, new)], 2, 73)
+        except ValueError:
+            rejected += 1
+        else:
+            raise AssertionError((old, new))
+    missing = 2**32-1
+    for m, r, other, hz, state in ((0, 14, 14, 19200000, 'IN_RANGE'), (0, 6, 6, 24000000, 'OUT_OF_RANGE'),
+                                  (1, missing, missing, 0, 'OVERRIDE_UNMAPPED'), (0, 32, 32, 0, 'RESERVED'),
+                                  (0, 14, 20, 0, 'UNSTABLE'), (0, missing, missing, 0, 'UNAVAILABLE'),
+                                  (missing, missing, missing, 0, 'UNAVAILABLE')):
+        line = f'N150_RCS_RATE gen=73 ctc0={m} rpm0={r} ctc1={m} rpm1={other} nominal_hz={hz}'
+        value = API['clock_source']([PCI, line, PRE], 73, API['clock'](CLOCK))
+        assert value == dict(status=state, nominal_hz=hz or None, authorization=False)
+    assert API['clock_source']([PCI, RATE], 73, {})['status'] == 'NOMINAL_ONLY'
+    assert API['clock_source']([PRE, *CLOCK], 73, API['clock'](CLOCK)) is None
     # Inversion of NativeRcsIrisMeasurements::rate must include
     # exactly the passing integer endpoints, even at the 50-us limit.
     for width in (0, 1, 50):
