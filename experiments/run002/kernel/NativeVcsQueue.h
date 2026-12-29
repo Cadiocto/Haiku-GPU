@@ -128,7 +128,8 @@ private:
 		if (!held(p,e) || !t.owner || !t.context || !t.sequence || !t.target
 			|| serial<=q.fSerial || q.fId>=2046 || va!=0x201000
 			|| (!AvcBatch::validBytes(bytes,false)
-				&& (!q.fBacking->predicting() || !AvcBatch::validBytes(bytes,true))))
+				&& (!q.fBacking->predicting() || (!AvcBatch::validBytes(bytes,true)
+					&& !AvcBatch::validBytes(bytes,true,true)))))
 			return B_NOT_ALLOWED;
 		if (q.fLoaded && q.fStopped && q.release()!=B_OK) return B_BUSY;
 		return absent(p,e) ? q.issue(t,serial,root,va):B_BUSY;

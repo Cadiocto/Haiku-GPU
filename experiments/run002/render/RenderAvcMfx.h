@@ -56,9 +56,10 @@ struct AvcMfx {
 			auto* slice=pairs[i].slice;
 			slice[0]=0x71030009; // MFX_AVC_SLICE_STATE
 			slice[1]=inter ? 0:2; // P or I
-			slice[2]=unsigned(inter)<<16;
+			slice[2]=s.lumaDenom|(unsigned(s.chromaDenom)<<8)|(unsigned(inter)<<16);
 			slice[3]=(unsigned(s.alpha)&15)|((unsigned(s.beta)&15)<<8)
-				|(unsigned(s.qp)<<16)|(unsigned(s.cabacInit)<<24)|(unsigned(s.deblock)<<27);
+				|(unsigned(s.qp)<<16)|(unsigned(s.cabacInit)<<24)|(unsigned(s.deblock)<<27)
+				|(unsigned(inter && f->weightedPred)<<30);
 			slice[4]=first|((first%w)<<16)|((first/w)<<24);
 			slice[5]=(next%w)|((next/w)<<16);
 			slice[6]=unsigned(last)<<19;

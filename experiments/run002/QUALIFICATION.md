@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Взвешенные опоры H.264 High
+
+Потоки с явным взвешиванием и без него прошли на модели. NV12 подготовлен программно, вывод на панели и аппаратное декодирование не подтверждены. B-кадры и несколько опор не включены.
+
+[№129](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099368) — [cf9be819](https://github.com/Cadiocto/Haiku-GPU/commit/cf9be8194485f1729eadd1e0e8f2604b631726d4), дерево 60a8ce94b2f3ffd6c86155a62397de8c996307d5. Профиль desktop session, шаги 6 и 7 успешны, собирается целевая Mesa. [Окно №17](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099353) прошло. Исходная RC2, поворот и результаты BCS0 №115 сохранены. [Linux Iris №4](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52493950124) на fcfc0604 проверяет связку с Gallium.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Linux Mesa 25.3.6 и прямое связывание Gallium
 
 Сборка Linux и отдельный успех шага нативного клиента EGL в №129 подтверждены, получение команд Linux и полная нативная линковка ещё проверяются.

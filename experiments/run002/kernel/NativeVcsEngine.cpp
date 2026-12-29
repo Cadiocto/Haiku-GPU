@@ -46,13 +46,14 @@ struct Context {
 	uint32_t poc;
 	uint16_t number,pps;
 	uint8_t frameBits;
+	bool weighted;
 	bool follows(const AvcIdrQueue::Frame& f) const
 	{
 		if (!f.reference) return true;
 		return layout.lowDelay && state==State::Visible && tag.target==f.reference
 			&& f.reference!=f.target && slots[selected].visible==tag.sequence
 			&& f.referenceNum==number && f.referencePoc==poc && f.pps==pps
-			&& f.frameBits==frameBits;
+			&& f.frameBits==frameBits && f.weightedPred==weighted;
 	}
 	struct Slot { uint32_t target; uint64_t visible; } slots[RENKU_VLD_MAX_TARGETS];
 
@@ -206,6 +207,7 @@ status_t submit(uint64_t g,const AvcIdrQueue::Frame& f,const AvcMfx& state,const
 	s.number=f.frameNum;
 	s.pps=f.pps;
 	s.frameBits=f.frameBits;
+	s.weighted=f.weightedPred;
 	s.tag={f.owner,f.context,f.sequence,f.target};
 	s.state=State::Issued;
 	const auto rc=sOwner.publish(sOwner.cookie,g,s.tag,serial,

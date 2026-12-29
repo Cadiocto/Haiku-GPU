@@ -114,7 +114,8 @@ private:
 			return B_NOT_ALLOWED;
 		const auto* words=reinterpret_cast<const uint32_t*>(d.fImage.object[L::Batch].cpu);
 		const bool inter=words[AvcBatch::slices]==0x71040008;
-		if (!AvcBatch::validBytes(bytes,inter)
+		const bool weighted=inter && words[AvcBatch::slices+10]==0x71050060;
+		if (!AvcBatch::validBytes(bytes,inter,weighted)
 			|| (inter && (!d.fLayout.lowDelay || !d.fPreviousRoot))
 			|| (!inter && words[AvcBatch::slices]!=0x71030009)) return B_BAD_DATA;
 		const auto* end=words+bytes/4-6;

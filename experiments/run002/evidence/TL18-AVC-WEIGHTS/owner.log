@@ -1,0 +1,16 @@
+PASS freestanding kernel IDR object, no user copy or module lookup
+PASS VD0 eviction scenarios=79 STOP=checked ELSQ=empty CSB=matched MMIO_writes=0 VCS=NOT_RUN
+PASS desktop gate BCS7/RCS18/VCS6 mutually exclusive, 512 drifts, revocation, exact return
+PASS VCS queue fixture blank=REJECTED Y_errors=6912 UV_errors=3456 VCS=NOT_RUN
+PASS Gen12 VCS0 submission cases=23 ELSQ=5 CSB=2 MFX=checked UC=model VCS=NOT_RUN
+PASS private VCS backing scenarios=50 walks=3,4 union=BCS+RCS+VCS activations=0 VCS=NOT_RUN
+PASS pre-seal VCS pool walk=3 targets=20 capacity=1920x1088 roots=19/0/19 STOP=3 denied=1 UC=model VCS=NOT_RUN
+PASS pre-seal VCS pool walk=4 targets=20 capacity=1920x1088 roots=19/0/19 STOP=3 denied=1 UC=model VCS=NOT_RUN
+PASS pre-seal VCS pool with single-shot queue, extra targets denied, VCS=NOT_RUN
+PASS VD0 close scenarios=8 no-LOAD, drift, revoked lease, pin refusal, release failure VCS=NOT_RUN
+PASS kernel IDR scenarios=15 Work=retained WAIT=bounded CPU_TileY=fixture Y=6912 UV=3456 unbind=checked VCS=NOT_RUN
+PASS VCS syslog cross-check synthetic=6 negative=162 VCS=NOT_RUN hardware_verdict=NONE
+PASS RCS syslog cross-check synthetic=6 negative=156 RCS=NOT_RUN hardware_verdict=NONE
+PASS render media discovery BCS_ONLY codecs=0 vcs_submit=0 malformed=32 team closed copyin copyout ready cold quarantine backend_error
+PASS render media discovery BCS_ONLY codecs=0 vcs_submit=0 malformed=32 team closed copyin copyout ready cold quarantine backend_error
+PASS isolated legacy and component stages, VLD headers=6 active_codecs=0 VCS=NOT_RUN

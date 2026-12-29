@@ -57,7 +57,10 @@ static void checkIntel(const renku_vld_part* parts,unsigned count,const n150_med
 			reinterpret_cast<const Slice*>(parts[4+2*i].address)->first_mb_in_slice;
 		HW::MFX_AVC_SLICE_STATE_CMD slice;
 		slice.DW1.SliceType=s.slice_type;
-		if (inter) slice.DW2.NumberOfReferencePicturesInInterPredictionList0=1;
+		if (inter) {
+			slice.DW2.NumberOfReferencePicturesInInterPredictionList0=1;
+			slice.DW3.WeightedPredictionIndicator=p.pic_fields.bits.weighted_pred_flag;
+		}
 		slice.DW2.Log2WeightDenomLuma=s.luma_log2_weight_denom;
 		slice.DW2.Log2WeightDenomChroma=s.chroma_log2_weight_denom;
 		slice.DW3.DisableDeblockingFilterIndicator=s.disable_deblocking_filter_idc;

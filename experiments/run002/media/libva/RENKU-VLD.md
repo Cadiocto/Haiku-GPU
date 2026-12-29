@@ -39,7 +39,7 @@ N150_INTEL_MFX="$ref/mfx" RUN002_AVC_ASAN=1 \
     bash experiments/run002/media/test-avc-idr.sh "$ref/host/libva" --host-ffmpeg7 "$ref/host/ff-sdk"
 ```
 
-Эти проверки используют подлинные пакеты FFmpeg, программную графику и моделируемый ответ VLD. На физическом N150 команды VCS в этих сценариях не исполняются. В текущем пути ядра `NativePeerSession::video` порождает единственный диагностический IDR через `runVcsPicture`. В однократном режиме `MediaSession` допускает только `RENKU_AVC_HIGH_IDR`. Проверка [IDR и зависимых P-кадров](../../evidence/TL18-AVC-IP/README-RU.md) требует отдельной многократной выдачи `RENKU_AVC_HIGH_IP`. Маска кодеков остаётся нулевой.
+Эти проверки используют подлинные пакеты FFmpeg, программную графику и моделируемый ответ VLD. На физическом N150 команды VCS в этих сценариях не исполняются. В текущем пути ядра `NativePeerSession::video` порождает единственный диагностический IDR через `runVcsPicture`. В однократном режиме `MediaSession` допускает только `RENKU_AVC_HIGH_IDR`. Проверка [IDR и зависимых P-кадров с весами](../../evidence/TL18-AVC-WEIGHTS/README-RU.md) требует отдельной многократной выдачи `RENKU_AVC_HIGH_IP`. Маска кодеков остаётся нулевой.
 
 ### Несколько целей для последовательных IDR
 

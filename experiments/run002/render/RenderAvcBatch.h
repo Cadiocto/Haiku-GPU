@@ -13,6 +13,7 @@ namespace n150_media {
 struct AvcLayout {
 	enum Id { Tables, Batch, Nal, DummyMv, Output, Mv, Intra, Deblock, Bsd, Mpr, Stamp, Count };
 	static constexpr unsigned page=4096, maxNal=1024*1024;
+	static constexpr unsigned predictionPages=5;
 	struct Span { uint32_t va,bytes; bool writable; };
 	Span bo[Count];
 	uint32_t width,height,pitch,uvRows;
@@ -34,7 +35,7 @@ struct AvcLayout {
 		uvRows=roundUp(h,32);
 		const unsigned line=w/16*64;
 		const unsigned mv=line*roundUp(h/16,2);
-		const unsigned length[]={0,page,maxNal+page,mv,pitch*(uvRows+roundUp(h/2,32)),
+		const unsigned length[]={0,prediction ? predictionPages*page:page,maxNal+page,mv,pitch*(uvRows+roundUp(h/2,32)),
 			mv,line,4*line,2*line,2*line,page};
 		static_assert(sizeof(length)/sizeof(*length)==Count);
 		unsigned next=0x200000+page;
@@ -172,14 +173,17 @@ struct AvcBatch {
 	static constexpr unsigned direct=firstImage+21+4*18, slices=direct+71;
 	static constexpr unsigned last=slices+18*AvcIdrQueue::maxSlices+6;
 	static_assert(last<=1024);
-	// The cold IDR ABI retains all 32 slices. Each P slice has an extra
-	// ten dwords, so cap that separate path at a single page as well.
-	static constexpr unsigned maxPSlices=(1024-slices-6)/28;
-	static bool validBytes(unsigned bytes,bool inter)
+	// Every weighted P slice carries a 10-dword REF_IDX and 98-dword
+	// WEIGHTOFFSET before the 18-dword slice and BSD object. The
+	// one-page IDR layout is unchanged.
+	static constexpr unsigned maxPSlices=AvcIdrQueue::maxSlices;
+	static constexpr unsigned weightedStride=126;
+	static_assert(slices+weightedStride*maxPSlices+6<=AvcLayout::predictionPages*1024);
+	static bool validBytes(unsigned bytes,bool inter,bool weighted=false)
 	{
-		const auto stride=inter ? 28u:18u;
-		const auto limit=inter ? maxPSlices:AvcIdrQueue::maxSlices;
-		return bytes%4==0 && bytes/4>=slices+stride+6 && bytes/4<=slices+limit*stride+6
+		if (weighted && !inter) return false;
+		const auto stride=weighted ? weightedStride:(inter ? 28u:18u);
+		return bytes%4==0 && bytes/4>=slices+stride+6 && bytes/4<=slices+maxPSlices*stride+6
 			&& (bytes/4-slices-6)%stride==0;
 	}
 	static unsigned encode(const AvcLayout& layout,const AvcIdrQueue::Frame& f,
@@ -187,9 +191,10 @@ struct AvcBatch {
 	{
 		using L=AvcLayout;
 		const bool inter=f.reference!=0;
-		const unsigned stride=inter ? 28:18;
+		const bool weighted=inter && f.weightedPred;
+		const unsigned stride=weighted ? weightedStride:(inter ? 28:18);
 		if (inter && (!layout.lowDelay || f.count>maxPSlices || f.maxRefs!=1
-			|| f.pocBits || f.weightedPred || f.weightedBipred || f.target==f.reference))
+			|| f.pocBits || f.weightedBipred || f.target==f.reference))
 			return 0;
 		if (!words || !serial || !f.count || f.count>AvcIdrQueue::maxSlices
 			|| capacity<slices+stride*f.count+6 || f.width!=layout.width || f.height!=layout.height
@@ -202,7 +207,9 @@ struct AvcBatch {
 			const auto& s=f.slices[i];
 			if (s.offset!=offset || !s.bytes || s.bytes>f.bytes-offset || s.deblock>2
 				|| state.pairs[i].slice[1]!=(inter ? 0u:2u)
-				|| state.pairs[i].slice[2]!=(unsigned(inter)<<16)
+				|| s.lumaDenom>7 || s.chromaDenom>7
+				|| state.pairs[i].slice[2]!=(s.lumaDenom|(unsigned(s.chromaDenom)<<8)|(unsigned(inter)<<16))
+				|| state.pairs[i].slice[3]>>30!=unsigned(weighted)
 				|| state.pairs[i].slice[0]!=0x71030009 || state.pairs[i].bsd[0]!=0x71280005
 				|| state.pairs[i].bsd[1]!=s.bytes || state.pairs[i].bsd[2]!=s.offset) return 0;
 			offset+=s.bytes;
@@ -267,6 +274,11 @@ struct AvcBatch {
 				dst[2]=0x80808000;
 				for (unsigned n=3;n<10;++n) dst[n]=0x80808080;
 				dst+=10;
+				if (weighted) {
+					dst[0]=0x71050060; // MFX_AVC_WEIGHTOFFSET_STATE L0
+					memcpy(dst+2,f.slices[i].weight,sizeof(f.slices[i].weight));
+					dst+=98;
+				}
 			}
 			memcpy(dst,&state.pairs[i],sizeof(state.pairs[i]));
 		}

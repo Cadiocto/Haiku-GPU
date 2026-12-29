@@ -13,7 +13,7 @@ NativeVtdImage vtd;
 MediaSession* session=nullptr;
 uint64_t root0=0,previous=0;
 unsigned slot,source,targets,slices,submitted=0,retiredCount=0,refs=0;
-bool inter=false;
+bool inter=false,weighted=false;
 L layout{};
 AvcMemory memory{};
 uint32_t ids[RENKU_VLD_MAX_TARGETS]{};
@@ -35,7 +35,7 @@ bool readyForRoot(void*,uint64_t e,uint64_t root,uint64_t serial)
 	model.expectedRoot=root;
 	model.expectedId=serial;
 	model.expectedSerial=serial;
-	model.breadcrumb=AvcBatch::slices+slices*(inter ? 28:18);
+	model.breadcrumb=AvcBatch::slices+slices*(inter ? (weighted ? 126:28):18);
 	return true;
 }
 void start()
@@ -53,6 +53,8 @@ void start()
 	assert(AvcBatch::validBytes((AvcBatch::slices+6+28*AvcBatch::maxPSlices)*4,true));
 	assert(!AvcBatch::validBytes((AvcBatch::slices+6+28*(AvcBatch::maxPSlices+1))*4,true));
 	assert(!AvcBatch::validBytes((AvcBatch::slices+6+28)*4,false));
+	assert(AvcBatch::validBytes((AvcBatch::slices+6+126*32)*4,true,true));
+	assert(!AvcBatch::validBytes((AvcBatch::slices+6+126*33)*4,true,true));
 	assert(gN150VideoEngine.info.ops(B_MODULE_INIT)==B_OK);
 	auto lease=queue.prepare(storage,platform());
 	assert(lease.cookie && !lease.readyForRoot && !lease.lowDelay);
@@ -159,6 +161,7 @@ void submit(renku_vld_control& q)
 	auto* part=reinterpret_cast<renku_vld_part*>(x.address);
 	inter=reinterpret_cast<uint8_t*>(part[2].address)[16]==0;
 	slices=x.count/2-1;
+	weighted=(reinterpret_cast<uint8_t*>(part[0].address)[632]&2)!=0;
 	source=slot;
 	for (slot=0;slot<targets && ids[slot]!=x.target;++slot) {}
 	assert(slot<targets && (!inter || (submitted && source!=slot)));
@@ -181,7 +184,17 @@ void submit(renku_vld_control& q)
 		flip(0,48,2); // wrong preceding POC
 		flip(0,72,1); // unexpected second reference
 		flip(0,618,2); // unsupported DPB depth
-		flip(0,632,2); // weighted prediction
+		flip(0,632,2); // conflicting PPS flag
+		if (weighted) {
+			flip(2,2332,8);
+			flip(2,2333,1);
+			flip(2,2334,1);
+			flip(2,2336,1);
+			flip(2,2401,1);
+			flip(2,2464,1);
+			flip(2,2468,1);
+			flip(x.count-2,2594,1);
+		}
 		flip(2,16,1); // B slice
 		flip(2,18,1); // extra active L0
 		flip(2,20,4); // cabac_init_idc out of range
@@ -271,8 +284,8 @@ void control(renku_vld_control& q)
 		for (const auto& a:areas) assert(!a.cpu);
 		assert(submitted==22 && retiredCount==submitted && refs==20);
 		printf("PASS AVC IP owner %ux%u targets=%u slices=%u IDR=2 P=%u "
-			"retired=%u refusals=%u NV12=CPU_fixture VCS=NOT_RUN\n",
-			layout.width,layout.height,targets,slices,refs,retiredCount,17*refs);
+			"retired=%u weighted=%u refusals=%u NV12=CPU_fixture VCS=NOT_RUN\n",
+			layout.width,layout.height,targets,slices,refs,retiredCount,unsigned(weighted),(weighted ? 25:17)*refs);
 	} else {
 		assert(x.profile==RENKU_AVC_HIGH);
 		x.profile=RENKU_AVC_HIGH_IP;

@@ -26,6 +26,8 @@ public:
 		uint16_t headerBits;
 		uint8_t qp,deblock,cabacInit;
 		int8_t alpha,beta;
+		uint8_t lumaDenom,chromaDenom;
+		uint32_t weight[3]; // low signed 16 bits weight, high signed 16 bits offset
 	};
 	struct Frame {
 		uint64_t owner,context,sequence;
@@ -220,9 +222,9 @@ private:
 			|| (pic>>11) || (pic&0x2a0) || !(pic&0x400) || (pic&12)==12)
 			return Result::Picture;
 		// Single short-term reference, POC type 2, no field pictures,
-		// gaps, explicit weighting, redundant slices or list reordering.
+		// gaps, bi-prediction, redundant slices or list reordering.
 		if (fBinding.lowDelay && (fFrame.maxRefs!=1 || pocType!=2 || (seq&8)
-			|| (pic&14) || (!inter && u32(12)) || (u32(12)&0x80000001u)
+			|| (pic&12) || (!inter && u32(12)) || (u32(12)&0x80000001u)
 			|| fFrame.frameNum>=(1u<<fFrame.frameBits))) return Result::Picture;
 		if (inter) {
 			fFrame.reference=u32(36);
@@ -290,6 +292,32 @@ private:
 		}
 	};
 
+	// Resolve both implicit and explicit L0 coefficients from the NAL,
+	// then verify the plain FFmpeg VA 1.22 table for its single entry.
+	// An implicit weight may be 128. Coded values are signed eight-bit.
+	bool prediction(Header& h,Slice& s)
+	{
+		if (h.ue()!=s.lumaDenom || h.ue()!=s.chromaDenom) return false;
+		for (unsigned group=0;group<2;++group) {
+			const bool coded=h.read(1);
+			const int standard=1<<(group ? s.chromaDenom:s.lumaDenom);
+			bool different=false;
+			for (unsigned c=0;c<=group;++c) {
+				const int w=coded ? h.se():standard;
+				const int offset=coded ? h.se():0;
+				if (!h.valid || (coded && !between(w,-128,127)) || !between(offset,-128,127)
+					|| u16(group ? 2466+2*c:2336)!=uint16_t(w)
+					|| u16(group ? 2594+2*c:2400)!=uint16_t(offset)) return false;
+				s.weight[group+c]=uint16_t(w)|(uint32_t(uint16_t(offset))<<16);
+				different|=w!=standard || offset;
+			}
+			// FFmpeg normalizes the flag when an explicitly signalled
+			// coefficient equals the default and has zero offset.
+			if (fScratch[group ? 2464:2334]!=unsigned(different)) return false;
+		}
+		return true;
+	}
+
 	Result parseSlice(unsigned i,Slice& s)
 	{
 		s.firstMb=u16(14);
@@ -300,7 +328,10 @@ private:
 		s.beta=s8(24);
 		const bool inter=fFrame.reference!=0;
 		s.cabacInit=fScratch[20];
+		s.lumaDenom=fScratch[2332];
+		s.chromaDenom=fScratch[2333];
 		if (u32(0)!=s.bytes || u32(4) || u32(8) || fScratch[16]!=(inter ? 0:2)
+			|| s.lumaDenom>7 || s.chromaDenom>7
 			|| fScratch[17] || u16(18) || s.cabacInit>(inter && fFrame.cabac ? 2:0)
 			|| !between(qp,0,51)
 			|| s.deblock>2 || !between(s.alpha,-6,6) || !between(s.beta,-6,6)
@@ -331,7 +362,8 @@ private:
 		if (inter) {
 			// A single active L0 picture. Explicit override may only
 			// repeat count 1. No modification of the list or adaptive MMCO.
-			if ((h.read(1) && h.ue()) || h.read(1) || h.read(1)
+			if ((h.read(1) && h.ue()) || h.read(1)
+				|| (fFrame.weightedPred && !prediction(h,s)) || h.read(1)
 				|| (fFrame.cabac && h.ue()!=s.cabacInit)) return Result::Bitstream;
 		} else {
 			noPrior=h.read(1);

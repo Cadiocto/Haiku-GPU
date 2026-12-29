@@ -31,6 +31,10 @@ static_assert(offsetof(Slice,cabac_init_idc)==20 && offsetof(Slice,slice_qp_delt
 static_assert(offsetof(Slice,RefPicList0)==28 && offsetof(Slice,RefPicList1)==1180);
 static_assert(VAPictureParameterBufferType==0 && VAIQMatrixBufferType==1);
 static_assert(VASliceParameterBufferType==4 && VASliceDataBufferType==5);
+static_assert(offsetof(Slice,luma_log2_weight_denom)==2332 && offsetof(Slice,chroma_log2_weight_denom)==2333);
+static_assert(offsetof(Slice,luma_weight_l0_flag)==2334 && offsetof(Slice,chroma_weight_l0_flag)==2464);
+static_assert(offsetof(Slice,luma_weight_l0)==2336 && offsetof(Slice,luma_offset_l0)==2400);
+static_assert(offsetof(Slice,chroma_weight_l0)==2466 && offsetof(Slice,chroma_offset_l0)==2594);
 static renku_va_transport fixture{};
 static bool diagnosticOnly=true;
 
@@ -68,8 +72,27 @@ void checkLowDelay(const renku_vld_part* parts,unsigned count,
 			assert(!memcmp(&ref,s,sizeof(ref)));
 #endif
 			s+=10;
+			if (p.pic_fields.bits.weighted_pred_flag) {
+				const auto pair=[](int16_t w,int16_t o) {
+					return uint16_t(w)|(uint32_t(uint16_t(o))<<16);
+				};
+				const uint32_t values[]={pair(data.luma_weight_l0[0],data.luma_offset_l0[0]),
+					pair(data.chroma_weight_l0[0][0],data.chroma_offset_l0[0][0]),
+					pair(data.chroma_weight_l0[0][1],data.chroma_offset_l0[0][1])};
+				assert(s[0]==0x71050060 && !s[1] && !memcmp(s+2,values,sizeof(values)));
+				for (unsigned j=5;j<98;++j) assert(!s[j]);
+#ifdef N150_INTEL_MFX
+				mhw_vdbox_mfx_g12_X::MFX_AVC_WEIGHTOFFSET_STATE_CMD weight;
+				memcpy(weight.Weightoffset,values,sizeof(values));
+				assert(!memcmp(&weight,s,sizeof(weight)));
+#endif
+				s+=98;
+			}
 		}
-		assert(s[0]==0x71030009 && s[1]==data.slice_type && s[2]==(unsigned(inter)<<16));
+		assert(s[0]==0x71030009 && s[1]==data.slice_type
+			&& s[2]==(data.luma_log2_weight_denom|(unsigned(data.chroma_log2_weight_denom)<<8)
+				|(unsigned(inter)<<16)));
+		assert(s[3]>>30==unsigned(inter && p.pic_fields.bits.weighted_pred_flag));
 		assert(s[11]==0x71280005 && s[12]==data.slice_data_size);
 		memcpy(&state.pairs[i],s,sizeof(state.pairs[i]));
 		s+=18;

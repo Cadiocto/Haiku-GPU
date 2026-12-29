@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Взвешенные опоры H.264 High
+
+Расширили профиль предыдущего коммита AVC на явные веса одной опоры x264, отрицательные смещения, 1, 2, 4, 8 и 32 среза. Внутренний интерфейс согласован на v3, внешний VLD control остался 128 байт. Возможности устройства не менялись.
+
+[№129](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099368) — [cf9be819](https://github.com/Cadiocto/Haiku-GPU/commit/cf9be8194485f1729eadd1e0e8f2604b631726d4), дерево 60a8ce94b2f3ffd6c86155a62397de8c996307d5. Профиль desktop session, шаги 6 и 7 успешны, собирается целевая Mesa. [Окно №17](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099353) прошло. Исходная RC2, поворот и результаты BCS0 №115 сохранены. [Linux Iris №4](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52493950124) на fcfc0604 проверяет связку с Gallium.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Linux Mesa 25.3.6 и прямое связывание Gallium
 
 Прямую связь EGL с частной libgallium проверяем на программном эталоне Linux. На Haiku механизм компоновки другой. При отсутствии любой целевой библиотеки эксперимент прерывается.

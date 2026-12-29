@@ -1,0 +1,79 @@
+ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+probe.nv12: OK
+5bc2fa7e2a9ea2ee098585f9ecc175c5ee1dbcb0ca1bceb1ae1bc04fc1b6103c  clip.mkv
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=7 words=111
+PASS IDR client 144x48 Y=6912 UV=3456 reference=FFmpeg_CPU VCS=NOT_RUN
+PASS native IDR pool 128x80 targets=20/20 roots=checked A1/B2/A3 TileY=CPU_fixture VCS=NOT_RUN
+PASS NativeVcsEngine 128x80 owner=model scenarios=10 PPGTT=checked TileY=CPU_fixture VCS=NOT_RUN
+PASS kernel VLD 128x80 CPU_NV12=15360 MFX=checked contexts=7 rebind=1 lost_ack late retired revoke short_read VCS=NOT_RUN
+PASS AVC High IDR 128x80 slices=1 NAL=1727 negatives=41 VA_submit=REFUSED WAIT=0 READ=0 VCS=NOT_RUN
+6b20e159b42f09358a44d9b4aa3c1668892d186e7630b89ee236988d874f73e5  clip.mkv
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=9 words=129
+PASS native IDR pool 128x80 targets=20/20 roots=checked A1/B2/A3 TileY=CPU_fixture VCS=NOT_RUN
+PASS NativeVcsEngine 128x80 owner=model scenarios=10 PPGTT=checked TileY=CPU_fixture VCS=NOT_RUN
+PASS kernel VLD 128x80 CPU_NV12=15360 MFX=checked contexts=7 rebind=1 lost_ack late retired revoke short_read VCS=NOT_RUN
+PASS AVC High IDR 128x80 slices=2 NAL=1915 negatives=43 VA_submit=REFUSED WAIT=0 READ=0 VCS=NOT_RUN
+d98f575924d71f4bf41ffc89852f21d964a771d14185d40dd48f3b6bb6472f0d  clip.mkv
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=11 words=147
+PASS native IDR pool 128x80 targets=20/20 roots=checked A1/B2/A3 TileY=CPU_fixture VCS=NOT_RUN
+PASS NativeVcsEngine 128x80 owner=model scenarios=10 PPGTT=checked TileY=CPU_fixture VCS=NOT_RUN
+PASS kernel VLD 128x80 CPU_NV12=15360 MFX=checked contexts=7 rebind=1 lost_ack late retired revoke short_read VCS=NOT_RUN
+PASS AVC High IDR 128x80 slices=3 NAL=1818 negatives=45 VA_submit=REFUSED WAIT=0 READ=0 VCS=NOT_RUN
+070ca36f65744b59a56ddae939262f102dc4e7e82c99d3a30dcbedec432f724b  clip.mkv
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=13 words=165
+PASS native IDR pool 272x112 targets=20/20 roots=checked A1/B2/A3 TileY=CPU_fixture VCS=NOT_RUN
+PASS NativeVcsEngine 272x112 owner=model scenarios=10 PPGTT=checked TileY=CPU_fixture VCS=NOT_RUN
+PASS kernel VLD 272x112 CPU_NV12=45696 MFX=checked contexts=7 rebind=1 lost_ack late retired revoke short_read VCS=NOT_RUN
+PASS AVC High IDR 272x112 slices=4 NAL=2938 negatives=47 VA_submit=REFUSED WAIT=0 READ=0 VCS=NOT_RUN
+e622e85281e09f45ad3d952e63bfc2aeef7610e46df625011e7ed08b4d8b045e  clip.mkv
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=21 words=237
+PASS native IDR pool 1920x1088 targets=20/20 roots=checked A1/B2/A3 TileY=CPU_fixture VCS=NOT_RUN
+PASS NativeVcsEngine 1920x1088 owner=model scenarios=1 PPGTT=checked TileY=CPU_fixture VCS=NOT_RUN
+PASS kernel VLD 1920x1088 CPU_NV12=3133440 MFX=checked contexts=7 rebind=1 lost_ack late retired revoke short_read VCS=NOT_RUN
+PASS AVC High IDR 1920x1088 slices=8 NAL=35352 negatives=55 VA_submit=REFUSED WAIT=0 READ=0 VCS=NOT_RUN
+18a98e22ed334799fe3b1b9574a8ec1f4730e95b67ddfecf9b95ec57a7dc4573  clip.mkv
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=37 words=381
+PASS native IDR pool 3840x2160 targets=20/20 roots=checked A1/B2/A3 TileY=CPU_fixture VCS=NOT_RUN
+PASS NativeVcsEngine 3840x2160 owner=model scenarios=1 PPGTT=checked TileY=CPU_fixture VCS=NOT_RUN
+PASS kernel VLD 3840x2160 CPU_NV12=12441600 MFX=checked contexts=7 rebind=1 lost_ack late retired revoke short_read VCS=NOT_RUN
+PASS AVC High IDR 3840x2160 slices=16 NAL=149094 negatives=71 VA_submit=REFUSED WAIT=0 READ=0 VCS=NOT_RUN
+47fcdb1528fdbd7dbe896d9db8f8e3f325c86c4223876b635ddb5efa37d35c78  ip.mkv
+4b13b733f02d9d0ea1a7353016114bb67230291c0b3bb25699567bfbb944aa33  ip.nv12
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=7 words=111
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=7 words=111
+PASS AVC IP owner 128x80 targets=20 slices=1 IDR=2 P=20 retired=22 weighted=0 refusals=340 NV12=CPU_fixture VCS=NOT_RUN
+f385d324ec6204215b2272bb638b80bf24e2443976400d0390267fab6bd59d02  ip.mkv
+a46400325cec766026ed779f38954e80caee4d61c56f739149060275609ad32b  ip.nv12
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=9 words=129
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=9 words=129
+PASS AVC IP owner 128x80 targets=20 slices=2 IDR=2 P=20 retired=22 weighted=0 refusals=340 NV12=CPU_fixture VCS=NOT_RUN
+839ca478daccba0f2f7c0b5a07b9abd83ce3cb3134c6a6b01b96337e5832d257  ip.mkv
+48c15fc2533df9b816bed7203405b4792c86fc5b5a212793a6713df3b923264e  ip.nv12
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=13 words=165
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=13 words=165
+PASS AVC IP owner 272x112 targets=20 slices=4 IDR=2 P=20 retired=22 weighted=0 refusals=340 NV12=CPU_fixture VCS=NOT_RUN
+a1990f235368ab25f648a4926679583c63da2f631550e2525c799bb9ca413e7e  ip.mkv
+0c7ac719fd6abd90e07abf2fd58543043f3115a1ff419146328b52d71f9b5243  ip.nv12
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=21 words=237
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=21 words=237
+PASS AVC IP owner 1920x1088 targets=20 slices=8 IDR=2 P=20 retired=22 weighted=0 refusals=340 NV12=CPU_fixture VCS=NOT_RUN
+a7db48420d2c583c6f87cfcbfcdc8da6b490f725c2195e86df34e88b8e02bb50  ip.mkv
+d5a48e834f9b09ff311b7b008a12adcd2b9afa6a69689c07913e1044b5015d67  ip.nv12
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=7 words=111
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=7 words=111
+PASS AVC IP owner 128x80 targets=20 slices=1 IDR=2 P=20 retired=22 weighted=1 refusals=500 NV12=CPU_fixture VCS=NOT_RUN
+f33a1bf46e187b0852e3b31b45d9ae6ef3d11913702a386f21c0f11549546754  ip.mkv
+7bc9198ad5dea7553467201509e8b2f938408b15ca001d244cdbc6ded4c334cc  ip.nv12
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=9 words=129
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=9 words=129
+PASS AVC IP owner 128x80 targets=20 slices=2 IDR=2 P=20 retired=22 weighted=1 refusals=500 NV12=CPU_fixture VCS=NOT_RUN
+5d9ca4141378caf795d430c246b083abb1b68564bc2323abdebf943d483f676d  ip.mkv
+21cee03f16a4e64eaf9e122ad67959d7ca666984a6c8dc90670ee010752d79f5  ip.nv12
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=69 words=669
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=69 words=669
+PASS AVC IP owner 128x512 targets=20 slices=32 IDR=2 P=20 retired=22 weighted=1 refusals=500 NV12=CPU_fixture VCS=NOT_RUN
+82a4aba70649587e916bc8b17556eefb280020698104f9725c88a602bdd5fa37  ip.mkv
+2c58ecaf3ef0bd6614caf401a7f7840a79bfbaffc716de97776e1018d3210fb6  ip.nv12
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=21 words=237
+PASS intel-media-24.4.4 Gen12 constructor comparison packets=21 words=237
+PASS AVC IP owner 1920x1088 targets=20 slices=8 IDR=2 P=20 retired=22 weighted=1 refusals=500 NV12=CPU_fixture VCS=NOT_RUN

@@ -4,9 +4,9 @@
 #include "NativeRenderService.h"
 #include "RenderAvcMfx.h"
 
-// Private IDR and low-delay qualification only. The expanded Frame and
-// Binding require the matching v2 module. MEDIA_QUERY H264 stays off.
-#define RENKU_N150_VCS_IDR "generic/n150_offscreen_review/vcs_avc_idr/v2"
+// Private IDR and low-delay qualification only. Slice carries three L0 weight
+// pairs in the matching v3 kernel module. MEDIA_QUERY H264 stays off.
+#define RENKU_N150_VCS_IDR "generic/n150_offscreen_review/vcs_avc_idr/v3"
 namespace n150_media {
 
 struct VideoTag {
