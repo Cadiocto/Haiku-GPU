@@ -1,0 +1,14 @@
+PASS Linux FFmpeg 6.1.5 VA 1.22 reply.cpp compile_only=1 VCS=NOT_RUN
+PASS Linux FFmpeg 6.1.5 VA 1.22 client.cpp compile_only=1 VCS=NOT_RUN
+PASS Linux FFmpeg 6.1.5 VA 1.22 ownership.cpp compile_only=1 VCS=NOT_RUN
+PASS Linux FFmpeg 6.1.5 VA 1.22 tiles.cpp compile_only=1 VCS=NOT_RUN
+PASS Linux FFmpeg 6.1.5 VA 1.22 NativeVaWorker.cpp compile_only=1 VCS=NOT_RUN
+PASS Linux FFmpeg 6.1.5 VA 1.22 run002_avc_idr.cpp compile_only=1 VCS=NOT_RUN
+PASS Gen12 av1 8-bit 2x2 frames=6 group_tiles=4 grouped=6 individual=0 bytes=27882 intel_words=216 VCS=NOT_RUN
+PASS Gen12 vp9 8-bit 2x2 frames=6 group_tiles=0 grouped=0 individual=0 bytes=41106 intel_words=18 VCS=NOT_RUN
+PASS Gen12 av1 10-bit 2x2 frames=6 group_tiles=2 grouped=12 individual=0 bytes=31743 intel_words=216 VCS=NOT_RUN
+PASS Gen12 vp9 10-bit 2x2 frames=6 group_tiles=0 grouped=0 individual=0 bytes=39034 intel_words=18 VCS=NOT_RUN
+PASS Gen12 av1 8-bit 2x2 frames=6 group_tiles=4 grouped=6 individual=0 bytes=27882 intel_words=216 VCS=NOT_RUN
+PASS Gen12 vp9 8-bit 2x2 frames=6 group_tiles=0 grouped=0 individual=0 bytes=41106 intel_words=18 VCS=NOT_RUN
+PASS Gen12 av1 10-bit 2x2 frames=6 group_tiles=4 grouped=6 individual=0 bytes=31743 intel_words=216 VCS=NOT_RUN
+PASS Gen12 vp9 10-bit 2x2 frames=6 group_tiles=0 grouped=0 individual=0 bytes=39034 intel_words=18 VCS=NOT_RUN

@@ -5,6 +5,7 @@
 #include <va/va_backend.h>
 #include "va_renku.h"
 #include "RenderMediaVld.h"
+#include "Run002VldTiles.h"
 #include <stdlib.h>
 #include <string.h>
 #include <new>
@@ -46,19 +47,20 @@ struct Target {
 struct Buffer {
 	unsigned id,type,bytes;
 	void* data;
-	bool queued;
+	bool queued,shared;
 };
 struct Driver {
 	int fd;
 	renku_vld_reply limits;
 	uint64_t context,lastContext,serial;
 	bool lost;
-	unsigned last,config,contextId,active,count,bytes,format;
+	unsigned last,config,contextId,active,count,bytes,format,lastAv1Data;
 	VAProfile profile;
 	const Mode* mode;
 	Target surfaces[maxTargets];
 	Buffer buffers[maxParts];
 	renku_vld_part parts[maxParts];
+	n150_tiles::Av1Parts av1;
 	VAImage image;
 	void* pixels;
 	bool mapped,valid;
@@ -83,6 +85,16 @@ struct Driver {
 	{
 		for (auto& b:buffers) if (id && b.id==id) return &b;
 		return nullptr;
+	}
+	void release(Buffer& b)
+	{
+		auto saved=b;
+		b={};
+		if (saved.shared) {
+			for (const auto& live:buffers) if (live.data==saved.data) return;
+		}
+		free(saved.data);
+		bytes-=saved.bytes;
 	}
 	// The driver issues strictly increasing handles and never recycles them.
 	unsigned next() { return last<VA_INVALID_ID-1 ? ++last : 0; }
@@ -217,22 +229,37 @@ VAStatus createBuffer(C c,VAContextID id,VABufferType type,unsigned size,unsigne
 	void* data,VABufferID* out)
 {
 	auto& d=get(c);
-	if (!d.context || d.contextId!=id || d.lost || !out || !size || n!=1 || !data
-		|| size>RENKU_VLD_MAX_BYTES-d.bytes) return invalid;
+	if (!d.context || d.contextId!=id || d.lost || !out || !size || !n || !data
+		|| n>RENKU_VLD_MAX_BYTES/size) return invalid;
 	const auto& m=*d.mode;
+	if (n!=1 && !(m.codec==RENKU_N150_CODEC_AV1 && type==VASliceParameterBufferType
+		&& n<=n150_tiles::maxTiles)) return invalid;
 	if (!((type==VAPictureParameterBufferType && size==m.picture)
 		|| (type==VAIQMatrixBufferType && ((m.codec==RENKU_N150_CODEC_H264
 			&& size==sizeof(VAIQMatrixBufferH264)) || (m.codec==RENKU_N150_CODEC_HEVC
 			&& size==sizeof(VAIQMatrixBufferHEVC))))
 		|| (type==VASliceParameterBufferType && size==m.slice)
 		|| type==VASliceDataBufferType)) return VA_STATUS_ERROR_UNSUPPORTED_BUFFERTYPE;
+	size*=n;
+	// FFmpeg 6.1 supplies the same AV1 tile-group bytes once per tile.
+	// Keep distinct VA handles and share only byte-identical private
+	// copies. Never retain a pointer into the caller's packet.
+	const bool av1Data=m.codec==RENKU_N150_CODEC_AV1 && type==VASliceDataBufferType;
+	Buffer* copy=av1Data ? d.buffer(d.lastAv1Data):nullptr;
+	if (copy && (copy->bytes!=size || memcmp(copy->data,data,size))) copy=nullptr;
+	if (!copy && size>RENKU_VLD_MAX_BYTES-d.bytes) return invalid;
 	for (auto& b:d.buffers) if (!b.id) {
 		const unsigned handle=d.next();
-		void* p=handle ? malloc(size) : nullptr;
+		if (!handle) return VA_STATUS_ERROR_ALLOCATION_FAILED;
+		void* p=copy ? copy->data:malloc(size);
 		if (!p) return VA_STATUS_ERROR_ALLOCATION_FAILED;
-		memcpy(p,data,size);
-		b={handle,unsigned(type),size,p,false};
-		d.bytes+=size;
+		if (copy) copy->shared=true;
+		else {
+			memcpy(p,data,size);
+			d.bytes+=size;
+		}
+		b={handle,unsigned(type),size,p,false,copy!=nullptr};
+		if (av1Data) d.lastAv1Data=handle;
 		*out=handle;
 		return VA_STATUS_SUCCESS;
 	}
@@ -374,12 +401,25 @@ VAStatus submit(C c,VAContextID id)
 	auto& d=get(c);
 	if (!d.active || d.contextId!=id || d.lost) return invalid;
 	const auto target=d.active;
-	const unsigned count=d.count;
+	unsigned count=d.count;
 	d.active=d.count=0;
 	const auto* parts=d.parts;
 	References refs;
 	if (!count || parts[0].type!=VAPictureParameterBufferType || d.serial==UINT64_MAX
 		|| !picture(d,target,reinterpret_cast<void*>(parts[0].address),*d.target(target),refs)) return invalid;
+	if (d.mode->codec==RENKU_N150_CODEC_AV1) {
+		if (!d.av1.unpack(parts,count,d.mode->format==p10,count)) return invalid;
+		parts=d.av1.parts;
+	} else if (d.mode->codec==RENKU_N150_CODEC_VP9) {
+		if (count!=3 || parts[1].type!=VASliceParameterBufferType
+			|| parts[2].type!=VASliceDataBufferType) return invalid;
+		VADecPictureParameterBufferVP9 p;
+		VASliceParameterBufferVP9 slice;
+		memcpy(&p,reinterpret_cast<const void*>(parts[0].address),sizeof(p));
+		memcpy(&slice,reinterpret_cast<const void*>(parts[1].address),sizeof(slice));
+		if (slice.slice_data_offset || slice.slice_data_size!=parts[2].bytes
+			|| !n150_tiles::vp9(p,d.mode->format==p10,slice.slice_data_size)) return invalid;
+	}
 	unsigned i=(count>1 && parts[1].type==VAIQMatrixBufferType) ? 2 : 1;
 	if (count<=i || (count-i)%2) return invalid;
 	for (;i<count;i+=2) {
@@ -395,10 +435,15 @@ VAStatus submit(C c,VAContextID id)
 	renku_vld_control q{};
 	q.in.target=target;
 	q.in.profile=d.mode->bit;
-	q.in.sequence=++d.serial;
 	q.in.address=uintptr_t(parts);
 	q.in.count=count;
-	for (i=0;i<count;++i) q.in.bytes+=parts[i].bytes;
+	// Independent groups can contain identical bytes. Bound the full
+	// kernel snapshot separately from the private allocation budget.
+	for (i=0;i<count;++i) {
+		if (parts[i].bytes>RENKU_VLD_MAX_BYTES-q.in.bytes) return invalid;
+		q.in.bytes+=parts[i].bytes;
+	}
+	q.in.sequence=++d.serial;
 	if (!d.call(RENKU_VLD_SUBMIT,q)) return failed;
 	auto* s=d.target(target);
 	s->seq=d.serial;
@@ -457,7 +502,7 @@ void install(VADriverVTable& v)
 	v.vaTerminate=[](C c) {
 		auto& d=get(c);
 		const bool ok=d.unbind();
-		for (auto& b:d.buffers) free(b.data);
+		for (auto& b:d.buffers) if (b.id) d.release(b);
 		free(d.pixels);
 		delete &d;
 		c->pDriverData=nullptr;
@@ -557,9 +602,7 @@ void install(VADriverVTable& v)
 		auto& d=get(c);
 		auto* b=d.buffer(id);
 		if (!b || (d.active && b->queued)) return invalid;
-		free(b->data);
-		d.bytes-=b->bytes;
-		*b={};
+		d.release(*b);
 		return VA_STATUS_SUCCESS;
 	};
 	v.vaBeginPicture=[](C c,VAContextID id,VASurfaceID target) {

@@ -15,6 +15,7 @@ struct TransportDriver {
 	unsigned epoch=11,sequence=0;
 	unsigned allocated=0,freed=0,issued=0,reads=0,waits=0,reuse=0,sliceBytes=0;
 	uint32_t profile;
+	void (*inspect)(const renku_vld_request&)=nullptr;
 	struct Surface { unsigned id,tag,read,visible=0; } targets[64]{};
 	Surface& surface(unsigned id)
 	{
@@ -93,6 +94,7 @@ struct TransportDriver {
 					if (parts[i].type==VASliceDataBufferType) sliceBytes+=parts[i].bytes;
 				}
 				assert(parts[0].type==VAPictureParameterBufferType && total==in.bytes);
+				if (inspect) inspect(in);
 				++issued;
 				s.tag=++sequence;
 				if (fault==LostSubmit) return -1;
@@ -184,12 +186,12 @@ static void referenceControls(VAProfile profile)
 	};
 	bind();
 	auto send=[&](auto& picture,auto& slice,VASurfaceID output) {
-		uint8_t bitstream=0xab;
+		uint8_t bitstream[3]={0xab,0xcd,0xef};
 		VABufferID b[3]{};
-		slice.slice_data_size=1;
+		slice.slice_data_size=sizeof(bitstream);
 		assert(!v.vaCreateBuffer(c,ctx,VAPictureParameterBufferType,sizeof(picture),1,&picture,&b[0]));
 		assert(!v.vaCreateBuffer(c,ctx,VASliceParameterBufferType,sizeof(slice),1,&slice,&b[1]));
-		assert(!v.vaCreateBuffer(c,ctx,VASliceDataBufferType,1,1,&bitstream,&b[2]));
+		assert(!v.vaCreateBuffer(c,ctx,VASliceDataBufferType,sizeof(bitstream),1,bitstream,&b[2]));
 		assert(!v.vaBeginPicture(c,ctx,output));
 		assert(!v.vaRenderPicture(c,ctx,b,3));
 		const auto rc=v.vaEndPicture(c,ctx);
@@ -233,6 +235,9 @@ static void referenceControls(VAProfile profile)
 			p.frame_width=w;
 			p.frame_height=h;
 			p.pic_fields.bits.frame_type=!key;
+			p.pic_fields.bits.subsampling_x=p.pic_fields.bits.subsampling_y=1;
+			p.bit_depth=8;
+			p.frame_header_length_in_bytes=p.first_partition_size=1;
 			p.pic_fields.bits.alt_ref_frame=badList ? 7:0;
 			p.reference_frames[0]=ref;
 			VASliceParameterBufferVP9 s{};
@@ -244,6 +249,8 @@ static void referenceControls(VAProfile profile)
 		p.frame_width_minus1=w-1;
 		p.frame_height_minus1=h-1;
 		p.pic_info_fields.bits.frame_type=!key;
+		p.seq_info_fields.fields.subsampling_x=p.seq_info_fields.fields.subsampling_y=1;
+		p.tile_rows=p.tile_cols=1;
 		p.ref_frame_map[0]=ref;
 		p.ref_frame_idx[6]=badList ? 8:0;
 		VASliceParameterBufferAV1 s{};

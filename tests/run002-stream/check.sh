@@ -120,7 +120,7 @@ flags=(-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti -O2
 if [[ ${N150_STREAM_ASAN:-0} == 1 ]]; then flags+=(-fsanitize=address -fno-omit-frame-pointer); fi
 if [[ ${2:-} == --headers-ffmpeg6 ]]; then
     # Compile only. Never link the FFmpeg 6 ABI to the FFmpeg 7 host runtime.
-    for unit in "$testdir/reply.cpp" "$testdir/client.cpp" "$testdir/ownership.cpp" "$here/../integration/NativeVaWorker.cpp" "$testdir/../run002_avc_idr.cpp"; do
+    for unit in "$testdir/reply.cpp" "$testdir/client.cpp" "$testdir/ownership.cpp" "$testdir/tiles.cpp" "$here/../integration/NativeVaWorker.cpp" "$testdir/../run002_avc_idr.cpp"; do
         "${CXX:-g++}" "${flags[@]}" -DN150_TEST_STREAM_PROGRAM="\"$work/player\"" \
             -c "$unit" -o "${unit##*/}.o"
         echo "PASS Linux FFmpeg 6.1.5 VA 1.22 ${unit##*/} compile_only=1 VCS=NOT_RUN"
@@ -134,6 +134,7 @@ fi
     "${libs[@]}" -lm -pthread -ldl -o reply
 ./reply
 "${CXX:-g++}" "${flags[@]}" -fPIC -shared "$here/libva/renku_iHD.cpp" -Wl,--wrap=ioctl -o renku_iHD_drv_video.so
+source "$testdir/tiles.sh"
 "${CXX:-g++}" "${flags[@]}" -no-pie -DN150_TEST_STREAM_PROGRAM="\"$work/player\"" \
     "$testdir/client.cpp" "$here/../integration/NativeVaWorker.cpp" \
     -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create,--wrap=waitpid ./renku_iHD_drv_video.so \

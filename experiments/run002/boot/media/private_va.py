@@ -203,6 +203,7 @@ SOURCES = {
         'integration/build-media.sh', 'integration/NativeVaWorker.cpp', 'media/ffmpeg-native/stage.sh',
         'media/ffmpeg-native/build-objects.sh', 'media/ffmpeg-native/renku-vaapi.patch',
         'media/ffmpeg-native/av1-minimal.patch', 'media/libva/stage.sh', 'media/libva/renku_iHD.cpp',
+        'media/libva/Run002VldTiles.h',
         'media/libva/va_renku.c', 'media/libva/native-loader.py', 'render/RenderMediaVld.h'))),
 }
 

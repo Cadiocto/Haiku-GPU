@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Группы тайлов AV1 и VP9 в частном VA
+
+База 45fd566de372d709ea56926cf3f212b9dcf96fc4. Linux x86_64, FFmpeg 7.1.6, ASan/UBSan, N150_INTEL_TILES, tests/run002-stream/check.sh и оба check-direct.sh/check-video.sh прошли в общей копии, выход 0. Повторно собраны 6 единиц с заголовками FFmpeg 6.1.5. Две серии и команды в experiments/run002/evidence/TL18-VLD-TILES.
+
+[№130](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52496105059) для [368bd93f](https://github.com/Cadiocto/Haiku-GPU/commit/368bd93f238e68f0356a95deafb8c748361b4ee7), дерево d2c2d6f8cfb876ed8291d421b859ba1df4e7428b, [desktop session], идёт. Отличать SHA проверяемого образа от последующих коммитов. Повторный запуск не нужен. RC2 и аппаратная точка BCS0 №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Границы 61 команды Iris
 
 База b47c23925ce45b99b6031cb42de1f8265468dd33. [Iris №6](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52497631785) на 76c9e1798b6685e34acdc53af495691842529ac7 прошёл. Попытка 1, архив 18136105024 SHA-256 66d1d7e2eca0fb0de3b8b0b2c449e4a54f945ea4ba3aa003549a50d7baa74080. Проверены source.txt, SHA256SUMS, совпадение iris.txt с №5 до байта. Linux x86_64, сверка GenXml и полей, выход 0. 26 команд render, 35 compute. Сохранены layout.txt и source-layout.txt. На тестовых данных прошли пять проверок полей, включая три отрицательных.

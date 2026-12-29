@@ -56,7 +56,7 @@ tar -C "$os" -czf "$out/MediaPlayer-source.tar.gz" src/apps/mediaplayer License.
 cp "$scratch/va/COPYING" "$out/libva-COPYING"
 cp "$scratch/ff/COPYING.LGPLv2.1" "$out/FFmpeg-COPYING.LGPLv2.1"
 mkdir -p "$scratch/worker/"{integration,media/gmmlib,render}
-cp "$here/../media/libva/renku_iHD.cpp" "$here/../render/RenderMediaVld.h" "$scratch/worker/"
+cp "$here/../media/libva/"{renku_iHD.cpp,Run002VldTiles.h} "$here/../render/RenderMediaVld.h" "$scratch/worker/"
 cp "$here/NativeVaWorker.cpp" "$scratch/worker/integration/"
 cp "$here/../media/"*.h "$scratch/worker/media/"
 cp "$here/../media/gmmlib/LinearSurface.h" "$scratch/worker/media/gmmlib/"

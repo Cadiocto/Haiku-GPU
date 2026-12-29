@@ -24,7 +24,7 @@ b.write_text('#pragma once\n#include <sys/types.h>\nextern "C" {\n'+proto+'\n'
              +s[entry:s.index('\n}',entry)+2]+'\n}\n')
 PY
 cxx=("${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -fno-exceptions
-    -fno-rtti -fPIC -I"$tmp" -I"$sdk" -I"$here/../../render")
+    -fno-rtti -fPIC -I"$tmp" -I"$sdk" -I"$here" -I"$here/../../render")
 sed '/^#include <unistd.h>/d' "$here/renku_iHD.cpp" > "$tmp/missing.cpp"
 if "${cxx[@]}" -c "$tmp/missing.cpp" -o "$tmp/missing.o" 2>"$tmp/error"; then
     echo 'negative control compiled unexpectedly' >&2
