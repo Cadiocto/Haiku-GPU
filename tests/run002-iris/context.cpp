@@ -37,6 +37,16 @@ void run(unsigned slot) {
 	const Job job{7,1+slot,21,3,0,slot?744u:448u,slot?9u:4u,objs,slot};
 	const Ticket t{7,job.sequence,201+slot};
 	memset(global,0x5a,sizeof(global));
+	// End layout from 39.txt, two widths of alignment padding.
+	auto* tail=reinterpret_cast<uint32_t*>(file[0])+(slot?712:420)/4;
+	tail[0]=0x7a000004;
+	tail[1]=slot?0x4020:0x10007021;
+	tail[2]=uint32_t(objs[3].gpuVa);
+	tail[3]=uint32_t(objs[3].gpuVa>>32);
+	tail[4]=1;
+	tail[5]=0;
+	tail[6]=0x05000000;
+	file[545][0]=0;
 	assert(vm.snapshot(job,pool));
 	RcsIrisContext image;
 	assert(!image.stage(profile,ring,ctx,pages,vm,{8,t.sequence,t.cookie}));
@@ -54,6 +64,20 @@ void run(unsigned slot) {
 	}
 	pages[16]=saved;
 	assert(global[0][0]==UINT64_C(0x5a5a5a5a5a5a5a5a));
+	// Require the exact final command in a private writable object.
+	auto* copied=reinterpret_cast<uint32_t*>(data[0])+(slot?712:420)/4;
+	const uint32_t bits[]{1,1u<<24,4,128,1,1,1};
+	for (unsigned i=0;i<7;++i) {
+		copied[i]^=bits[i];
+		assert(!image.stage(profile,ring,ctx,pages,vm,t));
+		copied[i]^=bits[i];
+	}
+	copied[2]=uint32_t(objs[0].gpuVa);
+	assert(!image.stage(profile,ring,ctx,pages,vm,t));
+	copied[2]=tail[2];
+	result[1][0]=1;
+	assert(!image.stage(profile,ring,ctx,pages,vm,t));
+	result[1][0]=0;
 	RcsIrisContext obsolete;
 	assert(obsolete.stage(profile,ring,ctx,pages,vm,t));
 	assert(obsolete.intact(vm,t) && vm.cancel() && vm.snapshot(job,pool));
@@ -76,11 +100,24 @@ void run(unsigned slot) {
 	tables[0][0]^=4096;
 	assert(!image.intact(vm,t));
 	tables[0][0]^=4096;
+	result[1][0]=2;
+	assert(!image.intact(vm,t));
+	result[1][0]=0;
 	assert(image.intact(vm,t) && vm.bind(t) && !image.intact(vm,t));
+	assert(!image.fineVisible(vm,t));
+	result[1][0]=2;
+	assert(!image.fineVisible(vm,t));
+	result[1][0]=UINT64_C(0x100000001);
+	assert(!image.fineVisible(vm,t));
+	result[1][0]=1;
+	assert(image.fineVisible(vm,t));
+	copied[4]=2;
+	assert(!image.fineVisible(vm,t));
+	copied[4]=1;
 	global[2][4]^=1; // hardware context is no longer immutable
 	assert(image.ringIntact(vm,t) && !image.ringIntact(vm,{8,t.sequence,t.cookie}));
 	global[0][1]^=UINT64_C(1)<<32;
-	assert(!image.ringIntact(vm,t));
+	assert(!image.ringIntact(vm,t) && !image.fineVisible(vm,t));
 	global[0][1]^=UINT64_C(1)<<32;
 	assert(image.ringIntact(vm,t) && vm.restore(t) && !image.ringIntact(vm,t));
 }
@@ -91,5 +128,5 @@ int main()
 	run(0);
 	run(1);
 	assert(vm.releaseGeneration({7,2,202}));
-	puts("PASS two cold Iris contexts, high PPGTT roots and batch VAs, 18 aliases, 34 image drifts, stale replay and retained ring, metadata only GPU=NOT_RUN");
+	puts("PASS two cold Iris contexts, high PPGTT roots and batch VAs, 18 aliases, 34 image drifts, stale replay, final PIPE_CONTROL and retained ring, metadata only GPU=NOT_RUN");
 }

@@ -5,6 +5,8 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <sys/wait.h>
+#include <unistd.h>
 
 using namespace n150_copy;
 namespace {
@@ -25,7 +27,8 @@ const RcsIrisDomain domain{&old,epoch,{base,143*4096},boot,{limits,limits},&old,
 	[](void*,uint64_t e){ return e==epoch && stage==Stage::Live; },
 	[](void*,uint64_t e){ return e==epoch && stage==Stage::Detached; },
 	[](void*,uint64_t e,const rcs_file::Ticket& t) {
-		return retired && e==epoch && t.generation==7 && t.sequence==9 && t.cookie==70;
+		return retired && e==epoch && ((t.generation==7 && t.sequence==9 && t.cookie==70)
+			|| (t.generation==8 && t.sequence==1 && t.cookie==72));
 	}};
 VtdMapPlan plan;
 const rcs_file::Binding objects[]{
@@ -146,6 +149,40 @@ int main()
 		next.generation=8;
 		next.sequence=1;
 		assert(owner.snapshot(epoch,next) && owner.cancel(epoch));
+#ifdef N150_DESKTOP_IRIS
+		constexpr RcsContextProfile profile{0x46d4,0x1e50,0x8039,0,true,true,true,true,true,0x80000000};
+		alignas(4096) static uint64_t global[kRcsGlobalPages][512];
+		DmaPage ggtt[kRcsGlobalPages]{};
+		for (unsigned i=0;i<kRcsGlobalPages;++i) ggtt[i]={global[i],0x7000000+8192*i};
+		const uint32_t tail[8]{0x7a000004,0x4020,0x500000,0,13,0,0x05000000,0};
+		memcpy(in[0],tail,sizeof(tail));
+		next.bytes=sizeof(tail);
+		const rcs_file::Ticket done{8,1,72};
+		auto* privateVm=owner.snapshot(epoch,next);
+		RcsIrisContext ctx;
+		assert(privateVm && ctx.stage(profile,{0x10000,4096},{0x20000,65536},ggtt,*privateVm,done));
+		assert(!owner.bindIris(epoch,generated,ctx));
+		assert(owner.bindIris(epoch,done,ctx));
+		const auto oldValue=out[0][0];
+		const auto child=fork();
+		assert(child>=0);
+		if (!child) {
+			assert(!owner.restore(epoch,done) && out[0][0]==oldValue);
+			pinned[2][0][0]=13;
+			assert(!owner.restore(epoch,done) && !owner.releasable());
+			assert(out[0][0]==oldValue && owner.discard()==B_BUSY);
+			_exit(0);
+		}
+		int code=0;
+		assert(waitpid(child,&code,0)==child && WIFEXITED(code) && !WEXITSTATUS(code));
+		pinned[2][0][0]=13;
+		retired=false;
+		assert(!owner.restore(epoch,done) && out[0][0]==oldValue);
+		retired=true;
+		assert(owner.restore(epoch,done) && out[0][0]==13);
+		assert(owner.releaseGeneration(epoch,done));
+		puts("PASS bound Iris fine fence and eviction both required before copyback, fixture only");
+#endif
 		stage=Stage::Detached;
 		failure=Drop;
 		assert(owner.discard()==B_BUSY && !areas[0] && areas[1] && areas[2]);

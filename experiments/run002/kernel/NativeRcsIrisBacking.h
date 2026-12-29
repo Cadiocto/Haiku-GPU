@@ -3,6 +3,9 @@
 #define RENKU_RUN002_NATIVE_RCS_IRIS_BACKING_H
 #include <KernelExport.h>
 #include "NativeRcsIrisVm.h"
+#ifdef N150_DESKTOP_IRIS
+#include "rcs/RcsContext.h"
+#endif
 #include "NativeCache.h"
 #include "PinnedCopyMemory.h"
 #include "VtdMapPlan.h"
@@ -95,6 +98,17 @@ public:
 	}
 	// The owner must validate the private commands and addresses before
 	// bind(). After this point a lost posting read retains the binding.
+#ifdef N150_DESKTOP_IRIS
+	// The owner must retain the GGTT pages until restore. Keep a value
+	// copy so a temporary description cannot outlive its storage.
+	bool bindIris(uint64_t e,const rcs_file::Ticket& t,const RcsIrisContext& cold) {
+		if (!live(e) || !cold.intact(fVm,t) || !syncPinnedCpuPages(cold.fPages,kRcsGlobalPages)
+			|| !live(e) || !cold.intact(fVm,t) || !bind(e,t)) return false;
+		fCold=cold;
+		fCheckFine=true;
+		return true;
+	}
+#endif
 	bool bind(uint64_t e,const rcs_file::Ticket& t) {
 		if (!live(e) || !fVm.image() || fBound || !sync(e,0,fVm.tables())
 			|| !sync(e,1,fVm.inputs()/kGpuPage) || !sync(e,2,fVm.outputs()/kGpuPage)
@@ -107,9 +121,25 @@ public:
 	// precede this callback. CPU cache maintenance cannot substitute them.
 	bool restore(uint64_t e,const rcs_file::Ticket& done) {
 		if (!fBound || !fVm.pending(done) || !live(e) || !fDomain.retired(fDomain.cookie,e,done)
-			|| !sync(e,2,fVm.outputs()/kGpuPage) || !sync(e,0,fVm.tables())
-			|| !fDomain.retired(fDomain.cookie,e,done) || !live(e) || !fVm.restore(done))
+			|| !sync(e,2,fVm.outputs()/kGpuPage) || !sync(e,0,fVm.tables())) return false;
+#ifdef N150_DESKTOP_IRIS
+		if (fCheckFine) {
+			if (fContradiction || !sync(e,1,fVm.inputs()/kGpuPage)
+				|| !syncPinnedCpuPages(fCold.fPages,1) || !live(e)) return false;
+			// A proven eviction followed by a contradictory writeback
+			// must never turn into success on a subsequent observation.
+			if (!fCold.fineVisible(fVm,done)) {
+				fContradiction=true;
+				return false;
+			}
+		}
+#endif
+		if (!fDomain.retired(fDomain.cookie,e,done) || !live(e) || !fVm.restore(done))
 			return false;
+#ifdef N150_DESKTOP_IRIS
+		fCheckFine=false;
+		fCold=RcsIrisContext{};
+#endif
 		fBound=false;
 		return true;
 	}
@@ -228,6 +258,10 @@ private:
 		__builtin_memset(data,0,bytes);
 		return B_OK;
 	}
+#ifdef N150_DESKTOP_IRIS
+	RcsIrisContext fCold;
+	bool fCheckFine=false,fContradiction=false;
+#endif
 	NativeRcsIrisVm fVm;
 	RcsIrisDomain fDomain{};
 	RcsIrisPool fPool{};

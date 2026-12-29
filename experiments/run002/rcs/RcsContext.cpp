@@ -143,6 +143,41 @@ bool validateRcsContext(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,
 	return fixedPages(g,vm) && contextImage(p,ring,ctx,kRcsBase,g,vm[0].dma,true);
 }
 #ifdef N150_DESKTOP_IRIS
+namespace {
+// Mesa 236dab66, iris_finish_batch: finish_seqno then MI_BATCH_BUFFER_END
+// and optionally a single alignment word. Recognize this narrow form only.
+// Earlier words and indirect buffers still require independent admission.
+bool fineValue(const rcs_file::Job& job,uint64_t address,uint64_t& value)
+{
+	if (!address || address%8 || address>kVaLimit-8) return false;
+	for (unsigned i=1;i<job.count;++i) {
+		const auto& b=job.objects[i];
+		if (!b.writable || address<b.gpuVa || address+8>b.gpuVa+b.bytes) continue;
+		auto* data=static_cast<const volatile uint64_t*>(b.storage);
+		value=data[(address-b.gpuVa)/8];
+		return true;
+	}
+	return false;
+}
+bool terminalFine(const rcs_file::Job& job,uint64_t& address,uint32_t& sequence)
+{
+	if (job.bytes<32 || job.bytes%8 || !job.count || !job.objects
+		|| job.objects[0].writable || job.bytes>job.objects[0].bytes) return false;
+	const auto* words=static_cast<const uint32_t*>(job.objects[0].storage);
+	unsigned n=job.bytes/4;
+	if (words[n-1]==0) --n;
+	if (words[n-1]!=0x05000000) return false;
+	const auto* q=words+n-7;
+	// Six dwords, immediate qword write in PPGTT. Do not mask away
+	// misalignment or accept GGTT, timestamp and depth-count variants.
+	if (q[0]!=0x7a000004 || (q[1]&0x0100c000)!=0x4000
+		|| (q[2]&7) || q[3]>=128 || !q[4] || q[5]) return false;
+	address=uint64_t(q[3])<<32 | q[2];
+	sequence=q[4];
+	return true;
+}
+}
+
 bool RcsIrisContext::stage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx,
 	const DmaPage (&g)[kRcsGlobalPages],const NativeRcsIrisVm& vm,
 	const rcs_file::Ticket& ticket)
@@ -164,7 +199,14 @@ bool RcsIrisContext::stage(const RcsContextProfile& p,GgttSpan ring,GgttSpan ctx
 		if (aliases(this,sizeof(*this)) || aliases(g,sizeof(g)) || aliases(&p,sizeof(p))
 			|| aliases(&ticket,sizeof(ticket))) return false;
 	}
-	if (!contextImage(p,ring,ctx,batch.gpuVa,g,vm.root(),false)) return false;
+	uint64_t address=0,before=0;
+	uint32_t sequence=0;
+	if (!terminalFine(*job,address,sequence) || !fineValue(*job,address,before)
+		|| uint32_t(before)==sequence || !contextImage(p,ring,ctx,batch.gpuVa,g,vm.root(),false))
+		return false;
+	fFineAddress=address;
+	fBefore=before;
+	fFineSequence=sequence;
 	fVm=&vm;
 	fRevision=vm.revision();
 	fGeneration=ticket.generation;
@@ -195,13 +237,26 @@ bool RcsIrisContext::matches(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t
 
 bool RcsIrisContext::intact(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t) const
 {
+	uint64_t address=0,before=0;
+	uint32_t sequence=0;
 	return matches(vm,t) && vm.intact() && vm.input(fBatch,fBytes)
+		&& terminalFine(*vm.image(),address,sequence) && address==fFineAddress
+		&& sequence==fFineSequence && fineValue(*vm.image(),address,before) && before==fBefore
 		&& contextImage(fProfile,fRing,fContext,fBatch,fPages,fRoot,true);
 }
 
 bool RcsIrisContext::ringIntact(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t) const
 {
 	return matches(vm,t) && vm.pending(t) && ringImage(fPages[0],fBatch);
+}
+
+bool RcsIrisContext::fineVisible(const NativeRcsIrisVm& vm,const rcs_file::Ticket& t) const
+{
+	uint64_t address=0,value=0;
+	uint32_t sequence=0;
+	return ringIntact(vm,t) && vm.intact() && terminalFine(*vm.image(),address,sequence)
+		&& address==fFineAddress && sequence==fFineSequence
+		&& fineValue(*vm.image(),address,value) && value==sequence && value!=fBefore;
 }
 #endif
 }

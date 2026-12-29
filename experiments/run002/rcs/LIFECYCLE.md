@@ -418,3 +418,23 @@ and visible writeback. The draw and compute probes must then pass on the
 physical 46D4 with fresh per-open completion counters. The host loader
 fixture uses Linux software GL with private query stubs. It establishes
 the client and report contract only.
+
+### Cold Iris image and last writeback
+
+In the desktop profile the owner can prepare a cold GGTT ring and a
+context against the current private PPGTT via RcsIrisContext::stage.
+All seventeen global pages and the VM revision have to remain distinct
+and stable until bindIris. The owner retains the storage until retirement.
+The fixture recognizes one specific ending of an unchained batch, based
+on iris_finish_batch in Mesa 236dab66. It requires a final PIPE_CONTROL
+immediate qword into a writable private object, a fresh sequence,
+MI_BATCH_BUFFER_END and at most one alignment word. A mismatch after
+confirmed eviction is sticky. The output remains private even if a later
+read matches. Without confirmed eviction the owner can retry.
+
+This is a necessary completion check, not a command validator. It does
+not walk all packets, resolve indirect state or authorize a LOAD. The
+owner must separately admit the whole job, complete the engine protocol,
+check the result and retire the ticket. No general Iris owner is registered
+by this change. The two RAM images in tests/run002-iris/context.cpp and
+the backing test do not establish the layout of a live Haiku submission.

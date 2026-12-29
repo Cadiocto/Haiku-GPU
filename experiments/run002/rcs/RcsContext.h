@@ -23,19 +23,26 @@ class RcsIrisContext {
 public:
 	RcsIrisContext()=default;
 	RcsIrisContext(const RcsIrisContext&)=delete;
-	RcsIrisContext& operator=(const RcsIrisContext&)=delete;
 	bool stage(const RcsContextProfile&,GgttSpan,GgttSpan,
 		const DmaPage (&global)[kRcsGlobalPages],const NativeRcsIrisVm&,
 		const rcs_file::Ticket&);
 	bool intact(const NativeRcsIrisVm&,const rcs_file::Ticket&) const;
 	// Never compare the GPU-owned saved context after a load.
 	bool ringIntact(const NativeRcsIrisVm&,const rcs_file::Ticket&) const;
+	// Only meaningful after the independent HWSP, STOP, eviction and
+	// cache checks. A matching fine-fence alone cannot retire a job.
+	bool fineVisible(const NativeRcsIrisVm&,const rcs_file::Ticket&) const;
 private:
+	friend class NativeRcsIrisBacking;
+	// Only the resident backing may retain a value copy at bind time.
+	RcsIrisContext& operator=(const RcsIrisContext&)=default;
 	bool matches(const NativeRcsIrisVm&,const rcs_file::Ticket&) const;
 	const NativeRcsIrisVm* fVm=nullptr;
 	RcsContextProfile fProfile{};
 	GgttSpan fRing{},fContext{};
 	DmaPage fPages[kRcsGlobalPages]{};
+	uint64_t fFineAddress=0,fBefore=0;
+	uint32_t fFineSequence=0;
 	uint64_t fRevision=0,fGeneration=0,fSequence=0,fCookie=0,fRoot=0,fBatch=0;
 	uint32_t fContextId=0,fVmId=0,fSlot=0,fBytes=0;
 };
