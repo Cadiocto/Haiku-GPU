@@ -21,8 +21,8 @@ Context ctx{};
 Gem objects[16]{};
 void* areas[16]{};
 Ticket current{};
-bool paused=false,deny=false,resume=true,valid=true;
-unsigned rejected=0,ended=0;
+bool cleaning=false,refuseScrub=false,paused=false,deny=false,resume=true,valid=true;
+unsigned rejected=0,ended=0,scrubbed=0;
 area_id allocate(void** out,size_t bytes) {
 	assert(attached && !paused);
 	for (int i=0;i<16;++i) if (!areas[i]) {
@@ -55,25 +55,34 @@ void openClient(uint32_t gen,RcsIrisProgram reference) {
 			assert(!paused && e==epoch && t.generation==serial && t.cookie);
 			if (deny) return false;
 			current=t;
-			l={&win::globals,win::gate,win::platform,win::quiet,win::screen,nullptr,0,profile};
+			l={&win::globals,win::gate,win::platform,win::quiet,win::screen,nullptr,0,profile,&owner};
 			return paused=true;
 		},[](void*,uint64_t e,const Ticket& t,bool ok){
 			assert(paused && e==epoch && t.generation==serial && t.cookie==current.cookie);
 			assert(!win::held && !win::bound && !win::pinned && win::sets==win::clears);
 			if (!resume) return false;
 			paused=false;
-			if (ok) ++ended; else ++rejected;
+			if (cleaning) {
+				assert(!ok && owner.releasable());
+				++scrubbed;
+				cleaning=false;
+			} else if (ok) ++ended; else ++rejected;
 			return true;
+		},[](void*,uint64_t e,const Ticket& t,NativeRcsIrisBacking& backing) {
+			assert(&backing==&owner && !paused && !win::held && !cleaning);
+			assert(e==epoch && t.generation==serial && t.cookie==current.cookie);
+			if (refuseScrub) return false;
+			return paused=cleaning=true;
 		},[](void*){ return win::nowUs; },
 		[](void*,unsigned us){ assert(paused && us && us<=50); win::nowUs+=us; },nullptr,nullptr};
 	assert(!active->provider());
 	auto bad=parent;
 	bad.reference.size--;
-	assert(!active->open(bad,win::desktop,owner));
+	assert(!active->open(bad,win::desktop));
 	bad=parent;
 	bad.hardware.contextIsolation=false;
-	assert(!active->open(bad,win::desktop,owner));
-	assert(active->open(parent,win::desktop,owner) && !active->open(parent,win::desktop,owner));
+	assert(!active->open(bad,win::desktop));
+	assert(active->open(parent,win::desktop) && !active->open(parent,win::desktop));
 	api=active->provider();
 	assert(hasIrisPoolOwner(api) && api->allowClient(api->cookie,19,epoch,serial));
 	assert(!api->allowClient(api->cookie,18,epoch,serial)
@@ -187,7 +196,12 @@ void issue(const Job& j,unsigned tag) {
 }
 void closeClient() {
 	assert(ended==2*(serial-19) && rejected==serial-19);
+	refuseScrub=true;
+	assert(!owner.releaseGeneration(epoch,current)); // no peer loan after ack
+	assert(NativeRcsFile::release(fd)==B_BUSY && fd && !paused && active->retained());
+	refuseScrub=false;
 	assert(NativeRcsFile::release(fd)==B_OK && !fd && !active->retained());
+	assert(scrubbed==serial-19 && !paused && !cleaning);
 	assert(!api->ready(api->cookie,serial) && !api->releaseCompleted(api->cookie,current));
 	for (auto a:areas) assert(!a);
 }

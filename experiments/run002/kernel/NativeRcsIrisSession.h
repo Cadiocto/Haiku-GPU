@@ -18,6 +18,7 @@ struct RcsIrisLease {
 	const GgttSpan* denied;
 	size_t count;
 	RcsContextProfile profile;
+	NativeRcsIrisBacking* pool;
 };
 struct RcsIrisSessionOwner {
 	void* cookie;
@@ -34,6 +35,9 @@ struct RcsIrisSessionOwner {
 	// with a clean refusal or a proven eviction and restored GGTT window.
 	bool (*begin)(void*,uint64_t,const rcs_file::Ticket&,RcsIrisLease&);
 	bool (*end)(void*,uint64_t,const rcs_file::Ticket&,bool completed);
+	// The production domain is active only during a Work pin. Reacquire
+	// the same backing for scrub, without a new submission or GGTT lease.
+	bool (*beginScrub)(void*,uint64_t,const rcs_file::Ticket&,NativeRcsIrisBacking&);
 	int64_t (*clockUs)(void*); // same origin as RcsPlatformLease::clock
 	void (*delay)(void*,unsigned);
 	bool (*timestamp)(void*,uint64_t,uint64_t&);
@@ -46,18 +50,16 @@ public:
 	NativeRcsIrisSession()=default;
 	NativeRcsIrisSession(const NativeRcsIrisSession&)=delete;
 	NativeRcsIrisSession& operator=(const NativeRcsIrisSession&)=delete;
-	bool open(const RcsIrisSessionOwner& o,NativeRcsDesktop& desktop,
-		NativeRcsIrisBacking& pool) {
+	bool open(const RcsIrisSessionOwner& o,NativeRcsDesktop& desktop) {
 		rcs_detail::Transaction lock(fBusy);
 		if (!lock.acquired || fOwner.cookie || o.team<=0 || !o.serial || !o.epoch
 			|| !o.cookie || !o.live || !o.begin || !o.end || !o.clockUs || !o.delay
 			|| !o.reference.bytes || o.reference.size!=65536 || !o.hardware.contextIsolation
 			|| !o.hardware.timestampHz || !o.hardware.dss || o.hardware.dss>6
-			|| !pool.reserved() || !pool.releasable() || !o.live(o.cookie,o.epoch,o.serial))
+			|| !o.beginScrub || !o.live(o.cookie,o.epoch,o.serial))
 			return false;
 		fOwner=o;
 		fDesktop=&desktop;
-		fPool=&pool;
 		fProvider={this,
 			[](void* p,uint64_t g){ return self(p).ready(g); },
 			[](void* p,rcs_file::Device& d) {
@@ -114,7 +116,7 @@ private:
 	bool live() const {
 		return !fLost && !fReleased && fOwner.live(fOwner.cookie,fOwner.epoch,fOwner.serial);
 	}
-	bool ready(uint64_t g) const { return g==fOwner.serial && live(); }
+	bool ready(uint64_t g) const { return !fScrubbing && g==fOwner.serial && live(); }
 	int64_t time() const {
 		auto us=fOwner.clockUs(fOwner.cookie);
 		return us>=0 && us<=INT64_MAX/1000 ? us:-1;
@@ -124,15 +126,18 @@ private:
 		rcs_detail::Transaction lock(fBusy);
 		if (!lock.acquired || fPending.cookie || fUnreported || !ready(j.generation) || fSerial==UINT64_MAX
 			|| j.slot>1 || j.sequence!=1u+j.slot || j.sequence!=1+fDone.sequence
-			|| !j.context || !j.vm || !fPool->releasable()) return Event::Refused;
+			|| !j.context || !j.vm) return Event::Refused;
 		const auto at=time();
 		if (at<0 || at>INT64_MAX/1000-kBudgetUs) return Event::Refused;
 		const Ticket ticket{j.generation,j.sequence,++fSerial};
 		RcsIrisLease lease{};
-		if (!fOwner.begin(fOwner.cookie,fOwner.epoch,ticket,lease)) return Event::Refused;
+		if (!fOwner.begin(fOwner.cookie,fOwner.epoch,ticket,lease))
+			return live() ? Event::Refused:lost();
 		fLimit=at+kBudgetUs;
 		fLast=at;
-		if (!live()) return lost();
+		if (!live() || !lease.pool || (fPool && fPool!=lease.pool)
+			|| !lease.pool->reserved() || !lease.pool->releasable()) return lost();
+		fPool=lease.pool;
 		auto status=Event::Refused;
 		if (lease.globals)
 			status=fDesktop->submitIris(*lease.globals,*fPool,lease.gate,lease.engine,lease.unbound,
@@ -187,8 +192,17 @@ private:
 	bool release(const Ticket& t) {
 		rcs_detail::Transaction lock(fBusy);
 		if (!lock.acquired || fPending.cookie || fUnreported || !same(t,fDone) || !live()
-			|| !fDesktop->retiredIris(fOwner.epoch,t)
-			|| !fPool->releaseGeneration(fOwner.epoch,t)) return false;
+			|| !fDesktop->retiredIris(fOwner.epoch,t) || !fPool) return false;
+		if (!fScrubbing) {
+			if (!fOwner.beginScrub(fOwner.cookie,fOwner.epoch,t,*fPool)) return false;
+			fScrubbing=true;
+		}
+		if (!live() || !fPool->releaseGeneration(fOwner.epoch,t)) return false;
+		if (!fOwner.end(fOwner.cookie,fOwner.epoch,t,false)) {
+			fLost=true;
+			return false;
+		}
+		fScrubbing=false;
 		fReleased=true;
 		fDone={};
 		return true;
@@ -201,7 +215,7 @@ private:
 	Ticket fPending{},fDone{};
 	uint64_t fSerial=0;
 	int64_t fLast=0,fLimit=0;
-	bool fBusy=false,fLost=false,fReleased=false,fUnreported=false;
+	bool fBusy=false,fLost=false,fReleased=false,fUnreported=false,fScrubbing=false;
 };
 }
 #endif

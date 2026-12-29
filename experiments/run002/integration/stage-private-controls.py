@@ -33,9 +33,9 @@ MediaFileProvider compileMediaOwner(NativeMediaDesktop::Policy& p)
 }
 namespace n150_copy {
 bool compileIrisOwner(NativeRcsIrisSession& s,const RcsIrisSessionOwner& o,
-    NativeRcsDesktop& d,NativeRcsIrisBacking& b)
+    NativeRcsDesktop& d)
 {
-    return s.open(o,d,b);
+    return s.open(o,d);
 }
 }
 '''

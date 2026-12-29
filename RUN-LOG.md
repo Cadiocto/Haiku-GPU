@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris · отдельное владение при очистке последнего файла
+
+Пройдены ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh с заголовками libdrm и N150_PRIVATE_CHECK=1 N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py ../os. Самостоятельная RAM-проверка очереди также прошла.
+
+[№133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) продолжает проверку отдельной программы Direct после нативного рабочего стола. Поддержка peer/v3 и эти изменения появятся только в следующей сборке. База [f04dbc31](https://github.com/Cadiocto/Haiku-GPU/commit/f04dbc3168f2eb452b4c1e9a9920ea592aabdb8e).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Повторная выдача RCS0 · peer/v3
 
 Пройдены tests/run002-rcs-owner/check.sh и run002-iris/check-file.sh с ASan/UBSan, run002-tl18/check.sh без дополнительных движков, с N150_TEST_ENGINES=1 и N150_TEST_IRIS=1 или empty, run002-tl18-desktop/check-run.sh, live-inputs.py с N150_CHECK_DESKTOP и N150_PRIVATE_CHECK. Исправлены предупреждение компилятора о nullable предыдущем состоянии и старое ожидание трёх пауз в модели. Для проверки клиентского ELF использован check-run.sh с его скомпилированным входом.

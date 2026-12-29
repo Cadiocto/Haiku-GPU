@@ -22,7 +22,7 @@ namespace {
 const RcsIrisDomain domain{&old,epoch,{root-4096,1284*4096},{0xb00000,0x100000},
 	{exclusions,exclusions},&old,VtdAw::Four,
 	[](void*,uint64_t e){ return e==epoch && !attached; },
-	[](void*,uint64_t e){ return e==epoch && attached; },
+	[](void*,uint64_t e){ return e==epoch && attached && (!win::client || ctl::paused); },
 	[](void*,uint64_t e){ return e==epoch && !attached; },
 	[](void*,uint64_t e,const Ticket& t){
 		if (win::use) return attached && win::desktop.retiredIris(e,t);
