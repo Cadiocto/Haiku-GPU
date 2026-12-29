@@ -604,3 +604,18 @@ the original service, mappings and binding. There is no automatic replay.
 LegacyDevice keeps the published immutable Live driver resident between
 opens. Driver uninitialization makes a last pass and reports retained
 resources. A permanent device failure is still a hold for teardown.
+
+### Inactive GGTT entries in desktop mode
+
+The desktop RCS and VCS grants now select slots under the same v4
+eligibility rule as BCS. A page must already be sealed, held and
+observed stable. Exclude live entries, LM, stolen/GOP payloads, the seven
+live BCS slots and guard 511. The RCS owner must find 16 consecutive
+context slots plus two independent pages. VCS must find six consecutive
+slots. Neither can use a second mapping or take the other's turn.
+The RCS grant exposes raw reads. Only its 18 selected original values
+mean empty in the window adapter. On release the kernel writes back each
+saved 64-bit entry, checks posting and compares the entire page. A changed
+inactive word, including an unexpected zero, blocks release. This is
+eligibility under the original VA lease, never discovery of free space
+by interpreting PTE bits alone. The target's contiguous spans are unknown.

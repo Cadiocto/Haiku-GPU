@@ -25,7 +25,7 @@ static int32_t removePage(int32_t id)
 	return 0;
 }
 
-int main()
+int main(int argc,char**)
 {
 	constexpr uint64_t pa=0xa0000000,bytes=4800*1920,bar=0x90000000,epoch=71;
 	uint64_t token=0;
@@ -41,8 +41,13 @@ int main()
 	hostDrop=removePage;
 	assert(takeoverGgtt(epoch,bar,192,back.aperture,{0x7c000000,64u<<20},{0,bytes},23));
 	for (unsigned i=7;i<511;++i) image[i]=1; // no usable page
-	image[205]=image[278]=0;
-	for (unsigned i=495;i<=510;++i) image[i]=0;
+	const uint64_t inactive=argc>1 ? UINT64_C(0x8000000000034000):0;
+	image[205]=image[278]=inactive;
+	for (unsigned i=495;i<=510;++i) image[i]=inactive ? inactive+i*4096:0;
+	image[100]=2; // local memory, even without P
+	image[101]=0x7c800000; // GOP backing
+	image[102]=0x7c001000; // stolen
+	image[511]=inactive;
 	n150_va_ticket b{};
 	assert(allocateGgtt(epoch,200,&b) && b.index==8);
 	n150_rcs_ticket t{};
@@ -61,9 +66,9 @@ int main()
 	for (unsigned j=0;j<7;++j) image[b.slots[j]]=0x1000001+j*4096;
 	assert(!gate.claim(epoch,100,&t) && !gate.claim(epoch+1,200,&t));
 	assert(!gate.claim(epoch,400101,&t));
-	image[495]=0x1000;
+	image[495]^=0x1000;
 	assert(!gate.claim(epoch,200,&t)); // occupied metadata change
-	image[495]=0;
+	image[495]^=0x1000;
 	assert(!enter(token,false));
 	assert(!gate.claim(epoch,200,&t) && !leave(token,false));
 	uint64_t baseline[512];
@@ -92,7 +97,7 @@ int main()
 		if (!selected) assert(!gate.store(&t,i,0x2000001));
 	}
 	assert(!gate.store(&t,512,0x2000001) && !gate.load(&t,512,&value,false));
-	for (auto invalid:{UINT64_C(0),UINT64_C(1),kHostLimit+1,UINT64_C(0x2000003),image[0]})
+	for (auto invalid:{UINT64_C(0),UINT64_C(1),kHostLimit+1,UINT64_C(0x2000003),UINT64_C(0x7c800001),image[0]})
 		assert(!gate.store(&t,205,invalid));
 	assert(gate.store(&t,205,0x2000001));
 	assert(!gate.store(&t,278,0x2000001) && !gate.store(&t,205,0x2001001));

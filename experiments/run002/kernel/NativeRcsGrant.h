@@ -16,6 +16,8 @@ struct n150_rcs_grant {
 	uint32_t version,size;
 	bool (*claim)(uint64_t epoch,uint64_t until,n150_rcs_ticket*);
 	bool (*holds)(const n150_rcs_ticket*,bool recovery);
+	// load reads the verified raw word. store with zero revokes this
+	// slot and restores its exact original, including nonzero metadata.
 	bool (*load)(const n150_rcs_ticket*,unsigned index,uint64_t* word,bool recovery);
 	bool (*store)(const n150_rcs_ticket*,unsigned index,uint64_t entry);
 	bool (*sync)(const n150_rcs_ticket*,bool recovery);

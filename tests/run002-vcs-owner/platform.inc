@@ -28,7 +28,13 @@ static void initGate()
 	};
 	assert(gates::takeoverGgtt(epoch,bar,192,back.aperture,{0x7c000000,64u<<20},{0,bytes},23));
 	for (unsigned i=7;i<512;++i) table[i]=1;
-	for (unsigned i=485;i<511;++i) table[i]=0;
+	const bool nonzero=getenv("N150_INACTIVE_GGTT_TEST")!=nullptr;
+	for (unsigned i=485;i<511;++i)
+		table[i]=nonzero ? UINT64_C(0x8000000000034000)+i*4096:0;
+	// Inert stolen, local-memory and live words are never eligible.
+	for (unsigned i=110;i<132;++i) table[i]=0x7c800000;
+	for (unsigned i=140;i<162;++i) table[i]=2;
+	table[511]=nonzero ? 0x4000:1;
 	assert(gates::allocateGgtt(epoch,200,&bcs) && bcs.index==8);
 	n150_vcs_ticket v{};
 	auto& gate=gates::sVcsGrant;

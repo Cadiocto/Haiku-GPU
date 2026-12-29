@@ -33,6 +33,9 @@ echo 'PASS freestanding kernel IDR object, no user copy or module lookup'
  -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie -DN150_VCS_PEER_TEST \
  tests/run002-vcs-owner/main.cpp "$d/kernel/"{NativeVtdImage,NativeVcsEngine,NativeCache}.cpp -o "$tmp/test"
 "$tmp/test"
+N150_INACTIVE_GGTT_TEST=1 "$tmp/test"
+N150_INACTIVE_GGTT_TEST=1 "$tmp/test" sequence 18
+echo 'PASS VCS GGTT v4 nonzero originals, neighbours and repeated IP turn'
 "$tmp/test" pool3
 "$tmp/test" pool4
 "$tmp/test" pool-cold

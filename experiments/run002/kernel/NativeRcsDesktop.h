@@ -94,6 +94,11 @@ private:
 		}
 		if (!validTicket() || !exclusive(false) || !quiet() || !b.seed()
 			|| !exclusive(false) || !quiet()) return Result::Rejected;
+		// Record exactly what the sealed kernel grant calls inactive. A
+		// client may not nominate a slot or manufacture a return word.
+		for (unsigned i=0;i<18;++i)
+			if (!fGate.load(&fTicket,fTicket.slots[i],fInactive+i,false)
+				|| (fInactive[i]&3)) return Result::Rejected;
 		const uint64_t base=fTicket.index*kLeaseWindow;
 		const auto span=[&](unsigned i,unsigned n)->GgttSpan {
 			return {base+fTicket.slots[i]*kGpuPage,n*kGpuPage};
@@ -153,7 +158,17 @@ private:
 				return q.fGate.holds(&q.fTicket,q.fReturning);
 			},[](void* p,uint64_t at,uint64_t& word) {
 				auto& q=get(p);
-				return q.fGate.load(&q.fTicket,q.index(at),&word,q.fReturning);
+				const unsigned index=q.index(at);
+				if (!q.fGate.load(&q.fTicket,index,&word,q.fReturning)) return false;
+				// The zero-based window adapter works in logical entries.
+				// A slot is empty only on an exact raw match. A changed
+				// inactive payload, including zero, is never equivalent.
+				for (unsigned i=0;i<18;++i) if (index==q.fTicket.slots[i]) {
+					if (word==q.fInactive[i]) word=0;
+					else if (!(word&1)) return false;
+					break;
+				}
+				return true;
 			},[](void* p,uint64_t at,uint64_t word) {
 				auto& q=get(p);
 				return q.fReturning==!word && q.exclusive(q.fReturning) && q.quiet()
@@ -303,6 +318,7 @@ private:
 	NativeRcsBacking* fBacking=nullptr;
 	n150_rcs_grant fGate{};
 	n150_rcs_ticket fTicket{};
+	uint64_t fInactive[18]{};
 	RcsPlatformLease fEngine{};
 	Unbound fAbsent=nullptr;
 	RcsDmaPlan fPlan{};

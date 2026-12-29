@@ -79,7 +79,7 @@ inline bool claim(uint64_t epoch,uint64_t until,n150_rcs_ticket* out)
 		const auto v=g.writable[i];
 		if (v==UINT64_MAX || g.writable[i]!=v || (bcsSlot(i) && !pte(v))) return false;
 		grant.original[i]=grant.shadow[i]=v;
-		if (v || i==511) run=0;
+		if (bcsSlot(i) || v!=g.baseline[i] || !inactiveEntry(g,i,v)) run=0;
 		else if (++run==16 && context==512) context=i-15;
 	}
 	if (context==512) return false;
@@ -87,7 +87,8 @@ inline bool claim(uint64_t epoch,uint64_t until,n150_rcs_ticket* out)
 	for (unsigned i=0;i<16;++i) ticket.slots[i+2]=uint16_t(context+i);
 	unsigned extras=0;
 	for (unsigned i=0;i<511 && extras<2;++i)
-		if (!grant.original[i] && (i<context || i>=context+16))
+		if ((i<context || i>=context+16) && !bcsSlot(i)
+			&& grant.original[i]==g.baseline[i] && inactiveEntry(g,i,grant.original[i]))
 			ticket.slots[extras++]=uint16_t(i);
 	if (extras!=2 || !same(lock,grant.original,false)) return false;
 	const auto now=vaTime();
@@ -126,11 +127,18 @@ inline bool store(const n150_rcs_ticket* t,unsigned i,uint64_t value)
 	const bool recovery=!value;
 	if (!t || i>=511 || (value && !pte(value))) return false;
 	GgttLock lock(t->epoch,recovery);
-	if (!exact(lock,*t,recovery) || grant.original[i]) return false;
+	if (!exact(lock,*t,recovery) || bcsSlot(i)
+		|| grant.original[i]!=state.ggtt.baseline[i]
+		|| !inactiveEntry(state.ggtt,i,grant.original[i])) return false;
 	unsigned slot=0;
 	while (slot<18 && t->slots[slot]!=i) ++slot;
-	if (slot==18 || (value ? bool(grant.shadow[i]) : !grant.shadow[i])) return false;
-	if (value) {
+	if (slot==18 || (recovery ? !pte(grant.shadow[i]) : grant.shadow[i]!=grant.original[i]))
+		return false;
+	// Zero is a release operation, never a request to discard firmware
+	// metadata. The only possible return value is the exact original.
+	if (recovery) value=grant.original[i];
+	else {
+		if (intersects(state.ggtt.stolen,value-1,4096)) return false;
 		for (auto word:grant.shadow)
 			if ((word&1) && (word>>12)==(value>>12)) return false;
 	}

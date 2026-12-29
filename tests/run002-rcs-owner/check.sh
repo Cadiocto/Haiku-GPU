@@ -15,5 +15,7 @@ cxx=("${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize="${SANITIZE:-
 "${cxx[@]}" -pthread "$t/"{grant,desktop}.cpp "$d/"{GgttReservation,PinnedRcsMemory,rcs/RcsContext,rcs/RcsStage}.cpp \
     "$d/kernel/"{NativeRcsWindow,NativeRcsGgtt,NativeCache}.cpp -Wl,--gc-sections -o "$w/grant"
 "$w/grant"
+"$w/grant" inactive
+echo 'PASS RCS GGTT v4 zero + nonzero originals, LM/GOP/stolen excluded, 18 returned'
 "${cxx[@]}" "$t/platform.cpp" -Wl,--gc-sections -o "$w/platform"
 "$w/platform"

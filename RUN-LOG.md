@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · TL18 · единое правило GGTT v4 для десктопа, RCS и VCS
+
+После abfb8ba7 обновлены boot/N150GateCore.h и N150RcsGateCore.h, media/N150VcsGateCore.h, kernel/NativeRcsGrant.h и NativeRcsDesktop.h, rcs/LIFECYCLE.md и два теста владельцев. ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-rcs-owner/check.sh и bash tests/run002-vcs-owner/check.sh, rc=0.
+
+Устранено требование нулевого исходного слова в окнах RCS0 и VCS0. Точные исходные значения сохраняются только в уже защищённой странице GGTT. Не допускаются активные, LM, stolen/GOP, BCS и запись 511. Условия VT-d и единственного владельца сохранены. База [abfb8ba7](https://github.com/Cadiocto/Haiku-GPU/commit/abfb8ba75535120a251fb0c1b48c553c1df26d94).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · TL18 · меньше передаваемых данных в окне N150Player
 
 После 65c7077e изменены N150VaTransfer.h, N150VideoSession.h, N150WindowWorker.h, Run002VideoConvert.h, AvPlaneUpload.h, DesktopVideo.h и тесты окна. bash tests/run002-tl18-desktop/check-window-pixels.sh с SSE2 и SCALAR=1, LP_NUM_THREADS=4 N150_SOAK_FPS=60 check-soak.sh с FFmpeg 6.1.5, rc=0.

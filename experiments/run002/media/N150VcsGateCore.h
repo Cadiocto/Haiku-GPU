@@ -69,7 +69,7 @@ inline bool claim(uint64_t e,uint64_t until,n150_vcs_ticket* out)
 		for (auto j:g.issued.slots)
 			if (i==j && ((v&4095)!=1 || v<=4095 || v>=kHostLimit)) return false;
 		grant.original[i]=v;
-		if (v || i==511) run=0;
+		if (v!=g.baseline[i] || !inactiveEntry(g,i,v)) run=0;
 		else if (++run==6 && base==512) base=i-5;
 	}
 	if (base==512 || !same(lock,false)) return false;
@@ -98,7 +98,9 @@ inline bool install(const n150_vcs_ticket* t,uint64_t va)
 	auto* p=const_cast<volatile uint64_t*>(state.ggtt.writable)+first();
 	for (unsigned i=0;i<6;++i) {
 		const uint64_t word=va+4096*i+1;
-		if (!lock.working() || p[i]) return false;
+		const auto slot=first()+i;
+		if (!lock.working() || p[i]!=grant.original[slot]
+			|| !inactiveEntry(state.ggtt,slot,grant.original[slot])) return false;
 		grant.count=i+1;
 		p[i]=word;
 		if (p[i]!=word || !lock.working()) return false;
@@ -123,8 +125,9 @@ inline bool release(const n150_vcs_ticket* t)
 	while (grant.count) {
 		const unsigned i=grant.count-1;
 		if (!pin(lock,true) || p[i]!=grant.iova+4096*i+1) return false;
-		p[i]=0;
-		if (p[i]) return false;
+		const auto original=grant.original[first()+i];
+		p[i]=original;
+		if (p[i]!=original || !pin(lock,true)) return false;
 		--grant.count;
 	}
 	__atomic_thread_fence(__ATOMIC_SEQ_CST);

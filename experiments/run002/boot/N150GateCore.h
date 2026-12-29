@@ -701,6 +701,15 @@ inline int32_t detachGgtt(const n150_va_ticket* t,int32_t id)
     if (!r) g.writable=nullptr;
     return !r && get(g.areas[1]) ? -1:r;
 }
+// Same v4 eligibility for all engines. This predicate does not confer
+// custody. The caller must own the complete sealed page, check the
+// stable 64-bit original and exclude any currently borrowed range.
+inline bool inactiveEntry(const Ggtt& g,unsigned i,uint64_t word)
+{
+    const uint64_t target=word&((kHostLimit-1)&~UINT64_C(4095));
+    return i<511 && !(word&3) && !intersects(g.stolen,target,4096);
+}
+
 // First fit in the admitted extent. Build one 512-bit free map at a
 // time. A PTE page is the atomic unit of VM custody and slot 511 is a
 // guard, so merging across that boundary cannot be legal in this ABI.
@@ -745,8 +754,7 @@ inline n150_va_status firstFit(const GgttLock& lock,const volatile uint64_t* cpu
             // Under independent VA custody only. Veto every present word,
             // LM encoding, guard and even an inert payload naming stolen
             // memory (including any alias of a primary backing page).
-            const uint64_t target=a&((kHostLimit-1)&~UINT64_C(4095));
-            if (i==511 || (a&3) || intersects(g.stolen,target,4096)) {
+            if (!inactiveEntry(g,i,a)) {
                 if (i!=511) ++scan.excluded;
                 span=0;
                 continue;
