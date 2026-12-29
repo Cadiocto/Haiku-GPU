@@ -51,8 +51,14 @@ static void inspectFrame(const renku_vld_request& request)
 	std::vector<uint8_t> expected(bytes);
 	assert(fread(expected.data(),1,bytes,reference)==bytes);
 	auto* part=reinterpret_cast<renku_vld_part*>(request.address);
-	unsigned fault=UINT32_MAX,calls=0;
+	unsigned fault=UINT32_MAX,calls=0,overwritten=0;
+	bool checkPayload=false;
 	auto copy=[&](void* dst,uint64_t src,unsigned n) {
+		if (checkPayload && uintptr_t(dst)-uintptr_t(input)<sizeof(input)) {
+			assert(dst==input+overwritten && n && n<=bytes-overwritten);
+			for (unsigned i=0;i<n;++i) assert(input[overwritten+i]==0xcd);
+			overwritten+=n;
+		}
 		memcpy(dst,reinterpret_cast<const void*>(src),n);
 		return ++calls!=fault;
 	};
@@ -94,6 +100,7 @@ static void inspectFrame(const renku_vld_request& request)
 	q.profile=RENKU_AVC_HIGH;
 	reject(t,q,capacity);
 	for (fault=1;fault<=2*request.count;++fault) {
+		memset(input,0xcd,capacity);
 		reject(t,request,capacity);
 		assert(calls==fault);
 		for (unsigned i=0;i<capacity;++i) assert(!input[i]);
@@ -161,7 +168,11 @@ static void inspectFrame(const renku_vld_request& request)
 	}
 	part[0].address=picture;
 	calls=0;
+	memset(input,0xcd,capacity);
+	checkPayload=true;
 	assert(build.stage(t,request,input,capacity,copy) && calls==2*request.count);
+	assert(overwritten==bytes);
+	checkPayload=false;
 	assert(build.plan() && build.input()==input);
 	assert(!build.stage(t,request,input,capacity,copy));
 	const auto& out=*build.plan();

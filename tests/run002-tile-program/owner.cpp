@@ -9,6 +9,21 @@
 namespace intel {
 #include "intel-sizes.inc"
 }
+namespace n150_copy {
+static uint64_t blankSync=0,pixelSync=0;
+bool syncActualPixels(void*,size_t);
+bool syncPinnedFrame(void* p,size_t pages)
+{
+	const auto offset=uintptr_t(p)-uintptr_t(areas[L::DummyMv].cpu);
+	if (offset<areas[L::DummyMv].bytes) blankSync+=pages*4096;
+	else {
+		const auto off=uintptr_t(p)-uintptr_t(areas[L::Output].cpu);
+		assert(off<areas[L::Output].bytes && pages*4096<=areas[L::Output].bytes-off);
+		pixelSync+=pages*4096;
+	}
+	return syncActualPixels(p,pages);
+}
+}
 namespace n150_tiles {
 using D=NativeTileDesktop;
 using R=Gen12TileResources;

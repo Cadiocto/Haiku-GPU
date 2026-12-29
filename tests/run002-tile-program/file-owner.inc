@@ -98,7 +98,18 @@ static int fileDispatch(renku_vld_control& q,const Gen12Defaults& defaults)
 		auto stale=q;
 		stale.in.context++;
 		assert(file.wait(stale)==B_NOT_ALLOWED && !model.signaled);
+		const auto before=pixelSync;
 		assert(file.wait(q)==B_OK && q.out.result==RENKU_VLD_VISIBLE);
+		const auto size=d.plan.spans[1].bytes;
+		assert(pixelSync==before+size && blankSync==size && d.blankBytes==size);
+		auto* data=areas[L::DummyMv].cpu;
+		assert(d.blank==data && size>=bytes);
+		const auto span=d.plan.spans[3];
+		data[size-1]=1;
+		assert(!d.prepareBlank(span,size));
+		data[size-1]=0;
+		assert(!d.prepareBlank(span,size-4096));
+		assert(d.prepareBlank(span,size) && blankSync==size);
 		assert(model.signaled && model.stopped && !model.attached);
 	} else if (x.op==RENKU_VLD_READ) {
 		assert(x.bytes==bytes && x.address && x.sequence==loads);
@@ -142,6 +153,9 @@ static int fileDispatch(renku_vld_control& q,const Gen12Defaults& defaults)
 		assert(file.close()==B_BUSY && !storage.releasable());
 		regs[0x9c/4]^=0x100;
 		assert(file.close()==B_OK && file.close()==B_OK && !references && storage.releasable());
+		assert(!d.blank && !d.blankBytes && blankSync && pixelSync>blankSync);
+		printf("PASS tile file zero_ref_wb_bytes=%llu avoided_clear_and_flush_bytes=%llu profile=%u VCS=NOT_RUN\n",
+			(unsigned long long)blankSync,(unsigned long long)(blankSync*(loads-1)),profile);
 		assert(!memcmp(&saved,&maps,sizeof(maps)) && gN150VideoEngine.info.ops(B_MODULE_UNINIT)==B_OK);
 		active=false;
 		assert(vtd.discard()==B_OK);

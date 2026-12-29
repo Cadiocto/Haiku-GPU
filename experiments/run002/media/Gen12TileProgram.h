@@ -96,7 +96,10 @@ public:
 		const unsigned fixed=cdf ? sizeof(av)+n*sizeof(tile[0]):sizeof(vp)+sizeof(slice);
 		if (q.bytes<=fixed || capacity<packets.allocation(q.bytes-fixed)) return false;
 		const unsigned bytes=q.bytes-fixed;
-		memset(data,0,packets.allocation(bytes));
+		// read() can succeed only after overwriting the entire payload.
+		// Clear the tail and prefetch page here, and the complete extent
+		// on every partial copy, parse failure or final retirement.
+		memset(data+bytes,0,packets.allocation(bytes)-bytes);
 		bool ok=read(q,data,bytes,copyin) && compile(t,data,bytes,n);
 		// In particular retain no embedded anchor-list pointer on errors.
 		memset(&av,0,sizeof(av));

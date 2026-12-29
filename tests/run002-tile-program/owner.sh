@@ -25,8 +25,9 @@ nm -u owner-free.o >free-symbols.txt
 nm -u owner-model.o >>free-symbols.txt
 if grep -E 'user_memcpy|get_module|put_module|malloc|free|__cxa_' free-symbols.txt; then exit 1; fi
 echo 'PASS freestanding owner <=768-byte stack frames, no user copy, allocation or registration'
-"${CXX:-g++}" "${kernel[@]}" -DN150_TILE_OWNER_TEST -DN150_TILE_WIDTH="$width" \
-    -DN150_TILE_HEIGHT="$height" -fsanitize=address,undefined \
-    -fno-sanitize-recover=all -fno-omit-frame-pointer -c "$tests/owner.cpp" \
-    "$core/kernel/"{NativeVcsEngine,NativeVtdImage,NativeCache}.cpp
+build=("${kernel[@]}" -DN150_TILE_OWNER_TEST -DN150_TILE_WIDTH="$width"
+    -DN150_TILE_HEIGHT="$height" -fsanitize=address,undefined
+    -fno-sanitize-recover=all -fno-omit-frame-pointer)
+"${CXX:-g++}" "${build[@]}" -c "$tests/owner.cpp" "$core/kernel/"{NativeVcsEngine,NativeVtdImage}.cpp
+"${CXX:-g++}" "${build[@]}" -DsyncPinnedFrame=syncActualPixels -c "$core/kernel/NativeCache.cpp"
 owner=(owner.o NativeVcsEngine.o NativeVtdImage.o NativeCache.o)

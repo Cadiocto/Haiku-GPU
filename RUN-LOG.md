@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Маршрут VP9/AV1 и подтверждённая трасса Iris №17
+
+FFmpeg 6.1.5, 1920×1080, VP9 0/2 и AV1 Main 8/10 включая группы тайлов. 36 кадров, 167961600 байтов NV12/P010, один VAImage на шесть кадров, 8 отказов до BIND. Исключено по 141004800 байтов лишней очистки и синхронизации. Нужные данные Tile Y записаны CPU, VCS не запускался.
+
+[CPU Iris №17](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52557699131) на f2d838cf SUCCESS. Сверены 33/33 записей, архив 18160297172 SHA256 10353488c7bd664a43b2be68611be0f472fdb61e22aa07f8c775a75d49a5a4c5. [Объединённый №136](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52558325881) на cf885fd629e5c62f1627120dd35f82fc81490bf9 уже запущен, текущие изменения будут только в следующей сборке. База [cf885fd6](https://github.com/Cadiocto/Haiku-GPU/commit/cf885fd629e5c62f1627120dd35f82fc81490bf9).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Объединение после №135 и широкая прокрутка DrawingEngine
 
 В tests/run002-desktop-load и tests/run002-tl18-desktop добавлены проверки. SCROLL=1 с ASan+UBSan проверяет BView, 64 смешанных и 40 с нестандартным шагом, 21 отказ, 90 и 270 градусов. Модель TL18 проходит, проверка отсекает ELF модели.

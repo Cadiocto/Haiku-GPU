@@ -122,8 +122,9 @@ private:
 		for (unsigned i=1;i<=2;++i) {
 			const auto& span=d.plan.spans[i];
 			if (!span.write || span.id!=(i==1 ? L::Output:L::Mv)
-				|| !d.backing->hcpPinned(identity.epoch,span.id,span.offset,span.bytes)
-				|| !D::sync(d.pool.object[span.id].cpu+span.offset,span.bytes)) return false;
+				|| !d.backing->hcpPinned(identity.epoch,span.id,span.offset,span.bytes)) return false;
+			auto* cpu=d.pool.object[span.id].cpu+span.offset;
+			if (!(i==1 ? D::syncPixels(cpu,span.bytes):D::sync(cpu,span.bytes))) return false;
 		}
 		return d.detached();
 	}

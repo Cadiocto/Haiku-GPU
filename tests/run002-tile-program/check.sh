@@ -16,6 +16,10 @@ if [[ ${N150_TILE_READBACK:-0} != 0 && -z ${N150_TILE_OWNER_REFERENCE:-} ]]; the
     echo "Tile readback requires N150_TILE_OWNER_REFERENCE" >&2
     exit 2
 fi
+if [[ ${N150_TILE_READBACK:-0} == loader && $1 != --private-ffmpeg6 ]]; then
+    echo "Tile loader requires the private FFmpeg 6.1.5 build" >&2
+    exit 2
+fi
 width=640
 height=384
 case ${N150_TILE_FULL:-0} in
@@ -29,8 +33,12 @@ if [[ $1 == --private-ffmpeg6 ]]; then
     private=$(realpath -e "$3")
     sdk=$private/build
     grep -Eq '^#define LIBAVCODEC_VERSION_MAJOR[[:space:]]+60$' "$sdk/libavcodec/version_major.h"
-    libs=("$sdk"/{libavformat/libavformat,libavcodec/libavcodec,libavutil/libavutil}.a
-          "$private/libva.so.2" -Wl,-rpath,"$private")
+    libs=("$sdk"/{libavformat/libavformat,libavcodec/libavcodec,libavutil/libavutil}.a)
+    if [[ ${N150_TILE_READBACK:-0} == loader ]]; then
+        libs+=(./libva.so.2 -Wl,-rpath,"$work")
+    else
+        libs+=("$private/libva.so.2" -Wl,-rpath,"$private")
+    fi
     if grep -Fxq '#define CONFIG_LIBDAV1D_DECODER 1' "$sdk/config_components.h"; then
         libs+=(-L"$private" -ldav1d)
     fi
@@ -75,9 +83,25 @@ owner=()
 if [[ -n ${N150_TILE_OWNER_REFERENCE:-} ]]; then source "$tests/owner.sh"; fi
 [[ ${#intel[@]} -gt 0 && ${#tables[@]} -gt 0 ]]
 "${CXX:-g++}" "${flags[@]}" -fPIC -shared "$here/libva/renku_iHD.cpp" -Wl,--wrap=ioctl -o renku_iHD_drv_video.so
-"${CXX:-g++}" "${flags[@]}" -no-pie main.cpp "${owner[@]}" "${intel[@]}" "${tables[@]}" \
-    -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create \
-    ./renku_iHD_drv_video.so "${libs[@]}" -lm -pthread -ldl -o program
+if [[ ${N150_TILE_READBACK:-0} == loader ]]; then
+    grep -Fxq '#define HAVE_VAAPI_RENKU 1' "$sdk/config.h"
+    # Preserve the private frontend, real driver lookup, fd duplication
+    # and display lifetime. Interpose only the Linux device boundary.
+    cc -shared -fPIC -O2 -DHAVE_SECURE_GETENV \
+        -DSYSCONFDIR="\"$work\"" -DVA_DRIVERS_PATH="\"$work\"" \
+        -I"$va" -I"$va/va" "$va"/{va.c,va_compat.c,va_str.c,va_trace.c,va_renku.c} \
+        -Wl,-soname,libva.so.2 -Wl,--version-script,"$va/va/libva.syms" -Wl,--wrap=ioctl -ldl -o libva.so.2
+    export LD_LIBRARY_PATH="$work:${LD_LIBRARY_PATH:-}"
+    export LIBVA_DRIVER_NAME=invalid LIBVA_DRIVERS_PATH="$work/invalid"
+    "${CXX:-g++}" "${flags[@]}" -DN150_TILE_WIDTH="$width" -DN150_TILE_HEIGHT="$height" \
+        -no-pie "$tests/loader.cpp" "${owner[@]}" "${intel[@]}" "${tables[@]}" \
+        -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=avpriv_open \
+        "${libs[@]}" -lm -pthread -ldl -o program
+else
+    "${CXX:-g++}" "${flags[@]}" -no-pie main.cpp "${owner[@]}" "${intel[@]}" "${tables[@]}" \
+        -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create \
+        ./renku_iHD_drv_video.so "${libs[@]}" -lm -pthread -ldl -o program
+fi
 for bits in 8 10; do
     fmt=yuv420p
     if [[ $bits == 10 ]]; then fmt=yuv420p10le; fi
@@ -120,8 +144,14 @@ CHECK
             ffmpeg -nostdin -loglevel error -xerror -y -threads 1 -filter_threads 1 -i source.mkv \
                 -pix_fmt "$pixels" -threads 1 -f rawvideo pixels.raw
             N150_TILE_FILE=1 ./program source.mkv "$codec" "$bits"
+            if [[ $N150_TILE_READBACK == loader && $kind != split ]]; then
+                for reason in stale depth; do
+                    N150_TILE_FILE=1 ./program source.mkv "$codec" "$bits" "$reason" \
+                        2>reject.log || { cat reject.log >&2; exit 1; }
+                done
+            fi
             rm pixels.raw
-            if [[ $N150_TILE_READBACK == only ]]; then continue; fi
+            if [[ $N150_TILE_READBACK == only || $N150_TILE_READBACK == loader ]]; then continue; fi
         fi
         ./program source.mkv "$codec" "$bits"
         if [[ -n ${N150_TILE_OWNER_REFERENCE:-} && $bits == 8 && $kind != split ]]; then

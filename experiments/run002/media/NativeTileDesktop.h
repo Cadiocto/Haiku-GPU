@@ -112,6 +112,8 @@ public:
 			pending={};
 			if (backing->giveBack(q.epoch,q.evicted,q.cookie)!=B_OK) return B_BUSY;
 			reserved=false;
+			blank=nullptr;
+			blankBytes=0;
 		}
 		const auto rc=park.stop();
 		if (rc==B_OK) closed=true;
@@ -219,6 +221,45 @@ private:
 		}
 		return true;
 	}
+	// Only WB pixel spans, never tables, motion vectors or compressed
+	// input. Keep both fences and per-chunk CPU feature checks.
+	static bool syncPixels(uint8_t* cpu,unsigned bytes)
+	{
+#ifdef N150_DESKTOP_SESSION
+		if (!bytes || bytes%4096) return false;
+		while (bytes) {
+			const unsigned amount=bytes>128*4096 ? 128*4096:bytes;
+			if (!n150_copy::syncPinnedFrame(cpu,amount/4096)) return false;
+			cpu+=amount;
+			bytes-=amount;
+		}
+		return true;
+#else
+		return sync(cpu,bytes);
+#endif
+	}
+	// The zero reference is a fixed prefix during one exclusive lease.
+	// Every PPGTT and the underlying VT-d allocation map it read-only.
+	// pins() rechecks all pages before each use. Never cache the variable
+	// MV, segmentation or CDF areas that follow this prefix.
+	bool prepareBlank(const Resources::Span& span,unsigned bytes)
+	{
+		const auto& a=pool.object[L::DummyMv];
+		if (span.id!=L::DummyMv || span.offset || span.bytes!=bytes || span.write
+			|| a.writable || !a.cpu || !bytes || bytes%4096 || bytes>a.bytes) return false;
+		if (blank) {
+			if (blank!=a.cpu || blankBytes!=bytes) return false;
+			static constexpr uint8_t zero[4096]{};
+			for (unsigned at=0;at<bytes;at+=sizeof(zero))
+				if (memcmp(a.cpu+at,zero,sizeof(zero))) return false;
+			return true;
+		}
+		memset(a.cpu,0,bytes);
+		if (!syncPixels(a.cpu,bytes)) return false;
+		blank=a.cpu;
+		blankBytes=bytes;
+		return true;
+	}
 	bool initialize()
 	{
 		const auto* p=parser.plan();
@@ -226,6 +267,10 @@ private:
 		const bool reset=!cdf && (!(p->state.picture[2]&1) || (p->state.picture[2]&((1<<2)|(1<<15))));
 		for (unsigned i=0;i<plan.count;++i) {
 			const auto& m=plan.spans[i];
+			if (i==3) {
+				if (!prepareBlank(m,Resources::round(p->surfaceBytes))) return false;
+				continue;
+			}
 			auto* cpu=pool.object[m.id].cpu+m.offset;
 			if (i!=0 && (m.write || m.id==L::DummyMv)
 				&& (i!=plan.segments || cdf || reset)) memset(cpu,0,m.bytes);
@@ -233,7 +278,8 @@ private:
 				if (cdf) memcpy(cpu,cdf->input(),sizeof(Av1Table));
 				else memcpy(cpu,prob->input(),sizeof(Vp9Table));
 			}
-			if (!sync(cpu,m.bytes)) return false;
+			const bool pixels=m.id==L::Output && (i==1 || !m.write);
+			if (!(pixels ? syncPixels(cpu,m.bytes):sync(cpu,m.bytes))) return false;
 		}
 		const auto& pt=pool.object[L::Tables];
 		return plan.image(pool,false) && sync(pt.cpu+(plan.root-pt.iova),plan.tables*4096);
@@ -265,6 +311,8 @@ private:
 	n150_media::VcsParkLease control{};
 	B* backing=nullptr;
 	Pool pool{};
+	const uint8_t* blank=nullptr;
+	unsigned blankBytes=0;
 	Resources plan{},expected{};
 	DecodeTicket resident[slots]{},pending{};
 	bool enabled=false,reserved=false,closed=false,lost=false;

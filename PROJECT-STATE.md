@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Маршрут VP9/AV1 и подтверждённая трасса Iris №17
+
+Gen12TileProgram, NativeTileDesktop и NativeTileQueue исключают повторную очистку закреплённой нулевой опоры. В tests/run002-tile-program реальный загрузчик FFmpeg/libva и renku_iHD подключены к NativeTileFile с повторным использованием VAImage.
+
+[CPU Iris №17](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52557699131) на f2d838cf SUCCESS. Сверены 33/33 записей, архив 18160297172 SHA256 10353488c7bd664a43b2be68611be0f472fdb61e22aa07f8c775a75d49a5a4c5. [Объединённый №136](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52558325881) на cf885fd629e5c62f1627120dd35f82fc81490bf9 уже запущен, текущие изменения будут только в следующей сборке. База [cf885fd6](https://github.com/Cadiocto/Haiku-GPU/commit/cf885fd629e5c62f1627120dd35f82fc81490bf9).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Объединение после №135 и широкая прокрутка DrawingEngine
 
 Для одной большой прокрутки N150FrameClient может объединить чтение источника с инициализацией снимка и сторожевых байтов. Включение только N150_OVERLAP_SCROLL=1 при пересечении от половины экрана. В Live пока оставлен прежний вариант из-за разброса p99.
