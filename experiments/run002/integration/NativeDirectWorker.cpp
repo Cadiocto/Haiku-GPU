@@ -234,13 +234,15 @@ public:
 		avcodec_free_context(&src);
 		av_free(reference);
 	}
-	int run()
+	int run(bool referenceOnly=false)
 	{
 		if (!load()) return error("corpus");
-		int status=decoder.openSurfaces(*src,clip.mode);
+		// The independent guest reference must never open the render device.
+		int status=referenceOnly ? AVERROR(ENODEV):decoder.openSurfaces(*src,clip.mode,clip.depth);
 		if (status==AVERROR(ENODEV)) {
 			const auto* cpu=avcodec_find_decoder_by_name(clip.software);
 			if (!cpu) {
+				if (referenceOnly) return error("missing_cpu_decoder");
 				printf("VIDEO %s BLOCKED reason=VA_unavailable CPU_decoder_missing=%s\n",
 					clip.name,clip.software);
 				return 0;
@@ -280,6 +282,12 @@ public:
 		if (hardware && !decoder.closeSurfaces() && !failure) failure="close";
 		if (failure) return error(failure,status);
 		if (start<0 || end<=start || cpuStart<0 || cpuEnd<cpuStart) return error("clock");
+		if (referenceOnly) {
+			if (hardware || done!=pictures+unsigned(repeat!=0)) return error("reference");
+			printf("N150_CPU_CLIP %s format=%s frames=%u repeats=%u pixels=OK pts=OK GPU=NOT_RUN\n",
+				clip.name,ten ? "P010":"NV12",done,unsigned(repeat!=0));
+			return 0;
+		}
 		std::sort(latency,latency+done);
 		const auto rank=[&](unsigned p) { return (long long)latency[(p*done+99)/100-1]; };
 		printf("VIDEO %s %s path=%s format=%s decoded=%u synced=%u retired=%u "
@@ -463,17 +471,27 @@ private:
 	VASurfaceID replayId=VA_INVALID_SURFACE;
 	const AVFrame* held=nullptr;
 };
+static int cpuCorpus()
+{
+	// Separate process, no playback and no changes to any desktop service.
+	av_log_set_level(AV_LOG_ERROR);
+	for (const auto& clip:clips)
+		if (Probe(clip).run(true)) return 1;
+	return 0;
+}
 }
 #endif
 // N150_STREAM_END
 int main(int argc,char** argv)
 {
 #ifdef LIBAVCODEC_VERSION_MAJOR
-	if (argc==3 && argv && argv[1] && argv[2] && !strcmp(argv[1],"--verify-stream")) {
+	const bool cpuOnly=argc==2 && argv && argv[1] && !strcmp(argv[1],"--verify-cpu-corpus");
+	if (cpuOnly || (argc==3 && argv && argv[1] && argv[2] && !strcmp(argv[1],"--verify-stream"))) {
 		if (getuid()!=geteuid() || getgid()!=getegid()
 			|| !privateImage(reinterpret_cast<void*>(avcodec_version),"/boot/system/data/n150-va/libavcodec.so.60")
 			|| !privateImage(reinterpret_cast<void*>(avutil_version),"/boot/system/data/n150-va/libavutil.so.58")
 			|| !privateImage(reinterpret_cast<void*>(vaGetImage),"/boot/system/data/n150-va/libva.so.2")) return 1;
+		if (cpuOnly) return n150_verify::cpuCorpus();
 		for (const auto& clip:n150_verify::clips)
 			if (!strcmp(clip.name,argv[2])) return n150_verify::Probe(clip).run();
 		return 1;

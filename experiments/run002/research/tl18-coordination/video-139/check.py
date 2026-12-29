@@ -26,6 +26,19 @@ def run(argv, mode, rc=0):
     return p.stdout
 
 
+reference = run(["./worker", "--verify-cpu-corpus"], "reference", 0 if have_dav1d else 1)
+if have_dav1d:
+    assert len(reference.splitlines()) == 7
+    for line, (name, *_) in zip(reference.splitlines(), CASES):
+        fmt = "P010" if name.endswith("10") else "NV12"
+        rep = int(name.startswith(("vp9-", "av1-")))
+        assert line == (f"N150_CPU_CLIP {name} format={fmt} frames={8+rep} repeats={rep} "
+                        "pixels=OK pts=OK GPU=NOT_RUN"), line
+    print(reference, end="")
+else:
+    assert "missing_cpu_decoder" in reference
+
+
 def probe(name, mode, rc):
     return run(["./worker", "--verify-stream", name], mode, rc)
 
@@ -57,12 +70,13 @@ Path("run.sh").write_text(script)
 rows = shell("model", 0)
 cpu = shell("cpu", 0)
 no_offer = shell("no-offer", 0)
+other_depth = shell("other-depth", 0)
 planes = 0
 assert shell("priority", 0)[0].startswith("VIDEO av1-10 BLOCKED reason=VCS_receipt_missing ")
 Path("invalid").mkdir()
 assert not run(["/bin/bash", "./run.sh", "invalid"], "invalid", 2)
 assert not Path("invalid/video").exists()
-for row, software, unqualified, (name, codec, _, depth) in zip(rows, cpu, no_offer, CASES):
+for row, software, unqualified, other, (name, codec, _, depth) in zip(rows, cpu, no_offer, other_depth, CASES):
     replay = int(codec in ("vp9", "av1"))
     count = 8 + replay
     fmt = "NV12" if depth == 8 else "P010"
@@ -71,9 +85,12 @@ for row, software, unqualified, (name, codec, _, depth) in zip(rows, cpu, no_off
                         f"decoded={count} synced={count} retired={count} " + suffix, row), row
     if codec == "av1" and not have_dav1d:
         assert software == f"VIDEO {name} BLOCKED reason=VA_unavailable CPU_decoder_missing=libdav1d"
-        assert unqualified == software, unqualified
+        assert unqualified == other == software, (unqualified, other)
     else:
-        for response in software, unqualified:
+        fallback = [software, unqualified]
+        if codec != "h264":
+            fallback.append(other)
+        for response in fallback:
             assert re.fullmatch(f"VIDEO {name} SOFTWARE reason=VA_unavailable path=CPU format={fmt} "
                                 f"decoded={count} synced=0 retired=0 " + suffix, response), response
         # Damage one real Y, U or V sample in the last newly reconstructed
@@ -126,4 +143,4 @@ Path("run.sh").write_text(script.replace("ticks >= 100", "ticks >= 8"))
 rows = shell("hang", 2)
 assert "FAIL reason=watchdog_timeout" in rows[0] and all(" NOT TESTED " in r for r in rows[1:])
 print(f"HOST_VIDEO_SUITE clips=7 models=7 no_offer=7 corrupt_cpu_planes={planes} "
-      "priority=checked watchdog=bounded GPU=NOT_RUN")
+      "other_depth=6 priority=checked watchdog=bounded GPU=NOT_RUN")

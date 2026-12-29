@@ -73,9 +73,24 @@ def verify(d, sha, number, run, iso):
             (d/'BCS0-QEMU-VERIFY.log').read_text().splitlines(), 'wrong first boot')
     boot = (d/'USER-QEMU-VERIFY.log').read_text().splitlines()
     probes = [s for s in boot if s.startswith('QEMU_PROBES=')]
-    prefix = f'QEMU_PROBES=PASS build={sha} rc=0,0,0,0,0,0,0,0,0 DIRECT_LOADERS=PASS VCS=NOT_RUN GPU=NOT_RUN REPORT_SHA256='
+    script = subprocess.check_output(['git', 'show', sha+':experiments/run002/boot/media/guest_probes.py'])
+    cpu_suite = b'--verify-cpu-corpus' in script
+    codes = ','.join(['0']*(10 if cpu_suite else 9))
+    prefix = f'QEMU_PROBES=PASS build={sha} rc={codes} DIRECT_LOADERS=PASS VCS=NOT_RUN GPU=NOT_RUN REPORT_SHA256='
     require(len(probes) == 1 and re.fullmatch(re.escape(prefix)+'[a-f0-9]{64}', probes[0]), 'second boot probes')
-    raw = (d/'USER-QEMU-PROBES.txt').read_text()
+    probes_path = d/'USER-QEMU-PROBES.txt'
+    require(probes[0] == prefix+digest(probes_path), 'QEMU report digest')
+    raw = probes_path.read_text()
+    if cpu_suite:
+        clips = [s for s in raw.splitlines() if s.startswith('N150_CPU_CLIP')]
+        expected = []
+        for clip in ('h264-ip', 'hevc-main', 'hevc-main10', 'vp9-8', 'vp9-10', 'av1-8', 'av1-10'):
+            fmt = 'P010' if clip.endswith('10') else 'NV12'
+            repeats = int(clip.startswith(('vp9-', 'av1-')))
+            expected.append(f'N150_CPU_CLIP {clip} format={fmt} frames={8+repeats} repeats={repeats} '
+                            'pixels=OK pts=OK GPU=NOT_RUN')
+        require(clips == expected, 'QEMU software video input, format, frames, repeats, PTS or pixels')
+        print('QEMU_CPU_CLIPS=7 pictures=60 show_existing=4 NV12=34 P010=26 GPU=NOT_RUN')
     for marker in ('TL18_VIEW_CHECK w=400 h=256 commands=16 samples=17 rgb_pixels=1740800 bad_rgb=0',
                    'PASS adapter=softpipe cycles=2 contexts=4 frames=32 exact_pixels=35840'):
         require(marker in raw, 'missing '+marker)

@@ -121,6 +121,11 @@ int main(int argc,char** argv)
 			"context=none hidden_view=1 bitmaps=2 VCS=NOT_RUN GPU=NOT_RUN");
 		return 0;
 	}
+	if (argc==2 && !strcmp(argv[1],"--verify-cpu-corpus")) {
+		const int rc=n150_verify::cpuCorpus();
+		assert(!queries && !limits && !bindings && !submits && !waits && !reads && !unbinds);
+		return rc;
+	}
 	if (argc!=3 || strcmp(argv[1],"--verify-stream")) return 1;
 	for (const auto& clip:n150_verify::clips) if (!strcmp(clip.name,argv[2])) {
 		if (fault("cpu")) return n150_verify::Probe(clip).run();
@@ -149,6 +154,14 @@ int main(int argc,char** argv)
 				profile=clip.depth==8 ? RENKU_AV1_MAIN:RENKU_AV1_MAIN10;
 				break;
 			default: abort();
+		}
+		if (fault("other-depth") && clip.codec!=AV_CODEC_ID_H264) {
+			profile=clip.depth==8 ? profile<<1:profile>>1;
+			const auto rc=n150_verify::Probe(clip).run();
+			assert(!rc && original>=0 && queryFd>=0 && fcntl(original,F_GETFD)<0 && errno==EBADF
+				&& fcntl(queryFd,F_GETFD)<0 && errno==EBADF);
+			assert(queries>=2 && limits==1 && !bindings && !submits && !waits && !reads && !unbinds);
+			return rc;
 		}
 		char name[80];
 		snprintf(name,sizeof(name),"./clips/%s.nvp",clip.name);

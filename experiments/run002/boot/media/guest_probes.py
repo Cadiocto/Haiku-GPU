@@ -49,6 +49,13 @@ DIRECT = (
      ('N150_WINDOW_LINK=PASS EGL=private DRM=private VA=private FFmpeg=private '
       'context=none hidden_view=1 bitmaps=2 VCS=NOT_RUN GPU=NOT_RUN',)),
 )
+# The last process in the disposable guest decodes with no device, using
+# only the seven packaged clips and their independently prepared references.
+CORPUS = ('n150-va-direct', ('--verify-cpu-corpus',), 0, tuple(
+    f'N150_CPU_CLIP {name} format={fmt} frames={8+repeat} repeats={repeat} pixels=OK pts=OK GPU=NOT_RUN'
+    for name, fmt, repeat in (
+        ('h264-ip', 'NV12', 0), ('hevc-main', 'NV12', 0), ('hevc-main10', 'P010', 0),
+        ('vp9-8', 'NV12', 1), ('vp9-10', 'P010', 1), ('av1-8', 'NV12', 1), ('av1-10', 'P010', 1))))
 VIEW = ('n150_desktop_run', ('--check-view',), 0,
         ('TL18_VIEW_CHECK w=400 h=256 commands=16 samples=17 rgb_pixels=1740800 '
          'bad_rgb=0 bgr_fnv64=971b60326d5a6d41 scanout=UNMEASURED',))
@@ -57,9 +64,10 @@ VIEW = ('n150_desktop_run', ('--check-view',), 0,
 NO_REGISTRAR = 'FATAL: be_roster is not valid. Is the registrar running?'
 
 
-def checks(native_mesa, desktop=False):
+def checks(native_mesa, desktop=False, corpus=False):
+    require(not corpus or (desktop and native_mesa), 'corpus requires desktop and private Mesa')
     if desktop:
-        return checks(native_mesa) + (VIEW,) + (DIRECT if native_mesa else ())
+        return checks(native_mesa) + (VIEW,) + (DIRECT if native_mesa else ()) + ((CORPUS,) if corpus else ())
     if not native_mesa:
         return CHECKS
     linked = ('N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN',)
@@ -80,15 +88,15 @@ def build_tag(candidate):
     return 'build=' + candidate
 
 
-def block(candidate, native_mesa=False, desktop=False):
+def block(candidate, native_mesa=False, desktop=False, corpus=False):
     # The original capture is asynchronous. Wait for its atomic publication,
     # never start a second capture. The VM also has an independent host timeout.
     tag = build_tag(candidate)
     commands = []
-    for row in checks(native_mesa, desktop):
+    for row in checks(native_mesa, desktop, corpus):
         name, args, _, _ = row
         command = 'run_check ' + ' '.join((name,) + args)
-        if row in DIRECT:
+        if row in DIRECT or row == CORPUS:
             # Require successful BView registration and then the player.
             # Neither loader retries or starts the playback path.
             command = 'if [ "$rc" = 0 ]; then '+command+'; fi'
@@ -220,7 +228,7 @@ def block(candidate, native_mesa=False, desktop=False):
             .replace('@BASE@', BASE).replace('@COMMANDS@', commands).encode('ascii'))
 
 
-def validate(data, candidate, native_mesa=False, desktop=False):
+def validate(data, candidate, native_mesa=False, desktop=False, corpus=False):
     require(0 < len(data) <= 16384, 'bad probe report length')
     lines = data.decode('ascii').split('\n')
     summary = None
@@ -250,7 +258,7 @@ def validate(data, candidate, native_mesa=False, desktop=False):
         del lines[index+1:index+3]
         del lines[start:index]
     expected = [(build_tag(candidate),)]
-    for name, _, rc, output in checks(native_mesa, desktop):
+    for name, _, rc, output in checks(native_mesa, desktop, corpus):
         expected.append(('probe=' + name,))
         for line in output:
             choices = (line,)
@@ -293,8 +301,8 @@ def image(path):
             yield BFS(raw)
 
 
-def prepare(path, shell, candidate, native_mesa=False, desktop=False):
-    extra = block(candidate, native_mesa, desktop)
+def prepare(path, shell, candidate, native_mesa=False, desktop=False, corpus=False):
+    extra = block(candidate, native_mesa, desktop, corpus)
     with image(path) as bfs:
         _, current = va.closure.inspect_bfs(bfs)
         pristine(current)
@@ -322,8 +330,8 @@ def prepare(path, shell, candidate, native_mesa=False, desktop=False):
     print('QEMU_PROBES_STAGED=1 SCRIPT_SHA256='+sha(expected))
 
 
-def verify(path, candidate, native_mesa=False, desktop=False):
-    extra = block(candidate, native_mesa, desktop)
+def verify(path, candidate, native_mesa=False, desktop=False, corpus=False):
+    extra = block(candidate, native_mesa, desktop, corpus)
     with image(path) as bfs:
         data = bytes(bfs.stream(lookup(bfs, 'home/Desktop/'+REPORT)))
         with (path.parent/REPORT).open('xb') as out:
@@ -331,7 +339,7 @@ def verify(path, candidate, native_mesa=False, desktop=False):
         script = bytes(bfs.stream(lookup(bfs, BOOT)))
         require(script.endswith(extra), 'missing or stale guest probe hook')
         pristine(script[:-len(extra)])
-    summary = validate(data, candidate, native_mesa, desktop)
+    summary = validate(data, candidate, native_mesa, desktop, corpus)
     if summary:
         def ranks(k):
             return '/'.join(str(summary[k][p]) for p in ('p50', 'p95', 'p99'))
@@ -341,7 +349,7 @@ def verify(path, candidate, native_mesa=False, desktop=False):
               'sync_us='+ranks('sync_us'), 'read_us='+ranks('read_us'),
               'scanout=UNMEASURED GPU=NOT_RUN')
     direct = 'DIRECT_LOADERS=PASS VCS=NOT_RUN ' if native_mesa and desktop else ''
-    print('QEMU_PROBES=PASS', build_tag(candidate), 'rc='+','.join(str(row[2]) for row in checks(native_mesa, desktop)),
+    print('QEMU_PROBES=PASS', build_tag(candidate), 'rc='+','.join(str(row[2]) for row in checks(native_mesa, desktop, corpus)),
           direct+'GPU=NOT_RUN REPORT_SHA256='+sha(data))
 
 
@@ -354,7 +362,9 @@ if __name__ == '__main__':
     args = parser.parse_args()
     profile = os.environ.get('TL18_PROFILE', '0')
     require(profile in ('0', '1'), 'bad TL18_PROFILE')
+    native = mesa.enabled()
+    desktop = profile == '1'
     if args.action == 'prepare':
-        prepare(args.disk, args.bfs_shell, args.candidate, mesa.enabled(), profile == '1')
+        prepare(args.disk, args.bfs_shell, args.candidate, native, desktop, desktop and native)
     else:
-        verify(args.disk, args.candidate, mesa.enabled(), profile == '1')
+        verify(args.disk, args.candidate, native, desktop, desktop and native)

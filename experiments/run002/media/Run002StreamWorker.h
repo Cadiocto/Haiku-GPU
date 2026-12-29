@@ -23,7 +23,8 @@ public:
 	// A GL-capable private worker may consume ready VA surfaces in-process.
 	// Keep the v1 byte stream separate. No GL name, VADisplay or AVFrame
 	// can be sent over the socket to the Media Kit client.
-	int openSurfaces(const AVCodecContext& context,Connection mode=Connection::General)
+	int openSurfaces(const AVCodecContext& context,Connection mode=Connection::General,
+		unsigned requiredDepth=0)
 	{
 		if (used || context.pkt_timebase.num!=1 || context.pkt_timebase.den!=1000000
 			|| context.extradata_size<0 || unsigned(context.extradata_size)>limit
@@ -42,7 +43,7 @@ public:
 		q.height=context.height;
 		q.bytes=context.extradata_size;
 		used=true;
-		const int result=start(q,input,&context,mode);
+		const int result=start(q,input,&context,mode,requiredDepth);
 		local=result==0;
 		if (!local) finish();
 		return result;
@@ -147,7 +148,7 @@ private:
 	}
 	template<class Input>
 	int start(const Request& q,Input& pipe,const AVCodecContext* source=nullptr,
-		Connection mode=Connection::General)
+		Connection mode=Connection::General,unsigned requiredDepth=0)
 	{
 		hcp=mode==Connection::TrustedHcpIp;
 		restricted=mode==Connection::TrustedHighIp || hcp;
@@ -202,6 +203,26 @@ private:
 		VAProfile profiles[8]{};
 		int n=0;
 		if (vaQueryConfigProfiles(display,profiles,&n) || n<=0 || n>8) return AVERROR(ENODEV);
+		// The fixed verification corpus knows its exact profile before
+		// opening the codec. A device offering only the other bit depth
+		// must be declined before FFmpeg consumes even one packet.
+		if (requiredDepth) {
+			const bool ten=requiredDepth==10;
+			if ((!ten && requiredDepth!=8) || (q.codec==1 && ten)) return AVERROR(EINVAL);
+			const auto required=q.codec==1 ? VAProfileH264High
+				:q.codec==2 ? (ten ? VAProfileHEVCMain10:VAProfileHEVCMain)
+				:q.codec==4 ? (ten ? VAProfileVP9Profile2:VAProfileVP9Profile0)
+				:VAProfileAV1Profile0;
+			bool found=false;
+			for (int i=0;i<n;++i) if (profiles[i]==required) found=true;
+			if (!found) return AVERROR(ENODEV);
+			// AV1 shares profile 0 between NV12 and P010.
+			VAConfigAttrib rt{VAConfigAttribRTFormat,VA_ATTRIB_NOT_SUPPORTED};
+			if (vaGetConfigAttributes(display,required,VAEntrypointVLD,&rt,1)
+				|| rt.type!=VAConfigAttribRTFormat) return AVERROR(EIO);
+			if (rt.value==VA_ATTRIB_NOT_SUPPORTED
+				|| !(rt.value&(ten ? VA_RT_FORMAT_YUV420_10:VA_RT_FORMAT_YUV420))) return AVERROR(ENODEV);
+		}
 		if (hcp) {
 			if (n>2 || (n==2 && profiles[0]==profiles[1])) return AVERROR(ENODEV);
 			for (int i=0;i<n;++i) {

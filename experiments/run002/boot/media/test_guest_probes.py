@@ -226,7 +226,32 @@ def historical(path):
         print(f'READ_ONLY_118=PASS active={len(active)} old_capture=rejected script_syntax=PASS')
 
 
+def cpu_test():
+    assert '--verify-cpu-corpus' not in g.block(TAG, True, True).decode()
+    script = g.block(TAG, True, True, True).decode()
+    assert script.count('run_check n150-va-direct --verify-cpu-corpus') == 1
+    assert script.index('--verify-window-loader') < script.index('--verify-cpu-corpus')
+    reject(g.block, TAG, False, True, True)
+    reject(g.block, TAG, True, False, True)
+    rows = [g.build_tag(TAG)]
+    for name, _, rc, lines in g.checks(True, True, True):
+        rows.extend(['probe='+name, *lines])
+        if name == g.VIEW[0]:
+            rows.extend(['TL18_VIEW_TIMES screen=640x480 sync_us='+'/'.join(['1']*16)
+                         +' read_us='+'/'.join(['1']*17), 'view_attempts=1 wait_ticks=2'])
+        rows.append(f'end={name} rc={rc}')
+    data = '\n'.join(rows+['probes=complete', '']).encode()
+    assert g.validate(data, TAG, True, True, True)['attempts'] == 1
+    reject(g.validate, data, TAG, True, True)
+    for line in g.CORPUS[3]:
+        for replacement in ('', line+'\n'+line, line.replace('pixels=OK', 'pixels=FAIL'),
+                            line.replace('NOT_RUN', 'PASS'), line.replace('pts=OK', 'pts=stale')):
+            reject(g.validate, data.replace(line.encode(), replacement.encode()), TAG, True, True, True)
+    print('QCHECK_CPU_CORPUS=PASS CLIPS=7 MUTATIONS=35 GPU=NOT_RUN')
+
+
 if __name__ == '__main__':
+    cpu_test()
     if len(sys.argv) > 1:
         historical(Path(sys.argv[1]))
     with tempfile.TemporaryDirectory() as work:
