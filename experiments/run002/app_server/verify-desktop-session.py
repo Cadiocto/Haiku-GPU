@@ -4,6 +4,7 @@
 from pathlib import Path
 import argparse
 import hashlib
+from os import environ
 import re
 import subprocess
 
@@ -41,6 +42,12 @@ client = 'n150_render::FrameClient::'
 for route in ('TryDesktopBlt', 'TryDesktopBatch', 'TryDesktopLayers'):
     require(calls(body('AccelerantHWInterface::'+route), '<'+client+'submit('),
             'missing frame submission '+route)
+if not args.wrapped_model and environ.get('TL18_PROFILE', '0') == '1':
+    for marker in (b'TL18 compose_probe', b'TL18 compose_start', b'TL18 compose_cpu'):
+        require(marker in data, 'missing '+marker.decode())
+    require(calls(body('AccelerantHWInterface::VerifyDesktopComposition'), '<'+client+'submit('),
+            'missing verified compositor submission')
+    print('COMPOSITOR_ELF=PASS CALL=FrameClient::submit EXECUTED=0')
 submit = body(client+'submit')
 require(calls(submit, '<n150_render::DesktopQueue::canReadCompleted('), 'desktop binding')
 require('4e150011' in submit, 'missing frame control')

@@ -8,6 +8,8 @@ os=$(cd "${1:?RenkuOS pin or TL18 reference/host/os-parts}" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
+# Sparse 27-file benchmark fixture. The full desktop is covered by live-inputs.py.
+export TL18_PROFILE=0
 while read -r hash path; do
     mkdir -p "source/$(dirname "$path")"
     cp "$os/$path" "source/$path"

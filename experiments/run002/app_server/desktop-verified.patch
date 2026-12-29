@@ -1,0 +1,187 @@
+diff --git a/src/servers/app/DesktopSettingsPrivate.h b/src/servers/app/DesktopSettingsPrivate.h
+index 510e76698be4ebfdb527e074274f04f4e19cabda..a58f8e46c3303aba45bfafbf09cade24f2bcf9b9 100644
+--- a/src/servers/app/DesktopSettingsPrivate.h
++++ b/src/servers/app/DesktopSettingsPrivate.h
+@@ -90,0 +91 @@
++			bool				NoCompositorSetting() const { return fNoCompositorSetting; }
+@@ -141,0 +143 @@
++			bool				fNoCompositorSetting = false;
+diff --git a/src/servers/app/DesktopSettings.cpp b/src/servers/app/DesktopSettings.cpp
+index 8c1bcd22a8f283874edbf8fe944516f96bfd139c..e4e57cd96e209a3e58f8aa57e9dbcb1dc196abc9 100644
+--- a/src/servers/app/DesktopSettings.cpp
++++ b/src/servers/app/DesktopSettings.cpp
+@@ -246,0 +247,3 @@
++	// A missing file or key permits the experimental default. An unreadable
++	// file, a malformed value and an explicit "off" preserve the stock path.
++	fNoCompositorSetting = status == B_ENTRY_NOT_FOUND;
+@@ -309 +312,3 @@
+-			if (settings.FindBool("composited desktop", &composited) == B_OK)
++			const status_t savedMode = settings.FindBool("composited desktop", &composited);
++			fNoCompositorSetting = savedMode == B_NAME_NOT_FOUND;
++			if (savedMode == B_OK)
+@@ -823,0 +829 @@
++	fNoCompositorSetting = false;
+diff --git a/src/servers/app/Desktop.cpp b/src/servers/app/Desktop.cpp
+index fe8d48ee8a3738b1f4ad4be9a96898ff0191d504..4505c71b9671e5ede8e48618754598e2a66ad7a8 100644
+--- a/src/servers/app/Desktop.cpp
++++ b/src/servers/app/Desktop.cpp
+@@ -570,9 +570,20 @@
+-	if (fSettings->CompositedDesktop() && HWInterface()->IsDoubleBuffered()
+-		&& !_IsSafeMode()) {
+-		fCompositor.SetTo(new(std::nothrow) Compositor(this));
+-		if (fCompositor.IsSet() && fCompositor->InitCheck() != B_OK)
+-			fCompositor.Unset();
+-		if (fCompositor.IsSet()) {
+-			HWInterface()->SetPageFlipping(true);
+-			fCompositor->SetGlass(fSettings->CompositedGlass(),
+-				fSettings->CompositedGlassOpacity());
++	if (HWInterface()->IsDoubleBuffered() && !_IsSafeMode()) {
++		const bool configured = fSettings->CompositedDesktop();
++		const bool probe = !configured && fSettings->NoCompositorSetting();
++		const bool verified = probe && HWInterface()->VerifyDesktopComposition();
++		if (configured || verified) {
++			fCompositor.SetTo(new(std::nothrow) Compositor(this));
++			if (fCompositor.IsSet() && fCompositor->InitCheck() != B_OK)
++				fCompositor.Unset();
++			if (fCompositor.IsSet()) {
++				if (verified)
++					fCompositor->KeepDesktopPages();
++				else
++					HWInterface()->SetPageFlipping(true);
++				fCompositor->SetGlass(fSettings->CompositedGlass(),
++					fSettings->CompositedGlassOpacity());
++			}
++		}
++		if (probe) {
++			debug_printf("app_server TL18 compose_start verified=%d enabled=%d\n",
++				int(verified), int(fCompositor.IsSet()));
+diff --git a/src/servers/app/Compositor.h b/src/servers/app/Compositor.h
+index 9689879cd588ed2a5f250ce6afcb618c8df99469..cfaec61a8f204408d48fe7ac36c9fe8077e3b0ed 100644
+--- a/src/servers/app/Compositor.h
++++ b/src/servers/app/Compositor.h
+@@ -101,0 +102,2 @@
++			// Keep the verified back/front pair, including on screen release.
++			void				KeepDesktopPages() { fKeepDesktopPages = true; }
+@@ -268,0 +271 @@
++			bool				fKeepDesktopPages = false;
+diff --git a/src/servers/app/Compositor.cpp b/src/servers/app/Compositor.cpp
+index 25fcc3025856b00e30ab1df6235ad961c7fcbe2b..325be9f21f2749cc2a63abc2790b7d3939350baa 100644
+--- a/src/servers/app/Compositor.cpp
++++ b/src/servers/app/Compositor.cpp
+@@ -254 +254,2 @@
+-	fDesktop->HWInterface()->SetPageFlipping(true);
++	if (!fKeepDesktopPages)
++		fDesktop->HWInterface()->SetPageFlipping(true);
+diff --git a/src/servers/app/drawing/HWInterface.h b/src/servers/app/drawing/HWInterface.h
+index 2cb5381353dd783571075ae81f3c4e993cf62068..9b4a9ebab53f3cb408df704146f932e3b70caaf1 100644
+--- a/src/servers/app/drawing/HWInterface.h
++++ b/src/servers/app/drawing/HWInterface.h
+@@ -193,0 +194 @@
++	virtual	bool				VerifyDesktopComposition() { return false; }
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+index d10fbe81d181766cfd86c6bcd39ad64738613374..23f65ae21f6e734963c6b54290344d4604eb5a8b 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+@@ -100,0 +101 @@
++	virtual	bool				VerifyDesktopComposition() override;
+@@ -219,0 +221,2 @@
++			// Zero for the configured path. UINT64_MAX pins the extra path to CPU.
++			uint64				fVerifiedDesktop = 0;
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+index a881bf71f53550c5324958e92a9f981f73cf6aef..87d2088c323044720a6cee18ffc57295847e8b19 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+@@ -1725,0 +1726,70 @@
++/*!	Before any window is created, prove a nonempty frame through the actual
++	desktop stream. The kernel admits the publisher only after BCS retirement
++	and a panel clone. Neither opening the file nor ACQUIRE proves a frame.
++*/
++bool
++AccelerantHWInterface::VerifyDesktopComposition()
++{
++#if !defined(N150_DESKTOP_QUALIFY) || N150_DESKTOP_QUALIFY != 1
++	return false;
++#else
++	if (use_fail_safe_video_mode())
++		return false;
++	AutoWriteLocker screen(this);
++	if (!screen.IsLocked() || !IsDoubleBuffered() || fFlipping || fPageFlippingWanted
++		|| fVerifiedDesktop != 0 || fDesktopGeneration == 0 || fDesktopGeneration == UINT64_MAX
++		|| (fRotation != 90 && fRotation != 270))
++		return false;
++	BAutolock overlays(fFloatingOverlaysLock);
++	if (!overlays.IsLocked())
++		return false;
++	RenderingBuffer* back = BackBuffer();
++	RenderingBuffer* front = FrontBuffer();
++	if (back == NULL || back->ColorSpace() != B_RGBA32 || front == NULL
++		|| (front->ColorSpace() != B_RGB32 && front->ColorSpace() != B_RGBA32))
++		return false;
++	const auto logical = desktop_view(back), panel = desktop_view(front);
++	const auto& t = fFrameClient.traffic();
++	if (logical.width != N150_FRAME_WIDTH || logical.height != N150_FRAME_HEIGHT
++		|| panel.pitch != N150_FRAME_HEIGHT * 4 || t.attempted || t.failed || t.verified
++		|| !fDesktopQueue.canReadCompleted(logical, panel, fRotation, fDesktopGeneration,
++			{fDesktopGeneration, true}))
++		return false;
++
++	// Overwrite the left box with the complement of its first pixel.
++	// Copy its ORIGINAL contents into the right box. A no-op cannot pass.
++	// Both locks exclude drawing and cursor callbacks through restoration.
++	uint32 saved[8][32];
++	for (unsigned y = 0; y < 8; ++y)
++		memcpy(saved[y], logical.pixels + size_t(y) * logical.pitch, sizeof(saved[y]));
++	const n150_frame_rect proof[] = {
++		{0, 0, 16, 8, 0, 0, ~saved[0][0], N150_FRAME_FILL},
++		{16, 0, 16, 8, 0, 0, 0, N150_FRAME_COPY}
++	};
++	bool checked = fFrameClient.submit(fDesktopQueue, logical, panel, fRotation,
++		fDesktopGeneration, proof, 2, system_time());
++	for (unsigned y = 0; y < 8; ++y) {
++		uint8* row = logical.pixels + size_t(y) * logical.pitch;
++		uint32 actual[32];
++		memcpy(actual, row, sizeof(actual));
++		memcpy(row, saved[y], sizeof(saved[y]));
++		for (unsigned x = 0; x < 16; ++x) {
++			if (actual[x] != proof[0].color || actual[x + 16] != saved[y][x])
++				checked = false;
++		}
++	}
++	if (!checked || t.generation == 0 || t.client == 0 || t.source == 0 || t.destination == 0
++		|| t.source == t.destination || t.issued != 1 || t.submitted != 1 || t.completed != 1
++		|| t.verified != 1 || t.batches != 1 || t.pixels != 256 || t.uploaded != 512
++		|| t.downloaded != sizeof(saved) || t.committed != sizeof(saved) || t.failed != 0)
++		return false;
++	fVerifiedDesktop = fDesktopGeneration;
++	debug_printf("app_server TL18 compose_probe angle=%d epoch=%llu gen=%llu client=%llu "
++		"completed=1 verified_px=256 restored_B=1024 panel_B=0\n", int(fRotation),
++		(unsigned long long)fVerifiedDesktop, (unsigned long long)t.generation,
++		(unsigned long long)t.client);
++	return true;
++#endif
++}
++
++
+@@ -1732 +1802,10 @@
+-	if (!fFloatingOverlaysLock.IsLocked() || fFlipping || buffer == NULL
++	if (!fFloatingOverlaysLock.IsLocked())
++		return false;
++	if (fVerifiedDesktop != 0 && (fVerifiedDesktop == UINT64_MAX
++			|| fVerifiedDesktop != fDesktopGeneration || fFrameClient.traffic().failed != 0)) {
++		if (fVerifiedDesktop != UINT64_MAX)
++			debug_printf("app_server TL18 compose_cpu binding_lost=1\n");
++		fVerifiedDesktop = UINT64_MAX;
++		return false;
++	}
++	if (fFlipping || buffer == NULL
+@@ -1740 +1819,7 @@
+-			fRotation, fDesktopGeneration, layers.rect, layers.count, system_time(), layers.source))
++			fRotation, fDesktopGeneration, layers.rect, layers.count, system_time(), layers.source)) {
++		// A verified DEFERRED reply leaves the sequence unused. Only hard
++		// failures pin the remainder of this compositor lifetime to CPU.
++		if (fVerifiedDesktop != 0 && fFrameClient.traffic().failed != 0) {
++			fVerifiedDesktop = UINT64_MAX;
++			debug_printf("app_server TL18 compose_cpu stream_lost=1\n");
++		}
+@@ -1741,0 +1827 @@
++	}

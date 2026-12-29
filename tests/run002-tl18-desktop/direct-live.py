@@ -18,6 +18,7 @@ import direct_live as dl
 import download
 from test_private_va import precursor, reject
 
+REF134 = 'da7ce5e3e5e289b8cf39761037d845e96b24cd32c0b133be49bdbce1cf318685'
 REF132 = '861896170ad614e00903f1c1509cda55dbb58b929801ea22cae757b18e8d7cd5'
 ZIP133 = '761a4f47e6cdeb8731b792379f00272d6ec966a8ba89a57c244b133e30770e48'
 SHA133 = '1e28e9525d37d0c0ed6231e871a2c7baeccd8743'
@@ -41,10 +42,10 @@ def replay_selection():
     print('HOST_RUN_SELECTION=PASS')
 
 
-def load_reference(iso, tmp):
+def load_reference(iso, tmp, reference):
     owners, tree = {}, va.closure.Tree()
     with iso.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as raw:
-        va.require(va.sha(raw) == REF132, 'wrong reference ISO')
+        va.require(va.sha(raw) == {132: REF132, 134: REF134}[reference], 'wrong reference ISO')
         bfs = va.BFS(raw)
         active, _ = va.closure.inspect_bfs(bfs)
         for key, ino in active.items():
@@ -128,7 +129,7 @@ def exercise(args, temp):
         payload[va.BASE+lib] = (target/'native-mesa/lib'/lib).read_bytes()
     verify_staging(temp/'stage', args.os, payload, extra)
     tmp = temp/'guest.elf'
-    tree, owners = load_reference(args.iso, tmp)
+    tree, owners = load_reference(args.iso, tmp, args.reference)
     stock = tree.images[va.PLAYER]
     for name, data in payload.items():
         binary = data.startswith(b'\x7fELF')
@@ -148,13 +149,14 @@ def exercise(args, temp):
     del tree.files[dl.app.KIT]
     del tree.images[dl.app.KIT]
     reject('private kit', lambda: dl.routes(tree, owners, va), 'wrong')
-    print('HOST_LOADER_MODEL=PASS REFERENCE=132 MIXED_IN_MEMORY_ONLY=1 BOOT=NOT_RUN GPU=NOT_RUN')
+    print(f'HOST_LOADER_MODEL=PASS REFERENCE={args.reference} MIXED_IN_MEMORY_ONLY=1 BOOT=NOT_RUN GPU=NOT_RUN')
 
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     for name in ('os', 'iso', 'artifact'):
         cli.add_argument(name, type=Path)
+    cli.add_argument('--reference', type=int, choices=(132, 134), default=132)
     cli.add_argument('--revision', default=SHA133)
     cli.add_argument('--sha256', default=ZIP133)
     with tempfile.TemporaryDirectory() as work:

@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Общий профиль Live · композиция с проверкой пикселей перед включением
+
+Linux, код 0. ASan и UBSan, tests/run002-verified-compositor/check.sh и tests/run002-tl18-desktop/check-run.sh. При TL18_PROFILE=1 N150_CHECK_DESKTOP=1 N150_PRIVATE_CHECK=1 проверен tests/run002-tl17/live-inputs.py с 30 файлами в манифесте. Отдельно tests/run002-tl18-desktop/direct-live.py с архивом компонентов №134 и базами №132 и №134. Исходный контроль отверг №134 как чужую базу. Для второй проверки добавлен параметр --reference 134 с отдельной проверкой полного SHA-256.
+
+[№134](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470) и [Iris №15](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52549683936) завершены успешно. Запрошена одна новая нативная сборка. Работа на физическом 46D4 не подтверждена. RC2, безопасный режим, сохранённый выбор пользователя и поворот не изменены. База [bbe7612f](https://github.com/Cadiocto/Haiku-GPU/commit/bbe7612fe90462e1e53e2da671cac49792880a19).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Mesa Haiku · подключён EGLImage и добавлен седьмой тест гостя
 
 tests/run002-iris/check.sh, check-texture-images.sh, test_private_mesa.py и tests/run002-bview/check.sh на Linux прошли с кодом 0. Новый хеш подготовленного egl_haiku.cpp a9b9521b4d3d487465f6b62dc50d73fb93848f76. В Iris №15 проверены указатели и типы с заголовками Mesa 236dab66, 40000 обращений на 4 потоках и нулевой остаток ссылок. Повторный compute-layout идентичен 7d0a1b7eb6de8f1930f0debf0cacfa06cd570a89f7565ed71cc699d6a906c152.

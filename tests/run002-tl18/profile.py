@@ -26,7 +26,12 @@ with tempfile.TemporaryDirectory() as work:
     pkg=os/'build/jam/packages/Haiku'
     original=pkg.read_bytes()
     run(sys.executable,'-B',base/'app_server/stage-desktop-run.py',os,draw)
-    assert pkg.read_bytes()==original and len(draw.read_text().splitlines())==27
+    verified = environ.get('TL18_PROFILE') == '1'
+    assert pkg.read_bytes()==original and len(draw.read_text().splitlines())==(30 if verified else 27)
+    assert ('VerifyDesktopComposition' in (app/'drawing/HWInterface.h').read_text()) == verified
+    if verified:
+        assert 'TL18 compose_start' in (app/'Desktop.cpp').read_text()
+        assert 'TL18 compose_probe' in (app/'drawing/interface/local/AccelerantHWInterface.cpp').read_text()
     assert (app/'Jamfile').read_text().count('Application n150_desktop_run :')==1
     run('sha256sum','-c','--quiet',draw,cwd=os)
     inc=os/'headers/private/kernel'

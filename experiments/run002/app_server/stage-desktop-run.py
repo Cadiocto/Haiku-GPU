@@ -3,6 +3,8 @@
 """Add a manual Interface Kit benchmark target to a disposable desktop tree."""
 from pathlib import Path
 import hashlib
+from os import environ
+import runpy
 import sys
 
 
@@ -47,4 +49,11 @@ def stage(os, manifest):
 
 
 if __name__ == "__main__":
-    stage(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())
+    # Only the explicitly selected desktop profile opts in.
+    profile = environ.get('TL18_PROFILE', '0')
+    require(profile in ('0', '1'), 'bad TL18_PROFILE')
+    tree, manifest = (Path(arg).resolve() for arg in sys.argv[1:])
+    stage(tree, manifest)
+    if profile == '1':
+        verify = Path(__file__).with_name('stage-verified-compositor.py')
+        runpy.run_path(str(verify))['stage'](tree, manifest)

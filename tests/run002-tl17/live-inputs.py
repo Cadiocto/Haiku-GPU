@@ -21,6 +21,9 @@ plugin=Path('src/add-ons/media/plugins/ffmpeg')
 names=set(map(Path,pins['INPUTS']))
 if os.environ.get('N150_CHECK_DESKTOP')=='1':
     names.add(Path('src/servers/app/Jamfile'))
+    if os.environ.get('TL18_PROFILE') == '1':
+        names.update(Path('src/servers/app')/name for name in
+                     ('ServerConfig.h', 'Desktop.cpp', 'DesktopSettings.cpp', 'DesktopSettingsPrivate.h'))
 for row in (root/'tests/run002-m2-desktop/pinned.git').read_text().splitlines():
     names.add(Path(row.split(' ',1)[1]))
 names.update(plugin/name for name in ['AVCodecDecoder.cpp','AVCodecDecoder.h','Utilities.h'])
