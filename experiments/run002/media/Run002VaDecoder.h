@@ -67,13 +67,18 @@ public:
 	bool owns(const AVFrame& frame,int64_t& us) const
 	{
 		if (!fOwner || !fProbe.advertised() || !fOwner->hw_frames_ctx
-			|| !frame.hw_frames_ctx || fOwner->hw_frames_ctx->buffer!=frame.hw_frames_ctx->buffer
+			|| !frame.hw_frames_ctx || !frame.hw_frames_ctx->buffer
+			|| fOwner->hw_frames_ctx->size<sizeof(AVHWFramesContext)
+			|| fOwner->hw_frames_ctx->buffer!=frame.hw_frames_ctx->buffer
 			|| fOwner->hw_frames_ctx->data!=frame.hw_frames_ctx->data
 			|| frame.hw_frames_ctx->size<sizeof(AVHWFramesContext)
 			|| !frame.hw_frames_ctx->data || displayOf(fOwner->hw_device_ctx)!=fDisplay)
 			return false;
 		const auto* pool=reinterpret_cast<const AVHWFramesContext*>(frame.hw_frames_ctx->data);
-		return pool->device_ref && pool->device_ref->buffer==fOwner->hw_device_ctx->buffer
+		return pool->format==AV_PIX_FMT_VAAPI && pool->device_ref && pool->device_ref->buffer
+			&& pool->device_ref->size>=sizeof(AVHWDeviceContext)
+			&& pool->device_ctx==reinterpret_cast<const AVHWDeviceContext*>(fOwner->hw_device_ctx->data)
+			&& pool->device_ref->buffer==fOwner->hw_device_ctx->buffer
 			&& pool->device_ref->data==fOwner->hw_device_ctx->data
 			&& pool->sw_format==fExpected && pool->width==fWidth && pool->height==fHeight
 			&& decodedTime(frame,fOwner->pkt_timebase,us);

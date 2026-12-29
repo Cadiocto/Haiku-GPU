@@ -6,16 +6,55 @@
 +			n150_stream::Client		fRun002Stream;
 --- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
 +++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
-@@ -295 +295,5 @@
+@@ -293 +292,0 @@
+-	// Reset the FFmpeg codec to flush buffers, so we keep the sync
+@@ -295,6 +294,13 @@
 -		avcodec_flush_buffers(fCodecContext);
+-		if (!_ResetTempPacket())
+-			return B_NO_MEMORY;
+-	}
+-
+-	// Flush internal buffers as well.
++		fCodecInitDone = false;
 +		if (fRun002Stream.selected()) {
 +			if (!fRun002Stream.seek(*fCodecContext))
-+				return B_ERROR;
++				ret = B_ERROR;
 +		} else
 +			avcodec_flush_buffers(fCodecContext);
-@@ -326,0 +331,2 @@
++		if (!_ResetTempPacket() && ret == B_OK)
++			ret = B_NO_MEMORY;
++		fCodecInitDone = ret == B_OK;
++	}
++	// Delayed filter output and the negotiation frame belong to the old position.
++	av_frame_free(&fFilterFrame);
++	avfilter_graph_free(&fFilterGraph);
+@@ -307 +312,0 @@
+-
+@@ -309 +313,0 @@
+-
+@@ -326 +330,6 @@
+-	// close any previous instance
++	fCodecInitDone = false;
++	fDecodedDataSizeInBytes = 0;
++	av_frame_free(&fFilterFrame);
++	avfilter_graph_free(&fFilterGraph);
 +	if (!fRun002Stream.stop())
 +		return B_ERROR;
+@@ -332 +340,0 @@
+-	fCodecInitDone = false;
+@@ -334,7 +342,5 @@
+-	if (status != B_OK)
+-		return status;
+-
+-	if (fIsAudio)
+-		return _NegotiateAudioOutputFormat(inOutFormat);
+-	else
+-		return _NegotiateVideoOutputFormat(inOutFormat);
++	if (status == B_OK)
++		status = fIsAudio ? _NegotiateAudioOutputFormat(inOutFormat)
++			: _NegotiateVideoOutputFormat(inOutFormat);
++	fCodecInitDone = status == B_OK;
++	return status;
 @@ -409,0 +416,13 @@
 +	// Choose software for a known unsupported format before any worker
 +	// can consume a packet. Never retry a failed or ambiguous VA job.
@@ -30,6 +69,12 @@
 +			fCodec->name);
 +		return B_OK;
 +	}
+@@ -479 +498 @@
+-	fCodecInitDone = true;
++	// Decode is enabled by NegotiateOutputFormat only after priming succeeds.
+@@ -581 +600 @@
+-	fCodecInitDone = true;
++	// The first converted frame and its negotiated format must both be ready.
 @@ -1408 +1427,7 @@
 -		[&] { return avcodec_receive_frame(fCodecContext,fRawDecodedPicture); },
 +		[&] {

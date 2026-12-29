@@ -15,7 +15,35 @@ int n150_va_decode_stream_v1();
 #define TRACE(...) ((void)0)
 constexpr unsigned w=128,h=80;
 #include "run002_va_transport.inc"
+using int64=int64_t;
+using bigtime_t=int64_t;
+constexpr int B_NO_INIT=-42;
+struct media_decode_info {};
+struct media_format { int prime; };
+struct FakeGraph {};
+static void avfilter_graph_free(FakeGraph** graph) { *graph=nullptr; }
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-parameter"
 #include "harness.inc"
+#pragma GCC diagnostic pop
+
+// The negotiated picture and any delayed filter output must never reach
+// Decode after a failed seek, failed stop or unsuccessful format negotiation.
+static FakeGraph delayed;
+static void cachedPicture(AVCodecDecoder& d)
+{
+	d.fCodecInitDone=true;
+	d.fDecodedDataSizeInBytes=1024;
+	d.fFilterGraph=&delayed;
+	d.fFilterFrame=av_frame_alloc();
+	assert(d.fFilterFrame);
+}
+static void checkDiscard(AVCodecDecoder& d,bool ready)
+{
+	assert(!d.fDecodedDataSizeInBytes && !d.fFilterGraph && !d.fFilterFrame);
+	assert(d.fCodecInitDone==ready);
+	if (!ready) assert(d.Decode(nullptr,nullptr,nullptr,nullptr)==B_NO_INIT);
+}
 
 extern "C" int __wrap_av_hwdevice_ctx_create(AVBufferRef** out,AVHWDeviceType type,
 	const char* name,AVDictionary*,int)
@@ -89,7 +117,13 @@ int main(int argc,char** argv)
 {
 	if (argc==2 && !strcmp(argv[1],"--decode")) return child();
 	assert(argc==4);
-	if (!strcmp(argv[2],"h264")) transportControls();
+	if (!strcmp(argv[2],"h264")) {
+		transportControls();
+#ifdef RUN002_LIVE_READER
+		assert(!setenv("RENKU_N150_PRIVATE_VA","1",1));
+		checkReader();
+#endif
+	}
 	bool ten=atoi(argv[3])==10;
 	int profile=!strcmp(argv[2],"h264") ? VAProfileH264High :
 		!strcmp(argv[2],"hevc") ? (ten ? VAProfileHEVCMain10 : VAProfileHEVCMain) :
@@ -119,9 +153,11 @@ int main(int argc,char** argv)
 	for (int pass=0;pass<2;++pass) {
 		if (pass) {
 			assert(!av_seek_frame(d.input,0,0,AVSEEK_FLAG_BACKWARD));
-			assert(d.fRun002Stream.frames()==16 && d.fRun002Stream.seek(*d.fCodecContext));
-		}
-		assert(d._ResetTempPacket());
+			cachedPicture(d);
+			assert(d.fRun002Stream.frames()==16 && d.SeekedTo(0,0)==B_OK);
+			checkDiscard(d,true);
+			assert(!d.fChunkBuffer && !d.fChunkBufferSize && !d.fTempPacket->data);
+		} else assert(d._ResetTempPacket());
 		int64_t last=-1;
 		for (unsigned i=0;i<16;++i) {
 			assert(d._DecodeNextVideoFrame()==B_OK);
@@ -139,6 +175,10 @@ int main(int argc,char** argv)
 	}
 	assert(d.fRun002Stream.frames()==16);
 	assert(d.fRun002Stream.downloaded()==16*w*h*3/2*(ten?2:1));
+	setup(-1,false);
+	cachedPicture(d);
+	assert(d.SeekedTo(5,150000)==B_ERROR && !d.fRun002Stream.active());
+	checkDiscard(d,false);
 	assert(d.fRun002Stream.stop());
 	setup(profile,ten,true);
 	workerExit=-1;
@@ -155,6 +195,27 @@ int main(int argc,char** argv)
 	assert((result==AVERROR(EAGAIN) && closed && workerExit==0)
 		|| (result==AVERROR(EIO) && !closed && workerExit==1));
 	printf("DAMAGED output=0 exit=%d close=%d result=%d\n",workerExit,int(closed),result);
+	if (profile==VAProfileH264High) {
+		assert(d._OpenVideoCodec()==B_OK);
+		cachedPicture(d);
+		// Reject an invalid local packet before submitting it. The broken
+		// connection cannot acknowledge Close at renegotiation.
+		bad.flags=AV_PKT_FLAG_CORRUPT;
+		assert(d.fRun002Stream.sendPacket(&bad)==AVERROR(EIO));
+		media_format fmt{B_OK};
+		assert(d.NegotiateOutputFormat(&fmt)==B_ERROR && !d.fRun002Stream.active());
+		checkDiscard(d,false);
+		// A real AVCodecContext owns extradata in this host fixture.
+		// Free it here before testing the Media Kit allocator shim.
+		avcodec_free_context(&d.fCodecContext);
+		fmt.prime=B_ERROR;
+		assert(d.NegotiateOutputFormat(&fmt)==B_ERROR);
+		checkDiscard(d,false);
+		fmt.prime=B_OK;
+		assert(d.NegotiateOutputFormat(&fmt)==B_OK);
+		checkDiscard(d,true);
+		puts("PASS Media Kit failed seek, stop, prime, successful renegotiation, stale output=0");
+	}
 	printf("PASS parent=%d codec=%s bits=%s seek=1 frames=32 missing=reject damaged=no_output VCS=NOT_RUN\n",
 		int(getpid()),argv[2],argv[3]);
 }

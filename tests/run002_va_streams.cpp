@@ -418,7 +418,7 @@ static void stream(char* path,const char* codec,bool ten)
 	auto* held=av_frame_alloc();
 	assert(held);
 	Output playback(*held);
-	unsigned shown=0,dropped=0,previous=0,reordered=0;
+	unsigned shown=0,dropped=0,previous=0,reordered=0,pendingFrames=0;
 	int64_t elapsed[frames]{};
 	const auto cpuStart=std::clock();
 	for (unsigned i=0;i<frames;++i) {
@@ -439,10 +439,20 @@ static void stream(char* path,const char* codec,bool ten)
 		previous=tag;
 		assert(n150_va_frame(&gate,&playback,raw) && !n150_va_frame(&gate,&playback,raw));
 		av_frame_unref(raw);
-		driver.pending=true;
-		assert(n150_va_advance(&playback)==R::Pending && held->hw_frames_ctx && driver.reads==i);
-		assert(playback.lastTransfer()==Output::Transfer::None);
-		driver.pending=false;
+		// A DPB consumer may have been polled already for reference
+		// reuse. Never inject a timeout on an already visible sequence.
+#ifdef RUN002_VLD_TRANSPORT
+		const bool visible=driver.surface(id).visible==tag;
+#else
+		const bool visible=false;
+#endif
+		if (!visible) {
+			driver.pending=true;
+			assert(n150_va_advance(&playback)==R::Pending && held->hw_frames_ctx && driver.reads==i);
+			assert(playback.lastTransfer()==Output::Transfer::None);
+			driver.pending=false;
+			++pendingFrames;
+		}
 		assert(n150_va_advance(&playback)==R::Queued && !held->buf[0] && driver.reads==i+1);
 		assert(playback.lastTransfer()==Output::Transfer::Direct);
 		const auto rot=i%2 ? VideoRotation::Left : VideoRotation::Right;
@@ -480,9 +490,9 @@ static void stream(char* path,const char* codec,bool ten)
 	assert(cpuStart!=std::clock_t(-1) && cpuEnd>=cpuStart);
 	const double cpuUs=1.e6*(cpuEnd-cpuStart)/CLOCKS_PER_SEC;
 	assert(decoder.fRun002VideoPump.draining && driver.issued==frames && driver.reads==frames
-		&& driver.waits==2*frames && driver.sliceBytes);
+		&& pendingFrames && driver.waits==frames+pendingFrames && driver.sliceBytes);
 #ifndef RUN002_VLD_TRANSPORT
-	assert(driver.probes==1);
+	assert(driver.probes==1 && pendingFrames==frames);
 #endif
 	if (mask==RENKU_N150_CODEC_H264 || mask==RENKU_N150_CODEC_HEVC) assert(reordered);
 	assert(shown==frames-1 && dropped==1);

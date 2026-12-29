@@ -91,18 +91,8 @@ public:
 	// unref'd as soon as this succeeds. A full input slot never consumes it.
 	bool submit(int64_t pts, const AVFrame* frame)
 	{
-		if (!fPool || fSlot.buf[0] || !frame || pts<0 || pts<fLastPts
-			|| frame->format!=AV_PIX_FMT_VAAPI || !samePool(frame->hw_frames_ctx)
-			|| frame->width!=int(fLayout.width) || frame->height!=int(fLayout.height)
-			|| !frame->buf[0] || frame->buf[0]->data!=frame->data[3]
-			|| frame->crop_top || frame->crop_bottom || frame->crop_left || frame->crop_right
-			|| frame->decode_error_flags || (frame->flags&(AV_FRAME_FLAG_CORRUPT
-				| AV_FRAME_FLAG_DISCARD | AV_FRAME_FLAG_INTERLACED))
-			|| frame->color_range!=AVCOL_RANGE_MPEG
-			|| (frame->color_trc!=AVCOL_TRC_BT709 && frame->color_trc!=AVCOL_TRC_SMPTE170M)
-			|| (fMatrix==SdrMatrix::Limited709 ? frame->colorspace!=AVCOL_SPC_BT709
-				: (frame->colorspace!=AVCOL_SPC_BT470BG && frame->colorspace!=AVCOL_SPC_SMPTE170M)))
-			return false;
+		if (!fPool || fPending || fSlot.buf[0] || !frame || pts<0 || pts<fLastPts
+			|| !validFrame(frame)) return false;
 		// In FFmpeg 6.1 VAAPI, data[3] holds an ID, not a dereferenceable
 		// address. Zero is legal. Never truncate a foreign pointer to 32 bits.
 		const auto id=reinterpret_cast<uintptr_t>(frame->data[3]);
@@ -110,6 +100,7 @@ public:
 		for (int i=0;i<fTargets->nb_surfaces;++i) {
 			if (fTargets->surface_ids[i]!=id) continue;
 			if (av_frame_ref(&fSlot,frame)<0) return false;
+			fPending=fSlot.buf[0]->buffer;
 			fSurface=VASurfaceID(id);
 			fStatus=VA_STATUS_ERROR_INVALID_SURFACE;
 			fTransfer=Transfer::None;
@@ -125,17 +116,14 @@ public:
 	// Call only on the decoder worker, never on a Media Kit control thread.
 	Result advance()
 	{
-		if (!fPool || !fSlot.buf[0]) return Result::Empty;
-		if (fSlot.hw_frames_ctx) {
+		if (!fPool || (!fPending && !fSlot.buf[0])) return Result::Empty;
+		if (fPending) {
 			// A timeout may span a stream reconfiguration. Never sync the
 			// old ID via a new display or download from a substituted pool.
 			// Retain the frame until its original owner proves retirement.
-			if (!samePool(fSlot.hw_frames_ctx)) {
-				fStatus=VA_STATUS_ERROR_INVALID_SURFACE;
-				fDiscard=true;
-				return Result::SyncError;
-			}
+			if (!sameSurface()) return changedSurface();
 			fStatus=vaSyncSurface2(fDisplay,fSurface,0);
+			if (!sameSurface()) return changedSurface();
 			if (fStatus==VA_STATUS_ERROR_TIMEDOUT) return Result::Pending;
 			if (fStatus!=VA_STATUS_SUCCESS) {
 				fDiscard=true;
@@ -165,6 +153,7 @@ public:
 				fDiscard=true;
 				return Result::CopyError;
 			}
+			fPending=nullptr;
 			fTransfer=Transfer::Staged;
 		}
 		// On backpressure retain the transferred CPU frame, avoiding both
@@ -184,7 +173,7 @@ public:
 		if (!fPool) return;
 		fPlayer.seek();
 		fLastPts=-1;
-		if (fSlot.hw_frames_ctx) fDiscard=true;
+		if (fPending) fDiscard=true;
 		else if (fSlot.buf[0]) av_frame_unref(&fSlot);
 	}
 
@@ -197,13 +186,42 @@ public:
 	template<class Detach>
 	bool close(Detach detach)
 	{
-		if (fSlot.buf[0] || !fPlayer.close(detach)) return false;
+		if (fPending || fSlot.buf[0] || !fPlayer.close(detach)) return false;
 		releasePool();
 		fLastPts=-1;
 		return true;
 	}
 
 private:
+	bool validFrame(const AVFrame* frame) const
+	{
+		if (frame->format!=AV_PIX_FMT_VAAPI || !samePool(frame->hw_frames_ctx)
+			|| frame->width!=int(fLayout.width) || frame->height!=int(fLayout.height)
+			|| !frame->buf[0] || !frame->buf[0]->buffer || frame->buf[0]->data!=frame->data[3]
+			|| frame->crop_top || frame->crop_bottom || frame->crop_left || frame->crop_right
+			|| frame->decode_error_flags || (frame->flags&(AV_FRAME_FLAG_CORRUPT
+				| AV_FRAME_FLAG_DISCARD | AV_FRAME_FLAG_INTERLACED))
+			|| frame->color_range!=AVCOL_RANGE_MPEG
+			|| (frame->color_trc!=AVCOL_TRC_BT709 && frame->color_trc!=AVCOL_TRC_SMPTE170M)
+			|| (fMatrix==SdrMatrix::Limited709 ? frame->colorspace!=AVCOL_SPC_BT709
+				: (frame->colorspace!=AVCOL_SPC_BT470BG && frame->colorspace!=AVCOL_SPC_SMPTE170M)))
+			return false;
+		return true;
+	}
+
+	bool sameSurface() const
+	{
+		return validFrame(&fSlot) && fSlot.buf[0]->buffer==fPending
+			&& reinterpret_cast<uintptr_t>(fSlot.data[3])==fSurface;
+	}
+
+	Result changedSurface()
+	{
+		fStatus=VA_STATUS_ERROR_INVALID_SURFACE;
+		fDiscard=true;
+		return Result::SyncError;
+	}
+
 	bool samePool(const AVBufferRef* pool) const
 	{
 		if (!pool || pool->buffer!=fPool->buffer || pool->data!=fPool->data
@@ -273,9 +291,17 @@ private:
 		return ok;
 	}
 
-	Result finish(Result result) { av_frame_unref(&fSlot); return result; }
+	Result finish(Result result)
+	{
+		av_frame_unref(&fSlot);
+		fPending=nullptr;
+		return result;
+	}
 	Player fPlayer{};
 	AVFrame& fSlot;
+	// Identity of the retained VA allocation. Missing hw_frames_ctx does
+	// not prove that a transfer occurred or that a fence retired.
+	const AVBuffer* fPending=nullptr;
 	AVBufferRef* fPool=nullptr;
 	AVBufferRef* fIds=nullptr;
 	const AVVAAPIFramesContext* fTargets=nullptr;

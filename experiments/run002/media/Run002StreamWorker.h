@@ -44,7 +44,7 @@ public:
 	}
 	int sendSurfacePacket(const AVPacket* p)
 	{
-		if (!local || busy || (p && (p->size<=0 || unsigned(p->size)>limit
+		if (!local || phase!=Idle || (p && (p->size<=0 || unsigned(p->size)>limit
 			|| !p->data || (p->flags&AV_PKT_FLAG_CORRUPT) || p->side_data_elems)))
 			return AVERROR(EINVAL);
 		return avcodec_send_packet(codec,p);
@@ -54,31 +54,42 @@ public:
 	template<class Importer>
 	int receiveSurface(Importer& importer)
 	{
-		if (!local || busy) return AVERROR(EINVAL);
+		if (!local || phase!=Idle) return AVERROR(EINVAL);
+		// The importer can re-enter synchronously. Reserve the frame before
+		// calling libva or the importer, and allow exactly one retirement.
+		phase=Delivering;
 		int64_t stamp=0;
 		const auto rc=readySurface(stamp);
 		if (rc<0) {
 			if (rc!=AVERROR(EAGAIN) && rc!=AVERROR_EOF) local=false;
+			phase=Idle;
 			return rc;
 		}
 		if (!importer.offer(display,*frame,stamp)) {
 			local=false; // Never replay a failed import as a CPU download.
 			return AVERROR(EIO);
 		}
-		busy=&importer;
+		borrower=&importer;
+		phase=Borrowed;
 		return 0;
 	}
 	template<class Importer>
 	bool retireSurface(Importer& importer)
 	{
-		if (!local || busy!=&importer || !importer.retired(*frame)) return false;
+		if (!local || phase!=Borrowed || borrower!=&importer || !samePicture()) return false;
+		phase=Retiring;
+		if (!importer.retired(*frame) || !samePicture()) {
+			phase=Borrowed;
+			return false;
+		}
 		av_frame_unref(frame);
-		busy=nullptr;
+		borrower=nullptr;
+		phase=Idle;
 		return true;
 	}
 	bool closeSurfaces()
 	{
-		if (!local || busy) return false;
+		if (!local || phase!=Idle) return false;
 		local=false;
 		return finish();
 	}
@@ -185,24 +196,54 @@ private:
 		if (!(mask&q.codec) || !gate.attach(*codec,mask)) return AVERROR(ENODEV);
 		return avcodec_open2(codec,decoder,nullptr);
 	}
+	// One fixed VA pool per worker. A successful wait applies to one
+	// allocation on that pool, not to an arbitrary frame with a reused ID.
+	bool validPicture(int64_t& stamp) const
+	{
+		return gate.owns(*frame,stamp) && frame->format==AV_PIX_FMT_VAAPI
+			&& !(frame->flags&(AV_FRAME_FLAG_DISCARD|AV_FRAME_FLAG_CORRUPT|AV_FRAME_FLAG_INTERLACED))
+			&& !frame->decode_error_flags && frame->buf[0] && frame->buf[0]->buffer
+			&& frame->buf[0]->data==frame->data[3];
+	}
+	bool samePicture() const
+	{
+		int64_t stamp;
+		if (!validPicture(stamp) || stamp!=currentStamp || frame->buf[0]->buffer!=allocation
+			|| uintptr_t(frame->data[3])!=currentId || frame->hw_frames_ctx->buffer!=poolBuffer)
+			return false;
+		const auto* pool=reinterpret_cast<const AVHWFramesContext*>(frame->hw_frames_ctx->data);
+		return pool->hwctx==targets && pool->initial_pool_size==count
+			&& targets->nb_surfaces==count && targets->surface_ids==ids
+			&& !memcmp(ids,snapshot,count*sizeof(*ids));
+	}
 	int readySurface(int64_t& stamp,uint32_t* token=nullptr)
 	{
 		const auto status=avcodec_receive_frame(codec,frame);
 		if (status<0) return status;
-		if (!gate.owns(*frame,stamp) || frame->format!=AV_PIX_FMT_VAAPI
-			|| (frame->flags&(AV_FRAME_FLAG_DISCARD|AV_FRAME_FLAG_CORRUPT|AV_FRAME_FLAG_INTERLACED))
-			|| frame->decode_error_flags || !frame->buf[0]) return AVERROR_INVALIDDATA;
-		const auto* pool=reinterpret_cast<AVHWFramesContext*>(frame->hw_frames_ctx->data);
+		if (!validPicture(stamp)) return AVERROR_INVALIDDATA;
+		const auto* pool=reinterpret_cast<const AVHWFramesContext*>(frame->hw_frames_ctx->data);
 		const auto* va=static_cast<const AVVAAPIFramesContext*>(pool->hwctx);
 		const uintptr_t id=uintptr_t(frame->data[3]);
-		if (id>=VA_INVALID_SURFACE || frame->buf[0]->data!=frame->data[3]
-			|| pool->format!=AV_PIX_FMT_VAAPI || !va || !va->surface_ids
-			|| va->nb_surfaces!=pool->initial_pool_size || va->nb_surfaces>64)
+		if (!va || !va->surface_ids || va->nb_surfaces!=pool->initial_pool_size)
 			return AVERROR_INVALIDDATA;
 		const auto found=surfaceToken(id,va->surface_ids,va->nb_surfaces);
+		if (!found) return AVERROR_INVALIDDATA;
+		if (!poolBuffer) {
+			poolBuffer=frame->hw_frames_ctx->buffer;
+			targets=va;
+			ids=va->surface_ids;
+			count=va->nb_surfaces; // bounded by surfaceToken
+			for (int i=0;i<count;++i) {
+				for (int j=0;j<i;++j) if (ids[j]==ids[i]) return AVERROR_INVALIDDATA;
+				snapshot[i]=ids[i];
+			}
+		}
+		allocation=frame->buf[0]->buffer;
+		currentId=VASurfaceID(id);
+		currentStamp=stamp;
 		// WAIT is required both for a shared GPU image and a CPU download.
-		if (!found || vaSyncSurface2(display,VASurfaceID(id),250000000)!=VA_STATUS_SUCCESS)
-			return AVERROR(EIO);
+		if (!samePicture() || vaSyncSurface2(display,currentId,250000000)!=VA_STATUS_SUCCESS
+			|| !samePicture()) return AVERROR(EIO);
 		if (token) *token=found;
 		return 0;
 	}
@@ -250,7 +291,14 @@ private:
 			default: return AVERROR(EINVAL);
 		}
 	}
-	const void* busy=nullptr;
+	enum Phase { Idle, Delivering, Borrowed, Retiring } phase=Idle;
+	const void* borrower=nullptr;
+	const AVBuffer *poolBuffer=nullptr,*allocation=nullptr;
+	const AVVAAPIFramesContext* targets=nullptr;
+	const VASurfaceID* ids=nullptr;
+	VASurfaceID snapshot[64]{},currentId=VA_INVALID_SURFACE;
+	int count=0;
+	int64_t currentStamp=0;
 	bool used=false,local=false;
 	AVCodecContext* codec=nullptr;
 	AVPacket* packet=nullptr;

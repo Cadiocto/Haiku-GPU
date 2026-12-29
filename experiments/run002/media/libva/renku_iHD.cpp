@@ -37,9 +37,10 @@ constexpr Mode modes[]={
 };
 unsigned fourcc(unsigned format) { return format==nv ? VA_FOURCC_NV12 : VA_FOURCC_P010; }
 
+static_assert(maxTargets<=64,"one bit per source in a fixed VA context");
 struct Target {
 	unsigned id,width,height,format;
-	uint64_t seq;
+	uint64_t seq,sources;
 	bool bound,visible;
 };
 struct Buffer {
@@ -131,6 +132,7 @@ struct Driver {
 			return VA_STATUS_ERROR_DECODING_ERROR;
 		}
 		s->visible=true;
+		s->sources=0; // the decoder no longer reads its reference pictures
 		return VA_STATUS_SUCCESS;
 	}
 	bool unbind()
@@ -144,7 +146,7 @@ struct Driver {
 		mode=nullptr;
 		for (auto& s:surfaces) {
 			s.bound=s.visible=false;
-			s.seq=0;
+			s.seq=s.sources=0;
 		}
 		return true;
 	}
@@ -169,7 +171,7 @@ VAStatus createSurfaces(C c,unsigned format,unsigned w,unsigned h,VASurfaceID* i
 	for (auto& s:d.surfaces) available+=!s.id;
 	if (available<n) return VA_STATUS_ERROR_MAX_NUM_EXCEEDED;
 	for (auto& s:d.surfaces) if (!s.id) {
-		s={d.next(),w,h,format,0,false,false};
+		s={d.next(),w,h,format,0,0,false,false};
 		*ids++=s.id;
 		if (!--n) break;
 	}
@@ -257,10 +259,16 @@ VAStatus render(C c,VAContextID id,VABufferID* ids,int n)
 // tracking and validation of the kernel snapshot remain the owner's job.
 struct References {
 	VASurfaceID slots[16]{};
-	bool valid(const Driver& d,VASurfaceID id) const
+	uint64_t sources=0;
+	bool include(const Driver& d,VASurfaceID id)
 	{
-		for (const auto& t:d.surfaces)
-			if (t.id==id && t.bound && t.seq && t.seq<=d.serial) return true;
+		for (unsigned i=0;i<maxTargets;++i) {
+			const auto& t=d.surfaces[i];
+			if (t.id==id && t.bound && t.seq && t.seq<=d.serial) {
+				sources|=uint64_t(1)<<i;
+				return true;
+			}
+		}
 		return false;
 	}
 	bool slice(unsigned codec,const void* bytes) const
@@ -316,7 +324,7 @@ bool picture(const Driver& d,unsigned id,const void* bytes,const Target& t,Refer
 			for (unsigned i=0;i<16;++i) {
 				const auto& r=p.ReferenceFrames[i];
 				if (r.flags&VA_PICTURE_H264_INVALID) continue;
-				if (!refs.valid(d,r.picture_id)) return false;
+				if (!refs.include(d,r.picture_id)) return false;
 				refs.slots[i]=r.picture_id;
 			}
 			return p.CurrPic.picture_id==id && !p.pic_fields.bits.field_pic_flag
@@ -329,7 +337,7 @@ bool picture(const Driver& d,unsigned id,const void* bytes,const Target& t,Refer
 			for (unsigned i=0;i<15;++i) {
 				const auto& r=p.ReferenceFrames[i];
 				if (r.flags&VA_PICTURE_HEVC_INVALID) continue;
-				if (!refs.valid(d,r.picture_id)) return false;
+				if (!refs.include(d,r.picture_id)) return false;
 				refs.slots[i]=r.picture_id;
 			}
 			return p.CurrPic.picture_id==id && p.pic_width_in_luma_samples==t.width
@@ -340,9 +348,9 @@ bool picture(const Driver& d,unsigned id,const void* bytes,const Target& t,Refer
 			memcpy(&p,bytes,sizeof(p));
 			const auto& b=p.pic_fields.bits;
 			if (b.frame_type && !b.intra_only
-				&& (!refs.valid(d,p.reference_frames[b.last_ref_frame])
-					|| !refs.valid(d,p.reference_frames[b.golden_ref_frame])
-					|| !refs.valid(d,p.reference_frames[b.alt_ref_frame]))) return false;
+				&& (!refs.include(d,p.reference_frames[b.last_ref_frame])
+					|| !refs.include(d,p.reference_frames[b.golden_ref_frame])
+					|| !refs.include(d,p.reference_frames[b.alt_ref_frame]))) return false;
 			return p.frame_width==t.width && p.frame_height==t.height;
 		}
 		case RENKU_N150_CODEC_AV1: {
@@ -351,7 +359,7 @@ bool picture(const Driver& d,unsigned id,const void* bytes,const Target& t,Refer
 			if (p.pic_info_fields.bits.frame_type&1) { // inter or switch
 				if (p.primary_ref_frame>7) return false;
 				for (auto index:p.ref_frame_idx)
-					if (index>=8 || !refs.valid(d,p.ref_frame_map[index])) return false;
+					if (index>=8 || !refs.include(d,p.ref_frame_map[index])) return false;
 			}
 			return p.current_frame==id && !p.anchor_frames_list && !p.anchor_frames_num
 				&& !p.film_grain_info.film_grain_info_fields.bits.apply_grain
@@ -394,6 +402,9 @@ VAStatus submit(C c,VAContextID id)
 	if (!d.call(RENKU_VLD_SUBMIT,q)) return failed;
 	auto* s=d.target(target);
 	s->seq=d.serial;
+	// Conservatively pin the entire submitted AVC/HEVC reference set,
+	// including references used by another slice of this picture.
+	s->sources=refs.sources;
 	s->visible=false;
 	return VA_STATUS_SUCCESS;
 }
@@ -557,6 +568,15 @@ void install(VADriverVTable& v)
 		if (d.lost || !d.context || d.contextId!=id || d.active || !s || !s->bound) return invalid;
 		if (s->seq && !s->visible) {
 			const auto status=d.wait(target,0);
+			if (status!=VA_STATUS_SUCCESS) return status;
+		}
+		// Visibility of this target retires its producer, not subsequent
+		// P/B pictures still reading it. Poll only those consumers. A
+		// timeout leaves the old image, sequence and all pending pins intact.
+		const auto bit=uint64_t(1)<<(s-d.surfaces);
+		for (const auto& consumer:d.surfaces) {
+			if (!(consumer.sources&bit)) continue;
+			const auto status=d.wait(consumer.id,0);
 			if (status!=VA_STATUS_SUCCESS) return status;
 		}
 		s->seq=0;

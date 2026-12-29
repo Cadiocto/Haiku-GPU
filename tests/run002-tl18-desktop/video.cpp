@@ -184,7 +184,9 @@ struct Pattern {
 		const auto id=VASurfaceID(uintptr_t(f.data[3]));
 		auto& slot=driver.surface(id);
 		assert(!last && slot.tag && slot.read!=slot.tag && !driver.reads);
-		assert(driver.waits==leases+1);
+		// Reusing a DPB reference can also poll a later picture in
+		// decode order. Require the exact output sequence to be visible.
+		assert(slot.visible==slot.tag && driver.waits>=leases+1 && driver.waits<=driver.issued);
 		seq=slot.tag;
 		auto* names=pairs[&slot-driver.targets];
 		const bool setup=!names[0];

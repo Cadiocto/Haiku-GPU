@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Совместный кандидат после №128 и защита опорных кадров
+
+Проверить очередной push n150-offline-pipeline.yml без дубля. Первые точки контроля — новые IRIS_CLIENT_ELF и HAIKU_SYNC_UAPI, затем все ошибки из iris-native.log, семь ELF и второй гостевой запуск. Сохранены все подготовленные изменения. Следующие работы по 2D, AVC и EGL продолжаются отдельно.
+
+[№128](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059404), попытка 1, [a7f3996d](https://github.com/Cadiocto/Haiku-GPU/commit/a7f3996d77d0843cc0007513d3c98d1bec5aec28), дерево 4744de8ecc0b5b3a2570eec45e58d377f2779acc. Базовые компоненты, рабочий стол и Direct прошли. Первый сбой на шаге 7 в tests/run002-iris/loader.py, не найден include/drm-uapi/drm.h. Шаг 8 и Live пропущены. Скачан и сверен [ZIP 18131184353](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059404/artifacts/18131184353), SHA-256 49925384f490b187fcf6fb1d6253330af375cbffd5de6d3d0dfa58b2ef8f2b05. Проверены source.txt, семь ELF и DIRECT.sha256. verify-desktop-run.py --native-dir подтвердил BView и render_service/v6 у трёх модулей. Набор входов и независимый шаг 8 исправлены в 36586586. [Окно №16](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52488059769) прошло. RC2, поворот и физическая точка №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Нативная пара BView и проверка вывода
 
 После №128 выполнить verify-desktop-run.py для n150_desktop_run и app_server с --native-dir. Отдельно в работе видео. Требуется новый прогон с итоговыми бинарниками и обеими загрузками QEMU.

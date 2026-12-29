@@ -25,6 +25,7 @@ struct Fixture {
 	unsigned probes=0, syncs=0, reads=0, maps=0, unmaps=0, destroys=0;
 	int fault=0;
 	VAStatus status=VA_STATUS_ERROR_TIMEDOUT;
+	AVFrame* changeDuringWait=nullptr;
 	VAProfile profile=VAProfileNone;
 	VASurfaceID id() const { return ten ? 73 : 0; }
 	unsigned format() const { return ten ? VA_FOURCC_P010 : VA_FOURCC_NV12; }
@@ -66,6 +67,8 @@ struct Fixture {
 			auto& f=get(ctx);
 			assert(f.acquired && id==f.id() && timeout==0);
 			++f.probes;
+			if (f.changeDuringWait)
+				f.changeDuringWait->data[3]=reinterpret_cast<uint8_t*>(123);
 			return f.status;
 		};
 		api.vaSyncSurface=[](VADriverContextP ctx,VASurfaceID id) {
@@ -250,6 +253,27 @@ static void run(bool ten)
 	// A seek during a lost display binding cannot release a still-busy
 	// surface or schedule download on another display with the same ID.
 	const auto waits=f.probes;
+	// The allocation remains pinned through malformed slot metadata, even
+	// if the slot temporarily appears empty or already downloaded.
+	auto changed=[&](auto& member,auto replacement) {
+		const auto good=member;
+		member=replacement;
+		assert(p.advance()==R::SyncError && p.lastSync()==VA_STATUS_ERROR_INVALID_SURFACE);
+		p.seek();
+		assert(!p.close(detach) && f.probes==waits && !f.reads);
+		member=good;
+	};
+	changed(held->hw_frames_ctx,nullptr);
+	changed(held->buf[0],nullptr);
+	AVBufferRef* other=av_buffer_alloc(1);
+	assert(other);
+	changed(held->buf[0]->buffer,other->buffer);
+	av_buffer_unref(&other);
+	changed(held->data[3],reinterpret_cast<uint8_t*>(123));
+	held->buf[0]->data=reinterpret_cast<uint8_t*>(123);
+	changed(held->data[3],held->buf[0]->data);
+	held->buf[0]->data=held->data[3];
+	changed(held->width,6);
 	endpoint->display=&foreign.display;
 	assert(p.advance()==R::SyncError && p.lastSync()==VA_STATUS_ERROR_INVALID_SURFACE);
 	p.seek();
@@ -263,6 +287,12 @@ static void run(bool ten)
 	assert(p.advance()==R::Pending && f.syncs==0 && f.reads==0);
 	f.status=VA_STATUS_SUCCESS;
 	assert(p.advance()==R::Discarded && !held->buf[0] && !f.syncs);
+	enqueue(0);
+	f.changeDuringWait=held;
+	assert(p.advance()==R::SyncError && !f.reads && !p.close(detach));
+	f.changeDuringWait=nullptr;
+	held->data[3]=held->buf[0]->data;
+	assert(p.advance()==R::Discarded && !f.reads && !held->buf[0]);
 	enqueue(0);
 	f.status=VA_STATUS_ERROR_DECODING_ERROR;
 	assert(p.advance()==R::SyncError && p.lastSync()==VA_STATUS_ERROR_DECODING_ERROR);

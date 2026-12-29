@@ -17,7 +17,7 @@ def stage(os):
         os / "src/apps/mediaplayer/supplier/ProxyVideoSupplier.cpp": "818d351a79864bdb21ba3320374df8c3e45616641499fb576cd800099468fc35",
         os / "src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp": "45b816a6e431fc38330bbfff3b5805bf8e5e3f7d042d81953991f0127f656c3d",
         os / "src/apps/mediaplayer/Jamfile": "a7841fe26dd79e7f8977b76f6314841d245bfc5ed8e25e8804ea8d8d41c777ef",
-        plugin / "AVCodecDecoder.cpp": "033a2cd410490b182e4dc59564b95962f09d46332e537f32b02e01feb6c430ad",
+        plugin / "AVCodecDecoder.cpp": "c8e536484e69424d21446b2e71624e997c9416354493c65f673185cd42c710da",
         plugin / "Run002StreamClient.h": "6f7937df5dd5e797334df238903d7a00db6c6b5b7930d55886873b3f22c6921d",
         plugin / "Run002TimeWindow.h": "7caf270934a0442e6bc203ab89338222fc7941c12a864041424698d73cb02fe0",
         plugin / "Run002StreamWire.h": "cb745c56bffa453e5c893bd82b2242d94f206795a255384d84c1514d5aa76396",

@@ -44,7 +44,23 @@ for f in AVCodecDecoder.cpp AVCodecDecoder.h Utilities.h Jamfile; do
         cp "$host/renku-media/${src#os/}/$f" "$src/$f"
     fi
 done
-bash "$here/stage-decoder.sh" os
+# Exercise the same reader and MediaPlayer staging as the live image. The
+# standalone header-only export can omit the Renku checkout.
+player=src/apps/mediaplayer/media_node_framework
+if [[ $1 == --private-ffmpeg6 ]]; then
+    git -C "$os" archive "$rev" "$player" "${src#os/}/AVFormatReader.cpp" | tar -xf - -C os
+elif [[ -f "$host/../iris/renku/${src#os/}/AVFormatReader.cpp" ]]; then
+    cp "$host/../iris/renku/${src#os/}/AVFormatReader.cpp" "$src/"
+    mkdir -p "os/$(dirname "$player")"
+    cp -R "$host/renku-media/$player" "os/$player"
+fi
+if [[ -f "$src/AVFormatReader.cpp" ]]; then
+    bash "$here/../boot/stage-live-media.sh" os >live.log
+    (cd os && sha256sum --quiet -c <(grep '^[a-f0-9]\{64\} ' ../live.log))
+    sha256sum "$src"/{AVCodecDecoder.cpp,AVFormatReader.cpp,Jamfile}
+else
+    bash "$here/stage-decoder.sh" os
+fi
 grep -Eq '^[[:space:]]*network$' "$src/Jamfile"
 python3 - "$src" "$testdir/../run002_va_streams.cpp" <<'PY'
 from pathlib import Path
@@ -53,7 +69,8 @@ d=Path(sys.argv[1])
 s=(d/'AVCodecDecoder.cpp').read_text()
 with open('decoder.inc','w') as stream:
     for m in ('_ResetTempPacket', '_LoadNextChunkIfNeededAndAssignStartTime',
-              '_CopyChunkToChunkBufferAndAddPadding', '_DecodeNextVideoFrame','_OpenVideoCodec'):
+              '_CopyChunkToChunkBufferAndAddPadding', '_DecodeNextVideoFrame','_OpenVideoCodec',
+              'SeekedTo','NegotiateOutputFormat','Decode'):
         at=s.index('\nAVCodecDecoder::'+m+'(')
         print(s[s.rindex('\n',0,at)+1:s.index('\n}',at)+2],file=stream)
 u=(d/'Utilities.h').read_text()
@@ -61,6 +78,17 @@ start=u.index('struct avpacket_user_data {')
 Path('metadata.inc').write_text(u[start:u.index('\n};',start)+3]+'\n')
 u=Path(sys.argv[2]).read_text()
 s=u[u.index('#include "metadata.inc"'):u.index('static void packetCases()')]
+if (d/'AVFormatReader.cpp').exists():
+    reader=(d/'AVFormatReader.cpp').read_text()
+    with open('reader.inc','w') as stream:
+        for m in ('_ConvertFromStreamTimeBase','GetNextChunk'):
+            at=reader.index('\nStreamBase::'+m+'(')
+            print(reader[reader.rindex('\n',0,at)+1:reader.index('\n}',at)+2],file=stream)
+    s=s[:s.index('struct media_header {')]+'#define RUN002_LIVE_READER 1\n#include "reader.h"\n'+s[s.index('struct AVCodecDecoder {'):]
+    s=s[:s.index('\t\tav_packet_rescale_ts(source,')]+"""
+        StreamBase reader{*source,input->streams[0]};
+        return reader.GetNextChunk(bytes,n,header);
+"""+s[s.index('\n\t}\n\t~AVCodecDecoder()'):]
 s=s.replace('struct AVCodecDecoder {','''struct AVCodecDecoder {
     enum { B_CODEC_TYPE_INFO=11 };
     struct Format { unsigned user_data_type=B_CODEC_TYPE_INFO;
@@ -69,17 +97,30 @@ s=s.replace('struct AVCodecDecoder {','''struct AVCodecDecoder {
     n150_stream::Client fRun002Stream;
     const AVCodec *fCodec=nullptr,*fContextCodec=nullptr;
     status_t _OpenVideoCodec();
-    status_t _AllocateCodecContext(const AVCodec*) { abort(); }
+    bool fCodecInitDone=false,fIsAudio=false;
+    int64 fFrame=0;
+    int fDecodedDataBufferOffset=0,fDecodedDataBufferSize=0,fDecodedDataSizeInBytes=0;
+    AVFrame* fFilterFrame=nullptr;
+    FakeGraph* fFilterGraph=nullptr;
+    status_t SeekedTo(int64,bigtime_t);
+    status_t Decode(void*,int64*,media_header*,media_decode_info*);
+    status_t NegotiateOutputFormat(media_format*);
+    status_t _DecodeVideo(void*,int64*,media_header*,media_decode_info*) { abort(); }
+    status_t _DecodeAudio(void*,int64*,media_header*,media_decode_info*) { abort(); }
+    const AVCodec* _VideoCodec() { return fCodec; }
+    status_t _AllocateCodecContext(const AVCodec*) { return B_OK; }
+    status_t _NegotiateVideoOutputFormat(media_format* fmt) { return fmt->prime; }
+    status_t _NegotiateAudioOutputFormat(media_format*) { abort(); }
     void _ApplyEssentialVideoContainerPropertiesToContext() { abort(); }''')
 Path('harness.inc').write_text(s)
 PY
 flags=(-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti -O2
-    -fsanitize=undefined -fno-sanitize-recover=all -I. -I"$src" -I"$testdir/.."
+    -fsanitize=undefined -fno-sanitize-recover=all -I. -I"$src" -I"$testdir/.." -I"$testdir/../run002-tl18-desktop"
     -isystem "$sdk" -isystem "$va" -I"$here" -I"$here/libva" -I"$here/../render")
 if [[ ${N150_STREAM_ASAN:-0} == 1 ]]; then flags+=(-fsanitize=address -fno-omit-frame-pointer); fi
 if [[ ${2:-} == --headers-ffmpeg6 ]]; then
     # Compile only. Never link the FFmpeg 6 ABI to the FFmpeg 7 host runtime.
-    for unit in "$testdir/reply.cpp" "$testdir/client.cpp" "$here/../integration/NativeVaWorker.cpp" "$testdir/../run002_avc_idr.cpp"; do
+    for unit in "$testdir/reply.cpp" "$testdir/client.cpp" "$testdir/ownership.cpp" "$here/../integration/NativeVaWorker.cpp" "$testdir/../run002_avc_idr.cpp"; do
         "${CXX:-g++}" "${flags[@]}" -DN150_TEST_STREAM_PROGRAM="\"$work/player\"" \
             -c "$unit" -o "${unit##*/}.o"
         echo "PASS Linux FFmpeg 6.1.5 VA 1.22 ${unit##*/} compile_only=1 VCS=NOT_RUN"
@@ -97,7 +138,12 @@ fi
     "$testdir/client.cpp" "$here/../integration/NativeVaWorker.cpp" \
     -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create,--wrap=waitpid ./renku_iHD_drv_video.so \
     "${libs[@]}" -lm -pthread -ldl -o player
+"${CXX:-g++}" "${flags[@]}" -no-pie "$testdir/ownership.cpp" \
+    -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create \
+    -Wl,--wrap=avcodec_receive_frame,--wrap=vaSyncSurface2 ./renku_iHD_drv_video.so \
+    "${libs[@]}" -lm -pthread -ldl -o ownership
 run002_consume_clip() {
+    if [[ $codec == h264 ]]; then ./ownership clip.mkv; fi
     ./player clip.mkv "$codec" "$bits"
 }
 source "$here/generate-clips.sh"
