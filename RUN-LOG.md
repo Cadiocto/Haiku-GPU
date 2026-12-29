@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · VP9 и AV1 · очередность тайлов и опорных кадров
+
+См. tests/run002-tile-program/README-RU.md. Для N150_INTEL_TILES и N150_MESA_TABLES использованы закреплённые vdbox 24.4.4 и Mesa ANV. Дважды пройден bash tests/run002-tile-program/check.sh с reference/host и с --private-ffmpeg6, libva и приватной сборкой 6.1.5. Воспроизведено на объединённом дереве.
+
+Статус VCS=NOT_RUN, обратное обновление энтропии моделируется. Частный код ещё не подключён к выдаче задач устройству. Нативный [№133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) запущен раньше этой группы. База [c60ce9aa](https://github.com/Cadiocto/Haiku-GPU/commit/c60ce9aaa8ba0d486446bd2ea5f0acbc6655e6bd).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Проверка второго старта до запуска проб
 
 Изменены boot/media/guest_probes.py и tests/run002_guest_report_bcs0.py. Повторены python3 -B tests/run002_bcs0_contract.py, tests/run002_platform_provider_v4.py, tests/run002_guest_report_bcs0.py и experiments/run002/boot/media/test_guest_probes.py. Пройдены все четыре проверки, добавлено 17 отрицательных сценариев.
