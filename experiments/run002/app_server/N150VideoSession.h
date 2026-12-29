@@ -14,6 +14,10 @@ enum class VideoState { Empty, Idle, Ready, Drawn, Sent, Draining, Lost };
 struct VideoTraffic {
 	uint64_t offered=0,shared=0,software=0,downloaded=0;
 	uint64_t uploadBytes=0,downloadBytes=0,bitmapBytes=0;
+	// Successful operations in the VAImage path, including copies that
+	// preceded an unsuccessful map, unmap or offer. Count texel payload
+	// only. The driver may move padding internally.
+	uint64_t vaReads=0,vaReadBytes=0,vaUploadBytes=0,vaNewPairs=0,vaUpdatedPairs=0;
 	uint64_t draws=0,windowCopies=0,swaps=0,acknowledged=0,released=0,canceled=0,restored=0;
 };
 struct VideoSwap {
@@ -232,6 +236,7 @@ public:
 		return true;
 	}
 private:
+	friend class VaTransfer;
 	bool producer() const {
 		return eglGetCurrentContext()==writer && eglGetCurrentDisplay()==display;
 	}

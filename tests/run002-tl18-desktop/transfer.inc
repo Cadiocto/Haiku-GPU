@@ -121,7 +121,8 @@ static void transferFaults()
 		input->colorspace=AVCOL_SPC_BT709;
 		input->color_primaries=AVCOL_PRI_BT709;
 		input->color_trc=AVCOL_TRC_BT709;
-		const auto before=c.session.traffic().offered;
+		const auto previous=c.session.traffic();
+		const auto before=previous.offered;
 		const bool accepted=fault==Disconnect || fault==Close || fault==Destroy;
 		{
 			VaTransfer t(c.session);
@@ -142,6 +143,11 @@ static void transferFaults()
 		}
 		assert(c.session.state()==VideoState::Idle && c.session.traffic().offered==before+accepted);
 		assert(av_buffer_get_ref_count(input->buf[0])==1);
+		const auto& t=c.session.traffic();
+		assert(t.vaReads-previous.vaReads==unsigned(fault>=Map)
+			&& t.vaReadBytes-previous.vaReadBytes==sizeof(bytes)*(fault>=Map)
+			&& t.vaUploadBytes-previous.vaUploadBytes==sizeof(bytes)*(fault>Upload)
+			&& t.vaNewPairs-previous.vaNewPairs==unsigned(fault>Upload) && !t.vaUpdatedPairs);
 		// Ambiguous unmap/destroy pins only the image's device until
 		// this isolated test worker exits. Never recycle or retry.
 		assert(av_buffer_get_ref_count(input->hw_frames_ctx)==1+(fault>=Unmap));
@@ -150,4 +156,133 @@ static void transferFaults()
 		av_frame_free(&input);
 	}
 	puts("PASS VA_TRANSFER 10 lifecycle controls, zero surface, pre-submit cleanup, uncertain image quarantine");
+}
+
+// Exercise the real VAImage -> GL upload, including nonzero origins,
+// different pitches, reversed plane order, outward padding and seek.
+// Only the VA storage and return from the pbuffer are synthetic.
+static void resizeTransfer()
+{
+	static VAImage image;
+	static std::vector<uint8_t> bytes;
+	static unsigned creates=0,destroys=0,reads=0,unmaps=0;
+	TransportDriver driver(VAProfileH264High,false);
+	auto& api=driver.va;
+	api.vaCreateImage=[](VADriverContextP,VAImageFormat* fmt,int width,int height,VAImage* v) {
+		assert(creates==destroys && width==image.width && height==image.height);
+		assert(fmt->fourcc==image.format.fourcc);
+		*v=image;
+		++creates;
+		return VA_STATUS_SUCCESS;
+	};
+	api.vaGetImage=[](VADriverContextP,VASurfaceID id,int x,int y,unsigned width,unsigned height,VAImageID dst) {
+		assert(id==0 && !x && !y && width==image.width && height==image.height && dst==image.image_id);
+		++reads;
+		return VA_STATUS_SUCCESS;
+	};
+	api.vaMapBuffer=[](VADriverContextP,VABufferID id,void** data) {
+		assert(id==image.buf && reads==unmaps+1);
+		*data=bytes.data()+32;
+		return VA_STATUS_SUCCESS;
+	};
+	api.vaUnmapBuffer=[](VADriverContextP,VABufferID id) {
+		assert(id==image.buf && reads==++unmaps);
+		return VA_STATUS_SUCCESS;
+	};
+	api.vaDestroyImage=[](VADriverContextP,VAImageID id) {
+		assert(id==image.image_id && creates==++destroys && reads==unmaps);
+		return VA_STATUS_SUCCESS;
+	};
+	Context c;
+	AVVAAPIDeviceContext va{};
+	va.display=&driver.display;
+	AVHWDeviceContext device{};
+	device.type=AV_HWDEVICE_TYPE_VAAPI;
+	device.hwctx=&va;
+	uint64_t payload=0;
+	n150_ipc::Tag stale{};
+	for (unsigned epoch=1;epoch<=4;++epoch) {
+		const bool ten=epoch==2 || epoch==3,full=epoch>2,hd=epoch&1;
+		const unsigned b=ten?2:1,cols=w+2*(epoch%3),rows=h+2*(epoch%2);
+		image={};
+		image.image_id=10+epoch;
+		image.buf=20+epoch;
+		image.width=cols;
+		image.height=rows;
+		image.format.fourcc=ten?VA_FOURCC_P010:VA_FOURCC_NV12;
+		image.format.byte_order=VA_LSB_FIRST;
+		image.format.bits_per_pixel=12*b;
+		image.num_planes=2;
+		unsigned cursor=16;
+		for (unsigned i:{epoch&1,1u-(epoch&1)}) {
+			image.pitches[i]=(cols+8+i*12)*b;
+			image.offsets[i]=cursor;
+			image.data_size=cursor+image.pitches[i]*((rows>>i)-1)+cols*b;
+			cursor=image.data_size+24;
+		}
+		assert(VaTransfer::layout(image,cols,rows,ten));
+		auto* input=av_frame_alloc();
+		assert(input);
+		input->hw_frames_ctx=av_buffer_allocz(sizeof(AVHWFramesContext));
+		input->buf[0]=av_buffer_create(nullptr,0,[](void*,uint8_t*){},nullptr,AV_BUFFER_FLAG_READONLY);
+		assert(input->hw_frames_ctx && input->buf[0]);
+		auto& pool=*reinterpret_cast<AVHWFramesContext*>(input->hw_frames_ctx->data);
+		pool.width=cols;
+		pool.height=rows;
+		input->format=pool.format=AV_PIX_FMT_VAAPI;
+		pool.sw_format=ten?AV_PIX_FMT_P010LE:AV_PIX_FMT_NV12;
+		pool.device_ctx=&device;
+		input->color_range=full?AVCOL_RANGE_JPEG:AVCOL_RANGE_MPEG;
+		input->colorspace=hd?AVCOL_SPC_BT709:AVCOL_SPC_SMPTE170M;
+		VaTransfer stream(c.session);
+		assert(stream.begin(epoch));
+		for (unsigned frame=0;frame<3;++frame) {
+			const auto seq=3*epoch+frame;
+			input->width=cols-(frame==0);
+			input->height=rows-(frame==0);
+			input->crop_left=3;
+			input->crop_top=5;
+			const Box crop{3,5,input->width-3,input->height-5};
+			bytes.assign(image.data_size+64,0xd7);
+			for (unsigned p=0;p<2;++p) for (unsigned y=0;y<(rows>>p);++y)
+				for (unsigned x=0;x<cols;++x) {
+					unsigned buf[3]{};
+					sample(buf,ten,seq,unsigned(x>=w/2)+2*unsigned(y>=(h>>(p+1))));
+					auto* ptr=bytes.data()+32+image.offsets[p]+image.pitches[p]*y;
+					const auto v=buf[p?p+(x&1):0];
+					if (ten) reinterpret_cast<uint16_t*>(ptr)[x]=(v<<6)|63;
+					else ptr[x]=v;
+				}
+			const auto original=bytes;
+			assert(stream.offer(va.display,*input,frame*1000) && bytes==original);
+			const auto tag=stream.token();
+			assert(!stream.close() && !stream.cancel(stale) && !stream.retired(*input));
+			assert(!stream.offer(va.display,*input,frame*1000+1));
+			assert(creates==epoch && av_buffer_get_ref_count(input->buf[0])==2);
+			if (frame==1) waitFor([&]{return stream.cancel(tag);});
+			else compose(c,stream,tag,frame?270:90,seq,ten,full,hd,crop,255);
+			assert(!stream.close() && !stream.cancel(tag) && av_buffer_get_ref_count(input->buf[0])==2);
+			c.read();
+			assert(!stream.retired(*input));
+			c.write();
+			auto changed=*input;
+			auto ref=*input->hw_frames_ctx;
+			++ref.data;
+			changed.hw_frames_ctx=&ref;
+			assert(!stream.retired(changed));
+			assert(stream.retired(*input) && !stream.retired(*input));
+			assert(av_buffer_get_ref_count(input->buf[0])==1);
+			payload+=uint64_t(cols)*rows*b*3/2;
+			stale=tag;
+		}
+		assert(stream.close() && destroys==epoch && av_buffer_get_ref_count(input->hw_frames_ctx)==1);
+		av_frame_free(&input);
+	}
+	const auto& t=c.session.traffic();
+	assert(t.vaReads==12 && reads==12 && unmaps==12 && creates==4 && destroys==4
+		&& t.vaNewPairs==4 && t.vaUpdatedPairs==8 && t.vaReadBytes==payload
+		&& t.vaUploadBytes==payload && t.downloadBytes==payload && t.uploadBytes==payload
+		&& !t.bitmapBytes && t.canceled==4 && t.released==8);
+	printf("PASS VA_TRANSFER epochs=4 pairs=4 reused=8 crops=12 canceled=4 VA_bytes=%llu GL_bytes=%llu\n",
+		(unsigned long long)t.vaReadBytes,(unsigned long long)t.vaUploadBytes);
 }

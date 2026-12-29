@@ -115,8 +115,13 @@ int main(int argc,char** argv)
 	n150_gl::WindowWorker<WindowSink> worker(sink);
 	const int rc=worker.run(argc,argv);
 	const auto& t=worker.traffic();
-	fprintf(stderr,"N150_WINDOW result=%d frames=%llu VA_bytes=%llu GL_bytes=%llu bitmap_bytes=%llu scanout=UNTESTED\n",
+	fprintf(stderr,"N150_WINDOW result=%d frames=%llu VA_bytes=%llu GL_bytes=%llu bitmap_bytes=%llu "
+		"VA_reads=%llu VA_read_bytes=%llu VA_upload_bytes=%llu new_pairs=%llu updated_pairs=%llu "
+		"scanout=UNTESTED\n",
 		rc,(unsigned long long)t.windowCopies,(unsigned long long)t.downloadBytes,
-		(unsigned long long)t.uploadBytes,(unsigned long long)t.bitmapBytes);
+		(unsigned long long)t.uploadBytes,(unsigned long long)t.bitmapBytes,
+		(unsigned long long)t.vaReads,(unsigned long long)t.vaReadBytes,
+		(unsigned long long)t.vaUploadBytes,(unsigned long long)t.vaNewPairs,
+		(unsigned long long)t.vaUpdatedPairs);
 	return rc;
 }

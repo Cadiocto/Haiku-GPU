@@ -94,6 +94,8 @@ static int child(int argc,char** argv)
 		const auto& t=c.session.traffic();
 		assert(!driver.context && driver.freed==driver.allocated && driver.reads==driver.waits
 			&& driver.reads==t.downloaded && !t.shared && !t.software
+			&& t.vaReads==driver.reads && t.vaNewPairs==1 && t.vaUpdatedPairs+1==t.vaReads
+			&& t.vaReadBytes==t.downloadBytes && t.vaUploadBytes==t.uploadBytes
 			&& t.downloaded==t.released+t.canceled && t.downloadBytes==t.uploadBytes
 			&& t.uploadBytes==w*h*3/2*(ten?2:1)*t.downloaded && t.released==unsigned(count)
 			&& t.canceled==unsigned(count?16-count:1)
@@ -106,6 +108,7 @@ static int child(int argc,char** argv)
 	assert(!n150_direct::run(argc,argv,c.session,c.desk,pattern,owner));
 	assert(!driver.context && driver.freed==driver.allocated && !driver.reads);
 	const auto& t=c.session.traffic();
+	assert(!t.vaReads && !t.vaReadBytes && !t.vaUploadBytes && !t.vaNewPairs && !t.vaUpdatedPairs);
 	assert(t.shared==t.released+t.canceled && t.shared==driver.waits && !t.uploadBytes
 		&& !t.downloadBytes && t.draws==t.swaps && t.swaps==t.acknowledged);
 	if (count) assert(t.released==unsigned(count) && t.canceled==unsigned(16-count));
@@ -127,6 +130,7 @@ int main(int argc,char** argv)
 	assert(!setenv("LIBGL_ALWAYS_SOFTWARE","1",1) && !setenv("GALLIUM_DRIVER","llvmpipe",1));
 	if (argc==2 && !strcmp(argv[1],"--transfer-faults")) {
 		n150_gl::transferFaults();
+		n150_gl::resizeTransfer();
 		return 0;
 	}
 	assert(argc==2 && !strcmp(argv[1],"--direct"));

@@ -56,6 +56,27 @@ for symbol in 'BView::DrawBitmap(' 'BWindow::BWindow(' 'BBitmap::BBitmap(' 'BApp
     grep -Fq " U $symbol" "$tmp/imports" || { echo "missing worker import $symbol" >&2; exit 1; }
 done
 if grep -Eq ' U (gl[A-Z]|egl[A-Z]|__wrap_|__vaDriverInit)' "$tmp/imports"; then exit 1; fi
+# Compile the optional fixed-pool provider with the exact staged
+# VideoImport headers. It stays out of the default transfer executable.
+cp "$here/../../experiments/run002/app_server/N150VideoImages.h" "$tmp/"
+cat > "$tmp/provider.cpp" <<'CPP'
+#define N150_VIDEO_API 1
+#include "IrisClientApi.h"
+#include "N150VideoImages.h"
+namespace n150_gl {
+bool checkProvider(VideoImages& source, VADisplay d, AVFrame& f, GLuint y, GLuint uv,
+    VASurfaceID id, n150_ipc::Tag tag)
+{
+    ImageLease lease{};
+    return source.bind(d, f.hw_frames_ctx, id, y, uv) && source.acquire(d, f, tag, lease)
+        && source.release(lease) && source.close();
+}
+}
+CPP
+"${CXX:-g++}" "${flags[@]}" -c "$tmp/provider.cpp" -o "$tmp/provider.o"
+nm -uC "$tmp/provider.o" > "$tmp/provider.imports"
+if grep -Eq ' U (gl[A-Z]|egl[A-Z]|__wrap_|__vaDriverInit)' "$tmp/provider.imports"; then exit 1; fi
+echo 'HOST_VIDEO_IMAGE_HEADERS=PASS PRIVATE_TABLE=1 PROVIDER_REGISTERED=0'
 if [[ -n ${N150_DIRECT_BASELINE:-} ]]; then
     # Match the generated host object's actual C imports to the Haiku
     # FFmpeg/VA exports. C++ and system ABI checks require a target link.

@@ -25,6 +25,19 @@ struct ImageLease {
 	GLuint textureY=0,textureUV=0; // Mutually exclusive with EGLImage siblings.
 };
 
+inline PFNGLEGLIMAGETARGETTEXSTORAGEEXTPROC videoImageStorage()
+{
+	GLint n=0;
+	glGetIntegerv(GL_NUM_EXTENSIONS,&n);
+	for (GLint i=0;i<n;++i) {
+		const auto* s=reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS,i));
+		if (s && std::string_view(s)=="GL_EXT_EGL_image_storage")
+			return reinterpret_cast<PFNGLEGLIMAGETARGETTEXSTORAGEEXTPROC>(
+				eglGetProcAddress("glEGLImageTargetTexStorageEXT"));
+	}
+	return nullptr;
+}
+
 // Source::acquire(display,frame,tag,lease) borrows both *already completed*
 // planes together. Source::release(lease) relinquishes only that pair.
 // The decoder calls offer() after its own pool check and vaSyncSurface2.
@@ -38,7 +51,7 @@ public:
 	VideoImport& operator=(const VideoImport&)=delete;
 	bool begin(uint64_t generation)
 	{
-		if (held || previous || failed || !owner.begin(generation)) return false;
+		if (held || awaiting || failed || !owner.begin(generation)) return false;
 		tag={generation,0,0};
 		return true;
 	}
@@ -47,13 +60,13 @@ public:
 
 	bool offer(VADisplay display,AVFrame& input,int64_t stamp)
 	{
-		if (held || previous || lost() || !display || !tag.generation || stamp<0
+		if (held || awaiting || lost() || !display || !tag.generation || stamp<0
 			|| (tag.serial && uint64_t(stamp)<=tag.ptsUs) || tag.serial==UINT64_MAX
 			|| owner.state()!=VideoState::Idle || !owner.onProducer()
 			|| input.format!=AV_PIX_FMT_VAAPI || !input.hw_frames_ctx
 			|| !input.hw_frames_ctx->buffer || !input.hw_frames_ctx->data
 			|| input.hw_frames_ctx->size<sizeof(AVHWFramesContext)
-			|| !input.buf[0] || input.buf[0]->data!=input.data[3]
+			|| !input.buf[0] || !input.buf[0]->buffer || input.buf[0]->data!=input.data[3]
 			|| uintptr_t(input.data[3])>=VA_INVALID_SURFACE || input.decode_error_flags
 			|| input.flags&(AV_FRAME_FLAG_DISCARD|AV_FRAME_FLAG_CORRUPT|AV_FRAME_FLAG_INTERLACED)
 			|| input.width<=0 || input.height<=0 || input.crop_left>=size_t(input.width)
@@ -100,7 +113,7 @@ public:
 			if (!images.y || !images.uv || images.y==images.uv) return reject();
 			glGenTextures(2,ids);
 		}
-		const auto bind=direct ? nullptr:resolve();
+		const auto bind=direct ? nullptr:videoImageStorage();
 		if (!direct && !bind) return reject();
 		for (unsigned i=0;i<2;++i) {
 			if (!ids[i]) return reject();
@@ -130,35 +143,28 @@ public:
 
 	bool release(const VideoSwap& swap)
 	{
-		return held && !lost() && tag.equals(swap.frame) && owner.release(swap) && drop(true);
+		return held && !awaiting && !lost() && tag.equals(swap.frame) && owner.release(swap) && (awaiting=true);
 	}
 	bool cancel(n150_ipc::Tag token)
 	{
-		return held && !lost() && tag.equals(token) && owner.cancel(token) && drop(true);
+		return held && !awaiting && !lost() && tag.equals(token) && owner.cancel(token) && (awaiting=true);
 	}
 	// Acknowledge only the AVBuffer from this exact decode, once.
 	bool retired(const AVFrame& input)
 	{
-		if (held || lost() || !previous || !input.buf[0] || previous!=input.buf[0]->buffer)
-			return false;
-		previous=nullptr;
-		return true;
+		// Keep the allocation and pool referenced through decoder retirement.
+		// A bare AVBuffer address can be recycled immediately after unref.
+		if (!held || !awaiting || lost() || !owner.onProducer() || !input.buf[0]
+			|| held->buf[0]->buffer!=input.buf[0]->buffer || held->data[3]!=input.data[3]
+			|| held->buf[0]->data!=input.buf[0]->data || held->format!=input.format
+			|| held->width!=input.width || held->height!=input.height
+			|| !input.hw_frames_ctx || held->hw_frames_ctx->buffer!=input.hw_frames_ctx->buffer
+			|| held->hw_frames_ctx->data!=input.hw_frames_ctx->data) return false;
+		return drop();
 	}
 private:
-	static PFNGLEGLIMAGETARGETTEXSTORAGEEXTPROC resolve()
-	{
-		GLint n=0;
-		glGetIntegerv(GL_NUM_EXTENSIONS,&n);
-		for (GLint i=0;i<n;++i) {
-			const auto* s=reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS,i));
-			if (s && std::string_view(s)=="GL_EXT_EGL_image_storage")
-				return reinterpret_cast<PFNGLEGLIMAGETARGETTEXSTORAGEEXTPROC>(
-					eglGetProcAddress("glEGLImageTargetTexStorageEXT"));
-		}
-		return nullptr;
-	}
-	bool reject() { drop(false); return false; }
-	bool drop(bool used)
+	bool reject() { drop(); return false; }
+	bool drop()
 	{
 		glActiveTexture(GL_TEXTURE0);
 		if (!images.textureY && !images.textureUV) glDeleteTextures(2,ids);
@@ -168,7 +174,7 @@ private:
 		}
 		ids[0]=ids[1]=0;
 		images={};
-		if (used) previous=held->buf[0]->buffer;
+		awaiting=false;
 		av_frame_free(&held);
 		return true;
 	}
@@ -178,7 +184,7 @@ private:
 	n150_ipc::Tag tag{};
 	GLuint ids[2]{};
 	AVFrame* held=nullptr;
-	const AVBuffer* previous=nullptr;
+	bool awaiting=false;
 	bool failed=false;
 };
 

@@ -80,15 +80,29 @@ public:
 		if (d!=display || pool->buffer!=input.hw_frames_ctx->buffer
 			|| pool->data!=input.hw_frames_ctx->data || !layout(image,p.width,p.height,ten))
 			return fail();
+		// Record both directions independently of offer and presentation.
+		// A successful VA read followed by a failed map still moved data.
+		auto& stats=owner.stats;
+		const uint64_t payload=uint64_t(p.width)*p.height*3/(ten ? 1:2);
+		if (stats.vaReads==UINT64_MAX || stats.vaReadBytes>UINT64_MAX-payload
+			|| stats.vaUploadBytes>UINT64_MAX-payload
+			|| (allocated ? stats.vaUpdatedPairs:stats.vaNewPairs)==UINT64_MAX) return fail();
 		held=av_frame_clone(&input);
 		if (!held) return fail();
 		const auto id=VASurfaceID(uintptr_t(input.data[3]));
 		if (vaGetImage(d,id,0,0,p.width,p.height,image.image_id)) return fail();
+		++stats.vaReads;
+		stats.vaReadBytes+=payload;
 		void* bytes=nullptr;
 		if (vaMapBuffer(d,image.buf,&bytes)) return fail();
 		VideoView frame{};
 		const bool staged=bytes && stage(input,static_cast<uint8_t*>(bytes),ten,frame);
-		if (staged) allocated=true;
+		if (staged) {
+			stats.vaUploadBytes+=payload;
+			if (allocated) ++stats.vaUpdatedPairs;
+			else ++stats.vaNewPairs;
+			allocated=true;
+		}
 		if (vaUnmapBuffer(d,image.buf)) return fail(true);
 		if (!staged) return fail();
 		const n150_ipc::Tag next{tag.generation,tag.serial+1,uint64_t(stamp)};
@@ -107,9 +121,12 @@ public:
 	}
 	bool retired(const AVFrame& input)
 	{
-		if (!awaiting || lost() || !held || !input.buf[0]
+		if (!awaiting || lost() || !owner.onProducer() || !held || !input.buf[0]
 			|| held->buf[0]->buffer!=input.buf[0]->buffer || held->data[3]!=input.data[3]
-			|| !input.hw_frames_ctx || input.hw_frames_ctx->buffer!=pool->buffer) return false;
+			|| held->buf[0]->data!=input.buf[0]->data || held->format!=input.format
+			|| held->width!=input.width || held->height!=input.height
+			|| !input.hw_frames_ctx || input.hw_frames_ctx->buffer!=pool->buffer
+			|| input.hw_frames_ctx->data!=pool->data) return false;
 		av_frame_free(&held);
 		awaiting=false;
 		return true;

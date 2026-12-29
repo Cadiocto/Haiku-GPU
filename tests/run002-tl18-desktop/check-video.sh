@@ -26,5 +26,6 @@ fi
 run002_consume_clip() {
     ./video clip.mkv "$codec" "$bits" textures
     ./video clip.mkv "$codec" "$bits" images
+    ./video clip.mkv "$codec" "$bits" cached
 }
 source "$here/generate-clips.sh"

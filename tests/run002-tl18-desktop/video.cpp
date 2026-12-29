@@ -147,7 +147,11 @@ static void zeroSurface(VADisplay d,const AVFrame& source,n150_ipc::Tag tag,GLui
 	assert(pool);
 	auto& frames=*reinterpret_cast<AVHWFramesContext*>(pool->data);
 	frames.format=AV_PIX_FMT_VAAPI;
-	frames.device_ctx=reinterpret_cast<AVHWFramesContext*>(source.hw_frames_ctx->data)->device_ctx;
+	const auto& origin=*reinterpret_cast<AVHWFramesContext*>(source.hw_frames_ctx->data);
+	frames.device_ctx=origin.device_ctx;
+	frames.width=origin.width;
+	frames.height=origin.height;
+	frames.sw_format=origin.sw_format;
 	AVVAAPIFramesContext cfg{};
 	VASurfaceID ids[]={91,0};
 	frames.hwctx=&cfg;
@@ -159,15 +163,34 @@ static void zeroSurface(VADisplay d,const AVFrame& source,n150_ipc::Tag tag,GLui
 	VideoImages images;
 	ImageLease lease{};
 	assert(!images.bind(d,pool,VA_INVALID_SURFACE,names[0],names[1]));
+	assert(!images.bind(d,pool,0,names[1],names[0]));
 	assert(images.bind(d,pool,0,names[0],names[1]));
 	assert(!images.bind(d,pool,0,names[0],names[1]));
 	assert(!images.acquire(d,frame,tag,lease)); // missing reference
 	frame.buf[0]=av_buffer_create(nullptr,0,nullptr,nullptr,0);
 	assert(frame.buf[0] && !frame.buf[0]->data && !frame.data[3]);
 	assert(images.acquire(d,frame,tag,lease) && !lease.surface && lease.lease);
+	frames.height+=2;
+	assert(!images.release(lease) && !images.close());
+	frames.height=origin.height;
 	assert(images.release(lease) && !images.release(lease));
+	assert(!images.acquire(d,frame,tag,lease));
+	++tag.serial;
+	assert(!images.acquire(d,frame,tag,lease)); // stale PTS
+	++tag.ptsUs;
+	ids[0]=0;
+	assert(!images.acquire(d,frame,tag,lease)); // a different slot drifted
+	ids[0]=91;
+	frames.width+=2;
+	assert(!images.acquire(d,frame,tag,lease));
+	frames.width=origin.width;
+	frames.sw_format=origin.sw_format==AV_PIX_FMT_NV12 ? AV_PIX_FMT_P010LE:AV_PIX_FMT_NV12;
+	assert(!images.acquire(d,frame,tag,lease));
+	frames.sw_format=origin.sw_format;
 	ids[1]=7;
-	assert(!images.acquire(d,frame,tag,lease) && images.close());
+	assert(!images.acquire(d,frame,tag,lease));
+	ids[1]=0;
+	assert(images.acquire(d,frame,tag,lease) && images.release(lease) && images.close());
 	av_buffer_unref(&frame.buf[0]);
 	av_buffer_unref(&pool);
 }
@@ -181,8 +204,12 @@ struct Pattern {
 	VASurfaceID last=0;
 	unsigned seq=0,leases=0;
 	TransportDriver& driver;
-	Pattern(TransportDriver& d,bool direct):
-		images(direct?VideoImages::Sharing::Textures:VideoImages::Sharing::Images),driver(d)
+	const bool cache;
+	GLuint views[64][2]{};
+	unsigned registrations=0;
+	Pattern(TransportDriver& d,bool direct,bool cached=false):
+		images(direct ? VideoImages::Sharing::Textures:cached ? VideoImages::Sharing::CachedImages
+			:VideoImages::Sharing::Images),driver(d),cache(cached)
 	{
 		glGenFramebuffers(1,&fbo);
 	}
@@ -221,6 +248,7 @@ struct Pattern {
 		assert(glGetError()==GL_NO_ERROR);
 		if (!leases) zeroSurface(d,f,tag,names);
 		if (setup) {
+			++registrations;
 			assert(!images.bind(d,f.hw_frames_ctx,id,names[0],names[0]));
 			assert(images.bind(d,f.hw_frames_ctx,id,names[0],names[1]));
 			assert(!images.bind(d,f.hw_frames_ctx,id,names[0],names[1]));
@@ -228,6 +256,13 @@ struct Pattern {
 		assert(!images.acquire(nullptr,f,tag,lease));
 		assert(images.acquire(d,f,tag,lease));
 		assert(!images.close() && !images.acquire(d,f,tag,lease));
+		if (cache) {
+			auto& saved=views[&slot-driver.targets];
+			assert(lease.textureY && lease.textureUV && !lease.y && !lease.uv
+				&& lease.textureY!=names[0] && lease.textureUV!=names[1]);
+			if (setup) { saved[0]=lease.textureY; saved[1]=lease.textureUV; }
+			assert(saved[0]==lease.textureY && saved[1]==lease.textureUV);
+		}
 		last=id;
 		++leases;
 		return true;
@@ -251,7 +286,11 @@ struct Pattern {
 	void close()
 	{
 		assert(!last && images.close());
-		for (auto& pair:pairs) glDeleteTextures(2,pair);
+		for (auto& pair:views) if (pair[0]) assert(!glIsTexture(pair[0]) && !glIsTexture(pair[1]));
+		for (auto& pair:pairs) {
+			if (pair[0]) assert(glIsTexture(pair[0]) && glIsTexture(pair[1]));
+			glDeleteTextures(2,pair);
+		}
 		glDeleteFramebuffers(1,&fbo);
 		assert(glGetError()==GL_NO_ERROR);
 	}
@@ -449,14 +488,15 @@ int exercise(int argc,char** argv)
 {
 	assert(argc==5);
 	const bool direct=!strcmp(argv[4],"textures");
-	assert(direct || !strcmp(argv[4],"images"));
+	const bool cache=!strcmp(argv[4],"cached");
+	assert(direct || cache || !strcmp(argv[4],"images"));
 	const bool ten=atoi(argv[3])==10;
 	const bool avc=!strcmp(argv[2],"h264");
 	auto profile=avc ? VAProfileH264High :
 		!strcmp(argv[2],"hevc") ? (ten ? VAProfileHEVCMain10 : VAProfileHEVCMain) :
 		!strcmp(argv[2],"vp9") ? (ten ? VAProfileVP9Profile2 : VAProfileVP9Profile0) :
 		VAProfileAV1Profile0;
-	if (avc && !direct) transportControls();
+	if (avc && !direct && !cache) transportControls();
 	AVFormatContext* input=nullptr;
 	assert(!avformat_open_input(&input,argv[1],nullptr,nullptr));
 	assert(!avformat_find_stream_info(input,nullptr) && input->nb_streams==1);
@@ -465,7 +505,7 @@ int exercise(int argc,char** argv)
 	original->pkt_timebase={1,1000000};
 	TransportDriver driver(profile,ten);
 	Context c;
-	Pattern pattern(driver,direct);
+	Pattern pattern(driver,direct,cache);
 	VideoImport<Pattern> view(c.session,pattern);
 	n150_stream::Decoder decoder;
 	assert(view.begin(1) && !view.begin(1));
@@ -492,6 +532,10 @@ int exercise(int argc,char** argv)
 		assert(decoder.receiveSurface(view)<0 && decoder.sendSurfacePacket(nullptr)<0);
 		compose(c,view,tag,count%2?270:90,pattern.seq,ten,false,true,{0,0,w,h},
 			(count%3==0)?128:255);
+		assert(!pattern.images.close()); // still borrowed until exact decoder retirement
+		c.read();
+		assert(!decoder.retireSurface(view)); // wrong EGL context
+		c.write();
 		assert(!view.lost() && decoder.retireSurface(view) && !decoder.retireSurface(view));
 		++count;
 	}
@@ -501,9 +545,16 @@ int exercise(int argc,char** argv)
 	assert(count==16 && driver.issued==count && !driver.reads && driver.waits==count
 		&& t.shared==count && !t.uploadBytes && !t.downloadBytes && t.draws==count
 		&& t.swaps==count && t.acknowledged==count && t.released==count);
+	const auto& stats=pattern.images.traffic();
+	const unsigned created=direct ? 0:2*(cache ? pattern.registrations:count);
+	assert(stats.creates==created && stats.destroys==created);
+	assert(stats.cacheHits==(cache ? count-pattern.registrations:0)
+		&& stats.cachedPairs==(cache ? pattern.registrations:0));
+	if (cache) printf("GL_REUSE pairs=%u hits=%llu creates=%u destroys=%llu VLD_READ=0\n",
+		pattern.registrations,(unsigned long long)stats.cacheHits,created,(unsigned long long)stats.destroys);
 	printf("GL_IMPORT codec=%s bits=%s mode=%s EGLImage=%u shared=%u VLD_READ=0 upload=0 "
-		"synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN\n",argv[2],argv[3],argv[4],direct?0:2*count,count);
-	if (avc && !direct) cpuCases(c);
+		"synthetic=1 llvmpipe=1 simulated_ack=1 VCS=NOT_RUN\n",argv[2],argv[3],argv[4],created,count);
+	if (avc && !direct && !cache) cpuCases(c);
 	printf("GL_PIXELS checked=%llu PASS\n",(unsigned long long)checked);
 	av_packet_free(&packet);
 	avcodec_free_context(&original);

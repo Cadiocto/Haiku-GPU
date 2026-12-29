@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Видеотекстуры и повторные выдачи EGLImage
+
+Повторены tests/run002-tl18-desktop/check-video.sh с ASan, check-direct.sh для N150_TEST_RENKU_HCP=only на 6.1.5 и 7 и для N150_TEST_WINDOW=only на 6.1.5. Прошли проверка нативной подготовки, повторный разбор архивов №133 и №134 после обновления Iris и проверка встроенного Direct на модели загрузчика.
+
+На общем дереве с 6cfaad40 и e7092d35 объединены правки N150VideoSession, direct-worker и video.cpp. В поддерживающем контексте доступно повторное использование пар EGLImage. Путь VAImage сохраняется, учитываются обе передачи даже при последующей ошибке. У №134 интерфейса создания изображений в Haiku EGL ещё нет. База [d8d6b2fd](https://github.com/Cadiocto/Haiku-GPU/commit/d8d6b2fdbc8c2b16818b6a28c0739a68be7d9125).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Видимые участки BView и смешанная композиция окон
 
 Новые tests/run002-desktop-load/visible.cpp и VISIBLE-RU.md. Команды check.sh с --visible под ASan/UBSan, tests/run002-tl18-desktop/check.sh, check-regions.sh, check-run.sh, check-drawing.sh, tests/run002-pacing/check.sh и проверка частного профиля прошли с исходниками RenkuOS 1bc93cc8.
