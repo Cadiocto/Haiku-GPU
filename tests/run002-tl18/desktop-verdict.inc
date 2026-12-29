@@ -19,6 +19,31 @@
 	extern void mediaPreflight();
 	mediaPreflight();
 #endif
+#ifdef N150_TEST_NO_POLICY
+	// A separate boot exercises the canonical registry and real issuer.
+	// Keep the normal run cold and without any delegated service.
+	const auto boardChild=fork();
+	assert(boardChild>=0);
+	if (!boardChild) {
+		extern void prepareBoardIris();
+		extern void checkBoardIris();
+		extern void checkBoardReleased();
+		frameMock::extraCount=frameMock::capacity;
+		prepareBoardIris();
+		connectDesktop(&service);
+		assert(panelOpen(&actual,runService,step,scenario)==B_OK);
+		handoffDesktop();
+		checkBoardIris();
+		assert(loads==1 && !references && !peerWindow);
+		assert(stopDisplay()==B_OK && service.info.ops(B_MODULE_UNINIT)==B_OK);
+		assert(!f.active && f.released && frameMock::nExtra==frameMock::extraCount);
+		checkBoardReleased();
+		_exit(0);
+	}
+	int boardStatus=0;
+	assert(waitpid(boardChild,&boardStatus,0)==boardChild && WIFEXITED(boardStatus) && !WEXITSTATUS(boardStatus));
+	puts("PASS canonical Iris issuer, two measured files, stale callbacks, revocation and pending DPC, GPU=NOT_RUN");
+#endif
 	connectDesktop(&service);
 	assert(panelOpen(&actual,runService,step,scenario)==B_OK);
 	uint32_t phase=0,id=0;

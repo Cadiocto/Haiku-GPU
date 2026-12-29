@@ -7,13 +7,18 @@ void* mem[4]{};
 // Physical memory and VM hooks only. Production code builds the shared
 // VT-d tables and is responsible for the entire pin/restore lifetime.
 constexpr unsigned peers=2+n150_media::AvcLayout::Count;
-#ifdef N150_TEST_IRIS_OWNER
-constexpr unsigned extraCount=peers+3;
+#if defined(N150_TEST_IRIS_OWNER) || defined(N150_TEST_NO_POLICY)
+constexpr unsigned capacity=peers+3;
 #else
-constexpr unsigned extraCount=peers;
+constexpr unsigned capacity=peers;
 #endif
-void* extra[extraCount]{};
-size_t length[extraCount]{};
+#ifdef N150_TEST_NO_POLICY
+unsigned extraCount=peers; // The separate board child also reserves Iris.
+#else
+constexpr unsigned extraCount=capacity;
+#endif
+void* extra[capacity]{};
+size_t length[capacity]{};
 unsigned nExtra=0;
 constexpr unsigned output=1+n150_media::AvcLayout::Output;
 constexpr uint64_t peerPhysical(unsigned i)

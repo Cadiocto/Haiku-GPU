@@ -55,6 +55,7 @@ void installIrisPoolFixture()
 #endif
 #ifdef N150_TEST_NO_POLICY
 #include "qualification-peer.inc"
+#include "iris-board.inc"
 #endif
 static void testPeerFrames(unsigned i)
 {

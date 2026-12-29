@@ -28,7 +28,7 @@ p=splice(p,'assert(held && panelLive && !clones && !n150_gate::canClone(17));','
 (out/'panel.cpp').write_text(p)
 p=(m/'client.cpp').read_text()
 p=splice(p,'int m2Client()','''
-#ifdef N150_TEST_IRIS_OWNER
+#if defined(N150_TEST_IRIS_OWNER) || defined(N150_TEST_NO_POLICY)
 #include "NativeRcsProvider.h"
 #include "RenderMediaAbi.h"
 #include "RenderMediaVld.h"
@@ -46,6 +46,8 @@ int privateIrisOpen(bool correct)
     team=53;
     return fd;
 }
+#endif
+#ifdef N150_TEST_IRIS_OWNER
 void testIrisOpens()
 {
     using namespace n150_copy::rcs_file;
@@ -184,6 +186,11 @@ s=splice(s,'#include "mock.h"','''#include "mock.h"
 #endif''')
 s=splice(s,'status_t get_module(const char* name,module_info** out)\n{','''status_t get_module(const char* name,module_info** out)
 {
+#ifdef N150_TEST_NO_POLICY
+    extern bool boardIrisModule(const char*,module_info**,status_t&);
+    status_t boardStatus;
+    if (boardIrisModule(name,out,boardStatus)) return boardStatus;
+#endif
 #ifdef N150_DESKTOP_LIVE_PORTS
     if (!strcmp(name,"generic/n150_platform_46d4_contract/qualification/v1")
         || !strcmp(name,"generic/n150_platform_46d4_contract/iris_authority/v1")
@@ -379,6 +386,9 @@ s=splice(s,'status_t put_module(const char* name)\n{','''status_t put_module(con
     if (mediaModule(name,nullptr,status)) return status;
 #endif
 	#ifdef N150_TEST_NO_POLICY
+    extern bool boardIrisModule(const char*,module_info**,status_t&);
+    status_t boardStatus;
+    if (boardIrisModule(name,nullptr,boardStatus)) return boardStatus;
     extern bool qualificationModule(const char*,module_info**);
     if (qualificationModule(name,nullptr)) return B_OK;
 #endif

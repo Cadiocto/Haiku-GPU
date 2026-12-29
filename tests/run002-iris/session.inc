@@ -411,7 +411,8 @@ void issue(const Job& j,unsigned tag,bool traced=false) {
 			assert(!paused && !cleaning && scrubbed==serial-19);
 			{
 				DisplayGuard guard;
-				assert(port.scheduled() && !port.unbindOwner(*active,epoch,serial));
+				assert(port.scheduled() && !port.unbindOwner(*active,epoch,serial,
+					[](const RcsIrisReturn&){ assert(false); }));
 			}
 			runWorker();
 			DisplayGuard guard;
@@ -452,7 +453,7 @@ void closeClient(unsigned jobs) {
 	assert(NativeRcsFile::release(fd)==B_BUSY && fd && !paused && active->retained());
 	{
 		DisplayGuard guard;
-		assert(!port.unbindOwner(*active,epoch,serial));
+		assert(!port.unbindOwner(*active,epoch,serial,[](const RcsIrisReturn&){ assert(false); }));
 	}
 	refuseScrub=false;
 	assert(NativeRcsFile::release(fd)==B_OK && !fd && !active->retained());
@@ -462,7 +463,12 @@ void closeClient(unsigned jobs) {
 	DisplayGuard guard;
 	assert(!port.unbindOwner(*active,epoch+1,serial));
 	assert(!port.unbindOwner(*active,epoch,serial+1));
-	assert(port.unbindOwner(*active,epoch,serial) && !active->provider() && port.reserved(api));
+	bool proof=false;
+	assert(port.unbindOwner(*active,epoch,serial,[&](const RcsIrisReturn& receipt) {
+		assert(!proof && receipt.epoch==epoch && receipt.serial==serial);
+		assert(!active->provider() && port.reserved(api));
+		proof=true;
+	}) && proof);
 	assert(!api->allowClient(api->cookie,19,epoch,serial));
 }
 }

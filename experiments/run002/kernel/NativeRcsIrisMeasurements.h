@@ -36,12 +36,13 @@ public:
 	// the file. The caller spaces them outside the display lock. There is
 	// no sleep, new lease or register offset in this interface.
 	bool sample(NativeRcsPlatform& platform,uint64_t epoch) {
-		if (fBound || fLost || !epoch || fCount==3 || (fCount && (epoch!=fEpoch || &platform!=fSampler))) return false;
+		if (fBound || fLost || !epoch || fCount==3 || (fEpoch && epoch!=fEpoch)
+			|| (fCount && &platform!=fSampler)) return false;
 		RcsTimestampWindow window{nullptr,[](void*) -> int64_t { return system_time(); }};
 		uint64_t ticks=0;
 		if (!platform.timestamp(epoch,ticks,&window) || !window.bounded()) return lost();
 		const Reading r{window.begin,window.end,ticks};
-		if (r.ticks==UINT64_MAX
+		if (r.ticks==UINT64_MAX || (fAfter && (r.begin<=fAfter || r.ticks<=fTicks))
 			|| (fCount && (r.begin<=fClock[fCount-1].end || r.ticks<=fClock[fCount-1].ticks)))
 			return lost();
 		fSampler=&platform;
@@ -118,6 +119,22 @@ public:
 		return true;
 	}
 private:
+	friend class NativeIrisIssuer;
+	// Never recycle this validator or its callback cookie. Copy only
+	// monotonic lower bounds, never samples or context-local counters.
+	bool retire(NativeRcsIrisMeasurements* next) {
+		const bool valid=fBound && live();
+		const auto now=system_time();
+		fLost=true;
+		if (!valid || now<fClock[2].end) return false;
+		if (next) {
+			next->fAfter=now;
+			next->fEpoch=fEpoch;
+			next->fTicks=fTicks;
+			next->fTotal=fTotal;
+		}
+		return true;
+	}
 	struct Reading { int64_t begin,end; uint64_t ticks; };
 	struct History { uint32_t context,active,pending; };
 	static NativeRcsIrisMeasurements& self(void* p) {
@@ -144,7 +161,8 @@ private:
 	}
 	bool lost(){ fLost=true; return false; }
 	bool live() {
-		if (fLost || !fOriginal.live(fOriginal.cookie,fEpoch,fClient.serial)
+		if (fLost) return false;
+		if (!fOriginal.live(fOriginal.cookie,fEpoch,fClient.serial)
 			|| !fIsolated(fOriginal.cookie,fClient)) return lost();
 		return true;
 	}
@@ -182,6 +200,7 @@ private:
 	Isolated fIsolated=nullptr;
 	Reading fClock[3]{};
 	History fHistory[32]{}; // Bounded control file. Never evict another context's history.
+	int64_t fAfter=0;
 	uint64_t fEpoch=0,fTicks=0;
 	unsigned fCount=0;
 	uint32_t fTotal=0;

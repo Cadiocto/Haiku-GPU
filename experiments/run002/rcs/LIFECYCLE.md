@@ -593,13 +593,39 @@ Run N150_TEST_ENGINES=1 N150_TEST_IRIS=1 bash tests/run002-tl18/check.sh
 for the host service, display publisher and file driver. The fixture
 supplies a RAM-only authority and a copy of the control program. GGTT claim
 is deliberately refused before any RCS store. This authority can approve
-each new serial. The board's NativeIrisIssuer can delegate only one file.
-Even a successful first open cannot cover the second EGL cycle required by
-iris-client --compute-iris. A new owner decision and fresh measurements
-are still needed after the first file returns. Live telemetry alone cannot
-supply stageIris, sample and delegate. The control workload below covers
-specific compute commands. General draws and texture workloads remain
-outside this profile.
+each new serial. General draws and texture workloads remain outside the
+control profile.
+
+### Second file for the isolated compute test
+
+The canonical board issuer supports the two EGL cycles required by
+iris-client --compute-iris. Only the canonical authority retains a board
+registration reference. The display checks that the issuer owns the exact
+program received on its single reference call. Other v1 providers keep
+their own lifecycle and receive no board return notification.
+
+After client(false) removes the old binding under the display mutex,
+the service checks that the serial has disappeared. Only an exact
+unbindOwner can now notify the issuer. A pending DPC delays detach until
+a later open. An incomplete scrub, uncertain callback or lost peer prevents
+the notification. The issuer rechecks the previous grant and isolation.
+Revocation and the return of the second file both end the sequence.
+
+The second validator has a separate cookie and starts with no samples
+or permissions. All three readings must follow the return. The first
+tick must exceed the last timestamp seen by the previous file. The
+global reset count cannot go backwards. Per-context counts start fresh.
+The independent owner must explicitly delegate a higher serial for the
+same publisher, epoch, device, topology and clock. The service still checks
+the exact team and next available serial. The independent physical
+qualification, sampling and delegation calls remain necessary. Desktop
+telemetry cannot issue a grant or start another measurement.
+
+Run `N150_TEST_ENGINES=1 N150_TEST_LIVE_PORTS=1 bash tests/run002-tl18/check.sh --desktop`
+for an isolated RAM boot with the real issuer, two file opens,
+a separate desktop binding between them and negative cases for revocation,
+a stale timestamp, delayed DPC and reset regression. This fixture performs
+only discovery on the files and never submits a render job.
 
 The check-file.sh fixture reuses one session and port for both generations.
 A late worker prevents detaching the first binding even when the file has

@@ -12,6 +12,17 @@ struct RcsIrisPollQueue {
 	void* queue;
 	int32_t (*post)(void*,void (*)(void*),void*);
 };
+// This stack object exists only inside the successful unbind callback.
+// It cannot be made from an fd number, a user receipt or a timeout.
+class RcsIrisReturn {
+	template<class> friend class NativeRcsIrisPort;
+	RcsIrisReturn(uint64_t e,uint32_t s) : epoch(e),serial(s) {}
+public:
+	RcsIrisReturn(const RcsIrisReturn&)=delete;
+	RcsIrisReturn& operator=(const RcsIrisReturn&)=delete;
+	const uint64_t epoch;
+	const uint32_t serial;
+};
 // One kernel-only connection per qualified open. The display publisher
 // may reserve the Arena before an epoch exists. It binds the actual session
 // once, under Guard, after obtaining the display epoch. The table outlives
@@ -87,6 +98,10 @@ public:
 	// callback may still refer to the current file, so retry on a later
 	// open, never detach underneath it.
 	template<class Owner> bool unbindOwner(Owner& owner,uint64_t epoch,uint32_t serial) {
+		return unbindOwner(owner,epoch,serial,[](const RcsIrisReturn&){});
+	}
+	template<class Owner,class Closed> bool unbindOwner(Owner& owner,uint64_t epoch,
+		uint32_t serial,Closed closed) {
 		if (!fTarget || fOwner!=&owner || fLost || fScheduled || fUncertain
 			|| fTarget!=owner.provider() || !owner.disconnect(epoch,serial)) return false;
 		fTarget=nullptr;
@@ -94,6 +109,7 @@ public:
 		fPump=nullptr;
 		fPort.timestamp=fTimestamp;
 		fPort.resetStats=fResetStats;
+		closed(RcsIrisReturn(epoch,serial));
 		return true;
 	}
 	bool scheduled() const { return fScheduled; } // under Guard

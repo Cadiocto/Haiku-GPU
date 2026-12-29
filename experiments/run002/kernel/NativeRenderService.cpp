@@ -148,6 +148,11 @@ struct DesktopIris {
 	IrisPort port;
 	NativeRcsIrisPeer peer;
 	RcsIrisAuthority* authority=nullptr;
+#ifdef N150_DESKTOP_LIVE_PORTS
+	NativeIrisIssuer* issuer=nullptr;
+	team_id team=0;
+	bool boardHeld=false;
+#endif
 	const char* authorityName=nullptr;
 	dpc_module_info* dpc=nullptr;
 	void* queue=nullptr;
@@ -158,6 +163,14 @@ struct DesktopIris {
 };
 DesktopIris sIris;
 
+#ifdef N150_DESKTOP_LIVE_PORTS
+bool validBoard(const BoardRegistration* b)
+{
+	return b && b->info.name && !strcmp(b->info.name,RENKU_BOARD_QUALIFICATION)
+		&& b->version==1 && b->size==sizeof(*b) && b->start && b->stageIris
+		&& b->stageMedia && b->iris && b->media;
+}
+#endif
 // Called under sLock before ensureOwner seals the Arena. A missing module
 // leaves the old footprint. A present but invalid authority fails startup.
 status_t reserveIris()
@@ -190,6 +203,20 @@ status_t reserveIris()
 #endif
 	memcpy(r.code,program.bytes,sizeof(r.code));
 	if (!iris_control::matches(r.code)) return B_BAD_DATA;
+#ifdef N150_DESKTOP_LIVE_PORTS
+	// Only the platform image owns this kernel-only return path. Keep a
+	// reference to its registration until the last callback. A legacy v1
+	// provider keeps its own lifecycle, even if a board was also staged.
+	if (!strcmp(r.authorityName,RENKU_BOARD_IRIS)) {
+		module_info* info=nullptr;
+		rc=get_module(RENKU_BOARD_QUALIFICATION,&info);
+		if (rc!=B_OK) return rc;
+		r.boardHeld=true;
+		auto* board=reinterpret_cast<BoardRegistration*>(info);
+		if (!validBoard(board) || !(r.issuer=board->iris(sPublisher))
+			|| !r.issuer->owns(sPublisher,program)) return B_BAD_DATA;
+	}
+#endif
 	size_t bytes=0;
 	const auto* item=get_boot_item(RENKU_RCS_GRANT_ITEM,&bytes);
 	if (!item || bytes!=sizeof(r.gate)) return B_NOT_SUPPORTED;
@@ -228,8 +255,34 @@ void attachIris(team_id team)
 		|| p.reference.bytes || p.reference.size) return;
 	p.reference={r.code,sizeof(r.code)};
 	if (!r.peer.connect(*sOwner,p,r.gate)) return;
-	if (r.port.bindOwner(r.peer,{r.queue,r.dpc->queue_dpc})) r.serial=p.serial;
-	else if (!r.peer.disconnect(sEpoch,p.serial)) sQuarantined=true;
+	if (r.port.bindOwner(r.peer,{r.queue,r.dpc->queue_dpc})) {
+		r.serial=p.serial;
+#ifdef N150_DESKTOP_LIVE_PORTS
+		r.team=team;
+#endif
+	} else if (!r.peer.disconnect(sEpoch,p.serial)) sQuarantined=true;
+}
+
+DesktopClient* lookup(uint32_t);
+// sLock held. Only a published file that disappeared from the VFS
+// binding table can retire. A late DPC defers this to a subsequent open.
+// A failed scrub or lost peer remains pinned and never calls returned().
+void detachIris()
+{
+	auto& r=sIris;
+	if (!r.serial || r.serial>sNext || lookup(r.serial)) return;
+#ifdef N150_DESKTOP_LIVE_PORTS
+	if (r.issuer && sOwner->paused()) return;
+#endif
+	r.port.unbindOwner(r.peer,sEpoch,r.serial,[&](const RcsIrisReturn& proof) {
+		r.serial=0;
+#ifdef N150_DESKTOP_LIVE_PORTS
+		if (r.issuer) r.issuer->returned(sPublisher,r.team,proof);
+		r.team=0;
+#else
+		(void)proof;
+#endif
+	});
 }
 
 // Admission is closed before dropping sLock. A callback can be waiting on
@@ -251,6 +304,13 @@ bool releaseIris()
 		r.dpcHeld=false;
 		if (put_module(B_DPC_MODULE_NAME)!=B_OK) return false;
 	}
+#ifdef N150_DESKTOP_LIVE_PORTS
+	r.issuer=nullptr;
+	if (r.boardHeld) {
+		r.boardHeld=false;
+		if (put_module(RENKU_BOARD_QUALIFICATION)!=B_OK) return false;
+	}
+#endif
 	r.policyHeld=false;
 	r.authority=nullptr;
 	memset(r.code,0,sizeof(r.code));
@@ -327,6 +387,9 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 		auto* c=lookup(*serial);
 		if (!c || c->delegated!=*delegated) return B_BAD_VALUE;
 		*c={};
+#ifdef N150_DESKTOP_LIVE_PORTS
+		if (sIris.issuer && sIris.serial==*serial && sPhase==Phase::Online && live()) detachIris();
+#endif
 		return B_OK;
 	}
 	if (*serial || *delegated || sNext==UINT32_MAX) return B_NOT_ALLOWED;
@@ -341,9 +404,7 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 	} else {
 #if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
 		if (sIris.policyHeld && team>0 && sPhase==Phase::Online && live()) {
-			if (sIris.serial && sIris.serial<=sNext && !lookup(sIris.serial)
-				&& sIris.port.unbindOwner(sIris.peer,sEpoch,sIris.serial))
-				sIris.serial=0;
+			detachIris();
 			unsigned occupied=0,externalFiles=0;
 			for (const auto& c:sClients) if (c.id) {
 				++occupied;
@@ -363,6 +424,9 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 				return B_BUSY;
 			}
 			sIris.serial=0;
+#ifdef N150_DESKTOP_LIVE_PORTS
+			sIris.team=0;
+#endif
 			++sNext;
 			return B_NOT_ALLOWED;
 		}
@@ -766,9 +830,7 @@ status_t bindBoard(uint64_t publisher)
 	if (rc==B_ENTRY_NOT_FOUND && !info) return B_OK;
 	if (rc!=B_OK) return rc;
 	auto* r=reinterpret_cast<BoardRegistration*>(info);
-	if (!r || !r->info.name || strcmp(r->info.name,RENKU_BOARD_QUALIFICATION)
-		|| r->version!=1 || r->size!=sizeof(*r) || !r->start
-		|| !r->stageIris || !r->stageMedia || !r->iris || !r->media) rc=B_BAD_DATA;
+	if (!validBoard(r)) rc=B_BAD_DATA;
 	else rc=r->start(publisher);
 	return put_module(RENKU_BOARD_QUALIFICATION)==B_OK ? rc:B_BUSY;
 }
