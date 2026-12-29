@@ -1,0 +1,84 @@
+Linux / host — no physical GPU or scanout
+== native134 (exit 0) ==
+HOST_RUN_SELECTION=PASS
+DIRECT_SOURCES=PASS FILES=320 KHRONOS=5
+DIRECT_PACKAGE=PASS SHA256=2c2f1d0fc715648248eeaf11bd4dd88626aec9156462fe36ad0c5ab84c2fe1d4 SYSTEM_PROVIDERS=0 INSTALLED=0
+DIRECT_APP_LINK=PASS PRIVATE_KIT=1 SYSTEM_HANDLERS=0
+DIRECT_LIVE_INPUT=PASS SOURCE=1b47c9406b11940ab64c69883e980210b35fa1f4 PRIVATE_ELF=4 AUTOSTART=0
+REJECT candidate
+REJECT worker
+HOST_DIRECT_LIVE_STAGE=PASS FILES=6 JAM=NOT_RUN
+DIRECT_LIVE_ROUTES=PASS STOCK_MEDIAKIT=UNCHANGED DIRECT_ELF=4 AUTOSTART=0 GPU=NOT_RUN
+REJECT kit owner
+REJECT unexpected startup
+REJECT private kit
+HOST_LOADER_MODEL=PASS REFERENCE=132 MIXED_IN_MEMORY_ONLY=1 BOOT=NOT_RUN GPU=NOT_RUN
+== profile134 (exit 0) ==
+DIRECT_SOURCES=PASS FILES=320 KHRONOS=5
+DIRECT_PACKAGE=PASS SHA256=2c2f1d0fc715648248eeaf11bd4dd88626aec9156462fe36ad0c5ab84c2fe1d4 SYSTEM_PROVIDERS=0 INSTALLED=0
+DIRECT_APP_LINK=PASS PRIVATE_KIT=1 SYSTEM_HANDLERS=0
+DIRECT_LIVE_INPUT=PASS SOURCE=1b47c9406b11940ab64c69883e980210b35fa1f4 PRIVATE_ELF=4 AUTOSTART=0
+PRIVATE_VA_HOST=PASS TARGET_EXECUTION=0 ISO=NOT_RUN
+== replay (exit 0) ==
+HOST_RUN_SELECTION=PASS
+REJECT incomplete #133 ZIP
+DIRECT_SOURCES=PASS FILES=320 KHRONOS=5
+HOST_DIRECT_LIVE_STAGE=PASS FILES=6 JAM=NOT_RUN
+DIRECT_LIVE_ROUTES=PASS STOCK_MEDIAKIT=UNCHANGED DIRECT_ELF=4 AUTOSTART=0 GPU=NOT_RUN
+REJECT kit owner
+REJECT unexpected startup
+REJECT private kit
+HOST_LOADER_MODEL=PASS REFERENCE=132 MIXED_IN_MEMORY_ONLY=1 BOOT=NOT_RUN GPU=NOT_RUN
+== legacy (exit 0) ==
+PRIVATE_VA_HOST=PASS TARGET_EXECUTION=0 ISO=NOT_RUN
+== iris2 (exit 0) ==
+PASS adapter=llvmpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=softpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=llvmpipe cycles=2 compute=2 checked_words=6144 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS llvmpipe refused as Iris for draw and compute, rc=77
+== aggregate (exit 0) ==
+IP_SUBMIT_FAILURE CPU_REPLAY=0
+IP_SUBMIT_FAILURE CPU_REPLAY=0
+IP_SUBMIT_FAILURE CPU_REPLAY=0
+PASS explicit renku-ip FFmpeg=7 2 sizes, 4 open faults, 21 targets and 2 refs rejected, lost SUBMIT, VCS=NOT_RUN
+PASS HCP Track metadata, modes, depth, dimensions, field order, delay, codec
+IP_SUBMIT_FAILURE CPU_REPLAY=0
+IP_SUBMIT_FAILURE CPU_REPLAY=0
+PASS explicit renku-hcp FFmpeg=7 Main/Main10 VCS=NOT_RUN
+TIMELINE_BUILD FFmpeg=7 O2=1 ASAN=1 UBSAN=1
+TIMELINE_WORKER frames=39 reads=39 discarded=9 VCS=NOT_RUN
+TIMELINE_WORKER frames=101 reads=101 discarded=19 VCS=NOT_RUN
+TIMELINE_CPU player_us=296115 children_us=8949505 wall_us=8124314 recycled=140
+TIMELINE_1080P24 decoded=168 presented=140 preroll=5 dropped=23 early=0 pause_us=130960 seek=48->29 pcm_stereo_frames=326000 sink=file pcm_p95_us=4680
+TIMELINE_VA waits=168 reads=140 skipped_before_read=28 saved_bytes_each_way=87736320
+TIMELINE_CLOCK late_p50_us=249 late_p95_us=79670 late_max_us=138583 av_abs_p95_us=78794 av_min_us=-5018 av_max_us=138483 cpu_core_pct=113.8 VA=MODEL GL=llvmpipe scanout=NOT_RUN
+TIMELINE_CONTINUOUS after_frame=72 expected=72 presented=65 dropped=7 late_p95_us=87353
+TIMELINE_WORKER frames=42 reads=42 discarded=18 VCS=NOT_RUN
+TIMELINE_WORKER frames=112 reads=112 discarded=38 VCS=NOT_RUN
+TIMELINE_CPU player_us=344939 children_us=10242576 wall_us=8175240 recycled=154
+TIMELINE_1080P30 decoded=210 presented=154 preroll=5 dropped=51 early=0 pause_us=155426 seek=60->35 pcm_stereo_frames=328000 sink=file pcm_p95_us=4249
+TIMELINE_VA waits=210 reads=154 skipped_before_read=56 saved_bytes_each_way=175472640
+TIMELINE_CLOCK late_p50_us=38916 late_p95_us=65276 late_max_us=210604 av_abs_p95_us=61352 av_min_us=-4826 av_max_us=210516 cpu_core_pct=129.5 VA=MODEL GL=llvmpipe scanout=NOT_RUN
+TIMELINE_CONTINUOUS after_frame=90 expected=90 presented=79 dropped=11 late_p95_us=57857
+PASS application window CPU fallback, pause, seek, reopen at 1080p and back, VCS=NOT_RUN
+== hcp6actual (exit 0) ==
+PASS HCP Track metadata, modes, depth, dimensions, field order, delay, codec
+IP_SUBMIT_FAILURE CPU_REPLAY=0
+IP_SUBMIT_FAILURE CPU_REPLAY=0
+PASS explicit renku-hcp FFmpeg=6.1.5 Main/Main10 VCS=NOT_RUN
+== o2 (exit 0) ==
+TIMELINE_BUILD FFmpeg=7 O2=1 ASAN=0 UBSAN=0
+TIMELINE_WORKER frames=40 reads=40 discarded=8 VCS=NOT_RUN
+TIMELINE_WORKER frames=663 reads=663 discarded=33 VCS=NOT_RUN
+TIMELINE_CPU player_us=802183 children_us=35582777 wall_us=31579677 recycled=703
+TIMELINE_1080P24 decoded=744 presented=703 preroll=5 dropped=36 early=0 pause_us=130492 seek=48->29 pcm_stereo_frames=1478000 sink=file pcm_p95_us=5242
+TIMELINE_VA waits=744 reads=703 skipped_before_read=41 saved_bytes_each_way=128471040
+TIMELINE_CLOCK late_p50_us=146 late_p95_us=51252 late_max_us=249263 av_abs_p95_us=49616 av_min_us=-8458 av_max_us=247084 cpu_core_pct=115.2 VA=MODEL GL=llvmpipe scanout=NOT_RUN
+TIMELINE_CONTINUOUS after_frame=72 expected=648 presented=628 dropped=20 late_p95_us=50150
+TIMELINE_WORKER frames=51 reads=51 discarded=9 VCS=NOT_RUN
+TIMELINE_WORKER frames=790 reads=790 discarded=80 VCS=NOT_RUN
+TIMELINE_CPU player_us=610469 children_us=42185210 wall_us=31626743 recycled=841
+TIMELINE_1080P30 decoded=930 presented=841 preroll=5 dropped=84 early=0 pause_us=134913 seek=60->35 pcm_stereo_frames=1480000 sink=file pcm_p95_us=4476
+TIMELINE_VA waits=930 reads=841 skipped_before_read=89 saved_bytes_each_way=278876160
+TIMELINE_CLOCK late_p50_us=2276 late_p95_us=64777 late_max_us=162368 av_abs_p95_us=64693 av_min_us=-5402 av_max_us=161472 cpu_core_pct=135.3 VA=MODEL GL=llvmpipe scanout=NOT_RUN
+TIMELINE_CONTINUOUS after_frame=90 expected=810 presented=744 dropped=66 late_p95_us=66074

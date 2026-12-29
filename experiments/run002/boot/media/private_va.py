@@ -22,6 +22,7 @@ REPO = BOOT.parents[2]
 sys.path.insert(0, str(BOOT))
 from anyboot_hpkg import BFS, Package, require, sha
 from minimum_live import PACKAGE, STAGED
+import direct_live
 
 spec = importlib.util.spec_from_file_location('live_closure', BOOT/'check-live-closure.py')
 closure = importlib.util.module_from_spec(spec)
@@ -285,7 +286,10 @@ def aliases(payload):
 
 def package_jam(payload):
     files = sorted(Path(k).name for k in payload if k.startswith(BASE))
-    require(set(payload) == {ADDON} | {BASE+f for f in files}
+    direct = direct_live.present(payload)
+    extra = direct_live.LOCAL if direct else set()
+    require(len({Path(k).name for k in payload}) == len(payload), 'duplicate staged basename')
+    require(set(payload) == {ADDON} | {BASE+f for f in files} | extra
             and all(re.fullmatch(r'[A-Za-z0-9._-]+', f) for f in files), 'unsafe package member')
     # Distinct Jam grist prevents selecting a same-named system build target.
     # The aliases implement the pinned loader's %A/lib lookup in one process.
@@ -298,7 +302,7 @@ def package_jam(payload):
             'AddFilesToPackage data n150-va : $(n150VaPayload) '+LINK+' ;\n'
             'AddFilesToPackage add-ons va : $(n150VaDriver) ;\n'
             + ''.join('AddSymlinkToPackage data n150-va lib : ../'+lib+' : '+lib+' ;\n'
-                      for lib in libraries(payload)) + '\n')
+                      for lib in libraries(payload)) + '\n' + (direct_live.jam() if direct else ''))
 
 
 def inventory(payload, candidate):
@@ -324,7 +328,8 @@ def install(root, payload):
     for name, data in payload.items():
         dest = directory/Path(name).name
         dest.write_bytes(data)
-        dest.chmod(0o755 if dest.name in (*NEEDED, *probes.PROGRAMS, *mesa.LIBS) else 0o644)
+        executable = name in direct_live.app.FILES or dest.name in (*NEEDED, *probes.PROGRAMS, *mesa.LIBS)
+        dest.chmod(0o755 if executable else 0o644)
     check.mkdir()
     (check/(LINK+'.cpp')).write_bytes(regular(HERE/(LINK+'.cpp')))
     (check/'Jamfile').write_text('SubDir HAIKU_TOP src bin n150_va_check ;\n'
@@ -348,8 +353,7 @@ def stage(root, candidate, payload, manifest):
 
 
 def check_copyback(player, plugin):
-    # Live stages the RAM copyback pair. The separately built direct-video
-    # player also contains the v1 bitmap marker, but its helper is not staged.
+    # The stock pair must always use v1, even on a Live with the private Direct player.
     require(b'n150_va_stage_bitmap_v1\0' in player, 'wrong Live MediaPlayer')
     for data in (player, plugin):
         require(b'n150_player_claim_v2\0' not in data and b'/n150-va-direct\0' not in data,
@@ -444,7 +448,7 @@ def verify_iso(raw, candidate, payload, manifest):
                 owners[name] = pkg
                 if copyback and name in MEDIA_PACKAGES and meta.get(1, 0) == 0:
                     media[name] = bytes(package.file(name))
-                if not name.startswith((BASE, 'add-ons/va/')):
+                if not name.startswith((BASE, 'add-ons/va/', direct_live.BASE)):
                     continue
                 require(pkg == 'haiku', 'unexpected VA package '+pkg)
                 if meta.get(1, 0) == 2:
@@ -471,6 +475,8 @@ def verify_iso(raw, candidate, payload, manifest):
     require(not closure.verify_boot(tree, script, (BOOT.parent/'kernel/live-capture-bcs0.sh').read_bytes()),
             'launch configuration or capture changed')
     check_routes(tree, owners)
+    if direct_live.present(payload):
+        direct_live.routes(tree, owners, sys.modules[__name__])
     check_stream(tree, required=copyback)
     if copyback:
         check_packaged_media(tree, owners, media)
@@ -496,6 +502,11 @@ if __name__ == '__main__':
         if args.action == 'inspect':
             data.update(probes.collect(args.components.resolve(), args.candidate, sys.modules[__name__]))
         data.update(mesa.collect(args.components.resolve(), args.candidate, data, sys.modules[__name__]))
+    if direct_live.enabled():
+        require(mesa.enabled(), 'Direct Live requires native Mesa')
+        extra = direct_live.collect(args.components.resolve(), args.candidate, sys.modules[__name__])
+        require(not extra.keys() & data.keys(), 'Direct payload collision')
+        data.update(extra)
     if args.action == 'stage':
         stage(args.target.resolve(), args.candidate, data, args.manifest)
     if args.action == 'verify':

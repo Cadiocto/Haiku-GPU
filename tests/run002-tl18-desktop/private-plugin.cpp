@@ -50,11 +50,16 @@ main()
 	assert(n150LoadRegisteredPlugin({4}, "original") == 1);
 	setenv("RENKU_N150_PRIVATE_VA", "renku-ip", 1);
 	assert(n150LoadRegisteredPlugin({4}, "original") == 1);
+	setenv("RENKU_N150_PRIVATE_VA", "renku-hcp", 1);
+	assert(n150LoadRegisteredPlugin({4}, "original") == 1);
+	assert(n150LoadRegisteredPlugin({5}, "original") == 2);
 	privateResult = -1;
+	assert(n150LoadRegisteredPlugin({4}, "original") == 2);
+	setenv("RENKU_N150_PRIVATE_VA", "renku-ip", 1);
 	assert(n150LoadRegisteredPlugin({4}, "original") == 2);
 	setenv("RENKU_N150_PRIVATE_VA", "auto-direct", 1);
 	assert(n150LoadRegisteredPlugin({4}, "original") == 2);
 	setenv("RENKU_N150_PRIVATE_VA", "direct", 1);
 	assert(n150LoadRegisteredPlugin({4}, "original") == -1);
-	assert(originalCalls == 6 && privateCalls == 5);
+	assert(originalCalls == 8 && privateCalls == 7);
 }

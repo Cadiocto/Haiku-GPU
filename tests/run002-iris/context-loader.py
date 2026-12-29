@@ -45,6 +45,42 @@ void *eglGetProcAddress(const char *name) {
     void *(*next)(const char *) = dlsym(RTLD_NEXT, "eglGetProcAddress");
     return next(name);
 }
+// Keep GL and EGL real. Vary only the advertised surfaceless capability,
+// reject any unneeded pbuffer allocation and check both surfaces on bind.
+enum { EGL_EXTENSIONS = 0x3055, EGL_NONE = 0x3038, EGL_SURFACE_TYPE = 0x3033,
+       EGL_PBUFFER_BIT = 0x0001 };
+unsigned eglInitialize(void *d, int *major, int *minor) {
+    unsigned (*next)(void *, int *, int *) = dlsym(RTLD_NEXT, "eglInitialize");
+    unsigned ok = next(d, major, minor);
+    if (ok && getenv("EGL14")) { *major = 1; *minor = 4; }
+    return ok;
+}
+const char *eglQueryString(void *d, int attr) {
+    if (d && attr == EGL_EXTENSIONS && getenv("EGL14"))
+        return getenv("LEGACY") ? "EGL_KHR_surfaceless_context_extra"
+                                : "EGL_KHR_surfaceless_context";
+    const char *(*next)(void *, int) = dlsym(RTLD_NEXT, "eglQueryString");
+    return next(d, attr);
+}
+unsigned eglChooseConfig(void *d, const int *attrs, void **cfg, int capacity, int *n) {
+    // Refuse a needless pbuffer-only filter in surfaceless mode.
+    for (const int *p = attrs; *p != EGL_NONE; p += 2)
+        if (*p == EGL_SURFACE_TYPE && (p[1] & EGL_PBUFFER_BIT) && getenv("NO_PBUFFER_CONFIG"))
+            return 0;
+    unsigned (*next)(void *, const int *, void **, int, int *) = dlsym(RTLD_NEXT, "eglChooseConfig");
+    return next(d, attrs, cfg, capacity, n);
+}
+void *eglCreatePbufferSurface(void *d, void *config, const int *attrs) {
+    if (getenv("NO_PBUFFER")) return NULL;
+    void *(*next)(void *, void *, const int *) = dlsym(RTLD_NEXT, "eglCreatePbufferSurface");
+    return next(d, config, attrs);
+}
+unsigned eglMakeCurrent(void *d, void *draw, void *read, void *ctx) {
+    if (ctx && getenv("NO_PBUFFER") && (draw || read)) return 0;
+    if (ctx && getenv("LEGACY") && (!draw || draw != read)) return 0;
+    unsigned (*next)(void *, void *, void *, void *) = dlsym(RTLD_NEXT, "eglMakeCurrent");
+    return next(d, draw, read, ctx);
+}
 void *eglGetCurrentDisplay(void) {
     void *(*next)(void) = dlsym(RTLD_NEXT, "eglGetCurrentDisplay");
     void *display = next();
@@ -74,6 +110,11 @@ def run(mode, rc, marker, exe=home/'iris-client', **flags):
 
 run('--verify-loader', 0, 'N150_MESA_LINK=PASS')
 run('--software', 0, 'PASS adapter=softpipe')
+for flags in (dict(NO_PBUFFER='1'), dict(EGL14='1', NO_PBUFFER='1', NO_PBUFFER_CONFIG='1'),
+              dict(EGL14='1', LEGACY='1')):
+    run('--software', 0, 'frames=32 exact_pixels=35840 resizes=6 stale_refused=32', **flags)
+run('--software', 77, 'UNSUPPORTED stage=egl-pbuffer', EGL14='1', LEGACY='1', NO_PBUFFER='1')
+print('PASS surfaceless GL draw, EGL 1.5 and 1.4 KHR, legacy pbuffer and refusal')
 for flag in ('OTHER_DEVICE', 'OTHER_RECEIPT'):
     run('--verify-loader', 1, 'N150_MESA_LINK=FAIL', **{flag: '1'})
     run('--software', 77, 'UNSUPPORTED stage=softpipe-unavailable', **{flag: '1'})

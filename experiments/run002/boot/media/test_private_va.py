@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 import private_va as v
+import direct_live
 from download import extract
 
 
@@ -86,6 +87,14 @@ def exercise(components, candidate, upstream):
             exercise_copyback(components, tree)
         if v.mesa.enabled():
             payload.update(v.mesa.collect(components, candidate, payload, v))
+    if direct_live.enabled():
+        v.require(v.mesa.enabled(), 'Direct Live requires native Mesa')
+        extra = direct_live.collect(components, candidate, v)
+        v.require(not extra.keys() & payload.keys(), 'Direct Live collision')
+        payload.update(extra)
+        for missing in sorted(direct_live.ALL):
+            malformed = {k: data for k, data in payload.items() if k != missing}
+            reject('Direct missing '+missing, lambda: v.package_jam(malformed), 'incomplete')
     reject('candidate mismatch', lambda: v.inspect(components, '0'*40), 'CANDIDATE_SHA')
     for name in (v.UTIL, v.CODEC):
         # The same two major SONAMEs are requested by the system plugin.
@@ -120,6 +129,9 @@ def exercise(components, candidate, upstream):
         for file, data in payload.items():
             dest = root/'data/system/data/n150-va-files'/Path(file).name
             v.require(v.regular(dest) == data, 'staged bytes '+file)
+            if file in direct_live.ALL:
+                mode = 0o755 if file in direct_live.app.FILES else 0o644
+                v.require(dest.stat().st_mode & 0o777 == mode, 'Direct Live mode '+file)
         for name in (*v.probes.PROGRAMS, *libraries):
             if v.BASE+name in payload:
                 dest = root/'data/system/data/n150-va-files'/name
@@ -170,7 +182,8 @@ if __name__ == '__main__':
             data = v.regular(source)
             reject('zip digest', lambda: extract(data, '0'*64, output), 'ZIP SHA-256')
             extract(data, sys.argv[4], output, with_checks=sys.argv[2] != v.REF17,
-                    with_mesa=sys.argv[2] != v.REF17 and v.mesa.enabled())
+                    with_mesa=sys.argv[2] != v.REF17 and v.mesa.enabled(),
+                    with_direct=direct_live.enabled())
             print('COMPONENT_ZIP_SHA256='+v.sha(data))
             exercise(output, sys.argv[2], upstream)
     else:

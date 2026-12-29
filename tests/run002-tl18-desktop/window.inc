@@ -5,11 +5,12 @@ struct CheckWindow {
 	TransportDriver& driver;
 	unsigned visibleHeight;
 	unsigned drawn=0;
+	uint64_t expectedBytes=0;
 	bool checkLibraries() { return true; }
 	bool open() { return true; }
 	bool close() { return true; }
 	size_t size() const { return windowWidth*windowHeight*4; }
-	void* bits() const { return pixels.data(); }
+	void* bits() const { return pixels.data()+(drawn%2)*size(); }
 	bool publish(n150_ipc::Tag tag)
 	{
 		assert(tag.generation==1 && tag.serial && driver.lastRead);
@@ -22,14 +23,20 @@ struct CheckWindow {
 		}
 		const int width=driver.codedWidth;
 		const int height=visibleHeight;
-		const int rows=W*height/width,top=(H-rows)/2;
+		const int rows=std::min(int(H),int(W)*height/width),top=(H-rows)/2;
+		const int cols=std::min(int(W),int(H)*width/height),left=(W-cols)/2;
+		const auto* image=static_cast<const uint8_t*>(bits());
+		unsigned active=0;
 		for (int j=0;j<windowHeight;++j) for (int i=0;i<windowWidth;++i) {
 			const auto at=4*(windowWidth*j+i);
 			const int x=i*2+1,y=j*2+1;
-			const int sx=(2*x+1)*width/(2*W),sy=(2*(y-top)+1)*height/(2*rows);
-			const auto v=y>=top && y<top+rows && (sx+3*sy+driver.lastRead)%17<8 ? 255:0;
-			assert(pixels[at]==v && pixels[at+1]==v && pixels[at+2]==v && pixels[at+3]==255);
+			const int sx=(2*(x-left)+1)*width/(2*cols),sy=(2*(y-top)+1)*height/(2*rows);
+			const bool visible=y>=top && y<top+rows && x>=left && x<left+cols;
+			active+=visible;
+			const auto v=visible && (sx+3*sy+driver.lastRead)%17<8 ? 255:0;
+			assert(image[at]==v && image[at+1]==v && image[at+2]==v && image[at+3]==255);
 		}
+		expectedBytes+=drawn<2 ? size():active*4;
 		++drawn;
 		return true;
 	}
@@ -38,9 +45,26 @@ static int runWindow(int argc,char** argv,TransportDriver& driver,int count)
 {
 	const bool hd=!access("hd",F_OK);
 	driver.allowDiscard=true;
-	driver.codedWidth=hd?1920:w;
-	driver.codedHeight=hd?1088:h;
-	CheckWindow sink{driver,hd?1080:h};
+	const bool portrait=!access("portrait",F_OK);
+	driver.codedWidth=hd?1920:portrait?80:w;
+	driver.codedHeight=hd?1088:portrait?128:h;
+	CheckWindow sink{driver,hd?1080:driver.codedHeight};
+	std::fill(pixels.begin(),pixels.end(),0xa5);
+	WindowReadback cache;
+	cache.geometry({0,60,1920,1080});
+	for (unsigned i=0;i<2;++i) {
+		void* dst=pixels.data()+i*sink.size();
+		assert(cache.region(dst).h==windowHeight);
+		cache.copied(dst);
+		assert(cache.region(dst).y==30 && cache.region(dst).h==540);
+	}
+	cache.geometry({585,0,750,1200});
+	for (unsigned i=0;i<2;++i) {
+		void* dst=pixels.data()+i*sink.size();
+		assert(cache.region(dst).w==windowWidth);
+		cache.copied(dst);
+		assert(cache.region(dst).x==292 && cache.region(dst).w==375);
+	}
 	WindowWorker<CheckWindow> worker(sink);
 	assert(worker.run(1,argv,Adapter::Software)==1);
 	if (!access("ip-error",F_OK)) {
@@ -64,7 +88,9 @@ static int runWindow(int argc,char** argv,TransportDriver& driver,int count)
 		&& driver.waits==(count<0 ? unsigned(-count):count ? 16u:1u)
 		&& (count<0 || t.released==unsigned(count))
 		&& t.windowCopies==t.released && t.windowCopies==sink.drawn
-		&& t.bitmapBytes==sink.size()*t.windowCopies);
+		&& t.bitmapBytes==sink.expectedBytes);
+	printf("BITMAP verified=%llu saved=%llu\n",(unsigned long long)t.bitmapBytes,
+		(unsigned long long)(sink.size()*t.windowCopies-t.bitmapBytes));
 	if (count<0)
 		printf("TIMELINE_WORKER frames=%u reads=%u discarded=%u VCS=NOT_RUN\n",
 			sink.drawn,driver.reads,driver.waits-driver.reads);

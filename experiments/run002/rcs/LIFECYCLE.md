@@ -400,7 +400,16 @@ processes. The loader probe checks both private file identities, all 16
 EGL entry points and the two private queries without a current context.
 The software probe sets both driver-selection variables before loading
 EGL. The [Haiku frontend](https://github.com/airos-works/mesa/blob/236dab66a36e8976c4774f49ebf828bec17f6df1/src/egl/drivers/haiku/egl_haiku.cpp)
-accepts a surfaceless display, a pbuffer and shared desktop core contexts.
+supports shared desktop core contexts and advertises KHR_surfaceless_context.
+The offscreen draw uses the producer and consumer FBOs with EGL_NO_SURFACE
+on EGL 1.5 or with the KHR extension. It neither requests a pbuffer-capable
+config nor allocates a default drawable in this case. Older EGL without KHR
+retains a pbuffer for draw only. The explicit framebuffers still need their
+own texture storage. This change does not qualify Iris AUX mappings.
+The host fixture refuses pbuffer allocation and checks both bindings. A
+second variant also refuses an unnecessary pbuffer config filter. The
+legacy variant supplies a similarly named but different extension and
+requires a real pbuffer on both bindings.
 The [softpipe screen](https://github.com/airos-works/mesa/blob/236dab66a36e8976c4774f49ebf828bec17f6df1/src/gallium/drivers/softpipe/sp_screen.c)
 reports vendor `Mesa` and renderer `softpipe`. The client checks GL 3.3
 or newer on both contexts and requires both private queries to reject

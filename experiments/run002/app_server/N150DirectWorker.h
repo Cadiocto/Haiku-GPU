@@ -129,7 +129,8 @@ private:
 	{
 		Track defaults{};
 		if (q.pts || q.dts || q.duration || q.key || !n150_stream::sizeOk(q.width,q.height)
-			|| !pipe.receive(&defaults,sizeof(defaults)) || !defaults.valid())
+			|| !pipe.receive(&defaults,sizeof(defaults)) || !defaults.valid()
+			|| !matchesCodec(defaults.reserved,q.codec))
 			return AVERROR(EINVAL);
 		AVCodecContext c{};
 		c.codec_id=q.codec==1 ? AV_CODEC_ID_H264:q.codec==2 ? AV_CODEC_ID_HEVC
@@ -145,6 +146,7 @@ private:
 		c.extradata_size=q.bytes;
 		if (q.bytes && !(c.extradata=static_cast<uint8_t*>(av_malloc(q.bytes)))) return AVERROR(ENOMEM);
 		const auto mode=defaults.reserved==trustedHighIp ? n150_stream::Connection::TrustedHighIp
+			: defaults.reserved==trustedHcpIp ? n150_stream::Connection::TrustedHcpIp
 			: n150_stream::Connection::General;
 		const int rc=pipe.receive(c.extradata,q.bytes) ? decoder.openSurfaces(c,mode):AVERROR(EIO);
 		av_free(c.extradata);

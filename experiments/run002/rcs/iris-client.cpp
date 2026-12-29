@@ -284,7 +284,13 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 	if (!display) { failureStage="egl-display"; return false; }
 	if (!eglInitialize(display,&major,&minor)) { failureStage="egl-initialize"; return false; }
 	check(eglBindAPI(EGL_OPENGL_API),"OpenGL API");
-	const EGLint spec[]={EGL_SURFACE_TYPE,EGL_PBUFFER_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,
+	// The shared draw and read contexts bind their own FBOs. Avoid
+	// allocating a default color/depth target and its unrelated Iris AUX
+	// mappings. Keep the old pbuffer path for pre-1.5 EGL without KHR.
+	const bool surfaceless=major>1 || (major==1 && minor>=5)
+		|| hasExtension(eglQueryString(display,EGL_EXTENSIONS),"EGL_KHR_surfaceless_context");
+	const bool pbuffer=!dispatch && !surfaceless;
+	const EGLint spec[]={EGL_SURFACE_TYPE,pbuffer?EGL_PBUFFER_BIT:0,EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,
 		EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_NONE};
 	EGLConfig config{};
 	EGLint count=0;
@@ -292,10 +298,7 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 	const EGLint size[]={EGL_WIDTH,32,EGL_HEIGHT,32,EGL_NONE};
 	const EGLint gl[]={EGL_CONTEXT_MAJOR_VERSION,dispatch?4:3,EGL_CONTEXT_MINOR_VERSION,3,
 		EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_NONE};
-	// Only the shared drawing contexts need a default framebuffer. A
-	// pbuffer creates unrelated color compression mappings in Iris even
-	// if the only GL command is a compute dispatch into a linear SSBO.
-	const EGLSurface surface=dispatch ? EGL_NO_SURFACE:eglCreatePbufferSurface(display,config,size);
+	const EGLSurface surface=pbuffer?eglCreatePbufferSurface(display,config,size):EGL_NO_SURFACE;
 	const auto writer=eglCreateContext(display,config,EGL_NO_CONTEXT,gl);
 	const auto reader=writer && !dispatch ? eglCreateContext(display,config,writer,gl) : EGL_NO_CONTEXT;
 	const auto use=[&](EGLContext context) {
@@ -310,8 +313,8 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 			&& (!surface || eglDestroySurface(display,surface)) && eglTerminate(display)
 			&& eglReleaseThread(),"release EGL");
 	};
-	if (!writer || (!dispatch && (!surface || !reader))) {
-		failureStage=(!dispatch && !surface)?"egl-pbuffer":!writer?(dispatch?"egl-context-43":"egl-context-33"):"egl-share";
+	if (!writer || (pbuffer && !surface) || (!dispatch && !reader)) {
+		failureStage=(pbuffer && !surface)?"egl-pbuffer":!writer?(dispatch?"egl-context-43":"egl-context-33"):"egl-share";
 		close();
 		return false;
 	}

@@ -53,7 +53,7 @@ bash "$here/../boot/stage-live-media.sh" os > base.log
 python3 -B "$here/../boot/media/stage-direct-video.py" os
 if python3 -B "$here/../boot/media/stage-direct-video.py" os 2> repeat.log; then exit 1; fi
 grep -q 'unexpected staged blob' repeat.log
-if [[ ( ${N150_TEST_WINDOW:-0} != 0 || ${N150_TEST_RENKU_IP:-0} != 0 ) && -n "$source_root" && -f "$source_root/headers/os/interface/View.h" ]]; then
+if [[ ( ${N150_TEST_WINDOW:-0} != 0 || ${N150_TEST_RENKU_IP:-0} != 0 || ${N150_TEST_RENKU_HCP:-0} != 0 ) && -n "$source_root" && -f "$source_root/headers/os/interface/View.h" ]]; then
     bash "$tests/check-window-headers.sh" "$source_root" os "$sdk" "$va" "$host/khronos"
 fi
 src=os/src/add-ons/media/plugins/ffmpeg
@@ -178,6 +178,10 @@ ffmpeg -v error -xerror -nostdin -y -threads 1 -i cpu-high10.mkv -pix_fmt yuv420
 if [[ ${N150_TEST_RENKU_IP:-0} != 0 ]]; then
     source "$tests/check-renku-ip.inc"
     if [[ $N150_TEST_RENKU_IP == only ]]; then exit 0; fi
+fi
+if [[ ${N150_TEST_RENKU_HCP:-0} != 0 ]]; then
+    source "$tests/check-renku-hcp.inc"
+    if [[ $N150_TEST_RENKU_HCP == only ]]; then exit 0; fi
 fi
 if [[ ${N150_TEST_TIMELINE:-0} != 0 ]]; then
     source "$tests/check-timeline.inc"

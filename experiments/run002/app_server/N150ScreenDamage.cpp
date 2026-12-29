@@ -128,11 +128,12 @@ struct ScreenDamage::Data {
 	// four adjacent rows before starting four more write-combining streams.
 	// Keep the single publication fence in finishFront() after all rectangles.
 	template<bool clockwise>
-	static void streamRows(const uint8_t* src,ptrdiff_t colStep,uint8_t* dst,uint32_t span) {
+	static void streamRows(const uint8_t* src,ptrdiff_t colStep,uint8_t* dst,uint32_t span,
+		uint32_t block) {
 		static_assert(kHeight%16==0 && kCols%16==0,"whole cache lines");
 		if (!clockwise) src-=4*(kRows-1);
-		for (uint32_t k=0;k<span;k+=kCols) {
-			const auto end=std::min(span,k+kCols);
+		for (uint32_t k=0;k<span;k+=block) {
+			const auto end=std::min(span,k+block);
 			for (unsigned r=0;r<kRows;r+=4)
 				for (uint32_t c=k;c<end;c+=4)
 					quad<clockwise,true>(src,colStep,dst,r,c);
@@ -155,7 +156,10 @@ struct ScreenDamage::Data {
 		for (uint32_t r=0;r<x1-x0;r+=kRows) {
 			const uint32_t rows=std::min(kRows,x1-x0-r);
 #if defined(__SSE2__)
-			if (rows==kRows && y1-y0>=kCols && !(base&3)) {
+			// Match the 512-byte threshold of Run002StoreFrontRow. The
+			// scratch tile is 256 columns wide, but a shorter span can
+			// also stream its aligned interior without a tile roundtrip.
+			if (rows==kRows && y1-y0>=128 && !(base&3)) {
 				// Only the interior consists of full aligned cache lines.
 				// Stage both edges normally. Never expand damage or touch
 				// a neighboring window, even by one pixel.
@@ -172,8 +176,11 @@ struct ScreenDamage::Data {
 				};
 				edge(0,prefix);
 				const auto* src0=line+ptrdiff_t(prefix)*colStep;
-				if (clockwise) streamRows<true>(src0,colStep,target+prefix*4,span);
-				else streamRows<false>(src0,colStep,target+prefix*4,span);
+				// Reuse the same source lines for the next four rows.
+				// Leave the large-rectangle path at its original width.
+				const uint32_t block=y1-y0<kCols ? 32u:kCols;
+				if (clockwise) streamRows<true>(src0,colStep,target+prefix*4,span,block);
+				else streamRows<false>(src0,colStep,target+prefix*4,span,block);
 				edge(prefix+span,y1-y0-prefix-span);
 				continue;
 			}

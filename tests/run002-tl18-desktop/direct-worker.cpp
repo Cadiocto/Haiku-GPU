@@ -61,8 +61,9 @@ static int child(int argc,char** argv)
 	int profile,ten,count;
 	assert(input && fscanf(input,"%d%d%d",&profile,&ten,&count)==3 && !fclose(input));
 	const bool ip=!access("ip",F_OK);
-	TransportDriver driver(VAProfile(profile),ten,ip);
-	if (ip) {
+	const bool hcp=!access("hcp",F_OK);
+	TransportDriver driver(VAProfile(profile),ten,ip,hcp);
+	if (ip || hcp) {
 		assert(!n150_media::VaDecoder::ipPoolSize(1) && n150_media::VaDecoder::ipPoolSize(2)
 			&& n150_media::VaDecoder::ipPoolSize(20) && !n150_media::VaDecoder::ipPoolSize(21));
 		if (!access("ip-vendor",F_OK)) driver.driver.str_vendor="RenkuOS N150 native VLD";

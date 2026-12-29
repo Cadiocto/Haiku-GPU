@@ -47,7 +47,10 @@ static std::vector<uint8_t> pixels(W*H*4);
 extern "C" int __wrap_av_hwdevice_ctx_create(AVBufferRef** out,AVHWDeviceType type,
 	const char* name,AVDictionary* options,int)
 {
-	if (TransportDriver::endpoint && TransportDriver::endpoint->profile==RENKU_AVC_HIGH_IP) {
+	if (TransportDriver::endpoint && TransportDriver::endpoint->state.caps.codecs==RENKU_N150_CODEC_HCP_IP_ONLY) {
+		const auto* item=av_dict_get(options,"connection_type",nullptr,0);
+		assert(item && !strcmp(item->value,"renku-hcp") && av_dict_count(options)==1);
+	} else if (TransportDriver::endpoint && TransportDriver::endpoint->profile==RENKU_AVC_HIGH_IP) {
 		const auto* item=av_dict_get(options,"connection_type",nullptr,0);
 		assert(item && !strcmp(item->value,"renku-ip") && av_dict_count(options)==1);
 	} else assert(!options);

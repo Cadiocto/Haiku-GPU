@@ -18,13 +18,13 @@
 +		held=false;
 +		return true;
 +	}
-+	bool launch(const AVCodecContext& context,bool direct=false,bool ip=false)
++	bool launch(const AVCodecContext& context,bool direct=false,uint32_t requested=0)
 @@ -28 +43 @@
 -		if (active() || !bit || !sizeOk(context.width,context.height)
-+		if (active() || !bit || (ip && (!direct || bit!=1)) || !sizeOk(context.width,context.height)
++		if (active() || !bit || (requested && (!direct || !n150_direct::matchesCodec(requested,bit))) || !sizeOk(context.width,context.height)
 @@ -32,0 +48,5 @@
 +		held=false;
-+		highIp=ip;
++		connection=requested;
 +		claim=direct ? reinterpret_cast<n150_direct::Claim>(
 +			dlsym(RTLD_DEFAULT,"n150_player_claim_v2")):nullptr;
 +		if (direct && !claim) return false;
@@ -40,7 +40,7 @@
 @@ -114 +137,2 @@
 -		seekFailed=!(stop() && launch(context));
 +		const bool direct=claim!=nullptr;
-+		seekFailed=!(stop() && launch(context,direct,highIp));
++		seekFailed=!(stop() && launch(context,direct,connection));
 @@ -154 +178,3 @@
 -		q.abi=version;
 +		if (held && q.op!=Close && q.op!=n150_direct::present
@@ -48,7 +48,7 @@
 +		q.abi=claim ? n150_direct::version:version;
 @@ -158,0 +185,2 @@
 +		const n150_direct::Track track{uint32_t(matrix),uint32_t(range),uint32_t(primaries),
-+			uint32_t(transfer),uint32_t(chroma),highIp ? n150_direct::trustedHighIp:0};
++			uint32_t(transfer),uint32_t(chroma),connection};
 @@ -159,0 +188 @@
 +			|| (claim && q.op==Open && (!track.valid() || !socket.transmit(&track,sizeof(track),emit)))
 @@ -161 +190 @@
@@ -69,26 +69,27 @@
 +			held=true;
 +			return 0;
 +		}
-@@ -206,0 +247,2 @@
+@@ -206,0 +247,3 @@
 +	n150_direct::Claim claim=nullptr;
-+	bool held=false,highIp=false;
++	bool held=false;
++	uint32_t connection=0;
 --- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
 +++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
 @@ -419,2 +419,8 @@
 -	if (privateVa && !strcmp(privateVa, "1") && fContextCodec == fCodec) {
 -		if (n150_stream::candidate(*fCodecContext,
-+	const bool highIp = privateVa && !strcmp(privateVa, "renku-ip");
-+	const bool automatic = highIp || (privateVa && !strcmp(privateVa, "auto-direct"));
++	const auto connection = n150_direct::requestedConnection(privateVa);
++	const bool automatic = connection || (privateVa && !strcmp(privateVa, "auto-direct"));
 +	const bool direct = automatic || (privateVa && !strcmp(privateVa, "direct"));
 +	const bool metadata = direct && fInputFormat.user_data_type == B_CODEC_TYPE_INFO
-+		&& n150_direct::restore(fInputFormat.user_data, *fCodecContext, highIp);
++		&& n150_direct::restore(fInputFormat.user_data, *fCodecContext, connection);
 +	if (privateVa && (direct || !strcmp(privateVa, "1")) && fContextCodec == fCodec) {
-+		if ((!highIp || (metadata && fCodecContext->codec_id == AV_CODEC_ID_H264))
++		if ((!connection || metadata)
 +			&& n150_stream::candidate(*fCodecContext,
 @@ -422 +428,11 @@
 -			return fRun002Stream.launch(*fCodecContext) ? B_OK : B_ERROR;
 +		{
-+			if (fRun002Stream.launch(*fCodecContext, direct, highIp))
++			if (fRun002Stream.launch(*fCodecContext, direct, connection))
 +				return B_OK;
 +			// Only Open has run. No packet or DPB has changed hands yet.
 +			if (!automatic || fRun002Stream.selected()
@@ -224,13 +225,13 @@
 @@ -709 +710,2 @@
 -		const bool timed = mode && (!strcmp(mode, "1") || !strcmp(mode, "direct"))
 +		const bool timed = mode && (!strcmp(mode, "1") || !strcmp(mode, "direct")
-+			|| !strcmp(mode, "auto-direct") || !strcmp(mode, "renku-ip"))
++			|| !strcmp(mode, "auto-direct") || n150_direct::requestedConnection(mode))
 @@ -1116 +1118,2 @@
 -			&& (!strcmp(privateVa, "1") || !strcmp(privateVa, "direct")))
 +			&& (!strcmp(privateVa, "1") || !strcmp(privateVa, "direct")
-+				|| !strcmp(privateVa, "auto-direct") || !strcmp(privateVa, "renku-ip")))
++				|| !strcmp(privateVa, "auto-direct") || n150_direct::requestedConnection(privateVa)))
 @@ -1117,0 +1121,4 @@
 +		if (format->type == B_MEDIA_ENCODED_VIDEO && privateVa
-+			&& (!strcmp(privateVa, "direct") || !strcmp(privateVa, "auto-direct") || !strcmp(privateVa, "renku-ip"))
++			&& (!strcmp(privateVa, "direct") || !strcmp(privateVa, "auto-direct") || n150_direct::requestedConnection(privateVa))
 +			&& n150_stream::codecBit(codecParams->codec_id))
-+			n150_direct::remember(format->user_data, *codecParams, !strcmp(privateVa, "renku-ip"));
++			n150_direct::remember(format->user_data, *codecParams, n150_direct::requestedConnection(privateVa));

@@ -6,6 +6,39 @@ namespace n150_gl {
 // One private stream and one UI sink. The pbuffer is logical, so the system
 // desktop retains sole ownership of the panel rotation. Copying a completed
 // image to the sink is independent of scanout and never generates a receipt.
+// Both BBitmaps remain allocated throughout the worker lifetime. Only the
+// worker writes them. Read the full bitmap at least once per target and
+// buffer, then transfer just the changing picture, keeping opaque black bars.
+class WindowReadback {
+public:
+	void geometry(Box target)
+	{
+		// DesktopVideo samples logical 2*d+1, even on odd crop edges.
+		Box next{target.x/2,target.y/2,(target.x+target.w)/2-target.x/2,
+			(target.y+target.h)/2-target.y/2};
+		if (next.x!=area.x || next.y!=area.y || next.w!=area.w || next.h!=area.h) {
+			area=next;
+			known[0]=known[1]=nullptr;
+		}
+	}
+	Box region(void* pixels) const
+	{
+		if (pixels && area.w>0 && area.h>0 && (known[0]==pixels || known[1]==pixels))
+			return area;
+		return {0,0,windowWidth,windowHeight};
+	}
+	void copied(void* pixels)
+	{
+		if (known[0]!=pixels && known[1]!=pixels) {
+			known[1]=known[0];
+			known[0]=pixels;
+		}
+	}
+private:
+	void* known[2]{};
+	Box area{};
+};
+
 template<class Sink>
 class WindowWorker {
 public:
@@ -43,11 +76,16 @@ public:
 		scene.target={(1920-w)/2,(1200-h)/2,w,h};
 		scene.count=1;
 		scene.visible[0]=scene.target;
-		return w>0 && h>0;
+		if (w<=0 || h<=0) return false;
+		bitmap.geometry(scene.target);
+		return true;
 	}
 	bool copy(n150_ipc::Tag tag,VideoSwap& ticket)
 	{
-		return session.copyWindow(tag,sink.bits(),sink.size(),ticket);
+		void* dst=sink.bits();
+		if (!session.copyWindow(tag,dst,sink.size(),ticket,bitmap.region(dst))) return false;
+		bitmap.copied(dst);
+		return true;
 	}
 	bool publish(n150_ipc::Tag tag) { return sink.publish(tag); }
 	bool close()
@@ -84,6 +122,7 @@ private:
 			&& desk.create(reader,1920,1200) && sink.open();
 	}
 	Sink& sink;
+	WindowReadback bitmap;
 	bool backgroundReady=false;
 	VideoSession session;
 	Exchange desk;

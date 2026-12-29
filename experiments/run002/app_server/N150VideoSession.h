@@ -136,23 +136,29 @@ public:
 
 	// The separate application window owns a complete CPU copy. Never
 	// count it as an EGL swap, a physical receipt or a zero-copy frame.
-	bool copyWindow(n150_ipc::Tag frame,void* pixels,size_t length,VideoSwap& ticket)
+	// Only the private fixed-background window can retain its black bars.
+	// An area is in bitmap pixels, not in the 1920x1200 shader coordinates.
+	bool copyWindow(n150_ipc::Tag frame,void* pixels,size_t length,VideoSwap& ticket,
+		Box area={0,0,windowWidth,windowHeight})
 	{
 		constexpr size_t bytes=windowWidth*windowHeight*4;
 		if (!windowCopy || phase!=VideoState::Drawn || !consumer() || !order.owns(frame)
 			|| !pixels || length!=bytes || stats.bitmapBytes>UINT64_MAX-bytes
-			|| stats.windowCopies==UINT64_MAX) return false;
+			|| stats.windowCopies==UINT64_MAX || area.x<0 || area.y<0 || area.w<1 || area.h<1
+			|| area.x>windowWidth-area.w || area.y>windowHeight-area.h) return false;
 		glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
 		glPixelStorei(GL_PACK_ALIGNMENT,4);
-		glPixelStorei(GL_PACK_ROW_LENGTH,0);
+		glPixelStorei(GL_PACK_ROW_LENGTH,windowWidth);
 		glPixelStorei(GL_PACK_SKIP_ROWS,0);
 		glPixelStorei(GL_PACK_SKIP_PIXELS,0);
 		if (glGetError()!=GL_NO_ERROR) return lost();
-		glReadPixels(0,0,windowWidth,windowHeight,GL_BGRA,GL_UNSIGNED_BYTE,pixels);
+		auto* dst=static_cast<uint8_t*>(pixels)+4*(area.y*windowWidth+area.x);
+		glReadPixels(area.x,area.y,area.w,area.h,GL_BGRA,GL_UNSIGNED_BYTE,dst);
+		glPixelStorei(GL_PACK_ROW_LENGTH,0);
 		consumed=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
 		glFlush();
 		if (!consumed || glGetError()!=GL_NO_ERROR) return lost();
-		stats.bitmapBytes+=bytes;
+		stats.bitmapBytes+=uint64_t(area.w)*area.h*4;
 		pending.serial=++stats.windowCopies;
 		ticket=pending;
 		phase=VideoState::Draining;

@@ -70,7 +70,8 @@ static void checkDirect()
 	receipt=&out;
 	uint64_t generation=0;
 	for (unsigned angle:{90,270}) for (unsigned phase=0;phase<64;++phase)
-	for (unsigned width:{7,8,9,16,17}) for (unsigned height:{255,256,257,511,1199,1200}) {
+	for (unsigned width:{7,8,9,16,17})
+	for (unsigned height:{127,128,129,143,144,191,192,193,254,255,256,257,511,1199,1200}) {
 		auto* base=aligned+phase;
 		const Surface dst{base,4*1920*1200,1200,1920,4800};
 		const Rect damage{64,0,width,height};
@@ -81,7 +82,7 @@ static void checkDirect()
 		const auto first=uintptr_t(start)+x*4;
 		streamBase=(first+63)&~uintptr_t(63);
 		const auto end=(first+height*4)&~uintptr_t(63);
-		streamCols=height>=256 && !(phase&3) ? (end-streamBase)/4:0;
+		streamCols=height>=128 && !(phase&3) ? (end-streamBase)/4:0;
 		streamRows=width&~7u;
 		memset(seen,0,sizeof(seen));
 		out={};
@@ -107,7 +108,7 @@ static void checkDirect()
 	receipt=nullptr;
 	streamBase=0;
 	assert(q.close());
-	puts("PASS aligned front stores, 3840 clips, all 64 phases, 90/270, exactly one fence, guards");
+	puts("PASS aligned front stores, 9600 clips, all 64 phases, 90/270, exactly one fence, guards");
 }
 
 int main()

@@ -193,7 +193,8 @@ static AVCodecDecoder decoder;
 extern "C" bool open_stream(const char* path,const char* name)
 {
 	checkReader();
-	if (getenv("N150_TEST_IP")) assert(!setenv("RENKU_N150_PRIVATE_VA","renku-ip",1));
+	if (getenv("N150_TEST_HCP")) assert(!setenv("RENKU_N150_PRIVATE_VA","renku-hcp",1));
+	else if (getenv("N150_TEST_IP")) assert(!setenv("RENKU_N150_PRIVATE_VA","renku-ip",1));
 	else if (getenv("N150_WINDOW")) assert(!setenv("RENKU_N150_PRIVATE_VA","auto-direct",1));
 	if (getenv("N150_FRACTIONAL")) softwareRecovery(path);
 	const bool timeline=getenv("N150_TIMELINE");
