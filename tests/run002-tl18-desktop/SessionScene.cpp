@@ -182,3 +182,5 @@ void tl18FaultScene()
 	}
 	puts("PASS 6 partial user copies, both surfaces intact, no immediate retry or false completion");
 }
+
+#include "layers.inc"

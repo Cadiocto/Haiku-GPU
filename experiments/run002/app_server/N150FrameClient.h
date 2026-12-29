@@ -11,6 +11,7 @@ namespace n150_render {
 // unavailable services. verified counts only receipts accepted after byte
 // comparison. Rejection leaves every caller pixel untouched.
 struct FrameTraffic {
+	uint64_t layerAttempts=0,layerFrames=0,layerPixels=0,layerInput=0;
 	uint64_t attempted=0,rejected=0,unavailable=0,invalid=0,failed=0;
 	uint64_t controls=0,issued=0,verified=0,fills=0,copies=0,batches=0;
 	uint64_t pixels=0,uploaded=0,downloaded=0,committed=0;
@@ -27,6 +28,19 @@ struct FrameLatency {
 	Report summarize();
 };
 
+// Borrowed app_server windows, valid only during the synchronous call.
+// The frame command carries coordinates, never the pointers below. COPY
+// input is gathered into a private image at its final logical position.
+struct LayerSource {
+	const uint8_t* pixels;
+	uint32_t pitch;
+};
+struct LayerBatch {
+	n150_frame_rect rect[N150_FRAME_MAX]{};
+	LayerSource source[N150_FRAME_MAX]{};
+	unsigned count=0;
+};
+
 // One client per hardware interface. Caller serializes this object, source
 // and destination rectangles and the display binding through return.
 class FrameClient {
@@ -37,7 +51,7 @@ public:
 	FrameClient& operator=(const FrameClient&)=delete;
 	bool submit(const DesktopQueue& queue,Surface logical,Surface front,
 		unsigned rotation,uint64_t generation,const n150_frame_rect* rects,
-		unsigned count,int64_t nowUs);
+		unsigned count,int64_t nowUs,const LayerSource* layers=nullptr);
 	const FrameTraffic& traffic() const { return fTraffic; }
 	const FrameLatency& latency() const { return fLatency; }
 	// Never opens a device. A valid acquired binding is mandatory.
@@ -58,6 +72,7 @@ private:
 	uint64_t fDesktop=0;
 	uintptr_t fLogical=0,fFront=0;
 	unsigned fRotation=0;
+	uint32_t fPitch=0;
 };
 
 } // namespace n150_render

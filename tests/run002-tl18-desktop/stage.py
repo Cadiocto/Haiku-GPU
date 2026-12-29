@@ -22,6 +22,8 @@ with tempfile.TemporaryDirectory() as work:
     for script in ('boot/stage-live-desktop.py', 'app_server/stage-desktop-session.py'):
         subprocess.run([sys.executable, '-B', base/script, os, manifest], check=True)
     draw = os/'src/servers/app/drawing'
+    comp = (draw.parent/'Compositor.cpp').read_text()
+    assert comp.count('if (!cursorLocked || !_TryDesktopLayers(remaining))\n\t\t_DrawBands(screenDamage);') == 1
     engine = (draw/'DrawingEngine.cpp').read_text()
     hw = (draw/'interface/local/AccelerantHWInterface.cpp').read_text()
     shutil.copyfile(manifest, out/'desktop.sha256')
@@ -49,9 +51,16 @@ edit('struct BRegion {', '''struct clipping_rect { int32 left,top,right,bottom; 
 struct BRegion {
 	clipping_rect spans[N150_FRAME_MAX]{};
 	clipping_rect RectAtInt(int32 i) const { assert(i>=0 && i<pieces); return spans[i]; }
-	BRect Frame() const { return clip; }''')
+	BRect Frame() const { return clip; }
+	void MakeEmpty() { pieces=0; }
+	bool Intersects(BRect area) const {
+		for (int i=0;i<pieces;++i) if (area.Intersects(RectAt(i))) return true;
+		return false;
+	}''')
+edit('struct Lock {', 'struct Lock { bool IsLocked() const { return held; }')
 edit('Lock fFloatingOverlaysLock;', '''Lock fFloatingOverlaysLock;
 	n150_render::FrameClient fFrameClient;
+	bool TryDesktopLayers(RenderingBuffer*,const n150_render::LayerBatch&);
 	bool TryDesktopBatch(RenderingBuffer*,const BRegion&,const rgb_color&);
 	void ReportDesktopTraffic();
 	bool LockFloatingOverlays() { return !fFloatingOverlaysLock.held; }
@@ -90,6 +99,7 @@ edit('bool fHasRendererOffset=false;', '''bool fHasRendererOffset=false;
 	void FillRegion(BRegion&);''')
 src += '#define ASSERT_PARALLEL_LOCKED() ((void)0)\n#define debug_printf std::printf\n'
 for sig in ('static n150_render::Surface\ndesktop_view(', 'void\nAccelerantHWInterface::ReportDesktopTraffic(',
+            'bool\nAccelerantHWInterface::TryDesktopLayers(',
             'bool\nAccelerantHWInterface::TryDesktopBatch(', 'bool\nAccelerantHWInterface::TryDesktopBlt('):
     src += method(hw, sig)
 for sig in ('bool\nDrawingEngine::GetSingleClippedFillRect(',
@@ -100,4 +110,9 @@ for sig in ('bool\nDrawingEngine::GetSingleClippedFillRect(',
             'void\nDrawingEngine::FillRegion(BRegion& r, const rgb_color& color)',
             'BRect\nDrawingEngine::CopyRect('):
     src += method(engine, sig)
+src += '#include "layer-kit.h"\n'
+for sig in ('bool\nCompositor::_TryDesktopLayers(', 'void\nCompositor::_Copy(',
+            'void\nCompositor::_Fill(', 'void\nCompositor::_Blend('):
+    src += method(comp, sig)
+src += '#undef max_c\n#undef min_c\n'
 (out/'drawing.inc').write_text(src+'#undef ASSERT_PARALLEL_LOCKED\n#undef debug_printf\n')

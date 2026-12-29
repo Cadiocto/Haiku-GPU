@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Перенос видимых областей окон в BCS0
+
+Пока идёт №127, воспроизвести на Linux из корня проекта с HOST из передачи. SANITIZE=address,undefined ASAN_OPTIONS=detect_leaks=0 N150_TEST_ENGINES=1 N150_TEST_IRIS=1 N150_OS_PARTS="$HOST/os-parts" bash tests/run002-tl18/check.sh. В работе отдельно сокращение трафика, PTS, GL и счётчики показа.
+
+[№127](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265585) собирает 4a9e8299, [окна №15](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265568) PASS. Этот коммит сохранён без второго запуска CI. RC2 и полученный владельцем результат №115 без изменений.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Заголовки C++, Iris и поверхности v1
 
 Проверить push [components only] [desktop check] этого коммита, шаг сборки Iris, HAIKU_CXX_HEADERS и out/native-mesa/headers-cpp.log. Затем проверить оба дополнительных задания desktop/direct. В работе отдельно остаются композиция, PTS и GL. Продолжение локально — python3 tests/run002-iris/check-headers.py.

@@ -40,6 +40,8 @@
 		tl18FaultScene();
 		assert(loads-initial==24 && publications==loads && copies+fills==59 && !references);
 		puts("PASS DrawingEngine -> driver control -> BCS model: 16 verified frames, small/large/small");
+		tl18LayerScene();
+		assert(loads-initial==34 && publications==loads && copies+fills==95 && !references);
 	}
 #endif
 	assert(stopDisplay()==B_OK && service.info.ops(B_MODULE_UNINIT)==B_OK);

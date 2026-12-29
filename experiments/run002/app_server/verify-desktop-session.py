@@ -20,7 +20,7 @@ def require(ok, why):
 
 
 require(data[:6] == b'\x7fELF\x02\x01' and data[18:20] == b'>\0', 'app_server ABI')
-for marker in (b'/dev/misc/n150_render', b'app_server TL18 frame_total',
+for marker in (b'/dev/misc/n150_render', b'app_server TL18 frame_total', b'app_server TL18 frame_layers',
                b'commit_B=%llu requests=%llu declined=%llu'):
     require(marker in data, 'missing '+marker.decode())
 listing = subprocess.check_output(['objdump', '-dC', args.app_server], text=True, errors='replace')
@@ -38,7 +38,7 @@ def calls(src, marker):
 
 
 client = 'n150_render::FrameClient::'
-for route in ('TryDesktopBlt', 'TryDesktopBatch'):
+for route in ('TryDesktopBlt', 'TryDesktopBatch', 'TryDesktopLayers'):
     require(calls(body('AccelerantHWInterface::'+route), '<'+client+'submit('),
             'missing frame submission '+route)
 submit = body(client+'submit')
@@ -49,5 +49,5 @@ ioctl_name = '__wrap_ioctl' if args.wrapped_model else '__ioctl'
 require(any(re.search(r'\bcall\s.*<'+ioctl_name+r'(?:@[^>]*)?>', line)
             for line in submit.splitlines()), 'frame ioctl call')
 print('FRAME_CLIENT_ELF='+hashlib.sha256(data).hexdigest())
-print('FRAME_CLIENT_STATIC=single,batch,binding,ioctl '
+print('FRAME_CLIENT_STATIC=single,batch,layers,binding,ioctl '
       'mode='+('WRAPPED_MODEL' if args.wrapped_model else 'NATIVE_STATIC')+' GPU=NOT_RUN')

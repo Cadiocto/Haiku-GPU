@@ -48,41 +48,70 @@ bool valid(const n150_frame_rect& a,const n150_frame_rect* earlier,unsigned coun
 	return true;
 }
 
-void transfer(uint8_t* to,const uint8_t* from,unsigned x,unsigned y,unsigned w,unsigned h)
+void transfer(uint8_t* to,size_t toPitch,const uint8_t* from,size_t fromPitch,
+	unsigned w,unsigned h)
 {
-	const size_t start=y*P+x*4;
+	const size_t bytes=w*4;
+	if (toPitch==bytes && fromPitch==bytes) {
+		memcpy(to,from,bytes*h);
+		return;
+	}
 	for (unsigned i=0;i<h;++i)
-		memcpy(to+start+i*P,from+start+i*P,w*4);
+		memcpy(to+i*toPitch,from+i*fromPitch,bytes);
 }
 
-// Check all bytes, including holes and the final scanline. No caller
-// stores until the entire command has passed. No synthetic output.
-bool matches(const uint8_t* in,const uint8_t* out,const n150_frame_command& c)
+bool validLayer(const n150_frame_rect& a,LayerSource layer)
 {
+	if (a.op==N150_FRAME_FILL) return !layer.pixels && !layer.pitch;
+	const uint64_t bytes=uint64_t(a.h-1)*layer.pitch+a.w*4;
+	return a.fromX==a.x && a.fromY==a.y && layer.pixels && layer.pitch>=a.w*4
+		&& bytes<=PTRDIFF_MAX && uintptr_t(layer.pixels)<=UINTPTR_MAX-bytes;
+}
+
+// A constant poison can equal a perfectly valid flat fill. Before EXEC
+// invert every expected byte, including holes. After EXEC independently
+// compare all returned bytes before allowing any logical surface store.
+template<bool poison>
+bool readback(const uint8_t* in,uint8_t* out,const n150_frame_command& c)
+{
+	const auto span=[](const uint8_t* src,uint8_t* dst,size_t bytes) {
+		if constexpr (!poison) return !memcmp(src,dst,bytes);
+		size_t i=0;
+		for (;i+8<=bytes;i+=8) {
+			uint64_t word;
+			memcpy(&word,src+i,8);
+			word=~word;
+			memcpy(dst+i,&word,8);
+		}
+		for (;i<bytes;++i) dst[i]=uint8_t(~src[i]);
+		return true;
+	};
 	const n150_frame_rect* order[N150_FRAME_MAX];
 	for (unsigned n=0;n<c.count;++n) order[n]=&c.rect[n];
 	std::sort(order,order+c.count,[](const n150_frame_rect* a,const n150_frame_rect* b) {
 		return a->x<b->x;
 	});
+	size_t pos=0;
 	for (unsigned y=0;y<H;++y) {
-		size_t pos=y*P;
 		for (unsigned n=0;n<c.count;++n) {
 			const auto& r=*order[n];
 			if (y<r.y || y>=r.y+r.h) continue;
 			const size_t start=y*P+4*r.x;
-			if (memcmp(in+pos,out+pos,start-pos)) return false;
+			if (!span(in+pos,out+pos,start-pos)) return false;
 			if (r.op==N150_FRAME_COPY) {
 				const size_t src=(r.fromY+y-r.y)*P+4*r.fromX;
-				if (memcmp(in+src,out+start,4*r.w)) return false;
+				if (!span(in+src,out+start,4*r.w)) return false;
 			} else {
-				for (size_t x=0;x<r.w;++x)
-					if (memcmp(&r.color,out+start+4*x,4)) return false;
+				const uint32_t invalid=~r.color;
+				for (size_t x=0;x<r.w;++x) {
+					if constexpr (poison) memcpy(out+start+4*x,&invalid,4);
+					else if (memcmp(&r.color,out+start+4*x,4)) return false;
+				}
 			}
 			pos=start+4*r.w;
 		}
-		if (memcmp(in+pos,out+pos,(y+1)*P-pos)) return false;
 	}
-	return true;
+	return span(in+pos,out+pos,B-pos);
 }
 }
 
@@ -179,26 +208,28 @@ bool FrameClient::acquire(int64_t now)
 
 bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front,
 	unsigned rotation,uint64_t generation,const n150_frame_rect* rects,
-	unsigned count,int64_t nowUs)
+	unsigned count,int64_t nowUs,const LayerSource* layers)
 {
 	const auto start=sampleTime();
 	auto& t=fTraffic;
 	++t.attempted;
+	if (layers) ++t.layerAttempts;
 	++t.rejected;
 	if (!rects || !count || count>N150_FRAME_MAX || nowUs<0 || !generation
 		|| generation==UINT64_MAX || generation<fDesktop || t.completed==UINT64_MAX
 		|| (rotation!=90 && rotation!=270) || logical.width!=W || logical.height!=H
-		|| logical.pitch!=P || front.pitch!=H*4 || front.width!=H || front.height!=W
+		|| front.pitch!=H*4 || front.width!=H || front.height!=W
 		|| !queue.canReadCompleted(logical,front,rotation,generation,{generation,true})
 		|| (generation==fDesktop && (fLogical!=uintptr_t(logical.pixels)
-			|| fFront!=uintptr_t(front.pixels) || fRotation!=rotation))) {
+			|| fFront!=uintptr_t(front.pixels) || fPitch!=logical.pitch || fRotation!=rotation))) {
 		++t.invalid;
 		return false;
 	}
 	n150_frame_command cmd{};
 	for (unsigned i=0;i<count;++i) {
 		cmd.rect[i]=rects[i];
-		if (!valid(cmd.rect[i],cmd.rect,i)) {
+		if (!valid(cmd.rect[i],cmd.rect,i)
+			|| (layers && !validLayer(cmd.rect[i],layers[i]))) {
 			++t.invalid;
 			return false;
 		}
@@ -221,23 +252,36 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	fFront=uintptr_t(front.pixels);
 	fDesktop=generation;
 	fRotation=rotation;
+	fPitch=logical.pitch;
 	auto* const in=fScratch;
 	auto* const out=in+B;
 	// Parallel drawing can own unrelated windows. Project the live source
 	// and destination spans onto one immutable 1920x1200 snapshot. Unowned
 	// bytes are deterministic zero, never sampled from another window.
-	memset(in,0,B);
+	const auto at=[&](unsigned x,unsigned y) {
+		return logical.pixels+size_t(y)*logical.pitch+4*x;
+	};
+	const auto offset=[](unsigned x,unsigned y) { return y*P+4*x; };
+	// A single full copy covers every byte, including the final scanline.
+	if (count!=1 || cmd.rect[0].op!=N150_FRAME_COPY
+		|| cmd.rect[0].w!=W || cmd.rect[0].h!=H) memset(in,0,B);
 	for (unsigned i=0;i<count;++i) {
 		const auto& r=cmd.rect[i];
-		if (r.op==N150_FRAME_COPY)
-			transfer(in,logical.pixels,r.fromX,r.fromY,r.w,r.h);
-		transfer(in,logical.pixels,r.x,r.y,r.w,r.h);
+		if (layers) {
+			if (r.op==N150_FRAME_COPY) {
+				transfer(in+offset(r.x,r.y),P,layers[i].pixels,layers[i].pitch,r.w,r.h);
+				t.layerInput+=4*r.w*r.h;
+			}
+			continue;
+		}
+		if (r.op==N150_FRAME_COPY && (r.fromX!=r.x || r.fromY!=r.y))
+			transfer(in+offset(r.fromX,r.fromY),P,at(r.fromX,r.fromY),logical.pitch,r.w,r.h);
+		transfer(in+offset(r.x,r.y),P,at(r.x,r.y),logical.pitch,r.w,r.h);
 	}
-	// Invalidate stale readback, including untouched bytes.
-	memset(out,0xa5,B);
 	cmd.version=N150_FRAME_VERSION;
 	cmd.operation=N150_FRAME_EXEC;
 	cmd.count=count;
+	readback<true>(in,out,cmd);
 	cmd.generation=t.generation;
 	cmd.client=t.client;
 	cmd.source=t.source;
@@ -255,15 +299,17 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		return fail();
 	t.uploaded+=B;
 	t.downloaded+=B;
-	if (memcmp(&cmd,&expected,sizeof(cmd)) || !matches(in,out,expected))
+	if (memcmp(&cmd,&expected,sizeof(cmd)) || !readback<false>(in,out,expected))
 		return fail();
 
 	for (unsigned i=0;i<count;++i) {
 		const auto& r=expected.rect[i];
-		transfer(logical.pixels,out,r.x,r.y,r.w,r.h);
+		transfer(at(r.x,r.y),logical.pitch,out+offset(r.x,r.y),P,r.w,r.h);
+		if (layers) t.layerPixels+=r.w*r.h;
 		t.pixels+=r.w*r.h;
 		t.committed+=4*r.w*r.h;
 	}
+	if (layers) ++t.layerFrames;
 	if (count>1) ++t.batches;
 	else if (cmd.rect[0].op==N150_FRAME_FILL) ++t.fills;
 	else ++t.copies;

@@ -5,6 +5,7 @@
 #include "RenderAbi.h"
 #include "SessionScene.h"
 #include <cassert>
+#include <cstdlib>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -117,12 +118,77 @@ extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 	return 0;
 }
 
+static void testTransfers()
+{
+	using namespace n150_render;
+	const unsigned stride=W+13;
+	std::vector<uint32_t> back(H*stride,0xdeadbeef),panel(H*W,0xaabbddee);
+	for (unsigned y=0;y<H;++y)
+		for (unsigned x=0;x<W;++x) back[y*stride+x]=0xff000000u+y*W+x;
+	const Surface logical{reinterpret_cast<uint8_t*>(back.data()),back.size()*4,W,H,stride*4};
+	const Surface front{reinterpret_cast<uint8_t*>(panel.data()),panel.size()*4,H,W,H*4};
+	auto before=back,screen=panel;
+	DesktopQueue queue;
+	fault=Fault::None;
+	{
+		FrameClient frame;
+		auto blt=[&](int dx,int dy) {
+			const auto w=W-unsigned(abs(dx)),h=H-unsigned(abs(dy));
+			const auto x=dx>0?unsigned(dx):0,y=dy>0?unsigned(dy):0;
+			const auto sx=dx<0?unsigned(-dx):0,sy=dy<0?unsigned(-dy):0;
+			n150_frame_rect box{x,y,w,h,sx,sy,0,N150_FRAME_COPY};
+			assert(frame.submit(queue,logical,front,90,4,&box,1,1));
+			const auto old=before;
+			for (unsigned i=0;i<h;++i)
+				memcpy(before.data()+(y+i)*stride+x,old.data()+(sy+i)*stride+sx,w*4);
+			assert(back==before && panel==screen);
+			DesktopQueue::Receipt out{};
+			Rect area{int32_t(x),int32_t(y),w,h};
+			assert(queue.presentCompleted(logical,front,90,4,{4,true},&area,1,out)
+				==DesktopQueue::Transfer::Published);
+			for (unsigned i=y;i<y+h;++i) for (unsigned j=x;j<x+w;++j)
+				screen[j*H+H-1-i]=before[i*stride+j];
+			assert(panel==screen && out.pixels==w*h);
+		};
+		blt(9,0); blt(-9,0); blt(0,-5); blt(0,5);
+		n150_frame_rect copy{0,0,W,H,0,0,0,N150_FRAME_COPY};
+		auto shortBuffer=logical;
+		shortBuffer.bytes=(H-1)*logical.pitch+4*W-1;
+		assert(!frame.submit(queue,shortBuffer,front,90,5,&copy,1,1));
+		auto altered=logical; altered.pitch-=4;
+		assert(!frame.submit(queue,altered,front,90,4,&copy,1,1));
+		const LayerSource missing{nullptr,logical.pitch};
+		assert(!frame.submit(queue,logical,front,90,4,&copy,1,1,&missing));
+		const LayerSource shortRow{logical.pixels,4*W-1};
+		assert(!frame.submit(queue,logical,front,90,4,&copy,1,1,&shortRow));
+		const LayerSource shifted{logical.pixels,logical.pitch};
+		--copy.w; ++copy.fromX;
+		assert(!frame.submit(queue,logical,front,90,4,&copy,1,1,&shifted));
+		assert(frame.traffic().verified==4 && frame.traffic().invalid==5);
+		assert(back==before && panel==screen);
+	}
+	// The driver echoed success without touching output. A fixed poison
+	// byte of 0xa5 would incorrectly accept this legitimate fill colour.
+	FrameClient frame;
+	fault=Fault::Missing;
+	n150_frame_rect fill{0,0,W,H,0,0,0xa5a5a5a5,N150_FRAME_FILL};
+	assert(!frame.submit(queue,logical,front,90,5,&fill,1,1));
+	assert(frame.traffic().issued==1 && frame.traffic().failed==1 && !frame.traffic().verified);
+	assert(back==before && panel==screen);
+	fault=Fault::None;
+	puts("PASS padded horizontal/vertical scroll and reverse, padding and panel intact, "
+		"5 bad bindings or sources rejected, missing uniform readback rejected");
+}
+
 int main()
 {
 	using namespace n150_render;
 	puts("TL18 MODEL transports, synthetic ioctl and pixels. Physical device NOT_RUN.");
 	tl18DesktopScene();
 	assert(!live && opens==2 && closes==opens);
+	tl18LayerScene();
+	assert(!live && opens==4 && closes==opens);
+	testTransfers();
 
 	DesktopQueue queue;
 	std::vector<uint8_t> in(N150_FRAME_BYTES,0x68),out(N150_FRAME_BYTES,0x7a);

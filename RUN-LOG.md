@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Перенос видимых областей окон в BCS0
+
+База 4a9e8299e1dd681f70ab6bcd7f344bf46dd4230b. Компоновщик копировал окна на CPU в обход DrawingEngine. desktop-compose.patch собирает видимые непрозрачные участки и фон с разными шагами строк в одно задание. Повтор, смещение и обратный ход проверены с поворотами 90 и 270. Исправлен ложный успех при пропущенном возврате заливки 0xa5a5a5a5 (старая проверка, тест rc=134). Вместо константы инвертируются ожидаемые байты. Linux rc=0 для check.sh и check-run.sh в tests/run002-tl18-desktop с os-parts и совместной проверки ниже.
+
+[№127](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265585) собирает 4a9e8299, [окна №15](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265568) PASS. Этот коммит сохранён без второго запуска CI. RC2 и полученный владельцем результат №115 без изменений.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Заголовки C++, Iris и поверхности v1
 
 База cd9eefa71fd69d809efcefa3581da385aeb0befc. Сверены SHA-256 и source.txt артефакта 18126962891. build-mesa.log содержит headers/posix/stdlib.h:130. В вызове brw_analysis_performance.cpp все -isystem SDK стоят до cstdlib. Для C++ использован -idirafter и добавлена проверка с -H до сборки CLC. Согласован POSIX mapper. Linux GCC 14, Meson 1.8.5, rc=0 для bash tools/verify.sh, bash tools/start.sh, python3 tests/run002-iris/check-headers.py, bash tools/test.sh build WORK, bash tests/run002-stream/check.sh HOST и bash tests/run002-tl18-desktop/check-direct.sh HOST RENKU. KIT, WORK и пути к входам см. в передаче NEXT.

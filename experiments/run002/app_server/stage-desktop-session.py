@@ -30,7 +30,8 @@ def stage(os, manifest):
     for src in extra:
         require(src.is_file() and not (os/draw/src.name).exists()
                 and not (os/draw/src.name).is_symlink(), 'input/collision '+src.name)
-    for patch, count in ((here/'desktop-session.patch', 5), (here/'desktop-view.patch', 3)):
+    for patch, count in ((here/'desktop-session.patch', 5), (here/'desktop-view.patch', 3),
+                         (here/'desktop-compose.patch', 5)):
         paths = {}
         for chunk in patch.read_text().split('diff --git ')[1:]:
             lines = chunk.splitlines()

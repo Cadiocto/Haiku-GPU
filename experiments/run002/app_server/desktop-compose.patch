@@ -1,0 +1,147 @@
+diff --git a/src/servers/app/Compositor.cpp b/src/servers/app/Compositor.cpp
+index f3a6e58767377bc8cf7b2bc784e2f25adee40800..d33d86c6a96f199d87f6eed935190760d1680d42 100644
+--- a/src/servers/app/Compositor.cpp
++++ b/src/servers/app/Compositor.cpp
+@@ -8,0 +9 @@
++#include "drawing/N150FrameClient.h"
+@@ -711 +712,2 @@ Compositor::_Composite(const BRegion& damage, const BRegion& moved,
+-	_DrawBands(screenDamage);
++	if (!cursorLocked || !_TryDesktopLayers(remaining))
++		_DrawBands(screenDamage);
+@@ -758,0 +761,83 @@ Compositor::_Help()
++/*!	Disjoint opaque rectangles go to one frame job. The original software
++	bands still apply shadows, alpha and edges over the verified base. Only
++	remove regions from the CPU pass after the entire job has committed.
++*/
++bool
++Compositor::_TryDesktopLayers(BRegion& background)
++{
++	if (fBandHasGlass || fBandTarget->Width() != N150_FRAME_WIDTH
++		|| fBandTarget->Height() != N150_FRAME_HEIGHT)
++		return false;
++
++	n150_render::LayerBatch layers{};
++	const uint32 color = uint32(fBandColor.blue) | (uint32(fBandColor.green) << 8)
++		| (uint32(fBandColor.red) << 16) | 0xff000000u;
++	uint32 pixels = 0;
++	auto gather = [&](const BRegion& region, const WindowBuffer* buffer) {
++		const int32 count = region.CountRects();
++		if (count < 0 || uint32(count) > N150_FRAME_MAX - layers.count)
++			return false;
++		for (int32 j = 0; j < count; ++j) {
++			const clipping_rect r = region.RectAtInt(j);
++			if (r.left < 0 || r.top < 0 || r.right < r.left || r.bottom < r.top
++				|| r.right >= int32(N150_FRAME_WIDTH) || r.bottom >= int32(N150_FRAME_HEIGHT))
++				return false;
++			const uint32 x = r.left, y = r.top;
++			const uint32 w = r.right - r.left + 1, h = r.bottom - r.top + 1;
++			const unsigned i = layers.count++;
++			pixels += w * h;
++			if (buffer != NULL) {
++				const BRect part(r.left, r.top, r.right, r.bottom);
++				if (!buffer->Frame().Contains(part) || buffer->BytesPerRow() < w * 4)
++					return false;
++				layers.rect[i] = {x, y, w, h, x, y, 0, N150_FRAME_COPY};
++				layers.source[i] = {buffer->PixelAt(r.left, r.top), uint32(buffer->BytesPerRow())};
++			} else
++				layers.rect[i] = {x, y, w, h, 0, 0, color, N150_FRAME_FILL};
++		}
++		return true;
++	};
++
++	// Walk front to back. A CPU effect behind a queued window must not
++	// overwrite its pixels after the immutable snapshot has been applied.
++	bool effects = false;
++	for (size_t i = 0; i < fBandLayerCount; ++i) {
++		const Layer* layer = fLayers[i];
++		if (layer->wobble != NULL)
++			return false;
++		for (unsigned j = 0; j < layers.count; ++j) {
++			const auto& r = layers.rect[j];
++			const BRect part(r.x, r.y, r.x + r.w - 1, r.y + r.h - 1);
++			if (layer->region.Intersects(part) || layer->shadow.Intersects(part))
++				return false;
++		}
++		effects |= layer->alpha != 255 || layer->edge.CountRects() > 0
++			|| layer->shadow.CountRects() > 0 || layer->clear.CountRects() > 0
++			|| layer->tinted.CountRects() > 0;
++		if (layer->alpha != 255 || layer->opaque.CountRects() == 0)
++			continue;
++		if (layer->window->ServerWindow()->IsDirectlyAccessing())
++			return false;
++		const WindowBuffer& buffer = layer->window->BufferInterface()->Buffer();
++		if (buffer.InitCheck() != B_OK || !gather(layer->opaque, &buffer))
++			return false;
++		for (int32 j = 0; j < layer->opaque.CountRects(); ++j) {
++			if (layer->shadow.Intersects(layer->opaque.RectAt(j)))
++				return false;
++		}
++	}
++	if (!gather(background, NULL) || pixels <= n150_render::DesktopQueue::scrollCapacity
++		|| !fDesktop->HWInterface()->TryDesktopLayers(fBandTarget, layers))
++		return false;
++
++	if (effects) {
++		background.MakeEmpty();
++		for (size_t i = 0; i < fBandLayerCount; ++i) {
++			if (fLayers[i]->alpha == 255)
++				fLayers[i]->opaque.MakeEmpty();
++		}
++	}
++	return !effects;
++}
++
++
+diff --git a/src/servers/app/Compositor.h b/src/servers/app/Compositor.h
+index 5d29cd6c64d993f079b7860e60f411e28187a660..1602f6f05e9ed28f00f43ab9b3babbf4153e4f6a 100644
+--- a/src/servers/app/Compositor.h
++++ b/src/servers/app/Compositor.h
+@@ -139,0 +140 @@ private:
++			bool				_TryDesktopLayers(BRegion& background);
+diff --git a/src/servers/app/drawing/HWInterface.h b/src/servers/app/drawing/HWInterface.h
+index e5518f810da5503b9ae904847acf4a06d6936fcc..1b7d4a2b621c40e010dc829768d4cd7d5e41ee9c 100644
+--- a/src/servers/app/drawing/HWInterface.h
++++ b/src/servers/app/drawing/HWInterface.h
+@@ -28,0 +29 @@
++namespace n150_render { struct LayerBatch; }
+@@ -189,0 +191,4 @@ public:
++	// The compositor holds the overlay lock while borrowing window pixels.
++	virtual	bool				TryDesktopLayers(RenderingBuffer*,
++									const n150_render::LayerBatch&) { return false; }
++
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+index 1be5ad7ce0ecce042950800ebce51042b6a494dc..08f968a9b1d9d2cb6caf99c7e872b4a334a0484f 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+@@ -1690,0 +1691,4 @@ AccelerantHWInterface::ReportDesktopTraffic()
++	debug_printf("app_server TL18 frame_layers requests=%llu verified=%llu "
++		"pixels=%llu gather_B=%llu complete=%llu\n",
++		U(frame.layerAttempts), U(frame.layerFrames), U(frame.layerPixels),
++		U(frame.layerInput), U(frame.completed));
+@@ -1701,0 +1706,18 @@ desktop_view(RenderingBuffer* buffer)
++bool
++AccelerantHWInterface::TryDesktopLayers(RenderingBuffer* buffer,
++	const n150_render::LayerBatch& layers)
++{
++	// The compositor dispatches once, before waking its band workers.
++	// Never try to lock the owner thread from one of those workers.
++	if (!fFloatingOverlaysLock.IsLocked() || fFlipping || buffer == NULL
++		|| buffer != BackBuffer() || buffer->ColorSpace() != B_RGBA32
++		|| (fRotation != 90 && fRotation != 270))
++		return false;
++	RenderingBuffer* front = FrontBuffer();
++	if (front == NULL || (front->ColorSpace() != B_RGB32 && front->ColorSpace() != B_RGBA32))
++		return false;
++	return fFrameClient.submit(fDesktopQueue, desktop_view(buffer), desktop_view(front),
++		fRotation, fDesktopGeneration, layers.rect, layers.count, system_time(), layers.source);
++}
++
++
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+index 13837151789f13057248f3e71b002d4b9f548506..8e09fca1a87464ba08fc802a2fd6988cd854c1f0 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+@@ -97,0 +98,3 @@ public:
++	virtual	bool				TryDesktopLayers(RenderingBuffer*,
++									const n150_render::LayerBatch&) override;
++
