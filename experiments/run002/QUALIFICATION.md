@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Перенос библиотек C++ в сборку Mesa
+
+Локально проверена механика выбора файлов, тесты подмены и регрессия заголовков. Подтверждение на Haiku требует native-components и Live из этой ревизии. Выделенный физический владелец RCS/VCS, загрузка, реальные кадры и частота на N150 ещё не подтверждены.
+
+[№129](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099368), попытка 1, [cf9be819](https://github.com/Cadiocto/Haiku-GPU/commit/cf9be8194485f1729eadd1e0e8f2604b631726d4), дерево 60a8ce94b2f3ffd6c86155a62397de8c996307d5. Шаги 6/7/9/10 прошли. На шаге 8 HAIKU_CXX_HEADERS и HAIKU_SYNC_UAPI прошли, iris_kmd_backend.c собран. При линковке libEGL_n150.so.1.0.0 (1366/1366) ld не нашёл -lstdc++. Live пропущен. [ZIP 18133567584](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099368/artifacts/18133567584) скачан, SHA-256 9cadca66a300e2a05c6cf17f7bb0e4bd5f33eb6b5ad1e22ddb432c0e1548c8ca, source.txt, IRIS.sha256, desktop-elf.sha256 и DIRECT.sha256 сверены. [Окно №17](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099353) прошло. RC2, поворот и физические результаты №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Повторное использование участков и смешанная нагрузка
 
 Проверены пиксели и логи смешанного сценария с имитацией BCS0. Счётчик frame_reuse отдельно от числа отправок. CPU-отрисовка полос пока быстрее полной модели с проверками. Нет оснований заявлять ускорение рабочего стола на N150.

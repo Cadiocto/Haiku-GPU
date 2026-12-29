@@ -122,12 +122,18 @@ else
             cp -RP /tmp/current-sdk/develop /result/develop
             chown -hR "$1:$2" /result/develop' -- "$(id -u)" "$(id -g)"
 fi
-docker run --rm --network=none -e HOME=/tmp -v "$scratch/sdk:/result" "$image" bash -euc '
+docker run --rm --network=none -e HOME=/tmp -v "$scratch/sdk:/result" \
+    -v "$here/export-runtime.sh:/export-runtime.sh:ro" \
+    -v "$os:/src:ro" "$image" bash -euc '
         cp -RP /tools/cross-tools-x86_64 /result/tools
-        chown -hR "$1:$2" /result/tools' -- "$(id -u)" "$(id -g)"
+        bash /export-runtime.sh /tools/cross-tools-x86_64/bin/x86_64-unknown-haiku-g++ \
+            /result/develop "/src/$3/release/system/libroot" /result/runtime
+        chown -hR "$1:$2" /result/tools /result/runtime' -- "$(id -u)" "$(id -g)" "${base#"$os/"}" | tee "$out/runtime-export.log"
 dev=$scratch/sdk/develop
 test -s "$dev/lib/start_dyn.o"
 mkdir libs
+cp -RP sdk/runtime/. libs/
+test "$PWD/libs/libstdc++.so" -ef "$PWD/libs/libstdc++.so.6"
 for path in system/libroot/libroot.so kits/libbe.so system/libnetwork/libnetwork.so \
     libs/posix_error_mapper/libposix_error_mapper.a; do
     test -s "$base/release/$path" || { echo "Missing target library: $path" >&2; exit 1; }
@@ -206,6 +212,17 @@ for compiler, lang in [(cc, 'c'), (cpp, 'c++')]:
             '-DREVERSE=' + order, '-Imesa/include', '-fsyntax-only', '-x', lang, str(abi)], check=True)
 print('HAIKU_SYNC_UAPI=PASS C=2 CXX=2 FD_EXPORT=disabled')
 PROBE
+# Repeat after relocation using the Meson search order, before compiling
+# any generators. Keep the target C++ runtime outside the ISO payload.
+"${cross}g++" -B"$PWD/libs/" -B"$dev/lib/" -L"$PWD/libs" -L"$dev/lib" \
+    -Wl,-rpath-link,"$PWD/libs" -Wl,--no-undefined,-t -std=c++17 -shared -fPIC \
+    -x c++ - -o relocated.so <<'CPP' >"$out/runtime-link.log"
+extern "C" char* allocate_bytes(unsigned n) { return new char[n]; }
+CPP
+readelf -WdV relocated.so >>"$out/runtime-link.log"
+grep -Fq 'Shared library: [libstdc++.so.6]' "$out/runtime-link.log"
+if grep -Eq 'GLIBC_|libc\.so|ld-linux' "$out/runtime-link.log"; then exit 1; fi
+printf 'HAIKU_CXX_RUNTIME=PASS SONAME=libstdc++.so.6\n'
 common=(--prefix "$prefix" --libdir lib --buildtype release --wrap-mode nodownload --cross-file "$scratch/haiku.ini" -Dpkg_config_path=)
 jobs=${JOBS:-4}
 # Fail fast on a broken target sysroot before building host CLC.
@@ -277,5 +294,5 @@ for lib in lib/libEGL_n150.so.1 lib/libdrm.so.2; do
 done
 python3 -B "$repo/tests/run002-iris/check-native.py" libraries lib
 printf 'NATIVE_MESA_BUILD=PASS\nTARGET=Haiku-x86_64\nIRIS_LOAD=NOT_RUN\nIRIS_HW=NOT_RUN\n' | tee result.txt
-sha256sum lib/* lib*.abi mesa-licenses.tar.gz libdrm-source.tar.gz elf.txt symbols.txt haiku.ini headers-cpp.log inputs.txt haiku-egl.patch IrisNode.h IrisReceipts.h result.txt >MESA.sha256
+sha256sum lib/* lib*.abi mesa-licenses.tar.gz libdrm-source.tar.gz elf.txt symbols.txt haiku.ini headers-cpp.log runtime-export.log runtime-link.log inputs.txt haiku-egl.patch IrisNode.h IrisReceipts.h result.txt >MESA.sha256
 sha256sum --quiet -c MESA.sha256
