@@ -254,23 +254,35 @@ def analyse(entry, code, labels, slots, reloc, words):
                 kind, address = "plt", slots[address]
             address, symbol_name = reloc[address]
             if not address:
-                imports.append(symbol_name)
+                if first_visit:
+                    imports.append(symbol_name)
                 outbound = max(outbound, depth + (0 if tail else 8))
                 # GCC host stack-protector emits a final, non-returning
                 # libc call followed by alignment padding. Require its
                 # exact versioned dynamic relocation, never the PLT label.
                 return not tail and symbol_name == "__stack_chk_fail@GLIBC_2.4"
         if address in labels:
-            calls.append((pc, labels[address], depth, tail, kind))
+            if first_visit:
+                calls.append((pc, labels[address], depth, tail, kind))
         else:
             raise ValueError(f"unknown direct target {address:x} at {name}+{pc-entry:#x}")
 
     while todo:
         pc, depth, base = todo.pop()
-        if pc in seen:
-            if seen[pc] != (depth, base):
+        first_visit = pc not in seen
+        if not first_visit:
+            old_depth, old_base = seen[pc]
+            if old_depth != depth:
                 raise ValueError(f"conflicting stack states at {name} {pc:x}")
-            continue
+            # GCC may set RBP to the address of a local only on the
+            # nonempty branch of a loop. A shared epilogue may not rely
+            # on that fact. Forget a disputed base and propagate unknown
+            # through every successor, including those already visited.
+            # adjust() rejects any restore or alignment needing a known
+            # base. Each PC can lose its base once. Count its edges once.
+            if old_base is None or old_base == base:
+                continue
+            base = None
         if pc not in code:
             raise ValueError(f"bad branch target in {name}: {pc:x}")
         seen[pc] = (depth, base)
@@ -306,12 +318,14 @@ def analyse(entry, code, labels, slots, reloc, words):
             else:
                 targets = switch_targets(code, before, pc, args, words) if op == "jmp" else None
                 if targets:
-                    switches += 1
+                    if first_visit:
+                        switches += 1
                     todo.extend((dest, depth, base) for dest in targets)
                 else:
                     if branch and (op != "jmp" or depth):
                         raise ValueError(f"unresolved branch with live frame in {name} at {pc:x}")
-                    indirect.append((pc, depth, branch, args))
+                    if first_visit:
+                        indirect.append((pc, depth, branch, args))
                     outbound = max(outbound, depth + (0 if branch else 8))
             if op == "jmp":
                 continue

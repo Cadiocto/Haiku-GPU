@@ -130,6 +130,72 @@ class NativeStack(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "conflicting"):
             graph(["je 2", "push rcx", "jmp 0"])
 
+    def test_drain_files_stack_guard(self):
+        # Build 138. With -fstack-protector-strong GCC passes the
+        # address of a stack local in RBP only for a nonempty list.
+        # Both paths reach the canary check at RSP depth 40.
+        lines = ["push rbp", "push rbx", "sub rsp,0x18", "test rbx,rbx",
+                 "je 9", "mov rbp,rsp", "mov rdi,rbp", "call 100", "jne 6",
+                 "mov rax,QWORD PTR [rsp+0x8]", "sub rax,QWORD PTR fs:0x28",
+                 "jne 10", "add rsp,0x18", "pop rbx", "pop rbp", "ret",
+                 "call 80"]
+        code = {i: (*ins.partition(" ")[::2], None) for i, ins in enumerate(lines)}
+        guard = "__stack_chk_fail@GLIBC_2.4"
+        result = audit.analyse(0, code, {0: "drain", 256: "retire"}, {128: 512},
+                               {512: (0, guard)}, None)
+        self.assertEqual((result["frame"], result["depths"][9]), (40, 40))
+        self.assertEqual(result["calls"], [(7, "retire", 40, False, "direct")])
+        self.assertEqual((result["outbound"], result["imports"]), (48, 1))
+        self.assertEqual(result["external"], {guard})
+        self.assertEqual(set(result["depths"]), set(range(len(lines))))
+
+    def test_ambiguous_frame_pointer(self):
+        # Visit the path with known RBP first. Rechecking must reach
+        # restores beyond the join, through calls and conditional edges.
+        prefix = ["push rbp", "je 3", "mov rbp,rsp", "call rdi", "jne 5"]
+        result = graph(prefix + ["mov rbp,rsp", "leave", "ret"])
+        self.assertEqual(result["indirect"], [(3, 8, False, "rdi")])
+        for tail, reason in [
+                (["leave", "ret"], "leave"),
+                (["mov rsp,rbp", "pop rbp", "ret"], "restore"),
+                (["lea rsp,[rbp]", "pop rbp", "ret"], "offset"),
+                (["and rsp,0xffffffffffffffe0", "leave", "ret"], "alignment"),
+                (["jmp rax"], "unresolved"),
+                (["je 77", "pop rbp", "ret"], "live frame")]:
+            with self.subTest(tail=tail), self.assertRaisesRegex(ValueError, reason):
+                graph(prefix + tail)
+        # Different known bases must not pick either incoming fact.
+        with self.assertRaisesRegex(ValueError, "leave"):
+            graph(["push rbp", "mov rbp,rsp", "push rbx", "je 5",
+                   "mov rbp,rsp", "call rcx", "leave", "pop rbx", "ret"])
+        with self.assertRaisesRegex(ValueError, "conflicting"):
+            graph(["push rbp", "je 4", "mov rbp,rsp", "push rbx",
+                   "leave", "ret"])
+
+    def test_join_before_switch(self):
+        # Revisit both the direct edge and the entire bounded dispatch,
+        # without counting a second call or a second switch at the same PC.
+        lines = ["push rbp", "je 3", "mov rbp,rsp", "call 100",
+                 "cmp ecx,0x1", "ja b", "lea rdx,[rip+0x100]",
+                 "movsxd rax,DWORD PTR [rdx+rcx*4]", "add rax,rdx",
+                 "jmp rax", "nop", "pop rbp", "ret"]
+        code = {i: (*ins.partition(" ")[::2], 512 if i == 6 else None)
+                for i, ins in enumerate(lines)}
+
+        def check(target=10):
+            def words(address, count):
+                self.assertEqual((address, count), (512, 2))
+                return [target-512, 11-512]
+            return audit.analyse(0, code, {0: "caller", 256: "local"}, {}, {}, words)
+        result = check()
+        self.assertEqual(result["switches"], 1)
+        self.assertEqual(result["calls"], [(3, "local", 8, False, "direct")])
+        with self.assertRaisesRegex(ValueError, "bad branch target"):
+            check(13)
+        code[10] = ("mov", "rsp,rbp", None)
+        with self.assertRaisesRegex(ValueError, "restore"):
+            check()
+
     def test_restore(self):
         f = graph(["push rbp", "mov rbp,rsp", "push rbx", "sub rsp,0x50",
                    "lea rsp,[rbp-0x8]", "pop rbx", "pop rbp", "ret"])

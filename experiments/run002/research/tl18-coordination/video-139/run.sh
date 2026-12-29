@@ -5,13 +5,24 @@ set -u
 export LC_ALL=C
 umask 077
 [[ $# == 1 && -d $1 ]] || exit 2
+# VD0 can be claimed only once in the current owner generation. Across
+# reboots, let the operator put another exact profile first in this suite.
+clips=(h264-ip hevc-main hevc-main10 vp9-8 vp9-10 av1-8 av1-10)
+if [[ -n ${N150_VIDEO_FIRST:-} ]]; then
+    for i in "${!clips[@]}"; do
+        if [[ ${clips[i]} == "$N150_VIDEO_FIRST" ]]; then
+            clips=("${clips[i]}" "${clips[@]:0:i}" "${clips[@]:i+1}")
+            break
+        fi
+    done
+    [[ ${clips[0]} == "$N150_VIDEO_FIRST" ]] || exit 2
+fi
 out=$1/video
 /bin/mkdir "$out" || exit 2
 summary=$out/SUMMARY.txt
 : >"$summary" || exit 2
 player=/boot/system/data/n150-direct/N150Player
 worker=/boot/system/data/n150-va/n150-va-direct
-clips=(h264-ip hevc-main hevc-main10 vp9-8 vp9-10 av1-8 av1-10)
 result=0
 
 # No timeout(1) dependency. Stop this suite on an unresolved operation.
@@ -30,6 +41,9 @@ bounded()
         (( ++ticks ))
     done
     wait "$pid"
+    local status=$?
+    printf 'suite_pid=%s\n' "$pid" >>"$log" || return 125
+    return "$status"
 }
 
 # Report loader failures separately. A broken EGL window or player

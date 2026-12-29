@@ -127,6 +127,28 @@ public:
 		fEpoch=topo.epoch;
 		if (!fPlatform.open(owner,topo)) return fPlatform.retained() ? B_BUSY:B_NOT_ALLOWED;
 		fRetained=true;
+#ifdef __HAIKU__
+		// Measure the same held platform as this one-shot draw. No extra
+		// mapping. A read that lost its pin must not be followed by LOAD.
+		// Record raw brackets only. These are not a file authorization.
+		if (!fScene.epoch) {
+			for (unsigned i=0;i<3;++i) {
+				if (i) owner.delay(owner.cookie,11000);
+				const auto begin=owner.clock(owner.cookie);
+				uint64_t ticks=0;
+				const bool ok=begin>0 && begin<until && fPlatform.timestamp(fEpoch,ticks);
+				const auto end=owner.clock(owner.cookie);
+				dprintf("N150_RCS_CLOCK gen=%llu sample=%u begin_us=%lld end_us=%lld ticks=%llu valid=%u\n",
+					(unsigned long long)fEpoch,i,(long long)begin,(long long)end,
+					(unsigned long long)ticks,unsigned(ok && end>=begin && end-begin<=50));
+				if (!ok || end<begin || end>=until) {
+					if (!fPlatform.finish() || !b.releasable()) return B_BUSY;
+					fRetained=false;
+					return B_NOT_ALLOWED;
+				}
+			}
+		}
+#endif
 		// Private scene only. Each instance has one immutable ticket.
 		const auto seq=fScene.epoch ? uint32_t(fScene.sequence):marker(fEpoch);
 		const auto nonce=marker(uint64_t(at)^fEpoch^0x32543628u^fScene.generation

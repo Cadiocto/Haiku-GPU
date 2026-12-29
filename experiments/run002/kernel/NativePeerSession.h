@@ -60,6 +60,12 @@ public:
 		const bool wa=backing && pat==3 && page[0x29c/4]!=UINT32_MAX
 			&& (page[0x29c/4]&8) && page[0x234/4]==1 && (page[0x9c/4]&0x300)==0x300;
 		const bool aux=wa && owner.renderPower(epoch,a) && owner.renderPower(epoch,b);
+#ifdef __HAIKU__
+		dprintf("N150_RENDER_PRE gen=%llu backing=%u pat=%u wa=%u aux=%u dss=%lu eu1=%lu eu2=%lu slices1=%lu slices2=%lu\n",
+			(unsigned long long)epoch,unsigned(backing!=nullptr),pat,unsigned(wa),unsigned(aux),
+			(unsigned long)topo.geometryDss,(unsigned long)a.eu,(unsigned long)b.eu,
+			(unsigned long)a.slices,(unsigned long)b.slices);
+#endif
 		status_t rc=B_NOT_SUPPORTED;
 		if (aux && nativeRcsProfile(topo,{a.eu,a.slices,a.dss},{b.eu,b.slices,b.dss},
 			wa,aux,profile)) {

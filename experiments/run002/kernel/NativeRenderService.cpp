@@ -114,6 +114,10 @@ struct DesktopClient {
 	uint32_t id,last;
 	team_id team;
 	uint64_t completed=0;
+#ifdef __HAIKU__
+	uint64_t fills=0,copies=0,regionJobs=0;
+	bool reportNext=false;
+#endif
 	bool frames=false,delegated=false;
 	uint8_t permits=0,role=0;
 #ifdef N150_DESKTOP_MEDIA_FILE
@@ -195,7 +199,11 @@ status_t reserveIris()
 	if (rc!=B_OK) return rc;
 	if (!r.queue || gKernelShutdown) return B_NOT_ALLOWED;
 	gN150RenderService.rcs=r.port.reserve([](unsigned us){ snooze(us); });
-	return hasIrisPoolOwner(gN150RenderService.rcs) ? B_OK:B_BAD_DATA;
+	if (!hasIrisPoolOwner(gN150RenderService.rcs)) return B_BAD_DATA;
+#ifdef __HAIKU__
+	dprintf("N150_IRIS authority=ready delegated=0\n");
+#endif
+	return B_OK;
 }
 
 // Under sLock, only for the next available delegated file. Asking for an
@@ -493,6 +501,12 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 #ifdef N150_DESKTOP_RCS
 		if (q.operation==N150_FRAME_RCS_DRAW) rc=sPeerSession.draw(*sOwner,sEpoch,serial,c->completed);
 #endif
+#ifdef __HAIKU__
+		c->reportNext=true;
+		dprintf("N150_PEER op=%lu rc=%ld paused=%u gen=%llu client=%llu completed_before=%llu\n",
+			(unsigned long)q.operation,long(rc),unsigned(sOwner->paused()),(unsigned long long)sEpoch,
+			(unsigned long long)serial,(unsigned long long)c->completed);
+#endif
 		if (sOwner->paused()) {
 			sQuarantined=true;
 			sLastStatus=B_BUSY;
@@ -542,6 +556,9 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 	const auto result=renderTransaction(*sOwner,sClock,ticket,list,snapshot,output,
 		[] { return system_time(); },[] { return gKernelShutdown; },[] { snooze(100); });
 	if (result!=JobStatus::Verified) {
+#ifdef __HAIKU__
+		dprintf("N150_BCS_FAILED result=%u\n",unsigned(result));
+#endif
 		sOwner->reportRenderFailure(result);
 		sQuarantined=result==JobStatus::Quarantine || result==JobStatus::PublicationUncertain
 			|| result==JobStatus::CleanupPending;
@@ -558,6 +575,21 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 	if (!online()) return B_NOT_ALLOWED;
 	q.completed=c->completed=q.submitted;
 	q.verified=1;
+#ifdef __HAIKU__
+	// Count only post-STOP, pixel-checked jobs after successful copyout.
+	// Keep the first receipt after each peer, even off the sampling boundary.
+	for (unsigned i=0;i<q.count;++i) {
+		if (q.rect[i].op==uint32_t(BltOperation::Fill)) ++c->fills;
+		if (q.rect[i].op==uint32_t(BltOperation::Copy)) ++c->copies;
+	}
+	if (regions) ++c->regionJobs;
+	if (c->reportNext || c->completed==1 || !(c->completed%16)) {
+		dprintf("N150_BCS_WORK gen=%llu client=%llu seq=%llu fills=%llu copies=%llu regions=%llu verified=1\n",
+			(unsigned long long)sEpoch,(unsigned long long)serial,(unsigned long long)c->completed,
+			(unsigned long long)c->fills,(unsigned long long)c->copies,(unsigned long long)c->regionJobs);
+		c->reportNext=false;
+	}
+#endif
 	return B_OK;
 }
 #endif

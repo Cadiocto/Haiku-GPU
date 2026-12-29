@@ -177,6 +177,12 @@ status_t giveMedia(void* cookie,const n150_media::VcsParkReturn* proof)
 		|| (proof && (!proof->valid(sEpoch)
 			|| ((r.permission.offer.hcp() || r.sequence) && proof->serial>r.sequence)))) return B_BUSY;
 	if (!sOwner->resumePeer(sEpoch,2,proof)) return B_BUSY;
+#ifdef __HAIKU__
+	dprintf("N150_MEDIA_RETURN gen=%llu profile=%lu team=%ld file=%llu last=%llu stop=%llu returned=1\n",
+		(unsigned long long)sEpoch,(unsigned long)r.profile,long(r.permission.team),
+		(unsigned long long)r.permission.offer.serial,
+		(unsigned long long)r.sequence,(unsigned long long)(proof ? proof->serial:0));
+#endif
 	r.claimed=false;
 	return B_OK;
 }

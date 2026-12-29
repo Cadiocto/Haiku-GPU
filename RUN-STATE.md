@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · №138 · исправлен анализ стека, квитанции №139
+
+На текущих исходниках прошёл live-inputs.py с -fstack-protector-strong -fcf-protection=full -fstack-clash-protection. Запуск №139 после интеграции общего приложения. В N150_VIDEO_FIRST можно выбрать первый профиль при повторной загрузке.
+
+[База ec27fa89](https://github.com/Cadiocto/Haiku-GPU/commit/ec27fa89eac05d2884863cbd0570ee991bb3bbbf)
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · №139 · эталоны OpenGL и VIDEO
 
 [№138](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52576358273) components SUCCESS, offline-bcs0 FAIL на Stage 1. В joined-objects проверка стека вернула conflicting stack states at drainFiles() 4024. ISO не создан. Идёт проверка причины, 139 ещё не запущена.

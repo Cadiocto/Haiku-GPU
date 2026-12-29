@@ -14,6 +14,11 @@ have_dav1d = "#define CONFIG_LIBDAV1D_DECODER 1" in Path(sys.argv[1]).read_text(
 
 def run(argv, mode, rc=0):
     env = dict(os.environ, N150_MODEL=mode)
+    env.pop("N150_VIDEO_FIRST", None)
+    if mode == "priority":
+        env["N150_VIDEO_FIRST"] = "av1-10"
+    if mode == "invalid":
+        env["N150_VIDEO_FIRST"] = "../av1-10"
     p = subprocess.run(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                        text=True, timeout=15)
     assert p.returncode == rc, (mode, argv, p.returncode, p.stdout, p.stderr)
@@ -32,7 +37,8 @@ def shell(mode, rc):
     assert (folder/"video/SUMMARY.txt").read_text() == raw and " PASS" not in raw
     rows = raw.splitlines()
     assert len(rows) == len(CASES)
-    for row, (name, *_) in zip(rows, CASES):
+    order = CASES[-1:] + CASES[:-1] if mode == "priority" else CASES
+    for row, (name, *_) in zip(rows, order):
         assert row.startswith(f"VIDEO {name} "), row
     return rows
 
@@ -50,6 +56,10 @@ script = script.replace("/bin/sleep 1", "/bin/sleep 0.02").replace("ticks >= 20"
 Path("run.sh").write_text(script)
 rows = shell("model", 0)
 cpu = shell("cpu", 0)
+assert shell("priority", 0)[0].startswith("VIDEO av1-10 BLOCKED reason=VCS_receipt_missing ")
+Path("invalid").mkdir()
+assert not run(["/bin/bash", "./run.sh", "invalid"], "invalid", 2)
+assert not Path("invalid/video").exists()
 for row, software, (name, codec, _, depth) in zip(rows, cpu, CASES):
     replay = int(codec in ("vp9", "av1"))
     count = 8 + replay
@@ -90,4 +100,4 @@ assert "FAIL reason=worker_protocol" in rows[0] and all(" NOT TESTED " in r for 
 Path("run.sh").write_text(script.replace("ticks >= 100", "ticks >= 8"))
 rows = shell("hang", 2)
 assert "FAIL reason=watchdog_timeout" in rows[0] and all(" NOT TESTED " in r for r in rows[1:])
-print("HOST_VIDEO_SUITE clips=7 models=7 negative=19 watchdog=bounded GPU=NOT_RUN")
+print("HOST_VIDEO_SUITE clips=7 models=7 negative=20 priority=checked watchdog=bounded GPU=NOT_RUN")
