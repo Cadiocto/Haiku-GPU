@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Импорт полных снимков Mesa в RAM-стенд
+
+Проверка двух полных первичных пакетов и независимого образа программы добавлена в tests/run002-iris/cpu-resources.inc. Без приватного каталога прежний тест с маркером сохранён. Контекст не передаёт программе управление.
+
+[Live №133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) attempt 1, 1e28e9525d37d0c0ed6231e871a2c7baeccd8743, дерево 72f691ab4994ce406371231c9d5536a5d052ef0d. [Модель окна №20](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325626) идёт отдельно. База [1e28e952](https://github.com/Cadiocto/Haiku-GPU/commit/1e28e9525d37d0c0ed6231e871a2c7baeccd8743).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris в окне NativeRcsDesktop и объединённая нативная проверка
 
 NativeRcsDesktop::submitIris и pollIris связывают проверенные начальные render и compute с частной VM, действующим владельцем GGTT и RcsExeclist. При отсутствии эталона программы второй запрос отвергается до LOAD. После STOP проверяются снятие привязки и возврат 18 записей. Нет общего допуска клиентов RCS и VCS.

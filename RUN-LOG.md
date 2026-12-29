@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Импорт полных снимков Mesa в RAM-стенд
+
+bash tests/run002-iris/check-file.sh с UBSan, а также ASan+UBSan с заголовками libdrm 2.4.134. Первое расширение теста дало стек 6016 байт. Вынесено чтение данных без встраивания, сохранена граница 4096. Повторный тест контекста прошёл.
+
+[Live №133](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325493) attempt 1, 1e28e9525d37d0c0ed6231e871a2c7baeccd8743, дерево 72f691ab4994ce406371231c9d5536a5d052ef0d. [Модель окна №20](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52534325626) идёт отдельно. База [1e28e952](https://github.com/Cadiocto/Haiku-GPU/commit/1e28e9525d37d0c0ed6231e871a2c7baeccd8743).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris в окне NativeRcsDesktop и объединённая нативная проверка
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh <drm> <drm>, bash tests/run002-rcs-owner/check.sh, N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py <Source>, rc=0. В №132 независимо проверены все 162 записи SHA256SUMS, private_va.py verify с N150_NATIVE_MESA=1, 52/52 активных пакетов и v1 непосредственно из HPKG. Два verify-guest-report-bcs0.py с SHA и строгий guest_probes.validate прошли.

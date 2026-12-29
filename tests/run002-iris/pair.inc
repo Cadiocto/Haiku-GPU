@@ -14,6 +14,7 @@ VtdPredecessor old;
 VtdMapPlan plan;
 NativeRcsIrisBacking owner;
 }
+#include "cpu-resources.inc"
 #include "queue.inc"
 #include "window.inc"
 namespace {
@@ -81,8 +82,8 @@ static void checkBackingPair()
 	assert(owner.reserve(domain,plan,128,1024,128,3)==B_OK && opened==3);
 	if (win::use) assert(win::globals.reserve(epoch,win::dma,{exclusions,exclusions})==B_OK);
 	attached=true;
-	static const uint8_t sentinel[65536]={0x5a};
-	const RcsIrisProgram reference{sentinel,sizeof(sentinel)};
+	cpuResources.init();
+	const RcsIrisProgram reference{cpuResources.reference,sizeof(cpuResources.reference)};
 	for (unsigned cycle=1;cycle<=2;++cycle) {
 		const unsigned gen=19+cycle;
 		memset(file,0,sizeof(file));
@@ -104,7 +105,7 @@ static void checkBackingPair()
 			frame(reinterpret_cast<uint32_t*>(file[0]),slot,len,bos);
 			auto* input=reinterpret_cast<uint32_t*>(file[674]);
 			for (unsigned i=0;i<3072;++i) input[i]=gen+i;
-			memcpy(file[694],sentinel,sizeof(sentinel));
+			cpuResources.supply(slot,bos,len);
 			const Ticket t{gen,slot+1,100*cycle+slot};
 			const Job job{gen,slot+1,31+cycle,30+cycle,0,len,slot?9u:4u,bos,slot};
 			if (win::use) {
