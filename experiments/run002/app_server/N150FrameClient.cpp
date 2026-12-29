@@ -68,11 +68,31 @@ bool validLayer(const n150_frame_rect& a,LayerSource layer)
 		&& bytes<=PTRDIFF_MAX && uintptr_t(layer.pixels)<=UINTPTR_MAX-bytes;
 }
 
+// Only after normal validation, acquisition and owner polling. Matching
+// geometry merely permits this comparison. It is never proof of contents.
+bool sameLayers(Surface logical,const n150_frame_rect* rects,const LayerSource* layers)
+{
+	for (unsigned i=0;i<N150_FRAME_MAX;++i) {
+		const auto& r=rects[i];
+		for (unsigned y=0;y<r.h;++y) {
+			const auto* row=logical.pixels+size_t(r.y+y)*logical.pitch+4*r.x;
+			if (r.op==N150_FRAME_COPY) {
+				if (memcmp(row,layers[i].pixels+size_t(y)*layers[i].pitch,4*r.w))
+					return false;
+			} else {
+				for (unsigned x=0;x<r.w;++x)
+					if (memcmp(row+4*x,&r.color,4)) return false;
+			}
+		}
+	}
+	return true;
+}
+
 // A constant poison can equal a perfectly valid flat fill. Before EXEC
 // invert expected writes and preserve gap guards. After EXEC independently
 // compare all returned bytes before allowing any logical surface store.
 template<bool poison>
-bool readback(const uint8_t* in,uint8_t* out,const n150_frame_command& c)
+bool readback(const uint8_t* in,uint8_t* out,const n150_frame_command& c,bool clean=false)
 {
 	const auto span=[](const uint8_t* src,uint8_t* dst,size_t bytes) {
 		if constexpr (!poison) return !memcmp(src,dst,bytes);
@@ -88,7 +108,7 @@ bool readback(const uint8_t* in,uint8_t* out,const n150_frame_command& c)
 	};
 	const auto guard=[&](size_t at,size_t bytes) {
 		if constexpr (!poison) return !memcmp(in+at,out+at,bytes);
-		if (bytes) memcpy(out+at,in+at,bytes);
+		if (bytes && !clean) memcpy(out+at,in+at,bytes);
 		return true;
 	};
 	const n150_frame_rect* order[N150_FRAME_MAX];
@@ -217,6 +237,9 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 {
 	const auto start=sampleTime();
 	auto& t=fTraffic;
+	const bool previousSplit=fHaveSplit && fDesktop==generation;
+	fHaveSplit=false;
+	fKept=false;
 	++t.attempted;
 	if (layers) ++t.layerAttempts;
 	++t.rejected;
@@ -253,6 +276,20 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		if (fStopped) return false;
 	}
 #endif
+	if (previousSplit && layers && count==N150_FRAME_MAX
+		&& !memcmp(fSplit,cmd.rect,sizeof(fSplit)) && sameLayers(logical,cmd.rect,layers)) {
+		// The selected opaque base already exists in the locked logical
+		// buffer. Leave the regular remaining bands and presentation intact.
+		// A keep is neither a failed request nor a verified BLT.
+		--t.attempted;
+		--t.layerAttempts;
+		--t.rejected;
+		fKept=true;
+		++t.keptFrames;
+		for (unsigned i=0;i<count;++i)
+			t.keptPixels+=cmd.rect[i].w*cmd.rect[i].h;
+		return true;
+	}
 	fLogical=uintptr_t(logical.pixels);
 	fFront=uintptr_t(front.pixels);
 	fDesktop=generation;
@@ -268,12 +305,20 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	};
 	const auto offset=[](unsigned x,unsigned y) { return y*P+4*x; };
 	size_t upload=0,download=0;
-	if (count!=1 || cmd.rect[0].op!=N150_FRAME_COPY
-		|| cmd.rect[0].w!=W || cmd.rect[0].h!=H) memset(in,0,B);
+	for (unsigned i=0;i<count;++i)
+		download+=4*cmd.rect[i].w*cmd.rect[i].h;
+	// For sparse layers every source lies exactly at its disjoint
+	// destination. Clearing just those spans after a verified commit
+	// leaves two all-zero images ready for the next sparse job. Dense
+	// jobs or shifted copies always use the full preparation path.
+	const bool sparse=layers && download<=B/3;
+	const bool clean=sparse && fScratchClear;
+	fScratchClear=false;
+	if (!clean && (count!=1 || cmd.rect[0].op!=N150_FRAME_COPY
+		|| cmd.rect[0].w!=W || cmd.rect[0].h!=H)) memset(in,0,B);
 	for (unsigned i=0;i<count;++i) {
 		const auto& r=cmd.rect[i];
 		const size_t bytes=4*r.w*r.h;
-		download+=bytes;
 		if (r.op==N150_FRAME_FILL) continue;
 		upload+=bytes;
 		const auto* pixels=layers ? layers[i].pixels:at(r.fromX,r.fromY);
@@ -284,7 +329,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	cmd.version=N150_FRAME_VERSION;
 	cmd.operation=N150_FRAME_REGIONS;
 	cmd.count=count;
-	readback<true>(in,out,cmd);
+	readback<true>(in,out,cmd,clean);
 	cmd.generation=t.generation;
 	cmd.client=t.client;
 	cmd.source=t.source;
@@ -308,9 +353,24 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	for (unsigned i=0;i<count;++i) {
 		const auto& r=expected.rect[i];
 		transfer(at(r.x,r.y),logical.pitch,out+offset(r.x,r.y),P,r.w,r.h);
+		if (sparse) {
+			for (unsigned y=r.y;y<r.y+r.h;++y) {
+				const size_t pos=offset(r.x,y);
+				if (r.op==N150_FRAME_COPY) memset(in+pos,0,4*r.w);
+				memset(out+pos,0,4*r.w);
+			}
+		}
 		if (layers) t.layerPixels+=r.w*r.h;
 		t.pixels+=r.w*r.h;
 		t.committed+=4*r.w*r.h;
+	}
+	if (sparse) {
+		fScratchClear=true;
+		t.clearedBytes+=upload+download;
+		if (clean) {
+			++t.guardFrames;
+			t.guardBytes+=2*B-upload-download;
+		}
 	}
 	if (layers) ++t.layerFrames;
 	if (count>1) ++t.batches;

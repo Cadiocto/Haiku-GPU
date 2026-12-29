@@ -85,7 +85,10 @@ def desktop(tmp):
         assert r['compositor_wait_us_last_120'] == 30000 and r['compositor_work_us_last_120'] == 13000
     assert front['split_delta'] == dict(batches=0, cpu_rects=0, cpu_opaque_px=0)
     parse = API['front_log']
-    legacy = '\n'.join(line for line in rows if 'frame_split' not in line)
+    assert front['reuse_delta'] == dict(keeps=0, kept_px=0, guard_frames=0, guard_B=0, cleared_B=0)
+    split_only = '\n'.join(line for line in rows if 'frame_reuse' not in line)
+    assert parse(split_only, 0, 9000000)['reuse_delta'] is None
+    legacy = '\n'.join(line for line in split_only.splitlines() if 'frame_split' not in line)
     assert parse(legacy, 0, 9000000)['split_delta'] is None
     updated = []
     for line in rows:
@@ -98,6 +101,9 @@ def desktop(tmp):
         if 'frame_split ' in line:
             line = (f'app_server TL18 frame_split batches={n} cpu_rects={n*8} '
                     f'cpu_opaque_px={n*480} complete={n}')
+        if 'frame_reuse ' in line:
+            line = (f'app_server TL18 frame_reuse keeps={n} kept_px={n*7380} guard_frames={n} '
+                    f'guard_B={n*(2*9216000-55200)} cleared_B={n*55200} complete={n}')
         updated.append(line)
     series = '\n'.join(updated)
     assert parse(series, 0, 9000000)['split_delta'] == dict(batches=2, cpu_rects=16, cpu_opaque_px=960)
@@ -107,6 +113,15 @@ def desktop(tmp):
                  ('frame_split batches=3', 'frame_split batches=2')]:
         assert a in series
         reject(parse, series.replace(a, b, 1), 0, 9000000)
+    assert parse(series, 0, 9000000)['reuse_delta'] == dict(
+        keeps=2, kept_px=14760, guard_frames=2, guard_B=2*(2*9216000-55200), cleared_B=110400)
+    for a, b in [('frame_reuse keeps=2', 'lost'), ('kept_px=14760', 'kept_px=9380'),
+                 ('guard_frames=2', 'guard_frames=0'), ('guard_B=36753600', 'guard_B=36753601'),
+                 ('cleared_B=110400 complete=2', 'cleared_B=110400 complete=1'),
+                 ('cleared_B=110400', 'cleared_B=55200')]:
+        assert a in series
+        reject(parse, series.replace(a, b, 1), 0, 9000000)
+    print('PASS exact keeps and scratch guards, legacy captures, six inconsistent reuse reports rejected')
     print('PASS fragmented layer deltas, old reports, six inconsistent split sequences rejected')
     run = API['desktop']
     reject(run, base.replace('route=view', 'route=cpu'), candidate, log)

@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Повторное использование участков и смешанная нагрузка
+
+База 462da7c15655c9e2775937c113a21b41cdcfa44c. Linux x86_64, tests/run002-desktop-load/bench.sh, ASan/UBSan, режимы N150_TEST_IRIS=empty и 1, check-regions, pacing и live-inputs прошли. В шести прогонах 1728 кадров, NV12/P010, прокрутка, потерянный ответ, два угла. Порядок воспроизведения и исходная версия клиента в experiments/run002/evidence/TL18-DESKTOP-LOAD. SHA-256 comparison.json 7e728a465da7eb856bb1bf921d5aa720a012ebe6974f3e2374d05e5a763e699f.
+
+[№129](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099368), попытка 1, [cf9be819](https://github.com/Cadiocto/Haiku-GPU/commit/cf9be8194485f1729eadd1e0e8f2604b631726d4), дерево 60a8ce94b2f3ffd6c86155a62397de8c996307d5. Шаги 6/7/9/10 прошли. На шаге 8 HAIKU_CXX_HEADERS и HAIKU_SYNC_UAPI прошли, iris_kmd_backend.c собран. При линковке libEGL_n150.so.1.0.0 (1366/1366) ld не нашёл -lstdc++. Live пропущен. [ZIP 18133567584](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099368/artifacts/18133567584) скачан, SHA-256 9cadca66a300e2a05c6cf17f7bb0e4bd5f33eb6b5ad1e22ddb432c0e1548c8ca, source.txt, IRIS.sha256, desktop-elf.sha256 и DIRECT.sha256 сверены. [Окно №17](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099353) прошло. RC2, поворот и физические результаты №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Отдельная сессия для процесса VA
 
 База bfb2ee920269dc81a2135075df410fbbac67fdfe. На Linux ASan/UBSan прошли tests/run002-tl18/check.sh в профилях N150_TEST_IRIS=1 и empty, tests/run002-vcs-owner/check.sh, tests/run002-tl18-desktop/check-run.sh, 16 проверок native_stack и стадирование. Совпадение VCS и эпохи дисплея проверено на модели. При несовпадении, отзыве или другом номере открытой сессии профили не выдаются.

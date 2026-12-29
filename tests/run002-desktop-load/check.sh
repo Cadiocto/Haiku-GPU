@@ -1,0 +1,65 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Run only a Linux producer/compositor/transport model. No real device calls.
+set -euo pipefail
+export LC_ALL=C
+here=$(cd "$(dirname "$0")" && pwd)
+desk="$here/../run002-tl18-desktop"
+os=$(cd "${1:?RenkuOS/Source 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d}" && pwd)
+run=$(cd "$here/../../experiments/run002" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+h="$work/headers"
+while read -r hash file; do
+    test "$(git hash-object "$os/$file")" = "$hash" || { echo "region input drift $file" >&2; exit 1; }
+    mkdir -p "$work/$(dirname "$file")"
+    cp "$os/$file" "$work/$file"
+done < <(awk '{print $1, "headers/"$2}' "$here/../run002-bview/renku-headers.git"; cat "$desk/regions.git")
+python3 -B "$desk/stage.py" "$os" "$work" >&2
+python3 -B - "$run" "$work" "$os" <<'PY'
+from pathlib import Path
+import sys
+base, out, osdir = map(Path, sys.argv[1:])
+# stage.py authenticated this same pinned upstream file.
+draw = (osdir/'src/servers/app/drawing/DrawingEngine.cpp').read_text()
+at = draw.index('void\nDrawingEngine::_CopyRect(')
+(out/'scroll.inc').write_text(draw[at:draw.index('\n}', at)+2]+'\n')
+service = (base/'kernel/NativeRenderService.cpp').read_text()
+sig = 'status_t transferRegions('
+assert service.count(sig) == 1
+at = service.index(sig)
+(out/'transfer.inc').write_text(service[at:service.index('\n}', at)+2]+'\n')
+PY
+cat > "$work/types.h" <<'CPP'
+#include <stdint.h>
+#include <stddef.h>
+#include <sys/types.h>
+#include <config/types.h>
+typedef __haiku_addr_t addr_t;
+CPP
+# Keep the client header and object layout identical for both versions,
+# even when the baseline comes from another checkout.
+client="$work/N150FrameClient.cpp"
+cp "${CLIENT_SOURCE:-$run/app_server/N150FrameClient.cpp}" "$client"
+flags=(-std=gnu++20 -O2 -ffunction-sections -fdata-sections -pthread -I"$desk" -I"$run"
+    -I"$run/app_server" -I"$run/render" -I"$work")
+if [[ -n ${SANITIZE:-} ]]; then flags+=(-fsanitize="$SANITIZE" -fno-sanitize-recover=all); fi
+if [[ $(sha256sum "$client" | cut -d' ' -f1) == 94bf376136d75b6919b4d0ff4baaafb3c2b1b9a7afa4d299875e0d336b7c1813 ]]; then
+    flags+=(-DOLD_CLIENT)
+fi
+kit=(-D__HAIKU__ -DREAL_REGION -include "$work/types.h" -Wno-multichar -isystem "$h"
+    -isystem "$h/private/interface")
+for dir in "$h/os" "$h/os/"{app,kernel,support,interface,storage,add-ons/graphics}; do
+    kit+=(-isystem "$dir")
+done
+cxx=${CXX:-g++}
+for unit in "$work"/src/kits/interface/{Rect,Region,RegionSupport}; do
+    "$cxx" "${flags[@]}" "${kit[@]}" -c "$unit.cpp" -o "$work/${unit##*/}.o"
+done
+"$cxx" "${flags[@]}" "${kit[@]}" -Wall -Wextra -Werror -c "$here/load.cpp" -o "$work/load.o"
+"$cxx" "${flags[@]}" -Wall -Wextra -Werror -no-pie "$work"/*.o "$here/service.cpp" \
+    "$client" "$run"/app_server/{N150TiledRenderer,N150ScreenDamage}.cpp \
+    -Wl,--gc-sections,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/model"
+"$work/model" "${FRAMES:-64}" > "$work/trace"
+if [[ -n ${TRACE:-} ]]; then cp "$work/trace" "$TRACE"; fi
+python3 -B "$here/report.py" "$work/trace" "$client"

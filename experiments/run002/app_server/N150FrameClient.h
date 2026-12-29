@@ -13,6 +13,10 @@ namespace n150_render {
 struct FrameTraffic {
 	uint64_t layerAttempts=0,layerFrames=0,layerPixels=0,layerInput=0;
 	uint64_t splitFrames=0,splitRects=0,splitPixels=0;
+	// Exact matches against current logical pixels do not issue commands.
+	uint64_t keptFrames=0,keptPixels=0;
+	// Scratch only. Never count these as hardware or transport bytes.
+	uint64_t guardFrames=0,guardBytes=0,clearedBytes=0;
 	uint64_t attempted=0,rejected=0,unavailable=0,invalid=0,failed=0;
 	uint64_t controls=0,issued=0,verified=0,fills=0,copies=0,batches=0;
 	uint64_t pixels=0,uploaded=0,downloaded=0,committed=0;
@@ -60,6 +64,11 @@ public:
 	const FrameLatency& latency() const { return fLatency; }
 	void recordRemainder(const LayerBatch& layers) {
 		if (!layers.cpuRects) return;
+		if (layers.count==N150_FRAME_MAX) {
+			for (unsigned i=0;i<layers.count;++i) fSplit[i]=layers.rect[i];
+			fHaveSplit=true;
+		}
+		if (fKept) return;
 		++fTraffic.splitFrames;
 		fTraffic.splitRects+=layers.cpuRects;
 		fTraffic.splitPixels+=layers.cpuPixels;
@@ -77,6 +86,8 @@ private:
 #endif
 	int fFd=-1;
 	bool fStopped=false;
+	bool fScratchClear=false,fHaveSplit=false,fKept=false;
+	n150_frame_rect fSplit[N150_FRAME_MAX]{};
 	int64_t fRetry=0;
 	uint8_t* fScratch=nullptr;
 	uint64_t fDesktop=0;

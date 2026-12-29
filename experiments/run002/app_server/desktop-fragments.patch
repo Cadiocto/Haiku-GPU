@@ -129,14 +129,17 @@ index 46d3dd8e2484d2be030575b5133b835e38be5198..299e94dfee2c1cf30b5e895c8df301c8
 -		part.IntersectWith(&layer->opaque);
 +		part.IntersectWith(layer->splitOpaque ? &layer->cpuOpaque : &layer->opaque);
 diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
-index e01aa9c74d07946d00b5fddd938fdbdd728d9233..3827756fd864dff1efb4aab02126061ec483c287 100644
+index e01aa9c74d07946d00b5fddd938fdbdd728d9233..e0d9b4498c7f9df40bf09fc823e9b05d7dfde333 100644
 --- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
 +++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
-@@ -1696,0 +1697,3 @@
+@@ -1696,0 +1697,6 @@
 +	debug_printf("app_server TL18 frame_split batches=%llu cpu_rects=%llu "
 +		"cpu_opaque_px=%llu complete=%llu\n", U(frame.splitFrames), U(frame.splitRects),
 +		U(frame.splitPixels), U(frame.completed));
-@@ -1733,2 +1736,5 @@
++	debug_printf("app_server TL18 frame_reuse keeps=%llu kept_px=%llu guard_frames=%llu "
++		"guard_B=%llu cleared_B=%llu complete=%llu\n", U(frame.keptFrames), U(frame.keptPixels),
++		U(frame.guardFrames), U(frame.guardBytes), U(frame.clearedBytes), U(frame.completed));
+@@ -1733,2 +1739,5 @@
 -	return fFrameClient.submit(fDesktopQueue, desktop_view(buffer), desktop_view(front),
 -		fRotation, fDesktopGeneration, layers.rect, layers.count, system_time(), layers.source);
 +	if (!fFrameClient.submit(fDesktopQueue, desktop_view(buffer), desktop_view(front),

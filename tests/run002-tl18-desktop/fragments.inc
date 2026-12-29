@@ -124,6 +124,34 @@ void tl18FragmentScene(bool missing)
 			for (int y=30;y<90;++y) for (int x=0;x<1400;++x)
 				panel[angle==90?x*H+H-1-y:(W-1-x)*H+y]=reference.data[y*W+x];
 			assert(hw.front.data==panel && out.pixels==84000);
+			if (!missing && !phase) {
+				// Repeat an actual split job. Existing logical pixels and
+				// CPU bands must survive with no new control or fake BLT.
+				const auto prior=t;
+				assert(near.cpuOpaque.CountRects()>0);
+				const auto q=near.cpuOpaque.RectAtInt(0);
+				auto& w=front.buffer;
+				auto& changed=w.pixels[(q.top-w.top)*w.pitch+q.left-w.left];
+				changed^=1;
+				near.splitOpaque=far.splitOpaque=false;
+				compositor.fBandBackground=&background;
+				assert(!compositor._TryDesktopLayers(background));
+				assert(t.keptFrames==1 && t.keptPixels==payload);
+				assert(t.verified==prior.verified && t.controls==prior.controls
+					&& t.splitFrames==prior.splitFrames && t.attempted==prior.attempted);
+				assert(near.splitOpaque && far.splitOpaque && hw.back.data==reference.data);
+				// A keep skips only the 16 selected rectangles. The
+				// changed, omitted pixel still has to reach the panel.
+				reference.data[q.top*W+q.left]=changed;
+				compositor._DrawBand({0,30,1399,89},columns);
+				assert(hw.back.data==reference.data && hw.front.data==panel);
+				assert(hw.fDesktopQueue.presentCompleted(logical,screen,angle,1,{1,true},&damage,1,out)
+					==DesktopQueue::Transfer::Published);
+				panel[angle==90?q.left*H+H-1-q.top:(W-1-q.left)*H+q.top]=changed;
+				assert(hw.front.data==panel && out.pixels==84000);
+			}
+			if (!missing && phase>0)
+				assert(t.guardFrames==unsigned(phase) && t.guardBytes>0 && t.clearedBytes>0);
 			printf("TL18_FRAGMENTS angle=%u phase=%d verified_px=%u cpu_opaque_px=%u missing=%d GPU=NOT_RUN\n",
 				angle,phase,missing ? 0:payload,missing ? cpu+payload:cpu,int(missing));
 		}
