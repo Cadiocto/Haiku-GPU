@@ -19,6 +19,9 @@
 #ifdef N150_DESKTOP_IRIS
 #include "NativeRcsProvider.h"
 #include "NativeRcsIrisPeer.h"
+#if defined(__HAIKU__) && defined(N150_DESKTOP_IRIS_PORT)
+#include <dpc.h>
+#endif
 #endif
 #include <Drivers.h>
 #ifdef N150_JOINED_LIVE
@@ -124,6 +127,14 @@ struct SessionGuard {
 // constructing an arena and cannot substitute an open file or a grant.
 // No public factory, device registration or self-issued credentials.
 using IrisPort=NativeRcsIrisPort<SessionGuard>;
+#ifdef __HAIKU__
+[[maybe_unused]] RcsIrisPollQueue irisQueue(dpc_module_info& api,void* dedicated)
+{
+	return {dedicated,api.queue_dpc};
+}
+#endif
+IrisPort* sIrisPort=nullptr;
+NativeRcsIrisPeer* sIrisOwner=nullptr;
 [[maybe_unused]] const RcsFileProvider* reserveIris(IrisPort& port)
 {
 	SessionGuard guard;
@@ -131,13 +142,17 @@ using IrisPort=NativeRcsIrisPort<SessionGuard>;
 	return gN150RenderService.rcs=port.reserve([](unsigned us){ snooze(us); });
 }
 [[maybe_unused]] bool attachIris(IrisPort& port,NativeRcsIrisPeer& peer,
-	const RcsIrisPeerPolicy& policy,const n150_rcs_grant& gate)
+	const RcsIrisPeerPolicy& policy,const n150_rcs_grant& gate,RcsIrisPollQueue queue)
 {
 	SessionGuard guard;
-	return port.reserved(gN150RenderService.rcs) && !gKernelShutdown && sNext!=UINT32_MAX
+	if (!queue.queue || !queue.post || sIrisPort) return false;
+	if (!(port.reserved(gN150RenderService.rcs) && !gKernelShutdown && sNext!=UINT32_MAX
 		&& sOwner && sEpoch && sEpoch==policy.epoch && !sQuarantined && !sFinished
 		&& sPhase==Phase::Online && policy.team!=sTeam && policy.serial==sNext+1
-		&& peer.connect(*sOwner,policy,gate) && port.bind(peer.provider());
+		&& peer.connect(*sOwner,policy,gate) && port.bindOwner(peer,queue))) return false;
+	sIrisPort=&port;
+	sIrisOwner=&peer;
+	return true;
 }
 #endif
 bool live()
@@ -582,6 +597,11 @@ status_t stopDesktop(uint64_t publisher)
 	SessionGuard guard;
 	if (!publisher || publisher!=sPublisher || !sOwner || sPhase==Phase::Closing
 		|| sPhase==Phase::Closed) return B_NOT_ALLOWED;
+#if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
+	// Keep the owner online for the worker and any final VFS scrub.
+	// The publisher can retry after those clients have drained.
+	if (sIrisPort && (sIrisPort->scheduled() || sIrisOwner->retained())) return B_BUSY;
+#endif
 	sPhase=Phase::Closing;
 	sFinished=true;
 	sTeam=-1;

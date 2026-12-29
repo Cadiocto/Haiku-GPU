@@ -5,6 +5,13 @@
 #include "NativeRcsProvider.h"
 
 namespace n150_copy {
+// Signature of the pinned Haiku generic/dpc/v1 queue_dpc operation.
+// The publisher owns the dedicated queue and module reference. Never use
+// a synchronous executor, or join/delete a queue while holding Guard.
+struct RcsIrisPollQueue {
+	void* queue;
+	int32_t (*post)(void*,void (*)(void*),void*);
+};
 // One kernel-only connection per qualified open. The display publisher
 // may reserve the Arena before an epoch exists. It binds the actual session
 // once, under Guard, after obtaining the display epoch. The table outlives
@@ -37,7 +44,10 @@ public:
 			},[](void* c,const rcs_file::Job& j,Ticket& out) {
 				Guard guard;
 				const auto* p=self(c).target();
-				return p ? p->submit(p->cookie,j,out):Event::Refused;
+				// Arm first. The callback also takes Guard, so it cannot
+				// reach the engine until submission has returned.
+				if (!p || !self(c).arm()) return Event::Refused;
+				return p->submit(p->cookie,j,out);
 			},[](void* c,const Ticket& t,int64_t until,Ticket& out) {
 				return self(c).observe(t,until,out);
 			}};
@@ -71,6 +81,24 @@ public:
 	bool reserved(const RcsFileProvider* p) const {
 		return fDelay && !fTarget && p==&fPort;
 	}
+	bool scheduled() const { return fScheduled; } // under Guard
+	// Call under Guard only AFTER delete_dpc_queue joined the dedicated
+	// worker outside Guard. Never discard an active engine ticket.
+	bool drained(void* queue) {
+		if (!queue || queue!=fQueue.queue || (fScheduled && !fUncertain)) return false;
+		fQueue={};
+		fScheduled=fUncertain=false;
+		fLost=true;
+		return true;
+	}
+	template<class Owner> bool bindOwner(Owner& owner,RcsIrisPollQueue queue) {
+		if (!queue.queue || !queue.post || !bind(owner.provider())) return false;
+		fQueue=queue;
+		fOwner=&owner;
+		fPump=[](void* c){ return static_cast<Owner*>(c)->service(); };
+		return true;
+	}
+	// Discovery alone permits no engine submission.
 	bool bind(const RcsFileProvider* p) {
 		if (!fDelay || fTarget || !hasIrisPoolOwner(p) || p->cookie==this || !p->clockNs)
 			return false;
@@ -84,6 +112,47 @@ public:
 private:
 	static NativeRcsIrisPort& self(void* p){ return *static_cast<NativeRcsIrisPort*>(p); }
 	const RcsFileProvider* target() const { return fLost ? nullptr:fTarget; }
+	bool arm() {
+		if (!fPump || fLost) return false;
+		if (fScheduled) return true;
+		fScheduled=true;
+		if (fQueue.post(fQueue.queue,[](void* c){ self(c).pump(); },this)==0) return true;
+		// A failed wakeup can leave a callback enqueued. The owner's
+		// pinned queue outlives even that callback. No work was submitted.
+		// Keep teardown blocked until the late callback has returned or
+		// the publisher has synchronously drained its dedicated queue.
+		fLost=fUncertain=true;
+		return false;
+	}
+	void pump() {
+		int64_t last=-1;
+		for (;;) {
+			{
+				Guard guard;
+				if (!fScheduled) return;
+				if (fUncertain) {
+					fScheduled=fUncertain=false;
+					return;
+				}
+				// A concurrent file wait may have reported or released
+				// the result. service() never consumes the file's event.
+				const auto state=fPump(fOwner);
+				if (state!=Event::Pending) {
+					fScheduled=false;
+					if (state==Event::Lost) fLost=true;
+					return;
+				}
+				const auto now=fTarget->clockNs(fTarget->cookie);
+				if (now<=last) {
+					fScheduled=false;
+					fLost=true;
+					return;
+				}
+				last=now;
+			}
+			fDelay(50);
+		}
+	}
 	Event observe(const Ticket& t,int64_t until,Ticket& out) {
 		int64_t last=-1;
 		for (;;) {
@@ -114,7 +183,10 @@ private:
 	Delay fDelay=nullptr;
 	RcsFileProvider fPort{};
 	const RcsFileProvider* fTarget=nullptr;
-	bool fLost=false;
+	RcsIrisPollQueue fQueue{};
+	void* fOwner=nullptr;
+	Event (*fPump)(void*)=nullptr;
+	bool fLost=false,fScheduled=false,fUncertain=false;
 };
 }
 #endif

@@ -3,6 +3,15 @@
 // permitted here. No GGTT writes, context selection or LOAD are expected.
 static unsigned irisClaims=0,irisSerial=0;
 static bool irisAuthorized=true,irisWithdraw=false;
+static void (*pendingDpc)(void*)=nullptr;
+static void* dpcCookie=nullptr;
+static RcsIrisPollQueue fixtureQueue{&irisClaims,
+	[](void* q,void (*call)(void*),void* data)->int32_t {
+		assert(q==&irisClaims && !pendingDpc);
+		pendingDpc=call;
+		dpcCookie=data;
+		return 0;
+	}};
 static void checkIrisPeer()
 {
 	using namespace n150_copy::rcs_file;
@@ -39,11 +48,12 @@ static void checkIrisPeer()
 	irisAuthorized=true;
 	bad=p;
 	++bad.serial;
-	assert(!attachIris(registered,peer,bad,gate));
+	assert(!attachIris(registered,peer,bad,gate,fixtureQueue));
 	bad=p;
 	bad.team=sTeam;
-	assert(!attachIris(registered,peer,bad,gate));
-	assert(attachIris(registered,peer,p,gate) && !attachIris(registered,peer,p,gate));
+	assert(!attachIris(registered,peer,bad,gate,fixtureQueue));
+	assert(!attachIris(registered,peer,p,gate,{}));
+	assert(attachIris(registered,peer,p,gate,fixtureQueue) && !attachIris(registered,peer,p,gate,fixtureQueue));
 	auto* api=gN150RenderService.rcs;
 	assert(hasIrisPoolOwner(api) && !api->timestamp && !api->resetStats);
 	assert(!api->ready(api->cookie,irisSerial+1) && api->ready(api->cookie,irisSerial));
@@ -57,11 +67,18 @@ static void checkIrisPeer()
 	Ticket t{};
 	for (unsigned i=1;i<=2;++i) {
 		assert(api->submit(api->cookie,job,t)==Event::Refused && !t.cookie);
+		assert(pendingDpc && registered.scheduled() && stopDesktop(sPublisher)==B_BUSY);
+		pendingDpc(dpcCookie);
+		pendingDpc=nullptr;
+		assert(!registered.scheduled());
 		assert(irisClaims==i && !peer.retained() && !sOwner->paused() && sOwner->active(sEpoch));
 	}
 	assert(peer.service()==Event::Refused);
 	irisWithdraw=true;
 	assert(api->submit(api->cookie,job,t)==Event::Lost && !t.cookie);
+	assert(pendingDpc && registered.scheduled());
+	pendingDpc(dpcCookie);
+	assert(!registered.scheduled() && stopDesktop(sPublisher)==B_BUSY);
 	assert(irisClaims==3 && peer.retained() && sOwner->paused() && sOwner->close()==B_BUSY);
 	assert(!api->ready(api->cookie,irisSerial) && peer.service()==Event::Lost);
 }

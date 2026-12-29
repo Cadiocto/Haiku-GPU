@@ -21,6 +21,23 @@ struct DisplayGuard {
 	~DisplayGuard() { assert(locked); locked=false; }
 };
 NativeRcsIrisPort<DisplayGuard> ports[2];
+unsigned completionTag=0;
+void (*worker)(void*)=nullptr;
+void* queued=nullptr;
+bool postOk=true;
+RcsIrisPollQueue dpc{&postOk,
+	[](void* p,void (*call)(void*),void* data)->int32_t {
+		assert(locked && p==&postOk && call && data && !worker);
+		worker=call;
+		queued=data;
+		return postOk ? 0:-1;
+	}};
+void runWorker() {
+	assert(!locked && worker);
+	worker(queued);
+	worker=nullptr;
+	queued=nullptr;
+}
 NativeRcsIrisSession* active;
 const RcsFileProvider* api;
 NativeRcsFile* fd;
@@ -98,13 +115,19 @@ void openClient(uint32_t gen,RcsIrisProgram reference) {
 		++unlockedWaits;
 		DisplayGuard available;
 		win::nowUs+=us;
+		if (completionTag) {
+			assert(us==50);
+			win::complete(1,completionTag);
+			completionTag=0;
+		}
 	});
 	assert(api && !api->ready(api->cookie,serial) && api->clockNs(api->cookie)==-1);
 	{
 		DisplayGuard guard;
 		assert(!api->allowClient(api->cookie,19,epoch,serial));
 		assert(!port.bind(api) && !port.bind(nullptr));
-		assert(port.bind(active->provider()) && !port.bind(active->provider()));
+		assert(!port.bindOwner(*active,{}));
+		assert(port.bindOwner(*active,dpc) && !port.bind(active->provider()));
 		assert(api->allowClient(api->cookie,19,epoch,serial));
 	}
 	assert(hasIrisPoolOwner(api) && api->allowClient(api->cookie,19,epoch,serial));
@@ -157,6 +180,23 @@ void issue(const Job& j,unsigned tag) {
 	Pair signal{fence.id,2};
 	ExecBuffer exec{uintptr_t(bos),j.count,0,j.bytes,0,0,1,uintptr_t(&signal),
 		0xc1800u+j.slot,ctx.id,0};
+	auto& port=ports[serial-20];
+	assert(!port.scheduled());
+	if (!j.slot) {
+		const auto pid=fork();
+		assert(pid>=0);
+		if (!pid) {
+			postOk=false;
+			assert(run(Exec,exec)!=B_OK && !paused && !win::held && port.scheduled());
+			assert(!port.drained(nullptr) && !port.drained(&port));
+			runWorker(); // failed wakeup, late callback, no submission
+			assert(!port.scheduled() && !api->ready(api->cookie,serial));
+			assert(port.drained(dpc.queue) && !port.drained(dpc.queue));
+			_exit(0);
+		}
+		int status=0;
+		assert(waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status));
+	}
 	deny=true;
 	assert(run(Exec,exec)==B_NOT_SUPPORTED && !paused && !win::held);
 	deny=false;
@@ -198,14 +238,19 @@ void issue(const Job& j,unsigned tag) {
 		}
 	}
 	assert(active->service()==Event::Pending);
-	win::complete(j.slot,tag);
-	if (j.slot) {
+	assert(port.scheduled() && !port.drained(dpc.queue));
+	if (!j.slot) win::complete(j.slot,tag);
+	else {
+		completionTag=tag;
+		runWorker();
+		assert(!completionTag && !port.scheduled() && unlockedWaits==oldWaits+2);
 		assert(active->service()==Event::Completed && !paused && !win::held);
 		assert(!api->releaseCompleted(api->cookie,current));
 		assert(api->observe(api->cookie,wrong,0,done)==Event::Refused);
 	}
 	assert(run(Wait,wait)==B_OK && !win::held && !paused);
-	assert(active->service()==Event::Refused);
+	if (!j.slot) runWorker(); // file consumed the ticket first
+	assert(!port.scheduled() && active->service()==Event::Refused);
 	assert(api->observe(api->cookie,current,0,done)==Event::Refused);
 	n150_gl::RcsReceipt receipt{};
 	assert(run(Query,receipt)==B_OK && receipt.completed==j.sequence

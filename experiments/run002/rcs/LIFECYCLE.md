@@ -511,3 +511,38 @@ returned before any private output reaches the client. An uncertain
 operation retains the owner. The outer caller must close the grant after
 the last poll. The host test uses RAM for registers, the grant and CSB.
 There is still no production registration or executable shader reference.
+
+## Iris completion while the file is idle
+
+The private N150_DESKTOP_IRIS_PORT build separates reservation of an
+Iris arena from client admission. The display publisher owns the port,
+peer, kernel program copy and a dedicated queue for their entire lifetime.
+The normal Live profile does not install a provider.
+
+1. Reserve the port under the display mutex before constructing the
+   arena. Until bind, ready and client admission both return false.
+2. Use a dedicated queue created by the Haiku generic/dpc/v1 module.
+   The queue must run callbacks asynchronously. Never enqueue on a shared
+   display or interrupt work queue. The publisher keeps the DPC module
+   referenced until the private queue has been joined.
+3. Attach only for the authorized team, exact next open and display
+   generation. All provider operations take the display mutex except
+   allowClient, which is already called under that mutex. VFS retains
+   the file lock during a wait. No path takes the file lock from DPC.
+4. Arm one callback before entering submit. A failed enqueue cannot issue
+   hardware work. A delayed wakeup can still deliver a callback, so preserve
+   the port until it runs or the dedicated queue has been drained. Polling
+   releases the display mutex between observations. The owner enforces the
+   original 350 ms budget. The worker never consumes the file's completion.
+5. The publisher can retry a busy close after retirement, the final file
+   scrub and worker exit. To dismantle a queue, stop new admissions first.
+   Call delete_dpc_queue outside the display mutex, then call drained with
+   the same queue identity under that mutex. Draining is not an engine
+   retirement. If a valid ticket is still outstanding, retain the owner.
+
+Reference at RenkuOS revision 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+includes headers/os/drivers/dpc.h (blob 549622b45f6c5cd75abefa896990254658953584)
+and src/add-ons/kernel/generic/dpc/dpc.c (4557972c186ed7d21181615cd89b32e131e40114).
+The Linux timing fixture models callbacks before and after the waiting
+file, a failed queue wakeup and a delayed callback. It does not measure
+the native scheduler, validate a GPU run or register a general GL driver.
