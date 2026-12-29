@@ -95,7 +95,7 @@ static void finishGate(bool verbose=true)
 }
 VcsParkLease cold()
 {
-	memset(regs,0,sizeof(regs));
+	memset(regs,0,sizeof(vd0Pages[0]));
 	regs[0x9c/4]=0x300;
 	regs[0x29c/4]=8;
 	return {&model,&storage,epoch,regs,

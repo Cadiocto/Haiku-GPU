@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // UC register model only. The subject writes the five real ELSQ ports,
 // interprets CSB/MFX data and STOP and withdraws its descriptor.
-alignas(4096) uint32_t regs[1024];
+alignas(4096) uint32_t vd0Pages[2][1024];
+uint32_t* regs=vd0Pages[0];
 struct QueueModel {
 	enum Case { Good, Error, Conceal, NoPre, NoDone, NoError, NoMbs, NoStop, BadStop,
 		Tag, BadEngine, ExtraEvent, Tail, Stale, NoLoad, LostLoad, Slow, Wedged, Flush,
@@ -47,7 +48,7 @@ VcsPlatformLease platform()
 			assert(e==epoch && !model.attached && !model.pinned && g.base==0x2000000);
 			model.attached=true;
 			model.g=g;
-			memset(regs,0,sizeof(regs));
+			memset(regs,0,sizeof(vd0Pages[0]));
 			regs[0x80/4]=g.hwsp();
 			regs[0x29c/4]=8;
 			regs[0x9c/4]=0x200;

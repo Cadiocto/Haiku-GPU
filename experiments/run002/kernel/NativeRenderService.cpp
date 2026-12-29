@@ -472,6 +472,12 @@ status_t releaseOwner()
 	// A client reference never owns the panel publisher's lease.
 	return sQuarantined ? B_BUSY:B_OK;
 #else
+#if defined(N150_DESKTOP_SESSION) && defined(N150_DESKTOP_VCS)
+	if (sOwner && sPeerSession.closeVideo(*sOwner)!=B_OK) {
+		sQuarantined=sFinished=true;
+		return B_BUSY;
+	}
+#endif
 	if (sOwner && sOwner->close()!=B_OK) {
 		sQuarantined=sFinished=true;
 		return B_BUSY;

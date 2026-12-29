@@ -93,7 +93,7 @@ for marker in 'N150_RCS_DRAW rc=' 'N150_VCS_IDR rc=' 'renku/n150/rcs-grant/v1' '
     grep -aFq "$marker" "$out/n150_offscreen_review"
 done
 for name in n150_offscreen_review n150_platform_46d4_contract; do
-    grep -aFq 'generic/n150_platform_46d4_contract/peer/v1' "$out/$name"
+    grep -aFq 'generic/n150_platform_46d4_contract/peer/v2' "$out/$name"
 done
 grep -aFq 'N150 Iris private VM' "$out/n150_offscreen_review"
 printf 'IRIS_VM_CODE=present IRIS_PROVIDER=NOT_TESTED IRIS_HW=NOT_RUN\n'

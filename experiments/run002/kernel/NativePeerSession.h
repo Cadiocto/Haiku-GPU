@@ -81,7 +81,13 @@ public:
 #ifdef N150_DESKTOP_VCS
 	status_t video(CandidateEngineOwner& owner,uint64_t epoch,uint32_t serial,uint64_t completed,
 		bool prediction=false) {
-		if (!serial || !epoch || fVideoTried || owner.paused()) return B_NOT_ALLOWED;
+		// Only the same publisher of the fixed IP test may continue.
+		// It must have completed another verified BCS frame since return.
+		const bool repeat=fVideoTried;
+		if (!serial || !epoch || owner.paused() || (repeat
+			&& (!prediction || !fReturned || fVideoOwner!=&owner || serial!=fClient
+				|| !fProof.valid(epoch) || !fProof.serial || fProof.id>2043
+				|| completed<=fCompleted))) return B_NOT_ALLOWED;
 		size_t bytes=0;
 		const auto* item=get_boot_item(RENKU_VCS_GRANT_ITEM,&bytes);
 		if (!item || bytes!=sizeof(n150_vcs_grant)) return B_NOT_SUPPORTED;
@@ -89,9 +95,12 @@ public:
 		memcpy(&grant,item,sizeof(grant));
 		if (grant.version!=1 || grant.size!=sizeof(grant) || !grant.claim
 			|| !grant.install || !grant.bound || !grant.release) return B_BAD_DATA;
+		if (repeat && (grant.claim!=fGrant.claim || grant.install!=fGrant.install
+			|| grant.bound!=fGrant.bound || grant.release!=fGrant.release)) return B_NOT_ALLOWED;
 		fVideoTried=true;
 		auto* page=owner.pausePeer(epoch,2);
 		if (!page) return B_NOT_ALLOWED;
+		fReturned=false;
 		auto* backing=owner.video(epoch);
 		const n150_media::VcsParkLease lease{&owner,owner.peerDomain(),epoch,page,
 			[](void* c,uint64_t e){ return self(c).peerHeld(e,2); },
@@ -99,14 +108,28 @@ public:
 			[](void* c,uint64_t e){ return self(c).unpinPeer(e,2); },
 			[](void*) -> int64_t { return system_time(); },
 			[](void*,unsigned us){ snooze(us); },prediction};
-		status_t rc=backing ? fVideo.start(*backing,lease):B_NOT_ALLOWED;
+		status_t rc=backing ? (repeat ? fVideo.resume(*backing,lease,fProof)
+			:fVideo.start(*backing,lease)):B_NOT_ALLOWED;
+		// A mismatched second turn cannot be released on an old receipt.
+		if (repeat && rc!=B_OK) return B_BUSY;
 		uint32_t y=UINT32_MAX,uv=UINT32_MAX,verified=0;
 		if (rc==B_OK) rc=prediction ? n150_media::runVcsPrediction(epoch,serial,verified,y,uv)
 			:n150_media::runVcsPicture(epoch,serial,y,uv);
-		const auto stopped=fVideo.stop();
 		n150_media::VcsParkReturn proof{};
-		const bool loaded=stopped==B_OK && fVideo.receipt(proof);
-		const bool returned=stopped==B_OK && owner.resumePeer(epoch,2,loaded ? &proof:nullptr);
+		const bool next=prediction && rc==B_OK && verified==3 && !y && !uv;
+		const auto stopped=next ? fVideo.suspend(proof):fVideo.stop();
+		const bool loaded=stopped==B_OK && (next ? proof.valid(epoch):fVideo.receipt(proof));
+		const bool fresh=loaded && (!repeat || proof.newer(fProof));
+		const bool returned=stopped==B_OK && (!next || fresh)
+			&& (!repeat || !loaded || fresh) && owner.resumePeer(epoch,2,loaded ? &proof:nullptr);
+		if (returned && next) {
+			fClient=serial;
+			fVideoOwner=&owner;
+			fGrant=grant;
+			fProof=proof;
+			fCompleted=completed;
+			fReturned=true;
+		}
 #ifdef __HAIKU__
 		if (prediction) {
 			dprintf("N150_VCS_IP rc=%ld loaded=%u verified=%lu y_errors=%lu uv_errors=%lu stop=%ld returned=%u gen=%llu client=%llu completed_before=%llu\n",
@@ -124,6 +147,15 @@ public:
 		if (rc!=B_OK) return rc;
 		return loaded && !y && !uv && (!prediction || verified==3) ? B_OK:B_BAD_DATA;
 	}
+	status_t closeVideo(CandidateEngineOwner& owner)
+	{
+		if (owner.paused()) return B_BUSY;
+		if (!fReturned) return B_OK;
+		if (fVideoOwner!=&owner || fVideo.stop()!=B_OK) return B_BUSY;
+		fReturned=false;
+		fVideoOwner=nullptr;
+		return B_OK;
+	}
 #endif
 private:
 #ifdef N150_DESKTOP_RCS
@@ -132,7 +164,12 @@ private:
 #endif
 	static CandidateEngineOwner& self(void* p) { return *static_cast<CandidateEngineOwner*>(p); }
 #ifdef N150_DESKTOP_VCS
-	bool fVideoTried=false;
+	bool fVideoTried=false,fReturned=false;
+	CandidateEngineOwner* fVideoOwner=nullptr;
+	uint32_t fClient=0;
+	uint64_t fCompleted=0;
+	n150_vcs_grant fGrant{};
+	n150_media::VcsParkReturn fProof{};
 	n150_media::NativeVcsPark fVideo;
 #endif
 };

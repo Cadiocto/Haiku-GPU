@@ -4,16 +4,30 @@
 #include <stdint.h>
 
 namespace n150_media {
-// Published only after detach, STOP, empty ELSQ, disabled ring, restored
+// Published only after detach or suspension, STOP, empty ELSQ, disabled ring, restored
 // cursor and HWSP, and return of the six GGTT entries. Private to the
 // kernel owner of this epoch. No receipt is needed before the first LOAD.
 struct VcsParkReturn {
 	uint64_t epoch;
 	uint32_t start,tail,status;
+	// Peer v2 requires the ordered VCS batch serial and the CSB tag
+	// on every post-LOAD handoff, including a one-shot IDR.
+	uint64_t serial=0;
+	uint32_t id=0;
+	bool same(const VcsParkReturn& p) const
+	{
+		return epoch==p.epoch && start==p.start && tail==p.tail && status==p.status
+			&& serial==p.serial && id==p.id;
+	}
+	bool newer(const VcsParkReturn& p) const
+	{
+		return valid(p.epoch) && p.valid(epoch) && start==p.start && tail==p.tail
+			&& serial>p.serial && id>p.id && serial-p.serial>=id-p.id;
+	}
 	bool valid(uint64_t e) const
 	{
 		constexpr uint32_t busy=(1u<<30)|(1u<<7)|(15u<<1)|(15u<<17);
-		return e && e==epoch && start>=8*0x200000 && start<511*0x200000
+		return e && e==epoch && serial && id && id<=2046 && start>=8*0x200000 && start<511*0x200000
 			&& !(start&4095) && (start&0x1fffff)<=0x200000-7*4096 && tail==176
 			&& !(status&busy) && (status&1)
 			&& (!(status&(3u<<14)) || (!(status&(3u<<12)) && (status&(1u<<15))));

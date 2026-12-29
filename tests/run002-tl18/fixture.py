@@ -180,7 +180,9 @@ s=splice(s,'assert(n==4096 && count==1);','''assert(n==4096 && count==1);
 	uint64_t pa=0;
 #ifdef N150_DESKTOP_RCS
 	if (frameMock::mapped(ptr,pa)) {
-		assert(!f.active && f.dataLive && !f.slLive);
+		// Pre-seal pin or recheck of an existing pin while the same
+		// second-level image is attached. Allocations stay pre-seal only.
+		assert(f.dataLive && bool(f.active)==bool(f.slLive));
 		*out={pa,n};
 		return B_OK;
 	}
@@ -289,12 +291,23 @@ s=splice(s,'reg(0x913c)=1; reg(0x9140)=','reg(0x9134)=0; reg(0x9138)=1; reg(0x91
 with (out/'model.cpp').open('a') as f:
     f.write('''
 #ifdef N150_DESKTOP_IRIS
+void checkVideoMap(uint64_t bus) {
+	assert(f.active && f.slLive && !(bus&4095) && !f.leaf(bus-4096));
+	for (unsigned i=1;i<frameMock::peers;++i) {
+		for (unsigned j=0;j<frameMock::length[i];j+=4096,bus+=4096) {
+			const auto write=i>=frameMock::output && (i+1!=frameMock::peers || j!=0);
+			assert(f.leaf(bus)==((frameMock::peerPhysical(i)+j)|(write ? 3u:1u)));
+		}
+		assert(!f.leaf(bus));
+		bus+=4096;
+	}
+}
 void checkIrisMap(uint64_t bus) {
 	assert(f.active && f.slLive && !(bus&4095) && !f.leaf(bus-4096));
 	for (unsigned i=frameMock::peers;i<frameMock::extraCount;++i) {
 		const auto access=i+1==frameMock::extraCount ? 3u:1u;
 		for (unsigned j=0;j<frameMock::length[i];j+=4096,bus+=4096)
-			assert(f.leaf(bus)==((frameMock::base+(2*i+8)*frameMock::stride+j)|access));
+			assert(f.leaf(bus)==((frameMock::peerPhysical(i)+j)|access));
 		assert(!f.leaf(bus));
 		bus+=4096;
 	}

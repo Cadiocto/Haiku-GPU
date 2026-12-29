@@ -61,6 +61,11 @@ struct VcsOwner {
 };
 status_t attachVcsOwner(const VcsOwner&);
 status_t detachVcsOwner(void*,uint64_t);
+#ifdef N150_DESKTOP_SESSION
+// Hide an idle, reusable AVC owner across display turns without
+// destroying its monotonic epoch or starting another module instance.
+bool suspendVcsOwner(void*,uint64_t epoch,uint64_t serial,bool suspend);
+#endif
 }
 extern n150_media::VideoEngine gN150VideoEngine;
 #endif

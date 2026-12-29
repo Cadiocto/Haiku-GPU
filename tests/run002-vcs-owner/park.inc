@@ -26,7 +26,7 @@ unsigned count;
 void prepare(bool loaded=true)
 {
 	state={500,0,0,0,false,false,false,false};
-	memset(regs,0,sizeof(regs));
+	memset(regs,0,sizeof(vd0Pages[0]));
 	regs[0x80/4]=g.hwsp();
 	regs[0x9c/4]=0x300;
 	regs[0x29c/4]=8;
@@ -123,11 +123,17 @@ void test()
 	for (uint32_t flag:{1u<<1,1u<<12,1u<<13,1u<<17,1u<<30,1u<<7}) {
 		regs[0x234/4]=after.status=flag|(1u<<15)|1;
 		check(false,after);
-		const VcsParkReturn invalid{epoch,g.base,176,after.status};
+		const VcsParkReturn invalid{epoch,g.base,176,after.status,3,3};
 		assert(!invalid.valid(epoch));
 	}
-	VcsParkReturn valid{epoch,g.base,176,(1u<<15)|1};
+	VcsParkReturn valid{epoch,g.base,176,(1u<<15)|1,3,3};
 	assert(valid.valid(epoch));
+	auto missing=valid;
+	missing.id=0;
+	assert(!missing.valid(epoch));
+	missing=valid;
+	missing.serial=0;
+	assert(!missing.valid(epoch));
 	for (uint32_t start:{0u,4096u,g.base+1,0x11fa000u,0x3fe00000u}) {
 		auto bad=valid;
 		bad.start=start;

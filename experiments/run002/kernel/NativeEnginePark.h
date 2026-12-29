@@ -32,7 +32,8 @@ public:
 		return true;
 	}
 	bool rememberVcs(uint64_t e,const n150_media::VcsParkReturn& proof) {
-		if (!proof.valid(e) || fVideo.epoch || (fEpoch && e!=fEpoch)) return false;
+		if (!proof.valid(e) || (fEpoch && e!=fEpoch)
+			|| (fVideo.epoch && !proof.newer(fVideo))) return false;
 		fVideo=proof;
 		return true;
 	}

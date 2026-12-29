@@ -16,6 +16,9 @@
 #include "N150VcsGateCore.h"
 #include "N150RcsGateCore.h"
 
+#ifdef N150_VCS_PEER_TEST
+static void runVcsPeer(bool);
+#endif
 using namespace n150_copy;
 using namespace n150_media;
 namespace {
@@ -351,6 +354,9 @@ int32_t get_memory_map(const void* ptr,size_t bytes,physical_entry* out,int32_t 
 	}
 	return B_BAD_DATA;
 }
+#ifdef N150_VCS_PEER_TEST
+#include "peer.inc"
+#endif
 #ifdef N150_VCS_HCP_TEST
 #include "hcp.inc"
 int runVcsOwnerTests(int argc,char** argv)

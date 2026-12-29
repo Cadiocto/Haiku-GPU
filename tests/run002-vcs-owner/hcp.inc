@@ -111,15 +111,23 @@ void nativeHcpBind(HevcHcp::Binding x)
 		large.targets=x.count;
 		static NativeVcsBacking rejected;
 		assert(rejected.extend(d,maps,0,large)==B_NO_MEMORY && !n && !memcmp(&maps,&start,sizeof(maps)));
-		puts("PASS HCP desktop rejected 20x UHD Main10 before allocation, unchanged parent");
+		puts("PASS video desktop rejected 20 physical UHD targets before allocation, unchanged parent");
 	}
-	assert(storage.extend(d,maps,0,plan)==B_OK);
+	auto actual=plan;
+	if (x.width>=1920) {
+		assert(NativeVcsBacking::desktopPlan(true,actual) && actual.targets==20);
+		plan.hcp=actual.hcp;
+	}
+	auto invalid=actual;
+	invalid.hcp.scratch-=4096;
+	assert(storage.extend(d,maps,0,invalid)==B_BAD_VALUE && !n && !memcmp(&maps,&start,sizeof(maps)));
+	assert(storage.extend(d,maps,0,actual)==B_OK);
 	assert(vtd.prepare(maps.maps,maps.count,39,2,d.root,&prior,aw,reserved,2)==B_OK);
 	active=evicted=true;
 	AvcMemory memory{};
 	L layout{};
-	assert(layout.configure(128,80,true));
-	assert(storage.borrowPool(epoch,layout,2,memory)==B_OK);
+	assert(layout.configure(actual.width,actual.height,true));
+	assert(storage.borrowPool(epoch,layout,actual.targets,memory)==B_OK);
 	root0=memory.object[L::Tables].iova;
 	checkMapping(memory);
 	assert(storage.giveBack(epoch,retired)==B_OK);

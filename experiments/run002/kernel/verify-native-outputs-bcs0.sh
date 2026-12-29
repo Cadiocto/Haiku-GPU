@@ -108,7 +108,7 @@ if [[ ${TL17_JOINED:-0} == 1 ]]; then
       require_string n150_offscreen_review "$marker"
     done
     for target in n150_offscreen_review n150_platform_46d4_contract; do
-      require_string "$target" 'generic/n150_platform_46d4_contract/peer/v1'
+      require_string "$target" 'generic/n150_platform_46d4_contract/peer/v2'
     done
     require_string intel_extreme_n150_candidate 'desktop_start'
     require_string intel_extreme_n150_candidate 'desktop_bind'
@@ -121,7 +121,7 @@ if [[ ${TL17_JOINED:-0} == 1 ]]; then
   for symbol in api_version init_hardware init_driver uninit_driver publish_devices find_device; do
     require_symbol n150_render "$symbol"
   done
-  if [[ ${N150_CHECK_DESKTOP:-0} != 1 ]] && grep -Eq 'RcsStage|/peer/v1|N150_RCS_DRAW|N150_VCS_IDR' "$OUT/n150_offscreen_review.strings"; then
+  if [[ ${N150_CHECK_DESKTOP:-0} != 1 ]] && grep -Eq 'RcsStage|/peer/v[12]|N150_RCS_DRAW|N150_VCS_IDR' "$OUT/n150_offscreen_review.strings"; then
     echo 'desktop-only engine in diagnostic profile' >&2
     exit 1
   fi
@@ -208,7 +208,7 @@ if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
   require_needed n150_desktop_run libbe.so
   require_needed n150_desktop_run libroot.so
   python3 -B "$self/../app_server/verify-desktop-run.py" "$OUT/n150_desktop_run" \
-    "$release/servers/app/app_server" | tee "$OUT/DESKTOP-RUN-ELF.txt"
+    "$release/servers/app/app_server" --native-dir "$OUT" | tee "$OUT/DESKTOP-RUN-ELF.txt"
   # Bind both sides of the temporary port protocol to their final HPKG paths.
   (cd "$release/servers/app" && sha256sum n150_desktop_run app_server) \
     | awk '{ print $1 "  " ($2 == "app_server" ? "servers/" : "bin/") $2 }' >"$OUT/DESKTOP-RUN.sha256"

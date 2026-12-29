@@ -54,13 +54,38 @@ void testDesktopPeers()
 		assert(!sOwner->pausePeer(sEpoch,i) && !sOwner->resumePeer(sEpoch,3-i));
 		assert(sOwner->close()==B_BUSY && sOwner->cancel(1)==JobStatus::Busy);
 		assert(sOwner->pinPeer(sEpoch,i) && sOwner->unpinPeer(sEpoch,i));
-		n150_media::VcsParkReturn proof{sEpoch,0x1080000,176,0x8001};
+		n150_media::VcsParkReturn proof{sEpoch,0x1080000,176,0x8001,3,3};
 		RcsParkReturn render{sEpoch,0x8001,8,page[0x9c/4],page[0x98/4],page[0x218/4]};
 		// Inject post-eviction tuples only. No engine execution here.
 		if (i==2) {
 #ifdef N150_DESKTOP_VCS
 			assert(sOwner->video(sEpoch) && !sOwner->video(sEpoch+1));
 			assert(sOwner->video(sEpoch)->hasPredictionPool());
+			auto& b=*sOwner->video(sEpoch);
+			assert(b.hasHcpPool()==bool(gN150RenderService.allowVideoClient));
+#ifdef N150_TEST_IRIS_OWNER
+			using namespace n150_media;
+			const auto available=[](void* p,uint64_t e){
+				return p==sOwner && sOwner->peerHeld(e,2);
+			};
+			const auto reject=[](void*,uint64_t,uint64_t,uint64_t,unsigned){ return false; };
+			AvcLayout avc{};
+			AvcMemory image{},bad{};
+			assert(avc.configure(1920,1088,true));
+			assert(b.borrowPool(sEpoch,avc,20,image)==B_OK && !b.hcp());
+			const auto base=image.object[AvcLayout::Output].iova;
+			extern void checkVideoMap(uint64_t);
+			checkVideoMap(image.object[AvcLayout::Tables].iova);
+			assert(b.borrowHcp(sEpoch,3840,2160,3,sOwner,reject,bad)==B_BUSY);
+			assert(b.giveBack(sEpoch,available,sOwner)==B_OK);
+			assert(b.borrowHcp(sEpoch,3840,2160,20,sOwner,reject,bad)==B_NOT_ALLOWED);
+			assert(b.borrowHcp(sEpoch,3840,2160,3,sOwner,reject,image)==B_OK && b.hcp());
+			assert(image.object[AvcLayout::Output].iova==base
+				&& image.object[AvcLayout::Output].bytes==3*3840*2176*3);
+			assert(b.borrowPool(sEpoch,avc,20,bad)==B_BUSY);
+			assert(b.giveBack(sEpoch,available,sOwner)==B_OK && b.releasable());
+			puts("PASS joint AVC 20x1088p and HCP 3x2160p under one seal, no simultaneous borrower");
+#endif
 #endif
 			page[0x30/4]=page[0x34/4]=proof.tail;
 			page[0x38/4]=proof.start;
@@ -128,6 +153,21 @@ void testDesktopPeers()
 		}
 		assert(resume() && !sOwner->paused());
 		assert(!sOwner->resumePeer(sEpoch,i) && live());
+		if (i==2) {
+			auto* again=sOwner->pausePeer(sEpoch,2);
+			assert(again && sOwner->peerHeld(sEpoch,2) && !sOwner->peerHeld(sEpoch,1));
+			assert(!resume() && sOwner->paused());
+			auto newer=proof;
+			newer.id+=3;
+			assert(!sOwner->resumePeer(sEpoch,2,&newer));
+			newer.serial+=3;
+			newer.id=proof.id;
+			assert(!sOwner->resumePeer(sEpoch,2,&newer));
+			newer.id+=3;
+			assert(newer.newer(proof) && sOwner->resumePeer(sEpoch,2,&newer));
+			assert(live() && !sOwner->paused() && !sOwner->resumePeer(sEpoch,2,&newer));
+			puts("PASS second VCS peer pause, stale serial and CSB rejected, no peer LOAD");
+		}
 	}
 	puts("PASS peer RCS0 and VCS0, STOP BCS0, resume, exclusive epoch, no peer LOAD");
 }

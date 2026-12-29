@@ -174,6 +174,12 @@ bool CandidateEngineOwner::resumePeer(uint64_t e,unsigned i,const n150_media::Vc
 #ifdef N150_DESKTOP_IRIS
 	if (fTranslated.fIrisBorrow.peer || !fTranslated.fFrames.fIris.releasable()) return false;
 #endif
+#ifdef N150_DESKTOP_VCS
+	if (i==2) {
+		const auto* storage=video(e);
+		if (!storage || !storage->releasable()) return false;
+	}
+#endif
 	if (!peerHeld(e,i) || !fControl->resume(e,i,proof,renderStatus)) return false;
 	BcsPause after{};
 	if (!fSession.receipt(e,after) || after.hws!=fPause.hws || after.mask!=fPause.mask
@@ -181,10 +187,10 @@ bool CandidateEngineOwner::resumePeer(uint64_t e,unsigned i,const n150_media::Vc
 		|| !after.retired.after.same(fPause.retired.after)) return false;
 	fControl=nullptr;
 	const auto result=put_module(RENKU_N150_PEER_CONTROL);
-	if (!fTranslated.leave(e,false) || result!=B_OK) return false;
+	if (!fTranslated.leave(e,false) || result!=B_OK || !active(e)) return false;
 	fPeer=0;
 	fPause={};
-	return active(e);
+	return true;
 }
 }
 #endif

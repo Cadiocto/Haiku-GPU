@@ -31,7 +31,7 @@
 	const unsigned initial=loads;
 	extern void testDesktopPeers();
 	testDesktopPeers();
-	assert(peerStops==2 && !peerWindow);
+	assert(peerStops==3 && !peerWindow);
 	desktopClient();
 	assert(loads-initial==3 && publications==loads && copies+fills==19 && !references);
 	{

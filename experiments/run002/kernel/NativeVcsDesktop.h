@@ -79,6 +79,15 @@ public:
 		}
 		return result;
 	}
+#ifdef N150_DESKTOP_SESSION
+	bool suspend(uint64_t e,uint64_t serial,bool suspend)
+	{
+		return fBacking && fCookie==this && fLease.lowDelay && !fLease.hcp
+			&& fLease.epoch==e && fSerial==serial && !fBorrowed && !fPendingRoot
+			&& !fPreviousRoot && fBacking->releasable()
+			&& suspendVcsOwner(this,e,serial,suspend);
+	}
+#endif
 	status_t detach()
 	{
 		if (!fBacking) return B_OK;

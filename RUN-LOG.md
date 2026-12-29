@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Общий бюджет AVC и HCP и повторная выдача VCS
+
+N150_TEST_ENGINES=1 N150_TEST_IRIS=1 и empty для tests/run002-tl18/check.sh, tests/run002-vcs-owner/check.sh, tests/run002-tl18-desktop/check-run.sh, N150_CHECK_DESKTOP=1 tests/run002-tl17/live-inputs.py. Старые проверяющие точно воспроизвели desktop-pair.txt №131/132. Новый код отверг обе сборки v1.
+
+[№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1 прошёл этап 5 на 09d01f80. В том составе peer/v1, этот коммит переводит внутренний контракт на peer/v2. RC2 и поворот не затрагиваются. База [2dde6ee6](https://github.com/Cadiocto/Haiku-GPU/commit/2dde6ee66e5a3e268e2532510477a09e9dbb3f87).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Пара Iris через RcsExeclist и возврат после STOP
 
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-file.sh <drm> <drm>. Для общей очереди добавлена линковка RcsStage.cpp. Пройдены tests/run002-rcs-window/check.sh, tests/run002-rcs-owner/check.sh, N150_CHECK_DESKTOP=1 tests/run002-tl17/live-inputs.py. Компиляция с -Wframe-larger-than=4096, rc=0.

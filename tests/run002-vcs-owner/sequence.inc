@@ -3,7 +3,7 @@
 namespace sequence {
 enum Case { Good, Luma, Chroma, CorruptReference, StaleSlot, Error, MissingStamp,
 	Head, Tail, Start, Status, Valid, Hws, Cursor, Queue, WrongGeneration,
-	WrongReceipt, LostWait, Count };
+	WrongReceipt, LostWait, Continue, DriftTurn, Peers, FailedReturn, Count };
 static VideoEngine api;
 static unsigned scenario,submitted;
 static uint64_t root0;
@@ -11,7 +11,7 @@ static L layout{};
 void fill()
 {
 	assert(model.signaled && model.issued && !model.pinned);
-	const auto frame=submitted-1;
+	const auto frame=(submitted-1)%3;
 	const auto bytes=layout.bo[L::Output].bytes;
 	auto* out=areas[L::Output].cpu+(frame%2)*bytes;
 	auto* dst=out;
@@ -56,15 +56,15 @@ void test(unsigned c)
 	bootBytes=sizeof(n150_vcs_grant);
 	auto lease=cold();
 	lease.prediction=true;
-	assert(park.start(storage,lease)==B_OK && references==1);
+	if (scenario<Peers) assert(park.start(storage,lease)==B_OK && references==1);
 	fillVideo=fill;
 	gN150VideoEngine.submit=[](uint64_t e,const AvcIdrQueue::Frame& f,const AvcMfx& cmd,
 		const uint8_t* nal) {
 		assert(!model.attached && !model.pinned && model.enters==model.leaves);
 		assert(!gates::vcs::grant.ticket.serial && !memcmp(table,baseline,sizeof(baseline)));
 		if (submitted) assert(model.stopped && model.unbinds==1 && model.signaled);
-		const auto at=submitted++;
-		assert(f.sequence==submitted && f.target==(at%2 ? 21u:22u)
+		const auto at=(submitted++)%3;
+		assert(f.sequence==at+1 && f.target==(at%2 ? 21u:22u)
 			&& f.reference==(at ? (at%2 ? 22u:21u):0u));
 		const auto time=model.now;
 		model={};
@@ -100,8 +100,71 @@ void test(unsigned c)
 		if (scenario==WrongReceipt && submitted==2) ++v.tag.sequence;
 		return rc;
 	};
+#ifdef N150_VCS_PEER_TEST
+	if (scenario>=Peers) {
+		runVcsPeer(scenario==FailedReturn);
+		gN150VideoEngine=api;
+		if (scenario==FailedReturn) return; // lost BCS return pins the instance
+		assert(!references && api.info.ops(B_MODULE_UNINIT)==B_OK);
+		finishGate(false);
+		active=false;
+		dropped=true;
+		assert(vtd.discard()==B_OK && storage.discard()==B_OK);
+		return;
+	}
+#endif
 	uint32_t n=0,y=0,uv=0;
 	const auto rc=runVcsPrediction(epoch+(scenario==WrongGeneration),picture::serial,n,y,uv);
+	if (scenario==Continue || scenario==DriftTurn) {
+		assert(rc==B_OK && n==3 && !y && !uv && submitted==3);
+		VcsParkReturn previous{},proof{};
+		for (unsigned turn=1;turn<=3;++turn) {
+			assert(park.suspend(proof)==B_OK && proof.valid(epoch));
+			assert(proof.serial==3*turn && proof.id==3*turn && storage.releasable());
+			assert(turn==1 || proof.newer(previous));
+			assert(!api.generation(&gN150RenderService) && !api.lowDelay(epoch));
+			assert(!model.pinned && !model.attached && !gates::vcs::grant.ticket.serial);
+			assert(!memcmp(table,baseline,sizeof(baseline)) && references==1);
+			auto* old=regs;
+			regs=vd0Pages[turn%2];
+			memcpy(regs,old,4096);
+			memset(old,0xff,4096);
+			lease.vd0=regs;
+			if (turn==3) break;
+			for (unsigned which=0;which<6;++which) {
+				auto stale=proof;
+				if (which==0) ++stale.epoch;
+				if (which==1) stale.start+=4096;
+				if (which==2) ++stale.tail;
+				if (which==3) stale.status^=0x8000;
+				if (which==4) ++stale.serial;
+				if (which==5) ++stale.id;
+				assert(park.resume(storage,lease,stale)==B_NOT_ALLOWED);
+				assert(!api.generation(&gN150RenderService) && !regs[0x550/4]);
+			}
+			if (turn>1) assert(park.resume(storage,lease,previous)==B_NOT_ALLOWED);
+			if (scenario==DriftTurn) {
+				regs[0x34/4]^=8;
+				assert(park.resume(storage,lease,proof)==B_BUSY);
+				assert(!api.generation(&gN150RenderService) && !regs[0x550/4]);
+				assert(submitted==3 && !model.attached && references==1);
+				return; // isolated process, unchanged domain left pinned
+			}
+			assert(park.resume(storage,lease,proof)==B_OK);
+			assert(api.generation(&gN150RenderService)==epoch && api.lowDelay(epoch));
+			assert(runVcsPrediction(epoch,picture::serial,n,y,uv)==B_OK);
+			assert(n==3 && !y && !uv && submitted==3*(turn+1));
+			previous=proof;
+		}
+		gN150VideoEngine=api;
+		assert(park.stop()==B_OK && !references && api.info.ops(B_MODULE_UNINIT)==B_OK);
+		finishGate(false);
+		active=false;
+		dropped=true;
+		assert(vtd.discard()==B_OK && storage.discard()==B_OK);
+		puts("PASS VCS 3x IP, 9 loads simulated, 2 UC remaps, stale serial/tag rejected, suspended detach");
+		return;
+	}
 	gN150VideoEngine=api;
 	assert((rc==B_OK)==(scenario==Good));
 	if (scenario==Good) assert(n==3 && !y && !uv && submitted==3);

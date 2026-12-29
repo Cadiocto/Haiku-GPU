@@ -48,6 +48,18 @@ public:
 		return {this,o.epoch,o.vd0,0,held,evicted,bind,bound,enter,leave,stop,unbind,
 			clockUs,pauseUs,o.domain,claim,o.prediction ? renew:nullptr};
 	}
+	bool remap(const VcsParkReturn& proof,volatile uint32_t* page)
+	{
+		if (!owner.prediction || !proof.valid(owner.epoch) || !proof.same(prior)
+			|| !completed || completed!=proof.serial || pending || pendingRoot
+			|| !lastTicket || !lastIova || ticket.serial || image.cpu || installed
+			|| hws || started || lost || spent || bool(page)==bool(owner.vd0)
+			|| uintptr_t(page)%4096) return false;
+		if (page) owner.vd0=page;
+		if (!pin([&] { return parked() && parked(); })) return false;
+		owner.vd0=page;
+		return true;
+	}
 private:
 	static NativeVcsPlatform& get(void* p) { return *static_cast<NativeVcsPlatform*>(p); }
 	bool live(uint64_t e) const
@@ -238,7 +250,7 @@ private:
 		d.hws=false;
 		if (!d.live(e) || !d.grant.release(&d.ticket)) return false;
 		if (d.owner.prediction && proof.loaded) {
-			d.prior={e,g.base,VcsContext::tail,proof.status};
+			d.prior={e,g.base,VcsContext::tail,proof.status,proof.serial,proof.id};
 			d.completed=proof.serial;
 			d.lastIova=g.iova;
 			d.pending=d.pendingRoot=0;
@@ -263,6 +275,16 @@ class NativeVcsBinding {
 public:
 	status_t start(NativeVcsBacking&,const VcsColdOwner&,VcsHcpLease* = nullptr);
 	status_t stop();
+#ifdef N150_DESKTOP_SESSION
+	bool suspend(const VcsParkReturn& proof)
+	{
+		return fProvider.suspend(proof) && fHardware.remap(proof,nullptr);
+	}
+	bool resume(const VcsParkReturn& proof,volatile uint32_t* page)
+	{
+		return page && fHardware.remap(proof,page) && fProvider.resume(proof,page);
+	}
+#endif
 private:
 	NativeVcsPlatform fHardware;
 	NativeVcsProvider fProvider;

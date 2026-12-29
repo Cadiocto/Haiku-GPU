@@ -4,6 +4,7 @@
 #include <KernelExport.h>
 #include "PinnedCopyMemory.h"
 #include "NativeVcsContext.h"
+#include "NativeHcpStorage.h"
 #include "NativeCache.h"
 #include "VtdMapPlan.h"
 #include "VtdPredecessor.h"
@@ -48,7 +49,10 @@ public:
 	// a smaller resolution is requested for multiple destinations.
 	// Exclusive HCP reuses the same physical allocation, never at the
 	// same time as AVC. Sizes are kernel-only pre-seal upper bounds.
-	struct HcpBudget { unsigned tables,picture,mv,scratch; };
+	// AVC targets are physical slots. HCP has at most two short-term
+	// references and one write destination, independently of VA IDs.
+	static constexpr unsigned hcpSlots=3,hcpSpans=18;
+	struct HcpBudget { unsigned tables,picture,mv,scratch,width,height; };
 	struct Pool {
 		unsigned width,height,targets;
 		bool lowDelay=false;
@@ -58,6 +62,32 @@ public:
 	static constexpr Pool desktopPool(bool workers)
 	{
 		return {1920,1088,workers ? 20u:2u,true};
+	}
+	static bool planHcp(unsigned w,unsigned h,HcpBudget& out)
+	{
+		HevcStorage s{};
+		if (w>AvcMfx::maxWidth || h>AvcMfx::maxHeight || !HevcStorage::plan(w,h,10,6,s))
+			return false;
+		const auto page=[](unsigned n) { return (n+4095)&~4095u; };
+		const auto bytes=[&](const HevcStorage::Store& t) {
+			return page(t.line)+page(t.tileLine)+page(t.tileColumn);
+		};
+		const unsigned scratch=bytes(s.deblock)+bytes(s.metadata)+bytes(s.sao);
+		const unsigned y=page(s.surfaceBytes),mv=page(s.mvBytes);
+		// 18 guarded mappings plus Batch, NAL prefetch and Stamp pages.
+		const unsigned end=0x201000+(hcpSpans+3)*4096+L::maxNal+scratch+hcpSlots*(y+mv);
+		out={(7+((end-1)>>21))*4096,y,mv,scratch,w,h};
+		return true;
+	}
+	// A single owner borrows either AVC or HCP at any moment. Reserve
+	// the maximum of each resource, never the product of UHD and 20 IDs.
+	// The cold desktop keeps its previous two-slot, AVC-only budget.
+	static bool desktopPlan(bool workers,Pool& out)
+	{
+		auto pool=desktopPool(workers);
+		if (workers && !planHcp(3840,2160,pool.hcp)) return false;
+		out=pool;
+		return true;
 	}
 	status_t extend(const Domain& d,Maps& pending,unsigned pat)
 	{
@@ -83,18 +113,18 @@ public:
 			if (multiple.bo[i].bytes>capacity.bo[i].bytes)
 				capacity.bo[i].bytes=multiple.bo[i].bytes;
 		const auto& h=pool.hcp;
-		if (h.tables || h.picture || h.mv || h.scratch) {
-			if (!pool.lowDelay || pool.targets<3 || h.tables<8*4096 || h.tables>134*4096
-				|| !h.picture || !h.mv || !h.scratch || h.scratch>(1u<<28)
-				|| (h.tables|h.picture|h.mv|h.scratch)%4096
-				|| h.picture>UINT32_MAX/pool.targets || h.mv>UINT32_MAX/pool.targets)
+		if (h.tables || h.picture || h.mv || h.scratch || h.width || h.height) {
+			HcpBudget expected{};
+			if (!pool.lowDelay || !planHcp(h.width,h.height,expected)
+				|| h.tables!=expected.tables || h.picture!=expected.picture
+				|| h.mv!=expected.mv || h.scratch!=expected.scratch)
 				return B_BAD_VALUE;
 			const auto enlarge=[&](unsigned id,unsigned bytes) {
 				if (capacity.bo[id].bytes<bytes) capacity.bo[id].bytes=bytes;
 			};
-			enlarge(L::Tables,h.tables*pool.targets);
-			enlarge(L::Output,h.picture*pool.targets);
-			enlarge(L::Mv,h.mv*pool.targets);
+			enlarge(L::Tables,h.tables*hcpSlots);
+			enlarge(L::Output,h.picture*hcpSlots);
+			enlarge(L::Mv,h.mv*hcpSlots);
 			enlarge(L::DummyMv,h.picture+h.mv);
 			enlarge(L::Intra,h.scratch);
 		}
@@ -193,8 +223,8 @@ public:
 	{
 		if (fBusy || fBorrowed) return B_BUSY;
 		Guard lock(fBusy);
-		if (!live(e) || !cookie || !verify || !hasHcpPool() || count<3
-			|| count>fPool.targets || !w || w>fPool.width || !h || h>fPool.height)
+		if (!live(e) || !cookie || !verify || !hasHcpPool() || count!=hcpSlots
+			|| !w || !h || ((w|h)&7) || w>fPool.hcp.width || h>fPool.hcp.height)
 			return B_NOT_ALLOWED;
 		const auto& b=fPool.hcp;
 		auto pool=fMemory;

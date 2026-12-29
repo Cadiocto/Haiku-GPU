@@ -132,13 +132,21 @@ void client() {
     def service(versions):
         return binaries[server]+b'generic/n150_offscreen_review/v5\0'+b''.join(prefix+v for v in versions)
     members = {member: service([b'7\0']) for member in audit['SERVICE_MEMBERS']}
+    peer = b'generic/n150_platform_46d4_contract/peer/v'
+    for member in audit['PEER_MEMBERS']:
+        members[member] = members.get(member, binaries[server]) + peer + b'2\0'
     def verify_service(files):
         pkg = package({**binaries, **files})
         audit['verify_package'](pkg, binaries)
         audit['verify_service'](pkg.file)
     verify_service(members)
-    for member in members:
+    for member in audit['SERVICE_MEMBERS']:
         for versions in ([], [b'6\0'], [b'70\0'], [b'7'], [b'7\0', b'6\0']):
             broken = {**members, member: service(versions)}
             reject(lambda: verify_service(broken), 'missing or mixed')
-print('PASS synthetic ELF and HPKG reader fixtures, 17 client/package and 15 service rejections, no target execution')
+    for member in audit['PEER_MEMBERS']:
+        for versions in ([], [b'1\0'], [b'20\0'], [b'2'], [b'2\0', b'1\0']):
+            broken = {**members, member: members[member].split(peer)[0]
+                      + b''.join(peer+v for v in versions)}
+            reject(lambda: verify_service(broken), 'missing or mixed peer v2')
+print('PASS synthetic ELF and HPKG reader fixtures, 17 client/package, 15 service and 10 peer rejections, no target execution')

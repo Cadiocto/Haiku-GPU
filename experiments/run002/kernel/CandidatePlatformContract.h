@@ -27,7 +27,7 @@ struct n150_platform_contract_info {
 #ifdef N150_DESKTOP_SESSION
 #include "NativeVcsParkLease.h"
 #include "NativeRcsParkLease.h"
-#define RENKU_N150_PEER_CONTROL "generic/n150_platform_46d4_contract/peer/v1"
+#define RENKU_N150_PEER_CONTROL "generic/n150_platform_46d4_contract/peer/v2"
 struct n150_peer_control {
 	module_info info;
 	volatile uint32_t* (*pause)(uint64_t,unsigned,const n150_copy::BcsPause&);

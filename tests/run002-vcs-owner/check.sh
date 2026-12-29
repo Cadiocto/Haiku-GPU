@@ -30,7 +30,7 @@ if grep -E 'user_memcpy|get_module|put_module|malloc|free' "$tmp/symbols"; then
 fi
 echo 'PASS freestanding kernel IDR object, no user copy or module lookup'
 "${CXX:-g++}" "${flags[@]}" -g -fsanitize="${SANITIZE:-undefined}" \
- -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie \
+ -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie -DN150_VCS_PEER_TEST \
  tests/run002-vcs-owner/main.cpp "$d/kernel/"{NativeVtdImage,NativeVcsEngine,NativeCache}.cpp -o "$tmp/test"
 "$tmp/test"
 "$tmp/test" pool3
@@ -38,6 +38,11 @@ echo 'PASS freestanding kernel IDR object, no user copy or module lookup'
 "$tmp/test" pool-cold
 for scenario in {0..17}; do "$tmp/test" sequence "$scenario"; done
 echo 'PASS kernel AVC IDR/P/P 18 scenarios, roots 0/1/0, exact GGTT return, prior ring drift, NV12=CPU_fixture VCS=NOT_RUN'
+"$tmp/test" sequence 18
+"$tmp/test" sequence 19
+"$tmp/test" sequence 20
+"$tmp/test" sequence 21
+echo 'PASS repeated IP turns and changed STOP rejection, VCS=NOT_RUN'
 for scenario in 1 2 3 4 5 6 7 8; do "$tmp/test" "$scenario"; done
 echo 'PASS VD0 close scenarios=8 no-LOAD, drift, revoked lease, pin refusal, release failure VCS=NOT_RUN'
 for scenario in {9..23}; do "$tmp/test" "$scenario"; done

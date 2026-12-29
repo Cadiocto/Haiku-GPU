@@ -71,6 +71,18 @@ public:
 		return {this,l.epoch,held,absent,enqueue,poll,park,domain,
 			l.renew ? readyForRoot:nullptr,l.renew && !l.hcp,l.hcp};
 	}
+	// Only the already evicted turn can cross a BCS interval. Preserve
+	// sequence, CSB and prior ring evidence but clear the UC pointer.
+	bool remap(const VcsParkReturn& proof,volatile uint32_t* page)
+	{
+		if (!fBacking || !f.renew || f.hcp || !proof.valid(f.epoch)
+			|| proof.serial!=fSerial || proof.id!=fId || fStatus!=proof.status
+			|| proof.start!=f.base || fLost || fClaimed || fArmed || fPending
+			|| fLoaded || fStopped || g.cpu || !fBacking->releasable()
+			|| bool(page)==bool(f.regs) || uintptr_t(page)%4096) return false;
+		f.regs=page;
+		return true;
+	}
 private:
 	static NativeVcsQueue& self(void* p) { return *static_cast<NativeVcsQueue*>(p); }
 	static bool held(void* p,uint64_t e)
@@ -92,8 +104,9 @@ private:
 			|| serial<=q.fSerial || !q.fBacking->acceptsRoot(e,root)
 			|| !q.f.renew(q.f.cookie,e,root,serial,prior)
 			|| !held(p,e) || !absent(p,e) || !q.fBacking->acceptsRoot(e,root)) return false;
-		if (q.fSerial ? (!prior.valid(e) || prior.start!=q.f.base || prior.status!=q.fStatus)
-			:(prior.epoch || prior.start || prior.tail || prior.status)) return false;
+		if (q.fSerial ? (!prior.valid(e) || prior.start!=q.f.base || prior.status!=q.fStatus
+				|| prior.serial!=q.fSerial || prior.id!=q.fId)
+			:(prior.epoch || prior.start || prior.tail || prior.status || prior.serial || prior.id)) return false;
 		q.fPrior=prior;
 		q.fPending=serial;
 		q.fRoot=root;
@@ -400,6 +413,16 @@ public:
 		if (rc!=B_OK && hcp) hcp->queue={};
 		return rc;
 	}
+#ifdef N150_DESKTOP_SESSION
+	bool suspend(const VcsParkReturn& proof)
+	{
+		return fDesktop.suspend(proof.epoch,proof.serial,true) && fQueue.remap(proof,nullptr);
+	}
+	bool resume(const VcsParkReturn& proof,volatile uint32_t* page)
+	{
+		return page && fQueue.remap(proof,page) && fDesktop.suspend(proof.epoch,proof.serial,false);
+	}
+#endif
 	status_t detach() { return fDesktop.detach(); }
 private:
 	NativeVcsQueue fQueue;

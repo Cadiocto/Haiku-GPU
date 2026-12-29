@@ -33,6 +33,7 @@ struct Guard {
 	~Guard() { mutex_unlock(&sLock); }
 };
 VcsOwner sOwner{};
+bool sSuspended=false;
 uint64_t sLastEpoch=0,sSerial=0;
 enum class State { Empty, Reserved, Issued, Visible, Lost };
 struct Context {
@@ -103,7 +104,7 @@ struct Context {
 
 bool owns(uint64_t epoch,const AvcMemory* image=nullptr)
 {
-	return !sOwner.hcp && epoch && epoch==sOwner.epoch && sOwner.held(sOwner.cookie,epoch,image);
+	return !sSuspended && !sOwner.hcp && epoch && epoch==sOwner.epoch && sOwner.held(sOwner.cookie,epoch,image);
 }
 bool valid(uint64_t generation)
 {
@@ -297,12 +298,24 @@ status_t attachVcsOwner(const VcsOwner& owner)
 	sLastEpoch=owner.epoch;
 	return B_OK;
 }
+#ifdef N150_DESKTOP_SESSION
+bool suspendVcsOwner(void* cookie,uint64_t e,uint64_t serial,bool suspend)
+{
+	Guard lock;
+	if (!e || e!=sOwner.epoch || cookie!=sOwner.cookie || sSuspended==suspend
+		|| !sOwner.lowDelay || sOwner.hcp || sOwner.single || !serial || serial!=sSerial
+		|| s.state!=State::Empty || !sOwner.held(cookie,e,nullptr)) return false;
+	sSuspended=suspend;
+	return true;
+}
+#endif
 status_t detachVcsOwner(void* cookie,uint64_t epoch)
 {
 	Guard lock;
 	if (!epoch || cookie!=sOwner.cookie || epoch!=sOwner.epoch) return B_NOT_ALLOWED;
 	if (s.state!=State::Empty) return B_BUSY;
 	sOwner={};
+	sSuspended=false;
 	return B_OK;
 }
 }

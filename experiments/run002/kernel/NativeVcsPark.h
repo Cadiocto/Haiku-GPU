@@ -120,11 +120,48 @@ public:
 	{
 		out={};
 		if (!closed || !retired.loaded || lost || pinned) return false;
-		const VcsParkReturn proof{lease.epoch,retiredBase,VcsContext::tail,retired.status};
+		const auto proof=witness();
 		if (!proof.valid(lease.epoch)) return false;
 		out=proof;
 		return true;
 	}
+#ifdef N150_DESKTOP_SESSION
+	// Hide the reusable kernel AVC generation, prove retirement under
+	// STOP and forget the borrowed UC address before BCS is resumed.
+	// The display owner still owes resumePeer with this exact witness.
+	status_t suspend(VcsParkReturn& out)
+	{
+		out={};
+		const auto proof=witness();
+		if (!active || closed || pinned || lost || suspended || !lease.prediction
+			|| !retired.loaded || !proof.valid(lease.epoch) || !proof.serial
+			|| proof.serial<=lastTurn || !backing->releasable()) return B_NOT_ALLOWED;
+		if (!stopped() || !binding.suspend(proof)) { lost=true; return B_BUSY; }
+		suspended=true;
+		lastTurn=proof.serial;
+		lease.vd0=nullptr;
+		out=proof;
+		return B_OK;
+	}
+	// The same service first reacquires the platform after an intervening
+	// BCS turn. CPU mappings may differ. The exact epoch, callbacks,
+	// disabled VD0 image, serial and CSB tag must all survive.
+	status_t resume(NativeVcsBacking& b,const VcsParkLease& l,const VcsParkReturn& proof)
+	{
+		if (!active || !suspended || closed || lost || pinned || !l.prediction
+			|| !proof.valid(l.epoch) || proof.serial!=lastTurn || !proof.same(witness())
+			|| &b!=backing || !b.releasable() || lease.epoch!=l.epoch
+			|| lease.cookie!=l.cookie || lease.domain!=l.domain || lease.held!=l.held
+			|| lease.enter!=l.enter || lease.leave!=l.leave || lease.clockUs!=l.clockUs
+			|| lease.pauseUs!=l.pauseUs || !l.vd0 || uintptr_t(l.vd0)%4096
+			|| !b.domain(l.domain,l.epoch) || !b.held(l.epoch,nullptr)
+			|| !l.held(l.cookie,l.epoch)) return B_NOT_ALLOWED;
+		lease.vd0=l.vd0;
+		suspended=false;
+		if (!stopped() || !binding.resume(proof,l.vd0)) { lost=true; return B_BUSY; }
+		return B_OK;
+	}
+#endif
 	status_t stop()
 	{
 		if (!lease.epoch || closed) return B_OK;
@@ -133,6 +170,12 @@ public:
 		const auto rc=binding.stop();
 		if (rc!=B_OK) return rc;
 		if (lost || pinned || !backing->releasable()) return B_BUSY;
+		if (suspended) {
+			// The platform already owns the page again. Never sample it.
+			if (lease.vd0 || !lastTurn || lastTurn!=retired.serial) return B_BUSY;
+			closed=true;
+			return B_OK;
+		}
 		if (!held(this,lease.epoch) || !backing->held(lease.epoch,nullptr)) {
 			lost=true;
 			return B_BUSY;
@@ -149,11 +192,25 @@ public:
 		return B_OK;
 	}
 private:
+	VcsParkReturn witness() const
+	{
+		return {lease.epoch,retiredBase,VcsContext::tail,retired.status,retired.serial,retired.id};
+	}
+	bool stopped()
+	{
+		if (!lease.vd0 || !enter(this,lease.epoch)) return false;
+		const auto sample=[&] {
+			return backing->held(lease.epoch,nullptr) && held(this,lease.epoch)
+				&& VcsEvict::stopped(lease.vd0,0,0,retiredBase,retired,false);
+		};
+		const bool ok=sample() && sample();
+		return leave(this,lease.epoch) && ok;
+	}
 	static NativeVcsPark& self(void* p) { return *static_cast<NativeVcsPark*>(p); }
 	static bool held(void* p,uint64_t e)
 	{
 		auto& d=self(p);
-		return !d.closed && !d.lost && e && e==d.lease.epoch && d.lease.held(d.lease.cookie,e);
+		return !d.closed && !d.lost && !d.suspended && e && e==d.lease.epoch && d.lease.held(d.lease.cookie,e);
 	}
 	static bool enter(void* p,uint64_t e)
 	{
@@ -216,7 +273,8 @@ private:
 	NativeVcsBinding binding;
 	VcsEviction retired{};
 	uint32_t retiredBase=0;
-	bool active=false,closed=false,pinned=false,lost=false;
+	uint64_t lastTurn=0;
+	bool active=false,closed=false,pinned=false,lost=false,suspended=false;
 };
 }
 #endif

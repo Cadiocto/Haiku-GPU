@@ -211,11 +211,12 @@ bool NativeFrameArena::extend(NativeTranslatedDma& route,PinnedCopyMemory& copy,
 			&& !r.fRecoveryLost && (r.fRegisters.state()==VtdRegisterLease::Armed
 				|| r.fRegisters.state()==VtdRegisterLease::Restored);
 	};
-	// Keep the kernel IP check to two destinations. A desktop which
-	// independently authorizes video workers reserves the complete FFmpeg
-	// pool before the single domain seal. Storage never grants admission.
-	const auto budget=n150_media::NativeVcsBacking::desktopPool(
-		gN150RenderService.allowVideoClient!=nullptr);
+	// No worker registration means the existing AVC IDR/IP footprint.
+	// A preinstalled kernel policy reserves one exclusive AVC/HCP pool.
+	// Failure before seal must never downgrade or resize an active domain.
+	n150_media::NativeVcsBacking::Pool budget{};
+	if (!n150_media::NativeVcsBacking::desktopPlan(
+		gN150RenderService.allowVideoClient!=nullptr,budget)) return fail(B_BAD_VALUE);
 	const auto vcs=fVcs.extend({&route,e,route.fOriginalRoot,fDomain.walk,policy,
 		route.fPrior,route.fAperture,valid,online,restored},route.fPending,pat,budget);
 	if (vcs!=B_OK) return fail(vcs);

@@ -18,7 +18,8 @@ class NativeHevcDesktop {
 	// Only the latest result may be copied, synchronously, before the next
 	// SUBMIT. HEVC low-delay retains two prior pictures. Twenty VA targets
 	// are logical identities, never twenty pinned UHD allocations.
-	static constexpr unsigned slots=3;
+	static constexpr unsigned slots=B::hcpSlots;
+	static_assert(A::Count==B::hcpSpans && A::page==4096 && slots==3);
 public:
 	struct Policy {
 		void* cookie;
@@ -40,17 +41,10 @@ public:
 	// Call before the parent's one VT-d seal. Does not grant HCP access.
 	static bool budget(unsigned width,unsigned height,unsigned count,B::Pool& out)
 	{
-		HevcStorage s{};
-		if (count<3 || count>RENKU_VLD_MAX_TARGETS || !HevcStorage::plan(width,height,10,6,s)
-			|| width>AvcMfx::maxWidth || height>AvcMfx::maxHeight) return false;
-		const auto size=[](const HevcStorage::Store& t) {
-			return A::aligned(t.line)+A::aligned(t.tileLine)+A::aligned(t.tileColumn);
-		};
-		const unsigned scratch=size(s.deblock)+size(s.metadata)+size(s.sao);
-		const unsigned y=A::aligned(s.surfaceBytes),mv=A::aligned(s.mvBytes);
-		const unsigned end=0x201000+(A::Count+3)*A::page+L::maxNal+scratch+3*(y+mv);
-		out={(width+15)&~15u,(height+15)&~15u,slots,true,
-			{(7+((end-1)>>21))*A::page,y,mv,scratch}};
+		B::HcpBudget h{};
+		if (count<slots || count>RENKU_VLD_MAX_TARGETS || !B::planHcp(width,height,h))
+			return false;
+		out={(width+15)&~15u,(height+15)&~15u,slots,true,h};
 		return true;
 	}
 
