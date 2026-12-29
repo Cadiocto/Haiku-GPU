@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Привязка снимка состояния Mesa к конкретному запросу
+
+В стенде Iris индекс 2 обозначал AUX для render и таблицу привязок для compute. Теперь layout.py открывает файлы только у того запроса, который сохранил snapshot.c.
+
+[Iris №10](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52525614225) на 52d3b7c9, попытка 1, FAIL. [№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) на 09d01f80 продолжается отдельно. RC2 без изменений. База [86203e26](https://github.com/Cadiocto/Haiku-GPU/commit/86203e2641d3e5cac97b6be7b75af2e8a4ae7dab).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · VP9 и AV1 · фильтры, тайлы и перенос вероятностей
 
 Добавлены Gen12Entropy, Gen12Filters, проверка границ тайлов VP9 в частном iHD и контроль таблиц ANV. Проведены тесты на двух версиях FFmpeg. Включение кодеков в Live требует настоящего исполнения и аппаратной сверки пикселей.

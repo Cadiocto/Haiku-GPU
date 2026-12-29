@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Привязка снимка состояния Mesa к конкретному запросу
+
+Артефакт 18145804261 SHA-256 aa12fc93753cc840e757c8a9ad0dafad57cf8065259a697ceafeb9f7ae9391fc. Первый сбой ValueError state object size changed из resources на строке 103. На момент отказа зафиксировано 0 ненулевых байтов из 2097152 для AUX. На исходном layout.py новый test-resources.py воспроизвёл ту же ошибку, после исправления код 0.
+
+[Iris №10](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52525614225) на 52d3b7c9, попытка 1, FAIL. [№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) на 09d01f80 продолжается отдельно. RC2 без изменений. База [86203e26](https://github.com/Cadiocto/Haiku-GPU/commit/86203e2641d3e5cac97b6be7b75af2e8a4ae7dab).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · VP9 и AV1 · фильтры, тайлы и перенос вероятностей
 
 Запуск bash tests/run002-stream/check.sh с $KIT/reference/host и с --private-ffmpeg6 ../os ../osva/src/libs/n150_va ../f6build, N150_INTEL_TILES=$KIT/media11/vdbox N150_AV1_SPLIT_GROUPS=1 N150_MESA_TABLES=$MESA/src/intel/vulkan N150_STREAM_ASAN=1 ASAN_OPTIONS=detect_leaks=0. Повторено после интеграции с VAImage, оба кода 0. Исходные логи FFmpeg 6.1.5 SHA256 0d5bbec2a3bb9472548c30a672fcf0fbe7385d9b12a20d2e695082c16530d5c6 и 7.1.6 bf5143df97dec7f950fb069722307e7ee642a5179cc3722688855b811d6ab184.

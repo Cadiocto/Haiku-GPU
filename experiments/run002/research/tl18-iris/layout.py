@@ -90,9 +90,14 @@ def resources(folder, rows, batch):
     """Report only the fixed no-op compute probe's indirect state."""
     from hashlib import sha256
     ranges = []
-    for line in rows:
-        if line.startswith('XREQ '):
-            ranges = []
+    # snapshot.c writes only request 2. Its indices are local to that
+    # request. In request 1, index 2 identifies AUX instead of the BT.
+    starts = [i for i, line in enumerate(rows) if line.startswith('XREQ ')]
+    if len(starts) != 2:
+        raise ValueError('missing compute request')
+    for line in rows[starts[1]+1:]:
+        if line == 'XEND':
+            break
         if not line.startswith('XBO '):
             continue
         idx, _, size, va, flags, *_ = map(lambda x: int(x, 0), line.split()[1:])

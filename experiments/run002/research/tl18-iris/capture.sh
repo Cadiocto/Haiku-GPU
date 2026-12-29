@@ -37,6 +37,7 @@ run_sample() {
     python3 -B "$here/layout.py" mesa/src/intel/genxml . "$out/${prefix}iris.txt" | tee "$out/${prefix}layout.txt"
     rm -f batch0 batch1 state/[0-9]*
 }
+python3 -B "$here/test-resources.py"
 run_sample ''
 run_sample core- N150_CORE=1
 grep -F 'Core Profile' "$out/core-iris.txt"
