@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · №135 · проверка третьего вызова iris-client
+
+Независимо воспроизведено на 0df7807e. Проверка check.sh остановилась с AssertionError в loader.py:183 из-за ожидания только двух режимов. Ранее check.sh запускался до изменения сценария гостя, отдельно прошедшая проверка guest_probes расхождение не обнаружила. На исправленном дереве check.sh с полным каталогом Mesa и с 17 закреплёнными файлами из mesa.git прошёл с кодом 0.
+
+[№135](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52551812889/job/162595845464), попытка 1, 0df7807e. Шаг 7 сообщил об ошибке, независимые шаги не прерывались. Конкурирующего запуска нет. База [a99b5f9a](https://github.com/Cadiocto/Haiku-GPU/commit/a99b5f9a4ae41861f76dbd80866cf2f7882eebf1).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Iris · проверка устройства, времени и изоляции получателя
 
 Linux, код 0. ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-iris/check-measurements.sh с PCI.h из RenkuOS 1bc93cc8 и без аргумента. Четыре частоты, 32 контекста и 43 отказа за каждый прогон.

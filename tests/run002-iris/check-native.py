@@ -19,6 +19,7 @@ def client(path, tmp):
     missing = {'dlopen', 'dlsym', 'dladdr', 'dlclose', 'setenv'} - imports
     va.require(not missing, ('missing client imports', missing))
     for arg in ('--verify-loader', '--software', '--compute-software', '--compute-iris',
+                '--check-texture-images', 'glEGLImageTargetTexStorageEXT', 'eglCreateImageKHR', 'eglDestroyImageKHR',
                 'glBindBufferRange', 'glDispatchCompute', 'glMemoryBarrier',
                 *('/boot/system/'+va.BASE+lib for lib in mesa.LIBS)):
         va.require(arg.encode()+b'\0' in data, 'missing private client entry '+arg)

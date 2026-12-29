@@ -87,7 +87,7 @@ check(False, other, root)
 check(False, other, root)
 print('PASS native loader control, 2 substituted DSOs, 3 private ABI refusals, HOST_FIXTURE=1 GPU=NOT_RUN')
 
-# Exercise both private guest commands in order, against the same pair
+# Exercise all private guest commands in order, against the same pair
 # of images. Keep the fixture drm out of the host software GL search path.
 sys.path.insert(0, str(src.parent/'boot/media'))
 import guest_probes as guest
@@ -108,7 +108,8 @@ tmp = abi/'readelf'
 with redirect_stdout(io.StringIO()):
     native['client'](sample, tmp)
     compiled = sample.read_bytes()
-    for token in (b'setenv', b'--compute-iris', b'glDispatchCompute', b'--verify-loader'):
+    for token in (b'setenv', b'--compute-iris', b'glDispatchCompute', b'--verify-loader',
+                  b'--check-texture-images', b'glEGLImageTargetTexStorageEXT', b'eglCreateImageKHR', b'eglDestroyImageKHR'):
         sample.write_bytes(compiled.replace(token, b'X'+token[1:]))
         fixture.reject(native['client'], sample, tmp)
 symbols = sorted(fixture.mesa.DRM_IMPORTS)
@@ -125,7 +126,7 @@ for broken in (mock.replace('visibility("hidden")', 'visibility("default")'),
                mock + 'extern void drmUnknown(void); void call(void) { drmUnknown(); }'):
     fixture.compile_library(abi, egl, broken, deps)
     fixture.reject(native['libraries'], abi, tmp)
-print('PASS component ELF checks, 6 refusals, HOST_FIXTURE=1 TARGET_EXECUTION=0')
+print('PASS component ELF checks, 10 refusals, HOST_FIXTURE=1 TARGET_EXECUTION=0')
 
 cpu = root/'cpu'
 cpu.mkdir()
@@ -180,7 +181,8 @@ def exercise(args, code, output, **flags):
 
 
 iris = [row for row in guest.checks(True) if row[0] == guest.probes.IRIS]
-assert [args for _, args, _, _ in iris] == [('--verify-loader',), ('--software',)]
+assert [args for _, args, _, _ in iris] == [('--verify-loader',), ('--software',),
+                                         ('--check-texture-images',)]
 for _, args, code, output in iris:
     exercise(args, code, output)
     env = {**os.environ, 'LD_LIBRARY_PATH': str(cpu), 'MESA_SHADER_CACHE_DISABLE': 'true'}
@@ -188,12 +190,13 @@ for _, args, code, output in iris:
     assert (result.returncode, result.stdout, result.stderr) == (
         code, '\n'.join(output)+'\n', ''), result
 for flag in ('WRONG_DEVICE', 'FAKE_RECEIPT', 'NO_PROC', 'BAD_VENDOR', 'BAD_RENDERER'):
-    exercise(('--software',), 77, ('UNSUPPORTED stage=softpipe-unavailable',), **{flag: '1'})
+    for mode in ('--software', '--check-texture-images'):
+        exercise((mode,), 77, ('UNSUPPORTED stage=softpipe-unavailable',), **{flag: '1'})
 for flag in ('BAD_VERSION', 'BAD_PROFILE'):
     exercise(('--software',), 77, ('UNSUPPORTED stage=gl-context-33',), **{flag: '1'})
 exercise(('--require-iris',), 77, ('UNSUPPORTED stage=software-renderer',), GALLIUM_DRIVER='softpipe')
 exercise(('--compute-iris',), 77, ('UNSUPPORTED stage=gl-context-43',), GL42='1')
-print('PASS guest loader and softpipe output, 9 refusals, HOST_FIXTURE=1 GPU=NOT_RUN')
+print('PASS guest loader, softpipe and EGLImage output, 14 refusals, HOST_FIXTURE=1 GPU=NOT_RUN')
 
 # The CI client fetches the complete set of sources in mesa.git. The older
 # recovery kit has only Khronos headers and the EGL frontend.
