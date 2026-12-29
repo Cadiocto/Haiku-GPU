@@ -18,7 +18,7 @@ int64_t cpu()
 	return int64_t(t.tv_sec)*1000000000+t.tv_nsec;
 }
 
-void run(unsigned angle,bool reuse,unsigned pairs)
+void run(unsigned angle,bool reuse,bool trimmed,bool mixed,unsigned pairs)
 {
 	model={};
 	AccelerantHWInterface hw;
@@ -53,11 +53,29 @@ void run(unsigned angle,bool reuse,unsigned pairs)
 			// Two edits then two repeats. Each kind of edit occurs both
 			// after another submission and after an unchanged frame.
 			const bool repeat=frame && (frame-1)%4>=2;
+			const unsigned profile=frame ? (frame-1)/4%4:0;
+			constexpr unsigned heights[]={1,32,375,Height};
+			const unsigned changed=mixed ? heights[profile]:1;
 			if (frame && !repeat) {
-				// Alternate the first byte with the final visible byte
-				// on the final pitched row. Padding remains untouched.
-				const bool last=frame%8==1 || frame%8==6;
-				win.buffer.pixels[last ? (Height-1)*Stride+win.buffer.w-1:0]^=last ? 0x80000000u:1u;
+				if (mixed) {
+					// One interior edit, a 32-row stripe, two distant edits
+					// spanning 375 rows, or every visible source pixel.
+					const auto flip=[&](int row) {
+						win.buffer.pixels[row*Stride+(frame%4==1 ? 3:win.buffer.w-4)]^=0x100u;
+					};
+					if (profile==0) flip(271);
+					else if (profile==2) { flip(73); flip(447); }
+					else {
+						const int start=profile==1 ? 229:0;
+						for (int y=start;y<start+int(changed);++y)
+							for (int x=0;x<win.buffer.w;++x)
+								win.buffer.pixels[y*Stride+x]^=0x010101u;
+					}
+				} else {
+					// Alternate the first and last visible bytes.
+					const bool last=frame%8==1 || frame%8==6;
+					win.buffer.pixels[last ? (Height-1)*Stride+win.buffer.w-1:0]^=last ? 0x80000000u:1u;
+				}
 			}
 			BRegion bg;
 			layer.region=layer.opaque=active;
@@ -85,8 +103,11 @@ void run(unsigned angle,bool reuse,unsigned pairs)
 			assert(traffic.keptFrames==before.keptFrames+kept && traffic.keptPixels==before.keptPixels+kept*Pixels);
 			assert(traffic.verified==before.verified+issued && traffic.verified==model.sequence);
 			assert(traffic.issued==traffic.verified && !traffic.splitFrames && !traffic.failed);
-			assert(traffic.committed==before.committed+issued*Pixels*4);
-			assert(model.upload==service.upload+issued*Pixels*4 && model.download==service.download+issued*Pixels*4);
+			// The warm-up establishes a matching, clean band.
+			const unsigned bytes=issued*(trimmed && frame ? Width*changed:Pixels)*4;
+			assert(traffic.committed==before.committed+bytes && traffic.layerInput==before.layerInput+bytes);
+			assert(traffic.layerPixels==before.layerPixels+bytes/4);
+			assert(model.upload==service.upload+bytes && model.download==service.download+bytes);
 			assert(model.blits==service.blits+issued*count && traffic.controls==traffic.verified+1);
 			DesktopQueue::Receipt receipt{};
 			const auto presented=Timer::now();
@@ -119,13 +140,16 @@ void run(unsigned angle,bool reuse,unsigned pairs)
 
 int main(int argc,char** argv)
 {
-	assert(argc==3);
-	const bool reuse=!strcmp(argv[1],"new");
+	assert(argc==4);
+	const bool mixed=!strcmp(argv[3],"mixed");
+	assert(mixed || !strcmp(argv[3],"edges"));
+	const bool trimmed=!strcmp(argv[1],"new");
+	const bool reuse=trimmed || !strcmp(argv[1],"band");
 	assert(reuse || !strcmp(argv[1],"old"));
 	const unsigned pairs=atoi(argv[2]);
 	assert(pairs>=2 && pairs<=64 && !(pairs%2));
 	for (unsigned angle:{90u,270u}) {
-		run(angle,reuse,pairs);
+		run(angle,reuse,trimmed,mixed,pairs);
 		assert(!model.open && model.opens==1 && model.closes==1);
 	}
 }

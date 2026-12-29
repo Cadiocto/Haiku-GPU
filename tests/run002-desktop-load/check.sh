@@ -56,7 +56,7 @@ cxx=${CXX:-g++}
 for unit in "$work"/src/kits/interface/{Rect,Region,RegionSupport}; do
     "$cxx" "${flags[@]}" "${kit[@]}" -c "$unit.cpp" -o "$work/${unit##*/}.o"
 done
-if [[ ${2:-} == --repeat-regions ]]; then
+if [[ ${2:-} == --repeat-regions || ${2:-} == --compare-bands || ${2:-} == --mixed-bands ]]; then
     # Compare complete matching client/header pairs. The old layout differs.
     baseline=$(cd "${3:?pinned TL18 baseline tree}/experiments/run002/app_server" && pwd)
     out=${4:?empty output directory}
@@ -66,13 +66,24 @@ if [[ ${2:-} == --repeat-regions ]]; then
     mkdir "$work/old"
     cp "$baseline"/{N150FrameClient.h,N150FrameClient.cpp,N150ScreenDamage.cpp} "$work/old/"
     sed -n '/^status_t transferRegions(/,/^}/p' "$baseline/../kernel/NativeRenderService.cpp" >"$work/old/transfer.inc"
-    (cd "$work/old" && sha256sum --quiet -c - <<'HASH'
+    printf '%s\n' "$2" >"$out/profile.txt"
+    if [[ $2 != --repeat-regions ]]; then
+        (cd "$work/old" && sha256sum --quiet -c - <<'HASH'
+8507b12a294b6a58f714474b1894a1a199047321a6298684c5741193cb6c1ba8  transfer.inc
+be5bb92fc129bfc095b2ef33536622bd8a8b8ba32a35e397c5ca7945257684fb  N150FrameClient.h
+2488a7708edae1640f42126c280333a17b2e7445f93800a1aafea4fd5b77c78a  N150FrameClient.cpp
+3216e8c2253f1a81e61516c64655743963256c9215b1d0d3389d09a9839cfe1f  N150ScreenDamage.cpp
+HASH
+        )
+    else
+        (cd "$work/old" && sha256sum --quiet -c - <<'HASH'
 275592381fe7e2cf45696fa74ad491df2440d7235cc628ddecb040a4b0ad37ac  transfer.inc
 83562978d614397805a981dc1c7afb4ae2108daa9ccf5adc3c2472fd2198127b  N150FrameClient.h
 aba479140aa743b1c06283a95a7ae7e9f4148f3599cdb8c082a72e4f935926b4  N150FrameClient.cpp
 b1e6a7010fb1106396234838bd48e60dceaf641868c7ec21b3f2b86205c02443  N150ScreenDamage.cpp
 HASH
-    )
+        )
+    fi
     flags+=(-DPAIR_CLOCK)
     for version in old new; do
         source=$run/app_server

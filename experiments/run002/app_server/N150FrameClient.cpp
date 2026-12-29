@@ -97,13 +97,42 @@ bool sameLayers(Surface logical,const n150_frame_rect* rects,const LayerSource* 
 	return true;
 }
 
+// A retained opaque band can change in only a few rows. Compare all
+// selected spans on every row removed from either edge. A difference
+// anywhere in a row retains that entire row in every clip. The middle
+// needs no comparison because it is submitted and verified in full.
+bool trimBand(Surface logical,n150_frame_rect* rects,const LayerSource* layers,
+	unsigned count,unsigned& first,size_t& bytes)
+{
+	const auto sameRow=[&](unsigned y) {
+		const auto* line=logical.pixels+size_t(rects[0].y+y)*logical.pitch;
+		for (unsigned i=0;i<count;++i) {
+			const auto* source=layers[i].pixels+size_t(y)*layers[i].pitch;
+			if (memcmp(line+4*rects[i].x,source,4*rects[i].w)) return false;
+		}
+		return true;
+	};
+	const unsigned height=rects[0].h;
+	while (first<height && sameRow(first)) ++first;
+	if (first==height) return true;
+	unsigned end=height;
+	while (end>first+1 && sameRow(end-1)) --end;
+	for (unsigned i=0;i<count;++i) {
+		rects[i].y+=first;
+		rects[i].fromY=rects[i].y;
+		rects[i].h=end-first;
+	}
+	bytes=bytes/height*(end-first);
+	return false;
+}
+
 // All sources in an opaque COPY band map to their destination coordinates.
 // clean guarantees that the two scratch images, including gaps, are zero.
 // Touch neighboring clips on the same scanline while they are still hot.
 // The commit pass runs only after the full command and readback checks.
 template<bool commit>
 void copyBand(Surface logical,uint8_t* in,uint8_t* out,const n150_frame_rect* rects,
-	const LayerSource* layers,unsigned count)
+	const LayerSource* layers,unsigned count,unsigned first=0)
 {
 	for (unsigned y=0;y<rects[0].h;++y) {
 		const auto row=rects[0].y+y;
@@ -112,7 +141,8 @@ void copyBand(Surface logical,uint8_t* in,uint8_t* out,const n150_frame_rect* re
 			auto* const a=in+row*P+x;
 			auto* const b=out+row*P+x;
 			auto* const target=logical.pixels+size_t(row)*logical.pitch+x;
-			const auto* const source=commit ? nullptr:layers[n].pixels+size_t(y)*layers[n].pitch;
+			const auto* const source=commit ? nullptr:
+				layers[n].pixels+size_t(first+y)*layers[n].pitch;
 			unsigned k=0;
 #if defined(__SSE2__)
 			for (;k+16<=bytes;k+=16) {
@@ -370,8 +400,23 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		if (fStopped) return false;
 	}
 #endif
-	if (previousLayers && layers && !memcmp(fLayerRects,cmd.rect,count*sizeof(*rects))
-		&& sameLayers(logical,cmd.rect,layers,count)) {
+	size_t upload=0,download=0;
+	for (unsigned i=0;i<count;++i)
+		download+=4*cmd.rect[i].w*cmd.rect[i].h;
+	// For sparse layers every source lies exactly at its disjoint
+	// destination. Clearing just those spans after a verified commit
+	// leaves two all-zero images ready for the next sparse job. Dense
+	// jobs or shifted copies always use the full preparation path.
+	const bool sparse=layers && download<=B/3;
+	const bool clean=sparse && fScratchClear;
+	const bool band=clean && std::all_of(cmd.rect,cmd.rect+count,[&](const n150_frame_rect& r) {
+		return r.op==N150_FRAME_COPY && r.y==cmd.rect[0].y && r.h==cmd.rect[0].h;
+	});
+	const bool matching=previousLayers && layers
+		&& !memcmp(fLayerRects,cmd.rect,count*sizeof(*rects));
+	unsigned first=0;
+	if (matching && (band ? trimBand(logical,cmd.rect,layers,count,first,download)
+		: sameLayers(logical,cmd.rect,layers,count))) {
 		// The selected opaque base already exists in the locked logical
 		// buffer. Leave the regular remaining bands and presentation intact.
 		// A keep is neither a failed request nor a verified BLT.
@@ -399,23 +444,11 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		return logical.pixels+size_t(y)*logical.pitch+4*x;
 	};
 	const auto offset=[](unsigned x,unsigned y) { return y*P+4*x; };
-	size_t upload=0,download=0;
-	for (unsigned i=0;i<count;++i)
-		download+=4*cmd.rect[i].w*cmd.rect[i].h;
-	// For sparse layers every source lies exactly at its disjoint
-	// destination. Clearing just those spans after a verified commit
-	// leaves two all-zero images ready for the next sparse job. Dense
-	// jobs or shifted copies always use the full preparation path.
-	const bool sparse=layers && download<=B/3;
-	const bool clean=sparse && fScratchClear;
 	fScratchClear=false;
-	const bool band=clean && std::all_of(cmd.rect,cmd.rect+count,[&](const n150_frame_rect& r) {
-		return r.op==N150_FRAME_COPY && r.y==cmd.rect[0].y && r.h==cmd.rect[0].h;
-	});
 	if (!clean && (count!=1 || cmd.rect[0].op!=N150_FRAME_COPY
 		|| cmd.rect[0].w!=W || cmd.rect[0].h!=H)) memset(in,0,B);
 	if (band) {
-		copyBand<false>(logical,in,out,cmd.rect,layers,count);
+		copyBand<false>(logical,in,out,cmd.rect,layers,count,first);
 		upload=download;
 		t.layerInput+=upload;
 	} else for (unsigned i=0;i<count;++i) {
@@ -483,7 +516,8 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	if (layers) {
 		// Commit only after the exact echo and pixel checks. Retain no
 		// pointers into the borrowed windows or their CPU remainder.
-		memcpy(fLayerRects,expected.rect,count*sizeof(*rects));
+		// A trimmed wire request does not replace the original geometry.
+		if (!matching) memcpy(fLayerRects,expected.rect,count*sizeof(*rects));
 		fLayerCount=count;
 		++t.layerFrames;
 	}

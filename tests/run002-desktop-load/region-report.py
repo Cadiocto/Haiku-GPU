@@ -14,7 +14,7 @@ FIELDS = ('angle spans frame kept controls blits transfers upload_B download_B p
 PIXELS = 960*540
 
 
-def parse(path, reuse):
+def parse(path, reuse, trimmed=False, mixed=False):
     data = path.read_bytes()
     lines = data.decode('ascii').splitlines()
     cases = [(a, n, f) for a in (90, 270) for n in range(1, 17) for f in range(1, 17)]
@@ -24,11 +24,13 @@ def parse(path, reuse):
         kept = int(reuse and (frame-1)%4 >= 2)
         submitted = 1-kept
         copies = submitted*count
-        size = submitted*4*PIXELS
+        window = (1, 32, 375, 540)[(frame-1)//4] if mixed else 1
+        height = window if trimmed else 540
+        size = submitted*4*960*height
         values = list(map(int, line.split()))
         if (len(values) != len(FIELDS) or min(values) < 0 or
                 values[:10] != [angle, count, frame, kept, submitted, copies,
-                                copies*540*2, size, size, PIXELS]):
+                                copies*height*2, size, size, PIXELS]):
             raise ValueError(f'wrong order, coverage or transfer count {path} {line}')
         row = dict(zip(FIELDS, values))
         if (row['draw_ns'] < row['ioctl_ns'] or row['draw_cpu_ns'] < row['ioctl_cpu_ns']
@@ -49,17 +51,27 @@ def summary(rows):
                 us_p50_p95_p99={k[:-3]: ranks(k) for k in rows[0] if k.endswith('_ns')})
 
 
+def settings(directory):
+    profile = (directory/'profile.txt').read_text().strip()
+    if profile not in ('--repeat-regions', '--compare-bands', '--mixed-bands'):
+        raise ValueError('invalid workload')
+    return profile != '--repeat-regions', profile == '--mixed-bands'
+
+
 def collect(directory, binaries):
     # Both processes have the same CPU affinity. A token requests exactly
     # one timed frame. No pipe operations occur inside a measured section.
     from contextlib import ExitStack
+    prior, mixed = settings(directory)
     versions = ('old', 'new')
     for iteration in (1, 2, 3):
         with ExitStack() as stack:
             children = {}
             output = {}
             for name in versions:
-                child = subprocess.Popen([binaries/('model-'+name), name, '8'],
+                mode = 'band' if name == 'old' and prior else name
+                args = [binaries/('model-'+name), mode, '8', 'mixed' if mixed else 'edges']
+                child = subprocess.Popen(args,
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE)
                 stack.callback(child.wait)
                 stack.callback(child.kill)
@@ -122,12 +134,24 @@ def report(directory):
                   compiler=subprocess.check_output([os.getenv('CXX', 'g++'), '--version'],
                                                    text=True).splitlines()[0],
                   trace_sha256={})
+    # Earlier archives used the WORK baseline with whole-row returns
+    # and predate profile.txt. Only accept that known client as legacy.
+    legacy = not (directory/'profile.txt').exists()
+    if legacy:
+        expected = '2488a7708edae1640f42126c280333a17b2e7445f93800a1aafea4fd5b77c78a  N150FrameClient.cpp'
+        if expected not in (directory/'new.sha256').read_text().splitlines():
+            raise ValueError('missing workload profile')
+        prior = mixed = False
+    else:
+        prior, mixed = settings(directory)
+    result['baseline'] = 'band' if prior else 'TL18 WORK'
+    result['profile'] = 'mixed' if mixed else 'edges'
     batches = {}
     for version in ('old', 'new'):
         pooled = []
         for iteration in (1, 2, 3):
             path = directory/f'{version}-{iteration}.trace'
-            pooled.extend(parse(path, version == 'new'))
+            pooled.extend(parse(path, version == 'new' or prior, version == 'new' and not legacy, mixed))
             result['trace_sha256'][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
         batches[version] = pooled
         data = result[version] = {'sources': (directory/f'{version}.sha256').read_text().splitlines()}
@@ -140,10 +164,15 @@ def report(directory):
                 'edit': summary(edited),
                 'edit_after_repeat': summary([r for r in edited if r['frame'] > 1 and r['frame']%4 == 1]),
                 'edit_after_edit': summary([r for r in edited if r['frame']%4 == 2]),
-                'edit_last': summary([r for r in rows if r['frame']%8 in (1, 6)]),
-                'edit_first': summary([r for r in rows if r['frame']%8 in (2, 5)]),
                 'spans_5_16': summary([r for r in rows if r['spans'] > 4]),
             }
+            group = data[str(angle or 'both')]
+            if mixed:
+                for index, height in enumerate((1, 32, 375, 540)):
+                    group[f'edit_rows_{height}'] = summary([r for r in edited if (r['frame']-1)//4 == index])
+            else:
+                group['edit_last'] = summary([r for r in edited if r['frame']%8 in (1, 6)])
+                group['edit_first'] = summary([r for r in edited if r['frame']%8 in (2, 5)])
     result['paired'] = {}
     for group, selector in (('all', lambda f: True), ('edit', lambda f: (f-1)%4 < 2),
                             ('repeat', lambda f: (f-1)%4 >= 2),
@@ -151,6 +180,11 @@ def report(directory):
                             ('edit_after_repeat', lambda f: f > 1 and f%4 == 1)):
         result['paired'][group] = paired(*([r for r in rows if selector(r['frame'])]
                                             for rows in batches.values()))
+    if mixed:
+        for index, height in enumerate((1, 32, 375, 540)):
+            result['paired'][f'edit_rows_{height}'] = paired(*(
+                [r for r in rows if (r['frame']-1)//4 == index and (r['frame']-1)%4 < 2]
+                for rows in batches.values()))
     return result
 
 

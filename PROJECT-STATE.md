@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Пропуск неизменённых строк после двух повторов
+
+N150FrameClient укорачивает запрос REGIONS только для строк с полным побайтовым совпадением всех участвующих участков. Размер видимой области и верификация 9 216 000 байт ответа сохраняются. Резервный CPU и поворот по-прежнему доступны.
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1 собирает 09d01f80. Полный bash experiments/run002/run-bcs0-host-tests.sh на fdb56d63 завершён с CP37D_BCS0_HOST_QUALIFICATION=PASS. Новые строки проверены отдельно. База [435358a1](https://github.com/Cadiocto/Haiku-GPU/commit/435358a1d79c9ab45d0d5df2bb6bffaa08503378).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Частный Media Kit для приложения Direct
 
 Одного отдельного MediaPlayer недостаточно. Системный Media Kit заново выбирает зарегистрированный ffmpeg. В stage-direct-app.py, N150PrivatePlugin.h и build-direct.sh для N150Player используется своя libmedia.so и локальный модуль. Автозагрузка и зарегистрированные обработчики Live сохранены.

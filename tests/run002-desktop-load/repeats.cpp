@@ -92,9 +92,15 @@ void bandFault(unsigned angle,int byte)
 	const auto send=[&] { return client.submit(queue,logical,front,angle,1,box,2,1,source); };
 	assert(send());
 	for (int pass=0;pass<2;++pass) {
+		const auto previous=client.traffic();
 		raw[3+(rows+6)*inPitch+17]^=0x40;
 		raw[3+11*inPitch+4*width-1]^=0x01;
 		assert(send());
+		const auto& t=client.traffic();
+		// The first changed row is in the second source. The last is
+		// in the first source. Both spans retain rows 6 through 11.
+		assert(t.uploaded==previous.uploaded+6*2*width*4);
+		assert(t.downloaded==previous.downloaded+6*2*width*4);
 		for (unsigned n=0;n<2;++n)
 			for (unsigned j=0;j<rows;++j)
 				assert(!memcmp(back.data()+(y+j)*pitch+box[n].x,source[n].pixels+j*inPitch,4*width));
@@ -111,7 +117,56 @@ void bandFault(unsigned angle,int byte)
 	const auto& t=client.traffic();
 	assert(model.sequence==4 && !model.open && model.closes==1);
 	assert(t.failed==1 && t.verified==before.verified && t.committed==before.committed);
+	assert(t.uploaded==before.uploaded+2*width*4 && t.downloaded==before.downloaded+2*width*4);
 	assert(back==copy && std::all_of(panel.begin(),panel.end(),[](auto p){return p==0xaabbccdd;}));
+}
+
+// Even a logical edit outside the prior submitted band must be found.
+// Change one byte of every row in two pitched layers at different times,
+// restore that row, then exercise the complete interval and exact keeps.
+void checkBandRows(unsigned angle)
+{
+	model={};
+	constexpr unsigned rows=17,a=41,b=92;
+	std::vector<uint32_t> one((a+2)*rows,0x42abcdef),two((b+7)*rows,0x120077ff);
+	std::vector<uint32_t> output(pitch*H,0x40404040),panel(H*W,0xaabbccdd);
+	const Surface logical{reinterpret_cast<uint8_t*>(output.data()),4*output.size(),W,H,4*pitch};
+	const Surface front{reinterpret_cast<uint8_t*>(panel.data()),4*panel.size(),H,W,4*H};
+	DesktopQueue queue;
+	FrameClient client;
+	n150_frame_rect box[]={{x,y,a,rows,x,y,0,N150_FRAME_COPY},
+		{x+52,y,b,rows,x+52,y,0,N150_FRAME_COPY}};
+	const LayerSource source[]={{reinterpret_cast<const uint8_t*>(one.data()),4*(a+2)},
+		{reinterpret_cast<const uint8_t*>(two.data()),4*(b+7)}};
+	auto expected=output;
+	const auto& traffic=client.traffic();
+	const auto send=[&](unsigned height) {
+		const auto previous=traffic;
+		auto prior=model;
+		assert(client.submit(queue,logical,front,angle,1,box,2,1,source));
+		const size_t bytes=height*(a+b)*4;
+		assert(traffic.verified==previous.verified+bool(height));
+		assert(traffic.keptFrames==previous.keptFrames+!height);
+		assert(traffic.uploaded==previous.uploaded+bytes && traffic.downloaded==previous.downloaded+bytes);
+		assert(traffic.committed==previous.committed+bytes && model.transfers==prior.transfers+4*height);
+		for (unsigned n=0;n<2;++n)
+			for (unsigned j=0;j<rows;++j)
+				memcpy(expected.data()+(y+j)*pitch+box[n].x,source[n].pixels+j*source[n].pitch,4*box[n].w);
+		assert(output==expected);
+	};
+	send(rows);
+	for (unsigned j=0;j<rows;++j) {
+		send(0);
+		one[j*(a+2)+a-1]^=1;
+		send(1);
+		output[(y+rows-1-j)*pitch+x+52]^=0x100;
+		send(1);
+	}
+	two[0]^=1;
+	one[(rows-1)*(a+2)]^=1;
+	send(rows);
+	send(0);
+	assert(std::all_of(panel.begin(),panel.end(),[](auto p){return p==0xaabbccdd;}));
 }
 
 void run(unsigned angle,bool reuse)
@@ -150,7 +205,8 @@ void run(unsigned angle,bool reuse)
 			assert(t.verified==before.verified+!keep && t.verified==model.sequence);
 			assert(t.keptFrames==before.keptFrames+keep && t.keptPixels==before.keptPixels+keep*w*h);
 			assert(t.controls==t.verified+1 && t.layerFrames==t.verified && !t.splitFrames);
-			assert(output==expected && t.committed==t.verified*w*h*4 && !t.failed);
+			const auto rows=reuse && i && batch.count==1 ? 1u:h;
+			assert(output==expected && t.committed==before.committed+!keep*w*rows*4 && !t.failed);
 		}
 	}
 	assert(std::all_of(panel.begin(),panel.end(),[](auto p){return p==0xaabbccdd;}));
@@ -175,8 +231,10 @@ int main(int argc,char** argv)
 	for (unsigned angle:{90u,270u}) {
 		if (!baseline) {
 			interiorChanges(angle);
+			checkBandRows(angle);
 			bandFault(angle,-1);
-			for (unsigned at:{0u,y*W*4-1,y*W*4,(y*W+x+63)*4,
+			for (unsigned at:{0u,y*W*4-1,y*W*4,((y+3)*W+x+63)*4,
+					(y+3)*W*4-1,(y+3)*W*4,(y+4)*W*4-1,(y+4)*W*4,
 					(y+13)*W*4-1,(y+13)*W*4,W*H*4-1})
 				bandFault(angle,int(at));
 		}

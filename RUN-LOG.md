@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Пропуск неизменённых строк после двух повторов
+
+Три серии по три парных прохода tests/run002-desktop-load/check.sh с --repeat-regions. Проверки SSE2, скалярной обработки, изменений в середине, B_BUSY, прерываний и искажений. В объединённом дереве ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-desktop-load/check.sh <Source>, rc=0.
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1 собирает 09d01f80. Полный bash experiments/run002/run-bcs0-host-tests.sh на fdb56d63 завершён с CP37D_BCS0_HOST_QUALIFICATION=PASS. Новые строки проверены отдельно. База [435358a1](https://github.com/Cadiocto/Haiku-GPU/commit/435358a1d79c9ab45d0d5df2bb6bffaa08503378).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Частный Media Kit для приложения Direct
 
 bash tests/run002-tl18-desktop/check-direct-native.sh <staged> и python3 -B experiments/run002/integration/check-direct-runtime.py <native132> --reference-iso <122.iso>, rc=0. Повторены политика зависимостей, отказы при подмене файла и проверка частного загрузчика.
