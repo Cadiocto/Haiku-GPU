@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Явный режим I/P для частного N150Player
+
+Для следующей сборки проверить цель с 53 импортами, частный FFmpeg и новый конструктор IP. В №132 активен обычный путь Media Kit и частный пакет этого коммита ещё отсутствует. Физических результатов нет.
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1, 09d01f80. [ZIP 18149177710](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038/artifacts/18149177710) SHA-256 b51790068f3355dc1e2ca3430f471eaed6d81bdeb0a60583def0ce7d68a5bb0f. Распакованный ISO 323 813 376 байт, SHA-256 861896170ad614e00903f1c1509cda55dbb58b929801ea22cae757b18e8d7cd5. База [575e780c](https://github.com/Cadiocto/Haiku-GPU/commit/575e780c2c4750b4acef5bc1ce218ac1df233630).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Две загрузки №132 и проверка пропуска строк после внешних правок
 
 Проверить сам загруженный [образ №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038/artifacts/18149177710), затем собрать новую объединённую редакцию с peer/v2, Direct, Iris и изменениями 2D. В №132 эти последние изменения не включены.

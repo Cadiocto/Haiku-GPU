@@ -35,7 +35,19 @@ static int runWindow(int argc,char** argv,TransportDriver& driver,int count)
 	CheckWindow sink{driver,hd?1080:h};
 	WindowWorker<CheckWindow> worker(sink);
 	assert(worker.run(1,argv,Adapter::Software)==1);
+	if (!access("ip-error",F_OK)) {
+		assert(worker.run(argc,argv,Adapter::Software)==1);
+		const bool lost=driver.fault==TransportDriver::LostSubmit;
+		assert(driver.issued==unsigned(lost) && !driver.reads && !sink.drawn);
+		if (!lost) assert(!driver.allocated && !driver.context);
+		fprintf(stderr,"IP_REJECT submitted=%u published=0\n",driver.issued);
+		return 1;
+	}
 	assert(!worker.run(argc,argv,Adapter::Software));
+	if (driver.profile==RENKU_AVC_HIGH_IP) {
+		assert(driver.allocated==20);
+		printf("IP_WORKER targets=%u submitted=%u\n",driver.allocated,driver.issued);
+	}
 	const auto& t=worker.traffic();
 	const uint64_t len=uint64_t(driver.codedWidth)*driver.codedHeight*3/2*(driver.ten?2:1);
 	assert(!driver.context && driver.freed==driver.allocated && driver.reads==driver.waits

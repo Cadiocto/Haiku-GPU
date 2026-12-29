@@ -24,7 +24,7 @@ struct TransportDriver {
 		abort();
 	}
 	static inline TransportDriver* endpoint;
-	TransportDriver(VAProfile p,bool high) : ten(high)
+	TransportDriver(VAProfile p,bool high,bool ip=false) : ten(high)
 	{
 		assert(!endpoint);
 		endpoint=this;
@@ -44,6 +44,11 @@ struct TransportDriver {
 			case VAProfileVP9Profile2: profile=RENKU_VP9_2; mask=4; break;
 			case VAProfileAV1Profile0: profile=ten ? RENKU_AV1_MAIN10 : RENKU_AV1_MAIN; mask=8; break;
 			default: abort();
+		}
+		if (ip) {
+			assert(p==VAProfileH264High && !high);
+			profile=RENKU_AVC_HIGH_IP;
+			mask=RENKU_N150_CODEC_AVC_IP_ONLY;
 		}
 		state.caps={1,32,0x46d48086,0x80391e50,0,0,0,0};
 		assert(__vaDriverInit_1_22(&driver)==VA_STATUS_ERROR_INVALID_DISPLAY && !driver.pDriverData);
@@ -69,11 +74,13 @@ struct TransportDriver {
 		switch (in.op) {
 			case RENKU_VLD_LIMITS:
 				out.profiles=profile;
+				if (profile==RENKU_AVC_HIGH_IP) out.profiles|=RENKU_AVC_HIGH_IDR;
 				out.max_width=out.max_height=4096;
 				break;
 			case RENKU_VLD_BIND: {
 				assert(!context && in.width==codedWidth && in.height==codedHeight && in.count && in.count<=64
 					&& in.bytes==in.count*4 && in.profile==profile);
+				if (profile==RENKU_AVC_HIGH_IP) assert(in.count>=2 && in.count<=20);
 				const auto* ids=reinterpret_cast<unsigned*>(in.address);
 				for (unsigned i=0;i<in.count;++i) targets[i]={ids[i],0,0};
 				allocated=in.count;

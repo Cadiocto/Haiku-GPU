@@ -101,7 +101,9 @@ def runtime(components, candidate, scratch):
             "unresolved opt-in VA IP transport")
     if available:
         require(b"RenkuOS N150 AVC High IP subset\0" in bins[va.DRIVER], "IP vendor")
-    print("DIRECT_DISPATCH=PASS WINDOW_EGL=%d VA_TRANSFER=%d IP_API=%d IP_FFMPEG=%d DIRECT_IP=0" %
+    if candidate not in HISTORICAL:
+        require(available and selected, "missing explicit renku-ip connection")
+    print("DIRECT_DISPATCH=PASS WINDOW_EGL=%d VA_TRANSFER=%d IP_API=%d IP_FFMPEG=%d DIRECT_IP_DEFAULT=0" %
           (len(EGL), len(TRANSFER), available, selected))
     return payload
 
@@ -147,7 +149,8 @@ def routes(payload, tree, scratch, reference_iso):
         missing = {name for name in worker.imports-exports if name.startswith(("va", "av"))}
         require(not missing, ("unresolved worker imports", sorted(missing)))
         require(b"RenkuOS N150 native VLD\0" in payload[program]
-                and b"renku-ip\0" not in payload[program], "unexpected Direct mode")
+                and b"RenkuOS N150 AVC High IP subset\0" in payload[program]
+                and b"renku-ip\0" in payload[program], "missing explicit Direct IP mode")
     if reference_iso:
         for lib in FFMPEG:
             target = tree.provider(app.PLUGIN, lib, app.PLAYER)

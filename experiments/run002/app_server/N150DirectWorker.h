@@ -92,7 +92,9 @@ private:
 		c.chroma_sample_location=AVChromaLocation(defaults.chroma);
 		c.extradata_size=q.bytes;
 		if (q.bytes && !(c.extradata=static_cast<uint8_t*>(av_malloc(q.bytes)))) return AVERROR(ENOMEM);
-		const int rc=pipe.receive(c.extradata,q.bytes) ? decoder.openSurfaces(c):AVERROR(EIO);
+		const auto mode=defaults.reserved==trustedHighIp ? n150_stream::Connection::TrustedHighIp
+			: n150_stream::Connection::General;
+		const int rc=pipe.receive(c.extradata,q.bytes) ? decoder.openSurfaces(c,mode):AVERROR(EIO);
 		av_free(c.extradata);
 		return rc;
 	}

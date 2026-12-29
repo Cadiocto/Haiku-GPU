@@ -106,8 +106,9 @@ extern "C" void checkSoftware(const char* path,const char* reference)
 	assert(!n150_stream::candidate(AV_CODEC_ID_AV1,AV_PROFILE_AV1_MAIN,AV_PIX_FMT_YUV444P));
 	const bool fallback=getenv("N150_TEST_FALLBACK");
 	const auto pixel=fallback ? AV_PIX_FMT_YUV420P:AV_PIX_FMT_YUV420P10LE;
-	for (const char* mode:{"1","direct","auto-direct"}) {
-		if (fallback && strcmp(mode,"auto-direct")) continue;
+	for (const char* mode:{"1","direct","auto-direct","renku-ip"}) {
+		if (getenv("N150_TEST_IP") ? strcmp(mode,"renku-ip")!=0 : !strcmp(mode,"renku-ip")) continue;
+		if (fallback && strcmp(mode,"auto-direct") && strcmp(mode,"renku-ip")) continue;
 		assert(!setenv("RENKU_N150_PRIVATE_VA",mode,1));
 		AVCodecDecoder d;
 		assert(!avformat_open_input(&d.input,path,nullptr,nullptr));
@@ -157,7 +158,8 @@ static AVCodecDecoder decoder;
 extern "C" bool open_stream(const char* path,const char* name)
 {
 	checkReader();
-	if (getenv("N150_WINDOW")) assert(!setenv("RENKU_N150_PRIVATE_VA","auto-direct",1));
+	if (getenv("N150_TEST_IP")) assert(!setenv("RENKU_N150_PRIVATE_VA","renku-ip",1));
+	else if (getenv("N150_WINDOW")) assert(!setenv("RENKU_N150_PRIVATE_VA","auto-direct",1));
 	if (getenv("N150_FRACTIONAL")) softwareRecovery(path);
 	auto& d=decoder;
 	assert(!avformat_open_input(&d.input,path,nullptr,nullptr));
@@ -175,6 +177,15 @@ extern "C" bool open_stream(const char* path,const char* name)
 	d.fCodecContext->color_trc=AVCOL_TRC_UNSPECIFIED;
 	d.fCodecContext->chroma_sample_location=AVCHROMA_LOC_UNSPECIFIED;
 	return d._OpenVideoCodec()==B_OK && !avcodec_is_open(d.fCodecContext);
+}
+extern "C" void checkNoReplay()
+{
+	auto& d=decoder;
+	assert(d._ResetTempPacket());
+	assert(d._DecodeNextVideoFrame()!=B_OK);
+	assert(d.fRun002Stream.selected() && !avcodec_is_open(d.fCodecContext));
+	assert(!d.fRun002Stream.frames() && !d.fRun002Stream.stop());
+	puts("IP_SUBMIT_FAILURE CPU_REPLAY=0");
 }
 extern "C" void negotiate(bool seek)
 {

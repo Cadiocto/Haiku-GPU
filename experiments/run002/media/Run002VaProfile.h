@@ -163,7 +163,12 @@ inline VaProbe probeVaDecode(VADisplay display,uint32_t codecs,VAProfile profile
 		case VAProfileAV1Profile0: codec=RENKU_N150_CODEC_AV1; break;
 		default: break;
 	}
-	if (!(codec&codecs)) return {VA_STATUS_ERROR_UNSUPPORTED_PROFILE};
+	// A restricted display never authorizes general H.264. Resolve only
+	// the explicitly requested High profile and aligned coded allocation.
+	if (codecs&RENKU_N150_CODEC_AVC_IP_ONLY) {
+		if (codecs!=RENKU_N150_CODEC_AVC_IP_ONLY || profile!=VAProfileH264High || ten || width>1920 || height>1088
+			|| ((width|height)&15)) return {VA_STATUS_ERROR_UNSUPPORTED_PROFILE};
+	} else if (!(codec&codecs)) return {VA_STATUS_ERROR_UNSUPPORTED_PROFILE};
 
 	const uint32_t target=ten ? VA_RT_FORMAT_YUV420_10 : VA_RT_FORMAT_YUV420;
 	VAConfigAttrib rt{VAConfigAttribRTFormat,VA_ATTRIB_NOT_SUPPORTED};

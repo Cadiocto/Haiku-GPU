@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Явный режим I/P для частного N150Player
+
+N150_TEST_RENKU_IP=only N150_TEST_VA_TRANSFER=1 bash tests/run002-tl18-desktop/check-direct.sh <host> <Source>, повтор с частным FFmpeg 6.1.5, общие прогоны tests/run002-stream/check.sh на обоих ABI. rc=0. Загруженный ZIP №132 проверен с распаковкой и SHA-256 ISO.
+
+[Live №132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) attempt 1, 09d01f80. [ZIP 18149177710](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038/artifacts/18149177710) SHA-256 b51790068f3355dc1e2ca3430f471eaed6d81bdeb0a60583def0ce7d68a5bb0f. Распакованный ISO 323 813 376 байт, SHA-256 861896170ad614e00903f1c1509cda55dbb58b929801ea22cae757b18e8d7cd5. База [575e780c](https://github.com/Cadiocto/Haiku-GPU/commit/575e780c2c4750b4acef5bc1ce218ac1df233630).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Две загрузки №132 и проверка пропуска строк после внешних правок
 
 В модели check-rows.sh с ASan+UBSan для SSE2 и SCALAR=1. В полном переборе 184 сессии, 6072 запроса, 1509 внешних правок, 1491 пропуск и 184 сбоя выдачи. Дополнительно в объединённом дереве по 21 сессии с seed 150018, rc=0. Проверка 9 216 000 байт сохранена.

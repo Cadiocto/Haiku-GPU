@@ -45,8 +45,12 @@ static uint64_t checked=0;
 static std::vector<uint8_t> pixels(W*H*4);
 
 extern "C" int __wrap_av_hwdevice_ctx_create(AVBufferRef** out,AVHWDeviceType type,
-	const char* name,AVDictionary*,int)
+	const char* name,AVDictionary* options,int)
 {
+	if (TransportDriver::endpoint && TransportDriver::endpoint->profile==RENKU_AVC_HIGH_IP) {
+		const auto* item=av_dict_get(options,"connection_type",nullptr,0);
+		assert(item && !strcmp(item->value,"renku-ip") && av_dict_count(options)==1);
+	} else assert(!options);
 	assert(type==AV_HWDEVICE_TYPE_VAAPI && !strcmp(name,"/dev/misc/n150_render"));
 	assert(TransportDriver::endpoint);
 	*out=av_hwdevice_ctx_alloc(type);

@@ -8,6 +8,22 @@
 #include "N150DirectWorker.h"
 #include "N150WindowWorker.h"
 
+// Inject a request for 21 targets before the frame-pool API can bind it.
+extern "C" int __real_avcodec_get_hw_frames_parameters(
+	AVCodecContext*,AVBufferRef*,AVPixelFormat,AVBufferRef**);
+extern "C" int __wrap_avcodec_get_hw_frames_parameters(
+	AVCodecContext* codec,AVBufferRef* device,AVPixelFormat format,AVBufferRef** result)
+{
+	const int status=__real_avcodec_get_hw_frames_parameters(codec,device,format,result);
+	if (!status && !access("ip-large-pool",F_OK)) {
+		assert(TransportDriver::endpoint->profile==RENKU_AVC_HIGH_IP);
+		auto* pool=reinterpret_cast<AVHWFramesContext*>((*result)->data);
+		pool->initial_pool_size=18; // +3 working surfaces
+		fprintf(stderr,"IP_INJECT targets=21\n");
+	}
+	return status;
+}
+
 namespace n150_gl {
 #include "transfer.inc"
 #include "window.inc"
@@ -44,7 +60,27 @@ static int child(int argc,char** argv)
 	FILE* input=fopen("setting","r");
 	int profile,ten,count;
 	assert(input && fscanf(input,"%d%d%d",&profile,&ten,&count)==3 && !fclose(input));
-	TransportDriver driver(VAProfile(profile),ten);
+	const bool ip=!access("ip",F_OK);
+	TransportDriver driver(VAProfile(profile),ten,ip);
+	if (ip) {
+		assert(!n150_media::VaDecoder::ipPoolSize(1) && n150_media::VaDecoder::ipPoolSize(2)
+			&& n150_media::VaDecoder::ipPoolSize(20) && !n150_media::VaDecoder::ipPoolSize(21));
+		if (!access("ip-vendor",F_OK)) driver.driver.str_vendor="RenkuOS N150 native VLD";
+		if (!access("ip-capacity",F_OK)) driver.driver.max_profiles=9;
+		if (!access("ip-list",F_OK)) driver.va.vaQueryConfigProfiles=
+			[](VADriverContextP,VAProfile* p,int* n) -> VAStatus {
+				p[0]=p[1]=VAProfileH264High;
+				*n=2;
+				return VA_STATUS_SUCCESS;
+			};
+		if (!access("ip-profile",F_OK)) driver.va.vaQueryConfigProfiles=
+			[](VADriverContextP,VAProfile* p,int* n) -> VAStatus {
+				p[0]=VAProfileH264Main;
+				*n=1;
+				return VA_STATUS_SUCCESS;
+			};
+		if (!access("ip-lost",F_OK)) driver.fault=TransportDriver::LostSubmit;
+	}
 	if (!access("window",F_OK)) return runWindow(argc,argv,driver,count);
 	Context c;
 	Pattern pattern(driver,true);

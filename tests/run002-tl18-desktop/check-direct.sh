@@ -53,7 +53,7 @@ bash "$here/../boot/stage-live-media.sh" os > base.log
 python3 -B "$here/../boot/media/stage-direct-video.py" os
 if python3 -B "$here/../boot/media/stage-direct-video.py" os 2> repeat.log; then exit 1; fi
 grep -q 'unexpected staged blob' repeat.log
-if [[ ${N150_TEST_WINDOW:-0} != 0 && -n "$source_root" && -f "$source_root/headers/os/interface/View.h" ]]; then
+if [[ ( ${N150_TEST_WINDOW:-0} != 0 || ${N150_TEST_RENKU_IP:-0} != 0 ) && -n "$source_root" && -f "$source_root/headers/os/interface/View.h" ]]; then
     bash "$tests/check-window-headers.sh" "$source_root" os "$sdk" "$va" "$host/khronos"
 fi
 src=os/src/add-ons/media/plugins/ffmpeg
@@ -143,7 +143,8 @@ flags+=(-idirafter "$tests/../run002-mock" -I"$here/../app_server" -I"$here/../r
 "${CXX:-g++}" "${flags[@]}" -fPIC -shared "$here/libva/renku_iHD.cpp" -Wl,--wrap=ioctl -o renku_iHD_drv_video.so
 "${CXX:-g++}" "${flags[@]}" -no-pie "$tests/direct-worker.cpp" \
     "$here/../app_server/"{N150TiledRenderer,N150ScreenDamage}.cpp \
-    -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create ./renku_iHD_drv_video.so \
+    -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create \
+    -Wl,--wrap=avcodec_get_hw_frames_parameters ./renku_iHD_drv_video.so \
     "${libs[@]}" "${va_lib[@]}" -o worker
 if [[ ${N150_TEST_VA_TRANSFER:-0} == 1 ]]; then ./worker --transfer-faults; fi
 # Known unsupported High 10 must select software before launching VA.
@@ -154,6 +155,10 @@ ffmpeg -v error -xerror -nostdin -y -threads 1 -i cpu-high10.mkv -pix_fmt yuv420
     -threads 1 -f rawvideo cpu-ref.yuv
 ./unexported --cpu cpu-high10.mkv cpu-ref.yuv 2>cpu.log
 [[ $(grep -c '^N150_MEDIAKIT source=cpu reason=unsupported-format codec=h264$' cpu.log) == 3 ]]
+if [[ ${N150_TEST_RENKU_IP:-0} != 0 ]]; then
+    source "$tests/check-renku-ip.inc"
+    if [[ $N150_TEST_RENKU_IP == only ]]; then exit 0; fi
+fi
 if [[ ${N150_TEST_WINDOW:-0} != 0 ]]; then
     source "$tests/check-window.inc"
     if [[ $N150_TEST_WINDOW == only ]]; then exit 0; fi

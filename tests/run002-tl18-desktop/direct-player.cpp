@@ -12,6 +12,7 @@
 
 extern "C" bool open_stream(const char*,const char*);
 extern "C" void negotiate(bool);
+extern "C" void checkNoReplay();
 extern "C" int64_t frame(void*);
 extern "C" void close_stream();
 extern "C" void check_v1();
@@ -142,6 +143,10 @@ int main(int argc,char** argv)
 		return 0;
 	}
 	assert(open_stream(argv[1],argv[2]));
+	if (getenv("N150_TEST_LOST")) {
+		checkNoReplay();
+		return 0;
+	}
 	Buffer buffer{};
 	memset(buffer.Data(),0xa5,sizeof(buffer.storage));
 	Clock clock;

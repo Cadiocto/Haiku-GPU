@@ -18,7 +18,8 @@ static image_id
 n150LoadRegisteredPlugin(const entry_ref& ref, const char* original)
 {
 	const char* mode = getenv("RENKU_N150_PRIVATE_VA");
-	const bool automatic = mode != NULL && strcmp(mode, "auto-direct") == 0;
+	const bool automatic = mode != NULL && (strcmp(mode, "auto-direct") == 0
+		|| strcmp(mode, "renku-ip") == 0);
 	entry_ref ffmpeg;
 	if ((automatic || (mode != NULL && strcmp(mode, "direct") == 0))
 		&& get_ref_for_path("/boot/system/add-ons/media/plugins/ffmpeg",

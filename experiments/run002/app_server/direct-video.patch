@@ -18,42 +18,46 @@
 +		held=false;
 +		return true;
 +	}
-+	bool launch(const AVCodecContext& context,bool direct=false)
-@@ -32,0 +48,4 @@
++	bool launch(const AVCodecContext& context,bool direct=false,bool ip=false)
+@@ -28 +43 @@
+-		if (active() || !bit || !sizeOk(context.width,context.height)
++		if (active() || !bit || (ip && (!direct || bit!=1)) || !sizeOk(context.width,context.height)
+@@ -32,0 +48,5 @@
 +		held=false;
++		highIp=ip;
 +		claim=direct ? reinterpret_cast<n150_direct::Claim>(
 +			dlsym(RTLD_DEFAULT,"n150_player_claim_v2")):nullptr;
 +		if (direct && !claim) return false;
-@@ -43 +62,3 @@
+@@ -43 +63,3 @@
 -			char path[]="/boot/system/data/n150-va/n150-va-link-check";
 +			char v1[]="/boot/system/data/n150-va/n150-va-link-check";
 +			char v2[]="/boot/system/data/n150-va/n150-va-direct";
 +			char* path=direct ? v2:v1;
-@@ -45 +66,2 @@
+@@ -45 +67,2 @@
 -			char option[]="--decode";
 +			char mode1[]="--decode",mode2[]="--direct";
 +			char* option=direct ? mode2:mode1;
-@@ -114 +136,2 @@
+@@ -114 +137,2 @@
 -		seekFailed=!(stop() && launch(context));
 +		const bool direct=claim!=nullptr;
-+		seekFailed=!(stop() && launch(context,direct));
-@@ -154 +177,3 @@
++		seekFailed=!(stop() && launch(context,direct,highIp));
+@@ -154 +178,3 @@
 -		q.abi=version;
 +		if (held && q.op!=Close && q.op!=n150_direct::present
 +			&& q.op!=n150_direct::discard) return fail();
 +		q.abi=claim ? n150_direct::version:version;
-@@ -158,0 +184,2 @@
+@@ -158,0 +185,2 @@
 +		const n150_direct::Track track{uint32_t(matrix),uint32_t(range),uint32_t(primaries),
-+			uint32_t(transfer),uint32_t(chroma),0};
-@@ -159,0 +187 @@
++			uint32_t(transfer),uint32_t(chroma),highIp ? n150_direct::trustedHighIp:0};
+@@ -159,0 +188 @@
 +			|| (claim && q.op==Open && (!track.valid() || !socket.transmit(&track,sizeof(track),emit)))
-@@ -161 +189 @@
+@@ -161 +190 @@
 -			|| r.abi!=version || r.serial!=serial) return fail();
 +			|| r.abi!=q.abi || r.serial!=serial) return fail();
-@@ -171 +199 @@
+@@ -171 +200 @@
 -		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || !validSurface(r.surface)
 +		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || (claim ? r.surface!=0 : !validSurface(r.surface))
-@@ -175,0 +204,11 @@
+@@ -175,0 +205,11 @@
 +		if (claim) {
 +			if (r.bytes) return fail();
 +			// Metadata for negotiation only. This AVFrame has no pixel
@@ -65,22 +69,26 @@
 +			held=true;
 +			return 0;
 +		}
-@@ -206,0 +246,2 @@
+@@ -206,0 +247,2 @@
 +	n150_direct::Claim claim=nullptr;
-+	bool held=false;
++	bool held=false,highIp=false;
 --- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
 +++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
-@@ -419 +419,5 @@
+@@ -419,2 +419,8 @@
 -	if (privateVa && !strcmp(privateVa, "1") && fContextCodec == fCodec) {
-+	const bool automatic = privateVa && !strcmp(privateVa, "auto-direct");
+-		if (n150_stream::candidate(*fCodecContext,
++	const bool highIp = privateVa && !strcmp(privateVa, "renku-ip");
++	const bool automatic = highIp || (privateVa && !strcmp(privateVa, "auto-direct"));
 +	const bool direct = automatic || (privateVa && !strcmp(privateVa, "direct"));
-+	if (direct && fInputFormat.user_data_type == B_CODEC_TYPE_INFO)
-+		n150_direct::restore(fInputFormat.user_data, *fCodecContext);
++	const bool metadata = direct && fInputFormat.user_data_type == B_CODEC_TYPE_INFO
++		&& n150_direct::restore(fInputFormat.user_data, *fCodecContext, highIp);
 +	if (privateVa && (direct || !strcmp(privateVa, "1")) && fContextCodec == fCodec) {
-@@ -422 +426,11 @@
++		if ((!highIp || (metadata && fCodecContext->codec_id == AV_CODEC_ID_H264))
++			&& n150_stream::candidate(*fCodecContext,
+@@ -422 +428,11 @@
 -			return fRun002Stream.launch(*fCodecContext) ? B_OK : B_ERROR;
 +		{
-+			if (fRun002Stream.launch(*fCodecContext, direct))
++			if (fRun002Stream.launch(*fCodecContext, direct, highIp))
 +				return B_OK;
 +			// Only Open has run. No packet or DPB has changed hands yet.
 +			if (!automatic || fRun002Stream.selected()
@@ -90,10 +98,10 @@
 +				fCodec->name);
 +			return B_OK;
 +		}
-@@ -782 +796 @@
+@@ -782 +798 @@
 -	bool decodeNow = fDecodedDataSizeInBytes == 0;
 +	bool decodeNow = fDecodedDataSizeInBytes == 0 && !fRun002Stream.pending();
-@@ -793,0 +808,10 @@
+@@ -793,0 +810,10 @@
 +	if (fRun002Stream.pending()) {
 +		// No pixel buffer crosses the worker socket. A non-player reader
 +		// has no synchronous claim and must never get a fake RGB frame.
@@ -104,7 +112,7 @@
 +		*outFrameCount = 1;
 +		return B_OK;
 +	}
-@@ -1662,0 +1687,10 @@
+@@ -1662,0 +1689,10 @@
 +	if (fRun002Stream.pending()) {
 +		if ((fOutputWidth && fOutputWidth != fRawDecodedPicture->width)
 +			|| (fOutputHeight && fOutputHeight != fRawDecodedPicture->height))
@@ -177,13 +185,13 @@
 @@ -709 +710,2 @@
 -		const bool timed = mode && (!strcmp(mode, "1") || !strcmp(mode, "direct"))
 +		const bool timed = mode && (!strcmp(mode, "1") || !strcmp(mode, "direct")
-+			|| !strcmp(mode, "auto-direct"))
-@@ -1116 +1119,2 @@
++			|| !strcmp(mode, "auto-direct") || !strcmp(mode, "renku-ip"))
+@@ -1116 +1118,2 @@
 -			&& (!strcmp(privateVa, "1") || !strcmp(privateVa, "direct")))
 +			&& (!strcmp(privateVa, "1") || !strcmp(privateVa, "direct")
-+				|| !strcmp(privateVa, "auto-direct")))
++				|| !strcmp(privateVa, "auto-direct") || !strcmp(privateVa, "renku-ip")))
 @@ -1117,0 +1121,4 @@
 +		if (format->type == B_MEDIA_ENCODED_VIDEO && privateVa
-+			&& (!strcmp(privateVa, "direct") || !strcmp(privateVa, "auto-direct"))
++			&& (!strcmp(privateVa, "direct") || !strcmp(privateVa, "auto-direct") || !strcmp(privateVa, "renku-ip"))
 +			&& n150_stream::codecBit(codecParams->codec_id))
-+			n150_direct::remember(format->user_data, *codecParams);
++			n150_direct::remember(format->user_data, *codecParams, !strcmp(privateVa, "renku-ip"));
