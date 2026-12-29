@@ -87,5 +87,68 @@ private:
 	int64_t fLast=0;
 	uint64_t fWake[batch],fGaps[batch-1],fDamage[batch];
 };
+
+// Compositor damage calls only. A complete sample requires a successful
+// region return and at least one fenced, rotated store to the front buffer.
+// These timestamps never claim scanout, retrace, or GPU completion.
+struct FrontSampler {
+	static constexpr unsigned capacity=120;
+	struct Percentiles { uint64_t p50,p95,p99; };
+	uint64_t generation=0,accepted=0,failed=0,empty=0,fallback=0,pixels=0,partial=0;
+	uint64_t time[capacity]{},cost[capacity]{};
+	int angle=0;
+
+	void record(uint64_t epoch,int rotation,int64_t begin,int64_t end,
+		uint64_t written,bool ok,bool stock)
+	{
+		if (!epoch || epoch==UINT64_MAX || (rotation!=90 && rotation!=270)
+			|| begin<0 || end<begin) return;
+		if (epoch!=generation || rotation!=angle) {
+			*this={};
+			generation=epoch;
+			angle=rotation;
+		}
+		if (accepted && uint64_t(end) < time[(accepted-1)%capacity]) {
+			++failed;
+			partial+=written;
+			return;
+		}
+		if (!ok || stock) {
+			if (!ok) ++failed;
+			else ++fallback;
+			partial+=written;
+			return;
+		}
+		if (!written) { ++empty; return; }
+		time[accepted%capacity]=uint64_t(end);
+		cost[accepted%capacity]=uint64_t(end-begin);
+		++accepted;
+		pixels+=written;
+	}
+
+	// Run only on a snapshot after releasing the overlay lock.
+	struct Report {
+		unsigned n;
+		uint64_t first,last;
+		Percentiles elapsed,gap;
+	};
+	Report report() const
+	{
+		const auto rank=[](uint64_t* values,unsigned n)->Percentiles {
+			if (!n) return {};
+			std::sort(values,values+n);
+			return {values[(n*50+99)/100-1],values[(n*95+99)/100-1],values[(n*99+99)/100-1]};
+		};
+		const unsigned n=accepted<capacity ? unsigned(accepted):capacity;
+		if (!n) return {};
+		const uint64_t start=accepted-n;
+		uint64_t elapsed[capacity],gaps[capacity-1];
+		for (unsigned i=0;i<n;++i) {
+			elapsed[i]=cost[(start+i)%capacity];
+			if (i) gaps[i-1]=time[(start+i)%capacity]-time[(start+i-1)%capacity];
+		}
+		return {n,time[start%capacity],time[(accepted-1)%capacity],rank(elapsed,n),rank(gaps,n-1)};
+	}
+};
 }
 #endif

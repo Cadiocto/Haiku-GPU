@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Counterexamples for grouped updates and video cadence. No real panel measurements."""
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+
+if not __debug__:
+    raise SystemExit('enable assertions')
+ROOT = Path(__file__).resolve().parents[2]
+TOOL = ROOT/'experiments/run002/app_server/compare-pacing.py'
+API = runpy.run_path(str(TOOL))
+
+
+def reject(fn, *args):
+    try:
+        fn(*args)
+    except ValueError:
+        return
+    raise AssertionError('malformed input accepted')
+
+
+def cli(*args):
+    p = subprocess.run([sys.executable, '-B', TOOL, *args], text=True, capture_output=True)
+    assert p.returncode == 0, p.stderr
+    obj = json.loads(p.stdout)
+    assert obj['hardware_verdict'] == 'NOT_DETERMINED'
+    return obj
+
+
+def view(cost):
+    rows = ['TL18_RUN route=view w=1920 h=1200 count=480 period_us=16667']
+    sizes = dict(copy=1919*1199, fill=256*128, batch=379*32+(1920-37)*48)
+    for n in range(480):
+        op = ('copy', 'fill', 'copy', 'batch')[n % 4]
+        start = 16667*n
+        rows.append(f'TL18_STEP n={n} op={op} pixels={sizes[op]} start_us={start} end_us={start+cost}')
+    rows.append('TL18_DONE app_cpu_us=123 server_cpu_us=456 bad_rgb=0 moves=0 scanout=UNMEASURED')
+    return '\n'.join(rows)+'\n'
+
+
+def desktop(tmp):
+    # The C++ test calls the real staged traffic reporter, without a running
+    # compositor. Supply its companion 120-wake rows from the same test clock.
+    rows = []
+    n = 0
+    for line in Path(sys.argv[1]).read_text().splitlines():
+        if line.startswith('app_server TL16 queue_total '):
+            n += 1
+            at = n*120*16667+74
+            rows.append(f'app_server TL16 batches=120 return_us={at-30} main_cpu_total_us={at//3} '
+                        'mode_us=16667 wake_to_return_us=100/900/950/1000 damage_n=120 '
+                        'damage_to_return95_us=950 gap95_us=16667 work_us=13000 wait_us=30000 '
+                        'retrace=120 timeout=0 other=0 over=0 long_gaps=0')
+        rows.append(line)
+    assert n == 3
+    base, candidate, log = view(600), view(700), '\n'.join(rows)
+    paths = [tmp/k for k in ('rc2.view', 'candidate.view', 'candidate.syslog')]
+    for path, data in zip(paths, (base, candidate, log)):
+        path.write_text(data)
+    obj = cli('desktop', *paths)
+    assert obj['scanout'] == 'UNMEASURED' and obj['sync_delta_us']['p95'] == 100
+    front = obj['candidate_front']
+    assert front['totals']['accepted'] == 240 and front['totals']['pixels'] == 240*556
+    assert front['front_buffer_updates_hz'] == 59.9988 and len(front['windows']) == 3
+    assert front['windows'][0]['compositor_cpu_pct_one_core'] is None
+    assert front['windows'][2]['compositor_cpu_pct_one_core'] == 33.333
+    assert not front['frame_control_delta']['verified'] and not front['queue_delta']['ioctl']
+    for r in front['windows']:
+        assert r['cost_us']['p95'] == 74 and r['gap_us']['p99'] == 16667
+        assert r['compositor_wait_us_last_120'] == 30000 and r['compositor_work_us_last_120'] == 13000
+    run = API['desktop']
+    reject(run, base.replace('route=view', 'route=cpu'), candidate, log)
+    reject(run, base, candidate.replace('bad_rgb=0', 'bad_rgb=1'), log)
+    reject(run, base, candidate.replace('period_us=16667', 'period_us=20000'), log)
+    for a, b in [('epoch=1', 'epoch=2'), ('accepted=240', 'accepted=119'),
+                 ('pixels=133440', 'pixels=66721'), ('gap_us=16667/16667/16667', 'gap_us=6/5/7'),
+                 ('frame_front at_us=2000114', 'frame_front at_us=2000115'),
+                 ('frame_layers ', 'absent '), ('frame_front ', 'absent '),
+                 ('work_us=13000', 'work_us=-1'), ('timeout=0', 'timeout=1'),
+                 ('mode_us=16667', 'mode_us=0'), ('first_us=2016781', 'first_us=2000113'),
+                 ('main_cpu_total_us=1333384', 'main_cpu_total_us=1'), ('first_us=16741', 'first_us=2000115')]:
+        assert a in log, a
+        reject(run, base, candidate, log.replace(a, b, 1))
+    print('PASS 3 staged front reports, reference/candidate comparison, 16 invalid pairs rejected')
+
+
+def scene(tmp):
+    model = runpy.run_path(str(ROOT/'tests/run002-tl17/metrics-test.py'))['model']()
+    path = tmp/'model.json'
+    path.write_text(json.dumps(model)+'\n')
+    obj = cli('scene', path, '--scope', 'MODEL', '--expected-build', model['build'], '--session', model['session'])
+    assert obj['scope'] == 'MODEL' and len(obj['pairs']) == 4
+    for p in obj['pairs'].values():
+        base, cand = p['cpu']['cadence'], p['candidate']['cadence']
+        assert base['normal_holds'] == 7 and base['missed_eligible_frames'] == 0
+        assert cand['normal_holds'] == 5 and cand['late_holds'] == 3
+        assert cand['missed_eligible_frames'] == 1 and cand['max_stale_refresh_streak'] == 3
+    reject(API['scene'], path, 'TRACE', model['build'], model['session'])
+    print('PASS 4 paired TL17 scenes, late and regular holds, synthetic latch rejected as hardware')
+
+
+def rates():
+    analyze = API['cadence']
+    stamps = [i*1000000//60 for i in range(36000)]
+    for num in (24000, 30000, 60000, 120000):
+        den = 1001*1000000
+        ideal = [t*num//den for t in stamps]
+        pts = [(i*den+num-1)//num for i in range(ideal[-1]+1)]
+        clean = analyze(pts, stamps, ideal)
+        assert not any(clean[k] for k in ('late_holds', 'missed_eligible_frames', 'stale_refreshes'))
+        assert (clean['no_refresh_slot'] > 0) == (num == 120000)
+        frozen = ideal[:100]+[ideal[99]]*12+ideal[112:]
+        bad = analyze(pts, stamps, frozen)
+        assert 10 <= bad['late_holds'] == bad['max_stale_refresh_streak'] <= 12
+        assert bad['max_missed_frame_streak'] == bad['missed_eligible_frames'] > 0
+    delayed = analyze([0, 100, 200], [0, 100, 150, 200], [0, 0, 1, 2])
+    assert delayed['late_first_appearances'] == 1 and delayed['first_appearance_delay_us']['p50'] == 50
+    reject(analyze, [0, 1], [0, 1], [1, 1])
+    reject(analyze, [0, 1], [0, 1, 2], [0, 1, 0])
+    reject(analyze, [0, 1], [0, 1, 1], [0, 1, 1])
+    reject(analyze, [0, 2], [0, 1], [0, 0])
+    print('PASS 4 x 36000 synthetic refreshes, fractional rates, high-fps slot skips, stalls and seeks')
+
+
+with tempfile.TemporaryDirectory() as work:
+    desktop(Path(work))
+    scene(Path(work))
+rates()

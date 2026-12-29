@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Повтор вывода и измерение обновлений рабочего стола
+
+Новый app_server учитывает частичные переносы и возврат на CPU. См. experiments/run002/app_server/PACING-RU.md. Для повтора запустить bash tests/run002-pacing/check.sh с аргументами по инструкции. Вне коммита остаются работы по Iris и VCS.
+
+[№127](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52483265585) на 4a9e8299 ещё собирает компоненты, шаг 6. Изменения после этого SHA ожидают интегрированной сборки. RC2, поворот и результаты BCS0 №115 сохранены.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Срок показа, повторная привязка и опорные кадры
 
 Для HOST=$KIT/reference/host повторить N150_STREAM_ASAN=1 ASAN_OPTIONS=detect_leaks=0 bash tests/run002-stream/check.sh "$HOST" и bash tests/run002-tl18-desktop/check-direct.sh "$HOST" "$KIT/reference/iris/renku". Далее проверить пул декодирования в NativeVcsEngine и MediaSession. В работе отдельно изменения Iris и измеритель показа.

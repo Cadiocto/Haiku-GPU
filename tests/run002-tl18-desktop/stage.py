@@ -24,6 +24,8 @@ with tempfile.TemporaryDirectory() as work:
     draw = os/'src/servers/app/drawing'
     comp = (draw.parent/'Compositor.cpp').read_text()
     assert comp.count('if (!cursorLocked || !_TryDesktopLayers(remaining))\n\t\t_DrawBands(screenDamage);') == 1
+    if comp.count('PresentDesktopDamage(') != 2 or 'held.Include(&changed);' not in comp:
+        raise SystemExit('missing timed damage or retry')
     engine = (draw/'DrawingEngine.cpp').read_text()
     hw = (draw/'interface/local/AccelerantHWInterface.cpp').read_text()
     shutil.copyfile(manifest, out/'desktop.sha256')
@@ -44,7 +46,7 @@ def edit(old, new):
     src = src.replace(old, new)
 
 
-edit('namespace {', '#include "N150FrameClient.h"')
+edit('namespace {', '#include "N150FrameClient.h"\n#include "N150FrameSampler.h"')
 edit('bool IsValid()', 'bool Contains(BRect r) const { return left<=r.left && right>=r.right'
      ' && top<=r.top && bottom>=r.bottom; }\n\tbool IsValid()')
 edit('struct BRegion {', '''struct clipping_rect { int32 left,top,right,bottom; };
@@ -60,6 +62,7 @@ struct BRegion {
 edit('struct Lock {', 'struct Lock { bool IsLocked() const { return held; }')
 edit('Lock fFloatingOverlaysLock;', '''Lock fFloatingOverlaysLock;
 	n150_render::FrameClient fFrameClient;
+	n150_render::FrontSampler fFrontSampler;
 	bool TryDesktopLayers(RenderingBuffer*,const n150_render::LayerBatch&);
 	bool TryDesktopBatch(RenderingBuffer*,const BRegion&,const rgb_color&);
 	void ReportDesktopTraffic();
@@ -116,3 +119,7 @@ for sig in ('bool\nCompositor::_TryDesktopLayers(', 'void\nCompositor::_Copy(',
     src += method(comp, sig)
 src += '#undef max_c\n#undef min_c\n'
 (out/'drawing.inc').write_text(src+'#undef ASSERT_PARALLEL_LOCKED\n#undef debug_printf\n')
+
+(out/'front.inc').write_text(''.join(method(hw, sig) for sig in (
+    'status_t\nAccelerantHWInterface::PresentDesktopDamage(',
+    'status_t\nAccelerantHWInterface::_CopyBackToFront(')))

@@ -1,0 +1,89 @@
+diff --git a/src/servers/app/Compositor.cpp b/src/servers/app/Compositor.cpp
+index d33d86c6a96f199d87f6eed935190760d1680d42..46d3dd8e2484d2be030575b5133b835e38be5198 100644
+--- a/src/servers/app/Compositor.cpp
++++ b/src/servers/app/Compositor.cpp
+@@ -452,2 +452,2 @@ Compositor::_Present(const BRegion& region)
+-	else
+-		interface->PresentRegion(region);
++	else if (interface->PresentDesktopDamage(region, true) == B_BUSY)
++		Composite(region);
+@@ -722,2 +722,2 @@ Compositor::_Composite(const BRegion& damage, const BRegion& moved,
+-	} else
+-		interface->InvalidateRegion(changed);
++	} else if (interface->PresentDesktopDamage(changed, false) == B_BUSY)
++		held.Include(&changed);
+diff --git a/src/servers/app/drawing/HWInterface.h b/src/servers/app/drawing/HWInterface.h
+index 1b7d4a2b621c40e010dc829768d4cd7d5e41ee9c..909e4c536c43bbd4f08296e5daca63de72bae14e 100644
+--- a/src/servers/app/drawing/HWInterface.h
++++ b/src/servers/app/drawing/HWInterface.h
+@@ -194,0 +195,7 @@ public:
++	// Compositor only. One damage region may contain many rectangles.
++	virtual	status_t			PresentDesktopDamage(const BRegion& region, bool pending)
++								{
++									return pending ? PresentRegion(region)
++										: InvalidateRegion(region);
++								}
++
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+index 08f968a9b1d9d2cb6caf99c7e872b4a334a0484f..e01aa9c74d07946d00b5fddd938fdbdd728d9233 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+@@ -1659,0 +1660,2 @@ AccelerantHWInterface::ReportDesktopTraffic()
++	const auto stores = fFrontSampler;
++	const auto epoch = fDesktopGeneration;
+@@ -1694,0 +1697,12 @@ AccelerantHWInterface::ReportDesktopTraffic()
++	if (stores.generation && stores.generation == epoch && stores.angle == angle) {
++		const auto recentStores = stores.report();
++		const auto& cost = recentStores.elapsed;
++		const auto& gap = recentStores.gap;
++		debug_printf("app_server TL18 frame_front at_us=%lld epoch=%llu angle=%d "
++			"accepted=%llu failed=%llu empty=%llu fallback=%llu pixels=%llu partial=%llu "
++			"n=%u first_us=%llu last_us=%llu cost_us=%llu/%llu/%llu gap_us=%llu/%llu/%llu\n",
++			(long long)sampled, U(epoch), angle, U(stores.accepted), U(stores.failed),
++			U(stores.empty), U(stores.fallback), U(stores.pixels), U(stores.partial),
++			recentStores.n, U(recentStores.first), U(recentStores.last),
++			U(cost.p50), U(cost.p95), U(cost.p99), U(gap.p50), U(gap.p95), U(gap.p99));
++	}
+@@ -1819,0 +1834,20 @@ AccelerantHWInterface::TryDesktopBlt(RenderingBuffer* buffer, const BRect& r,
++status_t
++AccelerantHWInterface::PresentDesktopDamage(const BRegion& region, bool pending)
++{
++	// Same lock order as PresentRegion. BLocker is recursive for the
++	// compositor thread and the cursor callbacks on this thread.
++	BAutolock overlays(fFloatingOverlaysLock);
++	if (!overlays.IsLocked())
++		return B_BUSY;
++	if (fFlipping || (fRotation != 90 && fRotation != 270))
++		return HWInterface::PresentDesktopDamage(region, pending);
++	const auto previous = fFrontStores;
++	const auto stock = fFrontFallbacks;
++	const auto begin = system_time();
++	const status_t result = HWInterface::PresentDesktopDamage(region, pending);
++	fFrontSampler.record(fDesktopGeneration, fRotation, begin, system_time(),
++		fFrontStores - previous, result == B_OK, stock != fFrontFallbacks);
++	return result;
++}
++
++
+@@ -1858,2 +1892,7 @@ AccelerantHWInterface::_CopyBackToFront(/*const*/ BRegion& region)
+-		if (result != Queue::Transfer::Fallback)
+-			return result == Queue::Transfer::Held ? B_BUSY : B_OK;
++		if (result == Queue::Transfer::Published) {
++			fFrontStores += receipt.pixels;
++			return B_OK;
++		}
++		if (result == Queue::Transfer::Held)
++			return B_BUSY;
++		++fFrontFallbacks;
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+index 8e09fca1a87464ba08fc802a2fd6988cd854c1f0..243c4ea9ac209f85377b3af8e512694bf42ff035 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+@@ -16,0 +17 @@
++#include "N150FrameSampler.h"
+@@ -100,0 +102 @@ public:
++	virtual	status_t			PresentDesktopDamage(const BRegion&, bool) override;
+@@ -213,0 +216,3 @@ private:
++			n150_render::FrontSampler fFrontSampler;
++			uint64				fFrontStores = 0;
++			uint64				fFrontFallbacks = 0;
