@@ -72,6 +72,20 @@ void run(unsigned slot) {
 		assert(!image.stage(profile,ring,ctx,pages,vm,t));
 		copied[i]^=bits[i];
 	}
+	// Exercise all bits in both terminal header words, including
+	// indexed stores and different post-sync operations.
+	for (unsigned word=0;word<2;++word) for (unsigned bit=0;bit<32;++bit) {
+		const auto toggle=uint32_t(1)<<bit;
+		// Field positions checked against the pinned gen120.xml.
+		const bool allowed=word==0 ? (bit==9 || bit==10) :
+			(bit<=5 || bit==7 || (bit>=9 && bit<=13) || bit==17 || bit==20
+				|| bit==26 || (bit>=28 && bit<=30));
+		RcsIrisContext alt;
+		copied[word]^=toggle;
+		assert(alt.stage(profile,ring,ctx,pages,vm,t)==allowed);
+		if (allowed) assert(alt.intact(vm,t));
+		copied[word]^=toggle;
+	}
 	copied[2]=uint32_t(objs[0].gpuVa);
 	assert(!image.stage(profile,ring,ctx,pages,vm,t));
 	copied[2]=tail[2];
@@ -128,5 +142,5 @@ int main()
 	run(0);
 	run(1);
 	assert(vm.releaseGeneration({7,2,202}));
-	puts("PASS two cold Iris contexts, high PPGTT roots and batch VAs, 18 aliases, 34 image drifts, stale replay, final PIPE_CONTROL and retained ring, metadata only GPU=NOT_RUN");
+	puts("PASS two cold Iris contexts, high PPGTT roots and batch VAs, 18 aliases, 34 image drifts, stale replay, 128 final PIPE_CONTROL header variants and retained ring, metadata only GPU=NOT_RUN");
 }

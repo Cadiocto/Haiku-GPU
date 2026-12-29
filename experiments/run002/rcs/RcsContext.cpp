@@ -168,9 +168,13 @@ bool terminalFine(const rcs_file::Job& job,uint64_t& address,uint32_t& sequence)
 	if (words[n-1]==0) --n;
 	if (words[n-1]!=0x05000000) return false;
 	const auto* q=words+n-7;
-	// Six dwords, immediate qword write in PPGTT. Do not mask away
-	// misalignment or accept GGTT, timestamp and depth-count variants.
-	if (q[0]!=0x7a000004 || (q[1]&0x0100c000)!=0x4000
+	// Intel gen120.xml, PIPE_CONTROL. HDC flush and L3 read-only
+	// invalidation live in DW0. In DW1 allow only cache and stall
+	// flags alongside a direct PPGTT immediate write. In particular
+	// an indexed store, LRI or protected operation is not a fence.
+	constexpr uint32_t headerFlush=(1u<<9)|(1u<<10);
+	constexpr uint32_t cacheAndStall=0x74123ebfu;
+	if ((q[0]&~headerFlush)!=0x7a000004 || (q[1]&~cacheAndStall)!=0x4000
 		|| (q[2]&7) || q[3]>=128 || !q[4] || q[5]) return false;
 	address=uint64_t(q[3])<<32 | q[2];
 	sequence=q[4];

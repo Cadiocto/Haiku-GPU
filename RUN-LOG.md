@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Проверка всех битов конечной записи RCS
+
+База 7c224d2bb1cbc57acd7d7ca233edd2e28eccc2be. На Linux ASan/UBSan, -Wframe-larger-than=4096, tests/run002-iris/check-file.sh, TL18-CROSS/trace/replay.py и check.sh прошли. Проверены 128 однобитных вариантов конечного PIPE_CONTROL в двух заданиях, 18 наложений и 34 расхождения образов. Повтор на версии теста с независимым разбором позиций полей также успешен.
+
+[№129](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099368) — [cf9be819](https://github.com/Cadiocto/Haiku-GPU/commit/cf9be8194485f1729eadd1e0e8f2604b631726d4), дерево 60a8ce94b2f3ffd6c86155a62397de8c996307d5. Профиль desktop session, нативная проверка в работе. [Окно №17](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52491099353) прошло. Исходная RC2, поворот и результаты BCS0 №115 сохранены. [Программный эксперимент №3](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52492720213) на 0410e684 отдельно проверяет формирование команд Iris.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 NEXT · Частичная композиция фрагментированных окон
 
 База 0410e6845a92e133bda3e1b38b3687ae8cd0e629. На модельном тракте app_server → NativeRenderDriver → NativeRenderService проведено ещё 6 пакетов, 96 BLT, обе ориентации. На Region.cpp, RegionSupport.cpp и Rect.cpp из RenkuOS 1bc93cc8 и тестовом ioctl прошло 10 пакетов, 8 вырезов, порог 256/257 и потеря результата. ASan/UBSan, live-inputs.py, BView и pacing прошли. В №128 отдельно сверены 27 подготовленных исходников и семь ELF.
