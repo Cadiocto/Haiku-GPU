@@ -44,6 +44,7 @@ meson setup build mesa "${common[@]}" -Dplatforms= -Degl=enabled -Degl-native-pl
     -Dgbm=enabled -Dllvm=enabled -Dshared-llvm=enabled -Dtools=intel,drm-shim \
     -Ddraw-use-llvm=false -Dshader-cache=disabled -Dxmlconfig=disabled
 meson compile -C build --ninja-args=-k0 -j 4
+python3 -B "$here/image-abi.py" mesa build | tee "$out/image-interface.txt"
 meson install -C build --no-rebuild
 test -f build/src/intel/tools/libintel_noop_drm_shim.so
 # No X11 or GLX frontend. Mesa links EGL to Gallium directly.
