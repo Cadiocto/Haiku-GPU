@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · HEVC Main и Main10 через контракт владельца VCS
+
+ASan+UBSan на каждой версии libavcodec, 88 кадров Main/Main10 от 128×80 до 3840×2160, 16 IDR и 72 P, 128 опор и MV. Сверены 54 712 слов, 2840 изменений PPGTT и адресов, 952 отказа адаптера, 54 сценария ошибок, 412 494 336 байт Tile Y от декодера CPU. Freestanding с ограничением кадра 768 Б прошёл. Модельный транспорт, VCS на устройстве не запускался.
+
+[№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) запущена на 09d01f803e53f2d320b766a0626863e031137cce, дерево 88df8197ab4c27c3ee90cf41c83315af4094c835, попытка 1. Этот блок в неё не входит. RC2 и поворот сохранены. База [09d01f80](https://github.com/Cadiocto/Haiku-GPU/commit/09d01f803e53f2d320b766a0626863e031137cce).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Восстановление отчёта desktop после №131 и проверка активных пакетов
 
 PASS Linux N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py ../os, сборка связанного ELF на модели, реальный read-only callback до clone в tests/run002-tl18/check.sh, 4 прогона. N150_NATIVE_MESA=1 test_private_va.py на исходном ZIP 18140679887 и test_private_mesa.py на его компонентах прошли, 9 импортов DRM. Старый ELF выявлен. Проверка нового HPKG, гостя и целевого железа ещё предстоит.

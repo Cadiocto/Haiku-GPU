@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · HEVC Main и Main10 через контракт владельца VCS
+
+Linux x86_64. bash tests/run002-hevc/check.sh $KIT/reference/host $KIT/media11/vdbox и с --private-ffmpeg6 $FF6 $VA22, оба кода 0. SHA-256 логов FFmpeg 6.1.5 769b7ce1025ad1269869346c72f88eaece06d4428adfe9ddd5f5c04b0bc0892a и 7.1.6 7b941df5b2cd3fb9a6b6a2ade8e5581e60c8bd47559ed67be7b5aab480dd83e7. Повтор проверки чтения отчёта до и после рабочего стола в tests/run002-tl18/check.sh, 4 прогона PASS.
+
+[№132](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52524934038) запущена на 09d01f803e53f2d320b766a0626863e031137cce, дерево 88df8197ab4c27c3ee90cf41c83315af4094c835, попытка 1. Этот блок в неё не входит. RC2 и поворот сохранены. База [09d01f80](https://github.com/Cadiocto/Haiku-GPU/commit/09d01f803e53f2d320b766a0626863e031137cce).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Восстановление отчёта desktop после №131 и проверка активных пакетов
 
 Сценарий №131 воспроизведён на offline diagnostics 18142434776. В серийном логе отсутствовал generic/n150_offscreen_review/candidate_boot_exercise/v1. Новый boot/check-desktop-ledger.py отклонил реальный ELF №131 с кодом 1. В stage-live-service.py зарегистрирован gN150BootReport с теми же exerciseOps и report, в CandidateBootExercise.cpp вызов старта у этого представления отсутствует. Формат и проверка отчёта, стек и ограничения DMA сохранены.

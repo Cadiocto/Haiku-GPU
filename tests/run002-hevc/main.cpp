@@ -26,6 +26,8 @@ using Result=Queue::Result;
 static unsigned bits,seen,idrs,retired;
 #include "storage.inc"
 #include "intel.inc"
+#include "addresses.inc"
+#include "readback.inc"
 static constexpr uint64_t epoch=18;
 static uint8_t arena[1024*1024];
 static Queue::Binding binding{};
@@ -39,6 +41,7 @@ static bool copyIn(void* to,uint64_t from,size_t bytes)
 }
 
 #include "reject.inc"
+#include "vcs.inc"
 
 static void capture(renku_vld_control& q)
 {
@@ -56,6 +59,7 @@ static void capture(renku_vld_control& q)
 		copyIn(binding.targets,x.address,x.bytes);
 		session=new Queue(binding,arena,sizeof(arena));
 		damaged=new Queue(binding,backup,sizeof(backup));
+		vcs::bind();
 		return;
 	case RENKU_VLD_WAIT: {
 		assert(session && session->front());
@@ -63,7 +67,7 @@ static void capture(renku_vld_control& q)
 		assert(t.owner==x.owner && t.context==x.context
 			&& t.output.sequence==x.sequence && t.output.target==x.target);
 		const auto size=session->front()->bytes;
-		assert(session->retire(t,true,true));
+		vcs::wait(t);
 		assert(!session->retire(t,true,true));
 		++stale;
 		for (unsigned i=0;i<size;++i) assert(!arena[i]);
@@ -74,6 +78,7 @@ static void capture(renku_vld_control& q)
 	}
 	case RENKU_VLD_UNBIND:
 		assert(session && !session->front());
+		vcs::close();
 		delete damaged;
 		delete session;
 		session=nullptr;
@@ -113,6 +118,9 @@ static void capture(renku_vld_control& q)
 	assert(f.bytes==s.slice_data_size && !memcmp(session->nal(),nal,f.bytes));
 	idrs+=f.refCount==0;
 	intel(f,p,s);
+	const auto vm=addresses::test(*session,binding);
+	readback::test(f.storage,binding.width,binding.height,bits==10);
+	vcs::submit(vm,raw);
 	const auto word=f.slice[3];
 	nal[0]^=128;
 	s.LongSliceFlags.value^=0x40;
@@ -142,6 +150,10 @@ int main(int argc,char** argv)
 {
 	assert(argc==4);bits=atoi(argv[2]);
 	IntelSizes::boundaries();
+	assert(avcodec_version()==LIBAVCODEC_VERSION_INT);
+	n150_media::HevcStorage odd{};
+	assert(n150_media::HevcStorage::plan(136,72,8,6,odd));
+	readback::test(odd,136,72,false,true);
 	// No actual device.
 	av_log_set_level(AV_LOG_QUIET);
 	VADisplayContext display{};
@@ -193,7 +205,12 @@ int main(int argc,char** argv)
 	avcodec_free_context(&ctx);
 	avformat_close_input(&format);
 	assert(va.vaTerminate(&driver)==VA_STATUS_SUCCESS && !session);
-	assert(idrs==2 && slot[0] && slot[1]);
+	assert(fgetc(stdin)==EOF && !ferror(stdin));
+	printf("CPU fixture libavcodec=%u %s TileY readback=%zu\n",
+		avcodec_version()>>16,bits==10 ? "P010":"NV12",readback::bytes);
+	assert(idrs==2 && slot[0] && slot[1] && addresses::frames==seen);
+	printf("HCP ADDR frames=%u commands=%u DWORD=%u drifts=%u private_PPGTT=detached GPU=NOT_RUN\n",
+		seen,seen*2,seen*150,addresses::drifts);
 	printf("HEVC %u-bit %ux%u frames=%u IDR=%u P=%u L0=%u/%u negativeQP=%u"
 		" commands=%u DWORD=%u rejects=%u stale-or-busy=%u\n",bits,binding.width,binding.height,
 		seen,idrs,seen-idrs,slot[0],slot[1],negativeQp,commands,dwords,rejects,stale);

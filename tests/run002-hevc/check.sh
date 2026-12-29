@@ -27,10 +27,29 @@ fi
 # maxFrameSize locals and the unsupported CABAC stream-out case.
 sed -n '985,1003p;1006,1155p;1173,1181p' "$intel/$impl" >"$work/size-method.inc"
 printf 'Intel Gen12 HCP constructors and GetHevcBufferSize 24.4.4 verified\n'
+sdkroot="$host/ff-sdk"
+va="$host/libva"
+libs=(-l:libavformat.so.61 -l:libavcodec.so.61 -l:libavutil.so.59 -l:libva.so.2)
+if [[ ${3:-} == --private-ffmpeg6 ]]; then
+    private=$(realpath -e "${4:?private FFmpeg 6.1.5 build}")
+    va=$(realpath -e "${5:?staged libva 2.22}")
+    sdkroot="$private/build"
+    grep -Fxq '#define HAVE_VAAPI_RENKU 1' "$sdkroot/config.h"
+    grep -Fxq '#define CONFIG_HEVC_VAAPI_HWACCEL 1' "$sdkroot/config_components.h"
+    grep -Eq '^#define LIBAVCODEC_VERSION_MAJOR[[:space:]]+60$' "$sdkroot/libavcodec/version_major.h"
+    grep -Eq '^#define VA_MINOR_VERSION[[:space:]]+22$' "$va/va/va_version.h"
+    libs=("$sdkroot"/{libavformat/libavformat,libavcodec/libavcodec,libavutil/libavutil}.a
+          "$private/libva.so.2" -Wl,-rpath,"$private")
+fi
 flags=(-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti
-       -isystem "$host/libva" -isystem "$intel" -I"$work"
+       -isystem "$va" -isystem "$intel" -I"$work"
        -I"$here" -I"$here/libva" -I"$here/../render" -I"$here/../hevc")
-if [[ -n ${3:-} ]]; then
+python3 -B "$testdir/control.py" "$host/mesa/src/intel/genxml" > "$work/control.inc"
+# Keep the mock libavutil headers out of the FFmpeg runtime include path.
+cp "$testdir/../run002-mock/KernelExport.h" "$testdir/../run002-buffer-lab/Drivers.h" \
+    "$testdir/../run002-tiled/module.h" "$work/"
+flags+=(-I"$here/.." -I"$here/../kernel")
+if [[ -n ${3:-} && $3 != --private-ffmpeg6 ]]; then
     sdk=$(realpath -e "$3")
     while read -r sha name; do
         [[ $(git hash-object "$sdk/$name") == "$sha" ]]
@@ -41,12 +60,35 @@ if [[ -n ${3:-} ]]; then
     echo 'FFmpeg 6.1.5 pinned headers compile PASS (no FFmpeg 6 runtime)'
 fi
 cd "$work"
-printf '#include "HevcHcp.h"\n' | g++ "${flags[@]}" -ffreestanding -fsyntax-only -x c++ -
-flags+=(-isystem "$host/ff-sdk" -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all)
+g++ "${flags[@]}" -ffreestanding -mno-red-zone -O2 -Wframe-larger-than=768 \
+    -x c++ -c -o hevc.o - <<'CPP'
+#include "NativeHevcEngine.h"
+using namespace n150_media;
+extern "C" status_t submit_hevc(NativeHevcEngine& engine,const NativeHevcEngine::Memory& m,uint64_t serial)
+{
+	return engine.submit(m,serial);
+}
+extern "C" status_t wait_hevc(NativeHevcEngine& engine,const VideoTag& tag,VideoCompletion& result)
+{
+	return engine.wait(tag,250000000,result);
+}
+extern "C" bool read_hevc(NativeHevcEngine& engine,const VideoTag& tag,const LinearSurface& l,uint8_t* p,size_t n)
+{
+	return engine.read(tag,l,p,n);
+}
+extern "C" status_t close_hevc(NativeHevcEngine& engine) { return engine.close(); }
+CPP
+nm -u hevc.o >symbols
+if grep -Ev ' U (memcpy|memcmp|memset)$' symbols; then
+    echo 'Unexpected dependencies in freestanding HEVC object' >&2
+    exit 1
+fi
+echo 'PASS freestanding HCP submit / wait / read / close'
+flags+=(-isystem "$sdkroot" -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all)
 g++ "${flags[@]}" -fPIC -shared "$here/libva/renku_iHD.cpp" -Wl,--wrap=ioctl -o renku_iHD_drv_video.so
 g++ "${flags[@]}" -no-pie "$testdir/main.cpp" "$intel/$base.cpp" \
     -Wl,--export-dynamic-symbol=__wrap_ioctl ./renku_iHD_drv_video.so \
-    -l:libavformat.so.61 -l:libavcodec.so.61 -l:libavutil.so.59 -l:libva.so.2 \
+    "${libs[@]}" \
     -lm -pthread -ldl -o capture
 ffmpeg -version | sed -n 1p
 for bits in 8 10; do
@@ -64,9 +106,12 @@ for bits in 8 10; do
         ffmpeg -nostdin -loglevel error -y -filter_threads 1 -f lavfi \
             -i "testsrc2=size=$size:rate=30" -frames:v "$frames" -c:v libx265 \
             -x265-params "$opts" -threads 1 -pix_fmt "$fmt" -fflags +bitexact clip.mkv
-        # Independently check the stream. CPU output never enters the VLD test.
-        ffmpeg -nostdin -loglevel error -xerror -threads 1 -i clip.mkv -f null -
-        ./capture clip.mkv "$bits" "$frames"
+        # This separate CPU process supplies pixels for the Tile Y check.
+        # The VA parser still receives only the original compressed video.
+        output=nv12
+        if [[ $bits == 10 ]]; then output=p010le; fi
+        ffmpeg -nostdin -loglevel error -xerror -threads 1 -filter_threads 1 -i clip.mkv \
+            -threads 1 -pix_fmt "$output" -f rawvideo pipe:1 | ./capture clip.mkv "$bits" "$frames"
     done
 done
-echo 'PASS host VA capture / HCP comparison (ASan+UBSan). GPU submission and pixel readback NOT RUN.'
+echo 'PASS host VA capture / HCP comparison (ASan+UBSan). CPU Tile Y only, device NOT RUN.'

@@ -3,6 +3,7 @@
 #define RENKU_RUN002_HEVC_HCP_H
 #include "../render/RenderMediaVld.h"
 #include "HevcStorage.h"
+#include "HevcAddresses.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -11,7 +12,8 @@ namespace n150_media {
 // Restricted HEVC long-format decode. Serialized, one outstanding picture.
 // The owner must first authenticate the process and context, pin the target
 // table and provide an exclusive private NAL allocation. Allocate on the heap.
-// This stage does not allocate addresses, publish a profile or submit to VCS.
+// GPU virtual addresses are local to the detached image. Backing storage,
+// profile publication and execution on VCS remain with the owner.
 class HevcHcp {
 public:
 	struct Binding {
@@ -32,6 +34,7 @@ public:
 		Surface references[2]; // dense HCP order, no user addresses or DMA indices
 		uint32_t refCount,l0,bytes;
 		HevcStorage storage;
+		HevcAddresses addresses;
 		uint32_t pipe[7],surface[5],refSurface[5],qm[20][18],picture[41],slice[13],ref[18],bsd[3];
 		// ref[] is absent (entirely zero) on IDR. BSD starts at private byte 0.
 	};
@@ -57,6 +60,7 @@ public:
 	}
 	HevcHcp(const HevcHcp&)=delete;
 	HevcHcp& operator=(const HevcHcp&)=delete;
+	const Binding& binding() const { return fBinding; }
 	const Frame* front() const { return fPending ? &fFrame : nullptr; }
 	const uint8_t* nal() const { return fPending ? fArena : nullptr; }
 
@@ -106,6 +110,13 @@ public:
 		fFrame.bytes=parts[2].bytes;
 		if (!copyIn(fArena,parts[2].address,parts[2].bytes)) return Result::Copy;
 		if (!header()) return Result::Bitstream;
+		// Bind NAL, private scratch and the exact dense reference order
+		// before making the job visible. No user address is carried over.
+		unsigned refs[2]={HevcAddresses::none,HevcAddresses::none};
+		for (unsigned i=0;i<fFrame.refCount;++i)
+			refs[i]=slot(fFrame.references[i].target);
+		if (!fFrame.addresses.configure(fFrame.storage,fFrame.bytes,slot(x.target),
+			refs,fFrame.refCount,fFrame.l0)) return Result::Layout;
 		emit();
 		fPending=true;
 		return Result::Staged;
@@ -149,11 +160,12 @@ private:
 		if (fFrame.bytes) memset(fArena,0,fFrame.bytes);
 		memset(&fFrame,0,sizeof(fFrame));
 	}
-	bool owns(uint32_t target) const
+	unsigned slot(uint32_t target) const
 	{
-		for (unsigned i=0;i<fBinding.count;++i) if (fBinding.targets[i]==target) return true;
-		return false;
+		for (unsigned i=0;i<fBinding.count;++i) if (fBinding.targets[i]==target) return i;
+		return HevcAddresses::none;
 	}
+	bool owns(uint32_t target) const { return slot(target)!=HevcAddresses::none; }
 	static bool span(uint64_t a,unsigned n) { return a && n && a<=UINTPTR_MAX-n; }
 	static unsigned u16(const uint8_t* p) { return p[0]|(p[1]<<8); }
 	static uint32_t u32(const uint8_t* p) { return u16(p)|(uint32_t(u16(p+2))<<16); }
@@ -311,7 +323,7 @@ private:
 	}
 
 	// Intel media-driver 24.4.4, Gen12 HCP, single pipe without tiles.
-	// Packet groups only. GPU allocation, address commands, WA packets,
+	// Packet groups only. GPU allocation, pin verification, WA packets,
 	// status stores and fences remain the responsibility of the owner.
 	void emit()
 	{
