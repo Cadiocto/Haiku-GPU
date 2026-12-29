@@ -30,6 +30,18 @@ HISTORICAL = {
         "c678ba7b80945c1992e21159bef83ed466bd3983a33c426d582e3306f4f3216f",
         "daaf9ae337d5aa2e980c06737c2f2102387274e37384af3a9e7fe400e303576a"),
 }
+# #133 and #134 used a pbuffer for draw. Keep the complete Direct
+# checks for their generation. Pin only graphics inputs in this offline
+# comparison. Live always checks the candidate's actual sources.
+REFERENCE_GRAPHICS = {key: value[1:] for key, value in HISTORICAL.items()}
+REFERENCE_GRAPHICS.update({
+    "1e28e9525d37d0c0ed6231e871a2c7baeccd8743": (
+        "4e7fb61382d263befa1ba72a443e2b79f4b87898c57831770ffe7ce3294d2cf2",
+        "19ec6142be656df7e646ddb8358eaa23438c47550fb11cc33dfe919c6a027890"),
+    "1b47c9406b11940ab64c69883e980210b35fa1f4": (
+        "ca46443388a3369860ede0d2bace40dcae23c7a7e2e2b83eb326f0cbd0e18ef3",
+        "4a67656aca08b40f4430da16d2e5f38d2d4ba9c6a5d76bc8ffcd20a20b6d886d"),
+})
 EGL = {"eglGetCurrentSurface", "eglQuerySurface", "eglSwapBuffers", "eglSwapInterval"}
 TRANSFER = {"vaCreateImage", "vaDestroyImage", "vaGetImage", "vaMapBuffer",
             "vaUnmapBuffer", "vaSyncSurface2", "vaQueryVendorString", "vaQueryConfigProfiles"}
@@ -78,10 +90,10 @@ def runtime(components, candidate, scratch):
         leaf = va.NAMES[name]
         images[leaf] = va.inspect_elf(data, leaf, scratch)
     payload = {va.member(va.NAMES[name]): data for name, data in bins.items()}
-    if candidate in HISTORICAL:
+    if candidate in REFERENCE_GRAPHICS:
         iris = components.parent/"native-iris"
-        require(sha(app.read(iris/"IRIS.sha256")) == HISTORICAL[candidate][1] and
-                sha(app.read(components.parent/"native-mesa/MESA.sha256")) == HISTORICAL[candidate][2],
+        require(sha(app.read(iris/"IRIS.sha256")) == REFERENCE_GRAPHICS[candidate][0] and
+                sha(app.read(components.parent/"native-mesa/MESA.sha256")) == REFERENCE_GRAPHICS[candidate][1],
                 "historical graphics fingerprint")
         fields = probes.files(iris, probes.CLIENT[0], probes.CLIENT[1:], va)
         probes.verify(probes.IRIS, fields[probes.IRIS], scratch, va)

@@ -1,3 +1,7 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Повторная проверка архивов №133 и №134
+
+Исполнителю синхронизировать текущий HEAD вместе с [6cfaad40](https://github.com/Cadiocto/Haiku-GPU/commit/6cfaad409ee355af5cba71f6d24d103cf499a6e6). Продолжать разработку владельцев BCS/RCS/VCS и композиции параллельно с №134. По готовности проверить ISO №134 и повторить replay-direct134.sh с этим ISO. Затем один новый `[desktop session]` с текущей веткой. Проверить встроенный N150Player по DIRECT_LIVE_INPUT и DIRECT_LIVE_ROUTES. Не запускать вторую production-сборку одновременно с №134.
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Direct в desktop Live, HEVC I/P, окно и Iris
 
 Исполнителю TL18 синхронизировать ветку перед следующей отправкой. Дождаться результата уже выполняющейся [№134](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470) на 1b47c940 и изучить ошибки. Следующий единый запуск с маркером `[desktop session]` должен включать эти изменения. Сверить DIRECT_LIVE_INPUT и DIRECT_LIVE_ROUTES, установленные пути, обе загрузки и SHA ISO. Не устанавливать второй Direct HPKG поверх встроенных файлов.

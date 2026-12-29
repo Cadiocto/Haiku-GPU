@@ -1,3 +1,7 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Повторная проверка архивов №133 и №134
+
+После [6cfaad40](https://github.com/Cadiocto/Haiku-GPU/commit/6cfaad409ee355af5cba71f6d24d103cf499a6e6) на Linux x86_64 в replay-direct134.sh получен rc=1, client source iris-client.cpp. В check-direct-runtime.py закреплены пары манифестов Iris/Mesa для прежних SHA. На реальных архивах с ISO №132 повторены `bash tests/run002-tl18-desktop/replay-direct134.sh "$Z134" "$ISO132"` и `python3 -B tests/run002-tl18-desktop/private-runtime.py "$DIR133" --reference-iso "$ISO132"`. Обе команды rc=0, 485 ELF и 1683 связи. Изменение любого из двух манифестов отклонено. Обычная проверка Live по-прежнему отклоняет старый клиент. [Детали](experiments/run002/evidence/TL18-DIRECT-LIVE/validation.md).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Direct в desktop Live, HEVC I/P, окно и Iris
 
 Linux x86_64. У [№134](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52541351470) успешный этап native-components. На 1b47c9406b11940ab64c69883e980210b35fa1f4 N150Player поставляется отдельно. Устранён пропуск Direct при загрузке компонентов в desktop Live и при повторной загрузке по SHA. Временный экспорт №134 с четырьмя новыми файлами проверки прошёл. Вариант №133 с неполным HPKG отклонён. Исправлена локальная настройка PKG_CONFIG_PATH для FFmpeg 6.1.5.
