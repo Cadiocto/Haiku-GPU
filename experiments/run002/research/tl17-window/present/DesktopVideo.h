@@ -19,6 +19,12 @@ struct Planes {
     // The existing SdrMatrix enum identifies coefficients; fullRange overrides
     // the default limited scale without changing the CPU converter's ABI.
     bool fullRange=false;
+    // Private opaque 1080p window only. Two 960x540 RG integer textures.
+    // width and height still identify the validated decoder allocation.
+    bool pairs1080=false;
+    uint64_t uploadBytes(uint64_t full) const {
+        return pairs1080 ? uint64_t(960)*540*4*(ten?2:1):full;
+    }
 };
 struct VideoView {
     Planes planes;
@@ -38,7 +44,7 @@ public:
     DesktopVideo& operator=(const DesktopVideo&)=delete;
 
     // Use a fresh instance when the output or EGL context changes.
-    bool init(uint64_t generation, Adapter required=Adapter::Iris, bool window=false)
+    bool init(uint64_t generation, Adapter required=Adapter::Iris, bool window=false,bool private1080=false)
     {
         const char *driver,*renderer;
         if (!generation || context || required==Adapter::Unknown
@@ -109,13 +115,22 @@ void main() {
         glUniform1i(loc("third"),3);
         // Keep the general renderer for occlusion, scaling and transparency,
         // including clean shader compile/link failure of this optional variant.
-        if (window) initWindow(vs);
+        if (window) {
+            initWindow(vs,clip,false);
+            if (private1080) initWindow(vs,compact,true);
+        }
         glGenVertexArrays(1,&vao);
         glGenSamplers(1,&nearest);
         glSamplerParameteri(nearest,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
         glSamplerParameteri(nearest,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
         if (!vao || !nearest || glGetError()!=GL_NO_ERROR) return failInit();
         return true;
+    }
+
+    bool supportsPairs() const { return compact.id!=0; }
+    static bool pairGeometry(const Planes& f,const Box& picture) {
+        return !f.v && f.width==1920 && f.height>=1080 && picture.x==0 && picture.y==0
+            && picture.w==1920 && picture.h==1080;
     }
 
     // Video textures are owned and ordered on this context. For imported textures
@@ -131,18 +146,24 @@ void main() {
         if (!eglQuerySurface(display,surface,EGL_WIDTH,&w) || !eglQuerySurface(display,surface,EGL_HEIGHT,&h)
             || w!=(windowCopy?windowWidth:1200) || h!=(windowCopy?windowHeight:1920)) return false;
         if (video && !valid(*video,generation)) return false;
+        const bool pairs=video && video->planes.pairs1080;
         if (video) {
             const auto& f=video->planes;
+            if (pairs && (!windowCopy || !supportsPairs() || !pairGeometry(f,video->picture)
+                || !oneClip(*video) || video->target.x!=0 || video->target.y!=60)) return false;
+            const auto single=f.ten?GL_R16UI:GL_R8UI;
+            const auto pair=f.ten?GL_RG16UI:GL_RG8UI;
             if (f.y==ticket.texture || f.uv==ticket.texture
-                || !plane(1,f.y,f.width,f.height,f.ten?GL_R16UI:GL_R8UI)
-                || !plane(2,f.uv,(f.width+1)/2,(f.height+1)/2,f.v
-                    ? (f.ten?GL_R16UI:GL_R8UI) : (f.ten?GL_RG16UI:GL_RG8UI))
+                || !plane(1,f.y,pairs?960:f.width,pairs?540:f.height,pairs?pair:single)
+                || !plane(2,f.uv,(f.width+1)/2,pairs?540:(f.height+1)/2,f.v?single:pair)
                 || (f.v && (f.v==ticket.texture || f.v==f.y || f.v==f.uv
                     || !plane(3,f.v,(f.width+1)/2,(f.height+1)/2,f.ten?GL_R16UI:GL_R8UI))))
                 return false;
         }
-        if (windowCopy && windowProgram && video && oneClip(*video)) {
-            useWindow(*video);
+        if (pairs) {
+            useWindow(*video,compact);
+        } else if (windowCopy && clip.id && video && oneClip(*video)) {
+            useWindow(*video,clip);
         } else {
             glUseProgram(program);
             glUniform1i(loc("angle"),angle);
@@ -163,6 +184,13 @@ void main() {
         glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH,&width);
         glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_HEIGHT,&height);
         const bool ready=width==1920 && height==1200 && glGetError()==GL_NO_ERROR;
+        if (ready && pairs) {
+            // The private worker owns the entire pbuffer. It always has
+            // black bars, even after a previous general draw or seek.
+            glClearColor(0,0,0,1);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glViewport(0,30,960,540);
+        }
         if (ready) glDrawArrays(GL_TRIANGLES,0,3);
         // Consume even a mismatched producer size. Never swap on failure.
         return source.finish(ticket) && ready;
@@ -172,19 +200,24 @@ void main() {
         if (!context || eglGetCurrentContext()!=context) return false;
         glUseProgram(0);
         if (program) glDeleteProgram(program);
-        if (windowProgram) glDeleteProgram(windowProgram);
+        if (clip.id) glDeleteProgram(clip.id);
+        if (compact.id) glDeleteProgram(compact.id);
         if (vao) glDeleteVertexArrays(1,&vao);
         if (nearest) glDeleteSamplers(1,&nearest);
         context=EGL_NO_CONTEXT;
-        program=windowProgram=vao=nearest=0;
+        program=vao=nearest=0;
+        clip=compact={};
         return glGetError()==GL_NO_ERROR;
     }
 private:
     EGLContext context=EGL_NO_CONTEXT;
     EGLSurface surface=EGL_NO_SURFACE;
     uint64_t binding=0;
-    GLuint program=0,windowProgram=0,vao=0,nearest=0;
-    GLint bounds=-1,sampling=-1,gain=-1,coeff=-1;
+    GLuint program=0,vao=0,nearest=0;
+    struct WindowProgram {
+        GLuint id=0;
+        GLint bounds=-1,sampling=-1,gain=-1,coeff=-1;
+    } clip,compact;
     bool failInit() { close(); return false; }
     GLint loc(const char* name) const { return glGetUniformLocation(program,name); }
     void general(const VideoView& v) {
@@ -217,7 +250,19 @@ private:
             && r.x==b.x && r.y==b.y && r.w==b.w && r.h==b.h
             && b.w==(a.w?a.w:v.planes.width) && b.h==(a.h?a.h:v.planes.height);
     }
-    void initWindow(const char* vs) {
+    void initWindow(const char* vs,WindowProgram& p,bool pairs) {
+        static constexpr auto paired=R"GL(#version 330 core
+uniform usampler2D luma,chroma;
+uniform ivec4 sampling,gain,coeff;
+out vec4 color;
+void main() {
+    ivec2 at=ivec2(gl_FragCoord.xy)-ivec2(0,30);
+    int y=int(texelFetch(luma,at,0).g)>>sampling.z;
+    ivec2 uv=ivec2(texelFetch(chroma,at,0).rg)>>sampling.z;
+    ivec3 rgb=ivec3(coeff.x*uv.y,-coeff.y*uv.x-coeff.z*uv.y,coeff.w*uv.x);
+    rgb=min(max(rgb+y*gain.x+gain.yzw,ivec3(0))>>sampling.w,ivec3(255));
+    color=vec4(vec3(rgb)/255.,1.);
+})GL";
         static constexpr auto fs=R"GL(#version 330 core
 uniform sampler2D desk;
 uniform usampler2D luma,chroma;
@@ -237,41 +282,41 @@ void main() {
     rgb=min(max(rgb+y*gain.x+gain.yzw,ivec3(0))>>sampling.w,ivec3(255));
     color=vec4(vec3(rgb)/255.,1.);
 })GL";
-        windowProgram=link(vs,fs);
+        const GLuint windowProgram=link(vs,pairs?paired:fs);
         if (!windowProgram) return;
         const GLint desk=glGetUniformLocation(windowProgram,"desk");
         const GLint y=glGetUniformLocation(windowProgram,"luma");
         const GLint uv=glGetUniformLocation(windowProgram,"chroma");
-        bounds=glGetUniformLocation(windowProgram,"bounds");
-        sampling=glGetUniformLocation(windowProgram,"sampling");
-        gain=glGetUniformLocation(windowProgram,"gain");
-        coeff=glGetUniformLocation(windowProgram,"coeff");
-        if (desk<0 || y<0 || uv<0 || bounds<0 || sampling<0 || gain<0 || coeff<0) {
+        p.bounds=glGetUniformLocation(windowProgram,"bounds");
+        p.sampling=glGetUniformLocation(windowProgram,"sampling");
+        p.gain=glGetUniformLocation(windowProgram,"gain");
+        p.coeff=glGetUniformLocation(windowProgram,"coeff");
+        if ((!pairs && (desk<0 || p.bounds<0)) || y<0 || uv<0 || p.sampling<0 || p.gain<0 || p.coeff<0) {
             glDeleteProgram(windowProgram);
-            windowProgram=0;
             return;
         }
+        p.id=windowProgram;
         glUseProgram(windowProgram);
-        glUniform1i(desk,0);
+        if (!pairs) glUniform1i(desk,0);
         glUniform1i(y,1);
         glUniform1i(uv,2);
     }
-    void useWindow(const VideoView& v) const {
+    void useWindow(const VideoView& v,const WindowProgram& p) const {
         const auto& f=v.planes;
         const auto& b=v.target;
         const int k=f.ten ? 4:1;
         using n150_media::detail::coefficients;
         const auto c=!f.fullRange ? coefficients<false,false>(f.matrix)
             : f.ten ? coefficients<true,true>(f.matrix):coefficients<false,true>(f.matrix);
-        glUseProgram(windowProgram);
-        glUniform4i(bounds,b.x,b.y,b.w,b.h);
-        glUniform4i(sampling,v.picture.x,v.picture.y,f.ten?6:0,f.ten?18:16);
+        glUseProgram(p.id);
+        if (p.bounds>=0) glUniform4i(p.bounds,b.x,b.y,b.w,b.h);
+        glUniform4i(p.sampling,v.picture.x,v.picture.y,f.ten?6:0,f.ten?18:16);
         // Fold the neutral chroma, luma pedestal and rounding into
         // per-channel biases once per draw. Negative numerators remain
         // below one output unit even after adding the half-unit bias.
         const int base=32768*k-(f.fullRange?0:16*k*c.y),center=128*k;
-        glUniform4i(gain,c.y,base-center*c.rv,base+center*(c.gu+c.gv),base-center*c.bu);
-        glUniform4i(coeff,c.rv,c.gu,c.gv,c.bu);
+        glUniform4i(p.gain,c.y,base-center*c.rv,base+center*(c.gu+c.gv),base-center*c.bu);
+        glUniform4i(p.coeff,c.rv,c.gu,c.gv,c.bu);
     }
     static GLuint link(const char* vs,const char* fs) {
         const auto id=glCreateProgram();

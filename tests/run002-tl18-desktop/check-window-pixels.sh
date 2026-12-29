@@ -10,9 +10,14 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 flags=(-std=c++17 -O2 -Wall -Wextra -Werror -fno-exceptions -fno-rtti
     -I"$run/rcs" -I"$run/research/tl17-window/present" -isystem "$host/khronos")
+extra=()
+if [[ ${PAIRS:-0} == 1 ]]; then
+    flags+=(-DTEST_WINDOW_PAIRS -isystem "$host/ff-sdk")
+    extra+=(-l:libavutil.so.59)
+fi
 if [[ ${SCALAR:-0} == 1 ]]; then flags+=(-U__SSE2__); fi
 if [[ ${TIMING:-0} != 1 ]]; then flags+=(-fsanitize=undefined -fno-sanitize-recover=all); fi
-"${CXX:-g++}" "${flags[@]}" "$here/window-pixels.cpp" -ldl -o "$work/pixels"
+"${CXX:-g++}" "${flags[@]}" "$here/window-pixels.cpp" "${extra[@]}" -ldl -o "$work/pixels"
 if [[ ${TIMING:-0} != 1 ]]; then
     "$work/pixels"
     exit 0

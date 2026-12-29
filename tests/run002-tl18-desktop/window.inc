@@ -100,11 +100,13 @@ static int runWindow(int argc,char** argv,TransportDriver& driver,int count)
 		&& t.vaReadBytes==t.downloadBytes && t.vaUploadBytes==t.uploadBytes);
 	assert(!driver.context && driver.freed==driver.allocated && driver.reads==t.released && !t.canceled
 		&& t.downloaded==driver.reads && !t.shared && !t.software && !t.swaps && !t.acknowledged
-		&& t.downloadBytes==len*t.downloaded && t.uploadBytes==t.downloadBytes
+		&& t.downloadBytes==len*t.downloaded && t.uploadBytes==(hd?uint64_t(1920)*1080*(driver.ten?2:1):len)*t.downloaded
 		&& driver.waits==(count<0 ? unsigned(-count):count ? 16u:1u)
 		&& (count<0 || t.released==unsigned(count))
 		&& t.windowCopies==t.released && t.windowCopies==sink.drawn
 		&& t.bitmapBytes==sink.expectedBytes);
+	printf("TRANSFER VA_bytes=%llu GL_bytes=%llu\n",
+		(unsigned long long)t.vaReadBytes,(unsigned long long)t.vaUploadBytes);
 	printf("BITMAP verified=%llu saved=%llu\n",(unsigned long long)t.bitmapBytes,
 		(unsigned long long)(sink.size()*t.windowCopies-t.bitmapBytes));
 	if (soak::fps) {

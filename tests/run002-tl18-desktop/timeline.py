@@ -116,7 +116,10 @@ if soak:
         r"SOAK_MODEL copy_us=(\d+) check_us=(\d+) cpu_us=(\d+) VA_reads=(\d+) updated=(\d+)", log)]
     player = [tuple(map(int, row)) for row in re.findall(r"SOAK_PLAYER cpu_us=(\d+) elapsed_us=(\d+)", log)]
     bitmaps = [tuple(map(int, row)) for row in re.findall(r"BITMAP verified=(\d+) saved=(\d+)", log)]
-    assert len(model) == len(counts) == len(bitmaps) == 3 and len(player) == 4
+    transfers = [tuple(map(int, row)) for row in re.findall(r"TRANSFER VA_bytes=(\d+) GL_bytes=(\d+)", log)]
+    assert len(model) == len(counts) == len(bitmaps) == len(transfers) == 3 and len(player) == 4
+    for (_, _, _, reads, _), (va, gl) in zip(model, transfers):
+        assert va == reads*1920*1088*3//2 and gl == reads*1920*1080
     for (_, _, cpu, reads, updated), (_, count, _), (copied, saved) in zip(model, counts, bitmaps):
         assert cpu > 0 and reads == int(count) == updated+1
         # Both back buffers begin with an unknown background. Afterwards
@@ -141,7 +144,8 @@ assert recycled == p and min(parent, children, wall) > 0
 print(f"TIMELINE_1080P{rate} decoded={len(decoded)} presented={p} preroll=5 dropped={v-p} early=0 pause_us={origins[1]-origins[0]} "
       f"seek={split}->{restart} pcm_stereo_frames={v*samples} sink=file pcm_p95_us={quantile(jitter,95)}")
 print(f"TIMELINE_VA waits={len(decoded)} reads={p} skipped_before_read={len(decoded)-p} "
-      f"saved_bytes_each_way={(len(decoded)-p)*1920*1088*3//2}")
+      f"saved_va_bytes={(len(decoded)-p)*1920*1088*3//2} "
+      f"skipped_gl_bytes={(len(decoded)-p)*1920*1080} reduced_gl_bytes={p*1920*(1088*3//2-1080)}")
 print(f"TIMELINE_CLOCK late_p50_us={quantile(late,50)} late_p95_us={quantile(late,95)} late_max_us={max(late)} "
       f"av_abs_p95_us={quantile(list(map(abs,av)),95)} av_min_us={min(av)} av_max_us={max(av)} "
       f"cpu_core_pct={(parent+children)*100/wall:.1f} VA=MODEL GL=llvmpipe scanout=NOT_RUN")

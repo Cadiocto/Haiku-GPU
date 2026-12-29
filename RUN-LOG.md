@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · TL18 · меньше передаваемых данных в окне N150Player
+
+После 65c7077e изменены N150VaTransfer.h, N150VideoSession.h, N150WindowWorker.h, Run002VideoConvert.h, AvPlaneUpload.h, DesktopVideo.h и тесты окна. bash tests/run002-tl18-desktop/check-window-pixels.sh с SSE2 и SCALAR=1, LP_NUM_THREADS=4 N150_SOAK_FPS=60 check-soak.sh с FFmpeg 6.1.5, rc=0.
+
+Для полумасштабного вывода в 960×540 прямой путь из VAImage в две RG-текстуры уменьшает объём GL с 3 133 440 до 2 073 600 байт на кадр. Поддержаны NV12 и P010. Сохранены общий путь и резервная отрисовка. База [65c7077e](https://github.com/Cadiocto/Haiku-GPU/commit/65c7077e4f289892a9f916d5a8be1043700b1533).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · TL18 · отложенный возврат файлов после последнего вызова devfs
 
 После 8d4824a6 обновлены NativeRenderDriver.cpp, rcs/LIFECYCLE.md и tests/run002-media-file/{capture.inc,transport.inc,check.sh}. Проверены devfs_free_cookie в devfs.cpp и LegacyDevice::UninitDevice в legacy_drivers.cpp на 1bc93cc8. ASAN_OPTIONS=detect_leaks=0 bash tests/run002-media-file/check.sh "$KIT/reference/host" "$KIT/media11/vdbox", rc=0.

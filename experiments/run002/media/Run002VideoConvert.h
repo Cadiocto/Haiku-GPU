@@ -37,27 +37,38 @@ inline bool describeSdr(const AVFrame& frame,SdrMatrix& matrix,bool allowFullRan
 	return true;
 }
 
-#if defined(__SSE2__)
 namespace detail {
 // Reject nonzero high bits before the first write. Do not read stride padding.
 inline bool validPlanarTen(const AVFrame& frame)
 {
+#if defined(__SSE2__)
 	auto bits=_mm_setzero_si128();
+#endif
 	for (int p=0;p<3;++p) {
 		const int w=p ? (frame.width+1)/2:frame.width,h=p ? (frame.height+1)/2:frame.height;
 		for (int y=0;y<h;++y) {
 			const auto* row=frame.data[p]+size_t(y)*frame.linesize[p];
 			int x=0;
+#if defined(__SSE2__)
 			for (;x+8<=w;x+=8) {
 				const auto* group=reinterpret_cast<const __m128i*>(row+x*2);
 				bits=_mm_or_si128(bits,_mm_loadu_si128(group));
 			}
+#endif
 			for (;x<w;++x) if (row[x*2+1]&0xfc) return false;
 		}
 	}
+#if defined(__SSE2__)
 	return _mm_movemask_epi8(_mm_cmpeq_epi16(_mm_srli_epi16(bits,10),
 		_mm_setzero_si128()))==0xffff;
+#else
+	return true;
+#endif
 }
+}
+
+#if defined(__SSE2__)
+namespace detail {
 
 template<bool Ten,bool Planar,bool Full>
 inline void convertPlanes(const AVFrame& frame,SdrMatrix matrix,uint8_t* dst,uint32_t pitch)

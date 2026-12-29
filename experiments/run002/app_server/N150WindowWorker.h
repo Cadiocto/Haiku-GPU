@@ -118,7 +118,7 @@ private:
 		output=eglCreatePbufferSurface(display,config,screen);
 		scratch=eglCreatePbufferSurface(display,config,tiny);
 		return reader && output && scratch && read() && loadGl()
-			&& session.start(writer,1,required,true) && write()
+			&& session.start(writer,1,required,true,true) && write()
 			&& desk.create(reader,1920,1200) && sink.open();
 	}
 	Sink& sink;

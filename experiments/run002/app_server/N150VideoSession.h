@@ -45,14 +45,14 @@ public:
 
 	// The production default refuses software. The display owner supplies
 	// an already established window of physical size 1200x1920.
-	bool start(EGLContext producer,uint64_t output,Adapter required=Adapter::Iris,bool toWindow=false)
+	bool start(EGLContext producer,uint64_t output,Adapter required=Adapter::Iris,bool toWindow=false,bool private1080=false)
 	{
 		auto ctx=eglGetCurrentContext();
 		if (phase!=VideoState::Empty || !producer || producer==ctx || !ctx || !output)
 			return false;
 		display=eglGetCurrentDisplay();
 		surface=eglGetCurrentSurface(EGL_DRAW);
-		if ((!toWindow && !eglSwapInterval(display,1)) || !compositor.init(output,required,toWindow)) return false;
+		if ((!toWindow && !eglSwapInterval(display,1)) || !compositor.init(output,required,toWindow,private1080)) return false;
 		windowCopy=toWindow;
 		writer=producer;
 		reader=ctx;
@@ -76,6 +76,9 @@ public:
 				&& planes.matrix!=n150_media::SdrMatrix::Limited709)
 			|| (path!=VideoPath::Shared && path!=VideoPath::SoftwareUpload
 				&& path!=VideoPath::DownloadUpload)) return false;
+		if (planes.pairs1080 && (!windowCopy || !compositor.supportsPairs()
+			|| path!=VideoPath::DownloadUpload || !DesktopVideo::pairGeometry(planes,picture)))
+			return false;
 		if (picture.x || picture.y || picture.w || picture.h) {
 			if (picture.x<0 || picture.y<0 || picture.w<1 || picture.h<1
 				|| picture.x>planes.width-picture.w || picture.y>planes.height-picture.h)
@@ -93,7 +96,7 @@ public:
 		else {
 			const auto w=uint64_t(planes.width),h=uint64_t(planes.height);
 			const auto bytes=(w*h+2*((w+1)/2)*((h+1)/2))*(planes.ten ? 2:1);
-			stats.uploadBytes+=bytes;
+			stats.uploadBytes+=planes.uploadBytes(bytes);
 			if (path==VideoPath::SoftwareUpload) ++stats.software;
 			else {
 				++stats.downloaded;

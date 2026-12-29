@@ -4,6 +4,9 @@
 #define N150_VIDEO_API 1
 #include "IrisClientApi.h"
 #include "PlaneUpload.h"
+#ifdef TEST_WINDOW_PAIRS
+#include "AvPlaneUpload.h"
+#endif
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
@@ -27,11 +30,11 @@ static int64_t now(clockid_t clock=CLOCK_MONOTONIC)
 
 struct Time { int64_t ns,cpu; };
 static decltype(glGetProgramiv) status;
-static int links;
+static int links,rejectAt=2;
 static void rejectOptional(GLuint program,GLenum key,GLint* value)
 {
 	status(program,key,value);
-	if (key==GL_LINK_STATUS && ++links==2) *value=0;
+	if (key==GL_LINK_STATUS && ++links==rejectAt) *value=0;
 }
 
 struct Context {
@@ -41,7 +44,11 @@ struct Context {
 	Exchange desk;
 	PlaneUpload upload;
 	DesktopVideo generic,window,failed;
-	GLint fast=0;
+	GLint fast=0,pairs=0;
+	bool black=false;
+#ifdef TEST_WINDOW_PAIRS
+	DesktopVideo compact,unpaired;
+#endif
 	Context()
 	{
 		assert(loadEgl());
@@ -72,6 +79,16 @@ struct Context {
 		glGetProgramiv=rejectOptional;
 		assert(failed.init(epoch,Adapter::Software,true) && links==2);
 		glGetProgramiv=status;
+#ifdef TEST_WINDOW_PAIRS
+		assert(compact.init(epoch,Adapter::Software,true,true) && compact.supportsPairs());
+		glGetIntegerv(GL_CURRENT_PROGRAM,&pairs);
+		assert(pairs && pairs!=fast && glGetUniformLocation(pairs,"sampling")>=0);
+		links=0;
+		rejectAt=3;
+		glGetProgramiv=rejectOptional;
+		assert(unpaired.init(epoch,Adapter::Software,true,true) && links==3 && !unpaired.supportsPairs());
+		glGetProgramiv=status;
+#endif
 		write();
 		assert(desk.create(reader,W,1200));
 	}
@@ -81,7 +98,8 @@ struct Context {
 	{
 		assert(desk.begin());
 		glDisable(GL_DITHER);
-		glClearColor(25/255.f,51/255.f,117/255.f,1);
+		if (black) glClearColor(0,0,0,1);
+		else glClearColor(25/255.f,51/255.f,117/255.f,1);
 		glClear(GL_COLOR_BUFFER_BIT);
 		Ticket t{};
 		assert(desk.publish(t));
@@ -99,6 +117,18 @@ struct Context {
 			test=v; test.planes.ten=!test.planes.ten; refuse(test);
 			test=v; test.planes.uv=test.planes.y; refuse(test);
 			test=v; test.count=17; refuse(test);
+#ifdef TEST_WINDOW_PAIRS
+			if (v.planes.pairs1080) {
+				test=v; test.target.y=59; test.visible[0]=test.target; refuse(test);
+				test=v; test.picture.y=1; refuse(test);
+				test=v; test.opacity=254; refuse(test);
+				test=v; test.count=0; refuse(test);
+				test=v; --test.visible[0].w; refuse(test);
+				test=v; test.planes.pairs1080=false; refuse(test);
+				assert(!window.draw(desk,t,epoch,0,&v,true) && desk.state()==State::Ready);
+				assert(!unpaired.draw(desk,t,epoch,0,&v,true) && desk.state()==State::Ready);
+			}
+#endif
 			assert(!gl.draw(desk,t,epoch,90,&v,true) && desk.state()==State::Ready);
 			assert(!gl.draw(desk,{t.texture,t.serial+1},epoch,0,&v,true)
 				&& desk.state()==State::Ready);
@@ -109,7 +139,8 @@ struct Context {
 		const Time cost{now()-start,now(CLOCK_PROCESS_CPUTIME_ID)-cpu};
 		GLint id=0;
 		glGetIntegerv(GL_CURRENT_PROGRAM,&id);
-		assert(id && (id==fast)==optimized && glGetError()==GL_NO_ERROR);
+		assert(id && (id==fast)==optimized && (id==pairs)==v.planes.pairs1080
+			&& glGetError()==GL_NO_ERROR);
 		write();
 		const auto until=now()+5000000000;
 		while (!desk.reclaim(t)) {
@@ -124,6 +155,9 @@ struct Context {
 		assert(upload.close() && desk.destroy());
 		read();
 		assert(failed.close() && window.close() && generic.close());
+#ifdef TEST_WINDOW_PAIRS
+		assert(unpaired.close() && compact.close());
+#endif
 		assert(eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT));
 		assert(eglDestroyContext(display,reader) && eglDestroyContext(display,writer));
 		assert(eglDestroySurface(display,output) && eglDestroySurface(display,scratch));
@@ -152,7 +186,7 @@ static Bytes reference(const Bytes& data,const VideoView& v)
 		p[3]=255;
 		const int dx=2*x+1-b.x,dy=2*y+1-b.y;
 		if (dx<0 || dy<0 || dx>=b.w || dy>=b.h) {
-			p[0]=117; p[1]=51; p[2]=25;
+			if (!f.pairs1080) { p[0]=117; p[1]=51; p[2]=25; }
 			continue;
 		}
 		const auto sx=v.picture.x+dx,sy=v.picture.y+dy;
@@ -166,7 +200,7 @@ static Bytes reference(const Bytes& data,const VideoView& v)
 	return out;
 }
 
-static void timing(Context& c,const VideoView& v,const Bytes& expected)
+[[maybe_unused]] static void timing(Context& c,const VideoView& v,const Bytes& expected)
 {
 	Bytes a(pixels*4),b(a);
 	for (unsigned n=0;n<124;++n) {
@@ -202,6 +236,83 @@ static void planar(Context& c,VideoView v,const Bytes& data,const Bytes& expecte
 	glDeleteTextures(2,names);
 }
 
+#ifdef TEST_WINDOW_PAIRS
+// Compare actual AVFrame uploads, not simulated GL names. Repack the
+// source with unrelated pitches, reversed planes and no trailing padding.
+static void windowPairs(Context& c,VideoView v,const Bytes& data,bool timed)
+{
+	c.black=true;
+	AvPlaneUpload normal,compact;
+	const bool ten=v.planes.ten;
+	const unsigned bytes=ten?2:1;
+	const auto matrix=v.planes.matrix;
+	AVFrame* input=av_frame_alloc();
+	assert(input);
+	input->format=ten?AV_PIX_FMT_P010LE:AV_PIX_FMT_NV12;
+	input->width=W;
+	input->height=H;
+	input->crop_bottom=8;
+	input->color_range=v.planes.fullRange?AVCOL_RANGE_JPEG:AVCOL_RANGE_MPEG;
+	input->colorspace=matrix==Matrix::Limited709?AVCOL_SPC_BT709:AVCOL_SPC_SMPTE170M;
+	input->linesize[0]=(W+11)*bytes;
+	input->linesize[1]=(W+42)*bytes;
+	const unsigned y=32+input->linesize[1]*(H/2);
+	const unsigned length=y+input->linesize[0]*(H-1)+W*bytes;
+	input->buf[0]=av_buffer_alloc(length);
+	assert(input->buf[0]);
+	auto* base=input->buf[0]->data;
+	memset(base,0x53,length);
+	input->data[0]=base+y;
+	input->data[1]=base+16;
+	for (unsigned i=0;i<2;++i)
+		for (unsigned j=0;j<(H>>i);++j)
+			memcpy(input->data[i]+j*input->linesize[i],
+				data.data()+(i*W*H+j*W)*bytes,W*bytes);
+	Bytes original(base,base+length),a(pixels*4),b(a);
+	v.planes.pairs1080=true;
+	const auto expected=reference(data,v);
+	auto frame=[&](AvPlaneUpload& upload,DesktopVideo& painter,Bytes& result,bool check) {
+		const auto start=now(),cpu=now(CLOCK_PROCESS_CPUTIME_ID);
+		assert(upload.stage(input,v,true,painter.supportsPairs()));
+		const auto paired=v.planes.pairs1080;
+		assert(paired==(painter.supportsPairs() && input->crop_top==0));
+		assert(v.planes.uploadBytes(data.size())==(paired?size_t(W)*1080*bytes:data.size()));
+		c.draw(painter,v,&painter==&c.window,result,check);
+		return Time{now()-start,now(CLOCK_PROCESS_CPUTIME_ID)-cpu};
+	};
+	frame(normal,c.unpaired,a,false);
+	frame(compact,c.compact,b,true);
+	assert(a==expected && b==expected);
+	input->crop_top=1;
+	input->crop_bottom=7;
+	frame(normal,c.window,a,false);
+	frame(compact,c.compact,b,false);
+	assert(a==b);
+	input->crop_top=0;
+	input->crop_bottom=8;
+	frame(compact,c.compact,b,false);
+	assert(b==expected);
+	// A short plane must fail before even the compact upload. Validate
+	// the entire VAImage, including rows not sampled by the shader.
+	--input->buf[0]->size;
+	assert(!compact.stage(input,v,true,true));
+	++input->buf[0]->size;
+	if (timed) for (unsigned n=0;n<124;++n) {
+		Time old{},next{};
+		auto baseDraw=[&] { old=frame(normal,c.window,a,false); };
+		auto fastDraw=[&] { next=frame(compact,c.compact,b,false); };
+		if (n%2) { fastDraw(); baseDraw(); } else { baseDraw(); fastDraw(); }
+		assert(a==expected && b==expected);
+		if (n>=4)
+			printf("%d %u %lld %lld %lld %lld\n",ten?10:8,n-4,
+				(long long)old.ns,(long long)next.ns,(long long)old.cpu,(long long)next.cpu);
+	}
+	assert(normal.close() && compact.close() && !memcmp(base,original.data(),length));
+	av_frame_free(&input);
+	c.black=false;
+}
+#endif
+
 static void run(bool timed)
 {
 	Context c;
@@ -233,7 +344,11 @@ static void run(bool timed)
 				c.draw(c.failed,v,false,special);
 				assert(special==expected);
 				if (!ten) planar(c,v,data,expected);
+#ifdef TEST_WINDOW_PAIRS
+				windowPairs(c,v,data,timed && !full && matrix==Matrix::Limited709);
+#else
 				if (timed && !full && matrix==Matrix::Limited709) timing(c,v,expected);
+#endif
 				for (int i=0;i<5;++i) {
 					auto mixed=v;
 					if (!i) mixed.opacity=127;
@@ -253,6 +368,10 @@ static void run(bool timed)
 			}
 		}
 	}
+#ifdef TEST_WINDOW_PAIRS
+	fprintf(stderr,"PASS compact 1080p AVFrame exact: 8 matrices/ranges, odd pitch, reversed planes, "
+		"crop transitions, short storage, private draw refusals and shader link fallback\n");
+#endif
 	fprintf(stderr,"PASS Mesa window NV12/P010, BT.601/709, both ranges, %u full scalar frames, "
 		"%u generic, 4 planar, 10 refusals, link fallback, IRIS=NOT_RUN\n",exact,general);
 }

@@ -98,7 +98,7 @@ public:
 		VideoView frame{};
 		const bool staged=bytes && stage(input,static_cast<uint8_t*>(bytes),ten,frame);
 		if (staged) {
-			stats.vaUploadBytes+=payload;
+			stats.vaUploadBytes+=frame.planes.uploadBytes(payload);
 			if (allocated) ++stats.vaUpdatedPairs;
 			else ++stats.vaNewPairs;
 			allocated=true;
@@ -187,7 +187,7 @@ private:
 		view.buf[0]=av_buffer_create(bytes,image.data_size,[](void*,uint8_t*){},nullptr,
 			AV_BUFFER_FLAG_READONLY);
 		if (!view.buf[0]) return false;
-		const bool ok=upload.stage(&view,result,true);
+		const bool ok=upload.stage(&view,result,true,owner.compositor.supportsPairs());
 		av_buffer_unref(&view.buf[0]);
 		return ok;
 	}
