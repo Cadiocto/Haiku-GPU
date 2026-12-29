@@ -74,6 +74,30 @@
 +                                               buffer, size);
 +        count = 0;
          if (err) {
+@@ -422,2 +441,19 @@
+     return 0;
++}
++
++/* A parser error can release a partially assembled picture without
++ * calling end_frame. issue and cancel already clear both counts. */
++static void vaapi_av1_free_frame_priv(FFRefStructOpaque opaque, void *data)
++{
++    VAAPIDecodePicture *pic = data;
++
++    if (pic->nb_param_buffers || pic->nb_slices) {
++        AVHWDeviceContext *device = opaque.nc;
++        AVVAAPIDeviceContext *va = device->hwctx;
++        for (int i = 0; i < pic->nb_param_buffers; i++)
++            vaDestroyBuffer(va->display, pic->param_buffers[i]);
++        for (int i = 0; i < 2 * pic->nb_slices; i++)
++            vaDestroyBuffer(va->display, pic->slice_buffers[i]);
++    }
++    av_freep(&pic->slice_buffers);
+ }
+@@ -433,2 +469,3 @@
+     .frame_priv_data_size = sizeof(VAAPIDecodePicture),
++    .free_frame_priv      = vaapi_av1_free_frame_priv,
+     .init                 = vaapi_av1_decode_init,
 --- a/libavcodec/vaapi_decode.h
 +++ b/libavcodec/vaapi_decode.h
 @@ -78,2 +78,8 @@
@@ -130,3 +154,14 @@
 -                         params_size, 1, (void*)params_data,
 +                         params_size, count, (void*)params_data,
                           &pic->slice_buffers[index]);
+--- a/libavcodec/av1dec.c
++++ b/libavcodec/av1dec.c
+@@ -640,5 +640,7 @@
+ static void av1_frame_unref(AV1Frame *f)
+ {
+-    av_frame_unref(f->f);
++    // The private VA cleanup may still need the device retained by the
++    // frame's hw_frames_ctx after a flush or a new format negotiation.
+     ff_refstruct_unref(&f->hwaccel_picture_private);
++    av_frame_unref(f->f);
+     ff_refstruct_unref(&f->header_ref);

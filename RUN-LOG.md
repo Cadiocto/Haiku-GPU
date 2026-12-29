@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · №139 · AV1 и обрыв кадра
+
+TL18-AV1-13.zip SHA-256 fb038d2fe642c632d9008f7d42e91f2ef925a345c26ba4e9899eac69ac4a5915, 6/6. До исправления issued=1 freed=0, rc=134. Применены тест и исправление тимлида, дополнено порядком unref. На чистом FFmpeg 6 проверены abandon, обычный выход, cancel, loader show_existing_frame и Media Kit.
+
+[База f6e3757c](https://github.com/Cadiocto/Haiku-GPU/commit/f6e3757c86353bf3852fa223110ca7c3f909b3e0)
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · 13 · настоящий show_existing_frame и один буфер чтения на сессию
 
 База 77452d34de265ea718624cb13bd1451df87a53a7. На Linux с ASAN_OPTIONS=detect_leaks=0 повторены run002-hcp-file/check.sh, run002-media-file/check.sh --private-ffmpeg6, check-media-ffmpeg.sh и live-inputs.py с VA/ANV (rc=0). В измерении ASan/UBSan на 8 кадрах HEVC 4K Main10 зафиксированы одно выделение 24883200 байт на сеанс, 8 очисток и одно освобождение. На тех же исходниках JOBS=4 N150_MEDIAKIT_STREAM=1 test-va-playback.sh и check-streams.py --require-transport --require-conversion прошли. Для проверки повторного показа на 640×384 и 1920×1080 применены N150_TILE_REPLAY=1, N150_TILE_READBACK=loader и tests/run002-tile-program/check.sh --private-ffmpeg6, коды возврата 0. Отдельно проверены метаданные №136 с verify-live.py, восемь замен записей, неверный размер и неверное содержимое образа отклонены. Физических результатов нет.

@@ -88,5 +88,11 @@ if [[ -n $os ]]; then
 	if [[ ${N150_MEDIAKIT_STREAM:-${TL18_PROFILE:-0}} == 1 ]]; then
 		bash "$here/../../../tests/run002-stream/check.sh" --private-ffmpeg6 "$os" "$va" "$work"
 		bash "$here/test-avc-idr.sh" "$va" "$work"
+		# Use the exact same staged libva and patched FFmpeg objects as
+		# the Media Kit client, before the disposable build is removed.
+		video="$here/../../../tests/run002-tl18-video"
+		bash "$video/ihd/check.sh" "$va" "$work"
+		bash "$video/tiles/check.sh" "$va" "$work/build" "$work"
+		bash "$video/authority/check.sh" "$work" "$va"
 	fi
 fi
