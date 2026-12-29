@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Операнды и косвенные ресурсы Iris
+
+Проверить отдельный запуск N150 Iris command reference, затем OPERANDS, STATE_HASH, STATE и возможные STATE_UNRESOLVED. Оригинальные 15 файлов независимо перенесены в чистое рабочее дерево и проходят локальные тесты.
+
+[№131](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52511085876) выполняется, попытка 1 на 20744597. Изменён только отдельный эксперимент Mesa без доступа к GPU. RC2 сохранён. База [5d2e74bb](https://github.com/Cadiocto/Haiku-GPU/commit/5d2e74bb7878aded2658454624f9d2ec485bb8f6).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Передача «ХАЙКУ КОД 11» и восстановление 15 файлов
 
 Открой [задание](experiments/run002/evidence/TL18-CODE11/01-AGENT-RU.md). В чистом клоне задай D=experiments/run002/evidence/TL18-CODE11/wip и выполни git apply --check --index --whitespace=error "$D/iris.patch" "$D/desktop.patch". Проверь отличия от base.txt, затем переноси с тестами. В WORK из нового ZIP оба уже восстановлены. Проверь итог №131, первый отказ и нативный путь. Параллельно доведи RCS0, рабочую очередь VCS и подключение BCS0 к окнам.

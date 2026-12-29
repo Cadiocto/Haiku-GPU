@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Операнды и косвенные ресурсы Iris
+
+Изменены research/tl18-iris/{README-RU.md,layout.py,snapshot.c,capture.sh}. Временные файлы находятся вне артефакта. Linux x86_64, bash -n capture.sh и python3 -m py_compile layout.py вернули 0. Повтор №130 через evidence/TL18-CODE11/replay130.sh с архивом 18136559683, SHA-256 b7b1e4794f2c7e6dbce2d2f82692b193333920f831c70908d58c3bea6ceff3e1, вернул 0. Исходный запуск остался FAIL.
+
+[№131](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52511085876) выполняется, попытка 1 на 20744597. Изменён только отдельный эксперимент Mesa без доступа к GPU. RC2 сохранён. База [5d2e74bb](https://github.com/Cadiocto/Haiku-GPU/commit/5d2e74bb7878aded2658454624f9d2ec485bb8f6).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · Передача «ХАЙКУ КОД 11» и восстановление 15 файлов
 
 Восстановлены 12 изменённых и 3 новых файла из рабочего дерева 8269489b. Патчи, проверенные на исходной базе 8269489b1c6efe6b8dbf57166b5f54d1fda5fc84, воспроизводят дерево f323764f0c09ea44341586a83baf83ab76b2499b, +855 −56. Сверены режимы и 15 Git blob. Прошли ASan/UBSan Iris, проверка четырёх идентификаторов Mesa, capture-time, отдельные и совместные тесты TL18, BRegion. Серии quick, build, desktop и media на базе прошли локально. FFmpeg 7.1.6, Meson 1.8.4. [Сводка и команды](experiments/run002/evidence/TL18-CODE11/validation.md).

@@ -9,7 +9,8 @@ cd "$1"
 test ! -e /dev/dri && test ! -L /dev/dri || exit 77
 test ! -e batch0 && test ! -e batch1
 umask 077
-trap 'rm -f batch0 batch1' EXIT
+mkdir state
+trap 'rm -f batch0 batch1 state/[0-9]*; rmdir state' EXIT
 base=(env -i PATH=/usr/bin:/bin MESA_SHADER_CACHE_DISABLE=true mesa_glthread=false)
 # The CPU oracle runs on the distro's llvmpipe without the no-op device.
 timeout 35 "${base[@]}" VERIFY_SW=1 LIBGL_ALWAYS_SOFTWARE=true GALLIUM_DRIVER=llvmpipe \

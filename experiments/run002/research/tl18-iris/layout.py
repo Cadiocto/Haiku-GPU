@@ -86,6 +86,50 @@ def fields(data, pos, n, name):
         yield (name, *words[1:])
 
 
+def resources(folder, rows, batch):
+    """Report only the fixed no-op compute probe's indirect state."""
+    from hashlib import sha256
+    ranges = []
+    for line in rows:
+        if line.startswith('XREQ '):
+            ranges = []
+        if not line.startswith('XBO '):
+            continue
+        idx, _, size, va, flags, *_ = map(lambda x: int(x, 0), line.split()[1:])
+        if not idx or flags & 4 or size not in (65536, 524288):
+            continue
+        data = (folder/'state'/str(idx)).read_bytes()
+        if len(data) != size:
+            raise ValueError('state object size changed')
+        ranges.append((va, data))
+        print('STATE_HASH', idx, hex(va), size, sha256(data).hexdigest())
+
+    def load(va, count, label):
+        for base, data in ranges:
+            if base <= va and va + count*4 <= base + len(data):
+                values = struct.unpack_from(f'<{count}I', data, va-base)
+                print('STATE', label, hex(va), *(hex(v) for v in values))
+                return values
+        print('STATE_UNRESOLVED', label, hex(va))
+        return ()
+
+    base = batch['STATE_BASE_ADDRESS']
+    pool = batch['3DSTATE_BINDING_TABLE_POOL_ALLOC']
+    surface = (base[4] & ~4095) | base[5] << 32
+    dynamic = (base[6] & ~4095) | base[7] << 32
+    binding = (pool[1] & ~4095) | pool[2] << 32
+    load(dynamic + batch['MEDIA_CURBE_LOAD'][3], 16, 'CURBE')
+    desc = load(dynamic + batch['MEDIA_INTERFACE_DESCRIPTOR_LOAD'][3], 8, 'IDD')
+    if not desc:
+        return
+    # Mesa 236dab66, iris_genx_macros.h, IRIS_BT_OFFSET_SHIFT=3.
+    table = binding + ((desc[4] & 0xffe0) << 3)
+    entries = load(table, 8, 'BT_PREFIX')
+    for i, pointer in enumerate(entries):
+        if pointer:
+            load(surface+pointer, 16, 'SURFACE'+str(i))
+
+
 def report(xml, folder, trace):
     rules = list(schema(xml))
     groups = []
@@ -102,14 +146,20 @@ def report(xml, folder, trace):
             raise ValueError('batch size changed')
         print('BATCH', i, length, flush=True)
         actual = []
+        batch = {}
         for pos, n, header, name, args in walk(data, rules):
             print('INST', pos, n, hex(header), name, *(hex(x) for x in args), flush=True)
+            words = struct.unpack_from(f'<{n}I', data, pos)
+            batch[name] = words
+            if name != 'PIPE_CONTROL' and n > 1:
+                print('OPERANDS', pos, *(hex(v) for v in words[1:]), flush=True)
             for label, *values in fields(data, pos, n, name):
                 print('FIELD', pos, label, *(hex(v) for v in values), flush=True)
             if args and args[0]:
                 actual.append((pos, *args))
         if not actual or actual != pipes:
             raise ValueError('PIPE_CONTROL offsets or contents differ')
+    resources(folder, trace.read_text().splitlines(), batch)
     print('GEN120_BOUNDARIES=PASS INDIRECT_STATE=NOT_VALIDATED GPU=NOT_RUN')
 
 

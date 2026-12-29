@@ -14,6 +14,8 @@ static int n150_shim_exec(int fd,unsigned long req,void *arg) {
  fprintf(stderr,"XREQ %llu %u %u %#llx %u %u\n",(unsigned long long)a->rsvd1,a->batch_start_offset,
    a->batch_len,(unsigned long long)a->flags,a->buffer_count,a->num_cliprects);
  for(unsigned i=0;i<a->num_cliprects;i++) fprintf(stderr,"XFENCE %u %u\n",f[i].handle,f[i].flags);
+ static unsigned batch;
+ if(batch>=2)abort();
  for(unsigned i=0;i<a->buffer_count;i++) {
    struct shim_bo *bo=drm_shim_bo_lookup(sf,objs[i].handle);
    if(!bo) abort();
@@ -26,17 +28,31 @@ static int n150_shim_exec(int fd,unsigned long req,void *arg) {
      if(pread(shim_device.mem_fd,q,a->batch_len,bo->mem_addr)!=(ssize_t)a->batch_len)abort();
      /* Two small synthetic batches. Kept only in this test's
       * private working directory for the independent XML walk. */
-     static unsigned batch;
-     if(batch>=2)abort();
-     FILE *data=fopen(batch++==0?"batch0":"batch1","wbx");
+     FILE *data=fopen(batch==0?"batch0":"batch1","wbx");
      if(!data || fwrite(q,1,a->batch_len,data)!=a->batch_len || fclose(data))abort();
      for(unsigned j=0;j+6<=a->batch_len/4;j++)
        if((q[j]&~0x600u)==0x7a000004 && ((q[j+1]>>14)&3))
          fprintf(stderr,"XPIPE %u %u %#llx %#x %#x %#x\n",4*j,(q[j+1]>>14)&3,
           (unsigned long long)q[j+3]<<32 | q[j+2],q[j+1],q[j+4],q[j+5]);
    }
+   /* Read only this synthetic dispatch's small immutable state. No
+    * writable storage or mapped client memory enters the test. */
+   if(batch==1 && i && !(objs[i].flags & EXEC_OBJECT_WRITE) &&
+      (bo->size==65536 || bo->size==524288)) {
+     char name[32];
+     snprintf(name,sizeof(name),"state/%u",i);
+     FILE *state=fopen(name,"wbx");
+     if(!state)abort();
+     unsigned char page[4096];
+     for(unsigned at=0;at<bo->size;at+=sizeof(page)) {
+       if(pread(shim_device.mem_fd,page,sizeof(page),bo->mem_addr+at)!=(ssize_t)sizeof(page) ||
+          fwrite(page,1,sizeof(page),state)!=sizeof(page))abort();
+     }
+     if(fclose(state))abort();
+   }
    drm_shim_bo_put(bo);
  }
+ ++batch;
  fprintf(stderr,"XEND\n");
  return 0; /* CPU-only capture. No completion or execution. */
 }
