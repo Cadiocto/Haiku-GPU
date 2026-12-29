@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Отдельная компиляция владельцев и полный контрольный ввод Iris
+
+В integration/build-desktop.sh подготовлена дополнительная проверка в одноразовой копии SDK. Через KernelMergeObject проверяются приватная таблица media_file/v1, оба потребителя, NativeMediaDesktop и NativeRcsIrisSession. Это отдельный перемещаемый объект без правила установки. Live сохраняет v7.
+
+[Iris №14](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52537621842) attempt 1 SUCCESS, SHA 0ac3e1c1a7e4b14817f7973984f635b3bdf32ae1 tree 0fb5720232eab53986e203968d2fa2ab6a41eff3. [Архив](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52537621842/artifacts/18150119793) SHA-256 f89734a32d6a30be6c1b6b5909a2e8c91ac95721ecf1b68cc54a0fa661c592d2, проверено 18/18. Это CPU no-op без RCS0. База [5360c645](https://github.com/Cadiocto/Haiku-GPU/commit/5360c645c9c04838a2ef5c886c251ed14454e389).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · app_server · перекрытия и стоимость небольших изменений
 
 N150FrameClient для небольших заливок и одиночных сдвигов повторно очищает только использованные участки чистых буферов. Все 9216000 байт ответа по-прежнему проверяются до записи. Сохранены CPU fallback, обе ориентации, RC2 и ABI.

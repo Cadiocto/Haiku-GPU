@@ -2,6 +2,7 @@
 """Compile the desktop stage in an independent copy of the M2 control."""
 from pathlib import Path
 import runpy
+from os import environ
 import shutil
 import subprocess
 import sys
@@ -100,5 +101,18 @@ with tempfile.TemporaryDirectory() as work:
     assert not any('#define N150_DESKTOP_MEDIA_FILE' in f.read_text() for f in mod.glob('*.cpp'))
     assert (mod/'Jamfile').read_text().count('NativeFrameArena.cpp')==1
     assert (panel/'NativeRenderService.h').read_bytes()==(mod/'NativeRenderService.h').read_bytes()
+    if environ.get('N150_PRIVATE_CHECK')=='1':
+        private=tmp/'private.sha256'
+        stage=runpy.run_path(str(base/'integration/stage-private-controls.py'))['stage']
+        stage(os,private)
+        assert not (mod/'RenderMediaFile.h').exists()
+        run('sha256sum','-c','--quiet',output,private,cwd=os)
+        assert b'n150_private_controls' not in pkg.read_bytes()
+        try:
+            stage(os,tmp/'again')
+        except ValueError as exc:
+            assert 'duplicate private stage' in str(exc)
+        else:
+            raise AssertionError('duplicate private stage accepted')
     run('bash',root/'tests/run002-tl17/joined-objects.sh',mod,'--desktop')
     print('PASS desktop profile staging and mock compilation, manual command only, eight drifts and two duplicates rejected')

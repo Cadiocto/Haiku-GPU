@@ -1,3 +1,9 @@
+## 2026-12-29 · RUN002 / CP37-D · TL18 · Отдельная компиляция владельцев и полный контрольный ввод Iris
+
+N150_PRIVATE_CHECK=1 N150_CHECK_DESKTOP=1 python3 -B tests/run002-tl17/live-inputs.py ../os. Сначала в сокращённом экспорте теста отсутствовала регистрация родительского Jamfile. Экспорт расширен до той же строки SubInclude, что в сборке. Повторно пройдены обе штатные раскладки и сборка Linux REL с раздельной проверкой символов. bash -n прошёл.
+
+[Iris №14](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52537621842) attempt 1 SUCCESS, SHA 0ac3e1c1a7e4b14817f7973984f635b3bdf32ae1 tree 0fb5720232eab53986e203968d2fa2ab6a41eff3. [Архив](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52537621842/artifacts/18150119793) SHA-256 f89734a32d6a30be6c1b6b5909a2e8c91ac95721ecf1b68cc54a0fa661c592d2, проверено 18/18. Это CPU no-op без RCS0. База [5360c645](https://github.com/Cadiocto/Haiku-GPU/commit/5360c645c9c04838a2ef5c886c251ed14454e389).
+
 ## 2026-12-29 · RUN002 / CP37-D · TL18 · app_server · перекрытия и стоимость небольших изменений
 
 См. tests/run002-desktop-load/DRAWING-RU.md и DRAWING-RESULTS-RU.md. Повторены check-drawing.sh с ASan/UBSan, скалярная версия, run002-tl18-desktop/check.sh и check-regions.sh на настоящем BRegion. Прошли 64 смешанных запроса, 14 отказов, 90/270 градусов и запасная _CopyRect.

@@ -1,0 +1,16 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# A relocatable object with both consumers. Never a loadable service.
+set -euo pipefail
+export LC_ALL=C
+object=${1:?private controls object}
+readelf -h "$object" | grep -Eq 'Type: +REL '
+readelf -h "$object" | grep -F 'Advanced Micro Devices X86-64'
+nm -C "$object" >"$object.symbols"
+grep -Fq ' T n150_media::compileMediaOwner(' "$object.symbols"
+grep -Fq ' T n150_copy::compileIrisOwner(' "$object.symbols"
+grep -Eq ' [BD] gN150RenderService$' "$object.symbols"
+grep -Fq ' T find_device' "$object.symbols"
+grep -aFq 'generic/n150_offscreen_review/render_service/media_file/v1' "$object"
+if grep -aFq 'generic/n150_offscreen_review/render_service/v' "$object"; then exit 1; fi
+echo 'PRIVATE_CONTROLS=PASS RELOCATABLE=1 INSTALL=0 OPEN=0 GPU=NOT_RUN'

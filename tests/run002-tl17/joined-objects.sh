@@ -32,6 +32,17 @@ fi
 flags+=(-Iheaders/private/kernel -I"$root/tests/run002-vtd-native"
        -I"$root/tests/run002-mock" -I"$root/tests/run002-m2"
        -I"$root/tests/run002-buffer-lab" -I"$root/tests/run002-tiled")
+if [[ ${2:-} == --desktop && ${N150_PRIVATE_CHECK:-0} == 1 ]]; then
+    private="$(dirname "$mod")/n150_private_controls"
+    test -s "$private/Jamfile"
+    check=(-I"$private" "${flags[@]}" -Wframe-larger-than=4096)
+    "$cxx" "${check[@]}" -c "$private/N150PrivateService.cpp" -o ctl-service.o
+    "$cxx" "${check[@]}" -c "$private/N150PrivateOwners.cpp" -o ctl-owners.o
+    "$cxx" "${check[@]}" -Dcreate_area=create_surface_area -Ddelete_area=delete_surface_area \
+        -include "$root/tests/run002-m2/driver.h" -c "$private/N150PrivateFile.cpp" -o ctl-file.o
+    ld -r -o n150_private_controls.o ctl-{file,owners,service}.o
+    bash "$root/experiments/run002/integration/check-private-controls.sh" n150_private_controls.o
+fi
 "$cxx" "${flags[@]}" -c "$mod/CandidateBootExercise.cpp" -o boot.o
 "$cxx" "${flags[@]}" -c "$mod/NativeRenderService.cpp" -o service.o
 "$cxx" "${flags[@]}" -Dcreate_area=create_surface_area -Ddelete_area=delete_surface_area \

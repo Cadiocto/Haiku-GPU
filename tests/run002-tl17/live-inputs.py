@@ -73,6 +73,9 @@ with tempfile.TemporaryDirectory() as work:
     text=(boot/'stage-source-bcs0.sh').read_text()
     start='parent="$os/src/add-ons/kernel/generic"'
     end='cp "$run/kernel/Jamfile.bcs0" "$dst/Jamfile"'
+    if os.environ.get('N150_PRIVATE_CHECK')=='1':
+        # Include the parent Jamfile registration, stopping before ACPI.
+        end='# 7–8. Required ACPI files must exist before the DMAR/MCFG source patch.'
     assert text.count(start)==text.count(end)==1
     assert mod.parent.is_dir()
     run('bash','-euo','pipefail','-s',input=text[text.index(start):text.index(end)+len(end)],

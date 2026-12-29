@@ -44,7 +44,10 @@ python3 -B "$run/app_server/stage-desktop-run.py" "$os" "$out/desktop.sha256"
 python3 -B "$run/boot/stage-live-service.py" "$os" "$out/service.sha256" --desktop
 python3 -B "$run/boot/stage-rcs-grant.py" "$os"
 python3 -B "$run/media/stage-vcs-grant.py" "$os"
-(cd "$os" && sha256sum --quiet -c "$out/desktop.sha256" "$out/service.sha256")
+# Compile the private ABI and both owners as one relocatable object.
+# This sibling exists only in this throwaway SDK checkout, never in Live.
+python3 -B "$here/stage-private-controls.py" "$os" "$out/controls.sha256"
+(cd "$os" && sha256sum --quiet -c "$out/desktop.sha256" "$out/service.sha256" "$out/controls.sha256")
 git -C "$os" diff --check
 docker run --rm -i -v "$os:/src" -w /src -e HOME=/tmp -e TERM=dumb -e N150_OWNER="$(id -u):$(id -g)" \
     -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
@@ -57,14 +60,19 @@ trap 'find /src/generated.x86_64 -xdev -type d -exec chown -h "$N150_OWNER" {} +
 cd generated.x86_64
 ../configure --cross-tools-prefix /tools/cross-tools-x86_64/bin/x86_64-unknown-haiku- --distro-compatibility default
 targets=(intel_extreme_n150_candidate n150_display_owner n150_platform_46d4_contract
-    n150_offscreen_review '<driver>n150_render' app_server n150_desktop_run)
+    n150_offscreen_review '<driver>n150_render' app_server n150_desktop_run n150_private_controls.o)
 jam -n "${targets[@]}" >desktop-units.log 2>&1 || { tail -100 desktop-units.log; exit 1; }
-for unit in N150DesktopRun N150FrameClient NativeFrameArena FrameRing NativeVcsEngine RcsContext RcsStage NativeRcsGgtt PinnedRcsMemory NativeRcsWindow NativeRenderDriver NativeRenderService; do
+for unit in N150DesktopRun N150FrameClient NativeFrameArena FrameRing NativeVcsEngine RcsContext RcsStage NativeRcsGgtt PinnedRcsMemory NativeRcsWindow NativeRenderDriver NativeRenderService N150PrivateService N150PrivateFile N150PrivateOwners; do
     grep -Fq "$unit.cpp" desktop-units.log || { echo "missing unit $unit"; exit 1; }
 done
 jam -j4 "${targets[@]}"
 BUILD
-(cd "$os" && sha256sum --quiet -c "$out/desktop.sha256" "$out/service.sha256")
+(cd "$os" && sha256sum --quiet -c "$out/desktop.sha256" "$out/service.sha256" "$out/controls.sha256")
+mapfile -t controls < <(find "$os/generated.x86_64" -type f -name n150_private_controls.o)
+test "${#controls[@]}" = 1
+cp "${controls[0]}" "$out/n150_private_controls.o"
+bash "$here/check-private-controls.sh" "$out/n150_private_controls.o"
+(cd "$out" && sha256sum n150_private_controls.o >private-object.sha256)
 root=$os/generated.x86_64/objects/haiku/x86_64/release
 for name in intel_extreme_n150_candidate n150_display_owner n150_platform_46d4_contract n150_offscreen_review n150_render app_server n150_desktop_run; do
     mapfile -t files < <(find "$root" -name "$name" -type f)

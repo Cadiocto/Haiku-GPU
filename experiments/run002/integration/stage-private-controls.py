@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Compile-only sibling of the staged desktop. No module or install rule."""
+from pathlib import Path
+import hashlib
+import re
+import sys
+
+BASE = Path(__file__).resolve().parents[1]
+NAME = 'n150_private_controls'
+PARENT = Path('src/add-ons/kernel/generic')
+STAGE = 'n150_offscreen_review'
+PREFIX = '#define N150_DESKTOP_MEDIA_FILE 1\n'
+UNITS = ('File', 'Service', 'Owners')
+JAM = f'''SubDir HAIKU_TOP src add-ons kernel generic {NAME} ;
+UsePrivateKernelHeaders ;
+KernelMergeObject {NAME}.o :
+    N150PrivateFile.cpp N150PrivateService.cpp N150PrivateOwners.cpp
+    ;
+'''
+OWNERS = '''// SPDX-License-Identifier: MIT
+#define N150_DESKTOP_SESSION 1
+#define N150_DESKTOP_RCS 1
+#define N150_DESKTOP_IRIS 1
+#define N150_DESKTOP_VCS 1
+#include "NativeMediaDesktop.h"
+#include "NativeRcsIrisSession.h"
+namespace n150_media {
+MediaFileProvider compileMediaOwner(NativeMediaDesktop::Policy& p)
+{
+    return NativeMediaDesktop::provider(p);
+}
+}
+namespace n150_copy {
+bool compileIrisOwner(NativeRcsIrisSession& s,const RcsIrisSessionOwner& o,
+    NativeRcsDesktop& d,NativeRcsIrisBacking& b)
+{
+    return s.open(o,d,b);
+}
+}
+'''
+
+
+def stage(tree, manifest):
+    parent = tree / PARENT
+    target = parent / NAME
+    source = parent / STAGE
+    jam = parent / 'Jamfile'
+    if any(p.exists() or p.is_symlink() for p in (target, manifest)):
+        raise ValueError('duplicate private stage')
+    if source.is_symlink() or jam.is_symlink() or not source.is_dir():
+        raise ValueError('unexpected module directory')
+    body = jam.read_text()
+    if NAME in body or body.count(f'SubInclude HAIKU_TOP src add-ons kernel generic {STAGE} ;') != 1:
+        raise ValueError('unexpected parent Jamfile')
+    inputs = {'Jamfile': JAM, 'N150PrivateOwners.cpp': PREFIX + OWNERS}
+    for path in source.rglob('*'):
+        if path.is_symlink():
+            raise ValueError('linked input ' + str(path))
+        if path.suffix in ('.h', '.inc'):
+            inputs[path.relative_to(source).as_posix()] = path.read_text()
+    for name in ('NativeRenderService.h', 'NativeRcsIrisSession.h', 'NativeHcpStorage.h'):
+        if inputs.get(name) != (BASE/'kernel'/name).read_text():
+            raise ValueError('stale ' + name)
+    for name, origin in zip(UNITS, ('NativeRenderDriver.cpp', 'NativeRenderService.cpp')):
+        src = (source/origin).read_text()
+        expected = ''.join('#define N150_DESKTOP_' + role + ' 1\n'
+                           for role in ('SESSION', 'RCS', 'VCS', 'IRIS'))
+        if src != expected + (BASE/'kernel'/origin).read_text():
+            raise ValueError('stale ' + origin)
+        inputs['N150Private' + name + '.cpp'] = PREFIX + src
+    for name in ('kernel/NativeMediaDesktop.h', 'render/RenderMediaFile.h',
+                 'media/gmmlib/LinearSurface.h'):
+        short = name if name.startswith('media/') else Path(name).name
+        if short in inputs:
+            raise ValueError('mixed controls ' + short)
+        inputs[short] = (BASE/name).read_text()
+    # The Live tree flattens kernel/ and render/. Preserve the remaining
+    # subdirectories and use the exact same staged headers for both users.
+    for stem in ('HevcAddresses', 'HevcBatch', 'HevcHcp', 'HevcPrivateVm',
+                 'HevcReadback', 'HevcStorage', 'NativeHevcDesktop', 'NativeHevcEngine'):
+        name = 'hevc/' + stem + '.h'
+        def flatten(m):
+            if m[1] not in inputs:
+                raise ValueError('missing shared input ' + m[1])
+            return '#include "../' + m[1] + '"'
+        inputs[name] = re.sub(r'^#include "\.\./(?:kernel|render)/([A-Za-z0-9_]+\.h)"$',
+                              flatten, (BASE/name).read_text(), flags=re.M)
+    target.mkdir()
+    for name, value in inputs.items():
+        dest = target / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(value)
+    jam.write_text(body + f'\nSubInclude HAIKU_TOP src add-ons kernel generic {NAME} ;\n')
+    with manifest.open('x') as out:
+        for path in [jam, *(target/name for name in sorted(inputs))]:
+            print(hashlib.sha256(path.read_bytes()).hexdigest(), path.relative_to(tree), sep='  ', file=out)
+    print('PRIVATE_INPUTS', len(inputs), 'OBJECT_ONLY INSTALL=0 DEVICE=0')
+
+
+if __name__ == '__main__':
+    stage(Path(sys.argv[1]), Path(sys.argv[2]))
