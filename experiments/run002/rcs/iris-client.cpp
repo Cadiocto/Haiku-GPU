@@ -277,7 +277,141 @@ bool match(const uint8_t* pixels,unsigned seq,int width,int height)
 	return true;
 }
 
-bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsigned& pixels)
+// Explicit software-only test of the same integer texture path as VideoImages.
+// Separate GL namespaces rule out accidentally reading a shared texture name.
+// CPU uploads and readbacks are intentional. This is not a copy counter.
+template<class Use>
+bool textureImages(EGLDisplay display,EGLContext writer,EGLContext reader,
+	const Use& use,bool orphanFirst,unsigned& bytes)
+{
+	const auto* extensions=eglQueryString(display,EGL_EXTENSIONS);
+	failureStage="egl-texture-images";
+	if (!hasExtension(extensions,"EGL_KHR_image_base")
+		|| !hasExtension(extensions,"EGL_KHR_gl_texture_2D_image")) return false;
+	const auto create=reinterpret_cast<PFNEGLCREATEIMAGEKHRPROC>(eglGetProcAddress("eglCreateImageKHR"));
+	const auto destroy=reinterpret_cast<PFNEGLDESTROYIMAGEKHRPROC>(eglGetProcAddress("eglDestroyImageKHR"));
+	const auto bindImage=reinterpret_cast<PFNGLEGLIMAGETARGETTEXSTORAGEEXTPROC>(
+		eglGetProcAddress("glEGLImageTargetTexStorageEXT"));
+	const auto get=reinterpret_cast<decltype(&::glGetIntegerv)>(eglGetProcAddress("glGetIntegerv"));
+	const auto name=reinterpret_cast<decltype(&::glGetStringi)>(eglGetProcAddress("glGetStringi"));
+	const auto store=reinterpret_cast<decltype(&::glTexStorage2D)>(eglGetProcAddress("glTexStorage2D"));
+	const auto upload=reinterpret_cast<decltype(&::glTexSubImage2D)>(eglGetProcAddress("glTexSubImage2D"));
+	const auto align=reinterpret_cast<decltype(&::glPixelStorei)>(eglGetProcAddress("glPixelStorei"));
+	const auto level=reinterpret_cast<decltype(&::glGetTexLevelParameteriv)>(
+		eglGetProcAddress("glGetTexLevelParameteriv"));
+	const auto param=reinterpret_cast<decltype(&::glGetTexParameteriv)>(eglGetProcAddress("glGetTexParameteriv"));
+	failureStage="texture-image-dispatch";
+	if (!create || !destroy || !bindImage || !get || !name || !store || !upload || !align || !level || !param)
+		return false;
+	const auto has=[&](const char* wanted) {
+		GLint n=0;
+		get(GL_NUM_EXTENSIONS,&n);
+		for (GLint i=0;i<n;++i) {
+			const auto* ext=reinterpret_cast<const char*>(name(GL_EXTENSIONS,i));
+			if (ext && !std::strcmp(ext,wanted)) return true;
+		}
+		return false;
+	};
+	failureStage="gl-image-storage";
+	if (!has("GL_EXT_EGL_image_storage")) return false;
+	align(GL_PACK_ALIGNMENT,1);
+	use(writer);
+	if (!coreContext(false) || !adapter(true)) return false;
+	failureStage="gl-texture-storage";
+	GLint major=0,minor=0;
+	get(GL_MAJOR_VERSION,&major);
+	get(GL_MINOR_VERSION,&minor);
+	if (major*10+minor<42 && !has("GL_ARB_texture_storage")) return false;
+	align(GL_UNPACK_ALIGNMENT,1);
+	check(writer!=reader && glGetError()==GL_NO_ERROR && eglGetError()==EGL_SUCCESS,"image contexts");
+
+	const EGLint attrs[]={EGL_IMAGE_PRESERVED_KHR,EGL_TRUE,EGL_NONE};
+	constexpr GLenum formats[]={GL_R8UI,GL_RG8UI,GL_R16UI,GL_RG16UI};
+	for (unsigned i=0;i<4;++i) {
+		const bool rg=i&1,wide=i>=2;
+		const GLenum channels=rg?GL_RG_INTEGER:GL_RED_INTEGER;
+		const GLenum type=wide?GL_UNSIGNED_SHORT:GL_UNSIGNED_BYTE;
+		const int w=(orphanFirst?18:26)>>rg,h=(orphanFirst?10:14)>>rg;
+		const unsigned size=w*h*(rg?2:1)*(wide?2:1);
+		// Odd chroma row sizes exercise byte packing. Poison every byte
+		// before a read, with a matching guard only beyond the last row.
+		alignas(uint16_t) uint8_t expected[26*14*4],actual[sizeof(expected)];
+		std::memset(expected,0xa5,sizeof(expected));
+		GLuint source=0,view=0,fbo=0;
+		glGenTextures(1,&source);
+		glBindTexture(GL_TEXTURE_2D,source);
+		const auto buffer=reinterpret_cast<EGLClientBuffer>(uintptr_t(source));
+		check(source && !create(display,writer,EGL_GL_TEXTURE_2D_KHR,buffer,attrs)
+			&& eglGetError()==EGL_BAD_PARAMETER,"image without storage");
+		store(GL_TEXTURE_2D,1,formats[i],w,h);
+		const EGLint bad[]={EGL_GL_TEXTURE_LEVEL_KHR,2,EGL_NONE};
+		check(!create(display,writer,EGL_GL_TEXTURE_2D_KHR,buffer,bad)
+			&& eglGetError()==EGL_BAD_MATCH,"missing mip level");
+		const auto write=[&](unsigned seed) {
+			for (unsigned j=0;j<size;++j) expected[j]=uint8_t(137*j+13*(j/7)+53*i+seed);
+			upload(GL_TEXTURE_2D,0,0,0,w,h,channels,type,expected);
+			// A GLsync cannot cross unrelated share groups. Complete each
+			// upload on its producer before handing off the EGLImage.
+			const auto ready=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+			check(ready && glGetError()==GL_NO_ERROR,"image upload");
+			const auto wait=glClientWaitSync(ready,GL_SYNC_FLUSH_COMMANDS_BIT,5000000000ULL);
+			glDeleteSync(ready);
+			check((wait==GL_ALREADY_SIGNALED || wait==GL_CONDITION_SATISFIED)
+				&& glGetError()==GL_NO_ERROR,"image upload timeout");
+		};
+		const auto dropSource=[&] {
+			glDeleteTextures(1,&source);
+			check(!glIsTexture(source) && glGetError()==GL_NO_ERROR,"release image source");
+		};
+		write(orphanFirst?97:11);
+		const auto image=create(display,writer,EGL_GL_TEXTURE_2D_KHR,buffer,attrs);
+		check(image && eglGetError()==EGL_SUCCESS,"create texture image");
+		if (orphanFirst) dropSource();
+		use(reader);
+		check(!glIsTexture(source),"unexpected GL sharing");
+		glGenTextures(1,&view);
+		glBindTexture(GL_TEXTURE_2D,view);
+		bindImage(GL_TEXTURE_2D,image,nullptr);
+		GLint width=0,height=0,format=0,immutable=0;
+		level(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH,&width);
+		level(GL_TEXTURE_2D,0,GL_TEXTURE_HEIGHT,&height);
+		level(GL_TEXTURE_2D,0,GL_TEXTURE_INTERNAL_FORMAT,&format);
+		param(GL_TEXTURE_2D,GL_TEXTURE_IMMUTABLE_FORMAT,&immutable);
+		check(view && immutable && width==w && height==h && GLenum(format)==formats[i]
+			&& glGetError()==GL_NO_ERROR,"import texture image");
+		glGenFramebuffers(1,&fbo);
+		glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
+		const auto read=[&] {
+			glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,view,0);
+			check(fbo && glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"image FBO");
+			std::memset(actual,0xa5,sizeof(actual));
+			for (unsigned j=0;j<size;++j) actual[j]=expected[j]^0xff;
+			glReadPixels(0,0,w,h,channels,type,actual);
+			glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
+			check(glGetError()==GL_NO_ERROR && !std::memcmp(expected,actual,sizeof(actual)),"texture image bytes");
+			bytes+=size;
+		};
+		read();
+		if (!orphanFirst) {
+			// A snapshot would pass the first read but miss this update.
+			use(writer);
+			write(201);
+			dropSource();
+			use(reader);
+			read();
+		}
+		check(destroy(display,image) && eglGetError()==EGL_SUCCESS,"destroy image");
+		check(!destroy(display,image) && eglGetError()==EGL_BAD_PARAMETER,"repeated image destroy");
+		read(); // Only the imported sibling remains.
+		glDeleteFramebuffers(1,&fbo);
+		glDeleteTextures(1,&view);
+		check(!glIsTexture(view) && glGetError()==GL_NO_ERROR,"release image sibling");
+		use(writer);
+	}
+	return true;
+}
+
+bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsigned& checked,bool images)
 {
 	const auto display=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,EGL_DEFAULT_DISPLAY,nullptr);
 	EGLint major=0,minor=0;
@@ -300,7 +434,8 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 		EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_NONE};
 	const EGLSurface surface=pbuffer?eglCreatePbufferSurface(display,config,size):EGL_NO_SURFACE;
 	const auto writer=eglCreateContext(display,config,EGL_NO_CONTEXT,gl);
-	const auto reader=writer && !dispatch ? eglCreateContext(display,config,writer,gl) : EGL_NO_CONTEXT;
+	const auto share=images?EGL_NO_CONTEXT:writer;
+	const auto reader=writer && !dispatch ? eglCreateContext(display,config,share,gl) : EGL_NO_CONTEXT;
 	const auto use=[&](EGLContext context) {
 		check(eglMakeCurrent(display,surface,surface,context)
 			&& eglGetCurrentDisplay()==display && eglGetCurrentContext()==context,"make current");
@@ -314,12 +449,18 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 			&& eglReleaseThread(),"release EGL");
 	};
 	if (!writer || (pbuffer && !surface) || (!dispatch && !reader)) {
-		failureStage=(pbuffer && !surface)?"egl-pbuffer":!writer?(dispatch?"egl-context-43":"egl-context-33"):"egl-share";
+		failureStage=(pbuffer && !surface)?"egl-pbuffer":!writer?(dispatch?"egl-context-43":"egl-context-33")
+			:images?"egl-independent-reader":"egl-share";
 		close();
 		return false;
 	}
 	use(dispatch?writer:reader);
 	if (!loadGl() || !coreContext(dispatch) || !adapter(software)) { close(); return false; }
+	if (images) {
+		const bool ok=textureImages(display,writer,reader,use,first!=1,checked);
+		close();
+		return ok;
+	}
 	using ReadReceipt=uint32_t (*)(void*,uint32_t);
 	ReadReceipt query=nullptr;
 	RcsReceipt receipt{};
@@ -409,7 +550,7 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 		glDeleteSync(ready);
 		const auto* data=static_cast<const uint8_t*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,4*width*height,GL_MAP_READ_BIT));
 		check(data && match(data,seq,width,height) && !match(data,seq+4,width,height),"pixels and stale frame");
-		pixels+=width*height;
+		checked+=width*height;
 		check(glUnmapBuffer(GL_PIXEL_PACK_BUFFER)==GL_TRUE && glGetError()==GL_NO_ERROR,"PBO unmap");
 		use(writer);
 		check(exchange.reclaim(t),"texture return");
@@ -447,7 +588,8 @@ int main(int argc,char** argv)
 	if (argc==2 && !std::strcmp(argv[1],"--verify-loader")) return verifyLoader();
 #endif
 	if (argc!=2) return 2;
-	const bool sw=!std::strcmp(argv[1],"--software") || !std::strcmp(argv[1],"--compute-software");
+	const bool images=!std::strcmp(argv[1],"--check-texture-images");
+	const bool sw=images || !std::strcmp(argv[1],"--software") || !std::strcmp(argv[1],"--compute-software");
 	const bool dispatch=!std::strcmp(argv[1],"--compute-software") || !std::strcmp(argv[1],"--compute-iris");
 	if (!sw && !dispatch && std::strcmp(argv[1],"--require-iris")) return 2;
 #ifdef __HAIKU__
@@ -455,20 +597,27 @@ int main(int argc,char** argv)
 #endif
 	if (sw && setenv("LIBGL_ALWAYS_SOFTWARE","1",1)) return 1;
 	RcsFrames hardware;
-	unsigned pixels=0;
-	if (!loadClient() || !cycle(sw,dispatch,1,hardware,pixels)) {
+	unsigned checked=0;
+	if (!loadClient() || !cycle(sw,dispatch,1,hardware,checked,images)) {
 		std::printf("UNSUPPORTED stage=%s\n",failureStage);
 		return 77;
 	}
-	check(cycle(sw,dispatch,17,hardware,pixels),"reopen");
+	check(cycle(sw,dispatch,17,hardware,checked,images),"reopen");
 	check(hardware.frames()==(sw?0u:dispatch?2u:32u),"wrong RCS receipt count");
 	const char* renderer=sw?softwareRenderer():"iris-46d4";
-	if (dispatch) {
+	if (images) {
+		// Three reads of each 26x14 Y + 13x7 UV plane pair, then two
+		// reads at 18x10 + 9x5, each in both 8- and 16-bit formats.
+		check(checked==6534,"image byte count");
+		std::printf("PASS adapter=%s cycles=2 independent_contexts=4 images=8 formats=R8UI,RG8UI,R16UI,RG16UI "
+			"exact_bytes=%u updates=4 after_destroy=8 rejected=24 cpu_upload=1 cpu_readback=1 "
+			"rcs_receipts=NOT_RUN scanout=NOT_RUN\n",renderer,checked);
+	} else if (dispatch) {
 		std::printf("PASS adapter=%s cycles=2 compute=2 checked_words=6144 rcs_receipts=%s scanout=NOT_RUN\n",
 			renderer,sw?"NOT_RUN":"2");
 	} else {
-		check(pixels==35840,"resize pixel count");
+		check(checked==35840,"resize pixel count");
 		std::printf("PASS adapter=%s cycles=2 contexts=4 frames=32 exact_pixels=%u resizes=6 "
-			"stale_refused=32 rcs_receipts=%s scanout=NOT_RUN\n",renderer,pixels,sw?"NOT_RUN":"32");
+			"stale_refused=32 rcs_receipts=%s scanout=NOT_RUN\n",renderer,checked,sw?"NOT_RUN":"32");
 	}
 }

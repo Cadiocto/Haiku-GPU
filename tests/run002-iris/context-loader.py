@@ -37,16 +37,28 @@ build(egl, '''
 extern uint32_t foreign_device(void), foreign_receipt(void *, uint32_t);
 static uint32_t device(void) { return 0; }
 static uint32_t receipt(void *p, uint32_t n) { return 0; }
+static void *mesa(const char *name) {
+    void *(*next)(const char *) = dlsym(RTLD_NEXT, "eglGetProcAddress");
+    return next(name);
+}
+static void read_image(int x, int y, int w, int h, unsigned fmt, unsigned type, void *pixels) {
+    static unsigned calls;
+    void (*read)(int,int,int,int,unsigned,unsigned,void *) = mesa("glReadPixels");
+    read(x, y, w, h, fmt, type, pixels);
+    // The third read follows both glDeleteTextures and eglDestroyImageKHR.
+    if (++calls == 3) ((uint8_t *)pixels)[0] ^= 1;
+}
 void *eglGetProcAddress(const char *name) {
     if (!strcmp(name, "eglRenkuIrisCurrentDeviceV1"))
         return getenv("OTHER_DEVICE") ? foreign_device : device;
     if (!strcmp(name, "eglRenkuIrisRcsReceiptV1"))
         return getenv("OTHER_RECEIPT") ? foreign_receipt : receipt;
-    void *(*next)(const char *) = dlsym(RTLD_NEXT, "eglGetProcAddress");
-    return next(name);
+    if (getenv("CORRUPT_IMAGE") && !strcmp(name, "glReadPixels")) return read_image;
+    if (getenv("NO_IMAGE_PROC") && !strcmp(name, "eglCreateImageKHR")) return NULL;
+    return mesa(name);
 }
-// Keep GL and EGL real. Vary only the advertised surfaceless capability,
-// reject any unneeded pbuffer allocation and check both surfaces on bind.
+// Vary advertised capabilities, reject unnecessary pbuffer allocation
+// and check both surfaces on bind. Only the opt-in fault mutates pixels.
 enum { EGL_EXTENSIONS = 0x3055, EGL_NONE = 0x3038, EGL_SURFACE_TYPE = 0x3033,
        EGL_PBUFFER_BIT = 0x0001 };
 unsigned eglInitialize(void *d, int *major, int *minor) {
@@ -56,6 +68,8 @@ unsigned eglInitialize(void *d, int *major, int *minor) {
     return ok;
 }
 const char *eglQueryString(void *d, int attr) {
+    if (d && attr == EGL_EXTENSIONS && getenv("PARTIAL_IMAGE"))
+        return "EGL_KHR_image_base EGL_KHR_gl_texture_2D_image_other";
     if (d && attr == EGL_EXTENSIONS && getenv("EGL14"))
         return getenv("LEGACY") ? "EGL_KHR_surfaceless_context_extra"
                                 : "EGL_KHR_surfaceless_context";
@@ -107,6 +121,18 @@ def run(mode, rc, marker, exe=home/'iris-client', **flags):
     if rc:
         assert 'PASS' not in p.stdout+p.stderr, p
 
+
+if sys.argv[2:] == ['--texture-images']:
+    mode = '--check-texture-images'
+    run(mode, 0, 'PASS adapter=softpipe cycles=2 independent_contexts=4 images=8')
+    run(mode, 77, 'UNSUPPORTED stage=egl-texture-images', EGL14='1')
+    run(mode, 77, 'UNSUPPORTED stage=egl-texture-images', PARTIAL_IMAGE='1')
+    run(mode, 77, 'UNSUPPORTED stage=gl-image-storage', MESA_EXTENSION_OVERRIDE='-GL_EXT_EGL_image_storage')
+    run(mode, 77, 'UNSUPPORTED stage=texture-image-dispatch', NO_IMAGE_PROC='1')
+    run(mode, 77, 'UNSUPPORTED stage=softpipe-unavailable', OTHER_DEVICE='1')
+    run(mode, 1, 'FAIL texture image bytes', CORRUPT_IMAGE='1')
+    print('PASS texture image probe, 5 unsupported, post-destroy corruption rejected, HOST_FIXTURE=1 GPU=NOT_RUN')
+    sys.exit(0)
 
 run('--verify-loader', 0, 'N150_MESA_LINK=PASS')
 run('--software', 0, 'PASS adapter=softpipe')
