@@ -14,8 +14,9 @@ class Scope;
 extern thread_local Scope* current;
 class Scope {
 public:
-	Scope(void* storage,void* source,int64_t when,int64_t (*clock)(void*)):
-		previous(current),buffer(storage),cookie(source),due(when),now(clock)
+	Scope(void* storage,void* source,int64_t when,int64_t (*clock)(void*),
+		unsigned gap=0):
+		previous(current),buffer(storage),cookie(source),due(when),now(clock),dropped(gap)
 	{
 		current=this;
 	}
@@ -23,6 +24,14 @@ public:
 	Scope& operator=(const Scope&)=delete;
 	~Scope() { current=previous; }
 	bool claimed() const { return used; }
+	bool presented() const { return delivered; }
+	bool catchUp(const void* storage,int64_t next,int64_t wanted) const
+	{
+		// Only the producer can supply a bounded count of late frames.
+		// A seek, a changed source position or normal CPU playback uses zero.
+		return storage && storage==buffer && !used && !reading && !skipping
+			&& dropped && dropped<=15 && next>=0 && wanted>next && wanted-next==dropped;
+	}
 	int claim(void* target,int64_t* delay)
 	{
 		if (!reading || target!=reading || claimedRead || !delay || !cookie || !now)
@@ -44,6 +53,7 @@ private:
 	void* cookie;
 	int64_t due;
 	int64_t (*now)(void*);
+	unsigned dropped;
 	void* reading=nullptr;
 	bool used=false,delivered=false,skipping=false,claimedRead=false;
 };

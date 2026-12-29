@@ -154,6 +154,39 @@ extern "C" void checkSoftware(const char* path,const char* reference)
 	}
 }
 
+// Interleaved PCM is independently checked against the host decoder.
+static unsigned timelineFrames;
+static void pcm(const char* path)
+{
+	AVFormatContext* input=nullptr;
+	assert(!avformat_open_input(&input,path,nullptr,nullptr));
+	assert(!avformat_find_stream_info(input,nullptr) && input->nb_streams==2);
+	auto* audio=input->streams[1];
+	const auto* params=audio->codecpar;
+	assert(params->codec_id==AV_CODEC_ID_PCM_S16LE && params->ch_layout.nb_channels==2
+		&& params->sample_rate==48000);
+	auto* p=av_packet_alloc();
+	FILE* out=fopen("pcm.raw","wb");
+	assert(p && out);
+	int status;
+	int64_t samples=0;
+	while ((status=av_read_frame(input,p))==0) {
+		if (p->stream_index==1) {
+			assert(p->pts!=AV_NOPTS_VALUE && p->size>0 && !(p->size%4));
+			const auto time=av_rescale_q(p->pts,audio->time_base,AVRational{1,1000000});
+			assert(llabs(time-samples*1000000/48000)<=500);
+			assert(fwrite(p->data,4,p->size/4,out)==size_t(p->size/4));
+			samples+=p->size/4;
+		}
+		av_packet_unref(p);
+	}
+	assert(samples>=4*48000 && samples<=60*48000 && !(samples%48000)
+		&& status==AVERROR_EOF && !fclose(out));
+	timelineFrames=unsigned(samples/2000);
+	av_packet_free(&p);
+	avformat_close_input(&input);
+}
+
 static AVCodecDecoder decoder;
 extern "C" bool open_stream(const char* path,const char* name)
 {
@@ -161,9 +194,11 @@ extern "C" bool open_stream(const char* path,const char* name)
 	if (getenv("N150_TEST_IP")) assert(!setenv("RENKU_N150_PRIVATE_VA","renku-ip",1));
 	else if (getenv("N150_WINDOW")) assert(!setenv("RENKU_N150_PRIVATE_VA","auto-direct",1));
 	if (getenv("N150_FRACTIONAL")) softwareRecovery(path);
+	const bool timeline=getenv("N150_TIMELINE");
+	if (timeline) pcm(path);
 	auto& d=decoder;
 	assert(!avformat_open_input(&d.input,path,nullptr,nullptr));
-	assert(!avformat_find_stream_info(d.input,nullptr) && d.input->nb_streams==1);
+	assert(!avformat_find_stream_info(d.input,nullptr) && d.input->nb_streams==(timeline?2u:1u));
 	d.fCodec=d.fContextCodec=avcodec_find_decoder_by_name(name);
 	d.fCodecContext=avcodec_alloc_context3(d.fCodec);
 	assert(!avcodec_parameters_to_context(d.fCodecContext,d.input->streams[0]->codecpar));
@@ -194,7 +229,9 @@ extern "C" void negotiate(bool seek)
 		&& d.fCodecContext->color_primaries==AVCOL_PRI_BT709
 		&& d.fCodecContext->color_trc==AVCOL_TRC_BT709);
 	if (seek) {
-		assert(!av_seek_frame(d.input,0,0,AVSEEK_FLAG_BACKWARD));
+		const auto pts=getenv("N150_TIMELINE") ? av_rescale_q(1,AVRational{1,1},
+			d.input->streams[0]->time_base):0;
+		assert(!av_seek_frame(d.input,0,pts,AVSEEK_FLAG_BACKWARD));
 		assert(d.fRun002Stream.seek(*d.fCodecContext));
 	}
 	assert(d._ResetTempPacket());
@@ -217,7 +254,7 @@ extern "C" int64_t frame(void* data)
 }
 extern "C" void close_stream()
 {
-	assert(decoder.fRun002Stream.frames()==16 && !decoder.fRun002Stream.downloaded());
+	assert(decoder.fRun002Stream.frames()==(timelineFrames?timelineFrames-24:16u) && !decoder.fRun002Stream.downloaded());
 	assert(decoder.fRun002Stream.stop());
 }
 

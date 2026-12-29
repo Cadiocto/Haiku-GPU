@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <thread>
+#include <vector>
 #include <chrono>
 #include <new>
 #include <va/va.h>
@@ -25,12 +26,14 @@ static int64_t system_time()
 	using namespace std::chrono;
 	return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
 }
+static unsigned timeline=0;
 struct Clock {
 	int64_t RealTimeFor(int64_t when,int zero) { assert(!zero); return origin+when; }
 	int64_t origin=0,maxLate=0;
 	unsigned paced=0,late=0;
-	// Simulated 48 kHz audio master with exactly 1600 samples/picture.
-	static int64_t stamp(unsigned i) { return int64_t(i)*1600*1000000/48000; }
+	// At 48 kHz the interleaved clip uses 2000 samples per picture.
+	// The older simulated 30 fps clock uses 1600.
+	static int64_t stamp(unsigned i) { return int64_t(i)*(timeline?2000:1600)*1000000/48000; }
 	void seek(unsigned i) { if (getenv("N150_WINDOW")) origin=system_time()+20000-stamp(i); }
 	void sample(int64_t due) {
 		const int64_t delta=system_time()-due;
@@ -41,9 +44,9 @@ struct Clock {
 	}
 };
 struct Buffer {
-	unsigned char storage[128*80*4]{};
+	std::vector<unsigned char> storage=std::vector<unsigned char>(timeline ? 1920*1080*4:128*80*4);
 	unsigned recycled=0;
-	void* Data() { return storage; }
+	void* Data() { return storage.data(); }
 	void Recycle() { ++recycled; }
 };
 using int64=int64_t;
@@ -55,22 +58,41 @@ using std::nothrow;
 enum { B_NO_INIT=-1,B_BAD_VALUE=-2,B_NO_MEMORY=-3 };
 struct media_header { int64_t start_time; };
 struct media_video_display_info {
-	unsigned format=1,bytes_per_row=128*4,line_count=80;
+	unsigned format=1,bytes_per_row=timeline ? 1920*4:128*4,line_count=timeline ? 1080:80;
 };
 struct media_raw_video_format { media_video_display_info display; };
 struct BAutolock { explicit BAutolock(int) {} };
 static unsigned min_c(unsigned a,unsigned b) { return a<b ? a:b; }
 static void clear_uncovered(uint8*,media_video_display_info,media_video_display_info) { abort(); }
+enum { B_MEDIA_SEEK_CLOSEST_BACKWARD=1 };
 struct Track {
 	int64_t last=-1,position=0;
-	int64_t CountFrames() const { return 16; }
+	int64_t CountFrames() const { return timeline?timeline:16; }
 	int64_t CurrentFrame() const { return position; }
+	int64_t CurrentTime() const { return Clock::stamp(position); }
+	status_t FindKeyFrameForFrame(int64_t* index,int flags) const {
+		assert(flags==B_MEDIA_SEEK_CLOSEST_BACKWARD && *index>=0);
+		*index=timeline ? *index/24*24:0;
+		return B_OK;
+	}
+	status_t SeekToFrame(int64_t* index) {
+		assert(timeline && *index==24 && position==48);
+		negotiate(true);
+		position=*index;
+		last=-1;
+		return B_OK;
+	}
 	status_t ReadFrames(void* data,int64_t* count,media_header* h) {
 		assert(*count==1);
 		h->start_time=frame(data);
 		assert(h->start_time>last && (position || !h->start_time));
 		if (getenv("N150_FRACTIONAL"))
 			assert(h->start_time==((position+2*(position>=8))*100100+2)/3);
+		if (timeline) {
+			assert(position<timeline && llabs(h->start_time-Clock::stamp(position))<=500);
+			auto* f=fopen("decoded.csv","a");
+			assert(f && fprintf(f,"%lld,%lld\n",(long long)position,(long long)h->start_time)>0 && !fclose(f));
+		}
 		last=h->start_time;
 		++position;
 		return B_OK;
@@ -87,11 +109,7 @@ struct MediaTrackVideoSupplier {
 	size_t fCachedFrameSize=0;
 	~MediaTrackVideoSupplier() { delete[] fFitBuffer; assert(!fCachedFrame); }
 	int64_t CurrentFrame() const { return fCurrentFrame; }
-	status_t SeekToFrame(int64_t* index) {
-		assert(!fCurrentFrame && *index==4);
-		*index=0;
-		return B_OK;
-	}
+	status_t SeekToFrame(int64_t* index);
 	status_t _SwitchFormat(unsigned,unsigned) { abort(); }
 	status_t ReadFrame(void*,bigtime_t*,const media_raw_video_format&,bool&);
 };
@@ -106,16 +124,21 @@ struct ProxyVideoSupplier {
 #include "supplier.inc"
 static int SendBuffer(Buffer*,int,int) { abort(); }
 #define ERROR(...) ((void)0)
-static void produce(Clock* clock,Buffer* buffer,ProxyVideoSupplier* fSupplier,unsigned playlistFrame) {
+static void produce(Clock* clock,Buffer* buffer,ProxyVideoSupplier* fSupplier,unsigned playlistFrame,
+	int droppedFrames=0) {
+	static bool previousDirect=false;
+	const int playingDirection=1;
 	int err=B_ERROR;
 	media_raw_video_format fConnectedFormat;
 	struct { int source,destination; } fOutput{};
 	bool forceSendingBuffer=false;
 	struct Header { int64_t start_time; size_t size_used; };
-	Header header{clock->origin ? Clock::stamp(playlistFrame):system_time()+500,sizeof(buffer->storage)};
+	Header header{clock->origin ? Clock::stamp(playlistFrame):system_time()+500,buffer->storage.size()};
 	const auto due=clock->RealTimeFor(header.start_time,0);
 	Header* h=&header;
 #include "producer.inc"
+	if (!claimed && timeline) fprintf(stderr,"missed direct claim current=%lld wanted=%u drops=%d\n",
+		(long long)fSupplier->supplier.CurrentFrame(),playlistFrame,droppedFrames);
 	assert(claimed && wasCached && err==B_OK);
 	if (clock->origin) clock->sample(due);
 }
@@ -124,6 +147,7 @@ static void setup(int profile,bool ten,int count)
 	FILE* f=fopen("setting","w");
 	assert(f && fprintf(f,"%d %d %d\n",profile,int(ten),count)>0 && !fclose(f));
 }
+#include "timeline.inc"
 int main(int argc,char** argv)
 {
 	assert(argc==4);
@@ -137,6 +161,11 @@ int main(int argc,char** argv)
 		!strcmp(argv[2],"vp9") ? (ten ? VAProfileVP9Profile2 : VAProfileVP9Profile0) :
 		VAProfileAV1Profile0;
 	assert(!setenv("RENKU_N150_PRIVATE_VA",getenv("N150_WINDOW")?"auto-direct":"direct",1));
+	if (getenv("N150_TIMELINE")) {
+		timeline=unsigned(atoi(getenv("N150_TIMELINE")))*24;
+		assert(timeline>=96 && timeline<=1440);
+		return runTimeline(argv[1]);
+	}
 	setup(profile,ten,0);
 	if (getenv("UNEXPORTED")) {
 		assert(!open_stream(argv[1],argv[2]));
@@ -148,7 +177,7 @@ int main(int argc,char** argv)
 		return 0;
 	}
 	Buffer buffer{};
-	memset(buffer.Data(),0xa5,sizeof(buffer.storage));
+	memset(buffer.Data(),0xa5,buffer.storage.size());
 	Clock clock;
 	negotiate(false);
 	assert(frame(buffer.Data())==-2);

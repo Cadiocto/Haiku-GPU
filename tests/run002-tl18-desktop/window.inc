@@ -13,6 +13,13 @@ struct CheckWindow {
 	bool publish(n150_ipc::Tag tag)
 	{
 		assert(tag.generation==1 && tag.serial && driver.lastRead);
+		if (!access("timeline",F_OK)) {
+			timespec now{};
+			assert(!clock_gettime(CLOCK_MONOTONIC,&now));
+			auto* f=fopen("published.csv","a");
+			assert(f && fprintf(f,"%llu,%lld\n",(unsigned long long)tag.ptsUs,
+				(long long)now.tv_sec*1000000+now.tv_nsec/1000)>0 && !fclose(f));
+		}
 		const int width=driver.codedWidth;
 		const int height=visibleHeight;
 		const int rows=W*height/width,top=(H-rows)/2;
@@ -53,9 +60,13 @@ static int runWindow(int argc,char** argv,TransportDriver& driver,int count)
 	assert(!driver.context && driver.freed==driver.allocated && driver.reads==driver.waits
 		&& t.downloaded==driver.reads && !t.shared && !t.software && !t.swaps && !t.acknowledged
 		&& t.downloadBytes==len*t.downloaded && t.uploadBytes==t.downloadBytes
-		&& t.canceled==unsigned(count?16-count:1) && t.released==unsigned(count)
+		&& (count<0 ? t.released+t.canceled==uint64_t(-count)
+			: t.canceled==unsigned(count?16-count:1) && t.released==unsigned(count))
 		&& t.windowCopies==t.released && t.windowCopies==sink.drawn
 		&& t.bitmapBytes==sink.size()*t.windowCopies);
+	if (count<0)
+		printf("TIMELINE_WORKER frames=%u reads=%u discarded=%llu VCS=NOT_RUN\n",
+			sink.drawn,driver.reads,(unsigned long long)t.canceled);
 	printf("WINDOW %ux%u coded=%ux%u frames=%u reads=%u checked=%llu synthetic=1 scanout=NOT_RUN\n",
 		driver.codedWidth,sink.visibleHeight,driver.codedWidth,driver.codedHeight,sink.drawn,
 		driver.reads,(unsigned long long)t.windowCopies*windowWidth*windowHeight);

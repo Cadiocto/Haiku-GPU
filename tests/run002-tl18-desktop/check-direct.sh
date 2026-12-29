@@ -81,6 +81,12 @@ with open('reader.inc','w') as stream:
         at=reader.index('\nStreamBase::'+m+'(')
         print(reader[reader.rindex('\n',0,at)+1:reader.index('\n}',at)+2],file=stream)
 s=s[:s.index('struct media_header {')]+'#include "reader.h"\n'+s[s.index('struct AVCodecDecoder {'):]
+# A Media Kit track receives packets only for the selected stream.
+s=s.replace('const int r=av_read_frame(input,source);', """
+        int r;
+        while ((r=av_read_frame(input,source))==0 && source->stream_index==1)
+            av_packet_unref(source);
+""")
 s=s[:s.index('\t\tav_packet_rescale_ts(source,')]+"""
         StreamBase reader{*source,input->streams[0]};
         return reader.GetNextChunk(bytes,n,header);
@@ -115,10 +121,16 @@ s=s.replace('status_t _HandleNewVideoFrameAndUpdateSystemState() { return B_OK; 
     }''')
 Path('harness.inc').write_text(s)
 s=(Path(sys.argv[3])/'VideoProducer.cpp').read_text()
+drop=s.index('!forceSendingBuffer\n',s.index('if (ignoreEvent || !fRunning'))
+Path('drop.inc').write_text(s[drop:s.index(') {',drop)]+'\n')
+# The lifetime of the last successful claim spans the producer loop.
+start=s.index('VideoProducer::_FrameGeneratorThread()')
+assert s.index('bool previousDirect = false;', start)<s.index('while (running)',start)
 at=s.index('bool wasCached = false;')
 Path('producer.inc').write_text(s[at:s.index('// Only if everything went fine',at)])
 with open('supplier.inc','w') as stream:
-    for name,method in [('MediaTrackVideoSupplier','ReadFrame'),('ProxyVideoSupplier','FillBuffer')]:
+    for name,method in [('MediaTrackVideoSupplier','ReadFrame'),
+                        ('MediaTrackVideoSupplier','SeekToFrame'),('ProxyVideoSupplier','FillBuffer')]:
         u=(Path(sys.argv[3]).parents[1]/'supplier'/(name+'.cpp')).read_text()
         start=u.index('status_t\n'+name+'::'+method+'(')
         print(u[start:u.index('\n}\n\n',start)+2],file=stream)
@@ -158,6 +170,10 @@ ffmpeg -v error -xerror -nostdin -y -threads 1 -i cpu-high10.mkv -pix_fmt yuv420
 if [[ ${N150_TEST_RENKU_IP:-0} != 0 ]]; then
     source "$tests/check-renku-ip.inc"
     if [[ $N150_TEST_RENKU_IP == only ]]; then exit 0; fi
+fi
+if [[ ${N150_TEST_TIMELINE:-0} != 0 ]]; then
+    source "$tests/check-timeline.inc"
+    if [[ $N150_TEST_TIMELINE == only ]]; then exit 0; fi
 fi
 if [[ ${N150_TEST_WINDOW:-0} != 0 ]]; then
     source "$tests/check-window.inc"

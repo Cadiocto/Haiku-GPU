@@ -129,7 +129,11 @@
 +
 +#define N150_DIRECT_PRODUCER 1
 +#include "N150DirectSlot.h"
-@@ -784,3 +787,10 @@
+@@ -641 +644,2 @@
+-	int32 droppedFrames = 0;
++	int32 droppedFrames = 0;
++	bool previousDirect = false;
+@@ -784,3 +788,13 @@
 -					err = fSupplier->FillBuffer(playlistFrame,
 -						buffer->Data(), fConnectedFormat, forceSendingBuffer,
 -						wasCached);
@@ -137,13 +141,16 @@
 +					{
 +						n150_direct::Scope target(buffer->Data(), clock,
 +							clock->RealTimeFor(h->start_time, 0),
-+							[](void*) -> int64_t { return system_time(); });
++							[](void*) -> int64_t { return system_time(); },
++							previousDirect && !forceSendingBuffer && playingDirection == 1
++								? droppedFrames : 0);
 +						err = fSupplier->FillBuffer(playlistFrame,
 +							buffer->Data(), fConnectedFormat, forceSendingBuffer,
 +							wasCached);
 +						claimed = target.claimed();
++						previousDirect = err == B_OK && target.presented();
 +					}
-@@ -796 +806,5 @@
+@@ -796 +810,5 @@
 -					if (err != B_OK && err != B_LAST_BUFFER_ERROR) {
 +					if (claimed) {
 +						// No RGB payload exists for a claimed direct buffer.
@@ -159,7 +166,31 @@
 +++ b/src/apps/mediaplayer/supplier/ProxyVideoSupplier.cpp
 @@ -15,0 +16 @@
 +#include "../media_node_framework/video/N150DirectSlot.h"
-@@ -69,0 +71 @@
+@@ -60,9 +61,14 @@
+-		ret = fSupplier->SeekToFrame(&frame);
+-		if (ret != B_OK)
+-			return ret;
+-		// Read frames until we reach the frame before the one we want to read.
+-		// But don't do it for more than 5 frames, or we will take too much
+-		// time. Doing it this way will still catch up to the next keyframe
+-		// eventually (we may return the wrong frames until the next keyframe).
+-		if (!forceGeneration && startFrame - frame > 5)
+-			return B_TIMED_OUT;
++		// Late Direct frames must still advance the decoder references.
++		// An ordinary seek can restart the worker or repeatedly hit the
++		// five-frame seek limit until the next keyframe.
++		const int64 next = fSupplier->CurrentFrame();
++		if (!forceGeneration && n150_direct::current
++			&& n150_direct::current->catchUp(buffer, next, startFrame)) {
++			frame = next;
++		} else {
++			ret = fSupplier->SeekToFrame(&frame);
++			if (ret != B_OK)
++				return ret;
++			if (!forceGeneration && startFrame - frame > 5)
++				return B_TIMED_OUT;
++		}
+@@ -69,0 +76 @@
 +			n150_direct::Preroll discard;
 --- a/src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp
 +++ b/src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp
