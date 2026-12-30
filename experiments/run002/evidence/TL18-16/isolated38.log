@@ -1,0 +1,4 @@
+IMAGE_STORAGE cold draw 1 writer_bytes=[2464] shared_with_vertex_slab=8 extra_writable=0 direct_inputs=8 targets=2 post_sync=233 GPU=NOT_RUN
+IMAGE_STORAGE cold draw 17 writer_bytes=[2464] shared_with_vertex_slab=8 extra_writable=0 direct_inputs=8 targets=2 post_sync=233 GPU=NOT_RUN
+IMAGE_STORAGE cold texture 1 writer_bytes=[3408] shared_with_vertex_slab=0 extra_writable=30 direct_inputs=2 targets=1 post_sync=277 GPU=NOT_RUN
+IMAGE_STORAGE cold texture 17 writer_bytes=[3408] shared_with_vertex_slab=0 extra_writable=30 direct_inputs=2 targets=1 post_sync=277 GPU=NOT_RUN

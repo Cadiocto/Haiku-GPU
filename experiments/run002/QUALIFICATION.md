@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №16 · Iris №38 · разделение памяти при resize
+
+TL18-16/cold38.log, isolated38.log и try39.log. №38, SHA256 ZIP 1ffcecff5f28d8db18534dfd7f3f3b74b06260cc220dc6bec00a59bcbfc09c9e. По 233/277 post-sync на draw/texture в cold. Повтор image-storage.py ARTIFACT GENXML, rc=0. Локально собран вариант GL, проверены точные входные blob Mesa и генерация патча. Новый эксперимент требует сборки Linux Mesa. Никаких синтетических завершений GPU.
+
+[Вход a47f302139](https://github.com/Cadiocto/Haiku-GPU/commit/a47f30213904e2c510bdc2cec421bd882a120840)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №16 · Media Kit v3 · отказ после выдачи кадров
 
 TL18-16/late-before*.log фиксируют две ошибки старого клиента. На FFmpeg 6.1.5 и 7.1.6 по 8 ошибок ответа и по 10 поздних отказов unmap/close для AVC High I/P, HEVC Main/Main10 и VP9 0/2. Три принятых кадра сохранены, нет повторной выдачи. late6.log, late7.log, lateStage.log и lateMinute.log, rc=0. Повтор AVC60 на модели с ASan и UBSan дал 3780 кадров и 3600 пар, без VCS, scanout и физического звука.

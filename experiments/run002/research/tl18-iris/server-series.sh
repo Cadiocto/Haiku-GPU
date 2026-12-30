@@ -30,14 +30,16 @@ rm -f SeriesExchange.h server-source.cpp server-source
     g++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$src" -Imesa/include \
         server-source.cpp -ldl -o server-source
     program=$PWD/server-source
-    for policy in uncompressed reemit cold; do
+    for policy in uncompressed reemit cold cold-separated cold-renew; do
         flags=noccs,nofc
         if [[ $policy != uncompressed ]]; then flags+=,reemit; fi
         for workload in draw texture; do
             for num in 1 17; do
                 extra=()
                 if ((num==17)); then extra=(N150_SECOND_CONTEXT=1); fi
-                if [[ $policy == cold ]]; then extra+=(N150_COLD_SERIES=1); fi
+                if [[ $policy == cold* ]]; then extra+=(N150_COLD_SERIES=1); fi
+                if [[ $policy == cold-* ]]; then extra+=(N150_SEPARATE_IMAGES=1); fi
+                if [[ $policy == cold-renew ]]; then extra+=(N150_RENEW_UPLOADS=1); fi
                 stem="server16-$policy-$workload-$num"
                 trace="$out/$stem.txt"
                 (
@@ -57,5 +59,6 @@ rm -f SeriesExchange.h server-source.cpp server-source
         done
     done
     python3 -B "$here/series-state.py" "$out" mesa/src/intel/genxml --cold | tee "$out/server16-comparison.txt"
+    python3 -B "$here/image-storage.py" "$out" mesa/src/intel/genxml --compare | tee "$out/server16-storage.txt"
     rm -f SeriesExchange.h server-source.cpp server-source
 )

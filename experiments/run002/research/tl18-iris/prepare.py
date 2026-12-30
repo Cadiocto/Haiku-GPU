@@ -110,3 +110,17 @@ impl = once(impl, marker, marker + """
 bh.write_text(header)
 bc.write_text(impl)
 print('NOOP_COLD_EXPERIMENT=PREPARED')
+
+# Compare backing allocation policies in the Linux no-op fixture. An
+# image in the same slab as the vertex data would share its permission.
+resource = src / 'gallium/drivers/iris/iris_resource.c'
+code = pinned(resource, '5ee545963479c0687370fd85179f66752bf11e8c')
+marker = '   if ((templ->bind & PIPE_BIND_SHARED) ||\n       util_format_get_num_planes(templ->format) > 1)'
+code = once(code, marker, """   if (templ->target == PIPE_TEXTURE_2D &&
+       getenv("N150_SEPARATE_IMAGES") && getenv("N150_COLD_SERIES") &&
+       getenv("N150_SERVER16") && getenv("INTEL_STUB_GPU_DEVICE_ID"))
+      flags |= BO_ALLOC_NO_SUBALLOC | BO_ALLOC_ZEROED;
+
+""" + marker)
+resource.write_text('#include <stdlib.h>\n' + code)
+print('NOOP_SEPARATE_IMAGES=PREPARED')

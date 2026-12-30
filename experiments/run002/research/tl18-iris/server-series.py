@@ -47,4 +47,20 @@ if sys.argv[2:]:
         start = text.index('submitReader(exchange, t, '+pair+');')
         at = text.index(marker, start)
         text = text[:at]+dims+pair+text[at+len(marker):]
+    # Fresh texture storage on the writer. Keep the existing shared
+    # target, producer and consumer syncs, readers and PBO untouched.
+    upload = 'glActiveTexture(GL_TEXTURE0+layer);'
+    a = text.index('const auto upload=[&](unsigned layer,auto& pixels)')
+    b = text.index('upload(0,bg);', a)
+    text = text[:a] + replace(text[a:b], upload, """glActiveTexture(GL_TEXTURE0+layer);
+            if (seq!=first && std::getenv("N150_RENEW_UPLOADS")) {
+                GLuint replacement=0;
+                glGenTextures(1,&replacement);
+                check(replacement && replacement!=layers[layer],"replacement texture");
+                glBindTexture(GL_TEXTURE_2D,replacement);
+                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+                glDeleteTextures(1,&layers[layer]);
+                layers[layer]=replacement;
+            }""") + text[b:]
 Path('server-source.cpp').write_text(text)
