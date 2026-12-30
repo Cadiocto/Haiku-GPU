@@ -46,7 +46,7 @@ bool pacing()
 	Times sync{},readback{};
 	if (!window(cpuLog,cpu) || strcmp(cpu.route,"cpu_bitmap") || cpu.count!=480
 		|| !window(serverLog,view) || strcmp(view.route,"view") || view.count!=480
-		|| cpu.period!=view.period) return false;
+		|| cpu.period!=view.period || cpu.begin+cpu.duration>=view.begin) return false;
 	const auto screen=[&](FILE* file) {
 		Input in(file);
 		auto group=[&](unsigned n,Times& times) {

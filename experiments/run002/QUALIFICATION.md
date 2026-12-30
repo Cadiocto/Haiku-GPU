@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · независимая сверка №16 · интервалы CPU и BView
+
+Linux x86_64, штатный C++ отчётчик собран и проверен с UBSan командой python3 -B tests/run002-tl18-desktop/check-suite-pacing.py: до правки новая регрессия rc=1, после rc=0, synthetic=1 negatives=106 hardware_verdict=NONE. Четыре новых временных сценария отвергнуты. GPU/PANEL/NATIVE=NOT_RUN для этой правки. Снимок тимлида: verify.sh --replay PASS и software-gl.sh PASS, старый native audit ожидаемо FAIL, 4096×317 DWORD эквивалентны, llvmpipe/softpipe 262144 байта совпали.
+
+[Вход 936d55f616](https://github.com/Cadiocto/Haiku-GPU/commit/936d55f616dd4e31bc4ce14e6c512770d6315a71)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №16 · Слоты AVC и поворот узких областей
 
 TL18-16/screen16.log, tile16.log и mfx{6,7}-stable.log. ASan и UBSan, без LSan. 21 760 комбинаций с защитными полями, 5093600 пикселей композитора. На каждом FFmpeg из 3120 списков 1950 отличались от нумерации по VA, проверены 17 810 привязок и 160 290 отказов по ресурсам, 65 пустых REF_IDX, 80/80 освобождений. VCS и экран не запускались.

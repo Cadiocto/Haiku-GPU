@@ -116,6 +116,15 @@ with tempfile.TemporaryDirectory() as work:
         reject('pacing', 'view', bad)
     reject('pacing', 'cpu', server)
     reject('pacing', 'cpu', cpu.replace('period_us=16667', 'period_us=16666'))
+    # Both files are internally valid, but cannot describe independent,
+    # sequential runs if the CPU scene starts after or overlaps BView.
+    reject('pacing', 'cpu', window('cpu_bitmap', 10000000)[0])
+    reject('pacing', 'cpu', window('cpu_bitmap', 9000000)[0])
+    reject('pacing', 'cpu', window('cpu_bitmap', 20000000)[0])
+    # Equality at the boundary is also rejected by review-cadence.py.
+    initial = reference(cpu, 'cpu_bitmap')[0]
+    shift = 10000000 - initial[-1]['end_us']
+    reject('pacing', 'cpu', window('cpu_bitmap', 2000 + shift)[0])
     for mode in ('pacing', 'traffic'):
         reject(mode, 'server', cpu)
         reject(mode, 'server', server.replace('moves=480', 'moves=479'))
