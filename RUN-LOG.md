@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Реконструкция исходных данных draw и texture
+
+[Эталон №23](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52729395211) PASS, артефакт 8c625872a753137db58086e4def28c0f90f30d641447ee4c46f60dfad1403fb0. Сверены исходный SHA-256 iris-client.cpp c94d7e85cd0f044a7319ae6dfc20db1812a8a95446ba143de97b62e2b15ca367 и все записи client-routes.txt. Контрольные реконструкции на 4 историях [№22](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52728295323). Встроены проверки отдельного контекста, двух слотов, размера, числа BO и виртуальных адресов. Дополнительно для f2613d1b локально прошёл прогон с N150_OS_PARTS, живым протоколом службы на модели и удержанием памяти при порче результатов. Вторая компиляция 43 модулей с заголовками 1bc93cc8 PASS.
+
+[Входной SHA f2613d1b](https://github.com/Cadiocto/Haiku-GPU/commit/f2613d1b5fd3efa4ef1eb7086975ce0ce7c11c97)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Ранний возврат GPU, маршрутизация Iris и единый сеанс
 
 bash tools/verify.sh --replay подтвердил оба расхождения №142. check-shutdown.py --pinned-headers воспроизвёл прежний порядок в 4 сценариях и проверил 52 сценария исправленного кода и shutdown.o. Модель desktop прошла до и после клонирования, отмену, FINISH, поздний free, reboot, poweroff, GGTT 7/7 и VT-d. suite-system.py PASS 103 сценария, чистый отказ команд или профиля допускает 7 независимых видеопроб, неизвестный результат останавливает серию. review-suite PASS 8 архивов и 116 отрицательных проверок. ZIP32 PASS 39 записей. [Эталон №22](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52728295323) CPU PASS. Контексты 2→1, третий пакет draw 2464 байта и 12 BO, texture 3408 и 15, оба slot=0. Трасса с обновлённым клиентом [№23](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52729395211) выполняется.

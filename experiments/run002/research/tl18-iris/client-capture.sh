@@ -28,6 +28,7 @@ client_run() {
         if [[ $mode == draw || $mode == texture ]]; then
             python3 -B "$here/draw-objects.py" mesa/src/intel/genxml . "$trace" \
                 | tee "$out/$mode-objects-$id.txt"
+            python3 -B "$here/draw-reference.py" . "$trace" >"$out/$mode-reference-$id.txt"
             rm -f state/[0-9]*-[0-9]*
         fi
         rm -f triangle[0-9]*
