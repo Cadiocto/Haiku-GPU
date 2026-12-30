@@ -27,6 +27,15 @@ public:
 	void invalidate() { if (state==Pending || state==Pair) state=Failed; }
 	bool blocked() const { return state!=Cold && state!=Published; }
 	bool uncertain() const { return retained!=nullptr; }
+	// A refused pause and a failed identity check both map to
+	// B_NOT_SUPPORTED. Only the latter can still be Cold. Recheck
+	// the same board and VD0 before reporting this diagnostic.
+	template<class Owner>
+	bool coldRefusal(Owner& owner,uint64_t epoch,status_t rc,uint32_t requested,uint64_t serial) const
+	{
+		return rc==B_NOT_SUPPORTED && state==Cold && !retained && requested==Low && serial==Base
+			&& NativeHcpPolicy::eligible(owner,epoch,requested,false);
+	}
 	uint32_t current() const { return profile; }
 	uint64_t last() const { return final.serial; }
 

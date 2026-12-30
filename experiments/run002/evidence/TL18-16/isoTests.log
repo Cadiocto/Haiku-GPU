@@ -1,0 +1,10 @@
+test_changed_iso (__main__.CheckLive.test_changed_iso) ... ok
+test_changed_native (__main__.CheckLive.test_changed_native) ... ok
+test_duplicate_active_record (__main__.CheckLive.test_duplicate_active_record) ... ok
+test_kernel_hash (__main__.CheckLive.test_kernel_hash) ... ok
+test_roundtrip (__main__.CheckLive.test_roundtrip) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.445s
+
+OK

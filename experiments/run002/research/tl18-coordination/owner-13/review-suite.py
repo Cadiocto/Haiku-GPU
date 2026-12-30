@@ -710,7 +710,9 @@ def hcp(files, codes, claims, owner, mixed):
         return after
 
     result = {}
+    cold = None
     def probe(name, op, profile, mask, labels, remaining):
+        nonlocal cold
         work()
         key = f'gen={gen} client={client} profile={profile}'
         reply = lines(files, name+'.log')
@@ -721,6 +723,12 @@ def hcp(files, codes, claims, owner, mixed):
                 'HCP probe binding')
         view(files, name+'back')
         if not ok:
+            if events and events[0].startswith('N150_HCP_AVC_READY'):
+                base = {8: 19, 32: 41}.get(profile)
+                require(base == previous['serial'] and
+                        events.pop(0) == f'N150_HCP_AVC_READY {key} file={file_id} last={base} '
+                        f'profiles={mask} completed_before={answer}', 'unconfirmed AVC predecessor')
+                cold = dict(file=file_id, vd0=previous)
             require(events and events.pop(0) == f'N150_HCP_SKIP {key} loaded=0 completed_before={answer}',
                     'unsafe HCP refusal')
             work(answer)
@@ -778,12 +786,12 @@ def hcp(files, codes, claims, owner, mixed):
             pending.pop(0)
             remaining = {x[0] for x in pending} | {x[0]+'back' for x in pending if type(x[1]) is int}
             if not probe(*request, labels, remaining):
-                return result
+                return result, cold
         for clip in stage[2:]:
             stream(*clip)
     work()
     require(not events, 'trailing HCP evidence')
-    return result
+    return result, result['VP9 Profile2']
 
 
 
@@ -795,9 +803,10 @@ def avc_minute(files, codes, claims, owner, prior, release):
     if not prior:
         require(not any(k in codes for k in required) and not any(k.startswith('vld') for k in files)
                 and not any(s.startswith('vld60_pid=') for s in index)
-                and claims.get('AVC60', 'NOT TESTED') == 'NOT TESTED', 'AVC minute without VP9 predecessor')
+                and claims.get('AVC60', 'NOT TESTED') == 'NOT TESTED', 'AVC minute without VD0 predecessor')
         return None
-    require(release and prior['vd0']['serial'] == 63 and claims.get('AVC60') == 'BLOCKED'
+    base = prior['vd0']['serial']
+    require(release and base in (19, 41, 63) and claims.get('AVC60') == 'BLOCKED'
             and codes.get('vldready') == codes.get('vldback') == 0 and 'vld60' in codes,
             'missing isolated AVC minute or desktop return')
     view(files, 'vldready')
@@ -827,7 +836,7 @@ def avc_minute(files, codes, claims, owner, prior, release):
             av['worker'] = reader['vld_route'](raw, rows, av['pid'], complete=False)
     worker = av.get('worker')
     frames = worker['frames'] if worker else 0
-    stop = 63+frames
+    stop = base+frames
     require(one(lines(files, 'SUMMARY.txt'), 'AVC60 ') ==
             f"AVC60 BLOCKED  phase={av['phase']} frames={frames} STOP={stop} speaker and scanout unmeasured",
             'AVC capture summary')
@@ -841,13 +850,13 @@ def avc_minute(files, codes, claims, owner, prior, release):
         return [s for s in rows if s.startswith('N150_')]
     require(all(s.startswith(bcs) for s in events(before[len(hcp_log):])) and
             all(s.startswith((bcs, 'N150_DESKTOP_END ')) for s in events(final[len(after):])),
-            'unreviewed engine after VP9 or AVC')
+            'unreviewed engine before or after AVC')
     start = snapshot(before)['seq']
     end = snapshot(after)['seq']
     require(snapshot(hcp_log)['seq'] < start < end <= release['seq'], 'BCS work missing before or after AVC')
     rows = events(after[len(before):])
     require(rows and rows[-1].startswith(bcs), 'BCS not resumed after AVC')
-    av.update(bcs_before=start, bcs_after=end, simultaneous_gpu_execution='NOT_MEASURED')
+    av.update(previous_stop=base, bcs_before=start, bcs_after=end, simultaneous_gpu_execution='NOT_MEASURED')
     if not worker:
         require(all(s.startswith(bcs) for s in rows), 'VD0 used after preflight refusal')
         return av
@@ -867,7 +876,7 @@ def avc_minute(files, codes, claims, owner, prior, release):
     require(vd0['serial'] == stop, 'AVC STOP mismatch')
     last = 0
     for seq, row in zip(seqs, rows[3:-4]):
-        serial = 63+seq
+        serial = base+seq
         csb = (serial-1)%2046+1
         m = re.fullmatch(f'N150_VCS_SAMPLE gen={gen} file={fd} seq={seq} target={P} serial={serial} '
                          f'id={csb} csb=(?:2|8194) el=([a-f0-9]{{8}}) mfx=([a-f0-9]{{8}}) '
@@ -1392,17 +1401,18 @@ def review(path, expected=None):
                 report['rejected']['Mixed'] = str(exc)
     elif claims.get('Mixed') == 'SOFTWARE':
         report['rejected']['Mixed'] = 'missing CPU run'
+    vld_prior = None
     if {'main', 'mainback', 'ten', 'tenback', 'mainclip', 'tenclip', 'vpzero', 'vpzeroback', 'vptwo', 'vptwoback', 'vpclip', 'deepclip'} & codes.keys() or 'hcp-kernel.log' in files:
         try:
-            report['evidence'].update(hcp(files, codes, claims, owner, report.get('mixed')))
+            hcp_evidence, vld_prior = hcp(files, codes, claims, owner, report.get('mixed'))
+            report['evidence'].update(hcp_evidence)
         except ValueError as exc:
             report['rejected']['HCP'] = str(exc)
     elif any(claims.get(k) == 'PASS' for k in ('HCP Main', 'HCP Main10', 'VP9 Profile0', 'VP9 Profile2')) or any(
             row.startswith('N150_HCP_') for row in (lines(files, 'final.log') if 'final.log' in files else [])):
         report['rejected']['HCP'] = 'missing HCP proof'
     try:
-        report['avc60'] = avc_minute(files, codes, claims, owner, report['evidence'].get('VP9 Profile2'),
-                                       report.get('release'))
+        report['avc60'] = avc_minute(files, codes, claims, owner, vld_prior, report.get('release'))
     except ValueError as exc:
         report['rejected']['AVC60'] = str(exc)
     try:

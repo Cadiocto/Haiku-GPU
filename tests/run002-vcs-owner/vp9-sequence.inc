@@ -251,8 +251,27 @@ static void publishVp9(n150_copy::CandidateEngineOwner& owner,VcsContinuation& c
 			|| (scenario==Vp9Uv && high);
 		owner.expected=submitted+(bad ? 1:scenario==Vp9Retained ? 2:3);
 		owner.fail=scenario==Vp9Return;
+		owner.invalid=scenario==Vp9BadBoard || (scenario==Vp9FirstSkip && high);
+		owner.decline=scenario==Vp9NoPause;
 		const auto rc=run(mode);
 		assert(!attempt() && issuer.owns(board) && board.profiles==1560);
+		if (owner.decline || owner.invalid) {
+			assert(rc==B_NOT_SUPPORTED && !q.uncertain() && !q.pending() && !owner.paused());
+			assert(!frame && submitted==41u+depth*3 && chain.ready(epoch) && !references);
+			const auto snapshot=[&](){return q.coldRefusal(owner,epoch,rc,mode,chain.last());};
+			assert(!snapshot());
+			owner.invalid=0; // the existing board is available again, no second probe
+			const bool cold=scenario==Vp9BadBoard;
+			assert(snapshot()==cold && q.blocked()!=cold && !q.pending());
+			assert(!q.coldRefusal(owner,epoch,B_BUSY,mode,chain.last())
+				&& !q.coldRefusal(owner,epoch,rc,mode,chain.last()+1)
+				&& !q.coldRefusal(owner,epoch,rc,RENKU_VP9_2,chain.last())
+				&& !q.coldRefusal(owner,epoch+1,rc,mode,chain.last()));
+			assert(chain.ready(epoch) && chain.last()==submitted && issuer.owns(board));
+			printf("PASS Vp9 unstarted depth=%u stopped=%u cold=%u no new profile\n",
+				depth,submitted,unsigned(cold));
+			return;
+		}
 		assert(q.blocked() && run(mode)==B_NOT_ALLOWED);
 		if (owner.fail) {
 			assert(rc==B_BUSY && q.uncertain() && owner.paused() && !q.pending());

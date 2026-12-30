@@ -545,7 +545,16 @@ vd0_ok() {
     local end=$expected
     local input=${2:-kernel} turn=0
     local -a stops=(3 11 19 22 25 33 41 44 47 55 63)
-    if [[ $input == vld-kernel ]] && ((end>63 && end<=3963)); then stops+=("$end"); fi
+    if [[ $input == vld-kernel ]]; then
+        case $vld_base in
+            19) stops=("${stops[@]:0:3}") ;;
+            41) stops=("${stops[@]:0:7}") ;;
+            63) ;;
+            *) return 1 ;;
+        esac
+        ((end>=vld_base && end<=vld_base+3900)) || return 1
+        if ((end>vld_base)); then stops+=("$end"); fi
+    fi
     if ((expected==11)) || [[ $input != kernel ]]; then expected=3; fi
     local ring="^N150_BCS_VD0_RING gen=$g phase=([01]) mi=([a-f0-9]{8}) gfx=([a-f0-9]{8}) el=([a-f0-9]{8}) ctl=00000000 serial=([0-9]{1,4}) id=([0-9]{1,4})$"
     local cache="mocs3=00000005 l3=00100030 pat=00000003/00000001/00000002/00000000 index=3 aux=00000000 pair_ok=1"
@@ -1140,7 +1149,7 @@ done
 # 3/11/19 sequence may hand VD0 to two fixed HCP qualification requests.
 # Keep kernel.log and mixed-kernel.log as immutable workload boundaries.
 hcp_ready=0
-vld_prior=0
+vld_prior=0 vld_base=0
 hcp_snapshot() {
     local mark=$1 row tick have prior=$seq
     for ((tick=0;tick<6;++tick)); do
@@ -1174,7 +1183,7 @@ hcp_samples() {
 }
 hcp_probe() {
     local name=$1 flag=$2 op=$3 p=$4 prev=$5 mask=$6; local n=$((prev+3))
-    local answer ok status row back=0 probe=0 returned=0
+    local answer ok status row back=0 probe=0 returned=0 cold=0
     local re="^TL18_QUAL op=$op ok=([01]) completed=([1-9][0-9]{0,17}) elapsed_us=([0-9]{1,8}) gen=$g client=$c completed_before=([1-9][0-9]{0,17})$"
     run "$name" "$bin" "$flag"
     status=$rc
@@ -1192,6 +1201,12 @@ hcp_probe() {
             "N150_HCP_PROBE $key "*)
                 ((ok && !probe && !back)) && [[ $row == "N150_HCP_PROBE $key first=$((prev+1)) last=$n id=$n verified=3 y_errors=0 uv_errors=0 rc=0 stop=0 returned=1 completed_before=$answer" ]] || return 1
                 probe=1 ;;
+            N150_HCP_AVC_READY*)
+                # The skip alone does not distinguish an untouched preflight
+                # from a refused pause or the second half of a profile pair.
+                ((!ok && !probe && !back && !cold && ((p==8 && prev==19) || (p==32 && prev==41)))) &&
+                    [[ $row == "N150_HCP_AVC_READY $key file=$hcp_file last=$prev profiles=$mask completed_before=$answer" ]] || return 1
+                cold=1 ;;
             "N150_HCP_SKIP $key "*)
                 ((!ok && !probe && !back)) && [[ $row == "N150_HCP_SKIP $key loaded=0 completed_before=$answer" ]] || return 1
                 probe=1 ;;
@@ -1202,7 +1217,13 @@ hcp_probe() {
         esac
     done <hcp-kernel.log
     ((back && returned==ok)) || return 1
-    if ((!ok)); then return 77; fi
+    if ((!ok)); then
+        if ((cold)); then
+            vd0_ok "$prev" hcp-kernel || return 1
+            vld_prior=$hcp_file vld_base=$prev
+        fi
+        return 77
+    fi
     vd0_ok "$n" hcp-kernel && hcp_samples "$p" "$c" "$prev" 3
 }
 hcp_clip() {
@@ -1290,7 +1311,7 @@ hcp_phase() {
         elif ! hcp_clip vpclip vp9-8 32 NV12 47; then fatal=vp9_zero_unconfirmed; low='FAIL  VP9 profile 0 stream'
         else
             low='PASS  NV12 9 pictures 8 submissions STOP=55'
-            if hcp_clip deepclip vp9-10 64 P010 55; then high='PASS  P010 9 pictures 8 submissions STOP=63'; vld_prior=$hcp_file
+            if hcp_clip deepclip vp9-10 64 P010 55; then high='PASS  P010 9 pictures 8 submissions STOP=63'; vld_prior=$hcp_file vld_base=63
             else fatal=vp9_two_unconfirmed; high='FAIL  VP9 profile 2 stream'; fi
         fi
     fi
@@ -1360,7 +1381,7 @@ mixed() {
 }
 mixed
 hcp_phase
-# A fresh AVC file may follow VP9 only after the previous STOP and a new
+# A fresh AVC file requires the proven previous STOP and a new
 # BCS sample from the same desktop owner. Keep both history boundaries.
 # A late syslog flush never causes a second decode or an engine retry.
 vld_view() {
@@ -1417,7 +1438,7 @@ vld_capture() {
 # second engine. The file-local sequence is distinct from the 2046 CSB IDs.
 vld_evidence() {
     local row step=0 n=0 fd=0 status target=0 receipt=0 cursor=0 serial ident count=0
-    local end=$((63+frames))
+    local end=$((vld_base+frames))
     local sample="^N150_VCS_SAMPLE gen=$g file=([1-9][0-9]{0,9}) seq=([1-9][0-9]{0,3}) target=([1-9][0-9]{0,9}) serial=([1-9][0-9]{1,3}) id=([1-9][0-9]{0,3}) csb=(2|8194) el=([a-f0-9]{8}) mfx=([a-f0-9]{8}) conceal=([a-f0-9]{8}) width=1920 height=1088$"
     vd0_ok "$end" vld-kernel || return 1
     while IFS= read -r row; do
@@ -1429,7 +1450,7 @@ vld_evidence() {
             N150_VCS_SAMPLE*)
                 ((step==3)) && [[ $row =~ $sample ]] || return 1
                 if ((!fd)); then fd=${BASH_REMATCH[1]}; fi
-                n=$((n<16?n+1:(n/120+1)*120)) serial=$((63+n)) ident=$(((serial-1)%2046+1))
+                n=$((n<16?n+1:(n/120+1)*120)) serial=$((vld_base+n)) ident=$(((serial-1)%2046+1))
                 status=$((16#${BASH_REMATCH[7]}))
                 ((fd>vld_prior && fd<4294967296 && fd==BASH_REMATCH[1] &&
                     n==BASH_REMATCH[2] && n<=frames && BASH_REMATCH[3]<4294967295 &&
@@ -1451,7 +1472,7 @@ vld_evidence() {
 }
 vld_turn() {
     local vld_start=0 frames=0 worker=0 phase= tick row previous=0
-    vld_view vldready vld-start hcp-kernel && vd0_ok 63 vld-start || return 1
+    vld_view vldready vld-start hcp-kernel && vd0_ok "$vld_base" vld-start || return 1
     while IFS= read -r row; do ((++previous)); done <hcp-kernel.log
     while IFS= read -r row; do
         if ((vld_start++<previous)); then continue; fi
@@ -1471,7 +1492,7 @@ vld_turn() {
         [[ $(<vld-kernel.log) == "$boundary"$'\n'* ]] && vld_evidence || return 1
     # The independent reviewer also recomputes every A/V and copy event.
     # A capture alone cannot establish smooth playback or audible output.
-    summary "AVC60 BLOCKED  phase=$phase frames=$frames STOP=$((63+frames)) speaker and scanout unmeasured"
+    summary "AVC60 BLOCKED  phase=$phase frames=$frames STOP=$((vld_base+frames)) speaker and scanout unmeasured"
 }
 if [[ -z $fatal && $vld_prior != 0 ]]; then
     if ! vld_turn; then
@@ -1479,7 +1500,7 @@ if [[ -z $fatal && $vld_prior != 0 ]]; then
         summary "AVC60 FAIL  $fatal"
     fi
 else
-    summary "AVC60 NOT TESTED  VP9 predecessor unavailable"
+    summary "AVC60 NOT TESTED  VD0 predecessor unavailable"
 fi
 # Terminal operation through the existing desktop file, never a new GPU
 # client. Keep the unmodified pre-close evidence for the workload parser.

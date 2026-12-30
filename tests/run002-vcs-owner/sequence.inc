@@ -5,9 +5,9 @@ enum Case { Good, Luma, Chroma, CorruptReference, StaleSlot, Error, MissingStamp
 	Head, Tail, Start, Status, Valid, Hws, Cursor, Queue, WrongGeneration,
 	WrongReceipt, LostWait, Continue, DriftTurn, Peers, FailedReturn, Chain, Drift, FailHandoff, ChainNoLoad, ChainLostWait, ChainMfxError,
 	ChainHcp, ChainCabac, ChainDec, ChainY, ChainUv, ChainP010, ChainPolicy,
-	HcpPublish, HcpWrongResume, HcpWrongY, HcpSecondUv, HcpReturn, HcpNoPause, HcpBadBoard,
+	HcpPublish, HcpWrongResume, HcpWrongY, HcpSecondUv, HcpReturn, HcpNoPause, HcpBadBoard, HcpFirstSkip,
 #ifdef N150_DESKTOP_TILE_FILE
-	Vp9Publish, Vp9Y, Vp9Uv, Vp9Retained, Vp9Cabac, Vp9Dec, Vp9WrongResume, Vp9Return,
+	Vp9Publish, Vp9Y, Vp9Uv, Vp9Retained, Vp9Cabac, Vp9Dec, Vp9WrongResume, Vp9Return, Vp9BadBoard, Vp9NoPause, Vp9FirstSkip,
 #ifdef N150_TILE_OWNER_TEST
 	AvpGood, AvpBusy, AvpError, AvpStatusMbz, AvpUnitMbz, AvpY, AvpUv, AvpRetained, AvpNoCdf,
 #endif

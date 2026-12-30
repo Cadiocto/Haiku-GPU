@@ -101,13 +101,24 @@ static void publish(n150_copy::CandidateEngineOwner& owner,VcsContinuation& chai
 		owner.expected=submitted+((scenario==HcpWrongY || (scenario==HcpSecondUv && high)) ? 1:3);
 		owner.decline=scenario==HcpNoPause;
 		owner.fail=scenario==HcpReturn;
-		owner.invalid=scenario==HcpBadBoard;
+		owner.invalid=scenario==HcpBadBoard || (scenario==HcpFirstSkip && high);
 		const auto rc=run(mode);
 		assert(!attempt() && issuer.owns(board) && board.profiles==avc);
 		if (owner.decline || owner.invalid) {
 			assert(rc==B_NOT_SUPPORTED && !q.uncertain() && !q.pending() && !owner.paused());
-			assert(!frame && submitted==19 && chain.ready(epoch) && !references);
-			puts("PASS HCP unstarted, no VD0 submissions, no publication");
+			assert(!frame && submitted==19u+depth*3 && chain.ready(epoch) && !references);
+			const auto snapshot=[&](){return q.coldRefusal(owner,epoch,rc,mode,chain.last());};
+			assert(!snapshot());
+			owner.invalid=0; // the existing board is available again, no second probe
+			const bool cold=scenario==HcpBadBoard;
+			assert(snapshot()==cold && q.blocked()!=cold && !q.pending());
+			assert(!q.coldRefusal(owner,epoch,B_BUSY,mode,chain.last())
+				&& !q.coldRefusal(owner,epoch,rc,mode,chain.last()+1)
+				&& !q.coldRefusal(owner,epoch,rc,RENKU_HEVC_MAIN10,chain.last())
+				&& !q.coldRefusal(owner,epoch+1,rc,mode,chain.last()));
+			assert(chain.ready(epoch) && chain.last()==submitted && issuer.owns(board));
+			printf("PASS Hcp unstarted depth=%u stopped=%u cold=%u no new profile\n",
+				depth,submitted,unsigned(cold));
 			return;
 		}
 		assert(q.blocked() && run(mode)==B_NOT_ALLOWED);

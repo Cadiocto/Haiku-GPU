@@ -243,7 +243,10 @@ case "$*" in
             if [[ $MODE == only_view ]]; then bcs 32; fi
         elif [[ $MODE != no_resume ]]; then
             bcs "$(<"$LAB/next")"
-            if [[ $(<"$LAB/next") == 51 && $MODE == measured ]]; then
+            if [[ -e "$LAB/skipped" ]]; then
+                rm "$LAB/skipped"
+                echo 55 >"$LAB/next"
+            elif [[ $(<"$LAB/next") == 51 && $MODE == measured ]]; then
                 kernel "N150_HCP_RESUME gen=73 client=4 profile=8 completed=51 profiles=1536"
             elif [[ $(<"$LAB/next") == 52 ]]; then
                 kernel "N150_HCP_RESUME gen=73 client=4 profile=16 completed=52 profiles=1560"
@@ -272,7 +275,20 @@ case "$*" in
         if [[ $1 == --qualify-vp9-0 ]]; then before=52 p=32 op=65545 old=41; fi
         if [[ $1 == --qualify-vp9-2 ]]; then before=53 p=64 op=65546 old=44; fi
         echo "$((before+1))" >"$LAB/next"
-        if [[ $MODE != measured || ( $FAULT == vp_refuse && $p == 32 ) ]]; then
+        if [[ $MODE != measured || ( $FAULT == vp_refuse && $p == 32 ) ||
+              ( $FAULT == vld_cold_vp9 && $p == 32 ) || ( $FAULT == vld_cold_main && $p == 8 ) ||
+              ( $FAULT == vld_first_hevc && $p == 16 ) || ( $FAULT == vld_first_vp9 && $p == 64 ) ||
+              ( $FAULT == vld_bad_second && $p == 16 ) || ( $FAULT == vld_bad_file && $p == 32 ) ]]; then
+            if [[ $FAULT == vld_* ]]; then
+                touch "$LAB/skipped"
+                if [[ $FAULT != vld_first_* ]]; then
+                    file=99 mask=1536
+                    if [[ $p == 32 ]]; then file=101 mask=1560; fi
+                    if [[ $FAULT == vld_bad_file ]]; then file=100; fi
+                    if [[ $p == 16 ]]; then mask=1560; fi
+                    kernel "N150_HCP_AVC_READY gen=73 client=4 profile=$p file=$file last=$old profiles=$mask completed_before=$before"
+                fi
+            fi
             kernel "N150_HCP_SKIP gen=73 client=4 profile=$p loaded=0 completed_before=$before"
             echo "TL18_QUAL op=$op ok=0 completed=$before elapsed_us=5 gen=73 client=4 completed_before=$before"
             exit 1
@@ -356,16 +372,19 @@ case "$*" in
             echo 'N150_AV_RESULT state=BLOCKED phase=output closed=1 decode=CPU speaker=UNMEASURED scanout=UNMEASURED hardware_verdict=NONE'
             exit 2
         fi
-        worker=$(($$+1)) file=104 stop=3843
+        base=63
+        if [[ $FAULT == vld_cold_main ]]; then base=19; fi
+        if [[ $FAULT == vld_cold_vp9 ]]; then base=41; fi
+        worker=$(($$+1)) file=104 stop=$((base+3780)) tag=$((stop-2046))
         if [[ $FAULT == vld_stale ]]; then file=103; fi
         if [[ $FAULT == vld_team ]]; then ((++worker)); fi
-        kernel 'N150_BCS_VD0_RING gen=73 phase=0 mi=00000300 gfx=00000008 el=00008001 ctl=00000000 serial=63 id=63'
+        kernel "N150_BCS_VD0_RING gen=73 phase=0 mi=00000300 gfx=00000008 el=00008001 ctl=00000000 serial=$base id=$base"
         for i in 0 1 2 3; do
             if ((i==2)); then
                 for ((j=1;j<=3780;++j)); do
                     ((j<=16 || j%120==0)) || continue
                     if [[ $FAULT == vld_missing && $j == 2040 ]]; then continue; fi
-                    serial=$((63+j)) id=$(((serial-1)%2046+1)) mfx=00000000
+                    serial=$((base+j)) id=$(((serial-1)%2046+1)) mfx=00000000
                     if [[ $FAULT == vld_wrap && $j == 2040 ]]; then ((++id)); fi
                     if [[ $FAULT == vld_err && $j == 1800 ]]; then mfx=00000001; fi
                     kernel "N150_VCS_SAMPLE gen=73 file=$file seq=$j target=$((100+j%4)) serial=$serial id=$id csb=8194 el=00008001 mfx=$mfx conceal=00000000 width=1920 height=1088"
@@ -373,8 +392,8 @@ case "$*" in
             fi
             kernel "N150_BCS_VD0_CACHE gen=73 phase=$((i/2)) sample=$((i%2)) mocs3=00000005 l3=00100030 pat=00000003/00000001/00000002/00000000 index=3 aux=00000000 pair_ok=1"
         done
-        kernel 'N150_BCS_VD0_RING gen=73 phase=1 mi=00000300 gfx=00000008 el=00008001 ctl=00000000 serial=3843 id=1797'
-        kernel 'N150_BCS_VD0_BACK gen=73 proof=1 serial=3843 id=1797'
+        kernel "N150_BCS_VD0_RING gen=73 phase=1 mi=00000300 gfx=00000008 el=00008001 ctl=00000000 serial=$stop id=$tag"
+        kernel "N150_BCS_VD0_BACK gen=73 proof=1 serial=$stop id=$tag"
         if [[ $FAULT == vld_stop ]]; then ((--stop)); fi
         kernel "N150_MEDIA_RETURN gen=73 profile=1024 team=$worker file=$file last=$stop stop=$stop returned=1"
         if [[ $FAULT == vld_partial ]]; then exec "$LAB/avsuite" partial 60; fi
@@ -629,7 +648,7 @@ def run(work, mode):
     if desk.exists():
         shutil.rmtree(desk)
     desk.mkdir(parents=True)
-    for name in ('commands', 'next', 'first', 'syslog.1', 'pending', 'wake', 'window'):
+    for name in ('commands', 'next', 'first', 'syslog.1', 'pending', 'wake', 'window', 'skipped'):
         (work / name).unlink(missing_ok=True)
     tag = f'candidate_telemetry=15 build={BUILD} sid={SID}\ncandidate_session_v1={SID}\n'
     probe = PROBE+'\n'
@@ -720,7 +739,8 @@ def run(work, mode):
 
 def verify(work):
     prepare(work)
-    cases = ('vld_complete', 'vld_partial', 'vld_cpu', 'vld_no_ready', 'vld_no_back', 'vld_missing', 'vld_err',
+    cases = ('vld_cold_main', 'vld_cold_vp9', 'vld_first_hevc', 'vld_first_vp9', 'vld_bad_second', 'vld_bad_file',
+             'vld_complete', 'vld_partial', 'vld_cpu', 'vld_no_ready', 'vld_no_back', 'vld_missing', 'vld_err',
              'vld_team', 'vld_stale', 'vld_stop', 'vld_wrap', 'reject_shared3', 'reject_shared4', 'reject_shared5', 'reject_shared_bad', 'reject_shared_missing',
              'pbo_short', 'pbo_double', 'pbo_repeat', 'pbo_swap', 'pbo_corrupt', 'pbo_stale',
              'pbo_closed', 'pbo_no_return', 'pbo_owner', 'pbo_refused', 'pbo_noblend', 'pbo_extra', 'pbo_owner_lost',
@@ -752,19 +772,32 @@ def verify(work):
             for choice in choices:
                 require(choice not in calls, f'unexpected command {choice}')
 
-        if not has('VP9 Profile2 PASS'):
+        cold_start = mode in ('vld_cold_main', 'vld_cold_vp9')
+        if not has('VP9 Profile2 PASS') and not cold_start:
             no_calls('--capture-av60-vld')
             require(has('AVC60 NOT TESTED'), 'VLD without predecessor')
         elif mode != 'vld_no_ready':
             require(calls.count('--capture-av60-vld') == 1, 'missing or repeated minute')
-        if mode in ('vld_complete', 'vld_partial'):
+        if cold_start:
+            main = mode == 'vld_cold_main'
+            require(has('HCP Main BLOCKED' if main else 'VP9 Profile0 BLOCKED'), 'skip was upgraded')
+            require(calls.count('--qualify-') == (3 if main else 5), 'retry after skip')
+            require(has(f'AVC60 BLOCKED phase=complete frames=3780 STOP={3799 if main else 3821}') and
+                    has('Release PASS'), 'cold refusal lost AVC')
+        elif mode.startswith('vld_first_'):
+            require(has('Release PASS') and calls.count('--qualify-') == (4 if mode.endswith('hevc') else 6),
+                    'attempt after partial qualification')
+        elif mode in ('vld_bad_second', 'vld_bad_file'):
+            require(has('Release NOT TESTED'), 'ambiguous refusal')
+            no_calls('--finish-session')
+        elif mode in ('vld_complete', 'vld_partial'):
             phase = 'complete' if mode == 'vld_complete' else 'incomplete'
             require(has(f'AVC60 BLOCKED phase={phase} frames=3780 STOP=3843') and has('Release PASS'),
                     'missing minute trace')
             require(calls.index('--capture-av60-vld') < calls.index('--finish-session') < calls.index('--suite-av'),
                     'unsafe capture order')
         elif mode.startswith('vld_'):
-            require(has('AVC60 FAIL') and has('Release NOT TESTED'), 'unverified return')
+            require(has('AVC60 FAIL') and has('Release NOT TESTED'), 'unverified return, rows='+repr(rows))
             no_calls('--finish-session', '--suite-av')
             if mode == 'vld_no_ready':
                 no_calls('--capture-av60-vld')

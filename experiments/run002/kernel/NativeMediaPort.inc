@@ -117,6 +117,22 @@ bool hcpSource(uint32_t serial,uint64_t completed,bool vp9)
 			return status_t(B_BUSY);
 		}
 		if (rc==B_OK) r.sequence=test.last();
+#ifdef __HAIKU__
+		// Observation only. Neither re-run a probe nor change delegation,
+		// profiles, or the state of a partially qualified pair.
+		if (test.coldRefusal(*sOwner,sEpoch,rc,profile,r.sequence)
+			&& !r.qualification.blocked()
+#ifdef N150_DESKTOP_TILE_FILE
+			&& !r.vp9.blocked()
+#endif
+			&& r.profile==(vp9 ? RENKU_HEVC_MAIN10:RENKU_AVC_HIGH_IP)
+			&& hcpSource(serial,completed,vp9)) {
+			dprintf("N150_HCP_AVC_READY gen=%llu client=%lu profile=%lu file=%llu last=%llu profiles=%lu completed_before=%llu\n",
+				(unsigned long long)sEpoch,(unsigned long)serial,(unsigned long)profile,
+				(unsigned long long)r.permission.offer.serial,(unsigned long long)r.sequence,
+				(unsigned long)r.reference.profiles,(unsigned long long)completed);
+		}
+#endif
 		return rc;
 	};
 #ifdef N150_DESKTOP_TILE_FILE

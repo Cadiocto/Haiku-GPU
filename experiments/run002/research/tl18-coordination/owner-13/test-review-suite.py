@@ -342,6 +342,27 @@ def main(work):
         rejected += 3
     # Linux-only clock/worker and system-log model. The real recorder,
     # ZIP32 writer and two independent readers process the full minute.
+    for mode, base, file_id, failed in (('vld_cold_main', 19, 99, 'HCP Main'),
+                                        ('vld_cold_vp9', 41, 101, 'VP9 Profile0')):
+        path = produce(work, mode)
+        report = cli(path, 0)
+        av = report['avc60']
+        assert report['reported'][failed] == 'BLOCKED' and failed not in report['evidence']
+        assert av['state'] == 'RECORDED' and av['previous_stop'] == base and av['vd0']['serial'] == base+3780
+        assert av['vd0']['csb_id'] == base+3780-2046 and av['file'] > file_id
+        assert av['samples'] == 47 and report['release']['restored']
+        with zipfile.ZipFile(path) as z:
+            baseline = {k: z.read(k).decode() for k in z.namelist()}
+        ready = next(s for s in baseline['hcp-kernel.log'].splitlines(True) if s.startswith('N150_HCP_AVC_READY '))
+        change('hcp-kernel.log', ready, '', 'AVC60')
+        change('hcp-kernel.log', ready, ready*2, 'HCP')
+        change('hcp-kernel.log', ready, ready.replace(f'file={file_id}', 'file=98'), 'HCP')
+        change('hcp-kernel.log', ready, ready.replace(f'last={base}', 'last=11'), 'HCP')
+        change('hcp-kernel.log', ready, ready.replace('profiles=', 'profiles=0'), 'HCP')
+    for mode in ('vld_first_hevc', 'vld_first_vp9'):
+        skipped = cli(produce(work, mode), 0)
+        assert skipped['avc60'] is None and skipped['release']['restored']
+        assert 'vld60' not in skipped['command_status']
     partial = cli(produce(work, 'vld_partial'), 0)
     assert partial['avc60']['phase'] == 'incomplete' and partial['avc60']['decode'] == 'NONE'
     assert partial['avc60']['worker']['frames'] == 3780 and partial['release']['restored']
@@ -402,7 +423,7 @@ def main(work):
             accepted = ((11250-width-1)*hz//1000000 <= 216000 <=
                         ((11250+width+1)*hz+999999)//1000000)
             assert accepted == (lo <= hz <= hi)
-    print(f'PASS review-suite archives=10 negative={rejected} rate_boundaries=12 MODEL=1 GPU=NOT_RUN')
+    print(f'PASS review-suite archives=14 negative={rejected} rate_boundaries=12 MODEL=1 GPU=NOT_RUN')
 
 
 if __name__ == '__main__':
