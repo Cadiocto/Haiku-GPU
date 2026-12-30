@@ -26,6 +26,7 @@ OWNERS = '''// SPDX-License-Identifier: MIT
 #define N150_DESKTOP_IRIS 1
 #define N150_DESKTOP_VCS 1
 #include "NativeMediaDesktop.h"
+#include "hevc/NativeHevcProbe.h"
 #include "NativeMediaIssuer.h"
 #include "NativeRcsIrisSession.h"
 #include "NativeRcsIrisPeer.h"
@@ -84,7 +85,8 @@ def control_headers(inputs):
     # The Live tree flattens kernel/ and render/. Preserve the remaining
     # subdirectories and use the exact same staged headers for both users.
     for stem in ('HevcAddresses', 'HevcBatch', 'HevcHcp', 'HevcPrivateVm',
-                 'HevcReadback', 'HevcStorage', 'NativeHevcDesktop', 'NativeHevcEngine'):
+                 'HevcReadback', 'HevcStorage', 'NativeHevcDesktop', 'NativeHevcEngine',
+                 'NativeHevcProbe'):
         name = 'hevc/' + stem + '.h'
         def flatten(m):
             if m[1] not in inputs:

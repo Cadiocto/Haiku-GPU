@@ -35,9 +35,9 @@ def stage(os):
         os / "src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp": "45b816a6e431fc38330bbfff3b5805bf8e5e3f7d042d81953991f0127f656c3d",
         os / "src/apps/mediaplayer/Jamfile": "a7841fe26dd79e7f8977b76f6314841d245bfc5ed8e25e8804ea8d8d41c777ef",
         plugin / "AVCodecDecoder.cpp": "c8e536484e69424d21446b2e71624e997c9416354493c65f673185cd42c710da",
-        plugin / "Run002StreamClient.h": "6f7937df5dd5e797334df238903d7a00db6c6b5b7930d55886873b3f22c6921d",
+        plugin / "Run002StreamClient.h": "8f67ed355adbd5e044dcbe0477dd69628e87ae3f0c9cd8c94ee89cdd96becd1a",
         plugin / "Run002TimeWindow.h": "7caf270934a0442e6bc203ab89338222fc7941c12a864041424698d73cb02fe0",
-        plugin / "Run002StreamWire.h": "cb745c56bffa453e5c893bd82b2242d94f206795a255384d84c1514d5aa76396",
+        plugin / "Run002StreamWire.h": "e46634e3001609037bb1f9f159bbf46ef2294ff53bc28c212771bd668e5bbbd6",
         player / "VideoProducer.cpp": "ec9c8d9b01b5e3c8c36389d434826c1fc0612b255b97795c015f059b8655bf88",
     }
     worker = os / "src/apps/n150-va-direct"

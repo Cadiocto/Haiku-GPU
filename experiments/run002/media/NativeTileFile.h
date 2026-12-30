@@ -61,6 +61,10 @@ public:
 			}
 			inFlight=false;
 			visible=true;
+			if (auto* chain=d.link.queue.continuation) {
+				if (d.cdf || !current() || !chain->visibleHcp(&d,ticket.epoch,number))
+					return fail(B_BAD_DATA);
+			}
 		}
 		if (!current()) return fail(B_BAD_DATA);
 		reply(q,RENKU_VLD_VISIBLE);

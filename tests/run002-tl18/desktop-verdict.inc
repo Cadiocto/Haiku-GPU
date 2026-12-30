@@ -75,6 +75,30 @@
 	bool irisOnly=false;
 	assert(service.client(true,&id,&irisOnly)==B_NOT_ALLOWED && !id && !irisOnly);
 	assert(service.cloned(UINT64_MAX)==B_NOT_ALLOWED);
+	// The panel can remain open across system_shutdown. Verify the
+	// production stop itself, including the final VFS free after shutdown.
+	const auto earlyStop=[&](int32_t operation) {
+		const pid_t child=fork();
+		assert(child>=0);
+		if (!child) {
+			if (!operation) {
+				extern void finishClient();
+				finishClient();
+			} else assert(service.info.ops(operation)==B_OK);
+			assert(!f.active && f.released && !f.dataLive && !f.slLive);
+			assert(ggttSet==7 && ggttClear==7);
+			assert(service.client(true,&id,&irisOnly)!=B_OK);
+			assert(service.info.ops(N150_REBOOT)==B_OK);
+			gKernelShutdown=true;
+			assert(stopDisplay()==B_OK && service.info.ops(B_MODULE_UNINIT)==B_OK);
+			assert(panelReturned() && ggttClear==7);
+			_exit(0);
+		}
+		int result=0;
+		assert(waitpid(child,&result,0)==child && WIFEXITED(result) && !WEXITSTATUS(result));
+	};
+	earlyStop(N150_REBOOT);
+	earlyStop(N150_POWEROFF);
 	handoffDesktop();
 	assert(service.query(&phase,&status)==B_OK && phase==N150_RENDER_BACKEND_READY && !status);
 #ifdef N150_TEST_NO_POLICY
@@ -82,6 +106,8 @@
 		"generic/n150_offscreen_review/render_service/v7"));
 	puts("PASS desktop v7 canary with both authorities absent, no file acceleration advertised");
 #endif
+	earlyStop(0);
+	earlyStop(N150_POWEROFF);
 	const unsigned initial=loads;
 	extern void testDesktopPeers();
 	testDesktopPeers();
@@ -151,6 +177,7 @@
 				assert(!frameMock::corruptCapture && loads==initial+46 && publications==loads);
 				assert(service.query(&phase,&status)==B_OK
 					&& phase==N150_RENDER_BACKEND_QUARANTINED && status==B_BUSY);
+				assert(service.info.ops(N150_POWEROFF)!=B_OK);
 				assert(f.active && f.slLive && f.dataLive && !ggttClear && !panelReturned());
 				_exit(0);
 			}
@@ -165,6 +192,9 @@
 	testIrisOpens();
 	assert(!references);
 #endif
+	earlyStop(N150_REBOOT);
+	earlyStop(N150_POWEROFF);
+	puts("PASS early stop before clone, cancel, finish ioctl and post-work reboot and poweroff, late VFS free");
 	assert(stopDisplay()==B_OK && service.info.ops(B_MODULE_UNINIT)==B_OK);
 #ifdef N150_TEST_MEDIA_OWNER
 	extern void checkMediaClosed();

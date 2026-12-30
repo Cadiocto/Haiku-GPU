@@ -168,7 +168,8 @@ s=splice(s,'fputs(line,stdout);','''#ifdef N150_TEST_NO_POLICY
     }
 #endif
     fputs(line,stdout);''')
-s=splice(s,'static int32_t runService();','''extern "C" void connectDesktop(n150_render_service_info*);
+s=splice(s,'static int32_t runService();','''#include "NativeEarlyStop.h"
+extern "C" void connectDesktop(n150_render_service_info*);
 extern "C" void handoffDesktop();
 extern "C" int stopDisplay();
 void desktopClient();

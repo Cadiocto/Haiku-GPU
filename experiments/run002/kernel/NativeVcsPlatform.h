@@ -66,10 +66,12 @@ public:
 			|| !proof.same(prior) || !proof.valid(owner.epoch) || !retired.loaded
 			|| completed!=proof.serial || c->visibleSerial!=completed
 			|| (c->proof.epoch && !proof.newer(c->proof))) return false;
-		// The initial service chain covers AVC only. A retired frame
-		// with a decode error may return to BCS but cannot seed a file.
-		if ((retired.error&VcsContext::errorMask) || (retired.conceal&VcsContext::concealMask))
-			return false;
+		// A forced drain can return a stopped VD0 to BCS. Only the exact
+		// status sampled for the acknowledged codec can seed a later file.
+		const auto& seen=c->observed;
+		if (!seen.loaded || !c->clean(retired) || retired.serial!=seen.serial
+			|| retired.id!=seen.id || retired.cursor!=seen.cursor || retired.status!=seen.status
+			|| retired.error!=seen.error || retired.conceal!=seen.conceal) return false;
 		c->proof=proof;
 		c->eviction=retired;
 		c->iova=lastIova;

@@ -171,6 +171,14 @@ extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 		FramePackets packets{};
 		assert(packFrame(list,packets) && packets.count==cmd.count);
 		if (model.audit) audit(cmd);
+#ifdef WINDOW_TEST
+		extern bool windowDeferred;
+		if (windowDeferred) {
+			cmd.operation=N150_FRAME_DEFERRED;
+			cmd.submitted=0;
+			return 0;
+		}
+#endif
 		uploading=true;
 		assert(transferRegions(cmd,src,true)==B_OK);
 		for (unsigned i=0;i<cmd.count;++i) {

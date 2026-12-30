@@ -319,7 +319,7 @@ status_t attachVcsOwner(const VcsOwner& owner,VcsContinuation* chain)
 	// the exact in-kernel continuation, acknowledged by BCS, can do so.
 	if (owner.epoch==sLastEpoch) {
 		if (!chain || chain!=sChain || !chain->ready(owner.epoch)
-			|| chain->last()!=sSerial || !owner.lowDelay || owner.hcp) return B_NOT_ALLOWED;
+			|| chain->last()!=sSerial || (!owner.lowDelay && !owner.hcp)) return B_NOT_ALLOWED;
 	} else if (chain && (chain->last() || !owner.lowDelay || owner.hcp)) return B_NOT_ALLOWED;
 	sChain=chain;
 #else
@@ -330,6 +330,15 @@ status_t attachVcsOwner(const VcsOwner& owner,VcsContinuation* chain)
 	return B_OK;
 }
 #ifdef N150_DESKTOP_SESSION
+const VcsEviction* VcsContinuation::visibleHcp(void* cookie,uint64_t e,uint64_t serial)
+{
+	Guard lock;
+	if (!hcp || this!=sChain || sSuspended || !e || e!=sOwner.epoch
+		|| !sOwner.hcp || !cookie || cookie!=sOwner.cookie || s.state!=State::Empty
+		|| serial!=sSerial+1 || !accepts(serial)) return nullptr;
+	visibleSerial=sSerial=serial;
+	return &observed;
+}
 bool suspendVcsOwner(void* cookie,uint64_t e,uint64_t serial,bool suspend)
 {
 	Guard lock;

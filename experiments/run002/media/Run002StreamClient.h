@@ -180,12 +180,11 @@ private:
 		out->height=int(r.height);
 		if (av_frame_get_buffer(out,32)<0) return fail();
 		for (unsigned i=0;i<2;++i) {
-			const auto rows=r.height>>i;
-			for (unsigned y=0;y<rows;++y)
-				if (!socket.receive(out->data[i]+y*out->linesize[i],pitch)) {
-					av_frame_unref(out);
-					return fail();
-				}
+			auto readPlane=[&](uint8_t* data,size_t n) { return socket.receive(data,n); };
+			if (!transferPlane(out->data[i],out->linesize[i],pitch,r.height>>i,readPlane)) {
+				av_frame_unref(out);
+				return fail();
+			}
 		}
 		out->best_effort_timestamp=out->pts=r.stamp;
 		out->colorspace=r.matrix==AVCOL_SPC_UNSPECIFIED ? matrix:AVColorSpace(r.matrix);

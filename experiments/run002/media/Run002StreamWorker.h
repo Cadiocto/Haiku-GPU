@@ -130,10 +130,10 @@ public:
 			if (!pipe.transmit(&r,sizeof(r),write) || r.status==Failed) return false;
 			if (r.status==Frame) {
 				const unsigned pitch=r.width*(r.depth==10 ? 2 : 1);
+				const auto emit=[&](const uint8_t* data,size_t n) { return pipe.transmit(data,n,write); };
 				for (unsigned i=0;i<2;++i)
-					for (unsigned y=0;y<(r.height>>i);++y)
-						if (!pipe.transmit(frame->data[i]+y*frame->linesize[i],pitch,write))
-							return false;
+					if (!transferPlane(frame->data[i],frame->linesize[i],pitch,r.height>>i,emit))
+						return false;
 				av_frame_unref(frame);
 			}
 			if (q.op==Close) return r.status==Success;

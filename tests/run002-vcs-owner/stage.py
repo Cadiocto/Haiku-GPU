@@ -29,7 +29,12 @@ for combined in (True, False):
         console.parent.mkdir(parents=True)
         console.write_text(gop(raw.decode()))
         if combined:
+            shutdown=console.parents[1]/'shutdown.cpp'
+            shutdown.write_bytes((Path(sys.argv[1])/'src/system/kernel/shutdown.cpp').read_bytes())
             rcs(root)
+            staged=shutdown.read_text()
+            assert staged.index('n150_before_shutdown(reboot)')<staged.index('gKernelShutdown = true')
+            assert 'RENKU_EARLY_STOP_ITEM' in console.read_text()
         for src in [inc / 'N150GateCore.h', inc / 'N150GateKernel.h', console]:
             valid = src.read_bytes()
             src.write_bytes(b'changed\n')

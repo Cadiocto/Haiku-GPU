@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Ранний возврат GPU, маршрутизация Iris и единый сеанс
+
+bash tools/verify.sh --replay подтвердил оба расхождения №142. check-shutdown.py --pinned-headers воспроизвёл прежний порядок в 4 сценариях и проверил 52 сценария исправленного кода и shutdown.o. Модель desktop прошла до и после клонирования, отмену, FINISH, поздний free, reboot, poweroff, GGTT 7/7 и VT-d. suite-system.py PASS 103 сценария, чистый отказ команд или профиля допускает 7 независимых видеопроб, неизвестный результат останавливает серию. review-suite PASS 8 архивов и 116 отрицательных проверок. ZIP32 PASS 39 записей. [Эталон №22](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52728295323) CPU PASS. Контексты 2→1, третий пакет draw 2464 байта и 12 BO, texture 3408 и 15, оба slot=0. Трасса с обновлённым клиентом [№23](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52729395211) выполняется.
+
+[Входной SHA 7c9ac5f0](https://github.com/Cadiocto/Haiku-GPU/commit/7c9ac5f0cf23172ef246f601d77695eccfedec52)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Косвенные ресурсы draw и texture
 
 python3 -B experiments/run002/research/tl18-iris/test-draw-objects.py PASS. Отвергнуты 16 изменений post-sync и три выхода косвенных ссылок за границу. Контроль +128 только для workaround_bo. Модель не исполняет шейдеры.

@@ -76,6 +76,7 @@ static void runVcsPeer(bool fail)
 	puts("PASS NativePeerSession two IP turns, one intervening BCS completion, no stale caller");
 }
 
+#include "hevc-sequence.inc"
 static void runVcsChain(unsigned scenario)
 {
 	using namespace sequence;
@@ -149,5 +150,6 @@ static void runVcsChain(unsigned scenario)
 		assert(!peer.verifiedVideo(owner,epoch,chain,gates::sVcsGrant));
 	}
 	assert(owner.turns==3 && submitted==9 && chain.last()==9);
+	if (scenario>=ChainHcp) return hcpSequence::test(owner,chain);
 	puts("PASS VCS fixed IP to two independent files, 9 model LOADs, two remaps, exact GGTT return GPU=NOT_RUN");
 }

@@ -34,4 +34,5 @@ fi
 "${CXX:-g++}" "${flags[@]}" "$d/window.cpp" "$d/service.cpp" \
     "$s"/{N150FrameClient,N150TiledRenderer,N150ScreenDamage}.cpp \
     -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=memset -o "$tmp/model"
-"$tmp/model"
+"$tmp/model" "$tmp/events"
+python3 -B "$d/test-window-timeline.py" "$tmp/events"

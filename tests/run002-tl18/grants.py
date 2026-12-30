@@ -15,7 +15,7 @@ current=old.replace(b'v3',b'v4')
 rcs=b'renku/n150/rcs-grant/v1\0'
 vcs=b'renku/n150/vcs-grant/v1\0'
 base=b''.join(markers)
-desktop=base.replace(old,current)
+desktop=base.replace(old,current)+b'renku/n150/early-stop/v1\0N150_BEFORE_SHUTDOWN reboot='
 with tempfile.TemporaryDirectory() as work:
     k=Path(work)/'kernel_x86_64'
     manifest=Path(work)/'KERNEL-SHA256'

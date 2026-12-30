@@ -43,13 +43,14 @@ def bind(kit, up, app, out, accel, comp, method, between, replace):
     kit = replace(kit, 'struct WindowBufferHWInterface:HWInterface {',
                   'struct Window;\nstruct DrawingEngine;\nstruct WindowBufferHWInterface:HWInterface {\n'
                   + between(hdr, 'virtual\tbool\t\t\t\tTryDesktopBlt(', '\tvirtual\tstatus_t\t\t\tInvalidateRegion')
-                  + between(hdr, 'bool\t\t\t\t_TryWindow(', '\t\t\tvoid\t\t\t\t_Damaged(')
+                  + between(hdr, 'uint32\t\t\t\tfWindowSamples', '\t\t\tvoid\t\t\t\t_Damaged(')
                   + '''    Window* fWindow=nullptr;
     status_t Invalidate(const BRect&) override;
 ''')
     # No actual team, worker threads, or user clipping protocol. For CopyBits
     # the fixture owns the complete window, except for the chosen holes.
     insert('struct Window {', '''
+    int32 ClientTeam() const { return 73; }
     struct Pool {
         BRegion* GetRegion(const BRegion& r) { return new BRegion(r); }
         void Recycle(BRegion* p) { delete p; }
@@ -69,10 +70,10 @@ def bind(kit, up, app, out, accel, comp, method, between, replace):
     void CopyContents(BRegion*,int32,int32);
     void MarkContentDirty(BRegion& r,BRegion&) { repaint.Include(&r); }
     void ProcessDirtyRegion(BRegion& r) { repaint.Include(&r); }''')
-    insert('#include "window.inc"', '\n'+method(comp, 'bool\nCompositor::TryWindowBatch(')
+    insert('#include "window.inc"', '\n#define system_time() 1\n'+method(comp, 'bool\nCompositor::TryWindowBatch(')
            +method(wb, 'status_t\nWindowBufferHWInterface::Invalidate(')
            +''.join(method(wb, 'bool\nWindowBufferHWInterface::'+m+'(')
-                    for m in ['TryDesktopBlt', 'TryDesktopBatch', 'TryDesktopMove', '_TryWindow']))
+                    for m in ['TryDesktopBlt', 'TryDesktopBatch', 'TryDesktopMove', '_TryWindow'])+'\n#undef system_time\n')
     kit = replace(kit, 'struct DrawState {', '''
 #include "IntRect.h"
 '''+method(rect, 'void\nIntRect::OffsetBy(int32 dx, int32 dy)')

@@ -88,6 +88,31 @@ void longFrames()
 	puts("PASS full frames 2049 one client crossed CSB tag rollover");
 }
 
+void finishClient()
+{
+	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+	assert(fd>=0);
+	n150_frame_command q{};
+	q.version=N150_FRAME_VERSION;
+	q.operation=N150_FRAME_ACQUIRE;
+	assert(!ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q)));
+	auto frame=q;
+	static uint32_t src[N150_FRAME_BYTES/4],dst[N150_FRAME_BYTES/4];
+	frame.operation=N150_FRAME_REGIONS;
+	frame.submitted=1;
+	frame.count=1;
+	frame.input=uintptr_t(src);
+	frame.output=uintptr_t(dst);
+	frame.rect[0]={0,0,20,20,0,0,0xff556677,N150_FRAME_FILL};
+	assert(!ioctl(fd,N150_FRAME_CONTROL,&frame,sizeof(frame)) && frame.verified && frame.completed==1);
+	q.operation=N150_FRAME_FINISH;
+	q.completed=frame.completed;
+	assert(!ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q)) && q.verified);
+	q.verified=0;
+	assert(ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q))<0 && !q.verified);
+	assert(!close(fd));
+}
+
 #ifdef N150_TEST_DRAWING
 // The same small shifted copy must leave user gaps untouched for REGIONS
 // and replace the entire image for EXEC, even after a regional result.

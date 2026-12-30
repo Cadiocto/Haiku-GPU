@@ -7,12 +7,16 @@ using namespace n150_stream;
 
 // Read accounting is independent of Client::downloaded(), which only
 // increments *after* reading a complete frame. Count buffer allocation too.
-static size_t readBytes=0,allocated=0;
+static size_t readBytes=0,allocated=0,maxRead=0,readCalls=0;
 extern "C" ssize_t __real_read(int,void*,size_t);
 extern "C" ssize_t __wrap_read(int fd,void* data,size_t n)
 {
     const ssize_t rc=__real_read(fd,data,n);
-    if (rc>0) readBytes+=size_t(rc);
+    if (rc>0) {
+        ++readCalls;
+        readBytes+=size_t(rc);
+        if (n>maxRead) maxRead=n;
+    }
     return rc;
 }
 extern "C" int __real_av_frame_get_buffer(AVFrame*,int);
@@ -22,7 +26,7 @@ extern "C" int __wrap_av_frame_get_buffer(AVFrame* frame,int align)
     return __real_av_frame_get_buffer(frame,align);
 }
 
-enum Case : uint8_t { Valid=0, Last, Empty, Invalid, Truncated, Serial, Depth, Valid10, ZeroVA, Count };
+enum Case : uint8_t { Valid=0, Last, Empty, Invalid, Truncated, Serial, Depth, Valid10, ZeroVA, HD8, HD10, PartialY, PartialUV, Count };
 
 static int worker()
 {
@@ -41,9 +45,10 @@ static int worker()
         } else if (i==2) {
             assert(request.op==Receive);
             reply.status=Frame;
-            reply.width=reply.height=16;
-            reply.depth=sample==Valid10 ? 10 : 8;
-            reply.bytes=16*16*3/2*(reply.depth==10 ? 2 : 1);
+            reply.width=sample>=HD8 ? 1920:16;
+            reply.height=sample>=HD8 ? 1080:16;
+            reply.depth=(sample==Valid10 || sample==HD10) ? 10 : 8;
+            reply.bytes=reply.width*reply.height*3/2*(reply.depth==10 ? 2 : 1);
             reply.surface=sample==Last ? UINT32_MAX-1 :
                 sample==Empty ? 0 : sample==Invalid ? UINT32_MAX : 1;
             if (sample==ZeroVA) {
@@ -58,18 +63,48 @@ static int worker()
         const auto emit=[](int f,const void* ptr,size_t n){return send(f,ptr,n,MSG_NOSIGNAL);};
         if (!p.transmit(&reply,sizeof(reply),emit)) return 0;
         if (i==2) {
-            uint8_t planes[16*16*3];
-            memset(planes,sample+37,sizeof(planes));
-            if (!p.transmit(planes,reply.bytes,emit)) return 0;
+            static uint8_t planes[1920*1080*3];
+            const unsigned payload=sample==PartialY ? 1920*1080-1 :
+                sample==PartialUV ? reply.bytes-1 : reply.bytes;
+            for (unsigned j=0;j<payload;++j) planes[j]=uint8_t(sample+37+j);
+            if (!p.transmit(planes,payload,emit) || sample>=PartialY) return 0;
         }
     }
     return 0;
+}
+
+static void planes()
+{
+    uint8_t bytes[64]{};
+    unsigned at=0,calls=0;
+    auto visit=[&](uint8_t* p,size_t size) {
+        ++calls;
+        for (size_t i=0;i<size;++i) p[i]=uint8_t(++at);
+        return true;
+    };
+    assert(!transferPlane(nullptr,8,8,4,visit));
+    assert(!transferPlane(bytes,-1,8,4,visit));
+    assert(!transferPlane(bytes,7,8,4,visit));
+    assert(!transferPlane(bytes,8,0,4,visit));
+    assert(!transferPlane(bytes,8,8,0,visit));
+    assert(!transferPlane(bytes,8,8,4097,visit));
+    assert(!transferPlane(bytes,8193,8193,1,visit));
+    assert(!calls && transferPlane(bytes,8,8,4,visit) && calls==1 && at==32);
+    memset(bytes,0xa5,sizeof(bytes));
+    at=calls=0;
+    assert(transferPlane(bytes,16,8,4,visit) && calls==4 && at==32);
+    for (unsigned i=0;i<64;++i)
+        assert(bytes[i]==(i%16<8 ? (i/16)*8+i%16+1 : 0xa5));
+    calls=0;
+    assert(!transferPlane(bytes,16,8,4,[&](uint8_t*,size_t) { return ++calls!=2; }));
+    assert(calls==2);
 }
 
 int main(int argc,char** argv)
 {
     if (argc==2 && !strcmp(argv[1],"--decode")) return worker();
     assert(argc==1);
+    planes();
     const uint32_t ids[]={1,0,0,UINT32_MAX};
     assert(!surfaceToken(UINT32_MAX,ids,4) && !surfaceToken(UINTPTR_MAX,ids,1));
     assert(!surfaceToken(0,ids,3) && !surfaceToken(2,ids,2) && !surfaceToken(1,ids,4));
@@ -79,24 +114,34 @@ int main(int argc,char** argv)
     for (uint8_t c=0;c<Count;++c) {
         AVCodecContext ctx{};
         ctx.codec_id=AV_CODEC_ID_H264;
-        ctx.width=ctx.height=16;
+        ctx.width=c>=HD8 ? 1920:16;
+        ctx.height=c>=HD8 ? 1080:16;
         ctx.pkt_timebase={1,1000000};
         ctx.extradata=&c;
         ctx.extradata_size=1;
         Client client;
         assert(client.launch(ctx));
-        readBytes=allocated=0;
+        readBytes=allocated=maxRead=readCalls=0;
         const int ret=client.receive(frame);
-        const bool ok=c==Valid || c==Last || c==Valid10 || c==ZeroVA;
+        const bool ok=c==Valid || c==Last || c==Valid10 || c==ZeroVA || c==HD8 || c==HD10;
         assert((ret==0)==ok && client.frames()==(ok ? 1u : 0u));
-        const unsigned payload=ok ? (c==Valid10 ? 768 : 384) : 0;
-        assert(readBytes==sizeof(Reply)+payload && client.downloaded()==payload);
-        assert(allocated==unsigned(ok));
+        const bool ten=c==Valid10 || c==HD10;
+        const int pitch=ctx.width*(ten ? 2:1);
+        const size_t payload=ok ? pitch*ctx.height*3/2:0;
+        const size_t partial=c==PartialY ? 1920*1080-1:c==PartialUV ? 1920*1080*3/2-1:0;
+        assert(readBytes==sizeof(Reply)+payload+partial && client.downloaded()==payload);
+        assert(allocated==unsigned(ok || partial));
         if (ok) {
-            assert(frame->format==(c==Valid10 ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12));
-            for (int p=0;p<2;++p) for (int y=0;y<(16>>p);++y)
-                for (int x=0;x<(c==Valid10 ? 32 : 16);++x)
-                    assert(frame->data[p][y*frame->linesize[p]+x]==c+37);
+            assert(frame->format==(ten ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12));
+            unsigned offset=0;
+            for (int p=0;p<2;++p) for (int y=0;y<(ctx.height>>p);++y)
+                for (int x=0;x<pitch;++x)
+                    assert(frame->data[p][y*frame->linesize[p]+x]==uint8_t(c+37+offset++));
+            if (c==HD8 || c==HD10) {
+                assert(maxRead==size_t(pitch)*ctx.height);
+                std::printf("COPYBACK bits=%d bytes=%zu read_calls=%zu largest_request=%zu GPU=NOT_RUN\n",
+                            ten ? 10:8,payload,readCalls,maxRead);
+            }
         }
         else assert(ret==AVERROR(EIO) && !frame->data[0] && !client.downloaded());
         assert(client.stop()==ok);
@@ -105,7 +150,7 @@ int main(int argc,char** argv)
                         ret==0?"ACCEPTED":"REFUSED",(unsigned long long)client.downloaded());
     }
     av_frame_free(&frame);
-    std::puts("PASS v1 payload and allocation checks, 7 controls, invalid ID, VA zero to token 2");
+    std::puts("PASS v1 payload and allocation checks, NV12/P010, row padding, truncated Y/UV, VA zero to token 2");
 }
 
 // posix_spawn clears the child's environment. As in client.cpp, this

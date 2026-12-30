@@ -164,7 +164,7 @@ status_t claimMedia(void* cookie,const MediaOffer& offer,uint32_t profile,MediaD
 	auto& r=sMedia;
 	MediaPermission p{};
 	n150_vcs_grant gate{};
-	if (cookie!=&r || r.spent || r.claimed || out.ticket || !profile || (profile&(profile-1))
+	if (closing() || cookie!=&r || r.spent || r.claimed || out.ticket || !profile || (profile&(profile-1))
 		|| !(offer.profiles&profile) || !mediaFile(offer.serial,offer.epoch,p)
 		|| !p.offer.same(offer) || !mediaGate(gate) || memcmp(&gate,&r.gate,sizeof(gate)))
 		return B_NOT_ALLOWED;
@@ -203,7 +203,7 @@ bool enterMedia(void* cookie,bool recovery)
 		&& sEpoch && r.permission.offer.epoch==sEpoch && r.permission.publisher==sPublisher) {
 		r.entered=true;
 		r.recovery=recovery;
-		if (recovery || mediaHeld(cookie,sEpoch)) return true;
+		if (recovery || (!closing() && mediaHeld(cookie,sEpoch))) return true;
 		r.entered=false;
 	}
 	mutex_unlock(&sLock);

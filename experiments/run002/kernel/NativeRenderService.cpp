@@ -15,6 +15,10 @@
 #endif
 #ifdef N150_DESKTOP_SESSION
 #include <team.h>
+#include "NativeEarlyStop.h"
+#if defined(__HAIKU__) && defined(N150_DESKTOP_LIVE_PORTS)
+#include <boot_item.h>
+#endif
 #include "NativePeerSession.h"
 #if defined(N150_DESKTOP_IRIS_PORT) || defined(N150_DESKTOP_MEDIA_FILE)
 #include "NativeAuthorityPath.h"
@@ -185,6 +189,27 @@ uint64_t sPublisher=0,sEpoch=0;
 team_id sTeam=-1;
 DesktopClient sClients[8]{};
 uint32_t sNext=0;
+n150_early_stop* sEarly=nullptr;
+bool sDraining=false;
+bool claimShutdown()
+{
+#if defined(__HAIKU__) && defined(N150_DESKTOP_LIVE_PORTS)
+	size_t bytes=0;
+	auto* gate=static_cast<n150_early_stop*>(get_boot_item(RENKU_EARLY_STOP_ITEM,&bytes));
+	if (!gate || bytes!=sizeof(*gate)) return false;
+#else
+	static n150_early_stop model{1,sizeof(n150_early_stop),0};
+	auto* gate=&model;
+#endif
+	if (!gate->claim()) return false;
+	sEarly=gate;
+	return true;
+}
+bool closing()
+{
+	return sDraining || (sEarly && sEarly->closing());
+}
+status_t stopLocked(uint64_t publisher);
 struct SessionGuard {
 	SessionGuard() { mutex_lock(&sLock); }
 	~SessionGuard() { mutex_unlock(&sLock); }
@@ -303,6 +328,7 @@ status_t reserveIris()
 // identity is not authorization. The independently pinned authority must
 // recognize this publisher, team, epoch and serial and keep them live.
 #ifdef N150_DESKTOP_LIVE_PORTS
+void idleIris();
 void abandonIris()
 {
 	if (!sIrisRecipient) return;
@@ -367,7 +393,11 @@ void attachIris(team_id team
 #endif
 		return;
 	}
-	if (r.port.bindOwner(r.peer,{r.queue,r.dpc->queue_dpc})) {
+	RcsIrisPollQueue queue{r.queue,r.dpc->queue_dpc};
+#ifdef N150_DESKTOP_LIVE_PORTS
+	queue.idle=idleIris;
+#endif
+	if (r.port.bindOwner(r.peer,queue)) {
 		r.serial=p.serial;
 #ifdef N150_DESKTOP_LIVE_PORTS
 		r.team=team;
@@ -380,7 +410,7 @@ void attachIris(team_id team
 
 DesktopClient* lookup(uint32_t);
 // sLock held. Only a published file that disappeared from the VFS
-// binding table can retire. A late DPC defers this to a subsequent open.
+// binding table can retire. A late DPC retries once its last poll ends.
 // A failed scrub or lost peer remains pinned and never calls returned().
 void detachIris()
 {
@@ -460,13 +490,23 @@ bool live()
 }
 bool online()
 {
-	return sPhase==Phase::Online && sTeam>0 && sTeam==team_get_current_team_id() && live();
+	return !closing() && sPhase==Phase::Online && sTeam>0 && sTeam==team_get_current_team_id() && live();
 }
 DesktopClient* lookup(uint32_t id)
 {
 	for (auto& c:sClients) if (id && c.id==id) return &c;
 	return nullptr;
 }
+#ifdef N150_DESKTOP_LIVE_PORTS
+// A refused submission also posts a DPC. If VFS close won the race,
+// waiting for another open to retire the file would leave no return
+// witness for the next independent test. The worker still holds sLock.
+void idleIris()
+{
+	if (sIris.issuer && sIris.serial && !lookup(sIris.serial)
+		&& sPhase==Phase::Online && live()) detachIris();
+}
+#endif
 constexpr uint8_t kIrisRole=1,kVideoRole=2;
 #ifdef N150_DESKTOP_MEDIA_FILE
 #include "NativeMediaPort.inc"
@@ -493,7 +533,7 @@ uint64_t clientAccess(uint32_t serial,bool video)
 {
 	SessionGuard guard;
 	auto* c=lookup(serial);
-	if (!c || c->team!=team_get_current_team_id()) return 0;
+	if (closing() || !c || c->team!=team_get_current_team_id()) return 0;
 	if (!c->delegated) return online() ? sEpoch:0;
 	const auto role=video ? kVideoRole:kIrisRole;
 	if (!(c->permits&role) || (c->role && c->role!=role)) return 0;
@@ -523,7 +563,7 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 #endif
 		return B_OK;
 	}
-	if (*serial || *delegated || sNext==UINT32_MAX) return B_NOT_ALLOWED;
+	if (closing() || *serial || *delegated || sNext==UINT32_MAX) return B_NOT_ALLOWED;
 	const auto team=team_get_current_team_id();
 	const bool external=team!=sTeam;
 	uint8_t permits=0;
@@ -774,12 +814,23 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		return B_OK;
 	}
 	if (q.operation==N150_FRAME_VCS_IDR || q.operation==N150_FRAME_VCS_IP
-		|| q.operation==N150_FRAME_RCS_DRAW) {
+		|| q.operation==N150_FRAME_RCS_DRAW || q.operation==N150_FRAME_FINISH) {
 		if (!c->frames || q.client!=serial || q.generation!=sEpoch || q.source!=source
 			|| q.destination!=destination || q.completed!=c->completed || q.verified
 			|| q.count || q.submitted || q.input || q.output) return B_BAD_VALUE;
 		static const n150_frame_rect empty[N150_FRAME_MAX]{};
 		if (memcmp(q.rect,empty,sizeof(empty))) return B_BAD_VALUE;
+		if (q.operation==N150_FRAME_FINISH) {
+			if (!q.completed || sOwner->paused()) return B_BUSY;
+			const auto rc=stopLocked(sPublisher);
+			if (rc==B_OK) q.verified=1;
+#ifdef __HAIKU__
+			dprintf("N150_DESKTOP_END gen=%llu client=%lu seq=%llu status=%ld restored=%u\n",
+				(unsigned long long)sEpoch,(unsigned long)serial,(unsigned long long)q.completed,
+				long(rc),unsigned(rc==B_OK));
+#endif
+			return rc;
+		}
 		if (sOwner->paused()) return B_BUSY;
 		// Respect exclusive reservations even before an external file
 		// opens. No peer was touched, so return the exact negative echo
@@ -1100,6 +1151,8 @@ status_t startDesktop(uint64_t publisher)
 {
 	SessionGuard guard;
 	if (!publisher || sPhase!=Phase::Cold || sAttempted || gKernelShutdown) return B_NOT_ALLOWED;
+	// A desktop epoch without a kernel pre-shutdown barrier is forbidden.
+	if (!claimShutdown()) return B_NOT_ALLOWED;
 	sPhase=Phase::Starting;
 	sPublisher=publisher;
 	status_t rc=B_OK;
@@ -1123,7 +1176,9 @@ status_t startDesktop(uint64_t publisher)
 		else rc=B_BAD_DATA;
 	}
 #endif
+	if (rc==B_OK && closing()) rc=B_NOT_ALLOWED;
 	if (rc==B_OK) rc=ensureOwner();
+	if (rc==B_OK && closing()) rc=B_NOT_ALLOWED;
 	if (rc==B_OK) {
 		const BltRequest test{1,uint32_t(BltOperation::Fill),1,64,32,0,256,0,0,0,kBacking,0xff854cb7,0};
 		static uint32_t pixels[kBacking/4];
@@ -1136,7 +1191,7 @@ status_t startDesktop(uint64_t publisher)
 			rc=B_NOT_ALLOWED;
 		}
 		for (auto p:pixels) if (p!=test.color) rc=B_BAD_DATA;
-		if (rc==B_OK && !gKernelShutdown) sEpoch=sOwner->present(publisher);
+		if (rc==B_OK && !closing() && !gKernelShutdown) sEpoch=sOwner->present(publisher);
 		if (!sEpoch || !live()) rc=B_NOT_ALLOWED;
 	}
 	if (rc!=B_OK) {
@@ -1151,7 +1206,8 @@ status_t startDesktop(uint64_t publisher)
 		}
 #endif
 		sPhase=Phase::Lost;
-		return releaseOwner()==B_OK ? rc:B_BUSY;
+		if (sQuarantined || releaseOwner()!=B_OK || !sEarly->complete()) return B_BUSY;
+		return rc;
 	}
 	sPhase=Phase::Published;
 	return B_OK;
@@ -1160,18 +1216,27 @@ status_t cloned(uint64_t publisher)
 {
 	SessionGuard guard;
 	const auto team=team_get_current_team_id();
-	if (!publisher || publisher!=sPublisher || team<=0
+	if (closing() || !publisher || publisher!=sPublisher || team<=0
 		|| (sPhase!=Phase::Published && sPhase!=Phase::Online)
 		|| (sTeam>0 && sTeam!=team) || !live()) return B_NOT_ALLOWED;
 	sTeam=team;
 	sPhase=Phase::Online;
 	return B_OK;
 }
-status_t stopDesktop(uint64_t publisher)
+// sLock serializes admission and every synchronous BCS operation. Display
+// files are revocable handles, not owners. VFS may free them after stop.
+// External peers must have returned their files before any DMA teardown.
+status_t stopLocked(uint64_t publisher)
 {
-	SessionGuard guard;
-	if (!publisher || publisher!=sPublisher || !sOwner || sPhase==Phase::Closing
-		|| sPhase==Phase::Closed) return B_NOT_ALLOWED;
+	if (!publisher || publisher!=sPublisher || !sEarly) return B_NOT_ALLOWED;
+	if (sPhase==Phase::Closed && !sOwner && !sQuarantined) return B_OK;
+	if (gKernelShutdown || !sOwner || sPhase==Phase::Closing || sQuarantined) return B_BUSY;
+	sDraining=true;
+	for (const auto& c:sClients) if (c.id && c.delegated) return B_BUSY;
+#ifdef N150_DESKTOP_LIVE_PORTS
+	if (sIris.issuer && sIris.serial) detachIris();
+	if (sIrisRecipient || sQuarantined) return B_BUSY;
+#endif
 #ifdef N150_DESKTOP_MEDIA_FILE
 	if (sMedia.claimed || sMedia.uncertain || sQuarantined) return B_BUSY;
 #endif
@@ -1192,8 +1257,43 @@ status_t stopDesktop(uint64_t publisher)
 	}
 #endif
 	const auto rc=releaseOwner();
-	sPhase=rc==B_OK ? Phase::Closed:Phase::Lost;
-	return rc;
+	if (rc!=B_OK || sOwner || sQuarantined || !sEarly->complete()) {
+		sQuarantined=true;
+		sPhase=Phase::Lost;
+		return B_BUSY;
+	}
+	sPhase=Phase::Closed;
+	return B_OK;
+}
+status_t stopDesktop(uint64_t publisher)
+{
+	SessionGuard guard;
+	return stopLocked(publisher);
+}
+status_t shutdownDesktop(int32 op)
+{
+	SessionGuard guard;
+	if (!sEarly || gKernelShutdown) return B_NOT_ALLOWED;
+	sEarly->seal();
+	sDraining=true;
+#ifdef __HAIKU__
+	if (!sQuarantined) {
+		if (sPhase==Phase::Closing) return B_WOULD_BLOCK;
+#ifdef N150_DESKTOP_LIVE_PORTS
+		if (sIris.issuer && sIris.serial && sIris.port.scheduled()) return B_WOULD_BLOCK;
+#endif
+		for (const auto& c:sClients) if (c.id && c.delegated) return B_WOULD_BLOCK;
+	}
+#endif
+	const auto rc=stopLocked(sPublisher);
+#ifdef __HAIKU__
+	dprintf("N150_DESKTOP_DRAIN gen=%llu reboot=%u status=%ld restored=%u\n",
+		(unsigned long long)sEpoch,unsigned(op==N150_REBOOT),long(rc),
+		unsigned(rc==B_OK && sEarly->safe()));
+#else
+	(void)op;
+#endif
+	return rc==B_OK && sEarly->safe() ? B_OK:B_BUSY;
 }
 #endif
 
@@ -1215,6 +1315,9 @@ status_t reference(bool opening)
 
 status_t serviceOps(int32 op,...)
 {
+#ifdef N150_DESKTOP_SESSION
+	if (op==N150_POWEROFF || op==N150_REBOOT) return shutdownDesktop(op);
+#endif
 	if (op==B_MODULE_INIT) {
 		mutex_init(&sLock,"n150 native render owner");
 		return B_OK;

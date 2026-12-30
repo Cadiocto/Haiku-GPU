@@ -64,6 +64,23 @@ inline bool sizeOk(unsigned w,unsigned h)
 {
 	return w>=16 && h>=16 && w<=4096 && h<=4096 && !(w%2 || h%2);
 }
+// Copyback v1 transmits visible bytes only. For a packed plane the
+// existing nonblocking pipe can transfer many rows per poll. A crop can
+// leave an aligned stride behind: skip every padding byte in that case.
+// Keep the original deadline, the Y/UV boundary and the wire size intact.
+template<class Transfer>
+inline bool transferPlane(uint8_t* data,int stride,unsigned pitch,unsigned rows,Transfer transfer)
+{
+	if (!data || !rows || rows>4096 || !pitch || pitch>8192
+		|| stride<=0 || unsigned(stride)<pitch) return false;
+	const size_t span=(rows-1)*size_t(stride)+pitch;
+	if (span>PTRDIFF_MAX || span>UINTPTR_MAX-uintptr_t(data)) return false;
+	if (unsigned(stride)==pitch) return transfer(data,span);
+	for (unsigned y=0;y<rows;++y)
+		if (!transfer(data+y*size_t(stride),pitch)) return false;
+	return true;
+}
+
 // Local Media Kit metadata only. The reader has the stream profile
 // before AVCodecDecoder opens a context, which may have no profile or
 // sw_pix_fmt until after the first packet. Keep the four-byte codec tag

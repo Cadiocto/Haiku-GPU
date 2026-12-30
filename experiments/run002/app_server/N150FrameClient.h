@@ -23,6 +23,9 @@ struct FrameTraffic {
 	// Scratch only. Never count these as hardware or transport bytes.
 	uint64_t guardFrames=0,guardBytes=0,clearedBytes=0;
 	uint64_t attempted=0,rejected=0,unavailable=0,invalid=0,failed=0;
+	// Exact pre-transfer refusals. Time includes local staging and reset.
+	// These are a subset of unavailable, never verified work or scanout.
+	uint64_t deferred=0,deferredSparse=0,deferredPixels=0,deferredUs=0,deferredMaxUs=0;
 	uint64_t controls=0,issued=0,verified=0,fills=0,copies=0,batches=0;
 	uint64_t pixels=0,uploaded=0,downloaded=0,committed=0;
 	uint64_t generation=0,client=0,source=0,destination=0,submitted=0,completed=0;
@@ -41,10 +44,16 @@ struct FrameLatency {
 // Borrowed app_server windows, valid only during the synchronous call.
 // The frame command carries coordinates, never the pointers below. COPY
 // input is gathered into a private image at its final logical position.
+struct WindowReceipt {
+	uint64_t generation,client,completed;
+	bool deferred;
+};
 struct WindowBatch {
 	Surface view;
 	n150_frame_rect rect[N150_FRAME_MAX];
 	unsigned count;
+	// Optional caller-owned output, valid only during TryWindowBatch.
+	WindowReceipt* receipt;
 };
 
 struct LayerSource {

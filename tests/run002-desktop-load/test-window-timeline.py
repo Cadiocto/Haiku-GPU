@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Use the staged app_server fixture. All PTS, teams, peer states and times are synthetic."""
+from dataclasses import replace
+from pathlib import Path
+import runpy
+import sys
+
+api = runpy.run_path(str(Path(__file__).with_name('window-timeline.py')))
+owner = dict(gen=7, client=3)
+rows = Path(sys.argv[1]).read_text().splitlines()
+dispatches = list(api['events'](rows, owner))
+total = api['summarize'](dispatches, 480)
+assert total['verified'] == 37 and total['deferred'] == 16 and total['covered_by_kernel_sequence'] == 36
+assert total['cpu_selected'] == len(rows)-37 and total['dispatch_us']['p95'] == 1
+jobs = [e for e in dispatches if e.verified and e.seq <= 16]
+assert len(jobs) == 16
+pts = api['mixed']['PTS']
+player, samples = [], []
+for i, stamp in enumerate(pts):
+    due = 211000+stamp
+    player.append(f'N150_PLAYER_FRAME n={i} pts_us={stamp} read_us={due-10500} decoded_us={due-10000} '
+                  f'move_us={due-500} due_us={due} sync_us={due} checked_us={due+100} '
+                  f'second_us={due+16667} done_us={due+17000} bgr_fnv64={1000+i:016x}')
+    for j, at in enumerate((due-1000, due+1000)):
+        samples.append(replace(jobs[2*i+j], start=at, end=at+10))
+player += ['N150_PLAYER_WINDOW clip=h264-ip request=cpu frames=8 eof=1 release=1 closed=1 '
+           'moves=16 copies=8 fills=4 batches=4 video_rgb=294912 desktop_rgb=4915200 bad_rgb=0 '
+           'late=0 begin_us=200000 end_us=510000 scanout=UNMEASURED hardware_verdict=NONE',
+           'suite_pid=73']
+
+
+def analyze(events):
+    return api['match_player'](player, events, 0, 8)
+
+
+stats = analyze(samples)
+assert stats['verified'] == 16 and stats['covered_by_kernel_sequence'] == 8 and stats['cpu_selected'] == 0
+busy = [replace(e, verified=0, cpu=1, deferred=1, seq=7) for e in samples]
+stats = analyze(busy)
+assert stats['verified'] == stats['covered_by_kernel_sequence'] == 0 and stats['cpu_selected'] == stats['deferred'] == 16
+pacing = [f'app_server TL18 frame_pacing at_us={t} main_cpu_us=200 n=120 mode_us=16667 '
+          'wake_us=40/60/80 gap95_us=100 over=0 long_gaps=0 retrace=75 timeout=45 other=0'
+          for t in (1000, 2000, 3000, 4000)]
+assert [r['return_us'] for r in api['pacing'](pacing, 1900, 3700)] == [3000]
+
+
+def reject(fn, *args):
+    try:
+        fn(*args)
+    except ValueError:
+        return
+    raise AssertionError('accepted invalid event')
+
+
+reject(analyze, samples[:-1])
+reject(analyze, samples+samples[:1])
+for field, value in dict(team=74, pixels=4096, kind='batch', sample=2, start=1).items():
+    reject(analyze, [replace(samples[0], **{field:value}), *samples[1:]])
+reject(analyze, [samples[0], replace(samples[1], seq=1), *samples[2:]])
+for text in [rows+rows, [rows[0]+' trailing'], [next(r for r in rows if 'verified=1' in r).replace('cpu=0', 'cpu=1')]]:
+    reject(lambda: list(api['events'](text, owner)))
+reject(lambda: list(api['events'](rows, dict(gen=8, client=3))))
+reject(api['pacing'], pacing[::-1], 0, 5000)
+reject(api['pacing'], [pacing[0].replace('timeout=45', 'timeout=44')], 0, 5000)
+print('PASS staged window markers, refusal accounting, two dispatch intervals per picture, invalid joins rejected GPU=NOT_RUN')

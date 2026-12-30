@@ -146,6 +146,27 @@ void sourceGuards(const uint8_t* in,uint8_t* out,const n150_frame_rect& r)
 	}
 }
 
+// Restore only the spans prepared in a sparse image. For fragmented
+// moves the wire coordinates already describe the gathered projection.
+// A shifted COPY also seeded the exposed source in the output guards.
+void clearProjection(uint8_t* in,uint8_t* out,const n150_frame_command& cmd)
+{
+	const auto offset=[](unsigned x,unsigned y) { return y*P+4*x; };
+	for (unsigned i=0;i<cmd.count;++i) {
+		const auto& r=cmd.rect[i];
+		if (r.op==N150_FRAME_COPY && (r.fromX!=r.x || r.fromY!=r.y))
+			sourceGuards<true>(in,out,r);
+		for (unsigned y=0;y<r.h;++y) {
+			const auto dst=offset(r.x,r.y+y);
+			if (r.op==N150_FRAME_COPY) {
+				const auto src=offset(r.fromX,r.fromY+y);
+				memset(in+src,0,4*r.w);
+			}
+			memset(out+dst,0,4*r.w);
+		}
+	}
+}
+
 #if defined(N150_OVERLAP_SCROLL) && N150_OVERLAP_SCROLL
 // A single scroll has exactly one source and destination span per
 // participating row. Capture each source pixel once and invert it at
@@ -429,7 +450,7 @@ bool FrameClient::qualify(uint32_t op)
 {
 	// Both VCS tests consume the same exclusive pause.
 	const unsigned bit=(op==N150_FRAME_VCS_IDR || op==N150_FRAME_VCS_IP) ? 1:
-		op==N150_FRAME_RCS_DRAW ? 2:0;
+		op==N150_FRAME_RCS_DRAW ? 2:op==N150_FRAME_FINISH ? 4:0;
 	auto& t=fTraffic;
 	if (!bit || (fQualified&bit) || fStopped || fFd<0 || !t.generation || !t.client
 		|| !t.source || !t.destination || t.source==t.destination
@@ -456,6 +477,12 @@ bool FrameClient::qualify(uint32_t op)
 		return false;
 	}
 	if (memcmp(&cmd,&expected,sizeof(cmd))) return fail();
+	if (op==N150_FRAME_FINISH) {
+		fStopped=true;
+		const int fd=fFd;
+		fFd=-1;
+		return ::close(fd)==0;
+	}
 	return true;
 }
 
@@ -697,14 +724,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 			// No command has reached the service. Layer COPY coordinates
 			// coincide, FILL has no source, and gaps are zero. Restore just
 			// the prepared spans. Never keep a skipped layer's geometry.
-			for (unsigned i=0;i<count;++i) {
-				const auto& r=cmd.rect[i];
-				for (unsigned y=r.y;y<r.y+r.h;++y) {
-					const auto pos=offset(r.x,y);
-					if (r.op==N150_FRAME_COPY) memset(in+pos,0,4*r.w);
-					memset(out+pos,0,4*r.w);
-				}
-			}
+			clearProjection(in,out,cmd);
 			fScratchClear=true;
 			return false;
 		}
@@ -731,8 +751,23 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		expected.completed=t.completed;
 		expected.verified=0;
 		if (memcmp(&cmd,&expected,sizeof(cmd))) return fail();
-		// Nothing was issued. Neither re-use pixels prepared for this
-		// frame nor preserve layer history after the CPU paints it.
+		// The exact refusal is returned before the first transfer. Clear
+		// our prepared bytes, including poison and exposed source guards.
+		// A refused clip batch never reaches copyClips<true> below.
+		// Never retain geometry or reuse pixels after the CPU paints.
+		if (sparse) {
+			clearProjection(in,out,expected);
+			fScratchClear=true;
+			++t.deferredSparse;
+		}
+		++t.deferred;
+		t.deferredPixels+=download/4;
+		const auto end=sampleTime();
+		if (start>=0 && end>=start) {
+			const auto duration=uint64_t(end-start);
+			t.deferredUs+=duration;
+			t.deferredMaxUs=std::max(t.deferredMaxUs,duration);
+		}
 		--t.issued;
 		t.submitted=t.completed;
 		++t.unavailable;
@@ -758,19 +793,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	}
 	// A source fragment can intersect another destination. Clearing in
 	// command order before committing the last target would destroy data.
-	if (sparse && !clips) for (unsigned i=0;i<count;++i) {
-		const auto& r=expected.rect[i];
-		if (r.op==N150_FRAME_COPY && (r.fromX!=r.x || r.fromY!=r.y))
-			sourceGuards<true>(in,out,r);
-		for (unsigned y=0;y<r.h;++y) {
-			const auto dst=offset(r.x,r.y+y);
-			if (r.op==N150_FRAME_COPY) {
-				const auto src=offset(r.fromX,r.fromY+y);
-				memset(in+src,0,4*r.w);
-			}
-			memset(out+dst,0,4*r.w);
-		}
-	}
+	if (sparse && !clips) clearProjection(in,out,expected);
 	fScratchClear=sparse;
 	if (sparse && layers) {
 		t.clearedBytes+=upload+download;

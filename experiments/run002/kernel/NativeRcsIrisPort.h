@@ -11,6 +11,9 @@ namespace n150_copy {
 struct RcsIrisPollQueue {
 	void* queue;
 	int32_t (*post)(void*,void (*)(void*),void*);
+	// Runs under Guard after the last poll, never on a lost or uncertain
+	// callback. May retry a deferred VFS unbind, never join this worker.
+	void (*idle)()=nullptr;
 };
 // This stack object exists only inside the successful unbind callback.
 // It cannot be made from an fd number, a user receipt or a timeout.
@@ -95,8 +98,8 @@ public:
 		return fDelay && !fLost && !fTarget && p==&fPort;
 	}
 	// Called only under Guard after VFS release. A queued or ambiguous
-	// callback may still refer to the current file, so retry on a later
-	// open, never detach underneath it.
+	// callback may still refer to the current file. Retry from idle or
+	// a later open, never detach underneath the worker.
 	template<class Owner> bool unbindOwner(Owner& owner,uint64_t epoch,uint32_t serial) {
 		return unbindOwner(owner,epoch,serial,[](const RcsIrisReturn&){});
 	}
@@ -178,6 +181,7 @@ private:
 				if (state!=Event::Pending) {
 					fScheduled=false;
 					if (state==Event::Lost) fLost=true;
+					else if (!fLost && fQueue.idle) fQueue.idle();
 					return;
 				}
 				const auto now=fTarget->clockNs(fTarget->cookie);

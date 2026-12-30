@@ -10,7 +10,7 @@ import zipfile
 HERE = Path(__file__).resolve().parents[2] / 'experiments/run002/app_server'
 NAMES = """SUMMARY.txt BUILD.txt RESULTS.tsv RENKU-N150-EARLY.txt RENKU-N150-RUN002.txt RENKU-N150-ROUTE.txt
 metrics.txt protocol.txt kernel.log before.log desktop.log after.log view.log cpu.log server.log rcs.log
-vcs.log resume.log return.log loader.log compute.log draw.log texture.log reference.log video.log mixed.log mixed-kernel.log
+vcs.log resume.log return.log loader.log compute.log draw.log texture.log reference.log video.log mixed.log mixed-kernel.log finish.log final.log
 video/SUMMARY.txt video/player.log video/window.log video/h264-ip.log video/hevc-main.log
 video/hevc-main10.log video/vp9-8.log video/vp9-10.log video/av1-8.log video/av1-10.log""".split()
 CLIENT = r'''

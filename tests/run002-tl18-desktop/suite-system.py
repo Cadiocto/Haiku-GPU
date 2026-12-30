@@ -72,22 +72,31 @@ iris_file() {
     echo "IRIS_FD file=$id"
     kernel "N150_IRIS_FILE gen=73 team=$$ file=$id measure=0 issued=1"
     for ((i=1;i<=count;++i)); do
-        size=2464 slot=1
-        if ((i==2)); then size=360; if ((id<=52)); then size=768; fi; fi
+        size=2464 slot=0 nbo=4
+        if ((i>=3)); then nbo=12; fi
+        if ((i==2)); then size=360 slot=1; if ((id<=52)); then size=768 nbo=9; fi; fi
         if ((i==1)); then size=448 slot=0; fi
         if [[ $MODE == iris_job_drift && $id == 51 && $i == 2 ]]; then continue; fi
         if [[ $MODE == reject_* && $id == 53 && $i == 3 ]]; then
             local state=refused stage=command seq=3
+            case $MODE in
+                reject_safe) slot=1 nbo=11 ;;
+                reject_objects) slot=1 ;;
+                reject_slot) nbo=11 ;;
+                reject_stage) slot=1 nbo=11 stage=profile ;;
+                reject_trace) stage=profile ;;
+                reject_unaligned) size=2463 ;;
+            esac
             if [[ $MODE == reject_bind ]]; then stage=bind; fi
             if [[ $MODE == reject_lost ]]; then state=lost; fi
             if [[ $MODE == reject_stale ]]; then seq=2; fi
-            kernel "N150_RCS_IRIS gen=73 team=$$ file=$id seq=$seq slot=$slot bytes=$size objects=11 returned=1 state=$state stage=$stage"
+            kernel "N150_RCS_IRIS gen=73 team=$$ file=$id seq=$seq slot=$slot bytes=$size objects=$nbo returned=1 state=$state stage=$stage"
             if [[ $MODE == reject_wrong ]]; then id=52; fi
             if [[ $MODE != reject_open ]]; then kernel "N150_IRIS_RETURN gen=73 team=$$ file=$id returned=1"; fi
             echo 'FAIL frame EGL=0x3000 GL=0'
             exit 1
         fi
-        kernel "N150_RCS_IRIS gen=73 team=$$ file=$id seq=$i slot=$slot bytes=$size objects=11 returned=1 state=completed stage=return"
+        kernel "N150_RCS_IRIS gen=73 team=$$ file=$id seq=$i slot=$slot bytes=$size objects=$nbo returned=1 state=completed stage=return"
     done
     if [[ $MODE == iris_missing_return && $id == 52 ]]; then return; fi
     kernel "N150_IRIS_RETURN gen=73 team=$$ file=$id returned=1"
@@ -196,6 +205,16 @@ case "$*" in
         if [[ $MODE == wrong_screen ]]; then sed s/1920x1200/1200x1920/ "$LAB/view"
         elif [[ $MODE == wrong_digest ]]; then sed s/971b60326d5a6d41/971b60326d5a6d40/ "$LAB/view"
         else cat "$LAB/view"; fi ;;
+    --finish-session)
+        if [[ $MODE == finish_failed ]]; then exit 1; fi
+        current=$(sed -n 's/^.*N150_BCS_WORK gen=73 client=4 seq=\([0-9]*\) .*/\1/p' "$LAB/syslog" | tail -1)
+        current=${current:-50}
+        echo "TL18_QUAL op=65542 ok=1 completed=$current elapsed_us=4200 gen=73 client=4 completed_before=$current"
+        if [[ $MODE == finish_wrong ]]; then ((++current)); fi
+        if [[ $MODE != finish_lost ]]; then
+            kernel "N150_DESKTOP_END gen=73 client=4 seq=$current status=0 restored=1"
+        fi
+        if [[ $MODE == finish_stale ]]; then bcs "$((current+1))"; fi ;;
     --qualify-rcs|--qualify-vcs-ip)
         ret=1 paused=0
         if [[ $MODE == cold || ( $MODE == cold_el && $1 == --qualify-rcs ) ]]; then
@@ -507,7 +526,7 @@ def run(work, mode):
 
 def verify(work):
     prepare(work)
-    cases = ('normal', 'iris', 'measured', 'reject_safe', 'reject_setup', 'reject_setup_open', 'reject_open', 'reject_wrong', 'reject_stale', 'reject_lost', 'reject_bind', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
+    cases = ('normal', 'finish_wrong', 'finish_failed', 'finish_lost', 'finish_stale', 'iris', 'measured', 'reject_safe', 'reject_objects', 'reject_slot', 'reject_stage', 'reject_trace', 'reject_unaligned', 'reject_setup', 'reject_setup_open', 'reject_open', 'reject_wrong', 'reject_stale', 'reject_lost', 'reject_bind', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
              'drop', 'wrong_screen', 'no_bcs', 'change_owner', 'stale_bcs', 'lost_server',
              'lost_peer', 'no_resume', 'twice', 'missing_gl', 'wrong_digest', 'wrong_route',
              'bad_ledger', 'stale_gl', 'lost_gl', 'between_layers', 'early_layers',
@@ -546,10 +565,13 @@ def verify(work):
                 require(f'N150_STATS route={route} count=480 ' in metrics, 'missing '+route)
             require(metrics.count(' moves=480 bad_rgb=0 ') == 2, 'missing real benchmark output')
             require(calls.count('--verify-stream ') == 7, 'missing video runs')
+            require(has('Release PASS'), 'missing terminal evidence')
+        elif mode.startswith('finish_'):
+            require(has('Release FAIL'), 'accepted unconfirmed release')
         elif mode == 'reject_setup':
             require(has('GL draw BLOCKED') and calls.count('--verify-stream ') == 7,
                     'a closed idle file stopped independent clients')
-        elif mode == 'reject_safe':
+        elif mode in ('reject_safe', 'reject_objects', 'reject_slot', 'reject_stage', 'reject_trace'):
             require(has('GL draw BLOCKED Iris command rejected,'), 'lost pre-submit refusal')
             require(has('GL texture PASS') and calls.count('--verify-stream ') == 7,
                     'independent clients did not run')

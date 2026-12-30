@@ -21,9 +21,9 @@ PROFILES = {'h264-ip': 1024, 'hevc-main': 8, 'hevc-main10': 16, 'vp9-8': 32,
             'vp9-10': 64, 'av1-8': None, 'av1-10': None}
 BOOT = ['RENKU-N150-'+n+'.txt' for n in ('EARLY', 'RUN002', 'ROUTE')]
 STAGES = 'owner_module pci_reserve n150_open attach desktop_start desktop_bind'.split()
-RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture video mixed'.split()
+RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture video mixed finish'.split()
 NAMES = {'SUMMARY.txt', 'RESULTS.tsv', 'BUILD.txt', *BOOT, 'metrics.txt', 'protocol.txt', 'video/SUMMARY.txt'}
-NAMES.update(s+'.log' for s in RUNS + ['kernel', 'before', 'desktop', 'after', 'mixed-kernel'])
+NAMES.update(s+'.log' for s in RUNS + ['kernel', 'before', 'desktop', 'after', 'mixed-kernel', 'final'])
 NAMES.update('video/'+s+'.log' for s in ['player', 'window', *PROFILES])
 BOARD = 'pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0'
 N = r'(0|[1-9][0-9]{0,19})'
@@ -370,7 +370,7 @@ def summary(files, build):
     require(records[0] == 'N150 '+build[:10]+'  |  scanout timing unmeasured', 'summary build')
     result = {}
     labels = ['2D / Layers', '2D', 'Layers', 'Window', 'CPU', 'RCS0', 'VCS0 IP', 'EGL reference',
-              'GL compute', 'GL draw', 'GL texture', 'Mixed', 'Video suite', *PROFILES]
+              'GL compute', 'GL draw', 'GL texture', 'Mixed', 'Release', 'Video suite', *PROFILES]
     for line in records[1:]:
         m = re.fullmatch('('+'|'.join(labels)+') +(PASS|BLOCKED|SOFTWARE|FAIL|NOT TESTED) +(.+)', line)
         require(m and m[1] not in result, 'invalid or duplicate summary item')
@@ -393,7 +393,8 @@ def result_index(files, build, claims):
     layout = {'CPU': ('baseline', 'CPU', 'cpu.log'), '2D': ('desktop', 'BCS0', 'server.log'),
               'Layers': ('opaque_layers', 'BCS0', 'desktop.log'), 'Window': ('WindowBuffer', 'BCS0', 'desktop.log'),
               'RCS0': ('fixed_draw', 'RCS0', 'rcs.log'), 'VCS0 IP': ('fixed_avc', 'VCS0', 'vcs.log'),
-              'EGL reference': ('EGL', 'CPU', 'reference.log'), 'Mixed': ('MediaKit_windows', 'UNKNOWN', 'mixed.log'),
+              'EGL reference': ('EGL', 'CPU', 'reference.log'), 'Release': ('session', 'owner', 'finish.log'),
+              'Mixed': ('MediaKit_windows', 'UNKNOWN', 'mixed.log'),
               'Video suite': ('loader', 'UNKNOWN', 'video.log')}
     layout.update({'GL '+n: ('OpenGL', 'Iris_RCS0', n+'.log') for n in ('compute', 'draw', 'texture')})
     layout.update({n: ('decode', 'VCS0', 'video/'+n+'.log') for n in PROFILES})
@@ -637,6 +638,72 @@ def peer(files, codes, logs, owner, rcs, rates):
     return result
 
 
+def terminal(files, codes, claims, owner):
+    require(claims.get('Release') == 'PASS' and codes.get('finish') == 0, 'missing release proof')
+    gen, client = owner['gen'], owner['client']
+    replies = lines(files, 'finish.log')
+    require(len(replies) == 1, 'release count')
+    seq, elapsed, before = numbers(f'TL18_QUAL op=65542 ok=1 completed={P} elapsed_us={N} '
+                                   f'gen={gen} client={client} completed_before={P}', replies[0], 'release')
+    last = lines(files, 'mixed-kernel.log' if 'mixed' in codes else 'kernel.log')
+    final = lines(files, 'final.log')
+    require(final[:len(last)] == last and len(last) < len(final), 'stale terminal snapshot')
+    stop = one(final, 'N150_DESKTOP_END')
+    idx = final.index(stop)
+    require(idx >= len(last) and stop == f'N150_DESKTOP_END gen={gen} client={client} seq={seq} status=0 restored=1'
+            and not any(s.startswith('N150_') for s in final[idx+1:]), 'terminal owner or ordering')
+    tail = snapshot(final)
+    require(before == seq and 0 < tail['seq'] <= seq and tail['client'] == client and tail['gen'] == gen
+            and not any(' returned=0' in s or ' paused=1' in s or s.startswith('N150_BCS_FAILED')
+                        for s in final), 'release sequence')
+    require(one(lines(files, 'SUMMARY.txt'), 'Release ') ==
+            f'Release PASS  gen={gen} client={client} seq={seq} restored=1 CPU', 'release summary')
+    return dict(gen=gen, client=client, seq=seq, elapsed_us=elapsed, restored=True)
+
+
+def refused_iris(files, log, codes, claims, owner):
+    # Reconstruct each refusal independently of the shell summary. Bind
+    # every token to one file and forbid reuse across client processes.
+    events = [row for row in log if row.startswith(('N150_IRIS_FILE', 'N150_IRIS_RETURN',
+                                                    'N150_RCS_IRIS', 'N150_IRIS_DECLINE'))]
+    gen, previous, results = owner['gen'], owner['client'], {}
+    require(not any('state=lost' in row for row in events), 'uncertain Iris request')
+    for name in ('compute', 'draw', 'texture'):
+        if name not in codes:
+            continue
+        rows = lines(files, name+'.log')
+        ids = [numbers('IRIS_FD file='+P, s, 'client file')[0] for s in rows if s.startswith('IRIS_FD')]
+        for fd in ids:
+            require(previous < fd < 2**32, 'stale Iris file')
+            previous = fd
+        if codes[name] != 1:
+            continue
+        require(len(ids) == 1 and claims['GL '+name] == 'BLOCKED' and
+                sum(s.startswith('FAIL ') for s in rows) == 1 and
+                not any(s.startswith(('IRIS_RCS_', 'SSBO_XOR', 'PASS', 'UNSUPPORTED')) for s in rows),
+                'ambiguous Iris refusal')
+        fd = ids[0]
+        issue = one([s for s in events if f' file={fd} ' in s], 'N150_IRIS_FILE')
+        team, = numbers(f'N150_IRIS_FILE gen={gen} team={P} file={fd} measure=0 issued=1', issue, 'grant')
+        first = events.index(issue)
+        ret = f'N150_IRIS_RETURN gen={gen} team={team} file={fd} returned=1'
+        require(team < 2**31 and events.count(ret) == 1, 'release of rejected file')
+        last = events.index(ret)
+        part = events[first+1:last]
+        require(0 < len(part) <= (2 if name == 'compute' else 3) and
+                events[first:last+1] == [s for s in events if f' file={fd} ' in s], 'refused file history')
+        for n, job in enumerate(part, 1):
+            rejected = n == len(part)
+            suffix = 'refused stage=(?:command|profile)' if rejected else 'completed stage=return'
+            slot, size, objects = numbers(f'N150_RCS_IRIS gen={gen} team={team} file={fd} seq={n} slot=([01]) '
+                                         f'bytes={P} objects={P} returned=1 state='+suffix, job, 'refusal')
+            require((n > 2 or slot == n-1) and not size % 4 and size < 10**8 and objects < 10**5 and
+                    (rejected or size == (448 if n == 1 else 360)), 'invalid Iris initializer')
+        results[name] = dict(file=fd, team=team, seq=n, slot=slot, stage=job.split('stage=')[-1])
+    require(sum('state=refused' in row for row in events) == len(results), 'unmatched refusal')
+    return results
+
+
 def iris_evidence(log, gen, name, ids, totals):
     board = log.index(one(log, 'N150_BOARD_BIND '))
     require(len(ids) == len(totals) == 2 and 0 < ids[0] < ids[1] < 2**32, 'two distinct Iris files')
@@ -653,14 +720,16 @@ def iris_evidence(log, gen, name, ids, totals):
         witness = [i for i, row in enumerate(log) if row.startswith('N150_RCS_IRIS') and f' file={fd} ' in row]
         require(len(witness) == count and (2 if name == 'compute' else 3) <= count <= 2046
                 and first < witness[0] and witness[-1] < last, 'Iris completion count')
-        sizes = []
+        sizes, slots = [], []
         for n, i in enumerate(witness, 1):
-            size, objects = numbers(f'N150_RCS_IRIS gen={gen} team={team} file={fd} seq={n} slot={int(n>1)} '
+            slot, size, objects = numbers(f'N150_RCS_IRIS gen={gen} team={team} file={fd} seq={n} slot=([01]) '
                                     f'bytes={P} objects={P} returned=1 state=completed stage=return',
                                     log[i], 'Iris completion')
             require(size < 10**8 and not size % 4 and objects < 10**5, 'Iris job shape')
             sizes.append(size)
-        require((sizes[:2] == [448, 768]) if name == 'compute' else (sizes[:3] == [448, 360, 2464]),
+            slots.append(slot)
+        require(slots[:2] == [0, 1] and (sizes[:2] == [448, 768] if name == 'compute'
+                else sizes[:2] == [448, 360] and 0 in slots[2:]),
                 'Iris initializer without workload')
         previous = last
         jobs.append(count)
@@ -847,6 +916,10 @@ def review(path, expected=None):
         require(not any(s.startswith('N150_BCS_FAILED') or ' paused=1 ' in s or ' returned=0 ' in s
                         for s in log), 'owner failure or missing return')
         owner = report['owner'] = snapshot(log)
+        if any(s == 'PASS' for s in claims.values()):
+            report['release'] = terminal(files, codes, claims, owner)
+        if service.get('measured') and service['iris'] == 'ready':
+            report['iris_refused'] = refused_iris(files, log, codes, claims, owner)
         report['render_pci'] = render_pci(log, start, owner['gen'])
         report['rcs_rate'] = clock_source(log, owner['gen'], report['rcs_clock'])
         report['rcs_cold'] = cold_observations(log, owner, claims)
@@ -884,7 +957,9 @@ def review(path, expected=None):
         if state != 'PASS':
             continue
         try:
-            if key in ('2D', 'Layers', 'Window'):
+            if key == 'Release':
+                data = report['release']
+            elif key in ('2D', 'Layers', 'Window'):
                 if key == 'Window':
                     require(claims.get('2D') == 'PASS', 'window without 2D receipts')
                 data = desktop(files, codes, logs, key)

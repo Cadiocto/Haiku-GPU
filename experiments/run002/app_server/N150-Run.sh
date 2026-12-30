@@ -215,7 +215,7 @@ snapshot() {
                     else fatal=board_binding_mismatch; fi ;;
                 'N150_RCS_DRAW rc=0 loaded=1 pixels=1024 returned=1 '*) r_ok=${body#*returned=1 } ;;
                 'N150_VCS_IP rc=0 loaded=1 verified=3 y_errors=0 uv_errors=0 stop=0 returned=1 '*) v_ok=${body#*returned=1 } ;;
-                N150_IRIS_FILE*|N150_IRIS_RETURN*|N150_IRIS_DECLINE*|N150_BCS_*|N150_PEER_SKIP\ *|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
+                N150_DESKTOP_END*|N150_IRIS_FILE*|N150_IRIS_RETURN*|N150_IRIS_DECLINE*|N150_BCS_*|N150_PEER_SKIP\ *|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
                 'app_server TL18 frame_'*|'app_server TL18 compose_'*|'app_server N150_WINDOW_BLT '*) ;;
                 *) continue ;;
             esac
@@ -682,7 +682,7 @@ owner_snapshot() {
 # Require two fresh measured files and a complete per-file sequence.
 # Initializers alone never demonstrate a shader dispatch or a drawn image.
 iris_trace() {
-    local row stage=0 active=0 team=0 id=0 jobs=0 prefix pos=0
+    local row stage=0 active=0 team=0 id=0 jobs=0 prefix pos=0 renders=0
     local start="^N150_IRIS_FILE gen=$g team=([1-9][0-9]{0,9}) file=([1-9][0-9]{0,9}) measure=0 issued=1$"
     local job='^seq=([1-9][0-9]{0,3}) slot=([01]) bytes=([1-9][0-9]{0,7}) objects=([1-9][0-9]{0,4}) returned=1 state=completed stage=return$'
     while IFS= read -r row; do
@@ -691,20 +691,20 @@ iris_trace() {
             N150_IRIS_FILE*)
                 [[ $row =~ $start ]] && ((stage<2 && !active && BASH_REMATCH[2]==opened[stage] &&
                     (!team || team==BASH_REMATCH[1]) && BASH_REMATCH[2]>id)) || return 1
-                team=${BASH_REMATCH[1]} id=${BASH_REMATCH[2]} active=1 jobs=0
+                team=${BASH_REMATCH[1]} id=${BASH_REMATCH[2]} active=1 jobs=0 renders=0
                 prefix="N150_RCS_IRIS gen=$g team=$team file=$id " ;;
             N150_RCS_IRIS*)
                 ((active)) && [[ $row == "$prefix"* && ${row#"$prefix"} =~ $job ]] &&
-                    ((BASH_REMATCH[1]==jobs+1 && BASH_REMATCH[2]==(jobs!=0) &&
+                    ((BASH_REMATCH[1]==jobs+1 && (jobs>=2 || BASH_REMATCH[2]==jobs) &&
                     BASH_REMATCH[3]%4==0 && (jobs || BASH_REMATCH[3]==448))) || return 1
                 if ((jobs==1)); then
                     if [[ $file == compute ]]; then ((BASH_REMATCH[3]==768)) || return 1
                     else ((BASH_REMATCH[3]==360)) || return 1; fi
                 fi
-                if [[ $file != compute ]] && ((jobs==2 && BASH_REMATCH[3]!=2464)); then return 1; fi
+                if ((jobs>=2 && BASH_REMATCH[2]==0)); then ((++renders)); fi
                 ((++jobs)) ;;
             N150_IRIS_RETURN*)
-                ((active && jobs>=2 && jobs==done_count[stage])) && [[ $file == compute || $jobs -ge 3 ]] &&
+                ((active && jobs>=2 && jobs==done_count[stage])) && [[ $file == compute || $renders -gt 0 ]] &&
                     [[ $row == "N150_IRIS_RETURN gen=$g team=$team file=$id returned=1" ]] || return 1
                 active=0
                 ((++stage)) ;;
@@ -739,8 +739,8 @@ iris_unstarted() {
 iris_rejected() {
     local row pos=0 step=0 id=0 team=0 prefix jobs=0 size
     local start="^N150_IRIS_FILE gen=$g team=([1-9][0-9]{0,9}) file=([1-9][0-9]{0,9}) measure=0 issued=1$"
-    local job='^seq=([1-3]) slot=([01]) bytes=([1-9][0-9]{0,7}) objects=([1-9][0-9]{0,4}) returned=1 state=(completed|refused) stage=(return|command)$'
-    [[ -n $board_seen && $iris == ready ]] && ((status==1 && fd_count==1 && !got && !matched)) || return 1
+    local job='^seq=([1-3]) slot=([01]) bytes=([1-9][0-9]{0,7}) objects=([1-9][0-9]{0,4}) returned=1 state=(completed|refused) stage=(return|profile|command)$'
+    [[ -n $board_seen && $iris == ready ]] && ((status==1 && fd_count==1 && !bad && !got && !matched && !words && failures==1)) || return 1
     while IFS= read -r row; do
         ((++pos>baseline)) || continue
         case $row in
@@ -751,10 +751,10 @@ iris_rejected() {
                 prefix="N150_RCS_IRIS gen=$g team=$team file=$id " ;;
             N150_RCS_IRIS*)
                 ((step==1)) && [[ $row == "$prefix"* && ${row#"$prefix"} =~ $job ]] &&
-                    ((BASH_REMATCH[1]==jobs+1 && BASH_REMATCH[2]==(jobs!=0) &&
+                    ((BASH_REMATCH[1]==jobs+1 && (jobs>=2 || BASH_REMATCH[2]==jobs) &&
                     BASH_REMATCH[3]%4==0)) || return 1
                 size=${BASH_REMATCH[3]}
-                if [[ ${BASH_REMATCH[5]} == refused && ${BASH_REMATCH[6]} == command ]]; then
+                if [[ ${BASH_REMATCH[5]} == refused && ( ${BASH_REMATCH[6]} == command || ${BASH_REMATCH[6]} == profile ) ]]; then
                     step=2
                 elif [[ ${BASH_REMATCH[5]} == completed && ${BASH_REMATCH[6]} == return ]] &&
                      (( (jobs==0 && size==448) || (jobs==1 && size==360) )) &&
@@ -781,8 +781,13 @@ gl() {
     if [[ -n $fatal ]] || ! owner_snapshot; then summary "GL $file NOT TESTED  $fatal"; return; fi
     if ((loader!=0)); then summary "GL $file BLOCKED  private Mesa loader"; return; fi
     local -a opened=() done_count=(0 0)
-    local baseline=0 fd_count=0 older
-    while IFS= read -r older; do ((++baseline)); done <kernel.log
+    local baseline=0 fd_count=0 older prior=0 failures=0
+    while IFS= read -r older; do
+        ((++baseline))
+        if [[ $older =~ ^N150_IRIS_FILE\ .*file=([1-9][0-9]{0,9})\  ]] && ((BASH_REMATCH[1]>prior)); then
+            prior=${BASH_REMATCH[1]}
+        fi
+    done <kernel.log
     run "$file" "$mesa" "$flag"
     local status=$rc
     sleep 1
@@ -791,7 +796,7 @@ gl() {
         case $line in
             IRIS_FD*)
                 if [[ $line =~ ^IRIS_FD\ file=([1-9][0-9]{0,9})$ ]] &&
-                     ((fd_count<2 && got==fd_count*count/2 && BASH_REMATCH[1]<4294967296)); then
+                     ((fd_count<2 && got==fd_count*count/2 && BASH_REMATCH[1]>prior && BASH_REMATCH[1]<4294967296)); then
                     opened[fd_count]=${BASH_REMATCH[1]}
                     ((++fd_count))
                 else bad=1; fi ;;
@@ -834,6 +839,7 @@ gl() {
                 if [[ $file != texture || $got != "$count" ]] || ((stats || matched)); then bad=1; fi
                 ((++stats))
                 printf '%s\n' "$line" >>metrics.txt ;;
+            FAIL\ *) ((++failures)); if ((status!=1)); then bad=1; fi ;;
             IRIS_TEXTURE_METRICS*|IRIS_RCS_*|FAIL*|PASS*) bad=1 ;;
             *) if ((status==0)); then bad=1; fi ;;
         esac
@@ -1042,6 +1048,49 @@ mixed() {
     fi
 }
 mixed
+# Terminal operation through the existing desktop file, never a new GPU
+# client. Keep the unmodified pre-close evidence for the workload parser.
+finish_session() {
+    local row ok=0 terminal=0 n=0 prior=${seq:-0}
+    if [[ -n $fatal ]] || ((g<=0 || c<=0 || seq<=0)); then
+        summary "Release NOT TESTED  ${fatal:-no_desktop_owner}"
+        return
+    fi
+    local reply="^TL18_QUAL op=65542 ok=1 completed=([1-9][0-9]{0,17}) elapsed_us=([0-9]{1,9}) gen=$g client=$c completed_before=([1-9][0-9]{0,17})$"
+    run finish "$bin" --finish-session
+    # Do not repeat FINISH. Poll only syslog, which may flush after
+    # the acknowledged teardown even when the desktop has gone idle.
+    local attempt
+    for ((attempt=0;attempt<6;++attempt)); do
+        sleep 1
+        snapshot final && latest final && stable && ((seq>=prior && rc==0)) || break
+        n=0 terminal=0 ok=0
+        while IFS= read -r row; do
+            ((++n))
+            if [[ $row =~ $reply ]] && ((BASH_REMATCH[1]==BASH_REMATCH[3] && BASH_REMATCH[1]>=seq)); then
+                ok=${BASH_REMATCH[1]}
+            fi
+        done <finish.log
+        while IFS= read -r row; do
+            case $row in
+                N150_DESKTOP_END*)
+                    if [[ $row == "N150_DESKTOP_END gen=$g client=$c seq=$ok status=0 restored=1" ]]; then
+                        ((++terminal))
+                    else terminal=-100000; fi ;;
+                N150_BCS_WORK*|N150_RCS_IRIS*|N150_IRIS_FILE*|N150_MEDIA_RETURN*|N150_VCS_*|N150_PEER\ *)
+                    if ((terminal)); then terminal=-100000; fi ;;
+            esac
+        done <final.log
+        if ((terminal || n!=1 || !ok)); then break; fi
+    done
+    if ((terminal==1 && ok>0 && n==1)); then
+        summary "Release PASS  gen=$g client=$c seq=$ok restored=1 CPU"
+    else
+        fatal=${fatal:-release_unconfirmed}
+        summary "Release FAIL  $fatal"
+    fi
+}
+finish_session
 # Compact routing index for the owner. Its rows must agree with the
 # full logs and never award a hardware backend to a failed/blocked step.
 result_index() {
@@ -1062,6 +1111,7 @@ result_index() {
             'EGL reference') layer=EGL backend=CPU trace=reference.log ;;
             'GL '*) layer=OpenGL backend=Iris_RCS0 trace=${label#GL }.log ;;
             'Video suite') layer=loader backend=UNKNOWN trace=video.log ;;
+            Release) layer=session backend=owner trace=finish.log ;;
             Mixed) layer=MediaKit_windows backend=UNKNOWN trace=mixed.log ;;
             *) layer=decode backend=VCS0 trace=video/$label.log ;;
         esac

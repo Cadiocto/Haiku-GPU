@@ -34,22 +34,35 @@ public:
 	uint64_t last() const { return proof.serial; }
 	// A forced drain in UNBIND may evict very real work. It must not be
 	// mistaken for an acknowledged WAIT with synchronized output.
+	bool expects(uint64_t serial) const {
+		return state==Active && serial && serial<=2046 && serial==visibleSerial+1;
+	}
 	const VcsEviction* visible(uint64_t serial) {
-		if (state!=Active || !serial || serial!=visibleSerial+1 || !observed.loaded
-			|| observed.serial!=serial || observed.id!=serial
-			|| (observed.error&VcsContext::errorMask)
-			|| (observed.conceal&VcsContext::concealMask)) return nullptr;
+		if (hcp || !accepts(serial)) return nullptr;
 		visibleSerial=serial;
 		return &observed;
 	}
+	// Only the independently authorized HCP owner may acknowledge a
+	// synchronized result. AVC and HCP never interpret one another's status.
+	const VcsEviction* visibleHcp(void* cookie,uint64_t epoch,uint64_t serial);
 private:
+	bool clean(const VcsEviction& e) const {
+		return hcp ? !(e.error&VcsContext::cabacMask) && !(e.conceal>>18)
+			: !(e.error&VcsContext::errorMask) && !(e.conceal&VcsContext::concealMask);
+	}
+	bool accepts(uint64_t serial) const {
+		return expects(serial) && observed.loaded && observed.serial==serial
+			&& observed.id==serial && clean(observed);
+	}
+	friend class NativeHevcProbe;
 	friend class NativeVcsPlatform;
 	friend class NativeVcsPark;
 	friend class NativeVcsQueue;
-	enum { Cold, Active, Stopped, Ready } state=Cold;
+	enum { Cold, Active, Stopped, Ready, Failed } state=Cold;
 	NativeVcsBacking* backing=nullptr;
 	VcsParkReturn proof{};
 	VcsEviction eviction{},observed{};
+	bool hcp=false;
 	uint64_t visibleSerial=0;
 	n150_vcs_grant gate{};
 	uint64_t iova=0,ticket=0;
@@ -110,7 +123,7 @@ public:
 		fBacking=&b;
 		f=l;
 		if (auto* c=l.continuation) {
-			if (!l.renew || (c->proof.epoch && !c->ready(l.epoch))) return {};
+			if (!l.renew || ((l.hcp || c->proof.epoch) && !c->ready(l.epoch))) return {};
 			if (c->proof.epoch) {
 				f.base=c->proof.start;
 				fId=c->proof.id;
@@ -150,7 +163,9 @@ private:
 	{
 		auto& q=self(p);
 		VcsParkReturn prior{};
-		if (!q.f.renew || !held(p,e) || !absent(p,e) || q.fPending || q.fId>=2046
+		if ((q.f.continuation && (!q.f.continuation->expects(serial)
+				|| q.f.continuation->hcp!=q.f.hcp || q.fBacking->avp()))
+			|| !q.f.renew || !held(p,e) || !absent(p,e) || q.fPending || q.fId>=2046
 			|| serial<=q.fSerial || !q.fBacking->acceptsRoot(e,root)
 			|| !q.f.renew(q.f.cookie,e,root,serial,prior)
 			|| !held(p,e) || !absent(p,e) || !q.fBacking->acceptsRoot(e,root)) return false;

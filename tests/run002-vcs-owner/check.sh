@@ -14,6 +14,11 @@ flags=(-std=c++17 -Wall -Wextra -Werror -O2 -Itests/run002-vcs-owner -Itests/run
  -Wframe-larger-than=768 -DN150_DESKTOP_VCS -x c++ -c -o "$tmp/picture.o" - <<'CPP'
 #include "NativeVcsPicture.h"
 #include "NativeVcsPrediction.h"
+#include "hevc/NativeHevcProbe.h"
+extern "C" status_t test_hcp(n150_media::NativeHevcProbe& probe)
+{
+	return probe.step();
+}
 extern "C" status_t test_prediction(uint64_t e,uint32_t serial,uint32_t& n,uint32_t& y,uint32_t& uv)
 {
 	return n150_media::runVcsPrediction(e,serial,n,y,uv);
@@ -45,11 +50,12 @@ echo 'PASS kernel AVC IDR/P/P 18 scenarios, roots 0/1/0, exact GGTT return, prio
 "$tmp/test" sequence 19
 "$tmp/test" sequence 20
 "$tmp/test" sequence 21
-for scenario in 22 23 24 25 26 27; do "$tmp/test" sequence "$scenario"; done
+for scenario in {22..34}; do "$tmp/test" sequence "$scenario"; done
 echo 'PASS repeated IP turns and changed STOP rejection, VCS=NOT_RUN'
 for scenario in 1 2 3 4 5 6 7 8; do "$tmp/test" "$scenario"; done
 echo 'PASS VD0 close scenarios=8 no-LOAD, drift, revoked lease, pin refusal, release failure VCS=NOT_RUN'
 for scenario in {9..23}; do "$tmp/test" "$scenario"; done
 echo 'PASS kernel IDR scenarios=15 Work=retained WAIT=bounded CPU_TileY=fixture Y=6912 UV=3456 unbind=checked VCS=NOT_RUN'
+python3 -B tests/run002-vcs-owner/hevc-sequence.py
 python3 -B tests/run002-vcs-owner/receipt.py
 python3 -B tests/run002-vcs-owner/legacy.py

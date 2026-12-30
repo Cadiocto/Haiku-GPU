@@ -4,6 +4,8 @@
 #include "NativeVcsParkLease.h"
 #include "NativeVcsPlatform.h"
 
+namespace n150_tiles { class NativeTileDesktop; }
+
 namespace n150_media {
 
 // The caller owns an active platform pin. Exclusive STOP and matching
@@ -102,8 +104,18 @@ public:
 	NativeVcsPark& operator=(const NativeVcsPark&)=delete;
 	status_t start(NativeVcsBacking& b,const VcsParkLease& l,VcsHcpLease* hcp=nullptr)
 	{
+		if (l.continuation && hcp) return B_NOT_ALLOWED;
+		return startApproved(b,l,hcp);
+	}
+private:
+	// HCP handover is internal to the owner that checked the profile,
+	// stepping policy and pre-sealed storage. A receipt grants none of them.
+	friend class NativeHevcDesktop;
+	friend class n150_tiles::NativeTileDesktop;
+	status_t startApproved(NativeVcsBacking& b,const VcsParkLease& l,VcsHcpLease* hcp)
+	{
 		if (lease.epoch) return B_BUSY;
-		if ((l.continuation && hcp) || !l.epoch || !l.cookie || !l.domain || !l.vd0 || uintptr_t(l.vd0)%4096 || !l.held
+		if ((l.continuation && hcp && !l.continuation->ready(l.epoch)) || !l.epoch || !l.cookie || !l.domain || !l.vd0 || uintptr_t(l.vd0)%4096 || !l.held
 			|| (l.prediction && !b.hasPredictionPool())
 			|| (hcp && (!l.prediction || !b.hasHcpPool()))
 			|| !l.enter || !l.leave || !l.clockUs || !l.pauseUs || !b.domain(l.domain,l.epoch)
@@ -119,11 +131,13 @@ public:
 			retiredBase=c.proof.start;
 			lastTurn=c.proof.serial;
 			c.backing=&b;
+			c.hcp=hcp!=nullptr;
 			c.state=VcsContinuation::Active;
 		}
 		active=rc==B_OK;
 		return rc;
 	}
+public:
 	bool initialStop()
 	{
 		return active && !closed && !suspended && !pinned && !lost && lease.prediction

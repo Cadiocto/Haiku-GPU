@@ -3,7 +3,8 @@
 namespace sequence {
 enum Case { Good, Luma, Chroma, CorruptReference, StaleSlot, Error, MissingStamp,
 	Head, Tail, Start, Status, Valid, Hws, Cursor, Queue, WrongGeneration,
-	WrongReceipt, LostWait, Continue, DriftTurn, Peers, FailedReturn, Chain, Drift, FailHandoff, ChainNoLoad, ChainLostWait, ChainMfxError, Count };
+	WrongReceipt, LostWait, Continue, DriftTurn, Peers, FailedReturn, Chain, Drift, FailHandoff, ChainNoLoad, ChainLostWait, ChainMfxError,
+	ChainHcp, ChainCabac, ChainDec, ChainY, ChainUv, ChainP010, ChainPolicy, Count };
 static VideoEngine api;
 static unsigned scenario,submitted;
 static uint64_t root0;
@@ -57,7 +58,9 @@ void test(unsigned c)
 	assert(preserveIdentity(maps,{0x100000,4096}));
 	assert(appendVtdPrivate(maps,boot.start,0x600000));
 	assert(appendVtdPrivate(maps,boot.start+4096,0x601000,VtdAccess::Read));
-	assert(storage.extend(d,maps,0,NativeVcsBacking::desktopPool(false))==B_OK);
+	auto budget=NativeVcsBacking::desktopPool(false);
+	if (scenario>=ChainHcp) assert(NativeVcsBacking::planHcp(128,80,budget.hcp));
+	assert(storage.extend(d,maps,0,budget)==B_OK);
 	NativeVtdImage vtd;
 	assert(vtd.prepare(maps.maps,maps.count,39,2,d.root,&prior,aw,reserved,2)==B_OK);
 	active=evicted=true;

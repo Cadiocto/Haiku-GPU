@@ -93,6 +93,11 @@ def main(work):
         nonlocal rejected
         members = ('desktop.log', 'after.log', 'kernel.log') if member == 'snapshots' else (member,)
         assert all(old in baseline[k] for k in members), (member, old)
+        # Keep later cumulative snapshots identical for a focused mutation.
+        if 'kernel.log' in members:
+            members += ('mixed-kernel.log', 'final.log')
+        elif 'mixed-kernel.log' in members:
+            members += ('final.log',)
         path = work/'changed.zip'
         with zipfile.ZipFile(path, 'w') as archive:
             for name, data in baseline.items():
@@ -102,7 +107,7 @@ def main(work):
             assert key in report['rejected'] and key not in report['evidence'], (key, report)
         rejected += 1
 
-    for mode in ('normal', 'iris', 'media', 'avc_ok', 'vp9_ok', 'between_layers', 'measured'):
+    for mode in ('normal', 'iris', 'media', 'avc_ok', 'vp9_ok', 'between_layers', 'measured', 'reject_trace'):
         path = produce(work, mode)
         result = cli(path, 0)
         assert result['status'] == 'CONSISTENT' and result['crc32'] == 'OK'
@@ -141,7 +146,18 @@ def main(work):
                         data = data.replace('results_index=v1\n', '')
                     archive.writestr(name, data.replace(old, '') if name == 'SUMMARY.txt' else data)
             assert 'Window' not in cli(work/'legacy.zip', 0)['reported']
+        if mode == 'reject_trace':
+            assert result['iris_refused']['draw']['slot'] == 0 and 'GL draw' not in checks
+            assert 'GL texture' in checks and 'h264-ip' in checks
+            change('kernel.log', 'state=refused stage=profile', 'state=refused stage=bind')
+            change('kernel.log', 'file=53 returned=1', 'file=54 returned=1')
+            change('kernel.log', 'file=53 seq=3', 'file=53 seq=2')
         if mode == 'measured':
+            assert result['release']['restored']
+            change('final.log', ' restored=1', ' restored=0', 'Release')
+            change('final.log', 'N150_DESKTOP_END gen=73', 'N150_DESKTOP_END gen=74', 'Release')
+            change('finish.log', ' client=4 ', ' client=5 ', 'Release')
+            change('kernel.log', 'slot=0 bytes=2464', 'slot=1 bytes=2464')
             assert checks['VCS0 IP']['vd0']['serial'] == 3 and checks['h264-ip']['vd0']['serial'] == 11
             assert 'RCS0' in checks and 'GL compute' in checks and result['services']['measured']
             assert checks['GL compute']['completions'] == [2, 2] and checks['GL texture']['files'] == [55, 56]
@@ -160,7 +176,7 @@ def main(work):
             change('compute.log', 'IRIS_FD file=52', 'IRIS_FD file=51', 'GL compute')
             for old, new in (('file=51 seq=2', 'file=51 seq=3'), ('file=52 returned=1', 'file=50 returned=1'),
                              ('file=53 seq=3', 'file=54 seq=3'), ('bytes=768', 'bytes=360'),
-                             ('bytes=2464', 'bytes=360'), ('issued=1', 'issued=0'), ('stage=return', 'stage=clock'),
+                             ('bytes=2464', 'bytes=2463'), ('issued=1', 'issued=0'), ('stage=return', 'stage=clock'),
                              ('seq=50 iris=', 'seq=49 iris='), ('iris=1 profiles=', 'iris=0 profiles='),
                              ('profiles=1536', 'profiles=1552'), ('last=11 stop=11', 'last=8 stop=8'),
                              ('serial=3 id=3', 'serial=0 id=0'), ('serial=11 id=11', 'serial=10 id=10')):
@@ -264,7 +280,7 @@ def main(work):
             accepted = ((11250-width-1)*hz//1000000 <= 216000 <=
                         ((11250+width+1)*hz+999999)//1000000)
             assert accepted == (lo <= hz <= hi)
-    print(f'PASS review-suite archives=7 negative={rejected} rate_boundaries=12 MODEL=1 GPU=NOT_RUN')
+    print(f'PASS review-suite archives=8 negative={rejected} rate_boundaries=12 MODEL=1 GPU=NOT_RUN')
 
 
 if __name__ == '__main__':

@@ -166,15 +166,21 @@ void checkBoardIris()
 	regs[0x358/4]+=192;
 	assert(api->timestamp(api->cookie,first.serial,ticks) && ticks);
 	assert(api->resetStats(api->cookie,first.serial,1,stats) && stats.total==5 && stats.active==1);
-	for (unsigned mode=0;mode<4;++mode) {
+	for (unsigned mode=0;mode<5;++mode) {
 		const auto pid=fork();
 		assert(pid>=0);
 		if (!pid) {
 			if (!mode) alive=false;
 			if (mode==1) isolated=false;
-			if (mode==2) {
+			if (mode==2 || mode==4) {
 				rcs_file::Ticket t{};
 				assert(api->submit(api->cookie,{},t)==rcs_file::Event::Refused && worker);
+				if (mode==4) {
+					worker(queued);
+					worker=nullptr;
+					assert(!sIris.port.scheduled() && sIris.serial==first.serial
+						&& lookup(first.serial) && sIris.peer.provider());
+				}
 			}
 			// Mode 3 leaves the counter at the final file timestamp.
 			assert(!close(fd) && !lookup(first.serial) && !issuer.sample(platform,sEpoch));
@@ -184,7 +190,9 @@ void checkBoardIris()
 				assert(sIris.serial==first.serial && sIris.port.scheduled());
 				worker(queued);
 				worker=nullptr;
-				assert(!sIris.port.scheduled() && privateIrisOpen(true)<0 && !sIris.serial);
+				// The receipt is needed before opening anything else.
+				assert(!sIris.port.scheduled() && !sIris.serial && !sIris.peer.provider());
+				assert(!permit(first,fresh) && privateIrisOpen(true)<0);
 				sample();
 			} else {
 				sample(false);

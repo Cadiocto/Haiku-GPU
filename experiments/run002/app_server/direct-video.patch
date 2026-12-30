@@ -87,7 +87,7 @@
 +			held=true;
 +			return 0;
 +		}
-@@ -206,0 +260,5 @@
+@@ -205,0 +259,5 @@
 +	using Observe=int (*)(unsigned,int64_t,uint64_t,uint64_t);
 +	Observe observe=nullptr;
 +	n150_direct::Claim claim=nullptr;

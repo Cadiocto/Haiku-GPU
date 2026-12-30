@@ -43,7 +43,7 @@ def verify(kernel, manifest):
     rcs = b'renku/n150/rcs-grant/v1\0'
     vcs = b'renku/n150/vcs-grant/v1\0'
     if desktop:
-        markers += (rcs, vcs)
+        markers += (rcs, vcs, b'renku/n150/early-stop/v1\0', b'N150_BEFORE_SHUTDOWN reboot=')
     else:
         require(rcs not in data and vcs not in data, 'unexpected engine grant in the M2 control')
     pending = set(markers)

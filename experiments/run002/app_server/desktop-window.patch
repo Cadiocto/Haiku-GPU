@@ -1,8 +1,16 @@
 diff --git a/src/servers/app/Compositor.cpp b/src/servers/app/Compositor.cpp
-index 325be9f21f2749cc2a63abc2790b7d3939350baa..830712ed36397d45817916bc63d29d82d67d1bef 100644
+index 325be9f21f2749cc2a63abc2790b7d3939350baa..6e159370ab4445082787e5ae869e07427d8c4b51 100644
 --- a/src/servers/app/Compositor.cpp
 +++ b/src/servers/app/Compositor.cpp
-@@ -435,0 +436,18 @@ Compositor::_CompositeDamage(BRegion* present, bigtime_t* submitted)
+@@ -309,0 +310,7 @@ Compositor::_Run()
++		// The Live collector retains TL18 frame_* records. Return times and
++		// retrace wait results are independent of panel scanout evidence.
++		debug_printf("app_server TL18 frame_pacing at_us=%lld main_cpu_us=%lld n=120 mode_us=%llu "
++			"wake_us=%llu/%llu/%llu gap95_us=%llu over=%u long_gaps=%u "
++			"retrace=%u timeout=%u other=%u\n",
++			(long long)end, (long long)cpu, U(r.interval), U(r.wake50), U(r.wake95),
++			U(r.wake99), U(r.gap95), r.over, r.gaps, r.retrace, r.timeout, r.other);
+@@ -435,0 +443,18 @@ Compositor::_CompositeDamage(BRegion* present, bigtime_t* submitted)
 +bool
 +Compositor::TryWindowBatch(const n150_render::WindowBatch& batch)
 +{
@@ -30,12 +38,13 @@ index cfaec61a8f204408d48fe7ac36c9fe8077e3b0ed..b65888680c82b9d041352eb88cf2f878
 @@ -50,0 +52 @@ public:
 +			bool				TryWindowBatch(const n150_render::WindowBatch&);
 diff --git a/src/servers/app/WindowBuffer.cpp b/src/servers/app/WindowBuffer.cpp
-index 8d94393060d4fce296d9f8a28a8af80929dabb26..14426178064effdc33dc3299e3b7c19f51d74787 100644
+index 8d94393060d4fce296d9f8a28a8af80929dabb26..fa5e9d0c1cbbd8975403020c24d9f3b61ac3f0af 100644
 --- a/src/servers/app/WindowBuffer.cpp
 +++ b/src/servers/app/WindowBuffer.cpp
-@@ -16,0 +17 @@
+@@ -16,0 +17,2 @@
 +#include "drawing/N150FrameClient.h"
-@@ -503,0 +505,108 @@ WindowBufferHWInterface::IsDoubleBuffered() const
++#include "ServerWindow.h"
+@@ -503,0 +506,131 @@ WindowBufferHWInterface::IsDoubleBuffered() const
 +bool
 +WindowBufferHWInterface::TryDesktopBlt(RenderingBuffer* buffer, const BRect& source,
 +	int32 dx, int32 dy, const rgb_color* color)
@@ -140,12 +149,35 @@ index 8d94393060d4fce296d9f8a28a8af80929dabb26..14426178064effdc33dc3299e3b7c19f
 +	// use the original ordered CPU move without per-fragment GPU retries.
 +	if (cpuMove)
 +		*cpuMove = true;
-+	return fCompositor->TryWindowBatch(batch);
++	// A 120-wake screen snapshot can miss an entire short movie. Sample
++	// eligible batches on each new window, then only every 120th. The
++	// caller still owns this window. Do not retain its address, pixels,
++	// title or tokens. cpu=1 selects the normal DrawingEngine fallback.
++	const uint32 sample = __atomic_fetch_add(&fWindowSamples, 1u, __ATOMIC_RELAXED) + 1;
++	if (sample > 32 && sample % 120 != 0)
++		return fCompositor->TryWindowBatch(batch);
++
++	n150_render::WindowReceipt receipt{};
++	batch.receipt = &receipt;
++	const auto begin = system_time();
++	const bool done = fCompositor->TryWindowBatch(batch);
++	const auto end = system_time();
++	const auto* server = fWindow->ServerWindow();
++	if (server != NULL) {
++		using U = unsigned long long;
++		debug_printf("app_server TL18 frame_window_route team=%d sample=%u start_us=%lld end_us=%lld "
++			"kind=%s pixels=%u gen=%llu client=%llu complete=%llu verified=%d deferred=%d cpu=%d\n",
++			int(server->ClientTeam()), unsigned(sample), (long long)begin, (long long)end,
++			color ? (batch.count == 1 ? "fill" : "batch") : (batch.count == 1 ? "copy" : "move"),
++			unsigned(pixels), U(receipt.generation), U(receipt.client), U(receipt.completed),
++			int(done), int(receipt.deferred), int(!done));
++	}
++	return done;
 +}
 +
 +
 diff --git a/src/servers/app/WindowBuffer.h b/src/servers/app/WindowBuffer.h
-index 26d1ccab66da79b8c1d51829f34726a759957694..3a46a3005f4a086425e565ca48153ae568cd5d6b 100644
+index 26d1ccab66da79b8c1d51829f34726a759957694..8c540cf6f4e208fad2e9c68e9723c3a187a37706 100644
 --- a/src/servers/app/WindowBuffer.h
 +++ b/src/servers/app/WindowBuffer.h
 @@ -144,0 +145,6 @@ public:
@@ -155,7 +187,8 @@ index 26d1ccab66da79b8c1d51829f34726a759957694..3a46a3005f4a086425e565ca48153ae5
 +									const rgb_color&, const BRegion*) override;
 +	virtual	bool				TryDesktopMove(RenderingBuffer*, const BRegion&,
 +									int32, int32, bool&) override;
-@@ -148,0 +155,2 @@ private:
+@@ -148,0 +155,3 @@ private:
++			uint32				fWindowSamples = 0;
 +			bool				_TryWindow(const BRect*, const BRegion*, const BRegion*,
 +									int32, int32, const rgb_color*, bool* = NULL);
 diff --git a/src/servers/app/drawing/HWInterface.h b/src/servers/app/drawing/HWInterface.h
@@ -168,10 +201,10 @@ index 7bf1c532ae7affb7d634b1651f42f6966348ab04..e83e77a0606ca5cc487e1252d7b5bba0
 @@ -191,0 +192 @@ public:
 +	virtual	bool				TryWindowBatch(const n150_render::WindowBatch&) { return false; }
 diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
-index 76b86b7a3a16508b5b27d8fdc702e798306209f8..2734f01c7b47ef492474d207e639545574c406bc 100644
+index 76b86b7a3a16508b5b27d8fdc702e798306209f8..958b3e3b321175f8cc7bffa8974b47810f620253 100644
 --- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
 +++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
-@@ -1706,0 +1707,7 @@ AccelerantHWInterface::ReportDesktopTraffic()
+@@ -1706,0 +1707,11 @@ AccelerantHWInterface::ReportDesktopTraffic()
 +	debug_printf("app_server N150_WINDOW_BLT gen=%llu client=%llu seq=%llu "
 +		"fills=%llu copies=%llu batches=%llu pixels=%llu\n",
 +		U(frame.generation), U(frame.client), U(frame.completed), U(frame.windowFills),
@@ -179,7 +212,11 @@ index 76b86b7a3a16508b5b27d8fdc702e798306209f8..2734f01c7b47ef492474d207e6395455
 +	debug_printf("app_server TL18 frame_window_moves batches=%llu rects=%llu "
 +		"pixels=%llu complete=%llu\n", U(frame.windowMoves), U(frame.windowMoveRects),
 +		U(frame.windowMovePixels), U(frame.completed));
-@@ -1839,0 +1847,28 @@ AccelerantHWInterface::VerifyDesktopComposition()
++	debug_printf("app_server TL18 frame_deferred requests=%llu sparse=%llu pixels=%llu "
++		"total_us=%llu max_us=%llu complete=%llu at_us=%lld\n", U(frame.deferred),
++		U(frame.deferredSparse), U(frame.deferredPixels), U(frame.deferredUs),
++		U(frame.deferredMaxUs), U(frame.completed), (long long)sampled);
+@@ -1839,0 +1851,33 @@ AccelerantHWInterface::VerifyDesktopComposition()
 +
 +
 +bool
@@ -196,8 +233,13 @@ index 76b86b7a3a16508b5b27d8fdc702e798306209f8..2734f01c7b47ef492474d207e6395455
 +		&& (fRotation == 90 || fRotation == 270) && front && back
 +		&& back->ColorSpace() == B_RGBA32
 +		&& (front->ColorSpace() == B_RGB32 || front->ColorSpace() == B_RGBA32)) {
++		const auto& traffic = fFrameClient.traffic();
++		const auto deferred = traffic.deferred;
 +		done = fFrameClient.submit(fDesktopQueue, desktop_view(back), desktop_view(front),
 +			fRotation, fDesktopGeneration, batch.rect, batch.count, system_time(), NULL, &batch.view);
++		if (batch.receipt)
++			*batch.receipt = {traffic.generation, traffic.client, traffic.completed,
++				traffic.deferred != deferred};
 +		// A later layer may never be attempted. Report loss as soon as the
 +		// window reply fails, but keep a clean DEFERRED reply retryable.
 +		if (!done && fFrameClient.traffic().failed) {

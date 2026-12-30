@@ -45,7 +45,9 @@ public:
 		}
 		backing=&b;
 		control=lease;
-		const auto rc=park.start(b,lease,&link);
+		// AVP lacks an independently validated Gen12 status source.
+		if (lease.continuation && cdf) return B_NOT_ALLOWED;
+		const auto rc=park.startApproved(b,lease,&link);
 		if (rc!=B_OK) return rc;
 		const auto borrow=b.borrowHcp(x.epoch,x.width,x.height,B::hcpSlots,
 			job ? job:this,job ? verifyJob:denyBatch,pool,bool(cdf));
@@ -148,6 +150,7 @@ private:
 	bool stopped()
 	{
 		if (stoppedSerial) return park.stoppedVideo(stoppedSerial);
+		if (control.continuation) return park.initialStop();
 		auto& c=control;
 		if (lost || !c.held(c.cookie,c.epoch) || !c.enter(c.cookie,c.epoch)) return false;
 		const auto sample=[&] {

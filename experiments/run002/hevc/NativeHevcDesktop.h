@@ -56,7 +56,7 @@ public:
 			|| x.context>>32!=x.owner>>32 || x.generation!=lease.epoch
 			|| !lease.prediction || !b.hasHcpPool() || !approved()) return B_NOT_ALLOWED;
 		backing=&b;
-		const auto rc=park.start(b,lease,&link);
+		const auto rc=park.startApproved(b,lease,&link);
 		if (rc!=B_OK) return rc;
 		attached=true;
 		const auto borrowed=b.borrowHcp(lease.epoch,x.width,x.height,slots,this,verify,pool);
@@ -79,6 +79,22 @@ public:
 	{
 		const auto rc=engine.wait(t,ns,out);
 		if (rc==B_OK && out.result==RENKU_VLD_VISIBLE) {
+			// Only after the matching WAIT validated CABAC/DEC, root, stamp,
+			// eviction, cache synchronization and DPB retirement.
+			if (auto* chain=link.queue.continuation) {
+				const auto& x=parser.binding();
+				const auto* sample=chain->visibleHcp(this,x.generation,last);
+				if (!sample) return B_BAD_DATA;
+#ifdef __HAIKU__
+				if (t.sequence<=16 || !(t.sequence%120))
+					dprintf("N150_HCP_SAMPLE gen=%llu profile=%lu file=%lu seq=%llu target=%lu "
+						"serial=%llu id=%lu csb=%lu el=%08lx cabac=%08lx dec=%08lx\n",
+						(unsigned long long)x.generation,(unsigned long)x.profile,(unsigned long)(t.owner>>32),
+						(unsigned long long)t.sequence,(unsigned long)t.target,(unsigned long long)sample->serial,
+						(unsigned long)sample->id,(unsigned long)sample->cursor,(unsigned long)sample->status,
+						(unsigned long)sample->error,(unsigned long)sample->conceal);
+#endif
+			}
 			resident[next]=image.vm.ticket.output;
 			next=(next+1)%slots;
 		}
