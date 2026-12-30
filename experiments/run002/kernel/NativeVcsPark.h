@@ -24,13 +24,13 @@ struct VcsEvict {
 			|| r[0x80/4]!=hws || (r[0x3a0/4]&0xffff)!=cursor) return false;
 		for (unsigned i=0;i<16;++i) if (r[0x510/4+i]) return false;
 		if (proof.loaded) {
-			if (!proof.id || proof.id>2046 || !proof.serial || !start
+			if (!proof.id || proof.id>VcsTag::limit || (proof.series && !proof.sequential()) || !proof.serial || !start
 				|| (proof.cursor!=2 && proof.cursor!=0x2002)
 				|| proof.error==C::poison || proof.conceal==C::poison
 				|| status!=proof.status || !(status&1)
 				|| ((status&(3u<<14)) && ((status&(3u<<12)) || !(status&(1u<<15)))))
 				return false;
-		} else if (proof.serial || proof.id || proof.cursor || proof.status || proof.error
+		} else if (proof.series || proof.serial || proof.id || proof.cursor || proof.status || proof.error
 			|| proof.conceal || start || (status&(3u<<14))) return false;
 		const auto tail=proof.loaded ? C::tail:0;
 		return r[0x30/4]==tail && r[0x34/4]==tail && r[0x38/4]==start
@@ -42,6 +42,7 @@ struct VcsEvict {
 		const volatile uint64_t* page=g.status();
 		const auto* s=reinterpret_cast<const volatile uint32_t*>(page);
 		const auto id=proof.id;
+		if (proof.series && (!proof.loaded || !proof.sequential())) return false;
 		if (s[0xbc/4]!=(proof.loaded ? 2u:0u) || s[0xc8/4]) return false;
 		__atomic_thread_fence(__ATOMIC_SEQ_CST);
 		for (unsigned i=0;i<12;++i) {
@@ -53,8 +54,8 @@ struct VcsEvict {
 			if (page[0x40/8+i]!=word) return false;
 		}
 		const volatile uint32_t* ring=g.ring();
-		if (proof.loaded && (ring[4]!=id || ring[35]!=id)) return false;
-		const auto breadcrumb=proof.loaded ? id:C::poison;
+		if (proof.loaded && (ring[4]!=proof.stamp() || ring[35]!=proof.stamp())) return false;
+		const auto breadcrumb=proof.loaded ? proof.stamp():C::poison;
 		if (s[C::pre/4]!=breadcrumb || s[C::done/4]!=breadcrumb
 			|| s[C::errors/4]!=(proof.loaded ? proof.error:C::poison)
 			|| s[C::conceal/4]!=(proof.loaded ? proof.conceal:C::poison)) return false;
@@ -236,7 +237,7 @@ public:
 private:
 	VcsParkReturn witness() const
 	{
-		return {lease.epoch,retiredBase,VcsContext::tail,retired.status,retired.serial,retired.id};
+		return {lease.epoch,retiredBase,VcsContext::tail,retired.status,retired.serial,retired.id,retired.series};
 	}
 	bool stopped()
 	{
@@ -277,11 +278,17 @@ private:
 		const auto observe=[&] {
 			if (!repeat) return VcsEvict::observe(d.lease,g,proof);
 			if (!d.lease.prediction || g.base!=d.retiredBase || !g.valid()) return false;
-			if (proof.loaded) return proof.serial>d.retired.serial && proof.id==d.retired.id+1
-				&& VcsEvict::observe(d.lease,g,proof);
+			if (proof.loaded) {
+				const bool next=d.lease.continuation
+					? proof.sequential() && d.retired.sequential()
+						&& proof.serial==d.retired.serial+1
+					: !proof.series && !d.retired.series && proof.serial>d.retired.serial
+						&& proof.id==d.retired.id+1;
+				return next && VcsEvict::observe(d.lease,g,proof);
+			}
 			// A withdrawal before LOAD must preserve the previous disabled
 			// ring, but the new HWSP must still contain the initial poison.
-			if (proof.id || proof.serial || proof.cursor || proof.status || proof.error
+			if (proof.series || proof.id || proof.serial || proof.cursor || proof.status || proof.error
 				|| proof.conceal) return false;
 			for (unsigned i=0;i<2;++i)
 				if (!VcsEvict::stopped(d.lease.vd0,g.hwsp(),0,d.retiredBase,d.retired,false)

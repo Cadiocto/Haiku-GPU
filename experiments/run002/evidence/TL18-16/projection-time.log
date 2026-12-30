@@ -1,0 +1,24 @@
+client=baseline
+PROJECT_CPU case=single_row n=41 p50_us=4346.3 p95_us=6337.2 transfer_B_per_direction=377856000 GPU=NOT_RUN
+PROJECT_CPU case=move n=41 p50_us=3910.6 p95_us=7770.6 transfer_B_per_direction=255004420 GPU=NOT_RUN
+PROJECT_CPU case=resize n=41 p50_us=3642.8 p95_us=6091.0 transfer_B_per_direction=255222736 GPU=NOT_RUN
+PROJECT_CPU case=scroll n=41 p50_us=1935.5 p95_us=3482.7 transfer_B_per_direction=100499364 GPU=NOT_RUN
+PROJECT_CPU case=split n=41 p50_us=2836.0 p95_us=4474.5 transfer_B_per_direction=99870588 GPU=NOT_RUN
+client=candidate
+PROJECT_CPU case=single_row n=41 p50_us=1127.3 p95_us=1599.0 transfer_B_per_direction=314880 GPU=NOT_RUN
+PROJECT_CPU case=move n=41 p50_us=2770.8 p95_us=4419.0 transfer_B_per_direction=255004420 GPU=NOT_RUN
+PROJECT_CPU case=resize n=41 p50_us=3318.3 p95_us=5873.3 transfer_B_per_direction=255222736 GPU=NOT_RUN
+PROJECT_CPU case=scroll n=41 p50_us=1887.8 p95_us=2989.3 transfer_B_per_direction=100499364 GPU=NOT_RUN
+PROJECT_CPU case=split n=41 p50_us=1962.2 p95_us=2943.4 transfer_B_per_direction=99870588 GPU=NOT_RUN
+client=candidate
+PROJECT_CPU case=single_row n=41 p50_us=1176.2 p95_us=1676.8 transfer_B_per_direction=314880 GPU=NOT_RUN
+PROJECT_CPU case=move n=41 p50_us=2823.3 p95_us=3783.2 transfer_B_per_direction=255004420 GPU=NOT_RUN
+PROJECT_CPU case=resize n=41 p50_us=2916.8 p95_us=3699.6 transfer_B_per_direction=255222736 GPU=NOT_RUN
+PROJECT_CPU case=scroll n=41 p50_us=1685.9 p95_us=2622.6 transfer_B_per_direction=100499364 GPU=NOT_RUN
+PROJECT_CPU case=split n=41 p50_us=1686.2 p95_us=2071.8 transfer_B_per_direction=99870588 GPU=NOT_RUN
+client=baseline
+PROJECT_CPU case=single_row n=41 p50_us=4117.9 p95_us=10147.4 transfer_B_per_direction=377856000 GPU=NOT_RUN
+PROJECT_CPU case=move n=41 p50_us=3552.7 p95_us=5203.1 transfer_B_per_direction=255004420 GPU=NOT_RUN
+PROJECT_CPU case=resize n=41 p50_us=3702.0 p95_us=11129.7 transfer_B_per_direction=255222736 GPU=NOT_RUN
+PROJECT_CPU case=scroll n=41 p50_us=2137.6 p95_us=3385.0 transfer_B_per_direction=100499364 GPU=NOT_RUN
+PROJECT_CPU case=split n=41 p50_us=2702.7 p95_us=5457.3 transfer_B_per_direction=99870588 GPU=NOT_RUN

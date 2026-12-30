@@ -335,7 +335,7 @@ uint64_t nextMedia(void* cookie)
 #ifdef N150_DESKTOP_TILE_FILE
 	queued=queued || r.permission.offer.tiles();
 #endif
-	return !r.recovery && queued && r.sequence<2046 && mediaHeld(cookie,sEpoch)
+	return !r.recovery && queued && r.sequence<n150_media::VcsTag::lastSerial && mediaHeld(cookie,sEpoch)
 		? ++r.sequence:0;
 }
 // HCP/tiles consume a service sequence at SUBMIT. AVC numbers are
@@ -347,7 +347,7 @@ bool mediaStopInRange(const DesktopMedia& r,const n150_media::VcsParkReturn& pro
 	if (r.issuer) {
 		const auto& o=r.permission.offer;
 		if (!r.delegated || !o.valid(r.delegated,sEpoch) || proof.serial<=r.before
-			|| proof.serial!=proof.id || !(r.profile&o.profiles) || (r.profile&(r.profile-1))
+			|| !proof.sequential() || !(r.profile&o.profiles) || (r.profile&(r.profile-1))
 			|| (o.profiles&~r.reference.profiles)) return false;
 		if (o.caps.codecs==RENKU_N150_CODEC_AVC_IP_ONLY) return r.sequence==r.before;
 		// A refused next submission may still owe BCS the previous real

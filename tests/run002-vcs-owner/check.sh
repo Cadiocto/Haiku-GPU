@@ -72,6 +72,7 @@ if ((${#tile_sources[@]})); then
     for scenario in {42..58}; do "$tmp/test" sequence "$scenario"; done
 fi
 for scenario in {22..41}; do "$tmp/test" sequence "$scenario"; done
+if [[ ${N150_TEST_LONG_VCS:-0} == 1 ]]; then N150_VCS_LONG=1 "$tmp/test" sequence 22; fi
 echo 'PASS repeated IP turns and changed STOP rejection, VCS=NOT_RUN'
 for scenario in 1 2 3 4 5 6 7 8; do "$tmp/test" "$scenario"; done
 echo 'PASS VD0 close scenarios=8 no-LOAD, drift, revoked lease, pin refusal, release failure VCS=NOT_RUN'

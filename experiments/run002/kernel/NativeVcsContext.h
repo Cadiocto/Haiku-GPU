@@ -6,6 +6,7 @@
 #ifndef RENKU_RUN002_NATIVE_VCS_CONTEXT_H
 #define RENKU_RUN002_NATIVE_VCS_CONTEXT_H
 #include "RenderAvcBatch.h"
+#include "NativeVcsParkLease.h"
 
 namespace n150_media {
 
@@ -104,13 +105,15 @@ struct VcsContext {
 		return r[0x21]==0x11081011 && r[0x30]==vd0+0x274 && r[0x32]==vd0+0x270
 			&& (uint64_t(r[0x31])<<32|r[0x33])==root;
 	}
-	static bool build(VcsGlobals g,uint64_t root,uint32_t va,unsigned tag,bool hcp=false,bool avp=false)
+	static bool build(VcsGlobals g,uint64_t root,uint32_t va,unsigned tag,bool hcp=false,bool avp=false,
+		uint32_t stamp=0)
 	{
-		if ((avp && (!hcp || !avpModel)) || !g.valid() || !n150_copy::validDmaPage(root) || !tag || tag>2046
+		if ((avp && (!hcp || !avpModel)) || !g.valid() || !n150_copy::validDmaPage(root) || !tag || tag>VcsTag::limit
+			|| (stamp && VcsTag::id(stamp)!=tag)
 			|| (root>=g.iova && root-g.iova<g.pages*4096) || va!=0x201000) return false;
 		const uint32_t ctx=g.lrca(),indirect=ctx+8192;
 		memset(g.cpu,0,g.pages*4096);
-		ringImage(g,va,tag,hcp,false,avp);
+		ringImage(g,va,stamp ? stamp:tag,hcp,false,avp);
 		for (unsigned i=0;i<12;++i) g.status()[0x40/8+i]=UINT64_MAX;
 		auto* status=g.cpu+1024;
 		status[done/4]=status[errors/4]=status[conceal/4]=status[pre/4]=poison;

@@ -16,6 +16,9 @@ struct VcsEviction {
 	uint64_t serial;
 	uint32_t id,cursor,status,error,conceal;
 	bool loaded;
+	uint32_t series=0;
+	uint32_t stamp() const { return series ? uint32_t(serial):id; }
+	bool sequential() const { return VcsTag::matches(serial,id,series); }
 };
 
 // Only a service-owned, noncopyable chain may move a fully retired VD0
@@ -27,7 +30,8 @@ public:
 	VcsContinuation()=default;
 	VcsContinuation(const VcsContinuation&)=delete;
 	VcsContinuation& operator=(const VcsContinuation&)=delete;
-	bool ready(uint64_t e) const { return state==Ready && proof.valid(e) && proof.id<2046; }
+	bool ready(uint64_t e) const { return state==Ready && proof.valid(e) && proof.sequential()
+		&& proof.serial==visibleSerial && proof.serial<VcsTag::lastSerial; }
 	bool returned(const VcsParkReturn& receipt) {
 		if (state!=Stopped || !proof.same(receipt)) return false;
 		state=Ready;
@@ -37,7 +41,7 @@ public:
 	// A forced drain in UNBIND may evict very real work. It must not be
 	// mistaken for an acknowledged WAIT with synchronized output.
 	bool expects(uint64_t serial) const {
-		return state==Active && serial && serial<=2046 && serial==visibleSerial+1;
+		return state==Active && serial && serial<=VcsTag::lastSerial && serial==visibleSerial+1;
 	}
 	const VcsEviction* visible(uint64_t serial) {
 		if (hcp || !accepts(serial)) return nullptr;
@@ -58,7 +62,7 @@ private:
 	}
 	bool accepts(uint64_t serial) const {
 		return expects(serial) && observed.loaded && observed.serial==serial
-			&& observed.id==serial && clean(observed);
+			&& observed.sequential() && clean(observed);
 	}
 	friend class NativeHevcProbe;
 	template<bool> friend class NativeTileProbe;
@@ -134,6 +138,7 @@ public:
 			if (c->proof.epoch) {
 				f.base=c->proof.start;
 				fId=c->proof.id;
+				fSeries=c->proof.series;
 				fSerial=c->proof.serial;
 				fStatus=c->proof.status;
 			}
@@ -146,7 +151,7 @@ public:
 	bool remap(const VcsParkReturn& proof,volatile uint32_t* page)
 	{
 		if (!fBacking || !f.renew || f.hcp || !proof.valid(f.epoch)
-			|| proof.serial!=fSerial || proof.id!=fId || fStatus!=proof.status
+			|| proof.serial!=fSerial || proof.id!=fId || proof.series!=fSeries || fStatus!=proof.status
 			|| proof.start!=f.base || fLost || fClaimed || fArmed || fPending
 			|| fLoaded || fStopped || g.cpu || !fBacking->releasable()
 			|| bool(page)==bool(f.regs) || uintptr_t(page)%4096) return false;
@@ -166,6 +171,20 @@ private:
 		auto& q=self(p);
 		return e && e==q.f.epoch && !q.fClaimed && q.f.evicted(q.f.cookie,e);
 	}
+	// Only the acknowledged immediately preceding eviction permits a
+	// new tag series. renew() independently checks the disabled ring
+	// twice and returns its exact prior receipt before any re-use.
+	bool canIssue(uint64_t serial) const
+	{
+		if (!f.continuation) return !fSeries && fId<VcsTag::limit;
+		const auto& c=*f.continuation;
+		if (!c.expects(serial) || fSerial+1!=serial) return false;
+		if (!fSerial) return !fId && !fSeries && !c.observed.loaded;
+		const auto& previous=c.observed;
+		return previous.loaded && previous.serial==fSerial && previous.id==fId
+			&& previous.series==fSeries && previous.status==fStatus && previous.sequential();
+	}
+	uint32_t stamp() const { return fSeries ? uint32_t(fSerial):fId; }
 	static bool readyForRoot(void* p,uint64_t e,uint64_t root,uint64_t serial)
 	{
 		auto& q=self(p);
@@ -174,13 +193,13 @@ private:
 				|| q.f.continuation->hcp!=q.f.hcp
 				|| q.f.continuation->avp!=q.fBacking->avp()
 				|| (q.fBacking->avp() && !VcsContext::avpModel)))
-			|| !q.f.renew || !held(p,e) || !absent(p,e) || q.fPending || q.fId>=2046
+			|| !q.f.renew || !held(p,e) || !absent(p,e) || q.fPending || !q.canIssue(serial)
 			|| serial<=q.fSerial || !q.fBacking->acceptsRoot(e,root)
 			|| !q.f.renew(q.f.cookie,e,root,serial,prior)
 			|| !held(p,e) || !absent(p,e) || !q.fBacking->acceptsRoot(e,root)) return false;
 		if (q.fSerial ? (!prior.valid(e) || prior.start!=q.f.base || prior.status!=q.fStatus
-				|| prior.serial!=q.fSerial || prior.id!=q.fId)
-			:(prior.epoch || prior.start || prior.tail || prior.status || prior.serial || prior.id)) return false;
+				|| prior.serial!=q.fSerial || prior.id!=q.fId || prior.series!=q.fSeries)
+			:(prior.epoch || prior.start || prior.tail || prior.status || prior.serial || prior.id || prior.series)) return false;
 		q.fPrior=prior;
 		q.fPending=serial;
 		q.fRoot=root;
@@ -240,7 +259,7 @@ private:
 	{
 		auto& q=self(p);
 		if (!held(p,e) || !t.owner || !t.context || !t.sequence || !t.target
-			|| serial<=q.fSerial || q.fId>=2046 || va!=0x201000
+			|| serial<=q.fSerial || !q.canIssue(serial) || va!=0x201000
 			|| (q.f.renew && (q.fPending!=serial || q.fRoot!=root))
 			|| q.f.hcp!=q.fBacking->hcp()
 			|| (q.f.hcp ? !q.fBacking->verifyHcp(e,root,serial,bytes):!AvcBatch::validBytes(bytes,false)
@@ -270,7 +289,11 @@ private:
 		fSerial=serial;
 		fTag=tag;
 		fWritten=fConsumed=fSeen=0;
-		if (!VcsContext::build(g,root,va,++fId,f.hcp,fBacking->avp())
+		if (f.continuation) {
+			fId=VcsTag::id(serial);
+			fSeries=VcsTag::series(serial);
+		} else ++fId;
+		if (!VcsContext::build(g,root,va,fId,f.hcp,fBacking->avp(),stamp())
 			|| !n150_copy::syncPinnedVtdTables(g.cpu,g.pages) || !live()
 			|| !f.evicted(f.cookie,f.epoch)) return B_BAD_DATA;
 		fClaimed=true; // bind itself can have a partial effect
@@ -286,7 +309,7 @@ private:
 				if (i==4) {
 					if (f.hcp && (!fBacking->verifyHcp(f.epoch,root,serial,fBytes)
 						|| !advance(start+90000) || !live() || !ready(i)
-						|| !C::hcpImage(g,root,fId,fBacking->avp()))) return false;
+						|| !C::hcpImage(g,root,stamp(),fBacking->avp()))) return false;
 					fLoaded=true;
 				}
 				fWritten=i+1;
@@ -365,10 +388,10 @@ private:
 			// Read the saved root and immutable status commands only
 			// after both CSB events, then once more under STOP.
 			if (f.hcp && (!n150_copy::syncPinnedVtdTables(g.cpu,4) || !live()
-				|| !C::hcpImage(g,fJobRoot,fId,fBacking->avp()))) return false;
+				|| !C::hcpImage(g,fJobRoot,stamp(),fBacking->avp()))) return false;
 			const auto* s=reinterpret_cast<const volatile uint32_t*>(g.status());
 			const auto err=s[C::errors/4],mb=s[C::conceal/4];
-			if (s[C::pre/4]!=fId || s[C::done/4]!=fId || err==C::poison
+			if (s[C::pre/4]!=stamp() || s[C::done/4]!=stamp() || err==C::poison
 				|| mb==C::poison || s[0xc8/4]) return false;
 			const auto status=f.regs[0x234/4];
 			if (fStopped) return fCursor==cursor && status==fStatus && err==fError && mb==fMbs;
@@ -459,7 +482,7 @@ private:
 					return true;
 				})) return fail();
 		}
-		const auto proof=fLoaded ? VcsEviction{fSerial,fId,fCursor,fStatus,fError,fMbs,true}
+		const auto proof=fLoaded ? VcsEviction{fSerial,fId,fCursor,fStatus,fError,fMbs,true,fSeries}
 			:VcsEviction{};
 		if (!f.unbind(f.cookie,f.epoch,g,proof) || !f.evicted(f.cookie,f.epoch)) return fail();
 		if (f.continuation && proof.loaded) f.continuation->observed=proof;
@@ -476,7 +499,7 @@ private:
 	VideoTag fTag{};
 	uint64_t fSerial=0,fEvents[2]{};
 	int64_t fLast=0;
-	unsigned fId=0,fConsumed=0,fSeen=0,fWritten=0;
+	unsigned fId=0,fSeries=0,fConsumed=0,fSeen=0,fWritten=0;
 	uint32_t fCursor=0,fStatus=0,fError=0,fMbs=0;
 	bool fClaimed=false,fArmed=false,fLoaded=false,fStopped=false,fLost=false;
 };

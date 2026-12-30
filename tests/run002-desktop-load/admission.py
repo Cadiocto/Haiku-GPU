@@ -15,7 +15,6 @@ FIELDS = ['pressure','late','added_ns','added_cpu_ns','runqueue_ns','slices','io
 
 
 def stage(work):
-    point = 'if (!clips) readback<true>(in,out,cmd,clean);'
     preamble = ('#include <stdint.h>\nextern "C" void pauseBeforeExec();\n'
                 'extern "C" int64_t admissionClock(int64_t,int64_t);\n')
     for name in ('baseline.cpp','N150FrameClient.cpp'):
@@ -23,6 +22,8 @@ def stage(work):
         if name=='baseline.cpp' and not f.exists():
             continue
         text=f.read_text()
+        point = ('if (!clips)' if name=='baseline.cpp' else 'if (!clips && !fused)')
+        point += ' readback<true>(in,out,cmd,clean);'
         report.require(text.count(point)==1,'ambiguous preparation stage')
         text=preamble+text.replace(point, point+'\n\tpauseBeforeExec();')
         if name!='baseline.cpp':

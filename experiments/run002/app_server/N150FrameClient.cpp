@@ -212,27 +212,42 @@ void clearProjection(uint8_t* in,uint8_t* out,const n150_frame_command& cmd)
 	}
 }
 
-#if defined(N150_OVERLAP_SCROLL) && N150_OVERLAP_SCROLL
-// A single scroll has exactly one source and destination span per
-// participating row. Capture each source pixel once and invert it at
-// the destination. Only the difference source minus destination needs
-// the original pixel as an output guard. Never read an unowned gap.
-bool prepareScroll(Surface logical,uint8_t* in,uint8_t* out,const n150_frame_rect& r,bool alreadyClear)
+// Only after a verified dense layer with coincident COPY coordinates.
+// Its input and output were identical and zero outside that rectangle.
+// The next COPY overwrites its rectangle completely, so only the exposed
+// part of the old one needs clearing, including moves across both axes.
+void clearExposed(uint8_t* in,uint8_t* out,const n150_frame_rect& old,const n150_frame_rect& next)
 {
-	// Overlap saves one scratch write and one scratch read per pixel.
-	// Keep the normal preparation for small and disjoint moves.
-	const unsigned dx=r.fromX<r.x ? r.x-r.fromX:r.fromX-r.x;
-	const unsigned dy=r.fromY<r.y ? r.y-r.fromY:r.fromY-r.y;
-	if (dx>=r.w || dy>=r.h || (r.w-dx)*(r.h-dy)<W*H/2) return false;
+	const unsigned right=old.x+old.w;
+	const unsigned left=std::max(old.x,next.x);
+	const unsigned end=std::min(right,next.x+next.w);
+	for (unsigned y=old.y;y<old.y+old.h;++y) {
+		const auto clear=[&](unsigned x,unsigned width) {
+			memset(in+y*P+4*x,0,4*width);
+			memset(out+y*P+4*x,0,4*width);
+		};
+		if (y<next.y || y>=next.y+next.h || left>=end) clear(old.x,old.w);
+		else {
+			if (old.x<left) clear(old.x,left-old.x);
+			if (end<right) clear(end,right-end);
+		}
+	}
+}
+
+// A single COPY has exactly one source and destination span per row.
+// Read each borrowed pixel once and write the snapshot and poison together.
+// With dirty scratch, zero only their complements. For a shifted scroll,
+// seed the exposed source guards from the snapshot after gap initialization.
+void prepareCopy(LayerSource source,uint8_t* in,uint8_t* out,const n150_frame_rect& r,bool alreadyClear)
+{
 	const size_t bytes=r.w*4;
 	size_t src=r.fromY*P+4*r.fromX,dst=r.y*P+4*r.x;
-	const auto* row=logical.pixels+size_t(r.fromY)*logical.pitch+4*r.fromX;
 	if (!alreadyClear) {
 		memset(in,0,src);
 		memset(out,0,dst);
 	}
 	for (unsigned y=0;y<r.h;++y) {
-		const auto* pixels=row+size_t(y)*logical.pitch;
+		const auto* pixels=source.pixels+size_t(y)*source.pitch;
 		size_t k=0;
 #if defined(__SSE2__)
 		for (;k+16<=bytes;k+=16) {
@@ -263,10 +278,8 @@ bool prepareScroll(Surface logical,uint8_t* in,uint8_t* out,const n150_frame_rec
 	}
 	// Seeding after gap initialization also handles both directions
 	// of diagonal overlap. All guard values come from the snapshot.
-	sourceGuards<false>(in,out,r);
-	return true;
+	if (r.fromX!=r.x || r.fromY!=r.y) sourceGuards<false>(in,out,r);
 }
-#endif
 
 // All sources in an opaque COPY band map to their destination coordinates.
 // clean guarantees that the two scratch images, including gaps, are zero.
@@ -650,31 +663,10 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		fills&=cmd.rect[i].op==N150_FRAME_FILL;
 		copies&=cmd.rect[i].op==N150_FRAME_COPY;
 	}
-	// Layer sources coincide with their destinations. A direct BView
-	// fill has no input. A direct scroll can restore both scratch images
-	// by clearing every source AND destination after the last commit.
-	// A single window scroll (for example 959x639) can reuse the same
-	// zero gaps as an opaque layer. Preserve the shifted BLT coordinates.
-	const bool sparse=(layers || fills || (window && count==1))
-		? download<=B/3 : copies && download<=B/6;
-	const bool clean=sparse && fScratchClear;
-	// A sparse CopyRegion has disjoint destinations but may have
-	// intersecting sources. Gather from the validated original spans
-	// into their final locations in the private input. This keeps both
-	// DMA images eligible for consecutive sparse staging. BLTs still
-	// copy between distinct surfaces and every byte is verified before
-	// any write to the logical image. Never treat a move as a layer.
-	const bool move=!layers && sparse && copies && count>1;
-	LayerSource sources[N150_FRAME_MAX];
-	if (move) for (unsigned i=0;i<count;++i) {
-		auto& r=cmd.rect[i];
-		const Surface& src=window ? *window:logical;
-		sources[i]={src.pixels+size_t(r.fromY)*src.pitch+4*r.fromX,src.pitch};
-		r.fromX=r.x;
-		r.fromY=r.y;
-	}
-	const bool clips=move || (layers && clean && copies);
-	const bool band=layers && clips && std::all_of(cmd.rect,cmd.rect+count,[&](const n150_frame_rect& r) {
+	// Eligibility for row comparison is independent of scratch reuse.
+	// In particular, a changed stripe on a large window can become a
+	// sparse submission even when its previous frame was dense.
+	const bool band=layers && copies && std::all_of(cmd.rect,cmd.rect+count,[&](const n150_frame_rect& r) {
 		return r.y==cmd.rect[0].y && r.h==cmd.rect[0].h;
 	});
 	// Even an unchanged opaque layer must submit after the peer turn.
@@ -696,6 +688,30 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 			t.keptPixels+=cmd.rect[i].w*cmd.rect[i].h;
 		return true;
 	}
+	// Layer sources coincide with their destinations. A direct BView
+	// fill has no input. A direct scroll can restore both scratch images
+	// by clearing every source AND destination after the last commit.
+	// A fragmented window scroll and its unclipped counterpart share
+	// the same bound. Projected fragments have disjoint destinations.
+	const bool sparse=(layers || fills || window)
+		? download<=B/3 : copies && download<=B/6;
+	const bool clean=sparse && fScratchClear;
+	// A sparse CopyRegion has disjoint destinations but may have
+	// intersecting sources. Gather from the validated original spans
+	// into their final locations in the private input. This keeps both
+	// DMA images eligible for consecutive sparse staging. BLTs still
+	// copy between distinct surfaces and every byte is verified before
+	// any write to the logical image. Never treat a move as a layer.
+	const bool move=!layers && sparse && copies && count>1;
+	LayerSource sources[N150_FRAME_MAX];
+	if (move) for (unsigned i=0;i<count;++i) {
+		auto& r=cmd.rect[i];
+		const Surface& src=window ? *window:logical;
+		sources[i]={src.pixels+size_t(r.fromY)*src.pitch+4*r.fromX,src.pitch};
+		r.fromX=r.x;
+		r.fromY=r.y;
+	}
+	const bool clips=move || (layers && clean && copies);
 	fLogical=uintptr_t(logical.pixels);
 	fFront=uintptr_t(front.pixels);
 	fDesktop=generation;
@@ -714,17 +730,27 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		return logical.pixels+size_t(y)*logical.pitch+4*x;
 	};
 	const auto offset=[](unsigned x,unsigned y) { return y*P+4*x; };
+	const auto& single=cmd.rect[0];
+	bool fused=count==1 && copies && !clips && (layers || (window && !clean));
 #if defined(N150_OVERLAP_SCROLL) && N150_OVERLAP_SCROLL
-	const bool scroll=!window && !layers && copies && count==1 && !sparse
-		&& prepareScroll(logical,in,out,cmd.rect[0],fScratchClear);
-#else
-	constexpr bool scroll=false;
+	if (!window && !layers && copies && count==1 && !sparse) {
+		const unsigned dx=single.fromX<single.x ? single.x-single.fromX:single.fromX-single.x;
+		const unsigned dy=single.fromY<single.y ? single.y-single.fromY:single.fromY-single.y;
+		fused=dx<single.w && dy<single.h && (single.w-dx)*(single.h-dy)>=W*H/2;
+	}
 #endif
-	fScratchClear=false;
-	if (!scroll && !clean && (count!=1 || cmd.rect[0].op!=N150_FRAME_COPY
-		|| cmd.rect[0].w!=W || cmd.rect[0].h!=H)) memset(in,0,B);
-	if (scroll) upload=download;
-	else if (clips) {
+	if (!fused && !clean && (count!=1 || single.op!=N150_FRAME_COPY
+		|| single.w!=W || single.h!=H)) memset(in,0,B);
+	if (fused) {
+		const LayerSource source=layers
+			? LayerSource{layers[0].pixels+size_t(first)*layers[0].pitch,layers[0].pitch}
+			: LayerSource{at(single.fromX,single.fromY),logical.pitch};
+		const bool reuse=layers && fDenseLayer.w;
+		if (reuse) clearExposed(in,out,fDenseLayer,single);
+		prepareCopy(source,in,out,single,fScratchClear || reuse);
+		upload=download;
+		if (layers) t.layerInput+=upload;
+	} else if (clips) {
 		if (!clean) memset(out,0,B);
 		copyClips<false>(logical,in,out,cmd.rect,move ? sources:layers,count,first);
 		upload=download;
@@ -734,7 +760,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		const size_t bytes=4*r.w*r.h;
 		if (r.op==N150_FRAME_FILL) continue;
 		upload+=bytes;
-		const auto* pixels=layers ? layers[i].pixels:at(r.fromX,r.fromY);
+		const auto* pixels=layers ? layers[i].pixels+size_t(first)*layers[i].pitch:at(r.fromX,r.fromY);
 		const auto pitch=layers ? layers[i].pitch:logical.pitch;
 		const auto src=offset(r.fromX,r.fromY);
 		transfer(in+src,P,pixels,pitch,r.w,r.h);
@@ -745,7 +771,9 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	cmd.version=N150_FRAME_VERSION;
 	cmd.operation=N150_FRAME_REGIONS;
 	cmd.count=count;
-	if (!clips && !scroll) readback<true>(in,out,cmd,clean);
+	fScratchClear=false;
+	fDenseLayer.w=0;
+	if (!clips && !fused) readback<true>(in,out,cmd,clean);
 #ifdef N150_LAYER_ADMISSION_US
 	// Optional admission limit, never a GPU timeout. Before assigning a
 	// sequence number, a late fragmented layer batch may still leave all
@@ -829,6 +857,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	// command order before committing the last target would destroy data.
 	if (sparse && !clips) clearProjection(in,out,expected);
 	fScratchClear=sparse;
+	if (!sparse && fused && layers) fDenseLayer=expected.rect[0];
 	if (sparse && layers) {
 		t.clearedBytes+=upload+download;
 		if (clean) {

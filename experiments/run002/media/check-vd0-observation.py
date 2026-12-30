@@ -61,7 +61,7 @@ def _observe(lines, previous=None):
         require(ok == '1', 'cache pair rejected')
     end, serial, ident, after = ring(5, 1)
     require(end == gen, 'epoch changed')
-    require(0 < ident <= 2046 and ident <= serial < 1 << 64, 'no valid terminal CSB tag or serial')
+    require(0 < serial < 0xffffffff and ident == (serial-1) % 2046+1, 'no valid terminal CSB tag or serial')
     require(after & 1 and (not (after & 0xc000) or (not after & 0x3000 and after & 0x8000)),
             'invalid terminal EL_STATUS')
     match(6, f'BACK gen={gen} proof=1 serial={serial} id={ident}', 'BCS return or STOP receipt missing')

@@ -125,7 +125,8 @@ VcsParkLease cold()
 				if (model.expectedRoot) {
 					const auto* lrca=model.g.cpu+3*1024;
 					assert((uint64_t(lrca[0x31])<<32|lrca[0x33])==model.expectedRoot);
-					assert(model.g.ring()[4]==model.expectedId && model.g.ring()[35]==model.expectedId);
+					const auto stamp=model.expectedSerial>2046 ? model.expectedSerial:model.expectedId;
+					assert(model.g.ring()[4]==stamp && model.g.ring()[35]==stamp);
 					regs[0x550/4]=0; // the posted LOAD pulse is consumed
 				}
 				model.issued=true;

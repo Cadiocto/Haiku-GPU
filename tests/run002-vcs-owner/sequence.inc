@@ -112,7 +112,8 @@ void test(unsigned c)
 		const auto time=model.now;
 		model={};
 		model.now=time;
-		model.expectedSerial=model.expectedId=submitted;
+		model.expectedSerial=submitted;
+		model.expectedId=1+(submitted-1)%2046;
 		model.expectedRoot=root0+(at%2)*layout.bo[L::Tables].bytes;
 		model.breadcrumb=AvcBatch::slices+(at ? 28:18);
 		if ((at==1 && scenario==Error) || (submitted==5 && scenario==ChainMfxError))

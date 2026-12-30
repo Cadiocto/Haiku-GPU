@@ -362,8 +362,11 @@ static void run(unsigned rotation, bool lose)
 	printf("WINDOW angle=%u sequence=%u copy=%u fill=%u batch=%u pixels=%llu drop=%u GPU=NOT_RUN\n",
 		rotation,n,n/2,n/4,n/4,(unsigned long long)total,unsigned(lose));
 }
+#include "window-projection.inc"
+
 int main(int argc,char** argv)
 {
+	for (auto angle:{90u,270u}) { projections(angle); splitScroll(angle); }
 	for (auto angle:{90u,270u}) for (bool lose:{true,false}) {
 		if (argc==2 && angle==90 && !lose) {
 			trace=fopen(argv[1],"w");

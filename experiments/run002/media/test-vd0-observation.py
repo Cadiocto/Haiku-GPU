@@ -55,6 +55,14 @@ def refused(lines, check=pair):
     raise AssertionError(lines)
 
 
+for last in (2046,2047,4092,4093,0xfffffffe):
+    tag = (last-1) % 2046+1
+    def receipt(ident):
+        return [s.replace(f'id={last}', f'id={ident}') for s in turn(0, last, 1, 1)]
+    assert observe(receipt(tag))['csb_id'] == tag
+    refused(receipt(tag % 2046+1), observe)
+for last in (0xffffffff, 2**32, 2**64-1):
+    refused(receipt((last-1) % 2046+1), observe)
 refused(rows, observe)
 refused(avc, observe)
 refused(archive, api['read'])

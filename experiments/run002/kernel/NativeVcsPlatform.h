@@ -64,13 +64,13 @@ public:
 		if (!c || c->state!=VcsContinuation::Active || lost || spent || pending || pendingRoot
 			|| installed || hws || started || image.cpu || ticket.serial || !lastIova || !lastTicket
 			|| !proof.same(prior) || !proof.valid(owner.epoch) || !retired.loaded
-			|| completed!=proof.serial || c->visibleSerial!=completed
+			|| !proof.sequential() || completed!=proof.serial || c->visibleSerial!=completed
 			|| (c->proof.epoch && !proof.newer(c->proof))) return false;
 		// A forced drain can return a stopped VD0 to BCS. Only the exact
 		// status sampled for the acknowledged codec can seed a later file.
 		const auto& seen=c->observed;
 		if (!seen.loaded || !c->clean(retired) || retired.serial!=seen.serial
-			|| retired.id!=seen.id || retired.cursor!=seen.cursor || retired.status!=seen.status
+			|| retired.series!=seen.series || retired.id!=seen.id || retired.cursor!=seen.cursor || retired.status!=seen.status
 			|| retired.error!=seen.error || retired.conceal!=seen.conceal) return false;
 		c->proof=proof;
 		c->eviction=retired;
@@ -282,7 +282,7 @@ private:
 		d.hws=false;
 		if (!d.live(e) || !d.grant.release(&d.ticket)) return false;
 		if (d.owner.prediction && proof.loaded) {
-			d.prior={e,g.base,VcsContext::tail,proof.status,proof.serial,proof.id};
+			d.prior={e,g.base,VcsContext::tail,proof.status,proof.serial,proof.id,proof.series};
 			d.completed=proof.serial;
 			d.lastIova=g.iova;
 			d.pending=d.pendingRoot=0;

@@ -21,8 +21,8 @@ struct QueueModel {
 		signaled=true;
 		const unsigned id=(regs[0x514/4]>>5)&0x7ff;
 		auto* s=status();
-		if (scenario!=NoPre) s[0x10c/4]=id;
-		if (scenario!=NoDone) s[0x100/4]=id;
+		if (scenario!=NoPre) s[0x10c/4]=g.ring()[4];
+		if (scenario!=NoDone) s[0x100/4]=g.ring()[35];
 		if (scenario!=NoError) s[0x104/4]=scenario==Error ? 1:0x400;
 		if (scenario!=NoMbs) s[0x108/4]=scenario==Conceal ? 12:0x30000;
 		const uint64_t engine=scenario==BadEngine ? 0x18:8;

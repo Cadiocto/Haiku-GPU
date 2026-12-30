@@ -54,6 +54,44 @@ void check(bool expected,VcsEviction proof=complete)
 }
 void test()
 {
+	// Same 11-bit CSB identity in three distinct series. A replay of
+	// either status store, either ring immediate or a stale receipt fails.
+	static_assert(VcsTag::id(0)==0 && VcsTag::id(UINT32_MAX)==0
+		&& VcsTag::id(UINT64_MAX)==0 && VcsTag::id(UINT32_MAX-1)!=0);
+	for (unsigned turn:{1u,2u}) {
+		prepare();
+		auto wrapped=complete;
+		wrapped.series=turn;
+		const unsigned stamp=wrapped.serial=turn*2046+wrapped.id;
+		assert(wrapped.sequential());
+		check(false,wrapped);
+		const unsigned offsets[]={4,35,1024+0x100/4,1024+0x10c/4};
+		for (auto at:offsets) pages[at]=stamp;
+		check(true,wrapped);
+		for (auto at:offsets) {
+			pages[at]-=2046;
+			check(false,wrapped);
+			pages[at]+=2046;
+		}
+		auto old=wrapped;
+		--old.series;
+		old.serial-=2046;
+		check(false,old);
+		auto bad=wrapped;
+		++bad.series;
+		check(false,bad);
+		VcsParkReturn prev{epoch,g.base,176,1,old.serial,old.id,old.series};
+		VcsParkReturn next{epoch,g.base,176,1,stamp,wrapped.id,turn};
+		assert(next.newer(prev) && !prev.newer(next) && !prev.same(next));
+		assert(!next.newer(next));
+		++next.id;
+		assert(!next.valid(epoch) && !next.newer(prev));
+		assert(!VcsContext::build(g,0x200000,0x201000,wrapped.id,false,false,stamp+1));
+		assert(!VcsContext::build(g,0x200000,0x201000,wrapped.id,false,false,UINT32_MAX));
+		assert(VcsContext::build(g,0x200000,0x201000,wrapped.id,true,false,stamp));
+		assert(VcsContext::hcpImage(g,0x200000,stamp));
+		assert(!VcsContext::hcpImage(g,0x200000,stamp-2046));
+	}
 	prepare(false);
 	check(true,{});
 	check(false);

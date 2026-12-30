@@ -49,7 +49,9 @@ public:
 	{
 		assert(peerHeld(e,i) && proof && proof->valid(e));
 		assert(!turns || proof->newer(previous));
-		assert(proof->id==(expected ? expected:(turns+1)*3) && proof->serial==proof->id);
+		const auto serial=expected ? expected:(turns+1)*3;
+		assert(proof->serial==serial && proof->id==1+(serial-1)%2046
+			&& proof->series==(serial-1)/2046);
 		assert(!model.pinned && !model.attached && storage.releasable());
 		assert(!gates::vcs::grant.ticket.serial && !memcmp(table,baseline,sizeof(baseline)));
 		assert(!gN150VideoEngine.generation(&gN150RenderService));
@@ -118,6 +120,7 @@ static void runVcsChain(unsigned scenario)
 	assert(!peer.verifiedVideo(owner,epoch,chain,bad));
 	assert(!peer.verifiedVideo(owner,epoch+1,chain,gates::sVcsGrant));
 	assert(!chain.returned(owner.previous));
+	const bool longRun=scenario==Chain && getenv("N150_VCS_LONG");
 	for (unsigned i=1;i<=2;++i) {
 		auto l=peerModel;
 		l.vd0=owner.pausePeer(epoch,2);
@@ -159,6 +162,15 @@ static void runVcsChain(unsigned scenario)
 			return;
 		}
 		assert(status==B_OK && n==3 && !y && !uv);
+		if (longRun) {
+			// First boundary coincides with a file change. The second
+			// falls within a file. No directly seeded queue counters.
+			const unsigned last=i==1 ? 2046:4095;
+			while (submitted<last)
+				assert(runVcsPrediction(epoch,picture::serial+i,n,y,uv)==B_OK && n==3 && !y && !uv);
+			assert(submitted==last);
+			owner.expected=last;
+		}
 		if (scenario>=HcpPublish) {
 			// Two model worker files with 8 fresh visible AVC loads each.
 			// Complete the turn with two shorter bindings (3+3+2).
@@ -181,9 +193,22 @@ static void runVcsChain(unsigned scenario)
 		}
 		assert(next.stop()==B_OK && next.receipt(proof) && proof.newer(owner.previous));
 		assert(!references && !chain.ready(epoch) && !chain.returned(owner.previous));
+		if (longRun) {
+			auto stale=proof;
+			++stale.series;
+			assert(!stale.valid(epoch) && !chain.returned(stale));
+			stale=proof;
+			stale.serial-=2046;
+			assert(!stale.valid(epoch) && !chain.returned(stale));
+		}
 		assert(owner.resumePeer(epoch,2,&proof) && chain.returned(proof));
 		assert(chain.ready(epoch) && !chain.returned(proof));
 		assert(!peer.verifiedVideo(owner,epoch,chain,gates::sVcsGrant));
+	}
+	if (longRun) {
+		assert(owner.turns==3 && submitted==4095 && chain.last()==4095);
+		puts("PASS VD0 continuation 4095 AVC model jobs, file and in-file tag renewal, GGTT returned GPU=NOT_RUN");
+		return;
 	}
 	if (scenario>=HcpPublish) return hcpSequence::publish(owner,chain);
 	assert(owner.turns==3 && submitted==9 && chain.last()==9);
