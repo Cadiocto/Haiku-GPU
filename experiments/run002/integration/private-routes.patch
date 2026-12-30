@@ -40,10 +40,18 @@ diff --git a/src/apps/mediaplayer/supplier/MediaFileTrackSupplier.cpp b/src/apps
 diff --git a/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.cpp b/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.cpp
 --- a/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.cpp
 +++ b/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.cpp
-@@ -327 +327 @@
+@@ -291,2 +291,5 @@
+-		if (frames > 0)
+-			_ReadUncachedFrames(buffer, pos, frames, time);
++		if (frames > 0 && _ReadUncachedFrames(buffer, pos, frames, time) != B_OK) {
++			// A synchronous fallback may have replaced just the missing
++			// interval with silence. It cannot certify the whole PCM span.
++			N150PlaybackTrace::CacheMiss() = true;
++		}
+@@ -327 +330 @@
 -	if (error == B_OK && (!fMediaTrack || !fBuffer))
 +	if (error == B_OK && (!fMediaTrack || !fBuffer || fBuffers.CountItems() == 0))
-@@ -341,2 +341,18 @@
+@@ -341,2 +344,18 @@
 -	if (fMediaTrack == NULL || fMediaTrack->DecodedFormat(&fFormat) != B_OK
 -		|| fFormat.type != B_MEDIA_RAW_AUDIO) {
 +	const status_t result = fMediaTrack
@@ -64,9 +72,47 @@ diff --git a/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.cpp b/src/app
 +		|| raw.buffer_size > INT32_MAX / kBehindBufferCount) {
 +		fprintf(stderr, "N150Player audio_format=invalid status=%ld\n",
 +			(long)B_MEDIA_BAD_FORMAT);
-@@ -437,0 +454,2 @@
+@@ -437,0 +457,2 @@
 +	if (data == NULL)
 +		return;
+@@ -549,2 +570,2 @@
+-		int32 startFrame = max(position, buffer->offset);
+-		int32 endFrame = min(position + frames, buffer->offset + buffer->size);
++		const int64 startFrame = max(position, buffer->offset);
++		const int64 endFrame = min(position + frames, buffer->offset + buffer->size);
+@@ -604,0 +626,12 @@
++	// The common case fits one block. Avoid building a temporary BList
++	// and sorting it while holding the read-ahead lock.
++	Buffer* hit = _FindBufferContaining(pos);
++	if (hit != NULL && hit->size - (pos - hit->offset) >= frames) {
++		_CopyFrames(hit->data, hit->offset, dest, pos, pos, frames);
++		hit->time_stamp = time;
++		dest = SkipFrames(dest, frames);
++		pos += frames;
++		frames = 0;
++		return;
++	}
++
+@@ -612,0 +646,11 @@
++		if (frames == 0)
++			return;
++		if (fReadAheadThread >= 0 && buffer->offset > pos) {
++			// A seek can leave several disjoint cache hits. Silence
++			// just this gap and resume at the next available sample.
++			const int64 gap = min(frames, buffer->offset - pos);
++			dest = ReadSilence(dest, gap);
++			pos += gap;
++			frames -= gap;
++			N150PlaybackTrace::CacheMiss() = true;
++		}
+@@ -622,0 +667,4 @@
++	// In real time only the tail is left for Read() to silence. In
++	// synchronous mode preserve the complete suffix before refilling.
++	if (fReadAheadThread >= 0 || frames == 0)
++		return;
+@@ -627 +675 @@
+-		 i++) {
++		 i--) {
 diff --git a/src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp b/src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp
 --- a/src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp
 +++ b/src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp

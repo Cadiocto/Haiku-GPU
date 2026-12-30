@@ -1,0 +1,9 @@
+DIRECT_APP_STAGING=PASS PRIVATE_KIT=1 SYSTEM_HANDLERS=0
+DIRECT_STAGING=PASS NATIVE_COMPILE=NOT_RUN
+HOST_PLAYER private=0 audio_minus_video_base_us=100000 buffers=12000 short=2017 crossed_guard=2008 wrong_offset=6983 devices=NONE
+HOST_PLAYER private=1 audio_minus_video_base_us=0 buffers=12000 short=0 crossed_guard=0 wrong_offset=0 devices=NONE
+HOST_PCM_CACHE=PASS stereo_cases=3075 mismatched=0 long_position_cases=1025 long_mismatched=0 sync_refill=48/48 error_reported=1 suffix_intact=1 hits=4096 temporary_list_adds=0 mixer=MOCK speaker=UNMEASURED
+HOST_PLAYBACK_TRACE=PASS transitions=play-pause-seek-resume reopen=1 replay=1 concurrent=2000 overflow=REJECTED prefetch=1 cache_miss=1 mixer=MOCK panel=UNMEASURED
+DIRECT_PACKAGE_POLICY=PASS HOST_MODEL=1
+DIRECT_LOADER_SYMBOLS=PASS EXECUTED=0
+DIRECT_NATIVE_STAGING=PASS IMMUTABLE=PASS ELF_POLICY=PASS HOST_ONLY=1 NATIVE_COMPILE=NOT_RUN

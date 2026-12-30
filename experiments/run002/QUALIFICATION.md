@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №16 · N150Player · сохранение PCM после перемотки
+
+TL18-16/pcm-before-after.log и pcm16.log. На старом коде неверны 3012/3075 раскладок и 1019/1025 у границы 2^31. После исправления 4100/4100, при отказе чтения пропуск 48 вместо 144 отсчётов. ASan и UBSan, LSan отключён. В minute-v3-6.log пять профилей по 2×2070 кадров 1920×1080 с seek, сверка Y и UV, синтетические поверхности без GPU. Это отдельное испытание транспорта, без оценки скорости показа или звука.
+
+[Вход ee8e4c7c75](https://github.com/Cadiocto/Haiku-GPU/commit/ee8e4c7c75060266ab47ed30621471baa0cec4d9)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №16 · Iris №38 · разделение памяти при resize
 
 TL18-16/cold38.log, isolated38.log и try39.log. №38, SHA256 ZIP 1ffcecff5f28d8db18534dfd7f3f3b74b06260cc220dc6bec00a59bcbfc09c9e. По 233/277 post-sync на draw/texture в cold. Повтор image-storage.py ARTIFACT GENXML, rc=0. Локально собран вариант GL, проверены точные входные blob Mesa и генерация патча. Новый эксперимент требует сборки Linux Mesa. Никаких синтетических завершений GPU.

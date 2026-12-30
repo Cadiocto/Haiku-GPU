@@ -36,6 +36,23 @@ static inline int64_t system_time() {
 }
 """)
     (tmp/"Referenceable.h").write_text("struct BReferenceable { virtual ~BReferenceable() {} int CountReferences() const { return 1; } };")
+    reader = (app/"audio/AudioReader.cpp").read_text()
+    cache = reader[reader.index("template<typename sample_t>\ninline void\nfill_buffer"):
+                   reader.index("void\nAudioReader::ReverseFrames(")]
+    cache += track[track.index("struct MediaTrackAudioSupplier::Buffer {"):
+                   track.index("// #pragma mark - MediaTrackAudioSupplier")]
+    for token in ("void\nMediaTrackAudioSupplier::_CopyFrames(void*",
+                  "MediaTrackAudioSupplier::Buffer*\nMediaTrackAudioSupplier::_BufferAt(",
+                  "MediaTrackAudioSupplier::Buffer*\nMediaTrackAudioSupplier::_FindBufferContaining(",
+                  "void\nMediaTrackAudioSupplier::_GetBuffersFor(",
+                  "void\nMediaTrackAudioSupplier::_ReadCachedFrames("):
+        start = track.index(token)
+        cache += track[start:track.index("\n}", start)+2]+"\n"
+    (tmp/"cache.inc").write_text(cache+read)
+    subprocess.run([os.environ.get("CXX", "g++"), "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                    "-I", tmp, "-I", app, *shlex.split(os.environ.get("PLAYBACK_FLAGS", "")),
+                    here/"audio-cache.cpp", "-o", tmp/"cache"], check=True)
+    subprocess.run([tmp/"cache"], check=True)
     cpp = (here/"playback-trace.cpp.in").read_text().replace("// @audio@", send).replace("// @wait@", wait)
     cpp = cpp.replace("// @prefetch@", prefetch).replace("// @read@", read)
     (tmp/"trace.cpp").write_text(cpp)

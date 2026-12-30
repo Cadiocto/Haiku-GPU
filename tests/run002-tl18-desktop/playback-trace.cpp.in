@@ -52,7 +52,7 @@ struct MediaTrackAudioSupplier {
         memset(p,'a',3); p=SkipFrames(p,3);
         pos+=3; frames-=3;
     }
-    void _ReadUncachedFrames(void*,int64,int64,bigtime_t) { assert(false); }
+    status_t _ReadUncachedFrames(void*,int64,int64,bigtime_t) { assert(false); }
     bool PrefetchAt(bigtime_t);
     status_t Read(void*,int64,int64);
 };
