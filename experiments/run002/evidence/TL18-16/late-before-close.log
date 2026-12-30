@@ -1,0 +1,29 @@
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=768 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3110400 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=6220800 close=OK
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=33 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=34 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=768 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=35 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=36 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=37 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=38 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=39 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=4608 close=FAIL
+client: /tmp/n16/late-prior/reply.cpp:97: void lateTrials(AVFrame*): Assertion `!client.stop() && !client.seek(ctx) && !client.launch(ctx,true,n150_direct::copyHcpIp)' failed.
+check-reply.sh: line 23:    19 Aborted                 "$work/client"

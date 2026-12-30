@@ -170,6 +170,8 @@ int main(int argc,char** argv)
 #endif
 		// v3 holds one packed VAImage for this pool, including repeats.
 		static unsigned created=0,maps=0,unmaps=0,destroyed=0;
+		static const bool lateUnmap=!access("late-unmap",F_OK);
+		static const bool lateClose=!access("late-close",F_OK);
 		static auto createImage=driver.va.vaCreateImage;
 		static auto mapImage=driver.va.vaMapBuffer;
 		static auto unmapImage=driver.va.vaUnmapBuffer;
@@ -190,11 +192,13 @@ int main(int argc,char** argv)
 			assert(created==1 && !destroyed && maps==unmaps+1);
 			++unmaps;
 			const auto rc=unmapImage(d,id);
-			if (!rc && !access("copy-unmap",F_OK)) return VA_STATUS_ERROR_OPERATION_FAILED;
+			if (!rc && ((lateUnmap && unmaps==4) || !access("copy-unmap",F_OK)))
+				return VA_STATUS_ERROR_OPERATION_FAILED;
 			return rc;
 		};
 		driver.va.vaDestroyImage=[](VADriverContextP d,VAImageID id) {
 			assert(created==1 && !destroyed++);
+			if (lateClose) return VAStatus(VA_STATUS_ERROR_OPERATION_FAILED);
 			return destroyImage(d,id);
 		};
 		if (!access("copy-lost",F_OK)) driver.fault=TransportDriver::LostSubmit;
@@ -222,6 +226,15 @@ int main(int argc,char** argv)
 		if (wrong) {
 			assert(vp9 && rc && !driver.issued && !driver.allocated && !driver.context);
 			fprintf(stderr,"VP9_DEPTH_REJECT bind=0 submit=0\n");
+			return 1;
+		}
+		if (lateUnmap || lateClose) {
+			const auto seen=lateUnmap ? 4u:3u;
+			assert(count==16 && rc==1 && created==1 && maps==seen && unmaps==seen
+				&& driver.reads==seen && driver.waits==seen && driver.issued==seen
+				&& destroyed==unsigned(lateClose) && driver.context && !driver.freed);
+			fprintf(stderr,"LATE_WORKER cause=%s issued=%u destroy_attempts=%u retry=0 VCS=NOT_RUN\n",
+				lateUnmap ? "unmap":"close",seen,destroyed);
 			return 1;
 		}
 		if (!access("copy-layout",F_OK) || !access("copy-map",F_OK) || !access("copy-unmap",F_OK)) {

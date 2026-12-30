@@ -409,6 +409,38 @@ extern "C" void checkCopy(bool ten)
 		:vp9 ? 9:8;
 	assert(!hd || count==16 || count==128 || count==2070);
 	const unsigned width=hd ? 1920:256,height=hd ? 1080:144;
+	if (const auto* late=getenv("N150_TEST_COPY_LATE")) {
+		assert(hd && count==16 && d._ResetTempPacket());
+		for (unsigned i=1;i<=3;++i)
+			assert(d._DecodeNextVideoFrame()==B_OK && client.frames()==i && !client.pending());
+		AVFrame* shown=av_frame_clone(d.fRawDecodedPicture);
+		assert(shown && shown->width==int(width) && shown->height==int(height)
+			&& shown->format==(ten ? AV_PIX_FMT_P010LE:AV_PIX_FMT_NV12)
+			&& llabs(shown->pts*30-2000000LL)<=30000);
+		const auto position=d.fFrame;
+		if (!strcmp(late,"unmap")) {
+			for (unsigned j=0;j<2;++j) {
+				assert(d._DecodeNextVideoFrame()!=B_OK && !client.pending()
+					&& !d.fRawDecodedPicture->data[0] && !d.fRawDecodedPicture->data[1]);
+			}
+		} else assert(!strcmp(late,"close"));
+		assert(!client.stop() && !client.stop() && !client.seek(*d.fCodecContext));
+		assert(!client.active() && client.selected() && !avcodec_is_open(d.fCodecContext)
+			&& client.frames()==3 && d.fFrame==position
+			&& client.downloaded()==uint64_t(3)*width*height*3/2*(ten ? 2:1));
+		for (unsigned p=0;p<2;++p) for (unsigned y=0;y<(height>>p);++y) {
+			const auto* row=shown->data[p]+shown->linesize[p]*y;
+			for (unsigned x=0;x<width;++x) {
+				const unsigned v=p ? 128:((x+3*y+3)%17<8 ? 235:16);
+				if (ten) assert(!row[2*x] && row[2*x+1]==v);
+				else assert(row[x]==v);
+			}
+		}
+		av_frame_free(&shown);
+		printf("PASS late=%s mode=%s depth=%u accepted=3 prior_intact=1 reopen=0 CPU_replay=0 VCS=NOT_RUN\n",
+			late,getenv("N150_COPY_MODE"),ten ? 10u:8u);
+		return;
+	}
 	unsigned prior=0;
 	if (vp9 && !hd) {
 		FILE* input=fopen(ten ? "corpus/vp9-10.nvp":"corpus/vp9-8.nvp","rb");

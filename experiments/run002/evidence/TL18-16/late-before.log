@@ -1,0 +1,28 @@
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=768 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3110400 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=6220800 close=OK
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=32 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=33 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=768 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=34 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=35 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=36 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=37 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=38 output=RAM submit=NOT_RUN
+client: /tmp/n16/copylate/tests/run002-stream/reply.cpp:90: void lateTrials(AVFrame*): Assertion `client.receive(out)==AVERROR(EIO) && !out->data[0] && !out->data[1]' failed.
+tests/run002-stream/check-reply.sh: line 23:    18 Aborted                 "$work/client"

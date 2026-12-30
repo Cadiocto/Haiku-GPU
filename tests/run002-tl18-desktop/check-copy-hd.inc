@@ -33,6 +33,20 @@ for codec in h264 hevc vp9; do
             -color_range tv -colorspace bt709 -color_trc bt709 -color_primaries bt709 copy.mkv
         N150_COPY_COUNT="$hd_count" N150_TEST_COPY_CLIP=1 N150_COPY_MODE="$mode" N150_WINDOW=1 \
             ./unexported copy.mkv "$codec" "$bits"
+        if [[ $hd_count == 16 ]]; then
+            # The worker inherits no environment. Mark only this private
+            # temporary directory, and check its result separately.
+            for cause in unmap close; do
+                touch "late-$cause"
+                N150_COPY_COUNT=16 N150_TEST_COPY_CLIP=1 N150_COPY_MODE="$mode" N150_WINDOW=1 \
+                    N150_TEST_COPY_LATE="$cause" ./unexported copy.mkv "$codec" "$bits" 2>late.log
+                rm "late-$cause"
+                grep -E "^LATE_WORKER cause=$cause issued=[34] destroy_attempts=[01] retry=0 VCS=NOT_RUN$" late.log
+                test "$(grep -c '^N150_MEDIAKIT open=OK ' late.log)" = 1
+                test "$(grep -c '^N150_MEDIAKIT source=private-va frames=3 ram_bytes=.* close=FAIL$' late.log)" = 1
+                if grep -q '^N150_MEDIAKIT source=cpu ' late.log; then exit 1; fi
+            done
+        fi
         if [[ $codec == vp9 ]]; then
             other=8
             if [[ $bits == 8 ]]; then other=10; fi

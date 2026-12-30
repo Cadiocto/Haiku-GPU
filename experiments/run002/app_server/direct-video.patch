@@ -3,8 +3,10 @@
 @@ -4,0 +5,2 @@
 +#include "N150DirectProtocol.h"
 +#include <dlfcn.h>
-@@ -25 +27,14 @@
+@@ -24,2 +26,15 @@
+-	bool selected() const { return active() || seekFailed; }
 -	bool launch(const AVCodecContext& context)
++	bool selected() const { return active() || seekFailed || copyFailed; }
 +	bool pending() const { return active() && held; }
 +	bool present(void* buffer,int64_t stamp)
 +	{
@@ -21,10 +23,11 @@
 +	bool launch(const AVCodecContext& context,bool direct=false,uint32_t requested=0)
 @@ -28 +43 @@
 -		if (active() || !bit || !sizeOk(context.width,context.height)
-+		if (active() || !bit || (requested && (!direct || !n150_direct::matchesCodec(requested,bit))) || !sizeOk(context.width,context.height)
-@@ -32,0 +48,13 @@
++		if (copyFailed || active() || !bit || (requested && (!direct || !n150_direct::matchesCodec(requested,bit))) || !sizeOk(context.width,context.height)
+@@ -32,0 +48,14 @@
 +		held=false;
 +		connection=requested;
++		copyOpen=false;
 +		const bool copy=n150_direct::copyConnection(connection);
 +		claim=direct && !copy ? reinterpret_cast<n150_direct::Claim>(
 +			dlsym(RTLD_DEFAULT,"n150_player_claim_v2")):nullptr;
@@ -36,12 +39,12 @@
 +			dlsym(RTLD_DEFAULT,minute ? "n150_capture_av_v1":"n150_player_copy_v1")):nullptr;
 +		if (minute && !observe) return false;
 +		if (observe && !observe(0,0,0,0)) return false;
-@@ -43 +71,3 @@
+@@ -43 +72,3 @@
 -			char path[]="/boot/system/data/n150-va/n150-va-link-check";
 +			char v1[]="/boot/system/data/n150-va/n150-va-link-check";
 +			char v2[]="/boot/system/data/n150-va/n150-va-direct";
 +			char* path=direct ? v2:v1;
-@@ -45 +75,7 @@
+@@ -45 +76,7 @@
 -			char option[]="--decode";
 +			char mode1[]="--decode",mode2[]="--direct";
 +			char avc[]="--copy-avc",hevc[]="--copy-hevc";
@@ -50,39 +53,61 @@
 +				:connection==n150_direct::copyVp9_10 ? vp9_10
 +				:copy ? (connection==n150_direct::copyHighIp ? avc:hevc)
 +				:direct ? mode2:mode1;
-@@ -79 +115,2 @@
+@@ -79 +116,2 @@
 -			|| exchange(q,context.extradata,nullptr)!=0) {
 +			|| exchange(q,context.extradata,nullptr)!=0
 +			|| (observe && !observe(1,child,0,0))) {
-@@ -83,0 +121,5 @@
+@@ -83,0 +122,15 @@
++		// A v3 worker owns a single VA pool. Keep the negotiated visible
++		// size fixed, and pin HEVC depth on its first completed frame if
++		// the Media Kit context did not retain the track profile.
++		copyOpen=copy;
++		copyWidth=q.width;
++		copyHeight=q.height;
++		copyDepth=connection==n150_direct::copyVp9_10 ? 10:
++			connection!=n150_direct::copyHcpIp ? 8:
++			context.profile==AV_PROFILE_HEVC_MAIN_10 ? 10:
++			context.profile==AV_PROFILE_HEVC_MAIN ? 8:0;
 +		if (copy)
 +			fprintf(stderr,"N150_MEDIAKIT open=OK codec=%s worker=%ld output=RAM submit=NOT_RUN\n",
 +				connection==n150_direct::copyVp9_8 ? "VP9_8":
 +				connection==n150_direct::copyVp9_10 ? "VP9_10":
 +				connection==n150_direct::copyHighIp ? "AVC_IP":"HEVC_IP",long(child));
-@@ -114 +156,2 @@
+@@ -114 +167,2 @@
 -		seekFailed=!(stop() && launch(context));
 +		const bool direct=claim!=nullptr || n150_direct::copyConnection(connection);
 +		seekFailed=!(stop() && launch(context,direct,connection));
-@@ -143,0 +187 @@
+@@ -122 +176 @@
+-		if (!active()) return true;
++		if (!active()) return !copyFailed;
+@@ -126 +180 @@
+-		close(fd);
++		if (close(fd)!=0 && copyOpen) ok=false;
+@@ -143,0 +198,7 @@
 +		if (observe && !observe(ok ? 2:3,child,received,bytes)) ok=false;
-@@ -154 +198,3 @@
++		// Close can fail after all frame replies and even after an ACK.
++		// Do not let a second stop, seek or software fallback turn that
++		// failure into a fresh session on this decoder. Open refusal
++		// before stream selection still permits the original fallback.
++		if (!ok && copyOpen) copyFailed=true;
++		copyOpen=false;
+@@ -154 +215,3 @@
 -		q.abi=version;
 +		if (held && q.op!=Close && q.op!=n150_direct::present
 +			&& q.op!=n150_direct::discard) return fail();
 +		q.abi=claim ? n150_direct::version:(n150_direct::copyConnection(connection) ? copyVersion:version);
-@@ -158,0 +205,2 @@
+@@ -158,0 +222,2 @@
 +		const n150_direct::Track track{uint32_t(matrix),uint32_t(range),uint32_t(primaries),
 +			uint32_t(transfer),uint32_t(chroma),connection};
-@@ -159,0 +208 @@
+@@ -159,0 +225 @@
 +			|| (claim && q.op==Open && (!track.valid() || !socket.transmit(&track,sizeof(track),emit)))
-@@ -161 +210 @@
+@@ -161 +227 @@
 -			|| r.abi!=version || r.serial!=serial) return fail();
 +			|| r.abi!=q.abi || r.serial!=serial) return fail();
-@@ -171 +220 @@
+@@ -171 +237 @@
 -		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || !validSurface(r.surface)
 +		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || (claim ? r.surface!=0 : !validSurface(r.surface))
-@@ -175,0 +225,11 @@
+@@ -175,0 +242,13 @@
 +		if (claim) {
 +			if (r.bytes) return fail();
 +			// Metadata for negotiation only. This AVFrame has no pixel
@@ -94,7 +119,9 @@
 +			held=true;
 +			return 0;
 +		}
-@@ -188,0 +249,9 @@
++		if (q.abi==copyVersion && (!copyOpen || r.width!=copyWidth || r.height!=copyHeight
++			|| (copyDepth && r.depth!=copyDepth))) return fail();
+@@ -188,0 +268,10 @@
 +		if (q.abi==copyVersion) {
 +			CopyDone done{};
 +			if (!socket.receive(&done,sizeof(done)) || done.abi!=q.abi
@@ -103,8 +130,9 @@
 +				av_frame_unref(out);
 +				return fail();
 +			}
++			copyDepth=r.depth;
 +		}
-@@ -205,0 +275,18 @@
+@@ -205,0 +295,20 @@
 +	// Only the explicitly selected 65 s Live clip has these Y labels
 +	// and millisecond PTS. Keep the ordinary AVC transport unrestricted.
 +	bool observeMinute(const Reply& r,const AVFrame& out)
@@ -117,6 +145,8 @@
 +		}
 +		return observe(4,child,received+1,r.stamp);
 +	}
++	uint32_t copyWidth=0,copyHeight=0,copyDepth=0;
++	bool copyOpen=false,copyFailed=false;
 +	bool minute=false;
 +	using Observe=int (*)(unsigned,int64_t,uint64_t,uint64_t);
 +	Observe observe=nullptr;

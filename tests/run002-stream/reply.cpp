@@ -28,6 +28,84 @@ extern "C" int __wrap_av_frame_get_buffer(AVFrame* frame,int align)
 
 enum Case : uint8_t { Valid=0, Last, Empty, Invalid, Truncated, Serial, Depth, Valid10, ZeroVA, HD8, HD10, PartialY, PartialUV, Count };
 
+#ifdef N150_STAGED_COPY
+enum Late : uint8_t { Grow=Count, Shrink, Flip10, Flip8, OldDone, ShortDone, Closed, ExitError, LateEnd };
+
+// Three good frames, then change one field on an otherwise coherent reply.
+// A v3 Close failure may become visible only after a successful wire ACK.
+static int lateWorker(Pipe& p,uint8_t sample)
+{
+    const auto emit=[](int f,const void* ptr,size_t n){return send(f,ptr,n,MSG_NOSIGNAL);};
+    for (unsigned seq=2;seq<=5;++seq) {
+        Request q{};
+        if (!p.start() || !p.receive(&q,sizeof(q))) return 0;
+        assert(q.abi==copyVersion && q.serial==seq);
+        const bool late=seq==5;
+        Reply r{};
+        r.abi=copyVersion;
+        r.serial=seq;
+        if (late && sample>=Closed) {
+            assert(q.op==Close);
+            r.status=sample==Closed ? Failed:Success;
+            assert(p.transmit(&r,sizeof(r),emit));
+            return sample==ExitError ? 4:0;
+        }
+        assert(q.op==Receive);
+        r.status=Frame;
+        r.width=late && sample==Grow ? 48:32;
+        r.height=late && sample==Shrink ? 16:32;
+        r.depth=(sample==Flip8 ? !late:sample==Flip10 && late) ? 10:8;
+        r.bytes=r.width*r.height*3/2*(r.depth==10 ? 2:1);
+        r.stamp=(seq-2)*40000;
+        r.surface=1; // legitimate pool reuse
+        uint8_t planes[48*32*3];
+        memset(planes,int(seq),sizeof(planes));
+        CopyDone done{seq-uint64_t(late && sample==OldDone),copyVersion,r.bytes};
+        if (!p.transmit(&r,sizeof(r),emit) || !p.transmit(planes,r.bytes,emit)
+            || !p.transmit(&done,sizeof(done)-unsigned(late && sample==ShortDone),emit)) return 0;
+    }
+    return 0;
+}
+
+static void lateTrials(AVFrame* out)
+{
+    for (uint8_t sample=Grow;sample<LateEnd;++sample) {
+        AVCodecContext ctx{};
+        ctx.codec_id=AV_CODEC_ID_HEVC;
+        ctx.width=ctx.height=32;
+        ctx.pkt_timebase={1,1000000};
+        ctx.extradata=&sample;
+        ctx.extradata_size=1;
+        Client client;
+        assert(client.launch(ctx,true,n150_direct::copyHcpIp));
+        const int pitch=sample==Flip8 ? 64:32;
+        for (int i=0;i<3;++i) {
+            assert(client.receive(out)==0 && out->pts==i*40000 && out->width==32 && out->height==32);
+            assert(out->format==(sample==Flip8 ? AV_PIX_FMT_P010LE:AV_PIX_FMT_NV12));
+        }
+        AVFrame* shown=av_frame_clone(out);
+        assert(shown);
+        readBytes=allocated=0;
+        if (sample<Closed) {
+            assert(client.receive(out)==AVERROR(EIO) && !out->data[0] && !out->data[1]);
+            assert(allocated==unsigned(sample==OldDone || sample==ShortDone));
+            if (sample<OldDone) assert(readBytes==sizeof(Reply));
+            const auto prior=readBytes;
+            assert(client.receive(out)==AVERROR(EIO) && readBytes==prior && !out->data[0]);
+        }
+        assert(!client.stop() && !client.active() && client.selected());
+        assert(!client.stop() && !client.seek(ctx) && !client.launch(ctx,true,n150_direct::copyHcpIp));
+        assert(client.frames()==3 && client.downloaded()==3u*unsigned(pitch)*48u);
+        assert(!client.pending() && !client.active() && client.selected());
+        assert(shown->pts==80000);
+        for (int i=0;i<2;++i) for (int y=0;y<(32>>i);++y)
+            for (int x=0;x<pitch;++x) assert(shown->data[i][y*shown->linesize[i]+x]==4);
+        av_frame_free(&shown);
+    }
+    puts("PASS v3 3 good then 8 late faults, previous Y+UV intact, no reissue or reopen");
+}
+#endif
+
 static int worker(bool copy=false)
 {
     Pipe p(0);
@@ -64,6 +142,9 @@ static int worker(bool copy=false)
         } else assert(request.op==Close);
         const auto emit=[](int f,const void* ptr,size_t n){return send(f,ptr,n,MSG_NOSIGNAL);};
         if (!p.transmit(&reply,sizeof(reply),emit)) return 0;
+#ifdef N150_STAGED_COPY
+        if (i==1 && copy && sample>=Grow) return lateWorker(p,sample);
+#endif
         if (i==2) {
             static uint8_t planes[1920*1080*3];
             const unsigned payload=sample==PartialY ? 1920*1080-1 :
@@ -185,6 +266,7 @@ int main(int argc,char** argv)
         assert(ok ? frame->data[0] && frame->data[1]:!frame->data[0] && !frame->data[1]);
         assert(client.stop()==ok);
     }
+    lateTrials(frame);
     puts("PASS v3 NV12/P010, stale serial, wrong ABI, wrong length and truncated completion refused");
 #endif
     av_frame_free(&frame);
