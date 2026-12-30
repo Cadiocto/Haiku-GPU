@@ -238,6 +238,19 @@ static void mediaPeer(uint32_t profile,MediaFault fault)
 			assert(rc==B_OK && videoRefs==1 && context && sOwner->peerHeld(sEpoch,2));
 			assert(pins && pins==unpins && sMedia.claimed && !sMedia.entered);
 			assert(stopDesktop(sPublisher)==B_BUSY && !sFinished && sPhase==Phase::Online);
+			assert(!closing());
+			if (fault==MediaFault::None) {
+				const auto child=fork();
+				if (!child) {
+					assert(serviceOps(N150_REBOOT)==B_BUSY && closing() && !sFinished);
+					assert(mediaQueryTest(fd,55,0)==B_NOT_ALLOWED);
+					mediaClose(fd);
+					assert(!videoRefs && !sOwner->paused() && !sMedia.claimed && pins==unpins);
+					assert(serviceOps(N150_REBOOT)==B_OK && !sOwner && sEarly->safe());
+					_exit(0);
+				}
+				mediaJoin(child);
+			}
 			if (fault==MediaFault::Revoke || fault==MediaFault::Drift) {
 				workerLive=fault==MediaFault::Drift;
 				mediaFault=fault;

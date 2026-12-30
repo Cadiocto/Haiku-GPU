@@ -215,7 +215,7 @@ snapshot() {
                     else fatal=board_binding_mismatch; fi ;;
                 'N150_RCS_DRAW rc=0 loaded=1 pixels=1024 returned=1 '*) r_ok=${body#*returned=1 } ;;
                 'N150_VCS_IP rc=0 loaded=1 verified=3 y_errors=0 uv_errors=0 stop=0 returned=1 '*) v_ok=${body#*returned=1 } ;;
-                N150_DESKTOP_END*|N150_IRIS_FILE*|N150_IRIS_RETURN*|N150_IRIS_DECLINE*|N150_BCS_*|N150_PEER_SKIP\ *|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
+                N150_HCP_*|N150_DESKTOP_END*|N150_IRIS_FILE*|N150_IRIS_RETURN*|N150_IRIS_DECLINE*|N150_BCS_*|N150_PEER_SKIP\ *|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
                 'app_server TL18 frame_'*|'app_server TL18 compose_'*|'app_server N150_WINDOW_BLT '*) ;;
                 *) continue ;;
             esac
@@ -534,15 +534,23 @@ clock_ok() {
 vd0_ok() {
     local expected=$1 row phase sample mi el gfx tag=0 i=0 previous=0 split=0 last_el=0
     local end=$expected
-    if ((expected==11)); then expected=3; fi
+    local input=${2:-kernel} turn=0
+    local -a stops=(3 11 19 22 25 33 41)
+    if ((expected==11)) || [[ $input != kernel ]]; then expected=3; fi
     local ring="^N150_BCS_VD0_RING gen=$g phase=([01]) mi=([a-f0-9]{8}) gfx=([a-f0-9]{8}) el=([a-f0-9]{8}) ctl=00000000 serial=([0-9]{1,2}) id=([0-9]{1,4})$"
     local cache="mocs3=00000005 l3=00100030 pat=00000003/00000001/00000002/00000000 index=3 aux=00000000 pair_ok=1"
     while IFS= read -r row; do
-        if [[ $row == N150_BOARD_BIND* && $end == 11 ]]; then
+        if [[ $row == N150_BOARD_BIND* && $expected == 3 && $end -ge 11 ]]; then
             ((i==7 && !split && tag==3)) && [[ $row == "$board_seen" ]] || return 1
-            previous=3 expected=11 split=1 i=0
+            previous=3 expected=11 split=1 turn=1 i=0
         fi
         [[ $row == N150_BCS_VD0_* ]] || continue
+        if ((i==7 && split && expected<end && turn<6)); then
+            ((tag==expected)) || return 1
+            previous=$expected
+            ((++turn))
+            expected=${stops[turn]} i=0
+        fi
         case $i in
             0|5)
                 [[ $row =~ $ring ]] || return 1
@@ -567,8 +575,8 @@ vd0_ok() {
             *) return 1 ;;
         esac
         ((++i))
-    done <kernel.log
-    ((i==7 && expected==end && (end!=11 || (split && tag==11))))
+    done <"$input.log"
+    ((i==7 && expected==end && (end<11 || (split && tag==end))))
 }
 
 # Pair the app_server response with a new engine receipt and BCS0 return.
@@ -988,8 +996,152 @@ for id in h264-ip hevc-main hevc-main10 vp9-8 vp9-10 av1-8 av1-10; do
         *) summary "$id FAIL  see video/$id.log" ;;
     esac
 done
+# The initial seven independent clips remain intact in video/. Only the
+# 3/11/19 sequence may hand VD0 to two fixed HCP qualification requests.
+# Keep kernel.log and mixed-kernel.log as immutable workload boundaries.
+hcp_ready=0
+hcp_snapshot() {
+    local mark=$1 row tick have prior=$seq
+    for ((tick=0;tick<6;++tick)); do
+        sleep 1 || return 1
+        snapshot hcp-kernel && latest hcp-kernel && stable && ((seq>=prior)) || return 1
+        have=0
+        while IFS= read -r row; do
+            if [[ $row == "$mark"* ]]; then ((++have)); fi
+        done <hcp-kernel.log
+        if ((have)); then ((have==1)); return; fi
+    done
+    return 1
+}
+# The owner's number is a continuous park counter. The file-local
+# decoder sequence starts at one, even for the second probe.
+hcp_samples() {
+    local p=$1 worker=$2 first=$3 count=$4 i=0 row target=0 status
+    local re="^N150_HCP_SAMPLE gen=$g profile=$p file=$worker seq=([1-9]) target=([1-9][0-9]{0,9}) serial=([1-9][0-9]) id=([1-9][0-9]) csb=(2|8194) el=([a-f0-9]{8}) cabac=([a-f0-9]{8}) dec=([a-f0-9]{8})$"
+    while IFS= read -r row; do
+        [[ $row == "N150_HCP_SAMPLE gen=$g profile=$p file=$worker "* ]] || continue
+        [[ $row =~ $re ]] || return 1
+        status=$((16#${BASH_REMATCH[6]}))
+        ((++i==BASH_REMATCH[1] && BASH_REMATCH[3]==first+i && BASH_REMATCH[4]==first+i &&
+          BASH_REMATCH[2]!=target && BASH_REMATCH[2]<4294967295 && (worker!=c || BASH_REMATCH[2]==23-i) &&
+          (status&1) && !(status&((1<<30)|(1<<7)|(15<<1)|(15<<17))) &&
+          (!(status&0xc000) || (!(status&0x3000) && (status&0x8000))) &&
+          !(16#${BASH_REMATCH[7]}&0x0879) && !(16#${BASH_REMATCH[8]}>>18))) || return 1
+        target=${BASH_REMATCH[2]}
+    done <hcp-kernel.log
+    ((i==count))
+}
+hcp_probe() {
+    local name=$1 flag=$2 op=$3 p=$4 prev=$5 mask=$6; local n=$((prev+3))
+    local answer ok status row back=0 probe=0 returned=0
+    local re="^TL18_QUAL op=$op ok=([01]) completed=([1-9][0-9]{0,17}) elapsed_us=([0-9]{1,8}) gen=$g client=$c completed_before=([1-9][0-9]{0,17})$"
+    run "$name" "$bin" "$flag"
+    status=$rc
+    row=$(<"$name.log")
+    [[ $row =~ $re ]] && ((BASH_REMATCH[2]==BASH_REMATCH[4] && BASH_REMATCH[2]>=seq &&
+        BASH_REMATCH[3]<=15000000 && status==1-BASH_REMATCH[1])) || return 1
+    answer=${BASH_REMATCH[2]} ok=${BASH_REMATCH[1]}
+    run "${name}back" "$bin" --check-view
+    ((rc==0)) && view_ok "${name}back" || return 1
+    local key="gen=$g client=$c profile=$p"
+    if ((ok)); then hcp_snapshot "N150_HCP_RESUME $key " || return 1
+    else hcp_snapshot "N150_BCS_WORK gen=$g client=$c seq=$((answer+1)) " || return 1; fi
+    while IFS= read -r row; do
+        case $row in
+            "N150_HCP_PROBE $key "*)
+                ((ok && !probe && !back)) && [[ $row == "N150_HCP_PROBE $key first=$((prev+1)) last=$n id=$n verified=3 y_errors=0 uv_errors=0 rc=0 stop=0 returned=1 completed_before=$answer" ]] || return 1
+                probe=1 ;;
+            "N150_HCP_SKIP $key "*)
+                ((!ok && !probe && !back)) && [[ $row == "N150_HCP_SKIP $key loaded=0 completed_before=$answer" ]] || return 1
+                probe=1 ;;
+            "N150_BCS_WORK gen=$g client=$c seq=$((answer+1)) "*) ((probe && !back)) || return 1; back=1 ;;
+            "N150_HCP_RESUME $key "*)
+                ((back && ok && !returned)) && [[ $row == "N150_HCP_RESUME $key completed=$((answer+1)) profiles=$mask" ]] || return 1
+                returned=1 ;;
+        esac
+    done <hcp-kernel.log
+    ((back && returned==ok)) || return 1
+    if ((!ok)); then return 77; fi
+    vd0_ok "$n" hcp-kernel && hcp_samples "$p" "$c" "$prev" 3
+}
+hcp_clip() {
+    local name=$1 id=$2 p=$3 fmt=$4 prev=$5; local stop=$((prev+8))
+    local pid ticks=0 status row hits=0 receipt=0
+    log "begin $name seconds=$SECONDS"
+    /boot/system/data/n150-va/n150-va-direct --verify-stream "$id" </dev/null >"$name.log" 2>&1 &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null; do
+        if ((++ticks>20)) || ! /bin/sleep 1; then
+            printf 'unresolved_pid=%s\n' "$pid" >>"$name.log"
+            log "end $name rc=124 seconds=$SECONDS"
+            return 1
+        fi
+    done
+    wait "$pid"
+    status=$?
+    printf 'suite_pid=%s\n' "$pid" >>"$name.log" || return 1
+    log "end $name rc=$status seconds=$SECONDS"
+    ((status==0 && pid>0 && pid<2147483648)) || return 1
+    local expected="VIDEO $id BLOCKED reason=VCS_receipt_missing path=VA format=$fmt decoded=8 synced=8 retired=8 pixels=OK close=OK drops=0 repeats=0 "
+    local metrics='^check_fps=[0-9]+[.][0-9]{2} cpu_pct=[0-9]+[.][0-9]{2} p95_us=(0|[1-9][0-9]{0,17}) p99_us=(0|[1-9][0-9]{0,17})$'
+    while IFS= read -r row; do
+        if [[ $row == VIDEO* ]]; then
+            [[ $row == "$expected"* && ${row#"$expected"} =~ $metrics ]] && ((BASH_REMATCH[1]<=BASH_REMATCH[2])) || return 1
+            ((++hits))
+        elif [[ $row == unresolved_pid=* ]]; then return 1; fi
+    done <"$name.log"
+    ((hits==1)) && hcp_snapshot "N150_MEDIA_RETURN gen=$g profile=$p " && vd0_ok "$stop" hcp-kernel || return 1
+    local ret="^N150_MEDIA_RETURN gen=$g profile=$p team=$pid file=([1-9][0-9]{0,9}) last=$stop stop=$stop returned=1$"
+    while IFS= read -r row; do
+        if [[ $row =~ $ret ]]; then
+            ((BASH_REMATCH[1]>hcp_file && BASH_REMATCH[1]<4294967296)) || return 1
+            hcp_file=${BASH_REMATCH[1]}
+            ((++receipt))
+        fi
+    done <hcp-kernel.log
+    ((receipt==1)) && hcp_samples "$p" "$hcp_file" "$prev" 8
+}
+hcp_phase() {
+    local row pid=0 ret=0 code=0 hcp_file=0 before_seq=${seq:-0}
+    local a='NOT TESTED  VD0 chain unavailable'; local b=$a
+    if [[ -z $fatal && $hcp_ready == 1 ]]; then
+        local worker='^N150_MEDIAKIT open=OK codec=AVC_IP worker=([1-9][0-9]{0,9}) output=RAM submit=NOT_RUN$'
+        while IFS= read -r row; do
+            if [[ $row =~ $worker ]]; then pid=${BASH_REMATCH[1]}; fi
+        done <mixed.log
+        local return19="^N150_MEDIA_RETURN gen=$g profile=1024 team=$pid file=([1-9][0-9]{0,9}) last=19 stop=19 returned=1$"
+        # syslog_daemon may not have flushed the close receipt when the
+        # player exits. Re-read the same epoch only, never restart VD0.
+        local tick
+        for ((tick=0;tick<6;++tick)); do
+            while IFS= read -r row; do
+                if [[ $row =~ $return19 ]]; then hcp_file=${BASH_REMATCH[1]}; ((++ret)); fi
+            done <mixed-kernel.log
+            ((ret || tick==5)) && break
+            sleep 1 && snapshot mixed-kernel && latest mixed-kernel && stable && ((seq>=before_seq)) || {
+                fatal=mixed_history_lost
+                break
+            }
+        done
+        if ((ret==1 && hcp_file>c && hcp_file<4294967296)) && vd0_ok 19 mixed-kernel; then
+            hcp_probe main --qualify-main 65543 8 19 1536 && hcp_probe ten --qualify-main10 65544 16 22 1560
+            code=$?
+            if ((code==77)); then a='BLOCKED  HCP preflight refused'
+            elif ((code)); then fatal=hcp_probe_unconfirmed; a='FAIL  HCP return or BCS resume'
+            elif ! hcp_clip mainclip hevc-main 8 NV12 25; then fatal=hcp_main_unconfirmed; a='FAIL  HEVC Main stream'
+            else
+                a='PASS  NV12 8 pictures STOP=33'
+                if hcp_clip tenclip hevc-main10 16 P010 33; then b='PASS  P010 8 pictures STOP=41'
+                else fatal=hcp_ten_unconfirmed; b='FAIL  HEVC Main10 stream'; fi
+            fi
+        else fatal=mixed_return_unconfirmed; a='FAIL  VD0 predecessor'; fi
+    fi
+    summary "HCP Main $a"
+    summary "HCP Main10 $b"
+}
+
 # Preserve kernel.log as the proof boundary for video-139. The private
-# MediaPlayer is deliberately the last test. Never overlap two VD0 owners.
+# MediaPlayer closes before the next profile. Never overlap two VD0 owners.
 mixed() {
     local player=/boot/system/data/n150-direct/N150Player
     local mode=cpu pid ticks=0 status=0 line frames=0 verdict=0 open=0 copied=0 failed=0
@@ -1042,12 +1194,14 @@ mixed() {
     elif [[ $mode == cpu ]] && ((!open && !copied)); then
         summary "Mixed SOFTWARE  Media Kit CPU, 8 video frames, 16 window operations"
     elif [[ $mode == avc-copy ]] && ((open==1 && copied==1)); then
+        hcp_ready=1
         summary "Mixed BLOCKED  8 video frames and 16 window operations, verify VD0 and BCS in mixed-kernel.log"
     else
         summary "Mixed BLOCKED  missing private Media Kit playback evidence"
     fi
 }
 mixed
+hcp_phase
 # Terminal operation through the existing desktop file, never a new GPU
 # client. Keep the unmodified pre-close evidence for the workload parser.
 finish_session() {
@@ -1077,7 +1231,7 @@ finish_session() {
                     if [[ $row == "N150_DESKTOP_END gen=$g client=$c seq=$ok status=0 restored=1" ]]; then
                         ((++terminal))
                     else terminal=-100000; fi ;;
-                N150_BCS_WORK*|N150_RCS_IRIS*|N150_IRIS_FILE*|N150_MEDIA_RETURN*|N150_VCS_*|N150_PEER\ *)
+                N150_BCS_*|N150_HCP_*|N150_RCS_IRIS*|N150_IRIS_FILE*|N150_MEDIA_RETURN*|N150_VCS_*|N150_PEER\ *)
                     if ((terminal)); then terminal=-100000; fi ;;
             esac
         done <final.log
@@ -1111,6 +1265,8 @@ result_index() {
             'EGL reference') layer=EGL backend=CPU trace=reference.log ;;
             'GL '*) layer=OpenGL backend=Iris_RCS0 trace=${label#GL }.log ;;
             'Video suite') layer=loader backend=UNKNOWN trace=video.log ;;
+            'HCP Main') layer=decode backend=VCS0 trace=mainclip.log ;;
+            'HCP Main10') layer=decode backend=VCS0 trace=tenclip.log ;;
             Release) layer=session backend=owner trace=finish.log ;;
             Mixed) layer=MediaKit_windows backend=UNKNOWN trace=mixed.log ;;
             *) layer=decode backend=VCS0 trace=video/$label.log ;;

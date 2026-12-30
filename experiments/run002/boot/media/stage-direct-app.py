@@ -3,6 +3,7 @@
 """Patch only the disposable Jam overlay used by build-direct.sh."""
 from pathlib import Path
 import sys
+import subprocess
 
 HERE = Path(__file__).resolve().parents[2] / "integration"
 APP = "src/apps/mediaplayer/"
@@ -12,6 +13,11 @@ PIN = {
     APP+"MediaPlayer.rdef": "9b237dbab893b3f7571c3ff657e125102f465bc2a3448bf5e83abef4becb97eb",
     APP+"settings/Settings.h": "924e42ec0b1e76eea0990802bf2aaaa65f40688af75190791b1310e21993bfc4",
     KIT+"PluginManager.cpp": "a2e82e01ee4c897dde07ef76ac424f62442c140768babdafc65ce2ff606d6a4c",
+    APP+"Controller.cpp": "0180f2acf61425a7d4e1c58d24722361b1e00aab17e56f3a2584d2d84cbf5fde",
+    APP+"media_node_framework/NodeManager.cpp": "82bda1b62c8f69adad0966324cf480ef766710abda0a5fa166db3b8c6a30f478",
+    APP+"media_node_framework/audio/AudioProducer.cpp": "381185444a155465e56ca395f4dff8150e106f4c30e569677fb1648048e44fcf",
+    APP+"media_node_framework/audio/AudioProducer.h": "6fa8a3fa9a5437085576f203a793efc9773a857a766ed0378e480d390ad2c964",
+    APP+"supplier/ProxyAudioSupplier.cpp": "14202ac06462faf60acec4dd5aba1fcafa4db6b0ae678625ce3a4d52d70cac46",
     KIT+"Jamfile": "04d6fb6d2c45451414a8d4b5f572745e8c2754de58253c27d8ae570aac501f20",
 }
 START = r'''	if (argc >= 2 && argv != NULL && argv[1] != NULL
@@ -75,12 +81,18 @@ def stage(root):
     manager = KIT+"PluginManager.cpp"
     patch(manager, '#include <image.h>', '#include <image.h>\n#include <Entry.h>\n#include "N150PrivatePlugin.h"')
     patch(manager, 'id = load_add_on(p.Path());', 'id = n150LoadRegisteredPlugin(ref, p.Path());')
+    # Hash-locked zero-context patch on the already staged private GUI.
+    # This leaves the stock player and the fixed suite-window flow alone.
+    apply = ["git", "-C", str(root.resolve()), "apply", "--unidiff-zero",
+             "--whitespace=error-all", str(HERE/"private-playback.patch")]
+    subprocess.run(apply + ["--check"], check=True)
     for name, body in src.items():
         if name != KIT+"Jamfile":
             (root/name).write_text(body)
     for item in (header, check, window):
         item.write_bytes((HERE/item.name).read_bytes())
     scene.write_bytes((HERE.parent/"app_server"/scene.name).read_bytes())
+    subprocess.run(apply, check=True)
     print("DIRECT_APP_STAGING=PASS PRIVATE_KIT=1 SYSTEM_HANDLERS=0")
 
 

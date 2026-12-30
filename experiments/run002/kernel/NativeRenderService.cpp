@@ -814,14 +814,17 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		return B_OK;
 	}
 	if (q.operation==N150_FRAME_VCS_IDR || q.operation==N150_FRAME_VCS_IP
-		|| q.operation==N150_FRAME_RCS_DRAW || q.operation==N150_FRAME_FINISH) {
+		|| q.operation==N150_FRAME_RCS_DRAW || q.operation==N150_FRAME_FINISH
+		|| q.operation==N150_FRAME_HEVC_MAIN || q.operation==N150_FRAME_HEVC_MAIN10) {
 		if (!c->frames || q.client!=serial || q.generation!=sEpoch || q.source!=source
 			|| q.destination!=destination || q.completed!=c->completed || q.verified
 			|| q.count || q.submitted || q.input || q.output) return B_BAD_VALUE;
 		static const n150_frame_rect empty[N150_FRAME_MAX]{};
 		if (memcmp(q.rect,empty,sizeof(empty))) return B_BAD_VALUE;
 		if (q.operation==N150_FRAME_FINISH) {
-			if (!q.completed || sOwner->paused()) return B_BUSY;
+			if (!q.completed) return B_BUSY;
+			sDraining=true;
+			if (sOwner->paused()) return B_BUSY;
 			const auto rc=stopLocked(sPublisher);
 			if (rc==B_OK) q.verified=1;
 #ifdef __HAIKU__
@@ -832,6 +835,35 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 			return rc;
 		}
 		if (sOwner->paused()) return B_BUSY;
+		if (q.operation==N150_FRAME_HEVC_MAIN || q.operation==N150_FRAME_HEVC_MAIN10) {
+#if defined(N150_DESKTOP_LIVE_PORTS) && defined(N150_DESKTOP_VCS)
+			if (!q.completed || sMeasure.file()!=serial || !(sMeasure.ready()&LiveQualification::Video))
+				return B_NOT_ALLOWED;
+			const uint32_t profile=q.operation==N150_FRAME_HEVC_MAIN ? RENKU_HEVC_MAIN:RENKU_HEVC_MAIN10;
+			const auto rc=measureHcp(serial,q.completed,profile);
+			if (sOwner->paused() || sQuarantined || !online()) {
+				sQuarantined=true;
+				sLastStatus=B_BUSY;
+				sPhase=Phase::Lost;
+				return B_BUSY;
+			}
+#ifdef __HAIKU__
+			c->reportNext=true;
+#endif
+			if (rc==B_OK) q.verified=1;
+			else if (rc==B_NOT_SUPPORTED) {
+				q.operation=N150_FRAME_NOT_STARTED;
+#ifdef __HAIKU__
+				dprintf("N150_HCP_SKIP gen=%llu client=%lu profile=%lu loaded=0 completed_before=%llu\n",
+					(unsigned long long)sEpoch,(unsigned long)serial,(unsigned long)profile,
+					(unsigned long long)q.completed);
+#endif
+			} else return rc;
+			return B_OK;
+#else
+			return B_NOT_SUPPORTED;
+#endif
+		}
 		// Respect exclusive reservations even before an external file
 		// opens. No peer was touched, so return the exact negative echo
 		// instead of invalidating the app_server BCS stream. Never issue
@@ -980,7 +1012,11 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 	}
 #endif
 #ifdef N150_DESKTOP_LIVE_PORTS
-	if (!publishMeasured(serial,c->completed)) {
+	if (!publishMeasured(serial,c->completed)
+#ifdef N150_DESKTOP_VCS
+		|| !resumeHcp(serial,c->completed)
+#endif
+	) {
 		sQuarantined=true;
 		sPhase=Phase::Lost;
 		return B_BUSY;
@@ -1231,7 +1267,6 @@ status_t stopLocked(uint64_t publisher)
 	if (!publisher || publisher!=sPublisher || !sEarly) return B_NOT_ALLOWED;
 	if (sPhase==Phase::Closed && !sOwner && !sQuarantined) return B_OK;
 	if (gKernelShutdown || !sOwner || sPhase==Phase::Closing || sQuarantined) return B_BUSY;
-	sDraining=true;
 	for (const auto& c:sClients) if (c.id && c.delegated) return B_BUSY;
 #ifdef N150_DESKTOP_LIVE_PORTS
 	if (sIris.issuer && sIris.serial) detachIris();
@@ -1246,6 +1281,9 @@ status_t stopLocked(uint64_t publisher)
 	if (sQuarantined || (sIris.policyHeld && (lookup(sIris.serial) || sIris.peer.retained()
 		|| !sIris.port.withdraw()))) return B_BUSY;
 #endif
+	// A refused panel detach leaves the current worker able to unbind.
+	// An explicit FINISH or early shutdown has already sealed admissions.
+	sDraining=true;
 	sPhase=Phase::Closing;
 	sFinished=true;
 	sTeam=-1;

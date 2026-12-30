@@ -111,7 +111,10 @@ static void intel(const Queue::Frame& f,const Picture& p,const Slice& s)
 		check(f.ref,index);
 	} else {
 		assert(!f.refCount);
-		for (auto word:f.ref) assert(!word);
+		// Independent, unmodified Gen12 constructor. A dummy IDR entry
+		// is an empty command, not the omission of REF_IDX_STATE.
+		G12::HCP_REF_IDX_STATE_CMD dummy;
+		check(f.ref,dummy);
 	}
 
 	G12::HCP_SLICE_STATE_CMD slice;

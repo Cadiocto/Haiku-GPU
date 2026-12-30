@@ -64,3 +64,27 @@ reject(lambda: list(api['events'](rows, dict(gen=8, client=3))))
 reject(api['pacing'], pacing[::-1], 0, 5000)
 reject(api['pacing'], [pacing[0].replace('timeout=45', 'timeout=44')], 0, 5000)
 print('PASS staged window markers, refusal accounting, two dispatch intervals per picture, invalid joins rejected GPU=NOT_RUN')
+
+front = api['front_updates']
+capture = []
+for i in range(1, 4):
+    at = i*1000
+    capture.extend([
+        'app_server TL18 frame_total gen=7 client=3 src=17179869182 dst=17179869183 '
+        f'submit={i} complete={i} ctl={i+1} exec={i} verified={i} read_B=0 failed=0',
+        f'app_server TL18 frame_clock at_us={at} angle=270 requests={i} complete={i}',
+        f'app_server TL18 frame_layers requests={i} verified={i} pixels={5120*i} gather_B=0 complete={i}',
+        f'app_server TL18 frame_front at_us={at} epoch=5 angle=270 accepted={i} failed=0 '
+        f'empty=0 fallback={i} pixels={i*100} partial=0 n={i} first_us=800 last_us={at-200} '
+        'cost_us=50/80/80 gap_us='+('0/0/0' if i == 1 else '1000/1000/1000')])
+report = front(capture, 500, 3000, owner)
+assert report['status'] == 'CPU_FRONT_BUFFER_ONLY' and report['totals']['accepted'] == 2
+assert report['totals']['fallback'] == 2 and report['recent']['cost_us']['p95'] == 80
+assert front(capture, 1500, 3000, owner)['recent'] is None
+assert front(capture, 2100, 3000, owner)['status'] == 'INSUFFICIENT_SAMPLES'
+reject(front, capture, 500, 3000, dict(gen=2, client=3))
+reject(front, [capture[0].replace('src=17179869182', 'src=1'), *capture[1:]], 500, 3000, owner)
+reject(front, [capture[0].replace('complete=1', 'complete=2'), *capture[1:]], 500, 3000, owner)
+reject(front, capture[:-1]+[capture[-1].replace('angle=270', 'angle=90')], 500, 3000, owner)
+reject(front, capture[:-1]+[capture[-1].replace('fallback=3', 'fallback=1')], 500, 3000, owner)
+print('PASS CPU front store timing, fallback accounting, stale ring and owner remap checks scanout=UNMEASURED')

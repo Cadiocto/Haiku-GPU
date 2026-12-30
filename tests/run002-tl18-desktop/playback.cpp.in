@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: MIT
+// Execute production scheduling and mixing methods with a mock roster,
+// deterministic clock, synthetic samples, and one guard frame per side.
+#include <algorithm>
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <new>
+#include <vector>
+#include "Run002PresentWindow.h"
+
+using int64 = int64_t;
+using int32 = int32_t;
+using status_t = int;
+using bigtime_t = int64_t;
+using std::nothrow;
+constexpr int B_OK=0, B_ERROR=-1, B_BAD_VALUE=-2, B_NO_INIT=-3, B_NO_MEMORY=-4,
+    B_TIMED_OUT=-5, B_BAD_DATA=-6, B_STARTED=7, B_NODE_FAILED_START=8;
+#define TRACE(...) ((void)0)
+#define ERROR(...) ((void)0)
+static void print_error(const char*, int) {}
+static int estimate_max_scheduling_latency() { return 200; }
+
+struct MediaTrackAudioSupplier { bigtime_t InitialLatency() const; };
+// @supplier@
+struct BTimedEventQueue { enum { B_HANDLE_BUFFER }; };
+struct media_timed_event {
+    bigtime_t event_time;
+    media_timed_event(bigtime_t at, int = 0) : event_time(at) {}
+};
+struct Audio {
+    MediaTrackAudioSupplier supplier;
+    MediaTrackAudioSupplier* fSupplier = &supplier;
+    bigtime_t fStartupLead=supplier.InitialLatency(), fStartTime=-1, first=-1;
+    int fFramesSent=1;
+    bool failed=false;
+    bigtime_t StartupLead() const { return fStartupLead; }
+    int RunState() const { return 0; }
+    Audio* EventQueue() { return this; }
+    void AddEvent(media_timed_event event) { first = event.event_time; }
+    void ReportError(int) { failed=true; }
+    void start(media_timed_event* event) {
+        do {
+            // @audio@
+        } while (false);
+    }
+};
+struct BTimeSource {
+    int releases=0;
+    bigtime_t offset=0;
+    static bigtime_t RealTime() { return 2000000; }
+    bool IsRunning() const { return true; }
+    bigtime_t PerformanceTimeFor(bigtime_t x) const { return x+offset; }
+    void Release() { ++releases; }
+};
+struct Roster {
+    BTimeSource clock;
+    bigtime_t start[3]={-1,-1,-1}, initial=1000;
+    int fail=-1;
+    int GetLatencyFor(int id, bigtime_t* out) { *out=id==2?5000:3000; return 0; }
+    int SetProducerRunModeDelay(int, bigtime_t) { return 0; }
+    int GetInitialLatencyFor(int, bigtime_t* out) { *out=initial; return 0; }
+    BTimeSource* MakeTimeSourceFor(int) { return &clock; }
+    int StartTimeSource(int, bigtime_t) { return 0; }
+    int SeekTimeSource(int, bigtime_t, bigtime_t) { return 0; }
+    int StartNode(int id, bigtime_t at) {
+        if (fail == id) return B_ERROR;
+        start[id] = at;
+        return B_OK;
+    }
+};
+struct NodeManager {
+    struct Connection { int producer,consumer; } fVideoConnection{0,1},fAudioConnection{2,-1};
+    Audio audio;
+    Audio* fAudioProducer=&audio;
+    bool fVideoProducer=true, fVideoConsumer=true;
+    int fTimeSource=1;
+    bigtime_t fPerformanceTimeBase=-1;
+    Roster roster;
+    Roster* fMediaRoster=&roster;
+    status_t _StartNodes();
+};
+// @start@
+struct Controller {
+    int init=0, notify=42, result=-5;
+    bool played=false, fAutoplay=true;
+    int InitCheck() const { return init; }
+    int Init(...) const { return result; }
+    int FormatChanged(...) const { return result; }
+    void StartPlaying(bool) { played=true; }
+    void _NotifyFileChanged(int, int status) { notify=status; }
+    int Get() const { return 0; }
+    int BRect(...) const { return 0; }
+    int open() {
+        int width=1,height=1,fVideoFrameRate=25,preferredVideoFormat=0,
+            audioFrameRate=44100,audioChannels=2,LOOPING_ALL=1,enabledNodes=3,useOverlays=0;
+        Controller& item=*this;
+        [[maybe_unused]] int err=B_OK;
+        // @open@
+    }
+};
+struct BAutolock { explicit BAutolock(int) {} };
+struct BList {
+    std::vector<void*> v;
+    bool IsEmpty() const { return v.empty(); }
+    bool AddItem(void* p) { v.push_back(p); return true; }
+    void* RemoveItem(int32) { auto p=v.front(); v.erase(v.begin()); return p; }
+};
+// @interval@
+struct Mixer {
+    int64 split=-1, offset=0;
+    int error=0, lock=0;
+    int LockWithTimeout(int) const { return lock; }
+    void Unlock() {}
+    void SetCurrentAudioTime(bigtime_t) {}
+    void GetPlaylistTimeInterval(bigtime_t start,bigtime_t& end,
+            bigtime_t& from,bigtime_t& to,float& speed) {
+        if (start<split && split<end) end=split;
+        speed=start<split?0:1;
+        from=start; to=end;
+    }
+    void SetInOffset(int64 value) { offset=value; }
+    void SetTimeScale(float) {}
+    int Read(void* buffer,int,int64 n) {
+        std::fill_n(static_cast<char*>(buffer), n, 'A');
+        return error;
+    }
+};
+struct ProxyAudioSupplier {
+    struct { struct { struct { double frame_rate; } raw_audio; } u; } fmt;
+    auto& Format() const { return fmt; }
+    int fSupplierLock=0;
+    bool fSupplier=true;
+    Mixer fAudioResampler;
+    Mixer* fPlaybackManager=&fAudioResampler;
+    void _ReadSilence(void* p,int64 n) { memset(p,0,n); }
+    void _ReverseFrames(void*,int64) { assert(false); }
+    void* _SkipFrames(void* p,int64 n) { return static_cast<char*>(p)+n; }
+    int64 _AudioFrameForTime(bigtime_t) const;
+    status_t GetFrames(void*, int64, bigtime_t, bigtime_t);
+};
+// @round@
+// @frames@
+int main()
+{
+    NodeManager m;
+    assert(m._StartNodes()==B_OK && m.roster.clock.releases==1);
+    media_timed_event audioStart(m.roster.start[2]);
+    m.audio.start(&audioStart);
+    const auto skew = m.audio.fStartTime-m.roster.start[0];
+    assert(skew==(PRIVATE?0:100000));
+    assert(m.audio.first==m.roster.start[2] && m.audio.first>=2005200);
+    assert(m.roster.start[0]==m.roster.start[1] && m.fPerformanceTimeBase==m.roster.start[1]);
+    for (int init : {B_NO_INIT,B_OK}) {
+        Controller c;
+        c.init=init;
+        assert(c.open()==(PRIVATE?c.result:B_OK) && c.notify==(PRIVATE?c.result:B_OK));
+        assert(c.played==!PRIVATE);
+        c.played=false;
+        c.result=B_OK;
+        assert(c.open()==B_OK && c.notify==B_OK && c.played);
+    }
+    if (PRIVATE) {
+        NodeManager bad;
+        bad.roster.clock.offset=-2100000;
+        assert(bad._StartNodes()==B_BAD_VALUE && bad.roster.start[0]==-1);
+        assert(bad.roster.clock.releases==1);
+        bad.roster.clock.offset=0;
+        bad.audio.fStartupLead=-1;
+        assert(bad._StartNodes()==B_BAD_VALUE && bad.roster.clock.releases==2);
+        bad.audio.fStartupLead=100000;
+        media_timed_event wrap(INT64_MAX);
+        bad.audio.start(&wrap);
+        assert(bad.audio.failed && bad.audio.first==-1);
+        for (int id=0;id<3;++id) {
+            NodeManager fail;
+            fail.roster.fail=id;
+            assert(fail._StartNodes()==B_ERROR && fail.fPerformanceTimeBase==-1);
+        }
+        NodeManager silent;
+        silent.fAudioProducer=nullptr;
+        assert(silent._StartNodes()==B_OK && silent.roster.start[2]==-1);
+        NodeManager sound;
+        sound.fVideoProducer=sound.fVideoConsumer=false;
+        assert(sound._StartNodes()==B_OK && sound.roster.start[0]==-1);
+    }
+    ProxyAudioSupplier s;
+    int under=0,over=0,wrongOffset=0,total=0;
+    for (auto rate : {44100,48000,96000,192000}) {
+        s.fmt.u.raw_audio.frame_rate=rate;
+        for (auto n : {480,512,1024}) {
+            std::vector<char> out(n+2);
+            for (int64 i=0;i<1000;++i) {
+                int64 from=i*n*1000000/rate, to=(i+1)*n*1000000/rate;
+                std::fill(out.begin(),out.end(),'#');
+                assert(s.GetFrames(out.data()+1,n,from,to)==B_OK && out.front()=='#');
+                under+=out[n]!='A';
+                over+=out.back()!='#';
+                wrongOffset+=s.fAudioResampler.offset!=i*n;
+                ++total;
+            }
+        }
+    }
+    if (PRIVATE) {
+        assert(under==0 && over==0 && wrongOffset==0);
+        char out[194]={};
+        s.fAudioResampler.split=500;
+        assert(s.GetFrames(out+1,192,0,1000)==B_OK);
+        for (int i=0;i<194;++i) assert(out[i]==((i>=97 && i<=192)?'A':0));
+        s.fAudioResampler.error=B_ERROR;
+        assert(s.GetFrames(out+1,192,0,1000)==B_ERROR);
+        s.fSupplier=false;
+        assert(s.GetFrames(out+1,192,0,1000)==B_ERROR);
+        s.fAudioResampler.lock=B_TIMED_OUT;
+        s.fSupplier=true;
+        assert(s.GetFrames(out+1,192,0,1000)==B_TIMED_OUT);
+    } else assert(under && over && wrongOffset);
+    printf("HOST_PLAYER private=%d audio_minus_video_base_us=%lld buffers=%d short=%d "
+        "crossed_guard=%d wrong_offset=%d devices=NONE\n", PRIVATE,
+        static_cast<long long>(skew),total,under,over,wrongOffset);
+}

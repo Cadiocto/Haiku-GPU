@@ -430,6 +430,7 @@ int main()
 	int drawCode=0;
 	assert(waitpid(draw,&drawCode,0)==draw && WIFEXITED(drawCode) && !WEXITSTATUS(drawCode));
 	puts("PASS Iris draw initialization 448+360 bytes, 90 word changes and 5 role refusals, RAM only DRAW=NOT_RUN GPU=NOT_RUN");
+	puts("PASS Iris render slot 0 request 3, 2464 bytes, 12 BOs, 1316 pages, 7 post-sync fields, refused before LOAD, GPU=NOT_RUN");
 	const auto recorder=fork();
 	assert(recorder>=0);
 	if (!recorder) {

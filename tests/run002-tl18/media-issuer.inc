@@ -124,9 +124,12 @@ static void forkIssuer()
 	DesktopMedia resumed{};
 	resumed.issuer=&issuer;
 	resumed.delegated=sNext+1;
-	resumed.permission.offer.serial=resumed.delegated;
-	resumed.permission.offer.caps.codecs=RENKU_N150_CODEC_AVC_IP_ONLY;
-	resumed.sequence=3;
+	resumed.reference=sMedia.reference;
+	resumed.profile=RENKU_AVC_HIGH_IP;
+	resumed.permission.offer={sEpoch,resumed.delegated,
+		{1,32,0x46d48086,0x80391e50,15,RENKU_N150_CODEC_AVC_IP_ONLY,0,0},
+		avcProfiles,1920,1088,20};
+	resumed.before=resumed.sequence=3;
 	n150_media::VcsParkReturn proof{sEpoch,0x2200000,176,1,11,11};
 	assert(mediaStopInRange(resumed,proof));
 	proof.id=10;
@@ -139,6 +142,28 @@ static void forkIssuer()
 	--proof.epoch;
 	++resumed.delegated;
 	assert(!mediaStopInRange(resumed,proof));
+	--resumed.delegated;
+	for (unsigned profile:{RENKU_HEVC_MAIN,RENKU_HEVC_MAIN10,RENKU_VP9_0,RENKU_VP9_2}) {
+		if (!(profile&resumed.reference.profiles)) continue;
+		auto& o=resumed.permission.offer;
+		o.caps.codecs=profile&hcpProfiles ? RENKU_N150_CODEC_HCP_IP_ONLY:RENKU_N150_CODEC_VP9;
+		o.profiles=profile;
+		resumed.before=19;
+		resumed.sequence=27;
+		proof.id=proof.serial=27;
+		assert(!mediaStopInRange(resumed,proof));
+		resumed.profile=profile;
+		assert(mediaStopInRange(resumed,proof));
+		proof.id=proof.serial=19;
+		assert(!mediaStopInRange(resumed,proof));
+		proof.id=proof.serial=28;
+		assert(!mediaStopInRange(resumed,proof));
+		proof.id=proof.serial=26;
+		assert(mediaStopInRange(resumed,proof)); // Return to BCS only, cannot resume VD0.
+		resumed.reference.profiles^=profile;
+		assert(!mediaStopInRange(resumed,proof));
+		resumed.reference.profiles^=profile;
+	}
 	puts("PASS media STOP range after AVC bootstrap, old STOP, stale epoch, tag and file refused");
 #endif
 	auto queries=fork();

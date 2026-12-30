@@ -36,3 +36,20 @@ fi
     -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=memset -o "$tmp/model"
 "$tmp/model" "$tmp/events"
 python3 -B "$d/test-window-timeline.py" "$tmp/events"
+# Real RC2 hook, both timers, and the same sharing gate as the desktop profile.
+rc2=src/add-ons/accelerants/intel_extreme/N150.cpp
+echo "98da72b808a6f0f2b9927a1d467e3ebc3400ddb15300449c1beaaad22fa5a822  $rc2" | sha256sum --quiet -c -
+accel=$app/drawing/interface/local/AccelerantHWInterface.cpp
+{
+    sed -n '/^static sem_id panel_retrace()/p' "$rc2"
+    echo sem_id
+    sed -n '/^AccelerantHWInterface::RetraceSemaphore(/,/^}/p' "$accel"
+    echo status_t
+    sed -n '/^AccelerantHWInterface::WaitForRetrace(/,/^}/p' "$accel"
+    echo void
+    sed -n '/^Compositor::_WaitForFrame(/,/^}/p' "$os/src/servers/app/Compositor.cpp" | sed 's/::_WaitForFrame(/::PinnedWait(/'
+    echo status_t
+    sed -n '/^Compositor::_WaitForFrame(/,/^}/p' "$app/Compositor.cpp"
+} > "$tmp/clock.inc"
+"${CXX:-g++}" "${flags[@]}" -DN150_DESKTOP_SESSION -I"$r/owner" -I"$r/boot" "$d/window-clock.cpp" -o "$tmp/clock"
+"$tmp/clock"

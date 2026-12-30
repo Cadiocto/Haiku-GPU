@@ -159,7 +159,7 @@ void openClient(uint32_t gen,RcsIrisProgram reference) {
 // Reject stale or substituted inputs before LOAD. Fork to preserve the
 // unmodified control file and last eviction for the valid follow-up.
 void checkRepeatedInput(ExecBuffer exec,Object* bos) {
-	for (unsigned mode=0;mode<13;++mode) {
+	for (unsigned mode=0;mode<14;++mode) {
 		const auto child=fork();
 		assert(child>=0);
 		if (!child) {
@@ -182,7 +182,8 @@ void checkRepeatedInput(ExecBuffer exec,Object* bos) {
 				tx.handle=bos[i].handle=replacement.handle;
 				assert(run(Write,tx)==B_OK);
 			} else if (mode==8) exec.flags&=~1u;
-			else if (mode==9) {
+			else if (mode==9 || mode==13) {
+				if (mode==13) exec.flags&=~1u;
 				uint32_t map[4]{};
 				Extension ex[2]{};
 				ex[0].next=uintptr_t(&ex[1]);
@@ -194,7 +195,14 @@ void checkRepeatedInput(ExecBuffer exec,Object* bos) {
 			} else if (mode==10) bos[5].flags=0x5c;
 			else if (mode==11) bos[8].va=0x7eaa000000ull;
 			else exec.bytes=744;
+			const auto cancelled=rejected;
+			const auto stores=win::sets;
 			assert(run(Exec,exec)==B_NOT_SUPPORTED && !paused && !win::held && !win::bound);
+			// Slot 0 reaches the private parser. An unrelated context
+			// never obtains a lease even on a valid render slot.
+			if (mode==8) assert(rejected==cancelled+1);
+			if (mode==9 || mode==13) assert(rejected==cancelled);
+			if (mode==8 || mode==9 || mode==13) assert(win::sets==stores);
 			n150_gl::RcsReceipt q{};
 			assert(run(Query,q)==B_OK && q.submitted==2 && q.completed==2);
 			runWorker();

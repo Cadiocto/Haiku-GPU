@@ -36,7 +36,8 @@ public:
 		HevcStorage storage;
 		HevcAddresses addresses;
 		uint32_t pipe[7],surface[5],refSurface[5],qm[20][18],picture[41],slice[13],ref[18],bsd[3];
-		// ref[] is absent (entirely zero) on IDR. BSD starts at private byte 0.
+		// WaDummyReference requires an empty HCP_REF_IDX_STATE even
+		// on IDR. BSD always starts at private byte 0.
 	};
 	enum class Result {
 		Staged,Busy,BindingError,Sequence,Layout,Copy,Capacity,
@@ -371,10 +372,10 @@ private:
 			|(idr() ? 0 : 1u<<14)|(bit(sf,12)<<15)|((4u-s[246])<<23)
 			|(bit(sf,10) ? f.l0<<26 : 0);
 		f.slice[5]=u32(s+12);
-		if (!idr()) {
-			f.ref[0]=0x73920010;
-			f.ref[2]=0x8001|(f.l0<<8); // progressive, L0 points at POC-1
-		}
+		// Intel Gen12 ADL-N inherits WaDummyReference from TGL.
+		// IDR carries only the header, DW1 and all 16 entries stay zero.
+		f.ref[0]=0x73920010;
+		if (!idr()) f.ref[2]=0x8001|(f.l0<<8); // progressive, L0 points at POC-1
 		f.bsd[0]=0x73a00001;
 		f.bsd[1]=f.bytes;
 	}

@@ -76,7 +76,8 @@ def control_headers(inputs):
     for name in ('kernel/NativeMediaDesktop.h', 'kernel/NativeMediaAuthority.h',
                  'kernel/NativeMediaIssuer.h', 'kernel/NativeIrisIssuer.h',
                  'kernel/NativeRcsIrisMeasurements.h', 'kernel/NativeBoardAuthorities.h',
-                 'kernel/NativeMediaPort.inc', 'render/RenderMediaFile.h',
+                 'kernel/NativeMediaPort.inc', 'kernel/NativeVcsSelection.h',
+                 'render/RenderMediaFile.h',
                  'media/gmmlib/LinearSurface.h'):
         short = name if name.startswith('media/') else Path(name).name
         if short in result:
@@ -86,7 +87,7 @@ def control_headers(inputs):
     # subdirectories and use the exact same staged headers for both users.
     for stem in ('HevcAddresses', 'HevcBatch', 'HevcHcp', 'HevcPrivateVm',
                  'HevcReadback', 'HevcStorage', 'NativeHevcDesktop', 'NativeHevcEngine',
-                 'NativeHevcProbe'):
+                 'NativeHevcProbe', 'NativeHcpPolicy', 'NativeHcpQualification'):
         name = 'hevc/' + stem + '.h'
         def flatten(m):
             if m[1] not in inputs:

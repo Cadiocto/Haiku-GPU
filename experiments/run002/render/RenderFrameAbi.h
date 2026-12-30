@@ -19,6 +19,8 @@ enum : uint32_t {
 	N150_FRAME_VCS_IP=0x10003,
 	// Terminal operation, authenticated through the existing desktop FD.
 	N150_FRAME_FINISH=0x10006,
+	N150_FRAME_HEVC_MAIN=0x10007,
+	N150_FRAME_HEVC_MAIN10=0x10008,
 	N150_FRAME_FILL=1,
 	N150_FRAME_COPY=2,
 	N150_FRAME_WIDTH=1920,

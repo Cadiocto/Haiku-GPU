@@ -1,0 +1,116 @@
+diff --git a/src/apps/mediaplayer/Controller.cpp b/src/apps/mediaplayer/Controller.cpp
+index 1db1465..f901078 100644
+--- a/src/apps/mediaplayer/Controller.cpp
++++ b/src/apps/mediaplayer/Controller.cpp
+@@ -246,2 +246,3 @@ Controller::SetTo(const PlaylistItemRef& item)
+-	if (fItem == item) {
+-		if (InitCheck() == B_OK) {
++	if (fItem == item && (!item.IsSet() || (InitCheck() == B_OK
++		&& (fAudioTrackSupplier || fVideoTrackSupplier)))) {
++		if (item.IsSet()) {
+@@ -354 +355 @@ Controller::SetTo(const PlaylistItemRef& item)
+-		Init(BRect(0, 0, width - 1, height - 1), fVideoFrameRate,
++		err = Init(BRect(0, 0, width - 1, height - 1), fVideoFrameRate,
+@@ -358 +359 @@ Controller::SetTo(const PlaylistItemRef& item)
+-		FormatChanged(BRect(0, 0, width - 1, height - 1), fVideoFrameRate,
++		err = FormatChanged(BRect(0, 0, width - 1, height - 1), fVideoFrameRate,
+@@ -363 +364,3 @@ Controller::SetTo(const PlaylistItemRef& item)
+-	_NotifyFileChanged(item.Get(), B_OK);
++	_NotifyFileChanged(item.Get(), err);
++	if (err != B_OK)
++		return err;
+diff --git a/src/apps/mediaplayer/media_node_framework/NodeManager.cpp b/src/apps/mediaplayer/media_node_framework/NodeManager.cpp
+index 8062f6d..bee6b7e 100644
+--- a/src/apps/mediaplayer/media_node_framework/NodeManager.cpp
++++ b/src/apps/mediaplayer/media_node_framework/NodeManager.cpp
+@@ -722,0 +723,9 @@ NodeManager::_StartNodes()
++	// AudioProducer uses an earlier first fill, then stamps the buffer
++	// at the shared base. Include that lead in the common start once.
++	const bigtime_t audioLead = fAudioProducer ? fAudioProducer->StartupLead() : 0;
++	if (audioLead < 0 || initLatency < 0) {
++		timeSource->Release();
++		return B_BAD_VALUE;
++	}
++	if (audioLead > initLatency)
++		initLatency = audioLead;
+@@ -731,0 +741,2 @@ NodeManager::_StartNodes()
++	if (perf < audioLead)
++		return B_BAD_VALUE;
+@@ -748 +759 @@ NodeManager::_StartNodes()
+-		status = fMediaRoster->StartNode(fAudioConnection.producer, perf);
++		status = fMediaRoster->StartNode(fAudioConnection.producer, perf - audioLead);
+diff --git a/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.cpp b/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.cpp
+index 036763a..3ac981d 100644
+--- a/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.cpp
++++ b/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.cpp
+@@ -147,0 +148 @@ AudioProducer::AudioProducer(const char* name, AudioSupplier* supplier,
++	fStartupLead(0),
+@@ -187 +188,2 @@ AudioProducer::AudioProducer(const char* name, AudioSupplier* supplier,
+-		SetInitialLatency(fSupplier->InitialLatency());
++		fStartupLead = fSupplier->InitialLatency();
++		SetInitialLatency(fStartupLead);
+@@ -625,3 +627,9 @@ AudioProducer::HandleEvent(const media_timed_event* event, bigtime_t lateness,
+-				fStartTime = event->event_time + fSupplier->InitialLatency();
+-				media_timed_event firstBufferEvent(
+-					fStartTime - fSupplier->InitialLatency(),
++				// Pre-roll was subtracted from the common media start by
++				// NodeManager. Never re-read a replaced supplier here.
++				if (fStartupLead < 0 || event->event_time < 0
++					|| event->event_time > INT64_MAX - fStartupLead) {
++					ReportError(B_NODE_FAILED_START);
++					break;
++				}
++				fStartTime = event->event_time + fStartupLead;
++				media_timed_event firstBufferEvent(event->event_time,
+diff --git a/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.h b/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.h
+index f665005..8fc8b35 100644
+--- a/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.h
++++ b/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.h
+@@ -103,0 +104 @@ public:
++			bigtime_t			StartupLead() const { return fStartupLead; }
+@@ -129,0 +131 @@ private:
++			bigtime_t			fStartupLead;
+diff --git a/src/apps/mediaplayer/supplier/ProxyAudioSupplier.cpp b/src/apps/mediaplayer/supplier/ProxyAudioSupplier.cpp
+index cbeb5ad..ee3e82d 100644
+--- a/src/apps/mediaplayer/supplier/ProxyAudioSupplier.cpp
++++ b/src/apps/mediaplayer/supplier/ProxyAudioSupplier.cpp
+@@ -138 +138 @@ ProxyAudioSupplier::GetFrames(void* buffer, int64 frameCount,
+-		return B_ERROR;
++		error = B_ERROR;
+@@ -161,2 +161,12 @@ ProxyAudioSupplier::GetFrames(void* buffer, int64 frameCount,
+-		int64 framesToRead = _AudioFrameForTime(interval->end_time)
+-			- _AudioFrameForTime(interval->start_time);
++		// The output lease is authoritative. Consume it once, even
++		// when a pause/seek splits the interval between samples.
++		const int64 remaining = frameCount - framesRead;
++		const int64 framesToRead = playingIntervals.IsEmpty() ? remaining
++			: _AudioFrameForTime(interval->end_time)
++				- _AudioFrameForTime(startTime) - framesRead;
++		if (framesToRead <= 0 || framesToRead > remaining) {
++			if (framesToRead != 0)
++				error = B_BAD_VALUE;
++			delete interval;
++			continue;
++		}
+@@ -183,5 +192,0 @@ ProxyAudioSupplier::GetFrames(void* buffer, int64 frameCount,
+-		// read silence on error
+-		if (error != B_OK) {
+-			_ReadSilence(buffer, framesToRead);
+-			error = B_OK;
+-		}
+@@ -196,5 +201,4 @@ ProxyAudioSupplier::GetFrames(void* buffer, int64 frameCount,
+-	// read silence on error
+-	if (error != B_OK) {
+-		_ReadSilence(buffer, frameCount);
+-		error = B_OK;
+-	}
++	// AudioProducer owns the original buffer and silences it on
++	// failure. Never write frameCount frames at an advanced cursor.
++	if (error == B_OK && framesRead != frameCount)
++		error = B_BAD_DATA;
+@@ -319,0 +324,2 @@ ProxyAudioSupplier::_AudioFrameForTime(bigtime_t time) const
++	// The producer rounds frame times down to integral microseconds.
++	// Restore the nearest frame instead of truncating twice.
+@@ -321 +327 @@ ProxyAudioSupplier::_AudioFrameForTime(bigtime_t time) const
+-		/ 1000000.0);
++		/ 1000000.0 + (time < 0 ? -0.5 : 0.5));

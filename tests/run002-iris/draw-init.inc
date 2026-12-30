@@ -12,7 +12,13 @@ static void drawSetupPair()
 	old.pages[0].physical=0x1000000;
 	assert(preserveIdentity(plan,{0xe00000,4096}));
 	assert(win::globals.reserve(epoch,win::dma,{exclusions,exclusions})==B_OK);
-	assert(owner.reserve(domain,plan,128,1024,128,3)==B_OK && opened==3);
+	// The observed drawing request is larger than the compute fixture.
+	alignas(4096) static uint64_t payload[2048][512];
+	banks[1]=payload[0];
+	nPages[1]=2048;
+	auto graphics=domain;
+	graphics.grant.bytes=4096*(4+nPages[0]+nPages[1]+nPages[2]);
+	assert(owner.reserve(graphics,plan,128,2048,128,3)==B_OK && opened==3);
 	attached=true;
 	memset(file,0,sizeof(file));
 	identifier(file[32]);
@@ -92,7 +98,41 @@ static void drawSetupPair()
 	reject(0,2464,4,"command");
 	reject(0,2048,5,"command");
 	reject(1,360,4,"command");
-	puts("PASS Iris render slot after shaderless compute reached command, no LOAD, old receipt intact");
+	// #19 and #20 client-draw-1, request 3. Reproduce the twelve BO
+	// identities, lengths, VAs, permissions and all post-sync fields.
+	// Omit the unvalidated shader and commands. This is a negative
+	// admission test, never a simulated draw or executable replacement.
+	alignas(4096) static uint64_t fixture[1316][512];
+	Binding draw[]={{8,131072,0x7effddc000,false,fixture[0]},
+		{3,4096,0x7effdff000,true,fixture[32]},
+		{28,65536,0xfffdf000,false,fixture[33]},
+		{27,2097152,0x7effa00000,false,fixture[49]},
+		{29,65536,0x27fff0000,false,fixture[561]},
+		{6,65536,0x1ff7ef000,false,fixture[577]},
+		{5,524288,0x13f780000,false,fixture[593]},
+		{24,8192,0x7effcf0000,true,fixture[721]},
+		{25,65536,0xfffef000,false,fixture[723]},
+		{26,262144,0x7effc80000,false,fixture[739]},
+		{1,2097152,0x7effe00000,false,fixture[803]},
+		{7,4096,0x7effdfe000,true,fixture[1315]}};
+	identifier(fixture[32]);
+	const auto pipe=[](unsigned offset,unsigned flags,uint64_t address,uint32_t value=0) {
+		const auto header=(offset==152 || offset==1140) ? 0x7a000204u:0x7a000004u;
+		uint32_t words[]={header,flags,uint32_t(address),uint32_t(address>>32),value,0};
+		memcpy(reinterpret_cast<uint8_t*>(fixture[0])+offset,words,sizeof(words));
+	};
+	const auto wa=draw[1].gpuVa+128;
+	pipe(40,0x107021,wa);
+	pipe(152,0x104404,wa);
+	pipe(420,0x40107021,wa);
+	pipe(1140,0x104404,wa);
+	pipe(1300,0x4000,wa);
+	pipe(2120,0x4000,wa);
+	pipe(2436,0x10007021,draw[11].gpuVa,1);
+	reinterpret_cast<uint32_t*>(fixture[0])[2460/4]=0x05000000;
+	setup.objects=draw;
+	reject(0,2464,12,"command");
+	assert(!fixture[1315][0] && !fixture[32][16] && !fixture[721][0]);
 	assert(owner.releaseGeneration(epoch,second) && owner.cleanForOpen(&old,epoch,plan));
 	attached=false;
 	assert(win::globals.discard()==B_OK && owner.discard()==B_OK);

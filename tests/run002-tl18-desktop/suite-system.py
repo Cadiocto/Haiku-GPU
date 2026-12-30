@@ -60,11 +60,28 @@ kernel() {
     if [[ $MODE == split && $msg == N150_PEER* ]]; then msg="${msg:0:8}$header${msg:8}"; fi
     if [[ $MODE == no_peer && $msg == 'N150_PEER '* ]]; then return; fi
     if [[ ( $MODE == delayed && -e $LAB/first ) ||
-          ( $MODE == delayed_va && $msg == N150_MEDIA_RETURN* ) ]]; then
+          ( $MODE == delayed_va && $msg == N150_MEDIA_RETURN* ) ||
+          ( $FAULT == slow_return && $msg == N150_MEDIA_RETURN*" last=19 "* ) ]]; then
         dest=pending
         echo 5 >"$LAB/wake"
     fi
     printf '%s%s\n' "$header" "$msg" >>"$LAB/$dest"
+}
+hcpturn() {
+    local old=$1 end=$2 p=$3 file=$4 serial j i target err
+    kernel "N150_BCS_VD0_RING gen=73 phase=0 mi=00000300 gfx=00000008 el=00008001 ctl=00000000 serial=$old id=$old"
+    for i in 0 1 2 3; do
+        if ((i==2)); then
+            for ((j=1;j<=end-old;++j)); do
+                serial=$((old+j)) target=$((file==4?23-j:100+j%4)) err=00000000
+                if [[ $FAULT == hcp_cabac && $serial == 23 ]]; then err=00000001; fi
+                kernel "N150_HCP_SAMPLE gen=73 profile=$p file=$file seq=$j target=$target serial=$serial id=$serial csb=8194 el=00008001 cabac=$err dec=00000000"
+            done
+        fi
+        kernel "N150_BCS_VD0_CACHE gen=73 phase=$((i/2)) sample=$((i%2)) mocs3=00000005 l3=00100030 pat=00000003/00000001/00000002/00000000 index=3 aux=00000000 pair_ok=1"
+    done
+    kernel "N150_BCS_VD0_RING gen=73 phase=1 mi=00000300 gfx=00000008 el=00008001 ctl=00000000 serial=$end id=$end"
+    kernel "N150_BCS_VD0_BACK gen=73 proof=1 serial=$end id=$end"
 }
 iris_file() {
     local id=$1 count=$2 i slot size
@@ -191,6 +208,11 @@ case "$*" in
             if [[ $MODE == only_view ]]; then bcs 32; fi
         elif [[ $MODE != no_resume ]]; then
             bcs "$(<"$LAB/next")"
+            if [[ $(<"$LAB/next") == 51 && $MODE == measured ]]; then
+                kernel "N150_HCP_RESUME gen=73 client=4 profile=8 completed=51 profiles=1536"
+            elif [[ $(<"$LAB/next") == 52 ]]; then
+                kernel "N150_HCP_RESUME gen=73 client=4 profile=16 completed=52 profiles=1560"
+            fi
             if [[ $(<"$LAB/next") == 50 ]]; then
                 case $MODE in
                     measured|reject_*|reused_tag|iris_missing_return|iris_job_drift|wrong_seq|repeat_bind|unmeasured)
@@ -205,6 +227,19 @@ case "$*" in
         if [[ $MODE == wrong_screen ]]; then sed s/1920x1200/1200x1920/ "$LAB/view"
         elif [[ $MODE == wrong_digest ]]; then sed s/971b60326d5a6d41/971b60326d5a6d40/ "$LAB/view"
         else cat "$LAB/view"; fi ;;
+    --qualify-main|--qualify-main10)
+        before=50 p=8 op=65543 old=19
+        if [[ $1 == --qualify-main10 ]]; then before=51 p=16 op=65544 old=22; fi
+        echo "$((before+1))" >"$LAB/next"
+        if [[ $MODE != measured ]]; then
+            kernel "N150_HCP_SKIP gen=73 client=4 profile=$p loaded=0 completed_before=$before"
+            echo "TL18_QUAL op=$op ok=0 completed=$before elapsed_us=5 gen=73 client=4 completed_before=$before"
+            exit 1
+        fi
+        end=$((old+3))
+        hcpturn "$old" "$end" "$p" 4
+        kernel "N150_HCP_PROBE gen=73 client=4 profile=$p first=$((old+1)) last=$end id=$end verified=3 y_errors=0 uv_errors=0 rc=0 stop=0 returned=1 completed_before=$before"
+        echo "TL18_QUAL op=$op ok=1 completed=$before elapsed_us=1345 gen=73 client=4 completed_before=$before" ;;
     --finish-session)
         if [[ $MODE == finish_failed ]]; then exit 1; fi
         current=$(sed -n 's/^.*N150_BCS_WORK gen=73 client=4 seq=\([0-9]*\) .*/\1/p' "$LAB/syslog" | tail -1)
@@ -354,7 +389,16 @@ case "$*" in
         case $id in *10) fmt=P010 ;; esac
         if [[ $MODE == video_lost ]]; then echo "VIDEO $id FAIL reason=VA_pixels"; exit 2; fi
         if [[ $MODE == fake_video ]]; then echo "VIDEO $id PASS"; exit 0; fi
-        if [[ $MEDIA == ready && $id == $CLIP ]]; then
+        if [[ $MODE == measured && $id == hevc-main* && $(<"$LAB/next") == 52 ]]; then
+            old=25 p=8 file=100
+            if [[ $id == hevc-main10 ]]; then old=33 p=16 file=101; fi
+            end=$((old+8))
+            hcpturn "$old" "$end" "$p" "$file"
+            if [[ $FAULT == hcp_stale && $p == 8 ]]; then file=99; fi
+            kernel "N150_MEDIA_RETURN gen=73 profile=$p team=$$ file=$file last=$end stop=$end returned=1"
+            result='BLOCKED reason=VCS_receipt_missing path=VA'
+            synced=8
+        elif [[ $MEDIA == ready && $id == $CLIP ]]; then
             result='BLOCKED reason=VCS_receipt_missing path=VA'
             synced=$n
             team=$$ file=90
@@ -489,9 +533,10 @@ def run(work, mode):
     else:
         text = ''.join(f'KERN: {row}\n' for row in rows)
     (work / 'syslog').write_text(text)
-    if mode.startswith('reject_') or mode in ('measured', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured'):
+    if (mode.startswith('reject_') or mode in ('hcp_cabac', 'hcp_stale', 'slow_return')) or mode in ('measured', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured'):
         iris, media, clip, profile, last = 'ready', 'ready', 'h264-ip', 1024, 11
-    env = dict(LAB=str(work), MODE=mode, IRIS=iris, MEDIA=media, CLIP=clip,
+    env = dict(LAB=str(work), MODE='measured' if mode in ('hcp_cabac', 'hcp_stale', 'slow_return') else mode, FAULT=mode,
+               IRIS=iris, MEDIA=media, CLIP=clip,
                PROFILE=str(profile), LAST=str(last), PATH='/bin:/usr/bin')
 
     def launch(expected):
@@ -526,7 +571,7 @@ def run(work, mode):
 
 def verify(work):
     prepare(work)
-    cases = ('normal', 'finish_wrong', 'finish_failed', 'finish_lost', 'finish_stale', 'iris', 'measured', 'reject_safe', 'reject_objects', 'reject_slot', 'reject_stage', 'reject_trace', 'reject_unaligned', 'reject_setup', 'reject_setup_open', 'reject_open', 'reject_wrong', 'reject_stale', 'reject_lost', 'reject_bind', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
+    cases = ('normal', 'finish_wrong', 'finish_failed', 'finish_lost', 'finish_stale', 'iris', 'measured', 'hcp_cabac', 'hcp_stale', 'slow_return', 'reject_safe', 'reject_objects', 'reject_slot', 'reject_stage', 'reject_trace', 'reject_unaligned', 'reject_setup', 'reject_setup_open', 'reject_open', 'reject_wrong', 'reject_stale', 'reject_lost', 'reject_bind', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
              'drop', 'wrong_screen', 'no_bcs', 'change_owner', 'stale_bcs', 'lost_server',
              'lost_peer', 'no_resume', 'twice', 'missing_gl', 'wrong_digest', 'wrong_route',
              'bad_ledger', 'stale_gl', 'lost_gl', 'between_layers', 'early_layers',
@@ -581,11 +626,17 @@ def verify(work):
         elif mode in ('iris_missing_return', 'iris_job_drift'):
             require(has('GL compute FAIL'), 'kernel receipts incomplete')
             no_calls('--require-iris', '--texture-iris', '--verify-stream')
-        elif mode in ('measured', 'reused_tag'):
+        elif mode in ('measured', 'slow_return', 'reused_tag'):
             for field in ('RCS0 PASS', 'VCS0 IP PASS', 'GL compute PASS', 'GL draw PASS', 'GL texture PASS'):
                 require(has(field), 'missing '+field)
-            require(has('h264-ip PASS') == (mode == 'measured'), 'bad serial handoff')
-            require(calls.count('--qualify-') == 2, 'repeated qualification')
+            require(has('h264-ip PASS') == (mode != 'reused_tag'), 'bad serial handoff')
+            require(calls.count('--qualify-') == (4 if mode != 'reused_tag' else 2), 'repeated qualification')
+            if mode != 'reused_tag':
+                require(has('HCP Main PASS') and has('HCP Main10 PASS') and has('Release PASS'), 'HCP chain')
+                require(calls.count('--verify-stream ') == 9, 'missing HEVC repeats')
+        elif mode in ('hcp_cabac', 'hcp_stale'):
+            require(has('HCP Main FAIL') and has('HCP Main10 NOT TESTED'), 'accepted HCP error')
+            require(calls.count('--verify-stream ') == (7 if mode == 'hcp_cabac' else 8), 'retried after failure')
         elif mode in ('wrong_seq', 'repeat_bind', 'unmeasured'):
             no_calls('--compute-iris', '--require-iris', '--texture-iris', '--verify-stream')
         elif mode in ('cold', 'cold_el'):

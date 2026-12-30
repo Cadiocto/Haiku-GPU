@@ -71,6 +71,51 @@ bool validLayer(const n150_frame_rect& a,LayerSource layer)
 		&& bytes<=PTRDIFF_MAX && uintptr_t(layer.pixels)<=UINTPTR_MAX-bytes;
 }
 
+// x86_64 libroot compares byte-by-byte if either address is not word
+// aligned. A one-pixel scroll makes that common in every row. Compare
+// complete vectors only, without aligning down into unowned pixels.
+// A zero gap still needs every byte checked, including the final one.
+template<bool zero>
+bool equalBytes(const uint8_t* a,const uint8_t* b,size_t length)
+{
+#if defined(__SSE2__)
+	const auto difference=[&](size_t offset) {
+		const auto v=_mm_loadu_si128(reinterpret_cast<const __m128i*>(a+offset));
+		if constexpr (zero) return v;
+		else return _mm_xor_si128(v,_mm_loadu_si128(reinterpret_cast<const __m128i*>(b+offset)));
+	};
+	const auto empty=[](__m128i v) {
+		return _mm_movemask_epi8(_mm_cmpeq_epi8(v,_mm_setzero_si128()))==0xffff;
+	};
+	size_t i=0;
+	for (;length-i>=64;i+=64) {
+		const auto lo=_mm_or_si128(difference(i),difference(i+16));
+		const auto hi=_mm_or_si128(difference(i+32),difference(i+48));
+		if (!empty(_mm_or_si128(lo,hi))) return false;
+	}
+	for (;length-i>=16;i+=16)
+		if (!empty(difference(i))) return false;
+	for (;i<length;++i)
+		if (a[i]!=(zero ? 0:b[i])) return false;
+	return true;
+#else
+	if constexpr (!zero) return !memcmp(a,b,length);
+	static constexpr uint8_t zeroes[16384]={};
+	while (length) {
+		const size_t bytes=std::min(length,sizeof(zeroes));
+		if (memcmp(a,zeroes,bytes)) return false;
+		a+=bytes;
+		length-=bytes;
+	}
+	return true;
+#endif
+}
+
+bool zeroGuard(const uint8_t* pointer,size_t length)
+{
+	return equalBytes<true>(pointer,nullptr,length);
+}
+
 // Only after normal validation, acquisition and owner polling. Matching
 // geometry merely permits this comparison. It is never proof of contents.
 bool sameLayers(Surface logical,const n150_frame_rect* rects,const LayerSource* layers,unsigned count)
@@ -79,7 +124,7 @@ bool sameLayers(Surface logical,const n150_frame_rect* rects,const LayerSource* 
 		const auto& r=rects[i];
 		const auto* row=logical.pixels+size_t(r.y+y)*logical.pitch+4*r.x;
 		if (r.op==N150_FRAME_COPY)
-			return !memcmp(row,layers[i].pixels+size_t(y)*layers[i].pitch,4*r.w);
+			return equalBytes<false>(row,layers[i].pixels+size_t(y)*layers[i].pitch,4*r.w);
 		for (unsigned x=0;x<r.w;++x)
 			if (memcmp(row+4*x,&r.color,4)) return false;
 		return true;
@@ -108,7 +153,7 @@ bool trimBand(Surface logical,n150_frame_rect* rects,const LayerSource* layers,
 		const auto* line=logical.pixels+size_t(rects[0].y+y)*logical.pitch;
 		for (unsigned i=0;i<count;++i) {
 			const auto* source=layers[i].pixels+size_t(y)*layers[i].pitch;
-			if (memcmp(line+4*rects[i].x,source,4*rects[i].w)) return false;
+			if (!equalBytes<false>(line+4*rects[i].x,source,4*rects[i].w)) return false;
 		}
 		return true;
 	};
@@ -289,20 +334,6 @@ void copyClips(Surface logical,uint8_t* in,uint8_t* out,const n150_frame_rect* r
 	}
 }
 
-// A zero gap still needs a byte-for-byte comparison, including the final
-// padding byte. Use an immutable reference to avoid loading a second image.
-bool zeroGuard(const uint8_t* pointer,size_t length)
-{
-	static constexpr uint8_t zeroes[16384]={};
-	while (length) {
-		const size_t bytes=std::min(length,sizeof(zeroes));
-		if (memcmp(pointer,zeroes,bytes)) return false;
-		pointer+=bytes;
-		length-=bytes;
-	}
-	return true;
-}
-
 bool verifyClips(const uint8_t* in,const uint8_t* out,const n150_frame_command& command)
 {
 	// Only the active clips can contain data. Sweep their vertical
@@ -329,7 +360,7 @@ bool verifyClips(const uint8_t* in,const uint8_t* out,const n150_frame_command& 
 		const size_t width=4*(right-left);
 		for (;y<next;++y) {
 			const size_t start=size_t(y)*P+4*left;
-			if (!zeroGuard(out+at,start-at) || memcmp(in+start,out+start,width))
+			if (!zeroGuard(out+at,start-at) || !equalBytes<false>(in+start,out+start,width))
 				return false;
 			at=start+width;
 		}
@@ -359,10 +390,10 @@ bool readback(const uint8_t* in,uint8_t* out,const n150_frame_command& c,bool cl
 				last=std::max(last,at+(r.h-1)*P+4*r.w);
 			}
 		}
-		if (identity) return !memcmp(in,out,B);
+		if (identity) return equalBytes<false>(in,out,B);
 	}
 	const auto span=[](const uint8_t* src,uint8_t* dst,size_t bytes) {
-		if constexpr (!poison) return !memcmp(src,dst,bytes);
+		if constexpr (!poison) return equalBytes<false>(src,dst,bytes);
 		size_t i=0;
 		for (;i+8<=bytes;i+=8) {
 			uint64_t word;
@@ -383,7 +414,7 @@ bool readback(const uint8_t* in,uint8_t* out,const n150_frame_command& c,bool cl
 			}
 			if (at<last) {
 				const auto n=std::min(bytes,last-at);
-				if (memcmp(in+at,out+at,n)) return false;
+				if (!equalBytes<false>(in+at,out+at,n)) return false;
 				at+=n;
 				bytes-=n;
 			}
@@ -450,7 +481,8 @@ bool FrameClient::qualify(uint32_t op)
 {
 	// Both VCS tests consume the same exclusive pause.
 	const unsigned bit=(op==N150_FRAME_VCS_IDR || op==N150_FRAME_VCS_IP) ? 1:
-		op==N150_FRAME_RCS_DRAW ? 2:op==N150_FRAME_FINISH ? 4:0;
+		op==N150_FRAME_RCS_DRAW ? 2:op==N150_FRAME_FINISH ? 4:
+		op==N150_FRAME_HEVC_MAIN ? 8:op==N150_FRAME_HEVC_MAIN10 ? 16:0;
 	auto& t=fTraffic;
 	if (!bit || (fQualified&bit) || fStopped || fFd<0 || !t.generation || !t.client
 		|| !t.source || !t.destination || t.source==t.destination
@@ -471,6 +503,7 @@ bool FrameClient::qualify(uint32_t op)
 	++t.controls;
 	if (::ioctl(fFd,N150_FRAME_CONTROL,&cmd,sizeof(cmd))!=0) return fail();
 	if (cmd.operation==N150_FRAME_NOT_STARTED) {
+		if (op==N150_FRAME_FINISH) return fail();
 		expected.operation=N150_FRAME_NOT_STARTED;
 		expected.verified=0;
 		if (memcmp(&cmd,&expected,sizeof(cmd))) return fail();

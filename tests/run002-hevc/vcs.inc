@@ -72,7 +72,7 @@ static status_t publish(void*,uint64_t g,const VideoTag& t,uint64_t serial,uint6
 	consume(f.qm);
 	consume(f.picture);
 	consume(f.slice);
-	if (f.refCount) consume(f.ref);
+	consume(f.ref);
 	consume(f.bsd);
 	uint32_t trailer[sizeof(endPacket)/4];
 	memcpy(trailer,endPacket,sizeof(trailer));

@@ -3,8 +3,9 @@
 // only after bind. No engine submission and no executable shader here.
 #include "NativeRcsIrisQueue.h"
 namespace {
-constexpr unsigned nPages[]={128,1024,128};
-uint64_t* const banks[]={tables[0],data[0],result[0]};
+// Forked graphics fixtures replace only the read-only payload arena.
+unsigned nPages[]={128,1024,128};
+uint64_t* banks[]={tables[0],data[0],result[0]};
 unsigned opened=0,closed=0;
 bool attached=false;
 Ticket evicted{};

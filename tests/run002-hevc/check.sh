@@ -143,7 +143,7 @@ for bits in 8 10; do
         if [[ ${N150_HEVC_DESKTOP:-0} == 1 && $size == 128x80 && $bits == 8 ]]; then
             ffmpeg -nostdin -loglevel error -xerror -threads 1 -filter_threads 1 -i clip.mkv \
                 -threads 1 -pix_fmt "$output" -f rawvideo fault.raw
-            for trial in cabac conceal pin root ring pte batch tail nal stamp policy close; do
+            for trial in cabac conceal pin root ring pte batch dummy tail nal stamp policy close; do
                 N150_HEVC_FAULT=$trial ./capture clip.mkv "$bits" "$frames" <fault.raw >fault.log
                 grep -F "PASS HCP desktop fault=$trial " fault.log
             done

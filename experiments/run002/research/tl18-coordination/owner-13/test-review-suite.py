@@ -95,8 +95,10 @@ def main(work):
         assert all(old in baseline[k] for k in members), (member, old)
         # Keep later cumulative snapshots identical for a focused mutation.
         if 'kernel.log' in members:
-            members += ('mixed-kernel.log', 'final.log')
+            members += ('mixed-kernel.log', 'hcp-kernel.log', 'final.log')
         elif 'mixed-kernel.log' in members:
+            members += ('hcp-kernel.log', 'final.log')
+        elif 'hcp-kernel.log' in members:
             members += ('final.log',)
         path = work/'changed.zip'
         with zipfile.ZipFile(path, 'w') as archive:
@@ -154,6 +156,14 @@ def main(work):
             change('kernel.log', 'file=53 seq=3', 'file=53 seq=2')
         if mode == 'measured':
             assert result['release']['restored']
+            assert checks['HCP Main']['vd0']['serial'] == 33 and checks['HCP Main10']['vd0']['serial'] == 41
+            for old, new in (('cabac=00000000', 'cabac=00000001'), ('dec=00000000', 'dec=00040000'),
+                             ('profiles=1560', 'profiles=1536'), ('file=101 seq=4', 'file=101 seq=5'),
+                             ('first=20 last=22', 'first=21 last=22'), ('serial=33 id=33', 'serial=33 id=32'),
+                             ('last=41 stop=41', 'last=40 stop=41'), ('profile=8 completed=51', 'profile=8 completed=52')):
+                change('hcp-kernel.log', old, new, 'HCP')
+            change('tenclip.log', 'format=P010', 'format=NV12', 'HCP')
+            change('mainclip.log', 'pixels=OK', 'pixels=BAD', 'HCP')
             change('final.log', ' restored=1', ' restored=0', 'Release')
             change('final.log', 'N150_DESKTOP_END gen=73', 'N150_DESKTOP_END gen=74', 'Release')
             change('finish.log', ' client=4 ', ' client=5 ', 'Release')

@@ -91,6 +91,43 @@ def pacing(rows, begin, end):
     return selected
 
 
+def front_updates(rows, begin, end, owner):
+    # Independent checks of front, layer, split and reuse counters already
+    # exist for the long desktop run. Reuse them without treating a 120-entry
+    # ring overlapping the start as percentiles for this interval.
+    sequences = []
+    destination = (owner['client']+1)*2**32-1
+    total = re.compile(f"app_server TL18 frame_total gen={owner['gen']} client={owner['client']} "
+                       f"src={destination-1} dst={destination} submit={P} complete={P} ctl={N} "
+                       f"exec={N} verified={P} .* failed=0")
+    bound = None
+    for row in rows:
+        if row.startswith('app_server TL18 frame_total '):
+            bound = total.fullmatch(row)
+        if row.startswith('app_server TL18 frame_front '):
+            stamp = re.match('app_server TL18 frame_front at_us='+N+' ', row)
+            require(stamp, 'malformed front timestamp')
+            if begin <= int(stamp[1]) <= end:
+                require(bound, 'foreign or unpaired front sample')
+                submit, complete, controls, issued, verified = map(int, bound.groups())
+                require(submit == complete == verified == issued <= controls < 2**64, 'incomplete front binding')
+                sequences.append(complete)
+            bound = None
+    if len(sequences) < 2:
+        return dict(status='INSUFFICIENT_SAMPLES', samples=len(sequences))
+    parse = runpy.run_path(str(ROOT/'experiments/run002/app_server/compare-pacing.py'))['front_log']
+    report = parse('\n'.join(rows), begin, end)
+    windows = report.pop('windows')
+    require([entry['layers']['complete'] for entry in windows] == sequences, 'ambiguous front reports')
+    last = windows[-1]
+    measured = None
+    if last['n'] >= 2 and not last['window_begins_before_test']:
+        measured = dict(n=last['n'], first_us=last['first_us'], last_us=last['last_us'],
+                        cost_us=last['cost_us'], gap_us=last['gap_us'])
+    return dict(status='CPU_FRONT_BUFFER_ONLY', samples=len(sequences), epoch=last['epoch'],
+                angle=last['angle'], recent=measured, **report)
+
+
 def match_player(rows, samples, previous_seq, covered):
     # Reuse the independent PTS, RGB hash, readback and worker checks, then
     # pair the two actual desktop.step() calls with their own Sync intervals.
@@ -151,14 +188,19 @@ def analyze(path, build):
                   click_time='NOT_RECORDED', scope='SAMPLED_DISPATCH_ONLY',
                   before_first_cpu_step=summarize([e for e in window if e.end < cpu], owner['seq']),
                   server_interval=summarize(ordinary, owner['seq']),
-                  compositor_120_wake_batches=pacing(kernel, start, end))
+                  compositor_120_wake_batches=pacing(kernel, start, end),
+                  rotated_front=front_updates(kernel, start, end, owner))
     if 'mixed.log' in files or 'mixed-kernel.log' in files:
-        require('mixed' in audit, 'independent review did not accept the mixed transcript')
-        extended = lines(files, 'mixed-kernel.log')
-        require(extended[:len(kernel)] == kernel, 'mixed log discontinuity')
-        tail = list(events(extended[len(kernel):], owner))
-        result['player_interval'] = match_player(lines(files, 'mixed.log'), tail, owner['seq'],
-                                                 suite['snapshot'](extended)['seq'])
+        try:
+            require('mixed' in audit, 'independent review did not accept the mixed transcript')
+            extended = lines(files, 'mixed-kernel.log')
+            require(extended[:len(kernel)] == kernel, 'mixed log discontinuity')
+            tail = list(events(extended[len(kernel):], owner))
+            result['player_interval'] = match_player(lines(files, 'mixed.log'), tail, owner['seq'],
+                                                     suite['snapshot'](extended)['seq'])
+        except ValueError as exc:
+            # Keep separately valid desktop results if the player was blocked.
+            result['player_interval'] = dict(status='INCOMPLETE', error=str(exc))
     return result
 
 
@@ -173,4 +215,5 @@ if __name__ == '__main__':
         print(json.dumps(dict(status='INCOMPLETE', error=str(exc), hardware_verdict=None)))
         raise SystemExit(2)
     print(json.dumps(report, indent=2, sort_keys=True))
-    raise SystemExit(0 if report['review_suite'] == 'CONSISTENT' else 1)
+    complete = report['review_suite'] == 'CONSISTENT' and 'error' not in report.get('player_interval', {})
+    raise SystemExit(0 if complete else 1)

@@ -5,10 +5,25 @@
 static n150_media::VcsParkLease peerModel;
 static int64_t system_time() { return peerModel.clockUs(peerModel.cookie); }
 static void snooze(unsigned us) { peerModel.pauseUs(peerModel.cookie,us); }
+#include "EngineTopology46d4.h"
 namespace n150_copy {
 class CandidateEngineOwner {
 public:
 	bool busy=false,fail=false;
+	unsigned invalid=0,expected=0;
+	bool decline=false;
+	bool renderIdentity(uint64_t e,uint32_t& pci,uint32_t& subsystem,uint32_t& revision)
+	{
+		pci=invalid==1 ? 0x46d08086:0x46d48086;
+		subsystem=invalid==2 ? 0:0x80391e50;
+		revision=invalid==3;
+		return e==epoch && invalid!=4;
+	}
+	bool topology(Topology46d4& t)
+	{
+		t={epoch+(invalid==5),1,uint8_t(invalid==6 ? 4:invalid==7 ? 3:5),uint8_t(invalid==8 ? 2:1)};
+		return invalid!=9;
+	}
 	unsigned turns=0;
 	n150_media::VcsParkReturn previous{};
 	bool paused() const { return busy; }
@@ -20,6 +35,7 @@ public:
 	volatile uint32_t* pausePeer(uint64_t e,unsigned i)
 	{
 		assert(e==epoch && i==2 && !busy && !model.pinned && !model.attached);
+		if (decline) return nullptr;
 		if (turns) {
 			auto* old=regs;
 			regs=vd0Pages[turns%2];
@@ -33,7 +49,7 @@ public:
 	{
 		assert(peerHeld(e,i) && proof && proof->valid(e));
 		assert(!turns || proof->newer(previous));
-		assert(proof->id==(turns+1)*3 && proof->serial==proof->id);
+		assert(proof->id==(expected ? expected:(turns+1)*3) && proof->serial==proof->id);
 		assert(!model.pinned && !model.attached && storage.releasable());
 		assert(!gates::vcs::grant.ticket.serial && !memcmp(table,baseline,sizeof(baseline)));
 		assert(!gN150VideoEngine.generation(&gN150RenderService));
@@ -143,12 +159,33 @@ static void runVcsChain(unsigned scenario)
 			return;
 		}
 		assert(status==B_OK && n==3 && !y && !uv);
+		if (scenario>=HcpPublish) {
+			// Two model worker files with 8 fresh visible AVC loads each.
+			// Complete the turn with two shorter bindings (3+3+2).
+			assert(runVcsPrediction(epoch,picture::serial+i,n,y,uv)==B_OK && n==3 && !y && !uv);
+			const uint64_t file=uint64_t(picture::serial+i)<<32;
+			const AvcIdrQueue::Binding b{file|1,file|2,0,128,80,2,{22,21},true};
+			assert(api.bind(epoch,b)==B_OK);
+			for (unsigned j=0;j<2;++j) {
+				auto f=first[j];
+				f.owner=b.owner;
+				f.context=b.context;
+				const VideoTag tag{f.owner,f.context,f.sequence,f.target};
+				assert(gN150VideoEngine.submit(epoch,f,cmds[j],bytes[j])==B_OK);
+				VideoCompletion result{};
+				assert(api.wait(epoch,tag,250000000,result)==B_OK && result.tag.equals(tag)
+					&& result.result==RENKU_VLD_VISIBLE);
+			}
+			assert(api.unbind(epoch,b.owner,b.context)==B_OK);
+			owner.expected=3+i*8;
+		}
 		assert(next.stop()==B_OK && next.receipt(proof) && proof.newer(owner.previous));
 		assert(!references && !chain.ready(epoch) && !chain.returned(owner.previous));
 		assert(owner.resumePeer(epoch,2,&proof) && chain.returned(proof));
 		assert(chain.ready(epoch) && !chain.returned(proof));
 		assert(!peer.verifiedVideo(owner,epoch,chain,gates::sVcsGrant));
 	}
+	if (scenario>=HcpPublish) return hcpSequence::publish(owner,chain);
 	assert(owner.turns==3 && submitted==9 && chain.last()==9);
 	if (scenario>=ChainHcp) return hcpSequence::test(owner,chain);
 	puts("PASS VCS fixed IP to two independent files, 9 model LOADs, two remaps, exact GGTT return GPU=NOT_RUN");

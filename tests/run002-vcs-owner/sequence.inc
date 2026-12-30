@@ -4,15 +4,19 @@ namespace sequence {
 enum Case { Good, Luma, Chroma, CorruptReference, StaleSlot, Error, MissingStamp,
 	Head, Tail, Start, Status, Valid, Hws, Cursor, Queue, WrongGeneration,
 	WrongReceipt, LostWait, Continue, DriftTurn, Peers, FailedReturn, Chain, Drift, FailHandoff, ChainNoLoad, ChainLostWait, ChainMfxError,
-	ChainHcp, ChainCabac, ChainDec, ChainY, ChainUv, ChainP010, ChainPolicy, Count };
+	ChainHcp, ChainCabac, ChainDec, ChainY, ChainUv, ChainP010, ChainPolicy,
+	HcpPublish, HcpWrongResume, HcpWrongY, HcpSecondUv, HcpReturn, HcpNoPause, HcpBadBoard, Count };
 static VideoEngine api;
-static unsigned scenario,submitted;
+static unsigned scenario,submitted,atFrame;
+static AvcIdrQueue::Frame first[2];
+static AvcMfx cmds[2];
+static uint8_t bytes[2][128];
 static uint64_t root0;
 static L layout{};
 void fill()
 {
 	assert(model.signaled && model.issued && !model.pinned);
-	const auto frame=(submitted-1)%3;
+	const auto frame=atFrame;
 	const auto bytes=layout.bo[L::Output].bytes;
 	auto* out=areas[L::Output].cpu+(frame%2)*bytes;
 	auto* dst=out;
@@ -60,7 +64,7 @@ void test(unsigned c)
 	assert(appendVtdPrivate(maps,boot.start+4096,0x601000,VtdAccess::Read));
 	auto budget=NativeVcsBacking::desktopPool(false);
 	if (scenario>=ChainHcp) assert(NativeVcsBacking::planHcp(128,80,budget.hcp));
-	assert(storage.extend(d,maps,0,budget)==B_OK);
+	assert(storage.extend(d,maps,scenario>=ChainHcp ? 3:0,budget)==B_OK);
 	NativeVtdImage vtd;
 	assert(vtd.prepare(maps.maps,maps.count,39,2,d.root,&prior,aw,reserved,2)==B_OK);
 	active=evicted=true;
@@ -84,7 +88,14 @@ void test(unsigned c)
 		assert(!model.attached && !model.pinned && model.enters==model.leaves);
 		assert(!gates::vcs::grant.ticket.serial && !memcmp(table,baseline,sizeof(baseline)));
 		if (submitted) assert(model.stopped && model.unbinds==1 && model.signaled);
-		const auto at=(submitted++)%3;
+		const auto at=atFrame=unsigned(f.sequence-1);
+		if (submitted<2) {
+			assert(at==submitted && f.bytes<=sizeof(bytes[at]));
+			first[at]=f;
+			cmds[at]=cmd;
+			memcpy(bytes[at],nal,f.bytes);
+		}
+		++submitted;
 		assert(f.sequence==at+1 && f.target==(at%2 ? 21u:22u)
 			&& f.reference==(at ? (at%2 ? 22u:21u):0u));
 		const auto time=model.now;
@@ -128,7 +139,7 @@ void test(unsigned c)
 		if (scenario>=Chain) runVcsChain(scenario);
 		else runVcsPeer(scenario==FailedReturn);
 		gN150VideoEngine=api;
-		if (scenario==FailedReturn || scenario==FailHandoff) return; // lost BCS return pins the instance
+		if (scenario==FailedReturn || scenario==FailHandoff || scenario==HcpReturn) return; // lost BCS return pins the instance
 		assert(!references && api.info.ops(B_MODULE_UNINIT)==B_OK);
 		finishGate(false);
 		active=false;

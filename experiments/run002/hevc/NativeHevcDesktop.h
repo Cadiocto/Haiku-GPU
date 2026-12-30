@@ -3,6 +3,7 @@
 #define RENKU_RUN002_NATIVE_HEVC_DESKTOP_H
 #include "NativeHevcEngine.h"
 #include "../kernel/NativeVcsPark.h"
+#include "NativeHcpPolicy.h"
 
 namespace n150_media {
 

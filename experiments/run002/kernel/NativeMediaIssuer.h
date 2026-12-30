@@ -2,6 +2,9 @@
 #ifndef RENKU_RUN002_NATIVE_MEDIA_ISSUER_H
 #define RENKU_RUN002_NATIVE_MEDIA_ISSUER_H
 #include "NativeMediaAuthority.h"
+#ifdef N150_DESKTOP_LIVE_PORTS
+#include "hevc/NativeHcpQualification.h"
+#endif
 
 namespace n150_media {
 // A kernel qualification owner instantiates one issuer per publisher. No
@@ -40,6 +43,29 @@ public:
 		return fLoaded && fRead && board.valid(fBoard.publisher)
 			&& board.profiles==fBoard.profiles && board.disablePrefetch==fBoard.disablePrefetch;
 	}
+#ifdef N150_DESKTOP_LIVE_PORTS
+	// No general profile setter. The only post-publication transition is
+	// the service-owned, noncopyable evidence for both measured HCP turns.
+	bool publishHcp(MediaReference& board,NativeHcpQualification& test,
+		VcsContinuation& chain,uint64_t epoch,uint32_t display,uint32_t lastWorker)
+	{
+		constexpr uint32_t avc=RENKU_AVC_HIGH_IDR|RENKU_AVC_HIGH_IP;
+		constexpr uint32_t hcp=RENKU_HEVC_MAIN|RENKU_HEVC_MAIN10;
+		if (!owns(board) || !drained() || fPinned || !display || !lastWorker
+			|| board.profiles!=avc || board.disablePrefetch || fRecipient.offer.serial!=lastWorker
+			|| fRecipient.offer.epoch!=epoch || fRecipient.offer.profiles!=avc
+			|| test.state!=NativeHcpQualification::Pair || test.retained || test.proved!=hcp
+			|| test.source!=board.publisher || test.generation!=epoch || test.client!=display
+			|| test.continuation!=&chain || !chain.ready(epoch) || chain.last()!=25
+			|| !test.final.valid(epoch) || test.final.serial!=25 || test.final.id!=25)
+			return false;
+		const MediaReference next{board.publisher,avc|hcp,0};
+		if (!next.valid(board.publisher)) return false;
+		fBoard=board=next;
+		test.state=NativeHcpQualification::Published;
+		return true;
+	}
+#endif
 	bool delegate(uint64_t publisher,int32_t team,uint64_t epoch,uint32_t serial,
 		uint32_t profiles,uint32_t width,uint32_t height)
 	{

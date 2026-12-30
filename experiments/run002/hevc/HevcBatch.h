@@ -10,8 +10,8 @@ namespace n150_media {
 // Source is the kernel's immutable parser front, never a caller's batch.
 // The owner qualifies the power-well policy and prefetch WA per stepping.
 struct HevcBatch {
-	static constexpr unsigned idrWords=5+2+3+1+7+1+10+121+29+360+41+13+3+3+2+5+1;
-	static constexpr unsigned pWords=idrWords+18;
+	static constexpr unsigned idrWords=5+2+3+1+7+1+10+121+29+360+41+13+18+3+3+2+5+1;
+	static constexpr unsigned pWords=idrWords;
 	static_assert(pWords*4<HevcAddresses::page);
 
 	// Encode into detached memory, or compare the entire image in place
@@ -50,7 +50,7 @@ struct HevcBatch {
 		for (const auto& qm:f->qm) packet(qm);
 		packet(f->picture);
 		packet(f->slice);
-		if (f->refCount) packet(f->ref);
+		packet(f->ref);
 		packet(f->bsd);
 		const uint32_t finish[]={
 			0x738a0001,0,4, // VD_CONTROL_STATE implicit flush

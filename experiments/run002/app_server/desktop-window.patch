@@ -1,5 +1,5 @@
 diff --git a/src/servers/app/Compositor.cpp b/src/servers/app/Compositor.cpp
-index 325be9f21f2749cc2a63abc2790b7d3939350baa..6e159370ab4445082787e5ae869e07427d8c4b51 100644
+index 325be9f21f2749cc2a63abc2790b7d3939350baa..e70a1da3b15dffa6e3c1202e98aa4473381406bc 100644
 --- a/src/servers/app/Compositor.cpp
 +++ b/src/servers/app/Compositor.cpp
 @@ -309,0 +310,7 @@ Compositor::_Run()
@@ -10,7 +10,21 @@ index 325be9f21f2749cc2a63abc2790b7d3939350baa..6e159370ab4445082787e5ae869e0742
 +			"retrace=%u timeout=%u other=%u\n",
 +			(long long)end, (long long)cpu, U(r.interval), U(r.wake50), U(r.wake95),
 +			U(r.wake99), U(r.gap95), r.over, r.gaps, r.retrace, r.timeout, r.other);
-@@ -435,0 +443,18 @@ Compositor::_CompositeDamage(BRegion* present, bigtime_t* submitted)
+@@ -380,3 +387,10 @@ Compositor::_WaitForFrame()
+-		if (system_time() < fNextFrame)
+-			snooze_until(fNextFrame, B_SYSTEM_TIMEBASE);
+-		fNextFrame = system_time() + kFrameInterval;
++		const bigtime_t due = fNextFrame;
++		if (system_time() < due)
++			snooze_until(due, B_SYSTEM_TIMEBASE);
++		// The RC2 GOP has no retrace semaphore. Do not accumulate a
++		// small scheduler overshoot on every frame. Rebase after idle,
++		// an interrupted wait or a long stall to avoid a catch-up burst.
++		const bigtime_t now = system_time();
++		const bigtime_t base = due > 0 && now >= due && now - due <= kFrameInterval / 16
++			? due : now;
++		fNextFrame = base > INT64_MAX - kFrameInterval ? INT64_MAX : base + kFrameInterval;
+@@ -435,0 +450,18 @@ Compositor::_CompositeDamage(BRegion* present, bigtime_t* submitted)
 +bool
 +Compositor::TryWindowBatch(const n150_render::WindowBatch& batch)
 +{

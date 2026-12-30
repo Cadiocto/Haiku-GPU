@@ -210,6 +210,10 @@ public:
 	bool hasPredictionPool() const { return hasPool() && fPool.lowDelay; }
 	bool predicting() const { return fBorrowed && fLowDelay && !fHcp; }
 	bool hasHcpPool() const { return hasPredictionPool() && fPool.hcp.tables; }
+	bool hcpPolicy(void* cookie,uint64_t epoch) const {
+		return cookie && epoch && domain(cookie,epoch) && hasHcpPool()
+			&& fMemory.pat==3 && !avp();
+	}
 	bool hcp() const { return fBorrowed && fHcp; }
 	bool avp() const { return hcp() && fAvp; }
 	bool verifyHcp(uint64_t e,uint64_t root,uint64_t serial,unsigned bytes) const

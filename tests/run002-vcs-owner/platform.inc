@@ -99,6 +99,7 @@ static void finishGate(bool verbose=true)
 	assert(gates::finish(token)==N150_GATE_RETURNED_REVOKED && opens==2);
 	if (verbose) puts("PASS desktop gate BCS7/RCS18/VCS6 mutually exclusive, 512 drifts, revocation, exact return");
 }
+static unsigned expectedEnters=7;
 VcsParkLease cold()
 {
 	memset(regs,0,sizeof(vd0Pages[0]));
@@ -120,7 +121,7 @@ VcsParkLease cold()
 			++model.leaves;
 			if (regs[0x550/4]==1 && !model.issued) {
 				assert(regs[0x510/4]==(model.g.lrca()|0x11d) && regs[0x514/4]==(0x20000000|(model.expectedId<<5)));
-				assert(model.enters==7 && !regs[0x518/4] && !regs[0x51c/4]);
+				assert(model.enters==expectedEnters && !regs[0x518/4] && !regs[0x51c/4]);
 				if (model.expectedRoot) {
 					const auto* lrca=model.g.cpu+3*1024;
 					assert((uint64_t(lrca[0x31])<<32|lrca[0x33])==model.expectedRoot);

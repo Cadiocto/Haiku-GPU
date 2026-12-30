@@ -34,6 +34,12 @@ void faults(VcsParkLease& l)
 		if (test("pte")) areas[L::Tables].cpu[0]^=2;
 		if (test("batch")) areas[L::Batch].cpu[0]^=1;
 		if (test("tail")) areas[L::Batch].cpu[4095]^=1;
+		if (test("dummy")) {
+			auto* w=reinterpret_cast<uint32_t*>(areas[L::Batch].cpu);
+			constexpr auto ref=HevcBatch::idrWords-18-3-3-2-5-1;
+			assert(w[ref]==0x73920010 && !w[ref+2]);
+			w[ref+2]=1;
+		}
 		if (test("nal")) areas[L::Nal].cpu[0]^=1;
 		if (test("stamp")) areas[L::Stamp].cpu[0]^=1;
 		if (test("policy")) revoked=true;

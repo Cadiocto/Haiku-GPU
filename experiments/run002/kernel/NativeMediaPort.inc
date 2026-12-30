@@ -16,7 +16,11 @@ struct DesktopMedia {
 #ifdef N150_DESKTOP_LIVE_PORTS
 	n150_media::NativeMediaIssuer* issuer=nullptr;
 	n150_media::VcsContinuation continuation;
+	n150_media::NativeHcpQualification qualification;
+	uint32_t avcWorker=0;
+	unsigned avcPasses=0;
 	uint32_t delegated=0;
+	uint64_t before=0;
 	bool boardHeld=false,returned=false;
 #endif
 	bool module=false,claimed=false,spent=false;
@@ -69,16 +73,77 @@ bool mediaOwner(team_id team,uint64_t epoch,uint32_t serial)
 	return B_OK;
 }
 
+#include "NativeVcsSelection.h"
+bool hcpSource(uint32_t serial,uint64_t completed)
+{
+	const auto& r=sMedia;
+	const auto* c=lookup(serial);
+	n150_vcs_grant gate{};
+	return serial && c && c->frames && !c->delegated && c->team==sTeam && c->completed==completed
+		&& sMeasure.file()==serial && (sMeasure.ready()&LiveQualification::Video)
+		&& !sQuarantined && sOwner && !sOwner->paused() && online()
+		&& r.module && r.issuer && r.issuer->owns(r.reference) && r.issuer->drained()
+		&& r.reference.profiles==NativeVcsSelection::avc && !r.reference.disablePrefetch
+		&& r.avcPasses==2 && r.avcWorker && r.avcWorker==r.permission.offer.serial
+		&& !r.delegated && !r.spent && !r.claimed && !r.entered && !r.pinned && !r.uncertain
+		&& r.continuation.ready(sEpoch) && r.continuation.last()==r.sequence
+		&& mediaGate(gate) && !memcmp(&gate,&r.gate,sizeof(gate));
+}
+[[maybe_unused]] status_t measureHcp(uint32_t serial,uint64_t completed,uint32_t profile)
+{
+	auto& r=sMedia;
+	if (!hcpSource(serial,completed)) return B_NOT_ALLOWED;
+	const auto rc=r.qualification.run(*sOwner,r.continuation,sPublisher,sEpoch,serial,
+		completed,profile,[](void*) -> int64_t { return system_time(); },
+		[](void*,unsigned us){ snooze(us); });
+	if (r.qualification.uncertain() || sOwner->paused()) {
+		sQuarantined=r.uncertain=true;
+		return B_BUSY;
+	}
+	if (rc==B_OK) r.sequence=r.qualification.last();
+	return rc;
+}
+[[maybe_unused]] bool resumeHcp(uint32_t serial,uint64_t completed)
+{
+	auto& r=sMedia;
+	auto& test=r.qualification;
+	if (!test.pending()) return true;
+	if (!hcpSource(serial,completed)
+		|| !test.resume(*sOwner,r.continuation,sPublisher,sEpoch,serial,completed)
+		|| (test.current()==RENKU_HEVC_MAIN10
+			&& !r.issuer->publishHcp(r.reference,test,r.continuation,sEpoch,serial,r.avcWorker))) {
+		test.invalidate();
+		return false;
+	}
+#ifdef __HAIKU__
+	dprintf("N150_HCP_RESUME gen=%llu client=%lu profile=%lu completed=%llu profiles=%lu\n",
+		(unsigned long long)sEpoch,(unsigned long)serial,(unsigned long)test.current(),
+		(unsigned long long)completed,(unsigned long)r.reference.profiles);
+#endif
+	return true;
+}
 // Called only after the service has verified the identity of this worker.
 // No authorization is inferred from the open syscall or a codec request.
 [[maybe_unused]] void delegateMedia(team_id team,uint32_t serial)
 {
 	auto& r=sMedia;
-	constexpr uint32_t avc=RENKU_AVC_HIGH_IDR|RENKU_AVC_HIGH_IP;
 	if (!r.issuer || !r.issuer->owns(r.reference) || r.delegated || r.spent || r.claimed
-		|| r.entered || r.pinned || r.reference.profiles!=avc || !r.continuation.ready(sEpoch)
+		|| r.entered || r.pinned || r.qualification.blocked() || !r.continuation.ready(sEpoch)
+		|| r.continuation.last()!=r.sequence
 		|| !serial || serial!=sNext+1 || !mediaOwner(team,sEpoch,serial)) return;
-	if (r.issuer->delegate(sPublisher,team,sEpoch,serial,avc,1920,1088)) r.delegated=serial;
+	auto profiles=r.reference.profiles;
+	if (profiles!=NativeVcsSelection::avc) {
+#ifdef __HAIKU__
+		team_info info{};
+		if (get_team_info(team,&info)!=B_OK || info.team!=team || info.start_time<=0) return;
+		profiles=NativeVcsSelection::choose(profiles,info.args);
+#else
+		return;
+#endif
+	}
+	const bool hevc=profiles&NativeVcsSelection::hevc;
+	if (profiles && r.issuer->delegate(sPublisher,team,sEpoch,serial,profiles,
+		hevc ? 3840:1920,hevc ? 2160:1088)) r.delegated=serial;
 }
 [[maybe_unused]] void detachMedia(uint32_t serial)
 {
@@ -127,6 +192,12 @@ bool mediaHeld(void* cookie,uint64_t epoch)
 {
 	auto& r=sMedia;
 	MediaPermission current{};
+#ifdef N150_DESKTOP_LIVE_PORTS
+	if (r.issuer && !r.recovery && r.claimed && r.entered
+		&& r.permission.offer.caps.codecs!=RENKU_N150_CODEC_AVC_IP_ONLY
+		&& (!sOwner || !n150_media::NativeHcpPolicy::retained(*sOwner,epoch,r.profile,
+			bool(r.reference.disablePrefetch&r.profile)))) return false;
+#endif
 	return cookie==&r && r.claimed && r.entered && !r.uncertain
 		&& sOwner && epoch && epoch==sEpoch && epoch==r.permission.offer.epoch
 		&& sOwner->peerHeld(epoch,2)
@@ -169,12 +240,20 @@ status_t claimMedia(void* cookie,const MediaOffer& offer,uint32_t profile,MediaD
 		|| !p.offer.same(offer) || !mediaGate(gate) || memcmp(&gate,&r.gate,sizeof(gate)))
 		return B_NOT_ALLOWED;
 	if (sOwner->paused()) return B_BUSY;
+#ifdef N150_DESKTOP_LIVE_PORTS
+	if (r.issuer && offer.caps.codecs!=RENKU_N150_CODEC_AVC_IP_ONLY
+		&& !n150_media::NativeHcpPolicy::eligible(*sOwner,offer.epoch,profile,
+			bool(r.reference.disablePrefetch&profile))) return B_NOT_ALLOWED;
+#endif
 	auto* page=sOwner->pausePeer(offer.epoch,2);
 	if (!page && !sOwner->paused()) return B_NOT_ALLOWED;
 	// Even a partial pause may have taken a domain pin. Keep the ticket
 	// until the real owner confirms return. A fresh private binding
 	// needs the previous verified STOP and a new authorization.
 	r.spent=r.claimed=true;
+#ifdef N150_DESKTOP_LIVE_PORTS
+	r.before=r.sequence;
+#endif
 	r.permission=p;
 	r.profile=profile;
 	out.ticket=&r;
@@ -232,10 +311,20 @@ bool mediaStopInRange(const DesktopMedia& r,const n150_media::VcsParkReturn& pro
 {
 	if (!proof.valid(sEpoch)) return false;
 #ifdef N150_DESKTOP_LIVE_PORTS
-	if (r.issuer)
-		return r.delegated && r.delegated==r.permission.offer.serial
-			&& r.permission.offer.caps.codecs==RENKU_N150_CODEC_AVC_IP_ONLY
-			&& proof.serial>r.sequence && proof.serial==proof.id;
+	if (r.issuer) {
+		const auto& o=r.permission.offer;
+		if (!r.delegated || !o.valid(r.delegated,sEpoch) || proof.serial<=r.before
+			|| proof.serial!=proof.id || !(r.profile&o.profiles) || (r.profile&(r.profile-1))
+			|| (o.profiles&~r.reference.profiles)) return false;
+		if (o.caps.codecs==RENKU_N150_CODEC_AVC_IP_ONLY) return r.sequence==r.before;
+		// A refused next submission may still owe BCS the previous real
+		// STOP. It cannot confer permission to run a successor.
+		bool queued=o.hcp();
+#ifdef N150_DESKTOP_TILE_FILE
+		queued=queued || (o.tiles() && o.caps.codecs==RENKU_N150_CODEC_VP9);
+#endif
+		return queued && proof.serial<=r.sequence;
+	}
 #endif
 	return !(r.permission.offer.hcp() || r.sequence) || proof.serial<=r.sequence;
 }
@@ -250,7 +339,14 @@ status_t giveMedia(void* cookie,const n150_media::VcsParkReturn* proof)
 #ifdef N150_DESKTOP_LIVE_PORTS
 	if (r.issuer && r.delegated==r.permission.offer.serial && proof) {
 		// A stale, incomplete or failed continuation remains spent.
-		if (r.continuation.returned(*proof)) {
+		if ((r.sequence==r.before || proof->serial==r.sequence)
+			&& r.continuation.returned(*proof)) {
+			if (r.profile==RENKU_AVC_HIGH_IP && r.avcPasses<2
+				&& r.before==3+8*r.avcPasses && proof->serial==r.before+8
+				&& r.delegated>r.avcWorker) {
+				r.avcWorker=r.delegated;
+				++r.avcPasses;
+			}
 			r.sequence=proof->serial;
 			r.returned=true;
 		}

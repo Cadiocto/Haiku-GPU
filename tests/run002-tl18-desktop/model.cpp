@@ -61,7 +61,8 @@ extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 		return 0;
 	}
 	if (cmd.operation==N150_FRAME_VCS_IDR || cmd.operation==N150_FRAME_VCS_IP
-		|| cmd.operation==N150_FRAME_RCS_DRAW) {
+		|| cmd.operation==N150_FRAME_RCS_DRAW || cmd.operation==N150_FRAME_FINISH
+		|| cmd.operation==N150_FRAME_HEVC_MAIN || cmd.operation==N150_FRAME_HEVC_MAIN10) {
 		n150_frame_command expected{};
 		expected.version=N150_FRAME_VERSION;
 		expected.operation=cmd.operation;
@@ -340,6 +341,14 @@ int main()
 		assert(frame.qualify(N150_FRAME_VCS_IP)==clean);
 		assert(frame.traffic().completed==(clean ? 2u:1u));
 	}
+	for (Fault mode:{Fault::NoPeer,Fault::Lost,Fault::NoVerify,Fault::OldClient,Fault::Late,Fault::Gap}) {
+		FrameClient frame;
+		fault=Fault::None;
+		assert(frame.submit(queue,logical,front,90,9,ops,3,2000001));
+		fault=mode;
+		assert(!frame.qualify(N150_FRAME_FINISH) && !live);
+		assert(frame.traffic().failed==1 && !frame.qualify(N150_FRAME_FINISH));
+	}
 	for (auto video:{N150_FRAME_VCS_IDR,N150_FRAME_VCS_IP})
 	for (Fault mode:{Fault::None,Fault::Lost,Fault::NoVerify,Fault::OldClient,Fault::Late,Fault::Gap}) {
 		FrameClient frame;
@@ -364,6 +373,16 @@ int main()
 			assert(!frame.qualify(N150_FRAME_RCS_DRAW) && t.controls==5);
 			assert(frame.submit(queue,logical,front,90,9,ops,3,2000003));
 			assert(t.completed==3 && t.verified==3 && t.controls==6);
+			assert(frame.qualify(N150_FRAME_HEVC_MAIN) && !frame.qualify(N150_FRAME_HEVC_MAIN10));
+			assert(frame.submit(queue,logical,front,90,9,ops,3,2000004));
+			assert(!frame.qualify(N150_FRAME_HEVC_MAIN) && frame.qualify(N150_FRAME_HEVC_MAIN10));
+			assert(!frame.qualify(N150_FRAME_FINISH));
+			assert(frame.submit(queue,logical,front,90,9,ops,3,2000005));
+			assert(t.completed==5 && t.verified==5 && t.controls==10);
+			assert(frame.qualify(N150_FRAME_FINISH) && !live);
+			assert(!frame.qualify(N150_FRAME_FINISH));
+			assert(!frame.submit(queue,logical,front,90,9,ops,3,2000006));
+			assert(t.completed==5 && t.controls==11 && !t.failed && opens==opened+1);
 		} else assert(!live && t.failed==1);
 	}
 	{

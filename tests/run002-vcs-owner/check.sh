@@ -8,6 +8,8 @@ trap 'rm -rf "$tmp"' EXIT
 flags=(-std=c++17 -Wall -Wextra -Werror -O2 -Itests/run002-vcs-owner -Itests/run002-mock
  -I"$d" -DN150_DESKTOP_SESSION -I"$d/boot" -I"$d/owner" -I"$d/kernel" -I"$d/render" -I"$d/media"
  -Itests/run002-buffer-lab -Itests/run002-tiled -DB_MODULE_INIT=1 -DB_MODULE_UNINIT=2 -DB_KEEP_LOADED=1)
+"${CXX:-g++}" "${flags[@]}" tests/run002-vcs-owner/selection.cpp -o "$tmp/selection"
+"$tmp/selection"
 # The in-kernel picture must compile separately from the fd session,
 # including with the host's reduced freestanding C library headers.
 "${CXX:-g++}" "${flags[@]}" -ffreestanding -fno-exceptions -fno-rtti -mno-red-zone \
@@ -50,7 +52,7 @@ echo 'PASS kernel AVC IDR/P/P 18 scenarios, roots 0/1/0, exact GGTT return, prio
 "$tmp/test" sequence 19
 "$tmp/test" sequence 20
 "$tmp/test" sequence 21
-for scenario in {22..34}; do "$tmp/test" sequence "$scenario"; done
+for scenario in {22..41}; do "$tmp/test" sequence "$scenario"; done
 echo 'PASS repeated IP turns and changed STOP rejection, VCS=NOT_RUN'
 for scenario in 1 2 3 4 5 6 7 8; do "$tmp/test" "$scenario"; done
 echo 'PASS VD0 close scenarios=8 no-LOAD, drift, revoked lease, pin refusal, release failure VCS=NOT_RUN'
