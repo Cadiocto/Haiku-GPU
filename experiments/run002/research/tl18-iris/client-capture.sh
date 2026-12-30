@@ -25,6 +25,11 @@ client_run() {
     grep -E '^XGL .*ADL-N.*Mesa 25\.3\.6.*\| iris$' "$trace"
     if [[ $mode != compute ]]; then
         python3 -B "$here/draw-layout.py" mesa/src/intel/genxml . "$trace" | tee "$out/$mode-layout-$id.txt"
+        if [[ $mode == draw || $mode == texture ]]; then
+            python3 -B "$here/draw-objects.py" mesa/src/intel/genxml . "$trace" \
+                | tee "$out/$mode-objects-$id.txt"
+            rm -f state/[0-9]*-[0-9]*
+        fi
         rm -f triangle[0-9]*
         return
     fi
@@ -50,6 +55,7 @@ client_run() {
     rm -f batch0 batch1 state/[0-9]*
 }
 python3 -B "$here/test-primitive.py" mesa/src/intel/genxml
+python3 -B "$here/test-draw-objects.py"
 mkdir repeat
 client_run repeat 1 N150_CAPTURE_DRAW=1 N150_REPEAT_DISPATCH=1
 python3 -B "$here/repeat-inputs.py" repeat "$out/client-repeat-1.txt" | tee "$out/repeat-inputs.txt"

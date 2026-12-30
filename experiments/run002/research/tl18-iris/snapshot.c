@@ -40,17 +40,20 @@ static int n150_shim_exec(int fd,unsigned long req,void *arg) {
          fprintf(stderr,"XPIPE %u %u %#llx %#x %#x %#x\n",4*j,(q[j+1]>>14)&3,
           (unsigned long long)q[j+3]<<32 | q[j+2],q[j+1],q[j+4],q[j+5]);
    }
-   /* Only the compute controls and repeat probe retain full initial
-    * contents. This reads the synthetic shim's own memory file before
-    * the no-op returns. It never follows GEM or application pointers. */
+   /* Read only the synthetic shim's own memory file before the
+    * no-op returns. Never follow GEM or application pointers. */
+   const bool graphics=draw && getenv("N150_CAPTURE_CONTEXTS")!=NULL;
    const bool full=getenv("N150_CAPTURE_INPUTS")!=NULL;
    const bool immutable=!draw && batch==1 && i && !(objs[i].flags & EXEC_OBJECT_WRITE) &&
       (bo->size==65536 || bo->size==524288 || bo->size==2097152);
-   if(full || immutable || repeat) {
+   if(full || immutable || repeat || graphics) {
+     if(graphics && (repeat || !bo->size || bo->size%4096 || bo->size>(128u<<20)))
+       abort();
      if((full || repeat) && (a->buffer_count!=(batch?9:4) || !bo->size ||
          bo->size%4096 || bo->size>2097152))abort();
      char name[32];
-     if(repeat)snprintf(name,sizeof(name),"repeat/%u%u",batch,i);
+     if(graphics)snprintf(name,sizeof(name),"state/%u-%u",batch,i);
+     else if(repeat)snprintf(name,sizeof(name),"repeat/%u%u",batch,i);
      else if(immutable)snprintf(name,sizeof(name),"state/%u",i);
      else snprintf(name,sizeof(name),"state/%u%u",batch,i);
      FILE *state=fopen(name,"wbx");
