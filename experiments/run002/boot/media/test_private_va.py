@@ -80,7 +80,26 @@ def exercise_copyback(components, tree):
 
 def exercise(components, candidate, upstream):
     payload, tree = v.inspect(components, candidate)
-    v.require(len(payload) == 12, 'payload count')
+    # inspect() has already matched the pinned sources, license hashes,
+    # FFmpeg decoder registry and ELF. Check the exact pre-probe file set.
+    dav = ('videolan/dav1d=' + v.DAV_PIN) in v.regular(
+        components/'media'/'inputs.txt').decode().splitlines()
+    expected = {v.member(name) for name in v.NAMES.values()}
+    expected.update(v.BASE + name for name in (*v.LICENSES, 'config.h',
+                                              'config_components.h', 'NOTICE.txt', 'versions.txt'))
+    if dav:
+        expected.add(v.BASE + v.DAV_LICENSE)
+
+    def verify_members(names):
+        v.require(set(names) == expected, 'private VA payload members')
+
+    verify_members(payload)
+    missing = v.BASE + (v.DAV_LICENSE if dav else 'NOTICE.txt')
+    reject('one omitted member', lambda: verify_members(set(payload) - {missing}), 'payload members')
+    reject('one extra member', lambda: verify_members(set(payload) | {'extra'}), 'payload members')
+    reject('same count, wrong name',
+           lambda: verify_members((set(payload) - {missing}) | {'other'}), 'payload members')
+    print('PRIVATE_VA_MANIFEST=PASS MEMBERS=%d DAV1D=%d' % (len(expected), dav))
     if candidate != v.REF17:
         payload.update(v.probes.collect(components, candidate, v))
         if v.STREAM in tree.images[v.BASE+v.WORKER].exports:
@@ -152,7 +171,7 @@ def exercise(components, candidate, upstream):
         sp.run(['git', '-C', local, '-c', 'user.name=local', '-c', 'user.email=test@invalid',
                 'commit', '-qm', 'Temporary source archive check'], check=True)
         commit = sp.check_output(['git', '-C', local, 'rev-parse', 'HEAD'], text=True).strip()
-        packed = v.archive(local, 'Haiku-GPU', commit)
+        packed = v.archive(local, 'Haiku-GPU', commit, with_dav=dav)
         reject('archive revision', lambda: v.verify_archive(packed, 'Haiku-GPU', '0'*40), 'source commit')
         print('PROJECT_SOURCE_ARCHIVE_TEST=PASS')
         dso = payload[v.BASE+v.WORKER]

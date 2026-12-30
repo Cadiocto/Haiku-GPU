@@ -121,6 +121,10 @@ def verify(d, sha, number, run, iso):
     def contains(path):
         return bool(subprocess.check_output(['git', 'ls-tree', '--name-only', sha, '--',
                                              'experiments/run002/'+path]))
+    if contains('app_server/desktop-window.patch'):
+        window = (hpkg/'DESKTOP-ELF.txt').read_text().splitlines()
+        require(window.count('WINDOW_BUFFER_ELF=PASS CALL=FrameClient::submit EXECUTED=0') == 1,
+                'missing or duplicated WindowBuffer ELF confirmation')
     if contains('kernel/NativeBoardAuthorities.h'):
         subprocess.run(['python3', '-B', str(Path(__file__).resolve().parents[2]/'boot/check-desktop-ledger.py'),
                         native/'n150_offscreen_review', native/'n150_platform_46d4_contract'], check=True)

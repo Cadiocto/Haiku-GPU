@@ -15,7 +15,9 @@ g++ "${flags[@]}" -std=c++17 -Wall -Wextra -Werror -O2 -I"$work" -Itests/run002-
     -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/model"
 "$work/model"
 python3 -B "$base/app_server/verify-desktop-session.py" "$work/model" --wrapped-model
-if python3 -B "$base/app_server/verify-desktop-session.py" "$work/model" >"$work/refuse" 2>&1; then
+# This negative control has no compositor. Reach the real ioctl
+# check even when called from the full TL18 desktop environment.
+if TL18_PROFILE=0 python3 -B "$base/app_server/verify-desktop-session.py" "$work/model" >"$work/refuse" 2>&1; then
     echo "accepted model as native" >&2
     exit 1
 fi

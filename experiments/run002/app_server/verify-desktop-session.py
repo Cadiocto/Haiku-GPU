@@ -45,9 +45,28 @@ for route in ('TryDesktopBlt', 'TryDesktopBatch', 'TryDesktopLayers', 'TryDeskto
 if not args.wrapped_model and environ.get('TL18_PROFILE', '0') == '1':
     for marker in (b'TL18 compose_probe', b'TL18 compose_start', b'TL18 compose_cpu'):
         require(marker in data, 'missing '+marker.decode())
-    require(calls(body('AccelerantHWInterface::VerifyDesktopComposition'), '<'+client+'submit('),
-            'missing verified compositor submission')
+    verify = 'AccelerantHWInterface::VerifyDesktopComposition'
+    probe = body(verify)
+    if not calls(probe, '<'+client+'submit('):
+        # GCC may peel the fast refusal path off into a wrapper. Follow
+        # only a single direct edge from this method to its own .part.N.
+        # An unused clone elsewhere in the binary is not evidence.
+        part = r'<'+re.escape(verify)+r'\(\) \[clone \.part\.[0-9]+\]>'
+        edges = re.findall(r'(?m)\b(?:call|jmp)\s+([0-9a-f]+) ('+part+r')$', probe)
+        require(len(edges) == 1, 'missing verified compositor submission')
+        addr, label = edges[0]
+        labels = re.findall(r'(?m)^([0-9a-f]+) '+re.escape(label)+r':$', listing)
+        require(len(labels) == 1 and int(labels[0], 16) == int(addr, 16), 'unbound compositor clone')
+        probe = listing.split(labels[0]+' '+label+':', 1)[1].split('\n\n', 1)[0]
+        require(calls(probe, '<'+client+'submit('), 'missing verified compositor submission')
     print('COMPOSITOR_ELF=PASS CALL=FrameClient::submit EXECUTED=0')
+    if environ.get('TL18_LATE_ROTATION', '1') == '1':
+        require(b'app_server N150_WINDOW_BLT ' in data, 'missing window accounting')
+        require(calls(body('AccelerantHWInterface::TryWindowBatch'), '<'+client+'submit('),
+                'missing window batch submission')
+        for method in ('TryDesktopBlt', 'TryDesktopBatch'):
+            require(('WindowBufferHWInterface::'+method+'(') in listing, 'missing window route '+method)
+        print('WINDOW_BUFFER_ELF=PASS CALL=FrameClient::submit EXECUTED=0')
 print('DESKTOP_MOVE_ELF=PASS CALL=FrameClient::submit EXECUTED=0')
 submit = body(client+'submit')
 require(calls(submit, '<n150_render::DesktopQueue::canReadCompleted('), 'desktop binding')
