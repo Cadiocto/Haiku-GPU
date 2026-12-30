@@ -79,3 +79,34 @@ device.write_text(d)
 shim.write_text(s)
 backend.write_text(patched)
 print('NOOP_INPUTS=PASS VM_BITS=39 APERTURE_MIB=128')
+
+# Only in the isolated Linux Mesa tree, and only on the explicit series
+# with the stub GPU. Never set reset flags or change completion handling.
+bh = src / 'gallium/drivers/iris/iris_batch.h'
+bc = bh.with_suffix('.c')
+header = pinned(bh, 'f613a6e388c5dd5a2e01d1cf5d905458460503e8')
+impl = pinned(bc, '02ac54073b817950add157072c6ab6b814d94295')
+impl = '#include <stdlib.h>\n' + impl
+header = once(header, '   uint32_t last_aux_map_state;',
+              '   uint32_t last_aux_map_state;\n   unsigned n150_series_prefix;')
+impl = once(impl, '   batch->primary_batch_size = 0;',
+            '   batch->primary_batch_size = 0;\n   batch->n150_series_prefix = 0;')
+impl = once(impl, 'if (iris_batch_bytes_used(batch) == 0 && !batch->contains_fence_signal)',
+            'if (iris_batch_bytes_used(batch) == batch->n150_series_prefix && !batch->contains_fence_signal)')
+marker = '   /* Start a new batch buffer. */\n   iris_batch_reset(batch);'
+impl = once(impl, marker, marker + """
+   /* Model a fresh render context after a normal flush. Avoid a trailing
+    * empty submission solely because initialization generated commands. */
+   if (!ret && batch->name == IRIS_BATCH_RENDER &&
+       getenv("N150_COLD_SERIES") && getenv("N150_SERVER16") &&
+       getenv("INTEL_STUB_GPU_DEVICE_ID")) {
+      iris_lost_context_state(batch);
+      batch->n150_series_prefix = iris_batch_bytes_used(batch);
+      if (!batch->n150_series_prefix)
+         abort();
+      fprintf(stderr, "N150_COLD_PREFIX bytes=%u GPU=NOT_RUN\\n", batch->n150_series_prefix);
+   }
+""")
+bh.write_text(header)
+bc.write_text(impl)
+print('NOOP_COLD_EXPERIMENT=PREPARED')
