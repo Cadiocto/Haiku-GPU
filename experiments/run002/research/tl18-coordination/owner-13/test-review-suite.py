@@ -194,6 +194,11 @@ def main(work):
             assert checks['VCS0 IP']['vd0']['serial'] == 3 and checks['h264-ip']['vd0']['serial'] == 11
             assert 'RCS0' in checks and 'GL compute' in checks and result['services']['measured']
             assert checks['GL triangle']['files'] == [57, 58] and result['audio']['state'] == 'BLOCKED'
+            assert checks['GL blend']['files'] == [59,60]
+            change('blend.log', 'BLEND=17', 'BLEND=1', 'GL blend')
+            change('blend.log', 'pixels=16384', 'pixels=1024', 'GL blend')
+            change('blend.log', 'file=60', 'file=57', 'GL blend')
+            change('kernel.log', 'bytes=2192 objects=14', 'bytes=3032 objects=14', 'GL blend')
             change('triangle.log', 'TRIANGLE=17', 'TRIANGLE=1', 'GL triangle')
             change('triangle.log', 'pixels=1024', 'pixels=1023', 'GL triangle')
             change('triangle.log', 'file=58', 'file=57', 'GL triangle')
@@ -271,8 +276,8 @@ def main(work):
         change('metrics.txt', 'copy_n=240', 'copy_n=0', '2D')
         change('protocol.txt', 'kernel gen=73 client=4 seq=16 fills=16 copies=16 regions=4',
                'kernel gen=73 client=4 seq=32 fills=32 copies=32 regions=8', '2D')
-        for replacement in ('at_us=1 angle=90', 'at_us=1000000 angle=270', 'at_us=7000000 angle=90'):
-            change('snapshots', 'at_us=1000000 angle=90', replacement, 'Layers')
+        for replacement in ('at_us=1 angle=90', 'at_us=10000000 angle=270', 'at_us=16000000 angle=90'):
+            change('snapshots', 'at_us=10000000 angle=90', replacement, 'Layers')
         change('snapshots', 'verified=1 pixels=1024 gather_B=4096',
                'verified=3 pixels=3072 gather_B=12288', 'Layers')
         change('SUMMARY.txt', 'pixels=1314802', 'pixels=1', 'Window')

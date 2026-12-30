@@ -691,6 +691,8 @@ owner_snapshot() {
 # Initializers alone never demonstrate a shader dispatch or a drawn image.
 iris_trace() {
     local row stage=0 active=0 team=0 id=0 jobs=0 prefix pos=0 renders=0
+    local first_bytes=3032
+    if [[ $file == blend ]]; then first_bytes=2192; fi
     local start="^N150_IRIS_FILE gen=$g team=([1-9][0-9]{0,9}) file=([1-9][0-9]{0,9}) measure=0 issued=1$"
     local job='^seq=([1-9][0-9]{0,3}) slot=([01]) bytes=([1-9][0-9]{0,7}) objects=([1-9][0-9]{0,4}) returned=1 state=completed stage=return$'
     while IFS= read -r row; do
@@ -705,8 +707,8 @@ iris_trace() {
                 ((active)) && [[ $row == "$prefix"* && ${row#"$prefix"} =~ $job ]] &&
                     ((BASH_REMATCH[1]==jobs+1 && (jobs>=2 || BASH_REMATCH[2]==jobs) &&
                     BASH_REMATCH[3]%4==0)) || return 1
-                if [[ $file == triangle ]]; then
-                    (( (jobs==0 && BASH_REMATCH[3]==3032 && BASH_REMATCH[4]==14) ||
+                if [[ $file == triangle || $file == blend ]]; then
+                    (( (jobs==0 && BASH_REMATCH[3]==first_bytes && BASH_REMATCH[4]==14) ||
                        (jobs==1 && BASH_REMATCH[3]==360 && BASH_REMATCH[4]==4) )) || return 1
                     if ((jobs==0)); then renders=1; fi
                 elif ((jobs==0)); then ((BASH_REMATCH[3]==448)) || return 1
@@ -771,7 +773,7 @@ iris_rejected() {
                     step=2
                 elif [[ ${BASH_REMATCH[5]} == completed && ${BASH_REMATCH[6]} == return ]] &&
                      (( (jobs==0 && size==448) || (jobs==1 && size==360) )) &&
-                     [[ $file != triangle && ( $jobs == 0 || $file != compute ) ]]; then
+                     [[ $file != triangle && $file != blend && ( $jobs == 0 || $file != compute ) ]]; then
                     ((++jobs))
                 else return 1; fi ;;
             N150_IRIS_RETURN*)
@@ -838,12 +840,13 @@ gl() {
                 delta=1
                 if [[ $file == texture ]]; then
                     pixels=$((n>16?2304000:16384)) delta=${BASH_REMATCH[5]}
+                elif [[ $file == blend ]]; then pixels=16384
                 elif ((n>=5 && n<=8)); then pixels=1280
                 elif ((n>=9 && n<=12)); then pixels=1152
                 else pixels=1024
                 fi
                 local expected=$got
-                if [[ $file == triangle ]]; then
+                if [[ $file == triangle || $file == blend ]]; then
                     expected=$((16*(got-1)+1))
                     ((completed==2)) || bad=1
                 fi
@@ -909,6 +912,7 @@ gl compute --compute-iris 2 'COMPUTE ' 'compute=2 checked_words=6144'
 gl draw --require-iris 32 'FRAME=' 'contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32'
 gl texture --texture-iris 36 'TEXTURE=' 'contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2'
 gl triangle --triangle-iris 2 'TRIANGLE=' 'contexts=2 triangles=2 exact_pixels=2048 stale_refused=2'
+gl blend --blend-iris 2 'BLEND=' 'contexts=2 blends=2 exact_pixels=32768 turns=1,3 stale_refused=2'
 
 # A worker alone cannot certify VCS. Join its process ID with the single
 # park receipt of the matching profile, epoch and team for this boot.

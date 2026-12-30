@@ -221,6 +221,23 @@ struct Session {
 		if (system_time()>=deadline || controller->SetTo(item)!=B_OK) return false;
 		if (controller->AudioTrackCount()!=1 || controller->VideoTrackCount()!=1)
 			return false;
+		// Metadata in the file is insufficient. Verify the selected
+		// frame geometry, Controller time base, and the active PCM track.
+		const auto fps=N150PlaybackTrace::Rate();
+		if (fps) {
+			if (!controller->Lock()) return false;
+			int width=0, height=0;
+			controller->GetSize(&width,&height);
+			const auto interval=controller->TimeForFrame(fps);
+			media_format audio;
+			const bool pcm=controller->GetEncodedAudioFormat(&audio)==B_OK
+				&& audio.type==B_MEDIA_RAW_AUDIO && audio.u.raw_audio.frame_rate==48000
+				&& audio.u.raw_audio.channel_count==2;
+			controller->Unlock();
+			if (!pcm || width!=1920 || height!=1080 || interval!=1000000) return false;
+			trace->Record("RATE_FORMAT",width,height,interval,
+				int64_t(audio.u.raw_audio.frame_rate),audio.u.raw_audio.channel_count);
+		}
 		controller->Play();
 		phase="mixer";
 		return route.connected(controller);

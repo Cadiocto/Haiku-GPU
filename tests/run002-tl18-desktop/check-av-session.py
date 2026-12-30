@@ -63,7 +63,8 @@ with tempfile.TemporaryDirectory() as work:
           "clock=MOCK media=MOCK closed=1 GPU=NOT_RUN")
     for mode, fps in (("ok", 30), ("ok", 60), ("delay", 30), ("cpu_missing", 30),
                       ("cpu_bad", 30), ("missing", 60), ("muted", 30), ("stale", 60),
-                      ("phase_delay", 30), ("gap", 30), ("partial", 30)):
+                      ("phase_delay", 30), ("gap", 30), ("partial", 30),
+                      ("wrong_size", 60), ("wrong_rate", 60), ("wrong_pcm", 30)):
         run = sp.run([binary, mode, str(fps)], capture_output=True, timeout=15)
         rc = 0 if mode in ("ok", "delay", "phase_delay", "gap") else 2
         assert run.returncode == rc, (mode, fps, run.returncode, run.stdout, run.stderr[-512:])
@@ -94,6 +95,7 @@ with tempfile.TemporaryDirectory() as work:
                              (b"window_us=60000000", b"window_us=59999999"), (b"RATE_START", b"RATE_OPEN"),
                              (b"fps=60", b"fps=30"), (b"BITMAP_STAGE 4000000", b"VIEW_MISS 4000000"),
                              (b"audio_covered_us=60000000", b"audio_covered_us=1"),
+                             (b"1920 1080 1000000 48000 2", b"1920 1080 1000000 44100 2"),
                              (b"late_syncs=0", b"late_syncs=1"),
                              (b"abs_av_p95_us=0", b"abs_av_p95_us=1"), (b"N150_TIMING_V1_END", b"LOST")):
                 assert old in log, old
@@ -108,5 +110,5 @@ with tempfile.TemporaryDirectory() as work:
                 except ValueError:
                     continue
                 raise AssertionError("accepted wrong fps "+str(wrong))
-    print("AV_MINUTE_HOST=PASS model_rates=30,60 altered_logs=13 negative=6 missed_run=2 late_run=3 gap_us=500000 "
+    print("AV_MINUTE_HOST=PASS model_rates=30,60 altered_logs=14 negative=9 missed_run=2 late_run=3 gap_us=500000 "
           "clock=MOCK cpu=MOCK media=MOCK closed=1 GPU=NOT_RUN")

@@ -64,10 +64,22 @@ VIEW = ('n150_desktop_run', ('--check-view',), 0,
 NO_REGISTRAR = 'FATAL: be_roster is not valid. Is the registrar running?'
 
 
+# Software-only controls, staged on the disposable corpus copy only.
+COLD_GL = (
+    (probes.IRIS, ('--triangle-software',), 0,
+     ('PASS adapter=softpipe cycles=2 contexts=2 triangles=2 exact_pixels=2048 '
+      'stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN',)),
+    (probes.IRIS, ('--blend-software',), 0,
+     ('PASS adapter=softpipe cycles=2 contexts=2 blends=2 exact_pixels=32768 '
+      'turns=1,3 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN',)),
+)
+
+
 def checks(native_mesa, desktop=False, corpus=False):
     require(not corpus or (desktop and native_mesa), 'corpus requires desktop and private Mesa')
     if desktop:
-        return checks(native_mesa) + (VIEW,) + (DIRECT if native_mesa else ()) + ((CORPUS,) if corpus else ())
+        return (checks(native_mesa) + (COLD_GL if corpus else ()) + (VIEW,)
+                + (DIRECT if native_mesa else ()) + ((CORPUS,) if corpus else ()))
     if not native_mesa:
         return CHECKS
     linked = ('N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN',)

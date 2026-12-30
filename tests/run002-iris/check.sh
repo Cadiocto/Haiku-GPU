@@ -142,6 +142,10 @@ test "$code" = 77
 grep -Fx 'UNSUPPORTED stage=egl-load' "$w/failure"
 export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_SHADER_CACHE_DISABLE=true
 for driver in llvmpipe softpipe; do
+    GALLIUM_DRIVER=$driver "$w/client" --triangle-software | tee "$w/triangle"
+    grep -Fxq "PASS adapter=$driver cycles=2 contexts=2 triangles=2 exact_pixels=2048 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN" "$w/triangle"
+    GALLIUM_DRIVER=$driver "$w/client" --blend-software | tee "$w/blend"
+    grep -Fxq "PASS adapter=$driver cycles=2 contexts=2 blends=2 exact_pixels=32768 turns=1,3 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN" "$w/blend"
     GALLIUM_DRIVER=$driver "$w/client" --software | tee "$w/frames"
     grep -Fxq "PASS adapter=$driver cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN" "$w/frames"
     GALLIUM_DRIVER=$driver "$w/client" --texture-software | tee "$w/texture"
@@ -155,7 +159,7 @@ SSBO_XOR word=1535 value=0x9e377c46 unchanged=3071 guards=2048
 SSBO_XOR word=1535 value=0x9e367c46 unchanged=3071 guards=2048
 PASS adapter=llvmpipe cycles=2 compute=2 checked_words=6144 rcs_receipts=NOT_RUN scanout=NOT_RUN
 EXPECTED
-for mode in --require-iris --compute-iris --texture-iris; do
+for mode in --require-iris --compute-iris --texture-iris --triangle-iris --blend-iris; do
     code=0
     "$w/client" "$mode" >"$w/failure" || code=$?
     grep -Fx 'UNSUPPORTED stage=software-renderer' "$w/failure"

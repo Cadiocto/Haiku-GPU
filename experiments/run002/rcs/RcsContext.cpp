@@ -7,6 +7,7 @@
 #ifdef N150_DESKTOP_IRIS
 #include "NativeRcsIrisVm.h"
 #include "RcsTriangleData.h"
+#include "RcsBlendData.h"
 #endif
 namespace n150_copy {
 namespace {
@@ -414,28 +415,27 @@ bool allZero(const void* ptr,unsigned bytes)
 	return true;
 }
 
-bool triangleProfile(const rcs_file::Job& job,RcsIrisResources& refs,
-	uint64_t fine,uint64_t& scratch)
+template<class Obj,class Row>
+bool coldDraw(const rcs_file::Job& job,RcsIrisResources& refs,uint64_t fine,uint64_t& scratch,
+	const Obj (&objects)[14],const Row* lines,unsigned param,unsigned other,uint32_t& value)
 {
-	namespace tr=triangle_ref;
-	static_assert(tr::count==14 && tr::bytes==3032 && tr::uniformBo==3 && !tr::uniformAt);
-	if (job.sequence!=1 || job.slot || job.previousCookie || job.bytes!=tr::bytes
-		|| job.count!=tr::count || fine!=tr::objects[13].va) return false;
-	for (unsigned i=0;i<tr::count;++i) {
+	if (job.sequence!=1 || job.slot || job.previousCookie || job.count!=14
+		|| fine!=objects[13].va) return false;
+	for (unsigned i=0;i<14;++i) {
 		const auto& b=job.objects[i];
-		const auto& expected=tr::objects[i];
+		const auto& expected=objects[i];
 		if (!b.storage || b.gpuVa!=expected.va || b.bytes!=expected.size
 			|| b.writable!=expected.write) return false;
 		if (b.writable) continue;
 		const auto* ptr=static_cast<const uint8_t*>(b.storage);
 		unsigned cursor=0;
 		for (unsigned j=0;j<expected.count;++j) {
-			const auto& row=tr::lines[expected.first+j];
+			const auto& row=lines[expected.first+j];
 			if (!allZero(ptr+cursor,row.offset-cursor)) return false;
-			const bool uniform=i==tr::uniformBo && row.offset==0;
+			const bool uniform=i==param && row.offset==0;
 			if (uniform) {
-				refs.triangle=ptr[0];
-				if (refs.triangle!=1 && refs.triangle!=17) return false;
+				value=ptr[0];
+				if (value!=1 && value!=other) return false;
 			}
 			const auto* bytes=reinterpret_cast<const uint8_t*>(row.words);
 			if (__builtin_memcmp(ptr+row.offset+uniform,bytes+uniform,64-uniform)) return false;
@@ -443,26 +443,43 @@ bool triangleProfile(const rcs_file::Job& job,RcsIrisResources& refs,
 		}
 		if (!allZero(ptr+cursor,b.bytes-cursor)) return false;
 	}
-	// Eight post-sync writes to the workaround BO, then one fine signal.
-	if (!refs.triangle || scratchOffset(job.objects[1])!=128) return false;
+	// Only validated post-sync writes to the workaround BO, then one fine signal.
+	if (!value || scratchOffset(job.objects[1])!=128) return false;
 	refs.aux=job.objects[12].gpuVa;
 	scratch=job.objects[1].gpuVa+128;
 	return true;
 }
 
-bool trianglePixels(const rcs_file::Job& job,unsigned color,bool done)
+bool renderPixels(const rcs_file::Job& job,unsigned color,bool blend,bool done)
 {
-	if (job.count!=triangle_ref::count || (color!=1 && color!=17)) return false;
-	const auto& image=job.objects[7];
+	if (job.count!=14 || (color!=1 && color!=(blend ? 3u:17u))) return false;
+	const auto& image=job.objects[blend?5:7];
 	const auto& pack=job.objects[10];
 	const auto& fence=job.objects[13];
 	const auto* signal=static_cast<const uint64_t*>(fence.storage);
+	if (pack.bytes!=(blend ? 65536u:4096u) || fence.bytes!=4096 ||
+		image.bytes!=(blend ? 262144u:8192u)) return false;
 	if (signal[0]!=unsigned(done) || !allZero(signal+1,fence.bytes-8)
 		|| allZero(image.storage,image.bytes)==done) return false;
 	if (!done) return allZero(pack.storage,pack.bytes);
 	// The sample centers are in quarter-pixel units. The two opens
 	// share the geometry and require distinct green channels.
 	const auto* p=static_cast<const volatile uint8_t*>(pack.storage);
+	if (blend) {
+		// 128x128 output. Evaluate both rotations without using the
+		// shader code or any data supplied as an expected image.
+		for (unsigned y=0;y<128;++y) for (unsigned x=0;x<128;++x,p+=4) {
+			const auto u=color==1 ? y/4:31-y/4;
+			const auto v=color==1 ? 31-x/4:x/4;
+			const auto alpha=85*((u+v+1)&3);
+			const auto mix=[&](unsigned bg,unsigned fg) {
+				return (bg*(255-alpha)+fg*alpha+127)/255;
+			};
+			if (p[0]!=mix(3*(x/2),255-4*u) || p[1]!=mix(2*(y/2),255-5*v)
+				|| p[2]!=mix(64,191) || p[3]!=255) return false;
+		}
+		return true;
+	}
 	for (unsigned y=2;y<128;y+=4) for (unsigned x=2;x<128;x+=4,p+=4) {
 		const bool inside=x<113 && y<112 && x+y>129;
 		if (p[0]!=(inside ? 255:0) || p[1]!=(inside ? color:0)
@@ -476,10 +493,12 @@ bool trianglePixels(const rcs_file::Job& job,unsigned color,bool done)
 // Keep it local to this one SSBO profile, including both guard pages.
 bool controlWords(const rcs_file::Job& job,const RcsIrisResources& refs,uint32_t& seed,bool done,bool chainedXor)
 {
-	if (refs.triangle) {
-		if (chainedXor || !trianglePixels(job,refs.triangle,done)) return false;
-		if (!done) seed=refs.triangle;
-		return seed==refs.triangle;
+	if (refs.triangle || refs.blend) {
+		const auto param=refs.triangle ? refs.triangle:refs.blend;
+		if (chainedXor || (refs.triangle && refs.blend)
+			|| !renderPixels(job,param,refs.blend!=0,done)) return false;
+		if (!done) seed=param;
+		return seed==param;
 	}
 	if (!refs.buffer) return true;
 	const uint64_t base=refs.buffer-kGpuPage;
@@ -510,8 +529,19 @@ bool primaryWrites(const rcs_file::Job& job,PostSync& ps)
 	if (!terminalFine(job,ps.fine,ps.sequence) || job.bytes>16384) return false;
 	const auto* words=static_cast<const uint32_t*>(job.objects[0].storage);
 	if (job.sequence==1 && !job.slot && job.bytes==triangle_ref::bytes) {
-		if (ps.sequence!=1 || !triangleProfile(job,ps.refs,ps.fine,ps.scratch)) return false;
+		namespace tr=triangle_ref;
+		static_assert(tr::bytes==3032 && tr::uniformBo==3 && !tr::uniformAt);
+		if (ps.sequence!=1 || !coldDraw(job,ps.refs,ps.fine,ps.scratch,
+			tr::objects,tr::lines,tr::uniformBo,17,ps.refs.triangle)) return false;
 		ps.writes=8;
+		return true;
+	}
+	if (job.sequence==1 && !job.slot && job.bytes==blend_ref::bytes) {
+		namespace br=blend_ref;
+		static_assert(br::bytes==2192 && br::uniformBo==4 && !br::uniformAt);
+		if (ps.sequence!=1 || !coldDraw(job,ps.refs,ps.fine,ps.scratch,
+			br::objects,br::lines,br::uniformBo,3,ps.refs.blend)) return false;
+		ps.writes=7;
 		return true;
 	}
 	const unsigned n=job.bytes/4;
@@ -673,6 +703,11 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 	if (fResources.triangle && (fSlot || fSequence!=1 || fSeed!=fResources.triangle
 		|| !vm.independent(triangle_ref::lines,sizeof(triangle_ref::lines))
 		|| !vm.independent(triangle_ref::objects,sizeof(triangle_ref::objects)))) return false;
+	if (fResources.blend && (fSlot || fSequence!=1 || fSeed!=fResources.blend
+		|| !vm.independent(blend_ref::lines,sizeof(blend_ref::lines))
+		|| !vm.independent(blend_ref::objects,sizeof(blend_ref::objects)))) return false;
+	if (last.state.blend && (fSequence!=2 || !computeSetupOnly()
+		|| last.seed!=last.state.blend || (last.seed!=1 && last.seed!=3))) return false;
 	if (last.state.triangle && (fSequence!=2 || !computeSetupOnly()
 		|| last.seed!=last.state.triangle || (last.seed!=1 && last.seed!=17))) return false;
 	uint32_t programBo=0,targetBo=0;
@@ -726,7 +761,7 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 	next={fGeneration,fSequence,fCookie,fRoot,fResources.aux,fScratch,fFineAddress,
 		fContextId,fVmId,aux->handle,scratch->handle,fine->handle,
 		fFineSequence,programBo,targetBo,fResources};
-	if (fResources.triangle) next.seed=fSeed;
+	if (fResources.triangle || fResources.blend) next.seed=fSeed;
 	if (fResources.buffer) {
 		const auto* pool=object(fResources.pool);
 		const auto* dynamic=object(fResources.idd);

@@ -2,34 +2,36 @@
 // RAM-only fixture. Feed the Mesa capture to the real parser and simulate
 // device writes into private copies, never the application's storage.
 #include "rcs/RcsTriangleData.h"
+#include "rcs/RcsBlendData.h"
 namespace {
-static __attribute__((noinline)) void testTriangles()
+template<class Obj,class Row>
+static __attribute__((noinline)) void testDraws(const Obj (&objects)[14], const Row* rows,
+	unsigned batchBytes,unsigned uniform,bool blend)
 {
-	namespace tr=triangle_ref;
 	alignas(4096) static uint8_t input[8<<20],ro[8<<20];
 	static NativeRcsIrisVm tri;
 	auto mem=pool;
 	mem.inputs={reinterpret_cast<uint64_t*>(ro),{root+0x200000,sizeof(ro)}};
 	mem.outputs.device.start=root+0xc00000;
-	for (unsigned color:{1u,17u}) {
+	for (unsigned color:{1u,blend?3u:17u}) {
 		memset(input,0,sizeof(input));
-		Binding list[tr::count]{};
+		Binding list[14]{};
 		unsigned cursor=0;
-		for (unsigned i=0;i<tr::count;++i) {
-			const auto& b=tr::objects[i];
+		for (unsigned i=0;i<14;++i) {
+			const auto& b=objects[i];
 			assert(b.size<=sizeof(input)-cursor);
 			list[i]={i+1,b.size,b.va,b.write,input+cursor};
 			for (unsigned j=0;j<b.count;++j) {
-				const auto& line=tr::lines[b.first+j];
+				const auto& line=rows[b.first+j];
 				assert(line.offset<=b.size-64);
 				memcpy(input+cursor+line.offset,line.words,64);
 			}
 			cursor+=b.size;
 		}
 		identifier(const_cast<void*>(list[1].storage));
-		*static_cast<uint8_t*>(const_cast<void*>(list[3].storage))=color;
+		*static_cast<uint8_t*>(const_cast<void*>(list[uniform].storage))=color;
 		const Ticket ticket{color,1,71};
-		Job job{color,1,1,1,0,tr::bytes,tr::count,list,0};
+		Job job{color,1,1,1,0,batchBytes,14,list,0};
 		RcsIrisContext image;
 		assert(tri.snapshot(job,mem));
 		assert(image.stage(profile,ring,ctx,pages,tri,ticket));
@@ -38,7 +40,7 @@ static __attribute__((noinline)) void testTriangles()
 		};
 		RcsIrisStep step{};
 		assert(image.controlStep(tri,ticket,{},{},step) && step.seed==color);
-		for (unsigned i=0;i<tr::count;++i) {
+		for (unsigned i=0;i<14;++i) {
 			const unsigned last=list[i].bytes-1;
 			for (unsigned pos:{0u,last}) {
 				if (i==1 && pos) continue;
@@ -50,31 +52,50 @@ static __attribute__((noinline)) void testTriangles()
 		assert(image.intact(tri,ticket) && tri.bind(ticket));
 		at(13)[0]=1;
 		assert(!image.fineVisible(tri,ticket));
-		at(7)[0]=255;
+		at(blend?5:7)[0]=255;
 		assert(!image.fineVisible(tri,ticket));
-		constexpr int v[][2]={{113,16},{113,112},{17,112}};
-		for (int y=0;y<32;++y) for (int x=0;x<32;++x) {
-			bool hit=true;
-			for (unsigned edge=0;edge<3;++edge) {
-				const auto& a=v[edge];
-				const auto& z=v[(edge+1)%3];
-				hit &= (z[0]-a[0])*(4*y+2-a[1])>(z[1]-a[1])*(4*x+2-a[0]);
+		if (blend) {
+			for (unsigned y=0;y<128;++y) for (unsigned x=0;x<128;++x) {
+				unsigned u=x/4,w=y/4;
+				for (unsigned i=0;i<color;++i) {
+					const auto next=31-u;
+					u=w;
+					w=next;
+				}
+				const auto a=((u+w+1)%4)*85;
+				const unsigned top[]={255-4*u,255-5*w,191};
+				const unsigned bottom[]={3*(x/2),2*(y/2),64};
+				auto* pixel=at(10)+4*(128*y+x);
+				for (unsigned c=0;c<3;++c)
+					pixel[c]=(top[c]*a+bottom[c]*(255-a)+127)/255;
+				pixel[3]=255;
 			}
-			auto* pixel=at(10)+4*(32*y+x);
-			pixel[0]=hit?255:0;
-			pixel[1]=hit?color:0;
-			pixel[2]=hit?0:255;
-			pixel[3]=255;
+		} else {
+			constexpr int v[][2]={{113,16},{113,112},{17,112}};
+			for (int y=0;y<32;++y) for (int x=0;x<32;++x) {
+				bool hit=true;
+				for (unsigned edge=0;edge<3;++edge) {
+					const auto& a=v[edge];
+					const auto& z=v[(edge+1)%3];
+					hit &= (z[0]-a[0])*(4*y+2-a[1])>(z[1]-a[1])*(4*x+2-a[0]);
+				}
+				auto* pixel=at(10)+4*(32*y+x);
+				pixel[0]=hit?255:0;
+				pixel[1]=hit?color:0;
+				pixel[2]=hit?0:255;
+				pixel[3]=255;
+			}
 		}
 		assert(image.fineVisible(tri,ticket));
-		for (unsigned i:{0u,4u*(21*32+21)+1,4095u}) {
+		for (unsigned i:{0u,4u*(21*32+21)+1,list[10].bytes-1}) {
 			at(10)[i]^=16;
 			assert(!image.fineVisible(tri,ticket));
 			at(10)[i]^=16;
 		}
 		assert(!*static_cast<const uint8_t*>(list[13].storage));
 		assert(tri.restore(ticket) && *static_cast<const uint8_t*>(list[13].storage)==1);
-		assert(static_cast<const uint8_t*>(list[10].storage)[4*(21*32+21)+1]==color);
+		if (blend) assert(static_cast<const uint8_t*>(list[10].storage)[65535]==255);
+		else assert(static_cast<const uint8_t*>(list[10].storage)[4*(21*32+21)+1]==color);
 		// Independent compute initializer from the same capture. It may
 		// touch the same WA, with a different signal and retained context.
 		constexpr uint32_t setup[]={
@@ -115,6 +136,14 @@ static __attribute__((noinline)) void testTriangles()
 		assert(setupImage.fineVisible(tri,second) && tri.restore(second));
 		assert(signal[0]==1 && tri.releaseGeneration(second));
 	}
+}
+static void testTriangles()
+{
+	namespace tr=triangle_ref;
+	namespace br=blend_ref;
+	testDraws(tr::objects,tr::lines,tr::bytes,tr::uniformBo,false);
+	testDraws(br::objects,br::lines,br::bytes,br::uniformBo,true);
+	puts("PASS Iris 2192+360-byte layers and setup, 14+4 BOs, independent 2x16384 pixel oracle, stale and mutated output refused, RAM only GPU=NOT_RUN");
 	puts("PASS Iris 3032+360-byte triangle and setup, 14+4 BOs, independent 2x1024 pixel oracle, stale and mutated output refused, RAM only GPU=NOT_RUN");
 }
 }

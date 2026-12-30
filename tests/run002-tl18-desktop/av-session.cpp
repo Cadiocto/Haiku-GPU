@@ -64,6 +64,10 @@ struct media_source {
 };
 const media_source media_source::null;
 using media_destination=media_source;
+struct media_format {
+    int type=B_MEDIA_RAW_AUDIO;
+    struct { struct { float frame_rate=48000; unsigned channel_count=2; } raw_audio; } u;
+};
 struct Endpoint {
     media_source source;
     media_destination destination;
@@ -207,6 +211,14 @@ struct Controller {
         trace->Record("OPEN_RESULT",-1,now);
         frame=0;
         return mode=="bad_clip"?B_ERROR:B_OK;
+    }
+    void GetSize(int* width,int* height) { *width=mode=="wrong_size" ? 1280:1920; *height=1080; }
+    bigtime_t TimeForFrame(unsigned frames) {
+        return frames*1000000/(mode=="wrong_rate" ? 25:fps);
+    }
+    int GetEncodedAudioFormat(media_format* fmt) {
+        if (mode=="wrong_pcm") fmt->u.raw_audio.frame_rate=44100;
+        return B_OK;
     }
     int AudioTrackCount() { return 1; }
     int VideoTrackCount() { return 1; }

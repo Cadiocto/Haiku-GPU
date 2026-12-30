@@ -19,7 +19,8 @@ def client(path, tmp):
     missing = {'dlopen', 'dlsym', 'dladdr', 'dlclose', 'setenv'} - imports
     va.require(not missing, ('missing client imports', missing))
     for arg in ('--verify-loader', '--software', '--compute-software', '--compute-iris',
-                '--texture-software', '--texture-iris',
+                '--texture-software', '--texture-iris', '--triangle-software', '--triangle-iris',
+                '--blend-software','--blend-iris',
                 '--check-texture-images', 'glEGLImageTargetTexStorageEXT', 'eglCreateImageKHR', 'eglDestroyImageKHR',
                 'glBindBufferRange', 'glDispatchCompute', 'glMemoryBarrier',
                 *('/boot/system/'+va.BASE+lib for lib in mesa.LIBS)):

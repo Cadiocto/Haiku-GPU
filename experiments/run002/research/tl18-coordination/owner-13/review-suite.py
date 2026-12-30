@@ -21,7 +21,7 @@ PROFILES = {'h264-ip': 1024, 'hevc-main': 8, 'hevc-main10': 16, 'vp9-8': 32,
             'vp9-10': 64, 'av1-8': None, 'av1-10': None}
 BOOT = ['RENKU-N150-'+n+'.txt' for n in ('EARLY', 'RUN002', 'ROUTE')]
 STAGES = 'owner_module pci_reserve n150_open attach desktop_start desktop_bind'.split()
-RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture triangle video mixed main mainback ten tenback mainclip tenclip vpzero vpzeroback vptwo vptwoback vpclip deepclip finish av av30 av60'.split()
+RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture triangle blend video mixed main mainback ten tenback mainclip tenclip vpzero vpzeroback vptwo vptwoback vpclip deepclip finish av av30 av60'.split()
 NAMES = {'SUMMARY.txt', 'RESULTS.tsv', 'BUILD.txt', *BOOT, 'metrics.txt', 'protocol.txt', 'video/SUMMARY.txt'}
 NAMES.update(s+'.log' for s in RUNS + ['kernel', 'before', 'desktop', 'after', 'mixed-kernel', 'hcp-kernel', 'final'])
 NAMES.update('video/'+s+'.log' for s in ['player', 'window', *PROFILES])
@@ -373,12 +373,12 @@ def summary(files, build):
     require(records[0] == 'N150 '+build[:10]+'  |  scanout timing unmeasured', 'summary build')
     result = {}
     labels = ['2D / Layers', '2D', 'Layers', 'Window', 'CPU', 'RCS0', 'VCS0 IP', 'EGL reference',
-              'GL compute', 'GL draw', 'GL texture', 'GL triangle', 'Audio', 'Audio30', 'Audio60', 'Mixed', 'Release', 'HCP Main', 'HCP Main10', 'VP9 Profile0', 'VP9 Profile2', 'Video suite', *PROFILES]
+              'GL compute', 'GL draw', 'GL texture', 'GL triangle', 'GL blend', 'Audio', 'Audio30', 'Audio60', 'Mixed', 'Release', 'HCP Main', 'HCP Main10', 'VP9 Profile0', 'VP9 Profile2', 'Video suite', *PROFILES]
     for line in records[1:]:
         m = re.fullmatch('('+'|'.join(labels)+') +(PASS|BLOCKED|SOFTWARE|FAIL|NOT TESTED) +(.+)', line)
         require(m and m[1] not in result, 'invalid or duplicate summary item')
         result[m[1]] = m[2]
-    required = {'RCS0', 'VCS0 IP', 'EGL reference', 'GL compute', 'GL draw', 'GL texture', 'GL triangle', 'Audio', 'Audio30', 'Audio60', *PROFILES}
+    required = {'RCS0', 'VCS0 IP', 'EGL reference', 'GL compute', 'GL draw', 'GL texture', 'GL triangle', 'GL blend', 'Audio', 'Audio30', 'Audio60', *PROFILES}
     require(required <= result.keys() and ('2D / Layers' in result or {'2D', 'CPU', 'Layers'} <= result.keys()),
             'missing summary items')
     return result
@@ -404,7 +404,7 @@ def result_index(files, build, claims):
               'Release': ('session', 'owner', 'finish.log'),
               'Mixed': ('MediaKit_windows', 'UNKNOWN', 'mixed.log'),
               'Video suite': ('loader', 'UNKNOWN', 'video.log')}
-    layout.update({'GL '+n: ('OpenGL', 'Iris_RCS0', n+'.log') for n in ('compute', 'draw', 'texture', 'triangle')})
+    layout.update({'GL '+n: ('OpenGL', 'Iris_RCS0', n+'.log') for n in ('compute', 'draw', 'texture', 'triangle', 'blend')})
     layout.update({n: ('decode', 'VCS0', 'video/'+n+'.log') for n in PROFILES})
     result = []
     for key, row, detail in zip(claims, rows[1:], lines(files, 'SUMMARY.txt')[1:]):
@@ -810,7 +810,7 @@ def refused_iris(files, log, codes, claims, owner):
                                                     'N150_RCS_IRIS', 'N150_IRIS_DECLINE'))]
     gen, previous, results = owner['gen'], owner['client'], {}
     require(not any('state=lost' in row for row in events), 'uncertain Iris request')
-    for name in ('compute', 'draw', 'texture', 'triangle'):
+    for name in ('compute', 'draw', 'texture', 'triangle', 'blend'):
         if name not in codes:
             continue
         rows = lines(files, name+'.log')
@@ -832,7 +832,7 @@ def refused_iris(files, log, codes, claims, owner):
         require(team < 2**31 and events.count(ret) == 1, 'release of rejected file')
         last = events.index(ret)
         part = events[first+1:last]
-        require(0 < len(part) <= (1 if name == 'triangle' else 2 if name == 'compute' else 3) and
+        require(0 < len(part) <= (1 if name in ('triangle','blend') else 2 if name == 'compute' else 3) and
                 events[first:last+1] == [s for s in events if f' file={fd} ' in s], 'refused file history')
         for n, job in enumerate(part, 1):
             rejected = n == len(part)
@@ -860,7 +860,7 @@ def iris_evidence(log, gen, name, ids, totals):
         first, last = log.index(issue), log.index(ret)
         require(previous < first < last, 'Iris open ordering')
         witness = [i for i, row in enumerate(log) if row.startswith('N150_RCS_IRIS') and f' file={fd} ' in row]
-        require(len(witness) == count and (2 if name in ('triangle','compute') else 3) <= count <= 2046
+        require(len(witness) == count and (2 if name in ('triangle','blend','compute') else 3) <= count <= 2046
                 and first < witness[0] and witness[-1] < last, 'Iris completion count')
         sizes, slots = [], []
         for n, i in enumerate(witness, 1):
@@ -868,11 +868,11 @@ def iris_evidence(log, gen, name, ids, totals):
                                     f'bytes={P} objects={P} returned=1 state=completed stage=return',
                                     log[i], 'Iris completion')
             require(size < 10**8 and not size % 4 and objects < 10**5, 'Iris job shape')
-            if name == 'triangle':
-                require(count == 2 and (size, objects) == ((3032, 14), (360, 4))[n-1], 'triangle batch')
+            if name in ('triangle','blend'):
+                require(count == 2 and (size, objects) == ((3032 if name=='triangle' else 2192, 14), (360, 4))[n-1], name+' batch')
             sizes.append(size)
             slots.append(slot)
-        require(slots[:2] == [0, 1] and (sizes == [3032, 360] if name == 'triangle' else sizes[:2] == [448, 768] if name == 'compute'
+        require(slots[:2] == [0, 1] and (sizes == [3032 if name=='triangle' else 2192, 360] if name in ('triangle','blend') else sizes[:2] == [448, 768] if name == 'compute'
                 else sizes[:2] == [448, 360] and 0 in slots[2:]),
                 'Iris initializer without workload')
         previous = last
@@ -885,8 +885,9 @@ def gl(files, codes, name, measured, gen):
     require(lines(files, 'loader.log') == ['N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN'],
             'EGL loader')
     rows = lines(files, name+'.log')
-    count = 2 if name in ('compute','triangle') else 36 if name == 'texture' else 32
-    workload = dict(triangle='contexts=2 triangles=2 exact_pixels=2048 stale_refused=2',
+    count = 2 if name in ('compute','triangle','blend') else 36 if name == 'texture' else 32
+    workload = dict(blend='contexts=2 blends=2 exact_pixels=32768 turns=1,3 stale_refused=2',
+                    triangle='contexts=2 triangles=2 exact_pixels=2048 stale_refused=2',
                     compute='compute=2 checked_words=6144',
                     draw='contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32',
                     texture='contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2')[name]
@@ -906,9 +907,10 @@ def gl(files, codes, name, measured, gen):
             new, done = numbers(f'IRIS_RCS_COMPUTE new_requests={P} completed={P}', line, 'compute receipt')
             require(new <= done, 'compute delta')
             totals.append(done)
-    elif name == 'triangle':
-        require(rows == [f'IRIS_RCS_TRIANGLE={color} completed=2 submitted=2 pixels=1024'
-                         for color in (1, 17)], 'triangle color, PBO readback or retirement')
+    elif name in ('triangle','blend'):
+        pixels = 1024 if name == 'triangle' else 16384
+        require(rows == [f'IRIS_RCS_{name.upper()}={color} completed=2 submitted=2 pixels={pixels}'
+                         for color in (1, 17)], name+' variant, PBO readback or retirement')
         totals = [2, 2]
     else:
         texture = name == 'texture'
@@ -1068,6 +1070,9 @@ def review(path, expected=None):
         if any(s == 'PASS' for s in claims.values()):
             report['release'] = terminal(files, codes, claims, owner)
         import runpy
+        delivery = Path(__file__).resolve().parents[3]/'app_server/review-cadence.py'
+        require(delivery.is_file(), 'missing window time reviewer')
+        report['cadence'] = runpy.run_path(str(delivery))['evaluate_capture'](files)
         parser = Path(__file__).resolve().parents[3]/'integration/review-av.py'
         require(parser.is_file(), 'missing audio reviewer')
         evaluate = runpy.run_path(str(parser))['evaluate_capture']

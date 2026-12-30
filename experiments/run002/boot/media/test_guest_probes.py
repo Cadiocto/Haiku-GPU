@@ -243,6 +243,13 @@ def cpu_test():
     data = '\n'.join(rows+['probes=complete', '']).encode()
     assert g.validate(data, TAG, True, True, True)['attempts'] == 1
     reject(g.validate, data, TAG, True, True)
+    for _, args, _, output in g.COLD_GL:
+        assert script.count('run_check iris-client '+args[0]) == 1
+        assert args[0].replace('software', 'iris') not in script
+        for line in output:
+            for replacement in ('', line+'\n'+line, line.replace('exact_pixels=', 'wrong='),
+                                line.replace('rcs_receipts=NOT_RUN', 'rcs_receipts=2')):
+                reject(g.validate, data.replace(line.encode(), replacement.encode()), TAG, True, True, True)
     for line in g.CORPUS[3]:
         for replacement in ('', line+'\n'+line, line.replace('pixels=OK', 'pixels=FAIL'),
                             line.replace('NOT_RUN', 'PASS'), line.replace('pts=OK', 'pts=stale')):

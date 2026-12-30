@@ -42,7 +42,7 @@ int main(int argc,char** argv) {
     if (argc!=2) return 2;
     n150_run::Sample points[480];
     for (int i=0;i<480;++i) {
-        const int64_t t=5000+i*16667;
+        const int64_t t=(!strcmp(argv[1],"cpu") ? 5000 : 9005000)+i*16667;
         points[i]={t,t+100+i%37};
     }
     n150_run::report(n150_run::Scene(true),!strcmp(argv[1],"cpu"),480,16667,
@@ -96,7 +96,7 @@ iris_file() {
         if ((i>=3)); then nbo=12; fi
         if ((i==2)); then size=360 slot=1; if ((id<=52)); then size=768 nbo=9; fi; fi
         if ((i==1)); then size=448 slot=0; fi
-        if ((i==1 && id>=57)); then size=3032 nbo=14; fi
+        if ((i==1 && id>=57)); then size=3032 nbo=14; if ((id>=59)); then size=2192; fi; fi
         if [[ $MODE == iris_job_drift && $id == 51 && $i == 2 ]]; then continue; fi
         if [[ $MODE == reject_* && $id == 53 && $i == 3 ]]; then
             local state=refused stage=command seq=3
@@ -153,14 +153,14 @@ bcs() {
     kernel "N150_BCS_WORK gen=73 client=$client seq=$seq fills=$fills copies=$seq regions=$((seq/4)) verified=1"
 }
 layers() {
-    local seq=$1 owner=$2 src=21474836478 failed=0 angle=90 at=7000000 verified=3 d=1
+    local seq=$1 owner=$2 src=21474836478 failed=0 angle=90 at=16000000 verified=3 d=1
     if ((seq==32)); then
-        verified=1 at=1000000 d=0
+        verified=1 at=10000000 d=0
         if [[ $MODE == carry_layers ]]; then verified=3; fi
         if [[ $MODE == single_layers ]]; then return; fi
         if [[ $MODE == angle_layers ]]; then angle=270; fi
-        if [[ $MODE == stale_layers ]]; then at=4999; fi
-    elif [[ $MODE == late_layers ]]; then at=9000000; fi
+        if [[ $MODE == stale_layers ]]; then at=9004999; fi
+    elif [[ $MODE == late_layers ]]; then at=18000000; fi
     if [[ $MODE == buffer_layers ]]; then src=21474836477; fi
     if [[ $MODE == failed_layers ]]; then failed=1; fi
     kernel "app_server TL18 frame_total gen=73 client=$owner src=$src dst=21474836479 submit=$seq complete=$seq ctl=$seq exec=$seq verified=$seq fill=$((8+d)) copy=$((seq-12-2*d)) batch=$((4+d)) pixels=$((seq*200000)) upload_B=$(((seq-8)*800000)) read_B=$((seq*800000)) commit_B=$((seq*800000)) requests=$seq declined=0 invalid=0 offline=0 failed=$failed"
@@ -321,6 +321,14 @@ case "$*" in
         fi
         echo 'N150_AV_RESULT state=BLOCKED phase=output closed=1 decode=CPU speaker=UNMEASURED scanout=UNMEASURED hardware_verdict=NONE'
         exit 2 ;;
+    --blend-iris)
+        if [[ $IRIS == absent ]]; then echo 'UNSUPPORTED stage=software-renderer'; exit 77; fi
+        fid=58
+        for color in 1 17; do
+            iris_file "$((++fid))" 2
+            echo "IRIS_RCS_BLEND=$color completed=2 submitted=2 pixels=16384"
+        done
+        echo 'PASS adapter=iris-46d4 cycles=2 contexts=2 blends=2 exact_pixels=32768 turns=1,3 stale_refused=2 rcs_receipts=2 scanout=NOT_RUN' ;;
     --triangle-iris)
         if [[ $IRIS == absent ]]; then echo 'UNSUPPORTED stage=software-renderer'; exit 77; fi
         fid=56
@@ -659,7 +667,7 @@ def verify(work):
             require(has('GL compute FAIL'), 'kernel receipts incomplete')
             no_calls('--require-iris', '--texture-iris', '--verify-stream')
         elif mode in ('measured', 'slow_return', 'reused_tag'):
-            for field in ('RCS0 PASS', 'VCS0 IP PASS', 'GL compute PASS', 'GL draw PASS', 'GL texture PASS', 'GL triangle PASS', 'Audio BLOCKED', 'Audio30 BLOCKED', 'Audio60 BLOCKED'):
+            for field in ('RCS0 PASS', 'VCS0 IP PASS', 'GL compute PASS', 'GL draw PASS', 'GL texture PASS', 'GL triangle PASS', 'GL blend PASS', 'Audio BLOCKED', 'Audio30 BLOCKED', 'Audio60 BLOCKED'):
                 require(has(field), 'missing '+field)
             require(has('h264-ip PASS') == (mode != 'reused_tag'), 'bad serial handoff')
             require(calls.count('--qualify-') == (6 if mode != 'reused_tag' else 2), 'repeated qualification')

@@ -138,14 +138,18 @@ MINUTE = re.compile("N150_AV_MINUTE"+"".join(" "+k+"=("+NUMBER+")" for k in MINU
 
 def minute(rows, clock, fps):
     counts = Counter(r.type for r in rows)
-    for name in ("RATE_OPEN", "RATE_START", "RATE_END", "OPEN_REQUEST", "OPEN_RESULT"):
+    for name in ("RATE_OPEN", "RATE_FORMAT", "RATE_START", "RATE_END", "OPEN_REQUEST", "OPEN_RESULT"):
         require(counts[name] == 1, "missing or repeated "+name)
     require(not any(counts[k] for k in ("SEEK", "PAUSE_REQUEST", "REPLAY", "DIRECT_RETURN")),
             "interruption in steady test")
     when = {r.type: i for i, r in enumerate(rows) if r.type.startswith("RATE_") or r.type.startswith("OPEN_")}
     require(when["RATE_OPEN"] < when["OPEN_REQUEST"] < when["OPEN_RESULT"]
-            < when["RATE_START"] < when["RATE_END"] and not rows[when["OPEN_RESULT"]].detail,
+            < when["RATE_FORMAT"] < when["RATE_START"] < when["RATE_END"]
+            and not rows[when["OPEN_RESULT"]].detail,
             "bad startup sequence")
+    fmt = rows[when["RATE_FORMAT"]]
+    require((fmt.source, fmt.pts, fmt.duration, fmt.observed, fmt.detail) ==
+            (1920, 1080, 1000000, 48000, 2), "unexpected negotiated A/V format")
     launch, start, end = [rows[when["RATE_"+s]] for s in ("OPEN", "START", "END")]
     require(launch.source == fps and 0 <= launch.pts < start.pts < end.pts and
             0 <= launch.local <= start.local < end.local, "invalid rate or timestamps")
