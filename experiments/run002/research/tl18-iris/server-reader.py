@@ -88,8 +88,20 @@ def validate(lines, workload, first, frames):
     return jobs, total, files
 
 
+def check_prefixes(lines, cold):
+    # This marker belongs to setup of the next render. It is not a
+    # member of the N150_* block for the preceding submit.
+    actual = [i for i, line in enumerate(lines) if line.startswith('SERVER_COLD_PREFIX')]
+    ends = [i for i, line in enumerate(lines) if line == 'N150_END']
+    expected = [n+1 for i, n in enumerate(ends) if i not in (1, 3)] if cold else []
+    require(actual == expected and (not cold or len(actual) == 33), 'cold prefix order')
+    require(all(lines[i] == 'SERVER_COLD_PREFIX bytes=396 GPU=NOT_RUN' for i in actual),
+            'cold prefix extent')
+
+
 def observe(trace, folder, workload, first, frames=16):
     lines = trace.read_text().splitlines()
+    check_prefixes(lines, trace.name.startswith('server16-cold-'))
     jobs, total, files = validate(lines, workload, first, frames)
     for index, (info, length, fence) in enumerate(jobs):
         data = (folder/f'triangle{index}').read_bytes()

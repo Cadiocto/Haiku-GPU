@@ -104,7 +104,7 @@ impl = once(impl, marker, marker + """
       batch->n150_series_prefix = iris_batch_bytes_used(batch);
       if (!batch->n150_series_prefix)
          abort();
-      fprintf(stderr, "N150_COLD_PREFIX bytes=%u GPU=NOT_RUN\\n", batch->n150_series_prefix);
+      fprintf(stderr, "SERVER_COLD_PREFIX bytes=%u GPU=NOT_RUN\\n", batch->n150_series_prefix);
    }
 """)
 bh.write_text(header)

@@ -49,6 +49,7 @@ def replay(root, mode, workload, first, rules):
     stem = f'server16-{mode}-{workload}-{first}'
     lines = (root/(stem+'.txt')).read_text().splitlines()
     rows = (root/(stem+'-state.txt')).read_text().splitlines()[::-1]
+    reader['check_prefixes'](lines, mode == 'cold')
     jobs, size, files = reader['validate'](lines, workload, first, 16)
     starts = [i for i, line in enumerate(lines) if line.startswith('XREQ ')] + [len(lines)]
     packets, lengths, checks = [], [], 0
