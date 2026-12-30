@@ -334,6 +334,9 @@ struct Controller {
                 continue;
             }
 #ifdef N150_TEST_VLD_MINUTE
+#ifdef N150_SUITE_AV_MODEL
+            pic.set(index);
+#endif
             minute_frame(index,pic.data.data(),pic.data.size());
 #else
             if (mode=="delay" && index==200) pic.set(index-1);
@@ -368,6 +371,27 @@ void snooze(bigtime_t delay) {
 }
 #include "N150AVPlayback.h"
 
+#ifdef N150_SUITE_AV_MODEL
+// Synthetic worker for the Linux shell/ZIP fixture only. No FFmpeg or GPU.
+extern "C" void minute_open()
+{
+    const int worker=getpid()+1;
+    assert(n150_av::n150_capture_av_v1(0,0,0,0));
+    assert(n150_av::n150_capture_av_v1(1,worker,0,0));
+    fprintf(stderr,"N150_MEDIAKIT open=OK codec=AVC_IP worker=%d output=RAM submit=NOT_RUN\n",worker);
+}
+extern "C" int64_t minute_audio(unsigned index) { return index*800; }
+extern "C" void minute_frame(unsigned index,uint8_t*,unsigned)
+{
+    assert(n150_av::n150_capture_av_v1(4,getpid()+1,index+1,((index*1000+30)/60)*1000));
+}
+extern "C" void minute_close()
+{
+    assert(n150_av::n150_capture_av_v1(2,getpid()+1,3780,11757312000ULL));
+    fprintf(stderr,"N150_MEDIAKIT source=private-va frames=3780 ram_bytes=11757312000 close=OK\n");
+}
+#endif
+
 int main(int argc,char** argv)
 {
     mode=argc>=2?argv[1]:"ok";
@@ -395,7 +419,11 @@ int main(int argc,char** argv)
         }
     }
 #ifdef N150_TEST_VLD_MINUTE
+#ifdef N150_SUITE_AV_MODEL
+    assert(fps==60 && (mode=="ok" || mode=="partial"));
+#else
     assert(fps==60 && mode=="ok");
+#endif
     const int rc=n150_av::run(fps,true);
 #else
     const int rc=n150_av::run(fps,mode=="missing_worker");

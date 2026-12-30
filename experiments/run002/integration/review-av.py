@@ -391,7 +391,7 @@ def delivery(rows, fps, mixer, output):
                 app_server_logical=reads)
 
 
-def vld_route(lines, rows, pid):
+def vld_route(lines, rows, pid, *, complete=True):
     worker = frames = 0
     last = -1
     closed = False
@@ -415,7 +415,7 @@ def vld_route(lines, rows, pid):
             require(r.type == "VLD_CLOSE" and r.source == worker and r.pts == 0
                     and r.detail == frames and r.duration == size*frames, "missing VLD completion")
             closed = True
-    require(closed and 3480 < frames <= 3900, "incomplete VLD worker")
+    require(closed and (3480 if complete else 0) < frames <= 3900, "incomplete VLD worker")
     messages = [line for line in lines if "N150_MEDIAKIT " in line]
     require(messages == [
         f"N150_MEDIAKIT open=OK codec=AVC_IP worker={worker} output=RAM submit=NOT_RUN",

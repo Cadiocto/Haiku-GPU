@@ -345,6 +345,40 @@ case "$*" in
     --verify-loader)
         if [[ $MODE == bad_loader ]]; then echo "GPU=NOT_RUN"; exit 0; fi
         echo 'N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN' ;;
+    --capture-av60-vld)
+        echo 56 >"$LAB/next"
+        if [[ $FAULT == vld_no_back ]]; then echo 55 >"$LAB/next"; fi
+        if [[ $FAULT != vld_* ]]; then
+            echo 'N150_AV_RESULT state=BLOCKED phase=output closed=1 decode=NONE requested=PRIVATE_VLD speaker=UNMEASURED scanout=UNMEASURED hardware_verdict=NONE'
+            exit 2
+        fi
+        if [[ $FAULT == vld_cpu ]]; then
+            echo 'N150_AV_RESULT state=BLOCKED phase=output closed=1 decode=CPU speaker=UNMEASURED scanout=UNMEASURED hardware_verdict=NONE'
+            exit 2
+        fi
+        worker=$(($$+1)) file=104 stop=3843
+        if [[ $FAULT == vld_stale ]]; then file=103; fi
+        if [[ $FAULT == vld_team ]]; then ((++worker)); fi
+        kernel 'N150_BCS_VD0_RING gen=73 phase=0 mi=00000300 gfx=00000008 el=00008001 ctl=00000000 serial=63 id=63'
+        for i in 0 1 2 3; do
+            if ((i==2)); then
+                for ((j=1;j<=3780;++j)); do
+                    ((j<=16 || j%120==0)) || continue
+                    if [[ $FAULT == vld_missing && $j == 2040 ]]; then continue; fi
+                    serial=$((63+j)) id=$(((serial-1)%2046+1)) mfx=00000000
+                    if [[ $FAULT == vld_wrap && $j == 2040 ]]; then ((++id)); fi
+                    if [[ $FAULT == vld_err && $j == 1800 ]]; then mfx=00000001; fi
+                    kernel "N150_VCS_SAMPLE gen=73 file=$file seq=$j target=$((100+j%4)) serial=$serial id=$id csb=8194 el=00008001 mfx=$mfx conceal=00000000 width=1920 height=1088"
+                done
+            fi
+            kernel "N150_BCS_VD0_CACHE gen=73 phase=$((i/2)) sample=$((i%2)) mocs3=00000005 l3=00100030 pat=00000003/00000001/00000002/00000000 index=3 aux=00000000 pair_ok=1"
+        done
+        kernel 'N150_BCS_VD0_RING gen=73 phase=1 mi=00000300 gfx=00000008 el=00008001 ctl=00000000 serial=3843 id=1797'
+        kernel 'N150_BCS_VD0_BACK gen=73 proof=1 serial=3843 id=1797'
+        if [[ $FAULT == vld_stop ]]; then ((--stop)); fi
+        kernel "N150_MEDIA_RETURN gen=73 profile=1024 team=$worker file=$file last=$stop stop=$stop returned=1"
+        if [[ $FAULT == vld_partial ]]; then exec "$LAB/avsuite" partial 60; fi
+        exec "$LAB/avsuite" ok 60 ;;
     --suite-av|--suite-av30|--suite-av60)
         if [[ $MODE == av_fault && $1 == --suite-av30 ]]; then
             echo 'N150_AV_RESULT state=ERROR phase=close closed=0 decode=CPU speaker=UNMEASURED scanout=UNMEASURED hardware_verdict=NONE'
@@ -484,6 +518,7 @@ case "$*" in
             if [[ $id == hevc-main10 ]]; then old=33 p=16 file=101; fi
             if [[ $id == vp9-8 ]]; then old=47 p=32 file=102; fi
             if [[ $id == vp9-10 ]]; then old=55 p=64 file=103; fi
+            if [[ $p == 64 && $FAULT != vld_no_ready ]]; then echo 55 >"$LAB/next"; fi
             end=$((old+8))
             hcpturn "$old" "$end" "$p" "$file"
             if [[ $FAULT == hcp_stale && $p == 8 ]]; then file=99; fi
@@ -556,6 +591,14 @@ fi
     (data / 'run.sh').write_text(relocate(VIDEO).replace('/bin/sleep 1', '/bin/sleep 0.01'))
     (work / 'live.sh').write_text(relocate(APP / 'N150-Run.sh').replace('/bin/sleep 1', '/bin/sleep 0.01').replace(
         'export PATH=', 'export PATH='+str(work)+'/mock:'))
+    # Drive the actual A/V recorder with a simulated worker and audio clock.
+    for name in ("Controller EventQueue FilePlaylistItem VideoView Application Bitmap MediaRoster "
+                 "Screen TimeSource Window OS Referenceable").split():
+        (work/(name+".h")).touch()
+    sp.run([os.environ.get("CXX", "g++"), "-std=c++17", "-Wall", "-Wextra", "-Werror",
+            "-DN150_TEST_VLD_MINUTE", "-DN150_SUITE_AV_MODEL", "-I"+str(work),
+            "-I"+str(ROOT/"integration"), Path(__file__).with_name("av-session.cpp"),
+            "-o", work/"avsuite"], check=True)
     for src, binary in ((relocate(APP / 'N150SuiteReport.cpp'), data / 'n150_suite_report'),
                         (SAMPLES, work / 'samples')):
         sp.run([os.environ.get('CXX', 'g++'), '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror',
@@ -631,9 +674,9 @@ def run(work, mode):
     else:
         text = ''.join(f'KERN: {row}\n' for row in rows)
     (work / 'syslog').write_text(text)
-    if (mode.startswith(('reject_', 'pbo_')) or mode in ('hcp_cabac', 'hcp_stale', 'slow_return', 'vp_repeat', 'vp_error', 'vp_refuse')) or mode in ('measured', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured'):
+    if (mode.startswith(('reject_', 'pbo_', 'vld_')) or mode in ('hcp_cabac', 'hcp_stale', 'slow_return', 'vp_repeat', 'vp_error', 'vp_refuse')) or mode in ('measured', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured'):
         iris, media, clip, profile, last = 'ready', 'ready', 'h264-ip', 1024, 11
-    env = dict(LAB=str(work), N150_WINDOW_OUTPUT='7', MODE='measured' if mode.startswith('pbo_') or mode in ('hcp_cabac', 'hcp_stale', 'slow_return', 'vp_repeat', 'vp_error', 'vp_refuse') else mode, FAULT=mode,
+    env = dict(LAB=str(work), N150_WINDOW_OUTPUT='7', MODE='measured' if mode.startswith(('pbo_', 'vld_')) or mode in ('hcp_cabac', 'hcp_stale', 'slow_return', 'vp_repeat', 'vp_error', 'vp_refuse') else mode, FAULT=mode,
                IRIS=iris, MEDIA=media, CLIP=clip,
                PROFILE=str(profile), LAST=str(last), PATH='/bin:/usr/bin')
 
@@ -677,7 +720,8 @@ def run(work, mode):
 
 def verify(work):
     prepare(work)
-    cases = ('reject_shared3', 'reject_shared4', 'reject_shared5', 'reject_shared_bad', 'reject_shared_missing',
+    cases = ('vld_complete', 'vld_partial', 'vld_cpu', 'vld_no_ready', 'vld_no_back', 'vld_missing', 'vld_err',
+             'vld_team', 'vld_stale', 'vld_stop', 'vld_wrap', 'reject_shared3', 'reject_shared4', 'reject_shared5', 'reject_shared_bad', 'reject_shared_missing',
              'pbo_short', 'pbo_double', 'pbo_repeat', 'pbo_swap', 'pbo_corrupt', 'pbo_stale',
              'pbo_closed', 'pbo_no_return', 'pbo_owner', 'pbo_refused', 'pbo_noblend', 'pbo_extra', 'pbo_owner_lost',
              'normal', 'av_fault', 'finish_wrong', 'finish_failed', 'finish_lost', 'finish_stale', 'iris', 'measured', 'hcp_cabac', 'hcp_stale', 'slow_return', 'vp_repeat', 'vp_error', 'vp_refuse', 'reject_safe', 'reject_slow', 'reject_objects', 'reject_slot', 'reject_stage', 'reject_trace', 'reject_unaligned', 'reject_setup', 'reject_setup_open', 'reject_open', 'reject_wrong', 'reject_stale', 'reject_lost', 'reject_bind', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
@@ -708,7 +752,23 @@ def verify(work):
             for choice in choices:
                 require(choice not in calls, f'unexpected command {choice}')
 
-        if mode in ('normal', 'rotated', 'split', 'delayed', 'gui_retry'):
+        if not has('VP9 Profile2 PASS'):
+            no_calls('--capture-av60-vld')
+            require(has('AVC60 NOT TESTED'), 'VLD without predecessor')
+        elif mode != 'vld_no_ready':
+            require(calls.count('--capture-av60-vld') == 1, 'missing or repeated minute')
+        if mode in ('vld_complete', 'vld_partial'):
+            phase = 'complete' if mode == 'vld_complete' else 'incomplete'
+            require(has(f'AVC60 BLOCKED phase={phase} frames=3780 STOP=3843') and has('Release PASS'),
+                    'missing minute trace')
+            require(calls.index('--capture-av60-vld') < calls.index('--finish-session') < calls.index('--suite-av'),
+                    'unsafe capture order')
+        elif mode.startswith('vld_'):
+            require(has('AVC60 FAIL') and has('Release NOT TESTED'), 'unverified return')
+            no_calls('--finish-session', '--suite-av')
+            if mode == 'vld_no_ready':
+                no_calls('--capture-av60-vld')
+        elif mode in ('normal', 'rotated', 'split', 'delayed', 'gui_retry'):
             require(calls.count('--check-view') == (4 if mode == 'gui_retry' else 3), 'wrong GUI attempts')
             require(calls.count('--qualify-') == 2, 'peer retry')
             for field in ('CPU SOFTWARE', '2D PASS', 'Layers PASS', 'Window PASS', 'RCS0 PASS', 'VCS0 IP PASS',
@@ -775,6 +835,7 @@ def verify(work):
             require(calls.count('--qualify-') == (6 if mode != 'reused_tag' else 2), 'repeated qualification')
             if mode != 'reused_tag':
                 require(has('HCP Main PASS') and has('HCP Main10 PASS') and has('Release PASS'), 'HCP chain')
+                require(has('AVC60 BLOCKED phase=output frames=0 STOP=63'), 'silent route misreported')
                 require(has('VP9 Profile0 PASS') and has('VP9 Profile2 PASS'), 'VP9 chain')
                 require(calls.count('--verify-stream ') == 11, 'missing HCP repeats')
         elif mode in ('vp_repeat', 'vp_error', 'vp_refuse'):

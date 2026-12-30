@@ -235,7 +235,40 @@ static void run(Queue& j,const DecodeTicket& t)
 		receipt.avpUnitDone=0;
 		assert(!j.matches(receipt));
 		receipt.avpStatus=0;
-	} else receipt.hcpRoot=j.root;
+		assert(!j.matches(receipt)); // stale zero pair without events
+		const uint64_t id=(t.sequence-1)%2046+1;
+		receipt.avpEvidence={t.epoch,serial,(UINT64_C(0x7ff)<<47)|(id<<15)|9,
+			(id<<47)|(UINT64_C(0x7ff)<<15)|8,uint32_t(id),uint32_t(id),0};
+		// All mutations preserve both quiet status values and the root.
+		using A=VcsRetirement::Attribution;
+		for (auto field:{&A::enter,&A::exit,&A::serial,&A::epoch}) {
+			for (unsigned bit=0;bit<64;++bit) {
+				auto bad=receipt;
+				bad.avpEvidence.*field^=UINT64_C(1)<<bit;
+				assert(!j.matches(bad));
+			}
+		}
+		for (auto field:{&A::before,&A::after,&A::series}) {
+			for (unsigned bit=0;bit<32;++bit) {
+				auto bad=receipt;
+				bad.avpEvidence.*field^=1u<<bit;
+				assert(!j.matches(bad));
+			}
+		}
+		auto next=receipt.avpEvidence;
+		next.serial=next.before=next.after=uint32_t(id)+2046;
+		next.series=1;
+		assert(next.paired(t.epoch,next.serial));
+		next.before=next.after=uint32_t(id);
+		assert(!next.paired(t.epoch,next.serial));
+		next.before=next.after=uint32_t(id)+4092;
+		assert(!next.paired(t.epoch,next.serial));
+	} else {
+		receipt.hcpRoot=j.root;
+		auto wrong=receipt;
+		wrong.avpEvidence.epoch=t.epoch;
+		assert(!j.matches(wrong));
+	}
 	assert(j.matches(receipt));
 	receipt.idle=false;
 	assert(!j.matches(receipt));

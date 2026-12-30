@@ -1,0 +1,7 @@
+AVC_DPB_TRACE dpb=4 reorder=2 B=1235 reference_B=585 av30=59e24e9cab7566fd40192956f3d5f78052334324545fbe3523e73f12d34c3b03
+AVC_DPB_EPOCH epoch=1 idr=0 cut=0 stop=1950 preroll=0 tail=2 pending=0
+AVC_DPB_FULL va_pictures=1950 idr=65 B=1235 reference_B=585 modified=585 mmco1=1105 frame_num_wraps=65 missing_initial_DTS=2 dpb_peak=4 asymmetric=585 rejected=23
+AVC_DPB_EPOCH epoch=2 idr=120 cut=127 stop=148 preroll=7 tail=0 pending=2
+AVC_DPB_EPOCH epoch=3 idr=0 cut=5 stop=21 preroll=5 tail=0 pending=2
+AVC_DPB_EPOCH epoch=4 idr=1920 cut=1939 stop=1950 preroll=19 tail=2 pending=0
+AVC_DPB=PASS libavcodec=61 labels_CPU=2029 VA=MODEL surfaces=80/80 high_ip=REFUSED GPU=NOT_RUN scanout=UNMEASURED

@@ -51,6 +51,19 @@ static void negatives()
 	assert(q.start(3,4,1,0) && q.accepted(3,1,true,3,-2));
 	assert(q.accepted(3,2,false,2,-1) && !q.accepted(3,3,false,1,0));
 	assert(q.queued()==2);
+	// Optional Matroska prefix, with a VA identity bound to each packet.
+	assert(q.start(4,4,2,0,true) && q.accepted(4,1,true,1,INT64_MIN,14));
+	assert(!q.accepted(4,2,false,3,INT64_MIN,14));
+	assert(q.accepted(4,2,false,3,0,15) && !q.accepted(4,3,false,2,INT64_MIN,16));
+	assert(q.decoded(4,1,entry)==Output::Invalid && q.decoded(4,1,entry,1,15)==Output::Invalid);
+	assert(q.decoded(4,1,entry,1,14)==Output::Ready && entry.surface==14);
+	assert(q.accepted(4,3,false,2,1,14));
+	assert(q.decoded(4,2,entry,1,14)==Output::Invalid && q.decoded(4,2,entry,3,14)==Output::Ready);
+	assert(q.start(5,4,2,0,true) && q.accepted(5,1,true,1,0,14));
+	assert(!q.accepted(5,2,false,3,INT64_MIN,15)); // cannot resume missing DTS after a known one
+	assert(q.decoded(4,1,entry,1,14)==Output::Invalid && q.decoded(5,1,entry,1,14)==Output::Ready);
+	assert(q.start(6,4,2,0) && !q.accepted(6,1,true,0,INT64_MIN,14));
+	assert(!q.queued());
 }
 
 // Compare only visible pixels. The NV12 reference is decoded separately

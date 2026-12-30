@@ -28,7 +28,7 @@ run() {
         rc=$?
         # The packaged --check-view reserves 75 for GUI readiness,
         # before creating its window. Never repeat a draw or a peer.
-        [[ $rc == 75 && $1 == "$bin" && $2 == --check-view && $attempt -lt 3 &&
+        [[ $rc == 75 && $file != vld* && $1 == "$bin" && $2 == --check-view && $attempt -lt 3 &&
            ! -s $file.log ]] || break
         sleep 1 && snapshot kernel && latest kernel || break
         if ((g!=0)) && ! stable; then fatal=owner_or_log_lost; break; fi
@@ -545,8 +545,9 @@ vd0_ok() {
     local end=$expected
     local input=${2:-kernel} turn=0
     local -a stops=(3 11 19 22 25 33 41 44 47 55 63)
+    if [[ $input == vld-kernel ]] && ((end>63 && end<=3963)); then stops+=("$end"); fi
     if ((expected==11)) || [[ $input != kernel ]]; then expected=3; fi
-    local ring="^N150_BCS_VD0_RING gen=$g phase=([01]) mi=([a-f0-9]{8}) gfx=([a-f0-9]{8}) el=([a-f0-9]{8}) ctl=00000000 serial=([0-9]{1,2}) id=([0-9]{1,4})$"
+    local ring="^N150_BCS_VD0_RING gen=$g phase=([01]) mi=([a-f0-9]{8}) gfx=([a-f0-9]{8}) el=([a-f0-9]{8}) ctl=00000000 serial=([0-9]{1,4}) id=([0-9]{1,4})$"
     local cache="mocs3=00000005 l3=00100030 pat=00000003/00000001/00000002/00000000 index=3 aux=00000000 pair_ok=1"
     while IFS= read -r row; do
         if [[ $row == N150_BOARD_BIND* && $expected == 3 && $end -ge 11 ]]; then
@@ -574,7 +575,7 @@ vd0_ok() {
                 else
                     tag=${BASH_REMATCH[6]} last_el=$el
                     [[ ${BASH_REMATCH[5]} == "$expected" && $tag =~ ^[1-9][0-9]{0,3}$ ]] &&
-                        ((tag<=expected && tag<=2046 && (el&1) &&
+                        ((tag==(expected-1)%2046+1 && (el&1) &&
                         (!(el&0xc000) || (!(el&0x3000) && (el&0x8000))))) || return 1
                 fi ;;
             1|2|3|4)
@@ -585,7 +586,7 @@ vd0_ok() {
         esac
         ((++i))
     done <"$input.log"
-    ((i==7 && expected==end && (end<11 || (split && tag==end))))
+    ((i==7 && expected==end && (end<11 || (split && tag==(end-1)%2046+1))))
 }
 
 # Pair the app_server response with a new engine receipt and BCS0 return.
@@ -1139,6 +1140,7 @@ done
 # 3/11/19 sequence may hand VD0 to two fixed HCP qualification requests.
 # Keep kernel.log and mixed-kernel.log as immutable workload boundaries.
 hcp_ready=0
+vld_prior=0
 hcp_snapshot() {
     local mark=$1 row tick have prior=$seq
     for ((tick=0;tick<6;++tick)); do
@@ -1288,7 +1290,7 @@ hcp_phase() {
         elif ! hcp_clip vpclip vp9-8 32 NV12 47; then fatal=vp9_zero_unconfirmed; low='FAIL  VP9 profile 0 stream'
         else
             low='PASS  NV12 9 pictures 8 submissions STOP=55'
-            if hcp_clip deepclip vp9-10 64 P010 55; then high='PASS  P010 9 pictures 8 submissions STOP=63'
+            if hcp_clip deepclip vp9-10 64 P010 55; then high='PASS  P010 9 pictures 8 submissions STOP=63'; vld_prior=$hcp_file
             else fatal=vp9_two_unconfirmed; high='FAIL  VP9 profile 2 stream'; fi
         fi
     fi
@@ -1358,6 +1360,127 @@ mixed() {
 }
 mixed
 hcp_phase
+# A fresh AVC file may follow VP9 only after the previous STOP and a new
+# BCS sample from the same desktop owner. Keep both history boundaries.
+# A late syslog flush never causes a second decode or an engine retry.
+vld_view() {
+    local name=$1 file=$2 base=$3 watermark=$seq
+    run "$name" "$bin" --check-view
+    ((rc==0)) && view_ok "$name" && wait_work "$file" "$watermark" &&
+        stable && ((seq>watermark)) && [[ $(<"$file.log") == "$(<"$base.log")"$'\n'* ]]
+}
+vld_capture() {
+    local pid ticks=0 status=0 row seen=0 copied=0 complete=0
+    local suffix='speaker=UNMEASURED scanout=UNMEASURED hardware_verdict=NONE'
+    local refusal="^N150_AV_RESULT state=BLOCKED phase=(screen_or_roster|output|clock|open|worker|mixer|incomplete) closed=1 decode=NONE requested=PRIVATE_VLD $suffix$"
+    local open='^N150_MEDIAKIT open=OK codec=AVC_IP worker=([1-9][0-9]{0,9}) output=RAM submit=NOT_RUN$'
+    local close='^N150_MEDIAKIT source=private-va frames=([1-9][0-9]{0,3}) ram_bytes=([1-9][0-9]{0,10}) close=OK$'
+    log "begin vld60 seconds=$SECONDS"
+    /boot/system/data/n150-direct/N150Player --capture-av60-vld </dev/null >vld60.log 2>&1 &
+    pid=$!
+    log "vld60_pid=$pid"
+    while kill -0 "$pid" 2>/dev/null; do
+        if ((++ticks>105)) || ! /bin/sleep 1; then
+            log "end vld60 rc=124 seconds=$SECONDS"
+            return 1
+        fi
+    done
+    wait "$pid"
+    status=$?
+    log "end vld60 rc=$status seconds=$SECONDS"
+    ((pid>0 && pid<2147483648 && (status==0 || status==2))) || return 1
+    while IFS= read -r row; do
+        case $row in
+            *N150_AV_RESULT*)
+                if [[ $row == "N150_AV_RESULT state=RECORDED phase=complete closed=1 decode=PRIVATE_VLD $suffix" ]]; then
+                    ((status==0 && copied && frames>3480 && complete==1)) || return 1
+                    phase=complete
+                elif [[ $row =~ $refusal ]] && ((status==2)); then phase=${BASH_REMATCH[1]}
+                else return 1; fi
+                ((++seen)) ;;
+            *N150_MEDIAKIT*)
+                if [[ $row =~ $open ]]; then
+                    ((!seen && !worker && BASH_REMATCH[1]<2147483648 && BASH_REMATCH[1]!=pid)) || return 1
+                    worker=${BASH_REMATCH[1]}
+                elif [[ $row =~ $close ]]; then
+                    ((!seen && worker && !copied && BASH_REMATCH[1]<=3900 &&
+                        BASH_REMATCH[2]==BASH_REMATCH[1]*3110400)) || return 1
+                    frames=${BASH_REMATCH[1]} copied=1
+                else return 1; fi ;;
+            'N150_AV_MINUTE fps=60 '*) ((++complete)) ;;
+            *N150_VLD_FAILURE*|*VLD_MODEL*|*VLD_LOST*|*unresolved_pid=*) return 1 ;;
+        esac
+    done <vld60.log
+    ((seen==1 && (!worker || copied))) && [[ $worker == 0 || ( $phase != output && $phase != screen_or_roster && $phase != worker ) ]]
+}
+# During the loan, the kernel defers desktop jobs instead of executing a
+# second engine. The file-local sequence is distinct from the 2046 CSB IDs.
+vld_evidence() {
+    local row step=0 n=0 fd=0 status target=0 receipt=0 cursor=0 serial ident count=0
+    local end=$((63+frames))
+    local sample="^N150_VCS_SAMPLE gen=$g file=([1-9][0-9]{0,9}) seq=([1-9][0-9]{0,3}) target=([1-9][0-9]{0,9}) serial=([1-9][0-9]{1,3}) id=([1-9][0-9]{0,3}) csb=(2|8194) el=([a-f0-9]{8}) mfx=([a-f0-9]{8}) conceal=([a-f0-9]{8}) width=1920 height=1088$"
+    vd0_ok "$end" vld-kernel || return 1
+    while IFS= read -r row; do
+        if ((cursor++<vld_start)); then continue; fi
+        case $row in
+            N150_BCS_VD0_RING*|N150_BCS_VD0_CACHE*|N150_BCS_VD0_BACK*)
+                ((worker && step<7)) || return 1
+                ((++step)) ;;
+            N150_VCS_SAMPLE*)
+                ((step==3)) && [[ $row =~ $sample ]] || return 1
+                if ((!fd)); then fd=${BASH_REMATCH[1]}; fi
+                n=$((n<16?n+1:(n/120+1)*120)) serial=$((63+n)) ident=$(((serial-1)%2046+1))
+                status=$((16#${BASH_REMATCH[7]}))
+                ((fd>vld_prior && fd<4294967296 && fd==BASH_REMATCH[1] &&
+                    n==BASH_REMATCH[2] && n<=frames && BASH_REMATCH[3]<4294967295 &&
+                    (n>16 || target!=BASH_REMATCH[3]) && BASH_REMATCH[4]==serial && BASH_REMATCH[5]==ident &&
+                    (status&1) && !(status&((1<<30)|(1<<7)|(15<<1)|(15<<17))) &&
+                    (!(status&0xc000) || (!(status&0x3000) && (status&0x8000))) &&
+                    !(16#${BASH_REMATCH[8]}&0xfbff) && !(16#${BASH_REMATCH[9]}&0xffff))) || return 1
+                target=${BASH_REMATCH[3]}
+                ((++count)) ;;
+            N150_MEDIA_RETURN*)
+                ((worker && step==7 && !receipt && count==(frames<16?frames:16)+frames/120)) &&
+                    [[ $row == "N150_MEDIA_RETURN gen=$g profile=1024 team=$worker file=$fd last=$end stop=$end returned=1" ]] || return 1
+                receipt=1 ;;
+            N150_BCS_WORK*) ((!step || receipt)) || return 1 ;;
+            N150_HCP_*|N150_VCS_*|N150_IRIS_*|N150_RCS_*|N150_PEER*|N150_BOARD_BIND*|N150_DESKTOP_END*) return 1 ;;
+        esac
+    done <vld-kernel.log
+    ((receipt==!!worker))
+}
+vld_turn() {
+    local vld_start=0 frames=0 worker=0 phase= tick row previous=0
+    vld_view vldready vld-start hcp-kernel && vd0_ok 63 vld-start || return 1
+    while IFS= read -r row; do ((++previous)); done <hcp-kernel.log
+    while IFS= read -r row; do
+        if ((vld_start++<previous)); then continue; fi
+        [[ $row != N150_* || $row == N150_BCS_WORK* ]] || return 1
+    done <vld-start.log
+    vld_capture || return 1
+    # Before requesting any redraw, prove the return (or a refusal
+    # before the worker started). No FINISH follows an uncertain loan.
+    for ((tick=0;tick<6;++tick)); do
+        sleep 1 && snapshot vld-kernel && latest vld-kernel && stable &&
+            [[ $(<vld-kernel.log) == "$(<vld-start.log)"* ]] || return 1
+        vld_evidence && break
+    done
+    ((tick<6)) || return 1
+    local boundary; boundary=$(<vld-kernel.log)
+    vld_view vldback vld-kernel vld-start &&
+        [[ $(<vld-kernel.log) == "$boundary"$'\n'* ]] && vld_evidence || return 1
+    # The independent reviewer also recomputes every A/V and copy event.
+    # A capture alone cannot establish smooth playback or audible output.
+    summary "AVC60 BLOCKED  phase=$phase frames=$frames STOP=$((63+frames)) speaker and scanout unmeasured"
+}
+if [[ -z $fatal && $vld_prior != 0 ]]; then
+    if ! vld_turn; then
+        fatal=${fatal:-vld_unconfirmed}
+        summary "AVC60 FAIL  $fatal"
+    fi
+else
+    summary "AVC60 NOT TESTED  VP9 predecessor unavailable"
+fi
 # Terminal operation through the existing desktop file, never a new GPU
 # client. Keep the unmodified pre-close evidence for the workload parser.
 finish_session() {
@@ -1471,6 +1594,7 @@ result_index() {
             'HCP Main10') layer=decode backend=VCS0 trace=tenclip.log ;;
             'VP9 Profile0') layer=decode backend=VCS0 trace=vpclip.log ;;
             'VP9 Profile2') layer=decode backend=VCS0 trace=deepclip.log ;;
+            AVC60) layer=MediaKit_AVC backend=UNKNOWN trace=vld60.log ;;
             Audio|Audio30|Audio60) layer=MediaKit_audio backend=CPU trace=av${label#Audio}.log ;;
             Release) layer=session backend=owner trace=finish.log ;;
             Mixed) layer=MediaKit_windows backend=UNKNOWN trace=mixed.log ;;

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Compare packet timing and H.264 syntax with an independent FFmpeg CPU decode."""
+from collections import Counter
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -14,7 +15,7 @@ def require(ok, why):
         raise ValueError(why)
 
 
-def metadata(clip, delay, dpb):
+def metadata(clip, delay, dpb, *, av30=False):
     trace = sp.run(['ffmpeg', '-nostdin', '-v', 'info', '-i', clip, '-map', '0:v:0',
                     '-c', 'copy', '-bsf:v', 'trace_headers', '-f', 'null', '-'],
                    check=True, stderr=sp.PIPE, text=True).stderr
@@ -31,6 +32,23 @@ def metadata(clip, delay, dpb):
             b += 1
             bref += int(reference)
     require(b > 0 and bool(bref) == (delay == 2), 'B reference depth')
+    if av30:
+        require((b, bref) == (1235, 585), 'AV30 B / reference B')
+        for field, counts in {
+            'log2_max_frame_num_minus4': {0: 1}, 'pic_order_cnt_type': {0: 1},
+            'log2_max_pic_order_cnt_lsb_minus4': {2: 1}, 'direct_8x8_inference_flag': {1: 1},
+            'num_slice_groups_minus1': {0: 1}, 'pic_parameter_set_id': {0: 1951},
+            'num_ref_idx_l0_default_active_minus1': {0: 1}, 'num_ref_idx_l1_default_active_minus1': {0: 1},
+            'weighted_pred_flag': {1: 1}, 'weighted_bipred_idc': {2: 1},
+            'nal_unit_type': {1: 1885, 5: 65, 6: 1, 7: 1, 8: 1},
+            'slice_type': {5: 650, 6: 1235, 7: 65}, 'direct_spatial_mv_pred_flag': {1: 1235},
+            'modification_of_pic_nums_idc': {0: 585, 3: 585},
+            'memory_management_control_operation': {0: 585, 1: 1105},
+        }.items():
+            values = re.findall(r'\b'+field+r'\s+\S+\s*=\s*(\d+)', trace)
+            require(Counter(map(int, values)) == counts, field)
+        print(f'AVC_DPB_TRACE dpb={dpb} reorder={delay} B={b} reference_B={bref} '
+              f'av30={sha256(clip.read_bytes()).hexdigest()}', flush=True)
     return b, bref
 
 

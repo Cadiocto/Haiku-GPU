@@ -13,6 +13,7 @@ metrics.txt protocol.txt kernel.log before.log desktop.log after.log view.log cp
 vcs.log resume.log return.log loader.log compute.log draw.log texture.log triangle.log blend.log depth.log present.log av.log av30.log av60.log reference.log video.log mixed.log mixed-kernel.log finish.log final.log
 main.log mainback.log ten.log tenback.log mainclip.log tenclip.log hcp-kernel.log
 vpzero.log vpzeroback.log vptwo.log vptwoback.log vpclip.log deepclip.log
+vldready.log vld-start.log vld60.log vldback.log vld-kernel.log
 video/SUMMARY.txt video/player.log video/window.log video/h264-ip.log video/hevc-main.log
 video/hevc-main10.log video/vp9-8.log video/vp9-10.log video/av1-8.log video/av1-10.log""".split()
 CLIENT = r'''

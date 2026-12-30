@@ -212,7 +212,7 @@ private:
 	{
 		if (!r.tag.equals(tag()) || r.serial!=number || !r.complete || !r.idle || !r.statusRead
 			|| r.mfxErrors || r.hcpErrors || r.hcpConcealed) return false;
-		return d.cdf ? r.avpQuiet() && r.avpRoot==root && !r.hcpRoot
+		return d.cdf ? r.avpQuiet(identity.epoch) && r.avpRoot==root && !r.hcpRoot
 			:r.hcpRoot==root && !r.hasAvp();
 	}
 	bool park()

@@ -391,10 +391,14 @@ private:
 				|| !C::hcpImage(g,fJobRoot,stamp(),fBacking->avp()))) return false;
 			const auto* s=reinterpret_cast<const volatile uint32_t*>(g.status());
 			const auto err=s[C::errors/4],mb=s[C::conceal/4];
-			if (s[C::pre/4]!=stamp() || s[C::done/4]!=stamp() || err==C::poison
+			const auto before=s[C::pre/4],after=s[C::done/4];
+			if (before!=stamp() || after!=stamp() || err==C::poison
 				|| mb==C::poison || s[0xc8/4]) return false;
 			const auto status=f.regs[0x234/4];
-			if (fStopped) return fCursor==cursor && status==fStatus && err==fError && mb==fMbs;
+			if (fStopped) return fCursor==cursor && status==fStatus && err==fError && mb==fMbs
+				&& before==fBefore && after==fAfter;
+			fBefore=before;
+			fAfter=after;
 			fCursor=cursor;
 			fStatus=status;
 			fError=err;
@@ -434,6 +438,9 @@ private:
 					out.avpRoot=fJobRoot;
 					out.avpStatus=fError;
 					out.avpUnitDone=fMbs;
+					if (!fStopped || fConsumed!=2 || fSeen!=2) return fail();
+					out.avpEvidence={f.epoch,fSerial,fEvents[0],fEvents[1],fBefore,fAfter,fSeries};
+					if (!out.avpEvidence.paired(f.epoch,fSerial)) return fail();
 				} else if (f.hcp) {
 					out.hcpRoot=fJobRoot;
 					out.hcpErrors=fError&C::cabacMask;
@@ -500,7 +507,7 @@ private:
 	uint64_t fSerial=0,fEvents[2]{};
 	int64_t fLast=0;
 	unsigned fId=0,fSeries=0,fConsumed=0,fSeen=0,fWritten=0;
-	uint32_t fCursor=0,fStatus=0,fError=0,fMbs=0;
+	uint32_t fCursor=0,fStatus=0,fError=0,fMbs=0,fBefore=0,fAfter=0;
 	bool fClaimed=false,fArmed=false,fLoaded=false,fStopped=false,fLost=false;
 };
 

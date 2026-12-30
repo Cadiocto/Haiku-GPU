@@ -1,0 +1,340 @@
+PASS freestanding kernel planner <=768-byte stack frames
+PASS freestanding owner <=768-byte stack frames, no user copy, allocation or registration
+PASS freestanding file adapter + ANV <=768-byte stack frames, no implicit user copy
+IVF av1 packets=6 tiles=24 packed_sha256=cc738b361d21bce3f08359a2bc6b414b2db5cf26fafb616cf0c89cadc7a44b84
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=2
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=2 timeout_ns=18446744073709551615
+ANV defaults AV1=4x15104 VP9=2x2048 bytes verified
+PASS renku_iHD DPB controls: 4 codecs, 22 submissions, 30 bad refs + 4 stale binds rejected, 8 blocked writes, P/B retired, VCS=NOT_RUN
+PASS VP9/AV1 VA cleanup after 8 transport losses, no replay, fd owns retirement VCS=NOT_RUN
+PASS renku_iHD controls: BCS-only, mask, geometry, target, oversized slice, busy, stale, lost submit, short read, retired error. VCS=NOT_RUN
+PASS AV1 repeated group 4 MiB one snapshot, 16 MiB expansion refused, next sequence=1
+PASS packet limit av1 8-bit words=48208 bytes=1048576 synthetic=1 VCS=NOT_RUN
+PASS jobs av1 8-bit words=10256 model_loads=6 carried=5 fault=0 VCS=NOT_RUN
+PASS owner av1 8-bit VT-d=3 roots=0/1/2/0/1/2 pages=6687 intel_pipe_words=1128 STOP=verified MOCS3=model LOAD=model VCS=NOT_RUN
+PASS private av1 8-bit group=4 frames=6 BSD_bytes=27882 intel_words=880 rejected=184 entropy_writeback=MODEL VCS=NOT_RUN
+ENTROPY av1 8-bit frames=6 carried=5 model_writes=6 GPU=NOT_RUN
+FILTER av1 8-bit intel_words=180 synthetic_words=90 refused=60 GPU=NOT_RUN
+PASS Gen12 av1 8-bit 2x2 frames=6 group_tiles=4 grouped=6 individual=0 bytes=27882 intel_words=216 VCS=NOT_RUN
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=2
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=2 timeout_ns=18446744073709551615
+PASS disabled CDF writer unmapped, initial table retained synthetic=1 VCS=NOT_RUN
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=2
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=2 timeout_ns=18446744073709551615
+PASS jobs av1 8-bit words=1576 model_loads=1 carried=0 fault=1 VCS=NOT_RUN
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=2
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=2 timeout_ns=18446744073709551615
+PASS jobs av1 8-bit words=1576 model_loads=1 carried=0 fault=2 VCS=NOT_RUN
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=2
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=2 timeout_ns=18446744073709551615
+PASS jobs av1 8-bit words=1576 model_loads=1 carried=0 fault=5 VCS=NOT_RUN
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=2
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=2 timeout_ns=18446744073709551615
+PASS jobs av1 8-bit words=1576 model_loads=1 carried=0 fault=6 VCS=NOT_RUN
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=2
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=2 timeout_ns=18446744073709551615
+PASS jobs av1 8-bit words=1576 model_loads=1 carried=0 fault=3 VCS=NOT_RUN
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=2
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=2 timeout_ns=18446744073709551615
+PASS jobs av1 8-bit words=1576 model_loads=1 carried=0 fault=4 VCS=NOT_RUN
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=2
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=2 timeout_ns=18446744073709551615
+PASS jobs av1 8-bit words=1576 model_loads=1 carried=0 fault=7 VCS=NOT_RUN
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=2
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=2 timeout_ns=18446744073709551615
+PASS jobs av1 8-bit words=1576 model_loads=1 carried=0 fault=8 VCS=NOT_RUN
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=2
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=2 timeout_ns=18446744073709551615
+PASS jobs av1 8-bit words=1576 model_loads=1 carried=0 fault=9 VCS=NOT_RUN
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=2
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=2 timeout_ns=18446744073709551615
+PASS jobs av1 8-bit words=1576 model_loads=1 carried=0 fault=10 VCS=NOT_RUN
+IVF av1 packets=6 tiles=24 packed_sha256=cc738b361d21bce3f08359a2bc6b414b2db5cf26fafb616cf0c89cadc7a44b84
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=2
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=2 timeout_ns=18446744073709551615
+ANV defaults AV1=4x15104 VP9=2x2048 bytes verified
+PASS renku_iHD DPB controls: 4 codecs, 22 submissions, 30 bad refs + 4 stale binds rejected, 8 blocked writes, P/B retired, VCS=NOT_RUN
+PASS VP9/AV1 VA cleanup after 8 transport losses, no replay, fd owns retirement VCS=NOT_RUN
+PASS renku_iHD controls: BCS-only, mask, geometry, target, oversized slice, busy, stale, lost submit, short read, retired error. VCS=NOT_RUN
+PASS AV1 repeated group 4 MiB one snapshot, 16 MiB expansion refused, next sequence=1
+PASS packet limit av1 8-bit words=48208 bytes=1048576 synthetic=1 VCS=NOT_RUN
+PASS jobs av1 8-bit words=10256 model_loads=6 carried=5 fault=0 VCS=NOT_RUN
+PASS owner av1 8-bit VT-d=3 roots=0/1/2/0/1/2 pages=6687 intel_pipe_words=1128 STOP=verified MOCS3=model LOAD=model VCS=NOT_RUN
+PASS private av1 8-bit group=2 frames=6 BSD_bytes=27882 intel_words=880 rejected=184 entropy_writeback=MODEL VCS=NOT_RUN
+ENTROPY av1 8-bit frames=6 carried=5 model_writes=6 GPU=NOT_RUN
+FILTER av1 8-bit intel_words=180 synthetic_words=90 refused=60 GPU=NOT_RUN
+PASS Gen12 av1 8-bit 2x2 frames=6 group_tiles=2 grouped=12 individual=0 bytes=27882 intel_words=216 VCS=NOT_RUN
+IVF vp9 packets=6 tiles=24 packed_sha256=92240ab9dfa6387b2328bc431e5a2f8f0c4a855ee79042dcd574fa427e04f02d
+ANV defaults AV1=4x15104 VP9=2x2048 bytes verified
+PASS packet limit vp9 8-bit words=279 bytes=1048576 synthetic=1 VCS=NOT_RUN
+PASS jobs vp9 8-bit words=1323 model_loads=6 carried=5 fault=0 VCS=NOT_RUN
+PASS owner vp9 8-bit VT-d=3 roots=0/1/2/0/1/2 pages=2438 intel_pipe_words=726 STOP=verified MOCS3=model LOAD=model VCS=NOT_RUN
+PASS private vp9 8-bit group=4 frames=6 BSD_bytes=41038 intel_words=411 rejected=113 entropy_writeback=MODEL VCS=NOT_RUN
+ENTROPY vp9 8-bit frames=6 carried=5 model_writes=6 GPU=NOT_RUN
+FILTER vp9 8-bit intel_words=96 synthetic_words=384 refused=120 GPU=NOT_RUN
+PASS Gen12 vp9 8-bit 2x2 frames=6 group_tiles=0 grouped=0 individual=0 bytes=41106 intel_words=18 VCS=NOT_RUN
+PASS jobs vp9 8-bit words=208 model_loads=1 carried=0 fault=1 VCS=NOT_RUN
+PASS jobs vp9 8-bit words=208 model_loads=1 carried=0 fault=2 VCS=NOT_RUN
+PASS jobs vp9 8-bit words=208 model_loads=1 carried=0 fault=5 VCS=NOT_RUN
+PASS jobs vp9 8-bit words=208 model_loads=1 carried=0 fault=6 VCS=NOT_RUN
+IVF av1 packets=6 tiles=24 packed_sha256=afdc865c253f1b8940b69bd7f603425b67c23b87d9c4df2170e422d89a4a5394
+ANV defaults AV1=4x15104 VP9=2x2048 bytes verified
+PASS packet limit av1 10-bit words=48208 bytes=1048576 synthetic=1 VCS=NOT_RUN
+PASS jobs av1 10-bit words=10256 model_loads=6 carried=5 fault=0 VCS=NOT_RUN
+PASS owner av1 10-bit VT-d=4 roots=0/1/2/0/1/2 pages=9143 intel_pipe_words=1128 STOP=verified MOCS3=model LOAD=model VCS=NOT_RUN
+PASS private av1 10-bit group=4 frames=6 BSD_bytes=31743 intel_words=880 rejected=184 entropy_writeback=MODEL VCS=NOT_RUN
+ENTROPY av1 10-bit frames=6 carried=5 model_writes=6 GPU=NOT_RUN
+FILTER av1 10-bit intel_words=180 synthetic_words=90 refused=60 GPU=NOT_RUN
+PASS Gen12 av1 10-bit 2x2 frames=6 group_tiles=4 grouped=6 individual=0 bytes=31743 intel_words=216 VCS=NOT_RUN
+IVF av1 packets=6 tiles=24 packed_sha256=afdc865c253f1b8940b69bd7f603425b67c23b87d9c4df2170e422d89a4a5394
+ANV defaults AV1=4x15104 VP9=2x2048 bytes verified
+PASS packet limit av1 10-bit words=48208 bytes=1048576 synthetic=1 VCS=NOT_RUN
+PASS jobs av1 10-bit words=10256 model_loads=6 carried=5 fault=0 VCS=NOT_RUN
+PASS owner av1 10-bit VT-d=4 roots=0/1/2/0/1/2 pages=9143 intel_pipe_words=1128 STOP=verified MOCS3=model LOAD=model VCS=NOT_RUN
+PASS private av1 10-bit group=2 frames=6 BSD_bytes=31743 intel_words=880 rejected=184 entropy_writeback=MODEL VCS=NOT_RUN
+ENTROPY av1 10-bit frames=6 carried=5 model_writes=6 GPU=NOT_RUN
+FILTER av1 10-bit intel_words=180 synthetic_words=90 refused=60 GPU=NOT_RUN
+PASS Gen12 av1 10-bit 2x2 frames=6 group_tiles=2 grouped=12 individual=0 bytes=31743 intel_words=216 VCS=NOT_RUN
+IVF vp9 packets=6 tiles=24 packed_sha256=20b56e2ffbdd15478b70c55b4433f0fa7a06b5e206e21e7b01311376dcab588a
+ANV defaults AV1=4x15104 VP9=2x2048 bytes verified
+PASS packet limit vp9 10-bit words=279 bytes=1048576 synthetic=1 VCS=NOT_RUN
+PASS jobs vp9 10-bit words=1323 model_loads=6 carried=5 fault=0 VCS=NOT_RUN
+PASS owner vp9 10-bit VT-d=4 roots=0/1/2/0/1/2 pages=4375 intel_pipe_words=726 STOP=verified MOCS3=model LOAD=model VCS=NOT_RUN
+PASS private vp9 10-bit group=4 frames=6 BSD_bytes=38966 intel_words=411 rejected=113 entropy_writeback=MODEL VCS=NOT_RUN
+ENTROPY vp9 10-bit frames=6 carried=5 model_writes=6 GPU=NOT_RUN
+FILTER vp9 10-bit intel_words=96 synthetic_words=384 refused=120 GPU=NOT_RUN
+PASS Gen12 vp9 10-bit 2x2 frames=6 group_tiles=0 grouped=0 individual=0 bytes=39034 intel_words=18 VCS=NOT_RUN

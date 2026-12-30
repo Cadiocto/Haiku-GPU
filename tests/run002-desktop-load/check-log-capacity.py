@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 """Replay high desktop traffic against the real filter and the Live ZIP writer.
 
-The 105 s interval is a stress bound, not a hardware result. The actual minute
-audio references run after Release, leaving final.log immutable.
+The 105 s interval bounds a host stress test. The private VLD minute precedes
+Release. Software audio references run after Release, leaving final.log immutable.
 """
 import hashlib
 import os
@@ -160,10 +160,10 @@ def sustained(directory, size):
 
 
 def archive(lab, data, peak):
-    # All seven ledger copies use the longest capture, even the first two.
+    # All nine ledger copies use the longest capture, even the first two.
     root = lab/'N150-Results'
     root.mkdir()
-    logs = ('before', 'desktop', 'after', 'kernel', 'mixed-kernel', 'hcp-kernel', 'final')
+    logs = ('before', 'desktop', 'after', 'kernel', 'mixed-kernel', 'hcp-kernel', 'vld-start', 'vld-kernel', 'final')
     for key in logs:
         (root/(key+'.log')).write_text(data)
     for name in ('BUILD.txt', 'SUMMARY.txt'):
@@ -181,12 +181,12 @@ def archive(lab, data, peak):
     events = runpy.run_path(str(RUN/'integration/review-playback.py'))['EVENTS']
     line = 'N150_TIMING_V1_ROW '+'9'*10+' '+'9'*20+' 65535 '+max(events, key=len)+(' -'+'9'*19)*6+'\n'
     assert 'Rate() ? 65536 : 16384' in (RUN/'integration/N150PlaybackTrace.h').read_text()
-    budget = 16000*peak*len(logs)+len(line)*(16384+65536*2)
+    budget = 16000*peak*len(logs)+len(line)*(16384+65536*3)
     assert max(16000*peak, len(line)*65536) < 32 << 20 and budget < 128 << 20
     directory = sum(46+len(name) for name in review['NAMES'])
     metadata = 22+sum(76+2*len(name) for name in review['NAMES'])
     assert directory <= 4096 and metadata <= 8192
-    print(f'CAPACITY peak_row_B={peak} seven_logs_and_timing_model_B={budget} directory_B={directory} '
+    print(f'CAPACITY peak_row_B={peak} nine_logs_and_timing_model_B={budget} directory_B={directory} '
           f'ZIP_overhead_B={metadata} CRC=OK GPU=NOT_RUN')
 
 

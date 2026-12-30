@@ -25,11 +25,31 @@ struct VcsRetirement {
 	// An absent second store must never look like a quiet pair.
 	uint64_t avpRoot=0;
 	uint32_t avpStatus=UINT32_MAX,avpUnitDone=UINT32_MAX;
+	// The two zero fields have no intrinsic identity. Carry the actual
+	// events and both stores from the stopped queue through to the tile
+	// owner. A quiet engine alone is not a picture-completion receipt.
+	struct Attribution {
+		uint64_t epoch,serial,enter,exit;
+		uint32_t before,after,series;
+		bool present() const {
+			return epoch || serial || enter || exit || before || after || series;
+		}
+		bool paired(uint64_t e,uint64_t n) const {
+			if (!e || !n || e!=epoch || n!=serial || !before
+				|| before==UINT32_MAX || before!=after) return false;
+			const uint64_t id=((before-1)%2046)+1;
+			// Standalone queues do not wrap and use a local ID.
+			// After rollover, the stamp must be the full service serial.
+			if ((before-1)/2046!=series || (series && uint64_t(before)!=serial)) return false;
+			return enter==((UINT64_C(0x7ff)<<47)|(id<<15)|9)
+				&& exit==((id<<47)|(UINT64_C(0x7ff)<<15)|8);
+		}
+	} avpEvidence{};
 	bool hasAvp() const {
-		return avpRoot || avpStatus!=UINT32_MAX || avpUnitDone!=UINT32_MAX;
+		return avpRoot || avpStatus!=UINT32_MAX || avpUnitDone!=UINT32_MAX || avpEvidence.present();
 	}
-	bool avpQuiet() const {
-		return avpRoot && !avpStatus && !avpUnitDone;
+	bool avpQuiet(uint64_t epoch) const {
+		return avpRoot && !avpStatus && !avpUnitDone && avpEvidence.paired(epoch,serial);
 	}
 };
 struct VcsOwner {

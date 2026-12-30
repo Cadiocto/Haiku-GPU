@@ -21,11 +21,11 @@ PROFILES = {'h264-ip': 1024, 'hevc-main': 8, 'hevc-main10': 16, 'vp9-8': 32,
             'vp9-10': 64, 'av1-8': None, 'av1-10': None}
 BOOT = ['RENKU-N150-'+n+'.txt' for n in ('EARLY', 'RUN002', 'ROUTE')]
 STAGES = 'owner_module pci_reserve n150_open attach desktop_start desktop_bind'.split()
-RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture triangle blend depth present video mixed main mainback ten tenback mainclip tenclip vpzero vpzeroback vptwo vptwoback vpclip deepclip finish av av30 av60'.split()
+RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture triangle blend depth present video mixed main mainback ten tenback mainclip tenclip vpzero vpzeroback vptwo vptwoback vpclip deepclip vldready vld60 vldback finish av av30 av60'.split()
 GL_MODES = ('compute', 'draw', 'texture', 'triangle', 'blend', 'depth')
 SCENES = {'triangle': (3032, 14), 'blend': (2192, 14), 'depth': (3984, 13)}
 NAMES = {'SUMMARY.txt', 'RESULTS.tsv', 'BUILD.txt', *BOOT, 'metrics.txt', 'protocol.txt', 'video/SUMMARY.txt'}
-NAMES.update(s+'.log' for s in RUNS + ['kernel', 'before', 'desktop', 'after', 'mixed-kernel', 'hcp-kernel', 'final'])
+NAMES.update(s+'.log' for s in RUNS + ['kernel', 'before', 'desktop', 'after', 'mixed-kernel', 'hcp-kernel', 'vld-start', 'vld-kernel', 'final'])
 NAMES.update('video/'+s+'.log' for s in ['player', 'window', *PROFILES])
 BOARD = 'pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0'
 N = r'(0|[1-9][0-9]{0,19})'
@@ -90,7 +90,7 @@ def read_zip(path):
                         'local header mismatch')
                 pos += 30+len(name)+entry.file_size
                 data = z.read(entry)  # reads the complete member and checks CRC32
-                minute = name in ('av30.log', 'av60.log')
+                minute = name in ('av30.log', 'av60.log', 'vld60.log')
                 require(len(data) == entry.file_size and b'\0' not in data and
                         (not minute or len(data) <= 12 << 20) and
                         data.count(b'\n') <= (70000 if minute else 20000),
@@ -375,7 +375,7 @@ def summary(files, build):
     require(records[0] == 'N150 '+build[:10]+'  |  scanout timing unmeasured', 'summary build')
     result = {}
     labels = ['2D / Layers', '2D', 'Layers', 'Window', 'CPU', 'RCS0', 'VCS0 IP', 'EGL reference',
-              *('GL '+n for n in GL_MODES), 'GL window', 'Audio', 'Audio30', 'Audio60', 'Mixed', 'Release', 'HCP Main', 'HCP Main10', 'VP9 Profile0', 'VP9 Profile2', 'Video suite', *PROFILES]
+              *('GL '+n for n in GL_MODES), 'GL window', 'Audio', 'Audio30', 'Audio60', 'AVC60', 'Mixed', 'Release', 'HCP Main', 'HCP Main10', 'VP9 Profile0', 'VP9 Profile2', 'Video suite', *PROFILES]
     for line in records[1:]:
         m = re.fullmatch('('+'|'.join(labels)+') +(PASS|BLOCKED|SOFTWARE|FAIL|NOT TESTED) +(.+)', line)
         require(m and m[1] not in result, 'invalid or duplicate summary item')
@@ -402,6 +402,7 @@ def result_index(files, build, claims):
               'VP9 Profile0': ('decode', 'VCS0', 'vpclip.log'), 'VP9 Profile2': ('decode', 'VCS0', 'deepclip.log'),
               'Audio': ('MediaKit_audio', 'CPU', 'av.log'),
               'Audio30': ('MediaKit_audio', 'CPU', 'av30.log'),
+              'AVC60': ('MediaKit_AVC', 'UNKNOWN', 'vld60.log'),
               'Audio60': ('MediaKit_audio', 'CPU', 'av60.log'),
               'Release': ('session', 'owner', 'finish.log'),
               'GL window': ('BScreen', 'CPU_upload', 'present.log'),
@@ -663,8 +664,10 @@ def hcp(files, codes, claims, owner, mixed):
     tags = ('N150_BCS_VD0_', 'N150_HCP_', 'N150_MEDIA_RETURN', 'N150_VCS_', 'N150_BCS_WORK',
             'N150_PEER', 'N150_IRIS_FILE', 'N150_RCS_IRIS', 'N150_BOARD_BIND')
     events = [s for s in rows[len(base):] if s.startswith(tags)]
-    require(not any(s.startswith(tags[:4]) for s in lines(files, 'final.log')[len(rows):]),
-            'unreviewed VD0 after HCP')
+    # A new AVC turn is permitted only with its own complete adjudication.
+    if 'vld60' not in codes:
+        require(not any(s.startswith(tags[:4]) for s in lines(files, 'final.log')[len(rows):]),
+                'unreviewed VD0 after HCP')
     watermark = snapshot(base)['seq']
 
     def work(answer=None):
@@ -781,6 +784,103 @@ def hcp(files, codes, claims, owner, mixed):
     work()
     require(not events, 'trailing HCP evidence')
     return result
+
+
+
+def avc_minute(files, codes, claims, owner, prior, release):
+    """Join a single, fully returned AVC worker to the isolated player trace."""
+    import runpy
+    index = lines(files, 'protocol.txt')
+    required = ('vldready', 'vld60', 'vldback')
+    if not prior:
+        require(not any(k in codes for k in required) and not any(k.startswith('vld') for k in files)
+                and not any(s.startswith('vld60_pid=') for s in index)
+                and claims.get('AVC60', 'NOT TESTED') == 'NOT TESTED', 'AVC minute without VP9 predecessor')
+        return None
+    require(release and prior['vd0']['serial'] == 63 and claims.get('AVC60') == 'BLOCKED'
+            and codes.get('vldready') == codes.get('vldback') == 0 and 'vld60' in codes,
+            'missing isolated AVC minute or desktop return')
+    view(files, 'vldready')
+    view(files, 'vldback')
+    marker = one(index, 'vld60_pid=')
+    player, = numbers('vld60_pid='+P, marker, 'player PID')
+    at = index.index(marker)
+    require(player < 2**31 and 0 < at < len(index)-1 and index[at-1].startswith('begin vld60 ')
+            and index[at+1].startswith('end vld60 '), 'misplaced player PID')
+    root = Path(__file__).resolve().parents[3]
+    reader = runpy.run_path(str(root/'integration/review-av.py'))
+    raw = lines(files, 'vld60.log')
+    require(not any(bad in row for row in raw for bad in
+                    ('VLD_MODEL', 'VLD_LOST', 'N150_VLD_FAILURE', 'unresolved_pid=')), 'invalid AVC route')
+    av = reader['evaluate_capture'](files['vld60.log'], 60, vld=True)
+    recorded = av['state'] == 'RECORDED'
+    require(codes['vld60'] == (0 if recorded else 2), 'AVC exit status')
+    if not recorded:
+        # A refused audio route may be known before any file opens, or
+        # only after the video worker has consumed part of the stream.
+        if any('N150_MEDIAKIT' in row or ' VLD_' in row for row in raw):
+            require(av['phase'] not in ('screen_or_roster', 'output', 'worker'), 'impossible AVC phase')
+            parser = reader['playback']
+            streams = parser.traces(raw, 65536, events=parser.EVENTS | {'VLD_OPEN', 'VLD_FRAME', 'VLD_CLOSE'})
+            require(len(streams) == 1, 'AVC controller count')
+            (av['pid'], av['controller']), rows = next(iter(streams.items()))
+            av['worker'] = reader['vld_route'](raw, rows, av['pid'], complete=False)
+    worker = av.get('worker')
+    frames = worker['frames'] if worker else 0
+    stop = 63+frames
+    require(one(lines(files, 'SUMMARY.txt'), 'AVC60 ') ==
+            f"AVC60 BLOCKED  phase={av['phase']} frames={frames} STOP={stop} speaker and scanout unmeasured",
+            'AVC capture summary')
+    hcp_log, before, after, final = [lines(files, k+'.log')
+                                      for k in ('hcp-kernel', 'vld-start', 'vld-kernel', 'final')]
+    require(before[:len(hcp_log)] == hcp_log and after[:len(before)] == before
+            and final[:len(after)] == after, 'AVC history changed')
+    gen = owner['gen']
+    bcs = 'N150_BCS_WORK '
+    def events(rows):
+        return [s for s in rows if s.startswith('N150_')]
+    require(all(s.startswith(bcs) for s in events(before[len(hcp_log):])) and
+            all(s.startswith((bcs, 'N150_DESKTOP_END ')) for s in events(final[len(after):])),
+            'unreviewed engine after VP9 or AVC')
+    start = snapshot(before)['seq']
+    end = snapshot(after)['seq']
+    require(snapshot(hcp_log)['seq'] < start < end <= release['seq'], 'BCS work missing before or after AVC')
+    rows = events(after[len(before):])
+    require(rows and rows[-1].startswith(bcs), 'BCS not resumed after AVC')
+    av.update(bcs_before=start, bcs_after=end, simultaneous_gpu_execution='NOT_MEASURED')
+    if not worker:
+        require(all(s.startswith(bcs) for s in rows), 'VD0 used after preflight refusal')
+        return av
+    require(not worker['model'] and player == av['pid'] and worker['pid'] < 2**31,
+            'AVC player or worker identity')
+    while rows and rows[0].startswith(bcs):
+        rows.pop(0)
+    while rows and rows[-1].startswith(bcs):
+        rows.pop()
+    seqs = [*range(1, min(16, frames)+1), *range(120, frames+1, 120)]
+    require(len(rows) == 8+len(seqs), 'AVC transfer count')
+    fd, = numbers(f"N150_MEDIA_RETURN gen={gen} profile=1024 team={worker['pid']} file={P} "
+                  f'last={stop} stop={stop} returned=1', rows.pop(), 'AVC return')
+    require(prior['file'] < fd < 2**32, 'reused file')
+    parse = runpy.run_path(str(root/'media/check-vd0-observation.py'))['_observe']
+    vd0 = parse(rows[:3]+rows[-4:], prior['vd0'])
+    require(vd0['serial'] == stop, 'AVC STOP mismatch')
+    last = 0
+    for seq, row in zip(seqs, rows[3:-4]):
+        serial = 63+seq
+        csb = (serial-1)%2046+1
+        m = re.fullmatch(f'N150_VCS_SAMPLE gen={gen} file={fd} seq={seq} target={P} serial={serial} '
+                         f'id={csb} csb=(?:2|8194) el=([a-f0-9]{{8}}) mfx=([a-f0-9]{{8}}) '
+                         r'conceal=([a-f0-9]{8}) width=1920 height=1088', row)
+        require(m and int(m[1]) < 2**32-1 and (seq > 16 or int(m[1]) != last), 'AVC picture tag')
+        last = int(m[1])
+        el, mfx, conceal = (int(s, 16) for s in m.groups()[1:])
+        require(el & 1 and not el & ((1<<30)|(1<<7)|(15<<1)|(15<<17))
+                and (not el & 0xc000 or (el & 0x8000 and not el & 0x3000))
+                and not (mfx & 0xfbff or conceal & 0xffff)
+                and (seq != frames or el == vd0['el_after']), 'AVC completion error')
+    av.update(file=fd, vd0=vd0, samples=len(seqs))
+    return av
 
 
 def terminal(files, codes, claims, owner):
@@ -1300,6 +1400,11 @@ def review(path, expected=None):
     elif any(claims.get(k) == 'PASS' for k in ('HCP Main', 'HCP Main10', 'VP9 Profile0', 'VP9 Profile2')) or any(
             row.startswith('N150_HCP_') for row in (lines(files, 'final.log') if 'final.log' in files else [])):
         report['rejected']['HCP'] = 'missing HCP proof'
+    try:
+        report['avc60'] = avc_minute(files, codes, claims, owner, report['evidence'].get('VP9 Profile2'),
+                                       report.get('release'))
+    except ValueError as exc:
+        report['rejected']['AVC60'] = str(exc)
     try:
         report['result_index'] = result_index(files, build['source'], claims)
     except ValueError as exc:

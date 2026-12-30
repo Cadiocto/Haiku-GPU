@@ -98,7 +98,9 @@ def main(work):
             members += ('mixed-kernel.log', 'hcp-kernel.log', 'final.log')
         elif 'mixed-kernel.log' in members:
             members += ('hcp-kernel.log', 'final.log')
-        elif 'hcp-kernel.log' in members:
+        if 'hcp-kernel.log' in members:
+            members += ('vld-start.log', 'vld-kernel.log')
+        if 'vld-kernel.log' in members:
             members += ('final.log',)
         path = work/'changed.zip'
         with zipfile.ZipFile(path, 'w') as archive:
@@ -110,9 +112,9 @@ def main(work):
         rejected += 1
 
     # Long captures can contain a clock, audio and video row for every
-    # delivery. Only the two one-minute traces get the extended line budget.
+    # delivery. Only the three one-minute traces get the extended line budget.
     for key, n, expected in (('av.log',20001,False), ('av30.log',70000,True),
-                             ('av60.log',70001,False), ('av60.log',0,False)):
+                             ('vld60.log',70001,False), ('av60.log',70001,False), ('av60.log',0,False)):
         archive = work/'bounds.zip'
         with zipfile.ZipFile(archive, 'w') as stream:
             for label in ('BUILD.txt', 'SUMMARY.txt'):
@@ -189,6 +191,8 @@ def main(work):
             change('kernel.log', 'file=53 seq=3', 'file=53 seq=2')
         if mode == 'measured':
             assert result['release']['restored']
+            assert result['avc60']['phase'] == 'output' and 'worker' not in result['avc60']
+            change('vld60.log', 'decode=NONE requested=PRIVATE_VLD', 'decode=CPU', 'AVC60')
             assert checks['HCP Main']['vd0']['serial'] == 33 and checks['HCP Main10']['vd0']['serial'] == 41
             for old, new in (('cabac=00000000', 'cabac=00000001'), ('dec=00000000', 'dec=00040000'),
                              ('profiles=1560', 'profiles=1536'), ('file=101 seq=4', 'file=101 seq=5'),
@@ -336,6 +340,40 @@ def main(work):
             z.writestr('../extra.log', 'outside')
         cli(path, 2)
         rejected += 3
+    # Linux-only clock/worker and system-log model. The real recorder,
+    # ZIP32 writer and two independent readers process the full minute.
+    partial = cli(produce(work, 'vld_partial'), 0)
+    assert partial['avc60']['phase'] == 'incomplete' and partial['avc60']['decode'] == 'NONE'
+    assert partial['avc60']['worker']['frames'] == 3780 and partial['release']['restored']
+    assert 'metrics' not in partial['avc60']
+    path = produce(work, 'vld_complete')
+    report = cli(path, 0)
+    minute = report['avc60']
+    assert report['reported']['AVC60'] == 'BLOCKED' and minute['state'] == 'RECORDED'
+    assert minute['pid'] != minute['worker']['pid'] and minute['worker']['frames'] == 3780
+    assert minute['file'] == 104 and minute['samples'] == 47 and minute['vd0']['serial'] == 3843
+    assert minute['vd0']['csb_id'] == 1797 and minute['metrics']['paired'] == 3600
+    assert minute['bcs_before'] == 55 and minute['bcs_after'] == 56
+    assert minute['hardware_verdict'] == 'NONE' and minute['simultaneous_gpu_execution'] == 'NOT_MEASURED'
+    with zipfile.ZipFile(path) as z:
+        baseline = {k: z.read(k).decode() for k in z.namelist()}
+    for old, new in (('serial=2103 id=57', 'serial=2103 id=58'),
+                     ('serial=3843 id=1797', 'serial=3843 id=1798'),
+                     ('file=104 last=3843', 'file=103 last=3843'), ('stop=3843', 'stop=3842'),
+                     ('seq=120 target=100', 'seq=121 target=100'),
+                     ('width=1920 height=1088', 'width=1920 height=1080'),
+                     ('file=104 seq=1 ', 'file=105 seq=1 '),
+                     ('conceal=00000000 width=1920', 'conceal=00000001 width=1920'),
+                     ('N150_BCS_WORK gen=73 client=4 seq=56', 'lost')):
+        change('vld-kernel.log', old, new, 'AVC60')
+    for old, new in (('VLD_FRAME', 'VLD_CLOSE'), ('paired=3600', 'paired=3599'),
+                     ('mixer=3 output=2 clock=2', 'mixer=3 output=1 clock=2'),
+                     ('decode=PRIVATE_VLD', 'decode=CPU'), ('ram_bytes=11757312000', 'ram_bytes=11757312001'),
+                     ('N150_MEDIAKIT open=', 'VLD_MODEL cpu_pixels=1\nN150_MEDIAKIT open=')):
+        change('vld60.log', old, new, 'AVC60')
+    change('protocol.txt', 'vld60_pid='+str(minute['pid']), 'vld60_pid='+str(minute['worker']['pid']), 'AVC60')
+    change('vldready.log', 'bad_rgb=0', 'bad_rgb=2', 'AVC60')
+    change('vldback.log', 'w=400', 'w=300', 'AVC60')
     for old, new in (('bus=0', 'bus=1'), ('slot=2', 'slot=1'), ('bar0_flags=4', 'bar0_flags=5'),
                      ('gen=73', 'gen=74'), ('publisher=71', 'publisher=73')):
         try:
@@ -364,7 +402,7 @@ def main(work):
             accepted = ((11250-width-1)*hz//1000000 <= 216000 <=
                         ((11250+width+1)*hz+999999)//1000000)
             assert accepted == (lo <= hz <= hi)
-    print(f'PASS review-suite archives=8 negative={rejected} rate_boundaries=12 MODEL=1 GPU=NOT_RUN')
+    print(f'PASS review-suite archives=10 negative={rejected} rate_boundaries=12 MODEL=1 GPU=NOT_RUN')
 
 
 if __name__ == '__main__':
