@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · №144 запущен, проверка общего объекта OpenGL
+
+reader-state.py на client-reader-draw.txt и client-reader-texture.txt из Iris CPU #27, rc=0. В обеих трассах контексты 2,2,1,1,2. Пятый запрос использует три входных ожидания и возвращается к сигналу первого контекста со значением 2. Общий объект 24 переходит от записи к чтению, размеры 8192 и 262144. На 766f9a2f пройдены structure, desktop, scroll, suite, review, stage комплекта host.sh. N150 software window reference run 52737576327 PASS.
+
+[Входной SHA 766f9a2f](https://github.com/Cadiocto/Haiku-GPU/commit/766f9a2f02274f9c84d33406e80f799aaa2bd6ad)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Общий кандидат после №143, два открытия Iris и аудиочасы
 
 Локально RAM RcsContext PASS на 3032+360 байтах и 14+4 BO для обоих цветов, отказ при изменении любого из 14 объектов, повреждении результата, предыдущей сигнатуры и незавершённой записи. triangle-reference.py из CPU #27 воспроизводит RcsTriangleData.h побайтово. suite-system PASS 110, test-review-suite PASS 8 ZIP и 139 отрицательных примеров, suite-archive PASS 54 записи и 27 отказов. check-direct-native PASS с интеграцией VP9, test_suite_live PASS 19 файлов, 5 повреждений и 20 подмен маркеров отклонены.

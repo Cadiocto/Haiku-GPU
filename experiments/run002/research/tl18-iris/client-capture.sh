@@ -104,3 +104,28 @@ for mode in draw texture; do
     fi
     rm -f triangle[0-9]* state/[0-9]*-[0-9]*
 done
+# Compare the unchanged shared-client workloads on the same Mesa build,
+# without auxiliary compression, then with full 3D state re-emission.
+# These are separate observations. Never replace the unmodified reader.
+for policy in uncompressed reemit; do
+    flags=noccs,nofc
+    if [[ $policy == reemit ]]; then flags+=,reemit; fi
+    for workload in draw texture; do
+        for num in 1 17; do
+            extra=()
+            if ((num==17)); then extra=(N150_SECOND_CONTEXT=1); fi
+            stem="shared-$policy-$workload-$num"
+            trace="$out/$stem.txt"
+            timeout 35 "${base[@]}" N150_CAPTURE_DRAW=1 N150_CAPTURE_CONTEXTS=1 N150_CAPTURE_READER=1 \
+                INTEL_DEBUG="$flags" "${extra[@]}" LD_LIBRARY_PATH="$lib" LIBGL_DRIVERS_PATH="$lib/dri" \
+                INTEL_STUB_GPU_DEVICE_ID=46d4 N150_IRIS_TRACE=1 LD_PRELOAD="$shim" \
+                ./client-source "$workload" 2>"$trace"
+            grep -Fx "CLIENT_SOURCE workload=$workload first=$num fence=issued wait=0 gpu=NOT_RUN" "$trace"
+            python3 -B "$here/reader-state.py" "$trace" . >"$out/$stem-state.txt"
+            grep -E '^(CONTEXT|SHARED|READER_PERIOD=)' "$out/$stem-state.txt"
+            python3 -B "$here/draw-layout.py" mesa/src/intel/genxml . "$trace" >"$out/$stem-layout.txt"
+            rm -f triangle[0-9]* state/[0-9]*-[0-9]*
+        done
+        cmp "$out/shared-$policy-$workload-1-layout.txt" "$out/shared-$policy-$workload-17-layout.txt"
+    done
+done
