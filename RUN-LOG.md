@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · H.264 High с B-кадрами и обратным порядком выдачи
+
+Linux ASAN_OPTIONS=detect_leaks=0:quarantine_size_mb=32 SANITIZE=address,undefined bash tests/run002-avc-reorder/check.sh "$VA" "$FF" и вариант "$VA" --host-ffmpeg7 "$HOST/ff-sdk". Оба rc=0 на FFmpeg 6.1.5 и 7.1.6. Два ролика 256×144, 48 кадров, DPB 3 и 4, задержка 1 и 2. С учётом перемоток проверено 139 изображений на ролик, 141 освобождение. Ускоренный I/P корректно отказал.
+
+[Входной SHA f53f5975](https://github.com/Cadiocto/Haiku-GPU/commit/f53f5975779fcb5064b19c3079dbaf76fb93ad8b)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Сверка слоёв в независимых открытиях Mesa
 
 client-source.py на клиенте 7264831f SHA-256 d8d6318b419dd2d9283dcf63b863d1a88b1a2c8cd9d8df49d68ac20516e91bad. Компиляция с g++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-function и закреплёнными заголовками Mesa, rc=0. Вне стенда пустого DRM получен ожидаемый rc=77. На 75b2533f завершены проверки частного транспорта VP9/AV1 и VCS-owner, 8/10 бит, ошибок sanitizer не выявлено.
