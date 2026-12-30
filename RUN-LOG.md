@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Общий кандидат после №143, два открытия Iris и аудиочасы
+
+Локально RAM RcsContext PASS на 3032+360 байтах и 14+4 BO для обоих цветов, отказ при изменении любого из 14 объектов, повреждении результата, предыдущей сигнатуры и незавершённой записи. triangle-reference.py из CPU #27 воспроизводит RcsTriangleData.h побайтово. suite-system PASS 110, test-review-suite PASS 8 ZIP и 139 отрицательных примеров, suite-archive PASS 54 записи и 27 отказов. check-direct-native PASS с интеграцией VP9, test_suite_live PASS 19 файлов, 5 повреждений и 20 подмен маркеров отклонены.
+
+[Входной SHA 6f39f295](https://github.com/Cadiocto/Haiku-GPU/commit/6f39f29594a27ea2825c75aea582c2073de0f4df)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Проверка AVP, два профиля VP9 в MediaPlayer, контроль звука
 
 ASan + UBSan VCS-owner 1–58 PASS в модели с 8 отрицательными случаями AVP. FFmpeg 6.1.5 8/10 бит 1080p AV1/VP9 PASS. check-direct, selection и hcp-track PASS, включая отказ при подмене глубины и обрыве чтения. check-direct-native PASS на хосте, модель 400 кадров и 12 отказов, 8 подмен метрик отклонены. Iris CPU #27 run 52734956223 PASS, SHA-256 ZIP 476a40ce1019778020bf4077551b3cd10be0f5310833a542c031b74dea90a782. Оба цвета и повторный запуск дали 3032 байта, 14 объектов, затем 360 байт и 4 объекта. Аппаратной отправки в этой трассе нет.

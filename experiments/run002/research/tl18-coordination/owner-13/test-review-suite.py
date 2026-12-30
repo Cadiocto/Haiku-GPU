@@ -177,6 +177,14 @@ def main(work):
             change('kernel.log', 'slot=0 bytes=2464', 'slot=1 bytes=2464')
             assert checks['VCS0 IP']['vd0']['serial'] == 3 and checks['h264-ip']['vd0']['serial'] == 11
             assert 'RCS0' in checks and 'GL compute' in checks and result['services']['measured']
+            assert checks['GL triangle']['files'] == [57, 58] and result['audio']['state'] == 'BLOCKED'
+            change('triangle.log', 'TRIANGLE=17', 'TRIANGLE=1', 'GL triangle')
+            change('triangle.log', 'pixels=1024', 'pixels=1023', 'GL triangle')
+            change('triangle.log', 'file=58', 'file=57', 'GL triangle')
+            change('kernel.log', 'bytes=3032 objects=14', 'bytes=3032 objects=13', 'GL triangle')
+            change('kernel.log', 'bytes=3032 objects=14', 'bytes=3024 objects=14', 'GL triangle')
+            change('av.log', 'phase=output', 'phase=complete', 'Release')
+            change('av.log', 'decode=CPU', 'decode=GPU', 'Release')
             assert checks['GL compute']['completions'] == [2, 2] and checks['GL texture']['files'] == [55, 56]
             assert checks['h264-ip']['observed_with_bootstrap'] == 11
             assert result['mixed']['parked_serial'] == 19 and result['mixed']['prior_file'] == 90

@@ -96,6 +96,7 @@ iris_file() {
         if ((i>=3)); then nbo=12; fi
         if ((i==2)); then size=360 slot=1; if ((id<=52)); then size=768 nbo=9; fi; fi
         if ((i==1)); then size=448 slot=0; fi
+        if ((i==1 && id>=57)); then size=3032 nbo=14; fi
         if [[ $MODE == iris_job_drift && $id == 51 && $i == 2 ]]; then continue; fi
         if [[ $MODE == reject_* && $id == 53 && $i == 3 ]]; then
             local state=refused stage=command seq=3
@@ -313,6 +314,17 @@ case "$*" in
     --verify-loader)
         if [[ $MODE == bad_loader ]]; then echo "GPU=NOT_RUN"; exit 0; fi
         echo 'N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN' ;;
+    --suite-av)
+        echo 'N150_AV_RESULT state=BLOCKED phase=output closed=1 decode=CPU speaker=UNMEASURED scanout=UNMEASURED hardware_verdict=NONE'
+        exit 2 ;;
+    --triangle-iris)
+        if [[ $IRIS == absent ]]; then echo 'UNSUPPORTED stage=software-renderer'; exit 77; fi
+        fid=56
+        for color in 1 17; do
+            iris_file "$((++fid))" 2
+            echo "IRIS_RCS_TRIANGLE=$color completed=2 submitted=2 pixels=1024"
+        done
+        echo 'PASS adapter=iris-46d4 cycles=2 contexts=2 triangles=2 exact_pixels=2048 stale_refused=2 rcs_receipts=2 scanout=NOT_RUN' ;;
     --texture-software)
         echo 'PASS adapter=softpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN' ;;
     --compute-iris|--require-iris|--texture-iris)
@@ -640,7 +652,7 @@ def verify(work):
             require(has('GL compute FAIL'), 'kernel receipts incomplete')
             no_calls('--require-iris', '--texture-iris', '--verify-stream')
         elif mode in ('measured', 'slow_return', 'reused_tag'):
-            for field in ('RCS0 PASS', 'VCS0 IP PASS', 'GL compute PASS', 'GL draw PASS', 'GL texture PASS'):
+            for field in ('RCS0 PASS', 'VCS0 IP PASS', 'GL compute PASS', 'GL draw PASS', 'GL texture PASS', 'GL triangle PASS', 'Audio BLOCKED'):
                 require(has(field), 'missing '+field)
             require(has('h264-ip PASS') == (mode != 'reused_tag'), 'bad serial handoff')
             require(calls.count('--qualify-') == (6 if mode != 'reused_tag' else 2), 'repeated qualification')

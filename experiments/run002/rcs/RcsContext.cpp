@@ -6,6 +6,7 @@
 #include "RcsContext.h"
 #ifdef N150_DESKTOP_IRIS
 #include "NativeRcsIrisVm.h"
+#include "RcsTriangleData.h"
 #endif
 namespace n150_copy {
 namespace {
@@ -403,11 +404,83 @@ struct ColdBatch {
 	}
 };
 
+// Mesa 236dab66a3. The independent comparison table is kernel rodata,
+// never a replacement for the submitted client shader, batch or pixels.
+bool allZero(const void* ptr,unsigned bytes)
+{
+	const auto* data=static_cast<const uint64_t*>(ptr);
+	if (bytes%8) return false;
+	for (unsigned i=0;i<bytes/8;++i) if (data[i]) return false;
+	return true;
+}
+
+bool triangleProfile(const rcs_file::Job& job,RcsIrisResources& refs,
+	uint64_t fine,uint64_t& scratch)
+{
+	namespace tr=triangle_ref;
+	static_assert(tr::count==14 && tr::bytes==3032 && tr::uniformBo==3 && !tr::uniformAt);
+	if (job.sequence!=1 || job.slot || job.previousCookie || job.bytes!=tr::bytes
+		|| job.count!=tr::count || fine!=tr::objects[13].va) return false;
+	for (unsigned i=0;i<tr::count;++i) {
+		const auto& b=job.objects[i];
+		const auto& expected=tr::objects[i];
+		if (!b.storage || b.gpuVa!=expected.va || b.bytes!=expected.size
+			|| b.writable!=expected.write) return false;
+		if (b.writable) continue;
+		const auto* ptr=static_cast<const uint8_t*>(b.storage);
+		unsigned cursor=0;
+		for (unsigned j=0;j<expected.count;++j) {
+			const auto& row=tr::lines[expected.first+j];
+			if (!allZero(ptr+cursor,row.offset-cursor)) return false;
+			const bool uniform=i==tr::uniformBo && row.offset==0;
+			if (uniform) {
+				refs.triangle=ptr[0];
+				if (refs.triangle!=1 && refs.triangle!=17) return false;
+			}
+			const auto* bytes=reinterpret_cast<const uint8_t*>(row.words);
+			if (__builtin_memcmp(ptr+row.offset+uniform,bytes+uniform,64-uniform)) return false;
+			cursor=row.offset+64;
+		}
+		if (!allZero(ptr+cursor,b.bytes-cursor)) return false;
+	}
+	// Eight post-sync writes to the workaround BO, then one fine signal.
+	if (!refs.triangle || scratchOffset(job.objects[1])!=128) return false;
+	refs.aux=job.objects[12].gpuVa;
+	scratch=job.objects[1].gpuVa+128;
+	return true;
+}
+
+bool trianglePixels(const rcs_file::Job& job,unsigned color,bool done)
+{
+	if (job.count!=triangle_ref::count || (color!=1 && color!=17)) return false;
+	const auto& image=job.objects[7];
+	const auto& pack=job.objects[10];
+	const auto& fence=job.objects[13];
+	const auto* signal=static_cast<const uint64_t*>(fence.storage);
+	if (signal[0]!=unsigned(done) || !allZero(signal+1,fence.bytes-8)
+		|| allZero(image.storage,image.bytes)==done) return false;
+	if (!done) return allZero(pack.storage,pack.bytes);
+	// The sample centers are in quarter-pixel units. The two opens
+	// share the geometry and require distinct green channels.
+	const auto* p=static_cast<const volatile uint8_t*>(pack.storage);
+	for (unsigned y=2;y<128;y+=4) for (unsigned x=2;x<128;x+=4,p+=4) {
+		const bool inside=x<113 && y<112 && x+y>129;
+		if (p[0]!=(inside ? 255:0) || p[1]!=(inside ? color:0)
+			|| p[2]!=(inside ? 0:255) || p[3]!=255) return false;
+	}
+	return true;
+}
+
 // Exact independent readback for iris-client.cpp's control dispatch.
 // This is an extra condition on a fence, never a substitute for one.
 // Keep it local to this one SSBO profile, including both guard pages.
 bool controlWords(const rcs_file::Job& job,const RcsIrisResources& refs,uint32_t& seed,bool done,bool chainedXor)
 {
+	if (refs.triangle) {
+		if (chainedXor || !trianglePixels(job,refs.triangle,done)) return false;
+		if (!done) seed=refs.triangle;
+		return seed==refs.triangle;
+	}
 	if (!refs.buffer) return true;
 	const uint64_t base=refs.buffer-kGpuPage;
 	for (unsigned i=1;i<job.count;++i) {
@@ -436,6 +509,11 @@ bool primaryWrites(const rcs_file::Job& job,PostSync& ps)
 {
 	if (!terminalFine(job,ps.fine,ps.sequence) || job.bytes>16384) return false;
 	const auto* words=static_cast<const uint32_t*>(job.objects[0].storage);
+	if (job.sequence==1 && !job.slot && job.bytes==triangle_ref::bytes) {
+		if (ps.sequence!=1 || !triangleProfile(job,ps.refs,ps.fine,ps.scratch)) return false;
+		ps.writes=8;
+		return true;
+	}
 	const unsigned n=job.bytes/4;
 	const unsigned end=n-(words[n-1]?7:8);
 	constexpr uint32_t mask=0x74123ebfu;
@@ -592,6 +670,11 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 		|| aux->writable || !scratch->writable || !fine->writable || fine==scratch
 		|| fine->gpuVa!=fFineAddress || fine->bytes!=kGpuPage || scratch->bytes!=kGpuPage)
 		return false;
+	if (fResources.triangle && (fSlot || fSequence!=1 || fSeed!=fResources.triangle
+		|| !vm.independent(triangle_ref::lines,sizeof(triangle_ref::lines))
+		|| !vm.independent(triangle_ref::objects,sizeof(triangle_ref::objects)))) return false;
+	if (last.state.triangle && (fSequence!=2 || !computeSetupOnly()
+		|| last.seed!=last.state.triangle || (last.seed!=1 && last.seed!=17))) return false;
 	uint32_t programBo=0,targetBo=0;
 	if (fSlot==0) {
 		if (last.sequence || last.cookie || last.generation || program.bytes || program.size)
@@ -643,6 +726,7 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 	next={fGeneration,fSequence,fCookie,fRoot,fResources.aux,fScratch,fFineAddress,
 		fContextId,fVmId,aux->handle,scratch->handle,fine->handle,
 		fFineSequence,programBo,targetBo,fResources};
+	if (fResources.triangle) next.seed=fSeed;
 	if (fResources.buffer) {
 		const auto* pool=object(fResources.pool);
 		const auto* dynamic=object(fResources.idd);

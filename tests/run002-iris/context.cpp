@@ -413,9 +413,11 @@ void run(unsigned slot,bool current) {
 #include "pair.inc"
 #include "repeat.inc"
 #include "draw-init.inc"
+#include "triangle.inc"
 int main()
 {
 	for (unsigned i=0;i<kRcsGlobalPages;++i) pages[i]={global[i],0x1000000+8192*i};
+	testTriangles();
 	for (bool current:{false,true}) {
 		run(0,current);
 		run(1,current);

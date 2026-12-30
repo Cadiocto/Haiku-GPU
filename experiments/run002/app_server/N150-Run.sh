@@ -704,8 +704,13 @@ iris_trace() {
             N150_RCS_IRIS*)
                 ((active)) && [[ $row == "$prefix"* && ${row#"$prefix"} =~ $job ]] &&
                     ((BASH_REMATCH[1]==jobs+1 && (jobs>=2 || BASH_REMATCH[2]==jobs) &&
-                    BASH_REMATCH[3]%4==0 && (jobs || BASH_REMATCH[3]==448))) || return 1
-                if ((jobs==1)); then
+                    BASH_REMATCH[3]%4==0)) || return 1
+                if [[ $file == triangle ]]; then
+                    (( (jobs==0 && BASH_REMATCH[3]==3032 && BASH_REMATCH[4]==14) ||
+                       (jobs==1 && BASH_REMATCH[3]==360 && BASH_REMATCH[4]==4) )) || return 1
+                    if ((jobs==0)); then renders=1; fi
+                elif ((jobs==0)); then ((BASH_REMATCH[3]==448)) || return 1
+                elif ((jobs==1)); then
                     if [[ $file == compute ]]; then ((BASH_REMATCH[3]==768)) || return 1
                     else ((BASH_REMATCH[3]==360)) || return 1; fi
                 fi
@@ -766,7 +771,7 @@ iris_rejected() {
                     step=2
                 elif [[ ${BASH_REMATCH[5]} == completed && ${BASH_REMATCH[6]} == return ]] &&
                      (( (jobs==0 && size==448) || (jobs==1 && size==360) )) &&
-                     [[ $jobs == 0 || $file != compute ]]; then
+                     [[ $file != triangle && ( $jobs == 0 || $file != compute ) ]]; then
                     ((++jobs))
                 else return 1; fi ;;
             N150_IRIS_RETURN*)
@@ -837,7 +842,12 @@ gl() {
                 elif ((n>=9 && n<=12)); then pixels=1152
                 else pixels=1024
                 fi
-                ((BASH_REMATCH[1]==got && completed==BASH_REMATCH[3] && BASH_REMATCH[4]==pixels &&
+                local expected=$got
+                if [[ $file == triangle ]]; then
+                    expected=$((16*(got-1)+1))
+                    ((completed==2)) || bad=1
+                fi
+                ((BASH_REMATCH[1]==expected && completed==BASH_REMATCH[3] && BASH_REMATCH[4]==pixels &&
                    completed-previous>=delta)) || bad=1
                 done_count[(got-1)/(count/2)]=$completed
                 previous=$completed ;;
@@ -898,6 +908,7 @@ fi
 gl compute --compute-iris 2 'COMPUTE ' 'compute=2 checked_words=6144'
 gl draw --require-iris 32 'FRAME=' 'contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32'
 gl texture --texture-iris 36 'TEXTURE=' 'contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2'
+gl triangle --triangle-iris 2 'TRIANGLE=' 'contexts=2 triangles=2 exact_pixels=2048 stale_refused=2'
 
 # A worker alone cannot certify VCS. Join its process ID with the single
 # park receipt of the matching profile, epoch and team for this boot.
@@ -1274,13 +1285,51 @@ finish_session() {
         if ((terminal || n!=1 || !ok)); then break; fi
     done
     if ((terminal==1 && ok>0 && n==1)); then
+        released=1
         summary "Release PASS  gen=$g client=$c seq=$ok restored=1 CPU"
     else
         fatal=${fatal:-release_unconfirmed}
         summary "Release FAIL  $fatal"
     fi
 }
+released=0
 finish_session
+# Run only after desktop return. This software reference must not compete
+# for a VCS file or affect the mixed workload's BCS measurements.
+av_reference() {
+    if ((!released)); then summary "Audio NOT TESTED  release unconfirmed"; return; fi
+    local pid ticks=0 status=0 row observed=0 state= phase=
+    local verdict='^N150_AV_RESULT state=(RECORDED|BLOCKED) phase=([a-z_]+) closed=1 decode=CPU speaker=UNMEASURED scanout=UNMEASURED hardware_verdict=NONE$'
+    log "begin av seconds=$SECONDS"
+    /boot/system/data/n150-direct/N150Player --suite-av </dev/null >av.log 2>&1 &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null; do
+        if ((ticks>=75)) || ! /bin/sleep 1; then
+            status=124 fatal=av_unresolved
+            break
+        fi
+        ((++ticks))
+    done
+    if ((status!=124)); then wait "$pid"; status=$?; fi
+    log "end av rc=$status seconds=$SECONDS"
+    if ((status!=124)); then
+        while IFS= read -r row; do
+            [[ $row == *N150_AV_RESULT* ]] || continue
+            if [[ $row =~ $verdict ]]; then
+                state=${BASH_REMATCH[1]} phase=${BASH_REMATCH[2]}
+                ((++observed))
+            else observed=-100000; fi
+        done <av.log
+    fi
+    if ((observed==1 && status==0)) && [[ $state == RECORDED && $phase == complete ]]; then
+        summary "Audio SOFTWARE  1080p Media Kit audio clock, speaker and scanout unmeasured"
+    elif ((observed==1 && status==2)) && [[ $state == BLOCKED && $phase =~ ^(screen_or_roster|clock|output|mixer|open|incomplete)$ ]]; then
+        summary "Audio BLOCKED  phase=$phase"
+    else
+        summary "Audio FAIL  rc=$status"
+    fi
+}
+av_reference
 # Compact routing index for the owner. Its rows must agree with the
 # full logs and never award a hardware backend to a failed/blocked step.
 result_index() {
@@ -1305,6 +1354,7 @@ result_index() {
             'HCP Main10') layer=decode backend=VCS0 trace=tenclip.log ;;
             'VP9 Profile0') layer=decode backend=VCS0 trace=vpclip.log ;;
             'VP9 Profile2') layer=decode backend=VCS0 trace=deepclip.log ;;
+            Audio) layer=MediaKit_audio backend=CPU trace=av.log ;;
             Release) layer=session backend=owner trace=finish.log ;;
             Mixed) layer=MediaKit_windows backend=UNKNOWN trace=mixed.log ;;
             *) layer=decode backend=VCS0 trace=video/$label.log ;;

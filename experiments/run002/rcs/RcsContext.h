@@ -44,9 +44,11 @@ inline bool irisColdControlSlot(unsigned slot,uint64_t sequence)
 // and its indirect objects before the owner can bind the snapshot.
 struct RcsIrisResources {
 	uint64_t aux,pool,curbe,idd,shader,table,surface,buffer;
+	uint32_t triangle=0;
 	bool same(const RcsIrisResources& r) const {
 		return aux==r.aux && pool==r.pool && curbe==r.curbe && idd==r.idd
-			&& shader==r.shader && table==r.table && surface==r.surface && buffer==r.buffer;
+			&& shader==r.shader && table==r.table && surface==r.surface && buffer==r.buffer
+			&& triangle==r.triangle;
 	}
 };
 // This record is internal and advances only after the previous submission
