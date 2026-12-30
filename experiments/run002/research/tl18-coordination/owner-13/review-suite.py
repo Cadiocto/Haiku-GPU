@@ -22,7 +22,7 @@ PROFILES = {'h264-ip': 1024, 'hevc-main': 8, 'hevc-main10': 16, 'vp9-8': 32,
 BOOT = ['RENKU-N150-'+n+'.txt' for n in ('EARLY', 'RUN002', 'ROUTE')]
 STAGES = 'owner_module pci_reserve n150_open attach desktop_start desktop_bind'.split()
 RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture video mixed'.split()
-NAMES = {'SUMMARY.txt', 'BUILD.txt', *BOOT, 'metrics.txt', 'protocol.txt', 'video/SUMMARY.txt'}
+NAMES = {'SUMMARY.txt', 'RESULTS.tsv', 'BUILD.txt', *BOOT, 'metrics.txt', 'protocol.txt', 'video/SUMMARY.txt'}
 NAMES.update(s+'.log' for s in RUNS + ['kernel', 'before', 'desktop', 'after', 'mixed-kernel'])
 NAMES.update('video/'+s+'.log' for s in ['player', 'window', *PROFILES])
 BOARD = 'pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0'
@@ -378,6 +378,36 @@ def summary(files, build):
     required = {'RCS0', 'VCS0 IP', 'EGL reference', 'GL compute', 'GL draw', 'GL texture', *PROFILES}
     require(required <= result.keys() and ('2D / Layers' in result or {'2D', 'CPU', 'Layers'} <= result.keys()),
             'missing summary items')
+    return result
+
+
+def result_index(files, build, claims):
+    marker = 'results_index=v1'
+    count = lines(files, 'protocol.txt').count(marker)
+    if 'RESULTS.tsv' not in files and not count:
+        return None  # pre-index captures
+    require(count == 1, 'result index marker')
+    rows = lines(files, 'RESULTS.tsv')
+    headers = 'source test layer backend result log detail'.split()
+    require(len(rows) == len(claims)+1 and rows[0].split('\t') == headers, 'result index shape')
+    layout = {'CPU': ('baseline', 'CPU', 'cpu.log'), '2D': ('desktop', 'BCS0', 'server.log'),
+              'Layers': ('opaque_layers', 'BCS0', 'desktop.log'), 'Window': ('WindowBuffer', 'BCS0', 'desktop.log'),
+              'RCS0': ('fixed_draw', 'RCS0', 'rcs.log'), 'VCS0 IP': ('fixed_avc', 'VCS0', 'vcs.log'),
+              'EGL reference': ('EGL', 'CPU', 'reference.log'), 'Mixed': ('MediaKit_windows', 'UNKNOWN', 'mixed.log'),
+              'Video suite': ('loader', 'UNKNOWN', 'video.log')}
+    layout.update({'GL '+n: ('OpenGL', 'Iris_RCS0', n+'.log') for n in ('compute', 'draw', 'texture')})
+    layout.update({n: ('decode', 'VCS0', 'video/'+n+'.log') for n in PROFILES})
+    result = []
+    for key, row, detail in zip(claims, rows[1:], lines(files, 'SUMMARY.txt')[1:]):
+        require(key in layout, 'unknown indexed test')
+        layer, backend, path = layout[key]
+        if not files.get(path):
+            path = 'protocol.txt'
+        state = {'NOT TESTED': 'NOT_RUN', 'SOFTWARE': 'CPU'}.get(claims[key], claims[key])
+        backend = dict(CPU='CPU', NOT_RUN='NONE', BLOCKED='UNKNOWN', FAIL='UNKNOWN').get(state, backend)
+        expected = [build, key, layer, backend, state, path, detail[len(key):].strip()[len(claims[key]):].lstrip()]
+        require(row.split('\t') == expected, 'result index mismatch: '+key)
+        result.append(dict(zip(headers[1:], expected[1:])))
     return result
 
 
@@ -907,6 +937,41 @@ def review(path, expected=None):
             report['evidence'][key] = data
         except ValueError as exc:
             report['rejected'][key] = str(exc)
+    # The last window job is never part of the proof for the preceding
+    # codec suite. Its log extends the exact previous snapshot.
+    if 'mixed' in codes or 'mixed-kernel.log' in files or 'mixed.log' in files:
+        import runpy
+        try:
+            require('mixed' in codes and 'Mixed' in claims and codes.get('video') == 0,
+                    'mixed command outside the suite')
+            module = Path(__file__).with_name('mixed.py')
+            require(module.is_file(), 'missing mixed playback reviewer')
+            extended = lines(files, 'mixed-kernel.log')
+            detail = runpy.run_path(str(module))['review_mixed'](
+                lines(files, 'mixed.log'), log, extended, owner['gen'], owner['client'], codes['mixed'])
+            if detail['request'] == 'avc-copy':
+                previous = report['evidence'].get('h264-ip')
+                require(previous and previous['file'] == detail['prior_file']
+                        and previous['team'] == detail['prior_worker']
+                        and previous['observed_with_bootstrap'] == 11 and claims['Mixed'] == 'BLOCKED',
+                        'unproven AVC predecessor or mixed hardware claim')
+            else:
+                require(claims['Mixed'] == 'SOFTWARE' and service['media'] == 'absent',
+                        'unconfirmed mixed CPU result')
+            detail['bcs_work_samples'] = sum(r.startswith('N150_BCS_WORK ') for r in extended[len(log):])
+            detail['simultaneous_gpu_execution'] = 'NOT_MEASURED'
+            report['mixed'] = detail
+        except ValueError as exc:
+            if codes.get('mixed') or stop != 'none':
+                errors.append('mixed playback incomplete: '+str(exc))
+            else:
+                report['rejected']['Mixed'] = str(exc)
+    elif claims.get('Mixed') == 'SOFTWARE':
+        report['rejected']['Mixed'] = 'missing CPU run'
+    try:
+        report['result_index'] = result_index(files, build['source'], claims)
+    except ValueError as exc:
+        report['rejected']['RESULTS.tsv'] = str(exc)
     if report['rejected']:
         report['status'] = 'REJECTED'
     elif errors or not report['evidence']:

@@ -154,7 +154,7 @@ fi
     -DN150_TEST_STREAM_PROGRAM="\"$work/worker\"" "$tests/direct-plugin.cpp" "${libs[@]}" -Wl,--wrap=fopen -o plugin.so
 for executable in player unexported; do
     export_arg=()
-    if [[ $executable == player ]]; then export_arg=(-Wl,--export-dynamic-symbol=n150_player_claim_v2); fi
+    if [[ $executable == player ]]; then export_arg=(-Wl,--export-dynamic-symbol=n150_player_claim_v2 -Wl,--export-dynamic-symbol=n150_player_copy_v1); fi
     "${CXX:-g++}" "${flags[@]}" -no-pie -I"$player" "$tests/direct-player.cpp" \
         "${export_arg[@]}" ./plugin.so -o "$executable"
 done
@@ -184,6 +184,7 @@ if [[ ${N150_TEST_RENKU_IP:-0} != 0 || ${N150_TEST_RENKU_HCP:-0} != 0 || ${N150_
         if [[ $name == hevc-main10 ]]; then bits=10; fi
         N150_TEST_COPY_CLIP=1 N150_WINDOW=1 ./unexported "corpus/$name.mkv" "$codec" "$bits"
     done
+    N150_TEST_COPY_CLIP=1 N150_WINDOW=1 N150_TEST_OBSERVE=1 ./player corpus/h264-ip.mkv h264 8
     cp corpus/h264-ip.mkv appended.mkv
     printf x >>appended.mkv
     N150_TEST_COPY_CLIP=1 N150_WINDOW=1 N150_TEST_COPY_NEGATIVE=1 ./unexported appended.mkv h264 8

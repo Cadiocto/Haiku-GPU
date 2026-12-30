@@ -27,6 +27,34 @@ constexpr Clock pts[]={0,33000,67000,100000,133000,167000,200000,233000};
 constexpr unsigned frames=sizeof(pts)/sizeof(pts[0]);
 constexpr Clock timeout=10000000;
 
+// BMediaFile::ReleaseTrack returns B_OK after deleting a track even if
+// its decoder destructor failed to close the child. Track the one copy
+// session through that destructor, on this synchronous ReadFrames path.
+// Ordinary playback remains free to seek or fall back before the first
+// packet. This guard records no GPU verdict and gives no device access.
+enum class CopyPhase { Idle, Ready, Reserved, Open, Closed, Failed };
+static CopyPhase copyPhase=CopyPhase::Idle;
+static int64_t worker=-1;
+extern "C" __attribute__((visibility("default")))
+int n150_player_copy_v1(unsigned event,int64_t pid,uint64_t count,uint64_t downloaded)
+{
+	if (copyPhase==CopyPhase::Idle) return 1;
+	if (event==0 && copyPhase==CopyPhase::Ready && !pid && !count && !downloaded)
+		copyPhase=CopyPhase::Reserved;
+	else if (event==1 && copyPhase==CopyPhase::Reserved && pid>0 && pid!=getpid()
+		&& !count && !downloaded) {
+		worker=pid;
+		copyPhase=CopyPhase::Open;
+	} else if (event==2 && copyPhase==CopyPhase::Open && pid==worker && count==frames
+		&& downloaded==frames*pixels*3/2)
+		copyPhase=CopyPhase::Closed;
+	else {
+		copyPhase=CopyPhase::Failed;
+		return 0;
+	}
+	return 1;
+}
+
 inline BRect rect(n150_run::Area r)
 {
 	return BRect(r.x,r.y,r.x+r.w-1,r.y+r.h-1);
@@ -203,6 +231,8 @@ struct Session {
 			|| fmt.type!=B_MEDIA_RAW_VIDEO || d.format!=B_RGB32 || d.line_width!=width
 			|| d.line_count!=height || d.bytes_per_row!=4*width || system_time()>=deadline) return false;
 
+		phase="copy_open";
+		if (copyPhase!=CopyPhase::Idle && copyPhase!=CopyPhase::Open) return false;
 		BBitmap decoded(rect({0,0,width,height}),B_RGB32);
 		if (!valid(decoded,width,height)) return false;
 		for (;count<frames;++count) {
@@ -261,6 +291,10 @@ struct Session {
 		if (!track) return false;
 		const bool ok=play(*track);
 		if (media.ReleaseTrack(track)!=B_OK) { phase="release"; return false; }
+		if (ok && copyPhase!=CopyPhase::Idle && copyPhase!=CopyPhase::Closed) {
+			phase="copy_close";
+			return false;
+		}
 		return ok;
 	}
 
@@ -311,6 +345,7 @@ inline int run(const char* mode)
 		fprintf(stderr,"N150_PLAYER_BLOCKED phase=screen_or_roster frames=0 closed=1 timeout=0\n");
 		return 1;
 	}
+	if (copy) copyPhase=CopyPhase::Ready;
 	Session session;
 	return session.run(copy);
 }

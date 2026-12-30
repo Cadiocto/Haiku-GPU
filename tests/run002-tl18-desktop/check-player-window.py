@@ -75,6 +75,9 @@ with tempfile.TemporaryDirectory() as work:
 
     invoke()
     invoke('avc-copy')
+    copy_faults = 'cpu-fallback reopen no-close child-failed pid missing bytes'.split()
+    for failure in copy_faults:
+        invoke('avc-copy', failure, 1)
     invoke(fault='late')
     invoke('other', rc=2)
     invoke(rc=1, data=raw[:256*144*4]*8)
@@ -83,4 +86,4 @@ with tempfile.TemporaryDirectory() as work:
     for name in faults:
         invoke(fault=name, rc=1)
     print(f'PASS private player host headers + model windows=2 frames=8 moves=16 '
-          f'negative={len(faults)+2} decode=CPU TARGET=NOT_RUN GPU=NOT_RUN')
+          f'negative={len(faults)+len(copy_faults)+2} decode=CPU TARGET=NOT_RUN GPU=NOT_RUN')

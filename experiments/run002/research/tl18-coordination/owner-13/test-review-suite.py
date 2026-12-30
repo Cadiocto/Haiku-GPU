@@ -135,6 +135,10 @@ def main(work):
             old = next(s for s in baseline['SUMMARY.txt'].splitlines(True) if s.startswith('Window '))
             with zipfile.ZipFile(work/'legacy.zip', 'w') as archive:
                 for name, data in baseline.items():
+                    if name == 'RESULTS.tsv':
+                        continue
+                    if name == 'protocol.txt':
+                        data = data.replace('results_index=v1\n', '')
                     archive.writestr(name, data.replace(old, '') if name == 'SUMMARY.txt' else data)
             assert 'Window' not in cli(work/'legacy.zip', 0)['reported']
         if mode == 'measured':
@@ -142,6 +146,12 @@ def main(work):
             assert 'RCS0' in checks and 'GL compute' in checks and result['services']['measured']
             assert checks['GL compute']['completions'] == [2, 2] and checks['GL texture']['files'] == [55, 56]
             assert checks['h264-ip']['observed_with_bootstrap'] == 11
+            assert result['mixed']['parked_serial'] == 19 and result['mixed']['prior_file'] == 90
+            change('mixed-kernel.log', 'last=19 stop=19', 'last=19 stop=11', 'Mixed')
+            change('mixed-kernel.log', 'file=99 seq=1', 'file=90 seq=1', 'Mixed')
+            change('mixed.log', 'moves=16', 'moves=15', 'Mixed')
+            change('mixed.log', 'request=avc-copy', 'request=cpu', 'Mixed')
+            change('mixed.log', 'pts_us=67000', 'pts_us=66000', 'Mixed')
             for old, new in (('file=90 seq=4', 'file=90 seq=3'), ('target=22 serial=1', 'target=21 serial=1'),
                              ('mfx=00000000', 'mfx=00000001'), ('conceal=00000000', 'conceal=00000002'),
                              ('csb=8194', 'csb=3'), ('width=256 height=144', 'width=128 height=80'),
@@ -178,6 +188,8 @@ def main(work):
             change('texture.log', 'nv12=2 p010=2', 'nv12=4 p010=0', 'GL texture')
         if mode != 'normal':
             continue
+        change('RESULTS.tsv', 'OpenGL\tUNKNOWN', 'OpenGL\tIris_RCS0', 'RESULTS.tsv')
+        change('RESULTS.tsv', 'av1-10\tdecode\tCPU', 'av1-10\tdecode\tVCS0', 'RESULTS.tsv')
         for old, new in (('sample=1', 'sample=0'), ('end_us=1000002', 'end_us=1000051'),
                          ('valid=1', 'valid=0'), ('ticks=221000', 'ticks=5999'),
                          ('ticks=437000', 'ticks=837000'), ('ticks=437000', 'ticks=5000'),

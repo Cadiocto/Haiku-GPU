@@ -475,7 +475,10 @@ if [[ -z $fatal ]]; then
         summary "Layers BLOCKED  need a paired in-window layer delta"
     fi
 else
-    summary "2D / Layers BLOCKED  $fatal"
+    summary "CPU NOT TESTED  $fatal"
+    summary "2D BLOCKED  $fatal"
+    summary "Window NOT TESTED  $fatal"
+    summary "Layers NOT TESTED  $fatal"
 fi
 
 # Independent of the draw completion. Do not claim a usable fixed RCS
@@ -981,6 +984,41 @@ mixed() {
     fi
 }
 mixed
+# Compact routing index for the owner. Its rows must agree with the
+# full logs and never award a hardware backend to a failed/blocked step.
+result_index() {
+    local row label state why trace layer backend
+    local pattern='^(.+[^ ]) +(PASS|BLOCKED|SOFTWARE|FAIL|NOT TESTED) +(.+)$'
+    printf 'source\ttest\tlayer\tbackend\tresult\tlog\tdetail\n'
+    while IFS= read -r row; do
+        [[ $row == 'N150 '* ]] && continue
+        [[ $row =~ $pattern ]] || return 1
+        label=${BASH_REMATCH[1]} state=${BASH_REMATCH[2]} why=${BASH_REMATCH[3]}
+        case $label in
+            CPU) layer=baseline backend=CPU trace=cpu.log ;;
+            2D) layer=desktop backend=BCS0 trace=server.log ;;
+            Window) layer=WindowBuffer backend=BCS0 trace=desktop.log ;;
+            Layers) layer=opaque_layers backend=BCS0 trace=desktop.log ;;
+            RCS0) layer=fixed_draw backend=RCS0 trace=rcs.log ;;
+            'VCS0 IP') layer=fixed_avc backend=VCS0 trace=vcs.log ;;
+            'EGL reference') layer=EGL backend=CPU trace=reference.log ;;
+            'GL '*) layer=OpenGL backend=Iris_RCS0 trace=${label#GL }.log ;;
+            'Video suite') layer=loader backend=UNKNOWN trace=video.log ;;
+            Mixed) layer=MediaKit_windows backend=UNKNOWN trace=mixed.log ;;
+            *) layer=decode backend=VCS0 trace=video/$label.log ;;
+        esac
+        case $state in
+            SOFTWARE) state=CPU backend=CPU ;;
+            'NOT TESTED') state=NOT_RUN backend=NONE ;;
+            BLOCKED|FAIL) backend=UNKNOWN ;;
+        esac
+        if [[ ! -s $trace ]]; then trace=protocol.txt; fi
+        why=${why//$'\t'/ }
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$build" "$label" "$layer" "$backend" "$state" "$trace" "$why" || return 1
+    done <SUMMARY.txt
+}
+result_index >RESULTS.tsv || exit 1
+log "results_index=v1"
 log "finished seconds=$SECONDS stop=${fatal:-none}"
 "$report" archive || exit 1
 exit 0

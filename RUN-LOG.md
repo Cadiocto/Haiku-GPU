@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Частичные окна, возврат проигрывателя и таблица результатов
+
+Измерили лишнюю очистку для частичных окон и потерю ошибки закрытия плеера. Исправлены оба случая. bash tests/run002-desktop-load/check-window.sh <OS>, bash tests/run002-verified-compositor/check.sh <OS> --late, TL18_PROFILE=1 SCROLL=1 bash tests/run002-tl18-desktop/check.sh <OS>, check-window-pixels.sh, check-direct-native.sh с ASan/UBSan, suite-system.py, suite-archive.py и owner-13/{test-mixed,test-review-suite}.py вернули 0. Выдержки в experiments/run002/evidence/TL18-CODE15/windows-host.log. Повреждение индекса теперь отклоняется независимо от CRC контейнера.
+
+[Входной SHA 85461d58](https://github.com/Cadiocto/Haiku-GPU/commit/85461d58b75fe174e2a7c86a7cf08085f39f55ac)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Связь результатов Iris и AVC с ядром. Оконная нагрузка
 
 Исчезновение данных об открытии Iris ранее не мешало принять строки GL. Теперь для измеренного маршрута сопоставляются два id, team, последовательные завершения и оба освобождения. Устранена утечка изоляции при чистом отказе до публикации файла. Для AVC добавлены сверка восьми WAIT с тремя исходными и статусами, для VP9/AV1 исправлено ожидание скрытого кадра и show_existing_frame, добавлена проверка разрядности до привязки. Найденный при проверке аварийного старта неинициализированный seq исправлен. Общий прогон из комплекта с --full завершился с HOST_FAILURE=0 в ходе работ. На новом срезе suite-system.py, test-review-suite.py, suite-archive.py, check-direct-native.sh, check-display-order.sh, video-139/check.sh, check-pinned-kernel.sh и 10 целевых проверок rc=0. Архив компонентов №141 сверился побайтово по SHA-256 и прошёл test_private_va, test_probes, test_private_mesa, test_guest_probes и check-renku-headers.

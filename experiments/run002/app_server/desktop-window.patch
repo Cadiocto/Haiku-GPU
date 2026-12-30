@@ -30,12 +30,12 @@ index cfaec61a8f204408d48fe7ac36c9fe8077e3b0ed..b65888680c82b9d041352eb88cf2f878
 @@ -50,0 +52 @@ public:
 +			bool				TryWindowBatch(const n150_render::WindowBatch&);
 diff --git a/src/servers/app/WindowBuffer.cpp b/src/servers/app/WindowBuffer.cpp
-index 8d94393060d4fce296d9f8a28a8af80929dabb26..ca2692b9ece3cb26acda648b96045d1af4616169 100644
+index 8d94393060d4fce296d9f8a28a8af80929dabb26..14426178064effdc33dc3299e3b7c19f51d74787 100644
 --- a/src/servers/app/WindowBuffer.cpp
 +++ b/src/servers/app/WindowBuffer.cpp
 @@ -16,0 +17 @@
 +#include "drawing/N150FrameClient.h"
-@@ -503,0 +505,100 @@ WindowBufferHWInterface::IsDoubleBuffered() const
+@@ -503,0 +505,108 @@ WindowBufferHWInterface::IsDoubleBuffered() const
 +bool
 +WindowBufferHWInterface::TryDesktopBlt(RenderingBuffer* buffer, const BRect& source,
 +	int32 dx, int32 dy, const rgb_color* color)
@@ -73,8 +73,13 @@ index 8d94393060d4fce296d9f8a28a8af80929dabb26..ca2692b9ece3cb26acda648b96045d1a
 +		|| (color && (color->alpha != 255 || dx || dy)) || (!single && (!region || (!color && !cpuMove))))
 +		return false;
 +	const auto integral = [](const BRect& r) {
-+		return r.left >= 0 && r.top >= 0 && r.left <= r.right && r.top <= r.bottom
-+			&& r.right < 1920 && r.bottom < 1200 && r.left == int32(r.left)
++		// Window::SetClipping allocates the full frame, including an
++		// off-screen border. Limit its size and require an intersection
++		// before converting coordinates. PixelAt(origin) is the allocation.
++		return r.left <= r.right && r.top <= r.bottom
++			&& r.left < 1920 && r.top < 1200 && r.right >= 0 && r.bottom >= 0
++			&& r.right - r.left < 1920 && r.bottom - r.top < 1200
++			&& r.left == int32(r.left)
 +			&& r.right == int32(r.right) && r.top == int32(r.top) && r.bottom == int32(r.bottom);
 +	};
 +	const BRect frame = fBuffer.Frame();
@@ -106,10 +111,13 @@ index 8d94393060d4fce296d9f8a28a8af80929dabb26..ca2692b9ece3cb26acda648b96045d1a
 +			const int32 left = int32(frame.left), top = int32(frame.top);
 +			const int32 right = int32(frame.right), bottom = int32(frame.bottom);
 +			if (r.left < left || r.top < top || r.right > right || r.bottom > bottom
++				|| r.left < 0 || r.top < 0 || r.right >= 1920 || r.bottom >= 1200
 +				|| r.right < r.left || r.bottom < r.top || batch.count == N150_FRAME_MAX)
 +				return false;
 +			const int64 x = int64(r.left) + dx, y = int64(r.top) + dy;
-+			if (x < left || y < top || int64(r.right) + dx > right || int64(r.bottom) + dy > bottom)
++			const int64 endX = int64(r.right) + dx, endY = int64(r.bottom) + dy;
++			if (x < left || y < top || endX > right || endY > bottom
++				|| x < 0 || y < 0 || endX >= 1920 || endY >= 1200)
 +				return false;
 +			const uint32 width = r.right - r.left + 1;
 +			const uint32 height = r.bottom - r.top + 1;

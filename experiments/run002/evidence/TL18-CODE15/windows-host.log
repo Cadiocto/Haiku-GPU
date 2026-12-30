@@ -1,0 +1,46 @@
+Host Linux x86_64. Target execution and GPU NOT_RUN.
+=== indexsys rc=0
+PASS system suite scenarios=86 archive_crc=OK repeat=73 HOST_FIXTURE=1 GPU=NOT_RUN
+=== indexrev rc=0
+PASS cold RCS restored or no timestamp, negative=14 GPU=NOT_RUN
+PASS review-suite archives=7 negative=109 rate_boundaries=12 MODEL=1 GPU=NOT_RUN
+=== indexarch rc=0
+PASS suite ZIP32 STORE entries=37 CRC=OK refusals=27 HOST=1
+=== finalmixed rc=0
+PASS mixed transcript model CPU and AVC copy, negatives=291 GPU=NOT_RUN
+=== latest-direct rc=0
+HOST_WINDOW_PUBLISH=PASS synchronous=18 retained=1 expose=2 invalid=8 resize=2 lock_failure=1
+HOST_DIRECT_LOADERS=PASS STAGED_SOURCE=1 RUNTIME=Linux WINDOW=fixture NEGATIVE=25 ELF_REFUSALS=4 GPU=NOT_RUN
+HOST_DIRECT_HOOK=PASS STAGED_PROGRAMS=2 FAILURES_REJECTED=2 QEMU=NOT_RUN
+PASS private player host headers + model windows=2 frames=8 moves=16 negative=34 decode=CPU TARGET=NOT_RUN GPU=NOT_RUN
+DIRECT_NATIVE_STAGING=PASS IMMUTABLE=PASS ELF_POLICY=PASS HOST_ONLY=1 NATIVE_COMPILE=NOT_RUN
+=== check15-window rc=0
+WINDOW angle=90 sequence=8 copy=4 fill=2 batch=2 pixels=2629604 drop=1 GPU=NOT_RUN
+WINDOW steady_ops=472 full_clears=0 GPU=NOT_RUN
+WINDOW angle=90 sequence=480 copy=240 fill=120 batch=120 pixels=157776240 drop=0 GPU=NOT_RUN
+WINDOW angle=270 sequence=8 copy=4 fill=2 batch=2 pixels=2629604 drop=1 GPU=NOT_RUN
+WINDOW steady_ops=472 full_clears=0 GPU=NOT_RUN
+WINDOW angle=270 sequence=480 copy=240 fill=120 batch=120 pixels=157776240 drop=0 GPU=NOT_RUN
+PASS staged WindowBuffer to wrapped BCS, guarded pitches, partial fills, stale orientation, lost return
+=== check15-late rc=0
+HOST_VERIFIED_PROFILE=PASS CLI_MATCH=1 INVALID_ENV=2 LATE_ROTATION=1
+HOST_VERIFIED_STAGE=PASS original_files=27 optional_files=32 refused=11 input_unchanged=1
+HOST_TURN_ELF=PASS CALL=FrameClient::submit IOCTL=WRAPPED
+HOST_VERIFIED_COMPOSITOR=PASS panel_pixels=88037600 IOCTL=WRAPPED SETTINGS_WRITTEN=0 GPU=NOT_RUN
+=== check15-pixels rc=0
+PASS Mesa window NV12/P010, BT.601/709, both ranges, 32 full scalar frames, 40 generic, 4 planar, 10 refusals, link fallback, IRIS=NOT_RUN
+=== Linux ELF with target headers, no target linker or execution
+n150_offscreen_review: functions=966 max_fixed_frame=2760 bytes
+n150_display_owner: functions=25 max_fixed_frame=1304 bytes
+intel_extreme_n150_candidate: functions=84 max_fixed_frame=1800 bytes
+n150_render: functions=59 max_fixed_frame=648 bytes
+NATIVE_BCS0_STACK_AUDIT=PASS
+=== FFmpeg host reference
+PASS renku_iHD DPB controls: 4 codecs, 22 submissions, 30 bad refs + 4 stale binds rejected, 8 blocked writes, P/B retired, VCS=NOT_RUN
+PASS renku_iHD controls: BCS-only, mask, geometry, target, oversized slice, busy, stale, lost submit, short read, retired error. VCS=NOT_RUN
+PASS private av1 NV12 dual_depth_mismatch=prebind_rejected submit=38 hidden=16 wait=38 read=38 reused=29 Y_UV=CPU_reference PTS=OK VCS=NOT_RUN
+PASS private vp9 NV12 dual_depth_mismatch=prebind_rejected submit=39 hidden=3 wait=39 read=38 reused=32 Y_UV=CPU_reference PTS=OK VCS=NOT_RUN
+PASS private hevc NV12 dual_depth_mismatch=prebind_rejected submit=36 hidden=0 wait=36 read=36 reused=32 Y_UV=CPU_reference PTS=OK VCS=NOT_RUN
+PASS private av1 P010 dual_depth_mismatch=prebind_rejected submit=38 hidden=16 wait=38 read=38 reused=29 Y_UV=CPU_reference PTS=OK VCS=NOT_RUN
+PASS private vp9 P010 dual_depth_mismatch=prebind_rejected submit=39 hidden=3 wait=39 read=38 reused=32 Y_UV=CPU_reference PTS=OK VCS=NOT_RUN
+PASS private hevc P010 dual_depth_mismatch=prebind_rejected submit=36 hidden=0 wait=36 read=36 reused=32 Y_UV=CPU_reference PTS=OK VCS=NOT_RUN

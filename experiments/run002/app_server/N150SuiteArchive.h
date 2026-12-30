@@ -171,7 +171,7 @@ inline int save(const char* root,const char* dest)
 {
 	using namespace detail;
 	static constexpr const char* names[]={
-		"SUMMARY.txt","BUILD.txt",
+		"SUMMARY.txt","BUILD.txt","RESULTS.tsv",
 		"RENKU-N150-EARLY.txt","RENKU-N150-RUN002.txt","RENKU-N150-ROUTE.txt",
 		"metrics.txt","protocol.txt","kernel.log","before.log","desktop.log","after.log",
 		"view.log","cpu.log","server.log","rcs.log","vcs.log","resume.log","return.log",

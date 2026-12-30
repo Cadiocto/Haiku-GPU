@@ -470,6 +470,16 @@ def run(work, mode):
         assert z.read('BUILD.txt').decode() == BUILD+'\n'
         summary = z.read('SUMMARY.txt').decode().splitlines()
         assert z.read('protocol.txt') and 'kernel.log' in z.namelist()
+        records = z.read('RESULTS.tsv').decode().splitlines()
+        assert len(records) == len(summary), (mode, records, summary)
+        labels = set()
+        for row in records[1:]:
+            source, label, layer, backend, state, link, why = row.split('\t')
+            assert source == BUILD and label not in labels and layer and why and link in z.namelist()
+            assert state in ('CPU', 'PASS', 'NOT_RUN', 'BLOCKED', 'FAIL')
+            assert (backend == 'CPU') == (state == 'CPU')
+            labels.add(label)
+        assert {'CPU', '2D', 'Window', 'Layers', 'GL compute', 'RCS0', 'VCS0 IP', 'Mixed', 'av1-10'} <= labels
         metrics = z.read('metrics.txt').decode() if 'metrics.txt' in z.namelist() else ''
     data = archive.read_bytes()
     calls = (work / 'commands').read_text()

@@ -127,6 +127,25 @@ bool trimBand(Surface logical,n150_frame_rect* rects,const LayerSource* layers,
 	return false;
 }
 
+// Outside the destination, output must match the immutable input.
+// In a clean image only source minus destination needs seeding. Its
+// complement is either a zero gap or overwritten by poison. Clear the
+// very same spans after verification, even for disjoint translations.
+template<bool clear>
+void sourceGuards(const uint8_t* in,uint8_t* out,const n150_frame_rect& r)
+{
+	const unsigned dx=r.fromX<r.x ? r.x-r.fromX:r.fromX-r.x;
+	const size_t bytes=4*r.w,side=4*std::min(dx,r.w);
+	for (unsigned y=r.fromY;y<r.fromY+r.h;++y) {
+		const bool outside=y<r.y || y>=r.y+r.h;
+		const size_t n=outside ? bytes:side;
+		if (!n) continue;
+		const size_t pos=y*P+4*r.fromX+(r.fromX<r.x ? 0:bytes-n);
+		if constexpr (clear) memset(out+pos,0,n);
+		else memcpy(out+pos,in+pos,n);
+	}
+}
+
 #if defined(N150_OVERLAP_SCROLL) && N150_OVERLAP_SCROLL
 // A single scroll has exactly one source and destination span per
 // participating row. Capture each source pixel once and invert it at
@@ -178,15 +197,7 @@ bool prepareScroll(Surface logical,uint8_t* in,uint8_t* out,const n150_frame_rec
 	}
 	// Seeding after gap initialization also handles both directions
 	// of diagonal overlap. All guard values come from the snapshot.
-	const size_t side=4*dx;
-	for (unsigned y=r.fromY;y<r.fromY+r.h;++y) {
-		const size_t pos=y*P+4*r.fromX;
-		if (y<r.y || y>=r.y+r.h) memcpy(out+pos,in+pos,bytes);
-		else if (side) {
-			const size_t edge=pos+(r.fromX<r.x ? 0:bytes-side);
-			memcpy(out+edge,in+edge,side);
-		}
-	}
+	sourceGuards<false>(in,out,r);
 	return true;
 }
 #endif
@@ -581,7 +592,10 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	// Layer sources coincide with their destinations. A direct BView
 	// fill has no input. A direct scroll can restore both scratch images
 	// by clearing every source AND destination after the last commit.
-	const bool sparse=(layers || fills) ? download<=B/3 : copies && download<=B/6;
+	// A single window scroll (for example 959x639) can reuse the same
+	// zero gaps as an opaque layer. Preserve the shifted BLT coordinates.
+	const bool sparse=(layers || fills || (window && count==1))
+		? download<=B/3 : copies && download<=B/6;
 	const bool clean=sparse && fScratchClear;
 	// A sparse CopyRegion has disjoint destinations but may have
 	// intersecting sources. Gather from the validated original spans
@@ -663,10 +677,8 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		const auto pitch=layers ? layers[i].pitch:logical.pitch;
 		const auto src=offset(r.fromX,r.fromY);
 		transfer(in+src,P,pixels,pitch,r.w,r.h);
-		// A shifted source may itself be part of a gap. Seed all its
-		// bytes before poisoning the destination, even for overlaps.
 		if (clean && (r.fromX!=r.x || r.fromY!=r.y))
-			transfer(out+src,P,in+src,P,r.w,r.h);
+			sourceGuards<false>(in,out,r);
 		if (layers) t.layerInput+=bytes;
 	}
 	cmd.version=N150_FRAME_VERSION;
@@ -748,12 +760,13 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	// command order before committing the last target would destroy data.
 	if (sparse && !clips) for (unsigned i=0;i<count;++i) {
 		const auto& r=expected.rect[i];
+		if (r.op==N150_FRAME_COPY && (r.fromX!=r.x || r.fromY!=r.y))
+			sourceGuards<true>(in,out,r);
 		for (unsigned y=0;y<r.h;++y) {
 			const auto dst=offset(r.x,r.y+y);
 			if (r.op==N150_FRAME_COPY) {
 				const auto src=offset(r.fromX,r.fromY+y);
 				memset(in+src,0,4*r.w);
-				if (src!=dst) memset(out+src,0,4*r.w);
 			}
 			memset(out+dst,0,4*r.w);
 		}

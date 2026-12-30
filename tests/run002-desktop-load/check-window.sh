@@ -26,12 +26,12 @@ for item in WindowBuffer:WindowBufferHWInterface::TryDesktopBlt WindowBuffer:Win
     sed -n "/^${item#*:}(/,/^}/p" "$app/${item%%:*}.cpp" >>"$tmp/window-methods.inc"
 done
 test "$(grep -c '^}' "$tmp/window-methods.inc")" = 6
-flags=(-std=c++17 -Wall -Wextra -Wshadow -Werror -O2 -I"$s" -I"$r/render" -I"$r"
+flags=(-DWINDOW_TEST -std=c++17 -Wall -Wextra -Wshadow -Werror -O2 -I"$s" -I"$r/render" -I"$r"
     -Itests/run002-mock -Itests/run002-buffer-lab -I"$tmp" -no-pie)
 if [[ ${SANITIZE:-} ]]; then
     flags+=(-fsanitize="$SANITIZE" -fno-sanitize-recover=all -fno-omit-frame-pointer)
 fi
 "${CXX:-g++}" "${flags[@]}" "$d/window.cpp" "$d/service.cpp" \
     "$s"/{N150FrameClient,N150TiledRenderer,N150ScreenDamage}.cpp \
-    -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$tmp/model"
+    -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=memset -o "$tmp/model"
 "$tmp/model"

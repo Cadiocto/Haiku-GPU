@@ -22,49 +22,60 @@
 @@ -28 +43 @@
 -		if (active() || !bit || !sizeOk(context.width,context.height)
 +		if (active() || !bit || (requested && (!direct || !n150_direct::matchesCodec(requested,bit))) || !sizeOk(context.width,context.height)
-@@ -32,0 +48,6 @@
+@@ -32,0 +48,11 @@
 +		held=false;
 +		connection=requested;
 +		const bool copy=n150_direct::copyConnection(connection);
 +		claim=direct && !copy ? reinterpret_cast<n150_direct::Claim>(
 +			dlsym(RTLD_DEFAULT,"n150_player_claim_v2")):nullptr;
 +		if (direct && !copy && !claim) return false;
-@@ -43 +64,3 @@
++		// The explicit window test allows one AVC worker only. Reserve
++		// before spawning, then report the acknowledged PID and teardown.
++		observe=connection==n150_direct::copyHighIp ? reinterpret_cast<Observe>(
++			dlsym(RTLD_DEFAULT,"n150_player_copy_v1")):nullptr;
++		if (observe && !observe(0,0,0,0)) return false;
+@@ -43 +69,3 @@
 -			char path[]="/boot/system/data/n150-va/n150-va-link-check";
 +			char v1[]="/boot/system/data/n150-va/n150-va-link-check";
 +			char v2[]="/boot/system/data/n150-va/n150-va-direct";
 +			char* path=direct ? v2:v1;
-@@ -45 +68,4 @@
+@@ -45 +73,4 @@
 -			char option[]="--decode";
 +			char mode1[]="--decode",mode2[]="--direct";
 +			char avc[]="--copy-avc",hevc[]="--copy-hevc";
 +			char* option=copy ? (connection==n150_direct::copyHighIp ? avc:hevc)
 +				:direct ? mode2:mode1;
-@@ -83,0 +110,3 @@
+@@ -79 +110,2 @@
+-			|| exchange(q,context.extradata,nullptr)!=0) {
++			|| exchange(q,context.extradata,nullptr)!=0
++			|| (observe && !observe(1,child,0,0))) {
+@@ -83,0 +116,3 @@
 +		if (copy)
 +			fprintf(stderr,"N150_MEDIAKIT open=OK codec=%s worker=%ld output=RAM submit=NOT_RUN\n",
 +				connection==n150_direct::copyHighIp ? "AVC_IP":"HEVC_IP",long(child));
-@@ -114 +143,2 @@
+@@ -114 +149,2 @@
 -		seekFailed=!(stop() && launch(context));
 +		const bool direct=claim!=nullptr || n150_direct::copyConnection(connection);
 +		seekFailed=!(stop() && launch(context,direct,connection));
-@@ -154 +184,3 @@
+@@ -143,0 +180 @@
++		if (observe && !observe(ok ? 2:3,child,received,bytes)) ok=false;
+@@ -154 +191,3 @@
 -		q.abi=version;
 +		if (held && q.op!=Close && q.op!=n150_direct::present
 +			&& q.op!=n150_direct::discard) return fail();
 +		q.abi=claim ? n150_direct::version:version;
-@@ -158,0 +191,2 @@
+@@ -158,0 +198,2 @@
 +		const n150_direct::Track track{uint32_t(matrix),uint32_t(range),uint32_t(primaries),
 +			uint32_t(transfer),uint32_t(chroma),connection};
-@@ -159,0 +194 @@
+@@ -159,0 +201 @@
 +			|| (claim && q.op==Open && (!track.valid() || !socket.transmit(&track,sizeof(track),emit)))
-@@ -161 +196 @@
+@@ -161 +203 @@
 -			|| r.abi!=version || r.serial!=serial) return fail();
 +			|| r.abi!=q.abi || r.serial!=serial) return fail();
-@@ -171 +206 @@
+@@ -171 +213 @@
 -		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || !validSurface(r.surface)
 +		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || (claim ? r.surface!=0 : !validSurface(r.surface))
-@@ -175,0 +211,11 @@
+@@ -175,0 +218,11 @@
 +		if (claim) {
 +			if (r.bytes) return fail();
 +			// Metadata for negotiation only. This AVFrame has no pixel
@@ -76,7 +87,9 @@
 +			held=true;
 +			return 0;
 +		}
-@@ -206,0 +253,3 @@
+@@ -206,0 +260,5 @@
++	using Observe=int (*)(unsigned,int64_t,uint64_t,uint64_t);
++	Observe observe=nullptr;
 +	n150_direct::Claim claim=nullptr;
 +	bool held=false;
 +	uint32_t connection=0;
@@ -176,9 +189,10 @@
 +					} else if (err != B_OK && err != B_LAST_BUFFER_ERROR) {
 --- a/src/apps/mediaplayer/Jamfile
 +++ b/src/apps/mediaplayer/Jamfile
-@@ -27,0 +28,2 @@
+@@ -27,0 +28,3 @@
 +		LINKFLAGS on [ MultiArchDefaultGristFiles MediaPlayer ] +=
-+			-Wl,--export-dynamic-symbol=n150_player_claim_v2 ;
++			-Wl,--export-dynamic-symbol=n150_player_claim_v2
++			-Wl,--export-dynamic-symbol=n150_player_copy_v1 ;
 --- a/src/apps/mediaplayer/supplier/ProxyVideoSupplier.cpp
 +++ b/src/apps/mediaplayer/supplier/ProxyVideoSupplier.cpp
 @@ -15,0 +16 @@

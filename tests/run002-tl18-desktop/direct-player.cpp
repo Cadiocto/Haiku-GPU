@@ -11,6 +11,21 @@
 #include <new>
 #include <va/va.h>
 
+// Exercise the real plugin callback and PID across two normal playback
+// turns. The dedicated window test applies the stricter single-open policy.
+static unsigned observed=0;
+static int64_t workerPid=0;
+extern "C" int n150_player_copy_v1(unsigned event,int64_t pid,uint64_t count,uint64_t bytes)
+{
+	assert(getenv("N150_TEST_OBSERVE") && event==observed%3);
+	if (!event) assert(!pid && !count && !bytes);
+	else if (event==1) {
+		assert(pid>0 && pid!=workerPid && !count && !bytes);
+		workerPid=pid;
+	} else assert(pid==workerPid && count==8 && bytes==442368);
+	++observed;
+	return 1;
+}
 extern "C" bool open_stream(const char*,const char*);
 extern "C" void negotiate(bool,bool rewind=false);
 extern "C" void checkNoReplay();
@@ -179,6 +194,10 @@ int main(int argc,char** argv)
 		assert(open_stream(argv[1],argv[2]));
 		if (getenv("N150_TEST_LOST")) checkNoReplay();
 		else checkCopy(ten);
+		if (getenv("N150_TEST_OBSERVE")) {
+			assert(observed==6);
+			puts("PASS private AVC copy callback, matched spawned PIDs, 2 clean closes");
+		}
 		return 0;
 	}
 	setup(profile,ten,0);

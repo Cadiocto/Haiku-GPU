@@ -149,6 +149,10 @@ extern "C" int __wrap_ioctl(int file,unsigned long code,...)
 		cmd.destination=18;
 	} else {
 		assert(cmd.operation==N150_FRAME_REGIONS && cmd.count && cmd.count<=16);
+#ifdef WINDOW_TEST
+		extern uintptr_t windowScratch;
+		windowScratch=cmd.input;
+#endif
 		assert(cmd.completed==model.sequence && cmd.submitted==model.sequence+1);
 		assert(cmd.generation==7 && cmd.client==3 && cmd.source==17 && cmd.destination==18);
 #ifdef MOVE_TEST

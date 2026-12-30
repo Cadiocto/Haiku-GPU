@@ -140,10 +140,19 @@ struct media_header {
 	Clock start_time;
 	struct { struct { unsigned display_line_width,display_line_count,bytes_per_row; } raw_video; } u;
 };
+namespace n150_player {
+extern "C" int n150_player_copy_v1(unsigned,int64_t,uint64_t,uint64_t);
+}
+using n150_player::n150_player_copy_v1;
 struct BMediaTrack {
 	int InitCheck() const { return 0; }
 	int DecodedFormat(media_format* fmt) {
 		assert(!locks && fmt->type==B_MEDIA_RAW_VIDEO && fmt->u.raw_video.display.format==B_RGB32);
+		if (getenv("EXPECT_COPY") && !bad("cpu-fallback")) {
+			assert(n150_player_copy_v1(0,0,0,0));
+			assert(n150_player_copy_v1(1,2147483646,0,0));
+			if (bad("reopen")) assert(!n150_player_copy_v1(0,0,0,0));
+		}
 		if (bad("format")) ++fmt->u.raw_video.display.bytes_per_row;
 		return 0;
 	}
@@ -182,6 +191,12 @@ struct BMediaFile {
 	BMediaTrack* TrackAt(int i) { assert(!i); return &track; }
 	int ReleaseTrack(BMediaTrack* t) {
 		assert(!locks && t==&track);
+		if (getenv("EXPECT_COPY") && !bad("cpu-fallback") && !bad("reopen") && !bad("no-close")) {
+			const auto close=n150_player_copy_v1(bad("child-failed") ? 3:2,
+				bad("pid") ? 2147483645:2147483646,bad("missing") ? 7:8,
+				bad("bytes") ? 442367:442368);
+			assert(bool(close)==bad("ok"));
+		}
 		++released;
 		return bad("release") ? B_ERROR:B_OK;
 	}

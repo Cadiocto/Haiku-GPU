@@ -91,6 +91,19 @@ static inline void debug_printf(const char* line)
 }
 #include "window-methods.inc"
 
+// Count whole scratch clears during real -O2 submissions, outside the
+// eight independent mask audits (the audit allocates its own images).
+uintptr_t windowScratch=0;
+static unsigned fullClears;
+extern "C" void* __real_memset(void*,int,size_t);
+extern "C" void* __wrap_memset(void* p,int c,size_t n)
+{
+	if (!c && n==N150_FRAME_BYTES
+		&& (uintptr_t(p)==windowScratch || uintptr_t(p)==windowScratch+N150_FRAME_BYTES))
+		++fullClears;
+	return __real_memset(p,c,n);
+}
+
 static void run(unsigned rotation, bool lose)
 {
 	model={};
@@ -155,6 +168,10 @@ static void run(unsigned rotation, bool lose)
 	uint64_t total=0;
 	const unsigned n=lose ? 8:480;
 	for (unsigned i=0;i<n;++i) {
+		if (i==8) {
+			assert(windowScratch);
+			fullClears=0;
+		}
 		model.audit=i<8;
 		const auto op=scene.step(i);
 		const int32 y0=50+3*(i%320<=160 ? i%320:320-i%320);
@@ -183,6 +200,11 @@ static void run(unsigned rotation, bool lose)
 		}
 		unlocked();
 	}
+	if (n>8) {
+		printf("WINDOW steady_ops=%u full_clears=%u GPU=NOT_RUN\n",n-8,fullClears);
+		fflush(stdout);
+		assert(fullClears==0);
+	}
 	assert(t.windowPixels==total && t.windowBatches==n/4 && t.windowFills==n/4
 		&& t.windowCopies==n/2 && t.completed==n && t.verified==n && !t.layerFrames);
 	for (unsigned k=0;k<16;++k) assert(bitmap[k]==97 && bitmap[bitmap.size()-1-k]==97);
@@ -207,6 +229,62 @@ static void run(unsigned rotation, bool lose)
 		const auto attempted=t.attempted;
 		assert(!test() && t.completed==n && t.windowPixels==total);
 		assert(streamLosses==1 && t.attempted==attempted);
+	}
+	if (!lose) {
+		// Drag a decorated frame over each pair of edges. Only visible
+		// blits are eligible, even if the buffer extends off screen.
+		model.audit=true;
+		for (bool negative:{true,false}) {
+			const int ox=negative ? -35:1198,oy=negative ? -28:568;
+			b.frame={float(ox),float(oy),float(ox+959),float(oy+639)};
+			const int left=negative ? 1:1200,top=negative ? 1:600;
+			const BRect source{float(left),float(top),float(left+99),float(top+99)};
+			const auto before=model.sequence;
+			assert(!w.TryDesktopBlt(&b,source,negative ? -2:621,0,nullptr));
+			assert(!w.TryDesktopBlt(&b,source,0,negative ? -2:501,nullptr));
+			const BRect hidden=negative ? BRect{-1,-1,88,88}:BRect{1841,1120,1920,1200};
+			assert(!w.TryDesktopBlt(&b,hidden,0,0,&red));
+			assert(model.sequence==before);
+			const auto original=bitmap;
+			auto after=original;
+			for (unsigned y=0;y<100;++y) {
+				const auto k=16+pitch*(top-oy+y)+(left-ox);
+				memcpy(after.data()+k+pitch+1,original.data()+k,400);
+			}
+			assert(w.TryDesktopBlt(&b,source,1,1,nullptr));
+			assert(model.sequence==before+1 && bitmap==after);
+			unlocked();
+		}
+		// With no horizontal overlap, guard the entire source, not
+		// the unowned gap between the two rectangles.
+		b.frame={0,0,959,639};
+		for (int dx:{500,-500}) {
+			const int x=dx>0 ? 0:500;
+			const auto original=bitmap;
+			auto after=original;
+			for (unsigned y=0;y<100;++y) {
+				const auto k=16+pitch*y+x;
+				memcpy(after.data()+k+dx,original.data()+k,400);
+			}
+			assert(w.TryDesktopBlt(&b,{float(x),0,float(x+99),99},dx,0,nullptr));
+			assert(bitmap==after);
+		}
+		const auto before=model.sequence;
+		for (BRect bad:{BRect{-0.5,0,958,639},BRect{-40,0,1880,639},
+			BRect{0,-29,959,1171},BRect{-1e30f,0,959,639},BRect{0,0,959,1e30f}}) {
+			b.frame=bad;
+			assert(!test());
+		}
+		assert(model.sequence==before);
+		// Corrupt the first exposed source byte, outside the shifted
+		// destination. A rejected frame must not touch the live window.
+		b.frame={0,0,959,639};
+		const auto original=bitmap;
+		model.gap=true;
+		model.gapFromEnd=N150_FRAME_BYTES-1;
+		assert(!w.TryDesktopBlt(&b,{0,0,958,638},1,1,nullptr));
+		assert(bitmap==original && streamLosses==1 && t.failed==1 && t.completed==before);
+		unlocked();
 	}
 	assert(std::all_of(front.begin(),front.end(),[](auto p){return p==17;}));
 	assert(std::all_of(back.begin(),back.end(),[](auto p){return p==73;}));
