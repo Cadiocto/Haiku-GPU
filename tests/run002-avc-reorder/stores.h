@@ -15,6 +15,7 @@ struct StoreTest {
 	Stores pool;
 	Lease leases[dummy+1]{};
 	unsigned rejected=0,checked=0,reused=0,sharedSlot=0,spare=0;
+	unsigned verified=0,descriptorRefused=0,retiredRefused=0;
 
 	static Pair pair(VASurfaceID id)
 	{
@@ -131,6 +132,55 @@ struct StoreTest {
 			reject(result.image[stores[i]]);
 			reject(result.motion[stores[i]]);
 		}
+
+		// The consumer must not trust the mutable builder result at mock
+		// publication. Check each altered field against the retained
+		// snapshot, including the empty IDR dummy and every unused slot.
+		auto verify=[&](const Picture& candidate) {
+			return pool.verify(queue,epoch,packet,id,source,candidate);
+		};
+		auto changed=[&](auto mutate) {
+			Picture candidate=result;
+			mutate(candidate);
+			assert(!verify(candidate));
+			++descriptorRefused;
+		};
+		changed([](Picture& v) { v.target.surface^=1; });
+		changed([](Picture& v) { v.target.image^=1; });
+		changed([](Picture& v) { v.target.motion^=1; });
+		changed([](Picture& v) { v.prediction.width^=16; });
+		changed([](Picture& v) { v.prediction.height^=16; });
+		changed([](Picture& v) { v.prediction.sourceCount^=1; });
+		changed([](Picture& v) { v.prediction.listCount^=1; });
+		changed([](Picture& v) { v.prediction.recordCount^=1; });
+		changed([](Picture& v) { v.prediction.used^=1; });
+		changed([](Picture& v) { v.prediction.counts^=1; });
+		changed([](Picture& v) { v.prediction.prediction^=1; });
+		for (unsigned i=0;i<16;++i) {
+			changed([&](Picture& v) { v.image[i]^=1; });
+			changed([&](Picture& v) { v.motion[i]^=1; });
+			changed([&](Picture& v) { v.prediction.stores[i]^=1; });
+			changed([&](Picture& v) { v.prediction.sources[i].serial^=1; });
+			changed([&](Picture& v) { v.prediction.sources[i].epoch^=1; });
+			changed([&](Picture& v) { v.prediction.sources[i].poc^=1; });
+			changed([&](Picture& v) { v.prediction.sources[i].surface^=1; });
+			changed([&](Picture& v) { v.prediction.sources[i].visible=!v.prediction.sources[i].visible; });
+			changed([&](Picture& v) { v.prediction.sources[i].vectors=!v.prediction.sources[i].vectors; });
+		}
+		for (unsigned i=0;i<34;++i) changed([&](Picture& v) { v.prediction.poc[i]^=1; });
+		for (unsigned i=0;i<2;++i) for (unsigned j=0;j<10;++j)
+			changed([&](Picture& v) { v.prediction.lists[i].words[j]^=1; });
+		// A stale owner snapshot during revalidation must fail even when
+		// the descriptor bytes are unchanged.
+		auto stale=[&](uint64_t object,Lease& record) {
+			if (!source(object,record)) return false;
+			if (object==dummy) ++record.epoch;
+			return true;
+		};
+		assert(!pool.verify(queue,epoch,packet,id,stale,result));
+		++descriptorRefused;
+		assert(verify(result));
+		++verified;
 	}
 
 	void commit(const Dpb& queue,uint64_t epoch,unsigned packet,VASurfaceID id,bool reference)
@@ -141,5 +191,7 @@ struct StoreTest {
 		Picture closed{};
 		auto unexpected=[](uint64_t,Lease&) { assert(false); return false; };
 		assert(!pool.prepare(queue,epoch,packet,id,unexpected,closed));
+		assert(!pool.verify(queue,epoch,packet,id,unexpected,closed));
+		++retiredRefused;
 	}
 };

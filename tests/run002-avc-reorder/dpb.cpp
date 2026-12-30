@@ -523,6 +523,10 @@ int main(int argc,char** argv)
 			"reused=%u objects=%u refused=%u addresses=NONE GPU=NOT_RUN\n",
 			epoch,driver->dummyLists,driver->moves,driver->changedLists,bound.sharedSlot,bound.spare,
 			bound.reused,bound.checked,bound.rejected);
+		assert(bound.verified==input && bound.retiredRefused==input
+			&& bound.descriptorRefused==210*input);
+		printf("AVC_PREPUBLICATION epoch=%lu verified=%u modified_refused=%u retired_refused=%u GPU=NOT_RUN\n",
+			epoch,bound.verified,bound.descriptorRefused,bound.retiredRefused);
 		assert(driver->retainedAfterOutput+driver->ended==output-begin
 			&& driver->checkedReferences==driver->stalePredictions/7
 			&& driver->presentationOnly>0 && driver->retainedAfterOutput>0

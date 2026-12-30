@@ -26,6 +26,31 @@ struct AvcPrediction {
 	List lists[2];
 	uint32_t listCount, recordCount, sourceCount, counts, prediction;
 
+	// Compare two independently prepared descriptors as typed fields,
+	// not object representation (which may contain padding). Empty
+	// reference slots and the inactive list are part of the descriptor.
+	// In particular zero active lists on I still means one dummy record.
+	bool samePreparation(const AvcPrediction& other) const
+	{
+		if (used!=other.used || width!=other.width || height!=other.height
+			|| listCount!=other.listCount || recordCount!=other.recordCount
+			|| sourceCount!=other.sourceCount || counts!=other.counts
+			|| prediction!=other.prediction) return false;
+		for (unsigned i=0;i<16;++i) {
+			const auto& a=sources[i];
+			const auto& b=other.sources[i];
+			if (stores[i]!=other.stores[i] || a.epoch!=b.epoch || a.serial!=b.serial
+				|| a.surface!=b.surface || a.poc!=b.poc
+				|| a.visible!=b.visible || a.vectors!=b.vectors) return false;
+		}
+		for (unsigned i=0;i<34;++i)
+			if (poc[i]!=other.poc[i]) return false;
+		for (unsigned i=0;i<2;++i)
+			for (unsigned j=0;j<10;++j)
+				if (lists[i].words[j]!=other.lists[i].words[j]) return false;
+		return true;
+	}
+
 	// lookup reads a retired producer for a surface in the current pool.
 	// A stale surface with a matching integer handle is insufficient.
 	template<class Lookup> static bool prepare(const AvcDpb& queue,uint64_t epoch,

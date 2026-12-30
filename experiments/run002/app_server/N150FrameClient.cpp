@@ -145,7 +145,7 @@ bool sameLayers(Surface logical,const n150_frame_rect* rects,const LayerSource* 
 // A retained opaque band can change in only a few rows. Compare all
 // selected spans on every row removed from either edge. A difference
 // anywhere in a row retains that entire row in every clip. The middle
-// needs no comparison because it is submitted and verified in full.
+// is checked separately if more than one sparse band fits the wire ABI.
 bool trimBand(Surface logical,n150_frame_rect* rects,const LayerSource* layers,
 	unsigned count,unsigned& first,size_t& bytes)
 {
@@ -170,6 +170,77 @@ bool trimBand(Surface logical,n150_frame_rect* rects,const LayerSource* layers,
 	}
 	bytes=bytes/height*(end-first);
 	return false;
+}
+
+// Matching opaque windows can have two distant edits with a long unchanged
+// interior. Omit only complete rows that were compared against the locked
+// logical surface. Choose the largest gaps that fit the existing frame ABI;
+// preserve the original order of clips in each resulting band. No new GPU
+// operations, ownership, or proof rules are introduced by this projection.
+bool splitBand(Surface logical,n150_frame_rect* rects,const LayerSource* layers,
+	unsigned& count,unsigned& first,size_t& bytes,LayerSource* projected)
+{
+	const unsigned budget=N150_FRAME_MAX/count-1;
+	const unsigned height=rects[0].h;
+	constexpr unsigned minGap=4;
+	if (!budget || height<minGap+2) return false;
+	const auto sameRow=[&](unsigned y) {
+		const auto* line=logical.pixels+size_t(rects[0].y+y)*logical.pitch;
+		for (unsigned i=0;i<count;++i) {
+			const auto* source=layers[i].pixels+size_t(first+y)*layers[i].pitch;
+			if (!equalBytes<false>(line+4*rects[i].x,source,4*rects[i].w)) return false;
+		}
+		return true;
+	};
+	struct Gap { unsigned start,end; };
+	Gap gaps[N150_FRAME_MAX];
+	unsigned used=0;
+	// trimBand left a changed row at both ends. The interior alone can
+	// be split. Ignore very short gaps to bound extra rectangle setup.
+	for (unsigned y=1;y+1<height;) {
+		if (!sameRow(y)) { ++y; continue; }
+		const auto start=y++;
+		while (y+1<height && sameRow(y)) ++y;
+		const Gap gap{start,y};
+		if (gap.end-gap.start<minGap) continue;
+		if (used<budget) gaps[used++]=gap;
+		else {
+			unsigned worst=0;
+			for (unsigned i=1;i<used;++i) {
+				const auto a=gaps[i],b=gaps[worst];
+				if (a.end-a.start<b.end-b.start
+					|| (a.end-a.start==b.end-b.start && a.start>b.start)) worst=i;
+			}
+			if (gap.end-gap.start>gaps[worst].end-gaps[worst].start) gaps[worst]=gap;
+		}
+	}
+	if (!used) return false;
+	unsigned kept=height;
+	for (unsigned i=0;i<used;++i) kept-=gaps[i].end-gaps[i].start;
+	const auto projectedBytes=bytes/height*kept;
+	// Do not multiply GPU commands when the resulting image still takes
+	// the dense transport path. The ordinary band remains valid.
+	if (projectedBytes>B/3) return false;
+	std::sort(gaps,gaps+used,[](Gap a,Gap b) { return a.start<b.start; });
+	n150_frame_rect original[N150_FRAME_MAX];
+	memcpy(original,rects,count*sizeof(*rects));
+	unsigned next=0,start=0;
+	for (unsigned band=0;band<=used;++band) {
+		const auto end=band==used ? height:gaps[band].start;
+		for (unsigned i=0;i<count;++i) {
+			auto r=original[i];
+			r.y+=start;
+			r.fromY=r.y;
+			r.h=end-start;
+			projected[next]={layers[i].pixels+size_t(first+start)*layers[i].pitch,layers[i].pitch};
+			rects[next++]=r;
+		}
+		if (band!=used) start=gaps[band].end;
+	}
+	count=next;
+	first=0;
+	bytes=projectedBytes;
+	return true;
 }
 
 // Outside the destination, output must match the immutable input.
@@ -613,6 +684,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 {
 	const auto start=sampleTime();
 	auto& t=fTraffic;
+	const unsigned geometryCount=count;
 	const bool previousLayers=fLayerCount==count && fDesktop==generation;
 	// A successful WindowBuffer write cannot touch the logical desktop.
 	// Retain only the layer geometry across that write, never its borrowed
@@ -710,6 +782,9 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 			t.keptPixels+=cmd.rect[i].w*cmd.rect[i].h;
 		return true;
 	}
+	LayerSource projected[N150_FRAME_MAX];
+	if (matching && band && splitBand(logical,cmd.rect,layers,count,first,download,projected))
+		layers=projected;
 	// Layer sources coincide with their destinations. A direct BView
 	// fill has no input. A direct scroll can restore both scratch images
 	// by clearing every source AND destination after the last commit.
@@ -893,8 +968,8 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		// Commit only after the exact echo and pixel checks. Retain no
 		// pointers into the borrowed windows or their CPU remainder.
 		// A trimmed wire request does not replace the original geometry.
-		if (!matching) memcpy(fLayerRects,expected.rect,count*sizeof(*rects));
-		fLayerCount=count;
+		if (!matching) memcpy(fLayerRects,expected.rect,geometryCount*sizeof(*rects));
+		fLayerCount=geometryCount;
 		++t.layerFrames;
 	}
 	if (count>1) {

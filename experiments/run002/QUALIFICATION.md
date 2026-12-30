@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · разреженные полосы FrameClient и AVC pre-publication
+
+Pinned RenkuOS 1bc93cc8 и ASan/UBSan: row replay 696 requests/48 split, 45 projected cases + 480 window ops на угол; 106 отрицательных pacing сценариев. Pinned Intel d3c30f6 + FFmpeg7: AVC_PREPUBLICATION 1950/409500/1950 first epoch, 83 доп. после seek; AVC_DPB PASS labels_CPU=2029 VA=MODEL surfaces=80/80. DIRECT_NATIVE_STAGING=PASS HOST_ONLY=1 NATIVE_COMPILE=NOT_RUN, 24/30/60 metadata/route model. Полное системное испытание первой интеграции 146 PASS. №33 CPU PASS, №147/#40 in progress, GPU/VCS/PANEL NOT_RUN.
+
+[Вход f7772b6](https://github.com/Cadiocto/Haiku-GPU/commit/f7772b6f0cf81af7026a63ea7ed73cff5fdbcdc3) · [№147](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280901) · [Iris №40](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280969)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · изолированные текстуры Iris и короткие полосы 90°/270°
 
 Iris №39 CPU artifact verified 159/159; native Mesa staging exact pinned input PASS; IMAGE_STORAGE_PINNED_REPLAY=PASS 6144 flags, source drift refused. EGL ASan/UBSan llvmpipe/softpipe 272 frames, 240 source texture releases, 20 faults refused, exact SHA draw 7572640e… and texture 2dd9a6ba…; host tiled suite PASS 43520 guarded 90/270 clips. GPU/RCS/scanout NOT_RUN. Допуск аппаратного выполнения не меняли; полное аппаратное ускорение не доказано. AVC check-dpb FF7 ASan/UBSan PASS labels_CPU=2029 VA=MODEL surfaces=80/80 high_ip=REFUSED; DIRECT_VISIBLE_GEOMETRY=PASS (UBSan), host synthetic direct worker compile/link PASS. Native stack auditor 20 unit tests PASS. Строгий -Wshadow compile ScreenDamage PASS после rename. DIRECT_WINDOW_IPC=PASS 128×80 и 1920×1080 visible_frames=16 каждый, VCS=NOT_RUN. Intel pinned model 65 IDR dummy constructors PASS, actual VCS NOT_RUN.

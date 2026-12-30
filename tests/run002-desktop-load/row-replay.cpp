@@ -29,7 +29,7 @@ struct Wire {
 	Buffer input=Buffer(B),poison=Buffer(B);
 } wire;
 struct Totals {
-	unsigned sent=0,kept=0,trimmed=0,failed=0,refused=0,held=0,presents=0;
+	unsigned sent=0,kept=0,trimmed=0,split=0,failed=0,refused=0,held=0,presents=0;
 	unsigned external=0,skipped=0,rotations=0,full=0;
 } stats;
 
@@ -123,8 +123,8 @@ struct State {
 	int64_t time=1;
 	unsigned pick(unsigned n) { assert(n); return rng()%n; }
 	State(unsigned seed,unsigned session)
-		:rng(seed),pitch(P+pick(39)),angle(session%2 ? 270:90),rows(session%5 ? 1+pick(91):256+pick(124)),
-		count(1+pick(N150_FRAME_MAX)),frontOffset(session%3 ? 3:0),generation(100+session*10),back(pitch*H+16,0x6a),
+		:rng(seed),pitch(P+pick(39)),angle(session%2 ? 270:90),rows(session<3 ? 180:session%5 ? 1+pick(91):256+pick(124)),
+		count(session==0 ? 1:session==1 ? 8:session==2 ? N150_FRAME_MAX:1+pick(N150_FRAME_MAX)),frontOffset(session%3 ? 3:0),generation(100+session*10),back(pitch*H+16,0x6a),
 		front(B+16,0x17),logical(back),panel(front),reference(back),
 		src{back.data()+3,back.size()-3,W,H,pitch},dst{front.data()+frontOffset,front.size()-frontOffset,H,W,4*H}
 	{
@@ -176,16 +176,19 @@ struct State {
 	void submit(Fault fault=Good)
 	{
 		reference=logical;
-		unsigned top=rows,bottom=0;
+		unsigned top=rows,bottom=0,rowBytes=0;
+		std::vector<bool> changed(rows,false);
 		for (unsigned i=0;i<count;++i) {
 			const auto& r=layers.rect[i];
 			const auto& layer=layers.source[i];
+			rowBytes+=4*r.w;
 			for (unsigned y=0;y<rows;++y) {
 				const auto at=3+(r.y+y)*pitch+4*r.x;
 				memcpy(reference.data()+at,layer.pixels+y*layer.pitch,4*r.w);
 				if (memcmp(reference.data()+at,logical.data()+at,4*r.w)) {
 					top=std::min(top,y);
 					bottom=std::max(bottom,y+1);
+					changed[y]=true;
 				}
 			}
 		}
@@ -193,15 +196,49 @@ struct State {
 		if (!eligible) { top=0; bottom=rows; }
 		assert(!keep || fault==Good);
 		wire.fault=fault;
-		wire.count=count;
+		unsigned painted=bottom>top ? bottom-top:0;
+		std::vector<std::pair<unsigned,unsigned>> bands;
 		if (!keep) {
+			// Independently derive equality of every row from the full
+			// reference and choose the largest qualifying interior holes.
+			// The production implementation keeps a bounded selection;
+			// here we sort all candidates and clear the chosen rows.
+			std::vector<std::pair<unsigned,unsigned>> holes;
+			if (eligible) for (unsigned y=top+1;y<bottom-1;) {
+				if (changed[y]) { ++y; continue; }
+				const unsigned begin=y;
+				while (y<bottom-1 && !changed[y]) ++y;
+				if (y-begin>=4) holes.push_back({begin,y});
+			}
+			std::sort(holes.begin(),holes.end(),[](auto a,auto b) {
+				const auto n=a.second-a.first,m=b.second-b.first;
+				return n!=m ? n>m:a.first<b.first;
+			});
+			holes.resize(std::min<size_t>(holes.size(),N150_FRAME_MAX/count-1));
+			unsigned remaining=painted;
+			for (auto h:holes) remaining-=h.second-h.first;
+			if (remaining*rowBytes>B/3) holes.clear();
+			std::vector<bool> send(rows,false);
+			std::fill(send.begin()+top,send.begin()+bottom,true);
+			for (auto h:holes) std::fill(send.begin()+h.first,send.begin()+h.second,false);
+			painted=0;
+			for (unsigned y=top;y<bottom;) {
+				if (!send[y]) { ++y; continue; }
+				const unsigned begin=y;
+				while (y<bottom && send[y]) ++y;
+				bands.push_back({begin,y});
+				painted+=y-begin;
+			}
+			wire.count=unsigned(bands.size())*count;
+			assert(wire.count && wire.count<=N150_FRAME_MAX);
 			memset(wire.rect,0,sizeof(wire.rect));
-			for (unsigned i=0;i<count;++i) {
-				auto& dest=wire.rect[i];
+			unsigned next=0;
+			for (auto band:bands) for (unsigned i=0;i<count;++i) {
+				auto& dest=wire.rect[next++];
 				dest=layers.rect[i];
-				dest.y+=top;
+				dest.y+=band.first;
 				dest.fromY=dest.y;
-				dest.h=bottom-top;
+				dest.h=band.second-band.first;
 				for (unsigned y=dest.y;y<dest.y+dest.h;++y) {
 					const auto at=y*P+4*dest.x;
 					const auto srcAt=3+y*pitch+4*dest.x;
@@ -224,7 +261,7 @@ struct State {
 		if (result) {
 			logical.swap(reference);
 			if (keep) ++stats.kept;
-			else if (bottom-top<rows) ++stats.trimmed;
+			else if (painted<rows) { ++stats.trimmed; if (bands.size()>1) ++stats.split; }
 			else ++stats.full;
 		} else {
 			assert(!wire.open && t.committed==before.committed);
@@ -301,6 +338,16 @@ struct State {
 		present(false,true);
 		submit(); // keep is valid, but the prior presentation is still owed
 		present();
+		if (session<3) {
+			// More equal-size holes than the wire can represent, one
+			// available cut for 8 bands, and a completely full 16-clip
+			// command. Force the independent oracle's capacity/tie cases.
+			for (unsigned y=0;y<rows;y+=7) change(false,y);
+			change(true,rows-1);
+			submit();
+			assert(wire.count==N150_FRAME_MAX);
+			present();
+		}
 		for (unsigned step=0;step<24;++step) {
 			switch (pick(10)) {
 				case 0: break;
@@ -344,6 +391,7 @@ struct State {
 		present();
 		submit();
 		change(false,rows/2);
+		if (session<2) { change(false,0); change(true,rows-1); }
 		submit(Fault(1+session%7));
 		refuse(angle,generation);
 		assert(!wire.open && wire.acquires==acquired+2);
@@ -361,8 +409,8 @@ int main(int argc,char** argv)
 		s.run(i);
 	}
 	assert(wire.closed==sessions*2 && stats.failed==sessions && stats.rotations==sessions);
-	printf("PASS seed=%u sessions=%u requests=%u full=%u trimmed=%u keeps=%u "
+	printf("PASS seed=%u sessions=%u requests=%u full=%u trimmed=%u split=%u keeps=%u "
 		"failures=%u refused=%u held=%u presents=%u external=%u skipped=%u turns=%u GPU=NOT_RUN\n",
-		seed,sessions,stats.sent,stats.full,stats.trimmed,stats.kept,stats.failed,stats.refused,
+		seed,sessions,stats.sent,stats.full,stats.trimmed,stats.split,stats.kept,stats.failed,stats.refused,
 		stats.held,stats.presents,stats.external,stats.skipped,stats.rotations);
 }

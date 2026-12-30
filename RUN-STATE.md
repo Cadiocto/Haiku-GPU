@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · разреженные полосы FrameClient и AVC pre-publication
+
+Новая ветка содержит разреженные полосы и typed AVC descriptor verifier. check-rows.sh, check-window.sh и check-dpb FF7/Intel (ASan/UBSan) PASS; staging private MediaPlayer/MediaKit PASS. №147 f7772b6 уже собирается и не содержит текущий блок. Сохранить код без второй конкурирующей сборки; после №147 сверить ошибки или следующий согласованный Live с этой ревизией. Следующие аппаратные блокеры: реальная cold-context подготовка RCS и draw/texture; AVC B native потребитель, HCP/AVP и реальный VCS, физический вывод и звук. RC2/память/откат сохранены, HOLD.
+
+[Вход f7772b6](https://github.com/Cadiocto/Haiku-GPU/commit/f7772b6f0cf81af7026a63ea7ed73cff5fdbcdc3) · [№147](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280901) · [Iris №40](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280969)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · изолированные текстуры Iris и короткие полосы 90°/270°
 
 Первый кодовый блок Dot: реальный private Mesa/Iris выделяет отдельные 2D текстуры и обновляет загрузки после подтверждённого завершения; app_server сокращает промежуточные записи коротких полос. Host stage, guard, EGL и tiled PASS. Запускаем новый согласованный [desktop session] и reference на этой ревизии. Cold-context восстановление и реальная многокадровая RCS остаются открыты; AVC/DPB и медиатранспорт разрабатываются параллельно. До независимой приёмки физический запуск HOLD. Включены AVC producer retention и Direct Geometry, проверены локально. Следующий шаг AVC — точная проверка WaDummyReference и descriptor перед публикацией; работа остальных кодеков продолжается. Полная системная регрессия выполняется. На следующем кодовом блоке повторить проверку перед публикацией AVC descriptor, без включения аппаратного B до доказательств, и оптимизацию FrameClient.

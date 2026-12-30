@@ -117,6 +117,25 @@ public:
 		result=out;
 		return true;
 	}
+
+	// Pre-publication verifier for the same retained, immutable software
+	// snapshot. Re-read all logical bindings instead of trusting a
+	// writable result of prepare(). Neither this comparison nor a true
+	// result is an authorization to execute a hardware command.
+	template<class Lookup> bool verify(const AvcDpb& queue,uint64_t epoch,
+		uint64_t serial,VASurfaceID target,Lookup lookup,const Picture& candidate) const
+	{
+		Picture expected{};
+		if (!prepare(queue,epoch,serial,target,lookup,expected)) return false;
+		if (candidate.target.surface!=expected.target.surface
+			|| candidate.target.image!=expected.target.image
+			|| candidate.target.motion!=expected.target.motion
+			|| !candidate.prediction.samePreparation(expected.prediction)) return false;
+		for (unsigned i=0;i<16;++i)
+			if (candidate.image[i]!=expected.image[i]
+				|| candidate.motion[i]!=expected.motion[i]) return false;
+		return true;
+	}
 private:
 	static constexpr unsigned maxSurfaces=64;
 	static unsigned align(unsigned n,unsigned unit) { return (n+unit-1)&~(unit-1); }

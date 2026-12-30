@@ -57,7 +57,17 @@ static void projections(unsigned angle)
 		storage[0][3+borrowed[0].pitch]^=0x40;
 		back[(y+h-2)*pitch+x+w-1]^=0x80000000;
 		expected[(y+h-2)*pitch+x+w-1]^=0x80000000;
-		submit(h-2); // two distant edits after a sparse upload
+		submit(2); // two distant edits, skip the fully compared middle rows
+		original+=uint64_t(w)*(h-2)*4;
+		transferred+=uint64_t(w)*2*4;
+		submit(0); // preserved original geometry after a split submission
+		if (count==1 && w==W && h==H) {
+			// A large changed region at both ends remains dense even
+			// after omitting the middle. Keep one original GPU rectangle.
+			for (unsigned j=0;j<h;++j) if (j<400 || j>=800)
+				storage[0][3+j*borrowed[0].pitch]^=1;
+			submit(h);
+		}
 		storage[0][3+(h/2)*borrowed[0].pitch]^=1;
 		submit(1,true);
 		submit(h); // no reuse after a deferred offer
@@ -67,7 +77,7 @@ static void projections(unsigned angle)
 	repaint(41,121,1235,705,1);
 	repaint(15,35,960,640,2);
 	repaint(0,0,W,H,2);
-	assert(checks==30 && t.deferred==5 && t.deferredSparse==5 && t.keptFrames==5);
+	assert(checks==36 && t.deferred==5 && t.deferredSparse==5 && t.keptFrames==10);
 	// Keep every input byte current on moves and resizes, including
 	// disjoint source/destination rectangles and a lost admission.
 	const unsigned stride=W*4+5;
@@ -96,7 +106,7 @@ static void projections(unsigned angle)
 	move(998,1,810,1193);
 	move(32,3,1111,761,true);
 	move(69,47,1663,935);
-	assert(checks==39 && t.deferred==6 && t.deferredSparse==5 && t.keptFrames==5);
+	assert(checks==45 && t.deferred==6 && t.deferredSparse==5 && t.keptFrames==10);
 	assert(std::all_of(front.begin(),front.end(),[](auto p){return p==17;}));
 	printf("PROJECT_ROWS angle=%u checks=%u full_B=%llu edited_B=%llu per_direction=1 GPU=NOT_RUN\n",
 		angle,checks,(unsigned long long)original,(unsigned long long)transferred);
